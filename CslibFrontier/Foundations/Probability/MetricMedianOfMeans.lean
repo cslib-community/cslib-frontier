@@ -119,22 +119,14 @@ theorem dist_metricMedian_le {W E : Type*} [Zero W] [PseudoMetricSpace E]
   refine ⟨?_, List.mem_of_find?_eq_some hfound⟩
   linarith [dist_triangle (f x) (f y) z, (hnear x y).mp (of_decide_eq_true hny), hgood y hgy]
 
-private theorem integrable_id_of_integrable_norm_sq {E : Type*} [NormedAddCommGroup E]
-    [SecondCountableTopology E] [MeasurableSpace E] [BorelSpace E]
-    {ζ : Measure E} [IsProbabilityMeasure ζ]
-    (hint : Integrable (fun z => ‖z‖ ^ 2) ζ) : Integrable (fun z : E => z) ζ :=
-  ((integrable_const (1 : ℝ)).add hint).mono' aestronglyMeasurable_id
-    (Filter.Eventually.of_forall fun z => by
-      simp only [Pi.add_apply]
-      nlinarith [sq_nonneg (‖z‖ - 1)])
-
 private theorem integral_norm_sub_sq_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [CompleteSpace E] [SecondCountableTopology E] [MeasurableSpace E] [BorelSpace E]
     {ζ : Measure E} [IsProbabilityMeasure ζ]
     (hint : Integrable (fun z => ‖z‖ ^ 2) ζ) :
     ∫ z, ‖z - ∫ w, w ∂ζ‖ ^ 2 ∂ζ ≤ ∫ z, ‖z‖ ^ 2 ∂ζ := by
   set μ := ∫ w, w ∂ζ
-  have hid : Integrable (fun z : E => z) ζ := integrable_id_of_integrable_norm_sq hint
+  have hid : Integrable (fun z : E => z) ζ :=
+    ((memLp_two_iff_integrable_sq_norm aestronglyMeasurable_id).mpr hint).integrable one_le_two
   have hinner_int : Integrable (fun z => ⟪μ, z⟫) ζ := (innerSL ℝ μ).integrable_comp hid
   have hsub_int : Integrable (fun z => ‖z‖ ^ 2 - 2 * ⟪μ, z⟫) ζ := hint.sub (hinner_int.const_mul 2)
   have hexp : (fun z => ‖z - μ‖ ^ 2) = fun z => ‖z‖ ^ 2 - 2 * ⟪μ, z⟫ + ‖μ‖ ^ 2 := by
@@ -160,16 +152,12 @@ theorem batch_mean_far_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace 
   have hN_pos : (0 : ℝ) < N := lt_of_lt_of_le (by positivity) hN
   set μ := ∫ z, z ∂ζ
   set P := Measure.pi fun _ : Fin N => ζ
-  have hid : Integrable (fun z : E => z) ζ := integrable_id_of_integrable_norm_sq hint
+  have hL2 : MemLp (fun z : E => z) 2 ζ :=
+    (memLp_two_iff_integrable_sq_norm aestronglyMeasurable_id).mpr hint
+  have hid : Integrable (fun z : E => z) ζ := hL2.integrable one_le_two
   have hmp (j : Fin N) : P.map (Function.eval j) = ζ :=
     (measurePreserving_eval (fun _ : Fin N => ζ) j).map_eq
-  have hsub_L2 : MemLp (fun z : E => z - μ) 2 ζ := by
-    refine (memLp_two_iff_integrable_sq_norm (by fun_prop)).mpr ?_
-    refine ((hint.const_mul 2).add (integrable_const (2 * ‖μ‖ ^ 2))).mono' (by fun_prop)
-      (Filter.Eventually.of_forall fun z => by
-        simp only [Pi.add_apply, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg ‖z - μ‖)]
-        nlinarith [norm_sub_le z μ, sq_nonneg (‖z‖ - ‖μ‖), norm_nonneg z, norm_nonneg μ,
-          norm_nonneg (z - μ)])
+  have hsub_L2 : MemLp (fun z : E => z - μ) 2 ζ := hL2.sub (memLp_const μ)
   let X (j : Fin N) (x : Fin N → E) : E := x j - μ
   have hX_L2 (j : Fin N) : MemLp (X j) 2 P :=
     hsub_L2.comp_measurePreserving (measurePreserving_eval (fun _ : Fin N => ζ) j)

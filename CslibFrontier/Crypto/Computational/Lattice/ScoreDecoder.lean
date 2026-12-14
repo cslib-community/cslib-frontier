@@ -14,6 +14,8 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.Matrix.Normed
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SpectralCut
+import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
+import Mathlib.MeasureTheory.Function.L2Space
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
@@ -30,7 +32,7 @@ and SIVP and, quantumly, to LWE and GapSVP*), restated natively on Mathlib's `Eu
    `abs_inner_col_le`.
 2. **Segment score matrix and Lemma 21.3 (a)–(e)**: for a continuous score curve `Γ` on `[0, h]`,
    `segQ h Γ = (1 / h) ∫₀ʰ tr(Γ μ) Γ μ dμ`, `trace_segQ`, `Decodable.read` (Lemma 21.3(a)),
-   `decodable_or` (Lemma 21.3(b)), `flat_segment` (Lemma 21.3(c)), `norm_segQ_matJ_le`
+   `decodable_or` (Lemma 21.3(b)), `flat_segment` (Lemma 21.3(c)), `norm_segQ_toEuclideanLin_le`
    (Lemma 21.3(d)), and `decodable_of_blind` (Lemma 21.3(e)).
 3. **Near-orthogonal direction extraction (Proposition 21.12)**: `direction_one` (Case 1, steep
    segment matrix), `trace_lt_of_not` (bridge to Case 2), and `direction_two` (Case 2, large-trace
@@ -59,7 +61,8 @@ and SIVP and, quantumly, to LWE and GapSVP*), restated natively on Mathlib's `Eu
 * `Cslib.Crypto.ScoreDecoder.Decodable.read`: Lemma 21.3(a), recovering `u` within `< 1 / 4`.
 * `Cslib.Crypto.ScoreDecoder.decodable_or`: Lemma 21.3(b), decodable / flat / steep trichotomy.
 * `Cslib.Crypto.ScoreDecoder.flat_segment`: Lemma 21.3(c), endpoint discrepancy on flat segments.
-* `Cslib.Crypto.ScoreDecoder.norm_segQ_matJ_le`: Lemma 21.3(d), smoothing blindness on `segQ`.
+* `Cslib.Crypto.ScoreDecoder.norm_segQ_toEuclideanLin_le`: Lemma 21.3(d), smoothing blindness on
+  `segQ`.
 * `Cslib.Crypto.ScoreDecoder.decodable_of_blind`: Lemma 21.3(e), decodability from blindness.
 * `Cslib.Crypto.ScoreDecoder.direction_one`, `Cslib.Crypto.ScoreDecoder.trace_lt_of_not`,
   `Cslib.Crypto.ScoreDecoder.direction_two`: Proposition 21.12 Cases 1 and 2.
@@ -87,11 +90,6 @@ section MatrixGeometry
 
 variable {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
 
-private theorem frob_transpose (A : Matrix α β ℝ) : ‖Aᵀ‖ = ‖A‖ := by
-  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  rw [Matrix.frobenius_norm_sq_eq_sum, Matrix.frobenius_norm_sq_eq_sum, Finset.sum_comm]
-  rfl
-
 /-- Each column Euclidean norm is at most the Frobenius norm of the matrix. -/
 private theorem norm_col_le_frob (A : Matrix α β ℝ) (j : β) :
     ‖(WithLp.toLp 2 (A.col j) : EuclideanSpace ℝ α)‖ ≤ ‖A‖ := by
@@ -102,21 +100,13 @@ private theorem norm_col_le_frob (A : Matrix α β ℝ) (j : β) :
     Finset.single_le_sum (f := fun k => ‖A i k‖ ^ 2) (fun _ _ => sq_nonneg _) (Finset.mem_univ j)
 
 /-- The trace of a square real matrix is bounded by `√|α| · ‖A‖_F`. -/
-private theorem abs_trace_le_frob (A : Matrix α α ℝ) :
+private theorem abs_trace_le_frob [DecidableEq α] (A : Matrix α α ℝ) :
     |A.trace| ≤ √(Fintype.card α) * ‖A‖ := by
-  refine le_of_sq_le_sq ?_ (by positivity)
-  have hcs : (∑ i : α, 1 * |A i i|) ^ 2 ≤ (∑ _i : α, (1 : ℝ) ^ 2) * ∑ i : α, |A i i| ^ 2 :=
-    Finset.sum_mul_sq_le_sq_mul_sq Finset.univ _ _
-  have hdiag : ∑ i : α, |A i i| ^ 2 ≤ ‖A‖ ^ 2 := by
-    rw [Matrix.frobenius_norm_sq_eq_sum]
-    refine Finset.sum_le_sum fun i _ => ?_
-    simpa only [Real.norm_eq_abs] using
-      Finset.single_le_sum (f := fun j => ‖A i j‖ ^ 2) (fun _ _ => sq_nonneg _) (Finset.mem_univ i)
-  have habs : |A.trace| ^ 2 ≤ (∑ i : α, |A i i|) ^ 2 :=
-    pow_le_pow_left₀ (abs_nonneg _) (Finset.abs_sum_le_sum_abs _ _) 2
-  rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-  simp only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] at hcs
-  exact habs.trans (hcs.trans (mul_le_mul_of_nonneg_left hdiag (Nat.cast_nonneg _)))
+  have h1 : ‖(1 : Matrix α α ℝ)‖ = √(Fintype.card α) := by
+    have := congrArg NNReal.toReal (Matrix.frobenius_nnNorm_one (n := α) (α := ℝ))
+    simpa [NNReal.sqrt_eq_rpow, Real.sqrt_eq_rpow] using this
+  simpa only [Matrix.mul_one, Real.norm_eq_abs, h1, mul_comm] using
+    Matrix.norm_trace_mul_le_frobenius_norm A (1 : Matrix α α ℝ)
 
 private theorem frob_sq_eq_sum_col (A : Matrix α β ℝ) :
     ‖A‖ ^ 2 = ∑ j : β, ‖(WithLp.toLp 2 (A.col j) : EuclideanSpace ℝ α)‖ ^ 2 := by
@@ -133,13 +123,6 @@ private theorem frob_le_sqrt_mul_max_col (A : Matrix α β ℝ) {j : β}
   rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), frob_sq_eq_sum_col]
   simpa only [Finset.card_univ, nsmul_eq_mul] using
     Finset.sum_le_card_nsmul Finset.univ _ _ fun i _ => hbest i
-
-omit [Fintype α] in
-private theorem toEuclideanLin_mul_apply [DecidableEq β] [DecidableEq γ]
-    (A : Matrix α β ℝ) (B : Matrix β γ ℝ) (w : EuclideanSpace ℝ γ) :
-    (A * B).toEuclideanLin w = A.toEuclideanLin (B.toEuclideanLin w) := by
-  ext i
-  simp [Matrix.toEuclideanLin, Matrix.toLpLin_apply, Matrix.mulVec_mulVec]
 
 private theorem frob_mul_le_of_mulVec_le [DecidableEq β] (B : Matrix α β ℝ) (A : Matrix β γ ℝ)
     {c : ℝ} (hc : 0 ≤ c) (h : ∀ w : EuclideanSpace ℝ β, ‖B.toEuclideanLin w‖ ≤ c * ‖w‖) :
@@ -265,7 +248,8 @@ theorem frob_matJ_transpose_mul_le {n : ℕ} (u : EuclideanSpace ℝ (Fin n))
 /-- Multiplying on the right by `K = J_0` does not increase Frobenius norm. -/
 theorem frob_mul_matK_le {n : ℕ} (A : Matrix α (Fin (n + 1)) ℝ) :
     ‖A * matK n‖ ≤ ‖A‖ := by
-  rw [← frob_transpose (A * matK n), transpose_mul, ← frob_transpose A]
+  rw [← Matrix.frobenius_norm_transpose (A * matK n), transpose_mul,
+    ← Matrix.frobenius_norm_transpose A]
   have h := frob_matJ_transpose_mul_le (0 : EuclideanSpace ℝ (Fin n)) Aᵀ
   simpa only [matK, cOf, WithLp.ofLp_zero, norm_zero, zero_pow two_ne_zero, add_zero,
     Real.sqrt_one, one_mul] using h
@@ -334,36 +318,19 @@ section SegmentGeometry
 private theorem integral_abs_le_sqrt_integral_sq {t : ℝ → ℝ} (ht : Continuous t)
     {h : ℝ} (hh : 0 < h) :
     ∫ μ in (0 : ℝ)..h, |t μ| ≤ h * √(1 / h * ∫ μ in (0 : ℝ)..h, t μ ^ 2) := by
-  set I₁ := ∫ μ in (0 : ℝ)..h, |t μ|
-  set I₂ := ∫ μ in (0 : ℝ)..h, t μ ^ 2
-  have hI₂_nn : 0 ≤ I₂ :=
+  have hcs := MeasureTheory.sq_integral_mul_le (P := volume.restrict (Ioc (0 : ℝ) h))
+    (f := fun μ => |t μ|) (g := fun _ => (1 : ℝ))
+    ((ht.abs.pow 2).integrableOn_Icc.mono_set Ioc_subset_Icc_self)
+    (continuous_const.integrableOn_Icc.mono_set Ioc_subset_Icc_self)
+    ((ht.abs.mul continuous_const).integrableOn_Icc.mono_set Ioc_subset_Icc_self)
+  simp only [mul_one, sq_abs, one_pow, ← intervalIntegral.integral_of_le hh.le,
+    intervalIntegral.integral_const, sub_zero, smul_eq_mul] at hcs
+  have hI₂_nn : 0 ≤ ∫ μ in (0 : ℝ)..h, t μ ^ 2 :=
     intervalIntegral.integral_nonneg hh.le fun _ _ => sq_nonneg _
-  have hquad : 0 ≤ I₂ - I₁ ^ 2 / h := by
-    have hnn : 0 ≤ ∫ μ in (0 : ℝ)..h, (|t μ| - I₁ / h) ^ 2 :=
-      intervalIntegral.integral_nonneg hh.le fun _ _ => sq_nonneg _
-    have hexp : (∫ μ in (0 : ℝ)..h, (|t μ| - I₁ / h) ^ 2) = I₂ - I₁ ^ 2 / h := by
-      have hsub : (fun μ => (|t μ| - I₁ / h) ^ 2) =
-          fun μ => t μ ^ 2 - 2 * (I₁ / h) * |t μ| + (I₁ / h) ^ 2 := by
-        funext μ
-        rw [sub_sq, sq_abs]
-        ring
-      have hint_sq : IntervalIntegrable (fun μ => t μ ^ 2) volume 0 h :=
-        (ht.pow 2).intervalIntegrable 0 h
-      have hint_abs : IntervalIntegrable (fun μ => 2 * (I₁ / h) * |t μ|) volume 0 h :=
-        (continuous_const.mul ht.abs).intervalIntegrable 0 h
-      have hint_sub : IntervalIntegrable (fun μ => t μ ^ 2 - 2 * (I₁ / h) * |t μ|) volume 0 h :=
-        hint_sq.sub hint_abs
-      rw [hsub, intervalIntegral.integral_add hint_sub (continuous_const.intervalIntegrable 0 h),
-        intervalIntegral.integral_sub hint_sq hint_abs, intervalIntegral.integral_const_mul,
-        intervalIntegral.integral_const, sub_zero, smul_eq_mul]
-      field_simp [hh.ne']
-      ring
-    linarith
   refine le_of_sq_le_sq ?_ (by positivity)
-  have hI₁_sq : I₁ ^ 2 ≤ I₂ * h := (div_le_iff₀ hh).mp (sub_nonneg.mp hquad)
   rw [mul_pow, Real.sq_sqrt (by positivity)]
-  calc I₁ ^ 2 ≤ I₂ * h := hI₁_sq
-    _ = h ^ 2 * (1 / h * I₂) := by field_simp [hh.ne']
+  calc (∫ μ in (0 : ℝ)..h, |t μ|) ^ 2 ≤ (∫ μ in (0 : ℝ)..h, t μ ^ 2) * h := hcs
+    _ = h ^ 2 * (1 / h * ∫ μ in (0 : ℝ)..h, t μ ^ 2) := by field_simp [hh.ne']
 
 private theorem continuous_trace {n : ℕ} {Γ : ℝ → Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ}
     (hΓ : Continuous Γ) : Continuous fun μ => (Γ μ).trace :=
@@ -430,18 +397,20 @@ theorem Decodable.read {n : ℕ} {δ h : ℝ} {u : EuclideanSpace ℝ (Fin n)}
     Real.norm_of_nonneg hpos.le, inv_mul_lt_iff₀ hpos]
   nlinarith
 
-/-- Paper 2, Lemma 21.3(b): every symmetric `(n + 1) × (n + 1)` matrix (`0 < n`, `‖u‖ ≤ 1`)
-is either decodable, has small trace `< θ₀(δ, h)`, or has large `‖J_uᵀ Q‖_F > tr(Q) / (40 √n)`. -/
+/-- Paper 2, Lemma 21.3(b): every symmetric `(n + 1) × (n + 1)` matrix (`0 < n`, `‖u‖ ≤ 1`,
+`0 < h`) is either decodable, has small trace `< θ₀(δ, h)`, or has large
+`‖J_uᵀ Q‖_F > tr(Q) / (40 √n)`. -/
 theorem decodable_or {n : ℕ} {δ h : ℝ} {u : EuclideanSpace ℝ (Fin n)}
     {Q : Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ}
-    (hn : 0 < n) (hu : ‖u‖ ≤ 1) (hδ : 0 < δ) (hh : 0 < h) (hQ : Q.IsSymm) :
+    (hn : 0 < n) (hu : ‖u‖ ≤ 1) (hh : 0 < h) (hQ : Q.IsSymm) :
     Decodable δ h u Q ∨ Q.trace < theta0 δ h ∨
       Q.trace / (40 * √n) < ‖(matJ u.ofLp)ᵀ * Q‖ := by
+  have _ := hh
   rw [or_iff_not_imp_right, not_or, not_lt, not_lt]
   rintro ⟨hlarge, hflat⟩
   obtain ⟨hcol_eq, htrace_eq⟩ := scoreRegression hQ u
   set c : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 (((matJ u.ofLp)ᵀ * Q).col (.last n))
-  have hθ : 0 < theta0 δ h := pow_pos (div_pos (mul_pos (by norm_num) hδ) (by positivity)) 2
+  have hθ : 0 ≤ theta0 δ h := sq_nonneg _
   have h1n : (1 : ℝ) ≤ √n := Real.one_le_sqrt.mpr (Nat.one_le_cast.mpr hn)
   have hblock : |((matJ u.ofLp)ᵀ * Q * matK n).trace| ≤ Q.trace / 40 :=
     calc |((matJ u.ofLp)ᵀ * Q * matK n).trace|
@@ -464,8 +433,8 @@ theorem decodable_or {n : ℕ} {δ h : ℝ} {u : EuclideanSpace ℝ (Fin n)}
   have hweighted : 0.95 * Q.trace ≤ cOf u ^ 2 * Q (.last n) (.last n) := by
     linarith [(abs_le.mp hblock).2, (abs_le.mp hinner).2]
   have hc2 : cOf u ^ 2 ≤ 2 := by nlinarith [cOf_sq u, norm_nonneg u]
-  have hlast_pos : 0 < Q (.last n) (.last n) :=
-    pos_of_mul_pos_right (by linarith) (sq_nonneg (cOf u))
+  have hlast_nn : 0 ≤ Q (.last n) (.last n) :=
+    nonneg_of_mul_nonneg_right (by linarith) (pow_pos (zero_lt_one.trans_le (one_le_cOf u)) 2)
   have hlast_ge : 0.475 * Q.trace ≤ Q (.last n) (.last n) := by nlinarith
   simp only [Decodable, col_apply]
   refine ⟨by linarith, ?_⟩
@@ -479,9 +448,12 @@ theorem flat_segment {n : ℕ} {δ h : ℝ} {Γ : ℝ → Matrix (Fin (n + 1)) (
     {logF logF₀ : ℝ → ℝ} (hh : 0 < h) (hδ : 0 < δ) (hΓ : Continuous Γ)
     (hderiv : ∀ μ ∈ Icc (0 : ℝ) h, HasDerivAt logF (Γ μ).trace μ)
     (hlt : (segQ h Γ).trace < theta0 δ h)
-    {μ₁ μ₂ : ℝ} (hμ₁ : μ₁ ∈ Icc (0 : ℝ) h) (hμ₂ : μ₂ ∈ Icc (0 : ℝ) h) (hle : μ₁ ≤ μ₂)
+    {μ₁ μ₂ : ℝ} (hμ₁ : μ₁ ∈ Icc (0 : ℝ) h) (hμ₂ : μ₂ ∈ Icc (0 : ℝ) h)
     (hfar : varpi δ ≤ |logF₀ μ₂ - logF₀ μ₁|) :
     ∃ μ ∈ ({μ₁, μ₂} : Set ℝ), varpi δ / 4 ≤ |logF μ - logF₀ μ| := by
+  wlog hle : μ₁ ≤ μ₂ generalizing μ₁ μ₂
+  · simpa only [Set.pair_comm] using
+      this hμ₂ hμ₁ (by rwa [abs_sub_comm]) (le_of_not_ge hle)
   by_contra hclose
   push Not at hclose
   have h1 := abs_lt.mp (hclose μ₁ (.inl rfl))
@@ -512,18 +484,15 @@ theorem flat_segment {n : ℕ} {δ h : ℝ} {Γ : ℝ → Matrix (Fin (n + 1)) (
   have hch := abs_lt.mp hchange
   rcases le_abs.mp hfar with hpos | hneg <;> linarith
 
-/-- Paper 2, Lemma 21.3(d): pointwise smoothing blindness `‖Γ μ (J_u w)‖ ≤ B` on `[0, h]`
-implies `‖segQ h Γ (J_u w)‖ ≤ B · √(tr(segQ h Γ))`. -/
-theorem norm_segQ_matJ_le {n : ℕ} {h B : ℝ}
+/-- Paper 2, Lemma 21.3(d): pointwise blindness `‖(Γ μ).toEuclideanLin v‖ ≤ B` on `[0, h]`
+implies `‖(segQ h Γ).toEuclideanLin v‖ ≤ B · √(tr(segQ h Γ))`. -/
+theorem norm_segQ_toEuclideanLin_le {n : ℕ} {h B : ℝ}
     {Γ : ℝ → Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ}
     (hh : 0 < h) (hΓ : Continuous Γ)
-    (u w : EuclideanSpace ℝ (Fin n))
-    (hblind : ∀ μ ∈ Icc (0 : ℝ) h,
-      ‖(Γ μ).toEuclideanLin ((matJ u.ofLp).toEuclideanLin w)‖ ≤ B) :
-    ‖(segQ h Γ).toEuclideanLin ((matJ u.ofLp).toEuclideanLin w)‖ ≤
-      B * √(segQ h Γ).trace := by
+    (v : EuclideanSpace ℝ (Fin (n + 1)))
+    (hblind : ∀ μ ∈ Icc (0 : ℝ) h, ‖(Γ μ).toEuclideanLin v‖ ≤ B) :
+    ‖(segQ h Γ).toEuclideanLin v‖ ≤ B * √(segQ h Γ).trace := by
   have hB : 0 ≤ B := (norm_nonneg _).trans (hblind 0 ⟨le_rfl, hh.le⟩)
-  set v := (matJ u.ofLp).toEuclideanLin w
   have hcont_v : Continuous fun μ => (Γ μ).toEuclideanLin v := by
     change Continuous fun μ => WithLp.toLp 2 fun i => ∑ j, Γ μ i j * v.ofLp j
     exact (PiLp.continuous_toLp 2 _).comp <| continuous_pi fun i =>
@@ -575,14 +544,23 @@ theorem norm_segQ_matJ_le {n : ℕ} {h B : ℝ}
 through `J_u`, and is `B`-blind on `V` with `40 · n · B ≤ ϖ(δ) / (2 h)`, then `Q` is decodable. -/
 theorem decodable_of_blind {n : ℕ} {δ h B : ℝ} {u : EuclideanSpace ℝ (Fin n)}
     {Q : Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ} {V : Submodule ℝ (EuclideanSpace ℝ (Fin n))}
-    (hn : 0 < n) (hu : ‖u‖ ≤ 1) (hδ : 0 < δ) (hh : 0 < h) (hQ : Q.IsSymm)
+    (hu : ‖u‖ ≤ 1) (hδ : 0 < δ) (hh : 0 < h) (hQ : Q.IsSymm)
     (hlarge : theta0 δ h ≤ Q.trace)
     (hperp : ∀ w ∈ Vᗮ, Q.toEuclideanLin ((matJ u.ofLp).toEuclideanLin w) = 0)
     (hblind : ∀ w ∈ V, ‖Q.toEuclideanLin ((matJ u.ofLp).toEuclideanLin w)‖ ≤ B * √Q.trace * ‖w‖)
     (hsmall : 40 * n * B ≤ varpi δ / (2 * h)) :
     Decodable δ h u Q := by
   have hθ : 0 < theta0 δ h := pow_pos (div_pos (mul_pos (by norm_num) hδ) (by positivity)) 2
-  refine (decodable_or hn hu hδ hh hQ).resolve_right (not_or.mpr ⟨hlarge.not_gt, not_lt.mpr ?_⟩)
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have htr : Q.trace = Q (.last 0) (.last 0) := by
+      simp [Matrix.trace, Matrix.diag, Fin.last]
+    refine ⟨?_, ?_⟩
+    · simp only [col_apply]
+      linarith
+    · rw [Subsingleton.elim (zPart (Q.col (.last 0)) - Q.col (.last 0) (.last 0) • u) 0, norm_zero]
+      simp only [col_apply]
+      linarith
+  refine (decodable_or hn hu hh hQ).resolve_right (not_or.mpr ⟨hlarge.not_gt, not_lt.mpr ?_⟩)
   set B₀ := max B 0
   have hB₀ : 0 ≤ B₀ := le_max_right B 0
   have hsmall₀ : 40 * n * B₀ ≤ varpi δ / (2 * h) := by
@@ -591,7 +569,7 @@ theorem decodable_of_blind {n : ℕ} {δ h B : ℝ} {u : EuclideanSpace ℝ (Fin
       exact div_nonneg (mul_nonneg (by norm_num) hδ.le) (by positivity)
     · simpa only [B₀, max_eq_left hge] using hsmall
   have hfrob : ‖(matJ u.ofLp)ᵀ * Q‖ ≤ √n * (B₀ * √Q.trace) := by
-    rw [← frob_transpose, transpose_mul, transpose_transpose, hQ.eq]
+    rw [← Matrix.frobenius_norm_transpose, transpose_mul, transpose_transpose, hQ.eq]
     refine (frob_le_of_mulVec_le (Q * matJ u.ofLp) (mul_nonneg hB₀ (Real.sqrt_nonneg _))
       fun w => ?_).trans_eq (by rw [Fintype.card_fin])
     have hproj : Q.toEuclideanLin ((matJ u.ofLp).toEuclideanLin w) =
@@ -599,7 +577,8 @@ theorem decodable_of_blind {n : ℕ} {δ h B : ℝ} {u : EuclideanSpace ℝ (Fin
       have h0 := hperp (w - V.starProjection w) (V.sub_starProjection_mem_orthogonal w)
       rw [map_sub, map_sub, sub_eq_zero] at h0
       exact h0
-    rw [toEuclideanLin_mul_apply, hproj]
+    rw [Matrix.toEuclideanLin, Matrix.toLpLin_mul_same, LinearMap.comp_apply,
+      ← Matrix.toEuclideanLin, ← Matrix.toEuclideanLin, hproj]
     have hb := (hblind _ (V.starProjection_apply_mem w)).trans
       (mul_le_mul_of_nonneg_right
         (mul_le_mul_of_nonneg_right (le_max_left B 0) (Real.sqrt_nonneg _)) (norm_nonneg _))
@@ -720,7 +699,8 @@ theorem direction_one {n : ℕ} {δ h B : ℝ} {u : EuclideanSpace ℝ (Fin n)}
       show (1 : ℝ) / (568 * n ^ 2) * Q.trace = 1 / (8 * n) * (Q.trace / (71 * n)) by ring]
   have hsymm : ((matJ u.ofLp)ᵀ * Q₀)ᵀ.toEuclideanLin w =
       Q₀.toEuclideanLin ((matJ u.ofLp).toEuclideanLin w) := by
-    rw [transpose_mul, transpose_transpose, hQ₀.eq, toEuclideanLin_mul_apply]
+    simp only [transpose_mul, transpose_transpose, hQ₀.eq, Matrix.toEuclideanLin,
+      Matrix.toLpLin_mul_same, LinearMap.comp_apply]
   calc |inner ℝ a w|
       ≤ ‖Q₀.toEuclideanLin ((matJ u.ofLp).toEuclideanLin w)‖ +
           ‖(matJ u.ofLp)ᵀ * (Q - Q₀)‖ * ‖w‖ := by
@@ -747,7 +727,7 @@ theorem trace_lt_of_not {n : ℕ} {δ h : ℝ} {u : EuclideanSpace ℝ (Fin n)}
   by_contra hlarge
   push Not at hlarge
   have hsteep : Q₀.trace / (40 * √n) < ‖(matJ u.ofLp)ᵀ * Q₀‖ :=
-    ((decodable_or hn hu hδ hh hQ₀).resolve_left hstuck).resolve_left hlarge.not_gt
+    ((decodable_or hn hu hh hQ₀).resolve_left hstuck).resolve_left hlarge.not_gt
   have hn' : (1 : ℝ) ≤ n := Nat.one_le_cast.mpr hn
   have hθ : 0 < theta0 δ h := pow_pos (div_pos (mul_pos (by norm_num) hδ) (by positivity)) 2
   set ε₂ := theta0 δ h / (8000 * n ^ 2)
@@ -797,32 +777,30 @@ theorem trace_lt_of_not {n : ℕ} {δ h : ℝ} {u : EuclideanSpace ℝ (Fin n)}
     _ ≤ ‖(matJ u.ofLp)ᵀ * Q₀‖ - ‖(matJ u.ofLp)ᵀ * (Q₀ - Q)‖ := by linarith
     _ ≤ ‖(matJ u.ofLp)ᵀ * Q‖ := htri
 
-/-- Paper 2, Proposition 21.12, Case 2: given two path matrices `G₀ b` (`b : Bool`) that are
-`B`-blind on `W` (`B ≤ 0.001 · ϖ(δ) / n²`) and estimates `G b` within `ϖ(δ) / (100 n²)` such that
-some `|(G c).trace| ≥ 0.249 · ϖ(δ)`, choosing `b` maximizing `|(G b').trace|` and `j` maximizing
-`|G b i i|` yields a nonzero column `a = (G b).col j` that is `1 / (8 n)`-nearly orthogonal to
-`W`. -/
+/-- Paper 2, Proposition 21.12, Case 2: given a path matrix `G₀` that is `B`-blind on `W`
+(`B ≤ 0.001 · ϖ(δ) / n²`) and an estimate `G` within `ϖ(δ) / (100 n²)` with
+`|G.trace| ≥ 0.249 · ϖ(δ)`, choosing `j` maximizing `|G i i|` yields a nonzero column `a = G.col j`
+that is `1 / (8 n)`-nearly orthogonal to `W`. -/
 theorem direction_two {n : ℕ} {δ B : ℝ} {W : Submodule ℝ (EuclideanSpace ℝ (Fin n))}
-    {G₀ G : Bool → Matrix (Fin n) (Fin n) ℝ}
-    (hn : 0 < n) (hδ : 0 < δ)
+    {G₀ G : Matrix (Fin n) (Fin n) ℝ}
+    (hδ : 0 < δ)
     (hB_small : B ≤ 0.001 * varpi δ / n ^ 2)
-    (hblind : ∀ b, ∀ w ∈ W, ‖(G₀ b)ᵀ.toEuclideanLin w‖ ≤ B * ‖w‖)
-    (hnear : ∀ b, ‖G b - G₀ b‖ ≤ varpi δ / (100 * n ^ 2))
-    {c b : Bool} (hlarge : 0.249 * varpi δ ≤ |(G c).trace|)
-    (hbest : ∀ b', |(G b').trace| ≤ |(G b).trace|)
-    {j : Fin n} (hdiag : ∀ i : Fin n, |G b i i| ≤ |G b j j|) :
-    let a : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 ((G b).col j)
+    (hblind : ∀ w ∈ W, ‖G₀ᵀ.toEuclideanLin w‖ ≤ B * ‖w‖)
+    (hnear : ‖G - G₀‖ ≤ varpi δ / (100 * n ^ 2))
+    (hlarge : 0.249 * varpi δ ≤ |G.trace|)
+    {j : Fin n} (hdiag : ∀ i : Fin n, |G i i| ≤ |G j j|) :
+    let a : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 (G.col j)
     0 < ‖a‖ ∧ ∀ w ∈ W, |inner ℝ a w| ≤ 1 / (8 * n) * ‖a‖ * ‖w‖ := by
   intro a
-  have hn' : (1 : ℝ) ≤ n := Nat.one_le_cast.mpr hn
+  have hn' : (1 : ℝ) ≤ n := Nat.one_le_cast.mpr (Fin.pos j)
   have hϖ : 0 < varpi δ := mul_pos (by norm_num) hδ
   have hlong : 0.24 * varpi δ ≤ n * ‖a‖ :=
     calc 0.24 * varpi δ
         ≤ 0.249 * varpi δ := by linarith
-      _ ≤ |(G b).trace| := hlarge.trans (hbest c)
-      _ ≤ ∑ i : Fin n, |G b i i| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ |G.trace| := hlarge
+      _ ≤ ∑ i : Fin n, |G i i| := Finset.abs_sum_le_sum_abs _ _
       _ ≤ n * ‖a‖ := by
-          have hle (i : Fin n) : |G b i i| ≤ ‖a‖ :=
+          have hle (i : Fin n) : |G i i| ≤ ‖a‖ :=
             (hdiag i).trans (by simpa only [a, col_apply, Real.norm_eq_abs] using
               PiLp.norm_apply_le a j)
           simpa only [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
@@ -841,9 +819,9 @@ theorem direction_two {n : ℕ} {δ B : ℝ} {W : Submodule ℝ (EuclideanSpace 
     rw [heq]
     linarith
   calc |inner ℝ a w|
-      ≤ ‖(G₀ b)ᵀ.toEuclideanLin w‖ + ‖G b - G₀ b‖ * ‖w‖ := abs_inner_col_le _ _ j w
+      ≤ ‖G₀ᵀ.toEuclideanLin w‖ + ‖G - G₀‖ * ‖w‖ := abs_inner_col_le _ _ j w
     _ ≤ B * ‖w‖ + varpi δ / (100 * n ^ 2) * ‖w‖ :=
-        add_le_add (hblind b w hw) (mul_le_mul_of_nonneg_right (hnear b) (norm_nonneg w))
+        add_le_add (hblind w hw) (mul_le_mul_of_nonneg_right hnear (norm_nonneg w))
     _ = (B + varpi δ / (100 * n ^ 2)) * ‖w‖ := by ring
     _ ≤ 0.011 * varpi δ / n ^ 2 * ‖w‖ := mul_le_mul_of_nonneg_right htotal (norm_nonneg w)
     _ ≤ 1 / (8 * n) * ‖a‖ * ‖w‖ := mul_le_mul_of_nonneg_right hmargin (norm_nonneg w)
@@ -881,7 +859,7 @@ theorem prob_decodable_read_of_tvDist {n a N : ℕ} {δ h v p : ℝ} {u : Euclid
     {ζ : Measure (EuclideanSpace ℝ (Fin (n + 1) × Fin (n + 1)))} [IsProbabilityMeasure ζ]
     (hmean : ofFrobVec (∫ z, z ∂ζ) = Q₀)
     (hint : Integrable (fun z => ‖z‖ ^ 2) ζ) (hle : ∫ z, ‖z‖ ^ 2 ∂ζ ≤ v)
-    (hv : 0 < v) (hN : 5 * v / (theta0 δ h / 240) ^ 2 ≤ N)
+    (hN : 5 * v / (theta0 δ h / 240) ^ 2 ≤ N)
     (hp : 0 < p) (ha : 32 * Real.log (1 / p) ≤ a)
     (β : Fin a → Measure (Fin N → EuclideanSpace ℝ (Fin (n + 1) × Fin (n + 1))))
     [∀ i, IsProbabilityMeasure (β i)]
@@ -890,6 +868,21 @@ theorem prob_decodable_read_of_tvDist {n a N : ℕ} {δ h v p : ℝ} {u : Euclid
         {x | let y := (ofFrobVec (metricMedianOfMeans (theta0 δ h / 240) x)).col (.last n)
              ¬(0 < y (.last n) ∧ ‖(y (.last n))⁻¹ • zPart y - u‖ < 1 / 4)} ≤ p := by
   have hθ : 0 < theta0 δ h := pow_pos (div_pos (mul_pos (by norm_num) hδ) (by positivity)) 2
+  have hv : 0 < v := by
+    have hlast : 0 < (∫ z, z ∂ζ) (.last n, .last n) := by
+      have h0 : 0 < Q₀ (.last n) (.last n) := lt_of_lt_of_le (by positivity) hd.1
+      rwa [← hmean, ofFrobVec, Matrix.of_apply] at h0
+    have hμ_pos : 0 < ‖∫ z, z ∂ζ‖ :=
+      hlast.trans_le ((le_abs_self _).trans <| by
+        simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le (∫ z, z ∂ζ) (.last n, .last n))
+    have hL2 : MemLp (fun z : EuclideanSpace ℝ (Fin (n + 1) × Fin (n + 1)) => z) 2 ζ :=
+      (memLp_two_iff_integrable_sq_norm aestronglyMeasurable_id).mpr hint
+    have hcs := MeasureTheory.sq_integral_mul_le (P := ζ) (f := fun z => ‖z‖) (g := fun _ => 1)
+      hint (integrable_const _) (by simpa using (hL2.integrable one_le_two).norm)
+    simp only [mul_one, one_pow, integral_const, probReal_univ, smul_eq_mul] at hcs
+    exact lt_of_lt_of_le (pow_pos hμ_pos 2)
+      ((pow_le_pow_left₀ (norm_nonneg _) (norm_integral_le_integral_norm _) 2).trans
+        (hcs.trans hle))
   have hsub : {x : Fin a → Fin N → EuclideanSpace ℝ (Fin (n + 1) × Fin (n + 1)) |
       let y := (ofFrobVec (metricMedianOfMeans (theta0 δ h / 240) x)).col (.last n)
       ¬(0 < y (.last n) ∧ ‖(y (.last n))⁻¹ • zPart y - u‖ < 1 / 4)} ⊆
@@ -1011,23 +1004,20 @@ private example :
 `G = diag(1, 0)` (`δ = 1`, `B = 0`), choosing column `0` yields a nonzero vector `1 / 16`-nearly
 orthogonal to `W`. -/
 private example :
-    let G : Bool → Matrix (Fin 2) (Fin 2) ℝ := fun _ => Matrix.diagonal ![1, 0]
+    let G : Matrix (Fin 2) (Fin 2) ℝ := Matrix.diagonal ![1, 0]
     let W : Submodule ℝ (EuclideanSpace ℝ (Fin 2)) :=
       Submodule.span ℝ {EuclideanSpace.single 1 (1 : ℝ)}
-    let a : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 ((G true).col 0)
+    let a : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 (G.col 0)
     0 < ‖a‖ ∧ ∀ w ∈ W, |inner ℝ a w| ≤ 1 / (8 * (2 : ℕ)) * ‖a‖ * ‖w‖ := by
   intro G W a
   refine direction_two (n := 2) (δ := 1) (B := 0) (G₀ := G) (G := G)
-    Nat.two_pos one_pos (by norm_num [varpi]) (fun _ w hw => ?_) (fun _ => by norm_num [varpi])
-    (c := true) (b := true) ?_ (fun _ => le_rfl) (j := 0) ?_
+    one_pos (by norm_num [varpi]) (fun w hw => ?_) (by norm_num [varpi]) ?_ (j := 0) ?_
   · obtain ⟨t, rfl⟩ := Submodule.mem_span_singleton.mp hw
-    have hzero :
-        (Matrix.diagonal (![1, 0] : Fin 2 → ℝ))ᵀ.toEuclideanLin
-          (t • EuclideanSpace.single 1 (1 : ℝ)) = 0 := by
+    have hzero : Gᵀ.toEuclideanLin (t • EuclideanSpace.single 1 (1 : ℝ)) = 0 := by
       ext i
       fin_cases i <;>
-        simp [Matrix.toEuclideanLin, Matrix.toLpLin_apply]
-    simp only [G, hzero, norm_zero, zero_mul, le_rfl]
+        simp [G, Matrix.toEuclideanLin, Matrix.toLpLin_apply]
+    simp only [hzero, norm_zero, zero_mul, le_rfl]
   · simp only [G, varpi, Matrix.trace_diagonal, Fin.sum_univ_two, Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val_fin_one]
     norm_num
