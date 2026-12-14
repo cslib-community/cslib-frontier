@@ -717,6 +717,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Interface
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkBundleFibers
+public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Gaussian
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Allocation
 public import CslibFrontier.Computability.Probabilistic.AffineHash
