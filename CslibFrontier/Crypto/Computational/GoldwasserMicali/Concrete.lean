@@ -8,19 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security for Blum-Modulus and Multi-Bit Goldwasser–Micali Encryption
 
 Complements `CslibFrontier/Crypto/Computational/GoldwasserMicali/TextbookKeyGen/Concrete.lean`
-with finite-control concrete IND-CPA transfers and necessity/sharpness witnesses for Goldwasser–
-Micali encryption (`[KatzLindell2020]`, `[BonehShoup2023]`):
+with finite-control concrete IND-CPA transfers and fixed-modulus / non-Blum necessity refutations
+for Goldwasser–Micali encryption (`[KatzLindell2020]`, `[BonehShoup2023]`):
 
 1. **Blum-modulus concrete IND-CPA (`blumKeyGen`, `blumQRDistinguisher`):**
    Certifies finite-control wrapper bounds (`exists_withinControlProfile_blumQRDistinguisher`)
@@ -28,63 +33,68 @@ Micali encryption (`[KatzLindell2020]`, `[BonehShoup2023]`):
    `WithinStageControlUpTo` on `(blumKeyGen gen, encrypt)` with **factor-`1`** QR loss plus
    `20 / 2 ^ n` (`indcpaControlWithin_blumGoldwasserMicali`,
    `indcpaControlWithin_upTo_blumGoldwasserMicali`), recovering asymptotic
-   `Encryption.INDCPA` (`indcpa_blumGoldwasserMicali_of_controlWithin`) and `Encryption.WordINDCPA`
-   (`wordINDCPA_blumGoldwasserMicali_of_controlWithin`).
+   `Encryption.INDCPA` (`indcpa_blumGoldwasserMicali_of_controlWithin`).
 2. **Multi-bit bitwise textbook concrete IND-CPA (`qrWordDistinguisher`, `encryptWord`):**
    Certifies finite-control wrapper bounds for `qrWordDistinguisher maxLen`
    (`exists_withinControlProfile_qrWordDistinguisher`), transfers `WithinQRControl` to bounded-word
    `WithinStageControl` / `WithinStageControlUpTo` with factor-`2` QR loss independent of message
    length plus `(10 * maxLen n + 2) / 2 ^ n` (`indcpaWordControlWithin_textbookGoldwasserMicali`,
-   `indcpaWordControlWithin_upTo_textbookGoldwasserMicali`), and recovers both
-   `Encryption.INDCPAOn (validBoundedWords maxLen)` and full `Encryption.WordINDCPA`
-   (`wordINDCPA_textbookGoldwasserMicali_of_controlWithin`).
-3. **Concrete `< 1` parameter regimes, `< 1` sharpness, and boundary refutations:**
-   * Explicit `< 1` error-regime lemmas (`textbookTail_lt_one`, `blumTail_lt_one`,
-     `textbookWordTail_lt_one`).
-   * Certified uniform strict-PPT fixed-modulus breaks (`fixedBlumModulusAdv`,
-     `halfLeakBlumAdversary`) achieving exact `1` and `1 / 2` advantage on `blumKeyGen` and at
-     least `1 - 2 / 2 ^ n` on `textbookKeyGen`, refuting concrete `WithinStageControl` bounds and
-     asymptotic `INDCPA` for fixed-modulus generators even with fresh `QNR_N^{+1}` sampling.
-   * Non-Blum modulus boundary refutations for `blumKeyGen`: when `p ≡ 1 (mod 4)` and
-     `q ≡ 1 (mod 4)`, `-1` is a square modulo `p * q` and decryption fails with exact probability
-     `1`; when `p % 4 ≠ q % 4`, `-1 ∈ jacobiNegSet p q` and `jacobiAttackAdversary` breaks
-     `blumKeyGen` IND-CPA with exact advantage `1`.
+   `indcpaWordControlWithin_upTo_textbookGoldwasserMicali`), and recovers asymptotic
+   `Encryption.INDCPAOn (validBoundedWords maxLen)`
+   (`indcpaOn_validBoundedWords_textbookGoldwasserMicali_of_controlWithin`).
+3. **Fixed-modulus breaks and necessity of `IsBlumModulus` for `blumKeyGen`:**
+   * Certified uniform strict-PPT fixed-modulus factor-decrypting adversary (`fixedModulusAdv`)
+     achieving exact advantage `1` on `blumKeyGen (fun _ => pure d)` whenever
+     `d.p % 4 = 3 ∨ d.q % 4 = 3` (`advantage_fixedModulusAdv_blum_eq_one`, refuting polynomial
+     `WithinStageControl` bounds dropping below `1` via
+     `not_indcpaControlWithin_blumGoldwasserMicali_fixedModulus`) and advantage at least
+     `1 - 2 / 2 ^ n` on `textbookKeyGen (fun _ => pure d)` for every `d : ModulusDesc`
+     (`advantage_fixedModulusAdv_textbook_ge`, `not_indcpa_textbookGoldwasserMicali_fixedModulus`).
+   * Certified uniform strict-PPT constant-time adversary (`ctEqOneAdv`) exploiting non-unit
+     mapping by `unitOrOne` to achieve advantage at least
+     `(d.p + d.q - 1) / (d.p * d.q) - 2 / 2 ^ n` on `blumKeyGen (fun _ => pure d)`, refuting
+     `Encryption.INDCPA (blumKeyGen fun _ => pure d) encrypt` for every `d : ModulusDesc`
+     without assuming `IsBlumModulus` (`not_indcpa_blumGoldwasserMicali_fixedModulus`).
+   * Non-Blum boundary refutations for `blumKeyGen`: when `d.p ≡ d.q ≡ 1 (mod 4)`, `-1` is a
+     square modulo `d.p * d.q` and decryption fails with exact probability `1`
+     (`succProbability_fixedBlumDecryptErrorGame_of_mod_four_one_one`); for any modulus generator
+     `gen` supported on `{d | d.p % 4 ≠ d.q % 4}` (even growing/hard modulus generators),
+     `jacobiAttackAdversary` breaks `(blumKeyGen gen, encrypt)` with exact advantage `1`
+     (`advantage_blumGame_jacobiAttackAdversary_eq_one`,
+     `not_indcpa_blumGoldwasserMicali_of_mod_four_ne`).
 
 ## Main definitions
 
-* `Cslib.Crypto.GoldwasserMicali.fixedBlumModulusAdv`: uniform strict-PPT adversary storing prime
+* `Cslib.Crypto.GoldwasserMicali.fixedModulusAdv`: uniform strict-PPT adversary storing prime
   factors `(d.p, d.q)` and decrypting bit ciphertexts with `decrypt`.
-* `Cslib.Crypto.GoldwasserMicali.halfLeakBlumAdversary`: uniform strict-PPT `1 / 2`-advantage
-  sharpness adversary gating `decrypt` on one fair coin flip.
+* `Cslib.Crypto.GoldwasserMicali.ctEqOneAdv`: uniform strict-PPT adversary testing whether the
+  challenge ciphertext equals `encNat 1`.
 
 ## Main results
 
 * `Cslib.Crypto.GoldwasserMicali.exists_withinControlProfile_blumQRDistinguisher`,
   `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_blumGoldwasserMicali`,
   `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_upTo_blumGoldwasserMicali`,
-  `Cslib.Crypto.GoldwasserMicali.indcpa_blumGoldwasserMicali_of_controlWithin`,
-  `Cslib.Crypto.GoldwasserMicali.wordINDCPA_blumGoldwasserMicali_of_controlWithin`: finite-control
-  concrete IND-CPA transfers and asymptotic single-bit / multi-bit recovery for `blumKeyGen`.
+  `Cslib.Crypto.GoldwasserMicali.indcpa_blumGoldwasserMicali_of_controlWithin`: finite-control
+  concrete IND-CPA transfers and asymptotic recovery for `blumKeyGen`.
 * `Cslib.Crypto.GoldwasserMicali.exists_withinControlProfile_qrWordDistinguisher`,
   `Cslib.Crypto.GoldwasserMicali.indcpaWordControlWithin_textbookGoldwasserMicali`,
   `Cslib.Crypto.GoldwasserMicali.indcpaWordControlWithin_upTo_textbookGoldwasserMicali`,
-  `Cslib.Crypto.GoldwasserMicali.wordINDCPA_textbookGoldwasserMicali_of_controlWithin`,
-`Cslib.Crypto.GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali_of_controlWithin`
-  provide concrete bounded-word IND-CPA transfers and asymptotic `WordINDCPA` recovery for
+  `GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali_of_controlWithin`:
+  concrete bounded-word IND-CPA transfers and asymptotic bounded-word recovery for
   `textbookKeyGen`.
-* `Cslib.Crypto.GoldwasserMicali.textbookTail_lt_one`,
-  `Cslib.Crypto.GoldwasserMicali.blumTail_lt_one`,
-  `Cslib.Crypto.GoldwasserMicali.textbookWordTail_lt_one`: explicit `< 1` statistical-tail regimes.
-* `Cslib.Crypto.GoldwasserMicali.advantage_fixedBlumModulusAdv_eq_one`,
-  `Cslib.Crypto.GoldwasserMicali.advantage_halfLeakBlumAdversary_eq_half`,
-  `Cslib.Crypto.GoldwasserMicali.advantage_fixedTextbookModulusAdv_ge`,
+* `Cslib.Crypto.GoldwasserMicali.advantage_fixedModulusAdv_blum_eq_one`,
+  `Cslib.Crypto.GoldwasserMicali.not_indcpaControlWithin_blumGoldwasserMicali_fixedModulus`,
+  `Cslib.Crypto.GoldwasserMicali.advantage_ctEqOneAdv_blum_ge`,
   `Cslib.Crypto.GoldwasserMicali.not_indcpa_blumGoldwasserMicali_fixedModulus`,
+  `Cslib.Crypto.GoldwasserMicali.advantage_fixedModulusAdv_textbook_ge`,
   `Cslib.Crypto.GoldwasserMicali.not_indcpa_textbookGoldwasserMicali_fixedModulus`: fixed-modulus
-  breaks (`= 1`, `= 1 / 2`, `≥ 1 - 2 / 2 ^ n`).
+  breaks for `blumKeyGen` and `textbookKeyGen`.
 * `Cslib.Crypto.GoldwasserMicali.succProbability_fixedBlumDecryptErrorGame_of_mod_four_one_one`,
   `Cslib.Crypto.GoldwasserMicali.advantage_blumGame_jacobiAttackAdversary_eq_one`,
   `Cslib.Crypto.GoldwasserMicali.not_indcpa_blumGoldwasserMicali_of_mod_four_ne`: necessity of
-  `IsBlumModulus` for `blumKeyGen`.
+  `IsBlumModulus` for `blumKeyGen` (correctness failure when `p ≡ q ≡ 1 (mod 4)` and generator-
+  level advantage-`1` IND-CPA break whenever `p % 4 ≠ q % 4`).
 
 ## References
 
@@ -215,28 +225,6 @@ theorem indcpa_blumGoldwasserMicali_of_controlWithin {gen : ℕ → ProbComp Mod
     (Encryption.polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂)
   negligible using fun n => hconc n B adversary (hwB n)
 
-/-- Recover asymptotic multi-bit `Encryption.WordINDCPA (blumKeyGen gen) encryptWord` from
-finite-control concrete `WithinQRControl` security and polynomially bounded prime upper sizes. -/
-theorem wordINDCPA_blumGoldwasserMicali_of_controlWithin {gen : ℕ → ProbComp ModulusDesc}
-    {sizeBound : ℕ → ℕ} {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hbound : PolynomiallyBounded sizeBound)
-    (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
-      d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n)
-    (hQR : Game.IndistinguishableWithin
-      (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
-      (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε)
-    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    Encryption.WordINDCPA (blumKeyGen gen) encryptWord := by
-  have hpkBound : PolynomiallyBounded (fun n => 6 * sizeBound n + 1) := by fun_prop
-  refine (indcpa_blumGoldwasserMicali_of_controlWithin hblum hsize hQR
-    hneg).wordINDCPA_bitwiseEncrypt_of_publicKey_length_le hpkBound (fun n keys hkeys => ?_)
-    isPPTOn_encrypt
-  supp_cases hkeys [blumKeyGen] with ⟨d, hd, rfl⟩
-  exact length_blumPublicKey_le (hupper n d hd).1 (hupper n d hd).2
-
 /-! ### 2. Finite-control concrete multi-bit IND-CPA for textbook Goldwasser–Micali -/
 
 section WordConcreteTiming
@@ -332,13 +320,13 @@ theorem indcpaWordControlWithin_textbookGoldwasserMicali (maxLen : ℕ → ℕ)
 Goldwasser–Micali over `validBoundedWords maxLen`. -/
 theorem indcpaWordControlWithin_upTo_textbookGoldwasserMicali (maxLen : ℕ → ℕ)
     (hmax : ComputableInPolyTime maxLen encUnary encUnary)
-    {gen : ℕ → ProbComp ModulusDesc} {wordLen : ℕ → ℕ}
+    {gen : ℕ → ProbComp ModulusDesc} {qrLen : ℕ → ℕ}
     {ε : ℕ → Probability.StageControlBudget → ℝ≥0}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : Game.IndistinguishableWithin
       (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
       (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n)
-      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo encQRInput encBool wordLen n b
+      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo encQRInput encBool qrLen n b
         fun x => D x.1 x.2) ε) :
     ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval
@@ -348,9 +336,9 @@ theorem indcpaWordControlWithin_upTo_textbookGoldwasserMicali (maxLen : ℕ → 
         (Encryption.gameOn (validBoundedWords maxLen) (textbookKeyGen gen) encryptWord
           adversary true n))
       (Encryption.WithinStageControlUpTo encBits
-        (fun n => Probability.ControlTime.gluePoly c d (wordLen n))
-        (fun n tChoose => Encryption.stageGuessControlLen c d tChoose (wordLen n)))
-      fun n B => 2 * ε n (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (wordLen n)) +
+        (fun n => Probability.ControlTime.gluePoly c d (qrLen n))
+        (fun n tChoose => Encryption.stageGuessControlLen c d tChoose (qrLen n)))
+      fun n B => 2 * ε n (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (qrLen n)) +
         (10 * maxLen n + 2 : ℝ≥0) / 2 ^ n := by
   obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_qrWordDistinguisher hmax
   refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
@@ -385,203 +373,269 @@ theorem indcpaOn_validBoundedWords_textbookGoldwasserMicali_of_controlWithin
     simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, div_eq_mul_inv, inv_pow] using hpoly
   negligible using fun n => hconc n B adversary (hwB n)
 
-/-- Recover full asymptotic `Encryption.WordINDCPA (textbookKeyGen gen) encryptWord` from
-finite-control `WithinQRControl` bounds and polynomially bounded prime sizes. -/
-theorem wordINDCPA_textbookGoldwasserMicali_of_controlWithin
-    {gen : ℕ → ProbComp ModulusDesc} {sizeBound : ℕ → ℕ}
-    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hbound : PolynomiallyBounded sizeBound)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
-      d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n)
-    (hQR : Game.IndistinguishableWithin
-      (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
-      (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε)
-    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    Encryption.WordINDCPA (textbookKeyGen gen) encryptWord :=
-  wordINDCPA_textbookGoldwasserMicali hbound hsize hupper
-    (quadraticResiduosityHard_of_controlWithin hQR hneg)
+/-! ### 3. Fixed-modulus breaks and necessity of `IsBlumModulus` for `blumKeyGen` -/
 
-/-! ### 3. Concrete `< 1` regimes, sharpness witnesses, and boundary refutations -/
+private theorem isSquare_neg_one_zmod_prime_iff {p : ℕ} (hp : p.Prime) (hp2 : 2 < p) :
+    IsSquare (-1 : (ZMod p)ˣ) ↔ p % 4 = 1 := by
+  have : Fact p.Prime := ⟨hp⟩
+  have hodd := hp.eq_two_or_odd.resolve_left (by omega)
+  have hsq : IsSquare (-1 : (ZMod p)ˣ) ↔ IsSquare (-1 : ZMod p) :=
+    ⟨fun ⟨u, hu⟩ => ⟨u, by rw [← Units.val_mul, ← hu, Units.val_neg, Units.val_one]⟩,
+     fun ⟨x, hx⟩ =>
+       ⟨Units.mk0 x fun h0 => neg_ne_zero.mpr (one_ne_zero : (1 : ZMod p) ≠ 0) (by simp [h0] at hx),
+        Units.ext hx⟩⟩
+  rw [hsq, ZMod.exists_sq_eq_neg_one_iff]
+  omega
 
-/-- Explicit `< 1` regime for the textbook single-bit statistical tail: `12 / 2 ^ n < 1` whenever
-`4 ≤ n`. -/
-theorem textbookTail_lt_one {n : ℕ} (hn : 4 ≤ n) : (12 : ℝ≥0) / 2 ^ n < 1 := by
-  have h12 : (12 : ℕ) < 2 ^ n := lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) hn)
-  exact (div_lt_one (by positivity)).mpr (by exact_mod_cast h12)
+private theorem isSquare_neg_one_zmod_mul_iff (d : ModulusDesc) :
+    IsSquare (-1 : (ZMod (d.p * d.q))ˣ) ↔ d.p % 4 = 1 ∧ d.q % 4 = 1 := by
+  have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
+  have hfst : (ZMod.unitsChineseRemainder hcop (-1)).1 = (-1 : (ZMod d.p)ˣ) :=
+    Units.ext (by
+      change (ZMod.chineseRemainder hcop (-1 : ZMod (d.p * d.q))).1 = (-1 : ZMod d.p)
+      rw [map_neg, map_one]; rfl)
+  have hsnd : (ZMod.unitsChineseRemainder hcop (-1)).2 = (-1 : (ZMod d.q)ˣ) :=
+    Units.ext (by
+      change (ZMod.chineseRemainder hcop (-1 : ZMod (d.p * d.q))).2 = (-1 : ZMod d.q)
+      rw [map_neg, map_one]; rfl)
+  rw [ZMod.isSquare_iff_unitsChineseRemainder hcop, hfst, hsnd,
+    isSquare_neg_one_zmod_prime_iff d.prime_p d.two_lt_p,
+    isSquare_neg_one_zmod_prime_iff d.prime_q d.two_lt_q]
 
-/-- Explicit `< 1` regime for the Blum-modulus single-bit statistical tail: `20 / 2 ^ n < 1`
-whenever `5 ≤ n`. -/
-theorem blumTail_lt_one {n : ℕ} (hn : 5 ≤ n) : (20 : ℝ≥0) / 2 ^ n < 1 := by
-  have h20 : (20 : ℕ) < 2 ^ n := lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) hn)
-  exact (div_lt_one (by positivity)).mpr (by exact_mod_cast h20)
+private theorem sub_two_div_pow_le_advantage {g₀ g₁ h₀ h₁ : Game} {c : ℝ≥0} {n : ℕ}
+    (h0 : Game.advantage g₀ h₀ ≤ 1 / 2 ^ n) (h1 : Game.advantage g₁ h₁ ≤ 1 / 2 ^ n)
+    (hc : c ≤ Game.advantage h₀ h₁) :
+    c - 2 / 2 ^ n ≤ Game.advantage g₀ g₁ := by
+  have htri : Game.advantage h₀ h₁ ≤ Game.advantage g₀ g₁ + 2 / 2 ^ n := by
+    game_trans [g₀, g₁] using [h0, le_rfl, h1]
+  exact tsub_le_iff_right.mpr (hc.trans htri)
 
-/-- Explicit `< 1` regime for the textbook bounded-word statistical tail:
-`(10 * L + 2) / 2 ^ n < 1` whenever `10 * L + 2 < 2 ^ n`. -/
-theorem textbookWordTail_lt_one {n L : ℕ} (hL : 10 * L + 2 < 2 ^ n) :
-    (10 * L + 2 : ℝ≥0) / 2 ^ n < 1 :=
-  (div_lt_one (by positivity)).mpr (by exact_mod_cast hL)
+private theorem not_negligible_of_sub_two_div_pow_le {f : ℕ → ℝ≥0} {c : ℝ≥0} (hc : 0 < c)
+    (hle : ∀ n, c - 2 / 2 ^ n ≤ f n) : ¬ Negligible f := by
+  intro hneg
+  have hpow : Negligible fun n => (2 : ℝ≥0) / 2 ^ n := by
+    simpa only [Nat.cast_ofNat] using negligible_const_div_two_pow 2
+  exact not_negligible_const hc.ne'
+    (negligible_of_le (hneg.add hpow) fun n => tsub_le_iff_right.mp (hle n))
 
 /-- Uniform strict-PPT adversary storing prime factors `(d.p, d.q)` for a fixed modulus
 `d : ModulusDesc` and decrypting challenge ciphertexts via `decrypt`. -/
-@[expose] def fixedBlumModulusAdv (d : ModulusDesc) : Encryption.Adversary where
+@[expose] def fixedModulusAdv (d : ModulusDesc) : Encryption.Adversary where
   choose := fun _ _ =>
     pure { msg₀ := false, msg₁ := true, state := encProd encNat encNat (d.p, d.q) }
   guess := fun _ sk ct => pure (decrypt sk ct)
 
-/-- `fixedBlumModulusAdv d` is uniform strict PPT. -/
-theorem isPPT_fixedBlumModulusAdv (d : ModulusDesc) : (fixedBlumModulusAdv d).IsPPT where
+/-- `fixedModulusAdv d` is uniform strict PPT. -/
+theorem isPPT_fixedModulusAdv (d : ModulusDesc) : (fixedModulusAdv d).IsPPT where
   choose := (ComputableInPolyTime.const _).isPPT
   guess := by
     have _ := computableInPolyTime_decrypt
-    realize_ppt [fixedBlumModulusAdv]
+    realize_ppt [fixedModulusAdv]
 
-private theorem eval_encrypt_blumPublicKey_bind {d : ModulusDesc} (hblum : IsBlumModulus d.p d.q)
-    (bit : Bool) (n : ℕ) {α : Type} (g : Bool → PMF α) :
-    (ProbComp.eval (encrypt n (blumPublicKey (d.p * d.q)) bit)).bind
-      (fun ct => g (decrypt (encProd encNat encNat (d.p, d.q)) ct)) = g bit := by
-  let k := KeyDesc.ofBlum d hblum
-  have hpk : blumPublicKey (d.p * d.q) = encProd encNat encNat (k.modulus, k.z) := by
-    rw [blumPublicKey]; rfl
-  refine (Probability.PMF.bind_congr_on_support
-    (ProbComp.eval (encrypt n (blumPublicKey (d.p * d.q)) bit)) _ (fun _ => g bit)
-    fun ct hct => ?_).trans (PMF.bind_const _ _)
-  have hdec : decrypt (encProd encNat encNat (d.p, d.q)) ct = bit := by
-    rw [hpk] at hct
-    exact k.decrypt_encrypt bit hct
-  rw [hdec]
-
-/-- Exact distribution of `Encryption.game (blumKeyGen fun _ => pure d) encrypt` against
-`fixedBlumModulusAdv d`: outputs `bit` deterministically whenever `IsBlumModulus d.p d.q`. -/
-private theorem eval_game_fixedBlumModulusAdv {d : ModulusDesc} (hblum : IsBlumModulus d.p d.q)
-    (bit : Bool) (n : ℕ) :
+private theorem eval_game_fixedModulusAdv_blum {d : ModulusDesc}
+    (h : d.p % 4 = 3 ∨ d.q % 4 = 3) (bit : Bool) (n : ℕ) :
     ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt
-      (fixedBlumModulusAdv d) bit n) = PMF.pure bit := by
+      (fixedModulusAdv d) bit n) = PMF.pure bit := by
+  have hnsq : ¬ IsSquare (-1 : (ZMod (d.p * d.q))ˣ) := by
+    rw [isSquare_neg_one_zmod_mul_iff]; omega
+  have hdec {ct : List Bool}
+      (hct : ct ∈ (ProbComp.eval (encrypt n (blumPublicKey (d.p * d.q)) bit)).support) :
+      decrypt (encProd encNat encNat (d.p, d.q)) ct = bit := by
+    obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt (blumPublicKey_eq d) hct
+    rw [decrypt_encProd]
+    exact decryptNat_ciphertext d (ZMod.val_coe_unit_coprime (-1))
+      (by simpa only [ZMod.unitOfCoprime_val] using hnsq) hr bit
   cases bit <;>
-    simp only [Encryption.game, Encryption.gameOn, blumKeyGen, fixedBlumModulusAdv, pmf_norm,
-      Bool.false_eq_true, ↓reduceIte, eval_encrypt_blumPublicKey_bind hblum]
+    simp only [Encryption.game, Encryption.gameOn, blumKeyGen, fixedModulusAdv, pmf_norm,
+      Bool.false_eq_true, ↓reduceIte] <;>
+    exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure _)
+      fun _ hct => congrArg PMF.pure (hdec hct)).trans (PMF.bind_const _ _)
 
-/-- **Exact `= 1` fixed-modulus break for `blumKeyGen`:** `fixedBlumModulusAdv d` achieves
-advantage `1` at every security parameter `n` whenever `IsBlumModulus d.p d.q`. -/
-theorem advantage_fixedBlumModulusAdv_eq_one {d : ModulusDesc} (hblum : IsBlumModulus d.p d.q)
-    (n : ℕ) :
+/-- **Exact `= 1` fixed-modulus break for `blumKeyGen`:** `fixedModulusAdv d` achieves advantage
+`1` at every security parameter `n` whenever `-1` is a non-square modulo `d.p * d.q`
+(`d.p % 4 = 3 ∨ d.q % 4 = 3`). Callers obtain pointwise `Game.IndistinguishableWithin` refutations
+via `Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_fixedModulusAdv_blum_eq_one {d : ModulusDesc}
+    (h : d.p % 4 = 3 ∨ d.q % 4 = 3) (n : ℕ) :
     Encryption.advantage (Encryption.game (blumKeyGen fun _ => pure d) encrypt
-      (fixedBlumModulusAdv d)) n = 1 := by
-  rw [Encryption.advantage, eval_game_fixedBlumModulusAdv hblum false n,
-    eval_game_fixedBlumModulusAdv hblum true n]
-  exact NNReal.coe_injective (by simp [Game.succProbability])
+      (fixedModulusAdv d)) n = 1 := by
+  rw [Encryption.advantage, eval_game_fixedModulusAdv_blum h false n,
+    eval_game_fixedModulusAdv_blum h true n]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true
 
-/-- `fixedBlumModulusAdv d` refutes asymptotic `Encryption.INDCPA (blumKeyGen fun _ => pure d)
-encrypt` for any fixed Blum modulus `d`. -/
-theorem not_indcpa_blumGoldwasserMicali_fixedModulus {d : ModulusDesc}
-    (hblum : IsBlumModulus d.p d.q) :
-    ¬ Encryption.INDCPA (blumKeyGen fun _ => pure d) encrypt :=
-  fun hind => not_negligible_const one_ne_zero
-    (by simpa only [advantage_fixedBlumModulusAdv_eq_one hblum] using
-      hind (fixedBlumModulusAdv d) (isPPT_fixedBlumModulusAdv d))
-
-/-- Concrete finite-control refutation: no `Game.IndistinguishableWithin` bound `< 1` over
-`WithinStageControl encBool` can hold for `blumKeyGen (fun _ => pure d)` when
-`IsBlumModulus d.p d.q`. -/
-theorem not_indcpaControlWithin_fixedBlumModulus {d : ModulusDesc}
-    (hblum : IsBlumModulus d.p d.q) {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
-    (hε : ∀ n B, ε n B < 1) :
+/-- Concrete finite-control refutation: when `d.p % 4 = 3 ∨ d.q % 4 = 3`, no
+`Game.IndistinguishableWithin` bound over `WithinStageControl encBool` that drops below `1` at some
+security parameter `n` for each polynomially bounded `StageControlProfile` can hold for
+`blumKeyGen (fun _ => pure d)`. -/
+theorem not_indcpaControlWithin_blumGoldwasserMicali_fixedModulus {d : ModulusDesc}
+    (h : d.p % 4 = 3 ∨ d.q % 4 = 3) {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
+    (hε : ∀ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
+      ∃ n, ε n B < 1) :
     ¬ Game.IndistinguishableWithin
       (fun adversary n =>
         ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt adversary false n))
       (fun adversary n =>
         ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt adversary true n))
       (Encryption.WithinStageControl encBool) ε := by
-  intro hind
-  obtain ⟨B, _, _, hwB⟩ := (isPPT_fixedBlumModulusAdv d).exists_withinStageControl
-  have hadv := advantage_fixedBlumModulusAdv_eq_one hblum 0
-  rw [Encryption.advantage] at hadv
-  have hle := hind 0 B (fixedBlumModulusAdv d) (hwB 0)
-  dsimp only at hle
-  rw [hadv] at hle
-  exact not_le_of_gt (hε 0 B) hle
+  obtain ⟨B, hB₁, hB₂, hwB⟩ := (isPPT_fixedModulusAdv d).exists_withinStageControl
+  obtain ⟨n, hn⟩ := hε B hB₁ hB₂
+  exact Game.IndistinguishableWithin.not_of_lt n B (fixedModulusAdv d) (hwB n)
+    (by simpa only [Encryption.advantage] using
+      hn.trans_eq (advantage_fixedModulusAdv_blum_eq_one h n).symm)
 
-/-- Uniform strict-PPT `< 1` sharpness adversary: flips one fair coin and runs `decrypt` under
-the fixed secret primes `(d.p, d.q)` iff the coin is `true` (`advantage = 1 / 2`). -/
-@[expose] noncomputable def halfLeakBlumAdversary (d : ModulusDesc) : Encryption.Adversary where
-  choose := (fixedBlumModulusAdv d).choose
-  guess := fun _ sk ct => do
-    let coin ← ProbComp.uniform Bool
-    return if coin then decrypt sk ct else false
+/-- Uniform strict-PPT constant-time adversary testing whether the challenge ciphertext equals
+`encNat 1`. On `blumKeyGen (fun _ => pure d)`, `unitOrOne` maps all `d.p + d.q - 1` non-units in
+`ZMod (d.p * d.q)` to `1`, producing `encNat 1` on `false` and `encNat (d.p * d.q - 1) ≠ encNat 1`
+on `true` regardless of `d.p % 4` and `d.q % 4`. -/
+@[expose] def ctEqOneAdv : Encryption.Adversary where
+  choose := fun _ _ => pure { msg₀ := false, msg₁ := true, state := [] }
+  guess := fun _ _ ct => pure (ct == encNat 1)
 
-/-- `halfLeakBlumAdversary d` is uniform strict PPT. -/
-theorem isPPT_halfLeakBlumAdversary (d : ModulusDesc) : (halfLeakBlumAdversary d).IsPPT where
-  choose := (isPPT_fixedBlumModulusAdv d).choose
+/-- `ctEqOneAdv` is uniform strict PPT. -/
+theorem isPPT_ctEqOneAdv : ctEqOneAdv.IsPPT where
+  choose := (ComputableInPolyTime.const _).isPPT
   guess := by
-    have _ := computableInPolyTime_decrypt
-    realize_ppt [halfLeakBlumAdversary, fixedBlumModulusAdv]
+    have hct : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.2.2)
+        (encProd encUnary (encProd encBits encBits)) encBits := by fun_prop
+    exact (hct.beq (ComputableInPolyTime.const (encNat 1))).isPPTOn
 
-private theorem eval_game_halfLeakBlumAdversary {d : ModulusDesc} (hblum : IsBlumModulus d.p d.q)
-    (bit : Bool) (n : ℕ) :
-    ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt
-      (halfLeakBlumAdversary d) bit n) =
-      if bit then PMF.uniformOfFintype Bool else PMF.pure false := by
-  cases bit
-  · simp only [Encryption.game, Encryption.gameOn, halfLeakBlumAdversary, fixedBlumModulusAdv,
-      blumKeyGen, pmf_norm, Bool.false_eq_true, ↓reduceIte]
-    rw [eval_encrypt_blumPublicKey_bind hblum false n
-      (fun b => (ProbComp.eval (ProbComp.uniform Bool)).bind fun coin =>
-        PMF.pure (if coin then b else false))]
-    simp only [ite_self, PMF.bind_const]
-  · simp only [Encryption.game, Encryption.gameOn, halfLeakBlumAdversary, fixedBlumModulusAdv,
-      blumKeyGen, pmf_norm, ↓reduceIte]
-    rw [eval_encrypt_blumPublicKey_bind hblum true n
-      (fun b => (ProbComp.eval (ProbComp.uniform Bool)).bind fun coin =>
-        PMF.pure (if coin then b else false))]
-    have hfun : (fun coin : Bool => PMF.pure (if coin then true else false)) = PMF.pure := by
-      funext coin
-      cases coin <;> rfl
-    rw [hfun, PMF.bind_pure, ProbComp.eval_uniform]
+private theorem card_ctEqOne_blum_le (d : ModulusDesc) [NeZero (d.p * d.q)] :
+    let N := d.p * d.q
+    d.p + d.q - 1 +
+      (Finset.univ.filter fun x : ZMod N => ciphertext N (N - 1) true (unitOrOne N x.val) = 1).card
+      ≤ (Finset.univ.filter fun x : ZMod N =>
+          ciphertext N (N - 1) false (unitOrOne N x.val) = 1).card := by
+  classical
+  intro N
+  have hN0 : N ≠ 0 := NeZero.ne N
+  have : Fact (1 < N) := ⟨d.one_lt_mul⟩
+  let S (bit : Bool) : Finset (ZMod N) :=
+    Finset.univ.filter fun x => ciphertext N (N - 1) bit (unitOrOne N x.val) = 1
+  let NU : Finset (ZMod N) := Finset.univ.filter fun x => ¬ x.val.Coprime N
+  have hS0 {x : ZMod N} (h : ((unitOrOne N x.val : ℕ) : ZMod N) ^ 2 = 1) : x ∈ S false := by
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+    rw [← ZMod.val_natCast_of_lt (a := ciphertext N (N - 1) false (unitOrOne N x.val))
+      (Nat.mod_lt _ (Nat.pos_of_ne_zero hN0)),
+      natCast_ciphertext hN0, ite_eq_right Bool.false_ne_true, one_mul, h, ZMod.val_one]
+  have hS1 {x : ZMod N} (hx : x ∈ S true) :
+      (-1 : ZMod N) * ((unitOrOne N x.val : ℕ) : ZMod N) ^ 2 = 1 := by
+    simpa only [natCast_ciphertext hN0, ↓reduceIte, N, ← d.val_neg_one, ZMod.natCast_zmod_val,
+      Units.val_neg, Units.val_one, Nat.cast_one] using
+      congrArg (Nat.cast (R := ZMod N)) (Finset.mem_filter.mp hx).2
+  have hNU_sub : NU ⊆ S false := fun x hx =>
+    hS0 (by simp only [unitOrOne, ite_eq_right (Finset.mem_filter.mp hx).2, Nat.cast_one, one_pow])
+  have hS1_cop {z : ZMod N} (hz : z ∈ S true) : z.val.Coprime N := by
+    by_contra hnc
+    have hv := congrArg ZMod.val (by
+      simpa only [unitOrOne, ite_eq_right hnc, Nat.cast_one, one_pow, mul_one] using hS1 hz)
+    rw [ZMod.val_neg_of_ne_zero, ZMod.val_one] at hv
+    have h2N : 2 < d.p * d.q := by nlinarith [d.two_lt_p, d.two_lt_q]
+    omega
+  have hNU_card : NU.card = d.p + d.q - 1 := by
+    have hsum := Finset.card_filter_add_card_filter_not
+      (s := (Finset.univ : Finset (ZMod N))) (fun x : ZMod N => x.val.Coprime N)
+    rw [← Fintype.card_subtype, ← Fintype.card_congr ZMod.unitsEquivCoprime,
+      ZMod.card_units_eq_totient,
+      Nat.totient_mul ((Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq),
+      Nat.totient_prime d.prime_p, Nat.totient_prime d.prime_q, Finset.card_univ, ZMod.card]
+      at hsum
+    change (d.p - 1) * (d.q - 1) + NU.card = d.p * d.q at hsum
+    have hpq1 : 1 ≤ d.p + d.q := Nat.le_add_right_of_le d.prime_p.one_le
+    zify [d.prime_p.one_le, d.prime_q.one_le, hpq1] at hsum ⊢
+    nlinarith
+  change d.p + d.q - 1 + (S true).card ≤ (S false).card
+  rw [← hNU_card]
+  rcases (S true).eq_empty_or_nonempty with hemp | ⟨y, hy⟩
+  · simp [hemp, Finset.card_le_card hNU_sub]
+  · have hisU {z : ZMod N} : z.val.Coprime N ↔ IsUnit z := by
+      simpa only [ZMod.natCast_zmod_val] using (ZMod.isUnit_iff_coprime z.val N).symm
+    have hsq {z : ZMod N} (hz : z ∈ S true) : z ^ 2 = -1 := neg_eq_iff_eq_neg.mp (by
+      simpa only [unitOrOne, ite_eq_left (hS1_cop hz), ZMod.natCast_zmod_val,
+        neg_one_mul] using hS1 hz)
+    have hyU : IsUnit y := hisU.mp (hS1_cop hy)
+    have himg {x : ZMod N} (hx : x ∈ S true) : (y * x).val.Coprime N :=
+      hisU.mpr (hyU.mul (hisU.mp (hS1_cop hx)))
+    rw [← Finset.card_image_of_injective (S true) (fun _ _ h => hyU.mul_left_cancel h),
+      ← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun z h1 h2 => by
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp h2
+        exact (Finset.mem_filter.mp h1).2 (himg hx))]
+    refine Finset.card_le_card (Finset.union_subset hNU_sub fun z hz => ?_)
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hz
+    exact hS0 (by simp only [unitOrOne, ite_eq_left (himg hx), ZMod.natCast_zmod_val, mul_pow,
+      hsq hy, hsq hx, neg_mul_neg, one_mul])
 
-/-- **Concrete `< 1` sharpness (`advantage = 1 / 2`):** `halfLeakBlumAdversary d` achieves exact
-IND-CPA advantage `2⁻¹` (`< 1`) against `blumKeyGen (fun _ => pure d)` at every `n`. -/
-theorem advantage_halfLeakBlumAdversary_eq_half {d : ModulusDesc} (hblum : IsBlumModulus d.p d.q)
-    (n : ℕ) :
-    Encryption.advantage (Encryption.game (blumKeyGen fun _ => pure d) encrypt
-      (halfLeakBlumAdversary d)) n = 2⁻¹ := by
-  have hsp : Game.succProbability (PMF.uniformOfFintype Bool) = 2⁻¹ := by
-    apply NNReal.eq
-    rw [Game.coe_succProbability, PMF.uniformOfFintype_apply, Fintype.card_bool]
-    norm_num
-  rw [Encryption.advantage, eval_game_halfLeakBlumAdversary hblum false n,
-    eval_game_halfLeakBlumAdversary hblum true n]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [Game.advantage_pure_false_left, hsp]
+/-- **Unconditional fixed-modulus break for `blumKeyGen`:** `ctEqOneAdv` achieves IND-CPA advantage
+at least `(d.p + d.q - 1) / (d.p * d.q) - 2 / 2 ^ n` against `blumKeyGen (fun _ => pure d)` for
+*every* `d : ModulusDesc` (including `d.p ≡ d.q ≡ 1 (mod 4)`). -/
+theorem advantage_ctEqOneAdv_blum_ge (d : ModulusDesc) (n : ℕ) :
+    ((d.p + d.q - 1 : ℕ) : ℝ≥0) / (d.p * d.q) - 2 / 2 ^ n ≤
+      Encryption.advantage (Encryption.game (blumKeyGen fun _ => pure d) encrypt ctEqOneAdv) n := by
+  have : NeZero (d.p * d.q) := ⟨Nat.mul_ne_zero d.prime_p.ne_zero d.prime_q.ne_zero⟩
+  let N := d.p * d.q
+  let pred (bit : Bool) (r : ℕ) : Bool := decide (ciphertext N (N - 1) bit (unitOrOne N r) = 1)
+  let ideal (bit : Bool) : Game := (PMF.uniformOfFintype (ZMod N)).map fun x => pred bit x.val
+  have hbeq (a : ℕ) : (encNat a == encNat 1) = decide (a = 1) :=
+    Bool.eq_iff_iff.mpr (by
+      simp only [beq_iff_eq, decide_eq_true_eq, EmbeddingLike.apply_eq_iff_eq])
+  have hhop (bit : Bool) :
+      Game.advantage
+        (ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt ctEqOneAdv bit n))
+        (ideal bit) ≤ 1 / 2 ^ n := by
+    rw [show ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt ctEqOneAdv bit n) =
+        (ProbComp.eval (ProbComp.sampleModNat (n + (encNat N).length) N)).bind
+          fun r => PMF.pure (pred bit r) by
+      cases bit <;>
+        simp only [Encryption.game, Encryption.gameOn, blumKeyGen, blumPublicKey, ctEqOneAdv,
+          encrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, pmf_norm,
+          Bool.false_eq_true, ↓reduceIte, hbeq, pred, N]]
+    simpa only [ideal, PMF.map, Function.comp_def] using
+      Game.advantage_sampleModNat_zmod_le N n fun r => PMF.pure (pred bit r)
+  have hsucc (bit : Bool) :
+      Game.succProbability (ideal bit) =
+        ((Finset.univ.filter fun x : ZMod N =>
+          ciphertext N (N - 1) bit (unitOrOne N x.val) = 1).card : ℝ≥0) / N := by
+    have hmeas : (ideal bit).toOuterMeasure {true} =
+        ((Finset.univ.filter fun x : ZMod N =>
+          ciphertext N (N - 1) bit (unitOrOne N x.val) = 1).card : ℝ≥0∞) / N := by
+      classical
+      dsimp only [ideal]
+      rw [PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype,
+        ZMod.card, div_eq_mul_inv]
+      exact congrArg (fun s : Finset (ZMod N) => (s.card : ℝ≥0∞) * (N : ℝ≥0∞)⁻¹)
+        (Finset.ext fun x => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_preimage,
+            Set.mem_singleton_iff, pred, decide_eq_true_eq])
+    ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton] using hmeas
+  refine sub_two_div_pow_le_advantage (hhop false) (hhop true) ?_
+  rw [Game.advantage, NNReal.nnDist_eq]
+  refine le_trans (le_tsub_of_add_le_right ?_) (le_max_left _ _)
+  rw [hsucc false, hsucc true, ← Nat.cast_mul, ← add_div, ← Nat.cast_add]
+  exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (card_ctEqOne_blum_le d)) (by positivity)
 
-/-- Concrete `< 1` sharpness refutation: no `WithinStageControl encBool` bound `< 1 / 2` holds
-for `blumKeyGen (fun _ => pure d)`. -/
-theorem not_indcpaControlWithin_fixedBlumModulus_half {d : ModulusDesc}
-    (hblum : IsBlumModulus d.p d.q) {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
-    (hε : ∀ n B, ε n B < 2⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (fun adversary n =>
-        ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt adversary false n))
-      (fun adversary n =>
-        ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt adversary true n))
-      (Encryption.WithinStageControl encBool) ε := by
+/-- Constant-modulus `blumKeyGen (fun _ => pure d)` fails asymptotic `Encryption.INDCPA` for
+*every* `d : ModulusDesc` (without assuming `IsBlumModulus`). -/
+theorem not_indcpa_blumGoldwasserMicali_fixedModulus (d : ModulusDesc) :
+    ¬ Encryption.INDCPA (blumKeyGen fun _ => pure d) encrypt := by
   intro hind
-  obtain ⟨B, _, _, hwB⟩ := (isPPT_halfLeakBlumAdversary d).exists_withinStageControl
-  have hadv := advantage_halfLeakBlumAdversary_eq_half hblum 0
-  rw [Encryption.advantage] at hadv
-  have hle := hind 0 B (halfLeakBlumAdversary d) (hwB 0)
-  dsimp only at hle
-  rw [hadv] at hle
-  exact not_le_of_gt (hε 0 B) hle
+  have hneg := hind ctEqOneAdv isPPT_ctEqOneAdv
+  have hadv := advantage_ctEqOneAdv_blum_ge d
+  dsimp only at hneg
+  dsimp only [Encryption.advantage, Encryption.game] at hadv
+  have hpq : 0 < d.p + d.q - 1 := by have := d.two_lt_p; have := d.two_lt_q; omega
+  have hpos : (0 : ℝ≥0) < ((d.p + d.q - 1 : ℕ) : ℝ≥0) / (d.p * d.q) :=
+    div_pos (Nat.cast_pos.mpr hpq)
+      (mul_pos (Nat.cast_pos.mpr d.prime_p.pos) (Nat.cast_pos.mpr d.prime_q.pos))
+  exact not_negligible_of_sub_two_div_pow_le hpos hadv hneg
 
 private theorem eval_game_fixedTextbookModulusAdv_eq (d : ModulusDesc) (bit : Bool) (n : ℕ) :
     ProbComp.eval (Encryption.game (textbookKeyGen fun _ => pure d) encrypt
-      (fixedBlumModulusAdv d) bit n) =
+      (fixedModulusAdv d) bit n) =
       ProbComp.eval (do
         let keys ← textbookKeyGen (fun _ => pure d) n
         let ct ← encrypt n keys.1 bit
         return decrypt keys.2 ct) := by
-  simp only [Encryption.game, Encryption.gameOn, fixedBlumModulusAdv, pmf_norm, ↓reduceIte]
+  simp only [Encryption.game, Encryption.gameOn, fixedModulusAdv, pmf_norm, ↓reduceIte]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   obtain ⟨d', hd', _, _, rfl⟩ := exists_of_mem_support_textbookKeyGen hkeys
   simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd'
@@ -589,232 +643,123 @@ private theorem eval_game_fixedTextbookModulusAdv_eq (d : ModulusDesc) (bit : Bo
   cases bit <;> rfl
 
 /-- **Fixed-modulus break for `textbookKeyGen` even with fresh `QNR_N^{+1}` sampling:**
-`fixedBlumModulusAdv d` achieves IND-CPA advantage at least `1 - 2 / 2 ^ n` against
+`fixedModulusAdv d` achieves IND-CPA advantage at least `1 - 2 / 2 ^ n` against
 `textbookKeyGen (fun _ => pure d)` for any `d : ModulusDesc`. -/
-theorem advantage_fixedTextbookModulusAdv_ge (d : ModulusDesc) (n : ℕ) :
+theorem advantage_fixedModulusAdv_textbook_ge (d : ModulusDesc) (n : ℕ) :
     (1 : ℝ≥0) - 2 / 2 ^ n ≤
       Encryption.advantage (Encryption.game (textbookKeyGen fun _ => pure d) encrypt
-        (fixedBlumModulusAdv d)) n := by
+        (fixedModulusAdv d)) n := by
   have hclose (bit : Bool) :
-      CloseTo (ProbComp.eval (Encryption.game (textbookKeyGen fun _ => pure d) encrypt
-        (fixedBlumModulusAdv d) bit n)) (PMF.pure bit) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [eval_game_fixedTextbookModulusAdv_eq]
+      Game.advantage
+        (ProbComp.eval (Encryption.game (textbookKeyGen fun _ => pure d) encrypt
+          (fixedModulusAdv d) bit n))
+        (PMF.pure bit) ≤ 1 / 2 ^ n := by
+    rw [← Game.closeTo_iff_advantage_le, eval_game_fixedTextbookModulusAdv_eq]
     exact closeTo_decrypt_encrypt_textbookKeyGen (fun _ => pure d) n bit
-  have hpf : (Game.succProbability (PMF.pure false) : ℝ) = 0 := by
-    rw [Game.coe_succProbability]; simp
-  have hpt : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    rw [Game.coe_succProbability]; simp
-  have h0 : (Game.succProbability (ProbComp.eval (Encryption.game
-      (textbookKeyGen fun _ => pure d) encrypt (fixedBlumModulusAdv d) false n)) : ℝ) ≤
-      1 / (2 ^ n : ℝ) := by
-    have h := Game.closeTo_iff_advantage_le.mp (hclose false)
-    rw [← NNReal.coe_le_coe, Game.coe_advantage] at h
-    rw [hpf, sub_zero, abs_of_nonneg (NNReal.coe_nonneg _)] at h
-    simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, NNReal.coe_pow] using h
-  have h1 : (1 : ℝ) - 1 / (2 ^ n : ℝ) ≤ (Game.succProbability (ProbComp.eval (Encryption.game
-      (textbookKeyGen fun _ => pure d) encrypt (fixedBlumModulusAdv d) true n)) : ℝ) := by
-    have h := Game.closeTo_iff_advantage_le.mp (hclose true)
-    rw [← NNReal.coe_le_coe, Game.coe_advantage, hpt, abs_sub_le_iff] at h
-    simp only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, NNReal.coe_pow] at h
-    linarith
-  rw [Encryption.advantage, tsub_le_iff_right, ← NNReal.coe_le_coe, NNReal.coe_add]
-  simp only [NNReal.coe_one, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_pow]
-  have hring : (1 : ℝ) - 2 / (2 ^ n : ℝ) = (1 : ℝ) - 1 / (2 ^ n : ℝ) - 1 / (2 ^ n : ℝ) := by
-    ring
-  have hdiff : (1 : ℝ) - 2 / (2 ^ n : ℝ) ≤
-      (Game.succProbability (ProbComp.eval (Encryption.game
-        (textbookKeyGen fun _ => pure d) encrypt (fixedBlumModulusAdv d) true n)) : ℝ) -
-      (Game.succProbability (ProbComp.eval (Encryption.game
-        (textbookKeyGen fun _ => pure d) encrypt (fixedBlumModulusAdv d) false n)) : ℝ) := by
-    linarith [h0, h1, hring]
-  have habs : (1 : ℝ) - 2 / (2 ^ n : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (Encryption.game (textbookKeyGen fun _ => pure d) encrypt
-          (fixedBlumModulusAdv d) false n))
-        (ProbComp.eval (Encryption.game (textbookKeyGen fun _ => pure d) encrypt
-          (fixedBlumModulusAdv d) true n)) : ℝ) := by
-    rw [Game.coe_advantage]
-    calc (1 : ℝ) - 2 / (2 ^ n : ℝ)
-        ≤ _ := hdiff
-      _ ≤ |(Game.succProbability (ProbComp.eval (Encryption.game
-            (textbookKeyGen fun _ => pure d) encrypt (fixedBlumModulusAdv d) true n)) : ℝ) -
-          (Game.succProbability (ProbComp.eval (Encryption.game
-            (textbookKeyGen fun _ => pure d) encrypt (fixedBlumModulusAdv d) false n)) : ℝ)| :=
-          le_abs_self _
-      _ = _ := abs_sub_comm _ _
-  linarith
+  exact sub_two_div_pow_le_advantage (hclose false) (hclose true)
+    (Game.advantage_pure_of_ne Bool.false_ne_true).ge
 
 /-- Randomizing `z` alone cannot save a fixed modulus: `textbookKeyGen (fun _ => pure d)` fails
 asymptotic `Encryption.INDCPA` for every `d : ModulusDesc`. -/
 theorem not_indcpa_textbookGoldwasserMicali_fixedModulus (d : ModulusDesc) :
-    ¬ Encryption.INDCPA (textbookKeyGen fun _ => pure d) encrypt := by
-  intro hind
-  have hneg := hind (fixedBlumModulusAdv d) (isPPT_fixedBlumModulusAdv d)
-  have hge : ∀ n ≥ 2, (2⁻¹ : ℝ≥0) ≤ Encryption.advantage
-      (Encryption.game (textbookKeyGen fun _ => pure d) encrypt (fixedBlumModulusAdv d)) n :=
-    fun n hn => by
-      have h2 : (4 : ℕ) ≤ 2 ^ n := le_trans (by decide) (Nat.pow_le_pow_right (by decide) hn)
-      have hdiv : (2 : ℝ) / (2 ^ n : ℝ) ≤ 2⁻¹ := by
-        rw [div_le_iff₀ (by positivity)]
-        calc (2 : ℝ) = 2⁻¹ * 4 := by norm_num
-          _ ≤ 2⁻¹ * (2 ^ n : ℝ) := mul_le_mul_of_nonneg_left (by exact_mod_cast h2) (by positivity)
-      refine NNReal.coe_le_coe.mp ?_
-      have hsub : (2⁻¹ : ℝ) ≤ (1 : ℝ) - 2 / (2 ^ n : ℝ) := by linarith
-      have hadd := NNReal.coe_le_coe.mpr
-        (tsub_le_iff_right.mp (advantage_fixedTextbookModulusAdv_ge d n))
-      simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, NNReal.coe_pow]
-        at hadd
-      simp only [NNReal.coe_inv, NNReal.coe_ofNat]
-      linarith
-  have hneg' : Negligible fun n => if 2 ≤ n then
-      Encryption.advantage (Encryption.game (textbookKeyGen fun _ => pure d) encrypt
-        (fixedBlumModulusAdv d)) n else 2⁻¹ :=
-    hneg.congr' (Filter.eventually_atTop.mpr ⟨2, fun _ hn => by simp [hn]⟩)
-  exact not_negligible_const (c := 2⁻¹) (by norm_num)
-    (negligible_of_le hneg' fun n => by
-      split_ifs with hn
-      · exact hge n hn
-      · exact le_rfl)
-
-private theorem mod_four_eq_one_or_three_of_two_lt_prime {p : ℕ} (hp : p.Prime) (hp2 : 2 < p) :
-    p % 4 = 1 ∨ p % 4 = 3 := by
-  have hodd := hp.eq_two_or_odd.resolve_left (by omega)
-  omega
-
-private theorem isSquare_neg_one_zmod_prime_iff {p : ℕ} (hp : p.Prime) (hp2 : 2 < p) :
-    IsSquare (-1 : (ZMod p)ˣ) ↔ p % 4 = 1 := by
-  have : Fact p.Prime := ⟨hp⟩
-  have hcases := mod_four_eq_one_or_three_of_two_lt_prime hp hp2
-  have hsq : IsSquare (-1 : (ZMod p)ˣ) ↔ IsSquare (-1 : ZMod p) := by
-    constructor
-    · rintro ⟨u, hu⟩
-      exact ⟨u, by rw [← Units.val_mul, ← hu, Units.val_neg, Units.val_one]⟩
-    · rintro ⟨x, hx⟩
-      have hx0 : x ≠ 0 := by
-        rintro rfl
-        have : (-1 : ZMod p) ≠ 0 := neg_ne_zero.mpr one_ne_zero
-        exact this (by rw [hx, mul_zero])
-      exact ⟨Units.mk0 x hx0, Units.ext hx⟩
-  rw [hsq, ZMod.exists_sq_eq_neg_one_iff]
-  rcases hcases with h1 | h3 <;> omega
-
-private theorem legendreSym_neg_one_eq_of_mod_four {p : ℕ} [Fact p.Prime] (hp2 : 2 < p) :
-    (p % 4 = 1 → legendreSym p ((-1 : (ZMod p)ˣ).val.val : ℤ) = 1) ∧
-      (p % 4 = 3 → legendreSym p ((-1 : (ZMod p)ˣ).val.val : ℤ) = -1) := by
-  have hp : p.Prime := Fact.out
-  have hne0 : (((-1 : (ZMod p)ˣ).val.val : ℤ) : ZMod p) ≠ 0 := by
-    simp
-  have hsq_iff : IsSquare (-1 : (ZMod p)ˣ) ↔
-      legendreSym p ((-1 : (ZMod p)ˣ).val.val : ℤ) = 1 := by
-    rw [legendreSym.eq_one_iff p hne0]
-    simp only [Int.cast_natCast, ZMod.natCast_zmod_val, Units.val_neg, Units.val_one]
-    constructor
-    · rintro ⟨u, hu⟩
-      exact ⟨u, by rw [← Units.val_mul, ← hu, Units.val_neg, Units.val_one]⟩
-    · rintro ⟨x, hx⟩
-      have hx0 : x ≠ 0 := by
-        rintro rfl
-        have : (-1 : ZMod p) ≠ 0 := neg_ne_zero.mpr one_ne_zero
-        exact this (by rw [hx, mul_zero])
-      exact ⟨Units.mk0 x hx0, Units.ext hx⟩
-  constructor
-  · intro h1
-    exact hsq_iff.mp ((isSquare_neg_one_zmod_prime_iff hp hp2).mpr h1)
-  · intro h3
-    have hnsq : ¬ IsSquare (-1 : (ZMod p)ˣ) := by
-      rw [isSquare_neg_one_zmod_prime_iff hp hp2]
-      omega
-    refine (legendreSym.eq_neg_one_iff' p).mpr fun h => hnsq ?_
-    exact hsq_iff.mpr ((legendreSym.eq_one_iff p hne0).mpr (by simpa using h))
+    ¬ Encryption.INDCPA (textbookKeyGen fun _ => pure d) encrypt := fun hind =>
+  not_negligible_of_sub_two_div_pow_le one_pos (advantage_fixedModulusAdv_textbook_ge d)
+    (hind (fixedModulusAdv d) (isPPT_fixedModulusAdv d))
 
 /-- When `d.p ≡ 1 (mod 4)` and `d.q ≡ 1 (mod 4)`, `-1` is a quadratic residue modulo `d.p * d.q`,
 so `alwaysTrueMsg` causes `blumPublicKey (d.p * d.q)` decryption to fail with probability `1`. -/
 theorem succProbability_fixedBlumDecryptErrorGame_of_mod_four_one_one (d : ModulusDesc)
     (hp : d.p % 4 = 1) (hq : d.q % 4 = 1) (n : ℕ) :
     Game.succProbability (fixedKeyDecryptErrorGame d (d.p * d.q - 1) alwaysTrueMsg n) = 1 := by
-  have : Fact d.p.Prime := ⟨d.prime_p⟩
-  have : Fact d.q.Prime := ⟨d.prime_q⟩
-  have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
   have hz : (d.p * d.q - 1).Coprime (d.p * d.q) := by
     rw [← d.val_neg_one]
     exact ZMod.val_coe_unit_coprime _
   have hsq : IsSquare (ZMod.unitOfCoprime (d.p * d.q - 1) hz) := by
-    have hu : ZMod.unitOfCoprime (d.p * d.q - 1) hz = (-1 : (ZMod (d.p * d.q))ˣ) := by
-      apply Units.ext
-      rw [ZMod.coe_unitOfCoprime, ← d.val_neg_one, ZMod.natCast_zmod_val]
-    have hfst : (ZMod.unitsChineseRemainder hcop (-1)).1 = (-1 : (ZMod d.p)ˣ) :=
-      Units.ext (by
-        have h : ((ZMod.unitsChineseRemainder hcop (-1)).1 : ZMod d.p) =
-            (ZMod.chineseRemainder hcop (-1 : ZMod (d.p * d.q))).1 := rfl
-        rw [h, map_neg, map_one]; rfl)
-    have hsnd : (ZMod.unitsChineseRemainder hcop (-1)).2 = (-1 : (ZMod d.q)ˣ) :=
-      Units.ext (by
-        have h : ((ZMod.unitsChineseRemainder hcop (-1)).2 : ZMod d.q) =
-            (ZMod.chineseRemainder hcop (-1 : ZMod (d.p * d.q))).2 := rfl
-        rw [h, map_neg, map_one]; rfl)
-    rw [hu, ZMod.isSquare_iff_unitsChineseRemainder hcop, hfst, hsnd]
-    exact ⟨(isSquare_neg_one_zmod_prime_iff d.prime_p d.two_lt_p).mpr hp,
-      (isSquare_neg_one_zmod_prime_iff d.prime_q d.two_lt_q).mpr hq⟩
+    have hu : ZMod.unitOfCoprime (d.p * d.q - 1) hz = (-1 : (ZMod (d.p * d.q))ˣ) :=
+      Units.ext (by rw [ZMod.coe_unitOfCoprime, ← d.val_neg_one, ZMod.natCast_zmod_val])
+    rw [hu, isSquare_neg_one_zmod_mul_iff]
+    exact ⟨hp, hq⟩
   exact succProbability_fixedKeyDecryptErrorGame_of_isSquare d hz hsq n
 
 private theorem neg_one_mem_jacobiNegSet_of_mod_four_ne (d : ModulusDesc)
-    [Fact d.p.Prime] [Fact d.q.Prime] (hne : d.p % 4 ≠ d.q % 4) :
-    (-1 : (ZMod (d.p * d.q))ˣ) ∈ jacobiNegSet d.p d.q := by
-  have hp := mod_four_eq_one_or_three_of_two_lt_prime d.prime_p d.two_lt_p
-  have hq := mod_four_eq_one_or_three_of_two_lt_prime d.prime_q d.two_lt_q
-  have hlegp := legendreSym_neg_one_eq_of_mod_four d.two_lt_p
-  have hlegq := legendreSym_neg_one_eq_of_mod_four d.two_lt_q
-  have hj : jacobiSymbol d.p d.q (-1) = -1 := by
-    rw [jacobiSymbol]
-    have hfst : legendreSym d.p (((-1 : (ZMod (d.p * d.q))ˣ).val.val : ℤ)) =
-        legendreSym d.p (((-1 : (ZMod d.p)ˣ).val.val : ℤ)) := by
-      have hm : ((-1 : (ZMod (d.p * d.q))ˣ).val.val : ℤ) ≡
-          ((-1 : (ZMod d.p)ˣ).val.val : ℤ) [ZMOD d.p] := by
-        rw [← ZMod.intCast_eq_intCast_iff]
-        simp
-      rw [legendreSym.mod d.p, hm, ← legendreSym.mod d.p]
-    have hsnd : legendreSym d.q (((-1 : (ZMod (d.p * d.q))ˣ).val.val : ℤ)) =
-        legendreSym d.q (((-1 : (ZMod d.q)ˣ).val.val : ℤ)) := by
-      have hm : ((-1 : (ZMod (d.p * d.q))ˣ).val.val : ℤ) ≡
-          ((-1 : (ZMod d.q)ˣ).val.val : ℤ) [ZMOD d.q] := by
-        rw [← ZMod.intCast_eq_intCast_iff]
-        simp
-      rw [legendreSym.mod d.q, hm, ← legendreSym.mod d.q]
-    rw [hfst, hsnd]
-    rcases hp with hp1 | hp3 <;> rcases hq with hq1 | hq3
-    · exact absurd (hp1.trans hq1.symm) hne
-    · rw [hlegp.1 hp1, hlegq.2 hq3]; norm_num
-    · rw [hlegp.2 hp3, hlegq.1 hq1]; norm_num
-    · exact absurd (hp3.trans hq3.symm) hne
-  exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩
-
-/-- When `d.p % 4 ≠ d.q % 4`, `jacobiAttackAdversary` breaks `(blumKeyGen fun _ => pure d, encrypt)`
-with exact advantage `1` at every security parameter `n`. -/
-theorem advantage_blumGame_jacobiAttackAdversary_eq_one (d : ModulusDesc)
-    (hne : d.p % 4 ≠ d.q % 4) (n : ℕ) :
-    Encryption.advantage (Encryption.game (blumKeyGen fun _ => pure d) encrypt
-      jacobiAttackAdversary) n = 1 := by
-  have : Fact d.p.Prime := ⟨d.prime_p⟩
-  have : Fact d.q.Prime := ⟨d.prime_q⟩
-  have hrel (bit : Bool) :
-      ProbComp.eval (Encryption.game (blumKeyGen fun _ => pure d) encrypt
-        jacobiAttackAdversary bit n) =
-      Encryption.publicKeyGame
-        (PMF.pure (encProd encNat encNat (d.p * d.q, (-1 : (ZMod (d.p * d.q))ˣ).val.val)))
-        encrypt jacobiAttackAdversary bit n := by
-    rw [Encryption.eval_game_eq_publicKeyGame]
-    simp [blumKeyGen, blumPublicKey_eq d]
-  rw [Encryption.advantage, hrel false, hrel true]
-  exact advantage_jacobiAttackAdversary_eq_one d
-    (-1 : (ZMod (d.p * d.q))ˣ) (neg_one_mem_jacobiNegSet_of_mod_four_ne d hne) n
-
-/-- **Necessity of `IsBlumModulus` for `blumKeyGen`:** whenever `d.p % 4 ≠ d.q % 4`,
-`(blumKeyGen fun _ => pure d, encrypt)` fails `Encryption.INDCPA`. -/
-theorem not_indcpa_blumGoldwasserMicali_of_mod_four_ne (d : ModulusDesc)
     (hne : d.p % 4 ≠ d.q % 4) :
-    ¬ Encryption.INDCPA (blumKeyGen fun _ => pure d) encrypt :=
+    (-1 : (ZMod (d.p * d.q))ˣ) ∈ jacobiNegSet d.p d.q := by
+  have hodd_p := d.prime_p.eq_two_or_odd.resolve_left (by have := d.two_lt_p; omega)
+  have hodd_q := d.prime_q.eq_two_or_odd.resolve_left (by have := d.two_lt_q; omega)
+  have hp4 : d.p % 4 = 1 ∨ d.p % 4 = 3 := by omega
+  have hq4 : d.q % 4 = 1 ∨ d.q % 4 = 3 := by omega
+  have hmod3 : (d.p * d.q) % 4 = 3 := by
+    rcases hp4 with hp4 | hp4 <;> rcases hq4 with hq4 | hq4 <;>
+      simp [Nat.mul_mod, hp4, hq4] at hne ⊢
+  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+  rw [jacobiSymbol_eq_jacobiSym, d.val_neg_one]
+  have hmod : ((d.p * d.q - 1 : ℕ) : ℤ) ≡ (-1 : ℤ) [ZMOD (d.p * d.q : ℕ)] := by
+    rw [← ZMod.intCast_eq_intCast_iff, Int.cast_natCast, ← d.val_neg_one, ZMod.natCast_zmod_val,
+      Units.val_neg, Units.val_one, Int.cast_neg, Int.cast_one]
+  rw [jacobiSym.mod_left, hmod, ← jacobiSym.mod_left,
+    jacobiSym.at_neg_one (Nat.odd_iff.mpr (by omega))]
+  exact ZMod.χ₄_nat_three_mod_four hmod3
+
+/-- **Generator-level Jacobi attack on non-Blum `blumKeyGen`:** for any modulus generator `gen`
+supported at parameter `n` on `{d | d.p % 4 ≠ d.q % 4}` (even growing/hard modulus generators),
+`jacobiAttackAdversary` breaks `(blumKeyGen gen, encrypt)` with exact advantage `1`. Callers
+obtain pointwise `Game.IndistinguishableWithin` refutations via
+`Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_blumGame_jacobiAttackAdversary_eq_one {gen : ℕ → ProbComp ModulusDesc}
+    {n : ℕ} (hne : ∀ d ∈ (ProbComp.eval (gen n)).support, d.p % 4 ≠ d.q % 4) :
+    Encryption.advantage (Encryption.game (blumKeyGen gen) encrypt jacobiAttackAdversary) n =
+      1 := by
+  have hsingle (d : ModulusDesc) (hd : d ∈ (ProbComp.eval (gen n)).support) (bit : Bool) :
+      Encryption.publicKeyGame (PMF.pure (blumPublicKey (d.p * d.q))) encrypt
+        jacobiAttackAdversary bit n = PMF.pure bit := by
+    have hfalse : Encryption.publicKeyGame (PMF.pure (blumPublicKey (d.p * d.q))) encrypt
+        jacobiAttackAdversary false n = PMF.pure false := by
+      simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte,
+        jacobiAttackAdversary, blumPublicKey, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
+        PMF.pure_bind]
+      rw [encrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat]
+      simp only [ofBits_encNat, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+      have hstep (r : ℕ) :
+          decide (jacobiSym (ciphertext (d.p * d.q) (d.p * d.q - 1) false
+            (unitOrOne (d.p * d.q) r) : ℤ) (d.p * d.q) = -1) = false := by
+        let u := ZMod.unitOfCoprime (unitOrOne (d.p * d.q) r) (coprime_unitOrOne (d.p * d.q) r)
+        rw [ciphertext_eq_unit_val (by rw [← d.val_neg_one]; exact ZMod.val_coe_unit_coprime _)
+          (coprime_unitOrOne (d.p * d.q) r) false]
+        simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
+        change decide (jacobiSym ((u ^ 2).val.val : ℤ) (d.p * d.q) = -1) = false
+        rw [← jacobiSymbol_eq_jacobiSym d.p d.q (u ^ 2),
+          jacobiSymbol_eq_one_of_isSquare d.p d.q ⟨u, pow_two u⟩]
+        decide
+      simp only [hstep, PMF.bind_const]
+    cases bit
+    · exact hfalse
+    · have hadv := advantage_jacobiAttackAdversary_eq_one d (-1)
+        (neg_one_mem_jacobiNegSet_of_mod_four_ne d (hne d hd)) n
+      dsimp only at hadv
+      rw [← blumPublicKey_eq d, hfalse, Game.advantage_pure_false_left] at hadv
+      exact Game.succProbability_eq_one_iff.mp hadv
+  have hgame (bit : Bool) :
+      ProbComp.eval (Encryption.game (blumKeyGen gen) encrypt jacobiAttackAdversary bit n) =
+        PMF.pure bit := by
+    rw [Encryption.eval_game_eq_publicKeyGame]
+    have hsplit : Encryption.publicKeyGame ((ProbComp.eval (blumKeyGen gen n)).map Prod.fst)
+        encrypt jacobiAttackAdversary bit n =
+        (ProbComp.eval (gen n)).bind fun d =>
+          Encryption.publicKeyGame (PMF.pure (blumPublicKey (d.p * d.q))) encrypt
+            jacobiAttackAdversary bit n := by
+      simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, blumKeyGen, pmf_norm]
+    rw [hsplit]
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun d hd => hsingle d hd bit
+  rw [Encryption.advantage, hgame false, hgame true]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true
+
+/-- **Necessity of `IsBlumModulus` for `blumKeyGen`:** for any modulus generator `gen` supported
+on `{d | d.p % 4 ≠ d.q % 4}`, `(blumKeyGen gen, encrypt)` fails `Encryption.INDCPA`. -/
+theorem not_indcpa_blumGoldwasserMicali_of_mod_four_ne {gen : ℕ → ProbComp ModulusDesc}
+    (hne : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, d.p % 4 ≠ d.q % 4) :
+    ¬ Encryption.INDCPA (blumKeyGen gen) encrypt :=
   fun hind => not_negligible_const one_ne_zero
-    (by simpa only [advantage_blumGame_jacobiAttackAdversary_eq_one d hne] using
+    (by simpa only [advantage_blumGame_jacobiAttackAdversary_eq_one (hne _)] using
       hind jacobiAttackAdversary jacobiAttackAdversary_isPPT)
 
 end Cslib.Crypto.GoldwasserMicali
