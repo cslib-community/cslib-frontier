@@ -411,8 +411,11 @@ theorem checkHamiltonian_hyperbolic_tGate_upper_bound {n K : ℕ} (H : CheckHami
       magicEmbedState n K hKn := by
     ext x
     dsimp only [magicEmbedState, tTwistDiag]
-    rw [hadamardClifford_ket_zero_apply,
-      Finset.prod_image fun _ _ _ _ h => Fin.ext (congrArg Fin.val h), mul_comm]
+    have himg : (∏ q ∈ Finset.univ.image (fun i : Fin K =>
+        (⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ : Fin n)), if x q then zeta8 else 1) =
+        ∏ i : Fin K, if x ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ then zeta8 else 1 :=
+      Finset.prod_image fun _ _ _ _ h => Fin.ext (congrArg Fin.val h)
+    rw [hadamardClifford_ket_zero_apply, himg, mul_comm]
   let ψ : Qubits n := unitaryEquiv (star U) (magicEmbedState n K hKn)
   have hbranches : C.branches (ket (fun _ => false)) = [(1, ψ)] := by
     change (applyTGates K hKn _).branches (unitaryEquiv (hadamardClifford n) _) = _
@@ -445,8 +448,8 @@ theorem checkHamiltonian_hyperbolic_tGate_upper_bound {n K : ℕ} (H : CheckHami
     exact @CheckHamiltonian.energy_pureState_eq_zero n K
       (magicLocalHamiltonianOn n K hKn) (magicEmbedState n K hKn) hfix
   have hFF : H.IsFrustrationFree := by
-    have hFF' := (⟨magicEmbedState n K hKn, hnorm_m, hfix⟩ :
-      (magicLocalHamiltonianOn n K hKn).IsFrustrationFree).conjugate (star U)
+    have hFF' := CheckHamiltonian.IsFrustrationFree.conjugate
+      (H := magicLocalHamiltonianOn n K hKn) ⟨magicEmbedState n K hKn, hnorm_m, hfix⟩ (star U)
     rwa [← hconj, CheckHamiltonian.conjugate_star_cancel] at hFF'
   exact ⟨hFF, C, hE, ψ, hψ_norm, hsys⟩
 
@@ -735,7 +738,7 @@ private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n
     rw [Submodule.eq_bot_iff]
     intro p ⟨hpS, hpL⟩
     obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun (ZMod 2)).mp
-      (by simpa only [L, ← hrange] using hpL)
+      (by simpa only [L, ← hrange, SetLike.mem_coe] using hpL)
     have h0 := symp_pair_coords_eq_zero (fun i => hbp _) hlbc hc fun i =>
       ⟨(pauliSymp_comm p _).trans ((hmemC i).2 p hpS),
         (pauliSymp_comm p _).trans ((hmemC i).1 p hpS)⟩
