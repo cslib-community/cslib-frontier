@@ -24,7 +24,8 @@ import CslibFrontier.Tactic.LinarithCast
 
 This module formalizes Section 3.1 (Definition 3.1, Lemma 3.2, and the algebraic/distributional
 core of Lemma 3.3) of Anthropic, "Public-key encryption from GapSVP within Õ(n), classically: an
-adaptive reduction to decision LWE in dimension kn with exponential modulus" (2026).
+adaptive reduction to decision LWE in dimension kn with exponential modulus" (2026; hereafter
+"Paper 4").
 
 In the classical reduction from GapSVP to LWE, intermediate hybrid distributions produce samples
 `(a₀, …, a_{k-1}, b) ∈ (ℤ_q^n)^k × ℝ/qℤ` (`HybridSample`). Re-randomization acts on the right by
@@ -227,11 +228,12 @@ abbrev RoundedPair (ι : Type*) (q : ℕ) : Type _ := (ι → ZMod q) × ZMod q
 
 /-- The block index of a coordinate in `(Fin k × Fin n) ⊕ Unit`: block `i < k` for `(i, r)` and
 block `k` for the last coordinate. -/
-def blockIndex : (Fin k × Fin n) ⊕ Unit → ℕ :=
+@[expose] def blockIndex : (Fin k × Fin n) ⊕ Unit → ℕ :=
   Sum.elim (fun p => p.1.val) fun _ => k
 
 /-- Width-`w` centered real Gaussian `D_w`, with density `w⁻¹ exp(-π x² / w²)` and variance
-`w² / (2π)`. -/
+`w² / (2π)` for `w > 0` (`widthGaussian 0 = Measure.dirac 0`,
+`widthGaussian (-w) = widthGaussian w`). -/
 @[expose] noncomputable def widthGaussian (w : ℝ) : Measure ℝ :=
   gaussianReal 0 (w ^ 2 / (2 * π)).toNNReal
 
@@ -725,13 +727,13 @@ structure Valid (k : ℕ) (F : SublatticeFamily n ι) : Prop where
     (∀ a b, F.lev a = F.lev b → F.lev a < k → a ≠ b → w a ⬝ᵥ F.u b = 0)
 
 /-- Embed vectors `v a` into their respective blocks `i < k`, placing `1` in block `k`. -/
-def emb {R : Type*} [Zero R] [One R] (k : ℕ) (F : SublatticeFamily n ι) (v : ι → Fin n → R) :
-    Matrix ι ((Fin k × Fin n) ⊕ Unit) R :=
+private def emb {R : Type*} [Zero R] [One R] (k : ℕ) (F : SublatticeFamily n ι)
+    (v : ι → Fin n → R) : Matrix ι ((Fin k × Fin n) ⊕ Unit) R :=
   .of fun a =>
     Sum.elim (fun p => if F.lev a = p.1 then v a p.2 else 0) fun _ => if F.lev a = k then 1 else 0
 
 /-- Restrict `v a` to blocks `i < k`. -/
-def res {R : Type*} [Zero R] (k : ℕ) (F : SublatticeFamily n ι) (v : ι → Fin n → R) :
+@[expose] def res {R : Type*} [Zero R] (k : ℕ) (F : SublatticeFamily n ι) (v : ι → Fin n → R) :
     Matrix ι (Fin k × Fin n) R :=
   .of fun a p => if F.lev a = p.1 then v a p.2 else 0
 
@@ -740,7 +742,7 @@ abbrev values (k q : ℕ) (F : SublatticeFamily n ι) : Matrix ι (Fin k × Fin 
   F.res k fun a r => F.u a r
 
 /-- Blocks taking prescribed values `t b` on all basis vectors of level `< k`. -/
-def fiber (k q : ℕ) (F : SublatticeFamily n ι) (t : ι → ZMod q) :
+private def fiber (k q : ℕ) (F : SublatticeFamily n ι) (t : ι → ZMod q) :
     Set (Fin k × Fin n → ZMod q) :=
   {a | ∀ b, F.lev b < k → (F.values k q *ᵥ a) b = t b}
 
@@ -753,7 +755,7 @@ def fiber (k q : ℕ) (F : SublatticeFamily n ι) (t : ι → ZMod q) :
 
 /-- The last-entry measure given `y`: a point mass at `y_k mod q` if block `k` is present, or Haar
 measure on `ℝ/qℤ` otherwise. -/
-noncomputable def lastMeasure [Fintype ι] (k q : ℕ) [NeZero q]
+@[expose] noncomputable def lastMeasure [Fintype ι] (k q : ℕ) [NeZero q]
     (F : SublatticeFamily n ι) (y : ι → ℝ) : Measure (AddCircle (q : ℝ)) :=
   if ∃ a, F.lev a = k then .dirac (∑ a with F.lev a = k, y a : ℝ) else AddCircle.haarAddCircle
 
@@ -790,7 +792,7 @@ private theorem emb_mul {R : Type*} [CommSemiring R] {F : SublatticeFamily n ι}
   · have e' := Ne.symm e
     split_ifs <;> first | omega | simp
 
-theorem blocks_eq_fiber (F : SublatticeFamily n ι) (y : ι → ℝ) :
+private theorem blocks_eq_fiber (F : SublatticeFamily n ι) (y : ι → ℝ) :
     F.blocks k q y = F.fiber k q fun b => (round (y b) : ℤ) := by
   ext a
   simp only [blocks, fiber, Set.mem_ofPred_eq, mulVec, dotProduct, res, of_apply, ite_mul,
@@ -1012,7 +1014,8 @@ private theorem round_mulVec {ι : Type*} [Fintype ι] {s : Set ι} {y : ι → 
   · simp [hT c hc]
   · simp [hy c hc]
 
-/-- Block-shear periodicity for hybrid sample distributions (Paper 4, Lemma 3.3).
+/-- Block-shear periodicity for hybrid sample distributions (algebraic/distributional core of
+Paper 4, Lemma 3.3).
 
 For a valid sublattice family `F`, levels `l < i`, and an integer block-shear matrix `Z` supported
 on `(l, i)`, the matrix `T = 1 + Zᵀ` is unimodular, preserves integrality on non-top coordinates

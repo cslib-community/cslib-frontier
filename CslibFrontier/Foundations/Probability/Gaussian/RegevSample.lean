@@ -406,15 +406,8 @@ theorem map_roundUnitAddCircle_torusLWEMeasure {ι : Type*} [Fintype ι] [Decida
     congr 1
     simp only [discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
   rw [torusLWEMeasure, Measure.map_map hmeas_round hmeas_prod, hdisc_eq,
-    roundedGaussian_toMeasure_eq_map_torusGaussian]
-  have hprod_map :
-      ((PMF.uniformOfFintype (ι → ZMod q)).toMeasure.prod
-        ((torusGaussian β).map (roundUnitAddCircle q))) =
-      ((PMF.uniformOfFintype (ι → ZMod q)).toMeasure.prod (torusGaussian β)).map
-        (Prod.map id (roundUnitAddCircle q)) := by
-    conv_lhs => rw [← Measure.map_id (μ := (PMF.uniformOfFintype (ι → ZMod q)).toMeasure)]
-    rw [← Measure.map_prod_map _ _ measurable_id (measurable_roundUnitAddCircle q)]
-  rw [hprod_map, Measure.map_map hmeas_disc hmeas_round]
+    roundedGaussian_toMeasure_eq_map_torusGaussian,
+    Measure.map_map_prod_right _ _ (measurable_roundUnitAddCircle q) hmeas_disc]
   congr 1
   funext ⟨a, u⟩
   simp only [Function.comp_def, Prod.map_apply, id_eq]

@@ -15,14 +15,13 @@ public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
 import CslibFrontier.Foundations.MeasureTheory.Function.Round
 import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
-import CslibFrontier.Probability.BoundedDifferences
+import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Prod
+import CslibFrontier.Foundations.Probability.Gaussian.DistanceAndSubspace
+import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Probability.Product.Reindex
 import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.MeasureTheory.Integral.Pi
-import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 import Mathlib.Probability.ProductMeasure
 
 /-!
@@ -30,7 +29,7 @@ import Mathlib.Probability.ProductMeasure
 
 This module formalizes Section 3.2 (Definition 3.5, equation (3.2), and Lemma 3.6) of Anthropic,
 "Public-key encryption from GapSVP within Õ(n), classically: an adaptive reduction to decision LWE
-in dimension kn with exponential modulus" (2026).
+in dimension kn with exponential modulus" (2026; hereafter "Paper 4").
 
 Given a stateless oracle `O` that distinguishes `m`-sample rounded-Gaussian LWE of noise rate `α`
 from uniform with advantage at least `1 / p`, the distinguisher of Definition 3.5 takes
@@ -58,19 +57,21 @@ half-L1 statistical distance of the paper is `tvDist R R' / 2`.
 
 ## Main results
 
-* `Cslib.Crypto.LWE.AdaptiveHybrids.smul_widthGaussian_le`, `tvDist_roundedLWE_le`: Gaussian
-  density domination `(w' / w) • D_{w'} ≤ D_w` and the resulting `m`-sample LWE total variation
-  bound `tvDist / 2 ≤ 1 - (w' / w) ^ m` for `0 < w' ≤ w`.
+* `Cslib.Crypto.LWE.AdaptiveHybrids.tvDist_roundedLWE_le`: `m`-sample LWE total variation bound
+  `tvDist / 2 ≤ m * (1 - w' / w)` for `0 ≤ w' ≤ w` (`0 < w`), derived from
+  `ProbabilityTheory.tvDist_gaussianReal_le_of_le` and `MeasureTheory.tvDist_pi_le`.
+* `Cslib.Crypto.LWE.AdaptiveHybrids.widthGaussian_conv`: convolution of independent Gaussians
+  `widthGaussian w₁` and `widthGaussian w₂` has width `√(w₁² + w₂²)`.
 * `Cslib.Crypto.LWE.AdaptiveHybrids.addGaussianNoise_map_actSample`,
   `addGaussianNoise_uniformSample`, `addGaussianNoise_topHybrid`: noise addition commutes with
-  `BlockUnitri`, preserves `uniformSample`, and shifts `topHybrid k n q Ω` to `Ω + w²`.
+  `actSample · E`, preserves `uniformSample`, and shifts `topHybrid k n q Ω` to `Ω + w²`.
 * `Cslib.Crypto.LWE.AdaptiveHybrids.DistinguisherParams.abs_acceptProb_sub_le`: total variation
   Lipschitz bound `|acc(R) - acc(R')| ≤ m_* · (tvDist R R' / 2)` (equation (3.2)).
 * `Cslib.Crypto.LWE.AdaptiveHybrids.DistinguisherParams.acceptProb_map_actSample`: invariance of
-  `acc(R)` under right multiplication by any element of `BlockUnitri k n q` (Section 3.2).
+  `acc(R)` under `actSample · E` for any element `E ∈ BlockUnitri k n q` (Section 3.2).
 * `Cslib.Crypto.LWE.AdaptiveHybrids.DistinguisherParams.acceptProb_uniformSample_le` and
   `Cslib.Crypto.LWE.AdaptiveHybrids.DistinguisherParams.le_acceptProb_topHybrid`: soundness
-  `acc(ℛ_{k+1}) ≤ 1/8` and completeness `acc(ℛ_k(Ω)) ≥ 7/8` for all `0 < Ω ≤ (α q)²` (Lemma 3.6).
+  `acc(ℛ_{k+1}) ≤ 1/8` and completeness `acc(ℛ_k(Ω)) ≥ 7/8` for all `0 ≤ Ω ≤ (α q)²` (Lemma 3.6).
 
 ## References
 
@@ -102,15 +103,9 @@ private instance instDiscreteMeasurableSpaceMatrixD {m n α : Type*} [Finite m] 
   have : Countable (Matrix m n α) := inferInstanceAs <| Countable (m → n → α)
   exact ⟨fun s => (Set.to_countable s).measurableSet⟩
 
-/-! ### Total variation helpers on Mathlib `tvDist` -/
-
-section TotalVariationHelpers
-
-variable {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
-
 /-- Expectations of `[0, 1]`-valued measurable functions differ by at most `tvDist μ ν / 2`. -/
-private theorem abs_integral_sub_le_tvDist_div_two (μ ν : Measure α)
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
+private theorem abs_integral_sub_le_tvDist_div_two {α : Type*} [MeasurableSpace α]
+    (μ ν : Measure α) [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
     {f : α → ℝ} (hf : Measurable f) (h0 : ∀ x, 0 ≤ f x) (h1 : ∀ x, f x ≤ 1) :
     |∫ x, f x ∂μ - ∫ x, f x ∂ν| ≤ tvDist μ ν / 2 := by
   have hint (ρ : Measure α) [IsProbabilityMeasure ρ] : Integrable f ρ :=
@@ -136,141 +131,16 @@ private theorem abs_integral_sub_le_tvDist_div_two (μ ν : Measure α)
         rw [setIntegral_const, smul_eq_mul, Real.volume_real_Ioc_of_le zero_le_one, sub_zero,
           one_mul]
 
-private theorem etvDist_prod_right (μ : Measure α) [IsProbabilityMeasure μ]
-    (ν₁ ν₂ : Measure β) [IsProbabilityMeasure ν₁] [IsProbabilityMeasure ν₂] :
-    etvDist (μ.prod ν₁) (μ.prod ν₂) = etvDist ν₁ ν₂ := by
-  obtain ⟨s, hs⟩ := exists_isHahnDecomposition ν₁ ν₂
-  have hcompl : ((Set.univ : Set α) ×ˢ s)ᶜ = (Set.univ : Set α) ×ˢ sᶜ := by
-    ext ⟨a, b⟩
-    simp
-  have hprod : IsHahnDecomposition (μ.prod ν₁) (μ.prod ν₂) ((Set.univ : Set α) ×ˢ s) := by
-    refine ⟨MeasurableSet.univ.prod hs.measurableSet, ?_, ?_⟩
-    · rw [← Measure.prod_restrict, Measure.restrict_univ, ← Measure.prod_restrict,
-        Measure.restrict_univ]
-      exact Measure.prod_mono le_rfl hs.le_on
-    · rw [hcompl, ← Measure.prod_restrict, Measure.restrict_univ, ← Measure.prod_restrict,
-        Measure.restrict_univ]
-      exact Measure.prod_mono le_rfl hs.ge_on_compl
-  rw [hprod.etvDist_eq, hs.etvDist_eq, hcompl, Measure.prod_prod, Measure.prod_prod,
-    Measure.prod_prod, Measure.prod_prod, measure_univ, one_mul, one_mul, one_mul, one_mul]
-
-/-- Subadditivity of `tvDist` for product probability measures. -/
-theorem tvDist_prod_le (μ₁ μ₂ : Measure α) (ν₁ ν₂ : Measure β)
-    [IsProbabilityMeasure μ₁] [IsProbabilityMeasure μ₂]
-    [IsProbabilityMeasure ν₁] [IsProbabilityMeasure ν₂] :
-    tvDist (μ₁.prod ν₁) (μ₂.prod ν₂) ≤ tvDist μ₁ μ₂ + tvDist ν₁ ν₂ := by
-  have hleft : tvDist (μ₁.prod ν₁) (μ₂.prod ν₁) ≤ tvDist μ₁ μ₂ := by
-    rw [← Measure.prod_swap (μ := ν₁) (ν := μ₁), ← Measure.prod_swap (μ := ν₁) (ν := μ₂)]
-    exact (tvDist_map_le _ _ measurable_swap).trans_eq (by simp [tvDist, etvDist_prod_right])
-  have hright : tvDist (μ₂.prod ν₁) (μ₂.prod ν₂) = tvDist ν₁ ν₂ := by
-    simp [tvDist, etvDist_prod_right]
-  exact (tvDist_triangle _ (μ₂.prod ν₁) _).trans (hright ▸ add_le_add hleft le_rfl)
-
-private theorem tvDist_pi_fin_le : ∀ {n : ℕ} {X : Fin n → Type*} [∀ i, MeasurableSpace (X i)]
-    (μ ν : ∀ i, Measure (X i)) [∀ i, IsProbabilityMeasure (μ i)] [∀ i, IsProbabilityMeasure (ν i)],
-    tvDist (Measure.pi μ) (Measure.pi ν) ≤ ∑ i, tvDist (μ i) (ν i)
-  | 0, _, _, μ, ν, _, _ => by
-    have heq : Measure.pi μ = Measure.pi ν := by
-      congr 1
-      exact funext fun i => i.elim0
-    rw [heq, tvDist_self, Finset.univ_eq_empty, Finset.sum_empty]
-  | n + 1, _, _, μ, ν, _, _ => by
-    rw [← (measurePreserving_piFinSuccAbove μ 0).symm.map_eq,
-      ← (measurePreserving_piFinSuccAbove ν 0).symm.map_eq, Fin.sum_univ_succ]
-    refine (tvDist_map_le _ _ (MeasurableEquiv.measurable _)).trans ?_
-    exact (tvDist_prod_le _ _ _ _).trans
-      (add_le_add le_rfl (tvDist_pi_fin_le (fun i => μ i.succ) (fun i => ν i.succ)))
-
-/-- Subadditivity of `tvDist` for finite products of probability measures. -/
-theorem tvDist_pi_le {ι : Type*} [Fintype ι] {X : ι → Type*} [∀ i, MeasurableSpace (X i)]
-    (μ ν : ∀ i, Measure (X i)) [∀ i, IsProbabilityMeasure (μ i)] [∀ i, IsProbabilityMeasure (ν i)] :
-    tvDist (Measure.pi μ) (Measure.pi ν) ≤ ∑ i, tvDist (μ i) (ν i) := by
-  let e : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
-  rw [← (measurePreserving_piCongrLeft μ e).map_eq,
-    ← (measurePreserving_piCongrLeft ν e).map_eq]
-  refine (tvDist_map_le _ _ (MeasurableEquiv.measurable _)).trans ?_
-  simpa only [← e.sum_comp] using tvDist_pi_fin_le (fun i => μ (e i)) (fun i => ν (e i))
-
-/-- Pointwise measure domination `c • μ ≤ ν` between probability measures bounds `tvDist μ ν / 2`
-by `1 - c`. -/
-theorem tvDist_div_two_le_of_smul_le {μ ν : Measure α}
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] {c : ℝ≥0} (hc : c ≤ 1) (h : c • μ ≤ ν) :
-    tvDist μ ν / 2 ≤ 1 - (c : ℝ) := by
-  have hleμ : c • μ ≤ μ := by
-    intro s
-    calc (c • μ) s = (c : ℝ≥0∞) * μ s := rfl
-      _ ≤ 1 * μ s := mul_le_mul_of_nonneg_right (ENNReal.coe_le_one_iff.2 hc) bot_le
-      _ = μ s := one_mul _
-  have hcμ : (c • μ).real Set.univ = (c : ℝ) := by
-    change ((c : ℝ≥0∞) * μ Set.univ).toReal = (c : ℝ)
-    rw [measure_univ, mul_one, ENNReal.coe_toReal]
-  have h1 : tvDist μ (c • μ) = 1 - (c : ℝ) := by
-    rw [tvDist_of_ge hleμ, hcμ, Measure.real, measure_univ, ENNReal.toReal_one]
-  have h2 : tvDist (c • μ) ν = 1 - (c : ℝ) := by
-    rw [tvDist_of_le h, hcμ, Measure.real, measure_univ, ENNReal.toReal_one]
-  have htri := tvDist_triangle μ (c • μ) ν
-  linarith
-
-end TotalVariationHelpers
-
-/-! ### Gaussian density domination, convolution, and noise addition -/
+/-! ### Gaussian total variation, convolution, and noise addition -/
 
 section GaussianNoise
 
 variable {k n q m : ℕ}
 
-/-- Pointwise density domination `(w' / w) • D_{w'} ≤ D_w` for `0 < w' ≤ w`. -/
-theorem smul_widthGaussian_le {w w' : ℝ} (h0 : 0 < w') (h : w' ≤ w) :
-    (w' / w).toNNReal • widthGaussian w' ≤ widthGaussian w := by
-  have hw : 0 < w := h0.trans_le h
-  have hv' : (w' ^ 2 / (2 * π)).toNNReal ≠ 0 := by
-    rw [ne_eq, Real.toNNReal_eq_zero, not_le]
-    positivity
-  have hv : (w ^ 2 / (2 * π)).toNNReal ≠ 0 := by
-    rw [ne_eq, Real.toNNReal_eq_zero, not_le]
-    positivity
-  unfold widthGaussian
-  rw [gaussianReal_of_var_ne_zero 0 hv', gaussianReal_of_var_ne_zero 0 hv]
-  refine Measure.le_iff.2 fun s hs => ?_
-  rw [smul_apply, withDensity_apply _ hs, withDensity_apply _ hs, ENNReal.smul_def, smul_eq_mul,
-    ← lintegral_const_mul' _ _ ENNReal.coe_ne_top]
-  refine setLIntegral_mono' hs fun x _ => ?_
-  simp only [gaussianPDF, ← ENNReal.ofReal_coe_nnreal]
-  rw [← ENNReal.ofReal_mul (NNReal.coe_nonneg _)]
-  refine ENNReal.ofReal_le_ofReal ?_
-  rw [Real.coe_toNNReal _ (div_pos h0 hw).le, gaussianPDFReal_def, gaussianPDFReal_def,
-    Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (by positivity)]
-  dsimp only
-  rw [sub_zero]
-  have hmul' : 2 * π * (w' ^ 2 / (2 * π)) = w' ^ 2 := by field_simp
-  have hmul : 2 * π * (w ^ 2 / (2 * π)) = w ^ 2 := by field_simp
-  have hexp' : 2 * (w' ^ 2 / (2 * π)) = w' ^ 2 / π := by ring
-  have hexp : 2 * (w ^ 2 / (2 * π)) = w ^ 2 / π := by ring
-  rw [hmul', hmul, sqrt_sq h0.le, sqrt_sq hw.le, hexp', hexp, ← mul_assoc,
-    show w' / w * w'⁻¹ = w⁻¹ by field_simp]
-  refine mul_le_mul_of_nonneg_left (exp_le_exp.2 ?_) (inv_nonneg.2 hw.le)
-  rw [neg_div, neg_div, neg_le_neg_iff]
-  exact div_le_div_of_nonneg_left (sq_nonneg x) (by positivity)
-    (div_le_div_of_nonneg_right (sq_le_sq' (by linarith) h) pi_pos.le)
-
-private theorem smul_pi_fin_le {α : Type*} [MeasurableSpace α] {μ ν : Measure α}
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] {c : ℝ≥0} (h : c • μ ≤ ν) :
-    ∀ m : ℕ, c ^ m • (Measure.pi fun _ : Fin m => μ) ≤ Measure.pi fun _ => ν
-  | 0 => by
-    rw [pow_zero, one_smul]
-    exact le_of_eq (congrArg Measure.pi (funext fun i => i.elim0))
-  | m + 1 => by
-    rw [← (measurePreserving_piFinSuccAbove (fun _ => μ) 0).symm.map_eq,
-      ← (measurePreserving_piFinSuccAbove (fun _ => ν) 0).symm.map_eq,
-      ← Measure.map_smul _ (MeasurableEquiv.measurable _).aemeasurable, pow_succ', mul_smul,
-      ← Measure.prod_smul_right, ← Measure.prod_smul_left]
-    exact Measure.map_mono (Measure.prod_mono h (smul_pi_fin_le h m)) (MeasurableEquiv.measurable _)
-
-/-- Total variation between `m` rounded-Gaussian LWE samples of widths `0 < w' ≤ w`. -/
+/-- Total variation between `m` rounded-Gaussian LWE samples of widths `0 ≤ w' ≤ w` (`0 < w`). -/
 theorem tvDist_roundedLWE_le {ι : Type*} [Fintype ι] [NeZero q] {w w' : ℝ}
-    (h0 : 0 < w') (h : w' ≤ w) :
-    tvDist (roundedLWE ι m q w') (roundedLWE ι m q w) / 2 ≤ 1 - (w' / w) ^ m := by
-  have hw : 0 < w := h0.trans_le h
+    (hw : 0 < w) (h0 : 0 ≤ w') (h : w' ≤ w) :
+    tvDist (roundedLWE ι m q w') (roundedLWE ι m q w) / 2 ≤ m * (1 - w' / w) := by
   have hmeas : Measurable (fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) =>
       fun l : Fin m => ((x.2 l).1, (x.2 l).1 ⬝ᵥ x.1 + (round (x.2 l).2 : ℤ))) := by
     refine Measurable.of_eval fun l => ?_
@@ -285,26 +155,41 @@ theorem tvDist_roundedLWE_le {ι : Type*} [Fintype ι] [NeZero q] {w w' : ℝ}
       (Measurable.of_discrete (f := ((↑) : ℤ → ZMod q))).comp
         (measurable_round.comp (measurable_snd.comp ((measurable_pi_apply l).comp measurable_snd)))
     exact hfst.prodMk (hdot.add herr)
-  have hdom : (w' / w).toNNReal ^ m •
-      ((uniformOn (Set.univ : Set (ι → ZMod q))).prod
-        (Measure.pi fun _ : Fin m =>
-          (uniformOn (Set.univ : Set (ι → ZMod q))).prod (widthGaussian w'))) ≤
-      (uniformOn (Set.univ : Set (ι → ZMod q))).prod
-        (Measure.pi fun _ : Fin m =>
-          (uniformOn (Set.univ : Set (ι → ZMod q))).prod (widthGaussian w)) := by
-    rw [← Measure.prod_smul_right]
-    refine Measure.prod_mono le_rfl (smul_pi_fin_le ?_ m)
-    rw [← Measure.prod_smul_right]
-    exact Measure.prod_mono le_rfl (smul_widthGaussian_le h0 h)
-  have hc1 : (w' / w).toNNReal ^ m ≤ 1 := by
-    refine pow_le_one₀ bot_le ?_
-    rw [Real.toNNReal_le_one]
-    exact (div_le_one hw).2 h
+  have h1 : tvDist (widthGaussian w') (widthGaussian w) ≤ 2 * (1 - w' / w) := by
+    have hv : (w ^ 2 / (2 * π)).toNNReal ≠ 0 := by
+      rw [ne_eq, Real.toNNReal_eq_zero, not_le]
+      positivity
+    have hv_le : (w' ^ 2 / (2 * π)).toNNReal ≤ (w ^ 2 / (2 * π)).toNNReal :=
+      Real.toNNReal_le_toNNReal (div_le_div_of_nonneg_right
+        (pow_le_pow_left₀ h0 h 2) (by positivity))
+    have hratio : √(((w' ^ 2 / (2 * π)).toNNReal : ℝ) / ((w ^ 2 / (2 * π)).toNNReal : ℝ)) =
+        w' / w := by
+      rw [Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (by positivity),
+        div_div_div_cancel_right₀ (by positivity : (2 * π : ℝ) ≠ 0), ← div_pow,
+        sqrt_sq (div_nonneg h0 hw.le)]
+    simpa only [widthGaussian, hratio] using tvDist_gaussianReal_le_of_le 0 hv hv_le
+  have hpair : tvDist ((uniformOn (Set.univ : Set (ι → ZMod q))).prod (widthGaussian w'))
+      ((uniformOn (Set.univ : Set (ι → ZMod q))).prod (widthGaussian w)) ≤
+      2 * (1 - w' / w) := by
+    refine (tvDist_prod_le _ _ _ _).trans ?_
+    rw [tvDist_self, zero_add]
+    exact h1
   calc tvDist (roundedLWE ι m q w') (roundedLWE ι m q w) / 2
       ≤ tvDist _ _ / 2 := div_le_div_of_nonneg_right (tvDist_map_le _ _ hmeas) zero_le_two
-    _ ≤ 1 - (((w' / w).toNNReal ^ m : ℝ≥0) : ℝ) := tvDist_div_two_le_of_smul_le hc1 hdom
-    _ = 1 - (w' / w) ^ m := by
-      rw [NNReal.coe_pow, Real.coe_toNNReal _ (div_pos h0 hw).le]
+    _ ≤ (tvDist (uniformOn (Set.univ : Set (ι → ZMod q))) (uniformOn Set.univ) +
+          tvDist (Measure.pi fun _ : Fin m =>
+            (uniformOn (Set.univ : Set (ι → ZMod q))).prod (widthGaussian w'))
+            (Measure.pi fun _ : Fin m =>
+            (uniformOn (Set.univ : Set (ι → ZMod q))).prod (widthGaussian w))) / 2 :=
+        div_le_div_of_nonneg_right (tvDist_prod_le _ _ _ _) zero_le_two
+    _ ≤ (0 + ∑ _ : Fin m, (2 * (1 - w' / w))) / 2 := by
+        rw [tvDist_self]
+        exact div_le_div_of_nonneg_right
+          (add_le_add le_rfl ((tvDist_pi_le _ _).trans (Finset.sum_le_sum fun _ _ => hpair)))
+          zero_le_two
+    _ = m * (1 - w' / w) := by
+        simp only [zero_add, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+        ring
 
 /-- Convolution of independent width-`w₁` and width-`w₂` Gaussians has width `√(w₁² + w₂²)`. -/
 theorem widthGaussian_conv {w₁ w₂ : ℝ} :
@@ -339,8 +224,8 @@ instance isProbabilityMeasure_addGaussianNoise (w : ℝ) (R : Measure (HybridSam
   ⟨by rw [addGaussianNoise, Measure.map_apply measurable_addNoise .univ, Set.preimage_univ,
     measure_univ]⟩
 
-/-- Adding noise to the last entry commutes with right multiplication by any matrix `E`
-(Paper 4, Section 3.2). -/
+/-- Adding noise to the last entry commutes with `actSample · E` (which acts via `E.toBlocks₁₁`
+and `E (.inl ·) (.inr ())`, independent of the last row of `E`; Paper 4, Section 3.2). -/
 theorem addGaussianNoise_map_actSample (w : ℝ) (R : Measure (HybridSample k n q))
     (E : Matrix ((Fin k × Fin n) ⊕ Unit) ((Fin k × Fin n) ⊕ Unit) (ZMod q)) :
     addGaussianNoise w (R.map (actSample · E)) = (addGaussianNoise w R).map (actSample · E) := by
@@ -382,36 +267,6 @@ theorem addGaussianNoise_topHybrid {Ω : ℝ} (hΩ : 0 ≤ Ω) (w : ℝ) :
     rw [widthGaussian_conv, sq_sqrt hΩ]
   rw [hconv, Measure.conv, Measure.map_map AddCircle.measurable_mk' measurable_add]
   rfl
-
-/-- Adding width-`w` Gaussian noise and rounding the last entry to `ℤ_q`. -/
-@[expose] noncomputable def roundNoisy (w : ℝ) (R : Measure (HybridSample k n q)) :
-    Measure (RoundedPair (Fin k × Fin n) q) :=
-  (R.prod (widthGaussian w)).map fun ⟨⟨a, b⟩, e⟩ => (a, roundModQ (b + (e : AddCircle (q : ℝ))))
-
-/-- Re-randomization acting directly on `m`-tuples of rounded pairs. -/
-@[expose] noncomputable def rerandPairs (μ : Measure (Fin m → RoundedPair (Fin k × Fin n) q)) :
-    Measure (Fin m → RoundedPair (Fin k × Fin n) q) :=
-  (μ.prod (uniformOn (BlockUnitri k n q))).map fun ⟨samples, E⟩ j =>
-    ((samples j).1 ᵥ* E.toBlocks₁₁,
-      (samples j).2 + (samples j).1 ⬝ᵥ fun b => E (.inl b) (.inr ()))
-
-private theorem map_roundSample_rerand_comm (μ : Measure (Fin m → HybridSample k n q)) :
-    (rerand μ).map (fun ϱ j => roundSample (ϱ j)) =
-      rerandPairs (μ.map fun ϱ j => roundSample (ϱ j)) := by
-  rw [rerand, Measure.map_map measurable_roundSample_pi measurable_actSample_pi, rerandPairs,
-    Measure.map_map_prod_left _ _ measurable_roundSample_pi .of_discrete]
-  congr 1 with x j : 2
-  simp [roundSample, actSample, roundModQ_add_incl]
-
-private theorem rerandPairs_roundNoisy (w : ℝ) (R : Measure (HybridSample k n q))
-    [IsProbabilityMeasure R] :
-    rerandPairs (Measure.pi fun _ : Fin m => roundNoisy w R) =
-      (rerand (Measure.pi fun _ => addGaussianNoise w R)).map fun ϱ j => roundSample (ϱ j) := by
-  have hrounded : roundNoisy w R = (addGaussianNoise w R).map roundSample := by
-    rw [addGaussianNoise, Measure.map_map measurable_roundSample measurable_addNoise]
-    rfl
-  rw [hrounded, ← Measure.pi_map_pi fun _ => measurable_roundSample.aemeasurable,
-    ← map_roundSample_rerand_comm]
 
 end GaussianNoise
 
@@ -512,16 +367,13 @@ baseline by at least `1 / (2 p)`. -/
   | (some c, r) => ∫ x, O.pr x ∂P.queryLaw c.val fun j => ϱ (c, r, j)
   | (none, _) => ∫ x, O.pr x ∂uniformOn Set.univ
 
-/-- Clamped Bernoulli coin on `Bool` for real probabilities (exact on `[0, 1]`). -/
-@[expose] noncomputable def coinReal (x : ℝ) : PMF Bool :=
-  Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one x)
-
 /-- Definition 3.5: probability that the distinguisher accepts a fixed tuple `ϱ` of `m_*` samples.
 -/
 @[expose] noncomputable def distinguishProb (O : StatelessOracle P.Query)
     (ϱ : P.Place → HybridSample P.k P.n P.q) : ℝ :=
-  ((Cslib.Probability.PMF.pi fun t => coinReal (P.callProb O ϱ t)).toOuterMeasure
-    {β | P.Accepts β}).toReal
+  ((Cslib.Probability.PMF.pi fun t =>
+    Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one (P.callProb O ϱ t)))
+    |>.toOuterMeasure {β | P.Accepts β}).toReal
 
 /-- Expected acceptance probability `acc(R)` of the distinguisher on `m_*` i.i.d. draws from `R`.
 -/
@@ -533,7 +385,9 @@ baseline by at least `1 / (2 p)`. -/
 input samples are drawn i.i.d. from `R`. -/
 @[expose] noncomputable def queries (R : Measure (HybridSample P.k P.n P.q)) :
     Option (Fin (P.cs + 1)) → Measure P.Query
-  | some c => rerandPairs (Measure.pi fun _ => roundNoisy (P.α * P.q * √(c.val / P.cs)) R)
+  | some c =>
+      (rerand (Measure.pi fun _ : Fin P.m =>
+        addGaussianNoise (P.α * P.q * √(c.val / P.cs)) R)).map fun ϱ j => roundSample (ϱ j)
   | none => uniformOn Set.univ
 
 private theorem one_le_cs : 1 ≤ P.cs :=
@@ -577,8 +431,7 @@ private instance instIsProbabilityMeasureQueryLaw (c : ℕ)
 private instance instIsProbabilityMeasureQueries (R : Measure (HybridSample P.k P.n P.q))
     [IsProbabilityMeasure R] : ∀ c, IsProbabilityMeasure (P.queries R c)
   | some c => by
-    rw [queries, rerandPairs_roundNoisy, rerand,
-      Measure.map_map measurable_roundSample_pi measurable_actSample_pi]
+    rw [queries, rerand, Measure.map_map measurable_roundSample_pi measurable_actSample_pi]
     exact ⟨by rw [Measure.map_apply (measurable_roundSample_pi.comp measurable_actSample_pi) .univ,
       Set.preimage_univ, measure_univ]⟩
   | none => inferInstanceAs (IsProbabilityMeasure (uniformOn Set.univ))
@@ -641,22 +494,20 @@ private theorem measurable_callProb (O : StatelessOracle P.Query) :
       (Measurable.of_eval fun j => measurable_pi_apply (c, r, j))
   | (none, _) => measurable_const
 
-private theorem coinReal_toReal (x : ℝ) (b : Bool) :
-    (coinReal x b).toReal = if b then (Set.projIcc (0 : ℝ) 1 zero_le_one x : ℝ)
-      else 1 - (Set.projIcc (0 : ℝ) 1 zero_le_one x : ℝ) :=
-  Cslib.Probability.PMF.coin_apply_toReal _ b
+private theorem coin_projIcc_toReal_of_mem {x : ℝ} (hx : x ∈ Set.Icc (0 : ℝ) 1) (b : Bool) :
+    (Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one x) b).toReal =
+      if b then x else 1 - x := by
+  rw [Cslib.Probability.PMF.coin_apply_toReal, Set.projIcc_of_mem zero_le_one hx]
 
-private theorem coinReal_toReal_of_mem {x : ℝ} (hx : x ∈ Set.Icc (0 : ℝ) 1) (b : Bool) :
-    (coinReal x b).toReal = if b then x else 1 - x := by
-  rw [coinReal_toReal, Set.projIcc_of_mem zero_le_one hx]
-
-private theorem measurable_coinReal_toReal (b : Bool) :
-    Measurable fun x : ℝ => (coinReal x b).toReal := by
-  have hfun : (fun x : ℝ => (coinReal x b).toReal) =
+private theorem measurable_coin_projIcc_toReal (b : Bool) :
+    Measurable fun x : ℝ =>
+      (Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one x) b).toReal := by
+  have hfun : (fun x : ℝ =>
+        (Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one x) b).toReal) =
       if b then fun x => (Set.projIcc (0 : ℝ) 1 zero_le_one x : ℝ)
       else fun x => 1 - (Set.projIcc (0 : ℝ) 1 zero_le_one x : ℝ) := by
     ext x
-    cases b <;> simp [coinReal_toReal]
+    cases b <;> simp [Cslib.Probability.PMF.coin_apply_toReal]
   rw [hfun]
   cases b
   · exact measurable_const.sub (continuous_subtypeVal.comp continuous_projIcc).measurable
@@ -667,7 +518,9 @@ private theorem distinguishProb_eq_sum (O : StatelessOracle P.Query)
     (ϱ : P.Place → HybridSample P.k P.n P.q) :
     P.distinguishProb O ϱ =
       ∑ β ∈ Finset.univ.filter (fun β : P.Call → Bool => P.Accepts β),
-        ∏ t : P.Call, (coinReal (P.callProb O ϱ t) (β t)).toReal := by
+        ∏ t : P.Call,
+          (Cslib.Probability.PMF.coin
+            (Set.projIcc (0 : ℝ) 1 zero_le_one (P.callProb O ϱ t)) (β t)).toReal := by
   rw [distinguishProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_filter]
   refine Finset.sum_congr rfl fun β _ => ?_
   by_cases hβ : P.Accepts β
@@ -680,7 +533,7 @@ theorem measurable_distinguishProb (O : StatelessOracle P.Query) :
   classical
   rw [funext (P.distinguishProb_eq_sum O)]
   refine Finset.measurable_sum _ fun β _ => Finset.measurable_prod _ fun t _ => ?_
-  exact (measurable_coinReal_toReal (β t)).comp (P.measurable_callProb O t)
+  exact (measurable_coin_projIcc_toReal (β t)).comp (P.measurable_callProb O t)
 
 theorem distinguishProb_mem_Icc (O : StatelessOracle P.Query)
     (ϱ : P.Place → HybridSample P.k P.n P.q) :
@@ -701,71 +554,6 @@ theorem acceptProb_mem_Icc (O : StatelessOracle P.Query)
           (integrable_const 1) (fun ϱ => (P.distinguishProb_mem_Icc O ϱ).2)
     _ = 1 := by simp
 
-private theorem measurePreserving_zip_fin {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
-    (μ : Measure α) (ν : Measure β) [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
-    ∀ n : ℕ, MeasurePreserving (fun p : (Fin n → α) × (Fin n → β) => fun i => (p.1 i, p.2 i))
-      ((Measure.pi fun _ : Fin n => μ).prod (Measure.pi fun _ : Fin n => ν))
-      (Measure.pi fun _ : Fin n => μ.prod ν)
-  | 0 => by
-    refine ⟨Measurable.of_eval fun i => i.elim0, ?_⟩
-    refine (Measure.pi_eq (μ := fun _ : Fin 0 => μ.prod ν) fun s _ => ?_).symm
-    have hpre : (fun p : (Fin 0 → α) × (Fin 0 → β) => fun i : Fin 0 => (p.1 i, p.2 i)) ⁻¹'
-        Set.univ.pi s = Set.univ := by
-      ext p
-      simp
-    rw [Measure.map_apply (Measurable.of_eval fun i => i.elim0)
-      (MeasurableSet.univ_pi fun i => i.elim0), hpre, measure_univ, Finset.univ_eq_empty,
-      Finset.prod_empty]
-  | n + 1 => by
-    have hstep1 := (measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => μ) 0).prod
-      (measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => ν) 0)
-    have hswap : MeasurePreserving
-        (fun p : (α × (Fin n → α)) × (β × (Fin n → β)) => ((p.1.1, p.2.1), (p.1.2, p.2.2)))
-        ((μ.prod (Measure.pi fun _ : Fin n => μ)).prod (ν.prod (Measure.pi fun _ : Fin n => ν)))
-        ((μ.prod ν).prod ((Measure.pi fun _ : Fin n => μ).prod (Measure.pi fun _ : Fin n => ν))) :=
-      (measurePreserving_prodAssoc _ _ _).symm.comp <|
-        ((MeasurePreserving.id μ).prod (measurePreserving_prodAssoc _ _ _)).comp <|
-          ((MeasurePreserving.id μ).prod
-            (Measure.measurePreserving_swap.prod (MeasurePreserving.id _))).comp <|
-            ((MeasurePreserving.id μ).prod (measurePreserving_prodAssoc _ _ _).symm).comp
-              (measurePreserving_prodAssoc _ _ _)
-    have hih := (MeasurePreserving.id (μ.prod ν)).prod (measurePreserving_zip_fin μ ν n)
-    have hback := (measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => μ.prod ν) 0).symm
-    have hcomp := ((hback.comp hih).comp hswap).comp hstep1
-    refine ⟨Measurable.of_eval fun i =>
-      ((measurable_pi_apply i).comp measurable_fst).prodMk
-        ((measurable_pi_apply i).comp measurable_snd), ?_⟩
-    rw [← hcomp.map_eq]
-    congr 1
-    funext ⟨a, b⟩
-    funext i
-    simp only [Function.comp_apply, Prod.map_apply, id_eq,
-      MeasurableEquiv.piFinSuccAbove_symm_apply]
-    refine Fin.cases ?_ (fun j => ?_) i
-    · simp
-    · simp [Fin.tail]
-
-private theorem measurePreserving_zip {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
-    {ι : Type*} [Fintype ι] (μ : Measure α) (ν : Measure β)
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
-    MeasurePreserving (fun p : (ι → α) × (ι → β) => fun i => (p.1 i, p.2 i))
-      ((Measure.pi fun _ : ι => μ).prod (Measure.pi fun _ : ι => ν))
-      (Measure.pi fun _ : ι => μ.prod ν) := by
-  let e : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
-  have h1 := (measurePreserving_piCongrLeft (fun _ : ι => μ) e).symm.prod
-    (measurePreserving_piCongrLeft (fun _ : ι => ν) e).symm
-  have h2 := measurePreserving_zip_fin μ ν (Fintype.card ι)
-  have h3 := measurePreserving_piCongrLeft (fun _ : ι => μ.prod ν) e
-  have hcomp := (h3.comp h2).comp h1
-  refine ⟨Measurable.of_eval fun i =>
-    ((measurable_pi_apply i).comp measurable_fst).prodMk
-      ((measurable_pi_apply i).comp measurable_snd), ?_⟩
-  rw [← hcomp.map_eq]
-  congr 1
-  funext ⟨a, b⟩
-  funext i
-  simp [MeasurableEquiv.piCongrLeft, Equiv.piCongrLeft]
-
 private theorem bind_queryLaw (R : Measure (HybridSample P.k P.n P.q)) [IsProbabilityMeasure R]
     (c : Fin (P.cs + 1)) :
     (Measure.pi fun _ : Fin P.m => R).bind (P.queryLaw c.val) = P.queries R (some c) := by
@@ -776,11 +564,12 @@ private theorem bind_queryLaw (R : Measure (HybridSample P.k P.n P.q)) [IsProbab
         (a, b + (e : AddCircle (P.q : ℝ))))
       (R.prod (widthGaussian w)) (addGaussianNoise w R) := ⟨measurable_addNoise, rfl⟩
   have hlist := (measurePreserving_pi _ _ fun _ : Fin P.m => hsample).comp
-    (measurePreserving_zip R (widthGaussian w))
+    (measurePreserving_arrowProdEquivProdArrow (HybridSample P.k P.n P.q) ℝ (Fin P.m)
+      (fun _ => R) (fun _ => widthGaussian w)).symm
   have hall := (hlist.prod (MeasurePreserving.id (uniformOn (BlockUnitri P.k P.n P.q)))).comp
     (measurePreserving_prodAssoc _ _ _).symm
-  rw [queries, rerandPairs_roundNoisy, rerand,
-    Measure.map_map measurable_roundSample_pi measurable_actSample_pi, ← hall.map_eq,
+  rw [queries, rerand, Measure.map_map measurable_roundSample_pi measurable_actSample_pi,
+    ← hall.map_eq,
     Measure.map_map (measurable_roundSample_pi.comp measurable_actSample_pi) hall.measurable,
     Measure.map_prod_eq_bind _ _ ((measurable_roundSample_pi.comp measurable_actSample_pi).comp
       hall.measurable)]
@@ -828,8 +617,12 @@ theorem acceptProb_eq_pmf (O : StatelessOracle P.Query)
     (R : Measure (HybridSample P.k P.n P.q)) [IsProbabilityMeasure R] :
     P.acceptProb O R =
       ((Cslib.Probability.PMF.pi fun t : P.Call =>
-        coinReal (∫ x, O.pr x ∂P.queries R t.1)).toOuterMeasure {β | P.Accepts β}).toReal := by
+        Cslib.Probability.PMF.coin
+          (Set.projIcc (0 : ℝ) 1 zero_le_one (∫ x, O.pr x ∂P.queries R t.1)))
+        |>.toOuterMeasure {β | P.Accepts β}).toReal := by
   classical
+  let coin (x : ℝ) (b : Bool) : ℝ :=
+    (Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one x) b).toReal
   let eCurry : (P.Place → HybridSample P.k P.n P.q) ≃ᵐ
       ((Fin (P.cs + 1) × Fin P.rs) → (Fin P.m → HybridSample P.k P.n P.q)) :=
     (MeasurableEquiv.piCongrLeft (fun _ => HybridSample P.k P.n P.q)
@@ -843,10 +636,9 @@ theorem acceptProb_eq_pmf (O : StatelessOracle P.Query)
     exact (MeasurePreserving.mk (MeasurableEquiv.measurable _) h).comp
       (measurePreserving_piCongrLeft (fun _ => R) _).symm
   have hcoin_int (c : Fin (P.cs + 1)) (b : Bool) :
-      ∫ l, (coinReal (∫ x, O.pr x ∂P.queryLaw c.val l) b).toReal
-        ∂Measure.pi (fun _ : Fin P.m => R) =
-      (coinReal (∫ x, O.pr x ∂P.queries R (some c)) b).toReal := by
-    simp_rw [coinReal_toReal_of_mem (P.integral_pr_mem O _) b]
+      ∫ l, coin (∫ x, O.pr x ∂P.queryLaw c.val l) b ∂Measure.pi (fun _ : Fin P.m => R) =
+        coin (∫ x, O.pr x ∂P.queries R (some c)) b := by
+    simp_rw [coin, coin_projIcc_toReal_of_mem (P.integral_pr_mem O _) b]
     cases b
     · have hint := Integrable.of_mem_Icc 0 1 (μ := Measure.pi fun _ : Fin P.m => R)
         (P.measurable_integral_queryLaw O c.val).aemeasurable
@@ -854,10 +646,10 @@ theorem acceptProb_eq_pmf (O : StatelessOracle P.Query)
       simp [integral_sub (integrable_const 1) hint, P.integral_integral_queryLaw O R c]
     · simp [P.integral_integral_queryLaw O R c]
   have hprod_int (β : P.Call → Bool) :
-      Integrable (fun ϱ => ∏ t : P.Call, (coinReal (P.callProb O ϱ t) (β t)).toReal)
+      Integrable (fun ϱ => ∏ t : P.Call, coin (P.callProb O ϱ t) (β t))
         (Measure.pi fun _ : P.Place => R) :=
     Integrable.of_mem_Icc 0 1 (Finset.measurable_prod _ fun t _ =>
-      (measurable_coinReal_toReal (β t)).comp (P.measurable_callProb O t)).aemeasurable
+      (measurable_coin_projIcc_toReal (β t)).comp (P.measurable_callProb O t)).aemeasurable
       (ae_of_all _ fun ϱ => ⟨Finset.prod_nonneg fun _ _ => ENNReal.toReal_nonneg, by
         rw [← ENNReal.toReal_prod]
         exact ENNReal.toReal_le_of_le_ofReal zero_le_one
@@ -873,18 +665,17 @@ theorem acceptProb_eq_pmf (O : StatelessOracle P.Query)
     rw [integral_const_mul]
     congr 1
     have hre : (fun ϱ => ∏ c : Fin (P.cs + 1), ∏ r : Fin P.rs,
-          (coinReal (∫ x, O.pr x ∂P.queryLaw c.val fun j => ϱ (c, r, j))
-            (β (some c, r))).toReal) =
+          coin (∫ x, O.pr x ∂P.queryLaw c.val fun j => ϱ (c, r, j)) (β (some c, r))) =
         fun ϱ => ∏ t : Fin (P.cs + 1) × Fin P.rs,
-          (coinReal (∫ x, O.pr x ∂P.queryLaw t.1.val (eCurry ϱ t)) (β (some t.1, t.2))).toReal :=
+          coin (∫ x, O.pr x ∂P.queryLaw t.1.val (eCurry ϱ t)) (β (some t.1, t.2)) :=
       funext fun ϱ => by
         rw [Fintype.prod_prod_type]
         rfl
     rw [hre, hcurry.integral_comp' (g := fun L => ∏ t : Fin (P.cs + 1) × Fin P.rs,
-        (coinReal (∫ x, O.pr x ∂P.queryLaw t.1.val (L t)) (β (some t.1, t.2))).toReal),
+        coin (∫ x, O.pr x ∂P.queryLaw t.1.val (L t)) (β (some t.1, t.2))),
       integral_fintype_prod_eq_prod
         (f := fun (t : Fin (P.cs + 1) × Fin P.rs) (l : Fin P.m → HybridSample P.k P.n P.q) =>
-          (coinReal (∫ x, O.pr x ∂P.queryLaw t.1.val l) (β (some t.1, t.2))).toReal),
+          coin (∫ x, O.pr x ∂P.queryLaw t.1.val l) (β (some t.1, t.2))),
       Fintype.prod_prod_type]
     exact Finset.prod_congr rfl fun c _ => Finset.prod_congr rfl fun r _ =>
       hcoin_int c (β (some c, r))
@@ -907,8 +698,8 @@ theorem abs_acceptProb_sub_le (O : StatelessOracle P.Query)
         simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
           nsmul_eq_mul, ms, Nat.cast_mul, mul_div_assoc, mul_assoc]
 
-/-- The distinguisher's acceptance probability is invariant under right multiplication by any
-element of `BlockUnitri P.k P.n P.q` (Paper 4, Section 3.2). -/
+/-- The distinguisher's acceptance probability is invariant under `actSample · E` for any element
+`E ∈ BlockUnitri P.k P.n P.q` (Paper 4, Section 3.2). -/
 theorem acceptProb_map_actSample (O : StatelessOracle P.Query)
     (R : Measure (HybridSample P.k P.n P.q)) [IsProbabilityMeasure R]
     {E : Matrix ((Fin P.k × Fin P.n) ⊕ Unit) ((Fin P.k × Fin P.n) ⊕ Unit) (ZMod P.q)}
@@ -922,107 +713,66 @@ theorem acceptProb_map_actSample (O : StatelessOracle P.Query)
   have hsame : P.queries (R.map (actSample · E)) = P.queries R := by
     ext1 (_ | c)
     · rfl
-    · rw [queries, queries, rerandPairs_roundNoisy, rerandPairs_roundNoisy,
-        addGaussianNoise_map_actSample, ← Measure.pi_map_pi fun _ => hact.aemeasurable,
-        rerand_map_actSample _ hE]
+    · rw [queries, queries, addGaussianNoise_map_actSample,
+        ← Measure.pi_map_pi fun _ => hact.aemeasurable, rerand_map_actSample _ hE]
   rw [P.acceptProb_eq_pmf O (R.map (actSample · E)), P.acceptProb_eq_pmf O R, hsame]
 
 /-! ### Lemma 3.6 -/
 
-private theorem hoeffding_coin_frac (μ : ℝ) (hμ : μ ∈ Set.Icc (0 : ℝ) 1) {t : ℝ} (ht : 0 ≤ t) :
-    ((Cslib.Probability.PMF.pi fun _ : Fin P.rs => coinReal μ).toOuterMeasure
-      {b : Fin P.rs → Bool |
-        t ≤ |((Finset.univ.filter fun r : Fin P.rs => b r = true).card : ℝ) / P.rs - μ|}).toReal ≤
-      2 * Real.exp (-2 * t ^ 2 * P.rs) := by
-  have hrs : (P.rs : ℝ) ≠ 0 := Nat.cast_ne_zero.2 P.rs_pos.ne'
-  let f : (Fin P.rs → Bool) → ℝ := fun b =>
-    ∑ r : Fin P.rs, (if b r = true then (1 : ℝ) / P.rs else 0)
-  have hf_eq (b : Fin P.rs → Bool) :
-      f b = ((Finset.univ.filter fun r : Fin P.rs => b r = true).card : ℝ) / P.rs := by
-    simp only [f, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, mul_one_div, mul_zero, add_zero]
-  have hdiff : HasBoundedDifferences f (fun _ : Fin P.rs => (1 : ℝ) / P.rs) :=
-    hasBoundedDifferences_sum (α := fun _ : Fin P.rs => Bool)
-      (score := fun _ b => if b = true then (1 : ℝ) / P.rs else 0)
-      (c := fun _ => (1 : ℝ) / P.rs) fun _ a b => by cases a <;> cases b <;> simp
-  have hmean : ∑ y : Fin P.rs → Bool,
-      ((Cslib.Probability.PMF.pi fun _ : Fin P.rs => coinReal μ) y).toReal * f y = μ := by
-    rw [Cslib.Probability.PMF.sum_pi_mul_sum
-      (score := fun _ (b : Bool) => if b = true then (1 : ℝ) / P.rs else 0)]
-    simp only [Fintype.sum_bool, coinReal_toReal_of_mem hμ true, coinReal_toReal_of_mem hμ false,
-      ↓reduceIte, Bool.false_eq_true, mul_zero, add_zero, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  have hsum_sq : ∑ _ : Fin P.rs, ((1 : ℝ) / P.rs) ^ 2 = 1 / P.rs := by
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  have hbd := hdiff.pi_abs_sub_mean_ge (fun _ : Fin P.rs => coinReal μ)
-    (hsum_sq.symm ▸ div_pos one_pos (Nat.cast_pos.2 P.rs_pos)) ht
-  rw [hmean, hsum_sq, show -2 * t ^ 2 / (1 / (P.rs : ℝ)) = -2 * t ^ 2 * P.rs by field_simp] at hbd
-  simpa only [← hf_eq] using hbd
-
 private theorem pr_le_one_eighth_of_deviates {μ : Option (Fin (P.cs + 1)) → ℝ}
     (hμ : ∀ c, μ c ∈ Set.Icc (0 : ℝ) 1) {A : Set (P.Call → Bool)}
     (hA : ∀ β, (∀ c, |P.frac β c - μ c| < 1 / (8 * P.p : ℝ)) → β ∉ A) :
-    ((Cslib.Probability.PMF.pi fun t : P.Call => coinReal (μ t.1)).toOuterMeasure A).toReal ≤
-      1 / 8 := by
-  let p : PMF (P.Call → Bool) := Cslib.Probability.PMF.pi fun t : P.Call => coinReal (μ t.1)
-  let bad (c : Option (Fin (P.cs + 1))) : Set (P.Call → Bool) :=
-    {β | 1 / (8 * P.p : ℝ) ≤ |P.frac β c - μ c|}
-  have hsub : A ⊆ ⋃ c : Option (Fin (P.cs + 1)), bad c := fun β hβ => by
+    ((Cslib.Probability.PMF.pi fun t : P.Call =>
+      Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one (μ t.1))).toOuterMeasure
+        A).toReal ≤ 1 / 8 := by
+  let q (c : Option (Fin (P.cs + 1))) : PMF Bool :=
+    Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one (μ c))
+  let p : PMF (P.Call → Bool) := Cslib.Probability.PMF.pi fun t : P.Call => q t.1
+  let B : Set (Option (Fin (P.cs + 1)) → Fin P.rs → Bool) :=
+    {ω | ∃ c : Option (Fin (P.cs + 1)), 1 / (8 * P.p : ℝ) ≤
+      |(∑ r : Fin P.rs, if ω c r = true then (1 : ℝ) else 0) / (P.rs : ℝ) -
+        (q c true).toReal|}
+  have hsub : A ⊆ Function.curry ⁻¹' B := fun β hβ => by
     by_contra hnot
-    exact hA β (by simpa only [Set.mem_iUnion, bad, Set.mem_ofPred_eq, not_exists, not_le] using
-      hnot) hβ
-  have hgroup (c : Option (Fin (P.cs + 1))) :
-      (p.toOuterMeasure (bad c)).toReal ≤ 2 * Real.exp (-2 * (1 / (8 * P.p : ℝ)) ^ 2 * P.rs) := by
-    let proj : (P.Call → Bool) → (Fin P.rs → Bool) := fun β r => β (c, r)
-    have hmap : p.map proj = Cslib.Probability.PMF.pi fun _ : Fin P.rs => coinReal (μ c) := by
-      let : MeasurableSpace Bool := ⊤
-      have : MeasurableSingletonClass Bool := ⟨fun _ => trivial⟩
-      apply PMF.toMeasure_injective
-      rw [← PMF.toMeasure_map _ _ .of_discrete, Cslib.Probability.PMF.toMeasure_pi,
-        Cslib.Probability.PMF.toMeasure_pi]
-      have hcurry := Measure.infinitePi_map_curry
-        (fun (c' : Option (Fin (P.cs + 1))) (_ : Fin P.rs) => (coinReal (μ c')).toMeasure)
-      simp only [Measure.infinitePi_eq_pi] at hcurry
-      rw [← (measurePreserving_eval (fun c' : Option (Fin (P.cs + 1)) =>
-          Measure.pi fun _ : Fin P.rs => (coinReal (μ c')).toMeasure) c).map_eq,
-        ← hcurry, Measure.map_map (measurable_pi_apply c) (MeasurableEquiv.curry ..).measurable]
-      rfl
-    have h := P.hoeffding_coin_frac (μ c) (hμ c) (show (0 : ℝ) ≤ 1 / (8 * P.p) by positivity)
-    rwa [← hmap, PMF.toOuterMeasure_map_apply] at h
-  have hexp_le :
-      2 * Real.exp (-2 * (1 / (8 * P.p : ℝ)) ^ 2 * P.rs) ≤ 1 / (8 * (P.cs + 2) : ℝ) := by
-    let N := Nat.clog 2 (16 * (P.cs + 2))
-    have hp : (P.p : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.lt_of_lt_of_le zero_lt_one P.one_le_p).ne'
-    have hval : -2 * (1 / (8 * P.p : ℝ)) ^ 2 * P.rs = -(N : ℝ) := by
-      simp only [rs, N, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-      field_simp
-      ring
-    have hclog : (16 * (P.cs + 2) : ℝ) ≤ Real.exp (N : ℝ) :=
-      calc (16 * (P.cs + 2) : ℝ) ≤ (2 : ℝ) ^ N := by
-            exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (16 * (P.cs + 2))
-        _ ≤ (Real.exp 1) ^ N :=
-            pow_le_pow_left₀ zero_le_two (by linarith [Real.add_one_le_exp (1 : ℝ)]) _
-        _ = Real.exp (N : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
-    rw [hval, Real.exp_neg, ← div_eq_mul_inv]
-    exact (div_le_div_of_nonneg_left zero_le_two (by positivity) hclog).trans_eq (by
-      have : (P.cs : ℝ) + 2 ≠ 0 := by positivity
-      field_simp
-      ring)
-  have hunion : p.toOuterMeasure A ≤ ∑ c : Option (Fin (P.cs + 1)), p.toOuterMeasure (bad c) := by
-    let : MeasurableSpace (P.Call → Bool) := ⊤
-    rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply p .of_discrete]
-    simp_rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply p .of_discrete]
-    exact (measure_mono hsub).trans (measure_iUnion_fintype_le p.toMeasure bad)
-  ennreal_to_real at hunion
-  exact hunion.trans <| (Finset.sum_le_sum fun c _ => (hgroup c).trans hexp_le).trans_eq (by
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_option, Fintype.card_fin,
-      nsmul_eq_mul, Nat.cast_add, Nat.cast_one]
-    have hpos : (P.cs : ℝ) + 2 ≠ 0 := by positivity
+    refine hA β (fun c => ?_) hβ
+    have hnot' : ¬ 1 / (8 * P.p : ℝ) ≤
+        |(∑ r : Fin P.rs, if β (c, r) = true then (1 : ℝ) else 0) / (P.rs : ℝ) -
+          (q c true).toReal| := fun h => hnot ⟨c, h⟩
+    have hq : (q c true).toReal = μ c := by
+      simpa only [↓reduceIte] using coin_projIcc_toReal_of_mem (hμ c) true
+    have hf : (∑ r : Fin P.rs, if β (c, r) = true then (1 : ℝ) else 0) / (P.rs : ℝ) =
+        P.frac β c := by
+      simp [frac, Finset.sum_boole]
+    rw [hq, hf] at hnot'
+    exact lt_of_not_ge hnot'
+  have hmono : (p.toOuterMeasure A).toReal ≤ ((p.map Function.curry).toOuterMeasure B).toReal := by
+    rw [PMF.toOuterMeasure_map_apply]
+    exact ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+      (p.toOuterMeasure.mono hsub)
+  have hhoeff := Cslib.Probability.PMF.pi_iid_freq_hoeffding_union P.rs_pos q (fun _ => true)
+    (show (0 : ℝ) ≤ 1 / (8 * P.p) by positivity)
+  rw [← Cslib.Probability.PMF.pi_map_curry fun t : P.Call => q t.1] at hhoeff
+  refine (hmono.trans hhoeff).trans ?_
+  let N := Nat.clog 2 (16 * (P.cs + 2))
+  have hp : (P.p : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.lt_of_lt_of_le zero_lt_one P.one_le_p).ne'
+  have hval : -2 * (P.rs : ℝ) * (1 / (8 * P.p : ℝ)) ^ 2 = -(N : ℝ) := by
+    simp only [rs, N, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    field_simp
+    ring
+  have hclog : (16 * (P.cs + 2) : ℝ) ≤ Real.exp (N : ℝ) :=
+    calc (16 * (P.cs + 2) : ℝ) ≤ (2 : ℝ) ^ N := by
+          exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (16 * (P.cs + 2))
+      _ ≤ (Real.exp 1) ^ N :=
+          pow_le_pow_left₀ zero_le_two (by linarith [Real.add_one_le_exp (1 : ℝ)]) _
+      _ = Real.exp (N : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
+  rw [hval, Real.exp_neg, Fintype.card_option, Fintype.card_fin, Nat.cast_add, Nat.cast_add,
+    Nat.cast_one, show (P.cs : ℝ) + 1 + 1 = P.cs + 2 by ring, ← div_eq_mul_inv]
+  exact (div_le_div_of_nonneg_left (by positivity) (by positivity) hclog).trans_eq (by
+    have : (P.cs : ℝ) + 2 ≠ 0 := by positivity
     field_simp
     ring)
 
-private theorem exists_noise_window {Ω w : ℝ} (hw : 0 < w) (h0 : 0 < Ω) (h : Ω ≤ w ^ 2) :
+private theorem exists_noise_window {Ω w : ℝ} (hw : 0 < w) (h0 : 0 ≤ Ω) (h : Ω ≤ w ^ 2) :
     ∃ c : Fin (P.cs + 1),
       w ^ 2 * (1 - 1 / P.cs) < Ω + (w * √(c.val / P.cs)) ^ 2 ∧
       Ω + (w * √(c.val / P.cs)) ^ 2 ≤ w ^ 2 := by
@@ -1043,28 +793,24 @@ private theorem exists_noise_window {Ω w : ℝ} (hw : 0 < w) (h0 : 0 < Ω) (h :
   rw [mul_pow, sq_sqrt (by positivity), mul_sub, mul_one_div, mul_div_left_comm]
   constructor <;> linarith
 
-private theorem tvDist_lwe_window {Ω' w : ℝ} (hw : 0 < w) (h0 : 0 < Ω')
+private theorem tvDist_lwe_window {Ω' w : ℝ} (hw : 0 < w)
     (hlo : w ^ 2 * (1 - 1 / P.cs) < Ω') (hhi : Ω' ≤ w ^ 2) :
     tvDist (roundedLWE (Fin P.k × Fin P.n) P.m P.q √Ω')
         (roundedLWE (Fin P.k × Fin P.n) P.m P.q w) / 2 ≤ 1 / (4 * P.p) := by
   have hcs_ge : (1 : ℝ) ≤ P.cs := Nat.one_le_cast.2 P.one_le_cs
   have hbase : 0 ≤ 1 - 1 / (P.cs : ℝ) := sub_nonneg.2 (div_le_one_of_le₀ hcs_ge (by positivity))
+  have hbase1 : 1 - 1 / (P.cs : ℝ) ≤ 1 := sub_le_self _ (by positivity)
+  have hsqrt : 1 - 1 / (P.cs : ℝ) ≤ √(1 - 1 / P.cs) :=
+    Real.le_sqrt_of_sq_le (by nlinarith)
   have hratio : √(1 - 1 / P.cs) ≤ √Ω' / w := by
     rw [le_div_iff₀ hw, ← sqrt_sq hw.le, ← sqrt_mul hbase, mul_comm]
     exact sqrt_le_sqrt hlo.le
   calc tvDist (roundedLWE (Fin P.k × Fin P.n) P.m P.q √Ω')
         (roundedLWE (Fin P.k × Fin P.n) P.m P.q w) / 2
-      ≤ 1 - (√Ω' / w) ^ P.m := tvDist_roundedLWE_le (sqrt_pos.2 h0) (sqrt_le_iff.2 ⟨hw.le, hhi⟩)
-    _ ≤ 1 - √(1 - 1 / P.cs) ^ P.m := by gcongr
-    _ = 1 - (1 - 1 / (P.cs : ℝ)) ^ (P.m / 2 : ℝ) := by
-        rw [sqrt_eq_rpow, ← rpow_mul_natCast hbase, one_div_mul_eq_div]
-    _ ≤ 1 - (1 + -(1 / (P.cs : ℝ))) ^ P.m := by
-        rw [← sub_eq_add_neg, ← rpow_natCast]
-        gcongr 1 - ?_
-        exact rpow_le_rpow_of_exponent_ge' hbase (sub_le_self _ (by positivity)) (by positivity)
-          (half_le_self (by positivity))
-    _ ≤ 1 - (1 + P.m * -(1 / (P.cs : ℝ))) :=
-        sub_le_sub_left (one_add_mul_le_pow (by linarith) P.m) 1
+      ≤ P.m * (1 - √Ω' / w) := tvDist_roundedLWE_le hw (sqrt_nonneg Ω') (sqrt_le_iff.2 ⟨hw.le, hhi⟩)
+    _ ≤ P.m * (1 - (1 - 1 / (P.cs : ℝ))) := by
+        gcongr
+        linarith
     _ = P.m / P.cs := by ring
     _ = 1 / (4 * P.p) := by
         have hm : (P.m : ℝ) ≠ 0 :=
@@ -1081,8 +827,7 @@ theorem acceptProb_uniformSample_le (O : StatelessOracle P.Query) :
   have hsame (c : Fin (P.cs + 1)) :
       P.queries (uniformSample P.k P.n P.q) (some c) =
         P.queries (uniformSample P.k P.n P.q) none := by
-    rw [queries, rerandPairs_roundNoisy, addGaussianNoise_uniformSample,
-      map_roundSample_rerand_uniformSample, queries]
+    rw [queries, addGaussianNoise_uniformSample, map_roundSample_rerand_uniformSample, queries]
   rw [P.acceptProb_eq_pmf O (uniformSample P.k P.n P.q)]
   refine P.pr_le_one_eighth_of_deviates (fun c => P.integral_pr_mem O _) fun β hnear hacc => ?_
   obtain ⟨c, hfar⟩ := hacc
@@ -1098,27 +843,25 @@ theorem acceptProb_uniformSample_le (O : StatelessOracle P.Query) :
         norm_num
 
 /-- Completeness of the unknown-noise-rate distinguisher on `topHybrid k n q Ω` for any bounded
-unknown variance `0 < Ω ≤ (α q)²`: whenever the oracle has advantage at least `1 / p`, the
+unknown squared width `0 ≤ Ω ≤ (α q)²`: whenever the oracle has advantage at least `1 / p`, the
 distinguisher accepts with probability at least `7 / 8` (Paper 4, Lemma 3.6, second assertion). -/
 theorem le_acceptProb_topHybrid {O : StatelessOracle P.Query} (hO : P.HasAdvantage O)
-    {Ω : ℝ} (h0 : 0 < Ω) (hΩ : Ω ≤ (P.α * P.q) ^ 2) :
+    {Ω : ℝ} (h0 : 0 ≤ Ω) (hΩ : Ω ≤ (P.α * P.q) ^ 2) :
     7 / 8 ≤ P.acceptProb O (topHybrid P.k P.n P.q Ω) := by
   have hw : 0 < P.α * P.q := mul_pos P.α_pos (Nat.cast_pos.2 (NeZero.pos P.q))
   obtain ⟨c, hlo, hhi⟩ := P.exists_noise_window hw h0 hΩ
-  have hpos : 0 < Ω + (P.α * P.q * √(c.val / P.cs)) ^ 2 := by positivity
   have hnear_tv :
       |∫ x, O.pr x ∂roundedLWE (Fin P.k × Fin P.n) P.m P.q (P.α * P.q) -
         ∫ x, O.pr x ∂roundedLWE (Fin P.k × Fin P.n) P.m P.q
           √(Ω + (P.α * P.q * √(c.val / P.cs)) ^ 2)| ≤ 1 / (4 * P.p : ℝ) := by
     rw [abs_sub_comm]
     exact (abs_integral_sub_le_tvDist_div_two _ _ .of_discrete O.nonneg O.le_one).trans
-      (P.tvDist_lwe_window hw hpos hlo hhi)
+      (P.tvDist_lwe_window hw hlo hhi)
   let μ (i : Option (Fin (P.cs + 1))) : ℝ := ∫ x, O.pr x ∂P.queries (topHybrid P.k P.n P.q Ω) i
   have hdiff : 3 / (4 * P.p : ℝ) ≤ |μ (some c) - μ none| := by
     have hq_some : P.queries (topHybrid P.k P.n P.q Ω) (some c) =
         roundedLWE (Fin P.k × Fin P.n) P.m P.q √(Ω + (P.α * P.q * √(c.val / P.cs)) ^ 2) := by
-      rw [queries, rerandPairs_roundNoisy, addGaussianNoise_topHybrid h0.le,
-        map_roundSample_rerand_topHybrid]
+      rw [queries, addGaussianNoise_topHybrid h0, map_roundSample_rerand_topHybrid]
     have htri := abs_sub_le
       (∫ x, O.pr x ∂roundedLWE (Fin P.k × Fin P.n) P.m P.q (P.α * P.q))
       (μ (some c)) (μ none)
@@ -1128,10 +871,12 @@ theorem le_acceptProb_topHybrid {O : StatelessOracle P.Query} (hO : P.HasAdvanta
         √(Ω + (P.α * P.q * √(c.val / P.cs)) ^ 2) by simp only [μ, hq_some]] at htri ⊢
     have hq4 : 3 / (4 * P.p : ℝ) = 1 / P.p - 1 / (4 * P.p) := by ring
     linarith
-  let p : PMF (P.Call → Bool) := Cslib.Probability.PMF.pi fun t : P.Call => coinReal (μ t.1)
+  let p : PMF (P.Call → Bool) := Cslib.Probability.PMF.pi fun t : P.Call =>
+    Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one (μ t.1))
   have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl p {β | P.Accepts β}
   rw [P.acceptProb_eq_pmf O (topHybrid P.k P.n P.q Ω), show
-    ((Cslib.Probability.PMF.pi fun t : P.Call => coinReal (μ t.1)).toOuterMeasure
+    ((Cslib.Probability.PMF.pi fun t : P.Call =>
+      Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one (μ t.1))).toOuterMeasure
       {β | P.Accepts β}).toReal = (p.toOuterMeasure {β | P.Accepts β}).toReal from rfl]
   have hbad : (p.toOuterMeasure {β | P.Accepts β}ᶜ).toReal ≤ 1 / 8 := by
     refine P.pr_le_one_eighth_of_deviates (fun i => P.integral_pr_mem O _) fun β hnear hrej => ?_
@@ -1167,10 +912,15 @@ private example : sampleParams.cs = 4 ∧ sampleParams.rs = 224 ∧ sampleParams
   decide
 
 private example :
-    let O : StatelessOracle sampleParams.Query :=
-      ⟨fun _ => 0, fun _ => le_rfl, fun _ => zero_le_one⟩
-    sampleParams.acceptProb O (uniformSample 1 2 5) ≤ 1 / 8 :=
-  sampleParams.acceptProb_uniformSample_le _
+    addGaussianNoise (k := 1) (n := 2) (q := 5) 2 (topHybrid 1 2 5 1) = topHybrid 1 2 5 5 := by
+  simpa only [show (1 : ℝ) + 2 ^ 2 = 5 by norm_num] using
+    addGaussianNoise_topHybrid (k := 1) (n := 2) (q := 5) (Ω := 1) zero_le_one 2
+
+private example :
+    tvDist (roundedLWE (Fin 2) 2 5 (3 / 4)) (roundedLWE (Fin 2) 2 5 1) / 2 ≤ 1 / 2 := by
+  simpa only [Nat.cast_ofNat, show (2 : ℝ) * (1 - 3 / 4 / 1) = 1 / 2 by norm_num] using
+    tvDist_roundedLWE_le (ι := Fin 2) (m := 2) (q := 5) (w := 1) (w' := 3 / 4)
+      zero_lt_one (by norm_num) (by norm_num)
 
 end ConcreteExamples
 
