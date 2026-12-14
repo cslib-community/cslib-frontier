@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ProperColoring
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.MarkovChain.PathCoupling
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.RealLog
@@ -309,30 +310,31 @@ theorem exists_coupling_glauberColoringOn (hq : G.maxDegree < q) {U : Finset V}
       ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
         (1 - (1 - G.maxDegree / ((q - G.maxDegree : ℕ) : ℝ)) / U.card) *
           (hammingDist x y : ℝ) := by
-  have hstep (z : V → Fin q) :
-      glauberColoringOn G q U hU z = (uniformOfFinset U hU).bind fun w =>
+  obtain ⟨v, _, hv⟩ := hammingDist_eq_one_iff.1 hxy
+  have hD : (0 : ℝ) < ((q - G.maxDegree : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
+  have hstep (z : V → Fin q) : glauberColoringOn G q U hU z =
+      (uniformOfFinset U hU).bind fun w =>
         (uniformOfFinset (allowedColors G z w) (allowedColors_nonempty G hq z w)).map
           (Function.update z w) := by
     rw [glauberColoringOn_apply]
     congr 1 with w : 1
     exact recolor_of_nonempty G (allowedColors_nonempty G hq z w)
   rw [hstep x, hstep y]
-  have hD : (0 : ℝ) < ((q - G.maxDegree : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
-  refine exists_coupling_singleSite_hammingDist (β := fun _ : V => Fin q) hU _ _ hxy hU'
-    fun v _ _ hv =>
-    calc ∑ w ∈ U, dist (uniformOfFinset (allowedColors G x w) (allowedColors_nonempty G hq x w))
-            (uniformOfFinset (allowedColors G y w) (allowedColors_nonempty G hq y w))
-        ≤ ∑ w ∈ U, (if G.Adj v w then 1 / ((q - G.maxDegree : ℕ) : ℝ) else 0) :=
-          Finset.sum_le_sum fun w _ => dist_allowedColors_le G hq hv w
-      _ ≤ ∑ w, (if G.Adj v w then 1 / ((q - G.maxDegree : ℕ) : ℝ) else 0) :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ U)
-            fun _ _ _ => by split_ifs <;> positivity
-      _ = G.degree v * (1 / ((q - G.maxDegree : ℕ) : ℝ)) := by
-          rw [← Finset.sum_filter, ← SimpleGraph.neighborFinset_eq_filter, Finset.sum_const,
-            SimpleGraph.card_neighborFinset_eq_degree, nsmul_eq_mul]
-      _ ≤ G.maxDegree / ((q - G.maxDegree : ℕ) : ℝ) := by
-          rw [mul_one_div]
-          exact div_le_div_of_nonneg_right (mod_cast G.degree_le_maxDegree v) hD.le
+  refine exists_coupling_singleSiteUpdate hU _ _ hxy hU' ?_
+  calc ∑ w ∈ U, dist
+        (uniformOfFinset (allowedColors G x w) (allowedColors_nonempty G hq x w))
+        (uniformOfFinset (allowedColors G y w) (allowedColors_nonempty G hq y w))
+      ≤ ∑ w ∈ U, if G.Adj v w then 1 / ((q - G.maxDegree : ℕ) : ℝ) else 0 :=
+        Finset.sum_le_sum fun w _ => dist_allowedColors_le G hq hv w
+    _ ≤ ∑ w, if G.Adj v w then 1 / ((q - G.maxDegree : ℕ) : ℝ) else 0 :=
+        Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ U)
+          fun _ _ _ => by split_ifs <;> positivity
+    _ = G.degree v * (1 / ((q - G.maxDegree : ℕ) : ℝ)) := by
+        rw [← Finset.sum_filter, ← SimpleGraph.neighborFinset_eq_filter, Finset.sum_const,
+          SimpleGraph.card_neighborFinset_eq_degree, nsmul_eq_mul]
+    _ ≤ G.maxDegree / ((q - G.maxDegree : ℕ) : ℝ) := by
+        rw [mul_one_div]
+        exact div_le_div_of_nonneg_right (mod_cast G.degree_le_maxDegree v) hD.le
 
 /-- **One-step contraction for colorings** ([LevinPeres2017], (14.18) and (14.19)): if `Δ < q`,
 two colorings at Hamming distance one admit a coupling of one Glauber step under which the
@@ -354,20 +356,12 @@ theorem distToStationary_glauberColoring_le [Nonempty V] (hq : 2 * G.maxDegree <
     (glauberColoring G q).distToStationary
         (uniformOfFinset (G.properColorings q) (G.properColorings_nonempty (by omega))) t ≤
       (1 - ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ) /
-        Fintype.card V) ^ t * Fintype.card V := by
-  have hκ : 0 ≤ 1 - ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ) /
-      Fintype.card V := by
-    have hD : (0 : ℝ) < ((q - G.maxDegree : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
-    have hc1 : ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ) ≤ 1 :=
-      (div_le_one hD).2 (mod_cast (by omega))
-    exact sub_nonneg.2 ((div_le_one (Nat.cast_pos.2 Fintype.card_pos)).2
-      (hc1.trans (mod_cast Fintype.card_pos)))
-  refine (isStationary_glauberColoring G
-      (G.properColorings_nonempty (by omega))).distToStationary_le_of_pathCoupling
-    (isPathMetric_hammingDist (β := fun _ : V => Fin q)) hκ (fun x y hxy => ?_)
-    (fun _ _ => mod_cast hammingDist_le_card_fintype) t
-  rw [← one_sub_div_eq G hq]
-  exact exists_coupling_glauberColoring G (by omega) hxy
+        Fintype.card V) ^ t * Fintype.card V :=
+  (isStationary_glauberColoring G
+      (G.properColorings_nonempty (by omega))).distToStationary_le_of_hammingCoupling
+    (((div_le_one (Nat.cast_pos.2 (by omega))).2 (mod_cast (by omega))).trans
+      (mod_cast Fintype.card_pos))
+    (fun _ _ hxy => one_sub_div_eq G hq ▸ exists_coupling_glauberColoring G (by omega) hxy) t
 
 /-- **Rapid mixing of Glauber dynamics for colorings** ([LevinPeres2017], Theorem 14.10): for a
 graph with `n` vertices and maximum degree `Δ`, if `q > 2Δ` then
@@ -378,18 +372,12 @@ theorem mixingTime_glauberColoring_le [Nonempty V] (hq : 2 * G.maxDegree < q)
         (uniformOfFinset (G.properColorings q) (G.properColorings_nonempty (by omega))) ε ≤
       (⌈((q - G.maxDegree : ℕ) : ℝ) / ((q - 2 * G.maxDegree : ℕ) : ℝ) * Fintype.card V *
         (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) := by
-  have hD : (0 : ℝ) < ((q - G.maxDegree : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
-  have hE : (0 : ℝ) < ((q - 2 * G.maxDegree : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  refine ((isStationary_glauberColoring G
-      (G.properColorings_nonempty (by omega))).mixingTime_le_of_pathCoupling_one_sub
-    (isPathMetric_hammingDist (β := fun _ : V => Fin q))
-    (α := ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ) / Fintype.card V)
-    (by positivity)
-    (fun _ _ hxy => one_sub_div_eq G hq ▸ exists_coupling_glauberColoring G (by omega) hxy)
-    (D := (Fintype.card V : ℝ)) (fun _ _ => mod_cast hammingDist_le_card_fintype) hε).trans_eq ?_
-  congr 2
-  field_simp
+  have h := (isStationary_glauberColoring G
+      (G.properColorings_nonempty (by omega))).mixingTime_le_of_hammingCoupling
+    (r := ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ))
+    (div_pos (Nat.cast_pos.2 (by omega)) (Nat.cast_pos.2 (by omega)))
+    (fun _ _ hxy => one_sub_div_eq G hq ▸ exists_coupling_glauberColoring G (by omega) hxy) hε
+  rwa [one_div_div] at h
 
 /-! ### Mixing with a frozen boundary -/
 
