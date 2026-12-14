@@ -274,6 +274,16 @@ theorem AuthEmulatesWithin.trans {ψ : GlobalProtocol n X Y NQ NR (Inside D B)}
   · exact (gAdvantage_triangle G _ _ _ _ _ _ C _ κ z).trans
       (add_le_add (ha C Z pZ hZ κ z) (hb C Z pZ hZ κ z))
 
+/-- Routing the dummy adversary through `routeAccess` leaves it unchanged, since the relay makes
+no direct global setup calls. -/
+theorem routeAccess_gDummyAdversary (D : Set I) (owner : I → Option (Fin n)) :
+    routeAccess (D := D) (owner := owner) (B := B)
+        (fun κ C => gDummyAdversary n U V (Inside (access D owner C) B) κ C) =
+      gDummyAdversary n U V (Stamped I B) := by
+  funext k c
+  exact congrFun (congrFun (bindAdv_dummy (n := n) (U := U) (V := V)
+    (B := Stamped I B) (install (access D owner c))) k) c
+
 /-- Specialize to the one-call relay. No direct global call is introduced by the relay. -/
 theorem AuthEmulatesWithin.dummy {g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesWithin G owner π φ g ε) :
@@ -285,11 +295,7 @@ theorem AuthEmulatesWithin.dummy {g : Polynomial ℕ}
     gDummyAdversary_polyBounded n _ _ (Inside (access D owner C) B) κ C)
   refine ⟨pD, hg, S, hS, fun C Z pZ hZ κ z => ?_⟩
   have ht := hadv C Z pZ hZ κ z
-  have he : routeAccess A = gDummyAdversary n _ _ (Stamped I B) := by
-    funext k c
-    exact congrFun (congrFun (bindAdv_dummy (n := n) (U := RoutedNetQ n X U)
-      (V := RoutedNetR Y V) (B := Stamped I B) (install (access D owner c))) k) c
-  rw [he] at ht
+  rw [routeAccess_gDummyAdversary (B := B) D owner] at ht
   exact ht
 
 /-- Every origin permitted to the adversary or simulator is also available to the surrounding
@@ -303,9 +309,8 @@ theorem access_subset_outside (D : Set I) (owner : I → Option (Fin n))
 
 /-- `routeAccess` commutes with assembling `gCompSim` at a fixed corruption set `C`. -/
 theorem routeAccess_atSet_gCompSim
-    (S : ScopedAdv D owner (RoutedNetQ n X U) (RoutedNetR Y V)
-      (RoutedNetQ n X U') (RoutedNetR Y V') B)
-    (A : ScopedAdv D owner AQ AR (RoutedNetQ n X U) (RoutedNetR Y V) B)
+    (S : ScopedAdv D owner X Y U V B)
+    (A : ScopedAdv D owner AQ AR X Y B)
     (C : Finset (Fin n)) :
     routeAccess.atSet (fun κ C => gCompSim (fun k _ => S k C) (fun k _ => A k C) κ C) C =
       gCompSim (routeAccess.atSet S C) (routeAccess.atSet A C) :=

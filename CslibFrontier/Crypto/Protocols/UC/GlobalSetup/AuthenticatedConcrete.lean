@@ -28,7 +28,7 @@ application-boundary specialization, and bidirectional bridges with `AuthEmulate
 * Lives in CSLib's statistical, static-corruption (`C : Finset (Fin n)`), fixed-`n`-party,
   call-bounded shared-setup port model (`Machine.IsBounded` and `OracleComp.IsQueryBounded` charge
   `1` per external oracle query and private random sample; local computation and runtime are not
-  tracked, and dynamic allocation is out of scope).
+  tracked, and dynamic allocation is out of scope; `#6043`, `#11047`).
 * Every concrete theorem avoids `Polynomial` budget requirements:
   `authCompSim_indistinguishableWithin` uses `gCompSimBound (qD κ) (qA κ)` and
   `ucAbsorbBound qZ (qA κ)`, `authCompose_dummy_indistinguishableWithin` and
@@ -53,6 +53,11 @@ application-boundary specialization, and bidirectional bridges with `AuthEmulate
   simulators preserving delegated corruption access.
 * `Cslib.Crypto.Protocols.UC.GlobalPort.ignoreStamp`: lifts any raw `GlobalSetup B` to a stamped
   setup ignoring caller stamps.
+* `Cslib.Crypto.Protocols.UC.GlobalPort.tagFlagSetup`,
+  `Cslib.Crypto.Protocols.UC.GlobalPort.tagWriteProto`,
+  `Cslib.Crypto.Protocols.UC.GlobalPort.tagIdleProto`,
+  `Cslib.Crypto.Protocols.UC.GlobalPort.tagReadHybrid`: stamped write-once flag setup, child
+  protocols, and outer reader hybrid used for the overlapping-reservation separation.
 
 ## Main results
 
@@ -126,19 +131,6 @@ executions. -/
 @[expose] def appTest {n : ℕ} {In Out AQ AR I Q : Type} {B : Q → Type}
     (test : GlobalTest n In Out AQ AR B) : GlobalTest n In Out AQ AR (Stamped I B) :=
   ⟨test.corrupted, bindEnv (Prod.mk .environment) test.env, test.aux⟩
-
-private theorem bindEnv_outside_queriesSatisfy {owner : I → Option (Fin n)}
-    (C : Finset (Fin n)) (Z : GlobalEnvironment n In Out AQ AR (Inside (outside D owner C) B))
-    (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) (fun r : Caller I × Q => r.1 ∈ outside D owner C))
-      (bindEnv (B := Stamped I B) (install (outside D owner C)) Z κ z) := by
-  apply ProbOracleComp.QueriesSatisfy.mono (queriesSatisfy_rename (B := Stamped I B)
-    (install (outside D owner C)) (Z κ z))
-  rintro (u | r) h
-  · trivial
-  · obtain ⟨⟨c, x⟩, rfl⟩ := h
-    exact c.property
 
 /-! ### Concrete black-box simulation, composition, and application boundary -/
 
@@ -326,9 +318,7 @@ theorem authCompose_children_indistinguishableWithin {Root Label : Type}
         (authGame owner G (GlobalPort.compose ρ φ) (routeAccess S_out))
         (authWithinCalls owner)
         (fun κ qZ => ε κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qρ κ))) :=
-  authCompose_indistinguishableWithin hρ
-    (Set.disjoint_left.mpr fun _ hx hy =>
-      Set.disjoint_left.mp (p.disjoint_children hne) (hd hx) (he hy))
+  authCompose_indistinguishableWithin hρ (((p.disjoint_children hne).preimage path).mono hd he)
     hSD hReal A hA
 
 /-- Specialize concrete authenticated indistinguishability to an external application environment
@@ -400,7 +390,7 @@ theorem authEmulatesDummyWithin_of_game {owner : I → Option (Fin n)}
       (authDummyGame owner G π) (authGame owner G φ (routeAccess S_D))
       (authWithinCalls owner) ε) :
     AuthEmulatesDummyWithin G owner π φ pD (fun pZ κ => ε κ (pZ.eval κ)) :=
-  ⟨S_D, hS, fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩
+  ⟨S_D, hS, fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)⟩
 
 /-- Every `AuthEmulatesWithin` witness yields concrete `Game.IndistinguishableWithin` simulation
 for every concrete scoped adversary `A` of budget `qA : ℕ → ℕ`. -/
@@ -452,7 +442,7 @@ theorem authEmulatesWithin_of_game {owner : I → Option (Fin n)}
   intro AQ AR A pA hA
   obtain ⟨S, hS, hInd⟩ := h AQ AR A (fun κ => pA.eval κ) hA
   refine ⟨S, g.comp (Polynomial.X + pA), fun κ C => ?_, fun κ => ?_,
-    fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩
+    fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)⟩
   · simpa only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X] using hS κ C
   · simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl]
 
@@ -504,34 +494,11 @@ private theorem gExec_ignoreStamp (G : GlobalSetup B)
   rw [← gAbsorbAdversary_bind (B := B) Prod.snd C A Z, ← gExec_dummyAdversary,
     ← gExec_eq_gExec_dummy]
 
-private theorem bindTarget_id (π : GlobalProtocol n X Y U V B) :
-    bindTarget (B := B) id π = π := by
-  funext κ C
-  simp only [bindTarget, id_eq, ProbOracleComp.simulate_query_self]
-  rfl
-
-private theorem bindTarget_toGlobalProtocol {Q' : Type} (f : Q' → Q)
-    (F : IdealFunctionality n X Y U V) :
-    bindTarget (B := B) f (F.toGlobalProtocol (GSpec := fun x => B (f x))) =
-      F.toGlobalProtocol (GSpec := B) := by
-  funext κ C
-  simp only [bindTarget, IdealFunctionality.toGlobalProtocol]
-  congr 1
-  funext q s
-  rcases q with ⟨i, x⟩ | q <;> exact ProbOracleComp.simulate_sample _ _
-
-private theorem bindEnv_id (Z : GlobalEnvironment n X Y AQ AR B) :
-    bindEnv (B := B) id Z = Z := by
-  funext κ z
-  have hid : onRight (B := B) (execSpec n X Y AQ AR) id =
-      fun q => ProbOracleComp.query (spec := execSpec n X Y AQ AR ⊕ₒ B) q := by
-    funext q; cases q <;> rfl
-  simp only [bindEnv, rename, hid, ProbOracleComp.simulate_query_self]
-
-/-- **Sharp global-setup non-programmability separation (`1 / 2`):** even with authenticated
-stamps and an unbounded simulator `S`, `atPosition i coinReaderProto` does not realize
-`indepCoinFunc.toGlobalProtocol` against `ignoreStamp I coinSetup` with concrete error `< 1 / 2`
-at call budget `qZ = 2`. Reduces directly to `gAdvantage_coinSetup_eq_half`. -/
+/-- **Concrete authenticated global-setup non-programmability lower bound (`1 / 2`):** even with
+authenticated stamps and an unbounded simulator `S`, `atPosition i coinReaderProto` does not
+realize `indepCoinFunc.toGlobalProtocol` against `ignoreStamp I coinSetup` with concrete error
+strictly below `1 / 2` at call budget `qZ = 2`. Reduces directly through
+`authApplication_indistinguishableWithin` and `not_gIndistinguishableWithin_coinSetup`. -/
 theorem not_authIndistinguishableWithin_stampedCoinSetup {D : Set I} (i : D)
     (owner : I → Option (Fin 1))
     (S : GlobalAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
@@ -542,26 +509,17 @@ theorem not_authIndistinguishableWithin_stampedCoinSetup {D : Set I} (i : D)
       (authGame owner (ignoreStamp I coinSetup) indepCoinFunc.toGlobalProtocol S)
       (authWithinCalls owner) ε := by
   intro hInd
-  let envPos : ↥(outside D owner ∅) := ⟨.environment, trivial⟩
-  let Z : GlobalEnvironment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-      (Inside (outside D owner ∅) (netSpec Unit Bool)) :=
-    bindEnv (B := Inside (outside D owner ∅) (netSpec Unit Bool))
-      (Prod.mk envPos) coinDistinguisherEnv
-  have hZ : authWithinCalls owner κ 2 (⟨∅, Z, []⟩ :
-      AuthTest 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-        (netSpec Unit Bool) D owner) :=
-    bindEnv_isQueryBounded (B := Inside (outside D owner ∅) (netSpec Unit Bool)) (Prod.mk envPos)
-      ((OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
-  have hle := hInd κ 2 ⟨∅, Z, []⟩ hZ
-  dsimp only [authDummyGame, authGame, gGame, Z] at hle
+  have hApp := authApplication_indistinguishableWithin hInd
+  refine not_gIndistinguishableWithin_coinSetup
+    (bindAdv (B := netSpec Unit Bool) Prod.snd S) κ hε fun κ' qZ test hZ => ?_
+  have hle := hApp κ' qZ test hZ
+  dsimp only [gDummyGame, gGame, appTest] at hle ⊢
   rw [gExec_ignoreStamp, gExec_ignoreStamp, atPosition, bindTarget_comp, bindTarget_comp,
     show (Prod.snd ∘ inside D) ∘ Prod.mk i = (id : Unit → Unit) from rfl, bindTarget_id,
-    bindTarget_comp, bindTarget_toGlobalProtocol, bindAdv_dummy, bindEnv_comp, bindEnv_comp,
-    show (Prod.snd ∘ install (outside D owner ∅)) ∘ Prod.mk envPos =
-      (id : Unit → Unit) from rfl, bindEnv_id] at hle
-  have hhalf := gAdvantage_coinSetup_eq_half (bindAdv (B := netSpec Unit Bool) Prod.snd S) κ []
-  exact not_lt_of_ge (hhalf ▸ hle) hε
+    bindTarget_comp, bindTarget_toGlobalProtocol, bindAdv_dummy, bindEnv_comp,
+    show Prod.snd ∘ Prod.mk (Caller.environment : Caller I) = (id : Unit → Unit) from rfl,
+    bindEnv_id] at hle
+  exact hle
 
 /-- Stamped write-once flag setup on `Bool`: only `Caller.component false` can write (`true`) or
 read the stored bit; all other callers (`.environment`, `.adversary`, `.component true`) receive
@@ -625,51 +583,15 @@ theorem tagReadHybrid_isBounded (E : Set Bool) (i : E) (κ : ℕ) (C : Finset (F
       (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
   · exact .pure _ _
 
-private theorem tagWrite_handle_step (κ : ℕ) (C : Finset (Fin 1)) :
-    ∀ q (s : Unit × Bool),
-      (((shareRight (routeCorrupt C (bindTarget (B := Stamped Bool (fun _ : Bool => Bool))
-          (inside ({false} : Set Bool)) tagWriteProto κ C))).comp
-          (tagFlagSetup κ)).handle q).run s =
-        match q with
-        | .inl (.inl (i, ())) =>
-            if i ∈ C then pure (none, ((), s.2)) else pure (some false, ((), true))
-        | .inl (.inr (.inl (i, ()))) =>
-            if i ∈ C then pure (Sum.inl (some false), ((), true))
-            else pure (Sum.inl none, ((), s.2))
-        | .inl (.inr (.inr ())) => pure (Sum.inr (), s)
-        | .inr (c, isWrite) =>
-            if c = .component false then
-              if isWrite then pure (true, ((), true)) else pure (s.2, ((), s.2))
-            else pure (false, s) := by
-  intro q ⟨u, st⟩
-  rcases q with (⟨i, x⟩ | ⟨i, x⟩ | x) | ⟨c, isWrite⟩
-  · by_cases hi : i ∈ C <;>
-      uc_norm [Machine.comp, shareRight, routeCorrupt, bindTarget, tagWriteProto, tagFlagSetup,
-        inside, StateT.run, StateT.lift, StateT.map_apply, StateT.bind_apply, StateT.pure_apply,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_pure, ↓reduceIte, hi]
-  · by_cases hi : i ∈ C <;>
-      uc_norm [Machine.comp, shareRight, routeCorrupt, routeNet, bindTarget, tagWriteProto,
-        tagFlagSetup, inside, StateT.run, StateT.lift, StateT.map_apply, StateT.bind_apply,
-        StateT.pure_apply, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_map, ProbOracleComp.simulate_pure, ↓reduceIte, hi]
-  · rfl
-  · by_cases hc : c = .component false <;> by_cases hw : isWrite <;>
-      uc_norm [Machine.comp, shareRight, tagFlagSetup, StateT.run, StateT.lift, ↓reduceIte, hc, hw]
-
-/-- Against `outside {false} (fun _ => none)`, `tagWriteProto` and `tagIdleProto` are `0`-error
-indistinguishable (`AuthEmulatesDummyWithin`) because no unreserved caller can query
-`.component false` or distinguish the updated flag bit. -/
+/-- Against `outside {false} (fun _ => none) C`, `tagWriteProto` and `tagIdleProto` are `0`-error
+indistinguishable (`AuthEmulatesDummyWithin`): position `false` is unowned (`fun _ => none`), so
+no caller in `outside {false} (fun _ => none) C` can query `.component false` or observe the
+updated flag bit. -/
 theorem authEmulatesDummyWithin_tagWrite_tagIdle :
     AuthEmulatesDummyWithin tagFlagSetup (fun _ => none) tagWriteProto tagIdleProto 1
       (fun _ _ => 0) := by
   refine ⟨fun κ C => gDummyAdversary 1 _ _ _ κ C,
     fun κ C => gDummyAdversary_polyBounded 1 _ _ _ κ C, fun C Z _ _ κ z => ?_⟩
-  have hd : routeAccess (fun κ C => gDummyAdversary 1 _ _ _ κ C) =
-      gDummyAdversary 1 _ _ (Stamped Bool (fun _ : Bool => Bool)) :=
-    funext fun k => funext fun c => congrFun (congrFun (bindAdv_dummy (n := 1)
-      (U := RoutedNetQ 1 Unit Unit) (V := RoutedNetR Bool Unit)
-      (B := Stamped Bool (fun _ : Bool => Bool)) (install (access {false} (fun _ => none) c))) k) c
   let M₁ := (shareRight (routeCorrupt C (bindTarget (B := Stamped Bool (fun _ : Bool => Bool))
     (inside ({false} : Set Bool)) tagWriteProto κ C))).comp (tagFlagSetup κ)
   let M₂ := (shareRight (routeCorrupt C (bindTarget (B := Stamped Bool (fun _ : Bool => Bool))
@@ -684,30 +606,37 @@ theorem authEmulatesDummyWithin_tagWrite_tagIdle :
         routeCorrupt, bindTarget, tagWriteProto, tagFlagSetup]), hlink M₂ ((), false) (by simp [M₂,
         Machine.comp, shareRight, routeCorrupt, bindTarget, tagIdleProto, tagFlagSetup])]
     congr 1
-    refine Machine.runFrom_intertwine M₁ M₂ (Sum.elim (fun _ => True)
-        (fun r : Caller Bool × Bool => r.1 ∈ outside ({false} : Set Bool) (fun _ => none) C))
-      (fun _ _ => True) prog (bindEnv_outside_queriesSatisfy C Z κ z) ((), false) ((), false)
+    have hr := queriesSatisfy_rename (B := Stamped Bool (fun _ : Bool => Bool))
+      (L := execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+      (install (outside ({false} : Set Bool) (fun _ => none) C)) (Z κ z)
+    refine Machine.runFrom_intertwine M₁ M₂ _ (fun _ _ => True) prog hr ((), false) ((), false)
       trivial (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl) ?_
-    intro q ⟨_, _⟩ ⟨_, _⟩ k₁ k₂ hq _ hk
-    erw [tagWrite_handle_step]
-    rcases q with (⟨i, _⟩ | ⟨i, _⟩ | _) | ⟨c, hw⟩
-    · by_cases hi : i ∈ C <;> uc_norm [M₂, Machine.comp, shareRight, routeCorrupt, routeNet,
-        bindTarget, tagIdleProto, tagFlagSetup, StateT.run, StateT.lift, StateT.map_apply,
-        StateT.bind_apply, StateT.pure_apply, ProbOracleComp.simulate_pure, ↓reduceIte, hi] <;>
-        exact hk _ _ _ trivial
-    · by_cases hi : i ∈ C <;> uc_norm [M₂, Machine.comp, shareRight, routeCorrupt, routeNet,
-        bindTarget, tagIdleProto, tagFlagSetup, StateT.run, StateT.lift, StateT.map_apply,
-        StateT.bind_apply, StateT.pure_apply, ProbOracleComp.simulate_pure, ↓reduceIte, hi] <;>
-        exact hk _ _ _ trivial
-    · uc_norm [M₂, Machine.comp, shareRight, routeCorrupt, routeNet, bindTarget, tagIdleProto,
-        tagFlagSetup, StateT.run, StateT.lift, StateT.map_apply, StateT.bind_apply,
-        StateT.pure_apply, ProbOracleComp.simulate_pure]
+    rintro ((⟨i, _⟩ | ⟨i, _⟩ | _) | r) ⟨_, _⟩ ⟨_, _⟩ k₁ k₂ hq _ hk
+    · by_cases hi : i ∈ C <;>
+        uc_norm [M₁, M₂, Machine.comp, shareRight, routeCorrupt, bindTarget, tagWriteProto,
+          tagIdleProto, tagFlagSetup, inside, StateT.run, StateT.lift, StateT.map_apply,
+          StateT.bind_apply, StateT.pure_apply, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_map,
+          ProbOracleComp.simulate_pure, ↓reduceIte, hi] <;> exact hk _ _ _ trivial
+    · by_cases hi : i ∈ C <;> (
+        simp only [M₁, M₂, Machine.comp, shareRight, routeCorrupt, routeNet, hi, ↓reduceIte,
+          StateT.run_map]
+        uc_norm [bindTarget, tagWriteProto, tagIdleProto, tagFlagSetup, inside, StateT.run,
+          StateT.lift, StateT.bind_apply, StateT.pure_apply, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_map,
+          ProbOracleComp.simulate_pure]) <;> exact hk _ _ _ trivial
+    · uc_norm [M₁, M₂, Machine.comp, shareRight, routeCorrupt, routeNet, bindTarget,
+        tagWriteProto, tagIdleProto, tagFlagSetup, StateT.run, StateT.lift, StateT.map_apply,
+        StateT.bind_apply, StateT.pure_apply, ProbOracleComp.simulate_pure]
       exact hk _ _ _ trivial
-    · have hc : c ≠ .component false := fun heq => absurd (heq ▸ hq) (by simp [outside])
-      by_cases hw : hw <;> uc_norm [M₂, Machine.comp, shareRight, tagFlagSetup, StateT.run,
-        StateT.lift, ↓reduceIte, hc, hw] <;> exact hk _ _ _ trivial
-  erw [hd, gAdvantage, gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp,
-    ← Machine.run_comp, hrun, Game.advantage_self]
+    · obtain ⟨⟨⟨c, hc⟩, hw⟩, rfl⟩ := hq
+      have hne : c ≠ .component false := fun heq => absurd (heq ▸ hc) (by simp [outside])
+      uc_norm [M₁, M₂, Machine.comp, shareRight, tagFlagSetup, install, StateT.run, StateT.lift,
+        ↓reduceIte, hne]
+      exact hk _ _ _ trivial
+  erw [routeAccess_gDummyAdversary (B := fun _ : Bool => Bool) {false} (fun _ => none), gAdvantage,
+    gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp, ← Machine.run_comp, hrun,
+    Game.advantage_self]
 
 private def tagReadEnv :
     GlobalEnvironment 1 Unit Bool

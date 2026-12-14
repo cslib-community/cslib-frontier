@@ -541,13 +541,7 @@ private theorem flag_secure :
   refine ⟨fun κ C => gDummyAdversary 2 _ _ (Inside (access childSlots id C) Calls) κ C,
     fun κ C => gDummyAdversary_polyBounded 2 _ _ (Inside (access childSlots id C) Calls) κ C, ?_⟩
   intro C Z pZ hZ κ z
-  have hd : routeAccess (D := childSlots) (owner := id) (B := Calls)
-      (fun k c => gDummyAdversary 2 networkQ networkR (Inside (access childSlots id c) Calls) k c) =
-      gDummyAdversary 2 networkQ networkR Raw := by
-    funext k c
-    exact congrFun (congrFun (bindAdv_dummy (n := 2) (U := networkQ)
-      (V := networkR) (B := Raw) (install (access childSlots id c))) k) c
-  rw [hd, gAdvantage]
+  rw [routeAccess_gDummyAdversary (B := Calls) childSlots id, gAdvantage]
   exact no_gap (flag_hidden C Z κ z)
 
 -- A further replacement keeps its error when the application uses only its own stamp.
@@ -950,11 +944,7 @@ private theorem reader_secure :
   refine ⟨S, fun k c => gDummyAdversary_polyBounded 2 _ _
     (Inside (access held Position.party c) Oracle) k c, ?_⟩
   intro C Z pZ hZ κ z
-  have hd : routeAccess S = gDummyAdversary 2 networkQ networkR (Stamped Place Oracle) := by
-    funext k c
-    exact congrFun (congrFun (bindAdv_dummy (n := 2) (U := networkQ) (V := networkR)
-      (B := Stamped Place Oracle) (install (access held Position.party c))) k) c
-  rw [hd, gAdvantage]
+  rw [routeAccess_gDummyAdversary (B := Oracle) held Position.party, gAdvantage]
   apply no_gap
   rw [gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp, ← Machine.run_comp]
   exact congrArg (fun M => Machine.run M _) (same_machine κ C)
@@ -1022,38 +1012,26 @@ example (A : ScopedAdv held Position.party Unit Bool networkQ networkR Oracle)
 -- Concrete `Game.IndistinguishableWithin` transfer from `reader_secure` (`AuthEmulatesWithin`),
 -- including `authApplication_indistinguishableWithin` on the compiled `gGame` application.
 example (AQ AR : Type)
-    (A : Cslib.Crypto.Protocols.UC.GlobalPort.ScopedAdv held Position.party AQ AR
+    (A : ScopedAdv held Position.party AQ AR
       (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) (Reply Bool Values))
     (qA : ℕ → ℕ) (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
-    ∃ S : Cslib.Crypto.Protocols.UC.GlobalPort.ScopedAdv held Position.party AQ AR
+    ∃ S : ScopedAdv held Position.party AQ AR
         (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool Unit) (Reply Bool Values),
       (∀ κ C, (S κ C).IsBounded ((Polynomial.X * (1 + 2) + (1 + 1)).eval (κ + qA κ))) ∧
       Cslib.Crypto.Game.IndistinguishableWithin
-        (Cslib.Crypto.Protocols.UC.GlobalPort.authGame Position.party
-          (resource 2 Bool Values) realReader
-          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess A))
-        (Cslib.Crypto.Protocols.UC.GlobalPort.authGame Position.party
-          (resource 2 Bool Values) reinstall
-          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess S))
-        (Cslib.Crypto.Protocols.UC.GlobalPort.authWithinCalls Position.party)
-        (fun _ _ => 0) ∧
+        (authGame Position.party (resource 2 Bool Values) realReader (routeAccess A))
+        (authGame Position.party (resource 2 Bool Values) reinstall (routeAccess S))
+        (authWithinCalls Position.party) (fun _ _ => 0) ∧
       Cslib.Crypto.Game.IndistinguishableWithin
-        (fun test κ => Cslib.Crypto.Protocols.UC.gGame (resource 2 Bool Values)
-          (Cslib.Crypto.Protocols.UC.GlobalPort.bindTarget
-            (Cslib.Crypto.Protocols.UC.GlobalPort.inside held) realReader)
-          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess A)
-          (Cslib.Crypto.Protocols.UC.GlobalPort.appTest test) κ)
-        (fun test κ => Cslib.Crypto.Protocols.UC.gGame (resource 2 Bool Values)
-          (Cslib.Crypto.Protocols.UC.GlobalPort.bindTarget
-            (Cslib.Crypto.Protocols.UC.GlobalPort.inside held) reinstall)
-          (Cslib.Crypto.Protocols.UC.GlobalPort.routeAccess S)
-          (Cslib.Crypto.Protocols.UC.GlobalPort.appTest test) κ)
-        Cslib.Crypto.Protocols.UC.gWithinCalls (fun _ _ => 0) := by
-  obtain ⟨S, hS, hInd⟩ := Cslib.Crypto.Protocols.UC.GlobalPort.authEmulatesWithin_to_game
-    reader_secure A qA hA
+        (fun test κ => gGame (resource 2 Bool Values)
+          (bindTarget (inside held) realReader) (routeAccess A) (appTest test) κ)
+        (fun test κ => gGame (resource 2 Bool Values)
+          (bindTarget (inside held) reinstall) (routeAccess S) (appTest test) κ)
+        gWithinCalls (fun _ _ => 0) := by
+  obtain ⟨S, hS, hInd⟩ := authEmulatesWithin_to_game reader_secure A qA hA
   refine ⟨S, hS, ?_, ?_⟩
   · simpa using hInd
-  · simpa using Cslib.Crypto.Protocols.UC.GlobalPort.authApplication_indistinguishableWithin hInd
+  · simpa using authApplication_indistinguishableWithin hInd
 
 end Oracle
 
@@ -1101,6 +1079,36 @@ example :
   have ⟨_, hComp⟩ := authCompose_dummy_indistinguishableWithin
     (tagReadHybrid_isBounded ({true} : Set Bool) ⟨true, rfl⟩) hdisj (fun κ => hSD κ) hInd
   exact ⟨S_D, by simpa using hApp, by simpa using hComp⟩
+
+-- Concrete sibling-branch composition via `authCompose_children_indistinguishableWithin` on
+-- `tagReadHybrid` (`{true}`) over `tagWriteProto` / `tagIdleProto` (`{false}`).
+example (AQ AR : Type)
+    (A : ScopedAdv (({false} : Set Bool) ∪ {true}) (fun _ => none) AQ AR
+      (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) (fun _ : Bool => Bool))
+    (qA : ℕ → ℕ) (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
+    ∃ S : ScopedAdv (({false} : Set Bool) ∪ {true}) (fun _ => none) AQ AR
+        (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+        (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) (fun _ : Bool => Bool),
+      (∀ κ C, (S κ C).IsBounded (gCompSimBound (1 + 1) (qA κ))) ∧
+      Game.IndistinguishableWithin
+        (authGame (fun _ => none) tagFlagSetup
+          (GlobalPort.compose (tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩) tagWriteProto)
+          (routeAccess A))
+        (authGame (fun _ => none) tagFlagSetup
+          (GlobalPort.compose (tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩) tagIdleProto)
+          (routeAccess S))
+        (authWithinCalls (fun _ => none)) (fun _ _ => 0) := by
+  obtain ⟨S_D, hSD, hInd⟩ :=
+    authEmulatesDummyWithin_to_game authEmulatesDummyWithin_tagWrite_tagIdle
+  let root : SessionPath Unit Bool := ⟨(), []⟩
+  have ⟨hSB, hComp⟩ := authCompose_children_indistinguishableWithin (p := root)
+    (tagReadHybrid_isBounded ({true} : Set Bool) ⟨true, rfl⟩)
+    (fun b => root.child b) Bool.false_ne_true
+    (fun _ hx => by rcases hx with rfl; exact SessionPath.mem_subtree _)
+    (fun _ hy => by rcases hy with rfl; exact SessionPath.mem_subtree _)
+    (fun κ => hSD κ) hInd A hA
+  exact ⟨_, by simpa using hSB, by simpa using hComp⟩
 
 -- Overlapping setup region `E = {false}` breaks composition with concrete advantage `1` even
 -- though `tagReadHybrid {false} ⟨false, rfl⟩` satisfies the outer `IsBounded 2` call budget.
