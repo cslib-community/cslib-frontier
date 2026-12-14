@@ -196,17 +196,17 @@ private theorem encode_baseMiddle_dest (u v : Base.Middle r n) (slot : Bool)
   simp only [num, baseNumbering, encode_line_tail]
   rfl
 
-/-- The original alternate slot of a relay leads to the relay's exit label. -/
-theorem encode_baseRelay_alternate_dest (i : Fin r) :
+/-- Both original slots of a relay lead to the relay's exit label. -/
+theorem encode_baseRelay_dest (i : Fin r) (slot : Bool) :
     let v : Base.Branch m r n := .relay i
     let g := Base.base m r n
-    ((baseNumbering m r n).encode (g.dest (Base.vertex v) true)).val = branchNumber v + 1 := by
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) slot)).val = branchNumber v + 1 := by
   let tail := Station.line Base.varPair Base.varPair n
   have inside : (0 : Fin 2) ≠ doubleStation.exit := by decide
-  obtain ⟨step, internal⟩ := Station.internal_atCell doubleStation tail r i 0 true inside
-  have dest := encode_baseMiddle_dest (m := m) _ _ true step internal
+  obtain ⟨step, internal⟩ := Station.internal_atCell doubleStation tail r i 0 slot inside
+  have dest := encode_baseMiddle_dest (m := m) _ _ slot step internal
   change ((baseNumbering m r n).encode
-    ((Base.base m r n).dest (Station.atTail m (Station.atCell r i 0)) true)).val = _
+    ((Base.base m r n).dest (Station.atTail m (Station.atCell r i 0)) slot)).val = _
   rw [dest, encode_line_cell]
   change m * 24 + (i.val * 2 + 1) = 24 * m + 2 * i.val + 1
   omega
