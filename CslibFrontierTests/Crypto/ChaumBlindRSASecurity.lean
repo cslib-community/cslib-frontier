@@ -319,20 +319,6 @@ private example :
     (fun _ pk => PMF.pure ((), pk.1, pk.2)) (fun _ => 1) (fun _ => -1)
     (fun (_ : ℕ) (_ : Unit) _ => True)
 
-private theorem succWithin_omuf_withinQueries_desc15 {ε : ℕ → ℕ → ℝ≥0}
-    (homrsa : Game.SuccWithin (omrsaGame (fun _ => PMF.pure desc15))
-      (WithinOMRSAQueries (fun _ => 64)) ε) :
-    Game.SuccWithin (omufGame (fun _ => PMF.pure desc15))
-      (WithinOMUFQueries (fun _ => 64)) (fun n r => ε n (r.1 + r.2)) :=
-  succWithin_omufGame_withinQueries_of_omrsa (fun _ => 64) homrsa
-
-private theorem succWithin_omuf_withinTimeAndQueries_desc15 {ε : ℕ → ℕ → ℝ≥0}
-    (homrsa : Game.SuccWithin (omrsaGame (fun _ => PMF.pure desc15))
-      (WithinOMRSAQueries (fun _ => 64)) ε) :
-    Game.SuccWithin (omufGame (fun _ => PMF.pure desc15))
-      (WithinOMUFTimeAndQueries (fun _ => 64)) (fun n r => ε n (r.2 + r.1)) :=
-  succWithin_omufGame_withinTimeAndQueries_of_omrsa (fun _ => 64) homrsa
-
 private theorem succProbability_zeroQueries_desc77_le (A : OMUFAdversary)
     (hq : ∀ pkBits : List Bool, (A 0 pkBits).IsQueryBounded 0) :
     Game.succProbability (omufGame (fun _ => PMF.pure desc77) A 0) ≤ (60 : ℝ≥0)⁻¹ :=
@@ -364,15 +350,15 @@ private theorem succProbability_trivialZeroQueryOMUF_desc15 :
     simp [PMF.pure_apply, hne]
 
 private theorem not_succWithin_desc15_lt_one_eighth :
-    ¬ Game.SuccWithin (omufGame (fun _ => PMF.pure desc15)) (WithinOMUFQueries (fun _ => 64))
+    ¬ Game.SuccWithin (omufGame (fun _ => PMF.pure desc15)) Game.WithinAllQueries
         (fun _ _ => 1 / 9) :=
-  not_succWithin_omufGame_zeroQuery_of_totient_le (Resource := ℕ × ℕ) (fun _ => PMF.pure desc15)
-    (n₀ := 0) (M := 8) (r := (0, 1)) (by decide)
+  not_succWithin_omufGame_zeroQuery_of_totient_le (Resource := ℕ) (fun _ => PMF.pure desc15)
+    (n₀ := 0) (M := 8) (r := 0)
     (fun desc hd => by
       simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
       subst hd
       decide)
-    (withinOMUFQueries_trivialZeroQueryOMUF (fun _ => 64) 0 le_rfl) (by norm_num)
+    (withinAllQueries_trivialZeroQueryOMUF 0 0) (by norm_num)
 
 private theorem succProbability_eOneIdentityOMUF_desc15EOne :
     Game.succProbability (omufGame (fun _ => PMF.pure desc15EOne) eOneIdentityOMUF 0) = 1 :=
@@ -383,13 +369,13 @@ private theorem succProbability_eOneIdentityOMUF_desc15EOne :
 
 private theorem not_succWithin_eOne_desc15EOne :
     ¬ Game.SuccWithin (omufGame (fun _ => PMF.pure desc15EOne))
-        (WithinOMUFQueries (fun _ => 64)) (fun _ _ => 1 / 2) :=
-  not_succWithin_omufGame_of_eOne (Resource := ℕ × ℕ) (n₀ := 0) (r := (1, 1))
+        Game.WithinAllQueries (fun _ _ => 1 / 2) :=
+  not_succWithin_omufGame_of_eOne (Resource := ℕ) (n₀ := 0) (r := 1)
     (fun desc hd => by
       simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
       subst hd
       rfl)
-    (withinOMUFQueries_eOneIdentityOMUF (fun _ => 64) 0 le_rfl le_rfl) (by norm_num)
+    (withinAllQueries_eOneIdentityOMUF 0 le_rfl) (by norm_num)
 
 private theorem not_omufSecure_desc15EOne : ¬ OMUFSecure (fun _ => PMF.pure desc15EOne) :=
   not_omufSecure_of_frequently_eOne (Filter.Frequently.of_forall fun _ desc hd => by
@@ -446,21 +432,21 @@ end ConcreteTests
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Crypto.ChaumBlindRSA.wordBlindness_indistinguishableWithin
 
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.succWithin_omufGame_withinQueries_of_omrsa' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.succWithin_omufGame_withinQueries_of_omrsa
-
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.succWithin_omufGame_withinTimeAndQueries_of_omrsa' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.succWithin_omufGame_withinTimeAndQueries_of_omrsa
-
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.omufSecure_of_succWithin' depends on axioms: [propext,
+/-- info: 'Cslib.Crypto.ChaumBlindRSA.isQueryBounded_omufToOMRSA' depends on axioms: [propext,
  Classical.choice,
  Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.omufSecure_of_succWithin
+#print axioms Cslib.Crypto.ChaumBlindRSA.isQueryBounded_omufToOMRSA
+
+/-- info: 'Cslib.Crypto.ChaumBlindRSA.not_succWithin_omufGame_zeroQuery_of_totient_le' depends on
+axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.ChaumBlindRSA.not_succWithin_omufGame_zeroQuery_of_totient_le
+
+/-- info: 'Cslib.Crypto.ChaumBlindRSA.not_succWithin_omufGame_of_eOne' depends on axioms: [propext,
+ Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.ChaumBlindRSA.not_succWithin_omufGame_of_eOne
 
 /-- info: 'Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_zeroQueries_le' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/

@@ -11,36 +11,24 @@ public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security bounds, sharpness, and separations for Chaum blind RSA
 
 This module complements `CslibFrontier.Crypto.Computational.ChaumBlindRSA.{Scheme, Security}`
 and `CslibFrontier.Crypto.Protocols.ChaumBlindRSA.Concrete` with concrete game-level security
-guarantees, quantitative reduction transfers, and tightness / separation witnesses for word-level
-FDH-ROM Chaum blind RSA:
+guarantees and tightness / separation witnesses for word-level FDH-ROM Chaum blind RSA:
 
 1. **Concrete malicious-signer blindness (`wordBlindnessGame` /
    `wordBlindness_indistinguishableWithin`):**
    Lifts `wordBlindnessView_eq` over any `gen : RSAGen` and key-aware stateful signer and
    distinguisher, giving exact `ε = 0` `Game.IndistinguishableWithin` security across arbitrary
    `(Resource, Within)`.
-2. **Concrete `(q, m)` and `(t, q)` `OMUF` to `OMRSA` transfers:**
-   - Conditional `Game.SuccWithin` reduction (`succWithin_omufGame_of_omrsa_of_reduction_within`)
-     for caller-supplied resource mappings (`#4088`, `#5285`).
-   - Exact `(q + m)` query-and-claim transfer (`succWithin_omufGame_withinQueries_of_omrsa`) over
-     `WithinOMUFQueries auxLen` / `WithinOMRSAQueries auxLen` and joint time-and-query
-     specialization (`succWithin_omufGame_withinTimeAndQueries_of_omrsa`, `r.2 + r.1` queries)
-     using `isQueryBounded_omufToOMRSA`. Note (`#5285`): `WithinOMRSAQueries` and
-     `ComputesOracleInTime` leave finite-control state count, work-tape count, and description size
-     unbounded under pointwise `Game.SuccWithin`.
-   - Concrete-to-asymptotic recovery (`omufSecure_of_succWithin`) recovering `OMUFSecure gen` from
-     any `Game.SuccWithin (omufGame gen) (WithinOMUFQueries pkLen) ε` that is negligible along
-     polynomially bounded `(Q, M)` schedules.
-3. **Exact `0`-query `φ(N)⁻¹` information-theoretic bound and sharpness (`OMUF`):**
+2. **Exact `0`-query `φ(N)⁻¹` information-theoretic bound and sharpness (`OMUF`):**
    - For any `0`-query `OMUF` adversary (regardless of runtime or description size),
      `succProbability_omufGame_zeroQueries_le` bounds `succProbability (omufGame gen A n)` by
      `(∑' desc : RSADesc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹).toNNReal`
@@ -49,7 +37,7 @@ FDH-ROM Chaum blind RSA:
      `[⟨[], 1⟩]`) attains that exact probability (`succProbability_omufGame_trivialZeroQueryOMUF`),
      proving the `φ(N)⁻¹` bound tight and refuting `Game.SuccWithin` below `(M : ℝ≥0)⁻¹` when
      supported totients are at most `M`.
-4. **Trapdoor-free `1`-RO-query `e = 1` concrete separation (`eOneIdentityOMUF`):**
+3. **Trapdoor-free `1`-RO-query `e = 1` concrete separation (`eOneIdentityOMUF`):**
    - `eOneIdentityOMUF` queries only the random oracle on `[]` (`1` RO query, `0` blind-signing
      queries, uniform `IsOraclePPT`), achieving exact probability `1` whenever every descriptor in
      `(gen n).support` has `desc.e = 1`, refuting concrete `Game.SuccWithin` below `1` and
@@ -59,10 +47,6 @@ FDH-ROM Chaum blind RSA:
 
 * `Cslib.Crypto.ChaumBlindRSA.wordBlindnessGame`: two-message malicious-signer word blindness
   game over `RSAGen`.
-* `Cslib.Crypto.ChaumBlindRSA.WithinOMRSAQueries`,
-  `Cslib.Crypto.ChaumBlindRSA.WithinOMUFQueries`,
-  `Cslib.Crypto.ChaumBlindRSA.WithinOMUFTimeAndQueries`: concrete query and `(t, q)` resource
-  predicates on key words of length at most `auxLen n`.
 * `Cslib.Crypto.ChaumBlindRSA.trivialZeroQueryOMUF`: `0`-query uniform strict oracle-PPT
   guesser `[⟨[], 1⟩]`.
 * `Cslib.Crypto.ChaumBlindRSA.eOneIdentityOMUF`: trapdoor-free `1`-RO-query, `0`-signing-query
@@ -72,11 +56,6 @@ FDH-ROM Chaum blind RSA:
 
 * `Cslib.Crypto.ChaumBlindRSA.wordBlindness_indistinguishableWithin`: `ε = 0` concrete
   malicious-signer word blindness across arbitrary `(Resource, Within)`.
-* `Cslib.Crypto.ChaumBlindRSA.succWithin_omufGame_of_omrsa_of_reduction_within`,
-  `Cslib.Crypto.ChaumBlindRSA.succWithin_omufGame_withinQueries_of_omrsa`,
-  `Cslib.Crypto.ChaumBlindRSA.succWithin_omufGame_withinTimeAndQueries_of_omrsa`,
-  `Cslib.Crypto.ChaumBlindRSA.omufSecure_of_succWithin`: concrete `OMUF` to `OMRSA` transfers and
-  asymptotic `OMUFSecure` recovery.
 * `Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_zeroQueries_le`,
   `Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_zeroQueries_le_of_totient_ge`,
   `Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_trivialZeroQueryOMUF`,
@@ -147,183 +126,7 @@ theorem wordBlindness_indistinguishableWithin {St : Type} {Resource : Type*} (ge
 
 end ConcreteBlindness
 
-/-! ### 2. Concrete `(q, m)` and `(t, q)` `OMUF` to `OMRSA` transfers -/
-
-section ConcreteOMUFReduction
-
-/-- Concrete query-budget predicate for `OMRSAAdversary`: on every key word of length at most
-`auxLen n`, `B n pkBits` makes at most `q` external oracle calls.
-
-Subject to `#5285`, this bounds query count only and leaves runtime and machine description size
-unbounded under pointwise `Game.SuccWithin`. -/
-@[expose] def WithinOMRSAQueries (auxLen : ℕ → ℕ) (n q : ℕ) (B : OMRSAAdversary) : Prop :=
-  ∀ pkBits : List Bool, pkBits.length ≤ auxLen n → (B n pkBits).IsQueryBounded q
-
-/-- Concrete query-and-claim-count predicate for `OMUFAdversary`: on every key word of length at
-most `auxLen n`, `A n pkBits` makes at most `r.1` external oracle calls and outputs claim lists of
-length at most `r.2`.
-
-Subject to `#5285`, this leaves runtime and machine description size unbounded under pointwise
-`Game.SuccWithin`. -/
-@[expose] def WithinOMUFQueries (auxLen : ℕ → ℕ) (n : ℕ) (r : ℕ × ℕ)
-    (A : OMUFAdversary) : Prop :=
-  ∀ pkBits : List Bool, pkBits.length ≤ auxLen n →
-    (A n pkBits).IsQueryBounded r.1 ∧ ∀ claims ∈ OracleComp.support (A n pkBits),
-      claims.length ≤ r.2
-
-/-- Concrete `(t, q)` halting-time and query-count predicate for `OMUFAdversary` on key words of
-length at most `auxLen n`: `r.1` bounds halting steps via `Game.WithinOracleTimeUpTo` and `r.2`
-bounds external queries.
-
-Subject to `#5285`, `ComputesOracleInTime` leaves control-state count, work-tape count, and
-encoded description size unbounded under pointwise `Game.SuccWithin`. -/
-@[expose] def WithinOMUFTimeAndQueries (auxLen : ℕ → ℕ) (n : ℕ) (r : ℕ × ℕ)
-    (A : OMUFAdversary) : Prop :=
-  Game.WithinOracleTimeUpTo (encList encClaim) auxLen n r.1 A ∧
-    ∀ pkBits : List Bool, pkBits.length ≤ auxLen n → (A n pkBits).IsQueryBounded r.2
-
-/-- **Conditional concrete `OMUF` to `OMRSA` transfer step (`#4088`, `#5285`)**: lifts any
-caller-supplied resource map `mapRes` preserved by `omufToOMRSA` (`hwithin`) into a zero-loss
-`Game.SuccWithin` transfer from `omrsaGame gen` to `omufGame gen`. -/
-theorem succWithin_omufGame_of_omrsa_of_reduction_within
-    {ResourceOMRSA ResourceOMUF : Type*} {gen : RSAGen}
-    {WithinOMRSA : ℕ → ResourceOMRSA → OMRSAAdversary → Prop}
-    {WithinOMUF : ℕ → ResourceOMUF → OMUFAdversary → Prop}
-    {ε : ℕ → ResourceOMRSA → ℝ≥0}
-    (mapRes : ℕ → ResourceOMUF → ResourceOMRSA)
-    (hwithin : ∀ n r A, WithinOMUF n r A → WithinOMRSA n (mapRes n r) (omufToOMRSA A))
-    (homrsa : Game.SuccWithin (omrsaGame gen) WithinOMRSA ε) :
-    Game.SuccWithin (omufGame gen) WithinOMUF (fun n r => ε n (mapRes n r)) := by
-  simpa using Game.SuccWithin.of_reduction homrsa omufToOMRSA mapRes (fun _ _ => 1)
-    (fun _ _ => 0) hwithin fun n _ A _ => by
-      simpa using succProbability_omufGame_le gen A n
-
-/-- **Concrete `(q, m)` query-bounded `OMUF` to `OMRSA` transfer**: `omufToOMRSA A` turns an
-`OMUF` adversary making at most `r.1` queries and emitting at most `r.2` claims on keys of length
-at most `auxLen n` into an `OMRSA` adversary making at most `r.1 + r.2` queries. -/
-theorem succWithin_omufGame_withinQueries_of_omrsa {gen : RSAGen} (auxLen : ℕ → ℕ)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (homrsa : Game.SuccWithin (omrsaGame gen) (WithinOMRSAQueries auxLen) ε) :
-    Game.SuccWithin (omufGame gen) (WithinOMUFQueries auxLen) (fun n r => ε n (r.1 + r.2)) :=
-  succWithin_omufGame_of_omrsa_of_reduction_within
-    (WithinOMRSA := WithinOMRSAQueries auxLen) (WithinOMUF := WithinOMUFQueries auxLen)
-    (fun _ (r : ℕ × ℕ) => r.1 + r.2)
-    (fun _ _ _ hA pkBits hpk =>
-      let ⟨hq, hm⟩ := hA pkBits hpk
-      isQueryBounded_omufToOMRSA hq hm)
-    homrsa
-
-private noncomputable def popListOracle :
-    Bool × List Bool → List (List Bool) → PMF (List Bool × List (List Bool))
-  | _, [] => PMF.pure ([], [])
-  | _, y :: ys => PMF.pure (y, ys)
-
-private theorem mem_support_runWith_popListOracle_of_mem_support {α : Type} :
-    ∀ (p : FunctionOracleComp Bool α) {x : α}, x ∈ OracleComp.support p →
-      ∃ ans s', (x, s') ∈ (ProbOracleComp.runWith popListOracle p ans).support
-  | .pure a, x, hx => by
-    have hax : x = a := by simpa [OracleComp.support] using hx
-    subst hax
-    refine ⟨[], [], ?_⟩
-    have hrun : ProbOracleComp.runWith popListOracle (pure x) [] = PMF.pure (x, []) :=
-      ProbOracleComp.runWith_pure popListOracle x []
-    change (x, []) ∈ (ProbOracleComp.runWith popListOracle (pure x) []).support
-    rw [hrun]
-    simp
-  | .liftBind q cont, x, hx => by
-    simp only [OracleComp.support, OracleComp.supportWith, Set.mem_iUnion, exists_prop] at hx
-    obtain ⟨a, -, hca⟩ := hx
-    obtain ⟨ans, s', hrun⟩ := mem_support_runWith_popListOracle_of_mem_support (cont a) hca
-    cases q with
-    | inl m =>
-      refine ⟨ans, s', ?_⟩
-      have hrunEq : ProbOracleComp.runWith popListOracle
-          (PFunctor.FreeM.liftBind (Sum.inl m) cont) ans =
-          ((ProbComp.unifOracle m).bind fun a' => PMF.pure (a', ans)).bind fun res =>
-            ProbOracleComp.runWith popListOracle (cont res.1) res.2 := rfl
-      rw [hrunEq, PMF.bind_bind]
-      simp only [PMF.pure_bind, PMF.mem_support_bind_iff]
-      exact ⟨a, PMF.mem_support_uniformOfFintype a, hrun⟩
-    | inr req =>
-      refine ⟨a :: ans, s', ?_⟩
-      have hrunEq : ProbOracleComp.runWith popListOracle
-          (PFunctor.FreeM.liftBind (Sum.inr req) cont) (a :: ans) =
-          (popListOracle req (a :: ans)).bind fun res =>
-            ProbOracleComp.runWith popListOracle (cont res.1) res.2 := rfl
-      rw [hrunEq]
-      simp only [popListOracle, PMF.pure_bind]
-      exact hrun
-
-private theorem length_le_encList_claims (claims : List Claim) :
-    claims.length ≤ (encList encClaim claims).length := by
-  simp only [length_encList]
-  induction claims with
-  | nil => simp
-  | cons c cs ih =>
-    simp only [List.length_cons, List.map_cons, List.sum_cons]
-    omega
-
-private theorem support_length_le_of_computesOracleInTime {t : ℕ → ℕ → ℕ} {A : OMUFAdversary}
-    (ht : ComputesOracleInTime (encList encClaim) t A) (n : ℕ) (pkBits : List Bool)
-    {claims : List Claim} (hc : claims ∈ OracleComp.support (A n pkBits)) :
-    claims.length ≤ t n pkBits.length := by
-  obtain ⟨ans, s', hrun⟩ := mem_support_runWith_popListOracle_of_mem_support (A n pkBits) hc
-  have hlen := ht.length_le n pkBits popListOracle ans s' hrun
-  exact (length_le_encList_claims claims).trans hlen
-
-/-- Every `(t, q)` halting-time and query-bounded `OMUF` adversary on keys of length at most
-`auxLen n` satisfies `WithinOMUFQueries auxLen n (q, t)`. -/
-theorem withinOMUFQueries_of_withinOMUFTimeAndQueries {auxLen : ℕ → ℕ} {n t q : ℕ}
-    {A : OMUFAdversary} (h : WithinOMUFTimeAndQueries auxLen n (t, q) A) :
-    WithinOMUFQueries auxLen n (q, t) A := by
-  obtain ⟨⟨T, hTle, hT⟩, hq⟩ := h
-  intro pkBits hpk
-  refine ⟨hq pkBits hpk, fun claims hc => ?_⟩
-  exact (support_length_le_of_computesOracleInTime hT n pkBits hc).trans (hTle pkBits.length hpk)
-
-/-- **Concrete `(t, q, ε)` `OMUF` to `OMRSA` transfer**: an `OMUF` adversary running in `r.1` steps
-with `r.2` queries on keys up to `auxLen n` reduces to an `OMRSA` adversary making at most
-`r.2 + r.1` queries. -/
-theorem succWithin_omufGame_withinTimeAndQueries_of_omrsa {gen : RSAGen} (auxLen : ℕ → ℕ)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (homrsa : Game.SuccWithin (omrsaGame gen) (WithinOMRSAQueries auxLen) ε) :
-    Game.SuccWithin (omufGame gen) (WithinOMUFTimeAndQueries auxLen)
-      (fun n r => ε n (r.2 + r.1)) :=
-  Game.SuccWithin.of_within
-    (succWithin_omufGame_withinQueries_of_omrsa auxLen homrsa)
-    (fun _ (r : ℕ × ℕ) => (r.2, r.1))
-    (fun _ _ _ h => withinOMUFQueries_of_withinOMUFTimeAndQueries h)
-
-/-- **Concrete-to-asymptotic `OMUFSecure` recovery**: any `Game.SuccWithin` bound against
-`WithinOMUFQueries pkLen` whose error surface `ε n (Q n, M n)` is negligible for all polynomially
-bounded `(Q, M)` schedules implies asymptotic `OMUFSecure gen` against uniform strict oracle-PPT
-adversaries whenever `pkLen` is polynomially bounded. -/
-theorem omufSecure_of_succWithin {gen : RSAGen} {pkLen : ℕ → ℕ}
-    (hpkPoly : PolynomiallyBounded pkLen)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hconc : Game.SuccWithin (omufGame gen) (WithinOMUFQueries pkLen) ε)
-    (hneg : ∀ Q M : ℕ → ℕ, PolynomiallyBounded Q → PolynomiallyBounded M →
-      Negligible fun n => ε n (Q n, M n)) :
-    OMUFSecure gen := by
-  intro A hA
-  obtain ⟨T, hTpoly, hT⟩ := isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp hA
-  obtain ⟨c, d, hTle⟩ := hTpoly.exists_le
-  let B : ℕ → ℕ := fun n => c * (n + pkLen n + 1) ^ d
-  have hB : PolynomiallyBounded B :=
-    (PolynomiallyBounded.const c).mul (((PolynomiallyBounded.id.add hpkPoly).add (.const 1)).pow d)
-  refine negligible_of_le (hneg B B hB hB) fun n => ?_
-  refine hconc n (B n, B n) A fun pkBits hpk => ?_
-  have hTbound : T n pkBits.length ≤ B n := by
-    calc
-      T n pkBits.length ≤ c * (n + pkBits.length + 1) ^ d := hTle (n, pkBits.length)
-      _ ≤ c * (n + pkLen n + 1) ^ d := by
-        gcongr
-  exact ⟨(hT.isQueryBounded n pkBits).mono hTbound,
-    fun claims hc => (support_length_le_of_computesOracleInTime hT n pkBits hc).trans hTbound⟩
-
-end ConcreteOMUFReduction
-
-/-! ### 3. Information-theoretic `0`-query `φ(N)⁻¹` bound and sharpness (`OMUF`) -/
+/-! ### 2. Information-theoretic `0`-query `φ(N)⁻¹` bound and sharpness (`OMUF`) -/
 
 section ZeroQuerySharpness
 
@@ -334,36 +137,28 @@ private theorem unitResidue_val_injective (desc : RSADesc) :
     Fin.val_eq_of_eq (Fin.ext h)
   exact Units.ext (ZMod.val_injective desc.modulus hval)
 
+private theorem sampleUnitResidue_apply_unitResidue (desc : RSADesc)
+    (u₀ : (ZMod desc.modulus)ˣ) :
+    sampleUnitResidue desc (desc.unitResidue u₀ : ℕ) = (desc.modulus.totient : ℝ≥0∞)⁻¹ := by
+  rw [sampleUnitResidue, PMF.monad_map_eq_map, PMF.map_apply, tsum_fintype,
+    Finset.sum_eq_single u₀]
+  · simp [PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient]
+  · intro u _ hne
+    simp [(unitResidue_val_injective desc).ne hne.symm]
+  · simp
+
 private theorem sampleUnitResidue_apply_le (desc : RSADesc) (y : ℕ) :
     sampleUnitResidue desc y ≤ (desc.modulus.totient : ℝ≥0∞)⁻¹ := by
-  rw [sampleUnitResidue, PMF.monad_map_eq_map, PMF.map_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient]
-  by_cases h : ∃ u : (ZMod desc.modulus)ˣ, y = (desc.unitResidue u : ℕ)
-  · obtain ⟨u₀, rfl⟩ := h
-    rw [Finset.sum_eq_single u₀]
-    · simp
-    · intro u _ hne
-      have hne' : (desc.unitResidue u₀ : ℕ) ≠ (desc.unitResidue u : ℕ) :=
-        (unitResidue_val_injective desc).ne hne.symm
-      simp [hne']
-    · simp
-  · push Not at h
-    simp [h]
+  by_cases hy : y ∈ (sampleUnitResidue desc).support
+  · rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨u₀, -, rfl⟩
+    exact (sampleUnitResidue_apply_unitResidue desc u₀).le
+  · simp [(PMF.apply_eq_zero_iff _ _).mpr hy]
 
 private theorem sampleUnitResidue_apply_one (desc : RSADesc) :
     sampleUnitResidue desc 1 = (desc.modulus.totient : ℝ≥0∞)⁻¹ := by
-  rw [sampleUnitResidue, PMF.monad_map_eq_map, PMF.map_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient]
   have h1 : (desc.unitResidue 1 : ℕ) = 1 := by
     simp [RSADesc.unitResidue, @ZMod.val_one desc.modulus ⟨desc.modulus_gt_one⟩]
-  rw [Finset.sum_eq_single (1 : (ZMod desc.modulus)ˣ)]
-  · simp [h1]
-  · intro u _ hne
-    have hne1 : (desc.unitResidue u : ℕ) ≠ 1 := by
-      rw [← h1]
-      exact (unitResidue_val_injective desc).ne hne
-    simp [hne1.symm]
-  · simp
+  exact h1 ▸ sampleUnitResidue_apply_unitResidue desc 1
 
 private theorem verify_eq_true_iff_powMod (desc : RSADesc) (y sig : ℕ) :
     verify desc.publicKey y sig = true ↔
@@ -380,92 +175,46 @@ private theorem omufVerifyClaims_cons_nil_apply_true_le (desc : RSADesc) (c : Cl
     PMF.bind_bind, PMF.bind_apply]
   trans ∑' y : ℕ, sampleUnitResidue desc y *
       if y = powMod desc.modulus c.signature desc.e then (1 : ℝ≥0∞) else 0
-  · refine tsum_le_tsum fun y => ?_
-    by_cases hy : y ∈ (sampleUnitResidue desc).support
-    · refine mul_le_mul_of_nonneg_left ?_ zero_le
-      by_cases hv : verify desc.publicKey y c.signature = true
-      · have hpow : y = powMod desc.modulus c.signature desc.e :=
-          ((verify_eq_true_iff_powMod desc y c.signature).mp hv).2.2.symm
-        simp only [hpow, ↓reduceIte]
-        exact PMF.coe_le_one _ _
-      · simp only [PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.monad_bind_eq_bind,
-          PMF.map_bind, hv, Bool.false_and, PMF.pure_map]
-        rw [PMF.bind_apply]
-        simp [PMF.pure_apply]
-    · have hz : sampleUnitResidue desc y = 0 := (PMF.apply_eq_zero_iff _ _).mpr hy
-      simp [hz]
+  · refine Probability.PMF.tsum_mul_mono_support (sampleUnitResidue desc) fun y _ => ?_
+    by_cases hv : verify desc.publicKey y c.signature = true
+    · have hpow : y = powMod desc.modulus c.signature desc.e :=
+        ((verify_eq_true_iff_powMod desc y c.signature).mp hv).2.2.symm
+      simp only [hpow, ↓reduceIte]
+      exact PMF.coe_le_one _ _
+    · simp only [PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.monad_bind_eq_bind,
+        PMF.map_bind, hv, Bool.false_and, PMF.pure_map, PMF.bind_apply, PMF.pure_apply]
+      simp
   · rw [tsum_eq_single (powMod desc.modulus c.signature desc.e)]
     · simpa using sampleUnitResidue_apply_le desc (powMod desc.modulus c.signature desc.e)
     · intro y hy
       simp [hy]
-
-private theorem runWith_constPure_snd_eq {α σ : Type} (s₀ : σ)
-    (p : FunctionOracleComp Bool α) :
-    ∀ (x : α) (s' : σ),
-      (x, s') ∈ (ProbOracleComp.runWith
-        (fun (_ : Bool × List Bool) (st : σ) => PMF.pure (([] : List Bool), st)) p s₀).support →
-      s' = s₀ := by
-  let dummy : Bool × List Bool → StateT σ PMF (List Bool) :=
-    fun _ st => PMF.pure ([], st)
-  change ∀ (x : α) (s' : σ), (x, s') ∈ (ProbOracleComp.runWith dummy p s₀).support → s' = s₀
-  induction p with
-  | pure a =>
-    intro x s' hx
-    have hrun : ProbOracleComp.runWith dummy (pure a) s₀ = PMF.pure (a, s₀) :=
-      ProbOracleComp.runWith_pure dummy a s₀
-    change (x, s') ∈ (ProbOracleComp.runWith dummy (pure a) s₀).support at hx
-    rw [hrun] at hx
-    simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hx
-    exact hx.2
-  | liftBind q cont ih =>
-    intro x s' hx
-    cases q with
-    | inl m =>
-      have hrunEq : ProbOracleComp.runWith dummy
-          (PFunctor.FreeM.liftBind (Sum.inl m) cont) s₀ =
-          ((ProbComp.unifOracle m).bind fun a => PMF.pure (a, s₀)).bind fun res =>
-            ProbOracleComp.runWith dummy (cont res.1) res.2 := rfl
-      rw [hrunEq, PMF.bind_bind] at hx
-      simp only [PMF.pure_bind, PMF.mem_support_bind_iff] at hx
-      rcases hx with ⟨a, -, ha⟩
-      exact ih a x s' ha
-    | inr req =>
-      have hrunEq : ProbOracleComp.runWith dummy
-          (PFunctor.FreeM.liftBind (Sum.inr req) cont) s₀ =
-          (PMF.pure (([] : List Bool), s₀)).bind fun res =>
-            ProbOracleComp.runWith dummy (cont res.1) res.2 := rfl
-      rw [hrunEq, PMF.pure_bind] at hx
-      exact ih [] x s' hx
 
 private theorem omufExperiment_zeroQueries_apply_true_le (desc : RSADesc) (A : OMUFAdversary)
     (n : ℕ) (hq : (A n (encRSAPublicKey desc.publicKey)).IsQueryBounded 0) :
     (omufExperiment desc A n) true ≤ (desc.modulus.totient : ℝ≥0∞)⁻¹ := by
   let dummyOracle : Bool × List Bool → StateT (List (List Bool × ℕ) × ℕ) PMF (List Bool) :=
     fun _ st => PMF.pure ([], st)
-  rw [omufExperiment]
-  have hzero :=
-    ProbOracleComp.runWith_of_isQueryBounded_zero (omufOracle desc) dummyOracle hq ([], 0)
-  rw [hzero]
+  rw [omufExperiment, ProbOracleComp.runWith_of_isQueryBounded_zero (omufOracle desc)
+    dummyOracle hq ([], 0)]
   simp only [PMF.monad_bind_eq_bind, PMF.bind_apply]
-  trans ∑' p : List Claim × List (List Bool × ℕ) × ℕ,
-      (ProbOracleComp.runWith dummyOracle (A n (encRSAPublicKey desc.publicKey)) ([], 0)) p *
-        (desc.modulus.totient : ℝ≥0∞)⁻¹
-  · refine tsum_le_tsum fun ⟨claims, cache, signCount⟩ => ?_
-    by_cases hp : (claims, cache, signCount) ∈
-        (ProbOracleComp.runWith dummyOracle (A n (encRSAPublicKey desc.publicKey)) ([], 0)).support
-    · have hst := runWith_constPure_snd_eq ([], 0) (A n (encRSAPublicKey desc.publicKey))
-        claims (cache, signCount) hp
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      cases claims with
-      | nil => simp
-      | cons c cs =>
-        split_ifs with hcond
-        · simpa using omufVerifyClaims_cons_nil_apply_true_le desc c cs
-        · simp
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr hp]
-      simp
-  · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Probability.PMF.tsum_mul_le_of_support _ fun ⟨claims, cache, signCount⟩ hp => ?_
+  have hst := ProbOracleComp.runWith_invariant dummyOracle (· = ([], 0))
+    (fun _ _ hs _ _ h => (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)).2.trans hs)
+    (A n (encRSAPublicKey desc.publicKey)) ([], 0) rfl claims (cache, signCount) hp
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst
+  cases claims with
+  | nil => simp
+  | cons c cs =>
+    split_ifs with hcond
+    · simpa using omufVerifyClaims_cons_nil_apply_true_le desc c cs
+    · simp
+
+private theorem sum_totient_inv_ne_top (gen : RSAGen) (n : ℕ) :
+    (∑' desc : RSADesc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹) ≠ ⊤ :=
+  ne_of_lt (lt_of_le_of_lt
+    (Probability.PMF.tsum_mul_le_of_support (gen n) fun desc _ =>
+      ENNReal.inv_le_one.mpr (by exact_mod_cast Nat.totient_pos.mpr desc.modulus_pos))
+    ENNReal.one_lt_top)
 
 /-- **Information-theoretic `0`-query `φ(N)⁻¹` upper bound (`OMUF`)**: every adversary making `0`
 oracle queries on all inputs (regardless of runtime or description size) succeeds in `omufGame gen`
@@ -474,19 +223,11 @@ theorem succProbability_omufGame_zeroQueries_le (gen : RSAGen) (A : OMUFAdversar
     (hq : ∀ pkBits : List Bool, (A n pkBits).IsQueryBounded 0) :
     Game.succProbability (omufGame gen A n) ≤
       (∑' desc : RSADesc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹).toNNReal := by
-  refine ENNReal.toNNReal_mono ?_ ?_
-  · refine ne_of_lt (lt_of_le_of_lt ?_ ENNReal.one_lt_top)
-    calc
-      ∑' desc : RSADesc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹
-          ≤ ∑' desc : RSADesc, gen n desc * 1 :=
-        tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left (by
-          rw [ENNReal.inv_le_one]
-          exact_mod_cast Nat.totient_pos.mpr desc.modulus_pos) zero_le
-      _ = 1 := by simp
-  · simp only [omufGame, PMF.bind_apply]
-    exact tsum_le_tsum fun desc =>
-      mul_le_mul_of_nonneg_left (omufExperiment_zeroQueries_apply_true_le desc A n
-        (hq (encRSAPublicKey desc.publicKey))) zero_le
+  refine ENNReal.toNNReal_mono (sum_totient_inv_ne_top gen n) ?_
+  simp only [omufGame, PMF.bind_apply]
+  exact tsum_le_tsum fun desc =>
+    mul_le_mul_of_nonneg_left (omufExperiment_zeroQueries_apply_true_le desc A n
+      (hq (encRSAPublicKey desc.publicKey))) zero_le
 
 /-- Whenever every descriptor in `(gen n).support` has `M ≤ desc.modulus.totient` with `0 < M`,
 every `0`-query `OMUF` adversary has success probability at most `(M : ℝ≥0)⁻¹`. -/
@@ -495,33 +236,20 @@ theorem succProbability_omufGame_zeroQueries_le_of_totient_ge (gen : RSAGen) (A 
     (htot : ∀ desc ∈ (gen n).support, M ≤ desc.modulus.totient)
     (hq : ∀ pkBits : List Bool, (A n pkBits).IsQueryBounded 0) :
     Game.succProbability (omufGame gen A n) ≤ (M : ℝ≥0)⁻¹ := by
-  have hle := succProbability_omufGame_zeroQueries_le gen A n hq
-  refine hle.trans (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_)
-  calc
-    ∑' desc : RSADesc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹
-        ≤ ∑' desc : RSADesc, gen n desc * ((M : ℝ≥0) : ℝ≥0∞)⁻¹ := by
-      refine tsum_le_tsum fun desc => ?_
-      by_cases hd : desc ∈ (gen n).support
-      · refine mul_le_mul_of_nonneg_left ?_ zero_le
-        exact ENNReal.inv_le_inv.mpr (by exact_mod_cast htot desc hd)
-      · have hz : gen n desc = 0 := (PMF.apply_eq_zero_iff _ _).mpr hd
-        simp [hz]
-    _ = ((M : ℝ≥0) : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ = (((M : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-      rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM.ne')]
+  refine (succProbability_omufGame_zeroQueries_le gen A n hq).trans
+    (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_)
+  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM.ne'), ENNReal.coe_natCast]
+  exact Probability.PMF.tsum_mul_le_of_support (gen n) fun desc hd =>
+    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (htot desc hd))
 
 /-- Trivial `0`-query uniform strict oracle-PPT `OMUF` guesser outputting `[⟨[], 1⟩]`. -/
 @[expose] def trivialZeroQueryOMUF : OMUFAdversary := fun _ _ => pure [⟨[], 1⟩]
 
-/-- `trivialZeroQueryOMUF` makes `0` external queries and emits `1` claim on every input. -/
-theorem withinOMUFQueries_trivialZeroQueryOMUF (auxLen : ℕ → ℕ) (n : ℕ) {q m : ℕ}
-    (hm : 1 ≤ m) :
-    WithinOMUFQueries auxLen n (q, m) trivialZeroQueryOMUF := by
-  intro _ _
-  refine ⟨.pure _ q, fun claims hc => ?_⟩
-  have hEq : claims = [⟨[], 1⟩] := by simpa [trivialZeroQueryOMUF, OracleComp.support] using hc
-  subst hEq
-  simpa using hm
+/-- `trivialZeroQueryOMUF` makes at most `q` external queries on every input
+(`Game.WithinAllQueries`). -/
+theorem withinAllQueries_trivialZeroQueryOMUF (n q : ℕ) :
+    Game.WithinAllQueries n q trivialZeroQueryOMUF :=
+  fun _ => .pure _ q
 
 /-- `trivialZeroQueryOMUF` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_trivialZeroQueryOMUF : IsOraclePPT (encList encClaim) trivialZeroQueryOMUF := by
@@ -572,42 +300,27 @@ theorem succProbability_omufGame_trivialZeroQueryOMUF (gen : RSAGen) (n : ℕ) :
   rw [Game.succProbability, happly]
 
 /-- Concrete `Game.SuccWithin` lower-bound refutation from `trivialZeroQueryOMUF`: whenever every
-descriptor in `(gen n₀).support` has totient at most `M` (`0 < M`), no adversary class
-`Within` admitting `trivialZeroQueryOMUF` at `(n₀, r)` can achieve `Game.SuccWithin` strictly
-below `(M : ℝ≥0)⁻¹`. -/
+descriptor in `(gen n₀).support` has totient at most `M`, no adversary class `Within` admitting
+`trivialZeroQueryOMUF` at `(n₀, r)` can achieve `Game.SuccWithin` strictly below `(M : ℝ≥0)⁻¹`. -/
 theorem not_succWithin_omufGame_zeroQuery_of_totient_le {Resource : Type*} (gen : RSAGen)
     {Within : ℕ → Resource → OMUFAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {n₀ M : ℕ} {r : Resource} (hM : 0 < M)
+    {n₀ M : ℕ} {r : Resource}
     (htot : ∀ desc ∈ (gen n₀).support, desc.modulus.totient ≤ M)
     (hW : Within n₀ r trivialZeroQueryOMUF) (hε : ε n₀ r < (M : ℝ≥0)⁻¹) :
     ¬ Game.SuccWithin (omufGame gen) Within ε := by
+  rcases eq_or_ne M 0 with rfl | hM
+  · simp at hε
   refine Game.SuccWithin.not_of_lt n₀ r trivialZeroQueryOMUF hW ?_
   rw [succProbability_omufGame_trivialZeroQueryOMUF]
   refine lt_of_lt_of_le hε (ENNReal.coe_le_coe.mp ?_)
-  rw [ENNReal.coe_toNNReal (by
-    refine ne_of_lt (lt_of_le_of_lt ?_ ENNReal.one_lt_top)
-    calc
-      ∑' desc : RSADesc, gen n₀ desc * (desc.modulus.totient : ℝ≥0∞)⁻¹
-          ≤ ∑' desc : RSADesc, gen n₀ desc * 1 :=
-        tsum_le_tsum fun desc => mul_le_mul_of_nonneg_left (by
-          rw [ENNReal.inv_le_one]
-          exact_mod_cast Nat.totient_pos.mpr desc.modulus_pos) zero_le
-      _ = 1 := by simp)]
-  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM.ne')]
-  calc
-    ((M : ℝ≥0∞)⁻¹) = ∑' desc : RSADesc, gen n₀ desc * ((M : ℝ≥0∞)⁻¹) := by
-      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ ∑' desc : RSADesc, gen n₀ desc * (desc.modulus.totient : ℝ≥0∞)⁻¹ := by
-      refine tsum_le_tsum fun desc => ?_
-      by_cases hd : desc ∈ (gen n₀).support
-      · refine mul_le_mul_of_nonneg_left ?_ zero_le
-        exact ENNReal.inv_le_inv.mpr (by exact_mod_cast htot desc hd)
-      · have hz : gen n₀ desc = 0 := (PMF.apply_eq_zero_iff _ _).mpr hd
-        simp [hz]
+  rw [ENNReal.coe_toNNReal (sum_totient_inv_ne_top gen n₀),
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM), ENNReal.coe_natCast]
+  exact Probability.PMF.le_tsum_mul_of_support (gen n₀) fun desc hd =>
+    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (htot desc hd))
 
 end ZeroQuerySharpness
 
-/-! ### 4. Trapdoor-free `1`-RO-query `e = 1` concrete and asymptotic separation (`OMUF`) -/
+/-! ### 3. Trapdoor-free `1`-RO-query `e = 1` concrete and asymptotic separation (`OMUF`) -/
 
 section EOneSeparation
 
@@ -619,18 +332,13 @@ the decoded unit digest `[⟨[], y⟩]`. -/
     ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, [])
   pure [⟨[], Decoder.nat.decode yWord⟩]
 
-/-- `eOneIdentityOMUF` makes at most `q` queries and returns at most `m` claims whenever `1 ≤ q`
-and `1 ≤ m`. -/
-theorem withinOMUFQueries_eOneIdentityOMUF (auxLen : ℕ → ℕ) (n : ℕ) {q m : ℕ}
-    (hq : 1 ≤ q) (hm : 1 ≤ m) :
-    WithinOMUFQueries auxLen n (q, m) eOneIdentityOMUF := by
-  intro pkBits _
-  refine ⟨?_, fun claims hc => ?_⟩
-  · simp only [eOneIdentityOMUF, bind_pure_comp]
-    exact (((ProbOracleComp.IsQueryBounded.query (true, [])).bind fun _ => .pure _ 0).mono hq)
-  · dsimp only [eOneIdentityOMUF] at hc
-    supp_cases hc with ⟨_, -, rfl⟩
-    simpa using hm
+/-- `eOneIdentityOMUF` makes at most `q` oracle queries on every input (`Game.WithinAllQueries`)
+whenever `1 ≤ q`. -/
+theorem withinAllQueries_eOneIdentityOMUF (n : ℕ) {q : ℕ} (hq : 1 ≤ q) :
+    Game.WithinAllQueries n q eOneIdentityOMUF := by
+  intro _
+  simp only [eOneIdentityOMUF, bind_pure_comp]
+  exact ((ProbOracleComp.IsQueryBounded.query (true, [])).bind fun _ => .pure _ 0).mono hq
 
 /-- `eOneIdentityOMUF` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_eOneIdentityOMUF : IsOraclePPT (encList encClaim) eOneIdentityOMUF := by
@@ -670,13 +378,8 @@ theorem succProbability_omufGame_eOneIdentityOMUF_eq_one {gen : RSAGen} {n : ℕ
     Game.succProbability (omufGame gen eOneIdentityOMUF n) = 1 := by
   have hprob : (omufGame gen eOneIdentityOMUF n) true = 1 := by
     simp only [omufGame, PMF.bind_apply]
-    trans ∑' desc : RSADesc, gen n desc * 1
-    · refine tsum_congr fun desc => ?_
-      by_cases hd : desc ∈ (gen n).support
-      · rw [succProbability_omufExperiment_eOneIdentityOMUF (he desc hd) n]
-      · have hz : gen n desc = 0 := (PMF.apply_eq_zero_iff _ _).mpr hd
-        simp [hz]
-    · simp
+    exact Probability.PMF.tsum_mul_eq_const_of_support (gen n) fun desc hd =>
+      succProbability_omufExperiment_eOneIdentityOMUF (he desc hd) n
   simp [Game.succProbability, hprob]
 
 /-- Concrete `Game.SuccWithin` refutation for randomized `e = 1` key generators: any adversary
