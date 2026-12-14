@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformTC
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Builder
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Core
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.EvalLow
+import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Tactic.EncLen
 
@@ -838,7 +839,6 @@ private theorem pValidCore_parse {N k : ℕ} (x : BitString N) (h2k : 2 * k + 1 
 
 /-- Soundness of the core circuit validity predicate `pValidCore`: any accepted bit-string
 decodes to a valid `encProd encUnary encMaxInstance (k, a)` query. -/
-/-- Soundness of `pValidCore x` recovering a valid `(k, a)` pair. -/
 theorem pValidCore_mp {N : ℕ} (x : BitString N) (hv : pValidCore x = true) :
     ∃ (a : MaxInstance) (k : ℕ), List.ofFn x = encProd encUnary encMaxInstance (k, a) := by
   simp only [pValidCore, pValidPrefix, pTwoOrMore, pAnyBad, pUniqueMax, pStrictMaxAtS,
@@ -933,7 +933,6 @@ private theorem MaxInstance.entries_pos (a : MaxInstance) : ∀ z ∈ a.entries,
 
 /-- Completeness of `pValidCore`: every valid `encProd encUnary encMaxInstance (k, a)` query is
 accepted by `pValidCore`. -/
-/-- Completeness of `pValidCore x` on `encProd encUnary encMaxInstance (k, a)`. -/
 theorem pValidCore_mpr {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
     (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
     pValidCore x = true := by
