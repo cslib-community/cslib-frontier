@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RelayGeometry
-import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # Positions of the relay stations of the routed graph
@@ -25,14 +24,6 @@ namespace Cslib.Complexity.Plesnik.Layout
 open Orthogonal
 
 variable {n : ℕ}
-
-private theorem occurrence_order_nodup (F : Formula n) : (occurrences F).Nodup :=
-  List.nodup_flatMap_map (List.nodup_finRange F.length) (fun _ => List.nodup_finRange 3)
-    (fun _ _ _ _ eq => Prod.mk.inj eq)
-
-/-- A routing layer lists each occurrence once. -/
-theorem orderAt_nodup (F : Formula n) (j : ℕ) : (orderAt F j).Nodup :=
-  (route_perm _ _).nodup_iff.mpr (occurrence_order_nodup F)
 
 /-- Each occurrence labels at most one relay in a given column. -/
 theorem relayNames_nodup (F : Formula n) : (relayNames F).Nodup := by
@@ -78,7 +69,7 @@ theorem relayStationPoint_final (F : Formula n) (lane : Fin (grouped F).length) 
   have hcol : (lastCol F).val = 6 * F.length := by simp [lastCol, columns_eq]; omega
   have hos : orderAt F ((lastCol F).val + 1) = grouped F := by
     rw [show (lastCol F).val + 1 = columns F by rw [hcol, columns_eq]; omega, final_order]
-  have hn : (grouped F).Nodup := (grouped_perm F).nodup_iff.mpr (occurrence_order_nodup F)
+  have hn : (grouped F).Nodup := final_order F ▸ orderAt_nodup F (columns F)
   have hEven : ((lastCol F).val % 2 == 0) = true := by
     rw [hcol, beq_iff_eq]
     omega
