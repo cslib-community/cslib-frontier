@@ -60,7 +60,8 @@ and 5.5), this module formalizes STEPS 1–3 of `[HHRVW2020]`, Section 5.1.5, Pr
 ## Main definitions
 
 * `Cslib.Crypto.ampSlack`, `Cslib.Crypto.ampReps`, `Cslib.Crypto.ampGridCount`,
-  `Cslib.Crypto.ampShrinkLen`: pure-`ℕ` amplification, shrinkage, and grid-size schedule for an
+  `Cslib.Crypto.ampShrinkLen`, `Cslib.Crypto.ampConcreteGoodIdx`: pure-`ℕ` amplification,
+  shrinkage, grid-size schedule, and concrete candidate-grid truncation index for an
   `AdversaryInaccessibleEntropyFamily`.
 * `Cslib.Crypto.ShrinkingCollisionGrid`: uniform polynomial-time grid of shrinking candidates
   (`shrinkLen n ≥ 1`) admitting an adversary-dependent collision-resistant candidate sequence on
@@ -69,6 +70,9 @@ and 5.5), this module formalizes STEPS 1–3 of `[HHRVW2020]`, Section 5.1.5, Pr
   `log n`-bit shrinking grid witness (`shrinkLen n = Nat.log 2 n + 1`).
 
 ## Main results
+
+* `Cslib.Crypto.ampConcreteGoodIdx_lt_ampGridCount`: bounds `ampConcreteGoodIdx F accSet n`
+  strictly below `ampGridCount F n` whenever `accSet n` witnesses the `1 / F.denom n` gap.
 
 * `Cslib.Crypto.AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
   `Cslib.Crypto.InaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
@@ -230,12 +234,14 @@ theorem computableInPolyTime_ampRepEvalWord (F : AdversaryInaccessibleEntropyFam
       (encProd encUnary encBits) encBits := by
   realize_ppt [ampRepEvalWord]
 
-private theorem le_ampSlack (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
+/-- Lower bound `3 * (n + 2) ≤ ampSlack F n`. -/
+theorem le_ampSlack (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     3 * (n + 2) ≤ ampSlack F n :=
   (Nat.le_mul_of_pos_right _ (F.denom_pos n)).trans
     (Nat.le_mul_of_pos_right _ (by positivity))
 
-private theorem ampReps_pos (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
+/-- Strict positivity `0 < ampReps F n`. -/
+theorem ampReps_pos (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     0 < ampReps F n :=
   Nat.mul_pos (Nat.mul_pos (by omega) (F.denom_pos n))
     (lt_of_lt_of_le (by omega) (le_ampSlack F n))
@@ -256,12 +262,39 @@ private theorem add_ampShrinkLen_le_inputHashInLen (F : AdversaryInaccessibleEnt
 
 /-! ### Main grid theorem: STEPS 1–3 of Theorem 5.1 -/
 
+/-- Explicit concrete HHRVW candidate-grid truncation index at parameter `n` for an
+`AdversaryInaccessibleEntropyFamily` `F` and accessible-set family `accSet`. -/
+@[expose] noncomputable def ampConcreteGoodIdx (F : AdversaryInaccessibleEntropyFamily)
+    (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)))
+    (n : ℕ) : ℕ :=
+  Nat.floor (((ampReps F n : ℝ) * accessibleSetExpectation (accSet n)) / (ampSlack F n : ℝ)) + 3
+
+/-- Whenever `accSet n` exhibits the `1 / F.denom n` entropy gap, `ampConcreteGoodIdx F accSet n`
+lies strictly inside `[0, ampGridCount F n)`. -/
+theorem ampConcreteGoodIdx_lt_ampGridCount (F : AdversaryInaccessibleEntropyFamily)
+    (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n))) {n : ℕ}
+    (hgap : accessibleSetExpectation (accSet n) ≤
+      PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
+        (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) - 1 / (F.denom n : ℝ)) :
+    ampConcreteGoodIdx F accSet n < ampGridCount F n := by
+  have hk_le : PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map
+      fun z => (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) ≤ F.inLen n :=
+    (PMF.conditionalEntropy_le_log_card _).trans_eq (by simp [Real.logb_pow])
+  have hD_pos : (0 : ℝ) < F.denom n := Nat.cast_pos.2 (F.denom_pos n)
+  have hΔ_pos : (0 : ℝ) < ampSlack F n :=
+    Nat.cast_pos.2 (lt_of_lt_of_le (by omega) (le_ampSlack F n))
+  refine Nat.lt_of_le_of_lt
+    (Nat.add_le_add_right (Nat.floor_le_of_le (n := 6 * F.denom n * F.inLen n) ?_) 3) ?_
+  · simp only [ampReps, Nat.cast_mul, Nat.cast_ofNat]
+    rw [mul_assoc, mul_comm (ampSlack F n : ℝ), ← mul_assoc, mul_div_cancel_right₀ _ hΔ_pos.ne']
+    gcongr
+    linarith [hgap, div_pos zero_lt_one hD_pos]
+  · rw [ampGridCount, mul_add]; linarith [F.denom_pos n]
+
 private noncomputable def ampGoodIdx (F : AdversaryInaccessibleEntropyFamily)
     (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)))
     (N₀ n : ℕ) : ℕ :=
-  if n < N₀ then 0
-  else Nat.floor
-    (((ampReps F n : ℝ) * accessibleSetExpectation (accSet n)) / (ampSlack F n : ℝ)) + 3
+  if n < N₀ then 0 else ampConcreteGoodIdx F accSet n
 
 private theorem ampGoodIdx_lt_ampGridCount (F : AdversaryInaccessibleEntropyFamily)
     (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n))) {N₀ : ℕ}
@@ -272,21 +305,11 @@ private theorem ampGoodIdx_lt_ampGridCount (F : AdversaryInaccessibleEntropyFami
   dsimp only [ampGoodIdx]
   split_ifs with hlt
   · unfold ampGridCount; omega
-  · have hk_le : PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map
-        fun z => (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) ≤ F.inLen n :=
-      (PMF.conditionalEntropy_le_log_card _).trans_eq (by simp [Real.logb_pow])
-    have hD_pos : (0 : ℝ) < F.denom n := Nat.cast_pos.2 (F.denom_pos n)
-    have hΔ_pos : (0 : ℝ) < ampSlack F n :=
-      Nat.cast_pos.2 (lt_of_lt_of_le (by omega) (le_ampSlack F n))
-    refine Nat.lt_of_le_of_lt
-      (Nat.add_le_add_right (Nat.floor_le_of_le (n := 6 * F.denom n * F.inLen n) ?_) 3) ?_
-    · simp only [ampReps, Nat.cast_mul, Nat.cast_ofNat]
-      rw [mul_assoc, mul_comm (ampSlack F n : ℝ), ← mul_assoc, mul_div_cancel_right₀ _ hΔ_pos.ne']
-      gcongr
-      linarith [hN₀ n (not_lt.mp hlt), div_pos zero_lt_one hD_pos]
-    · rw [ampGridCount, mul_add]; linarith [F.denom_pos n]
+  · exact ampConcreteGoodIdx_lt_ampGridCount F accSet (hN₀ n (not_lt.mp hlt))
 
-private theorem amp_hoeffding_exponent_le (F : AdversaryInaccessibleEntropyFamily) {n : ℕ}
+/-- Hoeffding-exponent upper bound `-2 * (ampSlack F n)^2 / (ampReps F n * (F.inLen n)^2) ≤ -n`
+when `1 ≤ F.inLen n`. -/
+theorem amp_hoeffding_exponent_le (F : AdversaryInaccessibleEntropyFamily) {n : ℕ}
     (hw₀_pos : 1 ≤ F.inLen n) :
     -2 * (ampSlack F n : ℝ) ^ 2 / ((ampReps F n : ℝ) * (F.inLen n : ℝ) ^ 2) ≤ -(n : ℝ) := by
   have hD : (1 : ℝ) ≤ F.denom n := by exact_mod_cast F.denom_pos n
@@ -370,7 +393,8 @@ private theorem amp_randomCollisionGame_succProbability_le
     (div_lt_iff₀ hΔ_pos).mp (Nat.lt_floor_add_one _)
   let j₀ : ℕ := ampGoodIdx F accSet N₀ n * Δ
   have hj₀_real : (j₀ : ℝ) = ((qFloor : ℝ) + 3) * (Δ : ℝ) := by
-    simp only [j₀, ampGoodIdx, not_lt.mpr hn, ↓reduceIte, t, a₀, Δ, qFloor]; push_cast; ring
+    simp only [j₀, ampGoodIdx, ampConcreteGoodIdx, not_lt.mpr hn, ↓reduceIte, t, a₀, Δ, qFloor]
+    push_cast; ring
   have hmin_eq : (min j₀ (n₁True n) : ℝ) = (j₀ : ℝ) := min_eq_left <| by
     dsimp only [n₁True]
     cast_nlinarith [hk₀_le]

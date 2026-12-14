@@ -70,8 +70,6 @@ operating-regime criteria, and concrete sharpness witnesses across the
 * `Cslib.Crypto.wordReductionStep2`, `Cslib.Crypto.wordReductionSteps`,
   `Cslib.Crypto.wordReductionControlProfile`: finite-control `sample`/`prepare`/post-processing
   step schedule and profile transformation.
-* `Cslib.Crypto.ampConcreteGoodIdx`: explicit concrete HHRVW candidate-grid truncation index
-  computed at a single security parameter from the `accessibleSetExpectation` threshold.
 * `Cslib.Crypto.repShrunkHashEscapeInverter`, `Cslib.Crypto.rompelHashInverter`: explicit composed
   reduction adversaries for `repEvalWord` + `shrunkHashEvalWord` and `rompelHash`.
 * `Cslib.Crypto.flipHeadWordAdversary`, `Cslib.Crypto.pairCollisionInverter`: uniform strict-PPT
@@ -453,47 +451,6 @@ theorem succProbability_repShrunkHash_randomCollision_le
             (add_le_add htail_ent (le_of_eq (by dsimp only [n₁]; push_cast; rfl)))
             hpow2_nonneg)
 
-/-- Explicit concrete HHRVW candidate-grid truncation index at parameter `n` for an
-`AdversaryInaccessibleEntropyFamily` `F` and accessible-set family `accSet`. -/
-@[expose] noncomputable def ampConcreteGoodIdx (F : AdversaryInaccessibleEntropyFamily)
-    (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)))
-    (n : ℕ) : ℕ :=
-  Nat.floor (((ampReps F n : ℝ) * accessibleSetExpectation (accSet n)) / (ampSlack F n : ℝ)) + 3
-
-private theorem le_ampSlack_concrete (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
-    3 * (n + 2) ≤ ampSlack F n :=
-  (Nat.le_mul_of_pos_right _ (F.denom_pos n)).trans
-    (Nat.le_mul_of_pos_right _ (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
-
-private theorem ampReps_pos_concrete (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
-    0 < ampReps F n :=
-  Nat.mul_pos (Nat.mul_pos (by omega) (F.denom_pos n))
-    (lt_of_lt_of_le (by omega) (le_ampSlack_concrete F n))
-
-/-- Whenever `accSet n` exhibits the `1 / F.denom n` entropy gap, `ampConcreteGoodIdx F accSet n`
-lies strictly inside `[0, ampGridCount F n)`. -/
-theorem ampConcreteGoodIdx_lt_ampGridCount (F : AdversaryInaccessibleEntropyFamily)
-    (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n))) {n : ℕ}
-    (hgap : accessibleSetExpectation (accSet n) ≤
-      PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map fun z =>
-        (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) - 1 / (F.denom n : ℝ)) :
-    ampConcreteGoodIdx F accSet n < ampGridCount F n := by
-  have hk_le : PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (F.inLen n))).map
-      fun z => (wordToFinMap (F.inLen n) (F.outLen n) (F.evalWord n) z, z)) ≤ F.inLen n :=
-    (PMF.conditionalEntropy_le_log_card _).trans_eq (by simp [Real.logb_pow])
-  have hD_pos : (0 : ℝ) < F.denom n := Nat.cast_pos.2 (F.denom_pos n)
-  have hΔ_pos : (0 : ℝ) < ampSlack F n :=
-    Nat.cast_pos.2 (lt_of_lt_of_le (by omega) (le_ampSlack_concrete F n))
-  refine Nat.lt_of_le_of_lt
-    (Nat.add_le_add_right (Nat.floor_le_of_le (n := 6 * F.denom n * F.inLen n) ?_) 3) ?_
-  · dsimp only [ampReps]
-    push_cast
-    rw [mul_assoc, mul_comm (ampSlack F n : ℝ), ← mul_assoc, mul_div_cancel_right₀ _ hΔ_pos.ne']
-    gcongr
-    linarith [hgap, div_pos zero_lt_one hD_pos]
-  · rw [ampGridCount, mul_add]
-    linarith [F.denom_pos n]
-
 private theorem ampConcrete_gap_and_hw₀_ne
     (F : AdversaryInaccessibleEntropyFamily)
     (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n))) {n : ℕ}
@@ -518,24 +475,12 @@ private theorem ampConcrete_gap_and_hw₀_ne
       (PMF.conditionalEntropy_le_log_card _).trans_eq (by simp [Real.logb_pow])
     linarith [accessibleSetExpectation_nonneg (accSet n), hgap, div_pos zero_lt_one hD_pos,
       (Nat.cast_eq_zero (R := ℝ)).mpr h0]
-  have hΔ_pos : (0 : ℝ) < Δ := Nat.cast_pos.2 (lt_of_lt_of_le (by omega) (le_ampSlack_concrete F n))
   have hgap_scaled : 6 * (Δ : ℝ) ≤ (t : ℝ) * (k₀ - accessibleSetExpectation (accSet n)) := by
     have hmul : 6 * (Δ : ℝ) = (t : ℝ) * (1 / (F.denom n : ℝ)) := by
       simp only [t, Δ, ampReps, Nat.cast_mul, Nat.cast_ofNat]
       field_simp [hD_pos.ne']
     exact hmul.le.trans (mul_le_mul_of_nonneg_left (by linarith [hgap]) (Nat.cast_nonneg t))
-  have hhoeff : -2 * (Δ : ℝ) ^ 2 / ((t : ℝ) * (w₀ : ℝ) ^ 2) ≤ -(n : ℝ) := by
-    have ht : (t : ℝ) = 6 * (F.denom n : ℝ) * (Δ : ℝ) := by push_cast [t, ampReps]; rfl
-    have hD : (1 : ℝ) ≤ F.denom n := by exact_mod_cast F.denom_pos n
-    have hw : (1 : ℝ) ≤ w₀ := by exact_mod_cast Nat.pos_of_ne_zero hw₀_ne
-    rw [div_le_iff₀ (by rw [ht]; positivity)]
-    have hkey : (n : ℝ) * ((t : ℝ) * (w₀ : ℝ) ^ 2) ≤ 2 * (Δ : ℝ) ^ 2 := calc
-      (n : ℝ) * ((t : ℝ) * (w₀ : ℝ) ^ 2)
-        ≤ ((n : ℝ) + 2) * ((6 * (F.denom n : ℝ) * (Δ : ℝ)) * ((w₀ : ℝ) + 1) ^ 2) := by
-            rw [← ht]; gcongr <;> nlinarith
-      _ = 2 * (Δ : ℝ) ^ 2 := by dsimp only [Δ, w₀, ampSlack]; push_cast; ring
-    linarith
-  exact ⟨hw₀_ne, hgap_scaled, hhoeff⟩
+  exact ⟨hw₀_ne, hgap_scaled, amp_hoeffding_exponent_le F (Nat.pos_of_ne_zero hw₀_ne)⟩
 
 private theorem ampConcrete_tails_sum_le
     (F : AdversaryInaccessibleEntropyFamily)
@@ -566,7 +511,7 @@ private theorem ampConcrete_tails_sum_le
     (wordToFinMap w₀ (F.outLen n) (F.evalWord n) z, z))
   have hk₀_le : k₀ ≤ (w₀ : ℝ) :=
     (PMF.conditionalEntropy_le_log_card _).trans_eq (by simp [Real.logb_pow])
-  have hΔ_pos : (0 : ℝ) < Δ := Nat.cast_pos.2 (lt_of_lt_of_le (by omega) (le_ampSlack_concrete F n))
+  have hΔ_pos : (0 : ℝ) < Δ := Nat.cast_pos.2 (lt_of_lt_of_le (by omega) (le_ampSlack F n))
   let qFloor := Nat.floor (((t : ℝ) * a₀) / (Δ : ℝ))
   have hfloor_le : (qFloor : ℝ) * (Δ : ℝ) ≤ (t : ℝ) * a₀ :=
     (le_div_iff₀ hΔ_pos).mp (Nat.floor_le (div_nonneg (mul_nonneg (Nat.cast_nonneg _)
@@ -580,12 +525,12 @@ private theorem ampConcrete_tails_sum_le
     have hmul := mul_sub (t : ℝ) k₀ a₀; cast_nlinarith [hk₀_le, hgap_scaled]
   have htail := Real.exp_le_half_pow n hhoeff
   have hpow_in : (2 : ℝ) ^ ((t : ℝ) * a₀ + (Δ : ℝ) - (min j₀ (t * w₀) : ℝ)) ≤ (1 / 2 : ℝ) ^ n :=
-    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; cast_linarith [le_ampSlack_concrete F n])
+    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; cast_linarith [le_ampSlack F n])
   have hpow_out :
       (2 : ℝ) ^ ((min j₀ (t * w₀) : ℝ) - ((t : ℝ) * k₀ - (Δ : ℝ))) ≤ (1 / 2 : ℝ) ^ n := by
     have hmul := mul_sub (t : ℝ) k₀ a₀
     exact Real.two_rpow_le_half_pow n
-      (by rw [hmin_eq]; cast_linarith [le_ampSlack_concrete F n, hgap_scaled])
+      (by rw [hmin_eq]; cast_linarith [le_ampSlack F n, hgap_scaled])
   have hout_term :
       (2 : ℝ) ^ ampShrinkLen n *
         (Real.exp (-2 * (Δ : ℝ) ^ 2 / ((t : ℝ) * (w₀ : ℝ) ^ 2)) +
@@ -627,11 +572,11 @@ theorem succProbability_ampShrunkHash_randomCollision_le
       nlinarith [F.denom_pos n, Nat.pos_of_ne_zero hw₀_ne]
     have h2 : ampSlack F n ≤ ampReps F n * F.inLen n :=
       (Nat.le_mul_of_pos_left _ h1).trans_eq (by dsimp only [ampReps]; ring)
-    have := le_ampSlack_concrete F n; have := ampShrinkLen_le n
+    have := le_ampSlack F n; have := ampShrinkLen_le n
     unfold inputHashInLen; omega
   have hcomp := succProbability_repShrunkHash_randomCollision_le (ampReps F) F.inLen F.outLen
     (fun k => ampConcreteGoodIdx F accSet k * ampSlack F k) ampShrinkLen F.evalWord accSet B n
-    (ampReps_pos_concrete F n) (Nat.pos_of_ne_zero hw₀_ne) hs_le hself
+    (ampReps_pos F n) (Nat.pos_of_ne_zero hw₀_ne) hs_le hself
     (fun u hu => F.length_evalWord n u hu)
     (A_max := (ampReps F n : ℝ) * accessibleSetExpectation (accSet n) + (ampSlack F n : ℝ))
     (K_min := (ampReps F n : ℝ) * PMF.conditionalEntropy
