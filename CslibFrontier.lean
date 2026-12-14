@@ -2355,7 +2355,6 @@ public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Codec
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Structure
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
-public import CslibFrontier.Computability.WordRAM.AddressSpace.RegisterReduceDist
 public import CslibFrontier.Computability.Communication.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 public import CslibFrontier.Foundations.Quantum.TableRegister
