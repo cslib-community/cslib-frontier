@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -24,7 +25,7 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete Call-Budget, Finite-Control, and `RuntimeBudget` Bounds for Dual-Mode DDH CRS
+# Concrete Call-Budget, Finite-Control, and `RuntimeBudget` Separation for Dual-Mode DDH CRS
 
 This module gives concrete call-budget, exact-uniform transfer, finite-control DDH transfer, and
 separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `CRSTriple`
@@ -87,8 +88,6 @@ separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `C
   `Cslib.Crypto.Protocols.UC.dualModeDDHFcrs_isPPT`,
   `Cslib.Crypto.Protocols.UC.dualModeMessyFcrs_isPPT`: concrete coin-query budgets and uniform
   strict-PPT certificates.
-* `Cslib.Crypto.Protocols.UC.advantage_dualModeDDH_uniform_le`,
-  `Cslib.Crypto.Protocols.UC.advantage_dualModeMessy_uniform_le`: exact-uniform execution transfer.
 * `Cslib.Crypto.Protocols.UC.advantage_dualModeCRS_dummy_le`,
   `Cslib.Crypto.Protocols.UC.advantage_dualModeCRS_le`,
   `Cslib.Crypto.Protocols.UC.isPPT_dualModeCRSDistinguisher`: pointwise DDH advantage reduction
@@ -432,36 +431,6 @@ private theorem eval_exec_fcrs_dummy {n : ℕ} (sample : ℕ → ProbComp CRSTri
       rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩ <;>
         uc_norm [fixedFcrsMachine, StateT.run])
     (Z κ z) crs rfl
-
-/-- Exact-uniform `dualModeDDHUniform` transfer: replacing `dualModeDDHSample F d` by
-`dualModeDDHUniform F (d κ)` changes any UC execution by at most `2 / 2 ^ κ`. -/
-theorem advantage_dualModeDDH_uniform_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {n : ℕ} {AdvQ AdvR : Type}
-    (A : ExecAdversary n Unit CRSTriple Unit CRSTriple AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : Environment n Unit CRSTriple AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    Game.advantage (exec (dualModeDDHCRSProtocol F d n) A C Z κ z).eval
-      ((dualModeDDHUniform F (d κ)).bind fun crs =>
-        ((fixedFcrsMachine n crs C).run (absorbAdversary C A Z κ z)).eval) ≤
-      2 / (2 : ℝ≥0) ^ κ := by
-  rw [exec_eq_exec_dummy, eval_exec_fcrs_dummy]
-  exact ENNReal.coe_le_coe.mp
-    (Game.coe_advantage_bind_le_of_closeTo (closeTo_dualModeDDHSample F d κ).symm _)
-
-/-- Exact-uniform `dualModeMessyUniform` transfer: replacing `dualModeMessySample F d` by
-`dualModeMessyUniform F (d κ)` changes any UC execution by at most `3 / 2 ^ κ`. -/
-theorem advantage_dualModeMessy_uniform_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {n : ℕ} {AdvQ AdvR : Type}
-    (A : ExecAdversary n Unit CRSTriple Unit CRSTriple AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : Environment n Unit CRSTriple AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    Game.advantage (exec (dualModeMessyCRSProtocol F d n) A C Z κ z).eval
-      ((dualModeMessyUniform F (d κ)).bind fun crs =>
-        ((fixedFcrsMachine n crs C).run (absorbAdversary C A Z κ z)).eval) ≤
-      3 / (2 : ℝ≥0) ^ κ := by
-  rw [exec_eq_exec_dummy, eval_exec_fcrs_dummy]
-  exact ENNReal.coe_le_coe.mp
-    (Game.coe_advantage_bind_le_of_closeTo (closeTo_dualModeMessySample F d κ).symm _)
 
 /-! ### 3. Explicit finite-control DDH reduction and transfer (no constructed premises) -/
 
@@ -1386,40 +1355,6 @@ private theorem dualModeZero_eventually_ge_half (F : PrimeOrderGroupFamily) (des
   calc δ / 2 + 3 / (2 : ℝ≥0) ^ κ ≤ δ / 2 + δ / 2 := add_le_add le_rfl (hK κ hκ).le
     _ = δ := add_halves δ
 
-private theorem dualModeZero_not_ddh (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    {n : ℕ} [NeZero n] {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) :
-    ¬ F.DDH (fun _ => PMF.pure desc) := by
-  intro hddh
-  set δ : ℝ≥0 := ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2
-  have hδ : 0 < δ := dualModeZero_gap_pos F desc
-  let draw : Computational.Sampler := fun _ => pure []
-  have hdraw : IsPPTOn encUnary encBits draw :=
-    (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) []).isPPTOn
-  have hDlim := hddh (dualModeCRSDistinguisher F C (dualModeZeroEnv F desc i) draw)
-    (isPPT_dualModeCRSDistinguisher F C (isPPT_dualModeZeroEnv F desc i) hdraw) 0
-  have h5lim := (negligible_const_div_two_pow 5) 0
-  simp only [pow_zero, one_mul] at hDlim
-  simp only [pow_zero, one_mul, Nat.cast_ofNat] at h5lim
-  have hq4 : 0 < δ / 4 := div_pos hδ (by norm_num)
-  obtain ⟨K1, hK1⟩ := Filter.eventually_atTop.mp (hDlim.eventually (Iio_mem_nhds hq4))
-  obtain ⟨K2, hK2⟩ := Filter.eventually_atTop.mp (h5lim.eventually (Iio_mem_nhds hq4))
-  obtain ⟨K3, hK3⟩ := dualModeZero_eventually_ge_half F desc
-  let κ := max K1 (max K2 K3)
-  have hge : δ / 2 ≤ Game.advantage
-      (Computational.sampled (exec (dualModeDDHCRSProtocol F (fun _ => desc) n)
-        (dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
-        C (dualModeZeroEnv F desc i)) draw κ)
-      (Computational.sampled (exec (dualModeMessyCRSProtocol F (fun _ => desc) n)
-        (dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
-        C (dualModeZeroEnv F desc i)) draw κ) :=
-    (hK3 κ ((le_max_right K2 K3).trans (le_max_right K1 _))).trans
-      (dualModeZero_advantage_ge F desc hi _ κ)
-  have hbd := (advantage_dualModeCRS_dummy_le F (fun _ => desc) C (dualModeZeroEnv F desc i)
-    draw κ).trans_lt (add_lt_add (hK1 κ (le_max_left _ _))
-      (hK2 κ ((le_max_left K2 K3).trans (le_max_right K1 _))))
-  have hlt : δ / 4 + δ / 4 = δ / 2 := by ring
-  exact (hge.trans_lt (hlt ▸ hbd)).false
-
 /-- **Concrete polynomial-time `RuntimeBudget` separation, non-vacuity, and DDH-failure witness**:
 for any prime-order group family `F`, any fixed descriptor `desc : F.Desc`, any `n ≥ 1`, and any
 honest party `i ∉ C`, `dualModeZeroEnv F desc i` runs in `WithinRuntime` along a
@@ -1522,7 +1457,9 @@ theorem dualModeZero_runtime_separation (F : PrimeOrderGroupFamily) (desc : F.De
       ((hK1 (max K1 K2) (le_max_left _ _)).trans
         (dualModeZero_advantage_ge F desc hi S (max K1 K2)))
   refine ⟨budget, hZ, hdraw, hpoly, hcap, hrun, dualModeZero_advantage_ge F desc hi,
-    hnotCW, ?_, hnotW, ?_, dualModeZero_not_ddh F desc hi⟩
+    hnotCW, ?_, hnotW, ?_, fun hddh => not_negligible_const
+      (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order desc).pos.ne'))
+      (PrimeOrderGroupFamily.DDH.negligible_inv_order hddh)⟩
   · intro Φ ε hlt hEm
     obtain ⟨S, wS⟩ := hEm _ (dualModeCRSSource_eligible_dummy n)
     exact hnotCW S Φ ε hlt wS
