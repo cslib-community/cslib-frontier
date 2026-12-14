@@ -13,8 +13,8 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.OfFn
 
 /-!
 # Verifier query-cost bounds, support invariants, and ROM security games for BCS
@@ -44,8 +44,7 @@ Lemma 18.5.7, Construction 25.1.1, and Construction 26.1.3).
 * `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsChallengesProg`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsFSCost_bcsVerifyROM`: Fiat–Shamir query-count bounds
   for `bcsChallengesProg` and `bcsVerifyROM`.
-* `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsVerifyOpeningsProg_zero`,
-  `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsVerifyOpeningsProg`,
+* `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsVerifyOpeningsProg`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le`: Merkle hash
@@ -123,34 +122,6 @@ private theorem isQueryBounded_zip_mapM_merkleVerifyProg (encSym : Sym → List 
         (isQueryBounded_merkleVerifyProg_path_length d (roots q.1) q.2.val (encSym op.leaf)
           op.path).bind fun _ => (ih ops').bind_pure
 
-private theorem isQueryBounded_zip_mapM_merkleVerifyProg_depth (encSym : Sym → List Bool)
-    (roots : Fin r → List Bool) (qs : List (Fin r × Fin (2 ^ d)))
-    (ops : List (MerkleOpening Sym)) :
-    IsQueryBounded
-      ((qs.zip ops).mapM fun ((j, idx), ⟨val, path⟩) =>
-        merkleVerifyProg d (roots j) idx.val (encSym val) path)
-      ((qs.zip ops).length * (d + 1)) := by
-  induction qs generalizing ops with
-  | nil => exact .pure [] _
-  | cons q qs' ih =>
-    cases ops with
-    | nil => exact .pure [] _
-    | cons op ops' =>
-      rw [List.zip_cons_cons, List.mapM_cons, List.length_cons, Nat.add_mul, Nat.one_mul,
-        Nat.add_comm]
-      exact (isQueryBounded_merkleVerifyProg d (roots q.1) q.2.val (encSym op.leaf) op.path).bind
-        fun _ => (ih ops').bind_pure
-
-/-- When `prf.openings.length ≠ (iop.queries x chals).length`, `bcsVerifyOpeningsProg` rejects
-immediately with `0` Merkle hash queries. -/
-theorem isQueryBounded_bcsVerifyOpeningsProg_zero
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
-    (x : Stmt) (prf : BCSProof r Sym) (chals : Fin r → Chal)
-    (hlen : prf.openings.length ≠ (iop.queries x chals).length) :
-    IsQueryBounded (bcsVerifyOpeningsProg iop encSym x prf chals) 0 := by
-  simp only [bcsVerifyOpeningsProg, hlen, ↓reduceIte]
-  exact .pure false 0
-
 /-- Unconditional Merkle query bound for `bcsVerifyOpeningsProg`: at most
 `(iop.queries x chals).length * (d + 1)` Merkle hash queries for every proof `prf`, regardless of
 the opening count or authentication path lengths. -/
@@ -162,8 +133,8 @@ theorem isQueryBounded_bcsVerifyOpeningsProg
   unfold bcsVerifyOpeningsProg
   dsimp only
   split_ifs with hlen
-  · refine ((isQueryBounded_zip_mapM_merkleVerifyProg_depth encSym prf.roots
-      (iop.queries x chals) prf.openings).mono ?_).bind_pure
+  · refine ((IsCostBounded.mapM fun ((j, idx), ⟨val, path⟩) _ =>
+      isQueryBounded_merkleVerifyProg d (prf.roots j) idx.val (encSym val) path).mono ?_).bind_pure
     rw [List.length_zip, hlen, min_self]
   · exact .pure false _
 

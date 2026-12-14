@@ -8,12 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Crypto.Protocols.BCS.Basic
 import CslibFrontier.Crypto.Protocols.BCS.Interactive
 import CslibFrontier.Crypto.Protocols.BCS.ROM
 import CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete
-import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontierTests.Crypto.MerkleTestHash
 
@@ -1755,9 +1752,10 @@ private def guardTestIOP : PublicCoinIOP 1 2 Bool Bool Bool (Fin 4) where
 example (rt : List Bool) (chals : Fin 1 → Fin 4) :
     IsQueryBounded
       (bcsVerifyOpeningsProg guardTestIOP (fun b => [b]) true
-        { roots := fun _ => rt, openings := List.replicate 5 ⟨true, oversizedPath⟩ } chals) 0 :=
-  isQueryBounded_bcsVerifyOpeningsProg_zero guardTestIOP (fun b => [b]) true _ chals
-    (by simp [guardTestIOP])
+        { roots := fun _ => rt, openings := List.replicate 5 ⟨true, oversizedPath⟩ } chals) 0 := by
+  simp only [bcsVerifyOpeningsProg, guardTestIOP, List.length_replicate, List.length_singleton,
+    OfNat.ofNat_ne_one, ↓reduceIte]
+  exact .pure false 0
 
 /-- Unconditional Merkle query bound for `bcsVerifyROM`: even on a malicious proof whose opening
 carries an oversized path of length `100`, `bcsVerifyROM` makes at most `1 * (2 + 1) = 3` Merkle

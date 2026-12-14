@@ -23,7 +23,6 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.GetD
 
 /-!
 # Soundness of Micali's Computationally Sound Proofs in the Random Oracle Model
