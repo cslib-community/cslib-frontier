@@ -2495,29 +2495,33 @@ private theorem exists_tidy_openFinalClaim (C : ℕ → LayeredCircuit)
   exact (hlen mid.1 State oracle mid.2 z hz).trans
     ((hbLe _).trans (Nat.mul_le_mul_left cb (Nat.pow_le_pow_left (Nat.add_le_add_right hml 1) db)))
 
+private theorem finalInputClaim_with_input {I : Type}
+    (C : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (inst : Instance I) (xs : List ℕ) :
+    finalInputClaim C check { inst with input := xs } = finalInputClaim C check inst := by
+  have hstep : layerExecWith C check { inst with input := xs } = layerExecWith C check inst := by
+    funext cw st
+    simp only [layerExecWith, lineStepExecWith]
+  simp only [finalInputClaim, runLayers, hstep]
+
 private theorem verifierWithLineCheck_prefixed_eq_map_finalInputClaim (C : ℕ → LayeredCircuit)
     (check : LineEquation ℕ → FunctionOracleComp Unit Bool) (prefixInput : ℕ → List ℕ)
-    (inst : Instance ℕ) (hin : inst.input = []) (w : List Bool) :
+    (inst : Instance ℕ) (w : List Bool) :
     verifierWithLineCheck C check
         { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat } =
       (fun q => q.accepts (prefixInput q.evaluation.modulus ++ w.map Bool.toNat)) <$>
         finalInputClaim C check inst := by
-  rw [verifierWithLineCheck_eq_finalInputClaim]
-  have hnil : ({ { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat } with
-      input := [] } : Instance ℕ) = inst := by
-    cases inst
-    cases hin
-    rfl
-  rw [hnil]
+  rw [verifierWithLineCheck_eq_finalInputClaim, finalInputClaim_with_input,
+    finalInputClaim_with_input]
   simp only [finalInputClaim, runLayers]
   split
   · simp only [map_bind, Functor.map_map]
   · simp [InputTableClaim.accepts]
 
-/-- Given an oracle-PPT opening phase `openInst` producing `Instance ℕ` (with `input := []`) from
-`n = w.length` and a poly-time `p`-dependent input prefix `prefixInput`, running
-`verifierWithLineCheck` on `prefixInput inst.modulus ++ w.map Bool.toNat` has a single halting
-oracle clock `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`. -/
+/-- Given an oracle-PPT opening phase `openInst` producing `Instance ℕ` from `n = w.length` and a
+poly-time `p`-dependent input prefix `prefixInput`, running `verifierWithLineCheck` on
+`prefixInput inst.modulus ++ w.map Bool.toNat` has a single halting oracle clock
+`(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`. -/
 theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
@@ -2531,13 +2535,8 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
     (hopen : IsOraclePPTOn encNat (encInstance ℕ encNat) openInst)
     (hopen_idx : ∀ n (State : Type)
       (oracle : Unit × List Bool → StateT State PMF (List Bool)) s z,
-      z ∈ (ProbOracleComp.runWith oracle (openInst n) s).support →
-        z.1.index = n ∧ z.1.input = [])
-    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hwidth : ∀ n, 2 ^ (C n).width 0 ≤ S n)
-    (hopen_mod : ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧
-      ∀ n (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool)) s z,
-        z ∈ (ProbOracleComp.runWith oracle (openInst n) s).support →
-          z.1.modulus ≤ P (S n)) :
+      z ∈ (ProbOracleComp.runWith oracle (openInst n) s).support → z.1.index = n)
+    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) :
     ∃ (time : List Bool → ℕ) (Q : ℕ → ℕ),
       ComputesOracleInTimeOn encBits encBool time
         (fun w => do
@@ -2547,14 +2546,10 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
       Cslib.PolynomiallyBounded Q ∧
       ∀ w : List Bool,
         time w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2 := by
-  obtain ⟨P, B, hP, hB, hcore, hlen⟩ := exists_tidy_openFinalClaim C hd hw hpad hc hopen
-    fun n State oracle s z hz => (hopen_idx n State oracle s z hz).1
+  obtain ⟨P, B, hP, hB, hcore, hlen⟩ := exists_tidy_openFinalClaim C hd hw hpad hc hopen hopen_idx
   obtain ⟨e, d, hpost⟩ := prefixedInputTable_inO hpref
-  obtain ⟨Pm, hPm, hmodLe⟩ := hopen_mod
-  obtain ⟨cm, dm, hPmLe⟩ := (PolyBounded.of_polynomiallyBounded id hPm).exists_le
-  let M (n : ℕ) := cm * (S n + 1) ^ dm
   let finish (w : List Bool) := (B (encNat w.length).length + 1) ^ e +
-    (w.length + 1) * ((C w.length).width 0 + (M w.length).log2 + 8) ^ d
+    (w.length + 1) * ((C w.length).width 0 + B (encNat w.length).length + 8) ^ d
   obtain ⟨c, hops, k, Qs, hq, Mach, hM⟩ := hcore.map_with_retained (keep := id) (frame := encBits)
     (post := fun x => x.2.accepts (prefixInput x.2.evaluation.modulus ++ x.1.map Bool.toNat))
     ComputableInO.lengthNat (ComputableInO.delimit' (ComputableInO.id' (encMid := encBits))) hpost
@@ -2562,29 +2557,30 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
       have hbl := hlen w.length State oracle s z hz
       rw [ProbOracleComp.runWith_bind] at hz
       supp_cases hz with ⟨mid, hmid, hz⟩
-      have ⟨hw', hp'⟩ := finalInputClaim_parameters C check mid.1 z.1
+      have ⟨hw', _⟩ := finalInputClaim_parameters C check mid.1 z.1
         (ProbOracleComp.mem_support_of_mem oracle hz)
-      rw [(hopen_idx w.length State oracle s mid hmid).1] at hw'
-      have hlog : z.1.evaluation.modulus.log2 ≤ (M w.length).log2 := by
-        have hml : z.1.evaluation.modulus ≤ M w.length :=
-          hp'.trans ((hmodLe w.length State oracle s mid hmid).trans (hPmLe (S w.length)))
-        simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right (b := 2) hml
+      rw [hopen_idx w.length State oracle s mid hmid] at hw'
+      have hlog : z.1.evaluation.modulus.log2 ≤ B (encNat w.length).length := by
+        have hm1 := (encTablePoint_modulus_length_le z.1.evaluation).trans
+          (encInputTableClaim_evaluation_length_le z.1)
+        have hm2 : z.1.evaluation.modulus.log2 ≤ (encNat z.1.evaluation.modulus).length := by
+          simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.log2_le_size _
+        exact (hm2.trans hm1).trans hbl
       exact Nat.add_le_add (Nat.pow_le_pow_left (Nat.add_le_add_right hbl 1) e)
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by dsimp only [id]; omega) d)))
+  have hidxBits : PolyBounded (fun n => (S n).log2) (fun n => (encNat n).length) :=
+    (PolyBounded.self.add (.const 1)).mono fun n => length_encNat_le_log2 (hn n)
+  have hw0_pt : ComputableInPolyTime (fun n => (C n).width 0) encNat encUnary :=
+    hw.comp (ComputableInPolyTime.id'.prod (.const 0))
+  obtain ⟨cw, dw, hw0_le⟩ := hw0_pt.polyBounded_length.exists_le
+  have hw0 : PolyBounded (fun n => (S n).log2) (fun n => (C n).width 0) :=
+    ((PolyBounded.const cw).mul ((hidxBits.add (.const 1)).pow dw)).mono fun n => by
+      simpa only [encUnary_apply, List.length_replicate] using hw0_le n
   obtain ⟨Q, hQ, hQle⟩ : PolyBounded (fun n => (S n).log2) (fun n =>
       c * (1 + P (encNat n).length + (B (encNat n).length + 1) ^ e +
-        ((C n).width 0 + (M n).log2 + 8) ^ d + 1)) := by
-    have hidxBits : PolyBounded (fun n => (S n).log2) (fun n => (encNat n).length) :=
-      (PolyBounded.self.add (.const 1)).mono fun n => length_encNat_le_log2 (hn n)
-    have hw0 : PolyBounded (fun n => (S n).log2) (fun n => (C n).width 0) :=
-      PolyBounded.self.mono fun n => by
-        simpa only [Nat.log2_eq_log_two] using Nat.le_log_of_pow_le Nat.one_lt_two (hwidth n)
-    have hlogM : PolyBounded (fun n => (S n).log2) (fun n => (M n).log2) :=
-      ((PolyBounded.const (cm.size + 2 * dm + 1)).mul (PolyBounded.self.add (.const 1))).mono
-        fun n => (Nat.size_eq_bits_len _ ▸ Nat.log2_le_size (M n)).trans
-          (length_encNat_le_of_le_mul_pow (le_rfl : M n ≤ cm * (S n + 1) ^ dm))
+        ((C n).width 0 + B (encNat n).length + 8) ^ d + 1)) := by
     growth_poly [(PolyBounded.of_polynomiallyBounded id hP).comp hidxBits,
-      (PolyBounded.of_polynomiallyBounded id hB).comp hidxBits, hw0, hlogM]
+      (PolyBounded.of_polynomiallyBounded id hB).comp hidxBits, hw0]
   refine ⟨_, Q, (show ComputesOracleInTimeOn encBits encBool _
       (fun w => (fun b => b.accepts (prefixInput b.evaluation.modulus ++ w.map Bool.toNat)) <$>
         (openInst w.length >>= finalInputClaim C check)) from
@@ -2593,15 +2589,15 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
           (Turing.Cfg.init_eq_wordsCfg Mach.initial w) (fun _ => rfl)⟩⟩).congr
       (fun w State oracle s => by
         simp only [map_bind, ProbOracleComp.runWith_bind]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨inst, s₁⟩ hinst => ?_
-        rw [verifierWithLineCheck_prefixed_eq_map_finalInputClaim C check prefixInput inst
-          (hopen_idx w.length State oracle s (inst, s₁) hinst).2 w, ProbOracleComp.runWith_map]),
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨inst, _⟩ _ => ?_
+        rw [verifierWithLineCheck_prefixed_eq_map_finalInputClaim C check prefixInput inst w,
+          ProbOracleComp.runWith_map]),
     hQ, fun w => ?_⟩
   have hle := hQle w.length
   dsimp only [finish] at hle ⊢
   set P0 := P (encNat w.length).length
   set B0 := (B (encNat w.length).length + 1) ^ e
-  set F0 := ((C w.length).width 0 + (M w.length).log2 + 8) ^ d
+  set F0 := ((C w.length).width 0 + B (encNat w.length).length + 8) ^ d
   exact (Nat.mul_le_mul_left c (by nlinarith :
     w.length + ((C w.length).depth + 1) * P0 + (B0 + (w.length + 1) * F0) + 1 ≤
       (w.length + (C w.length).depth + 1) * (1 + P0 + B0 + F0 + 1))).trans (by

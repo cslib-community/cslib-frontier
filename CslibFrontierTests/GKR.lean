@@ -9,9 +9,7 @@ module
 
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
 import CslibFrontier.Computability.Interactive.GKR.DoublyEfficient
-import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
-import CslibFrontier.Computability.Interactive.GKR.Verifier
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
 meta import CslibFrontier.Computability.Interactive.GKR.CoreProver

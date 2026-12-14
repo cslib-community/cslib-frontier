@@ -283,13 +283,13 @@ theorem combinedProver_ordinary (C : I → LayeredCircuit)
 
 /-- A delegated line check run against any prover oracle that endorses `q` and answers framed
 subprotocol requests with `answer q` returns `true` with certainty, preserving the outer state. -/
-theorem runWith_withMessages_of_respond (C : I → LayeredCircuit)
+theorem runWith_withMessages_of_respond
     (V : LineEquation I → FunctionOracleComp Unit Bool)
     (answer : LineEquation I → List Bool → List Bool)
-    (limit : LineEquation I → ℕ) (hb : ∀ q m, (answer q m).length ≤ limit q)
-    (hc : ∀ q, q.Correct C → acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1)
+    (limit : LineEquation I → ℕ)
     {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool))
-    (q : LineEquation I) (hq : q.Correct C)
+    (q : LineEquation I) (hb : ∀ m, (answer q m).length ≤ limit q)
+    (hc : acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1)
     (hnone : ∀ s, respond ((), requestWord encI q none) s = PMF.pure ([true], s))
     (hsome : ∀ m s, respond ((), requestWord encI q (some m)) s = PMF.pure (answer q m, s))
     (s : State) :
@@ -302,12 +302,12 @@ theorem runWith_withMessages_of_respond (C : I → LayeredCircuit)
       fun (r : Unit × List Bool) (s' : State) => PMF.pure (answer q r.2, s') := by
     funext r s'
     simp only [queryMsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hsome,
-      PMF.pure_map, Prod.map, id_eq, List.take_of_length_le (hb q r.2)]
+      PMF.pure_map, Prod.map, id_eq, List.take_of_length_le (hb r.2)]
   rw [hresp, ProbOracleComp.runWith_pure_state]
   let μ := OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
     (fun r : Unit × List Bool => PMF.pure (answer q r.2))) (V q)
   have hwin : μ true = 1 := by
-    have hh := hc q hq
+    have hh := hc
     simp only [acceptProb, Prover.stateless, Prover.run_eq_runWith,
       ProbOracleComp.runWith_pure_state, PMF.map_comp, Function.comp_def] at hh
     change (μ.map id) true = 1 at hh
@@ -331,8 +331,8 @@ theorem combinedProver_withMessages (C : I → LayeredCircuit)
       PMF.pure (decide (q.Correct C), s) := by
   by_cases h : q.Correct C
   · simp only [h, decide_true, Prover.run_eq_runWith]
-    exact runWith_withMessages_of_respond (encI := encI) C V answer limit hb hc
-      (combinedProver encI C answer P).respond q h
+    exact runWith_withMessages_of_respond (encI := encI) V answer limit
+      (combinedProver encI C answer P).respond q (hb q) (hc q h)
       (fun s' => by simp [combinedProver, combinedProver_request, h])
       (fun m s' => by simp [combinedProver, combinedProver_request]) s
   · simp [withMessages, combinedProver, Prover.run_eq_runWith, ProbOracleComp.runWith_bind,

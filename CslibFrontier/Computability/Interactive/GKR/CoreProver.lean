@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -1067,32 +1068,15 @@ private theorem run_ofHistoryFun_filtered_eq_stateful {S α : Type} (init : S)
     (P_hist.run comp h).map Prod.fst =
       (P_st.run comp ((h.filter fun e => isCore e.1).foldl (fun s p => step s p.1) init)).map
         Prod.fst := by
-  induction comp generalizing h with
-  | pure a => simp [Prover.run_pure]
-  | liftBind q next ih =>
-    rcases q with n | ⟨⟨⟩, m⟩
-    · simp only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-        PFunctor.FreeM.foldFreeM, OracleComp.sumHandler, PMF.map_bind, PMF.bind_map,
-        Function.comp_def]
-      exact congrArg (PMF.bind _) (funext fun x => ih x h)
-    · cases hm : isCore m with
-      | true =>
-        simp only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-          PFunctor.FreeM.foldFreeM, OracleComp.sumHandler, Prover.ofHistoryFun, hm, ↓reduceIte,
-          PMF.pure_bind]
-        simpa only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-          OracleComp.sumHandler, Prover.ofHistoryFun, List.filter_append, List.filter_cons,
-          List.filter_nil, hm, ↓reduceIte, List.foldl_append, List.foldl_cons, List.foldl_nil] using
-          ih (reply ((h.filter fun e => isCore e.1).foldl (fun s p => step s p.1) init))
-            (h ++ [(m, reply ((h.filter fun e => isCore e.1).foldl (fun s p => step s p.1) init))])
-      | false =>
-        simp only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-          PFunctor.FreeM.foldFreeM, OracleComp.sumHandler, Prover.ofHistoryFun, hm,
-          Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-        simpa only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-          OracleComp.sumHandler, Prover.ofHistoryFun, List.filter_append, List.filter_cons,
-          List.filter_nil, hm, Bool.false_eq_true, ↓reduceIte, List.append_nil] using
-          ih (delReply m) (h ++ [(m, delReply m)])
+  intro P_hist P_st
+  let repr (hist : Interaction.History) : S :=
+    (hist.filter fun e => isCore e.1).foldl (fun s p => step s p.1) init
+  have heq := ProbOracleComp.runWith_map_state P_hist.respond P_st.respond repr
+    (fun q hist => by
+      cases hm : isCore q.2 <;>
+        simp [P_hist, P_st, Complexity.Prover.ofHistoryFun, repr, hm]) comp h
+  simpa only [Prover.run_eq_runWith, PMF.map_comp, Function.comp_def] using
+    congrArg (PMF.map Prod.fst) heq
 
 private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
     (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)

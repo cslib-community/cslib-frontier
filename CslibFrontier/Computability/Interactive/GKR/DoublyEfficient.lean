@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Primes
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -51,11 +52,9 @@ families with no external prime-modulus parameter, parameterized over an abstrac
   verifier paired with a `poly(S q.index, q.modulus, |request|)`-time deterministic honest
   responder.
 * `Cslib.Interactive.GKR.honestPrime`: canonical Bertrand prime in `[4 * layerCost, 8 * layerCost]`.
-* `Cslib.Interactive.GKR.primeOpenInst`: AKS-verified opening phase reading a valid prime modulus.
 * `Cslib.Interactive.GKR.primeGKRVerifier`: self-contained GKR verifier with internal prime
   selection and optional `p`-dependent input prefix.
-* `Cslib.Interactive.GKR.filterCoreHistory`, `Cslib.Interactive.GKR.multiplexedHistoryReply`,
-  `Cslib.Interactive.GKR.primeHistoryReply`, `Cslib.Interactive.GKR.primeHistoryProver`:
+* `Cslib.Interactive.GKR.primeHistoryReply`, `Cslib.Interactive.GKR.primeHistoryProver`:
   computable deterministic history-based honest prover.
 
 ## Main results
@@ -124,13 +123,13 @@ private theorem layerCost_pos (C : LayeredCircuit) : 0 < layerCost C := by
 /-- `honestPrime C n` is prime, lies in `(4 * layerCost (C n), 8 * layerCost (C n)]`, and
 satisfies `minModulus (C n) ≤ honestPrime C n`. -/
 theorem honestPrime_spec (C : ℕ → LayeredCircuit) (n : ℕ) :
-    (honestPrime C n).Prime ∧ 4 * layerCost (C n) ≤ honestPrime C n ∧
+    (honestPrime C n).Prime ∧ 4 * layerCost (C n) < honestPrime C n ∧
       honestPrime C n ≤ 8 * layerCost (C n) ∧ minModulus (C n) ≤ honestPrime C n := by
   have hpos : 4 * layerCost (C n) ≠ 0 := by
     have := layerCost_pos (C n)
     omega
   obtain ⟨hp, hgt, hle⟩ := Cslib.bertrandPrime_spec hpos
-  exact ⟨hp, hgt.le, by change Cslib.bertrandPrime _ ≤ _; omega,
+  exact ⟨hp, hgt, by change Cslib.bertrandPrime _ ≤ _; omega,
     by unfold honestPrime minModulus; omega⟩
 
 private theorem layerCost_le_of_sizeBound (C : LayeredCircuit) {S : ℕ}
@@ -157,7 +156,7 @@ private theorem honestPrime_le_of_sizeBound (C : ℕ → LayeredCircuit) {n S : 
 bit-length at most `(8 * layerCost (C n)).size` from the prover, verifies `p.Prime` and
 `4 * layerCost (C n) ≤ p ≤ 8 * layerCost (C n)`, and returns an empty-input instance with
 modulus `p` if valid or `0` (causing immediate rejection) otherwise. -/
-noncomputable def primeOpenInst (C : ℕ → LayeredCircuit) (n : ℕ) :
+private noncomputable def primeOpenInst (C : ℕ → LayeredCircuit) (n : ℕ) :
     FunctionOracleComp Unit (Instance ℕ) := do
   let B := 4 * layerCost (C n)
   let raw ← List.take (2 * B).size <$> ProbOracleComp.query ((), encNat n)
@@ -303,8 +302,7 @@ theorem exists_time_primeGKRVerifier (C : ℕ → LayeredCircuit)
     (hc : IsOraclePPTOn (encLineEquation ℕ encNat) encBool check)
     {prefixInput : ℕ → List ℕ}
     (hpref : ComputableInPolyTime prefixInput encNat encNatList)
-    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
-    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
+    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) :
     ∃ (time : List Bool → ℕ) (Q : ℕ → ℕ),
       ComputesOracleInTimeOn encBits encBool time (primeGKRVerifier C check prefixInput) ∧
       Cslib.PolynomiallyBounded Q ∧
@@ -312,46 +310,18 @@ theorem exists_time_primeGKRVerifier (C : ℕ → LayeredCircuit)
         time w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2 :=
   exists_time_prefixedVerifier_of_padded C hd hw hpad hc hpref
     (isOraclePPTOn_primeOpenInst C hd hw hpad)
-    (fun n State oracle s z hz =>
-      let h := primeOpenInst_support C n oracle s z hz
-      ⟨h.1, h.2.1⟩)
-    S hn (fun n => hwidth n 0 (Nat.zero_le _))
-    ⟨fun s => 8 * (5 * (s + 1) ^ 2), by fun_prop, fun n State oracle s z hz =>
-      (primeOpenInst_support C n oracle s z hz).2.2.2.1.trans
-        (Nat.mul_le_mul_left 8 (layerCost_le_of_sizeBound (C n) (hdepth n) (hwidth n)))⟩
+    (fun n _ oracle s z hz => (primeOpenInst_support C n oracle s z hz).1)
+    S hn
 
 /-! ### Computable multiplexed honest prover and perfect completeness -/
 
-private theorem runWith_map_fst_eq_of_bisim {S₁ S₂ α : Type}
-    (o₁ : Unit × List Bool → StateT S₁ PMF (List Bool))
-    (o₂ : Unit × List Bool → StateT S₂ PMF (List Bool))
-    (R : S₁ → S₂ → Prop)
-    (hstep : ∀ m s₁ s₂, R s₁ s₂ →
-      ∃ r s₁' s₂', o₁ ((), m) s₁ = PMF.pure (r, s₁') ∧
-        o₂ ((), m) s₂ = PMF.pure (r, s₂') ∧ R s₁' s₂')
-    (comp : FunctionOracleComp Unit α) {s₁ : S₁} {s₂ : S₂} (hR : R s₁ s₂) :
-    (ProbOracleComp.runWith o₁ comp s₁).map Prod.fst =
-      (ProbOracleComp.runWith o₂ comp s₂).map Prod.fst := by
-  induction comp generalizing s₁ s₂ with
-  | pure a =>
-    simp [ProbOracleComp.runWith_pure]
-  | liftBind q next ih =>
-    rcases q with n | ⟨⟨⟩, m⟩
-    · simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
-        OracleComp.sumHandler, PMF.map_bind, PMF.bind_map, Function.comp_def]
-      exact congrArg (PMF.bind _) (funext fun x => ih x hR)
-    · obtain ⟨r, s₁', s₂', h1, h2, hR'⟩ := hstep m s₁ s₂ hR
-      simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
-        OracleComp.sumHandler, h1, h2, PMF.pure_bind]
-      exact ih r hR'
-
 /-- Filter delegated `LineEquation` entries out of an interaction history, leaving only the core
 GKR messages consumed by `coreHistoryReply`. -/
-def filterCoreHistory (h : Interaction.History) : Interaction.History :=
+private def filterCoreHistory (h : Interaction.History) : Interaction.History :=
   h.filter fun e => (LineEquation.decodeRequestWord Decoder.nat e.1).isNone
 
 /-- History-based deterministic reply for `verifierWithLineCheck` with delegated line checks. -/
-def multiplexedHistoryReply (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool)
+private def multiplexedHistoryReply (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool)
     {S : ℕ → ℕ} (dl : DelegatedLineProver C S) (inst : Instance ℕ)
     (h : Interaction.History) (msg : List Bool) : List Bool :=
   match LineEquation.decodeRequestWord Decoder.nat msg with
@@ -361,7 +331,8 @@ def multiplexedHistoryReply (C : ℕ → LayeredCircuit) (wiring : WiringQuery �
   | none => coreHistoryReply C wiring inst (filterCoreHistory h) msg
 
 /-- History-based deterministic reply for `primeGKRVerifier`: sends `encNat (honestPrime C |w|)` on
-the empty history and delegates subsequent messages to `multiplexedHistoryReply` on `h.tail`. -/
+the empty history and delegates subsequent messages on `h.tail` across `LineEquation` requests and
+`coreHistoryReply`. -/
 def primeHistoryReply (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool)
     {S : ℕ → ℕ} (dl : DelegatedLineProver C S) (prefixInput : ℕ → List ℕ)
     (w : List Bool) (h : Interaction.History) (msg : List Bool) : List Bool :=
@@ -414,8 +385,8 @@ private theorem acceptProb_verifierWithLineCheck_multiplexedHistoryProver
         · exact LineEquation.decodeRequestWord_encNatList Decoder.nat []
       simp [isCore, hnone])
     fun q hidx hmod hq State r hr s =>
-      LineEquation.runWith_withMessages_of_respond encNat C dl.verifier dl.answer dl.limit
-        dl.answer_length_le dl.complete r q hq
+      LineEquation.runWith_withMessages_of_respond encNat dl.verifier dl.answer dl.limit r q
+        (dl.answer_length_le q) (dl.complete q hq)
         (fun s' => by
           have h1 := hr (LineEquation.requestWord encNat q none) s'
             (by simp [isCore, LineEquation.decodeRequestWord_requestWord])
@@ -448,38 +419,34 @@ theorem acceptProb_primeGKRVerifier_primeHistoryProver
   have hopen : ProbOracleComp.runWith (primeHistoryProver C wiring dl prefixInput w).respond
       (primeOpenInst C w.length) [] =
       PMF.pure (⟨w.length, p, [], [1]⟩, [(encNat w.length, encNat p)]) := by
+    have hdec : Decoder.nat.decode
+        (List.take (2 * (4 * layerCost (C w.length))).size (encNat p)) = p := by
+      rw [List.take_of_length_le hlen, Decoder.nat.decode_enc]
     simp only [primeOpenInst, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, primeHistoryProver, Complexity.Prover.ofHistoryFun,
       primeHistoryReply, PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, List.nil_append]
-    change ProbOracleComp.runWith _ (if (decide (Nat.Prime (Decoder.nat.decode
-      (List.take (2 * (4 * layerCost (C w.length))).size (encNat p)))) &&
-        decide (4 * layerCost (C w.length) ≤ Decoder.nat.decode
-          (List.take (2 * (4 * layerCost (C w.length))).size (encNat p))) &&
-        decide (Decoder.nat.decode (List.take (2 * (4 * layerCost (C w.length))).size (encNat p)) ≤
-          2 * (4 * layerCost (C w.length)))) = true
-      then pure (⟨w.length, Decoder.nat.decode
-        (List.take (2 * (4 * layerCost (C w.length))).size (encNat p)), [], [1]⟩ : Instance ℕ)
-      else pure (⟨w.length, 0, [], [1]⟩ : Instance ℕ)) [(encNat w.length, encNat p)] = _
-    rw [List.take_of_length_le hlen, Decoder.nat.decode_enc]
-    have hhi' : p ≤ 2 * (4 * layerCost (C w.length)) := by omega
-    simp [hp, hlo, hhi', ProbOracleComp.runWith_pure, p]
+    dsimp only [p, encNat_apply] at hdec ⊢
+    split_ifs with hcond
+    · simp only [ProbOracleComp.runWith_pure, hdec]
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, hdec] at hcond
+      exact absurd ⟨⟨hp, hlo.le⟩, by omega⟩ hcond
   let inst : Instance ℕ := ⟨w.length, p, prefixInput p ++ w.map Bool.toNat, [1]⟩
-  have hbisim := congrArg (fun μ : PMF Bool => μ true) <|
-    runWith_map_fst_eq_of_bisim
-      (primeHistoryProver C wiring dl prefixInput w).respond
-      (Complexity.Prover.ofHistoryFun (multiplexedHistoryReply C wiring dl inst)).respond
-      (fun h₁ h₂ => h₁ = (encNat w.length, encNat p) :: h₂)
-      (fun m h₁ h₂ hEq => by
-        subst hEq
-        refine ⟨multiplexedHistoryReply C wiring dl inst h₂ m,
-          (encNat w.length, encNat p) ::
-            (h₂ ++ [(m, multiplexedHistoryReply C wiring dl inst h₂ m)]),
-          h₂ ++ [(m, multiplexedHistoryReply C wiring dl inst h₂ m)],
-          by simp [primeHistoryProver, Complexity.Prover.ofHistoryFun, primeHistoryReply, inst, p],
-          by simp [Complexity.Prover.ofHistoryFun], rfl⟩)
-      (s₁ := [(encNat w.length, encNat p)]) (s₂ := ([] : Interaction.History))
+  have hbisim : (ProbOracleComp.runWith (primeHistoryProver C wiring dl prefixInput w).respond
       (verifierWithLineCheck C (LineEquation.withMessages encNat dl.verifier dl.limit) inst)
-      rfl
+      [(encNat w.length, encNat p)]).map Prod.fst true =
+      (ProbOracleComp.runWith
+        (Complexity.Prover.ofHistoryFun (multiplexedHistoryReply C wiring dl inst)).respond
+        (verifierWithLineCheck C (LineEquation.withMessages encNat dl.verifier dl.limit) inst)
+        []).map Prod.fst true := by
+    have hmap := ProbOracleComp.runWith_map_state
+      (Complexity.Prover.ofHistoryFun (multiplexedHistoryReply C wiring dl inst)).respond
+      (primeHistoryProver C wiring dl prefixInput w).respond
+      (fun h => (encNat w.length, encNat p) :: h)
+      (fun q h => by
+        simp [primeHistoryProver, Complexity.Prover.ofHistoryFun, primeHistoryReply, inst, p])
+      (verifierWithLineCheck C (LineEquation.withMessages encNat dl.verifier dl.limit) inst) []
+    simpa only [PMF.map_comp, Function.comp_def] using
+      (congrArg (fun μ : PMF (Bool × Interaction.History) => (μ.map Prod.fst) true) hmap).symm
   rw [acceptProb, primeGKRVerifier, Complexity.Prover.run_bind, Complexity.Prover.run_eq_runWith]
   change ((ProbOracleComp.runWith (primeHistoryProver C wiring dl prefixInput w).respond
     (primeOpenInst C w.length) []).bind _).map Prod.fst true = 1
@@ -740,7 +707,7 @@ private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
     (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool)
     {prefixInput : ℕ → List ℕ}
     (hpref : ComputableInPolyTime prefixInput encNat encNatList)
-    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (S : ℕ → ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
     (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
     let encIn := Interaction.encReplyInput encBits
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
@@ -775,7 +742,9 @@ private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
     have hblx := (hbl (x, honestPrime C x.1.length)).trans
       (Nat.mul_le_mul_left cb (Nat.pow_le_pow_left hpair dbl))
     have hsb := LayeredCircuit.sizeBound_le (C x.1.length) (hdepth x.1.length) (hwidth x.1.length)
-    have hxn := hn x.1.length
+    have hxn : x.1.length ≤ (Interaction.encReplyInput encBits x).length := by
+      dsimp only [Interaction.encReplyInput]
+      enc_len
     have hc := hmPc (show x.1.length + (C x.1.length).sizeBound +
         (Interaction.encReplyInput (encInstance ℕ encNat)
           (⟨x.1.length, honestPrime C x.1.length,
@@ -799,7 +768,7 @@ theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
     (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool)
     {prefixInput : ℕ → List ℕ}
     (hpref : ComputableInPolyTime prefixInput encNat encNatList)
-    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (S : ℕ → ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
     (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
     (dl : DelegatedLineProver C S) :
     let encIn := Interaction.encReplyInput encBits
@@ -815,7 +784,7 @@ theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
   obtain ⟨Pd, hPd, hmPd, hdel⟩ :=
     exists_computableInO_delegatedBranch C hd hw hpad hdepth hwidth dl
   obtain ⟨Pc, hPc, hmPc, hcore⟩ :=
-    exists_computableInO_coreBranch C hd hw hpad hlookup hpref S hn hdepth hwidth
+    exists_computableInO_coreBranch C hd hw hpad hlookup hpref S hdepth hwidth
   have hopen := hprimeX.of_enc_eq (g := fun x : List Bool × (Interaction.History × List Bool) =>
     encNat (honestPrime C x.1.length)) (encC := encBits) fun _ => rfl
   have hnilPt : ComputableInPolyTime
@@ -1065,9 +1034,9 @@ theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
   have hcheck_ppt :=
     LineEquation.isOraclePPTOn_withMessages encNat dl.verifier_ppt dl.limit_polyTime
   obtain ⟨vTime, Q, hV, hQ, hvTime⟩ :=
-    exists_time_primeGKRVerifier C hd hw hpad hcheck_ppt hpref S hn hdepth hwidth
+    exists_time_primeGKRVerifier C hd hw hpad hcheck_ppt hpref S hn
   obtain ⟨pTime, P_prov, hPprov, hmPprov, hPcomp, hpTime⟩ :=
-    exists_computableInO_primeHistoryReply C hd hw hpad hlookup hpref S hn hdepth hwidth dl
+    exists_computableInO_primeHistoryReply C hd hw hpad hlookup hpref S hdepth hwidth dl
   obtain ⟨R, hR, hmR, hRle⟩ := length_primeHistoryReply_le C wiring dl prefixInput hdepth hwidth
   obtain ⟨P_tot, hPtot, htot⟩ :=
     totalTime_primeHistoryProver_le hV hQ hvTime hPprov hmPprov hpTime hR hmR hRle hn hdepth
