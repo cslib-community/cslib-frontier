@@ -48,13 +48,14 @@ section LovettSubadditivity
 /-- Character sum `∑ v, ψ (ℓ v)` equals `|U|` when `ℓ` vanishes identically and `0` otherwise
 (`ψ ≠ 1`). -/
 private lemma sum_addChar_linearMap_eq_ite {F U : Type*} [Field F]
-    [AddCommGroup U] [Module F U] [Fintype U] {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (ℓ : U →ₗ[F] F) :
+    [AddCommGroup U] [Module F U] [Fintype U] {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (ℓ : U →ₗ[F] F)
+    [Decidable (∀ v, ℓ v = 0)] :
     ∑ v : U, ψ (ℓ v) = if ∀ v, ℓ v = 0 then (Fintype.card U : ℂ) else 0 := by
   by_cases h0 : ∀ v, ℓ v = 0
-  · rw [if_pos h0]
+  · rw [ite_eq_left h0]
     simp only [h0, AddChar.map_zero_eq_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       mul_one]
-  · rw [if_neg h0]
+  · rw [ite_eq_right h0]
     obtain ⟨w, hw⟩ : ∃ w, ℓ w ≠ 0 := not_forall.mp h0
     obtain ⟨c, hc⟩ : ∃ c : F, ψ c ≠ 1 := AddChar.ne_one_iff.mp hψ
     let χ : AddChar U ℂ := ψ.compAddMonoidHom ℓ.toAddMonoidHom
@@ -96,9 +97,11 @@ private lemma sum_addChar_eq_card_sliceZeroFinset {F : Type*} [Field F] {d : ℕ
     simp_rw [hℓ]
     rw [sum_addChar_linearMap_eq_ite hψ ℓ]
     by_cases hy : y ∈ sliceZeroFinset j R
-    · rw [if_pos hy, if_pos (fun v => (hℓ v).symm.trans (mem_sliceZeroFinset_iff.mp hy v))]
-    · rw [if_neg hy,
-        if_neg (fun h => hy (mem_sliceZeroFinset_iff.mpr fun v => (hℓ v).trans (h v)))]
+    · rw [ite_eq_left hy,
+        ite_eq_left (fun v => (hℓ v).symm.trans (mem_sliceZeroFinset_iff.mp hy v))]
+    · rw [ite_eq_right hy,
+        ite_eq_right (fun (h : ∀ v, ℓ v = 0) =>
+          hy (mem_sliceZeroFinset_iff.mpr fun v => (hℓ v).trans (h v)))]
   simp_rw [hinner]
   rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_comm]
 
@@ -181,8 +184,8 @@ private lemma norm_sum_addChar_elim_mode {F : Type*} [Field F] [Finite F] {d : �
     rw [sum_addChar_linearMap_eq_ite hψ ℓ]
     dsimp only [n]
     by_cases h0 : ∀ v, ℓ v = 0
-    · rw [if_pos h0, if_pos h0]
-    · rw [if_neg h0, if_neg h0, Nat.cast_zero]
+    · rw [ite_eq_left h0, ite_eq_left h0]
+    · rw [ite_eq_right h0, ite_eq_right h0, Nat.cast_zero]
   rw [show ‖∑ y, ∑ v : V k, ψ (R (e.symm (v, y)) + ∑ I ∈ F1, L I (e.symm (v, y)))‖ =
       ∑ y, (n y : ℝ) by simp_rw [hinner]; rw [← Nat.cast_sum, Complex.norm_natCast, Nat.cast_sum]]
   refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun y _ => ?_)
