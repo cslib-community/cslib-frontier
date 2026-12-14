@@ -19,77 +19,71 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
 
 /-!
-# Concrete Security, Execution Lifting, Runtime Bounds, and Separations for `SubmitLatchRel`
+# Concrete Monitors, Reply Bounds, and Separations for `SubmitLatchRel`
 
 Original library infrastructure (no cited theorem) extending `SubmitLatchRel`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatch.lean`) with algebraic/indexed
-composition helpers, UC activation and call-budget lifting, finite-control PTM runtime equivalence
-via `ExecReplyBoundedOn`, `0`-error concrete `Game.SuccWithin` monitors, and `1`- and `3`-query
-sharpness separations in the static-corruption pull-based UC model (`#6043`, `#11047`):
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatch.lean`) with UC activation lifting,
+computable outcome and per-step sticky-flag monitors with `0`-error concrete `Game.SuccWithin`
+bounds, Boolean `fbc` `WordPort` adapters and `ExecReplyBoundedOn` reply bounds, and `1`- and
+`2`-query sharpness separations in the static-corruption pull-based UC model (`#6043`, `#11047`):
 
-1. **Monotonicity and composition helpers (`SubmitLatchRel.*`):** honest pre-submitted pinning
-   (`honest_outcome_eq_of_submitted`), post-latch branching agreement (`outcome_eq_of_branch`),
-   contravariant state pullback (`comap`), indexed `Function.update` composition (`update`), and
-   finite trace folding (`foldl`).
-2. **UC activation lifting and call-budget bounds:** generic multi-step invariance through
-   `corruptRouter` and `execMachine` (`corruptRouter_submitLatchRel_of_mem_support_runFrom`,
-   `execMachine_submitLatchRel_of_mem_support_runFrom`,
-   `execMachine_submitLatchRel_honest_outcome`),
-   together with concrete total-call execution budgets (`isQueryBounded_exec`,
-   `isQueryBounded_exec_of_zero`) built on `isBounded_execMachine`.
-3. **Computable latch monitors and `0`-error `Game.SuccWithin`:** boolean safety/step monitors
-   (`latchOutcomeViolation`, `latchStepViolation`), concrete UC games (`submitLatchOutcomeGame`,
-   `submitLatchStepGame`), unconditional `0`-error bounds (`submitLatchOutcome_succWithin`,
-   `submitLatchStep_succWithin`), and instantiation on `fbc` (`BroadcastStepRel`).
-4. **Finite-control runtime bounds (`WithinEnvControlTime`, `WithinRuntime`):** binary `WordPort`
-   presentation (`broadcastBoolInputPort`, `broadcastBoolPartyPort`), `ExecReplyBoundedOn` for
-   `fbc`, and runtime-to-`ucWithinCalls` equivalence (`submitLatch_withinEnvControlTime_eq`,
-   `fbc_submitLatch_withinRuntime`).
-5. **Concrete sharpness / separation witnesses:** minimal `1`- and `3`-query breaks under
-   `ucWithinCalls` and `Game.SuccWithin.not_of_lt` establishing the necessity of each condition in
-   `SubmitLatchRel`: sender honesty (`corruptSubmitAttackEnv` at `C = {0}`), unlatched pre-state
-   before honest finalization (`preemptLatchF`, `preemptLatchAttackEnv` at `C = ∅`), and
-   write-once `submitted` (`overwriteSubmitF`, `overwriteLatchAttackEnv` at `C = ∅`).
+1. **Computable latch monitors, per-step audit wrapper, and `0`-error `Game.SuccWithin`:**
+   boolean outcome and transition monitors (`latchOutcomeViolation`, `latchStepViolation`), the
+   ghost-instrumented per-step wrapper `submitLatchAudit` (with exact execution faithfulness
+   `eval_exec_submitLatchAudit_eq`), concrete UC games (`submitLatchOutcomeGame`,
+   `submitLatchStepGame`), and unconditional `0`-error bounds (`submitLatchOutcome_succWithin`,
+   `submitLatchStep_succWithin`).
+2. **Instantiation on `fbc` (`BroadcastStepRel`):** unconditional `0`-error outcome and per-step
+   transition safety for `fbc` (`fbc_submitLatchOutcome_succWithin`,
+   `fbc_submitLatchStep_succWithin`).
+3. **Boolean `fbc` `WordPort` adapters and reply-length bound:** total polynomial-time `WordPort`
+   presentations (`broadcastBoolInputPort`, `broadcastBoolPartyPort`) with a `3`-bit reply cap and
+   `Computational.execReplyBoundedOn_fbc_bool`.
+4. **Concrete sharpness / separation witnesses:** minimal `1`- and `2`-query breaks under
+   `ucWithinCalls` and `Game.SuccWithin.not_of_lt` establishing the necessity of sender honesty
+   (`corruptSubmitAttackEnv` at `C = {0}`, `1` query), the prior-submission precondition
+   `s.submitted = some m` before honest finalization (`preemptLatchF`, `preemptLatchAttackEnv` at
+   `C = ∅`, `1` query, preserving `s.outcome.isNone`), and write-once `submitted`
+   (`overwriteSubmitF`, `overwriteLatchAttackEnv` at `C = ∅`, `2` queries, dropping only
+   `s.submitted.isNone` while preserving `s.outcome.isNone` to trigger the `submitted_mono` branch
+   of `latchStepViolation` directly).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.latchOutcomeViolation`,
-  `Cslib.Crypto.Protocols.UC.latchStepViolation`: decidable latch outcome and step-transition
+  `Cslib.Crypto.Protocols.UC.latchStepViolation`: decidable latch outcome and single-step transition
   violation monitors.
+* `Cslib.Crypto.Protocols.UC.submitLatchAudit`: ghost-instrumented `IdealFunctionality` wrapper
+  accumulating a sticky `Bool` flag whenever any `onInput` or `onBackdoor` activation triggers
+  `latchStepViolation`.
 * `Cslib.Crypto.Protocols.UC.submitLatchOutcomeGame`,
-  `Cslib.Crypto.Protocols.UC.submitLatchStepGame`: concrete UC `Game`s evaluating latch violation
-  monitors on final execution states of an `IdealFunctionality`.
-* `Cslib.Crypto.Protocols.UC.broadcastBoolInputPort`,
+  `Cslib.Crypto.Protocols.UC.submitLatchStepGame`: concrete UC `Game`s evaluating final-state
+  outcome safety and per-step sticky transition safety of an `IdealFunctionality`.
+* `Cslib.Crypto.Protocols.UC.BroadcastInput.equivOption`,
+  `Cslib.Crypto.Protocols.UC.BroadcastOutput.equivOption`,
+  `Cslib.Crypto.Protocols.UC.broadcastBoolInputPort`,
   `Cslib.Crypto.Protocols.UC.broadcastBoolPartyPort`: total polynomial-time `WordPort`
   presentations for Boolean `fbc`.
 * `Cslib.Crypto.Protocols.UC.corruptSubmitAttackEnv`, `Cslib.Crypto.Protocols.UC.preemptLatchF`,
   `Cslib.Crypto.Protocols.UC.preemptLatchAttackEnv`, `Cslib.Crypto.Protocols.UC.overwriteSubmitF`,
-  `Cslib.Crypto.Protocols.UC.overwriteLatchAttackEnv`: `1`- and `3`-query separation witnesses.
+  `Cslib.Crypto.Protocols.UC.overwriteLatchAttackEnv`: `1`- and `2`-query separation witnesses.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.SubmitLatchRel.honest_outcome_eq_of_submitted`,
-  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.outcome_eq_of_branch`,
-  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.comap`,
-  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.update`,
-  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.foldl`: algebraic and structural latch combinators.
-* `Cslib.Crypto.Protocols.UC.execMachine_submitLatchRel_of_mem_support_runFrom`,
-  `Cslib.Crypto.Protocols.UC.isQueryBounded_exec`,
-  `Cslib.Crypto.Protocols.UC.isQueryBounded_exec_of_zero`: UC activation lifting and concrete call
-  budgets.
+* `Cslib.Crypto.Protocols.UC.eval_exec_submitLatchAudit_eq`: exact execution-distribution
+  faithfulness of `submitLatchAudit` to the underlying `IdealFunctionality`.
 * `Cslib.Crypto.Protocols.UC.submitLatchOutcome_succWithin`,
   `Cslib.Crypto.Protocols.UC.submitLatchStep_succWithin`,
   `Cslib.Crypto.Protocols.UC.fbc_submitLatchOutcome_succWithin`,
   `Cslib.Crypto.Protocols.UC.fbc_submitLatchStep_succWithin`: `0`-error concrete `Game.SuccWithin`
-  latch guarantees.
-* `Cslib.Crypto.Protocols.UC.Computational.execReplyBoundedOn_fbc_bool`,
-  `Cslib.Crypto.Protocols.UC.Computational.submitLatch_withinEnvControlTime_eq`,
-  `Cslib.Crypto.Protocols.UC.Computational.fbc_submitLatch_withinRuntime`: concrete runtime
-  bridges for `SubmitLatchRel` and `fbc`.
+  outcome and per-step transition safety guarantees.
+* `Cslib.Crypto.Protocols.UC.Computational.execReplyBoundedOn_fbc_bool`: concrete `max 3 rcCtl`
+  `ExecReplyBoundedOn` bound for Boolean `fbc`.
 * `Cslib.Crypto.Protocols.UC.not_corruptSubmit_outcome_succWithin_lt`,
   `Cslib.Crypto.Protocols.UC.not_preemptLatch_outcome_succWithin_lt`,
   `Cslib.Crypto.Protocols.UC.not_overwriteSubmit_step_succWithin_lt`: `< 1` sharpness separations
-  refuting weakened honesty, pre-emption, and overwrite variants under `ucWithinCalls`.
+  refuting weakened honesty, pre-emption (missing prior submission), and write-once `submitted`
+  overwrite variants under `ucWithinCalls`.
 
 ## References
 
@@ -104,81 +98,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-/-! ### 1. Monotonicity and composition helpers for `SubmitLatchRel` -/
-
-namespace SubmitLatchRel
-
-/-- If `s₁` is honest, unlatched (`outcome s₁ = none`), and has recorded `submitted s₁ = some m`,
-then any `SubmitLatchRel`-reachable state `s₂` with `outcome s₂ = some v` preserves
-`submitted s₂ = some m` and latches `v = some m`. -/
-theorem honest_outcome_eq_of_submitted {S M : Type} {honest : S → Prop} {submitted : S → Option M}
-    {outcome : S → Option (Option M)} {s₁ s₂ : S} {m : M} {v : Option M}
-    (hrel : SubmitLatchRel honest submitted outcome s₁ s₂) (hhon : honest s₁)
-    (hnone : outcome s₁ = none) (hsub : submitted s₁ = some m) (hv : outcome s₂ = some v) :
-    submitted s₂ = some m ∧ v = some m := by
-  have hsub₂ := hrel.submitted_mono m hsub
-  obtain ⟨m', hm', rfl⟩ := hrel.honest_outcome_of_none hhon hnone hv
-  rw [hsub₂] at hm'
-  exact ⟨hsub₂, congrArg some (Option.some.inj hm'.symm)⟩
-
-/-- Once `outcome s₁ = some v`, any two states `s₂` and `s₃` reachable from `s₁` via
-`SubmitLatchRel` agree on `outcome`. -/
-theorem outcome_eq_of_branch {S M : Type} {honest : S → Prop} {submitted : S → Option M}
-    {outcome : S → Option (Option M)} {s₁ s₂ s₃ : S} {v : Option M}
-    (hout : outcome s₁ = some v)
-    (h₁₂ : SubmitLatchRel honest submitted outcome s₁ s₂)
-    (h₁₃ : SubmitLatchRel honest submitted outcome s₁ s₃) :
-    outcome s₂ = outcome s₃ :=
-  (h₁₂.outcome_mono v hout).trans (h₁₃.outcome_mono v hout).symm
-
-/-- Contravariant pullback of `SubmitLatchRel` along a state projection `f : T → S`. -/
-theorem comap {S T M : Type} {honest : S → Prop} {submitted : S → Option M}
-    {outcome : S → Option (Option M)} (f : T → S) {t₁ t₂ : T}
-    (h : SubmitLatchRel honest submitted outcome (f t₁) (f t₂)) :
-    SubmitLatchRel (fun t => honest (f t)) (fun t => submitted (f t))
-      (fun t => outcome (f t)) t₁ t₂ :=
-  ⟨h.honest_iff, h.submitted_mono, h.outcome_mono, h.honest_outcome⟩
-
-/-- Pointwise `Function.update` preserves an indexed family of `SubmitLatchRel` invariants. -/
-theorem update {ι S M : Type} [DecidableEq ι] {honest : S → Prop}
-    {submitted : S → Option M} {outcome : S → Option (Option M)} (f : ι → S) (i : ι) {s' : S}
-    (h : SubmitLatchRel honest submitted outcome (f i) s') :
-    ∀ j, SubmitLatchRel honest submitted outcome (f j) (Function.update f i s' j) := by
-  intro j
-  by_cases hj : j = i
-  · subst hj; simpa [Function.update_self] using h
-  · simp [Function.update_of_ne hj, SubmitLatchRel.refl]
-
-/-- Folding a list of `SubmitLatchRel`-preserving transitions preserves `SubmitLatchRel`. -/
-theorem foldl {α S M : Type} {honest : S → Prop} {submitted : S → Option M}
-    {outcome : S → Option (Option M)} (step : α → S → S)
-    (hstep : ∀ a s, SubmitLatchRel honest submitted outcome s (step a s))
-    (as : List α) (s : S) :
-    SubmitLatchRel honest submitted outcome s (as.foldl (fun acc a => step a acc) s) := by
-  induction as generalizing s with
-  | nil => exact SubmitLatchRel.refl _ _ _ _
-  | cons a as ih => exact (hstep a s).trans (ih (step a s))
-
-end SubmitLatchRel
-
-/-! ### 2. UC activation lifting and concrete call-budget bounds -/
-
-/-- Lifts single-activation `SubmitLatchRel` preservation of a protocol machine `P` through
-`corruptRouter C P` and any multi-step `runFrom` execution. -/
-theorem corruptRouter_submitLatchRel_of_mem_support_runFrom
-    {n : ℕ} {In Out NetQ NetR M α : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (honest : P.State → Prop) (submitted : P.State → Option M)
-    (outcome : P.State → Option (Option M))
-    (hsingle : ∀ q s r, r ∈ (Machine.closeEval ((P.handle q).run s)).support →
-      SubmitLatchRel honest submitted outcome s r.2)
-    (prog : ProbOracleComp
-      (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) α)
-    (s : P.State) {x : α × P.State}
-    (hx : x ∈ (Machine.closeEval ((corruptRouter C P).runFrom prog s)).support) :
-    SubmitLatchRel honest submitted outcome s x.2 :=
-  corruptRouter_invariant_of_mem_support_runFrom C P (SubmitLatchRel honest submitted outcome)
-    (SubmitLatchRel.refl _ _ _) (fun hab hbc => hab.trans hbc) hsingle prog s hx
+/-! ### 1. Computable latch monitors, per-step audit wrapper, and `0`-error `Game.SuccWithin` -/
 
 /-- Lifts single-activation `SubmitLatchRel` preservation of `π κ C` through `execMachine π A κ C`
 and any multi-step `runFrom` execution, for every adversary `A`. -/
@@ -196,54 +116,6 @@ theorem execMachine_submitLatchRel_of_mem_support_runFrom
     SubmitLatchRel honest submitted outcome st₀.2 st₁.2 :=
   execMachine_invariant_of_mem_support_runFrom π A κ C (SubmitLatchRel honest submitted outcome)
     (SubmitLatchRel.refl _ _ _) (fun hab hbc => hab.trans hbc) hsingle prog st₀ hx
-
-/-- If `st₀.2` is honest and unlatched (`outcome st₀.2 = none`) and every activation of `π κ C`
-preserves `SubmitLatchRel`, then every reachable state `st₁.2` preserves `honest` and ensures any
-latched outcome equals `some m` for `submitted st₁.2 = some m`. -/
-theorem execMachine_submitLatchRel_honest_outcome
-    {n : ℕ} {In Out NetQ NetR AdvQ AdvR M α : Type}
-    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n))
-    (honest : (π κ C).State → Prop) (submitted : (π κ C).State → Option M)
-    (outcome : (π κ C).State → Option (Option M))
-    (hsingle : ∀ q s r, r ∈ (Machine.closeEval (((π κ C).handle q).run s)).support →
-      SubmitLatchRel honest submitted outcome s r.2)
-    (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
-    (st₀ : (execMachine π A κ C).State)
-    (hhon : honest st₀.2) (hnone : outcome st₀.2 = none)
-    {a : α} {st₁ : (execMachine π A κ C).State}
-    (hx : (a, st₁) ∈ (Machine.closeEval ((execMachine π A κ C).runFrom prog st₀)).support) :
-    honest st₁.2 ∧ ∀ v, outcome st₁.2 = some v → ∃ m, submitted st₁.2 = some m ∧ v = some m := by
-  have hrel := execMachine_submitLatchRel_of_mem_support_runFrom
-    π A κ C honest submitted outcome hsingle prog st₀ hx
-  exact ⟨hrel.honest_iff.mpr hhon, fun v hv => hrel.honest_outcome_of_none hhon hnone hv⟩
-
-/-- Concrete total-call budget for `exec π A C Z κ z` under `ucWithinCalls κ qZ`, built on the
-tight per-activation bound `max (qπ + qA) (qA * max 1 qπ)` from `isBounded_execMachine`. -/
-theorem isQueryBounded_exec {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
-    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR}
-    {κ qπ qA qZ : ℕ} {z : List Bool}
-    (hπ : (π κ C).IsBounded qπ) (hA : (A κ C).IsBounded qA)
-    (hZ : ucWithinCalls κ qZ ⟨C, Z, z⟩) :
-    let t := max (qπ + qA) (qA * max 1 qπ)
-    (exec π A C Z κ z).IsQueryBounded (t + qZ * (t + 1)) := by
-  dsimp only [ucWithinCalls] at hZ
-  exact Machine.isQueryBounded_closeProgram
-    (Machine.isQueryBounded_link (isBounded_execMachine hπ hA) hZ)
-
-/-- Specialization of `isQueryBounded_exec` for `0`-call ideal functionalities (`qπ = 0`): total
-calls are bounded by `qA + qZ * (qA + 1)`. -/
-theorem isQueryBounded_exec_of_zero {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
-    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR}
-    {κ qA qZ : ℕ} {z : List Bool}
-    (hπ : (π κ C).IsBounded 0) (hA : (A κ C).IsBounded qA)
-    (hZ : ucWithinCalls κ qZ ⟨C, Z, z⟩) :
-    (exec π A C Z κ z).IsQueryBounded (qA + qZ * (qA + 1)) :=
-  (isQueryBounded_exec hπ hA hZ).mono (by simp)
-
-/-! ### 3. Computable latch monitors, games, and `0`-error `Game.SuccWithin` -/
 
 /-- Decidable monitor flagging `true` iff `honest s = true` and `outcome s = some v` does not
 equal `some m` for the recorded `submitted s = some m`. -/
@@ -264,23 +136,8 @@ theorem latchOutcomeViolation_eq_false_iff {S M : Type} [DecidableEq M]
     latchOutcomeViolation honest submitted outcome s = false ↔
       (honest s = true → ∀ v, outcome s = some v → ∃ m, submitted s = some m ∧ v = some m) := by
   dsimp only [latchOutcomeViolation]
-  cases ho : outcome s <;> cases hh : honest s <;> cases hs : submitted s
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · case some.true.some v m =>
-    simp only [ne_eq, decide_not, Bool.true_and, Option.some.injEq, exists_eq_left',
-      forall_eq', forall_const]
-    cases v with
-    | none => simp
-    | some m' =>
-      by_cases hm : m' = m
-      · subst hm; simp
-      · simp [hm]
+  rcases ho : outcome s with _ | (_ | m') <;> cases hh : honest s <;> cases hs : submitted s <;>
+    simp
 
 /-- Decidable step monitor checking `honest` invariance, write-once `submitted` and `outcome`,
 and honest outcome safety when transitioning from an unlatched `s₁` (`outcome s₁ = none`) to `s₂`.
@@ -333,6 +190,49 @@ theorem latchStepViolation_eq_false_of_rel {S M : Type} [DecidableEq M]
   rw [hhon, hsub, hout, hpost]
   simp
 
+/-- Ghost-instrumented wrapper around `F` carrying a sticky `Bool` flag that becomes `true` as soon
+as any single `onInput` or `onBackdoor` activation `(s, s')` triggers
+`latchStepViolation honest submitted outcome s s'`. All replies and underlying `F.State` transitions
+are forwarded unchanged (see `eval_exec_submitLatchAudit_eq`). -/
+@[expose] def submitLatchAudit
+    {n : ℕ} {In Out BackQ BackR M : Type} [DecidableEq M]
+    (F : IdealFunctionality n In Out BackQ BackR)
+    (honest : F.State → Bool) (submitted : F.State → Option M)
+    (outcome : F.State → Option (Option M)) :
+    IdealFunctionality n In Out BackQ BackR where
+  State := F.State × Bool
+  init κ C := (fun s => (s, false)) <$> F.init κ C
+  onInput i x := fun ⟨s, bad⟩ =>
+    (fun r => (r.1, (r.2, bad || latchStepViolation honest submitted outcome s r.2))) <$>
+      (F.onInput i x).run s
+  onBackdoor q := fun ⟨s, bad⟩ =>
+    (fun r => (r.1, (r.2, bad || latchStepViolation honest submitted outcome s r.2))) <$>
+      (F.onBackdoor q).run s
+
+/-- **Faithfulness of `submitLatchAudit` to `F`:** executing `submitLatchAudit` yields the exact
+same output distribution as executing `F` directly for every adversary `A`, corruption set `C`,
+environment `Z`, security parameter `κ`, and auxiliary input `z`. -/
+theorem eval_exec_submitLatchAudit_eq
+    {n : ℕ} {In Out BackQ BackR M AdvQ AdvR : Type} [DecidableEq M]
+    (F : IdealFunctionality n In Out BackQ BackR)
+    (honest : F.State → Bool) (submitted : F.State → Option M)
+    (outcome : F.State → Option (Option M))
+    (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (exec (submitLatchAudit F honest submitted outcome).toProtocol A C Z κ z).eval =
+      (exec F.toProtocol A C Z κ z).eval := by
+  refine eval_exec_eq_of_protocol_represent
+    (submitLatchAudit F honest submitted outcome).toProtocol F.toProtocol A C Z κ z Prod.fst
+    ?_ (fun q ⟨s, bad⟩ => ?_)
+  · simp only [IdealFunctionality.toProtocol, submitLatchAudit, ProbComp.eval_map, PMF.map_comp,
+      Function.comp_def]
+    exact PMF.map_id _
+  · rcases q with ⟨i, x⟩ | bq <;>
+    · simp only [IdealFunctionality.toProtocol, submitLatchAudit, StateT.run,
+        Machine.closeEval_sample, ProbComp.eval_map, PMF.map_comp, Prod.map, Function.comp_def,
+        _root_.id]
+      exact PMF.map_id _
+
 /-- Concrete UC `Game` executing `F` with adversary `A` and test `test`, returning
 `latchOutcomeViolation honest submitted outcome` on the final state. -/
 @[expose] noncomputable def submitLatchOutcomeGame
@@ -347,8 +247,9 @@ theorem latchStepViolation_eq_false_of_rel {S M : Type} [DecidableEq M]
       (fun (_, (_, st₁)) => latchOutcomeViolation honest submitted outcome st₁) <$>
         (execMachine F.toProtocol A κ test.corrupted).runFrom (test.env κ test.aux) st₀)).eval
 
-/-- Concrete UC `Game` executing `F` with adversary `A` and test `test`, returning
-`latchStepViolation honest submitted outcome` between initial and final state. -/
+/-- Concrete UC `Game` executing the per-step ghost monitor `submitLatchAudit` around `F` with
+adversary `A` and test `test`, returning `true` iff some intermediate `onInput` or `onBackdoor`
+activation along the execution triggered `latchStepViolation honest submitted outcome`. -/
 @[expose] noncomputable def submitLatchStepGame
     {n : ℕ} {In Out BackQ BackR M AdvQ AdvR : Type} [DecidableEq M]
     (F : IdealFunctionality n In Out BackQ BackR)
@@ -356,10 +257,11 @@ theorem latchStepViolation_eq_false_of_rel {S M : Type} [DecidableEq M]
     (outcome : F.State → Option (Option M))
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
     (test : UCTest n In Out AdvQ AdvR) (κ : ℕ) : Game :=
+  let FA := submitLatchAudit F honest submitted outcome
   (Machine.closeProgram
-    (ProbOracleComp.sample (execMachine F.toProtocol A κ test.corrupted).init >>= fun st₀ =>
-      (fun (_, (_, st₁)) => latchStepViolation honest submitted outcome st₀.2 st₁) <$>
-        (execMachine F.toProtocol A κ test.corrupted).runFrom (test.env κ test.aux) st₀)).eval
+    (ProbOracleComp.sample (execMachine FA.toProtocol A κ test.corrupted).init >>= fun st₀ =>
+      (fun (_, (_, st₁)) => st₁.2) <$>
+        (execMachine FA.toProtocol A κ test.corrupted).runFrom (test.env κ test.aux) st₀)).eval
 
 private theorem submitLatchGame_eq_pure_false_of_forall
     {n : ℕ} {In Out BackQ BackR AdvQ AdvR : Type}
@@ -432,8 +334,8 @@ theorem submitLatchOutcome_succWithin
     (submitLatchOutcomeGame_eq_pure_false F honest submitted outcome A test κ
       (hInit κ test.corrupted) (hStep κ test.corrupted))).le
 
-/-- Exact `PMF.pure false` evaluation for `submitLatchStepGame` whenever every activation of `F`
-preserves `SubmitLatchRel` at `(κ, test.corrupted)`. -/
+/-- Exact `PMF.pure false` evaluation for the per-step `submitLatchStepGame` whenever every
+activation of `F` preserves `SubmitLatchRel` at `(κ, test.corrupted)`. -/
 theorem submitLatchStepGame_eq_pure_false
     {n : ℕ} {In Out BackQ BackR M AdvQ AdvR : Type} [DecidableEq M]
     (F : IdealFunctionality n In Out BackQ BackR)
@@ -444,14 +346,41 @@ theorem submitLatchStepGame_eq_pure_false
     (hStep : ∀ q s r,
       r ∈ (Machine.closeEval (((F.toProtocol κ test.corrupted).handle q).run s)).support →
       SubmitLatchRel (fun st => honest st = true) submitted outcome s r.2) :
-    submitLatchStepGame F honest submitted outcome A test κ = PMF.pure false :=
-  submitLatchGame_eq_pure_false_of_forall F A test κ
-    (latchStepViolation honest submitted outcome) fun st₀ _ _ _ hrun =>
-      latchStepViolation_eq_false_of_rel (execMachine_submitLatchRel_of_mem_support_runFrom
-        F.toProtocol A κ test.corrupted (fun st => honest st = true) submitted outcome
-        hStep (test.env κ test.aux) st₀ hrun)
+    submitLatchStepGame F honest submitted outcome A test κ = PMF.pure false := by
+  let FA := submitLatchAudit F honest submitted outcome
+  refine submitLatchGame_eq_pure_false_of_forall FA A test κ (fun _ s₁ => s₁.2) ?_
+  intro st₀ hst₀ a st₁ hrun
+  have hinit : st₀.2.2 = false := by
+    let t₀ : F.State × Bool := st₀.2
+    have h₀ : t₀ ∈ ((fun s => (s, false)) <$> F.init κ test.corrupted).eval.support :=
+      (mem_support_execMachine_init hst₀).2
+    rw [ProbComp.eval_map, PMF.mem_support_map_iff] at h₀
+    obtain ⟨_, _, hs₀⟩ := h₀
+    exact (congrArg Prod.snd hs₀).symm
+  refine execMachine_invariant_of_mem_support_runFrom FA.toProtocol A κ test.corrupted
+    (fun s₁ s₂ => s₁.2 = false → s₂.2 = false) (fun _ h => h) (fun hab hbc h => hbc (hab h))
+    (fun q ⟨s, bad⟩ r hr hbad => ?_) (test.env κ test.aux) st₀ hrun hinit
+  have hstep_map {β : Type} (c : ProbComp (β × F.State)) (r' : β × (F.State × Bool))
+      (hm : r' ∈ (Machine.closeEval (ProbOracleComp.sample
+        ((fun p : β × F.State =>
+          (p.1, (p.2, bad || latchStepViolation honest submitted outcome s p.2))) <$> c))).support)
+      (hc : ∀ p ∈ c.eval.support,
+        SubmitLatchRel (fun st => honest st = true) submitted outcome s p.2) :
+      r'.2.2 = false := by
+    rw [Machine.closeEval_sample, ProbComp.eval_map, PMF.mem_support_map_iff] at hm
+    obtain ⟨p, hp, rfl⟩ := hm
+    simp [show bad = false from hbad, latchStepViolation_eq_false_of_rel (hc p hp)]
+  rcases q with ⟨i, x⟩ | bq
+  · exact hstep_map ((F.onInput i x).run s) r hr fun p hp =>
+      hStep (.inl (i, x)) s p (by
+        change p ∈ (Machine.closeEval (ProbOracleComp.sample _)).support
+        rwa [Machine.closeEval_sample])
+  · exact hstep_map ((F.onBackdoor bq).run s) r hr fun p hp =>
+      hStep (.inr bq) s p (by
+        change p ∈ (Machine.closeEval (ProbOracleComp.sample _)).support
+        rwa [Machine.closeEval_sample])
 
-/-- Unconditional `0`-error concrete `Game.SuccWithin` transition safety for any
+/-- Unconditional `0`-error concrete `Game.SuccWithin` per-step transition safety for any
 `SubmitLatchRel`-preserving ideal functionality `F`. -/
 theorem submitLatchStep_succWithin
     {n : ℕ} {In Out BackQ BackR M AdvQ AdvR : Type} {Resource : Type*} [DecidableEq M]
@@ -468,10 +397,7 @@ theorem submitLatchStep_succWithin
     (submitLatchStepGame_eq_pure_false F honest submitted outcome A test κ
       (hStep κ test.corrupted))).le
 
-/-! ### 4. Instantiation on `fbc` (`BroadcastStepRel`) -/
-
-private theorem bool_not_eq_true_iff (b : Bool) : (!b = true) ↔ (b = false) := by
-  cases b <;> simp
+/-! ### 2. Instantiation on `fbc` (`BroadcastStepRel`) -/
 
 private theorem fbc_handle_submitLatchRel {n : ℕ} {M : Type} (sender : Fin n) (κ : ℕ)
     (C : Finset (Fin n)) (q : (Fin n × BroadcastInput M) ⊕ BroadcastBackQ n M)
@@ -493,42 +419,9 @@ private theorem fbc_handle_submitLatchRel {n : ℕ} {M : Type} (sender : Fin n) 
       rw [ProbOracleComp.sample_pure, Machine.mem_support_closeEval_pure] at hr
       subst hr
       exact broadcastStepRel_onBackdoor bq s
-  exact ⟨(bool_not_eq_true_iff r.2.senderCorrupt).trans
-      (hrel.honest_iff.trans (bool_not_eq_true_iff s.senderCorrupt).symm),
+  exact ⟨by rw [Bool.not_eq_true', Bool.not_eq_true']; exact hrel.honest_iff,
     hrel.submitted_mono, hrel.outcome_mono,
-    fun h => hrel.honest_outcome ((bool_not_eq_true_iff s.senderCorrupt).mp h)⟩
-
-/-- Multi-step execution of `fbc n sender M` with any adversary `A`, corruption set `C`, and
-program `prog` preserves `BroadcastStepRel` on every reachable state. -/
-theorem execMachine_fbc_submitLatchRel {n : ℕ} {M AdvQ AdvR α : Type} (sender : Fin n)
-    (A : ExecAdversary n (BroadcastInput M) (BroadcastOutput M)
-      (BroadcastBackQ n M) (BroadcastBackR n M) AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n))
-    (prog : ProbOracleComp (execSpec n (BroadcastInput M) (BroadcastOutput M) AdvQ AdvR) α)
-    (st₀ : (execMachine (fbc n sender M).toProtocol A κ C).State)
-    {a : α} {st₁ : (execMachine (fbc n sender M).toProtocol A κ C).State}
-    (hx : (a, st₁) ∈ (Machine.closeEval
-      ((execMachine (fbc n sender M).toProtocol A κ C).runFrom prog st₀)).support) :
-    BroadcastStepRel st₀.2 st₁.2 := by
-  have hrel := execMachine_submitLatchRel_of_mem_support_runFrom (fbc n sender M).toProtocol A κ C
-    (fun st => !st.senderCorrupt = true) BroadcastState.submitted BroadcastState.outcome
-    (fbc_handle_submitLatchRel sender κ C) prog st₀ hx
-  exact ⟨(bool_not_eq_true_iff st₁.2.senderCorrupt).symm.trans
-      (hrel.honest_iff.trans (bool_not_eq_true_iff st₀.2.senderCorrupt)),
-    hrel.submitted_mono, hrel.outcome_mono,
-    fun h => hrel.honest_outcome ((bool_not_eq_true_iff st₀.2.senderCorrupt).mpr h)⟩
-
-/-- Concrete call-budget bound for `execMachine (fbc n sender M).toProtocol A κ C`: every
-activation of `fbc` makes `0` calls (`fbc_polyBounded`), so `execMachine` inherits the exact
-per-activation call budget `qA` of `A κ C`. -/
-theorem fbc_execMachine_isBounded {n : ℕ} {M AdvQ AdvR : Type} (sender : Fin n)
-    (A : ExecAdversary n (BroadcastInput M) (BroadcastOutput M)
-      (BroadcastBackQ n M) (BroadcastBackR n M) AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n)) {qA : ℕ} (hA : (A κ C).IsBounded qA) :
-    (execMachine (fbc n sender M).toProtocol A κ C).IsBounded qA := by
-  have hfbc : ((fbc n sender M).toProtocol κ C).IsBounded 0 := by
-    simpa only [Polynomial.eval_zero] using fbc_polyBounded n sender M κ C
-  simpa using isBounded_execMachine hfbc hA
+    fun h => hrel.honest_outcome (by rwa [Bool.not_eq_true'] at h)⟩
 
 /-- `fbc` never triggers `latchOutcomeViolation` (`PMF.pure false`) for any adversary `A` and
 test `test`. -/
@@ -588,7 +481,7 @@ theorem fbc_submitLatchStep_succWithin {n : ℕ} {M AdvQ AdvR : Type} {Resource 
   fun _ _ _ _ => (Game.succProbability_eq_zero_iff.mpr
     (fbc_submitLatchStepGame_eq_pure_false sender A _ _)).le
 
-/-! ### 5. Finite-control PTM runtime bounds for `SubmitLatchRel` and `fbc` -/
+/-! ### 3. Boolean `fbc` `WordPort` adapters and `ExecReplyBoundedOn` bound -/
 
 open Turing.MultiTapeTM
 
@@ -643,72 +536,9 @@ theorem execReplyBoundedOn_fbc_bool {n : ℕ} [NeZero n] {AdvQ AdvR : Type}
   · change (control.reply r).length ≤ max 3 rcCtl
     exact (hCtl r).trans (le_max_right 3 rcCtl)
 
-/-- Uniform finite-control runtime bridge for any `IdealFunctionality F` preserving
-`SubmitLatchRel`: from `WithinEnvControlTime party control κ replyCap auxLen b Z` with
-`rc ≤ replyCap` and `ExecReplyBoundedOn`, extract a `(2 * b.steps)`-call-bounded environment
-`Z'` (`ucWithinCalls κ (2 * b.steps)`) with exact `exec` equality whose `submitLatchOutcomeGame`
-still evaluates to `PMF.pure false`. -/
-theorem submitLatch_withinEnvControlTime_eq
-    {n : ℕ} {In Out BackQ BackR M AdvQ AdvR : Type} [DecidableEq M]
-    {party : WordPort (Fin n × In) (Option Out)} {control : WordPort AdvQ AdvR}
-    {κ replyCap auxLen rc : ℕ} {b : StageControlBudget}
-    {Z : Environment n In Out AdvQ AdvR}
-    (F : IdealFunctionality n In Out BackQ BackR)
-    (honest : F.State → Bool) (submitted : F.State → Option M)
-    (outcome : F.State → Option (Option M))
-    (hInit : ∀ C' s₀, s₀ ∈ (F.init κ C').eval.support → outcome s₀ = none)
-    (hStep : ∀ C' q s r,
-      r ∈ (Machine.closeEval (((F.toProtocol κ C').handle q).run s)).support →
-      SubmitLatchRel (fun st => honest st = true) submitted outcome s r.2)
-    (hZ : WithinEnvControlTime party control κ replyCap auxLen b Z) (hrc : rc ≤ replyCap) :
-    ∃ Z' : Environment n In Out AdvQ AdvR,
-      (∀ C' z', ucWithinCalls κ (2 * b.steps) ⟨C', Z', z'⟩) ∧
-      (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.steps) ∧
-      ∀ (C : Finset (Fin n)) (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
-        (z : List Bool),
-        z.length ≤ auxLen →
-        ExecReplyBoundedOn party control F.toProtocol A κ C rc →
-        (exec F.toProtocol A C Z κ z).eval = (exec F.toProtocol A C Z' κ z).eval ∧
-          submitLatchOutcomeGame F honest submitted outcome A ⟨C, Z', z⟩ κ = PMF.pure false := by
-  obtain ⟨Z', hCalls, hExt, hEq⟩ := exists_ucWithinCalls_equiv_of_withinEnvControlTime hZ hrc
-  refine ⟨Z', hCalls, hExt, fun C A z hz hbd => ⟨hEq C F.toProtocol A z hz hbd, ?_⟩⟩
-  exact submitLatchOutcomeGame_eq_pure_false F honest submitted outcome A ⟨C, Z', z⟩ κ
-    (hInit C) (hStep C)
-
-/-- Concrete `WithinRuntime` latch security and `exec` equivalence for `fbc n sender Bool`
-against finite-control multi-tape PTM environments halting in `b.env.steps` steps. -/
-theorem fbc_submitLatch_withinRuntime
-    {n : ℕ} [NeZero n] {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR} {rcCtl : ℕ}
-    (hCtl : ∀ r : AdvR, (control.reply r).length ≤ rcCtl)
-    {κ : ℕ} {b : RuntimeBudget}
-    {Z : Environment n (BroadcastInput Bool) (BroadcastOutput Bool) AdvQ AdvR}
-    {draw : Sampler}
-    (hRun : WithinRuntime (broadcastBoolPartyPort n) control κ b Z draw)
-    (hrc : max 3 rcCtl ≤ b.replyCap) (sender : Fin n) :
-    ∃ Z' : Environment n (BroadcastInput Bool) (BroadcastOutput Bool) AdvQ AdvR,
-      (∀ C' z', ucWithinCalls κ (2 * b.env.steps) ⟨C', Z', z'⟩) ∧
-      ∀ (C : Finset (Fin n))
-        (A : ExecAdversary n (BroadcastInput Bool) (BroadcastOutput Bool)
-          (BroadcastBackQ n Bool) (BroadcastBackR n Bool) AdvQ AdvR)
-        (z : List Bool),
-        z ∈ (draw κ).eval.support →
-        (exec (fbc n sender Bool).toProtocol A C Z κ z).eval =
-          (exec (fbc n sender Bool).toProtocol A C Z' κ z).eval ∧
-          submitLatchOutcomeGame (fbc n sender Bool) (fun st => !st.senderCorrupt)
-            BroadcastState.submitted BroadcastState.outcome A ⟨C, Z', z⟩ κ = PMF.pure false ∧
-          submitLatchOutcomeGame (fbc n sender Bool) (fun st => !st.senderCorrupt)
-            BroadcastState.submitted BroadcastState.outcome A ⟨C, Z, z⟩ κ = PMF.pure false := by
-  obtain ⟨Z', hCalls, _, hEq⟩ := exists_ucWithinCalls_equiv_of_withinEnvControlTime hRun.1 hrc
-  refine ⟨Z', hCalls, fun C A z hz => ?_⟩
-  have hzLen : z.length ≤ b.auxLen := hRun.2.2 z hz
-  refine ⟨hEq C (fbc n sender Bool).toProtocol A z hzLen
-      (execReplyBoundedOn_fbc_bool hCtl sender A κ C),
-    fbc_submitLatchOutcomeGame_eq_pure_false sender A ⟨C, Z', z⟩ κ,
-    fbc_submitLatchOutcomeGame_eq_pure_false sender A ⟨C, Z, z⟩ κ⟩
-
 end Computational
 
-/-! ### 6. Concrete sharpness and separation witnesses -/
+/-! ### 4. Concrete sharpness and separation witnesses -/
 
 private theorem submitLatchGame_dummyAdversary
     {n : ℕ} {In Out BackQ BackR : Type}
@@ -811,8 +641,9 @@ theorem not_corruptSubmit_outcome_succWithin_lt (κ : ℕ) {ε : ℕ → ℕ →
     IdealFunctionality.toProtocol, fbc, BroadcastState.onBackdoor, StateT.run,
     latchOutcomeViolation, Finset.mem_singleton, Option.isNone_none]
 
-/-- Pre-emptive faulty broadcast functionality whose `.finalize` backdoor can latch
-`outcome := some none` even when `submitted = none` and `sender ∉ C`. -/
+/-- Pre-emptive faulty broadcast functionality that preserves `!s.senderCorrupt ∧ s.outcome.isNone`
+but drops the prior-submission precondition (`s.submitted = some m`) on `.finalize`, latching
+`outcome := some s.submitted` (hence `some none` when `s.submitted = none` and `sender ∉ C`). -/
 @[expose] def preemptLatchF (n : ℕ) (sender : Fin n) (M : Type) :
     IdealFunctionality n (BroadcastInput M) (BroadcastOutput M)
       (BroadcastBackQ n M) (BroadcastBackR n M) :=
@@ -820,7 +651,9 @@ theorem not_corruptSubmit_outcome_succWithin_lt (κ : ℕ) {ε : ℕ → ℕ →
     onBackdoor := fun q s =>
       match q with
       | .finalize =>
-        if s.outcome.isNone then pure (.ack, { s with outcome := some none }) else pure (.ack, s)
+        if !s.senderCorrupt ∧ s.outcome.isNone then
+          pure (.ack, { s with outcome := some s.submitted })
+        else pure (.ack, s)
       | _ => pure (s.onBackdoor q) }
 
 /-- A single `.finalize` step on `preemptLatchF` from the honest initial state violates
@@ -865,10 +698,11 @@ theorem not_preemptLatch_outcome_succWithin_lt (κ : ℕ) {ε : ℕ → ℕ → 
     preemptLatchAttackEnv []).trans ?_
   uc_norm [preemptLatchAttackEnv, queryAdv, corruptRouter, routeNet,
     IdealFunctionality.toProtocol, preemptLatchF, fbc, StateT.run,
-    latchOutcomeViolation, Option.isNone_none, ↓reduceIte, ProbComp.eval_pure]
+    latchOutcomeViolation, Option.isNone_none, Bool.not_false, and_self, ↓reduceIte,
+    ProbComp.eval_pure]
 
-/-- Overwriting faulty broadcast functionality that drops both the write-once
-`submitted.isNone` guard and the `outcome.isNone` guard on honest `.broadcast`. -/
+/-- Overwriting faulty broadcast functionality that preserves `s.outcome.isNone` and drops only the
+write-once `s.submitted.isNone` guard on `.broadcast`. -/
 @[expose] def overwriteSubmitF (n : ℕ) (sender : Fin n) (M : Type) :
     IdealFunctionality n (BroadcastInput M) (BroadcastOutput M)
       (BroadcastBackQ n M) (BroadcastBackR n M) :=
@@ -876,7 +710,7 @@ theorem not_preemptLatch_outcome_succWithin_lt (κ : ℕ) {ε : ℕ → ℕ → 
     onInput := fun i x s =>
       match x with
       | .broadcast m =>
-        if i = sender then pure (none, { s with submitted := some m })
+        if i = sender ∧ s.outcome.isNone then pure (none, { s with submitted := some m })
         else pure (none, s)
       | .poll => pure (s.onInput sender i .poll) }
 
@@ -891,44 +725,43 @@ theorem overwriteStep_not_submitLatchRel :
   have := hrel.submitted_mono true rfl
   simp [s₂] at this
 
-/-- `3`-query honest-sender environment submitting `true`, finalizing, then overwriting
-`submitted` with `false`. -/
+/-- `2`-query honest-sender environment submitting `true` and then overwriting `submitted` with
+`false` while `outcome` remains `none`. -/
 @[expose] def overwriteLatchAttackEnv :
     Environment 1 (BroadcastInput Bool) (BroadcastOutput Bool)
       (RoutedNetQ 1 (BroadcastInput Bool) (BroadcastBackQ 1 Bool))
       (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 1 Bool)) :=
   fun _ _ => do
     let _ ← queryParty 0 (.broadcast true)
-    let _ ← queryAdv (Sum.inr .finalize)
     let _ ← queryParty 0 (.broadcast false)
     return false
 
-/-- `overwriteLatchAttackEnv` makes at most `3` calls (`ucWithinCalls κ 3`). -/
+/-- `overwriteLatchAttackEnv` makes at most `2` calls (`ucWithinCalls κ 2`). -/
 theorem overwriteLatchAttackEnv_ucWithinCalls (κ : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
-    ucWithinCalls κ 3 ⟨C, overwriteLatchAttackEnv, aux⟩ :=
+    ucWithinCalls κ 2 ⟨C, overwriteLatchAttackEnv, aux⟩ :=
   (OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+      OracleComp.IsCostBounded.pure _ 0
 
-/-- Against `overwriteSubmitF 1 0 Bool` at `C = ∅`, `overwriteLatchAttackEnv` wins
-`submitLatchStepGame` with probability `1`, refuting any `Game.SuccWithin` bound `< 1` at `3`
-calls under `ucWithinCalls`. -/
-theorem not_overwriteSubmit_step_succWithin_lt (κ : ℕ) {ε : ℕ → ℕ → ℝ≥0} (hε : ε κ 3 < 1) :
+/-- Against `overwriteSubmitF 1 0 Bool` at `C = ∅`, `overwriteLatchAttackEnv` triggers the
+`submitted_mono` branch of `latchStepViolation` on its second query and wins `submitLatchStepGame`
+with probability `1`, refuting any `Game.SuccWithin` bound `< 1` at `2` calls under
+`ucWithinCalls`. -/
+theorem not_overwriteSubmit_step_succWithin_lt (κ : ℕ) {ε : ℕ → ℕ → ℝ≥0} (hε : ε κ 2 < 1) :
     ¬ Game.SuccWithin
         (submitLatchStepGame (overwriteSubmitF 1 0 Bool) (fun st => !st.senderCorrupt)
           BroadcastState.submitted BroadcastState.outcome (dummyAdversary 1 _ _))
         ucWithinCalls ε := by
   refine not_succWithin_of_pure_true hε ⟨∅, overwriteLatchAttackEnv, []⟩
     (overwriteLatchAttackEnv_ucWithinCalls κ ∅ []) ?_
-  refine (submitLatchGame_dummyAdversary (overwriteSubmitF 1 0 Bool)
-    (latchStepViolation (fun st => !st.senderCorrupt)
+  refine (submitLatchGame_dummyAdversary
+    (submitLatchAudit (overwriteSubmitF 1 0 Bool) (fun st => !st.senderCorrupt)
       BroadcastState.submitted BroadcastState.outcome)
-    { senderCorrupt := false } ∅ κ (by simp [overwriteSubmitF, fbc])
-    overwriteLatchAttackEnv []).trans ?_
-  uc_norm [overwriteLatchAttackEnv, queryParty, queryAdv, corruptRouter, routeNet,
-    IdealFunctionality.toProtocol, overwriteSubmitF, fbc, BroadcastState.onBackdoor,
-    StateT.run, latchStepViolation, latchOutcomeViolation, Finset.notMem_empty,
-    Option.isNone_none, ↓reduceIte, ProbOracleComp.sample_pure, Machine.closeEval_pure]
+    (fun _ st₁ => st₁.2) ({ senderCorrupt := false }, false) ∅ κ
+    (by simp [submitLatchAudit, overwriteSubmitF, fbc]) overwriteLatchAttackEnv []).trans ?_
+  uc_norm [overwriteLatchAttackEnv, queryParty, corruptRouter, IdealFunctionality.toProtocol,
+    submitLatchAudit, overwriteSubmitF, fbc, StateT.run, latchStepViolation, latchOutcomeViolation,
+    Finset.notMem_empty, Option.isNone_none, and_self, ↓reduceIte, ProbComp.eval_pure,
+    ProbOracleComp.sample_pure, Machine.closeEval_pure]
 
 end Cslib.Crypto.Protocols.UC

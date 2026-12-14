@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatchConcrete
@@ -49,13 +50,13 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
    `exec_fotSenderChallenge_eq_fot` and `exec_fotReceiverChallenge_eq_fot` delegation witnesses,
    leaky-backdoor breaks, unrestricted-`choose` failure, `0 ∈ C` delivery failure, and
    wrong-branch falsification.
-7. Concrete monotonicity/composition helpers, execution call-budget lifting
-   (`isQueryBounded_exec_of_zero`, `fbc_execMachine_isBounded`), `0`-error outcome/step
-   `Game.SuccWithin` bounds, finite-control `WordPort` (`broadcastBoolPartyPort`) runtime bounds,
-   and `1`- and `3`-query `ucWithinCalls` sharpness separations
-   (`not_corruptSubmit_outcome_succWithin_lt`, `not_preemptLatch_outcome_succWithin_lt`,
-   `not_overwriteSubmit_step_succWithin_lt`) for `SubmitLatchRel`
-   (`CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatchConcrete.lean`).
+7. `SubmitLatchRel` combinators (`SubmitLatch.lean`), execution call-budget lifting
+   (`isQueryBounded_exec` in `ExecutionConcrete.lean`), per-step sticky audit faithfulness
+   (`eval_exec_submitLatchAudit_eq`), `0`-error outcome and per-step `Game.SuccWithin` bounds,
+   Boolean `fbc` `WordPort` (`broadcastBoolPartyPort`) reply bounds, and `1`- and `2`-query
+   `ucWithinCalls` sharpness separations (`not_corruptSubmit_outcome_succWithin_lt`,
+   `not_preemptLatch_outcome_succWithin_lt`, `not_overwriteSubmit_step_succWithin_lt`) in
+   `CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatchConcrete.lean`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCFunctionalities
@@ -1037,7 +1038,7 @@ example (κ : ℕ) :
 end CslibFrontierTests.Crypto.ConcreteUcBroadcast
 
 /-!
-## Concrete monotonicity, execution lifting, runtime bounds, and separations for `SubmitLatchRel`
+## Concrete monitors, reply bounds, and separations for `SubmitLatchRel`
 -/
 
 namespace CslibFrontierTests.Crypto.ConcreteUcSubmitLatch
@@ -1045,36 +1046,37 @@ namespace CslibFrontierTests.Crypto.ConcreteUcSubmitLatch
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
 open scoped NNReal
 
-/-- Monotonicity, pre-submitted outcome pinning, branching agreement, `comap`, `update`, and
-`foldl` combinators on `BroadcastState`. -/
+/-- Value-level checks for the `SubmitLatchRel` combinators (`honest_outcome_eq_of_submitted`,
+`outcome_eq_of_branch`, `comap`, `update`, and `foldl`) on `BroadcastState`. -/
 example :
     let s₀ : BroadcastState 2 Bool := { senderCorrupt := false }
     let s₁ := (s₀.onInput 0 0 (.broadcast true)).2
     let s₂ := (s₁.onBackdoor .finalize).2
     let s₃ := (s₂.onInput 0 1 .poll).2
-    let rel₀₁ : BroadcastStepRel s₀ s₁ := broadcastStepRel_onInput 0 0 (.broadcast true) s₀
-    let rel₁₂ : BroadcastStepRel s₁ s₂ := broadcastStepRel_onBackdoor .finalize s₁
-    let rel₂₃ : BroadcastStepRel s₂ s₃ := broadcastStepRel_onInput 0 1 .poll s₂
-    let rel₁₃ : BroadcastStepRel s₁ s₃ := rel₁₂.trans rel₂₃
+    let s₄ := (s₂.onBackdoor (.deliver 1)).2
     let arr : Fin 2 → BroadcastState 2 Bool := fun _ => s₀
     let step : BroadcastInput Bool → BroadcastState 2 Bool → BroadcastState 2 Bool :=
       fun x s => (s.onInput 0 0 x).2
-    let ffold := SubmitLatchRel.foldl step
-      (fun x s => broadcastStepRel_onInput 0 0 x s) [.poll] s₁
-    let hcomap := SubmitLatchRel.comap (Prod.fst : BroadcastState 2 Bool × Unit → _)
-      (t₁ := (s₁, ())) (t₂ := (s₃, ())) rel₁₃
-    (rel₁₂.honest_outcome_eq_of_submitted rfl rfl rfl (by rfl : s₂.outcome = some (some true)) =
-        ⟨rfl, rfl⟩) ∧
-      (SubmitLatchRel.outcome_eq_of_branch (by rfl : s₂.outcome = some (some true))
-        (SubmitLatchRel.refl _ _ _ s₂) rel₂₃ = rfl) ∧
-      (SubmitLatchRel.update arr 0 rel₀₁ 1 = SubmitLatchRel.refl _ _ _ s₀) ∧
-      (ffold.submitted_mono true (rfl : s₁.submitted = some true) = rfl) ∧
-      (hcomap.submitted_mono true (rfl : (s₁, ()).1.submitted = some true) = rfl) := by
-  intro s₀ s₁ s₂ s₃ rel₀₁ rel₁₂ rel₂₃ rel₁₃ arr step ffold hcomap
-  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    (∀ v, s₂.outcome = some v → s₂.submitted = some true ∧ v = some true) ∧
+      s₃.outcome = s₄.outcome ∧
+      (∀ j, BroadcastStepRel (arr j) (Function.update arr 0 s₁ j)) ∧
+      ([.broadcast false, .poll].foldl (fun acc x => step x acc) s₁).submitted = some true ∧
+      SubmitLatchRel (fun p : BroadcastState 2 Bool × Unit => p.1.senderCorrupt = false)
+        (fun p => p.1.submitted) (fun p => p.1.outcome) (s₁, ()) (s₃, ()) := by
+  intro s₀ s₁ s₂ s₃ s₄ arr step
+  have rel₀₁ : BroadcastStepRel s₀ s₁ := broadcastStepRel_onInput 0 0 (.broadcast true) s₀
+  have rel₁₂ : BroadcastStepRel s₁ s₂ := broadcastStepRel_onBackdoor .finalize s₁
+  have rel₂₃ : BroadcastStepRel s₂ s₃ := broadcastStepRel_onInput 0 1 .poll s₂
+  have rel₂₄ : BroadcastStepRel s₂ s₄ := broadcastStepRel_onBackdoor (.deliver 1) s₂
+  refine ⟨fun v hv => rel₁₂.honest_outcome_eq_of_submitted rfl rfl rfl hv,
+    SubmitLatchRel.outcome_eq_of_branch (v := some true) rfl rel₂₃ rel₂₄,
+    SubmitLatchRel.update arr 0 rel₀₁,
+    (SubmitLatchRel.foldl step (fun x s => broadcastStepRel_onInput 0 0 x s)
+      [.broadcast false, .poll] s₁).submitted_mono true rfl,
+    SubmitLatchRel.comap Prod.fst (t₁ := (s₁, ())) (t₂ := (s₃, ())) (rel₁₂.trans rel₂₃)⟩
 
-/-- `fbc` call-budget bounds (`fbc_execMachine_isBounded`, `isQueryBounded_exec_of_zero`),
-reachable `BroadcastStepRel`, and `0`-error outcome/step `Game.SuccWithin` witnesses. -/
+/-- `fbc` call-budget bounds (`isBounded_execMachine`, `isQueryBounded_exec`), `submitLatchAudit`
+execution faithfulness, and `0`-error outcome/per-step `Game.SuccWithin` witnesses. -/
 example (κ : ℕ) :
     let A := dummyAdversary 2 (RoutedNetQ 2 (BroadcastInput Bool) (BroadcastBackQ 2 Bool))
       (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 2 Bool))
@@ -1086,6 +1088,10 @@ example (κ : ℕ) :
         aux := [] }
     (execMachine (fbc 2 0 Bool).toProtocol A κ {1}).IsBounded 1 ∧
       (exec (fbc 2 0 Bool).toProtocol A {1} test.env κ test.aux).IsQueryBounded 3 ∧
+      (exec (submitLatchAudit (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+          BroadcastState.submitted BroadcastState.outcome).toProtocol A {1}
+          test.env κ test.aux).eval =
+        (exec (fbc 2 0 Bool).toProtocol A {1} test.env κ test.aux).eval ∧
       submitLatchOutcomeGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
         BroadcastState.submitted BroadcastState.outcome A test κ = PMF.pure false ∧
       submitLatchStepGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
@@ -1104,8 +1110,10 @@ example (κ : ℕ) :
     simpa only [Polynomial.eval_zero] using fbc_polyBounded 2 0 Bool κ {1}
   have hZ : ucWithinCalls κ 1 test :=
     (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  exact ⟨fbc_execMachine_isBounded 0 A κ {1} hA,
-    isQueryBounded_exec_of_zero hfbc hA hZ,
+  exact ⟨by simpa using isBounded_execMachine hfbc hA,
+    (isQueryBounded_exec hfbc hA hZ).mono (by simp),
+    eval_exec_submitLatchAudit_eq (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+      BroadcastState.submitted BroadcastState.outcome A {1} test.env κ test.aux,
     fbc_submitLatchOutcomeGame_eq_pure_false 0 A test κ,
     fbc_submitLatchStepGame_eq_pure_false 0 A test κ,
     fbc_submitLatchOutcome_succWithin 0 A ucWithinCalls,
@@ -1129,9 +1137,10 @@ example (κ : ℕ) (C : Finset (Fin 2)) :
     simpa using Computational.execReplyBoundedOn_fbc_bool (n := 2) hCtl 0 adv κ C
   exact ⟨broadcastBoolPartyPort_reply_length_le 2 _, hbd⟩
 
-/-- Sharpness and separation witnesses for `SubmitLatchRel`: dropping `honest`, allowing
-pre-emption (`preemptLatchF`), or dropping write-once `submitted` (`overwriteSubmitF`) each break
-`SubmitLatchRel` and refute `Game.SuccWithin` below `1` under `ucWithinCalls`. -/
+/-- Sharpness and separation witnesses for `SubmitLatchRel`: dropping `honest`, dropping the
+prior-submission guard before honest finalization (`preemptLatchF`), or dropping only the write-once
+`submitted.isNone` guard (`overwriteSubmitF`, `2` queries) each break `SubmitLatchRel` and refute
+`Game.SuccWithin` below `1` under `ucWithinCalls`. -/
 example (κ : ℕ) :
     (let s₁ : BroadcastState 1 Bool := { senderCorrupt := true, submitted := some true }
       let s₂ := (s₁.onBackdoor (.corruptBroadcast (some false))).2
