@@ -366,9 +366,14 @@ theorem sparseDepthTwoSharpSAT_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.sign
     obtain ⟨hform, _, _, _, hL, hR, _, hpermV, _, _, _, hpermG, hLonly, hRonly, _⟩ :=
       SparseDepthTwo.partition_spec c (SparseDepthTwo.extractSparseForm x)
         (hn_eq.symm ▸ htot) (hn_eq.symm ▸ hn0) (fun g hg' => hn_eq.symm ▸ hw_len g hg')
-    have hcnt := SparseDepthTwo.countPartitionSharpSAT_eq
-      (SparseDepthTwo.computePartition c (SparseDepthTwo.extractSparseForm x))
-      (by rw [hform]; exact hpermV) (by rw [hform]; exact hpermG) hLonly hRonly hL hR
+    let P := SparseDepthTwo.computePartition c (SparseDepthTwo.extractSparseForm x)
+    have hpermV' : (P.leftVars ++ P.rightVars ++ P.freeVars).Perm (List.range P.form.n) := by
+      rw [hform]
+      exact hpermV
+    have hpermG' : (P.crossing ++ P.leftOnly ++ P.rightOnly).Perm P.form.bottomGates := by
+      rw [hform]
+      exact hpermG
+    have hcnt := SparseDepthTwo.countPartitionSharpSAT_eq P hpermV' hpermG' hLonly hRonly hL hR
     rw [hcnt, hform]
     refine Finset.card_bij
       (fun (a : BitString (SparseDepthTwo.extractSparseForm x).n) _ (i : Fin x.1) =>
