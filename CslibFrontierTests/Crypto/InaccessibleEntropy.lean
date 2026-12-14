@@ -484,7 +484,9 @@ example :
     exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).choose
   obtain ⟨B₂, hB₂, hw₂⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).find
-  exact ⟨B₁, B₂, hB₁, hB₂, fun n => ⟨hw₁ n, hw₂ n⟩⟩
+  exact ⟨B₁, B₂, hB₁, hB₂, fun n => by
+    unfold WithinTargetCollisionControl
+    exact ⟨hw₁ n, hw₂ n⟩⟩
 
 -- Finite-control recovery bridges to uniform strict PPT.
 example {evalWord : ℕ → List Bool → List Bool} {inLen : ℕ → ℕ}
@@ -559,9 +561,9 @@ example {keyLen : ℕ → ℕ} {H : ℕ → List Bool → List Bool → List Boo
     {ε : ℕ → ControlProfile × ControlProfile → ℝ≥0}
     (hTCR : Game.SuccWithin (fun A n => ProbComp.eval (targetCollisionGame keyLen H valid A n))
       WithinTargetCollisionControl ε)
-    (hneg : ∀ b₁ b₂ : ControlProfile,
-      PolynomiallyBounded b₁.profile → PolynomiallyBounded b₂.profile →
-      Negligible fun n => ε n (b₁, b₂)) :
+    (hneg : ∀ B : ControlProfile × ControlProfile,
+      PolynomiallyBounded B.1.profile → PolynomiallyBounded B.2.profile →
+      Negligible fun n => ε n B) :
     TargetCollisionResistantOn keyLen H valid :=
   targetCollisionResistantOn_of_controlWithin hTCR hneg
 
@@ -905,7 +907,7 @@ example (G : ShrinkingCollisionGrid) :
   obtain ⟨B₂, _, hw₂⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).find
   exact Game.SuccWithin.not_of_lt 0 (B₁, B₂) (fixedTreeOverflowFinder 0)
-    ⟨hw₁ 0, hw₂ 0⟩ <| by
+    (by unfold WithinTargetCollisionControl; exact ⟨hw₁ 0, hw₂ 0⟩) <| by
     rw [succProbability_targetCollisionGame_rompelHash_fixedOverflow_eq_one G 0]
     norm_num
 

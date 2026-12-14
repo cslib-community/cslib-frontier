@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision
+public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
 import CslibFrontier.Crypto.Game.Eval
@@ -35,10 +36,12 @@ sharpness witnesses across the
 ## Cost models and scope
 
 * **Finite-control recovery (`..._of_controlWithin`):** Bridges finite-control
-  `ControlTime.WithinControlProfile` bounds (`WithinWordAdversaryControl`,
-  `WithinTargetCollisionControl`) back to uniform strict-PPT asymptotic security for
-  `accessibleEscapeGame`, `InaccessibleEntropyFamily`, `randomCollisionGame`,
-  `ShrinkingCollisionGrid`, and `TargetCollisionResistantOn`.
+  `ControlTime.WithinControlProfile` bounds (`WithinWordAdversaryControl`, reusing
+  `WithinTargetCollisionControl` from `SecondPreimageResistant/Concrete.lean`) back to uniform
+  strict-PPT asymptotic security for `accessibleEscapeGame`, `InaccessibleEntropyFamily`,
+  `randomCollisionGame`, `ShrinkingCollisionGrid`, and (via
+  `SecondPreimageResistant/Concrete.lean`'s `targetCollisionResistantOn_of_controlWithin`)
+  `TargetCollisionResistantOn`.
 * **Unconditional composition and amplification inequalities (`succProbability_..._le`):**
   Derives explicit per-adversary concrete inequalities for parallel-repeated hash shrinkage
   (`succProbability_repShrunkHash_randomCollision_le`), HHRVW STEPS 1–3 gap amplification
@@ -63,9 +66,9 @@ sharpness witnesses across the
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinWordAdversaryControl`, `Cslib.Crypto.WithinTargetCollisionControl`:
-  finite-control `ControlProfile` predicates for word-level adversaries and two-stage
-  `TargetCollisionFinder`s.
+* `Cslib.Crypto.WithinWordAdversaryControl`: finite-control `ControlProfile` predicate for
+  word-level adversaries (reusing `WithinTargetCollisionControl` from
+  `SecondPreimageResistant/Concrete.lean` for two-stage `TargetCollisionFinder`s).
 * `Cslib.Crypto.wordReductionSteps`,
   `Cslib.Crypto.wordReductionControlProfile`: finite-control `sample`/`prepare`/post-processing
   step schedule and profile transformation.
@@ -79,9 +82,9 @@ sharpness witnesses across the
 * `Cslib.Crypto.negligible_accessibleEscapeGame_of_controlWithin`,
   `Cslib.Crypto.inaccessibleEntropyFamilyOfControlWithin`,
   `Cslib.Crypto.negligible_randomCollisionGame_of_controlWithin`,
-  `Cslib.Crypto.shrinkingCollisionGridOfControlWithin`,
-  `Cslib.Crypto.targetCollisionResistantOn_of_controlWithin`: finite-control concrete-to-asymptotic
-  recovery bridges.
+  `Cslib.Crypto.shrinkingCollisionGridOfControlWithin`: finite-control concrete-to-asymptotic
+  recovery bridges (reusing `targetCollisionResistantOn_of_controlWithin` from
+  `SecondPreimageResistant/Concrete.lean` for `TargetCollisionResistantOn`).
 * `Cslib.Crypto.succProbability_targetCollisionGame_rompelHash_le`,
   `Cslib.Crypto.succProbability_repShrunkHash_randomCollision_le`,
   `Cslib.Crypto.succProbability_ampShrunkHash_randomCollision_le`: unconditional concrete bounds.
@@ -128,14 +131,6 @@ profile `B` (`B.tapes`, `B.states`, `B.profile`) on `encProd encUnary encBits (n
 abbrev WithinWordAdversaryControl (n : ℕ) (B : ControlProfile)
     (A : ℕ → List Bool → ProbComp (List Bool)) : Prop :=
   WithinControlProfile (encProd encUnary encBits) encBits n B fun p => A p.1 p.2
-
-/-- A two-stage `TargetCollisionFinder` satisfies the paired finite-control profiles `(B₁, B₂)`
-when `choose` runs within `B₁` and `find` runs within `B₂`. -/
-abbrev WithinTargetCollisionControl (n : ℕ) (B : ControlProfile × ControlProfile)
-    (adversary : TargetCollisionFinder) : Prop :=
-  WithinControlProfile encUnary (encProd encBits encBits) n B.1 adversary.choose ∧
-    WithinControlProfile (encProd encUnary (encProd encBits encBits)) encBits n B.2
-      fun p => match p with | (m, st, K) => adversary.find m st K
 
 /-- Recover uniform strict-PPT `accessibleEscapeGame` negligibility from finite-control
 `WithinWordAdversaryControl` bounds whose error surface is negligible for every polynomially
@@ -261,24 +256,6 @@ def shrinkingCollisionGridOfControlWithin
     obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
     obtain ⟨goodIdx, ε, hlt, hneg, hbound⟩ := hgood b hb
     exact ⟨goodIdx, hlt, negligible_of_le hneg fun n => hbound n A (hw n)⟩
-
-/-- Recover `TargetCollisionResistantOn` from paired finite-control `WithinTargetCollisionControl`
-bounds whose error surface is negligible whenever both stage step profiles are polynomially
-bounded. -/
-theorem targetCollisionResistantOn_of_controlWithin
-    {keyLen : ℕ → ℕ} {H : ℕ → List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
-    {ε : ℕ → ControlProfile × ControlProfile → ℝ≥0}
-    (hTCR : Game.SuccWithin (fun A n => ProbComp.eval (targetCollisionGame keyLen H valid A n))
-      WithinTargetCollisionControl ε)
-    (hneg : ∀ b₁ b₂ : ControlProfile,
-      PolynomiallyBounded b₁.profile → PolynomiallyBounded b₂.profile →
-      Negligible fun n => ε n (b₁, b₂)) :
-    TargetCollisionResistantOn keyLen H valid := by
-  refine TargetCollisionResistantOn.of_negligible fun adversary hadv => ?_
-  obtain ⟨b₁, hb₁, hw₁⟩ := exists_withinControlProfile_of_isPPTOn hadv.choose
-  obtain ⟨b₂, hb₂, hw₂⟩ := exists_withinControlProfile_of_isPPTOn hadv.find
-  exact negligible_of_le (hneg b₁ b₂ hb₁ hb₂) fun n =>
-    hTCR n (b₁, b₂) adversary ⟨hw₁ n, hw₂ n⟩
 
 end FiniteControlRecovery
 
@@ -1182,7 +1159,9 @@ theorem exists_withinTargetCollisionControl_uowhfTreeAdversary
     realize_ppt
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hfindRed⟩ :=
     exists_wordReduction_controlTime hsamp₂ hprep₂ hpost₂
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A ⟨hB₁, hB₂⟩ => ?_⟩
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hB => ?_⟩
+  dsimp only [WithinTargetCollisionControl] at hB ⊢
+  rcases hB with ⟨hB₁, hB₂⟩
   refine ⟨(hchooseRed n B.1 A.choose hB₁).congr fun m => ?_,
     (hfindRed n B.2 (fun p => A.find p.1 p.2.1 p.2.2) hB₂).congr fun p => ?_⟩
   · simp only [uowhfTreeAdversary, pmf_norm]
@@ -1221,10 +1200,13 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
     exists_withinTargetCollisionControl_uowhfTreeAdversary
       (rompelCompression G).polyTime (rompelCompression G).keyLen_polyTime
       (rompelCompression G).blockLen_polyTime hmax
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A ⟨hB₁, hB₂⟩ => ?_⟩
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hB => ?_⟩
   dsimp only
   split_ifs with hreg
-  · obtain ⟨hB_pos, hmax_lt, hprof1, hprof2⟩ := hreg
+  · have hB' := hB
+    dsimp only [WithinTargetCollisionControl] at hB'
+    obtain ⟨hB₁, hB₂⟩ := hB'
+    obtain ⟨hB_pos, hmax_lt, hprof1, hprof2⟩ := hreg
     have hM_ge : n ≤ (rompelCompression G).blockLen n := le_rompelBlockLen G n
     have hm₀_bound : ∀ choice ∈ (ProbComp.eval (A.choose n)).support,
         choice.1.length ≤ maxBlocks n ∧ choice.1.length < 2 ^ n := by
@@ -1258,7 +1240,7 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
       (blockLen := (rompelCompression G).blockLen) (maxBlocks := maxBlocks)
       A n hM_ge hB_pos (fun k x hk hx => (rompelCompression G).length_eq n k x hk hx)
       hm₀_bound hm₁_bound
-    have hcomp := hComp n _ _ (hmap n B A ⟨hB₁, hB₂⟩)
+    have hcomp := hComp n _ _ (hmap n B A hB)
     exact htree.trans (mul_le_mul_of_nonneg_left hcomp zero_le)
   · exact Game.succProbability_le_one _
 
