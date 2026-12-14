@@ -324,21 +324,6 @@ private theorem progROOneQueryGlobalEnv_bounded (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (progROOneQueryGlobalEnv κ z) 1 :=
   (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
-private theorem progRO_part2_outside_denied :
-    let D : Set (Position Bool 1) := {p | p.party = none}
-    let envCaller : ↥(outside D Position.party ∅) := ⟨.environment, trivial⟩
-    let corruptParty : ↥(outside D Position.party {0}) :=
-      ⟨.component ⟨true, some 0⟩, fun _ => ⟨0, by simp, rfl⟩⟩
-    program envCaller.val [⟨false, (1 : Fin 3)⟩]
-        (empty (X := Bool) (V := fun _ : Bool => Fin 3)) = (false, empty) ∧
-      program corruptParty.val [⟨false, (2 : Fin 3)⟩]
-        (empty (X := Bool) (V := fun _ : Bool => Fin 3)) = (false, empty) := by
-  dsimp only
-  exact ⟨progRO_outside_program_eq_false (fun _ : Bool => Fin 3) (D := {p | p.party = none})
-      (fun _ => rfl) ∅ ⟨.environment, trivial⟩ _ _,
-    progRO_outside_program_eq_false (fun _ : Bool => Fin 3) (D := {p | p.party = none})
-      (fun _ => rfl) {0} ⟨.component ⟨true, some 0⟩, fun _ => ⟨0, by simp, rfl⟩⟩ _ _⟩
-
 private theorem progRO_part3_drift_sharpness
     (A S : ExecAdversary 1 Bool (Fin 3) Unit Unit Unit Unit) :
     let p := progROUnboundedProfile (Fin 3)
@@ -376,14 +361,14 @@ private theorem progRO_part4_auth_and_separations :
     AuthEmulatesWithin (resource 1 Bool (fun _ : Bool => Fin 3)) Position.party
         (progROReinstallProto Bool (Fin 3) true D rfl fun _ => rfl)
         (progROReaderProto Bool (Fin 3) true D fun _ => rfl)
-        (Polynomial.X * (1 + 2) + (1 + 1)) (fun _ _ _ => 0) ∧
+        Polynomial.X (fun _ _ _ => 0) ∧
       AuthEmulatesWithin (resource 1 Bool (fun _ : Bool => Fin 3)) Position.party
         (GlobalPort.compose progRORelayHybrid
           (progROReinstallProto Bool (Fin 3) true D rfl fun _ => rfl))
         (GlobalPort.compose progRORelayHybrid
           (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
-        (Polynomial.X * ((Polynomial.X * (1 + 2) + (1 + 1)).comp (Polynomial.X + 1) + 1 + 2) +
-          ((Polynomial.X * (1 + 2) + (1 + 1)).comp (Polynomial.X + 1) + 1 + 1))
+        (Polynomial.X * (Polynomial.X.comp (Polynomial.X + 1) + 1 + 2) +
+          (Polynomial.X.comp (Polynomial.X + 1) + 1 + 1))
         (fun _ _ _ => 0) ∧
       (∀ C : Finset (Fin 1),
         gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
@@ -409,20 +394,17 @@ private theorem progRO_part4_auth_and_separations :
             (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
             (bindTarget (inside D) ((indepTypedROFunc Bool (Fin 3)).toGlobalProtocol
               (GSpec := Inside D (Reply Bool (fun _ : Bool => Fin 3)))))
-            (routeAccess (scopedDummyAdv 1 (Reply Bool (fun _ : Bool => Fin 3)) D Position.party
-              (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)))
+            (gDummyAdversary 1 _ _ _)
             S ∅ (progROMismatchEnv Bool (Fin 3) true false) 2 [] = 2 / 3 ∧
           gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
             (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
             (bindTarget (inside D) (progROFreshProgProto Bool (Fin 3) true D rfl rfl))
-            (routeAccess (scopedDummyAdv 1 (Reply Bool (fun _ : Bool => Fin 3)) D Position.party
-              (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)))
+            (gDummyAdversary 1 _ _ _)
             S ∅ (progROMismatchEnv Bool (Fin 3) true false) 2 [] = 2 / 3 ∧
           gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
             (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
             (bindTarget (inside D) (progRODerangeProgProto Bool (Fin 3) true D rfl rfl f))
-            (routeAccess (scopedDummyAdv 1 (Reply Bool (fun _ : Bool => Fin 3)) D Position.party
-              (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)))
+            (gDummyAdversary 1 _ _ _)
             S ∅ (progROMismatchEnv Bool (Fin 3) true false) 2 [] = 1 ∧
           ¬ Game.IndistinguishableWithin
               (gDummyGame (resource 1 Bool (fun _ : Bool => Fin 3))
@@ -461,20 +443,20 @@ private theorem progRO_part4_auth_and_separations :
     fun C =>
       ⟨progRO_auth_indep_within_one_eq_zero true _ (fun _ => rfl) C progROOneQueryGlobalEnv 2 []
           (progROOneQueryGlobalEnv_bounded 2 []),
-        progRO_auth_freshProg_within_one_eq_zero true _ rfl rfl (fun _ => rfl) C
+        progRO_auth_freshProg_within_one_eq_zero true _ rfl rfl C
           progROOneQueryGlobalEnv 2 [] (progROOneQueryGlobalEnv_bounded 2 []),
-        progRO_auth_derangeProg_within_one_eq_zero true _ rfl rfl (fun _ => rfl) (fun v => v + 1)
+        progRO_auth_derangeProg_within_one_eq_zero true _ rfl rfl (fun v => v + 1)
           C progROOneQueryGlobalEnv 2 [] (progROOneQueryGlobalEnv_bounded 2 [])⟩,
     fun S =>
       ⟨(gAdvantage_progROReader_indepTypedRO_eq true false _ (fun _ => rfl) _ S 2 []).trans hval,
-        (gAdvantage_progROReader_freshProg_eq true false _ rfl rfl (fun _ => rfl) _ S 2 []).trans
+        (gAdvantage_progROReader_freshProg_eq true false _ rfl rfl _ S 2 []).trans
           hval,
-        gAdvantage_progROReader_derangeProg_eq true false _ rfl rfl (fun _ => rfl) _ hf _ S 2 [],
+        gAdvantage_progROReader_derangeProg_eq true false _ rfl rfl _ hf _ S 2 [],
         not_gIndistinguishableWithin_progROReader_indepTypedRO true false _ (fun _ => rfl) S 2
           hlt23⟩,
     not_authEmulatesWithin_progROReader_indepTypedRO true false _ (fun _ => rfl) 2 hlt23,
-    not_authEmulatesWithin_progROReader_freshProg true false _ rfl rfl (fun _ => rfl) 2 hlt23,
-    not_authEmulatesWithin_progROReader_derangeProg true false _ rfl rfl (fun _ => rfl) _ hf 2
+    not_authEmulatesWithin_progROReader_freshProg true false _ rfl rfl 2 hlt23,
+    not_authEmulatesWithin_progROReader_derangeProg true false _ rfl rfl _ hf 2
       hlt1⟩
 
 end ProgrammableROChecks
