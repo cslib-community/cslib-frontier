@@ -86,7 +86,7 @@ is formalized or claimed here.
   `CloseTo` uses the half-L¹ convention (`dist = tvDist / 2`).
 * [MicciancioRegev2007], Definition 3.1, p. 10 of the December 27, 2005 author's copy, for
   `ZLattice.smoothingParameter`.
-* [AnthropicLattices2026P04], Definition 1.1(c), p. 1, for the rounded Gaussian error law.
+* [AnthropicLattices2026P04], Definition 1.1(c), p. 2, for the rounded Gaussian error law.
 -/
 
 public section
@@ -353,7 +353,7 @@ theorem roundedGaussian_apply (q : ℕ) [NeZero q] (α : ℝ) (y : ZMod q) :
 
 /-- `roundedGaussian q α` is the law, modulo `q`, of the integer `⌊x + 1/2⌋` nearest to a
 continuous Gaussian `x` of width `α q`, that is, of variance `(α q)² / (2π)`: the rounded Gaussian
-error law of decision LWE in [AnthropicLattices2026P04], Definition 1.1(c), p. 1 (`Ψ̄_α` of
+error law of decision LWE in [AnthropicLattices2026P04], Definition 1.1(c), p. 2 (`Ψ̄_α` of
 [Regev2009], Section 2). -/
 theorem roundedGaussian_eq_toPMF_map_floor (q : ℕ) [NeZero q] (α : ℝ) :
     roundedGaussian q α =

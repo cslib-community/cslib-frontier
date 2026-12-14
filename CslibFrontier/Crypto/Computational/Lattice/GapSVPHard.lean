@@ -27,13 +27,15 @@ stated for uniform strict probabilistic polynomial-time algorithms on multi-tape
 An instance is a `GapSVPInput`: a unary security parameter `κ`, a row-major integer basis `B` of
 a full-rank lattice `L(B) = intLattice B` in `ℝ^{n κ}`, and a rational squared threshold `d²`. The
 answer `b : Bool` is correct when it accepts the YES instances `λ₁(L) ≤ d` and rejects the NO
-instances `γ d < λ₁(L)` (`GapSVP.IsCorrect`). `GapSVP.WorstCaseHard n γ` says that no uniform
+instances `γ d < λ₁(L)` (`GapSVP.IsCorrect`). `GapSVP.WorstCaseHard n γ` says that each uniform
 strict PPT algorithm answers correctly with probability at least `2 / 3` on every full-rank
-instance of rank `n κ`, for infinitely many `κ`.
+instance of rank `n κ` for only finitely many `κ`.
 
-This is the hardness notion of [AnthropicLattices2026P04], Definition 1.1(b), p. 1, in the form
-that Corollary 1.4, p. 3, uses ("unless such an algorithm solves GapSVP in infinitely many ranks").
-It follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
+The problem is `GapSVP_γ` of [AnthropicLattices2026P04], Definition 1.1(b), p. 2. The hardness
+notion is the one in the abstract, p. 1 (security holds "unless such an algorithm solves GapSVP in
+infinitely many ranks"); Corollary 1.4, p. 3, turns an IND-CPA adversary with advantage at least
+`n^{-c}` at infinitely many ranks `n` into an algorithm that solves `GapSVP` at all but finitely
+many of those ranks. It follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
 
 ## Differences from the source
 
@@ -42,7 +44,9 @@ It follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
   rational basis by the common denominator of its entries multiplies `λ₁` and the threshold by the
   same factor, so the two problems are equivalent.
 * **Squared thresholds.** The threshold is `d = √d²` for a rational `d² > 0`, which includes every
-  rational `d > 0`.
+  rational `d > 0` of the source.
+* **Approximation factor.** The source takes `γ ≥ 1`; here `γ κ` is any real. For `γ κ < 1` some
+  instances are both YES and NO instances, where no answer is correct.
 * **Security parameter.** The algorithm reads `κ` in unary alongside the basis, so it runs in time
   polynomial in `κ` and the input length; this is the source's time bound when `n κ` grows
   polynomially in `κ`.
@@ -51,8 +55,8 @@ It follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
 
 * `Cslib.Crypto.GapSVPInput`, `Cslib.Crypto.GapSVPInput.enc`: structured input and encoding for
   `GapSVP`.
-* `Cslib.Crypto.GapSVP.WorstCaseHard`: infinitely-often worst-case hardness of `GapSVP_γ` on
-  full-rank integer bases against uniform strict PPT algorithms.
+* `Cslib.Crypto.GapSVP.WorstCaseHard`: worst-case hardness of `GapSVP_γ` on full-rank integer
+  bases: each uniform strict PPT algorithm succeeds at only finitely many ranks `n κ`.
 
 ## Main results
 
@@ -96,11 +100,11 @@ enc_structure enc : GapSVPInput where
 
 end GapSVPInput
 
-/-- **Worst-case hardness of `GapSVP_γ`** ([AnthropicLattices2026P04], Definition 1.1(b), p. 1):
-no uniform strict PPT algorithm `A` decides `GapSVP_{γ κ}` with probability at least `2 / 3` on
-every full-rank integer basis of rank `n κ` and every rational squared threshold `d² > 0`, for
-infinitely many `κ`. The answer is correct when `GapSVP.IsCorrect (γ κ) (intLattice B) √d²` holds;
-outside the promise every answer is correct. -/
+/-- **Worst-case hardness of `GapSVP_γ`** ([AnthropicLattices2026P04], Definition 1.1(b), p. 2,
+and the abstract, p. 1): no uniform strict PPT algorithm `A` decides `GapSVP_{γ κ}` with
+probability at least `2 / 3` on every full-rank integer basis of rank `n κ` and every rational
+squared threshold `d² > 0`, for infinitely many `κ`. The answer is correct when
+`GapSVP.IsCorrect (γ κ) (intLattice B) √d²` holds; outside the promise every answer is correct. -/
 @[expose] def GapSVP.WorstCaseHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
   ∀ A : GapSVPInput → ProbComp Bool, IsPPTOn GapSVPInput.enc encBool A →
     ¬ ∃ᶠ κ in atTop, ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ distSq : ℚ,
