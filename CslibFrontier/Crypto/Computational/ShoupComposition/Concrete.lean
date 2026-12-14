@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Computational.ShoupComposition
-public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.RealizePPT
 
@@ -17,14 +17,10 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module establishes concrete finite-control bounds and sharp structural refutations for
 `shoupComposeEval` (`CslibFrontier/Crypto/Computational/ShoupComposition.lean`, `[Shoup2000]`;
-`[HHRVW2020]`, Section 5.1.4, Lemma 5.7, p. 30):
+`[HHRVW2020]`, Section 5.1.4, Lemma 5.7, p. 30), building over `WithinTargetCollisionControl`
+and `targetCollisionResistantOn_of_controlWithin` from
+`CslibFrontier/Crypto/Computational/SecondPreimageResistant/Concrete.lean`:
 
-* **Finite-control two-stage TCR (`TargetCollisionControlProfile`,
-  `WithinTargetCollisionControl`):** bounds both `choose` and `find` stages of a
-  `TargetCollisionFinder` by explicit tape, state, and polynomial-step `ControlProfile` budgets,
-  embedding uniform strict PPT (`TargetCollisionFinder.IsPPT.exists_withinTargetCollisionControl`)
-  and recovering asymptotic `TargetCollisionResistantOn` from any negligible-error `Game.SuccWithin`
-  bound (`targetCollisionResistantOn_of_controlWithin`).
 * **Concrete finite-control Lemma 5.7 transfer:** derives fixed reduction control parameters
   `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` independent of `n` and `adversary`
   (`exists_withinTargetCollisionControl_shoupComposeAdversary`,
@@ -40,23 +36,18 @@ This module establishes concrete finite-control bounds and sharp structural refu
 
 ## Main definitions
 
-* `Cslib.Crypto.TargetCollisionControlProfile`: two-stage `ControlTime.ControlProfile` bundle for
-  `TargetCollisionFinder`.
-* `Cslib.Crypto.WithinTargetCollisionControl`: finite-control `Within` predicate for
-  `targetCollisionGame`.
-* `Cslib.Crypto.shoupComposeControlProfile`: concrete control-profile transformer for Shoup's
-  reduction adversary.
+* `Cslib.Crypto.shoupComposeControlProfile`: concrete two-stage `ControlProfile` pair transformer
+  for Shoup's reduction adversary.
 * `Cslib.Crypto.bitFlipTargetFinder`: uniform strict-PPT two-stage adversary flipping bit `idx n`
   of the all-`false` `L n`-bit target.
 
 ## Main results
 
-* `Cslib.Crypto.TargetCollisionFinder.IsPPT.exists_withinTargetCollisionControl`,
-  `Cslib.Crypto.targetCollisionResistantOn_of_controlWithin`: finite-control embedding and
-  asymptotic TCR recovery.
-* `Cslib.Crypto.succWithin_targetCollisionGame_shoupCompose_of_controlWithin`,
+* `Cslib.Crypto.shoupComposeControlProfile_isPolynomial`,
+  `Cslib.Crypto.exists_withinTargetCollisionControl_shoupComposeAdversary`,
+  `Cslib.Crypto.succWithin_targetCollisionGame_shoupCompose_of_controlWithin`,
   `Cslib.Crypto.targetCollisionResistantOn_shoupCompose_of_controlWithin`: concrete finite-control
-  Lemma 5.7 transfer and recovery.
+  Lemma 5.7 transfer and recovery over `WithinTargetCollisionControl`.
 * `Cslib.Crypto.succWithin_targetCollisionGame_len_zero`: exact `0`-error bound on length-`0`
   inputs.
 * `Cslib.Crypto.succProbability_targetCollisionGame_shoupCompose_overflow_eq_one`,
@@ -86,71 +77,23 @@ namespace Cslib.Crypto
 open Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Finite-control two-stage target collision resistance -/
-
-/-- Two-stage finite-control resource profile bounding the `choose` and `find` machines of a
-`TargetCollisionFinder`. -/
-structure TargetCollisionControlProfile where
-  /-- Finite-control profile for stage 1 (`choose : ℕ → ProbComp (List Bool × List Bool)`). -/
-  choose : ControlTime.ControlProfile
-  /-- Finite-control profile for stage 2
-  (`find : ℕ → List Bool → List Bool → ProbComp (List Bool)`). -/
-  find : ControlTime.ControlProfile
-
-/-- Both stage step profiles in `B : TargetCollisionControlProfile` are polynomially bounded. -/
-@[expose] def TargetCollisionControlProfile.IsPolynomial
-    (B : TargetCollisionControlProfile) : Prop :=
-  PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.find.profile
-
-/-- Finite-control admissibility predicate for `TargetCollisionFinder` at security parameter `n`
-under profile `B`. -/
-@[expose] def WithinTargetCollisionControl (n : ℕ) (B : TargetCollisionControlProfile)
-    (adversary : TargetCollisionFinder) : Prop :=
-  ControlTime.WithinControlProfile encUnary (encProd encBits encBits) n B.choose
-      adversary.choose ∧
-    ControlTime.WithinControlProfile (encProd encUnary (encProd encBits encBits)) encBits n B.find
-      fun ⟨m, savedState, key⟩ => adversary.find m savedState key
-
-/-- Every uniform strict-PPT `TargetCollisionFinder` runs within a single polynomially bounded
-`TargetCollisionControlProfile` across all security parameters `n`. -/
-theorem TargetCollisionFinder.IsPPT.exists_withinTargetCollisionControl
-    {adversary : TargetCollisionFinder} (ha : adversary.IsPPT) :
-    ∃ B : TargetCollisionControlProfile,
-      B.IsPolynomial ∧ ∀ n, WithinTargetCollisionControl n B adversary := by
-  obtain ⟨Bc, hBc, hcw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn ha.choose
-  obtain ⟨Bf, hBf, hfw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn ha.find
-  exact ⟨⟨Bc, Bf⟩, ⟨hBc, hBf⟩, fun n => ⟨hcw n, hfw n⟩⟩
-
-/-- Recover asymptotic `TargetCollisionResistantOn` from any finite-control
-`WithinTargetCollisionControl` bound whose error surface is negligible for every polynomial
-`TargetCollisionControlProfile`. -/
-theorem targetCollisionResistantOn_of_controlWithin
-    {keyLen : ℕ → ℕ} {h : ℕ → List Bool → List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool} {ε : ℕ → TargetCollisionControlProfile → ℝ≥0}
-    (hTCR : Game.SuccWithin (fun A n => ProbComp.eval (targetCollisionGame keyLen h valid A n))
-      WithinTargetCollisionControl ε)
-    (hneg : ∀ B : TargetCollisionControlProfile, B.IsPolynomial → Negligible fun n => ε n B) :
-    TargetCollisionResistantOn keyLen h valid := by
-  refine TargetCollisionResistantOn.of_negligible fun adversary ha => ?_
-  obtain ⟨B, hB, hw⟩ := ha.exists_withinTargetCollisionControl
-  exact negligible_of_le (hneg B hB) fun n => hTCR n B adversary (hw n)
-
 /-! ### Concrete finite-control Shoup Lemma 5.7 transfer -/
 
-/-- Transform a two-stage `TargetCollisionControlProfile` by fixed reduction overheads
+/-- Transform a two-stage `ControlProfile` pair `(B.1, B.2)` by fixed reduction overheads
 `(k₁, s₁, c₁, d₁)` (for `choose`) and `(k₂, s₂, c₂, d₂)` (for `find`). -/
 @[expose] def shoupComposeControlProfile
-    (k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ) (B : TargetCollisionControlProfile) :
-    TargetCollisionControlProfile where
-  choose := shoupStageControlProfile k₁ s₁ c₁ d₁ B.choose
-  find := shoupStageControlProfile k₂ s₂ c₂ d₂ B.find
+    (k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ) (B : ControlTime.ControlProfile × ControlTime.ControlProfile) :
+    ControlTime.ControlProfile × ControlTime.ControlProfile :=
+  (shoupStageControlProfile k₁ s₁ c₁ d₁ B.1, shoupStageControlProfile k₂ s₂ c₂ d₂ B.2)
 
-/-- Transforming a polynomial `TargetCollisionControlProfile` by `shoupComposeControlProfile`
-preserves polynomial boundedness of both stages. -/
+/-- Transforming a pair of polynomial `ControlProfile`s by `shoupComposeControlProfile` preserves
+polynomial boundedness of both stage step schedules. -/
 theorem shoupComposeControlProfile_isPolynomial
-    {k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ} {B : TargetCollisionControlProfile} (hB : B.IsPolynomial) :
-    (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B).IsPolynomial :=
-  ⟨polynomiallyBounded_shoupStageSteps hB.1, polynomiallyBounded_shoupStageSteps hB.2⟩
+    {k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ} {B : ControlTime.ControlProfile × ControlTime.ControlProfile}
+    (hB₁ : PolynomiallyBounded B.1.profile) (hB₂ : PolynomiallyBounded B.2.profile) :
+    PolynomiallyBounded (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B).1.profile ∧
+      PolynomiallyBounded (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B).2.profile :=
+  ⟨polynomiallyBounded_shoupStageSteps hB₁, polynomiallyBounded_shoupStageSteps hB₂⟩
 
 /-- Fixed reduction parameters `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` independent of `n` and
 `adversary` embed `shoupComposeAdversary` into `WithinTargetCollisionControl` under
@@ -167,7 +110,8 @@ theorem exists_withinTargetCollisionControl_shoupComposeAdversary
     (h_len : ∀ n k w, k.length = baseKeyLen n → w.length = outLen n + s n →
       (h n k w).length = outLen n) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
-      ∀ (n : ℕ) (B : TargetCollisionControlProfile) (adversary : TargetCollisionFinder),
+      ∀ (n : ℕ) (B : ControlTime.ControlProfile × ControlTime.ControlProfile)
+        (adversary : TargetCollisionFinder),
         WithinTargetCollisionControl n B adversary →
         WithinTargetCollisionControl n (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B)
           (shoupComposeAdversary baseKeyLen outLen s t h adversary) := by
@@ -176,7 +120,7 @@ theorem exists_withinTargetCollisionControl_shoupComposeAdversary
   obtain ⟨k₂, s₂, c₂, d₂, _, _, hfd⟩ :=
     exists_withinControlProfile_shoupComposeFindWith hbase hout hs ht hh h_len
   exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, fun n B adversary hw =>
-    ⟨hch n B.choose adversary hw.1, hfd n B.find adversary hw.2⟩⟩
+    ⟨hch n B.1 adversary hw.1, hfd n B.2 adversary hw.2⟩⟩
 
 /-- **Concrete finite-control `[Shoup2000]` / `[HHRVW2020]` Lemma 5.7 transfer**: any
 `Game.SuccWithin` bound `(WithinTargetCollisionControl, ε)` on compression function `h` yields
@@ -185,7 +129,7 @@ fixed overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` and a concret
 theorem succWithin_targetCollisionGame_shoupCompose_of_controlWithin
     {baseKeyLen outLen s t L : ℕ → ℕ}
     {h : ℕ → List Bool → List Bool → List Bool}
-    {ε : ℕ → TargetCollisionControlProfile → ℝ≥0}
+    {ε : ℕ → ControlTime.ControlProfile × ControlTime.ControlProfile → ℝ≥0}
     (hbase : ComputableInPolyTime baseKeyLen encUnary encUnary)
     (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary)
@@ -223,7 +167,7 @@ finite-control `WithinTargetCollisionControl` assumption on `h`. -/
 theorem targetCollisionResistantOn_shoupCompose_of_controlWithin
     {baseKeyLen outLen s t L : ℕ → ℕ}
     {h : ℕ → List Bool → List Bool → List Bool}
-    {ε : ℕ → TargetCollisionControlProfile → ℝ≥0}
+    {ε : ℕ → ControlTime.ControlProfile × ControlTime.ControlProfile → ℝ≥0}
     (hbase : ComputableInPolyTime baseKeyLen encUnary encUnary)
     (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary)
@@ -238,7 +182,9 @@ theorem targetCollisionResistantOn_shoupCompose_of_controlWithin
       (fun A n => ProbComp.eval
         (targetCollisionGame baseKeyLen h (fun m w => w.length == outLen m + s m) A n))
       WithinTargetCollisionControl ε)
-    (hneg : ∀ B : TargetCollisionControlProfile, B.IsPolynomial → Negligible fun n => ε n B) :
+    (hneg : ∀ B : ControlTime.ControlProfile × ControlTime.ControlProfile,
+      PolynomiallyBounded B.1.profile → PolynomiallyBounded B.2.profile →
+      Negligible fun n => ε n B) :
     TargetCollisionResistantOn (shoupComposeKeyLen baseKeyLen outLen t)
       (shoupComposeEval baseKeyLen outLen s t h) (fun m x => x.length == L m) :=
   targetCollisionResistantOn_shoupCompose hbase hout hs ht hh hs_pos hb_le hL_le h_len

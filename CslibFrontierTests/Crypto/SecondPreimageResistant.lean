@@ -422,7 +422,7 @@ Exercises every exported definition and theorem of
 APIs exported from `ShoupComposition.lean`) using anonymous `example` blocks only (`0` newly
 exported test declarations):
 
-* finite-control `TargetCollisionControlProfile` / `WithinTargetCollisionControl` embedding,
+* finite-control `WithinTargetCollisionControl` embedding over `ControlTime.ControlProfile` pairs,
   `shoupComposeControlProfile` polynomial preservation, and asymptotic recovery
   (`targetCollisionResistantOn_of_controlWithin`,
   `targetCollisionResistantOn_shoupCompose_of_controlWithin`);
@@ -444,14 +444,17 @@ open scoped NNReal
 -- `polynomiallyBounded_shoupStageSteps`, `exists_withinControlProfile_shoupComposeChoose`,
 -- `exists_withinControlProfile_shoupComposeFindWith`,
 -- `exists_withinTargetCollisionControl_shoupComposeAdversary`,
--- `TargetCollisionFinder.IsPPT.exists_withinTargetCollisionControl`,
 -- `shoupComposeControlProfile_isPolynomial`):
 example :
     let h : ℕ → List Bool → List Bool → List Bool :=
       fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2, w.drop 2]
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
-      ∃ B₀ : TargetCollisionControlProfile, B₀.IsPolynomial ∧
-        (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀).IsPolynomial ∧
+      ∃ B₀ : ControlTime.ControlProfile × ControlTime.ControlProfile,
+        PolynomiallyBounded B₀.1.profile ∧ PolynomiallyBounded B₀.2.profile ∧
+        (PolynomiallyBounded
+            (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀).1.profile ∧
+          PolynomiallyBounded
+            (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀).2.profile) ∧
         WithinTargetCollisionControl 0
           (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀)
           (shoupComposeAdversary (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) h
@@ -476,34 +479,35 @@ example :
     exists_withinControlProfile_shoupComposeFindWith
       (baseKeyLen := fun _ => 2) (outLen := fun _ => 2) (s := fun _ => 1) (t := fun _ => 3)
       (.const 2) (.const 2) (.const 1) (.const 3) hh h_len
-  obtain ⟨B₀, hB₀, hw₀⟩ :=
-    (isPPT_bitFlipTargetFinder (.const 0) (.const 5)).exists_withinTargetCollisionControl
-  have _ : PolynomiallyBounded (shoupStageSteps c₁ d₁ B₀.choose.profile) :=
-    polynomiallyBounded_shoupStageSteps hB₀.1
+  have hAdv := isPPT_bitFlipTargetFinder (.const 0) (.const 5)
+  obtain ⟨Bc, hBc, hcw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hAdv.choose
+  obtain ⟨Bf, hBf, hfw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hAdv.find
+  have _ : PolynomiallyBounded (shoupStageSteps c₁ d₁ Bc.profile) :=
+    polynomiallyBounded_shoupStageSteps hBc
   have _ : ControlTime.WithinControlProfile encUnary (encProd encBits encBits) 0
-      (shoupStageControlProfile k₁ s₁ c₁ d₁ B₀.choose)
+      (shoupStageControlProfile k₁ s₁ c₁ d₁ Bc)
       (shoupComposeChoose (fun _ => 2) (fun _ => 1) (fun _ => 3)
         (bitFlipTargetFinder (fun _ => 0) (fun _ => 5))) :=
-    hch 0 B₀.choose _ (hw₀ 0).1
+    hch 0 Bc _ (hcw 0)
   have _ : ControlTime.WithinControlProfile (encProd encUnary (encProd encBits encBits)) encBits 0
-      (shoupStageControlProfile k₂ s₂ c₂ d₂ B₀.find)
+      (shoupStageControlProfile k₂ s₂ c₂ d₂ Bf)
       (fun p => shoupComposeFindWith 2 2 1 3 (h p.1)
         (bitFlipTargetFinder (fun _ => 0) (fun _ => 5)) p.1 p.2.1 p.2.2) :=
-    hfd 0 B₀.find _ (hw₀ 0).2
+    hfd 0 Bf _ (hfw 0)
   have _ : 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ := ⟨hc₁, hd₁, hc₂, hd₂⟩
   obtain ⟨k₁', s₁', c₁', d₁', k₂', s₂', c₂', d₂', hcomb⟩ :=
     exists_withinTargetCollisionControl_shoupComposeAdversary
       (baseKeyLen := fun _ => 2) (outLen := fun _ => 2) (s := fun _ => 1) (t := fun _ => 3)
       (.const 2) (.const 2) (.const 1) (.const 3) hh h_len
-  exact ⟨k₁', s₁', c₁', d₁', k₂', s₂', c₂', d₂', B₀, hB₀,
-    shoupComposeControlProfile_isPolynomial hB₀, hcomb 0 B₀ _ (hw₀ 0)⟩
+  exact ⟨k₁', s₁', c₁', d₁', k₂', s₂', c₂', d₂', (Bc, Bf), hBc, hBf,
+    shoupComposeControlProfile_isPolynomial hBc hBf, hcomb 0 (Bc, Bf) _ ⟨hcw 0, hfw 0⟩⟩
 
 -- Concrete finite-control Lemma 5.7 transfer
 -- (`succWithin_targetCollisionGame_shoupCompose_of_controlWithin`) with non-vacuous `< 1` regime
 -- check (`dyadicSize 3 * ε ≤ 4 * (1 / 8) < 1`):
 example
-    {ε : ℕ → TargetCollisionControlProfile → ℝ≥0}
-    (B₀ : TargetCollisionControlProfile)
+    {ε : ℕ → ControlTime.ControlProfile × ControlTime.ControlProfile → ℝ≥0}
+    (B₀ : ControlTime.ControlProfile × ControlTime.ControlProfile)
     (hTCR : Game.SuccWithin
       (fun A n => ProbComp.eval
         (targetCollisionGame (fun _ => 2)
@@ -553,7 +557,7 @@ example
 -- (`succWithin_targetCollisionGame_len_zero`):
 example
     {baseKeyLen outLen s t L : ℕ → ℕ} {h : ℕ → List Bool → List Bool → List Bool}
-    {ε : ℕ → TargetCollisionControlProfile → ℝ≥0}
+    {ε : ℕ → ControlTime.ControlProfile × ControlTime.ControlProfile → ℝ≥0}
     (hbase : ComputableInPolyTime baseKeyLen encUnary encUnary)
     (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary)
@@ -568,7 +572,9 @@ example
       (fun A n => ProbComp.eval
         (targetCollisionGame baseKeyLen h (fun m w => w.length == outLen m + s m) A n))
       WithinTargetCollisionControl ε)
-    (hneg : ∀ B : TargetCollisionControlProfile, B.IsPolynomial → Negligible fun n => ε n B) :
+    (hneg : ∀ B : ControlTime.ControlProfile × ControlTime.ControlProfile,
+      PolynomiallyBounded B.1.profile → PolynomiallyBounded B.2.profile →
+      Negligible fun n => ε n B) :
     TargetCollisionResistantOn baseKeyLen h (fun m w => w.length == outLen m + s m) ∧
       TargetCollisionResistantOn (shoupComposeKeyLen baseKeyLen outLen t)
         (shoupComposeEval baseKeyLen outLen s t h) (fun m x => x.length == L m) ∧
