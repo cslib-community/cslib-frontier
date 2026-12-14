@@ -1054,10 +1054,9 @@ theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s 
         else 24) = slack' := by simp [slack', hs_u]
     obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft1 hv (hft1 ▸ hfr_m)
       (hm0_1.trans hinv.1) hn_lt (hsl_a ▸ hio₁) href'
-    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz => ⟨(hpart_f hnz).1.trans (hpart₁ hnz).1,
-      (congrArg (fun p => p.st.virtLen L.io.partner.side) (hpart_f hnz).1).trans (hpart₁ hnz).2.1,
-      fun idx hidx => ((hpart_f hnz).2 idx ((hpart₁ hnz).2.1.symm ▸ hidx)).trans
-        ((hpart₁ hnz).2.2.2 idx hidx)⟩⟩
+    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz =>
+      let hp := L.io.partner_trans_add_one ⟨rfl, fun _ _ => rfl⟩ (hpart₁ hnz).2 (hpart_f hnz)
+      ⟨(hpart_f hnz).1.trans (hpart₁ hnz).1, hp.1, hp.2.2⟩⟩
 
 /-! ## Section 7: `smallEpochDeleteProg` and `smallEpochPopAnyProg` -/
 

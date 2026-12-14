@@ -7,10 +7,13 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackCompactProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDictProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDrainProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackEnterProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochAccessProg
+import CslibFrontier.Tactic.WramOmega
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
@@ -53,10 +56,10 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    `2450 ↦ 99`) and `enterFallbackSysProg` (`testSysL` `modeAddr = 2420: 0 → 1`, and active
    `undoTestL`/`undoPool` `nSide = 128`, `bFull = 2`, `topSwapAct = 1`, `modeAddr = 2000: 0 → 1`
    preserving `(0, 1)`, `y.mem ≠ x.mem`, sentinel `2450 ↦ 99`).
-9. Direct `FallbackDictProg` checks: `fallbackQueryProg_ctx_framedTriple`,
-   `clientState_fallbackQueryProg`, `frontier_fallbackInsertProg`, `frontier_fallbackDeleteProg`,
-   `frontier_fallbackPopAnyProg`, and native `ExecBounded 14` (`¬Code.ReadsWidth`) witness for
-   `fallbackQueryProg` on `drainUndoMem` (`y.regs ∘ out = 0`, `y.mem = x.mem`, `2450 ↦ 99`).
+9. Direct `FallbackDictProg` checks (`FastEpochLayout.exists_valid_witness`): inhabits
+   `FallbackLayout.Valid` (`whpThreshold 1 ≤ N`) and `FallbackLayout.StateInv 0`, and exercises
+   `fallbackQueryProg_framedTriple` (miss `⟨0, 0⟩`), `fallbackInsertProg_framedTriple`
+   (`nSide: 0 → 1`), and post-insert `fallbackQueryProg_framedTriple` (hit `⟨1, 0⟩`).
 -/
 
 set_option linter.privateModule false
@@ -70,6 +73,7 @@ open Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
+open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open Cslib.DataStructure.HashFamily.WordRAM
 open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
@@ -1470,75 +1474,82 @@ example :
       (hhen.modifies.2 2450 (by decide) fun h =>
         h.elim (fun hs => absurd hs (by decide)) (undoTest_not_owns (by decide)))⟩
 
-private def dictFeistelL : FeistelHashLayout :=
-  ⟨2415, BitPackedDoubleTabulation.offBot 14 1 1 1, 14, 4, 2, 1, 1, 1, 1⟩
-
-/-- Native `ExecBounded 14` (`¬Code.ReadsWidth`) witness for `fallbackQueryProg` on
-`⟨⟨dictFeistelL, testSysL⟩, 0⟩` over `drainUndoMem` (`nSide = 0`, output `⟨0, 0⟩`,
-`y.mem = x.mem`, sentinel `2450 ↦ 99`), plus `clientState_fallbackQueryProg` and
-`frontier_fallback*Prog`. -/
+/-- Non-vacuous `#3167` threshold witness (`whpThreshold 1 ≤ N`) inhabiting
+`FallbackLayout.Valid` and `FallbackLayout.StateInv 0` via `FastEpochLayout.exists_valid_witness`,
+and exercising `fallbackQueryProg_framedTriple` (miss `⟨0, 0⟩`), `fallbackInsertProg_framedTriple`
+(`nSide: 0 → 1`), and post-insert `fallbackQueryProg_framedTriple` (hit `⟨1, 0⟩`). -/
 example :
-    ((Memory.spec 0).clientState ⟨drainUndoMem, 2500⟩
-      (fallbackQueryProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩)).mem 2450 = 99 ∧
-    ((Memory.spec 0).clientState ⟨drainUndoMem, 2500⟩
-      (fallbackInsertProg ⟨⟨dictFeistelL, testSysL⟩, 0, 0⟩)).frontier = 2500 ∧
-    ((Memory.spec 0).clientState ⟨drainUndoMem, 2500⟩
-      (fallbackDeleteProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩)).frontier = 2500 ∧
-    ((Memory.spec 0).clientState ⟨drainUndoMem, 2500⟩
-      (fallbackPopAnyProg ⟨dictFeistelL, testSysL⟩)).frontier = 2500 ∧
-    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 37 → Fin r)
-      (out : Fin 2 → Fin r) (x y : Data r),
-      ¬c.ReadsWidth ∧ x.mem = drainUndoMem ∧ x.regs fr = 2500 ∧
-      x.regs ∘ src = WordEncoding.encode (α := FallbackKeyArgs) ⟨⟨dictFeistelL, testSysL⟩, 0⟩ ∧
-      ExecBounded 14 (y.regs fr) c x y
-        (C * (memoryCost (fallbackQueryProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩)
-          (memoryState fr x) + 1)) ∧
-      (∀ i, y.regs (out i) = 0) ∧ y.mem = x.mem ∧ y.mem 2450 = 99 := by
-  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
-  have hwf : Memory.WellFormed 14 ⟨drainUndoMem, 2500⟩ := ⟨by decide, drain_fits 2 1 (by decide)⟩
-  have hzero : BitPackedDoubleTabulation.SeedRep 2415 14 4 1 1 1 1
-      ⟨⟨0, by decide⟩, fun _ _ _ => ⟨0, by decide⟩, fun _ _ => ⟨0, by decide⟩⟩ (fun _ => 0) :=
-    ⟨rfl, fun _ _ _ => readPacked_zero rfl rfl, fun _ _ => readPacked_zero rfl rfl⟩
-  have hrep := hzero.congr_on (mem' := drainUndoMem) (by decide : 0 < 14) fun a ha₁ ha₂ => by
-    have hsp : 2415 + BitPackedDoubleTabulation.space 14 1 1 1 1 ≤ 2450 := by decide
-    dsimp only [drainUndoMem]
-    split_ifs <;> omega
-  have hfq := fallbackQueryProg_ctx_framedTriple (U := 4) (fL := dictFeistelL) (sysL := testSysL)
-    (s₀ := ⟨drainUndoMem, 2500⟩) rfl valid_testSysL hfr (by decide) rfl hrep (by decide)
-    (drain_io drainUndoMem (by decide)) ⟨0, by decide⟩
-  obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, hres⟩ :=
-    runNativeBounded realizesBounded_fallbackQuery (w := 14) (fr := 2500)
-      (d := ⟨⟨dictFeistelL, testSysL⟩, 0⟩) (xMem := drainUndoMem) (by decide) hwf.mem_fits
-      (fun i => by fin_cases i <;> decide)
-      ⟨⟨by decide, rfl, by decide, by decide, by decide, by decide, rfl, by decide, by decide,
-          by decide, by decide, by decide, by decide⟩, valid_testSysL, hfr⟩
-      hfq.validHistory
-  have hxSt : memoryState fr x = ⟨drainUndoMem, 2500⟩ := Memory.State.ext hxm hxf
-  have hst : (Memory.spec 14).clientState (memoryState fr x)
-      (fallbackQueryProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩) = ⟨drainUndoMem, 2500⟩ :=
-    (congrArg (fun st => (Memory.spec 14).clientState st
-      (fallbackQueryProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩)) hxSt).trans hfq.post.1
-  have hcr : (Memory.spec 14).clientResult (memoryState fr x)
-      (fallbackQueryProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩) = ⟨0, 0⟩ := by
-    rw [congrArg (fun st => (Memory.spec 14).clientResult st
-      (fallbackQueryProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩)) hxSt]
-    rcases hfq.post.2 with ⟨hr0, _⟩ | ⟨_, p, hp, _⟩
-    · exact hr0
-    · rw [show (extractFallback testSysL.mp drainUndoMem).nSide = 0 from rfl] at hp
-      exact absurd hp (Nat.not_lt_zero p)
-  exact ⟨congrArg (fun st => st.mem 2450)
-      (clientState_fallbackQueryProg ⟨⟨dictFeistelL, testSysL⟩, 0⟩
-        ⟨drainUndoMem, 2500⟩ (by decide)),
-    frontier_fallbackInsertProg _ _ (by decide),
-    frontier_fallbackDeleteProg _ _ (by decide),
-    frontier_fallbackPopAnyProg _ _ (by decide),
-    r, C, c, fr, src, out, x, y, hnw, hxm, hxf, hsrc, hy,
-    fun i => (hres i).trans (by
-      rw [hcr]
-      fin_cases i <;> rfl),
-    (congrArg Memory.State.mem hymEq).trans ((congrArg Memory.State.mem hst).trans hxm.symm),
-    (congrArg (fun m => m 2450)
-      ((congrArg Memory.State.mem hymEq).trans (congrArg Memory.State.mem hst))).trans
-        (by decide)⟩
+    ∃ (w : ℕ) (fl : FallbackLayout) (θ : BktSeed fl.c fl.U fl.N) (s₀ s₁ : Memory.State)
+      (u : Fin fl.U) (v : Fin fl.V),
+      fl.Valid w ∧ fl.StateInv 0 θ s₀.mem (fun _ => none) ∧
+      Memory.FramedTriple w s₀ (fallbackQueryProg ⟨fl.toCtx, u.val⟩)
+        (22 * (extractFallback fl.sysL.mp s₀.mem).nSide +
+          2 * dTabWhp fl.c * (cTabWhp fl.c + 2) + 2) ∅ (fun r t => t = s₀ ∧ r = ⟨0, 0⟩) ∧
+      (extractFallback fl.sysL.mp s₁.mem).nSide = 1 ∧
+      fl.StateInv 0 θ s₁.mem (Function.update (fun _ => none) u (some v)) ∧
+      Memory.FramedTriple w s₁ (fallbackQueryProg ⟨fl.toCtx, u.val⟩)
+        (22 * (extractFallback fl.sysL.mp s₁.mem).nSide +
+          2 * dTabWhp fl.c * (cTabWhp fl.c + 2) + 2) ∅
+        (fun r t => t = s₁ ∧ r = ⟨1, v.val⟩) := by
+  obtain ⟨w, fe, frW, _, _, hup, _, _, hv⟩ := FastEpochLayout.exists_valid_witness
+  let fl := fe.fbL
+  let m₀ : ℕ → ℕ := fun a => if a = fl.metaBase then fl.N else if a = fl.metaBase + 1 then 1 else 0
+  let s₀ : Memory.State := ⟨m₀, frW⟩
+  let θ := BitPackedDoubleTabulation.extractSeed fl.bktHashBase fl.sysL.mp.w (w0Whp fl.U)
+    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) m₀
+  have hwf₀ : Memory.WellFormed w s₀ := ⟨hv.fits_frontier, fun a => by
+    dsimp only [s₀, m₀]
+    split_ifs
+    · exact hv.fb_valid.N_le_U.trans_lt hv.fb_valid.fits_U
+    · exact Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide) hv.w_ge_eleven).ne'
+    · exact Nat.two_pow_pos w⟩
+  have hup' : fl.sysL.io.usePaged = 0 := hup
+  have hmf := (offEpochEnd_eq_epochMetaWordsWhp hv.thresh_le).symm ▸ hv.meta_frontier
+  have hfrFb : fl.inFrontier frW := by
+    dsimp only [fl, FallbackLayout.inFrontier, FastEpochLayout.fbL, FallbackLayout.N,
+      FastEpochLayout.sysL, FastEpochLayout.mp, epochBpMetaLayout, FastEpochLayout.bktHashBase]
+    refine ⟨by wram_omega, ?_, hv.sys_inFrontier⟩
+    rw [hv.nCap_eq]
+    wram_omega
+  have ⟨hns0, hfb0, hmode, hbk0⟩ : (extractFallback fl.sysL.mp m₀).nSide = 0 ∧
+      (extractFallback fl.sysL.mp m₀).fullBlocks = 0 ∧ m₀ (fl.metaBase + 1) = 1 ∧
+      m₀ fl.bktHashBase = 0 := by
+    dsimp only [extractFallback, m₀, fl, FastEpochLayout.fbL, FastEpochLayout.sysL,
+      FastEpochLayout.mp, epochBpMetaLayout, FastEpochLayout.bktHashBase, offBktHash]
+    exact ⟨(ite_eq_right (by omega)).trans (ite_eq_right (by omega)),
+      (ite_eq_right (by omega)).trans (ite_eq_right (by omega)),
+      (ite_eq_right (by omega)).trans (ite_eq_left rfl),
+      (ite_eq_right (by omega)).trans (ite_eq_right (by omega))⟩
+  have hinv₀ : fl.StateInv 0 θ m₀ (fun _ => none) :=
+    { hdr_N := ite_eq_left rfl, mode_eq := hmode
+      seed_bkt := BitPackedDoubleTabulation.seedRep_extractSeed (hbk0.symm ▸ Nat.two_pow_pos _)
+      fb_valid :=
+        ⟨((congrArg (· * _) hfb0).trans (Nat.zero_mul _)).le.trans (Nat.zero_le _),
+         (Nat.sub_le _ _).trans (hns0.symm ▸ Nat.zero_le _),
+         fun _ h => absurd h (hfb0.symm ▸ Nat.not_lt_zero _),
+         fun _ h => absurd (Nat.lt_of_lt_of_le h (Nat.sub_le _ _)) (hns0.symm ▸ Nat.not_lt_zero _)⟩
+      nSide_le := hns0.symm ▸ Nat.zero_le _
+      io_inv := by
+        rw [SlotIoLayout.StateInvWithSlack, ite_eq_left hup', hns0]
+        exact Nat.zero_le _
+      refines := hns0.symm ▸ PoolItemsRefines.empty _ _ _ _ _ _ }
+  let u₀ : Fin fl.U := ⟨0, (whpThreshold_pos fe.c).trans_le (hv.thresh_le.trans hv.N_le_U)⟩
+  let v₀ : Fin fl.V := ⟨0, hv.V_pos⟩
+  have hfl : fl.Valid w := hv.fb_valid
+  obtain ⟨_, t₁, -, -, _, _, _, hfr₁, hns₁, hinv₁, _⟩ :=
+    (fallbackInsertProg_framedTriple hwf₀ hfl hfrFb hinv₀ u₀ v₀ fun _ => by
+      rw [SlotIoLayout.AppendCap, ite_eq_left hup']
+      change (extractFallback fl.sysL.mp m₀).nSide + 1 ≤ fl.N
+      rw [hns0, zero_add]
+      exact (whpThreshold_pos fe.c).trans_le hfl.thresh_le).exists_eq
+  have hinv₁' : fl.StateInv 0 θ t₁.mem (Function.update (fun _ => none) u₀ (some v₀)) := by
+    rwa [ite_eq_left (Or.inr (Or.inl hup'))] at hinv₁
+  have hq₀ := fallbackQueryProg_framedTriple (s₀ := s₀) (s_abs := fun _ => none)
+    hfl hfrFb hinv₀ u₀
+  have hq₁ := fallbackQueryProg_framedTriple (s₀ := t₁) hfl
+    (hfr₁.symm ▸ (hfrFb : fl.inFrontier s₀.frontier)) hinv₁' u₀
+  exact ⟨w, fl, θ, s₀, t₁, u₀, v₀, hfl, hinv₀, hq₀,
+    hns₁.trans ((ite_eq_left rfl).trans (congrArg (· + 1) hns0)),
+    hinv₁', by simpa only [Function.update_self] using hq₁⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool
