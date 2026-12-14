@@ -629,7 +629,8 @@ private theorem intCast_emod_toNat_zmod {q : ℕ} (hq : 0 < q) (z : ℤ) :
     (((z % (q : ℤ)).toNat : ℕ) : ZMod q) = (z : ZMod q) := by
   rw [← Int.cast_natCast, Int.toNat_of_nonneg (Int.emod_nonneg z (by omega)), ZMod.intCast_mod]
 
-private theorem decodeZModRows_getD_cast {n m q : ℕ} (hq : 0 < q) (word : List Bool)
+/-- The `(i, j)` entry of `decodeZModRows q word` casts to `decodeMatrix n m q word i j`. -/
+theorem decodeZModRows_getD_cast {n m q : ℕ} (hq : 0 < q) (word : List Bool)
     (i : Fin n) (j : Fin m) :
     (((decodeZModRows q word).getD i.val []).getD j.val 0 : ZMod q) =
       decodeMatrix n m q word i j := by
@@ -1302,13 +1303,15 @@ private def recoverSecretRows (n q : ℕ) (invRows AbRows : List (List ℕ))
       let diff := (b1j + (q - e1j)) % q
       (invRow.getD j 0 * diff) % q).sum % q
 
-private def prepareNormalWord (n m q : ℕ) (word : List Bool) : Bool × List Bool :=
+/-- Preprocess a normal-form LWE instance `(word)` into `(invertible?, transformedWord)`. -/
+def prepareNormalWord (n m q : ℕ) (word : List Bool) : Bool × List Bool :=
   let AbRows := decodeZModRows q word
   let res := gaussInvRows n q (extractTopARows n AbRows)
   if res.1 then (true, encodeNatRows (transformAugRows n m q res.2 AbRows))
   else (false, [])
 
-private def recoverNormalSearchWord (n q : ℕ) (word guessWord : List Bool) : List Bool :=
+/-- Recover the original secret encoding from a normal-form search adversary's guess word. -/
+def recoverNormalSearchWord (n q : ℕ) (word guessWord : List Bool) : List Bool :=
   let AbRows := decodeZModRows q word
   let invRows := (gaussInvRows n q (extractTopARows n AbRows)).2
   encodeNatVec (recoverSecretRows n q invRows AbRows guessWord)
@@ -1328,7 +1331,8 @@ private theorem computableInPolyTime_gaussInvTop {α : Type} {input : α ↪ Lis
     polytime [extractTopARows]
   exact computableInPolyTime_gaussInvRows.comp ((hn.prod hq).prod htop)
 
-private theorem computableInPolyTime_prepareNormalWord {α : Type} {input : α ↪ List Bool}
+/-- `prepareNormalWord` is computable in polynomial time. -/
+theorem computableInPolyTime_prepareNormalWord {α : Type} {input : α ↪ List Bool}
     {n m q : α → ℕ} {word : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime m input encUnary)
@@ -1382,7 +1386,8 @@ private theorem computableInPolyTime_prepareNormalWord {α : Type} {input : α �
   have henc := computableInPolyTime_encodeNatRows htrans
   polytime [prepareNormalWord]
 
-private theorem computableInPolyTime_recoverNormalSearchWord {α : Type} {input : α ↪ List Bool}
+/-- `recoverNormalSearchWord` is computable in polynomial time. -/
+theorem computableInPolyTime_recoverNormalSearchWord {α : Type} {input : α ↪ List Bool}
     {n q : α → ℕ} {word guessWord : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hq : ComputableInPolyTime q input encNat)
@@ -1498,7 +1503,8 @@ private theorem recoverSecretRows_eq_encZModVec {n m q : ℕ} [Fact (Nat.Prime q
     simp only [List.getD_eq_getElem?_getD] at hi hb1 he1
     rw [hi, hb1, he1]
 
-private theorem reduceNormalDecision_eq_prepare {n m q : ℕ} [Fact (Nat.Prime q)]
+/-- Unfold `reduceNormalDecision` in terms of `prepareNormalWord`. -/
+theorem reduceNormalDecision_eq_prepare {n m q : ℕ} [Fact (Nat.Prime q)]
     (adversary : List Bool → ProbComp Bool) (word : List Bool) :
     reduceNormalDecision (n := n) (m := m) (q := q) adversary word =
       if (prepareNormalWord n m q word).1 then adversary (prepareNormalWord n m q word).2
@@ -1519,7 +1525,8 @@ private theorem reduceNormalDecision_eq_prepare {n m q : ℕ} [Fact (Nat.Prime q
     have henc := transformAugRows_eq_encMatrix (m := m) word _ A1⁻¹ hinvCast
     simp [hdet, hflag, henc, Ab]
 
-private theorem reduceNormalSearch_eq_prepare {n m q : ℕ} [Fact (Nat.Prime q)]
+/-- Unfold `reduceNormalSearch` in terms of `prepareNormalWord` and `recoverNormalSearchWord`. -/
+theorem reduceNormalSearch_eq_prepare {n m q : ℕ} [Fact (Nat.Prime q)]
     (adversary : List Bool → ProbComp (List Bool)) (word : List Bool) :
     reduceNormalSearch (n := n) (m := m) (q := q) adversary word =
       if (prepareNormalWord n m q word).1 then
@@ -1637,18 +1644,20 @@ theorem isPPT_reduceNormalSearch {n m q : ℕ → ℕ} [∀ κ, Fact (Nat.Prime 
 
 /-- Secret dimension inferred from a framed `encMatrix (n + m) (n + 1) q` word: the first row has
 `n + 1` entries when `n + m > 0`, and when `n + m = 0` both `n` and `0 - 1` equal `0`. -/
-private def inferredDim (word : List Bool) : ℕ :=
+def inferredDim (word : List Bool) : ℕ :=
   (frames ((frames word).headD [])).length - 1
 
 /-- Sample count inferred from a framed `encMatrix (n + m) (n + 1) q` word. -/
-private def inferredSamples (word : List Bool) : ℕ :=
+def inferredSamples (word : List Bool) : ℕ :=
   (frames word).length - inferredDim word
 
-private theorem computableInPolyTime_inferredDim :
+/-- `inferredDim` is computable in polynomial time. -/
+theorem computableInPolyTime_inferredDim :
     ComputableInPolyTime inferredDim encBits encUnary := by
   polytime [inferredDim]
 
-private theorem computableInPolyTime_inferredSamples :
+/-- `inferredSamples` is computable in polynomial time. -/
+theorem computableInPolyTime_inferredSamples :
     ComputableInPolyTime inferredSamples encBits encUnary := by
   have _ := computableInPolyTime_inferredDim
   polytime [inferredSamples]
@@ -1658,7 +1667,8 @@ private theorem frames_encMatrix {r c q : ℕ} (M : Matrix (Fin r) (Fin c) (ZMod
       (List.ofFn fun i : Fin r => List.ofFn fun j : Fin c => M i j).map (encList (encZMod q)) :=
   frames_encList (encList (encZMod q)) _
 
-private theorem inferredDim_encMatrix {n m q : ℕ}
+/-- `inferredDim` recovers `n` on every encoded `(n + m) × (n + 1)` matrix word. -/
+theorem inferredDim_encMatrix {n m q : ℕ}
     (Ab : Matrix (Fin (n + m)) (Fin (n + 1)) (ZMod q)) :
     inferredDim (encMatrix (n + m) (n + 1) q Ab) = n := by
   rw [inferredDim, frames_encMatrix]
@@ -1684,7 +1694,8 @@ private theorem inferredDim_encMatrix {n m q : ℕ}
       exact h0.symm
     rw [List.headD_cons, hr, frames_encList, List.length_map, List.length_ofFn, Nat.add_sub_cancel]
 
-private theorem inferredSamples_encMatrix {n m q : ℕ}
+/-- `inferredSamples` recovers `m` on every encoded `(n + m) × (n + 1)` matrix word. -/
+theorem inferredSamples_encMatrix {n m q : ℕ}
     (Ab : Matrix (Fin (n + m)) (Fin (n + 1)) (ZMod q)) :
     inferredSamples (encMatrix (n + m) (n + 1) q Ab) = m := by
   rw [inferredSamples, inferredDim_encMatrix, frames_encMatrix, List.length_map, List.length_ofFn]
@@ -1701,6 +1712,52 @@ private theorem quarter_le_one_sub_singularProb (n q : ℕ) [Fact (Nat.Prime q)]
     ext A; simp [isUnit_iff_ne_zero]
   rw [hset]
   exact Probability.PMF.quarter_le_one_sub_singularMatrixProb (ZMod q) n
+
+/-- Pointwise multiplicative advantage bound for normal-form decision LWE: at any fixed parameters
+`(n, m, q)` with `q` prime, any `adversary`'s error-secret advantage on `m` samples is at most
+`4` times `reduceNormalDecision`'s uniform-secret advantage on `n + m` samples. -/
+theorem advantage_errorSecret_le_four_mul_reduceNormalDecision (n m q : ℕ) [Fact (Nat.Prime q)]
+    (noise : PMF (ZMod q)) (adversary : List Bool → ProbComp Bool) :
+    Game.advantage
+        (distinguishingGame
+          (realEnsembleErrorSecret (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
+          adversary)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0) adversary) ≤
+      4 * Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => n) (fun _ => n + m) (fun _ => q) (fun _ => noise) 0)
+          (reduceNormalDecision (n := n) (m := m) (q := q) adversary))
+        (distinguishingGame
+          (uniformEnsemble (fun _ => n) (fun _ => n + m) (fun _ => q) 0)
+          (reduceNormalDecision (n := n) (m := m) (q := q) adversary)) := by
+  have hR := toReal_distinguishingGame_reduceNormalDecision (n := n) (m := m) noise adversary
+  have hU := toReal_distinguishingGame_reduceNormalDecision (n := n) (m := m)
+    (PMF.uniformOfFintype (ZMod q)) adversary
+  rw [← uniformEnsemble_eq_realEnsemble, ← uniformEnsemble_eq_realEnsembleErrorSecret] at hU
+  have hqtr := quarter_le_one_sub_singularProb n q
+  have hreal : (Game.advantage
+        (distinguishingGame
+          (realEnsembleErrorSecret (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
+          adversary)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0) adversary) : ℝ) ≤
+      4 * Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => n) (fun _ => n + m) (fun _ => q) (fun _ => noise) 0)
+          (reduceNormalDecision (n := n) (m := m) (q := q) adversary))
+        (distinguishingGame
+          (uniformEnsemble (fun _ => n) (fun _ => n + m) (fun _ => q) 0)
+          (reduceNormalDecision (n := n) (m := m) (q := q) adversary)) := by
+    simp only [Game.coe_advantage, Game.coe_succProbability]
+    rw [hR, hU, ← mul_sub, abs_mul,
+      abs_of_nonneg (a := 1 - ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n)
+        (ZMod q))).toOuterMeasure {A | A.det = 0}).toReal) (by linarith)]
+    nlinarith [abs_nonneg ((distinguishingGame (realEnsembleErrorSecret (fun _ => n)
+        (fun _ => m) (fun _ => q) (fun _ => noise) 0) adversary true).toReal -
+      (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m)
+        (fun _ => q) 0) adversary true).toReal)]
+  exact_mod_cast hreal
 
 /-- Step toward normal-form decision LWE (`[Peikert2016]`, §4.2.1, p. 23, February 17, 2016 author
 PDF; unregistered in `CslibFrontierResults/`): when the prime modulus schedule `q` is computable in
@@ -1749,36 +1806,30 @@ theorem decisionNormalForm_of_primeDecisionLWE (n m q : ℕ → ℕ)
       distinguishingGame (uniformEnsemble n (fun κ => n κ + m κ) q κ)
         (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) :=
     hcongr _
-  have hR := toReal_distinguishingGame_reduceNormalDecision (n := n κ) (m := m κ)
-    (noise κ) (adversary κ)
-  have hU := toReal_distinguishingGame_reduceNormalDecision (n := n κ) (m := m κ)
-    (PMF.uniformOfFintype (ZMod (q κ))) (adversary κ)
-  rw [← uniformEnsemble_eq_realEnsemble, ← uniformEnsemble_eq_realEnsembleErrorSecret] at hU
-  have hqtr := quarter_le_one_sub_singularProb (n κ) (q κ)
-  have hreal : (Game.advantage
-        (distinguishingGame (realEnsembleErrorSecret n m q noise κ) (adversary κ))
-        (distinguishingGame (uniformEnsemble n m q κ) (adversary κ)) : ℝ) ≤
-      4 * Game.advantage
-        (distinguishingGame (realEnsemble n (fun κ => n κ + m κ) q noise κ) (red κ))
-        (distinguishingGame (uniformEnsemble n (fun κ => n κ + m κ) q κ) (red κ)) := by
-    rw [hRred, hUred]
-    change |(distinguishingGame (realEnsembleErrorSecret (fun _ => n κ) (fun _ => m κ)
-          (fun _ => q κ) (fun _ => noise κ) 0) (adversary κ) true).toReal -
-        (distinguishingGame (uniformEnsemble (fun _ => n κ) (fun _ => m κ)
-          (fun _ => q κ) 0) (adversary κ) true).toReal| ≤
-      4 * |(distinguishingGame (realEnsemble (fun _ => n κ) (fun _ => n κ + m κ)
-          (fun _ => q κ) (fun _ => noise κ) 0)
-          (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) true).toReal -
-        (distinguishingGame (uniformEnsemble (fun _ => n κ) (fun _ => n κ + m κ)
-          (fun _ => q κ) 0)
-          (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)) true).toReal|
-    rw [hR, hU, ← mul_sub, abs_mul,
-      abs_of_nonneg (a := 1 - ((PMF.uniformOfFintype (Matrix (Fin (n κ)) (Fin (n κ))
-        (ZMod (q κ)))).toOuterMeasure {A | A.det = 0}).toReal) (by linarith)]
-    nlinarith [abs_nonneg ((distinguishingGame (realEnsembleErrorSecret (fun _ => n κ)
-        (fun _ => m κ) (fun _ => q κ) (fun _ => noise κ) 0) (adversary κ) true).toReal -
-      (distinguishingGame (uniformEnsemble (fun _ => n κ) (fun _ => m κ)
-        (fun _ => q κ) 0) (adversary κ) true).toReal)]
+  dsimp only
+  rw [hRred, hUred]
+  exact advantage_errorSecret_le_four_mul_reduceNormalDecision (n κ) (m κ) (q κ) (noise κ)
+    (adversary κ)
+
+/-- Pointwise multiplicative success-probability bound for normal-form search LWE: at any fixed
+parameters `(n, m, q)` with `q` prime, any `adversary`'s error-secret search success probability
+on `m` samples is at most `4` times `reduceNormalSearch`'s uniform-secret search success probability
+on `n + m` samples. -/
+theorem succProbability_searchGameErrorSecret_le_four_mul_reduceNormalSearch (n m q : ℕ)
+    [Fact (Nat.Prime q)] (noise : PMF (ZMod q)) (adversary : List Bool → ProbComp (List Bool)) :
+    Game.succProbability (searchGameErrorSecret n m q noise adversary) ≤
+      4 * Game.succProbability
+        (searchGame n (n + m) q noise
+          (reduceNormalSearch (n := n) (m := m) (q := q) adversary)) := by
+  have hS := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+    (le_searchGame_reduceNormalSearch (n := n) (m := m) noise adversary)
+  rw [toReal_bind_ite_apply_true] at hS
+  have hqtr := quarter_le_one_sub_singularProb n q
+  have hreal : (Game.succProbability (searchGameErrorSecret n m q noise adversary) : ℝ) ≤
+      4 * Game.succProbability (searchGame n (n + m) q noise
+        (reduceNormalSearch (n := n) (m := m) (q := q) adversary)) := by
+    simp only [Game.coe_succProbability]
+    nlinarith [ENNReal.toReal_nonneg (a := searchGameErrorSecret n m q noise adversary true)]
   exact_mod_cast hreal
 
 /-- Step toward normal-form search LWE (`[Peikert2016]`, §4.2.1, p. 23, February 17, 2016 author
@@ -1816,19 +1867,9 @@ theorem searchNormalForm_of_primeSearchLWE (n m q : ℕ → ℕ)
         searchGame (n κ) (n κ + m κ) (q κ) (noise κ)
           (reduceNormalSearch (n := n κ) (m := m κ) (q := q κ) (adversary κ)) := by
     simp only [searchGame, red, inferredDim_encMatrix, inferredSamples_encMatrix]
-  have hS := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-    (le_searchGame_reduceNormalSearch (n := n κ) (m := m κ) (noise κ) (adversary κ))
-  rw [toReal_bind_ite_apply_true] at hS
-  have hqtr := quarter_le_one_sub_singularProb (n κ) (q κ)
-  have hreal : (Game.succProbability
-        (searchGameErrorSecret (n κ) (m κ) (q κ) (noise κ) (adversary κ)) : ℝ) ≤
-      4 * Game.succProbability
-        (searchGame (n κ) (n κ + m κ) (q κ) (noise κ) (red κ)) := by
-    rw [hcongr]
-    simp only [Game.coe_succProbability]
-    nlinarith [ENNReal.toReal_nonneg (a := searchGameErrorSecret (n κ) (m κ) (q κ)
-      (noise κ) (adversary κ) true)]
-  exact_mod_cast hreal
+  rw [hcongr]
+  exact succProbability_searchGameErrorSecret_le_four_mul_reduceNormalSearch (n κ) (m κ) (q κ)
+    (noise κ) (adversary κ)
 
 /-! ### Checked boundary and non-vacuity witnesses -/
 
