@@ -54,19 +54,6 @@ theorem OptExt.getD_eq {α β : Type*} {f g : α → Option β} (h : OptExt f g)
     (hx : (f x).isSome = true) (d : β) : (g x).getD d = (f x).getD d := by
   rcases Option.isSome_iff_exists.mp hx with ⟨a, ha⟩; rw [ha, h x a ha]
 
-theorem list_all_congr_mem {α : Type*} {p q : α → Bool} {l : List α}
-    (h : ∀ x ∈ l, p x = q x) : l.all p = l.all q := by
-  induction l with
-  | nil => rfl
-  | cons a t ih =>
-    simp only [List.all_cons, h a List.mem_cons_self,
-      ih fun x hx => h x (List.mem_cons_of_mem _ hx)]
-
-private theorem allCom_congr {s₁ s₂ : HComState} {ids : List ℕ}
-    (h : ∀ id ∈ ids, (s₁.bits id).isSome = (s₂.bits id).isSome) :
-    s₁.allCommitted ids = s₂.allCommitted ids :=
-  list_all_congr_mem h
-
 theorem openSound_of_optExt {b₁ b₂ : HComState} (hext : OptExt b₁.bits b₂.bits)
     {ids : List ℕ} {v : Bool} (hc : b₁.allCommitted ids = true) (hx : xorBits b₁.bits ids = v) :
     b₂.allCommitted ids = true ∧ xorBits b₂.bits ids = v := by
@@ -602,7 +589,7 @@ structure Sub0Frame (C : Finset (Fin 2)) (hS hF hS' hF' : HComAndState) : Prop w
   openExtS : ∀ i, OptExt (hS.hcom.bank i).opened (hS'.hcom.bank i).opened
   bitsExtF : ∀ i, OptExt (hF.hcom.bank i).bits (hF'.hcom.bank i).bits
 
-theorem Sub0Frame.refl (C : Finset (Fin 2)) (hS hF : HComAndState) :
+private theorem Sub0Frame.refl (C : Finset (Fin 2)) (hS hF : HComAndState) :
     Sub0Frame C hS hF hS hF :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ => OptExt.refl _, fun _ => OptExt.refl _, fun _ => OptExt.refl _⟩
@@ -1022,7 +1009,7 @@ private theorem MulBankInv.openLin_corrupt {c extCap : ℕ} {P : Prop} {bS bF : 
   by_cases hall : ids.all (· < c) = true
   · have hm : ∀ k ∈ ids, k < c := by simpa [List.all_eq_true] using hall
     have hcEq : bF.allCommitted ids = bS.allCommitted ids :=
-      allCom_congr fun k hk => by rw [hb.cBits hP k (hm k hk)]
+      allCommitted_congr fun k hk => by rw [hb.cBits hP k (hm k hk)]
     have hxEq : xorBits bF.bits ids = xorBits bS.bits ids :=
       xorBits_congr fun k hk => (hb.cBits hP k (hm k hk)).symm
     simp only [hall, ↓reduceIte, hcEq, hxEq]; split_ifs with hc
@@ -1287,7 +1274,8 @@ theorem splitHCom_openLin_user_honest {c extCap : ℕ} {C : Finset (Fin 2)} {hS 
       splitHCom c extCap C hS (hF.stepInput i (.openLin ids)).2 aux := by
   have hmem : ∀ k ∈ ids, k < c := by simpa [List.all_eq_true] using hall
   have hcR : ((splitHCom c extCap C hS hF aux).hcom.bank i).allCommitted ids = true := by
-    rwa [allCom_congr (s₂ := hF.hcom.bank i) fun k hk => by
+    dsimp only [HComState.allCommitted]
+    rwa [allCommitted_congr (b₂ := (hF.hcom.bank i).bits) fun k hk => by
       rw [splitHCom_bits_user_honest hi (hmem k hk)]]
   have hxR : xorBits ((splitHCom c extCap C hS hF aux).hcom.bank i).bits ids =
       xorBits (hF.hcom.bank i).bits ids :=

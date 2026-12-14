@@ -8,18 +8,20 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
+public import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Shared Coordinate-Lens and `HComAndState` Lemmas for `hComMulSim`
+# Shared `StateLens` and `HComAndState` Lemmas for `hComMulSim`
 
 This module collects the reusable probability and state-transition lemmas shared across the
 both-honest, corrupt-party-`0`, and corrupt-party-`1` simulation proofs for `hComMulProtocol`:
 
-* `CoordLens`: lawful get/set lenses on finite uniform coin spaces (`PMF.uniformOfFintype`), with
-  coordinate resampling (`CoordLens.uniform_resample_unifBool`,
-  `CoordLens.uniform_resample_uniformList`) and lazy-coin exposition
-  (`CoordLens.uniform_expose_unifBool`, `CoordLens.uniform_expose_uniformList`).
+* `Cslib.StateLens` extensions on finite uniform coin spaces (`PMF.uniformOfFintype`):
+  `StateLens.funUpdate`, `StateLens.uniform_bind_set`, coordinate resampling
+  (`StateLens.uniform_resample_unifBool`, `StateLens.uniform_resample_uniformList`), and lazy-coin
+  exposition (`StateLens.uniform_expose_uniformList`, `StateLens.uniform_expose_xor_unifBool`,
+  `StateLens.uniform_expose_xor_uniformList`).
 * `xorOther`, `xorOther_update_self`, `xorRange_eq_xor_xorOther`: `xorRange` algebraic helpers.
 * Pure `HComAndState` and loop lemmas (`pollCommitsPure_eq_true_iff`,
   `openCheckPairPure_eq_setOpenedPairLoop`, `openB2Pure_eq_setOpenedB2Loop`,
@@ -29,58 +31,36 @@ both-honest, corrupt-party-`0`, and corrupt-party-`1` simulation proofs for `hCo
 
 public section
 
-namespace Cslib.Crypto.Protocols.UC
+namespace Cslib.StateLens
 
-open Cslib.BitString Cslib.Probability
+open Cslib.BitString Cslib.Probability Cslib.Crypto.Protocols.UC
 open scoped ENNReal
 
-/-! ### Lawful coordinate lenses on finite uniform coin spaces -/
+/-! ### `StateLens` resampling and exposition on finite uniform coin spaces -/
 
-/-- A lawful get/set lens accessing a coordinate of type `α` inside a coin space `Ω`. -/
-structure CoordLens (Ω α : Type) where
-  /-- Read the focused coordinate from the coin state. -/
-  get : Ω → α
-  /-- Replace the focused coordinate in the coin state. -/
-  set : Ω → α → Ω
-  /-- Writing back the current coordinate is the identity. -/
-  set_get : ∀ ω, set ω (get ω) = ω
-  /-- Reading after writing returns the written value. -/
-  get_set : ∀ ω a, get (set ω a) = a
-  /-- A second write overwrites the first. -/
-  set_set : ∀ ω a b, set (set ω a) b = set ω b
-
-/-- Compose two coordinate lenses. -/
-@[expose] def CoordLens.comp {Ω Γ α : Type} (L₁ : CoordLens Ω Γ) (L₂ : CoordLens Γ α) :
-    CoordLens Ω α where
-  get ω := L₂.get (L₁.get ω)
-  set ω a := L₁.set ω (L₂.set (L₁.get ω) a)
-  set_get ω := by rw [L₂.set_get, L₁.set_get]
-  get_set ω a := by rw [L₁.get_set, L₂.get_set]
-  set_set ω a b := by rw [L₁.get_set, L₂.set_set, L₁.set_set]
-
-/-- Function-update coordinate lens at a fixed index `i : ι`. -/
-@[expose] def CoordLens.funUpdate {ι α : Type} [DecidableEq ι] (i : ι) :
-    CoordLens (ι → α) α where
+/-- Function-update lens focusing on a fixed index `i : ι`. -/
+@[expose] def funUpdate {ι α : Type} [DecidableEq ι] (i : ι) :
+    StateLens (ι → α) α where
   get f := f i
   set f a := Function.update f i a
-  set_get f := Function.update_eq_self i f
   get_set f a := Function.update_self i a f
+  set_get f := Function.update_eq_self i f
   set_set f a b := by simp [Function.update_idem]
 
 /-- Involution swapping the coordinate inside `Ω` with an external value `α`. -/
-private def CoordLens.swapEquiv {Ω α : Type} (L : CoordLens Ω α) : (Ω × α) ≃ (Ω × α) where
+private def swapEquiv {Ω α : Type} (L : StateLens Ω α) : (Ω × α) ≃ (Ω × α) where
   toFun p := (L.set p.1 p.2, L.get p.1)
   invFun p := (L.set p.1 p.2, L.get p.1)
   left_inv p := Prod.ext (by dsimp only; rw [L.set_set, L.set_get]) (L.get_set _ _)
   right_inv p := Prod.ext (by dsimp only; rw [L.set_set, L.set_get]) (L.get_set _ _)
 
 /-- Bijection `b ↦ b ^^ c` on `Bool`. -/
-theorem bijective_xor_left (c : Bool) : Function.Bijective (fun b : Bool => b ^^ c) :=
+private theorem bijective_xor_left (c : Bool) : Function.Bijective (fun b : Bool => b ^^ c) :=
   ⟨fun x y h => by cases c <;> cases x <;> cases y <;> simp_all,
     fun y => ⟨y ^^ c, by cases c <;> cases y <;> rfl⟩⟩
 
 /-- Pointwise XOR with a fixed mask is a bijection on `ι → Bool`. -/
-theorem bijective_fun_xor {ι : Type*} (mask : ι → Bool) :
+private theorem bijective_fun_xor {ι : Type*} (mask : ι → Bool) :
     Function.Bijective (fun f : ι → Bool => fun i => f i ^^ mask i) :=
   ⟨fun f g h => funext fun i => (bijective_xor_left (mask i)).1 (congrFun h i),
     fun g => ⟨fun i => g i ^^ mask i, funext fun i => by
@@ -88,28 +68,28 @@ theorem bijective_fun_xor {ι : Type*} (mask : ι → Bool) :
 
 /-- Resampling a uniform coordinate through a lawful lens leaves the uniform distribution on `Ω`
 unchanged. -/
-theorem CoordLens.uniform_bind_set {Ω α β : Type} [Fintype Ω] [Nonempty Ω] [Fintype α] [Nonempty α]
-    (L : CoordLens Ω α) (k : Ω → PMF β) :
+theorem uniform_bind_set {Ω α β : Type} [Fintype Ω] [Nonempty Ω] [Fintype α] [Nonempty α]
+    (L : StateLens Ω α) (k : Ω → PMF β) :
     (PMF.uniformOfFintype Ω).bind (fun ω =>
       (PMF.uniformOfFintype α).bind (fun a => k (L.set ω a))) =
       (PMF.uniformOfFintype Ω).bind k := by
   have hprod : (PMF.uniformOfFintype (Ω × α)).bind (fun p => k (L.set p.1 p.2)) =
       (PMF.uniformOfFintype (Ω × α)).bind (fun p => k p.1) := by
-    relabel_uniform L.swapEquiv
+    relabel_uniform (swapEquiv L)
   rw [← PMF.uniformOfFintype_prod] at hprod
   simpa only [PMF.bind_bind, PMF.bind_map, PMF.bind_const, Function.comp_def] using hprod
 
 /-- Resampling a single boolean coordinate with `unifBool.eval`. -/
-theorem CoordLens.uniform_resample_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
-    (L : CoordLens Ω Bool) (k : Ω → PMF β) :
+theorem uniform_resample_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
+    (L : StateLens Ω Bool) (k : Ω → PMF β) :
     (PMF.uniformOfFintype Ω).bind (fun ω => unifBool.eval.bind (fun b => k (L.set ω b))) =
       (PMF.uniformOfFintype Ω).bind k := by
   rw [eval_unifBool]
   exact L.uniform_bind_set k
 
 /-- Resampling a bit-vector coordinate with `uniformList n`. -/
-theorem CoordLens.uniform_resample_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
-    (L : CoordLens Ω (Fin n → Bool)) (k : Ω → PMF β) :
+theorem uniform_resample_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
+    (L : StateLens Ω (Fin n → Bool)) (k : Ω → PMF β) :
     (PMF.uniformOfFintype Ω).bind (fun ω =>
       (uniformList n).bind (fun bs => k (L.set ω fun i => bs.getD i.val false))) =
       (PMF.uniformOfFintype Ω).bind k := by
@@ -121,9 +101,9 @@ theorem CoordLens.uniform_resample_uniformList {Ω β : Type} [Fintype Ω] [None
 /-- Exposing a bijective function `f` of a hidden coordinate turns deterministic evaluation in the
 real world into independent uniform sampling in the simulator whenever the continuation no longer
 reads that coordinate. -/
-private theorem CoordLens.uniform_expose {Ω α β : Type} [Fintype Ω] [Nonempty Ω]
+private theorem uniform_expose {Ω α β : Type} [Fintype Ω] [Nonempty Ω]
     [Fintype α] [Nonempty α]
-    (L : CoordLens Ω α) (f : Ω → α) (hf : ∀ ω, Function.Bijective (fun a => f (L.set ω a)))
+    (L : StateLens Ω α) (f : Ω → α) (hf : ∀ ω, Function.Bijective (fun a => f (L.set ω a)))
     (k : α → Ω → PMF β) (hk : ∀ a ω x, k a (L.set ω x) = k a ω) :
     (PMF.uniformOfFintype Ω).bind (fun ω => k (f ω) ω) =
       (PMF.uniformOfFintype α).bind (fun a =>
@@ -137,26 +117,53 @@ private theorem CoordLens.uniform_expose {Ω α β : Type} [Fintype Ω] [Nonempt
   exact PMF.bind_comm _ _ _
 
 /-- Exposing a single boolean coordinate as `unifBool.eval`. -/
-theorem CoordLens.uniform_expose_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
-    (L : CoordLens Ω Bool) (f : Ω → Bool)
+private theorem uniform_expose_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
+    (L : StateLens Ω Bool) (f : Ω → Bool)
     (hf : ∀ ω, Function.Bijective (fun b => f (L.set ω b)))
     (k : Bool → Ω → PMF β) (hk : ∀ b ω x, k b (L.set ω x) = k b ω) :
     (PMF.uniformOfFintype Ω).bind (fun ω => k (f ω) ω) =
       unifBool.eval.bind (fun b => (PMF.uniformOfFintype Ω).bind (fun ω => k b ω)) := by
   rw [eval_unifBool]
-  exact L.uniform_expose f hf k hk
+  exact uniform_expose L f hf k hk
 
 /-- Exposing a bit-vector coordinate as `uniformList n`. -/
-theorem CoordLens.uniform_expose_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
-    (L : CoordLens Ω (Fin n → Bool)) (f : Ω → (Fin n → Bool))
+theorem uniform_expose_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
+    (L : StateLens Ω (Fin n → Bool)) (f : Ω → (Fin n → Bool))
     (hf : ∀ ω, Function.Bijective (fun g => f (L.set ω g)))
     (k : List Bool → Ω → PMF β) (hk : ∀ ls ω x, k ls (L.set ω x) = k ls ω) :
     (PMF.uniformOfFintype Ω).bind (fun ω => k (List.ofFn (f ω)) ω) =
       (uniformList n).bind (fun ls => (PMF.uniformOfFintype Ω).bind (fun ω => k ls ω)) := by
   simp only [uniformList, PMF.bind_map, Function.comp_def]
-  exact L.uniform_expose f hf (fun g ω => k (List.ofFn g) ω) (fun g ω x => hk _ ω x)
+  exact uniform_expose L f hf (fun g ω => k (List.ofFn g) ω) (fun g ω x => hk _ ω x)
 
-/-! ### `xorRange` update and list helpers -/
+/-- Exposing a single boolean coordinate XORed with an independent mask as `unifBool.eval`. -/
+theorem uniform_expose_xor_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
+    (L : StateLens Ω Bool) (mask : Ω → Bool) (hmask : ∀ ω x, mask (L.set ω x) = mask ω)
+    (k : Bool → Ω → PMF β) (hk : ∀ b ω x, k b (L.set ω x) = k b ω) :
+    (PMF.uniformOfFintype Ω).bind (fun ω => k (L.get ω ^^ mask ω) ω) =
+      unifBool.eval.bind (fun b => (PMF.uniformOfFintype Ω).bind fun ω => k b ω) :=
+  uniform_expose_unifBool L (fun ω => L.get ω ^^ mask ω)
+    (fun ω => by simp only [L.get_set, hmask]; exact bijective_xor_left (mask ω)) k hk
+
+/-- Exposing a bit-vector coordinate XORed with an independent mask as `uniformList n`. -/
+theorem uniform_expose_xor_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
+    (L : StateLens Ω (Fin n → Bool)) (mask : Ω → Fin n → Bool)
+    (hmask : ∀ ω x, mask (L.set ω x) = mask ω)
+    (k : List Bool → Ω → PMF β) (hk : ∀ ls ω x, k ls (L.set ω x) = k ls ω) :
+    (PMF.uniformOfFintype Ω).bind (fun ω =>
+        k (List.ofFn fun t => L.get ω t ^^ mask ω t) ω) =
+      (uniformList n).bind (fun ls => (PMF.uniformOfFintype Ω).bind fun ω => k ls ω) :=
+  L.uniform_expose_uniformList (fun ω t => L.get ω t ^^ mask ω t)
+    (fun ω => by simp only [L.get_set, hmask]; exact bijective_fun_xor (mask ω)) k hk
+
+end Cslib.StateLens
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.BitString Cslib.Probability
+open scoped ENNReal
+
+/-! ### `xorRange` update helper -/
 
 /-- Updating a single coordinate `j₀ < K` of `xorRange` shifts the XOR by `b ^^ f j₀`. -/
 private theorem xorRange_update (f : ℕ → Bool) {j₀ K : ℕ} (hj : j₀ < K) (b : Bool) :
@@ -171,17 +178,6 @@ private theorem xorRange_update (f : ℕ → Bool) {j₀ K : ℕ} (hj : j₀ < K
         xorRange_congr fun j hj' => Function.update_of_ne (Nat.ne_of_lt hj') b f
       simp only [xorRange, hcongr, Function.update_self]
       cases b <;> cases f j₀ <;> cases xorRange f j₀ <;> rfl
-
-/-- `List.getD` of `List.ofFn` at an in-bounds index. -/
-theorem getD_ofFn {n : ℕ} (g : Fin n → Bool) {k : ℕ} (hk : k < n) :
-    (List.ofFn g).getD k false = g ⟨k, hk⟩ := by
-  simp [List.getD_eq_getElem?_getD, hk]
-
-/-- `List.getD` of `List.zipWith f xs ys` at an index in bounds of both lists. -/
-theorem getD_zipWith {f : Bool → Bool → Bool} {xs ys : List Bool} {k : ℕ}
-    (hx : k < xs.length) (hy : k < ys.length) :
-    (List.zipWith f xs ys).getD k false = f (xs.getD k false) (ys.getD k false) := by
-  simp [List.getD_eq_getElem?_getD, hx, hy]
 
 /-! ### `HComAndState` and pure-loop equivalence lemmas -/
 
@@ -423,101 +419,66 @@ theorem decodeAuxBit0_slotR (c κ mId : ℕ) (fR : ℕ → Bool) (fMaskR fMaskU 
   rw [hsub, Nat.mul_div_cancel _ (stride_pos κ), Nat.mul_mod_left]
   simp
 
+private theorem slot_block_unpack {κ mId j off : ℕ} (hj : j < mulCheckReps κ)
+    (hoff : off < 2 * mulOTLen κ) :
+    let d := mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + off)
+    d / mulSlotStride κ = mId ∧
+      d % mulSlotStride κ = 1 + j * (2 * mulOTLen κ) + off ∧
+      1 + j * (2 * mulOTLen κ) + off - 1 = j * (2 * mulOTLen κ) + off ∧
+      (j * (2 * mulOTLen κ) + off) / (2 * mulOTLen κ) = j ∧
+      (j * (2 * mulOTLen κ) + off) % (2 * mulOTLen κ) = off := by
+  have hbl := block_lt_stride hj hoff
+  refine ⟨?_, ?_, by omega, ?_, ?_⟩
+  · rw [Nat.mul_comm mId, Nat.mul_add_div (stride_pos κ), Nat.div_eq_of_lt hbl, Nat.add_zero]
+  · rw [Nat.mul_comm mId, Nat.mul_add_mod, Nat.mod_eq_of_lt hbl]
+  · rw [Nat.mul_comm j, Nat.mul_add_div (two_mulOTLen_pos κ), Nat.div_eq_of_lt hoff, Nat.add_zero]
+  · rw [Nat.mul_comm j, Nat.mul_add_mod, Nat.mod_eq_of_lt hoff]
+
 theorem decodeAuxBit0_slotMaskR (c κ mId : ℕ) {j t : ℕ}
     (hj : j < mulCheckReps κ) (ht : t < 2 * mulCheckReps κ)
     (fR : ℕ → Bool) (fMaskR fMaskU : ℕ → ℕ → ℕ → Bool) :
     decodeAuxBit0 c κ fR fMaskR fMaskU (slotMaskR c κ mId j t) = fMaskR mId j t := by
-  have hlt2 : t < 2 * mulOTLen κ := by unfold mulOTLen; omega
-  have hbl := block_lt_stride hj hlt2
   have hsub : slotMaskR c κ mId j t - c =
-      mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + t) := by
-    unfold slotMaskR slotR; omega
-  have hdiv : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + t)) / mulSlotStride κ = mId := by
-    rw [Nat.mul_comm mId, Nat.mul_add_div (stride_pos κ), Nat.div_eq_of_lt hbl, Nat.add_zero]
-  have hmod : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + t)) % mulSlotStride κ =
-      1 + j * (2 * mulOTLen κ) + t := by
-    rw [Nat.mul_comm mId, Nat.mul_add_mod, Nat.mod_eq_of_lt hbl]
-  have hsub1 : 1 + j * (2 * mulOTLen κ) + t - 1 = j * (2 * mulOTLen κ) + t := by omega
-  have hjdiv : (j * (2 * mulOTLen κ) + t) / (2 * mulOTLen κ) = j := by
-    rw [Nat.mul_comm j, Nat.mul_add_div (two_mulOTLen_pos κ), Nat.div_eq_of_lt hlt2, Nat.add_zero]
-  have hjmod : (j * (2 * mulOTLen κ) + t) % (2 * mulOTLen κ) = t := by
-    rw [Nat.mul_comm j, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt2]
-  dsimp only [decodeAuxBit0]
-  simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
+      mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + t) := by unfold slotMaskR slotR; omega
+  obtain ⟨hdiv, hmod, hsub1, hjdiv, hjmod⟩ :=
+    slot_block_unpack (mId := mId) hj (by unfold mulOTLen; omega : t < 2 * mulOTLen κ)
+  dsimp only [decodeAuxBit0]; simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
   split_ifs <;> first | omega | rfl
 
 theorem decodeAuxBit0_slotMaskU (c κ mId : ℕ) {j t : ℕ}
     (hj : j < mulCheckReps κ) (ht : t < mulOTLen κ)
     (fR : ℕ → Bool) (fMaskR fMaskU : ℕ → ℕ → ℕ → Bool) :
     decodeAuxBit0 c κ fR fMaskR fMaskU (slotMaskU c κ mId j t) = fMaskU mId j t := by
-  have hlt2 : 2 * mulCheckReps κ + t < 2 * mulOTLen κ := by unfold mulOTLen at ht ⊢; omega
-  have hbl := block_lt_stride hj hlt2
   have hsub : slotMaskU c κ mId j t - c =
       mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t)) := by
     unfold slotMaskU slotR; omega
-  have hdiv : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t))) /
-      mulSlotStride κ = mId := by
-    rw [Nat.mul_comm mId, Nat.mul_add_div (stride_pos κ), Nat.div_eq_of_lt hbl, Nat.add_zero]
-  have hmod : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t))) %
-      mulSlotStride κ = 1 + j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t) := by
-    rw [Nat.mul_comm mId, Nat.mul_add_mod, Nat.mod_eq_of_lt hbl]
-  have hsub1 : 1 + j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t) - 1 =
-      j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t) := by omega
-  have hjdiv : (j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t)) / (2 * mulOTLen κ) = j := by
-    rw [Nat.mul_comm j, Nat.mul_add_div (two_mulOTLen_pos κ), Nat.div_eq_of_lt hlt2, Nat.add_zero]
-  have hjmod : (j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t)) % (2 * mulOTLen κ) =
-      2 * mulCheckReps κ + t := by
-    rw [Nat.mul_comm j, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt2]
-  dsimp only [decodeAuxBit0]
-  simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
-  split_ifs
-  · omega
-  · omega
-  · rw [Nat.add_sub_cancel_left]
+  obtain ⟨hdiv, hmod, hsub1, hjdiv, hjmod⟩ :=
+    slot_block_unpack (mId := mId) hj
+      (by unfold mulOTLen at ht ⊢; omega : 2 * mulCheckReps κ + t < 2 * mulOTLen κ)
+  dsimp only [decodeAuxBit0]; simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
+  split_ifs <;> first | omega | rw [Nat.add_sub_cancel_left]
 
 theorem decodeAuxBit1_slotChoiceC (c κ mId : ℕ) {j : ℕ} (hj : j < mulCheckReps κ)
     (fChoiceC : ℕ → ℕ → Bool) (fRecvV : ℕ → ℕ → ℕ → Bool) :
     decodeAuxBit1 c κ fChoiceC fRecvV (slotChoiceC c κ mId j) = fChoiceC mId j := by
-  have hlt2 : 0 < 2 * mulOTLen κ := two_mulOTLen_pos κ
-  have hbl := block_lt_stride hj hlt2
   have hsub : slotChoiceC c κ mId j - c =
-      mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + 0) := by
-    unfold slotChoiceC slotR; omega
-  have hdiv : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + 0)) / mulSlotStride κ = mId := by
-    rw [Nat.mul_comm mId, Nat.mul_add_div (stride_pos κ), Nat.div_eq_of_lt hbl, Nat.add_zero]
-  have hmod : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + 0)) % mulSlotStride κ =
-      1 + j * (2 * mulOTLen κ) + 0 := by
-    rw [Nat.mul_comm mId, Nat.mul_add_mod, Nat.mod_eq_of_lt hbl]
-  have hsub1 : 1 + j * (2 * mulOTLen κ) + 0 - 1 = j * (2 * mulOTLen κ) := by omega
-  dsimp only [decodeAuxBit1]
-  simp only [hsub, hdiv, hmod, hsub1, Nat.mul_div_cancel _ hlt2, Nat.mul_mod_left]
+      mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + 0) := by unfold slotChoiceC slotR; omega
+  obtain ⟨hdiv, hmod, hsub1, hjdiv, hjmod⟩ :=
+    slot_block_unpack (mId := mId) hj (two_mulOTLen_pos κ)
+  dsimp only [decodeAuxBit1]; simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
   split_ifs <;> first | omega | rfl
 
 theorem decodeAuxBit1_slotRecvV (c κ mId : ℕ) {j t : ℕ}
     (hj : j < mulCheckReps κ) (ht : t < mulOTLen κ)
     (fChoiceC : ℕ → ℕ → Bool) (fRecvV : ℕ → ℕ → ℕ → Bool) :
     decodeAuxBit1 c κ fChoiceC fRecvV (slotRecvV c κ mId j t) = fRecvV mId j t := by
-  have hlt2 : 1 + t < 2 * mulOTLen κ := by unfold mulOTLen at ht ⊢; omega
-  have hbl := block_lt_stride hj hlt2
   have hsub : slotRecvV c κ mId j t - c =
       mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + (1 + t)) := by
     unfold slotRecvV slotR; omega
-  have hdiv : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + (1 + t))) /
-      mulSlotStride κ = mId := by
-    rw [Nat.mul_comm mId, Nat.mul_add_div (stride_pos κ), Nat.div_eq_of_lt hbl, Nat.add_zero]
-  have hmod : (mId * mulSlotStride κ + (1 + j * (2 * mulOTLen κ) + (1 + t))) %
-      mulSlotStride κ = 1 + j * (2 * mulOTLen κ) + (1 + t) := by
-    rw [Nat.mul_comm mId, Nat.mul_add_mod, Nat.mod_eq_of_lt hbl]
-  have hsub1 : 1 + j * (2 * mulOTLen κ) + (1 + t) - 1 = j * (2 * mulOTLen κ) + (1 + t) := by omega
-  have hjdiv : (j * (2 * mulOTLen κ) + (1 + t)) / (2 * mulOTLen κ) = j := by
-    rw [Nat.mul_comm j, Nat.mul_add_div (two_mulOTLen_pos κ), Nat.div_eq_of_lt hlt2, Nat.add_zero]
-  have hjmod : (j * (2 * mulOTLen κ) + (1 + t)) % (2 * mulOTLen κ) = 1 + t := by
-    rw [Nat.mul_comm j, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt2]
-  dsimp only [decodeAuxBit1]
-  simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
-  split_ifs
-  · omega
-  · omega
-  · rw [Nat.add_sub_cancel_left]
+  obtain ⟨hdiv, hmod, hsub1, hjdiv, hjmod⟩ :=
+    slot_block_unpack (mId := mId) hj
+      (by unfold mulOTLen at ht ⊢; omega : 1 + t < 2 * mulOTLen κ)
+  dsimp only [decodeAuxBit1]; simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
+  split_ifs <;> first | omega | rw [Nat.add_sub_cancel_left]
 
 end Cslib.Crypto.Protocols.UC

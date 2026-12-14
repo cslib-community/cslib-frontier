@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.BitString
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -24,8 +25,7 @@ exact/budgeted kernel step drivers, and the universal intertwining theorems for:
 
 * initialization (`mkKernel_init`),
 * subroutine `0` (`fHComAnd`: `closeEval_sim_sub0`, `mkKernel_step_sub0`),
-* honest and corrupt party-port inputs (`mkKernel_step_inl`, `mkKernel_step_inr_inl`),
-* corrupt-side outer network queries (`mkKernel_step_p0_corrupt`, `mkKernel_step_p1_corrupt`), and
+* honest and corrupt party-port inputs (`mkKernel_step_inl`, `mkKernel_step_inr_inl`), and
 * non-lazy subroutine `1` (`fotFixedLen.multiSession`) transitions (`splitOT_*`).
 -/
 
@@ -87,18 +87,13 @@ theorem MulEff.vList_length (e : MulEff) (κ mId j : ℕ) :
     (e.vList κ mId j).length = mulOTLen κ := List.length_ofFn
 
 theorem MulEff.rList_getD (e : MulEff) (κ mId j : ℕ) {t : ℕ} (ht : t < 2 * mulCheckReps κ) :
-    (e.rList κ mId j).getD t false = e.mR mId j t := getD_ofFn _ ht
+    (e.rList κ mId j).getD t false = e.mR mId j t := List.getD_ofFn_of_lt _ ht false
 
 theorem MulEff.uList_getD (e : MulEff) (κ mId j : ℕ) {t : ℕ} (ht : t < mulOTLen κ) :
-    (e.uList κ mId j).getD t false = e.mU mId j t := getD_ofFn _ ht
+    (e.uList κ mId j).getD t false = e.mU mId j t := List.getD_ofFn_of_lt _ ht false
 
 theorem MulEff.vList_getD (e : MulEff) (κ mId j : ℕ) {t : ℕ} (ht : t < mulOTLen κ) :
-    (e.vList κ mId j).getD t false = e.rV mId j t := getD_ofFn _ ht
-
-theorem MulEff.of_list_eq_ofFn {n : ℕ} {ls : List Bool} (hl : ls.length = n) :
-    List.ofFn (fun t : Fin n => ls.getD t.val false) = ls := by
-  refine List.ext_getElem (by simp [hl]) fun k hk1 hk2 => ?_
-  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk2]
+    (e.vList κ mId j).getD t false = e.rV mId j t := List.getD_ofFn_of_lt _ ht false
 
 /-- Reconstructed honest party-`0` state. -/
 @[expose] def mkP0 (κ : ℕ) (p0 : MulP0State) (sF : HComMulState) (e : MulEff) : MulP0State where
@@ -390,7 +385,7 @@ theorem mkKernel_step_resample_bool {Ω : Type} [Fintype Ω] [Nonempty Ω]
     {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {eff : HComMulSimState → HComMulState → Ω → MulEff}
     {q : HComMulExecQ} {s s' : HComMulSimState × HComMulState} {r : HComMulExecSpec q}
-    (L : CoordLens Ω Bool)
+    (L : StateLens Ω Bool)
     (hsim : Machine.closeEval
       (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run s) =
         PMF.pure (r, s'))
@@ -404,24 +399,6 @@ theorem mkKernel_step_resample_bool {Ω : Type} [Fintype Ω] [Nonempty Ω]
   simp only [Function.comp_def, hreal]
   exact L.uniform_resample_unifBool fun ω =>
     PMF.pure (r, mkRealState (cap κ) κ C s'.1 s'.2 (eff s'.1 s'.2 ω))
-
-theorem CoordLens.uniform_expose_xor_unifBool {Ω β : Type} [Fintype Ω] [Nonempty Ω]
-    (L : CoordLens Ω Bool) (mask : Ω → Bool) (hmask : ∀ ω x, mask (L.set ω x) = mask ω)
-    (k : Bool → Ω → PMF β) (hk : ∀ b ω x, k b (L.set ω x) = k b ω) :
-    (PMF.uniformOfFintype Ω).bind (fun ω => k (L.get ω ^^ mask ω) ω) =
-      unifBool.eval.bind (fun b => (PMF.uniformOfFintype Ω).bind fun ω => k b ω) :=
-  L.uniform_expose_unifBool (fun ω => L.get ω ^^ mask ω)
-    (fun ω => by simp only [L.get_set, hmask]; exact bijective_xor_left (mask ω)) k hk
-
-theorem CoordLens.uniform_expose_xor_uniformList {Ω β : Type} [Fintype Ω] [Nonempty Ω] {n : ℕ}
-    (L : CoordLens Ω (Fin n → Bool)) (mask : Ω → Fin n → Bool)
-    (hmask : ∀ ω x, mask (L.set ω x) = mask ω)
-    (k : List Bool → Ω → PMF β) (hk : ∀ ls ω x, k ls (L.set ω x) = k ls ω) :
-    (PMF.uniformOfFintype Ω).bind (fun ω =>
-        k (List.ofFn fun t => L.get ω t ^^ mask ω t) ω) =
-      (uniformList n).bind (fun ls => (PMF.uniformOfFintype Ω).bind fun ω => k ls ω) :=
-  L.uniform_expose_uniformList (fun ω t => L.get ω t ^^ mask ω t)
-    (fun ω => by simp only [L.get_set, hmask]; exact bijective_fun_xor (mask ω)) k hk
 
 /-- Lift an exact `KernelStepEq` with invariant preservation and non-increasing budget to a
 budgeted `CloseTo` kernel step obligation. -/
@@ -604,7 +581,7 @@ theorem mkKernel_step_sub0 {Ω : Type} [Fintype Ω] [Nonempty Ω]
       · by_cases h0 : (0 : Fin 2) ∈ C <;> simp [h0, mkP0, hfr.honestBitsF]
       · by_cases h1 : (1 : Fin 2) ∈ C <;> simp [h1, mkP1, hfr.honestBitsF]
 
-/-! ### Universal `inr.inl`, corrupt-outer, and `inl` kernel steps -/
+/-! ### Universal `inr.inl` and `inl` kernel steps -/
 
 theorem mkKernel_step_inr_inl {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -650,7 +627,7 @@ structure InlFrame (sF sF' : HComMulState) : Prop where
   reqOther : ∀ m q sp, (sF'.mulSlots m).req q = some sp →
     (sF.mulSlots m).req q = some sp ∨ (m < sF.cap ∧ sp.inBounds sF.cap = true)
 
-theorem InlFrame.refl (sF : HComMulState) : InlFrame sF sF :=
+private theorem InlFrame.refl (sF : HComMulState) : InlFrame sF sF :=
   ⟨rfl, fun _ => OptExt.refl _, fun _ _ => OptExt.refl _, fun _ => rfl, fun _ => rfl,
     fun _ => rfl, fun _ => rfl, fun _ _ _ h => Or.inl h⟩
 
@@ -796,7 +773,7 @@ private theorem mkReal_inl_honest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
         ((sF.hcomAnd.hcom.bank i).bits id).isSome) =
         (sF.hcomAnd.hcom.bank i).allCommitted ids := by
       simp only [HComState.allCommitted]
-      refine list_all_congr_mem fun k _ => ?_
+      refine congrArg ids.all (funext fun k => ?_)
       cases hs : ((sF.hcomAnd.hcom.bank i).bits k).isSome <;>
         simp [hInv.bitsOutF i k, hs]
     simp only [hbits, hiff, HComMulState.stepInput, HComMulState.stepHComAnd,
@@ -1086,9 +1063,9 @@ theorem commitListPure_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool)
   | 0, _ => ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ h => by omega⟩
   | n + 1, h => by
     obtain ⟨hcap, hop, hoth, hne, hsome⟩ := commitListPure_frame i slotFn bs n h
+    refine ⟨commitListPure_cap i slotFn bs (n + 1) h, ?_⟩
     dsimp only [commitListPure]; rw [stepInput_commit_eq, hcap i]
-    refine ⟨fun q => ?_, fun q => ?_, fun q hq => ?_, fun k hk => ?_, fun t ht hlt => ?_⟩
-    · split_ifs <;> (by_cases hq : q = i <;> simp [HComAndState.setBit, hq, hcap])
+    refine ⟨fun q => ?_, fun q hq => ?_, fun k hk => ?_, fun t ht hlt => ?_⟩
     · split_ifs <;> (by_cases hq : q = i <;> simp [HComAndState.setBit, hq, hop])
     · split_ifs <;> simp [HComAndState.setBit, hq, hoth q hq]
     · have hkn : k ≠ slotFn n := hk n (Nat.lt_succ_self n)
