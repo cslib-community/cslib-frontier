@@ -12,53 +12,60 @@ public import CslibFrontier.Crypto.Protocols.FAEST.VoleItHSecurity
 public import CslibFrontier.Crypto.Quantum.QROM.BcsQrom
 import CslibFrontier.Crypto.Quantum.QROM.O2H
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.NormNum
 
 /-!
-# VOLE-in-the-Head QROM Transcript ZK Hybrid and Grinding BCS Knowledge Soundness
+# Ideal-Leaf VOLEitH QROM Hybrid and Ideal-Commitment Grinding BCS Soundness
 
-Provides two QROM-layer building blocks for the 5-move ideal-commitment VOLE-in-the-Head protocol
-(advancing #4987), building on `CslibFrontier.Crypto.Protocols.FAEST.{BavcVole,VoleItHSecurity}`,
+Provides two ideal-model QROM building blocks for the 5-move VOLE-in-the-Head protocol (advancing
+#4987; neither theorem covers full BAVC-backed VOLEitH or FAEST security), building on
+`CslibFrontier.Crypto.Protocols.FAEST.{BavcVole,VoleItHSecurity}`,
 `CslibFrontier.Crypto.Quantum.QROM.O2H`, and `CslibFrontier.Crypto.Quantum.QROM.BcsQrom`:
 
-1. **Ideal-leaf OneTree opening view and QROM transcript ZK hybrid**: defines the verifier-visible
-   OneTree opening record `VoleItHOpeningView` and `oneTreeOpeningView` (polymorphic in `Seed`),
-   proves co-path localization (`oneTreeOpeningView_eq_of_copath_agree`) and exact hidden-seed
-   independence (`idealLeafOneTree_hiding_and_tOpen_indep`), combines them with
-   `voleCommitWitness_indep` (`voleItHIdealViewPMF_eq`), and lifts shared-RO salted output hiding
-   (`o2h_salted_ro_output_hiding`) to `VoleItHZkTranscript` (`voleItH_transcript_qrom_zk_hybrid`)
-   with advantage at most `2 * q / √(2 ^ λ)` (no `√τ` loss).
-2. **Adaptive straight-line QROM knowledge soundness for `voleItHIdeal5MoveGrindingIOP`**:
+1. **Ideal-leaf / ideal-mask OneTree opening-and-commitment QROM hybrid**: defines the
+   verifier-visible OneTree opening record `VoleItHOpeningView` / `oneTreeOpeningView`, the
+   challenged-leaf override `overrideChallengedLeaves` (proved to preserve `copathSiblings`), and
+   coupled salted-RO vs. ideal transcript probabilities (`voleItHIdealLeafSaltedTranscriptProb`,
+   `voleItHIdealLeafIdealTranscriptProb`) where the same uniform hidden leaf seeds
+   `s : Fin p.tau → BitString p.lambdaBits` enter both `overrideChallengedLeaves` and the salted RO
+   commitments `fun j => H (emb (j, s j))`. Combining `oneTreeOpeningView_eq_of_copath_agree`,
+   uniformity of `voleCommitWitness w u`, and `o2h_salted_ro_output_hiding` gives
+   `voleItHIdealLeaf_transcript_qrom_zk_hybrid` with advantage at most `2 * q / √(2 ^ λ)` (no `√τ`
+   loss).
+2. **Adaptive straight-line deterministic-RBR QROM knowledge soundness for ideal-commitment
+   `voleItHIdeal5MoveGrindingIOP`**:
    `voleItHIdeal5MoveGrinding_qrom_deterministic_rbr_knowledge_soundness_expanded` specializes
    `bcs_qrom_deterministic_rbr_knowledge_soundness_expanded` (at `r = 2`, `d = 0`, `K = 2`) using
    the witness-only RBR bound `voleItHIdeal5MoveGrinding_exists_witness_rbr`, obtaining the sharper
    escape rate `max |F|⁻¹ (d_zk / 2 ^ λ)` without `IsUniversalHash` on `H_vh`, for sub-normalized
    two-channel adversaries (`‖A.init‖ ≤ 1`).
 
-Two inline private examples check strict non-vacuity (`0 < LHS ≤ RHS < 1`): a 1-query salted-RO
-ZK-hybrid witness (`λ = 4`, `τ = 1`, `w = 0`, `w₁ ≠ w₂`, non-trivial `overrideHidden`,
-`LHS = 1 / 32 ≤ 1 / 2 < 1`), and a concrete `TwoChannelQromAlg` witness over `BinaryField 16`
-(`λ = 16`, `τ = 1`, `w_grind = 1`, `σ = 16`, `Q_MT = Q_FS = 1`, satisfiable relation,
-`0 < pAcc`, `0 < pFail ≤ rhs < 1`).
+Two inline private examples check strict non-vacuity (`0 < LHS ≤ RHS < 1`): a 1-query coupled
+salted-RO ideal-leaf hybrid witness (`λ = 4`, `τ = 1`, `w ≠ 0`, `Seed := BitString 4`, same `s`
+entering `overrideChallengedLeaves` and `H (emb (0, s 0))`, `LHS = 1 / 32 ≤ 1 / 2 < 1`), and a
+concrete `TwoChannelQromAlg` witness over `BinaryField 16` (`λ = 16`, `τ = 1`, `w_grind = 1`,
+`σ = 16`, `Q_MT = Q_FS = 1`, satisfiable relation, `0 < pAcc`, `0 < pFail ≤ rhs < 1`).
 
 ## Scope
 
-* **Ideal-commitment and ideal-leaf models (#4987):** `voleItHIdeal5MoveGrindingIOP` commits
+* **Ideal-leaf / ideal-mask opening-and-commitment step (#4987):**
+  `voleItHIdealLeaf_transcript_qrom_zk_hybrid` models only the three fields
+  `(openingView, hiddenCom, maskedWitness)` for a fixed challenge `iDelta` and an independent
+  uniform VOLE mask `u` (not derived from OneTree leaves, with no QuickSilver check messages
+  `uTilde`/`qsReply`, no receiver VOLE tags, and no PRG-tree hop from real OneTree seeds to
+  independent uniform challenged leaves).
+* **Ideal-commitment grinding BCS step (#4987):** `voleItHIdeal5MoveGrindingIOP` commits
   `(w, v, uTrees)` directly in round 0 rather than coupling them through a BAVC tree, so this is an
-  intermediate step toward full FAEST, not full BAVC-backed FAEST security. Likewise,
-  `voleItH_transcript_qrom_zk_hybrid` bounds the salted-RO-to-ideal-commitment hop for fixed
-  `iDelta` and independent ideal-leaf seeds; replacing a concrete PRG tree with ideal seeds is an
-  external triangle-inequality hop.
+  intermediate step toward full FAEST, not full BAVC-backed FAEST security.
 * **Deterministic-extraction RBR (#6042, #5293):** the QROM knowledge-soundness theorem relies on
   `IOPDeterministicRoundByRoundKnowledgeSoundness` and a fixed deterministic two-channel query
   schedule over finite oracle domains; general probabilistic and state-restoration knowledge
   soundness remain open in #6042 and #5293.
-* **Norm hypotheses:** `voleItH_transcript_qrom_zk_hybrid` requires unit-norm initial states
-  (`‖(D tr).init‖ = 1`), inherited from `o2h_salted_ro_output_hiding`; the BCS QROM theorem allows
-  sub-normalized initial states (`‖A.init‖ ≤ 1`).
+* **Norm hypotheses:** `voleItHIdealLeaf_transcript_qrom_zk_hybrid` requires unit-norm initial
+  states (`‖(D tr).init‖ = 1`), inherited from `o2h_salted_ro_output_hiding`; the BCS QROM theorem
+  allows sub-normalized initial states (`‖A.init‖ ≤ 1`).
 * **Source correspondence:** original explicit-constant compositions motivated by [BaumBMRS2023],
   [BaumEtAl2025FAEST], [AHU2019], [CMS2019], and [Zhandry2019]; no internal theorem, lemma, or
   section locators are attributed (locators not verified).
@@ -67,25 +74,24 @@ ZK-hybrid witness (`λ = 4`, `τ = 1`, `w = 0`, `w₁ ≠ w₂`, non-trivial `ov
 
 * `Cslib.Crypto.FAEST.VoleItHOpeningView`, `oneTreeOpeningView`: verifier-visible OneTree opening
   record `(tOpenOk, seeds)` reconstructed from co-path seeds.
-* `Cslib.Crypto.FAEST.VoleItHZkTranscript`: joint transcript view `(openingView, hiddenCom,
-  maskedWitness)`.
-* `Cslib.Crypto.FAEST.voleItHIdealViewPMF`: joint distribution of `(oneTreeOpeningView,
-  voleCommitWitness w)`.
-* `Cslib.Crypto.FAEST.voleItHSaltedTranscriptProb`, `voleItHIdealTranscriptProb`: quantum
-  distinguisher acceptance probabilities under salted shared-RO and independent uniform hidden-leaf
-  commitments.
+* `Cslib.Crypto.FAEST.overrideChallengedLeaves`: updates each challenged OneTree leaf
+  `posInTreeFin p i (iDelta i)` with `s i` while leaving all other nodes unchanged.
+* `Cslib.Crypto.FAEST.VoleItHZkTranscript`: opening-and-commitment transcript record
+  `(openingView, hiddenCom, maskedWitness)`.
+* `Cslib.Crypto.FAEST.voleItHIdealLeafSaltedTranscriptProb`,
+  `Cslib.Crypto.FAEST.voleItHIdealLeafIdealTranscriptProb`: coupled salted shared-RO and ideal
+  simulator distinguisher acceptance probabilities.
 
 ## Main results
 
 * `Cslib.Crypto.FAEST.oneTreeOpeningView_eq_of_copath_agree`,
-  `idealLeafOneTree_hiding_and_tOpen_indep`: OneTree co-path localization and exact hidden-seed
-  independence (including `tOpenAccepted`).
-* `Cslib.Crypto.FAEST.voleItHIdealViewPMF_eq`: exact `PMF` invariance of the non-RO view across
-  arbitrary `(hiddenDist₁, w₁)` and `(hiddenDist₂, w₂)`.
-* `Cslib.Crypto.FAEST.voleItH_transcript_qrom_zk_hybrid`: salted-RO vs. ideal-commitment QROM
-  transcript-hiding bound `2 * q / √(2 ^ λ)` across arbitrary witnesses `w₁, w₂`.
+  `overrideChallengedLeaves_apply_challenged`, `overrideChallengedLeaves_eq_of_mem_copath`:
+  OneTree co-path localization and challenged-leaf override properties.
+* `Cslib.Crypto.FAEST.voleItHIdealLeaf_transcript_qrom_zk_hybrid`: ideal-leaf / ideal-mask
+  salted-RO vs. ideal simulator QROM bound `2 * q / √(2 ^ λ)`.
 * `voleItHIdeal5MoveGrinding_qrom_deterministic_rbr_knowledge_soundness_expanded`:
-  expanded adaptive straight-line QROM knowledge-soundness bound for `voleItHIdeal5MoveGrindingIOP`.
+  expanded adaptive straight-line deterministic-RBR QROM knowledge-soundness bound for
+  `voleItHIdeal5MoveGrindingIOP`.
 
 ## References
 
@@ -160,35 +166,43 @@ theorem oneTreeOpeningView_eq_of_copath_agree (p : FaestBavcParams) {Seed : Type
         (challengedLeafSet_nonempty p iDelta))
       c₁ c₂ hcop _ (posInTreeFin_not_mem_markedSet p iDelta hji))
 
-/-- Ideal-leaf OneTree hiding and `T_open` independence: for any fixed challenge `iDelta` and any
-`overrideHidden` preserving `copathSiblings`, the distribution of `oneTreeOpeningView` is identical
-for any two hidden-seed distributions `hiddenDist₁` and `hiddenDist₂`. -/
-theorem idealLeafOneTree_hiding_and_tOpen_indep (p : FaestBavcParams) {Seed : Type*}
-    (expand : Seed → ℕ → Seed × Seed)
+/-- Replace each challenged leaf `posInTreeFin p i (iDelta i)` in a OneTree node-seed table `c`
+with `s i`, leaving every other node unchanged. -/
+@[expose] noncomputable def overrideChallengedLeaves (p : FaestBavcParams) {Seed : Type*}
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
-    (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → Seed))
-    (hiddenDist₁ hiddenDist₂ : PMF (Fin p.tau → Seed))
-    (overrideHidden :
-      (Fin (2 * p.totalLeavesL - 1) → Seed) → (Fin p.tau → Seed) →
-        Fin (2 * p.totalLeavesL - 1) → Seed)
-    (hpres : ∀ c h x,
-      x ∈ copathSiblings p.totalLeavesL (markedSet p.totalLeavesL (challengedLeafSet p iDelta)) →
-        overrideHidden c h x = c x) :
-    (do
-      let c ← copathDist
-      let h ← hiddenDist₁
-      return oneTreeOpeningView p expand iDelta (overrideHidden c h)) =
-    (do
-      let c ← copathDist
-      let h ← hiddenDist₂
-      return oneTreeOpeningView p expand iDelta (overrideHidden c h)) := by
-  have hconst (c : Fin (2 * p.totalLeavesL - 1) → Seed) (h : Fin p.tau → Seed) :
-      oneTreeOpeningView p expand iDelta (overrideHidden c h) =
-        oneTreeOpeningView p expand iDelta c :=
-    oneTreeOpeningView_eq_of_copath_agree p expand iDelta (hpres c h)
-  simp only [pmf_norm, hconst, PMF.bind_const]
+    (c : Fin (2 * p.totalLeavesL - 1) → Seed) (s : Fin p.tau → Seed) :
+    Fin (2 * p.totalLeavesL - 1) → Seed :=
+  Function.extend (fun i => posInTreeFin p i (iDelta i)) s c
 
-/-- Joint VOLEitH verifier transcript view tying together OneTree co-path seed reconstruction,
+/-- `overrideChallengedLeaves` installs `s i` at the `i`-th challenged leaf
+`posInTreeFin p i (iDelta i)`. -/
+theorem overrideChallengedLeaves_apply_challenged (p : FaestBavcParams) {Seed : Type*}
+    (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
+    (c : Fin (2 * p.totalLeavesL - 1) → Seed) (s : Fin p.tau → Seed) (i : Fin p.tau) :
+    overrideChallengedLeaves p iDelta c s (posInTreeFin p i (iDelta i)) = s i :=
+  Function.Injective.extend_apply
+    (fun i₁ i₂ h => congrArg Sigma.fst
+      (posInTree_injective p (a₁ := ⟨i₁, iDelta i₁⟩) (a₂ := ⟨i₂, iDelta i₂⟩)
+        (congrArg Fin.val h))) s c i
+
+/-- `overrideChallengedLeaves` leaves every node in `copathSiblings` untouched. -/
+theorem overrideChallengedLeaves_eq_of_mem_copath (p : FaestBavcParams) {Seed : Type*}
+    (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
+    (c : Fin (2 * p.totalLeavesL - 1) → Seed) (s : Fin p.tau → Seed)
+    {x : Fin (2 * p.totalLeavesL - 1)}
+    (hx : x ∈ copathSiblings p.totalLeavesL
+      (markedSet p.totalLeavesL (challengedLeafSet p iDelta))) :
+    overrideChallengedLeaves p iDelta c s x = c x := by
+  refine Function.extend_apply' s c x fun ⟨i, hi⟩ => ?_
+  obtain ⟨_, _, hnotM, _⟩ := Finset.mem_filter.mp hx
+  have hmemM : posInTreeFin p i (iDelta i) ∈
+      markedSet p.totalLeavesL (challengedLeafSet p iDelta) :=
+    ((isMarkedClosure_markedSet (challengedLeafSet_leaves p iDelta)).leafMem _
+      (posInTree_bounds p i (iDelta i)).1).mpr
+      (Finset.mem_image_of_mem _ (Finset.mem_univ i))
+  exact hnotM (hi ▸ hmemM)
+
+/-- Opening-and-commitment transcript record tying together OneTree co-path seed reconstruction,
 salted BAVC leaf commitments for the `τ` unopened challenged leaves, and the OTP-masked witness
 `w - u`. -/
 structure VoleItHZkTranscript (p : FaestBavcParams) (nOut : ℕ) (Seed LeafCom R : Type*) where
@@ -199,135 +213,108 @@ structure VoleItHZkTranscript (p : FaestBavcParams) (nOut : ℕ) (Seed LeafCom R
   /-- Masked witness `d = w - u`. -/
   maskedWitness : Fin nOut → R
 
-/-- Joint `(oneTreeOpeningView, voleCommitWitness w)` distribution sampled from `copathDist`,
-`hiddenDist`, and a uniform VOLE witness mask `u`. -/
-@[expose] noncomputable def voleItHIdealViewPMF (p : FaestBavcParams) {nOut : ℕ}
-    {Seed R : Type u} [CommRing R] [Fintype R]
-    (expand : Seed → ℕ → Seed × Seed)
-    (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
-    (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → Seed))
-    (hiddenDist : PMF (Fin p.tau → Seed))
-    (overrideHidden :
-      (Fin (2 * p.totalLeavesL - 1) → Seed) → (Fin p.tau → Seed) →
-        Fin (2 * p.totalLeavesL - 1) → Seed)
-    (w : Fin nOut → R) : PMF (VoleItHOpeningView p Seed × (Fin nOut → R)) := do
-  let c ← copathDist
-  let h ← hiddenDist
-  let u ← PMF.uniformOfFintype (Fin nOut → R)
-  return (oneTreeOpeningView p expand iDelta (overrideHidden c h), voleCommitWitness w u)
-
-/-- Exact `PMF` invariance of the non-RO view `(openingView, maskedWitness)` across arbitrary
-`(hiddenDist₁, w₁)` and `(hiddenDist₂, w₂)`, combining `idealLeafOneTree_hiding_and_tOpen_indep`
-and `voleCommitWitness_indep`. -/
-theorem voleItHIdealViewPMF_eq (p : FaestBavcParams) {nOut : ℕ} {Seed R : Type u}
-    [CommRing R] [Fintype R]
-    (expand : Seed → ℕ → Seed × Seed)
-    (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
-    (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → Seed))
-    (hiddenDist₁ hiddenDist₂ : PMF (Fin p.tau → Seed))
-    (overrideHidden :
-      (Fin (2 * p.totalLeavesL - 1) → Seed) → (Fin p.tau → Seed) →
-        Fin (2 * p.totalLeavesL - 1) → Seed)
-    (hpres : ∀ c h x,
-      x ∈ copathSiblings p.totalLeavesL (markedSet p.totalLeavesL (challengedLeafSet p iDelta)) →
-        overrideHidden c h x = c x)
-    (w₁ w₂ : Fin nOut → R) :
-    voleItHIdealViewPMF p expand iDelta copathDist hiddenDist₁ overrideHidden w₁ =
-      voleItHIdealViewPMF p expand iDelta copathDist hiddenDist₂ overrideHidden w₂ := by
-  have hfactor (hd : PMF (Fin p.tau → Seed)) (w : Fin nOut → R) :
-      voleItHIdealViewPMF p expand iDelta copathDist hd overrideHidden w =
-        (do
-          let c ← copathDist
-          let h ← hd
-          return oneTreeOpeningView p expand iDelta (overrideHidden c h)).bind fun ov =>
-            ((PMF.uniformOfFintype (Fin nOut → R)).map (voleCommitWitness w)).map fun mw =>
-              (ov, mw) := by
-    dsimp only [voleItHIdealViewPMF]
-    simp only [pmf_norm, PMF.map]
-  rw [hfactor hiddenDist₁ w₁, hfactor hiddenDist₂ w₂,
-    idealLeafOneTree_hiding_and_tOpen_indep p expand iDelta copathDist hiddenDist₁ hiddenDist₂
-      overrideHidden hpres,
-    voleCommitWitness_indep w₁ w₂]
-
-/-- Acceptance probability of a quantum distinguisher `D` receiving `VoleItHZkTranscript` where
-`hiddenCom` is queried from a shared uniform random oracle `H` at uniform salted seeds
-`s : Fin p.tau → BitString p.lambdaBits`. -/
-@[expose] noncomputable def voleItHSaltedTranscriptProb {p : FaestBavcParams} {nOut : ℕ}
-    {Seed R ι α V W : Type*} [Fintype Seed] [Fintype R] [Fintype ι] [DecidableEq ι]
+/-- Coupled ideal-leaf salted-RO transcript acceptance probability: draws `c ← copathDist`,
+a uniform VOLE mask `u`, a uniform shared random oracle `H`, and uniform hidden leaf seeds
+`s : Fin p.tau → BitString p.lambdaBits` **once**, feeding the same `s` into both
+`overrideChallengedLeaves p iDelta c s` (inside `oneTreeOpeningView`) and the salted RO commitments
+`fun j => H (emb (j, s j))`. -/
+@[expose] noncomputable def voleItHIdealLeafSaltedTranscriptProb {p : FaestBavcParams} {nOut : ℕ}
+    {R ι α V W : Type*} [CommRing R] [Fintype R] [Fintype ι] [DecidableEq ι]
     [Fintype α] [Fintype V] [Fintype W]
+    (expand : BitString p.lambdaBits → ℕ → BitString p.lambdaBits × BitString p.lambdaBits)
+    (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
+    (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits))
+    (w : Fin nOut → R)
     (emb : Fin p.tau × BitString p.lambdaBits ↪ ι)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (D : VoleItHZkTranscript p nOut Seed α R → QuantumOracleAlg ι V W)
-    (acc : VoleItHZkTranscript p nOut Seed α R → Finset (ι × V × W))
-    (viewPMF : PMF (VoleItHOpeningView p Seed × (Fin nOut → R))) : ℝ :=
-  ∑ view : VoleItHOpeningView p Seed × (Fin nOut → R),
-    (viewPMF view).toReal *
-      (𝔼 H : ι → α, 𝔼 s : Fin p.tau → BitString p.lambdaBits,
-        measureProb
-          ((D ⟨view.1, fun j => H (emb (j, s j)), view.2⟩).run step H)
-          (acc ⟨view.1, fun j => H (emb (j, s j)), view.2⟩))
+    (D : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → QuantumOracleAlg ι V W)
+    (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W)) : ℝ :=
+  ∑ c : Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits,
+    (copathDist c).toReal *
+      (𝔼 u : Fin nOut → R, 𝔼 H : ι → α, 𝔼 s : Fin p.tau → BitString p.lambdaBits,
+        let tr : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R :=
+          ⟨oneTreeOpeningView p expand iDelta (overrideChallengedLeaves p iDelta c s),
+           fun j => H (emb (j, s j)),
+           voleCommitWitness w u⟩
+        measureProb ((D tr).run step H) (acc tr))
 
-/-- Acceptance probability of a quantum distinguisher `D` receiving `VoleItHZkTranscript` with
-independent uniformly sampled leaf commitments `y : Fin p.tau → α` (ideal simulator view). -/
-@[expose] noncomputable def voleItHIdealTranscriptProb {p : FaestBavcParams} {nOut : ℕ}
-    {Seed R ι α V W : Type*} [Fintype Seed] [Fintype R] [Fintype ι] [DecidableEq ι]
+/-- Witness-independent ideal simulator transcript acceptance probability: draws `c ← copathDist`,
+a uniform masked witness `d`, a uniform random oracle `H`, and independent uniform leaf commitments
+`y : Fin p.tau → α`. -/
+@[expose] noncomputable def voleItHIdealLeafIdealTranscriptProb {p : FaestBavcParams} {nOut : ℕ}
+    {R ι α V W : Type*} [Fintype R] [Fintype ι] [DecidableEq ι]
     [Fintype α] [Fintype V] [Fintype W]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (D : VoleItHZkTranscript p nOut Seed α R → QuantumOracleAlg ι V W)
-    (acc : VoleItHZkTranscript p nOut Seed α R → Finset (ι × V × W))
-    (viewPMF : PMF (VoleItHOpeningView p Seed × (Fin nOut → R))) : ℝ :=
-  ∑ view : VoleItHOpeningView p Seed × (Fin nOut → R),
-    (viewPMF view).toReal *
-      (𝔼 H : ι → α, 𝔼 y : Fin p.tau → α,
-        measureProb ((D ⟨view.1, y, view.2⟩).run step H) (acc ⟨view.1, y, view.2⟩))
-
-/-- Original transcript-linked VOLEitH QROM ZK hybrid (motivated by [BaumBMRS2023] and [AHU2019],
-locators not verified): combining `o2h_salted_ro_output_hiding` with `voleItHIdealViewPMF_eq`, the
-salted shared-RO transcript under `(hiddenDist₁, w₁)` and the ideal uniform-commitment transcript
-under `(hiddenDist₂, w₂)` differ in acceptance probability by at most
-`2 * q / √(2 ^ p.lambdaBits)` (no `√τ` loss) for every `q`-query unit-norm quantum distinguisher
-`D`. -/
-theorem voleItH_transcript_qrom_zk_hybrid {p : FaestBavcParams} {nOut : ℕ}
-    {Seed R : Type u} [Fintype Seed] [CommRing R] [Fintype R]
-    (expand : Seed → ℕ → Seed × Seed)
+    (expand : BitString p.lambdaBits → ℕ → BitString p.lambdaBits × BitString p.lambdaBits)
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
-    (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → Seed))
-    (hiddenDist₁ hiddenDist₂ : PMF (Fin p.tau → Seed))
-    (overrideHidden :
-      (Fin (2 * p.totalLeavesL - 1) → Seed) → (Fin p.tau → Seed) →
-        Fin (2 * p.totalLeavesL - 1) → Seed)
-    (hpres : ∀ c h x,
-      x ∈ copathSiblings p.totalLeavesL (markedSet p.totalLeavesL (challengedLeafSet p iDelta)) →
-        overrideHidden c h x = c x)
-    (w₁ w₂ : Fin nOut → R)
+    (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits))
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (D : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → QuantumOracleAlg ι V W)
+    (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W)) : ℝ :=
+  ∑ c : Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits,
+    (copathDist c).toReal *
+      (𝔼 d : Fin nOut → R, 𝔼 H : ι → α, 𝔼 y : Fin p.tau → α,
+        let tr : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R :=
+          ⟨oneTreeOpeningView p expand iDelta c, y, d⟩
+        measureProb ((D tr).run step H) (acc tr))
+
+/-- Ideal-leaf / ideal-mask step (not full VOLEitH or FAEST zero-knowledge; #4987): models only the
+coupled opening-and-commitment transcript `(openingView, hiddenCom, maskedWitness)` for a fixed
+challenge `iDelta` and an independent uniform VOLE mask `u` (not derived from OneTree leaves, with
+no QuickSilver check messages or receiver VOLE tags and no PRG-tree hop). Decoupling `s` from
+`oneTreeOpeningView` via `oneTreeOpeningView_eq_of_copath_agree` and
+`overrideChallengedLeaves_eq_of_mem_copath`, reindexing `voleCommitWitness w u = w - u` to a
+uniform `d`, and applying `o2h_salted_ro_output_hiding` bounds the distinguishing advantage against
+the witness-independent simulator by `2 * q / √(2 ^ p.lambdaBits)` (no `√τ` loss; motivated by
+[BaumBMRS2023] and [AHU2019], locators not verified). -/
+theorem voleItHIdealLeaf_transcript_qrom_zk_hybrid {p : FaestBavcParams} {nOut : ℕ}
+    {R : Type u} [CommRing R] [Fintype R]
+    (expand : BitString p.lambdaBits → ℕ → BitString p.lambdaBits × BitString p.lambdaBits)
+    (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
+    (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits))
+    (w : Fin nOut → R)
     {ι α V W : Type*} [Fintype ι] [DecidableEq ι] [Fintype α] [Nonempty α]
     [Fintype V] [Fintype W]
     (emb : Fin p.tau × BitString p.lambdaBits ↪ ι)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (D : VoleItHZkTranscript p nOut Seed α R → QuantumOracleAlg ι V W)
-    (acc : VoleItHZkTranscript p nOut Seed α R → Finset (ι × V × W)) (q : ℕ)
+    (D : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → QuantumOracleAlg ι V W)
+    (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W)) (q : ℕ)
     (hq : ∀ tr, (D tr).queries ≤ q) (hinit : ∀ tr, ‖(D tr).init‖ = 1) :
-    |voleItHSaltedTranscriptProb emb step D acc
-        (voleItHIdealViewPMF p expand iDelta copathDist hiddenDist₁ overrideHidden w₁) -
-      voleItHIdealTranscriptProb step D acc
-        (voleItHIdealViewPMF p expand iDelta copathDist hiddenDist₂ overrideHidden w₂)| ≤
+    |voleItHIdealLeafSaltedTranscriptProb expand iDelta copathDist w emb step D acc -
+      voleItHIdealLeafIdealTranscriptProb expand iDelta copathDist step D acc| ≤
       2 * (q : ℝ) / Real.sqrt ((2 : ℝ) ^ p.lambdaBits) := by
-  rw [← voleItHIdealViewPMF_eq p expand iDelta copathDist hiddenDist₁ hiddenDist₂
-    overrideHidden hpres w₁ w₂]
-  set pmf₁ := voleItHIdealViewPMF p expand iDelta copathDist hiddenDist₁ overrideHidden w₁
-  simp only [voleItHSaltedTranscriptProb, voleItHIdealTranscriptProb, ← Finset.sum_sub_distrib,
-    ← mul_sub]
+  have hview (c : Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits)
+      (s : Fin p.tau → BitString p.lambdaBits) :
+      oneTreeOpeningView p expand iDelta (overrideChallengedLeaves p iDelta c s) =
+        oneTreeOpeningView p expand iDelta c :=
+    oneTreeOpeningView_eq_of_copath_agree p expand iDelta
+      (fun _ hx => overrideChallengedLeaves_eq_of_mem_copath p iDelta c s hx)
+  simp only [voleItHIdealLeafSaltedTranscriptProb, voleItHIdealLeafIdealTranscriptProb, hview,
+    ← Finset.sum_sub_distrib, ← mul_sub]
   refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  refine (Finset.sum_le_sum (g := fun view =>
-    (pmf₁ view).toReal * (2 * (q : ℝ) / Real.sqrt ((2 : ℝ) ^ p.lambdaBits)))
-    fun view _ => ?_).trans_eq ?_
+  refine (Finset.sum_le_sum (g := fun c =>
+    (copathDist c).toReal * (2 * (q : ℝ) / Real.sqrt ((2 : ℝ) ^ p.lambdaBits)))
+    fun c _ => ?_).trans_eq ?_
   · rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+    have hmask :
+        (𝔼 u : Fin nOut → R, 𝔼 H : ι → α, 𝔼 s : Fin p.tau → BitString p.lambdaBits,
+          measureProb
+            ((D ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)),
+              voleCommitWitness w u⟩).run step H)
+            (acc ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)),
+              voleCommitWitness w u⟩)) =
+        𝔼 d : Fin nOut → R, 𝔼 H : ι → α, 𝔼 s : Fin p.tau → BitString p.lambdaBits,
+          measureProb
+            ((D ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)), d⟩).run step H)
+            (acc ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)), d⟩) :=
+      Fintype.expect_equiv (Equiv.subLeft w) _ _ fun _ => rfl
+    rw [hmask]
+    refine mul_le_mul_of_nonneg_left (abs_expect_sub_le _ _ fun d => ?_) ENNReal.toReal_nonneg
     have hro := o2h_salted_ro_output_hiding emb step
-      (fun y => D ⟨view.1, y, view.2⟩) (fun y => acc ⟨view.1, y, view.2⟩) q
+      (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+      (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, d⟩) q
       (fun _ => hq _) (fun _ => hinit _)
-    rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hro
-    exact mul_le_mul_of_nonneg_left hro ENNReal.toReal_nonneg
-  · rw [← Finset.sum_mul, sum_toReal pmf₁, one_mul]
+    rwa [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hro
+  · rw [← Finset.sum_mul, sum_toReal copathDist, one_mul]
 
 end ZkHybrid
 
@@ -501,43 +488,40 @@ private theorem zkWit_salted_expect_eq :
     Fintype.card_fun, Fintype.card_fin, BitString.card]
   norm_num
 
--- Non-vacuity witness for `voleItH_transcript_qrom_zk_hybrid` (`λ = 4`, `τ = 1`, `w = 0`, `q = 1`,
--- `w₁ ≠ w₂`, non-trivial `overrideHidden`): exact advantage `1 / 32`, bounded by `1 / 2 < 1`.
+-- Non-vacuity witness for `voleItHIdealLeaf_transcript_qrom_zk_hybrid` (`λ = 4`, `τ = 1`, `q = 1`,
+-- nonzero `w`, coupled `s : Fin 1 → BitString 4` entering both `overrideChallengedLeaves` and
+-- `H (emb (0, s 0))`): exact advantage `1 / 32`, bounded by `1 / 2 < 1`.
 private example :
     let iDelta : ∀ i : Fin zkWitParams.tau, Fin (2 ^ zkWitParams.treeDepth i.val) := fun _ => 0
-    let expand : Bool → ℕ → Bool × Bool := fun s _ => (s, !s)
-    let cop := copathSiblings zkWitParams.totalLeavesL
-      (markedSet zkWitParams.totalLeavesL (challengedLeafSet zkWitParams iDelta))
-    let overrideHidden : (Fin (2 * zkWitParams.totalLeavesL - 1) → Bool) →
-        (Fin zkWitParams.tau → Bool) → Fin (2 * zkWitParams.totalLeavesL - 1) → Bool :=
-      fun c h x => if x ∈ cop then c x else h 0
-    let w₁ : Fin 1 → ZMod 2 := fun _ => 0
-    let w₂ : Fin 1 → ZMod 2 := fun _ => 1
-    let D : VoleItHZkTranscript zkWitParams 1 Bool (ZMod 2) (ZMod 2) →
+    let expand : BitString 4 → ℕ → BitString 4 × BitString 4 := fun s _ => (s, fun i => !s i)
+    let c₀ : Fin (2 * zkWitParams.totalLeavesL - 1) → BitString 4 := fun _ => 0
+    let s₁ : Fin zkWitParams.tau → BitString 4 := fun _ => fun _ => true
+    let w : Fin 1 → ZMod 2 := fun _ => 1
+    let D : VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2) →
         QuantumOracleAlg (Fin 1 × BitString 4) (ZMod 2) Unit := fun _ =>
       { queries := 1, init := ket ((0, 0), 0, ()), unitary := fun _ => LinearIsometry.id }
-    let acc : VoleItHZkTranscript zkWitParams 1 Bool (ZMod 2) (ZMod 2) →
+    let acc : VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2) →
         Finset ((Fin 1 × BitString 4) × ZMod 2 × Unit) :=
       fun tr => {((0, 0), tr.hiddenCom 0, ())}
-    let pmf₁ := voleItHIdealViewPMF zkWitParams expand iDelta (PMF.pure fun _ => false)
-      (PMF.pure fun _ => false) overrideHidden w₁
-    let pmf₂ := voleItHIdealViewPMF zkWitParams expand iDelta (PMF.pure fun _ => false)
-      (PMF.pure fun _ => true) overrideHidden w₂
-    let lhs := |voleItHSaltedTranscriptProb (Function.Embedding.refl _) addStep D acc pmf₁ -
-      voleItHIdealTranscriptProb addStep D acc pmf₂|
+    let lhs := |voleItHIdealLeafSaltedTranscriptProb expand iDelta (PMF.pure c₀) w
+        (Function.Embedding.refl _) addStep D acc -
+      voleItHIdealLeafIdealTranscriptProb expand iDelta (PMF.pure c₀) addStep D acc|
     let rhs : ℝ := 2 * (1 : ℝ) / Real.sqrt ((2 : ℝ) ^ zkWitParams.lambdaBits)
-    w₁ ≠ w₂ ∧ overrideHidden (fun _ => false) (fun _ => true) ≠ (fun _ => false) ∧
+    w ≠ 0 ∧
+      overrideChallengedLeaves zkWitParams iDelta c₀ s₁ (posInTreeFin zkWitParams 0 0) = s₁ 0 ∧
+      s₁ 0 ≠ c₀ (posInTreeFin zkWitParams 0 0) ∧
       lhs = 1 / 32 ∧ rhs = 1 / 2 ∧ 0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 := by
-  intro iDelta expand cop overrideHidden w₁ w₂ D acc pmf₁ pmf₂ lhs rhs
-  have hrun (tr : VoleItHZkTranscript zkWitParams 1 Bool (ZMod 2) (ZMod 2))
+  intro iDelta expand c₀ s₁ w D acc lhs rhs
+  have hrun (tr : VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2))
       (H : Fin 1 × BitString 4 → ZMod 2) :
       measureProb ((D tr).run addStep H) (acc tr) =
         if H (0, 0) = tr.hiddenCom 0 then (1 : ℝ) else 0 := by
     simp only [D, acc, QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue,
       LinearIsometry.id_apply, valueOracle_addStep_ket, zero_add, measureProb_ket, mem_singleton,
       Prod.mk.injEq, true_and, and_true]
-  have hideal : voleItHIdealTranscriptProb addStep D acc pmf₂ = 1 / 2 := by
-    simp only [voleItHIdealTranscriptProb, hrun]
+  have hideal :
+      voleItHIdealLeafIdealTranscriptProb expand iDelta (PMF.pure c₀) addStep D acc = 1 / 2 := by
+    simp only [voleItHIdealLeafIdealTranscriptProb, hrun]
     have hinner (H : Fin 1 × BitString 4 → ZMod 2) :
         (𝔼 y : Fin 1 → ZMod 2, if H (0, 0) = y 0 then (1 : ℝ) else 0) = 1 / 2 := by
       rw [Fintype.expect_eq_sum_div_card,
@@ -547,13 +531,18 @@ private example :
         ite_eq_left rfl, Fintype.card_fun, Fintype.card_fin, ZMod.card]
       norm_num
     simp only [hinner, Finset.expect_const, univ_nonempty]
-    rw [← Finset.sum_mul, sum_toReal pmf₂, one_mul]
-  have hsalted : voleItHSaltedTranscriptProb (Function.Embedding.refl _) addStep D acc pmf₁ =
-      17 / 32 := by
-    simp only [voleItHSaltedTranscriptProb, Function.Embedding.refl_apply, hrun]
-    refine (Finset.sum_congr rfl fun x _ =>
-      congrArg ((pmf₁ x).toReal * ·) zkWit_salted_expect_eq).trans ?_
-    rw [← Finset.sum_mul, sum_toReal pmf₁, one_mul]
+    rw [← Finset.sum_mul, sum_toReal (PMF.pure c₀), one_mul]
+  have hsalted :
+      voleItHIdealLeafSaltedTranscriptProb expand iDelta (PMF.pure c₀) w
+        (Function.Embedding.refl _) addStep D acc = 17 / 32 := by
+    simp only [voleItHIdealLeafSaltedTranscriptProb, Function.Embedding.refl_apply, hrun]
+    have hinner :
+        (𝔼 H : Fin zkWitParams.tau × BitString zkWitParams.lambdaBits → ZMod 2,
+          𝔼 s : Fin zkWitParams.tau → BitString zkWitParams.lambdaBits,
+            if H (0, 0) = H (0, s 0) then (1 : ℝ) else 0) = 17 / 32 :=
+      zkWit_salted_expect_eq
+    simp only [hinner, Finset.expect_const, univ_nonempty]
+    rw [← Finset.sum_mul, sum_toReal (PMF.pure c₀), one_mul]
   have hlhs : lhs = 1 / 32 := by
     dsimp only [lhs]
     rw [hsalted, hideal]
@@ -562,17 +551,11 @@ private example :
     dsimp only [rhs, zkWitParams, FaestBavcParams.lambdaBits]
     rw [show (2 : ℝ) ^ (4 : ℕ) = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     norm_num
-  have hbound := voleItH_transcript_qrom_zk_hybrid expand iDelta (PMF.pure fun _ => false)
-    (PMF.pure fun _ => false) (PMF.pure fun _ => true) overrideHidden
-    (fun _ _ _ hx => ite_eq_left hx) w₁ w₂ (Function.Embedding.refl _) addStep D acc 1
-    (fun _ => le_rfl) (fun _ => norm_ket _)
-  have hroot_not_cop : (⟨0, by decide⟩ : Fin (2 * zkWitParams.totalLeavesL - 1)) ∉ cop := by
-    simp [cop, copathSiblings]
+  have hbound := voleItHIdealLeaf_transcript_qrom_zk_hybrid expand iDelta (PMF.pure c₀) w
+    (Function.Embedding.refl _) addStep D acc 1 (fun _ => le_rfl) (fun _ => norm_ket _)
   refine ⟨fun h => absurd (congrFun h 0) (by decide),
-    (fun h => by
-      have h0 := congrFun h ⟨0, by decide⟩
-      simp only [overrideHidden, hroot_not_cop, ↓reduceIte] at h0
-      cases h0),
+    overrideChallengedLeaves_apply_challenged zkWitParams iDelta c₀ s₁ 0,
+    fun h => absurd (congrFun h 0) (by decide),
     hlhs, hrhs, by rw [hlhs]; norm_num, by simpa only [Nat.cast_one] using hbound,
     by rw [hrhs]; norm_num⟩
 
