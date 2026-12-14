@@ -790,4 +790,37 @@ private example :
       (by norm_num),
     not_realizes_maliciousGMWAuth_wrongSFE andCircuit gFalse xTrue 0 hne⟩
 
+private example
+    (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1))
+    {Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (GMWAuthRealQ 2 1) (GMWAuthRealR 2 1)}
+    (hZ : Z.IsPPT (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)) :
+    Protocol.IsPPT (maliciousGMWAuthBoundedProtocol 2 1 1 C) (sfePartyPort 2 1 1)
+      (gmwAuthComposeNetPort 2) ∧
+    Adversary.IsPPT (maliciousGMWAuthSim 2 1 1 C) (gmwAuthIdealNetPort 2 1 1)
+      (gmwAuthRealNetPort 2 1 1) ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthSource 2 1 1 _ _) (maliciousGMWAuthTarget 2 1 1 _ _)
+      (maliciousGMWAuthProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthExecCutSource 2 1 1 (gmwAuthRealNetPort 2 1 1))
+      (maliciousGMWAuthExecCutTarget 2 1 1 C (gmwAuthRealNetPort 2 1 1))
+      (maliciousGMWAuthProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
+      exec (maliciousGMWAuthProtocol 2 1 1 C) (dummyAdversary 2 _ _) ∅ Z κ z) ∧
+    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
+      exec (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol
+        (compSim (maliciousGMWAuthSim 2 1 1 C) (dummyAdversary 2 _ _)) ∅ Z κ z) :=
+  let ctl := gmwAuthRealNetPort 2 1 1
+  let hA : (maliciousGMWAuthExecCutSource 2 1 1 ctl).Eligible ctl (dummyAdversary 2 _ _) :=
+    ⟨Adversary.isPPT_dummyAdversary 2 ctl, Machine.isReplyBounded_id (WordInterface.net ctl)⟩
+  ⟨maliciousGMWAuthBoundedProtocol_isPPT 2 1 1 C,
+    maliciousGMWAuthSim_isPPT 2 1 1 C,
+    maliciousGMWAuth_emulatesOn 2 1 1 C ctl,
+    maliciousGMWAuth_emulatesOn_execCut 2 1 1 C ctl,
+    isPPT_real_exec_maliciousGMWAuth 2 1 1 C ctl hA ∅ ⟨hZ, trivial⟩,
+    isPPT_ideal_exec_maliciousGMWAuth 2 1 1 C ctl hA ∅ ⟨hZ, trivial⟩⟩
+
 end CslibFrontierTests.Crypto.OTCompletenessConcrete
