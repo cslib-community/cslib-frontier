@@ -16,10 +16,10 @@ import CslibFrontier.Tactic.ENNRealToReal
 /-!
 # Reverse exploration on incoming adjacency lists
 
-In the simulation of [BorgsBrautbarChayesLucier2016], arXiv:1212.0884v5, §§2–3, pp. 5–6,
-each visited vertex scans its incoming list. The live graph supplies the edge outcomes.
-A failed edge points back to the already visited vertex, so it keeps its adjacency slot
-without discovering a predecessor. An empty list gets one dummy self-loop.
+The reverse search in [BorgsBrautbarChayesLucier2016], arXiv:1212.0884v5, §§2–3, pp. 5–6,
+scans incoming edges and skips failed trials. Our DFS represents a failed trial by a
+step back to the current vertex, which is already marked, and pads each empty row with
+one dummy self-loop. These choices preserve the visited set but can change the slot count.
 
 ## Main definitions
 

@@ -97,8 +97,8 @@ variable {ι : Type*} [Fintype ι] (R : ι → Finset V)
   #{i | v ∈ R i ∧ Disjoint S (R i)}
 
 open scoped Classical in
-/-- Unit-weight coverage on sample indices. Taking `ι = Fin θ` models a sequence of
-`θ` samples. Only the implementation needs to decide equality of indices. -/
+/-- Unit-weight coverage on sample indices. Taking `ι = Fin J` models a sequence of
+`J` samples. Only the implementation needs to decide equality of indices. -/
 noncomputable def rrCoverage : Finset V → ℝ :=
   weightedCoverage (fun v => univ.filter fun i => v ∈ R i) (fun _ => 1)
 

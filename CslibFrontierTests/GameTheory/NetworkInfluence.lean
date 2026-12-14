@@ -44,8 +44,9 @@ and `CslibFrontier.GameTheory.Network.ReverseFixedSample`.
    `{0}` oscillates `{0} ↦ {1} ↦ {0}` across steps `0, 1, 2`, matching progressive activation on
    `timeLayeredDigraph swapDigraph 2` slice by slice with submodular `nonprogStepInfluence`.
 6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6) checks
-   singleton hit probabilities and repeated samples. The original fixed-sample analysis also
-   tests selection bias, a seed that fails the approximation bound and the success probability.
+   singleton hit probabilities, repeated samples and a final zero-gain choice at `k = n`.
+   The fixed-sample tests cover selection bias, a seed that fails the approximation bound
+   and the success probability.
 -/
 
 public section
@@ -478,29 +479,21 @@ example {J : ℕ} (hJ : 10833 ≤ J) :
 -- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.
 private def rrSamples : Fin 4 → Finset (Fin 3) := ![{0, 1}, {0}, {0}, {2}]
 
--- The competitor {0, 2} hits all four indices, including both copies of {0}.
-example :
-    let S := submodularGreedy (rrCoverage rrSamples) [1, 2, 0] 2
-    S.card = 2 ∧ (1 - Real.exp (-1)) * 4 ≤ rrCoverage rrSamples S := by
-  obtain ⟨hsize, hbound⟩ := submodularGreedy_rrCoverage_spec rrSamples
-    (xs := [1, 2, 0]) (by decide) (k := 2) (by decide)
-  have h : rrCoverage rrSamples {0, 2} = 4 := by
-    rw [rrCoverage_eq_card_filter]
-    norm_cast
-  exact ⟨hsize, h ▸ hbound {0, 2} (by decide)⟩
-
+-- At k = n, greedy must still pick vertex 1 after all four indices have been covered.
 example :
     let f := rrCoverage rrSamples
     let xs : List (Fin 3) := [1, 2, 0]
     submodularGreedy f xs 1 = {0} ∧ f {0} = 3 ∧
       marginalGain f {0} 1 = 0 ∧ marginalGain f {0} 2 = 1 ∧
-      submodularGreedy f xs 2 = {0, 2} ∧ f (submodularGreedy f xs 2) = 4 := by
+      submodularGreedy f xs 2 = {0, 2} ∧ f (submodularGreedy f xs 2) = 4 ∧
+      marginalGain f {0, 2} 1 = 0 ∧ submodularGreedy f xs 3 = Finset.univ := by
   intro f xs
   have hu : xs.eraseDups = [1, 2, 0] := by decide
-  have h : submodularGreedy f xs 1 = {0} ∧ submodularGreedy f xs 2 = {0, 2} := by
+  obtain ⟨h₁, h₂, h₃⟩ : submodularGreedy f xs 1 = {0} ∧ submodularGreedy f xs 2 = {0, 2} ∧
+      submodularGreedy f xs 3 = Finset.univ := by
     simp +decide [f, submodularGreedy, submodularGreedyLoop, submodularGreedyStep,
       scanCandidates, rrCoverage_eq_card_filter, hu]
-  rw [h.1, h.2]
+  rw [h₁, h₂, h₃]
   simp only [f, rrCoverage_eq_card_filter, marginalGain_rrCoverage]
   norm_cast
 

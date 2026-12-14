@@ -29,7 +29,7 @@ solution. The optimum is used only in the proof, where it is at least the seed b
 ## Main results
 
 * `IndependentCascadeModel.measure_rrCoverage_deviation` bounds both tails for a fixed sample size.
-* `IndependentCascadeModel.measure_rrCoverage_uniform` controls a whole family on one sample.
+* `IndependentCascadeModel.measure_rrCoverage_uniform` controls all candidates on the same RR draws.
 * `IndependentCascadeModel.fixedSampleGreedy_approx` proves the online output guarantee.
 -/
 
@@ -45,10 +45,10 @@ variable {V : Type*} [Fintype V] [DecidableEq V] [Nonempty V]
 
 /-- The mean hit indicator under the single-sample law, for use in concentration bounds. -/
 theorem integral_rrHit (S : Finset V) :
-    (∫ Z, (if (S ∩ Z).Nonempty then (1 : ℝ) else 0) ∂IC.rrLaw.toMeasure) =
+    (∫ R, (if (S ∩ R).Nonempty then (1 : ℝ) else 0) ∂IC.rrLaw.toMeasure) =
       IC.influence S / Fintype.card V := by
   have hn : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  let A := {Z : Finset V | (S ∩ Z).Nonempty}
+  let A := {R : Finset V | (S ∩ R).Nonempty}
   have hA : MeasurableSet A := (Set.to_countable A).measurableSet
   rw [IC.influence_eq_card_mul_rr_hit, mul_div_cancel_left₀ _ hn,
     ← IC.rrLaw.toMeasure_apply_eq_toOuterMeasure_apply hA]
@@ -68,7 +68,7 @@ theorem measure_rrCoverage_deviation (S : Finset V) {J : ℕ} (hJ : 0 < J)
     rw [← IC.integral_rrHit S]
     exact integral_nonneg fun _ => by split <;> simp
   have h := Cslib.Probability.PMF.pi_sum_abs_sub_ge_bernstein
-    (fun _ : Fin J => IC.rrLaw) (fun _ Z => if (S ∩ Z).Nonempty then (1 : ℝ) else 0)
+    (fun _ : Fin J => IC.rrLaw) (fun _ R => if (S ∩ R).Nonempty then (1 : ℝ) else 0)
     (fun _ _ _ => by split <;> simp) (show 0 ≤ η * J * a by positivity)
   have hmean := IC.integral_rrHit S
   simp only [PMF.integral_eq_sum, smul_eq_mul] at hmean
@@ -89,7 +89,7 @@ theorem measure_rrCoverage_deviation (S : Finset V) {J : ℕ} (hJ : 0 < J)
 open Real Cslib.Algorithms.Lean.Submodular
 
 /-- Simultaneous two-sided coverage bounds for an arbitrary finite family of seed sets.
-The same sample can be used to select a member of the family after observing the draws. -/
+The same indexed family of RR sets can be used to select a seed set after sampling. -/
 theorem measure_rrCoverage_uniform (F : Finset (Finset V)) {J : ℕ} (hJ : 0 < J)
     {a η : ℝ} (ha : 0 < a) (hp : ∀ S ∈ F, IC.influence S / Fintype.card V ≤ a)
     (hη : 0 < η) (hη' : η ≤ 1) :
@@ -133,17 +133,17 @@ private theorem failure_le {n k J L : ℕ} {ε β opt : ℝ} (hn : 0 < n) (hk : 
       linarith
     _ ≤ _ := by gcongr
 
--- In units of expected hit counts, m is the optimum, p the competitor and q the
--- greedy solution. Only the lower tail of the optimum and upper tail of greedy enter.
-private theorem transfer {p q c d m ε : ℝ} (hm : 0 ≤ m) (he : 0 ≤ ε)
-    (hl : |c - m| < ε / 2 * m) (hu : |d - q| < ε / 2 * m)
-    (hg : (1 - exp (-1)) * c ≤ d) (hp : p ≤ m) (he' : ε < 1 / 2) :
-    (1 - exp (-1) - ε) * p ≤ q := by
+-- Evaluate the fixed-set mean J · σ(X) / n at the optimum, greedy output and competitor.
+-- The uniform bound compares cOpt and cG with μOpt and μG even after greedy selects its set.
+private theorem transfer {μT μG cOpt cG μOpt ε : ℝ} (hOpt : 0 ≤ μOpt) (he : 0 ≤ ε)
+    (hl : |cOpt - μOpt| < ε / 2 * μOpt) (hu : |cG - μG| < ε / 2 * μOpt)
+    (hg : (1 - exp (-1)) * cOpt ≤ cG) (hT : μT ≤ μOpt) (he' : ε < 1 / 2) :
+    (1 - exp (-1) - ε) * μT ≤ μG := by
   have ha : 0 ≤ 1 - exp (-1) - ε := by linarith [exp_neg_one_lt_half]
-  refine (mul_le_mul_of_nonneg_left hp ha).trans ?_
+  refine (mul_le_mul_of_nonneg_left hT ha).trans ?_
   have h := mul_le_mul_of_nonneg_left (abs_lt.mp hl).1.le
     (show 0 ≤ 1 - exp (-1) by linarith)
-  linarith only [h, hg, (abs_lt.mp hu).2, mul_nonneg (exp_pos (-1)).le (mul_nonneg he hm)]
+  linarith only [h, hg, (abs_lt.mp hu).2, mul_nonneg (exp_pos (-1)).le (mul_nonneg he hOpt)]
 
 /-- Original fixed-sample approximation guarantee. With the stated sample size, one
 greedy solution competes with every feasible seed set with probability at least
@@ -154,35 +154,36 @@ theorem measure_fixedSampleGreedy_approx {k J : ℕ} {xs : List V} (hxs : xs.toF
     (hsize : 20 * (Fintype.card V : ℝ) / (ε ^ 2 * k) *
       log (2 * (#{S : Finset V | S.card ≤ k} : ℝ) / β) ≤ J) :
     1 - β ≤ (Measure.pi (fun _ : Fin J => IC.rrLaw.toMeasure)).real
-      {ω | let S := submodularGreedy (rrCoverage ω) xs k
-           S.card = k ∧ ∀ A : Finset V, A.card ≤ k →
-             (1 - exp (-1) - ε) * IC.influence A ≤ IC.influence S} := by
+      {ω | let Sg := submodularGreedy (rrCoverage ω) xs k
+           Sg.card = k ∧ ∀ T : Finset V, T.card ≤ k →
+             (1 - exp (-1) - ε) * IC.influence T ≤ IC.influence Sg} := by
   let F := univ.filter fun S : Finset V => S.card ≤ k
   have mem (S : Finset V) : S ∈ F ↔ S.card ≤ k := by simp [F]
-  obtain ⟨U, _, hU⟩ :=
+  obtain ⟨Sk, _, hSk⟩ :=
     exists_subset_card_eq (show k ≤ (univ : Finset V).card by simpa using hkn)
-  have hF : F.Nonempty := ⟨U, (mem U).mpr hU.le⟩
-  obtain ⟨T, hT, hmax⟩ := exists_max_image F IC.influence hF
-  have hopt : (k : ℝ) ≤ IC.influence T :=
-    (hU ▸ IC.card_le_influence U : (k : ℝ) ≤ IC.influence U).trans (hmax U ((mem U).mpr hU.le))
-  let a := IC.influence T / Fintype.card V
-  have ha : 0 < a := div_pos (lt_of_lt_of_le (by positivity) hopt) (by positivity)
-  have hp (S : Finset V) (hS : S ∈ F) : IC.influence S / Fintype.card V ≤ a :=
+  have hF : F.Nonempty := ⟨Sk, (mem Sk).mpr hSk.le⟩
+  obtain ⟨Sopt, hSopt, hmax⟩ := exists_max_image F IC.influence hF
+  have hopt : (k : ℝ) ≤ IC.influence Sopt :=
+    (hSk ▸ IC.card_le_influence Sk : (k : ℝ) ≤ IC.influence Sk).trans
+      (hmax Sk ((mem Sk).mpr hSk.le))
+  let q := IC.influence Sopt / Fintype.card V
+  have hq : 0 < q := div_pos (lt_of_lt_of_le (by positivity) hopt) (by positivity)
+  have hp (S : Finset V) (hS : S ∈ F) : IC.influence S / Fintype.card V ≤ q :=
     div_le_div_of_nonneg_right (hmax S hS) (Nat.cast_nonneg _)
   have hf := failure_le Fintype.card_pos hk (card_pos.mpr hF) he hb hopt hsize
-  refine (sub_le_sub_left hf 1).trans ((IC.measure_rrCoverage_uniform F hJ ha hp
+  refine (sub_le_sub_left hf 1).trans ((IC.measure_rrCoverage_uniform F hJ hq hp
     (half_pos he) (by linarith)).trans (measureReal_mono ?_))
   intro ω hω
-  let S := submodularGreedy (rrCoverage ω) xs k
-  obtain ⟨hS, hg⟩ := submodularGreedy_rrCoverage_spec ω hxs hkn
-  refine ⟨hS, fun A hA => ?_⟩
-  have acc (B : Finset V) (hB : B ∈ F) :
-      |rrCoverage ω B - J * (IC.influence B / Fintype.card V)| < ε / 2 * (J * a) := by
+  let Sg := submodularGreedy (rrCoverage ω) xs k
+  obtain ⟨hSg, hg⟩ := submodularGreedy_rrCoverage_spec ω hxs hkn
+  refine ⟨hSg, fun T hT => ?_⟩
+  have acc (X : Finset V) (hX : X ∈ F) :
+      |rrCoverage ω X - J * (IC.influence X / Fintype.card V)| < ε / 2 * (J * q) := by
     rw [← mul_assoc]
-    exact hω B hB
-  have h := transfer (show 0 ≤ (J : ℝ) * a by positivity) he.le (acc T hT)
-    (acc S ((mem S).mpr hS.le)) (hg T ((mem T).mp hT))
-    (mul_le_mul_of_nonneg_left (hp A ((mem A).mpr hA)) (Nat.cast_nonneg J)) he'
+    exact hω X hX
+  have h := transfer (show 0 ≤ (J : ℝ) * q by positivity) he.le (acc Sopt hSopt)
+    (acc Sg ((mem Sg).mpr hSg.le)) (hg Sopt ((mem Sopt).mp hSopt))
+    (mul_le_mul_of_nonneg_left (hp T ((mem T).mpr hT)) (Nat.cast_nonneg J)) he'
   rw [mul_left_comm, ← mul_div_assoc] at h
   exact (div_le_div_iff_of_pos_right (by positivity : (0 : ℝ) < Fintype.card V)).mp
     ((mul_le_mul_iff_right₀ (by positivity : (0 : ℝ) < J)).mp h)
@@ -206,9 +207,10 @@ namespace IndependentCascadeModel
 variable {G : Digraph V} (IC : IndependentCascadeModel G) [DecidableRel G.Adj]
 
 /-- Original fixed-sample RIS guarantee for the online sampler with exact, duplicate-free
-incoming lists. For any `β > 0`, the stated sample count gives a simultaneous comparison
-with every set of at most `k` seeds with probability at least `1 - β`. This lower bound is
-positive when `β < 1`. No stopping rule or runtime bound is involved. -/
+incoming lists and all vertices available to greedy. Fix the positive sample count `J` before
+sampling. For any `β > 0`, the stated bound on `J` gives a simultaneous comparison with every
+set of at most `k` seeds with probability at least `1 - β`. This lower bound is positive when
+`β < 1`. No stopping rule or runtime bound is involved. -/
 theorem fixedSampleGreedy_approx (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
     (hn : ∀ v, (incoming v).Nodup) {k J : ℕ} {xs : List V} (hxs : xs.toFinset = univ)
     (hk : 0 < k) (hkn : k ≤ Fintype.card V) (hJ : 0 < J)
@@ -216,8 +218,8 @@ theorem fixedSampleGreedy_approx (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v
     (hsize : 20 * (Fintype.card V : ℝ) / (ε ^ 2 * k) *
       Real.log (2 * (#{S : Finset V | S.card ≤ k} : ℝ) / β) ≤ J) :
     1 - β ≤ ((evalWith IC.rrHandler (fixedSampleGreedy incoming J k xs)).toOuterMeasure
-      {S | S.card = k ∧ ∀ A : Finset V, A.card ≤ k →
-        (1 - Real.exp (-1) - ε) * IC.influence A ≤ IC.influence S}).toReal := by
+      {Sg | Sg.card = k ∧ ∀ T : Finset V, T.card ≤ k →
+        (1 - Real.exp (-1) - ε) * IC.influence T ≤ IC.influence Sg}).toReal := by
   let : MeasurableSpace (Finset V) := ⊤
   let : MeasurableSingletonClass (Finset V) := ⟨fun _ => trivial⟩
   rw [fixedSampleGreedy, evalWith_map, IC.evalWith_replicateFin_rrDraw incoming hadj hn,
