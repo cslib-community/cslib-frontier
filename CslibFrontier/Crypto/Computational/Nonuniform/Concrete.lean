@@ -57,8 +57,8 @@ theorems, and concrete separation/sharpness witnesses:
 
 * `Cslib.Crypto.WithinAdviceControlWith`, `Cslib.Crypto.WithinAdviceControl`: finite-control
   `ControlProfile` admissibility for typed and word-advised programs.
-* `Cslib.Crypto.prepControlProfile`, `Cslib.Crypto.FunctionFamily.polyPrepControlProfile`:
-  finite-control profile lifts across fixed polynomial-time input preparation.
+* `Cslib.Crypto.nilAdviceStageBudget`, `Cslib.Crypto.FunctionFamily.polyPrepControlProfile`:
+  finite-control stage and profile lifts across fixed polynomial-time input preparation.
 * `Cslib.Crypto.IndistinguishableWithAdviceWithin`,
   `Cslib.Crypto.NonuniformlyIndistinguishableWithWithin`,
   `Cslib.Crypto.NonuniformlyIndistinguishableWithin`: concrete fixed-advice and
@@ -159,53 +159,23 @@ theorem exists_withinAdviceControl_of_isPPTOn {β : Type} {output : β ↪ List 
       ∀ n, WithinAdviceControl output n B program :=
   exists_withinControlProfile_of_isPPTOn h
 
-/-- Finite-control profile obtained by prefixing deterministic input preparation with constants
-`(tapes₀, states₀, c₀, d₀)` before a program at profile `B`. -/
-@[expose] noncomputable def prepControlProfile (tapes₀ states₀ c₀ d₀ : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + tapes₀ + 2
-  states := states₀ + B.states + compOverheadStates
-  profile m := 2 * gluePoly c₀ d₀ m + stepEnvelope B.profile (gluePoly c₀ d₀ m) + 4
-
-/-- Polynomial closure of `(prepControlProfile tapes₀ states₀ c₀ d₀ B).profile`. -/
-theorem polynomiallyBounded_prepControlProfile {tapes₀ states₀ c₀ d₀ : ℕ} {B : ControlProfile}
-    (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (prepControlProfile tapes₀ states₀ c₀ d₀ B).profile :=
-  (((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c₀ d₀)).add
-    ((polynomiallyBounded_stepEnvelope hB).comp (polynomiallyBounded_gluePoly c₀ d₀))).add
-    (.const 4)
-
 /-- Stage-1 finite-control budget obtained by lifting profile `B` across input-preparation overhead
-`(tapes₀, states₀, c₀, d₀)` up to auxiliary input length `auxLen n`. -/
-@[expose] noncomputable def nilAdviceStageBudget (tapes₀ states₀ c₀ d₀ : ℕ) (B : ControlProfile)
+`(kGlue, sGlue, c, d)` up to auxiliary input length `auxLen n`. -/
+@[expose] noncomputable def nilAdviceStageBudget (kGlue sGlue c d : ℕ) (B : ControlProfile)
     (auxLen : ℕ → ℕ) (n : ℕ) : StageControlBudget where
-  tapes := B.tapes + tapes₀ + 2
-  states := states₀ + B.states + compOverheadStates
-  steps := (prepControlProfile tapes₀ states₀ c₀ d₀ B).profile (2 * (n + auxLen n) + 3)
+  tapes := B.tapes + kGlue
+  states := B.states + sGlue
+  steps := (prepareControlProfile kGlue sGlue c d B).profile (2 * (n + auxLen n) + 3)
 
 /-- When `B.profile` and `auxLen` are polynomially bounded, `nilAdviceStageBudget` forms a
 `StageControlBudget.IsPolynomial` schedule. -/
-theorem isPolynomial_nilAdviceStageBudget {tapes₀ states₀ c₀ d₀ : ℕ} {B : ControlProfile}
+theorem isPolynomial_nilAdviceStageBudget {kGlue sGlue c d : ℕ} {B : ControlProfile}
     {auxLen : ℕ → ℕ} (hB : PolynomiallyBounded B.profile) (haux : PolynomiallyBounded auxLen) :
-    StageControlBudget.IsPolynomial (nilAdviceStageBudget tapes₀ states₀ c₀ d₀ B auxLen) := by
+    StageControlBudget.IsPolynomial (nilAdviceStageBudget kGlue sGlue c d B auxLen) := by
   refine ⟨fun _ => rfl, fun _ => rfl, ?_⟩
-  dsimp only [nilAdviceStageBudget]
-  simpa only [Pi.add_apply, Pi.mul_apply] using (polynomiallyBounded_prepControlProfile hB).comp
+  dsimp only [nilAdviceStageBudget, prepareControlProfile]
+  simpa only [Pi.add_apply, Pi.mul_apply] using (polynomiallyBounded_prepareSteps hB).comp
     (((PolynomiallyBounded.const 2).mul (PolynomiallyBounded.id.add haux)).add (.const 3))
-
-/-- Generic finite-control preprocessing lift: any polynomial-time input adapter `prepare` incurs
-fixed overhead constants `(tapes₀, states₀, c₀, d₀)` independent of `B`, `n`, and `program`. -/
-private theorem exists_prepControlProfile_of_prepare {α β : Type}
-    {input : α ↪ List Bool} {middle : β ↪ List Bool}
-    {prepare : α → β} (hprep : ComputableInPolyTime prepare input middle) :
-    ∃ tapes₀ states₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
-      ∀ {γ : Type} {output : γ ↪ List Bool} (n : ℕ) (B : ControlProfile)
-        (program : β → ProbComp γ),
-        WithinControlProfile middle output n B program →
-        WithinControlProfile input output n (prepControlProfile tapes₀ states₀ c₀ d₀ B)
-          (fun a => program (prepare a)) := by
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepare_controlTime hprep
-  exact ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun {_} {_} _ B program hP => hl hP⟩
 
 /-- Fixed finite-control overhead for running an advised program on empty advice `[]` as a
 single-stage uniform program within `WithinControlTimeUpTo`. -/
@@ -220,15 +190,18 @@ theorem exists_nilAdvice_controlOverhead :
   have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => ((x.1, ([] : List Bool)), x.2))
       (encProd encUnary encBits) encAdvisedInput := by
     unfold encAdvisedInput encAdvisedInputWith; fun_prop
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepControlProfile_of_prepare hprep
-  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun {β} {output} {auxLen} {n} {B} {adv} hadv => ?_⟩
-  have hmono : Monotone (prepControlProfile t₀ s₀ c₀ d₀ B).profile := fun _ _ h => by
-    have h₁ := gluePoly_mono_right c₀ d₀ h
-    have h₂ := stepEnvelope_mono B.profile h₁
-    dsimp only [prepControlProfile]
-    omega
-  refine ⟨fun x => (prepControlProfile t₀ s₀ c₀ d₀ B).profile (encProd encUnary encBits x).length,
-    fun w hw => hmono ?_, hl n B adv hadv⟩
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepare_controlTime hprep
+  refine ⟨t₀ + 2, s₀ + compOverheadStates, c₀, d₀, hc₀, hd₀,
+    fun {β} {output} {auxLen} {n} {B} {adv} hadv => ?_⟩
+  have hl' : WithinControlProfile (encProd encUnary encBits) output n
+      (prepareControlProfile (t₀ + 2) (s₀ + compOverheadStates) c₀ d₀ B)
+      (fun x => adv ((x.1, []), x.2)) :=
+    (hl hadv).mono (by dsimp only [prepareControlProfile]; omega)
+      (by dsimp only [prepareControlProfile]; omega) fun _ => le_rfl
+  refine ⟨fun x =>
+      (prepareControlProfile (t₀ + 2) (s₀ + compOverheadStates) c₀ d₀ B).profile
+        (encProd encUnary encBits x).length,
+    fun w hw => prepareSteps_mono c₀ d₀ B.profile ?_, hl'⟩
   simp only [length_encProd]
   enc_len
 
@@ -239,17 +212,22 @@ theorem exists_dropAdvice_controlOverhead :
       ∀ {β : Type} {output : β ↪ List Bool} {n : ℕ} {B : ControlProfile}
         {u : ℕ → List Bool → ProbComp β},
         WithinControlProfile (encProd encUnary encBits) output n B (Function.uncurry u) →
-        WithinAdviceControl output n (prepControlProfile tapes₀ states₀ c₀ d₀ B)
+        WithinAdviceControl output n (prepareControlProfile tapes₀ states₀ c₀ d₀ B)
           (fun ((k, _), word) => u k word) := by
   have hprep : ComputableInPolyTime
       (fun (x : (ℕ × List Bool) × List Bool) => match x with | ((k, _), word) => (k, word))
       encAdvisedInput (encProd encUnary encBits) := by
     unfold encAdvisedInput encAdvisedInputWith; fun_prop
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepControlProfile_of_prepare hprep
-  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun {β} {output} {n} {B} {u} hu => ?_⟩
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepare_controlTime hprep
+  refine ⟨t₀ + 2, s₀ + compOverheadStates, c₀, d₀, hc₀, hd₀, fun {β} {output} {n} {B} {u} hu => ?_⟩
   unfold WithinAdviceControl WithinAdviceControlWith
+  have hl' : WithinControlProfile encAdvisedInput output n
+      (prepareControlProfile (t₀ + 2) (s₀ + compOverheadStates) c₀ d₀ B)
+      (fun x => (Function.uncurry u) (match x with | ((k, _), word) => (k, word))) :=
+    (hl hu).mono (by dsimp only [prepareControlProfile]; omega)
+      (by dsimp only [prepareControlProfile]; omega) fun _ => le_rfl
   exact (congrArg (WithinControlProfile encAdvisedInput output n _)
-    (by funext ((k, _), word); rfl)).mp (hl n B (Function.uncurry u) hu)
+    (by funext ((k, _), word); rfl)).mp hl'
 
 /-! ### 2. Concrete nonuniform indistinguishability, one-wayness, PRGs, and recovery -/
 
@@ -325,10 +303,10 @@ theorem NonuniformlyIndistinguishableWithin.toUniform {X Y : ℕ → PMF (List B
         (fun (D : ℕ → List Bool → ProbComp Bool) n => distinguishingGame (Y n) (D n))
         (fun n B (D : ℕ → List Bool → ProbComp Bool) =>
           WithinControlProfile (encProd encUnary encBits) encBool n B (Function.uncurry D))
-        (fun n B => ε n 0 (prepControlProfile t₀ s₀ c₀ d₀ B)) := by
+        (fun n B => ε n 0 (prepareControlProfile t₀ s₀ c₀ d₀ B)) := by
   obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hdrop⟩ := exists_dropAdvice_controlOverhead
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun n B D hD => ?_⟩
-  exact h n 0 (prepControlProfile t₀ s₀ c₀ d₀ B) [] (by simp) (fun ((k, _), word) => D k word)
+  exact h n 0 (prepareControlProfile t₀ s₀ c₀ d₀ B) [] (by simp) (fun ((k, _), word) => D k word)
     (hdrop hD)
 
 /-- Uniform finite-control security within `WithinControlTimeUpTo` implies empty-advice
@@ -359,10 +337,10 @@ theorem indistinguishableWithin_uniform_of_nilAdvice {X Y : ℕ → PMF (List Bo
         (fun (D : ℕ → List Bool → ProbComp Bool) n => distinguishingGame (Y n) (D n))
         (fun n B (D : ℕ → List Bool → ProbComp Bool) =>
           WithinControlProfile (encProd encUnary encBits) encBool n B (Function.uncurry D))
-        (fun n B => ε n (prepControlProfile t₀ s₀ c₀ d₀ B)) := by
+        (fun n B => ε n (prepareControlProfile t₀ s₀ c₀ d₀ B)) := by
   obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hdrop⟩ := exists_dropAdvice_controlOverhead
   exact ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun n B D hD =>
-    h n (prepControlProfile t₀ s₀ c₀ d₀ B) (fun ((k, _), word) => D k word) (hdrop hD)⟩
+    h n (prepareControlProfile t₀ s₀ c₀ d₀ B) (fun ((k, _), word) => D k word) (hdrop hD)⟩
 
 /-- Empty-advice concrete `IndistinguishableWithAdviceWithin` recovers uniform
 `ComputationallyIndistinguishable` when `ε` is negligible for polynomial `ControlProfile`s. -/
@@ -374,8 +352,8 @@ theorem indistinguishable_of_withinAdviceControl_nil {X Y : ℕ → PMF (List Bo
   obtain ⟨t₀, s₀, c₀, d₀, _, _, hu⟩ := indistinguishableWithin_uniform_of_nilAdvice h
   intro D hD
   obtain ⟨B, hB, hctrl⟩ := exists_withinControlProfile_of_isPPTOn hD
-  exact negligible_of_le (hneg (prepControlProfile t₀ s₀ c₀ d₀ B)
-    (polynomiallyBounded_prepControlProfile hB)) fun n => hu n B D (hctrl n)
+  exact negligible_of_le (hneg (prepareControlProfile t₀ s₀ c₀ d₀ B)
+    (polynomiallyBounded_prepareSteps hB)) fun n => hu n B D (hctrl n)
 
 /-- Concrete fixed-advice security recovers `IndistinguishableWithAdvice` when `ε` is negligible
 for every polynomially bounded `ControlProfile`. -/
@@ -409,16 +387,16 @@ theorem exists_withinAdviceControl_map {f : ℕ → List Bool → List Bool}
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       ∀ {n : ℕ} {B : ControlProfile} {test : (ℕ × List Bool) × List Bool → ProbComp Bool},
         WithinAdviceControl encBool n B test →
-        WithinAdviceControl encBool n (prepControlProfile t₀ s₀ c₀ d₀ B)
+        WithinAdviceControl encBool n (prepareControlProfile t₀ s₀ c₀ d₀ B)
           (fun ((k, adv), word) => test ((k, adv), f k word)) := by
   have hprep : ComputableInPolyTime
       (fun (x : (ℕ × List Bool) × List Bool) =>
         match x with | ((k, adv), word) => ((k, adv), f k word))
       encAdvisedInput encAdvisedInput := by
     unfold encAdvisedInput encAdvisedInputWith; fun_prop
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepControlProfile_of_prepare hprep
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_withinControlProfile_prepare hprep
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun {n} {B} {test} htest => ?_⟩
-  exact (congrArg (WithinAdviceControl encBool n (prepControlProfile t₀ s₀ c₀ d₀ B))
+  exact (congrArg (WithinAdviceControl encBool n (prepareControlProfile t₀ s₀ c₀ d₀ B))
     (by funext ((k, adv), word); rfl)).mp (hl n B test htest)
 
 /-- Concrete parameter-independent deterministic postprocessing transfer for
@@ -431,11 +409,11 @@ theorem nonuniformlyIndistinguishableWithin_map {X Y : ℕ → PMF (List Bool)}
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       NonuniformlyIndistinguishableWithin (fun n => (X n).map (f n))
         (fun n => (Y n).map (f n))
-        (fun n aLen B => ε n aLen (prepControlProfile t₀ s₀ c₀ d₀ B)) := by
+        (fun n aLen B => ε n aLen (prepareControlProfile t₀ s₀ c₀ d₀ B)) := by
   obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hmap⟩ := exists_withinAdviceControl_map hf
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun n aLen B adv hadv test htest => ?_⟩
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map,
-    Function.comp_def] using h n aLen (prepControlProfile t₀ s₀ c₀ d₀ B) adv hadv
+    Function.comp_def] using h n aLen (prepareControlProfile t₀ s₀ c₀ d₀ B) adv hadv
     (fun ((k, adv'), word) => test ((k, adv'), f k word)) (hmap htest)
 
 /-- Concrete deterministic postprocessing transfer for `IndistinguishableWithAdviceWithin`. -/
@@ -446,11 +424,11 @@ theorem indistinguishableWithAdviceWithin_map {advice : ℕ → List Bool} {X Y 
       (encProd encUnary encBits) encBits) :
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       IndistinguishableWithAdviceWithin advice (fun n => (X n).map (f n))
-        (fun n => (Y n).map (f n)) (fun n B => ε n (prepControlProfile t₀ s₀ c₀ d₀ B)) := by
+        (fun n => (Y n).map (f n)) (fun n B => ε n (prepareControlProfile t₀ s₀ c₀ d₀ B)) := by
   obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hmap⟩ := exists_withinAdviceControl_map hf
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun n B test htest => ?_⟩
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map,
-    Function.comp_def] using h n (prepControlProfile t₀ s₀ c₀ d₀ B)
+    Function.comp_def] using h n (prepareControlProfile t₀ s₀ c₀ d₀ B)
     (fun ((k, adv), word) => test ((k, adv), f k word)) (hmap htest)
 
 /-- Concrete nonuniform-parameter postprocessing lift (concrete analogue of
@@ -461,16 +439,16 @@ theorem exists_withinAdviceControl_map_param {f : ℕ → List Bool → List Boo
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       ∀ {n : ℕ} {B : ControlProfile} {test : (ℕ × List Bool) × List Bool → ProbComp Bool},
         WithinAdviceControl encBool n B test →
-        WithinAdviceControl encBool n (prepControlProfile t₀ s₀ c₀ d₀ B)
+        WithinAdviceControl encBool n (prepareControlProfile t₀ s₀ c₀ d₀ B)
           (fun ((k, adv), word) => test ((k, dropDelimited adv), f k (undelimit adv) word)) := by
   have hprep : ComputableInPolyTime
       (fun x : (ℕ × List Bool) × List Bool =>
         ((x.1.1, dropDelimited x.1.2), f x.1.1 (undelimit x.1.2) x.2))
       encAdvisedInput encAdvisedInput := by
     unfold encAdvisedInput encAdvisedInputWith; fun_prop
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepControlProfile_of_prepare hprep
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_withinControlProfile_prepare hprep
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun {n} {B} {test} htest => ?_⟩
-  exact (congrArg (WithinAdviceControl encBool n (prepControlProfile t₀ s₀ c₀ d₀ B))
+  exact (congrArg (WithinAdviceControl encBool n (prepareControlProfile t₀ s₀ c₀ d₀ B))
     (by funext ((k, adv), word); rfl)).mp (hl n B test htest)
 
 /-- Concrete nonuniform-parameter postprocessing transfer for `NonuniformlyIndistinguishableWithin`.
@@ -484,7 +462,7 @@ theorem nonuniformlyIndistinguishableWithin_map_param {X Y : ℕ → PMF (List B
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       NonuniformlyIndistinguishableWithin
         (fun n => (X n).map (f n (param n))) (fun n => (Y n).map (f n (param n)))
-        (fun n aLen B => ε n (2 * pLen n + 1 + aLen) (prepControlProfile t₀ s₀ c₀ d₀ B)) := by
+        (fun n aLen B => ε n (2 * pLen n + 1 + aLen) (prepareControlProfile t₀ s₀ c₀ d₀ B)) := by
   obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hmap⟩ := exists_withinAdviceControl_map_param hf
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun n aLen B adv hadv test htest => ?_⟩
   have hlen : (encProd encBits encBits (param n, adv)).length ≤ 2 * pLen n + 1 + aLen := by
@@ -497,7 +475,7 @@ theorem nonuniformlyIndistinguishableWithin_map_param {X Y : ℕ → PMF (List B
     omega
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map,
     Function.comp_def, undelimit_encProd_encBits, dropDelimited_encProd_encBits] using
-    h n (2 * pLen n + 1 + aLen) (prepControlProfile t₀ s₀ c₀ d₀ B)
+    h n (2 * pLen n + 1 + aLen) (prepareControlProfile t₀ s₀ c₀ d₀ B)
       (encProd encBits encBits (param n, adv)) hlen
       (fun ((k, adv'), word) => test ((k, dropDelimited adv'), f k (undelimit adv') word))
       (hmap htest)
@@ -543,9 +521,9 @@ theorem oneWay_of_inversionHardWithAdviceWithin_nil {f : List Bool → List Bool
   obtain ⟨t₀, s₀, c₀, d₀, _, _, hdrop⟩ := exists_dropAdvice_controlOverhead
   refine .of_inversion_negligible hf fun adversary hadv => ?_
   obtain ⟨B, hB, hctrl⟩ := exists_withinControlProfile_of_isPPTOn hadv
-  exact negligible_of_le (hneg (prepControlProfile t₀ s₀ c₀ d₀ B)
-    (polynomiallyBounded_prepControlProfile hB)) fun n =>
-    h n (prepControlProfile t₀ s₀ c₀ d₀ B) (fun ((k, _), word) => adversary k word)
+  exact negligible_of_le (hneg (prepareControlProfile t₀ s₀ c₀ d₀ B)
+    (polynomiallyBounded_prepareSteps hB)) fun n =>
+    h n (prepareControlProfile t₀ s₀ c₀ d₀ B) (fun ((k, _), word) => adversary k word)
       (hdrop (hctrl n))
 
 /-- Recover `NonuniformOneWay` from concrete `NonuniformOneWayWithin`. -/
@@ -623,7 +601,7 @@ variable {Index : Type}
 after deterministic input preparation `(t₀, s₀, c₀, d₀)`. -/
 @[expose] noncomputable def polyPrepControlProfile (t₀ s₀ c₀ d₀ : ℕ) (budget : PolyControlBudget) :
     ControlProfile :=
-  prepControlProfile t₀ s₀ c₀ d₀ ⟨budget.tapes, budget.states, budget.eval⟩
+  prepareControlProfile t₀ s₀ c₀ d₀ ⟨budget.tapes, budget.states, budget.eval⟩
 
 /-- Output-length bound on `encIndex i` and `encσ s` for every stage-1 pair `(i, s)` supported by a
 `StageControlWithin` first stage at budget `b : StageControlBudget`. -/
@@ -686,7 +664,7 @@ theorem exists_twoStage_guess_prepOverhead {σ : Type} (encσ : σ ↪ List Bool
       (fun (x : (ℕ × σ) × List Bool) => match x with | ((k, s), y) => (k, s, y))
       (encAdvisedInputWith encσ) (encProd encUnary (encProd encσ encBits)) := by
     unfold encAdvisedInputWith; fun_prop
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepControlProfile_of_prepare hprep
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_withinControlProfile_prepare hprep
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun n guess A ⟨T₂, hT₂, hcomp⟩ => ?_⟩
   have hl' := hl n ⟨guess.tapes, guess.states, guess.eval⟩ (fun ⟨k, s, y⟩ => (A k).guess s y)
     (hcomp.mono le_rfl le_rfl fun x => hT₂ x)
@@ -794,7 +772,7 @@ theorem advicePRGWithin_encBits_of_nonuniformPRGWithin {generator : List Bool �
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       AdvicePRGWithin encBits generator length
         (fun n aLen wLen zLen B =>
-          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepControlProfile t₀ s₀ c₀ d₀ B)) := by
+          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepareControlProfile t₀ s₀ c₀ d₀ B)) := by
   let encAdv := encProd encBits (encProd encBits encBits)
   have hprep : ComputableInPolyTime
       (fun input : (ℕ × List Bool) × List Bool =>
@@ -805,7 +783,7 @@ theorem advicePRGWithin_encBits_of_nonuniformPRGWithin {generator : List Bool �
       encAdvisedInput (encProd (encInstanceWitnessAuxInput encBits) encBits) := by
     unfold encAdvisedInput encAdvisedInputWith encInstanceWitnessAuxInput
     fun_prop
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepControlProfile_of_prepare hprep
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_withinControlProfile_prepare hprep
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, h.1, h.2.1,
     fun n aLen wLen zLen B a ha w z hw hz test htest => ?_⟩
   let triple := encAdv (a, w, z)
@@ -819,7 +797,7 @@ theorem advicePRGWithin_encBits_of_nonuniformPRGWithin {generator : List Bool �
     omega
   have hshift := hl (n + 7) B test htest
   have hbound := h.2.2.2 (n + 7) (2 * aLen + 2 * wLen + zLen + 2)
-    (prepControlProfile t₀ s₀ c₀ d₀ B) triple htriple _ hshift
+    (prepareControlProfile t₀ s₀ c₀ d₀ B) triple htriple _ hshift
   have h1 : undelimit triple = a := undelimit_encProd_encBits _ a (w, z)
   have h2 : dropDelimited triple = encProd encBits encBits (w, z) :=
     dropDelimited_encProd encBits (encProd encBits encBits) a (w, z)
@@ -840,7 +818,7 @@ theorem advicePRGWithin_of_nonuniformPRGWithWithin {α : Type} (enc : α ↪ Lis
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       AdvicePRGWithin enc generator length
         (fun n aLen wLen zLen B =>
-          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepControlProfile t₀ s₀ c₀ d₀ B)) := by
+          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepareControlProfile t₀ s₀ c₀ d₀ B)) := by
   let encAdv := encProd enc (encProd encBits encBits)
   have hprep : ComputableInPolyTime
       (fun input : (ℕ × (α × (List Bool × List Bool))) × List Bool =>
@@ -848,7 +826,7 @@ theorem advicePRGWithin_of_nonuniformPRGWithWithin {α : Type} (enc : α ↪ Lis
       (encAdvisedInputWith encAdv) (encProd (encInstanceWitnessAuxInput enc) encBits) := by
     unfold encAdvisedInputWith encInstanceWitnessAuxInput encAdv
     fun_prop
-  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_prepControlProfile_of_prepare hprep
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hl⟩ := exists_withinControlProfile_prepare hprep
   refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hg, hlen,
     fun n aLen wLen zLen B a ha w z hw hz test htest => ?_⟩
   have htriple : (encAdv (a, w, z)).length ≤ 2 * aLen + 2 * wLen + zLen + 2 := by
@@ -860,7 +838,7 @@ theorem advicePRGWithin_of_nonuniformPRGWithWithin {α : Type} (enc : α ↪ Lis
     omega
   have hshift := hl (n + 7) B test htest
   have hbound := hind (n + 7) (2 * aLen + 2 * wLen + zLen + 2)
-    (prepControlProfile t₀ s₀ c₀ d₀ B) (a, w, z) htriple _ hshift
+    (prepareControlProfile t₀ s₀ c₀ d₀ B) (a, w, z) htriple _ hshift
   dsimp only at hbound
   rw [Nat.add_sub_cancel] at hbound
   simpa only [eval_bind_eq_distinguishingGame, ProbComp.eval_map,

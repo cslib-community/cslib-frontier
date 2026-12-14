@@ -549,7 +549,7 @@ example {X Y : ℕ → PMF (List Bool)} {ε : ℕ → ℕ → ControlProfile →
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       NonuniformlyIndistinguishableWithin
         (fun n => (X n).map (f n (param n))) (fun n => (Y n).map (f n (param n)))
-        (fun n aLen B => ε n (2 * pLen n + 1 + aLen) (prepControlProfile t₀ s₀ c₀ d₀ B)) :=
+        (fun n aLen B => ε n (2 * pLen n + 1 + aLen) (prepareControlProfile t₀ s₀ c₀ d₀ B)) :=
   nonuniformlyIndistinguishableWithin_map_param h hp hf
 
 example {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
@@ -589,7 +589,7 @@ example {generator : List Bool → List Bool} {length : ℕ → ℕ}
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
       AdvicePRGWithin encBits generator length
         (fun n aLen wLen zLen B =>
-          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepControlProfile t₀ s₀ c₀ d₀ B)) :=
+          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepareControlProfile t₀ s₀ c₀ d₀ B)) :=
   advicePRGWithin_encBits_of_nonuniformPRGWithin hwithin
 
 example {generator : List Bool → List Bool} {length : ℕ → ℕ}
