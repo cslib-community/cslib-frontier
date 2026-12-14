@@ -19,7 +19,8 @@ One exact-basis loop reads three command cells at the given row stride and write
 writer's tag and payload in consecutive cells. With at least three cells per row and the
 destination after the entire source span, the loop preserves the original event rows.
 
-* `code_exec`: the native installation cost is at most 21 ticks per row and two to finish.
+* `code_exec`: the native installation cost is at most 21 ticks per row and two to finish,
+  keeping all registers, read command cells, and installed destination cells within `w` bits.
 * `mem_pair`: when the destination follows the source span, each pair is decoded from the
   corresponding original event row.
 * `mem_outside`: every word outside the pair tape is preserved.
@@ -228,14 +229,6 @@ private theorem loop_exec (w n : ℕ) (x : Data 12) (ho : x.regs one = 1)
       (by rw [hc, hr, Nat.add_sub_cancel]) (hs' ▸ hstride) (by fits) (by fits)
     exact (hbody.loop_iter hcond hnext).mono (by omega)
 
-/-- The installer takes at most 21 instructions per event row and two instructions to stop. -/
-theorem code_exec (w src dst count step : ℕ) (m : ℕ → ℕ) (hthree : Fits w 3)
-    (hstride : 3 ≤ step) (hs : Fits w (src + count * step))
-    (hd : Fits w (dst + 2 * count)) :
-    ExecWithin w code (initial src dst count step m)
-      (afterSlots count (initial src dst count step m)) (21 * count + 2) :=
-  loop_exec w count _ rfl rfl rfl hthree hstride hs hd
-
 private theorem outside_mem (n a : ℕ) (x : Data 12)
     (h : a < x.regs target ∨ x.regs target + 2 * n ≤ a) :
     (afterSlots n x).mem a = x.mem a := by
@@ -249,6 +242,118 @@ private theorem outside_mem (n a : ℕ) (x : Data 12)
     change (afterSlots n (stepData x)).mem a = _
     rw [ih (stepData x) hrest]
     update_simp [step_mem]
+
+private theorem pair_fits (w lo mi hi : ℕ) (hthree : Fits w 3) (hlo : Fits w lo) :
+    Fits w (pair lo mi hi).1 ∧ Fits w (pair lo mi hi).2 := by
+  unfold pair
+  split_ifs <;> refine ⟨by fits, ?_⟩
+  all_goals first | exact fits_zero w | exact hlo
+
+private theorem stepData_regs_fit (w : ℕ) (x : Data 12) (hregs : ∀ r, Fits w (x.regs r))
+    (hthree : Fits w 3) (hs : Fits w (x.regs source + x.regs stride))
+    (hd : Fits w (x.regs target + 2))
+    (hcells : ∀ j < 3, Fits w (x.mem (x.regs source + j))) :
+    ∀ r, Fits w ((stepData x).regs r) := by
+  have hlo : Fits w (x.mem (x.regs source)) := by simpa using hcells 0 (by decide)
+  have hq := pair_fits w _ (x.mem (x.regs source + 1)) (x.mem (x.regs source + 2)) hthree hlo
+  intro r
+  match r with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 =>
+    wram_simp [stepData, readData, decodeData, storeData, advanceData]
+    first
+      | exact hs | exact hd | exact (hregs remaining).of_le (Nat.sub_le _ _)
+      | exact hregs _ | exact hlo | exact hcells _ (by decide) | exact hq.1 | exact hq.2 | fits
+
+private theorem stepData_mem_fits (w : ℕ) (x : Data 12) (hthree : Fits w 3)
+    (hlo : Fits w (x.mem (x.regs source))) (a : ℕ) (ha : Fits w (x.mem a)) :
+    Fits w ((stepData x).mem a) := by
+  have hq := pair_fits w _ (x.mem (x.regs source + 1)) (x.mem (x.regs source + 2)) hthree hlo
+  rw [step_mem]
+  by_cases h1 : a = x.regs target + 1
+  · subst h1
+    simpa using hq.2
+  · rw [Function.update_of_ne h1]
+    by_cases h0 : a = x.regs target
+    · subst h0
+      simpa using hq.1
+    · rw [Function.update_of_ne h0]
+      exact ha
+
+private theorem afterSlots_fits (w n : ℕ) (x : Data 12) (hregs : ∀ r, Fits w (x.regs r))
+    (hthree : Fits w 3) (hs : Fits w (x.regs source + n * x.regs stride))
+    (hd : Fits w (x.regs target + 2 * n))
+    (hmem : ∀ i < n, ∀ j < 3, Fits w (x.mem (x.regs source + i * x.regs stride + j))) :
+    (∀ r, Fits w ((afterSlots n x).regs r)) ∧
+      (∀ i < n, ∀ j < 3, Fits w ((afterSlots n x).mem (x.regs source + i * x.regs stride + j))) ∧
+      ∀ k < 2 * n, Fits w ((afterSlots n x).mem (x.regs target + k)) := by
+  induction n generalizing x with
+  | zero => exact ⟨hregs, fun _ hi => by omega, fun _ hk => by omega⟩
+  | succ n ih =>
+    obtain ⟨ha, hb, _, hs', _, _⟩ := step_fields x
+    rw [Nat.succ_mul] at hs
+    have hcells : ∀ j < 3, Fits w (x.mem (x.regs source + j)) := by
+      intro j hj
+      simpa using hmem 0 (by omega) j hj
+    have hlo : Fits w (x.mem (x.regs source)) := by simpa using hcells 0 (by decide)
+    have hq := pair_fits w _ (x.mem (x.regs source + 1)) (x.mem (x.regs source + 2)) hthree hlo
+    have hregs' := stepData_regs_fit w x hregs hthree (by fits) (by fits) hcells
+    have hmem' : ∀ i < n, ∀ j < 3,
+        Fits w ((stepData x).mem
+          ((stepData x).regs source + i * (stepData x).regs stride + j)) := by
+      intro i hi j hj
+      have hidx : (stepData x).regs source + i * (stepData x).regs stride + j =
+          x.regs source + (i + 1) * x.regs stride + j := by rw [ha, hs', Nat.succ_mul]; omega
+      rw [hidx]
+      exact stepData_mem_fits w x hthree hlo _ (hmem (i + 1) (by omega) j hj)
+    obtain ⟨ihRegs, ihSrc, ihDst⟩ :=
+      ih (stepData x) hregs' (by rw [ha, hs']; fits) (by rw [hb]; fits) hmem'
+    have hdst : ∀ k < 2 * (n + 1), Fits w ((afterSlots (n + 1) x).mem (x.regs target + k)) := by
+      intro k hk
+      change Fits w ((afterSlots n (stepData x)).mem (x.regs target + k))
+      by_cases hk2 : k < 2
+      · rw [outside_mem n _ (stepData x) (Or.inl (by rw [hb]; omega)), step_mem]
+        rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl
+        · rw [Nat.add_zero]
+          update_simp
+          exact hq.1
+        · update_simp
+          exact hq.2
+      · rw [show x.regs target + k = (stepData x).regs target + (k - 2) by rw [hb]; omega]
+        exact ihDst (k - 2) (by omega)
+    refine ⟨ihRegs, ?_, hdst⟩
+    intro i hi j hj
+    change Fits w ((afterSlots n (stepData x)).mem (x.regs source + i * x.regs stride + j))
+    rcases i with _ | i
+    · set a := x.regs source + 0 * x.regs stride + j
+      by_cases hout : a < (stepData x).regs target ∨ (stepData x).regs target + 2 * n ≤ a
+      · rw [outside_mem n a (stepData x) hout]
+        exact stepData_mem_fits w x hthree hlo a (hmem 0 hi j hj)
+      · rw [show a = (stepData x).regs target + (a - (stepData x).regs target) by omega]
+        exact ihDst _ (by omega)
+    · rw [show x.regs source + (i + 1) * x.regs stride + j =
+          (stepData x).regs source + i * (stepData x).regs stride + j by
+        rw [ha, hs', Nat.succ_mul]; omega]
+      exact ihSrc i (by omega) j hj
+
+/-- The installer takes at most 21 instructions per event row and two instructions to stop,
+preserving `w`-bit word bounds on all registers, read command cells, and written pairs. -/
+theorem code_exec (w src dst count step : ℕ) (m : ℕ → ℕ) (hthree : Fits w 3)
+    (hstride : 3 ≤ step) (hstep : Fits w step) (hs : Fits w (src + count * step))
+    (hd : Fits w (dst + 2 * count))
+    (hmem : ∀ i < count, ∀ j < 3, Fits w (m (src + i * step + j))) :
+    let y := afterSlots count (initial src dst count step m)
+    ExecWithin w code (initial src dst count step m) y (21 * count + 2) ∧
+      (∀ r, Fits w (y.regs r)) ∧
+      (∀ i < count, ∀ j < 3, Fits w (y.mem (src + i * step + j))) ∧
+      ∀ k < 2 * count, Fits w (y.mem (dst + k)) := by
+  have hregs : ∀ r, Fits w ((initial src dst count step m).regs r) := by
+    intro r
+    match r with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 =>
+      dsimp [initial]
+      first | exact hstep | exact fits_zero w | fits
+  exact ⟨loop_exec w count _ rfl rfl rfl hthree hstride hs hd,
+    afterSlots_fits w count _ hregs hthree hs hd hmem⟩
 
 /-- Only cells inside the installed pair range are modified by the installer. -/
 theorem mem_outside (src dst count step : ℕ) (m : ℕ → ℕ) (a : ℕ)
