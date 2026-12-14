@@ -200,7 +200,9 @@ private structure RawGate where
   bias : ℤ
   /-- Input wire indices of the gate. -/
   inputs : List ℕ
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
+
+private instance : Inhabited RawGate := ⟨⟨[], 0, []⟩⟩
 
 /-- Multi-tape encoding of `RawGate` (`weights`/`bias` in signed binary, `inputs` in binary). -/
 private enc_structure encRawGate : RawGate where
