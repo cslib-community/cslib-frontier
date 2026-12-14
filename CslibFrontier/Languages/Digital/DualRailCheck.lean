@@ -275,7 +275,8 @@ theorem Netlist.isWDDL_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
     List.getElem?_eq_getElem hi, hrp, hpo]
   simpa [Bool.or_eq_true] using this
 
-/-! Client: a chain of dual-rail `XOR` cells on lookup tables, checked in two pieces. -/
+/-! Clients: a chain of dual-rail `XOR` cells on lookup tables, checked in three pieces, and a
+compound gate accepted and rejected. -/
 
 /-- Cell `k` of a chain: the two lookup tables that Yosys gives a dual-rail `XOR`, of the input `b`
 (pair `1`) and the output of cell `k - 1` (pair `k + 2`), or of the input `a` (pair `0`) for
@@ -288,17 +289,29 @@ private def xorCell (k : ℕ) : List (Op × List ℕ) :=
 private def xorChain (n : ℕ) : Netlist :=
   ⟨4, [2 * (n + 2), 2 * (n + 2) + 1], (List.range n).flatMap xorCell⟩
 
-/-- The chain of `16` cells is a WDDL netlist with its canonical pairs: its gates are checked in two
-pieces of `8` cells, put together by `gatesCheck_append`. -/
-private example : (xorChain 16).canonicalDualRail.isWDDL = true := by
+/-- The chain of `30` cells is a WDDL netlist with its canonical pairs: its gates are checked in
+three pieces of `10` cells, put together by `gatesCheck_append`. -/
+private example : (xorChain 30).canonicalDualRail.isWDDL = true := by
   refine Netlist.isWDDL_of_wddlCheck ?_
-  have hg : (xorChain 16).gates =
-      (List.range' 0 8).flatMap xorCell ++ (List.range' 8 8).flatMap xorCell := by decide
-  have h := gatesCheck_append (n := 19) (s := 6) (k := 0) (k' := 8)
-    (l₁ := (List.range' 0 8).flatMap xorCell) (l₂ := (List.range' 8 8).flatMap xorCell)
-    (by decide +kernel) (by decide +kernel) (by decide)
+  have hg : (xorChain 30).gates = ((List.range' 0 10).flatMap xorCell ++
+      (List.range' 10 10).flatMap xorCell) ++ (List.range' 20 10).flatMap xorCell := by decide
+  have h := gatesCheck_append (n := 33) (s := 6) (k := 0) (k' := 20)
+    (gatesCheck_append (k' := 10) (l₁ := (List.range' 0 10).flatMap xorCell)
+      (l₂ := (List.range' 10 10).flatMap xorCell) (by decide +kernel) (by decide +kernel)
+      (by decide))
+    (l₂ := (List.range' 20 10).flatMap xorCell) (by decide +kernel) (by decide)
   rw [← hg] at h
   simp only [Netlist.wddlCheck, Bool.and_eq_true]
   exact ⟨⟨⟨by decide, by decide⟩, by decide⟩, h⟩
+
+/-- A compound `AND` gate in the canonical numbering: inputs `(a, a')` and `(b, b')` (signals `0`
+to `3`), a differential register (`4`, `5`) holding the gate, and the gate `AND(a, b)`,
+`OR(a', b')` (`6`, `7`). The check accepts it. -/
+private example : (⟨4, [6, 7], [(.and, [0, 2]), (.or, [1, 3])]⟩ : Netlist).wddlCheck = true := by
+  decide
+
+/-- With `AND` on both rails the two gates are not a compound gate, and the check rejects them. -/
+private example : (⟨4, [6, 7], [(.and, [0, 2]), (.and, [1, 3])]⟩ : Netlist).wddlCheck = false := by
+  decide
 
 end Cslib.Digital
