@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
@@ -160,14 +160,11 @@ private theorem computableInPolyTime_copyChainReturnWireBits :
       (encProd (encList (encProd encNat encNat)) encBits) (encOption encBool) := by
   let encPair := encProd encNat encNat
   let encPairs := encList encPair
-  let encIn := encProd encPairs encBits
   have hword := snd encPairs encBits
   have htest : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => decide (p.2.2 = p.1))
       (encProd encNat encPair) encBool := decide_eq' (by polytime [encPair]) (by polytime [encPair])
   have hmatch := anyWith htest (bitsToNat.comp hword) (fst encPairs encBits)
-  have hlast : ComputableInPolyTime (fun q => q.2.getLastD false) encIn encBool :=
-    ((ComputableInDegree.bitsGetLast?.computableInPolyTime.comp hword).optionGetDWithInput
-      (const false)).of_enc_eq fun _ => by simp [List.getLastD_eq_getLast?]
+  have hlast := (bitsGetLastD false).comp hword
   exact ite hmatch ((optionSome encBool).comp hlast) (const none)
 
 private theorem copyChainReturnWire_eq_some_iff {width : ℕ} (inputs : ℕ)
