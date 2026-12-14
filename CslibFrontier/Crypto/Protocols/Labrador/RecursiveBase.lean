@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.Labrador.RelaxedOpening
-public import CslibFrontier.Probability.RejectionSampling
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Algebra.Order.Floor.Div
+import CslibFrontier.Foundations.Data.Fin.Prefix
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Probability.RejectionSampling
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -46,10 +48,10 @@ Provides two modular building blocks for multi-level LaBRADOR protocols over any
 
 ## Main results
 
-* `unpackNextWit_packNextWit`, `packNextWit_totalEll2Sq`, `buildNextStmt_eqs_iff`,
-  `buildNextStmt_honest_complete`, `buildNextStmt_sound`, `uniformBoxMaskSpec_shiftBound`,
-  `uniformBoxMaskSpec_respBound`, `uniformBoxMaskSpec_epsRej`, `uniformBoxMaskSpec_epsAbort`,
-  `uniformBoxMaskSpec_epsAbort_lt_one`, `uniformBoxMaskSpec_epsAbort_lt_half`.
+* `unpackNextWit_packNextWit`, `packNextWit_totalEll2Sq`, `buildNextStmt_beta`,
+  `buildNextStmt_with_beta`, `buildNextStmt_eqs_iff`, `buildNextStmt_honest_complete`,
+  `buildNextStmt_sound`, `uniformBoxMaskSpec_epsAbort_lt_one`,
+  `uniformBoxMaskSpec_epsAbort_lt_half`.
 
 ## References
 
@@ -70,31 +72,13 @@ open scoped BigOperators ENNReal NNReal Matrix
 
 /-! ## 1. Internal Block Chunking and Three-Block Packing Helpers -/
 
-private theorem le_ceilDiv_mul (M : ℕ) {n : ℕ} (hn : 1 ≤ n) : M ≤ (M ⌈/⌉ n) * n :=
-  ((ceilDiv_le_iff_le_mul hn).mp le_rfl).trans_eq (Nat.mul_comm _ _)
-
-private theorem sum_fin_dite_lt {α : Type*} [AddCommMonoid α] {M N : ℕ} (hMN : M ≤ N)
-    (f : Fin M → α) :
-    (∑ j : Fin N, if h : j.val < M then f ⟨j.val, h⟩ else 0) = ∑ i : Fin M, f i := by
-  obtain ⟨K, rfl⟩ := Nat.exists_eq_add_of_le hMN
-  rw [Fin.sum_univ_add]
-  have hL : (∑ i : Fin M, if h : (Fin.castAdd K i).val < M then f ⟨(Fin.castAdd K i).val, h⟩ else 0)
-      = ∑ i : Fin M, f i :=
-    Finset.sum_congr rfl fun i _ => by simp only [Fin.val_castAdd, i.isLt, ↓reduceDIte, Fin.eta]
-  have hR : (∑ k : Fin K, if h : (Fin.natAdd M k).val < M then f ⟨(Fin.natAdd M k).val, h⟩ else 0)
-      = 0 :=
-    Finset.sum_eq_zero fun k _ => by
-      have hk : ¬ (M + k.val < M) := by omega
-      simp only [Fin.val_natAdd, hk, ↓reduceDIte]
-  rw [hL, hR, add_zero]
-
 private def chunkVec {α : Type*} [Zero α] {M : ℕ} (n : ℕ) (v : Fin M → α) :
     Fin (M ⌈/⌉ n) → Fin n → α := fun blk col =>
   if h : (finProdFinEquiv (blk, col)).val < M then v ⟨(finProdFinEquiv (blk, col)).val, h⟩ else 0
 
 private def unchunkVec {α : Type*} {M n : ℕ} (hn : 1 ≤ n)
     (w : Fin (M ⌈/⌉ n) → Fin n → α) : Fin M → α := fun idx =>
-  let bc := finProdFinEquiv.symm ⟨idx.val, lt_of_lt_of_le idx.isLt (le_ceilDiv_mul M hn)⟩
+  let bc := finProdFinEquiv.symm ⟨idx.val, lt_of_lt_of_le idx.isLt (Nat.le_ceilDiv_mul hn)⟩
   w bc.1 bc.2
 
 private def chunkIntVec {M : ℕ} (n : ℕ) (v : Fin M × Fin 64 → ℤ) :
@@ -119,7 +103,7 @@ private theorem sum_chunked {β : Type*} [AddCommMonoid β] {M n : ℕ} (hn : 1 
     (∑ blk : Fin (M ⌈/⌉ n), ∑ col : Fin n, F blk col) = ∑ i : Fin M, g i := by
   rw [← Fintype.sum_prod_type', ← (finProdFinEquiv (m := M ⌈/⌉ n) (n := n)).symm.sum_comp]
   simp_rw [hF]
-  exact sum_fin_dite_lt (le_ceilDiv_mul M hn) g
+  exact Fin.sum_pad_zero (Nat.le_ceilDiv_mul hn) g
 
 private theorem evalLin_chunkVec {R : Type*} [CommRing R] {M n : ℕ} (hn : 1 ≤ n)
     (c : Fin M → R) (w : Fin (M ⌈/⌉ n) → Fin n → R) :
@@ -145,7 +129,7 @@ private theorem unchunkIntVec_ell2Sq_le {M n : ℕ} (hn : 1 ≤ n)
     (w : Fin (M ⌈/⌉ n) → Fin n × Fin 64 → ℤ) :
     polyVecEll2Sq (unchunkIntVec hn w) ≤ ∑ blk : Fin (M ⌈/⌉ n), polyVecEll2Sq (w blk) := by
   simp only [polyVecEll2Sq, Fintype.sum_prod_type]
-  rw [← sum_fin_dite_lt (le_ceilDiv_mul M hn)
+  rw [← Fin.sum_pad_zero (Nat.le_ceilDiv_mul hn)
     (fun i : Fin M => ∑ k : Fin 64, unchunkIntVec hn w (i, k) ^ 2),
     ← Fintype.sum_prod_type (f := fun bc : Fin (M ⌈/⌉ n) × Fin n =>
       ∑ k : Fin 64, w bc.1 (bc.2, k) ^ 2),
@@ -418,13 +402,24 @@ def buildNextStmt {spec : SplittingRingSpec} {r n : ℕ}
   { a := fun f => (rs f).a, φ := fun f => (rs f).φ, b := fun f => (rs f).b
     a' := Fin.elim0, φ' := Fin.elim0, b' := Fin.elim0, β := βNext }
 
-private theorem forall_fin_append {α : Type*} {m k : ℕ} (P : α → Prop)
-    (f : Fin m → α) (g : Fin k → α) :
-    (∀ i : Fin (m + k), P (Fin.append f g i)) ↔ (∀ i, P (f i)) ∧ (∀ j, P (g j)) :=
-  ⟨fun h => ⟨fun i => by simpa only [Fin.append_left] using h (Fin.castAdd k i),
-      fun j => by simpa only [Fin.append_right] using h (Fin.natAdd m j)⟩,
-    fun ⟨hf, hg⟩ i => Fin.addCases (fun a => by simpa only [Fin.append_left] using hf a)
-      (fun b => by simpa only [Fin.append_right] using hg b) i⟩
+/-- Norm-bound projection of `buildNextStmt`. -/
+@[simp] theorem buildNextStmt_beta {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
+    (u₁ : Fin fp.κ₁ → spec.Ring) (u₂ : Fin fp.κ₂ → spec.Ring)
+    (α : Fin r → Fin r → spec.Ring) (φAgg : Fin r → Fin n → spec.Ring) (bAgg : spec.Ring)
+    (c : Fin r → LabChallenge) (βNext : ℕ) :
+    (buildNextStmt crs u₁ u₂ α φAgg bAgg c βNext).β = βNext := by
+  rfl
+
+/-- Updating `β` on `buildNextStmt` replaces its norm-bound parameter. -/
+@[simp] theorem buildNextStmt_with_beta {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
+    (u₁ : Fin fp.κ₁ → spec.Ring) (u₂ : Fin fp.κ₂ → spec.Ring)
+    (α : Fin r → Fin r → spec.Ring) (φAgg : Fin r → Fin n → spec.Ring) (bAgg : spec.Ring)
+    (c : Fin r → LabChallenge) (β₁ β₂ : ℕ) :
+    { buildNextStmt crs u₁ u₂ α φAgg bAgg c β₁ with β := β₂ } =
+      buildNextStmt crs u₁ u₂ α φAgg bAgg c β₂ := by
+  rfl
 
 private theorem sum_ite_pair {R : Type*} [CommRing R] {r : ℕ}
     (M : Fin r → Fin r → R) (a b : Fin r) :
@@ -440,6 +435,17 @@ private theorem sum_ite_pair {R : Type*} [CommRing R] {r : ℕ}
   simp_rw [hi]
   simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
+private theorem evalConstraint_mkNextLin_zero {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 ≤ n)
+    (fp : LabradorFoldParams spec r) (φZ : Fin fp.dz → Fin n → spec.Ring)
+    (φT : Fin (r * fp.κ * fp.d₁) → spec.Ring)
+    (φGH : Fin ((r * r + r * r) * fp.d₂) → spec.Ring)
+    (wit' : PrincipalRelationWit (fp.nextR n) n) :
+    evalConstraint 0 (mkNextLin fp φZ φT φGH) (wit'.toRing spec) =
+      evalLin φZ (fun ℓ => liftIntVec spec ((unpackNextWit hn fp wit').zLimbs ℓ)) +
+        φT ⬝ᵥ liftIntVec spec (unpackNextWit hn fp wit').tLimbs +
+        φGH ⬝ᵥ liftIntVec spec (unpackNextWit hn fp wit').ghLimbs := by
+  simp only [evalConstraint, evalQuad_zero, zero_add, evalLin_mkNextLin hn]
+
 private theorem nextRow_sym_iff {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 ≤ n)
     (fp : LabradorFoldParams spec r) (wit' : PrincipalRelationWit (fp.nextR n) n) :
     let g := gOfLimbs spec fp.b₂ fp.d₂ (unpackNextWit hn fp wit').ghLimbs
@@ -453,68 +459,15 @@ private theorem nextRow_sym_iff {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 �
   have hev (a b : Fin r) : evalConstraint 0 (mkNextLin fp 0 0 (recompWeights spec fp.b₂ fp.d₂
       (packGH (fun i j => (if i = a ∧ j = b then (1 : spec.Ring) else 0) -
         (if i = b ∧ j = a then 1 else 0)) 0))) (wit'.toRing spec) = g a b - g b a := by
-    simp only [evalConstraint, evalQuad_zero, zero_add, evalLin_mkNextLin hn, evalLin_zero,
-      zero_dotProduct, recompWeights_dot, packGH_dot, Pi.zero_apply, zero_mul,
-      Finset.sum_const_zero, add_zero, sub_mul, Finset.sum_sub_distrib, sum_ite_pair]
+    simp only [evalConstraint_mkNextLin_zero hn, evalLin_zero, zero_dotProduct, zero_add,
+      recompWeights_dot, packGH_dot, Pi.zero_apply, zero_mul, Finset.sum_const_zero, add_zero,
+      sub_mul, Finset.sum_sub_distrib, sum_ite_pair]
     rfl
   refine ⟨fun h i j => ?_, fun h ij => by dsimp only; rw [hev, h, sub_self]⟩
   have hij := h (finProdFinEquiv (i, j))
   dsimp only at hij
   rw [Equiv.symm_apply_apply] at hij
   exact sub_eq_zero.mp ((hev i j).symm.trans hij)
-
-private theorem nextRow_tail3_iff {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 ≤ n)
-    {fp : LabradorFoldParams spec r} (α : Fin r → Fin r → spec.Ring)
-    (φAgg : Fin r → Fin n → spec.Ring) (bAgg : spec.Ring) (c : Fin r → LabChallenge)
-    (wit' : PrincipalRelationWit (fp.nextR n) n) :
-    let op := unpackNextWit hn fp wit'
-    let z := liftIntVec spec (recompZInt fp.bz op.zLimbs)
-    let g := gOfLimbs spec fp.b₂ fp.d₂ op.ghLimbs
-    let h := hOfLimbs spec fp.b₂ fp.d₂ op.ghLimbs
-    (evalConstraint 0 (mkNextLin fp 0 0 (recompWeights spec fp.b₂ fp.d₂
-        (packGH α (fun i j => if i = j then 1 else 0)))) (wit'.toRing spec) = bAgg ∧
-      evalConstraint 0 (mkNextLin fp
-        (zLinForm spec fp.bz fp.dz (∑ i : Fin r, (c i).toRing spec • φAgg i)) 0
-        (-(recompWeights spec fp.b₂ fp.d₂
-          (packGH 0 (fun i j => (c i).toRing spec * (c j).toRing spec)))))
-        (wit'.toRing spec) = 0 ∧
-      evalConstraint (embedQuad1 (zQuadForm spec fp.bz fp.dz))
-        (mkNextLin fp 0 0 (-(recompWeights spec fp.b₂ fp.d₂
-          (packGH (fun i j => (c i).toRing spec * (c j).toRing spec) 0))))
-        (wit'.toRing spec) = 0) ↔
-    ((∑ i, ∑ j, α i j * g i j) + (∑ i, h i i) = bAgg ∧
-      (∑ i, (c i).toRing spec • φAgg i) ⬝ᵥ z =
-        ∑ i, ∑ j, (c i).toRing spec * (c j).toRing spec * h i j ∧
-      z ⬝ᵥ z = ∑ i, ∑ j, (c i).toRing spec * (c j).toRing spec * g i j) := by
-  intro op z g h
-  have hz : z = recompZRing spec fp.bz (fun ℓ => liftIntVec spec (op.zLimbs ℓ)) :=
-    liftIntVec_recompZInt spec fp.bz op.zLimbs
-  have h1 : evalConstraint 0 (mkNextLin fp 0 0 (recompWeights spec fp.b₂ fp.d₂
-      (packGH α (fun i j => if i = j then 1 else 0)))) (wit'.toRing spec) =
-      (∑ i, ∑ j, α i j * g i j) + ∑ i, h i i := by
-    simp only [evalConstraint, evalQuad_zero, zero_add, evalLin_mkNextLin hn, evalLin_zero,
-      zero_dotProduct, recompWeights_dot, packGH_dot, ite_mul, one_mul, zero_mul,
-      Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    rfl
-  have h2 : evalConstraint 0 (mkNextLin fp
-      (zLinForm spec fp.bz fp.dz (∑ i : Fin r, (c i).toRing spec • φAgg i)) 0
-      (-(recompWeights spec fp.b₂ fp.d₂
-        (packGH 0 (fun i j => (c i).toRing spec * (c j).toRing spec))))) (wit'.toRing spec) =
-      (∑ i, (c i).toRing spec • φAgg i) ⬝ᵥ z -
-        ∑ i, ∑ j, (c i).toRing spec * (c j).toRing spec * h i j := by
-    simp only [evalConstraint, evalQuad_zero, zero_add, evalLin_mkNextLin hn, zero_dotProduct,
-      add_zero, evalLin_zLinForm, neg_dotProduct, recompWeights_dot, packGH_dot, Pi.zero_apply,
-      zero_mul, Finset.sum_const_zero, ← sub_eq_add_neg, hz]
-    rfl
-  have h3 : evalConstraint (embedQuad1 (zQuadForm spec fp.bz fp.dz))
-      (mkNextLin fp 0 0 (-(recompWeights spec fp.b₂ fp.d₂
-        (packGH (fun i j => (c i).toRing spec * (c j).toRing spec) 0)))) (wit'.toRing spec) =
-      z ⬝ᵥ z - ∑ i, ∑ j, (c i).toRing spec * (c j).toRing spec * g i j := by
-    simp only [evalConstraint, evalQuad_embedQuad1, evalLin_mkNextLin hn, evalLin_zero,
-      zero_dotProduct, neg_dotProduct, recompWeights_dot, packGH_dot, Pi.zero_apply,
-      zero_mul, Finset.sum_const_zero, add_zero, ← sub_eq_add_neg, zero_sub, hz]
-    exact congrArg (· - _) (evalQuad_zQuadForm spec fp.bz fp.dz _)
-  rw [h1, h2, h3, sub_eq_zero, sub_eq_zero]
 
 /-- **Exact algebraic equivalence** of `buildNextStmt` and `FoldedOpening.AlgValid`. -/
 theorem buildNextStmt_eqs_iff {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 ≤ n)
@@ -525,43 +478,67 @@ theorem buildNextStmt_eqs_iff {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 ≤
     (let ns := buildNextStmt crs u₁ u₂ α φAgg bAgg c βNext
      ∀ f : Fin fp.nextL, evalConstraint (ns.a f) (ns.φ f) (wit'.toRing spec) = ns.b f) ↔
       (unpackNextWit hn fp wit').AlgValid crs u₁ u₂ α φAgg bAgg c := by
-  dsimp only [buildNextStmt, nextRows]
-  let P : FullConstraintRow spec.Ring (fp.nextR n) n → Prop :=
-    fun row => evalConstraint row.a row.φ (wit'.toRing spec) = row.b
-  change (∀ f, P _) ↔ _
-  rw [forall_fin_append P, forall_fin_append P, forall_fin_append P, forall_fin_append P]
-  have hB : (∀ q : Fin fp.κ₁, P ⟨0, mkNextLin fp 0 (crs.matB q) 0, u₁ q⟩) ↔
+  dsimp only [buildNextStmt, nextRows, LabradorFoldParams.nextL]
+  simp only [Fin.forall_fin_add, Fin.append_left, Fin.append_right]
+  simp only [Fin.forall_fin_succ, Fin.forall_fin_zero, Matrix.cons_val_zero, Matrix.cons_val_succ,
+    and_true]
+  have hB : (∀ q : Fin fp.κ₁, evalConstraint 0 (mkNextLin fp 0 (crs.matB q) 0)
+        (wit'.toRing spec) = u₁ q) ↔
       crs.matB *ᵥ liftIntVec spec (unpackNextWit hn fp wit').tLimbs = u₁ := by
-    simp only [P, evalConstraint, evalQuad_zero, zero_add, evalLin_mkNextLin hn, evalLin_zero,
-      zero_dotProduct, add_zero, funext_iff, Matrix.mulVec]
-  have hC : (∀ q : Fin fp.κ₂, P ⟨0, mkNextLin fp 0 0 (crs.matC q), u₂ q⟩) ↔
+    simp only [evalConstraint_mkNextLin_zero hn, evalLin_zero, zero_dotProduct, zero_add, add_zero,
+      funext_iff, Matrix.mulVec]
+  have hC : (∀ q : Fin fp.κ₂, evalConstraint 0 (mkNextLin fp 0 0 (crs.matC q))
+        (wit'.toRing spec) = u₂ q) ↔
       crs.matC *ᵥ liftIntVec spec (unpackNextWit hn fp wit').ghLimbs = u₂ := by
-    simp only [P, evalConstraint, evalQuad_zero, zero_add, evalLin_mkNextLin hn, evalLin_zero,
-      zero_dotProduct, funext_iff, Matrix.mulVec]
-  have hA : (∀ q : Fin fp.κ, P ⟨0, mkNextLin fp (zLinForm spec fp.bz fp.dz (crs.matA q))
+    simp only [evalConstraint_mkNextLin_zero hn, evalLin_zero, zero_dotProduct, zero_add,
+      funext_iff, Matrix.mulVec]
+  have hA : (∀ q : Fin fp.κ, evalConstraint 0 (mkNextLin fp (zLinForm spec fp.bz fp.dz (crs.matA q))
         (-(recompWeights spec fp.b₁ fp.d₁
-          (packT fun i q' => if q' = q then (c i).toRing spec else 0))) 0, 0⟩) ↔
+          (packT fun i q' => if q' = q then (c i).toRing spec else 0))) 0)
+        (wit'.toRing spec) = 0) ↔
       crs.matA *ᵥ liftIntVec spec (recompZInt fp.bz (unpackNextWit hn fp wit').zLimbs) =
         ∑ i : Fin r, (c i).toRing spec •
           tOfLimbs spec fp.b₁ fp.d₁ (unpackNextWit hn fp wit').tLimbs i := by
     rw [funext_iff]
     refine forall_congr' fun q => ?_
-    simp only [P, evalConstraint, evalQuad_zero, zero_add, evalLin_mkNextLin hn, zero_dotProduct,
-      add_zero, evalLin_zLinForm, neg_dotProduct, recompWeights_dot, packT_dot, ite_mul, zero_mul,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, ← sub_eq_add_neg, sub_eq_zero,
-      liftIntVec_recompZInt, Matrix.mulVec, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, tOfLimbs]
-  have h3 (r0 r1 r2 : FullConstraintRow spec.Ring (fp.nextR n) n) :
-      (∀ j : Fin 3, P (![r0, r1, r2] j)) ↔ P r0 ∧ P r1 ∧ P r2 :=
-    ⟨fun h => ⟨h 0, h 1, h 2⟩, fun ⟨a0, a1, a2⟩ j => by
-      match j with | 0 => exact a0 | 1 => exact a1 | 2 => exact a2⟩
-  rw [hB, hC, hA, h3]
-  dsimp only [P]
+    simp only [evalConstraint_mkNextLin_zero hn, zero_dotProduct, add_zero, evalLin_zLinForm,
+      neg_dotProduct, recompWeights_dot, packT_dot, ite_mul, zero_mul, Finset.sum_ite_eq',
+      Finset.mem_univ, ↓reduceIte, ← sub_eq_add_neg, sub_eq_zero, liftIntVec_recompZInt,
+      Matrix.mulVec, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, tOfLimbs]
+  have hAgg : evalConstraint 0 (mkNextLin fp 0 0 (recompWeights spec fp.b₂ fp.d₂
+        (packGH α (fun i j => if i = j then 1 else 0)))) (wit'.toRing spec) = bAgg ↔
+      (∑ i, ∑ j, α i j * gOfLimbs spec fp.b₂ fp.d₂ (unpackNextWit hn fp wit').ghLimbs i j) +
+        (∑ i, hOfLimbs spec fp.b₂ fp.d₂ (unpackNextWit hn fp wit').ghLimbs i i) = bAgg := by
+    simp only [evalConstraint_mkNextLin_zero hn, evalLin_zero, zero_dotProduct, zero_add,
+      recompWeights_dot, packGH_dot, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq,
+      Finset.mem_univ, ↓reduceIte]; rfl
+  have hH : evalConstraint 0 (mkNextLin fp (zLinForm spec fp.bz fp.dz
+        (∑ i, (c i).toRing spec • φAgg i)) 0 (-(recompWeights spec fp.b₂ fp.d₂
+          (packGH 0 (fun i j => (c i).toRing spec * (c j).toRing spec))))) (wit'.toRing spec) = 0 ↔
+      (∑ i, (c i).toRing spec • φAgg i) ⬝ᵥ
+          liftIntVec spec (recompZInt fp.bz (unpackNextWit hn fp wit').zLimbs) =
+        ∑ i, ∑ j, (c i).toRing spec * (c j).toRing spec *
+          hOfLimbs spec fp.b₂ fp.d₂ (unpackNextWit hn fp wit').ghLimbs i j := by
+    simp only [evalConstraint_mkNextLin_zero hn, zero_dotProduct, add_zero, zero_add,
+      evalLin_zLinForm, neg_dotProduct, recompWeights_dot, packGH_dot, Pi.zero_apply, zero_mul,
+      Finset.sum_const_zero, ← sub_eq_add_neg, sub_eq_zero, liftIntVec_recompZInt]; rfl
+  have hG : evalConstraint (embedQuad1 (zQuadForm spec fp.bz fp.dz)) (mkNextLin fp 0 0
+        (-(recompWeights spec fp.b₂ fp.d₂ (packGH (fun i j => (c i).toRing spec *
+          (c j).toRing spec) 0)))) (wit'.toRing spec) = 0 ↔
+      liftIntVec spec (recompZInt fp.bz (unpackNextWit hn fp wit').zLimbs) ⬝ᵥ
+          liftIntVec spec (recompZInt fp.bz (unpackNextWit hn fp wit').zLimbs) =
+        ∑ i, ∑ j, (c i).toRing spec * (c j).toRing spec *
+          gOfLimbs spec fp.b₂ fp.d₂ (unpackNextWit hn fp wit').ghLimbs i j := by
+    simp only [evalConstraint, evalQuad_embedQuad1, evalLin_mkNextLin hn, evalLin_zero,
+      zero_dotProduct, neg_dotProduct, recompWeights_dot, packGH_dot, Pi.zero_apply, zero_mul,
+      Finset.sum_const_zero, add_zero, zero_sub, ← sub_eq_add_neg, sub_eq_zero,
+      liftIntVec_recompZInt, evalQuad_zQuadForm]; rfl
   have hSym := nextRow_sym_iff hn fp wit'
-  have hT3 := nextRow_tail3_iff hn α φAgg bAgg c wit'
-  dsimp only at hSym hT3
-  rw [hSym, hT3]
+  dsimp only at hSym
+  rw [hB, hC, hA, hSym, hAgg, hH, hG]
   dsimp only [FoldedOpening.AlgValid]
-  tauto
+  exact ⟨fun ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5, h6, h7⟩ => ⟨h1, h2, h3, h4, h5, h6, h7⟩,
+    fun ⟨h1, h2, h3, h4, h5, h6, h7⟩ => ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5, h6, h7⟩⟩
 
 /-- Exact total `ℓ₂²` norm of `packNextWit op`. -/
 theorem packNextWit_totalEll2Sq {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 ≤ n)
@@ -651,7 +628,7 @@ theorem buildNextStmt_sound {spec : SplittingRingSpec} {r n : ℕ} (hn : 1 ≤ n
 `εRej : ℝ≥0`. Uniform-box Lyubashevsky masking achieves `εRej = 0`; approximate discrete-Gaussian
 rejection samplers (as in [LyubashevskyNguyenPlancon2022], locator not verified) can instantiate
 the same interface with randomized `respond` and `εRej > 0`. -/
-structure RejectionMaskSpec (ι : Type) where
+structure RejectionMaskSpec (ι : Type*) where
   /-- Distribution of the fresh masking vector `y : ι → ℤ`. -/
   maskDist : PMF (ι → ℤ)
   /-- Possibly-randomized rejection-sampling response given mask `y` and shift `v`. -/
@@ -676,7 +653,7 @@ structure RejectionMaskSpec (ι : Type) where
   abort_le : ∀ v, (∀ p, |v p| ≤ (shiftBound : ℤ)) →
     ((maskDist.bind fun y => respond y v) none).toReal ≤ εAbort
 
-private theorem uniformBoxMask_eq_boxReject {ι : Type} [Fintype ι] [DecidableEq ι]
+private theorem uniformBoxMask_eq_boxReject {ι : Type*} [Fintype ι] [DecidableEq ι]
     {γ β : ℕ} (hβ : β ≤ γ) (v : ι → ℤ) :
     (PMF.uniformOfFinset (intBox ι γ) (intBox_nonempty γ)).bind
       (fun y => PMF.pure (if y + v ∈ intBox ι (γ - β) then some (y + v) else none)) =
@@ -686,7 +663,7 @@ private theorem uniformBoxMask_eq_boxReject {ι : Type} [Fintype ι] [DecidableE
 /-- Concrete **uniform-box Lyubashevsky** `RejectionMaskSpec` on `[-γ, γ]^ι` with shift bound
 `β ≤ γ`, exact simulation error **`εRej = 0`**, and Bernoulli abort bound
 `εAbort = 2 * |ι| * β / (2 * γ + 1)`. -/
-noncomputable def uniformBoxMaskSpec (ι : Type) [Fintype ι] [DecidableEq ι]
+noncomputable def uniformBoxMaskSpec (ι : Type*) [Fintype ι] [DecidableEq ι]
     (γ β : ℕ) (hβ : β ≤ γ) : RejectionMaskSpec ι where
   maskDist := PMF.uniformOfFinset (intBox ι γ) (intBox_nonempty γ)
   respond y v := PMF.pure (if y + v ∈ intBox ι (γ - β) then some (y + v) else none)
@@ -717,29 +694,29 @@ noncomputable def uniformBoxMaskSpec (ι : Type) [Fintype ι] [DecidableEq ι]
       (ENNReal.toReal_ofReal (by positivity))
 
 /-- `shiftBound` projection of `uniformBoxMaskSpec`. -/
-@[simp] theorem uniformBoxMaskSpec_shiftBound (ι : Type) [Fintype ι] [DecidableEq ι]
+@[simp] theorem uniformBoxMaskSpec_shiftBound (ι : Type*) [Fintype ι] [DecidableEq ι]
     (γ β : ℕ) (hβ : β ≤ γ) : (uniformBoxMaskSpec ι γ β hβ).shiftBound = β := by
   rfl
 
 /-- `respBound` projection of `uniformBoxMaskSpec`. -/
-@[simp] theorem uniformBoxMaskSpec_respBound (ι : Type) [Fintype ι] [DecidableEq ι]
+@[simp] theorem uniformBoxMaskSpec_respBound (ι : Type*) [Fintype ι] [DecidableEq ι]
     (γ β : ℕ) (hβ : β ≤ γ) : (uniformBoxMaskSpec ι γ β hβ).respBound = γ - β := by
   rfl
 
 /-- `uniformBoxMaskSpec` has exact zero statistical rejection error (`εRej = 0`). -/
-@[simp] theorem uniformBoxMaskSpec_epsRej (ι : Type) [Fintype ι] [DecidableEq ι]
+@[simp] theorem uniformBoxMaskSpec_epsRej (ι : Type*) [Fintype ι] [DecidableEq ι]
     (γ β : ℕ) (hβ : β ≤ γ) : (uniformBoxMaskSpec ι γ β hβ).εRej = 0 := by
   rfl
 
 /-- `εAbort` projection of `uniformBoxMaskSpec`. -/
-@[simp] theorem uniformBoxMaskSpec_epsAbort (ι : Type) [Fintype ι] [DecidableEq ι]
+@[simp] theorem uniformBoxMaskSpec_epsAbort (ι : Type*) [Fintype ι] [DecidableEq ι]
     (γ β : ℕ) (hβ : β ≤ γ) :
     (uniformBoxMaskSpec ι γ β hβ).εAbort =
       2 * (Fintype.card ι : ℝ) * (β : ℝ) / (2 * (γ : ℝ) + 1) := by
   rfl
 
 /-- `uniformBoxMaskSpec` has strictly less than `1` abort bound whenever `|ι| * β ≤ γ`. -/
-theorem uniformBoxMaskSpec_epsAbort_lt_one (ι : Type) [Fintype ι] [DecidableEq ι]
+theorem uniformBoxMaskSpec_epsAbort_lt_one (ι : Type*) [Fintype ι] [DecidableEq ι]
     {γ β : ℕ} (hβ : β ≤ γ) (hγ : Fintype.card ι * β ≤ γ) :
     (uniformBoxMaskSpec ι γ β hβ).εAbort < 1 := by
   rw [uniformBoxMaskSpec_epsAbort, div_lt_one (by positivity : (0 : ℝ) < 2 * (γ : ℝ) + 1)]
@@ -747,7 +724,7 @@ theorem uniformBoxMaskSpec_epsAbort_lt_one (ι : Type) [Fintype ι] [DecidableEq
 
 /-- `uniformBoxMaskSpec` has abort bound strictly less than `1 / 2` (so `1 - εAbort > 1 / 2`)
 whenever `2 * |ι| * β ≤ γ`. -/
-theorem uniformBoxMaskSpec_epsAbort_lt_half (ι : Type) [Fintype ι] [DecidableEq ι]
+theorem uniformBoxMaskSpec_epsAbort_lt_half (ι : Type*) [Fintype ι] [DecidableEq ι]
     {γ β : ℕ} (hβ : β ≤ γ) (hγ : 2 * Fintype.card ι * β ≤ γ) :
     (uniformBoxMaskSpec ι γ β hβ).εAbort < 1 / 2 := by
   rw [uniformBoxMaskSpec_epsAbort,

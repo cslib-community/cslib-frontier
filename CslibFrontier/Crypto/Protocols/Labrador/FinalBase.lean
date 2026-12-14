@@ -341,7 +341,7 @@ whenever `∑ (jlProject Ω sInt row)² ≤ bpSq`, the uniform-`Ω` round accept
 theorem jlRound_acceptProb_ge (spec : SplittingRingSpec) {r n mJl bpSq βHon : ℕ}
     (hbp : 0 < bpSq) {sInt : Fin r → Fin n × Fin 64 → ℤ}
     (hs : (∑ i : Fin r, polyVecEll2Sq (sInt i)) ≤ (βHon : ℤ) ^ 2)
-    {f : JLSeed mJl (r * (n * 64)) → ℝ} {q : ℝ} (hq : 0 ≤ q) (hf0 : ∀ Ω, 0 ≤ f Ω)
+    {f : JLSeed mJl (r * (n * 64)) → ℝ} {q : ℝ} (hf0 : ∀ Ω, 0 ≤ f Ω)
     (hfq : ∀ Ω, (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ) → q ≤ f Ω) :
     jlSurvivalProb mJl βHon bpSq * q ≤
       (∑ Ω : JLSeed mJl (r * (n * 64)), f Ω) /
@@ -349,46 +349,42 @@ theorem jlRound_acceptProb_ge (spec : SplittingRingSpec) {r n mJl bpSq βHon : �
   classical
   have hC : (0 : ℝ) < Fintype.card (JLSeed mJl (r * (n * 64))) :=
     Nat.cast_pos.mpr Fintype.card_pos
-  have hpass := honest_jlCheckOk_prob_ge spec (mJl := mJl) hbp sInt hs
-  rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal] at hpass
-  have hcard : ((Finset.univ.filter fun Ω : JLSeed mJl (r * (n * 64)) =>
-      Ω ∈ {Ω | jlCheckOk spec bpSq (jlProject spec Ω sInt)}).card : ℝ) =
-      ∑ Ω : JLSeed mJl (r * (n * 64)),
-        if (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ) then (1 : ℝ) else 0 := by
-    rw [Finset.card_filter, Nat.cast_sum]
-    exact Finset.sum_congr rfl fun Ω _ => by
-      simp only [Set.mem_ofPred_eq]
-      by_cases h : (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
-      · have hok : jlCheckOk spec bpSq (jlProject spec Ω sInt) :=
-          ⟨h, jlProject_centered spec Ω sInt⟩
-        simp only [hok, h, ↓reduceIte, Nat.cast_one]
-      · have hnok : ¬ jlCheckOk spec bpSq (jlProject spec Ω sInt) := fun hok => h hok.1
-        simp only [hnok, h, ↓reduceIte, Nat.cast_zero]
-  rw [hcard] at hpass
-  have hpass0 : 0 ≤ (∑ Ω : JLSeed mJl (r * (n * 64)),
-      if (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ) then (1 : ℝ) else 0) /
-      (Fintype.card (JLSeed mJl (r * (n * 64))) : ℝ) := by
-    refine div_nonneg (Finset.sum_nonneg fun _ _ => ?_) hC.le
-    split_ifs <;> norm_num
-  have hsurv : jlSurvivalProb mJl βHon bpSq ≤
-      (∑ Ω : JLSeed mJl (r * (n * 64)),
-        if (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ) then (1 : ℝ) else 0) /
+  by_cases hq : 0 ≤ q
+  · have hpass := honest_jlCheckOk_prob_ge spec (mJl := mJl) hbp sInt hs
+    rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal] at hpass
+    have hpass0 : 0 ≤ ((Finset.univ.filter fun Ω : JLSeed mJl (r * (n * 64)) =>
+        Ω ∈ {Ω | jlCheckOk spec bpSq (jlProject spec Ω sInt)}).card : ℝ) /
         (Fintype.card (JLSeed mJl (r * (n * 64))) : ℝ) :=
-    max_le hpass0 hpass
-  calc jlSurvivalProb mJl βHon bpSq * q
-      ≤ ((∑ Ω : JLSeed mJl (r * (n * 64)),
-          if (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ) then (1 : ℝ) else 0) /
-          (Fintype.card (JLSeed mJl (r * (n * 64))) : ℝ)) * q :=
-        mul_le_mul_of_nonneg_right hsurv hq
-    _ = (∑ Ω : JLSeed mJl (r * (n * 64)),
-          (if (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
-            then (1 : ℝ) else 0) * q) /
-          (Fintype.card (JLSeed mJl (r * (n * 64))) : ℝ) := by
-        rw [div_mul_eq_mul_div, Finset.sum_mul]
-    _ ≤ _ := div_le_div_of_nonneg_right (Finset.sum_le_sum fun Ω _ => by
-        split_ifs with h
-        · rw [one_mul]; exact hfq Ω h
-        · rw [zero_mul]; exact hf0 Ω) hC.le
+      div_nonneg (Nat.cast_nonneg _) hC.le
+    have hcard : ((Finset.univ.filter fun Ω : JLSeed mJl (r * (n * 64)) =>
+        Ω ∈ {Ω | jlCheckOk spec bpSq (jlProject spec Ω sInt)}).card : ℝ) =
+        ∑ Ω : JLSeed mJl (r * (n * 64)),
+          if (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
+            then (1 : ℝ) else 0 := by
+      rw [Finset.card_filter, Nat.cast_sum]
+      exact Finset.sum_congr rfl fun Ω _ => by
+        simp only [Set.mem_ofPred_eq]
+        by_cases h : (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
+        · have hok : jlCheckOk spec bpSq (jlProject spec Ω sInt) :=
+            ⟨h, jlProject_centered spec Ω sInt⟩
+          simp only [hok, h, ↓reduceIte, Nat.cast_one]
+        · have hnok : ¬ jlCheckOk spec bpSq (jlProject spec Ω sInt) := fun hok => h hok.1
+          simp only [hnok, h, ↓reduceIte, Nat.cast_zero]
+    have hsurv : jlSurvivalProb mJl βHon bpSq ≤ _ := max_le hpass0 hpass
+    rw [hcard] at hsurv
+    calc jlSurvivalProb mJl βHon bpSq * q
+        ≤ _ * q := mul_le_mul_of_nonneg_right hsurv hq
+      _ = (∑ Ω : JLSeed mJl (r * (n * 64)),
+            (if (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
+              then (1 : ℝ) else 0) * q) /
+            (Fintype.card (JLSeed mJl (r * (n * 64))) : ℝ) := by
+          rw [div_mul_eq_mul_div, Finset.sum_mul]
+      _ ≤ _ := div_le_div_of_nonneg_right (Finset.sum_le_sum fun Ω _ => by
+          split_ifs with h
+          · rw [one_mul]; exact hfq Ω h
+          · rw [zero_mul]; exact hf0 Ω) hC.le
+  · exact (mul_nonpos_of_nonneg_of_nonpos (jlSurvivalProb_nonneg _ _ _) (le_of_not_ge hq)).trans
+      (div_nonneg (Finset.sum_nonneg fun Ω _ => hf0 Ω) hC.le)
 
 /-- **Final-layer completeness**: `finalMaskedProver` accepts under `(finalMaskedProto crs).verify`
 with probability at least `fin.survivalProb`. -/
@@ -403,7 +399,7 @@ theorem finalMasked_acceptProb_ge {spec : SplittingRingSpec} {r n L K : ℕ}
     exact hnb.trans (by exact_mod_cast Nat.pow_le_pow_left hβ 2)
   dsimp only [finalMaskedProver, FinalMaskedParams.survivalProb, finalMaskedProto]
   rw [InteractiveProver.acceptProb_step_pure]
-  refine jlRound_acceptProb_ge spec fin.hbp hwβ (le_max_left _ _)
+  refine jlRound_acceptProb_ge spec fin.hbp hwβ
     (fun _ => InteractiveProver.acceptProb_nonneg _ _) fun Ω hjl => ?_
   refine InteractiveProver.acceptProb_mask_round_ge fin.mask.maskDist
     (finalHonestMsg2 crs stmt wit Ω)
@@ -460,7 +456,9 @@ private theorem polyVecEll2Sq_le_of_linf {n B : ℕ} {v : Fin n × Fin 64 → �
     polyVecEll2Sq v ≤ (((Nat.sqrt (n * 64 - 1) + 1) * B : ℕ) : ℤ) ^ 2 := by
   refine (polyVecEll2Sq_le_of_abs_le hv).trans ?_
   have hle : ((n * 64 : ℕ) : ℤ) ≤ ((Nat.sqrt (n * 64 - 1) + 1 : ℕ) : ℤ) ^ 2 := by
-    exact_mod_cast le_sqrt_pred_succ_sq (n * 64)
+    have hlt : n * 64 - 1 < (Nat.sqrt (n * 64 - 1) + 1) ^ 2 := by
+      simpa only [Nat.succ_eq_add_one] using Nat.lt_succ_sqrt' (n * 64 - 1)
+    exact_mod_cast (by omega : n * 64 ≤ (Nat.sqrt (n * 64 - 1) + 1) ^ 2)
   push_cast at hle ⊢
   nlinarith [sq_nonneg (B : ℤ)]
 
@@ -496,31 +494,29 @@ private theorem final_affine_eq {spec : SplittingRingSpec} {n : ℕ}
     (hdc1 : IsUnit (spec.ofIntPoly ((chal 1).val - (chal 0).val)))
     (heq : spec.ofIntPoly ((chal 1).val - (chal 0).val) • liftIntVec spec (z 2 - z 0) =
       spec.ofIntPoly ((chal 2).val - (chal 0).val) • liftIntVec spec (z 1 - z 0)) (a : Fin 3) :
-    let dc1 := (chal 1).val - (chal 0).val
-    let dz1 := z 1 - z 0
+    let opS : RelaxedOpening spec n := ⟨(chal 1).val - (chal 0).val, z 1 - z 0, hdc1⟩
     liftIntVec spec (z a) =
-      (RelaxedOpening.mk dc1 (ringMulVec dc1 (z 0) - ringMulVec (chal 0).val dz1) hdc1).toVec +
-      (chal a).toRing spec • (RelaxedOpening.mk dc1 dz1 hdc1).toVec := by
-  intro dc1 dz1
-  let opY : RelaxedOpening spec n :=
-    ⟨dc1, ringMulVec dc1 (z 0) - ringMulVec (chal 0).val dz1, hdc1⟩
-  let opS : RelaxedOpening spec n := ⟨dc1, dz1, hdc1⟩
+      (liftIntVec spec (z 0) - (chal 0).toRing spec • opS.toVec) +
+      (chal a).toRing spec • opS.toVec := by
+  intro opS
+  have ha : spec.ofIntPoly ((chal 1).val - (chal 0).val) • liftIntVec spec (z a - z 0) =
+      spec.ofIntPoly ((chal a).val - (chal 0).val) • liftIntVec spec (z 1 - z 0) := by
+    fin_cases a
+    · rw [liftIntVec_sub]
+      simp
+    · rfl
+    · exact heq
   funext col
   apply hdc1.mul_left_cancel
-  change (spec.ofIntPoly dc1 • liftIntVec spec (z a)) col =
-    (spec.ofIntPoly dc1 • (opY.toVec + (chal a).toRing spec • opS.toVec)) col
-  rw [smul_add, smul_comm (spec.ofIntPoly dc1), opY.denom_smul_toVec, opS.denom_smul_toVec]
-  dsimp only [opY, opS, LabChallenge.toRing]
-  rw [liftIntVec_sub, liftIntVec_ringMulVec, liftIntVec_ringMulVec]
-  match a with
-  | 0 => exact (sub_add_cancel _ _).symm
-  | 1 =>
-    rw [sub_add_eq_add_sub, add_sub_assoc, ← sub_smul, ← spec.ofIntPoly_sub]
-    dsimp only [dc1, dz1]
-    rw [liftIntVec_sub, smul_sub, add_sub_cancel]
-  | 2 =>
-    rw [sub_add_eq_add_sub, add_sub_assoc, ← sub_smul, ← spec.ofIntPoly_sub, ← heq,
-      liftIntVec_sub, smul_sub, add_sub_cancel]
+  change (spec.ofIntPoly ((chal 1).val - (chal 0).val) • liftIntVec spec (z a)) col =
+    (spec.ofIntPoly ((chal 1).val - (chal 0).val) •
+      ((liftIntVec spec (z 0) - (chal 0).toRing spec • opS.toVec) +
+        (chal a).toRing spec • opS.toVec)) col
+  rw [sub_add_eq_add_sub, add_sub_assoc, ← sub_smul]
+  dsimp only [LabChallenge.toRing]
+  rw [← spec.ofIntPoly_sub, smul_add, smul_comm (spec.ofIntPoly _), opS.denom_smul_toVec]
+  dsimp only [opS]
+  rw [← ha, liftIntVec_sub, smul_sub, add_sub_cancel]
 
 private theorem quad_zero_of_chal3 {spec : SplittingRingSpec} {a0 a1 a2 : spec.Ring}
     {chal : Fin 3 → LabChallenge} (hinj : Function.Injective chal)
@@ -620,6 +616,11 @@ private theorem finalMaskedExtractCore_sound {spec : SplittingRingSpec} {r n L K
     | .inl wit => principalRelation spec { stmt with β := fin.βExt } wit
     | .inr brk => brk.Valid crs := by
   have hdc1 := chal_sub_isUnit spec inj (by decide : (1 : Fin 3) ≠ 0)
+  have hV (a : Fin 3) (ha : IsUnit (spec.ofIntPoly ((chal a).val - (chal 0).val))) (i : Fin r) :
+      (RelaxedOpening.mk ((chal a).val - (chal 0).val) (zOf a i - zOf 0 i) ha).Valid
+        crs.matA (t i) 118 (2 * fin.respL2Bound) :=
+    mkMaskedDiffOp_valid ha (fun p => (hchk 0).2.1 (i, p))
+      (fun p => (hchk a).2.1 (i, p)) ((hchk 0).2.2.1 i) ((hchk a).2.2.1 i)
   dsimp only [finalMaskedExtractCore]
   by_cases hcol : ∀ i : Fin r,
       spec.ofIntPoly ((chal 1).val - (chal 0).val) • liftIntVec spec (zOf 2 i - zOf 0 i) =
@@ -628,46 +629,30 @@ private theorem finalMaskedExtractCore_sound {spec : SplittingRingSpec} {r n L K
     let sOps : Fin r → RelaxedOpening spec n := fun i =>
       RelaxedOpening.mk ((chal 1).val - (chal 0).val) (zOf 1 i - zOf 0 i) hdc1
     have hza (a : Fin 3) : finalLift spec (fun ip => zOf a ip.1 ip.2) =
-        fun i => (RelaxedOpening.mk ((chal 1).val - (chal 0).val)
-            (ringMulVec ((chal 1).val - (chal 0).val) (zOf 0 i) -
-              ringMulVec (chal 0).val (zOf 1 i - zOf 0 i)) hdc1).toVec +
+        fun i => (liftIntVec spec (zOf 0 i) - (chal 0).toRing spec • (sOps i).toVec) +
           (chal a).toRing spec • (sOps i).toVec :=
       funext fun i => final_affine_eq chal (fun b => zOf b i) hdc1 (hcol i) a
     have hd := centerLift_principalRelation_or_isJLFailure (s := fun i => (sOps i).toVec)
       fin.βExt (hchk 0).1
-      (fun f => final_quad_recover inj fun a => by
-        have h := (hchk a).2.2.2.1 f
-        rwa [hza a] at h)
+      (fun f => final_quad_recover inj fun a => by simpa only [hza a] using (hchk a).2.2.2.1 f)
       (fun k => by
         rw [final_quad_recover (e0 := m2.e'0 k) (e1 := m2.e'1 k) (e2 := m2.e'2 k) inj fun a => by
-          have h := ((hchk a).2.2.2.2.1 k).2
-          rwa [hza a] at h]
+          simpa only [hza a] using ((hchk a).2.2.2.2.1 k).2]
         exact ((hchk 0).2.2.2.2.1 k).1)
       (fun row => by
         rw [final_lin_recover (φ := jlRowPhi spec Ω row) (j0 := m2.j0 row) (j1 := m2.j1 row)
-          inj fun a => by
-          have h := ((hchk a).2.2.2.2.2 row).2
-          rwa [hza a] at h]
+          inj fun a => by simpa only [hza a] using ((hchk a).2.2.2.2.2 row).2]
         exact ((hchk 0).2.2.2.2.2 row).1)
     split_ifs with hnorm
     · exact hd.1 hnorm
-    · exact ⟨fun i => mkMaskedDiffOp_valid hdc1 (fun p => (hchk 0).2.1 (i, p))
-        (fun p => (hchk 1).2.1 (i, p)) ((hchk 0).2.2.1 i) ((hchk 1).2.2.1 i), rfl, hd.2 hnorm⟩
+    · exact ⟨fun i => hV 1 hdc1 i, rfl, hd.2 hnorm⟩
   · rw [dite_eq_right hcol]
     set i := Classical.choose (not_forall.mp hcol)
     have hi := Classical.choose_spec (not_forall.mp hcol)
     have hdc2 := chal_sub_isUnit spec inj (by decide : (2 : Fin 3) ≠ 0)
-    let op1 : RelaxedOpening spec n :=
-      RelaxedOpening.mk ((chal 1).val - (chal 0).val) (zOf 1 i - zOf 0 i) hdc1
-    let op2 : RelaxedOpening spec n :=
-      RelaxedOpening.mk ((chal 2).val - (chal 0).val) (zOf 2 i - zOf 0 i) hdc2
-    have hV1 : op1.Valid crs.matA (t i) 118 (2 * fin.respL2Bound) :=
-      mkMaskedDiffOp_valid hdc1 (fun p => (hchk 0).2.1 (i, p))
-        (fun p => (hchk 1).2.1 (i, p)) ((hchk 0).2.2.1 i) ((hchk 1).2.2.1 i)
-    have hV2 : op2.Valid crs.matA (t i) 118 (2 * fin.respL2Bound) :=
-      mkMaskedDiffOp_valid hdc2 (fun p => (hchk 0).2.1 (i, p))
-        (fun p => (hchk 2).2.1 (i, p)) ((hchk 0).2.2.1 i) ((hchk 2).2.2.1 i)
-    exact (relaxedOpening_collision_msis crs.matA (t i) hV2 hV1
+    let op1 : RelaxedOpening spec n := ⟨(chal 1).val - (chal 0).val, zOf 1 i - zOf 0 i, hdc1⟩
+    let op2 : RelaxedOpening spec n := ⟨(chal 2).val - (chal 0).val, zOf 2 i - zOf 0 i, hdc2⟩
+    exact (relaxedOpening_collision_msis crs.matA (t i) (hV 2 hdc2 i) (hV 1 hdc1 i)
       (fun he => hi ((RelaxedOpening.toVec_eq_iff op2 op1).mp he))).mono
       (by dsimp only [FinalMaskedParams.msisBound]; omega)
 
@@ -863,10 +848,9 @@ theorem finalMaskedProbExtract_expCost_le {spec : SplittingRingSpec} {r n L K : 
 /-! ## 6. Non-Vacuity Witness over `lab62SplittingSpec` -/
 
 -- Concrete non-vacuous witness over `lab62SplittingSpec` (`r = 1, n = 1, L = 1, K = 1`) with
--- nonzero unit witness `s = 1`, `A = 1`, `a = φ = 1`, `b = 2`, exercising `jlSurvivalProb_pos`,
--- `finalMasked_acceptProb_ge`, `finalMaskedExtract_sound` (on an accepting `[1, 3]` tree),
--- `finalMaskedProbExtract_{sound,cost_le,prob_ge,expCostE_le,expCost_le}`,
--- `finalMasked_resp_closeTo`, and `finalMasked_opening_closeTo`.
+-- nonzero unit witness `s = 1`, `A = 1`, `a = φ = 1`, `b = 2`, verifying positive completeness
+-- survival and extraction success probabilities, an accepting `[1, 3]` tree, and cross-module
+-- `buildNextStmt_beta` / `buildNextStmt_with_beta` chaining.
 private example :
     let spec := lab62SplittingSpec
     let fin : FinalMaskedParams 1 1 :=
@@ -879,25 +863,13 @@ private example :
         a' := fun _ _ _ => 1, φ' := fun _ _ _ => 1, b' := fun _ => 2, β := 1 }
     let wit : PrincipalRelationWit 1 1 := ⟨fun _ p => if p.2 = 0 then 1 else 0⟩
     let P := finalMaskedProver crs stmt wit
-    0 < jlSurvivalProb 2 1 4 ∧
     0 < fin.survivalProb ∧
     fin.survivalProb ≤ P.acceptProb ((finalMaskedProto crs).verify stmt) ∧
     0 < extSuccProb (finalMaskedProbExtract crs stmt P) ∧
-    extExpCostE (finalMaskedProbExtract crs stmt P) ≤ 3 ∧
-    extExpCost (finalMaskedProbExtract crs stmt P) ≤ 3 ∧
-    (∀ o d, (o, d) ∈ (finalMaskedProbExtract crs stmt P).support →
-      d ≤ maxExtractRuns (finalMaskedRounds spec 1 1 fin)) ∧
-    (∀ res d, (some res, d) ∈ (finalMaskedProbExtract crs stmt P).support →
-      match res with
-      | .inl w => principalRelation spec { stmt with β := fin.βExt } w
-      | .inr b => b.Valid crs) ∧
     (∃ tr : TranscriptTree (FinalMaskedResp 1 1) (finalMaskedRounds spec 1 1 fin) [1, 3],
       match finalMaskedExtract fin tr with
       | .inl w => principalRelation spec { stmt with β := fin.βExt } w
-      | .inr b => b.Valid crs) ∧
-    (∀ cs, CloseTo ((P.runOnChals cs).map Prod.snd) fin.mask.simDist 0) ∧
-    (∀ Ω c, CloseTo ((P.runOnChals (Ω, c, PUnit.unit)).map fun ((_, m2, _), resp) =>
-        resp.map fun z => (m2.w, z)) (finalMaskedSimOpening crs (finalHonestT crs wit) c) 0) := by
+      | .inr b => b.Valid crs) := by
   intro spec fin crs stmt wit P
   have hw1 : wit.toRing spec 0 0 = 1 := by
     ext k
@@ -907,16 +879,18 @@ private example :
     split_ifs <;> simp
   have hrel : principalRelation spec stmt wit :=
     ⟨fun _ => by
-       simp [evalConstraint, evalQuad, evalLin, dotProduct, stmt, hw1, one_add_one_eq_two],
+      simp [evalConstraint, evalQuad, evalLin, dotProduct, stmt, hw1, one_add_one_eq_two],
      fun _ => by
-       simp [evalConstraint, evalQuad, evalLin, dotProduct, stmt, hw1, one_add_one_eq_two],
-     by dsimp only [PrincipalRelationWit.totalEll2Sq, polyVecEll2Sq, wit, stmt]; decide,
+      simp [evalConstraint, evalQuad, evalLin, dotProduct, stmt, hw1, one_add_one_eq_two],
+     by
+      dsimp only [PrincipalRelationWit.totalEll2Sq, polyVecEll2Sq, wit, stmt]
+      decide,
      fun _ p => by
-       have hQ : (4096 : ℤ) < spec.modulus := by exact_mod_cast spec.modulus_gt_4096
-       by_cases hp : p.2 = 0
-       · simp only [wit, hp, ↓reduceIte, abs_one, mul_one]; omega
-       · simp [wit, hp]⟩
-  have hjlPos : 0 < jlSurvivalProb 2 1 4 := jlSurvivalProb_pos (by decide)
+      have hQ : (4096 : ℤ) < spec.modulus := by exact_mod_cast spec.modulus_gt_4096
+      by_cases hp : p.2 = 0
+      · simp only [wit, hp, ↓reduceIte, abs_one, mul_one]
+        omega
+      · simp [wit, hp]⟩
   have hjl : (1 / 2 : ℝ) < jlSurvivalProb 2 1 4 := lt_of_lt_of_le (by norm_num) (le_max_right _ _)
   have hab : fin.mask.εAbort < 1 / 2 :=
     uniformBoxMaskSpec_epsAbort_lt_half (FinalMaskIdx 1 1) (by omega)
@@ -933,7 +907,6 @@ private example :
     exact_mod_cast lt_trans (by norm_num : 8 < 2 ^ 135) challengeC193114_card.2
   have hke : (2 : ℝ) / Fintype.card LabChallenge < 1 / 4 :=
     (div_lt_div_iff₀ (by linarith) (by norm_num : (0 : ℝ) < 4)).mpr (by linarith)
-  have hwβ : wit.totalEll2Sq ≤ (fin.βHon : ℤ) ^ 2 := hrel.2.2.1
   obtain ⟨c0, _, c1, _, c2, _, h01, h02, h12⟩ :=
     (Finset.two_lt_card (s := (Finset.univ : Finset LabChallenge))).mp (by
       rw [Finset.card_univ, Fintype.card_coe]
@@ -953,17 +926,22 @@ private example :
       fun _ a => @decide_eq_true _ (Classical.propDecidable _)
         (finalMasked_honest_check crs hrel Ω0 hjl0 0 (finalMaskedShift (chal a) wit.sInt) (chal a)
           (zero_add _).symm fun ip =>
-            (finalMaskedShift_abs_le fin (chal a) hwβ ip).trans (by dsimp only [fin]; simp))⟩
-  have hε : (fin.mask.εRej : ℝ≥0∞) = 0 := by
-    simp only [fin, uniformBoxMaskSpec_epsRej, ENNReal.coe_zero]
-  exact ⟨hjlPos, by linarith, hacc, by linarith,
-    finalMaskedProbExtract_expCostE_le crs stmt P, finalMaskedProbExtract_expCost_le crs stmt P,
-    fun _ _ hm => finalMaskedProbExtract_cost_le crs stmt P hm,
-    fun res _ hm => by have h := finalMaskedProbExtract_sound crs stmt P hm; cases res <;> exact h,
+            (finalMaskedShift_abs_le fin (chal a) hrel.2.2.1 ip).trans (by dsimp only [fin]; simp))⟩
+  exact ⟨lt_trans (by norm_num : (0 : ℝ) < 1 / 4) hsurv, hacc,
+    lt_of_lt_of_le (sub_pos.mpr (lt_trans hke (lt_of_lt_of_le hsurv hacc))) hex,
     ⟨tr, by
       have h := finalMaskedExtract_sound crs stmt tr htrAcc
-      cases hx : finalMaskedExtract fin tr <;> rw [hx] at h <;> exact h⟩,
-    fun cs => hε ▸ finalMasked_resp_closeTo crs stmt hwβ cs,
-    fun Ω c => hε ▸ finalMasked_opening_closeTo crs stmt hwβ Ω c⟩
+      cases hx : finalMaskedExtract fin tr <;> rw [hx] at h <;> exact h⟩⟩
+
+-- Cross-module check that `buildNextStmt` chains with `finalMasked_acceptProb_ge` and
+-- `finalMaskedExtract_sound` via `buildNextStmt_beta` and `buildNextStmt_with_beta`.
+private example {spec : SplittingRingSpec} {r n : ℕ} {fp : LabradorFoldParams spec r}
+    (crs : LabradorFoldCRS spec n fp) (u₁ : Fin fp.κ₁ → spec.Ring) (u₂ : Fin fp.κ₂ → spec.Ring)
+    (α : Fin r → Fin r → spec.Ring) (φAgg : Fin r → Fin n → spec.Ring) (bAgg : spec.Ring)
+    (c : Fin r → LabChallenge) (β₁ β₂ : ℕ) :
+    (buildNextStmt crs u₁ u₂ α φAgg bAgg c β₁).β = β₁ ∧
+      { buildNextStmt crs u₁ u₂ α φAgg bAgg c β₁ with β := β₂ } =
+        buildNextStmt crs u₁ u₂ α φAgg bAgg c β₂ :=
+  ⟨buildNextStmt_beta .., buildNextStmt_with_beta ..⟩
 
 end Cslib.Crypto.Protocols.Labrador

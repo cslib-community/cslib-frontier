@@ -164,13 +164,6 @@ theorem abs_le_of_polyVecEll2Sq_le {n B : ℕ} {v : Fin n × Fin 64 → ℤ}
     (Finset.single_le_sum (fun q _ => sq_nonneg (v q)) (Finset.mem_univ p)).trans hv
   exact abs_le.mpr (abs_le_of_sq_le_sq' hsq (Int.natCast_nonneg B))
 
-/-- Ceiling-square-root inequality `m ≤ (Nat.sqrt (m - 1) + 1) ^ 2` for every `m : ℕ`. -/
-theorem le_sqrt_pred_succ_sq (m : ℕ) : m ≤ (Nat.sqrt (m - 1) + 1) ^ 2 := by
-  have hlt := Nat.lt_succ_sqrt (m - 1)
-  rw [Nat.succ_eq_add_one] at hlt
-  rw [sq]
-  omega
-
 /-- Coordinatewise `ℓ_∞` bound `|v p| ≤ B` implies `polyVecEll2Sq v ≤ n * 64 * B²`. -/
 theorem polyVecEll2Sq_le_of_abs_le {n B : ℕ} {v : Fin n × Fin 64 → ℤ}
     (hv : ∀ p, |v p| ≤ (B : ℤ)) :
@@ -875,7 +868,11 @@ theorem honest_zInt_bounds {r n β : ℕ} (c : Fin r → LabChallenge)
       _ ≤ (r : ℤ) * 59 ^ 2 * (β : ℤ) ^ 2 := mul_le_mul_of_nonneg_left hβ (by positivity)
   refine ⟨hsq, fun p => abs_le_of_polyVecEll2Sq_le (hsq.trans ?_) p⟩
   have hr : (r : ℤ) ≤ ((Nat.sqrt (r - 1) + 1 : ℕ) : ℤ) ^ 2 := by
-    exact_mod_cast le_sqrt_pred_succ_sq r
+    have hsq : r ≤ (Nat.sqrt (r - 1) + 1) ^ 2 := by
+      have hlt : r - 1 < (Nat.sqrt (r - 1) + 1) ^ 2 := by
+        simpa only [Nat.succ_eq_add_one] using Nat.lt_succ_sqrt' (r - 1)
+      omega
+    exact_mod_cast hsq
   calc (r : ℤ) * 59 ^ 2 * (β : ℤ) ^ 2
       ≤ ((Nat.sqrt (r - 1) + 1 : ℕ) : ℤ) ^ 2 * 59 ^ 2 * (β : ℤ) ^ 2 := by gcongr
     _ = ((59 * (Nat.sqrt (r - 1) + 1) * β : ℕ) : ℤ) ^ 2 := by push_cast; ring
