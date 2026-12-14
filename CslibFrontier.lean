@@ -2175,6 +2175,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Size
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.HoffmanSingletonMooreAndFriendship.HoffmanSingleton
 public import CslibFrontier.Computability.Complexity.CookLevin.Counting
 public import CslibFrontier.Computability.Probabilistic.Time.Capture
+public import CslibFrontier.Computability.Languages.Code.Solid
 public import CslibFrontier.Foundations.LinearAlgebra.ThresholdMoments
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackSwapProg
 public import CslibFrontier.Computability.Circuit.Boolean.DeMorgan

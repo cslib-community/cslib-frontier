@@ -8,9 +8,10 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.Semaphore
+import CslibFrontier.Computability.Languages.Code.Solid
 
 /-!
-# Collected results: semaphore codes, p-infix codes and infix codes
+# Collected results: semaphore codes, infix codes and solid codes
 -/
 
 register_result "semaphore-codes-infix-characterization" where
@@ -41,3 +42,28 @@ register_result "semaphore-codes-infix-characterization" where
     infix code (Cslib.Language.IsInfixFree) iff it is the intersection of a right and a left \
     semaphore code. Right semaphore codes are exactly the languages X*S \\ X*SX⁺ with [] ∉ S. \
     Unlike the chapter, S = ∅ is allowed, giving the right semaphore code ∅."
+
+register_result "solid-codes-unique-error-decomposition" where
+  title := "Solid codes are exactly the languages over which every word has a unique error \
+    decomposition"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 11.1 (finite words), with the definition of solid codes in §6",
+      locator := "Vol. 1, Ch. 8, §6, p. 555 and §11, pp. 585–586" }
+  ]
+  theorems := [
+    Cslib.Language.isSolid_iff_existsUnique_errorDecomposition
+  ]
+  corollaries := [
+    Cslib.Language.ErrorDecomposition.exists_isValid,
+    Cslib.Language.IsSolid.errorDecomposition_unique,
+    Cslib.Language.IsSolid.isUniquelyDecodable
+  ]
+  review := .recorded
+  scope := "Over an arbitrary alphabet, a language K : Set (List α) without the empty word is \
+    a solid code (an infix code that is overlap-free: no nonempty u₁, u₂, u₃ with u₁u₂ ∈ K and \
+    u₂u₃ ∈ K) iff every finite word w has exactly one error decomposition \
+    w = u₀k₁u₁⋯kₙuₙ with all kᵢ ∈ K and no word of K an infix of any uᵢ. Every word has an \
+    error decomposition over any language of nonempty words. The chapter states the theorem \
+    for finite and infinite word schemata; only finite words are covered."
