@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.LogUp.Security
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.LinarithCast
 
@@ -59,9 +61,8 @@ regimes, adaptive multi-query sharpness bounds, and word-level boundary refutati
 * `Cslib.Crypto.LogUp.FSGrandProdAdversary`, `Cslib.Crypto.LogUp.fsGrandProdROMGame`,
   `Cslib.Crypto.LogUp.FSLogUpAdversary`, `Cslib.Crypto.LogUp.fsLogUpROMGame`: `Game` wrappers for
   adaptive Fiat–Shamir random-oracle provers.
-* `Cslib.Crypto.LogUp.fsGrindLoop`, `Cslib.Crypto.LogUp.fsGrandProdGrindAdv`,
-  `Cslib.Crypto.LogUp.fsLogUpGrindAdv`: explicit `Q`-query adaptive random-oracle grinding
-  adversaries.
+* `Cslib.Crypto.LogUp.fsGrandProdGrindAdv`, `Cslib.Crypto.LogUp.fsLogUpGrindAdv`: explicit `Q`-query
+  adaptive random-oracle grinding adversaries.
 
 ## Main results
 
@@ -94,7 +95,7 @@ namespace Cslib.Crypto.LogUp
 
 open Cslib Cslib.BitString Cslib.Complexity Cslib.Crypto Cslib.ProbComp Cslib.Probability
 open Turing.MultiTapeTM
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Word-level games, concrete bounds, and `< 1` regimes -/
 
@@ -131,20 +132,10 @@ theorem indistinguishableWithin_grandProdWordGame_valid {Resource : Type*}
     Game.IndistinguishableWithin (grandProdWordGame coinWidth inst)
       (fun _ _ => _root_.PMF.pure true) Within (fun _ _ => 0) := by
   intro n r P _
-  let p : Game :=
-    ((P n).run (grandProdWordVerifier (coinWidth n) (inst n)) (P n).init).map Prod.fst
-  have h1 : p true = 1 := grandProdWordVerifier_complete (coinWidth n) (inst n) (hvalid n) (P n)
-  have h0 : p false = 0 := by
-    have hc := Probability.PMF.toOuterMeasure_compl p {true}
-    have hfalse_eq : p false = p.toOuterMeasure {true}ᶜ := by
-      rw [← _root_.PMF.toOuterMeasure_apply_singleton]
-      congr 1
-      ext x
-      cases x <;> simp
-    rw [hfalse_eq, hc, _root_.PMF.toOuterMeasure_apply_singleton, h1, tsub_self]
-  rw [Game.advantage_pure_true, Game.failProbability]
-  change (p false).toNNReal ≤ 0
-  simp [h0]
+  rw [Game.advantage_pure_true, Game.failProbability_eq, succProbability_grandProdWordGame]
+  have h1 : Complexity.acceptProb (grandProdWordVerifier (coinWidth n) (inst n)) (P n) = 1 :=
+    grandProdWordVerifier_complete (coinWidth n) (inst n) (hvalid n) (P n)
+  simp [h1]
 
 /-- Concrete unconditional statistical soundness of `grandProdWordGame` over prime-modulus invalid
 instances `inst n`, packaged as `Game.SuccWithin`. -/
@@ -160,39 +151,43 @@ theorem succWithin_grandProdWordGame {Resource : Type*} (coinWidth : ℕ → ℕ
   rw [succProbability_grandProdWordGame]
   ennreal_to_nnreal [Nat.cast_max] using hs
 
-/-- Concrete statistical completeness of `logUpWordGame` with `logUpHonestWordProver` against
-`PMF.pure true`. -/
+/-- Concrete statistical completeness of `logUpWordGame` against `PMF.pure true` for any prover
+predicate `Within` whose members run `logUpHonestWordProver`. -/
 theorem indistinguishableWithin_logUpWordGame_honest {Resource : Type*}
     (coinWidth : ℕ → ℕ) (inst : ℕ → LogUpInstance)
     (Within : ℕ → Resource → (ℕ → Complexity.Prover Unit) → Prop)
-    (hp : ∀ n, Nat.Prime (inst n).modulus) (hvalid : ∀ n, (inst n).Valid) :
-    Game.IndistinguishableWithin
-      (fun _ n => logUpWordGame coinWidth inst (fun k => logUpHonestWordProver (inst k)) n)
+    (hp : ∀ n, Nat.Prime (inst n).modulus) (hvalid : ∀ n, (inst n).Valid)
+    (hprover : ∀ n r P, Within n r P → P n = logUpHonestWordProver (inst n)) :
+    Game.IndistinguishableWithin (logUpWordGame coinWidth inst)
       (fun _ _ => _root_.PMF.pure true) Within
       (fun n _ =>
         (((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card : ℝ≥0) /
           ((inst n).modulus : ℝ≥0) + ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n) := by
-  intro n r _ _
+  intro n r P hW
   have : NeZero (inst n).modulus := ⟨(hp n).ne_zero⟩
-  have hc := logUpWordVerifier_complete (coinWidth n) (inst n) (hp n) (hvalid n)
-  let p : Game := ((logUpHonestWordProver (inst n)).run
-    (logUpWordVerifier (coinWidth n) (inst n)) (logUpHonestWordProver (inst n)).init).map Prod.fst
-  let ε : ℝ≥0∞ :=
-    (((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card : ℝ≥0∞) /
-      (inst n).modulus + ((inst n).modulus : ℝ≥0∞) / 2 ^ coinWidth n
-  have hfalse : p false ≤ ε := by
-    have hcomp : 1 - ε ≤ p true := hc
-    have hc_compl := Probability.PMF.toOuterMeasure_compl p {true}
-    have hfalse_eq : p false = p.toOuterMeasure {true}ᶜ := by
-      rw [← _root_.PMF.toOuterMeasure_apply_singleton]
-      congr 1
-      ext x
-      cases x <;> simp
-    rw [hfalse_eq, hc_compl, _root_.PMF.toOuterMeasure_apply_singleton]
-    exact tsub_le_iff_left.mpr (tsub_le_iff_right.mp hcomp)
-  rw [Game.advantage_pure_true, Game.failProbability]
-  change (p false).toNNReal ≤ _
-  ennreal_to_nnreal [ε] using hfalse
+  have h1 := logUpWordVerifier_complete (coinWidth n) (inst n) (hp n) (hvalid n)
+  let c : ℝ≥0 :=
+    (((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card : ℝ≥0) /
+      ((inst n).modulus : ℝ≥0) + ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n
+  have h1_sum : (1 : ℝ≥0∞) ≤
+      Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n))
+        (logUpHonestWordProver (inst n)) + (c : ℝ≥0∞) := by
+    have hcoe : (c : ℝ≥0∞) =
+        (((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card : ℝ≥0∞) /
+          (inst n).modulus + ((inst n).modulus : ℝ≥0∞) / 2 ^ coinWidth n := by
+      simp [c, ENNReal.coe_div (pow_ne_zero _ two_ne_zero),
+        ENNReal.coe_div (Nat.cast_ne_zero.mpr (hp n).ne_zero)]
+    exact tsub_le_iff_right.mp (hcoe ▸ h1)
+  have h1_nn : (1 : ℝ≥0) ≤
+      (Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n))
+        (logUpHonestWordProver (inst n))).toNNReal + c := by
+    have hp_ne : Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n))
+        (logUpHonestWordProver (inst n)) ≠ ⊤ :=
+      _root_.PMF.apply_ne_top _ true
+    ennreal_to_nnreal [] using h1_sum
+  rw [Game.advantage_pure_true, Game.failProbability_eq, succProbability_logUpWordGame,
+    hprover n r P hW]
+  exact tsub_le_iff_left.mpr h1_nn
 
 /-- Concrete unconditional statistical soundness of `logUpWordGame` over prime-modulus invalid
 instances `inst n`, packaged as `Game.SuccWithin`. -/
@@ -218,11 +213,11 @@ theorem succWithin_logUpWordGame {Resource : Type*} (coinWidth : ℕ → ℕ)
   ennreal_to_nnreal using hs
 
 /-- Explicit non-vacuity `< 1` regime threshold for word-level soundness and completeness errors:
-whenever `0 < q`, `D < q`, and `q ^ 2 < 2 ^ coinWidth`, `(D : ℝ≥0) / q + q / 2 ^ coinWidth < 1`.
--/
-theorem wordError_lt_one {D q coinWidth : ℕ} (hq : 0 < q) (hD : D < q)
+whenever `D < q` and `q ^ 2 < 2 ^ coinWidth`, `(D : ℝ≥0) / q + q / 2 ^ coinWidth < 1`. -/
+theorem wordError_lt_one {D q coinWidth : ℕ} (hD : D < q)
     (hwidth : q ^ 2 < 2 ^ coinWidth) :
     (D : ℝ≥0) / (q : ℝ≥0) + (q : ℝ≥0) / 2 ^ coinWidth < 1 := by
+  have hq : 0 < q := by omega
   have hlt_real : ((D : ℝ) / q + q / 2 ^ coinWidth) < 1 := by
     have h1 : (D : ℝ) / q ≤ ((q - 1 : ℕ) : ℝ) / q := by
       gcongr
@@ -238,10 +233,10 @@ theorem wordError_lt_one {D q coinWidth : ℕ} (hq : 0 < q) (hD : D < q)
   exact_mod_cast hlt_real
 
 /-- `defaultCoinWidth q` automatically keeps `(D : ℝ≥0) / q + q / 2 ^ defaultCoinWidth q < 1`
-for every `0 < q` and `D < q`. -/
-theorem wordError_defaultCoinWidth_lt_one {D q : ℕ} (hq : 0 < q) (hD : D < q) :
+for every `D < q`. -/
+theorem wordError_defaultCoinWidth_lt_one {D q : ℕ} (hD : D < q) :
     (D : ℝ≥0) / (q : ℝ≥0) + (q : ℝ≥0) / 2 ^ defaultCoinWidth q < 1 := by
-  refine wordError_lt_one hq hD ?_
+  refine wordError_lt_one hD ?_
   have hpow : q < 2 ^ q.size := Nat.lt_size_self q
   calc q ^ 2 = q * q := sq q
     _ < 2 ^ q.size * 2 ^ q.size := Nat.mul_lt_mul_of_lt_of_lt hpow hpow
@@ -276,10 +271,6 @@ abbrev FSLogUpAdversary (q : ℕ → ℕ) : Type :=
     (memoize fun _ : FSLogUpQuery (q n) => PMF.uniformOfFintype (ZMod (q n)))
     (fsLogUpGame (q n) (S n) (P n)) []).map Prod.fst
 
-private theorem succProbability_map_fst_eq_toOuterMeasure {α : Type} (μ : _root_.PMF (Bool × α)) :
-    Game.succProbability (μ.map Prod.fst) = (μ.toOuterMeasure {r | r.1 = true}).toNNReal := by
-  rw [Game.succProbability, Probability.PMF.map_apply_eq_toOuterMeasure]
-
 /-- Concrete adaptive lazy-ROM soundness of Fiat–Shamir grand products, packaged as
 `Game.SuccWithin` over `Q`-query provers. -/
 theorem succWithin_fsGrandProdROMGame (q D : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))] :
@@ -288,7 +279,7 @@ theorem succWithin_fsGrandProdROMGame (q D : ℕ → ℕ) [∀ n, Fact (Nat.Prim
   intro n Q P hQ
   have : NeZero (q n) := ⟨(Fact.out : Nat.Prime (q n)).ne_zero⟩
   have hs := fsGrandProd_sound_rom_le (q n) (D n) hQ
-  rw [fsGrandProdROMGame, succProbability_map_fst_eq_toOuterMeasure]
+  rw [fsGrandProdROMGame, Game.succProbability_map_eq_toOuterMeasure]
   ennreal_to_nnreal [Nat.cast_add, Nat.cast_one] using hs
 
 /-- Concrete adaptive lazy-ROM soundness of Fiat–Shamir LogUp, packaged as `Game.SuccWithin` over
@@ -302,7 +293,7 @@ theorem succWithin_fsLogUpROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q
   have hsub : (((S n - 1 : ℕ) : ℝ≥0∞)) = (S n : ℝ≥0∞) - 1 := by
     cases S n <;> simp
   rw [← hsub] at hs
-  rw [fsLogUpROMGame, succProbability_map_fst_eq_toOuterMeasure]
+  rw [fsLogUpROMGame, Game.succProbability_map_eq_toOuterMeasure]
   ennreal_to_nnreal [Nat.cast_add, Nat.cast_one] using hs
 
 /-- Asymptotic `Game.Indistinguishable` soundness recovery for `fsGrandProdROMGame` over all
@@ -329,9 +320,9 @@ theorem indistinguishable_fsLogUpROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.P
 
 /-! ### Adaptive multi-query Fiat–Shamir ROM sharpness and lower bounds -/
 
-/-- Shared adaptive `k`-query random-oracle grinding loop: queries `keyFn idx`, stops early if the
-oracle response hits `hit idx`, and otherwise advances to `idx + 1`. -/
-@[expose] def fsGrindLoop {Query : Type} (q : ℕ) (keyFn : ℕ → Query) (hit : ℕ → ZMod q) :
+-- Shared adaptive `k`-query random-oracle grinding loop: queries `keyFn idx`, stops early if the
+-- oracle response hits `hit idx`, and otherwise advances to `idx + 1`.
+private def fsGrindLoop {Query : Type} (q : ℕ) (keyFn : ℕ → Query) (hit : ℕ → ZMod q) :
     ℕ → ℕ → ProbOracleComp (fun _ : Query => ZMod q) Query
   | 0, idx => pure (keyFn idx)
   | k + 1, idx => do
@@ -339,7 +330,7 @@ oracle response hits `hit idx`, and otherwise advances to `idx + 1`. -/
     let γ ← ProbOracleComp.query key
     if γ = hit idx then return key else fsGrindLoop q keyFn hit k (idx + 1)
 
-theorem isQueryBounded_fsGrindLoop {Query : Type} (q : ℕ) (keyFn : ℕ → Query)
+private theorem isQueryBounded_fsGrindLoop {Query : Type} (q : ℕ) (keyFn : ℕ → Query)
     (hit : ℕ → ZMod q) :
     ∀ k idx, (fsGrindLoop q keyFn hit k idx).IsQueryBounded k
   | 0, idx => .pure (keyFn idx) 0
@@ -476,7 +467,7 @@ private theorem succProbability_runWith_fsGrindLoop {Query : Type} [BEq Query] [
 
 /-- Explicit `Q`-query adaptive grinding adversary against `fsGrandProdGame`: tries
 `([0], []), …, ([Q - 1], [])` and stops as soon as `γ + idx = 1`, else outputs `([Q], [])`. -/
-@[expose] def fsGrandProdGrindAdv (q Q : ℕ) :
+def fsGrandProdGrindAdv (q Q : ℕ) :
     ProbOracleComp (fun _ : FSGrandProdQuery q => ZMod q) (FSGrandProdQuery q) :=
   fsGrindLoop q (fun idx => ([(idx : ZMod q)], [])) (fun idx => 1 - (idx : ZMod q)) Q 0
 
@@ -525,20 +516,24 @@ theorem succProbability_fsGrandProdROMGame_grind (q D Q : ℕ) [NeZero q] (hD : 
     omega
 
 /-- Concrete `Q`-query sharpness refutation for `fsGrandProdROMGame`: no `Game.SuccWithin` bound
-strictly below `1 - (1 - 1 / q) ^ (Q + 1)` can hold when `1 ≤ D` and `Q + 1 ≤ q`. -/
-theorem not_succWithin_fsGrandProdROMGame_of_lt {q D Q : ℕ} [NeZero q]
-    (ε : ℕ → ℕ → ℝ≥0) (hD : 1 ≤ D) (hQ : Q + 1 ≤ q)
-    (hε : ε 0 Q < 1 - (1 - 1 / (q : ℝ≥0)) ^ (Q + 1)) :
-    ¬ Game.SuccWithin (fsGrandProdROMGame (fun _ => q) (fun _ => D))
+strictly below `1 - (1 - 1 / q n₀) ^ (Q + 1)` can hold when `1 ≤ D n₀` and `Q + 1 ≤ q n₀`. -/
+theorem not_succWithin_fsGrandProdROMGame_of_lt (q D : ℕ → ℕ) [∀ n, NeZero (q n)]
+    {n₀ Q : ℕ} (ε : ℕ → ℕ → ℝ≥0) (hD : 1 ≤ D n₀) (hQ : Q + 1 ≤ q n₀)
+    (hε : ε n₀ Q < 1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1)) :
+    ¬ Game.SuccWithin (fsGrandProdROMGame q D)
         (fun n K P => (P n).IsQueryBounded K) ε := by
-  refine Game.SuccWithin.not_of_lt 0 Q (fun _ => fsGrandProdGrindAdv q Q)
-    (isQueryBounded_fsGrandProdGrindAdv q Q) ?_
-  simpa only [succProbability_fsGrandProdROMGame_grind q D Q hD hQ] using hε
+  refine Game.SuccWithin.not_of_lt n₀ Q (fun n => fsGrandProdGrindAdv (q n) Q)
+    (isQueryBounded_fsGrandProdGrindAdv (q n₀) Q) ?_
+  have hprob :
+      Game.succProbability (fsGrandProdROMGame q D (fun n => fsGrandProdGrindAdv (q n) Q) n₀) =
+        1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1) :=
+    succProbability_fsGrandProdROMGame_grind (q n₀) (D n₀) Q hD hQ
+  simpa only [hprob] using hε
 
 /-- Explicit `Q`-query adaptive grinding adversary against `fsLogUpGame`: tries
 `(([idx + 1, idx + 1], [idx]), [1])` for `idx = 0, …, Q - 1` and stops as soon as `γ = 1 - idx`.
 -/
-@[expose] def fsLogUpGrindAdv (q Q : ℕ) :
+def fsLogUpGrindAdv (q Q : ℕ) :
     ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) (FSLogUpQuery q) :=
   fsGrindLoop q (fun idx => (([(idx + 1 : ZMod q), (idx + 1 : ZMod q)], [(idx : ZMod q)]), [1]))
     (fun idx => 1 - (idx : ZMod q)) Q 0
@@ -552,38 +547,32 @@ private theorem logUpVerifyCond_grind_iff (q idx : ℕ) [Fact (Nat.Prime q)] (hq
     (γ : ZMod q) :
     logUpVerifyCond q [(idx + 1 : ZMod q), (idx + 1 : ZMod q)] [(idx : ZMod q)] [1] γ ↔
       γ = 1 - (idx : ZMod q) := by
-  have h2lt : 2 < q := by omega
-  have h2ne : (2 : ZMod q) ≠ 0 := fun h => by
-    have hv := congrArg ZMod.val (show ((2 : ℕ) : ZMod q) = 0 by simpa using h)
-    rw [ZMod.val_natCast_of_lt h2lt, ZMod.val_zero] at hv
-    omega
+  have h2ne : (2 : ZMod q) ≠ 0 := fun h =>
+    absurd (Nat.le_of_dvd (by decide) ((ZMod.natCast_eq_zero_iff 2 q).mp (by simpa using h)))
+      (by omega)
   constructor
   · intro h
-    have hneq1 : γ + (idx + 1 : ZMod q) ≠ 0 := h.2.2.2.2.1 _ (by simp)
-    have hneq0 : γ + (idx : ZMod q) ≠ 0 := h.2.2.2.2.2.1 _ (by simp)
-    have heq : 2 * (γ + (idx + 1 : ZMod q))⁻¹ = (γ + (idx : ZMod q))⁻¹ := by
+    rcases h with ⟨-, -, -, -, hnp1, hnp0, heq⟩
+    have heq' : 2 * (γ + (idx + 1 : ZMod q))⁻¹ = (γ + (idx : ZMod q))⁻¹ := by
       rw [two_mul]
-      simpa [Protocols.LogUp.logUpWitnessEval, Protocols.LogUp.logUpTableEval] using h.2.2.2.2.2.2
-    field_simp [hneq1, hneq0] at heq
-    exact eq_sub_of_add_eq (by linear_combination heq)
+      simpa [Protocols.LogUp.logUpWitnessEval, Protocols.LogUp.logUpTableEval] using heq
+    field_simp [hnp1 ((idx : ZMod q) + 1) (by simp), hnp0 (idx : ZMod q) (by simp)] at heq'
+    exact eq_sub_of_add_eq (by linear_combination heq')
   · rintro rfl
-    refine ⟨List.nodup_singleton _, by simpa using h2lt, rfl,
+    refine ⟨List.nodup_singleton _, by simpa using (by omega : 2 < q), rfl,
       fun j => by simpa [Fin.eq_zero j] using (by omega : 1 < q),
       fun x hx => by
         simp only [List.mem_cons, List.not_mem_nil, or_false, or_self] at hx
         subst hx
         exact (show 1 - (idx : ZMod q) + (idx + 1 : ZMod q) = 2 by ring) ▸ h2ne,
-      fun y hy => by
-        simp only [List.mem_singleton] at hy
-        subst hy
-        simp, ?_⟩
+      fun y hy => by simp_all, ?_⟩
     simp only [Protocols.LogUp.logUpWitnessEval, Protocols.LogUp.logUpTableEval, List.map_cons,
       List.map_nil, List.sum_cons, List.sum_nil, add_zero, List.length_singleton,
       Fin.sum_univ_one, Fin.val_zero, List.getD_cons_zero, Nat.cast_one, one_mul]
-    change (1 - (idx : ZMod q) + (idx + 1 : ZMod q))⁻¹ +
-        (1 - (idx : ZMod q) + (idx + 1 : ZMod q))⁻¹ = (1 - (idx : ZMod q) + (idx : ZMod q))⁻¹
-    rw [← two_mul, show 1 - (idx : ZMod q) + (idx + 1 : ZMod q) = 2 by ring,
-      show 1 - (idx : ZMod q) + (idx : ZMod q) = 1 by ring, inv_one, mul_inv_cancel₀ h2ne]
+    rw [show 1 - (idx : ZMod q) + (idx + 1 : ZMod q) = 2 by ring]
+    change (2 : ZMod q)⁻¹ + 2⁻¹ = (1 - (idx : ZMod q) + (idx : ZMod q))⁻¹
+    rw [show 1 - (idx : ZMod q) + (idx : ZMod q) = 1 by ring, ← two_mul, inv_one,
+      mul_inv_cancel₀ h2ne]
 
 /-- **Exact adaptive multi-query sharpness for `fsLogUpROMGame`:** when `Nat.Prime q`, `3 ≤ q`,
 `2 ≤ S`, and `Q + 1 ≤ q`, `fsLogUpGrindAdv q Q` wins with probability `1 - (1 - 1 / q) ^ (Q + 1)`
@@ -596,31 +585,29 @@ theorem succProbability_fsLogUpROMGame_grind (q S Q : ℕ) [Fact (Nat.Prime q)]
   classical
   let keyFn : ℕ → FSLogUpQuery q :=
     fun idx => (([(idx + 1 : ZMod q), (idx + 1 : ZMod q)], [(idx : ZMod q)]), [1])
-  let hit : ℕ → ZMod q := fun idx => 1 - (idx : ZMod q)
   let condb : FSLogUpQuery q → Bool := fun ftm =>
     decide (¬ (ftm.1.2.Nodup ∧ ftm.1.1.length < q ∧ ∀ x ∈ ftm.1.1, x ∈ ftm.1.2) ∧
       (ftm.1.1.toFinset ∪ ftm.1.2.toFinset).card ≤ S)
   let check : FSLogUpQuery q → ZMod q → Bool := fun ftm β =>
     decide (logUpVerifyCond q ftm.1.1 ftm.1.2 ftm.2 β)
   have heq : fsLogUpGame q S (fsLogUpGrindAdv q Q) = (do
-      let key ← fsGrindLoop q keyFn hit Q 0
+      let key ← fsGrindLoop q keyFn (fun idx => 1 - (idx : ZMod q)) Q 0
       let v ← ProbOracleComp.query key
       return condb key && check key v) := by
     simp only [fsLogUpGame, fsLogUpVerifyROM, fsLogUpGrindAdv, condb, check, bind_assoc, pure_bind]
     rfl
   rw [fsLogUpROMGame, heq]
-  refine succProbability_runWith_fsGrindLoop q Q keyFn hit condb check ?_ ?_ ?_
+  refine succProbability_runWith_fsGrindLoop q Q keyFn (fun idx => 1 - (idx : ZMod q)) condb
+    check ?_ ?_ ?_
   · intro idx
     refine decide_eq_true ⟨fun h => ?_, ?_⟩
-    · have hmem := h.2.2 (idx + 1 : ZMod q) (by simp [keyFn])
-      simp only [keyFn, List.mem_singleton] at hmem
-      exact one_ne_zero (show (1 : ZMod q) = 0 by linear_combination hmem)
-    · have hset : ((keyFn idx).1.1.toFinset ∪ (keyFn idx).1.2.toFinset) =
-          {(idx + 1 : ZMod q), (idx : ZMod q)} := by
-        ext x
-        simp [keyFn]
-      rw [hset]
-      exact Finset.card_le_two.trans hS
+    · have hmem : (idx + 1 : ZMod q) = (idx : ZMod q) := by
+        simpa [keyFn] using h.2.2 (idx + 1 : ZMod q) (by simp [keyFn])
+      exact one_ne_zero (by linear_combination hmem)
+    · have hsub : ((keyFn idx).1.1.toFinset ∪ (keyFn idx).1.2.toFinset) ⊆
+          {(idx + 1 : ZMod q), (idx : ZMod q)} := fun x hx => by
+        simpa [keyFn] using hx
+      exact (Finset.card_le_card hsub).trans (Finset.card_le_two.trans hS)
   · intro idx γ
     simpa only [check, decide_eq_true_eq] using logUpVerifyCond_grind_iff q idx hq γ
   · intro j₁ j₂ hj12 hj2 hkey
@@ -630,16 +617,20 @@ theorem succProbability_fsLogUpROMGame_grind (q S Q : ℕ) [Fact (Nat.Prime q)]
     omega
 
 /-- Concrete `Q`-query sharpness refutation for `fsLogUpROMGame`: no `Game.SuccWithin` bound
-strictly below `1 - (1 - 1 / q) ^ (Q + 1)` can hold when `Nat.Prime q`, `3 ≤ q`, `2 ≤ S`, and
-`Q + 1 ≤ q`. -/
-theorem not_succWithin_fsLogUpROMGame_of_lt {q S Q : ℕ} [Fact (Nat.Prime q)]
-    (ε : ℕ → ℕ → ℝ≥0) (hq : 3 ≤ q) (hS : 2 ≤ S) (hQ : Q + 1 ≤ q)
-    (hε : ε 0 Q < 1 - (1 - 1 / (q : ℝ≥0)) ^ (Q + 1)) :
-    ¬ Game.SuccWithin (fsLogUpROMGame (fun _ => q) (fun _ => S))
+strictly below `1 - (1 - 1 / q n₀) ^ (Q + 1)` can hold when `Nat.Prime (q n₀)`, `3 ≤ q n₀`,
+`2 ≤ S n₀`, and `Q + 1 ≤ q n₀`. -/
+theorem not_succWithin_fsLogUpROMGame_of_lt (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
+    {n₀ Q : ℕ} (ε : ℕ → ℕ → ℝ≥0) (hq : 3 ≤ q n₀) (hS : 2 ≤ S n₀) (hQ : Q + 1 ≤ q n₀)
+    (hε : ε n₀ Q < 1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1)) :
+    ¬ Game.SuccWithin (fsLogUpROMGame q S)
         (fun n K P => (P n).IsQueryBounded K) ε := by
-  refine Game.SuccWithin.not_of_lt 0 Q (fun _ => fsLogUpGrindAdv q Q)
-    (isQueryBounded_fsLogUpGrindAdv q Q) ?_
-  simpa only [succProbability_fsLogUpROMGame_grind q S Q hq hS hQ] using hε
+  refine Game.SuccWithin.not_of_lt n₀ Q (fun n => fsLogUpGrindAdv (q n) Q)
+    (isQueryBounded_fsLogUpGrindAdv (q n₀) Q) ?_
+  have hprob :
+      Game.succProbability (fsLogUpROMGame q S (fun n => fsLogUpGrindAdv (q n) Q) n₀) =
+        1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1) :=
+    succProbability_fsLogUpROMGame_grind (q n₀) (S n₀) Q hq hS hQ
+  simpa only [hprob] using hε
 
 /-! ### Word-level `coinWidth` and primality necessity refutations -/
 
@@ -741,16 +732,45 @@ theorem not_succWithin_logUpWordGame_of_zero_coinWidth {Resource : Type*}
 private theorem sampleModNat_8_four_point_exceeds {coinWidth : ℕ} (S : Finset (ZMod 8))
     (hcard : S.card = 4) {r : List Bool} {check : ℕ → Bool}
     (hchk : ∀ γ : ℕ, (γ : ZMod 8) ∈ S → check γ = true) {bound : ℝ≥0}
-    (hmarg : (16 : ℝ) < (1 / 2 - (bound : ℝ)) * 2 ^ coinWidth) :
+    (hbound : bound + (8 : ℝ≥0) / 2 ^ coinWidth < 1 / 2) :
     bound + (8 : ℝ≥0) / 2 ^ coinWidth <
       (Complexity.acceptProb (ProbOracleComp.sample (sampleModNat coinWidth 8) >>= fun γ => do
         let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
         return check γ) (Complexity.Prover.const r)).toNNReal := by
+  have hw3 : 3 ≤ coinWidth := by
+    by_contra hlt
+    have hlt' : coinWidth < 3 := Nat.lt_of_not_ge hlt
+    have hreal : (bound : ℝ) + (8 : ℝ) / 2 ^ coinWidth < 1 / 2 := by exact_mod_cast hbound
+    have h0 : (0 : ℝ) ≤ bound := bound.coe_nonneg
+    interval_cases coinWidth <;> norm_num at hreal <;> linarith
   set p := Complexity.acceptProb (ProbOracleComp.sample (sampleModNat coinWidth 8) >>= fun γ => do
     let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
     return check γ) (Complexity.Prover.const r)
-  have hev : ((ProbComp.eval (sampleModNat coinWidth 8)).map
-      (Nat.cast : ℕ → ZMod 8)).toOuterMeasure (S : Set (ZMod 8)) ≤ p := by
+  have hdist0 :
+      dist ((ProbComp.eval (sampleModNat coinWidth 8)).map (Nat.cast : ℕ → ZMod 8))
+        (PMF.uniformOfFintype (ZMod 8)) = 0 := by
+    refine le_antisymm ?_ dist_nonneg
+    have hcomp :
+        ((ProbComp.eval (sampleModNat coinWidth 8)).map (Nat.cast : ℕ → ZMod 8)) =
+          (PMF.uniformOfFintype (Fin (2 ^ coinWidth))).map fun x => (x.val : ZMod 8) := by
+      rw [eval_sampleModNat, _root_.PMF.map_comp]
+      congr 1
+      ext x
+      exact ZMod.natCast_mod x.val 8
+    have hdvd : 8 ∣ 2 ^ coinWidth :=
+      dvd_trans (by decide : 8 ∣ 2 ^ 3) (Nat.pow_dvd_pow 2 hw3)
+    have hle := PMF.dist_map_natCast_uniformOfFintype_le (2 ^ coinWidth) 8
+    rwa [Nat.mod_eq_zero_of_dvd hdvd, Nat.cast_zero, zero_div, ← hcomp] at hle
+  have hlaw : ((ProbComp.eval (sampleModNat coinWidth 8)).map (Nat.cast : ℕ → ZMod 8)) =
+      PMF.uniformOfFintype (ZMod 8) := dist_eq_zero.mp hdist0
+  have hev : (1 / 2 : ℝ≥0∞) ≤ p := by
+    have hunif : (PMF.uniformOfFintype (ZMod 8)).toOuterMeasure (S : Set (ZMod 8)) = 1 / 2 := by
+      rw [Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card,
+        show Finset.univ.filter (· ∈ (S : Set (ZMod 8))) = S by ext x; simp, hcard,
+        ← div_eq_mul_inv,
+        show ((4 : ℕ) : ℝ≥0∞) / ((8 : ℕ) : ℝ≥0∞) = (4 * 1 : ℝ≥0∞) / (4 * 2) by norm_num,
+        ENNReal.mul_div_mul_left 1 2 (by norm_num) (by norm_num), one_div]
+    rw [← hunif, ← hlaw]
     dsimp only [p]
     rw [acceptProb_sample_bind, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
     refine tsum_le_tsum fun γ => ?_
@@ -760,47 +780,11 @@ private theorem sampleModNat_8_four_point_exceeds {coinWidth : ℕ} (S : Finset 
         ite_true, mul_one, le_rfl]
     · simp only [Set.mem_preimage, Finset.mem_coe, hmem, not_false_eq_true,
         Set.indicator_of_notMem, zero_le]
-  have hp : p ≤ 1 := _root_.PMF.coe_le_one _ true
-  have hpow_pos : (0 : ℝ) < 2 ^ coinWidth := by positivity
-  have hbound_real : (bound : ℝ) + (8 : ℝ) / 2 ^ coinWidth <
-      (1 / 2 : ℝ) - (8 : ℝ) / 2 ^ coinWidth := by
-    have hdiv : (16 : ℝ) / 2 ^ coinWidth < 1 / 2 - (bound : ℝ) :=
-      (div_lt_iff₀ hpow_pos).mpr hmarg
-    have hsplit : (16 : ℝ) / 2 ^ coinWidth = (8 : ℝ) / 2 ^ coinWidth + (8 : ℝ) / 2 ^ coinWidth := by
-      ring
-    linarith
-  have hclose := closeTo_uniform_sampleModNat coinWidth 8 (S : Set (ZMod 8))
-  have hunif : (PMF.uniformOfFintype (ZMod 8)).toOuterMeasure (S : Set (ZMod 8)) = 1 / 2 := by
-    rw [Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card,
-      show Finset.univ.filter (· ∈ (S : Set (ZMod 8))) = S by ext x; simp, hcard,
-      ← div_eq_mul_inv, show ((4 : ℕ) : ℝ≥0∞) / ((8 : ℕ) : ℝ≥0∞) = (4 * 1 : ℝ≥0∞) / (4 * 2)
-        by norm_num, ENNReal.mul_div_mul_left 1 2 (by norm_num) (by norm_num), one_div]
-  have hlow : (1 / 2 : ℝ≥0∞) - (8 : ℝ≥0∞) / 2 ^ coinWidth ≤ p := by
-    have htsub : (1 / 2 : ℝ≥0∞) ≤ ((ProbComp.eval (sampleModNat coinWidth 8)).map
-        (Nat.cast : ℕ → ZMod 8)).toOuterMeasure (S : Set (ZMod 8)) +
-        (8 : ℝ≥0∞) / 2 ^ coinWidth := by
-      have h8 : ((8 : ℕ) : ℝ≥0∞) = 8 := by norm_num
-      simpa only [hunif, h8] using hclose
-    exact (tsub_le_iff_right.mpr htsub).trans hev
-  have hp_top : p ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hp
-  have hlow_nn : (1 / 2 : ℝ≥0) - (8 : ℝ≥0) / 2 ^ coinWidth ≤ p.toNNReal := by
+  have hp_top : p ≠ ⊤ := _root_.PMF.apply_ne_top _ true
+  have hhalf_le : (1 / 2 : ℝ≥0) ≤ p.toNNReal := by
     rw [← ENNReal.coe_le_coe, ENNReal.coe_toNNReal hp_top]
-    have hcoe : (((1 / 2 : ℝ≥0) - (8 : ℝ≥0) / 2 ^ coinWidth : ℝ≥0) : ℝ≥0∞) =
-        (1 / 2 : ℝ≥0∞) - (8 : ℝ≥0∞) / 2 ^ coinWidth := by
-      rw [ENNReal.coe_sub]
-      simp [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-    exact hcoe ▸ hlow
-  have h8le : (8 : ℝ≥0) / 2 ^ coinWidth ≤ 1 / 2 := by
-    have hle_real : (8 : ℝ) / 2 ^ coinWidth ≤ 1 / 2 := by
-      have hnonneg : (0 : ℝ) ≤ bound := bound.coe_nonneg
-      linarith
-    exact_mod_cast hle_real
-  have hlt_nn : bound + (8 : ℝ≥0) / 2 ^ coinWidth <
-      (1 / 2 : ℝ≥0) - (8 : ℝ≥0) / 2 ^ coinWidth := by
-    rw [← NNReal.coe_lt_coe, NNReal.coe_add, NNReal.coe_sub h8le]
-    push_cast
-    exact hbound_real
-  exact hlt_nn.trans_le hlow_nn
+    simpa using hev
+  exact hbound.trans_le hhalf_le
 
 private theorem grandProdCheckWord_composite8_even :
     ∀ γ : ZMod 8, γ ∈ ({0, 2, 4, 6} : Finset (ZMod 8)) →
@@ -809,9 +793,10 @@ private theorem grandProdCheckWord_composite8_even :
 
 /-- **Primality necessity (`grandProdWordVerifier`):** over composite modulus `8`, the invalid
 instance `⟨8, [0, 4], [0, 0]⟩` (`max |left| |right| = 2`) matches `grandProdCheckWord` on all
-`4` even residues `{0, 2, 4, 6}` modulo `8`, so for every `coinWidth ≥ 7` its acceptance
-probability strictly exceeds the prime-modulus soundness bound `2 / 8 + 8 / 2 ^ coinWidth`. -/
-theorem grandProdWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 7 ≤ coinWidth) :
+`4` even residues `{0, 2, 4, 6}` modulo `8`, so for every `coinWidth ≥ 6` its acceptance
+probability (`1 / 2`) strictly exceeds the prime-modulus soundness bound
+`2 / 8 + 8 / 2 ^ coinWidth`. -/
+theorem grandProdWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 6 ≤ coinWidth) :
     ¬ GrandProdInstance.Valid ⟨8, [0, 4], [0, 0]⟩ ∧
       (2 : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ coinWidth <
         (Complexity.acceptProb (grandProdWordVerifier coinWidth ⟨8, [0, 4], [0, 0]⟩)
@@ -825,8 +810,9 @@ theorem grandProdWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (h
   · simp only [grandProdWordVerifier, decide_eq_true (by decide : 1 < 8), ↓reduceIte]
     refine sampleModNat_8_four_point_exceeds ({0, 2, 4, 6} : Finset (ZMod 8)) (by decide)
       (fun γ hmem => ?_) <| by
-        have hpow : (128 : ℝ) ≤ 2 ^ coinWidth := by
+        have hpow : (64 : ℝ) ≤ 2 ^ coinWidth := by
           exact_mod_cast Nat.pow_le_pow_right (by decide : 1 ≤ 2) hw
+        have hdiv : (8 : ℝ) / 2 ^ coinWidth ≤ 8 / 64 := by gcongr
         cast_linarith
     have h0 := grandProdCheckWord_composite8_even (γ : ZMod 8) hmem
     have hmod : (γ : ZMod 8).val = γ % 8 := ZMod.val_natCast 8 γ
@@ -842,16 +828,19 @@ theorem grandProdWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (h
     rw [← hmod_eq, ← hmod]
     exact h0
 
+private theorem mem_odd_mod8_cases {k : ℕ} (hk : (k : ZMod 8) ∈ ({1, 3, 5, 7} : Finset (ZMod 8))) :
+    k % 8 = 1 ∨ k % 8 = 3 ∨ k % 8 = 5 ∨ k % 8 = 7 := by
+  have hval := ZMod.val_natCast k (n := 8)
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hk
+  rcases hk with h | h | h | h
+  · left; rw [← hval, h]; rfl
+  · right; left; rw [← hval, h]; rfl
+  · right; right; left; rw [← hval, h]; rfl
+  · right; right; right; rw [← hval, h]; rfl
+
 private theorem modInv_mod8_eq (k : ℕ) (hk : (k : ZMod 8) ∈ ({1, 3, 5, 7} : Finset (ZMod 8))) :
     BinaryGcd.modInv (k % 8) 8 = k % 8 := by
-  have hk_cases : k % 8 = 1 ∨ k % 8 = 3 ∨ k % 8 = 5 ∨ k % 8 = 7 := by
-    have hval := ZMod.val_natCast k (n := 8)
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-    rcases hk with h | h | h | h
-    · left; rw [← hval, h]; rfl
-    · right; left; rw [← hval, h]; rfl
-    · right; right; left; rw [← hval, h]; rfl
-    · right; right; right; rw [← hval, h]; rfl
+  have hk_cases := mem_odd_mod8_cases hk
   have hcop : Nat.Coprime (k % 8) 8 := by rcases hk_cases with h | h | h | h <;> rw [h] <;> decide
   have hmul : ((k % 8 : ℕ) : ZMod 8) * (k % 8 : ℕ) = 1 := by
     rcases hk_cases with h | h | h | h <;> rw [h] <;> decide
@@ -867,14 +856,7 @@ private theorem logUpFracCheckWord_composite8_odd (β : ℕ)
     rcases hβ with h | h | h | h <;> rw [h] <;> decide
   have hinv1 : BinaryGcd.modInv (β % 8) 8 = β % 8 := modInv_mod8_eq β hβ
   have hinv4 : BinaryGcd.modInv ((β + 4) % 8) 8 = (β + 4) % 8 := modInv_mod8_eq (β + 4) hβ4
-  have hodd : β % 8 = 1 ∨ β % 8 = 3 ∨ β % 8 = 5 ∨ β % 8 = 7 := by
-    have hval := ZMod.val_natCast β (n := 8)
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hβ
-    rcases hβ with h | h | h | h
-    · left; rw [← hval, h]; rfl
-    · right; left; rw [← hval, h]; rfl
-    · right; right; left; rw [← hval, h]; rfl
-    · right; right; right; rw [← hval, h]; rfl
+  have hodd := mem_odd_mod8_cases hβ
   simp only [logUpFracCheckWord, logUpPoleFreeWord, logUpWitnessEvalWord, logUpTableEvalWord,
     List.all_cons, List.all_nil, List.zip_cons_cons, List.zip_nil_left, List.foldl_cons,
     List.foldl_nil, Nat.add_zero, Nat.mod_add_mod, Bool.and_eq_true, decide_eq_true_eq,
@@ -884,9 +866,9 @@ private theorem logUpFracCheckWord_composite8_odd (β : ℕ)
 /-- **Primality necessity (`logUpWordVerifier`):** over composite modulus `8`, the well-formed
 invalid instance `⟨8, [0, 0, 4, 4], [0]⟩` (`|(fZ ∪ tZ).toFinset| = 2`) with multiplicity `[4]`
 matches `logUpFracCheckWord` on all `4` odd residues `{1, 3, 5, 7}` modulo `8`, so for every
-`coinWidth ≥ 6` its acceptance probability strictly exceeds the prime-modulus soundness bound
-`((2 - 1 : ℕ) : ℝ≥0) / 8 + 8 / 2 ^ coinWidth`. -/
-theorem logUpWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 6 ≤ coinWidth) :
+`coinWidth ≥ 5` its acceptance probability (`1 / 2`) strictly exceeds the prime-modulus soundness
+bound `((2 - 1 : ℕ) : ℝ≥0) / 8 + 8 / 2 ^ coinWidth`. -/
+theorem logUpWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 5 ≤ coinWidth) :
     (LogUpInstance.WellFormed ⟨8, [0, 0, 4, 4], [0]⟩ ∧
       ¬ LogUpInstance.Valid ⟨8, [0, 0, 4, 4], [0]⟩) ∧
       (((2 - 1 : ℕ) : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ coinWidth <
@@ -908,8 +890,9 @@ theorem logUpWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 
     change _ < (Complexity.acceptProb _ (Complexity.Prover.const (encNatList [4]))).toNNReal
     refine sampleModNat_8_four_point_exceeds ({1, 3, 5, 7} : Finset (ZMod 8)) (by decide)
       (fun β hmem => logUpFracCheckWord_composite8_odd β hmem) <| by
-      have hpow : (64 : ℝ) ≤ 2 ^ coinWidth := by
+      have hpow : (32 : ℝ) ≤ 2 ^ coinWidth := by
         exact_mod_cast Nat.pow_le_pow_right (by decide : 1 ≤ 2) hw
+      have hdiv : (8 : ℝ) / 2 ^ coinWidth ≤ 8 / 32 := by gcongr
       simp only [Nat.reduceSub, Nat.cast_one]
       cast_linarith
 
