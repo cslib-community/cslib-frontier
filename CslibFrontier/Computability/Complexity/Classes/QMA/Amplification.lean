@@ -710,7 +710,8 @@ private theorem acceptProb_amplify_tensorPowerQubits {r : ℕ → ℕ}
       ∑ u : Fin (2 * r x.length) → Fin (V.width x.length) → Bool with
         r x.length < (univ.filter fun j => u j ∈ accepting (V.width x.length)).card,
         ∏ j : Fin (2 * r x.length), ‖∑ w, V.amp x (u j) w * ψ.ofLp w‖ ^ 2 := by
-  rw [acceptProb_amplify]
+  rw [V.acceptProb_amplify hr x
+    (tensorPowerQubits (2 * r x.length) (V.witnessLength x.length) ψ)]
   refine sum_congr rfl fun u _ => ?_
   have hprod :
       tensorPowerApply (V.amp x)
