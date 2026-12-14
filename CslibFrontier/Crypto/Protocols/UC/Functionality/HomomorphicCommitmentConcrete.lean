@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
@@ -311,71 +310,47 @@ theorem exec_fHCom2_cap_mono_eq {cap₁ cap₂ : ℕ → ℕ} {κ : ℕ}
     exec (fHCom2 cap₁).toProtocol (dummyAdversary 2 _ _) C env κ z =
       exec (fHCom2 cap₂).toProtocol (dummyAdversary 2 _ _) C env κ z := by
   rw [exec_dummyAdversary, exec_dummyAdversary]
+  have hinput : ∀ (i : Fin 2) (x : HComInput) (s₁ s₂ : HCom2State),
+      (∀ j, HComCapRel (cap₁ κ) (cap₂ κ) (s₁.bank j) (s₂.bank j)) →
+      HComInputCap (cap₁ κ) x →
+      ∃ out s₁' s₂',
+        ((fHCom2 cap₁).onInput i x).run s₁ = pure (out, s₁') ∧
+        ((fHCom2 cap₂).onInput i x).run s₂ = pure (out, s₂') ∧
+        ∀ j, HComCapRel (cap₁ κ) (cap₂ κ) (s₁'.bank j) (s₂'.bank j) := by
+    intro i x s₁ s₂ hs hx
+    cases x with
+    | commit id b =>
+      rcases hcomStepSender_capRel (x := .commit id b) hle (hs i) hx with ⟨hout, hrel⟩
+      refine ⟨(HCom2State.stepInput i (.commit id b) s₁).1,
+        (HCom2State.stepInput i (.commit id b) s₁).2,
+        (HCom2State.stepInput i (.commit id b) s₂).2, rfl, ?_, fun j => ?_⟩
+      · dsimp only [fHCom2, StateT.run]
+        exact congrArg pure (Prod.ext hout.symm rfl)
+      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
+    | openLin ids =>
+      rcases hcomStepSender_capRel (x := .openLin ids) hle (hs i) trivial with ⟨hout, hrel⟩
+      refine ⟨(HCom2State.stepInput i (.openLin ids) s₁).1,
+        (HCom2State.stepInput i (.openLin ids) s₁).2,
+        (HCom2State.stepInput i (.openLin ids) s₂).2, rfl, ?_, fun j => ?_⟩
+      · dsimp only [fHCom2, StateT.run]
+        exact congrArg pure (Prod.ext hout.symm rfl)
+      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
+    | queryCommit id =>
+      rcases (hs (1 - i)) with ⟨_, _, _, hcd, _, _, ha⟩
+      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
+        HComState.stepReceiver, hcd, ha], hs⟩
+    | queryOpen ids =>
+      rcases (hs (1 - i)) with ⟨_, _, _, _, ho, hod, ha⟩
+      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
+        HComState.stepReceiver, ho, hod, ha], hs⟩
   refine ideal_dummy_run_eq_of_rel (fHCom2 cap₁) (fHCom2 cap₂) C κ
     { bank := fun _ => { cap := cap₁ κ } } { bank := fun _ => { cap := cap₂ κ } } ⟨rfl, rfl⟩
     (fun s₁ s₂ => ∀ j, HComCapRel (cap₁ κ) (cap₂ κ) (s₁.bank j) (s₂.bank j))
     (HCom2QueryWithinCap (cap₁ κ))
-    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) ?_ ?_ ?_ (env κ z) hcap
-  · intro i x s₁ s₂ hs hx
-    have hx' : HComInputCap (cap₁ κ) x := by
-      cases x with
-      | commit id b => exact hx
-      | _ => trivial
-    cases x with
-    | commit id b =>
-      rcases hcomStepSender_capRel (x := .commit id b) hle (hs i) hx' with ⟨hout, hrel⟩
-      refine ⟨(HCom2State.stepInput i (.commit id b) s₁).1,
-        (HCom2State.stepInput i (.commit id b) s₁).2,
-        (HCom2State.stepInput i (.commit id b) s₂).2, rfl, ?_, fun j => ?_⟩
-      · dsimp only [fHCom2, StateT.run]
-        exact congrArg pure (Prod.ext hout.symm rfl)
-      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
-    | openLin ids =>
-      rcases hcomStepSender_capRel (x := .openLin ids) hle (hs i) trivial with ⟨hout, hrel⟩
-      refine ⟨(HCom2State.stepInput i (.openLin ids) s₁).1,
-        (HCom2State.stepInput i (.openLin ids) s₁).2,
-        (HCom2State.stepInput i (.openLin ids) s₂).2, rfl, ?_, fun j => ?_⟩
-      · dsimp only [fHCom2, StateT.run]
-        exact congrArg pure (Prod.ext hout.symm rfl)
-      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
-    | queryCommit id =>
-      rcases (hs (1 - i)) with ⟨_, _, _, hcd, _, _, ha⟩
-      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
-        HComState.stepReceiver, hcd, ha], hs⟩
-    | queryOpen ids =>
-      rcases (hs (1 - i)) with ⟨_, _, _, _, ho, hod, ha⟩
-      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
-        HComState.stepReceiver, ho, hod, ha], hs⟩
-  · intro i x s₁ s₂ hs hx
-    have hx' : HComInputCap (cap₁ κ) x := by
-      cases x with
-      | commit id b => exact hx
-      | _ => trivial
-    cases x with
-    | commit id b =>
-      rcases hcomStepSender_capRel (x := .commit id b) hle (hs i) hx' with ⟨hout, hrel⟩
-      refine ⟨(HCom2State.stepInput i (.commit id b) s₁).1,
-        (HCom2State.stepInput i (.commit id b) s₁).2,
-        (HCom2State.stepInput i (.commit id b) s₂).2, rfl, ?_, fun j => ?_⟩
-      · dsimp only [fHCom2, StateT.run]
-        exact congrArg pure (Prod.ext hout.symm rfl)
-      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
-    | openLin ids =>
-      rcases hcomStepSender_capRel (x := .openLin ids) hle (hs i) trivial with ⟨hout, hrel⟩
-      refine ⟨(HCom2State.stepInput i (.openLin ids) s₁).1,
-        (HCom2State.stepInput i (.openLin ids) s₁).2,
-        (HCom2State.stepInput i (.openLin ids) s₂).2, rfl, ?_, fun j => ?_⟩
-      · dsimp only [fHCom2, StateT.run]
-        exact congrArg pure (Prod.ext hout.symm rfl)
-      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
-    | queryCommit id =>
-      rcases (hs (1 - i)) with ⟨_, _, _, hcd, _, _, ha⟩
-      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
-        HComState.stepReceiver, hcd, ha], hs⟩
-    | queryOpen ids =>
-      rcases (hs (1 - i)) with ⟨_, _, _, _, ho, hod, ha⟩
-      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
-        HComState.stepReceiver, ho, hod, ha], hs⟩
+    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    (fun i x s₁ s₂ hs hx => hinput i x s₁ s₂ hs (by cases x <;> exact hx))
+    (fun i x s₁ s₂ hs hx => hinput i x s₁ s₂ hs (by cases x <;> exact hx))
+    ?_ (env κ z) hcap
   · intro bq s₁ s₂ hs _
     rcases hcomStepBackdoor_capRel (hs bq.sender) bq.cmd with ⟨hout, hrel⟩
     refine ⟨(HCom2State.stepBackdoor bq s₁).1, (HCom2State.stepBackdoor bq s₁).2,
@@ -1704,14 +1679,13 @@ private theorem hcomAndStepInput_stepRel {cap : ℕ} (s : HComAndState) (i : Fin
         rcases hslot with hslot | hslot
         · cases hslot; exact (Bool.and_eq_true _ _ |>.mp hcond).2
         · cases hslot
-      · have hne : sender ≠ i ∨ idD' ≠ idD := not_and_or.mp hsd
-        have hslot' : s.andSlots sender idD' = .pending idA' idB' ∨
+      · have hslot' : s.andSlots sender idD' = .pending idA' idB' ∨
             s.andSlots sender idD' = .verified idA' idB' := by
-          rcases hne with hs | hd
-          · simpa [Function.update_of_ne hs] using hslot
-          · by_cases hsi : sender = i
-            · subst hsi; simpa [Function.update_self, Function.update_of_ne hd] using hslot
-            · simpa [Function.update_of_ne hsi] using hslot
+          by_cases hsi : sender = i
+          · subst hsi
+            have hd : idD' ≠ idD := fun h => hsd ⟨rfl, h⟩
+            simpa [Function.update_self, Function.update_of_ne hd] using hslot
+          · simpa [Function.update_of_ne hsi] using hslot
         exact hinv.andSlots_spec sender idD' idA' idB' hslot'
     · exact hinv
   | queryAnd _ _ _ =>
@@ -1755,14 +1729,13 @@ private theorem hcomAndStepBackdoor_stepRel {cap : ℕ} (s : HComAndState) (q : 
           rcases hslot with hslot | hslot
           · cases hslot
           · cases hslot; exact hinv.andSlots_spec _ _ _ _ (Or.inl hcur)
-        · have hne : s' ≠ sender ∨ idD' ≠ idD := not_and_or.mp hsd
-          have hslot' : s.andSlots s' idD' = .pending idA' idB' ∨
+        · have hslot' : s.andSlots s' idD' = .pending idA' idB' ∨
               s.andSlots s' idD' = .verified idA' idB' := by
-            rcases hne with hs | hd
-            · simpa [Function.update_of_ne hs] using hslot
-            · by_cases hss : s' = sender
-              · subst hss; simpa [Function.update_self, Function.update_of_ne hd] using hslot
-              · simpa [Function.update_of_ne hss] using hslot
+            by_cases hss : s' = sender
+            · subst hss
+              have hd : idD' ≠ idD := fun h => hsd ⟨rfl, h⟩
+              simpa [Function.update_self, Function.update_of_ne hd] using hslot
+            · simpa [Function.update_of_ne hss] using hslot
           exact hinv.andSlots_spec s' idD' idA' idB' hslot'
       · exact hinv
     | _ => dsimp only; split_ifs <;> exact hinv
