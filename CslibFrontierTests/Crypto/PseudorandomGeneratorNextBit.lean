@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Checked tests for uniform Yao next-bit unpredictability and pseudorandom generators
@@ -446,11 +447,17 @@ example :
       rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
       norm_num⟩
 
-/-- Non-stretching identity `id` vs stretching `constZeroGenerator` concrete separation. -/
+/-- Efficiency of the non-PRG concrete counterexample generators `padZeroBit` and
+`constZeroGenerator`, and non-stretching identity `id` vs stretching `constZeroGenerator` concrete
+separation. -/
+example : ComputableInPolyTime padZeroBit encBits encBits ∧
+    ComputableInPolyTime constZeroGenerator encBits encBits :=
+  ⟨by realize_ppt [padZeroBit], by realize_ppt [constZeroGenerator]⟩
+
 example (adversary : Distinguisher) (n : ℕ) :
     Game.advantage (ProbComp.eval (prgRealGame id adversary n))
-      (ProbComp.eval (prgIdealGame id adversary n)) = 0 :=
-  advantage_prg_id_eq_zero adversary n
+      (ProbComp.eval (prgIdealGame id adversary n)) = 0 := by
+  simp [eval_prgRealGame, eval_prgIdealGame, generatorEnsemble, PMF.map_id]
 
 example :
     ¬ Game.IndistinguishableWithin

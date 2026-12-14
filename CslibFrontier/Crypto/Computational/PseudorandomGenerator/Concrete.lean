@@ -46,10 +46,9 @@ in `PseudorandomGenerator/`:
   (`NextBitUnpredictableRandomIndex`, factor `2` / `length n`) and two-stage next-bit prediction
   (`NextBitUnpredictable`, factor `1` / `dyadicSize (length n - 1)`).
 * **Parallel composition (Section 4, [BonehShoup2023], Thm. 3.2, pp. 54–59):** explicit
-  `parallelDistinguisher` wrapping `sequenceTest`, uniform strict-PPT and finite-control
-  `ControlProfile` certificates (`isPPT_parallelDistinguisher`,
-  `exists_withinControlProfile_parallelDistinguisher`), and concrete error surface
-  `parallelControlError`.
+  `parallelDistinguisher` wrapping `sequenceTest`, finite-control
+  `ControlProfile` certificate `exists_withinControlProfile_parallelDistinguisher`, and concrete
+  error surface `parallelControlError`.
 * **Concrete breaks & stretch separations (Section 5):** unconditional finite-control refutations
   for LFSRs (`not_prg_controlWithin_lfsr`, `not_prg_withinControlTimeUpTo_lfsr` at `1 / 2`),
   trailing zero-bit appending (`padZeroBit` at `1 / 2`, both single-stage and two-stage),
@@ -219,20 +218,11 @@ theorem postprocessSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c
   have hs := stepEnvelope_le_stepEnvelope ht (le_refl k)
   omega
 
-theorem postprocessSteps_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (postprocessSteps c d t) :=
-  seqTime_mono (fun _ _ h => Nat.add_le_add (gluePoly_mono_right c d h) (stepEnvelope_mono t h))
-    (gluePoly_mono_right c d)
-
 theorem polynomiallyBounded_postprocessSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
     PolynomiallyBounded (postprocessSteps c d t) :=
   polynomiallyBounded_seqTime
     ((polynomiallyBounded_gluePoly c d).add (polynomiallyBounded_stepEnvelope ht))
     (polynomiallyBounded_gluePoly c d)
-
-theorem polynomiallyBounded_postprocessControlProfile {kGlue sGlue c d : ℕ} {B : ControlProfile}
-    (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (postprocessControlProfile kGlue sGlue c d B).profile :=
-  polynomiallyBounded_postprocessSteps hB
 
 theorem samplePrepareSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
     (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
@@ -894,21 +884,6 @@ theorem prg_of_nextBitTwoStage_controlWithin {generator : List Bool → List Boo
 
 /-! ### Section 4: Concrete Parallel Composition ([BonehShoup2023], Thm. 3.2, pp. 54–59) -/
 
-/-- `parallelDistinguisher` is uniformly strict PPT when `generator`, `length`, `count`, and
-`adversary` are efficient. -/
-@[program_certificate]
-theorem isPPT_parallelDistinguisher {generator : List Bool → List Bool}
-    {length count : ℕ → ℕ} {adversary : Distinguisher}
-    (hg : ComputableInPolyTime generator encBits encBits)
-    (hl : ComputableInPolyTime length encUnary encUnary)
-    (hc : ComputableInPolyTime count encUnary encUnary) (ha : IsPPT encBool adversary) :
-    IsPPT encBool (parallelDistinguisher generator length count adversary) := by
-  have htest : IsPPTOn (encProd encUnary (encList encBits)) encBool
-      (fun p : ℕ × List (List Bool) => adversary p.1 p.2.flatten) := by
-    have _ := ha.on
-    realize_ppt
-  realize_ppt [parallelDistinguisher]
-
 /-- Lift `WithinDistinguisherControl` across `parallelDistinguisher` with fixed reduction
 constants `(kGlue, sGlue, c, d)` independent of `adversary` and `n`. -/
 theorem exists_withinControlProfile_parallelDistinguisher
@@ -1098,10 +1073,6 @@ theorem not_prg_withinControlTimeUpTo_lfsr (taps : ℕ → List Bool) (ℓ : ℕ
         (Game.WithinControlTimeUpTo encBool ℓ) ε :=
   PRG.LFSR.not_indistinguishableWithin_wordGenerator
     (PRG.LFSR.computableInPolyTime_wordGenerator htaps hℓ) hsmall
-
-/-- `padZeroBit` is deterministic polynomial-time computable. -/
-theorem computableInPolyTime_padZeroBit : ComputableInPolyTime padZeroBit encBits encBits := by
-  realize_ppt [padZeroBit]
 
 /-- `lastZeroDistinguisher` is uniformly strict PPT. -/
 @[program_certificate]
@@ -1323,18 +1294,6 @@ theorem not_modWord_controlWithin_of_overflow (L m : ℕ → ℕ) [∀ n, NeZero
   have hbound := hconc n B (modOverflowDistinguisher L) (hw n)
   rw [advantage_modWord_modOverflowDistinguisher L m hle] at hbound
   exact not_lt_of_ge hbound hlt
-
-/-- The non-stretching identity generator `id` has zero distinguishing advantage against every
-distinguisher at every parameter `n`. -/
-theorem advantage_prg_id_eq_zero (adversary : Distinguisher) (n : ℕ) :
-    Game.advantage (ProbComp.eval (prgRealGame id adversary n))
-      (ProbComp.eval (prgIdealGame id adversary n)) = 0 := by
-  simp [eval_prgRealGame, eval_prgIdealGame, generatorEnsemble, PMF.map_id]
-
-/-- `constZeroGenerator` is deterministic polynomial-time computable. -/
-theorem computableInPolyTime_constZeroGenerator :
-    ComputableInPolyTime constZeroGenerator encBits encBits := by
-  realize_ppt [constZeroGenerator]
 
 /-- `constZeroDistinguisher` is uniformly strict PPT. -/
 @[program_certificate]
