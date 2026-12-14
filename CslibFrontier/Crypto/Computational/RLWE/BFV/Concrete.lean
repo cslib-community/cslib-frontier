@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.RLWE.BFV
 
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
@@ -992,9 +992,6 @@ theorem advantage_bfvBodyEq_zeroSecretZeroNoise_eq_one (d q t : ℕ → ℕ) [�
     simp only [distinguishingGame_eq_bind, encodedEnsemble, ciphertextLaw, shiftCtLaw,
       bfvBodyEqDistinguisher, encodeCiphertext, ModuleLWE.encodeSample, pmf_norm, mul_zero,
       zero_add, ProbComp.eval_pure]
-    have hconst (a : Negacyclic (ZMod (q κ)) (d κ)) :
-        (pairToCtEquiv (d κ) (q κ)).symm ⟨a, scalePlain (q := q κ) (m κ)⟩ =
-          (Matrix.of fun _ _ => a.coeffs, fun _ => (scalePlain (q := q κ) (m κ)).coeffs) := rfl
     have hbind : ((PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ))).bind fun a =>
         PMF.pure (((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
           (encProd encBits (encList encNat)
