@@ -96,15 +96,6 @@ sampling of `S.setup n` and preparation of `(n, encProd encBits encParam (param,
       states := B.states
       profile := seqTime (stepEnvelope B.profile) (gluePoly cPost dPost) }
 
-/-- Polynomial closure of `appendHashSBControlProfile`'s step schedule. -/
-theorem polynomiallyBounded_appendHashSBControlProfile (kGlue sGlue cPrep dPrep cPost dPost : ℕ)
-    {B : ControlProfile} (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded
-      (appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B).profile :=
-  polynomiallyBounded_samplePrepareSteps
-    (polynomiallyBounded_seqTime (polynomiallyBounded_stepEnvelope hB)
-      (polynomiallyBounded_gluePoly cPost dPost))
-
 /-- Deterministic post-processing mapping `SBAdversary` output `(pks, ms, pks', ms', sigAg)` to
 the two encoded `(pks, ms)` / `(pks', ms')` collision candidates hashed by `appendHash`. -/
 private def appendHashSBPost
@@ -325,20 +316,6 @@ theorem appendHash_strongBinding_controlWithin (S : WordAggregateSignatureScheme
           succProbability_sbAsigGame_appendHash_le S encParam decParam encDigest setupH hsetupH
             H hH adversary n
 
-/-- Concrete-to-asymptotic recovery of `WordAggregateSignatureScheme.StrongBinding` from finite-
-control `WithinSBAdversaryControl` bounds that are negligible for every polynomially bounded step
-profile. -/
-theorem StrongBinding.of_controlWithin {S : WordAggregateSignatureScheme}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hSB : Game.SuccWithin (fun A n => ProbComp.eval (S.sbAsigGame A n))
-      WithinSBAdversaryControl ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    S.StrongBinding := by
-  intro adversary hadversary
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hadversary
-  exact negligible_of_le (hneg B hB) fun n => by
-    simpa only [Game.advantage_pure_false] using hSB n B adversary (hw n)
-
 /-- **Asymptotic strong binding of `appendHash` (`[BonehShoup2023]` Exercise 15.11(c), p. 675):**
 unregistered concrete-to-asymptotic corollary recovering `(S.appendHash ...).StrongBinding` from
 collision resistance of `H`. -/
@@ -556,25 +533,6 @@ unchanged (`q → q`). -/
   steps := appendHashASIGSteps c₁ d₁ c₂ d₂ c₃ d₃ B.steps
   queries := B.queries
 
-/-- Polynomial closure of `appendHashASIGSteps`. -/
-theorem polynomiallyBounded_appendHashASIGSteps (c₁ d₁ c₂ d₂ c₃ d₃ : ℕ) {T : ℕ → ℕ}
-    (hT : PolynomiallyBounded T) :
-    PolynomiallyBounded (appendHashASIGSteps c₁ d₁ c₂ d₂ c₃ d₃ T) := by
-  have hg1 := polynomiallyBounded_gluePoly c₁ d₁
-  have ht2 : PolynomiallyBounded (fun m => gluePoly c₂ d₂ (gluePoly c₁ d₁ m)) :=
-    (polynomiallyBounded_gluePoly c₂ d₂).comp hg1
-  have htPrep : PolynomiallyBounded
-      (fun m => 2 * gluePoly c₂ d₂ (gluePoly c₁ d₁ m) +
-        stepEnvelope T (gluePoly c₂ d₂ (gluePoly c₁ d₁ m)) + 4) :=
-    (((PolynomiallyBounded.const 2).mul ht2).add
-      ((polynomiallyBounded_stepEnvelope hT).comp ht2)).add (.const 4)
-  have htInner : PolynomiallyBounded
-      (fun m => 2 * gluePoly c₁ d₁ m + (2 * gluePoly c₂ d₂ (gluePoly c₁ d₁ m) +
-        stepEnvelope T (gluePoly c₂ d₂ (gluePoly c₁ d₁ m)) + 4) + 4) :=
-    (((PolynomiallyBounded.const 2).mul hg1).add htPrep).add (.const 4)
-  exact (((PolynomiallyBounded.const 2).mul htInner).add
-    ((polynomiallyBounded_gluePoly c₃ d₃).comp htInner)).add (.const 4)
-
 /-- **Explicit halting step-profile transfer for `appendHashASIGForger`:** fixed polynomial
 constants `(c₁, d₁, c₂, d₂, c₃, d₃)` independent of `adversary`, `n`, and `T` lift every
 `WithinASIGTime n T` adversary to `WithinASIGTime n (appendHashASIGSteps ...)`. -/
@@ -669,21 +627,6 @@ theorem appendHash_asig_succWithin_timeAndQueries (S : WordAggregateSignatureSch
     fun n B adversary hA =>
       ⟨htime n B.steps adversary hA.1,
        withinASIGQueries_appendHashASIGForger encParam setupH adversary hA.2⟩
-
-/-- Concrete-to-asymptotic recovery of `WordAggregateSignatureScheme.ASIG` from halting
-`WithinASIGTime` bounds whose error surface is negligible for every polynomially bounded step
-profile `T`. -/
-theorem ASIG.of_timeWithin {S : WordAggregateSignatureScheme}
-    {ε : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hS : Game.SuccWithin (fun A n => ProbComp.eval (S.asigGame A n)) WithinASIGTime ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible fun n => ε n T) :
-    S.ASIG := by
-  intro adversary hadversary
-  obtain ⟨t, ht, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hadversary
-  obtain ⟨c, d, hle⟩ := ht.exists_le
-  have hwithin : ∀ n, WithinASIGTime n (gluePoly c d) adversary := fun _ => hcomp.mono hle
-  exact negligible_of_le (hneg (gluePoly c d) (polynomiallyBounded_gluePoly c d)) fun n => by
-    simpa only [Game.advantage_pure_false] using hS n (gluePoly c d) adversary (hwithin n)
 
 /-- **Asymptotic ASIG security of `appendHash` (`[BonehShoup2023]` Exercise 15.11(c), p. 675):**
 unregistered concrete-to-asymptotic corollary recovering `(S.appendHash ...).ASIG` from
