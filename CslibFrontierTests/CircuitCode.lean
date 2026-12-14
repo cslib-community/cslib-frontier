@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
@@ -28,9 +29,11 @@ Concrete codes, decoding boundaries, evaluation, certificates, CircuitValue, Cir
 generic binary-arity code checking, prefix-hardwiring, and Tseitin CNF satisfiability, plus the
 restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit codes: checking
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
-modulus, a family without circuits of polynomial bit size, Laplace permanent checks, permanent
-bit-graph boundary checks, bounded existential projection in `NP`, and subexponential permanent
-verification and `NSUBEXP` closure.
+modulus, a family without circuits of polynomial bit size, Laplace self-reducibility checks
+for permanent circuits and their polynomial-time code builders, permanent bit-graph boundary checks,
+and bounded existential projection in `NP`, plus subexponential permanent verification,
+`NSUBEXP` closure, and Kabanets–Impagliazzo theorem checks.
+Also checks the `2 ^ size` formal degree bound and concrete rational `PIT` witnesses.
 -/
 
 namespace Cslib.Complexity.Tests.CircuitCode
@@ -78,10 +81,24 @@ example :
 
 /-! ### The circuit value problem -/
 
+-- Encoded words of `CircuitValueInstance` match the pre-migration sigma-tuple encoding verbatim.
+example (x : CircuitValueInstance) :
+    encCircuitValue x =
+      encProd (encCircuit 1) encBits (⟨x.arity, x.circuit⟩, List.ofFn x.input) ∧
+    encCircuitValue x =
+      encProd (encProd encUnary encCode) encBits
+        ((x.arity, x.circuit.code), List.ofFn x.input) :=
+  ⟨rfl, rfl⟩
+
 example :
-    (⟨2, andNot, ![true, false]⟩ : Σ n, Circuit signature n 1 × BitString n) ∈ CircuitValue ∧
-      (⟨2, andNot, ![false, false]⟩ : Σ n, Circuit signature n 1 × BitString n) ∉ CircuitValue :=
-  ⟨mem_CircuitValue.2 (by decide), fun h => absurd (mem_CircuitValue.1 h) (by decide)⟩
+    ({ arity := 2, circuit := andNot, input := ![true, false] } : CircuitValueInstance) ∈
+      CircuitValue ∧
+    ({ arity := 2, circuit := andNot, input := ![false, false] } : CircuitValueInstance) ∉
+      CircuitValue ∧
+    encCircuitValue { arity := 2, circuit := andNot, input := ![true, false] } ≠
+      encCircuitValue { arity := 2, circuit := andNot, input := ![false, false] } :=
+  ⟨mem_CircuitValue.2 (by decide), fun h => absurd (mem_CircuitValue.1 h) (by decide),
+    by decide⟩
 
 /-! ### Circuit satisfiability -/
 
@@ -421,6 +438,25 @@ example : (laplaceStepCircuit 0 (constant 0 1) (constant 1 5)).size = 6 := by
   rw [size_laplaceStepCircuit]
   rfl
 
+-- The base check adds four gates, and `laplaceCheck` rewrites at `0` and `k.succ`.
+example : (laplaceBaseCircuit (constant 0 1)).size = 5 ∧
+    (laplaceCheck (chain (Circuit.wiring _ id)) 0).code =
+      laplaceBaseCode 0 (constant 0 1).code ∧
+    (laplaceCheck (chain (Circuit.wiring _ id)) (0 : Fin 1).succ).size = 5 := by
+  rw [size_laplaceBaseCircuit, laplaceCheck_zero, code_laplaceBaseCircuit,
+    laplaceCheck_succ, size_laplaceStepCircuit]
+  exact ⟨rfl, rfl, rfl⟩
+
+-- The base check code agrees with `laplaceBaseCircuit.code` and is polynomial-time computable.
+example :
+    (laplaceBaseCircuit (constant 0 1)).code = laplaceBaseCode 0 (constant 0 1).code ∧
+      ComputableInPolyTime
+        (fun p : ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ) =>
+          (laplaceBaseCode p.1 p.2 : List (ArithOp ℤ × List ℕ) × List ℕ))
+        (encProd encNat encIntArithCode) encIntArithCode :=
+  ⟨code_laplaceBaseCircuit _,
+    computableInPolyTime_laplaceBaseCode (.fst _ _) (.snd _ _)⟩
+
 -- The step check code is computed from the unary dimension and the two encoded integer codes.
 example : ComputableInPolyTime
     (fun p : ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ) × (List (ArithOp ℤ × List ℕ) × List ℕ) =>
@@ -429,7 +465,68 @@ example : ComputableInPolyTime
   computableInPolyTime_laplaceStepCode (.fst _ _) ((ComputableInPolyTime.fst _ _).comp (.snd _ _))
     ((ComputableInPolyTime.snd _ _).comp (.snd _ _))
 
--- End to end: the compiled check of the correct chain evaluates to `0` modulo `7` at every point.
+-- The encoded step check code admits a uniform polynomial length bound over all raw codes.
+example : ∃ c d : ℕ, ∀ (k : ℕ) (a b : List (ArithOp ℤ × List ℕ) × List ℕ),
+    (encIntArithCode (laplaceStepCode k a b)).length ≤
+      c * (k + (encIntArithCode a).length + (encIntArithCode b).length + 1) ^ d :=
+  exists_length_encCode_laplaceStepCode_le (ArithOp.encoding encIntBin)
+
+-- `minorIndex 1 j` sends `(0, 0)` of the minor to `(1, 1)` (`j = 0`) and `(1, 0)` (`j = 1`).
+example :
+    minorIndex 1 0 (finProdFinEquiv ((0 : Fin 1), (0 : Fin 1))) =
+        finProdFinEquiv ((1 : Fin 2), (1 : Fin 2)) ∧
+      minorIndex 1 1 (finProdFinEquiv ((0 : Fin 1), (0 : Fin 1))) =
+        finProdFinEquiv ((1 : Fin 2), (0 : Fin 2)) := by
+  rw [minorIndex_finProdFinEquiv, minorIndex_finProdFinEquiv]
+  constructor <;> decide
+
+/-- A `2 × 2` permanent circuit computing `x₀₀ * x₁₁ + x₀₁ * x₁₀`. -/
+private def perm2 : Circuit (arithSignature ℤ) (2 * 2) 1 :=
+  (Circuit.oneGate (σ := arithSignature ℤ) ArithOp.add _root_.id).comp
+    (((Circuit.oneGate (σ := arithSignature ℤ) ArithOp.mul _root_.id).comp
+        ((Circuit.wiring (arithSignature ℤ) fun _ : Fin 1 => (0 : Fin 4)).append
+          (Circuit.wiring (arithSignature ℤ) fun _ : Fin 1 => (3 : Fin 4)))).append
+      ((Circuit.oneGate (σ := arithSignature ℤ) ArithOp.mul _root_.id).comp
+        ((Circuit.wiring (arithSignature ℤ) fun _ : Fin 1 => (1 : Fin 4)).append
+          (Circuit.wiring (arithSignature ℤ) fun _ : Fin 1 => (2 : Fin 4)))))
+
+private theorem polynomial_perm2 :
+    perm2.polynomial 0 = (genericMatrix ℤ 2).permanent := by
+  have hlhs : perm2.polynomial 0 =
+      MvPolynomial.X (0 : Fin 4) * MvPolynomial.X 3 + MvPolynomial.X 1 * MvPolynomial.X 2 := by
+    simp only [perm2, Circuit.polynomial, Circuit.eval_comp, Circuit.eval_append,
+      Circuit.eval_oneGate, arithInterpretationWith_add, id_eq]
+    rw [show (0 : Fin 2) = Fin.castAdd 1 (0 : Fin 1) from rfl,
+      show (1 : Fin 2) = Fin.natAdd 1 (0 : Fin 1) from rfl]
+    simp only [Fin.append_left, Fin.append_right, Circuit.eval_oneGate, Circuit.eval_wiring,
+      arithInterpretationWith_mul, id_eq]
+    rw [show (0 : Fin 2) = Fin.castAdd 1 (0 : Fin 1) from rfl,
+      show (1 : Fin 2) = Fin.natAdd 1 (0 : Fin 1) from rfl]
+    simp only [Fin.append_left, Fin.append_right, Function.comp_apply]
+  rw [hlhs, Matrix.permanent_succ_row_zero, Fin.sum_univ_two]
+  simp only [Matrix.permanent_unique, genericMatrix, Matrix.of_apply, Matrix.submatrix_apply]
+  have hd : (default : Fin 1) = 0 := rfl
+  have h0 : Fin.succAbove (0 : Fin 2) 0 = 1 := by decide
+  have h1 : Fin.succAbove (1 : Fin 2) 0 = 0 := by decide
+  rw [hd, h0, h1]
+  rfl
+
+/-- A three-step chain up to `2 × 2`: `1`, `x₀₀`, `x₀₀ * x₁₁ + x₀₁ * x₁₀`. -/
+private def chain3 : (k : Fin 3) → Circuit (arithSignature ℤ) (k * k) 1
+  | ⟨0, _⟩ => constant 0 1
+  | ⟨1, _⟩ => Circuit.wiring _ id
+  | ⟨2, _⟩ => perm2
+
+-- At `k = 1` (`2 × 2`), the step check exercises `minorIndex` wiring and two-term `sumCircuit`.
+example (k : Fin 3) :
+    (⟨k * k, laplaceCheck chain3 k⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∈ IntPIT := by
+  refine (forall_laplaceCheck_mem_IntPIT_iff _).mpr (fun k => ?_) k
+  match k with
+  | ⟨0, _⟩ => exact (polynomial_constant 0 1).trans Matrix.permanent_isEmpty.symm
+  | ⟨1, _⟩ => exact polynomial_wiring_id
+  | ⟨2, _⟩ => exact polynomial_perm2
+
+-- End to end: compiled `1 × 1` (`k = 0`) and `2 × 2` (`k = 1`) step checks vanish mod `7`.
 example (x : Fin (1 * 1) → ℤ) :
     intModularOutputs 7 (List.ofFn fun i => ((x i : ℤ) : ZMod 7).val)
       (laplaceStepCode 0 (constant 0 1).code
@@ -441,6 +538,57 @@ example (x : Fin (1 * 1) → ℤ) :
     rw [Subsingleton.elim j 0, ← Circuit.eval_polynomial, hzero, map_zero]
   rw [← code_laplaceStepCircuit, intModularOutputs_code]
   simp [hx]
+
+example (x : Fin (2 * 2) → ℤ) :
+    intModularOutputs 7 (List.ofFn fun i => ((x i : ℤ) : ZMod 7).val)
+      (laplaceStepCode 1 (Circuit.wiring (arithSignature ℤ) (id : Fin (1 * 1) → Fin (1 * 1))).code
+        perm2.code) = [0] := by
+  have hzero := (polynomial_laplaceStepCircuit_eq_zero_iff (k := 1)
+    polynomial_wiring_id perm2).mpr polynomial_perm2
+  have hx (j : Fin 1) : (laplaceStepCircuit 1
+      (Circuit.wiring (arithSignature ℤ) id) perm2).eval (arithInterpretation ℤ) x j = 0 := by
+    rw [Subsingleton.elim j 0, ← Circuit.eval_polynomial, hzero, map_zero]
+  rw [← code_laplaceStepCircuit, intModularOutputs_code]
+  simp [hx]
+
+/-! ### Formal degree bound and rational `PIT` concrete witnesses -/
+
+-- The `2 ^ size` formal total-degree bound is sharp: `3` squaring gates reach degree `8 = 2 ^ 3`.
+example : ∃ c : Circuit (arithSignature ℚ) 1 1,
+    c.size = 3 ∧ (c.polynomial 0).totalDegree = 2 ^ c.size := by
+  obtain ⟨c, hc, hs⟩ := exists_circuit_pow_two_pow (K := ℚ) 3
+  have hdeg : (c.polynomial 0).totalDegree = 8 := by
+    rw [hc]
+    simp [powTwoPowFamily, MvPolynomial.totalDegree_X_pow]
+  have hle := c.totalDegree_polynomial_le_two_pow 0
+  have hsize : c.size = 3 := by
+    have : 8 ≤ 2 ^ c.size := hdeg ▸ hle
+    have : 3 ≤ c.size := by
+      by_contra hlt
+      have : c.size ≤ 2 := by omega
+      have : 2 ^ c.size ≤ 4 := (Nat.pow_le_pow_right (by omega) this).trans (by norm_num)
+      omega
+    omega
+  exact ⟨c, hsize, by rw [hdeg, hsize]; norm_num⟩
+
+-- Concrete rational cancellation instance (with non-unit denominators) vs nonzero circuit in `PIT`.
+example :
+    let c : Circuit (arithSignature ℚ) 1 1 :=
+      (Circuit.oneGate (σ := arithSignature ℚ) .add ![0, 1]).comp
+        (Circuit.pi ![
+          (Circuit.oneGate (σ := arithSignature ℚ) .mul ![0, 1]).comp
+            (Circuit.pi ![Circuit.wiring _ fun _ => 0,
+              Circuit.oneGate (.const (1 / 3 : ℚ)) Fin.elim0]),
+          (Circuit.oneGate (σ := arithSignature ℚ) .mul ![0, 1]).comp
+            (Circuit.pi ![Circuit.wiring _ fun _ => 0,
+              Circuit.oneGate (.const (-1 / 3 : ℚ)) Fin.elim0])])
+    (⟨1, c⟩ : Σ n, Circuit (arithSignature ℚ) n 1) ∈ PIT ∧
+      (⟨1, Circuit.wiring _ id⟩ : Σ n, Circuit (arithSignature ℚ) n 1) ∉ PIT := by
+  intro c
+  refine ⟨(mem_PIT_iff_forall_eval_zero c).mpr fun x => ?_, fun h =>
+    one_ne_zero ((mem_PIT_iff_forall_eval_zero _).mp h fun _ => 1)⟩
+  simp [c, arithInterpretation, arithInterpretationWith]
+  ring
 
 /-! ### Permanent verification and bounded existential projection in `NP` -/
 
@@ -500,28 +648,34 @@ example :
   rintro ⟨u, -, hu⟩
   cases hu
 
--- External client check: `PITInP` and polynomial bit-size permanent circuits place the permanent
--- bit graph in `NP ∩ coNP` via `PWithOracle_bitGraph_zeroOnePermanent_subset`.
+-- External client check: `PITInP` (via `polyTimeReducible_IntPIT_PIT`) and polynomial bit-size
+-- permanent circuits place the permanent bit graph in `NP ∩ coNP` via
+-- `PWithOracle_bitGraph_zeroOnePermanent_subset`.
 example (hPIT : PITInP) (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits ∩ coNP encBits :=
-  PWithOracle_bitGraph_zeroOnePermanent_subset (P_subset_NP hPIT) hperm encBits
+  PWithOracle_bitGraph_zeroOnePermanent_subset
+    (polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)) hperm encBits
     (mem_PWithOracle_self _)
 
--- External client checks for both subexponential verification regimes: `PIT ∈ NSUBEXP` with
--- polynomial bit-size circuits, and `PITInP` with subexponential bit-size circuits.
+-- External client checks for both subexponential verification regimes via
+-- `polyTimeReducible_IntPIT_PIT`: `PIT ∈ NSUBEXP` with polynomial bit-size circuits, and `PITInP`
+-- with subexponential bit-size circuits.
 example (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
       (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_PIT_mem_NSUBEXP hPIT hperm,
-    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_PIT_mem_NSUBEXP hPIT hperm⟩
+  let hInt : IntPIT ∈ NSUBEXP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.polyTimeCTTReducible.mem_NSUBEXP hPIT
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm⟩
 
 example (hPIT : PITInP) (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
       (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits (P_subset_NP hPIT) hperm,
-    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits
-      (P_subset_NP hPIT) hperm⟩
+  let hInt : IntPIT ∈ NP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm⟩
 
 -- Non-vacuous check of `NSUBEXP` witness projection, image, and complement-image closure on
 -- `encBool '' {true}`: `[true]` lies in the image, while `[false]` and the non-canonical word `[]`
@@ -536,7 +690,7 @@ example :
     mem_NSUBEXP_of_NP_subexp_witness Decoder.bool (B := {p : Bool × Bool | p.1 = b})
       (P_subset_NP ⟨fun p => decide (p.1 = b),
         ComputableInPolyTime.decide_eq' (.fst _ _) (.const b), fun p => by simp⟩)
-      (fun _ _ h => h) (fun _ h => ⟨b, h⟩)
+      (fun _ _ h => h)
       fun _ _ => ⟨0, fun _ h _ => ⟨b, h, by simp⟩⟩
   refine ⟨mem_NSUBEXP_image Decoder.bool (hmem true),
     compl_image_mem_NSUBEXP Decoder.bool
@@ -545,28 +699,7 @@ example :
   · rintro ⟨b, rfl, hb⟩; cases hb
   · rintro ⟨b, -, hb⟩; cases hb
 
--- External client checks for the `IntPIT` permanent verification variants and the full
--- Kabanets–Impagliazzo theorems across `PIT ∈ NSUBEXP`, `PIT ∈ NP`, `PITInP`, and `IntPIT`.
-example (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits ∩ coNP encBits :=
-  PWithOracle_bitGraph_zeroOnePermanent_subset_of_IntPIT hPIT hperm encBits
-    (mem_PWithOracle_self _)
-
-example (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
-    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
-      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hPIT hperm,
-    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hPIT hperm⟩
-
-example (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
-    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
-      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp hPIT hperm,
-    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp hPIT hperm⟩
-
+-- External client checks for the Kabanets–Impagliazzo theorem variants.
 example (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
       ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=

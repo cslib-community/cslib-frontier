@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 import CslibFrontier.Computability.WordRAM.Realization.Backend
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Width
+import Mathlib.Tactic.FinCases
 
 /-!
 # Width-Uniform Realization Contracts and `Memory.Prog` Bridge for `CostedIR`
@@ -29,16 +30,18 @@ invariant (`ValMapValid`) aligning compiled map representations with `MapAVL.Val
 
 - `ListMapValid`, `ValMapValid`: structural `MapAVL.Valid` / `MapAVL.Rep` invariant lifted across
   represented `CostedIR` values, vacuous on `Ty.mapFree` types and preserved by `PrefixFrame`.
-- `UniformOpsRealization`, `UniformOpsRealization.empty`, `UniformOpsRealization.rename`:
-  width-uniform atomic-operation realizations sharing one fixed `Code .standard r` across all word
-  widths.
-- `MapOpsRealization`, `MapOpsRealization.empty`, `MapOpsRealization.rename`: width-uniform
-  Word-RAM realization contract for persistent map lookup (`mGet`) and update (`mSet`) modulo
-  `SemEquiv` and preserving `ValMapValid`.
+- `UniformOpsRealization`, `UniformOpsRealization.empty`, `UniformOpsRealization.rename`,
+  `UniformOpsRealization.CodeSizeBounded`: width-uniform atomic-operation realizations sharing one
+  fixed `Code .standard r` across all word widths, with explicit per-operation assembled code-size
+  bounds.
+- `MapOpsRealization`, `MapOpsRealization.empty`, `MapOpsRealization.rename`,
+  `MapOpsRealization.CodeSizeBounded`: width-uniform Word-RAM realization contract for persistent
+  map lookup (`mGet`) and update (`mSet`) modulo `SemEquiv` and preserving `ValMapValid`, with
+  explicit assembled code-size bounds.
 
 ## Main results
 
-- `fits_of_bitLength_le`: `RAM.bitLength n ≤ w → Fits w n`.
+- `ValKeysDistinct.of_mapFree`: map-free types automatically satisfy `ValKeysDistinct`.
 - `ListMapValid.of_forall`, `ListMapValid.frame`, `ValMapValid.of_mapFree`, `ValMapValid.frame`,
   `ValMapValid.mEmpty`, `ValMapValid.allocWords_some`, `ValMapValid.allocWords_pair`,
   `ValMapValid.allocSum_inl`, `ValMapValid.allocSum_inr`, `ValMapValid.allocCons`: frame
@@ -57,11 +60,28 @@ namespace Cslib.Computability.CostedIR
 
 open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
-/-! ## 1. Bit-Width Conversion -/
+/-! ## 1. Map-Free Precondition (`ValKeysDistinct.of_mapFree`) -/
 
-/-- Any natural number whose `RAM.bitLength` fits within `w` bits satisfies `Fits w`. -/
-theorem fits_of_bitLength_le {w n : ℕ} (h : RAM.bitLength n ≤ w) : Fits w n :=
-  (RAM.bitLength_le_iff (by have := RAM.one_le_bitLength n; omega)).1 h
+/-- Every value of a map-free type automatically satisfies `ValKeysDistinct`. -/
+theorem ValKeysDistinct.of_mapFree {B : Type} {S : SortInterp B} :
+    ∀ {t : Ty B}, t.mapFree = true → ∀ (x : t.denote S), ValKeysDistinct t x
+  | .base _, _, _ | .unit, _, _ | .bool, _, _ | .nat, _, _ | .opt _, _, none => trivial
+  | .opt t, hmf, some a => by
+    simp only [Ty.mapFree] at hmf
+    exact ValKeysDistinct.of_mapFree hmf a
+  | .prod t u, hmf, (a, b) => by
+    simp only [Ty.mapFree, Bool.and_eq_true] at hmf
+    exact ⟨ValKeysDistinct.of_mapFree hmf.1 a, ValKeysDistinct.of_mapFree hmf.2 b⟩
+  | .sum t u, hmf, .inl a => by
+    simp only [Ty.mapFree, Bool.and_eq_true] at hmf
+    exact ValKeysDistinct.of_mapFree hmf.1 a
+  | .sum t u, hmf, .inr b => by
+    simp only [Ty.mapFree, Bool.and_eq_true] at hmf
+    exact ValKeysDistinct.of_mapFree hmf.2 b
+  | .list t, hmf, xs => by
+    simp only [Ty.mapFree] at hmf
+    exact fun x _ => ValKeysDistinct.of_mapFree hmf x
+  | .map _ _ _, hmf, _ => by simp [Ty.mapFree] at hmf
 
 /-! ## 2. Structural AVL Map-Validity Invariant (`ListMapValid`, `ValMapValid`) -/
 
@@ -396,7 +416,7 @@ structure UniformOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     1 ≤ x.regs hpReg →
     x.regs oneReg = 1 →
     (O.dom o).Fits S W a →
-    W + O.cost o ≤ w →
+    W + O.widthDelta o ≤ w →
     ValRep (BRep w) (x.regs hpReg) x.mem (O.dom o) a (x.regs argReg) →
     Fits w (x.regs hpReg + spaceFactor * (O.cost o + 1)) →
     ∃ y,
@@ -448,6 +468,21 @@ structure UniformOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     · simpa only [Data.extend_regs_of_eq hf y x R.hpReg (f R.hpReg) rfl,
         Data.extend_regs_of_eq hf y x R.resReg (f R.resReg) rfl, Data.extend_mem] using hres
 
+/-- Explicit assembled code-size cap `(R.code o).size ≤ cap o` for stating uniform program-size
+bounds across parameterized families or infinite operation signatures. -/
+@[expose] def UniformOpsRealization.CodeSizeBounded {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {BRep : ∀ w, BaseRepr S w} {r : ℕ}
+    (R : UniformOpsRealization OI BRep r) (cap : O.Op → ℕ) : Prop :=
+  ∀ o, (R.code o).size ≤ cap o
+
+/-- Register renaming preserves `UniformOpsRealization.CodeSizeBounded` exactly. -/
+theorem UniformOpsRealization.CodeSizeBounded.rename_iff {B : Type} {S : SortInterp B}
+    {O : OpSig B} {OI : OpsInterp S O} {BRep : ∀ w, BaseRepr S w} {r r' : ℕ}
+    (R : UniformOpsRealization OI BRep r) (f : Fin r → Fin r') (hf : f.Injective)
+    (cap : O.Op → ℕ) :
+    (R.rename f hf).CodeSizeBounded cap ↔ R.CodeSizeBounded cap := by
+  simp only [UniformOpsRealization.CodeSizeBounded, UniformOpsRealization.rename, Code.size_rename]
+
 /-- Lift a finite family of `WordRAM.Realization.Realizes .standard` certificates (for example,
 `Memory.Prog` operations certified with `by realize`) into a width-uniform
 `CostedIR.UniformOpsRealization` over one shared register file, reusing
@@ -466,7 +501,7 @@ theorem UniformOpsRealization.ofRealizes {B : Type} {S : SortInterp B} {O : OpSi
       Memory.WellFormed w s →
       1 ≤ s.frontier →
       (O.dom o).Fits S W a →
-      W + O.cost o ≤ w →
+      W + O.widthDelta o ≤ w →
       ValRep (BRep w) s.frontier s.mem (O.dom o) a ptr →
       Fits w (s.frontier + spaceFactor * (O.cost o + 1)) →
       safe o w ptr s ∧
@@ -554,7 +589,7 @@ theorem UniformOpsRealization.ofRealizesExact {B : Type} {S : SortInterp B} {O :
       Memory.WellFormed w s →
       1 ≤ s.frontier →
       (O.dom o).Fits S W a →
-      W + O.cost o ≤ w →
+      W + O.widthDelta o ≤ w →
       ValRep (BRep w) s.frontier s.mem (O.dom o) a ptr →
       Fits w (s.frontier + spaceFactor * (O.cost o + 1)) →
       safe o w ptr s ∧
@@ -622,7 +657,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     x.Bounded w → 1 ≤ x.regs hpReg → x.regs zeroReg = 0 → x.regs oneReg = 1 →
     WellFormedVal OI keyOrd (.map cap k v) l →
     (Ty.map cap k v).Fits S W l → k.Fits S W key →
-    W + mapGetOverhead cap ord.eqE.cost ord.ltE.cost ≤ w →
+    max (ord.eqE.staticWidth W) (ord.ltE.staticWidth W) ≤ w →
     ValRep (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValMapValid OI keyOrd (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValRep (BRep w) (x.regs hpReg) x.mem k key (x.regs keyReg) →
@@ -634,7 +669,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * mapGetOverhead cap ord.eqE.cost ord.ltE.cost ∧
       WellFormedVal OI keyOrd (.opt v) res ∧
       SemEquiv OI keyOrd (.opt v) res (mapLookup OI ord.eqE (l.take cap) key) ∧
-      (Ty.opt v).Fits S (W + mapGetOverhead cap ord.eqE.cost ord.ltE.cost) res ∧
+      (Ty.opt v).Fits S W res ∧
       ValRep (BRep w) (y.regs hpReg) y.mem (.opt v) res (y.regs resReg)
   /-- Update execution certificate up to `SemEquiv`, preserving `ValMapValid`. -/
   set_exec : ∀ (w cap : ℕ) (k v : Ty B) (ord : MapKeyOrd O k) (h : keyOrd k = some ord)
@@ -644,7 +679,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     x.Bounded w → 1 ≤ x.regs hpReg → x.regs zeroReg = 0 → x.regs oneReg = 1 →
     WellFormedVal OI keyOrd (.map cap k v) l →
     (Ty.map cap k v).Fits S W l → k.Fits S W key → v.Fits S W val →
-    W + mapSetOverhead cap ord.eqE.cost ord.ltE.cost ≤ w →
+    max (max (ord.eqE.staticWidth W) (ord.ltE.staticWidth W)) (RAM.bitLength cap) ≤ w →
     ValRep (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValMapValid OI keyOrd (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValRep (BRep w) (x.regs hpReg) x.mem k key (x.regs keyReg) →
@@ -657,7 +692,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * mapSetOverhead cap ord.eqE.cost ord.ltE.cost ∧
       WellFormedVal OI keyOrd (.map cap k v) res ∧
       SemEquiv OI keyOrd (.map cap k v) res (mSetVal OI cap ord.eqE l key val) ∧
-      (Ty.map cap k v).Fits S (W + mapSetOverhead cap ord.eqE.cost ord.ltE.cost) res ∧
+      (Ty.map cap k v).Fits S (max W (RAM.bitLength cap)) res ∧
       ValRep (BRep w) (y.regs hpReg) y.mem (.map cap k v) res (y.regs resReg) ∧
       ValMapValid OI keyOrd (BRep w) (y.regs hpReg) y.mem (.map cap k v) res (y.regs resReg)
 
@@ -730,5 +765,23 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
         Data.extend_regs_of_eq hf y x M.resReg (f M.resReg) rfl, Data.extend_mem] using hrepR
     · simpa only [Data.extend_regs_of_eq hf y x M.hpReg (f M.hpReg) rfl,
         Data.extend_regs_of_eq hf y x M.resReg (f M.resReg) rfl, Data.extend_mem] using hvalR
+
+/-- Explicit assembled code-size caps on persistent map lookup and update routines inside a
+`MapOpsRealization` (constant across capacities and registered key types). -/
+@[expose] def MapOpsRealization.CodeSizeBounded {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {BRep : ∀ w, BaseRepr S w}
+    {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} {r : ℕ}
+    (M : MapOpsRealization OI BRep keyOrd r) (getCap setCap : ℕ) : Prop :=
+  (∀ cap k v ord h, (M.getCode cap k v ord h).size ≤ getCap) ∧
+  (∀ cap k v ord h, (M.setCode cap k v ord h).size ≤ setCap)
+
+/-- Register renaming preserves `MapOpsRealization.CodeSizeBounded` exactly. -/
+theorem MapOpsRealization.CodeSizeBounded.rename_iff {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {BRep : ∀ w, BaseRepr S w}
+    {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} {r r' : ℕ}
+    (M : MapOpsRealization OI BRep keyOrd r) (f : Fin r → Fin r') (hf : f.Injective)
+    (getCap setCap : ℕ) :
+    (M.rename f hf).CodeSizeBounded getCap setCap ↔ M.CodeSizeBounded getCap setCap := by
+  simp only [MapOpsRealization.CodeSizeBounded, MapOpsRealization.rename, Code.size_rename]
 
 end Cslib.Computability.CostedIR

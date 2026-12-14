@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 
 /-! # The Kabanets–Impagliazzo derandomization-to-circuit-lower-bounds theorem -/
 
+open Cslib.Circuits.Arithmetic in
 register_result "kabanets-impagliazzo" where
   title := "Kabanets–Impagliazzo: PIT derandomization implies NEXP ⊄ P/poly or permanent \
     circuit lower bounds"
@@ -21,28 +22,23 @@ register_result "kabanets-impagliazzo" where
     { paper := AroraBarak09, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP,
-    Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_PIT_mem_NSUBEXP,
-    Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_IntPIT_mem_NP,
-    Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_PIT_mem_NP,
-    Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_IntPIT_mem_P,
-    Cslib.Circuits.Arithmetic.kabanets_impagliazzo_of_PITInP
+    kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP,
+    kabanets_impagliazzo_of_PIT_mem_NSUBEXP,
+    kabanets_impagliazzo_of_IntPIT_mem_NP,
+    kabanets_impagliazzo_of_PIT_mem_NP,
+    kabanets_impagliazzo_of_IntPIT_mem_P,
+    kabanets_impagliazzo_of_PITInP
   ]
   corollaries := [
-    Cslib.Circuits.Arithmetic.exists_NEXP_notMem_PPoly_of_bitGraph_mem_NP_inter_coNP,
-    Cslib.Circuits.Arithmetic.exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP,
-    Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NP_of_IntPIT,
-    Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_coNP_of_IntPIT,
-    Cslib.Circuits.Arithmetic.PWithOracle_bitGraph_zeroOnePermanent_subset_of_IntPIT,
-    Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP,
-    Cslib.Circuits.Arithmetic.compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP,
-    Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp,
-    Cslib.Circuits.Arithmetic.compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp,
-    Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NP,
-    Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_coNP,
-    Cslib.Circuits.Arithmetic.PWithOracle_bitGraph_zeroOnePermanent_subset,
-    Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NSUBEXP_of_PIT_mem_NSUBEXP,
-    Cslib.Circuits.Arithmetic.compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_PIT_mem_NSUBEXP
+    exists_NEXP_notMem_PPoly_of_bitGraph_mem_NP_inter_coNP,
+    exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP,
+    bitGraph_zeroOnePermanent_mem_NP,
+    bitGraph_zeroOnePermanent_mem_coNP,
+    PWithOracle_bitGraph_zeroOnePermanent_subset,
+    bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP,
+    bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits
   ]
   scope := "Combines NEXP ⊆ P/poly ⇒ NEXP = MA ⊆ PH ⊆ P^{bitGraph ZeroOnePermanent} with \
     oracle lowness (P^{NP ∩ coNP} ⊆ NP and P^{NSUBEXP ∩ coNSUBEXP} ⊆ NSUBEXP), NEXP ⊄ NSUBEXP, \

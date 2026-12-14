@@ -159,8 +159,8 @@ theorem kabanets_impagliazzo_of_IntPIT_mem_NP
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits := by
   by_cases hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits
   · exact Or.inl (exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP
-      (bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp hPIT hperm)
-      (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_hasSubexp hPIT hperm))
+      (bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hPIT hperm)
+      (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hPIT hperm))
   · exact Or.inr hperm
 
 /-- **Kabanets–Impagliazzo theorem (`PIT ∈ NP` regime)** [KabanetsImpagliazzo2004],
