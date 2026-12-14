@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.Nonuniform.Concrete
 import CslibFrontier.Crypto.Computational.Nonuniform.ZeroKnowledge
 import CslibFrontier.Crypto.Computational.ZeroKnowledge.AuxClock
 import CslibFrontier.Crypto.Computational.GeneratorXor
@@ -498,5 +499,182 @@ example {α : Type} {enc : α ↪ List Bool} {f : List Bool → List Bool} (hf :
       (∀ a w, zk.isWitness a w = true ↔ R.IsWitness a w) ∧ zk.AuxiliaryInputZeroKnowledge :=
   let ⟨zk, hw, _, hzk⟩ := hf.exists_zkProof_of_npRelation R
   ⟨zk.mono one_third_pow_succ_le, hw, hzk⟩
+
+/-! Concrete finite-control bounds, `< 1` regime criteria, recovery, and separations
+(`Nonuniform/Concrete.lean`). -/
+
+section ConcreteNonuniform
+
+open Cslib.Crypto Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+example {γ β : Type} (encAdvice : γ ↪ List Bool) (output : β ↪ List Bool)
+    (n tapes : ℕ) (profile : ℕ → ℕ) (program : (ℕ × γ) × List Bool → ProbComp β) :
+    ¬ WithinAdviceControlWith encAdvice output n ⟨tapes, 0, profile⟩ program :=
+  not_withinAdviceControlWith_zero_states
+
+example {X Y : ℕ → PMF (List Bool)} {ε₁ ε₂ : ℕ → ℕ → ControlProfile → ℝ≥0}
+    (hXY : NonuniformlyIndistinguishableWithin X Y ε₁)
+    (hYZ : NonuniformlyIndistinguishableWithin Y X ε₂)
+    (hneg : ∀ aLen : ℕ → ℕ, PolynomiallyBounded aLen →
+      ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+        Negligible (fun n => ε₁ n (aLen n) B + ε₂ n (aLen n) B)) :
+    NonuniformlyIndistinguishable X X :=
+  nonuniformlyIndistinguishable_of_within (hXY.trans hYZ) hneg
+
+example {X Y : ℕ → PMF (List Bool)} {auxLen : ℕ → ℕ}
+    {ε : ℕ → StageControlBudget → ℝ≥0}
+    (h : Game.IndistinguishableWithin
+      (fun (D : ℕ → List Bool → ProbComp Bool) n => distinguishingGame (X n) (D n))
+      (fun (D : ℕ → List Bool → ProbComp Bool) n => distinguishingGame (Y n) (D n))
+      (Game.WithinControlTimeUpTo encBool auxLen) ε) :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      IndistinguishableWithAdviceWithin (fun _ => []) X Y
+        (fun n B => ε n (nilAdviceStageBudget t₀ s₀ c₀ d₀ B auxLen n)) :=
+  indistinguishableWithAdviceWithin_nil_of_withinControlTimeUpTo h
+
+example {X Y : ℕ → PMF (List Bool)} {ε : ℕ → ControlProfile → ℝ≥0}
+    (h : IndistinguishableWithAdviceWithin (fun _ => []) X Y ε)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible (fun n => ε n B)) :
+    ComputationallyIndistinguishable X Y :=
+  indistinguishable_of_withinAdviceControl_nil h hneg
+
+example {X Y : ℕ → PMF (List Bool)} {ε : ℕ → ℕ → ControlProfile → ℝ≥0}
+    (h : NonuniformlyIndistinguishableWithin X Y ε)
+    {param : ℕ → List Bool} {pLen : ℕ → ℕ} (hp : ∀ n, (param n).length ≤ pLen n)
+    {f : ℕ → List Bool → List Bool → List Bool}
+    (hf : ComputableInPolyTime (fun (k, p, word) => f k p word)
+      (encProd encUnary (encProd encBits encBits)) encBits) :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      NonuniformlyIndistinguishableWithin
+        (fun n => (X n).map (f n (param n))) (fun n => (Y n).map (f n (param n)))
+        (fun n aLen B => ε n (2 * pLen n + 1 + aLen) (prepControlProfile t₀ s₀ c₀ d₀ B)) :=
+  nonuniformlyIndistinguishableWithin_map_param h hp hf
+
+example {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (h : InversionHardWithAdviceWithin f (fun _ => []) ε)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible (fun n => ε n B)) :
+    OneWay f :=
+  oneWay_of_inversionHardWithAdviceWithin_nil hf h hneg
+
+example : nonuniformHybError 4 (1 / 4) (1 / 10) < 1 :=
+  nonuniformHybError_lt_one (by norm_num) (by norm_num)
+
+example {Index : Type} {encIndex : Index ↪ List Bool} {F : FunctionFamily Index}
+    {outLen : ℕ → ℕ} {δ : ℕ → ℝ≥0} {err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
+    (h : F.NonuniformRandomToRandomWithin encIndex outLen δ err) :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      Game.IndistinguishableWithin
+        (fun A n => ProbComp.eval (F.randomToRandomRealGame outLen A n))
+        (fun A n => ProbComp.eval (FunctionFamily.randomToRandomIdealGame outLen A n))
+        (TwoStageControlWithin Turing.MultiTapeTM.encUnit encIndex encBits encBool encBits)
+        (FunctionFamily.randomToRandomConcreteError δ err t₀ s₀ c₀ d₀) :=
+  FunctionFamily.twoStage_randomToRandom_word_succWithin h
+
+example {δ : ℕ → ℝ≥0} {err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
+    {t₀ s₀ c₀ d₀ : ℕ} {budget : TwoStageControlBudget}
+    (hδ : δ 2 < 1 / 3)
+    (herr : err 2 (FunctionFamily.twoStageChooseLenBound budget.choose)
+      (FunctionFamily.twoStageChooseLenBound budget.choose)
+      (FunctionFamily.polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess) < 1 / 3) :
+    FunctionFamily.randomToRandomConcreteError δ err t₀ s₀ c₀ d₀ 2 budget < 1 :=
+  FunctionFamily.randomToRandomConcreteError_lt_one hδ herr le_rfl
+
+example {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    {ε : ℕ → ℕ → ControlProfile → ℝ≥0}
+    (hwithin : NonuniformPRGWithin generator length ε) :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      AdvicePRGWithin encBits generator length
+        (fun n aLen wLen zLen B =>
+          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepControlProfile t₀ s₀ c₀ d₀ B)) :=
+  advicePRGWithin_encBits_of_nonuniformPRGWithin hwithin
+
+example {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    {err : ℕ → ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
+    (hG : PseudorandomGenerator generator length)
+    (hstretch : ∀ m, 3 * m + 1 ≤ length m)
+    (hAdv : AdvicePRGWithin Complexity.encCNF generator length err)
+    (hneg : ∀ aLen wLen zLen : ℕ → ℕ,
+      PolynomiallyBounded aLen → PolynomiallyBounded wLen → PolynomiallyBounded zLen →
+      ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+        Negligible (fun n => err n (aLen n) (wLen n) (zLen n) B)) :
+    (hG.zkProofThreeSAT hstretch).NegligibleSoundness ∧
+      (hG.zkProofThreeSAT hstretch).AuxiliaryInputZeroKnowledge :=
+  auxiliaryInputZK_zkProofThreeSAT_of_advicePRGWithin hG hstretch hAdv hneg
+
+example : ((1 / 3 : ℝ≥0) ^ (0 + 1)) < 1 := zkAmplifiedSoundness_lt_one 0
+
+example : (1 / 3 : ℝ≥0) ^ 2 ≤ (1 / 9 : ℝ≥0) :=
+  zkAmplifiedSoundness_le_of_mul (by norm_num)
+
+example (n : ℕ) :
+    Game.advantage
+      (distinguishingGame (PMF.pure [true, false])
+        fun w => fixedHeadDistinguisher ((n, []), w))
+      (distinguishingGame (BitString.uniformList 2)
+        fun w => fixedHeadDistinguisher ((n, []), w)) = 1 / 2 :=
+  advantage_fixedHeadDistinguisher_pure_uniformList [true, false] [] (by decide)
+
+example (n : ℕ) :
+    Game.advantage
+      (distinguishingGame (PMF.pure [true, false])
+        fun w => adviceEqDistinguisher ((n, [true, false]), w))
+      (distinguishingGame (BitString.uniformList 2)
+        fun w => adviceEqDistinguisher ((n, [true, false]), w)) = 3 / 4 := by
+  have h1 := advantage_adviceEqDistinguisher_pure_uniformList [true, false] n
+  rw [show ([true, false] : List Bool).length = 2 by rfl] at h1
+  exact h1.trans (by
+    rw [← NNReal.coe_inj, NNReal.coe_sub
+      (inv_le_one_of_one_le₀ (by exact_mod_cast Nat.one_le_two_pow))]
+    norm_num)
+
+example (n : ℕ) :
+    Game.advantage
+      (distinguishingGame (PMF.pure [true, false, true])
+        fun w => adviceEqDistinguisher ((n, [true, false, true]), w))
+      (distinguishingGame (BitString.uniformList 3)
+        fun w => adviceEqDistinguisher ((n, [true, false, true]), w)) = 7 / 8 := by
+  have h1 := advantage_adviceEqDistinguisher_pure_uniformList [true, false, true] n
+  rw [show ([true, false, true] : List Bool).length = 3 by rfl] at h1
+  exact h1.trans (by
+    rw [← NNReal.coe_inj, NNReal.coe_sub
+      (inv_le_one_of_one_le₀ (by exact_mod_cast Nat.one_le_two_pow))]
+    norm_num)
+
+example (outLen : ℕ → ℕ) :
+    (xorFamily outLen).NonuniformRandomToRandomWithin encBits outLen 0 (fun _ _ _ _ => 0) :=
+  xorFamily_nonuniformRandomToRandomWithin outLen
+
+example (outLen : ℕ → ℕ) (n : ℕ) (adv : List Bool)
+    (test : (ℕ × List Bool) × List Bool → ProbComp Bool) :
+    Game.advantage
+      (distinguishingGame
+        (ProbComp.eval (BitString.sampleList (outLen n) >>=
+          (flagBadMemberFamily outLen).apply n []))
+        fun y => test ((n, adv), y))
+      (distinguishingGame (BitString.uniformList (outLen n))
+        fun y => test ((n, adv), y)) = 0 :=
+  flagBadMemberFamily_nil_advantage_eq_zero outLen n adv test
+
+example (outLen : ℕ → ℕ) (hm : 1 ≤ outLen 0) :
+    ¬ (flagBadMemberFamily outLen).NonuniformRandomToRandomWithin encBits outLen 0
+      (fun _ _ _ _ => 0) := by
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_fixedHeadDistinguisher
+  exact not_nonuniformRandomToRandomWithin_flagBadMember outLen
+    ⟨0, 1, 0, B, hm, le_rfl, hB 0, by norm_num⟩
+
+example {α : Type} (enc : α ↪ List Bool) (a : α) :
+    ¬ AdvicePRGWithin enc (false :: ·) (· + 1) (fun _ _ _ _ _ => 0) := by
+  obtain ⟨B, _, hB⟩ := exists_withinControlProfile_gmwHeadDistinguisher enc
+  exact not_advicePRGWithin_cons_false enc a ⟨0, (enc a).length, 0, 0, B, le_rfl, hB 0, by norm_num⟩
+
+example : ¬ NonuniformPRGWithin (false :: ·) (· + 1) (fun _ _ _ => 0) := by
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_fixedHeadDistinguisher
+  exact not_nonuniformPRGWithin_cons_false ⟨0, 0, B, hB 0, by norm_num⟩
+
+end ConcreteNonuniform
 
 end CslibFrontierTests.Crypto.Nonuniform
