@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -535,6 +534,50 @@ private theorem not_computationallyIndistinguishable_of_one_sub_div_two_pow
     _root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w)) → Game :=
   fun A => PMF.pure (decide (A.toCols₂ = H * gadgetMatrix w))
 
+private theorem genTrapRightBlockDist_ideal_le (n mbar w : ℕ)
+    (H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
+    Game.succProbability
+        ((ProbComp.eval (genTrapIdeal n mbar w H)).bind (genTrapRightBlockDist n mbar w H)) ≤
+      ((2 : ℝ≥0) ^ (w * (n * (n * w))))⁻¹ := by
+  have hidealEq :
+      ((ProbComp.eval (genTrapIdeal n mbar w H)).bind (genTrapRightBlockDist n mbar w H)) =
+        (PMF.uniformOfFintype
+            (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
+              _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
+          (fun pair =>
+            genTrapRightBlockDist n mbar w H (fromColsEquiv n mbar w pair)) := by
+    rw [eval_genTrapIdeal_eq_uniform]
+    relabel_uniform ← (fromColsEquiv n mbar w)
+  have hsub :
+      ((PMF.uniformOfFintype
+          (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
+            _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
+        fun pair =>
+          genTrapRightBlockDist n mbar w H (fromColsEquiv n mbar w pair)) =
+        (PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
+          fun B => PMF.pure (decide (B = H * gadgetMatrix w)) := by
+    rw [← PMF.uniformOfFintype_prod_map_snd
+        (α := _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+        (β := _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))),
+      PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun pair => ?_)
+    simp only [Function.comp_def, genTrapRightBlockDist, fromColsEquiv, Equiv.coe_fn_mk]
+    congr 2
+  rw [← ENNReal.coe_le_coe, hidealEq, hsub, coe_succProbability_bind_decide_eq_toOuterMeasure]
+  have hcard :
+      Fintype.card (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) =
+        2 ^ (w * (n * (n * w))) := by
+    change Fintype.card (Fin n → Fin n × Fin w → ZMod (2 ^ w)) = _
+    simp only [Fintype.card_fun, Fintype.card_prod, Fintype.card_fin, ZMod.card]
+    rw [← pow_mul, ← pow_mul]
+    ring
+  have hfilt : (Finset.univ.filter (· ∈ {B : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))
+      | decide (B = H * gadgetMatrix w) = true})).card = 1 := by
+    rw [show (Finset.univ.filter _) = {H * gadgetMatrix w} by ext B; simp, Finset.card_singleton]
+  rw [PMF.toOuterMeasure_uniformOfFintype, hcard, hfilt, Nat.cast_one, one_mul]
+  push_cast
+  exact le_rfl
+
 /-- Exact `1 - 2 ^ (-(w * (n * (n * w))))` advantage lower bound for `genTrapRightBlockDist`
 whenever `η = 0` or `mbar = 0`. -/
 theorem one_sub_le_advantage_genTrapRightBlockDist {n mbar w η : ℕ}
@@ -563,54 +606,7 @@ theorem one_sub_le_advantage_genTrapRightBlockDist {n mbar w η : ℕ}
       simp [genTrapRightBlockDist, taggedMatrix, taggedRightBlock, hmul]
     rw [hpmf, Game.succProbability]
     simp
-  have hideal :
-      Game.succProbability
-          ((ProbComp.eval (genTrapIdeal n mbar w H)).bind (genTrapRightBlockDist n mbar w H)) ≤
-        ((2 : ℝ≥0) ^ (w * (n * (n * w))))⁻¹ := by
-    have hidealEq :
-        ((ProbComp.eval (genTrapIdeal n mbar w H)).bind (genTrapRightBlockDist n mbar w H)) =
-          (PMF.uniformOfFintype
-              (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-                _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
-            (fun pair =>
-              genTrapRightBlockDist n mbar w H (fromColsEquiv n mbar w pair)) := by
-      rw [eval_genTrapIdeal_eq_uniform]
-      relabel_uniform ← (fromColsEquiv n mbar w)
-    have hsub :
-        ((PMF.uniformOfFintype
-            (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-              _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
-          fun pair =>
-            genTrapRightBlockDist n mbar w H (fromColsEquiv n mbar w pair)) =
-          (PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
-            fun B => PMF.pure (decide (B = H * gadgetMatrix w)) := by
-      rw [← PMF.uniformOfFintype_prod_map_snd
-          (α := _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
-          (β := _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))),
-        PMF.bind_map]
-      refine congrArg (PMF.bind _) (funext fun pair => ?_)
-      simp only [Function.comp_def, genTrapRightBlockDist, fromColsEquiv, Equiv.coe_fn_mk]
-      congr 2
-    rw [← ENNReal.coe_le_coe, hidealEq, hsub, coe_succProbability_bind_decide_eq_toOuterMeasure]
-    have hcard :
-        Fintype.card (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) =
-          2 ^ (w * (n * (n * w))) := by
-      change Fintype.card (Fin n → Fin n × Fin w → ZMod (2 ^ w)) = _
-      simp only [Fintype.card_fun, Fintype.card_prod, Fintype.card_fin, ZMod.card]
-      rw [← pow_mul, ← pow_mul]
-      ring
-    rw [PMF.toOuterMeasure_uniformOfFintype, hcard]
-    have hfilt : (Finset.univ.filter (· ∈ {B : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))
-        | decide (B = H * gadgetMatrix w) = true})).card = 1 := by
-      have h : (Finset.univ.filter (· ∈ {B : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))
-          | decide (B = H * gadgetMatrix w) = true})) = {H * gadgetMatrix w} := by
-        ext B
-        simp
-      rw [h, Finset.card_singleton]
-    rw [hfilt, Nat.cast_one, one_mul]
-    push_cast
-    exact le_rfl
-  exact Game.tsub_le_advantage_of_le hreal.ge hideal
+  exact Game.tsub_le_advantage_of_le hreal.ge (genTrapRightBlockDist_ideal_le n mbar w H)
 
 /-- Any unbounded `Game.IndistinguishableWithin` claim comparing `genTrap` and `genTrapIdeal`
 below `1 - 2 ^ (-(w κ * (n κ * (n κ * w κ))))` is refuted when `η κ = 0 ∨ mbar κ = 0`. -/
@@ -649,6 +645,53 @@ theorem isPPT_genTrapTagOneWordDist {n mbar w : ℕ → ℕ}
       (by fun_prop) (by fun_prop)
   realize_ppt [genTrapTagOneWordDist]
 
+private theorem zmod_eq_nat_iff_lt {m : ℕ} [NeZero m] {u k : ℕ} (hu : u < m) :
+    (u : ZMod m) = (k : ZMod m) ↔ u = k % m :=
+  ⟨fun h => by simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hu] using congrArg ZMod.val h,
+   fun h => by rw [h, ZMod.natCast_mod]⟩
+
+private theorem genTrapTagOneWordDist_uniform_le {n mbar w : ℕ → ℕ} (κ : ℕ)
+    (hn0 : 0 < n κ) (hw0 : 0 < w κ) [Fact (1 < 2 ^ w κ)] :
+    Game.succProbability
+        (distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
+          (genTrapTagOneWordDist n mbar w κ)) ≤
+      ((2 : ℝ≥0) ^ w κ)⁻¹ := by
+  rw [← ENNReal.coe_le_coe, distinguishingGame_eq_bind]
+  change ((Game.succProbability
+      ((BitString.uniformList _).bind fun word =>
+        ProbComp.eval (genTrapTagOneWordDist n mbar w κ word)) : ℝ≥0) : ℝ≥0∞) ≤ _
+  rw [← map_toBinary_matrix_uniform, PMF.bind_map]
+  simp only [Function.comp_def, genTrapTagOneWordDist, ProbComp.eval_pure,
+    coe_succProbability_bind_decide_eq_toOuterMeasure]
+  let i0 : Fin (n κ) := ⟨0, hn0⟩
+  let j0 : Fin (mbar κ + n κ * w κ) := ⟨mbar κ, Nat.lt_add_of_pos_right (Nat.mul_pos hn0 hw0)⟩
+  have hm : (PMF.uniformOfFintype _).map (fun M : _root_.Matrix (Fin (n κ))
+      (Fin (mbar κ + n κ * w κ)) (ZMod (2 ^ w κ)) => M i0 j0) =
+      PMF.uniformOfFintype (ZMod (2 ^ w κ)) := by
+    change PMF.map ((fun r : Fin (mbar κ + n κ * w κ) → ZMod (2 ^ w κ) => r j0) ∘
+      (fun f : Fin (n κ) → Fin (mbar κ + n κ * w κ) → ZMod (2 ^ w κ) => f i0))
+      (PMF.uniformOfFintype (Fin (n κ) → _)) = _
+    rw [← PMF.map_comp, PMF.uniformOfFintype_pi_map_eval (ι := Fin (n κ)) i0,
+      PMF.uniformOfFintype_pi_map_eval (ι := Fin (mbar κ + n κ * w κ)) j0]
+  have hpre :
+      {M : _root_.Matrix (Fin (n κ)) (Fin (mbar κ + n κ * w κ)) (ZMod (2 ^ w κ)) |
+          decide (Cslib.Matrix.binaryEntry (mbar κ + n κ * w κ) (w κ)
+            (Cslib.Matrix.toBinary M) 0 (mbar κ) == 1) = true} =
+        (fun M => M i0 j0) ⁻¹' {(1 : ZMod (2 ^ w κ))} := by
+    ext M
+    have hbin := Cslib.Matrix.binaryEntry_toBinary M i0 j0
+    have h := (zmod_eq_nat_iff_lt (m := 2 ^ w κ) (k := 1) (Cslib.Matrix.binaryEntry_lt
+      (mbar κ + n κ * w κ) (w κ) (Cslib.Matrix.toBinary M) 0 (mbar κ))).symm
+    simp only [Nat.mod_eq_of_lt (Fact.out : 1 < 2 ^ w κ), Nat.cast_one] at h
+    simp only [Set.mem_ofPred_eq, decide_eq_true_eq, beq_iff_eq, Set.mem_preimage,
+      Set.mem_singleton_iff, i0, j0] at hbin ⊢
+    rw [h, hbin]
+  rw [hpre, ← PMF.toOuterMeasure_map_apply, hm, PMF.toOuterMeasure_uniformOfFintype, ZMod.card]
+  simp only [Set.mem_singleton_iff, Finset.filter_eq', Finset.mem_univ, ↓reduceIte,
+    Finset.card_singleton, Nat.cast_one, one_mul]
+  push_cast
+  exact le_rfl
+
 /-- Exact `1 - (2 ^ w κ)⁻¹` distinguishing advantage lower bound for `genTrapTagOneWordDist`
 against `genTrap (n κ) (mbar κ) (w κ) (η κ) 1` when `η κ = 0 ∨ mbar κ = 0`, `1 ≤ n κ`, and
 `1 ≤ w κ`. -/
@@ -660,98 +703,30 @@ theorem one_sub_le_advantage_genTrapTagOneWordDist {n mbar w η : ℕ → ℕ} (
           (genTrapTagOneWordDist n mbar w κ))
         (distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
           (genTrapTagOneWordDist n mbar w κ)) := by
-  have hn0 : 0 < n κ := hn
-  have hw0 : 0 < w κ := hw
-  have hlt1 : 1 < 2 ^ w κ := one_lt_pow₀ (by norm_num) (by omega)
-  have : Fact (1 < 2 ^ w κ) := ⟨hlt1⟩
-  have hreal :
-      Game.succProbability
-          (distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
-            (genTrapTagOneWordDist n mbar w κ)) = 1 := by
-    have hpmf :
-        distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
-            (genTrapTagOneWordDist n mbar w κ) =
-          PMF.pure true := by
-      rw [distinguishingGame_eq_bind]
+  have : Fact (1 < 2 ^ w κ) := ⟨one_lt_pow₀ (by norm_num) (by omega)⟩
+  have hreal : Game.succProbability
+      (distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
+        (genTrapTagOneWordDist n mbar w κ)) = 1 := by
+    rw [show distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
+          (genTrapTagOneWordDist n mbar w κ) = PMF.pure true from ?_, Game.succProbability]
+    · simp
+    · rw [distinguishingGame_eq_bind]
       refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
       rw [genTrapPublicWordLaw, PMF.mem_support_map_iff] at hword
       rcases hword with ⟨out, hout, rfl⟩
       obtain ⟨Abar, R, hR, hEq⟩ := mem_genTrap_support hout
-      rw [hEq]
-      have hmul := genTrap_zero_mul_eq hzero Abar R hR
       have hentry := binaryEntry_trapdoorPublicWord_inr
-        (taggedMatrix (w κ) Abar R 1) ⟨0, hn0⟩ ⟨0, hn0⟩ ⟨0, hw0⟩
-      have htag : taggedMatrix (w κ) Abar R 1 ⟨0, hn0⟩ (Sum.inr (⟨0, hn0⟩, ⟨0, hw0⟩)) = 1 := by
-        simp [taggedMatrix, taggedRightBlock, hmul]
-      simp only [mul_zero, add_zero] at hentry
-      rw [htag] at hentry
+        (taggedMatrix (w κ) Abar R 1) ⟨0, hn⟩ ⟨0, hn⟩ ⟨0, hw⟩
+      have htag : taggedMatrix (w κ) Abar R 1 ⟨0, hn⟩ (Sum.inr (⟨0, hn⟩, ⟨0, hw⟩)) = 1 := by
+        simp [taggedMatrix, taggedRightBlock, genTrap_zero_mul_eq hzero Abar R hR]
+      simp only [mul_zero, add_zero, htag] at hentry
       have hval : Cslib.Matrix.binaryEntry (mbar κ + n κ * w κ) (w κ)
           (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)) 0 (mbar κ) = 1 := by
-        have hlt := Cslib.Matrix.binaryEntry_lt (mbar κ + n κ * w κ) (w κ)
-          (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)) 0 (mbar κ)
-        have hv := congrArg ZMod.val hentry
-        simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hlt, ZMod.val_one] using hv
-      simp [genTrapTagOneWordDist, hval]
-    rw [hpmf, Game.succProbability]
-    simp
-  have hrand :
-      Game.succProbability
-          (distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
-            (genTrapTagOneWordDist n mbar w κ)) ≤
-        ((2 : ℝ≥0) ^ w κ)⁻¹ := by
-    rw [← ENNReal.coe_le_coe, distinguishingGame_eq_bind]
-    change ((Game.succProbability
-        ((BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ)).bind fun word =>
-          ProbComp.eval (genTrapTagOneWordDist n mbar w κ word)) : ℝ≥0) : ℝ≥0∞) ≤ _
-    rw [← map_toBinary_matrix_uniform, PMF.bind_map]
-    simp only [Function.comp_def, genTrapTagOneWordDist, ProbComp.eval_pure,
-      coe_succProbability_bind_decide_eq_toOuterMeasure]
-    let i0 : Fin (n κ) := ⟨0, hn0⟩
-    let j0 : Fin (mbar κ + n κ * w κ) := ⟨mbar κ, by
-      have : 0 < n κ * w κ := Nat.mul_pos hn0 hw0
-      omega⟩
-    have hm :
-        (PMF.uniformOfFintype
-            (_root_.Matrix (Fin (n κ)) (Fin (mbar κ + n κ * w κ)) (ZMod (2 ^ w κ)))).map
-            (fun M => M i0 j0) =
-          PMF.uniformOfFintype (ZMod (2 ^ w κ)) := by
-      have hrow :
-          (PMF.uniformOfFintype
-              (_root_.Matrix (Fin (n κ)) (Fin (mbar κ + n κ * w κ)) (ZMod (2 ^ w κ)))).map
-              (fun M => M i0) =
-            PMF.uniformOfFintype (Fin (mbar κ + n κ * w κ) → ZMod (2 ^ w κ)) :=
-        PMF.uniformOfFintype_pi_map_eval (ι := Fin (n κ))
-          (π := fun _ => Fin (mbar κ + n κ * w κ) → ZMod (2 ^ w κ)) i0
-      have hcol := PMF.uniformOfFintype_pi_map_eval (ι := Fin (mbar κ + n κ * w κ))
-        (π := fun _ => ZMod (2 ^ w κ)) j0
-      rw [show (fun M : _root_.Matrix (Fin (n κ)) (Fin (mbar κ + n κ * w κ)) (ZMod (2 ^ w κ)) =>
-            M i0 j0) = (fun row : Fin (mbar κ + n κ * w κ) → ZMod (2 ^ w κ) => row j0) ∘
-          (fun M => M i0) from rfl, ← PMF.map_comp, hrow]
-      exact hcol
-    have hpre :
-        {M : _root_.Matrix (Fin (n κ)) (Fin (mbar κ + n κ * w κ)) (ZMod (2 ^ w κ)) |
-            decide (Cslib.Matrix.binaryEntry (mbar κ + n κ * w κ) (w κ)
-              (Cslib.Matrix.toBinary M) 0 (mbar κ) == 1) = true} =
-          (fun M => M i0 j0) ⁻¹' {(1 : ZMod (2 ^ w κ))} := by
-      ext M
-      have hbin := Cslib.Matrix.binaryEntry_toBinary M i0 j0
-      have hlt := Cslib.Matrix.binaryEntry_lt (mbar κ + n κ * w κ) (w κ)
-        (Cslib.Matrix.toBinary M) 0 (mbar κ)
-      simp only [Set.mem_ofPred_eq, decide_eq_true_eq, beq_iff_eq, Set.mem_preimage,
-        Set.mem_singleton_iff]
-      constructor
-      · intro h
-        rw [← hbin]
-        simp [i0, j0, h]
-      · intro h
-        have hv := congrArg ZMod.val (hbin.trans h)
-        simpa only [i0, j0, ZMod.val_natCast, Nat.mod_eq_of_lt hlt, ZMod.val_one] using hv
-    rw [hpre, ← PMF.toOuterMeasure_map_apply, hm, PMF.toOuterMeasure_uniformOfFintype, ZMod.card]
-    simp only [Set.mem_singleton_iff, Finset.filter_eq', Finset.mem_univ, ↓reduceIte,
-      Finset.card_singleton, Nat.cast_one, one_mul]
-    push_cast
-    exact le_rfl
-  exact Game.tsub_le_advantage_of_le hreal.ge hrand
+        rw [← Nat.mod_eq_of_lt (Fact.out : 1 < 2 ^ w κ)]
+        exact (zmod_eq_nat_iff_lt (Cslib.Matrix.binaryEntry_lt _ _ _ 0 (mbar κ))).mp
+          (by simpa [Nat.cast_one] using hentry)
+      simp [genTrapTagOneWordDist, hEq, hval]
+  exact Game.tsub_le_advantage_of_le hreal.ge (genTrapTagOneWordDist_uniform_le κ hn hw)
 
 /-- Concrete finite-control (`WithinDistinguisherControl`) refutation against `genTrap ... 1`:
 there exists a single polynomially bounded `ControlProfile` `B` refuting any concrete bound
@@ -803,6 +778,28 @@ column `(0, 0)` of the right block lies in `{ Abar *ᵥ b | b : Fin mbar → Boo
     (fun i => pair.2 i (⟨0, hn⟩, ⟨0, hw⟩)) =
       pair.1 *ᵥ fun j => ((b j).toNat : ZMod (2 ^ w))))
 
+private theorem map_col0_uniform (n w : ℕ) (hn : 0 < n) (hw : 0 < w) :
+    (PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).map
+        (fun B : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)) =>
+          fun i => B i (⟨0, hn⟩, ⟨0, hw⟩)) =
+      PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)) := by
+  let p0 : Fin n × Fin w := (⟨0, hn⟩, ⟨0, hw⟩)
+  let split : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)) ≃
+      ((Fin n → ZMod (2 ^ w)) × (Fin n → {p : Fin n × Fin w // p ≠ p0} → ZMod (2 ^ w))) :=
+    { toFun := fun B => (fun i => B i p0, fun i q => B i q.val)
+      invFun := fun pair i p => if h : p = p0 then pair.1 i else pair.2 i ⟨p, h⟩
+      left_inv := fun B => by
+        ext i p
+        by_cases hp : p = p0 <;> simp [hp]
+      right_inv := fun pair => by
+        ext i p
+        · simp
+        · simp [p.property] }
+  have hsplit : (fun B : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)) =>
+      fun i => B i p0) = Prod.fst ∘ split := rfl
+  rw [hsplit, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv split,
+    PMF.uniformOfFintype_prod_map_fst]
+
 private theorem succProbability_uniform_prod_col_image_le {α : Type*} [Fintype α]
     (n mbar w : ℕ) (hn : 0 < n) (hw : 0 < w)
     (img : _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) → α →
@@ -817,26 +814,9 @@ private theorem succProbability_uniform_prod_col_image_le {α : Type*} [Fintype 
   classical
   rw [← PMF.uniformOfFintype_prod, PMF.bind_bind]
   simp only [PMF.bind_map, Function.comp_def]
-  let p0 : Fin n × Fin w := (⟨0, hn⟩, ⟨0, hw⟩)
   let colMap (B : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) :
-      Fin n → ZMod (2 ^ w) := fun i => B i p0
-  have hcolMap :
-      (PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).map colMap =
-        PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)) := by
-    let split : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)) ≃
-        ((Fin n → ZMod (2 ^ w)) × (Fin n → {p : Fin n × Fin w // p ≠ p0} → ZMod (2 ^ w))) :=
-      { toFun := fun B => (fun i => B i p0, fun i q => B i q.val)
-        invFun := fun pair i p => if h : p = p0 then pair.1 i else pair.2 i ⟨p, h⟩
-        left_inv := fun B => by
-          ext i p
-          by_cases hp : p = p0 <;> simp [hp]
-        right_inv := fun pair => by
-          ext i p
-          · simp
-          · simp [p.property] }
-    have hsplit : colMap = Prod.fst ∘ split := rfl
-    rw [hsplit, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv split,
-      PMF.uniformOfFintype_prod_map_fst]
+      Fin n → ZMod (2 ^ w) := fun i => B i (⟨0, hn⟩, ⟨0, hw⟩)
+  have hcolMap := map_col0_uniform n w hn hw
   have hinner (Abar : _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w))) :
       Game.succProbability
           ((PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
@@ -957,6 +937,69 @@ column lies in `{ (H * G)_0 - Abar *ᵥ r | r ∈ [-η, η]^mbar }`. -/
         i (⟨0, hn⟩, ⟨0, hw⟩)) -
         A.toCols₁ *ᵥ fun j => (((v j).val : ℤ) - (η : ℤ) : ZMod (2 ^ w))))
 
+private theorem genTrapRangeDist_real_eq_one (n mbar w η : ℕ) (hn : 0 < n) (hw : 0 < w)
+    (H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
+    Game.succProbability
+        (((ProbComp.eval (genTrap n mbar w η H)).map Prod.fst).bind
+          (genTrapRangeDist n mbar w η hn hw H)) = 1 := by
+  have hpmf :
+      ((ProbComp.eval (genTrap n mbar w η H)).map Prod.fst).bind
+          (genTrapRangeDist n mbar w η hn hw H) = PMF.pure true := by
+    refine PMF.bind_eq_pure_of_forall_mem_support fun A hA => ?_
+    rw [PMF.mem_support_map_iff] at hA
+    rcases hA with ⟨out, hout, rfl⟩
+    obtain ⟨Abar, R, hbd, hEq⟩ := mem_genTrap_support hout
+    let p0 : Fin n × Fin w := (⟨0, hn⟩, ⟨0, hw⟩)
+    let v : Fin mbar → Fin (2 * η + 1) := fun j =>
+      ⟨(R j p0 + (η : ℤ)).toNat, by have := hbd j p0; omega⟩
+    refine congrArg PMF.pure (decide_eq_true ⟨v, funext fun i => ?_⟩)
+    simp only [hEq, taggedMatrix, _root_.Matrix.fromCols_apply_inr, taggedRightBlock,
+      Pi.sub_apply, _root_.Matrix.sub_apply, _root_.Matrix.mul_apply,
+      _root_.Matrix.map_apply, _root_.Matrix.mulVec, dotProduct]
+    congr 1
+    refine Finset.sum_congr rfl fun j _ => ?_
+    have hj := hbd j p0
+    have hcast : ((v j).val : ℤ) - (η : ℤ) = R j p0 := by dsimp [v]; omega
+    rw [← hcast]
+    push_cast
+    rfl
+  rw [hpmf, Game.succProbability]
+  simp
+
+private theorem genTrapRangeDist_ideal_le (n mbar w η : ℕ) (hn : 0 < n) (hw : 0 < w)
+    (H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
+    Game.succProbability
+        ((ProbComp.eval (genTrapIdeal n mbar w H)).bind
+          (genTrapRangeDist n mbar w η hn hw H)) ≤
+      ((2 * η + 1 : ℝ≥0) ^ mbar) / (2 : ℝ≥0) ^ (w * n) := by
+  have hc := succProbability_uniform_prod_col_image_le n mbar w hn hw
+    (fun (Abar : _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+      (v : Fin mbar → Fin (2 * η + 1)) =>
+      (fun i =>
+        (H * (gadgetMatrix w : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))))
+          i (⟨0, hn⟩, ⟨0, hw⟩)) -
+        Abar *ᵥ fun j => (((v j).val : ℤ) - (η : ℤ) : ZMod (2 ^ w)))
+  have hideal :
+      ((ProbComp.eval (genTrapIdeal n mbar w H)).bind (genTrapRangeDist n mbar w η hn hw H)) =
+        (PMF.uniformOfFintype
+            (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
+              _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind fun pair =>
+          PMF.pure (decide (∃ v : Fin mbar → Fin (2 * η + 1),
+            (fun i => pair.2 i (⟨0, hn⟩, ⟨0, hw⟩)) =
+              (fun i => (H * (gadgetMatrix w : _root_.Matrix (Fin n) (Fin n × Fin w)
+                  (ZMod (2 ^ w)))) i (⟨0, hn⟩, ⟨0, hw⟩)) -
+                pair.1 *ᵥ fun j => (((v j).val : ℤ) - (η : ℤ) : ZMod (2 ^ w)))) := by
+    rw [eval_genTrapIdeal_eq_uniform]
+    trans (PMF.uniformOfFintype _).bind fun pair =>
+        genTrapRangeDist n mbar w η hn hw H (fromColsEquiv n mbar w pair)
+    · relabel_uniform ← (fromColsEquiv n mbar w)
+    · refine congrArg (PMF.bind _) (funext fun pair => ?_)
+      have hcol : (_root_.Matrix.fromCols pair.1 pair.2).toCols₁ = pair.1 := by ext; simp
+      simp only [genTrapRangeDist, fromColsEquiv, Equiv.coe_fn_mk,
+        _root_.Matrix.fromCols_apply_inr, hcol]
+  rw [hideal]
+  simpa [Fintype.card_fin, Nat.cast_add, Nat.cast_mul] using hc
+
 /-- Exact `1 - (2 * η + 1) ^ mbar / 2 ^ (w * n)` advantage lower bound for `genTrapRangeDist`
 against `genTrap` vs `genTrapIdeal` (for every `η` and tag `H`, whenever `0 < n` and `0 < w`). -/
 theorem one_sub_le_advantage_genTrapRangeDist (n mbar w η : ℕ) (hn : 0 < n) (hw : 0 < w)
@@ -966,90 +1009,9 @@ theorem one_sub_le_advantage_genTrapRangeDist (n mbar w η : ℕ) (hn : 0 < n) (
         (((ProbComp.eval (genTrap n mbar w η H)).map Prod.fst).bind
           (genTrapRangeDist n mbar w η hn hw H))
         ((ProbComp.eval (genTrapIdeal n mbar w H)).bind
-          (genTrapRangeDist n mbar w η hn hw H)) := by
-  have hreal :
-      Game.succProbability
-          (((ProbComp.eval (genTrap n mbar w η H)).map Prod.fst).bind
-            (genTrapRangeDist n mbar w η hn hw H)) = 1 := by
-    have hpmf :
-        ((ProbComp.eval (genTrap n mbar w η H)).map Prod.fst).bind
-            (genTrapRangeDist n mbar w η hn hw H) =
-          PMF.pure true := by
-      refine PMF.bind_eq_pure_of_forall_mem_support fun A hA => ?_
-      rw [PMF.mem_support_map_iff] at hA
-      rcases hA with ⟨out, hout, rfl⟩
-      obtain ⟨Abar, R, hbd, hEq⟩ := mem_genTrap_support hout
-      rw [hEq]
-      let p0 : Fin n × Fin w := (⟨0, hn⟩, ⟨0, hw⟩)
-      let v : Fin mbar → Fin (2 * η + 1) := fun j =>
-        ⟨(R j p0 + (η : ℤ)).toNat, by
-          have hj := hbd j p0
-          omega⟩
-      have hv : (fun i => taggedMatrix w Abar R H i (Sum.inr p0)) =
-          (fun i =>
-            (H * (gadgetMatrix w : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))) i p0) -
-            (taggedMatrix w Abar R H).toCols₁ *ᵥ
-              fun j => (((v j).val : ℤ) - (η : ℤ) : ZMod (2 ^ w)) := by
-        ext i
-        have hcol : (taggedMatrix w Abar R H).toCols₁ = Abar := by
-          ext i' j'
-          simp [taggedMatrix]
-        rw [hcol]
-        simp only [taggedMatrix, _root_.Matrix.fromCols_apply_inr, taggedRightBlock,
-          Pi.sub_apply, _root_.Matrix.sub_apply, _root_.Matrix.mul_apply,
-          _root_.Matrix.map_apply, _root_.Matrix.mulVec, dotProduct]
-        congr 1
-        refine Finset.sum_congr rfl fun j _ => ?_
-        have hj := hbd j p0
-        have hcast : ((v j).val : ℤ) - (η : ℤ) = R j p0 := by
-          dsimp only [v]
-          omega
-        rw [← hcast]
-        push_cast
-        rfl
-      exact congrArg PMF.pure (decide_eq_true ⟨v, hv⟩)
-    rw [hpmf, Game.succProbability]
-    simp
-  have hideal :
-      Game.succProbability
-          ((ProbComp.eval (genTrapIdeal n mbar w H)).bind
-            (genTrapRangeDist n mbar w η hn hw H)) ≤
-        ((2 * η + 1 : ℝ≥0) ^ mbar) / (2 : ℝ≥0) ^ (w * n) := by
-    have hidealEq :
-        ((ProbComp.eval (genTrapIdeal n mbar w H)).bind
-            (genTrapRangeDist n mbar w η hn hw H)) =
-          (PMF.uniformOfFintype
-              (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-                _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w)))).bind
-            (genTrapRangeDist n mbar w η hn hw H ∘ fromColsEquiv n mbar w) := by
-      rw [eval_genTrapIdeal_eq_uniform]
-      relabel_uniform ← (fromColsEquiv n mbar w)
-    have hc := succProbability_uniform_prod_col_image_le n mbar w hn hw
-      (fun (Abar : _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
-        (v : Fin mbar → Fin (2 * η + 1)) =>
-        (fun i =>
-          (H * (gadgetMatrix w : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))))
-            i (⟨0, hn⟩, ⟨0, hw⟩)) -
-          Abar *ᵥ fun j => (((v j).val : ℤ) - (η : ℤ) : ZMod (2 ^ w)))
-    have hdef :
-        (genTrapRangeDist n mbar w η hn hw H ∘ fromColsEquiv n mbar w) = fun pair =>
-          PMF.pure (decide (∃ v : Fin mbar → Fin (2 * η + 1),
-            (fun i => pair.2 i (⟨0, hn⟩, ⟨0, hw⟩)) =
-              (fun i =>
-                (H * (gadgetMatrix w : _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))))
-                  i (⟨0, hn⟩, ⟨0, hw⟩)) -
-                pair.1 *ᵥ fun j => (((v j).val : ℤ) - (η : ℤ) : ZMod (2 ^ w)))) := by
-      funext pair
-      simp only [Function.comp_def, genTrapRangeDist, fromColsEquiv, Equiv.coe_fn_mk,
-        _root_.Matrix.fromCols_apply_inr]
-      have hcol : (_root_.Matrix.fromCols pair.1 pair.2).toCols₁ = pair.1 := by
-        ext i j
-        simp
-      refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-      rw [hcol]
-    rw [hidealEq, hdef]
-    simpa [Fintype.card_fin, Nat.cast_add, Nat.cast_mul] using hc
-  exact Game.tsub_le_advantage_of_le hreal.ge hideal
+          (genTrapRangeDist n mbar w η hn hw H)) :=
+  Game.tsub_le_advantage_of_le (genTrapRangeDist_real_eq_one n mbar w η hn hw H).ge
+    (genTrapRangeDist_ideal_le n mbar w η hn hw H)
 
 /-- Refutes unbounded `Game.IndistinguishableWithin` between `genTrap` and `genTrapIdeal`
 whenever `0 < n κ`, `0 < w κ`, and `ε κ () < 1 - (2 * η κ + 1) ^ mbar κ / 2 ^ (w κ * n κ)`. -/
@@ -1123,21 +1085,13 @@ private theorem succProbability_uniformList_twoEntry_le (w k : ℕ) (hw : 1 ≤ 
                 ZMod (2 ^ w)))) =
         (PMF.uniformOfFintype (Fin (1 + w) → ZMod (2 ^ w))).bind fun row =>
           PMF.pure (P (row 0) (row ⟨1, by omega⟩)) := by
-    let rowEquiv : _root_.Matrix (Fin 1) (Fin (1 + w)) (ZMod (2 ^ w)) ≃
-        (Fin (1 + w) → ZMod (2 ^ w)) :=
-      { toFun := fun M => M 0
-        invFun := fun row _ => row
-        left_inv := fun M => by
-          ext i j
-          rw [Fin.eq_zero i]
-        right_inv := fun _ => rfl }
-    relabel_uniform rowEquiv with M
+    rw [← PMF.uniformOfFintype_pi_map_eval (ι := Fin 1)
+        (π := fun _ => Fin (1 + w) → ZMod (2 ^ w)) (0 : Fin 1), PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun M => ?_)
     have h0 := Cslib.Matrix.binaryEntry_toBinary M (0 : Fin 1) 0
     have h1 := Cslib.Matrix.binaryEntry_toBinary M (0 : Fin 1) ⟨1, by omega⟩
     simp only [Fin.val_zero] at h0 h1
-    dsimp only [rowEquiv]
-    rw [h0, h1]
-    rfl
+    simp only [Function.comp_def, h0, h1]
   rw [← ENNReal.coe_le_coe, hbin, coe_succProbability_bind_decide_eq_toOuterMeasure]
   refine PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update
     (ι := Fin (1 + w)) (π := fun _ => ZMod (2 ^ w)) ⟨1, by omega⟩
@@ -1161,6 +1115,68 @@ private theorem succProbability_uniformList_twoEntry_le (w k : ℕ) (hw : 1 ≤ 
   push_cast
   exact ENNReal.div_le_div_right (by exact_mod_cast hfilt) _
 
+private theorem advantage_fixedTwoEntry_ge {w k : ℕ} (hw : 1 ≤ w)
+    {real : PMF (List Bool)} {D : List Bool → Bool}
+    (hreal : Game.succProbability (distinguishingGame real (fun word => pure (D word))) = 1)
+    {S : ZMod (2 ^ w) → Finset (ZMod (2 ^ w))} (hS : ∀ a, (S a).card ≤ k)
+    (P : ZMod (2 ^ w) → ZMod (2 ^ w) → Bool)
+    (hP_mem : ∀ a u, P a u = true → u ∈ S a)
+    (heq : ∀ word, D word = P
+      (Cslib.Matrix.binaryEntry (1 + w) w word 0 0 : ZMod (2 ^ w))
+      (Cslib.Matrix.binaryEntry (1 + w) w word 0 1 : ZMod (2 ^ w))) :
+    (1 : ℝ≥0) - (k : ℝ≥0) / (2 : ℝ≥0) ^ w ≤
+      Game.advantage
+        (distinguishingGame real fun word => pure (D word))
+        (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w) * w))
+          fun word => pure (D word)) := by
+  have h := succProbability_uniformList_twoEntry_le w k hw P fun a => by
+    refine le_trans (Finset.card_le_card (t := S a) ?_) (hS a)
+    intro u hu
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu
+    exact hP_mem a u hu
+  have hrand : Game.succProbability
+      (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w) * w))
+        fun word => pure (D word)) ≤ (k : ℝ≥0) / (2 : ℝ≥0) ^ w := by
+    rw [distinguishingGame_eq_bind]
+    refine le_trans (le_of_eq (congrArg
+      (fun fn => Game.succProbability ((BitString.uniformList _).bind fn))
+      (funext fun word => ?_))) h
+    simp only [ProbComp.eval_pure, heq word]
+  exact Game.tsub_le_advantage_of_le hreal.ge hrand
+
+private theorem binaryTrapdoorFixedRangeDist_real_eq_one {w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ) :
+    Game.succProbability
+        (distinguishingGame
+          (mulTrapdoorWordLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ)))
+          (binaryTrapdoorFixedRangeDist w κ)) = 1 := by
+  rw [show distinguishingGame
+        (mulTrapdoorWordLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ)))
+        (binaryTrapdoorFixedRangeDist w κ) = PMF.pure true from ?_, Game.succProbability]
+  · simp
+  · rw [distinguishingGame_eq_bind]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
+    rw [mulTrapdoorWordLaw, PMF.mem_support_map_iff] at hword
+    rcases hword with ⟨pair, hpair, rfl⟩
+    supp_cases hpair [mulTrapdoorLaw] with ⟨Abar, R, hR, rfl⟩
+    let M := _root_.Matrix.fromCols Abar (Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w κ)))
+    have h0 := binaryEntry_trapdoorPublicWord_inl M 0 0
+    have h1 := binaryEntry_trapdoorPublicWord_inr M 0 0 ⟨0, hw⟩
+    simp only [M, Nat.one_mul, Fin.val_zero, mul_zero, add_zero, _root_.Matrix.fromCols_apply_inl,
+      _root_.Matrix.fromCols_apply_inr, _root_.Matrix.mul_apply, Finset.univ_unique,
+      Fin.default_eq_zero, Fin.isValue, Finset.sum_singleton, _root_.Matrix.map_apply] at h0 h1
+    have hbin := (mem_support_sampleBinaryTrapdoor_iff 1 1 (w κ) R).mp hR 0 (0, ⟨0, hw⟩)
+    have h0v : (Cslib.Matrix.binaryEntry (1 + w κ) (w κ) (trapdoorPublicWord M) 0 0 : ℕ) =
+        (Abar 0 0).val := by
+      simpa [ZMod.val_natCast, Nat.mod_eq_of_lt (Cslib.Matrix.binaryEntry_lt _ _ _ 0 0)]
+        using congrArg ZMod.val h0
+    have h1v : (Cslib.Matrix.binaryEntry (1 + w κ) (w κ) (trapdoorPublicWord M) 0 1 : ℕ) =
+        (Abar 0 0 * (R 0 (0, ⟨0, hw⟩) : ZMod (2 ^ w κ))).val := by
+      simpa [ZMod.val_natCast, Nat.mod_eq_of_lt (Cslib.Matrix.binaryEntry_lt _ _ _ 0 1)]
+        using congrArg ZMod.val h1
+    dsimp only [binaryTrapdoorFixedRangeDist, ProbComp.eval_pure]
+    rw [h0v, h1v]
+    rcases hbin with hr | hr <;> simp [hr, ZMod.val_zero]
+
 /-- Exact `1 - 2 / 2 ^ w κ` distinguishing advantage lower bound for
 `binaryTrapdoorFixedRangeDist w` at `(n, mbar) = (1, 1)` whenever `1 ≤ w κ`. -/
 theorem one_sub_le_advantage_binaryTrapdoorFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ) :
@@ -1171,89 +1187,25 @@ theorem one_sub_le_advantage_binaryTrapdoorFixedRangeDist {w : ℕ → ℕ} (κ 
           (binaryTrapdoorFixedRangeDist w κ))
         (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
           (binaryTrapdoorFixedRangeDist w κ)) := by
-  have hreal :
-      Game.succProbability
-          (distinguishingGame
-            (mulTrapdoorWordLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ)))
-            (binaryTrapdoorFixedRangeDist w κ)) = 1 := by
-    have hpmf :
-        distinguishingGame (mulTrapdoorWordLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ)))
-            (binaryTrapdoorFixedRangeDist w κ) =
-          PMF.pure true := by
-      rw [distinguishingGame_eq_bind]
-      refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
-      rw [mulTrapdoorWordLaw, PMF.mem_support_map_iff] at hword
-      rcases hword with ⟨pair, hpair, rfl⟩
-      rw [mulTrapdoorLaw, PMF.mem_support_bind_iff] at hpair
-      rcases hpair with ⟨Abar, -, hR⟩
-      rw [PMF.mem_support_map_iff] at hR
-      rcases hR with ⟨R, hR, rfl⟩
-      have h0 := binaryEntry_trapdoorPublicWord_inl
-        (_root_.Matrix.fromCols Abar (Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w κ)))) 0 0
-      have h1 := binaryEntry_trapdoorPublicWord_inr
-        (_root_.Matrix.fromCols Abar (Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w κ))))
-        0 0 ⟨0, hw⟩
-      simp only [Nat.one_mul, Fin.val_zero, mul_zero, add_zero,
-        _root_.Matrix.fromCols_apply_inl, _root_.Matrix.fromCols_apply_inr,
-        _root_.Matrix.mul_apply, Finset.univ_unique, Fin.default_eq_zero, Fin.isValue,
-        Finset.sum_singleton, _root_.Matrix.map_apply] at h0 h1
-      have hbin := (mem_support_sampleBinaryTrapdoor_iff 1 1 (w κ) R).mp hR 0 (0, ⟨0, hw⟩)
-      have ha_lt := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ)
-        (trapdoorPublicWord
-          (_root_.Matrix.fromCols Abar (Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w κ))))) 0 0
-      have hu_lt := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ)
-        (trapdoorPublicWord
-          (_root_.Matrix.fromCols Abar (Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w κ))))) 0 1
-      have h0v : (Cslib.Matrix.binaryEntry (1 + w κ) (w κ)
-          (trapdoorPublicWord
-            (_root_.Matrix.fromCols Abar (Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w κ))))) 0 0 :
-            ℕ) =
-          (Abar 0 0).val := by
-        simpa [ZMod.val_natCast, Nat.mod_eq_of_lt ha_lt] using congrArg ZMod.val h0
-      have h1v : (Cslib.Matrix.binaryEntry (1 + w κ) (w κ)
-          (trapdoorPublicWord
-            (_root_.Matrix.fromCols Abar (Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w κ))))) 0 1 :
-            ℕ) =
-          (Abar 0 0 * (R 0 (0, ⟨0, hw⟩) : ZMod (2 ^ w κ))).val := by
-        simpa [ZMod.val_natCast, Nat.mod_eq_of_lt hu_lt] using congrArg ZMod.val h1
-      dsimp only [binaryTrapdoorFixedRangeDist, ProbComp.eval_pure]
-      rw [h0v, h1v]
-      rcases hbin with hr | hr <;> simp [hr, ZMod.val_zero]
-    rw [hpmf, Game.succProbability]
-    simp
-  have hrand :
-      Game.succProbability
-          (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
-            (binaryTrapdoorFixedRangeDist w κ)) ≤
-        2 / (2 : ℝ≥0) ^ w κ := by
-    rw [distinguishingGame_eq_bind]
-    have h := succProbability_uniformList_twoEntry_le (w κ) 2 hw
-      (fun a u => decide (u = 0 ∨ u = a)) (fun a => by
-        refine le_trans (Finset.card_le_card (t := ({0, a} : Finset (ZMod (2 ^ w κ)))) ?_)
-          Finset.card_le_two
-        intro u hu
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq,
-          Finset.mem_insert, Finset.mem_singleton] at hu ⊢
-        exact hu)
-    refine le_trans (le_of_eq (congrArg
-      (fun fn => Game.succProbability ((BitString.uniformList _).bind fn))
-      (funext fun word => ?_))) h
-    dsimp only [binaryTrapdoorFixedRangeDist, ProbComp.eval_pure]
-    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-    have hlt0 := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ) word 0 0
-    have hlt1 := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ) word 0 1
-    constructor
-    · rintro (h | h)
-      · left; simpa using congrArg (Nat.cast : ℕ → ZMod (2 ^ w κ)) h
-      · right; exact congrArg (Nat.cast : ℕ → ZMod (2 ^ w κ)) h
-    · rintro (h | h)
-      · left
-        have hv := congrArg ZMod.val h
-        simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hlt1, ZMod.val_zero] using hv
-      · right
-        have hv := congrArg ZMod.val h
-        simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hlt0, Nat.mod_eq_of_lt hlt1] using hv
-  exact Game.tsub_le_advantage_of_le hreal.ge hrand
+  have hreal := binaryTrapdoorFixedRangeDist_real_eq_one (w := w) κ hw
+  refine advantage_fixedTwoEntry_ge (D := fun word =>
+      decide (Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 = 0 ∨
+        Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 =
+          Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0)) hw hreal
+    (S := fun a => {0, a}) (fun _ => Finset.card_le_two)
+    (fun a u => decide (u = 0 ∨ u = a)) (fun _ _ hu => by simpa using hu) fun word => ?_
+  refine decide_eq_decide.mpr ?_
+  have hlt0 := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ) word 0 0
+  have hlt1 := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ) word 0 1
+  constructor
+  · rintro (h | h)
+    · left; simpa using congrArg (Nat.cast : ℕ → ZMod (2 ^ w κ)) h
+    · right; exact congrArg (Nat.cast : ℕ → ZMod (2 ^ w κ)) h
+  · rintro (h | h)
+    · left; simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hlt1, ZMod.val_zero] using
+        congrArg ZMod.val h
+    · right; simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hlt0, Nat.mod_eq_of_lt hlt1] using
+        congrArg ZMod.val h
 
 /-- Concrete finite-control (`WithinDistinguisherControl`) refutation of binary trapdoor
 regularity at `(n, mbar) = (1, 1)` whenever `1 ≤ w κ` and `ε κ B < 1 - 2 / 2 ^ w κ`
@@ -1309,6 +1261,76 @@ theorem isPPT_genTrapFixedRangeDist {w : ℕ → ℕ}
   have h1 := computableInPolyTime_twoColEntry hw 1
   realize_ppt [genTrapFixedRangeDist]
 
+private theorem genTrapFixedRangeDist_cast_mem_triple {w : ℕ} [Fact (1 < 2 ^ w)]
+    {r : ℤ} (hrbd : r.natAbs ≤ 1) {a u : ℕ} (hu : u < 2 ^ w)
+    (hz : (u : ZMod (2 ^ w)) = 1 - (a : ZMod (2 ^ w)) * (r : ℤ)) :
+    (u + a) % 2 ^ w = 1 ∨ u = 1 ∨ u = (1 + a) % 2 ^ w := by
+  have hlt1 : 1 < 2 ^ w := Fact.out
+  rcases (by omega : r = -1 ∨ r = 0 ∨ r = 1) with rfl | rfl | rfl
+  · right; right
+    exact (zmod_eq_nat_iff_lt hu).mp (by push_cast at hz ⊢; simpa [sub_neg_eq_add] using hz)
+  · right; left
+    simpa [Nat.mod_eq_of_lt hlt1] using
+      (zmod_eq_nat_iff_lt (k := 1) hu).mp (by simpa using hz)
+  · left
+    exact ((zmod_eq_nat_iff_lt hlt1).mp
+      (by push_cast at hz ⊢; rw [hz]; ring)).symm
+
+private theorem genTrapFixedRangeDist_real_eq_one {w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ)
+    [Fact (1 < 2 ^ w κ)] :
+    Game.succProbability
+        (distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist w κ)) =
+      1 := by
+  rw [show distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist w κ) =
+        PMF.pure true from ?_, Game.succProbability]
+  · simp
+  · rw [distinguishingGame_eq_bind]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
+    rw [genTrapPublicWordLaw, PMF.mem_support_map_iff] at hword
+    rcases hword with ⟨out, hout, rfl⟩
+    obtain ⟨Abar, R, hbd, hEq⟩ := mem_genTrap_support hout
+    let T := taggedMatrix (w κ) Abar R 1
+    have h0 := binaryEntry_trapdoorPublicWord_inl T 0 0
+    have h1 := binaryEntry_trapdoorPublicWord_inr T 0 0 ⟨0, hw⟩
+    have ha_val : T 0 (Sum.inl 0) = Abar 0 0 := by simp [T, taggedMatrix]
+    have h1_val : T 0 (Sum.inr (0, ⟨0, hw⟩)) =
+        1 - Abar 0 0 * (R 0 (0, ⟨0, hw⟩) : ZMod (2 ^ w κ)) := by
+      simp [T, taggedMatrix, taggedRightBlock, gadgetMatrix, _root_.Matrix.mul_apply,
+        _root_.Matrix.map_apply]
+    simp only [Nat.one_mul, Fin.val_zero, mul_zero, add_zero, ha_val, h1_val] at h0 h1
+    have hu_lt := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ) (trapdoorPublicWord T) 0 1
+    have hz : ((Cslib.Matrix.binaryEntry (1 + w κ) (w κ) (trapdoorPublicWord T) 0 1 : ℕ) :
+        ZMod (2 ^ w κ)) = 1 - ((Cslib.Matrix.binaryEntry (1 + w κ) (w κ)
+          (trapdoorPublicWord T) 0 0 : ℕ) : ZMod (2 ^ w κ)) * (R 0 (0, ⟨0, hw⟩) : ℤ) := by
+      rw [h1, h0]
+    dsimp only [genTrapFixedRangeDist, ProbComp.eval_pure]
+    simpa [hEq] using congrArg PMF.pure (decide_eq_true
+      (genTrapFixedRangeDist_cast_mem_triple (hbd 0 (0, ⟨0, hw⟩)) hu_lt hz))
+
+private theorem genTrapFixedRangeDist_entry_equiv {w : ℕ} [Fact (1 < 2 ^ w)] (word : List Bool) :
+    decide ((Cslib.Matrix.binaryEntry (1 + w) w word 0 1 +
+          Cslib.Matrix.binaryEntry (1 + w) w word 0 0) % 2 ^ w = 1 ∨
+        Cslib.Matrix.binaryEntry (1 + w) w word 0 1 = 1 ∨
+        Cslib.Matrix.binaryEntry (1 + w) w word 0 1 =
+          (1 + Cslib.Matrix.binaryEntry (1 + w) w word 0 0) % 2 ^ w) =
+      decide ((Cslib.Matrix.binaryEntry (1 + w) w word 0 1 : ZMod (2 ^ w)) =
+          1 - (Cslib.Matrix.binaryEntry (1 + w) w word 0 0 : ZMod (2 ^ w)) ∨
+        (Cslib.Matrix.binaryEntry (1 + w) w word 0 1 : ZMod (2 ^ w)) = 1 ∨
+        (Cslib.Matrix.binaryEntry (1 + w) w word 0 1 : ZMod (2 ^ w)) =
+          1 + (Cslib.Matrix.binaryEntry (1 + w) w word 0 0 : ZMod (2 ^ w))) := by
+  have hu := Cslib.Matrix.binaryEntry_lt (1 + w) w word 0 1
+  have h1 := (zmod_eq_nat_iff_lt (m := 2 ^ w) (Fact.out : 1 < 2 ^ w)
+    (k := Cslib.Matrix.binaryEntry (1 + w) w word 0 1 +
+      Cslib.Matrix.binaryEntry (1 + w) w word 0 0)).symm
+  have h2 := (zmod_eq_nat_iff_lt (m := 2 ^ w) (k := 1) hu).symm
+  have h3 := (zmod_eq_nat_iff_lt (m := 2 ^ w)
+    (k := 1 + Cslib.Matrix.binaryEntry (1 + w) w word 0 0) hu).symm
+  refine decide_eq_decide.mpr (or_congr ?_ (or_congr ?_ ?_))
+  · rw [eq_comm, h1]; push_cast
+    exact ⟨fun h => eq_sub_of_add_eq h.symm, fun h => (add_eq_of_eq_sub h).symm⟩
+  · simpa [Nat.mod_eq_of_lt (Fact.out : 1 < 2 ^ w)] using h2
+  · simpa [Nat.cast_add, Nat.cast_one] using h3
+
 /-- Exact `1 - 3 / 2 ^ w κ` distinguishing advantage lower bound for `genTrapFixedRangeDist w`
 against `genTrap 1 1 (w κ) 1 1` whenever `1 ≤ w κ`. -/
 theorem one_sub_le_advantage_genTrapFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ) :
@@ -1317,123 +1339,17 @@ theorem one_sub_le_advantage_genTrapFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) 
         (distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist w κ))
         (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
           (genTrapFixedRangeDist w κ)) := by
-  have hlt1 : 1 < 2 ^ w κ := one_lt_pow₀ (by norm_num) (by omega)
-  have : Fact (1 < 2 ^ w κ) := ⟨hlt1⟩
-  have hreal :
-      Game.succProbability
-          (distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist w κ)) =
-        1 := by
-    have hpmf :
-        distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist w κ) =
-          PMF.pure true := by
-      rw [distinguishingGame_eq_bind]
-      refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
-      rw [genTrapPublicWordLaw, PMF.mem_support_map_iff] at hword
-      rcases hword with ⟨out, hout, rfl⟩
-      obtain ⟨Abar, R, hbd, hEq⟩ := mem_genTrap_support hout
-      rw [hEq]
-      have h0 := binaryEntry_trapdoorPublicWord_inl (taggedMatrix (w κ) Abar R 1) 0 0
-      have h1 := binaryEntry_trapdoorPublicWord_inr (taggedMatrix (w κ) Abar R 1) 0 0 ⟨0, hw⟩
-      have ha_val : taggedMatrix (w κ) Abar R 1 0 (Sum.inl 0) = Abar 0 0 := by
-        simp [taggedMatrix]
-      have h1_val : taggedMatrix (w κ) Abar R 1 0 (Sum.inr (0, ⟨0, hw⟩)) =
-          1 - Abar 0 0 * (R 0 (0, ⟨0, hw⟩) : ZMod (2 ^ w κ)) := by
-        simp [taggedMatrix, taggedRightBlock, gadgetMatrix, _root_.Matrix.mul_apply,
-          _root_.Matrix.map_apply]
-      simp only [Nat.one_mul, Fin.val_zero, mul_zero, add_zero] at h0 h1
-      rw [ha_val] at h0
-      rw [h1_val] at h1
-      have hbd0 := hbd 0 (0, ⟨0, hw⟩)
-      have hcast (a u : ℕ) (hu : u < 2 ^ w κ)
-          (hz : (u : ZMod (2 ^ w κ)) = 1 - (a : ZMod (2 ^ w κ)) * (R 0 (0, ⟨0, hw⟩) : ℤ)) :
-          (u + a) % 2 ^ w κ = 1 ∨ u = 1 ∨ u = (1 + a) % 2 ^ w κ := by
-        have hr : R 0 (0, ⟨0, hw⟩) = -1 ∨ R 0 (0, ⟨0, hw⟩) = 0 ∨ R 0 (0, ⟨0, hw⟩) = 1 := by
-          omega
-        rcases hr with hr | hr | hr
-        · right; right
-          have hz' : (u : ZMod (2 ^ w κ)) = ((1 + a : ℕ) : ZMod (2 ^ w κ)) := by
-            push_cast [hr] at hz ⊢
-            simpa [sub_neg_eq_add] using hz
-          have hv := congrArg ZMod.val hz'
-          simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hu] using hv
-        · right; left
-          have hz' : (u : ZMod (2 ^ w κ)) = 1 := by simpa [hr] using hz
-          have hv := congrArg ZMod.val hz'
-          simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hu, ZMod.val_one] using hv
-        · left
-          have hz' : ((u + a : ℕ) : ZMod (2 ^ w κ)) = 1 := by
-            push_cast [hr] at hz ⊢
-            rw [hz]
-            ring
-          have hv := congrArg ZMod.val hz'
-          simpa only [ZMod.val_natCast, ZMod.val_one] using hv
-      have hu_lt := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ)
-        (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)) 0 1
-      have hz : ((Cslib.Matrix.binaryEntry (1 + w κ) (w κ)
-            (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)) 0 1 : ℕ) : ZMod (2 ^ w κ)) =
-          1 - ((Cslib.Matrix.binaryEntry (1 + w κ) (w κ)
-            (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)) 0 0 : ℕ) : ZMod (2 ^ w κ)) *
-            (R 0 (0, ⟨0, hw⟩) : ℤ) := by
-        rw [h1, h0]
-      dsimp only [genTrapFixedRangeDist, ProbComp.eval_pure]
-      exact congrArg PMF.pure (decide_eq_true (hcast _ _ hu_lt hz))
-    rw [hpmf, Game.succProbability]
-    simp
-  have hrand :
-      Game.succProbability
-          (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
-            (genTrapFixedRangeDist w κ)) ≤
-        3 / (2 : ℝ≥0) ^ w κ := by
-    rw [distinguishingGame_eq_bind]
-    have h := succProbability_uniformList_twoEntry_le (w κ) 3 hw
-      (fun a u => decide (u = 1 - a ∨ u = 1 ∨ u = 1 + a)) (fun a => by
-        refine le_trans (Finset.card_le_card (t := ({1 - a, 1, 1 + a} : Finset (ZMod (2 ^ w κ))))
-          ?_) Finset.card_le_three
-        intro u hu
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq,
-          Finset.mem_insert, Finset.mem_singleton] at hu ⊢
-        exact hu)
-    refine le_trans (le_of_eq (congrArg
-      (fun fn => Game.succProbability ((BitString.uniformList _).bind fn))
-      (funext fun word => ?_))) h
-    dsimp only [genTrapFixedRangeDist, ProbComp.eval_pure]
-    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-    have hu_lt := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ) word 0 1
-    constructor
-    · rintro (h | h | h)
-      · left
-        have hz : ((Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 +
-            Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0 : ℕ) : ZMod (2 ^ w κ)) = 1 := by
-          rw [← ZMod.natCast_zmod_val ((_ : ℕ) : ZMod (2 ^ w κ)), ZMod.val_natCast, h,
-            Nat.cast_one]
-        push_cast at hz
-        exact eq_sub_of_add_eq hz
-      · right; left; simp [h]
-      · right; right
-        have hz : (Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 : ZMod (2 ^ w κ)) =
-            ((1 + Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0 : ℕ) : ZMod (2 ^ w κ)) := by
-          rw [← ZMod.natCast_zmod_val (Cslib.Matrix.binaryEntry _ _ _ _ _ : ZMod (2 ^ w κ)),
-            ZMod.val_natCast, Nat.mod_eq_of_lt hu_lt, h, ZMod.natCast_mod]
-        simpa [Nat.cast_add, Nat.cast_one] using hz
-    · rintro (h | h | h)
-      · left
-        have hz : ((Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 +
-            Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0 : ℕ) : ZMod (2 ^ w κ)) = 1 := by
-          push_cast
-          exact add_eq_of_eq_sub h
-        have hv := congrArg ZMod.val hz
-        simpa only [ZMod.val_natCast, ZMod.val_one] using hv
-      · right; left
-        have hv := congrArg ZMod.val h
-        simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hu_lt, ZMod.val_one] using hv
-      · right; right
-        have hz : (Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 : ZMod (2 ^ w κ)) =
-            ((1 + Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0 : ℕ) : ZMod (2 ^ w κ)) := by
-          push_cast
-          exact h
-        have hv := congrArg ZMod.val hz
-        simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hu_lt] using hv
-  exact Game.tsub_le_advantage_of_le hreal.ge hrand
+  have : Fact (1 < 2 ^ w κ) := ⟨one_lt_pow₀ (by norm_num) (by omega)⟩
+  have hreal := genTrapFixedRangeDist_real_eq_one (w := w) κ hw
+  exact advantage_fixedTwoEntry_ge (D := fun word =>
+      decide ((Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 +
+          Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0) % 2 ^ w κ = 1 ∨
+        Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 = 1 ∨
+        Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1 =
+          (1 + Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0) % 2 ^ w κ)) hw hreal
+    (S := fun a => {1 - a, 1, 1 + a}) (fun _ => Finset.card_le_three)
+    (fun a u => decide (u = 1 - a ∨ u = 1 ∨ u = 1 + a)) (fun _ _ hu => by simpa using hu)
+    fun word => genTrapFixedRangeDist_entry_equiv word
 
 /-- Concrete finite-control (`WithinDistinguisherControl`) refutation of `genTrap` regularity at
 `(n, mbar, η, H) = (1, 1, 1, 1)` whenever `1 ≤ w κ` and `ε κ B < 1 - 3 / 2 ^ w κ`
