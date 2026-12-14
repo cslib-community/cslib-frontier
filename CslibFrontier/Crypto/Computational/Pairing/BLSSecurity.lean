@@ -474,7 +474,8 @@ theorem exists_keyLenBound_G₁ (P : PairingGroupFamily) (description : ℕ → 
       ((Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ (hlen₂ n)) k₁)).trans
         (hkeyBound n))⟩
 
-private def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+/-- Decode a typed BLS forger from a word-level forger operating on bitstring representations. -/
+def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
     Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool) (P.G₀.Carrier d) where
   Coins := A.Coins
@@ -484,7 +485,7 @@ private def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
       OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
         (A.forge (P.G₁.encode d u) s)
 
-private theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)} {Qs Qro : ℕ}
     (hA : A.CallBounded Qs Qro) : (blsDecodedForger P d A).CallBounded Qs Qro := fun u s => by
   have ⟨hs, hh⟩ := callBounded_blsEncodeSignRoute P.toPairingGroupFamily d
@@ -492,7 +493,7 @@ private theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (
   exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr hs,
     (OracleComp.isCostBounded_map_iff _ _ _).mpr hh⟩
 
-private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
+theorem succProbability_eufCmaGame_blsNativeROMScheme_le
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
     (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) A) : ℝ) ≤
@@ -916,7 +917,7 @@ private theorem coCdhExperiment_blsBankedCoCDHAdversary_eq
 
 /-- Setup-lifted exact `PMF` law equality connecting `P.G₀.coCdhGame` on `blsBankedCoCDHAdversary`
 to `PairingGroupFamily.blsBankedReduction` with `sampleExp`. -/
-private theorem coCdhGame_blsBankedCoCDHAdversary_eq
+theorem coCdhGame_blsBankedCoCDHAdversary_eq
     (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (c e keyC keyD n : ℕ) :

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.BGLS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
+public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -867,7 +867,8 @@ private theorem wordKoskCorrection_foldl_eq (P : DecodablePairingGroupFamily) (d
       else (decodeKoskEntry P.toPairingGroupFamily d pk pkW sk?).2.getD 0 • h)
     simpa only [wordKoskEntries, add_assoc] using ih
 
-private noncomputable def savedCoinKoskForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+/-- Typed BGLS KOSK forger obtained by running a word-level machine with saved random coins. -/
+noncomputable def savedCoinKoskForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (c e keyC keyD n : ℕ) : KoskForger P.toPairingGroupFamily d where
   Coins := List Bool
@@ -1056,7 +1057,7 @@ private theorem run_wordLogSign_stage1 (P : DecodablePairingGroupFamily) (n : �
 /-- Exact `PMF` law equality linking `wordEufCmaGame` of the certified word-level reduction
 `wordKoskToSingleForger` (under ideal key generation) to `eufCmaGame` of
 `BGLS.koskToSingleForger` on the saved-coin KOSK forger. -/
-private theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
+theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
     (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (replyLimit : ℕ → ℕ)
@@ -1150,7 +1151,7 @@ private theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
     (P.GT.encode_injective (description n)).eq_iff, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
     List.contains_iff_mem]
 
-private theorem succProbability_wordKoskGame_le_koskGame
+theorem succProbability_wordKoskGame_le_koskGame
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : ℕ → List Bool → FunctionOracleComp Bool WordKoskForgery)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
@@ -1556,7 +1557,9 @@ private def decodeWordForgery (P : BiDecodablePairingGroupFamily) (d : P.G₀.De
   ms := forged.ms
   sig := (P.decode₀ d forged.sig).getD 0
 
-private noncomputable def savedCoinDistinctForger (P : BiDecodablePairingGroupFamily)
+/-- Typed distinct-message BGLS forger obtained by running a word-level machine
+with saved random coins. -/
+noncomputable def savedCoinDistinctForger (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ) :
     Forger P.toPairingGroupFamily d where
@@ -1571,7 +1574,7 @@ private noncomputable def savedCoinDistinctForger (P : BiDecodablePairingGroupFa
             (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
             c e keyC keyD (n, P.G₁.encode d u, s)))
 
-private theorem callBounded_savedCoinDistinctForger (P : BiDecodablePairingGroupFamily)
+theorem callBounded_savedCoinDistinctForger (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ) :
     (savedCoinDistinctForger P d machine c e keyC keyD n).CallBounded
@@ -1708,7 +1711,7 @@ private theorem bglsBankWordFinish_eq (P : BiDecodablePairingGroupFamily) (d : P
 
 /-- Exact `PMF` law equality linking `P.G₀.coCdhGame` of `bglsDistinctBankedCoCDHAdversary` to
 `BGLS.bankedReduction` on `savedCoinDistinctForger` with `sampleDyadicCoin` and `sampleExp`. -/
-private theorem coCdhGame_bglsDistinctBankedCoCDHAdversary_eq
+theorem coCdhGame_bglsDistinctBankedCoCDHAdversary_eq
     (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
     (ψEncoded : P.G₀.Desc × List Bool → List Bool)
@@ -1778,7 +1781,7 @@ private theorem coCdhGame_bglsDistinctBankedCoCDHAdversary_eq
       (wVal, wState) from hw, htRaw]
   exact hfin
 
-private theorem succProbability_wordDistinctGame_le_distinctGame
+theorem succProbability_wordDistinctGame_le_distinctGame
     (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : ℕ → List Bool → FunctionOracleComp Bool WordForgery)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
