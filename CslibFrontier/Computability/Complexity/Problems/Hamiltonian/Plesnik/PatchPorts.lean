@@ -478,23 +478,19 @@ the patch's added block. Its alternate slot leads to that terminal. -/
   | .single _, i => ([3, 4] : List (Fin 8))[i.val]
   | .crossing _ _, i => ([3, 4, 19, 52] : List (Fin 56))[i.val]
 
-private noncomputable def Patch.entryVertex : (op : Patch V) → Fin op.portCount → op.template.Vertex
-  | .single _, i => if i.val = 0 then .inr 0 else .inr 7
-  | .crossing _ _, i =>
-    match i.val with
-    | 0 => oldVertex 5 (.inl (.inr 0))
-    | 1 => oldVertex 5 (.inl (.inr 7))
-    | 2 => oldVertex 4 (.inr 0)
-    | _ => .inr 7
+private def Patch.internalIndex (op : Patch V) (i : Fin (Numbering.added op)) :
+    Fin op.templateNumbering.size :=
+  ⟨Layout.patchTerminalCount op + i.val, by
+    rw [op.templateNumbering_size]
+    exact Nat.add_lt_add_left i.isLt _⟩
 
-private noncomputable def Patch.exitVertex : (op : Patch V) → Fin op.portCount → op.template.Vertex
-  | .single _, i => if i.val = 0 then .inr 3 else .inr 4
-  | .crossing _ _, i =>
-    match i.val with
-    | 0 => oldVertex 5 (.inl (.inr 3))
-    | 1 => oldVertex 5 (.inl (.inr 4))
-    | 2 => oldVertex 4 (.inr 3)
-    | _ => .inr 4
+private def Patch.entryVertex (op : Patch V) (i : Fin op.portCount) :
+    op.template.Vertex :=
+  op.templateNumbering.decode (op.internalIndex (op.entryOffset i))
+
+private def Patch.exitVertex (op : Patch V) (i : Fin op.portCount) :
+    op.template.Vertex :=
+  op.templateNumbering.decode (op.internalIndex (op.exitOffset i))
 
 private theorem template_port_arcs (op : Patch V) (i : Fin op.portCount) :
     let source := op.template.original ⟨2 * i.val, by
@@ -511,21 +507,38 @@ private theorem template_port_arcs (op : Patch V) (i : Fin op.portCount) :
     rcases (by decide : ∀ j : Fin 2, j = 0 ∨ j = 1) i with rfl | rfl <;>
       refine ⟨?_, ?_, ?_⟩ <;> rfl
   | crossing a b =>
-    rcases (by decide : ∀ j : Fin 4, j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3) i with
-      rfl | rfl | rfl | rfl <;> refine ⟨?_, ?_, ?_⟩ <;> rfl
+    -- The template depends only on the patch kind. Check the four ports on a
+    -- closed representative so reduction does not repeatedly compare the nested types.
+    let p : Patch Unit := .crossing (((), false), ((), true)) (((), false), ((), true))
+    let n := p.templateNumbering
+    have decodeEq {x y : p.template.Vertex} (h : (n.encode x).val = (n.encode y).val) :
+        x = y :=
+      (show Function.LeftInverse _ _ from n.left).injective (Fin.ext h)
+    have checked : ∀ j : Fin 4,
+        let source := p.template.original ⟨2 * j.val, by
+          change 2 * j.val < 8
+          have := j.isLt
+          omega⟩
+        let target := p.template.original ⟨2 * j.val + 1, by
+          change 2 * j.val + 1 < 8
+          have := j.isLt
+          omega⟩
+        (n.encode (p.template.graph.dest source false)).val =
+          (n.encode (p.entryVertex j)).val ∧
+          p.template.graph.enabled (p.exitVertex j) true = true ∧
+          (n.encode (p.template.graph.dest (p.exitVertex j) true)).val =
+            (n.encode target).val := by
+      decide +kernel
+    obtain ⟨entry, enabled, exit⟩ := checked i
+    exact ⟨decodeEq entry, enabled, decodeEq exit⟩
 
 private theorem templatePort_labels (op : Patch V) (i : Fin op.portCount) :
     (op.templateNumbering.encode (op.entryVertex i)).val =
       Layout.patchTerminalCount op + (op.entryOffset i).val ∧
     (op.templateNumbering.encode (op.exitVertex i)).val =
       Layout.patchTerminalCount op + (op.exitOffset i).val := by
-  cases op with
-  | single a =>
-    rcases (by decide : ∀ j : Fin 2, j = 0 ∨ j = 1) i with rfl | rfl <;>
-      constructor <;> rfl
-  | crossing a b =>
-    rcases (by decide : ∀ j : Fin 4, j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3) i with
-      rfl | rfl | rfl | rfl <;> constructor <;> rfl
+  exact ⟨congrArg Fin.val (op.templateNumbering.right _),
+    congrArg Fin.val (op.templateNumbering.right _)⟩
 
 private theorem installPortMap_port_terminals [DecidableEq V] (g : SlotGraph V)
     (op : Patch V) (unique : Function.Injective op.port) (i : Fin op.portCount)
