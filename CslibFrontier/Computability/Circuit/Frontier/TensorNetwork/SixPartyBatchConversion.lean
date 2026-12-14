@@ -62,17 +62,15 @@ theorem cheaperLayout_le_half {J : Type*} [Fintype J] (w : J → Supply → ℕ)
     · exact le_rfl
     · simpa only [← cast_retainedCost, Rat.cast_le] using (le_of_not_ge hc)
 
-open scoped Classical in
 /-- Choose a single absorption layout for each joint term in the expansion. -/
 theorem prod_demandKernel_eq_sum_cheaperLayout {R : Type*} [CommSemiring R]
-    {J : Type*} [Fintype J] {ι : J → Type*} [∀ j, Fintype (ι j)]
+    {J : Type*} [Fintype J] [DecidableEq J] {ι : J → Type*} [∀ j, Fintype (ι j)]
     (old : J → Demand → ℕ) (x : (j : J) → TargetFields (old j))
     (w : (j : J) → ι j → Supply → ℕ)
     (L : (j : J) → (k : ι j) → (p : Party) → SourceFields (w j k) p → R)
     (hold : ∀ j, demandKernel (old j) (x j) = ∑ k, contract (w j k) (L j k)) :
     (∏ j, demandKernel (old j) (x j)) = ∑ k : (j : J) → ι j,
       ∏ j, absorb (cheaperLayout (fun a => w a (k a))) (w j (k j)) (L j (k j)) := by
-  classical
   simp_rw [hold]
   rw [Fintype.prod_sum]
   exact sum_congr rfl fun k _ => prod_congr rfl fun j _ => contract_eq_absorb _ _ _
