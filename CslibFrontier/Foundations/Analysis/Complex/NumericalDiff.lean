@@ -10,19 +10,17 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.Complex.Basic
-public import Mathlib.Analysis.Complex.Exponential
+public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.Calculus.CauchyInterpolation
 import CslibFrontier.Foundations.Analysis.Complex.HolomorphicIntegral
-import Mathlib.Analysis.Calculus.ContDiff.Polynomial
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingUpper
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.Deriv.Star
 import Mathlib.Analysis.Complex.RemovableSingularity
 import Mathlib.Analysis.Complex.SqrtDeriv
-import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Stirling
-import Mathlib.NumberTheory.ZetaValues
+import Mathlib.Analysis.PSeries
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -33,12 +31,12 @@ import Mathlib.Tactic.Ring
 # Numerical differentiation on a disk and even-part holomorphic lifting
 
 This module formalizes the one-sided numerical differentiation bound and even-part square-root
-holomorphic lifting from Section 6.1 (Lemma 6.1) of Anthropic, *Public-key cryptosystems from
-GapSVP, classically* (2026), providing the analytic core of its first GapSVP-to-LWE reduction.
+holomorphic lifting from Section 6.1 (Lemma 6.1) of Anthropic, *Public-key encryption from GapSVP,
+classically* (2026), providing the analytic core of its first GapSVP-to-LWE reduction.
 
 ## Main definitions
 
-* `Complex.NumericalDiff.node`: quadratic nodes `δ_i = i² / (4 J²)` in `[0, 1/4]`.
+* `Complex.NumericalDiff.node`: quadratic nodes `δ_i = i² / (4 J²)` (in `[0, 1/4]` for `i ≤ J`).
 * `Complex.NumericalDiff.weight`: Lagrange differentiation weights
   `ν_i = (-1)^(i + 1) (8 J² / i²) (J!)² / ((J - i)! (J + i)!)`.
 * `Complex.NumericalDiff.OnDisk`: holomorphic functions on `ball 0 (1/2)` that are real-valued on
@@ -52,14 +50,21 @@ GapSVP, classically* (2026), providing the analytic core of its first GapSVP-to-
 * `Complex.NumericalDiff.sum_abs_weight_le`: `∑_{i=1}^J |ν_i| ≤ 14 J²`.
 * `Complex.NumericalDiff.derivative_interpolant_zero`: the derivative at `0` of the degree-`J`
   Lagrange interpolant equals `∑_{i=1}^J ν_i (g(δ_i) - g(0))`.
-* `Complex.NumericalDiff.norm_deriv_sub_sum_weight_le`: Lemma 6.1,
+* `Complex.NumericalDiff.norm_deriv_sub_sum_weight_le`: Section 6.1, Lemma 6.1,
   `‖deriv ψ 0 - ∑_{i=1}^J ν_i (ψ(δ_i) - ψ(0))‖ ≤ 4 e² J e^(-2 J) c`.
 * `Complex.NumericalDiff.OnDisk.norm_deriv_le` and
-  `Complex.NumericalDiff.OnDisk.norm_deriv_le_of_values`: value-to-derivative bounds at `0`.
+  `Complex.NumericalDiff.OnDisk.norm_deriv_le_of_values`: difference- and value-to-derivative
+  bounds at `0` (Section 6.1, before and at Lemma 6.1).
 * `Complex.NumericalDiff.exists_evenPart` and `Complex.NumericalDiff.exists_extends_evenPart`:
   holomorphic square-root lifting with `deriv ψ 0 = (1/2) a''(0)` and Schwarz reflection.
 * `Complex.NumericalDiff.exists_disk_of_strip`: rescaling a horizontal-strip holomorphic extension
   to `{η : ℂ | ‖η‖² < 1/2}` along vectors scaled by `s` with `s² ≤ 2`.
+
+## References
+
+* Anthropic (2026), *Public-key encryption from GapSVP, classically*, Section 6.1 (Lemma 6.1),
+  in `anthropics/formal-math` (commit `6bb031d7ecd6f25331359cd20e5d4333f389da9b`,
+  https://github.com/anthropics/formal-math/blob/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices/papers/04-pke-from-gapsvp-classical.pdf).
 -/
 
 public section
@@ -71,7 +76,7 @@ open scoped Topology Nat
 
 /-! ### Quadratic interpolation nodes and weights -/
 
-/-- The `i`-th quadratic interpolation node `δ_i = i² / (4 J²)` in `[0, 1/4]`. -/
+/-- The `i`-th quadratic interpolation node `δ_i = i² / (4 J²)` (in `[0, 1/4]` for `i ≤ J`). -/
 @[expose] noncomputable def node (J i : ℕ) : ℝ :=
   (i : ℝ) ^ 2 / (4 * (J : ℝ) ^ 2)
 
@@ -127,16 +132,30 @@ theorem sum_abs_weight_le (J : ℕ) : ∑ i ∈ Icc 1 J, |weight J i| ≤ 14 * (
     refine mul_le_of_le_one_right (by positivity) (div_le_one_of_le₀ ?_ (by positivity))
     rw [sq]
     exact_mod_cast Nat.factorial_sq_le_sub_mul_add (mem_Icc.mp hi).2
+  have hinv : ∑ i ∈ Icc 1 J, 1 / (i : ℝ) ^ 2 ≤ 7 / 4 := by
+    have hsub : Icc 1 J ⊆ insert 1 (insert 2 (Ioc 2 (max 2 J))) := by
+      intro i hi
+      rcases mem_Icc.mp hi with ⟨h1, hJ⟩
+      simp only [mem_insert, mem_Ioc]
+      omega
+    have htail : ∑ i ∈ Ioc 2 (max 2 J), ((i : ℝ) ^ 2)⁻¹ ≤ (2 : ℝ)⁻¹ :=
+      (sum_Ioc_inv_sq_le_sub (by decide) (le_max_left 2 J)).trans (by
+        have : (0 : ℝ) ≤ ((max 2 J : ℕ) : ℝ)⁻¹ := by positivity
+        linarith)
+    calc ∑ i ∈ Icc 1 J, 1 / (i : ℝ) ^ 2
+        = ∑ i ∈ Icc 1 J, ((i : ℝ) ^ 2)⁻¹ := by simp only [one_div]
+      _ ≤ ∑ i ∈ insert 1 (insert 2 (Ioc 2 (max 2 J))), ((i : ℝ) ^ 2)⁻¹ :=
+          sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
+      _ = 1 + 1 / 4 + ∑ i ∈ Ioc 2 (max 2 J), ((i : ℝ) ^ 2)⁻¹ := by
+          rw [sum_insert (by simp), sum_insert (by simp)]
+          norm_num
+          ring
+      _ ≤ 7 / 4 := by linarith
   calc ∑ i ∈ Icc 1 J, |weight J i|
       ≤ ∑ i ∈ Icc 1 J, 8 * (J : ℝ) ^ 2 * (1 / (i : ℝ) ^ 2) := sum_le_sum hterm
     _ = 8 * (J : ℝ) ^ 2 * ∑ i ∈ Icc 1 J, 1 / (i : ℝ) ^ 2 := by rw [← mul_sum]
-    _ ≤ 8 * (J : ℝ) ^ 2 * (π ^ 2 / 6) := by
-      gcongr
-      exact sum_le_hasSum (Icc 1 J) (fun i _ => by positivity) hasSum_zeta_two
-    _ = 4 / 3 * π ^ 2 * (J : ℝ) ^ 2 := by ring
-    _ ≤ 14 * (J : ℝ) ^ 2 := by
-      gcongr
-      nlinarith [pi_lt_d2, pi_pos]
+    _ ≤ 8 * (J : ℝ) ^ 2 * (7 / 4) := by gcongr
+    _ = 14 * (J : ℝ) ^ 2 := by ring
 
 /-! ### Lagrange interpolation derivative identity and Stirling bound -/
 
@@ -245,28 +264,9 @@ theorem derivative_interpolant_zero {J : ℕ} (hJ : 1 ≤ J) (g : ℝ → ℝ) :
     ← sum_sub_distrib]
   exact sum_congr rfl fun i _ => by ring
 
-/-- Stirling upper bound `n! ≤ e √n (n / e)^n` for `n ≥ 1`. -/
-theorem factorial_le_stirling {n : ℕ} (hn : 1 ≤ n) :
-    (n ! : ℝ) ≤ Real.exp 1 * Real.sqrt n * ((n : ℝ) / Real.exp 1) ^ n := by
-  have hseq : Stirling.stirlingSeq n ≤ Real.exp 1 / Real.sqrt 2 := by
-    have hanti := Stirling.stirlingSeq'_antitone (n - 1).zero_le
-    simp only [Function.comp_apply, Nat.succ_eq_add_one, Nat.sub_add_cancel hn, zero_add,
-      Stirling.stirlingSeq_one] at hanti
-    exact hanti
-  have hfac : (n ! : ℝ) =
-      Stirling.stirlingSeq n * (Real.sqrt (2 * (n : ℝ)) * ((n : ℝ) / Real.exp 1) ^ n) := by
-    rw [Stirling.stirlingSeq, div_mul_cancel₀ _ (by positivity)]
-  calc (n ! : ℝ)
-      = Stirling.stirlingSeq n * (Real.sqrt (2 * (n : ℝ)) * ((n : ℝ) / Real.exp 1) ^ n) := hfac
-    _ ≤ (Real.exp 1 / Real.sqrt 2) * (Real.sqrt (2 * (n : ℝ)) * ((n : ℝ) / Real.exp 1) ^ n) := by
-      gcongr
-    _ = Real.exp 1 * Real.sqrt n * ((n : ℝ) / Real.exp 1) ^ n := by
-      rw [Real.sqrt_mul zero_le_two]
-      field_simp
-
 /-- Stirling upper bound on the derivative at `0` of the nodal polynomial
 `w(ξ) = ∏_{i=0}^J (ξ - δ_i)`: `|w'(0)| ≤ e² J e^(-2 J) / 4^J`. -/
-theorem abs_derivative_nodal_zero_le {J : ℕ} (hJ : 1 ≤ J) :
+private theorem abs_derivative_nodal_zero_le {J : ℕ} (hJ : 1 ≤ J) :
     |(derivative (Lagrange.nodal (range (J + 1)) (node J))).eval 0| ≤
       Real.exp 2 * (J : ℝ) * Real.exp (-2 * (J : ℝ)) / 4 ^ J := by
   have hJne : (J : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
@@ -284,7 +284,7 @@ theorem abs_derivative_nodal_zero_le {J : ℕ} (hJ : 1 ≤ J) :
           one_mul, abs_of_nonneg (by positivity)]
     _ ≤ (Real.exp 1 * Real.sqrt J * ((J : ℝ) / Real.exp 1) ^ J) ^ 2 / (4 * (J : ℝ) ^ 2) ^ J := by
         gcongr
-        exact factorial_le_stirling hJ
+        exact Stirling.factorial_le_stirling hJ
     _ = Real.exp 2 * (J : ℝ) * Real.exp (-2 * (J : ℝ)) / 4 ^ J := by
         rw [mul_pow, mul_pow, hexp_sq, Real.sq_sqrt (Nat.cast_nonneg J), div_pow, div_pow,
           hexp_pow, mul_pow, ← pow_mul, ← pow_mul, mul_comm 2 J,
@@ -292,80 +292,6 @@ theorem abs_derivative_nodal_zero_le {J : ℕ} (hJ : 1 ≤ J) :
         field_simp
 
 /-! ### Interpolation error, Cauchy estimate, and Lemma 6.1 -/
-
-private theorem iteratedDeriv_eval_poly (n : ℕ) (p : ℝ[X]) :
-    iteratedDeriv n (fun x : ℝ => p.eval x) = fun x => (derivative^[n] p).eval x := by
-  induction n generalizing p with
-  | zero => rfl
-  | succ n ih =>
-    rw [iteratedDeriv_succ', show deriv (fun x : ℝ => p.eval x) = fun x => p.derivative.eval x from
-      funext fun _ => p.deriv, ih, Function.iterate_succ_apply]
-
-/-- Derivative remainder identity at `0` for Lagrange interpolation on `δ_0, ..., δ_J`: if
-`g'(0) = P'(0) + c * w'(0)` for the interpolant `P` and nodal polynomial `w`, then
-`g^(J + 1)(ξ) = (J + 1)! * c` for some `ξ ∈ [0, 1/4]`. -/
-theorem exists_iteratedDeriv_eq_of_interpolant {J : ℕ} (hJ : 1 ≤ J) {g : ℝ → ℝ}
-    (hg : AnalyticOnNhd ℝ g (Set.Icc 0 (1 / 4))) {c : ℝ}
-    (hc : deriv g 0 =
-      (derivative (Lagrange.interpolate (range (J + 1)) (node J) (fun i => g (node J i)))).eval 0 +
-        c * (derivative (Lagrange.nodal (range (J + 1)) (node J))).eval 0) :
-    ∃ ξ ∈ Set.Icc (0 : ℝ) (1 / 4), iteratedDeriv (J + 1) g ξ = ((J + 1)! : ℝ) * c := by
-  have hinj : Set.InjOn (node J) (range (J + 1) : Finset ℕ) := (node_strictMono hJ).injective.injOn
-  set Q : ℝ[X] := interpolant J g + C c * nodePoly J with hQ
-  have hQan : AnalyticOnNhd ℝ (fun x => Q.eval x) (Set.Icc 0 (1 / 4)) :=
-    fun x _ => (Q.contDiff_aeval (𝕜 := ℝ) ⊤).contDiffAt.analyticAt
-  have hat_nodes : ∀ i : Fin (J + 1), g (node J i) - Q.eval (node J i) = 0 := fun i => by
-    have hmem := mem_range.mpr i.isLt
-    rw [hQ, eval_add, eval_C_mul, Lagrange.eval_interpolate_at_node _ hinj hmem,
-      Lagrange.eval_nodal_at_node hmem]
-    ring
-  have hat_zero : deriv (fun x => g x - Q.eval x) 0 = 0 := by
-    rw [deriv_fun_sub (hg 0 (by norm_num)).differentiableAt Q.differentiableAt, Q.deriv, hc]
-    simp only [hQ, derivative_add, derivative_C_mul, eval_add, eval_C_mul]
-    ring
-  have hbetween : ∀ i : Fin J,
-      ∃ y ∈ Set.Ioo (node J i.castSucc) (node J i.succ),
-        deriv (fun x => g x - Q.eval x) y = 0 := fun i =>
-    exists_deriv_eq_zero (node_strictMono hJ i.castSucc_lt_succ)
-      ((hg.sub hQan).continuousOn.mono
-        (Set.Icc_subset_Icc (node_mem hJ i.castSucc.is_le).1 (node_mem hJ i.succ.is_le).2))
-      ((hat_nodes i.castSucc).trans (hat_nodes i.succ).symm)
-  choose y hy_mem hy_zero using hbetween
-  have hy_mono : StrictMono y := fun i j hij =>
-    (hy_mem i).2.trans_le (((node_strictMono hJ).monotone hij).trans_lt (hy_mem j).1).le
-  have hy_pos : ∀ i : Fin J, 0 < y i := fun i =>
-    (node_mem hJ i.castSucc.is_le).1.trans_lt (hy_mem i).1
-  let pts : Finset ℝ := insert 0 (Finset.univ.image y)
-  have h0_not : (0 : ℝ) ∉ Finset.univ.image y := by
-    simp only [mem_image, mem_univ, true_and, not_exists]
-    exact fun i h => (hy_pos i).ne' h
-  have hpts_card : (J - 1) + 2 ≤ pts.card := by
-    rw [card_insert_of_notMem h0_not, card_image_of_injective _ hy_mono.injective, card_fin]
-    omega
-  have hcd : ContDiffOn ℝ ((J - 1 : ℕ) + 1) (deriv (fun t => g t - Q.eval t))
-      (Set.Icc 0 (1 / 4)) :=
-    ((hg.sub hQan).deriv.contDiffOn (uniqueDiffOn_Icc (by norm_num))).of_le le_top
-  obtain ⟨ξ, hξ_oo, hzero⟩ := exists_iteratedDeriv_eq_zero_of_zeros hcd hpts_card
-    (fun x hx => (mem_insert.mp hx).elim (fun h => h.symm ▸ ⟨le_rfl, by norm_num⟩) fun hx' =>
-      let ⟨i, _, hi⟩ := mem_image.mp hx'
-      hi ▸ ⟨(hy_pos i).le, (hy_mem i).2.le.trans (node_mem hJ i.succ.is_le).2⟩)
-    (fun x hx => (mem_insert.mp hx).elim (fun h => h ▸ hat_zero) fun hx' =>
-      let ⟨i, _, hi⟩ := mem_image.mp hx'
-      hi ▸ hy_zero i)
-  have hξ : ξ ∈ Set.Icc (0 : ℝ) (1 / 4) := Set.Ioo_subset_Icc_self hξ_oo
-  rw [Nat.sub_add_cancel hJ, ← iteratedDeriv_succ'] at hzero
-  have hlow : derivative^[J + 1] (interpolant J g) = 0 :=
-    iterate_derivative_eq_zero_of_degree_lt
-      (by simpa [card_range] using Lagrange.degree_interpolate_lt _ hinj)
-  have htop : derivative^[J + 1] (nodePoly J) = C (((J + 1)! : ℝ)) := by
-    have hdeg : (nodePoly J).natDegree = J + 1 := by simp [nodePoly]
-    rw [eq_C_of_natDegree_le_zero ((natDegree_iterate_derivative _ (J + 1)).trans (by omega)),
-      coeff_iterate_derivative, zero_add, Nat.descFactorial_self, ← hdeg,
-      Lagrange.nodal_monic.coeff_natDegree]
-    simp
-  rw [iteratedDeriv_fun_sub (hg ξ hξ).contDiffAt (hQan ξ hξ).contDiffAt, iteratedDeriv_eval_poly,
-    hQ, iterate_map_add, iterate_derivative_C_mul, hlow, htop] at hzero
-  exact ⟨ξ, hξ, by simpa [sub_eq_zero, mul_comm] using hzero⟩
 
 namespace OnDisk
 
@@ -406,9 +332,9 @@ private theorem abs_iteratedDeriv_re_le_disk (h : OnDisk c ψ) {ξ : ℝ}
 
 end OnDisk
 
-/-- Numerical differentiation on a disk (Paper 4, Lemma 6.1): for any `J ≥ 1` and any holomorphic
-`ψ` on `ball 0 (1/2)` that is real-valued on `(-1/2, 1/2)` with `‖ψ‖ ≤ c`, the weighted difference
-sum approximates `deriv ψ 0` up to `4 e² J e^(-2 J) c`. -/
+/-- Numerical differentiation on a disk (Section 6.1, Lemma 6.1): for any `J ≥ 1` and any
+holomorphic `ψ` on `ball 0 (1/2)` that is real-valued on `(-1/2, 1/2)` with `‖ψ‖ ≤ c`, the
+weighted difference sum approximates `deriv ψ 0` up to `4 e² J e^(-2 J) c`. -/
 theorem norm_deriv_sub_sum_weight_le {J : ℕ} (hJ : 1 ≤ J) {c : ℝ} {ψ : ℂ → ℂ}
     (hψ : OnDisk c ψ) :
     ‖deriv ψ 0 - ∑ i ∈ Icc 1 J, (weight J i : ℂ) * (ψ (node J i) - ψ 0)‖ ≤
@@ -418,39 +344,56 @@ theorem norm_deriv_sub_sum_weight_le {J : ℕ} (hJ : 1 ≤ J) {c : ℝ} {ψ : �
   have hinside : ∀ {x : ℝ}, x ∈ Set.Icc (0 : ℝ) (1 / 4) → |x| < 1 / 2 := fun hx => by
     rw [abs_of_nonneg hx.1]
     linarith [hx.2]
-  have han : AnalyticOnNhd ℝ g (Set.Icc 0 (1 / 4)) := fun x hx =>
-    ((hψ.holo.analyticOnNhd isOpen_ball x (by simpa using hinside hx)).contDiffAt (n := ⊤)
-      ).real_of_complex.analyticAt
-  have hw_ne : (derivative (nodePoly J)).eval 0 ≠ 0 := by
-    rw [derivative_nodePoly_zero]
-    positivity
-  obtain ⟨c', hc'⟩ : ∃ c',
-      deriv g 0 = (derivative (interpolant J g)).eval 0 + c' * (derivative (nodePoly J)).eval 0 :=
-    ⟨(deriv g 0 - (derivative (interpolant J g)).eval 0) / (derivative (nodePoly J)).eval 0, by
-      rw [div_mul_cancel₀ _ hw_ne, add_sub_cancel]⟩
-  obtain ⟨ξ, hξ, hval⟩ := exists_iteratedDeriv_eq_of_interpolant hJ han hc'
-  have hcauchy : |c'| ≤ 4 ^ (J + 1) * c := by
-    refine le_of_mul_le_mul_left ?_ (show (0 : ℝ) < ((J + 1)! : ℝ) by positivity)
-    rw [← Nat.abs_cast (J + 1)!, ← abs_mul, ← hval, Nat.abs_cast]
-    exact hψ.abs_iteratedDeriv_re_le_disk hξ (J + 1)
-  have herr : deriv ψ 0 - ∑ i ∈ Icc 1 J, (weight J i : ℂ) * (ψ (node J i) - ψ 0) =
-      ((c' * (derivative (nodePoly J)).eval 0 : ℝ) : ℂ) := by
-    have hsum : ∑ i ∈ Icc 1 J, (weight J i : ℂ) * (ψ (node J i) - ψ 0) =
-        ((∑ i ∈ Icc 1 J, weight J i * (g (node J i) - g 0) : ℝ) : ℂ) := by
-      push_cast
-      have h0re : ψ 0 = (g 0 : ℂ) := by
-        simpa [g] using hψ.coe_re (x := 0) (by norm_num)
-      refine sum_congr rfl fun i hi => ?_
-      rw [hψ.coe_re (hinside (node_mem hJ (mem_Icc.mp hi).2)), h0re]
-    rw [hsum, hψ.deriv_zero_eq_re, ← hψ.hasDerivAt_re.deriv, hc', derivative_interpolant_zero hJ]
+  have hcd : ContDiffOn ℝ ((range (J + 1)).card : ℕ) g (Set.Icc 0 (1 / 4)) := by
+    have han : AnalyticOnNhd ℝ g (Set.Icc 0 (1 / 4)) := fun x hx =>
+      ((hψ.holo.analyticOnNhd isOpen_ball x (by simpa using hinside hx)).contDiffAt (n := ⊤)
+        ).real_of_complex.analyticAt
+    exact (han.contDiffOn (uniqueDiffOn_Icc (by norm_num))).of_le le_top
+  have hinj : Set.InjOn (node J) (range (J + 1) : Finset ℕ) := (node_strictMono hJ).injective.injOn
+  set P : ℝ[X] := interpolant J g
+  set w : ℝ[X] := nodePoly J
+  have hP0 : P.eval 0 = g 0 := by
+    simpa only [node_zero] using Lagrange.eval_interpolate_at_node (fun i => g (node J i)) hinj
+      (mem_range.mpr (by omega : 0 < J + 1))
+  have hw0 : w.eval 0 = 0 := by
+    simpa only [node_zero] using
+      Lagrange.eval_nodal_at_node (v := node J) (mem_range.mpr (by omega : 0 < J + 1))
+  have hlim_l : Tendsto (fun x : ℝ => |x⁻¹ * (g x - P.eval x)|) (𝓝[>] 0)
+      (𝓝 |(deriv ψ 0).re - P.derivative.eval 0|) := by
+    simpa only [Pi.sub_apply, smul_eq_mul, hP0, sub_self, sub_zero, zero_add, g] using
+      (hψ.hasDerivAt_re.sub (P.hasDerivAt 0)).tendsto_slope_zero_right.abs
+  have hlim_r : Tendsto (fun x : ℝ => 4 ^ (J + 1) * c * |x⁻¹ * w.eval x|) (𝓝[>] 0)
+      (𝓝 (4 ^ (J + 1) * c * |w.derivative.eval 0|)) := by
+    simpa only [smul_eq_mul, hw0, sub_zero, zero_add] using
+      ((w.hasDerivAt 0).tendsto_slope_zero_right.abs.const_mul (4 ^ (J + 1) * c))
+  have hderiv_le : |(deriv ψ 0).re - P.derivative.eval 0| ≤
+      4 ^ (J + 1) * c * |w.derivative.eval 0| := by
+    refine le_of_tendsto_of_tendsto hlim_l hlim_r ?_
+    filter_upwards [Ioo_mem_nhdsGT (show (0 : ℝ) < 1 / 4 by norm_num)] with x hx
+    obtain ⟨ξ, hξ, hrem⟩ := exists_sub_interpolate_eq_iteratedDeriv hcd hinj
+      (fun i hi => node_mem hJ (mem_range_succ_iff.mp hi)) (Set.Ioo_subset_Icc_self hx)
+    rw [card_range, ← Lagrange.eval_nodal] at hrem
+    change g x - P.eval x = iteratedDeriv (J + 1) g ξ / ((J + 1)! : ℝ) * w.eval x at hrem
+    have hdiv : |iteratedDeriv (J + 1) g ξ / ((J + 1)! : ℝ)| ≤ 4 ^ (J + 1) * c := by
+      rw [abs_div, Nat.abs_cast, div_le_iff₀ (by positivity)]
+      linarith [hψ.abs_iteratedDeriv_re_le_disk hξ (J + 1)]
+    rw [abs_mul, abs_mul, hrem, abs_mul, abs_of_pos (inv_pos.mpr hx.1)]
+    have hmul := mul_le_mul_of_nonneg_right hdiv (abs_nonneg (w.eval x))
+    nlinarith [inv_pos.mpr hx.1, abs_nonneg (w.eval x)]
+  have hsum : ∑ i ∈ Icc 1 J, (weight J i : ℂ) * (ψ (node J i) - ψ 0) =
+      ((P.derivative.eval 0 : ℝ) : ℂ) := by
+    rw [derivative_interpolant_zero hJ]
     push_cast
-    ring
+    have h0re : ψ 0 = (g 0 : ℂ) := by simpa [g] using hψ.coe_re (x := 0) (by norm_num)
+    refine sum_congr rfl fun i hi => ?_
+    rw [hψ.coe_re (hinside (node_mem hJ (mem_Icc.mp hi).2)), h0re]
   calc ‖deriv ψ 0 - ∑ i ∈ Icc 1 J, (weight J i : ℂ) * (ψ (node J i) - ψ 0)‖
-      = |c'| * |(derivative (nodePoly J)).eval 0| := by
-        rw [herr, Complex.norm_real, Real.norm_eq_abs, abs_mul]
-    _ ≤ 4 ^ (J + 1) * c * (Real.exp 2 * (J : ℝ) * Real.exp (-2 * (J : ℝ)) / 4 ^ J) := by
-        gcongr
-        exact abs_derivative_nodal_zero_le hJ
+      = |(deriv ψ 0).re - P.derivative.eval 0| := by
+        rw [hsum, hψ.deriv_zero_eq_re, ← Complex.ofReal_sub, Complex.norm_real,
+          Real.norm_eq_abs, Complex.ofReal_re]
+    _ ≤ 4 ^ (J + 1) * c * (Real.exp 2 * (J : ℝ) * Real.exp (-2 * (J : ℝ)) / 4 ^ J) :=
+        hderiv_le.trans
+          (mul_le_mul_of_nonneg_left (abs_derivative_nodal_zero_le hJ) (by positivity))
     _ = 4 * Real.exp 2 * (J : ℝ) * Real.exp (-2 * (J : ℝ)) * c := by
         rw [pow_succ]
         field_simp
@@ -476,8 +419,8 @@ theorem OnDisk.norm_deriv_le {J : ℕ} (hJ : 1 ≤ J) {c b : ℝ} {ψ : ℂ → 
         rw [← sum_mul]
         linarith [mul_le_mul_of_nonneg_right (sum_abs_weight_le J) hb]
 
-/-- If `‖ψ(δ_i)‖ ≤ ε'` for all `0 ≤ i ≤ J`, then
-`‖deriv ψ 0‖ ≤ 28 J² ε' + 4 e² J e^(-2 J) c`. -/
+/-- Pointwise-value bound at the `J + 1` nodes (Section 6.1, before Lemma 6.1): if `‖ψ(δ_i)‖ ≤ ε'`
+for all `0 ≤ i ≤ J`, then `‖deriv ψ 0‖ ≤ 28 J² ε' + 4 e² J e^(-2 J) c`. -/
 theorem OnDisk.norm_deriv_le_of_values {J : ℕ} (hJ : 1 ≤ J) {c ε' : ℝ} {ψ : ℂ → ℂ} (h : OnDisk c ψ)
     (hval : ∀ i ≤ J, ‖ψ (node J i)‖ ≤ ε') :
     ‖deriv ψ 0‖ ≤
@@ -584,7 +527,7 @@ theorem exists_evenPart {a : ℂ → ℂ} (ha : DifferentiableOn ℂ a {η | ‖
 
 /-- By Schwarz reflection and the identity principle, a holomorphic function on `ball 0 (1/2)` that
 is real-valued on `[0, 1/2)` is real-valued on the entire real diameter `(-1/2, 1/2)`. -/
-theorem im_eq_zero_of_nonneg {ψ : ℂ → ℂ} (hψ : DifferentiableOn ℂ ψ (ball 0 (1 / 2)))
+private theorem im_eq_zero_of_nonneg {ψ : ℂ → ℂ} (hψ : DifferentiableOn ℂ ψ (ball 0 (1 / 2)))
     (h : ∀ x : ℝ, 0 ≤ x → x < 1 / 2 → (ψ x).im = 0) {x : ℝ} (hx : |x| < 1 / 2) :
     (ψ x).im = 0 := by
   have hmir : DifferentiableOn ℂ (starRingEnd ℂ ∘ ψ ∘ starRingEnd ℂ) (ball 0 (1 / 2)) :=
@@ -612,32 +555,38 @@ witness for `evenPart a u` with derivative `(1/2) * ∂_u² a(0)`. -/
 theorem exists_extends_evenPart {V : Type*} [AddCommGroup V] [Module ℝ V]
     {a : V → ℝ} {u : V} {U : ℂ → ℂ} {c : ℝ}
     (hU : DifferentiableOn ℂ U {η | ‖η‖ ^ 2 < 1 / 2})
-    (hreal : ∀ t : ℝ, U t = (a (t • u) : ℂ))
+    (hreal : ∀ t : ℝ, t ^ 2 < 1 / 2 → U t = (a (t • u) : ℂ))
     (hbound : ∀ η : ℂ, ‖η‖ ^ 2 < 1 / 2 → ‖U η‖ ≤ c) :
     ∃ ψ, Extends c ψ (evenPart a u)
       (1 / 2 * iteratedDeriv 2 (fun t : ℝ => a (t • u)) 0) := by
   obtain ⟨ψ, hψ, hof_sq, hsecond⟩ := exists_evenPart hU
-  have hres : ∀ x : ℝ, 0 ≤ x → ψ x = (evenPart a u x : ℂ) := by
-    intro x hx
+  have hres : ∀ x : ℝ, 0 ≤ x → x < 1 / 2 → ψ x = (evenPart a u x : ℂ) := by
+    intro x hx hxlt
+    have hsq : Real.sqrt x ^ 2 < 1 / 2 := (Real.sq_sqrt hx).symm ▸ hxlt
+    have hnsq : (-Real.sqrt x) ^ 2 < 1 / 2 := by rwa [neg_sq]
     rw [← congrArg (fun y : ℝ => ψ y) (Real.sq_sqrt hx), Complex.ofReal_pow, hof_sq,
-      ← Complex.ofReal_neg, hreal, hreal, evenPart]
+      ← Complex.ofReal_neg, hreal _ hsq, hreal _ hnsq, evenPart]
     push_cast
     rfl
   have hdisk : OnDisk c ψ := by
-    refine ⟨hψ, fun x hx => im_eq_zero_of_nonneg hψ (fun y hy _ => by
-      rw [hres y hy, Complex.ofReal_im]) hx, fun ξ hξ => ?_⟩
+    refine ⟨hψ, fun x hx => im_eq_zero_of_nonneg hψ (fun y hy hylt => by
+      rw [hres y hy hylt, Complex.ofReal_im]) hx, fun ξ hξ => ?_⟩
     have hroot : ξ.sqrt ^ 2 = ξ := Complex.cpow_ofNat_inv_pow ξ 2
     have hsmall : ‖ξ.sqrt‖ ^ 2 < 1 / 2 := by
       rwa [← norm_pow, hroot, ← mem_ball_zero_iff]
     rw [← hroot, hof_sq, norm_mul, norm_div, norm_one, Complex.norm_ofNat]
     have hadd := norm_add_le_of_le (hbound _ hsmall) (hbound (-ξ.sqrt) (by rwa [norm_neg]))
     linarith
-  refine ⟨ψ, hdisk, fun x hx _ => hres x hx, ?_⟩
+  refine ⟨ψ, hdisk, hres, ?_⟩
   have hline := Complex.iteratedDeriv_re
     (isOpen_lt (by fun_prop) continuous_const) hU 2 (x := 0) (by norm_num)
-  have hfun : (fun t : ℝ => (U t).re) = fun t : ℝ => a (t • u) :=
-    funext fun t => by rw [hreal t, Complex.ofReal_re]
-  rw [hfun, Complex.ofReal_zero] at hline
+  have hev : (fun t : ℝ => (U t).re) =ᶠ[𝓝 (0 : ℝ)] fun t : ℝ => a (t • u) := by
+    filter_upwards [ball_mem_nhds (0 : ℝ) one_half_pos] with t ht
+    have htsq : t ^ 2 < 1 / 2 := by
+      have habs : |t| < 1 / 2 := by simpa [Real.dist_eq] using ht
+      nlinarith [sq_abs t, abs_nonneg t]
+    rw [hreal t htsq, Complex.ofReal_re]
+  rw [hev.iteratedDeriv_eq 2, Complex.ofReal_zero] at hline
   rw [hdisk.deriv_zero_eq_re, hsecond]
   have hre : (1 / 2 * iteratedDeriv 2 U 0).re = 1 / 2 * (iteratedDeriv 2 U 0).re := by
     simp
@@ -697,7 +646,7 @@ private example :
     ∃ ψ, Extends (1 / 2) ψ (evenPart (fun x : ℝ => x ^ 2) (1 : ℝ))
       (1 / 2 * iteratedDeriv 2 (fun t : ℝ => (t • (1 : ℝ)) ^ 2) 0) :=
   exists_extends_evenPart (U := fun η : ℂ => η ^ 2)
-    (differentiableOn_pow 2) (fun t => by simp)
+    (differentiableOn_pow 2) (fun t _ => by simp)
     (fun η hη => (norm_pow η 2).le.trans hη.le)
 
 end Complex.NumericalDiff
