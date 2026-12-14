@@ -55,8 +55,8 @@ probe `fastProbeProg` and `fastQueryProg` follow in `LargeEpochProbeProg`.
 Auxiliary helper lemmas kept public outside `## Main results` for downstream probe modules:
 `shadowRoleOf_lt_and_ne`, `tryRoleOf_lt_and_ne` (`< 3` and distinctness bounds for rotated
 B+-tree roles), `FastEpochInvGen.ready`, `FastEpochInvGen.no_bktSlot_of_none`,
-`trie_inFrontier`, and `FastEpochInv.exists_zero_witness` (reusable zero-state `FastEpochInv`
-witness for `private example` non-vacuity checks).
+`trie_inFrontier`, `bt_inFrontier`, and `FastEpochInv.exists_zero_witness` (reusable zero-state
+`FastEpochInv` witness for `private example` non-vacuity checks).
 
 ## References
 
@@ -689,7 +689,8 @@ theorem trie_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
     epochTrieLayout]
   wram_omega
 
-private theorem bt_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
+/-- Frontier bound for `fl.btL` derived from `fl.Valid w fr`. -/
+theorem bt_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
     (hv : fl.Valid w fr) : fl.btL.inFrontier fr := by
   have hend := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
   have hbt : offBTreeVals fl.c fl.w fl.N +
