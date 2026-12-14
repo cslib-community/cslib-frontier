@@ -42,13 +42,13 @@ Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `Punct
 4. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
    Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
    would accept.
-5. **Finite-control concrete security & boundaries:** exercises
+5. **Finite-control concrete security, domain boundaries, and refutations:** exercises
    `CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete` (`WithinPPRFControl`,
    `WithinPPRFControlUpTo`, `exists_withinControlProfile_pprfHopDistinguisher`,
    `pprfSelective_indistinguishableWithin`, `pprfCopath_indistinguishableWithin`,
    `advantage_pprfSelective_inLen_zero`, `advantage_pprfCopath_inLen_zero`,
-   `nonvacuous_pprfSelective_bound`, and concrete `zeroDoubler` / `zeroCopathAdversary`
-   refutations).
+   `nonvacuous_pprfSelective_bound`, and concrete `zeroDoubler` / `zeroTargetAdversary` /
+   `zeroCopathAdversary` refutations).
 -/
 
 namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
@@ -204,7 +204,7 @@ private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n
     pow_le_pow_of_le_one (by norm_num) (by norm_num) hn
   linarith
 
-/-! ### 4. Co-path experiments reject a wrong-length point -/
+/-! ### 4. Co-path experiments: wrong-length guard and negative non-vacuity -/
 
 /-- An adversary that chooses the empty point and always accepts. -/
 private noncomputable def badLenCopathAdversary :
