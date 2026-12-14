@@ -24,6 +24,7 @@ when one tile supplies an exit for one link and an entry for the other.
 The first and last tiles also join to the source and exit of the signed variable station.
 Each complement tile serves the basic slots of its two stations, while an empty station
 uses its original alternate slot on the rail.
+Clause and relay arms join column tile arcs at their matching numbered wall terminals.
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
 -/
@@ -127,6 +128,91 @@ private theorem PlacedPatch.Arc.disjoint_of_endpoints {tile : PlacedPatch V} {u 
   rw [ei] at hr
   rw [ej] at hs
   exact apart k hr hs
+
+private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
+    (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
+    (regular : IsOrthogonal arm ∧ IsSimple arm)
+    (terminal : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat) = wall)
+    (contact : ∀ {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ),
+      p ∈ support arm → p ∈ support arc.route → p = realPoint wall) :
+    let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+    let route := if exit then stub ++ arm.reverse.tail else arm ++ stub.tail
+    IsOrthogonal route ∧ IsSimple route ∧ support route = support arm ∪ support stub := by
+  cases exit
+  · let arc := tile.entryArc port
+    have start : arc.route.head? = some wall := arc.start.trans (congrArg some terminal)
+    exact ⟨isOrthogonal_join armEnd start regular.1 arc.orthogonal,
+      isSimple_join armEnd start regular.2 arc.simple (contact arc), support_join armEnd start⟩
+  · let arc := tile.exitArc port
+    have finish : arc.route.getLast? = some wall := arc.finish.trans (congrArg some terminal)
+    have start : arm.reverse.head? = some wall := List.head?_reverse.trans armEnd
+    have joins := isSimple_join finish start arc.simple
+      ((isSimple_reverse_iff _).mpr regular.2) fun p hp hq =>
+        contact arc p (support_reverse arm ▸ hq) hp
+    refine ⟨isOrthogonal_join finish start arc.orthogonal
+      ((isOrthogonal_reverse_iff _).mpr regular.1), joins, ?_⟩
+    change support (arc.route ++ arm.reverse.tail) = support arm ∪ support arc.route
+    rw [support_join finish start, support_reverse, Set.union_comm]
+
+/-- A clause arm joins the first column's matching boundary arc at its wall
+terminal. The joined route is simple and orthogonal and occupies exactly the
+arm and the selected tile arc. -/
+theorem clauseArm_join_tile (F : Formula n) (j : Fin (columns F)) (first : j.val = 0)
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+    (c : Fin F.length) (literal : Fin 3)
+    (align : columnLane F j i.val + lane.val = 3 * c.val + literal.val) (exit : Bool) :
+    let tile := columnPatch F j i
+    let arm := clauseArm c.val literal exit
+    ∃ port : Fin tile.instruction.portCount,
+      tile.instruction.port port = (.literal c literal, false) ∧
+      let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+      let route := if exit then stub ++ arm.reverse.tail else arm ++ stub.tail
+      IsOrthogonal route ∧ IsSimple route ∧ support route = support arm ∪ support stub := by
+  obtain ⟨port, tag, position⟩ := columnPatch_clause_port F j first i lane c literal align exit
+  let tile := columnPatch F j i
+  let arm := clauseArm c.val literal exit
+  let wall : Point := (0, laneHeight (3 * c.val + literal.val) exit)
+  have contact {u v : ℕ} (arc : tile.Arc u v) {p : ℝ × ℝ}
+      (hp : p ∈ support arm) (hq : p ∈ support arc.route) : p = realPoint wall := by
+    obtain ⟨r, hr, same⟩ := arc.supporting_route
+    exact (clauseArm_tile_contact F c literal exit j i hr (same ▸ hq) hp).2.2
+  exact ⟨port, tag, extend_tile_port tile port exit arm wall rfl
+    (clauseArm_valid c.val literal exit) position (fun arc _ hp hq => contact arc hp hq)⟩
+
+/-- A relay arm joins the matching boundary arc of its adjoining tile at the
+wall terminal. The resulting route is simple and orthogonal. -/
+theorem relayArm_join_tile (F : Formula n) (j k : Fin (columns F)) (east exit : Bool)
+    (adjacent : j.val = k.val + (if east then 0 else 1))
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
+    let tile := columnPatch F j i
+    let row : Fin (orderAt F (k.val + 1)).length := ⟨columnLane F j i.val + lane.val, by
+      rw [orderAt_length]
+      exact columnLane_lt F j i lane⟩
+    let relay := relayId F k (orderAt F (k.val + 1))[row.val]
+    let upper := (k.val % 2 == 0) != exit
+    let arm := relayArm k.val row.val upper !east
+    ∃ port : Fin tile.instruction.portCount,
+      tile.instruction.port port = (.relay relay, east) ∧
+      let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+      let route := if exit then stub ++ arm.tail else arm.reverse ++ stub.tail
+      IsOrthogonal route ∧ IsSimple route ∧ support route = support arm ∪ support stub := by
+  obtain ⟨port, tag, position⟩ := columnPatch_relay_port F j k east exit adjacent i lane
+  let tile := columnPatch F j i
+  let row := columnLane F j i.val + lane.val
+  let upper := (k.val % 2 == 0) != exit
+  let arm := relayArm k.val row upper !east
+  let wall := relayWall k.val row upper !east
+  have contact {u v : ℕ} (arc : tile.Arc u v) {p : ℝ × ℝ}
+      (hp : p ∈ support arm.reverse) (hq : p ∈ support arc.route) : p = realPoint wall := by
+    obtain ⟨r, hr, same⟩ := arc.supporting_route
+    exact (relayArm_tile_contact F k.val row upper (!east) j i hr
+      (same ▸ hq) (support_reverse arm ▸ hp)).2.2
+  have armRegular := relayArm_valid k.val row upper !east
+  have joined := extend_tile_port tile port exit arm.reverse wall rfl
+    ⟨(isOrthogonal_reverse_iff _).mpr armRegular.1, (isSimple_reverse_iff _).mpr armRegular.2⟩
+    position (fun arc _ hp hq => contact arc hp hq)
+  exact ⟨port, tag, by simpa only [List.reverse_reverse, support_reverse] using joined⟩
 
 private theorem fanPatch_rail_position (F : Formula n) (lane : Fin (grouped F).length)
     (upper : Bool) :
@@ -248,8 +334,8 @@ private theorem fanArc_avoids_rail (F : Formula n) (lane : Fin (grouped F).lengt
     (hu : 2 + upper.toNat ≠ u) (hv : 2 + upper.toNat ≠ v) :
     realPoint (fanRailPoint F lane upper) ∉ support arc.route := by
   have vertex : 2 + upper.toNat ∈ (patchTemplateGraph (fanPatch F lane).instruction).vertices := by
-    change _ ∈ ExclusiveOr.slabGraph.vertices
-    rw [ExclusiveOr.slabGraph_vertices]
+    rw [patchTemplateGraph_vertices]
+    change 2 + upper.toNat ∈ List.range 12
     cases upper <;> decide
   rw [← fanPatch_rail_position F lane upper]
   exact arc.avoids vertex hu hv
