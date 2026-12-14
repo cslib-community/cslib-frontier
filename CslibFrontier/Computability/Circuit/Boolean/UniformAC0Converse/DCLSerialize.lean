@@ -207,7 +207,7 @@ private theorem dcl_emitConst_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM
     {w : List Bool} {st0 : ℕ} (call : DCLCall d) (idx : Fin 5) (val : Fin 3)
     (pre : List Bool) (ts : TapeState kTM)
     (htIn : ts.tIn = wordTape pre) (hpIn : ts.pIn = 1 + (pre.length : ℤ))
-    (htBnd : ts.tBnd = bndTape) (hpBnd : ts.pBnd = 1 + (pre.length : ℤ)) :
+    (_htBnd : ts.tBnd = bndTape) (hpBnd : ts.pBnd = 1 + (pre.length : ℤ)) :
     let M := ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos
     let L := constEmitList (decide (idx.val < 4)) val
     DetRun call.isUniv M w (L.length + 1)
@@ -500,10 +500,10 @@ private theorem dcl_emitSc_delim_run {kTM : ℕ} {StateTM : Type} (tm : MultiTap
     (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
     {w : List Bool} {W st0 v : ℕ} (_hv : v < 2 ^ W) (call : DCLCall d) (idx : Fin 5)
     (hidx : idx.val < 4) (pre : List Bool) (ts : TapeState kTM)
-    (htW : ts.tW = tapeBits W 0) (hpW : ts.pW = 0)
+    (_htW : ts.tW = tapeBits W 0) (hpW : ts.pW = 0)
     (htSc : ts.tSc = tapeBits v.bits.length v) (hpSc : ts.pSc = 0)
     (htIn : ts.tIn = wordTape pre) (hpIn : ts.pIn = 1 + (pre.length : ℤ))
-    (htBnd : ts.tBnd = bndTape) (hpBnd : ts.pBnd = 1 + (pre.length : ℤ)) :
+    (_htBnd : ts.tBnd = bndTape) (hpBnd : ts.pBnd = 1 + (pre.length : ℤ)) :
     let M := ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos
     let len := v.bits.length
     DetRun call.isUniv M w (2 * len + 1)
@@ -648,7 +648,8 @@ private theorem dcl_eraseSc_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
           rw [dclFieldAct_eraseSc]
           simp only [mkWork_tW, htW, tapeBits_at hkW])]
       simp only [TapeState.applyAct, updTape, SignType.coe_neg_one, SignType.coe_zero, add_zero,
-        hk1, hk0, tapeBits_update_none, sub_eq_add_neg]
+        hk1, hk0, tapeBits_update_none]
+      simp only [sub_eq_add_neg]
       congr 1
       omega)
     (fun b => by
@@ -767,7 +768,9 @@ private theorem dcl_buildField_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
       call idx c pre ts htIn hpIn htBnd hpBnd
     have hchunk : constEmitList (decide (idx.val < 4)) c = chunk := by
       rw [constEmitList_eq]
-      by_cases h : idx.val < 4 <;> simp only [chunk, h, decide_true, decide_false, ↓reduceIte]
+      by_cases h : idx.val < 4
+      · simp only [chunk, h, decide_true, ↓reduceIte]
+      · simp only [chunk, h, decide_false, Bool.false_eq_true, ↓reduceIte]
     refine ⟨1 + (chunk.length + 1), ?_, ?_⟩
     · have hlen := length_constEmitList_le (decide (idx.val < 4)) c
       rw [hchunk] at hlen
@@ -978,8 +981,7 @@ theorem dcl_buildInput_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bo
   have hchain := (((((hinit.trans d0 rfl).trans d1 rfl).trans d2 rfl).trans d3 rfl).trans
     d4 rfl).trans hfin rfl
   refine ⟨1 + S0 + S1 + S2 + S3 + S4 + (1 + (enc.length + 1)), ?_, ?_⟩
-  · dsimp only [enc] at hlen_bnd
-    omega
+  · omega
   · simpa only [Nat.add_assoc] using hchain
 
 end Cslib.Circuits.Boolean.UniformAC0Converse
