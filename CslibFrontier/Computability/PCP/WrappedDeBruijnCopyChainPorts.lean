@@ -316,6 +316,12 @@ theorem mem_wrappedDeBruijnCopyChainSources {width : ℕ} (inputs : ℕ)
 @[expose] def wrappedDeBruijnCopyChainWidth (inputs gateCount : ℕ) : ℕ :=
   (inputs + 5 * gateCount).size
 
+/-- Compute the chosen label width in unary from the unary input and gate counts. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainWidth :
+    ComputableInPolyTime (fun q : ℕ × ℕ => wrappedDeBruijnCopyChainWidth q.1 q.2)
+      (encProd encUnary encUnary) encUnary :=
+  binary_size.comp (unary_to_binary.comp (by polytime))
+
 /-- The chosen width has room for all inputs, gates, copies and spares. There are
 at most eight routing words per allocated label, plus four. -/
 theorem wrappedDeBruijnCopyChainWidth_spec (inputs gateCount : ℕ) :
@@ -341,10 +347,10 @@ theorem computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable :
     ComputableInPolyTime (fun x => wrappedDeBruijnCopyChainCircuitTable x.1 x.2)
       (encProd encUnary (encList encGate)) (encList encNat) := by
   let encIn := encProd encUnary (encList encGate)
-  have hlabels : ComputableInPolyTime (fun x => x.1 + 5 * x.2.length) encIn encUnary := by
-    polytime [encIn]
   have hwidth : ComputableInPolyTime (fun x => wrappedDeBruijnCopyChainWidth x.1 x.2.length)
-      encIn encUnary := binary_size.comp (unary_to_binary.comp hlabels)
+      encIn encUnary := computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
+        (by polytime [encIn] : ComputableInPolyTime (fun x => (x.1, x.2.length)) encIn
+          (encProd encUnary encUnary))
   have hbits : ComputableInPolyTime
       (fun x => wrappedDeBruijnCopyChainWidth x.1 x.2.length + 2) encIn encUnary := by
     polytime [encIn]

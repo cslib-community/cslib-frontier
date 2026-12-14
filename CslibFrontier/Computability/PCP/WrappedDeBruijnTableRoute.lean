@@ -414,6 +414,16 @@ def wrappedDeBruijnSelectedWire {k m : ℕ} (rows : List (List ℕ))
     ⟨rows, sources.map BitString.zmodToBits, steps, (v.layer - ℓ₀).val, BitString.zmodToBits v.word⟩
   (wrappedDeBruijnTableWire query).map BitString.bitEquiv.symm
 
+/-- A typed selected-wire lookup reads the serialized vertex at its offset from the start. -/
+theorem wrappedDeBruijnSelectedWire_apply {k m : ℕ} (rows : List (List ℕ))
+    (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
+    (v : WrappedDeBruijnVertex k m) :
+    wrappedDeBruijnSelectedWire rows sources ℓ₀ steps v =
+      (wrappedDeBruijnTableWire ⟨rows, sources.map BitString.zmodToBits, steps,
+        (v.layer - ℓ₀).val, BitString.zmodToBits v.word⟩).map BitString.bitEquiv.symm := by
+  unfold wrappedDeBruijnSelectedWire
+  rfl
+
 /-- A typed wire is present precisely at an occupied route step and points in
 the direction of the compiled switch. -/
 theorem wrappedDeBruijnSelectedWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ))
