@@ -39,8 +39,7 @@ Theorems 4.1 & 4.3; [BonehShoup2023], Exercises 10.4 & 10.11).
   `nrHashedProbConcreteError`, and `nrSeededConcreteError`.
 * **Clocked DDH runners and distinguishers:** `naorReingoldHashedToDDHDistinguisher`,
   `naorReingoldClockedDDHRunner`, `naorReingoldMachineToDDHDistinguisher`,
-  `naorReingoldHashedFrontierOracle`, `naorReingoldHashedClockedDDHRunner`, and
-  `naorReingoldHashedMachineToDDHDistinguisher`.
+  `naorReingoldHashedClockedDDHRunner`, and `naorReingoldHashedMachineToDDHDistinguisher`.
 * **Query predicates and concrete counterexample distinguishers:** `WithinNRGroupQueries`,
   `WithinNRHashedQueries`, `nrImageScanDistinguisher`, and `nrDDHTupleDistinguisher`.
 
@@ -462,7 +461,7 @@ noncomputable def naorReingoldClockedDDHRunner
 
 /-- Parameterized DDH distinguisher obtained by evaluating `naorReingoldClockedDDHRunner` at step
 budget `clock n d`. -/
-noncomputable def naorReingoldMachineToDDHDistinguisher
+@[expose] noncomputable def naorReingoldMachineToDDHDistinguisher
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit)
     (inLen : ℕ → ℕ) (clock : ℕ → F.Desc → ℕ) : F.DDHDistinguisher :=
   fun n d u v w =>
@@ -471,7 +470,7 @@ noncomputable def naorReingoldMachineToDDHDistinguisher
 
 /-- Combined frontier-plus-hash oracle handler used by `naorReingoldHashedClockedDDHRunner` to
 run `machine.runOracle` directly in one `OpenOracleSimulation` pass. -/
-noncomputable def naorReingoldHashedFrontierOracle (inLen outLen : ℕ → ℕ)
+private noncomputable def naorReingoldHashedFrontierOracle (inLen outLen : ℕ → ℕ)
     (bound : F.Desc → ℕ) (n level : ℕ) (ds : F.withSeed.Desc)
     (u v w : List Bool) (αs : List ℕ) (query : List Bool) :
     StateT NaorReingoldCache ProbComp (List Bool) :=
@@ -505,7 +504,7 @@ noncomputable def naorReingoldHashedClockedDDHRunner
     else pure false
 
 /-- `naorReingoldHashedClockedDDHRunner` on `(n, ds, u, v, w)` at step budget `clock n ds`. -/
-noncomputable def naorReingoldHashedMachineToDDHDistinguisher
+@[expose] noncomputable def naorReingoldHashedMachineToDDHDistinguisher
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit)
     (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ)
     (clock : ℕ → F.withSeed.Desc → ℕ) : F.DDHDistinguisher :=
@@ -614,20 +613,17 @@ private theorem frontierPostOracle_preserve (G : PrimeOrderGroupFamily) (inLen :
     have hddh_le : (G.encDDHInput caller.1.1.2).length ≤ (clockedDDHCallerEnc G caller).length := by
       dsimp only [clockedDDHCallerEnc]
       enc_len
-    have hdesc_le : (G.encDesc d).length ≤ (clockedDDHCallerEnc G caller).length :=
-      le_trans (by
-        dsimp only [d]
-        rw [G.encDDHInput_apply]
-        enc_len) hddh_le
-    dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply] at hgrowth ⊢
+    have hdesc_le : (G.encDesc d).length ≤ (G.encDDHInput caller.1.1.2).length := by
+      dsimp only [d]
+      rw [G.encDDHInput_apply]
+      enc_len
+    dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply, elemBound] at hgrowth ⊢
     rw [List.length_take] at hgrowth
-    refine ⟨hcache', (hpost_len _ _ hraw_len).trans ?_, hgrowth.trans ?_⟩
-    · have : cPost * ((G.encDDHInput caller.1.1.2).length + 1) ^ dPost ≤
-          cPost * ((clockedDDHCallerEnc G caller).length + 1) ^ dPost := by gcongr
-      omega
-    · have : elemBound ≤ cE * ((clockedDDHCallerEnc G caller).length + 1) ^ eE := by
-        dsimp only [elemBound]; gcongr
-      omega
+    have hp_le :=
+      Nat.mul_le_mul_left cPost (Nat.pow_le_pow_left (Nat.add_le_add_right hddh_le 1) dPost)
+    have he_le := Nat.mul_le_mul_left cE (Nat.pow_le_pow_left
+      (by omega : (G.encDesc d).length + 1 ≤ (clockedDDHCallerEnc G caller).length + 1) eE)
+    exact ⟨hcache', (hpost_len _ _ hraw_len).trans (by omega), hgrowth.trans (by omega)⟩
   · simp only [hq, ↓reduceIte, ProbComp.eval_pure] at hres
     supp_cases hres
     exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
