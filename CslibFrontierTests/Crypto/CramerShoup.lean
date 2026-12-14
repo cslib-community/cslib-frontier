@@ -21,9 +21,9 @@ DH-restricted decryption (`decodeCramerShoupDH`), non-DH bad-event detection
 (`isCramerShoupBadDH`), hash-collision detection (`isCramerShoupCollision`), the hash domain
 $\mathbb{G}^3 \times \mathcal{D}$ (`isCramerShoupHashInput`), framing roundtrips, challenge
 admissibility (`cramerShoupValid`), keyed native roundtrip, `cramerShoupPhase2Reply`, non-trivial
-`< 1` bounds, `1`-query colliding-hash breaks, and non-vacuity witnesses for
-`WithinCramerShoupControlResources` (`hasAD = true`) and
-`WithinCramerShoupInterleavedControlResources` with an explicit decryption reply bound
+`< 1` bounds, `1`-query colliding-hash breaks, and concrete native
+`advantage_cca2ADGameOn_cramerShoup_le` and `advantage_interleavedCca2GameOn_cramerShoup_le`
+instantiations on `d23` using `csInterleavedWitnessAdv` with explicit decryption reply bound
 `d23DecBound`.
 -/
 
@@ -239,8 +239,9 @@ private theorem testKeyedHash_cramerShoupHashMod_const
 `q1 = q2 = 1`, `εDDH = εCR = 1 / 8`. -/
 example (pDDH pCR : Probability.ControlTime.ControlProfile) :
     cramerShoupConcreteBound (fun _ _ => (1 / 8 : ℝ≥0)) (fun _ _ => (1 / 8 : ℝ≥0))
-      (fun _ => 100) 8 ⟨1, 1, pDDH, pCR⟩ < 1 :=
-  cramerShoupConcreteBound_lt_one le_rfl le_rfl (by norm_num) (by decide)
+      (fun _ => 100) 8 ⟨1, 1, pDDH, pCR⟩ < 1 := by
+  dsimp only [cramerShoupConcreteBound]
+  norm_num
 
 /-- Concrete `1`-query colliding-hash breaks (`1CCA` and `1CCA-AD`) instantiated on `d23` with
 `keyLen := fun _ => 3` and `testKeyedHash`, showing strict-PPT `1`-query admissibility, exact
@@ -328,38 +329,6 @@ example (n : ℕ) :
       ⟨schnorrGroups.isPPT_cramerShoupCollidingADAdversary encBits (.const d23) [false] [true],
         schnorrGroups.isQueryBounded_cramerShoupCollidingADAdversary encBits _ [false] [true]⟩
       (by norm_num) fun hk hhk _ _ _ => testKeyedHash_cramerShoupHashMod_const hhk _ _
-
-private theorem computableInPolyTime_testKeyedHash :
-    ComputableInPolyTime testKeyedHash (encProd schnorrGroups.withKey.encDesc encBits) encBits :=
-  ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsAppend
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _))
-    (.const 3)
-
-private def combineControlProfile (a b : Probability.ControlTime.ControlProfile) :
-    Probability.ControlTime.ControlProfile where
-  tapes := a.tapes + b.tapes
-  states := a.states + b.states
-  profile m := a.profile m + b.profile m
-
-private theorem withinControlProfile_combine_left {α β : Type}
-    {input : α ↪ List Bool} {output : β ↪ List Bool} {n : ℕ}
-    {a b : Probability.ControlTime.ControlProfile} {prog : α → ProbComp β}
-    (h : Probability.ControlTime.WithinControlProfile input output n a prog) :
-    Probability.ControlTime.WithinControlProfile input output n
-      (combineControlProfile a b) prog :=
-  h.mono (by dsimp [combineControlProfile]; omega) (by dsimp [combineControlProfile]; omega)
-    fun _ => by dsimp [combineControlProfile]; omega
-
-private theorem withinControlProfile_combine_right {α β : Type}
-    {input : α ↪ List Bool} {output : β ↪ List Bool} {n : ℕ}
-    {a b : Probability.ControlTime.ControlProfile} {prog : α → ProbComp β}
-    (h : Probability.ControlTime.WithinControlProfile input output n b prog) :
-    Probability.ControlTime.WithinControlProfile input output n
-      (combineControlProfile a b) prog :=
-  h.mono (by dsimp [combineControlProfile]; omega) (by dsimp [combineControlProfile]; omega)
-    fun _ => by dsimp [combineControlProfile]; omega
 
 /-- Explicit decryption reply-length bound (`6` bits: `true` tag plus at most `5` bits for a
 residue `< 23 < 2 ^ 5`) for `cramerShoupDecryptOpt` on `d23`. -/
@@ -519,29 +488,12 @@ private theorem csInterleavedWitnessAdv_isPPT : csInterleavedWitnessAdv.IsPPT wh
     · rw [OracleComp.eq_of_mem_supportWith_pure hout]
       cases lastReply.headD false <;> decide
 
-/-- Checked non-vacuous witnesses for `WithinCramerShoupControlResources` (`hasAD = true`,
-`q1 = 0, q2 = 1`) via `cramerShoupCollidingADAdversary` and for
-`WithinCramerShoupInterleavedControlResources` (`qe = 2, qStep = 1, qFinish = 1`) via
-`csInterleavedWitnessAdv` with explicit `d23DecBound` satisfying `d23DecBound_spec`, together with
-concrete `advantage_cca2ADGameOn_cramerShoup_le` and
-`advantage_interleavedCca2GameOn_cramerShoup_le` instantiations on `d23`. -/
+/-- Checked strict-PPT / query-bounded witness `csInterleavedWitnessAdv` (with explicit decryption
+reply bound `d23DecBound` satisfying `d23DecBound_spec`) and concrete
+`advantage_cca2ADGameOn_cramerShoup_le` and `advantage_interleavedCca2GameOn_cramerShoup_le`
+instantiations on `d23`. -/
 example :
-    (∃ r : CramerShoupControlResources,
-      r.q1 = 0 ∧ r.q2 = 1 ∧
-      PolynomiallyBounded r.ddh.profile ∧
-      PolynomiallyBounded r.collision.profile ∧
-      ∀ setup n,
-        schnorrGroups.withKey.WithinCramerShoupControlResources true Prod.snd
-          (fun p => encBits p.2) setup testKeyedHash
-          (schnorrGroups.isElemWithKey SchnorrGroup.isElem) n r
-          (schnorrGroups.cramerShoupCollidingADAdversary encBits (fun _ => d23) [false] [true])) ∧
-    (∃ r : CramerShoupInterleavedControlResources,
-      r.qe = 2 ∧ r.qStep = 1 ∧ r.qFinish = 1 ∧
-      PolynomiallyBounded r.ddh.profile ∧
-      PolynomiallyBounded r.collision.profile ∧
-      ∀ n,
-        schnorrGroups.WithinCramerShoupInterleavedControlResources testKeyedHash isSchnorrElem
-          (fun _ => d23) d23DecBound n r csInterleavedWitnessAdv) ∧
+    csInterleavedWitnessAdv.IsPPT ∧
     (∀ n,
       let adv := schnorrGroups.cramerShoupCollidingADAdversary encBits (fun _ => d23) [false] [true]
       Game.advantage
@@ -643,80 +595,15 @@ example :
               (schnorrGroups.isElemWithKey SchnorrGroup.isElem) single true) n) +
         ((2 * (2 * (1 + 1)) + 2 * (2 * (1 + 1) + 1) + 2 : ℕ) : ℝ≥0) / (11 : ℝ≥0) +
         58 / 2 ^ n)) := by
-  have hencMsg : ComputableInPolyTime
-      (Prod.snd : schnorrGroups.withKey.Desc × List Bool → List Bool)
-      (encProd schnorrGroups.withKey.encDesc encBits) encBits :=
-    ComputableInPolyTime.snd _ _
-  have hisElem := schnorrGroups.computableInPolyTime_isElemWithKey
-    SchnorrGroup.computableInPolyTime_isElem
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · have hA := schnorrGroups.isPPT_cramerShoupCollidingADAdversary encBits (.const d23)
-      [false] [true]
-    have hQ := schnorrGroups.isQueryBounded_cramerShoupCollidingADAdversary encBits
-      (fun _ => d23) [false] [true]
-    have hDDH (bit : Bool) := schnorrGroups.withKey.isPPT_cramerShoupMsgToDDHDistinguisher true
-      hencMsg hencMsg computableInPolyTime_testKeyedHash hisElem hA bit
-    have hCR (bit : Bool) := schnorrGroups.withKey.isPPTOn_cramerShoupMsgToCollisionFinder true
-      hencMsg hencMsg computableInPolyTime_testKeyedHash hisElem hA bit
-    obtain ⟨bD0, hbD0, hwD0⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hDDH false)
-    obtain ⟨bD1, hbD1, hwD1⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hDDH true)
-    obtain ⟨bC0, hbC0, hwC0⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hCR false)
-    obtain ⟨bC1, hbC1, hwC1⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hCR true)
-    let r : CramerShoupControlResources :=
-      ⟨0, 1, combineControlProfile bD0 bD1, combineControlProfile bC0 bC1⟩
-    refine ⟨r, rfl, rfl, hbD0.add hbD1, hbC0.add hbC1, fun setup n =>
-      ⟨fun _ _ _ _ _ _ => hQ.1 n _, fun _ _ _ _ _ _ _ _ _ _ _ _ _ => hQ.2 n _ _, ?_, ?_⟩⟩
-    · intro bit; cases bit
-      · exact withinControlProfile_combine_left (hwD0 n)
-      · exact withinControlProfile_combine_right (hwD1 n)
-    · intro bit; cases bit
-      · exact withinControlProfile_combine_left (hwC0 n)
-      · exact withinControlProfile_combine_right (hwC1 n)
-  · have hsinglePPT := isPPT_interleavedToSingle
-      (schnorrGroups.computableInPolyTime_cramerShoupValid SchnorrGroup.computableInPolyTime_isElem
-        (.const d23))
-      (schnorrGroups.isPPTOn_cramerShoupEncryptProb computableInPolyTime_testKeyedHash (.const d23))
-      (show ComputableInPolyTime (fun p : ℕ × List Bool => d23DecBound p.1 p.2)
-        (encProd encUnary encBits) encUnary from .const 6)
-      (.const 2) csInterleavedWitnessAdv_isPPT
-    have hDDH (bit : Bool) := schnorrGroups.withKey.isPPT_cramerShoupToDDHDistinguisher
-      computableInPolyTime_testKeyedHash hisElem hsinglePPT bit
-    have hCR (bit : Bool) := schnorrGroups.withKey.isPPTOn_cramerShoupToCollisionFinder
-      computableInPolyTime_testKeyedHash hisElem hsinglePPT bit
-    obtain ⟨bD0, hbD0, hwD0⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hDDH false)
-    obtain ⟨bD1, hbD1, hwD1⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hDDH true)
-    obtain ⟨bC0, hbC0, hwC0⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hCR false)
-    obtain ⟨bC1, hbC1, hwC1⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-      (hCR true)
-    let r : CramerShoupInterleavedControlResources :=
-      ⟨2, 1, 1, combineControlProfile bD0 bD1, combineControlProfile bC0 bC1⟩
-    refine ⟨r, rfl, rfl, rfl, hbD0.add hbD1, hbC0.add hbC1, fun n =>
-      ⟨csInterleavedWitnessAdv_isQueryBounded.numRounds_le n,
-       csInterleavedWitnessAdv_isQueryBounded.step n,
-       csInterleavedWitnessAdv_isQueryBounded.finish n, ?_, ?_⟩⟩
-    · intro bit; cases bit
-      · exact withinControlProfile_combine_left (hwD0 n)
-      · exact withinControlProfile_combine_right (hwD1 n)
-    · intro bit; cases bit
-      · exact withinControlProfile_combine_left (hwC0 n)
-      · exact withinControlProfile_combine_right (hwC1 n)
-  · intro n
-    dsimp only
+  refine ⟨csInterleavedWitnessAdv_isPPT, fun n => ?_, fun n => ?_⟩
+  · dsimp only
     exact schnorrGroups.advantage_cca2ADGameOn_cramerShoup_le encBits testKeyedHash
       SchnorrGroup.isElem_eq_true_iff (fun _ => d23) (fun _ => 3)
       (schnorrGroups.cramerShoupCollidingADAdversary encBits (fun _ => d23) [false] [true])
       (fun _ => 0) (fun _ => 1)
       (schnorrGroups.isQueryBounded_cramerShoupCollidingADAdversary encBits _ [false] [true])
       n 11 (Nat.zero_lt_succ 10) (by simp [schnorrGroups, d23])
-  · intro n
-    exact schnorrGroups.advantage_interleavedCca2GameOn_cramerShoup_le testKeyedHash
+  · exact schnorrGroups.advantage_interleavedCca2GameOn_cramerShoup_le testKeyedHash
       SchnorrGroup.isElem_eq_true_iff (fun _ => d23) (fun _ => 3) d23DecBound
       csInterleavedWitnessAdv (fun _ => 2) (fun _ => 1) (fun _ => 1)
       csInterleavedWitnessAdv_isQueryBounded n 11 (d23DecBound_spec testKeyedHash (fun _ => 3) n)

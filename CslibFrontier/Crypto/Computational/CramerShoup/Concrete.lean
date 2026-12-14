@@ -20,19 +20,18 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Conditional concrete 1CCA, 1CCA-AD, and interleaved CCA reduction steps for Cramer–Shoup
+# Concrete native bounds, asymptotic recovery, hash breaks, and conditional 1CCA steps
 
-This module develops conditional finite-control reduction steps, unconditional concrete native
-inequalities, concrete-to-asymptotic recovery wrappers, and `1`-query necessity breaks for
-Multiplicative Cramer–Shoup (`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMsgCCA2Game`, native
-`Encryption.cca2GameOn`, `Encryption.cca2ADGameOn`, and `Encryption.interleavedCca2GameOn`):
+This module develops unconditional concrete native inequalities, concrete-to-asymptotic recovery
+wrappers, `1`-query colliding-hash necessity breaks, and the pre-existing conditional finite-control
+1CCA reduction steps for Multiplicative Cramer–Shoup
+(`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMsgCCA2Game`, native `Encryption.cca2GameOn`,
+`Encryption.cca2ADGameOn`, and `Encryption.interleavedCca2GameOn`):
 
-* **Conditional intermediate 1CCA and 1CCA-AD reduction steps**:
+* **Pre-existing conditional 1CCA reduction steps**:
   `indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le`,
-  `indcca2ControlWithin_cramerShoup_of_reduction_le`,
-  `indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`,
-  `indcca2ADControlWithin_cramerShoup_of_reduction_le`, and
-  `indcca2ADControlWithin_cramerShoup_of_baseDDH_reduction_le` against
+  `indcca2ControlWithin_cramerShoup_of_reduction_le`, and
+  `indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le` against
   `CramerShoupControlResources` (`q1`, `q2`, `ddh : ControlProfile`,
   `collision : ControlProfile`) satisfying `WithinCramerShoupControlResources`.
   These theorems are NOT self-contained concrete 1CCA bounds and do not yet match
@@ -45,21 +44,11 @@ Multiplicative Cramer–Shoup (`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMs
 * **Unconditional concrete native inequalities**: `advantage_cca2GameOn_cramerShoup_le`,
   `advantage_cca2ADGameOn_cramerShoup_le`, and `advantage_interleavedCca2GameOn_cramerShoup_le`
   combine the `16 / 2 ^ n` key-generation/encryption `sampleModNat` loss with the `42 / 2 ^ n`
-  reduction sampling loss (`58 / 2 ^ n` total) and `F.ddhSampleKey` lift to base-group `F`.
-* **Conditional intermediate interleaved CCA reduction steps**:
-  `CramerShoupInterleavedControlResources`, `WithinCramerShoupInterleavedControlResources`,
-  `cramerShoupInterleavedConcreteBound`,
-  `indcca2InterleavedControlWithin_cramerShoup_of_reduction_le`, and
-  `indcca2InterleavedControlWithin_cramerShoup_of_baseDDH_reduction_le` multiply the native 1CCA
-  bound by `dyadicSize r.qe` ([BonehShoup2023], Theorem 12.1). Like the 1CCA and 1CCA-AD steps
-  above, these are NOT self-contained concrete interleaved CCA bounds:
-  `WithinCramerShoupInterleavedControlResources` is a type-(iv) caller-supplied predicate assuming
-  `WithinDDHControl` and `WithinCollisionControl` bounds directly on the constructed
-  single-challenge DDH distinguishers and CRHF collision finders rather than deriving them from a
-  control budget on the interleaved adversary (`#4088`, `#5285`).
-* **Concrete-to-asymptotic recovery and non-trivial `< 1` regime**:
-  `indcca2On_cramerShoup_of_controlWithin`, `indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin`,
-  `indcca2InterleavedOn_cramerShoup_of_controlWithin`, and `cramerShoupConcreteBound_lt_one`.
+  reduction sampling loss (`58 / 2 ^ n` total) and `F.ddhSampleKey` lift to base-group `F`, with
+  `dyadicSize (Q n)` scaling for multi-challenge interleaved CCA ([BonehShoup2023], Theorem 12.1).
+* **Concrete-to-asymptotic recovery**: `indcca2On_cramerShoup_of_controlWithin`,
+  `indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin`, and
+  `indcca2InterleavedOn_cramerShoup_of_controlWithin`.
 * **`1`-query colliding-hash necessity breaks**: `cramerShoupCollidingEMaulAdversary` achieves
   exact `1CCA` advantage `1` when `H` collides on `(v, w, e + g, [])` and `(v, w, e, [])`, and
   `cramerShoupCollidingADAdversary` achieves exact `1CCA-AD` advantage `1` when `H` collides across
@@ -73,10 +62,6 @@ Multiplicative Cramer–Shoup (`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMs
   caller-supplied reduction finite-control predicate.
 * `Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMsgConcreteBound`,
   `Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupConcreteBound`: explicit concrete 1CCA bounds.
-* `Cslib.Crypto.PrimeOrderGroupFamily.CramerShoupInterleavedControlResources`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.WithinCramerShoupInterleavedControlResources`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupInterleavedConcreteBound`: interleaved CCA
-  resources and concrete bound.
 * `Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupCollidingEMaulAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupCollidingADAdversary`: strict-PPT `1`-query
   colliding-hash adversaries.
@@ -85,26 +70,21 @@ Multiplicative Cramer–Shoup (`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMs
 
 * `PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoup_of_reduction_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ADControlWithin_cramerShoup_of_reduction_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ADControlWithin_cramerShoup_of_baseDDH_reduction_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.indcca2InterleavedControlWithin_cramerShoup_of_reduction_le`,
-  `PrimeOrderGroupFamily.indcca2InterleavedControlWithin_cramerShoup_of_baseDDH_reduction_le`:
-  conditional intermediate finite-control 1CCA, 1CCA-AD, and interleaved CCA reduction steps.
+  `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`:
+  conditional intermediate finite-control 1CCA reduction steps.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_cca2GameOn_cramerShoup_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_cca2ADGameOn_cramerShoup_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_interleavedCca2GameOn_cramerShoup_le`:
-  unconditional concrete native bounds.
+  unconditional concrete native inequalities.
 * `Cslib.Crypto.PrimeOrderGroupFamily.indcca2On_cramerShoup_of_controlWithin`,
   `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin`,
   `Cslib.Crypto.PrimeOrderGroupFamily.indcca2InterleavedOn_cramerShoup_of_controlWithin`:
   asymptotic security recovery from finite-control DDH and CRHF assumptions.
-* `Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupConcreteBound_lt_one`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_cca2GameOn_cramerShoupCollidingEMaul_eq_one`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_cca2GameOn_cramerShoupCollidingEMaul_eq_one`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2ControlWithin_cramerShoup_of_collidingE`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_cca2ADGameOn_cramerShoupCollidingAD_eq_one`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2ADControlWithin_cramerShoup_of_collidingAD`:
-  non-trivial `< 1` regime check and certified `1`-query CRHF necessity breaks.
+  certified `1`-query CRHF necessity breaks.
 -/
 
 public section
@@ -290,99 +270,6 @@ theorem indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
   exact ⟨kGlue, sGlue, c, dGlue,
     F.indcca2ControlWithin_cramerShoup_of_reduction_le hmem d keyLen hwithKey hCR hm0 hm⟩
 
-/-! ### Conditional concrete 1CCA-AD finite-control transfers -/
-
-/-- Conditional intermediate reduction step for native Cramer–Shoup with associated data
-(`cca2ADGameOn` of `(cramerShoupValid, cramerShoupKeyGenProb, cramerShoupADEncryptProb,
-cramerShoupADDecryptOpt)`), wrapping
-`indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le` across
-`advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le`. Not a standalone concrete 1CCA-AD theorem:
-still assumes type-(iv) `WithinDDHControl F.withKey` and `WithinCollisionControl F.withKey.encDesc`
-bounds on the proof's constructed reductions rather than a budget on the adversary (`#4088`,
-`#5285`). -/
-theorem indcca2ADControlWithin_cramerShoup_of_reduction_le
-    {AD : Type} (encAD : AD ↪ List Bool)
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : ℕ → F.Desc) (keyLen : ℕ → ℕ)
-    {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : IndistinguishableWithin
-      (F.withKey.ddhRealGame (F.withKeySetup (fun n => PMF.pure (d n)) keyLen))
-      (F.withKey.ddhRandomGame (F.withKeySetup (fun n => PMF.pure (d n)) keyLen))
-      (WithinDDHControl F.withKey) εDDH)
-    (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n)) :
-    IndistinguishableWithin
-      (fun (adversary : WordADCCA2Adversary AD) n =>
-        ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
-          (F.cramerShoupADDecryptOpt H isElem d) adversary false n))
-      (fun (adversary : WordADCCA2Adversary AD) n =>
-        ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
-          (F.cramerShoupADDecryptOpt H isElem d) adversary true n))
-      (fun n r (adversary : WordADCCA2Adversary AD) =>
-        F.withKey.WithinCramerShoupControlResources true Prod.snd (fun p => encAD p.2)
-          (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H (F.isElemWithKey isElem) n r
-          adversary)
-      (cramerShoupConcreteBound εDDH εCR m) := by
-  intro n r adversary hA
-  have hideal := F.withKey.indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le true
-    Prod.snd (fun p => encAD p.2) (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H
-    (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (fun _ => .inl rfl)
-    hDDH hCR hm0 (fun k => F.withKeySetup_pure_order_le d keyLen (hm k))
-    n r adversary hA
-  dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound] at hideal ⊢
-  game_trans using
-    [F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encAD H isElem hmem d keyLen adversary
-        false n,
-      hideal,
-      F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encAD H isElem hmem d keyLen adversary
-        true n]
-
-/-- Conditional intermediate reduction step for native Cramer–Shoup with associated data from
-base-group `DDH`: composes `indcca2ADControlWithin_cramerShoup_of_reduction_le` with
-`ddhWithKey_controlWithin` when `keyLen` is computable in polynomial time, while retaining
-type-(iv) caller-supplied finite-control assumptions on the constructed DDH and CRHF reductions
-(`#4088`, `#5285`). -/
-theorem indcca2ADControlWithin_cramerShoup_of_baseDDH_reduction_le
-    {AD : Type} (encAD : AD ↪ List Bool)
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : ℕ → F.Desc) {keyLen : ℕ → ℕ}
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : IndistinguishableWithin (F.ddhRealGame fun n => PMF.pure (d n))
-      (F.ddhRandomGame fun n => PMF.pure (d n)) (WithinDDHControl F) εDDH)
-    (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n)) :
-    ∃ kGlue sGlue c dGlue : ℕ, IndistinguishableWithin
-      (fun (adversary : WordADCCA2Adversary AD) n =>
-        ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
-          (F.cramerShoupADDecryptOpt H isElem d) adversary false n))
-      (fun (adversary : WordADCCA2Adversary AD) n =>
-        ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
-          (F.cramerShoupADDecryptOpt H isElem d) adversary true n))
-      (fun n r (adversary : WordADCCA2Adversary AD) =>
-        F.withKey.WithinCramerShoupControlResources true Prod.snd (fun p => encAD p.2)
-          (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H (F.isElemWithKey isElem) n r
-          adversary)
-      (cramerShoupConcreteBound
-        (fun n B => εDDH n (samplePrepareControlProfile kGlue sGlue c dGlue B)) εCR m) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, -, -, hwithKey⟩ := ddhWithKey_controlWithin hDDH hkeyLen
-  exact ⟨kGlue, sGlue, c, dGlue,
-    F.indcca2ADControlWithin_cramerShoup_of_reduction_le encAD hmem d keyLen hwithKey hCR hm0 hm⟩
-
 /-! ### Unconditional concrete native 1CCA and 1CCA-AD inequalities -/
 
 private theorem cramerShoupCCA2Bound_withKey_eq
@@ -541,57 +428,7 @@ theorem advantage_cca2ADGameOn_cramerShoup_le
       F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encAD H isElem hmem d keyLen adversary
         true n]
 
-/-! ### Multi-challenge interleaved CCA concrete bounds and transfers -/
-
-/-- Concrete multi-challenge interleaved CCA resource bundle for Multiplicative Cramer–Shoup:
-round/encryption cap `qe`, per-step and finish decryption-query budgets `qStep` and `qFinish`,
-and finite-control `ControlProfile`s `ddh` and `collision` for the induced single-challenge
-reduction. -/
-structure CramerShoupInterleavedControlResources where
-  /-- Round (and encryption-challenge) count bound `qₑ`. -/
-  qe : ℕ
-  /-- Decryption-query bound per interactive round `adversary.step`. -/
-  qStep : ℕ
-  /-- Decryption-query bound for the final stage `adversary.finish`. -/
-  qFinish : ℕ
-  /-- Finite-control profile for the single-challenge DDH reduction distinguishers. -/
-  ddh : ControlProfile
-  /-- Finite-control profile for the single-challenge CRHF collision finders. -/
-  collision : ControlProfile
-
-/-- Induced single-challenge `CramerShoupControlResources` for `interleavedToSingle` under
-`(qe, qStep, qFinish, ddh, collision)`. -/
-@[expose] def CramerShoupInterleavedControlResources.toSingle
-    (r : CramerShoupInterleavedControlResources) : CramerShoupControlResources :=
-  ⟨r.qe * (r.qStep + 1), r.qe * (r.qStep + 1) + r.qFinish, r.ddh, r.collision⟩
-
-/-- Explicit concrete multi-challenge `interleavedCca2GameOn` error bound multiplying
-`cramerShoupConcreteBound` on `r.toSingle` by `dyadicSize r.qe` ([BonehShoup2023], Theorem 12.1
-and Section 12.5.3). -/
-@[expose] noncomputable def cramerShoupInterleavedConcreteBound
-    (εDDH εCR : ℕ → ControlProfile → ℝ≥0) (m : ℕ → ℕ) (n : ℕ)
-    (r : CramerShoupInterleavedControlResources) : ℝ≥0 :=
-  (dyadicSize r.qe : ℝ≥0) * cramerShoupConcreteBound εDDH εCR m n r.toSingle
-
-/-- Concrete admissibility predicate for an interleaved CCA adversary relative to explicit
-`CramerShoupInterleavedControlResources` and decryption output length bound `decBound`: type-(iv)
-caller-supplied predicate assuming `WithinDDHControl` and `WithinCollisionControl` bounds directly
-on the constructed single-challenge reduction (`#4088`, `#5285`). -/
-@[expose] def WithinCramerShoupInterleavedControlResources
-    (H : F.withKey.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool) (d : ℕ → F.Desc)
-    (decBound : ℕ → List Bool → ℕ) (n : ℕ)
-    (r : CramerShoupInterleavedControlResources)
-    (adversary : InterleavedCCA2AdversaryOf (List Bool)) : Prop :=
-  adversary.numRounds n ≤ r.qe ∧
-    (∀ pk st lastReply, (adversary.step n pk st lastReply).IsQueryBounded r.qStep) ∧
-    (∀ pk st lastReply, (adversary.finish n pk st lastReply).IsQueryBounded r.qFinish) ∧
-    (let single := interleavedToSingle (F.cramerShoupValid isElem d)
-       (F.cramerShoupEncryptProb H d) decBound (fun _ => r.qe) adversary
-     (∀ bit, WithinDDHControl F.withKey n r.ddh
-       (F.withKey.cramerShoupToDDHDistinguisher H (F.isElemWithKey isElem) single bit)) ∧
-     (∀ bit, WithinCollisionControl F.withKey.encDesc n r.collision
-       (F.withKey.cramerShoupToCollisionFinder H (F.isElemWithKey isElem) single bit)))
+/-! ### Unconditional concrete interleaved CCA inequality -/
 
 /-- **Unconditional concrete interleaved multi-challenge CCA inequality** for native Multiplicative
 Cramer–Shoup (`Encryption.interleavedCca2GameOn`), combining `advantage_interleavedCca2GameOn`,
@@ -654,105 +491,7 @@ theorem advantage_interleavedCca2GameOn_cramerShoup_le
         (encrypt := F.cramerShoupEncryptProb H d) (decBound := decBound) Q hQ) n m hm0 hm)
     zero_le
 
-/-- Conditional intermediate reduction step for native interleaved multi-challenge Cramer–Shoup
-(`interleavedCca2GameOn` of `(cramerShoupValid, cramerShoupKeyGenProb, cramerShoupEncryptProb,
-cramerShoupDecryptOpt)`), combining `advantage_interleavedCca2GameOn` with
-`indcca2ControlWithin_cramerShoup_of_reduction_le`. Not a standalone concrete interleaved CCA
-theorem: still assumes type-(iv) `WithinDDHControl F.withKey` and
-`WithinCollisionControl F.withKey.encDesc` bounds on the single-challenge reduction rather than
-a control budget on the interleaved adversary (`#4088`, `#5285`). -/
-theorem indcca2InterleavedControlWithin_cramerShoup_of_reduction_le
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) (decBound : ℕ → List Bool → ℕ)
-    (hdecBound : ∀ n, ∀ keys ∈ (ProbComp.eval (F.cramerShoupKeyGenProb d keyLen n)).support,
-      ∀ req, (encSilentOption encBits (F.cramerShoupDecryptOpt H isElem d n keys.2 req)).length ≤
-        decBound n req)
-    {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : IndistinguishableWithin
-      (F.withKey.ddhRealGame (F.withKeySetup (fun n => PMF.pure (d n)) keyLen))
-      (F.withKey.ddhRandomGame (F.withKeySetup (fun n => PMF.pure (d n)) keyLen))
-      (WithinDDHControl F.withKey) εDDH)
-    (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n)) :
-    IndistinguishableWithin
-      (fun (adversary : InterleavedCCA2AdversaryOf (List Bool)) n =>
-        ProbComp.eval (interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-          (F.cramerShoupDecryptOpt H isElem d) adversary false n))
-      (fun (adversary : InterleavedCCA2AdversaryOf (List Bool)) n =>
-        ProbComp.eval (interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-          (F.cramerShoupDecryptOpt H isElem d) adversary true n))
-      (F.WithinCramerShoupInterleavedControlResources H isElem d decBound)
-      (cramerShoupInterleavedConcreteBound εDDH εCR m) := by
-  intro n r adversary ⟨hrounds, hstep, hfinish, hddh, hcr⟩
-  rw [advantage_interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-    (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-    (F.cramerShoupDecryptOpt H isElem d) decBound (fun _ => r.qe) adversary n
-    (hdecBound n) hrounds]
-  obtain ⟨hq1, hq2⟩ := isQueryBounded_interleavedToSingle_at
-    (F.cramerShoupValid isElem d) (F.cramerShoupEncryptProb H d) decBound (fun _ => r.qe)
-    hrounds hstep hfinish
-  have hsingle := F.indcca2ControlWithin_cramerShoup_of_reduction_le hmem d keyLen hDDH hCR hm0 hm
-    n r.toSingle
-    (interleavedToSingle (F.cramerShoupValid isElem d) (F.cramerShoupEncryptProb H d)
-      decBound (fun _ => r.qe) adversary)
-    ⟨fun _ _ _ _ _ _ => by
-        simpa only [CCA2AdversaryOf.toADUnit, ProbOracleComp.IsQueryBounded,
-          OracleComp.isCostBounded_map_iff, CramerShoupInterleavedControlResources.toSingle] using
-          hq1 _,
-      fun _ _ _ _ _ _ _ _ _ _ _ _ _ => by
-        simpa only [CCA2AdversaryOf.toADUnit, CramerShoupInterleavedControlResources.toSingle] using
-          hq2 _ _,
-      hddh, hcr⟩
-  exact mul_le_mul_of_nonneg_left hsingle zero_le
-
-/-- Conditional intermediate reduction step for native interleaved multi-challenge Cramer–Shoup from
-base-group `DDH`: composes `indcca2InterleavedControlWithin_cramerShoup_of_reduction_le` with
-`ddhWithKey_controlWithin` when `keyLen` is computable in polynomial time, while retaining type-(iv)
-caller-supplied finite-control assumptions on the single-challenge DDH and CRHF reductions (`#4088`,
-`#5285`). -/
-theorem indcca2InterleavedControlWithin_cramerShoup_of_baseDDH_reduction_le
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : ℕ → F.Desc) {keyLen : ℕ → ℕ}
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    (decBound : ℕ → List Bool → ℕ)
-    (hdecBound : ∀ n, ∀ keys ∈ (ProbComp.eval (F.cramerShoupKeyGenProb d keyLen n)).support,
-      ∀ req, (encSilentOption encBits (F.cramerShoupDecryptOpt H isElem d n keys.2 req)).length ≤
-        decBound n req)
-    {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : IndistinguishableWithin (F.ddhRealGame fun n => PMF.pure (d n))
-      (F.ddhRandomGame fun n => PMF.pure (d n)) (WithinDDHControl F) εDDH)
-    (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n)) :
-    ∃ kGlue sGlue c dGlue : ℕ, IndistinguishableWithin
-      (fun (adversary : InterleavedCCA2AdversaryOf (List Bool)) n =>
-        ProbComp.eval (interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-          (F.cramerShoupDecryptOpt H isElem d) adversary false n))
-      (fun (adversary : InterleavedCCA2AdversaryOf (List Bool)) n =>
-        ProbComp.eval (interleavedCca2GameOn (F.cramerShoupValid isElem d) encBits
-          (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-          (F.cramerShoupDecryptOpt H isElem d) adversary true n))
-      (F.WithinCramerShoupInterleavedControlResources H isElem d decBound)
-      (cramerShoupInterleavedConcreteBound
-        (fun n B => εDDH n (samplePrepareControlProfile kGlue sGlue c dGlue B)) εCR m) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, -, -, hwithKey⟩ := ddhWithKey_controlWithin hDDH hkeyLen
-  exact ⟨kGlue, sGlue, c, dGlue,
-    F.indcca2InterleavedControlWithin_cramerShoup_of_reduction_le hmem d keyLen decBound hdecBound
-      hwithKey hCR hm0 hm⟩
-
-/-! ### Concrete-to-asymptotic recovery and non-trivial `< 1` regime -/
+/-! ### Concrete-to-asymptotic recovery -/
 
 /-- Recover asymptotic `INDCCA2On` for native Multiplicative Cramer–Shoup from finite-control
 concrete DDH (`WithinDDHControl F`) and keyed CRHF (`WithinCollisionControl F.withKey.encDesc`)
@@ -843,40 +582,6 @@ theorem indcca2InterleavedOn_cramerShoup_of_controlWithin
       (F.cramerShoupDecryptOpt H isElem d) :=
   (ddh_of_controlWithin hDDH hDDHNeg).indcca2InterleavedOn_cramerShoup hH hisElem hd hkeyLen hmem
     (collisionResistantForOn_of_controlWithin hCR hCRNeg) hm0 hm hinv
-
-/-- Explicit non-trivial `< 1` regime check for `cramerShoupConcreteBound`: when `8 ≤ n`,
-`8 * (r.q1 + r.q2 + 1) ≤ m n`, `εDDH n r.ddh ≤ 1 / 8`, and `εCR n r.collision ≤ 1 / 8`, the
-concrete bound is strictly less than `1`. -/
-theorem cramerShoupConcreteBound_lt_one {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
-    {m : ℕ → ℕ} {n : ℕ} {r : CramerShoupControlResources}
-    (hDDH : εDDH n r.ddh ≤ 1 / 8) (hCR : εCR n r.collision ≤ 1 / 8)
-    (hm : 8 * (r.q1 + r.q2 + 1) ≤ m n) (hn : 8 ≤ n) :
-    cramerShoupConcreteBound εDDH εCR m n r < 1 := by
-  have hm0 : (0 : ℝ≥0) < (m n : ℝ≥0) := by
-    have : 0 < m n := lt_of_lt_of_le (by omega) hm
-    exact_mod_cast this
-  have hDDH' : 2 * εDDH n r.ddh ≤ 1 / 4 := by
-    calc 2 * εDDH n r.ddh ≤ 2 * (1 / 8) := mul_le_mul_of_nonneg_left hDDH zero_le
-      _ = 1 / 4 := by norm_num
-  have hCR' : 2 * εCR n r.collision ≤ 1 / 4 := by
-    calc 2 * εCR n r.collision ≤ 2 * (1 / 8) := mul_le_mul_of_nonneg_left hCR zero_le
-      _ = 1 / 4 := by norm_num
-  have hq : ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) ≤ 1 / 4 := by
-    rw [div_le_div_iff₀ hm0 (by norm_num)]
-    have hnat : (2 * r.q1 + 2 * r.q2 + 2) * 4 ≤ 1 * m n := by omega
-    exact_mod_cast hnat
-  have hpow : (58 : ℝ≥0) / 2 ^ n < 1 / 4 := by
-    have h256 : (256 : ℝ≥0) ≤ 2 ^ n := by
-      have : 2 ^ 8 ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) hn
-      exact_mod_cast this
-    calc (58 : ℝ≥0) / 2 ^ n ≤ 58 / 256 := div_le_div_of_nonneg_left (by norm_num) (by norm_num) h256
-      _ < 1 / 4 := by norm_num
-  dsimp only [cramerShoupConcreteBound]
-  calc 2 * εDDH n r.ddh + 2 * εCR n r.collision +
-        ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 58 / 2 ^ n
-      < 1 / 4 + 1 / 4 + 1 / 4 + 1 / 4 :=
-        add_lt_add_of_le_of_lt (add_le_add (add_le_add hDDH' hCR') hq) hpow
-    _ = 1 := by norm_num
 
 /-! ### `1`-query colliding-hash necessity breaks -/
 
