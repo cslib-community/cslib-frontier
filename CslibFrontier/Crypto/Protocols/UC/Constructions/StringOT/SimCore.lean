@@ -154,7 +154,7 @@ theorem eval_run_corruptRouter_stringOTProtocol_eq_eager (len : ℕ → ℕ) (κ
 
 /-- Running `eagerDynRouter C` on `sendBitOTLoop r0 r1 k` for honest sender `0 ∉ C` updates
 subroutine states purely via `sendSubState`. -/
-theorem runFrom_eagerDynRouter_sendBitOTLoop {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
+private theorem runFrom_eagerDynRouter_sendBitOTLoop {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (r0 r1 : List Bool) :
     ∀ (k : ℕ) (sub : ℕ → OTState Bool),
       (eagerDynRouter C).runFrom (liftDynParty (sendBitOTLoop r0 r1 k)) sub =

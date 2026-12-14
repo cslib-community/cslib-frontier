@@ -561,7 +561,7 @@ namespace CslibFrontierTests.Crypto.ConcreteStringOt
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
 open scoped NNReal
 
--- Pointwise call bounds, two-regime concrete witnesses, and `UC.compose` simulator overhead.
+-- Pointwise call bounds, two-regime concrete witnesses, and `ucCompSimBound` composition.
 private theorem stringOT_concrete_and_compose_bounds :
     ((stringOTProtocol (fun _ => 2) 1 ∅).IsBounded 25) ∧
     ((stringOTSim (fun _ => 2) 1 {0}).IsBounded 8) ∧
@@ -617,8 +617,10 @@ private theorem stringOT_corruptReceiver_zeroError_impossibility :
       (fun _ qZ => qZ) (fun _ _ => 0) :=
   ⟨not_stringOT_corruptReceiver_realizesWithin_of_lt 1 (Polynomial.C 37) 0 (by simp)
       (by norm_num),
-    not_stringOT_corruptReceiver_concreteEmulates_of_lt (qA := fun _ => 1) (qS := fun _ => 9)
-      (corruptPred := fun C => C = {1}) rfl (Φ := fun _ qZ => qZ) (ε := fun _ _ => 0)
+    not_stringOT_corruptReceiver_concreteEmulates_of_lt (qA := fun _ => 1)
+      (corruptPred := fun C => C = {1}) rfl
+      (t := Computational.ConcreteProfile.ofCalls (fun _ => 9) fun C => C = {1})
+      (Φ := fun _ qZ => qZ) (ε := fun _ _ => 0)
       0 37 (fun _ => le_rfl) le_rfl (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.ConcreteStringOt
