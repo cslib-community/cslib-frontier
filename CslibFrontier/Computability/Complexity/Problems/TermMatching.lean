@@ -79,20 +79,20 @@ namespace Cslib.Complexity.TermMatching
 
 /-- Canonical words encoding valid DAGs in which the pattern matches the target. -/
 @[expose] def matching : Set (List Bool) :=
-  encInput '' {p | p.InBounds ∧ ∃ h : p.graph.Valid, h.Matches p.lhs p.rhs}
+  encInstance '' {p | p.InBounds ∧ ∃ h : p.graph.Valid, h.Matches p.lhs p.rhs}
 
 /-- Valid DAGs that do not match. Malformed words are in neither decision language. -/
 @[expose] def nonmatching : Set (List Bool) :=
-  encInput '' {p | p.InBounds ∧ ∃ h : p.graph.Valid, ¬h.Matches p.lhs p.rhs}
+  encInstance '' {p | p.InBounds ∧ ∃ h : p.graph.Valid, ¬h.Matches p.lhs p.rhs}
 
 /-- Matching with sharing confined to leaves. -/
 @[expose] def simpleMatching : Set (List Bool) :=
-  encInput '' {p | p.InBounds ∧ p.graph.Simple ∧
+  encInstance '' {p | p.InBounds ∧ p.graph.Simple ∧
     ∃ h : p.graph.Valid, h.Matches p.lhs p.rhs}
 
 /-- Nonmatching with sharing confined to leaves. -/
 @[expose] def simpleNonmatching : Set (List Bool) :=
-  encInput '' {p | p.InBounds ∧ p.graph.Simple ∧
+  encInstance '' {p | p.InBounds ∧ p.graph.Simple ∧
     ∃ h : p.graph.Valid, ¬h.Matches p.lhs p.rhs}
 
 /-! ### Bounded tests
@@ -285,17 +285,17 @@ private theorem agree (hg : ComputableInLogSpace g e encGraph)
       (fun _ h => src _ h.1.1) (fun _ h => ⟨h.1.2, h.2⟩) <;> fun_prop
   · refine sameHead ?_ ?_ ?_ <;> fun_prop
 
-private theorem fromQuery {p : α → Input} (hp : ComputableInLogSpace p e encInput)
+private theorem fromQuery {p : α → Instance} (hp : ComputableInLogSpace p e encInstance)
     (hx : ComputableInLogSpace x e encUnary) (hy : ComputableInLogSpace y e encUnary)
     (pre : ∀ a, ok a → (p a).InBounds ∧ Ready det (p a).graph)
     (dst : ∀ a, ok a → x a < (p a).graph.rows.length ∧ y a < (p a).graph.rows.length) :
     Checks det e ok (fun a => (p a).graph.Aligned (p a).lhs (p a).rhs (x a) (y a)) :=
-  aligned (encInput_graph_logSpace.comp' hp) (encInput_lhs_logSpace.comp' hp)
-    (encInput_rhs_logSpace.comp' hp) hx hy (fun a h => (pre a h).2) (fun a h => (pre a h).1) dst
+  aligned (encInstance_graph_logSpace.comp' hp) (encInstance_lhs_logSpace.comp' hp)
+    (encInstance_rhs_logSpace.comp' hp) hx hy (fun a h => (pre a h).2) (fun a h => (pre a h).1) dst
 
 -- Check the head at each aligned pair, then compare all images of the left vertex.
 private theorem matchesByPaths :
-    Checks det encInput (fun p => p.InBounds ∧ Ready det p.graph)
+    Checks det encInstance (fun p => p.InBounds ∧ Ready det p.graph)
       (fun p => p.graph.MatchesByPaths p.lhs p.rhs) := by
   simp only [TermGraph.MatchesByPaths]
   refine Checks.all (by fun_prop) (.all (by fun_prop) (.imp ?_ (.and ?_ ?_)))
@@ -313,30 +313,30 @@ private theorem ready (det : Bool) : Checks det encGraph (fun _ => True) (Ready 
   · exact ((wellFormed true).and simple).congr fun _ _ => by simp [Ready]
 
 -- A total decoder can also parse junk. Test exact re-encoding before using its output.
-private theorem of_input_test {P : Input → Prop}
-    (h : Checks det encInput (fun _ => True) P) :
-    encInput '' {p | P p} ∈ spaceClass det encBits := by
+private theorem of_input_test {P : Instance → Prop}
+    (h : Checks det encInstance (fun _ => True) P) :
+    encInstance '' {p | P p} ∈ spaceClass det encBits := by
   have H := h.comap decoder_logSpace
   have raw : ComputableInLogSpace id encBits encBits := .id
   have roundTrip : Checks det encBits (fun _ => True)
-      (fun w => encInput (decoder.decode w) = w) :=
+      (fun w => encInstance (decoder.decode w) = w) :=
     .dec (decoder_logSpace.encoding_comp.equal raw)
-  have inv : Function.LeftInverse decoder.decode encInput := decoder.decode_enc
-  have canonical : Checks det encBits (fun _ => True) (fun w => w ∈ Set.range encInput) :=
+  have inv : Function.LeftInverse decoder.decode encInstance := decoder.decode_enc
+  have canonical : Checks det encBits (fun _ => True) (fun w => w ∈ Set.range encInstance) :=
     roundTrip.congr fun _ _ => ⟨fun eq => ⟨_, eq⟩, fun h => inv.rightInvOn_range h⟩
   rw [inv.image_eq]
   exact (canonical.and H).finish
 
 private theorem classify (det : Bool) (answer : Prop → Prop)
-    (test : Checks det encInput (fun p => p.InBounds ∧ Ready det p.graph)
+    (test : Checks det encInstance (fun p => p.InBounds ∧ Ready det p.graph)
       (fun p => answer (p.graph.MatchesByPaths p.lhs p.rhs))) :
-    encInput '' {p | p.InBounds ∧ (det → p.graph.Simple) ∧
+    encInstance '' {p | p.InBounds ∧ (det → p.graph.Simple) ∧
       ∃ h : p.graph.Valid, answer (h.Matches p.lhs p.rhs)} ∈ spaceClass det encBits := by
   apply of_input_test
-  have indices : Checks det encInput (fun _ => True) Input.InBounds := by
-    unfold Input.InBounds
+  have indices : Checks det encInstance (fun _ => True) Instance.InBounds := by
+    unfold Instance.InBounds
     refine Checks.and (.dec ?_) (.dec ?_) <;> fun_prop
-  have tables := ((ready det).andThen acyclic (fun _ _ h => h)).comap encInput_graph_logSpace
+  have tables := ((ready det).andThen acyclic (fun _ _ h => h)).comap encInstance_graph_logSpace
   refine ((indices.and tables).andThen test (fun _ _ h => ⟨h.1, h.2.1⟩)).congr ?_
   intro p _
   constructor
@@ -382,7 +382,7 @@ attribute [local instance] Nat.decidableBallLT
 -- the pattern variable itself, so x matches f(x,x) and the reverse fails.
 private example :
     let G : TermGraph (List Bool) := ⟨[⟨false, [], [1, 1]⟩, ⟨true, [], []⟩]⟩
-    encInput ⟨1, 0, G⟩ ∈ simpleMatching ∧ encInput ⟨0, 1, G⟩ ∈ simpleNonmatching := by
+    encInstance ⟨1, 0, G⟩ ∈ simpleMatching ∧ encInstance ⟨0, 1, G⟩ ∈ simpleNonmatching := by
   intro G
   have targets : ∀ x < G.rows.length, ∀ i < G.arity x,
       x < G.child x i ∧ G.arity (G.child x i) = 0 := by
@@ -417,23 +417,23 @@ end
 -- Every positive unary index starts with a framed one.
 private example (suffix : List Bool) : true :: false :: suffix ∉ matching := by
   rintro ⟨⟨l, r, G⟩, _, eq⟩
-  cases l <;> simp [encInput_apply, encInputFields, Cslib.Encoding.delimit,
+  cases l <;> simp [encInstance_apply, encInstanceFields, Cslib.Encoding.delimit,
     List.replicate_succ] at eq
 
 -- Coincident out-of-range indices do not give a reflexive match.
 private example (G : TermGraph (List Bool)) :
-    encInput ⟨G.rows.length, G.rows.length, G⟩ ∉ matching := by
+    encInstance ⟨G.rows.length, G.rows.length, G⟩ ∉ matching := by
   rintro ⟨p, ⟨bounds, _⟩, eq⟩
-  obtain rfl := encInput.injective eq
+  obtain rfl := encInstance.injective eq
   exact Nat.lt_irrefl _ bounds.1
 
 -- Even a cycle outside both selected subgraphs invalidates the table.
 private example :
-    let p : Input := ⟨0, 0, ⟨[⟨false, [], []⟩, ⟨false, [], [1]⟩]⟩⟩
-    encInput p ∉ matching := by
+    let p : Instance := ⟨0, 0, ⟨[⟨false, [], []⟩, ⟨false, [], [1]⟩]⟩⟩
+    encInstance p ∉ matching := by
   intro p
   rintro ⟨q, ⟨_, h, _⟩, eq⟩
-  obtain rfl := encInput.injective eq
+  obtain rfl := encInstance.injective eq
   exact h.acyclic.irrefl 1 (.single ⟨by decide, 0, by decide, rfl⟩)
 
 end Cslib.Complexity.TermMatching

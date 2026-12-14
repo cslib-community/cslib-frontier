@@ -68,40 +68,7 @@ Check both indices separately. Outside the table `term` returns a default variab
 
 namespace Valid
 
-omit [Inhabited S] in
-private theorem app_eq_iff (m n : ℕ) (f g : S) (a b : ℕ → Term S) :
-    Language.Term.func (L := language S) (l := m) f (fun i => a i) =
-      .func (l := n) g (fun i => b i) ↔ f = g ∧ m = n ∧ ∀ i < m, a i = b i := by
-  constructor
-  · intro he
-    obtain ⟨rfl, rfl, ht⟩ := Language.Term.func.inj he
-    exact ⟨rfl, rfl, fun i hi => congrFun (eq_of_heq ht) ⟨i, hi⟩⟩
-  · rintro ⟨rfl, rfl, hab⟩
-    exact congrArg (Language.Term.func f) (funext fun i => hab i i.isLt)
-
 variable (h : G.Valid)
-
-private theorem subst_app (hx : x < G.rows.length) (hy : y < G.rows.length)
-    (fx : (G.row x).isVar = false) (fy : (G.row y).isVar = false) (σ τ : S → Term S) :
-    (h.term x).subst σ = (h.term y).subst τ ↔ G.SameHead x y ∧
-      ∀ i < G.arity x, (h.term (G.child x i)).subst σ = (h.term (G.child y i)).subst τ := by
-  rw [h.term_eq hx, h.term_eq hy]
-  simp only [SameHead, fx, fy, Bool.false_eq_true, ↓reduceIte, Language.Term.subst, true_and]
-  exact (app_eq_iff _ _ _ _ (fun i => (h.term (G.child x i)).subst σ)
-    (fun i => (h.term (G.child y i)).subst τ)).trans and_assoc.symm
-
-private theorem func_of_slot (h : G.Valid) (hx : x < G.rows.length) {i : ℕ} (hi : i < G.arity x) :
-    (G.row x).isVar = false := by
-  apply Bool.eq_false_iff.mpr
-  intro hv
-  rw [h.leaf x hx hv] at hi
-  exact Nat.not_lt_zero _ hi
-
-/-- Equality under two fixed substitutions is a correspondence. -/
-private theorem subst_isCorrespondence (σ τ : S → Term S) :
-    G.IsCorrespondence (fun x y => (h.term x).subst σ = (h.term y).subst τ) := by
-  rintro _ _ ⟨hx, hy, i, hi, hj, rfl⟩ eq
-  exact ((h.subst_app hx hy (h.func_of_slot hx hi) (h.func_of_slot hy hj) σ τ).mp eq).2 i hi
 
 private theorem subst_eq_of_aligned {σ : S → Term S}
     (he : (h.term x).subst σ = h.term y) (a : G.Aligned x y u v) :
@@ -117,7 +84,7 @@ private theorem match_app (hx : x < G.rows.length) (hy : y < G.rows.length)
     (h.term x).subst σ = h.term y ↔ G.SameHead x y ∧
       ∀ i < G.arity x, (h.term (G.child x i)).subst σ = h.term (G.child y i) := by
   cases fy : (G.row y).isVar with
-  | false => simpa only [subst_var] using h.subst_app hx hy fx fy σ Language.Term.var
+  | false => simpa only [subst_var] using h.subst_func_eq_iff hx hy fx fy σ Language.Term.var
   | true =>
     rw [h.term_eq hx, h.term_eq hy]
     simp [fx, fy, SameHead, Language.Term.subst]
@@ -231,7 +198,7 @@ theorem matches_iff_homogeneous {lhs rhs : ℕ}
       (G.isLeast_aligned lhs rhs).2 ⟨e.trans fix.symm, h.subst_isCorrespondence σ σ⟩
     have sub : G.correspondenceClosure (EqvGen (G.Aligned lhs rhs)) ≤ (Setoid.ker val).r :=
       (G.isLeast_correspondenceClosure _).2 ⟨eqvGen_le same, h.subst_isCorrespondence σ σ⟩
-    exact ((h.subst_app hu hv fu fv σ σ).mp (sub u v pair)).1
+    exact ((h.subst_func_eq_iff hu hv fu fv σ σ).mp (sub u v pair)).1
   · intro hom
     rw [h.matches_iff hl hr]
     intro x hx y hy a

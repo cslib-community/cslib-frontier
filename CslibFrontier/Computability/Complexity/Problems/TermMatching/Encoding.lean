@@ -24,7 +24,7 @@ A frame represents each bit `b` by `[true, b]` and ends in `false`.
 ## Main definitions
 
 * `encGraph` encodes the table independently of any query.
-* `Input` selects a pattern and target in that table. `encInput` puts their
+* `Instance` selects a pattern and target in that table. `encInstance` puts their
   indices before the encoded graph.
 * `decoder` reads a candidate input from any word. Checking that it encodes
   back to that word rejects incomplete frames and malformed unary indices.
@@ -53,7 +53,7 @@ enc_structure encGraph : TermGraph (List Bool) logspace where
 
 /-- An instance of matching with arbitrary binary names. The selected vertices
 need not be roots and may coincide. -/
-structure Input where
+structure Instance where
   /-- Pattern vertex. -/
   lhs : ℕ
   /-- Target vertex. -/
@@ -62,11 +62,11 @@ structure Input where
   graph : TermGraph (List Bool)
 
 /-- Both indices select actual vertices of the table. -/
-@[expose] def Input.InBounds (p : Input) : Prop :=
+@[expose] def Instance.InBounds (p : Instance) : Prop :=
   p.lhs < p.graph.rows.length ∧ p.rhs < p.graph.rows.length
 
 /-- Two framed unary indices followed by the table. -/
-enc_structure encInput : Input logspace where
+enc_structure encInstance : Instance logspace where
   lhs : encUnary, rhs : encUnary, graph : encGraph
 
 private def rowDecoder : Decoder encRow :=
@@ -75,13 +75,13 @@ private def rowDecoder : Decoder encRow :=
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Decoding is total. The language checks for a canonical word separately. -/
-def decoder : Decoder encInput :=
+def decoder : Decoder encInstance :=
   (Decoder.unary.pair (Decoder.unary.pair rowDecoder.list)).map
     (fun (lhs, rhs, rows) => ⟨lhs, rhs, ⟨rows⟩⟩) (fun p => (p.lhs, p.rhs, p.graph.rows))
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Decode without storing the graph. -/
-theorem decoder_logSpace : ComputableInLogSpace decoder.decode encBits encInput := by
+theorem decoder_logSpace : ComputableInLogSpace decoder.decode encBits encInstance := by
   have hu : ComputableInLogSpace Decoder.unary.decode encBits encUnary := bitsLength
   have hb : ComputableInLogSpace Decoder.bool.decode encBits encBool := bitsHeadD false
   have hw : ComputableInLogSpace Decoder.bits.decode encBits encBits := .id
