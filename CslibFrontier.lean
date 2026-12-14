@@ -3562,7 +3562,6 @@ public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.Degr
 public import CslibFrontier.Logics.FirstOrder.ProjectionFormula
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 public import CslibFrontier.Probability.StochasticDomination.Stopping
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.ZModTwo
 public import CslibFrontier.Crypto.Computational.RLWE.BGV
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation.Parameters
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityBudget
@@ -17308,6 +17307,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLownes
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryPrefix
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Classes
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.ZModTwo
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel.Converse
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.SwitchGadget.CycleAnalysis
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Program
