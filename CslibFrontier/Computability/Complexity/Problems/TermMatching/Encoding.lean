@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 
 /-!
-# Encoding shared term graphs
+# Encoding matching queries on shared term graphs
 
 Use explicit rows with unary vertex indices and unrestricted bit strings for names.
 Neither a bound on arities nor a topological order is part of the input.
@@ -23,13 +23,15 @@ A frame represents each bit `b` by `[true, b]` and ends in `false`.
 
 ## Main definitions
 
-* `encGraph` encodes both distinguished vertices and the entire table.
-* `decoder` reads a candidate graph from any word. Checking that it encodes
+* `encGraph` encodes the table independently of any query.
+* `Input` selects a pattern and target in that table. `encInput` puts their
+  indices before the encoded graph.
+* `decoder` reads a candidate input from any word. Checking that it encodes
   back to that word rejects incomplete frames and malformed unary indices.
 
 ## Main results
 
-* `decoder_logSpace` bounds the space for parsing the graph.
+* `decoder_logSpace` bounds the space for parsing a query.
 * `row_logSpace`, `arity_logSpace` and `child_logSpace` give random access
   to a row, its number of slots and the vertex in a given slot.
 -/
@@ -45,12 +47,27 @@ namespace Cslib.Complexity.TermMatching
 enc_structure encRow : TermGraph.Row (List Bool) logspace where
   isVar : encBool, name : encBits, args : (encList encUnary)
 
-/-- Two framed unary indices, then the framed rows in vertex order. -/
+/-- A table encoded in vertex order. -/
 enc_structure encGraph : TermGraph (List Bool) logspace where
-  lhs : encUnary, rhs : encUnary, rows : (encList encRow)
+  rows : (encList encRow)
 
-/-- An instance of the matching problem with arbitrary binary names. -/
-abbrev Input := TermGraph (List Bool)
+/-- An instance of matching with arbitrary binary names. The selected vertices
+need not be roots and may coincide. -/
+structure Input where
+  /-- Pattern vertex. -/
+  lhs : ℕ
+  /-- Target vertex. -/
+  rhs : ℕ
+  /-- The shared table of terms. -/
+  graph : TermGraph (List Bool)
+
+/-- Both indices select actual vertices of the table. -/
+@[expose] def Input.InBounds (p : Input) : Prop :=
+  p.lhs < p.graph.rows.length ∧ p.rhs < p.graph.rows.length
+
+/-- Two framed unary indices followed by the table. -/
+enc_structure encInput : Input logspace where
+  lhs : encUnary, rhs : encUnary, graph : encGraph
 
 private def rowDecoder : Decoder encRow :=
   (Decoder.bool.pair (Decoder.bits.pair Decoder.unary.list)).map
@@ -58,13 +75,13 @@ private def rowDecoder : Decoder encRow :=
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Decoding is total. The language checks for a canonical word separately. -/
-def decoder : Decoder encGraph :=
+def decoder : Decoder encInput :=
   (Decoder.unary.pair (Decoder.unary.pair rowDecoder.list)).map
-    (fun (lhs, rhs, rows) => ⟨lhs, rhs, rows⟩) (fun g => (g.lhs, g.rhs, g.rows))
+    (fun (lhs, rhs, rows) => ⟨lhs, rhs, ⟨rows⟩⟩) (fun p => (p.lhs, p.rhs, p.graph.rows))
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Decode without storing the graph. -/
-theorem decoder_logSpace : ComputableInLogSpace decoder.decode encBits encGraph := by
+theorem decoder_logSpace : ComputableInLogSpace decoder.decode encBits encInput := by
   have hu : ComputableInLogSpace Decoder.unary.decode encBits encUnary := bitsLength
   have hb : ComputableInLogSpace Decoder.bool.decode encBits encBool := bitsHeadD false
   have hw : ComputableInLogSpace Decoder.bits.decode encBits encBits := .id
@@ -74,7 +91,7 @@ theorem decoder_logSpace : ComputableInLogSpace decoder.decode encBits encGraph 
   exact (Decoder.pair_logSpace hu
     (Decoder.pair_logSpace hu (Decoder.list_logSpace hr))).congr fun _ => rfl
 
-variable {α : Type} {e : α ↪ List Bool} {g : α → Input} {x i : α → ℕ}
+variable {α : Type} {e : α ↪ List Bool} {g : α → TermGraph (List Bool)} {x i : α → ℕ}
 
 /-- Look up a vertex in the input table. -/
 @[scoped fun_prop]

@@ -13,54 +13,55 @@ public import Mathlib.Logic.Relation
 /-!
 # Directed reachability with unique predecessors
 
-A backward step in an undirected search may leave the set of vertices
-reachable from the source. Cutting edges into the source and sinks rules
-this out when each vertex with a successor has at most one predecessor.
-Every backward step can then undo the last edge of a directed path.
+Keep edges entering the target, even if it is a shared sink. An undirected
+walk can stop the first time it visits the target. Before that visit, a
+backward step has to undo the last edge of a directed path, provided we
+remove edges into the source and all other sinks.
 
 ## Main results
 
-* `Relation.reflTransGen_iff_cut_of_unique_predecessor` reduces directed reachability to
-  undirected connectivity and a final directed edge.
+* `Relation.reflTransGen_iff_cut_of_unique_predecessor` reduces directed reachability
+  to one undirected connectivity test.
 -/
 
 public section
 
 namespace Relation
 
-/-- Suppose every vertex with an outgoing edge has at most one predecessor.
-For `s ≠ t`, a directed path from `s` to `t` exists exactly when some predecessor
-of `t` lies in the undirected component of `s` after deleting edges into `s` and
-into sinks. The relation may have cycles. -/
+/-- Suppose every vertex with a successor has at most one predecessor. Delete
+edges entering the source and those entering any sink other than the target.
+Then undirected connectivity from `s` to `t` is equivalent to directed reachability
+in the original relation. Cycles are allowed. -/
 theorem reflTransGen_iff_cut_of_unique_predecessor {α : Type*} {R : α → α → Prop}
     (uniq : ∀ ⦃a b c d⦄, R a c → R b c → R c d → a = b) (s t : α) :
-    ReflTransGen R s t ↔ t = s ∨
-      ∃ p, EqvGen (fun x y => R x y ∧ y ≠ s ∧ ∃ z, R y z) s p ∧ R p t := by
-  let cut := fun x y => R x y ∧ y ≠ s ∧ ∃ z, R y z
-  have forward {p : α} (h : ReflTransGen R s p) : ∀ z, R p z → EqvGen cut s p := by
+    ReflTransGen R s t ↔
+      EqvGen (fun x y => R x y ∧ y ≠ s ∧ (y = t ∨ ∃ z, R y z)) s t := by
+  let cut := fun x y => R x y ∧ y ≠ s ∧ (y = t ∨ ∃ z, R y z)
+  have forward {p : α} (h : ReflTransGen R s p) :
+      (p = t ∨ ∃ z, R p z) → EqvGen cut s p := by
     induction h with
-    | refl => exact fun _ _ => .refl _
+    | refl => exact fun _ => .refl _
     | @tail x y _ e ih =>
-      intro z f
+      intro keep
       by_cases hy : y = s
       · subst y
         exact .refl _
-      · exact .trans _ x _ (ih y e) (.rel x y ⟨e, hy, z, f⟩)
-  have backward {p : α} (h : EqvGen cut s p) : ReflTransGen R s p := by
+      · exact .trans _ x _ (ih (.inr ⟨y, e⟩)) (.rel x y ⟨e, hy, keep⟩)
+  -- Once the walk visits the target, later backward steps no longer matter.
+  have backward {p : α} (h : EqvGen cut s p) :
+      ReflTransGen R s p ∨ ReflTransGen R s t := by
     rw [← reflTransGen_symmGen] at h
     induction h with
-    | refl => exact .refl
+    | refl => exact .inl .refl
     | @tail x y _ e ih =>
-      rcases e with e | ⟨e, ne, z, f⟩
-      · exact ih.tail e.1
-      · obtain h | ⟨w, path, last⟩ := ih.cases_tail
-        · exact (ne h).elim
-        · exact uniq last e f ▸ path
-  constructor
-  · intro h
-    exact h.cases_tail.imp_right fun ⟨p, path, e⟩ => ⟨p, forward path _ e, e⟩
-  · rintro (rfl | ⟨p, h, e⟩)
-    · exact .refl
-    · exact (backward h).tail e
+      rcases ih with path | hit
+      · rcases e with e | ⟨e, ne, rfl | ⟨z, f⟩⟩
+        · exact .inl (path.tail e.1)
+        · exact .inr path
+        · obtain h | ⟨w, prev, last⟩ := path.cases_tail
+          · exact (ne h).elim
+          · exact .inl (uniq last e f ▸ prev)
+      · exact .inr hit
+  exact ⟨fun h => forward h (.inl rfl), fun h => (backward h).elim id id⟩
 
 end Relation

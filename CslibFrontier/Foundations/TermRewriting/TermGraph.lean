@@ -17,12 +17,15 @@ import CslibFrontier.Foundations.Relation.Acyclic
 
 A row names a variable or a function with an ordered list of arguments.
 The list can point to the same vertex more than once. A variable has just one
-vertex, but two vertices may represent the same compound term. The distinguished
-vertices can be anywhere in the graph [DworkKanellakisMitchell1984], §§2.1–2.2.
+vertex, but two vertices may represent the same compound term. The graph is a
+table. A query selects vertices in that table [DworkKanellakisMitchell1984],
+§§2.1–2.2. All queries share the same validity proof and unfolding.
 
-The symbol type `S` names variables and functions in separate namespaces.
-A function symbol consists of its name and arity. For example, the same name
-can denote a constant and a binary constructor.
+We use the ranked alphabet with names in `S` at every arity. A function symbol
+is the name paired with the number of children. Thus the same name can denote
+both a constant and a binary constructor. Variable names are separate. This
+lets the row determine the symbol without an external arity table. Relating
+these terms to an explicitly encoded language requires a translation of symbols.
 
 ## Main definitions
 
@@ -34,6 +37,7 @@ can denote a constant and a binary constructor.
 
 ## Main results
 
+* `TermGraph.WellFormed.valid_of_lt_child` certifies tables in parent-first order.
 * `TermGraph.Valid.induction` supports induction from leaves to parents.
 
 ## References
@@ -57,12 +61,8 @@ structure TermGraph.Row (S : Type*) where
   args : List ℕ
   deriving Inhabited
 
-/-- A table with two distinguished vertices, numbered from zero. -/
+/-- A table of vertices, numbered from zero. -/
 structure TermGraph (S : Type*) where
-  /-- First vertex. -/
-  lhs : ℕ
-  /-- Second vertex. -/
-  rhs : ℕ
   /-- The vertex table in any order. -/
   rows : List (TermGraph.Row S)
 
@@ -71,6 +71,9 @@ namespace TermGraph
 /-- Ranked alphabet with names from `S` at each arity. -/
 @[expose] def language (S : Type*) : FirstOrder.Language :=
   ⟨fun _ => S, fun _ => Empty⟩
+
+instance {S : Type*} [DecidableEq S] (n : ℕ) : DecidableEq ((language S).Functions n) :=
+  inferInstanceAs (DecidableEq S)
 
 /-- An unfolded term uses the same names as the graph. -/
 abbrev Term (S : Type*) := (language S).Term S
@@ -90,13 +93,9 @@ variable {S : Type*} [Inhabited S] (G : TermGraph S)
 @[expose] def Edge (x y : ℕ) : Prop :=
   x < G.rows.length ∧ ∃ i < G.arity x, G.child x i = y
 
-/-- Local validity conditions for a labeled directed graph with two selected vertices. -/
+/-- Local validity conditions for a labeled directed graph. -/
 @[mk_iff]
 structure WellFormed : Prop where
-  /-- The left vertex is present. -/
-  left : G.lhs < G.rows.length
-  /-- The right vertex is present. -/
-  right : G.rhs < G.rows.length
   /-- Variables are leaves. -/
   leaf : ∀ x < G.rows.length, (G.row x).isVar → G.arity x = 0
   /-- Occurrences of one variable share a vertex. -/
@@ -117,6 +116,13 @@ structure Valid : Prop extends G.WellFormed where
     G.child x i = G.child y j → 0 < G.arity (G.child x i) → x = y ∧ i = j
 
 variable {G}
+
+/-- A well-formed table is acyclic if every argument points to a later row. -/
+theorem WellFormed.valid_of_lt_child (h : G.WellFormed)
+    (forward : ∀ x < G.rows.length, ∀ i < G.arity x, x < G.child x i) : G.Valid := by
+  refine ⟨h, Relation.acyclic_of_rank (f := id) ?_⟩
+  rintro x _ ⟨hx, i, hi, rfl⟩
+  exact forward x hx i hi
 
 /-- The target of an edge is a vertex. -/
 private theorem WellFormed.target (h : G.WellFormed) {x y : ℕ} (e : G.Edge x y) :

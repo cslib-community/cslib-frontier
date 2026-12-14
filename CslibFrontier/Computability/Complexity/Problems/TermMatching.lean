@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.TermMatching.Encod
 public import CslibFrontier.Foundations.TermRewriting.TermGraph.Matching
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
-import CslibFrontier.Foundations.TermRewriting.TermGraph.Correspondence
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.EquivalenceClosure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Circuit
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
@@ -21,15 +20,14 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.TruthTableClosure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
-import CslibFrontier.Foundations.Relation.Acyclic
-import CslibFrontier.Foundations.Relation.UniquePredecessor
 
 /-!
 # One-sided matching of first-order terms on DAGs
 
 Can a substitution on the left alone make the two terms equal? For example,
 `x` matches `f(x, x)` even when both sides refer to the same variable. The
-reverse match fails.
+reverse match fails. The two indices belong to the query. Different queries
+on the same graph share its validity proof and the terms at its vertices.
 
 ## Main definitions
 
@@ -57,10 +55,11 @@ pattern vertices directly. It also handles target variables as rigid names.
 
 * `aligned` uses reachability on ordered pairs (Lemma 2). The graph has one
   vertex per pair of rows, even when the unfolded terms are exponentially large.
-* `path_simple` uses the same unique predecessor property as DKM. We reduce
-  to undirected connectivity in place of their depth-first enumeration.
+* On simple graphs, `reflTransGen_mem_L_of_unique_predecessor` uses the same
+  predecessor property as DKM. It reduces directed reachability to one
+  undirected connectivity query in place of their depth-first enumeration.
 * `acyclic` runs the path test on diagonal pairs over the entire table.
-  `consistent` compares corresponding labels and checks that all targets
+  `matchesByPaths` compares corresponding labels and checks that all targets
   paired with the same pattern vertex agree along their common paths.
 * `classify` combines these checks. We use closure of NL under complement
   and the multitape and circuit bounds. DKM use RAM conventions in §2.3.
@@ -80,19 +79,21 @@ namespace Cslib.Complexity.TermMatching
 
 /-- Canonical words encoding valid DAGs in which the pattern matches the target. -/
 @[expose] def matching : Set (List Bool) :=
-  encGraph '' {G | ∃ h : G.Valid, h.Matches}
+  encInput '' {p | p.InBounds ∧ ∃ h : p.graph.Valid, h.Matches p.lhs p.rhs}
 
 /-- Valid DAGs that do not match. Malformed words are in neither decision language. -/
 @[expose] def nonmatching : Set (List Bool) :=
-  encGraph '' {G | ∃ h : G.Valid, ¬h.Matches}
+  encInput '' {p | p.InBounds ∧ ∃ h : p.graph.Valid, ¬h.Matches p.lhs p.rhs}
 
 /-- Matching with sharing confined to leaves. -/
 @[expose] def simpleMatching : Set (List Bool) :=
-  encGraph '' {G | G.Simple ∧ ∃ h : G.Valid, h.Matches}
+  encInput '' {p | p.InBounds ∧ p.graph.Simple ∧
+    ∃ h : p.graph.Valid, h.Matches p.lhs p.rhs}
 
 /-- Nonmatching with sharing confined to leaves. -/
 @[expose] def simpleNonmatching : Set (List Bool) :=
-  encGraph '' {G | G.Simple ∧ ∃ h : G.Valid, ¬h.Matches}
+  encInput '' {p | p.InBounds ∧ p.graph.Simple ∧
+    ∃ h : p.graph.Valid, ¬h.Matches p.lhs p.rhs}
 
 /-! ### Bounded tests
 
@@ -176,78 +177,24 @@ private theorem ex {P : α → ℕ → Prop} (hr : ComputableInLogSpace r e encU
       (fun z => P z.1 z.2)) : Checks det e ok (fun a => ∃ i < r a, P a i) :=
   (all (P := fun a i => ¬P a i) hr h.neg).neg.congr fun _ _ => by simp
 
-private theorem or (hp : Checks det e ok p) (hq : Checks det e ok q) :
-    Checks det e ok (fun a => p a ∨ q a) :=
-  (hp.neg.imp hq).congr fun _ _ => by simp [imp_iff_not_or]
-
-private theorem query {B : Set β} {f : α → β} (h : B ∈ L e')
-    (hf : ComputableInLogSpace f e e') : Checks det e ok (fun a => f a ∈ B) :=
-  of_L (LogSpaceReducible.mem_L ⟨f, hf, fun _ => Iff.rfl⟩ h)
+private theorem comap {ok p : β → Prop} {f : α → β}
+    (h : Checks det e' ok p) (hf : ComputableInLogSpace f e e') :
+    Checks det e (fun a => ok (f a)) (fun a => p (f a)) := by
+  obtain ⟨A, hA, spec⟩ := h
+  have red : LogSpaceReducible e e' (f ⁻¹' A) A := ⟨f, hf, fun _ => Iff.rfl⟩
+  refine ⟨f ⁻¹' A, ?_, fun a => spec (f a)⟩
+  cases det
+  · exact red.mem_NL hA
+  · exact red.mem_L hA
 
 end Checks
 
 open Relation
 
-/-! ### Directed paths
-
-For simple graphs, `Relation.reflTransGen_iff_cut_of_unique_predecessor` lets
-us use undirected connectivity after cutting edges into the source and sinks.
-We test the last directed edge separately. -/
-
-private def cut {α : Type} (N s : α → ℕ) (E : Set (α × ℕ × ℕ)) : Set (α × ℕ × ℕ) :=
-  {(a, x, y) | (a, x, y) ∈ E ∧ y ≠ s a ∧ ∃ i < N a, (a, y, i) ∈ E}
-
-variable {α : Type} {e : α ↪ List Bool} {ok : α → Prop} {N s t : α → ℕ}
-  {E : Set (α × ℕ × ℕ)}
-
-private theorem cut_mem_L (hN : ComputableInLogSpace N e encUnary)
-    (hs : ComputableInLogSpace s e encUnary)
-    (hE : E ∈ L (encProd e (encProd encUnary encUnary))) :
-    cut N s E ∈ L (encProd e (encProd encUnary encUnary)) := by
-  unfold cut
-  apply Checks.finish (det := true)
-  refine Checks.and (.of_L hE) (.and (.neg (.dec ?_)) (.ex ?_ ?_))
-  · fun_prop
-  · fun_prop
-  · refine Checks.query hE ?_
-    fun_prop
-
-private theorem path_simple (hN : ComputableInLogSpace N e encUnary)
-    (hs : ComputableInLogSpace s e encUnary) (ht : ComputableInLogSpace t e encUnary)
-    (hE : E ∈ L (encProd e (encProd encUnary encUnary)))
-    (bounds : ∀ a, ok a → s a < N a ∧ t a < N a)
-    (uniq : ∀ a, ok a → ∀ ⦃x y z w⦄, (a, x, z) ∈ E → (a, y, z) ∈ E → (a, z, w) ∈ E → x = y) :
-    Checks true e ok (fun a =>
-      ReflTransGen (fun x y => x < N a ∧ y < N a ∧ (a, x, y) ∈ E) (s a) (t a)) := by
-  refine Checks.congr (p := fun a => t a = s a ∨ ∃ p < N a,
-    EqvGen (fun x y => x < N a ∧ y < N a ∧ (a, x, y) ∈ cut N s E) (s a) p ∧
-    (a, p, t a) ∈ E) ?_ ?_
-  · refine Checks.or (.dec (ht.unaryEq hs)) (.ex hN (.and ?_ ?_))
-    · have ha := ComputableInLogSpace.fst e encUnary
-      have hp := ComputableInLogSpace.snd e encUnary
-      have hc := cut_mem_L hN hs hE
-      -- The last predecessor p is a terminal, independent of the edge test.
-      have reach := eqvGen_mem_L (hN.comp' ha) (hs.comp' ha) hp
-        (E := {z | (z.1.1, z.2) ∈ cut N s E})
-        (LogSpaceReducible.mem_L ⟨fun z => (z.1.1, z.2), by fun_prop, fun _ => Iff.rfl⟩ hc)
-      exact ⟨_, reach, fun a h => ⟨fun p => p.2.2,
-        fun p => ⟨(bounds _ h.1).1, h.2, p⟩⟩⟩
-    · refine Checks.query hE ?_
-      fun_prop
-  · intro a h
-    rw [reflTransGen_iff_cut_of_unique_predecessor
-      (fun _ _ _ _ r r' q => uniq a h r.2.2 r'.2.2 q.2.2)]
-    have eq : (fun x y => (x < N a ∧ y < N a ∧ (a, x, y) ∈ E) ∧
-        y ≠ s a ∧ ∃ z, y < N a ∧ z < N a ∧ (a, y, z) ∈ E) =
-        fun x y => x < N a ∧ y < N a ∧ (a, x, y) ∈ cut N s E := by
-      ext x y
-      simp only [cut, Set.mem_ofPred_eq, and_assoc]
-      grind
-    rw [eq]
-    simp only [(bounds _ h).2, true_and, and_left_comm]
+variable {α : Type} {e : α ↪ List Bool} {ok : α → Prop}
 
 @[local fun_prop]
-private theorem size_logSpace {α : Type} {e : α ↪ List Bool} {g : α → Input}
+private theorem size_logSpace {α : Type} {e : α ↪ List Bool} {g : α → TermGraph (List Bool)}
     (hg : ComputableInLogSpace g e encGraph) :
     ComputableInLogSpace (fun a => (g a).rows.length) e encUnary :=
   listLength.comp' (encGraph_rows_logSpace.comp' hg)
@@ -258,9 +205,7 @@ private theorem wellFormed (det : Bool) :
     Checks det encGraph (fun _ => True) TermGraph.WellFormed := by
   change Checks det encGraph (fun _ => True) (fun g => g.WellFormed)
   simp_rw [TermGraph.wellFormed_iff]
-  refine Checks.and (.dec ?_) (.and (.dec ?_) (.and ?_ (.and ?_ ?_)))
-  · fun_prop
-  · fun_prop
+  refine Checks.and ?_ (.and ?_ ?_)
   · refine Checks.all ?_ (.imp (.dec ?_) (.dec ?_)) <;> fun_prop
   · refine Checks.all ?_ (.all ?_ (.imp (.dec ?_) (.imp (.dec ?_) (.imp (.dec ?_) (.dec ?_)))))
     all_goals fun_prop
@@ -272,7 +217,7 @@ private theorem simple : Checks true encGraph (fun _ => True) TermGraph.Simple :
     (.imp (.dec ?_) (.imp (.dec ?_) (.and (.dec ?_) (.dec ?_)))))))
   all_goals fun_prop
 
-variable {det : Bool} {g : α → Input} {x y u v : α → ℕ}
+variable {det : Bool} {g : α → TermGraph (List Bool)} {x y u v : α → ℕ}
 
 private theorem pairEdge_mem_L (hg : ComputableInLogSpace g e encGraph) :
     {(a, i, j) | (g a).pairEdge i j} ∈ L (encProd e (encProd encUnary encUnary)) := by
@@ -282,7 +227,7 @@ private theorem pairEdge_mem_L (hg : ComputableInLogSpace g e encGraph) :
     (.ex ?_ (.and (.dec ?_) (.and (.dec ?_) (.dec ?_)))))
   all_goals fun_prop
 
-private def Ready (det : Bool) (G : Input) : Prop :=
+private def Ready (det : Bool) (G : TermGraph (List Bool)) : Prop :=
   G.WellFormed ∧ (det → G.Simple)
 
 private theorem aligned (hg : ComputableInLogSpace g e encGraph)
@@ -307,12 +252,15 @@ private theorem aligned (hg : ComputableInLogSpace g e encGraph)
   cases det
   · exact ⟨_, reflTransGen_mem_NL hN hs ht (L_subset_NL (pairEdge_mem_L hg)),
       fun a h => ⟨fun p => p.2.2, fun p => ⟨(bounds a h).1, (bounds a h).2, p⟩⟩⟩
-  · exact path_simple hN hs ht (pairEdge_mem_L hg) bounds
-      fun a h _ _ _ _ => ((pre a h).2 rfl).pairEdge_unique
+  · obtain ⟨A, hA, spec⟩ := reflTransGen_mem_L_of_unique_predecessor hN hs ht (pairEdge_mem_L hg)
+    refine ⟨A, hA, fun a h => ?_⟩
+    rw [spec a fun _ _ _ _ l r b =>
+      ((pre a h).2 rfl).pairEdge_unique l.2.2 r.2.2 b.2.2]
+    exact ⟨fun p => p.2.2, fun p => ⟨(bounds a h).1, (bounds a h).2, p⟩⟩
 
 private theorem acyclic :
     Checks det encGraph (Ready det) (fun G => Acyclic G.Edge) := by
-  simp_rw [TermGraph.acyclic_iff]
+  simp_rw [TermGraph.acyclic_iff_no_diagonal_return]
   refine Checks.all (by fun_prop) (.all (by fun_prop) (.neg ?_))
   refine aligned (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (fun _ h => h.1.1) ?_ (fun _ h => ⟨h.1.2, h.1.2⟩)
@@ -337,24 +285,25 @@ private theorem agree (hg : ComputableInLogSpace g e encGraph)
       (fun _ h => src _ h.1.1) (fun _ h => ⟨h.1.2, h.2⟩) <;> fun_prop
   · refine sameHead ?_ ?_ ?_ <;> fun_prop
 
-private theorem fromRoots (hg : ComputableInLogSpace g e encGraph)
+private theorem fromQuery {p : α → Input} (hp : ComputableInLogSpace p e encInput)
     (hx : ComputableInLogSpace x e encUnary) (hy : ComputableInLogSpace y e encUnary)
-    (pre : ∀ a, ok a → Ready det (g a))
-    (dst : ∀ a, ok a → x a < (g a).rows.length ∧ y a < (g a).rows.length) :
-    Checks det e ok (fun a => (g a).Aligned (g a).lhs (g a).rhs (x a) (y a)) :=
-  aligned hg (encGraph_lhs_logSpace.comp' hg) (encGraph_rhs_logSpace.comp' hg) hx hy pre
-    (fun a h => ⟨(pre a h).1.left, (pre a h).1.right⟩) dst
+    (pre : ∀ a, ok a → (p a).InBounds ∧ Ready det (p a).graph)
+    (dst : ∀ a, ok a → x a < (p a).graph.rows.length ∧ y a < (p a).graph.rows.length) :
+    Checks det e ok (fun a => (p a).graph.Aligned (p a).lhs (p a).rhs (x a) (y a)) :=
+  aligned (encInput_graph_logSpace.comp' hp) (encInput_lhs_logSpace.comp' hp)
+    (encInput_rhs_logSpace.comp' hp) hx hy (fun a h => (pre a h).2) (fun a h => (pre a h).1) dst
 
 -- Check the head at each aligned pair, then compare all images of the left vertex.
-private theorem consistent :
-    Checks det encGraph (Ready det) TermGraph.Consistent := by
-  unfold TermGraph.Consistent
+private theorem matchesByPaths :
+    Checks det encInput (fun p => p.InBounds ∧ Ready det p.graph)
+      (fun p => p.graph.MatchesByPaths p.lhs p.rhs) := by
+  simp only [TermGraph.MatchesByPaths]
   refine Checks.all (by fun_prop) (.all (by fun_prop) (.imp ?_ (.and ?_ ?_)))
-  · refine fromRoots ?_ ?_ ?_ (fun _ h => h.1.1) (fun _ h => ⟨h.1.2, h.2⟩) <;> fun_prop
+  · refine fromQuery ?_ ?_ ?_ (fun _ h => h.1.1) (fun _ h => ⟨h.1.2, h.2⟩) <;> fun_prop
   · refine Checks.imp (.dec ?_) (sameHead ?_ ?_ ?_) <;> fun_prop
   · refine Checks.all (by fun_prop) (.imp ?_ ?_)
-    · refine fromRoots ?_ ?_ ?_ (fun _ h => h.1.1.1) (fun _ h => ⟨h.1.1.2, h.2⟩) <;> fun_prop
-    · refine agree ?_ ?_ ?_ (fun _ h => h.1.1.1) (fun _ h => ⟨h.1.2, h.2⟩) <;> fun_prop
+    · refine fromQuery ?_ ?_ ?_ (fun _ h => h.1.1.1) (fun _ h => ⟨h.1.1.2, h.2⟩) <;> fun_prop
+    · refine agree ?_ ?_ ?_ (fun _ h => h.1.1.1.2) (fun _ h => ⟨h.1.2, h.2⟩) <;> fun_prop
 
 /-! ### From graph tests to languages on all bit strings -/
 
@@ -364,58 +313,57 @@ private theorem ready (det : Bool) : Checks det encGraph (fun _ => True) (Ready 
   · exact ((wellFormed true).and simple).congr fun _ _ => by simp [Ready]
 
 -- A total decoder can also parse junk. Test exact re-encoding before using its output.
-private theorem of_graph_test {P : Input → Prop}
-    (h : Checks det encGraph (fun _ => True) P) :
-    encGraph '' {G | P G} ∈ spaceClass det encBits := by
-  have H : Checks det encBits (fun _ => True) (fun w => P (decoder.decode w)) := by
-    have red : LogSpaceReducible encBits encGraph {w | P (decoder.decode w)} {G | P G} :=
-      ⟨decoder.decode, decoder_logSpace, fun _ => Iff.rfl⟩
-    refine ⟨{w | P (decoder.decode w)}, ?_, fun _ _ => Iff.rfl⟩
-    cases det
-    · exact red.mem_NL h.finish
-    · exact red.mem_L h.finish
+private theorem of_input_test {P : Input → Prop}
+    (h : Checks det encInput (fun _ => True) P) :
+    encInput '' {p | P p} ∈ spaceClass det encBits := by
+  have H := h.comap decoder_logSpace
   have raw : ComputableInLogSpace id encBits encBits := .id
   have roundTrip : Checks det encBits (fun _ => True)
-      (fun w => encGraph (decoder.decode w) = w) :=
+      (fun w => encInput (decoder.decode w) = w) :=
     .dec (decoder_logSpace.encoding_comp.equal raw)
-  have inv : Function.LeftInverse decoder.decode encGraph := decoder.decode_enc
-  have canonical : Checks det encBits (fun _ => True) (fun w => w ∈ Set.range encGraph) :=
+  have inv : Function.LeftInverse decoder.decode encInput := decoder.decode_enc
+  have canonical : Checks det encBits (fun _ => True) (fun w => w ∈ Set.range encInput) :=
     roundTrip.congr fun _ _ => ⟨fun eq => ⟨_, eq⟩, fun h => inv.rightInvOn_range h⟩
   rw [inv.image_eq]
   exact (canonical.and H).finish
 
 private theorem classify (det : Bool) (answer : Prop → Prop)
-    (test : Checks det encGraph (Ready det) (fun G => answer G.Consistent)) :
-    encGraph '' {G | (det → G.Simple) ∧ ∃ h : G.Valid, answer h.Matches} ∈
-      spaceClass det encBits := by
-  apply of_graph_test
-  refine ((ready det).andThen (acyclic.and test) (fun _ _ h => h)).congr ?_
-  intro G _
+    (test : Checks det encInput (fun p => p.InBounds ∧ Ready det p.graph)
+      (fun p => answer (p.graph.MatchesByPaths p.lhs p.rhs))) :
+    encInput '' {p | p.InBounds ∧ (det → p.graph.Simple) ∧
+      ∃ h : p.graph.Valid, answer (h.Matches p.lhs p.rhs)} ∈ spaceClass det encBits := by
+  apply of_input_test
+  have indices : Checks det encInput (fun _ => True) Input.InBounds := by
+    unfold Input.InBounds
+    refine Checks.and (.dec ?_) (.dec ?_) <;> fun_prop
+  have tables := ((ready det).andThen acyclic (fun _ _ h => h)).comap encInput_graph_logSpace
+  refine ((indices.and tables).andThen test (fun _ _ h => ⟨h.1, h.2.1⟩)).congr ?_
+  intro p _
   constructor
-  · rintro ⟨⟨w, d⟩, c, m⟩
-    refine ⟨d, ⟨w, c⟩, ?_⟩
-    rwa [TermGraph.Valid.matches_iff]
-  · rintro ⟨d, h, m⟩
-    rw [h.matches_iff] at m
-    exact ⟨⟨h.toWellFormed, d⟩, h.acyclic, m⟩
+  · rintro ⟨⟨b, ⟨w, d⟩, c⟩, m⟩
+    refine ⟨b, d, ⟨w, c⟩, ?_⟩
+    rwa [TermGraph.Valid.matches_iff _ b.1 b.2]
+  · rintro ⟨b, d, h, m⟩
+    rw [h.matches_iff b.1 b.2] at m
+    exact ⟨⟨b, ⟨h.toWellFormed, d⟩, h.acyclic⟩, m⟩
 
 /-! ### Space and circuit bounds -/
 
 /-- Theorem 3 of [DworkKanellakisMitchell1984], general case. -/
 theorem nonmatching_mem_NL : nonmatching ∈ NL encBits := by
-  simpa [nonmatching, spaceClass] using classify false Not consistent.neg
+  simpa [nonmatching, spaceClass] using classify false Not matchesByPaths.neg
 
 /-- General matching is itself in NL, using closure under complement in the bounded tests. -/
 theorem matching_mem_NL : matching ∈ NL encBits := by
-  simpa [matching, spaceClass] using classify false id consistent
+  simpa [matching, spaceClass] using classify false id matchesByPaths
 
 /-- Theorem 3 of [DworkKanellakisMitchell1984], simple case. -/
 theorem simpleNonmatching_mem_L : simpleNonmatching ∈ L encBits := by
-  simpa [simpleNonmatching, spaceClass] using classify true Not consistent.neg
+  simpa [simpleNonmatching, spaceClass] using classify true Not matchesByPaths.neg
 
 /-- Matching on simple DAGs in deterministic logspace, including the simplicity test. -/
 theorem simpleMatching_mem_L : simpleMatching ∈ L encBits := by
-  simpa [simpleMatching, spaceClass] using classify true id consistent
+  simpa [simpleMatching, spaceClass] using classify true id matchesByPaths
 
 /-- One-sided matching on shared term DAGs has logspace-uniform, polynomial-size
 circuits with fan-in two and depth `O(log² n)` in the input word length. -/
@@ -430,45 +378,36 @@ section
 
 attribute [local instance] Nat.decidableBallLT
 
--- The target can contain the pattern variable itself. The same pair in reverse fails.
+-- Both queries share the same graph and validity proof. The target may contain
+-- the pattern variable itself, so x matches f(x,x) and the reverse fails.
 private example :
-    let rows : List (TermGraph.Row (List Bool)) := [⟨false, [], [1, 1]⟩, ⟨true, [], []⟩]
-    encGraph ⟨1, 0, rows⟩ ∈ simpleMatching ∧ encGraph ⟨0, 1, rows⟩ ∈ simpleNonmatching := by
-  intro rows
-  let G := TermGraph.mk 0 1 rows
+    let G : TermGraph (List Bool) := ⟨[⟨false, [], [1, 1]⟩, ⟨true, [], []⟩]⟩
+    encInput ⟨1, 0, G⟩ ∈ simpleMatching ∧ encInput ⟨0, 1, G⟩ ∈ simpleNonmatching := by
+  intro G
   have targets : ∀ x < G.rows.length, ∀ i < G.arity x,
       x < G.child x i ∧ G.arity (G.child x i) = 0 := by
-    unfold G rows
+    unfold G
     decide
-  have ok : Acyclic G.Edge := by
-    apply acyclic_of_rank (f := id)
-    rintro a b ⟨ha, i, hi, rfl⟩
-    exact (targets a ha i hi).1
-  have h₁ : (TermGraph.mk 1 0 rows).Valid := by
-    refine ⟨?_, ok⟩
-    unfold rows
-    constructor <;> decide
-  have h₂ : G.Valid := by
-    refine ⟨?_, ok⟩
-    unfold G rows
-    constructor <;> decide
-  have simple : G.Simple := fun a ha i hi _ _ _ _ _ h =>
-    (Nat.ne_of_gt h (targets a ha i hi).2).elim
+  have wf : G.WellFormed := by unfold G; constructor <;> decide
+  have h := wf.valid_of_lt_child fun x hx i hi => (targets x hx i hi).1
+  have simple : G.Simple := fun a ha i hi _ _ _ _ _ positive =>
+    (Nat.ne_of_gt positive (targets a ha i hi).2).elim
+  have zero : 0 < G.rows.length := by decide
+  have one : 1 < G.rows.length := by decide
   constructor
-  · refine ⟨TermGraph.mk 1 0 rows, ⟨simple, h₁, ?_⟩, rfl⟩
-    refine ⟨fun a => if a = [] then h₁.term 0 else .var a, ?_, ?_⟩
-    · exact (Set.finite_singleton []).subset fun a ha =>
-        Classical.byContradiction fun hn => ha (ite_eq_right hn)
-    · rw [h₁.term_eq h₁.left]
-      rfl
-  · refine ⟨_, ⟨simple, h₂, ?_⟩, rfl⟩
-    rintro ⟨σ, _, eq⟩
-    rw [h₂.term_eq h₂.left, h₂.term_eq h₂.right] at eq
-    simp [TermGraph.row, Language.Term.subst, G, rows] at eq
+  · refine ⟨⟨1, 0, G⟩, ⟨⟨one, zero⟩, simple, h, fun _ => h.term 0, ?_⟩, rfl⟩
+    change (h.term 1).subst _ = _
+    rw [h.term_eq one]
+    rfl
+  · refine ⟨⟨0, 1, G⟩, ⟨⟨zero, one⟩, simple, h, ?_⟩, rfl⟩
+    rintro ⟨σ, eq⟩
+    change (h.term 0).subst σ = h.term 1 at eq
+    rw [h.term_eq zero, h.term_eq one] at eq
+    simp [TermGraph.row, Language.Term.subst, G] at eq
 
 -- Two different slots of the same parent count as two arcs.
-private example : ¬(TermGraph.mk 0 1
-    [⟨false, [], [1, 1]⟩, ⟨false, [], [2]⟩, ⟨true, [], []⟩] : Input).Simple := by
+private example : ¬(TermGraph.mk
+    [⟨false, [], [1, 1]⟩, ⟨false, [], [2]⟩, ⟨true, [], []⟩] : TermGraph (List Bool)).Simple := by
   intro simple
   exact Nat.zero_ne_one (simple 0 (by decide) 0 (by decide) 0 (by decide) 1
     (by decide) rfl (by decide)).2
@@ -477,17 +416,24 @@ end
 
 -- Every positive unary index starts with a framed one.
 private example (suffix : List Bool) : true :: false :: suffix ∉ matching := by
-  rintro ⟨⟨l, r, rows⟩, _, eq⟩
-  cases l <;> simp [encGraph_apply, encGraphFields, Cslib.Encoding.delimit,
+  rintro ⟨⟨l, r, G⟩, _, eq⟩
+  cases l <;> simp [encInput_apply, encInputFields, Cslib.Encoding.delimit,
     List.replicate_succ] at eq
+
+-- Coincident out-of-range indices do not give a reflexive match.
+private example (G : TermGraph (List Bool)) :
+    encInput ⟨G.rows.length, G.rows.length, G⟩ ∉ matching := by
+  rintro ⟨p, ⟨bounds, _⟩, eq⟩
+  obtain rfl := encInput.injective eq
+  exact Nat.lt_irrefl _ bounds.1
 
 -- Even a cycle outside both selected subgraphs invalidates the table.
 private example :
-    let G : Input := ⟨0, 0, [⟨false, [], []⟩, ⟨false, [], [1]⟩]⟩
-    encGraph G ∉ matching := by
-  intro G
-  rintro ⟨H, ⟨h, _⟩, eq⟩
-  obtain rfl := encGraph.injective eq
+    let p : Input := ⟨0, 0, ⟨[⟨false, [], []⟩, ⟨false, [], [1]⟩]⟩⟩
+    encInput p ∉ matching := by
+  intro p
+  rintro ⟨q, ⟨_, h, _⟩, eq⟩
+  obtain rfl := encInput.injective eq
   exact h.acyclic.irrefl 1 (.single ⟨by decide, 0, by decide, rfl⟩)
 
 end Cslib.Complexity.TermMatching

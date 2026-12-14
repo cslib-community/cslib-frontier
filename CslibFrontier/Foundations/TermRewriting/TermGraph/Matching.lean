@@ -7,7 +7,7 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.TermRewriting.TermGraph
+public import CslibFrontier.Foundations.TermRewriting.TermGraph.Correspondence
 import CslibFrontier.Foundations.TermRewriting.Position
 
 /-!
@@ -25,12 +25,13 @@ no renaming. `Valid.matches_iff` proves the criterion for actual substitution.
 
 ## Main definitions
 
-* `TermGraph.Aligned` follows corresponding slots in lockstep.
+* `TermGraph.MatchesByPaths` checks aligned heads and repeated images.
 * `TermGraph.Valid.Matches` asks for one substitution on the pattern alone.
 
 ## Main results
 
 * `TermGraph.Valid.term_eq_iff_agree` characterizes syntactic equality by paths.
+* `TermGraph.Valid.matches_iff_finite_support` shows that finite support suffices.
 * `TermGraph.Valid.matches_iff` tests matching by comparing labels and target terms.
 * `TermGraph.Valid.matches_iff_homogeneous` proves DKM Lemma 1 for a ground target.
 
@@ -47,45 +48,23 @@ open FirstOrder Relation
 
 variable {S : Type*} [Inhabited S] (G : TermGraph S)
 
-/-- One move to corresponding arguments. -/
-@[expose] def Step (p q : ℕ × ℕ) : Prop :=
-  p.1 < G.rows.length ∧ p.2 < G.rows.length ∧
-    ∃ i < G.arity p.1, i < G.arity p.2 ∧ q = (G.child p.1 i, G.child p.2 i)
-
-/-- On vertices, the least correspondence relation containing the pair `(x, y)`. -/
-@[expose] def Aligned (x y u v : ℕ) : Prop :=
-  ReflTransGen G.Step (x, y) (u, v)
-
-/-- Equality of labels, including arity. A variable and a constant are distinct. -/
-@[expose] def SameHead (x y : ℕ) : Prop :=
-  (G.row x).isVar = (G.row y).isVar ∧ (G.row x).name = (G.row y).name ∧ G.arity x = G.arity y
-
 /-- Syntactic comparison by position, with variables treated as rigid names. -/
 @[expose] def Agree (x y : ℕ) : Prop :=
   ∀ u < G.rows.length, ∀ v < G.rows.length, G.Aligned x y u v → G.SameHead u v
 
-/-- Match corresponding functions and require a consistent image for each pattern vertex. -/
-@[expose] def Consistent : Prop :=
-  ∀ x < G.rows.length, ∀ y < G.rows.length, G.Aligned G.lhs G.rhs x y →
+/-- At two in-range vertices, compare corresponding functions and require a consistent
+image for each pattern vertex. The caller supplies both bounds separately. -/
+@[expose] def MatchesByPaths (lhs rhs : ℕ) : Prop :=
+  ∀ x < G.rows.length, ∀ y < G.rows.length, G.Aligned lhs rhs x y →
     ((G.row x).isVar = false → G.SameHead x y) ∧
-      ∀ z < G.rows.length, G.Aligned G.lhs G.rhs x z → G.Agree y z
+      ∀ z < G.rows.length, G.Aligned lhs rhs x z → G.Agree y z
 
 variable {G} {x y u v : ℕ}
 
-/-- Substitution acts only on the pattern and fixes all but finitely many variables. -/
-@[expose] def Valid.Matches (h : G.Valid) : Prop :=
-  ∃ σ : S → Term S, Set.Finite {a | σ a ≠ .var a} ∧ (h.term G.lhs).subst σ = h.term G.rhs
-
-/-- Following corresponding arguments visits descendants on each side. -/
-theorem Aligned.paths (a : G.Aligned x y u v) :
-    ReflTransGen G.Edge x u ∧ ReflTransGen G.Edge y v := by
-  constructor
-  · exact ReflTransGen.lift Prod.fst (p := G.Edge) (fun _ _ e => by
-      obtain ⟨hx, _, i, hi, _, rfl⟩ := e
-      exact ⟨hx, i, hi, rfl⟩) _ _ a
-  · exact ReflTransGen.lift Prod.snd (p := G.Edge) (fun _ _ e => by
-      obtain ⟨_, hy, i, _, hi, rfl⟩ := e
-      exact ⟨hy, i, hi, rfl⟩) _ _ a
+/-- Can a substitution on the left alone make the terms at two vertices equal?
+Check both indices separately. Outside the table `term` returns a default variable. -/
+@[expose] def Valid.Matches (h : G.Valid) (lhs rhs : ℕ) : Prop :=
+  ∃ σ : S → Term S, (h.term lhs).subst σ = h.term rhs
 
 namespace Valid
 
@@ -118,18 +97,20 @@ private theorem func_of_slot (h : G.Valid) (hx : x < G.rows.length) {i : ℕ} (h
   rw [h.leaf x hx hv] at hi
   exact Nat.not_lt_zero _ hi
 
-/-- Any two substitutions equating the selected terms equate all aligned subterms. -/
-private theorem subst_eq_of_aligned {σ τ : S → Term S}
-    (he : (h.term x).subst σ = (h.term y).subst τ) (a : G.Aligned x y u v) :
-    (h.term u).subst σ = (h.term v).subst τ := by
-  suffices ∀ p, ReflTransGen G.Step (x, y) p →
-      (h.term p.1).subst σ = (h.term p.2).subst τ from this (u, v) a
-  intro p hp
-  induction hp with
-  | refl => exact he
-  | tail _ e ih =>
-    obtain ⟨hx, hy, i, hi, hj, rfl⟩ := e
-    exact ((h.subst_app hx hy (h.func_of_slot hx hi) (h.func_of_slot hy hj) σ τ).mp ih).2 i hi
+/-- Equality under two fixed substitutions is a correspondence. -/
+private theorem subst_isCorrespondence (σ τ : S → Term S) :
+    G.IsCorrespondence (fun x y => (h.term x).subst σ = (h.term y).subst τ) := by
+  rintro _ _ ⟨hx, hy, i, hi, hj, rfl⟩ eq
+  exact ((h.subst_app hx hy (h.func_of_slot hx hi) (h.func_of_slot hy hj) σ τ).mp eq).2 i hi
+
+private theorem subst_eq_of_aligned {σ : S → Term S}
+    (he : (h.term x).subst σ = h.term y) (a : G.Aligned x y u v) :
+    (h.term u).subst σ = h.term v := by
+  have step : G.IsCorrespondence (fun i j => (h.term i).subst σ = h.term j) := by
+    simpa only [subst_var] using h.subst_isCorrespondence σ Language.Term.var
+  have sub : G.Aligned x y ≤ fun i j => (h.term i).subst σ = h.term j :=
+    (G.isLeast_aligned x y).2 ⟨he, step⟩
+  exact sub u v a
 
 private theorem match_app (hx : x < G.rows.length) (hy : y < G.rows.length)
     (fx : (G.row x).isVar = false) (σ : S → Term S) :
@@ -148,10 +129,7 @@ private theorem subst_eq_iff (hx : x < G.rows.length) (hy : y < G.rows.length) (
         if (G.row u).isVar then σ (G.row u).name = h.term v else G.SameHead u v := by
   constructor
   · intro e u hu v hv a
-    have eq : (h.term u).subst σ = h.term v := by
-      rw [← subst_var (h.term v)]
-      exact h.subst_eq_of_aligned (by rwa [subst_var] : (h.term x).subst σ =
-        (h.term y).subst Language.Term.var) a
+    have eq := h.subst_eq_of_aligned e a
     cases f : (G.row u).isVar
     · exact ((h.match_app hu hv f σ).mp eq).1
     · rwa [h.term_eq hu, ite_eq_left f, Language.Term.subst] at eq
@@ -184,74 +162,85 @@ theorem term_eq_iff_agree (hx : x < G.rows.length) (hy : y < G.rows.length) :
     | false => simp [SameHead, fu, fv]
     | true => simp [SameHead, fu, fv, h.leaf u hu fu, h.leaf v hv fv]
 
-/-- The path criterion for matching. The variable test compares unfolded terms,
-even when the two target vertices are distinct. -/
-theorem matches_iff : h.Matches ↔ G.Consistent := by
+/-- A matcher can be restricted to the variables of the pattern. This recovers
+the finite-support convention of [DworkKanellakisMitchell1984], §2.2. -/
+theorem matches_iff_finite_support (lhs rhs : ℕ) :
+    h.Matches lhs rhs ↔ ∃ σ : S → Term S, (h.term lhs).subst σ = h.term rhs ∧
+      Set.Finite {a | σ a ≠ .var a} := by
   classical
   constructor
-  · rintro ⟨σ, _, e⟩ x hx y hy a
+  · rintro ⟨σ, eq⟩
+    let vars := (h.term lhs).varFinset
+    let τ := fun a => if a ∈ vars then σ a else Language.Term.var a
+    refine ⟨τ, ?_, vars.finite_toSet.subset ?_⟩
+    · exact (subst_eq_of_eq_on_termVars fun a ha =>
+        ite_eq_left ((mem_termVars_iff_mem_varFinset _ a).mp ha)).trans eq
+    · intro a ha
+      by_contra h
+      exact ha (ite_eq_right h)
+  · rintro ⟨σ, eq, _⟩
+    exact ⟨σ, eq⟩
+
+/-- The path criterion for matching. The variable test compares unfolded terms,
+even when the two target vertices are distinct. -/
+theorem matches_iff {lhs rhs : ℕ} (hl : lhs < G.rows.length) (hr : rhs < G.rows.length) :
+    h.Matches lhs rhs ↔ G.MatchesByPaths lhs rhs := by
+  classical
+  constructor
+  · rintro ⟨σ, e⟩ x hx y hy a
     refine ⟨fun fx => ?_, fun z hz b => ?_⟩
-    · have head := (h.subst_eq_iff h.left h.right σ).mp e x hx y hy a
+    · have head := (h.subst_eq_iff hl hr σ).mp e x hx y hy a
       simpa [fx] using head
-    · have align (w) (p : G.Aligned G.lhs G.rhs x w) : (h.term x).subst σ = h.term w := by
-        rw [← subst_var (h.term w)]
-        exact h.subst_eq_of_aligned (by rwa [subst_var] : (h.term G.lhs).subst σ =
-          (h.term G.rhs).subst Language.Term.var) p
-      exact (h.term_eq_iff_agree hy hz).mp ((align y a).symm.trans (align z b))
+    · exact (h.term_eq_iff_agree hy hz).mp
+        ((h.subst_eq_of_aligned e a).symm.trans (h.subst_eq_of_aligned e b))
   · intro H
     -- Choose a target for each pattern variable encountered, leaving all others fixed.
     let hit (a : S) (y : ℕ) := y < G.rows.length ∧ ∃ x < G.rows.length,
-      (G.row x).isVar ∧ (G.row x).name = a ∧ G.Aligned G.lhs G.rhs x y
+      (G.row x).isVar ∧ (G.row x).name = a ∧ G.Aligned lhs rhs x y
     let σ (a : S) : Term S := if p : ∃ y, hit a y then h.term p.choose else .var a
-    refine ⟨σ, ?_, (h.subst_eq_iff h.left h.right σ).mpr ?_⟩
-    · refine ((Set.finite_lt_nat G.rows.length).image fun x => (G.row x).name).subset ?_
-      intro a ha
-      by_cases p : ∃ y, hit a y
-      · obtain ⟨_, _, x, hx, _, e, _⟩ := p
-        exact ⟨x, hx, e⟩
-      · exact False.elim (ha (dite_eq_right p))
-    · intro x hx y hy a
-      split
-      next fx =>
-        have p : ∃ z, hit (G.row x).name z := ⟨y, hy, x, hx, fx, rfl, a⟩
-        obtain ⟨hz, w, hw, fw, eq, b⟩ := p.choose_spec
-        obtain rfl := h.unique w hw x hx fw fx eq
-        unfold σ
-        rw [dite_eq_left p]
-        exact (h.term_eq_iff_agree hz hy).mpr ((H _ hw _ hz b).2 y hy a)
-      next fx => exact (H x hx y hy a).1 (Bool.eq_false_iff.mpr fx)
+    refine ⟨σ, (h.subst_eq_iff hl hr σ).mpr ?_⟩
+    intro x hx y hy a
+    split
+    next fx =>
+      have p : ∃ z, hit (G.row x).name z := ⟨y, hy, x, hx, fx, rfl, a⟩
+      obtain ⟨hz, w, hw, fw, eq, b⟩ := p.choose_spec
+      obtain rfl := h.unique w hw x hx fw fx eq
+      unfold σ
+      rw [dite_eq_left p]
+      exact (h.term_eq_iff_agree hz hy).mpr ((H _ hw _ hz b).2 y hy a)
+    next fx => exact (H x hx y hy a).1 (Bool.eq_false_iff.mpr fx)
 
 /-- Lemma 1 of [DworkKanellakisMitchell1984], p. 47. With a ground target, let `R`
 be alignment from the selected pair and `S` the equivalence it generates. Matching
 holds exactly when propagating `S` to corresponding children gives a homogeneous
 relation `T`. The path criterion in `matches_iff` avoids computing all of `S`. -/
-theorem matches_iff_homogeneous
-    (ground : ∀ z, ReflTransGen G.Edge G.rhs z → (G.row z).isVar = false) :
-    h.Matches ↔
-      ∀ x < G.rows.length, ∀ y < G.rows.length, EqvGen (G.Aligned G.lhs G.rhs) x y →
-        ∀ u < G.rows.length, ∀ v < G.rows.length, G.Aligned x y u v →
-          (G.row u).isVar = false → (G.row v).isVar = false → G.SameHead u v := by
+theorem matches_iff_homogeneous {lhs rhs : ℕ}
+    (hl : lhs < G.rows.length) (hr : rhs < G.rows.length)
+    (ground : ∀ z, ReflTransGen G.Edge rhs z → (G.row z).isVar = false) :
+    h.Matches lhs rhs ↔
+      G.Homogeneous (G.correspondenceClosure (EqvGen (G.Aligned lhs rhs))) := by
   constructor
-  · rintro ⟨σ, _, e⟩ x _ y _ s u hu v hv a fu fv
-    have fix : (h.term G.rhs).subst σ = h.term G.rhs := by
-      rw [h.subst_eq_iff h.right h.right]
+  · rintro ⟨σ, e⟩ u hu v hv pair fu fv
+    have fix : (h.term rhs).subst σ = h.term rhs := by
+      rw [h.subst_eq_iff hr hr]
       intro i hi j hj r
       rw [ite_eq_right (by simp [ground i r.paths.1])]
-      exact (h.term_eq_iff_agree h.right h.right).mp rfl i hi j hj r
+      exact (h.term_eq_iff_agree hr hr).mp rfl i hi j hj r
     let val i := (h.term i).subst σ
-    have same : G.Aligned G.lhs G.rhs ≤ (Setoid.ker val).r :=
-      fun _ _ r => h.subst_eq_of_aligned (e.trans fix.symm) r
-    have xy : val x = val y := eqvGen_le same x y s
-    exact ((h.subst_app hu hv fu fv σ σ).mp (h.subst_eq_of_aligned xy a)).1
+    have same : G.Aligned lhs rhs ≤ (Setoid.ker val).r :=
+      (G.isLeast_aligned lhs rhs).2 ⟨e.trans fix.symm, h.subst_isCorrespondence σ σ⟩
+    have sub : G.correspondenceClosure (EqvGen (G.Aligned lhs rhs)) ≤ (Setoid.ker val).r :=
+      (G.isLeast_correspondenceClosure _).2 ⟨eqvGen_le same, h.subst_isCorrespondence σ σ⟩
+    exact ((h.subst_app hu hv fu fv σ σ).mp (sub u v pair)).1
   · intro hom
-    rw [h.matches_iff]
+    rw [h.matches_iff hl hr]
     intro x hx y hy a
     constructor
-    · exact fun fx => hom x hx y hy (.rel _ _ a) x hx y hy .refl fx (ground y a.paths.2)
+    · exact fun fx => hom x hx y hy ⟨x, y, .rel _ _ a, .refl⟩ fx (ground y a.paths.2)
     · intro z hz b u hu v hv r
-      have yz : EqvGen (G.Aligned G.lhs G.rhs) y z :=
+      have yz : EqvGen (G.Aligned lhs rhs) y z :=
         .trans _ x _ (.symm _ _ (.rel _ _ a)) (.rel _ _ b)
-      exact hom y hy z hz yz u hu v hv r (ground u (a.paths.2.trans r.paths.1))
+      exact hom u hu v hv ⟨y, z, yz, r⟩ (ground u (a.paths.2.trans r.paths.1))
         (ground v (b.paths.2.trans r.paths.2))
 
 end Valid

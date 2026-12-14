@@ -13,10 +13,11 @@ import CslibFrontier.Computability.Complexity.Problems.UDistance
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Foundations.Relation.Transport
+import CslibFrontier.Foundations.Relation.UniquePredecessor
 import CslibFrontier.Tactic.LogSpace
 
 /-!
-# Equivalence closure in logarithmic space
+# Undirected connectivity and directed paths with unique predecessors in L
 
 Stream the symmetrized adjacency matrix and use Reingold's theorem.
 As in the directed reachability closure for `NL`, the vertex count and both
@@ -25,6 +26,8 @@ terminals are given by logspace functions with unary outputs.
 ## Main results
 
 * `eqvGen_mem_L` computes undirected connectivity for a logspace edge predicate.
+* `reflTransGen_mem_L_of_unique_predecessor` gives a directed reachability test
+  for graphs whose vertices with successors each have at most one predecessor.
 
 ## References
 
@@ -108,5 +111,59 @@ theorem eqvGen_mem_L {α : Type} {e : α ↪ List Bool} {N s t : α → ℕ}
       exact ⟨fun p => p.2.2, fun p => ⟨h.1, h.2, p⟩⟩
     · simp only [Set.mem_ofPred_eq, query, h, ↓reduceDIte, USTCONInstance.emptyTwo_notMem_USTCON]
       exact iff_false_intro fun p => h ⟨p.1, p.2.1⟩
+
+/-! ### Directed reachability
+
+Keep edges into the target, even if it is a sink. Other sinks could connect
+unrelated paths, so we check for a successor before keeping an edge into
+any other vertex. -/
+
+open Turing.MultiTapeTM.ComputableInLogSpace
+
+variable {α : Type} {e : α ↪ List Bool} {N s t : α → ℕ} {E : Set (α × ℕ × ℕ)}
+
+private def cut (N s t : α → ℕ) (E : Set (α × ℕ × ℕ)) : Set (α × ℕ × ℕ) :=
+  {(a, x, y) | (a, x, y) ∈ E ∧ y ≠ s a ∧ (y = t a ∨ ∃ z < N a, (a, y, z) ∈ E)}
+
+private theorem cut_mem_L (hN : ComputableInLogSpace N e encUnary)
+    (hs : ComputableInLogSpace s e encUnary) (ht : ComputableInLogSpace t e encUnary)
+    (hE : E ∈ L (encProd e (encProd encUnary encUnary))) :
+    cut N s t E ∈ L (encProd e (encProd encUnary encUnary)) := by
+  obtain ⟨f, hf, spec⟩ := hE
+  have outgoing : {p : α × ℕ | ∃ z < N p.1, (p.1, p.2, z) ∈ E} ∈ L (encProd e encUnary) := by
+    have slot : ComputableInLogSpace (fun z : (α × ℕ) × ℕ => f (z.1.1, z.1.2, z.2))
+        (encProd (encProd e encUnary) encUnary) encBool := hf.comp' (by fun_prop)
+    refine ⟨_, (bitsAny id).comp' ((hN.comp' (fst e encUnary)).mapToBits_range slot), ?_⟩
+    intro p
+    simp [List.any_eq_true, ← spec]
+  obtain ⟨g, hg, hg'⟩ := outgoing
+  refine ⟨fun z => f z && (!decide (z.2.2 = s z.1) &&
+    (decide (z.2.2 = t z.1) || g (z.1, z.2.2))), ?_, ?_⟩
+  · logspace
+  · rintro ⟨a, x, y⟩
+    simp only [cut, Set.mem_ofPred_eq, Bool.and_eq_true, Bool.or_eq_true, ← spec, ← hg']
+    simp
+
+/-- A single logspace test for directed reachability, correct whenever every
+vertex with a successor has at most one predecessor. The test also checks the
+terminal bounds. The predecessor condition concerns only in-range edges. -/
+theorem reflTransGen_mem_L_of_unique_predecessor
+    (hN : ComputableInLogSpace N e encUnary) (hs : ComputableInLogSpace s e encUnary)
+    (ht : ComputableInLogSpace t e encUnary)
+    (hE : E ∈ L (encProd e (encProd encUnary encUnary))) :
+    ∃ A ∈ L e, ∀ a,
+      let edge := fun x y => x < N a ∧ y < N a ∧ (a, x, y) ∈ E
+      (∀ ⦃x y z w⦄, edge x z → edge y z → edge z w → x = y) →
+        (a ∈ A ↔ s a < N a ∧ t a < N a ∧ ReflTransGen edge (s a) (t a)) := by
+  refine ⟨_, eqvGen_mem_L hN hs ht (cut_mem_L hN hs ht hE), ?_⟩
+  intro a edge uniq
+  rw [reflTransGen_iff_cut_of_unique_predecessor uniq]
+  have eq : (fun x y => edge x y ∧ y ≠ s a ∧ (y = t a ∨ ∃ z, edge y z)) =
+      fun x y => x < N a ∧ y < N a ∧ (a, x, y) ∈ cut N s t E := by
+    ext x y
+    simp only [edge, cut, Set.mem_ofPred_eq, and_assoc]
+    grind
+  rw [eq]
+  rfl
 
 end Cslib.Complexity

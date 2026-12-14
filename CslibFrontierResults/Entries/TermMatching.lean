@@ -8,7 +8,6 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
-import CslibFrontier.Foundations.TermRewriting.TermGraph.Correspondence
 import CslibFrontier.Computability.Complexity.Problems.TermMatching
 
 /-!
@@ -34,12 +33,14 @@ register_result "term-dag-matching" where
     Cslib.Complexity.TermMatching.matching_mem_NL,
     Cslib.TermRewriting.TermGraph.Valid.matches_iff_homogeneous,
     Cslib.TermRewriting.TermGraph.WellFormed.aligned_iff,
-    Cslib.TermRewriting.TermGraph.Valid.matches_iff
+    Cslib.TermRewriting.TermGraph.Valid.matches_iff,
+    Cslib.TermRewriting.TermGraph.Valid.matches_iff_finite_support
   ]
   scope := "Finite first-order matching by substitution on the pattern alone. A word \
-    encodes two distinguished vertices and a table with binary symbol names and unary \
-    indices. Both answers reject malformed words and invalid DAGs. In the simple case \
-    only leaves can be shared, counting parallel arcs separately."
+    encodes a pair of vertices and a table with unary indices. A function symbol is \
+    a binary name paired with its arity. Both answers reject malformed words, invalid \
+    DAGs and out-of-range vertices. In the simple case only leaves can be shared, \
+    counting parallel arcs separately."
   review := .recorded
   reviewNote := "DKM use RAM conventions and assume a ground target in §5. The Lean \
     decision languages use binary multitape machines, keep target variables rigid and \

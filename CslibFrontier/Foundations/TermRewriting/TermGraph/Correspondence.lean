@@ -7,7 +7,8 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.TermRewriting.TermGraph.Matching
+public import CslibFrontier.Foundations.TermRewriting.TermGraph
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Foundations.Data.Nat.Fields
 
 /-!
@@ -19,18 +20,28 @@ argument position, giving the correspondence test of [DworkKanellakisMitchell198
 §5, Lemma 2. Ordered pairs retain the direction of matching.
 
 The diagonal pairs let the same test detect cycles. The reduction for simple
-graphs uses the unique predecessor of each nonleaf, even before acyclicity
+graphs uses uniqueness of predecessors at nonleaves, even before acyclicity
 has been established.
+
+## Main definitions
+
+* `TermGraph.IsCorrespondence` asks that related pairs have related corresponding children.
+* `TermGraph.Aligned` starts from one pair. `TermGraph.correspondenceClosure` starts
+  from a relation.
+* `TermGraph.Homogeneous` excludes clashes between function symbols.
 
 ## Main results
 
+* `TermGraph.isLeast_aligned` and `TermGraph.isLeast_correspondenceClosure` give the
+  two minimality properties.
+
 * `TermGraph.WellFormed.aligned_iff` represents correspondence by bounded reachability.
-* `TermGraph.acyclic_iff` detects a cycle using a diagonal query.
+* `TermGraph.acyclic_iff_no_diagonal_return` detects a cycle using a diagonal query.
 * `TermGraph.Simple.pairEdge_unique` gives unique predecessors at pairs with successors.
 
 ## References
 
-* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], pp. 47–48.
+* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], pp. 39 and 47–48.
 -/
 
 public section
@@ -39,11 +50,69 @@ open Relation
 
 namespace Cslib.TermRewriting.TermGraph
 
-variable {S : Type*} [Inhabited S] {G : TermGraph S} {x y u v : ℕ}
+variable {S : Type*} [Inhabited S] (G : TermGraph S)
+
+/-- One move to corresponding arguments. -/
+@[expose] def Step (p q : ℕ × ℕ) : Prop :=
+  p.1 < G.rows.length ∧ p.2 < G.rows.length ∧
+    ∃ i < G.arity p.1, i < G.arity p.2 ∧ q = (G.child p.1 i, G.child p.2 i)
+
+/-- A correspondence relates the children at every slot present on both sides
+([DworkKanellakisMitchell1984], p. 39). -/
+@[expose] def IsCorrespondence (R : ℕ → ℕ → Prop) : Prop :=
+  Preserves G.Step (Function.uncurry R)
+
+/-- On vertices, the least correspondence relation containing the pair `(x, y)`. -/
+@[expose] def Aligned (x y u v : ℕ) : Prop :=
+  ReflTransGen G.Step (x, y) (u, v)
+
+/-- Equality of labels, including arity. A variable and a constant are distinct. -/
+@[expose] def SameHead (x y : ℕ) : Prop :=
+  (G.row x).isVar = (G.row y).isVar ∧ (G.row x).name = (G.row y).name ∧ G.arity x = G.arity y
+
+/-- Homogeneity requires related function vertices to have the same symbol.
+A variable can be related to any vertex. -/
+@[expose] def Homogeneous (R : ℕ → ℕ → Prop) : Prop :=
+  ∀ x < G.rows.length, ∀ y < G.rows.length, R x y →
+    (G.row x).isVar = false → (G.row y).isVar = false → G.SameHead x y
+
+/-- Extend every pair of `R` along all paths of corresponding children. -/
+@[expose] def correspondenceClosure (R : ℕ → ℕ → Prop) (u v : ℕ) : Prop :=
+  ∃ x y, R x y ∧ G.Aligned x y u v
+
+/-- Aligning two vertices gives the least correspondence relating them. -/
+theorem isLeast_aligned (x y : ℕ) :
+    IsLeast {R | R x y ∧ G.IsCorrespondence R} (G.Aligned x y) := by
+  refine ⟨⟨.refl, fun _ _ e a => ReflTransGen.tail a e⟩, ?_⟩
+  rintro R ⟨start, step⟩ u v a
+  exact (preserves_reflTransGen_iff (r := G.Step) (P := Function.uncurry R)).mpr step a start
+
+/-- Propagation gives the least correspondence containing the starting relation. -/
+theorem isLeast_correspondenceClosure (R : ℕ → ℕ → Prop) :
+    IsLeast {T | R ≤ T ∧ G.IsCorrespondence T} (G.correspondenceClosure R) := by
+  refine ⟨⟨fun x y h => ⟨x, y, h, .refl⟩, ?_⟩, ?_⟩
+  · rintro _ _ e ⟨x, y, h, a⟩
+    exact ⟨x, y, h, (G.isLeast_aligned x y).1.2 e a⟩
+  · rintro T ⟨sub, step⟩ u v ⟨x, y, h, a⟩
+    have le : G.Aligned x y ≤ T := (G.isLeast_aligned x y).2 ⟨sub x y h, step⟩
+    exact le u v a
+
+variable {G} {x y u v : ℕ}
+
+/-- Following corresponding arguments visits descendants on each side. -/
+theorem Aligned.paths (a : G.Aligned x y u v) :
+    ReflTransGen G.Edge x u ∧ ReflTransGen G.Edge y v := by
+  constructor
+  · exact ReflTransGen.lift Prod.fst (p := G.Edge) (fun _ _ e => by
+      obtain ⟨hx, _, i, hi, _, rfl⟩ := e
+      exact ⟨hx, i, hi, rfl⟩) _ _ a
+  · exact ReflTransGen.lift Prod.snd (p := G.Edge) (fun _ _ e => by
+      obtain ⟨_, hy, i, _, hi, rfl⟩ := e
+      exact ⟨hy, i, hi, rfl⟩) _ _ a
 
 /-- A cycle consists of one argument slot followed by a path back to its source.
 Following the same slots in both coordinates lifts any such path to the diagonal. -/
-theorem acyclic_iff :
+theorem acyclic_iff_no_diagonal_return :
     Acyclic G.Edge ↔ ∀ x < G.rows.length, ∀ i < G.arity x,
       ¬G.Aligned (G.child x i) (G.child x i) x x := by
   constructor
