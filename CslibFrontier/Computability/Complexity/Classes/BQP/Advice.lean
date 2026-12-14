@@ -211,13 +211,11 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
   · by_cases hp2 : qRegOff n W S a + n ≤ p.val ∧ p.val < qRegOff n W S a + n + a
     · rw [ite_eq_right hp1, ite_eq_left hp2, dite_eq_left hp2, hcopy.2 _ (fun i _ h => by omega),
         readBit_of_lt Xz (by omega), show Xz = glue (blockEmb (qAdvOff n W S) hqAdv) z X0 from rfl,
-        glue_blockEmb_apply]
-      simp only [Fin.val_mk]
-      rw [dite_eq_left (by omega), Nat.add_sub_cancel_left]
+        glue_blockEmb_apply, dite_eq_left (by omega)]
+      exact congrArg z (Fin.ext (Nat.add_sub_cancel_left _ _))
     · rw [ite_eq_right hp1, ite_eq_right hp2, dite_eq_right hp2]
       by_cases hp3 : qRegOff n W S a ≤ p.val ∧ p.val < qRegOff n W S a + W
       · rw [dite_eq_left hp3, ← readBit_fin (inputState W x)]
-        simp only [Fin.val_mk]
         by_cases hpn : p.val - qRegOff n W S a < n
         · have h1 := hcopy.1 (p.val - qRegOff n W S a) hpn
           rw [Nat.add_sub_of_le hp3.1] at h1
@@ -281,7 +279,8 @@ noncomputable def combinedQAdv (W S a : ℕ) (gs : List GateCode) (φ : Qubits a
 
 theorem norm_combinedQAdv {W S a : ℕ} (gs : List GateCode) {φ : Qubits a} (hφ : ‖φ‖ = 1) :
     ‖combinedQAdv W S a gs φ‖ = 1 := by
-  rw [combinedQAdv, LinearIsometry.norm_map, hφ]
+  dsimp only [combinedQAdv, witLen]
+  rw [LinearIsometry.norm_map, hφ]
 
 private theorem embedState_combinedQAdv {n W S a : ℕ}
     (h : n + witLen W S a ≤ qWidth n W S a)
@@ -293,10 +292,10 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
     embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
       embedState (blockEmb (qAdvOff n W S) hqAdv) X0 φ := by
   intro N X0 hqAdv
-  have hlen :
-      (x ++ Universal.encodeCircuit W S gs).length ≤ n + (S * Universal.slotWidth W + a) := by
+  have hlen : (x ++ Universal.encodeCircuit W S gs).length = n + S * Universal.slotWidth W := by
     simp [Universal.length_encodeCircuit, hx]
-  rw [combinedQAdv, embedState_embedState,
+  dsimp only [combinedQAdv, witLen] at h ⊢
+  rw [embedState_embedState,
     show (blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h) =
         blockEmb (qAdvOff n W S) hqAdv from DFunLike.ext _ _ fun i =>
       Fin.ext ((Nat.add_assoc i.val _ _).trans (congrArg (i.val + ·) (Nat.add_comm _ _)))]
@@ -363,9 +362,9 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
     (fun j hj => readBit_inputState_of_le (hxb_le.trans (Nat.le_add_right _ _)))
     (fun k hk => readBit_inputState_of_le
       (hxb_le.trans ((Nat.le_add_right _ (S x.length)).trans (Nat.le_add_right _ _)))) _
-  rw [readBit_inputState (by
-      simp only [N, qWidth, qSc0, qHAncOff, qRegOff, qAdvOff]
-      omega), List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+  rw [readBit_inputState (hxb_le.trans (by
+      simp only [qWidth, qSc0]
+      omega)), List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
     List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
 
 end UniversalQAdv
