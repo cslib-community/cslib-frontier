@@ -680,7 +680,7 @@ theorem computableInPolyTime_gateCodeAt {α : Type} {input : α ↪ List Bool} {
   unfold gateCodeAt
   generalize refGateCode U = c
   obtain ⟨b, h, t, cs⟩ := c
-  simp only [remapCode]
+  simp only [PhaseGateCode.relabel, GateCode.relabel]
   exact encPhaseGateCode_mk_polyTime (ComputableInPolyTime.const b)
     (encGateCode_mk_polyTime (ComputableInPolyTime.const h) (hφ t) (hl cs))
 
