@@ -326,10 +326,7 @@ private theorem hasGraphNetwork_sort_singleton {R B V E : Type} [CommSemiring R]
   have hid : @batchSortRecordBits B (2 ^ 0) k (lexOrder k) =
       (fun (x : I → Bool) => x ∘ id) := by
     funext x ⟨i, j, b⟩
-    have hsingleton (σ : Equiv.Perm (Fin (2 ^ 0))) : σ j = j := by
-      have hi := (σ j).isLt
-      have hj := j.isLt
-      exact Fin.ext (by omega)
+    have hsingleton (σ : Equiv.Perm (Fin (2 ^ 0))) : σ j = j := Subsingleton.elim (α := Fin 1) _ _
     simp only [batchSortRecordBits, sortRecordBits, comp_apply, id_eq, hsingleton]
   rw [hid]
   have hports : Nat.card I ≤ Nat.card (B × RoutingBit 0 k) :=
@@ -360,18 +357,10 @@ public theorem hasGraphNetwork_sort_of_tagged {R B V E : Type} [CommSemiring R] 
   have hw' : 0 < w := Nat.pos_of_ne_zero hw
   let I := RecordPort w k
   let J := RecordPort w (k + w)
-  let Good (m : ℕ) :=
-    ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
-      (A : OpenBitNetwork R ((Fin m × Fin (k + w)) ⊕ (Fin m × Fin k)) W F), A.Trivalent ∧
-        A.volume ≤ 120 * (m * (k + w + 1)) ∧
-        ∀ x out, A.contraction (Sum.elim x out) =
-          if Monotone (fun i => toLex (fun b => x (i, b))) ∧
-            (fun p : Fin m × Fin k => x (p.1, Fin.castAdd w p.2)) = out then 1 else 0
-  have hk : Good (2 ^ w) := by
-    obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero
-      (pow_ne_zero w (by decide : (2 : ℕ) ≠ 0))
-    rw [hn]
-    exact exists_sortedProjection
+  obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero
+    (pow_ne_zero w (by decide : (2 : ℕ) ≠ 0))
+  have hk := @exists_sortedProjection R _ n k w
+  rw [← (show 2 ^ w = n + 1 from hn)] at hk
   obtain ⟨W, F, _, _, _, A, hA, hAv, hAval⟩ := hk
   let D := disjointUnion (fun _ : B => A)
   -- Only the comparison layer is built separately for each batch entry.
