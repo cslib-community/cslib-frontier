@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Concrete
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -297,50 +298,26 @@ theorem exists_withinControlProfile_cpaToDLINDistinguisher {Msg : Type} {encMsg 
         WithinStageControl encMsg n B adversary →
         WithinDLINControl F n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (cpaToDLINDistinguisher F valid encodeMsg adversary bit) := by
-  have hwrap (bit : Bool) := exists_twoStageWrapper_controlTime
-    (hprepChoose := show ComputableInPolyTime (linearPrepChoose F) (encDLINInput F)
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStageWrapper_bool_controlTime
+    (prepChoose := linearPrepChoose F)
+    (glue := fun _ _ => (pure () : ProbComp Unit))
+    (prepGuess := fun bit => linearPrepGuess F encodeMsg bit)
+    (post := linearPost F valid)
+    (show ComputableInPolyTime (linearPrepChoose F) (encDLINInput F)
       (encProd encUnary encBits) by realize_ppt [linearPrepChoose, encodeLinearPublicKey])
-    (hglue := show IsPPTOn (encProd (encDLINInput F) (encChoiceOut encMsg))
+    (fun _ => show IsPPTOn (encProd (encDLINInput F) (encChoiceOut encMsg))
       (encFinEnum Unit) fun _ => (pure () : ProbComp Unit) by realize_ppt)
-    (hprepGuess := computableInPolyTime_linearPrepGuess F hencMsg bit)
-    (hpost := computableInPolyTime_linearPost F hvalid)
-  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := hwrap false
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := hwrap true
-  refine ⟨k₀ + k₁, s₀ + s₁, c₀ + c₁, d₀ + d₁, by omega, by omega,
-    fun n adversary B bit hA => ?_⟩
-  have hbit : ∃ k s c d, k ≤ k₀ + k₁ ∧ s ≤ s₀ + s₁ ∧ c ≤ c₀ + c₁ ∧ d ≤ d₀ + d₁ ∧
-      WithinControlProfile (encDLINInput F) encBool n (twoStageWrapperControlProfile k s c d B)
-        fun x => do
-          let choice ← adversary.choose (linearPrepChoose F x).1 (linearPrepChoose F x).2
-          let g ← (pure () : ProbComp Unit)
-          let ⟨n', state, ct⟩ := linearPrepGuess F encodeMsg bit ((x, choice), g)
-          let b ← adversary.guess n' state ct
-          return linearPost F valid (((x, choice), g), b) := by
-    cases bit
-    · exact ⟨k₀, s₀, c₀, d₀, by omega, by omega, by omega, by omega, h₀ n adversary B hA⟩
-    · exact ⟨k₁, s₁, c₁, d₁, by omega, by omega, by omega, by omega, h₁ n adversary B hA⟩
-  obtain ⟨k, s, c, d, hk, hs, hc, hd, hctrl⟩ := hbit
-  have hmono :
-      WithinDLINControl F n
-        (twoStageWrapperControlProfile (k₀ + k₁) (s₀ + s₁) (c₀ + c₁) (d₀ + d₁) B)
-        fun n d u v h t₁ t₂ t₃ => do
-          let x : DLINInput F := ⟨n, d, u, v, h, t₁, t₂, t₃⟩
-          let choice ← adversary.choose (linearPrepChoose F x).1 (linearPrepChoose F x).2
-          let g ← (pure () : ProbComp Unit)
-          let ⟨n', state, ct⟩ := linearPrepGuess F encodeMsg bit ((x, choice), g)
-          let b ← adversary.guess n' state ct
-          return linearPost F valid (((x, choice), g), b) :=
-    hctrl.mono (by dsimp only [twoStageWrapperControlProfile]; omega)
-      (by dsimp only [twoStageWrapperControlProfile]; omega) fun _ =>
-      twoStageWrapperSteps_le hc hd (fun _ => le_rfl) (fun _ => le_rfl) _
-  refine hmono.congr fun x => ?_
+    (computableInPolyTime_linearPrepGuess F hencMsg)
+    (computableInPolyTime_linearPost F hvalid)
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B bit hA =>
+    (hwrap n adversary B bit hA).congr fun x => ?_⟩
   simp only [cpaToDLINDistinguisher, linearPrepChoose, linearPrepGuess, linearPost,
     ProbComp.eval_bind, ProbComp.eval_pure]
   refine congrArg _ (funext fun choice => ?_)
   by_cases hv :
       valid x.secParam (encodeLinearPublicKey F x.groupParameters x.u x.v x.h)
         choice.msg₀ choice.msg₁
-  · simp only [hv, Bool.true_and, ↓reduceIte, PMF.bind_pure]
+  · simp only [hv, Bool.true_and, ↓reduceIte, PMF.pure_bind, PMF.bind_pure]
   · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_const,
       ProbComp.eval_pure]
 
@@ -601,7 +578,7 @@ section Refutations
 
 /-- **Concrete constant-group `DLIN` refutation**: `dlinZeroTest F` refutes any
 `WithinDLINControl F` bound on a constant prime-order group `d` whenever the error surface drops
-below `((F.order d - 1) ^ 4) / F.order d ^ 6` at some polynomially bounded `ControlProfile`. -/
+below `((F.order d - 1) ^ 4) / F.order d ^ 6` on every polynomially bounded `ControlProfile`. -/
 theorem not_dlin_controlWithin_const (F : PrimeOrderGroupFamily) (d : F.Desc)
     {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ)
     (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
@@ -614,8 +591,9 @@ theorem not_dlin_controlWithin_const (F : PrimeOrderGroupFamily) (d : F.Desc)
 
 /-- Explicit uniform strict-PPT IND-CPA adversary against `linearBitEncryptProb`: chooses
 `(false, true)` and tests whether `(t₁, t₂, t₃)` satisfies
-`t₁ = 0 ∧ t₂ = 0 ∧ t₃ = F.encodeBit (d n) true` (only possible when `bit = true` and `a ≡ b ≡ 0`).
--/
+`t₁ = 0 ∧ t₂ = 0 ∧ t₃ = F.encodeBit (d n) true`, which is impossible when `bit = false` (since
+`(a + b) * (x * y * z) = x * (a * (y * z)) + y * (b * (x * z)) = 0 ≠ 1`) and is guaranteed when
+`bit = true` and `a ≡ b ≡ 0` (or `z ≡ 0`) modulo `F.order (d n)`. -/
 @[expose] def linearZeroCiphertextAdv (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     Encryption.Adversary where
   choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
@@ -647,48 +625,32 @@ theorem isPPT_linearZeroCiphertextAdv (F : PrimeOrderGroupFamily) {d : ℕ → F
     have hbit := F.computableInPolyTime_encodeBit
     realize_ppt [linearZeroCiphertextAdv]
 
-private theorem linearZeroCiphertext_false_impossible (q : ℕ) (hq : 1 < q)
-    (x y z a b : ZMod q)
-    (h1 : a * (y * z) = 0) (h2 : b * (x * z) = 0) (h3 : (a + b) * (x * y * z) = 1) :
-    False := by
-  have : Fact (1 < q) := ⟨hq⟩
-  have hzero : (a + b) * (x * y * z) = x * (a * (y * z)) + y * (b * (x * z)) := by ring
-  rw [h1, h2, mul_zero, mul_zero, add_zero] at hzero
-  rw [hzero] at h3
-  exact zero_ne_one h3
-
-private theorem succProbability_linearBit_zeroCiphertextAdv_false
+private theorem eval_game_linearBit_zeroCiphertextAdv_false
     (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) :
-    Game.succProbability (ProbComp.eval
+    ProbComp.eval
         (game (linearKeyGenProb F d) (linearBitEncryptProb F d)
-          (linearZeroCiphertextAdv F d) false n)) = 0 := by
-  rw [Game.succProbability, ENNReal.toNNReal_eq_zero_iff]
-  left
+          (linearZeroCiphertextAdv F d) false n) =
+      PMF.pure false := by
   dsimp only [game, gameOn, linearKeyGenProb, linearBitEncryptProb, linearEncryptGroupProb,
     linearZeroCiphertextAdv, encodeLinearPublicKey]
   simp only [Bool.false_eq_true, ↓reduceIte, pmf_norm, undelimit_encProd, dropDelimited_encProd,
     encBits_apply, F.smul_encode, F.add_encode, F.encodeBit_eq_encode_bitElement,
-    PrimeOrderGroupFamily.bitElement, zero_add, smul_smul, (F.encode_injective (d n)).eq_iff]
-  simp only [PMF.bind_apply, PMF.pure_apply]
-  refine tsum_eq_zero_iff.mpr fun x => mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun y =>
-    mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun z => mul_eq_zero_of_right _
-      (tsum_eq_zero_iff.mpr fun a => mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun b =>
-        mul_eq_zero_of_right _ ?_))))
-  split_ifs with hdec
-  · rw [eq_comm, decide_eq_true_eq] at hdec
-    rcases hdec with ⟨h1, h2, h3⟩
-    have hsmul (c : ZMod (F.order (d n))) : c • F.generator (d n) = 0 ↔ c = 0 :=
-      ⟨fun h => (F.smul_generator_injective (d n)) (h.trans (zero_smul _ _).symm),
-        fun h => h ▸ zero_smul _ _⟩
-    have h3' :
-        (((a + b : ℕ) : ZMod (F.order (d n))) *
-          ((x : ZMod (F.order (d n))) * (y : ZMod (F.order (d n))) *
-            (z : ZMod (F.order (d n))))) = 1 :=
-      (F.smul_generator_injective (d n)) (by simpa using h3)
-    exact False.elim (linearZeroCiphertext_false_impossible (F.order (d n))
-      (F.prime_order (d n)).two_le _ _ _ _ _ ((hsmul _).mp h1) ((hsmul _).mp h2)
-      (by simpa [Nat.cast_add] using h3'))
-  · rfl
+    PrimeOrderGroupFamily.bitElement, zero_add, smul_smul, (F.encode_injective (d n)).eq_iff,
+    Nat.cast_add]
+  have hfalse (x y z a b : ZMod (F.order (d n))) :
+      decide ((a * (y * z)) • F.generator (d n) = 0 ∧
+        (b * (x * z)) • F.generator (d n) = 0 ∧
+        ((a + b) * (x * y * z)) • F.generator (d n) = F.generator (d n)) = false := by
+    rw [decide_eq_false_iff_not]
+    rintro ⟨h1, h2, h3⟩
+    have : Fact (1 < F.order (d n)) := ⟨(F.prime_order (d n)).one_lt⟩
+    rw [← zero_smul (ZMod (F.order (d n))) (F.generator (d n)),
+      (F.smul_generator_injective (d n)).eq_iff] at h1 h2
+    have h3' := (F.smul_generator_injective (d n)) (h3.trans (one_smul _ _).symm)
+    have hzero : (a + b) * (x * y * z) = x * (a * (y * z)) + y * (b * (x * z)) := by ring
+    rw [h1, h2, mul_zero, mul_zero, add_zero] at hzero
+    exact zero_ne_one (hzero.symm.trans h3')
+  simp only [hfalse, PMF.bind_const]
 
 private theorem succProbability_linearBit_zeroCiphertextAdv_true
     (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) :
@@ -697,41 +659,26 @@ private theorem succProbability_linearBit_zeroCiphertextAdv_true
         (game (linearKeyGenProb F d) (linearBitEncryptProb F d)
           (linearZeroCiphertextAdv F d) true n)) := by
   let q := F.order (d n)
-  let unifPair : Game :=
-    (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun β => PMF.pure (decide (α = 0 ∧ β = 0))
-  let expPair : Game :=
-    (ProbComp.eval (F.sampleExp n (d n))).bind fun a =>
-      (ProbComp.eval (F.sampleExp n (d n))).bind fun b =>
-        PMF.pure (decide ((a : ZMod q) = 0 ∧ (b : ZMod q) = 0))
+  let unifPair : Game := (PMF.uniformOfFintype (ZMod q)).bind fun α =>
+    (PMF.uniformOfFintype (ZMod q)).bind fun β => PMF.pure (decide (α = 0 ∧ β = 0))
+  let expPair : Game := (ProbComp.eval (F.sampleExp n (d n))).bind fun a =>
+    (ProbComp.eval (F.sampleExp n (d n))).bind fun b =>
+      PMF.pure (decide ((a : ZMod q) = 0 ∧ (b : ZMod q) = 0))
   have hunif : Game.succProbability unifPair = (q : ℝ≥0)⁻¹ ^ 2 := by
+    have : Fact (1 < q) := ⟨(F.prime_order (d n)).one_lt⟩
     rw [Game.succProbability, ← ENNReal.coe_inj, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-    dsimp only [unifPair]
-    rw [PMF.bind_apply]
-    calc ∑' α : ZMod q, PMF.uniformOfFintype (ZMod q) α *
-          ((PMF.uniformOfFintype (ZMod q)).bind fun β =>
-            PMF.pure (decide (α = 0 ∧ β = 0))) true
-        = ∑' α : ZMod q, if α = 0 then ((q : ENNReal))⁻¹ * ((q : ENNReal))⁻¹ else 0 := by
-          refine tsum_congr fun α => ?_
-          by_cases hα : α = 0
-          · subst hα
-            simp only [↓reduceIte, true_and, PMF.bind_apply, PMF.pure_apply]
-            rw [tsum_eq_single (0 : ZMod q) (fun β hβ => by simp [hβ])]
-            simp [PMF.uniformOfFintype_apply, ZMod.card, q]
-          · simp [hα]
-      _ = ((q : ENNReal))⁻¹ * ((q : ENNReal))⁻¹ := tsum_ite_eq (0 : ZMod q) _
-      _ = (((q : ℝ≥0)⁻¹ ^ 2 : ℝ≥0) : ENNReal) := by
-          push_cast [sq]
-          rfl
+    simp only [unifPair, Bool.decide_and,
+      Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
+      PMF.uniformOfFintype_apply, ZMod.card, q]
+    push_cast [sq]; rfl
   have hexp : (q : ℝ≥0)⁻¹ ^ 2 - 2 / 2 ^ n ≤ Game.succProbability expPair := by
     have hle := F.advantage_bind_sampleExp_pair_le n (d n)
       fun α β => PMF.pure (decide (α = 0 ∧ β = 0))
-    have h1 : unifPair.succProbability - expPair.succProbability ≤ 2 / 2 ^ n :=
-      (Game.tsub_le_advantage_of_le le_rfl le_rfl).trans ((Game.advantage_comm _ _).trans_le hle)
-    have h2 : unifPair.succProbability ≤ 2 / 2 ^ n + expPair.succProbability :=
-      tsub_le_iff_right.mp h1
-    rw [hunif, add_comm] at h2
-    exact tsub_le_iff_right.mpr h2
+    have h1 := (Game.tsub_le_advantage_of_le le_rfl le_rfl).trans
+      ((Game.advantage_comm _ _).trans_le hle)
+    have h2 : unifPair.succProbability ≤ Game.succProbability expPair + 2 / 2 ^ n :=
+      (tsub_le_iff_right.mp h1).trans_eq (add_comm _ _)
+    exact tsub_le_iff_right.mpr (hunif ▸ h2)
   refine hexp.trans (Game.le_succProbability_iff_le_apply_true.mpr ?_)
   rw [Game.coe_succProbability_ennreal]
   dsimp only [game, gameOn, linearKeyGenProb, linearBitEncryptProb, linearEncryptGroupProb,
@@ -743,8 +690,7 @@ private theorem succProbability_linearBit_zeroCiphertextAdv_true
         Probability.PMF.bind_apply_mono_on_support _ true fun a _ =>
           Probability.PMF.bind_apply_mono_on_support _ true fun b _ => ?_
   by_cases h0 : (a : ZMod (F.order (d n))) = 0 ∧ (b : ZMod (F.order (d n))) = 0
-  · simp [h0.1, h0.2, PrimeOrderGroupFamily.bitElement, F.smul_encode, F.add_encode,
-      Nat.cast_add]
+  · simp [h0.1, h0.2, PrimeOrderGroupFamily.bitElement, F.smul_encode, F.add_encode, Nat.cast_add]
   · simp [h0]
 
 /-- **Concrete IND-CPA break against Linear Encryption:** `linearZeroCiphertextAdv F d` achieves
@@ -756,15 +702,13 @@ theorem advantage_game_linearBit_zeroCiphertextAdv_ge (F : PrimeOrderGroupFamily
       Encryption.advantage
         (game (linearKeyGenProb F d) (linearBitEncryptProb F d)
           (linearZeroCiphertextAdv F d)) n := by
-  rw [Encryption.advantage, Game.advantage_comm,
-    ← tsub_zero ((F.order (d n) : ℝ≥0)⁻¹ ^ 2 - 2 / 2 ^ n)]
-  exact Game.tsub_le_advantage_of_le
-    (succProbability_linearBit_zeroCiphertextAdv_true F d n)
-    (by simp [succProbability_linearBit_zeroCiphertextAdv_false])
+  rw [Encryption.advantage, eval_game_linearBit_zeroCiphertextAdv_false, Game.advantage_comm,
+    Game.advantage_pure_false]
+  exact succProbability_linearBit_zeroCiphertextAdv_true F d n
 
 /-- **Concrete fixed-group IND-CPA refutation**: on any constant group `d₀`,
 `linearZeroCiphertextAdv` refutes concrete `WithinStageControl` security whenever the error
-surface falls below `(F.order d₀)⁻¹ ^ 2 - 2 / 2 ^ n` at some polynomially bounded
+surface falls below `(F.order d₀)⁻¹ ^ 2 - 2 / 2 ^ n` on every polynomially bounded
 `StageControlProfile`. -/
 theorem not_indcpaControlWithin_linearBit_const (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
     {ε : ℕ → StageControlProfile → ℝ≥0} (n : ℕ)
