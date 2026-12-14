@@ -63,74 +63,76 @@ open scoped NNReal
 
 /-! ### 1. Shared ideal-functionality simulation helper & capacity monotonicity -/
 
-private theorem ideal_dummy_run_eq_of_rel {n : ℕ} {I O BackQ BackR α : Type}
-    (f₁ f₂ : IdealFunctionality n I O BackQ BackR) (C : Finset (Fin n)) (κ : ℕ)
-    (init₁ : f₁.State) (init₂ : f₂.State)
+private theorem ideal_dummy_exec_eq_of_pure_rel {n : ℕ} {I O BackQ BackR : Type}
+    (f₁ f₂ : IdealFunctionality n I O BackQ BackR) (C : Finset (Fin n))
+    (env : Environment n I O (RoutedNetQ n I BackQ) (RoutedNetR O BackR)) (κ : ℕ) (z : List Bool)
+    {init₁ : f₁.State} {init₂ : f₂.State}
+    {in₁ : Fin n → I → f₁.State → Option O × f₁.State}
+    {in₂ : Fin n → I → f₂.State → Option O × f₂.State}
+    {bk₁ : BackQ → f₁.State → BackR × f₁.State}
+    {bk₂ : BackQ → f₂.State → BackR × f₂.State}
     (hinit : f₁.init κ C = pure init₁ ∧ f₂.init κ C = pure init₂)
+    (hin_eq : (∀ i x s, (f₁.onInput i x).run s = pure (in₁ i x s)) ∧
+      (∀ i x s, (f₂.onInput i x).run s = pure (in₂ i x s)))
+    (hbk_eq : (∀ q s, (f₁.onBackdoor q).run s = pure (bk₁ q s)) ∧
+      (∀ q s, (f₂.onBackdoor q).run s = pure (bk₂ q s)))
     (R : f₁.State → f₂.State → Prop)
-    (QAllow : (Fin n × I) ⊕ RoutedNetQ n I BackQ → Prop)
+    (QAllow : (Fin n × I) ⊕ RoutedNetQ n I BackQ → Prop) (IAllow : I → Prop)
+    (hQ : ∀ i x, QAllow (.inl (i, x)) ∨ QAllow (.inr (.inl (i, x))) → IAllow x)
     (hR₀ : R init₁ init₂)
-    (hparty : ∀ i x s₁ s₂, R s₁ s₂ → QAllow (.inl (i, x)) →
-      ∃ out s₁' s₂',
-        (f₁.onInput i x).run s₁ = pure (out, s₁') ∧
-        (f₂.onInput i x).run s₂ = pure (out, s₂') ∧
-        R s₁' s₂')
-    (hadv_party : ∀ i x s₁ s₂, R s₁ s₂ → QAllow (.inr (.inl (i, x))) →
-      ∃ out s₁' s₂',
-        (f₁.onInput i x).run s₁ = pure (out, s₁') ∧
-        (f₂.onInput i x).run s₂ = pure (out, s₂') ∧
-        R s₁' s₂')
-    (hback : ∀ bq s₁ s₂, R s₁ s₂ → QAllow (.inr (.inr bq)) →
-      ∃ br s₁' s₂',
-        (f₁.onBackdoor bq).run s₁ = pure (br, s₁') ∧
-        (f₂.onBackdoor bq).run s₂ = pure (br, s₂') ∧
-        R s₁' s₂')
-    (prog : ProbOracleComp (execSpec n I O (RoutedNetQ n I BackQ) (RoutedNetR O BackR)) α)
-    (hprog : prog.QueriesSatisfy QAllow) :
-    (corruptRouter C (f₁.toProtocol κ C)).run prog =
-      (corruptRouter C (f₂.toProtocol κ C)).run prog := by
+    (hinput : ∀ i x s₁ s₂, R s₁ s₂ → IAllow x →
+      (in₁ i x s₁).1 = (in₂ i x s₂).1 ∧ R (in₁ i x s₁).2 (in₂ i x s₂).2)
+    (hback : ∀ bq s₁ s₂, R s₁ s₂ →
+      (bk₁ bq s₁).1 = (bk₂ bq s₂).1 ∧ R (bk₁ bq s₁).2 (bk₂ bq s₂).2)
+    (hprog : (env κ z).QueriesSatisfy QAllow) :
+    exec f₁.toProtocol (dummyAdversary n _ _) C env κ z =
+      exec f₂.toProtocol (dummyAdversary n _ _) C env κ z := by
+  rw [exec_dummyAdversary, exec_dummyAdversary]
   let M₁ := corruptRouter C (f₁.toProtocol κ C)
   let M₂ := corruptRouter C (f₂.toProtocol κ C)
-  have hrun : M₁.runFrom prog init₁ >>= (fun p => pure p.1) =
-      M₂.runFrom prog init₂ >>= (fun p => pure p.1) := by
-    refine Machine.runFrom_intertwine M₁ M₂ QAllow R prog hprog init₁ init₂
+  have hrun : M₁.runFrom (env κ z) init₁ >>= (fun p => pure p.1) =
+      M₂.runFrom (env κ z) init₂ >>= (fun p => pure p.1) := by
+    refine Machine.runFrom_intertwine M₁ M₂ QAllow R (env κ z) hprog init₁ init₂
       hR₀ (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl) ?_
     intro q s₁' s₂' k₁ k₂ hq hR' hcont
     rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
     · by_cases hi : i ∈ C
       · simp only [M₁, M₂, corruptRouter_handle_inl_of_mem, hi, StateT.run_pure, pure_bind]
         exact hcont none s₁' s₂' hR'
-      · rcases hparty i x s₁' s₂' hR' hq with ⟨out, s₁'', s₂'', hf₁, hf₂, hs'⟩
+      · rcases hinput i x s₁' s₂' hR' (hQ i x (.inl hq)) with ⟨hout, hs'⟩
         simp only [M₁, M₂, corruptRouter_handle_inl_of_notMem _ _ hi,
           IdealFunctionality.toProtocol]
         change ProbOracleComp.sample ((f₁.onInput i x).run s₁') >>= k₁ =
           ProbOracleComp.sample ((f₂.onInput i x).run s₂') >>= k₂
-        rw [hf₁, hf₂]
+        rw [hin_eq.1 i x s₁', hin_eq.2 i x s₂',
+          show in₂ i x s₂' = ((in₁ i x s₁').1, (in₂ i x s₂').2) from Prod.ext hout.symm rfl]
         erw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
-        exact hcont out s₁'' s₂'' hs'
+        exact hcont (in₁ i x s₁').1 (in₁ i x s₁').2 (in₂ i x s₂').2 hs'
     · by_cases hi : i ∈ C
-      · rcases hadv_party i x s₁' s₂' hR' hq with ⟨out, s₁'', s₂'', hf₁, hf₂, hs'⟩
+      · rcases hinput i x s₁' s₂' hR' (hQ i x (.inr hq)) with ⟨hout, hs'⟩
         simp only [M₁, M₂, corruptRouter_handle_inr_inl_of_mem _ _ hi,
           IdealFunctionality.toProtocol]
         erw [StateT.run_map, StateT.run_map]
         change (Prod.map Sum.inl id <$> ProbOracleComp.sample ((f₁.onInput i x).run s₁')) >>= k₁ =
           (Prod.map Sum.inl id <$> ProbOracleComp.sample ((f₂.onInput i x).run s₂')) >>= k₂
-        rw [hf₁, hf₂]
+        rw [hin_eq.1 i x s₁', hin_eq.2 i x s₂',
+          show in₂ i x s₂' = ((in₁ i x s₁').1, (in₂ i x s₂').2) from Prod.ext hout.symm rfl]
         erw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure, map_pure,
           pure_bind, pure_bind]
-        exact hcont (.inl out) s₁'' s₂'' hs'
+        exact hcont (.inl (in₁ i x s₁').1) (in₁ i x s₁').2 (in₂ i x s₂').2 hs'
       · simp only [M₁, M₂, corruptRouter_handle_inr_inl_of_notMem _ _ hi, StateT.run_pure,
           pure_bind]
         exact hcont (.inl none) s₁' s₂' hR'
-    · rcases hback bq s₁' s₂' hR' hq with ⟨br, s₁'', s₂'', hf₁, hf₂, hs'⟩
+    · rcases hback bq s₁' s₂' hR' with ⟨hout, hs'⟩
       simp only [M₁, M₂, corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol]
       erw [StateT.run_map, StateT.run_map]
       change (Prod.map Sum.inr id <$> ProbOracleComp.sample ((f₁.onBackdoor bq).run s₁')) >>= k₁ =
         (Prod.map Sum.inr id <$> ProbOracleComp.sample ((f₂.onBackdoor bq).run s₂')) >>= k₂
-      rw [hf₁, hf₂]
+      rw [hbk_eq.1 bq s₁', hbk_eq.2 bq s₂',
+        show bk₂ bq s₂' = ((bk₁ bq s₁').1, (bk₂ bq s₂').2) from Prod.ext hout.symm rfl]
       erw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure, map_pure,
         pure_bind, pure_bind]
-      exact hcont (.inr br) s₁'' s₂'' hs'
+      exact hcont (.inr (bk₁ bq s₁').1) (bk₁ bq s₁').2 (bk₂ bq s₂').2 hs'
   have hi₁ : M₁.init = pure init₁ := by
     simpa [M₁, corruptRouter, IdealFunctionality.toProtocol] using hinit.1
   have hi₂ : M₂.init = pure init₂ := by
@@ -138,34 +140,21 @@ private theorem ideal_dummy_run_eq_of_rel {n : ℕ} {I O BackQ BackR α : Type}
   dsimp only [Machine.run, Machine.link]
   rw [hi₁, hi₂]
   erw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
-  congr 1
-  simpa [bind_pure_comp] using hrun
+  exact congrArg _ (by simpa [bind_pure_comp] using hrun)
 
-/-- A query on the `fHCom` routed execution port commits only to slots `< limit`. -/
-@[expose] def HComQueryWithinCap (limit : ℕ) :
-    (Fin 2 × HComInput) ⊕ RoutedNetQ 2 HComInput HComBackdoor → Prop
+/-- A query on an `HComInput` routed execution port (`fHCom` or `fHCom2`) commits only to slots
+`< limit`. -/
+@[expose] def HComQueryWithinCap {BackQ : Type} (limit : ℕ) :
+    (Fin 2 × HComInput) ⊕ RoutedNetQ 2 HComInput BackQ → Prop
   | .inl (_, .commit id _) => id < limit
   | .inr (.inl (_, .commit id _)) => id < limit
   | _ => True
 
-/-- Every `fHCom` commit query issued by `test.env κ test.aux` targets a slot `< cap κ`. -/
-@[expose] def HComWithinCap (cap : ℕ → ℕ) (κ : ℕ)
-    (test : UCTest 2 HComInput HComOutput (RoutedNetQ 2 HComInput HComBackdoor)
+/-- Every `HComInput` commit query issued by `test.env κ test.aux` targets a slot `< cap κ`. -/
+@[expose] def HComWithinCap {BackQ : Type} (cap : ℕ → ℕ) (κ : ℕ)
+    (test : UCTest 2 HComInput HComOutput (RoutedNetQ 2 HComInput BackQ)
       (RoutedNetR HComOutput (Option HComOutput))) : Prop :=
   (test.env κ test.aux).QueriesSatisfy (HComQueryWithinCap (cap κ))
-
-/-- A query on the `fHCom2` routed execution port commits only to slots `< limit`. -/
-@[expose] def HCom2QueryWithinCap (limit : ℕ) :
-    (Fin 2 × HComInput) ⊕ RoutedNetQ 2 HComInput HCom2Backdoor → Prop
-  | .inl (_, .commit id _) => id < limit
-  | .inr (.inl (_, .commit id _)) => id < limit
-  | _ => True
-
-/-- Every `fHCom2` commit query issued by `test.env κ test.aux` targets a slot `< cap κ`. -/
-@[expose] def HCom2WithinCap (cap : ℕ → ℕ) (κ : ℕ)
-    (test : UCTest 2 HComInput HComOutput (RoutedNetQ 2 HComInput HCom2Backdoor)
-      (RoutedNetR HComOutput (Option HComOutput))) : Prop :=
-  (test.env κ test.aux).QueriesSatisfy (HCom2QueryWithinCap (cap κ))
 
 /-- A query on the `fHComAnd` routed execution port commits only to slots `< limit`. -/
 @[expose] def HComAndQueryWithinCap (limit : ℕ) :
@@ -252,38 +241,14 @@ theorem exec_fHCom_cap_mono_eq {sender : Fin 2} {cap₁ cap₂ : ℕ → ℕ} {�
       (RoutedNetR HComOutput (Option HComOutput)))
     (z : List Bool) (hcap : (env κ z).QueriesSatisfy (HComQueryWithinCap (cap₁ κ))) :
     exec (fHCom sender cap₁).toProtocol (dummyAdversary 2 _ _) C env κ z =
-      exec (fHCom sender cap₂).toProtocol (dummyAdversary 2 _ _) C env κ z := by
-  rw [exec_dummyAdversary, exec_dummyAdversary]
-  refine ideal_dummy_run_eq_of_rel (fHCom sender cap₁) (fHCom sender cap₂) C κ
-    { cap := cap₁ κ } { cap := cap₂ κ } ⟨rfl, rfl⟩
-    (HComCapRel (cap₁ κ) (cap₂ κ)) (HComQueryWithinCap (cap₁ κ))
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ ?_ ?_ ?_ (env κ z) hcap
-  · intro i x s₁ s₂ hs hx
-    have hx' : HComInputCap (cap₁ κ) x := by
-      cases x with
-      | commit id b => exact hx
-      | _ => trivial
-    rcases hcomStepInput_capRel (x := x) hle hs hx' with ⟨hout, hrel⟩
-    refine ⟨(s₁.stepInput sender i x).1, (s₁.stepInput sender i x).2,
-      (s₂.stepInput sender i x).2, rfl, ?_, hrel⟩
-    dsimp only [fHCom, StateT.run]
-    exact congrArg pure (Prod.ext hout.symm rfl)
-  · intro i x s₁ s₂ hs hx
-    have hx' : HComInputCap (cap₁ κ) x := by
-      cases x with
-      | commit id b => exact hx
-      | _ => trivial
-    rcases hcomStepInput_capRel (x := x) hle hs hx' with ⟨hout, hrel⟩
-    refine ⟨(s₁.stepInput sender i x).1, (s₁.stepInput sender i x).2,
-      (s₂.stepInput sender i x).2, rfl, ?_, hrel⟩
-    dsimp only [fHCom, StateT.run]
-    exact congrArg pure (Prod.ext hout.symm rfl)
-  · intro bq s₁ s₂ hs _
-    rcases hcomStepBackdoor_capRel hs bq with ⟨hout, hrel⟩
-    refine ⟨(s₁.stepBackdoor bq).1, (s₁.stepBackdoor bq).2,
-      (s₂.stepBackdoor bq).2, rfl, ?_, hrel⟩
-    dsimp only [fHCom, StateT.run]
-    exact congrArg pure (Prod.ext hout.symm rfl)
+      exec (fHCom sender cap₂).toProtocol (dummyAdversary 2 _ _) C env κ z :=
+  ideal_dummy_exec_eq_of_pure_rel (fHCom sender cap₁) (fHCom sender cap₂) C env κ z
+    ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+    (HComCapRel (cap₁ κ) (cap₂ κ)) (HComQueryWithinCap (cap₁ κ)) (HComInputCap (cap₁ κ))
+    (fun _ x hx => by cases x <;> rcases hx with h | h <;> exact h)
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (fun _ _ _ _ hs hx => hcomStepInput_capRel hle hs hx)
+    (fun bq _ _ hs => hcomStepBackdoor_capRel hs bq) hcap
 
 /-- Concrete capacity monotonicity for `fHCom`: `0`-error indistinguishability under any
 admissibility predicate `Within` enforcing `HComWithinCap cap₁`. -/
@@ -306,61 +271,33 @@ theorem exec_fHCom2_cap_mono_eq {cap₁ cap₂ : ℕ → ℕ} {κ : ℕ}
     (hle : cap₁ κ ≤ cap₂ κ) (C : Finset (Fin 2))
     (env : Environment 2 HComInput HComOutput (RoutedNetQ 2 HComInput HCom2Backdoor)
       (RoutedNetR HComOutput (Option HComOutput)))
-    (z : List Bool) (hcap : (env κ z).QueriesSatisfy (HCom2QueryWithinCap (cap₁ κ))) :
+    (z : List Bool) (hcap : (env κ z).QueriesSatisfy (HComQueryWithinCap (cap₁ κ))) :
     exec (fHCom2 cap₁).toProtocol (dummyAdversary 2 _ _) C env κ z =
       exec (fHCom2 cap₂).toProtocol (dummyAdversary 2 _ _) C env κ z := by
-  rw [exec_dummyAdversary, exec_dummyAdversary]
-  have hinput : ∀ (i : Fin 2) (x : HComInput) (s₁ s₂ : HCom2State),
-      (∀ j, HComCapRel (cap₁ κ) (cap₂ κ) (s₁.bank j) (s₂.bank j)) →
-      HComInputCap (cap₁ κ) x →
-      ∃ out s₁' s₂',
-        ((fHCom2 cap₁).onInput i x).run s₁ = pure (out, s₁') ∧
-        ((fHCom2 cap₂).onInput i x).run s₂ = pure (out, s₂') ∧
-        ∀ j, HComCapRel (cap₁ κ) (cap₂ κ) (s₁'.bank j) (s₂'.bank j) := by
-    intro i x s₁ s₂ hs hx
+  refine ideal_dummy_exec_eq_of_pure_rel (fHCom2 cap₁) (fHCom2 cap₂) C env κ z
+    ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+    (fun s₁ s₂ => ∀ j, HComCapRel (cap₁ κ) (cap₂ κ) (s₁.bank j) (s₂.bank j))
+    (HComQueryWithinCap (cap₁ κ)) (HComInputCap (cap₁ κ))
+    (fun _ x hx => by cases x <;> rcases hx with h | h <;> exact h)
+    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) ?_ ?_ hcap
+  · intro i x s₁ s₂ hs hx
     cases x with
     | commit id b =>
       rcases hcomStepSender_capRel (x := .commit id b) hle (hs i) hx with ⟨hout, hrel⟩
-      refine ⟨(HCom2State.stepInput i (.commit id b) s₁).1,
-        (HCom2State.stepInput i (.commit id b) s₁).2,
-        (HCom2State.stepInput i (.commit id b) s₂).2, rfl, ?_, fun j => ?_⟩
-      · dsimp only [fHCom2, StateT.run]
-        exact congrArg pure (Prod.ext hout.symm rfl)
-      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
+      exact ⟨hout, fun j => by by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]⟩
     | openLin ids =>
       rcases hcomStepSender_capRel (x := .openLin ids) hle (hs i) trivial with ⟨hout, hrel⟩
-      refine ⟨(HCom2State.stepInput i (.openLin ids) s₁).1,
-        (HCom2State.stepInput i (.openLin ids) s₁).2,
-        (HCom2State.stepInput i (.openLin ids) s₂).2, rfl, ?_, fun j => ?_⟩
-      · dsimp only [fHCom2, StateT.run]
-        exact congrArg pure (Prod.ext hout.symm rfl)
-      · by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]
-    | queryCommit id =>
-      rcases (hs (1 - i)) with ⟨_, _, _, hcd, _, _, ha⟩
-      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
-        HComState.stepReceiver, hcd, ha], hs⟩
-    | queryOpen ids =>
-      rcases (hs (1 - i)) with ⟨_, _, _, _, ho, hod, ha⟩
-      exact ⟨_, _, _, rfl, by simp [fHCom2, HCom2State.stepInput, StateT.run,
-        HComState.stepReceiver, ho, hod, ha], hs⟩
-  refine ideal_dummy_run_eq_of_rel (fHCom2 cap₁) (fHCom2 cap₂) C κ
-    { bank := fun _ => { cap := cap₁ κ } } { bank := fun _ => { cap := cap₂ κ } } ⟨rfl, rfl⟩
-    (fun s₁ s₂ => ∀ j, HComCapRel (cap₁ κ) (cap₂ κ) (s₁.bank j) (s₂.bank j))
-    (HCom2QueryWithinCap (cap₁ κ))
-    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-    (fun i x s₁ s₂ hs hx => hinput i x s₁ s₂ hs (by cases x <;> exact hx))
-    (fun i x s₁ s₂ hs hx => hinput i x s₁ s₂ hs (by cases x <;> exact hx))
-    ?_ (env κ z) hcap
-  · intro bq s₁ s₂ hs _
+      exact ⟨hout, fun j => by by_cases hj : j = i <;> simp [HCom2State.stepInput, hj, hrel, hs j]⟩
+    | queryCommit _ | queryOpen _ =>
+      rcases hs (1 - i) with ⟨_, _, _, hcd, ho, hod, ha⟩
+      exact ⟨by simp [HCom2State.stepInput, HComState.stepReceiver, hcd, ho, hod, ha], hs⟩
+  · intro bq s₁ s₂ hs
     rcases hcomStepBackdoor_capRel (hs bq.sender) bq.cmd with ⟨hout, hrel⟩
-    refine ⟨(HCom2State.stepBackdoor bq s₁).1, (HCom2State.stepBackdoor bq s₁).2,
-      (HCom2State.stepBackdoor bq s₂).2, rfl, ?_, fun j => ?_⟩
-    · dsimp only [fHCom2, StateT.run]
-      exact congrArg pure (Prod.ext hout.symm rfl)
-    · by_cases hj : j = bq.sender <;> simp [HCom2State.stepBackdoor, hj, hrel, hs j]
+    exact ⟨hout, fun j => by
+      by_cases hj : j = bq.sender <;> simp [HCom2State.stepBackdoor, hj, hrel, hs j]⟩
 
 /-- Concrete capacity monotonicity for `fHCom2` (`0`-error indistinguishability within
-`HCom2WithinCap cap₁`). -/
+`HComWithinCap cap₁`). -/
 theorem fHCom2_cap_mono_indistinguishableWithin {cap₁ cap₂ : ℕ → ℕ}
     (hle : ∀ κ, cap₁ κ ≤ cap₂ κ) {Resource : Type*}
     {Within : ℕ → Resource → UCTest 2 HComInput HComOutput (RoutedNetQ 2 HComInput HCom2Backdoor)
@@ -368,7 +305,7 @@ theorem fHCom2_cap_mono_indistinguishableWithin {cap₁ cap₂ : ℕ → ℕ}
     Game.IndistinguishableWithin
       (ucDummyGame (fHCom2 cap₁).toProtocol)
       (ucDummyGame (fHCom2 cap₂).toProtocol)
-      (fun κ r test => Within κ r test ∧ HCom2WithinCap cap₁ κ test) (fun _ _ => 0) := by
+      (fun κ r test => Within κ r test ∧ HComWithinCap cap₁ κ test) (fun _ _ => 0) := by
   intro κ _ test ⟨_, hcap⟩
   rw [ucDummyGame, ucGame, ucDummyGame, ucGame,
     exec_fHCom2_cap_mono_eq (hle κ) test.corrupted test.env test.aux hcap]
@@ -457,36 +394,14 @@ theorem exec_fHComAnd_cap_mono_eq {cap₁ cap₂ : ℕ → ℕ} {κ : ℕ}
       (RoutedNetR HComAndOutput (Option HComAndOutput)))
     (z : List Bool) (hcap : (env κ z).QueriesSatisfy (HComAndQueryWithinCap (cap₁ κ))) :
     exec (fHComAnd cap₁).toProtocol (dummyAdversary 2 _ _) C env κ z =
-      exec (fHComAnd cap₂).toProtocol (dummyAdversary 2 _ _) C env κ z := by
-  rw [exec_dummyAdversary, exec_dummyAdversary]
-  refine ideal_dummy_run_eq_of_rel (fHComAnd cap₁) (fHComAnd cap₂) C κ
-    { hcom := { bank := fun _ => { cap := cap₁ κ } } }
-    { hcom := { bank := fun _ => { cap := cap₂ κ } } } ⟨rfl, rfl⟩
-    (HComAndCapRel (cap₁ κ) (cap₂ κ)) (HComAndQueryWithinCap (cap₁ κ))
-    ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩ ?_ ?_ ?_ (env κ z) hcap
-  · intro i x s₁ s₂ hs hx
-    have hx' : HComAndInputCap (cap₁ κ) x := by
-      cases x with
-      | commit id b => exact hx
-      | _ => trivial
-    rcases hcomAndStepInput_capRel (x := x) hle hs hx' with ⟨hout, hrel⟩
-    refine ⟨(s₁.stepInput i x).1, (s₁.stepInput i x).2, (s₂.stepInput i x).2, rfl, ?_, hrel⟩
-    dsimp only [fHComAnd, StateT.run]
-    exact congrArg pure (Prod.ext hout.symm rfl)
-  · intro i x s₁ s₂ hs hx
-    have hx' : HComAndInputCap (cap₁ κ) x := by
-      cases x with
-      | commit id b => exact hx
-      | _ => trivial
-    rcases hcomAndStepInput_capRel (x := x) hle hs hx' with ⟨hout, hrel⟩
-    refine ⟨(s₁.stepInput i x).1, (s₁.stepInput i x).2, (s₂.stepInput i x).2, rfl, ?_, hrel⟩
-    dsimp only [fHComAnd, StateT.run]
-    exact congrArg pure (Prod.ext hout.symm rfl)
-  · intro bq s₁ s₂ hs _
-    rcases hcomAndStepBackdoor_capRel hs bq with ⟨hout, hrel⟩
-    refine ⟨(s₁.stepBackdoor bq).1, (s₁.stepBackdoor bq).2, (s₂.stepBackdoor bq).2, rfl, ?_, hrel⟩
-    dsimp only [fHComAnd, StateT.run]
-    exact congrArg pure (Prod.ext hout.symm rfl)
+      exec (fHComAnd cap₂).toProtocol (dummyAdversary 2 _ _) C env κ z :=
+  ideal_dummy_exec_eq_of_pure_rel (fHComAnd cap₁) (fHComAnd cap₂) C env κ z
+    ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+    (HComAndCapRel (cap₁ κ) (cap₂ κ)) (HComAndQueryWithinCap (cap₁ κ)) (HComAndInputCap (cap₁ κ))
+    (fun _ x hx => by cases x <;> rcases hx with h | h <;> exact h)
+    ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    (fun _ _ _ _ hs hx => hcomAndStepInput_capRel hle hs hx)
+    (fun bq _ _ hs => hcomAndStepBackdoor_capRel hs bq) hcap
 
 /-- Concrete capacity monotonicity for `fHComAnd` (`0`-error indistinguishability within
 `HComAndWithinCap cap₁`). -/
@@ -504,7 +419,7 @@ theorem fHComAnd_cap_mono_indistinguishableWithin {cap₁ cap₂ : ℕ → ℕ}
     exec_fHComAnd_cap_mono_eq (hle κ) test.corrupted test.env test.aux hcap]
   exact (Game.advantage_self _).le
 
-/-! ### 3. Write-once slots, out-of-capacity invariants, and linear-opening binding -/
+/-! ### 2. Write-once slots, out-of-capacity invariants, and linear-opening binding -/
 
 /-- Unary state invariant for `HComState` at capacity `cap`:
 1. `s.cap = cap`;
@@ -541,31 +456,6 @@ private theorem hcomStepRel_trans {cap : ℕ} {s₁ s₂ s₃ : HComState}
   rcases h₂₃ hinv₂ with ⟨hinv₃, hb₂₃, ho₂₃⟩
   exact ⟨hinv₃, fun id b hx => hb₂₃ id b (hb₁₂ id b hx), fun ids v hx => ho₂₃ ids v (ho₁₂ ids v hx)⟩
 
-private theorem allCommitted_update_of_isNone {bits : ℕ → Option Bool} {id : ℕ} {b : Bool}
-    (hnone : bits id = none) {ids : List ℕ}
-    (hall : ids.all (fun j => (bits j).isSome) = true) :
-    ids.all (fun j => (Function.update bits id (some b) j).isSome) = true := by
-  simp only [List.all_eq_true] at hall ⊢
-  intro j hj
-  by_cases hji : j = id
-  · subst hji; simp
-  · simp [Function.update, hji, hall j hj]
-
-private theorem xorBits_update_of_allCommitted {bits : ℕ → Option Bool} {id : ℕ} {b : Bool}
-    (hnone : bits id = none) {ids : List ℕ}
-    (hall : ids.all (fun j => (bits j).isSome) = true) :
-    xorBits (Function.update bits id (some b)) ids = xorBits bits ids := by
-  induction ids with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.all_cons, Bool.and_eq_true] at hall
-    have hhd : hd ≠ id := by
-      intro heq
-      subst heq
-      simp [hnone] at hall
-    rw [← List.singleton_append, xorBits_append, xorBits_append, ih hall.2]
-    simp [xorBits, Function.update, hhd]
-
 private theorem hcomInv_init (cap : ℕ) : HComInv cap { cap := cap } where
   cap_eq := rfl
   bits_none_of_le _ _ := rfl
@@ -582,16 +472,16 @@ private theorem hcomStepSender_stepRel {cap : ℕ} (s : HComState) (x : HComInpu
     split_ifs with hcond
     · have hlt : id < cap := by
         simpa [hinv.cap_eq] using (Bool.and_eq_true _ _ |>.mp hcond).1
-      have hnone : s.bits id = none := by
-        simpa [Option.isNone_iff_eq_none] using (Bool.and_eq_true _ _ |>.mp hcond).2
+      have hnoneB : (s.bits id).isNone = true := (Bool.and_eq_true _ _ |>.mp hcond).2
+      have hnone : s.bits id = none := Option.isNone_iff_eq_none.mp hnoneB
       refine ⟨⟨hinv.cap_eq, ?_, ?_, ?_, hinv.openDelivered_spec⟩, ?_, fun _ _ hx => hx⟩
       · intro j hj
         have hne : j ≠ id := Nat.ne_of_gt (Nat.lt_of_lt_of_le hlt hj)
         simp [Function.update, hne, hinv.bits_none_of_le j hj]
       · intro ids v hv
         rcases hinv.opened_spec ids v hv with ⟨hall, hval⟩
-        exact ⟨allCommitted_update_of_isNone hnone hall,
-          hval.trans (xorBits_update_of_allCommitted hnone hall).symm⟩
+        exact ⟨allCommitted_update_of_allCommitted hall,
+          hval.trans (xorBits_update_of_allCommitted hall hnoneB).symm⟩
       · intro j hj
         by_cases hji : j = id <;> simp [Function.update, hji, hinv.comDelivered_spec j hj]
       · intro j bj hbj
@@ -781,28 +671,9 @@ private theorem linHom_match_eq_true {r₁ r₂ r₁₂ : Option HComOutput}
     ∃ ids₁ ids₂ ids₁₂ v₁ v₂ v₁₂,
       r₁ = some (.openedLin ids₁ v₁) ∧ r₂ = some (.openedLin ids₂ v₂) ∧
       r₁₂ = some (.openedLin ids₁₂ v₁₂) ∧ v₁₂ ≠ (v₁ ^^ v₂) := by
-  cases r₁ with
-  | none => simp at h
-  | some o₁ =>
-    cases o₁ with
-    | committed _ => simp at h
-    | aborted => simp at h
-    | openedLin ids₁ v₁ =>
-      cases r₂ with
-      | none => simp at h
-      | some o₂ =>
-        cases o₂ with
-        | committed _ => simp at h
-        | aborted => simp at h
-        | openedLin ids₂ v₂ =>
-          cases r₁₂ with
-          | none => simp at h
-          | some o₁₂ =>
-            cases o₁₂ with
-            | committed _ => simp at h
-            | aborted => simp at h
-            | openedLin ids₁₂ v₁₂ =>
-              exact ⟨ids₁, ids₂, ids₁₂, v₁, v₂, v₁₂, rfl, rfl, rfl, of_decide_eq_true h⟩
+  split at h
+  · exact ⟨_, _, _, _, _, _, rfl, rfl, rfl, of_decide_eq_true h⟩
+  · cases h
 
 private theorem andSound_match_eq_true {rAnd rA rB rD : Option HComAndOutput}
     {sender : Fin 2} {idA idB idD : ℕ}
@@ -817,41 +688,10 @@ private theorem andSound_match_eq_true {rAnd rA rB rD : Option HComAndOutput}
       rAnd = some (.andVerified sender idA idB idD) ∧
       rA = some (.openedLin idsA a) ∧ rB = some (.openedLin idsB b) ∧
       rD = some (.openedLin idsD d) ∧ d ≠ (a && b) := by
-  cases rAnd with
-  | none => simp at h
-  | some oAnd =>
-    cases oAnd with
-    | committed _ => simp at h
-    | openedLin _ _ => simp at h
-    | aborted => simp at h
-    | andVerified s idA' idB' idD' =>
-      cases rA with
-      | none => simp at h
-      | some oA =>
-        cases oA with
-        | committed _ => simp at h
-        | aborted => simp at h
-        | andVerified _ _ _ _ => simp at h
-        | openedLin idsA a =>
-          cases rB with
-          | none => simp at h
-          | some oB =>
-            cases oB with
-            | committed _ => simp at h
-            | aborted => simp at h
-            | andVerified _ _ _ _ => simp at h
-            | openedLin idsB b =>
-              cases rD with
-              | none => simp at h
-              | some oD =>
-                cases oD with
-                | committed _ => simp at h
-                | aborted => simp at h
-                | andVerified _ _ _ _ => simp at h
-                | openedLin idsD d =>
-                  simp only [decide_eq_true_eq] at h
-                  rcases h with ⟨rfl, rfl, rfl, rfl, hne⟩
-                  exact ⟨a, b, d, idsA, idsB, idsD, rfl, rfl, rfl, rfl, hne⟩
+  split at h
+  · rcases of_decide_eq_true h with ⟨rfl, rfl, rfl, rfl, hne⟩
+    exact ⟨_, _, _, _, _, _, rfl, rfl, rfl, rfl, hne⟩
+  · cases h
 
 /-- Two-phase environment attacking post-commit opening equivocation in `fHCom`: `phase1` selects a
 slot list `ids` (and may interact with `fHCom`), then the receiver reads `ids`, then `phase2` runs
@@ -864,8 +704,10 @@ structure HComOpenEquivEnv (AdvQ AdvR : Type) where
     ℕ → ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) Unit
 
 /-- Concrete opening-equivocation game against `fHCom sender cap`: the adversary/environment wins
-iff the honest receiver (`sender + 1`) observes two distinct `.openedLin ids v₁` and
-`.openedLin ids v₂` replies on the same `ids` across two phases. -/
+iff the receiver (`sender + 1`) observes two distinct `.openedLin ids v₁` and `.openedLin ids v₂`
+replies on the same `ids` across two phases. The nontrivial regime is an honest receiver
+`sender + 1 ∉ C` (including `C = {sender}`); when `sender + 1 ∈ C`, `corruptRouter` answers
+`queryParty` with `none` so the game trivially evaluates to `PMF.pure false`. -/
 @[expose] noncomputable def hcomOpenEquivGame {AdvQ AdvR : Type} (sender : Fin 2)
     (cap : ℕ → ℕ)
     (A : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) AdvQ AdvR)
@@ -956,31 +798,71 @@ theorem fHCom_openEquiv_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       have hinv₂ : HComInv (cap κ) st₂.2 := hr₁_eq.2 ▸ hinv₁
       have hopened_mono := (hstep₂ hinv₂).2.2
       rw [hr₁_eq.1, hr₂_eq] at htrue
-      cases hr₁s : (st₁.2.stepReceiver (.queryOpen ids)).1 with
-      | none => simp [hr₁s] at htrue
-      | some o₁ =>
-        cases o₁ with
-        | committed _ => simp [hr₁s] at htrue
-        | aborted => simp [hr₁s] at htrue
-        | openedLin ids₁' v₁ =>
-          rcases stepReceiver_queryOpen_eq_openedLin hr₁s with ⟨_, ho₁, _⟩
-          rw [← hr₁_eq.2] at ho₁
-          have ho₃ : st₃.2.opened ids = some v₁ := hopened_mono ids v₁ ho₁
-          cases hr₂s : (st₃.2.stepReceiver (.queryOpen ids)).1 with
-          | none => simp [hr₁s, hr₂s] at htrue
-          | some o₂ =>
-            cases o₂ with
-            | committed _ => simp [hr₁s, hr₂s] at htrue
-            | aborted => simp [hr₁s, hr₂s] at htrue
-            | openedLin ids₂' v₂ =>
-              rcases stepReceiver_queryOpen_eq_openedLin hr₂s with ⟨_, ho₃', _⟩
-              have hv : v₁ = v₂ := Option.some.inj (ho₃.symm.trans ho₃')
-              simp [hr₁s, hr₂s, hv] at htrue
+      split at htrue
+      · next _ v₁ _ v₂ hq₁ hq₂ =>
+        rcases of_decide_eq_true htrue with ⟨_, _, hneq⟩
+        have ho₁ := (stepReceiver_queryOpen_eq_openedLin hq₁).2.1
+        have ho₃ := hopened_mono ids v₁ (hr₁_eq.2 ▸ ho₁)
+        have ho₃' := (stepReceiver_queryOpen_eq_openedLin hq₂).2.1
+        exact hneq (Option.some.inj (ho₃.symm.trans ho₃'))
+      · cases htrue
   simp [Game.succProbability, hzero]
 
+private theorem linHom_game_eq_zero {BackQ AdvQ AdvR : Type}
+    (f : IdealFunctionality 2 HComInput HComOutput BackQ (Option HComOutput))
+    (sender : Fin 2) (c : ℕ) (bankOf : f.State → HComState)
+    (A : ExecAdversary 2 HComInput HComOutput BackQ (Option HComOutput) AdvQ AdvR)
+    (C : Finset (Fin 2)) (κ : ℕ)
+    (prog : ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) (List ℕ × List ℕ))
+    (hinv : ∀ {st₀ st₁ : (execMachine f.toProtocol A κ C).State} {p : List ℕ × List ℕ},
+      st₀ ∈ (execMachine f.toProtocol A κ C).init.eval.support →
+      (p, st₁) ∈ (Machine.closeEval
+        ((execMachine f.toProtocol A κ C).runFrom prog st₀)).support →
+      HComInv c (bankOf st₁.2))
+    (hquery : ∀ (s : f.State) (ids : List ℕ),
+      f.onInput (sender + 1) (.queryOpen ids) s =
+        pure (((bankOf s).stepReceiver (.queryOpen ids)).1, s)) :
+    ((execMachine f.toProtocol A κ C).run do
+      let (ids₁, ids₂) ← prog
+      let r₁ ← queryParty (sender + 1) (.queryOpen ids₁)
+      let r₂ ← queryParty (sender + 1) (.queryOpen ids₂)
+      let r₁₂ ← queryParty (sender + 1) (.queryOpen (ids₁ ++ ids₂))
+      pure <| match r₁, r₂, r₁₂ with
+        | some (.openedLin _ v₁), some (.openedLin _ v₂), some (.openedLin _ v₁₂) =>
+          decide (v₁₂ ≠ (v₁ ^^ v₂))
+        | _, _, _ => false).eval true = 0 := by
+  rw [PMF.apply_eq_zero_iff]
+  intro hmem
+  rw [Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff] at hmem
+  rcases hmem with ⟨st₀, hst₀, hmem⟩
+  rw [PMF.mem_support_map_iff] at hmem
+  rcases hmem with ⟨⟨b, _⟩, hsup, htrue⟩
+  simp only [Machine.runFrom_bind] at hsup
+  rcases Machine.mem_support_closeEval_bind.mp hsup with ⟨⟨⟨ids₁, ids₂⟩, st₁⟩, h₁, hsup⟩
+  rcases Machine.mem_support_closeEval_bind.mp hsup with ⟨⟨r₁, st₂⟩, hr₁, hsup⟩
+  rcases Machine.mem_support_closeEval_bind.mp hsup with ⟨⟨r₂, st₃⟩, hr₂, hsup⟩
+  rcases Machine.mem_support_closeEval_bind.mp hsup with ⟨⟨r₁₂, _⟩, hr₁₂, hsup⟩
+  simp only [Machine.runFrom_pure, Machine.mem_support_closeEval_pure, Prod.mk.injEq] at hsup
+  rcases hsup with ⟨rfl, _⟩
+  by_cases hrc : sender + 1 ∈ C
+  · rw [runFrom_queryParty_of_mem hrc hr₁] at htrue; simp at htrue
+  · rcases runFrom_queryParty_pure_of_notMem hrc (hquery _ _) hr₁ with ⟨hr₁_eq, hs₂⟩
+    rcases runFrom_queryParty_pure_of_notMem hrc (hquery _ _) hr₂ with ⟨hr₂_eq, hs₃⟩
+    rcases runFrom_queryParty_pure_of_notMem hrc (hquery _ _) hr₁₂ with ⟨hr₁₂_eq, _⟩
+    rcases linHom_match_eq_true htrue with ⟨_, _, _, v₁, v₂, v₁₂, hq₁, hq₂, hq₁₂, hneq⟩
+    rw [hr₁_eq] at hq₁; rw [hr₂_eq, hs₂] at hq₂; rw [hr₁₂_eq, hs₃, hs₂] at hq₁₂
+    have hi := hinv hst₀ h₁
+    have hv₁ := (hi.opened_spec ids₁ v₁ (stepReceiver_queryOpen_eq_openedLin hq₁).2.1).2
+    have hv₂ := (hi.opened_spec ids₂ v₂ (stepReceiver_queryOpen_eq_openedLin hq₂).2.1).2
+    have hv₁₂ :=
+      (hi.opened_spec (ids₁ ++ ids₂) v₁₂ (stepReceiver_queryOpen_eq_openedLin hq₁₂).2.1).2
+    exact hneq (by simp [hv₁, hv₂, hv₁₂, xorBits_append])
+
 /-- Concrete XOR-homomorphism consistency game against `fHCom sender cap`: the environment selects
-`(ids₁, ids₂)` and wins iff the receiver observes `.openedLin ids₁ v₁`, `.openedLin ids₂ v₂`, and
-`.openedLin (ids₁ ++ ids₂) v₁₂` with `v₁₂ ≠ (v₁ ^^ v₂)`. -/
+`(ids₁, ids₂)` and wins iff the receiver (`sender + 1`) observes `.openedLin ids₁ v₁`,
+`.openedLin ids₂ v₂`, and `.openedLin (ids₁ ++ ids₂) v₁₂` with `v₁₂ ≠ (v₁ ^^ v₂)`. The nontrivial
+regime is an honest receiver `sender + 1 ∉ C` (including `C = {sender}`); when `sender + 1 ∈ C`,
+`corruptRouter` returns `none` and the game trivially evaluates to `PMF.pure false`. -/
 @[expose] noncomputable def hcomLinHomGame {AdvQ AdvR : Type} (sender : Fin 2) (cap : ℕ → ℕ)
     (A : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) AdvQ AdvR)
     (C : Finset (Fin 2))
@@ -1006,74 +888,19 @@ theorem fHCom_linHom_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       (ℕ → ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) (List ℕ × List ℕ)) → Prop) :
     Game.SuccWithin (hcomLinHomGame sender cap A C) Within (fun _ _ => 0) := by
   intro κ _ env _
-  have hzero : hcomLinHomGame sender cap A C env κ true = 0 := by
-    rw [PMF.apply_eq_zero_iff]
-    intro hmem
-    rw [hcomLinHomGame, Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff] at hmem
-    rcases hmem with ⟨st₀, hst₀, hmem⟩
-    rw [PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨⟨b, stEnd⟩, hsup, htrue⟩
-    simp only [Machine.runFrom_bind] at hsup
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨⟨ids₁, ids₂⟩, st₁⟩, h₁, hsup⟩
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨r₁, st₂⟩, hr₁, hsup⟩
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨r₂, st₃⟩, hr₂, hsup⟩
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨r₁₂, st₄⟩, hr₁₂, hsup⟩
-    simp only [Machine.runFrom_pure, Machine.mem_support_closeEval_pure, Prod.mk.injEq] at hsup
-    rcases hsup with ⟨rfl, _⟩
-    have hinv₁ : HComInv (cap κ) st₁.2 := execMachine_fHCom_inv sender cap A κ C _ hst₀ h₁
-    by_cases hrc : sender + 1 ∈ C
-    · rw [runFrom_queryParty_of_mem hrc hr₁] at htrue; simp at htrue
-    · have hne : sender + 1 ≠ sender := by omega
-      have step_rec : ∀ {st st' : (execMachine (fHCom sender cap).toProtocol A κ C).State}
-          {ids : List ℕ} {r : Option HComOutput},
-          (r, st') ∈ (Machine.closeEval
-            ((execMachine (fHCom sender cap).toProtocol A κ C).runFrom
-              (queryParty (sender + 1) (.queryOpen ids)) st)).support →
-          r = (st.2.stepReceiver (.queryOpen ids)).1 ∧ st'.2 = st.2 :=
-        fun hm => runFrom_queryParty_pure_of_notMem hrc
-          (by
-            dsimp only [fHCom, HComState.stepInput]
-            simp only [hne, ↓reduceIte]
-            exact congrArg pure (Prod.ext rfl rfl)) hm
-      rcases step_rec hr₁ with ⟨hr₁_eq, hs₂⟩
-      rcases step_rec hr₂ with ⟨hr₂_eq, hs₃⟩
-      rcases step_rec hr₁₂ with ⟨hr₁₂_eq, _⟩
-      dsimp only at hr₁_eq hr₂_eq hr₁₂_eq hs₂ hs₃
-      rw [hs₃, hs₂] at hr₁₂_eq
-      rw [hs₂] at hr₂_eq
-      rw [hr₁_eq, hr₂_eq, hr₁₂_eq] at htrue
-      cases ho₁ : (st₁.2.stepReceiver (.queryOpen ids₁)).1 with
-      | none => simp [ho₁] at htrue
-      | some o₁ =>
-        cases o₁ with
-        | committed _ => simp [ho₁] at htrue
-        | aborted => simp [ho₁] at htrue
-        | openedLin _ v₁ =>
-          cases ho₂ : (st₁.2.stepReceiver (.queryOpen ids₂)).1 with
-          | none => simp [ho₁, ho₂] at htrue
-          | some o₂ =>
-            cases o₂ with
-            | committed _ => simp [ho₁, ho₂] at htrue
-            | aborted => simp [ho₁, ho₂] at htrue
-            | openedLin _ v₂ =>
-              cases ho₁₂ : (st₁.2.stepReceiver (.queryOpen (ids₁ ++ ids₂))).1 with
-              | none => simp [ho₁, ho₂, ho₁₂] at htrue
-              | some o₁₂ =>
-                cases o₁₂ with
-                | committed _ => simp [ho₁, ho₂, ho₁₂] at htrue
-                | aborted => simp [ho₁, ho₂, ho₁₂] at htrue
-                | openedLin _ v₁₂ =>
-                  have hv₁ := (hinv₁.opened_spec ids₁ v₁
-                    (stepReceiver_queryOpen_eq_openedLin ho₁).2.1).2
-                  have hv₂ := (hinv₁.opened_spec ids₂ v₂
-                    (stepReceiver_queryOpen_eq_openedLin ho₂).2.1).2
-                  have hv₁₂ := (hinv₁.opened_spec (ids₁ ++ ids₂) v₁₂
-                    (stepReceiver_queryOpen_eq_openedLin ho₁₂).2.1).2
-                  simp [ho₁, ho₂, ho₁₂, hv₁, hv₂, hv₁₂, xorBits_append] at htrue
+  have hzero : hcomLinHomGame sender cap A C env κ true = 0 :=
+    linHom_game_eq_zero (fHCom sender cap) sender (cap κ) id A C κ (env κ)
+      (fun hst₀ h₁ => execMachine_fHCom_inv sender cap A κ C _ hst₀ h₁)
+      (fun s ids => by
+        have hne : sender + 1 ≠ sender := by omega
+        simp only [fHCom, HComState.stepInput, hne, ↓reduceIte]
+        rfl)
   simp [Game.succProbability, hzero]
 
 /-- Concrete XOR-homomorphism consistency game against `fHCom2 cap` on receiver `sender + 1`
-reading sender `sender`'s bank (`1 - (sender + 1) = sender`). -/
+reading sender `sender`'s bank (`1 - (sender + 1) = sender`). The nontrivial regime is an honest
+receiver `sender + 1 ∉ C` (including `C = {sender}`); when `sender + 1 ∈ C`, `corruptRouter`
+returns `none` and the game trivially evaluates to `PMF.pure false`. -/
 @[expose] noncomputable def hcom2LinHomGame {AdvQ AdvR : Type} (sender : Fin 2) (cap : ℕ → ℕ)
     (A : ExecAdversary 2 HComInput HComOutput HCom2Backdoor (Option HComOutput) AdvQ AdvR)
     (C : Finset (Fin 2))
@@ -1098,49 +925,14 @@ theorem fHCom2_linHom_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       (ℕ → ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) (List ℕ × List ℕ)) → Prop) :
     Game.SuccWithin (hcom2LinHomGame sender cap A C) Within (fun _ _ => 0) := by
   intro κ _ env _
-  have hzero : hcom2LinHomGame sender cap A C env κ true = 0 := by
-    rw [PMF.apply_eq_zero_iff]
-    intro hmem
-    rw [hcom2LinHomGame, Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff] at hmem
-    rcases hmem with ⟨st₀, hst₀, hmem⟩
-    rw [PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨⟨b, stEnd⟩, hsup, htrue⟩
-    simp only [Machine.runFrom_bind] at hsup
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨⟨ids₁, ids₂⟩, st₁⟩, h₁, hsup⟩
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨r₁, st₂⟩, hr₁, hsup⟩
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨r₂, st₃⟩, hr₂, hsup⟩
-    rcases (Machine.mem_support_closeEval_bind.mp hsup) with ⟨⟨r₁₂, st₄⟩, hr₁₂, hsup⟩
-    simp only [Machine.runFrom_pure, Machine.mem_support_closeEval_pure, Prod.mk.injEq] at hsup
-    rcases hsup with ⟨rfl, _⟩
-    have hinv₁ := execMachine_fHCom2_inv cap A κ C _ hst₀ h₁ (1 - (sender + 1))
-    by_cases hrc : sender + 1 ∈ C
-    · rw [runFrom_queryParty_of_mem hrc hr₁] at htrue; simp at htrue
-    · have step_rec : ∀ {st st' : (execMachine (fHCom2 cap).toProtocol A κ C).State}
-          {ids : List ℕ} {r : Option HComOutput},
-          (r, st') ∈ (Machine.closeEval
-            ((execMachine (fHCom2 cap).toProtocol A κ C).runFrom
-              (queryParty (sender + 1) (.queryOpen ids)) st)).support →
-          r = ((st.2.bank (1 - (sender + 1))).stepReceiver (.queryOpen ids)).1 ∧
-            st'.2 = st.2 :=
-        fun hm => runFrom_queryParty_pure_of_notMem hrc rfl hm
-      rcases step_rec hr₁ with ⟨hr₁_eq, hs₂⟩
-      rcases step_rec hr₂ with ⟨hr₂_eq, hs₃⟩
-      rcases step_rec hr₁₂ with ⟨hr₁₂_eq, _⟩
-      dsimp only at hr₁_eq hr₂_eq hr₁₂_eq hs₂ hs₃
-      rw [hs₂] at hr₂_eq
-      rw [hs₃, hs₂] at hr₁₂_eq
-      rcases linHom_match_eq_true htrue with ⟨_, _, _, v₁, v₂, v₁₂, hq₁, hq₂, hq₁₂, hneq⟩
-      rw [hr₁_eq] at hq₁
-      rw [hr₂_eq] at hq₂
-      rw [hr₁₂_eq] at hq₁₂
-      have hv₁ := (hinv₁.opened_spec ids₁ v₁ (stepReceiver_queryOpen_eq_openedLin hq₁).2.1).2
-      have hv₂ := (hinv₁.opened_spec ids₂ v₂ (stepReceiver_queryOpen_eq_openedLin hq₂).2.1).2
-      have hv₁₂ :=
-        (hinv₁.opened_spec (ids₁ ++ ids₂) v₁₂ (stepReceiver_queryOpen_eq_openedLin hq₁₂).2.1).2
-      exact hneq (by simp [hv₁, hv₂, hv₁₂, xorBits_append])
+  have hzero : hcom2LinHomGame sender cap A C env κ true = 0 :=
+    linHom_game_eq_zero (fHCom2 cap) sender (cap κ) (fun s => s.bank (1 - (sender + 1)))
+      A C κ (env κ)
+      (fun hst₀ h₁ => execMachine_fHCom2_inv cap A κ C _ hst₀ h₁ (1 - (sender + 1)))
+      (fun _ _ => rfl)
   simp [Game.succProbability, hzero]
 
-/-! ### 4. Pre-open hiding and XOR-homomorphic parity hiding (`fHCom`) -/
+/-! ### 3. Pre-open hiding and XOR-homomorphic parity hiding (`fHCom`) -/
 
 /-- Challenge-wrapper party inputs for pre-open slot hiding of `fHCom`. -/
 inductive HComHidingInput : Type
@@ -1173,104 +965,38 @@ inductive HComHidingInput : Type
       if i = sender then (none, s) else s.stepReceiver (.queryOpen ids)
   onBackdoor q := fun s => pure (s.stepBackdoor q)
 
-private def HComHidingRel (challengeId : ℕ) (s₀ s₁ : HComState) : Prop :=
-  s₀.cap = s₁.cap ∧
-  (s₀.bits challengeId).isSome = (s₁.bits challengeId).isSome ∧
-  (∀ id, id ≠ challengeId → s₀.bits id = s₁.bits id) ∧
-  s₀.comDelivered = s₁.comDelivered ∧
-  s₀.opened = s₁.opened ∧
-  s₀.openDelivered = s₁.openDelivered ∧
-  s₀.aborted = s₁.aborted
+private def HComBitsRel (P : (ℕ → Option Bool) → (ℕ → Option Bool) → Prop)
+    (s₀ s₁ : HComState) : Prop :=
+  s₀.cap = s₁.cap ∧ P s₀.bits s₁.bits ∧ s₀.comDelivered = s₁.comDelivered ∧
+    s₀.opened = s₁.opened ∧ s₀.openDelivered = s₁.openDelivered ∧ s₀.aborted = s₁.aborted
 
-private theorem xorBits_eq_of_eqOn {bits₀ bits₁ : ℕ → Option Bool} {challengeId : ℕ}
-    (heq : ∀ id, id ≠ challengeId → bits₀ id = bits₁ id) {ids : List ℕ}
-    (hnotin : challengeId ∉ ids) :
-    xorBits bits₀ ids = xorBits bits₁ ids := by
-  induction ids with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.mem_cons, not_or] at hnotin
-    rw [← List.singleton_append, xorBits_append, xorBits_append, ih hnotin.2]
-    simp [xorBits, heq hd (Ne.symm hnotin.1)]
-
-private theorem allCommitted_eq_of_isSome_eq {bits₀ bits₁ : ℕ → Option Bool}
-    (hsome : ∀ id, (bits₀ id).isSome = (bits₁ id).isSome) (ids : List ℕ) :
-    ids.all (fun id => (bits₀ id).isSome) = ids.all (fun id => (bits₁ id).isSome) := by
-  induction ids with
-  | nil => rfl
-  | cons hd tl ih => simp [hsome hd, ih]
-
-private theorem hcomHiding_onInput_rel (sender : Fin 2) (challengeId : ℕ)
-    (cap : ℕ → ℕ) (i : Fin 2) (x : HComHidingInput) (s₀ s₁ : HComState)
-    (hs : HComHidingRel challengeId s₀ s₁) :
-    ∃ out s₀' s₁',
-      ((fHComHiding sender cap challengeId false).onInput i x).run s₀ = pure (out, s₀') ∧
-      ((fHComHiding sender cap challengeId true).onInput i x).run s₁ = pure (out, s₁') ∧
-      HComHidingRel challengeId s₀' s₁' := by
+private theorem hcomStepBackdoor_bitsRel {P : (ℕ → Option Bool) → (ℕ → Option Bool) → Prop}
+    (hIsSome : ∀ {b₀ b₁}, P b₀ b₁ → ∀ id, (b₀ id).isSome = (b₁ id).isSome)
+    {s₀ s₁ : HComState} (hs : HComBitsRel P s₀ s₁) (bq : HComBackdoor) :
+    (s₀.stepBackdoor bq).1 = (s₁.stepBackdoor bq).1 ∧
+      HComBitsRel P (s₀.stepBackdoor bq).2 (s₁.stepBackdoor bq).2 := by
   rcases s₀ with ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩
   rcases s₁ with ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩
-  dsimp only [HComHidingRel] at hs
-  rcases hs with ⟨rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  have hallSome : ∀ id, (b₀ id).isSome = (b₁ id).isSome := fun id => by
-    by_cases hid : id = challengeId
-    · exact hid ▸ hsome
-    · exact congrArg Option.isSome (hother id hid)
-  cases x with
-  | commitPair id bit₀ bit₁ =>
-    by_cases hi : i = sender
-    · by_cases hid : id = challengeId
-      · rcases hid with rfl
-        have hnone : (b₁ id).isNone = (b₀ id).isNone := by
-          cases hb₀ : b₀ id <;> cases hb₁ : b₁ id <;> simp [hb₀, hb₁] at hsome ⊢
-        simp only [fHComHiding, StateT.run, hi, true_and, Bool.false_eq_true, and_false,
-          ↓reduceIte, HComState.stepSender, hnone]
-        by_cases hc : (decide (id < c₀) && (b₀ id).isNone) = true
-        · simp only [hc, ↓reduceIte]
-          refine ⟨none, _, _, rfl, rfl, rfl, by simp, fun j hj => ?_, rfl, rfl, rfl, rfl⟩
-          simp [Function.update_of_ne hj, hother j hj]
-        · simp only [hc]
-          exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-      · have hother' := hother id hid
-        simp only [fHComHiding, StateT.run, hi, hid, false_and, ↓reduceIte,
-          HComState.stepSender, hother']
-        by_cases hc : (decide (id < c₀) && (b₁ id).isNone) = true
-        · simp only [hc, ↓reduceIte]
-          refine ⟨none, _, _, rfl, rfl, rfl, ?_, fun j hj => ?_, rfl, rfl, rfl, rfl⟩
-          · simp [Function.update_of_ne (Ne.symm hid), hsome]
-          · by_cases hji : j = id
-            · subst hji; simp
-            · simp [Function.update_of_ne hji, hother j hj]
-        · simp only [hc]
-          exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-    · simp only [fHComHiding, StateT.run, hi, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  | openLin ids =>
-    by_cases hcond : i = sender ∧ challengeId ∉ ids
-    · simp only [fHComHiding, StateT.run, hcond, HComState.stepSender, HComState.allCommitted]
-      rw [xorBits_eq_of_eqOn hother hcond.2]
-      by_cases hall : (ids.all fun id => (b₀ id).isSome) = true
-      · have hall₁ : (ids.all fun id => (b₁ id).isSome) = true :=
-          (allCommitted_eq_of_isSome_eq hallSome ids).symm.trans hall
-        simp only [hall, hall₁, ↓reduceIte]
-        exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-      · have hall₁ : (ids.all fun id => (b₁ id).isSome) ≠ true :=
-          fun h => hall ((allCommitted_eq_of_isSome_eq hallSome ids).trans h)
-        simp only [hall, hall₁]
-        exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-    · simp only [fHComHiding, StateT.run, hcond, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  | queryCommit id =>
-    by_cases hi : i = sender
-    · simp only [fHComHiding, StateT.run, hi, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-    · simp only [fHComHiding, StateT.run, hi, ↓reduceIte]
-      exact ⟨_, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  | queryOpen ids =>
-    by_cases hi : i = sender
-    · simp only [fHComHiding, StateT.run, hi, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-    · simp only [fHComHiding, StateT.run, hi, ↓reduceIte]
-      exact ⟨_, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
+  rcases hs with ⟨rfl, hP, rfl, rfl, rfl, rfl⟩
+  cases bq with
+  | queryCommit id => simp [HComState.stepBackdoor, hIsSome hP id, HComBitsRel, hP]
+  | queryOpen _ | abort => simp [HComState.stepBackdoor, HComBitsRel, hP]
+  | deliverCommit id =>
+    simp only [HComState.stepBackdoor, hIsSome hP id]
+    split_ifs <;> exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
+  | deliverOpen _ =>
+    simp only [HComState.stepBackdoor]
+    split_ifs <;> exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
+
+private def HComHidingBits (challengeId : ℕ) (b₀ b₁ : ℕ → Option Bool) : Prop :=
+  (b₀ challengeId).isSome = (b₁ challengeId).isSome ∧
+    ∀ id, id ≠ challengeId → b₀ id = b₁ id
+
+private theorem hcomHidingBits_isSome {challengeId : ℕ} {b₀ b₁ : ℕ → Option Bool}
+    (h : HComHidingBits challengeId b₀ b₁) (id : ℕ) : (b₀ id).isSome = (b₁ id).isSome := by
+  by_cases hid : id = challengeId
+  · exact hid ▸ h.1
+  · exact congrArg Option.isSome (h.2 id hid)
 
 /-- Pre-open hiding equality for `fHComHiding` against `dummyAdversary`, holding for every
 corruption set `C`, capacity schedule `cap`, and environment `env`. -/
@@ -1283,40 +1009,47 @@ theorem exec_fHComHiding_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (challeng
     exec (fHComHiding sender cap challengeId false).toProtocol (dummyAdversary 2 _ _) C env κ z =
       exec (fHComHiding sender cap challengeId true).toProtocol (dummyAdversary 2 _ _) C env
         κ z := by
-  rw [exec_dummyAdversary, exec_dummyAdversary]
-  refine ideal_dummy_run_eq_of_rel (fHComHiding sender cap challengeId false)
-    (fHComHiding sender cap challengeId true) C κ
-    { cap := cap κ } { cap := cap κ } ⟨rfl, rfl⟩
-    (HComHidingRel challengeId) (fun _ => True)
-    ⟨rfl, rfl, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩
-    (fun i x s₀ s₁ hs _ => hcomHiding_onInput_rel sender challengeId cap i x s₀ s₁ hs)
-    (fun i x s₀ s₁ hs _ => hcomHiding_onInput_rel sender challengeId cap i x s₀ s₁ hs)
-    ?_ (env κ z) (OracleComp.QueriesSatisfy.of_forall (fun q => by rcases q <;> trivial) _)
-  intro bq s₀ s₁ hs _
-  dsimp only [HComHidingRel] at hs
-  rcases s₀ with ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩
-  rcases s₁ with ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩
-  rcases hs with ⟨rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  have hallSome : ∀ id, (b₀ id).isSome = (b₁ id).isSome := fun id => by
-    by_cases hid : id = challengeId
-    · exact hid ▸ hsome
-    · exact congrArg Option.isSome (hother id hid)
-  cases bq with
-  | queryCommit id =>
-    refine ⟨_, _, _, rfl, congrArg pure (Prod.ext ?_ rfl), rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-    dsimp only [HComState.stepBackdoor]
-    rw [hallSome id]
-  | queryOpen ids =>
-    exact ⟨_, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  | deliverCommit id =>
-    dsimp only [fHComHiding, StateT.run, HComState.stepBackdoor]
-    rw [hallSome id]
-    split_ifs <;> exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  | deliverOpen ids =>
-    dsimp only [fHComHiding, StateT.run, HComState.stepBackdoor]
-    split_ifs <;> exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
-  | abort =>
-    exact ⟨none, _, _, rfl, rfl, rfl, hsome, hother, rfl, rfl, rfl, rfl⟩
+  refine ideal_dummy_exec_eq_of_pure_rel (fHComHiding sender cap challengeId false)
+    (fHComHiding sender cap challengeId true) C env κ z
+    ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+    (HComBitsRel (HComHidingBits challengeId)) (fun _ => True) (fun _ => True)
+    (fun _ _ _ => trivial) ⟨rfl, ⟨rfl, fun _ _ => rfl⟩, rfl, rfl, rfl, rfl⟩ ?_
+    (fun bq _ _ hs => hcomStepBackdoor_bitsRel hcomHidingBits_isSome hs bq)
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by rcases q <;> trivial) _)
+  intro i x ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩ ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩ hs _
+  dsimp only [HComBitsRel] at hs
+  rcases hs with ⟨rfl, hP, rfl, rfl, rfl, rfl⟩
+  cases x with
+  | commitPair id bit₀ bit₁ =>
+    by_cases hi : i = sender
+    · have hnone : (b₀ id).isNone = (b₁ id).isNone := by
+        have hs' := hcomHidingBits_isSome hP id
+        cases hb₀ : b₀ id <;> cases hb₁ : b₁ id <;> simp [hb₀, hb₁] at hs' ⊢
+      simp only [hi, ↓reduceIte, Bool.false_eq_true, and_false, and_true,
+        HComState.stepSender, hnone]
+      by_cases hc : (decide (id < c₀) && (b₁ id).isNone) = true
+      · simp only [hc, ↓reduceIte]
+        refine ⟨trivial, rfl, ⟨?_, fun j hj => ?_⟩, rfl, rfl, rfl, rfl⟩
+        · by_cases hid : id = challengeId
+          · subst hid; simp
+          · simp [Ne.symm hid, hP.1]
+        · by_cases hji : j = id
+          · subst hji; simp [hj]
+          · simp [hji, hP.2 j hj]
+      · simp only [hc]; exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
+    · simp only [hi, ↓reduceIte]; exact ⟨trivial, rfl, hP, rfl, rfl, rfl, rfl⟩
+  | openLin ids =>
+    dsimp only
+    by_cases hcond : i = sender ∧ challengeId ∉ ids
+    · have hallEq := allCommitted_congr (ids := ids) fun j _ => hcomHidingBits_isSome hP j
+      have hxorEq := xorBits_congr (ids := ids) fun j hj =>
+        hP.2 j (fun heq => hcond.2 (heq ▸ hj))
+      simp only [hcond, HComState.stepSender, HComState.allCommitted, hallEq, hxorEq]
+      by_cases hall : (ids.all fun id => (b₁ id).isSome) = true <;>
+        simp [hall, HComBitsRel, hP]
+    · simp only [hcond, ↓reduceIte]; exact ⟨trivial, rfl, hP, rfl, rfl, rfl, rfl⟩
+  | queryCommit _ | queryOpen _ =>
+    dsimp only; split_ifs <;> exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
 
 /-- Concrete `0`-error pre-open slot hiding for `fHComHiding`, valid against every adversary `A`
 and every resource predicate `Within`. -/
@@ -1379,6 +1112,14 @@ world `b : Bool` commits `(b₀ ^^ b, b₁ ^^ b)` to `(id₀, id₁)`. When `all
 private def flipPair (id₀ id₁ : ℕ) (bits : ℕ → Option Bool) : ℕ → Option Bool :=
   fun j => if j = id₀ ∨ j = id₁ then (bits j).map (!·) else bits j
 
+private theorem flipPair_isSome (id₀ id₁ : ℕ) (bits : ℕ → Option Bool) (id : ℕ) :
+    (flipPair id₀ id₁ bits id).isSome = (bits id).isSome := by
+  by_cases h : id = id₀ ∨ id = id₁ <;> simp [flipPair, h]
+
+private theorem flipPair_isNone (id₀ id₁ : ℕ) (bits : ℕ → Option Bool) (id : ℕ) :
+    (flipPair id₀ id₁ bits id).isNone = (bits id).isNone := by
+  by_cases h : id = id₀ ∨ id = id₁ <;> simp [flipPair, h]
+
 private theorem xorBits_flipPair {id₀ id₁ : ℕ} (hne : id₀ ≠ id₁)
     (bits : ℕ → Option Bool) (ids : List ℕ) (hall : ∀ j ∈ ids, (bits j).isSome = true) :
     xorBits (flipPair id₀ id₁ bits) ids =
@@ -1386,148 +1127,28 @@ private theorem xorBits_flipPair {id₀ id₁ : ℕ} (hne : id₀ ≠ id₁)
   induction ids with
   | nil => simp [xorBits]
   | cons hd tl ih =>
-    have hhd : (bits hd).isSome = true := hall hd List.mem_cons_self
+    rcases Option.isSome_iff_exists.mp (hall hd List.mem_cons_self) with ⟨v, hv⟩
     have htl : ∀ j ∈ tl, (bits j).isSome = true := fun j hj => hall j (List.mem_cons_of_mem hd hj)
-    rcases Option.isSome_iff_exists.mp hhd with ⟨v, hv⟩
     rw [← List.singleton_append, xorBits_append, xorBits_append, ih htl, List.singleton_append]
-    by_cases h0 : hd = id₀
-    · subst h0
-      have hmod : decide (((hd :: tl).count hd + (hd :: tl).count id₁) % 2 = 1) =
-          !decide ((tl.count hd + tl.count id₁) % 2 = 1) := by
-        have hc0 : (hd :: tl).count hd = tl.count hd + 1 := by simp
-        have hc1 : (hd :: tl).count id₁ = tl.count id₁ := by simp [hne]
-        rw [hc0, hc1, Nat.add_right_comm]
-        rcases Nat.mod_two_eq_zero_or_one (tl.count hd + tl.count id₁) with h | h <;>
-          simp [Nat.add_mod, h]
-      rw [hmod]
-      generalize hdec : decide ((tl.count hd + tl.count id₁) % 2 = 1) = d
-      cases v <;> cases xorBits bits tl <;> cases d <;> simp [xorBits, flipPair, hv]
-    · by_cases h1 : hd = id₁
-      · subst h1
-        have hmod : decide (((hd :: tl).count id₀ + (hd :: tl).count hd) % 2 = 1) =
-            !decide ((tl.count id₀ + tl.count hd) % 2 = 1) := by
-          have hc0 : (hd :: tl).count id₀ = tl.count id₀ := by simp [h0]
-          have hc1 : (hd :: tl).count hd = tl.count hd + 1 := by simp
-          rw [hc0, hc1, ← Nat.add_assoc]
-          rcases Nat.mod_two_eq_zero_or_one (tl.count id₀ + tl.count hd) with h | h <;>
-            simp [Nat.add_mod, h]
-        rw [hmod]
-        generalize hdec : decide ((tl.count id₀ + tl.count hd) % 2 = 1) = d
-        cases v <;> cases xorBits bits tl <;> cases d <;> simp [xorBits, flipPair, hv]
-      · simp [xorBits, flipPair, hv, h0, h1]
+    by_cases h : hd = id₀ ∨ hd = id₁
+    · have hcnt : (hd :: tl).count id₀ + (hd :: tl).count id₁ =
+          tl.count id₀ + tl.count id₁ + 1 := by
+        rcases h with rfl | rfl <;> simp [hne, hne.symm, Nat.add_right_comm, Nat.add_assoc]
+      have hmod : decide ((tl.count id₀ + tl.count id₁ + 1) % 2 = 1) =
+          !decide ((tl.count id₀ + tl.count id₁) % 2 = 1) := by
+        rcases Nat.mod_two_eq_zero_or_one (tl.count id₀ + tl.count id₁) with hm | hm <;>
+          simp [Nat.add_mod, hm]
+      rw [hcnt, hmod]
+      generalize decide ((tl.count id₀ + tl.count id₁) % 2 = 1) = d
+      cases v <;> cases xorBits bits tl <;> cases d <;> simp [xorBits, flipPair, h, hv]
+    · rcases not_or.mp h with ⟨h0, h1⟩
+      simp [xorBits, flipPair, hv, h0, h1]
 
-private def HComXorRel (id₀ id₁ : ℕ) (s₀ s₁ : HComState) : Prop :=
-  s₀.cap = s₁.cap ∧
-  s₁.bits = flipPair id₀ id₁ s₀.bits ∧
-  s₀.comDelivered = s₁.comDelivered ∧
-  s₀.opened = s₁.opened ∧
-  s₀.openDelivered = s₁.openDelivered ∧
-  s₀.aborted = s₁.aborted
-
-private theorem hcomXor_onInput_rel (sender : Fin 2) (cap : ℕ → ℕ) {id₀ id₁ : ℕ}
-    (hne : id₀ ≠ id₁) (i : Fin 2) (x : HComXorInput) (s₀ s₁ : HComState)
-    (hs : HComXorRel id₀ id₁ s₀ s₁) :
-    ∃ out s₀' s₁',
-      ((fHComXorChallenge sender cap id₀ id₁ false false).onInput i x).run s₀ = pure (out, s₀') ∧
-      ((fHComXorChallenge sender cap id₀ id₁ false true).onInput i x).run s₁ = pure (out, s₁') ∧
-      HComXorRel id₀ id₁ s₀' s₁' := by
-  rcases s₀ with ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩
-  rcases s₁ with ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩
-  rcases hs with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hsome : ∀ id, (flipPair id₀ id₁ b₀ id).isSome = (b₀ id).isSome := fun id => by
-    by_cases h : id = id₀ ∨ id = id₁ <;> simp [flipPair, h]
-  cases x with
-  | commitPair bit₀ bit₁ =>
-    have hnone0 : (flipPair id₀ id₁ b₀ id₀).isNone = (b₀ id₀).isNone := by
-      simp [flipPair]
-    have hnone1 : (flipPair id₀ id₁ b₀ id₁).isNone = (b₀ id₁).isNone := by
-      simp [flipPair]
-    by_cases hcond : i = sender ∧ id₀ ≠ id₁ ∧ id₀ < c₀ ∧ id₁ < c₀ ∧
-        (b₀ id₀).isNone ∧ (b₀ id₁).isNone
-    · rcases hcond with ⟨rfl, _, h0, h1, hb0, hb1⟩
-      have hb0' : b₀ id₀ = none := Option.isNone_iff_eq_none.mp hb0
-      have hb1' : b₀ id₁ = none := Option.isNone_iff_eq_none.mp hb1
-      have hs0 : flipPair id₀ id₁ b₀ id₀ = none := Option.isNone_iff_eq_none.mp (hnone0 ▸ hb0)
-      have hs1 : flipPair id₀ id₁ b₀ id₁ = none := Option.isNone_iff_eq_none.mp (hnone1 ▸ hb1)
-      simp only [fHComXorChallenge, StateT.run, h0, h1, hb0', hb1', hs0, hs1,
-        HComState.stepSender, ↓reduceIte, decide_true, Bool.true_and,
-        Bool.xor_false, Bool.xor_true, Option.isNone_none]
-      have hupd1 : (Function.update b₀ id₀ (some bit₀) id₁).isNone = true := by
-        simp [Function.update_of_ne hne.symm, hb1']
-      have hupd2 : (Function.update (flipPair id₀ id₁ b₀) id₀ (some !bit₀) id₁).isNone = true := by
-        simp [Function.update_of_ne hne.symm, hs1]
-      simp only [hupd1, hupd2, eq_true hne, ↓reduceIte, true_and]
-      refine ⟨none, _, _, rfl, rfl, rfl, funext fun j => ?_, rfl, rfl, rfl, rfl⟩
-      by_cases hj₁ : j = id₁
-      · subst hj₁; simp [flipPair, hne.symm]
-      · by_cases hj₀ : j = id₀
-        · subst hj₀; simp [flipPair, hj₁]
-        · simp [Function.update, hj₀, hj₁, flipPair]
-    · have hsnot : ¬(i = sender ∧ id₀ ≠ id₁ ∧ id₀ < c₀ ∧ id₁ < c₀ ∧
-          (flipPair id₀ id₁ b₀ id₀).isNone = true ∧
-          (flipPair id₀ id₁ b₀ id₁).isNone = true) := by
-        simpa [hnone0, hnone1] using hcond
-      simp only [fHComXorChallenge, StateT.run, hcond, hsnot, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | commit id bit =>
-    have hnone : (flipPair id₀ id₁ b₀ id).isNone = (b₀ id).isNone := by
-      by_cases h : id = id₀ ∨ id = id₁ <;> simp [flipPair, h]
-    by_cases hcond : i = sender ∧ id ≠ id₀ ∧ id ≠ id₁
-    · rcases hcond with ⟨rfl, hne0, hne1⟩
-      have hcond' : i = i ∧ id ≠ id₀ ∧ id ≠ id₁ := ⟨rfl, hne0, hne1⟩
-      dsimp only [fHComXorChallenge, StateT.run]
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hcond'), ite_eq_left_of_eq_true _ _ (eq_true hcond')]
-      simp only [HComState.stepSender, hnone]
-      by_cases hc : (decide (id < c₀) && (b₀ id).isNone) = true
-      · simp only [hc, ↓reduceIte]
-        refine ⟨none, _, _, rfl, rfl, rfl, funext fun j => ?_, rfl, rfl, rfl, rfl⟩
-        by_cases hji : j = id
-        · subst hji; simp [flipPair, hne0, hne1]
-        · by_cases hj : j = id₀ ∨ j = id₁ <;>
-            simp [Function.update_of_ne hji, flipPair, hj]
-      · simp only [hc]
-        exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · simp only [fHComXorChallenge, StateT.run, hcond, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | openLin ids =>
-    by_cases hcond : i = sender ∧ (ids.count id₀ + ids.count id₁) % 2 = 0
-    · have hcond0 : i = sender ∧ (false = true ∨ (ids.count id₀ + ids.count id₁) % 2 = 0) :=
-        ⟨hcond.1, Or.inr hcond.2⟩
-      have hmod : (ids.count id₀ + ids.count id₁) % 2 ≠ 1 := by omega
-      simp only [fHComXorChallenge, StateT.run, hcond0, HComState.stepSender,
-        HComState.allCommitted]
-      by_cases hall : (ids.all fun id => (b₀ id).isSome) = true
-      · have hall₁ : (ids.all fun id => (flipPair id₀ id₁ b₀ id).isSome) = true :=
-          (allCommitted_eq_of_isSome_eq (fun j => (hsome j).symm) ids).symm.trans hall
-        rw [xorBits_flipPair hne b₀ ids (List.all_eq_true.mp hall), decide_eq_false hmod,
-          Bool.xor_false]
-        simp only [hall, hall₁, ↓reduceIte]
-        exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · have hall₁ : (ids.all fun id => (flipPair id₀ id₁ b₀ id).isSome) ≠ true :=
-          fun h => hall ((allCommitted_eq_of_isSome_eq (fun j => (hsome j).symm) ids).trans h)
-        simp only [hall, hall₁]
-        exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · have hcond0 : ¬(i = sender ∧ (false = true ∨ (ids.count id₀ + ids.count id₁) % 2 = 0)) := by
-        simpa using hcond
-      simp only [fHComXorChallenge, StateT.run, hcond0, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | queryCommit id =>
-    by_cases hi : i = sender
-    · simp only [fHComXorChallenge, StateT.run, hi, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · simp only [fHComXorChallenge, StateT.run, hi, ↓reduceIte]
-      exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | queryOpen ids =>
-    by_cases hi : i = sender
-    · simp only [fHComXorChallenge, StateT.run, hi, ↓reduceIte]
-      exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · simp only [fHComXorChallenge, StateT.run, hi, ↓reduceIte]
-      exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- Even-parity XOR-homomorphic hiding equality for `fHComXorChallenge` (`allowOdd = false`,
-`id₀ ≠ id₁`) against `dummyAdversary`. -/
-theorem exec_fHComXorChallenge_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) {id₀ id₁ : ℕ}
-    (hne : id₀ ≠ id₁) (C : Finset (Fin 2))
+/-- Even-parity XOR-homomorphic hiding equality for `fHComXorChallenge` (`allowOdd = false`)
+against `dummyAdversary`. When `id₀ = id₁`, `.commitPair` is a no-op so both worlds coincide
+identically. -/
+theorem exec_fHComXorChallenge_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (id₀ id₁ : ℕ)
+    (C : Finset (Fin 2))
     (env : Environment 2 HComXorInput HComOutput (RoutedNetQ 2 HComXorInput HComBackdoor)
       (RoutedNetR HComOutput (Option HComOutput)))
     (κ : ℕ) (z : List Bool) :
@@ -1535,43 +1156,65 @@ theorem exec_fHComXorChallenge_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) {id
         (dummyAdversary 2 _ _) C env κ z =
       exec (fHComXorChallenge sender cap id₀ id₁ false true).toProtocol
         (dummyAdversary 2 _ _) C env κ z := by
-  rw [exec_dummyAdversary, exec_dummyAdversary]
-  refine ideal_dummy_run_eq_of_rel (fHComXorChallenge sender cap id₀ id₁ false false)
-    (fHComXorChallenge sender cap id₀ id₁ false true) C κ
-    { cap := cap κ } { cap := cap κ } ⟨rfl, rfl⟩
-    (HComXorRel id₀ id₁) (fun _ => True)
-    ⟨rfl, funext fun j => by by_cases h : j = id₀ ∨ j = id₁ <;> simp [flipPair, h],
-      rfl, rfl, rfl, rfl⟩
-    (fun i x s₀ s₁ hs _ => hcomXor_onInput_rel sender cap hne i x s₀ s₁ hs)
-    (fun i x s₀ s₁ hs _ => hcomXor_onInput_rel sender cap hne i x s₀ s₁ hs)
-    ?_ (env κ z) (OracleComp.QueriesSatisfy.of_forall (fun q => by rcases q <;> trivial) _)
-  intro bq s₀ s₁ hs _
-  rcases s₀ with ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩
-  rcases s₁ with ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩
-  rcases hs with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hsome : ∀ id, (flipPair id₀ id₁ b₀ id).isSome = (b₀ id).isSome := fun id => by
-    by_cases h : id = id₀ ∨ id = id₁ <;> simp [flipPair, h]
-  cases bq with
-  | queryCommit id =>
-    refine ⟨_, _, _, rfl, congrArg pure (Prod.ext ?_ rfl), rfl, rfl, rfl, rfl, rfl, rfl⟩
-    dsimp only [HComState.stepBackdoor]
-    rw [hsome id]
-  | queryOpen ids =>
-    exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | deliverCommit id =>
-    dsimp only [fHComXorChallenge, StateT.run, HComState.stepBackdoor]
-    rw [hsome id]
-    split_ifs <;> exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | deliverOpen ids =>
-    dsimp only [fHComXorChallenge, StateT.run, HComState.stepBackdoor]
-    split_ifs <;> exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | abort =>
-    exact ⟨none, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  by_cases hne : id₀ ≠ id₁
+  · refine ideal_dummy_exec_eq_of_pure_rel (fHComXorChallenge sender cap id₀ id₁ false false)
+      (fHComXorChallenge sender cap id₀ id₁ false true) C env κ z
+      ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+      (HComBitsRel fun b₀ b₁ => b₁ = flipPair id₀ id₁ b₀) (fun _ => True) (fun _ => True)
+      (fun _ _ _ => trivial)
+      ⟨rfl, funext fun j => by simp [flipPair], rfl, rfl, rfl, rfl⟩ ?_
+      (fun bq _ _ hs => hcomStepBackdoor_bitsRel
+        (fun {b₀ b₁} (h : b₁ = flipPair id₀ id₁ b₀) id =>
+          h ▸ (flipPair_isSome id₀ id₁ b₀ id).symm) hs bq)
+      (OracleComp.QueriesSatisfy.of_forall (fun q => by rcases q <;> trivial) _)
+    intro i x ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩ ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩ hs _
+    dsimp only [HComBitsRel] at hs
+    rcases hs with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    cases x with
+    | commitPair bit₀ bit₁ =>
+      simp only [flipPair_isNone]
+      split_ifs with hcond
+      · rcases hcond with ⟨-, -, h0, h1, hb0, hb1⟩
+        simp only [HComState.stepSender, h0, h1, hb0, flipPair_isNone, decide_true, Bool.and_self,
+          ↓reduceIte, Function.update_of_ne hne.symm, hb1, Bool.xor_false, Bool.xor_true,
+          HComBitsRel, true_and, and_true]
+        funext j
+        by_cases hj₁ : j = id₁ <;> by_cases hj₀ : j = id₀ <;> simp [flipPair, hj₀, hj₁, hne]
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | commit id bit =>
+      dsimp only
+      split_ifs with hcond
+      · rcases hcond with ⟨-, hne0, hne1⟩
+        simp only [HComState.stepSender, flipPair_isNone]
+        split_ifs
+        · refine ⟨rfl, rfl, funext fun j => ?_, rfl, rfl, rfl, rfl⟩
+          by_cases hji : j = id <;> simp [flipPair, hji, hne0, hne1]
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | openLin ids =>
+      simp only [Bool.false_eq_true, false_or]
+      split_ifs with hcond
+      · have hallEq := allCommitted_congr (ids := ids) fun j _ => flipPair_isSome id₀ id₁ b₀ j
+        simp only [HComState.stepSender, HComState.allCommitted, hallEq]
+        by_cases hall : (ids.all fun id => (b₀ id).isSome) = true
+        · have hmod : (ids.count id₀ + ids.count id₁) % 2 ≠ 1 := by omega
+          simp only [hall, ↓reduceIte, HComBitsRel,
+            xorBits_flipPair hne b₀ ids (List.all_eq_true.mp hall), decide_eq_false hmod,
+            Bool.xor_false, and_self]
+        · simp [hall, HComBitsRel]
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | queryCommit _ | queryOpen _ =>
+      dsimp only
+      split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · have hfeq : fHComXorChallenge sender cap id₀ id₁ false false =
+        fHComXorChallenge sender cap id₀ id₁ false true := by
+      simp only [fHComXorChallenge, hne, false_and, and_false, ↓reduceIte]
+    rw [hfeq]
 
-/-- Concrete `0`-error XOR-homomorphic linear-opening parity hiding (`id₀ ≠ id₁`,
-`allowOdd = false`) for every adversary `A` and resource predicate `Within`. -/
+/-- Concrete `0`-error XOR-homomorphic linear-opening parity hiding (`allowOdd = false`) for every
+adversary `A` and resource predicate `Within`. -/
 theorem fHCom_xorOpen_indistinguishableWithin {AdvQ AdvR : Type} {Resource : Type*}
-    (sender : Fin 2) (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (hne : id₀ ≠ id₁)
+    (sender : Fin 2) (cap : ℕ → ℕ) (id₀ id₁ : ℕ)
     (A : ExecAdversary 2 HComXorInput HComOutput HComBackdoor (Option HComOutput) AdvQ AdvR)
     (Within : ℕ → Resource → UCTest 2 HComXorInput HComOutput AdvQ AdvR → Prop) :
     Game.IndistinguishableWithin
@@ -1580,10 +1223,10 @@ theorem fHCom_xorOpen_indistinguishableWithin {AdvQ AdvR : Type} {Resource : Typ
       Within (fun _ _ => 0) := by
   intro κ _ test _
   rw [ucGame, ucGame, exec_eq_exec_dummy _ A, exec_eq_exec_dummy _ A,
-    exec_fHComXorChallenge_dummy_eq sender cap hne]
+    exec_fHComXorChallenge_dummy_eq sender cap id₀ id₁]
   exact (Game.advantage_self _).le
 
-/-! ### 5. Committed-AND integrity and soundness (`fHComAnd`) -/
+/-! ### 4. Committed-AND integrity and soundness (`fHComAnd`) -/
 
 /-- Unary state invariant for `HComAndState`: every bank satisfies `HComInv`, and every `.pending`
 or `.verified` AND slot satisfies `s.andHolds sender idA idB idD = true`. -/
@@ -1611,153 +1254,75 @@ private theorem hcomAndInv_init (cap : ℕ) :
   bank_inv _ := hcomInv_init cap
   andSlots_spec _ _ _ _ h := by rcases h with h | h <;> simp at h
 
-private theorem bitsAndHolds_mono_bits {bits bits' : ℕ → Option Bool} {idA idB idD : ℕ}
-    (hmono : ∀ id b, bits id = some b → bits' id = some b)
-    (h : bitsAndHolds bits idA idB idD = true) : bitsAndHolds bits' idA idB idD = true := by
-  dsimp only [bitsAndHolds] at h ⊢
-  cases ha : bits idA with
-  | none => simp [ha] at h
-  | some a =>
-    cases hb : bits idB with
-    | none => simp [ha, hb] at h
-    | some b =>
-      cases hd : bits idD with
-      | none => simp [ha, hb, hd] at h
-      | some d =>
-        rw [hmono idA a ha, hmono idB b hb, hmono idD d hd]
-        simpa [ha, hb, hd] using h
+private theorem HComAndInv.update_bank {cap : ℕ} {s : HComAndState} {i : Fin 2}
+    {b' : HComState} (hinv : HComAndInv cap s)
+    (hstep : HComStepRel cap (s.hcom.bank i) b') :
+    HComAndInv cap { s with hcom := { bank := Function.update s.hcom.bank i b' } } := by
+  rcases hstep (hinv.bank_inv i) with ⟨hb', hmono, _⟩
+  refine ⟨fun j => by by_cases hj : j = i <;> simp [hj, hb', hinv.bank_inv j],
+    fun sender idD idA idB hslot => ?_⟩
+  have hh := hinv.andSlots_spec sender idD idA idB hslot
+  by_cases hs : sender = i
+  · subst hs; simpa [HComAndState.andHolds] using bitsAndHolds_mono hmono hh
+  · simpa [HComAndState.andHolds, hs] using hh
+
+private theorem HComAndInv.setAnd {cap : ℕ} {s : HComAndState} {i : Fin 2} {idD : ℕ}
+    {st : AndSlotState} (hinv : HComAndInv cap s)
+    (hst : ∀ idA idB, st = .pending idA idB ∨ st = .verified idA idB →
+      s.andHolds i idA idB idD = true) :
+    HComAndInv cap (s.setAnd i idD st) := by
+  refine ⟨hinv.bank_inv, fun sender idD' idA idB hslot => ?_⟩
+  simp only [HComAndState.setAnd, Function.update_apply] at hslot
+  by_cases hs : sender = i
+  · subst hs
+    by_cases hd : idD' = idD
+    · subst hd; simp only [↓reduceIte, Function.update_self] at hslot; exact hst idA idB hslot
+    · simp only [↓reduceIte, Function.update_of_ne hd] at hslot
+      exact hinv.andSlots_spec _ _ _ _ hslot
+  · simp only [hs, ↓reduceIte] at hslot; exact hinv.andSlots_spec _ _ _ _ hslot
 
 private theorem hcomAndStepInput_stepRel {cap : ℕ} (s : HComAndState) (i : Fin 2)
     (x : HComAndInput) : HComAndStepRel cap s (s.stepInput i x).2 := by
   intro hinv
   cases x with
-  | commit id b =>
-    have hrel :=
-      hcomStepSender_stepRel (cap := cap) (s.hcom.bank i) (.commit id b) (hinv.bank_inv i)
-    refine ⟨fun j => ?_, fun sender idD idA idB hslot => ?_⟩
-    · by_cases hj : j = i
-      · subst hj; simpa [HComAndState.stepInput, HCom2State.stepInput] using hrel.1
-      · simpa [HComAndState.stepInput, HCom2State.stepInput, hj] using hinv.bank_inv j
-    · have hholds := hinv.andSlots_spec sender idD idA idB
-        (by simpa [HComAndState.stepInput] using hslot)
-      by_cases hs : sender = i
-      · subst hs
-        exact bitsAndHolds_mono_bits
-          (fun id' b' hb => by
-            simpa [HComAndState.stepInput, HCom2State.stepInput] using hrel.2.1 id' b' hb)
-          hholds
-      · simpa [HComAndState.stepInput, HCom2State.stepInput, HComAndState.andHolds, hs]
-          using hholds
-  | openLin ids =>
-    have hrel :=
-      hcomStepSender_stepRel (cap := cap) (s.hcom.bank i) (.openLin ids) (hinv.bank_inv i)
-    refine ⟨fun j => ?_, fun sender idD idA idB hslot => ?_⟩
-    · by_cases hj : j = i
-      · subst hj; simpa [HComAndState.stepInput, HCom2State.stepInput] using hrel.1
-      · simpa [HComAndState.stepInput, HCom2State.stepInput, hj] using hinv.bank_inv j
-    · by_cases hs : sender = i
-      · subst hs
-        have hbits : (HComState.stepSender (.openLin ids) (s.hcom.bank sender)).2.bits =
-            (s.hcom.bank sender).bits := by
-          dsimp only [HComState.stepSender]
-          split_ifs <;> rfl
-        simpa [HComAndState.stepInput, HCom2State.stepInput, HComAndState.andHolds,
-          Function.update_self, hbits] using
-          hinv.andSlots_spec sender idD idA idB (by simpa [HComAndState.stepInput] using hslot)
-      · simpa [HComAndState.stepInput, HCom2State.stepInput, HComAndState.andHolds,
-          Function.update_of_ne hs] using
-          hinv.andSlots_spec sender idD idA idB (by simpa [HComAndState.stepInput] using hslot)
-  | queryCommit _ => exact hinv
-  | queryOpen _ => exact hinv
+  | commit id b => exact hinv.update_bank (hcomStepSender_stepRel _ (.commit id b))
+  | openLin ids => exact hinv.update_bank (hcomStepSender_stepRel _ (.openLin ids))
+  | queryCommit _ | queryOpen _ => exact hinv
   | proveAnd idA idB idD =>
-    dsimp only [HComAndState.stepInput, HComAndState.setAnd]
+    dsimp only [HComAndState.stepInput]
     split_ifs with hcond
-    · refine ⟨hinv.bank_inv, fun sender idD' idA' idB' hslot => ?_⟩
-      by_cases hsd : sender = i ∧ idD' = idD
-      · rcases hsd with ⟨rfl, rfl⟩
-        simp only [Function.update_self] at hslot
-        rcases hslot with hslot | hslot
-        · cases hslot; exact (Bool.and_eq_true _ _ |>.mp hcond).2
-        · cases hslot
-      · have hslot' : s.andSlots sender idD' = .pending idA' idB' ∨
-            s.andSlots sender idD' = .verified idA' idB' := by
-          by_cases hsi : sender = i
-          · subst hsi
-            have hd : idD' ≠ idD := fun h => hsd ⟨rfl, h⟩
-            simpa [Function.update_self, Function.update_of_ne hd] using hslot
-          · simpa [Function.update_of_ne hsi] using hslot
-        exact hinv.andSlots_spec sender idD' idA' idB' hslot'
+    · exact hinv.setAnd fun _ _ h => by
+        rcases h with ⟨rfl, rfl⟩ | h
+        · exact (Bool.and_eq_true _ _ |>.mp hcond).2
+        · cases h
     · exact hinv
   | queryAnd _ _ _ =>
     dsimp only [HComAndState.stepInput]
-    cases s.andSlots (1 - i) _ <;> dsimp only <;>
-      first | exact hinv | (split_ifs <;> exact hinv)
+    cases s.andSlots (1 - i) _ <;> dsimp only <;> first | exact hinv | (split_ifs <;> exact hinv)
 
 private theorem hcomAndStepBackdoor_stepRel {cap : ℕ} (s : HComAndState) (q : HComAndBackdoor) :
     HComAndStepRel cap s (s.stepBackdoor q).2 := by
   intro hinv
   cases q with
-  | hcom q' =>
-    have hrel := hcomStepBackdoor_stepRel (cap := cap) (s.hcom.bank q'.sender) q'.cmd
-      (hinv.bank_inv q'.sender)
-    refine ⟨fun j => ?_, fun sender idD idA idB hslot => ?_⟩
-    · by_cases hj : j = q'.sender
-      · subst hj; simpa [HComAndState.stepBackdoor, HCom2State.stepBackdoor] using hrel.1
-      · simpa [HComAndState.stepBackdoor, HCom2State.stepBackdoor, hj] using hinv.bank_inv j
-    · have hholds := hinv.andSlots_spec sender idD idA idB
-        (by simpa [HComAndState.stepBackdoor] using hslot)
-      by_cases hs : sender = q'.sender
-      · subst hs
-        exact bitsAndHolds_mono_bits
-          (fun id b hb => by
-            simpa [HComAndState.stepBackdoor, HCom2State.stepBackdoor] using hrel.2.1 id b hb)
-          hholds
-      · simpa [HComAndState.stepBackdoor, HCom2State.stepBackdoor, HComAndState.andHolds, hs]
-          using hholds
+  | hcom q' => exact hinv.update_bank (hcomStepBackdoor_stepRel _ q'.cmd)
   | queryAnd _ _ =>
     dsimp only [HComAndState.stepBackdoor]
     cases s.andSlots _ _ <;> exact hinv
   | deliverAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor, HComAndState.setAnd]
-    cases hcur : s.andSlots sender idD with
-    | pending idA₀ idB₀ =>
-      split_ifs
-      · refine ⟨hinv.bank_inv, fun s' idD' idA' idB' hslot => ?_⟩
-        by_cases hsd : s' = sender ∧ idD' = idD
-        · rcases hsd with ⟨rfl, rfl⟩
-          simp only [Function.update_self] at hslot
-          rcases hslot with hslot | hslot
-          · cases hslot
-          · cases hslot; exact hinv.andSlots_spec _ _ _ _ (Or.inl hcur)
-        · have hslot' : s.andSlots s' idD' = .pending idA' idB' ∨
-              s.andSlots s' idD' = .verified idA' idB' := by
-            by_cases hss : s' = sender
-            · subst hss
-              have hd : idD' ≠ idD := fun h => hsd ⟨rfl, h⟩
-              simpa [Function.update_self, Function.update_of_ne hd] using hslot
-            · simpa [Function.update_of_ne hss] using hslot
-          exact hinv.andSlots_spec s' idD' idA' idB' hslot'
-      · exact hinv
-    | _ => dsimp only; split_ifs <;> exact hinv
+    dsimp only [HComAndState.stepBackdoor]
+    split_ifs
+    · cases hcur : s.andSlots sender idD with
+      | pending _ _ =>
+        exact hinv.setAnd fun _ _ h => by
+          rcases h with h | ⟨rfl, rfl⟩ <;>
+            first | cases h | exact hinv.andSlots_spec _ _ _ _ (Or.inl hcur)
+      | _ => exact hinv
+    · exact hinv
   | abortAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor, HComAndState.setAnd]
+    dsimp only [HComAndState.stepBackdoor]
     cases s.andSlots sender idD with
-    | verified idA₀ idB₀ => exact hinv
-    | _ =>
-      refine ⟨hinv.bank_inv, fun s' idD' idA' idB' hslot => ?_⟩
-      by_cases hsd : s' = sender ∧ idD' = idD
-      · rcases hsd with ⟨rfl, rfl⟩
-        simp only [Function.update_self] at hslot
-        rcases hslot with hslot | hslot <;> cases hslot
-      · have hne : s' ≠ sender ∨ idD' ≠ idD := not_and_or.mp hsd
-        have hslot' : s.andSlots s' idD' = .pending idA' idB' ∨
-            s.andSlots s' idD' = .verified idA' idB' := by
-          rcases hne with hs | hd
-          · simpa [Function.update_of_ne hs] using hslot
-          · by_cases hss : s' = sender
-            · subst hss; simpa [Function.update_self, Function.update_of_ne hd] using hslot
-            · simpa [Function.update_of_ne hss] using hslot
-        exact hinv.andSlots_spec s' idD' idA' idB' hslot'
+    | verified _ _ => exact hinv
+    | _ => exact hinv.setAnd fun _ _ h => by rcases h with h | h <;> cases h
 
 /-- Every reachable state of `fHComAnd cap` preserves `HComAndInv (cap κ)` along arbitrary
 adversary/environment runs. -/
@@ -1795,9 +1360,11 @@ theorem execMachine_fHComAnd_inv {AdvQ AdvR α : Type}
   exact hrel (hs₀ ▸ hcomAndInv_init (cap κ))
 
 /-- Concrete AND-soundness game parameterized by an arbitrary `HComAnd` functionality `f`: the
-environment picks `(idA, idB, idD)`, then the honest receiver `sender + 1` queries
-`queryAnd idA idB idD` together with `[idA]`, `[idB]`, `[idD]`, winning iff the AND receipt is
-verified while `d ≠ (a && b)`. -/
+environment picks `(idA, idB, idD)`, then the receiver `sender + 1` queries `queryAnd idA idB idD`
+together with `[idA]`, `[idB]`, `[idD]`, winning iff the AND receipt is verified while
+`d ≠ (a && b)`. The nontrivial regime is an honest receiver `sender + 1 ∉ C` (including
+`C = {sender}`); when `sender + 1 ∈ C`, `corruptRouter` returns `none` and the game trivially
+evaluates to `PMF.pure false`. -/
 @[expose] noncomputable def hcomAndSoundGame {AdvQ AdvR : Type} (sender : Fin 2)
     (f : IdealFunctionality 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput))
     (A : ExecAdversary 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
@@ -1862,78 +1429,41 @@ theorem fHComAnd_andSound_succWithin {AdvQ AdvR : Type} {Resource : Type*}
   have hinv₁ : HComAndInv (cap κ) st₁.2 := execMachine_fHComAnd_inv cap A κ C _ hst₀ h₁
   by_cases hrc : sender + 1 ∈ C
   · rw [runFrom_queryParty_of_mem hrc hrAnd] at htrue; simp at htrue
-  · have step_rec_and : ∀ {st st' : (execMachine (fHComAnd cap).toProtocol A κ C).State}
-        {idA' idB' idD' : ℕ} {r : Option HComAndOutput},
-        (r, st') ∈ (Machine.closeEval
-          ((execMachine (fHComAnd cap).toProtocol A κ C).runFrom
-            (queryParty (sender + 1) (.queryAnd idA' idB' idD')) st)).support →
-        r = (st.2.stepInput (sender + 1) (.queryAnd idA' idB' idD')).1 ∧ st'.2 = st.2 := by
-      intro st st' idA' idB' idD' r hm
-      rcases runFrom_queryParty_pure_of_notMem hrc rfl hm with ⟨hr, hs⟩
-      refine ⟨hr, hs.trans ?_⟩
+  · rcases runFrom_queryParty_pure_of_notMem hrc rfl hrAnd with ⟨hrAnd_eq, hs₂'⟩
+    have hs₂ : st₂.2 = st₁.2 := hs₂'.trans (by
       dsimp only [fHComAnd, HComAndState.stepInput]
-      cases st.2.andSlots (1 - (sender + 1)) idD' <;> simp only []
-      split_ifs <;> rfl
-    have step_rec_open : ∀ {st st' : (execMachine (fHComAnd cap).toProtocol A κ C).State}
-        {ids : List ℕ} {r : Option HComAndOutput},
-        (r, st') ∈ (Machine.closeEval
-          ((execMachine (fHComAnd cap).toProtocol A κ C).runFrom
-            (queryParty (sender + 1) (.queryOpen ids)) st)).support →
-        r = (st.2.stepInput (sender + 1) (.queryOpen ids)).1 ∧ st'.2 = st.2 :=
-      fun hm => runFrom_queryParty_pure_of_notMem hrc rfl hm
-    rcases step_rec_and hrAnd with ⟨hrAnd_eq, hs₂⟩
-    rcases step_rec_open hrA with ⟨hrA_eq, hs₃⟩
-    rcases step_rec_open hrB with ⟨hrB_eq, hs₄⟩
-    rcases step_rec_open hrD with ⟨hrD_eq, _⟩
-    rw [hs₄, hs₃, hs₂] at hrD_eq
-    rw [hs₃, hs₂] at hrB_eq
-    rw [hs₂] at hrA_eq
-    have hsnd : 1 - (sender + 1) = sender := by fin_cases sender <;> rfl
-    have hinv_bank := hinv₁.bank_inv sender
+      cases st₁.2.andSlots (1 - (sender + 1)) idD <;> dsimp only
+      split_ifs <;> rfl)
+    rcases runFrom_queryParty_pure_of_notMem hrc rfl hrA with ⟨hrA_eq, hs₃⟩
+    rcases runFrom_queryParty_pure_of_notMem hrc rfl hrB with ⟨hrB_eq, hs₄⟩
+    rcases runFrom_queryParty_pure_of_notMem hrc rfl hrD with ⟨hrD_eq, _⟩
     rcases andSound_match_eq_true htrue with ⟨a, b, d, _, _, _, heqAnd, heqA, heqB, heqD, hneq⟩
+    have hsnd : 1 - (sender + 1) = sender := by fin_cases sender <;> rfl
     rw [hrAnd_eq] at heqAnd
-    rw [hrA_eq] at heqA
-    rw [hrB_eq] at heqB
-    rw [hrD_eq] at heqD
+    rw [hrA_eq, hs₂] at heqA
+    rw [hrB_eq, hs₃, hs₂] at heqB
+    rw [hrD_eq, hs₄, hs₃, hs₂] at heqD
     dsimp only [HComAndState.stepInput, HCom2State.stepInput] at heqAnd heqA heqB heqD
     rw [hsnd] at heqAnd heqA heqB heqD
     cases hslot : st₁.2.andSlots sender idD with
-    | idle => simp [hslot] at heqAnd
-    | pending _ _ => simp [hslot] at heqAnd
-    | aborted => simp [hslot] at heqAnd
+    | idle | pending _ _ | aborted => simp [hslot] at heqAnd
     | verified idA'' idB'' =>
       simp only [hslot] at heqAnd
-      split_ifs at heqAnd with hmatch hab
-      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hmatch
-        rcases hmatch with ⟨hAeq, hBeq⟩
-        rw [hAeq, hBeq] at hslot
-        have hholds := hinv₁.andSlots_spec sender idD idA idB (Or.inr hslot)
-        have hoA' := (stepReceiver_queryOpen_eq_openedLin (map_toAnd_eq_openedLin heqA)).2.1
-        have hoB' := (stepReceiver_queryOpen_eq_openedLin (map_toAnd_eq_openedLin heqB)).2.1
-        have hoD' := (stepReceiver_queryOpen_eq_openedLin (map_toAnd_eq_openedLin heqD)).2.1
-        rcases hinv_bank.opened_spec [idA] a hoA' with ⟨hcA, hvA⟩
-        rcases hinv_bank.opened_spec [idB] b hoB' with ⟨hcB, hvB⟩
-        rcases hinv_bank.opened_spec [idD] d hoD' with ⟨hcD, hvD⟩
-        simp only [HComState.allCommitted, List.all_cons, List.all_nil, Bool.and_true]
-          at hcA hcB hcD
-        cases hA : (st₁.2.hcom.bank sender).bits idA with
-        | none => simp [hA] at hcA
-        | some bitA =>
-          cases hB : (st₁.2.hcom.bank sender).bits idB with
-          | none => simp [hB] at hcB
-          | some bitB =>
-            cases hD : (st₁.2.hcom.bank sender).bits idD with
-            | none => simp [hD] at hcD
-            | some bitD =>
-              have hvA' : a = bitA := by rw [hvA]; simp [xorBits, hA]
-              have hvB' : b = bitB := by rw [hvB]; simp [xorBits, hB]
-              have hvD' : d = bitD := by rw [hvD]; simp [xorBits, hD]
-              simp only [HComAndState.andHolds, bitsAndHolds, hA, hB, hD,
-                decide_eq_true_eq] at hholds
-              exact hneq (hvD'.trans (hholds.trans (by rw [hvA', hvB'])))
+      split_ifs at heqAnd with hmatch
+      · rcases by simpa [Bool.and_eq_true, decide_eq_true_eq] using hmatch with ⟨rfl, rfl⟩
+        obtain ⟨bitA, bitB, hA, hB, hD⟩ :=
+          exists_bits_of_bitsAndHolds (hinv₁.andSlots_spec sender idD _ _ (Or.inr hslot))
+        have hbank := hinv₁.bank_inv sender
+        have hvA := (hbank.opened_spec [idA''] a
+          (stepReceiver_queryOpen_eq_openedLin (map_toAnd_eq_openedLin heqA)).2.1).2
+        have hvB := (hbank.opened_spec [idB''] b
+          (stepReceiver_queryOpen_eq_openedLin (map_toAnd_eq_openedLin heqB)).2.1).2
+        have hvD := (hbank.opened_spec [idD] d
+          (stepReceiver_queryOpen_eq_openedLin (map_toAnd_eq_openedLin heqD)).2.1).2
+        simp [hvA, hvB, hvD, xorBits, hA, hB, hD] at hneq
       · simp at heqAnd
 
-/-! ### 6. Concrete sharpness and separation witnesses (`= 1` advantage / win) -/
+/-! ### 5. Concrete sharpness and separation witnesses (`= 1` advantage / win) -/
 
 /-- Three-query dummy-adversary distinguisher targeting the capacity boundary slot `id = cap₁ κ`:
 commits `true` at `cap₁ κ` as `sender`, delivers the commitment receipt via backdoor, and polls
@@ -2014,13 +1544,13 @@ against `fHComXorChallenge ... (allowOdd := true)`. -/
       | none => false
       | some _ => false
 
-/-- `hcomOddOpenAttack` issues `4` queries (`ProbOracleComp.IsQueryBounded _ 4`). -/
+/-- `hcomOddOpenAttack` issues `4` queries (`OracleComp.IsQueryBounded _ 4`). -/
 theorem hcomOddOpenAttack_isQueryBounded (sender : Fin 2) (id₀ : ℕ) (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (hcomOddOpenAttack sender id₀ κ z) 4 :=
-  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+    OracleComp.IsQueryBounded (hcomOddOpenAttack sender id₀ κ z) 4 :=
+  (OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
 
 /-- Against `fHComXorChallenge ... (allowOdd := true)` with `id₀ ≠ id₁` and `id₀, id₁ < cap κ`,
 `hcomOddOpenAttack` achieves exact advantage `1`, proving the even-parity condition in
@@ -2031,8 +1561,8 @@ theorem advantage_hcomOddOpenAttack_eq_one (sender : Fin 2) {cap : ℕ → ℕ} 
       (fHComXorChallenge sender cap id₀ id₁ true true).toProtocol
       (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) ∅ (hcomOddOpenAttack sender id₀) κ z = 1 := by
   have hns : sender + 1 ≠ sender := by fin_cases sender <;> decide
-  have heq₀ : (exec (fHComXorChallenge sender cap id₀ id₁ true false).toProtocol
-      (dummyAdversary 2 _ _) ∅ (hcomOddOpenAttack sender id₀) κ z).eval = PMF.pure false := by
+  have heq (b : Bool) : (exec (fHComXorChallenge sender cap id₀ id₁ true b).toProtocol
+      (dummyAdversary 2 _ _) ∅ (hcomOddOpenAttack sender id₀) κ z).eval = PMF.pure b := by
     rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
     uc_norm [hcomOddOpenAttack, queryParty, queryAdv, corruptRouter, routeNet,
       IdealFunctionality.toProtocol, fHComXorChallenge, Finset.notMem_empty, ↓reduceIte,
@@ -2040,17 +1570,25 @@ theorem advantage_hcomOddOpenAttack_eq_one (sender : Fin 2) {cap : ℕ → ℕ} 
       HComState.stepBackdoor, HComState.allCommitted, xorBits,
       Function.update_of_ne, Function.update_self]
     simp [h1, hne, hne.symm]
-  have heq₁ : (exec (fHComXorChallenge sender cap id₀ id₁ true true).toProtocol
-      (dummyAdversary 2 _ _) ∅ (hcomOddOpenAttack sender id₀) κ z).eval = PMF.pure true := by
-    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
-    uc_norm [hcomOddOpenAttack, queryParty, queryAdv, corruptRouter, routeNet,
-      IdealFunctionality.toProtocol, fHComXorChallenge, Finset.notMem_empty, ↓reduceIte,
-      StateT.run, hns, hne, h0, h1, HComState.stepSender, HComState.stepReceiver,
-      HComState.stepBackdoor, HComState.allCommitted, xorBits,
-      Function.update_of_ne, Function.update_self]
-    simp [h1, hne, hne.symm]
-  rw [advantage, heq₀, heq₁]
+  rw [advantage, heq false, heq true]
   simp [Game.advantage, Game.succProbability]
+
+/-- Refutation: allowing odd-parity openings (`allowOdd = true`) yields advantage `1` at `4`
+queries (`ucWithinCalls`), refuting any concrete bound `ε κ 4 < 1` whenever `id₀ ≠ id₁` and
+`id₀, id₁ < cap κ`. -/
+theorem not_fHCom_xorOpen_indistinguishableWithin_of_lt (sender : Fin 2) {cap : ℕ → ℕ}
+    {id₀ id₁ κ : ℕ} (hne : id₀ ≠ id₁) (h0 : id₀ < cap κ) (h1 : id₁ < cap κ)
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ε κ 4 < 1) :
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (fHComXorChallenge sender cap id₀ id₁ true false).toProtocol)
+        (ucDummyGame (fHComXorChallenge sender cap id₀ id₁ true true).toProtocol)
+        ucWithinCalls ε := by
+  refine Game.IndistinguishableWithin.not_of_lt κ 4
+    ⟨∅, hcomOddOpenAttack sender id₀, []⟩
+    (hcomOddOpenAttack_isQueryBounded sender id₀ κ []) ?_
+  have hadv := advantage_hcomOddOpenAttack_eq_one sender hne h0 h1 []
+  dsimp only [ucDummyGame, ucGame, advantage, Game.advantage] at hadv ⊢
+  rwa [hadv]
 
 /-- Unchecked-AND variant of `fHComAnd` that accepts `proveAnd` without checking `andHolds`. -/
 @[expose] def brokenAndHCom (cap : ℕ → ℕ) :
