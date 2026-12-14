@@ -14,19 +14,25 @@ import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageParameters
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageHypersurface
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageHeight
-import Mathlib.Algebra.MvPolynomial.CommRing
+import CslibFrontier.Tactic.TotalDegree
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 
 /-!
 # Bounded-degree separation of a polynomial image
 
-Over an infinite field, a point outside the affine closure of a polynomial
-image in finitely many coordinates is separated by an equation of degree at most
-`d ^ h`, where the map has `h` parameters and coordinate degrees at most
-`d ≥ 1`. Independent parameter coordinates complete the image to full
-dimension. Successive projections
+For a polynomial map with `h` parameters and coordinate degrees at most `d ≥ 1`,
+a formal equation separating a point from the image can be replaced by one of
+degree at most `d ^ h`. This holds over every field, even for an infinite family
+of coordinates, since each equation mentions only finitely many coordinates.
+
+Over an infinite field, formal relations are precisely the equations vanishing
+on the image, so the degree bound gives a test for membership in its affine closure.
+Independent parameters complete the image to full dimension. Successive projections
 preserve the exterior point and the algebraic dimension, giving a hypersurface
-whose equation is bounded by filtered dimension comparison.
+whose equation is bounded by filtered dimension comparison. To handle arbitrary
+fields, extend scalars to an infinite field and descend the equation by applying
+a linear functional to its coefficients.
 
 This gives the bounded-relation criterion used at the start of the proof
 of prime descent in [OpenAI2026HamiltonianPermanent, Section 17]. Here the
@@ -37,7 +43,7 @@ maps are polynomial and the field need not be algebraically closed.
 * `MvPolynomial.exists_bounded_image_separator` replaces any separating relation
   by one of bounded degree.
 * `MvPolynomial.mem_imageClosure_iff_bounded_relations` characterizes membership
-  in the affine closure using only those bounded relations.
+  in the affine closure over an infinite field using only those bounded relations.
 
 ## References
 
@@ -51,7 +57,11 @@ namespace MvPolynomial
 
 open Algebra Set
 
-variable {K : Type*} [Field K] [Infinite K]
+variable {K : Type*} [Field K]
+
+section
+
+variable [Infinite K]
 
 private theorem exists_separator_of_spanning {m h d : ℕ} (Y : Fin m → MvPolynomial (Fin h) K)
     (hY : ∀ i, (Y i).totalDegree ≤ d)
@@ -72,17 +82,13 @@ private theorem exists_separator_of_spanning {m h d : ℕ} (Y : Fin m → MvPoly
     (height_ker_aeval_eq_one_of_spanning _) ?_
   rw [_root_.funext hL0]
   intro hmem
-  have hvan := hmem P (by
-    rw [← ker_aeval_eq_vanishingIdeal_range]
-    exact hP)
-  exact hP0 hvan
+  exact hP0 (hmem P (by rwa [← ker_aeval_eq_vanishingIdeal_range]))
 
 private theorem exists_separator_of_finite_spanning {ι : Type*} [Finite ι] {h d : ℕ}
     (Y : ι → MvPolynomial (Fin h) K) (hY : ∀ i, (Y i).totalDegree ≤ d)
     [Algebra.IsAlgebraic (adjoin K (range Y)) (MvPolynomial (Fin h) K)]
     (F : MvPolynomial ι K) (hF : aeval Y F = 0) (hc : eval 0 F ≠ 0) :
     ∃ Q : MvPolynomial ι K, Q.totalDegree ≤ d ^ h ∧ aeval Y Q = 0 ∧ eval 0 Q ≠ 0 := by
-  classical
   let e := Finite.equivFin ι
   let Z := Y ∘ e.symm
   have : Algebra.IsAlgebraic (adjoin K (range Z)) (MvPolynomial (Fin h) K) := by
@@ -103,7 +109,6 @@ private theorem exists_bounded_separator_at_zero {ι : Type*} [Finite ι] {h d :
     (Y : ι → MvPolynomial (Fin h) K) (hY : ∀ i, (Y i).totalDegree ≤ d)
     (F : MvPolynomial ι K) (hF : aeval Y F = 0) (hc : eval 0 F ≠ 0) :
     ∃ Q : MvPolynomial ι K, Q.totalDegree ≤ d ^ h ∧ aeval Y Q = 0 ∧ eval 0 Q ≠ 0 := by
-  classical
   obtain ⟨s, hs, hi, hspan⟩ := exists_independent_image_parameters Y
   have := ((finite_range (X : Fin h → MvPolynomial (Fin h) K)).subset hs).to_subtype
   let Z := Sum.elim ((↑) : s → MvPolynomial (Fin h) K) Y
@@ -123,13 +128,11 @@ private theorem exists_bounded_separator_at_zero {ι : Type*} [Finite ι] {h d :
           funext i; cases i <;> rfl] using hp0)
   exact ⟨Q, hQ.trans hP, hr, hQ0⟩
 
-/-- A polynomial equation separating a point from a parametric image may be
-replaced by one of degree at most `d ^ (Nat.card σ)`. -/
-theorem exists_bounded_image_separator {σ ι : Type*} [Finite σ] [Finite ι] {d : ℕ} (hd : 1 ≤ d)
+private theorem exists_bounded_image_separator_infinite {σ ι : Type*} [Finite σ] [Finite ι]
+    {d : ℕ} (hd : 1 ≤ d)
     (Y : ι → MvPolynomial σ K) (hY : ∀ i, (Y i).totalDegree ≤ d) (c : ι → K)
     (F : MvPolynomial ι K) (hF : aeval Y F = 0) (hc : eval c F ≠ 0) :
     ∃ Q : MvPolynomial ι K, Q.totalDegree ≤ d ^ Nat.card σ ∧ aeval Y Q = 0 ∧ eval c Q ≠ 0 := by
-  classical
   let e := Finite.equivFin σ
   let Z (i : ι) := rename e (Y i) - C (c i)
   let L (i : ι) : MvPolynomial ι K := X i + C (c i)
@@ -154,9 +157,58 @@ theorem exists_bounded_image_separator {σ ι : Type*} [Finite σ] [Finite ι] {
     rw [comp_aeval_apply, show (fun i => aeval c (M i)) = 0 by funext i; simp [M]]
     exact hQ0
 
+end
+
+/-- Descend a separating equation by applying a linear functional to each coefficient.
+Choosing the functional to detect the value at the given point preserves separation. -/
+private theorem descend_separator {L σ ι : Type*} [Field L] [Algebra K L]
+    (Y : ι → MvPolynomial σ K) (c : ι → K) (Q : MvPolynomial ι L)
+    (hr : aeval (fun i => map (algebraMap K L) (Y i)) Q = 0)
+    (hc : eval (algebraMap K L ∘ c) Q ≠ 0) :
+    ∃ P : MvPolynomial ι K, P.totalDegree ≤ Q.totalDegree ∧ aeval Y P = 0 ∧ eval c P ≠ 0 := by
+  obtain ⟨g, hg⟩ := Module.Projective.exists_dual_ne_zero K hc
+  have hmul (a : L) (b : K) : g (a * algebraMap K L b) = g a * b := by
+    rw [mul_comm a, ← Algebra.smul_def, map_smul, smul_eq_mul, mul_comm]
+  refine ⟨∑ m ∈ Q.support, monomial m (g (Q.coeff m)), ?_, ?_, ?_⟩
+  · total_degree
+  · ext m
+    rw [Q.as_sum] at hr
+    have h := congrArg (fun p : MvPolynomial σ L => g (p.coeff m)) hr
+    simpa only [map_sum, coeff_sum, aeval_monomial, algebraMap_eq, coeff_C_mul, Finsupp.prod,
+      ← map_pow, ← map_prod, coeff_map, hmul,
+      AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, map_zero] using h
+  · rw [Q.as_sum] at hg
+    simpa only [map_sum, eval_monomial, Function.comp_apply, Finsupp.prod,
+      ← map_pow, ← map_prod, hmul] using hg
+
+/-- Over any field, a formal polynomial relation separating a point from a parametric
+image can be replaced by one of degree at most `d ^ (Nat.card σ)`. The output coordinates
+may be indexed by any type. -/
+theorem exists_bounded_image_separator {σ ι : Type*} [Finite σ] {d : ℕ} (hd : 1 ≤ d)
+    (Y : ι → MvPolynomial σ K) (hY : ∀ i, (Y i).totalDegree ≤ d) (c : ι → K)
+    (F : MvPolynomial ι K) (hF : aeval Y F = 0) (hc : eval c F ≠ 0) :
+    ∃ Q : MvPolynomial ι K, Q.totalDegree ≤ d ^ Nat.card σ ∧ aeval Y Q = 0 ∧ eval c Q ≠ 0 := by
+  obtain ⟨n, f, -, P, rfl⟩ := exists_fin_rename F
+  rw [aeval_rename] at hF
+  rw [eval_rename] at hc
+  let L := FractionRing (Polynomial K)
+  let φ := algebraMap K L
+  have : Infinite L := Infinite.of_injective _ (IsFractionRing.injective (Polynomial K) L)
+  have hr : aeval (fun i => map φ ((Y ∘ f) i)) (map φ P) = 0 := by
+    rw [← map_aeval_eq_aeval_map_map φ (Y ∘ f), hF, map_zero]
+  have hs : eval (φ ∘ (c ∘ f)) (map φ P) ≠ 0 := by
+    rw [← map_eval]
+    exact (map_ne_zero_iff φ φ.injective).mpr hc
+  obtain ⟨Q, hQ, hrel, hsep⟩ := exists_bounded_image_separator_infinite hd _
+    (fun i => (totalDegree_map_le φ _).trans (hY (f i))) _ _ hr hs
+  obtain ⟨R, hR, hrR, hsR⟩ := descend_separator (Y ∘ f) (c ∘ f) Q hrel hsep
+  exact ⟨rename f R, by total_degree, by rwa [aeval_rename],
+    by rwa [eval_rename]⟩
+
 /-- Membership in the affine closure of a polynomial image over an infinite field
-is detected by its equations of degree at most `d ^ (Nat.card σ)`. -/
-theorem mem_imageClosure_iff_bounded_relations {σ ι : Type*} [Finite σ] [Finite ι] {d : ℕ}
+is detected by its equations of degree at most `d ^ (Nat.card σ)`, even for an infinite
+family of output coordinates. -/
+theorem mem_imageClosure_iff_bounded_relations [Infinite K] {σ ι : Type*} [Finite σ] {d : ℕ}
     (hd : 1 ≤ d) (Y : ι → MvPolynomial σ K) (hY : ∀ i, (Y i).totalDegree ≤ d) (c : ι → K) :
     c ∈ zeroLocus K (vanishingIdeal K (range fun x : σ → K => fun i => eval x (Y i))) ↔
       ∀ F : MvPolynomial ι K, F.totalDegree ≤ d ^ Nat.card σ →
