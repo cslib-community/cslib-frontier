@@ -15,13 +15,13 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete finite-control bounds and refutations for RSA inversion
+# Concrete finite-control bounds and refutation for RSA inversion
 
 This module provides finite-control concrete `ControlProfile` admissibility
 (`WithinRSAInversionControl`), asymptotic recovery of `RSAUnitOneWay` and `RSAOneWay`, a
 constant-`1` trivial guessing break (`rsaUnitTrivialOneInverter`) with exact `φ(N)⁻¹` success
-probability, and concrete `Game.SuccWithin` refutations for `rsaUnitInversionGame` and
-`rsaInversionGame` (`CslibFrontier/Crypto/Computational/RSAUnitInversion.lean`,
+probability, and a concrete `Game.SuccWithin` refutation for `rsaUnitInversionGame`
+(`CslibFrontier/Crypto/Computational/RSAUnitInversion.lean`,
 `CslibFrontier/Crypto/Computational/RSATrapdoor.lean`; [BonehShoup2023], §10.3 & §10.6.2,
 pp. 404–405, 416).
 
