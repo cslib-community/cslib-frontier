@@ -3759,7 +3759,6 @@ public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Expander
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationGerms
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Recompute
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.QuadraticEntryBound
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.FirstTryLoop
 public import CslibFrontier.Foundations.Data.Finset.Median
 public import CslibFrontier.Computability.MCSP.Multi

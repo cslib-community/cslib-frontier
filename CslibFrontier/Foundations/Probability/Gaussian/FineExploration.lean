@@ -13,8 +13,8 @@ public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Data.Finset.Basic
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NoiseAdjustment
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.QuadraticEntryBound
 import CslibFrontier.Foundations.Probability.Gaussian.StripInvariance
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -36,12 +36,12 @@ probe-separation and level-descent results below are therefore conditional steps
 Theorem 6.3, not the theorem itself.
 
 1. **Matrix unit pairs and polarization recovery:**
-   - `ProbabilityTheory.FineExploration.unitMat`: matrix units `u_p` and pairs `u_p + u_q`, with
-     Frobenius norm squared at most `2`
-     (`ProbabilityTheory.FineExploration.trace_transpose_mul_unitMat_le_two`).
-   - `ProbabilityTheory.FineExploration.abs_entry_le_of_unitMat`: entry bounds
-     `|E p q| ≤ (3 / 2) B` for a symmetric `E` from its quadratic form on matrix-unit pairs
-     (combined with `Matrix.abs_quad_le_of_abs_entry`).
+   - `ProbabilityTheory.FineExploration.unitMat`: matrix units `u_p` and pairs `u_p + u_q`, whose
+     flattenings are the coordinate pairs `Matrix.unitSum p q` of
+     `CslibFrontier.Foundations.LinearAlgebra.Matrix.NoiseAdjustment`.
+   - The probe norm bound, polarization recovery, and the entrywise quadratic-form bound reuse
+     `Matrix.dotProduct_unitSum_self_le`, `Matrix.abs_entry_le_of_quad_unitSum`, and
+     `Matrix.abs_quad_le_of_abs_entry`.
 2. **The fine-exploration probe set `𝒫`:**
    - `ProbabilityTheory.FineExploration.probeSet`:
      `{0} ∪ {± (i / (2 J)) • unitMat p q | 1 ≤ i ≤ J}`.
@@ -82,8 +82,6 @@ Theorem 6.3, not the theorem itself.
 
 ## Main results
 
-* `ProbabilityTheory.FineExploration.trace_transpose_mul_unitMat_le_two`,
-  `ProbabilityTheory.FineExploration.abs_entry_le_of_unitMat`: matrix-unit bounds.
 * `ProbabilityTheory.FineExploration.card_probeSet_le`,
   `ProbabilityTheory.FineExploration.trace_transpose_mul_le_half_of_mem_probeSet`: size and norm
   bounds for `probeSet`.
@@ -138,69 +136,19 @@ private theorem uncurry_unitMat_of_ne [DecidableEq ι] [DecidableEq κ] {p q : �
   simp only [h, ↓reduceIte, Matrix.add_apply, Pi.add_apply, ← uncurry_single p, ← uncurry_single q]
   rfl
 
-/-- Every matrix unit or pair of matrix units has Frobenius norm squared at most `2`
-(Paper 4, Section 6.2, `frob_unitMat_sq_le`). -/
-theorem trace_transpose_mul_unitMat_le_two [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ]
-    (p q : ι × κ) : ((unitMat p q)ᵀ * unitMat p q).trace ≤ 2 := by
-  rw [trace_transpose_mul_self_eq_sum_sq]
+private theorem uncurry_unitMat [DecidableEq ι] [DecidableEq κ] (p q : ι × κ) :
+    Function.uncurry (unitMat p q) = Matrix.unitSum p q := by
   by_cases h : p = q
   · subst h
-    simp only [unitMat, ↓reduceIte, uncurry_single, Pi.single_apply]
-    rw [Finset.sum_eq_single p
-      (fun x _ hx => by simp only [hx, ↓reduceIte, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-        zero_pow])
-      (fun hp => absurd (Finset.mem_univ p) hp)]
-    norm_num
-  · have hsum : ∀ x : ι × κ, Function.uncurry (unitMat p q) x ^ 2 =
-        (if x = p then (1 : ℝ) else 0) + (if x = q then 1 else 0) := fun x => by
-      rw [uncurry_unitMat_of_ne h, Pi.add_apply, Pi.single_apply, Pi.single_apply]
-      split_ifs with h1 h2
-      · exact absurd (h1.symm.trans h2) h
-      · norm_num
-      · norm_num
-      · norm_num
-    simp only [hsum, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    norm_num
+    simp only [unitMat, Matrix.unitSum, ↓reduceIte, uncurry_single]
+  · rw [uncurry_unitMat_of_ne h]
+    simp only [Matrix.unitSum, h, ↓reduceIte]
 
-private theorem quad_unitMat [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ]
-    {E : Matrix (ι × κ) (ι × κ) ℝ} (hE : E.IsSymm) (p q : ι × κ) :
-    Function.uncurry (unitMat p q) ⬝ᵥ E *ᵥ Function.uncurry (unitMat p q) =
-      if p = q then E p p else E p p + E q q + 2 * E p q := by
-  have hsingle (a b : ι × κ) :
-      Pi.single a (1 : ℝ) ⬝ᵥ E *ᵥ Pi.single b (1 : ℝ) = E a b := by
-    rw [Matrix.mulVec_single_one, single_dotProduct, one_mul]
-    rfl
-  by_cases h : p = q
-  · subst h
-    simp only [unitMat, ↓reduceIte, uncurry_single, hsingle]
-  · simp only [h, ↓reduceIte, uncurry_unitMat_of_ne h, Matrix.mulVec_add, dotProduct_add,
-      add_dotProduct, hsingle, hE.apply q p]
-    ring
-
-/-- Polarization recovery for symmetric matrices (Paper 4, Section 6.2, p. 25): if a symmetric
-matrix `E` satisfies `|uᵀ E u| ≤ B` on all matrix-unit pairs `u = unitMat p q`, then every entry
-satisfies `|E p q| ≤ (3 / 2) * B`. -/
-theorem abs_entry_le_of_unitMat [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
-    {E : Matrix (ι × κ) (ι × κ) ℝ} (hE : E.IsSymm) {B : ℝ}
-    (hB : ∀ p q : ι × κ,
-      |Function.uncurry (unitMat p q) ⬝ᵥ E *ᵥ Function.uncurry (unitMat p q)| ≤ B)
-    (p q : ι × κ) : |E p q| ≤ 3 / 2 * B := by
-  have hdiag (a : ι × κ) : |E a a| ≤ B := by
-    simpa only [quad_unitMat hE, ↓reduceIte] using hB a a
-  have hB0 : 0 ≤ B := (abs_nonneg _).trans (hdiag p)
-  by_cases hpq : p = q
-  · subst hpq
-    linarith [hdiag p]
-  · have hsum := hB p q
-    simp only [quad_unitMat hE, hpq, ↓reduceIte] at hsum
-    have hrew : 2 * E p q = (E p p + E q q + 2 * E p q) - E p p - E q q := by ring
-    have h2 : |2 * E p q| ≤ 3 * B := by
-      rw [hrew]
-      have h1 := abs_sub (E p p + E q q + 2 * E p q - E p p) (E q q)
-      have h2' := abs_sub (E p p + E q q + 2 * E p q) (E p p)
-      linarith [hdiag p, hdiag q]
-    rw [abs_mul, abs_of_pos (two_pos : (0 : ℝ) < 2)] at h2
-    linarith
+private theorem trace_transpose_mul_self_eq_dotProduct [Fintype ι] [Fintype κ]
+    (x : Matrix ι κ ℝ) : (xᵀ * x).trace = Function.uncurry x ⬝ᵥ Function.uncurry x := by
+  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.transpose_apply,
+    dotProduct, Fintype.sum_prod_type]
+  exact Finset.sum_comm
 
 end MatrixUnits
 
@@ -266,9 +214,11 @@ theorem trace_transpose_mul_le_half_of_mem_probeSet {J : ℕ} {x : Matrix ι κ 
     rw [Matrix.transpose_smul, Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← sq,
       Matrix.trace_smul, smul_eq_mul]
     have hu_nn : 0 ≤ ((unitMat p q)ᵀ * unitMat p q).trace := by
-      rw [trace_transpose_mul_self_eq_sum_sq]
-      exact Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hu_le : ((unitMat p q)ᵀ * unitMat p q).trace ≤ 2 := trace_transpose_mul_unitMat_le_two p q
+      rw [trace_transpose_mul_self_eq_dotProduct]
+      exact Finset.sum_nonneg fun _ _ => mul_self_nonneg _
+    have hu_le : ((unitMat p q)ᵀ * unitMat p q).trace ≤ 2 := by
+      rw [trace_transpose_mul_self_eq_dotProduct, uncurry_unitMat]
+      exact Matrix.dotProduct_unitSum_self_le p q
     nlinarith
   rcases Finset.mem_insert.mp hx with rfl | hmem
   · simp only [Matrix.transpose_zero, Matrix.mul_zero, Matrix.trace_zero]
@@ -352,9 +302,9 @@ theorem abs_half_second_deriv_sub_le_of_probeSet [DecidableEq ι] [DecidableEq �
   have h0 : |aG 0 - aU 0| ≤ δ := hclose 0 (zero_mem_probeSet J)
   have hδ0 : 0 ≤ δ := (abs_nonneg _).trans h0
   have hat_unit : ∀ p q : ι × κ,
-      |Function.uncurry (unitMat p q) ⬝ᵥ ((1 / 2 : ℝ) • (E + Eᵀ)) *ᵥ
-          Function.uncurry (unitMat p q)| ≤ 28 * (J : ℝ) ^ 2 * δ + η := fun p q => by
-    rw [← hquad' (unitMat p q)]
+      |Matrix.unitSum p q ⬝ᵥ ((1 / 2 : ℝ) • (E + Eᵀ)) *ᵥ Matrix.unitSum p q| ≤
+        28 * (J : ℝ) ^ 2 * δ + η := fun p q => by
+    rw [← uncurry_unitMat, ← hquad' (unitMat p q)]
     refine (hnode p q (2 * δ) (by positivity) fun i hi => ?_).trans_eq (by ring)
     have hp := hclose _ (pos_smul_unitMat_mem_probeSet hi p q)
     have hn := hclose _ (neg_smul_unitMat_mem_probeSet hi p q)
@@ -377,9 +327,9 @@ theorem abs_half_second_deriv_sub_le_of_probeSet [DecidableEq ι] [DecidableEq �
       (aG (-(((i : ℝ) / (2 * J)) • unitMat p q)) - aU (-(((i : ℝ) / (2 * J)) • unitMat p q)))
     rw [abs_div, abs_of_pos (two_pos : (0 : ℝ) < 2)] at htri
     linarith
-  rw [hquad' v]
+  rw [hquad' v, trace_transpose_mul_self_eq_dotProduct, ← Nat.cast_mul, ← Fintype.card_prod]
   exact abs_quad_le_of_abs_entry
-    (abs_entry_le_of_unitMat ((isSymm_add_transpose_self E).smul _) hat_unit) v
+    (abs_entry_le_of_quad_unitSum ((isSymm_add_transpose_self E).smul _) hat_unit) _
 
 /-- Step toward Theorem 6.3(a) (Paper 4, Section 6.2, p. 25, `State.not_close`): assuming the
 Lemma 6.1 interface `HasNodeSecondDerivBound` for `aG` along `v` and for `aG - aU` along all
@@ -667,8 +617,8 @@ private example :
   have hquad (u : Matrix (Fin 1) (Fin 1) ℝ) :
       1 / 2 * iteratedDeriv 2 (fun t : ℝ => (aG - aU) (t • u)) 0 =
         Function.uncurry u ⬝ᵥ E *ᵥ Function.uncurry u := by
-    rw [hderivDiff u, trace_transpose_mul_self_eq_sum_sq]
-    simp [E, dotProduct, Matrix.mulVec, Matrix.one_apply, sq]
+    rw [hderivDiff u, trace_transpose_mul_self_eq_dotProduct]
+    simp [E, dotProduct, Matrix.mulVec, Matrix.one_apply]
   refine exists_probeSet_gap_of_definite_and_flat
     (B := Matrix.trace) (Θ := (1 : Matrix (Fin 1) (Fin 1) ℝ)) (C_B := 0) (κ_val := 1) (τ := 1)
     (ε := 0) (δ := 1 / 100) (ηG := 0) (ηDiff := 0) (aG := aG) (aU := aU) (E := E) (J := 1)
