@@ -99,8 +99,7 @@ private theorem NEXP_subset_PWithOracle_bitGraph_of_NEXP_subset_PPoly
     PH_subset_PWithOracle_bitGraph_zeroOnePermanent
 
 /-- **Complexity-theoretic collapse step (`NP ∩ coNP` case)**: if the bit graph of the 0/1
-permanent lies in `NP ∩ coNP`, then `NEXP ⊄ P/poly`. Used by the `PIT` and `IntPIT` lower-bound
-theorems below. -/
+permanent lies in `NP ∩ coNP`, then `NEXP ⊄ P/poly`. -/
 theorem exists_NEXP_notMem_PPoly_of_bitGraph_mem_NP_inter_coNP
     (hperm : bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits ∩ coNP encBits) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly := by
