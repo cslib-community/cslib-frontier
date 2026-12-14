@@ -194,7 +194,10 @@ example : schnorrNIZKPokConcreteError 2 10 8 (1 / 2 ^ 20) < 1 :=
 example : schnorrNIZKRealExtConcreteError 2 10 8 (1 / 2 ^ 20) < 1 :=
   schnorrNIZKRealExtConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num)
 
--- `1`-query guessing strictly exceeds `1 / 2 ^ 4` in `wordNIZKPokGame` on `bertrandPrime 4`.
+private def p11 : primeFields.Desc := ⟨11, by norm_num⟩
+
+-- `1`-query guessing strictly exceeds `1 / 2 ^ 4` in `wordNIZKPokGame` (on `bertrandPrime 4` and as
+-- an explicit PPT `1`-query refutation on `p11`).
 example :
     (1 / 2 ^ 4 : ℝ≥0) <
       Game.succProbability
@@ -213,7 +216,34 @@ example :
   exact hlt.trans_le
     (primeFields.two_sub_sq_inv_pow_le_succProbability_wordNIZKPokGame_oneQuery bertrandPrime id 4)
 
--- Any `0`-query `Game.SuccWithin` claim strictly below `1 / 2 ^ 4` is refuted.
+example :
+    ¬ Game.SuccWithin
+        (fun (prover : ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool)) k =>
+          primeFields.wordNIZKPokGame k p11 4 (prover k))
+        (fun _ (_ : Unit) A =>
+          IsOraclePPT (encProd encBits encBits) A ∧ ∀ pk, (A 4 pk).IsQueryBounded 1)
+        (fun _ _ => 1 / 2 ^ 4) := by
+  refine Game.SuccWithin.not_of_lt 4 ()
+    (primeFields.schnorrNIZKOneQueryGuessProver (fun _ => p11) (fun _ => 4))
+    ⟨primeFields.isOraclePPT_schnorrNIZKOneQueryGuessProver (by fun_prop) (by fun_prop),
+      fun pk => primeFields.isQueryBounded_schnorrNIZKOneQueryGuessProver (fun _ => p11)
+        (fun _ => 4) 4 pk⟩ ?_
+  have hlt : (1 / 2 ^ 4 : ℝ≥0) < 2 / 2 ^ 4 - (1 / 2 ^ 4 : ℝ≥0) ^ 2 := by
+    rw [← NNReal.coe_lt_coe]
+    have hnn : ((2 / 2 ^ 4 - (1 / 2 ^ 4 : ℝ≥0) ^ 2 : ℝ≥0) : ℝ) =
+        2 / 2 ^ 4 - (1 / 2 ^ 4 : ℝ) ^ 2 := by
+      rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+      push_cast
+      rfl
+    rw [hnn]
+    push_cast
+    norm_num
+  exact hlt.trans_le
+    (primeFields.two_sub_sq_inv_pow_le_succProbability_wordNIZKPokGame_oneQuery
+      (fun _ => p11) (fun _ => 4) 4)
+
+-- Any `0`-query `Game.SuccWithin` claim strictly below `1 / 2 ^ 4` is refuted (query-bounded on
+-- `bertrandPrime` and both PPT and `0`-query bounded on `p11`).
 example :
     ¬ Game.SuccWithin
         (fun (prover : ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool)) k =>
@@ -221,6 +251,18 @@ example :
         (fun _ (_ : Unit) A => ∀ pk, (A 4 pk).IsQueryBounded 0) (fun _ _ => 1 / 2 ^ 5) :=
   primeFields.not_succWithin_wordNIZKPokGame_lt_inv_pow bertrandPrime id 4 ()
     (fun pk => primeFields.isQueryBounded_schnorrNIZKZeroGuessProver bertrandPrime 4 pk)
+    (by norm_num)
+
+example :
+    ¬ Game.SuccWithin
+        (fun (prover : ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool)) k =>
+          primeFields.wordNIZKPokGame k p11 4 (prover k))
+        (fun _ (_ : Unit) A =>
+          IsOraclePPT (encProd encBits encBits) A ∧ ∀ pk, (A 4 pk).IsQueryBounded 0)
+        (fun _ _ => 1 / 2 ^ 5) :=
+  primeFields.not_succWithin_wordNIZKPokGame_lt_inv_pow (fun _ => p11) (fun _ => 4) 4 ()
+    ⟨primeFields.isOraclePPT_schnorrNIZKZeroGuessProver (by fun_prop),
+      fun pk => primeFields.isQueryBounded_schnorrNIZKZeroGuessProver (fun _ => p11) 4 pk⟩
     (by norm_num)
 
 -- Zero-width exact probability-`1` break and adaptive `Game.SuccWithin` refutations on `d23`.
@@ -240,20 +282,26 @@ example :
     ¬ Game.SuccWithin
         (fun (prover : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) k =>
           schnorrDecodableGroups.schnorrNativeNIZKRealExtGameOn k d23 3 (prover k))
-        (fun _ (_ : Unit) A => IsOraclePPT (encProd encBits encBits) A)
+        (fun _ (_ : Unit) A =>
+          IsOraclePPT (encProd encBits encBits) A ∧ ∀ pk, (A 0 pk).IsQueryBounded 0)
         (fun _ _ => 1 / 2 ^ 4) ∧
       ¬ Game.SuccWithin
         (fun (prover : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) k =>
           schnorrDecodableGroups.schnorrNativeNIZKRealExtGame k d23 3 (prover k))
-        (fun _ (_ : Unit) A => IsOraclePPT (encProd encBits encBits) A)
+        (fun _ (_ : Unit) A =>
+          IsOraclePPT (encProd encBits encBits) A ∧ ∀ pk, (A 0 pk).IsQueryBounded 0)
         (fun _ _ => 1 / 2 ^ 4) :=
   ⟨schnorrDecodableGroups.not_succWithin_schnorrNativeNIZKRealExtGameOn_lt_inv_pow
       (fun _ => d23) (fun _ => 3) 0 ()
-      (schnorrDecodableGroups.isOraclePPT_schnorrNIZKZeroGuessExtOnProver (by fun_prop))
+      ⟨schnorrDecodableGroups.isOraclePPT_schnorrNIZKZeroGuessExtOnProver (by fun_prop),
+        fun pk => schnorrDecodableGroups.isQueryBounded_schnorrNIZKZeroGuessExtOnProver
+          (fun _ => d23) 0 pk⟩
       (by norm_num),
     schnorrDecodableGroups.not_succWithin_schnorrNativeNIZKRealExtGame_lt_inv_pow
       (fun _ => d23) (fun _ => 3) 0 ()
-      (schnorrDecodableGroups.isOraclePPT_schnorrNIZKZeroGuessExtProver (by fun_prop))
+      ⟨schnorrDecodableGroups.isOraclePPT_schnorrNIZKZeroGuessExtProver (by fun_prop),
+        fun pk => schnorrDecodableGroups.isQueryBounded_schnorrNIZKZeroGuessExtProver
+          (fun _ => d23) 0 pk⟩
       (by norm_num)⟩
 
 -- Finite-control `WithinDiscreteLogControl` asymptotic recovery for both PoK and adaptive SIM-EXT.
