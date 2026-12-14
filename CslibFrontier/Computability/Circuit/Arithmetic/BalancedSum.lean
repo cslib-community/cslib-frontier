@@ -15,8 +15,8 @@ public import CslibFrontier.Computability.Circuit.Balanced
 
 `Cslib.Circuits.Arithmetic.sumCircuit cs` adds the outputs of a list `cs` of single-output
 arithmetic circuits on shared inputs. The additions are arranged along a balanced binary tree
-(`Cslib.Circuits.Circuit.balanced`), so a sum of `k` circuits costs `k - 1` addition gates and
-`⌈log₂ k⌉` levels; the empty sum is the constant `0`.
+(`Cslib.Circuits.Circuit.balanced`), so a nonempty sum of `k` circuits has their gates and
+`k - 1` addition gates (`size_sumCircuit`); the empty sum is the constant `0`.
 
 ## Main definitions
 

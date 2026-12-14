@@ -158,7 +158,8 @@ private theorem expandedNumbering_old_val {V : Type} (a : Numbering V) (k : ℕ)
   | 0 => rfl
   | k + 1 => exact expandedNumbering_old_val (a.sum (fin 8)) k (.inl v)
 
-private theorem installNumbering_old_val [DecidableEq V] (g : SlotGraph V) (a : Numbering V)
+/-- A vertex keeps its numerical label when a patch is installed. -/
+theorem installNumbering_old_val [DecidableEq V] (g : SlotGraph V) (a : Numbering V)
     (op : Patch V) (v : V) :
     ((installNumbering g a op).encode ((install g op).original v)).val = (a.encode v).val := by
   cases op
@@ -217,6 +218,19 @@ theorem program_old_val {W : Type} [DecidableEq W] (g : SlotGraph W)
   root := num.encode g.root
   dest i b := num.encode (g.dest (num.decode i) b)
   enabled i b := g.enabled (num.decode i) b
+
+/-- In the numbered result of a patch program, an untouched original slot still
+points to its destination's original label. -/
+theorem program_old_dest_of_not_replaced {W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (a : Numbering W) (ops : List (Patch V)) (t : Tag W)
+    (unchanged : ∀ op ∈ ops, t ∉ (op.map loc).ports) :
+    let out := patchProgram g loc ops
+    let num := program g loc a ops
+    ((num.renumber out.graph).dest (num.encode (out.original t.1)) t.2).val =
+      (a.encode (g.dest t.1 t.2)).val := by
+  simp only [renumber, (program g loc a ops).left]
+  rw [patchProgram_dest_of_not_replaced g loc ops t unchanged]
+  exact program_old_val g loc a ops (g.dest t.1 t.2)
 
 /-- Renumbering before an XOR installation agrees with appending the eight names
 to the original numbering after installation. -/
