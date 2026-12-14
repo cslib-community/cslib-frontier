@@ -147,7 +147,7 @@ Because `p.rows = q.rows` is required, `Picture.empty α` (`0 × 0`) concatenate
 @[expose] def colConcat (p q : Picture α) (h : p.rows = q.rows) : Picture α where
   rows := p.rows
   cols := p.cols + q.cols
-  empty_iff := by have hp := p.empty_iff; have hq := q.empty_iff; omega
+  empty_iff := by grind
   entry r c :=
     if hc : c.val < p.cols then
       p.entry r ⟨c.val, hc⟩
@@ -160,73 +160,81 @@ Because `p.cols = q.cols` is required, `Picture.empty α` (`0 × 0`) concatenate
 @[expose] def rowConcat (p q : Picture α) (h : p.cols = q.cols) : Picture α where
   rows := p.rows + q.rows
   cols := p.cols
-  empty_iff := by have hp := p.empty_iff; have hq := q.empty_iff; omega
+  empty_iff := by grind
   entry r c :=
     if hr : r.val < p.rows then
       p.entry ⟨r.val, hr⟩ c
     else
       q.entry ⟨r.val - p.rows, by omega⟩ (c.cast h)
 
-@[simp] theorem single_rows (a : α) : (single a).rows = 1 := rfl
-@[simp] theorem single_cols (a : α) : (single a).cols = 1 := rfl
-@[simp] theorem single_entry (a : α) (r : Fin 1) (c : Fin 1) : (single a).entry r c = a := rfl
+@[simp, scoped grind =] theorem single_rows (a : α) : (single a).rows = 1 := rfl
+@[simp, scoped grind =] theorem single_cols (a : α) : (single a).cols = 1 := rfl
+@[simp, scoped grind =] theorem single_entry (a : α) (r : Fin 1) (c : Fin 1) :
+    (single a).entry r c = a := rfl
 @[simp] theorem isNonempty_single (a : α) : (single a).IsNonempty :=
   ⟨Nat.zero_lt_one, Nat.zero_lt_one⟩
 
-@[simp] theorem const_rows (m n : ℕ) (hdim : m = 0 ↔ n = 0) (a : α) :
+@[simp, scoped grind =] theorem const_rows (m n : ℕ) (hdim : m = 0 ↔ n = 0) (a : α) :
     (const m n hdim a).rows = m := rfl
-@[simp] theorem const_cols (m n : ℕ) (hdim : m = 0 ↔ n = 0) (a : α) :
+@[simp, scoped grind =] theorem const_cols (m n : ℕ) (hdim : m = 0 ↔ n = 0) (a : α) :
     (const m n hdim a).cols = n := rfl
-@[simp] theorem const_entry (m n : ℕ) (hdim : m = 0 ↔ n = 0) (a : α) (r : Fin m) (c : Fin n) :
-    (const m n hdim a).entry r c = a := rfl
-@[simp] theorem isNonempty_const {m n : ℕ} (hdim : m = 0 ↔ n = 0) (a : α) :
+@[simp, scoped grind =] theorem const_entry (m n : ℕ) (hdim : m = 0 ↔ n = 0) (a : α)
+    (r : Fin m) (c : Fin n) : (const m n hdim a).entry r c = a := rfl
+@[simp, scoped grind =] theorem isNonempty_const {m n : ℕ} (hdim : m = 0 ↔ n = 0) (a : α) :
     (const m n hdim a).IsNonempty ↔ 0 < m ∧ 0 < n := Iff.rfl
 
-@[simp] theorem transpose_rows (p : Picture α) : p.transpose.rows = p.cols := rfl
-@[simp] theorem transpose_cols (p : Picture α) : p.transpose.cols = p.rows := rfl
-@[simp] theorem transpose_entry (p : Picture α) (r : Fin p.cols) (c : Fin p.rows) :
+@[simp, scoped grind =] theorem transpose_rows (p : Picture α) : p.transpose.rows = p.cols := rfl
+@[simp, scoped grind =] theorem transpose_cols (p : Picture α) : p.transpose.cols = p.rows := rfl
+@[simp, scoped grind =] theorem transpose_entry (p : Picture α) (r : Fin p.cols) (c : Fin p.rows) :
     p.transpose.entry r c = p.entry c r := rfl
-@[simp] theorem transpose_transpose (p : Picture α) : p.transpose.transpose = p := rfl
-@[simp] theorem transpose_empty : (empty α).transpose = empty α :=
+@[simp, scoped grind =] theorem transpose_transpose (p : Picture α) : p.transpose.transpose = p :=
+  rfl
+@[simp, scoped grind =] theorem transpose_empty : (empty α).transpose = empty α :=
   Picture.ext rfl rfl fun r => Fin.elim0 r
-@[simp] theorem isNonempty_transpose (p : Picture α) : p.transpose.IsNonempty ↔ p.IsNonempty :=
-  and_comm
-@[simp] theorem map_transpose (f : α → Γ) (p : Picture α) :
+@[simp, scoped grind =] theorem isNonempty_transpose (p : Picture α) :
+    p.transpose.IsNonempty ↔ p.IsNonempty := and_comm
+@[simp, scoped grind =] theorem map_transpose (f : α → Γ) (p : Picture α) :
     (p.map f).transpose = p.transpose.map f := rfl
 
-@[simp] theorem reverseRows_rows (p : Picture α) : p.reverseRows.rows = p.rows := rfl
-@[simp] theorem reverseRows_cols (p : Picture α) : p.reverseRows.cols = p.cols := rfl
-@[simp] theorem reverseRows_entry (p : Picture α) (r : Fin p.rows) (c : Fin p.cols) :
-    p.reverseRows.entry r c = p.entry r.rev c := rfl
-@[simp] theorem reverseRows_reverseRows (p : Picture α) : p.reverseRows.reverseRows = p :=
+@[simp, scoped grind =] theorem reverseRows_rows (p : Picture α) : p.reverseRows.rows = p.rows :=
+  rfl
+@[simp, scoped grind =] theorem reverseRows_cols (p : Picture α) : p.reverseRows.cols = p.cols :=
+  rfl
+@[simp, scoped grind =] theorem reverseRows_entry (p : Picture α) (r : Fin p.rows)
+    (c : Fin p.cols) : p.reverseRows.entry r c = p.entry r.rev c := rfl
+@[simp, scoped grind =] theorem reverseRows_reverseRows (p : Picture α) :
+    p.reverseRows.reverseRows = p :=
   Picture.ext rfl rfl fun r c => by
     change p.entry r.rev.rev c = p.entry r c
     rw [Fin.rev_rev]
-@[simp] theorem reverseRows_empty : (empty α).reverseRows = empty α :=
+@[simp, scoped grind =] theorem reverseRows_empty : (empty α).reverseRows = empty α :=
   Picture.ext rfl rfl fun r => Fin.elim0 r
-@[simp] theorem isNonempty_reverseRows (p : Picture α) :
+@[simp, scoped grind =] theorem isNonempty_reverseRows (p : Picture α) :
     p.reverseRows.IsNonempty ↔ p.IsNonempty := Iff.rfl
-@[simp] theorem map_reverseRows (f : α → Γ) (p : Picture α) :
+@[simp, scoped grind =] theorem map_reverseRows (f : α → Γ) (p : Picture α) :
     (p.map f).reverseRows = p.reverseRows.map f := rfl
 
-@[simp] theorem reverseCols_rows (p : Picture α) : p.reverseCols.rows = p.rows := rfl
-@[simp] theorem reverseCols_cols (p : Picture α) : p.reverseCols.cols = p.cols := rfl
-@[simp] theorem reverseCols_entry (p : Picture α) (r : Fin p.rows) (c : Fin p.cols) :
-    p.reverseCols.entry r c = p.entry r c.rev := rfl
-@[simp] theorem reverseCols_reverseCols (p : Picture α) : p.reverseCols.reverseCols = p :=
+@[simp, scoped grind =] theorem reverseCols_rows (p : Picture α) : p.reverseCols.rows = p.rows :=
+  rfl
+@[simp, scoped grind =] theorem reverseCols_cols (p : Picture α) : p.reverseCols.cols = p.cols :=
+  rfl
+@[simp, scoped grind =] theorem reverseCols_entry (p : Picture α) (r : Fin p.rows)
+    (c : Fin p.cols) : p.reverseCols.entry r c = p.entry r c.rev := rfl
+@[simp, scoped grind =] theorem reverseCols_reverseCols (p : Picture α) :
+    p.reverseCols.reverseCols = p :=
   Picture.ext rfl rfl fun r c => by
     change p.entry r c.rev.rev = p.entry r c
     rw [Fin.rev_rev]
-@[simp] theorem isNonempty_reverseCols (p : Picture α) :
+@[simp, scoped grind =] theorem isNonempty_reverseCols (p : Picture α) :
     p.reverseCols.IsNonempty ↔ p.IsNonempty := Iff.rfl
-@[simp] theorem map_reverseCols (f : α → Γ) (p : Picture α) :
+@[simp, scoped grind =] theorem map_reverseCols (f : α → Γ) (p : Picture α) :
     (p.map f).reverseCols = p.reverseCols.map f := rfl
 
-@[simp] theorem rotate90_rows (p : Picture α) : p.rotate90.rows = p.cols := rfl
-@[simp] theorem rotate90_cols (p : Picture α) : p.rotate90.cols = p.rows := rfl
-@[simp] theorem isNonempty_rotate90 (p : Picture α) : p.rotate90.IsNonempty ↔ p.IsNonempty :=
-  and_comm
-@[simp] theorem map_rotate90 (f : α → Γ) (p : Picture α) :
+@[simp, scoped grind =] theorem rotate90_rows (p : Picture α) : p.rotate90.rows = p.cols := rfl
+@[simp, scoped grind =] theorem rotate90_cols (p : Picture α) : p.rotate90.cols = p.rows := rfl
+@[simp, scoped grind =] theorem isNonempty_rotate90 (p : Picture α) :
+    p.rotate90.IsNonempty ↔ p.IsNonempty := and_comm
+@[simp, scoped grind =] theorem map_rotate90 (f : α → Γ) (p : Picture α) :
     (p.map f).rotate90 = p.rotate90.map f := rfl
 
 /-- Four clockwise quarter turns return the original picture. -/
@@ -235,14 +243,38 @@ theorem rotate90_four (p : Picture α) : p.rotate90.rotate90.rotate90.rotate90 =
     change p.entry r.rev.rev c.rev.rev = p.entry r c
     rw [Fin.rev_rev, Fin.rev_rev]
 
-@[simp] theorem colConcat_rows (p q : Picture α) (h : p.rows = q.rows) :
+@[simp, scoped grind =] theorem colConcat_rows (p q : Picture α) (h : p.rows = q.rows) :
     (p.colConcat q h).rows = p.rows := rfl
-@[simp] theorem colConcat_cols (p q : Picture α) (h : p.rows = q.rows) :
+@[simp, scoped grind =] theorem colConcat_cols (p q : Picture α) (h : p.rows = q.rows) :
     (p.colConcat q h).cols = p.cols + q.cols := rfl
-@[simp] theorem rowConcat_rows (p q : Picture α) (h : p.cols = q.cols) :
+@[simp, scoped grind =] theorem rowConcat_rows (p q : Picture α) (h : p.cols = q.cols) :
     (p.rowConcat q h).rows = p.rows + q.rows := rfl
-@[simp] theorem rowConcat_cols (p q : Picture α) (h : p.cols = q.cols) :
+@[simp, scoped grind =] theorem rowConcat_cols (p q : Picture α) (h : p.cols = q.cols) :
     (p.rowConcat q h).cols = p.cols := rfl
+
+/-- Entry of `p.colConcat q h` in the left half (`c < p.cols`). -/
+@[scoped grind =] theorem colConcat_entry_left (p q : Picture α) (h : p.rows = q.rows)
+    (r : Fin (p.colConcat q h).rows) (c : Fin (p.colConcat q h).cols) (hc : c.val < p.cols) :
+    (p.colConcat q h).entry r c = p.entry r ⟨c.val, hc⟩ := by
+  simp [colConcat, hc]
+
+/-- Entry of `p.colConcat q h` in the right half (`p.cols ≤ c`). -/
+@[scoped grind =] theorem colConcat_entry_right (p q : Picture α) (h : p.rows = q.rows)
+    (r : Fin (p.colConcat q h).rows) (c : Fin (p.colConcat q h).cols) (hc : p.cols ≤ c.val) :
+    (p.colConcat q h).entry r c = q.entry (r.cast h) ⟨c.val - p.cols, by grind⟩ := by
+  simp [colConcat, Nat.not_lt.2 hc]
+
+/-- Entry of `p.rowConcat q h` in the top half (`r < p.rows`). -/
+@[scoped grind =] theorem rowConcat_entry_top (p q : Picture α) (h : p.cols = q.cols)
+    (r : Fin (p.rowConcat q h).rows) (c : Fin (p.rowConcat q h).cols) (hr : r.val < p.rows) :
+    (p.rowConcat q h).entry r c = p.entry ⟨r.val, hr⟩ c := by
+  simp [rowConcat, hr]
+
+/-- Entry of `p.rowConcat q h` in the bottom half (`p.rows ≤ r`). -/
+@[scoped grind =] theorem rowConcat_entry_bottom (p q : Picture α) (h : p.cols = q.cols)
+    (r : Fin (p.rowConcat q h).rows) (c : Fin (p.rowConcat q h).cols) (hr : p.rows ≤ r.val) :
+    (p.rowConcat q h).entry r c = q.entry ⟨r.val - p.rows, by grind⟩ (c.cast h) := by
+  simp [rowConcat, Nat.not_lt.2 hr]
 
 theorem colConcat_congr {p₁ p₂ q₁ q₂ : Picture α} {h₁ : p₁.rows = q₁.rows}
     {h₂ : p₂.rows = q₂.rows} (hp : p₁ = p₂) (hq : q₁ = q₂) :
@@ -257,73 +289,53 @@ theorem rowConcat_congr {p₁ p₂ q₁ q₂ : Picture α} {h₁ : p₁.cols = q
 theorem map_colConcat (f : α → Γ) (p q : Picture α) (h : p.rows = q.rows) :
     (p.colConcat q h).map f = (p.map f).colConcat (q.map f) h := by
   refine ext_nat rfl rfl fun r c hr hc => ?_
-  by_cases hlt : c < p.cols <;> simp [map, colConcat, hlt]
+  by_cases hlt : c < p.cols <;> grind [Fin.val_cast]
 
 theorem map_rowConcat (f : α → Γ) (p q : Picture α) (h : p.cols = q.cols) :
     (p.rowConcat q h).map f = (p.map f).rowConcat (q.map f) h := by
   refine ext_nat rfl rfl fun r c hr hc => ?_
-  by_cases hlt : r < p.rows <;> simp [map, rowConcat, hlt]
+  by_cases hlt : r < p.rows <;> grind [Fin.val_cast]
 
-@[simp] theorem isNonempty_colConcat_iff {p q : Picture α} (h : p.rows = q.rows) :
+@[simp, scoped grind =] theorem isNonempty_colConcat_iff {p q : Picture α} (h : p.rows = q.rows) :
     (p.colConcat q h).IsNonempty ↔ p.IsNonempty := by
-  have hp := p.empty_iff
-  have hq := q.empty_iff
-  simp only [IsNonempty, colConcat_rows, colConcat_cols]
-  omega
+  grind
 
-@[simp] theorem isNonempty_rowConcat_iff {p q : Picture α} (h : p.cols = q.cols) :
+@[simp, scoped grind =] theorem isNonempty_rowConcat_iff {p q : Picture α} (h : p.cols = q.cols) :
     (p.rowConcat q h).IsNonempty ↔ p.IsNonempty := by
-  have hp := p.empty_iff
-  have hq := q.empty_iff
-  simp only [IsNonempty, rowConcat_rows, rowConcat_cols]
-  omega
+  grind
 
 theorem colConcat_transpose (p q : Picture α) (h : p.rows = q.rows) :
     (p.colConcat q h).transpose = p.transpose.rowConcat q.transpose h := by
   refine ext_nat rfl rfl fun r c hr hc => ?_
-  by_cases hlt : r < p.cols <;> simp [transpose, colConcat, rowConcat, hlt]
+  by_cases hlt : r < p.cols <;> grind [Fin.val_cast]
 
 theorem rowConcat_transpose (p q : Picture α) (h : p.cols = q.cols) :
     (p.rowConcat q h).transpose = p.transpose.colConcat q.transpose h := by
   refine ext_nat rfl rfl fun r c hr hc => ?_
-  by_cases hlt : c < p.rows <;> simp [transpose, colConcat, rowConcat, hlt]
+  by_cases hlt : c < p.rows <;> grind [Fin.val_cast]
 
 /-- Equal column concatenations of equal-width left halves have equal left and right halves. -/
 theorem colConcat_inj_of_cols_eq {p₁ q₁ p₂ q₂ : Picture α}
     (h₁ : p₁.rows = q₁.rows) (h₂ : p₂.rows = q₂.rows)
     (hc : p₁.cols = p₂.cols) (heq : p₁.colConcat q₁ h₁ = p₂.colConcat q₂ h₂) :
     p₁ = p₂ ∧ q₁ = q₂ := by
-  cases p₁ with | mk r₁ c₁ he₁ f₁ =>
-  cases p₂ with | mk r₂ c₂ he₂ f₂ =>
-  cases q₁ with | mk r₁' c₁' he₁' g₁ =>
-  cases q₂ with | mk r₂' c₂' he₂' g₂ =>
-  have hr : r₁ = r₂ := by simpa only [colConcat_rows] using congrArg Picture.rows heq
-  have hctot : c₁ + c₁' = c₂ + c₂' := by simpa only [colConcat_cols] using congrArg Picture.cols heq
-  dsimp only at hc h₁ h₂
-  subst hr; subst hc
-  have hqc : c₁' = c₂' := by omega
-  subst h₁; subst h₂; subst hqc
+  have hr : p₁.rows = p₂.rows := by simpa only [colConcat_rows] using congrArg Picture.rows heq
+  have hqc : q₁.cols = q₂.cols := by
+    have := congrArg Picture.cols heq; simp only [colConcat_cols] at this; omega
   constructor
-  · refine ext_nat rfl rfl fun r c hr' hc' => ?_
-    dsimp only at hr' hc'
-    have h := entry_eq_of_eq heq ⟨r, hr'⟩ ⟨c, by dsimp only [colConcat]; omega⟩
-    simpa [colConcat, hc'] using h
-  · refine ext_nat rfl rfl fun r c hr' hc' => ?_
-    dsimp only at hr' hc'
-    have h := entry_eq_of_eq heq ⟨r, hr'⟩ ⟨c₁ + c, by dsimp only [colConcat]; omega⟩
-    have hnlt : ¬ (c₁ + c < c₁) := by omega
-    simpa [colConcat, hnlt] using h
+  · refine ext_nat hr hc fun r c hr' hc' => ?_
+    have h := entry_eq_of_eq heq ⟨r, hr'⟩ ⟨c, by simp only [colConcat_cols]; omega⟩
+    grind [Fin.val_cast]
+  · refine ext_nat (by grind) hqc fun r c hr' hc' => ?_
+    have h := entry_eq_of_eq heq ⟨r, by grind⟩ ⟨p₁.cols + c, by simp only [colConcat_cols]; omega⟩
+    rw [colConcat_entry_right _ _ _ _ _ (Nat.le_add_right _ _),
+      colConcat_entry_right _ _ _ _ _ (by simp only [Fin.val_cast]; omega)] at h
+    convert h using 1 <;>
+      exact congrArg₂ _ (Fin.ext rfl) (Fin.ext (by simp [Fin.cast, hc]))
 
 /-! ### Tile symmetries and bordered-window lemmas -/
 
 namespace Tile
-
-/-- Two tiles with equal entries at all four corners are equal. -/
-theorem ext {t₁ t₂ : Tile Γ}
-    (htl : t₁.topLeft = t₂.topLeft) (htr : t₁.topRight = t₂.topRight)
-    (hbl : t₁.bottomLeft = t₂.bottomLeft) (hbr : t₁.bottomRight = t₂.bottomRight) :
-    t₁ = t₂ := by
-  cases t₁; cases t₂; simp only [mk.injEq]; exact ⟨htl, htr, hbl, hbr⟩
 
 /-- Transpose a `2 × 2` tile across its main diagonal. -/
 @[expose] def transpose (t : Tile Γ) : Tile Γ where
@@ -339,79 +351,63 @@ theorem ext {t₁ t₂ : Tile Γ}
   bottomLeft := t.topLeft
   bottomRight := t.topRight
 
-@[simp] theorem transpose_transpose (t : Tile Γ) : t.transpose.transpose = t := rfl
-@[simp] theorem reverseRows_reverseRows (t : Tile Γ) : t.reverseRows.reverseRows = t := rfl
-
 end Tile
 
-/-- Interior value of `p.bordered` given bounds `0 < r ≤ p.rows` and `0 < c ≤ p.cols`. -/
-theorem bordered_of_mem (p : Picture α) {r : Fin (p.rows + 2)} {c : Fin (p.cols + 2)}
-    (hr1 : 0 < r.val) (hr2 : r.val ≤ p.rows) (hc1 : 0 < c.val) (hc2 : c.val ≤ p.cols) :
-    p.bordered r c = some (p.entry ⟨r.val - 1, by omega⟩ ⟨c.val - 1, by omega⟩) :=
-  bordered_eq_some_iff.2 ⟨⟨hr1, hr2⟩, ⟨hc1, hc2⟩, rfl⟩
+/-- Top-left entry of `t.transpose`. -/
+@[simp, scoped grind =] theorem Tile.transpose_topLeft (t : Tile Γ) :
+    t.transpose.topLeft = t.topLeft := rfl
+/-- Top-right entry of `t.transpose`. -/
+@[simp, scoped grind =] theorem Tile.transpose_topRight (t : Tile Γ) :
+    t.transpose.topRight = t.bottomLeft := rfl
+/-- Bottom-left entry of `t.transpose`. -/
+@[simp, scoped grind =] theorem Tile.transpose_bottomLeft (t : Tile Γ) :
+    t.transpose.bottomLeft = t.topRight := rfl
+/-- Bottom-right entry of `t.transpose`. -/
+@[simp, scoped grind =] theorem Tile.transpose_bottomRight (t : Tile Γ) :
+    t.transpose.bottomRight = t.bottomRight := rfl
 
-@[simp] theorem bordered_transpose (p : Picture α)
+/-- Top-left entry of `t.reverseRows`. -/
+@[simp, scoped grind =] theorem Tile.reverseRows_topLeft (t : Tile Γ) :
+    t.reverseRows.topLeft = t.bottomLeft := rfl
+/-- Top-right entry of `t.reverseRows`. -/
+@[simp, scoped grind =] theorem Tile.reverseRows_topRight (t : Tile Γ) :
+    t.reverseRows.topRight = t.bottomRight := rfl
+/-- Bottom-left entry of `t.reverseRows`. -/
+@[simp, scoped grind =] theorem Tile.reverseRows_bottomLeft (t : Tile Γ) :
+    t.reverseRows.bottomLeft = t.topLeft := rfl
+/-- Bottom-right entry of `t.reverseRows`. -/
+@[simp, scoped grind =] theorem Tile.reverseRows_bottomRight (t : Tile Γ) :
+    t.reverseRows.bottomRight = t.topRight := rfl
+
+@[simp, scoped grind =] theorem Tile.transpose_transpose (t : Tile Γ) :
+    t.transpose.transpose = t := rfl
+@[simp, scoped grind =] theorem Tile.reverseRows_reverseRows (t : Tile Γ) :
+    t.reverseRows.reverseRows = t := rfl
+
+@[simp, scoped grind =] theorem bordered_transpose (p : Picture α)
     (r : Fin (p.cols + 2)) (c : Fin (p.rows + 2)) :
     p.transpose.bordered r c = p.bordered c r := by
-  unfold bordered
-  by_cases h1 : 0 < r.val <;> by_cases h2 : r.val ≤ p.cols <;>
-    by_cases h3 : 0 < c.val <;> by_cases h4 : c.val ≤ p.rows <;>
-    simp [transpose, h1, h2, h3, h4]
+  by_cases h : 0 < r.val ∧ r.val ≤ p.cols ∧ 0 < c.val ∧ c.val ≤ p.rows <;> grind
 
-theorem bordered_reverseRows (p : Picture α)
+@[scoped grind =] theorem bordered_reverseRows (p : Picture α)
     (r : Fin (p.rows + 2)) (c : Fin (p.cols + 2)) :
     p.reverseRows.bordered r c = p.bordered r.rev c := by
-  have hrlt := r.isLt
-  have hrv : r.rev.val = p.rows + 1 - r.val := by simp only [Fin.val_rev]; omega
-  by_cases hr : 0 < r.val ∧ r.val ≤ p.rows
-  · have hr' : 0 < r.rev.val ∧ r.rev.val ≤ p.rows := by omega
-    by_cases hc : 0 < c.val ∧ c.val ≤ p.cols
-    · rw [bordered_of_mem p.reverseRows hr.1 hr.2 hc.1 hc.2,
-        bordered_of_mem p hr'.1 hr'.2 hc.1 hc.2]
-      simp only [reverseRows, Option.some.injEq]
-      congr 1; ext; simp only [Fin.val_rev]; omega
-    · exact (bordered_eq_none_iff (p := p.reverseRows) |>.2 (fun h => hc ⟨h.2.2.1, h.2.2.2⟩)).trans
-        (bordered_eq_none_iff (p := p) |>.2 (fun h => hc ⟨h.2.2.1, h.2.2.2⟩)).symm
-  · have hr' : ¬ (0 < r.rev.val ∧ r.rev.val ≤ p.rows) := by omega
-    exact (bordered_eq_none_iff (p := p.reverseRows) |>.2 (fun h => hr ⟨h.1, h.2.1⟩)).trans
-      (bordered_eq_none_iff (p := p) |>.2 (fun h => hr' ⟨h.1, h.2.1⟩)).symm
+  by_cases h : 0 < r.val ∧ r.val ≤ p.rows ∧ 0 < c.val ∧ c.val ≤ p.cols <;> grind
 
-theorem bordered_colConcat_left (p q : Picture α) (h : p.rows = q.rows)
+@[scoped grind =] theorem bordered_colConcat_left (p q : Picture α) (h : p.rows = q.rows)
     (r : Fin (p.rows + 2)) {c : Fin (p.cols + 2)} (hc_le : c.val ≤ p.cols) :
     (p.colConcat q h).bordered r ⟨c.val, by simp only [colConcat_cols]; omega⟩ =
       p.bordered r c := by
-  by_cases hmem : 0 < r.val ∧ r.val ≤ p.rows ∧ 0 < c.val
-  · rcases hmem with ⟨hr1, hr2, hc1⟩
-    rw [bordered_of_mem (p.colConcat q h) hr1 hr2 hc1 (by simp only [colConcat_cols]; omega),
-      bordered_of_mem p hr1 hr2 hc1 hc_le]
-    simp [colConcat, show c.val - 1 < p.cols by omega]
-  · exact (bordered_eq_none_iff (p := p.colConcat q h) |>.2
-        (fun hh => hmem ⟨hh.1, hh.2.1, hh.2.2.1⟩)).trans
-      (bordered_eq_none_iff (p := p) |>.2 (fun hh => hmem ⟨hh.1, hh.2.1, hh.2.2.1⟩)).symm
+  by_cases hmem : 0 < r.val ∧ r.val ≤ p.rows ∧ 0 < c.val <;> grind
 
-theorem bordered_colConcat_right (p q : Picture α) (h : p.rows = q.rows)
+@[scoped grind =] theorem bordered_colConcat_right (p q : Picture α) (h : p.rows = q.rows)
     (r : Fin (p.rows + 2)) {c : Fin (q.cols + 2)} (hc_pos : 0 < c.val) :
     (p.colConcat q h).bordered r ⟨p.cols + c.val, by
       have := c.isLt
       simp only [colConcat_cols]
       omega⟩ =
       q.bordered (r.cast (by omega)) c := by
-  by_cases hmem : 0 < r.val ∧ r.val ≤ p.rows ∧ c.val ≤ q.cols
-  · rcases hmem with ⟨hr1, hr2, hc2⟩
-    have hc' : p.cols + c.val ≤ (p.colConcat q h).cols := by
-      simp only [colConcat_cols]
-      omega
-    rw [bordered_of_mem (p.colConcat q h) hr1 hr2 (by dsimp only; omega) hc',
-      bordered_of_mem q (by simpa using hr1) (by simpa [h] using hr2) hc_pos hc2]
-    have hnlt : ¬ (p.cols + c.val - 1 < p.cols) := by omega
-    simp only [colConcat, hnlt, ↓reduceDIte, Option.some.injEq]
-    congr 1
-    exact Fin.ext (by dsimp only; omega)
-  · exact (bordered_eq_none_iff (p := p.colConcat q h) |>.2 (fun hh => by
-        dsimp only [colConcat] at hh
-        exact hmem ⟨hh.1, hh.2.1, by omega⟩)).trans
-      (bordered_eq_none_iff (p := q) |>.2 (fun hh =>
-        hmem ⟨hh.1, by simpa [h] using hh.2.1, hh.2.2.2⟩)).symm
+  by_cases hmem : 0 < r.val ∧ r.val ≤ p.rows ∧ c.val ≤ q.cols <;> grind [Fin.val_cast]
 
 @[simp] theorem window_transpose (p : Picture α)
     (r : Fin (p.cols + 1)) (c : Fin (p.rows + 1)) :
@@ -422,95 +418,48 @@ theorem window_reverseRows (p : Picture α)
     (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)) :
     p.reverseRows.window r c = (p.window r.rev c).reverseRows := by
   have hrlt := r.isLt
-  have hrev1 : (⟨r.val, by omega⟩ : Fin (p.rows + 2)).rev = ⟨r.rev.val + 1, by omega⟩ := by
-    ext; simp only [Fin.val_rev]; omega
-  have hrev2 : (⟨r.val + 1, by omega⟩ : Fin (p.rows + 2)).rev = ⟨r.rev.val, by omega⟩ := by
-    ext; simp only [Fin.val_rev]; omega
-  simp [window, Tile.reverseRows, bordered_reverseRows, hrev1, hrev2]
+  have h1 : (⟨r.val, by omega⟩ : Fin (p.rows + 2)).rev = ⟨r.rev.val + 1, by omega⟩ :=
+    Fin.ext (by simp only [Fin.val_rev]; omega)
+  have h2 : (⟨r.val + 1, by omega⟩ : Fin (p.rows + 2)).rev = ⟨r.rev.val, by omega⟩ :=
+    Fin.ext (by simp only [Fin.val_rev]; omega)
+  simp [window, Tile.reverseRows, bordered_reverseRows, h1, h2]
 
 theorem window_colConcat_left (p q : Picture α) (h : p.rows = q.rows)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + 1)} (hc : c.val < p.cols) :
     (p.colConcat q h).window r ⟨c.val, by simp only [colConcat_cols]; omega⟩ = p.window r c := by
-  simp only [window]
-  congr 1
-  · exact bordered_colConcat_left p q h ⟨r.val, by omega⟩ (c := ⟨c.val, by omega⟩) (by dsimp; omega)
-  · exact bordered_colConcat_left p q h ⟨r.val, by omega⟩
-      (c := ⟨c.val + 1, by omega⟩) (by dsimp; omega)
-  · exact bordered_colConcat_left p q h ⟨r.val + 1, by omega⟩
-      (c := ⟨c.val, by omega⟩) (by dsimp; omega)
-  · exact bordered_colConcat_left p q h ⟨r.val + 1, by omega⟩
-      (c := ⟨c.val + 1, by omega⟩) (by dsimp; omega)
+  ext1 <;> grind
 
 theorem window_colConcat_right (p q : Picture α) (h : p.rows = q.rows)
     (r : Fin (p.rows + 1)) {c : Fin (q.cols + 1)} (hc : 0 < c.val) :
     (p.colConcat q h).window r ⟨p.cols + c.val, by
       have := c.isLt; simp only [colConcat_cols]; omega⟩ =
       q.window (r.cast (by omega)) c := by
-  have h1 : p.cols + c.val + 1 = p.cols + (c.val + 1) := by omega
-  have hrlt := r.isLt
-  refine Tile.ext ?_ ?_ ?_ ?_
-  · exact (bordered_colConcat_right p q h ⟨r.val, by omega⟩ (c := ⟨c.val, by omega⟩) hc).trans
-      (congrArg (fun x => q.bordered x ⟨c.val, by omega⟩) (Fin.ext rfl))
-  · exact ((congrArg (fun j => (p.colConcat q h).bordered
-          ⟨r.val, by simp only [colConcat_rows]; omega⟩ j)
-        (Fin.ext h1)).trans
-      (bordered_colConcat_right p q h ⟨r.val, by omega⟩
-        (c := ⟨c.val + 1, by omega⟩) (by dsimp; omega))).trans
-      (congrArg (fun x => q.bordered x ⟨c.val + 1, by omega⟩) (Fin.ext rfl))
-  · exact (bordered_colConcat_right p q h ⟨r.val + 1, by omega⟩
-        (c := ⟨c.val, by omega⟩) hc).trans
-      (congrArg (fun x => q.bordered x ⟨c.val, by omega⟩) (Fin.ext rfl))
-  · exact ((congrArg (fun j => (p.colConcat q h).bordered
-          ⟨r.val + 1, by simp only [colConcat_rows]; omega⟩ j)
-        (Fin.ext h1)).trans
-      (bordered_colConcat_right p q h ⟨r.val + 1, by omega⟩
-        (c := ⟨c.val + 1, by omega⟩) (by dsimp; omega))).trans
-      (congrArg (fun x => q.bordered x ⟨c.val + 1, by omega⟩) (Fin.ext rfl))
+  ext1 <;> grind [Fin.val_cast]
 
-theorem window_colConcat_seam (p q : Picture α) (h : p.rows = q.rows) (r : Fin (p.rows + 1)) :
+theorem window_colConcat_seam (p q : Picture α) (h : p.rows = q.rows)
+    (r : Fin (p.rows + 1)) :
     (p.colConcat q h).window r ⟨p.cols, by simp only [colConcat_cols]; omega⟩ =
       ⟨(p.window r ⟨p.cols, by omega⟩).topLeft,
        (q.window (r.cast (by omega)) ⟨0, by omega⟩).topRight,
        (p.window r ⟨p.cols, by omega⟩).bottomLeft,
        (q.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight⟩ := by
-  refine Tile.ext ?_ ?_ ?_ ?_
-  · exact bordered_colConcat_left p q h ⟨r.val, by omega⟩ (c := ⟨p.cols, by omega⟩) le_rfl
-  · exact bordered_colConcat_right p q h ⟨r.val, by omega⟩ (c := ⟨1, by omega⟩) Nat.zero_lt_one
-  · exact bordered_colConcat_left p q h ⟨r.val + 1, by omega⟩ (c := ⟨p.cols, by omega⟩) le_rfl
-  · exact bordered_colConcat_right p q h ⟨r.val + 1, by omega⟩ (c := ⟨1, by omega⟩) Nat.zero_lt_one
+  ext1 <;> grind [Fin.val_cast]
 
 /-- Every window with `c < p.cols` has an interior entry in its right column. -/
 private theorem window_right_isSome (p : Picture α)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + 1)} (hc : c.val < p.cols) :
     (p.window r c).topRight.isSome ∨ (p.window r c).bottomRight.isSome := by
-  have hrows : 0 < p.rows := Nat.pos_of_ne_zero (mt p.empty_iff.1 (by omega))
-  have hrlt := r.isLt
   by_cases hr0 : r.val = 0
-  · right
-    have h := bordered_of_mem p (r := ⟨r.val + 1, by omega⟩) (c := ⟨c.val + 1, by omega⟩)
-      (by dsimp; omega) (by dsimp; omega) (by dsimp; omega) (by dsimp; omega)
-    simp [window, h]
-  · left
-    have h := bordered_of_mem p (r := ⟨r.val, by omega⟩) (c := ⟨c.val + 1, by omega⟩)
-      (by dsimp; omega) (by dsimp; omega) (by dsimp; omega) (by dsimp; omega)
-    simp [window, h]
+  · right; grind
+  · left; grind
 
 /-- Every window with `0 < c` has an interior entry in its left column. -/
 private theorem window_left_isSome (p : Picture α)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + 1)} (hc : 0 < c.val) :
     (p.window r c).topLeft.isSome ∨ (p.window r c).bottomLeft.isSome := by
-  have hclt := c.isLt
-  have hrows : 0 < p.rows := Nat.pos_of_ne_zero (mt p.empty_iff.1 (by omega))
-  have hrlt := r.isLt
   by_cases hr0 : r.val = 0
-  · right
-    have h := bordered_of_mem p (r := ⟨r.val + 1, by omega⟩) (c := ⟨c.val, by omega⟩)
-      (by dsimp; omega) (by dsimp; omega) hc (by dsimp; omega)
-    simp [window, h]
-  · left
-    have h := bordered_of_mem p (r := ⟨r.val, by omega⟩) (c := ⟨c.val, by omega⟩)
-      (by dsimp; omega) (by dsimp; omega) hc (by dsimp; omega)
-    simp [window, h]
+  · right; grind
+  · left; grind
 
 /-! ### Picture language operations -/
 
@@ -688,17 +637,12 @@ theorem isRecognizable_nonemptyUniv_iff : IsRecognizable (nonemptyUniv α) ↔ F
   constructor
   · rintro ⟨Γ, T, hT⟩
     have := T.finite
-    have hsurj : Function.Surjective T.proj := by
-      intro a
-      have ha : single a ∈ T.language := by rw [hT]; exact isNonempty_single a
-      obtain ⟨q, _, hq⟩ := ha
-      have hr : (q.map T.proj).rows = 1 := congrArg Picture.rows hq
-      have hc : (q.map T.proj).cols = 1 := congrArg Picture.cols hq
-      have hqr : q.rows = 1 := hr
-      have hqc : q.cols = 1 := hc
-      refine ⟨q.entry ⟨0, by omega⟩ ⟨0, by omega⟩, ?_⟩
-      simpa [single] using entry_eq_of_eq hq ⟨0, by omega⟩ ⟨0, by omega⟩
-    exact Finite.of_surjective T.proj hsurj
+    refine Finite.of_surjective T.proj fun a => ?_
+    obtain ⟨q, _, hq⟩ : single a ∈ T.language := hT.symm ▸ isNonempty_single a
+    have hr : q.rows = 1 := congrArg Picture.rows hq
+    have hc : q.cols = 1 := congrArg Picture.cols hq
+    exact ⟨q.entry ⟨0, by omega⟩ ⟨0, by omega⟩, by
+      simpa [single] using entry_eq_of_eq hq ⟨0, by grind⟩ ⟨0, by grind⟩⟩
   · intro _
     exact IsRecognizable.of_local isLocalLanguage_nonemptyUniv
 
@@ -769,18 +713,12 @@ theorem IsRecognizable.rotate90 {L : Set (Picture α)} (hL : IsRecognizable L) :
 private theorem option_map_disjoint {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ → Γ} {f₂ : γ₂ → Γ}
     (hdisj : ∀ x y, f₁ x ≠ f₂ y) {a : Option γ₁} {b : Option γ₂}
     (h : a.map f₁ = b.map f₂) : a = none ∧ b = none := by
-  cases a with
-  | none => cases b with | none => exact ⟨rfl, rfl⟩ | some _ => cases h
-  | some x =>
-    cases b with
-    | none => cases h
-    | some y => exact (hdisj x y (Option.some.inj h)).elim
+  cases a <;> cases b <;> simp_all
 
 private theorem tile_map_disjoint {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ → Γ} {f₂ : γ₂ → Γ}
     (hdisj : ∀ x y, f₁ x ≠ f₂ y) {t₁ : Tile γ₁} {t₂ : Tile γ₂}
-    (hne : t₁ ≠ Tile.allBorder) : t₁.map f₁ ≠ t₂.map f₂ := by
-  intro h
-  exact hne (Tile.ext
+    (hne : t₁ ≠ Tile.allBorder) : t₁.map f₁ ≠ t₂.map f₂ := fun h =>
+  hne (Tile.ext
     (option_map_disjoint hdisj (congrArg Tile.topLeft h)).1
     (option_map_disjoint hdisj (congrArg Tile.topRight h)).1
     (option_map_disjoint hdisj (congrArg Tile.bottomLeft h)).1
@@ -797,9 +735,7 @@ private theorem tile_map_injective {γ δ : Type*} {f : γ → δ} (hf : Functio
 private theorem tag_eq_of_option_map {γ Γ δ : Type*} (f : γ → Γ) {tag : Γ → δ} {d : δ}
     (h : ∀ a, tag (f a) = d) {x : Γ} {o : Option γ} (ho : o.map f = some x) :
     tag x = d := by
-  cases o with
-  | none => cases ho
-  | some a => cases ho; exact h a
+  cases o <;> grind
 
 private theorem tag_eq_of_option_map_pair {γ Γ δ : Type*} (f : γ → Γ) (tag : Γ → δ) {d : δ}
     (hf : ∀ a, tag (f a) = d) {o₁ o₂ : Option γ} {x y : Γ}
@@ -809,16 +745,11 @@ private theorem tag_eq_of_option_map_pair {γ Γ δ : Type*} (f : γ → Γ) (ta
 private theorem const_along_fin {n : ℕ} {δ : Type*} (hn : 0 < n) (f : Fin n → δ)
     (hstep : ∀ i (hi : i + 1 < n), f ⟨i, by omega⟩ = f ⟨i + 1, hi⟩) (i : Fin n) :
     f i = f ⟨0, hn⟩ := by
-  have h : ∀ k (hk : k < n), f ⟨k, hk⟩ = f ⟨0, hn⟩ := by
-    intro k
-    induction k with
-    | zero =>
-      intro _
-      rfl
-    | succ k ih =>
-      intro hk
-      rw [← hstep k hk, ih (by omega)]
-  exact h i.val i.isLt
+  suffices ∀ k (hk : k < n), f ⟨k, hk⟩ = f ⟨0, hn⟩ from this i.val i.isLt
+  intro k
+  induction k with
+  | zero => exact fun _ => rfl
+  | succ k ih => exact fun hk => (hstep k hk).symm.trans (ih (by omega))
 
 private theorem col_tag_const {Γ δ : Type*} {q : Picture Γ} (hqr : 0 < q.rows) (tag : Γ → δ)
     (hvert : ∀ (r : Fin (q.rows + 1)) (c : Fin (q.cols + 1)) (x y : Γ),
@@ -826,8 +757,7 @@ private theorem col_tag_const {Γ δ : Type*} {q : Picture Γ} (hqr : 0 < q.rows
     (r : Fin q.rows) (c : Fin q.cols) :
     tag (q.entry r c) = tag (q.entry ⟨0, hqr⟩ c) :=
   const_along_fin hqr (fun i => tag (q.entry i c)) (fun i hi =>
-    hvert ⟨i + 1, by omega⟩ ⟨c.val, by omega⟩ _ _
-      (q.bordered_interior ⟨i, by omega⟩ c) (q.bordered_interior ⟨i + 1, hi⟩ c)) r
+    hvert ⟨i + 1, by omega⟩ ⟨c.val, by omega⟩ _ _ (by grind) (by grind)) r
 
 private theorem exists_map_eq_of_entries {γ Γ : Type*} (inj : γ → Γ) (q : Picture Γ)
     (hex : ∀ (r : Fin q.rows) (c : Fin q.cols), ∃ x : γ, q.entry r c = inj x) :
@@ -845,46 +775,39 @@ theorem IsRecognizable.union {L₁ L₂ : Set (Picture α)}
   have := T₂.finite
   let Θ : Set (Tile (Γ₁ ⊕ Γ₂)) :=
     (Tile.map Sum.inl '' T₁.tiles) ∪ (Tile.map Sum.inr '' T₂.tiles)
-  let T : TilingSystem α (Γ₁ ⊕ Γ₂) := { tiles := Θ, proj := Sum.elim T₁.proj T₂.proj }
-  refine T.isRecognizable.of_eq_on_isNonempty fun p hp => ?_
+  refine IsRecognizable.of_tilingOnNonempty Θ (Sum.elim T₁.proj T₂.proj) fun p hp => ?_
   constructor
   · rintro ⟨q, hqw, rfl⟩
     obtain ⟨hqr, hqc⟩ : q.IsNonempty := hp
-    have htag_eq (r : Fin (q.rows + 1)) (c : Fin (q.cols + 1)) :
-        ∀ {x y : Γ₁ ⊕ Γ₂},
-          (q.window r c).topLeft = some x ∨ (q.window r c).topRight = some x ∨
-            (q.window r c).bottomLeft = some x ∨ (q.window r c).bottomRight = some x →
-          (q.window r c).topLeft = some y ∨ (q.window r c).topRight = some y ∨
-            (q.window r c).bottomLeft = some y ∨ (q.window r c).bottomRight = some y →
-          x.isLeft = y.isLeft := by
-      intro x y hx hy
-      have hside {γ : Type} (inj : γ → Γ₁ ⊕ Γ₂) (b : Bool) (hb : ∀ a, (inj a).isLeft = b)
-          (t : Tile γ) (ht : t.map inj = q.window r c) : x.isLeft = y.isLeft := by
-        have hval {z : Γ₁ ⊕ Γ₂}
-            (hz : (q.window r c).topLeft = some z ∨ (q.window r c).topRight = some z ∨
-              (q.window r c).bottomLeft = some z ∨ (q.window r c).bottomRight = some z) :
-            z.isLeft = b := by
-          rw [← ht] at hz
-          rcases hz with h | h | h | h <;> exact tag_eq_of_option_map inj hb h
-        exact (hval hx).trans (hval hy).symm
-      rcases hqw r c with ⟨t, _, ht⟩ | ⟨t, _, ht⟩
-      · exact hside Sum.inl true (fun _ => rfl) t ht
-      · exact hside Sum.inr false (fun _ => rfl) t ht
+    have hside {γ : Type} (inj : γ → Γ₁ ⊕ Γ₂) (b : Bool) (hb : ∀ a, (inj a).isLeft = b)
+        {t : Tile γ} {w : Tile (Γ₁ ⊕ Γ₂)} (ht : t.map inj = w) :
+        (∀ x, w.bottomLeft = some x → x.isLeft = b) ∧
+        (∀ x, w.topRight = some x → x.isLeft = b) ∧
+        (∀ x, w.bottomRight = some x → x.isLeft = b) :=
+      ⟨fun _ h => tag_eq_of_option_map inj hb (by rw [← ht] at h; exact h),
+       fun _ h => tag_eq_of_option_map inj hb (by rw [← ht] at h; exact h),
+       fun _ h => tag_eq_of_option_map inj hb (by rw [← ht] at h; exact h)⟩
     have hrow_eq (r : Fin q.rows) (c : Fin q.cols) :
         (q.entry r c).isLeft = (q.entry r ⟨0, hqc⟩).isLeft :=
-      const_along_fin hqc (fun j => (q.entry r j).isLeft) (fun j hj =>
-        htag_eq ⟨r.val, by omega⟩ ⟨j + 1, by omega⟩
-          (Or.inr (Or.inr (Or.inl (q.bordered_interior r ⟨j, by omega⟩))))
-          (Or.inr (Or.inr (Or.inr (q.bordered_interior r ⟨j + 1, hj⟩))))) c
+      const_along_fin hqc (fun j => (q.entry r j).isLeft) (fun j hj => by
+        rcases hqw ⟨r.val, by omega⟩ ⟨j + 1, by omega⟩ with ⟨t, _, ht⟩ | ⟨t, _, ht⟩
+        · have ⟨hbl, _, hbr⟩ := hside Sum.inl true (fun _ => rfl) ht
+          exact (hbl _ (by grind)).trans (hbr _ (by grind)).symm
+        · have ⟨hbl, _, hbr⟩ := hside Sum.inr false (fun _ => rfl) ht
+          exact (hbl _ (by grind)).trans (hbr _ (by grind)).symm) c
     have hcol_eq (r : Fin q.rows) :
         (q.entry r ⟨0, hqc⟩).isLeft = (q.entry ⟨0, hqr⟩ ⟨0, hqc⟩).isLeft :=
-      col_tag_const hqr Sum.isLeft (fun i j _ _ htr hbr =>
-        htag_eq i j (Or.inr (Or.inl htr)) (Or.inr (Or.inr (Or.inr hbr)))) r ⟨0, hqc⟩
-    have hextract {γ : Type} (inj : γ → Γ₁ ⊕ Γ₂)
-        (T' : TilingSystem α γ) (hproj : ∀ x, T.proj (inj x) = T'.proj x)
-        (hmem : ∀ t : Tile γ, t ≠ Tile.allBorder → t.map inj ∈ T.tiles → t ∈ T'.tiles)
+      col_tag_const hqr Sum.isLeft (fun i j _ _ htr hbr => by
+        rcases hqw i j with ⟨t, _, ht⟩ | ⟨t, _, ht⟩
+        · have ⟨_, h1, h2⟩ := hside Sum.inl true (fun _ => rfl) ht
+          exact (h1 _ htr).trans (h2 _ hbr).symm
+        · have ⟨_, h1, h2⟩ := hside Sum.inr false (fun _ => rfl) ht
+          exact (h1 _ htr).trans (h2 _ hbr).symm) r ⟨0, hqc⟩
+    have hextract {γ : Type} (inj : γ → Γ₁ ⊕ Γ₂) (T' : TilingSystem α γ)
+        (hproj : ∀ x, Sum.elim T₁.proj T₂.proj (inj x) = T'.proj x)
+        (hmem : ∀ t : Tile γ, t ≠ Tile.allBorder → t.map inj ∈ Θ → t ∈ T'.tiles)
         (hex : ∀ (r : Fin q.rows) (c : Fin q.cols), ∃ x : γ, q.entry r c = inj x) :
-        q.map T.proj ∈ T'.language := by
+        q.map (Sum.elim T₁.proj T₂.proj) ∈ T'.language := by
       obtain ⟨q', hq'r, hq'c, hq'⟩ := exists_map_eq_of_entries inj q hex
       refine ⟨q', fun r c => hmem _ (window_ne_allBorder_of_isNonempty ⟨hq'r ▸ hqr, hq'c ▸ hqc⟩ r c)
         (by rw [← window_map inj q' r c, window_eq_of_eq hq' r c]; exact hqw _ _), ?_⟩
@@ -907,9 +830,9 @@ theorem IsRecognizable.union {L₁ L₂ : Set (Picture α)}
         cases hc : q.entry r c with | inl a => exact ⟨a, rfl⟩ | inr _ => simp [hc] at h
   · rintro (⟨q₁, hqw, rfl⟩ | ⟨q₂, hqw, rfl⟩)
     · exact ⟨q₁.map Sum.inl, fun r c => Or.inl ⟨q₁.window r c, hqw r c, (window_map _ _ _ _).symm⟩,
-        by rw [Picture.map_comp]; rfl⟩
+        rfl⟩
     · exact ⟨q₂.map Sum.inr, fun r c => Or.inr ⟨q₂.window r c, hqw r c, (window_map _ _ _ _).symm⟩,
-        by rw [Picture.map_comp]; rfl⟩
+        rfl⟩
 
 /-- Recognizable picture languages are closed under intersection [GiammarresiRestivo1997]. -/
 theorem IsRecognizable.inter {L₁ L₂ : Set (Picture α)}
@@ -917,29 +840,25 @@ theorem IsRecognizable.inter {L₁ L₂ : Set (Picture α)}
     IsRecognizable (L₁ ∩ L₂) := by
   rcases h₁ with ⟨Γ₁, T₁, rfl⟩
   rcases h₂ with ⟨Γ₂, T₂, rfl⟩
-  have := T₁.finite; have := T₂.finite
+  have := T₁.finite
+  have := T₂.finite
   let Γ := {ab : Γ₁ × Γ₂ // T₁.proj ab.1 = T₂.proj ab.2}
   let Θ : Set (Tile Γ) :=
     {t | t.map (fun x => x.val.1) ∈ T₁.tiles ∧ t.map (fun x => x.val.2) ∈ T₂.tiles}
   refine ⟨Γ, { tiles := Θ, proj := fun x => T₁.proj x.val.1 }, Set.ext fun p => ?_⟩
   constructor
   · rintro ⟨q, hqw, rfl⟩
-    refine ⟨⟨q.map (fun x => x.val.1), fun r c => ?_, by rw [Picture.map_comp]; rfl⟩,
-      ⟨q.map (fun x => x.val.2), fun r c => ?_,
+    exact ⟨⟨q.map (fun x => x.val.1), fun r c => (window_map _ q r c).symm ▸ (hqw r c).1, rfl⟩,
+      ⟨q.map (fun x => x.val.2), fun r c => (window_map _ q r c).symm ▸ (hqw r c).2,
         ext_nat rfl rfl fun r c hr hc => by
           simpa [Picture.map] using (q.entry ⟨r, hr⟩ ⟨c, hc⟩).property.symm⟩⟩
-    · exact (window_map (fun x : Γ => x.val.1) q r c).symm ▸ (hqw r c).1
-    · exact (window_map (fun x : Γ => x.val.2) q r c).symm ▸ (hqw r c).2
   · rintro ⟨⟨q₁, hq₁w, hq₁p⟩, ⟨q₂, hq₂w, hq₂p⟩⟩
     have heq : q₁.map T₁.proj = q₂.map T₂.proj := hq₁p.trans hq₂p.symm
     have hr : q₁.rows = q₂.rows := congrArg Picture.rows heq
     have hc : q₁.cols = q₂.cols := congrArg Picture.cols heq
-    have hproj (r : Fin q₁.rows) (c : Fin q₁.cols) :
-        T₁.proj (q₁.entry r c) = T₂.proj (q₂.entry (r.cast hr) (c.cast hc)) :=
-      entry_eq_of_eq heq r c
     let q : Picture Γ :=
       ⟨q₁.rows, q₁.cols, q₁.empty_iff, fun r c =>
-        ⟨(q₁.entry r c, q₂.entry (r.cast hr) (c.cast hc)), hproj r c⟩⟩
+        ⟨(q₁.entry r c, q₂.entry (r.cast hr) (c.cast hc)), entry_eq_of_eq heq r c⟩⟩
     have hq₁ : q.map (fun x => x.val.1) = q₁ := rfl
     have hq₂ : q.map (fun x => x.val.2) = q₂ := Picture.ext hr hc fun _ _ => rfl
     refine ⟨q, fun r c => ⟨?_, ?_⟩, hq₁p⟩
@@ -951,17 +870,10 @@ theorem IsRecognizable.iUnion {ι : Type*} [Finite ι] {L : ι → Set (Picture 
     (h : ∀ i, IsRecognizable (L i)) : IsRecognizable (⋃ i, L i) := by
   classical
   have : Fintype ι := Fintype.ofFinite ι
-  have hfin : ∀ s : Finset ι, IsRecognizable (⋃ i ∈ s, L i) := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty =>
-      have h0 : (⋃ i ∈ (∅ : Finset ι), L i) = ∅ := by ext p; simp
-      rw [h0]; exact isRecognizable_empty
-    | @insert a s _ ih =>
-      have h1 : (⋃ i ∈ insert a s, L i) = L a ∪ ⋃ i ∈ s, L i := by ext p; simp
-      rw [h1]; exact (h a).union ih
-  have huniv : (⋃ i, L i) = ⋃ i ∈ (Finset.univ : Finset ι), L i := by ext p; simp
-  rw [huniv]; exact hfin Finset.univ
+  have hfin : ∀ s : Finset ι, IsRecognizable (⋃ i ∈ s, L i) := fun s =>
+    Finset.induction_on s (by simpa using isRecognizable_empty) fun a s _ ih => by
+      simpa [Set.biUnion_insert] using (h a).union ih
+  simpa using hfin Finset.univ
 
 /-! ### Shared horizontal slicing and seam-tile helpers -/
 
@@ -970,37 +882,40 @@ theorem IsRecognizable.iUnion {ι : Type*} [Finite ι] {L : ι → Set (Picture 
     (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) : Picture Γ where
   rows := q.rows
   cols := b - a
-  empty_iff := by
-    have := q.empty_iff
-    omega
+  empty_iff := by grind
   entry r c := q.entry r ⟨a + c.val, by omega⟩
 
-@[simp] theorem sliceCols_rows {Γ : Type*} (q : Picture Γ)
+@[simp, scoped grind =] theorem sliceCols_rows {Γ : Type*} (q : Picture Γ)
     (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) :
     (sliceCols q a b hab hb).rows = q.rows := rfl
 
-@[simp] theorem sliceCols_cols {Γ : Type*} (q : Picture Γ)
+@[simp, scoped grind =] theorem sliceCols_cols {Γ : Type*} (q : Picture Γ)
     (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) :
     (sliceCols q a b hab hb).cols = b - a := rfl
+
+/-- Entry of `sliceCols q a b hab hb` at `(r, c)`. -/
+@[simp, scoped grind =] theorem sliceCols_entry {Γ : Type*} (q : Picture Γ)
+    (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) (r : Fin q.rows) (c : Fin (b - a)) :
+    (sliceCols q a b hab hb).entry r c = q.entry r ⟨a + c.val, by omega⟩ := rfl
+
+/-- Any column slice `[a, b)` of `q` is nonempty (since `a < b ≤ q.cols` forces `0 < q.rows`). -/
+@[simp] theorem isNonempty_sliceCols {Γ : Type*} (q : Picture Γ)
+    (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) :
+    (sliceCols q a b hab hb).IsNonempty := by
+  grind
 
 /-- Slicing a nonempty picture across all columns `[0, q.cols)` recovers `q`. -/
 theorem sliceCols_zero_cols {Γ : Type*} (q : Picture Γ) (hq : q.IsNonempty) :
     sliceCols q 0 q.cols hq.2 le_rfl = q :=
-  Picture.ext rfl (Nat.sub_zero _) fun r c => by
-    change q.entry r ⟨0 + c.val, _⟩ = q.entry r ⟨c.val, _⟩
-    simp
+  Picture.ext rfl (Nat.sub_zero _) fun r c => by grind [Fin.val_cast]
 
 /-- Concatenating adjacent column slices `[a, k)` and `[k, b)` produces the slice `[a, b)`. -/
 theorem colConcat_sliceCols {Γ : Type*} (q : Picture Γ)
     {a k b : ℕ} (hak : a < k) (hkb : k < b) (hb : b ≤ q.cols) :
     (sliceCols q a k hak (by omega)).colConcat (sliceCols q k b hkb hb) rfl =
-      sliceCols q a b (by omega) hb := by
-  refine ext_nat rfl (by dsimp only [colConcat, sliceCols]; omega) fun r c hr hc => ?_
-  by_cases hlt : c < k - a
-  · simp [colConcat, sliceCols, hlt]
-  · simp only [colConcat, sliceCols, hlt, ↓reduceDIte]
-    congr 1
-    exact Fin.ext (by dsimp only; omega)
+      sliceCols q a b (by omega) hb :=
+  ext_nat rfl (by grind) fun r c hr hc => by
+    by_cases hlt : c < k - a <;> grind [Fin.val_cast]
 
 /-- Splitting a picture at column `0 < k < q.cols` into `[0, k)` and `[k, q.cols)` recovers `q`
 by column concatenation. -/
@@ -1008,21 +923,13 @@ theorem colConcat_sliceCols_split {Γ : Type*} (q : Picture Γ)
     {k : ℕ} (hk1 : 0 < k) (hk2 : k < q.cols) :
     (sliceCols q 0 k hk1 (by omega)).colConcat
       (sliceCols q k q.cols hk2 le_rfl) rfl = q :=
-  (colConcat_sliceCols q hk1 hk2 le_rfl).trans
-    (sliceCols_zero_cols q ⟨Nat.pos_of_ne_zero (mt q.empty_iff.1 (by omega)), by omega⟩)
+  (colConcat_sliceCols q hk1 hk2 le_rfl).trans (sliceCols_zero_cols q (by grind))
 
 private theorem sliceCols_bordered_interior {Γ : Type*} (q : Picture Γ)
     {a b : ℕ} (hab : a < b) (hb : b ≤ q.cols)
     (r : Fin (q.rows + 2)) {c : Fin (b - a + 2)} (hc1 : 0 < c.val) (hc2 : c.val ≤ b - a) :
     (sliceCols q a b hab hb).bordered r c = q.bordered r ⟨a + c.val, by omega⟩ := by
-  by_cases hr : 0 < r.val ∧ r.val ≤ q.rows
-  · rw [bordered_of_mem (sliceCols q a b hab hb) hr.1 hr.2 hc1 hc2,
-      bordered_of_mem q hr.1 hr.2 (by dsimp; omega) (by dsimp; omega)]
-    simp only [sliceCols, Option.some.injEq]
-    congr 1; ext; dsimp only; omega
-  · exact (bordered_eq_none_iff (p := sliceCols q a b hab hb) |>.2
-        (fun h => hr ⟨h.1, h.2.1⟩)).trans
-      (bordered_eq_none_iff (p := q) |>.2 (fun h => hr ⟨h.1, h.2.1⟩)).symm
+  by_cases hr : 0 < r.val ∧ r.val ≤ q.rows <;> grind
 
 private def ColSeam {γ₁ γ₂ Γ : Type*} (f₁ : γ₁ → Γ) (f₂ : γ₂ → Γ)
     (Θ₁ : Set (Tile γ₁)) (Θ₂ : Set (Tile γ₂)) (t : Tile Γ) : Prop :=
@@ -1044,8 +951,7 @@ private theorem colSeam_ne_right_border {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ �
     (h : ColSeam f₁ f₂ Θ₁ Θ₂ t) (htr : t.topRight = none) (hbr : t.bottomRight = none) :
     False := by
   rcases h with ⟨tl₁, bl₁, tr₂, br₂, rfl, hsome, htop, hbot, _, _⟩
-  cases tr₂ <;> cases br₂ <;> simp at htr hbr htop hbot
-  cases tl₁ <;> cases bl₁ <;> simp at hsome htop hbot
+  cases tr₂ <;> cases br₂ <;> cases tl₁ <;> cases bl₁ <;> simp at htr hbr hsome htop hbot
 
 private theorem colSeam_ne_map_left {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ → Γ} {f₂ : γ₂ → Γ}
     (hdisj : ∀ x y, f₁ x ≠ f₂ y) {Θ₁ : Set (Tile γ₁)} {Θ₂ : Set (Tile γ₂)} {t₀ : Tile γ₁} :
@@ -1053,7 +959,7 @@ private theorem colSeam_ne_map_left {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ → �
   rintro ⟨tl₁, bl₁, tr₂, br₂, ht, hsome, htop, hbot, _, _⟩
   have htr := (option_map_disjoint hdisj (congrArg Tile.topRight ht)).2
   have hbr := (option_map_disjoint hdisj (congrArg Tile.bottomRight ht)).2
-  subst htr; subst hbr
+  subst htr hbr
   cases tl₁ <;> cases bl₁ <;> simp at hsome htop hbot
 
 private theorem colSeam_ne_map_right {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ → Γ} {f₂ : γ₂ → Γ}
@@ -1062,7 +968,7 @@ private theorem colSeam_ne_map_right {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ → 
   rintro ⟨tl₁, bl₁, _, _, ht, hsome, _, _, _, _⟩
   have htl := (option_map_disjoint hdisj (congrArg Tile.topLeft ht).symm).1
   have hbl := (option_map_disjoint hdisj (congrArg Tile.bottomLeft ht).symm).1
-  subst htl; subst hbl
+  subst htl hbl
   simp at hsome
 
 private theorem colSeam_extract_left {γ₁ γ₂ Γ : Type*} {f₁ f₁' : γ₁ → Γ} {f₂ : γ₂ → Γ}
@@ -1073,11 +979,9 @@ private theorem colSeam_extract_left {γ₁ γ₂ Γ : Type*} {f₁ f₁' : γ�
     (hbl : t.bottomLeft = (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft.map f₁') :
     q₁.window r ⟨q₁.cols, by omega⟩ ∈ Θ₁ := by
   rcases h with ⟨tl₁, bl₁, _, _, rfl, _, _, _, hT₁, _⟩
-  have h1 : (q₁.window r ⟨q₁.cols, by omega⟩).topLeft = tl₁ := hcancel _ _ htl.symm
-  have h2 : (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft = bl₁ := hcancel _ _ hbl.symm
-  have hwin : q₁.window r ⟨q₁.cols, by omega⟩ = ⟨tl₁, none, bl₁, none⟩ :=
-    Tile.ext h1 (q₁.bordered_right ⟨r.val, by omega⟩) h2 (q₁.bordered_right ⟨r.val + 1, by omega⟩)
-  rwa [hwin]
+  have h1 := hcancel _ _ htl.symm
+  have h2 := hcancel _ _ hbl.symm
+  rwa [show q₁.window r ⟨q₁.cols, by omega⟩ = ⟨tl₁, none, bl₁, none⟩ by ext1 <;> grind]
 
 private theorem colSeam_extract_right {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ → Γ} {f₂ f₂' : γ₂ → Γ}
     {Θ₁ : Set (Tile γ₁)} {Θ₂ : Set (Tile γ₂)} {t : Tile Γ}
@@ -1087,11 +991,9 @@ private theorem colSeam_extract_right {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ →
     (hbr : t.bottomRight = (q₂.window r ⟨0, by omega⟩).bottomRight.map f₂') :
     q₂.window r ⟨0, by omega⟩ ∈ Θ₂ := by
   rcases h with ⟨_, _, tr₂, br₂, rfl, _, _, _, _, hT₂⟩
-  have h1 : (q₂.window r ⟨0, by omega⟩).topRight = tr₂ := hcancel _ _ htr.symm
-  have h2 : (q₂.window r ⟨0, by omega⟩).bottomRight = br₂ := hcancel _ _ hbr.symm
-  have hwin : q₂.window r ⟨0, by omega⟩ = ⟨none, tr₂, none, br₂⟩ :=
-    Tile.ext (q₂.bordered_left ⟨r.val, by omega⟩) h1 (q₂.bordered_left ⟨r.val + 1, by omega⟩) h2
-  rwa [hwin]
+  have h1 := hcancel _ _ htr.symm
+  have h2 := hcancel _ _ hbr.symm
+  rwa [show q₂.window r ⟨0, by omega⟩ = ⟨none, tr₂, none, br₂⟩ by ext1 <;> grind]
 
 private theorem colSeam_of_window {γ₁ γ₂ Γ : Type*} (f₁ : γ₁ → Γ) (f₂ : γ₂ → Γ)
     {Θ₁ : Set (Tile γ₁)} {Θ₂ : Set (Tile γ₂)}
@@ -1104,40 +1006,21 @@ private theorem colSeam_of_window {γ₁ γ₂ Γ : Type*} (f₁ : γ₁ → Γ)
        (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).topRight.map f₂,
        (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft.map f₁,
        (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight.map f₂⟩ := by
-  have hq₂c : 0 < q₂.cols := Nat.pos_of_ne_zero (mt q₂.empty_iff.2 (Nat.ne_of_gt (hrows ▸ hq₁ne.1)))
-  refine ⟨(q₁.window r ⟨q₁.cols, by omega⟩).topLeft,
-    (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft,
-    (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).topRight,
-    (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight, rfl,
-    window_left_isSome q₁ r hq₁ne.2, ?_, ?_, ?_, ?_⟩
-  · simp only [Option.isNone_iff_eq_none, window, bordered_eq_none_iff, Fin.val_cast]
-    have := hq₁ne.2
-    omega
-  · simp only [Option.isNone_iff_eq_none, window, bordered_eq_none_iff, Fin.val_cast]
-    have := hq₁ne.2
-    omega
-  · have hEq : (⟨(q₁.window r ⟨q₁.cols, by omega⟩).topLeft, none,
-        (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft, none⟩ : Tile γ₁) =
-        q₁.window r ⟨q₁.cols, by omega⟩ :=
-      Tile.ext rfl (q₁.bordered_right ⟨r.val, by omega⟩).symm rfl
-        (q₁.bordered_right ⟨r.val + 1, by omega⟩).symm
-    rwa [hEq]
-  · have hEq : (⟨none, (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).topRight, none,
-        (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight⟩ : Tile γ₂) =
-        q₂.window (r.cast (by omega)) ⟨0, by omega⟩ :=
-      Tile.ext (q₂.bordered_left ⟨(r.cast (by omega)).val, by omega⟩).symm rfl
-        (q₂.bordered_left ⟨(r.cast (by omega)).val + 1, by omega⟩).symm rfl
-    rwa [hEq]
+  refine ⟨_, _, _, _, rfl, window_left_isSome q₁ r hq₁ne.2,
+    by simp only [Option.isNone_iff_eq_none]; grind,
+    by simp only [Option.isNone_iff_eq_none]; grind, ?_, ?_⟩
+  · rwa [show (⟨_, none, _, none⟩ : Tile γ₁) = q₁.window r ⟨q₁.cols, by omega⟩ by ext1 <;> grind]
+  · rwa [show (⟨none, _, none, _⟩ : Tile γ₂) = q₂.window (r.cast (by omega)) ⟨0, by omega⟩ by
+      ext1 <;> grind]
 
 private theorem window_colConcat_right_sub {Γ : Type*} (p q : Picture Γ) (h : p.rows = q.rows)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + q.cols + 1)} (hc : p.cols < c.val) :
     (p.colConcat q h).window r c =
       q.window (r.cast (by omega)) ⟨c.val - p.cols, by omega⟩ := by
-  have hclt := c.isLt
   have hEq : (⟨p.cols + (c.val - p.cols), by omega⟩ : Fin (p.cols + q.cols + 1)) = c :=
-    Fin.ext (by dsimp only; omega)
+    Fin.ext (by grind)
   exact (congrArg ((p.colConcat q h).window r) hEq.symm).trans
-    (window_colConcat_right p q h r (c := ⟨c.val - p.cols, by omega⟩) (by dsimp only; omega))
+    (window_colConcat_right p q h r (c := ⟨c.val - p.cols, by omega⟩) (by grind))
 
 private theorem exists_map_eq_sliceCols {γ Γ : Type*} (inj : γ → Γ)
     (q : Picture Γ) {a b : ℕ} (hab : a < b) (hb : b ≤ q.cols)
@@ -1154,13 +1037,8 @@ private theorem window_colConcat_map_seam {γ₁ γ₂ Γ : Type*} (f₁ : γ₁
       ⟨(q₁.window r ⟨q₁.cols, by omega⟩).topLeft.map f₁,
        (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).topRight.map f₂,
        (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft.map f₁,
-       (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight.map f₂⟩ :=
-  (window_colConcat_seam (q₁.map f₁) (q₂.map f₂) h r).trans
-    (Tile.ext
-      (bordered_map f₁ q₁ ⟨r.val, by omega⟩ ⟨q₁.cols, by omega⟩)
-      (bordered_map f₂ q₂ ⟨r.val, by omega⟩ ⟨1, by omega⟩)
-      (bordered_map f₁ q₁ ⟨r.val + 1, by omega⟩ ⟨q₁.cols, by omega⟩)
-      (bordered_map f₂ q₂ ⟨r.val + 1, by omega⟩ ⟨1, by omega⟩))
+       (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight.map f₂⟩ := by
+  ext1 <;> grind [Fin.val_cast]
 
 /-- A constant-tag column slice `[a, b)` of `q` whose left and right boundaries each sit either on
 an outer border of `q` or on a valid `ColSeam` forms a valid local picture for its component tile
@@ -1187,67 +1065,33 @@ private theorem sliceCols_isLocal_of_seam {γ Γ : Type} {q : Picture Γ}
       q.bordered ⟨i.val, by omega⟩ ⟨a + j.val, by omega⟩ = (q_sub.bordered i j).map f := by
     rw [← bordered_map, bordered_eq_of_eq hsub_eq i j]
     exact (sliceCols_bordered_interior q hab hb ⟨i.val, by omega⟩
-      (c := ⟨j.val, by omega⟩) hj1 (by dsimp only; omega)).symm
+      (c := ⟨j.val, by omega⟩) hj1 (by grind)).symm
   intro r c
   let rq : Fin (q.rows + 1) := ⟨r.val, by omega⟩
   by_cases hc0 : c.val = 0
-  · have hc_eq : c = ⟨0, by omega⟩ := Fin.ext hc0
-    rw [hc_eq]
-    have h1_le : (⟨1, by omega⟩ : Fin (q_sub.cols + 2)).val ≤ q_sub.cols := by
-      change 1 ≤ q_sub.cols; omega
+  · rw [show c = ⟨0, by omega⟩ from Fin.ext hc0]
+    have h1 := hb_in ⟨r.val, by omega⟩ (j := ⟨1, by omega⟩) Nat.zero_lt_one (by grind)
+    have h2 := hb_in ⟨r.val + 1, by omega⟩ (j := ⟨1, by omega⟩) Nat.zero_lt_one (by grind)
+    clear hb_in
     rcases hleft with rfl | hseam
-    · refine hmap rq ⟨0, by omega⟩ (q_sub.window r ⟨0, by omega⟩) ?_
-      refine Tile.ext ?_ ?_ ?_ ?_
-      · exact (q.bordered_left ⟨rq.val, by omega⟩).trans
-          (congrArg (Option.map f) (q_sub.bordered_left ⟨r.val, by omega⟩)).symm
-      · simpa only [window, Tile.map, Nat.zero_add, rq] using
-          hb_in ⟨r.val, by omega⟩ (j := ⟨1, by omega⟩) Nat.zero_lt_one h1_le
-      · exact (q.bordered_left ⟨rq.val + 1, by omega⟩).trans
-          (congrArg (Option.map f) (q_sub.bordered_left ⟨r.val + 1, by omega⟩)).symm
-      · simpa only [window, Tile.map, Nat.zero_add, rq] using
-          hb_in ⟨r.val + 1, by omega⟩ (j := ⟨1, by omega⟩) Nat.zero_lt_one h1_le
+    · exact hmap rq ⟨0, by omega⟩ _ (by ext1 <;> simp only [window, Tile.map] <;> grind)
     · obtain ⟨_, _, _, _, hsm, hcancel⟩ := hseam rq
-      exact colSeam_extract_right hsm q_sub r hcancel
-        (hb_in ⟨r.val, by omega⟩ (j := ⟨1, by omega⟩) Nat.zero_lt_one h1_le)
-        (hb_in ⟨r.val + 1, by omega⟩ (j := ⟨1, by omega⟩) Nat.zero_lt_one h1_le)
+      exact colSeam_extract_right hsm q_sub r hcancel h1 h2
   · by_cases hclt : c.val < q_sub.cols
-    · refine hmap rq ⟨a + c.val, by omega⟩ (q_sub.window r c) ?_
-      have h1 : a + c.val + 1 = a + (c.val + 1) := by omega
-      refine Tile.ext ?_ ?_ ?_ ?_
-      · exact hb_in ⟨r.val, by omega⟩ (j := ⟨c.val, by omega⟩)
-          (by dsimp; omega) (by dsimp; omega)
-      · simpa only [window, Tile.map, h1, rq] using
-          hb_in ⟨r.val, by omega⟩ (j := ⟨c.val + 1, by omega⟩) (by dsimp; omega) (by dsimp; omega)
-      · exact hb_in ⟨r.val + 1, by omega⟩ (j := ⟨c.val, by omega⟩)
-          (by dsimp; omega) (by dsimp; omega)
-      · simpa only [window, Tile.map, h1, rq] using
-          hb_in ⟨r.val + 1, by omega⟩ (j := ⟨c.val + 1, by omega⟩)
-            (by dsimp; omega) (by dsimp; omega)
-    · have hclt' := c.isLt
-      have hceq : c = ⟨q_sub.cols, Nat.lt_succ_self _⟩ := Fin.ext (by dsimp only; omega)
-      rw [hceq]
-      have hsum : a + q_sub.cols = b := by omega
+    · have h1 := hb_in ⟨r.val, by omega⟩ (j := ⟨c.val, by omega⟩) (by grind) (by grind)
+      have h2 := hb_in ⟨r.val, by omega⟩ (j := ⟨c.val + 1, by omega⟩) (by grind) (by grind)
+      have h3 := hb_in ⟨r.val + 1, by omega⟩ (j := ⟨c.val, by omega⟩) (by grind) (by grind)
+      have h4 := hb_in ⟨r.val + 1, by omega⟩ (j := ⟨c.val + 1, by omega⟩) (by grind) (by grind)
+      clear hb_in
+      exact hmap rq ⟨a + c.val, by omega⟩ _ (by ext1 <;> simp only [window, Tile.map] <;> grind)
+    · rw [show c = ⟨q_sub.cols, by omega⟩ from Fin.ext (by grind)]
+      have h1 := hb_in ⟨r.val, by omega⟩ (j := ⟨q_sub.cols, by omega⟩) (by grind) le_rfl
+      have h2 := hb_in ⟨r.val + 1, by omega⟩ (j := ⟨q_sub.cols, by omega⟩) (by grind) le_rfl
+      clear hb_in
       rcases hright with hbq | hseam
-      · refine hmap rq ⟨q.cols, by omega⟩ (q_sub.window r ⟨q_sub.cols, by omega⟩) ?_
-        have hqcols : q.cols = a + q_sub.cols := by omega
-        refine Tile.ext ?_ ?_ ?_ ?_
-        · simpa only [window, Tile.map, hqcols, rq] using
-            hb_in ⟨r.val, by omega⟩ (j := ⟨q_sub.cols, by omega⟩) (by dsimp; omega) le_rfl
-        · simp only [window, Tile.map]
-          rw [q.bordered_right ⟨rq.val, by omega⟩, q_sub.bordered_right ⟨r.val, by omega⟩]
-          rfl
-        · simpa only [window, Tile.map, hqcols, rq] using
-            hb_in ⟨r.val + 1, by omega⟩ (j := ⟨q_sub.cols, by omega⟩) (by dsimp; omega) le_rfl
-        · simp only [window, Tile.map]
-          rw [q.bordered_right ⟨rq.val + 1, by omega⟩,
-            q_sub.bordered_right ⟨r.val + 1, by omega⟩]
-          rfl
+      · exact hmap rq ⟨q.cols, by omega⟩ _ (by ext1 <;> simp only [window, Tile.map] <;> grind)
       · obtain ⟨_, _, _, _, hsm, hcancel⟩ := hseam rq
-        exact colSeam_extract_left hsm q_sub r hcancel
-          (by simpa only [window, Tile.map, hsum, rq] using
-            hb_in ⟨r.val, by omega⟩ (j := ⟨q_sub.cols, by omega⟩) (by dsimp; omega) le_rfl)
-          (by simpa only [window, Tile.map, hsum, rq] using
-            hb_in ⟨r.val + 1, by omega⟩ (j := ⟨q_sub.cols, by omega⟩) (by dsimp; omega) le_rfl)
+        exact colSeam_extract_left hsm q_sub r hcancel (by grind) (by grind)
 
 /-! ### Closure of `REC` under column and row concatenation -/
 
@@ -1267,60 +1111,55 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
   let RightTile (t : Tile Γ) : Prop :=
     ∃ t₂ ∈ T₂.tiles, t = t₂.map Sum.inr ∧ (t₂.topLeft.isSome ∨ t₂.bottomLeft.isSome)
   let Θ : Set (Tile Γ) := {t | LeftTile t ∨ SeamTile t ∨ RightTile t}
-  let T : TilingSystem α Γ := { tiles := Θ, proj := Sum.elim T₁.proj T₂.proj }
-  refine T.isRecognizable.of_eq_on_isNonempty fun p hp => ?_
+  refine IsRecognizable.of_tilingOnNonempty Θ (Sum.elim T₁.proj T₂.proj) fun p hp => ?_
   constructor
   · rintro ⟨q, hqw, rfl⟩
     obtain ⟨hqr, hqc⟩ : q.IsNonempty := hp
     have hcol0 : (q.entry ⟨0, hqr⟩ ⟨0, hqc⟩).isLeft = true := by
-      rcases hqw ⟨0, by omega⟩ ⟨0, by omega⟩ with ⟨_, _, ht, _⟩ | hsm | ⟨t₂, _, ht, hsome⟩
+      rcases hqw ⟨0, by omega⟩ ⟨0, by omega⟩ with ⟨t₁, _, ht, _⟩ | hsm | ⟨t₂, _, ht, hsome⟩
       · exact tag_eq_of_option_map Sum.inl (fun _ => rfl)
-          ((congrArg Tile.bottomRight ht).symm.trans (q.bordered_interior ⟨0, hqr⟩ ⟨0, hqc⟩))
-      · exact (colSeam_ne_left_border hsm (q.bordered_top ⟨0, by omega⟩)
-          (q.bordered_left ⟨1, by omega⟩)).elim
-      · have h1 := Option.map_eq_none_iff.1
-          ((congrArg Tile.topLeft ht).symm.trans (q.bordered_top ⟨0, by omega⟩))
-        have h2 := Option.map_eq_none_iff.1
-          ((congrArg Tile.bottomLeft ht).symm.trans (q.bordered_left ⟨1, by omega⟩))
-        simp [h1, h2] at hsome
+          ((congrArg Tile.bottomRight ht).symm.trans (by grind))
+      · exact (colSeam_ne_left_border hsm (by grind) (by grind)).elim
+      · have h1 : t₂.topLeft.map Sum.inr = none := (congrArg Tile.topLeft ht).symm.trans (by grind)
+        have h2 : t₂.bottomLeft.map Sum.inr = none :=
+          (congrArg Tile.bottomLeft ht).symm.trans (by grind)
+        simp_all
     have hcolLast : (q.entry ⟨0, hqr⟩ ⟨q.cols - 1, by omega⟩).isLeft = false := by
-      rcases hqw ⟨0, by omega⟩ ⟨q.cols, by omega⟩ with ⟨t₁, _, ht, hsome⟩ | hsm | ⟨_, _, ht, _⟩
-      · have h1 := Option.map_eq_none_iff.1
-          ((congrArg Tile.topRight ht).symm.trans (q.bordered_top ⟨q.cols + 1, by omega⟩))
-        have h2 := Option.map_eq_none_iff.1
-          ((congrArg Tile.bottomRight ht).symm.trans (q.bordered_right ⟨1, by omega⟩))
-        simp [h1, h2] at hsome
-      · exact (colSeam_ne_right_border hsm (q.bordered_top ⟨q.cols + 1, by omega⟩)
-          (q.bordered_right ⟨1, by omega⟩)).elim
+      rcases hqw ⟨0, by omega⟩ ⟨q.cols, by omega⟩ with ⟨t₁, _, ht, hsome⟩ | hsm | ⟨t₂, _, ht, _⟩
+      · have h1 : t₁.topRight.map Sum.inl = none :=
+          (congrArg Tile.topRight ht).symm.trans (by grind)
+        have h2 : t₁.bottomRight.map Sum.inl = none :=
+          (congrArg Tile.bottomRight ht).symm.trans (by grind)
+        simp_all
+      · exact (colSeam_ne_right_border hsm (by grind) (by grind)).elim
       · exact tag_eq_of_option_map Sum.inr (fun _ => rfl)
-          ((congrArg Tile.bottomLeft ht).symm.trans
-            (bordered_of_mem q (r := ⟨1, by omega⟩) (c := ⟨q.cols, by omega⟩)
-              Nat.zero_lt_one hqr hqc le_rfl))
+          ((congrArg Tile.bottomLeft ht).symm.trans (by grind))
     have hcol_const := col_tag_const hqr Sum.isLeft fun r c _ _ htr hbr => by
-      rcases hqw r c with ⟨_, _, ht, _⟩ | ⟨_, _, _, _, ht, _, _, _, _, _⟩ | ⟨_, _, ht, _⟩
+      rcases hqw r c with ⟨t₁, _, ht, _⟩ | ⟨_, _, tr₂, br₂, ht, _, _, _, _, _⟩ | ⟨t₂, _, ht, _⟩
       · exact tag_eq_of_option_map_pair Sum.inl Sum.isLeft (fun _ => rfl)
           ((congrArg Tile.topRight ht).symm.trans htr)
           ((congrArg Tile.bottomRight ht).symm.trans hbr)
-      all_goals
-        exact tag_eq_of_option_map_pair Sum.inr Sum.isLeft (fun _ => rfl)
+      · exact tag_eq_of_option_map_pair Sum.inr Sum.isLeft (fun _ => rfl)
+          (o₁ := tr₂) (o₂ := br₂) (by grind) (by grind)
+      · exact tag_eq_of_option_map_pair Sum.inr Sum.isLeft (fun _ => rfl)
           ((congrArg Tile.topRight ht).symm.trans htr)
           ((congrArg Tile.bottomRight ht).symm.trans hbr)
     have hno_rl (c : ℕ) (hc : c + 1 < q.cols)
         (hf : (q.entry ⟨0, hqr⟩ ⟨c, by omega⟩).isLeft = false) :
         (q.entry ⟨0, hqr⟩ ⟨c + 1, hc⟩).isLeft = false := by
       rcases hqw ⟨0, by omega⟩ ⟨c + 1, by omega⟩ with
-        ⟨_, _, ht, _⟩ | ⟨_, _, _, _, ht, _, _, _, _, _⟩ | ⟨_, _, ht, _⟩
-      case inr.inr =>
-        exact tag_eq_of_option_map Sum.inr (fun _ => rfl)
-          ((congrArg Tile.bottomRight ht).symm.trans (q.bordered_interior ⟨0, hqr⟩ ⟨c + 1, hc⟩))
-      all_goals
-        exact absurd (tag_eq_of_option_map Sum.inl (tag := Sum.isLeft) (fun _ => rfl)
-          ((congrArg Tile.bottomLeft ht).symm.trans
-            (q.bordered_interior ⟨0, hqr⟩ ⟨c, by omega⟩))) (by simp [hf])
+        ⟨t₁, _, ht, _⟩ | ⟨_, bl₁, _, _, ht, _, _, _, _, _⟩ | ⟨t₂, _, ht, _⟩
+      · exact absurd (tag_eq_of_option_map Sum.inl (tag := Sum.isLeft) (fun _ => rfl)
+          (x := q.entry ⟨0, hqr⟩ ⟨c, by omega⟩)
+          ((congrArg Tile.bottomLeft ht).symm.trans (by grind))) (by simp [hf])
+      · exact absurd (tag_eq_of_option_map Sum.inl (tag := Sum.isLeft) (fun _ => rfl)
+          (x := q.entry ⟨0, hqr⟩ ⟨c, by omega⟩)
+          ((congrArg Tile.bottomLeft ht).symm.trans (by grind))) (by simp [hf])
+      · exact tag_eq_of_option_map Sum.inr (fun _ => rfl)
+          ((congrArg Tile.bottomRight ht).symm.trans (by grind))
     have hmono : ∀ c₁ c₂ (hc₁ : c₁ < q.cols) (hc₂ : c₂ < q.cols), c₁ ≤ c₂ →
         (q.entry ⟨0, hqr⟩ ⟨c₁, hc₁⟩).isLeft = false →
-        (q.entry ⟨0, hqr⟩ ⟨c₂, hc₂⟩).isLeft = false := by
-      intro c₁ c₂ hc₁ hc₂ hle hf
+        (q.entry ⟨0, hqr⟩ ⟨c₂, hc₂⟩).isLeft = false := fun c₁ c₂ _ hc₂ hle hf => by
       induction hle with
       | refl => exact hf
       | @step m _ ih => exact hno_rl m hc₂ (ih (by omega))
@@ -1340,7 +1179,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
         have h : (q.entry r ⟨c.val, by omega⟩).isLeft = true := by
           rw [hcol_const]
           by_contra hf
-          exact Nat.find_min hex_false (by omega : c.val < k) ⟨by omega, Bool.eq_false_iff.2 hf⟩
+          exact Nat.find_min hex_false (by omega : c.val < k) ⟨by omega, by grind⟩
         cases hc : q.entry r ⟨c.val, by omega⟩ with
         | inl a => exact ⟨a, rfl⟩
         | inr _ => simp [hc] at h
@@ -1352,10 +1191,9 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
         cases hc : q.entry r ⟨k + c.val, by omega⟩ with
         | inl _ => simp [hc] at h
         | inr b => exact ⟨b, rfl⟩
-    have hq₁₂r : q₁.rows = q₂.rows := hq₁r.trans hq₂r.symm
+    have hq₁₂r : q₁.rows = q₂.rows := by grind
     have hq_eq : (q₁.map Sum.inl).colConcat (q₂.map Sum.inr) hq₁₂r = q :=
-      (colConcat_congr hq₁_slice hq₂_slice).trans
-        (colConcat_sliceCols_split q hk_pos hk_lt)
+      (colConcat_congr hq₁_slice hq₂_slice).trans (colConcat_sliceCols_split q hk_pos hk_lt)
     have hseam (r : Fin (q.rows + 1)) : SeamTile (q.window r ⟨k, by omega⟩) := by
       have hw := hqw r ⟨k, by omega⟩
       have hwin : q.window r ⟨k, by omega⟩ =
@@ -1364,7 +1202,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
            (q₁.window (r.cast (by omega)) ⟨q₁.cols, by omega⟩).bottomLeft.map Sum.inl,
            (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight.map Sum.inr⟩ :=
         (window_eq_of_eq hq_eq.symm r ⟨k, by omega⟩).trans
-          ((congrArg₂ _ (Fin.ext rfl) (Fin.ext (by simp [hq₁c]))).trans
+          ((congrArg₂ _ (Fin.ext rfl) (Fin.ext (by grind))).trans
             (window_colConcat_map_seam (Sum.inl : Γ₁ → Γ) (Sum.inr : Γ₂ → Γ)
               q₁ q₂ hq₁₂r (r.cast (by omega))))
       rw [hwin] at hw
@@ -1373,24 +1211,18 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
           (congrArg Tile.topRight ht).symm).2
         have hbr := (option_map_disjoint (fun _ _ => Sum.inl_ne_inr)
           (congrArg Tile.bottomRight ht).symm).2
-        have hR := window_right_isSome q₂ (r.cast (by omega))
-          (c := ⟨0, by omega⟩) (by dsimp only; omega)
-        simp only [show (⟨0, by omega⟩ : Fin (q₂.cols + 1)) = 0 from rfl] at htr hbr
-        simp [htr, hbr] at hR
+        have hR := window_right_isSome q₂ (r.cast (by omega)) (c := ⟨0, by omega⟩) (by grind)
+        grind
       · rwa [hwin]
-      · have htl := (option_map_disjoint (fun _ _ => Sum.inl_ne_inr)
-          (congrArg Tile.topLeft ht)).1
+      · have htl := (option_map_disjoint (fun _ _ => Sum.inl_ne_inr) (congrArg Tile.topLeft ht)).1
         have hbl := (option_map_disjoint (fun _ _ => Sum.inl_ne_inr)
           (congrArg Tile.bottomLeft ht)).1
-        have hL := window_left_isSome q₁ (r.cast (by omega))
-          (c := ⟨q₁.cols, by omega⟩) (by dsimp only; omega)
-        simp [htl, hbl] at hL
+        have hL := window_left_isSome q₁ (r.cast (by omega)) (c := ⟨q₁.cols, by omega⟩) (by grind)
+        grind
     have hq₁_loc : q₁.IsLocal T₁.tiles :=
       sliceCols_isLocal_of_seam hk_pos (by omega) Sum.inl T₁.tiles hq₁_slice
         (fun r c t hweq => by
-          have hw := hqw r c
-          rw [hweq] at hw
-          rcases hw with ⟨t₁, ht₁, hteq, _⟩ | hsm | ⟨_, _, hteq, _⟩
+          rcases hweq ▸ hqw r c with ⟨t₁, ht₁, hteq, _⟩ | hsm | ⟨_, _, hteq, _⟩
           · rwa [tile_map_injective Sum.inl_injective hteq]
           · exact (colSeam_ne_map_left (fun _ _ => Sum.inl_ne_inr) hsm).elim
           · exact (tile_map_disjoint (fun _ _ => Sum.inl_ne_inr) (fun hall =>
@@ -1402,9 +1234,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
     have hq₂_loc : q₂.IsLocal T₂.tiles :=
       sliceCols_isLocal_of_seam hk_lt le_rfl Sum.inr T₂.tiles hq₂_slice
         (fun r c t hweq => by
-          have hw := hqw r c
-          rw [hweq] at hw
-          rcases hw with ⟨_, _, hteq, _⟩ | hsm | ⟨t₂, ht₂, hteq, _⟩
+          rcases hweq ▸ hqw r c with ⟨_, _, hteq, _⟩ | hsm | ⟨t₂, ht₂, hteq, _⟩
           · exact (tile_map_disjoint (fun _ _ => Sum.inl_ne_inr.symm) (fun hall =>
               window_ne_allBorder_of_isNonempty ⟨hqr, hqc⟩ r c (by
                 rw [hweq, hall, Tile.map_allBorder])) hteq).elim
@@ -1417,37 +1247,27 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
     rw [← hq_eq]
     exact map_colConcat (Sum.elim T₁.proj T₂.proj) (q₁.map Sum.inl) (q₂.map Sum.inr) hq₁₂r
   · rintro ⟨_, ⟨q₁, hq₁w, rfl⟩, _, ⟨q₂, hq₂w, rfl⟩, hrows, rfl⟩
-    simp only [map_rows] at hrows
-    have hq₁ne : q₁.IsNonempty :=
-      (isNonempty_map_iff T₁.proj q₁).1 ((isNonempty_colConcat_iff hrows).1 hp)
+    have hq₁ne : q₁.IsNonempty := by grind
     let q : Picture Γ := (q₁.map Sum.inl).colConcat (q₂.map Sum.inr) hrows
-    have hq_rows : q.rows = q₁.rows := rfl
-    have hq_cols : q.cols = q₁.cols + q₂.cols := rfl
     refine ⟨q, fun r c => ?_,
       map_colConcat (Sum.elim T₁.proj T₂.proj) (q₁.map Sum.inl) (q₂.map Sum.inr) hrows⟩
     by_cases hclt : c.val < q₁.cols
-    · left
-      exact ⟨q₁.window r ⟨c.val, Nat.lt_succ_of_lt hclt⟩, hq₁w _ _,
+    · exact Or.inl ⟨q₁.window r ⟨c.val, by omega⟩, hq₁w _ _,
         (window_colConcat_left (q₁.map Sum.inl) (q₂.map Sum.inr) hrows r
-          (c := ⟨c.val, Nat.lt_succ_of_lt hclt⟩) hclt).trans
-          (window_map Sum.inl q₁ r ⟨c.val, Nat.lt_succ_of_lt hclt⟩),
-        window_right_isSome q₁ r (c := ⟨c.val, Nat.lt_succ_of_lt hclt⟩) hclt⟩
+          (c := ⟨c.val, by grind⟩) hclt).trans
+          (window_map Sum.inl q₁ r ⟨c.val, by omega⟩),
+        window_right_isSome q₁ r (c := ⟨c.val, by omega⟩) hclt⟩
     · by_cases hceq : c.val = q₁.cols
       · refine Or.inr (Or.inl ?_)
-        rw [(congrArg (q.window r)
-          (Fin.ext hceq : c = ⟨q₁.cols, Nat.lt_succ_of_le (Nat.le_add_right _ _)⟩)).trans
-          (window_colConcat_map_seam (Sum.inl : Γ₁ → Γ) (Sum.inr : Γ₂ → Γ) q₁ q₂ hrows r)]
+        rw [show c = ⟨q₁.cols, by grind⟩ from Fin.ext hceq,
+          window_colConcat_map_seam (Sum.inl : Γ₁ → Γ) (Sum.inr : Γ₂ → Γ) q₁ q₂ hrows r]
         exact colSeam_of_window (Sum.inl : Γ₁ → Γ) (Sum.inr : Γ₂ → Γ)
           hq₁ne hrows r (hq₁w _ _) (hq₂w _ _)
-      · refine Or.inr (Or.inr ?_)
-        have hclt' := c.isLt
-        have hcle : c.val - q₁.cols < q₂.cols + 1 := by omega
-        exact ⟨q₂.window (r.cast (by omega)) ⟨c.val - q₁.cols, hcle⟩, hq₂w _ _,
+      · exact Or.inr (Or.inr ⟨q₂.window (r.cast (by grind)) ⟨c.val - q₁.cols, by grind⟩, hq₂w _ _,
           (window_colConcat_right_sub (q₁.map Sum.inl) (q₂.map Sum.inr) hrows r
-            (c := c) (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hclt) (Ne.symm hceq))).trans
-            (window_map Sum.inr q₂ (r.cast (by omega)) ⟨c.val - q₁.cols, hcle⟩),
-          window_left_isSome q₂ (r.cast (by omega))
-            (c := ⟨c.val - q₁.cols, hcle⟩) (Nat.sub_pos_of_lt (by omega))⟩
+            (c := c) (by grind)).trans
+            (window_map Sum.inr q₂ _ _),
+          window_left_isSome q₂ (r.cast (by grind)) (c := ⟨c.val - q₁.cols, by grind⟩) (by grind)⟩)
 
 /-- Recognizable picture languages are closed under vertical (row) concatenation
 `L₁ ⊖ L₂` [GiammarresiRestivo1997]. -/
@@ -1476,40 +1296,16 @@ theorem IsRecognizable.singleton (p : Picture α) : IsRecognizable ({p} : Set (P
     let Θ : Set (Tile Unit) :=
       {t | ¬ (t.topRight.isSome ∧ t.bottomRight.isSome) ∧
         ¬ (t.bottomLeft.isSome ∧ t.bottomRight.isSome)}
-    refine ({ tiles := Θ, proj := fun _ : Unit => a } : TilingSystem α Unit).isRecognizable
-      |>.of_eq_on_isNonempty fun x hx => ?_
+    refine IsRecognizable.of_tilingOnNonempty Θ (fun _ : Unit => a) fun x hx => ?_
     constructor
     · rintro ⟨q, hqw, rfl⟩
-      obtain ⟨hqr, hqc⟩ : q.IsNonempty := hx
-      have hr1 : q.rows = 1 := by
-        by_contra h
-        have h1 := q.bordered_interior ⟨0, hqr⟩ ⟨0, hqc⟩
-        have h2 := q.bordered_interior ⟨1, by omega⟩ ⟨0, hqc⟩
-        exact (hqw ⟨1, by omega⟩ ⟨0, by omega⟩).1
-          ⟨Option.isSome_iff_exists.2 ⟨_, h1⟩, Option.isSome_iff_exists.2 ⟨_, h2⟩⟩
-      have hc1 : q.cols = 1 := by
-        by_contra h
-        have h1 := q.bordered_interior ⟨0, hqr⟩ ⟨0, hqc⟩
-        have h2 := q.bordered_interior ⟨0, hqr⟩ ⟨1, by omega⟩
-        exact (hqw ⟨0, by omega⟩ ⟨1, by omega⟩).2
-          ⟨Option.isSome_iff_exists.2 ⟨_, h1⟩, Option.isSome_iff_exists.2 ⟨_, h2⟩⟩
-      exact Picture.ext hr1 hc1 fun _ _ => rfl
+      have hq : q.IsNonempty := hx
+      exact Picture.ext ((rows_eq_one_iff_not_vert_isSome hq).2 fun r c => (hqw r c).1)
+        ((cols_eq_one_iff_not_horiz_isSome hq).2 fun r c => (hqw r c).2) fun _ _ => rfl
     · rintro rfl
-      refine ⟨single (), fun r c => ⟨?_, ?_⟩, rfl⟩
-      · rintro ⟨h1, h2⟩
-        obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
-        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
-        dsimp only [window] at hx hy
-        obtain ⟨hr1, hr2, _, _, _⟩ := bordered_pair_vert hx hy
-        simp only [single_rows] at hr2
-        omega
-      · rintro ⟨h1, h2⟩
-        obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
-        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
-        dsimp only [window] at hx hy
-        obtain ⟨_, hc1, hc2, _, _⟩ := bordered_pair_horiz hx hy
-        simp only [single_cols] at hc2
-        omega
+      exact ⟨single (), fun r c =>
+        ⟨(rows_eq_one_iff_not_vert_isSome (isNonempty_single ())).1 rfl r c,
+         (cols_eq_one_iff_not_horiz_isSome (isNonempty_single ())).1 rfl r c⟩, rfl⟩
   have hcol_sing {p₁ p₂ : Picture α}
       (h₁ : IsRecognizable ({p₁} : Set (Picture α)))
       (h₂ : IsRecognizable ({p₂} : Set (Picture α))) (h : p₁.rows = p₂.rows) :
@@ -1523,19 +1319,16 @@ theorem IsRecognizable.singleton (p : Picture α) : IsRecognizable ({p} : Set (P
         P q → P (sliceCols q a b hab hb))
       (hbase : ∀ q, q.IsNonempty → q.cols = 1 → P q → IsRecognizable ({q} : Set (Picture α))) :
       ∀ (k : ℕ) (q : Picture α), q.IsNonempty → q.cols = k + 1 → P q →
-        IsRecognizable ({q} : Set (Picture α)) := by
-    intro k
+        IsRecognizable ({q} : Set (Picture α)) := fun k => by
     induction k with
     | zero => exact fun q hq hc hP => hbase q hq hc hP
     | succ k ih =>
       intro q hq hc hP
-      let l := sliceCols q 0 1 Nat.zero_lt_one (by omega)
-      let r := sliceCols q 1 q.cols (by omega) le_rfl
-      have hsplit : l.colConcat r rfl = q :=
-        colConcat_sliceCols_split q Nat.zero_lt_one (by omega)
-      exact hsplit ▸ hcol_sing
-        (hbase l ⟨hq.1, Nat.zero_lt_one⟩ rfl (hslice q 0 1 _ _ hP))
-        (ih r ⟨hq.1, by dsimp [r]; omega⟩ (by dsimp [r]; omega) (hslice q 1 q.cols _ _ hP))
+      let l := sliceCols q 0 1 Nat.zero_lt_one (by grind)
+      let r := sliceCols q 1 q.cols (by grind) le_rfl
+      exact (colConcat_sliceCols_split q Nat.zero_lt_one (by grind)) ▸ hcol_sing
+        (hbase l (isNonempty_sliceCols ..) rfl (hslice q 0 1 _ _ hP))
+        (ih r (isNonempty_sliceCols ..) (by grind) (hslice q 1 q.cols _ _ hP))
         (rfl : l.rows = r.rows)
   have hrow1 (q : Picture α) (hq : q.IsNonempty) (hqr : q.rows = 1) :
       IsRecognizable ({q} : Set (Picture α)) :=
@@ -1544,12 +1337,11 @@ theorem IsRecognizable.singleton (p : Picture α) : IsRecognizable ({p} : Set (P
         (Picture.ext hxr hxc fun r c =>
           congrArg₂ x.entry (Fin.ext (by omega)) (Fin.ext (by omega)) :
             x = single (x.entry ⟨0, by omega⟩ ⟨0, by omega⟩)) ▸ hsingle _)
-      (q.cols - 1) q hq (by have := hq.2; omega) hqr
+      (q.cols - 1) q hq (by grind) hqr
   by_cases hp : p.IsNonempty
   · refine hcol_ind (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun q hq hqc _ => ?_)
-      (p.cols - 1) p hp (by have := hp.2; omega) trivial
-    have htr : Picture.transpose '' ({q.transpose} : Set (Picture α)) = {q} := by
-      simp
+      (p.cols - 1) p hp (by grind) trivial
+    have htr : Picture.transpose '' ({q.transpose} : Set (Picture α)) = {q} := by simp
     exact htr ▸ (hrow1 q.transpose ((isNonempty_transpose q).2 hq) hqc).transpose
   · obtain rfl := not_isNonempty_iff_eq_empty.1 hp
     exact isRecognizable_empty.of_eq_on_isNonempty fun x hx => by
@@ -1583,7 +1375,6 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
   let SameBlock (t : Tile Γ) : Prop := ∃ b : Bool, ∃ t₀ ∈ T.tiles, t = t₀.map (b, ·)
   let SwitchSeam (t : Tile Γ) : Prop := ∃ b : Bool, ColSeam (b, ·) (!b, ·) T.tiles T.tiles t
   let Θ : Set (Tile Γ) := {t | SameBlock t ∨ SwitchSeam t}
-  let T' : TilingSystem α Γ := { tiles := Θ, proj := fun x => T.proj x.2 }
   have hsame_mem {b₁ b₂ : Bool} {t₁ t₂ : Tile Γ₀} (ht₂ : t₂ ∈ T.tiles)
       (h : t₁.map (b₁, ·) = t₂.map (b₂, ·)) : t₁ ∈ T.tiles := by
     have h1 : t₁ = t₂ := by
@@ -1596,44 +1387,33 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
     · exact colSeam_ne_map_right (bool_tag_disjoint false) hsm
     · exact colSeam_ne_map_right (bool_tag_disjoint true) hsm
     · exact colSeam_ne_map_left (bool_tag_disjoint true) hsm
-  refine T'.isRecognizable.of_eq_on_isNonempty fun p hp => ?_
+  refine IsRecognizable.of_tilingOnNonempty Θ (fun x => T.proj x.2) fun p hp => ?_
   constructor
   · rintro ⟨q, hqw, rfl⟩
     obtain ⟨hqr, hqc⟩ : q.IsNonempty := hp
     have hcol_const := col_tag_const hqr Prod.fst fun r c _ _ htr hbr => by
-      rcases hqw r c with ⟨b, _, _, ht⟩ | ⟨b, _, _, _, _, ht, _, _, _, _, _⟩
+      rcases hqw r c with ⟨b, t₀, _, ht⟩ | ⟨b, _, _, tr₂, br₂, ht, _, _, _, _, _⟩
       · exact tag_eq_of_option_map_pair (b, ·) Prod.fst (fun _ => rfl)
-          ((congrArg Tile.topRight ht).symm.trans htr)
-          ((congrArg Tile.bottomRight ht).symm.trans hbr)
+          (by rw [ht] at htr; exact htr) (by rw [ht] at hbr; exact hbr)
       · exact tag_eq_of_option_map_pair (!b, ·) Prod.fst (fun _ => rfl)
-          ((congrArg Tile.topRight ht).symm.trans htr)
-          ((congrArg Tile.bottomRight ht).symm.trans hbr)
+          (o₁ := tr₂) (o₂ := br₂) (by grind) (by grind)
     let colTag (c : Fin q.cols) : Bool := (q.entry ⟨0, hqr⟩ c).1
     have hseam_at {c : ℕ} (hc1 : 0 < c) (hc2 : c < q.cols)
         (hflip : colTag ⟨c - 1, by omega⟩ = !colTag ⟨c, hc2⟩) (r : Fin (q.rows + 1)) :
         SwitchSeam (q.window r ⟨c, by omega⟩) := by
-      rcases hqw r ⟨c, by omega⟩ with ⟨b, _, _, ht⟩ | hsm
+      rcases hqw r ⟨c, by omega⟩ with ⟨b, t₀, _, ht⟩ | hsm
       · exfalso
         have hsame_row (i : Fin q.rows) {o₁ o₂ : Option Γ₀}
             (h1 : o₁.map (b, ·) = some (q.entry i ⟨c - 1, by omega⟩))
             (h2 : o₂.map (b, ·) = some (q.entry i ⟨c, hc2⟩)) : False :=
-          Bool.eq_not_iff.1 hflip <|
-            (hcol_const i ⟨c - 1, by omega⟩).symm.trans <|
-              (tag_eq_of_option_map_pair (b, ·) Prod.fst (fun _ => rfl) h1 h2).trans
-                (hcol_const i ⟨c, hc2⟩)
-        have hcell (i : Fin q.rows) (r' : Fin (q.rows + 2)) (hr' : r'.val = i.val + 1) :
-            q.bordered r' ⟨c, by omega⟩ = some (q.entry i ⟨c - 1, by omega⟩) ∧
-            q.bordered r' ⟨c + 1, by omega⟩ = some (q.entry i ⟨c, hc2⟩) :=
-          ⟨bordered_at hr' (Nat.sub_add_cancel hc1).symm, bordered_at hr' rfl⟩
-        have hrlt := r.isLt
+          Bool.eq_not_iff.1 hflip <| (hcol_const i ⟨c - 1, by omega⟩).symm.trans <|
+            (tag_eq_of_option_map_pair (b, ·) Prod.fst (fun _ => rfl) h1 h2).trans
+              (hcol_const i ⟨c, hc2⟩)
         by_cases hr0 : r.val = 0
-        · obtain ⟨h1, h2⟩ := hcell ⟨0, hqr⟩ ⟨r.val + 1, by omega⟩ (congrArg (· + 1) hr0)
-          exact hsame_row ⟨0, hqr⟩ ((congrArg Tile.bottomLeft ht).symm.trans h1)
-            ((congrArg Tile.bottomRight ht).symm.trans h2)
-        · obtain ⟨h1, h2⟩ := hcell ⟨r.val - 1, by omega⟩ ⟨r.val, by omega⟩
-            (Nat.sub_add_cancel (Nat.pos_of_ne_zero hr0)).symm
-          exact hsame_row ⟨r.val - 1, by omega⟩ ((congrArg Tile.topLeft ht).symm.trans h1)
-            ((congrArg Tile.topRight ht).symm.trans h2)
+        · exact hsame_row ⟨0, hqr⟩ ((congrArg Tile.bottomLeft ht).symm.trans (by grind))
+            ((congrArg Tile.bottomRight ht).symm.trans (by grind))
+        · exact hsame_row ⟨r.val - 1, by omega⟩ ((congrArg Tile.topLeft ht).symm.trans (by grind))
+            ((congrArg Tile.topRight ht).symm.trans (by grind))
       · exact hsm
     have hblock : ∀ a b (hab : a < b) (hb : b ≤ q.cols),
         (∀ c : Fin (b - a), colTag ⟨a + c.val, by omega⟩ = colTag ⟨a, by omega⟩) →
@@ -1644,14 +1424,11 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
       let b₀ := colTag ⟨a, by omega⟩
       let q_sub : Picture Γ₀ := (sliceCols q a b hab hb).map Prod.snd
       have hsub_eq : q_sub.map (b₀, ·) = sliceCols q a b hab hb :=
-        ext_nat rfl rfl fun r c hr hc => by
-          dsimp only [Picture.map, q_sub, sliceCols] at hr hc ⊢
-          exact Prod.ext ((hcol_const ⟨r, hr⟩ ⟨a + c, by omega⟩).trans (hsame ⟨c, hc⟩)).symm rfl
+        ext_nat rfl rfl fun r c hr hc =>
+          Prod.ext ((hcol_const ⟨r, hr⟩ ⟨a + c, by grind⟩).trans (hsame ⟨c, hc⟩)).symm rfl
       refine ⟨q_sub, sliceCols_isLocal_of_seam hab hb (b₀, ·) T.tiles hsub_eq
         (fun r c t hweq => by
-          have hw := hqw r c
-          rw [hweq] at hw
-          rcases hw with ⟨_, _, ht₀, hteq⟩ | hsm
+          rcases hweq ▸ hqw r c with ⟨_, _, ht₀, hteq⟩ | hsm
           · exact hsame_mem ht₀ hteq
           · exact (hnot_switch_map hsm).elim)
         (hleft.imp id fun ⟨ha_pos, haseam⟩ r => by
@@ -1662,8 +1439,8 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
           exact ⟨Γ₀, (b', ·), (!b', ·), T.tiles, hsm, option_map_snd_cancel⟩), rfl⟩
     have hrun : ∀ m a (ha : a < q.cols), q.cols - a ≤ m →
         (a = 0 ∨ ∃ ha_pos : 0 < a, colTag ⟨a - 1, by omega⟩ = !colTag ⟨a, ha⟩) →
-        ColPlus T.language ((sliceCols q a q.cols ha le_rfl).map (fun x => T.proj x.2)) := by
-      intro m
+        ColPlus T.language ((sliceCols q a q.cols ha le_rfl).map (fun x => T.proj x.2)) :=
+      fun m => by
       induction m with
       | zero => exact fun a ha hm => by omega
       | succ m ih =>
@@ -1671,19 +1448,16 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
         by_cases hall : ∀ c : Fin (q.cols - a), colTag ⟨a + c.val, by omega⟩ = colTag ⟨a, ha⟩
         · exact ColPlus.single (hblock a q.cols ha le_rfl hall hleft (Or.inl rfl))
         · push Not at hall
-          have hex : ∃ d, ∃ hd : a + d < q.cols, colTag ⟨a + d, hd⟩ ≠ colTag ⟨a, ha⟩ := by
-            rcases hall with ⟨c, hc⟩
-            exact ⟨c.val, by omega, hc⟩
+          have hex : ∃ d, ∃ hd : a + d < q.cols, colTag ⟨a + d, hd⟩ ≠ colTag ⟨a, ha⟩ :=
+            let ⟨c, hc⟩ := hall; ⟨c.val, by omega, hc⟩
           classical
           let d := Nat.find hex
           obtain ⟨hd_lt, hd_ne⟩ := Nat.find_spec hex
-          have hd_pos : 0 < d := Nat.pos_of_ne_zero fun hd0 => by
-            dsimp only [d] at hd0
-            exact hd_ne (congrArg colTag (Fin.ext (by simp [hd0])))
-          have hsame : ∀ c : Fin (a + d - a), colTag ⟨a + c.val, by omega⟩ = colTag ⟨a, ha⟩ := by
-            intro c
-            by_contra hne
-            exact Nat.find_min hex (by omega : c.val < d) ⟨by omega, hne⟩
+          have hd_pos : 0 < d := Nat.pos_of_ne_zero fun hd0 =>
+            hd_ne (congrArg colTag (Fin.ext (by simp [d, hd0])))
+          have hsame : ∀ c : Fin (a + d - a), colTag ⟨a + c.val, by omega⟩ = colTag ⟨a, ha⟩ :=
+            fun c => by_contra fun hne =>
+              Nat.find_min hex (by omega : c.val < d) ⟨by omega, hne⟩
           have hflip : colTag ⟨a + d - 1, by omega⟩ = !colTag ⟨a + d, hd_lt⟩ := by
             have hprev : colTag ⟨a + d - 1, by omega⟩ = colTag ⟨a, ha⟩ := by
               simpa [Nat.add_sub_assoc hd_pos] using hsame ⟨d - 1, by omega⟩
@@ -1715,63 +1489,46 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
           rfl, fun _ => rfl, fun r => hq₀w r ⟨0, by omega⟩⟩
       | @cons p₁ p₂ hp₁ _ hrows ih =>
         intro hxne b₀
-        have hp₁ne : p₁.IsNonempty := (isNonempty_colConcat_iff hrows).1 hxne
-        have hp₂ne : p₂.IsNonempty :=
-          ⟨hrows ▸ hp₁ne.1, Nat.pos_of_ne_zero (mt p₂.empty_iff.2 (Nat.ne_of_gt (hrows ▸ hp₁ne.1)))⟩
+        have hp₁ne : p₁.IsNonempty := by grind
+        have hp₂ne : p₂.IsNonempty := by grind
         rcases hp₁ with ⟨q₁, hq₁w, rfl⟩
-        have hq₁ne : q₁.IsNonempty := (isNonempty_map_iff T.proj q₁).1 hp₁ne
+        have hq₁ne : q₁.IsNonempty := hp₁ne
         obtain ⟨q₂, hq₂ne, hq₂w, hq₂p, hq₂col0, hq₂left⟩ := ih hp₂ne (!b₀)
         have hrows' : q₁.rows = q₂.rows := hrows.trans (congrArg Picture.rows hq₂p).symm
         let q : Picture Γ := (q₁.map (b₀, ·)).colConcat q₂ hrows'
         let q₂' : Picture Γ₀ := q₂.map Prod.snd
-        have hq_rows : q.rows = q₁.rows := rfl
-        have hq_cols : q.cols = q₁.cols + q₂.cols := rfl
         have hq₂_col1 (i : Fin (q₂.rows + 2)) :
             q₂.bordered i ⟨1, by omega⟩ = (q₂'.bordered i ⟨1, by omega⟩).map (!b₀, ·) := by
           by_cases hr : 0 < i.val ∧ i.val ≤ q₂.rows
-          · rw [bordered_of_mem q₂ (c := ⟨1, by omega⟩) hr.1 hr.2 Nat.zero_lt_one hq₂ne.2,
-              bordered_of_mem q₂' (c := ⟨1, by omega⟩) hr.1 hr.2 Nat.zero_lt_one hq₂ne.2]
-            exact congrArg some (Prod.ext (hq₂col0 ⟨i.val - 1, by omega⟩) rfl)
-          · exact (bordered_eq_none_iff (p := q₂) |>.2 (fun h => hr ⟨h.1, h.2.1⟩)).trans
-              (congrArg (Option.map (!b₀, ·))
-                (bordered_eq_none_iff (p := q₂') |>.2 (fun h => hr ⟨h.1, h.2.1⟩))).symm
-        refine ⟨q, (isNonempty_colConcat_iff hrows').2 hq₁ne, fun r c => ?_,
+          · have := hq₂col0 ⟨i.val - 1, by omega⟩
+            grind
+          · grind
+        refine ⟨q, by grind, fun r c => ?_,
           (map_colConcat (fun z => T.proj z.2) (q₁.map (b₀, ·)) q₂ hrows').trans
             (colConcat_congr rfl hq₂p),
-          fun r => by
-            change (if hc : 0 < q₁.cols then (b₀, q₁.entry r ⟨0, hc⟩) else _).1 = b₀
-            simp [hq₁ne.2],
+          fun r => by grind,
           fun r => (window_eq_of_eq (map_colConcat Prod.snd (q₁.map (b₀, ·)) q₂ hrows') r
               ⟨0, by omega⟩).symm ▸
             (window_colConcat_left q₁ q₂' hrows' r (c := ⟨0, by omega⟩) hq₁ne.2).symm ▸
               hq₁w r ⟨0, by omega⟩⟩
         by_cases hclt : c.val < q₁.cols
-        · left
-          exact ⟨b₀, q₁.window r ⟨c.val, Nat.lt_succ_of_lt hclt⟩, hq₁w _ _,
+        · exact Or.inl ⟨b₀, q₁.window r ⟨c.val, by omega⟩, hq₁w _ _,
             (window_colConcat_left (q₁.map (b₀, ·)) q₂ hrows' r
-              (c := ⟨c.val, Nat.lt_succ_of_lt hclt⟩) hclt).trans
-              (window_map (b₀, ·) q₁ r ⟨c.val, Nat.lt_succ_of_lt hclt⟩)⟩
+              (c := ⟨c.val, by grind⟩) hclt).trans
+              (window_map (b₀, ·) q₁ r ⟨c.val, by omega⟩)⟩
         · by_cases hceq : c.val = q₁.cols
-          · right
-            let r₂ : Fin (q₂.rows + 1) := r.cast (by omega)
+          · refine Or.inr ⟨b₀, ?_⟩
             have hwin : q.window r c =
                 ⟨(q₁.window r ⟨q₁.cols, by omega⟩).topLeft.map (b₀, ·),
-                 (q₂'.window r₂ ⟨0, by omega⟩).topRight.map (!b₀, ·),
+                 (q₂'.window (r.cast (by grind)) ⟨0, by omega⟩).topRight.map (!b₀, ·),
                  (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft.map (b₀, ·),
-                 (q₂'.window r₂ ⟨0, by omega⟩).bottomRight.map (!b₀, ·)⟩ :=
-              (congrArg (q.window r) (Fin.ext hceq :
-                c = ⟨(q₁.map (b₀, ·)).cols, Nat.lt_succ_of_le (Nat.le_add_right _ _)⟩)).trans
-                ((window_colConcat_seam (q₁.map (b₀, ·)) q₂ hrows' r).trans
-                  (Tile.ext
-                    (bordered_map (b₀, ·) q₁ ⟨r.val, by omega⟩ ⟨q₁.cols, by omega⟩)
-                    (hq₂_col1 ⟨r₂.val, by omega⟩)
-                    (bordered_map (b₀, ·) q₁ ⟨r.val + 1, by omega⟩ ⟨q₁.cols, by omega⟩)
-                    (hq₂_col1 ⟨r₂.val + 1, by omega⟩)))
+                 (q₂'.window (r.cast (by grind)) ⟨0, by omega⟩).bottomRight.map (!b₀, ·)⟩ := by
+              rw [show c = ⟨q₁.cols, by grind⟩ from Fin.ext hceq]
+              ext1 <;> grind [Fin.val_cast]
             rw [hwin]
-            exact ⟨b₀, colSeam_of_window (b₀, ·) (!b₀, ·) hq₁ne hrows' r
-              (hq₁w _ _) (hq₂left r₂)⟩
+            exact colSeam_of_window (b₀, ·) (!b₀, ·) hq₁ne hrows' r (hq₁w _ _) (hq₂left _)
           · exact (window_colConcat_right_sub (q₁.map (b₀, ·)) q₂ hrows' r (c := c)
-              (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hclt) (Ne.symm hceq))).symm ▸ hq₂w _ _
+              (Nat.lt_of_le_of_ne (Nat.not_lt.1 hclt) (Ne.symm hceq))).symm ▸ hq₂w _ _
     obtain ⟨q, _, hq, hqmap, _, _⟩ := hbuild p hmem hp false
     exact ⟨q, hq, hqmap⟩
 
@@ -1779,8 +1536,7 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
 `L⊖⁺` [GiammarresiRestivo1997]. -/
 theorem IsRecognizable.rowPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
     IsRecognizable (Picture.rowPlus L) := by
-  have hmem : ∀ p, RowPlus L p ↔ ColPlus (Picture.transpose '' L) p.transpose := by
-    intro p
+  have hmem : ∀ p, RowPlus L p ↔ ColPlus (Picture.transpose '' L) p.transpose := fun p => by
     constructor
     · intro hp
       induction hp with
@@ -1789,24 +1545,19 @@ theorem IsRecognizable.rowPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
         rw [rowConcat_transpose]
         exact ColPlus.cons (Set.mem_image_of_mem Picture.transpose hp) ih hcols
     · intro hp
-      have h : ∀ q, ColPlus (Picture.transpose '' L) q → RowPlus L q.transpose := by
-        intro q hq
+      have h : ∀ q, ColPlus (Picture.transpose '' L) q → RowPlus L q.transpose := fun q hq => by
         induction hq with
         | single h =>
           rcases h with ⟨x, hx, rfl⟩
-          rw [transpose_transpose]
           exact RowPlus.single hx
         | cons h _ hrows ih =>
           rcases h with ⟨x, hx, rfl⟩
           rw [colConcat_transpose]
           exact rowConcat_congr (transpose_transpose x) rfl ▸ RowPlus.cons hx ih hrows
-      simpa [transpose_transpose] using h p.transpose hp
-  have hEq : Picture.rowPlus L = Picture.transpose '' Picture.colPlus (Picture.transpose '' L) := by
-    ext p
-    constructor
-    · intro hp; exact ⟨p.transpose, (hmem p).1 hp, transpose_transpose p⟩
-    · rintro ⟨q, hq, rfl⟩
-      exact (hmem q.transpose).2 (by rw [transpose_transpose]; exact hq)
+      exact h p.transpose hp
+  have hEq : Picture.rowPlus L = Picture.transpose '' Picture.colPlus (Picture.transpose '' L) :=
+    Set.ext fun p => ⟨fun hp => ⟨p.transpose, (hmem p).1 hp, rfl⟩,
+      fun ⟨q, hq, hqp⟩ => hqp ▸ (hmem q.transpose).2 hq⟩
   rw [hEq]
   exact hL.transpose.colPlus.transpose
 
