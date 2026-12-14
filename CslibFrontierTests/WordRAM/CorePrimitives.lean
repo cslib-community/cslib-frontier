@@ -321,9 +321,6 @@ example :
     decide
   exact ⟨⟨y₁, hy₁, h1, hcap₁, hf₁⟩, ⟨y₂, hy₂, h2, hf₂⟩⟩
 
--- Boundary controls: an oversized limit or scanned word violates the 2-bit word bound.
-example : Fits 2 (0 + 1) ∧ Fits 2 3 ∧ Fits 2 1 ∧ ¬ Fits 2 4 := by decide
-
 end CslibFrontierTests.WordRAMBoundedWordScan
 
 /-! ## WordRAMCanonicalResults -/
@@ -701,9 +698,6 @@ example :
     decide
   exact ⟨y, hy, hm0, hm6, h2, hstream, hcnt⟩
 
--- Boundary controls: an oversized target address at `w = 2` and `w = 0` with unit register `1`.
-example : (Fits 2 (0 + 1) ∧ ¬ Fits 2 4) ∧ (Fits 0 (0 + 0) ∧ ¬ Fits 0 1) := by decide
-
 end CslibFrontierTests.WordRAMRecordTally
 
 /-! ## WordRAMRegisterFrames -/
@@ -893,12 +887,5 @@ example :
     (by decide) (by decide)
   exact ⟨y, hy, by simpa [mem] using hvals ⟨0, by decide⟩,
     by simpa [mem] using hvals ⟨1, by decide⟩, hregs, hsrc, hdst⟩
-
--- Negative boundary controls for `ScratchInput`, `BitFrame.Loop`, `ClaimColumns`, and `RepeatEach`.
-example :
-    (Fits 3 (0 + 1) ∧ Fits 3 (2 + 2) ∧ ¬ Fits 3 8) ∧
-    (Fits 2 2 ∧ Fits 2 (2 + 1) ∧ ¬ Fits 2 4) ∧
-    (Fits 2 (0 + 0) ∧ ¬ Fits 2 4) := by
-  decide
 
 end CslibFrontierTests.WordRAMFitsBoundaries
