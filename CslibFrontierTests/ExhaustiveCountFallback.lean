@@ -48,9 +48,9 @@ example :
       countSystemExhaustive (4, [[[0, 2]]]) = 2 * countSystemExhaustive (3, [[[0, 2]]]) ∧
       countSystemExhaustive (3, sysZeroTwo) = 2 ∧
       countSystemExhaustive (4, sysZeroTwo) = 4 ∧
-      (countSystemPrefix (3, [[[0, 2]]]) 6).2.2.1 = (3, [[[0, 2]]]) ∧
-      (countSystemPrefix (3, [[[0, 2]]]) 6).2.2.2 = 5 ∧
-      (countSystemPrefix (3, [[[0, 2]]]) 6).2.2.2 ≤ 6 := by decide
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc.input = (3, [[[0, 2]]]) ∧
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc.count = 5 ∧
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc.count ≤ 6 := by decide
 
 -- Exact agreement with `Cslib.BitString.commonZeroCount` on `n = 4` with variables `{0, 2}`.
 example :
@@ -85,8 +85,38 @@ example :
       countCNFExhaustive (4, eqvZeroTwo) = eqvZeroTwo.modelCountOn (Finset.range 4) ∧
       countCNFExhaustive (2, [[(5, true)]]) = 0 ∧
       countCNFExhaustive (2, [[(5, false)]]) = 4 ∧
-      (countCNFPrefix (4, eqvZeroTwo) 7).2.2.1 = (4, eqvZeroTwo) ∧
-      (countCNFPrefix (4, eqvZeroTwo) 7).2.2.2 ≤ 7 := by decide
+      (countCNFPrefix (4, eqvZeroTwo) 7).2.acc.input = (4, eqvZeroTwo) ∧
+      (countCNFPrefix (4, eqvZeroTwo) 7).2.acc.count ≤ 7 := by decide
+
+-- Executable checks for `CountState`, `countStep`, and exposed computable `DecidableEq`
+-- across fields.
+example :
+    countStep (fun (k : ℕ) (w : List Bool) => decide (w.count true = k))
+        ⟨⟨3, [true, false, true]⟩, ⟨(3, 2), 4⟩⟩ = ⟨(3, 2), 5⟩ ∧
+      countStep (fun (k : ℕ) (w : List Bool) => decide (w.count true = k))
+        ⟨⟨3, [true, false, false]⟩, ⟨(3, 2), 4⟩⟩ = ⟨(3, 2), 4⟩ ∧
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc =
+        ⟨(3, [[[0, 2]]]), 5⟩ ∧
+      (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(3, 2), 5⟩ ∧
+      (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(3, 1), 4⟩ ∧
+      (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(4, 2), 4⟩ := by decide
+
+-- `encCountState`, `BooleanFold.encCallbackInput (encCountState encP)`, and
+-- `BooleanFold.encStreamState (encCountState encP)` preserve the exact bit-strings of the former
+-- tuple encodings (`encoded words unchanged`).
+example {P : Type} (encP : P ↪ List Bool) (st : CountState P) :
+    encCountState encP st =
+      encProd (encProd encUnary encP) encNat (st.input, st.count) := rfl
+
+example {P : Type} (encP : P ↪ List Bool) (width : ℕ) (word : List Bool) (st : CountState P) :
+    BooleanFold.encCallbackInput (encCountState encP) ⟨⟨width, word⟩, st⟩ =
+      encProd (encProd encUnary encBits) (encProd (encProd encUnary encP) encNat)
+        ((width, word), (st.input, st.count)) := rfl
+
+example {P : Type} (encP : P ↪ List Bool) (idx width : ℕ) (st : CountState P) :
+    BooleanFold.encStreamState (encCountState encP) (idx, ⟨width, st⟩) =
+      encProd encNat (encProd encUnary (encProd (encProd encUnary encP) encNat))
+        (idx, (width, (st.input, st.count))) := rfl
 
 /-! ### 3. Guarded-Fallback Combinator & Constant Absorption Across `n < 3` vs `n ≥ 3` -/
 
