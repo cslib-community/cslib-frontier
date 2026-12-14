@@ -414,6 +414,13 @@ theorem isQueryBounded_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
       ((bbgZeroQueryDLogAdversary P decodeDesc decodeG1Exp).guess n st ct).IsQueryBounded 0 :=
   ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
 
+private theorem isPPTOn_constEmptyTarget :
+    IsPPTOn encUnary (encProd encBits encBits)
+      (fun _ : ℕ => pure (([] : List Bool), ([] : List Bool))) :=
+  (by fun_prop :
+    ComputableInPolyTime (fun _ : ℕ => (([] : List Bool), ([] : List Bool)))
+      encUnary (encProd encBits encBits)).isPPTOn
+
 /-- `bbgZeroQueryDLogAdversary` is uniform strict (oracle) PPT whenever `decodeDesc` and
 `decodeG1Exp` are `ComputableInPolyTime`. -/
 theorem isPPT_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
@@ -421,10 +428,7 @@ theorem isPPT_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
     (hDesc : ComputableInPolyTime decodeDesc encBits P.G₀.encDesc)
     (hExp : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat) :
     (bbgZeroQueryDLogAdversary P decodeDesc decodeG1Exp).IsPPT encBits where
-  target := by
-    have h : ComputableInPolyTime (fun _ : ℕ => (([] : List Bool), ([] : List Bool)))
-        encUnary (encProd encBits encBits) := by fun_prop
-    exact h.isPPTOn
+  target := isPPTOn_constEmptyTarget
   choose := by
     let D := Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))
     have hD : ComputableInPolyTime D.decode encBits
@@ -504,13 +508,9 @@ private theorem bbgDLogGuess_apply (P : PairingGroupFamily)
   dsimp only [bbgZeroQueryDLogAdversary]
   simp only [encBBGWordCT_apply,
     (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc]
-  have h1 : (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode
-      (encProd encBits (encProd encBits encBits) (P.G₀.encDesc d, u₁Word, g₂Word)) =
-      (P.G₀.encDesc d, u₁Word, g₂Word) :=
-    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc _
   have hdd : decodeDesc ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode
       (encProd encBits (encProd encBits encBits) (P.G₀.encDesc d, u₁Word, g₂Word))).1 = d := by
-    rw [h1, hDesc]
+    rw [(Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc, hDesc]
   generalize decodeDesc ((Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode
       (encProd encBits (encProd encBits encBits) (P.G₀.encDesc d, u₁Word, g₂Word))).1 = d'
     at hdd ⊢
@@ -555,27 +555,13 @@ private theorem eval_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
   rw [bbgDLogGuess_apply P decodeDesc decodeG1Exp n d _ _ _ (hDesc d hd),
     ProbOracleComp.run_pure, ProbComp.eval_pure]
   dsimp only [bbgWordEncryptDet]
-  have hu₁ : P.G₁.toFamily.smul (d, α, P.G₁.encode d (P.G₁.generator d)) =
-      P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d) :=
-    P.G₁.toFamily.smul_encode d α (P.G₁.generator d)
-  have hg₂ : P.G₀.smul (d, β, P.G₀.encode d (P.G₀.generator d)) =
-      P.G₀.encode d ((β : ZMod (P.G₀.order d)) • P.G₀.generator d) :=
-    P.G₀.smul_encode d β (P.G₀.generator d)
-  have hc₀ : P.G₁.toFamily.smul (d, s, P.G₁.encode d (P.G₁.generator d)) =
-      P.G₁.encode d ((s : ZMod (P.G₀.order d)) • P.G₁.generator d) :=
-    P.G₁.toFamily.smul_encode d s (P.G₁.generator d)
-  have hsHat : (decodeG1Exp (d, P.G₁.encode d ((s : ZMod (P.G₀.order d)) • P.G₁.generator d)) :
-      ZMod (P.G₀.order d)) = (s : ZMod (P.G₀.order d)) := hExp d hd _
-  let z := (s : ZMod (P.G₀.order d)) • P.pair d
-    ((β : ZMod (P.G₀.order d)) • P.G₀.generator d)
+  let pair := P.pair d ((β : ZMod (P.G₀.order d)) • P.G₀.generator d)
     ((α : ZMod (P.G₀.order d)) • P.G₁.generator d)
+  let z := (s : ZMod (P.G₀.order d)) • pair
   have hpair : P.pairEncoded (d,
       P.G₀.smul (d, β, P.G₀.encode d (P.G₀.generator d)),
-      P.G₁.toFamily.smul (d, α, P.G₁.encode d (P.G₁.generator d))) =
-      P.GT.encode d (P.pair d
-        ((β : ZMod (P.G₀.order d)) • P.G₀.generator d)
-        ((α : ZMod (P.G₀.order d)) • P.G₁.generator d)) := by
-    rw [hg₂, hu₁, P.pairEncoded_encode]
+      P.G₁.toFamily.smul (d, α, P.G₁.encode d (P.G₁.generator d))) = P.GT.encode d pair := by
+    rw [P.G₀.smul_encode, P.G₁.toFamily.smul_encode, P.pairEncoded_encode]
   have hmask₁ : P.GT.toFamily.smul (d, s, P.pairEncoded (d,
       P.G₀.smul (d, β, P.G₀.encode d (P.G₀.generator d)),
       P.G₁.toFamily.smul (d, α, P.G₁.encode d (P.G₁.generator d)))) = P.GT.encode d z := by
@@ -584,18 +570,14 @@ private theorem eval_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
       P.G₁.toFamily.smul (d, s, P.G₁.encode d (P.G₁.generator d))),
       P.pairEncoded (d, P.G₀.smul (d, β, P.G₀.encode d (P.G₀.generator d)),
         P.G₁.toFamily.smul (d, α, P.G₁.encode d (P.G₁.generator d)))) = P.GT.encode d z := by
-    rw [hc₀, hpair, P.GT.toFamily.smul_encode, hsHat]
+    rw [P.G₁.toFamily.smul_encode, hpair, P.GT.toFamily.smul_encode, hExp d hd _]
   dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hmask₁ hmask₂
   simp only [hmask₁, hmask₂]
   cases bit
-  · have hneq : z + 0 ≠ z + P.GT.generator d := by
-      intro h
-      rw [add_zero] at h
-      exact P.GT.generator_ne_zero d ((add_left_cancel (by rw [add_zero]; exact h))).symm
-    have hbeq : (P.GT.toFamily.add (d, P.GT.encode d z, P.GT.encode d 0) ==
+  · have hbeq : (P.GT.toFamily.add (d, P.GT.encode d z, P.GT.encode d 0) ==
         P.GT.toFamily.add (d, P.GT.encode d z, P.GT.encode d (P.GT.generator d))) = false := by
       rw [P.GT.toFamily.add_encode, P.GT.toFamily.add_encode, beq_eq_false_iff_ne]
-      exact (P.GT.encode_injective d).ne hneq
+      exact (P.GT.encode_injective d).ne fun h => P.GT.generator_ne_zero d (by simpa using h.symm)
     dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hbeq
     simp [hbeq]
   · simp
@@ -830,10 +812,7 @@ theorem isPPT_bbgUnsoundElemAdversary (P : PairingGroupFamily)
     (hm₁ : ComputableInPolyTime m₁ P.G₀.encDesc encBits)
     (hpred : ComputableInPolyTime pred (encProd P.G₀.encDesc encBits) encBool) :
     (bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).IsPPT encBits where
-  target := by
-    have h : ComputableInPolyTime (fun _ : ℕ => (([] : List Bool), ([] : List Bool)))
-        encUnary (encProd encBits encBits) := by fun_prop
-    exact h.isPPTOn
+  target := isPPTOn_constEmptyTarget
   choose := by
     let D := Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))
     have _ : ComputableInPolyTime D.decode encBits
