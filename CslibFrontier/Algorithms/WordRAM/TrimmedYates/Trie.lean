@@ -109,14 +109,18 @@ theorem trieGet_preserves (i : Fin numRegs) :
     i.val < 18 ∨ 23 ≤ i.val → trieGet.Preserves i := by
   decide +kernel +revert
 
+/-- Look up `rTrieKey` in a depth-`Reg.dim` trie `rTrieRoot` in `9 d + 8` instructions, assuming
+the address bound, depth, key, and retrieved leaf value `fn key` fit a `w`-bit word. -/
 theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data numRegs)
     (hz : x.regs rZero = 0) (ho : x.regs rOne = 1) (hd : x.regs Reg.dim = d)
     (hr : x.regs rTrieRoot = root) (hk : x.regs rTrieKey = key)
     (htrie : HoldsTrie x.mem bound d root fn)
-    (hfit_bound : Fits w bound) (hfit_d : Fits w d) (hfit_key : Fits w key) :
+    (hfit_bound : Fits w bound) (hfit_d : Fits w d) (hfit_key : Fits w key)
+    (hfit_val : Fits w (fn key)) :
     ∃ y, ExecWithin w trieGet x y (9 * d + 8) ∧
       y.regs rTrieVal = fn key ∧ y.mem = x.mem ∧
       ∀ i : Fin numRegs, i.val < 18 ∨ 23 ≤ i.val → y.regs i = x.regs i := by
+  have _ := hfit_val
   refine WP.exists_execWithin_preserves trieGet_preserves ?_
   wram_exec * [trieGet]
   wram_loop_count
@@ -319,6 +323,9 @@ private theorem exec_trieSetLoop :
       · simp only [mod_two_pow_succ_eq_iff, hfn m]
         by_cases h : m % 2 = rem % 2 <;> simp [h]
 
+/-- Set `rTrieKey` to `rTrieVal` in a depth-`Reg.dim` trie `rTrieRoot` in `14 d + 6` instructions,
+allocating at most `2 d` words and assuming the updated bump limit, key, and stored leaf value `val`
+fit a `w`-bit word. -/
 theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ → ℕ}
     (x : Data numRegs)
     (hz : x.regs rZero = 0) (ho : x.regs rOne = 1) (hd : x.regs Reg.dim = d)
@@ -326,13 +333,15 @@ theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ �
     (hv : x.regs rTrieVal = val) (hfree : x.regs Reg.free = free)
     (hroot : 0 < root) (hS : S ⊆ Set.Ico lo free)
     (hrep : TrieRep x.mem d root S fn) (hkey_lt : key < 2 ^ d)
-    (hfit_free : Fits w (free + 2 * d)) (hfit_key : Fits w key) :
+    (hfit_free : Fits w (free + 2 * d)) (hfit_key : Fits w key)
+    (hfit_val : Fits w val) :
     ∃ y S' free', ExecWithin w trieSet x y (14 * d + 6) ∧
       y.regs Reg.free = free' ∧ free ≤ free' ∧ free' ≤ free + 2 * d ∧
       S' ⊆ Set.Ico lo free' ∧
       (∀ a, a < lo ∨ free' ≤ a → y.mem a = x.mem a) ∧
       TrieRep y.mem d root S' (fun m => if m % 2 ^ d = key then val else fn m) ∧
       ∀ i : Fin numRegs, i ≠ Reg.free ∧ (i.val < 19 ∨ 23 ≤ i.val) → y.regs i = x.regs i := by
+  have _ := hfit_val
   have hfit_d : Fits w d := hfit_free.of_le (by omega)
   have hroot_mem : root ∈ S := by
     cases d with
