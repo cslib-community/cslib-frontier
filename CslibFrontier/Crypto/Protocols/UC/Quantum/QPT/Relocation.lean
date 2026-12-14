@@ -16,11 +16,14 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 /-!
 # Moving quantum programs between wire layouts
 
-The quantum counterpart of `CslibFrontier/Crypto/Protocols/UC/PPT/Link.lean`.
+When linking two quantum machines, we may have to change the addresses of their wires.
+We rewrite the targets and controls of elementary gates, measurement addresses and lent wire
+lists. The result concerns the word program produced by lowering. As in `lowerOp`, a unitary
+outside the elementary gate set lowers to a no-op.
 
 ## Main definitions
 
-* `remapWord`, `remapQueryTake`: rewrite the wire positions of a device word request.
+* `remapWord`, `remapQuery`: rewrite the wire positions of a device word request.
 
 ## Main results
 
@@ -40,7 +43,7 @@ open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM
 section GateCode
 
 /-- `remapCode` written out on the components of a code. -/
-theorem remapCode_eq (φ : ℕ → ℕ) (c : PhaseGateCode) :
+private theorem remapCode_eq (φ : ℕ → ℕ) (c : PhaseGateCode) :
     remapCode φ c = ⟨c.isPhase, c.gate.isHadamard, φ c.gate.target, c.gate.controls.map φ⟩ := by
   obtain ⟨b, h, t, cs⟩ := c
   rfl
@@ -131,15 +134,6 @@ noncomputable def remapQuery {Ch : Type} (φ : ℕ → ℕ) (r : (DeviceOperatio
     FunctionOracleComp (DeviceOperation ⊕ Ch) (List Bool) :=
   ProbOracleComp.query (r.1, remapWord φ r)
 
-/-- The stateless word handler that sends each request on, its positions rewritten along `φ`, and
-reads at most `cap` bits of the reply. -/
-@[expose]
-noncomputable def remapQueryTake {Ch : Type} (φ : ℕ → ℕ) (cap : ℕ)
-    (r : (DeviceOperation ⊕ Ch) × List Bool) :
-    FunctionOracleComp (DeviceOperation ⊕ Ch) (List Bool) :=
-  List.take cap <$> ProbOracleComp.query (spec := fun _ : (DeviceOperation ⊕ Ch) × List Bool =>
-    List Bool) (r.1, remapWord φ r)
-
 /-- Rewriting the positions of a word request is computed in polynomial time, for a map computed
 in polynomial time from the input. -/
 theorem computable_remapWord {α Ch : Type} [Finite Ch]
@@ -183,16 +177,6 @@ theorem computable_remapWord {α Ch : Type} [Finite Ch]
     exact ComputableInPolyTime.of_enc_eq
       (hd.fst'.prod (ComputableInPolyTime.mapWith hφ ha hd.snd')) fun _ => rfl
 
-/-- Reading `n ≤ cap` bits of a reply read up to `cap` bits is reading `n` bits. -/
-theorem take_map_take_map_query {Q : Type} {n cap : ℕ} (h : n ≤ cap)
-    (r : Q) (f : List Bool → List Bool) (hf : ∀ l, f l = l) :
-    List.take n <$> (List.take cap <$> ProbOracleComp.query (spec := fun _ : Q => List Bool) r) =
-      List.take n <$> (f <$> ProbOracleComp.query (spec := fun _ : Q => List Bool) r) := by
-  rw [Functor.map_map, Functor.map_map]
-  congr 1
-  funext l
-  simp only [List.take_take, Nat.min_eq_left h, hf]
-
 section Device
 
 variable {Ch Ch' : Type}
@@ -202,7 +186,7 @@ variable {Ch Ch' : Type}
 include hg
 
 /-- A gate request, its positions rewritten, is the gate request of the moved code. -/
-theorem simulate_gate_of_remap (c : PhaseGateCode) :
+private theorem simulate_gate_of_remap (c : PhaseGateCode) :
     ProbOracleComp.simulate g (DeviceProgram.gate (Operation := Ch) c) =
       DeviceProgram.gate (Operation := Ch') (remapCode φ c) := by
   simp only [DeviceProgram.gate, DeviceProgram.command, ProbOracleComp.simulate_map,
@@ -212,7 +196,7 @@ theorem simulate_gate_of_remap (c : PhaseGateCode) :
 
 /-- Measure requests, their positions rewritten, are the measure requests at the moved
 positions. -/
-theorem simulate_measureBits_of_remap (hread : ∀ w, (read w).take 1 = w.take 1) :
+private theorem simulate_measureBits_of_remap (hread : ∀ w, (read w).take 1 = w.take 1) :
     ∀ (k : ℕ) (p : Fin k → ℕ),
       ProbOracleComp.simulate g (measureBits (Ch := Ch) k p) =
         measureBits (Ch := Ch') k (fun i => φ (p i))
@@ -247,37 +231,8 @@ theorem simulate_lowerOp_of_remap (hread : ∀ w, (read w).take 1 = w.take 1) {V
 
 end Device
 
-/-- **Change of positions, one lowered call.** -/
-theorem simulate_remapQueryTake_qLowerQuery {ιI V : Type} {LI I : ιI → Type}
-    (iI : WordInterface I) {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i))
-    (pos pos' : WirePos V) (φ : ℕ → ℕ) (hpos : ∀ v, pos' v = φ (pos v)) (limit cap : ℕ)
-    (hcap : 1 ≤ cap) (hlimit : limit ≤ cap) (q : QOp V ⊕ (Σ i : ιI, LI i ↪ V)) :
-    ProbOracleComp.simulate (remapQueryTake φ cap) (qLowerQuery iI lend pos limit q) =
-      qLowerQuery iI lend pos' limit q := by
-  rcases q with op | ⟨i, e⟩
-  · exact simulate_lowerOp_of_remap (remapQueryTake φ cap) φ (List.take cap) (fun _ _ => rfl)
-      (fun w => by rw [List.take_take, Nat.min_eq_left hcap]) pos pos' hpos op
-  · simp only [qLowerQuery, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      remapQueryTake, remapWord, callDecoder.decode_enc]
-    rw [take_map_take_map_query hlimit _ id fun _ => rfl, id_map]
-    simp only [lentPositions, List.map_ofFn, hpos]
-    rfl
-
-/-- **Change of positions, lowered programs**: rewriting the positions of every request of a
-lowered program along `φ` is lowering it at the rewritten positions. -/
-theorem simulate_remapQueryTake_qLowerWith {ιI V α : Type} {LI I : ιI → Type}
-    (iI : WordInterface I) {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i))
-    (pos pos' : WirePos V) (φ : ℕ → ℕ) (hpos : ∀ v, pos' v = φ (pos v)) (limit cap : ℕ)
-    (hcap : 1 ≤ cap) (hlimit : limit ≤ cap) (program : ProbOracleComp (QPorts V LI I) α) :
-    ProbOracleComp.simulate (remapQueryTake φ cap) (qLowerWith iI lend pos limit program) =
-      qLowerWith iI lend pos' limit program := by
-  rw [qLowerWith, ProbOracleComp.simulate_simulate, qLowerWith]
-  congr 1
-  funext q
-  exact simulate_remapQueryTake_qLowerQuery iI lend pos pos' φ hpos limit cap hcap hlimit q
-
-/-- Rewriting requests of a strict oracle-PPT word program preserves its strict clock.
-The caller's clock bounds the reply prefix that it can inspect. -/
+/-- Rewriting requests of a strict oracle-PPT word program preserves strict oracle PPT.
+The original clock bounds the reply prefix the caller can inspect. -/
 theorem IsOraclePPTOn.simulate_remapQuery {α β Ch : Type} [DecidableEq Ch]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
     {program : α → FunctionOracleComp (DeviceOperation ⊕ Ch) β} {φ : α → ℕ → ℕ}
@@ -301,17 +256,15 @@ theorem simulate_remapQuery_qLowerWith {ιI V α : Type} {LI I : ιI → Type}
     (program : ProbOracleComp (QPorts V LI I) α) :
     ProbOracleComp.simulate (remapQuery φ) (qLowerWith iI lend pos limit program) =
       qLowerWith iI lend pos' limit program := by
-  have heq (g : ℕ → ℕ) (p : WirePos V) (hp : ∀ v, p v = g (pos v)) :=
-    simulate_remapQueryTake_qLowerWith iI lend pos p g hp limit (limit + 1)
-      (Nat.le_add_left 1 _) (Nat.le_succ _) program
-  conv_lhs => rw [← heq id pos (fun _ => rfl), ProbOracleComp.simulate_simulate]
-  rw [← heq φ pos' hpos]
+  rw [qLowerWith, ProbOracleComp.simulate_simulate, qLowerWith]
   congr 1
-  funext ⟨d, w⟩
-  simp only [remapQueryTake, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, remapQuery]
-  rcases d with (_ | _ | _) | c <;>
-    simp only [remapWord, gateCodeDecoder.decode_enc, callDecoder.decode_enc,
-      Decoder.unary.decode_enc, remapCode_remapCode, List.map_id, id_eq]
+  funext q
+  rcases q with op | ⟨i, e⟩
+  · exact simulate_lowerOp_of_remap (remapQuery φ) φ id (fun _ _ => (id_map _).symm)
+      (fun _ => rfl) pos pos' hpos op
+  · simp only [qLowerQuery, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+      remapQuery, remapWord, callDecoder.decode_enc, lentPositions, List.map_ofFn, hpos]
+    rfl
 
 /-- **Change of positions keeps strict oracle QPT**: a family of lowered programs that is strict
 oracle PPT at the positions `pos` is strict oracle PPT at any positions `pos'` obtained from `pos`
