@@ -284,42 +284,6 @@ class CheckHygieneTests(unittest.TestCase):
         self.assertTrue(any("non-terminal bare `simp`" in e for e in errors))
         self.assertTrue(any("forbidden `sorry`" in e for e in errors))
 
-    def test_admit_tactic_flagged_but_parameter_name_allowed(self) -> None:
-        bad = self.write(
-            "CslibFrontier/BadAdmit.lean",
-            "module\n"
-            "-- upstream: candidate\n"
-            "theorem t1 : True := by admit\n"
-            "theorem t2 : True := by\n"
-            "  admit -- trailing comment\n"
-            "theorem t3 : True ∧ True := by\n"
-            "  constructor\n"
-            "  · admit\n"
-            "  · skip; admit\n"
-            "theorem t4 (b : Bool) : True := by cases b <;> admit\n",
-        )
-        errors = check_hygiene.check_file(bad, root=self.root)
-        self.assertEqual(
-            errors,
-            [
-                "CslibFrontier/BadAdmit.lean:3: forbidden `admit` tactic",
-                "CslibFrontier/BadAdmit.lean:5: forbidden `admit` tactic",
-                "CslibFrontier/BadAdmit.lean:8: forbidden `admit` tactic",
-                "CslibFrontier/BadAdmit.lean:9: forbidden `admit` tactic",
-                "CslibFrontier/BadAdmit.lean:10: forbidden `admit` tactic",
-            ],
-        )
-        good = self.write(
-            "CslibFrontier/AdmitParam.lean",
-            "module\n"
-            "-- upstream: candidate\n"
-            "-- admit in a comment is ignored\n"
-            'def msg : String := "by admit"\n'
-            "def check (admit : Nat → Bool) (n : Nat) : Bool := if admit n then true else false\n"
-            "def wrap {admit : Nat → Bool} : Nat → Bool := fun _ => check admit 0\n",
-        )
-        self.assertEqual(check_hygiene.check_file(good, root=self.root), [])
-
     def test_opaque_forbidden_in_library_but_allowed_in_tests(self) -> None:
         lib = self.write(
             "CslibFrontier/HasOpaque.lean",
@@ -327,13 +291,19 @@ class CheckHygieneTests(unittest.TestCase):
             "-- upstream: candidate\n"
             "opaque secret : Nat := 0\n"
             "@[inline]\n"
-            "public noncomputable opaque secret2 : Nat := 1\n",
+            "public noncomputable opaque secret2 : Nat := 1\n"
+            "open Nat in opaque secret3 : Nat := 2\n"
+            "set_option linter.unusedVariables false in opaque secret4 : Nat := 3\n"
+            'macro "mk" : command => `(\n'
+            "  opaque quoted : Nat := 0)\n",
         )
         self.assertEqual(
             check_hygiene.check_file(lib, root=self.root),
             [
                 "CslibFrontier/HasOpaque.lean:3: forbidden `opaque` declaration",
                 "CslibFrontier/HasOpaque.lean:5: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:6: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:7: forbidden `opaque` declaration",
             ],
         )
         test_file = self.write(
@@ -347,7 +317,6 @@ class CheckHygieneTests(unittest.TestCase):
         def git(*args: str) -> str:
             return subprocess.check_output(["git", *args], cwd=self.root, text=True)
 
-        self.write("references.bib", "")
         long_body = "module\n-- upstream: candidate\n" + "".join(f"-- line {i}\n" for i in range(10))
         self.write("CslibFrontier/ExistingLong.lean", long_body)
         git("init", "-q", "-b", "main")
@@ -363,33 +332,37 @@ class CheckHygieneTests(unittest.TestCase):
                 code = check_hygiene.main(list(argv), root=self.root)
             return code, out.getvalue(), err.getvalue()
 
-        # No added files: passes without requiring AGENTS.md or ROADMAP.md.
-        code, _, err = run("--added-only", "--base", base, "--max-lines", "5")
+        # No added files: passes without requiring references.bib, AGENTS.md, or ROADMAP.md.
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
         self.assertEqual((code, err), (0, ""))
 
         # Renaming an existing long file is excluded by -M.
         git("mv", "CslibFrontier/ExistingLong.lean", "CslibFrontier/RenamedLong.lean")
-        code, _, err = run("--added-only", "--base", base, "--max-lines", "5")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
         self.assertEqual((code, err), (0, ""))
 
-        # Adding a new file above the limit fails (both untracked and committed).
-        new_long_body = (
-            "module\n-- upstream: candidate\n"
-            + "".join(f"-- distinct new line {i}\n" for i in range(10))
-        )
+        # --lines-only reports only line-count errors (no duplicate missing-upstream diagnostic).
+        new_long_body = "module\n" + "".join(f"-- distinct new line {i}\n" for i in range(11))
         self.write("CslibFrontier/NewLong.lean", new_long_body)
-        code, _, err = run("--added-only", "--base", base, "--max-lines", "5")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
         self.assertEqual(code, 1)
-        self.assertIn("CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)", err)
+        self.assertEqual(
+            err.strip(),
+            "ERROR: CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)",
+        )
         git("add", "CslibFrontier/NewLong.lean")
         git("commit", "-qm", "add long file")
-        code, _, err = run("--added-only", "--base", base, "--max-lines", "5")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
         self.assertEqual(code, 1)
         self.assertIn("CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)", err)
         self.assertNotIn("RenamedLong.lean", err)
 
         # Flag conflicts fail with argparse status 2.
-        for bad_argv in (["--base", base], ["--added-only", "CslibFrontier/NewLong.lean"]):
+        for bad_argv in (
+            ["--base", base],
+            ["--added-only", "CslibFrontier/NewLong.lean"],
+            ["--lines-only"],
+        ):
             with self.assertRaises(SystemExit) as raised:
                 with contextlib.redirect_stderr(io.StringIO()):
                     check_hygiene.parse_args(bad_argv)

@@ -3,8 +3,10 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, tactic-position `admit`, custom `axiom`, or `native_decide` in CslibFrontier/ or
-   the test library (CslibFrontierTests/), and no `opaque` declarations in CslibFrontier/.
+2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
+   (CslibFrontierTests/), and no top-level `opaque` declarations in CslibFrontier/.
+   (Lean 4's `admit` tactic macro expands to `sorry` and is rejected at compile time by
+   `lake build --wfail` and `CslibFrontierTests/Axioms.lean`.)
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -64,8 +66,9 @@ Checks enforced by default (see AGENTS.md):
    their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
-12. (`--max-lines N`) Flag Lean files exceeding N lines (combine with `--added-only --base REF` to
-    cap newly added Lean files without failing pre-existing ones).
+12. (`--max-lines N`) Flag Lean files exceeding N lines (combine with
+    `--added-only --base REF --lines-only` to check only line counts on newly added Lean files
+    without re-running the other hygiene checks or failing pre-existing files).
 """
 
 from __future__ import annotations
@@ -88,8 +91,10 @@ from proof_lengths import (  # noqa: E402
     CHAR_LITERAL,
     COMMAND,
     COMMENT_SPECIAL,
+    MODIFIERS,
     NORMAL_SPECIAL,
     STRING_SPECIAL,
+    _DeclMatcher,
     masks,
 )
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
@@ -110,21 +115,11 @@ UPSTREAM_STATUS_RE = re.compile(
 )
 
 FORBIDDEN_TOKEN_RE = re.compile(r"\b(sorry|native_decide)\b")
-# Match `admit` only in tactic position; several modules use `admit` as a parameter name.
-ADMIT_TACTIC_RE = re.compile(
-    r"(?:^[ \t]*(?:[·•][ \t]+)?|(?:;|<;>)[ \t]*|\bby[ \t]+)admit(?=[ \t]*(?:$|[;)]|<;>))",
-    re.M,
-)
 CUSTOM_AXIOM_RE = re.compile(
     r"^\s*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*(?:(?:public|private|protected|noncomputable|scoped|local)\s+)*axiom\b",
     re.M,
 )
-CUSTOM_OPAQUE_RE = re.compile(
-    r"^[ \t]*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*"
-    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|meta|scoped|local)\s+)*"
-    r"opaque(?![\w'!?])",
-    re.M,
-)
+OPAQUE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"opaque(?![\w'!?])"))
 SET_OPTION_RE = re.compile(r"\bset_option\s+(maxHeartbeats|maxRecDepth)\b(?:\s+\S+)?")
 HEARTBEAT_VALUE_RE = re.compile(r"\bset_option\s+maxHeartbeats\b\s*([^\s;,)]+)?")
 DEFAULT_MAX_HEARTBEATS = 200000
@@ -780,18 +775,13 @@ def check_file(
             idx = syntax.count("\n", 0, m.start()) + 1
             errors.append(f"{rel}:{idx}: forbidden `{m.group(1)}`")
 
-    if "admit" in syntax:
-        for m in ADMIT_TACTIC_RE.finditer(syntax):
-            idx = syntax.count("\n", 0, m.start()) + 1
-            errors.append(f"{rel}:{idx}: forbidden `admit` tactic")
-
     if "axiom" in syntax:
         for m in CUSTOM_AXIOM_RE.finditer(syntax):
             line_no = syntax.count("\n", 0, m.start()) + 1
             errors.append(f"{rel}:{line_no}: forbidden custom `axiom` declaration")
 
     if in_complexity and "opaque" in syntax:
-        for m in CUSTOM_OPAQUE_RE.finditer(syntax):
+        for m in OPAQUE_DECL.finditer(syntax):
             line_no = syntax.count("\n", 0, m.end()) + 1
             errors.append(f"{rel}:{line_no}: forbidden `opaque` declaration")
 
@@ -1104,7 +1094,30 @@ def added_lean_files(root: pathlib.Path, base_ref: str) -> list[pathlib.Path]:
         rel for rel in (*diff.stdout.split("\0"), *untracked.stdout.split("\0"))
         if rel.endswith(".lean")
     }
-    return [root / rel for rel in sorted(rels) if (root / rel).is_file()]
+    return [
+        root / rel for rel in sorted(rels)
+        if (root / rel).is_file() and not (root / rel).is_symlink()
+    ]
+
+
+def check_line_counts(
+    paths: list[pathlib.Path],
+    root: pathlib.Path,
+    max_lines: int,
+) -> list[str]:
+    """Check only the `--max-lines` limit on `paths`, skipping all other hygiene checks."""
+    errors: list[str] = []
+    for p in paths:
+        if not p.exists():
+            errors.append(f"{p}: input path does not exist")
+            continue
+        files = sorted(p.rglob("*.lean")) if p.is_dir() else [p]
+        for f in files:
+            rel, _ = _resolve_rel_and_root(f, root)
+            line_count = len(f.read_text(encoding="utf-8").splitlines())
+            if line_count > max_lines:
+                errors.append(f"{rel}: file has {line_count} lines (exceeds limit of {max_lines})")
+    return errors
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -1138,6 +1151,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Comparison ref for --added-only (default: origin/main)",
     )
+    parser.add_argument(
+        "--lines-only",
+        action="store_true",
+        help="Check only --max-lines on the selected files (skipping other hygiene checks)",
+    )
     parser.add_argument("--check-metadata", action="store_true",
                         help="check bibliography and roadmaps, plus any explicitly selected sources")
     parser.add_argument("--jobs", type=int, default=None,
@@ -1147,6 +1165,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--added-only does not combine with explicit paths")
     if args.base is not None and not args.added_only:
         parser.error("--base requires --added-only")
+    if args.lines_only and args.max_lines is None:
+        parser.error("--lines-only requires --max-lines")
     return args
 
 
@@ -1182,28 +1202,34 @@ def main(
     else:
         targets = [root / name for name in DEFAULT_TARGETS]
 
-    full_selection = not args.paths and not args.added_only
-    bibliography = (
-        (root / "references.bib").read_text(encoding="utf-8")
-        if targets or full_selection or args.check_metadata
-        else ""
-    )
-    heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
-    rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
-    errors = check_paths(
-        targets,
-        root=root,
-        check_simp=args.check_simp,
-        max_lines=args.max_lines,
-        bib_keys=bibliography_keys(bibliography),
-        heartbeat_caps=heartbeat_caps,
-        rec_depth_caps=rec_depth_caps,
-        jobs=args.jobs,
-    ) if targets else []
-    if full_selection and not args.check_metadata:
-        errors += check_extra_umbrella_imports(root=root)
-        errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
-        errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
+    full_selection = not args.paths and not args.added_only and not args.lines_only
+    if args.lines_only:
+        errors = check_line_counts(targets, root=root, max_lines=args.max_lines) if targets else []
+        bibliography = (
+            (root / "references.bib").read_text(encoding="utf-8") if args.check_metadata else ""
+        )
+    else:
+        bibliography = (
+            (root / "references.bib").read_text(encoding="utf-8")
+            if targets or full_selection or args.check_metadata
+            else ""
+        )
+        heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
+        rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
+        errors = check_paths(
+            targets,
+            root=root,
+            check_simp=args.check_simp,
+            max_lines=args.max_lines,
+            bib_keys=bibliography_keys(bibliography),
+            heartbeat_caps=heartbeat_caps,
+            rec_depth_caps=rec_depth_caps,
+            jobs=args.jobs,
+        ) if targets else []
+        if full_selection and not args.check_metadata:
+            errors += check_extra_umbrella_imports(root=root)
+            errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
+            errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
     if full_selection or args.check_metadata:
         errors += check_bibliography(bibliography)
         errors += check_agents_size(root / "AGENTS.md")

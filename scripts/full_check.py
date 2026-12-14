@@ -69,7 +69,7 @@ STEPS = (
     Step("Test Python tooling", ("python3 -B scripts/ci/run_python_tests.py",)),
     Step("Source hygiene", ("python3 -B scripts/check_hygiene.py --check-simp",)),
     Step("New-file line-count limit",
-         ('python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000',)),
+         ('python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000 --lines-only',)),
     Step("Bibliography cross-index", ("python3 -B scripts/check_bib_sources.py --check",)),
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
     Step("Encoding readability ratchet (changed modules)",

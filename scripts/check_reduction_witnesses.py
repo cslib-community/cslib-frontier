@@ -14,9 +14,11 @@ in the changed modules (while merge groups stay non-blocking and the daily run o
 full report). `scripts/check_security_premises.py` finds a theorem that assumes the reduction's
 efficiency; this scan finds a reduction that has no certificate at all. A hardness assumption
 stated for a fixed efficient adversary class cannot be applied to such a reduction, because Lean
-asks for the certificate there, so an uncertified reduction is a prompt to verify whether it needs
-a certificate, needs a justified `gap` entry, or is genuinely `exempt` (information-theoretic or
-not a reduction).
+asks for the certificate there, so an uncertified reduction must gain a direct efficiency witness,
+be linked to a certified program via `via_certified_program`, or be recorded as `exempt` when
+genuinely information-theoretic or not a reduction. Pre-existing `gap` entries remain tracked in
+the baseline, and `--check-gap-ratchet` blocks net-new `gap` entries (and downgrades to `gap`) on
+pull requests.
 
 `scripts/SecurityPremises.lean --reductions` reads the built `.olean` files of the library, with
 CSLib's as context, so it sees elaborated statements. A *reduction* is a definition under
@@ -83,7 +85,7 @@ modules, are read. The tags are `headline`, a theorem on the headline's proof pa
 itself, or a constant of the library that its statement and proof use, transitively); `concrete`, a
 theorem elsewhere, an exact bound that applies no assumption; and `reduction`, a definition that
 uses the reduction. The Lean pass fails when the pinned consumers differ from the referrers, so a
-new one must be classified, or the entry made a `gap`; when a tag does not hold; and when a
+new one must be classified (or the reduction certified directly); when a tag does not hold; and when a
 referring theorem other than the headline, in the reduction's module or outside it, is not
 *concrete*: a premise (instance arguments included) is headed by a named assumption, or a premise or
 the conclusion makes a negligibility claim, directly or through Prop-valued definitions unfolded at
@@ -124,10 +126,13 @@ baseline. `--json FILE` and `--summary-json` emit machine-readable metrics and p
 records for CI summaries and site explorers.
 
 `--list [PREFIX]` ignores the baseline and prints every reduction defined in the modules under
-the path PREFIX with its certificate. `--update-baseline` adds `gap` entries with an empty `why`
-for the unrecorded uncertified reductions of the touched modules and removes their stale entries;
-fill in each `why`, which the checker's unit tests require of the committed baseline. It never
-writes a `via_certified_program` entry.
+the path PREFIX with its certificate. `--update-baseline` writes placeholder `gap` entries with an
+empty `why` for the unrecorded uncertified reductions of the touched modules and removes their
+stale entries; before landing a pull request, certify each new reduction, convert it to a verified
+`via_certified_program` entry, or change `kind` to `exempt` (with a justified `why`) when it is
+information-theoretic or not a reduction, since `--check-gap-ratchet` blocks net-new `gap` entries
+by exact declaration name (including downgrades to `gap`). It never writes a
+`via_certified_program` entry automatically.
 
 This is a post-build check: it needs the outputs of `lake build CslibFrontier`, and refuses stale
 ones unless `--no-build-check` is given.
@@ -416,8 +421,9 @@ def via_reasons(name: str, entry: dict, baseline: dict[str, dict],
     # A definition that uses the reduction is recorded unless it has a witness of its own, so that
     # the baseline accounts for every definition that runs it.
     reasons += [f"`{d}` is a definition that uses `{name}` without an efficiency witness "
-                "of its own but has no baseline entry; record it (a `gap` or `exempt` "
-                "entry), or make this entry a `gap`"
+                "of its own and has no baseline entry; prove an efficiency witness for it, "
+                "or record an `exempt` entry if it is information-theoretic or not a reduction "
+                "(new `gap` entries are blocked on pull requests by `--check-gap-ratchet`)"
                 for d, _ in check.definitions if d not in baseline]
     return reasons
 
@@ -523,10 +529,10 @@ def report(problems: Problems, advisory: bool = False) -> str:
     if problems.invalid:
         out += ([""] if out else []) + [
             f"`{VIA}` entries that the Lean pass does not verify:" if advisory else
-            f"`{VIA}` entries that the Lean pass does not verify. Fix the entry, or make it a "
-            "`gap` until the certified program, its certificate, an equation between the "
-            "program's law and the reduction's, and a headline that consumes the program all "
-            "exist:"]
+            f"`{VIA}` entries that the Lean pass does not verify. Fix the entry so that the "
+            "certified program, its certificate, an equation between the program's law and the "
+            "reduction's, and a headline that consumes the program all exist (downgrading to "
+            "`gap` is blocked on pull requests by `--check-gap-ratchet`):"]
         out += [f"  {entry['module']}: {name}: {reasons}"
                 for name, entry, reasons in problems.invalid]
     return "\n".join(out)
@@ -569,8 +575,9 @@ def update(reductions: dict[str, Reduction], baseline: dict[str, dict], paths: s
            tracked: dict[str, str] | None = None) -> dict[str, dict]:
     """The baseline with the entries of the modules `paths` (all when `None`) matching the
     uncertified reductions and the `tracked` definitions (`tracked_definitions`): existing entries
-    are kept with their kinds, declarations and justifications, new entries are gaps with an empty
-    justification."""
+    are kept with their kinds, declarations and justifications; new entries are written as
+    placeholder `gap` entries with an empty justification (to be certified or reclassified before
+    landing, since `--check-gap-ratchet` blocks net-new `gap` entries on pull requests)."""
     def scoped(*candidates: str) -> bool:
         return paths is None or bool(paths.intersection(candidates))
     unrecorded = uncertified(reductions)
@@ -808,7 +815,9 @@ def main(argv: list[str] | None = None) -> int:
         baseline_path.write_text(baseline_text(updated), encoding="utf-8")
         empty = sorted(n for n, e in updated.items() if not e["why"].strip())
         print(f"Wrote {baseline_path} for {scope_text}."
-              + (f" Fill in `why` for: {', '.join(empty)}." if empty else ""))
+              + (f" Fill in `why` for: {', '.join(empty)} (note: `--check-gap-ratchet` blocks "
+                 "net-new `gap` entries on pull requests; certify or reclassify them before "
+                 "landing)." if empty else ""))
         return 0
     problems = compare(reductions, baseline, paths, checks)
     elsewhere = (outside(compare(reductions, baseline, None, checks), problems)

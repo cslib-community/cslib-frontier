@@ -125,7 +125,7 @@ jobs:
           BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000
+          python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000 --lines-only
       # Cross-index references.bib (canonical) with manual/sources.md: reject malformed entries,
       # unsorted or duplicate keys, duplicate DOIs/arXiv/IACR IDs, broken key references, and new
       # manual/sources.md literature entries without a matching references.bib entry (#9550).

@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
 """Ratchet preventing new reverse-layering imports from `CslibFrontier.Foundations.*` into
-downstream domain subtrees.
+downstream `CslibFrontier.*` subtrees.
 
 Usage: python3 scripts/check_foundations_layering.py [--base REF | --report] [--root DIR]
 
-Modules under `CslibFrontier/Foundations/` should not add new imports of downstream domains
-(`Algorithms`, `Computability`, `Crypto`, `GameTheory`, `Logics`, `MachineLearning`, `Probability`,
-`Systems`). In `--base REF` mode (default `origin/main`), each added, modified, copied, renamed, or
-untracked `.lean` file under `CslibFrontier/Foundations/` is compared against the merge base of
-`REF` and `HEAD` (or `REF` itself in shallow checkouts). Pre-existing reverse imports on the same
-file (or its previous path for a rename within `CslibFrontier/Foundations/`) remain allowed so
-existing modules are not disrupted, while removing an edge automatically tightens the ratchet once
-merged. `--report` prints the current whole-tree count by downstream domain and exits 0.
+Modules under `CslibFrontier/Foundations/` may only add `CslibFrontier.*` imports from the
+foundational allowlist (`Foundations`, `Init`, and `Tactic`); any other top-level
+`CslibFrontier.<domain>` prefix is treated as downstream (including newly created domains).
+
+In `--base REF` mode (default `origin/main`), each added, modified, copied, renamed, or untracked
+`.lean` file under `CslibFrontier/Foundations/` is compared against the merge base of `REF` and
+`HEAD` (or `REF` itself in shallow checkouts). Pre-existing reverse imports on the same file are
+preserved, as are:
+* renames of a module within `CslibFrontier/Foundations/`, and
+* renames of a downstream module that the `Foundations/` file already imported at the base.
+
+Replacing a pre-existing downstream import with a different downstream module is not allowed by
+name prefix alone (since a submodule such as `Probability.PMF.*` may sit above `Probability.PMF`
+rather than below it); when splitting or narrowing a downstream module used by `Foundations/`,
+hoist the shared dependency into `CslibFrontier/Foundations/` (or import upstream `Cslib.*`
+directly) or move the consumer into the downstream domain. Removing a reverse import automatically
+tightens the ratchet once merged. `--report` prints the current whole-tree count by downstream
+prefix and exits 0.
 
 Sources only: no Lean, no build outputs.
 """
@@ -31,22 +41,17 @@ if _CI_DIR not in sys.path:
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 
 FOUNDATIONS_DIR = "CslibFrontier/Foundations"
-DOWNSTREAM_DOMAINS = frozenset({
-    "Algorithms",
-    "Computability",
-    "Crypto",
-    "GameTheory",
-    "Logics",
-    "MachineLearning",
-    "Probability",
-    "Systems",
-})
+ALLOWED_PREFIXES = frozenset({"Foundations", "Init", "Tactic"})
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
     )
+
+
+def _path_to_module(rel: str) -> str:
+    return rel.removesuffix(".lean").replace("/", ".")
 
 
 def comparison_base(root: Path, ref: str) -> str:
@@ -62,14 +67,15 @@ def comparison_base(root: Path, ref: str) -> str:
 
 
 def find_downstream_imports(text: str) -> list[tuple[int, str, str]]:
-    """Return `(line_no, module, domain)` for each header import of a downstream domain."""
+    """Return `(line_no, module, domain)` for each `CslibFrontier.*` import outside
+    `ALLOWED_PREFIXES`."""
     if "CslibFrontier" not in text or "import" not in text:
         return []
     _, spans = parse_header_spans_text(text, resolve_module_paths=False)
     found: list[tuple[int, str, str]] = []
     for start, imp in spans:
         parts = imp.module.split(".")
-        if len(parts) >= 2 and parts[0] == "CslibFrontier" and parts[1] in DOWNSTREAM_DOMAINS:
+        if len(parts) >= 2 and parts[0] == "CslibFrontier" and parts[1] not in ALLOWED_PREFIXES:
             found.append((text.count("\n", 0, start) + 1, imp.module, parts[1]))
     return found
 
@@ -78,9 +84,9 @@ def changed_foundations_files(root: Path, cmp_base: str) -> list[tuple[str, str 
     """Return sorted `(current_rel_path, base_rel_path_or_None)` pairs for changed or untracked
     `.lean` files under `CslibFrontier/Foundations/`.
 
-    Renames within `CslibFrontier/Foundations/` retain their prior path so moving an existing file
-    does not re-flag its pre-existing imports; copies and files moved in from outside
-    `CslibFrontier/Foundations/` are treated as newly added (`None`).
+    Because the diff is restricted to `CslibFrontier/Foundations`, `R` entries are always renames
+    within `Foundations/` and retain their prior path; files moved in from outside `Foundations/`
+    appear as `A`, and copies (`C`) are likewise treated as newly added (`None`).
     """
     diff = _git(
         root, "diff", "--no-ext-diff", "-M", "--name-status", "-z",
@@ -98,10 +104,7 @@ def changed_foundations_files(root: Path, cmp_base: str) -> list[tuple[str, str 
             i += 3
             if not new_path.endswith(".lean"):
                 continue
-            if status.startswith("R") and old_path.startswith(f"{FOUNDATIONS_DIR}/"):
-                entries[new_path] = old_path
-            else:
-                entries[new_path] = None
+            entries[new_path] = old_path if status.startswith("R") else None
         else:
             path = tokens[i + 1]
             i += 2
@@ -120,14 +123,38 @@ def changed_foundations_files(root: Path, cmp_base: str) -> list[tuple[str, str 
     return sorted(entries.items())
 
 
+def renamed_library_modules(root: Path, cmp_base: str) -> dict[str, str]:
+    """Return `{old_module: new_module}` for `.lean` files renamed under `CslibFrontier/`."""
+    diff = _git(
+        root, "diff", "--no-ext-diff", "-M", "--diff-filter=R", "--name-status", "-z",
+        cmp_base, "--", "CslibFrontier",
+    )
+    if diff.returncode:
+        sys.exit(f"git diff failed: {diff.stderr.strip()}")
+    tokens = diff.stdout.split("\0")
+    renames: dict[str, str] = {}
+    i = 0
+    while i < len(tokens) and tokens[i]:
+        status = tokens[i]
+        if status.startswith(("R", "C")):
+            old_path, new_path = tokens[i + 1], tokens[i + 2]
+            i += 3
+            if status.startswith("R") and old_path.endswith(".lean") and new_path.endswith(".lean"):
+                renames[_path_to_module(old_path)] = _path_to_module(new_path)
+        else:
+            i += 2
+    return renames
+
+
 def check_ratchet(root: Path, base_ref: str) -> list[str]:
     """Return error lines for any net-new `Foundations.*` -> downstream imports since `base_ref`."""
     resolved_root = root.resolve()
     cmp_base = comparison_base(resolved_root, base_ref)
+    renames: dict[str, str] | None = None
     errors: list[str] = []
     for cur_rel, base_rel in changed_foundations_files(resolved_root, cmp_base):
         cur_path = resolved_root / cur_rel
-        if not cur_path.is_file():
+        if not cur_path.is_file() or cur_path.is_symlink():
             continue
         cur_text = cur_path.read_text(encoding="utf-8")
         try:
@@ -137,29 +164,35 @@ def check_ratchet(root: Path, base_ref: str) -> list[str]:
             continue
         if not cur_imports:
             continue
-        base_modules: set[str] = set()
+        allowed_modules: set[str] = set()
         if base_rel is not None:
             shown = _git(resolved_root, "show", f"{cmp_base}:{base_rel}")
             if shown.returncode:
                 sys.exit(f"git show {cmp_base}:{base_rel} failed: {shown.stderr.strip()}")
             try:
-                base_modules = {mod for _, mod, _ in find_downstream_imports(shown.stdout)}
+                allowed_modules = {mod for _, mod, _ in find_downstream_imports(shown.stdout)}
             except AmbiguousHeader:
-                base_modules = set()
+                allowed_modules = set()
+            if allowed_modules and any(mod not in allowed_modules for _, mod, _ in cur_imports):
+                if renames is None:
+                    renames = renamed_library_modules(resolved_root, cmp_base)
+                allowed_modules |= {renames[m] for m in allowed_modules if m in renames}
         seen: set[str] = set()
         for line_no, mod, domain in cur_imports:
-            if mod not in base_modules and mod not in seen:
+            if mod not in allowed_modules and mod not in seen:
                 seen.add(mod)
                 errors.append(
                     f"{cur_rel}:{line_no}: new reverse-layering import `{mod}` "
-                    f"(`{FOUNDATIONS_DIR}/` may not add imports from downstream `{domain}`)"
+                    f"(`{FOUNDATIONS_DIR}/` may only add `CslibFrontier.*` imports from "
+                    f"{', '.join(sorted(ALLOWED_PREFIXES))}; got `{domain}`)"
                 )
     return errors
 
 
 def scan_all(root: Path) -> tuple[list[tuple[str, int, str, str]], list[str]]:
     """Scan every `.lean` file under `CslibFrontier/Foundations/` for downstream imports."""
-    base = root.resolve() / FOUNDATIONS_DIR
+    resolved_root = root.resolve()
+    base = resolved_root / FOUNDATIONS_DIR
     if not base.is_dir():
         return [], []
     edges: list[tuple[str, int, str, str]] = []
@@ -167,7 +200,7 @@ def scan_all(root: Path) -> tuple[list[tuple[str, int, str, str]], list[str]]:
     for path in sorted(base.rglob("*.lean")):
         if path.is_symlink():
             continue
-        rel = path.relative_to(root.resolve()).as_posix()
+        rel = path.relative_to(resolved_root).as_posix()
         try:
             imports = find_downstream_imports(path.read_text(encoding="utf-8"))
         except AmbiguousHeader as err:

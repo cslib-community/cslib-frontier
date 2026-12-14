@@ -253,8 +253,10 @@ class ViaTests(unittest.TestCase):
         problems = c.compare(self.reductions, baseline, None, checks)
         self.assertEqual([(name, reason) for name, _, reason in problems.invalid], [
             (VIA_REDUCTION, f"`{WRAPPER}` is a definition that uses `{VIA_REDUCTION}` without an "
-                            "efficiency witness of its own but has no baseline entry; record it (a "
-                            "`gap` or `exempt` entry), or make this entry a `gap`")])
+                            "efficiency witness of its own and has no baseline entry; prove an "
+                            "efficiency witness for it, or record an `exempt` entry if it is "
+                            "information-theoretic or not a reduction (new `gap` entries are "
+                            "blocked on pull requests by `--check-gap-ratchet`)")])
         # Recorded, as a `gap` or an `exempt` entry, it passes completely: the entry is not stale
         # although no theorem states a bound with the wrapper.
         for kind in ("gap", "exempt"):

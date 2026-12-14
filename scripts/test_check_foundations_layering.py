@@ -31,6 +31,12 @@ class FoundationsLayeringTests(unittest.TestCase):
             "theorem legacy : True := trivial\n",
         )
         self.write(
+            "CslibFrontier/Probability/PMF.lean",
+            "module\n"
+            "public import CslibFrontier.Init\n"
+            "theorem pmf_ok : True := trivial\n",
+        )
+        self.write(
             "CslibFrontier/Probability/Helper.lean",
             "module\n"
             "public import CslibFrontier.Probability.PMF\n"
@@ -95,7 +101,12 @@ class FoundationsLayeringTests(unittest.TestCase):
         self.assertIn("CslibFrontier.Probability.PMF", err)
 
     def test_new_downstream_import_in_added_and_modified_files_fails(self) -> None:
-        for domain in sorted(cfl.DOWNSTREAM_DOMAINS):
+        self.assertEqual(cfl.ALLOWED_PREFIXES, {"Foundations", "Init", "Tactic"})
+        for domain in (
+            "Algorithms", "Computability", "Crypto", "DataStructure", "GameTheory",
+            "Languages", "Logics", "MachineLearning", "Privacy", "Probability",
+            "Systems", "FutureDomain",
+        ):
             with self.subTest(domain=domain):
                 path = self.write(
                     "CslibFrontier/Foundations/New.lean",
@@ -139,6 +150,38 @@ class FoundationsLayeringTests(unittest.TestCase):
         code, _, err = self.run_main("--base", self.base_sha)
         self.assertEqual(code, 1)
         self.assertIn("CslibFrontier.Crypto.Game.Basic", err)
+
+    def test_downstream_module_rename_preserved_only_for_existing_importer(self) -> None:
+        self.git(
+            "mv",
+            "CslibFrontier/Probability/PMF.lean",
+            "CslibFrontier/Probability/PMFCore.lean",
+        )
+        legacy = self.root / "CslibFrontier/Foundations/Legacy.lean"
+        legacy.write_text(
+            legacy.read_text(encoding="utf-8").replace(
+                "CslibFrontier.Probability.PMF",
+                "CslibFrontier.Probability.PMFCore",
+            ),
+            encoding="utf-8",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
+
+        # A separate file that did not import PMF still cannot add PMFCore.
+        self.write(
+            "CslibFrontier/Foundations/Other.lean",
+            "module\nimport CslibFrontier.Probability.PMFCore\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontier/Foundations/Other.lean:2:", err)
+
+    def test_symlink_is_skipped_in_ratchet(self) -> None:
+        link = self.root / "CslibFrontier/Foundations/Link.lean"
+        link.symlink_to(self.root / "CslibFrontier/Probability/Helper.lean")
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
 
     def test_moving_downstream_file_into_foundations_fails(self) -> None:
         self.git(
