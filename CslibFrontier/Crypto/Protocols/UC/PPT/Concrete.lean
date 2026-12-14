@@ -28,25 +28,21 @@ Bridges the strict-PPT UC layer (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`,
 `CslibFrontier/Crypto/Protocols/UC/PPT/Link.lean`,
 `CslibFrontier/Crypto/Protocols/UC/PPT/Execution.lean`,
 `CslibFrontier/Crypto/Protocols/UC/PPT/FiniteNetwork.lean`) with finite-control multi-tape PTM
-resource budgets (`ControlTime`, `ComputesOracleInTimeAndQueriesOn`, `RuntimeConcrete`)
-and machine-polymorphic concrete UC security (`ConcreteSecurity`, `ConcreteProfile`,
-`ConcreteWitness`, `ConcreteEmulates`):
+resource budgets (`ControlTime`, `RuntimeConcrete`) and machine-polymorphic concrete UC security
+(`ConcreteSecurity`, `ConcreteProfile`, `ConcreteWitness`, `ConcreteEmulates`):
 
 1. **Concrete `PPTCertificate` extraction:** encoded initial state length bounds
    (`PPTCertificate.init_length_le`) and explicit per-activation query-count, external
    request-length, reply-length, and state-growth bounds
    (`PPTCertificate.exists_handle_activation_bounds`).
-2. **Multi-activation truncated runs and linking equivalences:** state-length, query-count, and
-   request-length invariants along truncated runs (`PPTCertificate.exists_runFrom_bounded_equiv`,
-   `PPTCertificate.exists_link_bounded_equiv`).
-3. **Query- and request-length concrete UC budgets (`PPTEnvBudget`, `WithinPPTEnv`) and PPT
+2. **Query- and request-length concrete UC budgets (`PPTEnvBudget`, `WithinPPTEnv`) and PPT
    transfer:** extracts `(queries, reqLen, replyCap, auxLen)` bounds from `WithinRuntime` (via
    `exists_queryAndReqBounded_equiv_of_withinEnvControlTime` in `RuntimeConcrete`), transports
    `WithinPPTEnv` across `Machine.link`, `absorbAdversary`, and `absorbHybrid` for any reply-bounded
-   `PPTCertificate` machine without an input-independent `PolyBounded` call assumption, and
-   transfers dummy-adversary / single-child concrete witnesses onto `ConcreteProfile.ofRuntime`
-   (recovering asymptotic `Witness` and `EmulatesOn`), together with a parameterized `< 1` concrete
-   PPT-adversary sharpness witness.
+   `PPTCertificate` machine via reply-truncated multi-activation runs without an input-independent
+   `PolyBounded` call assumption, and transfers dummy-adversary / single-child concrete witnesses
+   onto `ConcreteProfile.ofRuntime` (recovering asymptotic `Witness` and `EmulatesOn`), together
+   with a parameterized `< 1` concrete PPT-adversary sharpness witness.
 
 ## Model and scope
 
@@ -72,9 +68,6 @@ in `(Z, draw)`, while `ConcreteWitness.of_pptBudget_runtime` and
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.init_length_le`,
   `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_handle_activation_bounds`: concrete
   `PPTCertificate` initialization and per-activation bounds.
-* `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_runFrom_bounded_equiv`,
-  `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_link_bounded_equiv`: multi-activation
-  reply-truncated simulation equivalence with explicit polynomial query and request-length bounds.
 * `Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv.mono_bounds`,
   `Cslib.Crypto.Protocols.UC.Computational.withinPPTEnv_of_withinRuntime`,
   `Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv.link_of_bound`,
@@ -142,16 +135,18 @@ theorem PPTCertificate.init_length_le {n : ℕ} {ιI ιE : Type} {I : ιI → Ty
       s₀ ∈ (M κ C).init.eval.support →
       ((cert.codec κ C).enc s₀).length ≤
         gluePoly c d (2 * κ + Nat.card (Finset (Fin n)) + 2) := by
-  obtain ⟨tapes, states, c, d, hc, hd, hctrl⟩ :=
-    ControlTime.exists_computesInControlTimeOn_of_isPPTOn cert.init
-  refine ⟨c, d, hc, hd, fun κ C s₀ hs₀ => ?_⟩
+  obtain ⟨c, d, hle⟩ := cert.init.length_le
+  refine ⟨c + 1, d + 1, by omega, by omega, fun κ C s₀ hs₀ => ?_⟩
   let p : PPTParam n := ⟨κ, 0, C⟩
   have hmem : (cert.codec κ C).enc s₀ ∈
       (ProbComp.eval ((cert.codec p.secParam p.corrupted).enc <$>
         (M p.secParam p.corrupted).init)).support := by
     rw [ProbComp.eval_map, PMF.mem_support_map_iff]
     exact ⟨s₀, hs₀, rfl⟩
-  exact (hctrl.length_le p hmem).trans (gluePoly_mono_right c d (length_encPPTParam_le p))
+  have h1 := hle p ((cert.codec κ C).enc s₀) hmem
+  exact (h1.trans (Nat.mul_le_mul (Nat.le_succ c)
+    (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ d)))).trans
+    (gluePoly_mono_right (c + 1) (d + 1) (length_encPPTParam_le p))
 
 /-- Explicit per-activation query-count, external request-length, reply-length, and output-state
 length bounds extracted from `cert.handle` and `cert.growth_poly`. -/
@@ -201,13 +196,9 @@ theorem PPTCertificate.exists_handle_activation_bounds {n : ℕ} {ιI ιE : Type
 
 /-! ### 2. Multi-activation truncated runs and concrete state/query bounds (`PPTCertificate`) -/
 
-private noncomputable def truncateTypedQuery {ι : Type} {E : ι → Type}
-    (i : WordInterface E) (rc : ℕ) (q : ι) : ProbOracleComp E (E q) :=
-  (fun r => i.decodeReply q (List.take rc (i.reply q r))) <$> ProbOracleComp.query q
-
 private noncomputable def truncateTyped {ι α : Type} {E : ι → Type}
     (i : WordInterface E) (rc : ℕ) (prog : ProbOracleComp E α) : ProbOracleComp E α :=
-  ProbOracleComp.simulate (truncateTypedQuery i rc) prog
+  i.toOracleCodec.adapt (prog.lowerWith i rc)
 
 private noncomputable def truncateRunFrom {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
     (M : Machine I E) (iI : WordInterface I) (rc : ℕ)
@@ -224,17 +215,6 @@ private noncomputable def truncateLink {ιI ιE α : Type} {I : ιI → Type} {E
   let s₀ ← ProbOracleComp.sample M.init
   Prod.fst <$> truncateRunFrom M iI rc prog s₀
 
-private theorem truncateTyped_eq_adapt_lowerWith {ι α : Type} {E : ι → Type}
-    (i : WordInterface E) (rc : ℕ) (prog : ProbOracleComp E α) :
-    truncateTyped i rc prog = i.toOracleCodec.adapt (prog.lowerWith i rc) := by
-  rw [truncateTyped, OracleCodec.adapt, ProbOracleComp.lowerWith, ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h prog) (funext fun q => ?_)
-  dsimp only [WordInterface.lowerQuery]
-  rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-  have henc : (i.channel q, i.request q) = i.toOracleCodec.encodeQuery q := rfl
-  rw [henc, OracleCodec.functionOracle_encodeQuery, truncateTypedQuery, Functor.map_map]
-  rfl
-
 private theorem runWith_truncateTyped_of_inv {ι α σ : Type} {E : ι → Type}
     (i : WordInterface E) {rc : ℕ} (oracle : (q : ι) → StateT σ PMF (E q))
     (inv : σ → Prop)
@@ -242,49 +222,54 @@ private theorem runWith_truncateTyped_of_inv {ι α σ : Type} {E : ι → Type}
     (prog : ProbOracleComp E α) (s : σ) (hs : inv s) :
     ProbOracleComp.runWith oracle (truncateTyped i rc prog) s =
       ProbOracleComp.runWith oracle prog s := by
-  rw [truncateTyped_eq_adapt_lowerWith, i.toOracleCodec.runWith_adapt,
+  rw [truncateTyped, i.toOracleCodec.runWith_adapt,
     ← i.runWith_encodeOracle_eq_functionOracle_of_queriesSatisfy oracle
       (i.queriesSatisfy_lowerWith rc prog) s]
-  exact Computational.runWith_lowerWith_of_inv i oracle inv hstep prog s hs
+  exact ProbOracleComp.runWith_lowerWith_of_inv i oracle inv hstep prog s hs
 
 private theorem mem_support_lowerWith_of_truncateTyped {ι α : Type} {E : ι → Type}
     (i : WordInterface E) (rc : ℕ) (prog : ProbOracleComp E α) {a : α}
     (ha : a ∈ OracleComp.support (truncateTyped i rc prog)) :
     a ∈ OracleComp.support (ProbOracleComp.lowerWith i rc prog) := by
-  rw [truncateTyped, ProbOracleComp.simulate, OracleComp.support,
+  rw [truncateTyped, OracleCodec.adapt, ProbOracleComp.simulate, OracleComp.support,
     OracleComp.supportWith_substitute] at ha
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-    OracleComp.supportWith_substitute]
-  refine OracleComp.supportWith_mono (fun | .inl _ => fun _ hx => hx | .inr q => fun _ hx => ?_)
-    prog ha
-  simp only [truncateTypedQuery, OracleComp.mem_supportWith_map_iff, WordInterface.lowerQuery]
-    at hx ⊢
-  obtain ⟨r, _, rfl⟩ := hx
-  exact ⟨List.take rc (i.reply q r), ⟨i.reply q r, by simp [ProbOracleComp.query], rfl⟩, rfl⟩
-
-private theorem isQueryBounded_truncateTyped_of_lowerWith {ι α : Type} {E : ι → Type}
-    (i : WordInterface E) (rc n : ℕ) (prog : ProbOracleComp E α)
-    (h : (ProbOracleComp.lowerWith i rc prog).IsQueryBounded n) :
-    (truncateTyped i rc prog).IsQueryBounded n := by
-  rw [truncateTyped_eq_adapt_lowerWith]
-  exact i.toOracleCodec.isQueryBounded_adapt h
+  exact OracleComp.supportWith_mono (fun _ _ _ => Set.mem_univ _)
+    (ProbOracleComp.lowerWith i rc prog) ha
 
 private theorem queriesSatisfy_truncateTyped_of_lowerWith {ι α : Type} {E : ι → Type}
     (i : WordInterface E) (rc B : ℕ) (prog : ProbOracleComp E α)
     (h : (ProbOracleComp.lowerWith i rc prog).QueriesSatisfy (fun cw => cw.2.length ≤ B)) :
     (truncateTyped i rc prog).QueriesSatisfy (fun q => (i.request q).length ≤ B) := by
-  rw [truncateTyped_eq_adapt_lowerWith]
   refine (i.toOracleCodec.isCostBounded_adapt (coinCost := fun _ => 0)
     (wordCost := fun cw => if cw.2.length ≤ B then 0 else 1)
     (cost := fun q => if (i.request q).length ≤ B then 0 else 1)
     (fun q => by by_cases hq : (i.request q).length ≤ B <;> simp [WordInterface.toOracleCodec, hq])
-    (h.of_le fun q => by
-      rcases q with _ | cw
-      · simp
-      · by_cases hcw : cw.2.length ≤ B <;> simp [hcw])).of_le fun q => by
-    rcases q with _ | q
-    · simp
-    · by_cases hq : (i.request q).length ≤ B <;> simp [hq]
+    (h.of_le fun
+      | .inl _ => by simp
+      | .inr cw => by by_cases hcw : cw.2.length ≤ B <;> simp [hcw])).of_le fun
+    | .inl _ => by simp
+    | .inr q => by by_cases hq : (i.request q).length ≤ B <;> simp [hq]
+
+private theorem truncateRunFrom_sample_bind {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
+    (M : Machine I E) (iI : WordInterface I) (rc k : ℕ)
+    (cont : Fin (k + 1) → ProbOracleComp E α) (s : M.State) :
+    truncateRunFrom M iI rc (OracleComp.query (Sum.inl k) >>= cont) s =
+      ProbOracleComp.sample (ProbComp.unifFin k) >>= fun u =>
+        truncateRunFrom M iI rc (cont u) s := by
+  change truncateRunFrom M iI rc (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) s = _
+  rw [truncateRunFrom, OracleComp.interpret_bind, StateT.run_bind,
+    ProbOracleComp.run_interpret_lift_sample, bind_map_left]
+  rfl
+
+private theorem truncateRunFrom_query_bind {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
+    (M : Machine I E) (iI : WordInterface I) (rc : ℕ) (q : ιE)
+    (cont : E q → ProbOracleComp E α) (s : M.State) :
+    truncateRunFrom M iI rc (OracleComp.query (Sum.inr q) >>= cont) s =
+      truncateTyped iI rc ((M.handle q).run s) >>= fun y =>
+        truncateRunFrom M iI rc (cont y.1) y.2 := by
+  change truncateRunFrom M iI rc (ProbOracleComp.query q >>= cont) s = _
+  rw [truncateRunFrom, OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.interpret_query]
+  rfl
 
 private theorem runWith_truncateRunFrom_of_inv {ιI ιE α σ : Type} {I : ιI → Type} {E : ιE → Type}
     (M : Machine I E) (iI : WordInterface I) {rc : ℕ}
@@ -302,30 +287,24 @@ private theorem runWith_truncateRunFrom_of_inv {ιI ιE α σ : Type} {I : ιI �
     cases op with
     | inl k =>
       change ProbOracleComp.runWith oracle
-        (truncateRunFrom M iI rc (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) st) s =
+        (truncateRunFrom M iI rc (OracleComp.query (Sum.inl k) >>= cont) st) s =
         ProbOracleComp.runWith oracle
           (M.runFrom (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) st) s
-      rw [truncateRunFrom, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.run_interpret_lift_sample, bind_map_left, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, PMF.bind_map]
-      rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
+      rw [truncateRunFrom_sample_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+        PMF.bind_map, Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
         ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map]
       exact PMF.bind_congr_on_support _ _ _ fun u _ => ih u st s hs
     | inr q =>
       change ProbOracleComp.runWith oracle
-        (truncateRunFrom M iI rc (ProbOracleComp.query q >>= cont) st) s =
+        (truncateRunFrom M iI rc (OracleComp.query (Sum.inr q) >>= cont) st) s =
         ProbOracleComp.runWith oracle (M.runFrom (ProbOracleComp.query q >>= cont) st) s
-      rw [truncateRunFrom, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.interpret_query, ProbOracleComp.runWith_bind]
-      change (ProbOracleComp.runWith oracle
-          (truncateTyped iI rc ((M.handle q).run st)) s).bind _ = _
-      rw [runWith_truncateTyped_of_inv iI oracle inv
-        (fun q s hs x hx => hstep q s hs x hx) ((M.handle q).run st) s hs,
+      rw [truncateRunFrom_query_bind, ProbOracleComp.runWith_bind,
+        runWith_truncateTyped_of_inv iI oracle inv hstep ((M.handle q).run st) s hs,
         Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.runWith_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun x hmem => ?_
-      exact ih x.1.1 x.1.2 x.2
-        (ProbOracleComp.runWith_invariant oracle inv (fun q s hs a s' hy =>
-          (hstep q s hs (a, s') hy).2) ((M.handle q).run st) s hs x.1 x.2 hmem)
+      refine PMF.bind_congr_on_support _ _ _ fun x hmem =>
+        ih x.1.1 x.1.2 x.2 (ProbOracleComp.runWith_invariant oracle inv
+          (fun q s hs a s' hy => (hstep q s hs (a, s') hy).2)
+          ((M.handle q).run st) s hs x.1 x.2 hmem)
 
 private theorem runWith_truncateLink_eq_link {ιI ιE α σ : Type} {I : ιI → Type} {E : ιE → Type}
     (M : Machine I E) (iI : WordInterface I) {rc : ℕ}
@@ -342,27 +321,53 @@ private theorem runWith_truncateLink_eq_link {ιI ιE α σ : Type} {I : ιI →
 
 private theorem gluePoly_le_mul_pow {c d k a p u : ℕ}
     (ha : a + 1 ≤ k * (u + 1) ^ p) :
-    gluePoly c d a ≤ c * k ^ d * (u + 1) ^ (d * p) := by
+    gluePoly c d a ≤ gluePoly (c * k ^ d) (d * p) u := by
   have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left ha d)
   rw [Nat.mul_pow, ← Nat.pow_mul, ← Nat.mul_assoc, Nat.mul_comm p d] at hpow
   exact hpow
+
+private theorem gluePoly_le_of_linear {c d k a u : ℕ} (ha : a + 1 ≤ k * (u + 1)) :
+    gluePoly c d a ≤ gluePoly (c * k ^ d) d u := by
+  simpa only [mul_one] using gluePoly_le_mul_pow (p := 1) (by simpa only [pow_one] using ha)
+
+private theorem gluePoly_le_gluePoly {c₁ d₁ c₂ d₂ u : ℕ} (hc : c₁ ≤ c₂) (hd : d₁ ≤ d₂) :
+    gluePoly c₁ d₁ u ≤ gluePoly c₂ d₂ u :=
+  Nat.mul_le_mul hc (Nat.pow_le_pow_right (Nat.succ_pos u) hd)
+
+private theorem mul_gluePoly_le {c d q u : ℕ} (hq : q ≤ u + 1) :
+    q * gluePoly c d u ≤ gluePoly c (d + 1) u := by
+  calc q * (c * (u + 1) ^ d) ≤ (u + 1) * (c * (u + 1) ^ d) := Nat.mul_le_mul_right _ hq
+    _ = c * (u + 1) ^ (d + 1) := by ring
+
+private def HandleBounded {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
+    (cert : PPTCertificate M iI iE) (c d cG dG : ℕ) : Prop :=
+  ∀ (p : PPTParam n) (ch : iE.Channel) (req st : List Bool),
+    let B := gluePoly c d (4 * p.secParam + 4 * p.replyBound +
+      2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel + 2 * req.length + st.length + 8)
+    (wordHandle M iI iE cert.codec p (ch, req) st).IsQueryBounded B ∧
+    (wordHandle M iI iE cert.codec p (ch, req) st).QueriesSatisfy (fun cw => cw.2.length ≤ B) ∧
+    cert.growth p req ≤ gluePoly cG dG (4 * p.secParam + 4 * p.replyBound +
+      2 * Nat.card (Finset (Fin n)) + req.length + 6)
+
+private theorem wordHandle_eq_map_lowerWith {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
+    (cert : PPTCertificate M iI iE) (κ rc : ℕ) (C : Finset (Fin n)) (q : ιE)
+    (s : (M κ C).State) :
+    wordHandle M iI iE cert.codec ⟨κ, rc, C⟩ (iE.channel q, iE.request q)
+        ((cert.codec κ C).enc s) =
+      (fun res => (iE.reply q res.1, (cert.codec κ C).enc res.2)) <$>
+        ProbOracleComp.lowerWith iI rc (((M κ C).handle q).run s) := by
+  simp only [wordHandle, (cert.codec κ C).decode_enc]
+  generalize hqdec : iE.decodeQuery (iE.channel q) (iE.request q) = q'
+  obtain rfl := hqdec.symm.trans (iE.decodeQuery_request q)
+  rfl
 
 private theorem truncateRunFrom_step_concrete {n : ℕ} {ιI ιE : Type}
     {I : ιI → Type} {E : ιE → Type}
     {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
     (cert : PPTCertificate M iI iE) (c d cG dG κ rc : ℕ) (C : Finset (Fin n)) (R maxS cur : ℕ)
-    (hstep : ∀ (p : PPTParam n) (ch : iE.Channel) (req st : List Bool),
-      let B := gluePoly c d (4 * p.secParam + 4 * p.replyBound +
-        2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel +
-        2 * req.length + st.length + 8)
-      (wordHandle M iI iE cert.codec p (ch, req) st).IsQueryBounded B ∧
-      (wordHandle M iI iE cert.codec p (ch, req) st).QueriesSatisfy
-        (fun cw => cw.2.length ≤ B) ∧
-      (∀ r ∈ OracleComp.support (wordHandle M iI iE cert.codec p (ch, req) st),
-        r.1.length ≤ B ∧ r.2.length ≤ B) ∧
-      cert.growth p req ≤ gluePoly cG dG (4 * p.secParam + 4 * p.replyBound +
-        2 * Nat.card (Finset (Fin n)) + req.length + 6))
-    (q : ιE) (hq : (iE.request q).length ≤ R)
+    (hstep : HandleBounded cert c d cG dG) (q : ιE) (hq : (iE.request q).length ≤ R)
     (s : (M κ C).State) (hs : ((cert.codec κ C).enc s).length ≤ cur) (hmax : cur ≤ maxS) :
     let G := gluePoly cG dG (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + R + 6)
     let B := gluePoly c d (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) +
@@ -372,51 +377,25 @@ private theorem truncateRunFrom_step_concrete {n : ℕ} {ιI ιE : Type}
       (fun qI => (iI.request qI).length ≤ B) ∧
     ∀ res ∈ OracleComp.support (truncateTyped iI rc (((M κ C).handle q).run s)),
       ((cert.codec κ C).enc res.2).length ≤ cur + G := by
-  let p : PPTParam n := ⟨κ, rc, C⟩
-  let st := (cert.codec κ C).enc s
-  obtain ⟨hqB, hsatB, -, hgB⟩ := hstep p (iE.channel q) (iE.request q) st
-  have hmonoB := gluePoly_mono_right c d (by dsimp only [st]; omega :
-    4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel +
-      2 * (iE.request q).length + st.length + 8 ≤
-    4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel +
-      2 * R + maxS + 8)
-  have hwh : wordHandle M iI iE cert.codec p (iE.channel q, iE.request q) st =
-      (fun res => (iE.reply q res.1, (cert.codec κ C).enc res.2)) <$>
-        ProbOracleComp.lowerWith iI rc (((M κ C).handle q).run s) := by
-    simp only [wordHandle, p, st, (cert.codec κ C).decode_enc]
-    generalize hqdec : iE.decodeQuery (iE.channel q) (iE.request q) = q'
-    obtain rfl := hqdec.symm.trans (iE.decodeQuery_request q)
-    rfl
-  rw [hwh] at hqB hsatB
-  refine ⟨isQueryBounded_truncateTyped_of_lowerWith iI rc _ _
-      (((OracleComp.isCostBounded_map_iff _ _ _).mp hqB).mono hmonoB),
-    queriesSatisfy_truncateTyped_of_lowerWith iI rc _ _ (((OracleComp.queriesSatisfy_map_iff _ _).mp
-      hsatB).mono fun | .inl _ => _root_.id | .inr _ => fun h => h.trans hmonoB),
-    fun res hres => ?_⟩
-  have hpres := cert.preserve p (iE.channel q, iE.request q) s _
-    (hwh ▸ OracleComp.mem_supportWith_map_iff.mpr
-      ⟨res, mem_support_lowerWith_of_truncateTyped iI rc _ hres, rfl⟩)
-  dsimp only [p] at hpres hgB
-  have hgMono := hgB.trans
-    (gluePoly_mono_right cG dG (Nat.add_le_add_right (Nat.add_le_add_left hq _) 6))
-  omega
+  obtain ⟨hqB, hsB, hgB⟩ := hstep ⟨κ, rc, C⟩ (iE.channel q) (iE.request q) ((cert.codec κ C).enc s)
+  dsimp only at hqB hsB hgB
+  have hwh := wordHandle_eq_map_lowerWith cert κ rc C q s
+  rw [hwh] at hqB hsB
+  refine ⟨iI.toOracleCodec.isQueryBounded_adapt (((OracleComp.isCostBounded_map_iff _ _ _).mp
+      hqB).mono (gluePoly_mono_right c d (by omega))),
+    (queriesSatisfy_truncateTyped_of_lowerWith iI rc _ _
+      ((OracleComp.queriesSatisfy_map_iff _ _).mp hsB)).mono fun _ h =>
+      h.trans (gluePoly_mono_right c d (by omega)),
+    fun res hres => (cert.preserve ⟨κ, rc, C⟩ (iE.channel q, iE.request q) s _
+      (hwh ▸ OracleComp.mem_supportWith_map_iff.mpr
+        ⟨res, mem_support_lowerWith_of_truncateTyped iI rc _ hres, rfl⟩)).trans
+      (Nat.add_le_add hs (hgB.trans (gluePoly_mono_right cG dG (by omega))))⟩
 
 private theorem truncateRunFrom_concrete_aux {n : ℕ} {ιI ιE α : Type}
     {I : ιI → Type} {E : ιE → Type}
     {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
     (cert : PPTCertificate M iI iE) (c d cG dG κ rc : ℕ) (C : Finset (Fin n)) (R maxS : ℕ)
-    (hstep : ∀ (p : PPTParam n) (ch : iE.Channel) (req st : List Bool),
-      let B := gluePoly c d (4 * p.secParam + 4 * p.replyBound +
-        2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel +
-        2 * req.length + st.length + 8)
-      (wordHandle M iI iE cert.codec p (ch, req) st).IsQueryBounded B ∧
-      (wordHandle M iI iE cert.codec p (ch, req) st).QueriesSatisfy
-        (fun cw => cw.2.length ≤ B) ∧
-      (∀ r ∈ OracleComp.support (wordHandle M iI iE cert.codec p (ch, req) st),
-        r.1.length ≤ B ∧ r.2.length ≤ B) ∧
-      cert.growth p req ≤ gluePoly cG dG (4 * p.secParam + 4 * p.replyBound +
-        2 * Nat.card (Finset (Fin n)) + req.length + 6))
-    {prog : ProbOracleComp E α} {k : ℕ} (cur : ℕ)
+    (hstep : HandleBounded cert c d cG dG) {prog : ProbOracleComp E α} {k : ℕ} (cur : ℕ)
     (hQ : prog.IsQueryBounded k)
     (hR : prog.QueriesSatisfy fun q => (iE.request q).length ≤ R)
     (s : (M κ C).State) (hs : ((cert.codec κ C).enc s).length ≤ cur)
@@ -427,124 +406,30 @@ private theorem truncateRunFrom_concrete_aux {n : ℕ} {ιI ιE α : Type}
     (truncateRunFrom (M κ C) iI rc prog s).IsQueryBounded (k * B) ∧
     (truncateRunFrom (M κ C) iI rc prog s).QueriesSatisfy
       (fun qI => (iI.request qI).length ≤ B) := by
-  let G := gluePoly cG dG (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + R + 6)
-  let B := gluePoly c d (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) +
-    4 * Nat.card iE.Channel + 2 * R + maxS + 8)
   induction hQ generalizing cur s with
-  | pure a _ => exact ⟨.pure _ _, .pure _⟩
-  | liftBind op cont k hQc ih =>
-    have hRc (a) : ProbOracleComp.QueriesSatisfy (fun q => (iE.request q).length ≤ R) (cont a) := by
-      have ha := (OracleComp.QueriesSatisfy.liftBind_iff.mp hR).2 a
-      change OracleComp.QueriesSatisfy _ (PFunctor.FreeM.bind (PFunctor.FreeM.pure a) cont) at ha
-      exact ha
+  | pure _ _ => exact ⟨.pure _ _, .pure _⟩
+  | liftBind op cont k _ ih =>
+    have hRc (a) : ProbOracleComp.QueriesSatisfy (fun q => (iE.request q).length ≤ R) (cont a) :=
+      (OracleComp.QueriesSatisfy.liftBind_iff.mp hR).2 a
     cases op with
     | inl m =>
-      simp only [Sum.elim_inl, Nat.add_zero] at hbudget
-      change (truncateRunFrom (M κ C) iI rc
-        (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) s).IsQueryBounded ((k + 0) * B) ∧
-        (truncateRunFrom (M κ C) iI rc
-          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) s).QueriesSatisfy _
-      rw [Nat.add_zero k, truncateRunFrom, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.run_interpret_lift_sample, bind_map_left]
+      simp only [Sum.elim_inl, Nat.add_zero] at hbudget ⊢
+      rw [truncateRunFrom_sample_bind]
       exact ⟨(OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.IsQueryBounded.sample _)
-          fun u _ => (ih u cur (hRc u) s hs hbudget).1).mono (by rw [Nat.zero_add]),
+          fun u _ => (ih u cur (hRc u) s hs hbudget).1).mono (Nat.zero_add _).le,
         (OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.QueriesSatisfy.sample _)
-          fun u _ => (ih u cur (hRc u) s hs hbudget).2).mono (by rw [Nat.zero_add])⟩
+          fun u _ => (ih u cur (hRc u) s hs hbudget).2).mono (Nat.zero_add _).le⟩
     | inr q =>
-      simp only [Sum.elim_inr] at hbudget
+      simp only [Sum.elim_inr] at hbudget ⊢
       have hst := truncateRunFrom_step_concrete cert c d cG dG κ rc C R maxS cur hstep q
-        (OracleComp.QueriesSatisfy.liftBind_iff.mp hR).1 s hs
-        (Nat.le_trans (Nat.le_add_right _ _) hbudget)
-      change (truncateRunFrom (M κ C) iI rc (ProbOracleComp.query q >>= cont) s).IsQueryBounded
-          ((k + 1) * B) ∧
-        (truncateRunFrom (M κ C) iI rc (ProbOracleComp.query q >>= cont) s).QueriesSatisfy _
-      rw [truncateRunFrom, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.interpret_query]
-      have ih_step := fun y hy => ih y.1 (cur + G) (hRc y.1) y.2 (hst.2.2 y hy)
-        (by dsimp only [G] at hbudget ⊢; rw [Nat.succ_mul k] at hbudget; omega)
+        (OracleComp.QueriesSatisfy.liftBind_iff.mp hR).1 s hs (by omega)
+      rw [truncateRunFrom_query_bind]
+      have hih (y) (hy) := ih y.1 _ (hRc y.1) y.2 (hst.2.2 y hy)
+        (by rw [Nat.succ_mul k] at hbudget; omega)
       exact ⟨(OracleComp.IsCostBounded.bind_on_support hst.1 fun y hy =>
-          (ih_step y hy).1).mono (by rw [Nat.succ_mul k, Nat.add_comm]),
+          (hih y hy).1).mono (by rw [Nat.succ_mul k, Nat.add_comm]),
         (OracleComp.IsCostBounded.bind_on_support hst.2.1 fun y hy =>
-          (ih_step y hy).2).mono (by rw [Nat.zero_add])⟩
-
-private theorem truncateRunFrom_concrete_poly {n : ℕ} {ιI ιE : Type}
-    {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
-    (cert : PPTCertificate M iI iE) :
-    ∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {α : Type} (κ rc Q R cur : ℕ) (C : Finset (Fin n))
-      (prog : ProbOracleComp E α) (s₀ : (M κ C).State),
-      prog.IsQueryBounded Q →
-      prog.QueriesSatisfy (fun q => (iE.request q).length ≤ R) →
-      ((cert.codec κ C).enc s₀).length ≤ cur →
-      let B := gluePoly c d (κ + Q + R + rc + cur)
-      (truncateRunFrom (M κ C) iI rc prog s₀).IsQueryBounded B ∧
-      (truncateRunFrom (M κ C) iI rc prog s₀).QueriesSatisfy
-        (fun qI => (iI.request qI).length ≤ B) := by
-  obtain ⟨cH, dH, cG, dG, hcH, hdH, hcG, hdG, hstep⟩ := cert.exists_handle_activation_bounds
-  let kG := 2 * Nat.card (Finset (Fin n)) + 7
-  let kB := 4 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel + 10
-  let S0 := cG * kG ^ dG
-  refine ⟨cH * (2 * (kB + 1 + S0)) ^ dH + 1, dH * (dG + 1) + 1, by omega, by omega,
-    fun κ rc Q R cur C prog s₀ hQ hR hs₀ => ?_⟩
-  let u := κ + Q + R + rc + cur
-  let G := gluePoly cG dG (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + R + 6)
-  let B := gluePoly cH dH (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) +
-    4 * Nat.card iE.Channel + 2 * R + (cur + Q * G) + 8)
-  have haux := truncateRunFrom_concrete_aux cert cH dH cG dG κ rc C R (cur + Q * G) hstep cur
-    hQ hR s₀ hs₀ le_rfl
-  have hG : G ≤ S0 * (u + 1) ^ dG := by
-    simpa only [mul_one] using gluePoly_le_mul_pow (c := cG) (d := dG) (k := kG) (p := 1) (u := u)
-      (by simp only [kG, u, pow_one]; nlinarith)
-  have hu1 : u + 1 ≤ (u + 1) ^ (dG + 1) := Nat.le_self_pow (by omega) (u + 1)
-  have hmaxS : cur + Q * G ≤ (1 + S0) * (u + 1) ^ (dG + 1) := by
-    have hcur : cur ≤ u + 1 := by dsimp only [u]; omega
-    have hQG := Nat.mul_le_mul (show Q ≤ u + 1 by dsimp only [u]; omega) hG
-    rw [← mul_assoc, mul_comm (u + 1) S0, mul_assoc, ← pow_succ'] at hQG
-    nlinarith
-  have hk1 : 4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel + 2 * R +
-      9 ≤ kB * (u + 1) := by dsimp only [kB, u]; nlinarith
-  have hB : B ≤ cH * (2 * (kB + 1 + S0)) ^ dH * (u + 1) ^ (dH * (dG + 1)) := gluePoly_le_mul_pow
-    (by have := hk1.trans (Nat.mul_le_mul_left kB hu1); nlinarith)
-  have hQB : Q * B ≤ gluePoly (cH * (2 * (kB + 1 + S0)) ^ dH + 1) (dH * (dG + 1) + 1) u := by
-    have h1 := Nat.mul_le_mul (show Q ≤ u + 1 by dsimp only [u]; omega) hB
-    rw [show (u + 1) * (cH * (2 * (kB + 1 + S0)) ^ dH * (u + 1) ^ (dH * (dG + 1))) =
-      (cH * (2 * (kB + 1 + S0)) ^ dH) * (u + 1) ^ (dH * (dG + 1) + 1) by ring] at h1
-    exact h1.trans (Nat.mul_le_mul_right _ (Nat.le_succ _))
-  exact ⟨haux.1.mono hQB, haux.2.mono fun _ h =>
-    h.trans (hB.trans (Nat.mul_le_mul (Nat.le_succ _)
-      (Nat.pow_le_pow_right (by omega) (by omega))))⟩
-
-/-- **Multi-activation truncated run extraction for `PPTCertificate`:** for any `PPTCertificate`
-machine family `M`, there exist explicit polynomial constants `(c, d)` such that any query- and
-request-length-bounded caller `(Q, R)` starting from an encoded initial state of length `≤ cur`
-admits a reply-truncated execution `prog'` making at most `gluePoly c d (κ + Q + R + rc + cur)`
-imported queries of request length at most `gluePoly c d (κ + Q + R + rc + cur)`, matching
-`(M κ C).runFrom prog s₀` identically against every `rc`-reply-bounded stateful oracle. -/
-theorem PPTCertificate.exists_runFrom_bounded_equiv {n : ℕ} {ιI ιE : Type}
-    {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
-    (cert : PPTCertificate M iI iE) :
-    ∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {α : Type} (κ rc Q R cur : ℕ) (C : Finset (Fin n))
-      (prog : ProbOracleComp E α) (s₀ : (M κ C).State),
-      prog.IsQueryBounded Q →
-      prog.QueriesSatisfy (fun q => (iE.request q).length ≤ R) →
-      ((cert.codec κ C).enc s₀).length ≤ cur →
-      ∃ prog' : ProbOracleComp I (α × (M κ C).State),
-        let B := gluePoly c d (κ + Q + R + rc + cur)
-        prog'.IsQueryBounded B ∧
-        prog'.QueriesSatisfy (fun qI => (iI.request qI).length ≤ B) ∧
-        ∀ {σ : Type} (oracle : (q : ιI) → StateT σ PMF (I q)) (inv : σ → Prop),
-          (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
-            (iI.reply q x.1).length ≤ rc ∧ inv x.2) →
-          ∀ s, inv s →
-            ProbOracleComp.runWith oracle prog' s =
-              ProbOracleComp.runWith oracle ((M κ C).runFrom prog s₀) s := by
-  obtain ⟨c, d, hc, hd, hpoly⟩ := truncateRunFrom_concrete_poly cert
-  refine ⟨c, d, hc, hd, fun κ rc Q R cur C prog s₀ hQ hR hs₀ => ?_⟩
-  obtain ⟨hq, hsat⟩ := hpoly κ rc Q R cur C prog s₀ hQ hR hs₀
-  exact ⟨truncateRunFrom (M κ C) iI rc prog s₀, hq, hsat,
-    fun oracle inv hstepO s hs => runWith_truncateRunFrom_of_inv (M κ C) iI oracle inv hstepO
-      prog s₀ s hs⟩
+          (hih y hy).2).mono (Nat.zero_add _).le⟩
 
 private theorem truncateLink_concrete_bounds {n : ℕ} {ιI ιE : Type}
     {I : ιI → Type} {E : ιE → Type}
@@ -558,70 +443,41 @@ private theorem truncateLink_concrete_bounds {n : ℕ} {ιI ιE : Type}
       (truncateLink (M κ C) iI rc prog).IsQueryBounded B ∧
       (truncateLink (M κ C) iI rc prog).QueriesSatisfy (fun qI => (iI.request qI).length ≤ B) := by
   obtain ⟨cI, dI, hcI, hdI, hinit⟩ := cert.init_length_le
-  obtain ⟨cR, dR, hcR, hdR, hrun⟩ := truncateRunFrom_concrete_poly cert
-  let kI := Nat.card (Finset (Fin n)) + 3
-  let c0 := cI * kI ^ dI + 2
-  refine ⟨cR * (2 * c0) ^ dR, dR * dI + 1, Nat.mul_pos hcR (pow_pos (by omega) _), by omega, ?_⟩
-  intro α κ rc Q R C prog hQ hR
+  obtain ⟨cH, dH, cG, dG, hcH, hdH, hcG, hdG, hstep⟩ := cert.exists_handle_activation_bounds
+  let k := 4 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel + 10
+  let pS := max dI (dG + 1)
+  refine ⟨cH * (k + cI * k ^ dI + cG * k ^ dG) ^ dH, dH * pS + 1,
+    Nat.mul_pos hcH (pow_pos (by omega) _), by omega, fun κ rc Q R Cset prog hQ hR => ?_⟩
   let u := κ + Q + R + rc
   let cur := gluePoly cI dI (2 * κ + Nat.card (Finset (Fin n)) + 2)
-  have hcur : cur ≤ c0 * (u + 1) ^ dI := by
-    have h0 : cur ≤ cI * kI ^ dI * (u + 1) ^ (dI * 1) :=
-      gluePoly_le_mul_pow (c := cI) (d := dI) (k := kI) (p := 1) (u := u)
-        (by simp only [kI, u, pow_one]; nlinarith)
-    rw [mul_one] at h0
-    exact h0.trans (Nat.mul_le_mul_right _ (by dsimp only [c0]; omega))
-  have hstep : gluePoly cR dR (κ + Q + R + rc + cur) ≤
-      gluePoly (cR * (2 * c0) ^ dR) (dR * dI + 1) u :=
-    (gluePoly_le_mul_pow (p := dI) (by
-      have hu1 := Nat.le_self_pow (by omega : dI ≠ 0) (u + 1)
-      have hc0 : 1 ≤ c0 := by dsimp only [c0]; omega
-      dsimp only [u] at hu1 hcur ⊢
-      nlinarith)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by omega)))
-  have hbindQ : (truncateLink (M κ C) iI rc prog).IsQueryBounded
-      (gluePoly (cR * (2 * c0) ^ dR) (dR * dI + 1) u) := by
-    refine (OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.IsQueryBounded.sample _)
-        fun s₀ hs₀ => ?_).mono (by rw [Nat.zero_add])
-    rw [ProbOracleComp.support_sample] at hs₀
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((hrun κ rc Q R cur C prog s₀ hQ hR (hinit κ C s₀ hs₀)).1.mono hstep)
-  have hbindSat : (truncateLink (M κ C) iI rc prog).QueriesSatisfy
-      (fun qI => (iI.request qI).length ≤ gluePoly (cR * (2 * c0) ^ dR) (dR * dI + 1) u) := by
-    refine (OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.QueriesSatisfy.sample _)
-      fun s₀ hs₀ => ?_).mono (by rw [Nat.zero_add])
-    rw [ProbOracleComp.support_sample] at hs₀
-    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-      ((hrun κ rc Q R cur C prog s₀ hQ hR (hinit κ C s₀ hs₀)).2.mono fun _ h => h.trans hstep)
-  exact ⟨hbindQ, hbindSat⟩
-
-/-- **Multi-activation truncated linking extraction for `PPTCertificate`:** upgrades
-`PPTCertificate.exists_runFrom_bounded_equiv` across `M.init` (`cert.init_length_le`), giving an
-explicit polynomial `gluePoly c d (κ + Q + R + rc)` bound on `prog'` matching `M.link prog`
-against every `rc`-reply-bounded stateful oracle. -/
-theorem PPTCertificate.exists_link_bounded_equiv {n : ℕ} {ιI ιE : Type}
-    {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
-    (cert : PPTCertificate M iI iE) :
-    ∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {α : Type} (κ rc Q R : ℕ) (C : Finset (Fin n))
-      (prog : ProbOracleComp E α),
-      prog.IsQueryBounded Q →
-      prog.QueriesSatisfy (fun q => (iE.request q).length ≤ R) →
-      ∃ prog' : ProbOracleComp I α,
-        let B := gluePoly c d (κ + Q + R + rc)
-        prog'.IsQueryBounded B ∧
-        prog'.QueriesSatisfy (fun qI => (iI.request qI).length ≤ B) ∧
-        ∀ {σ : Type} (oracle : (q : ιI) → StateT σ PMF (I q)) (inv : σ → Prop),
-          (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
-            (iI.reply q x.1).length ≤ rc ∧ inv x.2) →
-          ∀ s, inv s →
-            ProbOracleComp.runWith oracle prog' s =
-              ProbOracleComp.runWith oracle ((M κ C).link prog) s := by
-  obtain ⟨c, d, hc, hd, hpoly⟩ := truncateLink_concrete_bounds cert
-  refine ⟨c, d, hc, hd, fun κ rc Q R C prog hQ hR => ?_⟩
-  obtain ⟨hq, hsat⟩ := hpoly κ rc Q R C prog hQ hR
-  exact ⟨truncateLink (M κ C) iI rc prog, hq, hsat,
-    fun oracle inv hstepO s hs => runWith_truncateLink_eq_link (M κ C) iI oracle inv hstepO
-      prog s hs⟩
+  let G := gluePoly cG dG (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + R + 6)
+  have hcur : cur ≤ gluePoly (cI * k ^ dI) pS u :=
+    (gluePoly_le_of_linear (k := k) (by dsimp only [k, u]; nlinarith)).trans
+      (gluePoly_le_gluePoly le_rfl (le_max_left _ _))
+  have hQG : Q * G ≤ gluePoly (cG * k ^ dG) pS u :=
+    ((Nat.mul_le_mul_left Q (gluePoly_le_of_linear (by dsimp only [k, u]; nlinarith))).trans
+      (mul_gluePoly_le (by omega))).trans (gluePoly_le_gluePoly le_rfl (le_max_right _ _))
+  have hB : gluePoly cH dH (4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) +
+      4 * Nat.card iE.Channel + 2 * R + (cur + Q * G) + 8) ≤
+      gluePoly (cH * (k + cI * k ^ dI + cG * k ^ dG) ^ dH) (dH * pS) u := gluePoly_le_mul_pow (by
+    have hk1 := (show 4 * κ + 4 * rc + 2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel +
+        2 * R + 9 ≤ k * (u + 1) by dsimp only [k, u]; nlinarith).trans
+      (Nat.mul_le_mul_left k (Nat.le_self_pow (n := pS) (by dsimp only [pS]; omega) (u + 1)))
+    dsimp only [gluePoly] at hcur hQG
+    nlinarith)
+  have hrun s₀ (hs₀ : s₀ ∈ (M κ Cset).init.eval.support) :=
+    truncateRunFrom_concrete_aux cert cH dH cG dG κ rc Cset R (cur + Q * G)
+      (fun p ch req st => let h := hstep p ch req st; ⟨h.1, h.2.1, h.2.2.2⟩)
+      cur hQ hR s₀ (hinit κ Cset s₀ hs₀) le_rfl
+  exact ⟨(OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.IsQueryBounded.sample _)
+      fun s₀ hs₀ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((hrun s₀ (ProbOracleComp.support_sample _ ▸ hs₀)).1.mono
+        ((Nat.mul_le_mul_left Q hB).trans (mul_gluePoly_le (by omega))))).mono (Nat.zero_add _).le,
+    (OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.QueriesSatisfy.sample _)
+      fun s₀ hs₀ => (OracleComp.queriesSatisfy_map_iff _ _).mpr
+        ((hrun s₀ (ProbOracleComp.support_sample _ ▸ hs₀)).2.mono fun _ h =>
+          h.trans (hB.trans (gluePoly_le_gluePoly le_rfl (Nat.le_succ _))))).mono
+      (Nat.zero_add _).le⟩
 
 end Cslib.Crypto.Protocols.UC
 
@@ -760,38 +616,28 @@ theorem WithinPPTEnv.link_of_bound {n : ℕ} {In Out AdvQ AdvR In' Out' Q' R' : 
           gluePoly c d (κ + b.queries + b.reqLen + rcOut), rcOut, b.auxLen⟩
         (fun κ' z => (M κ' C).link (Z κ' z)) draw := by
   let iI := WordInterface.exec party' adv'
-  let iE := WordInterface.exec party adv
   obtain ⟨c, d, hc, hd, hlink⟩ := truncateLink_concrete_bounds cert
   refine ⟨c, d, hc, hd, fun {κ rcOut} C {b Z draw} hcap ⟨haux, Z', hZq, hZr, hEqZ⟩ => ?_⟩
   refine ⟨haux, fun κ' z' => truncateLink (M κ C) iI rcOut (Z' κ' z'),
-    fun κ' z' => (hlink (α := Bool) κ rcOut b.queries b.reqLen C (Z' κ' z') (hZq κ' z')
-      (hZr κ' z')).1,
-    fun κ' z' => (hlink (α := Bool) κ rcOut b.queries b.reqLen C (Z' κ' z') (hZq κ' z')
-      (hZr κ' z')).2,
+    fun κ' z' => (hlink (α := Bool) κ rcOut b.queries b.reqLen C _ (hZq κ' z') (hZr κ' z')).1,
+    fun κ' z' => (hlink (α := Bool) κ rcOut b.queries b.reqLen C _ (hZq κ' z') (hZr κ' z')).2,
     fun z hz σ oracle inv hstepO s hs => ?_⟩
-  have htrL := congrArg (PMF.map Prod.fst)
-    (runWith_truncateLink_eq_link (M κ C) iI oracle inv hstepO (Z κ z) s hs)
-  rw [← htrL]
+  rw [← congrArg (PMF.map Prod.fst)
+    (runWith_truncateLink_eq_link (M κ C) iI oracle inv hstepO (Z κ z) s hs)]
   let oracleM : (q : (Fin n × In) ⊕ AdvQ) → StateT ((M κ C).State × σ) PMF _ := fun q st =>
     (ProbOracleComp.runWith oracle (truncateTyped iI rcOut (((M κ C).handle q).run st.1)) st.2).map
       fun ⟨⟨a, b'⟩, c'⟩ => (a, b', c')
   have hstepM : ∀ q st, inv st.2 → ∀ x ∈ (oracleM q st).support,
-      (iE.reply q x.1).length ≤ b.replyCap ∧ inv x.2.2 := by
+      ((WordInterface.exec party adv).reply q x.1).length ≤ b.replyCap ∧ inv x.2.2 := by
     rintro q ⟨sM, t⟩ ht ⟨r, sM', t'⟩ hx
-    simp only [oracleM, PMF.mem_support_map_iff] at hx
-    rcases hx with ⟨⟨⟨r', sM''⟩, t''⟩, hmem, heq⟩
-    cases heq
-    have hinv' : inv t'' := ProbOracleComp.runWith_invariant oracle inv
-      (fun q' st' hst' a s'' hy => (hstepO q' st' hst' (a, s'') hy).2) _ t ht _ _ hmem
-    have hlow : (r', sM'') ∈ OracleComp.support
-        (ProbOracleComp.lowerWith iI rcOut (((M κ C).handle q).run sM)) :=
-      mem_support_lowerWith_of_truncateTyped iI rcOut _
-        (ProbOracleComp.mem_support_of_mem oracle hmem)
-    exact ⟨(hMR κ rcOut C q sM _ hlow).trans hcap, hinv'⟩
+    obtain ⟨⟨⟨r', sM''⟩, t''⟩, hmem, ⟨⟩⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+    exact ⟨(hMR κ rcOut C q sM _ (mem_support_lowerWith_of_truncateTyped iI rcOut _
+        (ProbOracleComp.mem_support_of_mem oracle hmem))).trans hcap,
+      ProbOracleComp.runWith_invariant oracle inv
+        (fun q' st' hst' a s'' hy => (hstepO q' st' hst' (a, s'') hy).2) _ t ht _ _ hmem⟩
   simp only [truncateLink, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun s₀ hs₀ => ?_
-  obtain ⟨st₀, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hs₀
+    PMF.map_bind, PMF.bind_map, Function.comp_apply]
+  refine congrArg (PMF.bind _) (funext fun st₀ => ?_)
   rw [runWith_fst_truncateRunFrom (M κ C) iI rcOut oracle (Z κ z) st₀ s,
     runWith_fst_truncateRunFrom (M κ C) iI rcOut oracle (Z' κ z) st₀ s]
   exact hEqZ z hz oracleM (fun st => inv st.2) hstepM (st₀, s) hs

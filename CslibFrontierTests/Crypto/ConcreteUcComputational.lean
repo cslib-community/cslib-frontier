@@ -17,15 +17,17 @@ import CslibFrontier.Languages.Probabilistic.UniformNat
 set_option linter.privateModule false
 
 /-!
-# Concrete tests for `ComputationalConcrete`, `ConcreteSecurity`, and `RuntimeConcrete`
+# Concrete UC tests (`ComputationalConcrete`, `ConcreteSecurity`, `RuntimeConcrete`, `PPT/Concrete`)
 
 Exercises concrete `WithinAuxLen` budgets on `BitString.sampleList`, empty-word `sampled`
 collapse on a head-sensitive concrete run, length-monotone `CloseTo` and concrete-to-asymptotic
 lifts (`Close`, `Witness`, `EmulatesOn`) on a concrete dyadic coin run and `silentCoinProto`,
-parameterized `< 1` sharpness bounds from `exists_sampled_exec_sharpness` and
-`exists_runtime_concreteWitness_sharpness` (including `¬ ConcreteEmulates` and `¬ EmulatesOn`
-refutations), finite-control zero-state rejection for `WithinRuntime`, and a concrete `< 1`
-`ROCommitment` runtime bound check.
+parameterized `< 1` sharpness bounds from `exists_sampled_exec_sharpness`,
+`exists_runtime_concreteWitness_sharpness`, and `exists_ppt_concreteWitness_sharpness` (including
+`¬ ConcreteEmulates` and `¬ EmulatesOn` refutations), finite-control zero-state rejection for
+`WithinRuntime`, concrete `PPT/Concrete.lean` dummy-adversary lifting
+(`ConcreteWitness.of_dummy_ppt` → `of_pptBudget_runtime` / `toWitness_pptBudget`), and a concrete
+`< 1` `ROCommitment` runtime bound check.
 -/
 
 namespace ConcreteUcComputationalTests

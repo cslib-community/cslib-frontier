@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -31,10 +30,9 @@ multi-tape probabilistic Turing-machine runtime budgets (`RuntimeBudget`):
 * `exists_polyRuntimeSchedule`: uniform strict-PPT schedule extraction from `Environment.IsPPT`
   and `IsPPTOn encUnary encBits` for any polynomially bounded reply-cap floor.
 * `exists_queryBounded_equiv_of_withinEnvControlTime`,
-  `exists_queryAndReqBounded_equiv_of_withinEnvControlTime`, `runWith_lowerWith_of_inv`: concrete
-  halting-step to query-bounded (and normalized request-length-bounded) equivalent extraction
-  (`≤ 2 * b.steps` total calls and `≤ b.steps` external oracle queries), plus typed invariant
-  preservation along `ProbOracleComp.lowerWith`.
+  `exists_queryAndReqBounded_equiv_of_withinEnvControlTime`: concrete halting-step to query-bounded
+  (and normalized request-length-bounded) equivalent extraction (`≤ 2 * b.steps` total calls and
+  `≤ b.steps` external oracle queries).
 * `ConcreteProfile.ofRuntime`, `ConcreteWitness.toWitness_runtime`,
   `ConcreteEmulates.toEmulatesOn_runtime`: runtime-indexed profiles and asymptotic recovery.
 * `exists_runtime_concreteWitness_sharpness`: parameterized `< 1` sharpness and input-reading
@@ -69,8 +67,6 @@ machine dimensions (`#5285`), while asymptotic recovery quantifies over uniform
   rejection certifying non-triviality of finite-control machine dimensions.
 * `Cslib.Crypto.Protocols.UC.Computational.exists_polyRuntimeSchedule`: uniform strict-PPT
   schedule extraction over `RuntimeBudget.IsPolynomial`.
-* `Cslib.Crypto.Protocols.UC.Computational.runWith_lowerWith_of_inv`: lowered program
-  equivalence against stateful `reply`-bounded oracles.
 * `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_equiv_of_withinEnvControlTime`,
   `Cslib.Crypto.Protocols.UC.Computational.exists_queryAndReqBounded_equiv_of_withinEnvControlTime`:
   concrete halting-step to query-bounded and request-length-bounded equivalent extraction.
@@ -229,26 +225,6 @@ theorem exists_polyRuntimeSchedule {n : ℕ} {I O Q R : Type}
 
 /-! ### 2. Concrete halting-step to query-bounded reduction -/
 
-/-- A typed program lowered with reply bound `limit` agrees with the typed program against every
-stateful oracle whose supported replies preserve invariant `inv` and encode within `limit` bits. -/
-theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : Type}
-    (I : WordInterface E) {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q)) (inv : σ → Prop)
-    (hstep : ∀ q s, inv s → ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit ∧ inv x.2)
-    (program : ProbOracleComp E α) (s : σ) (hs : inv s) :
-    ProbOracleComp.runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
-      ProbOracleComp.runWith oracle program s := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.runWith_simulate_eta]
-  have h := ProbOracleComp.runWith_map_state_of_invariant oracle
-    (fun q state => ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) state)
-    id inv (fun q s hs a s' hm => (hstep q s hs (a, s') hm).2) (fun q s hs => ?_) program s hs
-  · simpa only [id_eq, Prod.mk.eta, Probability.PMF.map_id'] using h.symm
-  · uc_norm [runWith_norm, WordInterface.lowerQuery, WordInterface.encodeOracle_eq_functionOracle,
-      WordInterface.toOracleCodec, OracleCodec.functionOracle, I.decodeQuery_request, ↓reduceIte,
-      show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl]
-    refine (PMF.bind_pure _).symm.trans (PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_)
-    simp only [Function.comp_def, List.take_of_length_le (hstep q s hs (r, s') hm).1,
-      I.decodeReply_reply]
-
 private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [DecidableEq Op]
     (M : MultiTapePTM k Bool Control Op) {inp : List Bool} (fuel : ℕ)
     (cfg : MultiTapeMachine.Config k Bool Control Op inp) :
@@ -357,7 +333,7 @@ theorem exists_queryAndReqBounded_equiv_of_withinEnvControlTime
       MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M _ _ (hTle rc hrc z hz) s hhalt,
       ← ProbOracleComp.runWith_map, ← MultiTapePTM.runOracle_eq_map, ← hlaw]
     uc_norm [runWith_norm, Decoder.decode_enc]
-    rw [runWith_lowerWith_of_inv iface oracle inv hstep (Z κ z) s hs]
+    rw [ProbOracleComp.runWith_lowerWith_of_inv iface oracle inv hstep (Z κ z) s hs]
 
 /-- **Concrete runtime-to-query extraction:** projection of
 `exists_queryAndReqBounded_equiv_of_withinEnvControlTime` retaining total-call and external-query
@@ -500,6 +476,7 @@ private theorem isOraclePPTOn_headTriggerQuery :
 
 namespace UCSharpnessInternal
 
+/-- `headTriggerEnv` is uniform strict oracle PPT over `(bitPartyPort, bitNetPort)`. -/
 theorem isPPT_headTriggerEnv : headTriggerEnv.IsPPT bitPartyPort bitNetPort := by
   let iface := WordInterface.exec bitPartyPort bitNetPort
   have hcond : ComputableInPolyTime (fun e : EnvParam => e.aux.isEmpty) encEnvParam encBool := by
@@ -525,6 +502,7 @@ theorem isPPT_headTriggerEnv : headTriggerEnv.IsPPT bitPartyPort bitNetPort := b
     rw [Functor.map_map, hfun, map_eq_bind_pure_comp]
     rfl
 
+/-- Every execution reply on `(bitPartyPort, bitNetPort)` encodes within `3` bits. -/
 theorem length_bitExecReply_le
     (q : (Fin 1 × Bool) ⊕ RoutedNetQ 1 Bool Unit)
     (r : execSpec 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) q) :
@@ -542,7 +520,7 @@ theorem length_bitExecReply_le
   · exact hsum r
   · exact hsum r
 
-theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit Unit)
+private theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit Unit)
     (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool)
     {Z Z' : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)}
     (rc : ℕ) (hrc : 3 ≤ rc)
@@ -565,6 +543,9 @@ theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit Unit)
   exact hEq _ (fun _ => True)
     (fun q _ _ x _ => ⟨(length_bitExecReply_le q x.1).trans hrc, trivial⟩) s₀ trivial
 
+/-- Any environment `Z` equivalent up to `rc ≥ 3`-bit replies to a `Q`-query environment `Z'`
+distinguishes `silentCoinProto` from `dyadicCoinProto b num` under `dummyAdversary` with advantage
+at most `Q * (num / 2 ^ b)`. -/
 theorem advantage_exec_silent_dyadic_le (b num κ Q : ℕ) (hlt : num < 2 ^ b)
     (C : Finset (Fin 1)) (z : List Bool)
     {Z Z' : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)}
