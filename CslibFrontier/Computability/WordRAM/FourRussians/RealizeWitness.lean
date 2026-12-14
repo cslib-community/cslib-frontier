@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
+import CslibFrontier.Computability.WordRAM.WordSize.Compile
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Tactic.FinCases
 
@@ -189,14 +190,6 @@ private theorem exec_stripMemCode {B : Basis} {r w n : ℕ} {c : Code B r} {x y 
   | loopUntil_iter hc _ _ ihb ihl =>
     exact .loopUntil_iter (mt (cond_holds_withMem _ _ m).mp hc) ihb ihl
 
-private theorem isRegOnly_mapSimulates {B₁ B₂ : Basis} {r : ℕ} (φ : B₁.Simulates B₂)
-    {c : Code B₁ r} (h : IsRegOnlyCode c) : IsRegOnlyCode (c.mapSimulates φ) := by
-  induction c using Code.induct with
-  | skip | rand => exact h
-  | op o => cases o <;> exact h
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁ h.1, ih₂ h.2⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih h
-
 private theorem capBitOps_mapSimulates_exact {q r : ℕ} (ops : Fin q → BitOp) (kMax : ℕ)
     (c : Code .exact r) :
     capBitOps kMax (c.mapSimulates (exactSimulatesExtendBitOps ops (fun _ => none))) =
@@ -232,7 +225,7 @@ private def liftExactReg {q r : ℕ} (ops : Fin q → BitOp) (c : Code .exact r)
 private theorem liftExactReg_reg_nw {q r : ℕ} (ops : Fin q → BitOp) {c : Code .exact r}
     (hnw : ¬c.ReadsWidth) :
     IsRegOnlyCode (liftExactReg ops c) ∧ ¬(liftExactReg ops c).ReadsWidth :=
-  ⟨isRegOnly_mapSimulates _ (isRegOnly_stripMemCode c),
+  ⟨WordSize.isRegOnlyCode_mapSimulates _ (isRegOnly_stripMemCode c),
     fun h => not_readsWidth_stripMemCode hnw (Code.readsWidth_of_mapSimulates _ h)⟩
 
 private theorem liftExactReg_exec {q r k l n C w kMax : ℕ} {δ α : Type}
@@ -396,11 +389,8 @@ private theorem RoundLayout.regs_stAns {t nScr : ℕ} {σ : Type} (L : RoundLayo
     exact hans
 
 private theorem RoundLayout.stReg_ne_ansReg {t nScr : ℕ} (L : RoundLayout t nScr) (i : Fin t) :
-    L.stReg i ≠ L.ansReg := by
-  intro h
-  have hv := congrArg Fin.val (L.stAns_inj h)
-  simp only [Fin.val_castAdd, Fin.val_natAdd, Fin.val_zero] at hv
-  omega
+    L.stReg i ≠ L.ansReg :=
+  fun h => absurd (L.stAns_inj h) (by fin_index)
 
 private def oneRoundCode {q t nScr nS : ℕ} (ops : Fin q → BitOp) (lay : RoundLayout t nScr)
     (opIdx : Fin q) (hle : (t + 2) + nS + 1 ≤ nScr)

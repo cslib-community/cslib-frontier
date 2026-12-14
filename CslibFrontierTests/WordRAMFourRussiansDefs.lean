@@ -8,11 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.WordRAM.FourRussians.AlgoCorollaries
-import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 import CslibFrontier.Computability.WordRAM.FourRussians.Realize
 import CslibFrontier.Computability.WordRAM.FourRussians.RealizeWitness
-import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic -- shake: keep
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import Mathlib.Tactic.FinCases
@@ -318,15 +316,6 @@ private theorem validHistory_of_memoryCost_eq_zero {α : Type} {p : Memory.Prog 
 private theorem bitIndices_mod_two (x : ℕ) : (x % 2).bitIndices.length = x % 2 := by
   rcases Nat.mod_two_eq_zero_or_one x with h | h <;> rw [h] <;> decide
 
-private theorem bitIndices_div_two (x : ℕ) :
-    x % 2 + (x / 2).bitIndices.length = x.bitIndices.length := by
-  have hx : x < 2 ^ x := Nat.lt_two_pow_self
-  have h1x : x < 2 ^ (1 + x) := hx.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left x 1))
-  have hdiv : x / 2 < 2 ^ x := (Nat.div_le_self x 2).trans_lt hx
-  have h := popcount_mod_add 1 x x
-  rw [Nat.mod_eq_of_lt h1x, pow_one, Nat.mod_eq_of_lt hdiv, bitIndices_mod_two] at h
-  exact h.symm
-
 private def popIterStep : Unit × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (_, (rem, acc)) => pure (rem >>> 1, acc + (rem &&& 1))
 
@@ -373,7 +362,8 @@ private theorem realizes_popIterProg :
       (fun j q _ ⟨hj, hrem, hacc⟩ => ?_)
       ⟨le_rfl, by simp only [Nat.sub_self, pow_zero, Nat.div_one],
         by simp only [Nat.zero_add]⟩
-    have hsp := bitIndices_div_two q.1
+    have hsp : q.1 % 2 + (q.1 / 2).bitIndices.length = q.1.bitIndices.length := by
+      simpa only [pow_one, bitIndices_mod_two] using popcount_split 1 q.1
     have hle : x.bitIndices.length ≤ k := popcountBitOp_le k ⟨x, hx⟩
     have hfit_add : Fits w (q.2 + (q.1 &&& 1)) := by
       rw [Nat.and_one_is_mod]

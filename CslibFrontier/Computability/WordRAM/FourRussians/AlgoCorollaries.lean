@@ -13,10 +13,13 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.AlgoReduce
 import CslibFrontier.Computability.WordRAM.FourRussians.Realize
 import CslibFrontier.Computability.WordRAM.FourRussians.RealizeWitness
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic -- shake: keep
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
+import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg.Cost
 
 /-!
 # Friendly `L = w` & Log-Space Four-Russians Corollaries and End-to-End Witness
@@ -338,13 +341,6 @@ section
 
 open Cslib.WordRAM.Realization Cslib.DataStructure
 
-private theorem bitIndices_split (k x : ℕ) :
-    (x % 2 ^ k).bitIndices.length + (x / 2 ^ k).bitIndices.length = x.bitIndices.length := by
-  have hx : x < 2 ^ x := Nat.lt_two_pow_self
-  have hkx : x < 2 ^ (k + x) := hx.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left x k))
-  have hdiv : x / 2 ^ k < 2 ^ x := (Nat.div_le_self x _).trans_lt hx
-  simpa only [Nat.mod_eq_of_lt hkx, Nat.mod_eq_of_lt hdiv] using (popcount_mod_add k x x).symm
-
 private structure PopChunkState where
   chunk : ℕ
   rem : ℕ
@@ -443,7 +439,7 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
       by simp only [StateTransitionSpec.clientResult_pure, hch], hch_cap, hqx, ?_, rfl, ?_, ?_⟩
     · exact (popcountBitOp_le ch ⟨_, hqx⟩).trans_lt (hch_lt.trans Nat.lt_two_pow_self)
     · rw [Nat.shiftRight_eq_div_pow, hrem, Nat.div_div_eq_div_mul, ← pow_add, Nat.succ_mul]
-    · have hsp := bitIndices_split ch st.rem
+    · have hsp := popcount_split ch st.rem
       simp only [Matrix.cons_val_zero, popcountBitOp, hmod_eq,
         Nat.shiftRight_eq_div_pow] at hsum ⊢
       omega
@@ -536,8 +532,7 @@ private def arrayPopcountProg (k : ℕ) : Memory.Prog ℕ := do
 private theorem one_le_memoryCost_arrayPopcountStep (p : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     1 ≤ memoryCost (arrayPopcountStep p) s := by
   rcases p with ⟨k, i, acc⟩
-  rw [arrayPopcountStep, memoryCost_bind', memoryCost_read]
-  omega
+  prog_cost [arrayPopcountStep]
 
 private theorem realizesBounded_arrayPopcountStep :
     RealizesBounded popWidthBasis arrayPopcountStep
@@ -576,53 +571,37 @@ private theorem arrayPopcountProg_spec {w : ℕ} {input : List ℕ}
         res = (input.map fun v => v.bitIndices.length).sum ∧ t = s := by
   intro s
   have hmem0 : s.mem 0 = input.length := Data.init_mem_zero (r := 0) input
-  have hloop :
+  have hfr : s.frontier = input.length + 1 := rfl
+  obtain ⟨hsafe, hloop⟩ :
       iterationSafe arrayPopcountStep arrayPopcountStepSafe w w input.length (0, 0) s ∧
         Memory.FramedTriple w s (iterate arrayPopcountStep w input.length (0, 0))
           (1 * input.length) ∅ fun st t =>
             st = (input.length, (input.map fun v => v.bitIndices.length).sum) ∧ t = s := by
     refine Memory.FramedTriple.iterate
       (fun i st t => st = (i, ((input.take i).map fun v => v.bitIndices.length).sum) ∧ t = s)
-      ⟨rfl, rfl⟩ (fun i hi st t ⟨hst, ht⟩ _ => ?_) (fun st t ⟨hst, ht⟩ _ => ?_)
-    · subst hst
-      subst ht
-      have hv_fit : input[i] < 2 ^ w := hif.2 input[i] (List.getElem_mem hi)
-      have hmem_i : s.mem (i + 1) = input[i] := by
-        change (Data.init (r := 0) input).mem (i + 1) = input[i]
-        simp only [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
-          Option.getD_some]
-      have hsum_le := sum_map_bitIndices_le hif (input.take i)
-        fun _ hv => List.mem_of_mem_take hv
-      have hacc_le : ((input.take i).map fun v => v.bitIndices.length).sum ≤ i * w :=
-        hsum_le.trans (Nat.mul_le_mul_right w (List.length_take_le i input))
-      have hmul_le : i * w + w ≤ input.length * w := by
-        rw [← Nat.succ_mul]
-        exact Nat.mul_le_mul_right w hi
-      have hacc_fit : Fits w (((input.take i).map fun v => v.bitIndices.length).sum + w) :=
-        ((Nat.add_le_add_right hacc_le w).trans hmul_le).trans_lt hfit_sum
-      refine ⟨⟨le_rfl, (Nat.succ_lt_succ hi).trans hfit_len, hmem_i.symm ▸ hv_fit, hacc_fit⟩, ?_⟩
-      change Memory.FramedTriple w s (Memory.read (i + 1) >>= _) (0 + 1) ∅ _
-      refine Memory.FramedTriple.read_bind (Nat.succ_lt_succ hi) ?_
-      rw [hmem_i]
-      refine Memory.FramedTriple.call_eq (c₂ := 0)
-        (bitOpProg_spec (popcountFamily.friendly ⟨0, Nat.zero_lt_one⟩) w w input[i] s)
-        Set.Subset.rfl ?_
-      refine Memory.FramedTriple.pure ?_
-      refine ⟨Prod.ext rfl ?_, rfl⟩
-      dsimp only
-      rw [dite_eq_left_of_eq_true (eq_true hv_fit), List.take_succ_eq_append_getElem hi,
-        List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
-      rfl
-    · exact ⟨by simpa only [List.take_length] using hst, ht⟩
-  refine ⟨hmem0.symm ▸ hloop.1, ?_⟩
-  change Memory.FramedTriple w s (Memory.read 0 >>= _) (input.length + 1) ∅ _
-  refine Memory.FramedTriple.read_bind (Nat.zero_lt_succ _) ?_
-  rw [hmem0]
-  have hloop2 := hloop.2
-  rw [Nat.one_mul] at hloop2
-  refine Memory.FramedTriple.call_eq (c₂ := 0) hloop2 Set.Subset.rfl ?_
-  refine Memory.FramedTriple.pure ?_
-  exact ⟨rfl, rfl⟩
+      ⟨rfl, rfl⟩ (fun i hi st t ⟨hst, ht⟩ _ => ?_)
+      (fun _ _ ⟨hst, ht⟩ _ => ⟨by simpa only [List.take_length] using hst, ht⟩)
+    subst hst
+    subst ht
+    have hv_fit : input[i] < 2 ^ w := hif.2 input[i] (List.getElem_mem hi)
+    have hmem_i : s.mem (i + 1) = input[i] := by
+      change (Data.init (r := 0) input).mem (i + 1) = input[i]
+      simp only [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
+        Option.getD_some]
+    have hsum_le := sum_map_bitIndices_le hif (input.take i) fun _ hv => List.mem_of_mem_take hv
+    have hacc_le : ((input.take i).map fun v => v.bitIndices.length).sum + w ≤
+        input.length * w := by stride_omega [hsum_le, List.length_take_le i input]
+    refine ⟨⟨le_rfl, (Nat.succ_lt_succ hi).trans hfit_len, hmem_i.symm ▸ hv_fit,
+      hacc_le.trans_lt hfit_sum⟩, ?_⟩
+    have hbit := bitOpProg_spec (popcountFamily.friendly ⟨0, Nat.zero_lt_one⟩) w w input[i] s
+    framed_triple [arrayPopcountStep, hmem_i]
+    refine ⟨Prod.ext rfl ?_, rfl⟩
+    dsimp only
+    rw [dite_eq_left_of_eq_true (eq_true hv_fit), List.take_succ_eq_append_getElem hi,
+      List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
+    rfl
+  refine ⟨hmem0.symm ▸ hsafe, ?_⟩
+  framed_triple [arrayPopcountProg, hmem0]
 
 private theorem arrayPopcount_execBounded :
     ∃ (r C : ℕ) (fr srcK out : Fin r)
@@ -661,19 +640,21 @@ private theorem arrayPopcount_execBounded :
 
 end
 
-private def arrayPopcountParamsCode {r : ℕ} (rAux : ℕ) (fr srcK : Fin r) :
+private def arrayPopcountParamsTail {r : ℕ} (rAux : ℕ) (fr srcK : Fin r) :
     Code .standard (r + (4 + rAux)) :=
-  let pLc : Fin (r + (4 + rAux)) := ⟨r, by omega⟩
   let pLf : Fin (r + (4 + rAux)) := ⟨r + 1, by omega⟩
   let pM : Fin (r + (4 + rAux)) := ⟨r + 2, by omega⟩
   let pW : Fin (r + (4 + rAux)) := ⟨r + 3, by omega⟩
-  .seq (.op (.load pM pLc))
-    (.seq (.op (.const pW 1))
-      (.seq (.op (Op.bin .add pM pM pW))
-        (.seq (.op (.alu .width pLf Fin.elim0))
-          (.seq (.op (.copy pW pLf))
-            (.seq (.op (.copy (Fin.castAdd (4 + rAux) fr) pM))
-              (.op (.copy (Fin.castAdd (4 + rAux) srcK) pLf)))))))
+  .seq (.op (.const pW 1))
+    (.seq (.op (Op.bin .add pM pM pW))
+      (.seq (.op (Op.width pLf))
+        (.seq (.op (.copy pW pLf))
+          (.seq (.op (.copy (Fin.castAdd (4 + rAux) fr) pM))
+            (.op (.copy (Fin.castAdd (4 + rAux) srcK) pLf))))))
+
+private def arrayPopcountParamsCode {r : ℕ} (rAux : ℕ) (fr srcK : Fin r) :
+    Code .standard (r + (4 + rAux)) :=
+  .seq (.op (.load ⟨r + 2, by omega⟩ ⟨r, by omega⟩)) (arrayPopcountParamsTail rAux fr srcK)
 
 private theorem arrayPopcountParams_execBounded {r rAux w : ℕ} {fr srcK : Fin r}
     {input : List ℕ} (hfs : srcK ≠ fr) (hw : 1 ≤ w)
@@ -687,64 +668,28 @@ private theorem arrayPopcountParams_execBounded {r rAux w : ℕ} {fr srcK : Fin 
       d.regs ⟨r, by omega⟩ = 0 ∧ d.regs ⟨r + 1, by omega⟩ = w ∧
       d.regs ⟨r + 2, by omega⟩ = input.length + 1 ∧ d.regs ⟨r + 3, by omega⟩ = w ∧
       d.mem = (Data.init (r := 0) input).mem := by
-  let pLc : Fin (r + (4 + rAux)) := ⟨r, by omega⟩
-  let pLf : Fin (r + (4 + rAux)) := ⟨r + 1, by omega⟩
-  let pM : Fin (r + (4 + rAux)) := ⟨r + 2, by omega⟩
-  let pW : Fin (r + (4 + rAux)) := ⟨r + 3, by omega⟩
-  let fr' : Fin (r + (4 + rAux)) := Fin.castAdd (4 + rAux) fr
-  let sk' : Fin (r + (4 + rAux)) := Fin.castAdd (4 + rAux) srcK
-  have hvals : pLc.val = r ∧ pLf.val = r + 1 ∧ pM.val = r + 2 ∧ pW.val = r + 3 ∧
-      fr'.val < r ∧ sk'.val < r ∧ sk'.val ≠ fr'.val :=
-    ⟨rfl, rfl, rfl, rfl, fr.isLt, srcK.isLt, fun h => hfs (Fin.ext h)⟩
-  have hstep : ∀ {f : Fin (r + (4 + rAux)) → ℕ} {a b : Fin (r + (4 + rAux))} {v u : ℕ},
-      a.val ≠ b.val → f a = u → Function.update f b v a = u :=
-    fun hne h => (Function.update_of_ne (Fin.ne_of_val_ne hne) _ _).trans h
-  have mkCopy : ∀ {a : Data (r + (4 + rAux))} (dst src : Fin (r + (4 + rAux))) {v : ℕ},
-      a.regs src = v → ExecBounded w (input.length + 1)
-        (.op (.copy (B := .standard) dst src)) a (a.set dst v) 1 := by
-    intro a dst src v hv
-    rw [← hv]
-    exact .copy
+  have h1 : Fits w 1 := Nat.one_lt_two_pow_iff.mpr (by omega)
+  have hfs_val : srcK.val ≠ fr.val := fun h => hfs (Fin.ext h)
   let s0 : Data (r + (4 + rAux)) := .init input
-  let s1 := s0.set pM input.length
-  let s2 := s1.set pW 1
-  let s3 := s2.set pM (input.length + 1)
-  let s4 := s3.set pLf w
-  let s5 := s4.set pW w
-  let s6 := s5.set fr' (input.length + 1)
-  let s7 := s6.set sk' w
-  have e1 : ExecBounded w (input.length + 1) (.op (.load (B := .standard) pM pLc)) s0 s1 1 := by
-    have hl : ExecBounded w (input.length + 1) (.op (.load (B := .standard) pM pLc))
-        s0 (s0.set pM (s0.mem (s0.regs pLc))) 1 := .load (Nat.zero_lt_succ _)
-    simpa only [s0, s1, Data.init_regs, Data.init_mem_zero] using hl
-  have e2 : ExecBounded w (input.length + 1) (.op (.const (B := .standard) pW 1)) s1 s2 1 :=
-    .const (Nat.one_lt_two_pow_iff.mpr (by omega))
-  have e3 : ExecBounded w (input.length + 1) (.op (Op.bin .add pM pM pW)) s2 s3 1 := by
-    refine .alu (v := input.length + 1) ?_ hfit_len
-    change some (s2.regs pM + s2.regs pW) = some (input.length + 1)
-    rw [show s2.regs pM = input.length from hstep (by omega) (Function.update_self _ _ _),
-      show s2.regs pW = 1 from Function.update_self _ _ _]
-  have e4 : ExecBounded w (input.length + 1)
-      (.op (.alu (B := .standard) .width pLf Fin.elim0)) s3 s4 1 :=
-    .alu (v := w) rfl Nat.lt_two_pow_self
-  have e5 := mkCopy (a := s4) pW pLf (v := w) (Function.update_self _ _ _)
-  have e6 := mkCopy (a := s5) fr' pM (v := input.length + 1)
-    (hstep (by omega) (hstep (by omega) (Function.update_self _ _ _)))
-  have e7 := mkCopy (a := s6) sk' pLf (v := w)
-    (hstep (by omega) (hstep (by omega) (Function.update_self _ _ _)))
-  have hex : ExecBounded w (input.length + 1) (arrayPopcountParamsCode rAux fr srcK) s0 s7 7 :=
-    e1.seq (e2.seq (e3.seq (e4.seq (e5.seq (e6.seq e7)))))
-  have hregs : s7.regs fr' = input.length + 1 ∧ s7.regs sk' = w ∧
-      s7.regs pLc = 0 ∧ s7.regs pLf = w ∧ s7.regs pM = input.length + 1 ∧ s7.regs pW = w := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-      simp only [s7, s6, s5, s4, s3, s2, s1, s0, Data.set_regs] <;>
-      repeat' first
-        | exact Function.update_self _ _ _
-        | exact Data.init_regs input _
-        | refine hstep ?_ ?_
-        | omega
-  obtain ⟨hfr, hsk, hlc, hlf, hm, hw'⟩ := hregs
-  exact ⟨s7, hex, hex.bounded (Data.Bounded.init hif), hfr, hsk, hlc, hlf, hm, hw', rfl⟩
+  let s1 := s0.set ⟨r + 2, by omega⟩ input.length
+  have hload : ExecBounded w (input.length + 1)
+      (.op (.load (B := .standard) ⟨r + 2, by omega⟩ ⟨r, by omega⟩)) s0 s1 1 := by
+    simpa only [s0, s1, Data.init_regs, Data.init_mem_zero] using
+      ExecBounded.load (B := .standard) (w := w) (L := input.length + 1)
+        (x := s0) (d := ⟨r + 2, by omega⟩) (a := ⟨r, by omega⟩) (Nat.zero_lt_succ _)
+  have htail : ∃ d, ExecWithin w (arrayPopcountParamsTail rAux fr srcK) s1 d 6 ∧
+      d.regs (Fin.castAdd (4 + rAux) fr) = input.length + 1 ∧
+      d.regs (Fin.castAdd (4 + rAux) srcK) = w ∧
+      d.regs ⟨r, by omega⟩ = 0 ∧ d.regs ⟨r + 1, by omega⟩ = w ∧
+      d.regs ⟨r + 2, by omega⟩ = input.length + 1 ∧ d.regs ⟨r + 3, by omega⟩ = w ∧
+      d.mem = (Data.init (r := 0) input).mem := by
+    wram_exec [arrayPopcountParamsTail, s1]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl⟩ <;> wram_simp [s1, s0, Data.init_regs]
+  obtain ⟨d, hd, hpost⟩ := htail
+  have hreg : IsRegOnlyCode (arrayPopcountParamsTail rAux fr srcK) := by
+    simp only [arrayPopcountParamsTail, IsRegOnlyCode, IsRegOnlyOp, Op.bin, Op.width, and_self]
+  have hex := hload.seq (ExecBounded.of_execWithin_regOnly hreg hd)
+  exact ⟨d, hex, hex.bounded (Data.Bounded.init hif), hpost⟩
 
 private theorem arrayPopcount_fits_extra {Cw C₀ n w ex : ℕ} (hw3 : 3 ≤ w)
     (hw_log : w ≤ logWidth Cw (n + 1))
