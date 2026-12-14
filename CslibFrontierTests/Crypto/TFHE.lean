@@ -461,12 +461,9 @@ example
     subst herr
     intro _ _
     simp
-  have htolHalf : ∀ δ : ℤ,
-      |(δ : ℚ)| ≤ ↑(6 : ZMod 8).val * ↑(2048 % (2 * 4) : ℕ) / ↑(2048 : ℕ) +
-        (1 + ↑(2 : ℕ)) / 2 → signLUT2048 (6 + ↑δ) = signLUT2048 6 := by
+  have htolHalf : ∀ δ : ℤ, |(δ : ℚ)| ≤ (1 + ↑(2 : ℕ)) / 2 →
+      signLUT2048 (6 + ↑δ) = signLUT2048 6 := by
     intro δ hδ
-    have hmod : (↑(2048 % (2 * 4) : ℕ) : ℚ) = 0 := by norm_num
-    rw [hmod] at hδ
     exact signLUT2048_flat_of_lt (Or.inr rfl) (by
       norm_num at hδ ⊢
       linarith)
@@ -499,13 +496,13 @@ example {n d q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
           (fun κ => lweSecretLaw (sLWE κ)) (fun κ => lweErrorLaw (eLWE κ)) κ) (W κ))
       (fun W κ => distinguishingGame
         (ModuleLWE.uniformEnsemble (fun _ => 1) n (fun _ => 1) q κ) (W κ))
-      (WithinModuleLWEControl (fun _ => 1) n (fun _ => 1) q) εLWE)
+      WithinDistinguisherControl εLWE)
     (hRLWE : Game.IndistinguishableWithin
       (fun W κ => distinguishingGame
         (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q sRLWE eRLWE κ) (W κ))
       (fun W κ => distinguishingGame
         (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
-      (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) d q) εRLWE)
+      WithinDistinguisherControl εRLWE)
     (hnegLWE : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
       Negligible fun κ => εLWE κ B)
     (hnegRLWE : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
@@ -562,13 +559,13 @@ example {d q ℓ ℓ_ks n b_g b_ks prec : ℕ → ℕ} [∀ κ, NeZero (q κ)]
           (fun κ => lweErrorLaw (ctErrLaw κ)) κ) (W κ))
       (fun W κ => distinguishingGame
         (ModuleLWE.uniformEnsemble (fun _ => 1) n (fun _ => 1) q κ) (W κ))
-      (WithinModuleLWEControl (fun _ => 1) n (fun _ => 1) q) εL)
+      WithinDistinguisherControl εL)
     (hR : Game.IndistinguishableWithin
       (fun W κ => distinguishingGame
         (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q sRLWELaw rlweErrLaw κ) (W κ))
       (fun W κ => distinguishingGame
         (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
-      (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) d q) εR)
+      WithinDistinguisherControl εR)
     (hnegKL : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
       Negligible fun κ => εKL κ B)
     (hnegKR : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
