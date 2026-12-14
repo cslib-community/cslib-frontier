@@ -49,8 +49,9 @@ register_result "solid-codes-unique-error-decomposition" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Theorem 11.1 (finite words), with the definition of solid codes in §6",
-      locator := "Vol. 1, Ch. 8, §6, p. 555 and §11, pp. 585–586" }
+      theorem := "Theorem 11.1 (finite words) and the first part of Theorem 11.6, with the \
+        definition of solid codes in §6",
+      locator := "Vol. 1, Ch. 8, §6, p. 555 and §11, pp. 585–586, 591" }
   ]
   theorems := [
     Cslib.Language.isSolid_iff_existsUnique_errorDecomposition
@@ -58,12 +59,15 @@ register_result "solid-codes-unique-error-decomposition" where
   corollaries := [
     Cslib.Language.ErrorDecomposition.exists_isValid,
     Cslib.Language.IsSolid.errorDecomposition_unique,
-    Cslib.Language.IsSolid.isUniquelyDecodable
+    Cslib.Language.IsSolid.isUniquelyDecodable,
+    Cslib.Language.IsSolid.preimage
   ]
   review := .recorded
   scope := "Over an arbitrary alphabet, a language K : Set (List α) without the empty word is \
     a solid code (an infix code that is overlap-free: no nonempty u₁, u₂, u₃ with u₁u₂ ∈ K and \
     u₂u₃ ∈ K) iff every finite word w has exactly one error decomposition \
     w = u₀k₁u₁⋯kₙuₙ with all kᵢ ∈ K and no word of K an infix of any uᵢ. Every word has an \
-    error decomposition over any language of nonempty words. The chapter states the theorem \
-    for finite and infinite word schemata; only finite words are covered."
+    error decomposition over any language of nonempty words, and preimages of solid codes \
+    under non-erasing morphisms are solid codes. The chapter states Theorem 11.1 for finite \
+    and infinite word schemata; only finite words are covered. The second part of Theorem \
+    11.6 (when direct images of solid codes are solid) is not formalized."

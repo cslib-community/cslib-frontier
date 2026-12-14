@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import Cslib.Computability.Languages.LanguageHom
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 
 /-!
@@ -21,8 +22,9 @@ Following Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §11, p. 5
 proves **Theorem 11.1** for finite words: `K` is a solid code iff every word has exactly one
 error decomposition over `K` (`isSolid_iff_existsUnique_errorDecomposition`). Every word has an
 error decomposition over any language of nonempty words
-(`ErrorDecomposition.exists_isValid`), and solid codes are codes
-(`IsSolid.isUniquelyDecodable`).
+(`ErrorDecomposition.exists_isValid`), solid codes are codes (`IsSolid.isUniquelyDecodable`),
+and preimages of solid codes under non-erasing morphisms are solid codes (`IsSolid.preimage`,
+the first part of Theorem 11.6).
 
 The chapter states Theorem 11.1 for finite and infinite word schemata; only finite words are
 covered here.
@@ -253,5 +255,22 @@ theorem isSolid_iff_existsUnique_errorDecomposition (hK : [] ∉ K) :
     have hp := congrArg (fun q : List α × List α => q.1.length) h.1
     simp only [List.length_append] at hp
     exact h₂ (List.eq_nil_of_length_eq_zero (by omega))
+
+/-- **Jürgensen–Konstantinidis, Theorem 11.6 (first part).** The preimage of a solid code under a
+non-erasing morphism is a solid code. -/
+theorem IsSolid.preimage {β : Type*} {K : Set (List β)} (hK : IsSolid K)
+    (f : _root_.Language.Hom α β)
+    (hf : ∀ w, f w = [] → w = []) : IsSolid {w | f w ∈ K} := by
+  refine ⟨fun h => hK.1 (by simpa [_root_.Language.Hom.map_nil] using h), ?_, ?_⟩
+  · rintro v hv w hw ⟨a, b, rfl⟩
+    have hinf : f v <:+: f (a ++ v ++ b) := ⟨f a, f b, by simp [_root_.Language.Hom.map_append]⟩
+    have hlen := congrArg List.length (hK.2.1 _ hv _ hw hinf)
+    simp only [_root_.Language.Hom.map_append, List.length_append] at hlen
+    rw [hf a (List.eq_nil_of_length_eq_zero (by omega)),
+      hf b (List.eq_nil_of_length_eq_zero (by omega))]
+    simp
+  · intro u₁ u₂ u₃ h₁ h₂ h₃ hk₁ hk₂
+    simp only [Set.mem_ofPred_eq, _root_.Language.Hom.map_append] at hk₁ hk₂
+    exact hK.2.2 _ _ _ (mt (hf u₁) h₁) (mt (hf u₂) h₂) (mt (hf u₃) h₃) hk₁ hk₂
 
 end Cslib.Language
