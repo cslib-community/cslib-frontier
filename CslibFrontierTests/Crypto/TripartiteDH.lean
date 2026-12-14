@@ -11,7 +11,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.Pairing.SOK
+import CslibFrontier.Crypto.Computational.Pairing.SOK.Concrete
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Security
 import CslibFrontier.Crypto.Computational.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
@@ -376,6 +377,113 @@ theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.
   simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange, hEq] using hsec A hA
 
 end CslibFrontierTests.Crypto.SakaiOhgishiKasahara
+
+section SakaiOhgishiKasaharaConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.PairingGroupFamily Cslib.Probability
+  Cslib.Probability.ControlTime CslibFrontierTests.Crypto
+open scoped NNReal ENNReal
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εDBDH : ℕ → ControlProfile → ℝ≥0}
+    (hDBDH : Game.IndistinguishableWithin (P.dbdhRealGame setup) (P.dbdhRandomGame setup)
+      (WithinDBDHControl P) εDBDH) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (P.sokKeyExchangeProb setup).realGame
+      ((P.sokKeyExchangeProb setup).idealGame fun _ => P.sokIdealKey)
+      (WithinSOKEavControl P)
+      (fun n B => εDBDH n (prepareControlProfile kGlue sGlue c d B) + 6 / 2 ^ n) :=
+  P.sokKeyExchangeProb_controlWithin_of_dbdh hDBDH
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hsec : Game.IndistinguishableWithin
+      (P.sokKeyExchangeProb setup).realGame
+      ((P.sokKeyExchangeProb setup).idealGame fun _ => P.sokIdealKey)
+      (WithinSOKEavControl P) ε)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    (P.sokKeyExchangeProb setup).EavSecure P.encSOKTranscript P.encSOKKey
+      fun _ => P.sokIdealKey :=
+  P.sokKeyExchangeProb_eavSecure_of_controlWithin hsec hneg
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εSOK : ℕ → ControlProfile → ℝ≥0}
+    (hSOK : Game.IndistinguishableWithin
+      (P.sokKeyExchangeProb setup).realGame
+      ((P.sokKeyExchangeProb setup).idealGame fun _ => P.sokIdealKey)
+      (WithinSOKEavControl P) εSOK) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (P.dbdhRealGame setup) (P.dbdhRandomGame setup)
+      (WithinDBDHControl P)
+      (fun n B => εSOK n (prepareControlProfile kGlue sGlue c d B) + 6 / 2 ^ n) :=
+  P.dbdh_controlWithin_of_sokKeyExchangeProb hSOK
+
+example :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, Pairing.primePairing.WithinSOKEavControl n B Pairing.primePairing.sokZeroKeyTester :=
+  Pairing.primePairing.exists_withinSOKEavControl_sokZeroKeyTester
+
+example (n : ℕ) :
+    (7 : ℝ≥0)⁻¹ ≤
+      2 * Game.advantage
+          ((Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).realGame
+            Pairing.primePairing.sokZeroKeyTester n)
+          ((Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).idealGame
+            (fun _ => Pairing.primePairing.sokIdealKey)
+            Pairing.primePairing.sokZeroKeyTester n) +
+        4 / 2 ^ n := by
+  have hle :=
+    Pairing.primePairing.expected_inv_order_le_sokKeyExchangeProb_advantage
+      (fun _ => PMF.pure Pairing.d7) n
+  have hsum :
+      (∑' d', (PMF.pure Pairing.d7) d' * (Pairing.primePairing.G₀.order d' : ℝ≥0∞)⁻¹).toNNReal =
+        (7 : ℝ≥0)⁻¹ := by
+    rw [tsum_eq_single Pairing.d7 fun _ hx => by simp [PMF.pure_apply, hx]]
+    simp [PMF.pure_apply, Pairing.d7]
+    simpa using ENNReal.toNNReal_natCast 7
+  simpa only [hsum] using hle
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εDBDH : ℕ → ControlProfile → ℝ≥0}
+    (hDBDH : Game.IndistinguishableWithin (P.dbdhRealGame setup) (P.dbdhRandomGame setup)
+      (WithinDBDHControl P) εDBDH)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => εDBDH n B) :
+    (P.sokKeyExchangeProb setup).EavSecure P.encSOKTranscript P.encSOKKey
+      fun _ => P.sokIdealKey := by
+  obtain ⟨kGlue, sGlue, c, d, hsec⟩ := P.sokKeyExchangeProb_controlWithin_of_dbdh hDBDH
+  refine P.sokKeyExchangeProb_eavSecure_of_controlWithin hsec fun B hB => ?_
+  exact (hneg _ (polynomiallyBounded_prepareSteps hB)).add (negligible_const_div_two_pow 6)
+
+example (B₀ : ControlProfile)
+    (hw : Pairing.primePairing.WithinSOKEavControl 6 B₀ Pairing.primePairing.sokZeroKeyTester)
+    {ε : ℕ → ControlProfile → ℝ≥0} (hε : ε 6 B₀ ≤ 1 / 30) :
+    ¬ Game.IndistinguishableWithin
+      (Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).realGame
+      ((Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).idealGame
+        fun _ => Pairing.primePairing.sokIdealKey)
+      (WithinSOKEavControl Pairing.primePairing) ε := by
+  refine Pairing.primePairing.not_sokKeyExchangeProb_controlWithin_lt
+    (fun _ => PMF.pure Pairing.d7) hw ?_
+  have hsum :
+      (∑' d', (PMF.pure Pairing.d7) d' * (Pairing.primePairing.G₀.order d' : ℝ≥0∞)⁻¹).toNNReal =
+        (7 : ℝ≥0)⁻¹ := by
+    rw [tsum_eq_single Pairing.d7 fun _ hx => by simp [PMF.pure_apply, hx]]
+    simp [PMF.pure_apply, Pairing.d7]
+    simpa using ENNReal.toNNReal_natCast 7
+  rw [hsum]
+  have hnum : 2 * (1 / 30 : ℝ≥0) + 4 / 2 ^ 6 < (7 : ℝ≥0)⁻¹ := by norm_num
+  exact lt_of_le_of_lt
+    (add_le_add (mul_le_mul_of_nonneg_left hε zero_le_two) le_rfl) hnum
+
+example :
+    ¬ (Pairing.primePairing.sokKeyExchangeProb fun _ => PMF.pure Pairing.d7).EavSecure
+        Pairing.primePairing.encSOKTranscript
+        Pairing.primePairing.encSOKKey
+        fun _ => Pairing.primePairing.sokIdealKey :=
+  Pairing.primePairing.not_sokKeyExchangeProb_eavSecure_const Pairing.d7
+
+end SakaiOhgishiKasaharaConcrete
 
 /-!
 ## Static Diffie–Hellman and ElGamal key recovery: checked instances and probes
