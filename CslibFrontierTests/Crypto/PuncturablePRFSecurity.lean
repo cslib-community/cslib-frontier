@@ -46,9 +46,8 @@ Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `Punct
    `CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete` (`WithinPPRFControl`,
    `WithinPPRFControlUpTo`, `exists_withinControlProfile_pprfHopDistinguisher`,
    `pprfSelective_indistinguishableWithin`, `pprfCopath_indistinguishableWithin`,
-   `advantage_pprfSelective_inLen_zero`, `advantage_pprfCopath_inLen_zero`,
-   `nonvacuous_pprfSelective_bound`, and concrete `zeroDoubler` / `zeroTargetAdversary` /
-   `zeroCopathAdversary` refutations).
+   `advantage_pprfSelective_inLen_zero`, `advantage_pprfCopath_inLen_zero`, and concrete
+   `zeroDoubler` / `zeroTargetAdversary` / `zeroCopathAdversary` refutations).
 -/
 
 namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
@@ -228,8 +227,10 @@ example :
         ∀ n, WithinPPRFControl encPuncturedChallenge encUnit n B zeroTargetAdversary :=
   TwoStage.IsPPT.exists_withinPPRFControl isPPT_zeroTargetAdversary
 
-example : 2 * (Probability.dyadicSize 4 : ℝ) * (1 / 100) < 1 :=
-  nonvacuous_pprfSelective_bound 4 (by norm_num) (by norm_num)
+example : 2 * (Probability.dyadicSize 4 : ℝ) * (1 / 100) < 1 := by
+  have hle : (Probability.dyadicSize 4 : ℝ) ≤ 2 * ((4 : ℝ) + 1) := by
+    exact_mod_cast Probability.dyadicSize_le 4
+  nlinarith
 
 example (generator : List Bool → List Bool) (n : ℕ) :
     Game.advantage

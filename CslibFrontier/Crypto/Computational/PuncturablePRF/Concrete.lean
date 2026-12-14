@@ -530,15 +530,6 @@ theorem pprfCopath_indistinguishableWithin_upTo {σ : Type} (encσ : σ ↪ List
       (htime n adversary) hA))
     (Nat.cast_nonneg _)
 
-/-- Non-vacuous operating regime check for the selective GGM bound: `4 * (depth + 1) * eps < 1`
-guarantees `2 * dyadicSize depth * eps < 1`. -/
-theorem nonvacuous_pprfSelective_bound (depth : ℕ) {eps : ℝ} (heps : 0 ≤ eps)
-    (hlt : 4 * ((depth : ℝ) + 1) * eps < 1) :
-    2 * (dyadicSize depth : ℝ) * eps < 1 := by
-  have hle : (dyadicSize depth : ℝ) ≤ 2 * ((depth : ℝ) + 1) := by
-    exact_mod_cast dyadicSize_le depth
-  nlinarith
-
 /-- Recover uniform strict-PPT `GGM.SelectivePuncturedSecure` from concrete
 `WithinDistinguisherControl` PRG bounds negligible along polynomially bounded step profiles. -/
 theorem selectivePuncturedSecure_of_controlWithin {generator : List Bool → List Bool}
