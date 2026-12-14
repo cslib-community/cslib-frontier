@@ -1343,6 +1343,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Transition
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
 public import CslibFrontier.Algorithms.WordRAM.ElementDistinctnessRAM
+public import CslibFrontier.Algorithms.Lean.ChordalColoring.PolyTime
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.DesignsConcrete
 public import CslibFrontier.Computability.Reduction.TruthTable
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixSampling
