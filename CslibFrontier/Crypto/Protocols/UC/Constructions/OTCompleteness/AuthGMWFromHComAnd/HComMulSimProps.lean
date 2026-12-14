@@ -110,29 +110,19 @@ private theorem qb_simSub1 (c κ : ℕ) (C : Finset (Fin 2))
     | deliver =>
       dsimp only [hComMulSimSub1]
       split_ifs
-      · cases (s.ot (sp, mId, j)).ot.receiverChoice with
+      · cases (s.ot ⟨sp, mId, j⟩).ot.receiverChoice with
         | none => exact .pure _ _
         | some _ =>
           refine OracleComp.IsCostBounded.mono (n := 3) ?_ (by omega)
           refine (Machine.isQueryBounded_sample unifBool_isQueryBounded).bind (m := 2) fun _ => ?_
-          cases s.chal1Data mId j with
-          | none =>
-            refine (Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind (m := 1)
-              fun _ => ?_
-            cases s.chal2Data mId j with
-            | none =>
-              exact (Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind (m := 0)
-                fun _ => .pure _ _
-            | some _ => exact ((OracleComp.IsCostBounded.pure _ 0).bind (m := 0)
-                fun _ => .pure _ _).mono (by omega)
-          | some _ =>
-            refine ((OracleComp.IsCostBounded.pure _ 0).bind (m := 1) fun _ => ?_).mono (by omega)
-            cases s.chal2Data mId j with
-            | none =>
-              exact (Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind (m := 0)
-                fun _ => .pure _ _
-            | some _ => exact ((OracleComp.IsCostBounded.pure _ 0).bind (m := 0)
-                fun _ => .pure _ _).mono (by omega)
+          cases s.chal1Data mId j <;>
+            (refine OracleComp.IsCostBounded.bind (n := 1) (m := 1) ?_ fun _ => ?_
+             · first | exact Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)
+                     | exact .pure _ 1
+             · cases s.chal2Data mId j <;>
+                 exact OracleComp.IsCostBounded.bind (n := 1) (m := 0)
+                   (by first | exact Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)
+                             | exact .pure _ 1) fun _ => .pure _ _)
       · exact .pure _ _
 
 private theorem qb_back_pure {α : Type} (bq : HComMulBackdoor) (f : HComMulBackR → α)
@@ -383,17 +373,6 @@ theorem runFrom_fHComMul_qIdealHComBack (cap : ℕ → ℕ) (κ : ℕ) (C : Fins
 
 /-! ### Exact `0`-error simulation when both parties are corrupted (`0 ∈ C ∧ 1 ∈ C`) -/
 
-theorem routedPure_hcomAnd_inl_of_mem {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C)
-    (x : HComAndInput) (h : HComAndState) :
-    routedPure C HComAndState.stepInput HComAndState.stepBackdoor (.inl (i, x)) h =
-      (.inl (h.stepInput i x).1, (h.stepInput i x).2) := by
-  simp only [routedPure, routeNet, hi, ↓reduceIte]; rfl
-
-theorem routedPure_hcomAnd_inr (C : Finset (Fin 2)) (bq : HComAndBackdoor) (h : HComAndState) :
-    routedPure C HComAndState.stepInput HComAndState.stepBackdoor (.inr bq) h =
-      (.inr (h.stepBackdoor bq).1, (h.stepBackdoor bq).2) :=
-  rfl
-
 theorem hcomAnd_stepInput_fst_none (i : Fin 2) (h : HComAndState) :
     (∀ id b, (h.stepInput i (.commit id b)).1 = none) ∧
     (∀ ids, (h.stepInput i (.openLin ids)).1 = none) ∧
@@ -503,7 +482,7 @@ private theorem bothCorrupt_sub0_step (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
   erw [hComMulReal_handle_sub0, closeEval_hComMulSim_inr]
   dsimp only
   rcases subQ with ⟨i, x⟩ | bq
-  · rw [routedPure_hcomAnd_inl_of_mem (hall i)]
+  · rw [routedPure_inl_of_mem _ _ (hall i)]
     dsimp only [hComMulSim, hComMulSimSub0, StateT.run]
     simp only [hall i, hall (1 - i), not_true_eq_false, ↓reduceIte]
     have ⟨hf1, hf2, hf3⟩ := hcomAnd_stepInput_fst_none i sS.hcom
@@ -526,7 +505,7 @@ private theorem bothCorrupt_sub0_step (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
       erw [Machine.closeEval_pure, bc_map_pure]
       simp only [hs1, hs2, hs3]
       rfl
-  · rw [routedPure_hcomAnd_inr]
+  · rw [routedPure_inr]
     dsimp only [hComMulSim, hComMulSimSub0, StateT.run]
     have ⟨hf1, hf2, hf3, hf4, hf5⟩ := hcomAnd_stepBackdoor_fst_none sS.hcom
     have ⟨hs1, hs2, hs3⟩ := hcomAnd_stepBackdoor_snd_query sS.hcom

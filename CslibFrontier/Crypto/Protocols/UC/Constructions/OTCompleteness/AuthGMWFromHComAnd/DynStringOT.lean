@@ -90,13 +90,13 @@ theorem dynMultiSessionHybrid_polyBounded (SID : Type) (n : ℕ) (SubIn SubOut :
   · exact Empty.elim e
 
 private def dynMultiSessionSim (SID : Type) (n : ℕ) (SubIn SubOut BackQ BackR : Type)
-    (defaultR : BackR) :
+    (fallback : ℕ → Finset (Fin n) → BackQ → BackR) :
     Adversary n
       (RoutedNetQ n (SubSessionInput SID SubIn) (DynNetQ SID Empty (RoutedNetQ n SubIn BackQ)))
       (RoutedNetR SubOut (Empty ⊕ RoutedNetR SubOut BackR))
       (RoutedNetQ n (SubSessionInput SID SubIn) (SubSessionBackdoor SID BackQ))
       (RoutedNetR SubOut BackR) :=
-  fun _ C =>
+  fun κ C =>
     { State := Unit
       init := pure ()
       handle
@@ -121,11 +121,11 @@ private def dynMultiSessionSim (SID : Type) (n : ℕ) (SubIn SubOut BackQ BackR 
             (.inr ⟨sid, bq⟩)
           match r with
           | .inr out => return (.inr (.inr (.inr out)), ())
-          | .inl _ => return (.inr (.inr (.inr defaultR)), ()) }
+          | .inl _ => return (.inr (.inr (.inr (fallback κ C bq))), ()) }
 
 private theorem dynMultiSessionSim_polyBounded (SID : Type) (n : ℕ)
-    (SubIn SubOut BackQ BackR : Type) (defaultR : BackR) :
-    (dynMultiSessionSim SID n SubIn SubOut BackQ BackR defaultR).PolyBounded 1 := fun _ _ => by
+    (SubIn SubOut BackQ BackR : Type) (fallback : ℕ → Finset (Fin n) → BackQ → BackR) :
+    (dynMultiSessionSim SID n SubIn SubOut BackQ BackR fallback).PolyBounded 1 := fun _ _ => by
   rw [Polynomial.eval_one]
   refine ⟨.pure _ _, fun q _ => ?_⟩
   rcases q with _ | e | ⟨_, ⟨_, _⟩ | _⟩
@@ -158,15 +158,14 @@ theorem lazySessionStep_pure {SID FState S α : Type} [DecidableEq SID]
   | some st =>
     simp [hstep]
 
-private theorem fun_getD_update {SID α : Type} [DecidableEq SID] (initSt : α)
+/-- Updating a lazy `Option`-valued session table with `some st` and defaulting with `initSt` equals
+updating the defaulted table directly, across any two `DecidableEq SID` instances. -/
+theorem fun_getD_update {SID α : Type} {d₁ : DecidableEq SID} [d₂ : DecidableEq SID] (initSt : α)
     (sessions : SID → Option α) (sid : SID) (st : α) :
-    (fun s => (Function.update sessions sid (some st) s).getD initSt) =
-      Function.update (fun s => (sessions s).getD initSt) sid st := by
+    (fun s => (@Function.update _ _ d₁ sessions sid (some st) s).getD initSt) =
+      @Function.update _ _ d₂ (fun s => (sessions s).getD initSt) sid st := by
   funext s
-  by_cases hs : s = sid
-  · subst hs
-    simp
-  · simp [hs]
+  by_cases hs : s = sid <;> simp [hs]
 
 private theorem dynHybrid_runCall {SID : Type} [DecidableEq SID] {n : ℕ}
     {SubIn SubOut BackQ BackR S : Type} (C : Finset (Fin n)) (st0 : S)
@@ -216,7 +215,7 @@ private theorem dynMultiSession_step_sub {SID : Type} [DecidableEq SID] {n : ℕ
     (F : IdealFunctionality n SubIn SubOut BackQ BackR)
     (initSt : ℕ → Finset (Fin n) → F.State)
     (onIn : Fin n → SubIn → F.State → Option SubOut × F.State)
-    (onBack : BackQ → F.State → BackR × F.State) (defaultR : BackR)
+    (onBack : BackQ → F.State → BackR × F.State)
     (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
     (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
     (κ : ℕ) (C : Finset (Fin n)) (sid : SID) (rq : RoutedNetQ n SubIn BackQ)
@@ -224,7 +223,8 @@ private theorem dynMultiSession_step_sub {SID : Type} [DecidableEq SID] {n : ℕ
     (hi0 : F.init sF.secParam sF.corrupted = pure (initSt κ C)) :
     ∃ r sF',
       Machine.closeEval (((execMachine (F.multiSession SID).toProtocol
-          (dynMultiSessionSim SID n SubIn SubOut BackQ BackR defaultR) κ C).handle
+          (dynMultiSessionSim SID n SubIn SubOut BackQ BackR
+            (fun κ' C' bq => (onBack bq (initSt κ' C')).1)) κ C).handle
           (.inr (.inr (.sub sid rq)))).run ((), sF)) = PMF.pure (r, ((), sF')) ∧
       Machine.closeEval (((corruptRouter C
           ((dynHybridWrap (dynMultiSessionHybrid SID n SubIn SubOut κ C)).comp
@@ -277,7 +277,7 @@ private theorem dynMultiSession_step {SID : Type} [DecidableEq SID] {n : ℕ}
     (F : IdealFunctionality n SubIn SubOut BackQ BackR)
     (initSt : ℕ → Finset (Fin n) → F.State)
     (onIn : Fin n → SubIn → F.State → Option SubOut × F.State)
-    (onBack : BackQ → F.State → BackR × F.State) (defaultR : BackR)
+    (onBack : BackQ → F.State → BackR × F.State)
     (hinitF : ∀ κ C, F.init κ C = pure (initSt κ C))
     (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
     (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
@@ -287,7 +287,8 @@ private theorem dynMultiSession_step {SID : Type} [DecidableEq SID] {n : ℕ}
     (sF : MultiSessionState n SID F.State) (hκ : sF.secParam = κ) (hC : sF.corrupted = C) :
     ∃ r sF',
       Machine.closeEval (((execMachine (F.multiSession SID).toProtocol
-          (dynMultiSessionSim SID n SubIn SubOut BackQ BackR defaultR) κ C).handle q).run
+          (dynMultiSessionSim SID n SubIn SubOut BackQ BackR
+            (fun κ' C' bq => (onBack bq (initSt κ' C')).1)) κ C).handle q).run
           ((), sF)) = PMF.pure (r, ((), sF')) ∧
       Machine.closeEval (((corruptRouter C
           ((dynHybridWrap (dynMultiSessionHybrid SID n SubIn SubOut κ C)).comp
@@ -325,14 +326,14 @@ private theorem dynMultiSession_step {SID : Type} [DecidableEq SID] {n : ℕ}
       · erw [closeEval_corruptRouter_inr_inl_notMem _ _ hi]
         rfl
   · exact Empty.elim e
-  · exact dynMultiSession_step_sub F initSt onIn onBack defaultR hIn hBack κ C sid rq sF hκ hC hi0
+  · exact dynMultiSession_step_sub F initSt onIn onBack hIn hBack κ C sid rq sF hκ hC hi0
 
 private theorem eval_exec_dynMultiSession_dummy_eq {SID : Type} [DecidableEq SID] {n : ℕ}
     {SubIn SubOut BackQ BackR : Type}
     (F : IdealFunctionality n SubIn SubOut BackQ BackR)
     (initSt : ℕ → Finset (Fin n) → F.State)
     (onIn : Fin n → SubIn → F.State → Option SubOut × F.State)
-    (onBack : BackQ → F.State → BackR × F.State) (defaultR : BackR)
+    (onBack : BackQ → F.State → BackR × F.State)
     (hinitF : ∀ κ C, F.init κ C = pure (initSt κ C))
     (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
     (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s))
@@ -344,7 +345,8 @@ private theorem eval_exec_dynMultiSession_dummy_eq {SID : Type} [DecidableEq SID
     (exec (composeDyn (dynMultiSessionHybrid SID n SubIn SubOut) F.toProtocol)
         (dummyAdversary n _ _) C Z κ z).eval =
       (exec (F.multiSession SID).toProtocol
-        (dynMultiSessionSim SID n SubIn SubOut BackQ BackR defaultR) C Z κ z).eval := by
+        (dynMultiSessionSim SID n SubIn SubOut BackQ BackR
+          (fun κ' C' bq => (onBack bq (initSt κ' C')).1)) C Z κ z).eval := by
   rw [exec_dummyAdversary]
   dsimp only [exec]
   rw [eval_run_corruptRouter_composeDyn_eq_eager (dynMultiSessionHybrid SID n SubIn SubOut) F κ C
@@ -354,7 +356,8 @@ private theorem eval_exec_dynMultiSession_dummy_eq {SID : Type} [DecidableEq SID
     ((dynHybridWrap (dynMultiSessionHybrid SID n SubIn SubOut κ C)).comp
       (eagerDynSessionRouter C st0 onIn onBack))
   let M₂ := execMachine (F.multiSession SID).toProtocol
-    (dynMultiSessionSim SID n SubIn SubOut BackQ BackR defaultR) κ C
+    (dynMultiSessionSim SID n SubIn SubOut BackQ BackR
+      (fun κ' C' bq => (onBack bq (initSt κ' C')).1)) κ C
   let μ : M₂.State → PMF M₁.State := fun s => PMF.pure ((), fun sid => (s.2.sessions sid).getD st0)
   have hM2init : M₂.init.eval =
       PMF.pure ((), { secParam := κ, corrupted := C, sessions := fun _ => none }) := by
@@ -366,12 +369,12 @@ private theorem eval_exec_dynMultiSession_dummy_eq {SID : Type} [DecidableEq SID
     (fun s => s.2.secParam = κ ∧ s.2.corrupted = C) μ ?_ ?_ ?_ ?_ (Z κ z)
   · rintro q ⟨⟨⟩, sF⟩ ⟨hκ, hC⟩
     obtain ⟨r, sF', hsim, hreal, _⟩ :=
-      dynMultiSession_step F initSt onIn onBack defaultR hinitF hIn hBack κ C q sF hκ hC
+      dynMultiSession_step F initSt onIn onBack hinitF hIn hBack κ C q sF hκ hC
     erw [PMF.pure_bind, hreal, hsim, PMF.pure_bind, PMF.pure_map]
     rfl
   · rintro q ⟨⟨⟩, sF⟩ ⟨hκ, hC⟩ y hmem
     obtain ⟨r, sF', hsim, _, hκ', hC'⟩ :=
-      dynMultiSession_step F initSt onIn onBack defaultR hinitF hIn hBack κ C q sF hκ hC
+      dynMultiSession_step F initSt onIn onBack hinitF hIn hBack κ C q sF hκ hC
     erw [hsim, PMF.mem_support_pure_iff] at hmem
     subst hmem
     exact ⟨hκ', hC'⟩
@@ -393,18 +396,19 @@ theorem realizesWithin_dynMultiSession_of_pure {SID : Type} [DecidableEq SID] {n
     (F : IdealFunctionality n SubIn SubOut BackQ BackR)
     (initSt : ℕ → Finset (Fin n) → F.State)
     (onIn : Fin n → SubIn → F.State → Option SubOut × F.State)
-    (onBack : BackQ → F.State → BackR × F.State) (defaultR : BackR)
+    (onBack : BackQ → F.State → BackR × F.State)
     (hinitF : ∀ κ C, F.init κ C = pure (initSt κ C))
     (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
     (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s)) :
     RealizesWithin (composeDyn (dynMultiSessionHybrid SID n SubIn SubOut) F.toProtocol)
       (F.multiSession SID) (compSimPoly 1) (fun _ _ _ => 0) :=
+  let fb : ℕ → Finset (Fin n) → BackQ → BackR := fun κ C bq => (onBack bq (initSt κ C)).1
   EmulatesDummyWithin.emulatesWithin
-    ⟨dynMultiSessionSim SID n SubIn SubOut BackQ BackR defaultR,
-      dynMultiSessionSim_polyBounded SID n SubIn SubOut BackQ BackR defaultR,
+    ⟨dynMultiSessionSim SID n SubIn SubOut BackQ BackR fb,
+      dynMultiSessionSim_polyBounded SID n SubIn SubOut BackQ BackR fb,
       fun C Z _ _ κ z => by
         unfold advantage
-        rw [eval_exec_dynMultiSession_dummy_eq F initSt onIn onBack defaultR hinitF hIn hBack
+        rw [eval_exec_dynMultiSession_dummy_eq F initSt onIn onBack hinitF hIn hBack
           C Z κ z, Game.advantage_self]⟩
 
 /-- Unconditional exact `0`-error UC realization of `F.multiSession SID` by
@@ -414,13 +418,13 @@ theorem realizes_dynMultiSession_of_pure {SID : Type} [DecidableEq SID] {n : ℕ
     (F : IdealFunctionality n SubIn SubOut BackQ BackR)
     (initSt : ℕ → Finset (Fin n) → F.State)
     (onIn : Fin n → SubIn → F.State → Option SubOut × F.State)
-    (onBack : BackQ → F.State → BackR × F.State) (defaultR : BackR)
+    (onBack : BackQ → F.State → BackR × F.State)
     (hinitF : ∀ κ C, F.init κ C = pure (initSt κ C))
     (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
     (hBack : ∀ q s, (F.onBackdoor q).run s = pure (onBack q s)) :
     Realizes (composeDyn (dynMultiSessionHybrid SID n SubIn SubOut) F.toProtocol)
       (F.multiSession SID) :=
-  (realizesWithin_dynMultiSession_of_pure F initSt onIn onBack defaultR hinitF hIn hBack).emulates
+  (realizesWithin_dynMultiSession_of_pure F initSt onIn onBack hinitF hIn hBack).emulates
     fun _ _ => Crypto.negligible_zero
 
 /-! ### Dynamic-SID multi-session fixed-length string OT from bit OT -/
@@ -455,7 +459,6 @@ theorem realizes_dynStringOT_of_fot (SID : Type) [DecidableEq SID]
       (fun κ _ => { msgLen := len κ })
       fotFixedLenInput
       fotFixedLenBackdoor
-      .ack
       (fun _ _ => rfl)
       (fun _ _ _ => rfl)
       (fun _ _ => rfl))

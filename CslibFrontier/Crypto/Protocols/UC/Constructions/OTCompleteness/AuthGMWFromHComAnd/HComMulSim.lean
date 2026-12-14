@@ -121,7 +121,7 @@ def populateP1Choices (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool)
   | j + 1, st =>
     let (p1, hcom) := populateP1Choices c κ mId sp cs ot j st
     let ch := cs.getD j false
-    let vs := match (ot (sp, mId, j)).ot.senderMsgs with
+    let vs := match (ot ⟨sp, mId, j⟩).ot.senderMsgs with
       | some msgs => if ch then msgs.m₁ else msgs.m₀
       | none => List.replicate (mulOTLen κ) false
     let ch' := Function.update p1.choice mId (Function.update (p1.choice mId) j (some ch))
@@ -275,8 +275,8 @@ def hComMulSimSub1 (c κ : ℕ) (C : Finset (Fin 2))
     ProbOracleComp HComMulIdealNetSpec
       (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply × HComMulSimState) :=
   match subQ with
-  | .inr ⟨(sp, mId, j), .deliver⟩ =>
-    let st := s.ot (sp, mId, j)
+  | .inr ⟨⟨sp, mId, j⟩, .deliver⟩ =>
+    let st := s.ot ⟨sp, mId, j⟩
     if (0 : Fin 2) ∉ C && (1 : Fin 2) ∈ C && mId < c && j < mulCheckReps κ &&
         s.hyb.p0.req mId == some sp && st.ot.senderMsgs.isSome && !st.ot.delivered &&
         !st.ot.aborted then
@@ -299,10 +299,10 @@ def hComMulSimSub1 (c κ : ℕ) (C : Finset (Fin 2))
         let vs := v0 :: (v1 ++ v2)
         let st' : FixedLenOTState :=
           { st with ot := { st.ot with senderMsgs := some ⟨vs, vs⟩, delivered := true } }
-        return (.inr .ack, { s with ot := Function.update s.ot (sp, mId, j) st' })
+        return (.inr .ack, { s with ot := Function.update s.ot ⟨sp, mId, j⟩ st' })
       | none => pure (.inr .ack, s)
     else
-      let r := multiOTStepBack ⟨(sp, mId, j), .deliver⟩ s.ot
+      let r := multiOTStepBack ⟨⟨sp, mId, j⟩, .deliver⟩ s.ot
       pure (.inr r.1, { s with ot := r.2 })
   | .inl (i, x) =>
     if i ∈ C then let r := multiOTStepIn i x s.ot; pure (.inl r.1, { s with ot := r.2 })
@@ -312,7 +312,7 @@ def hComMulSimSub1 (c κ : ℕ) (C : Finset (Fin 2))
     pure (.inr r.1, { s with ot := r.2 })
 
 /-- Recompute `A_t` from already-delivered corrupt receiver OT output `(c', v')`, or sample
-uniformly if OT `(sp, mId, j)` has not yet been delivered. -/
+uniformly if OT `⟨sp, mId, j⟩` has not yet been delivered. -/
 def sampleOrDeriveA (K vShift : ℕ) (C : Finset (Fin 2)) (otSt : FixedLenOTState)
     (es ys : List Bool) : ProbOracleComp HComMulIdealNetSpec (List Bool) :=
   if (1 : Fin 2) ∈ C && otSt.ot.delivered then
@@ -356,7 +356,7 @@ def hComMulSimNetP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMul
           let zsU := List.replicate L false
           let hcom1 := commitListPure 0 (slotMaskR c κ mId j) zsR (2 * K) s.hcom
           let hcom2 := commitListPure 0 (slotMaskU c κ mId j) zsU L hcom1
-          let ot' := (multiOTStepIn 0 ⟨(sp, mId, j), .send ⟨zsU, zsU⟩⟩ s.ot).2
+          let ot' := (multiOTStepIn 0 ⟨⟨sp, mId, j⟩, .send ⟨zsU, zsU⟩⟩ s.ot).2
           let od' := Function.update s.hyb.p0.otData mId
             (Function.update (s.hyb.p0.otData mId) j (some (zsR, zsU)))
           let p0' := { s.hyb.p0 with otData := od' }
@@ -369,7 +369,7 @@ def hComMulSimNetP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMul
         match s.hyb.p0.req mId with
         | some sp => do
           let ys ← ProbOracleComp.sample (uniformBits K)
-          let as ← sampleOrDeriveA K 0 C (s.ot (sp, mId, j)) es ys
+          let as ← sampleOrDeriveA K 0 C (s.ot ⟨sp, mId, j⟩) es ys
           let hcom' := setOpenedPairLoop (linY1 c κ mId j) (linA1 c κ mId j) es ys as K s.hcom
           let c1' := Function.update s.hyb.p0.chal1Done mId
             (Function.update (s.hyb.p0.chal1Done mId) j true)
@@ -393,7 +393,7 @@ def hComMulSimNetP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMul
               if oc == some (.committed (slotChoiceC c κ mId j)) && ov then do
                 let es ← ProbOracleComp.sample (uniformBits K)
                 let ys ← ProbOracleComp.sample (uniformBits K)
-                let as ← sampleOrDeriveA K K C (s.ot (sp, mId, j)) es ys
+                let as ← sampleOrDeriveA K K C (s.ot ⟨sp, mId, j⟩) es ys
                 let hcom' := setOpenedPairLoop (linY2 c κ mId j) (linA2 c κ mId j) es ys as K s.hcom
                 let c2' := Function.update s.hyb.p0.chal2 mId
                   (Function.update (s.hyb.p0.chal2 mId) j (some es))
@@ -516,7 +516,7 @@ def hComMulSimNetP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMul
         | .mulStatus req _ _ _ =>
           match req 1 with
           | some sp =>
-            let ot' := (multiOTStepIn 1 ⟨(sp, mId, j), .choose false⟩ s.ot).2
+            let ot' := (multiOTStepIn 1 ⟨⟨sp, mId, j⟩, .choose false⟩ s.ot).2
             let ch' := Function.update s.hyb.p1.choice mId
               (Function.update (s.hyb.p1.choice mId) j (some false))
             let p1' := { s.hyb.p1 with
@@ -530,7 +530,7 @@ def hComMulSimNetP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMul
       if mId < c && j < K && (s.hyb.p1.recvV mId j).isNone && !s.hyb.p1.aborted mId then
         match s.hyb.p1.req mId, s.hyb.p1.choice mId j with
         | some sp, some _ =>
-          match (multiOTStepIn 1 ⟨(sp, mId, j), .query⟩ s.ot).1 with
+          match (multiOTStepIn 1 ⟨⟨sp, mId, j⟩, .query⟩ s.ot).1 with
           | some (.delivered vs) =>
             if vs.length = L then
               let zs := List.replicate L false

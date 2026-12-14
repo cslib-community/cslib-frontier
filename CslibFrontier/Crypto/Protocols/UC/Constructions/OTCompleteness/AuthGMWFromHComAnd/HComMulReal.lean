@@ -209,14 +209,6 @@ private def projectSubState (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (s : HetSubState cap κ C) : MulSubState :=
   (s 0, fun sid => ((s 1).sessions sid).getD { msgLen := mulOTLen κ })
 
-private theorem fotFixedLen_onInput_eq (i : Fin 2) (x : OTInput (List Bool)) (s : FixedLenOTState) :
-    ((fotFixedLen mulOTLen).onInput i x).run s = pure (fotFixedLenInput i x s) := by
-  fin_cases i <;> cases x <;> rfl
-
-private theorem fotFixedLen_onBackdoor_eq (q : OTBackdoor) (s : FixedLenOTState) :
-    ((fotFixedLen mulOTLen).onBackdoor q).run s = pure (fotFixedLenBackdoor q s) := by
-  cases q <;> rfl
-
 private theorem projectSubState_update_0 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (s : HetSubState cap κ C) (h' : HComAndState) :
     projectSubState cap κ C (Function.update s (0 : Fin 2) h') =
@@ -231,13 +223,6 @@ private theorem projectSubState_update_1 (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
       (s 0, fun sid => (m'.sessions sid).getD { msgLen := mulOTLen κ }) := by
   unfold projectSubState
   exact Prod.ext (by simp [Function.update]; rfl) (funext fun _ => by simp [Function.update]; rfl)
-
-private theorem projectSubState_lazy_update (κ : ℕ) (m : MulOTSID → Option FixedLenOTState)
-    (sid : MulOTSID) (st' : FixedLenOTState) {d₁ d₂ : DecidableEq MulOTSID} :
-    (fun s' => (@Function.update _ _ d₁ m sid (some st') s').getD { msgLen := mulOTLen κ }) =
-      @Function.update _ _ d₂ (fun s' => (m s').getD { msgLen := mulOTLen κ }) sid st' := by
-  funext s'
-  by_cases h : s' = sid <;> simp [h]
 
 private theorem stateT_map_run_pure {σ α β : Type} {f : α → β} {m : StateT σ ProbComp α}
     {s s' : σ} {a : α} (hm : m.run s = pure (a, s')) :
@@ -271,7 +256,7 @@ private theorem multiSessionOT_onInput_eq (κ : ℕ) (i : Fin 2)
         (r.1, { m with sessions := Function.update m.sessions x.ssid (some r.2) })) := by
   dsimp only [IdealFunctionality.multiSession, StateT.run]
   refine lazySessionStep_pure (initSt := { msgLen := mulOTLen κ }) ?_
-    (fotFixedLen_onInput_eq i x.input) x.ssid
+    (fun _ => rfl) x.ssid
     m.sessions _
   rw [hm]; rfl
 
@@ -283,7 +268,7 @@ private theorem multiSessionOT_onBackdoor_eq (κ : ℕ)
         (r.1, { m with sessions := Function.update m.sessions q.ssid (some r.2) })) := by
   dsimp only [IdealFunctionality.multiSession, StateT.run]
   refine lazySessionStep_pure (initSt := { msgLen := mulOTLen κ }) ?_
-    (fotFixedLen_onBackdoor_eq q.query) q.ssid
+    (fun _ => rfl) q.ssid
     m.sessions _
   rw [hm]; rfl
 
@@ -357,7 +342,7 @@ private theorem hetSub_handle_1_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
     · rw [projectSubState_update_1]
       dsimp only [eagerMulSubRouter, StateT.run, multiOTStepIn, projectSubState, m', r]
       simp only [hi, ↓reduceIte]
-      exact congrArg pure (Prod.ext rfl (Prod.ext rfl (projectSubState_lazy_update κ _ _ _).symm))
+      exact congrArg pure (Prod.ext rfl (Prod.ext rfl (fun_getD_update (d₂ := _) _ _ _ _).symm))
 
 private theorem hetSub_handle_1_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (bq : RoutedNetQ 2 (SubSessionInput MulOTSID (OTInput (List Bool)))
@@ -386,7 +371,7 @@ private theorem hetSub_handle_1_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
         erw [projectSubState_update_1]
         dsimp only [eagerMulSubRouter, StateT.run, multiOTStepIn, projectSubState, r]
         simp only [hi, ↓reduceIte]
-        exact congrArg pure (Prod.ext rfl (Prod.ext rfl (projectSubState_lazy_update κ _ _ _).symm))
+        exact congrArg pure (Prod.ext rfl (Prod.ext rfl (fun_getD_update (d₂ := _) _ _ _ _).symm))
     · refine ⟨.inl none, s, ?_, hs, ?_⟩
       · change (fun y => (y.1, Function.update s 1 y.2)) <$>
           ((corruptRouter C (((fotFixedLen mulOTLen).multiSession MulOTSID).toProtocol κ C)).handle
@@ -408,7 +393,7 @@ private theorem hetSub_handle_1_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
     · dsimp only [upd]
       erw [projectSubState_update_1]
       dsimp only [eagerMulSubRouter, StateT.run, multiOTStepBack, projectSubState, r]
-      exact congrArg pure (Prod.ext rfl (Prod.ext rfl (projectSubState_lazy_update κ _ _ _).symm))
+      exact congrArg pure (Prod.ext rfl (Prod.ext rfl (fun_getD_update (d₂ := _) _ _ _ _).symm))
 
 private theorem hetSub_handle_1 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (eq : (Fin 2 × SubSessionInput MulOTSID (OTInput (List Bool))) ⊕

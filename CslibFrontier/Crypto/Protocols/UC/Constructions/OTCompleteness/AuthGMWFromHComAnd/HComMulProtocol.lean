@@ -21,17 +21,17 @@ This module defines the two-party heterogeneous hybrid protocol `hComMulHybrid c
 * Session `0 : Fin 2`: `fHComAnd (mulExtCap cap)` (bidirectional XOR-homomorphic bit commitment
   with unilateral committed-AND verification).
 * Session `1 : Fin 2`: `(fotFixedLen mulOTLen).multiSession MulOTSID` (dynamic multi-session
-  fixed-length string OT of width `mulOTLen κ = 2 * (κ + 1) + 1`, indexed by `(sp, mId, j)` so
+  fixed-length string OT of width `mulOTLen κ = 2 * (κ + 1) + 1`, indexed by `⟨sp, mId, j⟩` so
   disagreeing honest multiplication specs `sp₀ ≠ sp₁` automatically run in disjoint OT sessions).
 
 ## Protocol overview (per multiplication slot `mId < cap κ`, `K := κ + 1`)
 
 1. **Random-correlation generation (`initR`, `startOT0`, `startOT1`, `commitOT1`):**
    Party `0` commits a shared random bit `R` (`slotR`). Across `K` independent OT sessions
-   `(sp, mId, j)` (`j < K`), party `0` samples `2K` check masks `r_1^{(j)}, …, r_{2K}^{(j)}` and
+   `⟨sp, mId, j⟩` (`j < K`), party `0` samples `2K` check masks `r_1^{(j)}, …, r_{2K}^{(j)}` and
    `2K + 1` OT masks `u_0^{(j)}, …, u_{2K}^{(j)}`, commits them in `fHComAnd`, and inputs
    `(u^{(j)}, u^{(j)} ⊕ (R :: r^{(j)}))` to `fotFixedLen`. Party `1` samples `c^{(j)}`, runs
-   `fotFixedLen` on `(sp, mId, j)` to obtain `v_0^{(j)}, …, v_{2K}^{(j)}`, and commits
+   `fotFixedLen` on `⟨sp, mId, j⟩` to obtain `v_0^{(j)}, …, v_{2K}^{(j)}`, and commits
    `(c^{(j)}, v^{(j)})` in `fHComAnd`.
 2. **Commitment barrier and two-sided `K`-mask linear checks (`check0Com`, `sendChal1`,
    `respondChal1`, `verifyChal1`, `sendChal2`, `respondChal2`, `verifyChal2`):**
@@ -298,7 +298,7 @@ def hComMulNetP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHyb
           commitListLoop 0 (slotMaskR c κ mId j) rMasks (2 * K)
           commitListLoop 0 (slotMaskU c κ mId j) uMasks L
           let m1 := List.zipWith (· ^^ ·) uMasks (R :: rMasks)
-          let _ ← qOT 0 (sp, mId, j) (.send ⟨uMasks, m1⟩)
+          let _ ← qOT 0 ⟨sp, mId, j⟩ (.send ⟨uMasks, m1⟩)
           let od' := Function.update s.p0.otData mId
             (Function.update (s.p0.otData mId) j (some (rMasks, uMasks)))
           return (.ack, { s with p0 := { s.p0 with otData := od' } })
@@ -418,7 +418,7 @@ def hComMulNetP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHyb
         match s.p1.req mId with
         | some sp => do
           let ch ← ProbOracleComp.sample unifBool
-          let _ ← qOT 1 (sp, mId, j) (.choose ch)
+          let _ ← qOT 1 ⟨sp, mId, j⟩ (.choose ch)
           let ch' := Function.update s.p1.choice mId (Function.update (s.p1.choice mId) j (some ch))
           return (.ack, { s with p1 := { s.p1 with choice := ch' } })
         | none => pure (.ack, s)
@@ -427,7 +427,7 @@ def hComMulNetP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHyb
       if mId < c && j < K && (s.p1.recvV mId j).isNone && !s.p1.aborted mId then
         match s.p1.req mId, s.p1.choice mId j with
         | some sp, some ch => do
-          let out ← qOT 1 (sp, mId, j) .query
+          let out ← qOT 1 ⟨sp, mId, j⟩ .query
           match out with
           | some (.delivered vs) =>
             if vs.length = L then do

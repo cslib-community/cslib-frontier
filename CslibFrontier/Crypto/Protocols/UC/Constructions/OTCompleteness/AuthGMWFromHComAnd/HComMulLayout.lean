@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMul
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
@@ -141,20 +142,6 @@ theorem mulExtCap_polynomiallyBounded {cap : ℕ → ℕ} (hcap : PolynomiallyBo
   unfold mulExtCap mulSlotStride mulOTLen mulCheckReps
   fun_prop
 
-private theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < c) (hb : b < d) :
-    a * d + b < c * d := by
-  have h1 : (a + 1) * d ≤ c * d := Nat.mul_le_mul_right d ha
-  linarith [Nat.add_mul a 1 d]
-
-private theorem mul_add_inj {a₁ a₂ b₁ b₂ d : ℕ} (hb₁ : b₁ < d) (hb₂ : b₂ < d)
-    (h : a₁ * d + b₁ = a₂ * d + b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
-  have ha : a₁ = a₂ := by
-    rcases lt_trichotomy a₁ a₂ with hlt | heq | hgt
-    · have := mul_add_lt_mul hlt hb₁; omega
-    · exact heq
-    · have := mul_add_lt_mul hgt hb₂; omega
-  exact ⟨ha, by subst ha; omega⟩
-
 theorem c_le_slotR (c κ mId : ℕ) : c ≤ slotR c κ mId := by
   unfold slotR; omega
 
@@ -170,62 +157,52 @@ theorem c_le_slotChoiceC (c κ mId j : ℕ) : c ≤ slotChoiceC c κ mId j := by
 theorem c_le_slotRecvV (c κ mId j t : ℕ) : c ≤ slotRecvV c κ mId j t := by
   unfold slotRecvV slotR; omega
 
+private theorem stride_block_lt {κ j off : ℕ} (hj : j < mulCheckReps κ)
+    (hoff : off < 2 * mulOTLen κ) : 1 + (j * (2 * mulOTLen κ) + off) < mulSlotStride κ := by
+  have h := Nat.mul_add_lt_mul_of_lt_of_lt hj hoff
+  rw [Nat.mul_comm (2 * mulOTLen κ) j] at h
+  unfold mulSlotStride
+  omega
+
+private theorem slot_offset_lt {c κ mId off : ℕ} (hm : mId < c) (hoff : off < mulSlotStride κ) :
+    slotR c κ mId + off < c + c * mulSlotStride κ := by
+  have h := Nat.mul_add_lt_mul_of_lt_of_lt hm hoff
+  rw [Nat.mul_comm (mulSlotStride κ) mId] at h
+  unfold slotR
+  omega
+
 theorem slotR_lt {c κ mId : ℕ} (hm : mId < c) : slotR c κ mId < c + c * mulSlotStride κ := by
-  unfold slotR mulSlotStride
-  have h1 : mId * (1 + mulCheckReps κ * (2 * mulOTLen κ)) + 0 <
-      c * (1 + mulCheckReps κ * (2 * mulOTLen κ)) :=
-    mul_add_lt_mul hm (by omega)
+  have h := slot_offset_lt hm (show 0 < mulSlotStride κ by unfold mulSlotStride; omega)
   omega
 
 theorem slotMaskR_lt {c κ mId j t : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     (ht : t < 2 * mulCheckReps κ) :
     slotMaskR c κ mId j t < c + c * mulSlotStride κ := by
-  have hinner : j * (2 * mulOTLen κ) + t < mulCheckReps κ * (2 * mulOTLen κ) :=
-    mul_add_lt_mul hj (by unfold mulOTLen; omega)
-  have houter := mul_add_lt_mul hm (show 1 + (j * (2 * mulOTLen κ) + t) < mulSlotStride κ by
-    unfold mulSlotStride; omega)
-  unfold slotMaskR slotR
-  omega
+  have h := slot_offset_lt hm (stride_block_lt hj
+    (show t < 2 * mulOTLen κ by unfold mulOTLen; omega))
+  unfold slotMaskR; omega
 
 theorem slotMaskU_lt {c κ mId j t : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     (ht : t < mulOTLen κ) :
     slotMaskU c κ mId j t < c + c * mulSlotStride κ := by
-  have hinner : j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t) <
-      mulCheckReps κ * (2 * mulOTLen κ) :=
-    mul_add_lt_mul hj (by unfold mulOTLen at ht ⊢; omega)
-  have houter := mul_add_lt_mul hm
-    (show 1 + (j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t)) < mulSlotStride κ by
-      unfold mulSlotStride; omega)
-  unfold slotMaskU slotR
-  omega
+  have h := slot_offset_lt hm (stride_block_lt hj
+    (show 2 * mulCheckReps κ + t < 2 * mulOTLen κ by unfold mulOTLen at ht ⊢; omega))
+  unfold slotMaskU; omega
 
 theorem slotChoiceC_lt {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ) :
     slotChoiceC c κ mId j < c + c * mulSlotStride κ := by
-  have hinner : j * (2 * mulOTLen κ) + 0 < mulCheckReps κ * (2 * mulOTLen κ) :=
-    mul_add_lt_mul hj (by unfold mulOTLen; omega)
-  have houter := mul_add_lt_mul hm (show 1 + j * (2 * mulOTLen κ) < mulSlotStride κ by
-    unfold mulSlotStride; omega)
-  unfold slotChoiceC slotR
-  omega
+  have h := slot_offset_lt hm (stride_block_lt hj
+    (show 0 < 2 * mulOTLen κ by unfold mulOTLen; omega))
+  unfold slotChoiceC; omega
 
 theorem slotRecvV_lt {c κ mId j t : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     (ht : t < mulOTLen κ) :
     slotRecvV c κ mId j t < c + c * mulSlotStride κ := by
-  have hinner : j * (2 * mulOTLen κ) + (1 + t) < mulCheckReps κ * (2 * mulOTLen κ) :=
-    mul_add_lt_mul hj (by unfold mulOTLen at ht ⊢; omega)
-  have houter := mul_add_lt_mul hm
-    (show 1 + (j * (2 * mulOTLen κ) + (1 + t)) < mulSlotStride κ by
-      unfold mulSlotStride; omega)
-  unfold slotRecvV slotR
-  omega
+  have h := slot_offset_lt hm (stride_block_lt hj
+    (show 1 + t < 2 * mulOTLen κ by unfold mulOTLen at ht ⊢; omega))
+  unfold slotRecvV; omega
 
 /-! ### Auxiliary slot injectivity and disjointness -/
-
-private theorem stride_block_lt {κ j off : ℕ} (hj : j < mulCheckReps κ)
-    (hoff : off < 2 * mulOTLen κ) : 1 + (j * (2 * mulOTLen κ) + off) < mulSlotStride κ := by
-  have h := mul_add_lt_mul hj hoff
-  unfold mulSlotStride
-  omega
 
 theorem slotR_inj {c κ m₁ m₂ : ℕ} (h : slotR c κ m₁ = slotR c κ m₂) : m₁ = m₂ := by
   unfold slotR at h
@@ -240,7 +217,7 @@ theorem slotR_ne_slotMaskR {c κ m₁ m₂ j t : ℕ} (hj : j < mulCheckReps κ)
   have heq : m₁ * mulSlotStride κ + 0 =
       m₂ * mulSlotStride κ + (1 + (j * (2 * mulOTLen κ) + t)) := by
     unfold slotMaskR slotR at h; omega
-  have h2 := (mul_add_inj (by unfold mulSlotStride; omega) hsub heq).2
+  have h2 := (Nat.mul_add_inj_right (by unfold mulSlotStride; omega) hsub heq).2
   omega
 
 theorem slotR_ne_slotMaskU {c κ m₁ m₂ j t : ℕ} (hj : j < mulCheckReps κ)
@@ -251,7 +228,7 @@ theorem slotR_ne_slotMaskU {c κ m₁ m₂ j t : ℕ} (hj : j < mulCheckReps κ)
   have heq : m₁ * mulSlotStride κ + 0 =
       m₂ * mulSlotStride κ + (1 + (j * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t))) := by
     unfold slotMaskU slotR at h; omega
-  have h2 := (mul_add_inj (by unfold mulSlotStride; omega) hsub heq).2
+  have h2 := (Nat.mul_add_inj_right (by unfold mulSlotStride; omega) hsub heq).2
   omega
 
 theorem slotMaskR_ne_slotMaskU {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
@@ -264,10 +241,11 @@ theorem slotMaskR_ne_slotMaskU {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
   have heq : m₁ * mulSlotStride κ + (1 + (j₁ * (2 * mulOTLen κ) + t₁)) =
       m₂ * mulSlotStride κ + (1 + (j₂ * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t₂))) := by
     unfold slotMaskR slotMaskU slotR at h; omega
-  have hmid := (mul_add_inj (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq).2
+  have hmid :=
+    (Nat.mul_add_inj_right (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq).2
   have hmid' : j₁ * (2 * mulOTLen κ) + t₁ = j₂ * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t₂) := by
     omega
-  have hinner := (mul_add_inj hoff₁ hoff₂ hmid').2
+  have hinner := (Nat.mul_add_inj_right hoff₁ hoff₂ hmid').2
   omega
 
 theorem slotMaskR_inj {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
@@ -280,9 +258,10 @@ theorem slotMaskR_inj {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
   have heq : m₁ * mulSlotStride κ + (1 + (j₁ * (2 * mulOTLen κ) + t₁)) =
       m₂ * mulSlotStride κ + (1 + (j₂ * (2 * mulOTLen κ) + t₂)) := by
     unfold slotMaskR slotR at h; omega
-  have ⟨hm, hmid⟩ := mul_add_inj (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq
+  have ⟨hm, hmid⟩ :=
+    Nat.mul_add_inj_right (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq
   have hmid' : j₁ * (2 * mulOTLen κ) + t₁ = j₂ * (2 * mulOTLen κ) + t₂ := by omega
-  have ⟨hj, ht⟩ := mul_add_inj hoff₁ hoff₂ hmid'
+  have ⟨hj, ht⟩ := Nat.mul_add_inj_right hoff₁ hoff₂ hmid'
   exact ⟨hm, hj, ht⟩
 
 theorem slotMaskU_inj {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
@@ -295,10 +274,11 @@ theorem slotMaskU_inj {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
   have heq : m₁ * mulSlotStride κ + (1 + (j₁ * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t₁))) =
       m₂ * mulSlotStride κ + (1 + (j₂ * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t₂))) := by
     unfold slotMaskU slotR at h; omega
-  have ⟨hm, hmid⟩ := mul_add_inj (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq
+  have ⟨hm, hmid⟩ :=
+    Nat.mul_add_inj_right (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq
   have hmid' : j₁ * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t₁) =
       j₂ * (2 * mulOTLen κ) + (2 * mulCheckReps κ + t₂) := by omega
-  have ⟨hj, ht⟩ := mul_add_inj hoff₁ hoff₂ hmid'
+  have ⟨hj, ht⟩ := Nat.mul_add_inj_right hoff₁ hoff₂ hmid'
   exact ⟨hm, hj, by omega⟩
 
 theorem slotChoiceC_ne_slotRecvV {c κ m₁ m₂ j₁ j₂ t : ℕ}
@@ -310,9 +290,10 @@ theorem slotChoiceC_ne_slotRecvV {c κ m₁ m₂ j₁ j₂ t : ℕ}
   have heq : m₁ * mulSlotStride κ + (1 + (j₁ * (2 * mulOTLen κ) + 0)) =
       m₂ * mulSlotStride κ + (1 + (j₂ * (2 * mulOTLen κ) + (1 + t))) := by
     unfold slotChoiceC slotRecvV slotR at h; omega
-  have hmid := (mul_add_inj (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq).2
+  have hmid :=
+    (Nat.mul_add_inj_right (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq).2
   have hmid' : j₁ * (2 * mulOTLen κ) + 0 = j₂ * (2 * mulOTLen κ) + (1 + t) := by omega
-  have hinner := (mul_add_inj hoff₁ hoff₂ hmid').2
+  have hinner := (Nat.mul_add_inj_right hoff₁ hoff₂ hmid').2
   omega
 
 theorem slotChoiceC_inj {c κ m₁ m₂ j₁ j₂ : ℕ}
@@ -322,9 +303,10 @@ theorem slotChoiceC_inj {c κ m₁ m₂ j₁ j₂ : ℕ}
   have heq : m₁ * mulSlotStride κ + (1 + (j₁ * (2 * mulOTLen κ) + 0)) =
       m₂ * mulSlotStride κ + (1 + (j₂ * (2 * mulOTLen κ) + 0)) := by
     unfold slotChoiceC slotR at h; omega
-  have ⟨hm, hmid⟩ := mul_add_inj (stride_block_lt hj₁ hoff) (stride_block_lt hj₂ hoff) heq
+  have ⟨hm, hmid⟩ :=
+    Nat.mul_add_inj_right (stride_block_lt hj₁ hoff) (stride_block_lt hj₂ hoff) heq
   have hmid' : j₁ * (2 * mulOTLen κ) + 0 = j₂ * (2 * mulOTLen κ) + 0 := by omega
-  have ⟨hj, _⟩ := mul_add_inj hoff hoff hmid'
+  have ⟨hj, _⟩ := Nat.mul_add_inj_right hoff hoff hmid'
   exact ⟨hm, hj⟩
 
 theorem slotRecvV_inj {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
@@ -337,9 +319,10 @@ theorem slotRecvV_inj {c κ m₁ m₂ j₁ j₂ t₁ t₂ : ℕ}
   have heq : m₁ * mulSlotStride κ + (1 + (j₁ * (2 * mulOTLen κ) + (1 + t₁))) =
       m₂ * mulSlotStride κ + (1 + (j₂ * (2 * mulOTLen κ) + (1 + t₂))) := by
     unfold slotRecvV slotR at h; omega
-  have ⟨hm, hmid⟩ := mul_add_inj (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq
+  have ⟨hm, hmid⟩ :=
+    Nat.mul_add_inj_right (stride_block_lt hj₁ hoff₁) (stride_block_lt hj₂ hoff₂) heq
   have hmid' : j₁ * (2 * mulOTLen κ) + (1 + t₁) = j₂ * (2 * mulOTLen κ) + (1 + t₂) := by omega
-  have ⟨hj, ht⟩ := mul_add_inj hoff₁ hoff₂ hmid'
+  have ⟨hj, ht⟩ := Nat.mul_add_inj_right hoff₁ hoff₂ hmid'
   exact ⟨hm, hj, by omega⟩
 
 /-! ### Protocol linear-opening lists are never pure user-slot lists -/
@@ -518,9 +501,16 @@ theorem beaver_complete {a b R C U V : Bool} (hcorr : (U ^^ V) = (R && C)) :
 
 /-! ### Protocol network ports and isolated per-party states -/
 
-/-- Session ID for the string-OT subroutine: binds the multiplication specification `sp` to the
-multiplication index `mId` and repetition index `j`. -/
-abbrev MulOTSID : Type := MulSpec × ℕ × ℕ
+/-- Session ID for the string-OT subroutine: binds the multiplication specification `spec` to the
+multiplication index `mId` and repetition index `rep`. -/
+structure MulOTSID : Type where
+  /-- Multiplication slot specification shared by both parties. -/
+  spec : MulSpec
+  /-- Multiplication session index (`mId < cap`). -/
+  mId : ℕ
+  /-- Cut-and-choose / consistency-check repetition index (`rep < mulCheckReps κ`). -/
+  rep : ℕ
+  deriving DecidableEq, Repr
 
 /-- Outer network queries of `hComMulHybrid` (each activates strictly one party). -/
 inductive MulNetQ : Type
