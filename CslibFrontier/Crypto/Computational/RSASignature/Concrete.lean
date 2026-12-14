@@ -7,20 +7,26 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.RSASignature
 public import CslibFrontier.Crypto.Computational.RSASignatureAttacks
+public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security bounds and separations for RSA signatures
@@ -36,8 +42,9 @@ Not endpoint theorems from `[BonehShoup2023]`:
    Precomposing `H₁ : M₁ → ℕ` with `f : M₂ → M₁` forwards queries via `rsaSignatureMapForger f A`,
    splitting EUF-CMA success into base forgery against `H₁` plus an explicit `f`-collision event
    `rsaDigestMapCollisionGame` (`succProbability_rsaSignatureEufCmaGame_comp_le_add`), preserving
-   query budgets (`isQueryBounded_rsaSignatureMapForger`), and vanishing on collisions when `f` is
-   injective (`rsaDigestMapCollisionGame_of_injective`).
+   query budgets (`isQueryBounded_rsaSignatureMapForger`), certifying logged execution against a
+   strict-PPT signer for oracle-PPT word forgers (`isPPTOn_runLogWith_rsaSignatureMapForger`), and
+   vanishing on collisions when `f` is injective (`rsaDigestMapCollisionGame_of_injective`).
 2. **Random-target `0`-query `RSAOneWay` reduction (`rsaRandomTargetCmaGame`):**
    Against a challenger-sampled uniform challenge `m₀ : Fin desc.modulus` for
    `unhashedRSASignature`, any `0`-query adversary reduces with factor `1` to `rsaInversionGame`
@@ -70,9 +77,11 @@ Not endpoint theorems from `[BonehShoup2023]`:
 ## Main results
 
 * `Cslib.Crypto.isQueryBounded_rsaSignatureMapForger`,
+  `Cslib.Crypto.isPPTOn_runLogWith_rsaSignatureMapForger`,
   `Cslib.Crypto.rsaDigestMapCollisionGame_of_injective`,
-  `Cslib.Crypto.succProbability_rsaSignatureEufCmaGame_comp_le_add`: query-budget preservation and
-  concrete hash-then-sign EUF-CMA domain-map transfer.
+  `Cslib.Crypto.succProbability_rsaSignatureEufCmaGame_comp_le_add`: query-budget preservation,
+  logged strict-PPT certificate for oracle-PPT word forgers, and concrete hash-then-sign EUF-CMA
+  domain-map transfer.
 * `Cslib.Crypto.succProbability_rsaSignatureEufCmaGame_multiplicative_eq_one`: keyed `2`-query
   multiplicative break.
 * `Cslib.Crypto.succProbability_rsaRandomTargetCmaGame_le_of_isQueryBounded_zero`,
@@ -124,6 +133,107 @@ theorem isQueryBounded_rsaSignatureMapForger {M₁ M₂ : Type} (f : M₂ → M�
     (rsaSignatureMapForger f A pk).IsQueryBounded q :=
   (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (hA.simulate fun _ => ProbOracleComp.IsQueryBounded.query _)
+
+open Turing.MultiTapeTM in
+/-- Running `rsaSignatureMapForger f` on the typed adaptation `c.adapt (W (n g, ·))` of an
+oracle-PPT word forger `W` against a strict-PPT signing oracle `sign g` (for example
+`(rsaSignature desc H).sign desc`) is uniformly strict PPT whenever `c`'s decoder and reply
+encoder, `f`, `n`, and `pk` are computable in polynomial time. -/
+theorem isPPTOn_runLogWith_rsaSignatureMapForger
+    {M₁ M₂ γ : Type}
+    {encγ : γ ↪ List Bool} {enc₁ : M₁ ↪ List Bool} {enc₂ : M₂ ↪ List Bool}
+    (c : OracleCodec Unit M₂ (fun _ => ℕ))
+    (hdecode : ComputableInPolyTime c.decodeQuery
+      (encProd encUnit encBits) (encSilentOption enc₂))
+    (hencodeReply : ComputableInPolyTime (fun p : M₂ × ℕ => c.encodeReply p.1 p.2)
+      (encProd enc₂ encNat) encBits)
+    {W : ℕ × RSAPublicKey → FunctionOracleComp Unit (M₂ × ℕ)}
+    (hW : IsOraclePPTOn (encProd encUnary encRSAPublicKey) (encProd enc₂ encNat) W)
+    {f : M₂ → M₁} (hf : ComputableInPolyTime f enc₂ enc₁)
+    {n : γ → ℕ} (hn : ComputableInPolyTime n encγ encUnary)
+    {pk : γ → RSAPublicKey} (hpk : ComputableInPolyTime pk encγ encRSAPublicKey)
+    {sign : γ → M₁ → ProbComp ℕ}
+    (hsign : IsPPTOn (encProd encγ enc₁) encNat fun p => sign p.1 p.2) :
+    IsPPTOn encγ (encProd (encProd enc₁ encNat) (encList (encProd enc₁ encNat)))
+      fun g =>
+        (rsaSignatureMapForger f (fun pk' => c.adapt (W (n g, pk'))) (pk g)).runLogWith
+          (Signer.ofSign sign g) := by
+  let handler : γ × (Unit × List Bool) × List (M₁ × ℕ) →
+      ProbComp (List Bool × List (M₁ × ℕ)) := fun x =>
+    (c.decodeQuery x.2.1).elim (return ([], x.2.2)) fun m => do
+      let sig ← sign x.1 (f m)
+      return (c.encodeReply m sig, (f m, sig) :: x.2.2)
+  have hhandler : IsPPTOn (encHandlerCall encγ encUnit (encList (encProd enc₁ encNat)))
+      (encProd encBits (encList (encProd enc₁ encNat))) handler := by realize_ppt
+  obtain ⟨cd, dd, hdecLen⟩ := hdecode.isPPTOn.length_le
+  obtain ⟨cf, df, hfLen⟩ := hf.isPPTOn.length_le
+  obtain ⟨cs, ds, hsigLen⟩ := hsign.length_le
+  let qBound (w : List Bool) := cd * (2 * (encUnit ()).length + 1 + w.length + 1) ^ dd
+  let fBound (w : List Bool) := cf * (qBound w + 1) ^ df
+  let entryBound (g : γ) (w : List Bool) :=
+    2 * fBound w + 1 + cs * (2 * (encγ g).length + 1 + fBound w + 1) ^ ds
+  have hrun : IsPPTOn encγ (encProd (encProd enc₂ encNat) (encList (encProd enc₁ encNat)))
+      fun g => (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          fun req revLog => handler (g, req, revLog)) (W (n g, pk g))).run [] := by
+    refine hW.run_interpret_preprocess_of_cons_le (hn.prod hpk) hhandler (by realize_ppt)
+      (entryBound := entryBound) (by growth_poly) fun g req revLog result hresult => ?_
+    dsimp only [handler] at hresult
+    cases hm : c.decodeQuery req with
+    | none => simp only [hm, Option.elim_none] at hresult; supp_cases hresult; exact Or.inl rfl
+    | some m =>
+      simp only [hm, Option.elim_some] at hresult
+      supp_cases hresult with ⟨sig, hsig, rfl⟩
+      have hdm : (enc₂ m).length ≤ qBound req.2 := by
+        have hlen := hdecLen req (c.decodeQuery req) (by simp)
+        rcases req with ⟨⟨⟩, w⟩
+        rw [hm, encSilentOption_some] at hlen
+        exact Nat.le_trans (Nat.le_succ _) (hlen.trans (Nat.mul_le_mul_left cd
+          (Nat.pow_le_pow_left (by rw [length_encProd, encBits_apply]) dd)))
+      have hfm : (enc₁ (f m)).length ≤ fBound req.2 := (hfLen m (f m) (by simp)).trans
+        (Nat.mul_le_mul_left cf (Nat.pow_le_pow_left (Nat.succ_le_succ hdm) df))
+      have hsigL : (encNat sig).length ≤
+          cs * (2 * (encγ g).length + 1 + fBound req.2 + 1) ^ ds :=
+        (hsigLen (g, f m) sig hsig).trans (Nat.mul_le_mul_left cs
+          (Nat.pow_le_pow_left (Nat.succ_le_succ (by enc_len [hfm])) ds))
+      refine Or.inr ⟨(f m, sig), rfl, ?_⟩
+      dsimp only [entryBound]
+      enc_len [hfm, hsigL]
+  refine (hrun.map_with (f := fun _ p => ((f p.1.1, p.1.2), p.2.reverse))
+    (by realize_ppt)).congr fun g => ?_
+  have hsigner : Signer.ofSign sign g = fun _ m => some (sign g m) :=
+    funext fun _ => funext fun _ => Signer.ofSign_apply _ _ _ _
+  rw [rsaSignatureMapForger, ProbOracleComp.runLogWith_map, ProbComp.eval_map, hsigner,
+    ProbOracleComp.runLogWith_some, ProbOracleComp.runLog_simulate_query,
+    ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp]
+  have hmap : ((ProbComp.eval ((c.adapt (W (n g, pk g))).runLog fun q => sign g (f q))).map
+        fun (p : (M₂ × ℕ) × List (M₂ × ℕ)) => (p.1, (p.2.map (Prod.map f id)).reverse)) =
+      ProbComp.eval ((OracleComp.interpret (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbComp.unifFin k)) fun req revLog => handler (g, req, revLog))
+          (W (n g, pk g))).run []) := by
+    rw [ProbOracleComp.runLog, ProbOracleComp.runState, ProbOracleComp.eval_run_interpret,
+      ProbOracleComp.eval_run_interpret, OracleCodec.interpret_adapt]
+    refine ProbOracleComp.run_interpret_map_state
+      (oracle := c.functionOracle fun q seen =>
+        ProbComp.eval ((fun reply => (reply, seen ++ [(q, reply)])) <$> sign g (f q)))
+      (oracle' := fun req s => ProbComp.eval (handler (g, req, s)))
+      (fun log => (log.map (Prod.map f id)).reverse) (fun req log => ?_) (W (n g, pk g)) []
+    dsimp only [OracleCodec.functionOracle, handler]
+    cases hd : c.decodeQuery req with
+    | none =>
+      simp only [Option.elim_none, ProbComp.eval_pure]
+      change PMF.map _ (PMF.pure ([], log)) = _; rw [PMF.pure_map]
+    | some m =>
+      simp only [Option.elim_some, ProbComp.eval_bind, ProbComp.eval_pure]
+      dsimp only [Functor.map, StateT.map]
+      rw [PMF.monad_bind_eq_bind, PMF.map_bind]
+      change ((ProbComp.eval ((fun reply => (reply, log ++ [(m, reply)])) <$>
+          sign g (f m))).bind _) = _
+      rw [ProbComp.eval_map, PMF.bind_map]
+      exact congrArg _ (funext fun sig => by
+        simp [PMF.monad_pure_eq_pure, PMF.pure_map, List.map_append, List.reverse_append])
+  rw [← hmap, PMF.map_comp]
+  exact congrArg (fun k => PMF.map k _) (funext fun p => by simp [Prod.map])
 
 /-- Explicit distinct-message `f`-collision event extracted from an adaptive EUF-CMA run of `A`
 against `rsaSignature desc (H ∘ f)`: `A` outputs a fresh message `m* ∉ queried` whose mapped

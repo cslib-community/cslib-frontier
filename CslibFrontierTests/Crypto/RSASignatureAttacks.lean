@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.RSASignature.Concrete
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -300,5 +301,64 @@ example :
       (by rw [succProbability_rsaRandomTargetCmaGame_uniformUnit_eq, h56]; norm_num),
     (succProbability_rsaRandomTargetCmaGame_uniformUnit_eq rsa33 0).trans h3233,
     (succProbability_rsaRandomTargetCmaGame_uniformUnit_eq rsa6 0).trans h56⟩
+
+private def bitListNatCodec : OracleCodec Unit (List Bool) (fun _ => ℕ) where
+  encodeQuery w := ((), w)
+  decodeQuery req := some req.2
+  decodeQuery_eq_some_iff := by
+    rintro ⟨⟨⟩, w⟩ q
+    simp [eq_comm]
+  encodeReply _ := encNat
+
+private def wordRsaMapTestForger :
+    ℕ × RSAPublicKey → FunctionOracleComp Unit (List Bool × ℕ) :=
+  fun ⟨n, pk⟩ => do
+    let reply ← List.take 8 <$> ProbOracleComp.query ((), List.replicate n true)
+    return (decide (pk.N % 2 = 1) :: List.replicate n true, reply.length)
+
+example :
+    (∀ pk, (rsaSignatureMapForger List.length
+      (fun pk' => bitListNatCodec.adapt (wordRsaMapTestForger (2, pk'))) pk).IsQueryBounded 1) ∧
+    IsPPTOn (encProd encUnary encRSAPublicKey)
+      (encProd (encProd encNat encNat) (encList (encProd encNat encNat)))
+      fun g : ℕ × RSAPublicKey =>
+        (rsaSignatureMapForger List.length
+          (fun pk' => bitListNatCodec.adapt (wordRsaMapTestForger (g.1, pk'))) g.2).runLogWith
+          (Signer.ofSign (fun (_ : ℕ × RSAPublicKey) m =>
+            (rsaSignature rsa33 hashId).sign rsa33 m) g) := by
+  have hdecode : ComputableInPolyTime bitListNatCodec.decodeQuery
+      (encProd encUnit encBits) (encSilentOption encBits) := by
+    change ComputableInPolyTime (fun req : Unit × List Bool => some req.2)
+      (encProd encUnit encBits) (encSilentOption encBits)
+    realize_ppt
+  have hencReply :
+      ComputableInPolyTime (fun p : List Bool × ℕ => bitListNatCodec.encodeReply p.1 p.2)
+        (encProd encBits encNat) encBits := by
+    change ComputableInPolyTime (fun p : List Bool × ℕ => encNat p.2)
+      (encProd encBits encNat) encBits
+    realize_ppt
+  have hW : IsOraclePPTOn (encProd encUnary encRSAPublicKey) (encProd encBits encNat)
+      wordRsaMapTestForger := by
+    unfold wordRsaMapTestForger
+    realize_ppt
+  have hf : ComputableInPolyTime (List.length : List Bool → ℕ) encBits encNat := by
+    realize_ppt
+  have hsign : IsPPTOn (encProd (encProd encUnary encRSAPublicKey) encNat) encNat
+      fun p : (ℕ × RSAPublicKey) × ℕ => (rsaSignature rsa33 hashId).sign rsa33 p.2 := by
+    change IsPPTOn (encProd (encProd encUnary encRSAPublicKey) encNat) encNat
+      fun p : (ℕ × RSAPublicKey) × ℕ => pure (rsaInvert 33 7 (hashId p.2))
+    have hinv :
+        ComputableInPolyTime (fun p : (ℕ × RSAPublicKey) × ℕ => rsaInvert 33 7 (hashId p.2))
+          (encProd (encProd encUnary encRSAPublicKey) encNat) encNat :=
+      computableInPolyTime_rsaInvert (by realize_ppt) (by realize_ppt)
+        (by unfold hashId; realize_ppt) fun _ => by decide
+    exact hinv.isPPTOn
+  refine ⟨fun pk => isQueryBounded_rsaSignatureMapForger List.length _ pk
+      (bitListNatCodec.isQueryBounded_adapt
+        (OracleComp.IsCostBounded.bind
+          ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+          fun _ => .pure _ 0)), ?_⟩
+  exact isPPTOn_runLogWith_rsaSignatureMapForger bitListNatCodec hdecode hencReply hW hf
+    (by realize_ppt) (by realize_ppt) hsign
 
 end CslibFrontierTests.Crypto.RSASignatureAttacks
