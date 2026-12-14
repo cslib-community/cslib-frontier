@@ -980,6 +980,7 @@ theorem dcl_buildInput_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bo
     (st0 := st0 + 1 + S0 + S1 + S2 + S3 + S4) enc call ts
   have hchain := (((((hinit.trans d0 rfl).trans d1 rfl).trans d2 rfl).trans d3 rfl).trans
     d4 rfl).trans hfin rfl
+  have henc_len : enc.length = (encTC0DCLQuery q).length := rfl
   refine ⟨1 + S0 + S1 + S2 + S3 + S4 + (1 + (enc.length + 1)), ?_, ?_⟩
   · omega
   · simpa only [Nat.add_assoc] using hchain

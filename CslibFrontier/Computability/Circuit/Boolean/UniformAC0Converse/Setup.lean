@@ -78,7 +78,9 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
         rw [← Nat.add_assoc]
         simpa only [Nat.zero_testBit] using tapeBits_update_bit (i := base + k) (v := 0)
       cases isConst
-      · have hk1 : k + 1 < Kw := by omega
+      · dsimp only [K, base, pSc0, tsOf] at hk hupd ⊢
+        simp only [Bool.false_eq_true, ↓reduceIte] at hk hupd ⊢
+        have hk1 : k + 1 < Kw := by omega
         have hk0 : k < Kw := by omega
         have hiL : i < L := hi rfl
         rw [next_toCfg_of_action M w b _ _ (st0 + k)
@@ -86,50 +88,54 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
           (Or.inl rfl) (by
             simp only [M, ac0Machine, initWNZeroSt, Bool.false_eq_true, ↓reduceIte, hk0,
               ↓reduceDIte, initWNAct, mkWork_tSc, tapeBits_at hiL, hk1])]
-        simp only [tsOf, TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero,
-          add_zero, base, pSc0, Bool.false_eq_true, ↓reduceIte, hupd, initWNZeroSt, hk1,
-          ↓reduceDIte, Nat.cast_add, Nat.cast_one, add_assoc]
-      · have hk1 : k + 1 < Cw := by omega
+        simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero,
+          add_zero, hupd, initWNZeroSt, Bool.false_eq_true, ↓reduceIte, hk1, ↓reduceDIte,
+          Nat.cast_add, Nat.cast_one, add_assoc]
+      · dsimp only [K, base, pSc0, tsOf] at hk hupd ⊢
+        simp only [↓reduceIte] at hk hupd ⊢
+        have hk1 : k + 1 < Cw := by omega
         have hk0 : k < Cw := by omega
         rw [next_toCfg_of_action M w b _ _ (st0 + k)
           { next := .inr (.inl (.const ⟨k + 1, hk1⟩)), wW := some (some false), dW := 1 }
           (Or.inl rfl) (by
             simp only [M, ac0Machine, initWNZeroSt, ↓reduceIte, hk0, ↓reduceDIte, initWNAct,
               hk1])]
-        simp only [tsOf, TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero,
-          add_zero, base, pSc0, ↓reduceIte, hupd, initWNZeroSt, hk1, ↓reduceDIte, Nat.cast_add,
-          Nat.cast_one, add_assoc])
+        simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero,
+          add_zero, hupd, initWNZeroSt, ↓reduceIte, hk1, ↓reduceDIte, Nat.cast_add, Nat.cast_one,
+          add_assoc])
     (fun b => by
       have hupd : Function.update (tapeBits (base + (K - 1)) 0) (base + (K - 1) : ℕ) (some false) =
           tapeBits (base + K) 0 := by
         rw [show base + K = base + (K - 1) + 1 by omega]
         simpa only [Nat.zero_testBit] using tapeBits_update_bit (i := base + (K - 1)) (v := 0)
       cases isConst
-      · have hlt : ¬ ((K - 1) + 1 < Kw) := by omega
-        have hk0 : K - 1 < Kw := by omega
+      · dsimp only [K, base, pSc0, pScEnd, qEnd, tsOf] at hupd hK ⊢
+        simp only [Bool.false_eq_true, ↓reduceIte] at hupd hK ⊢
+        have hlt : ¬ ((Kw - 1) + 1 < Kw) := by omega
+        have hk0 : Kw - 1 < Kw := by omega
         have hiL : i < L := hi rfl
-        rw [next_toCfg_of_action M w b _ _ (st0 + (K - 1))
+        rw [next_toCfg_of_action M w b _ _ (st0 + (Kw - 1))
           { next := .inr (.inl (.mul ⟨0, Kwpos⟩)), wW := some (some false), dW := 1, dSc := 1 }
           (Or.inl rfl) (by
             simp only [M, ac0Machine, initWNZeroSt, Bool.false_eq_true, ↓reduceIte, hk0,
               ↓reduceDIte, initWNAct, mkWork_tSc, tapeBits_at hiL, hlt])]
-        simp only [tsOf, TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero,
-          add_zero, hupd, pSc0, pScEnd, qEnd, Bool.false_eq_true, ↓reduceIte]
+        simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, hupd]
         congr 1
-        · apply TapeState.ext <;> omega
+        · apply TapeState.ext <;> first | rfl | omega
         · omega
-      · have hlt : ¬ ((K - 1) + 1 < Cw) := by omega
-        have hk0 : K - 1 < Cw := by omega
-        rw [next_toCfg_of_action M w b _ _ (st0 + (K - 1))
+      · dsimp only [K, base, pSc0, pScEnd, qEnd, tsOf] at hupd hK ⊢
+        simp only [↓reduceIte] at hupd hK ⊢
+        have hlt : ¬ ((Cw - 1) + 1 < Cw) := by omega
+        have hk0 : Cw - 1 < Cw := by omega
+        rw [next_toCfg_of_action M w b _ _ (st0 + (Cw - 1))
           { next := .inr (.inl .rewSc0), wW := some (some false), dW := 1 }
           (Or.inl rfl) (by
             simp only [M, ac0Machine, initWNZeroSt, ↓reduceIte, hk0, ↓reduceDIte, initWNAct, hlt])]
-        simp only [tsOf, TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero,
-          add_zero, hupd, pSc0, pScEnd, qEnd, ↓reduceIte]
+        simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, hupd]
         congr 1
-        · apply TapeState.ext <;> omega
+        · apply TapeState.ext <;> first | rfl | omega
         · omega)
-  simpa only [Nat.sub_add_cancel hK, Nat.add_zero] using hrun
+  simpa only [tsOf, Nat.sub_add_cancel hK, Nat.add_zero] using hrun
 
 private theorem initWN_rewNW_end {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
     (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
@@ -319,7 +325,7 @@ private theorem initWN_copy_pad {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
         (Or.inl rfl) (by
           simp only [M, ac0Machine, initWNAct, mkWork_tSc,
             tapeBits_none (by omega : ¬ (0 ≤ (L : ℤ) ∧ (L : ℤ) < L))])]
-      simp only [TapeState.applyAct, updTape, SignType.coe_zero, add_zero])
+      simp only [TapeState.applyAct, updTape, SignType.coe_zero, add_zero, Nat.add_assoc])
   rw [tapeBits_zero, Nat.cast_zero] at hcopy
   have hW_eq : L + (W - L) = W := by omega
   have hpad := detRun_fwd_up false M w (.inr (.inl .padN)) (.inr (.inl .eraseSc0))
@@ -336,8 +342,9 @@ private theorem initWN_copy_pad {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
       rw [next_toCfg_of_action M w b _ (.inr (.inl .padN)) (st0 + (L + 1) + j)
         { next := .inr (.inl .padN), wN := some (some false), dN := 1, dW := 1 } (Or.inl rfl)
         (by simp only [M, ac0Machine, initWNAct, mkWork_tW, tapeBits_at (by omega : L + j < W)])]
-      simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero,
-        ← hbit, tapeBits_update_bit, Nat.cast_add, Nat.cast_one, add_assoc])
+      simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, ← hbit,
+        tapeBits_update_bit, Nat.add_assoc]
+      simp only [Nat.cast_add, Nat.cast_one, add_assoc])
     (fun b => by
       rw [next_toCfg_of_action M w b _ (.inr (.inl .padN)) (st0 + (L + 1) + (W - L))
         { next := .inr (.inl .eraseSc0), dN := -1, dW := -1, dSc := -1 } (Or.inl rfl) (by
@@ -570,11 +577,13 @@ private theorem eval_cmp_rew {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM 
           · have hlt : ¬ u < n := by
               rw [← foldCmp_lt_iff hu hn, hcmp]
               decide
-            simp only [nextQ, hlt, Bool.false_eq_true, ↓reduceIte]
+            simp only [nextQ, hlt, reduceCtorEq, ↓reduceIte]
+            split_ifs <;> rfl
           · have hlt : ¬ u < n := by
               rw [← foldCmp_lt_iff hu hn, hcmp]
               decide
-            simp only [nextQ, hlt, Bool.false_eq_true, ↓reduceIte])]
+            simp only [nextQ, hlt, reduceCtorEq, ↓reduceIte]
+            split_ifs <;> rfl)]
       simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, hts1,
         Nat.add_assoc])
 
@@ -874,12 +883,10 @@ private theorem eval_guessReg_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
     rw [next_toCfg_of_action M w b _ (.inr (.inr (.inl qFwd))) (st0 + bs.length)
       (regActDir (.inr (.inr (.inl qRew))) isJ (-1)) (alt_or_of_eq hkFwd)
       (by
-        have hpW' : ({ setReg ts isJ (tapeBits bs.length (lsbValue bs)) (bs.length : ℤ) with
-            pW := (bs.length : ℤ) } : TapeState kTM).pW = (W : ℤ) := hbs ▸ rfl
-        have htW' : ({ setReg ts isJ (tapeBits bs.length (lsbValue bs)) (bs.length : ℤ) with
-            pW := (bs.length : ℤ) } : TapeState kTM).tW = tapeBits W 0 := by
+        have htW' : (setReg ts isJ (tapeBits bs.length (lsbValue bs)) (bs.length : ℤ)).tW =
+            tapeBits W 0 := by
           cases isJ <;> exact htW
-        simp only [M, ac0Machine, mkWork_tW, htW', hpW',
+        simp only [M, ac0Machine, mkWork_tW, htW', hbs,
           tapeBits_none (by omega : ¬ (0 ≤ (W : ℤ) ∧ (W : ℤ) < W)), hactFwd])]
     rw [setReg_apply_dir]
     simp only [regActDir_next, hbs, SignType.coe_neg_one, sub_eq_add_neg]
@@ -890,8 +897,7 @@ private theorem eval_guessReg_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
       rw [next_toCfg_of_action M w b _ (.inr (.inr (.inl qRew))) _
         (regActDir (.inr (.inr (.inl qRew))) isJ (-1)) (alt_or_of_eq hkRew)
         (by
-          have htW' : ({ setReg ts isJ (tapeBits W (lsbValue bs)) (k : ℤ) with
-              pW := (k : ℤ) } : TapeState kTM).tW = tapeBits W 0 := by
+          have htW' : (setReg ts isJ (tapeBits W (lsbValue bs)) (k : ℤ)).tW = tapeBits W 0 := by
             cases isJ <;> exact htW
           simp only [M, ac0Machine, mkWork_tW, htW', tapeBits_at hk, hactRew])]
       rw [setReg_apply_dir]
@@ -902,8 +908,7 @@ private theorem eval_guessReg_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
       rw [next_toCfg_of_action M w b _ (.inr (.inr (.inl qRew))) _
         (regActDir qEnd isJ 1) (alt_or_of_eq hkRew)
         (by
-          have htW' : ({ setReg ts isJ (tapeBits W (lsbValue bs)) (-1) with
-              pW := -1 } : TapeState kTM).tW = tapeBits W 0 := by
+          have htW' : (setReg ts isJ (tapeBits W (lsbValue bs)) (-1)).tW = tapeBits W 0 := by
             cases isJ <;> exact htW
           simp only [M, ac0Machine, mkWork_tW, htW',
             tapeBits_none (by omega : ¬ (0 ≤ (-1 : ℤ) ∧ (-1 : ℤ) < W)), hactRew])]
@@ -961,8 +966,8 @@ private theorem eval_guessReg_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
       rw [next_toCfg_of_action M w b _ (.inr (.inr (.inl qFwd))) (st0 + bs.length)
         (regActFwd (.inr (.inr (.inl qFwd))) isJ b) (alt_or_of_eq hkFwd)
         (by
-          have htW' : ({ setReg ts isJ (tapeBits bs.length (lsbValue bs)) (bs.length : ℤ) with
-              pW := (bs.length : ℤ) } : TapeState kTM).tW = tapeBits W 0 := by
+          have htW' : (setReg ts isJ (tapeBits bs.length (lsbValue bs)) (bs.length : ℤ)).tW =
+              tapeBits W 0 := by
             cases isJ <;> exact htW
           simp only [M, ac0Machine, mkWork_tW, htW', tapeBits_at hlen, hactFwd])]
       rw [setReg_apply_fwd]
@@ -1149,10 +1154,16 @@ private theorem eval_eraseGJ_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
     else { next := .inr (.inr (.inl q)), dW := dir, dG := dir }
   have hkFwd : M.kind (.inr (.inr (.inl qFwd))) = .existential ∨
       M.kind (.inr (.inr (.inl qFwd))) = .universal :=
-    alt_or_of_eq (by cases isJ <;> rfl)
+    alt_or_of_eq (isUniv := false) (by
+      cases isJ
+      · simp only [M, ac0Machine, ac0Kind, qFwd, Bool.false_eq_true, ↓reduceIte]
+      · simp only [M, ac0Machine, ac0Kind, qFwd, ↓reduceIte])
   have hkRew : M.kind (.inr (.inr (.inl qRew))) = .existential ∨
       M.kind (.inr (.inr (.inl qRew))) = .universal :=
-    alt_or_of_eq (by cases isJ <;> rfl)
+    alt_or_of_eq (isUniv := false) (by
+      cases isJ
+      · simp only [M, ac0Machine, ac0Kind, qRew, Bool.false_eq_true, ↓reduceIte]
+      · simp only [M, ac0Machine, ac0Kind, qRew, ↓reduceIte])
   have hfwd := detRun_fwd_up false M w (.inr (.inr (.inl qFwd))) (.inr (.inr (.inl qRew)))
     (fun k => { setGJ ts isJ (clearPrefix t0 k) (k : ℤ) with pW := (k : ℤ) })
     (fun _ => .inr (.inr (.inl qFwd)))
