@@ -164,28 +164,6 @@ example :
   simp only [isMsgVector, natListDecoder.decode_enc]
   decide
 
-/-- `decodeMsgVector` recovers `![3, 6]` from its `encodeMsgVector` word and returns `none` on
-out-of-range words. -/
-example :
-    (decodeMsgVector 7 2 (encodeMsgVector (q := 7) ![3, 6])).map (fun m => ![m 0, m 1]) =
-      some ![3, 6] ∧
-    decodeMsgVector 7 2 (encList encNat [3, 7]) = none := by
-  refine ⟨?_, ?_⟩
-  · rw [decodeMsgVector_encode]
-    rfl
-  · have his : isMsgVector 7 2 (encList encNat [3, 7]) = false := by
-      simp only [isMsgVector, natListDecoder.decode_enc]
-      decide
-    rw [isMsgVector_eq_isSome_decodeMsgVector, Option.isSome_eq_false_iff] at his
-    exact Option.isNone_iff_eq_none.mp his
-
-/-- The EUF-CMA forger input `encProd P.G₀.encDesc encBits (d, pkWord)` is canonically decoded by
-`bitsPairDecoder` into `(P.G₀.encDesc d, pkWord)`. -/
-example (P : PairingGroupFamily) (d : P.G₀.Desc) (pkWord : List Bool) :
-    bitsPairDecoder.decode (encProd P.G₀.encDesc encBits (d, pkWord)) =
-      some (P.G₀.encDesc d, pkWord) :=
-  bitsPairDecoder.decode_enc (P.G₀.encDesc d, pkWord)
-
 /-! ### Nonvacuity of `PSAssumptionHard` -/
 
 /-- `PSAssumptionHard` fails for every fixed pairing group description `d`: the zero-query
