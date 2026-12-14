@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.PageSlice
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.IntrusiveDListPool
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.RouterGeom
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.BitSlice
@@ -20,7 +21,7 @@ import CslibFrontier.Tactic.Realize
 This module defines the compact 7-word `VBAQuotaCtx` configuration (`word_enc_structure
 vbaQuotaCtxWords`), the `O(q)` width-free `IntrusiveDListPool.PoolInv` free-list walker
 (`vbaHasQuotaGenProg`), its frontier-bounded `RealizesBounded .exact` realization certificate
-(`realizesBounded_vbaHasQuotaGen`), and its exact `Memory.FramedTriple` cost and return-value
+(`realizesBounded_vbaHasQuotaGen`), and its `Memory.FramedTriple` cost-bound and return-value
 specification (`vbaHasQuotaGenProg_framedTriple`) over `BitPackedArray.pageSliceAddrProg` and
 `BitPackedArray.readBitSliceGenProg` ([BenderFarachColtonKuszmaulKuszmaulLiu2022],
 `arXiv:2111.00602v2`, Sections 5.1–5.2).
@@ -40,7 +41,7 @@ specification (`vbaHasQuotaGenProg_framedTriple`) over `BitPackedArray.pageSlice
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.realizesBounded_vbaHasQuotaGen`: frontier-bounded
   `RealizesBounded .exact` (`¬ReadsWidth`) certificate for `vbaHasQuotaGenProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.vbaHasQuotaGenProg_framedTriple`: exact `O(q)`
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.vbaHasQuotaGenProg_framedTriple`: `O(q)`
   `Memory.FramedTriple` (`cost ≤ 3 * q + 4`, empty frame `∅`) specification under `PoolInv`.
 
 ## References
@@ -78,7 +79,7 @@ structure VBAQuotaCtx where
   b : ℕ
   /-- Word offset `offMeta` of `SlotMeta` relative to `base`. -/
   offMeta : ℕ
-  /-- Instance index `instIdx < 4`. -/
+  /-- Instance index `instIdx < 3`. -/
   instIdx : ℕ
   /-- Page capacity `maxPages` allocated to this instance. -/
   maxPages : ℕ
@@ -99,8 +100,8 @@ word_enc_structure vbaQuotaCtxWords : VBAQuotaCtx where
   qc.w = w ∧
     3 * qc.ell < w ∧
     64 * qc.b ≤ w ∧
-    qc.instIdx < 4 ∧
-    4 * qc.maxPages < 2 ^ w ∧
+    qc.instIdx < 3 ∧
+    3 * qc.maxPages ≤ 2 ^ w ∧
     Fits w (qc.base + 32) ∧
     Fits w (qc.base + qc.offMeta +
       (((qc.instIdx + 1) * qc.maxPages) * vbaPageBits qc.ell) / w + 2)
@@ -156,8 +157,7 @@ private theorem one_le_memoryCost_vbaWalkStep (d : VBAQuotaCtx × (ℕ × ℕ)) 
 private theorem six_le_of_fits_thirtyTwo {w base : ℕ} (h : Fits w (base + 32)) : 6 ≤ w := by
   by_contra hlt
   have hpow : 2 ^ w ≤ 2 ^ 5 := Nat.pow_le_pow_right two_pos (by omega)
-  unfold Fits at h
-  omega
+  wram_omega
 
 private theorem pageSliceWordOff_vbaWalk_le {w : ℕ} {qc : VBAQuotaCtx} {gOff : ℕ}
     (hpre : VBAQuotaEnv w qc) (hg : gOff < qc.maxPages) :
@@ -183,8 +183,7 @@ private theorem pageSliceCoordPre_vbaWalk {w : ℕ} {qc : VBAQuotaCtx} {gOff : �
   have hw2 : 2 ≤ w := by omega
   rw [show (1 <<< (3 * qc.ell)) = vbaPageBits qc.ell from Nat.one_shiftLeft _]
   refine ⟨hEq.symm, hw2, ?_⟩
-  unfold Fits at hfitM ⊢
-  omega
+  wram_omega
 
 private theorem readBitSlicePre_vbaWalk {w : ℕ} {qc : VBAQuotaCtx} {gOff : ℕ}
     {s : Memory.State} (hpre : VBAQuotaPre w qc s) (hg : gOff < qc.maxPages) :
@@ -209,11 +208,6 @@ private theorem readBitSlicePre_vbaWalk {w : ℕ} {qc : VBAQuotaCtx} {gOff : ℕ
     exact Nat.mod_lt _ hw
   exact ⟨hw, rfl, h64b, hbo, by omega⟩
 
-private theorem fst_snd_runClient_pageSliceAddrProg
-    (d : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
-    ((Memory.spec 0).runClient s (pageSliceAddrProg d)).2.1 = s :=
-  clientState_pageSliceAddrProg d s
-
 private theorem realizesBounded_readVbaPageNext :
     RealizesBounded .exact readVbaPageNextProg
       (appendWords vbaQuotaCtxWords wordWords) wordWords
@@ -226,25 +220,23 @@ private theorem realizesBounded_readVbaPageNext :
     obtain ⟨hpre, hg⟩ := h
     have hpre' := hpre
     obtain ⟨henv, haH, haM⟩ := hpre
-    obtain ⟨hEq, h3ell, h64b, hiI, h4mP, hfitH, hfitM⟩ := henv
+    obtain ⟨hEq, h3ell, h64b, hiI, h3mP, hfitH, hfitM⟩ := henv
     subst hEq
     have hw6 := six_le_of_fits_thirtyTwo hfitH
     have hw_pow := @Nat.lt_two_pow_self qc.w
-    unfold Fits at hfitH hfitM
     have h1_3ell : (1 <<< (3 * qc.ell)) = vbaPageBits qc.ell := Nat.one_shiftLeft _
     have hpg_pow : vbaPageBits qc.ell < 2 ^ qc.w := by
       unfold vbaPageBits
       exact Nat.pow_lt_pow_right Nat.one_lt_two h3ell
-    have hi3 : qc.instIdx * qc.maxPages ≤ 3 * qc.maxPages :=
+    have hi2 : qc.instIdx * qc.maxPages ≤ 2 * qc.maxPages :=
       Nat.mul_le_mul_right _ (by omega)
-    have hzM := Nat.zero_le (((qc.instIdx + 1) * qc.maxPages * vbaPageBits qc.ell) / qc.w)
-    try simp only [StateTransitionSpec.clientState, fst_snd_runClient_pageSliceAddrProg] at *
-    try unfold Fits)
+    have hzM := Nat.zero_le (((qc.instIdx + 1) * qc.maxPages * vbaPageBits qc.ell) / qc.w))
   all_goals first
     | exact pageSliceCoordPre_vbaWalk hpre' hg
     | exact readBitSlicePre_vbaWalk hpre' hg
     | exact h1_3ell ▸ hpg_pow
     | omega
+    | wram_omega
 
 private theorem realizesBounded_vbaWalkStepGen :
     RealizesBounded .exact vbaWalkStepGenProg
@@ -258,15 +250,14 @@ private theorem realizesBounded_vbaWalkStepGen :
     dsimp only at *
     have hpre' := h
     obtain ⟨henv, _, _⟩ := h
-    obtain ⟨hEq, _, _, _, h4mP, hfitH, hfitM⟩ := henv
+    obtain ⟨hEq, _, _, _, h3mP, hfitH, hfitM⟩ := henv
     subst hEq
     have hw6 := six_le_of_fits_thirtyTwo hfitH
-    have hw_pow := @Nat.lt_two_pow_self qc.w
-    unfold Fits at hfitH hfitM
-    try unfold Fits)
+    have hw_pow := @Nat.lt_two_pow_self qc.w)
   all_goals first
     | exact hpre'
     | omega
+    | wram_omega
 
 private def vbaWalkIterGenProg :
     (VBAQuotaCtx × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
@@ -363,25 +354,14 @@ theorem realizesBounded_vbaHasQuotaGen :
     dsimp only at *
     have hpre := h
     obtain ⟨henv, haH, haM⟩ := h
-    obtain ⟨hEq, h3ell, h64b, hiI, h4mP, hfitH, hfitM⟩ := henv
+    obtain ⟨hEq, h3ell, h64b, hiI, h3mP, hfitH, hfitM⟩ := henv
     subst hEq
     have hw6 := six_le_of_fits_thirtyTwo hfitH
-    unfold Fits at hfitH hfitM
-    have hw_pow := @Nat.lt_two_pow_self qc.w
-    try unfold Fits)
+    have hw_pow := @Nat.lt_two_pow_self qc.w)
   all_goals first
     | exact iterationSafe_vbaWalk hpre _ _
     | omega
-
-private theorem framedTriple_pageSliceAddr {w base pageBits pageIdx bitInPage width wVal : ℕ}
-    {s : Memory.State} :
-    Memory.FramedTriple w s
-      (pageSliceAddrProg ((base, (pageBits, pageIdx)), (bitInPage, (width, wVal)))) 0 ∅
-      fun res s' => s' = s ∧ res = ⟨base, pageSliceWordOff wVal pageBits pageIdx bitInPage,
-        pageSliceBitOff wVal pageBits pageIdx bitInPage, width, wVal⟩ := by
-  unfold pageSliceAddrProg
-  simp only [pure_bind]
-  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+    | wram_omega
 
 private theorem readVbaPageNext_framedTriple {w : ℕ} {qc : VBAQuotaCtx} {s : Memory.State}
     (hpre : VBAQuotaPre w qc s) {gOff : ℕ} (hg : gOff < qc.maxPages) :
@@ -489,13 +469,13 @@ private theorem vbaWalkIter_framedTriple {w : ℕ} {qc : VBAQuotaCtx} {s : Memor
       exact Or.inr ⟨rfl, by omega⟩
   · intro a t ⟨ht, hinv⟩ _
     refine ⟨ht, ?_⟩
-    have hwf_iff := walkFreeLinks_iff_le_length (steps := need) hch
+    have hwf_iff := FreeChain.walkFreeLinks_iff_le_length (steps := need) hch
     rcases hinv with ⟨ha2, _, hlen, _, _⟩ | ⟨ha2, hlt⟩
     · have hle : need ≤ L.length := by omega
       simp only [ha2, hwf_iff.mpr hle, ↓reduceIte]
     · simp only [ha2, hwf_iff, show ¬(need ≤ L.length) by omega, ↓reduceIte]
 
-/-- **Exact `Memory.FramedTriple` specification of `vbaHasQuotaGenProg`**:
+/-- **`Memory.FramedTriple` specification of `vbaHasQuotaGenProg`**:
 under `VBAQuotaPre w qc s` and `PoolInv qc.maxPages active hd bp (vbaGlobNext qc s.mem)`,
 `vbaHasQuotaGenProg (qc, q)` preserves `s` with empty modification frame `∅`, uses at most
 `3 * q + 4` memory charges, and returns `1` iff `#active + q ≤ qc.maxPages` (otherwise `0`). -/
@@ -540,7 +520,7 @@ theorem vbaHasQuotaGenProg_framedTriple {w : ℕ} {qc : VBAQuotaCtx} {active : F
                 then 1 else 0 :=
         vbaWalkIter_framedTriple hpre' hL hch (q - (qc.maxPages - bp))
       obtain ⟨wres, t, -, -, hwt, -, ht_eq, hwres_eq⟩ := hwalk.exists_eq
-      have hq_iff := poolInv_hasQuota_iff (q := q) hpool'
+      have hq_iff := hpool'.hasQuotaOf_iff (q := q)
       have hdec : decide (bp + q ≤ qc.maxPages) = false := decide_eq_false (by omega)
       rw [hdec, Bool.false_or] at hq_iff
       framed_triple [eq_true hbp', eq_false hrem', hwt]
@@ -552,45 +532,41 @@ theorem vbaHasQuotaGenProg_framedTriple {w : ℕ} {qc : VBAQuotaCtx} {active : F
     exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 private example :
-    let qc : VBAQuotaCtx := ⟨0, 64, 1, 1, 32, 0, 4⟩
-    let s : Memory.State := ⟨fun a => if a = 16 then 1 else if a = 17 then 2 else 0, 100⟩
-    VBAQuotaPre 64 qc s ∧
-      PoolInv qc.maxPages {1} (s.mem 16) (s.mem 17) (vbaGlobNext qc s.mem) ∧
-      Memory.FramedTriple 64 s (vbaHasQuotaGenProg (qc, 3)) 13 ∅
+    let qc : VBAQuotaCtx := ⟨0, 72, 2, 1, 32, 1, 4⟩
+    let s : Memory.State :=
+      ⟨fun a => if a = 18 then 3 else if a = 19 then 4 else if a = 37 then 2 <<< 24 else 0, 100⟩
+    VBAQuotaPre 72 qc s ∧
+      PoolInv qc.maxPages {0, 3} (s.mem 18) (s.mem 19) (vbaGlobNext qc s.mem) ∧
+      Memory.FramedTriple 72 s (vbaHasQuotaGenProg (qc, 2)) 10 ∅
         (fun res s' => s' = s ∧ res = 1) ∧
-      Memory.FramedTriple 64 s (vbaHasQuotaGenProg (qc, 4)) 16 ∅
+      Memory.FramedTriple 72 s (vbaHasQuotaGenProg (qc, 3)) 13 ∅
         (fun res s' => s' = s ∧ res = 0) ∧
-      Memory.FramedTriple 64 s (vbaHasQuotaGenProg (qc, 5)) 19 ∅
+      Memory.FramedTriple 72 s (vbaHasQuotaGenProg (qc, 5)) 19 ∅
         (fun res s' => s' = s ∧ res = 0) := by
   intro qc s
-  have hpre : VBAQuotaPre 64 qc s := by
-    refine ⟨⟨rfl, by decide, by decide, by decide, by decide, ?_, ?_⟩, by decide, by decide⟩
-    · unfold Fits
-      decide
-    · unfold Fits
-      decide
-  have hzero : vbaGlobNext qc s.mem 0 = 0 := by
-    dsimp only [vbaGlobNext, vbaPageBits, qc, s]
+  have hpre : VBAQuotaPre 72 qc s := by
+    refine ⟨⟨rfl, by decide, by decide, by decide, ?_, ?_, ?_⟩, by decide, by decide⟩
+    · exact (by decide : 3 * 4 ≤ 2 ^ 4).trans
+        (Nat.pow_le_pow_right Nat.two_pos (by decide : 4 ≤ 72))
+    · exact (by decide : 0 + 32 < 2 ^ 6).trans
+        (Nat.pow_lt_pow_right Nat.one_lt_two (by decide : 6 < 72))
+    · exact (by decide : 0 + 32 + (((1 + 1) * 4) * vbaPageBits 2) / 72 + 2 < 2 ^ 6).trans
+        (Nat.pow_lt_pow_right Nat.one_lt_two (by decide : 6 < 72))
+  have hnext2 : vbaGlobNext qc s.mem 2 = 2 := by
+    dsimp only [vbaGlobNext, vbaPageBits, qc]
     rw [pageSliceWordOff_eq_div (by decide), pageSliceBitOff_eq_mod (by decide)]
-    have h0 : readBitSlice 32 0 0 64 64 s.mem = 0 := by
-      unfold readBitSlice
-      dsimp only [s]
-      decide
-    simpa only [Nat.zero_mul, Nat.mul_zero, Nat.zero_add, Nat.zero_div, Nat.zero_mod] using h0
-  have hpool : PoolInv qc.maxPages {1} (s.mem 16) (s.mem 17) (vbaGlobNext qc s.mem) := by
-    refine ⟨[0], by decide, fun x hx => ?_, fun x hx => ?_, by decide, by decide, ?_⟩
-    · obtain rfl := List.mem_singleton.mp hx
-      exact ⟨by decide, by decide⟩
-    · obtain rfl := Finset.mem_singleton.mp hx
-      decide
-    · exact ⟨rfl, hzero⟩
+    decide
+  have hnext1 : vbaGlobNext qc s.mem 1 = 0 := by
+    dsimp only [vbaGlobNext, vbaPageBits, qc]
+    rw [pageSliceWordOff_eq_div (by decide), pageSliceBitOff_eq_mod (by decide)]
+    decide
+  have hpool : PoolInv qc.maxPages {0, 3} (s.mem 18) (s.mem 19) (vbaGlobNext qc s.mem) :=
+    ⟨[2, 1], by decide, by decide, by decide, by decide, by decide, ⟨rfl, hnext2, hnext1⟩⟩
+  have ht2 := vbaHasQuotaGenProg_framedTriple hpre hpool (q := 2)
   have ht3 := vbaHasQuotaGenProg_framedTriple hpre hpool (q := 3)
-  have ht4 := vbaHasQuotaGenProg_framedTriple hpre hpool (q := 4)
   have ht5 := vbaHasQuotaGenProg_framedTriple hpre hpool (q := 5)
-  refine ⟨hpre, hpool, ht3.mono le_rfl fun _ _ h => ?_, ht4.mono le_rfl fun _ _ h => ?_,
-    ht5.mono le_rfl fun _ _ h => ?_⟩
-  · exact ⟨h.1, h.2.trans (by decide)⟩
-  · exact ⟨h.1, h.2.trans (by decide)⟩
-  · exact ⟨h.1, h.2.trans (by decide)⟩
+  refine ⟨hpre, hpool, ht2.mono le_rfl fun _ _ h => ⟨h.1, h.2.trans (by decide)⟩,
+    ht3.mono le_rfl fun _ _ h => ⟨h.1, h.2.trans (by decide)⟩,
+    ht5.mono le_rfl fun _ _ h => ⟨h.1, h.2.trans (by decide)⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
