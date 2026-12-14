@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.CoverTime
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Tactic.SumRing
 
@@ -243,7 +244,7 @@ private theorem visitTime_insert_eq (P : MarkovChain V) (A : Finset V) (v x : V)
   simp_rw [sum_comm (s := range _) (t := univ)]
   rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
   refine sum_congr rfl fun y _ => ?_
-  rw [hittingTime_eq_tsum_survival, tsum_mul_tsum_eq_tsum_sum_range]
+  rw [hittingTime_eq_tsum_survival, ENNReal.tsum_mul_tsum_eq_tsum_sum_range]
 
 /-- Probability of covering `B.erase v` within `t` steps without hitting `v`, summed over
 `v ∈ B.erase x`. -/
