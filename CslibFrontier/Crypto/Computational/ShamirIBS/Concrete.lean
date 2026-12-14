@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
+public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Linear
@@ -32,10 +33,13 @@ recovery, and concrete attack separations for word-level RSA Shamir identity-bas
   `succProbability_shamirIBSEufIdCma_le_rsaInversion`):** Bounds `shamirIBSEufIdCmaGame` against
   both `shamirToRSAInverter` in `rsaUnitInversionGame` and `unitRSAToRSA (shamirToRSAInverter ...)`
   in standard `rsaInversionGame` (via `succProbability_rsaUnitInversionGame_le`).
-* **Finite-control RSA bounds & asymptotic recovery (`WithinRSAInversionControl`):** Certifies
-  polynomially bounded `ControlProfile` realizations for both reductions, transfers
-  finite-control `RSAUnitOneWay`/`RSAOneWay` assumptions to `shamirIBSEufIdCmaGame` bounds, and
-  recovers asymptotic `RSAUnitOneWay`, `RSAOneWay`, and `ShamirIBS.EUFIDCMA`.
+* **Finite-control RSA bounds & asymptotic recovery:** Using
+  `Cslib.Crypto.WithinRSAInversionControl`, `rsaUnitOneWay_of_controlWithin`, and
+  `rsaOneWay_of_controlWithin` from
+  `CslibFrontier/Crypto/Computational/RSAUnitInversion/Concrete.lean`, certifies polynomially
+  bounded `ControlProfile` realizations for both reductions, transfers finite-control
+  `RSAUnitOneWay`/`RSAOneWay` assumptions to `shamirIBSEufIdCmaGame` bounds, and recovers
+  asymptotic `RSAUnitOneWay`, `RSAOneWay`, and `ShamirIBS.EUFIDCMA`.
 * **Sharpness & refutation witnesses (`zeroQueryOneForger`, `signReplayForger`, `eOneForger`):**
   - `zeroQueryOneForger`: `0`-query uniform strict-PPT forger outputting `(1, 1)`, succeeding with
     exact totient-inverse average `(∑' desc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹)` and
@@ -50,8 +54,6 @@ recovery, and concrete attack separations for word-level RSA Shamir identity-bas
 ## Main definitions
 
 * `Cslib.Crypto.ShamirIBS.shamirConcreteError`: concrete `ℝ≥0` EUF-ID-CMA forking error bound.
-* `Cslib.Crypto.WithinRSAInversionControl`: finite-control `ControlProfile` predicate for
-  `RSAInverter`.
 * `Cslib.Crypto.ShamirIBS.zeroQueryOneForger`, `Cslib.Crypto.ShamirIBS.signReplayForger`,
   `Cslib.Crypto.ShamirIBS.eOneForger`: `0`-query and `1`-query uniform strict-PPT Shamir forgers.
 
@@ -65,7 +67,6 @@ recovery, and concrete attack separations for word-level RSA Shamir identity-bas
   full-RSA EUF-ID-CMA bounds.
 * `Cslib.Crypto.exists_withinRSAInversionControl_shamirToRSAInverter`,
   `Cslib.Crypto.exists_withinRSAInversionControl_unitRSAShamirInverter`,
-  `Cslib.Crypto.rsaUnitOneWay_of_controlWithin`, `Cslib.Crypto.rsaOneWay_of_controlWithin`,
   `Cslib.Crypto.exists_withinRSAInversionControl_shamirIBSEufIdCma_le`,
   `Cslib.Crypto.exists_withinRSAInversionControl_shamirIBSEufIdCma_le_rsaInversion`,
   `Cslib.Crypto.shamirIBSEufIdCma_of_rsaUnitControlWithin`,
@@ -269,13 +270,6 @@ open scoped NNReal
 
 /-! ### Finite-control RSA inversion certificates and asymptotic recovery -/
 
-/-- An `RSAInverter` runs within finite-control profile `B` at security parameter `n` on
-`encRSAInput`. -/
-@[expose] def WithinRSAInversionControl (n : ℕ) (B : ControlProfile)
-    (inverter : RSAInverter) : Prop :=
-  WithinControlProfile encRSAInput encNat n B
-    (fun x : RSAInput => Fin.val <$> inverter x.secParam x.publicKey x.challenge)
-
 /-- Existential finite-control `ControlProfile` certificate for `shamirToRSAInverter`. -/
 theorem exists_withinRSAInversionControl_shamirToRSAInverter {k : ℕ} {Control : Type}
     [Finite Control] (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
@@ -298,26 +292,6 @@ theorem exists_withinRSAInversionControl_unitRSAShamirInverter {k : ℕ} {Contro
         (unitRSAToRSA (shamirToRSAInverter machine c d keyC keyD challengeWidth)) :=
   exists_withinControlProfile_of_isPPTOn
     (isPPT_unitRSAToRSA_shamirToRSAInverter machine c d keyC keyD hwidth)
-
-/-- Recover asymptotic `RSAUnitOneWay gen` from finite-control `WithinRSAInversionControl`
-bounds that are negligible along every polynomially bounded step profile. -/
-theorem rsaUnitOneWay_of_controlWithin {gen : RSAGen} {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl εRSA)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εRSA n b) :
-    RSAUnitOneWay gen := by
-  intro inv hinv
-  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hinv
-  exact negligible_of_le (hneg b hb) fun n => hrsa n b inv (hw n)
-
-/-- Recover asymptotic `RSAOneWay gen` from finite-control `WithinRSAInversionControl` bounds
-that are negligible along every polynomially bounded step profile. -/
-theorem rsaOneWay_of_controlWithin {gen : RSAGen} {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSAInversionControl εRSA)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εRSA n b) :
-    RSAOneWay gen := by
-  intro inv hinv
-  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hinv
-  exact negligible_of_le (hneg b hb) fun n => hrsa n b inv (hw n)
 
 /-- Concrete per-forger `ControlProfile` transfer from finite-control `RSAUnitOneWay` security to
 `shamirIBSEufIdCmaGame` with explicit `shamirConcreteError`. -/
