@@ -114,6 +114,18 @@ jobs:
         run: python3 -B scripts/check_operator_manual.py
       - name: "Source hygiene"
         run: python3 -B scripts/check_hygiene.py --check-simp
+      # Cap newly added Lean files under CslibFrontier/ and CslibFrontierTests/ at 2,000 lines
+      # (renames of pre-existing files are excluded). Sources only: no Lean.
+      - name: "New-file line-count limit"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000 --lines-only
       # Cross-index references.bib (canonical) with manual/sources.md: reject malformed entries,
       # unsorted or duplicate keys, duplicate DOIs/arXiv/IACR IDs, broken key references, and new
       # manual/sources.md literature entries without a matching references.bib entry (#9550).
@@ -157,13 +169,51 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"
+      # Block net-new uncertified `gap` entries (and downgrades to `gap`) in
+      # `scripts/reduction_witnesses_baseline.json` so the gap set only shrinks. Sources only:
+      # no Lean.
+      - name: "Reduction witness gap ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_reduction_witnesses.py --check-gap-ratchet --base "$BASE"
+      # Prevent new reverse-layering imports from `CslibFrontier/Foundations/` into downstream
+      # domain subtrees while preserving pre-existing edges at the comparison base. Sources only:
+      # no Lean.
+      - name: "Foundations layering ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_foundations_layering.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates
       # fail before Lean setup; the Guide workflow also compiles examples for library/pin changes.
       # This reads only checked-in files: no Lean, network or `.lake`.
       - name: "Documentation pins"
+        if: >-
+          !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') &&
+          !(github.event_name == 'pull_request' && github.base_ref == 'bump/next')
         run: python3 -B scripts/check_docs.py --config-only
+      # On `bump/next` (manual dispatch or repair PRs), allow docbuild/guide lean-toolchain to lag
+      # the root toolchain with a warning while upstream `doc-gen4`/`verso` release-day tags are
+      # pending (`docs-tag-pending`), so `lean-checks` and `publish-bump-cache` run immediately.
+      # `main`, `merge_group`, and all PRs into `main` always run the strict step above.
+      - name: "Documentation pins (bump/next)"
+        if: >-
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') ||
+          (github.event_name == 'pull_request' && github.base_ref == 'bump/next')
+        run: python3 -B scripts/check_docs.py --config-only --allow-toolchain-lag
       # The pins decide what code runs at build time, so a pull request that changes one must
       # keep them at "upstream cslib `main` at a SHA": the canonical URL, a commit on upstream
       # `main`, every other package as cslib's own lockfile has it, and cslib's toolchain
@@ -1160,7 +1210,8 @@ jobs:
 
   # Fast pull-request advisory job: surfaces source and PR-description notices in under a minute
   # (with a completed job summary, annotations and logs) instead of waiting for `source-checks`'s
-  # Python test suite or the end of `lean-checks`. Non-blocking and excluded from `ci-checks`.
+  # Python test suite or the end of `lean-checks`. Excluded from `ci-checks`; only the `PR title`
+  # step can fail it.
   pr-notices:
     if: github.event_name == 'pull_request'
     name: PR advisory notices
@@ -1168,6 +1219,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Advisory only: tactic blocks on lines a pull request adds or changes that repeat a block
@@ -1234,3 +1286,24 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Not advisory: a title outside the `AGENTS.md` format fails this job, which `ci-checks` does
+      # not need. Reads the current title through the API, since a re-run reuses the original event
+      # payload. `pr-title.yml` runs the same check when a title is edited (#13766).
+      - name: "PR title"
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -e
+          if ! TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title); then
+            echo "::warning::Could not fetch the current PR title; checking the title from the event."
+            TITLE=$EVENT_TITLE
+          fi
+          if ! grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$' <<<"$TITLE"; then
+            echo "PR title must look like 'feat(Scope): description' with no trailing period."
+            echo "Got: $TITLE"
+            echo "After fixing the title, re-run this job once the workflow run completes, or push a commit."
+            exit 1
+          fi
