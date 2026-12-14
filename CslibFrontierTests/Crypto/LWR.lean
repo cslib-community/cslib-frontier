@@ -543,7 +543,7 @@ example (adversary : OracleDistinguisher) (κ : ℕ)
             (lwrGGMDistinguisher id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1)
               adversary (fun _ => 1) κ)) := by
   obtain ⟨hmwp, _, _, _, _, _, _⟩ := lwr_ggm_params_satisfiable
-  exact lwrGGM_advantage_eq (fun _ _ _ => 1) hmwp adversary (fun _ => 1) κ hqueries
+  exact lwrGGM_advantage_eq (fun _ _ _ => 1) κ (hmwp κ) adversary (fun _ => 1) hqueries
 
 example :
     Game.IndistinguishableWithin

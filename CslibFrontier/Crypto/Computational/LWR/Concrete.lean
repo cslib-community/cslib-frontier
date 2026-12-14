@@ -450,9 +450,7 @@ private theorem negligible_roundingSlack_of_parts {m n q p B : ℕ → ℕ}
     (hunif : Negligible fun κ =>
       ((m κ * n κ : ℕ) : ℝ≥0) * (if p κ ∣ q κ then 0 else (p κ : ℝ≥0) / q κ)) :
     Negligible fun κ => ModuleLWR.roundingSlack (m κ) (n κ) (q κ) (p κ) (B κ) := by
-  have hborder' : Negligible fun κ =>
-      ((m κ * n κ * (B κ * p κ) : ℕ) : ℝ≥0) * ((q κ : ℝ≥0)⁻¹) := by
-    simpa only [Nat.cast_mul, div_eq_mul_inv, mul_assoc] using hborder
+  simp only [div_eq_mul_inv, ← Nat.cast_mul] at hborder
   have hle : ∀ κ, ModuleLWR.roundingSlack (m κ) (n κ) (q κ) (p κ) (B κ) ≤
       2 * (((m κ * n κ : ℕ) : ℝ≥0) * ((B κ * p κ : ℕ) : ℝ≥0) / q κ) +
         ((m κ * n κ : ℕ) : ℝ≥0) * (if p κ ∣ q κ then 0 else (p κ : ℝ≥0) / q κ) := fun κ =>
@@ -528,21 +526,21 @@ border Module-LWE advantages on `Q κ` (`n = 1`) samples plus `roundingSlack (Q 
 (B κ)`. -/
 theorem lwrRomWordPRF_advantage_le_moduleLWE (Q d q p inLen B : ℕ → ℕ)
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    (secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ)))
-    (errorLaw : (κ : ℕ) → PMF (Fin (Q κ) → Fin 1 → ZMod (q κ)))
-    (hpq : ∀ κ, p κ ≤ q κ)
-    (hB : ∀ κ, ∀ e ∈ (errorLaw κ).support, ModuleSIS.inInfNormBound (B κ) e)
-    (A : LWRRomAdversary) (κ : ℕ) (hQ : (A κ []).IsQueryBounded (Q κ)) :
+    (secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ))) (κ : ℕ)
+    (errorLaw : PMF (Fin (Q κ) → Fin 1 → ZMod (q κ)))
+    (hpq : p κ ≤ q κ)
+    (hB : ∀ e ∈ errorLaw.support, ModuleSIS.inInfNormBound (B κ) e)
+    (A : LWRRomAdversary) (hQ : (A κ []).IsQueryBounded (Q κ)) :
     Game.advantage (lwrRomWordRealGame d q p inLen secretLaw A κ)
         (lwrRomWordIdealGame d q p inLen A κ) ≤
       ModuleLWR.reductionBound
-        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) (errorLaw κ)
+        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
           (ModuleLWR.roundedDistinguisher (p κ) (lwrRomWordDistinguisher Q d q p inLen A κ)))
-        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) (errorLaw κ)
+        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
           (ModuleLWR.borderDistinguisher (p κ) (B κ)))
         (Q κ) 1 (q κ) (p κ) (B κ) :=
   (lwrRomWordPRF_advantage_le Q d q p inLen secretLaw A κ hQ).trans
-    (ModuleLWR.advantage_le_reductionBound (hpq κ) _ (errorLaw κ) (hB κ) _)
+    (ModuleLWR.advantage_le_reductionBound hpq _ errorLaw hB _)
 
 /-- **Unregistered concrete `(t, q, ε)` ROM-PRF inequality under `Game.WithinTimeAndQueries`**:
 extracts the `q`-query bound from `Game.WithinTimeAndQueries encBool κ (t, q) A` to specialize
@@ -813,9 +811,9 @@ theorem isPPT_lwrGGMDistinguisher {m q wp : ℕ → ℕ} [∀ κ, NeZero (q κ)]
 `dyadicSize κ * dyadicSize (count κ)` times `lwrGGMDistinguisher`'s advantage on
 `FixedMatrixBinaryLWR`'s encoded vectors. -/
 theorem lwrGGM_advantage_eq {m q wp : ℕ → ℕ}
-    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ)))
-    (hmwp : ∀ κ, m κ * wp κ = 2 * κ) (adversary : OracleDistinguisher) (count : ℕ → ℕ)
-    (κ : ℕ) (hqueries : (adversary κ []).IsQueryBounded (count κ)) :
+    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (κ : ℕ)
+    (hmwp : m κ * wp κ = 2 * κ) (adversary : OracleDistinguisher) (count : ℕ → ℕ)
+    (hqueries : (adversary κ []).IsQueryBounded (count κ)) :
     Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval (lwrPRG m q wp A)) adversary κ))
         (ProbComp.eval (prfIdealGame id id adversary κ)) =
       dyadicSize κ * dyadicSize (count κ) *
@@ -830,7 +828,7 @@ theorem lwrGGM_advantage_eq {m q wp : ℕ → ℕ}
             (lwrGGMDistinguisher m q wp A adversary count κ)) := by
   have hred := GGM.reduction_advantage (lwrPRG m q wp A) adversary count κ hqueries
   rw [eval_lwrPRG_sampleList_eq (wp := wp) A κ (GGM.reduction (lwrPRG m q wp A) adversary count),
-    eval_uniform_two_mul_eq (hmwp κ) wp rfl
+    eval_uniform_two_mul_eq hmwp wp rfl
       (GGM.reduction (lwrPRG m q wp A) adversary count κ)] at hred
   exact hred
 
@@ -866,8 +864,8 @@ theorem isPPT_lwrGGMSpliceDistinguisher {m q wp : ℕ → ℕ} [∀ κ, NeZero (
 by the `(depth, split) ∈ [0, κ) × [0, q)` sum of `FixedMatrixBinaryLWR` advantages of
 `lwrGGMSpliceDistinguisher` (without `dyadicSize` rounding). -/
 theorem lwrGGM_advantage_le_doubleHybrid {m q wp : ℕ → ℕ}
-    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ)))
-    (hmwp : ∀ κ, m κ * wp κ = 2 * κ) (adversary : OracleDistinguisher) (κ qQueries : ℕ)
+    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (κ : ℕ)
+    (hmwp : m κ * wp κ = 2 * κ) (adversary : OracleDistinguisher) (qQueries : ℕ)
     (hqueries : (adversary κ []).IsQueryBounded qQueries) :
     Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval (lwrPRG m q wp A)) adversary κ))
         (ProbComp.eval (prfIdealGame id id adversary κ)) ≤
@@ -902,15 +900,15 @@ theorem lwrGGM_advantage_le_doubleHybrid {m q wp : ℕ → ℕ}
         ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
           encList encNat (List.ofFn fun i => (v i).val))
         (lwrGGMSpliceDistinguisher m q wp A adversary depth split qQueries κ) :=
-    eval_uniform_two_mul_eq (hmwp κ) wp rfl
+    eval_uniform_two_mul_eq hmwp wp rfl
       (GGM.spliceDistinguisher (lwrPRG m q wp A) adversary depth split qQueries κ)
   rw [h1, h2]
 
 /-- **Concrete `(t, q, ε)` LWR-GGM-PRF bound under `Game.WithinTimeAndQueries`**: specializes
 `lwrGGM_advantage_eq` to an adversary running in `(t, qQueries)` at security parameter `κ`. -/
 theorem lwrGGM_advantage_le_of_withinTimeAndQueries {m q wp : ℕ → ℕ}
-    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ)))
-    (hmwp : ∀ κ, m κ * wp κ = 2 * κ) {κ t qQueries : ℕ} {adversary : OracleDistinguisher}
+    (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) {κ t qQueries : ℕ}
+    (hmwp : m κ * wp κ = 2 * κ) {adversary : OracleDistinguisher}
     (hA : Game.WithinTimeAndQueries encBool κ (t, qQueries) adversary) :
     Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval (lwrPRG m q wp A)) adversary κ))
         (ProbComp.eval (prfIdealGame id id adversary κ)) ≤
@@ -924,7 +922,7 @@ theorem lwrGGM_advantage_le_of_withinTimeAndQueries {m q wp : ℕ → ℕ}
             ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
               encList encNat (List.ofFn fun i => (v i).val))
             (lwrGGMDistinguisher m q wp A adversary (fun _ => qQueries) κ)) :=
-  (lwrGGM_advantage_eq A hmwp adversary (fun _ => qQueries) κ hA.2).le
+  (lwrGGM_advantage_eq A κ hmwp adversary (fun _ => qQueries) hA.2).le
 
 /-- **Exact `0`-query LWR-GGM-PRF identity**: whenever `Within` enforces
 `(A κ []).IsQueryBounded 0`, `GGM.eval (lwrPRG m q wp A)` has advantage `0` against
@@ -958,10 +956,10 @@ end ConcretePRF
 
 section BreaksAndSharpness
 
-private theorem randomGame_eval_decide_firstCoord_zero_false {m d n q p : ℕ} [NeZero q] [NeZero p]
+private theorem randomGame_eval_decide_firstCoord_zero_true {m d n q p : ℕ} [NeZero q] [NeZero p]
     (hm : 0 < m) (hn : 0 < n) :
     (ModuleLWR.randomGame (m := m) (d := d) (n := n) (q := q) p
-      (fun _ b => pure (decide (b ⟨0, hm⟩ ⟨0, hn⟩ = 0)))) false = 1 - (p : ℝ≥0∞)⁻¹ := by
+      (fun _ b => pure (decide (b ⟨0, hm⟩ ⟨0, hn⟩ = 0)))) true = (p : ℝ≥0∞)⁻¹ := by
   let D : Matrix (Fin m) (Fin d) (Fin n → ZMod q) → (Fin m → Fin n → ZMod p) → ProbComp Bool :=
     fun _ b => pure (decide (b ⟨0, hm⟩ ⟨0, hn⟩ = 0))
   have hrandG : ModuleLWR.randomGame p D =
@@ -970,7 +968,6 @@ private theorem randomGame_eval_decide_firstCoord_zero_false {m d n q p : ℕ} [
     simp only [ModuleLWR.randomGame, D, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure]
     exact PMF.bind_const _ _
-  have hc : 0 < m * n := Nat.mul_pos hm hn
   let c0 : Fin (m * n) := finProdFinEquiv (⟨0, hm⟩, ⟨0, hn⟩)
   have hproj : ((PMF.uniformOfFintype (Fin m → Fin n → ZMod p)).map
         fun b => b ⟨0, hm⟩ ⟨0, hn⟩) = PMF.uniformOfFintype (ZMod p) := by
@@ -987,15 +984,20 @@ private theorem randomGame_eval_decide_firstCoord_zero_false {m d n q p : ℕ} [
     rw [PMF.map_comp] at heval
     refine (congrArg (PMF.map · _) (funext fun b => ?_)).trans heval
     simp [c0, eFlat, flattenPolyVec_apply]
-  have htrue : (ModuleLWR.randomGame p D) true = (p : ℝ≥0∞)⁻¹ := by
-    rw [hrandG, show (PMF.uniformOfFintype (Fin m → Fin n → ZMod p)).bind
-        (fun b => PMF.pure (decide (b ⟨0, hm⟩ ⟨0, hn⟩ = 0))) =
-      ((PMF.uniformOfFintype (Fin m → Fin n → ZMod p)).map fun b => b ⟨0, hm⟩ ⟨0, hn⟩).bind
-        fun z => PMF.pure (decide (z = 0)) by rw [PMF.bind_map]; rfl,
-      hproj, PMF.bind_apply, tsum_eq_single (0 : ZMod p) fun z hz => by simp [hz]]
-    simp [PMF.uniformOfFintype_apply, ZMod.card]
-  have hsum := (ModuleLWR.randomGame p D).tsum_coe
-  rw [tsum_bool, htrue] at hsum
+  rw [hrandG, show (PMF.uniformOfFintype (Fin m → Fin n → ZMod p)).bind
+      (fun b => PMF.pure (decide (b ⟨0, hm⟩ ⟨0, hn⟩ = 0))) =
+    ((PMF.uniformOfFintype (Fin m → Fin n → ZMod p)).map fun b => b ⟨0, hm⟩ ⟨0, hn⟩).bind
+      fun z => PMF.pure (decide (z = 0)) by rw [PMF.bind_map]; rfl,
+    hproj, PMF.bind_apply, tsum_eq_single (0 : ZMod p) fun z hz => by simp [hz]]
+  simp [PMF.uniformOfFintype_apply, ZMod.card]
+
+private theorem randomGame_eval_decide_firstCoord_zero_false {m d n q p : ℕ} [NeZero q] [NeZero p]
+    (hm : 0 < m) (hn : 0 < n) :
+    (ModuleLWR.randomGame (m := m) (d := d) (n := n) (q := q) p
+      (fun _ b => pure (decide (b ⟨0, hm⟩ ⟨0, hn⟩ = 0)))) false = 1 - (p : ℝ≥0∞)⁻¹ := by
+  have hsum := (ModuleLWR.randomGame (m := m) (d := d) (n := n) (q := q) p
+    (fun _ b => pure (decide (b ⟨0, hm⟩ ⟨0, hn⟩ = 0)))).tsum_coe
+  rw [tsum_bool, randomGame_eval_decide_firstCoord_zero_true hm hn] at hsum
   exact ENNReal.eq_sub_of_add_eq
     (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (NeZero.ne p))) hsum
 
@@ -1207,33 +1209,16 @@ theorem advantage_firstCoordZeroDistinguisher_q3_p2_uniform (κ : ℕ) :
       (realGame (m := 1) (d := 1) (n := 1) (q := 3) 2
         (PMF.uniformOfFintype (Fin 1 → Fin 1 → ZMod 3))
         (firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
-          (fun _ => 2) κ)) true = (5 / 9 : ℝ≥0∞) := by
-    rw [show (firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
-        (fun _ => 2) κ) =
-        firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
-          (fun _ => 2) 0 from rfl]
-    exact realGame_q3_p2_firstCoordZero_uniform_true
+          (fun _ => 2) κ)) true = (5 / 9 : ℝ≥0∞) :=
+    realGame_q3_p2_firstCoordZero_uniform_true
   have hrandTrue :
       (randomGame (m := 1) (d := 1) (n := 1) (q := 3) 2
         (firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
           (fun _ => 2) κ)) true = (1 / 2 : ℝ≥0∞) := by
-    have hfalse := randomGame_eval_decide_firstCoord_zero_false (m := 1) (d := 1) (n := 1)
-      (q := 3) (p := 2) Nat.zero_lt_one Nat.zero_lt_one
-    have hcongr : randomGame (m := 1) (d := 1) (n := 1) (q := 3) 2
-          (firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
-            (fun _ => 2) κ) =
-        randomGame (m := 1) (d := 1) (n := 1) (q := 3) 2
-          (fun _ b => pure (decide (b ⟨0, Nat.zero_lt_one⟩ ⟨0, Nat.zero_lt_one⟩ = 0))) := by
-      simp only [randomGame, firstCoordZeroDistinguisher, zero_lt_one, and_self, ↓reduceDIte]
-    have hsum := (randomGame (m := 1) (d := 1) (n := 1) (q := 3) 2
-      (firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
-        (fun _ => 2) κ)).tsum_coe
-    rw [tsum_bool, hcongr, hfalse] at hsum
-    have hinv : (1 : ℝ≥0∞) - ((2 : ℕ) : ℝ≥0∞)⁻¹ = 1 / 2 := by
-      ennreal_to_real
-      norm_num
-    rw [hinv, add_comm] at hsum
-    rw [hcongr, ENNReal.eq_sub_of_add_eq (by simp) hsum]
+    simp only [randomGame, firstCoordZeroDistinguisher, zero_lt_one, and_self, ↓reduceDIte]
+    change (randomGame (m := 1) (d := 1) (n := 1) (q := 3) 2
+      (fun _ b => pure (decide (b ⟨0, Nat.zero_lt_one⟩ ⟨0, Nat.zero_lt_one⟩ = 0)))) true = _
+    rw [randomGame_eval_decide_firstCoord_zero_true Nat.zero_lt_one Nat.zero_lt_one]
     ennreal_to_real
     norm_num
   rw [← NNReal.coe_inj, advantage, Game.coe_advantage, Game.coe_succProbability,
