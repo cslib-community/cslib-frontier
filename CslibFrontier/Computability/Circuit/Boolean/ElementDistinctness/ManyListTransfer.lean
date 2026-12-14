@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.PayloadSlicing
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SortBack
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SortForward
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
