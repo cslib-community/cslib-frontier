@@ -293,7 +293,8 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
     embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
       embedState (blockEmb (qAdvOff n W S) hqAdv) X0 φ := by
   intro N X0 hqAdv
-  have hlen : (x ++ Universal.encodeCircuit W S gs).length ≤ n + (S * Universal.slotWidth W + a) := by
+  have hlen :
+      (x ++ Universal.encodeCircuit W S gs).length ≤ n + (S * Universal.slotWidth W + a) := by
     simp [Universal.length_encodeCircuit, hx]
   rw [combinedQAdv, embedState_embedState,
     show (blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h) =
@@ -345,7 +346,8 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
       (fun _ _ => rfl) x _ _ (by
         dsimp only [universalQuantumVerifier]
         exact HEq.rfl)
-  rw [hLHS, embedState_combinedQAdv hna_wit rfl gs φ, qSimCodes, List.append_assoc, Circuit.ofCodes_append, Circuit.eval_append,
+  rw [hLHS, embedState_combinedQAdv hna_wit rfl gs φ, qSimCodes, List.append_assoc,
+    Circuit.ofCodes_append, Circuit.eval_append,
     Circuit.eval_ofCodes_embedState (isClassical_setupCodes (hna x.length)) _ _ _ _
       (classicalRun_setupCodes_glue (hna x.length) rfl
         (Universal.length_encodeCircuit _ _ _).le) φ,
