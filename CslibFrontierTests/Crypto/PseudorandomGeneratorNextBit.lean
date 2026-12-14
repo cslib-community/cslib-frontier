@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.PseudorandomGenerator.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.BitString
@@ -351,5 +352,111 @@ example : ComputationallyIndistinguishable (generatorEnsemble nonEmptyId)
     rw [Game.coe_guessingAdvantage, Game.coe_succProbability]
     norm_num [PMF.uniformOfFintype_apply]
   simp [hadv]
+
+/-! ### 5. Concrete finite-control bounds, strict `< 1` regimes, and separation witnesses -/
+
+/-- Strict `< 1` regime examples for `modWordControlError_lt_one` and
+`parallelControlError_lt_one`. -/
+example (kGlue sGlue c d : ℕ) (B : Probability.ControlTime.ControlProfile) :
+    modWordControlError (fun _ _ => (1 / 4 : ℝ≥0)) (fun _ => 3) (fun _ => 4)
+      kGlue sGlue c d 0 B < 1 :=
+  modWordControlError_lt_one (by norm_num)
+
+example (kGlue sGlue c d : ℕ) (B : Probability.ControlTime.ControlProfile) :
+    parallelControlError (fun _ _ => (1 / 8 : ℝ≥0)) (fun _ => 2)
+      kGlue sGlue c d 0 B < 1 :=
+  parallelControlError_lt_one (by
+    have hdy : (dyadicSize 2 : ℝ≥0) ≤ 6 := by
+      exact_mod_cast (show dyadicSize 2 ≤ 2 * (2 + 1) from Probability.dyadicSize_le 2)
+    have hmul : (dyadicSize 2 : ℝ≥0) * (1 / 8 : ℝ≥0) ≤ 6 * (1 / 8 : ℝ≥0) :=
+      mul_le_mul_of_nonneg_right hdy (by positivity)
+    exact lt_of_le_of_lt hmul (by norm_num))
+
+/-- Concrete LFSR refutations under both `WithinDistinguisherControl` and `WithinControlTimeUpTo`
+for constant taps `[true]` and stretch `fun n => n + 1`. -/
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval
+          (prgRealGame (PRG.LFSR.wordGenerator (fun _ => [true]) (· + 1)) adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_prg_controlWithin_lfsr (fun _ => [true]) (· + 1)
+    (ComputableInPolyTime.const [true]) (by fun_prop)
+    fun _ _ => ⟨0, Nat.lt_succ_self 0, by norm_num⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval
+          (prgRealGame (PRG.LFSR.wordGenerator (fun _ => [true]) (· + 1)) adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        (Game.WithinControlTimeUpTo encBool (· + 1)) (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_prg_withinControlTimeUpTo_lfsr (fun _ => [true]) (· + 1)
+    (ComputableInPolyTime.const [true]) (by fun_prop)
+    fun _ _ _ _ => ⟨0, Nat.lt_succ_self 0, by norm_num⟩
+
+/-- Concrete `padZeroBit` single-stage and two-stage finite-control refutations at
+`1 / 4 < 1 / 2`. -/
+example (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (prgRealGame padZeroBit lastZeroDistinguisher n))
+      (ProbComp.eval (prgIdealGame (· + 1) lastZeroDistinguisher n)) = 1 / 2 :=
+  advantage_prg_padZeroBit_lastZeroDistinguisher n
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (prgRealGame padZeroBit adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_prg_controlWithin_padZeroBit fun _ _ => ⟨0, by norm_num⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun (A : ℕ → TwoStage Unit ℕ (List Bool) Bool Unit) n =>
+          ProbComp.eval (nextBitExperiment padZeroBit (· + 1) (A n) n))
+        (fun _ _ => PMF.uniformOfFintype Bool)
+        (TwoStageControlWithin encUnit encNat encBits encBool encUnit)
+        (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_nextBitExperiment_twoStageControlWithin_padZeroBit fun _ _ => ⟨0, by norm_num⟩
+
+/-- Concrete modular-reduction overflow separation (`L = 1`, `m = 3`): exact advantage `1 / 3` and
+refutation of `WithinDistinguisherControl` below `1 / 3`. -/
+example (n : ℕ) :
+    Game.advantage
+      (distinguishingGame ((BitString.uniformList 1).map (modWord 3))
+        (modOverflowDistinguisher (fun _ => 1) n))
+      (distinguishingGame ((PMF.uniformOfFintype (Fin 3)).map fun i => encNat i.val)
+        (modOverflowDistinguisher (fun _ => 1) n)) = 1 / 3 := by
+  let _ : ∀ k : ℕ, NeZero ((fun _ : ℕ => 3) k) := fun _ => ⟨by norm_num⟩
+  have h := advantage_modWord_modOverflowDistinguisher (fun _ => 1) (fun _ => 3) (n := n)
+    (by decide : 2 ^ 1 ≤ 3)
+  refine h.trans (NNReal.eq ?_)
+  rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+  norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => distinguishingGame ((BitString.uniformList 1).map (modWord 3))
+          (adversary n))
+        (fun adversary n => distinguishingGame
+          ((PMF.uniformOfFintype (Fin 3)).map fun i => encNat i.val) (adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  let _ : ∀ k : ℕ, NeZero ((fun _ : ℕ => 3) k) := fun _ => ⟨by norm_num⟩
+  exact not_modWord_controlWithin_of_overflow (fun _ => 1) (fun _ => 3)
+    (ComputableInPolyTime.const 1) fun _ _ => ⟨0, by decide, by
+      rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+      norm_num⟩
+
+/-- Non-stretching identity `id` vs stretching `constZeroGenerator` concrete separation. -/
+example (adversary : Distinguisher) (n : ℕ) :
+    Game.advantage (ProbComp.eval (prgRealGame id adversary n))
+      (ProbComp.eval (prgIdealGame id adversary n)) = 0 :=
+  advantage_prg_id_eq_zero adversary n
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (prgRealGame constZeroGenerator adversary n))
+        (fun adversary n => ProbComp.eval (prgIdealGame (· + 1) adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_prg_controlWithin_constZeroGenerator fun _ _ => ⟨0, by norm_num⟩
 
 end CslibFrontierTests.Crypto.PseudorandomGeneratorNextBit
