@@ -13722,6 +13722,7 @@ public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ77Count
 public import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 public import CslibFrontier.Computability.Circuit.Boolean.LinearHash
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Estimates
+public import CslibFrontier.Foundations.Algebra.UnitDiffVanishing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Numbering
 public import CslibFrontier.Foundations.Combinatorics.Words.CriticalFactorization
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM

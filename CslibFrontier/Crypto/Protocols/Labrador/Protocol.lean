@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.Labrador.RelaxedOpening
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.CoordFork
 public import CslibFrontier.Probability.JohnsonLindenstrauss.Modular
+import CslibFrontier.Foundations.Algebra.UnitDiffVanishing
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -26,19 +27,19 @@ over any `spec : SplittingRingSpec`, motivated by [BeullensSeiler2023] (locator 
 1. **Coordinate-wise `c`-round extraction** (`StarLeafInv`, `extractCoordStarZ`,
    `extractCoordStarZ_sound`, `extractCRound`, `extractCRound_sound`): extracts `r` relaxed
    openings with `r`-independent bounds `D = 118`, `V = 2 * bZComp`, and inner Module-SIS bound
-   `foldMsisABound bZComp = 472 * bZComp` from an `O(r²)` `CoordStar`
-   (`1 + 2 * r + r * (r - 1) / 2` transcripts).
-2. **Two-bundle and `Ω`-binding** (`collideFoldBundles`, `foldBundle_sInt_binding`,
-   `jlFail_omega_binding`): `LabradorFoldBreak.jlFail` retains `(u₁, Ω, bd, sInt)`, so any two valid
-   bundles or `jlFail` witnesses under the same `u₁` either yield the same centered witness `sInt`
-   or an `IsEll2MSISSolution` on `B` (`2 * bT`) or `A` (`472 * bZComp`).
+   `472 * bZComp` from an `O(r²)` `CoordStar` (`1 + 2 * r + r * (r - 1) / 2` transcripts).
+2. **Computable two-bundle collision extraction** (`collideFoldBundles`,
+   `collideFoldBundles_sound`, `collideFoldBundles_eq_none`): given two valid `FoldBundle`s opening
+   the same `u₁`, either returns `none` (certifying identical normalized `s` vectors) or an
+   explicit `IsEll2MSISSolution` on `B` (`2 * bT`) or `A` (`472 * bZComp`).
 3. **Random-linear-combination bad-set bounds** (`omegaErr`, `omegaBadSet`, `omega_bad_card_le`,
    `omega_bad_fraction_le` `≤ 1 / |C|`; `psiErr`, `psiBadSet`, `psi_bad_card_le`,
    `psi_bad_fraction_le` `≤ (1 / minPrime) ^ ℓψ`), proved via a private `[Ring R]`
    unit-difference RLC bound (since `CslibFrontier.Probability.LinearCombination` is restricted to
    fields).
 4. **JL finalization and lower-tail bound** (`finalizeJL`, `finalizeJL_sound`, `jlFailure_prob_le`),
-   specializing `Cslib.Probability.ModularJL.modular_jl_lower_tail_all_centered`.
+   bridging `IsJLFailure` over uniform `JLSeed` to
+   `Cslib.Probability.ModularJL.modular_jl_lower_tail_all_centered`.
 
 Two inline private examples over `lab62SplittingSpec` (`r = 1, n = 1, L = 1, K = 1, mJl = 2,
 ℓψ = 1`) exercise `extractCRound_sound` on a nonzero honest witness and verify strict `< 1` bounds
@@ -49,10 +50,11 @@ from `omega_bad_fraction_le` and `psi_bad_fraction_le` on a failing witness.
 * **Single-round algebraic/combinatorial extraction:** this module does not yet compose
   `coordStarFork` with two-call binding forking across the `ω` and `ψ` rounds or recurse across
   multiple folding levels; those live in downstream LaBRADOR modules.
-* **Explicit `bpSq` and `βExt`:** because `LabradorFoldParams` omits `bpSq` and `βExt`, both are
-  passed explicitly to `LabradorFoldBreak.Valid`, `finalizeJL`, and `finalizeJL_sound`.
+* **Explicit `bpSq` and `βExt`:** because `LabradorFoldParams` omits `bpSq` and `βExt`,
+  `finalizeJL` takes `βExt` explicitly while `LabradorFoldBreak.Valid` and `finalizeJL_sound` take
+  both `bpSq` and `βExt`.
 * **Pure-`ℓ₁` challenge constant:** uses `T = 59` from `challengeC193114`, giving `D = 118` and
-  `foldMsisABound bZComp = 2 * 118 * (2 * bZComp) = 472 * bZComp` (independent of `r`).
+  inner Module-SIS bound `2 * 118 * (2 * bZComp) = 472 * bZComp` (independent of `r`).
 * **Source correspondence:** original explicit-constant formalization motivated by
   [BeullensSeiler2023]; the primary source was not inspected locally, so no internal theorem,
   lemma, or section locators are attributed (locator not verified).
@@ -62,16 +64,16 @@ from `omega_bad_fraction_le` and `psi_bad_fraction_le` on a failing witness.
 * `Cslib.Crypto.Protocols.Labrador.StarLeafInv`, `extractCoordStarZ`: coordinate-star leaf
   invariant and `r`-independent relaxed-opening extractor (opaque behind
   `extractCoordStarZ_sound`).
-* `Cslib.Crypto.Protocols.Labrador.foldMsisABound`, `FoldBundle`, `FoldBundle.toVecs`,
-  `FoldBundle.Valid`, `IsJLFailure`, `LabradorFoldBreak`, `LabradorFoldBreak.Valid`.
+* `Cslib.Crypto.Protocols.Labrador.FoldBundle`, `FoldBundle.toVecs`, `FoldBundle.Valid`,
+  `IsJLFailure`, `LabradorFoldBreak`, `LabradorFoldBreak.Valid`.
 * `Cslib.Crypto.Protocols.Labrador.extractCRound` (opaque behind `extractCRound_sound`),
-  `collideFoldBundles`, `omegaErr`, `omegaBadSet`, `psiErr`, `psiBadSet`, `finalizeJL`.
+  `collideFoldBundles` (opaque behind `collideFoldBundles_sound` and `collideFoldBundles_eq_none`),
+  `omegaErr`, `omegaBadSet`, `psiErr`, `psiBadSet`, `finalizeJL`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.Labrador.extractCoordStarZ_sound`, `extractCRound_sound`.
-* `Cslib.Crypto.Protocols.Labrador.collideFoldBundles_sound`, `collideFoldBundles_eq_none`,
-  `collideFoldBundles_isSome_of_ne`, `foldBundle_sInt_binding`, `jlFail_omega_binding`.
+* `Cslib.Crypto.Protocols.Labrador.collideFoldBundles_sound`, `collideFoldBundles_eq_none`.
 * `Cslib.Crypto.Protocols.Labrador.omega_mem_badSet_of_eq`, `omega_good_of_err_zero`,
   `omega_bad_card_le`, `omega_bad_fraction_le`, `psi_mem_badSet_of_eq`, `psi_good_of_err_zero`,
   `psi_bad_card_le`, `psi_bad_fraction_le`.
@@ -99,21 +101,16 @@ private theorem sum_update_smul {R M : Type*} [CommRing R] [AddCommGroup M] [Mod
       (∑ a : Fin r, c a • v a) + (x - c i) • v i := by
   rw [← sub_eq_iff_eq_add', ← Finset.sum_sub_distrib, Finset.sum_eq_single i]
   · simp only [Function.update_self, sub_smul]
-  · intro a _ hai; simp only [Function.update_of_ne hai, sub_self]
-  · intro h; exact (h (Finset.mem_univ i)).elim
+  · intro a _ hai
+    simp only [Function.update_of_ne hai, sub_self]
+  · intro h
+    exact (h (Finset.mem_univ i)).elim
 
 private theorem sum_update_mul {R : Type*} [CommRing R] {r : ℕ}
     (c : Fin r → R) (i : Fin r) (x : R) (w : Fin r → R) :
     (∑ a : Fin r, Function.update c i x a * w a) =
       (∑ a : Fin r, c a * w a) + (x - c i) * w i := by
   simpa only [smul_eq_mul] using sum_update_smul c i x w
-
-private theorem update_toRing (spec : SplittingRingSpec) {r : ℕ}
-    (c : Fin r → LabChallenge) (i : Fin r) (x : LabChallenge) :
-    (fun a => (Function.update c i x a).toRing spec) =
-      Function.update (fun a => (c a).toRing spec) i (x.toRing spec) := by
-  funext a
-  by_cases hai : a = i <;> simp [hai]
 
 private theorem sum_mul_add_symm {R : Type*} [CommRing R] {r : ℕ}
     {g : Fin r → Fin r → R} (hgSym : ∀ a b, g a b = g b a) (c : Fin r → R) (i : Fin r) :
@@ -149,6 +146,13 @@ private theorem bilinear_update_expand {R : Type*} [CommRing R] {r : ℕ}
 
 /-! ### 2. `r`-Independent Coordinate-Star `c`-Round Extraction (`472 * V`) -/
 
+private theorem sum_update_labChal_smul {spec : SplittingRingSpec} {n r : ℕ}
+    (c : Fin r → LabChallenge) (i : Fin r) (x : LabChallenge) (v : Fin r → Fin n → spec.Ring) :
+    (∑ a : Fin r, (Function.update c i x a).toRing spec • v a) =
+      (∑ a : Fin r, (c a).toRing spec • v a) + (x.toRing spec - (c i).toRing spec) • v i := by
+  simp_rw [Function.apply_update (fun _ (y : LabChallenge) => y.toRing spec)]
+  exact sum_update_smul (fun a => (c a).toRing spec) i (x.toRing spec) v
+
 private theorem update_diff_mulVec {spec : SplittingRingSpec} {κ n r : ℕ}
     {A : Matrix (Fin κ) (Fin n) spec.Ring} {t : Fin r → Fin κ → spec.Ring}
     {c : Fin r → LabChallenge} {i : Fin r} {x : LabChallenge}
@@ -156,17 +160,13 @@ private theorem update_diff_mulVec {spec : SplittingRingSpec} {κ n r : ℕ}
     (h0 : A *ᵥ liftIntVec spec u0 = ∑ a : Fin r, (c a).toRing spec • t a)
     (h1 : A *ᵥ liftIntVec spec u1 = ∑ a : Fin r, (Function.update c i x a).toRing spec • t a) :
     A *ᵥ liftIntVec spec (u1 - u0) = spec.ofIntPoly (x.val - (c i).val) • t i := by
-  rw [liftIntVec_sub, Matrix.mulVec_sub, h1, h0]
-  have hu : (∑ a : Fin r, (Function.update c i x a).toRing spec • t a) =
-      (∑ a : Fin r, (c a).toRing spec • t a) + (x.toRing spec - (c i).toRing spec) • t i := by
-    simpa only [← update_toRing] using
-      sum_update_smul (fun a => (c a).toRing spec) i (x.toRing spec) t
-  rw [hu, add_sub_cancel_left, spec.ofIntPoly_sub]
+  rw [liftIntVec_sub, Matrix.mulVec_sub, h1, h0, sum_update_labChal_smul, add_sub_cancel_left,
+    spec.ofIntPoly_sub]
   rfl
 
 private def mkDiffOp (spec : SplittingRingSpec) {n : ℕ} {c x : LabChallenge} (hne : x ≠ c)
     (uBase uNew : Fin n × Fin 64 → ℤ) : RelaxedOpening spec n :=
-  ⟨x.val - c.val, uNew - uBase, labChallenge_diff_isUnit spec hne⟩
+  ⟨x.val - c.val, uNew - uBase, by rw [spec.ofIntPoly_sub]; exact labChallenge_sub_isUnit spec hne⟩
 
 private theorem mkDiffOp_valid {spec : SplittingRingSpec} {κ n r V : ℕ}
     {A : Matrix (Fin κ) (Fin n) spec.Ring} {t : Fin r → Fin κ → spec.Ring}
@@ -200,15 +200,35 @@ private theorem checkOpeningPair_sound {spec : SplittingRingSpec} {κ n V : ℕ}
     {A : Matrix (Fin κ) (Fin n) spec.Ring} {ti : Fin κ → spec.Ring}
     {opA opB : RelaxedOpening spec n}
     (hA : opA.Valid A ti 118 (2 * V)) (hB : opB.Valid A ti 118 (2 * V)) :
-    match checkOpeningPair opA opB with
-    | .inl _ => opB.toVec = opA.toVec
-    | .inr u => IsEll2MSISSolution spec (472 * V) A u := by
+    (checkOpeningPair opA opB = .inl () → opB.toVec = opA.toVec) ∧
+    (∀ u, checkOpeningPair opA opB = .inr u → IsEll2MSISSolution spec (472 * V) A u) := by
   dsimp only [checkOpeningPair]
   split_ifs with h
-  · exact (RelaxedOpening.toVec_eq_iff opB opA).mpr h
+  · exact ⟨fun _ => (RelaxedOpening.toVec_eq_iff opB opA).mpr h, fun _ hc => (by cases hc)⟩
   · have hne : opB.toVec ≠ opA.toVec := fun he =>
       h ((RelaxedOpening.toVec_eq_iff opB opA).mp he)
+    refine ⟨fun hc => (by cases hc), fun u hc => ?_⟩
+    cases hc
     exact (relaxedOpening_collision_msis A ti hB hA hne).mono (by omega)
+
+private theorem checkOpeningPair_seq_sound {spec : SplittingRingSpec} {κ n V k : ℕ}
+    {A : Matrix (Fin κ) (Fin n) spec.Ring} {t : Fin k → Fin κ → spec.Ring}
+    {opA opB : Fin k → RelaxedOpening spec n}
+    (hA : ∀ i, (opA i).Valid A (t i) 118 (2 * V))
+    (hB : ∀ i, (opB i).Valid A (t i) 118 (2 * V)) :
+    match sequenceFinSum k (fun i => checkOpeningPair (opA i) (opB i)) with
+    | .inl _ => ∀ i, (opB i).toVec = (opA i).toVec
+    | .inr u => IsEll2MSISSolution spec (472 * V) A u := by
+  have h := sequenceFinSum_sound (R := IsEll2MSISSolution spec (472 * V) A)
+    (P := fun i (_ : Unit) => (opB i).toVec = (opA i).toVec)
+    (f := fun i => checkOpeningPair (opA i) (opB i)) fun i => by
+      have hc := checkOpeningPair_sound (hA i) (hB i)
+      cases hm : checkOpeningPair (opA i) (opB i) with
+      | inl _ => exact hc.1 hm
+      | inr _ => exact hc.2 _ hm
+  cases hm : sequenceFinSum k (fun i => checkOpeningPair (opA i) (opB i)) with
+  | inl _ => rwa [hm] at h
+  | inr _ => rwa [hm] at h
 
 /-- Pointwise leaf invariant for `extractCoordStarZ`: an integer response `u` has squared `ℓ₂` norm
 at most `V ^ 2` and satisfies the linear commitment, Gram, and aggregated-linear checks at `c`. -/
@@ -247,7 +267,7 @@ private theorem star_quad_coeffs {spec : SplittingRingSpec} {n r : ℕ}
         ∑ a, ∑ b, (Function.update c₀ i x a).toRing spec *
           (Function.update c₀ i x b).toRing spec * M a b) :
       k0 + k1 * (x.toRing spec - cR i) + k2 * (x.toRing spec - cR i) ^ 2 = 0 := by
-    simp_rw [congrFun (update_toRing spec c₀ i x)] at hx
+    simp_rw [Function.apply_update (fun _ (y : LabChallenge) => y.toRing spec)] at hx
     rw [bilinear_update_expand cR i (x.toRing spec) M] at hx
     simp only [add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul, smul_eq_mul] at hx
     dsimp only [k0, k1, k2]
@@ -283,7 +303,8 @@ private theorem star_cross_gram {spec : SplittingRingSpec} {n r : ℕ}
   let cjR : Fin r → spec.Ring := fun a => (cj a).toRing spec
   have hcji : cjR i = (c₀ i).toRing spec := by
     simp only [cjR, cj, Function.update_of_ne (ne_of_lt hij)]
-  simp_rw [congrFun (update_toRing spec (Function.update c₀ j xj) i xij)] at hGij
+  simp_rw [Function.apply_update (fun _ (y : LabChallenge) => y.toRing spec)
+    (Function.update c₀ j xj) i xij] at hGij
   rw [bilinear_update_expand cjR i (xij.toRing spec) g, hcji, sum_mul_add_symm hgSym] at hGij
   simp only [add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul, smul_eq_mul,
     dotProduct_comm zj si, hGj, hGdiag] at hGij
@@ -296,8 +317,8 @@ private theorem star_cross_gram {spec : SplittingRingSpec} {n r : ℕ}
   have hcjSum : (∑ a : Fin r, cjR a * g a i) =
       (∑ a : Fin r, (c₀ a).toRing spec * g a i) +
         (xj.toRing spec - (c₀ j).toRing spec) * g j i := by
-    change (∑ a : Fin r, (Function.update c₀ j xj a).toRing spec * g a i) = _
-    simp_rw [congrFun (update_toRing spec c₀ j xj)]
+    dsimp only [cjR, cj]
+    simp_rw [Function.apply_update (fun _ (y : LabChallenge) => y.toRing spec)]
     exact sum_update_mul (fun a => (c₀ a).toRing spec) j (xj.toRing spec) (fun a => g a i)
   rw [hzj, dotProduct_add, dotProduct_smul, smul_eq_mul, hGlin, hcjSum] at hlinJ
   exact ((labChallenge_sub_isUnit spec hnej).mul_left_cancel
@@ -306,7 +327,7 @@ private theorem star_cross_gram {spec : SplittingRingSpec} {n r : ℕ}
 /-- Extract `r` relaxed openings with `r`-independent bounds `(D = 118, V = 2 * bZComp)` from a
 `CoordStar` of folded integer responses, or return an explicit Module-SIS kernel vector for `A` of
 norm at most `472 * bZComp`. Kept opaque behind `extractCoordStarZ_sound`. -/
-noncomputable def extractCoordStarZ (spec : SplittingRingSpec) {r n : ℕ}
+def extractCoordStarZ (spec : SplittingRingSpec) {r n : ℕ}
     (st : CoordStar LabChallenge r (Fin n × Fin 64 → ℤ)) :
     (Fin r → RelaxedOpening spec n) ⊕ (Fin n → spec.Ring) :=
   let op1 (i : Fin r) := mkDiffOp spec (st.ne10 i) st.baseVal (st.val1 i)
@@ -314,81 +335,11 @@ noncomputable def extractCoordStarZ (spec : SplittingRingSpec) {r n : ℕ}
       checkOpeningPair (op1 i) (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i))) with
   | .inr u => .inr u
   | .inl _ =>
-    match sequenceFinSum r (fun j =>
-        sequenceFinSum r (fun i =>
-          if hij : i < j then
-            checkOpeningPair (op1 i)
-              (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij))
-          else .inl ())) with
+    match sequenceUpperTriSum r () (fun i j hij =>
+        checkOpeningPair (op1 i)
+          (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij))) with
     | .inr u => .inr u
     | .inl _ => .inl op1
-
-private theorem extractCoordStarZ_diag {spec : SplittingRingSpec} {κ n r V : ℕ}
-    {A : Matrix (Fin κ) (Fin n) spec.Ring} {t : Fin r → Fin κ → spec.Ring}
-    {g h : Fin r → Fin r → spec.Ring} (hgSym : ∀ a b, g a b = g b a)
-    {φ : Fin r → Fin n → spec.Ring}
-    {st : CoordStar LabChallenge r (Fin n × Fin 64 → ℤ)}
-    (h0 : StarLeafInv A t g h φ V st.base st.baseVal) (i : Fin r)
-    (h1i : StarLeafInv A t g h φ V (Function.update st.base i (st.alt1 i)) (st.val1 i))
-    (h2i : StarLeafInv A t g h φ V (Function.update st.base i (st.alt2 i)) (st.val2 i))
-    {si : Fin n → spec.Ring}
-    (hz1 : liftIntVec spec (st.val1 i) =
-      liftIntVec spec st.baseVal + ((st.alt1 i).toRing spec - (st.base i).toRing spec) • si)
-    (hz2 : liftIntVec spec (st.val2 i) =
-      liftIntVec spec st.baseVal + ((st.alt2 i).toRing spec - (st.base i).toRing spec) • si) :
-    si ⬝ᵥ liftIntVec spec st.baseVal = ∑ a, (st.base a).toRing spec * g a i ∧
-    si ⬝ᵥ si = g i i ∧ φ i ⬝ᵥ si = h i i := by
-  rcases h0 with ⟨_, _, hG0, hH0⟩
-  rcases h1i with ⟨_, _, hG1, hH1⟩
-  rcases h2i with ⟨_, _, hG2, hH2⟩
-  dsimp only at hG1 hH1 hG2 hH2
-  obtain ⟨hgL, hgD⟩ := star_quad_coeffs (M := g) (st.ne10 i) (st.ne20 i) (st.ne21 i)
-    hG0 (by rwa [← hz1]) (by rwa [← hz2])
-  rw [dotProduct_comm (liftIntVec spec st.baseVal), ← two_mul, sum_mul_add_symm hgSym] at hgL
-  have hphi (x : LabChallenge) :
-      (∑ a : Fin r, (Function.update st.base i x a).toRing spec • φ a) =
-        (∑ a : Fin r, (st.base a).toRing spec • φ a) +
-          (x.toRing spec - (st.base i).toRing spec) • φ i := by
-    simpa only [← update_toRing] using
-      sum_update_smul (fun a => (st.base a).toRing spec) i (x.toRing spec) φ
-  obtain ⟨_, hhD⟩ := star_quad_coeffs (M := h) (st.ne10 i) (st.ne20 i) (st.ne21 i)
-    hH0 (by rwa [← hphi (st.alt1 i), ← hz1]) (by rwa [← hphi (st.alt2 i), ← hz2])
-  exact ⟨spec.two_isUnit.mul_left_cancel hgL, hgD, hhD⟩
-
-private theorem extractCoordStarZ_algebra {spec : SplittingRingSpec} {κ n r V : ℕ}
-    {A : Matrix (Fin κ) (Fin n) spec.Ring} {t : Fin r → Fin κ → spec.Ring}
-    {g h : Fin r → Fin r → spec.Ring} (hgSym : ∀ a b, g a b = g b a)
-    {φ : Fin r → Fin n → spec.Ring}
-    {st : CoordStar LabChallenge r (Fin n × Fin 64 → ℤ)}
-    (hAll : st.All (StarLeafInv A t g h φ V))
-    (heq2 : ∀ i : Fin r,
-      (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i)).toVec =
-        (mkDiffOp spec (st.ne10 i) st.baseVal (st.val1 i)).toVec)
-    (heqC : ∀ (i j : Fin r) (hij : i < j),
-      (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij)).toVec =
-        (mkDiffOp spec (st.ne10 i) st.baseVal (st.val1 i)).toVec) :
-    let ops (i : Fin r) := mkDiffOp spec (st.ne10 i) st.baseVal (st.val1 i)
-    (∀ i, (ops i).Valid A (t i) 118 (2 * V)) ∧
-    (∀ i j, (ops i).toVec ⬝ᵥ (ops j).toVec = g i j) ∧
-    (∀ i, φ i ⬝ᵥ (ops i).toVec = h i i) := by
-  intro ops
-  rcases hAll with ⟨h0, h1, h2, hC⟩
-  have hz1 (i : Fin r) := affine_of_toVec_eq (st.ne10 i) (rfl : (ops i).toVec = _)
-  have hz2 (i : Fin r) := affine_of_toVec_eq (st.ne20 i) (heq2 i)
-  have hdiag (i : Fin r) := extractCoordStarZ_diag hgSym h0 i (h1 i) (h2 i) (hz1 i) (hz2 i)
-  have hGlt (i j : Fin r) (hij : i < j) : (ops i).toVec ⬝ᵥ (ops j).toVec = g i j := by
-    rcases h1 j with ⟨_, _, hGj, _⟩
-    rcases hC i j hij with ⟨_, _, hGij, _⟩
-    have hzc := affine_of_toVec_eq (st.neCross i j hij) (heqC i j hij)
-    dsimp only at hGij
-    exact star_cross_gram hgSym hij (st.ne10 j) (st.neCross i j hij) (hz1 j)
-      (hdiag i).2.left (hdiag i).1 hGj (by rwa [← hzc])
-  refine ⟨fun i => mkDiffOp_valid (st.ne10 i) h0.1 (h1 i).1 h0.2.1 (h1 i).2.1,
-    fun i j => ?_, fun i => (hdiag i).2.right⟩
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · exact hGlt i j hij
-  · exact (hdiag i).2.left
-  · exact (dotProduct_comm _ _).trans ((hGlt j i hji).trans (hgSym j i))
 
 /-- Soundness of `extractCoordStarZ`: from any `CoordStar` satisfying `StarLeafInv` with symmetric
 `g`, returns either `r` valid relaxed openings with `r`-independent bounds `(118, 2 * V)` matching
@@ -406,71 +357,66 @@ theorem extractCoordStarZ_sound {spec : SplittingRingSpec} {κ n r V : ℕ}
         (∀ i j, (ops i).toVec ⬝ᵥ (ops j).toVec = g i j) ∧
         (∀ i, φ i ⬝ᵥ (ops i).toVec = h i i)
     | .inr u => IsEll2MSISSolution spec (472 * V) A u := by
-  have ⟨⟨hv0, hA0, _, _⟩, h1, h2, hC⟩ := hAll
+  have ⟨⟨hv0, hA0, hG0, hH0⟩, h1, h2, hC⟩ := hAll
   let op1 (i : Fin r) := mkDiffOp spec (st.ne10 i) st.baseVal (st.val1 i)
   have hop1 (i : Fin r) : (op1 i).Valid A (t i) 118 (2 * V) :=
     mkDiffOp_valid (st.ne10 i) hv0 (h1 i).1 hA0 (h1 i).2.1
-  let f2 (i : Fin r) :=
-    checkOpeningPair (op1 i) (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i))
-  have hs2 := sequenceFinSum_sound (R := IsEll2MSISSolution spec (472 * V) A)
-    (P := fun i (_ : Unit) =>
-      (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i)).toVec = (op1 i).toVec)
-    (f := f2) fun i => by
-      have hck := checkOpeningPair_sound (hop1 i)
-        (mkDiffOp_valid (st.ne20 i) hv0 (h2 i).1 hA0 (h2 i).2.1)
-      dsimp only [f2]
-      cases hcd : checkOpeningPair (op1 i) (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i)) <;>
-        simpa only [hcd] using hck
+  have hs2 := checkOpeningPair_seq_sound hop1 fun i =>
+    mkDiffOp_valid (st.ne20 i) hv0 (h2 i).1 hA0 (h2 i).2.1
   dsimp only [extractCoordStarZ]
-  cases hm2 : sequenceFinSum r f2 with
+  cases hm2 : sequenceFinSum r (fun i =>
+      checkOpeningPair (op1 i) (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i))) with
   | inr _ => simpa only [hm2] using hs2
   | inl _ =>
     dsimp only
     rw [hm2] at hs2
-    let fC (j i : Fin r) : Unit ⊕ (Fin n → spec.Ring) :=
-      if hij : i < j then
-        checkOpeningPair (op1 i)
-          (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij))
-      else .inl ()
-    have hsC := sequenceFinSum_sound (R := IsEll2MSISSolution spec (472 * V) A)
-      (P := fun j (_ : Fin r → Unit) => ∀ (i : Fin r) (hij : i < j),
-        (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij)).toVec =
-          (op1 i).toVec)
-      (f := fun j => sequenceFinSum r (fC j)) fun j => by
-        have hrow := sequenceFinSum_sound (R := IsEll2MSISSolution spec (472 * V) A)
-          (P := fun i (_ : Unit) => ∀ hij : i < j,
-            (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij)).toVec =
-              (op1 i).toVec)
-          (f := fC j) fun i => by
-            dsimp only [fC]
-            by_cases hij : i < j
-            · simp only [hij, ↓reduceDIte]
-              have hAdiff := update_diff_mulVec (h1 j).2.1 (hC i j hij).2.1
-              rw [Function.update_of_ne (ne_of_lt hij)] at hAdiff
-              have hopC : (mkDiffOp spec (st.neCross i j hij) (st.val1 j)
-                  (st.valCross i j hij)).Valid A (t i) 118 (2 * V) :=
-                ⟨labChallenge_diff_l1_le _ _, polyVecEll2Sq_sub_le (hC i j hij).1 (h1 j).1, hAdiff⟩
-              have hck := checkOpeningPair_sound (hop1 i) hopC
-              cases hcd : checkOpeningPair (op1 i)
-                  (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij)) with
-              | inr _ => simpa only [hcd] using hck
-              | inl _ => exact fun _ => by simpa only [hcd] using hck
-            · simp only [hij, ↓reduceDIte]
-              exact fun h => False.elim h
-        cases hr : sequenceFinSum r (fC j) <;> simpa only [hr] using hrow
-    cases hmC : sequenceFinSum r (fun j => sequenceFinSum r (fC j)) with
+    let opC (i j : Fin r) (hij : i < j) :=
+      mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij)
+    have hsC := sequenceUpperTriSum_sound (dflt := ()) (R := IsEll2MSISSolution spec (472 * V) A)
+      (P := fun i j hij (_ : Unit) => (opC i j hij).toVec = (op1 i).toVec)
+      (f := fun i j hij => checkOpeningPair (op1 i) (opC i j hij)) fun i j hij => by
+        have hvalid : (opC i j hij).Valid A (t i) 118 (2 * V) := by
+          have hne' : st.altCross i j hij ≠ Function.update st.base j (st.alt1 j) i := by
+            rw [Function.update_of_ne (ne_of_lt hij)]
+            exact st.neCross i j hij
+          have hv := mkDiffOp_valid hne' (h1 j).1 (hC i j hij).1 (h1 j).2.1 (hC i j hij).2.1
+          simpa only [opC, mkDiffOp, Function.update_of_ne (ne_of_lt hij)] using hv
+        have hc := checkOpeningPair_sound (hop1 i) hvalid
+        cases hcm : checkOpeningPair (op1 i) (opC i j hij) with
+        | inl _ => exact hc.1 hcm
+        | inr _ => exact hc.2 _ hcm
+    cases hmC : sequenceUpperTriSum r () (fun i j hij => checkOpeningPair (op1 i)
+        (opC i j hij)) with
     | inr _ => simpa only [hmC] using hsC
     | inl _ =>
       dsimp only
       rw [hmC] at hsC
-      exact extractCoordStarZ_algebra hgSym hAll hs2 (fun i j hij => hsC j i hij)
+      have hz1 (i : Fin r) := affine_of_toVec_eq (st.ne10 i) (rfl : (op1 i).toVec = _)
+      have hz2 (i : Fin r) := affine_of_toVec_eq (st.ne20 i) (hs2 i)
+      have hdiag (i : Fin r) :
+          (op1 i).toVec ⬝ᵥ liftIntVec spec st.baseVal = ∑ a, (st.base a).toRing spec * g a i ∧
+          (op1 i).toVec ⬝ᵥ (op1 i).toVec = g i i ∧ φ i ⬝ᵥ (op1 i).toVec = h i i := by
+        obtain ⟨hgL, hgD⟩ := star_quad_coeffs (M := g) (u1 := (op1 i).toVec) (v1 := (op1 i).toVec)
+          (st.ne10 i) (st.ne20 i) (st.ne21 i) hG0 (by simpa only [← hz1 i] using (h1 i).2.2.1)
+          (by simpa only [← hz2 i] using (h2 i).2.2.1)
+        rw [dotProduct_comm (liftIntVec spec st.baseVal), ← two_mul, sum_mul_add_symm hgSym] at hgL
+        obtain ⟨_, hhD⟩ := star_quad_coeffs (M := h) (u1 := φ i) (v1 := (op1 i).toVec)
+          (st.ne10 i) (st.ne20 i) (st.ne21 i) hH0
+          (by simpa only [← sum_update_labChal_smul, ← hz1 i] using (h1 i).2.2.2)
+          (by simpa only [← sum_update_labChal_smul, ← hz2 i] using (h2 i).2.2.2)
+        exact ⟨spec.two_isUnit.mul_left_cancel hgL, hgD, hhD⟩
+      have hGlt (i j : Fin r) (hij : i < j) : (op1 i).toVec ⬝ᵥ (op1 j).toVec = g i j :=
+        star_cross_gram hgSym hij (st.ne10 j) (st.neCross i j hij) (hz1 j) (hdiag i).2.1
+          (hdiag i).1 (h1 j).2.2.1
+          (by simpa only [← affine_of_toVec_eq (st.neCross i j hij) (hsC i j hij)]
+            using (hC i j hij).2.2.1)
+      refine ⟨hop1, fun i j => ?_, fun i => (hdiag i).2.2⟩
+      rcases lt_trichotomy i j with hij | rfl | hji
+      · exact hGlt i j hij
+      · exact (hdiag i).2.1
+      · exact (dotProduct_comm _ _).trans ((hGlt j i hji).trans (hgSym j i))
 
-/-! ### 3. `FoldBundle`, `LabradorFoldBreak`, `extractCRound`, and `Ω`-Binding -/
-
-/-- `r`-independent `ℓ₂` Module-SIS bound on the inner commitment matrix `A` for coordinate-wise
-1-round extraction: `2 * 118 * (2 * bZComp) = 472 * bZComp`. -/
-@[expose] def foldMsisABound (bZComp : ℕ) : ℕ :=
-  472 * bZComp
+/-! ### 3. `FoldBundle`, `LabradorFoldBreak`, `extractCRound`, and Bundle Collisions -/
 
 /-- Intermediate extracted bundle from the `c`-round: outer `tLimbs` plus `r` relaxed openings. -/
 structure FoldBundle (spec : SplittingRingSpec) {r : ℕ} (n : ℕ)
@@ -503,8 +449,8 @@ structure FoldBundle (spec : SplittingRingSpec) {r : ℕ} (n : ℕ)
   (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
 
 /-- Failure/break outcome of 1-round LaBRADOR extraction: a Module-SIS break on `A`, `B`, or `C`,
-or a modular JL lower-tail failure retaining the commitment `u₁` and opening `FoldBundle` so that
-`sInt` is provably bound to `u₁` independently of `Ω` (`jlFail_omega_binding`). -/
+or a modular JL lower-tail failure retaining the commitment `u₁`, JL seed `Ω`, and opening
+`FoldBundle` so `collideFoldBundles` can extract a Module-SIS break on any disagreeing opening. -/
 inductive LabradorFoldBreak (spec : SplittingRingSpec) {r : ℕ} (n : ℕ)
     (fp : LabradorFoldParams spec r) where
   /-- Short nonzero kernel vector for inner commitment matrix `A`. -/
@@ -522,7 +468,7 @@ bounds `(bZComp, bT, bGH)`. -/
 @[expose] def LabradorFoldBreak.Valid {spec : SplittingRingSpec} {r n : ℕ}
     {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (bpSq βExt bZComp bT bGH : ℕ) : LabradorFoldBreak spec n fp → Prop
-  | .msisA u => IsEll2MSISSolution spec (foldMsisABound bZComp) crs.matA u
+  | .msisA u => IsEll2MSISSolution spec (472 * bZComp) crs.matA u
   | .msisB u => IsEll2MSISSolution spec (2 * bT) crs.matB u
   | .msisC u => IsEll2MSISSolution spec (2 * bGH) crs.matC u
   | .jlFail u₁ Ω bd sInt =>
@@ -541,7 +487,7 @@ private def checkFoldLeaf {spec : SplittingRingSpec} {r n : ℕ}
 
 /-- Extract a `FoldBundle` (or a Module-SIS break on `A`/`B`/`C`) from an `O(r²)` `CoordStar` of
 `FoldedOpening`s. Kept opaque behind `extractCRound_sound`. -/
-noncomputable def extractCRound {spec : SplittingRingSpec} {r n : ℕ}
+def extractCRound {spec : SplittingRingSpec} {r n : ℕ}
     (fp : LabradorFoldParams spec r)
     (st : CoordStar LabChallenge r (FoldedOpening n fp)) :
     FoldBundle spec n fp ⊕ LabradorFoldBreak spec n fp :=
@@ -559,23 +505,30 @@ theorem extractCRound_sound {spec : SplittingRingSpec} {r n : ℕ}
     {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     {u₁ : Fin fp.κ₁ → spec.Ring} {u₂ : Fin fp.κ₂ → spec.Ring}
     {α : Fin r → Fin r → spec.Ring} {φAgg : Fin r → Fin n → spec.Ring} {bAgg : spec.Ring}
-    {bpSq βExt : ℕ} {bZ : Fin fp.dz → ℕ} {bT bGH : ℕ}
+    {bZ : Fin fp.dz → ℕ} {bT bGH : ℕ}
     {st : CoordStar LabChallenge r (FoldedOpening n fp)}
     (hAll : st.All fun c op =>
       op.AlgValid crs u₁ u₂ α φAgg bAgg c ∧ op.NormValid bZ bT bGH) :
     let bZComp := ∑ ℓ : Fin fp.dz, fp.bz ^ ℓ.val * bZ ℓ
     match extractCRound fp st with
     | .inl bd => bd.Valid crs u₁ bZComp bT ∧ evalConstraint α φAgg bd.toVecs = bAgg
-    | .inr brk => brk.Valid crs bpSq βExt bZComp bT bGH := by
+    | .inr (.msisA u) => IsEll2MSISSolution spec (472 * bZComp) crs.matA u
+    | .inr (.msisB u) => IsEll2MSISSolution spec (2 * bT) crs.matB u
+    | .inr (.msisC u) => IsEll2MSISSolution spec (2 * bGH) crs.matC u
+    | .inr (.jlFail ..) => False := by
   intro bZComp
   let ref := st.baseVal
   obtain ⟨⟨hrB, hrC, _, hrSym, hrAgg, _, _⟩, ⟨_, hrTb, hrGHb⟩⟩ := hAll.1
   let tR := tOfLimbs spec fp.b₁ fp.d₁ ref.tLimbs
   let gR := gOfLimbs spec fp.b₂ fp.d₂ ref.ghLimbs
   let hR := hOfLimbs spec fp.b₂ fp.d₂ ref.ghLimbs
+  let IsMSIS : LabradorFoldBreak spec n fp → Prop
+    | .msisA u => IsEll2MSISSolution spec (472 * bZComp) crs.matA u
+    | .msisB u => IsEll2MSISSolution spec (2 * bT) crs.matB u
+    | .msisC u => IsEll2MSISSolution spec (2 * bGH) crs.matC u
+    | .jlFail .. => False
   have hchk := CoordStar.mapOrBreak_sound (f := checkFoldLeaf fp ref)
-    (Q := StarLeafInv crs.matA tR gR hR φAgg bZComp)
-    (R := fun brk : LabradorFoldBreak spec n fp => brk.Valid crs bpSq βExt bZComp bT bGH)
+    (Q := StarLeafInv crs.matA tR gR hR φAgg bZComp) (R := IsMSIS)
     hAll fun _ op ⟨⟨hB, hC, hA, _, _, hH, hG⟩, ⟨hNz, hNt, hNgh⟩⟩ => by
       dsimp only [checkFoldLeaf]
       split_ifs with ht hgh
@@ -588,13 +541,17 @@ theorem extractCRound_sound {spec : SplittingRingSpec} {r n : ℕ}
       · exact shortOpening_collision_msis spec crs.matB hNt hrTb (hB.trans hrB.symm) ht
   dsimp only [extractCRound]
   cases hm : st.mapOrBreak (checkFoldLeaf fp ref) with
-  | inr _ => dsimp only; rwa [hm] at hchk
+  | inr brk =>
+    rw [hm] at hchk
+    cases brk <;> exact hchk
   | inl zSt =>
     dsimp only
     rw [hm] at hchk
     have hp := extractCoordStarZ_sound hrSym hchk
     cases hres : extractCoordStarZ spec zSt with
-    | inr _ => dsimp only; rwa [hres] at hp
+    | inr _ =>
+      dsimp only
+      rwa [hres] at hp
     | inl _ =>
       dsimp only
       rw [hres] at hp
@@ -603,16 +560,16 @@ theorem extractCRound_sound {spec : SplittingRingSpec} {r n : ℕ}
       simp only [FoldBundle.toVecs, evalConstraint, evalQuad, evalLin, hG, hH]
       exact hrAgg
 
-/-- Compare two `FoldBundle`s opening the same `u₁`: returns `none` if they agree on both `tLimbs`
-and every normalized `s_i`, or `some (.msisB _)` / `some (.msisA _)` on disagreement. -/
-@[expose] noncomputable def collideFoldBundles {spec : SplittingRingSpec} {r n : ℕ}
+/-- Computably compare two `FoldBundle`s opening the same `u₁`: returns `none` if they agree on
+both `tLimbs` and every normalized `s_i`, or `some (.msisB _)` / `some (.msisA _)` on disagreement.
+Kept opaque behind `collideFoldBundles_sound` and `collideFoldBundles_eq_none`. -/
+def collideFoldBundles {spec : SplittingRingSpec} {r n : ℕ}
     (fp : LabradorFoldParams spec r) (b₀ b₁ : FoldBundle spec n fp) :
     Option (LabradorFoldBreak spec n fp) :=
   if liftIntVec spec b₁.tLimbs = liftIntVec spec b₀.tLimbs then
-    if hs : ∀ i : Fin r, (b₁.sOps i).toVec = (b₀.sOps i).toVec then none
-    else
-      let i := Classical.choose (not_forall.mp hs)
-      some (.msisA (liftIntVec spec (relaxedCollisionVec (b₁.sOps i) (b₀.sOps i))))
+    match sequenceFinSum r (fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i)) with
+    | .inl _ => none
+    | .inr u => some (.msisA u)
   else
     some (.msisB (liftIntVec spec (b₁.tLimbs - b₀.tLimbs)))
 
@@ -620,19 +577,24 @@ and every normalized `s_i`, or `some (.msisB _)` / `some (.msisA _)` on disagree
 (`472 * bZComp`) or `B` (`2 * bT`). -/
 theorem collideFoldBundles_sound {spec : SplittingRingSpec} {r n : ℕ}
     {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
-    {u₁ : Fin fp.κ₁ → spec.Ring} {bpSq βExt bZComp bT bGH : ℕ} {b₀ b₁ : FoldBundle spec n fp}
+    {u₁ : Fin fp.κ₁ → spec.Ring} {bZComp bT : ℕ} {b₀ b₁ : FoldBundle spec n fp}
     (h₀ : b₀.Valid crs u₁ bZComp bT) (h₁ : b₁.Valid crs u₁ bZComp bT)
     {brk : LabradorFoldBreak spec n fp} (hc : collideFoldBundles fp b₀ b₁ = some brk) :
-    brk.Valid crs bpSq βExt bZComp bT bGH := by
+    match brk with
+    | .msisA u => IsEll2MSISSolution spec (472 * bZComp) crs.matA u
+    | .msisB u => IsEll2MSISSolution spec (2 * bT) crs.matB u
+    | .msisC _ | .jlFail .. => False := by
   dsimp only [collideFoldBundles] at hc
-  split_ifs at hc with ht hs
-  · cases hc
-    set i := Classical.choose (not_forall.mp hs)
-    have hi : (b₁.sOps i).toVec ≠ (b₀.sOps i).toVec := Classical.choose_spec (not_forall.mp hs)
-    have hteq : tOfLimbs spec fp.b₁ fp.d₁ b₁.tLimbs =
-        tOfLimbs spec fp.b₁ fp.d₁ b₀.tLimbs := by simp only [tOfLimbs, ht]
-    exact (relaxedOpening_collision_msis crs.matA _ (hteq ▸ h₁.2.2 i) (h₀.2.2 i) hi).mono
-      (by dsimp only [foldMsisABound]; omega)
+  split_ifs at hc with ht
+  · have hteq : tOfLimbs spec fp.b₁ fp.d₁ b₁.tLimbs = tOfLimbs spec fp.b₁ fp.d₁ b₀.tLimbs := by
+      simp only [tOfLimbs, ht]
+    have hseq := checkOpeningPair_seq_sound h₀.2.2 fun i => hteq ▸ h₁.2.2 i
+    cases hs : sequenceFinSum r (fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i)) with
+    | inl _ => simp only [hs, reduceCtorEq] at hc
+    | inr u =>
+      simp only [hs, Option.some.injEq] at hc
+      subst hc
+      simpa only [hs] using hseq
   · cases hc
     exact shortOpening_collision_msis spec crs.matB h₁.2.1 h₀.2.1 (h₁.1.trans h₀.1.symm) ht
 
@@ -641,56 +603,20 @@ theorem collideFoldBundles_eq_none {spec : SplittingRingSpec} {r n : ℕ}
     {fp : LabradorFoldParams spec r} {b₀ b₁ : FoldBundle spec n fp}
     (hc : collideFoldBundles fp b₀ b₁ = none) : b₁.toVecs = b₀.toVecs := by
   dsimp only [collideFoldBundles] at hc
-  split_ifs at hc with _ hs
-  exact funext hs
-
-/-- If two `FoldBundle`s have distinct normalized `s` vectors, `collideFoldBundles` returns a
-collision (`isSome = true`). -/
-theorem collideFoldBundles_isSome_of_ne {spec : SplittingRingSpec} {r n : ℕ}
-    {fp : LabradorFoldParams spec r} {b₀ b₁ : FoldBundle spec n fp}
-    (hne : b₁.toVecs ≠ b₀.toVecs) : (collideFoldBundles fp b₀ b₁).isSome = true := by
-  cases hc : collideFoldBundles fp b₀ b₁ with
-  | some _ => rfl
-  | none => exact (hne (collideFoldBundles_eq_none hc)).elim
-
-/-- Two-tier `u₁` binding for `FoldBundle`: any two valid bundles opening the same `u₁` either
-define the same centered integer witness `sInt`, or yield a Module-SIS solution on `B` (`2 * bT`)
-or `A` (`472 * bZComp`). -/
-theorem foldBundle_sInt_binding {spec : SplittingRingSpec} {r n : ℕ}
-    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
-    {u₁ : Fin fp.κ₁ → spec.Ring} {bZComp bT : ℕ} {b₀ b₁ : FoldBundle spec n fp}
-    (h₀ : b₀.Valid crs u₁ bZComp bT) (h₁ : b₁.Valid crs u₁ bZComp bT) :
-    (fun i => centerLiftVec spec (b₀.sOps i).toVec) =
-        (fun i => centerLiftVec spec (b₁.sOps i).toVec) ∨
-    (∃ u, IsEll2MSISSolution spec (2 * bT) crs.matB u) ∨
-    (∃ u, IsEll2MSISSolution spec (foldMsisABound bZComp) crs.matA u) := by
-  cases hc : collideFoldBundles fp b₀ b₁ with
-  | none =>
-    exact Or.inl (funext fun i => congrArg (centerLiftVec spec)
-      (congrFun (collideFoldBundles_eq_none hc).symm i))
-  | some brk =>
-    have hv := collideFoldBundles_sound (bpSq := 0) (βExt := 0) (bGH := 0) crs h₀ h₁ hc
-    dsimp only [collideFoldBundles] at hc
-    split_ifs at hc <;> cases hc
-    · exact Or.inr (Or.inr ⟨_, hv⟩)
-    · exact Or.inr (Or.inl ⟨_, hv⟩)
-
-/-- `Ω`-binding for `LabradorFoldBreak.jlFail`: two valid `jlFail` witnesses under the same
-first-round commitment `u₁` (even across distinct JL seeds `Ω₁, Ω₂`) either share the same `sInt`
-or yield a Module-SIS solution on `B` (`2 * bT`) or `A` (`472 * bZComp`). -/
-theorem jlFail_omega_binding {spec : SplittingRingSpec} {r n : ℕ}
-    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
-    {bpSq βExt bZComp bT bGH : ℕ} {u₁ : Fin fp.κ₁ → spec.Ring}
-    {Ω₁ Ω₂ : JLSeed fp.mJl (r * (n * 64))} {bd₁ bd₂ : FoldBundle spec n fp}
-    {sInt₁ sInt₂ : Fin r → Fin n × Fin 64 → ℤ}
-    (h₁ : (LabradorFoldBreak.jlFail u₁ Ω₁ bd₁ sInt₁).Valid crs bpSq βExt bZComp bT bGH)
-    (h₂ : (LabradorFoldBreak.jlFail u₁ Ω₂ bd₂ sInt₂).Valid crs bpSq βExt bZComp bT bGH) :
-    sInt₁ = sInt₂ ∨
-    (∃ u, IsEll2MSISSolution spec (2 * bT) crs.matB u) ∨
-    (∃ u, IsEll2MSISSolution spec (foldMsisABound bZComp) crs.matA u) := by
-  rcases h₁ with ⟨hv₁, rfl, _⟩
-  rcases h₂ with ⟨hv₂, rfl, _⟩
-  exact foldBundle_sInt_binding crs hv₁ hv₂
+  split_ifs at hc with ht
+  have hseq := sequenceFinSum_sound (R := fun _ => True)
+    (P := fun i (_ : Unit) => (b₁.sOps i).toVec = (b₀.sOps i).toVec)
+    (f := fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i))
+    fun i => by
+      dsimp only [checkOpeningPair]
+      split_ifs with h
+      · exact (RelaxedOpening.toVec_eq_iff (b₁.sOps i) (b₀.sOps i)).mpr h
+      · trivial
+  cases hs : sequenceFinSum r (fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i)) with
+  | inr _ => simp only [hs, reduceCtorEq] at hc
+  | inl _ =>
+    rw [hs] at hseq
+    exact funext hseq
 
 /-! ### 4. `ω`-Round and `ℓψ`-Fold `ψ`-Round RLC Bad-Set Bounds -/
 
@@ -720,7 +646,8 @@ private theorem rlc_bad_card_le {C R : Type*} [Fintype C] [Ring R] [DecidableEq 
       exact hk ((hunit a b hab).mul_right_eq_zero.mp hs)
     · intro j _ hjk
       simp only [e, Equiv.piSplitAt_symm_apply, hjk, ↓reduceDIte, sub_self]
-    · intro h; exact (h (Finset.mem_univ k)).elim
+    · intro h
+      exact (h (Finset.mem_univ k)).elim
   rw [hsum]
   refine (Finset.sum_le_sum fun rest _ => hfib rest).trans_eq ?_
   simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one, Fintype.card_fun,
@@ -808,7 +735,8 @@ theorem omega_bad_card_le {spec : SplittingRingSpec} {r n L K mJl ℓψ : ℕ}
   rlc_bad_card_le (fun c : LabChallenge => c.toRing spec)
     (fun _ _ h => labChallenge_sub_isUnit spec h) (omegaErr stmt Ω ψ bpp s) hne
 
-/-- RLC `ω`-round bad-set fraction: at most `1 / |C|` (independent of `L + ℓψ`). -/
+/-- RLC `ω`-round bad-set fraction: at most `1 / |C|` (independent of `L + ℓψ`) when
+`omegaErr ≠ 0`. -/
 theorem omega_bad_fraction_le {spec : SplittingRingSpec} {r n L K mJl ℓψ : ℕ}
     (stmt : PrincipalRelationStmt spec r n L K) (Ω : JLSeed mJl (r * (n * 64)))
     (ψ : PsiChal spec ℓψ K mJl) (bpp : Fin ℓψ → spec.Ring)
@@ -845,7 +773,9 @@ theorem psi_mem_badSet_of_eq {spec : SplittingRingSpec} {r n L K mJl ℓψ : ℕ
   simp only [psiBadSet, Finset.mem_filter, Finset.mem_univ, true_and]
   intro t
   have hct : (evalConstraint (psiAggA stmt (ψ t)) (psiAggPhi stmt Ω (ψ t)) s).coeffs 0 =
-      psiAggTarget stmt p (ψ t) := by rw [heq t]; exact hpsi t
+      psiAggTarget stmt p (ψ t) := by
+    rw [heq t]
+    exact hpsi t
   rw [evalConstraint_psiAgg, psiAggTarget] at hct
   simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_sum, Negacyclic.coeffs_smul,
     Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hct
@@ -865,7 +795,8 @@ theorem psi_good_of_err_zero {spec : SplittingRingSpec} {r n L K mJl : ℕ}
   ⟨fun k => sub_eq_zero.mp (by simpa only [psiErr, Fin.append_left] using hz (Fin.castAdd mJl k)),
    fun row => sub_eq_zero.mp (by simpa only [psiErr, Fin.append_right] using hz (Fin.natAdd K row))⟩
 
-/-- `ℓψ`-fold `ψ`-round bad-set cardinality: at most `(minPrime ^ (K + mJl - 1)) ^ ℓψ`. -/
+/-- `ℓψ`-fold `ψ`-round bad-set cardinality: at most `(minPrime ^ (K + mJl - 1)) ^ ℓψ` when
+`psiErr ≠ 0`. -/
 theorem psi_bad_card_le {spec : SplittingRingSpec} {r n L K mJl : ℕ} (ℓψ : ℕ)
     (stmt : PrincipalRelationStmt spec r n L K) (Ω : JLSeed mJl (r * (n * 64)))
     (p : Fin mJl → ℤ) (s : Fin r → Fin n → spec.Ring)
@@ -878,7 +809,7 @@ theorem psi_bad_card_le {spec : SplittingRingSpec} {r n L K mJl : ℕ} (ℓψ : 
     rlc_bad_card_le (fun a : Fin spec.minPrime => (a.val : ZMod spec.modulus))
       (fun _ _ hab => spec.scalarChal_sub_isUnit hab) (psiErr stmt Ω p s) hne
 
-/-- `ℓψ`-fold `ψ`-round bad-set fraction: at most `(1 / minPrime) ^ ℓψ`. -/
+/-- `ℓψ`-fold `ψ`-round bad-set fraction: at most `(1 / minPrime) ^ ℓψ` when `psiErr ≠ 0`. -/
 theorem psi_bad_fraction_le {spec : SplittingRingSpec} {r n L K mJl : ℕ} (ℓψ : ℕ)
     (stmt : PrincipalRelationStmt spec r n L K) (Ω : JLSeed mJl (r * (n * 64)))
     (p : Fin mJl → ℤ) (s : Fin r → Fin n → spec.Ring)
@@ -905,24 +836,26 @@ theorem psi_bad_fraction_le {spec : SplittingRingSpec} {r n L K mJl : ℕ} (ℓ�
   if (∑ i : Fin r, polyVecEll2Sq (sInt i)) ≤ (βExt : ℤ) ^ 2 then .inl ⟨sInt⟩
   else .inr (.jlFail u₁ Ω bd sInt)
 
-/-- Soundness of `finalizeJL`: given a valid `FoldBundle` satisfying all `L` full-ring, `K`
+/-- Soundness of `finalizeJL`: given a `FoldBundle` satisfying all `L` full-ring, `K`
 constant-term, and `mJl` JL row equations under a `p` passing `jlCheckOk`, produces either a valid
-`PrincipalRelationWit` at `βExt` or a valid `u₁`-bound `jlFail` break. -/
+`PrincipalRelationWit` at `βExt` or a `.jlFail` break pinned to `(u₁, Ω, bd)` whose centered
+witness satisfies `IsJLFailure spec bpSq βExt Ω sInt`. -/
 theorem finalizeJL_sound {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
+    {fp : LabradorFoldParams spec r}
     {stmt : PrincipalRelationStmt spec r n L K} {u₁ : Fin fp.κ₁ → spec.Ring}
     {Ω : JLSeed fp.mJl (r * (n * 64))} {p : Fin fp.mJl → ℤ} {bpSq βExt : ℕ}
     (hjl : jlCheckOk spec bpSq p)
-    {bZComp bT bGH : ℕ} {bd : FoldBundle spec n fp}
-    (hV : bd.Valid crs u₁ bZComp bT)
+    {bd : FoldBundle spec n fp}
     (hfull : ∀ f : Fin L, evalConstraint (stmt.a f) (stmt.φ f) bd.toVecs = stmt.b f)
     (hct : ∀ k : Fin K,
       (evalConstraint (stmt.a' k) (stmt.φ' k) bd.toVecs).coeffs 0 = stmt.b' k)
     (hjlEq : ∀ row : Fin fp.mJl,
       (evalLin (jlRowPhi spec Ω row) bd.toVecs).coeffs 0 = (p row : ZMod spec.modulus)) :
     match finalizeJL fp βExt u₁ Ω bd with
-    | .inl wit => principalRelation spec (stmt.withBeta βExt) wit
-    | .inr brk => brk.Valid crs bpSq βExt bZComp bT bGH := by
+    | .inl wit => principalRelation spec { stmt with β := βExt } wit
+    | .inr brk => ∃ sInt, brk = .jlFail u₁ Ω bd sInt ∧
+        sInt = (fun i => centerLiftVec spec (bd.sOps i).toVec) ∧
+        IsJLFailure spec bpSq βExt Ω sInt := by
   let sInt : Fin r → Fin n × Fin 64 → ℤ := fun i => centerLiftVec spec (bd.sOps i).toVec
   have hlift : (fun i => liftIntVec spec (sInt i)) = bd.toVecs :=
     funext fun i => liftIntVec_centerLiftVec spec (bd.sOps i).toVec
@@ -932,11 +865,13 @@ theorem finalizeJL_sound {spec : SplittingRingSpec} {r n L K : ℕ}
   split_ifs with hnorm
   · refine ⟨fun f => ?_, fun k => ?_, hnorm, hcent⟩
     · change evalConstraint (stmt.a f) (stmt.φ f) (fun i => liftIntVec spec (sInt i)) = stmt.b f
-      rw [hlift]; exact hfull f
+      rw [hlift]
+      exact hfull f
     · change (evalConstraint (stmt.a' k) (stmt.φ' k)
         (fun i => liftIntVec spec (sInt i))).coeffs 0 = stmt.b' k
-      rw [hlift]; exact hct k
-  · refine ⟨hV, rfl, hcent, lt_of_not_ge hnorm, ?_⟩
+      rw [hlift]
+      exact hct k
+  · refine ⟨sInt, rfl, rfl, hcent, lt_of_not_ge hnorm, ?_⟩
     have hpeq (row : Fin fp.mJl) : jlProject spec Ω sInt row = p row := by
       have hz := hjlEq row
       rw [← hlift, constCoeff_jlRowPhi_eq] at hz
@@ -945,37 +880,47 @@ theorem finalizeJL_sound {spec : SplittingRingSpec} {r n L K : ℕ}
     simp_rw [hpeq]
     exact hjl.1
 
-/-- Modular JL lower-tail bound for `IsJLFailure` (via `modular_jl_lower_tail_all_centered`): for
-any fixed centered witness `sInt` with `‖sInt‖₂² ≥ βExt²`, the probability over `M ← jlMatrixPMF` of
-passing `bpSq` is at most `max (BinTail mJl k) (rhoHS γ δ tA tB ^ mJl)`. -/
+/-- Modular JL lower-tail bound for `IsJLFailure` over uniform `JLSeed` (derived from
+`modular_jl_lower_tail_all_centered`): for any witness `sInt`, the probability over
+`Ω ← uniformOfFintype (JLSeed mJl (r * (n * 64)))` that `IsJLFailure spec bpSq βExt Ω sInt` holds
+is at most `max (BinTail mJl k) (rhoHS γ δ tA tB ^ mJl)`. -/
 theorem jlFailure_prob_le (spec : SplittingRingSpec) {r n mJl k B₀ bpSq βExt : ℕ}
     {γ δ tA tB : ℝ} (hγ : 0 < γ) (hδ : 0 < δ) (htA : 0 < tA) (htB : 0 < tB) (hβ : 0 < βExt)
     (hnowrap : 4 * (r * (n * 64)) * B₀ < spec.modulus)
     (hbpLe : (bpSq : ℝ) ≤ (Real.sqrt (mJl / 2) * (βExt : ℝ) / γ) ^ 2)
     (hBp : (Real.sqrt (mJl / 2) * (βExt : ℝ) / γ) ^ 2 ≤ ((k : ℝ) + 1) * (B₀ : ℝ) ^ 2)
-    (sInt : Fin r → Fin n × Fin 64 → ℤ) (hcent : ∀ i p, 2 * |sInt i p| ≤ (spec.modulus : ℤ))
-    (hbig : (βExt : ℤ) ^ 2 ≤ ∑ i : Fin r, polyVecEll2Sq (sInt i)) :
-    ((jlMatrixPMF mJl (r * (n * 64))).toOuterMeasure
-      {M | ∑ row : Fin mJl,
-        (((∑ j, M row j * flattenWit sInt j : ℤ) : ZMod spec.modulus).valMinAbs : ℝ) ^ 2 ≤
-          (bpSq : ℝ)}).toReal ≤
+    (sInt : Fin r → Fin n × Fin 64 → ℤ) :
+    ((PMF.uniformOfFintype (JLSeed mJl (r * (n * 64)))).toOuterMeasure
+      {Ω | IsJLFailure spec bpSq βExt Ω sInt}).toReal ≤
       max ((∑ j ∈ Finset.range (k + 1), (Nat.choose mJl j : ℝ)) / (2 : ℝ) ^ mJl)
         (rhoHS γ δ tA tB ^ mJl) := by
-  have hnormR : (βExt : ℝ) ^ 2 ≤ ∑ j, (flattenWit sInt j : ℝ) ^ 2 := by
-    have hZ : (βExt : ℤ) ^ 2 ≤ ∑ j, flattenWit sInt j ^ 2 := by
-      rwa [flattenWit_ell2Sq]
-    exact_mod_cast hZ
-  have htail := modular_jl_lower_tail_all_centered hγ hδ htA htB (Nat.cast_pos.mpr hβ)
-    hnowrap hBp (flattenWit sInt) (flattenWit_centered hcent) hnormR
-  exact (ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-    ((jlMatrixPMF mJl (r * (n * 64))).toOuterMeasure.mono fun _ hM =>
-      le_trans hM hbpLe)).trans htail
+  by_cases hcond : (∀ i p, 2 * |sInt i p| ≤ (spec.modulus : ℤ)) ∧
+      (βExt : ℤ) ^ 2 < ∑ i : Fin r, polyVecEll2Sq (sInt i)
+  · rcases hcond with ⟨hcent, hbig⟩
+    have hnormR : (βExt : ℝ) ^ 2 ≤ ∑ j, (flattenWit sInt j : ℝ) ^ 2 := by
+      have hZ : (βExt : ℤ) ^ 2 ≤ ∑ j, flattenWit sInt j ^ 2 := by
+        rw [flattenWit_ell2Sq]
+        exact le_of_lt hbig
+      exact_mod_cast hZ
+    have htail := modular_jl_lower_tail_all_centered hγ hδ htA htB (Nat.cast_pos.mpr hβ)
+      hnowrap hBp (flattenWit sInt) (fun _ => hcent _ _) hnormR
+    dsimp only at htail
+    rw [jlMatrixPMF, PMF.toOuterMeasure_map_apply] at htail
+    refine (ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+      ((PMF.uniformOfFintype (JLSeed mJl (r * (n * 64)))).toOuterMeasure.mono fun Ω hΩ => ?_)).trans
+      htail
+    have hprojR : ∑ row : Fin mJl, (jlProject spec Ω sInt row : ℝ) ^ 2 ≤ (bpSq : ℝ) := by
+      exact_mod_cast hΩ.2.2
+    exact le_trans (by simpa only [jlProject, jlMatOfSeed] using hprojR) hbpLe
+  · have hempty : {Ω : JLSeed mJl (r * (n * 64)) | IsJLFailure spec bpSq βExt Ω sInt} = ∅ :=
+      Set.eq_empty_iff_forall_notMem.mpr fun _ hΩ => hcond ⟨hΩ.1, hΩ.2.1⟩
+    rw [hempty, MeasureTheory.measure_empty, ENNReal.toReal_zero]
+    exact le_max_of_le_left (by positivity)
 
 /-! ### 6. Inline Non-Vacuity Witness over `lab62SplittingSpec` -/
 
 -- Concrete 1-round extraction witness over `lab62SplittingSpec` (`r = 1, n = 1, L = 1, K = 1,
--- mJl = 2, ℓψ = 1, bpSq = 4, βExt = 1`) with nonzero witness `s = 1`, exercising
--- `extractCRound_sound`.
+-- mJl = 2, ℓψ = 1`) with nonzero witness `s = 1`, exercising `extractCRound_sound`.
 private example (Ω : JLSeed 2 (1 * (1 * 64))) (ψ : PsiChal lab62SplittingSpec 1 1 2)
     (ω : OmegaChal 1 1) :
     let spec := lab62SplittingSpec
@@ -1003,7 +948,10 @@ private example (Ω : JLSeed 2 (1 * (1 * 64))) (ψ : PsiChal lab62SplittingSpec 
       | .inl bd => bd.Valid crs (honestU1 crs wit) bZComp B ∧
           evalConstraint (omegaAggA stmt ψ ω) (omegaAggPhi stmt Ω ψ ω) bd.toVecs =
             omegaAggB stmt bpp ω
-      | .inr brk => brk.Valid crs 4 1 bZComp B B := by
+      | .inr (.msisA u) => IsEll2MSISSolution spec (472 * bZComp) crs.matA u
+      | .inr (.msisB u) => IsEll2MSISSolution spec (2 * B) crs.matB u
+      | .inr (.msisC u) => IsEll2MSISSolution spec (2 * B) crs.matC u
+      | .inr (.jlFail ..) => False := by
   intro spec fp crs wit stmt bpp B bZComp
   have hw1 : wit.toRing spec 0 0 = 1 := by
     ext k
@@ -1051,13 +999,16 @@ private example (Ω : JLSeed 2 (1 * (1 * 64))) (ψ : PsiChal lab62SplittingSpec 
       altCross := fun i j hij => absurd hij (by omega)
       neCross := fun i j hij => absurd hij (by omega)
       valCross := fun i j hij => absurd hij (by omega) }
-  have hsound := extractCRound_sound (bpSq := 4) (βExt := 1) (bZ := fun _ => B) (bT := B) (bGH := B)
+  have hsound := extractCRound_sound (bZ := fun _ => B) (bT := B) (bGH := B)
     crs (st := st)
     ⟨hleaf _, fun _ => hleaf _, fun _ => hleaf _, fun i j hij => absurd hij (by omega)⟩
   dsimp only [φAgg] at hsound
   refine ⟨st, ?_⟩
   dsimp only [bZComp]
-  cases h : extractCRound fp st <;> (dsimp only; rwa [h] at hsound)
+  cases h : extractCRound fp st with
+  | inl _ => dsimp only; rwa [h] at hsound
+  | inr brk =>
+    cases brk <;> (dsimp only; rwa [h] at hsound)
 
 -- Concrete RLC bad-set witness over `lab62SplittingSpec`: on the failing witness `s = 0` for
 -- `b = b' = 2`, both `omega_bad_fraction_le` and `psi_bad_fraction_le` give strict `< 1` bounds.
