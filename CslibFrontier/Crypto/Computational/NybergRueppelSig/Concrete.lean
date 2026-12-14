@@ -47,10 +47,10 @@ the concrete forking adversary `Cslib.Crypto.PrimeOrderGroupFamily.nrConcreteFor
   `eufCma_nrNativeROMScheme_of_controlWithin`: concrete finite-query ROM EUF-CMA bounds,
   `ComputesOracleInTime` extraction, and finite-control discrete-logarithm transfer.
 * `nrZeroQueryForger`, `nrZeroPointRecoveryForger`, and
-  `half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy`: certified `IsOraclePPTOn`
-  and query-bounded witnesses establishing necessity of `2 ^ -width` and message-recovery
-  redundancy (while `CslibFrontier/Crypto/Computational/DiscreteLog/Concrete.lean` covers
-  bounded-order setups via `inv_le_succProbability_discreteLogGame_zeroGuesser`).
+  `half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy`: certified
+  `IsOraclePPTOn` and query-bounded witnesses establishing necessity of `2 ^ -width` and
+  message-recovery redundancy (while `CslibFrontier/Crypto/Computational/DiscreteLog/Concrete.lean`
+  covers bounded-order setups via `inv_le_succProbability_discreteLogGame_zeroGuesser`).
 
 Note on resource model (tracked under `#5285`): `ComputesOracleInTime` and `ComputesInTimeOn`
 charge halting step counts on an explicit `MultiTapePTM` without bounding finite-control size
@@ -76,7 +76,7 @@ machine)` first, while `WithinDiscreteLogControl` bridges to finite-control boun
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_nrConcreteForkingReduction_of_computesOracleInTime`
 * `Cslib.Crypto.PrimeOrderGroupFamily.eufCma_nrNativeROMScheme_of_controlWithin`
 * `PrimeOrderGroupFamily.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger`
-* `Cslib.Crypto.PrimeOrderGroupFamily.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy`
+* `half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy`
 
 ## References
 
