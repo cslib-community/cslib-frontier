@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -48,6 +49,9 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
    `exec_fotSenderChallenge_eq_fot` and `exec_fotReceiverChallenge_eq_fot` delegation witnesses,
    leaky-backdoor breaks, unrestricted-`choose` failure, `0 ∈ C` delivery failure, and
    wrong-branch falsification.
+7. Concrete call budgets, certified word-port reply bounds, capacity monotonicity, reachable-state
+   invariants, `0`-error consensus soundness, pre-opening privacy, and sharpness counterexamples for
+   `fAuthGMW` (`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMWConcrete.lean`).
 -/
 
 namespace CslibFrontierTests.Crypto.UCFunctionalities
@@ -1723,3 +1727,153 @@ example :
 end CslibFrontierTests.Crypto.ConcreteUcObliviousTransfer
 
 end ConcreteUcObliviousTransfer
+
+section ConcreteUcAuthGMW
+
+namespace CslibFrontierTests.Crypto.ConcreteUcAuthGMW
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+/-- Call budget (`execMachine_fAuthGMW_isBounded`), `WordPort` length bounds
+(`length_authGMWPartyPort_reply_le`, `length_authGMWIdealNetPort_reply_le`,
+`authGMWPartyPort_reply_sharp`), and unconditional `ExecReplyBoundedOn` for `fAuthGMW`. -/
+example :
+    (execMachine (fAuthGMW 2 (fun _ => 2)).toProtocol (dummyAdversary 2 _ _) 0 ∅).IsBounded 1 ∧
+      ((authGMWPartyPort 2).reply (some (.opened true))).length ≤ 4 ∧
+      ((authGMWIdealNetPort 2).reply (.inr .ack)).length ≤ authGMWDummyReplyBound 2 ∧
+      ((authGMWPartyPort 2).reply (some (.opened false))).length = 4 ∧
+      Computational.ExecReplyBoundedOn (authGMWPartyPort 2) (authGMWIdealNetPort 2)
+        (fAuthGMW 2 (fun _ => 2)).toProtocol (dummyAdversary 2 _ _) 0 ∅
+        (authGMWDummyReplyBound 2) := by
+  refine ⟨execMachine_fAuthGMW_isBounded 2 (fun _ => 2) (Machine.isBounded_id _),
+    length_authGMWPartyPort_reply_le 2 (some (.opened true)),
+    length_authGMWIdealNetPort_reply_le 2 (.inr .ack),
+    (authGMWPartyPort_reply_sharp 2).2.1,
+    execReplyBoundedOn_fAuthGMW_dummy 2 (fun _ => 2) 0 ∅⟩
+
+/-- Capacity monotonicity (`fAuthGMW_cap_indistinguishableWithin` and
+`fAuthGMW_cap_runtime_concreteWitness`) on a `2`-wire query-bounded test and negative separation
+(`authGMWCapProbe_separates`) failing `< 1` indistinguishability. -/
+example :
+    (Game.advantage
+      (ucDummyGame (fAuthGMW 1 (fun _ => 1)).toProtocol
+        { corrupted := ∅
+          aux := []
+          env := fun _ _ => do
+            let _ ← queryParty (0 : Fin 1) (AuthGMWInput.queryOpen 0)
+            return true } 0)
+      (ucDummyGame (fAuthGMW 1 (fun _ => 2)).toProtocol
+        { corrupted := ∅
+          aux := []
+          env := fun _ _ => do
+            let _ ← queryParty (0 : Fin 1) (AuthGMWInput.queryOpen 0)
+            return true } 0) = 0) ∧
+      (let prof := authGMWRuntimeProfile 1
+        ((Computational.Profile.all (authGMWIdealNetPort 1)).andTester
+          (fun _ _ Z => ∀ κ z, ProbOracleComp.QueriesSatisfy
+            (Sum.elim (fun p => AuthGMWInput.wiresLt 1 p.2) (AuthGMWNetWireBound 1)) (Z κ z)))
+       Computational.ConcreteWitness prof prof (fAuthGMW 1 (fun _ => 1)).toProtocol
+         (fAuthGMW 1 (fun _ => 2)).toProtocol (dummyAdversary 1 _ _) (dummyAdversary 1 _ _)
+         (fun _ b => b) (fun _ _ => 0)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (Z : Environment 1 (AuthGMWInput 1) AuthGMWOutput
+          (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+          (RoutedNetR AuthGMWOutput (AuthGMWBackR 1))) κ =>
+          (exec (fAuthGMW 1 (fun _ => 0)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun Z κ =>
+          (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, fAuthGMW_cap_runtime_concreteWitness 1 (fun _ => 1) (fun _ => 2) (fun _ => by omega),
+    fun h => ?_⟩
+  · have hq : ProbOracleComp.QueriesSatisfy
+        (Sum.elim (fun p => AuthGMWInput.wiresLt 1 p.2) (AuthGMWNetWireBound 1))
+        (do
+          let _ ← queryParty (n := 1) (In := AuthGMWInput 1) (Out := AuthGMWOutput)
+            (AdvQ := RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+            (AdvR := RoutedNetR AuthGMWOutput (AuthGMWBackR 1)) 0 (AuthGMWInput.queryOpen 0)
+          return true) :=
+      OracleComp.QueriesSatisfy.bind
+        (ProbOracleComp.QueriesSatisfy.query (by simp [AuthGMWInput.wiresLt]))
+        fun _ => OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm
+      (fAuthGMW_cap_indistinguishableWithin (Resource := Unit) (fun _ => 1) (fun _ => 2)
+        (fun _ => by omega) (fun _ _ _ => True) 0 () _ ⟨trivial, hq⟩)
+      zero_le
+  · have hadv := h 0 () authGMWCapProbe trivial
+    rw [authGMWCapProbe_separates] at hadv
+    exact absurd hadv (by norm_num)
+
+/-- Reachable-state invariant & monotonicity (`execMachine_fAuthGMW_inv`,
+`execMachine_fAuthGMW_monotone`), `0`-error consensus soundness (`fAuthGMW_consensus_succWithin`),
+and `< 1` failure on `fAuthGMWUncheckedMonitor` (`authGMWConsensusAttack_wins_unchecked`). -/
+example :
+    (∀ a st₁, (a, st₁) ∈ (Machine.closeEval
+      ((execMachine (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) 0 ∅).runFrom
+        (queryParty (0 : Fin 1) (.commitInput 0 0 true))
+        (PUnit.unit, ({ cap := 1 } : AuthGMWState 1)))).support →
+      AuthGMWExecInv 1 1 st₁.2 ∧ ({ cap := 1 } : AuthGMWState 1).Le st₁.2) ∧
+      Game.SuccWithin
+        (authGMWConsensusGame (fAuthGMWMonitor 1 (fun _ => 1))
+          AuthGMWMonitorState.consensusBroken (dummyAdversary 1 _ _) ∅ [])
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      ¬ Game.SuccWithin
+        (authGMWConsensusGame (fAuthGMWUncheckedMonitor 1 (fun _ => 1))
+          AuthGMWMonitorState.consensusBroken (dummyAdversary 1 _ _) ∅ [])
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨fun a st₁ hrun => ?_, ?_, fun h => ?_⟩
+  · have hinit : (PUnit.unit, ({ cap := 1 } : AuthGMWState 1)) ∈
+        (execMachine (fAuthGMW 1 (fun _ => 1)).toProtocol
+          (dummyAdversary 1 _ _) 0 ∅).init.eval.support := by
+      uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        IdealFunctionality.toProtocol, fAuthGMW, dummyAdversary, Machine.id]
+      exact (PMF.mem_support_pure_iff _ _).mpr rfl
+    exact ⟨execMachine_fAuthGMW_inv (fun _ => 1) (dummyAdversary 1 _ _) 0 ∅ _ hinit hrun,
+      execMachine_fAuthGMW_monotone (fun _ => 1) (dummyAdversary 1 _ _) 0 ∅ _ hinit hrun⟩
+  · exact fAuthGMW_consensus_succWithin (fun _ => 1) (dummyAdversary 1 _ _) ∅ [] _
+  · have hsuc := h 0 () authGMWConsensusAttack trivial
+    rw [authGMWConsensusAttack_wins_unchecked] at hsuc
+    exact absurd hsuc (by norm_num)
+
+/-- Pre-opening `0`-error privacy (`fAuthGMW_preOpen_indistinguishableWithin`) on a single
+`.commitInput` query, paired with `< 1` failure once `.openTo` is permitted
+(`authGMWOpenProbe_separates`). -/
+example :
+    (Game.advantage
+      (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+        (mapAuthGMWInputEnv (fun _ _ b => !b) fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) 0 []).eval
+      (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+        (fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) 0 []).eval = 0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun Z κ => (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+          (mapAuthGMWInputEnv (fun _ _ b => !b) Z) κ []).eval)
+        (fun Z κ =>
+          (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, fun h => ?_⟩
+  · have hno : ∀ κ (_ : Unit) (Z : Environment 1 (AuthGMWInput 1) AuthGMWOutput
+        (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+        (RoutedNetR AuthGMWOutput (AuthGMWBackR 1))),
+        Z = (fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) →
+          AuthGMWNoOpenVote 0 (Z κ []) := by
+      rintro κ _ Z rfl
+      exact OracleComp.QueriesSatisfy.bind
+        (ProbOracleComp.QueriesSatisfy.query trivial)
+        fun _ => OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm
+      (fAuthGMW_preOpen_indistinguishableWithin 0 (fun _ => 1) (fun _ _ b => !b)
+        (dummyAdversary 1 _ _) ∅ (Finset.notMem_empty 0) [] _ hno 0 () _ rfl)
+      zero_le
+  · have hadv := h 0 () authGMWOpenProbe trivial
+    rw [authGMWOpenProbe_separates] at hadv
+    exact absurd hadv (by norm_num)
+
+end CslibFrontierTests.Crypto.ConcreteUcAuthGMW
+
+end ConcreteUcAuthGMW
