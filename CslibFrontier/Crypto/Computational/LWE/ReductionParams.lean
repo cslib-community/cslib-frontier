@@ -11,7 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Int.Log
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -93,17 +96,23 @@ theorem le_two_pow_ceilLog2 (x : ℝ) : x ≤ ((2 ^ ceilLog2 x : ℕ) : ℝ) := 
     rw [hz]
     exact Int.self_le_zpow_clog one_lt_two x
 
-theorem two_pow_ceilLog2_lt {x : ℝ} (hx : 1 ≤ x) : ((2 ^ ceilLog2 x : ℕ) : ℝ) < 2 * x := by
-  have hnn : 0 ≤ Int.clog 2 x := by
-    have h0 := Int.clog_mono_right (b := 2) zero_lt_one hx
-    simpa [Int.clog_one_right] using h0
-  have hcoe : ((ceilLog2 x : ℕ) : ℤ) = Int.clog 2 x := Int.toNat_of_nonneg hnn
-  have hpred : (2 : ℝ) ^ (Int.clog 2 x - 1) < x :=
-    Int.zpow_pred_clog_lt_self one_lt_two (zero_lt_one.trans_le hx)
-  have hmul : (2 : ℝ) ^ Int.clog 2 x = 2 * (2 : ℝ) ^ (Int.clog 2 x - 1) := by
-    rw [← zpow_one_add₀ two_ne_zero, add_sub_cancel]
-  rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, hcoe, hmul]
-  linarith
+theorem two_pow_ceilLog2_lt {x : ℝ} (hx : 1 / 2 < x) : ((2 ^ ceilLog2 x : ℕ) : ℝ) < 2 * x := by
+  rcases le_or_gt x 1 with hx1 | hx1
+  · have hle : Int.clog 2 x ≤ 0 := by
+      have h0 := Int.clog_mono_right (b := 2) (by linarith) hx1
+      simpa [Int.clog_one_right] using h0
+    rw [ceilLog2, Int.toNat_of_nonpos hle, pow_zero, Nat.cast_one]
+    linarith
+  · have hnn : 0 ≤ Int.clog 2 x := by
+      have h0 := Int.clog_mono_right (b := 2) zero_lt_one hx1.le
+      simpa [Int.clog_one_right] using h0
+    have hcoe : ((ceilLog2 x : ℕ) : ℤ) = Int.clog 2 x := Int.toNat_of_nonneg hnn
+    have hpred : (2 : ℝ) ^ (Int.clog 2 x - 1) < x :=
+      Int.zpow_pred_clog_lt_self one_lt_two (by linarith)
+    have hmul : (2 : ℝ) ^ Int.clog 2 x = 2 * (2 : ℝ) ^ (Int.clog 2 x - 1) := by
+      rw [← zpow_one_add₀ two_ne_zero, add_sub_cancel]
+    rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, hcoe, hmul]
+    linarith
 
 theorem powBelow_spec {x : ℝ} (hx : 0 < x) :
     x / 2 < (powBelow x : ℝ) ∧ (powBelow x : ℝ) ≤ x := by
@@ -119,14 +128,11 @@ theorem powBelow_spec {x : ℝ} (hx : 0 < x) :
 @[expose] noncomputable def lnLead (sharp : Bool) (n : ℕ) : ℝ :=
   bif sharp then Real.sqrt (Real.log n) else Real.log n
 
-private theorem one_le_log_of_three_le {x : ℝ} (hx : 3 ≤ x) : 1 ≤ Real.log x := by
-  rw [Real.le_log_iff_exp_le (by linarith)]
-  linarith [Real.exp_one_lt_d9]
-
 /-- For `n ≥ 3`, `lnLead s n` lies in `[1, ln n]` and is at least `√(ln n)`. -/
 theorem lnLead_mem (s : Bool) {n : ℕ} (hn : 3 ≤ n) :
     1 ≤ lnLead s n ∧ Real.sqrt (Real.log n) ≤ lnLead s n ∧ lnLead s n ≤ Real.log n := by
-  have h1 : 1 ≤ Real.log (n : ℝ) := one_le_log_of_three_le (by exact_mod_cast hn)
+  have h1 : 1 ≤ Real.log (n : ℝ) :=
+    (Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hn)).le
   cases s
   · simp only [lnLead, Bool.cond_false]
     refine ⟨h1, ?_, le_rfl⟩
@@ -137,11 +143,10 @@ theorem lnLead_mem (s : Bool) {n : ℕ} (hn : 3 ≤ n) :
     rw [Real.sqrt_le_left (by linarith)]
     nlinarith
 
-/-- For `n ≥ 3`, `lnLead s n * √(ln n) = (ln n) ^ (if s then 1 else 3 / 2)`. -/
-theorem lnLead_mul_sqrt_log (s : Bool) {n : ℕ} (hn : 3 ≤ n) :
+/-- For every `n : ℕ`, `lnLead s n * √(ln n) = (ln n) ^ (if s then 1 else 3 / 2)`. -/
+theorem lnLead_mul_sqrt_log (s : Bool) (n : ℕ) :
     lnLead s n * Real.sqrt (Real.log n) = Real.log n ^ (bif s then (1 : ℝ) else 3 / 2) := by
-  have hlog : 0 ≤ Real.log (n : ℝ) :=
-    zero_le_one.trans (one_le_log_of_three_le (by exact_mod_cast hn))
+  have hlog : 0 ≤ Real.log (n : ℝ) := Real.log_natCast_nonneg n
   cases s
   · simp only [lnLead, Bool.cond_false]
     rw [Real.sqrt_eq_rpow, ← Real.rpow_one_add' hlog (by norm_num)]
@@ -152,22 +157,10 @@ theorem lnLead_mul_sqrt_log (s : Bool) {n : ℕ} (hn : 3 ≤ n) :
 private theorem sqrt_le_self_of_one_le {x : ℝ} (hx : 1 ≤ x) : Real.sqrt x ≤ x :=
   Real.sqrt_le_iff.mpr ⟨by linarith, by nlinarith⟩
 
-private theorem nat_clog_two_le_self (n : ℕ) : Nat.clog 2 n ≤ n := by
-  rw [Nat.clog_le_iff_le_pow one_lt_two]
-  exact Nat.lt_two_pow_self.le
-
 private theorem nat_clog_two_le_logb_add_one {n : ℕ} (hn : 1 ≤ n) :
     (Nat.clog 2 n : ℝ) ≤ Real.logb 2 n + 1 := by
-  rcases eq_or_lt_of_le hn with rfl | hgt
-  · simp
-  · have hpos : 0 < Nat.clog 2 n := Nat.clog_pos one_lt_two hgt
-    have hlt : (2 ^ (Nat.clog 2 n - 1) : ℕ) < n :=
-      (Nat.lt_clog_iff_pow_lt one_lt_two).mp (Nat.sub_lt hpos Nat.zero_lt_one)
-    have hlog : ((Nat.clog 2 n - 1 : ℕ) : ℝ) < Real.logb 2 n := by
-      rw [← Real.logb_two_pow]
-      exact Real.logb_lt_logb one_lt_two (by positivity) (by exact_mod_cast hlt)
-    rw [Nat.cast_sub hpos, Nat.cast_one] at hlog
-    linarith
+  rw [← Real.natCeil_logb_natCast]
+  exact (Nat.ceil_lt_add_one (Real.logb_nonneg one_lt_two (by exact_mod_cast hn))).le
 
 private theorem logb_two_le_two_mul_log {x : ℝ} (hx : 1 ≤ x) :
     Real.logb 2 x ≤ 2 * Real.log x := by
@@ -175,23 +168,20 @@ private theorem logb_two_le_two_mul_log {x : ℝ} (hx : 1 ≤ x) :
   have hnn : 0 ≤ Real.log x := Real.log_nonneg hx
   nlinarith [Real.log_two_gt_d9]
 
-private theorem nat_clog_two_le_three_log {n : ℕ} (hn : 3 ≤ n) :
+private theorem nat_clog_two_le_three_log {n : ℕ} (hn : 2 ≤ n) :
     (Nat.clog 2 n : ℝ) ≤ 3 * Real.log n := by
-  have h1 : 1 ≤ Real.log (n : ℝ) := one_le_log_of_three_le (by exact_mod_cast hn)
-  have h2 := nat_clog_two_le_logb_add_one (by omega : 1 ≤ n)
-  have h3 := logb_two_le_two_mul_log (by exact_mod_cast (by omega : 1 ≤ n) : (1 : ℝ) ≤ n)
-  linarith
+  have h := Nat.clog_le_two_mul_logb one_lt_two hn
+  rw [Real.logb, Nat.cast_ofNat, mul_div_assoc', le_div_iff₀ (Real.log_pos one_lt_two)] at h
+  have hnn : 0 ≤ Real.log (n : ℝ) := Real.log_natCast_nonneg n
+  nlinarith [Real.log_two_gt_d9]
 
 private theorem real_log_le_nat_clog_two (n : ℕ) : Real.log (n : ℝ) ≤ Nat.clog 2 n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
-  · have hle : (n : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 n := by
-      exact_mod_cast Nat.le_pow_clog one_lt_two n
-    have hlog := Real.log_le_log (by positivity) hle
-    rw [Real.log_pow] at hlog
-    nlinarith [Real.log_two_lt_d9, Nat.cast_nonneg (α := ℝ) (Nat.clog 2 n)]
+  · exact Real.log_le_of_le_two_pow (by positivity)
+      (by exact_mod_cast Nat.le_pow_clog one_lt_two n)
 
-/-! ### Reduction parameters (Definitions 3.5, 3.7, 6.1, 7.1, 7.5) -/
+/-! ### Reduction parameters (Definitions 3.5, 3.7; Equations (6.1), (7.1), (7.5)) -/
 
 /-- Absolute constant `C₁ = 2 ^ 30`. -/
 @[expose] def C₁ : ℕ := 2 ^ 30
@@ -404,7 +394,7 @@ theorem le_M :
       rw [mul_assoc]
       nlinarith
     nlinarith
-  exact ⟨le_two_pow_ceilLog2 _, two_pow_ceilLog2_lt hge⟩
+  exact ⟨le_two_pow_ceilLog2 _, two_pow_ceilLog2_lt (by linarith)⟩
 
 theorem nk_le_M : 2 ^ 31 * (P.n * P.k) ≤ P.M := by
   have hM : (2 ^ 31 * (P.n * P.k) : ℝ) ≤ P.M := by
@@ -439,8 +429,8 @@ private theorem lead_bounds : 1 ≤ P.lead ∧ P.lead ≤ 20 * (Nat.clog 2 P.n +
 
 theorem pow_T : P.T₁ ≤ P.T ∧ (P.T : ℝ) < 2 * P.T₁ :=
   ⟨le_two_pow_ceilLog2 _,
-    two_pow_ceilLog2_lt (le_add_of_le_of_nonneg (Nat.one_le_cast.mpr P.lead_bounds.1)
-      (Real.sqrt_nonneg _))⟩
+    two_pow_ceilLog2_lt (lt_of_lt_of_le (by norm_num)
+      (le_add_of_le_of_nonneg (Nat.one_le_cast.mpr P.lead_bounds.1) (Real.sqrt_nonneg _)))⟩
 
 theorem pow_s : 3 * Real.sqrt (P.k * P.n) ≤ P.s ∧ (P.s : ℝ) < 6 * Real.sqrt (P.k * P.n) := by
   have h1 : (1 : ℝ) ≤ 3 * Real.sqrt (P.k * P.n) := by
@@ -449,7 +439,7 @@ theorem pow_s : 3 * Real.sqrt (P.k * P.n) ≤ P.s ∧ (P.s : ℝ) < 6 * Real.sqr
       have hn : (2 : ℝ) ≤ P.n := Nat.ofNat_le_cast.mpr P.two_le_n
       nlinarith
     nlinarith [Real.one_le_sqrt.mpr hkn]
-  exact ⟨le_two_pow_ceilLog2 _, (two_pow_ceilLog2_lt h1).trans_eq (by ring)⟩
+  exact ⟨le_two_pow_ceilLog2 _, (two_pow_ceilLog2_lt (by linarith)).trans_eq (by ring)⟩
 
 theorem pow_ah : P.α / 2 < (P.ah : ℝ) ∧ (P.ah : ℝ) ≤ P.α :=
   powBelow_spec P.α_pos
@@ -473,7 +463,7 @@ private theorem one_le_g_base :
 theorem pow_g :
     (8 * (P.T : ℝ) * P.s / ((P.ah : ℝ) * Real.sqrt P.n)) ^ (1 / P.k : ℝ) ≤ P.g ∧
       (P.g : ℝ) < 2 * (8 * (P.T : ℝ) * P.s / ((P.ah : ℝ) * Real.sqrt P.n)) ^ (1 / P.k : ℝ) :=
-  ⟨le_two_pow_ceilLog2 _, two_pow_ceilLog2_lt P.one_le_g_base⟩
+  ⟨le_two_pow_ceilLog2 _, two_pow_ceilLog2_lt (lt_of_lt_of_le (by norm_num) P.one_le_g_base)⟩
 
 /-- Definition 3.7: dyadic sandwich inequalities for `T`, `s`, `α̂`, and `g`. -/
 theorem powers :
@@ -625,6 +615,16 @@ theorem γ_le :
   have hnn : 0 ≤ (P.T : ℝ) * Real.sqrt (P.k * P.n) * (P.T / P.α) ^ (1 / P.k : ℝ) := by positivity
   linarith
 
+private theorem logb_eight_ms_pow :
+    Real.logb 2 ((8 * P.ms * 2 ^ P.lg : ℕ) : ℝ) = 3 + Real.logb 2 (P.ms / P.eps) := by
+  rw [P.logb_eq]
+  push_cast
+  have hms_ne : (P.ms : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr P.ms_pos.ne'
+  rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by norm_num) hms_ne,
+    Real.logb_two_pow, show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_two_pow]
+  push_cast
+  ring
+
 namespace Ok
 
 theorem M_le (h : P.Ok) : P.M ≤ 2 ^ P.lg := by
@@ -673,24 +673,14 @@ theorem T_le (h : P.Ok) : (P.T : ℝ) ≤ Real.sqrt P.n := by
   have hclog_b : (Nat.clog 2 (8 * P.ms * 2 ^ P.lg) : ℝ) ≤ (2 + Real.sqrt P.n / 2 ^ 15) ^ 2 := by
     have h1 := nat_clog_two_le_logb_add_one (n := 8 * P.ms * 2 ^ P.lg)
       (Nat.mul_pos (Nat.mul_pos (by norm_num) P.ms_pos) (Nat.two_pow_pos _))
-    have hlogb : Real.logb 2 ((8 * P.ms * 2 ^ P.lg : ℕ) : ℝ) =
-        3 + Real.logb 2 P.ms + P.lg := by
-      push_cast
-      have hms_ne : (P.ms : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr P.ms_pos.ne'
-      rw [Real.logb_mul (by positivity) (by positivity),
-        Real.logb_mul (by norm_num) hms_ne, Real.logb_two_pow,
-        show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_two_pow]
-      push_cast
-      ring
-    rw [hlogb] at h1
+    rw [P.logb_eight_ms_pow, P.logb_eq] at h1
     have hrank := h.rank_le
     nlinarith [Real.sq_sqrt (Nat.cast_nonneg (α := ℝ) P.n)]
   have hsqrt_b : Real.sqrt (Nat.clog 2 (8 * P.ms * 2 ^ P.lg)) ≤ 2 + Real.sqrt P.n / 2 ^ 15 :=
     Real.sqrt_le_iff.mpr ⟨by positivity, hclog_b⟩
-  have hlead : (P.lead : ℝ) ≤ 20 * (Nat.clog 2 P.n + 1) := by exact_mod_cast P.lead_bounds.2
   have hT := P.pow_T.2
   rw [T₁] at hT
-  linarith
+  cast_linarith [P.lead_bounds.2]
 
 /-- Second inequality of Equation (3.3): `exp (-n / 2) ≤ ε² / (8 m_*)`. -/
 theorem exp_le (h : P.Ok) : Real.exp (-(P.n : ℝ) / 2) ≤ (P.eps : ℝ) ^ 2 / (8 * P.ms) := by
@@ -964,17 +954,16 @@ theorem Coarse.threshold (h : P.Coarse) (l : ℕ) :
 /-! ### Section 8 logarithmic budgets and running-time bounds -/
 
 private theorem logb_ms_le : Real.logb 2 P.ms ≤ 14 + 8 * Real.log (P.m * P.p) := by
-  have hms : (P.ms : ℝ) ≤ (2 : ℝ) ^ (14 : ℕ) * ((P.m : ℝ) * P.p) ^ 4 := by
-    exact_mod_cast P.ms_le
-  have h1 : Real.logb 2 P.ms ≤ Real.logb 2 ((2 : ℝ) ^ (14 : ℕ) * ((P.m : ℝ) * P.p) ^ 4) :=
-    Real.logb_le_logb_of_le one_lt_two (Nat.cast_pos.mpr P.ms_pos) hms
-  have hmp : (1 : ℝ) ≤ (P.m : ℝ) * P.p := by
-    exact_mod_cast Nat.mul_pos P.one_le_m P.one_le_p
-  rw [Real.logb_mul (by positivity) (by positivity), Real.logb_two_pow, Real.logb_pow] at h1
+  have hms : (P.ms : ℝ) ≤ ((P.m : ℝ) * P.p) ^ 4 * (2 : ℝ) ^ (14 : ℕ) := by
+    have h := P.ms_le
+    cast_linarith
+  have h1 := Real.logb_le_logb_add_of_le_mul_pow one_lt_two (Nat.cast_pos.mpr P.ms_pos) hms
+  have hmp : (1 : ℝ) ≤ (P.m : ℝ) * P.p := by exact_mod_cast Nat.mul_pos P.one_le_m P.one_le_p
+  rw [Real.logb_pow] at h1
   cast_linarith [logb_two_le_two_mul_log hmp]
 
 private theorem one_le_log_four_div : 1 ≤ Real.log (4 / P.α) := by
-  apply one_le_log_of_three_le
+  refine (Cslib.ForMathlib.Real.one_lt_log_of_three_le ?_).le
   rw [le_div_iff₀ P.α_pos]
   linarith [P.α_lt]
 
@@ -1005,22 +994,16 @@ private theorem lgM_le_log :
     rw [le_div_iff₀ P.α_pos]
     linarith [P.α_lt]
   have hlog2 := logb_two_le_two_mul_log h4
-  have hM2 : ((2 : ℝ) ^ P.lgM) ≤ (2 : ℝ) ^ (32 : ℕ) * ((P.n : ℝ) * P.k * Real.log (4 / P.α)) := by
+  have hM2 : ((2 : ℝ) ^ P.lgM) ≤ ((P.n : ℝ) * P.k * Real.log (4 / P.α)) * (2 : ℝ) ^ (32 : ℕ) := by
     have hnk : (0 : ℝ) ≤ (P.n : ℝ) * P.k := by positivity
     nlinarith
-  have hlogb := Real.logb_le_logb_of_le one_lt_two (by positivity) hM2
-  have harg_ne : ((P.n : ℝ) * P.k * Real.log (4 / P.α)) ≠ 0 := by
-    have hlog_pos : 0 < Real.log (4 / P.α) := lt_of_lt_of_le zero_lt_one P.one_le_log_four_div
-    have hk_pos : (0 : ℝ) < P.k := Nat.cast_pos.mpr P.one_le_k
-    have hn_pos : (0 : ℝ) < P.n := Nat.cast_pos.mpr (lt_of_lt_of_le (by omega) P.two_le_n)
-    positivity
-  rw [Real.logb_two_pow, Real.logb_mul (by positivity) harg_ne, Real.logb_two_pow] at hlogb
-  push_cast at hlogb
+  have hlogb := Real.logb_le_logb_add_of_le_mul_pow one_lt_two (by positivity) hM2
+  rw [Real.logb_two_pow] at hlogb
   have h1 := P.one_le_log_nk_log_four_div
   have hge1 : (1 : ℝ) ≤ (P.n : ℝ) * P.k * Real.log (4 / P.α) := by
     nlinarith [P.two_le_nk, P.one_le_log_four_div]
   have h2 := logb_two_le_two_mul_log hge1
-  linarith
+  cast_linarith
 
 private theorem three_le_logb_four_nk :
     3 ≤ Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α) := by
@@ -1035,32 +1018,25 @@ private theorem three_le_logb_four_nk :
 private theorem lgW_le_log :
     (P.lgW : ℝ) ≤ 129 * Real.log (Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α)) := by
   have h3 := P.three_le_logb_four_nk
-  have h1 := one_le_log_of_three_le h3
+  have h1 := (Cslib.ForMathlib.Real.one_lt_log_of_three_le h3).le
   have hα_pos : 0 < P.α := P.α_pos
   have hk_pos : (0 : ℝ) < P.k := Nat.cast_pos.mpr P.one_le_k
   have hn_pos : (0 : ℝ) < P.n := Nat.cast_pos.mpr (lt_of_lt_of_le (by omega) P.two_le_n)
+  have hsplit : Real.logb 2 (200 * (P.n : ℝ) * P.k / P.α) =
+      Real.logb 2 50 + Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α) := by
+    rw [← Real.logb_mul (by norm_num) (by positivity)]
+    congr 1
+    ring
+  have hlog50_nn : 0 ≤ Real.logb 2 50 := Real.logb_nonneg one_lt_two (by norm_num)
+  have hh_pos : 0 < P.h := Nat.ceil_pos.mpr (by linarith)
   have hh_le : (P.h : ℝ) ≤ 4 * Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α) := by
-    have hsplit : Real.logb 2 (200 * (P.n : ℝ) * P.k / P.α) =
-        Real.logb 2 50 + Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α) := by
-      rw [← Real.logb_mul (by norm_num) (by positivity)]
-      congr 1
-      ring
     have h50 : Real.logb 2 50 ≤ 6 := by
       have h := Real.logb_le_logb_of_le one_lt_two (by norm_num)
         (show (50 : ℝ) ≤ 2 ^ (6 : ℕ) by norm_num)
       rwa [Real.logb_two_pow] at h
-    have hlog50_nn : 0 ≤ Real.logb 2 50 := Real.logb_nonneg one_lt_two (by norm_num)
     have hceil : (P.h : ℝ) < Real.logb 2 (200 * (P.n : ℝ) * P.k / P.α) + 1 :=
       Nat.ceil_lt_add_one (by linarith)
     linarith
-  have hh_pos : 0 < P.h := by
-    refine Nat.ceil_pos.mpr ?_
-    have h2 : (2 : ℝ) < 200 * (P.n : ℝ) * P.k / P.α := by
-      rw [lt_div_iff₀ P.α_pos]
-      have hn' : (2 : ℝ) ≤ P.n := Nat.ofNat_le_cast.mpr P.two_le_n
-      have hk' : (1 : ℝ) ≤ P.k := Nat.one_le_cast.mpr P.one_le_k
-      nlinarith [P.α_lt]
-    exact Real.logb_pos one_lt_two (by linarith)
   have hC2_pos : 0 < C₂ := by
     unfold C₂
     positivity
@@ -1072,12 +1048,9 @@ private theorem lgW_le_log :
       Real.logb_mul (by positivity) (by positivity), Real.logb_two_pow, Real.logb_pow]
     norm_num
   have hlogh : Real.logb 2 P.h ≤ 2 + Real.logb 2 (Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α)) := by
-    have h := Real.logb_le_logb_of_le one_lt_two (Nat.cast_pos.mpr hh_pos) hh_le
-    have hlog4 : Real.logb 2 4 = 2 := by
-      rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_two_pow]
-      norm_num
-    rw [Real.logb_mul (by norm_num) (by linarith), hlog4] at h
-    exact h
+    have h := Real.logb_le_logb_add_of_le_mul_pow one_lt_two (Nat.cast_pos.mpr hh_pos)
+      (by linarith : (P.h : ℝ) ≤ Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α) * (2 : ℝ) ^ (2 : ℕ))
+    cast_linarith
   have hloglog :=
     logb_two_le_two_mul_log (by linarith : (1 : ℝ) ≤ Real.logb 2 (4 * P.n * P.k / P.α))
   unfold lgW
@@ -1103,7 +1076,7 @@ theorem Coarse.logb_le (h : P.Coarse) :
         P.k * Real.log (Real.logb 2 (4 * P.n * P.k / P.α)) + Real.log (P.m * P.p)) := by
   have h1 := P.one_le_log_nk_log_four_div
   have h2 : 1 ≤ Real.log (Real.logb 2 (4 * (P.n : ℝ) * P.k / P.α)) :=
-    one_le_log_of_three_le P.three_le_logb_four_nk
+    (Cslib.ForMathlib.Real.one_lt_log_of_three_le P.three_le_logb_four_nk).le
   have hk' : (1 : ℝ) ≤ P.k := Nat.one_le_cast.mpr P.one_le_k
   have hmp : 0 ≤ Real.log ((P.m : ℝ) * P.p) :=
     Real.log_nonneg (by exact_mod_cast Nat.mul_pos P.one_le_m P.one_le_p)
@@ -1112,51 +1085,72 @@ theorem Coarse.logb_le (h : P.Coarse) :
   nlinarith [P.logb_ms_le, P.lgM_le_log, P.lgW_le_log]
 
 /-- Section 8: `T ≤ (168 + 2 A) (lnLead sharp n + √l)` whenever `log₂(m_* / ε) ≤ A l`. -/
-theorem T_le {A : ℕ} {l : ℝ} (hn : 3 ≤ P.n) (hl : 1 ≤ l)
-    (h : Real.logb 2 (P.ms / P.eps) ≤ A * l) :
+theorem T_le {A : ℕ} {l : ℝ} (h : Real.logb 2 (P.ms / P.eps) ≤ A * l) :
     (P.T : ℝ) ≤ (168 + 2 * (A : ℝ)) * (lnLead P.sharp P.n + Real.sqrt l) := by
-  have hclog_n := nat_clog_two_le_three_log hn
-  have hlogn : 1 ≤ Real.log (P.n : ℝ) := one_le_log_of_three_le (by exact_mod_cast hn)
-  have hlead : (P.lead : ℝ) ≤ 80 * lnLead P.sharp P.n := by
-    unfold lead lnLead
-    cases P.sharp
-    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.cond_false]
-      cast_linarith
-    · simp only [↓reduceIte, Bool.cond_true]
-      have hceil : (⌈Real.sqrt ((200 * (Nat.clog 2 P.n + 1) : ℕ) : ℝ)⌉₊ : ℝ) <
-          Real.sqrt ((200 * (Nat.clog 2 P.n + 1) : ℕ) : ℝ) + 1 :=
-        Nat.ceil_lt_add_one (Real.sqrt_nonneg _)
-      have hsq : Real.sqrt ((200 * (Nat.clog 2 P.n + 1) : ℕ) : ℝ) ≤
-          30 * Real.sqrt (Real.log P.n) := by
-        rw [Real.sqrt_le_iff]
-        refine ⟨by positivity, ?_⟩
-        rw [mul_pow, Real.sq_sqrt (by linarith)]
+  have hms10 : 10 < Real.logb 2 (P.ms / P.eps) := by
+    have hcs : 4 ≤ P.cs := Nat.mul_le_mul (Nat.mul_le_mul_left 4 P.one_le_m) P.one_le_p
+    have hclog : 7 ≤ Nat.clog 2 (16 * (P.cs + 2)) :=
+      (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
+    have hrs : 224 ≤ P.rs :=
+      Nat.mul_le_mul (Nat.mul_le_mul_left 32 (one_le_pow₀ P.one_le_p)) hclog
+    have hms_gt : 2 ^ 10 < P.ms := lt_of_lt_of_le (by norm_num : 2 ^ 10 < 5 * 224 * 1)
+      (Nat.mul_le_mul (Nat.mul_le_mul (by omega) hrs) P.one_le_m)
+    have hlt := Real.logb_lt_logb one_lt_two (by positivity)
+      (by exact_mod_cast hms_gt : (2 : ℝ) ^ (10 : ℕ) < P.ms)
+    rw [Real.logb_two_pow, Nat.cast_ofNat] at hlt
+    rw [P.logb_eq]
+    linarith [Nat.cast_nonneg (α := ℝ) P.lg]
+  have hl_pos : 0 < l := by nlinarith [Nat.cast_nonneg (α := ℝ) A]
+  have hlead : (P.lead : ℝ) ≤ 84 * lnLead P.sharp P.n := by
+    rcases eq_or_lt_of_le P.two_le_n with hn2 | hn3
+    · have hlog2_le : Real.log 2 ≤ lnLead P.sharp 2 := by
+        cases P.sharp
+        · simp [lnLead]
+        · have hsq : Real.log 2 ≤ Real.sqrt (Real.log 2) :=
+            Real.le_sqrt_of_sq_le (by nlinarith [Real.log_pos one_lt_two, Real.log_two_lt_one])
+          simpa [lnLead] using hsq
+      have hlb : P.lead ≤ 20 * (Nat.clog 2 2 + 1) := hn2 ▸ P.lead_bounds.2
+      rw [show Nat.clog 2 2 = 1 by decide] at hlb
+      rw [← hn2]
+      cast_linarith [Real.log_two_gt_d9]
+    · have hclog_n := nat_clog_two_le_three_log (by omega : 2 ≤ P.n)
+      have hlogn : 1 ≤ Real.log (P.n : ℝ) :=
+        (Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hn3)).le
+      unfold lead lnLead
+      cases P.sharp
+      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.cond_false]
         cast_linarith
-      linarith [Real.one_le_sqrt.mpr hlogn]
-  have hclog_b : (Nat.clog 2 (8 * P.ms * 2 ^ P.lg) : ℝ) ≤ ((A + 4 : ℝ) * Real.sqrt l) ^ 2 := by
+      · simp only [↓reduceIte, Bool.cond_true]
+        have hceil := Nat.ceil_lt_add_one (Real.sqrt_nonneg ((200 * (Nat.clog 2 P.n + 1) : ℕ) : ℝ))
+        have hsq : Real.sqrt ((200 * (Nat.clog 2 P.n + 1) : ℕ) : ℝ) ≤
+            30 * Real.sqrt (Real.log P.n) :=
+          Real.sqrt_le_iff.mpr ⟨by positivity, by
+            rw [mul_pow, Real.sq_sqrt (by linarith)]
+            cast_linarith⟩
+        linarith [Real.one_le_sqrt.mpr hlogn]
+  have hclog_b :
+      (Nat.clog 2 (8 * P.ms * 2 ^ P.lg) : ℝ) ≤ (((A : ℝ) + 2) / 2 * Real.sqrt l) ^ 2 := by
     have h1 := nat_clog_two_le_logb_add_one (n := 8 * P.ms * 2 ^ P.lg)
       (Nat.mul_pos (Nat.mul_pos (by norm_num) P.ms_pos) (Nat.two_pow_pos _))
-    have hlogb : Real.logb 2 ((8 * P.ms * 2 ^ P.lg : ℕ) : ℝ) =
-        3 + Real.logb 2 (P.ms / P.eps) := by
-      rw [P.logb_eq]
-      push_cast
-      have hms_ne : (P.ms : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr P.ms_pos.ne'
-      rw [Real.logb_mul (by positivity) (by positivity),
-        Real.logb_mul (by norm_num) hms_ne, Real.logb_two_pow,
-        show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_two_pow]
-      push_cast
-      ring
-    rw [hlogb] at h1
-    rw [mul_pow, Real.sq_sqrt (by linarith)]
-    have hA_nn : (0 : ℝ) ≤ A := Nat.cast_nonneg A
-    nlinarith
-  have hlead_nn : 0 ≤ lnLead P.sharp P.n := zero_le_one.trans (lnLead_mem P.sharp hn).1
+    rw [P.logb_eight_ms_pow] at h1
+    rw [mul_pow, Real.sq_sqrt hl_pos.le]
+    nlinarith [sq_nonneg ((A : ℝ) - 2)]
+  have hlead_nn : 0 ≤ lnLead P.sharp P.n := by
+    cases P.sharp <;> simp [lnLead, Real.log_natCast_nonneg, Real.sqrt_nonneg]
   calc (P.T : ℝ) ≤ 2 * (P.lead + Real.sqrt (Nat.clog 2 (8 * P.ms * 2 ^ P.lg))) := P.pow_T.2.le
-    _ ≤ 2 * (80 * lnLead P.sharp P.n + (A + 4 : ℝ) * Real.sqrt l) := by
+    _ ≤ 2 * (84 * lnLead P.sharp P.n + ((A : ℝ) + 2) / 2 * Real.sqrt l) := by
         gcongr
         exact Real.sqrt_le_iff.mpr ⟨by positivity, hclog_b⟩
     _ ≤ (168 + 2 * (A : ℝ)) * (lnLead P.sharp P.n + Real.sqrt l) := by
         nlinarith [Real.sqrt_nonneg l, Nat.cast_nonneg (α := ℝ) A]
+
+private theorem two_rpow_mul_le_pow {A u : ℕ} {l : ℝ} (hnn : 0 ≤ (A : ℝ) * l)
+    (hu : Real.exp l ≤ u) : (2 : ℝ) ^ ((A : ℝ) * l) ≤ (u : ℝ) ^ A :=
+  calc (2 : ℝ) ^ ((A : ℝ) * l) ≤ Real.exp ((A : ℝ) * l) := by
+        rw [Real.rpow_def_of_pos two_pos]
+        exact Real.exp_le_exp.mpr (by nlinarith [Real.log_two_lt_one])
+    _ = Real.exp l ^ A := by rw [Real.exp_natCast_mul]
+    _ ≤ (u : ℝ) ^ A := pow_le_pow_left₀ (Real.exp_pos l).le hu A
 
 /-- Section 8: `m_* / ε ≤ u ^ A` whenever `log₂(m_* / ε) ≤ A l` and `exp l ≤ u`. -/
 theorem budget_le {A u : ℕ} {l : ℝ} (h : Real.logb 2 (P.ms / P.eps) ≤ A * l)
@@ -1172,14 +1166,8 @@ theorem budget_le {A u : ℕ} {l : ℝ} (h : Real.logb 2 (P.ms / P.eps) ≤ A * 
     rw [Real.logb_mul (Nat.cast_ne_zero.mpr P.ms_pos.ne') (by positivity), Real.logb_two_pow]
     exact h
   have hnn : 0 ≤ (A : ℝ) * l := (Real.logb_nonneg one_lt_two hge1).trans hlogb
-  have hreal : ((P.ms * 2 ^ P.lg : ℕ) : ℝ) ≤ (u : ℝ) ^ A := by
-    calc ((P.ms * 2 ^ P.lg : ℕ) : ℝ)
-        ≤ (2 : ℝ) ^ ((A : ℝ) * l) := (Real.logb_le_iff_le_rpow one_lt_two hpos).mp hlogb
-      _ ≤ Real.exp ((A : ℝ) * l) := by
-          rw [Real.rpow_def_of_pos two_pos]
-          exact Real.exp_le_exp.mpr (by nlinarith [Real.log_two_lt_d9])
-      _ = Real.exp l ^ A := by rw [Real.exp_natCast_mul]
-      _ ≤ (u : ℝ) ^ A := pow_le_pow_left₀ (Real.exp_pos l).le hu A
+  have hreal : ((P.ms * 2 ^ P.lg : ℕ) : ℝ) ≤ (u : ℝ) ^ A :=
+    ((Real.logb_le_iff_le_rpow one_lt_two hpos).mp hlogb).trans (two_rpow_mul_le_pow hnn hu)
   exact_mod_cast hreal
 
 /-- Section 8: `m_* / ε ≤ u` bounds `1 / ε`, `1 / ε³`, and `m_*` by `u ^ 3`. -/
@@ -1211,11 +1199,7 @@ theorem two_pow_le_pow {n A u : ℕ} {l : ℝ} (h : (n : ℝ) ≤ A * l) (hu : R
     calc ((2 ^ n : ℕ) : ℝ) = (2 : ℝ) ^ (n : ℝ) := by
           rw [Nat.cast_pow, Nat.cast_ofNat, Real.rpow_natCast]
       _ ≤ (2 : ℝ) ^ ((A : ℝ) * l) := Real.rpow_le_rpow_of_exponent_le one_le_two h
-      _ ≤ Real.exp ((A : ℝ) * l) := by
-          rw [Real.rpow_def_of_pos two_pos]
-          exact Real.exp_le_exp.mpr (by nlinarith [Real.log_two_lt_d9])
-      _ = Real.exp l ^ A := by rw [Real.exp_natCast_mul]
-      _ ≤ (u : ℝ) ^ A := pow_le_pow_left₀ (Real.exp_pos l).le hu A
+      _ ≤ (u : ℝ) ^ A := ReductionParams.two_rpow_mul_le_pow hnn hu
   exact_mod_cast hreal
 
 /-! ### Fixed-`k` and growing-`k` approximation-factor bounds (Section 8) -/
@@ -1227,7 +1211,8 @@ theorem factor_fixed {n k : ℕ} (hn : 3 ≤ n) (hk : 1 ≤ k) {α y : ℝ} (hα
     Real.sqrt n * (Real.sqrt (k * n) * (Real.log n + Real.sqrt (k * y)) *
       ((Real.log n + Real.sqrt (k * y)) / α) ^ (1 / k : ℝ)) ≤
       192 * k ^ 4 * (n : ℝ) ^ (1 + 1 / k : ℝ) * Real.log n ^ (1 + 2 / k : ℝ) := by
-  have hlog : 1 ≤ Real.log (n : ℝ) := one_le_log_of_three_le (by exact_mod_cast hn)
+  have hlog : 1 ≤ Real.log (n : ℝ) :=
+    (Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hn)).le
   have hk' : (1 : ℝ) ≤ k := Nat.one_le_cast.mpr hk
   have hn' : (3 : ℝ) ≤ n := Nat.ofNat_le_cast.mpr hn
   have hsum : Real.log n + Real.sqrt (k * y) ≤ 2 * k * Real.log n := by
@@ -1287,7 +1272,8 @@ private theorem growing_spec {c₀ n : ℕ} (hn : 3 ≤ n) (hc₀ : 1 ≤ c₀) 
   intro k
   have h2 : 2 ≤ Nat.clog 2 n := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
   have hk1 : 1 ≤ k :=
-    Nat.log_pos h2 ((nat_clog_two_le_self n).trans (Nat.le_self_pow (by omega) n))
+    Nat.log_pos h2
+      ((Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le).trans (Nat.le_self_pow (by omega) n))
   have hle : (k : ℝ) * Real.log (Nat.clog 2 n) ≤ c₀ * Real.log n := by
     have hcast : (Nat.clog 2 n : ℝ) ^ k ≤ (n : ℝ) ^ c₀ := by
       exact_mod_cast Nat.pow_log_le_self (Nat.clog 2 n) (by positivity : n ^ c₀ ≠ 0)
@@ -1338,8 +1324,7 @@ private theorem nat_clog_rpow_le {c₀ n : ℕ} (hn : 3 ≤ n) (hc₀ : 1 ≤ c�
 `(ln n) ^ (1 / k) ≤ 3 ^ 24`. -/
 theorem log_rpow_inv_growing_le {c₀ n : ℕ} (hn : 3 ≤ n) (hc₀ : 1 ≤ c₀) :
     Real.log n ^ (1 / (Nat.log (Nat.clog 2 n) (n ^ c₀) : ℕ) : ℝ) ≤ 3 ^ 24 := by
-  have hlog_nn : 0 ≤ Real.log (n : ℝ) :=
-    zero_le_one.trans (one_le_log_of_three_le (by exact_mod_cast hn))
+  have hlog_nn : 0 ≤ Real.log (n : ℝ) := Real.log_natCast_nonneg n
   exact (Real.rpow_le_rpow hlog_nn (real_log_le_nat_clog_two n) (by positivity)).trans
     (nat_clog_rpow_le hn hc₀)
 
@@ -1352,7 +1337,7 @@ theorem rpow_inv_growing_le {c₀ n : ℕ} (hn : 3 ≤ n) (hc₀ : 1 ≤ c₀) :
   obtain ⟨h2, hk1, _, hlog_succ⟩ := growing_spec hn hc₀
   have hc : (1 : ℝ) ≤ c₀ := Nat.one_le_cast.mpr hc₀
   have hlog_pos : 0 < Real.log (n : ℝ) :=
-    lt_of_lt_of_le zero_lt_one (one_le_log_of_three_le (by exact_mod_cast hn))
+    zero_lt_one.trans (Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hn))
   have hstep : (n : ℝ) ^ (1 / k : ℝ) ≤
       (Nat.clog 2 n : ℝ) ^ (1 / c₀ : ℝ) *
         ((Nat.clog 2 n : ℝ) ^ (1 / k : ℝ)) ^ (1 / c₀ : ℝ) := by
@@ -1373,7 +1358,7 @@ theorem rpow_inv_growing_le {c₀ n : ℕ} (hn : 3 ≤ n) (hc₀ : 1 ≤ c₀) :
   have h1 : (Nat.clog 2 n : ℝ) ^ (1 / c₀ : ℝ) ≤ 3 * Real.log n ^ (1 / c₀ : ℝ) := by
     calc (Nat.clog 2 n : ℝ) ^ (1 / c₀ : ℝ)
         ≤ (3 * Real.log n) ^ (1 / c₀ : ℝ) :=
-          Real.rpow_le_rpow (by positivity) (nat_clog_two_le_three_log hn) (by positivity)
+          Real.rpow_le_rpow (by positivity) (nat_clog_two_le_three_log (by omega)) (by positivity)
       _ = (3 : ℝ) ^ (1 / c₀ : ℝ) * Real.log n ^ (1 / c₀ : ℝ) :=
           Real.mul_rpow (by norm_num) hlog_pos.le
       _ ≤ 3 * Real.log n ^ (1 / c₀ : ℝ) := by
@@ -1393,34 +1378,66 @@ theorem rpow_inv_growing_le {c₀ n : ℕ} (hn : 3 ≤ n) (hc₀ : 1 ≤ c₀) :
     _ = 3 * 3 ^ 24 * Real.log n ^ (1 / c₀ : ℝ) := by ring
 
 /-- Asymptotic growth rate of `k = Nat.log (Nat.clog 2 n) (n ^ c₀)` (after Corollary 1.4):
-`c₀ / 6 * (ln n / ln ln n) ≤ k ≤ c₀ * (ln n / ln ln n)` for `1 ≤ c₀` and `16 ≤ n`. -/
-theorem growing_bounds {c₀ n : ℕ} (hc₀ : 1 ≤ c₀) (hn : 16 ≤ n) :
+`c₀ / 6 * (ln n / ln ln n) ≤ k ≤ c₀ * (ln n / ln ln n)` for `1 ≤ c₀` and `4 ≤ n`. -/
+theorem growing_bounds {c₀ n : ℕ} (hc₀ : 1 ≤ c₀) (hn : 4 ≤ n) :
     (c₀ : ℝ) / 6 * (Real.log n / Real.log (Real.log n)) ≤
         (Nat.log (Nat.clog 2 n) (n ^ c₀) : ℕ) ∧
       ((Nat.log (Nat.clog 2 n) (n ^ c₀) : ℕ) : ℝ) ≤
         c₀ * (Real.log n / Real.log (Real.log n)) := by
   set k := Nat.log (Nat.clog 2 n) (n ^ c₀)
   obtain ⟨_, hk1, hpow_le, hpow_gt⟩ := growing_spec (by omega : 3 ≤ n) hc₀
-  have hlogn : Real.exp 1 ≤ Real.log (n : ℝ) := by
-    have h16 : (2 : ℝ) ^ (4 : ℕ) ≤ n := by exact_mod_cast hn
-    have hlog16 := Real.log_le_log (by positivity) h16
-    rw [Real.log_pow, Nat.cast_ofNat] at hlog16
-    linarith [Real.log_two_gt_d9, Real.exp_one_lt_d9]
-  have hlogn_pos : 0 < Real.log (n : ℝ) := lt_of_lt_of_le (Real.exp_pos 1) hlogn
-  have hloglog_ge1 : 1 ≤ Real.log (Real.log n) :=
-    (Real.le_log_iff_exp_le hlogn_pos).mpr hlogn
+  have hlog4 : (13 / 10 : ℝ) < Real.log (n : ℝ) := by
+    have h4 : (2 : ℝ) ^ (2 : ℕ) ≤ n := by exact_mod_cast hn
+    have h := Real.log_le_log (by positivity) h4
+    rw [Real.log_pow, Nat.cast_ofNat] at h
+    linarith [Real.log_two_gt_d9]
+  have hlogn_pos : 0 < Real.log (n : ℝ) := by linarith
+  have hloglog_pos : 0 < Real.log (Real.log n) := Real.log_pos (by linarith)
   have hlower : Real.log (Real.log n) ≤ Real.log (Nat.clog 2 n) :=
     Real.log_le_log hlogn_pos (real_log_le_nat_clog_two n)
   have hupper : Real.log (Nat.clog 2 n) ≤ 3 * Real.log (Real.log n) := by
-    have hlog := Real.log_le_log (by positivity) (nat_clog_two_le_three_log (n := n) (by omega))
-    rw [Real.log_mul (by norm_num) hlogn_pos.ne'] at hlog
-    linarith [Real.log_le_sub_one_of_pos (x := (3 : ℝ)) (by norm_num)]
+    by_cases h16 : 16 ≤ n
+    · have hll := (Real.exp_one_lt_log_of_sixteen_le (by exact_mod_cast h16 : (16 : ℝ) ≤ n)).2
+      have hlog := Real.log_le_log (by positivity) (nat_clog_two_le_three_log (by omega : 2 ≤ n))
+      rw [Real.log_mul (by norm_num) hlogn_pos.ne'] at hlog
+      linarith [Real.log_le_sub_one_of_pos (x := (3 : ℝ)) (by norm_num)]
+    · rw [show (3 : ℝ) = (3 : ℕ) by norm_num, ← Real.log_pow]
+      refine Real.log_le_log (by positivity) ?_
+      by_cases h9 : 9 ≤ n
+      · have hc : Nat.clog 2 n ≤ 4 := (Nat.clog_le_iff_le_pow one_lt_two).mpr (by omega)
+        have h3 : (2 : ℝ) ≤ Real.log (n : ℝ) := by
+          have h := Real.log_le_log (by positivity) (by exact_mod_cast h9 : (3 : ℝ) ^ (2 : ℕ) ≤ n)
+          rw [Real.log_pow, Nat.cast_ofNat] at h
+          linarith [Cslib.ForMathlib.Real.one_lt_log_of_three_le (le_refl (3 : ℝ))]
+        have h8 : (2 : ℝ) ^ 3 ≤ Real.log (n : ℝ) ^ 3 := pow_le_pow_left₀ (by norm_num) h3 3
+        cast_linarith
+      · by_cases h5 : 5 ≤ n
+        · have hc : Nat.clog 2 n ≤ 3 := (Nat.clog_le_iff_le_pow one_lt_two).mpr (by omega)
+          have h5log : (3 / 2 : ℝ) ≤ Real.log (n : ℝ) := by
+            have h45 := Real.log_le_sub_one_of_pos (x := (4 / 5 : ℝ)) (by norm_num)
+            have hdiv : Real.log (4 / 5 : ℝ) = 2 * Real.log 2 - Real.log 5 := by
+              rw [Real.log_div (by norm_num) (by norm_num),
+                show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow, Nat.cast_ofNat]
+            have hle : Real.log (5 : ℝ) ≤ Real.log (n : ℝ) :=
+              Real.log_le_log (by norm_num) (by exact_mod_cast h5)
+            linarith [Real.log_two_gt_d9]
+          have h27 : (3 / 2 : ℝ) ^ 3 ≤ Real.log (n : ℝ) ^ 3 :=
+            pow_le_pow_left₀ (by norm_num) h5log 3
+          cast_linarith
+        · have hn4 : n = 4 := by omega
+          subst hn4
+          have hc : Nat.clog 2 4 = 2 := by decide
+          rw [hc]
+          have h2197 : (13 / 10 : ℝ) ^ 3 ≤ Real.log ((4 : ℕ) : ℝ) ^ 3 :=
+            pow_le_pow_left₀ (by norm_num) hlog4.le 3
+          norm_num at h2197 ⊢
+          linarith
   refine ⟨?_, ?_⟩
-  · rw [mul_div_assoc', div_le_iff₀ (by linarith)]
+  · rw [mul_div_assoc', div_le_iff₀ hloglog_pos]
     have hk' : (1 : ℝ) ≤ k := Nat.one_le_cast.mpr hk1
     have hlogc_nn : 0 ≤ Real.log (Nat.clog 2 n) := by linarith
     nlinarith
-  · rw [mul_div_assoc', le_div_iff₀ (by linarith)]
+  · rw [mul_div_assoc', le_div_iff₀ hloglog_pos]
     nlinarith [Nat.cast_nonneg (α := ℝ) k]
 
 /-- Approximation factor for growing `k = Nat.log (Nat.clog 2 n) (n ^ c₀)` (Theorem 1.2,
@@ -1490,7 +1507,7 @@ theorem factor_growing {c₀ n j : ℕ} (hn : 3 ≤ n) (hc₀ : 1 ≤ c₀) (s :
           ((lnLead s n * Real.sqrt (Real.log n)) * Real.log n ^ (a / c₀ : ℝ)) := by ring
     _ = 8 * c₀ ^ 3 * K * (3 * 3 ^ 24) ^ a * (3 ^ 24) ^ (j + 1) * n *
           Real.log n ^ ((bif s then (1 : ℝ) else 3 / 2) + a / c₀) := by
-        rw [Real.mul_self_sqrt (by positivity), lnLead_mul_sqrt_log s hn, ← Real.rpow_add hlog_pos]
+        rw [Real.mul_self_sqrt (by positivity), lnLead_mul_sqrt_log s n, ← Real.rpow_add hlog_pos]
 
 /-! ### Concrete witnesses -/
 
