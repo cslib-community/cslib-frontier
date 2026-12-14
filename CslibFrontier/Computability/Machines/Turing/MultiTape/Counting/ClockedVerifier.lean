@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Samuel Schlesinger, Vincent Liew
 -/
 
 module
@@ -15,9 +15,7 @@ public import Cslib.Computability.Encoding.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import Mathlib.Tactic.Linarith
 
@@ -30,30 +28,25 @@ machine on each framed input and witness. The clock charges framing and each com
 actual running time under its stated bound. The output list retains one occurrence per indexed
 witness even when two different witnesses produce the same output.
 
-## Main definitions
-
-* `Binary` counts transition choices with multiplicity.
-* `encWitness` is the framed input and witness encoding.
-
 ## Main results
 
-* `Turing.MultiTapeCTM.exists_guess_machine_inO`: witness generation with a charged clock.
-* `Turing.MultiTapeCTM.exists_framedGuess_machine_inO`: retain the input in a framed pair.
-* `exists_verifier_machine_onLength_inO` requires the verifier bound only at the guessed length.
+* `Turing.MultiTapeCTM.exists_guess_machine_bigO`: witness generation with a charged clock.
+* `Turing.MultiTapeCTM.exists_framedGuess_machine_bigO`: retain the input in a framed pair.
+* `Turing.MultiTapeCTM.exists_verifier_machine_onLength_bigO`: verify only generated lengths.
+
+## References
+
+The construction follows [Valiant1979]. These proofs generalize Samuel Schlesinger's native
+machines in `Counting.Verifier` to explicit clocks. That file now derives the polynomial
+bounds from this module. The tidy-machine calculus is by Christian Reitwiessner and Samuel
+Schlesinger. The input capture follows `Computability.Probabilistic.PPT.Capture`.
 -/
 
 public section
 
 namespace Turing.MultiTapeCTM
 
-open Cslib MultiTapeTM MultiTapeMachine MultiTapeMachine.Composition
-
-/-- No transition table entry offers more than two choices, including repeated actions. -/
-abbrev Binary {k : ℕ} {Y Q : Type} (m : MultiTapeCTM k Y Q) :=
-  ∀ q i w, (m.tr q i w Empty.elim).length ≤ 2
-
-private theorem binaryDet {k : ℕ} {Y Q : Type} (m : MultiTapeTM k Y Q) :
-    Binary (ofDeterministic m) := by intro q i w; simp [ofDeterministic]
+open Cslib Cslib.Encoding MultiTapeTM MultiTapeMachine MultiTapeMachine.Composition
 
 private theorem binaryGuess : Binary guessMachine := by
   intro q i w
@@ -76,27 +69,24 @@ private theorem binaryComp {k l : ℕ} {Y P Q : Type} {a : MultiTapeCTM k Y P}
     {b : MultiTapeCTM l Y Q} (ha : Binary a) (hb : Binary b) (mark : Y) :
     Binary (b.comp a mark) :=
   binarySeq (binaryAdapt (binaryAdapt (binaryAdapt ha _) _) _)
-    (binarySeq (binaryDet _) (binaryAdapt (binaryAdapt hb _) _))
+    (binarySeq (Binary.ofDeterministic _) (binaryAdapt (binaryAdapt hb _) _))
 
 variable {α : Type*}
 
-/-- Frame the input with a delimiter, then append the raw witness bits. -/
-abbrev encWitness (enc : α ↪ List Bool) : α × List Bool ↪ List Bool := encProd enc encBits
-
 /-- Native binary witness generation with the charged running time of its unary length routine. -/
-theorem exists_guess_machine_inO (enc : α ↪ List Bool) (target T S : α → ℕ)
-    (hprepare : ComputableInO target enc encUnary T S) :
+theorem exists_guess_machine_bigO (enc : α ↪ List Bool) (target T S : α → ℕ)
+    (hprepare : ComputableInBigO target enc encUnary T S) :
     ∃ (c k : ℕ) (Q : Type) (_ : Finite Q) (machine : MultiTapeCTM k Bool Q),
       Binary machine ∧ machine.Nonblocking ∧
         ∀ a, let clock := c * (T a + 1) + (c * (T a + 1) + 4 + (target a + 1))
         machine.HaltsWithin clock (machine.initialConfig (enc a)).tapes ∧
           ((machine.runList clock (machine.initialConfig (enc a)).tapes).map Cfg.output).Perm
             (BitString.enumList (target a)) := by
-  obtain ⟨c, ⟨k, Q, _, initializer, hi⟩, _⟩ := Internal.NormalForm.inO hprepare
+  obtain ⟨c, k, Q, _, initializer, hi⟩ := Internal.NormalForm.bigO hprepare
   let prepClock (a) := c * (T a + 1)
   let source := ofDeterministic initializer
   let compiled := guessMachine.comp source true
-  refine ⟨c, _, _, inferInstance, compiled, binaryComp (binaryDet _) binaryGuess true,
+  refine ⟨c, _, _, inferInstance, compiled, binaryComp (Binary.ofDeterministic _) binaryGuess true,
     (nonblocking_ofDeterministic initializer).comp GuessMachine.nonblocking true, fun a => ?_⟩
   have hprep : initializer.runFrom (initializer.initCfg (enc a)) (prepClock a) =
       wordsCfg (enc a) none (fun _ => []) (encUnary (target a)) := by
@@ -130,8 +120,8 @@ theorem exists_guess_machine_inO (enc : α ↪ List Bool) (target T S : α → �
 
 /-- Preserve the framed input while generating its complete indexed word once per branch.
 The clock includes both the native length routine and the linear framing and guessing work. -/
-theorem exists_framedGuess_machine_inO (enc : α ↪ List Bool) (target T S : α → ℕ)
-    (hprepare : ComputableInO target enc encUnary T S) :
+theorem exists_framedGuess_machine_bigO (enc : α ↪ List Bool) (target T S : α → ℕ)
+    (hprepare : ComputableInBigO target enc encUnary T S) :
     ∃ (K k : ℕ) (Q : Type) (_ : Finite Q) (machine : MultiTapeCTM k Bool Q)
       (clock : α → ℕ),
       Binary machine ∧ machine.Nonblocking ∧
@@ -139,14 +129,12 @@ theorem exists_framedGuess_machine_inO (enc : α ↪ List Bool) (target T S : α
         ∀ a, machine.HaltsWithin (clock a) (machine.initialConfig (enc a)).tapes ∧
           ((machine.runList (clock a) (machine.initialConfig (enc a)).tapes).map Cfg.output).Perm
             ((BitString.enumList (target a)).map
-              fun word => encWitness enc (a, word)) := by
+              fun word => encProd enc encBits (a, word)) := by
   obtain ⟨c, ks, Q, _, source, hbin, hnon, hs⟩ :=
-    exists_guess_machine_inO enc target T S hprepare
-  have hframe : ComputableInO (fun a => delimit (enc a)) enc encBits
-      (fun a => (enc a).length) (fun a => (enc a).length) :=
-    .of_linear (.of_delimit (f := fun a => delimit (enc a))
-      (encIn := enc) (encMid := encBits) fun _ => rfl)
-  obtain ⟨f, ⟨ki, R, _, writer, hw⟩, _⟩ := Internal.NormalForm.inO hframe
+    exists_guess_machine_bigO enc target T S hprepare
+  have hframe : ComputableInDegree (fun a => delimit (enc a)) enc encBits 1 1 :=
+    .of_delimit (encMid := encBits) fun _ => rfl
+  obtain ⟨f, ki, R, _, writer, hw⟩ := Internal.NormalForm.linear hframe
   let prepare := writer.extendTapes (Fin.castAddEmb ks)
   let runner := source.extendTapes (Fin.natAddEmb ki)
   let compiled := (ofDeterministic prepare).seq runner
@@ -155,13 +143,13 @@ theorem exists_framedGuess_machine_inO (enc : α ↪ List Bool) (target T S : α
   let clock (a) := prepareClock a + sourceClock a
   have hrunnerNon : Nonblocking runner := hnon.extendTapes _
   refine ⟨f + 2 * c + 5, _, _, inferInstance, compiled, clock,
-    binarySeq (binaryDet prepare) (binaryAdapt hbin _),
+    binarySeq (Binary.ofDeterministic prepare) (binaryAdapt hbin _),
     (nonblocking_ofDeterministic prepare).seq hrunnerNon, fun a => ?_, fun a => ?_⟩
   · dsimp only [clock, prepareClock, sourceClock]
     nlinarith
   · have hprep : prepare.runFrom (prepare.initCfg (enc a)) (prepareClock a) =
         wordsCfg (enc a) none (fun _ => []) (delimit (enc a)) := by
-      simpa only [prepareClock, encBits_apply] using
+      simpa only [prepareClock, encBits_apply, id_eq] using
         ((hw a).extendTapes (Fin.castAddEmb ks)).runFrom_initCfg_eq
     have hrunner : MultiTapeCTM.HaltsWithin runner (sourceClock a)
         (runner.initialConfig (enc a)).tapes := by
@@ -182,16 +170,16 @@ theorem exists_framedGuess_machine_inO (enc : α ↪ List Bool) (target T S : α
       change ((source.runList (sourceClock a)
         (source.initialConfig (enc a)).tapes).map
           (fun final => delimit (enc a) ++ final.output)).Perm _
-      simpa only [List.map_map, Function.comp_def, encWitness, encProd_apply, encBits_apply] using
+      simpa only [List.map_map, Function.comp_def, encProd_apply, encBits_apply, id_eq] using
         ((hs a).2).map (delimit (enc a) ++ ·)
 
 /-- Verify only the framed words the guesser actually emits. The clock includes the framing,
 length routine, binary guesses and deterministic verifier. -/
-theorem exists_verifier_machine_onLength_inO (enc : α ↪ List Bool) (target T S : α → ℕ)
-    (hprepare : ComputableInO target enc encUnary T S) (output : α × List Bool → List Bool)
+theorem exists_verifier_machine_onLength_bigO (enc : α ↪ List Bool) (target T S : α → ℕ)
+    (hprepare : ComputableInBigO target enc encUnary T S) (output : α × List Bool → List Bool)
     (TV SV : {a : α × List Bool // a.2.length = target a.1} → ℕ)
-    (hverify : ComputableInO (output ∘ Subtype.val)
-      ((Function.Embedding.subtype _).trans (encWitness enc)) encBits TV SV)
+    (hverify : ComputableInBigO (output ∘ Subtype.val)
+      ((Function.Embedding.subtype _).trans (encProd enc encBits)) encBits TV SV)
     (budget : α → ℕ) (hbudget : ∀ a, TV a ≤ budget a.val.1) :
     ∃ (K k : ℕ) (Q : Type) (_ : Finite Q) (machine : MultiTapeCTM k Bool Q)
       (clock : α → ℕ),
@@ -201,20 +189,21 @@ theorem exists_verifier_machine_onLength_inO (enc : α ↪ List Bool) (target T 
           ((machine.runList (clock a) (machine.initialConfig (enc a)).tapes).map Cfg.output).Perm
             ((BitString.enumList (target a)).map fun word => output (a, word)) := by
   obtain ⟨B, ks, Q, _, source, sourceClock, hbin, hnon, hsrc, hs⟩ :=
-    exists_framedGuess_machine_inO enc target T S hprepare
-  obtain ⟨c, ⟨kv, R, _, verifier, hv⟩, _⟩ := Internal.NormalForm.inO hverify
+    exists_framedGuess_machine_bigO enc target T S hprepare
+  obtain ⟨c, kv, R, _, verifier, hv⟩ := Internal.NormalForm.bigO hverify
   let consumer := ofDeterministic verifier
   let compiled := consumer.comp source true
   let verifyClock (a) := c * (budget a + 1)
   let clock (a) := sourceClock a + (sourceClock a + 4 + verifyClock a)
   have hnoncons := nonblocking_ofDeterministic verifier
   refine ⟨2 * B + c + 4, _, _, inferInstance, compiled, clock,
-    binaryComp hbin (binaryDet _) true, hnon.comp hnoncons true, fun a => ?_, fun a => ?_⟩
+    binaryComp hbin (Binary.ofDeterministic _) true, hnon.comp hnoncons true,
+    fun a => ?_, fun a => ?_⟩
   · dsimp only [clock, verifyClock]
     nlinarith [hsrc a]
   · have hnative (word : List Bool) (hword : word.length = target a) :
-        verifier.runFrom (verifier.initCfg (encWitness enc (a, word))) (verifyClock a) =
-          wordsCfg (encWitness enc (a, word)) none (fun _ => []) (output (a, word)) := by
+        verifier.runFrom (verifier.initCfg (encProd enc encBits (a, word))) (verifyClock a) =
+          wordsCfg (encProd enc encBits (a, word)) none (fun _ => []) (output (a, word)) := by
       let candidate : {a : α × List Bool // a.2.length = target a.1} := ⟨(a, word), hword⟩
       have htime : c * (TV candidate + 1) ≤ verifyClock a :=
         Nat.mul_le_mul_left _ (Nat.add_le_add_right (hbudget candidate) _)
@@ -226,7 +215,7 @@ theorem exists_verifier_machine_onLength_inO (enc : α ↪ List Bool) (target T 
       have hout := (hs a).2.mem_iff.mp (List.mem_map.mpr ⟨result, hresult, rfl⟩)
       obtain ⟨word, hword, heq⟩ := List.mem_map.mp hout
       rw [← heq, haltsWithin_ofDeterministic_iff]
-      change (verifier.runFrom (verifier.initCfg (encWitness enc (a, word))) _).Halted
+      change (verifier.runFrom (verifier.initCfg (encProd enc encBits (a, word))) _).Halted
       rw [hnative word (BitString.length_of_mem_enumList hword)]
       rfl
     constructor
@@ -234,10 +223,10 @@ theorem exists_verifier_machine_onLength_inO (enc : α ↪ List Bool) (target T 
     · let finish := fun word : List Bool =>
         (consumer.runList (verifyClock a) (consumer.initialConfig word).tapes).map Cfg.output
       have hfinish (word : List Bool) (hword : word ∈ BitString.enumList (target a)) :
-          finish (encWitness enc (a, word)) = [output (a, word)] := by
+          finish (encProd enc encBits (a, word)) = [output (a, word)] := by
         dsimp only [finish]
         rw [runList_ofDeterministic]
-        change [(verifier.runFrom (verifier.initCfg (encWitness enc (a, word))) _).output] = _
+        change [(verifier.runFrom (verifier.initCfg (encProd enc encBits (a, word))) _).output] = _
         rw [hnative word (BitString.length_of_mem_enumList hword)]
         rfl
       have hout : (compiled.runList (clock a) (compiled.initialConfig (enc a)).tapes).map
