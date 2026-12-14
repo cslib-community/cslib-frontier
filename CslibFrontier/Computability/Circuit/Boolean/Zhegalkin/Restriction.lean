@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 public import CslibFrontier.Computability.Communication.ParityDecisionTree
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Decomposition
 import CslibFrontier.Computability.Circuit.Simulation
-import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Preserving a second computation under parity queries
@@ -22,6 +21,14 @@ A gate whose operand contains a nonempty parity can pay for a query. The pivot b
 flipped by a *signal* on the second slice, since earlier gates may depend on the remaining bits.
 
 This original argument works directly with program traces, so sharing is unrestricted.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.Zhegalkin.add_parityDecisionTree_le_of_restriction`: if fixing the
+  switch block to `off` leaves `g y`, then `multiplicativeComplexity` of `f` is at least that of
+  `g` plus the parity decision tree complexity of any slice of the first block.
+* `Cslib.Circuits.Boolean.Zhegalkin.multiplicativeComplexity_and_xor`: XOR with a disjoint
+  conjunction of `r + 1` bits adds exactly `r` to `multiplicativeComplexity`.
 -/
 
 open Cslib.Communication

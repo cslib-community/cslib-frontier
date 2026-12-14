@@ -10412,7 +10412,6 @@ public import CslibFrontier.Foundations.Algebra.HurwitzRadon.Basic
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
-public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SelectorFibers
 public import CslibFrontier.Crypto.Protocols.HessIBS.Security
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
