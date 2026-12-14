@@ -2806,6 +2806,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Sla
 public import CslibFrontier.Algorithms.Lean.Submodular.KnapsackGreedy
 public import CslibFrontier.Foundations.Combinatorics.GurvitsMixedDiscriminant
 public import CslibFrontier.Computability.Complexity.Classes.SPP.FewP
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSplit
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.CircuitFact31
 public import CslibFrontier.Computability.PointerMachine.Embedding
@@ -6539,6 +6540,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.BucketWeight
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondSignal
 public import CslibFrontier.Computability.Machines.Turing.TM2.WindowSpace
 public import CslibFrontier.DataStructure.StateTransition.Impl
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulKernel
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.MatroidGreedy
 public import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
@@ -13379,6 +13381,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.RejectedCommitmentWrites
 public import CslibFrontier.Foundations.FieldTheory.Finite.HornerCoordinates
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Foundations.Combinatorics.Expander.AlonBoppana
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulLemmas
 public import CslibFrontier.Computability.Probabilistic.PPT.Cases
 public import CslibFrontier.Crypto.Computational.LWE.Regev
 public import CslibFrontier.Computability.Circuit.Boolean.Sipser.Switching
