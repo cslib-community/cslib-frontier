@@ -49,9 +49,9 @@ operating-regime criteria, and concrete sharpness witnesses across the
   `repShrunkHashEscapeInverter`, `rompelBaseInverter`, and `uowhfTreeAdversary` (`rompelHash` to
   `rompelCompression`) inside fixed additive `(kGlue, sGlue, c, d)` `wordReductionControlProfile`
   overheads independent of the adversary and security parameter, deriving `Game.SuccWithin`
-  transfers without caller-supplied constructed-reduction premises. For
-  `rompelCompressionInverter`, whose `ShoupComposition` stages encapsulate a private decoder,
-  encapsulate a private decoder, `succProbability_targetCollisionGame_rompelCompression_le` and
+  transfers without caller-supplied constructed-reduction premises. For `rompelCompressionInverter`,
+  whose `ShoupComposition` stages encapsulate a private decoder,
+  `succProbability_targetCollisionGame_rompelCompression_le` and
   `succProbability_targetCollisionGame_rompelHash_le` state the unconditional per-adversary
   concrete inequalities directly.
 * **Operating regime and sharpness:** States explicit `< 1` operating conditions (including
@@ -313,7 +313,7 @@ theorem isPPT_rompelHashInverter (G : ShrinkingCollisionGrid) {maxBlocks : ℕ �
     (isPPT_uowhfTreeAdversary (rompelCompression G).polyTime
       (rompelCompression G).keyLen_polyTime (rompelCompression G).blockLen_polyTime hmax ha)
 
-/-- **Unconditional end-to-end concrete inequality for `rompelHash G`**: at any `1 ≤ n` with
+/-- **Unconditional end-to-end concrete inequality for `rompelHash G`**: at any `n` with
 `1 ≤ maxBlocks n` and `maxBlocks n < 2 ^ n`, any `qStar < G.gridCount n`, and any
 `TargetCollisionFinder` satisfying `WithinMsgLen` within `(maxBlocks n, 2 ^ n - 1)`, the target
 collision probability of `rompelHash G` is at most
@@ -324,7 +324,6 @@ candidate `qStar`. -/
 theorem succProbability_targetCollisionGame_rompelHash_le
     (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ}
     (adversary : TargetCollisionFinder) {n qStar : ℕ}
-    (hM_ge : n ≤ (rompelCompression G).blockLen n)
     (hB : 1 ≤ maxBlocks n) (hmax_lt : maxBlocks n < 2 ^ n)
     (hqStar : qStar < G.gridCount n)
     (hmsg : adversary.WithinMsgLen (rompelHash G).keyLen n (maxBlocks n, 2 ^ n - 1)) :
@@ -342,7 +341,7 @@ theorem succProbability_targetCollisionGame_rompelHash_le
   have htree := succProbability_targetCollisionGame_uowhfTreeHash_le
     (h := (rompelCompression G).eval) (keyLen := (rompelCompression G).keyLen)
     (blockLen := (rompelCompression G).blockLen) (maxBlocks := maxBlocks)
-    adversary n hM_ge hB
+    adversary n (le_rompelBlockLen G n) hB
     (fun k x hk hx => (rompelCompression G).length_eq n k x hk hx)
     (fun choice hc => ⟨hmsg.1 choice hc, (hmsg.1 choice hc).trans_lt hmax_lt⟩)
     (fun choice hc K hK m₁ hm => (hmsg.2 choice hc K hK m₁ hm).trans_lt (by omega))
@@ -815,8 +814,6 @@ theorem exists_withinControlProfile_sanitizeWordCollisionFinder {inLen : ℕ →
   have hprep : ComputableInPolyTime (fun z : (ℕ × List Bool) × Bool => z.1)
       (encProd (encProd encUnary encBits) encBool) (encProd encUnary encBits) := by
     fun_prop
-  have _ := hinLen
-  have _ := heval
   have hcond : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × Bool) × List Bool =>
         q.2.length == inLen q.1.1.1 && evalWord q.1.1.1 q.2 == evalWord q.1.1.1 q.1.1.2)
@@ -1153,9 +1150,6 @@ theorem succWithin_ampShrunkHash_randomCollision_controlWithin
               ε n (wordReductionControlProfile k₂ s₂ c₂ d₂
                 (wordReductionControlProfile k₁ s₁ c₁ d₁ B)) +
             ((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n := by
-  have _ := F.polyTime_inLen
-  have _ := F.polyTime_outLen
-  have _ := F.polyTime_denom
   obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hmap⟩ :=
     exists_withinControlProfile_repShrunkHashEscapeInverter
       (computableInPolyTime_ampReps F) F.polyTime_inLen F.polyTime_outLen
@@ -1320,7 +1314,7 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
           (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true) A n))
         WithinTargetCollisionControl
         fun n B =>
-          if 1 ≤ n ∧ 1 ≤ maxBlocks n ∧ maxBlocks n < 2 ^ n ∧ B.1.profile n ≤ maxBlocks n ∧
+          if 1 ≤ maxBlocks n ∧ maxBlocks n < 2 ^ n ∧ B.1.profile n ≤ maxBlocks n ∧
               stepEnvelope B.2.profile
                 (2 * n + 2 * maxBlocks n + (n + 1) * (rompelCompression G).keyLen n + 4) < 2 ^ n
             then
@@ -1335,7 +1329,7 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
   refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A ⟨hB₁, hB₂⟩ => ?_⟩
   dsimp only
   split_ifs with hreg
-  · obtain ⟨hn, hB_pos, hmax_lt, hprof1, hprof2⟩ := hreg
+  · obtain ⟨hB_pos, hmax_lt, hprof1, hprof2⟩ := hreg
     have hM_ge : n ≤ (rompelCompression G).blockLen n := le_rompelBlockLen G n
     have hm₀_bound : ∀ choice ∈ (ProbComp.eval (A.choose n)).support,
         choice.1.length ≤ maxBlocks n ∧ choice.1.length < 2 ^ n := by

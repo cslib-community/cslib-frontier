@@ -569,7 +569,7 @@ example {keyLen : ℕ → ℕ} {H : ℕ → List Bool → List Bool → List Boo
 -- premises.
 example (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ} (adversary : TargetCollisionFinder)
     (hmax : ComputableInPolyTime maxBlocks encUnary encUnary) (ha : adversary.IsPPT)
-    {n qStar : ℕ} (hM_ge : n ≤ (rompelCompression G).blockLen n)
+    {n qStar : ℕ}
     (hB : 1 ≤ maxBlocks n) (hmax_lt : maxBlocks n < 2 ^ n) (hqStar : qStar < G.gridCount n)
     (hmsg : adversary.WithinMsgLen (rompelHash G).keyLen n (maxBlocks n, 2 ^ n - 1)) :
     IsPPT encBits (rompelHashInverter G maxBlocks adversary) ∧
@@ -582,7 +582,7 @@ example (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ} (adversary : Targ
             (randomCollisionGame (fun k => G.evalGrid k qStar) G.inLen
               (rompelHashInverter G maxBlocks adversary) n)) :=
   ⟨isPPT_rompelHashInverter G hmax ha,
-    succProbability_targetCollisionGame_rompelHash_le G adversary hM_ge hB hmax_lt hqStar hmsg⟩
+    succProbability_targetCollisionGame_rompelHash_le G adversary hB hmax_lt hqStar hmsg⟩
 
 example (F : AdversaryInaccessibleEntropyFamily)
     (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)))
@@ -798,7 +798,7 @@ example (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ}
           (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true) A n))
         WithinTargetCollisionControl
         fun n B =>
-          if 1 ≤ n ∧ 1 ≤ maxBlocks n ∧ maxBlocks n < 2 ^ n ∧ B.1.profile n ≤ maxBlocks n ∧
+          if 1 ≤ maxBlocks n ∧ maxBlocks n < 2 ^ n ∧ B.1.profile n ≤ maxBlocks n ∧
               stepEnvelope B.2.profile
                 (2 * n + 2 * maxBlocks n + (n + 1) * (rompelCompression G).keyLen n + 4) < 2 ^ n
             then
