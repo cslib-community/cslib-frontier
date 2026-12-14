@@ -9,10 +9,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSubstitution
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PowerSubstitution
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FixedBatch
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Pi
 
 /-! Concrete tests for trivalent open bit networks: self-loop compression, single-call
 substitution, batch call substitution, and substitution in tensor powers. -/
