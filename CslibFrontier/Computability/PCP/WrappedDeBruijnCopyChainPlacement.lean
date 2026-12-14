@@ -39,6 +39,25 @@ namespace Cslib.PCP
 
 open Cslib.Circuits.Boolean
 
+private def copyChainSourceWord {width : ℕ}
+    (gate : (Fin width → ZMod 2) → Option (Bool → Bool → Bool)) :
+    ({g // (gate g).isSome} × ZMod 2) ↪ (Fin (width + 2) → ZMod 2) :=
+  ((Function.Embedding.subtype _).prodMap (Function.Embedding.refl _)).trans
+    (wrappedDeBruijnGateInputWord width)
+
+private theorem mem_copyChainSourceWord_iff {width : ℕ} (inputs : ℕ)
+    (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
+    (hroom : inputs + 5 * gates.length ≤ 2 ^ width) (w : Fin (width + 2) → ZMod 2) :
+    let rows := copyChainGateRows inputs gates
+    let gate := copyChainWordGate (BitString.zmodEquivFin width) inputs rows
+    w ∈ wrappedDeBruijnCopyChainSources width inputs rows ↔
+      ∃ p, copyChainSourceWord gate p = w := by
+  intro rows gate
+  refine (mem_wrappedDeBruijnCopyChainSources inputs gates hargs hroom w).trans ?_
+  exact ⟨fun ⟨g, hg, b, hw⟩ => ⟨(⟨g, hg⟩, b), hw.symm⟩,
+    fun ⟨p, hw⟩ => ⟨p.1.val, p.1.property, p.2, hw.symm⟩⟩
+
 /-- Compile the routing segment of the copy-chain circuit. At each occupied pin,
 the color at its input port on layer zero equals the color at its supplier's
 output port on layer `m - 1`. The selected wire constraints permit any assignment
@@ -66,9 +85,7 @@ theorem exists_color_wrappedDeBruijnCopyChainWires {A : Type*} [Inhabited A] {m 
               val p := by
   intro width index rows gate supply sources table switches wire val
   let Port := {g // (gate g).isSome} × ZMod 2
-  let src : Port ↪ (Fin (width + 2) → ZMod 2) :=
-    ((Function.Embedding.subtype _).prodMap (Function.Embedding.refl _)).trans
-      (wrappedDeBruijnGateInputWord width)
+  let src := copyChainSourceWord gate
   have hroom := (wrappedDeBruijnCopyChainWidth_spec inputs gates.length).1
   have hmin : (width + 2) ^ 2 ≤ m - 1 := by
     change (width + 2) ^ 2 + 1 ≤ m at hclock
@@ -76,8 +93,7 @@ theorem exists_color_wrappedDeBruijnCopyChainWires {A : Type*} [Inhabited A] {m 
   obtain ⟨π, hlen, hlookup, hports⟩ :=
     wrappedDeBruijnCopyChainTable_spec inputs gates hargs hroom
   have hsrc (p : Port) : src p ∈ sources :=
-    (mem_wrappedDeBruijnCopyChainSources inputs gates hargs hroom (src p)).mpr
-      ⟨p.1.val, p.1.property, p.2, rfl⟩
+    (mem_copyChainSourceWord_iff inputs gates hargs hroom (src p)).mpr ⟨p, rfl⟩
   let values := Function.extend src val (fun _ => default)
   have hvalues (p : Port) : values (src p) = val p := src.injective.extend_apply _ _ p
   obtain ⟨color, hstart, hvalid, hfinish⟩ :=
@@ -197,9 +213,7 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
   let d := m - 1
   let Port := {g // (gate g).isSome} × ZMod 2
   let Vertex := WrappedDeBruijnVertex (width + 1) m
-  let srcWord : Port ↪ (Fin (width + 2) → ZMod 2) :=
-    ((Function.Embedding.subtype _).prodMap (Function.Embedding.refl _)).trans
-      (wrappedDeBruijnGateInputWord width)
+  let srcWord := copyChainSourceWord gate
   let src (p : Port) : Vertex := ⟨srcWord p, 0⟩
   let dst (p : Port) : Vertex :=
     ⟨wrappedDeBruijnGateOutputWord width (supply p), Fin.ofNat _ d⟩
@@ -253,11 +267,11 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
     dsimp only at hselected
     rw [show wire v = wrappedDeBruijnSelectedWire switches sources 0 d v from ite_eq_right hv,
       hselected]
+    have hsource := mem_copyChainSourceWord_iff inputs gates hargs hroom
     constructor
     · rintro ⟨⟨w, hw, s, hs, hp⟩, rfl⟩
-      obtain ⟨g, hg, bit, rfl⟩ :=
-        (mem_wrappedDeBruijnCopyChainSources inputs gates hargs hroom w).mp hw
-      exact ⟨((⟨g, hg⟩, bit), ⟨s, Nat.lt_succ_of_lt hs⟩), hp,
+      obtain ⟨p, rfl⟩ := (hsource w).mp hw
+      exact ⟨(p, ⟨s, Nat.lt_succ_of_lt hs⟩), hp,
         (ite_eq_left hs).trans (congrArg dir hp)⟩
     · rintro ⟨⟨p, s⟩, hp, hb⟩
       have hstep := (congrArg (Fin.val ∘ WrappedDeBruijnVertex.layer) hp).symm.trans (hLayer p s)
@@ -265,9 +279,7 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
       have hs : s.val < d := by
         have hbound := s.isLt
         omega
-      have hsrc : srcWord p ∈ sources :=
-        (mem_wrappedDeBruijnCopyChainSources inputs gates hargs hroom (srcWord p)).mpr
-          ⟨p.1.val, p.1.property, p.2, rfl⟩
+      have hsrc : srcWord p ∈ sources := (hsource (srcWord p)).mpr ⟨p, rfl⟩
       exact ⟨⟨srcWord p, hsrc, s.val, hs, hp⟩,
         hb.symm.trans ((ite_eq_left hs).trans (congrArg dir hp))⟩
 
