@@ -652,9 +652,11 @@ example :
 /-! ### Concrete finite-control bounds, sharpness, and small-order impossibility -/
 
 /-- Explicit `< 1` slack witnesses for `ipaStepSlack` and `ipaRound1Slack`. -/
-example : ipaStepSlack 10 2 (fun _ => 2) < 1 ∧ ipaRound1Slack 4 25 < 1 :=
-  ⟨ipaStepSlack_lt_one (by norm_num) (by norm_num),
-    ipaRound1Slack_lt_one (by norm_num) (by norm_num)⟩
+example : ipaStepSlack 10 2 (fun _ => 2) < 1 ∧ ipaRound1Slack 4 25 < 1 := by
+  rw [← NNReal.coe_lt_coe, ← NNReal.coe_lt_coe]
+  simp only [ipaStepSlack, ipaRound1Slack]
+  push_cast
+  norm_num
 
 /-- Finite-control single-step soundness and 1-round (`2 → 1`) knowledge-extraction transfers over
 `schnorrGroups` from `WithinDiscreteLogControl`. -/

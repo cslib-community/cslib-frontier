@@ -11,22 +11,21 @@ public import CslibFrontier.Crypto.Computational.BulletproofIPA.Security
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Security and Tightness Bounds for Bulletproofs IPA
 
-Concrete finite-control (`ControlTime.ControlProfile`) security transfers, `< 1` slack regimes,
+Concrete finite-control (`ControlTime.ControlProfile`) security transfers, explicit slack terms,
 asymptotic recovery, and unconditional/complexity-theoretic tightness witnesses for
 `CslibFrontier/Crypto/Computational/BulletproofIPA/Security.lean` over any
 `F : PrimeOrderGroupFamily`:
 
-1. **Concrete slack quantities and `< 1` regimes (`ipaStepSlack`, `ipaRound1Slack`):**
-   * `ipaStepSlack n m k = m⁻¹ + 3 * (2 * 2 ^ (k n + 1) + 1) / 2 ^ n`, strictly below `1` whenever
-     `2 ≤ m` and `6 * (2 * 2 ^ (k n + 1) + 1) < 2 ^ n` (`ipaStepSlack_lt_one`).
-   * `ipaRound1Slack n m = 12 / (m - 1) + 4 / 2 ^ n`, strictly below `1` whenever `25 ≤ m` and
-     `4 ≤ n` (`ipaRound1Slack_lt_one`).
+1. **Concrete slack quantities (`ipaStepSlack`, `ipaRound1Slack`):**
+   * `ipaStepSlack n m k = m⁻¹ + 3 * (2 * 2 ^ (k n + 1) + 1) / 2 ^ n` (strictly below `1` in
+     concrete regimes such as `2 ≤ m` and `6 * (2 * 2 ^ (k n + 1) + 1) < 2 ^ n`).
+   * `ipaRound1Slack n m = 12 / (m - 1) + 4 / 2 ^ n` (strictly below `1` in concrete regimes such
+     as `25 ≤ m` and `4 ≤ n`).
 2. **Finite-control admissibility and single-step reduction (`WithinIPAStepControl`,
    `ipaStepSound_succWithin_of_control`, `negligible_ipaStepSound_of_controlWithin`):**
    Lifts any finite-control `WithinIPAStepControl` step adversary through `ipaStepToDLAdversary`
@@ -67,7 +66,6 @@ asymptotic recovery, and unconditional/complexity-theoretic tightness witnesses 
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.ipaStepSlack_lt_one`, `.ipaRound1Slack_lt_one`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinDiscreteLogControl_ipaStepToDLAdversary`,
   `.ipaStepSound_succWithin_of_control`, `.negligible_ipaStepSound_of_controlWithin`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinIPAStepControl_proverToStepAdversary`,
@@ -85,7 +83,7 @@ namespace Cslib.Crypto.PrimeOrderGroupFamily
 open Probability Probability.ControlTime Turing.MultiTapeTM Protocols.BulletproofIPA
 open scoped ENNReal NNReal BigOperators
 
-/-! ## Concrete slack bounds and `< 1` regimes -/
+/-! ## Concrete slack definitions -/
 
 /-- Concrete single-step 4-transcript IPA soundness slack
 `1 / m + 3 * (2 * 2 ^ (k n + 1) + 1) / 2 ^ n` against group-order lower bound `m`. -/
@@ -96,45 +94,6 @@ open scoped ENNReal NNReal BigOperators
 `12 / (m - 1) + 4 / 2 ^ n` against group-order lower bound `m`. -/
 @[expose] noncomputable def ipaRound1Slack (n m : ℕ) : ℝ≥0 :=
   (12 : ℝ≥0) / ((m - 1 : ℕ) : ℝ≥0) + (4 : ℝ≥0) / 2 ^ n
-
-/-- When `2 ≤ m` and `6 * (2 * 2 ^ (k n + 1) + 1) < 2 ^ n`, `ipaStepSlack n m k` is strictly below
-`1`. -/
-theorem ipaStepSlack_lt_one {n m : ℕ} {k : ℕ → ℕ} (hm : 2 ≤ m)
-    (hn : 6 * (2 * 2 ^ (k n + 1) + 1) < 2 ^ n) :
-    ipaStepSlack n m k < 1 := by
-  rw [← NNReal.coe_lt_coe, NNReal.coe_one, ipaStepSlack]
-  push_cast
-  have hm_real : (2 : ℝ) ≤ m := by exact_mod_cast hm
-  have h1 : (m : ℝ)⁻¹ ≤ 1 / 2 := by
-    rw [one_div]
-    exact inv_anti₀ (by norm_num) hm_real
-  have hpow : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have h2 : 3 * (2 * (2 : ℝ) ^ (k n + 1) + 1) / 2 ^ n < 1 / 2 := by
-    rw [div_lt_div_iff₀ hpow (by norm_num)]
-    cast_linarith
-  linarith
-
-/-- When `25 ≤ m` and `4 ≤ n`, `ipaRound1Slack n m` is strictly below `1`. -/
-theorem ipaRound1Slack_lt_one {n m : ℕ} (hm : 25 ≤ m) (hn : 4 ≤ n) :
-    ipaRound1Slack n m < 1 := by
-  rw [← NNReal.coe_lt_coe, NNReal.coe_one, ipaRound1Slack]
-  have hm_sub : (((m - 1 : ℕ) : ℝ≥0) : ℝ) = (m : ℝ) - 1 := by
-    rw [NNReal.coe_natCast, Nat.cast_sub (by omega), Nat.cast_one]
-  simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_pow, hm_sub]
-  have hm_real : (24 : ℝ) ≤ (m : ℝ) - 1 := by
-    cast_linarith
-  have h1 : (12 : ℝ) / ((m : ℝ) - 1) ≤ 1 / 2 := by
-    rw [div_le_div_iff₀ (by linarith) (by norm_num)]
-    linarith
-  have hpow : (16 : ℝ) ≤ (2 : ℝ) ^ n := by
-    have hpow_nat : 16 ≤ 2 ^ n :=
-      calc 16 = 2 ^ 4 := by norm_num
-        _ ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hn
-    exact_mod_cast hpow_nat
-  have h2 : (4 : ℝ) / 2 ^ n ≤ 1 / 4 := by
-    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-    linarith
-  linarith
 
 variable (F : PrimeOrderGroupFamily)
 
