@@ -62,10 +62,6 @@ end GateCode
 
 section ChangePos
 
-/-- Decoder of a port call word: the request word and the lent positions in unary. -/
-private noncomputable abbrev callDecoder : Decoder (encProd encBits (encList encUnary)) :=
-  Decoder.pair Decoder.bits Decoder.unary.list
-
 /-- Rewrite every wire position of one word request along `φ`: the wires of a gate code
 (`PhaseGateCode.relabel`), the wire of a measure request, and the lent positions of a port call.
 The device's oracle query carries no position. Decoding is total, using the decoders' defaults
@@ -78,14 +74,15 @@ noncomputable def remapWord {Ch : Type} (φ : ℕ → ℕ) :
   | (.inl .query, w) => w
   | (.inl .measure, w) => encUnary (φ (Decoder.unary.decode w))
   | (.inr _, w) =>
-      encProd encBits (encList encUnary) ((callDecoder.decode w).1, (callDecoder.decode w).2.map φ)
+      let call := (Decoder.pair Decoder.bits Decoder.unary.list).decode w
+      encProd encBits (encList encUnary) (call.1, call.2.map φ)
 
 -- Relocate two lent wires to odd addresses, keeping the lending order and request word.
 private example (request : List Bool) :
     remapWord (Ch := Unit) (fun n => 2 * n + 1)
       (.inr (), encProd encBits (encList encUnary) (request, [3, 1])) =
       encProd encBits (encList encUnary) (request, [7, 3]) := by
-  rw [remapWord, callDecoder.decode_enc]
+  rw [remapWord, Decoder.decode_enc]
   rfl
 
 /-- Forward a word request with every wire position renamed. -/
@@ -113,7 +110,7 @@ theorem computable_remapWord {α Ch : Type} [Finite Ch]
   · polytime [remapWord]
   · have _ := Decoder.unary.computableInPolyTime
     polytime [remapWord]
-  · have _ := callDecoder.computableInPolyTime
+  · have _ := (Decoder.pair Decoder.bits Decoder.unary.list).computableInPolyTime
     polytime [remapWord]
 
 section Device
@@ -201,7 +198,7 @@ theorem simulate_remapQuery_qLowerWith {ιI V α : Type} {LI I : ιI → Type}
   · exact simulate_lowerOp_of_remap (remapQuery φ) φ id (fun _ _ => (id_map _).symm)
       (fun _ => rfl) pos pos' hpos op
   · simp only [qLowerQuery, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      remapQuery, remapWord, callDecoder.decode_enc, lentPositions, List.map_ofFn, hpos]
+      remapQuery, remapWord, Decoder.decode_enc, lentPositions, List.map_ofFn, hpos]
     rfl
 
 /-- **Change of positions keeps strict oracle QPT**: a family of lowered programs that is strict
