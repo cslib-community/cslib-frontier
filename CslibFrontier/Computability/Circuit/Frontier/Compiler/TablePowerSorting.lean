@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
-public import Mathlib.Order.PiLex
-import Cslib.Computability.Circuit.Full
+public import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
 import CslibFrontier.Computability.Circuit.Boolean.Equality
 import CslibFrontier.Computability.Circuit.Boolean.RippleCarry
 import CslibFrontier.Computability.Circuit.FanIn
@@ -37,9 +36,6 @@ uses native port labels, measures volume, and works over a commutative semiring.
 -/
 
 noncomputable section
-
-local notation "recordLexOrder" k =>
-  LinearOrder.lift' (toLex : Cslib.BitString k ≃ Lex (Cslib.BitString k)) toLex.injective
 
 namespace Cslib.Circuits.Boolean
 
@@ -666,14 +662,14 @@ private theorem countGraph_of_sorter {R : Type} [CommSemiring R] {q a b m s : �
     (hfit : q < 2 ^ b) (keys : Fin m → Lex (BitString a)) (hkeys : StrictMono keys)
     (hall : Surjective keys)
     (hs : HasGraphNetwork R
-      (@sortRecordBits (q + m) (a + (1 + b)) (recordLexOrder _)) s) :
+      (@sortRecordBits (q + m) (a + (1 + b)) (lexOrder _)) s) :
     HasGraphNetwork R (fun x (p : Lex (BitString a) × Fin b) =>
       encodedCounts (fun i => toLex (fun j => x (i, j))) hfit p.1 p.2)
       (3 * (s + (2 * Nat.card (LookupBits q a b) + 8 + 4 * ((q + m) * (a + (1 + b)))) +
         (2 * ((q + m) * (a + (1 + b))) + 4 * ((q + m) * (1 + b)))) +
         (3 * (q + m) * (64 * b + 24) + 3 * (2 * (1 + b) + 4))) := by
   classical
-  let : LinearOrder (BitString (a + (1 + b))) := recordLexOrder _
+  let : LinearOrder (BitString (a + (1 + b))) := lexOrder _
   let build := fun z : LookupBits q a b → Bool => Sum.elim z id ∘ lookupRecordWire keys
   let sort := @sortRecordBits (q + m) (a + (1 + b)) inferInstance
   let scan := fun z (p : Fin (q + m) × Fin (1 + b)) =>
@@ -812,7 +808,7 @@ Each record contains the key, a dictionary flag, and an `a + 1`-bit count.
 The product is an exact contraction over any commutative semiring. -/
 public theorem exists_tablePower_of_sorter {R : Type} [CommSemiring R] {a s : ℕ}
     (hs : HasGraphNetwork R
-      (@sortRecordBits (2 ^ (a + 1)) (a + (1 + (a + 1))) (recordLexOrder _)) s)
+      (@sortRecordBits (2 ^ (a + 1)) (a + (1 + (a + 1))) (lexOrder _)) s)
     (f : BitString a → R) :
     ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
       (N : OpenBitNetwork R (Fin (2 ^ a) × Fin a) V E), N.Trivalent ∧
@@ -825,10 +821,10 @@ public theorem exists_tablePower_of_sorter {R : Type} [CommSemiring R] {a s : �
     exact Nat.lt_add_of_pos_right (Nat.two_pow_pos a)
   have hsort : HasGraphNetwork R
       (@sortRecordBits (2 ^ a + 2 ^ a) (a + (1 + (a + 1)))
-        (recordLexOrder _)) s :=
+        (lexOrder _)) s :=
     Eq.mpr (congrArg (fun n => HasGraphNetwork R
       (@sortRecordBits n (a + (1 + (a + 1)))
-        (recordLexOrder _)) s) hadeq) hs
+        (lexOrder _)) s) hadeq) hs
   have hc := countGraph_of_sorter hfit (fun i : Fin (2 ^ a) => toLex (BitString.highBits a i))
     (BitString.strictMono_highBits a) (highBits_surjective a) hsort
   let e := (toLex : BitString a ≃ Lex (BitString a)).prodCongr (Equiv.refl (Fin (a + 1)))
