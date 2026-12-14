@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.WirePos
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
+public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 
 /-!
 # Lowering typed quantum programs to device words
@@ -32,8 +33,8 @@ lowers the program by `ProbOracleComp.simulate`, one typed call at a time.
   is denoted at every list of distinct positions (`Elementary.exists_codeDenotes`).
 * **Gate codes.** The code of a unitary at given positions is explicit in the positions: one
   reference code per gate, chosen once at the positions `0, …, k - 1` (`refGateCode`), with its
-  wires moved to the positions (`gateCodeAt`, by `remapCode`). The choice depends on the gate only,
-  so moving a fixed gate requires only remapping its wire indices.
+  wires moved to the positions (`gateCodeAt`, by `PhaseGateCode.relabel`). The choice depends only
+  on the gate.
 * **Measurements.** A `k`-wire measurement is lowered to `k` single-wire measure requests, in the
   order of its wires (`measureBits`).
 * **Port calls.** A port call sends the classical query word and the list of the lent wires'
@@ -81,148 +82,6 @@ def CodeDenotes {k : ℕ} (c : PhaseGateCode) (wires : Fin k → ℕ) (U : Gate 
     (⟨g.arity, (g.gate, fun i => (g.wires i : ℕ))⟩ : Σ a, Gate a × (Fin a → ℕ)) =
       ⟨k, (U, wires)⟩
 
-/-- Move the wires of a gate code along `φ`. -/
-@[expose]
-def remapCode (φ : ℕ → ℕ) : PhaseGateCode → PhaseGateCode
-  | ⟨b, h, t, cs⟩ => ⟨b, h, φ t, cs.map φ⟩
-
-@[simp] theorem remapCode_id (c : PhaseGateCode) : remapCode id c = c := by
-  obtain ⟨b, h, t, cs⟩ := c
-  simp [remapCode]
-
-/-- Two gates with positions agree once their arities, gates and positions do. -/
-private theorem sigma_eq_of_fin {a : ℕ} (U : Gate a) {p q : Fin a → ℕ} (h : ∀ i, p i = q i) :
-    (⟨a, (U, p)⟩ : Σ a, Gate a × (Fin a → ℕ)) = ⟨a, (U, q)⟩ :=
-  congrArg (fun r => (⟨a, (U, r)⟩ : Σ a, Gate a × (Fin a → ℕ))) (funext h)
-
-/-- A controlled phase gate placed at `e` acts on every wire of `e`. (`PlacedGate.ctrlPhase` is not
-exposed; this follows from its matrix entries.) -/
-private theorem ctrlPhase_wires_surj {m k : ℕ} (inv : Bool) (e : Fin k ↪ Fin m) (j : Fin k) :
-    ∃ i, (PlacedGate.ctrlPhase inv e).wires i = e j := by
-  by_contra hne
-  simp only [not_exists] at hne
-  let x : Fin m → Bool := fun _ => true
-  let x' : Fin m → Bool := Function.update x (e j) false
-  have hw : x' ∘ (PlacedGate.ctrlPhase inv e).wires = x ∘ (PlacedGate.ctrlPhase inv e).wires := by
-    funext i
-    simp only [Function.comp_apply, x', Function.update_of_ne (hne i)]
-  have key : ((PlacedGate.ctrlPhase inv e).matrix : Matrix _ _ ℂ) x' x' =
-      ((PlacedGate.ctrlPhase inv e).matrix : Matrix _ _ ℂ) x x := by
-    rw [PlacedGate.matrix_apply, PlacedGate.matrix_apply, ite_eq_left (fun _ _ => rfl),
-      ite_eq_left (fun _ _ => rfl), hw]
-  have hx' : ¬ ∀ i, x' (e i) = true := fun h => by simpa [x'] using h j
-  rw [PlacedGate.ctrlPhase_matrix_apply, PlacedGate.ctrlPhase_matrix_apply, ite_eq_left rfl,
-    ite_eq_left rfl, ite_eq_right hx', ite_eq_left (fun _ => rfl)] at key
-  cases inv <;> simp [Complex.ext_iff] at key
-
-/-- A controlled phase gate at `A` is the one at the identity, moved along `A`. -/
-private theorem ctrlPhase_eq_mapWires {m k : ℕ} (inv : Bool) (A : Fin k ↪ Fin m) :
-    PlacedGate.ctrlPhase inv A =
-      (PlacedGate.ctrlPhase inv (Function.Embedding.refl (Fin k))).mapWires A := by
-  rw [PlacedGate.mapWires_ctrlPhase, Function.Embedding.refl_trans]
-
-/-- Controlled phase gates at `A` and at `A'` have the same gate, at positions moved by `φ`. -/
-private theorem ctrlPhase_sigma {m m' k : ℕ} (inv : Bool) (A : Fin k ↪ Fin m) (A' : Fin k ↪ Fin m')
-    (φ : ℕ → ℕ) (h : ∀ j, (A' j : ℕ) = φ (A j)) :
-    (⟨(PlacedGate.ctrlPhase inv A').arity, ((PlacedGate.ctrlPhase inv A').gate,
-        fun i => ((PlacedGate.ctrlPhase inv A').wires i : ℕ))⟩ : Σ a, Gate a × (Fin a → ℕ)) =
-      ⟨(PlacedGate.ctrlPhase inv A).arity, ((PlacedGate.ctrlPhase inv A).gate,
-        fun i => φ ((PlacedGate.ctrlPhase inv A).wires i))⟩ := by
-  rw [ctrlPhase_eq_mapWires inv A, ctrlPhase_eq_mapWires inv A']
-  exact congrArg (fun r => (⟨_, (_, r)⟩ : Σ a, Gate a × (Fin a → ℕ))) (funext fun i => h _)
-
-/-- Bounds and distinctness on the wires of a controlled phase gate are those on its placement. -/
-private theorem ctrlPhase_bounds {m₀ m₁ k : ℕ} {inv : Bool} {e : Fin k ↪ Fin m₀} {φ : ℕ → ℕ}
-    (hinj : ∀ i j, φ ((PlacedGate.ctrlPhase inv e).wires i) =
-      φ ((PlacedGate.ctrlPhase inv e).wires j) → i = j)
-    (hlt : ∀ i, φ ((PlacedGate.ctrlPhase inv e).wires i) < m₁) :
-    (∀ j, φ (e j) < m₁) ∧ ∀ j j', φ (e j) = φ (e j') → j = j' := by
-  refine ⟨fun j => ?_, fun j j' h => ?_⟩
-  · obtain ⟨i, hi⟩ := ctrlPhase_wires_surj inv e j
-    have := hlt i
-    rwa [hi] at this
-  · obtain ⟨i, hi⟩ := ctrlPhase_wires_surj inv e j
-    obtain ⟨i', hi'⟩ := ctrlPhase_wires_surj inv e j'
-    have hii := hinj i i' (by rw [hi, hi']; exact h)
-    rw [hii, hi'] at hi
-    exact e.injective hi.symm
-
-/-- **Moving the wires of a gate code**: a code that decodes on `m₀` wires, moved along a map
-that keeps its wires distinct and below `m₁`, decodes on `m₁` wires to the same gate at the moved
-positions. -/
-theorem toPlacedGate?_remapCode {m₀ m₁ : ℕ} {c : PhaseGateCode} {g : PlacedGate m₀}
-    (hg : PhaseGateCode.toPlacedGate? m₀ c = some g) (φ : ℕ → ℕ)
-    (hinj : ∀ i j, φ (g.wires i) = φ (g.wires j) → i = j) (hlt : ∀ i, φ (g.wires i) < m₁) :
-    ∃ g' : PlacedGate m₁, PhaseGateCode.toPlacedGate? m₁ (remapCode φ c) = some g' ∧
-      (⟨g'.arity, (g'.gate, fun i => (g'.wires i : ℕ))⟩ : Σ a, Gate a × (Fin a → ℕ)) =
-        ⟨g.arity, (g.gate, fun i => φ (g.wires i))⟩ := by
-  obtain ⟨b, h, t, cs⟩ := c
-  cases b with
-  | false =>
-    match cs, h, hg with
-    | [], h, hg =>
-      -- A Hadamard gate and a NOT gate both occupy just the target wire.
-      cases h
-      all_goals
-        simp only [PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?] at hg
-        split_ifs at hg with h0
-        obtain rfl := Option.some.inj hg
-        have h1 : φ t < m₁ := hlt ⟨0, Nat.lt_of_sub_eq_succ rfl⟩
-        simp only [remapCode, List.map_nil, PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?]
-        rw [dite_eq_left h1]
-        exact ⟨_, rfl, sigma_eq_of_fin _ fun i => by fin_cases i; rfl⟩
-    | [c₁], false, hg =>
-      simp only [PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?] at hg
-      split_ifs at hg with h0
-      obtain rfl := Option.some.inj hg
-      have h1 : φ c₁ < m₁ ∧ φ t < m₁ ∧ φ c₁ ≠ φ t :=
-        ⟨hlt ⟨0, Nat.lt_of_sub_eq_succ rfl⟩, hlt ⟨1, Nat.lt_of_sub_eq_succ rfl⟩,
-         fun h => absurd (Fin.mk.inj_iff.mp
-           (hinj ⟨0, Nat.lt_of_sub_eq_succ rfl⟩ ⟨1, Nat.lt_of_sub_eq_succ rfl⟩ h)) (by decide)⟩
-      simp only [remapCode, List.map_cons, List.map_nil, PhaseGateCode.toPlacedGate?,
-        GateCode.toPlacedGate?]
-      rw [dite_eq_left h1]
-      exact ⟨_, rfl, sigma_eq_of_fin _ fun i => by fin_cases i <;> rfl⟩
-    | [c₁, c₂], false, hg =>
-      simp only [PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?] at hg
-      split_ifs at hg with h0
-      obtain rfl := Option.some.inj hg
-      have l0 : 0 < 3 := by decide
-      have l1 : 1 < 3 := by decide
-      have l2 : 2 < 3 := by decide
-      have h1 : φ c₁ < m₁ ∧ φ c₂ < m₁ ∧ φ t < m₁ ∧ φ c₁ ≠ φ c₂ ∧ φ c₁ ≠ φ t ∧ φ c₂ ≠ φ t :=
-        ⟨hlt ⟨0, l0⟩, hlt ⟨1, l1⟩, hlt ⟨2, l2⟩,
-         fun h => absurd (Fin.mk.inj_iff.mp (hinj ⟨0, l0⟩ ⟨1, l1⟩ h)) (by decide),
-         fun h => absurd (Fin.mk.inj_iff.mp (hinj ⟨0, l0⟩ ⟨2, l2⟩ h)) (by decide),
-         fun h => absurd (Fin.mk.inj_iff.mp (hinj ⟨1, l1⟩ ⟨2, l2⟩ h)) (by decide)⟩
-      simp only [remapCode, List.map_cons, List.map_nil, PhaseGateCode.toPlacedGate?,
-        GateCode.toPlacedGate?]
-      rw [dite_eq_left h1]
-      exact ⟨_, rfl, sigma_eq_of_fin _ fun i => by fin_cases i <;> rfl⟩
-    | _ :: _, true, hg | _ :: _ :: _ :: _, false, hg =>
-      simp [PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?] at hg
-  | true =>
-    match cs, hg with
-    | [], hg =>
-      simp only [PhaseGateCode.toPlacedGate?] at hg
-      split_ifs at hg with h0
-      obtain rfl := Option.some.inj hg
-      have h1 : φ t < m₁ := (ctrlPhase_bounds hinj hlt).1 0
-      simp only [remapCode, List.map_nil, PhaseGateCode.toPlacedGate?]
-      rw [dite_eq_left h1]
-      exact ⟨_, rfl, ctrlPhase_sigma h _ _ φ fun j => by fin_cases j; rfl⟩
-    | [c₁], hg =>
-      simp only [PhaseGateCode.toPlacedGate?] at hg
-      split_ifs at hg with h0
-      obtain rfl := Option.some.inj hg
-      have hb := ctrlPhase_bounds hinj hlt
-      have h1 : φ c₁ < m₁ ∧ φ t < m₁ ∧ φ c₁ ≠ φ t :=
-        ⟨hb.1 0, hb.1 1, fun he => absurd (hb.2 0 1 he) (by decide)⟩
-      simp only [remapCode, List.map_cons, List.map_nil, PhaseGateCode.toPlacedGate?]
-      rw [dite_eq_left h1]
-      exact ⟨_, rfl, ctrlPhase_sigma h _ _ φ fun j => by fin_cases j <;> rfl⟩
-    | _ :: _ :: _, hg => simp [PhaseGateCode.toPlacedGate?] at hg
-
 /-- **A code decodes on every register containing its positions**, to the gate it denotes. -/
 theorem CodeDenotes.exists_toPlacedGate? {k m : ℕ} {c : PhaseGateCode} {wires : Fin k → ℕ}
     {U : Gate k} (h : CodeDenotes c wires U) (hm : ∀ i, wires i < m) :
@@ -233,9 +92,22 @@ theorem CodeDenotes.exists_toPlacedGate? {k m : ℕ} {c : PhaseGateCode} {wires 
   obtain ⟨a, G, W⟩ := g
   obtain ⟨rfl, hGW⟩ := Sigma.mk.inj_iff.mp he
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_heq hGW)
-  obtain ⟨g', hg', he'⟩ := toPlacedGate?_remapCode hg id
-    (fun i j hij => W.injective (Fin.ext hij)) hm
-  exact ⟨g', by simpa only [remapCode_id] using hg', he'⟩
+  let w : Fin a ↪ Fin m :=
+    ⟨fun i => ⟨W i, hm i⟩,
+      fun _ _ h => W.injective (Fin.ext (congrArg (@Fin.val m) h))⟩
+  have h := PhaseGateCode.toPlacedGate?_relabel_of_eq_some hg id w (fun _ => rfl)
+  rw [PhaseGateCode.relabel_id] at h
+  exact ⟨_, h, rfl⟩
+
+/-- Relabel just the wires of a decoded gate to any distinct positions. -/
+private theorem codeDenotes_relabel {k m : ℕ} {U : Gate k} {c : PhaseGateCode}
+    {W : Fin k ↪ Fin m} (hg : PhaseGateCode.toPlacedGate? m c = some ⟨k, U, W⟩)
+    (φ : ℕ → ℕ) (p : Fin k ↪ ℕ) (hp : ∀ i, φ (W i) = p i) :
+    CodeDenotes (c.relabel φ) p U := by
+  let w : Fin k ↪ Fin ((Finset.univ.sup fun i => p i) + 1) :=
+    ⟨fun i => ⟨p i, Nat.lt_succ_of_le (Finset.le_sup (f := fun i => p i) (Finset.mem_univ i))⟩,
+      fun _ _ h => p.injective (congrArg Fin.val h)⟩
+  exact ⟨_, _, PhaseGateCode.toPlacedGate?_relabel_of_eq_some hg φ w hp, rfl⟩
 
 /-- **An elementary gate is denoted at every list of distinct positions.** -/
 theorem Elementary.exists_codeDenotes {k : ℕ} {U : Gate k} (hU : Elementary U)
@@ -248,14 +120,7 @@ theorem Elementary.exists_codeDenotes {k : ℕ} {U : Gate k} (hU : Elementary U)
   let embed : Fin a → ℕ := fun i => W i
   have hinj : Function.Injective embed := fun _ _ h => W.injective (Fin.ext h)
   let φ := Function.extend embed p (fun _ => 0)
-  have hφ : ∀ i, φ (W i) = p i := fun i => hinj.extend_apply _ _ i
-  obtain ⟨g', hg', he'⟩ := toPlacedGate?_remapCode (m₁ := (Finset.univ.sup fun i => p i) + 1)
-    hg φ (fun i j hij => p.injective (by simpa only [hφ] using hij))
-    (fun i => by
-      rw [hφ]
-      exact Nat.lt_succ_of_le (Finset.le_sup (f := fun i => p i) (Finset.mem_univ i)))
-  refine ⟨remapCode φ c, _, g', hg', he'.trans ?_⟩
-  exact sigma_eq_of_fin _ hφ
+  exact ⟨_, codeDenotes_relabel hg φ p (fun i => hinj.extend_apply _ _ i)⟩
 
 /-- **A gate denoted by some code is elementary.** -/
 theorem CodeDenotes.elementary {k : ℕ} {c : PhaseGateCode} {wires : Fin k → ℕ} {U : Gate k}
@@ -282,11 +147,10 @@ theorem codeDenotes_refGateCode {k : ℕ} {U : Gate k} (hU : Elementary U) :
   exact Classical.choose_spec h
 
 /-- The gate code of `U` at the positions `p`: the reference code of `U` with its wire `i` moved to
-`p i` (`remapCode`; positions outside `Fin k` go to `0` and do not occur). The choice depends on
-`U` only; the positions enter through `remapCode`, so the code is an explicit function of `p`. -/
+`p i` by `PhaseGateCode.relabel`. Labels outside `Fin k` go to `0` and do not occur. -/
 @[expose]
 noncomputable def gateCodeAt {k : ℕ} (U : Gate k) (p : Fin k → ℕ) : PhaseGateCode :=
-  remapCode (fun n => if h : n < k then p ⟨n, h⟩ else 0) (refGateCode U)
+  (refGateCode U).relabel (fun n => if h : n < k then p ⟨n, h⟩ else 0)
 
 /-- **The code of an elementary gate at distinct positions denotes it there.** -/
 theorem codeDenotes_gateCodeAt {k : ℕ} {U : Gate k} (hU : Elementary U) (p : Fin k ↪ ℕ) :
@@ -296,20 +160,10 @@ theorem codeDenotes_gateCodeAt {k : ℕ} {U : Gate k} (hU : Elementary U) (p : F
   obtain ⟨rfl, hGW⟩ := Sigma.mk.inj_iff.mp he
   obtain ⟨rfl, hW⟩ := Prod.mk.inj (eq_of_heq hGW)
   let φ : ℕ → ℕ := fun n => if h : n < a then p ⟨n, h⟩ else 0
-  have hφ : ∀ i, φ (W i : ℕ) = p i := by
-    intro i
-    have hi : (W i : ℕ) = i := congrFun hW i
-    simp only [φ, hi, i.isLt, dite_true]
-  obtain ⟨g', hg', he'⟩ := toPlacedGate?_remapCode (m₁ := (Finset.univ.sup fun i => p i) + 1)
-    hg φ (fun i j hij => p.injective (by
-      have h' : φ (W i) = φ (W j) := hij
-      rwa [hφ, hφ] at h'))
-    (fun i => by
-      change φ (W i) < _
-      rw [hφ]
-      exact Nat.lt_succ_of_le (Finset.le_sup (f := fun i => p i) (Finset.mem_univ i)))
-  refine ⟨_, g', hg', he'.trans ?_⟩
-  exact congrArg (fun r => (⟨a, (G, r)⟩ : Σ a, Gate a × (Fin a → ℕ))) (funext hφ)
+  apply codeDenotes_relabel hg φ p
+  intro i
+  have hi : (W i : ℕ) = i := congrFun hW i
+  simp only [φ, hi, i.isLt, dite_true]
 
 /-! ### One device operation as device words -/
 
@@ -463,6 +317,21 @@ theorem qLowerWith_query_inr {ιI V : Type} {LI I : ιI → Type} (iI : WordInte
           (.inr (iI.channel i),
             encProd encBits (encList encUnary) (iI.request i, lentPositions pos (lend i) e))) :=
   ProbOracleComp.simulate_query _ _
+
+-- In a four-wire register, lend wire 3 before wire 1. The port sees [3, 1] even though the
+-- device addresses increase in the opposite order. The reply still goes through the bit limit.
+private example (ports : WordInterface (fun _ : Unit => Bool)) :
+    qLowerWith (LI := fun _ => Fin 2) (lendCard := fun _ => 2) ports
+      (fun _ => Equiv.refl _) (Fin.valEmbedding : Fin 4 ↪ ℕ) 1
+      (ProbOracleComp.query (spec := QPorts (Fin 4) (fun _ => Fin 2) (fun _ : Unit => Bool))
+        (.inr ⟨(), wire2 3 1 (by decide)⟩)) =
+      ports.decodeReply () <$> (List.take 1 <$>
+        ProbOracleComp.query (spec := fun _ : (DeviceOperation ⊕ ports.Channel) × List Bool =>
+          List Bool)
+          (.inr (ports.channel ()),
+            encProd encBits (encList encUnary) (ports.request (), [3, 1]))) := by
+  rw [qLowerWith_query_inr]
+  rfl
 
 theorem qLowerWith_map {ιJ V α β : Type} {LJ J : ιJ → Type} (iJ : WordInterface J)
     {lendCard : ιJ → ℕ} (lend : ∀ j, LJ j ≃ Fin (lendCard j)) (pos : WirePos V) (limit : ℕ)
