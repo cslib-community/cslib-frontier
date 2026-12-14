@@ -3551,6 +3551,7 @@ public import CslibFrontier.Computability.Communication.RazborovSherstov
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsertSpec
 public import CslibFrontier.Logics.BooleanClone.Formula
 public import CslibFrontier.Computability.Catalytic.Permutation.Triangular
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SortForward
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinSeparations
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
 public import CslibFrontier.Logics.Propositional.QBF
@@ -8547,6 +8548,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Catalecticant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReply
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateColors
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingInsertions
+public import CslibFrontier.Computability.WordRAM.FourRussians.ExpandResizable
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Protocol
 public import CslibFrontier.Foundations.Combinatorics.CubeRectangles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
