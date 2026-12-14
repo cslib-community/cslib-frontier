@@ -137,26 +137,15 @@ theorem modulusSwitch_scale_add_eq {Q q B_M B_e : ℕ} {M e : ℤ}
       linarith
   rw [hround]
 
-/-- Exact half-step boundary of `ZMod.modulusSwitch`: at `Q = 2 * p * B` (`1 < p`, `0 < B`),
+/-- Exact half-step boundary of `ZMod.modulusSwitch`: at `Q = 2 * p * B` (`0 < p`, `0 < B`),
 the canonical half-step residue `B` rounds to `1 : ZMod p`. -/
-theorem modulusSwitch_halfStep_eq_one {p B : ℕ} (hp : 1 < p) (hB : 0 < B) :
+theorem modulusSwitch_halfStep_eq_one {p B : ℕ} (hp : 0 < p) (hB : 0 < B) :
     ZMod.modulusSwitch p ((B : ℤ) : ZMod (2 * p * B)) = 1 := by
   let q := 2 * p * B
   have hq_pos : 0 < q := by positivity
-  have : NeZero q := ⟨hq_pos.ne'⟩
-  have hle : B ≤ q / 2 := by
-    change B ≤ (2 * p * B) / 2
-    rw [Nat.mul_assoc, Nat.mul_div_right _ (by decide)]
-    exact Nat.le_mul_of_pos_left B (by omega)
-  have hval : ((B : ℕ) : ZMod q).valMinAbs = B :=
-    (ZMod.valMinAbs_natCast_eq_self (n := q) (a := B)).mpr hle
-  have hdiv : round ((p : ℚ) / q * (((B : ℤ) : ZMod q).valMinAbs : ℤ)) = 1 := by
-    rw [show ((B : ℤ) : ZMod q) = ((B : ℕ) : ZMod q) from by simp, hval,
-      ZMod.round_scale_eq_div hq_pos]
-    have hnum : 2 * (p : ℤ) * B + q = 2 * q := by dsimp only [q]; push_cast; ring
-    rw [hnum, Int.ediv_self (by positivity)]
-  change ((round ((p : ℚ) / q * (((B : ℤ) : ZMod q).valMinAbs : ℤ)) : ℤ) : ZMod p) = 1
-  rw [hdiv]
+  rw [modulusSwitch_intCast hq_pos.ne', round_scale_eq_div hq_pos]
+  have hnum : 2 * (p : ℤ) * B + q = 2 * q := by dsimp only [q]; push_cast; ring
+  rw [hnum, Int.ediv_self (by positivity)]
   simp
 
 /-- Exact boundary sharpness of the strict inequality `2 * p * B + 2 * (p - 1) * (q % p) < q`:
@@ -165,7 +154,7 @@ at `q = 2 * p * B` (`q % p = 0`), a zero-plaintext noise sample of magnitude `B`
 theorem modulusSwitch_halfStep_ne_zero {p B : ℕ} (hp : 1 < p) (hB : 0 < B) :
     ZMod.modulusSwitch p ((B : ℤ) : ZMod (2 * p * B)) ≠ 0 := by
   have : NeZero p := ⟨by omega⟩
-  rw [modulusSwitch_halfStep_eq_one hp hB]
+  rw [modulusSwitch_halfStep_eq_one (by omega) hB]
   simp [ZMod.one_eq_zero_iff, hp.ne']
 
 end ZMod

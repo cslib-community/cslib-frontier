@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.Noise
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -237,8 +238,8 @@ private theorem signLUT2048_flat_of_lt {m : ZMod 8} (hm : m = 2 ∨ m = 6) {δ :
   have hcases : δ = -1 ∨ δ = 0 ∨ δ = 1 := by omega
   rcases hm with rfl | rfl <;> rcases hcases with rfl | rfl | rfl <;> decide
 
-/-- Concrete Section 2 witness for 2-step `pbs_iter_correct` alternating `6 → 2 → 6` modulo `8`
-via `-signLUT2048` with nonzero noise and depth-independent noise bound `|e₂| ≤ 220`. -/
+/-- Concrete witness for 2-step `pbs_iter_correct` alternating `6 → 2 → 6` modulo `8` via
+`-signLUT2048` with nonzero noise and depth-independent noise bound `|e₂| ≤ 220`. -/
 example
     (bkA₀ bkA₁ : Fin 2 → Fin 11 → Negacyclic (ZMod 2048) 4)
     (kskA : Fin 4 → Fin 11 → Fin 2 → ZMod 2048) (a_in : Fin 2 → ZMod 2048) :
@@ -313,7 +314,7 @@ example
     (by decide) 2
   exact ⟨e₂, hph₂, hbd₂ (by decide)⟩
 
-/-- Concrete Section 2 `< 1` regime witness on a randomized uniform-mod-4 input error law
+/-- Concrete `< 1` regime witness on a randomized uniform-mod-4 input error law
 (`P(e = 200) = 1 / 4`, `P(e = 0) = 3 / 4`). -/
 example
     (sInLaw : PMF (Fin 2 → Bool)) (sRLWELaw : PMF (Negacyclic (ZMod 2048) 4)) :
@@ -368,7 +369,7 @@ example
     bkErrLaw kskErrLaw (by decide) (by decide) signLUT2048 signLUT2048_negacyclic 6 (3 : ZMod 4)
     (by decide) hmargin htolLt (1 / 4) 0 0 hin hbk hksk).trans_lt (by norm_num)
 
-/-- Concrete Section 2 `= 1` boundary sharpness witnesses (`ZMod.modulusSwitch_halfStep_ne_zero`,
+/-- Concrete `= 1` boundary sharpness witnesses (`ZMod.modulusSwitch_halfStep_ne_zero`,
 `succProbability_pbsDecodeErrorGame_halfModulus_eq_one`). -/
 example
     (sInLaw : PMF (Fin 2 → Bool)) (sRLWELaw : PMF (Negacyclic (ZMod 2048) 4)) :
@@ -551,8 +552,7 @@ private theorem not_rlweCircularSecure_zeroNoise :
   repeat refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
   simp [lweEncrypt, dotProduct, binarySecret]
 
-/-- Concrete odd-modulus `n = 0` (`q κ = 2 * κ + 3`) security break with zero noise (`0` new
-exported declarations). -/
+/-- Concrete odd-modulus `n = 0` (`q κ = 2 * κ + 3`) security break with zero noise. -/
 example :
     ¬ ComputationallyIndistinguishable
       (lweCtEnsemble (fun _ => 0) (fun κ => 2 * κ + 3) (fun _ => PMF.pure Fin.elim0)

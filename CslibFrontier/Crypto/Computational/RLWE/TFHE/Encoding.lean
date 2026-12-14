@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 
@@ -244,9 +243,7 @@ structure TFHEEvalKey (d n q ℓ ℓ_ks : ℕ) where
 /-- Row-major coordinate index equivalence for TFHE LWE key-switching keys. -/
 @[expose] def kskIdxEquiv (d n ℓ_ks : ℕ) :
     Fin d × Fin ℓ_ks × Fin (n + 1) ≃ Fin (kskResidueCount d n ℓ_ks) :=
-  ((Equiv.refl (Fin d)).prodCongr
-    (((Equiv.refl (Fin ℓ_ks)).prodCongr (Equiv.refl (Fin (n + 1)))).trans
-      finProdFinEquiv)).trans finProdFinEquiv
+  ((Equiv.refl (Fin d)).prodCongr finProdFinEquiv).trans finProdFinEquiv
 
 /-- Flatten `Fin n → RGSWCiphertext d q ℓ` to `Fin (bkResidueCount d n ℓ) → ZMod q`. -/
 @[expose] def bkVectorEquiv (d n q ℓ : ℕ) :

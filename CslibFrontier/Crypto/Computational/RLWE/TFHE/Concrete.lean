@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Encoding
-public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Noise
 
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
@@ -41,9 +40,11 @@ evaluation keys (`CslibFrontier.Crypto.Computational.RLWE.TFHE`):
    `ControlTime.exists_withinControlProfile_prepare` and
    `ControlTime.exists_withinControlProfile_samplePrepare` (no constructed-reduction premises),
    ciphertext-only asymptotic recoveries via `DecisionModuleLWEWith` (including binary-secret LWE),
-   4-hop `(bk, ksk, ct)` finite-control transfers (`tfheLweWithKey_controlWithin`,
-   `tfheRlweWithKey_controlWithin`), and asymptotic recoveries both from concrete finite-control
-   bounds and from `LweCircularSecure` / `RlweCircularSecure` paired with `DecisionModuleLWEWith`.
+   4-hop `(bk, ksk, ct)` finite-control transfers
+   (`tfheLweWithKey_controlWithin_of_circularControlWithin`,
+   `tfheRlweWithKey_controlWithin_of_circularControlWithin`), and asymptotic recoveries both from
+   concrete finite-control bounds and from `LweCircularSecure` / `RlweCircularSecure` paired with
+   `DecisionModuleLWEWith`.
 4. **Concrete PPT security breaks**: constructs `q`-independent polynomial-time distinguishers
    achieving exact `advantage = 1` at zero dimension (`n = 0`, `2 ≤ q`, zero noise) and exact
    `advantage = 1 / 2` at `n = 1, q = 2` with uniform binary secret and zero noise.
@@ -94,14 +95,14 @@ theorem/page locators are claimed.
   equality and fixed-two-message bound.
 * `Cslib.Crypto.RLWE.TFHE.lweCt_controlWithin_of_moduleLWE`,
   `Cslib.Crypto.RLWE.TFHE.lweCt_indistinguishable_of_moduleLWEWith`,
-  `Cslib.Crypto.RLWE.TFHE.rlweTestPoly_controlWithin_of_moduleLWE`,
-  `Cslib.Crypto.RLWE.TFHE.rlweTestPoly_indistinguishable_of_moduleLWEWith`: ciphertext-only
-  finite-control transfers and `DecisionModuleLWEWith` recoveries.
-* `Cslib.Crypto.RLWE.TFHE.tfheLweWithKey_controlWithin`,
-  `Cslib.Crypto.RLWE.TFHE.tfheRlweWithKey_controlWithin`,
-  `Cslib.Crypto.RLWE.TFHE.tfheLweWithKey_indistinguishable_of_controlWithin`,
-  `Cslib.Crypto.RLWE.TFHE.tfheRlweWithKey_indistinguishable_of_controlWithin`: 4-hop concrete
-  finite-control transfers and recoveries with `(bk, ksk)`.
+  `Cslib.Crypto.RLWE.TFHE.rlweTestPoly_controlWithin_of_moduleLWE`: ciphertext-only finite-control
+  transfers and scalar LWE `DecisionModuleLWEWith` recovery (RLWE asymptotic recovery delegates
+  directly to `RLWE.shiftCtLaw_indistinguishable_of_moduleLWEWith`).
+* `Cslib.Crypto.RLWE.TFHE.tfheLweWithKey_controlWithin_of_circularControlWithin`,
+  `Cslib.Crypto.RLWE.TFHE.tfheRlweWithKey_controlWithin_of_circularControlWithin`,
+  `Cslib.Crypto.RLWE.TFHE.tfheLweWithKey_indistinguishable_of_circularControlWithin`,
+  `Cslib.Crypto.RLWE.TFHE.tfheRlweWithKey_indistinguishable_of_circularControlWithin`: 4-hop
+  concrete finite-control circular-security transfers and recoveries with `(bk, ksk)`.
 * `Cslib.Crypto.RLWE.TFHE.tfheLweWithKey_indistinguishable_of_lweCircularSecure`,
   `Cslib.Crypto.RLWE.TFHE.tfheRlweWithKey_indistinguishable_of_rlweCircularSecure`: asymptotic
   joint confidentiality steps under `LweCircularSecure` / `RlweCircularSecure` and
@@ -134,7 +135,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Probability
 open Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### Section 3: Concrete `(t, ε)` Reductions, Circular Security, and Recovery -/
+/-! ### Concrete `(t, ε)` Reductions, Circular Security, and Recovery -/
 
 private def shiftLWECtEquiv (n q : ℕ) (m : ZMod q) : LWECiphertext n q ≃ LWECiphertext n q where
   toFun := shiftLWECt m
@@ -368,9 +369,11 @@ self-encryption) and `BGV.CircularSecure` / `BFV.CircularSecure` (quadratic/auto
 RLWE self-loops), TFHE key generation creates a 2-cycle mutually encrypting binary `s_in` as RGSW
 ciphertexts under RLWE `S` and `S.coeffs` as scalar LWE ciphertexts under `binarySecret q s_in`.
 Because the scalar binary-secret `ModuleLWE` sample remains real in the hybrid ensemble, neither
-`LweCircularSecure` nor binary-secret `DecisionModuleLWEWith` implies the other; plausibility rests
-on standard LWE/RLWE circular security for nondegenerate growing parameters and nonzero errors, and
-zero-noise degenerate parameters violate it directly. -/
+`LweCircularSecure` nor binary-secret `DecisionModuleLWEWith` implies the other. The assumption
+is parameterized over arbitrary secret laws (`sInLaw`, `sRLWELaw`) and arbitrary joint, possibly
+correlated error laws (`bkErrLaw`, `kskErrLaw`, `ctErrLaw`); plausibility rests on standard
+LWE/RLWE circular security for nondegenerate growing parameters and nonzero errors, and zero-noise
+degenerate parameters violate it directly. -/
 @[expose] def LweCircularSecure (d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool))
     (sRLWELaw : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (d κ)))
@@ -394,9 +397,10 @@ This assumption is novel to this library. It captures the RLWE-paired 2-cycle ci
 assumption analogous to `LweCircularSecure` (distinct from `Encryption.CircularSecure` and
 `BGV.CircularSecure` / `InspiRING.AutomorphCircularSecure`). Because the rank-`1` `ModuleLWE` sample
 remains real in the hybrid ensemble, neither `RlweCircularSecure` nor rank-`1`
-`DecisionModuleLWEWith` implies the other; plausibility rests on standard LWE/RLWE circular
-security for nondegenerate growing parameters and nonzero errors, and zero-noise degenerate
-parameters violate it directly. -/
+`DecisionModuleLWEWith` implies the other. It is parameterized over arbitrary secret laws (`sInLaw`,
+`sRLWELaw`) and arbitrary joint, possibly correlated error laws (`bkErrLaw`, `kskErrLaw`,
+`rlweErrLaw`); plausibility rests on standard LWE/RLWE circular security for nondegenerate growing
+parameters and nonzero errors, and zero-noise degenerate parameters violate it directly. -/
 @[expose] def RlweCircularSecure (d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool))
     (sRLWELaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
@@ -557,7 +561,7 @@ private lemma exists_withinModuleLWEControl_evalShift (m d n q : ℕ → ℕ) [�
     ⟨kGlue, sGlue, c, dGlue, hc, hd, hlift⟩
   exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B _ hW⟩
 
-private theorem distinguishingGame_map {α : Type} (μ : PMF α) (f : α → List Bool)
+private theorem tfhe_distinguishingGame_map {α : Type} (μ : PMF α) (f : α → List Bool)
     (w : List Bool → ProbComp Bool) :
     distinguishingGame (μ.map f) w = Game.withSetup μ fun a => w (f a) := by
   unfold distinguishingGame Game.withSetup
@@ -622,48 +626,6 @@ private theorem moduleLWE_uniformEnsemble_map_shiftWord_rlwe {d q : ℕ → ℕ}
   rw [PMF.map_comp]
   exact congrArg (PMF.map · _) (funext fun p => shiftWord_encodeSample (testPoly (f κ)) p)
 
-private theorem indistinguishable_of_shiftWord {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    {sLaw : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ))}
-    {eLaw : (κ : ℕ) → PMF (Fin (m κ) → Fin (n κ) → ZMod (q κ))}
-    {realE₀ realE₁ : ℕ → PMF (List Bool)} {c₀ c₁ : ℕ → List ℕ}
-    (hq : ComputableInPolyTime q encUnary encNat)
-    (hc₀ : ComputableInPolyTime c₀ encUnary (encList encNat))
-    (hc₁ : ComputableInPolyTime c₁ encUnary (encList encNat))
-    (heq₀ : ∀ κ, realE₀ κ =
-      (ModuleLWE.realEnsemble m d n q sLaw eLaw κ).map (shiftWord (q κ) (c₀ κ)))
-    (heq₁ : ∀ κ, realE₁ κ =
-      (ModuleLWE.realEnsemble m d n q sLaw eLaw κ).map (shiftWord (q κ) (c₁ κ)))
-    (hunif₀ : ∀ κ, (ModuleLWE.uniformEnsemble m d n q κ).map (shiftWord (q κ) (c₀ κ)) =
-      ModuleLWE.uniformEnsemble m d n q κ)
-    (hunif₁ : ∀ κ, (ModuleLWE.uniformEnsemble m d n q κ).map (shiftWord (q κ) (c₁ κ)) =
-      ModuleLWE.uniformEnsemble m d n q κ)
-    (hLWE : DecisionModuleLWEWith m d n q sLaw eLaw) :
-    ComputationallyIndistinguishable realE₀ realE₁ := by
-  rw [decisionModuleLWEWith_iff_encoded] at hLWE
-  intro W hW
-  have hadv (realE : ℕ → PMF (List Bool)) (c : ℕ → List ℕ)
-      (hc : ComputableInPolyTime c encUnary (encList encNat))
-      (heq : ∀ κ, realE κ =
-        (ModuleLWE.realEnsemble m d n q sLaw eLaw κ).map (shiftWord (q κ) (c κ)))
-      (hunif : ∀ κ, (ModuleLWE.uniformEnsemble m d n q κ).map (shiftWord (q κ) (c κ)) =
-        ModuleLWE.uniformEnsemble m d n q κ) :
-      Negligible fun κ =>
-        Game.advantage (distinguishingGame (realE κ) (W κ))
-          (distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (W κ)) := by
-    refine negligible_of_le (hLWE (shiftWordDistinguisher q c W)
-      (isPPT_shiftWordDistinguisher hq hc hW)) fun κ => ?_
-    rw [heq κ, distinguishingGame_map, ← hunif κ, distinguishingGame_map]
-    exact le_rfl
-  refine negligible_of_le ((hadv realE₀ c₀ hc₀ heq₀ hunif₀).add
-    (hadv realE₁ c₁ hc₁ heq₁ hunif₁)) fun κ => ?_
-  have htri := Game.advantage_triangle
-    (distinguishingGame (realE₀ κ) (W κ))
-    (distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (W κ))
-    (distinguishingGame (realE₁ κ) (W κ))
-  rw [Game.advantage_comm (distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (W κ))]
-    at htri
-  exact htri
-
 private theorem controlWithin_of_shiftWord {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     {sLaw : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ))}
     {eLaw : (κ : ℕ) → PMF (Fin (m κ) → Fin (n κ) → ZMod (q κ))}
@@ -709,7 +671,7 @@ private theorem controlWithin_of_shiftWord {m d n q : ℕ → ℕ} [∀ κ, NeZe
       Game.advantage (distinguishingGame (realE κ) (W κ))
           (distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (W κ)) ≤
         εLWE κ (ControlTime.prepareControlProfile k s cc dd B) := by
-    rw [heq κ, distinguishingGame_map, ← hunif κ, distinguishingGame_map]
+    rw [heq κ, tfhe_distinguishingGame_map, ← hunif κ, tfhe_distinguishingGame_map]
     change Game.advantage
       (distinguishingGame (ModuleLWE.realEnsemble m d n q sLaw eLaw κ)
         (shiftWordDistinguisher q c W κ))
@@ -763,12 +725,29 @@ theorem lweCt_indistinguishable_of_moduleLWEWith {n q : ℕ → ℕ} [∀ κ, Ne
     (hLWE : DecisionModuleLWEWith (fun _ => 1) n (fun _ => 1) q
       (fun κ => lweSecretLaw (sLaw κ)) (fun κ => lweErrorLaw (eLaw κ))) :
     ComputationallyIndistinguishable
-      (lweCtEnsemble n q sLaw eLaw m₀) (lweCtEnsemble n q sLaw eLaw m₁) :=
-  indistinguishable_of_shiftWord hq hm₀ hm₁
-    (fun κ => lweCtEnsemble_eq_map_shiftWord sLaw eLaw m₀ κ)
-    (fun κ => lweCtEnsemble_eq_map_shiftWord sLaw eLaw m₁ κ)
-    (fun κ => moduleLWE_uniformEnsemble_map_shiftWord_lwe m₀ κ)
-    (fun κ => moduleLWE_uniformEnsemble_map_shiftWord_lwe m₁ κ) hLWE
+      (lweCtEnsemble n q sLaw eLaw m₀) (lweCtEnsemble n q sLaw eLaw m₁) := by
+  rw [decisionModuleLWEWith_iff_encoded] at hLWE
+  intro W hW
+  have hadv (m : (κ : ℕ) → ZMod (q κ))
+      (hm : ComputableInPolyTime (fun κ => [(m κ).val]) encUnary (encList encNat)) :
+      Negligible fun κ =>
+        Game.advantage (distinguishingGame (lweCtEnsemble n q sLaw eLaw m κ) (W κ))
+          (distinguishingGame
+            (ModuleLWE.uniformEnsemble (fun _ => 1) n (fun _ => 1) q κ) (W κ)) := by
+    refine negligible_of_le (hLWE (shiftWordDistinguisher q (fun κ => [(m κ).val]) W)
+      (isPPT_shiftWordDistinguisher hq hm hW)) fun κ => ?_
+    rw [lweCtEnsemble_eq_map_shiftWord, tfhe_distinguishingGame_map,
+      ← moduleLWE_uniformEnsemble_map_shiftWord_lwe m κ, tfhe_distinguishingGame_map]
+    exact le_rfl
+  refine negligible_of_le ((hadv m₀ hm₀).add (hadv m₁ hm₁)) fun κ => ?_
+  have htri := Game.advantage_triangle
+    (distinguishingGame (lweCtEnsemble n q sLaw eLaw m₀ κ) (W κ))
+    (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) n (fun _ => 1) q κ) (W κ))
+    (distinguishingGame (lweCtEnsemble n q sLaw eLaw m₁ κ) (W κ))
+  rw [Game.advantage_comm
+    (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) n (fun _ => 1) q κ) (W κ))]
+    at htri
+  exact htri
 
 /-- Self-contained finite-control `(t, ε)` transfer from rank-`1`, degree-`d`
 `WithinModuleLWEControl` to single-ciphertext, fixed-two-message symmetric indistinguishability for
@@ -796,25 +775,6 @@ theorem rlweTestPoly_controlWithin_of_moduleLWE {d q : ℕ → ℕ} [∀ κ, NeZ
           εLWE κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
           εLWE κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B) :=
   controlWithin_of_shiftWord hq hf₀ hf₁
-    (fun κ => rlweTestPolyEnsemble_eq_map_shiftWord sLaw eLaw f₀ κ)
-    (fun κ => rlweTestPolyEnsemble_eq_map_shiftWord sLaw eLaw f₁ κ)
-    (fun κ => moduleLWE_uniformEnsemble_map_shiftWord_rlwe f₀ κ)
-    (fun κ => moduleLWE_uniformEnsemble_map_shiftWord_rlwe f₁ κ) hLWE
-
-/-- Direct asymptotic recovery from rank-`1` `DecisionModuleLWEWith` to single-ciphertext,
-fixed-two-message symmetric indistinguishability of fresh RLWE test-polynomial accumulators. -/
-theorem rlweTestPoly_indistinguishable_of_moduleLWEWith {d q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    {sLaw eLaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))}
-    {f₀ f₁ : (κ : ℕ) → ZMod (2 * d κ) → ZMod (q κ)}
-    (hq : ComputableInPolyTime q encUnary encNat)
-    (hf₀ : ComputableInPolyTime (fun κ => coeffResidues (testPoly (f₀ κ))) encUnary
-      (encList encNat))
-    (hf₁ : ComputableInPolyTime (fun κ => coeffResidues (testPoly (f₁ κ))) encUnary
-      (encList encNat))
-    (hLWE : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) d q sLaw eLaw) :
-    ComputationallyIndistinguishable
-      (rlweTestPolyEnsemble d q sLaw eLaw f₀) (rlweTestPolyEnsemble d q sLaw eLaw f₁) :=
-  indistinguishable_of_shiftWord hq hf₀ hf₁
     (fun κ => rlweTestPolyEnsemble_eq_map_shiftWord sLaw eLaw f₀ κ)
     (fun κ => rlweTestPolyEnsemble_eq_map_shiftWord sLaw eLaw f₁ κ)
     (fun κ => moduleLWE_uniformEnsemble_map_shiftWord_rlwe f₀ κ)
@@ -884,7 +844,7 @@ private theorem fourHop_evalKey_advantage_le
       Game.advantage
         (distinguishingGame keyRealBase fun x => w (shiftSecondWord q mCoeffs x))
         (distinguishingGame keyHybridBase fun x => w (shiftSecondWord q mCoeffs x)) := by
-    rw [hReal, distinguishingGame_map, distinguishingGame_map]; rfl
+    rw [hReal, tfhe_distinguishingGame_map, tfhe_distinguishingGame_map]; rfl
   have hhyb_eq : hybridView = exactEkW.bind fun ekW =>
       mReal.map fun ctW => encProd encBits encBits (ekW, shiftWord q mCoeffs ctW) := by
     simp only [hybridView, hHybrid, exactEkW, PMF.map_bind, PMF.bind_map, PMF.map_comp]
@@ -1020,11 +980,13 @@ private theorem negligible_two_mul_evalKeyResidueCount_inv_two_pow {d n ℓ ℓ_
   simpa only [Nat.cast_mul, Nat.cast_ofNat, one_div, inv_pow] using
     hpoly.negligible_mul_inv_two_pow
 
-/-- 4-hop concrete finite-control transfer for joint TFHE evaluation key `(bk, ksk)` paired with a
-scalar LWE ciphertext encrypting `m κ`: combines key-decoupling (`hKey` over
-`WithinDistinguisherControl`), binary-secret rank-`n` degree-`1` `ModuleLWE` (`hLWE` over
+/-- 4-hop concrete finite-control circular-security transfer for TFHE evaluation key `(bk, ksk)`
+paired with a scalar LWE ciphertext encrypting `m κ`: combines the finite-control circular-security
+hypothesis (`hKey`, the finite-control form of the novel 2-cycle `LweCircularSecure` assumption
+over `WithinDistinguisherControl`), binary-secret rank-`n` degree-`1` `ModuleLWE` (`hLWE` over
 `WithinModuleLWEControl`), and `sampleModNat` key simulation precision `prec`. -/
-theorem tfheLweWithKey_controlWithin {d q ℓ ℓ_ks n b_g b_ks prec : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+theorem tfheLweWithKey_controlWithin_of_circularControlWithin
+    {d q ℓ ℓ_ks n b_g b_ks prec : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     {sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool)}
     {sRLWELaw : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (d κ))}
     {bkErrLaw : (κ : ℕ) →
@@ -1093,11 +1055,14 @@ theorem tfheLweWithKey_controlWithin {d q ℓ ℓ_ks n b_g b_ks prec : ℕ → �
     (hKey κ _ (secondShiftWordDistinguisher q (fun κ => [(m κ).val]) W) (hwrapKey κ B W hW))
     hLWE') le_rfl)
 
-/-- 4-hop concrete finite-control transfer for joint TFHE evaluation key `(bk, ksk)` paired with a
-fresh RLWE test-polynomial accumulator `testPoly (f κ)`: combines key-decoupling (`hKey` over
-`WithinDistinguisherControl`), rank-`1` degree-`d` `ModuleLWE` (`hLWE` over
-`WithinModuleLWEControl`), and `sampleModNat` key simulation precision `prec`. -/
-theorem tfheRlweWithKey_controlWithin {d q ℓ ℓ_ks n b_g b_ks prec : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+/-- 4-hop concrete finite-control circular-security transfer for TFHE evaluation key `(bk, ksk)`
+paired with a fresh RLWE test-polynomial accumulator `testPoly (f κ)`: combines the finite-control
+circular-security hypothesis (`hKey`, the finite-control form of the novel 2-cycle
+`RlweCircularSecure` assumption over `WithinDistinguisherControl`), rank-`1` degree-`d`
+`ModuleLWE` (`hLWE` over `WithinModuleLWEControl`), and `sampleModNat` key simulation precision
+`prec`. -/
+theorem tfheRlweWithKey_controlWithin_of_circularControlWithin
+    {d q ℓ ℓ_ks n b_g b_ks prec : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     {sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool)}
     {sRLWELaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))}
     {bkErrLaw : (κ : ℕ) →
@@ -1166,10 +1131,11 @@ theorem tfheRlweWithKey_controlWithin {d q ℓ ℓ_ks n b_g b_ks prec : ℕ → 
     hLWE') le_rfl)
 
 /-- Asymptotic recovery for joint TFHE evaluation key paired with scalar LWE encryption from
-negligible key-decoupling and binary-secret `WithinModuleLWEControl` bounds (using internal
+negligible finite-control circular-security (`hKey`, the finite-control form of the novel 2-cycle
+`LweCircularSecure` assumption) and binary-secret `WithinModuleLWEControl` bounds (using internal
 `prec := id`). -/
-theorem tfheLweWithKey_indistinguishable_of_controlWithin {d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)]
+theorem tfheLweWithKey_indistinguishable_of_circularControlWithin
+    {d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     {sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool)}
     {sRLWELaw : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (d κ))}
     {bkErrLaw : (κ : ℕ) →
@@ -1204,8 +1170,8 @@ theorem tfheLweWithKey_indistinguishable_of_controlWithin {d q ℓ ℓ_ks n b_g 
       (tfheLweWithKeyEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m)
       (tfheLweUniformViewEnsemble d q ℓ ℓ_ks n) := by
   obtain ⟨kKey, sKey, cKey, dKey, kLWE, sLWE, cLWE, dLWE, _, _, _, _, hconc⟩ :=
-    tfheLweWithKey_controlWithin hq (ComputableInPolyTime.id' (encIn := encUnary)) hd hn hℓ hℓks
-      hm hKey hLWE
+    tfheLweWithKey_controlWithin_of_circularControlWithin hq
+      (ComputableInPolyTime.id' (encIn := encUnary)) hd hn hℓ hℓks hm hKey hLWE
   refine indistinguishable_of_controlWithin hconc fun B hB =>
     ((hnegKey _ ?_).add (hnegLWE _ ?_)).add ?_
   · exact ControlTime.polynomiallyBounded_prepareSteps hB
@@ -1213,10 +1179,11 @@ theorem tfheLweWithKey_indistinguishable_of_controlWithin {d q ℓ ℓ_ks n b_g 
   · exact negligible_two_mul_evalKeyResidueCount_inv_two_pow hd hn hℓ hℓks
 
 /-- Asymptotic recovery for joint TFHE evaluation key paired with fresh RLWE test-polynomial
-accumulators from negligible key-decoupling and rank-`1` `WithinModuleLWEControl` bounds (using
-internal `prec := id`). -/
-theorem tfheRlweWithKey_indistinguishable_of_controlWithin {d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)]
+accumulators from negligible finite-control circular-security (`hKey`, the finite-control form of
+the novel 2-cycle `RlweCircularSecure` assumption) and rank-`1` `WithinModuleLWEControl` bounds
+(using internal `prec := id`). -/
+theorem tfheRlweWithKey_indistinguishable_of_circularControlWithin
+    {d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     {sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool)}
     {sRLWELaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))}
     {bkErrLaw : (κ : ℕ) →
@@ -1252,8 +1219,8 @@ theorem tfheRlweWithKey_indistinguishable_of_controlWithin {d q ℓ ℓ_ks n b_g
         rlweErrLaw f)
       (tfheRlweUniformViewEnsemble d q ℓ ℓ_ks n) := by
   obtain ⟨kKey, sKey, cKey, dKey, kLWE, sLWE, cLWE, dLWE, _, _, _, _, hconc⟩ :=
-    tfheRlweWithKey_controlWithin hq (ComputableInPolyTime.id' (encIn := encUnary)) hd hn hℓ hℓks
-      hf hKey hLWE
+    tfheRlweWithKey_controlWithin_of_circularControlWithin hq
+      (ComputableInPolyTime.id' (encIn := encUnary)) hd hn hℓ hℓks hf hKey hLWE
   refine indistinguishable_of_controlWithin hconc fun B hB =>
     ((hnegKey _ ?_).add (hnegLWE _ ?_)).add ?_
   · exact ControlTime.polynomiallyBounded_prepareSteps hB
@@ -1365,7 +1332,7 @@ theorem tfheRlweWithKey_indistinguishable_of_rlweCircularSecure {d q ℓ ℓ_ks 
       rlweErrLaw f κ)
     rfl rfl (moduleLWE_uniformEnsemble_map_shiftWord_rlwe f κ) (W κ)
 
-/-! ### Section 4: Concrete PPT Security Break Witnesses -/
+/-! ### Concrete PPT Security Break Witnesses -/
 
 /-- `q`-independent word-level PPT distinguisher for zero-dimension LWE (`n = 0`, `q ≥ 2`): checks
 whether `body = 0` (separating `0` from `q / 2` for every `2 ≤ q κ` under zero noise). -/
