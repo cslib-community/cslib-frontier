@@ -32,10 +32,6 @@ namespace Cslib.Crypto.Protocols.MPC.ABY
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 
-private theorem nonlinearCost_xor :
-    Boolean.nonlinearCost (fullInterpretation (k := 2)) (.fn fun v => xor (v 0) (v 1)) = 0 :=
-  (Boolean.nonlinearCost_eq_zero_iff _ _).mpr (BitString.isAffine_of_fin2_xor rfl)
-
 private def y2aDecodeProg (k : ℕ) :
     (m : ℕ) → m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m :=
   Nat.rec (motive := fun m => m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m)
@@ -95,7 +91,7 @@ private theorem nonlinearCost_y2aDecodeProg (k : ℕ) :
   | 0, _ => rfl
   | m + 1, hm => by
     rw [y2aDecodeProg_succ, Program.cost_gate,
-      nonlinearCost_y2aDecodeProg k m (Nat.le_of_succ_le hm), nonlinearCost_xor]
+      nonlinearCost_y2aDecodeProg k m (Nat.le_of_succ_le hm), nonlinearCost_fullBinaryXor]
 
 /-- Functional correctness of `y2aAdderCircuit k`: on `P₀`'s `(p₀, r)` and `P₁`'s colour bits `c₁`,
 it outputs `BitString.rippleAdd (p₀ + c₁) r`. -/
@@ -145,10 +141,16 @@ private example :
           ![false, true, true, true]) =
       (BitString.equivZModPow2 4).symm (2 : ZMod 16) :=
   ⟨size_rippleAddCircuit 0, nonlinearCost_rippleAddCircuit 0, size_y2aAdderCircuit 0,
-    nonlinearCost_y2aAdderCircuit 0, by rw [eval_rippleAddCircuit]; decide,
+    nonlinearCost_y2aAdderCircuit 0, by
+      rw [eval_rippleAddCircuit]
+      decide,
     size_rippleAddCircuit 4, nonlinearCost_rippleAddCircuit 4,
-    by rw [eval_rippleAddCircuit, rippleAdd_equivZModPow2_symm]; decide,
+    by
+      rw [eval_rippleAddCircuit, rippleAdd_equivZModPow2_symm]
+      decide,
     size_y2aAdderCircuit 4, nonlinearCost_y2aAdderCircuit 4,
-    by rw [eval_y2aAdderCircuit]; decide⟩
+    by
+      rw [eval_y2aAdderCircuit]
+      decide⟩
 
 end Cslib.Crypto.Protocols.MPC.ABY

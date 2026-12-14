@@ -15,7 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# ABY 2-party sharing types and ripple-carry adder
+# ABY two-party sharing types
 
 Foundational definitions for the ABY mixed-protocol two-party computation framework of Demmler,
 Schneider, and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8):

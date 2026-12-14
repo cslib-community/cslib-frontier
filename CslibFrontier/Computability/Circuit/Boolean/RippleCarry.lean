@@ -34,7 +34,8 @@ private theorem nonlinearCost_con_false :
     Boolean.nonlinearCost (fullInterpretation (k := 2)) (.con false) = 0 :=
   (Boolean.nonlinearCost_eq_zero_iff _ _).mpr (BitString.isAffine_const rfl)
 
-private theorem nonlinearCost_xor :
+/-- A binary XOR gate in the full Boolean signature has zero nonlinear cost. -/
+theorem nonlinearCost_fullBinaryXor :
     Boolean.nonlinearCost (fullInterpretation (k := 2)) (.fn fun v => xor (v 0) (v 1)) = 0 :=
   (Boolean.nonlinearCost_eq_zero_iff _ _).mpr (BitString.isAffine_of_fin2_xor rfl)
 
@@ -80,7 +81,7 @@ private theorem fullAdderStageProg_lines_ne_sum (g : Fin 5)
 
 private theorem nonlinearCost_fullAdderStageProg :
     fullAdderStageProg.cost (Boolean.nonlinearCost (fullInterpretation (k := 2))) = 1 := by
-  simp only [fullAdderStageProg, Program.cost_gate, Program.cost_empty, nonlinearCost_xor,
+  simp only [fullAdderStageProg, Program.cost_gate, Program.cost_empty, nonlinearCost_fullBinaryXor,
     nonlinearCost_and]
 
 private def rippleStagesProg (k : ℕ) :
