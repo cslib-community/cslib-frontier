@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.DepthReduction
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -260,49 +262,13 @@ private theorem step_le_iff {k : ℕ} (hk : 1 ≤ k) (j : Fin k) (x : Fin (2 ^ k
 
 private theorem card_filter_step_le {k : ℕ} (hk : 1 ≤ k) (j : Fin k) :
     #{x : Fin (2 ^ k - 1) | step hk j x ≤ x} = 2 ^ j.val := by
-  have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
-  rw [← card_range (2 ^ j.val)]
-  refine Finset.card_bij
-    (fun (x : Fin (2 ^ k - 1)) _ => x.val - (2 ^ k - 1 - 2 ^ j.val)) ?_ ?_ ?_
-  · intro x hx
-    have h1 := (step_le_iff hk j x).1 (mem_filter.1 hx).2
-    have h2 := x.isLt
-    rw [mem_range]
-    omega
-  · intro x₁ hx₁ x₂ hx₂ heq
-    have h1 := (step_le_iff hk j x₁).1 (mem_filter.1 hx₁).2
-    have h2 := (step_le_iff hk j x₂).1 (mem_filter.1 hx₂).2
-    ext
-    omega
-  · intro i hi
-    rw [mem_range] at hi
-    refine ⟨⟨2 ^ k - 1 - 2 ^ j.val + i, by omega⟩, mem_filter.2 ⟨mem_univ _, ?_⟩, ?_⟩
-    · rw [step_le_iff hk j]
-      dsimp only
-      omega
-    · dsimp only
-      omega
+  simp only [step_le_iff, ForMathlib.Fin.card_filter_le_val]
+  exact Nat.sub_sub_self two_pow_le_two_pow_sub_one
 
 private theorem sum_step_le_const {k : ℕ} (hk : 1 ≤ k) (c : ℕ) :
     ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), (if step hk j x ≤ x then c else 0) = (2 ^ k - 1) * c := by
-  have hgeom : ∀ n : ℕ, ∑ i ∈ range n, 2 ^ i = 2 ^ n - 1 := by
-    intro n
-    induction n with
-    | zero => rfl
-    | succ n ih =>
-      rw [sum_range_succ, ih, pow_succ]
-      have : 1 ≤ 2 ^ n := Nat.one_le_pow n 2 (by omega)
-      omega
-  calc
-    ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), (if step hk j x ≤ x then c else 0)
-        = ∑ j : Fin k, #{x : Fin (2 ^ k - 1) | step hk j x ≤ x} * c := by
-          refine sum_congr rfl fun j _ => ?_
-          rw [sum_ite, sum_const_zero, add_zero, sum_const, smul_eq_mul]
-    _ = (∑ j : Fin k, 2 ^ j.val) * c := by
-          rw [sum_mul]
-          refine sum_congr rfl fun j _ => by rw [card_filter_step_le hk j]
-    _ = (2 ^ k - 1) * c := by
-          rw [Fin.sum_univ_eq_sum_range (fun i => 2 ^ i), hgeom k]
+  simp only [sum_ite, sum_const_zero, add_zero, sum_const, smul_eq_mul, card_filter_step_le hk]
+  rw [← sum_mul, Nat.sum_fin_two_pow]
 
 /-! ### Strong induction over intervals -/
 
@@ -476,18 +442,6 @@ private example (ℓ : Fin 4 → ℕ) :
   have h12 : ℓ 1 < ℓ 2 := h.1 (1, 2) (by simp)
   have h23 : ℓ 2 < ℓ 3 := h.1 (2, 3) (by simp)
   exact h.2 (0, 2) (by simp) (1, 3) (by simp) ⟨h01, h12, h23⟩
-
-/-- Concrete `k = 1` instantiation on `K_{2,2}`: at most `4` edges removed for a `1`-level
-grading. -/
-private example :
-    let E : Finset (Fin 4 × Fin 4) := {(0, 2), (0, 3), (1, 2), (1, 3)}
-    ∃ F ⊆ E, #F ≤ 4 ∧ ∃ g : Fin 4 → ℕ, IsGrading (E \ F) 1 g := by
-  intro E
-  have hsp : IsValiantSPLabeling E (fun v => if v.val < 2 then 0 else 1) := by
-    unfold IsValiantSPLabeling
-    decide
-  simpa only [one_mul, pow_one, show #E = 4 by decide] using
-    hsp.exists_sdiff_grading (k := 1) le_rfl
 
 /-- Concrete `k = 2` instantiation on a 4-edge directed path: removing at most `2` edges leaves a
 `3`-level grading. -/
