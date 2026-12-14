@@ -313,7 +313,7 @@ private theorem encList_map_getElem?_slice {β : Type} (enc : β ↪ List Bool) 
     cases t using Fin.cases with
     | zero =>
       simp only [Fin.val_zero, Finset.range_zero, Finset.sum_empty, zero_add,
-        List.getElem_cons_zero, List.map_cons, encList_cons]
+        List.getElem_cons_zero, List.map_cons, encList_cons] at hr ⊢
       rw [List.getElem?_append_left hr, List.getElem?_eq_getElem hr]
     | succ t =>
       have hstart : (∑ j ∈ Finset.range t.succ.val,
@@ -322,8 +322,10 @@ private theorem encList_map_getElem?_slice {β : Type} (enc : β ↪ List Bool) 
             ∑ j ∈ Finset.range t.val, (delimit (enc (f (rest.getD j 0)))).length := by
         simp only [Fin.val_succ, Finset.sum_range_succ', List.getD_cons_zero,
           List.getD_cons_succ]
+        rw [Nat.add_comm]
       rw [hstart, Nat.add_assoc, List.map_cons, encList_cons,
         List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+      simp only [Fin.val_succ, List.getElem_cons_succ] at hr ⊢
       exact ih t hr
 
 private theorem encIntList_getElem?_slice (entries : List ℤ) (t : Fin entries.length)
@@ -967,7 +969,7 @@ private theorem pLeB_eq_size_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : Ma
             (Nat.pow_le_pow_right (by omega) (by omega))),
           Nat.testBit_eq_false_of_lt ((Nat.lt_size_self _).trans_le
             (Nat.pow_le_pow_right (by omega) (by omega)))]
-    · simpa [← Nat.add_assoc, hxb.2.2.2 j (by omega), h]
+    · simp [← Nat.add_assoc, hxb.2.2.2 j (by omega), h]
   have hltb : (∃ d < B.size, pLtBAt B x (2 * k + start1 a.entries t.val)
       (2 * k + end1 a.entries t.val) d = true) ↔ a.entries[t.val].natAbs < B := by
     rw [Nat.lt_iff_exists_testBit]

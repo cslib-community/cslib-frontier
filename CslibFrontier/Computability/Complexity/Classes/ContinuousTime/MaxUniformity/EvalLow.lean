@@ -827,7 +827,7 @@ private theorem evalL_3_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
         rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
           ite_eq_left (by decide)]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 private theorem evalL_3_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 3 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 3).2.op N 2 b c d)
@@ -875,7 +875,7 @@ private theorem evalL_3_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
         dsimp only [layer3, opOr]
         rw [ite_eq_right (by decide), ite_eq_left (by decide)]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 /-- Layer `3` semantic gate evaluation. -/
 theorem evalL_3 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
@@ -926,7 +926,7 @@ private theorem evalL_4_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       (by
         dsimp only [layer4]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 private theorem evalL_4_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 4 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 4).2.op N 1 b c d)
@@ -964,7 +964,7 @@ private theorem evalL_4_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
         dsimp only [layer4, opAnd, opOr, opNot]
         rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 /-- Layer `4` semantic gate evaluation. -/
 theorem evalL_4 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
@@ -1065,7 +1065,7 @@ private theorem evalL_6_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       (by
         dsimp only [layer6]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 private theorem evalL_6_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 6 N x 3 b c d = Unbounded.extInterpretation majority ((getLayer q 6).2.op N 3 b c d)
@@ -1107,7 +1107,7 @@ private theorem evalL_6_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
         dsimp only [layer6, opNot]
         rw [ite_eq_right (by decide), ite_eq_left (by decide)]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 private theorem evalL_6_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 6 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 6).2.op N 2 b c d)
@@ -1128,7 +1128,7 @@ private theorem evalL_6_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
         dsimp only [layer6, opNot]
         rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 /-- Layer `6` semantic gate evaluation. -/
 theorem evalL_6 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
@@ -1173,7 +1173,7 @@ private theorem evalL_7_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       (by
         dsimp only [layer7]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 private theorem evalL_7_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 7 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 7).2.op N 1 b c d)
@@ -1235,7 +1235,7 @@ private theorem evalL_7_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
         dsimp only [layer7, opOr]
         rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide)]
         simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega | tauto)
+        split_ifs <;> first | rfl | omega)
 
 private theorem evalL_7_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 7 N x 3 b c d = Unbounded.extInterpretation majority ((getLayer q 7).2.op N 3 b c d)
