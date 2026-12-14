@@ -24,7 +24,6 @@ import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -662,33 +661,6 @@ private theorem psForgerInput_length_le (P : PairingGroupFamily) {c₁ d₁ : �
   unfold psForgerInput psPKWord psForgerInputLenBound
   enc_len
 
-private theorem eval_replicateFin_sampleExp_closeTo (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) (r : ℕ) :
-    CloseTo (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)))
-      ((ProbComp.eval (OracleComp.replicateFin r (P.G₀.sampleExp n d))).map
-        fun v i => (v i : ZMod (P.G₀.order d)))
-      (((r : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hunif : Probability.PMF.piFin (fun _ : Fin r => PMF.uniformOfFintype (ZMod (P.G₀.order d))) =
-      PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)) := by
-    simpa only [ProbComp.eval_uniform] using
-      (ProbComp.eval_pi_eq_piFin
-        (fun _ : Fin r => ProbComp.uniform (ZMod (P.G₀.order d)))).symm.trans
-        ProbComp.eval_pi_uniform
-  have hmap : ((ProbComp.eval (OracleComp.replicateFin r (P.G₀.sampleExp n d))).map
-      fun v i => (v i : ZMod (P.G₀.order d))) =
-      Probability.PMF.piFin fun _ : Fin r =>
-        (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)) := by
-    rw [OracleComp.replicateFin_eq_pi,
-      ← ProbComp.eval_pi_map (fun _ : Fin r => P.G₀.sampleExp n d)
-        (fun _ (u : ℕ) => (u : ZMod (P.G₀.order d))),
-      ProbComp.eval_pi_eq_piFin]
-    simp only [ProbComp.eval_map]
-  rw [← hunif, hmap]
-  have hpi := CloseTo.piFin (fun _ : Fin r => P.G₀.closeTo_uniform_sampleExp n d)
-  refine hpi.mono (le_of_eq ?_)
-  rw [← ENNReal.coe_natCast r, ← ENNReal.coe_mul, mul_one_div]
-
 private noncomputable def psIdealFunctionOracle (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (x : ZMod (P.G₀.order d)) (y : Fin r → ZMod (P.G₀.order d)) (request : Unit × List Bool) :
     StateT (List (List Bool)) PMF (List Bool) :=
@@ -886,7 +858,7 @@ private theorem psKeyGenEufFixed_closeTo_real (P : DecodablePairingGroupFamily)
   rw [heuf]
   dsimp only [psKeyGenEufFixed]
   exact ((P.G₀.closeTo_uniform_sampleExp n d).bind fun x _ =>
-    (eval_replicateFin_sampleExp_closeTo P n d r).bind fun y _ => CloseTo.refl _).mono (le_of_eq
+    (P.G₀.closeTo_replicateFin_sampleExp n d r).bind fun y _ => CloseTo.refl _).mono (le_of_eq
     (by rw [add_zero, ← ENNReal.coe_add, Nat.cast_add, Nat.cast_one, add_div, one_div, add_comm]))
 
 private theorem psVectorEufCmaFixed_closeTo_idealVec (P : DecodablePairingGroupFamily)
@@ -1457,8 +1429,8 @@ private theorem psAssumptionGameFixed_closeTo_ideal (P : DecodablePairingGroupFa
   rw [psAssumptionFixed_eq_sample]
   unfold psAssumptionIdealFixed
   peel_binds x y
-  refine ((eval_replicateFin_sampleExp_closeTo P n d r).bind fun α _ =>
-    (eval_replicateFin_sampleExp_closeTo P n d r).bind fun β _ => CloseTo.refl _).mono
+  refine ((P.G₀.closeTo_replicateFin_sampleExp n d r).bind fun α _ =>
+    (P.G₀.closeTo_replicateFin_sampleExp n d r).bind fun β _ => CloseTo.refl _).mono
     (le_of_eq ?_)
   rw [add_zero, ← ENNReal.coe_add]
   refine congrArg ENNReal.ofNNReal ?_
