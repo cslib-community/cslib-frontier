@@ -1014,13 +1014,6 @@ private theorem computableInPolyTime_gramSchmidtIntTable' {α : Type} {encIn : �
   computableInPolyTime_gramSchmidtIntTable.comp hT
 
 @[local fun_prop]
-private theorem computableInPolyTime_ratRound :
-    ComputableInPolyTime (round : ℚ → ℤ) encRat encIntBin := by
-  have h : ComputableInPolyTime (fun q : ℚ => (q + (1 / 2 : ℚ)).floor) encRat encIntBin := by
-    polytime
-  exact h.of_enc_eq fun q => congrArg encIntBin (by rw [round_eq]; rfl)
-
-@[local fun_prop]
 private theorem computableInPolyTime_gsCoeffTable {α : Type} {encIn : α ↪ List Bool}
     {G : α → RatTable} {T : α → IntTable} {i j : α → ℕ}
     (hG : ComputableInPolyTime G encIn RatTable.enc)
