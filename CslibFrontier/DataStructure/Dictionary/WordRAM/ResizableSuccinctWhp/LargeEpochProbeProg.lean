@@ -22,7 +22,7 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastEpochKeyArgs`,
-  `FastProbeResult` (plus shared `EpochQueryResult` from `FallbackBaseProg`): word-encoded
+  `FastProbeResult` (plus shared `EpochQueryResult` from FallbackBaseProg): word-encoded
   input/result records for `fastProbeProg` and `fastQueryProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastProbeProg`,
   `fastQueryProg`: read-only 3-tier probe and dictionary query programs (`S = ∅`, `¬ReadsWidth`).
