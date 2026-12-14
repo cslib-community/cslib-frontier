@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.WordAggregateSignature.AppendHash
 import CslibFrontier.Crypto.Computational.WordAggregateSignature.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PolyTime

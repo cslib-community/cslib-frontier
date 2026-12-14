@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Crypto.Computational.WordAggregateSignature.BLS
 import CslibFrontier.Crypto.Computational.WordAggregateSignature.Concrete
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime

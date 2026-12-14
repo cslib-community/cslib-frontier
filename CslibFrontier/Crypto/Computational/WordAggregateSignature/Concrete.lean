@@ -1246,6 +1246,30 @@ theorem not_succWithin_sbAsigGame_appendHash_of_collision
 
 /-! #### One-query collapsed-hash forgery witnesses for `blsBase` and `naiveBLS` -/
 
+private theorem blsBase_bind_keys_sign_eq_pure_true
+    (P : BiDecodablePairingGroupFamily) {d : ℕ → P.G₀.Desc}
+    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
+    {H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d'}
+    (hH : ComputableInPolyTime
+      (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
+      (encProd P.G₀.encDesc encBits) encBits)
+    (n : ℕ) (m₀ : List Bool) (F : List Bool × List Bool → List Bool → List (List Bool) → Bool)
+    (hF : ∀ keys ∈ (ProbComp.eval ((blsBase P d hd H hH).keyGen n)).support,
+      ∀ sig ∈ (ProbComp.eval ((blsBase P d hd H hH).sign keys.2 m₀)).support,
+        F keys sig [m₀] = true) :
+    (ProbComp.eval ((blsBase P d hd H hH).keyGen n)).bind (fun keys =>
+      (ProbComp.eval
+        ((SignatureScheme.signingOracleOf (blsBase P d hd H hH).sign keys.2 ((), m₀)).run [])).bind
+        (fun sq => PMF.pure (F keys sq.1 sq.2))) = PMF.pure true := by
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun keys hkeys => ?_).trans
+    (PMF.bind_const _ _)
+  change (ProbComp.eval ((blsBase P d hd H hH).sign keys.2 m₀ >>= fun sig =>
+      pure (sig, [m₀]))).bind _ = PMF.pure true
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun sig hsig => ?_).trans
+    (PMF.bind_const _ _)
+  exact congrArg PMF.pure (hF keys hkeys sig hsig)
+
 /-- Exact probability-`1` `1`-query EUF-CMA break against `blsBase` using
 `WordSignatureScheme.fixedPairForger` whenever `H (d n) m₀ = H (d n) m₁` (`m₀ ≠ m₁`) and `G₀`
 encodings have length at most `bound n`. -/
@@ -1265,13 +1289,10 @@ theorem succProbability_eufCmaGame_blsBase_collapsed_eq_one
   simp only [WordSignatureScheme.eufCmaGame, WordSignatureScheme.fixedPairForger,
     WordSignatureScheme.signingOracle, map_eq_pure_bind, bind_assoc, interp_norm,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun keys hkeys => ?_).trans
-    (PMF.bind_const _ _)
-  change (ProbComp.eval ((blsBase P d hd H hH).sign keys.2 m₀ >>= fun sig =>
-      pure (sig, [m₀]))).bind _ = PMF.pure true
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun sig hsig => ?_).trans
-    (PMF.bind_const _ _)
+  refine blsBase_bind_keys_sign_eq_pure_true P hd hH n m₀
+    (fun keys sig q =>
+      !q.contains m₁ && (blsBase P d hd H hH).verify keys.1 m₁ (List.take (bound n) sig))
+    fun keys hkeys sig hsig => ?_
   have hver0 := (blsBase P d hd H hH).verify_sign n keys.1 keys.2 hkeys m₀ sig hsig
   have htag : ((Decoder.unary.pair Decoder.bits).decode keys.1).fst = n :=
     blsParamIdx_of_mem_support_blsBase_keyGen P d hd H hH hkeys
@@ -1337,13 +1358,12 @@ theorem succProbability_asigGame_naiveBLS_collapsed_eq_one
     map_eq_pure_bind, bind_assoc, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
     ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun keys hkeys => ?_).trans
-    (PMF.bind_const _ _)
-  change (ProbComp.eval ((blsBase P d hd H hH).sign keys.2 m₀ >>= fun sig =>
-      pure (sig, [m₀]))).bind _ = PMF.pure true
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun sig hsig => ?_).trans
-    (PMF.bind_const _ _)
+  refine blsBase_bind_keys_sign_eq_pure_true P hd hH n m₀
+    (fun keys sig q =>
+      naiveBLSAggregateVerify P d H (encProd encUnary P.G₀.encDesc (n, d n))
+        [keys.1] [m₁] (List.take (bound n) sig) &&
+      asigFresh keys.1 [keys.1] [m₁] q)
+    fun keys hkeys sig hsig => ?_
   have hver0 := (blsBase P d hd H hH).verify_sign n keys.1 keys.2 hkeys m₀ sig hsig
   have htag : blsParamIdx keys.1 = n :=
     blsParamIdx_of_mem_support_blsBase_keyGen P d hd H hH hkeys
@@ -1386,7 +1406,8 @@ theorem succProbability_asigGame_naiveBLS_collapsed_eq_one
     simp only [beq_self_eq_true, Bool.true_and]
   have hfresh : asigFresh keys.1 [keys.1] [m₁] [m₀] = true := by
     simp [asigFresh, hne.symm]
-  exact congrArg PMF.pure (by rw [hagg, hfresh]; rfl)
+  rw [hagg, hfresh]
+  rfl
 
 end RegimesAndWitnesses
 
