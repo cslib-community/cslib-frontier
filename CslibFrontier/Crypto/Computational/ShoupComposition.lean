@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import Mathlib.NumberTheory.Padics.PadicVal.Basic
@@ -67,8 +68,9 @@ key bits):
   `[HHRVW2020]`, Section 5.1.4, Lemma 5.7, pp. 29–30).
 * `Cslib.Crypto.shoupComposeKeyLen`, `Cslib.Crypto.shoupComposeEval`,
   `Cslib.Crypto.shoupComposeChoose`, `Cslib.Crypto.shoupComposeFindWith`,
-  `Cslib.Crypto.shoupComposeAdversary`: standalone `[HHRVW2020]` Lemma 5.7 construction and
-  reduction stages.
+  `Cslib.Crypto.shoupComposeAdversary`, `Cslib.Crypto.shoupStageSteps`,
+  `Cslib.Crypto.shoupStageControlProfile`: standalone `[HHRVW2020]` Lemma 5.7 construction,
+  reduction stages, and finite-control stage profile.
 
 ## Main results
 
@@ -79,8 +81,11 @@ key bits):
 * `Cslib.Crypto.shoupComposeKeyLen_le`: `keyLen n + (Nat.log 2 (t n) + 1) * b n ≤
   (Nat.log 2 (t n) + 2) * keyLen n` when `b n ≤ keyLen n` (`O(|y| log t)` bound).
 * `Cslib.Crypto.succProbability_targetCollisionGame_shoupCompose_le`,
-  `Cslib.Crypto.targetCollisionResistantOn_shoupCompose`: `[Shoup2000]` / `[HHRVW2020]`
-  Lemma 5.7 concrete and asymptotic security theorems with loss `dyadicSize (t n)`.
+  `Cslib.Crypto.targetCollisionResistantOn_shoupCompose`,
+  `Cslib.Crypto.polynomiallyBounded_shoupStageSteps`,
+  `Cslib.Crypto.exists_withinControlProfile_shoupComposeChoose`,
+  `Cslib.Crypto.exists_withinControlProfile_shoupComposeFindWith`: `[Shoup2000]` / `[HHRVW2020]`
+  Lemma 5.7 concrete, asymptotic, and finite-control stage theorems with loss `dyadicSize (t n)`.
 
 ## References
 
@@ -1227,6 +1232,233 @@ theorem isPPT_shoupComposeAdversary
     (savedState := fun (_, savedState, _) => savedState) (k := fun (_, _, k) => k)
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (by realize_ppt) (fun p => h_len p.1) (by fun_prop) (by fun_prop) ha.find
+
+/-! ### Finite-control stage bounds for `shoupComposeAdversary` -/
+
+/-- Step schedule of a single reduction stage wrapping `samp -> prep -> prog -> post` with
+polynomial glue parameters `(c, d)` around subroutine step schedule `t`. -/
+@[expose] def shoupStageSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
+  ControlTime.seqTime
+    (ControlTime.seqTime (fun m => 2 * ControlTime.gluePoly c d m)
+      (fun m => 3 * ControlTime.gluePoly c d m + ControlTime.stepEnvelope t
+        (ControlTime.gluePoly c d m) + 4))
+    (ControlTime.gluePoly c d)
+
+/-- Finite-control profile lifted across one Shoup composition stage with fixed reduction overheads
+`(kGlue, sGlue, c, d)`. -/
+@[expose] def shoupStageControlProfile (kGlue sGlue c d : ℕ)
+    (B : ControlTime.ControlProfile) : ControlTime.ControlProfile where
+  tapes := B.tapes + kGlue
+  states := B.states + sGlue
+  profile := shoupStageSteps c d B.profile
+
+/-- Polynomial closure of `shoupStageSteps`. -/
+theorem polynomiallyBounded_shoupStageSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
+    PolynomiallyBounded (shoupStageSteps c d t) :=
+  let hg := ControlTime.polynomiallyBounded_gluePoly c d
+  ControlTime.polynomiallyBounded_seqTime
+    (ControlTime.polynomiallyBounded_seqTime
+      ((PolynomiallyBounded.const 2).mul hg)
+      ((((PolynomiallyBounded.const 3).mul hg).add
+        ((ControlTime.polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)))
+    hg
+
+private theorem exists_withinControlProfile_shoupStage
+    {α β γ δ κ : Type} {encX : α ↪ List Bool} {encB : β ↪ List Bool}
+    {encMid : γ ↪ List Bool} {encOut : δ ↪ List Bool} {encRes : κ ↪ List Bool}
+    {samp : α → ProbComp β} {prep : α × β → γ}
+    {post : (α × β) × δ → κ}
+    (hsamp : IsPPTOn encX encB samp)
+    (hprep : ComputableInPolyTime prep (encProd encX encB) encMid)
+    (hpost : ComputableInPolyTime post (encProd (encProd encX encB) encOut) encRes) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (n : ℕ) (B : ControlTime.ControlProfile)
+      (prog : γ → ProbComp δ),
+      ControlTime.WithinControlProfile encMid encOut n B prog →
+      ControlTime.WithinControlProfile encX encRes n (shoupStageControlProfile kGlue sGlue c d B)
+        (fun a => do
+          let b ← samp a
+          let out ← prog (prep (a, b))
+          return post ((a, b), out)) := by
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1₀⟩ := ControlTime.exists_keep_ppt_controlTime hsamp
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2₀⟩ := ControlTime.exists_prepare_controlTime hprep
+  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3₀⟩ := ControlTime.exists_keep_controlTime
+    (ComputableInPolyTime.of_eq (f := id) (encIn := encProd encX encB) fun _ => rfl)
+  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4₀⟩ := ControlTime.exists_pure_controlTime hpost
+  let c := c₁ + c₂ + c₃ + c₄
+  let d := d₁ + d₂ + d₃ + d₄
+  refine ⟨t₄ + (t₃ + t₂ + 2) + t₁ + 4,
+    s₁ + (s₃ + s₂ + ControlTime.compOverheadStates) + ControlTime.compOverheadStates + s₄ +
+      ControlTime.compOverheadStates,
+    c, d, by omega, by omega, fun n B prog hprog => ?_⟩
+  have h1 : ComputesInControlTimeOn encX (encProd encX encB) t₁ s₁
+      (fun a => 2 * ControlTime.gluePoly c d (encX a).length)
+      (fun a => (fun b => (a, b)) <$> samp a) :=
+    h1₀.mono le_rfl le_rfl fun _ =>
+      Nat.mul_le_mul_left 2
+        (ControlTime.gluePoly_mono (by omega) (by omega) le_rfl)
+  have h23 : ComputesInControlTimeOn (encProd encX encB) (encProd (encProd encX encB) encOut)
+      (B.tapes + t₃ + t₂ + 2) (s₃ + s₂ + B.states + ControlTime.compOverheadStates)
+      (fun z => 3 * ControlTime.gluePoly c d (encProd encX encB z).length +
+        ControlTime.stepEnvelope B.profile (ControlTime.gluePoly c d (encProd encX encB z).length) +
+        4)
+      (fun z => (fun out => (z, out)) <$> prog (prep z)) := by
+    refine (h3₀ (h2₀ hprog)).mono (by omega) (by omega) fun z => ?_
+    have ha : ControlTime.gluePoly c₂ d₂ (encProd encX encB z).length ≤
+        ControlTime.gluePoly c d (encProd encX encB z).length :=
+      ControlTime.gluePoly_mono (by omega) (by omega) le_rfl
+    have hb : ControlTime.gluePoly c₃ d₃ (encProd encX encB z).length ≤
+        ControlTime.gluePoly c d (encProd encX encB z).length :=
+      ControlTime.gluePoly_mono (by omega) (by omega) le_rfl
+    have hc := ControlTime.stepEnvelope_mono B.profile ha
+    omega
+  have h123 := ComputesInControlTimeOn.bind_seqTime
+    (t₁ := fun m => 2 * ControlTime.gluePoly c d m)
+    (t₂ := fun m => 3 * ControlTime.gluePoly c d m +
+      ControlTime.stepEnvelope B.profile (ControlTime.gluePoly c d m) + 4)
+    (fun _ _ h => by
+      dsimp only
+      have ha := ControlTime.gluePoly_mono_right c d h
+      have hb := ControlTime.stepEnvelope_mono B.profile ha
+      omega) h1 h23
+  have h4 : ComputesInControlTimeOn (encProd (encProd encX encB) encOut) encRes t₄ s₄
+      (fun w => ControlTime.gluePoly c d (encProd (encProd encX encB) encOut w).length)
+      (fun w => pure (post w)) :=
+    h4₀.mono le_rfl le_rfl fun _ =>
+      ControlTime.gluePoly_mono (by omega) (by omega) le_rfl
+  have hcomb := ComputesInControlTimeOn.bind_seqTime
+    (t₁ := ControlTime.seqTime (fun m => 2 * ControlTime.gluePoly c d m)
+      (fun m => 3 * ControlTime.gluePoly c d m +
+        ControlTime.stepEnvelope B.profile (ControlTime.gluePoly c d m) + 4))
+    (t₂ := ControlTime.gluePoly c d)
+    (ControlTime.gluePoly_mono_right c d) h123 h4
+  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun a => ?_
+  · dsimp only [shoupStageControlProfile]; omega
+  · dsimp only [shoupStageControlProfile]; omega
+  simp only [pmf_norm, Function.comp_def]
+
+/-- Finite-control bound for `shoupComposeChoose outLen s t adversary`: fixed reduction overheads
+`(kGlue, sGlue, c, d)` independent of `adversary` and `n` lift any `WithinControlProfile` bound on
+`adversary.choose` to `shoupComposeChoose`. -/
+theorem exists_withinControlProfile_shoupComposeChoose
+    {outLen s t : ℕ → ℕ}
+    (hout : ComputableInPolyTime outLen encUnary encUnary)
+    (hs : ComputableInPolyTime s encUnary encUnary)
+    (ht : ComputableInPolyTime t encUnary encUnary) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (B : ControlTime.ControlProfile) (adversary : TargetCollisionFinder),
+        ControlTime.WithinControlProfile encUnary (encProd encBits encBits) n B adversary.choose →
+        ControlTime.WithinControlProfile encUnary (encProd encBits encBits) n
+          (shoupStageControlProfile kGlue sGlue c d B)
+          (shoupComposeChoose outLen s t adversary) := by
+  let samp : ℕ → ProbComp (ℕ × List Bool) := fun n => do
+    let rawSlot ← sampleDyadicIndex (t n)
+    let T ← BitString.sampleList (shoupMasksLen (outLen n) (t n))
+    return (rawSlot, T)
+  have hsamp : IsPPTOn encUnary (encProd encUnary encBits) samp := by
+    have := isPPTOn_sampleDyadicIndex ht
+    realize_ppt [samp]
+  have hpost : ComputableInPolyTime
+      (fun q : (ℕ × (ℕ × List Bool)) × (List Bool × List Bool) =>
+        let n := q.1.1
+        let rawSlot := q.1.2.1
+        let T := q.1.2.2
+        let choice := q.2
+        let iStar := min (rawSlot + 1) (t n)
+        (BitString.listRow (outLen n) (padicValNat 2 iStar) T ++
+          shoupChunk (outLen n) (s n) iStar choice.1,
+          encShoupState ⟨iStar, choice.1, choice.2, T⟩))
+      (encProd (encProd encUnary (encProd encUnary encBits)) (encProd encBits encBits))
+      (encProd encBits encBits) := by
+    realize_ppt [shoupChunk]
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ :=
+    exists_withinControlProfile_shoupStage hsamp (by fun_prop :
+      ComputableInPolyTime (fun p : ℕ × (ℕ × List Bool) => p.1) _ encUnary) hpost
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hch => ?_⟩
+  refine (hwrap n B adversary.choose hch).congr fun m => ?_
+  simp only [shoupComposeChoose, samp, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun rawSlot _ => ?_
+  rw [PMF.bind_comm (ProbComp.eval (adversary.choose m))
+    (ProbComp.eval (BitString.sampleList (shoupMasksLen (outLen m) (t m))))]
+
+/-- Finite-control bound for `shoupComposeFindWith`: fixed reduction overheads
+`(kGlue, sGlue, c, d)` independent of `adversary` and `n` lift any `WithinControlProfile` bound on
+`adversary.find` to `shoupComposeFindWith`. -/
+theorem exists_withinControlProfile_shoupComposeFindWith
+    {baseKeyLen outLen s t : ℕ → ℕ}
+    {h : ℕ → List Bool → List Bool → List Bool}
+    (hbase : ComputableInPolyTime baseKeyLen encUnary encUnary)
+    (hout : ComputableInPolyTime outLen encUnary encUnary)
+    (hs : ComputableInPolyTime s encUnary encUnary)
+    (ht : ComputableInPolyTime t encUnary encUnary)
+    (hh : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => h p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (h_len : ∀ n k w, k.length = baseKeyLen n → w.length = outLen n + s n →
+      (h n k w).length = outLen n) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (B : ControlTime.ControlProfile) (adversary : TargetCollisionFinder),
+        ControlTime.WithinControlProfile (encProd encUnary (encProd encBits encBits)) encBits n B
+          (fun ⟨m, savedState, key⟩ => adversary.find m savedState key) →
+        ControlTime.WithinControlProfile (encProd encUnary (encProd encBits encBits)) encBits n
+          (shoupStageControlProfile kGlue sGlue c d B)
+          (fun ⟨m, savedState, key⟩ =>
+            shoupComposeFindWith (baseKeyLen m) (outLen m) (s m) (t m) (h m) adversary
+              m savedState key) := by
+  let mkMasks : ℕ × List Bool × List Bool → List Bool := fun p =>
+    let st := shoupStateDecoder.decode p.2.1
+    shoupPackMasks (outLen p.1) (s p.1) (t p.1) st.iStar
+      (h p.1 (BitString.listRow (baseKeyLen p.1) 0 p.2.2)) st.x₀ st.T
+  have _ : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => shoupStateDecoder.decode p.2.1)
+      (encProd encUnary (encProd encBits encBits)) encShoupState :=
+    shoupStateDecoder.computableInPolyTime.comp (by fun_prop)
+  have hmasks : ComputableInPolyTime mkMasks
+      (encProd encUnary (encProd encBits encBits)) encBits :=
+    computableInPolyTime_shoupPackMasks (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+      (by realize_ppt) (fun p w hw => h_len p.1 _ w (BitString.length_listRow _ _ _) hw)
+      (by fun_prop) (by fun_prop)
+  have hmasks_q := hmasks.comp
+    (ComputableInPolyTime.fst (encProd encUnary (encProd encBits encBits)) encUnit)
+  have hst_prep : ComputableInPolyTime
+      (fun q : (ℕ × List Bool × List Bool) × Unit => shoupStateDecoder.decode q.1.2.1)
+      (encProd (encProd encUnary (encProd encBits encBits)) encUnit) encShoupState :=
+    shoupStateDecoder.computableInPolyTime.comp (by fun_prop)
+  have hprep : ComputableInPolyTime
+      (fun q : (ℕ × List Bool × List Bool) × Unit =>
+        let st := shoupStateDecoder.decode q.1.2.1
+        (q.1.1, st.advState, BitString.listRow (baseKeyLen q.1.1) 0 q.1.2.2 ++ mkMasks q.1))
+      (encProd (encProd encUnary (encProd encBits encBits)) encUnit)
+      (encProd encUnary (encProd encBits encBits)) := by
+    have _ := hmasks_q; have _ := hst_prep; realize_ppt
+  have hmasks_post := hmasks_q.comp
+    (ComputableInPolyTime.fst (encProd (encProd encUnary (encProd encBits encBits)) encUnit)
+      encBits)
+  have hst_post : ComputableInPolyTime
+      (fun q : ((ℕ × List Bool × List Bool) × Unit) × List Bool =>
+        shoupStateDecoder.decode q.1.1.2.1)
+      (encProd (encProd (encProd encUnary (encProd encBits encBits)) encUnit) encBits)
+      encShoupState :=
+    shoupStateDecoder.computableInPolyTime.comp (by fun_prop)
+  have hqprev : ComputableInPolyTime
+      (fun q : ((ℕ × List Bool × List Bool) × Unit) × List Bool =>
+        let p := q.1.1; let st := shoupStateDecoder.decode p.2.1
+        shoupState (outLen p.1) (s p.1) (h p.1 (BitString.listRow (baseKeyLen p.1) 0 p.2.2))
+          (mkMasks p) q.2 (st.iStar - 1))
+      (encProd (encProd (encProd encUnary (encProd encBits encBits)) encUnit) encBits) encBits :=
+    have _ := hst_post
+    computableInPolyTime_shoupState (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)
+      (fun q w hw => h_len q.1.1.1 _ w (BitString.length_listRow _ _ _) hw)
+      hmasks_post (by fun_prop)
+  have hpost := computableInPolyTime_shoupStepInput
+    (b := fun q => outLen q.1.1.1) (s := fun q => s q.1.1.1) (x := fun q => q.2)
+    (i := fun q => (shoupStateDecoder.decode q.1.1.2.1).iStar)
+    (by fun_prop) (by fun_prop) hmasks_post (by fun_prop) (by have _ := hst_post; fun_prop) hqprev
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_withinControlProfile_shoupStage
+    (by realize_ppt : IsPPTOn (encProd encUnary (encProd encBits encBits)) encUnit fun _ =>
+      pure ()) hprep hpost
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hfind => ?_⟩
+  exact (hwrap n B (fun p => adversary.find p.1 p.2.1 p.2.2) hfind).congr fun ⟨m, st, k⟩ => by
+    simp [shoupComposeFindWith, mkMasks]
 
 private noncomputable def shoupTargetDist (baseKeyLen outLen t : ℕ → ℕ)
     (adversary : TargetCollisionFinder) (n : ℕ) :
