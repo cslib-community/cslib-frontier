@@ -996,8 +996,7 @@ theorem ofNatCoeffList_sumcheckRoundCoeffs {I : Type} (C : I → LayeredCircuit)
       Finset.sum_mul, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun t _ => ?_
     simp only [termPoly, List.map_cons, List.map_nil, ofNatCoeffList_three, sumcheckTripleCoeff,
-      q, n, binaryValue_binaryWord]
-    rfl
+      q, n, kIn, kOut, binaryValue_binaryWord]
   rw [hlhs, roundPoly_summand_eq_sum_triples C ι i p _ _ hj]
   rw [sum_range_pair (m * n) n (fun au vIdx =>
       termPoly (binaryWord kOut (au / n)) (binaryWord kIn (au % n)) (binaryWord kIn vIdx)),
@@ -2399,7 +2398,7 @@ private theorem computableInPolyTime_paddedCoreStep {I : Type} {encI : I ↪ Lis
         Decoder.nat.decode q.2.1) encS encNat := by polytime
   have htake := listTakeWithInput hchS hkInS
   have hdrop := listTakeWithInput (listDropWithInput hchS hkInS) hkInS
-  have hline := computableInPolyTime_lineMod hmodS hkInS htake hdrop hrS
+  have hline := lineMod_pt hmodS hkInS htake hdrop hrS
   have hdS : ComputableInPolyTime
       (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
         acc.depthP (q.1.1.1.index, q.1.1.2)) encS encNat :=
