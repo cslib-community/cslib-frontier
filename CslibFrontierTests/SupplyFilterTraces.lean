@@ -403,4 +403,27 @@ private example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 1
       show DualRail.halfAdder.pairs.length = 6 from rfl]
     norm_num
 
+/-- The half adder's mismatch, pair by pair: the sum over its record's pairs is the sum over its six
+rail pairs of `|C t - C f|`. -/
+private example (C : ℕ → ℝ) (K : ℕ) :
+    ∑ j, |(adderDecl C K).C j true - (adderDecl C K).C j false| =
+      (DualRail.halfAdder.pairs.map fun q => |C q.t - C q.f|).sum :=
+  DualRailNetlist.sum_abs_toDeclared_C _ _ _ _ _ _ _ _
+
+/-- With a residual charge in `[0, X]` per cycle on each run (nets outside the rail pairs), the
+half adder's supply currents differ by at most `(∑ |C t - C f| · 1 V + X) · 2 / 10 ns`. -/
+private example (C : ℕ → ℝ) (K : ℕ) {res₀ res₁ : ℕ → ℝ} {X : ℝ}
+    (h₀ : ∀ k, 0 ≤ res₀ k ∧ res₀ k ≤ X) (h₁ : ∀ k, 0 ≤ res₁ k ∧ res₁ k ≤ X)
+    (r r' : DualRail.halfAdder.ValidRun) (t : ℝ) :
+    |((adderDecl C K).current r t + pulseTrain res₀ (trianglePulse (1 / 10 ^ 8)) (1 / 10 ^ 8) K t) -
+        ((adderDecl C K).current r' t +
+          pulseTrain res₁ (trianglePulse (1 / 10 ^ 8)) (1 / 10 ^ 8) K t)| ≤
+      ((DualRail.halfAdder.pairs.map fun q => |C q.t - C q.f|).sum + X) * (2 / (1 / 10 ^ 8)) := by
+  have h := (adderDecl C K).abs_current_add_sub_le_sum h₀ h₁ r r' t
+  have hs : ∑ j, |(adderDecl C K).C j true - (adderDecl C K).C j false| =
+      (DualRail.halfAdder.pairs.map fun q => |C q.t - C q.f|).sum :=
+    DualRailNetlist.sum_abs_toDeclared_C _ _ _ _ _ _ _ _
+  rw [hs] at h
+  simpa only [adderDecl, DualRailNetlist.toDeclared, mul_one] using h
+
 end CslibFrontierTests.SupplyFilterTraces
