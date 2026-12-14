@@ -75,8 +75,8 @@ private theorem normalized_energy {d₀ : ℕ} (hd : 0 < d₀) (hn : 0 < n) (rat
 
 omit [DecidableEq D] in
 /-- With `card X * n` positions, rescaling by the actual old and new arc masses gives
-the quadratic additive term of the degree refresh. -/
-theorem energy_at_arc_mass {d₀ : ℕ} (hd : 0 < d₀) (hn : 0 < n) (rate : ℚ) (A : ℕ)
+the quadratic additive term of the degree refresh. Both sides vanish for an empty port set. -/
+theorem energy_at_arc_mass {d₀ : ℕ} (hd : 0 < d₀) (rate : ℚ) (A : ℕ)
     (w : X → Fin n × D → ℕ)
     (hw : ∀ x, admitsRefresh d₀ rate A (P.blockWidth x) (w x)) :
     let positions : ℝ := Fintype.card X * (n : ℝ)
@@ -84,6 +84,8 @@ theorem energy_at_arc_mass {d₀ : ℕ} (hd : 0 < d₀) (hn : 0 < n) (rate : ℚ
         ((∑ e, ((∑ j, P.width e j : ℕ) : ℝ) ^ 2) + ∑ x, ∑ e, (w x e : ℝ) ^ 2) ≤
       (d₀ + 2 * (rate : ℝ)) * (positions * n * ∑ e, ∑ j, (P.width e j : ℝ) ^ 2) +
         A * positions ^ 2 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
   dsimp only
   have hn' : 0 < (n : ℝ) := by exact_mod_cast hn
   have hd' : 0 < (d₀ : ℝ) := by exact_mod_cast hd
@@ -116,7 +118,6 @@ specified coefficient field and fixed tables. -/
           (∑ x, ∑ e, ((t x).arcWidth e : ℝ) ^ 2 / ((n : ℝ) / d₀)) ≤
         (d₀ + 2 * (rate : ℝ)) * (∑ e, ∑ j, (P.width e j : ℝ) ^ 2) + Fintype.card X * A
 
-open scoped Classical in
 /-- A single coefficient field and family of physical tables for all blocks on this port graph. -/
 @[expose] def HasBinaryRefreshStep {𝕜 : Type} [Field 𝕜] (𝒯 : TableFields 𝕜)
     (G : RotationMap (Fin n) D) (i₀ : D) (γ H : ℝ) (d₀ : ℕ) : Prop :=
@@ -126,7 +127,6 @@ open scoped Classical in
       (∀ z, (S z).count ≤ 2 ^ s ∧ (S z).Represents) ∧
       RefreshExpands G i₀ d₀ B s S rate A
 
-open scoped Classical in
 /-- One fixed menu works in all blocks and for arbitrarily many choices of old widths.
 The normalized additive energy is the number of blocks times `A`. The leading
 coefficient is the restored degree plus twice the internal conversion rate. -/
