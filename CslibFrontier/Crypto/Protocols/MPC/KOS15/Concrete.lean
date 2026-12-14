@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.KOS15
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
