@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
+public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
@@ -67,7 +67,7 @@ operating-regime criteria, and concrete sharpness witnesses across the
 * `Cslib.Crypto.WithinWordAdversaryControl`, `Cslib.Crypto.WithinTargetCollisionControl`:
   finite-control `ControlProfile` predicates for word-level adversaries and two-stage
   `TargetCollisionFinder`s.
-* `Cslib.Crypto.wordReductionStep2`, `Cslib.Crypto.wordReductionSteps`,
+* `Cslib.Crypto.wordReductionSteps`,
   `Cslib.Crypto.wordReductionControlProfile`: finite-control `sample`/`prepare`/post-processing
   step schedule and profile transformation.
 * `Cslib.Crypto.repShrunkHashEscapeInverter`, `Cslib.Crypto.rompelHashInverter`: explicit composed
@@ -605,15 +605,10 @@ section FiniteControlTransfers
 
 /-! ### Explicit finite-control `WithinControlProfile` transfers -/
 
-/-- Second-stage step envelope for `wordReductionSteps`: covers `keep` + `prepare` with reduction
-constants `(c, d)` ahead of an inner program with step schedule `t`. -/
-@[expose] def wordReductionStep2 (c d : ℕ) (t : ℕ → ℕ) (m : ℕ) : ℕ :=
-  3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
-
 /-- Explicit step schedule achieved by a `sample`/`prepare`/post-processing word reduction with
 polynomial glue constants `(c, d)` wrapping an adversary profile `t`. -/
 @[expose] def wordReductionSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (seqTime (fun m => 2 * gluePoly c d m) (wordReductionStep2 c d t)) (gluePoly c d)
+  seqTime (seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d t)) (gluePoly c d)
 
 /-- Finite-control profile lifted across `sample`/`prepare`/post-processing reduction overheads
 `(kGlue, sGlue, c, d)`. -/
@@ -627,43 +622,9 @@ polynomial glue constants `(c, d)` wrapping an adversary profile `t`. -/
 theorem polynomiallyBounded_wordReductionSteps {c d : ℕ} {t : ℕ → ℕ}
     (ht : PolynomiallyBounded t) : PolynomiallyBounded (wordReductionSteps c d t) := by
   have hg := polynomiallyBounded_gluePoly c d
-  have hs2 : PolynomiallyBounded (wordReductionStep2 c d t) :=
-    (((PolynomiallyBounded.const 3).mul hg).add
-      ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
   exact polynomiallyBounded_seqTime
-    (polynomiallyBounded_seqTime ((PolynomiallyBounded.const 2).mul hg) hs2) hg
-
-private theorem wordReductionStep2_mono (c d : ℕ) (t : ℕ → ℕ) :
-    Monotone (wordReductionStep2 c d t) := by
-  intro _ _ h
-  have h₁ := gluePoly_mono_right c d h
-  have h₂ := stepEnvelope_mono t h₁
-  simp only [wordReductionStep2]
-  omega
-
-private theorem exists_keep_prep_controlTime {α β : Type} {input : α ↪ List Bool}
-    {middle : β ↪ List Bool} {prepare : α → β}
-    (hprep : ComputableInPolyTime prepare input middle) :
-    ∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {γ : Type} {output : γ ↪ List Bool}
-      {program : β → ProbComp γ} {tp sp : ℕ} {T : ℕ → ℕ},
-      ComputesInControlTimeOn middle output tp sp (fun b => T (middle b).length) program →
-      ComputesInControlTimeOn input (encProd input output) (tp + t₀) (sp + s₀)
-        (fun a => wordReductionStep2 c d T (input a).length)
-        (fun a => (fun b => (a, b)) <$> program (prepare a)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_prepare_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
-    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
-  refine ⟨t₂ + t₁ + 2, s₂ + s₁ + compOverheadStates, c₁ + c₂, d₁ + d₂, by omega, by omega,
-    fun {γ} {output} {program} {tp} {sp} {T} hprog => ?_⟩
-  have hc := h2 (h1 hprog)
-  refine hc.mono (by omega) (by omega) fun a => ?_
-  have h₁_le := gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂)
-    (le_refl (input a).length)
-  have h₂_le := gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁)
-    (le_refl (input a).length)
-  have hstep := stepEnvelope_mono T h₁_le
-  simp only [wordReductionStep2]
-  omega
+    (polynomiallyBounded_seqTime ((PolynomiallyBounded.const 2).mul hg)
+      (Encryption.polynomiallyBounded_twoStageStep1 ht)) hg
 
 private theorem exists_wordReduction_controlTime
     {α β γ δ ζ : Type}
@@ -682,7 +643,7 @@ private theorem exists_wordReduction_controlTime
             let r ← program (prep (a, s))
             post ((a, s), r)) := by
   obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hfirst₀⟩ := exists_keep_ppt_controlTime hsamp
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_prep_controlTime hprep
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := Encryption.exists_keep_prep_controlTime hprep
   obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_computesInControlTimeOn_of_isPPTOn hpost
   let c := c₁ + c₂ + c₃
   let d := d₁ + d₂ + d₃
@@ -697,16 +658,12 @@ private theorem exists_wordReduction_controlTime
           (Nat.le_add_right d₁ d₂ |>.trans (Nat.le_add_right _ d₃)) le_rfl)
   have hsecond : ComputesInControlTimeOn (encProd encX encS)
       (encProd (encProd encX encS) encOut) (B.tapes + t₂) (B.states + s₂)
-      (fun z => wordReductionStep2 c d B.profile (encProd encX encS z).length)
+      (fun z => Encryption.twoStageStep1 c d B.profile (encProd encX encS z).length)
       (fun z => (fun r => (z, r)) <$> program (prep z)) :=
-    (h2 hB).mono le_rfl le_rfl fun z => by
-      have ha := gluePoly_mono
-        (show c₂ ≤ c by omega) (show d₂ ≤ d by omega) (le_refl (encProd encX encS z).length)
-      have hb := stepEnvelope_mono B.profile ha
-      simp only [wordReductionStep2]
-      omega
+    (h2 hB).mono le_rfl le_rfl fun _ =>
+      Encryption.twoStageStep1_le (by omega) (by omega) (fun _ => le_rfl) _
   have h12 := hfirst.bind_seqTime (t₁ := fun m => 2 * gluePoly c d m)
-    (wordReductionStep2_mono c d B.profile) hsecond
+    (Encryption.twoStageStep1_mono c d B.profile) hsecond
   have hthird : ComputesInControlTimeOn (encProd (encProd encX encS) encOut) encFinal t₃ s₃
       (fun z => gluePoly c d (encProd (encProd encX encS) encOut z).length) post :=
     h3.mono le_rfl le_rfl fun _ =>
@@ -1280,7 +1237,7 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
         choice.1.length ≤ maxBlocks n ∧ choice.1.length < 2 ^ n := by
       intro choice hchoice
       have hlen := hB₁.length_le n hchoice
-      simp only [length_encProd, encBits, Function.Embedding.refl_apply, encUnary_apply,
+      simp only [length_encProd, encBits_apply, encUnary_apply,
         List.length_replicate] at hlen
       have hle : choice.1.length ≤ maxBlocks n := by omega
       exact ⟨hle, hle.trans_lt hmax_lt⟩
@@ -1290,13 +1247,13 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
         m₁.length < 2 ^ n := by
       intro choice hchoice K hK m₁ hm₁
       have hlen₁ := hB₁.length_le n hchoice
-      simp only [length_encProd, encBits, Function.Embedding.refl_apply, encUnary_apply,
+      simp only [length_encProd, encBits_apply, encUnary_apply,
         List.length_replicate] at hlen₁
       have hst : choice.2.length ≤ maxBlocks n := by omega
       have hK_len : K.length = (n + 1) * (rompelCompression G).keyLen n :=
         BitString.length_of_mem_support_uniformList hK
       have hlen₂ := hB₂.length_le (n, choice.2, K) hm₁
-      simp only [length_encProd, encBits, Function.Embedding.refl_apply, encUnary_apply,
+      simp only [length_encProd, encBits_apply, encUnary_apply,
         List.length_replicate, hK_len] at hlen₂
       have hinp :
           2 * n + 1 + (2 * choice.2.length + 1 + (n + 1) * (rompelCompression G).keyLen n) ≤
