@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkEndpointCounts
-public import Mathlib.Algebra.Group.Units.Equiv
 public import Mathlib.Logic.Equiv.Prod
 public import Mathlib.SetTheory.Cardinal.Finite
 
@@ -113,25 +112,24 @@ def assignedFiberEquiv (base : Equiv.Perm (X × Fin d)) (color : X → Fin (2 * 
     {e // Belongs (oldDartRoute base mask slots tags rest) (isThick color)
       (fun e => (atBundle offset e).1) b e} ≃
       Assigned d (color (bundleBase b)) (fun i => color (base.symm (bundleBase b, i)).1)
-        (fun i => mask (base.symm (bundleBase b, i))) := by
+        (fun i => mask (base.symm (bundleBase b, i))) :=
   let move := oldDartRoute base mask slots tags rest
   let atEnd := atBundle (C := Fin (2 * d + 1)) (L := L) (H := Fin d) offset
   let thick := isThick (T := T) (L := L) (H := Fin d) color
-  refine (splitAtThin move thick (fun e => (atEnd e).1) b).trans ?_
-  apply Equiv.sumCongr
-  · exact (bundleResidualEquiv atEnd b (fun e => thick e = false)).trans
-      { toFun := fun ⟨⟨i, m⟩, hm⟩ => (i, ⟨m, hm⟩)
-        invFun := fun (i, ⟨m, hm⟩) => ⟨(i, m), hm⟩
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl }
-  · apply (bundleResidualEquiv atEnd b
-      (fun e => thick e = false ∧ thick (move.symm e) = true)).trans
-    refine
-      { toFun := fun ⟨⟨i, m⟩, hm⟩ => ⟨i, m, Prod.ext hm.1 hm.2⟩
-        invFun := fun ⟨i, ⟨m, hm⟩⟩ =>
-          ⟨(i, m), congrArg Prod.fst hm, congrArg Prod.snd hm⟩
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl }
+  (splitAtThin move thick (fun e => (atEnd e).1) b).trans <|
+    Equiv.sumCongr
+      ((bundleResidualEquiv atEnd b (fun e => thick e = false)).trans
+        { toFun := fun ⟨⟨i, m⟩, hm⟩ => (i, ⟨m, hm⟩)
+          invFun := fun (i, ⟨m, hm⟩) => ⟨(i, m), hm⟩
+          left_inv := fun _ => rfl
+          right_inv := fun _ => rfl })
+      ((bundleResidualEquiv atEnd b
+        (fun e => thick e = false ∧ thick (move.symm e) = true)).trans
+        { toFun := fun ⟨⟨i, m⟩, hm⟩ => ⟨i, m, Prod.ext hm.1 hm.2⟩
+          invFun := fun ⟨i, ⟨m, hm⟩⟩ =>
+            ⟨(i, m), congrArg Prod.fst hm, congrArg Prod.snd hm⟩
+          left_inv := fun _ => rfl
+          right_inv := fun _ => rfl })
 
 /-- Every actual assigned CD fiber has exactly three quarters of the consumed lanes. -/
 theorem card_assignedFiber (base : Equiv.Perm (X × Fin d))

@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Flatten
 import CslibFrontier.Foundations.Data.List.Fold
+import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Data.List.GetD
 
@@ -448,13 +449,7 @@ theorem bitEquiv_wrappedDeBruijnTableSwitch (rows : List (List ℕ)) (ℓ₀ : F
     change q = (wrappedDeBruijnRead k ^ s) (q + Fin.ofNat (k + 1) s)
     rw [read_pow_apply, add_sub_cancel_right]
   have hrotate : bits.rotate s = List.ofFn fun q => BitString.bitEquiv (w q) := by
-    apply List.ext_getElem (by simp [bits])
-    intro a ha ha'
-    simp only [bits, List.getElem_rotate, List.length_ofFn, List.getElem_ofFn, w, wordPerm, hinv]
-    congr 1
-    apply congrArg v.word
-    apply Fin.ext
-    simp only [Fin.val_add, Fin.val_ofNat, Nat.add_mod_mod]
+    simp only [bits, List.rotate_ofFn, w, wordPerm, hinv]
   have hj : BitString.lsbValue (bits.rotate s) = (index w).val := by
     rw [hrotate, BitString.lsbValue_ofFn]
     rfl
@@ -701,10 +696,11 @@ theorem exists_wrappedDeBruijnRoute_gatePorts {n m : ℕ} {ι : Type*} [Finite �
   have hmin : (n + 2) ^ 2 ≤ m - 1 := by omega
   obtain ⟨dir, hroute, hinj⟩ := exists_wrappedDeBruijnRoute_perm_steps (k := n + 1)
     (m := m) π 0 (m - 1) hmin (by omega)
-  refine ⟨dir, fun i => WrappedDeBruijnVertex.ext ((hroute (src i)).trans (hπ i)) ?_,
-    fun s hs => (hinj s hs).comp src.injective⟩
-  apply Fin.ext
-  rw [val_wrappedDeBruijnRoute_layer, Fin.val_ofNat, Fin.val_zero, Nat.zero_add]
+  refine ⟨dir, ?_, fun s hs => (hinj s hs).comp src.injective⟩
+  intro i
+  refine WrappedDeBruijnVertex.ext ((hroute (src i)).trans (hπ i)) ?_
+  simpa only [src, Function.Embedding.trans_apply, zero_add] using
+    wrappedDeBruijnRoute_layer dir ⟨src i, 0⟩ (m - 1)
 
 /-- With `n = ⌈log₂ g⌉` label bits, the width-`n + 2` graph with a gate layer and a routing
 segment has room for `g` gate labels. Its total vertex count is at most `8 * max g 1` times
