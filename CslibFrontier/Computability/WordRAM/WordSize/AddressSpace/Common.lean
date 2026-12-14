@@ -10,14 +10,13 @@ module
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Rename
 public import CslibFrontier.Computability.WordRAM.WordSize.BitStream
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
-import CslibFrontier.Computability.WordRAM.WordSize.Compile.Limbs
 import CslibFrontier.Tactic.Fits
 
 /-!
 # Shared scaffolding for address-space word-size simulations
 
-Layout-independent packed-frontier fit bounds, resize-setup and size-bump micro-sequences, and
-generic pre-clear / simulation postconditions shared by `WordSize.AddressSpace.Single` and
+Layout-independent packed-frontier fit monotonicity, resize-setup and size-bump micro-sequences,
+and generic pre-clear / simulation postconditions shared by `WordSize.AddressSpace.Single` and
 `WordSize.AddressSpace.Multi`.
 
 ## Main definitions
@@ -29,11 +28,10 @@ generic pre-clear / simulation postconditions shared by `WordSize.AddressSpace.S
 
 ## Main results
 
-* `fits_packed_mono`, `fits_frontier_w₂`: packed frontier `Fits` monotonicity and target-width
-  logical-frontier bound.
+* `fits_packed_mono`: packed frontier `Fits` monotonicity in the logical frontier.
 * `hpeak_left`, `grow_le_peak`, `pk_max_packed`: source peak propagation and packed-peak max law.
-* `setupResizeCode_exec`, `bumpSizeCode_exec`, `extend_kept`: `CodeExecPeak` specs and kept-register
-  framing.
+* `ne_of_kept`, `setupResizeCode_exec`, `bumpSizeCode_exec`, `extend_kept`: `CodeExecPeak` specs
+  and kept-register disequality / framing.
 * `withClear_exec`, `mk_preClear_same`, `sim_refl`, `sim_join`: generic clear-epilogue folding and
   sequential composition for `SimPost`.
 -/
@@ -52,16 +50,6 @@ theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
     Fits w₂ (base + packedWords s₁ w₁ w₂) := by
   have := packedWords_mono (w₁ := w₁) (w₂ := w₂) hs le_rfl
   fits
-
-/-- A logical frontier `S` that fits in `w₁` bits and whose packed end fits in `w₂ > 0` bits also
-fits in `w₂` bits. -/
-theorem fits_frontier_w₂ {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂)
-    (hfitEnd : Fits w₂ (base + packedWords S w₁ w₂)) (hfitS : Fits w₁ S) :
-    Fits w₂ S := by
-  by_cases hle : w₁ ≤ w₂
-  · exact hfitS.mono hle
-  · have := le_packedWords_of_le (S := S) hw₂ (show w₂ ≤ w₁ by omega)
-    fits
 
 /-- Left peak bound propagated backward through a sequential `CodeExecPeak` continuation. -/
 theorem hpeak_left [DecidableEq ι] {B' : Basis} {r w T : ℕ} {S_peak : ι → ℕ}

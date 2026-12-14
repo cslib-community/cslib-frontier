@@ -190,10 +190,6 @@ private theorem not_isKept_resize (r d k : ℕ) (m : Fin 12) :
     dsimp only [multiScratchCount]
     omega⟩
 
-private theorem ne_of_isKept {r d k : ℕ} {a b : Fin (asMultiRegs r d k)}
-    (ha : IsKept r d k a) (hb : ¬IsKept r d k b) : a ≠ b :=
-  fun h => hb (h ▸ ha)
-
 private theorem size_ne_embed {r d k : ℕ} (q : Fin k) (i : Fin (multiRegs r d)) :
     asMultiSizeReg r d k q ≠ asMultiEmbed r d k i := fun h => by
   have hv := congrArg Fin.val h
@@ -299,7 +295,7 @@ private theorem asMultiRel_set_scratch {r d k w₁ w₂ v : ℕ} {portIdx : ι �
     (hj : ¬IsKept r d k j) (hv : Fits w₂ v) :
     ASMultiRel r d k w₁ w₂ portIdx baseOf src (x.set j v) :=
   asMultiRel_of_kept hrel (hrel.tgt_bounded.set hv) rfl fun _ hk =>
-    Function.update_of_ne (ne_of_isKept hk hj) _ _
+    Function.update_of_ne (ne_of_kept hk hj) _ _
 
 private theorem toMultiRel {r d k base S w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
     {mem : ℕ → ℕ} {src : AddressSpace.Data ι r} {srcF : WordRAM.Data r}
@@ -1141,7 +1137,11 @@ private theorem growAtom_exec [DecidableEq ι] {C r k w₁ w₂ maxBits : ℕ}
       (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
   let d := 3 * C
   set S := (src.addressSpaces t).frontier
-  have hfitS₂ : Fits w₂ (S + 1) := fits_frontier_w₂ (by omega) hfitEnd hfitS
+  have hfitS₂ : Fits w₂ (S + 1) := by
+    by_cases hle : w₁ ≤ w₂
+    · exact hfitS.mono hle
+    · have := le_packedWords_of_le (S := S + 1) (show 0 < w₂ by omega) (show w₂ ≤ w₁ by omega)
+      fits
   obtain ⟨u₀, hsk, hru₀, hu₀as, hu₀sz⟩ := storeKeptToLimbs_exec (σ := σ) (dst := dst)
     (s := asMultiSizeReg r d k (portIdx t)) hw₂ (width_le_three_mul_half hw₂ hC)
     hrel (hrel.size_eq t) (by fits)
@@ -1787,8 +1787,8 @@ private example : CodeExecPeak 3 (compileMulti true 2 exPortIdx exBaseOf exCode)
   have hinj : Function.Injective exPortIdx := by decide
   have hfit : ∀ p : Bool, Fits 3 (exBaseOf p + packedWords (cond p 1 2) 5 3) := by decide
   have hnk {j : Fin (asMultiRegs 3 6 2)} (hj : ¬IsKept 3 6 2 j) : exTgt.regs j = 0 :=
-    exTgt_regs_of_ne (ne_of_isKept (isKept_width 3 6 2) hj).symm
-      (ne_of_isKept (isKept_size 3 6 2 0) hj).symm
+    exTgt_regs_of_ne (ne_of_kept (isKept_width 3 6 2) hj).symm
+      (ne_of_kept (isKept_size 3 6 2 0) hj).symm
   have hsz : ASMultiScratchZero 3 6 2 exTgt :=
     ⟨hnk (not_isKept_cond 3 6 2), hnk (not_isKept_one 3 6 2),
       hnk (not_isKept_base 3 6 2), fun m => hnk (not_isKept_scratch 3 6 2 m)⟩

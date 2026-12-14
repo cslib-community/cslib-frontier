@@ -135,10 +135,6 @@ private theorem not_isKept_resize (r k : ℕ) (m : Fin 12) :
   unfold IsKept asSingleResizeMap
   split_ifs <;> simp only [asSingleEmbed, Fin.val_castAdd, singleScratch, singleRegs] <;> omega
 
-private theorem ne_of_isKept {r k : ℕ} {a b : Fin (asSingleRegs r k)}
-    (ha : IsKept r k a) (hb : ¬IsKept r k b) : a ≠ b :=
-  fun h => hb (h ▸ ha)
-
 private def asSingleScratchList (r k : ℕ) : List (Fin (asSingleRegs r k)) :=
   asSingleBaseReg r k :: List.ofFn (asSingleResizeMap r k)
 
@@ -200,7 +196,7 @@ private theorem asSingleRel_set_scratch {r k w₁ w₂ v : ℕ} {portIdx : ι �
     (hd : ¬IsKept r k d) (hv : Fits w₂ v) :
     ASSingleRel r k w₁ w₂ portIdx baseOf src (x.set d v) :=
   asSingleRel_of_kept hrel (hrel.tgt_bounded.set hv) rfl fun _ hj =>
-    Function.update_of_ne (ne_of_isKept hj hd) _ _
+    Function.update_of_ne (ne_of_kept hj hd) _ _
 
 private theorem size_ne_reg {r k : ℕ} (q : Fin k) (d : Fin r) :
     asSingleSizeReg r k q ≠ asSingleReg r k d := fun h => by
@@ -485,7 +481,7 @@ private theorem liftCompiled_exec [DecidableEq ι] {isExact : Bool} {r k base S 
       have hjlt := j.isLt
       simp only [asSingleEmbed, Fin.val_castAdd] at hv
       omega).trans (Function.update_of_ne
-        (ne_of_isKept (isKept_size r k q) (not_isKept_base r k)) _ _),
+        (ne_of_kept (isKept_size r k q) (not_isKept_base r k)) _ _),
     hryd.packed, hym, hhas⟩
 
 private theorem liftRO_sim [DecidableEq ι] {isExact : Bool} {r k base S w₁ w₂ : ℕ}
@@ -853,9 +849,9 @@ private theorem copyKept_exec [DecidableEq ι] {r k w₁ w₂ v : ℕ} {portIdx 
     ⟨⟨src.set d v, _, hp, asSingleRel_set_reg hle hrel d hv,
       fun p => (hpk p).trans (hrel.frontier_eq p)⟩,
       fun ⟨hb, hm⟩ => ⟨(Function.update_of_ne
-        (ne_of_isKept (isKept_reg r k d) (not_isKept_base r k)).symm _ _).trans hb,
+        (ne_of_kept (isKept_reg r k d) (not_isKept_base r k)).symm _ _).trans hb,
         fun m => (Function.update_of_ne
-          (ne_of_isKept (isKept_reg r k d) (not_isKept_resize r k m)).symm _ _).trans (hm m)⟩,
+          (ne_of_kept (isKept_reg r k d) (not_isKept_resize r k m)).symm _ _).trans (hm m)⟩,
       fun j _ => Function.update_of_ne (size_ne_reg j d) _ _,
       fun _ _ _ => rfl⟩) (by decide)
 
