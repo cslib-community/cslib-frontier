@@ -1329,20 +1329,6 @@ example :
     (isPPT_watersWordZeroQueryDLogAdversary primePairing computableInPolyTime_constD7
       computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime)
 
--- `WithinWatersWordQueryBounds` holds for the `0`-query DLog adversary with `q₁ = q₂ = 0`,
--- `maxL = 1`, and carried state bounded by `watersMPKLen`.
-example (n : ℕ) :
-    WithinWatersWordQueryBounds primePairing (fun _ => d7) idLen2 n 0 0 1
-      (watersMPKLen primePairing (fun _ => d7) idLen2 n)
-      (watersWordZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2 decodeG1ExpPrime) := by
-  refine ⟨fun _ _ => OracleComp.IsCostBounded.pure _ 0, fun mpk _ _ _ _ ident m₀ m₁ st hmpk h => ?_,
-    fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩
-  simp only [watersWordZeroQueryDLogAdversary, ProbOracleComp.runWith_pure,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-  rcases h with ⟨⟨⟨_, ⟨hm₀, _⟩⟩, hst⟩, _⟩
-  rw [hst, hm₀]
-  exact ⟨hmpk, by decide⟩
-
 -- Exact advantage `1` and concrete/asymptotic `0`-query refutations across encoded, single-bit,
 -- and word Waters IBE on `primePairing` / `d7`.
 example (n : ℕ) :
@@ -1367,7 +1353,7 @@ example (n : ℕ) :
     (fun p => (primeDecode p.1 p.2).isSome)
     (fun dn => bitToGTWord primePairing dn false)
     (fun dn => bitToGTWord primePairing dn true)
-    decodeG1ExpPrime_correct n
+    n (decodeG1ExpPrime_correct d7)
     ⟨by dsimp only [bitToGTWord, primePairing, primeFields, PrimeOrderGroupFamily.self]; decide,
       by dsimp only [bitToGTWord, primePairing, primeFields, PrimeOrderGroupFamily.self]; decide⟩
     ⟨0, primePairing.GT.generator d7, (primePairing.GT.generator_ne_zero d7).symm, rfl, rfl⟩
@@ -1383,7 +1369,7 @@ example (n : ℕ) :
         (watersBitZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
           decodeG1ExpPrime).toPrivate true n)) = 1 :=
   advantage_watersBitZeroQueryDLogAdversary_eq_one primePairing (fun _ => d7) idLen2
-    decodeG1ExpPrime_correct n
+    n (decodeG1ExpPrime_correct d7)
 
 example (n : ℕ) :
     Game.advantage
@@ -1396,7 +1382,7 @@ example (n : ℕ) :
         (watersWordZeroQueryDLogAdversary primePairing (fun _ => d7) idLen2
           decodeG1ExpPrime).toPrivate true n)) = 1 :=
   advantage_watersWordZeroQueryDLogAdversary_eq_one primePairing (fun _ => d7) idLen2
-    decodeG1ExpPrime_correct n
+    n (decodeG1ExpPrime_correct d7)
 
 example :
     ¬ Game.IndistinguishableWithin
@@ -1410,7 +1396,7 @@ example :
         ∀ mpk st ct, (A.choose k mpk).IsQueryBounded q ∧ (A.guess k st ct).IsQueryBounded q)
       (fun _ _ => (1 / 2 : ℝ≥0)) :=
   not_watersWordIBE_indistinguishableWithin_of_zeroQueryDLog primePairing (fun _ => d7) idLen2
-    decodeG1ExpPrime_correct (n := 0) (r := 0)
+    (decodeG1ExpPrime_correct d7) (n := 0) (r := 0)
     (fun mpk st ct => isQueryBounded_watersWordZeroQueryDLogAdversary primePairing (fun _ => d7)
       idLen2 decodeG1ExpPrime 0 mpk st ct)
     (by norm_num)
@@ -1427,7 +1413,7 @@ example :
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const false)))
     (computableInPolyTime_bitToGTWord primePairing |>.comp
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const true)))
-    computableInPolyTime_decodeG1ExpPrime decodeG1ExpPrime_correct
+    computableInPolyTime_decodeG1ExpPrime (fun _ => decodeG1ExpPrime_correct d7)
     (fun _ => ⟨by
       dsimp only [Function.comp_def, bitToGTWord, primePairing, primeFields,
         PrimeOrderGroupFamily.self]
@@ -1443,13 +1429,15 @@ example :
     ¬ Encryption.IBESemanticOn (watersValid idLen2) encBool
       (watersBitIBE primePairing (fun _ => d7) idLen2) :=
   not_ibeSemanticOn_watersBitIBE_of_zeroQueryDLog primePairing computableInPolyTime_constD7
-    computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime decodeG1ExpPrime_correct
+    computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime
+    (fun _ => decodeG1ExpPrime_correct d7)
 
 example :
     ¬ Encryption.IBESemanticOn (watersValidWord idLen2) encBits
       (watersWordIBE primePairing (fun _ => d7) idLen2) :=
   not_ibeSemanticOn_watersWordIBE_of_zeroQueryDLog primePairing computableInPolyTime_constD7
-    computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime decodeG1ExpPrime_correct
+    computableInPolyTime_idLen2 computableInPolyTime_decodeG1ExpPrime
+    (fun _ => decodeG1ExpPrime_correct d7)
 
 end CslibFrontierTests.Crypto.WatersIBE
 

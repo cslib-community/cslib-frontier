@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.WatersIBE.Scheme
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Computational.WatersIBE.Coupling
 import CslibFrontier.Crypto.Game.Hybrid
@@ -171,10 +172,10 @@ private theorem waters_ibe_unif_adv_lo (P : PairingGroupFamily)
         ((4 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n := by
     game_trans [watersIBEUnifGame P d ℓ isElemT adv false n,
       watersIBEUnifGame P d ℓ isElemT adv true n]
-    · exact advantage_privateIBEGameOn_watersIBEUnifGame_le P hisElem_sound B false n
+    · exact advantage_privateIBEGameOn_watersIBEUnifGame_le_at P hisElem_sound (B.at n) false
     · exact le_rfl
     · exact (Game.advantage_comm _ _).trans_le
-        (advantage_privateIBEGameOn_watersIBEUnifGame_le P hisElem_sound B true n)
+        (advantage_privateIBEGameOn_watersIBEUnifGame_le_at P hisElem_sound (B.at n) true)
     · exact le_rfl
   have hdr_le : 2 * (((4 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n) ≤
       (4 : ℝ≥0)⁻¹ * (((n + 1 : ℕ) ^ k : ℕ) : ℝ≥0)⁻¹ := by
@@ -217,8 +218,7 @@ private theorem waters_dbdh_step_at_n (P : PairingGroupFamily)
   have hLpos : 0 < L := Cslib.Probability.dyadicSize_pos _
   have hmpos : 0 < m := Cslib.Probability.dyadicSize_pos _
   have h1p : 1 ≤ (n + 1) ^ k := Nat.one_le_pow k (n + 1) (Nat.succ_pos n)
-  have hqm : B.qChoose n + B.qGuess n ≤ m := (lt_trans (by nlinarith) hm_gt).le
-  have hdec := waters_decouple_window P hisElem_sound (M_bound := M_bound) B n hq hqm
+  have hdec := waters_decouple_window_at P hisElem_sound (M_bound := M_bound) (B.at n) hq
   have hδ_le : (((B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / ((L * m * m : ℕ) : ℝ≥0) : ℝ) ≤
       (8 : ℝ)⁻¹ * (γ : ℝ) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ := by
     have hmulN : (B.qChoose n + B.qGuess n) * 8 * (L * m) * (n + 1) ^ k ≤ L * m ^ 2 := by
@@ -253,7 +253,7 @@ private theorem waters_dbdh_step_at_n (P : PairingGroupFamily)
           (Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
             (watersIBEUnifGame P d ℓ isElemT adv true n) : ℝ) := by exact_mod_cast hunif_lo
       linarith [mul_le_mul_of_nonneg_left hunifR (NNReal.coe_nonneg γ)]
-    dsimp only [L, m, γ] at h1 hdec hδ_le ⊢
+    dsimp only [L, m, γ, WatersAdvBounds.at] at h1 hdec hδ_le ⊢
     rw [NNReal.coe_div] at hdec
     linarith [h1, hdec, hδ_le]
   have h64 : (((64 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ)⁻¹) ≤
@@ -262,8 +262,8 @@ private theorem waters_dbdh_step_at_n (P : PairingGroupFamily)
         (((2 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ)⁻¹) :=
       inv_anti₀ (by positivity) (by norm_cast; gcongr; omega)
     exact (h2.trans_eq (by simpa only [Nat.cast_ofNat] using hinvSplit 2)).trans (by gcongr)
-  have hsumHi := waters_dbdh_adv_sum_hi P M_bound hisElem_sound B n
-  dsimp only [L, m, γ] at h64 hgam_lo herr2' ⊢
+  have hsumHi := waters_dbdh_adv_sum_hi_at P M_bound hisElem_sound (B.at n)
+  dsimp only [L, m, γ, WatersAdvBounds.at] at h64 hgam_lo herr2' hsumHi ⊢
   cast_linarith [h64, hgam_lo, hsumHi, herr2']
 
 private theorem waters_dbdh_pigeonhole {f0 f1 : ℕ → ℝ≥0} {A E : ℕ}
@@ -870,20 +870,24 @@ theorem choose_state_watersWordToBit (P : PairingGroupFamily) (d : ℕ → P.G�
           (watersBitIBE P d ℓ n).encrypt mpk ident b)).support →
         (Encoding.encList encBits cts).length ≤ maxLen n * (2 * bitCTLen + 3) := by
       intro bs cts hbs hcts
-      have hlen : cts.length = bs.length ∧ ∀ c ∈ cts, c.length ≤ bitCTLen := by
-        induction bs generalizing cts with
-        | nil =>
-          rw [List.mapM_nil] at hcts
-          supp_cases hcts with ⟨rfl⟩
-          exact ⟨rfl, fun _ h => by cases h⟩
-        | cons b bs ih =>
-          rw [List.mapM_cons] at hcts
-          supp_cases hcts with ⟨c, hc, cts', hcts', rfl⟩
-          obtain ⟨hl', hm'⟩ := ih cts' (Nat.le_of_succ_le hbs) hcts'
-          exact ⟨by simp [hl'], fun x hx =>
-            (List.mem_cons.mp hx).elim (· ▸ hBitCT ident b hid c hc) (hm' x)⟩
-      exact (WatersIBE.length_encList_bits_le cts bitCTLen hlen.2).trans
-        (Nat.mul_le_mul_right _ (hlen.1.le.trans hbs))
+      have hfa := (ProbComp.mem_support_mapM_iff _ bs cts).mp hcts
+      have hmem : ∀ c ∈ cts, (encBits c).length ≤ bitCTLen := by
+        have hgo : ∀ {bs' cts'},
+            List.Forall₂
+              (fun a b => b ∈ ((watersBitIBE P d ℓ n).encrypt mpk ident a).eval.support)
+              bs' cts' →
+            ∀ c ∈ cts', (encBits c).length ≤ bitCTLen := by
+          intro bs' cts' h
+          induction h with
+          | nil => simp
+          | cons hab _ ih =>
+            intro c hc
+            rcases List.mem_cons.mp hc with rfl | hc'
+            · simpa only [encBits_apply] using hBitCT ident _ hid _ hab
+            · exact ih c hc'
+        exact hgo hfa
+      exact (Turing.MultiTapeTM.length_encList_le encBits cts hmem).trans
+        (Nat.mul_le_mul (hfa.length_eq ▸ hbs) (by omega))
     have hfrontLe := hMapEnc (m₁.take split) ctsF
       (List.length_take.le.trans ((Nat.min_le_right _ _).trans (hmlen ▸ hmle))) hctsF
     have hbackLe := hMapEnc (m₀.drop (split + 1)) ctsB
