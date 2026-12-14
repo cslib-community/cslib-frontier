@@ -652,8 +652,8 @@ private example :
       sparseDepthTwoSharpSAT 1 sampleDenseRejectCircuit = 0 := by
   have hng : ¬ SparseDepthTwo.sparseDepthTwoGuard 1 sampleDenseRejectCircuit :=
     fun ⟨_, h⟩ => by
-    revert h
-    decide
+      revert h
+      decide
   exact ⟨hng, fun h => hng h.1, sparseDepthTwoSharpSAT_eq_zero_of_not_guard 1 _ hng⟩
 
 end Cslib.Circuits.Boolean.WeightedThreshold
