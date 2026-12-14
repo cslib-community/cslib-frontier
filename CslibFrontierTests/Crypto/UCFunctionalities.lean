@@ -58,7 +58,7 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
    `ucWithinCalls` sharpness separations (`not_corruptSubmit_outcome_succWithin_lt`,
    `not_preemptLatch_outcome_succWithin_lt`, `not_overwriteSubmit_step_succWithin_lt`) in
    `CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatchConcrete.lean`.
-8. Concrete tightness, commutativity, and `FirstWriteRel` checks for
+8. Concrete tightness and `FirstWriteRel` checks for
    `CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean`.
 -/
 
@@ -1866,7 +1866,7 @@ end CslibFrontierTests.Crypto.ConcreteUcObliviousTransfer
 end ConcreteUcObliviousTransfer
 
 /-!
-## Shared First-Write Table Encoding, Commutativity, and `FirstWriteRel` Checks
+## Shared First-Write Table Encoding and `FirstWriteRel` Checks
 
 Compact concrete checks for
 `CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean` (anonymous
@@ -1877,27 +1877,18 @@ section ConcreteUcFirstWriteTable
 
 open Cslib.Crypto.Protocols.UC
 
--- Fresh insertion attains both `length_insertTableIfAbsent_le` (`+ 1`) and the exact
--- `4 * c.length + 2 * m.length + 3` bit-length bound; a colliding insertion adds `0`.
+-- Fresh insertion attains the exact `4 * c.length + 2 * m.length + 3` bit-length bound in
+-- `length_encFirstWriteTable_insertTableIfAbsent_le`; a colliding insertion leaves the table
+-- unchanged.
 example :
     let c : List Bool := [true]
     let m : List Bool := [false, true]
     let t₁ := insertTableIfAbsent [] c m
     let t₂ := insertTableIfAbsent t₁ c [true, true, true]
-    t₁.length = 1 ∧
-      (encFirstWriteTable t₁).length =
-        (encFirstWriteTable []).length + (4 * c.length + 2 * m.length + 3) ∧
-      t₂ = t₁ ∧
-      t₂.length ≤ t₁.length + 1 := by
+    (encFirstWriteTable t₁).length =
+      (encFirstWriteTable []).length + (4 * c.length + 2 * m.length + 3) ∧
+      t₂ = t₁ := by
   decide
-
--- Distinct-key insertions commute at every lookup key; equal-key insertions do not.
-example (c' : List Bool) :
-    (insertTableIfAbsent (insertTableIfAbsent [] [true] [false]) [false] [true]).lookup c' =
-      (insertTableIfAbsent (insertTableIfAbsent [] [false] [true]) [true] [false]).lookup c' ∧
-    (insertTableIfAbsent (insertTableIfAbsent [] [true] [false]) [true] [true]).lookup [true] ≠
-      (insertTableIfAbsent (insertTableIfAbsent [] [true] [true]) [true] [false]).lookup [true] :=
-  ⟨lookup_insertTableIfAbsent_comm_of_ne [] (by decide) [false] [true] c', by decide⟩
 
 -- `FirstWriteRel` holds for `insertTableIfAbsent` and rejects overwriting a recorded key.
 example :

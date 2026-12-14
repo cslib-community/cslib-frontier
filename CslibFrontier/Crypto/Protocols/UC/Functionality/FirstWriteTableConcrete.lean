@@ -10,19 +10,18 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Shared Encoding, Polytime, and Monotonicity Helpers for `insertTableIfAbsent`
 
 Original library infrastructure (no cited theorem) consolidating the framed wire encoding,
-length bounds, multi-tape polynomial-time certificate, distinct-key commutativity, and
-first-write-wins monotonicity lifting lemmas for `insertTableIfAbsent`
+additive bit-length bound, multi-tape polynomial-time certificate, and first-write-wins
+monotonicity lifting lemma for `insertTableIfAbsent`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTable.lean`) in the static-corruption,
 fixed-`n`-party, pull-only UC model (`#6043`, `#11047`).
 
@@ -38,22 +37,16 @@ Shared by `UCSymmetricAE` (`ProtocolPPT.lean`, `Reduction.lean`), `UCPKE` (`Repl
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.length_insertTableIfAbsent_le`: each `insertTableIfAbsent` adds at most
-  one list entry.
 * `Cslib.Crypto.Protocols.UC.length_encFirstWriteTable_insertTableIfAbsent_le`: additive encoded
   bit-length bound (`≤ 4 * c.length + 2 * m.length + 3`) for `insertTableIfAbsent`.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_insertTableIfAbsent`: compositional multi-tape
   polynomial-time certificate for `insertTableIfAbsent` under `encFirstWriteTable`.
-* `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_comm_of_ne`: insertions at distinct keys
-  commute at every lookup key.
 * `Cslib.Crypto.Protocols.UC.FirstWriteRel.refl`,
   `Cslib.Crypto.Protocols.UC.FirstWriteRel.trans`,
   `Cslib.Crypto.Protocols.UC.FirstWriteRel.insertTableIfAbsent`: preorder and single-step
   monotonicity laws for `FirstWriteRel`.
-* `Cslib.Crypto.Protocols.UC.corruptRouter_firstWriteRel_of_handle`,
-  `Cslib.Crypto.Protocols.UC.execMachine_firstWriteRel_of_handle`,
-  `Cslib.Crypto.Protocols.UC.execMachine_compose_firstWriteRel_of_handle`: multi-step
-  `FirstWriteRel` lifting across `corruptRouter`, `execMachine`, and `UC.compose`.
+* `Cslib.Crypto.Protocols.UC.execMachine_firstWriteRel_of_handle`: multi-step `FirstWriteRel`
+  lifting across `execMachine`.
 -/
 
 public section
@@ -66,14 +59,6 @@ open Turing.MultiTapeTM
 framed `(ciphertext, plaintext)` bit-string pairs. -/
 abbrev encFirstWriteTable : List (List Bool × List Bool) ↪ List Bool :=
   encList (encProd encBits encBits)
-
-/-- Each `insertTableIfAbsent` adds at most one entry to the association list. -/
-theorem length_insertTableIfAbsent_le (table : List (List Bool × List Bool)) (c m : List Bool) :
-    (insertTableIfAbsent table c m).length ≤ table.length + 1 := by
-  unfold insertTableIfAbsent
-  split_ifs
-  · exact Nat.le_succ _
-  · exact Nat.le_refl _
 
 /-- Each `insertTableIfAbsent` increases the `encFirstWriteTable` bit length by at most
 `4 * c.length + 2 * m.length + 3` bits. -/
@@ -96,20 +81,6 @@ theorem computableInPolyTime_insertTableIfAbsent {γ : Type} {enc : γ ↪ List 
       enc encFirstWriteTable := by
   unfold insertTableIfAbsent
   polytime
-
-/-- Insertions at distinct keys `c₁ ≠ c₂` commute at every lookup key `c'`. -/
-theorem lookup_insertTableIfAbsent_comm_of_ne (table : List (List Bool × List Bool))
-    {c₁ c₂ : List Bool} (hne : c₁ ≠ c₂) (m₁ m₂ c' : List Bool) :
-    (insertTableIfAbsent (insertTableIfAbsent table c₁ m₁) c₂ m₂).lookup c' =
-      (insertTableIfAbsent (insertTableIfAbsent table c₂ m₂) c₁ m₁).lookup c' := by
-  simp only [lookup_insertTableIfAbsent, hne, hne.symm, ↓reduceIte, ite_self]
-  by_cases h1 : c' = c₁
-  · subst h1
-    simp [hne]
-  · by_cases h2 : c' = c₂
-    · subst h2
-      simp [hne.symm]
-    · simp [h1, h2]
 
 /-- Monotone first-write extension relation on association tables: every key-value binding present
 in `t₁` remains bound to the same value in `t₂`. -/
@@ -134,22 +105,6 @@ theorem insertTableIfAbsent (t : List (List Bool × List Bool)) (c m : List Bool
 
 end FirstWriteRel
 
-/-- Lifting single-step `FirstWriteRel` preservation of `(π κ C).handle` across any program
-executed against `corruptRouter C (π κ C)`. -/
-theorem corruptRouter_firstWriteRel_of_handle {n : ℕ} {In Out NetQ NetR α : Type}
-    (π : Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (getTable : (π κ C).State → List (List Bool × List Bool))
-    (hstep : ∀ q s r, r ∈ (Machine.closeEval (((π κ C).handle q).run s)).support →
-      FirstWriteRel (getTable s) (getTable r.2))
-    (prog : ProbOracleComp (execSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) α)
-    (s₀ : (π κ C).State) {a : α} {s₁ : (π κ C).State}
-    (hres : (a, s₁) ∈ (Machine.closeEval ((corruptRouter C (π κ C)).runFrom prog s₀)).support) :
-    FirstWriteRel (getTable s₀) (getTable s₁) :=
-  corruptRouter_invariant_of_mem_support_runFrom C (π κ C)
-    (fun s s' => FirstWriteRel (getTable s) (getTable s'))
-    (fun s => FirstWriteRel.refl (getTable s))
-    (fun h₁₂ h₂₃ => h₁₂.trans h₂₃) hstep prog s₀ hres
-
 /-- Lifting single-step `FirstWriteRel` preservation of `(π κ C).handle` across arbitrary
 `execMachine π A κ C` executions. -/
 theorem execMachine_firstWriteRel_of_handle {n : ℕ} {In Out NetQ NetR AdvQ AdvR α : Type}
@@ -167,36 +122,5 @@ theorem execMachine_firstWriteRel_of_handle {n : ℕ} {In Out NetQ NetR AdvQ Adv
     (fun s s' => FirstWriteRel (getTable s) (getTable s'))
     (fun s => FirstWriteRel.refl (getTable s))
     (fun h₁₂ h₂₃ => h₁₂.trans h₂₃) hstep prog st₀ hres
-
-/-- Composition monotonicity helper: if subroutine `(π κ C).handle` preserves `FirstWriteRel` on
-`getTable`, then any outer hybrid protocol `ρ` composed with `π` (`UC.compose ρ π`) preserves
-`FirstWriteRel` on the subroutine table across arbitrary `execMachine` executions. -/
-theorem execMachine_compose_firstWriteRel_of_handle
-    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR AdvQ AdvR α : Type}
-    (ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (π : Protocol n SubIn SubOut NQ NR)
-    (A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ)
-      (NetR ⊕ RoutedNetR SubOut NR) AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n))
-    (getTable : (π κ C).State → List (List Bool × List Bool))
-    (hstep : ∀ q s r, r ∈ (Machine.closeEval (((π κ C).handle q).run s)).support →
-      FirstWriteRel (getTable s) (getTable r.2))
-    (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
-    (sA₀ : (A κ C).State) (sρ₀ : (ρ κ C).State) (sπ₀ : (π κ C).State)
-    {a : α} {sA₁ : (A κ C).State} {sρ₁ : (ρ κ C).State} {sπ₁ : (π κ C).State}
-    (hres : (a, (sA₁, sρ₁, sπ₁)) ∈
-      (Machine.closeEval ((execMachine (UC.compose ρ π) A κ C).runFrom prog
-        (sA₀, sρ₀, sπ₀))).support) :
-    FirstWriteRel (getTable sπ₀) (getTable sπ₁) := by
-  refine execMachine_firstWriteRel_of_handle (UC.compose ρ π) A κ C (fun s => getTable s.2)
-    (fun q s r hr => ?_) prog (sA₀, sρ₀, sπ₀) hres
-  rcases r with ⟨rOut, rρ, rπ⟩
-  rcases q with ⟨i, x⟩ | ⟨oq | sq⟩ <;>
-  · dsimp only [UC.compose, Machine.comp, hybridWrap, hybridWrapWith, StateT.run, StateT.lift] at hr
-    rw [Machine.closeEval_map] at hr
-    supp_cases hr with ⟨⟨⟨out, sρ'⟩, sπ'⟩, hsub, heq⟩
-    have hsπ : rπ = sπ' := congrArg (Prod.snd ∘ Prod.snd) heq.symm
-    rw [hsπ]
-    exact corruptRouter_firstWriteRel_of_handle π κ C getTable hstep _ s.2 hsub
 
 end Cslib.Crypto.Protocols.UC
