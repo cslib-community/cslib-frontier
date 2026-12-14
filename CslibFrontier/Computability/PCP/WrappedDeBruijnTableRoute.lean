@@ -102,30 +102,34 @@ private theorem polyTime_rotateBits {α : Type} {inp : α ↪ List Bool}
   simp only [List.rotate_eq_drop_append_take_mod]
   polytime
 
+/-- A framed list of gate rows in stage order. Each row is a framed list of binary
+destination indices in word-index order. -/
+abbrev encWrappedDeBruijnRoutingTables : List (List ℕ) ↪ List Bool :=
+  encList (encList encNat)
+
 /-- Native switch lookup in framed binary gate rows, a unary stage, and a raw
 physical word. The algorithm is total on arbitrary tables and word lengths. -/
 theorem computableInPolyTime_wrappedDeBruijnTableBit :
     ComputableInPolyTime
       (fun p : List (List ℕ) × (ℕ × List Bool) => wrappedDeBruijnTableBit p.1 p.2.1 p.2.2)
-      (encProd (encList (encList encNat)) (encProd encUnary encBits)) encBool := by
-  let encRows := encList (encList encNat)
-  let input := encProd encRows (encProd encUnary encBits)
-  have hrows := ComputableInPolyTime.fst encRows (encProd encUnary encBits)
+      (encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)) encBool := by
+  let input := encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
+  have hrows := ComputableInPolyTime.fst encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
   have hstage : ComputableInPolyTime (fun p => p.2.1) input encUnary := by
-    polytime [input, encRows]
-  have hrotate := polyTime_rotateBits (by polytime [input, encRows] :
+    polytime [input]
+  have hrotate := polyTime_rotateBits (by polytime [input] :
     ComputableInPolyTime (fun p => p.2.2) input encBits) hstage
   have hkey := ComputableInPolyTime.bitsToNat.comp hrotate
   have hbit : ComputableInPolyTime
       (fun p => p.2.2.length - 1 - p.2.1 % p.2.2.length) input encUnary := by
-    polytime [input, encRows]
+    polytime [input]
   have hrow := ComputableInPolyTime.listGetDWithInput hrows hstage []
   have hout := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hrow hkey
   have hxor := ComputableInPolyTime.bool_xor.comp
     ((ComputableInPolyTime.binary_testBit hkey hbit).prod
       (ComputableInPolyTime.binary_testBit hout hbit))
   have htest : ComputableInPolyTime (fun p => decide (p.2.1 < p.1.length)) input encBool := by
-    polytime [input, encRows]
+    polytime [input]
   simpa only [wrappedDeBruijnTableBit, Function.comp_apply, ofBits_eq_lsbValue] using
     ComputableInPolyTime.ite_decide htest hxor (ComputableInPolyTime.const false)
 
@@ -182,20 +186,19 @@ tables, unary step count, and raw word. Each step keeps the word length. -/
 theorem computableInPolyTime_wrappedDeBruijnTableRouteWord :
     ComputableInPolyTime
       (fun p : List (List ℕ) × (ℕ × List Bool) => wrappedDeBruijnTableRouteWord p.1 p.2.1 p.2.2)
-      (encProd (encList (encList encNat)) (encProd encUnary encBits)) encBits := by
-  let encRows := encList (encList encNat)
-  let input := encProd encRows (encProd encUnary encBits)
-  have hrows := fst encRows (encProd encUnary encBits)
-  have hcount : ComputableInPolyTime (fun p => p.2.1) input encUnary := by polytime [input, encRows]
-  have hword : ComputableInPolyTime (fun p => p.2.2) input encBits := by polytime [input, encRows]
-  let encStep := encProd (encProd encRows encBits) encUnary
+      (encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)) encBits := by
+  let input := encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
+  have hrows := fst encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
+  have hcount : ComputableInPolyTime (fun p => p.2.1) input encUnary := by polytime [input]
+  have hword : ComputableInPolyTime (fun p => p.2.2) input encBits := by polytime [input]
+  let encStep := encProd (encProd encWrappedDeBruijnRoutingTables encBits) encUnary
   have hbit : ComputableInPolyTime
       (fun p => wrappedDeBruijnTableBit p.1.1 p.2 p.1.2) encStep encBool :=
     computableInPolyTime_wrappedDeBruijnTableBit.comp
-      (encIn := encStep) (g := fun p => (p.1.1, p.2, p.1.2)) (by polytime [encStep, encRows])
+      (encIn := encStep) (g := fun p => (p.1.1, p.2, p.1.2)) (by polytime [encStep])
   have hstep : ComputableInPolyTime
       (fun p => tableWordStep p.1.1 p.1.2 p.2) encStep encBits := by
-    polytime [tableWordStep, encStep, encRows]
+    polytime [tableWordStep, encStep]
   refine foldlWith_of_bounded_growth hrows (range.comp hcount) hword hstep
     (growth := fun _ => 0) (PolyBounded.const 0) ?_
   intro p word s _
@@ -266,7 +269,7 @@ theorem computableInPolyTime_wrappedDeBruijnRotateTable :
 time from its unary word width and step count. -/
 theorem computableInPolyTime_wrappedDeBruijnRoutingTables :
     ComputableInPolyTime (fun p => wrappedDeBruijnRoutingTables p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) (encList encNat)) (encList (encList encNat)) := by
+      (encProd (encProd encUnary encUnary) (encList encNat)) encWrappedDeBruijnRoutingTables := by
   have hwidth : ComputableInPolyTime (fun p => p.1.1)
       (encProd (encProd encUnary encUnary) (encList encNat)) encUnary := by polytime
   exact computableInPolyTime_bitGateDownTables.comp
