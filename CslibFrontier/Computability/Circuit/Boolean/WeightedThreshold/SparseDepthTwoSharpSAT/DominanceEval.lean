@@ -2533,7 +2533,6 @@ private theorem outerStep_eq_countPartitionSharpSAT (c : ℕ)
       (outerStep^[2 ^ (safePartition c x).freeVars.length] (safeBranchMeta c x, 0, 0)).2.2 := by
   dsimp only [countPartitionSharpSAT, safeBranchMeta]
   rw [outerStep_iter_eq]
-  rfl
 
 /-- Native multi-tape TM `ComputableInO` time and space bound for counting on `safePartition c x`.
 -/

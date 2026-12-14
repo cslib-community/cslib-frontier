@@ -614,7 +614,6 @@ private theorem eval_extractSparseForm_gate_sum (x : Σ n, Circuit IntThreshold.
 theorem extractSparseForm_n (x : Σ n, Circuit IntThreshold.signature n 1) :
     (extractSparseForm x).n = x.1 := by
   dsimp only [extractSparseForm, extractSparseFormRaw]
-  rfl
 
 private theorem evalSparseForm_eq_mk {F : SparseCircuitForm} {n : ℕ} (hn : F.n = n)
     (a : Fin n → Bool) :
@@ -1744,9 +1743,7 @@ private theorem computableInPolyTime_rightVars (c : ℕ) :
         (const (0 : ℤ))))
   exact (listTakeWithInput (computableInPolyTime_mergeSortCost hrest hcostR)
     (computableInPolyTime_scaleS c)).of_enc_eq fun _ =>
-      congrArg (encList encNat) (by
-        dsimp only [computePartition]
-        rfl)
+      congrArg (encList encNat) (by dsimp only [computePartition])
 
 /-- Polynomial-time computability of `computePartition c`. -/
 theorem computableInPolyTime_computePartition (c : ℕ) :
@@ -1800,7 +1797,6 @@ theorem computableInPolyTime_computePartition (c : ℕ) :
   let P := computePartition c
   have hform : ∀ F : SparseCircuitForm, (P F).form = F := fun _ => by
     dsimp only [P, computePartition]
-    rfl
   have heta : ∀ q : SparsePartition,
       SparsePartition.mk q.form q.leftVars q.rightVars q.freeVars q.crossing q.leftOnly
         q.rightOnly q.scaleS = q := fun ⟨_, _, _, _, _, _, _, _⟩ => rfl
