@@ -60,6 +60,10 @@ public section
 namespace Cslib.Circuits.Boolean.WeightedThreshold.SparseDepthTwo
 
 open Turing.MultiTapeTM Cslib.Algorithms.BentleyDominance Cslib.BitString
+
+private instance : Inhabited BranchMeta :=
+  ⟨mkBranchMeta default⟩
+
 /-! ### 4. Native Multi-Tape TM Complexity Bounds -/
 
 /-- Safe partition wrapper: returns `computePartition c (extractSparseForm x)` when
@@ -344,7 +348,7 @@ private theorem computableInPolyTime_leafSortKey :
   have hhi := bitsLow (fst encK encDomPoint).snd'.snd'
     (encDomPoint_subId_polyTime (snd encK encDomPoint))
   exact (bitsAppend (bitsAppend hbit hmid) hhi).of_enc_eq fun _ =>
-    congrArg encBits (leafSortKey_eq _ _ _ _).symm
+    congrArg encBits (leafSortKey_eq _ _ _ _)
 
 private theorem two_pow_scaleS_le_branchPotBound (m : BranchMeta)
     (hm : validBranchMeta m = true) :
@@ -1036,11 +1040,18 @@ private theorem computableInO_runBentleyBranch :
   let D := max (max dN dI) (max dP 2 + 1)
   let C := 2 * (3 ^ dN + 6 * (1000 + 2 * 200 ^ dP + 1009) + 10)
   exact ⟨D, ((ComputableInO.snd' hiter).of_enc_eq fun p =>
-      congrArg (encList encDomPoint) (runBentleyBranch_eq p.1 p.2).symm).weaken
+      congrArg (encList encDomPoint) (runBentleyBranch_eq p.1 p.2)).weaken
     ⟨C, fun p => (runBentleyBranch_bounds_le dN dI dP p).1.trans
       (Nat.mul_le_mul_left C (Nat.le_succ _))⟩
     ⟨C, fun p => (runBentleyBranch_bounds_le dN dI dP p).2.trans
       (Nat.mul_le_mul_left C (Nat.le_succ _))⟩⟩
+
+private theorem runBentleyBranch_traj_bounds (p : BranchMeta × ℕ) :
+    (runBentleyBranch p.1 p.2).length ≤ branchPotBound p.1 ∧
+    (∀ q ∈ runBentleyBranch p.1 p.2, (encDomPoint q).length ≤ 100 * (branchWidth p) ^ 2) := by
+  have h := inner_traj_bounds p _ le_rfl
+  rw [runBentleyBranch_eq]
+  exact ⟨h.1, h.2.2.1⟩
 
 private theorem leafSort_keyed_mem_bound (p : BranchMeta × ℕ)
     {r : List Bool × DomPoint}
@@ -1048,7 +1059,7 @@ private theorem leafSort_keyed_mem_bound (p : BranchMeta × ℕ)
       (leafSortKey p.1.accBound p.1.bAcc p.1.par.bSub q, q)) :
     (encProd encBits encDomPoint r).length ≤ 250 * (branchWidthSq p + 1) := by
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hr
-  have hq_len := (inner_traj_bounds p _ le_rfl).2.2.1 q hq
+  have hq_len := (runBentleyBranch_traj_bounds p).2 q hq
   have hk_len : (leafSortKey p.1.accBound p.1.bAcc p.1.par.bSub q).length ≤
       3 * branchWidth p := by
     have h1 : p.1.bAcc ≤ (encBranchMeta p.1).length := by
@@ -1113,10 +1124,10 @@ private theorem computableInO_leafSort :
       (encDomPassParams_bSub_polyTime (encBranchMeta_par_polyTime (fst encBranchMeta encNat)))))
   have hRun_len : (fun p : BranchMeta × ℕ => (runBentleyBranch p.1 p.2).length) ≼
       fun p => branchPotBound p.1 := ⟨1, fun p => by
-    dsimp only; rw [one_mul]; exact (inner_traj_bounds p _ le_rfl).1.trans (Nat.le_succ _)⟩
+    dsimp only; rw [one_mul]; exact (runBentleyBranch_traj_bounds p).1.trans (Nat.le_succ _)⟩
   have hRun_mem : ∃ c, ∀ p : BranchMeta × ℕ, ∀ q ∈ runBentleyBranch p.1 p.2,
       (encDomPoint q).length ≤ c * (branchWidthSq p + 1) := ⟨100, fun p q hq => by
-    have := (inner_traj_bounds p _ le_rfl).2.2.1 q hq
+    have := (runBentleyBranch_traj_bounds p).2 q hq
     dsimp only [branchWidthSq]; nlinarith⟩
   obtain ⟨dKey, io_keyed⟩ := computableInO_streamMapWith_box io_keyP io_run
     (computableInPolyTime_leafSortKey.prod
@@ -1136,7 +1147,7 @@ private theorem computableInO_leafSort :
       fun p => branchPotBound p.1 := ⟨1, fun p => by
     dsimp only
     rw [(perm_radixSortLSB _ _).length_eq, List.length_map, one_mul]
-    exact (inner_traj_bounds p _ le_rfl).1.trans (Nat.le_succ _)⟩
+    exact (runBentleyBranch_traj_bounds p).1.trans (Nat.le_succ _)⟩
   exact computableInO_streamMap_box io_sorted (ComputableInPolyTime.snd encBits encDomPoint)
     hSort_len ⟨250, fun p r hr =>
       leafSort_keyed_mem_bound p ((perm_radixSortLSB _ _).subset hr)⟩
@@ -1156,13 +1167,13 @@ private theorem countBranch_parts_le (dSort dCnt : ℕ) (p : BranchMeta × ℕ) 
       ((runBentleyBranch p.1 p.2).map fun q =>
         (leafSortKey p.1.accBound p.1.bAcc p.1.par.bSub q, q))).map Prod.snd
     simpa only [L, List.map_map, Function.comp_def, List.map_id'] using h1
-  have hlen : L.length ≤ branchPotBound p.1 := hperm.length_eq ▸ (inner_traj_bounds p _ le_rfl).1
+  have hlen : L.length ≤ branchPotBound p.1 := hperm.length_eq ▸ (runBentleyBranch_traj_bounds p).1
   have hbw : 1 ≤ branchWidth p := by dsimp only [branchWidth]; omega
   have hpot1 : 1 ≤ branchPotBound p.1 := one_le_branchPotBound p.1
   have hW1 : (branchWidthSq p + 1) ^ dSort ≤ 2 ^ D * (branchWidth p) ^ (2 * D) :=
     (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)).trans (branchWidthSq_pow_le p D)
   have hmax : listMax (fun q => (encDomPoint q).length) L ≤ 100 * (branchWidth p) ^ 2 :=
-    listMax_le fun q hq => (inner_traj_bounds p _ le_rfl).2.2.1 q (hperm.subset hq)
+    listMax_le fun q hq => (runBentleyBranch_traj_bounds p).2 q (hperm.subset hq)
   have hsz := size_succ_le_ten_branchWidth hlen
   have hcntW : (listMax (fun q => (encDomPoint q).length) L + Nat.size (L.length + 1) + 1) ^ dCnt ≤
       1000 ^ dCnt * (branchWidth p) ^ (2 * D) := by
@@ -1205,7 +1216,7 @@ private theorem computableInO_countBranch :
   let io_comp := io_cntLeaf.comp io_leafList
   let D := max dSort dCnt
   refine ⟨2 * D + 2, (io_comp.of_enc_eq fun p =>
-    congrArg encNat (countBranch_eq p.1 p.2).symm).weaken ?_ ?_⟩
+    congrArg encNat (countBranch_eq p.1 p.2)).weaken ?_ ?_⟩
   all_goals
     refine ⟨(2 ^ D + 1) * (1000 ^ dCnt + 10) * 10, fun p => ?_⟩
     obtain ⟨hA, hB⟩ := countBranch_parts_le dSort dCnt p
