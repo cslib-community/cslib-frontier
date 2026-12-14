@@ -515,14 +515,15 @@ theorem tileInternalRoute_draws_arc (F : Formula n) {i : ℕ} (hi : i < (placedP
   rw [read e.1 uLo uMem, read e.2 vLo vMem]
   exact ⟨edge.mpr mem, tile.planar.endpoints j.val j.isLt⟩
 
-/-- Each listed route of an opened clause cap joins the corresponding numbered vertices. -/
+/-- Every listed route of an opened clause cap joins the corresponding numbered vertices.
+The route is simple and orthogonal, with its endpoints in either order. -/
 theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
     (i : Fin ThreeOr.capGraph.edges.length) :
     let e := ThreeOr.capGraph.edges[i.val]
     let u := 24 * c.val + e.1
     let v := 24 * c.val + e.2
     let route := (placedClause c.val).routes.getD i.val []
-    (u, v) ∈ (directedGraph F).edges ∧
+    (u, v) ∈ (directedGraph F).edges ∧ IsOrthogonal route ∧ IsSimple route ∧
       ((route.head? = (gridVertexPositions F)[u]? ∧
         route.getLast? = (gridVertexPositions F)[v]?) ∨
         (route.head? = (gridVertexPositions F)[v]? ∧
@@ -543,7 +544,8 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
   rw [← hv] at ends ⊢
   rw [position u, position v]
-  exact ⟨mem_directedGraph_clause_cap_arc F c arc, ends⟩
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, planar.orthogonal i.val i.isLt,
+    planar.simple i.val i.isLt, ends⟩
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
@@ -1568,6 +1570,41 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
     rw [row]
     change some (46, (laneHeight (3 * c.val + 2) true : ℤ)) = _
     rw [portHeight]
+
+/-- An arc from a clause to a base vertex has a simple directed orthogonal route
+inside the cap or along its outgoing host connector. -/
+theorem clauseSource_baseRoute (F : Formula n) (c : Fin F.length) (u : Fin 24) {y : ℕ}
+    (edge : (24 * c.val + u.val, y) ∈ (directedGraph F).edges)
+    (base : y < (Numbering.baseNumbering F.length (relayNames F).length n).size) :
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[24 * c.val + u.val]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? := by
+  rcases mem_directedGraph_clause_source_cases F c u edge with
+    ⟨v, arc, dest⟩ | ⟨rfl, rfl⟩ | ⟨_, _, _, _, _, _, _, _, dest⟩
+  · have mem : (u.val, v.val) ∈ ThreeOr.capGraph.edges := by
+      rw [ThreeOr.capGraph_edges]
+      exact List.mem_flatMap.mpr ⟨u, List.mem_finRange _, List.mem_map.mpr ⟨v, arc, rfl⟩⟩
+    obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp mem
+    have h := (clauseCapRoute_draws_arc F c ⟨i, hi⟩).2
+    dsimp only at h
+    rw [eq] at h
+    rw [← dest] at h
+    obtain ⟨orthogonal, simple, ⟨start, finish⟩ | ⟨finish, start⟩⟩ := h
+    · exact ⟨_, orthogonal, simple, start, finish⟩
+    · exact ⟨_, (isOrthogonal_reverse_iff _).mpr orthogonal,
+        (isSimple_reverse_iff _).mpr simple, List.head?_reverse.trans start,
+        List.getLast?_reverse.trans finish⟩
+  · by_cases next : c.val + 1 < F.length
+    · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
+      exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm, finish.symm⟩
+    · have last : c.val + 1 = F.length := by have := c.isLt; omega
+      have nonempty : F ≠ [] := List.length_pos_iff.mp (Nat.zero_lt_of_lt c.isLt)
+      have ⟨_, start, finish⟩ := clauseTurn_draws_arc F nonempty
+      have index : F.length - 1 = c.val := by omega
+      rw [index] at start finish
+      rw [last]
+      exact ⟨_, (clauseTurn_valid _).1, (clauseTurn_valid _).2, start.symm, finish.symm⟩
+  · omega
 
 /-- A bridge between successive signed stations draws the unpatched basic exit
 arc in the exact numbered output. -/

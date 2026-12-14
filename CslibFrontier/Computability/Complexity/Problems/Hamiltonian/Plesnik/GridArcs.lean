@@ -712,6 +712,76 @@ theorem mem_directedGraph_clause_cap_arc (F : Formula n) (c : Fin F.length) {u v
     ((Numbering.baseNumbering F.length r n).encode (g.dest (loc u) b)).val) ∈ _ at edge
   rwa [target, Numbering.encode_baseClauseVertex, Numbering.encode_baseClauseVertex] at edge
 
+private theorem routedProgram_literal_bypass_used (F : Formula n) (c : Fin F.length)
+    (literal : Fin 3) : (.literal c literal, false) ∈ (routedProgram F).flatMap Patch.ports := by
+  let j : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
+  have hc := c.isLt
+  have hl := literal.isLt
+  let rank : Fin (3 * F.length) := ⟨3 * c.val + literal.val, by omega⟩
+  obtain ⟨i, lane, align⟩ := columnLane_exists F j rank
+  obtain ⟨port, tag, _⟩ := columnPatch_clause_port F j rfl i lane c literal align false
+  let tile := columnPatch F j i
+  rw [← placedPatches_instructions]
+  refine List.mem_flatMap.mpr ⟨tile.instruction, ?_, ?_⟩
+  · exact List.mem_map.mpr ⟨tile, columnPatch_mem F j i, rfl⟩
+  · rw [← tag]
+    exact List.getElem_mem port.isLt
+
+/-- An arc leaving a clause vertex stays in its cap, follows the host bridge at the clause exit,
+or follows a literal's bypass into the first-column tile installed on its slot. -/
+theorem mem_directedGraph_clause_source_cases (F : Formula n) (c : Fin F.length) (u : Fin 24)
+    {y : ℕ} (edge : (24 * c.val + u.val, y) ∈ (directedGraph F).edges) :
+    (∃ v ∈ ThreeOr.capNext u, y = 24 * c.val + v.val) ∨
+    (u = ThreeOr.clauseStation.exit ∧ y = 24 * (c.val + 1)) ∨
+    (∃ (literal : Fin 3) (before : List (Patch (Name F))) (op : Patch (Name F))
+        (after : List (Patch (Name F))) (i : Fin op.portCount),
+      u = ThreeOr.site literal ∧ routedProgram F = before ++ op :: after ∧
+      op.port i = (.literal c literal, false) ∧
+      y = (Numbering.baseNumbering F.length (relayNames F).length n).size +
+        (before.map Numbering.added).sum + (op.entryOffset i).val) := by
+  let r := (relayNames F).length
+  let loc := Station.atCell (V := Fin 24) (W := Base.Middle r n) F.length c
+  let num := Numbering.baseNumbering F.length r n
+  let g := Base.base F.length r n
+  have source : (num.encode (loc u)).val = 24 * c.val + u.val :=
+    Numbering.encode_baseClauseVertex c u
+  have h := mem_directedGraph_base_source_cases F (loc u) (y := y) (by
+    change ((num.encode (loc u)).val, y) ∈ (directedGraph F).edges
+    rwa [source])
+  obtain ⟨b, live, ⟨avoid, dest⟩ | ⟨before, op, after, i, plan, tag, _, label⟩⟩ := h
+  · have enabled : ThreeOr.clauseStation.enabled u b = true := by
+      simpa only [loc, Base.base, Station.close, Station.enabled_atCell] using live
+    by_cases exit : u = ThreeOr.clauseStation.exit
+    · subst u
+      have bit : b = false := by cases b <;> first | rfl | contradiction
+      subst b
+      have law : (num.encode (g.dest (loc ThreeOr.clauseStation.exit) false)).val =
+          24 * (c.val + 1) := Numbering.encode_baseClauseExit_dest c
+      exact Or.inr (Or.inl ⟨rfl, dest.trans law⟩)
+    · have allowed : b = true ∨ ∀ i : Fin 3, u ≠ ThreeOr.site i := by
+        cases b
+        · refine Or.inr fun i eq => ?_
+          obtain ⟨op, hop, mem⟩ := List.mem_flatMap.mp (routedProgram_literal_bypass_used F c i)
+          apply avoid op hop
+          rw [Patch.ports_map]
+          exact List.mem_map.mpr ⟨(.literal c i, false), mem, by rw [eq]; rfl⟩
+        · exact Or.inl rfl
+      let v := ThreeOr.clauseStation.dest u b
+      have target : g.dest (loc u) b = loc v := Station.close_dest_atCell _ _ _ _ _ _ exit
+      change y = (num.encode (g.dest (loc u) b)).val at dest
+      rw [target, Numbering.encode_baseClauseVertex] at dest
+      exact Or.inl ⟨v, (ThreeOr.mem_capNext_iff u v).mpr ⟨exit, b, enabled, rfl, allowed⟩, dest⟩
+  · obtain ⟨literal, name, site⟩ := Base.vertex_eq_clause (congrArg Prod.fst tag)
+    have bit : (op.port i).2 = b := congrArg Prod.snd tag
+    have slot : op.port i = (.literal c literal, b) := Prod.ext name bit
+    have basic : b = false := by
+      cases b
+      · rfl
+      · exfalso
+        refine routedProgram_literal_alternate_unused F c literal (List.mem_flatMap.mpr ?_)
+        exact ⟨op, by simp [plan], slot ▸ List.getElem_mem i.isLt⟩
+    exact Or.inr (Or.inr ⟨literal, before, op, after, i, site, plan, basic ▸ slot, label⟩)
+
 -- In the empty formula's spare pair, only the untouched alternate arc from zero
 -- can end at a base vertex. The patched basic arc instead enters a tile.
 private example (y : ℕ) (hy : y < 4) (edge : (0, y) ∈ (directedGraph ([] : Formula 0)).edges) :
