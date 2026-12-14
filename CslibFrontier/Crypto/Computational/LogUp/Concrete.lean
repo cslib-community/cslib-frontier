@@ -36,8 +36,6 @@ regimes, adaptive multi-query sharpness bounds, and word-level boundary refutati
 2. **Concrete adaptive Fiat–Shamir ROM security (`fsGrandProdROMGame`, `fsLogUpROMGame`):**
    * `succWithin_fsGrandProdROMGame`, `succWithin_fsLogUpROMGame`: concrete `Q`-query lazy-ROM
      bounds `(Q + 1) * (D / q)` and `(Q + 1) * ((S - 1) / q)`.
-   * `fsGrandProdROM_error_lt_one_iff`, `fsLogUpROM_error_lt_one_iff`: exact `< 1` threshold
-     characterizations `(Q + 1) * D < q` and `(Q + 1) * (S - 1) < q`.
    * `indistinguishable_fsGrandProdROMGame`, `indistinguishable_fsLogUpROMGame`: asymptotic
      `Game.Indistinguishable` recovery for all polynomially query-bounded adaptive ROM provers.
 3. **Adaptive multi-query ROM sharpness (`fsGrandProdGrindAdv`, `fsLogUpGrindAdv`):**
@@ -306,18 +304,6 @@ theorem succWithin_fsLogUpROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q
   rw [← hsub] at hs
   rw [fsLogUpROMGame, succProbability_map_fst_eq_toOuterMeasure]
   ennreal_to_nnreal [Nat.cast_add, Nat.cast_one] using hs
-
-/-- Exact `< 1` regime characterization for the concrete Fiat–Shamir grand-product ROM bound. -/
-theorem fsGrandProdROM_error_lt_one_iff {Q D q : ℕ} (hq : 0 < q) :
-    ((Q + 1 : ℕ) : ℝ≥0) * ((D : ℝ≥0) / (q : ℝ≥0)) < 1 ↔ (Q + 1) * D < q := by
-  have hq0 : (0 : ℝ≥0) < q := Nat.cast_pos.mpr hq
-  rw [mul_div_assoc', div_lt_one hq0]
-  norm_cast
-
-/-- Exact `< 1` regime characterization for the concrete Fiat–Shamir LogUp ROM bound. -/
-theorem fsLogUpROM_error_lt_one_iff {Q S q : ℕ} (hq : 0 < q) :
-    ((Q + 1 : ℕ) : ℝ≥0) * (((S - 1 : ℕ) : ℝ≥0) / (q : ℝ≥0)) < 1 ↔ (Q + 1) * (S - 1) < q :=
-  fsGrandProdROM_error_lt_one_iff hq
 
 /-- Asymptotic `Game.Indistinguishable` soundness recovery for `fsGrandProdROMGame` over all
 polynomially query-bounded adaptive provers when `(D n : ℝ≥0) / q n` is negligible. -/

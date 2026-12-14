@@ -336,8 +336,7 @@ theorem logUp_pole_collision_boundary :
 example : (4 : ℝ≥0) / 101 + (101 : ℝ≥0) / 2 ^ defaultCoinWidth 101 < 1 :=
   wordError_defaultCoinWidth_lt_one (by decide) (by decide)
 
-example : ((2 + 1 : ℕ) : ℝ≥0) * ((5 : ℝ≥0) / 101) < 1 :=
-  (fsGrandProdROM_error_lt_one_iff (by decide : 0 < 101)).mpr (by decide)
+example : ((2 + 1 : ℕ) : ℝ≥0) * ((5 : ℝ≥0) / 101) < 1 := by norm_num
 
 example :
     Game.SuccWithin (grandProdWordGame (fun _ => defaultCoinWidth 11)
