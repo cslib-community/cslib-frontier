@@ -27,8 +27,8 @@ separations against zero-column codes (`#4088`, `#5285`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.VOLE.svoleFirstSyndromeBitDist`: constant-time PPT distinguisher
-  testing bit `0` of the sender correlation word `r₀` in `(k₁, r₀)`.
+* `Cslib.Crypto.Protocols.VOLE.svoleFirstSyndromeBitDist`: deterministic polynomial-time
+  distinguisher testing bit `0` of the sender correlation word `r₀` in `(k₁, r₀)`.
 
 ## Main results
 
@@ -207,8 +207,8 @@ theorem subfieldVOLEPCG_secure_of_controlWithin {generator : List Bool → List 
 
 /-! ### 2. Exact `1 / 2` separations and concrete refutations on zero-column codes -/
 
-/-- Constant-time distinguisher testing whether bit `0` of the sender correlation word `r₀` in a
-framed `(k₁, r₀)` view is `false`. -/
+/-- Deterministic polynomial-time distinguisher testing whether bit `0` of the sender correlation
+word `r₀` in a framed `(k₁, r₀)` view is `false`. -/
 @[expose] noncomputable def svoleFirstSyndromeBitDist : Distinguisher :=
   let dec := Decoder.pair Decoder.bits Decoder.bits
   fun _ w => pure (!(dec.decode w).2.getD 0 false)
@@ -299,7 +299,8 @@ theorem advantage_subfieldVOLEPCG_true_zeroCol_eq_half {generator : List Bool �
     rw [Real.dist_eq]; norm_num
 
 /-- Concrete refutation of `subfieldVOLEPCG.SecureAt true` at every error bound `< 1 / 2` over
-arbitrary adversary classes and resource predicates whenever `C` has a zero column at `n₀`. -/
+arbitrary adversary classes and resource predicates whenever every column of `C` has bit `0` equal
+to `false` at `n₀`. -/
 theorem not_indistinguishableWithin_subfieldVOLEPCG_true_zeroCol_of_lt_half
     {Resource : Type*} {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) {C : RegularCode}

@@ -193,6 +193,32 @@ party `!known`'s output from party `known`'s output. -/
       let r1' ← C.rsample false n r0
       return encProd encBits encBits (r0, r1')
 
+private theorem rsampleDist_eq_dist_of_exact (C : ReverseSampleableCorrelation)
+    (known : Bool) (n : ℕ)
+    (hexact : ProbComp.eval (do
+      let p ← C.sample n
+      if known then
+        let r0' ← C.rsample true n p.2
+        return (r0', p.2)
+      else
+        let r1' ← C.rsample false n p.1
+        return (p.1, r1')) = ProbComp.eval (C.sample n)) :
+    C.rsampleDist known n = C.dist n := by
+  have h1 : C.rsampleDist known n =
+      (ProbComp.eval do
+        let p ← C.sample n
+        if known then
+          let r0' ← C.rsample true n p.2
+          return (r0', p.2)
+        else
+          let r1' ← C.rsample false n p.1
+          return (p.1, r1')).map (encProd encBits encBits) := by
+    cases known <;>
+      simp only [rsampleDist, Bool.false_eq_true, ↓reduceIte,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+  rw [h1, hexact]
+  rfl
+
 /-- Any exact reverse sampler yields `0`-error concrete indistinguishability against arbitrary
 adversary classes and resource predicates. -/
 theorem ofExact_indistinguishableWithin {Resource : Type*}
@@ -215,10 +241,9 @@ theorem ofExact_indistinguishableWithin {Resource : Type*}
   intro n _ D _
   have heq : (ReverseSampleableCorrelation.ofExact C rsample hPPT hexact).rsampleDist known n =
       C.dist n := by
-    simp only [rsampleDist, CorrelationGenerator.dist, ReverseSampleableCorrelation.ofExact]
-    rw [← hexact known n]
-    cases known <;>
-      simp [ProbComp.eval_bind, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    simpa only [ReverseSampleableCorrelation.ofExact, CorrelationGenerator.dist] using
+      rsampleDist_eq_dist_of_exact (ReverseSampleableCorrelation.ofExact C rsample hPPT hexact)
+        known n (by simpa only [ReverseSampleableCorrelation.ofExact] using hexact known n)
   simp only [heq, Game.advantage_self, le_rfl]
 
 end ReverseSampleableCorrelation
@@ -235,33 +260,11 @@ theorem subfieldVOLECorrelation_indistinguishableWithin {Resource : Type*}
       Within (fun _ _ => 0) := by
   intro n _ D _
   have heq : (subfieldVOLECorrelation M hM).rsampleDist known n =
-      (subfieldVOLECorrelation M hM).dist n := by
-    have h1 : (subfieldVOLECorrelation M hM).rsampleDist known n =
-        (ProbComp.eval do
-          let p ← (subfieldVOLECorrelation M hM).sample n
-          if known then
-            let r0' ← (subfieldVOLECorrelation M hM).rsample true n p.2
-            return (r0', p.2)
-          else
-            let r1' ← (subfieldVOLECorrelation M hM).rsample false n p.1
-            return (p.1, r1')).map (encProd encBits encBits) := by
-      cases known <;>
-        simp only [ReverseSampleableCorrelation.rsampleDist, Bool.false_eq_true, ↓reduceIte,
-          ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    rw [h1]
-    have h2 : (ProbComp.eval do
-          let p ← (subfieldVOLECorrelation M hM).sample n
-          if known then
-            let r0' ← (subfieldVOLECorrelation M hM).rsample true n p.2
-            return (r0', p.2)
-          else
-            let r1' ← (subfieldVOLECorrelation M hM).rsample false n p.1
-            return (p.1, r1')) =
-        ProbComp.eval ((subfieldVOLECorrelation M hM).sample n) := by
+      (subfieldVOLECorrelation M hM).dist n :=
+    ReverseSampleableCorrelation.rsampleDist_eq_dist_of_exact (subfieldVOLECorrelation M hM)
+      known n (by
       simp only [subfieldVOLECorrelation_sample, subfieldVOLECorrelation_rsample]
-      exact subfieldVOLECorrelation_rsample_exact M known n
-    rw [h2]
-    rfl
+      exact subfieldVOLECorrelation_rsample_exact M known n)
   simp only [heq, Game.advantage_self, le_rfl]
 
 namespace PCG
@@ -346,8 +349,10 @@ theorem trivial_secureAt_of_controlWithin (C : ReverseSampleableCorrelation)
     dsimp only
     simpa only [hL, hR, Game.advantage_comm, ↓reduceIte] using h₁ n _ D' hD'
 
-/-- Recover `(PCG.trivial C).IsSecure` from concrete `WithinDistinguisherControl` reverse-sampling
-bounds negligible along every polynomially bounded step profile. -/
+/-- Witness recovery of `(PCG.trivial C).IsSecure` through concrete `WithinDistinguisherControl`
+reverse-sampling bounds negligible along every polynomially bounded step profile (note that
+`PCG.trivial_isSecure` derives `(PCG.trivial C).IsSecure` directly from `C.indistinguishable`
+without routing through finite control). -/
 theorem trivial_isSecure_of_controlWithin (C : ReverseSampleableCorrelation)
     {ε₀ ε₁ : ℕ → ControlProfile → ℝ≥0}
     (h₀ : Game.IndistinguishableWithin
@@ -412,8 +417,8 @@ theorem postprocess_realView_indistinguishableWithin {C : ReverseSampleableCorre
 
 end PCG
 
-/-- Constant-time pair-emptiness distinguisher inspecting whether the first (`snd = false`) or
-second (`snd = true`) coordinate of a framed pair is empty. -/
+/-- Deterministic polynomial-time pair-emptiness distinguisher inspecting whether the first
+(`snd = false`) or second (`snd = true`) coordinate of a framed pair is empty. -/
 @[expose] noncomputable def emptyPairDist (snd : Bool) : Distinguisher :=
   let dec := Decoder.pair Decoder.bits Decoder.bits
   fun _ w => pure ((if snd then (dec.decode w).2 else (dec.decode w).1).length == 0)
@@ -460,9 +465,9 @@ theorem advantage_emptyPCG_realCorrelation_eq_one {M : ℕ → ℕ}
   norm_num [Game.advantage, Game.succProbability]
 
 /-- `emptyPCG` separates `realView false` from `idealView false` on `subfieldVOLECorrelation` with
-exact advantage `1` whenever `1 ≤ n + M n * n`. -/
+exact advantage `1` whenever `1 ≤ n`. -/
 theorem advantage_emptyPCG_realView_false_eq_one {M : ℕ → ℕ}
-    (hM : ComputableInPolyTime M encUnary encUnary) {n : ℕ} (hpos : 1 ≤ n + M n * n) :
+    (hM : ComputableInPolyTime M encUnary encUnary) {n : ℕ} (hpos : 1 ≤ n) :
     Game.advantage
         (distinguishingGame ((PCG.emptyPCG (subfieldVOLECorrelation M hM)).realView false n)
           (emptyPairDist true n))
@@ -536,7 +541,7 @@ theorem not_indistinguishableWithin_emptyPCG_secureAt_of_lt_one {Resource : Type
     (hM : ComputableInPolyTime M encUnary encUnary) (corrupt : Bool)
     (Within : ℕ → Resource → Distinguisher → Prop) (ε : ℕ → Resource → ℝ≥0)
     {n₀ : ℕ} {r₀ : Resource}
-    (hpos : if corrupt then 1 ≤ M n₀ else 1 ≤ n₀ + M n₀ * n₀)
+    (hpos : if corrupt then 1 ≤ M n₀ else 1 ≤ n₀)
     (hWithin : Within n₀ r₀ (emptyPairDist true)) (hlt : ε n₀ r₀ < 1) :
     ¬ Game.IndistinguishableWithin
         (fun D n => distinguishingGame
@@ -558,10 +563,10 @@ theorem not_indistinguishableWithin_emptyPCG_secureAt_of_lt_one {Resource : Type
   exact not_lt_of_ge (h1 ▸ h n₀ r₀ _ hWithin) hlt
 
 /-- Asymptotic non-vacuity refutation: `emptyPCG` fails `Correct`, `SecureAt false`, and
-`SecureAt true` whenever `1 ≤ M n` and `1 ≤ n` hold eventually. -/
+`SecureAt true` whenever `1 ≤ M n` holds eventually. -/
 theorem not_isSecure_emptyPCG {M : ℕ → ℕ}
     (hM : ComputableInPolyTime M encUnary encUnary)
-    (hMev : ∀ᶠ n in Filter.atTop, 1 ≤ M n) (hnev : ∀ᶠ n in Filter.atTop, 1 ≤ n) :
+    (hMev : ∀ᶠ n in Filter.atTop, 1 ≤ M n) :
     let G := PCG.emptyPCG (subfieldVOLECorrelation M hM)
     ¬ G.Correct ∧ ¬ G.SecureAt false ∧ ¬ G.SecureAt true := by
   intro G
@@ -570,7 +575,7 @@ theorem not_isSecure_emptyPCG {M : ℕ → ℕ}
       (hMev.mono fun _ => advantage_emptyPCG_realCorrelation_eq_one hM)
       (h _ (isPPT_emptyPairDist _))
   · exact not_negligible_of_eventually_eq_one
-      (hnev.mono fun _ hn => advantage_emptyPCG_realView_false_eq_one hM (by omega))
+      ((Filter.eventually_ge_atTop 1).mono fun _ => advantage_emptyPCG_realView_false_eq_one hM)
       (h _ (isPPT_emptyPairDist _))
   · exact not_negligible_of_eventually_eq_one
       (hMev.mono fun _ => advantage_emptyPCG_realView_true_eq_one hM) (h _ (isPPT_emptyPairDist _))

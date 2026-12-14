@@ -522,7 +522,9 @@ private theorem eval_svoleSequenceRed_eq (generator : List Bool → List Bool) (
   refine Probability.PMF.bind_congr_on_support _ _ _ fun split _ => ?_
   split_ifs <;> simp [ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def]
 
-/-- Binary encoding for `SubfieldVOLE` hybrid process callbacks taking `(n, delta, blocks)`. -/
+/-- Framed binary product encoding `encProd encUnary (encProd encBits (encList encBits))` for
+`SubfieldVOLE` hybrid process callbacks taking `(n, delta, blocks)`, where `n` is unary-encoded
+(`encUnary`) and `delta` / `blocks` are framed via `encBits` / `encList encBits`. -/
 abbrev encSVOLEProcInput : (ℕ × List Bool × List (List Bool)) ↪ List Bool :=
   encProd encUnary (encProd encBits (encList encBits))
 
@@ -606,7 +608,8 @@ theorem isPPTOn_svolePRGChallenge {generator : List Bool → List Bool}
   have _ := isPPTOn_svoleSequenceChallenge hgen hC b hproc
   realize_ppt [svolePRGChallenge]
 
-private theorem isPPT_svolePRGReduction {generator : List Bool → List Bool}
+/-- Uniform strict-PPT certificate for `svolePRGReduction`. -/
+theorem isPPT_svolePRGReduction {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) {C : RegularCode}
     (hC : C.IsEfficient) (b : Bool)
     {process : ℕ → List Bool → List (List Bool) → ProbComp (List Bool)}
@@ -738,7 +741,7 @@ private def svoleFalseView (generator : List Bool → List Bool) (C : RegularCod
   encProd encBits encBits (k0, delta ++
     subfieldVOLEMask n (C.length n) (r0.take (C.length n)) (r0.drop (C.length n)) delta)
 
-/-- Corrupted-sender real hybrid callback emitting `(k₀, (Δ, v))`. -/
+/-- Corrupted-sender real hybrid callback emitting `(k₀, (Δ, w))` where `w = v ⊕ u · Δ`. -/
 noncomputable def svoleFalseRealProc (generator : List Bool → List Bool)
     (C : RegularCode) (n : ℕ) (delta : List Bool) (xs : List (List Bool)) :
     ProbComp (List Bool) :=
@@ -918,7 +921,8 @@ private def svoleTrueView (generator : List Bool → List Bool) (C : RegularCode
   let w := (svoleExpandWord generator C true n k1).drop n
   encProd encBits encBits (k1, u ++ subfieldVOLEMask n (C.length n) u w delta)
 
-/-- Corrupted-receiver real hybrid callback emitting `(k₁, (u, u ⊕ ·))` from code syndrome `u`. -/
+/-- Corrupted-receiver real hybrid callback emitting `(k₁, (u, w ⊕ u · Δ))` from code syndrome
+`u`. -/
 noncomputable def svoleTrueRealProc (generator : List Bool → List Bool) (C : RegularCode)
     (n : ℕ) (delta : List Bool) (xs : List (List Bool)) : ProbComp (List Bool) :=
   pure (svoleTrueView generator C n delta (C.syndrome n (xs.map (·.drop (svoleKeyLen C n))))
