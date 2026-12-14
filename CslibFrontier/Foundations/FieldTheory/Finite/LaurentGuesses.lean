@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentExtraction
 public import Mathlib.FieldTheory.Finite.Extension
-import Mathlib.LinearAlgebra.Basis.VectorSpace
 
 /-!
 # Counting Laurent coefficients over small finite fields
@@ -77,8 +76,6 @@ theorem extendCoordinate_algebraMap (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (v 
 the final binary word is zero when the query misses the box. -/
 abbrev Guesses (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (a : k)
     (V : (ι → ℤ) →₀ k) (f j : ι → ℤ) : Type _ :=
-  letI := Fintype.ofFinite (EvaluationField k p w)
-  letI := Classical.decEq (EvaluationField k p w)
   Σ z : ι → (EvaluationField k p w)ˣ, {r : Fin (2 ^ Nat.clog 2 p) //
     r.val < if ∀ i, f i ≤ j i ∧ j i ≤ f i + w then
       (FiniteField.torusWeight p (extendCoordinate w π) (algebraMap k _ a)
