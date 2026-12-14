@@ -8851,6 +8851,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity.Circulant
 public import CslibFrontier.Foundations.Data.Code.EliasBassalygo
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Sample
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.DominanceSemantics
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Declarations
 public import CslibFrontier.Algorithms.WordRAM.BinarySearch
 public import CslibFrontier.Tactic.SumRing
@@ -14147,7 +14148,6 @@ public import CslibFrontier.Foundations.NumberTheory.PrimeWindowBounds
 public import CslibFrontier.Computability.WordRAM.Oracle
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 public import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.DominanceSemantics
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.DominanceEval
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.TernaryGolay
 public import CslibFrontier.Algorithms.Lean.ZFunction.FromPrefix

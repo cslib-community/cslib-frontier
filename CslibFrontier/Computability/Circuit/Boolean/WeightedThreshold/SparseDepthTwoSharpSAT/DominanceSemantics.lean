@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.BentleyDominance
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.Partition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort -- shake: keep
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
+import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Data.Nat.Choose.Bounds -- shake: keep
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
