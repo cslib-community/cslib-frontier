@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
-import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List

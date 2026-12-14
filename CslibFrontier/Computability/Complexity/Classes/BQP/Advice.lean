@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.NonUniform
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Universal
 import CslibFrontier.Computability.Complexity.Classes.BQP.Time
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 

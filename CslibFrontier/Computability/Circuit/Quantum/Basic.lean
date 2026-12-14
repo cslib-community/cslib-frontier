@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.Measurement
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.Permutation
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Quantum circuits

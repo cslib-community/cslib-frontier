@@ -11,10 +11,9 @@ public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Circuit.Quantum.Universal
 public import CslibFrontier.Computability.Circuit.Quantum.Verifier
 public import CslibFrontier.Computability.Complexity.Classes.BQP
+public import CslibFrontier.Computability.Complexity.Classes.Promise.BQP
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.Counter
-import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import CslibFrontier.Tactic.PolyTime
@@ -38,7 +37,8 @@ quantum simulators over the native finite gate set `{H, NOT, CNOT, Toffoli}` (`G
    * `Cslib.Quantum.UniformVerifierFamily.universalSim` and `.universalSimAmplify`;
    * `Cslib.Complexity.validCircuitSet_mem_P` via `Universal.computableInPolyTime_validCircuit`;
    * `Cslib.Complexity.boundedUniversalPromise_mem_PromiseBQP` for monotone polynomial circuit
-     size and width bounds `(W, S)`.
+     size and width bounds `(W, S)` (using `Cslib.Complexity.PromiseBQP` from
+     `CslibFrontier.Computability.Complexity.Classes.Promise.BQP`).
 
 ## Main definitions
 
@@ -46,10 +46,10 @@ quantum simulators over the native finite gate set `{H, NOT, CNOT, Toffoli}` (`G
   `Cslib.Quantum.UniversalSim.amplifyCodes`: universal simulator circuits with `Q`-copy support.
 * `Cslib.Quantum.UniformVerifierFamily.universalSim`, `.universalSimAmplify`: uniform quantum
   verifiers simulating circuit encodings from their witness register.
-* `Cslib.Complexity.PromiseBQP`, `Cslib.Complexity.UniversalCircuitDesc`,
-  `Cslib.Complexity.validCircuitSet`, `Cslib.Complexity.BoundedUniversalInput`,
-  `Cslib.Complexity.boundedUniversalPromise`: promise problems for `BQP` and bounded-size
-  universal quantum circuit evaluation.
+* `Cslib.Complexity.UniversalCircuitDesc`, `Cslib.Complexity.validCircuitSet`,
+  `Cslib.Complexity.BoundedUniversalInput`, `Cslib.Complexity.boundedUniversalPromise`:
+  described universal circuit inputs and promise problems for bounded-size universal quantum
+  circuit evaluation.
 
 ## Main results
 
@@ -62,9 +62,10 @@ quantum simulators over the native finite gate set `{H, NOT, CNOT, Toffoli}` (`G
   simulation.
 * `Cslib.Quantum.UniformVerifierFamily.acceptProb_universalSim_encodeCircuit`: exact simulation of
   any encoded gate-code circuit by `UniformVerifierFamily.universalSim`.
-* `Cslib.Complexity.validCircuitSet_mem_P`,
-  `Cslib.Complexity.boundedUniversalPromise_mem_PromiseBQP`: polynomial-time circuit validation
-  and `PromiseBQP` membership of bounded universal quantum circuit evaluation.
+* `Cslib.Complexity.validCircuitSet_mem_P`, `Cslib.Complexity.PromiseBQP_subset_PromiseQMA`,
+  `Cslib.Complexity.boundedUniversalPromise_mem_PromiseBQP`: polynomial-time circuit validation,
+  `PromiseBQP ⊆ PromiseQMA`, and `PromiseBQP` membership of bounded universal quantum circuit
+  evaluation.
 -/
 
 public section
@@ -1079,20 +1080,10 @@ theorem validCircuitSet_mem_P :
   exact Quantum.Universal.computableInPolyTime_validCircuit (by polytime) (by polytime)
     (by polytime)
 
-/-- **`PromiseBQP`**: promise problems decided with two-sided error `(2 / 3, 1 / 3)` by a
-polynomial-time uniform family of quantum circuits. -/
-@[expose] def PromiseBQP {α : Type} (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
-  {Q | ∃ F : UniformCircuitFamily, ∀ a,
-    (a ∈ Q.yes → 2 / 3 ≤ F.acceptProb (enc a)) ∧
-    (a ∈ Q.no → F.acceptProb (enc a) ≤ 1 / 3)}
-
-@[simp] theorem ofSet_mem_PromiseBQP {α : Type} {enc : α ↪ List Bool} {A : Set α} :
-    PromiseProblem.ofSet A ∈ PromiseBQP enc ↔ A ∈ BQP enc :=
-  Iff.rfl
-
 theorem PromiseBQP_subset_PromiseQMA {α : Type} (enc : α ↪ List Bool) :
     PromiseBQP enc ⊆ PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc := by
-  rintro Q ⟨F, hF⟩
+  rintro Q hQ
+  obtain ⟨F, hF⟩ := mem_PromiseBQP.mp hQ
   refine ⟨UniformVerifierFamily.ofCircuitFamily F, fun a => ⟨fun ha => ?_, fun ha ψ hψ => ?_⟩⟩
   · refine ⟨ket default, norm_ket _, ?_⟩
     rw [UniformVerifierFamily.acceptProb_ofCircuitFamily, norm_ket, one_pow, one_mul]
@@ -1255,9 +1246,11 @@ theorem boundedUniversalPromise_mem_PromiseBQP {W S : ℕ → ℕ}
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
     (hW_le : ∀ n, n ≤ W n) (hW_pos : ∀ n, 0 < W n) :
     boundedUniversalPromise W S ∈ PromiseBQP (BoundedUniversalInput.enc hW_mono hS_mono) := by
-  refine ⟨UniformCircuitFamily.universalSim W S hW_pt hS_pt hW_le,
+  refine mem_PromiseBQP.mpr ⟨UniformCircuitFamily.universalSim W S hW_pt hS_pt hW_le,
     fun u => ⟨fun hy => ?_, fun hn => ?_⟩⟩
-  · rw [acceptProb_universalSim (hW_pos := hW_pos _)]; exact hy
-  · rw [acceptProb_universalSim (hW_pos := hW_pos _)]; exact hn
+  · rw [acceptProb_universalSim (hW_pos := hW_pos _)]
+    exact hy
+  · rw [acceptProb_universalSim (hW_pos := hW_pos _)]
+    exact hn
 
 end Cslib.Complexity
