@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.Parallel
 public import CslibFrontier.Crypto.Game.StageControl
 public import CslibFrontier.Crypto.Game.TwoStageControl
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
@@ -126,11 +125,11 @@ structure TwoStageNextBitControlProfile where
 
 /-- Finite-control admissibility for a uniform two-stage next-bit adversary under
 `TwoStageNextBitControlProfile`. -/
-@[expose] def WithinTwoStageNextBitControl {σ : Type} (encσ : σ ↪ List Bool) (_n : ℕ)
+@[expose] def WithinTwoStageNextBitControl {σ : Type} (encσ : σ ↪ List Bool) (n : ℕ)
     (B : TwoStageNextBitControlProfile) (A : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) : Prop :=
-  WithinControlProfile (encProd encUnary encUnit) (encProd encNat encσ) _n B.choose
+  WithinControlProfile (encProd encUnary encUnit) (encProd encNat encσ) n B.choose
       (fun x => (A x.1).choose x.2) ∧
-    WithinControlProfile (encProd encUnary (encProd encσ encBits)) encBool _n B.guess
+    WithinControlProfile (encProd encUnary (encProd encσ encBits)) encBool n B.guess
       (fun ⟨m, s, w⟩ => (A m).guess s w)
 
 /-- Step schedule of preprocessing an input, running one subroutine call with schedule `t`, and
