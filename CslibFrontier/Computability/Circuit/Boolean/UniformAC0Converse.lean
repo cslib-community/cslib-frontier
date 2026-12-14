@@ -103,9 +103,9 @@ private theorem eval_edge_argJ {kTM : ℕ} {W n u g j0 u' : ℕ} (argJ : ArgSrc)
     rw [hcf] at ha1
     dsimp only at ha1
     refine ⟨?_, trivial⟩
-    cases argJ <;> first
-      | cases hcf
-      | (simp only [ArgSrc.eval, ha1]; decide)
+    cases argJ with
+    | const0 | const1 | const2 => rw [ha1]; cases Option.some.inj hcf; rfl
+    | _ => cases hcf
   | none =>
     rw [hcf] at ha1
     rcases ha1 with ⟨rfl, rfl⟩
