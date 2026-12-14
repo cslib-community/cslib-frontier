@@ -7,16 +7,14 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
-public import CslibFrontier.Computability.Circuit.Arithmetic.PIT
-public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent
+public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
-import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
-import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
@@ -25,7 +23,6 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -33,7 +30,7 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Verifying the permanent with guessed arithmetic circuits
 
-When rational polynomial identity testing (`Cslib.Circuits.Arithmetic.PIT`) is in `NP` and the
+When integer polynomial identity testing (`Cslib.Circuits.Arithmetic.IntPIT`) is in `NP` and the
 generic permanent family (`Cslib.Circuits.Arithmetic.permFamily ℤ`) has integer arithmetic circuits
 of polynomial bit size (`HasPolyBitSizeIntCircuits`), every bit of
 `Cslib.Complexity.ZeroOnePermanent` can be certified nondeterministically:
@@ -41,16 +38,16 @@ of polynomial bit size (`HasPolyBitSizeIntCircuits`), every bit of
 1. Guess raw codes for candidate integer arithmetic circuits `C 0, …, C m`, where `m = A.length` is
    the dimension of the Boolean table `A`, and validate that each `C k` is a well-formed circuit on
    `k * k` inputs with one output.
-2. Compile the `m + 1` Laplace-expansion identity checks (`laplaceBaseCode`, `laplaceStepCode`),
-   cast their integer constants to rationals, and verify via a conjunctive truth-table reduction to
-   `PIT` that every check vanishes; by `forall_laplaceCheck_mem_IntPIT_iff`, this holds if and only
-   if every `C k` computes `(genericMatrix ℤ k).permanent`.
+2. Compile the `m + 1` Laplace-expansion identity checks (`laplaceBaseCode`, `laplaceStepCode`) and
+   verify via a conjunctive truth-table reduction to `IntPIT` that every check vanishes; by
+   `forall_laplaceCheck_mem_IntPIT_iff`, this holds if and only if every `C k` computes
+   `(genericMatrix ℤ k).permanent`.
 3. Evaluate `C m` on the 0/1 entries of `A` modulo `2 ^ (m * m + 1)` using `intModularOutputs`.
    Because `ZeroOnePermanent A ≤ m! ≤ m ^ m < 2 ^ (m * m + 1)`, the single modular evaluation
    recovers `ZeroOnePermanent A` exactly and checks bit `i` against `true` or `false`.
 
-Because the same positive `PIT` certificates validate both `1`-bits and `0`-bits (and non-canonical
-bitstrings outside the encoding image are recognized in `P`), the bit graph
+Because the same positive `IntPIT` certificates validate both `1`-bits and `0`-bits (and
+non-canonical bitstrings outside the encoding image are recognized in `P`), the bit graph
 `bitGraph encBoolTable ZeroOnePermanent` lies in `NP encBits ∩ coNP encBits`
 (`bitGraph_zeroOnePermanent_mem_NP`, `bitGraph_zeroOnePermanent_mem_coNP`). Combining this with
 oracle lowness (`PWithOracle_subset_NP_inter_coNP`) places `P` with the permanent bit-graph oracle
@@ -62,7 +59,7 @@ tracked in #16468 and the full lower-bound theorem in #16469.
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NP`: under `PIT ∈ NP` and polynomial
+* `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_NP`: under `IntPIT ∈ NP` and polynomial
   bit-size integer circuits for the permanent, `bitGraph encBoolTable ZeroOnePermanent ∈ NP`.
 * `Cslib.Circuits.Arithmetic.bitGraph_zeroOnePermanent_mem_coNP`: under the same hypotheses,
   `bitGraph encBoolTable ZeroOnePermanent ∈ coNP`.
@@ -150,55 +147,55 @@ private def chainCircuit (codes : List (List (ArithOp ℤ × List ℕ) × List �
     Option (Circuit (arithSignature ℤ) (k * k) 1) :=
   Circuit.ofCode (k * k) 1 (codes.getD k ([], []))
 
-/-- Identity test `k` of the Laplace check of a list of raw integer codes, with integer constants
-read as rationals: the base check of candidate `0`, or the step check of candidates `k - 1` and
-`k`. When a candidate involved is not a circuit, the test is a fixed circuit; validity of the
-candidates is checked separately. -/
+/-- Identity test `k` of the Laplace check of a list of raw integer codes: the base check of
+candidate `0`, or the step check of candidates `k - 1` and `k`. When a candidate involved is not a
+circuit, the test is a fixed circuit; validity of the candidates is checked separately. -/
 private def laplaceQuery (codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)) :
-    ℕ → Σ n, Circuit (arithSignature ℚ) n 1
+    ℕ → Σ n, Circuit (arithSignature ℤ) n 1
   | 0 =>
     match chainCircuit codes 0 with
-    | some C => ⟨0 * 0, (laplaceBaseCircuit C).mapOp (ArithOp.map (Int.cast : ℤ → ℚ))⟩
-    | none => ⟨0, Circuit.oneGate (σ := arithSignature ℚ) (ArithOp.const 0) Fin.elim0⟩
+    | some C => ⟨0 * 0, laplaceBaseCircuit C⟩
+    | none => ⟨0, Circuit.oneGate (σ := arithSignature ℤ) (ArithOp.const 0) Fin.elim0⟩
   | k + 1 =>
     match chainCircuit codes k, chainCircuit codes (k + 1) with
-    | some C, some C' =>
-      ⟨(k + 1) * (k + 1), (laplaceStepCircuit k C C').mapOp (ArithOp.map (Int.cast : ℤ → ℚ))⟩
-    | _, _ => ⟨0, Circuit.oneGate (σ := arithSignature ℚ) (ArithOp.const 0) Fin.elim0⟩
+    | some C, some C' => ⟨(k + 1) * (k + 1), laplaceStepCircuit k C C'⟩
+    | _, _ => ⟨0, Circuit.oneGate (σ := arithSignature ℤ) (ArithOp.const 0) Fin.elim0⟩
 
 /-- **Soundness and completeness of the Laplace check on raw codes.** When the first `m + 1`
-candidates of a list of raw codes are circuits, their `m + 1` rational identity tests all lie in
-`PIT` if and only if every candidate `k ≤ m` computes the generic `k × k` permanent. -/
-private theorem forall_laplaceQuery_mem_PIT_iff
+candidates of a list of raw codes are circuits, their `m + 1` integer identity tests all lie in
+`IntPIT` if and only if every candidate `k ≤ m` computes the generic `k × k` permanent. -/
+private theorem forall_laplaceQuery_mem_IntPIT_iff
     {codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)} {m : ℕ}
     (hvalid : ∀ k ≤ m, (chainCircuit codes k).isSome) :
-    (∀ k < m + 1, laplaceQuery codes k ∈ PIT) ↔
+    (∀ k < m + 1, laplaceQuery codes k ∈ IntPIT) ↔
       ∀ k ≤ m, ∀ C, chainCircuit codes k = some C →
         C.polynomial 0 = (genericMatrix ℤ k).permanent := by
-  constructor
-  · intro htest k
-    induction k with
-    | zero =>
-      intro hk C hC
-      have h0 := htest 0 (Nat.lt_succ_of_le hk)
-      rw [laplaceQuery, hC, mapOp_intCast_mem_PIT_iff, mem_IntPIT, polynomial_laplaceBaseCircuit,
-        sub_eq_zero] at h0
-      rw [h0, Matrix.permanent_isEmpty]
-    | succ k ih =>
-      intro hk C' hC'
-      obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp (hvalid k (by omega))
-      have hstep := htest (k + 1) (Nat.lt_succ_of_le hk)
-      rw [laplaceQuery, hC, hC', mapOp_intCast_mem_PIT_iff, mem_IntPIT] at hstep
-      exact (polynomial_laplaceStepCircuit_eq_zero_iff (ih (by omega) C hC) C').mp hstep
-  · rintro hperm (_ | k) hk
-    · obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp (hvalid 0 (Nat.zero_le _))
-      rw [laplaceQuery, hC, mapOp_intCast_mem_PIT_iff, mem_IntPIT, polynomial_laplaceBaseCircuit,
-        hperm 0 (Nat.zero_le _) C hC, Matrix.permanent_isEmpty, sub_self]
-    · obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp (hvalid k (by omega))
-      obtain ⟨C', hC'⟩ := Option.isSome_iff_exists.mp (hvalid (k + 1) (Nat.lt_succ_iff.mp hk))
-      rw [laplaceQuery, hC, hC', mapOp_intCast_mem_PIT_iff, mem_IntPIT]
-      exact (polynomial_laplaceStepCircuit_eq_zero_iff (hperm k (by omega) C hC) C').mpr
-        (hperm (k + 1) (Nat.lt_succ_iff.mp hk) C' hC')
+  let chain : (k : Fin (m + 1)) → Circuit (arithSignature ℤ) (k * k) 1 := fun k =>
+    (chainCircuit codes k).get (hvalid k (Nat.lt_succ_iff.mp k.isLt))
+  have hget (k : Fin (m + 1)) : chainCircuit codes k = some (chain k) :=
+    (Option.some_get _).symm
+  have hquery (k : Fin (m + 1)) :
+      laplaceQuery codes k = ⟨k * k, laplaceCheck chain k⟩ :=
+    Fin.cases
+      (by simp only [Fin.val_zero, laplaceQuery,
+        show chainCircuit codes 0 = some (chain 0) from hget 0, laplaceCheck_zero])
+      (fun k => by
+        simp only [Fin.val_succ, laplaceQuery,
+          show chainCircuit codes k = some (chain k.castSucc) from hget k.castSucc,
+          show chainCircuit codes (k + 1) = some (chain k.succ) from hget k.succ,
+          laplaceCheck_succ]) k
+  calc (∀ k < m + 1, laplaceQuery codes k ∈ IntPIT)
+      ↔ ∀ k : Fin (m + 1),
+          (⟨k * k, laplaceCheck chain k⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∈ IntPIT := by
+        refine ⟨fun h k => hquery k ▸ h k k.isLt, fun h k hk => ?_⟩
+        simpa only [hquery ⟨k, hk⟩] using h ⟨k, hk⟩
+    _ ↔ ∀ k : Fin (m + 1), (chain k).polynomial 0 = (genericMatrix ℤ k).permanent :=
+        forall_laplaceCheck_mem_IntPIT_iff chain
+    _ ↔ ∀ k ≤ m, ∀ C, chainCircuit codes k = some C →
+          C.polynomial 0 = (genericMatrix ℤ k).permanent := by
+        refine ⟨fun h k hk C hC => ?_, fun h k => h k (Nat.lt_succ_iff.mp k.isLt) _ (hget k)⟩
+        obtain rfl := Option.some.inj (hC.symm.trans (hget ⟨k, Nat.lt_succ_of_le hk⟩))
+        exact h ⟨k, Nat.lt_succ_of_le hk⟩
 
 /-- Bit `i` of the value that candidate `m` of a list of raw codes takes, modulo
 `2 ^ (m * m + 1)`, on the entries of a Boolean table with `m` rows. -/
@@ -270,27 +267,21 @@ private theorem computableInPolyTime_chainBit {x : γ → List (List Bool) × �
       (hinputs.prod (listGetDWithInput hcodes hm ([], []))))
   exact binary_testBit_binary (listHeadDWithInput hout (const 0)) (by polytime)
 
-/-- A raw integer code with its constants read as rationals. -/
-private def castCode (c : List (ArithOp ℤ × List ℕ) × List ℕ) :
-    List (ArithOp ℚ × List ℕ) × List ℕ :=
-  (c.1.map fun g => (ArithOp.map (Int.cast : ℤ → ℚ) g.1, g.2), c.2)
-
-/-- The input count and the raw rational code of `laplaceQuery codes k`. -/
+/-- The input count and the raw integer code of `laplaceQuery codes k`. -/
 private def laplaceQueryCode (codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)) (k : ℕ) :
-    ℕ × (List (ArithOp ℚ × List ℕ) × List ℕ) :=
+    ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ) :=
   if k = 0 then
     if (chainCircuit codes 0).isSome then
-      (0, castCode (laplaceBaseCode 0 (codes.getD 0 ([], []))))
+      (0, laplaceBaseCode 0 (codes.getD 0 ([], [])))
     else (0, ([(ArithOp.const 0, [])], [0]))
   else if (chainCircuit codes (k - 1)).isSome && (chainCircuit codes k).isSome then
-    (k * k, castCode (laplaceStepCode (k - 1) (codes.getD (k - 1) ([], []))
-      (codes.getD k ([], []))))
+    (k * k, laplaceStepCode (k - 1) (codes.getD (k - 1) ([], [])) (codes.getD k ([], [])))
   else (0, ([(ArithOp.const 0, [])], [0]))
 
-private theorem encRatArithCircuit_laplaceQuery
+private theorem encIntArithCircuit_laplaceQuery
     (codes : List (List (ArithOp ℤ × List ℕ) × List ℕ)) (k : ℕ) :
-    encRatArithCircuit 1 (laplaceQuery codes k) =
-      encProd encUnary (Circuit.encCode (ArithOp.encoding encRat)) (laplaceQueryCode codes k) := by
+    encIntArithCircuit 1 (laplaceQuery codes k) =
+      encProd encUnary encIntArithCode (laplaceQueryCode codes k) := by
   rw [Circuit.encCircuit_apply]
   congr 1
   match k with
@@ -298,14 +289,13 @@ private theorem encRatArithCircuit_laplaceQuery
     rw [laplaceQuery, laplaceQueryCode, ite_eq_left rfl]
     match h : chainCircuit codes 0 with
     | none => simp [Circuit.code_oneGate]
-    | some C =>
-      simp [Circuit.code_mapOp, code_laplaceBaseCircuit, Circuit.code_of_ofCode_eq_some h, castCode]
+    | some C => simp [code_laplaceBaseCircuit, Circuit.code_of_ofCode_eq_some h]
   | k + 1 =>
     rw [laplaceQuery, laplaceQueryCode, ite_eq_right (Nat.succ_ne_zero k), Nat.add_sub_cancel]
     match h : chainCircuit codes k, h' : chainCircuit codes (k + 1) with
     | some C, some C' =>
-      simp [Circuit.code_mapOp, code_laplaceStepCircuit, Circuit.code_of_ofCode_eq_some h,
-        Circuit.code_of_ofCode_eq_some h', castCode]
+      simp [code_laplaceStepCircuit, Circuit.code_of_ofCode_eq_some h,
+        Circuit.code_of_ofCode_eq_some h']
     | none, _ | some _, none => simp [Circuit.code_oneGate]
 
 /-- The identity tests of the Laplace check are compiled in polynomial time from the encoded
@@ -314,25 +304,22 @@ private theorem computableInPolyTime_laplaceQuery {k : γ → ℕ}
     {codes : γ → List (List (ArithOp ℤ × List ℕ) × List ℕ)}
     (hcodes : ComputableInPolyTime codes encIn (encList encIntArithCode))
     (hk : ComputableInPolyTime k encIn encUnary) :
-    ComputableInPolyTime (fun a => laplaceQuery (codes a) (k a)) encIn (encRatArithCircuit 1) := by
-  have hcast : ComputableInPolyTime (fun p : γ × ℤ => (p.2 : ℚ)) (encProd encIn encIntBin)
-      encRat := by polytime
+    ComputableInPolyTime (fun a => laplaceQuery (codes a) (k a)) encIn (encIntArithCircuit 1) := by
   have hvalid {j : γ → ℕ} (hj : ComputableInPolyTime j encIn encUnary) :
       ComputableInPolyTime (fun a => (chainCircuit (codes a) (j a)).isSome) encIn encBool :=
     computableInPolyTime_isSome_ofCode (unary_mul' hj hj) (const 1)
       (listGetDWithInput hcodes hj ([], []))
   have hpred : ComputableInPolyTime (fun a => k a - 1) encIn encUnary := by polytime
   have hzero : ComputableInPolyTime (fun _ : γ => (0 : ℕ)) encIn encUnary := const 0
-  have _ := computableInPolyTime_code_arithOp_map (f := fun _ (z : ℤ) => (z : ℚ))
-    (computableInPolyTime_laplaceBaseCode (const 0) (listGetDWithInput hcodes hzero ([], []))) hcast
-  have _ := computableInPolyTime_code_arithOp_map (f := fun _ (z : ℤ) => (z : ℚ))
-    (computableInPolyTime_laplaceStepCode hpred (listGetDWithInput hcodes hpred ([], []))
-      (listGetDWithInput hcodes hk ([], []))) hcast
+  have _ := computableInPolyTime_laplaceBaseCode (const 0)
+    (listGetDWithInput hcodes hzero ([], []))
+  have _ := computableInPolyTime_laplaceStepCode hpred
+    (listGetDWithInput hcodes hpred ([], [])) (listGetDWithInput hcodes hk ([], []))
   have _ : _ ∧ _ ∧ _ := ⟨hvalid hzero, hvalid hpred, hvalid hk⟩
   refine (?_ : ComputableInPolyTime (fun a => laplaceQueryCode (codes a) (k a)) encIn
-    (encProd encUnary (Circuit.encCode (ArithOp.encoding encRat)))).of_enc_eq fun a =>
-      encRatArithCircuit_laplaceQuery _ _
-  polytime [laplaceQueryCode, castCode]
+    (encProd encUnary encIntArithCode)).of_enc_eq fun a =>
+      encIntArithCircuit_laplaceQuery _ _
+  polytime [laplaceQueryCode]
 
 end Checks
 
@@ -372,9 +359,9 @@ check hold. -/
 private def certified (b : Bool) :
     Set ((List (List Bool) × ℕ) × List (List (ArithOp ℤ × List ℕ) × List ℕ)) :=
   {y | (chainValid y.1.1.length y.2 && (chainBit y.1 y.2 == b)) = true ∧
-    y ∈ {y | ∀ k < y.1.1.length + 1, laplaceQuery y.2 k ∈ PIT}}
+    y ∈ {y | ∀ k < y.1.1.length + 1, laplaceQuery y.2 k ∈ IntPIT}}
 
-private theorem certified_mem_NP (hPIT : PIT ∈ NP (encRatArithCircuit 1)) (b : Bool) :
+private theorem certified_mem_NP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) (b : Bool) :
     certified b ∈ NP (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) :=
   mem_NP_of_guard
     (bool_and' (computableInPolyTime_chainValid (by polytime) (by polytime))
@@ -385,9 +372,10 @@ private theorem certified_mem_NP (hPIT : PIT ∈ NP (encRatArithCircuit 1)) (b :
         fun _ => Iff.rfl⟩ hPIT)
     fun _ => Iff.rfl
 
-/-- Under `PIT ∈ NP` and polynomial bit-size integer circuits for the permanent, for each target
+/-- Under `IntPIT ∈ NP` and polynomial bit-size integer circuits for the permanent, for each target
 bit `b` the pairs `(A, i)` with `(ZeroOnePermanent A).testBit i = b` form a problem in `NP`. -/
-private theorem setOf_zeroOnePermanent_testBit_eq_mem_NP (hPIT : PIT ∈ NP (encRatArithCircuit 1))
+private theorem setOf_zeroOnePermanent_testBit_eq_mem_NP
+    (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) (b : Bool) :
     {x : List (List Bool) × ℕ | (ZeroOnePermanent x.1).testBit x.2 = b} ∈
       NP (encProd encBoolTable encNat) := by
@@ -426,20 +414,20 @@ private theorem setOf_zeroOnePermanent_testBit_eq_mem_NP (hPIT : PIT ∈ NP (enc
     · rw [chainValid_eq_true_iff.mpr hvalid, Bool.true_and, beq_iff_eq,
         chainBit_eq_testBit x (hcodes _ le_rfl) (hc x.1.length)]
       exact hx
-    · exact (forall_laplaceQuery_mem_PIT_iff hvalid).mpr fun j hj C hC => by
+    · exact (forall_laplaceQuery_mem_IntPIT_iff hvalid).mpr fun j hj C hC => by
         obtain rfl := Option.some.inj (hC.symm.trans (hcodes j hj))
         exact hc j
   · rintro ⟨codes, -, hcheck, htest⟩
     rw [Bool.and_eq_true, beq_iff_eq] at hcheck
     have hvalid := chainValid_eq_true_iff.mp hcheck.1
     obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp (hvalid x.1.length le_rfl)
-    have hpoly := (forall_laplaceQuery_mem_PIT_iff hvalid).mp htest _ le_rfl C hC
+    have hpoly := (forall_laplaceQuery_mem_IntPIT_iff hvalid).mp htest _ le_rfl C hC
     exact (chainBit_eq_testBit x hC hpoly).symm.trans hcheck.2
 
-/-- **Permanent verification, `NP` side.** If rational identity testing is in `NP` and the generic
+/-- **Permanent verification, `NP` side.** If integer identity testing is in `NP` and the generic
 permanent has integer circuits of polynomial bit size, then the bit graph of the 0/1 permanent
 lies in `NP`. -/
-theorem bitGraph_zeroOnePermanent_mem_NP (hPIT : PIT ∈ NP (encRatArithCircuit 1))
+theorem bitGraph_zeroOnePermanent_mem_NP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits :=
   mem_NP_image (Decoder.pair (Decoder.list (Decoder.list Decoder.bool)) Decoder.nat)
@@ -448,7 +436,7 @@ theorem bitGraph_zeroOnePermanent_mem_NP (hPIT : PIT ∈ NP (encRatArithCircuit 
 /-- **Permanent verification, `coNP` side.** Under the same hypotheses the bit graph of the 0/1
 permanent lies in `coNP`: a word outside it either is not the encoding of an instance, or encodes
 an instance whose requested bit is certified to be `0`. -/
-theorem bitGraph_zeroOnePermanent_mem_coNP (hPIT : PIT ∈ NP (encRatArithCircuit 1))
+theorem bitGraph_zeroOnePermanent_mem_coNP (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ coNP encBits := by
   let D := Decoder.pair (Decoder.list (Decoder.list Decoder.bool)) Decoder.nat
@@ -471,10 +459,10 @@ theorem bitGraph_zeroOnePermanent_mem_coNP (hPIT : PIT ∈ NP (encRatArithCircui
       exact Bool.false_ne_true (hx.symm.trans hy)
     · exact hw y hyw
 
-/-- **Oracle collapse for the 0/1 permanent (polynomial regime).** If rational identity testing is
+/-- **Oracle collapse for the 0/1 permanent (polynomial regime).** If integer identity testing is
 in `NP` and the generic permanent has integer circuits of polynomial bit size, then every problem
 decided in polynomial time with the bits of the 0/1 permanent as an oracle lies in `NP ∩ coNP`. -/
-theorem PWithOracle_bitGraph_zeroOnePermanent_subset (hPIT : PIT ∈ NP (encRatArithCircuit 1))
+theorem PWithOracle_bitGraph_zeroOnePermanent_subset (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
     (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) {α : Type} (enc : α ↪ List Bool) :
     PWithOracle (bitGraph encBoolTable ZeroOnePermanent) enc ⊆ NP enc ∩ coNP enc :=
   PWithOracle_subset_NP_inter_coNP (bitGraph_zeroOnePermanent_mem_NP hPIT hperm)

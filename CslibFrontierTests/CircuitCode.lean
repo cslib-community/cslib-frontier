@@ -590,11 +590,13 @@ example :
   rintro ⟨u, -, hu⟩
   cases hu
 
--- External client check: `PITInP` and polynomial bit-size permanent circuits place the permanent
--- bit graph in `NP ∩ coNP` via `PWithOracle_bitGraph_zeroOnePermanent_subset`.
+-- External client check: `PITInP` (via `polyTimeReducible_IntPIT_PIT`) and polynomial bit-size
+-- permanent circuits place the permanent bit graph in `NP ∩ coNP` via
+-- `PWithOracle_bitGraph_zeroOnePermanent_subset`.
 example (hPIT : PITInP) (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
     bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits ∩ coNP encBits :=
-  PWithOracle_bitGraph_zeroOnePermanent_subset (P_subset_NP hPIT) hperm encBits
+  PWithOracle_bitGraph_zeroOnePermanent_subset
+    (polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)) hperm encBits
     (mem_PWithOracle_self _)
 
 end PermanentVerification
