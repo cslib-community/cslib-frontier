@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RowLetters
-import Mathlib.Data.EReal.Inv
 
 /-!
 # Packing exterior copies by rows and batches
@@ -25,12 +24,9 @@ multiple of the batch size before taking the supremum.
 ## Main definitions
 
 * `Cslib.Circuits.packedExterior` places the exterior form of one batch on the rows.
-* `Cslib.Circuits.packedRowWeight` sums the shifted biases at fixed slot degrees.
 
 ## Main results
 
-* `Matrix.exteriorForm_eq_batches` factors the signs and coefficients.
-* `Cslib.Circuits.push_exteriorSector_le_batch` gives the restriction at fixed degrees.
 * `Cslib.Circuits.exteriorSector_pow_le` embeds repeated sectors in one larger sector.
 * `Cslib.Circuits.exteriorValue_le_packed` bounds the scaled, shifted exterior value by
   the ordinary weighted price plus the cost of one parity bit per row.
@@ -43,10 +39,15 @@ multiple of the batch size before taking the supremum.
 
 public section
 
-namespace Matrix
+namespace Cslib.Circuits
 
-open Finset Cslib.Circuits
-variable {d q b ℓ k n h : ℕ} {K : Type} [Field K]
+open Finset Matrix Cslib.PartyTensor
+
+variable {d q b ℓ k n h : ℕ}
+
+section Batches
+
+variable {K : Type*} [Field K]
 
 private theorem card_copyInversions_flip (x : Fin n → Fin h → Bool) :
     (copyInversions (Function.swap x)).card = (copyInversions x).card := by
@@ -57,11 +58,11 @@ private theorem card_copyInversions_flip (x : Fin n → Fin h → Bool) :
   simp [copyInversions, e, Function.swap, and_comm, and_left_comm]
 
 /-- The occupied bits in a single batch of consecutive copies. -/
-@[expose] def batchWord (x : Fin n → Fin (ℓ * b) → Bool) (a : Fin ℓ) (j : Fin n)
+private def batchWord (x : Fin n → Fin (ℓ * b) → Bool) (a : Fin ℓ) (j : Fin n)
     (e : Fin b) : Bool := x j (finProdFinEquiv (a, e))
 
 /-- The parity of the number of occupied copies of a slot in each batch. -/
-@[expose] def batchParity (x : Fin n → Fin (ℓ * b) → Bool) (j : Fin n) (a : Fin ℓ) : Bool :=
+private def batchParity (x : Fin n → Fin (ℓ * b) → Bool) (j : Fin n) (a : Fin ℓ) : Bool :=
   decide (Odd (univ.filter fun e : Fin b => batchWord x a j e).card)
 
 private theorem neg_one_pow_batchParity (x : Fin n → Fin (ℓ * b) → Bool) :
@@ -81,7 +82,7 @@ private theorem neg_one_pow_batchParity (x : Fin n → Fin (ℓ * b) → Bool) :
 
 /-- Each batch supplies its own exterior coefficient. The remaining sign uses only the
 parity of the number of occupied copies in each slot of each batch. -/
-theorem exteriorForm_eq_batch_product (C : Matrix (Fin k) (Fin n) K)
+private theorem exteriorForm_eq_batch_product (C : Matrix (Fin k) (Fin n) K)
     (x : Fin n → Fin (ℓ * b) → Bool) :
     C.exteriorForm (ℓ * b) x = (-1 : K) ^ (copyInversions (batchParity x)).card *
       ∏ a, C.exteriorForm b (batchWord x a) := by
@@ -97,7 +98,7 @@ theorem exteriorForm_eq_batch_product (C : Matrix (Fin k) (Fin n) K)
 
 /-- Regrouping by rows contributes one local sign per row and a sign on the
 batch parity words. -/
-theorem exteriorForm_eq_batches (C : Matrix (Fin k) (Fin (d * q)) K)
+private theorem exteriorForm_eq_batches (C : Matrix (Fin k) (Fin (d * q)) K)
     (x : Fin (d * q) → Fin (ℓ * b) → Bool) :
     C.exteriorForm (ℓ * b) x =
       (∏ i, (-1 : K) ^ (copyInversions (siteWord (batchParity x) i)).card) *
@@ -107,13 +108,6 @@ theorem exteriorForm_eq_batches (C : Matrix (Fin k) (Fin (d * q)) K)
   push_cast at h
   rw [exteriorForm_eq_batch_product, h, mul_assoc]
 
-end Matrix
-
-namespace Cslib.Circuits
-
-open Finset Matrix Cslib.PartyTensor
-variable {K : Type} [Field K] {d q b ℓ k : ℕ}
-
 /-- A batch of exterior copies, with a single bit-matrix letter at each row. -/
 @[expose] noncomputable def packedExterior (C : Matrix (Fin k) (Fin (d * q)) K) (b : ℕ) :
     PartyTensor K (Fin d) where
@@ -121,8 +115,12 @@ variable {K : Type} [Field K] {d q b ℓ k : ℕ}
   entry y := C.exteriorForm b fun j =>
     y (finProdFinEquiv.symm j).1 (finProdFinEquiv.symm j).2
 
+end Batches
+
+variable {K : Type} [Field K]
+
 /-- Total weight on a row with prescribed slot degrees in a collection of batches. -/
-@[expose] noncomputable def packedRowWeight (θ : Fin q → ℝ) (h : ℕ)
+private noncomputable def packedRowWeight (θ : Fin q → ℝ) (h : ℕ)
     (p : Fin (d * q) → ℕ) (i : Fin d) : ℝ :=
   ∑ j, (θ j * p (finProdFinEquiv (i, j)) - h * max (θ j) 0)
 
@@ -147,7 +145,7 @@ private theorem sum_batch_weight (θ : Fin q → ℝ) (p : Fin (d * q) → ℕ) 
 /-- At any prescribed slot degrees the exterior tensor on all copies, grouped by rows,
 restricts from a weighted sector of the ordinary batch power times a parity tensor with
 one bit per row per batch [OpenAI2026HamiltonianPermanent, proof of Theorem 11.2]. -/
-theorem push_exteriorSector_le_batch (C : Matrix (Fin k) (Fin (d * q)) K) (θ : Fin q → ℝ)
+private theorem push_exteriorSector_le_batch (C : Matrix (Fin k) (Fin (d * q)) K) (θ : Fin q → ℝ)
     (b ℓ : ℕ) (p : Fin (d * q) → ℕ) :
     push siteOf (exteriorSector C (ℓ * b) p) ≤ paritySign K d ℓ *
       (packedExterior C b).sector (fun _ => RowLetters.weight θ) ℓ
@@ -273,10 +271,10 @@ private theorem sum_packedRowWeight (θ : Fin q → ℝ) (h m : ℕ) (p : Fin (d
     m * (θ j * p (finProdFinEquiv (i, j))) by intros; ring, ← Finset.mul_sum]
   simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
-/-- The biased score of every coordinate exterior sector, scaled to a batch and shifted
+/-- The biased score of every nonzero coordinate exterior sector, scaled to a batch and shifted
 by the common row credits, is bounded by the ordinary weighted price plus `d log 2`.
 Repeating the original sector makes its copy count a multiple of the batch size. -/
-theorem exteriorSector_score_le_batch
+private theorem exteriorSector_score_le_batch
     (P : PricedSpace K X) (C : Matrix (Fin k) (Fin (d * q)) K) (u : Fin d → X) (o : X)
     (hu : ∀ i, dist (u i) o ≤ 1) (θ : Fin q → ℝ) (b : ℕ) {h : ℕ} (hh : 1 ≤ h)
     (p : Fin (d * q) → ℕ) {x : ∀ j, (exteriorSector C h p).Index j}
@@ -308,8 +306,8 @@ theorem exteriorSector_score_le_batch
   linarith only [hpow.trans hbatch]
 
 /-- **From exterior sectors to ordinary powers** [OpenAI2026HamiltonianPermanent,
-proof of Theorem 11.2]. Packing `b` copies preserves the scaled, shifted exterior
-value up to one parity bit per row. -/
+proof of Theorem 11.2]. The scaled, shifted exterior value is bounded above by the
+weighted price of `b` packed copies plus one parity bit per row. -/
 theorem exteriorValue_le_packed
     (P : PricedSpace K X) (C : Matrix (Fin k) (Fin (d * q)) K) (u : Fin d → X) (o : X)
     (hu : ∀ i, dist (u i) o ≤ 1) (θ : Fin q → ℝ) {b : ℕ} (hb : 0 < b) :
