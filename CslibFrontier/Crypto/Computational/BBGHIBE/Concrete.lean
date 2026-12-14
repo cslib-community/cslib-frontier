@@ -405,15 +405,6 @@ empty root identity `[]`, submits `(0, g_T)`, and recomputes `s • e(g₂, u₁
     let m₁Word := P.GT.encode d (P.GT.generator d)
     pure (c₂Word == P.GT.toFamily.add (d, maskWord, m₁Word))
 
-/-- `bbgZeroQueryDLogAdversary` makes `0` key-extraction oracle queries in both `choose` and
-`guess`. -/
-theorem isQueryBounded_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
-    (decodeDesc : List Bool → P.G₀.Desc) (decodeG1Exp : P.G₀.Desc × List Bool → ℕ)
-    (n : ℕ) (st mpk ct : List Bool) :
-    ((bbgZeroQueryDLogAdversary P decodeDesc decodeG1Exp).choose n st mpk).IsQueryBounded 0 ∧
-      ((bbgZeroQueryDLogAdversary P decodeDesc decodeG1Exp).guess n st ct).IsQueryBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
-
 private theorem isPPTOn_constEmptyTarget :
     IsPPTOn encUnary (encProd encBits encBits)
       (fun _ : ℕ => pure (([] : List Bool), ([] : List Bool))) :=
@@ -792,15 +783,6 @@ predicate `pred`. -/
   guess _ descWord ctW :=
     let (_, _, c₂Word) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode ctW
     pure (pred (decodeDesc descWord, c₂Word))
-
-/-- `bbgUnsoundElemAdversary` makes `0` key-extraction oracle queries in both `choose` and
-`guess`. -/
-theorem isQueryBounded_bbgUnsoundElemAdversary (P : PairingGroupFamily)
-    (decodeDesc : List Bool → P.G₀.Desc) (m₀ m₁ : P.G₀.Desc → List Bool)
-    (pred : P.G₀.Desc × List Bool → Bool) (n : ℕ) (st mpk ct : List Bool) :
-    ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).choose n st mpk).IsQueryBounded 0 ∧
-      ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).guess n st ct).IsQueryBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
 
 /-- `bbgUnsoundElemAdversary` is uniform strict (oracle) PPT whenever `decodeDesc`, `m₀`, `m₁`,
 and `pred` are `ComputableInPolyTime`. -/

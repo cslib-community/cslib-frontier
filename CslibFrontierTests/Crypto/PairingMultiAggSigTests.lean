@@ -1513,7 +1513,7 @@ example (decodeDesc : List Bool → PrimeDesc) (decodeG1Exp : PrimeDesc × List 
         0 ∧
       ((bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp).guess 0 st ct).IsQueryBounded
         0 :=
-  isQueryBounded_bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp 0 st mpk ct
+  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
 
 example :
     ¬ BBGWordSelectiveSecure primePairing (fun _ => 2) (fun _ => pure d11) primeIsElemT := by
@@ -1546,8 +1546,8 @@ example (P : PairingGroupFamily) (depth : ℕ → ℕ) (gen : ℕ → ProbComp P
     ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).choose n st mpk).IsQueryBounded 0 ∧
       ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).guess n st ct).IsQueryBounded 0 ∧
       ¬ BBGWordSelectiveSecure P depth gen isElemT :=
-  ⟨(isQueryBounded_bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred n st mpk ct).1,
-   (isQueryBounded_bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred n st mpk ct).2,
+  ⟨OracleComp.IsCostBounded.pure _ 0,
+   OracleComp.IsCostBounded.pure _ 0,
    not_bbgWordSelective_of_unsoundElem P depth gen isElemT hDesc hm₀ hm₁ hpred hfreq⟩
 
 end CslibFrontierTests.Crypto.BBGHIBE
