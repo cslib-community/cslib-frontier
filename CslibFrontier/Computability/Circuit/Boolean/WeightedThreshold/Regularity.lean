@@ -7,25 +7,26 @@ Authors: Alexej Hörner
 module
 -- upstream: candidate
 
-public import Mathlib.Algebra.BigOperators.Intervals
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.Tactic.Positivity
-public import Mathlib.Tactic.Linarith
-public import Mathlib.Tactic.Ring
-public import Mathlib.Analysis.SpecialFunctions.Exp
-public import CslibFrontier.Foundations.Combinatorics.LacunaryLittlewoodOfford
-public import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
-public import CslibFrontier.Foundations.Data.Finset.Expect
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import Mathlib.Algebra.BigOperators.Field
+public import CslibFrontier.Foundations.Data.Finset.Expect
+public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Order.Interval.Finset.Nat
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
-public import CslibFrontier.Foundations.BooleanAnalysis.RademacherBerryEsseen
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Combinatorics.LacunaryLittlewoodOfford
+import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
 import CslibFrontier.Probability.BitString.Rademacher
+import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.BigOperators.Intervals
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Regularity lemma for halfspaces (critical index)
@@ -43,20 +44,49 @@ For weights `w₀, w₁, …` sorted by absolute value and tail masses `σ_i² =
   at most `2^(-⌊(K - M)/m⌋)` (via the lacunary Littlewood–Offord bound
   `card_filter_sum_bool_le_of_twoLacunary`) the restriction to the tail is `1/(4t²)`-close to a
   constant (Chebyshev).
-* In the regular case Rademacher sums are anti-concentrated (`anticonc_regular`, from
-  `rademacher_antiConcentration`).
 
-Coordinates are split as `Fin K ⊕ Fin (n - K)` (head ⊕ tail).
+In the regular case Rademacher sums are anti-concentrated
+(`Cslib.BitString.rademacher_antiConcentration_of_abs_le`). Coordinates are split as
+`Fin K ⊕ Fin (n - K)` (head ⊕ tail); sorting the weights is left to the caller.
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.tail`: the tail mass
+  `σ_i² = ∑_{i ≤ j < n} w_j²`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.critIdx`: the `τ`-critical index.
+* `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.steps`: a number of steps `N` with
+  `(1 - τ²)^N ≤ q`.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.tail_le_geom`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.tail_small_of_le_critIdx`: geometric decay
+  of the tail mass before the critical index.
+* `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.regular_of_critIdx_lt`: from the critical
+  index on every weight is small against the tail mass.
+* `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.two_mul_abs_le_of_heads`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.card_head_window_le`: lacunarity of the
+  head weights and the resulting window bound for the head sum.
+* `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.regularity_dichotomy`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.ltf_regularity`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.Regularity.ltf_regularity_param`: the regularity
+  lemma for halfspaces, with abstract and with explicit parameters.
+
+## References
+
+* [R. A. Servedio, *Every linear threshold function has a low-weight approximator*][Servedio2007]
+* [I. Diakonikolas, P. Gopalan, R. Jaiswal, R. A. Servedio, E. Viola,
+  *Bounded independence fools halfspaces*][DiakonikolasGopalanJaiswalServedioViola2010]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.WeightedThreshold.Regularity
 
 open Finset
 
 /-- Tail mass `σ_i² = ∑_{i ≤ j < n} w_j²`. -/
-noncomputable def tail (w : ℕ → ℝ) (n i : ℕ) : ℝ := ∑ j ∈ Ico i n, w j ^ 2
+@[expose] noncomputable def tail (w : ℕ → ℝ) (n i : ℕ) : ℝ := ∑ j ∈ Ico i n, w j ^ 2
 
 lemma tail_nonneg (w : ℕ → ℝ) (n i : ℕ) : 0 ≤ tail w n i :=
   by unfold tail; positivity
@@ -66,26 +96,33 @@ lemma tail_succ (w : ℕ → ℝ) {n i : ℕ} (h : i < n) :
   unfold tail
   rw [sum_eq_sum_Ico_succ_bot h]
 
+/-- **Geometric decay of the tail mass from index `i`.** If every index `l ∈ [i, i + d)` is a head
+index (`τ² σ_l² ≤ w_l²`), then `σ_{i+d}² ≤ (1 - τ²)^d σ_i²`. -/
+theorem tail_shift_geom {τ : ℝ} {w : ℕ → ℝ} {n : ℕ} (hτ : τ ^ 2 ≤ 1) (i : ℕ) :
+    ∀ d, i + d ≤ n → (∀ l, i ≤ l → l < i + d → τ ^ 2 * tail w n l ≤ w l ^ 2) →
+      tail w n (i + d) ≤ (1 - τ ^ 2) ^ d * tail w n i := by
+  intro d
+  induction d with
+  | zero => intro _ _; simp
+  | succ d ih =>
+    intro hd hhead
+    have hd' : i + d < n := by omega
+    have h1 := tail_succ w hd'
+    have h2 := hhead (i + d) (by omega) (by omega)
+    have ih' := ih (by omega) (fun l hl hl' => hhead l hl (by omega))
+    have h3 : 0 ≤ 1 - τ ^ 2 := by linarith
+    calc tail w n (i + (d + 1)) = tail w n (i + d) - w (i + d) ^ 2 := by
+          rw [show i + (d + 1) = i + d + 1 by omega]; linarith
+      _ ≤ (1 - τ ^ 2) * tail w n (i + d) := by nlinarith
+      _ ≤ (1 - τ ^ 2) * ((1 - τ ^ 2) ^ d * tail w n i) := mul_le_mul_of_nonneg_left ih' h3
+      _ = (1 - τ ^ 2) ^ (d + 1) * tail w n i := by ring
+
 /-- **Geometric decay of the tail mass.** If every index `i < k` is a head index
 (`τ² σ_i² ≤ w_i²`), then `σ_k² ≤ (1 - τ²)^k σ_0²`. -/
 theorem tail_le_geom (τ : ℝ) (hτ : τ ^ 2 ≤ 1) (w : ℕ → ℝ) (n : ℕ) :
     ∀ k, k ≤ n → (∀ i < k, τ ^ 2 * tail w n i ≤ w i ^ 2) →
-      tail w n k ≤ (1 - τ ^ 2) ^ k * tail w n 0 := by
-  intro k
-  induction k with
-  | zero => intro _ _; simp
-  | succ k ih =>
-    intro hk hhead
-    have hk' : k < n := hk
-    have h1 := tail_succ w hk'
-    have h2 := hhead k (Nat.lt_succ_self k)
-    have ih' := ih (le_of_lt hk') (fun i hi => hhead i (Nat.lt_succ_of_lt hi))
-    have h3 : 0 ≤ 1 - τ ^ 2 := by linarith
-    calc tail w n (k + 1) = tail w n k - w k ^ 2 := by linarith
-      _ ≤ (1 - τ ^ 2) * tail w n k := by nlinarith
-      _ ≤ (1 - τ ^ 2) * ((1 - τ ^ 2) ^ k * tail w n 0) :=
-          mul_le_mul_of_nonneg_left ih' h3
-      _ = (1 - τ ^ 2) ^ (k + 1) * tail w n 0 := by ring
+      tail w n k ≤ (1 - τ ^ 2) ^ k * tail w n 0 := fun k hk hhead => by
+  simpa using tail_shift_geom hτ 0 k (by simpa using hk) fun l _ hl => hhead l (by simpa using hl)
 
 /-- **The tail is regular.** If the weights from `k` on are non-increasing in absolute value and
 `k` is not a head index (`w_k² ≤ τ² σ_k²`), then every later weight is small: `w_j² ≤ τ² σ_k²`. -/
@@ -101,7 +138,7 @@ theorem tail_regular (τ : ℝ) (w : ℕ → ℝ) {n k : ℕ}
 /-! ## The critical index -/
 
 /-- The `τ`-critical index: the least `i` that is not a head index (`w_i² ≤ τ² σ_i²`), or `n`. -/
-noncomputable def critIdx (τ : ℝ) (w : ℕ → ℝ) (n : ℕ) : ℕ :=
+@[expose] noncomputable def critIdx (τ : ℝ) (w : ℕ → ℝ) (n : ℕ) : ℕ :=
   Nat.find (⟨n, Or.inl le_rfl⟩ : ∃ i, n ≤ i ∨ w i ^ 2 ≤ τ ^ 2 * tail w n i)
 
 variable {τ : ℝ} {w : ℕ → ℝ} {n : ℕ}
@@ -125,18 +162,10 @@ lemma not_head_critIdx (h : critIdx τ w n < n) :
   · exact hs
 
 /-- **Small critical index.** From `k*` on every weight is small against the tail mass. -/
-theorem regular_of_critIdx_lt (hsorted : ∀ i j, i ≤ j → j < n → |w j| ≤ |w i|)
-    (h : critIdx τ w n < n) :
+theorem regular_of_critIdx_lt (hsorted : ∀ i j, i ≤ j → j < n → |w j| ≤ |w i|) :
     ∀ j, critIdx τ w n ≤ j → j < n → w j ^ 2 ≤ τ ^ 2 * tail w n (critIdx τ w n) :=
-  tail_regular τ w (fun j hj hjn => hsorted _ j hj hjn) (not_head_critIdx h)
-
-/-- `(1 - τ²)^K ≤ exp(-τ² K)`. -/
-lemma one_sub_pow_le_exp (hτ : τ ^ 2 ≤ 1) (K : ℕ) :
-    (1 - τ ^ 2) ^ K ≤ Real.exp (-(τ ^ 2 * K)) := by
-  have h0 : 0 ≤ 1 - τ ^ 2 := by linarith
-  have h1 : 1 - τ ^ 2 ≤ Real.exp (-(τ ^ 2)) := by linarith [Real.add_one_le_exp (-(τ ^ 2))]
-  calc (1 - τ ^ 2) ^ K ≤ (Real.exp (-(τ ^ 2))) ^ K := pow_le_pow_left₀ h0 h1 K
-    _ = Real.exp (-(τ ^ 2 * K)) := by rw [← Real.exp_natCast_mul]; congr 1; ring
+  fun j hj hjn => tail_regular τ w (fun j hj hjn => hsorted _ j hj hjn)
+    (not_head_critIdx (lt_of_le_of_lt hj hjn)) j hj hjn
 
 /-- **Large critical index.** If `K ≤ k*`, the tail mass from `K` on is at most `exp(-τ² K)` times
 the total mass. -/
@@ -144,39 +173,25 @@ theorem tail_small_of_le_critIdx (hτ : τ ^ 2 ≤ 1) {K : ℕ} (hK : K ≤ crit
     tail w n K ≤ Real.exp (-(τ ^ 2 * K)) * tail w n 0 := by
   have h := tail_le_geom τ hτ w n K (le_trans hK critIdx_le)
     (fun i hi => head_of_lt_critIdx (lt_of_lt_of_le hi hK))
-  exact le_trans h (mul_le_mul_of_nonneg_right (one_sub_pow_le_exp hτ K) (tail_nonneg w n 0))
+  exact le_trans h (mul_le_mul_of_nonneg_right (Real.one_sub_pow_le_exp hτ (mul_comm _ _).le)
+    (tail_nonneg w n 0))
 
 /-! ## Lacunarity of the head weights -/
 
 lemma sq_le_tail {j : ℕ} (hj : j < n) : w j ^ 2 ≤ tail w n j := by
   rw [tail_succ w hj]; linarith [tail_nonneg w n (j + 1)]
 
-/-- `tail_le_geom` from an arbitrary starting index `i`. -/
-theorem tail_shift_geom (hτ : τ ^ 2 ≤ 1) (i : ℕ) :
-    ∀ d, i + d ≤ n → (∀ l, i ≤ l → l < i + d → τ ^ 2 * tail w n l ≤ w l ^ 2) →
-      tail w n (i + d) ≤ (1 - τ ^ 2) ^ d * tail w n i := by
-  intro d
-  induction d with
-  | zero => intro _ _; simp
-  | succ d ih =>
-    intro hd hhead
-    have hd' : i + d < n := by omega
-    have h1 := tail_succ w hd'
-    have h2 := hhead (i + d) (by omega) (by omega)
-    have ih' := ih (by omega) (fun l hl hl' => hhead l hl (by omega))
-    have h3 : 0 ≤ 1 - τ ^ 2 := by linarith
-    calc tail w n (i + (d + 1)) = tail w n (i + d) - w (i + d) ^ 2 := by
-          rw [show i + (d + 1) = i + d + 1 by omega]; linarith
-      _ ≤ (1 - τ ^ 2) * tail w n (i + d) := by nlinarith
-      _ ≤ (1 - τ ^ 2) * ((1 - τ ^ 2) ^ d * tail w n i) := mul_le_mul_of_nonneg_left ih' h3
-      _ = (1 - τ ^ 2) ^ (d + 1) * tail w n i := by ring
-
-/-- If `i` is a head index, all indices between `i` and `j` are head indices and
+/-- If all indices in `[i, j)` are head indices and
 `(1 - τ²)^(j - i) ≤ τ²/4`, then `2|w_j| ≤ |w_i|`: head weights `m` apart are `2`-lacunary. -/
 theorem two_mul_abs_le_of_heads (hτ : τ ^ 2 ≤ 1) {i j : ℕ} (hij : i ≤ j) (hj : j < n)
     (hhead : ∀ l, i ≤ l → l < j → τ ^ 2 * tail w n l ≤ w l ^ 2)
-    (hm : (1 - τ ^ 2) ^ (j - i) ≤ τ ^ 2 / 4) (hi : τ ^ 2 * tail w n i ≤ w i ^ 2) :
+    (hm : (1 - τ ^ 2) ^ (j - i) ≤ τ ^ 2 / 4) :
     2 * |w j| ≤ |w i| := by
+  have hi : τ ^ 2 * tail w n i ≤ w i ^ 2 := by
+    rcases hij.lt_or_eq with hlt | rfl
+    · exact hhead i le_rfl hlt
+    · rw [Nat.sub_self, pow_zero] at hm
+      linarith
   have hgeom := tail_shift_geom hτ i (j - i) (by omega) (fun l hl hl' => hhead l hl (by omega))
   rw [show i + (j - i) = j by omega] at hgeom
   have hsq := sq_le_tail (w := w) hj
@@ -195,7 +210,7 @@ theorem two_mul_abs_le_of_heads (hτ : τ ^ 2 ≤ 1) {i j : ℕ} (hij : i ≤ j)
 open Cslib.Combinatorics.LittlewoodOfford in
 /-- If the weights on `S` are `2`-lacunary and all at least `2r` in absolute value, the bit sum lies
 in the open window `(θ - r, θ + r)` for at most `2^|ι| / 2^|S|` inputs. -/
-theorem card_window_le {ι : Type*} [Fintype ι] [DecidableEq ι] (a : ι → ℝ) (S : Finset ι)
+private theorem card_window_le {ι : Type*} [Fintype ι] [DecidableEq ι] (a : ι → ℝ) (S : Finset ι)
     (θ r : ℝ) (hr : ∀ i ∈ S, 2 * r ≤ |a i|)
     (hl : ∀ i ∈ S, ∀ j ∈ S, i ≠ j → 2 * |a i| ≤ |a j| ∨ 2 * |a j| ≤ |a i|) :
     (#{x : ι → Bool | |∑ i : ι, a i * (x i).toNat - θ| < r} : ℝ) ≤
@@ -207,7 +222,8 @@ theorem card_window_le {ι : Type*} [Fintype ι] [DecidableEq ι] (a : ι → �
 
 /-! ## A lacunary subset below the critical index -/
 
-lemma add_le_of_mod {m i j : ℕ} (hi : i % m = 0) (hj : j % m = 0) (hij : i < j) : i + m ≤ j := by
+private lemma add_le_of_mod {m i j : ℕ} (hi : i % m = 0) (hj : j % m = 0) (hij : i < j) :
+    i + m ≤ j := by
   obtain ⟨a, rfl⟩ := Nat.dvd_of_mod_eq_zero hi
   obtain ⟨b, rfl⟩ := Nat.dvd_of_mod_eq_zero hj
   have hab : a < b := Nat.lt_of_mul_lt_mul_left hij
@@ -253,21 +269,13 @@ theorem card_head_window_le (hτ : τ ^ 2 ≤ 1) {K m M : ℕ} (hK : K ≤ critI
   · intro i hi j hj hij
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi hj
     have hne : i.val ≠ j.val := fun h => hij (Fin.ext h)
-    have hiK := i.isLt
+    wlog hlt : i.val < j.val generalizing i j
+    · exact (this j i hij.symm hj hi hne.symm (by omega)).symm
     have hjK := j.isLt
-    rcases lt_or_gt_of_ne hne with hlt | hlt
-    · right
-      have hgap := add_le_of_mod hi.1 hj.1 hlt
-      exact two_mul_abs_le_of_heads (w := w) (n := n) hτ hlt.le (by omega)
-        (fun l hl hl' => head_of_lt_critIdx (i := l) (by omega))
-        (le_trans (pow_le_pow_of_le_one h0 h1 (by omega)) hm)
-        (head_of_lt_critIdx (i := i.val) (by omega))
-    · left
-      have hgap := add_le_of_mod hj.1 hi.1 hlt
-      exact two_mul_abs_le_of_heads (w := w) (n := n) hτ hlt.le (by omega)
-        (fun l hl hl' => head_of_lt_critIdx (i := l) (by omega))
-        (le_trans (pow_le_pow_of_le_one h0 h1 (by omega)) hm)
-        (head_of_lt_critIdx (i := j.val) (by omega))
+    have hgap := add_le_of_mod hi.1 hj.1 hlt
+    exact Or.inr <| two_mul_abs_le_of_heads (w := w) (n := n) hτ hlt.le (by omega)
+      (fun l hl hl' => head_of_lt_critIdx (i := l) (by omega))
+      (le_trans (pow_le_pow_of_le_one h0 h1 (by omega)) hm)
 
 /-! ## The tail is close to constant (Chebyshev) -/
 
@@ -277,7 +285,8 @@ open scoped BigOperators
 
 /-- A Rademacher sum `∑ ±cᵢ` is at least `s` away from `0` on at most a `(∑ cᵢ²)/s²` fraction of
 the inputs. -/
-theorem dens_tail_dev_le {ι : Type*} [Fintype ι] [DecidableEq ι] (c : ι → ℝ) {s : ℝ} (hs : 0 < s) :
+private theorem dens_tail_dev_le {ι : Type*} [Fintype ι] [DecidableEq ι] (c : ι → ℝ) {s : ℝ}
+    (hs : 0 < s) :
     (dens {y : ι → Bool | s ≤ |∑ i : ι, signVal (y i) * c i|} : ℝ) ≤
       (∑ i : ι, c i ^ 2) / s ^ 2 := by
   have h := Fintype.dens_le_abs_le_expect_sq_div_sq
@@ -290,7 +299,7 @@ theorem dens_tail_dev_le {ι : Type*} [Fintype ι] [DecidableEq ι] (c : ι → 
 
 /-- If the head value `h` is at least `r > 0` away from `θ`, the restriction `y ↦ [θ ≤ h + ∑ ±cⱼ]`
 agrees with the constant `[θ ≤ h]` outside a `(∑ cⱼ²)/r²` fraction of the inputs. -/
-theorem dens_restrict_ne_const_le {β : Type*} [Fintype β] [DecidableEq β] (c : β → ℝ)
+private theorem dens_restrict_ne_const_le {β : Type*} [Fintype β] [DecidableEq β] (c : β → ℝ)
     {h θ r : ℝ} (hr : 0 < r) (hgood : r ≤ |h - θ|) :
     (dens {y : β → Bool | decide (θ ≤ h + ∑ j : β, signVal (y j) * c j) ≠ decide (θ ≤ h)} : ℝ) ≤
       (∑ j : β, c j ^ 2) / r ^ 2 := by
@@ -317,21 +326,22 @@ end Tail
 /-! ## The dichotomy -/
 
 open Cslib.BitString in
-lemma signVal_eq (b : Bool) : signVal b = 1 - 2 * (b.toNat : ℝ) := by
-  cases b <;> norm_num [signVal]
+private lemma signVal_eq_toNat (b : Bool) : signVal b = 1 - 2 * (b.toNat : ℝ) := by
+  rw [signVal_eq_one_sub_two_mul_bitVal]
+  cases b <;> simp [bitVal]
 
-lemma sum_tail_eq (w : ℕ → ℝ) (n K : ℕ) :
+private lemma sum_tail_eq (w : ℕ → ℝ) (n K : ℕ) :
     ∑ j : Fin (n - K), w (K + j) ^ 2 = tail w n K := by
   rw [tail, sum_Ico_eq_sum_range, ← Fin.sum_univ_eq_sum_range (fun j => w (K + j) ^ 2)]
 
 open Cslib.BitString in
 /-- The head window in `±1` form. -/
-lemma head_window_iff (w : ℕ → ℝ) (K : ℕ) (θ r : ℝ) (x : Fin K → Bool) :
+private lemma head_window_iff (w : ℕ → ℝ) (K : ℕ) (θ r : ℝ) (x : Fin K → Bool) :
     |∑ i : Fin K, w i * signVal (x i) - θ| < r ↔
       |∑ i : Fin K, w i * (x i).toNat - (∑ i : Fin K, w i - θ) / 2| < r / 2 := by
   have h : ∑ i : Fin K, w i * signVal (x i) =
       ∑ i : Fin K, w i - 2 * ∑ i : Fin K, w i * (x i).toNat := by
-    simp_rw [signVal_eq, mul_sum, ← sum_sub_distrib]
+    simp_rw [signVal_eq_toNat, mul_sum, ← sum_sub_distrib]
     exact sum_congr rfl fun i _ => by ring
   rw [h]
   have e : ∑ i : Fin K, w i - 2 * ∑ i : Fin K, w i * ((x i).toNat : ℝ) - θ =
@@ -346,7 +356,7 @@ Either the critical index is `k* < K` and every weight from `k*` on is small
 (`wⱼ² ≤ τ² σ_{k*}²`), or there is an exceptional set `B` of heads with `|B| ≤ 2^K / 2^|S|` outside
 of which the restriction to the tail is constant up to a `σ_K² / r²` fraction. -/
 theorem regularity_dichotomy (hτ : τ ^ 2 ≤ 1) (hsorted : ∀ i j, i ≤ j → j < n → |w j| ≤ |w i|)
-    {K m M : ℕ} (hKn : K ≤ n) (hm : (1 - τ ^ 2) ^ m ≤ τ ^ 2 / 4)
+    {K m M : ℕ} (hm : (1 - τ ^ 2) ^ m ≤ τ ^ 2 / 4)
     (t r θ : ℝ) (hr : 0 < r) (hr2 : (r / 2) ^ 2 ≤ t ^ 2 * tail w n K)
     (hM : 4 * t ^ 2 * (1 - τ ^ 2) ^ M ≤ τ ^ 2) :
     (critIdx τ w n < K ∧
@@ -358,7 +368,7 @@ theorem regularity_dichotomy (hτ : τ ^ 2 ≤ 1) (hsorted : ∀ i j, i ≤ j �
           ∑ j : Fin (n - K), signVal (y j) * w (K + j)) ≠
         decide (θ ≤ ∑ i : Fin K, w i * signVal (x i))} : ℝ) ≤ tail w n K / r ^ 2) := by
   rcases lt_or_ge (critIdx τ w n) K with hlt | hge
-  · exact Or.inl ⟨hlt, regular_of_critIdx_lt hsorted (by omega)⟩
+  · exact Or.inl ⟨hlt, regular_of_critIdx_lt hsorted⟩
   · right
     refine ⟨hge,
       univ.filter (fun x : Fin K → Bool => |∑ i : Fin K, w i * signVal (x i) - θ| < r), ?_, ?_⟩
@@ -377,10 +387,10 @@ theorem regularity_dichotomy (hτ : τ ^ 2 ≤ 1) (hsorted : ∀ i j, i ≤ j �
 
 /-! ## The regularity lemma for `WeightedThreshold.ltfEval` -/
 
-lemma tail_neg (w : ℕ → ℝ) (n k : ℕ) : tail (fun i => -w i) n k = tail w n k := by
+private lemma tail_neg (w : ℕ → ℝ) (n k : ℕ) : tail (fun i => -w i) n k = tail w n k := by
   simp [tail]
 
-lemma critIdx_neg : critIdx τ (fun i => -w i) n = critIdx τ w n := by
+private lemma critIdx_neg : critIdx τ (fun i => -w i) n = critIdx τ w n := by
   have h : ∀ i, (n ≤ i ∨ (fun i => -w i) i ^ 2 ≤ τ ^ 2 * tail (fun i => -w i) n i) ↔
       (n ≤ i ∨ w i ^ 2 ≤ τ ^ 2 * tail w n i) := by
     intro i; simp [tail_neg]
@@ -389,7 +399,7 @@ lemma critIdx_neg : critIdx τ (fun i => -w i) n = critIdx τ w n := by
 
 open Cslib.BitString Cslib.Circuits.Boolean.WeightedThreshold in
 /-- `ltfEval` on the head/tail split, in `±1` form. -/
-lemma ltfEval_split (w : ℕ → ℝ) (K L : ℕ) (θ : ℝ) (x : Fin K → Bool) (y : Fin L → Bool) :
+private lemma ltfEval_split (w : ℕ → ℝ) (K L : ℕ) (θ : ℝ) (x : Fin K → Bool) (y : Fin L → Bool) :
     ltfEval (Sum.elim (fun i : Fin K => w i) (fun j : Fin L => w (K + j))) θ (Sum.elim x y) =
       decide (2 * θ - (∑ i : Fin K, w i + ∑ j : Fin L, w (K + j)) ≤
         ∑ i : Fin K, (-w i) * signVal (x i) + ∑ j : Fin L, signVal (y j) * (-w (K + j))) := by
@@ -399,11 +409,11 @@ lemma ltfEval_split (w : ℕ → ℝ) (K L : ℕ) (θ : ℝ) (x : Fin K → Bool
   simp only [Sum.elim_inl, Sum.elim_inr]
   have e1 : ∑ i : Fin K, (-w i) * signVal (x i) =
       2 * ∑ i : Fin K, w i * ((x i).toNat : ℝ) - ∑ i : Fin K, w i := by
-    simp_rw [signVal_eq, mul_sum, ← sum_sub_distrib]
+    simp_rw [signVal_eq_toNat, mul_sum, ← sum_sub_distrib]
     exact sum_congr rfl fun i _ => by ring
   have e2 : ∑ j : Fin L, signVal (y j) * (-w (K + j)) =
       2 * ∑ j : Fin L, w (K + j) * ((y j).toNat : ℝ) - ∑ j : Fin L, w (K + j) := by
-    simp_rw [signVal_eq, mul_sum, ← sum_sub_distrib]
+    simp_rw [signVal_eq_toNat, mul_sum, ← sum_sub_distrib]
     exact sum_congr rfl fun j _ => by ring
   rw [e1, e2]
   constructor <;> intro hh <;> linarith
@@ -414,7 +424,7 @@ coordinates split into head `Fin K` and tail `Fin (n - K)`. Either the weights f
 index on are `τ`-regular, or outside an exceptional set `B` of heads (`|B| ≤ 2^K / 2^|S|`) the
 restriction of `ltfEval` to the tail is constant up to a `σ_K² / r²` fraction. -/
 theorem ltf_regularity (hτ : τ ^ 2 ≤ 1) (hsorted : ∀ i j, i ≤ j → j < n → |w j| ≤ |w i|)
-    {K m M : ℕ} (hKn : K ≤ n) (hm : (1 - τ ^ 2) ^ m ≤ τ ^ 2 / 4)
+    {K m M : ℕ} (hm : (1 - τ ^ 2) ^ m ≤ τ ^ 2 / 4)
     (t r θ : ℝ) (hr : 0 < r) (hr2 : (r / 2) ^ 2 ≤ t ^ 2 * tail w n K)
     (hM : 4 * t ^ 2 * (1 - τ ^ 2) ^ M ≤ τ ^ 2) :
     (critIdx τ w n < K ∧
@@ -426,7 +436,7 @@ theorem ltf_regularity (hτ : τ ^ 2 ≤ 1) (hsorted : ∀ i j, i ≤ j → j < 
           (Sum.elim x y) ≠ c x) : ℝ) ≤ tail w n K / r ^ 2) := by
   have hsorted' : ∀ i j, i ≤ j → j < n → |(fun i => -w i) j| ≤ |(fun i => -w i) i| := by
     intro i j hij hj; simp only [abs_neg]; exact hsorted i j hij hj
-  rcases regularity_dichotomy (w := fun i => -w i) hτ hsorted' hKn hm t r
+  rcases regularity_dichotomy (w := fun i => -w i) hτ hsorted' hm t r
       (2 * θ - (∑ i : Fin K, w i + ∑ j : Fin (n - K), w (K + j))) hr
       (by rw [tail_neg]; exact hr2) hM with ha | ⟨hge, B, hB, hx⟩
   · left
@@ -446,7 +456,7 @@ theorem ltf_regularity (hτ : τ ^ 2 ≤ 1) (hsorted : ∀ i j, i ≤ j → j < 
     rw [ltfEval_split]
 
 /-- The lacunary index set of `card_head_window_le` has at least `⌊(K - M)/m⌋` elements. -/
-theorem card_lacunary_ge {K m M : ℕ} (hm : 0 < m) :
+private theorem card_lacunary_ge {K m M : ℕ} (hm : 0 < m) :
     (K - M) / m ≤ #{i : Fin K | i.val % m = 0 ∧ i.val + M ≤ K} := by
   have hb : ∀ l : Fin ((K - M) / m), l.val * m + m ≤ K - M := by
     intro l
@@ -471,18 +481,14 @@ theorem card_lacunary_ge {K m M : ℕ} (hm : 0 < m) :
 /-! ## Explicit parameters -/
 
 /-- A number of steps `N` with `(1 - τ²)^N ≤ q` (see `one_sub_pow_steps_le`). -/
-noncomputable def steps (τ q : ℝ) : ℕ := ⌈Real.log (1 / q) / τ ^ 2⌉₊
+@[expose] noncomputable def steps (τ q : ℝ) : ℕ := ⌈Real.log (1 / q) / τ ^ 2⌉₊
 
 lemma one_sub_pow_steps_le (hτ0 : 0 < τ ^ 2) (hτ : τ ^ 2 ≤ 1) {q : ℝ} (hq : 0 < q) :
     (1 - τ ^ 2) ^ steps τ q ≤ q := by
-  refine le_trans (one_sub_pow_le_exp hτ _) ?_
   have hN : Real.log (1 / q) / τ ^ 2 ≤ (steps τ q : ℝ) := Nat.le_ceil _
-  have hN' : Real.log (1 / q) ≤ τ ^ 2 * (steps τ q : ℝ) := by
-    rw [div_le_iff₀ hτ0] at hN; linarith
-  calc Real.exp (-(τ ^ 2 * (steps τ q : ℝ))) ≤ Real.exp (-Real.log (1 / q)) :=
-        Real.exp_le_exp.mpr (by linarith)
-    _ = q := by
-        rw [Real.exp_neg, Real.exp_log (by positivity)]; field_simp
+  rw [div_le_iff₀ hτ0] at hN
+  simpa using (Real.one_sub_pow_le_exp hτ hN).trans
+    (Real.exp_neg_le_div_of_log one_pos hq le_rfl)
 
 open Cslib.BitString Cslib.Circuits.Boolean.WeightedThreshold in
 /-- **Regularity lemma with explicit parameters.** Let `0 < τ² ≤ 1`, `t > 0`,
@@ -490,8 +496,8 @@ open Cslib.BitString Cslib.Circuits.Boolean.WeightedThreshold in
 from `k* < K` on are `τ`-regular, or outside an exceptional set of heads of density at most
 `2^(-⌊(K - M)/m⌋)` the restriction to the tail is constant up to a `1/(4t²)` fraction. -/
 theorem ltf_regularity_param (hτ0 : 0 < τ ^ 2) (hτ : τ ^ 2 ≤ 1)
-    (hsorted : ∀ i j, i ≤ j → j < n → |w j| ≤ |w i|) {K : ℕ} (hKn : K ≤ n)
-    {t : ℝ} (ht : 0 < t) (θ : ℝ) (htail : 0 < tail w n K) :
+    (hsorted : ∀ i j, i ≤ j → j < n → |w j| ≤ |w i|) {K : ℕ}
+    {t : ℝ} (ht : 0 < t) (θ : ℝ) :
     (critIdx τ w n < K ∧
       ∀ j, critIdx τ w n ≤ j → j < n → w j ^ 2 ≤ τ ^ 2 * tail w n (critIdx τ w n)) ∨
     (K ≤ critIdx τ w n ∧ ∃ (B : Finset (Fin K → Bool)) (c : (Fin K → Bool) → Bool),
@@ -513,12 +519,33 @@ theorem ltf_regularity_param (hτ0 : 0 < τ ^ 2) (hτ : τ ^ 2 ≤ 1)
     have h0' : m = 0 := by omega
     rw [h0', pow_zero] at hm
     nlinarith
+  rcases (tail_nonneg w n K).eq_or_lt with h0 | htail
+  · -- Zero tail mass: the tail weights vanish, so `ltfEval` does not depend on the tail.
+    rcases lt_or_ge (critIdx τ w n) K with hlt | hge
+    · exact Or.inl ⟨hlt, regular_of_critIdx_lt hsorted⟩
+    right
+    have hz : ∀ j : Fin (n - K), w (K + j) = 0 := fun j => by
+      have h := sum_tail_eq w n K
+      rw [← h0] at h
+      simpa using (sum_eq_zero_iff_of_nonneg fun (j : Fin (n - K)) _ => sq_nonneg (w (K + j))).1 h j
+        (mem_univ _)
+    refine ⟨hge, ∅, fun x => ltfEval (Sum.elim (fun i : Fin K => w i)
+      (fun j : Fin (n - K) => w (K + j))) θ (Sum.elim x fun _ => false), ?_, fun x _ => ?_⟩
+    · rw [card_empty, Nat.cast_zero]
+      positivity
+    refine le_trans (le_of_eq ?_) (by positivity : (0 : ℝ) ≤ 1 / (4 * t ^ 2))
+    norm_cast
+    rw [dens_eq_zero, filter_eq_empty_iff]
+    intro y _
+    simp only [not_not]
+    unfold ltfEval
+    simp [Fintype.sum_sum_type, hz]
   set r := 2 * t * Real.sqrt (tail w n K)
   have hs : Real.sqrt (tail w n K) ^ 2 = tail w n K := Real.sq_sqrt htail.le
   have hr : 0 < r := by positivity
   have hr2 : (r / 2) ^ 2 ≤ t ^ 2 * tail w n K := by
     rw [show r / 2 = t * Real.sqrt (tail w n K) by ring, mul_pow, hs]
-  rcases ltf_regularity hτ hsorted hKn hm t r θ hr hr2 hM with ha | ⟨hge, B, c, hB, hx⟩
+  rcases ltf_regularity hτ hsorted hm t r θ hr hr2 hM with ha | ⟨hge, B, c, hB, hx⟩
   · exact Or.inl ha
   · right
     refine ⟨hge, B, c, le_trans hB ?_, fun x hxB => le_trans (hx x hxB) (le_of_eq ?_)⟩
@@ -527,49 +554,6 @@ theorem ltf_regularity_param (hτ0 : 0 < τ ^ 2) (hτ : τ ^ 2 ≤ 1)
     · rw [show r ^ 2 = 4 * t ^ 2 * tail w n K by
         rw [show r = 2 * t * Real.sqrt (tail w n K) from rfl, mul_pow, mul_pow, hs]; ring]
       field_simp
-
-section AntiConcentration
-open Cslib.BitString
-open scoped BigOperators
-
-/-- **Anti-concentration in the regular case.** If `∑ cᵣ² = 1` and every `|cᵣ| ≤ τ`, the
-Rademacher sum `∑ ±cᵣ` lies in `[a, b]` with probability at most `(b - a) + 8τ`. -/
-theorem anticonc_regular {ℓ : ℕ} (c : Fin ℓ → ℝ) {τ : ℝ} (hsum : ∑ r, c r ^ 2 = 1)
-    (hreg : ∀ r, |c r| ≤ τ) {a b : ℝ} (hab : a ≤ b) :
-    (𝔼 ε : Fin ℓ → Bool,
-      if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) ≤
-    (b - a) + 8 * τ := by
-  let s : Fin ℓ → Bool := fun r => decide (c r < 0)
-  let e : (Fin ℓ → Bool) ≃ (Fin ℓ → Bool) :=
-    { toFun := fun ε r => xor (ε r) (s r)
-      invFun := fun ε r => xor (ε r) (s r)
-      left_inv := fun ε => by funext r; simp
-      right_inv := fun ε => by funext r; simp }
-  have hflip : ∀ ε : Fin ℓ → Bool,
-      ∑ r, signVal (ε r) * c r = ∑ r, signVal (e ε r) * |c r| := by
-    intro ε
-    refine sum_congr rfl fun r _ => ?_
-    simp only [e, s, Equiv.coe_fn_mk]
-    by_cases h : c r < 0
-    · rw [abs_of_neg h]; cases ε r <;> simp [signVal, h]
-    · rw [abs_of_nonneg (not_lt.mp h)]; cases ε r <;> simp [signVal, h]
-  have hsum' : ∑ r, |c r| ^ 2 = 1 := by simpa [sq_abs] using hsum
-  have hBE := rademacher_antiConcentration (c := fun r => |c r|) (fun r => abs_nonneg _) hsum' hab
-  have hcube : ∑ r, |c r| ^ 3 ≤ τ := by
-    calc ∑ r, |c r| ^ 3 = ∑ r, |c r| * |c r| ^ 2 := sum_congr rfl fun r _ => by ring
-      _ ≤ ∑ r, τ * |c r| ^ 2 :=
-          sum_le_sum fun r _ => mul_le_mul_of_nonneg_right (hreg r) (sq_nonneg _)
-      _ = τ := by rw [← mul_sum, hsum', mul_one]
-  have hEq : (𝔼 ε : Fin ℓ → Bool,
-      if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) =
-      𝔼 ε : Fin ℓ → Bool, (if a ≤ ∑ r, signVal (ε r) * |c r| ∧
-        ∑ r, signVal (ε r) * |c r| ≤ b then (1 : ℝ) else 0) := by
-    simp_rw [hflip]
-    exact Fintype.expect_equiv e _ _ fun _ => rfl
-  rw [hEq]
-  linarith
-
-end AntiConcentration
 
 end Cslib.Circuits.Boolean.WeightedThreshold.Regularity
 
