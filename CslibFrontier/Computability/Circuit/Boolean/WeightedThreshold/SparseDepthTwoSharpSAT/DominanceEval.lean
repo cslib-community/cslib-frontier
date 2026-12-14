@@ -136,6 +136,10 @@ private structure BranchMeta where
   bAcc : ℕ
   deriving DecidableEq
 
+/-- Private fallback instance for partial recursion helpers in `DominanceEval`. -/
+private instance : Inhabited BranchMeta :=
+  ⟨⟨default, default, 0, 0, 0, 0⟩⟩
+
 /-- Multi-tape encoding of `BranchMeta` (`part`, `par`, bounds, `rounds`, `bAcc`). -/
 private enc_structure encBranchMeta : BranchMeta where
   part : encSparsePartition,
