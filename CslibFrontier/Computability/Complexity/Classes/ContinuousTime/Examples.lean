@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime
-public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity
+public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Core
 import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
+import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity
 import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
@@ -1223,9 +1224,7 @@ private theorem characteristicTime_maxJacobian_two (c : Fin 2 → ℚ)
   have hjac : jacobianMatrix (evalField (maxVectorField 2) c)
       (Pi.single (M := fun _ => ℝ) (1 : Fin 2) (1 : ℝ)) = maxJacobian 2 c 1 :=
     jacobianMatrix_max le_rfl c 1
-  have hc01 : (c 0 : ℝ) - (c 1 : ℝ) = -1 := by
-    have : (c 0 : ℝ) + 1 = (c 1 : ℝ) := by exact_mod_cast h0
-    linarith
+  have hc01 : (c 0 : ℝ) - (c 1 : ℝ) = -1 := by cast_linarith
   have hset : eigenvalueNegReals
       (jacobianMatrix (evalField (maxVectorField 2) c)
         (Pi.single (M := fun _ => ℝ) (1 : Fin 2) (1 : ℝ))) = {1, (c 1 : ℝ)} := by

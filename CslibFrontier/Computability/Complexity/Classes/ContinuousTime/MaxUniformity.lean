@@ -10,15 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Core
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.VectorField
-import CslibFrontier.Computability.Circuit.Boolean.UniformTC
-import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Builder
 import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.EvalHigh
-import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.EvalLow
 import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Semantics
-import CslibFrontier.Computability.Complexity.Classes.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Circuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -38,8 +33,8 @@ arbitrary-bit-width `MAX` (`MaxInstance`, precomputing the unique-maximum indica
   shape and parameters from `encIntList`, compiled via a shared layered `TC⁰` builder
   (`LayeredTCSpec`) and `Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots`.
 * `maxInit_uniform`, `boundedMaxInit_uniform`: `LogspaceUniformNCAll` initialization of the simplex
-  barycenter `(1/m, ..., 1/m)` via `L ⊆ NL ⊆ LogspaceUniformNC 2 ⊆ LogspaceUniformNCAll`
-  (`NL_subset_logspaceUniformNC_two`) and logspace transducers.
+  barycenter `(1/m, ..., 1/m)` via `TC⁰ ⊆ L ⊆ NL ⊆ LogspaceUniformNC 2 ⊆ LogspaceUniformNCAll`
+  (`LogspaceUniformTC_zero_subset_L`, `NL_subset_logspaceUniformNC_two`) and logspace transducers.
 
 ## References
 
@@ -56,14 +51,19 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 /-! ### Part 6: Uniformity theorems (`NC¹` shape/params and `NC` init via `L ⊆ NL ⊆ NC²`) -/
 
+private theorem mem_TC0_of_maxTC_layer (q : MaxTCQuery) (l : ℕ) (hl : l ≤ 21)
+    (L : Language Bool)
+    (hout : ∀ (N : ℕ) (x : BitString N), evalL q l N x 0 0 0 0 = true ↔ List.ofFn x ∈ L) :
+    L ∈ LogspaceUniformTC 0 :=
+  (maxTC q l).mem_logspaceUniformTC_zero L (maxVal q) (fun _ x i => by simp [maxVal, i.isLt])
+    (maxTC_hval_gate q l) fun N x => by
+      rw [maxTC_outW q hl N, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+      exact hout N x
+
 private theorem mem_TC0_of_maxTC (q : MaxTCQuery) (L : Language Bool)
     (hout : ∀ (N : ℕ) (x : BitString N), evalL q 21 N x 0 0 0 0 = true ↔ List.ofFn x ∈ L) :
     L ∈ LogspaceUniformTC 0 :=
-  (maxTC q).mem_logspaceUniformTC_zero L (maxVal q) (fun _ x i => by simp [maxVal, i.isLt])
-    (maxTC_hval_gate q) fun N x => by
-      dsimp [maxTC]
-      rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
-      exact hout N x
+  mem_TC0_of_maxTC_layer q 21 le_rfl L hout
 
 private theorem shape_uniform_of_tc {α : Type} (enc : α ↪ List Bool) (q : MaxTCQuery)
     (len : α → ℕ) (hle : ∀ a, len a ≤ (enc a).length)
@@ -198,474 +198,6 @@ private theorem frameCount'T_run_encIntList (l : List ℤ) :
     rw [encIntList, encList_cons, frameCount'T_run_delimit, ← encIntList, ih, List.length_cons,
       List.replicate_succ]
 
-private theorem delimit_replicate_true (k : ℕ) :
-    delimit (List.replicate k true) = List.replicate (2 * k) true ++ [false] := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [List.replicate_succ, delimit_cons, ih, show 2 * (k + 1) = 2 + 2 * k by omega,
-      List.replicate_add]
-    rfl
-
-private def wOf (w : List Bool) : BitString w.length := fun i => w[i.val]
-
-private def wBit (w : List Bool) (r : ℕ) : Bool := (w.drop r).headD false
-
-private theorem xBit_wOf (w : List Bool) (r : ℕ) : xBit (wOf w) r = wBit w r := by
-  by_cases hr : r < w.length
-  · simp [xBit, wOf, wBit, hr, List.head?_drop]
-  · simp [xBit, wBit, hr, List.drop_eq_nil_of_le (Nat.le_of_not_lt hr)]
-
-private theorem ofFn_wOf (w : List Bool) : List.ofFn (wOf w) = w :=
-  List.ext_getElem (by simp) fun _ _ _ => by simp [wOf]
-
-private theorem logspace_any_lt {α : Type} {enc : α ↪ List Bool}
-    {r : α → ℕ} {p : α × ℕ → Bool}
-    (hr : ComputableInLogSpace r enc encUnary)
-    (hp : ComputableInLogSpace p (encProd enc encUnary) encBool) :
-    ComputableInLogSpace (fun a => decide (∃ j < r a, p (a, j) = true)) enc encBool :=
-  ((ComputableInLogSpace.bitsAny _root_.id).comp' (hr.mapToBits_range hp)).congr_fun fun _ =>
-    Bool.eq_iff_iff.mpr (by simp [List.any_eq_true])
-
-private theorem logspace_all_lt {α : Type} {enc : α ↪ List Bool}
-    {r : α → ℕ} {p : α × ℕ → Bool}
-    (hr : ComputableInLogSpace r enc encUnary)
-    (hp : ComputableInLogSpace p (encProd enc encUnary) encBool) :
-    ComputableInLogSpace (fun a => decide (∀ j < r a, p (a, j) = true)) enc encBool :=
-  ((ComputableInLogSpace.bitsAll _root_.id).comp' (hr.mapToBits_range hp)).congr_fun fun _ =>
-    Bool.eq_iff_iff.mpr (by simp [List.all_eq_true])
-
-private theorem logspace_boolEq {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInLogSpace f enc encBool) (hg : ComputableInLogSpace g enc encBool) :
-    ComputableInLogSpace (fun a => decide (f a = g a)) enc encBool :=
-  (ComputableInLogSpace.of_finite (encIn := encProd encBool encBool)
-    fun p : Bool × Bool => decide (p.1 = p.2)).comp' (ComputableInLogSpace.pair hf hg)
-
-private theorem logspace_wBit :
-    ComputableInLogSpace (fun p : List Bool × ℕ => wBit p.1 p.2)
-      (encProd encBits encUnary) encBool := by
-  unfold wBit
-  logspace
-
-private theorem logspace_pFirstFalse :
-    ComputableInLogSpace (fun p : List Bool × ℕ => pFirstFalse (wOf p.1) p.2)
-      (encProd encBits encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace
-        (fun p : List Bool × ℕ => decide (p.2 < p.1.length)) _ encBool)
-      (ComputableInLogSpace.bool_not logspace_wBit))
-    (logspace_all_lt
-      (by logspace : ComputableInLogSpace (fun p : List Bool × ℕ => p.2) _ encUnary)
-      (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-        (fun x : (List Bool × ℕ) × ℕ => (x.1.1, x.2)) _ (encProd encBits encUnary))))).congr_fun
-    fun p => by simp [pFirstFalse, xBit_wOf, Bool.and_assoc]
-
-private theorem logspace_pTermSpan :
-    ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => pTermSpan (wOf q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-          decide (q.1.2 < q.2) && decide (q.2 < q.1.1.length) &&
-            decide ((q.2 - q.1.2) % 2 = 1)) _ encBool)
-      (ComputableInLogSpace.bool_and
-        (ComputableInLogSpace.bool_not (logspace_wBit.comp' (by logspace :
-          ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.1.2))
-            _ (encProd encBits encUnary))))
-        (ComputableInLogSpace.bool_not (logspace_wBit.comp' (by logspace :
-          ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.2))
-            _ (encProd encBits encUnary))))))
-    (logspace_all_lt
-      (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => q.2) _ encUnary)
-      (ComputableInLogSpace.bool_or
-        (ComputableInLogSpace.bool_not (by logspace : ComputableInLogSpace
-          (fun x : ((List Bool × ℕ) × ℕ) × ℕ => decide (x.1.1.2 < x.2)) _ encBool))
-        (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-          (fun x : ((List Bool × ℕ) × ℕ) × ℕ => (x.1.1.1, x.2))
-          _ (encProd encBits encUnary)))))).congr_fun fun q => by
-    rw [Bool.eq_iff_iff]
-    simp only [pTermSpan, xBit_wOf, Bool.and_eq_true, Bool.or_eq_true,
-      Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not, ← imp_iff_not_or, and_assoc]
-
-private theorem logspace_pIsTerm :
-    ComputableInLogSpace (fun p : List Bool × ℕ => pIsTerm (wOf p.1) p.2)
-      (encProd encBits encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace
-      (fun p : List Bool × ℕ => decide (p.2 < p.1.length)) _ encBool)
-    (logspace_any_lt
-      (by logspace : ComputableInLogSpace (fun p : List Bool × ℕ => p.2) _ encUnary)
-      (logspace_pTermSpan.comp' (by logspace : ComputableInLogSpace
-        (fun x : (List Bool × ℕ) × ℕ => ((x.1.1, x.2), x.1.2))
-        _ (encProd (encProd encBits encUnary) encUnary))))).congr_fun fun p => by
-    simp [pIsTerm]
-
-private theorem logspace_pValidPrefix :
-    ComputableInLogSpace (fun w : List Bool => pValidPrefix (wOf w)) encBits encBool :=
-  (logspace_any_lt
-    (by logspace : ComputableInLogSpace (fun w : List Bool => w.length) _ encUnary)
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace
-        (fun p : List Bool × ℕ => decide (2 * p.2 + 1 < p.1.length)) _ encBool)
-      (logspace_pFirstFalse.comp' (by logspace : ComputableInLogSpace
-        (fun p : List Bool × ℕ => (p.1, 2 * p.2)) _ (encProd encBits encUnary))))).congr_fun
-    fun w => by
-    rw [Bool.eq_iff_iff]
-    simp [pValidPrefix, decide_eq_true_eq, Bool.and_eq_true]
-
-private theorem logspace_pIsStart :
-    ComputableInLogSpace (fun p : List Bool × ℕ => pIsStart (wOf p.1) p.2)
-      (encProd encBits encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace
-      (fun p : List Bool × ℕ => decide (1 ≤ p.2) && decide (p.2 < p.1.length)) _ encBool)
-    (ComputableInLogSpace.bool_or
-      (logspace_pFirstFalse.comp' (by logspace : ComputableInLogSpace
-        (fun p : List Bool × ℕ => (p.1, p.2 - 1)) _ (encProd encBits encUnary)))
-      (logspace_pIsTerm.comp' (by logspace : ComputableInLogSpace
-        (fun p : List Bool × ℕ => (p.1, p.2 - 1)) _ (encProd encBits encUnary))))).congr_fun
-    fun p => by
-      rw [Bool.eq_iff_iff]
-      simp [pIsStart, decide_eq_true_eq, Bool.and_eq_true, and_assoc]
-
-private theorem logspace_pTwoOrMore :
-    ComputableInLogSpace (fun w : List Bool => pTwoOrMore (wOf w)) encBits encBool :=
-  (logspace_any_lt
-    (by logspace : ComputableInLogSpace (fun w : List Bool => w.length - 1) _ encUnary)
-    logspace_pIsTerm).congr_fun fun w => by simp [pTwoOrMore]
-
-private theorem logspace_pIsFrame :
-    ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => pIsFrame (wOf q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-          decide (1 ≤ q.1.2) && decide (q.1.2 < q.2) && decide (q.2 < q.1.1.length)) _ encBool)
-      (ComputableInLogSpace.bool_and
-        (logspace_pIsStart.comp' (by logspace : ComputableInLogSpace
-          (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.1.2)) _ (encProd encBits encUnary)))
-        (logspace_pIsTerm.comp' (by logspace : ComputableInLogSpace
-          (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.2)) _ (encProd encBits encUnary)))))
-    (logspace_all_lt
-      (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => q.2) _ encUnary)
-      (ComputableInLogSpace.bool_or
-        (ComputableInLogSpace.bool_not (by logspace : ComputableInLogSpace
-          (fun x : ((List Bool × ℕ) × ℕ) × ℕ => decide (x.1.1.2 ≤ x.2)) _ encBool))
-        (ComputableInLogSpace.bool_not (logspace_pIsTerm.comp' (by logspace :
-          ComputableInLogSpace (fun x : ((List Bool × ℕ) × ℕ) × ℕ => (x.1.1.1, x.2))
-            _ (encProd encBits encUnary))))))).congr_fun
-    fun q => by
-    rw [Bool.eq_iff_iff]
-    simp only [pIsFrame, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-      decide_eq_true_eq, decide_eq_false_iff_not, ← imp_iff_not_or, and_assoc]
-    exact ⟨fun ⟨h1, h2, h3, hs, ht, ha⟩ =>
-        ⟨h1, h2, h3, hs, ht, fun r hr1 hr2 => ha r hr2 hr1⟩,
-      fun ⟨h1, h2, h3, hs, ht, ha⟩ => ⟨h1, h2, h3, hs, ht, fun r hr2 hr1 => ha r hr1 hr2⟩⟩
-
-private theorem logspace_pGoodData :
-    ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => pGoodData (wOf q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-        decide (1 ≤ q.1.2) && decide (q.1.2 + 4 ≤ q.2) && decide (q.2 < q.1.1.length) &&
-          decide ((q.2 - q.1.2) % 2 = 0)) _ encBool)
-    (ComputableInLogSpace.bool_and
-      (ComputableInLogSpace.bool_not (logspace_wBit.comp' (by logspace :
-        ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.1.2 + 1))
-          _ (encProd encBits encUnary))))
-      (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-        (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.2 - 1)) _ (encProd encBits encUnary))))).congr_fun
-    fun q => by
-    rw [Bool.eq_iff_iff]
-    simp [pGoodData, xBit_wOf, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-
-private theorem logspace_pWinsAt :
-    ComputableInLogSpace (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ =>
-        pWinsAt (wOf x.1.1.1.1) x.1.1.1.2 x.1.1.2 x.1.2 x.2)
-      (encProd (encProd (encProd (encProd encBits encUnary) encUnary) encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ =>
-          decide (x.1.1.1.2 < x.1.1.1.1.length) && decide (1 ≤ x.1.1.2) &&
-            decide (x.1.1.2 < x.1.2) && decide (x.1.2 < x.1.1.1.1.length) &&
-            decide (3 ≤ x.2) && decide (x.2 < x.1.2 - x.1.1.2) &&
-            decide (x.2 % 2 = 1) &&
-            decide (x.1.1.1.2 + (x.1.2 - x.1.1.2) < x.1.1.1.1.length)) _ encBool)
-      (ComputableInLogSpace.bool_and
-        (ComputableInLogSpace.bool_not (logspace_wBit.comp' (by logspace :
-          ComputableInLogSpace (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ =>
-            (x.1.1.1.1, x.1.1.1.2 + x.2)) _ (encProd encBits encUnary))))
-        (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-          (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ => (x.1.1.1.1, x.1.1.2 + x.2))
-          _ (encProd encBits encUnary)))))
-    (logspace_all_lt
-      (by logspace : ComputableInLogSpace
-        (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ => x.1.2 - x.1.1.2) _ encUnary)
-      (ComputableInLogSpace.bool_or
-        (ComputableInLogSpace.bool_not (by logspace : ComputableInLogSpace
-          (fun y : ((((List Bool × ℕ) × ℕ) × ℕ) × ℕ) × ℕ => decide (y.1.2 < y.2)) _ encBool))
-        (ComputableInLogSpace.bool_or
-          (ComputableInLogSpace.bool_not (by logspace : ComputableInLogSpace
-            (fun y : ((((List Bool × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
-              decide (y.2 % 2 = 1)) _ encBool))
-          (logspace_boolEq
-            (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-              (fun y : ((((List Bool × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
-                (y.1.1.1.1.1, y.1.1.1.1.2 + y.2)) _ (encProd encBits encUnary)))
-            (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-              (fun y : ((((List Bool × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
-                (y.1.1.1.1.1, y.1.1.1.2 + y.2)) _ (encProd encBits encUnary)))))))).congr_fun
-    fun x => by
-    rw [Bool.eq_iff_iff]
-    simp only [pWinsAt, xBit_wOf, Bool.and_eq_true, Bool.or_eq_true,
-      Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not, ← imp_iff_not_or, and_assoc]
-
-private theorem logspace_pSameLenBeats :
-    ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-        pSameLenBeats (wOf q.1.1.1) q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encBits encUnary) encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-        decide (q.1.1.2 < q.1.1.1.length) && decide (1 ≤ q.1.2) &&
-          decide (q.1.2 < q.2) && decide (q.2 < q.1.1.1.length) &&
-          !decide (q.1.1.2 = q.1.2) &&
-          decide (q.1.1.2 + (q.2 - q.1.2) < q.1.1.1.length)) _ encBool)
-    (logspace_any_lt
-      (by logspace : ComputableInLogSpace
-        (fun q : ((List Bool × ℕ) × ℕ) × ℕ => q.2 - q.1.2) _ encUnary)
-      (ComputableInLogSpace.bool_and
-        (by logspace : ComputableInLogSpace (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ =>
-            decide (3 ≤ x.2) && decide (x.2 % 2 = 1)) _ encBool)
-        logspace_pWinsAt))).congr_fun fun q => by
-    rw [Bool.eq_iff_iff]
-    simp [pSameLenBeats, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-
-private theorem logspace_pLenExists :
-    ComputableInLogSpace (fun p : List Bool × ℕ => pLenExists (wOf p.1) p.2)
-      (encProd encBits encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace
-      (fun p : List Bool × ℕ => decide (p.2 < p.1.length)) _ encBool)
-    (logspace_any_lt
-      (by logspace : ComputableInLogSpace (fun p : List Bool × ℕ => p.1.length) _ encUnary)
-      (ComputableInLogSpace.bool_and
-        (by logspace : ComputableInLogSpace (fun x : (List Bool × ℕ) × ℕ =>
-            decide (1 ≤ x.2) && decide (x.2 + x.1.2 < x.1.1.length)) _ encBool)
-        (logspace_pIsFrame.comp' (by logspace : ComputableInLogSpace
-          (fun x : (List Bool × ℕ) × ℕ => ((x.1.1, x.2), x.2 + x.1.2))
-          _ (encProd (encProd encBits encUnary) encUnary)))))).congr_fun fun p => by
-    rw [Bool.eq_iff_iff]
-    simp [pLenExists, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-
-private theorem logspace_pBadFrame :
-    ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => pBadFrame (wOf q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.ite_decide (by logspace : ComputableInLogSpace
-      (fun q : (List Bool × ℕ) × ℕ => decide (q.1.2 = q.2)) _ encBool)
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-          decide (1 ≤ q.1.2) && decide (q.1.2 < q.1.1.length)) _ encBool)
-      (ComputableInLogSpace.bool_and
-        (logspace_pIsStart.comp' (by logspace : ComputableInLogSpace
-          (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.1.2)) _ (encProd encBits encUnary)))
-        (logspace_pIsTerm.comp' (by logspace : ComputableInLogSpace
-          (fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.1.2)) _ (encProd encBits encUnary)))))
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-          decide (1 ≤ q.1.2) && decide (q.1.2 < q.2) &&
-            decide (q.2 < q.1.1.length)) _ encBool)
-      (ComputableInLogSpace.bool_and logspace_pIsFrame
-        (ComputableInLogSpace.bool_not logspace_pGoodData)))).congr_fun fun q => by
-    simp only [pBadFrame]
-    split_ifs <;> simp [Bool.and_assoc]
-
-private theorem logspace_pLenGe :
-    ComputableInLogSpace (fun p : List Bool × ℕ => pLenGe (wOf p.1) p.2)
-      (encProd encBits encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace
-      (fun p : List Bool × ℕ => decide (p.2 ≤ p.1.length)) _ encBool)
-    (logspace_any_lt
-      (by logspace : ComputableInLogSpace (fun p : List Bool × ℕ => p.1.length) _ encUnary)
-      (ComputableInLogSpace.bool_and
-        (by logspace : ComputableInLogSpace
-          (fun x : (List Bool × ℕ) × ℕ => decide (x.1.2 ≤ x.2)) _ encBool)
-        (logspace_pLenExists.comp' (by logspace : ComputableInLogSpace
-          (fun x : (List Bool × ℕ) × ℕ => (x.1.1, x.2))
-          _ (encProd encBits encUnary)))))).congr_fun fun p => by
-    rw [Bool.eq_iff_iff]
-    simp [pLenGe, Bool.and_eq_true, decide_eq_true_eq]
-
-private theorem logspace_pBeatsOrNotFrame :
-    ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-        pBeatsOrNotFrame (wOf q.1.1.1) q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encBits encUnary) encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-        decide (q.1.1.2 < q.1.1.1.length) && decide (1 ≤ q.1.2) &&
-          decide (q.1.2 < q.2) && decide (q.2 < q.1.1.1.length)) _ encBool)
-    (ComputableInLogSpace.bool_or
-      (by logspace : ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-          decide (q.1.1.2 = q.1.2) || decide (q.1.1.2 = 0)) _ encBool)
-      (ComputableInLogSpace.ite_decide (by logspace : ComputableInLogSpace
-          (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-            decide (q.1.1.2 + (q.2 - q.1.2) < q.1.1.1.length)) _ encBool)
-        (ComputableInLogSpace.bool_or
-          (ComputableInLogSpace.bool_not (logspace_pIsFrame.comp' (by logspace :
-            ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-              ((q.1.1.1, q.1.1.2), q.1.1.2 + (q.2 - q.1.2)))
-              _ (encProd (encProd encBits encUnary) encUnary))))
-          logspace_pSameLenBeats)
-        (ComputableInLogSpace.const true)))).congr_fun fun q => by
-    rw [Bool.eq_iff_iff]
-    simp [pBeatsOrNotFrame, Bool.and_eq_true, Bool.or_eq_true,
-      decide_eq_true_eq, and_assoc]
-
-private theorem logspace_pAnyBad :
-    ComputableInLogSpace (fun w : List Bool => pAnyBad (wOf w)) encBits encBool :=
-  (logspace_any_lt
-    (by logspace : ComputableInLogSpace (fun w : List Bool => w.length) _ encUnary)
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace
-        (fun p : List Bool × ℕ => decide (p.2 < p.1.length)) _ encBool)
-      (logspace_any_lt
-        (by logspace : ComputableInLogSpace (fun p : List Bool × ℕ => p.1.length) _ encUnary)
-        logspace_pBadFrame))).congr_fun fun w => by
-    simp [pAnyBad, pBadAtS]
-
-private theorem logspace_pStrictMax :
-    ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => pStrictMax (wOf q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-        decide (1 ≤ q.1.2) && decide (q.1.2 < q.2) && decide (q.2 < q.1.1.length)) _ encBool)
-    (ComputableInLogSpace.bool_and logspace_pIsFrame
-      (ComputableInLogSpace.bool_and
-        (ComputableInLogSpace.bool_not (logspace_pLenGe.comp' (by logspace :
-          ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-            (q.1.1, q.2 - q.1.2 + 1)) _ (encProd encBits encUnary))))
-        (ComputableInLogSpace.bool_and
-          (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-              decide (1 ≤ q.1.2) && decide (q.1.2 < q.2) &&
-                decide (q.2 < q.1.1.length)) _ encBool)
-          (logspace_all_lt
-            (by logspace : ComputableInLogSpace
-              (fun q : (List Bool × ℕ) × ℕ => q.1.1.length) _ encUnary)
-            (logspace_pBeatsOrNotFrame.comp' (by logspace : ComputableInLogSpace
-              (fun x : ((List Bool × ℕ) × ℕ) × ℕ => (((x.1.1.1, x.2), x.1.1.2), x.1.2))
-              _ (encProd (encProd (encProd encBits encUnary) encUnary) encUnary)))))))).congr_fun
-    fun q => by
-    rw [Bool.eq_iff_iff]
-    simp [pStrictMax, pAllSameLenBeats, Bool.and_eq_true,
-      decide_eq_true_eq, and_assoc]
-
-private theorem logspace_pValidCore :
-    ComputableInLogSpace (fun w : List Bool => pValidCore (wOf w)) encBits encBool :=
-  (ComputableInLogSpace.bool_and logspace_pValidPrefix
-    (ComputableInLogSpace.bool_and
-      (ComputableInLogSpace.bool_and
-        (by logspace : ComputableInLogSpace (fun w : List Bool => decide (0 < w.length)) _ encBool)
-        (logspace_pIsTerm.comp' (by logspace : ComputableInLogSpace
-          (fun w : List Bool => (w, w.length - 1)) _ (encProd encBits encUnary))))
-      (ComputableInLogSpace.bool_and logspace_pTwoOrMore
-        (ComputableInLogSpace.bool_and (ComputableInLogSpace.bool_not logspace_pAnyBad)
-          (logspace_any_lt
-            (by logspace : ComputableInLogSpace (fun w : List Bool => w.length) _ encUnary)
-            (ComputableInLogSpace.bool_and
-              (by logspace : ComputableInLogSpace (fun p : List Bool × ℕ =>
-                  decide (1 ≤ p.2) && decide (p.2 < p.1.length)) _ encBool)
-              (logspace_any_lt
-                (by logspace : ComputableInLogSpace
-                  (fun p : List Bool × ℕ => p.1.length) _ encUnary)
-                logspace_pStrictMax))))))).congr_fun fun w => by
-    simp [pValidCore, pUniqueMax, pStrictMaxAtS, Bool.and_assoc]
-
-private theorem logspace_pEqB (B : ℕ) :
-    ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ => pEqB B (wOf q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-        decide (1 ≤ q.1.2) && decide (q.1.2 < q.2) && decide (q.2 < q.1.1.length) &&
-          decide (q.2 - q.1.2 = 2 * (B.size + 1))) _ encBool)
-    (logspace_all_lt (ComputableInLogSpace.const B.size) (logspace_boolEq
-      (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-        (fun x : ((List Bool × ℕ) × ℕ) × ℕ => (x.1.1.1, x.1.1.2 + 3 + 2 * x.2))
-        _ (encProd encBits encUnary)))
-      (computableInLogSpace_unaryTestBit.comp' (by logspace : ComputableInLogSpace
-        (fun x : ((List Bool × ℕ) × ℕ) × ℕ => (x.2, B))
-        _ (encProd encUnary encUnary)))))).congr_fun fun q => by
-    rw [Bool.eq_iff_iff]
-    simp [pEqB, xBit_wOf, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-
-private theorem logspace_pLtBAt (B : ℕ) :
-    ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-        pLtBAt B (wOf q.1.1.1) q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encBits encUnary) encUnary) encUnary) encBool :=
-  (ComputableInLogSpace.bool_and
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-          decide (1 ≤ q.1.1.2) && decide (q.1.1.2 < q.1.2) &&
-            decide (q.1.2 < q.1.1.1.length) &&
-            decide (q.1.2 - q.1.1.2 = 2 * (B.size + 1)) && decide (q.2 < B.size)) _ encBool)
-      (ComputableInLogSpace.bool_and
-        (computableInLogSpace_unaryTestBit.comp' (by logspace : ComputableInLogSpace
-          (fun q : ((List Bool × ℕ) × ℕ) × ℕ => (q.2, B)) _ (encProd encUnary encUnary)))
-        (ComputableInLogSpace.bool_not (logspace_wBit.comp' (by logspace :
-          ComputableInLogSpace (fun q : ((List Bool × ℕ) × ℕ) × ℕ =>
-            (q.1.1.1, q.1.1.2 + 3 + 2 * q.2)) _ (encProd encBits encUnary))))))
-    (logspace_all_lt
-      (by logspace : ComputableInLogSpace
-        (fun q : ((List Bool × ℕ) × ℕ) × ℕ => B.size - q.2) _ encUnary)
-      (ComputableInLogSpace.bool_or
-        (ComputableInLogSpace.bool_not (by logspace : ComputableInLogSpace
-          (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ => decide (1 ≤ x.2)) _ encBool))
-        (logspace_boolEq
-          (logspace_wBit.comp' (by logspace : ComputableInLogSpace
-            (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ =>
-              (x.1.1.1.1, x.1.1.1.2 + 3 + 2 * (x.1.2 + x.2))) _ (encProd encBits encUnary)))
-          (computableInLogSpace_unaryTestBit.comp' (by logspace : ComputableInLogSpace
-            (fun x : (((List Bool × ℕ) × ℕ) × ℕ) × ℕ => (x.1.2 + x.2, B))
-            _ (encProd encUnary encUnary))))))).congr_fun fun q => by
-    rw [Bool.eq_iff_iff]
-    simp only [pLtBAt, xBit_wOf, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-      decide_eq_true_eq, decide_eq_false_iff_not, ← imp_iff_not_or, and_assoc]
-
-private theorem logspace_pAnyBadB (B : ℕ) :
-    ComputableInLogSpace (fun w : List Bool => pAnyBadB B (wOf w)) encBits encBool :=
-  let hpLeB : ComputableInLogSpace
-      (fun q : (List Bool × ℕ) × ℕ => pLeB B (wOf q.1.1) q.1.2 q.2)
-      (encProd (encProd encBits encUnary) encUnary) encBool :=
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-          decide (1 ≤ q.1.2) && decide (q.1.2 < q.2) &&
-            decide (q.2 < q.1.1.length)) _ encBool)
-      (ComputableInLogSpace.bool_or
-        (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-            decide (q.2 - q.1.2 < 2 * (B.size + 1))) _ encBool)
-        (ComputableInLogSpace.bool_and
-          (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-              decide (q.2 - q.1.2 = 2 * (B.size + 1))) _ encBool)
-          (ComputableInLogSpace.bool_or (logspace_pEqB B)
-            (logspace_any_lt (ComputableInLogSpace.const B.size) (logspace_pLtBAt B)))))).congr_fun
-      fun q => by
-        rw [Bool.eq_iff_iff]
-        simp [pLeB, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, and_assoc]
-  (logspace_any_lt
-    (by logspace : ComputableInLogSpace (fun w : List Bool => w.length) _ encUnary)
-    (ComputableInLogSpace.bool_and
-      (by logspace : ComputableInLogSpace
-        (fun p : List Bool × ℕ => decide (p.2 < p.1.length)) _ encBool)
-      (logspace_any_lt
-        (by logspace : ComputableInLogSpace (fun p : List Bool × ℕ => p.1.length) _ encUnary)
-        (ComputableInLogSpace.bool_and
-          (by logspace : ComputableInLogSpace (fun q : (List Bool × ℕ) × ℕ =>
-              decide (1 ≤ q.1.2) && decide (q.1.2 < q.2) &&
-                decide (q.2 < q.1.1.length)) _ encBool)
-          (ComputableInLogSpace.bool_and logspace_pIsFrame
-            (ComputableInLogSpace.bool_not hpLeB)))))).congr_fun fun w => by
-    simp [pAnyBadB, pBadBAtS, pBadFrameB, Bool.and_assoc]
-
 private theorem logspace_invRatBit :
     ComputableInLogSpace (fun p : ℕ × ℕ => invRatBit p.2 p.1)
       (encProd encUnary encUnary) encBool :=
@@ -790,43 +322,42 @@ private theorem encBitQuery_eq {α : Type} (enc : α ↪ List Bool) (a : α) (k 
   rfl
 
 /-- Uniform `NC` (`LogspaceUniformNCAll`) initialization of the simplex barycenter `(1/m, ..., 1/m)`
-for arbitrary-bit-width `MaxInstance`, via `L ⊆ NL ⊆ LogspaceUniformNC 2`. -/
+for arbitrary-bit-width `MaxInstance`, via `TC⁰ ⊆ L ⊆ NL ⊆ LogspaceUniformNC 2`. -/
 theorem maxInit_uniform :
     BitComputableIn nc1Discipline.initClass encMaxInstance encRatList
-      (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) :=
-  init_uniform_of_valid encMaxInstance (fun a => a.entries.length) (fun a => a.two_le_length)
-    (fun a => length_le_length_encList encIntBin a.entries) (encBitQuery_eq encMaxInstance)
-    (fun a => frameCount'T_run_encIntList a.entries) (fun w => pValidCore (wOf w))
-    logspace_pValidCore fun w =>
-      ⟨fun h => by
-         obtain ⟨a, k, hx⟩ := pValidCore_mp (wOf w) h
-         exact ⟨a, k, by simpa [ofFn_wOf] using hx⟩,
-       fun ⟨a, k, hw⟩ => pValidCore_mpr (wOf w) a k (by simpa [ofFn_wOf] using hw)⟩
+      (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) := by
+  let L_valid : Language Bool :=
+    {w | ∃ (a : MaxInstance) (k : ℕ), w = encBitQuery encMaxInstance (k, a)}
+  have hTC : L_valid ∈ LogspaceUniformTC 0 :=
+    mem_TC0_of_maxTC_layer .shape 12 (by omega) L_valid fun N x => by
+      simp only [evalL, ↓reduceIte]
+      exact ⟨fun hv => pValidCore_mp x hv, fun ⟨a, k, hx⟩ => pValidCore_mpr x a k hx⟩
+  obtain ⟨valid, hvalid, hiff⟩ := LogspaceUniformTC_zero_subset_L hTC
+  exact init_uniform_of_valid encMaxInstance (fun a => a.entries.length)
+    (fun a => a.two_le_length) (fun a => length_le_length_encList encIntBin a.entries)
+    (encBitQuery_eq encMaxInstance) (fun a => frameCount'T_run_encIntList a.entries)
+    valid hvalid fun w => (hiff w).symm
 
 /-- Uniform `NC` (`LogspaceUniformNCAll`) initialization of the simplex barycenter `(1/m, ..., 1/m)`
-for bounded-entry `BoundedMaxInstance B`, via `L ⊆ NL ⊆ LogspaceUniformNC 2`. -/
+for bounded-entry `BoundedMaxInstance B`, via `TC⁰ ⊆ L ⊆ NL ⊆ LogspaceUniformNC 2`. -/
 theorem boundedMaxInit_uniform (B : ℕ) :
     BitComputableIn nc1Discipline.initClass (encBoundedMaxInstance B) encRatList
-      (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) :=
-  init_uniform_of_valid (encBoundedMaxInstance B) (fun a => a.entries.length)
+      (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) := by
+  let L_validB : Language Bool :=
+    {w | ∃ (a : BoundedMaxInstance B) (k : ℕ), w = encBitQuery (encBoundedMaxInstance B) (k, a)}
+  have hTC : L_validB ∈ LogspaceUniformTC 0 :=
+    mem_TC0_of_maxTC_layer (.shapeB B) 17 (by omega) L_validB fun N x => by
+      simp only [evalL, ↓reduceIte, MaxTCQuery.bound?, Bool.and_eq_true]
+      refine ⟨fun ⟨hv, hb⟩ => ?_, fun ⟨a, k, hw⟩ => ?_⟩
+      · obtain ⟨a, k, hx⟩ := pValidCore_mp x hv
+        exact ⟨⟨a, (pAnyBadB_of_encProd_iff B x a hx).mp hb⟩, k, hx⟩
+      · have hw' : List.ofFn x = encProd encUnary encMaxInstance (k, a.toMaxInstance) := hw
+        exact ⟨pValidCore_mpr x a.toMaxInstance k hw',
+          (pAnyBadB_of_encProd_iff B x a.toMaxInstance hw').mpr a.le_bound⟩
+  obtain ⟨valid, hvalid, hiff⟩ := LogspaceUniformTC_zero_subset_L hTC
+  exact init_uniform_of_valid (encBoundedMaxInstance B) (fun a => a.entries.length)
     (fun a => a.two_le_length) (fun a => length_le_length_encList encIntBin a.entries)
-    (encBitQuery_eq (encBoundedMaxInstance B))
-    (fun a => frameCount'T_run_encIntList a.entries)
-    (fun w => pValidCore (wOf w) && !pAnyBadB B (wOf w))
-    (ComputableInLogSpace.bool_and logspace_pValidCore
-      (ComputableInLogSpace.bool_not (logspace_pAnyBadB B)))
-    fun w => ⟨fun h => by
-        simp only [Bool.and_eq_true] at h
-        obtain ⟨a, k, hx⟩ := pValidCore_mp (wOf w) h.1
-        rw [ofFn_wOf] at hx
-        exact ⟨⟨a, (pAnyBadB_of_encProd_iff B (wOf w) a
-          (by simpa [ofFn_wOf] using hx)).mp h.2⟩, k, hx⟩,
-      fun ⟨a, k, hw⟩ => by
-        have hw' : List.ofFn (wOf w) = encProd encUnary encMaxInstance (k, a.toMaxInstance) := by
-          rw [ofFn_wOf, hw, encBitQuery_eq, encProd_apply, encUnary_apply, delimit_replicate_true,
-            List.append_assoc]
-          rfl
-        exact Bool.and_eq_true_iff.mpr ⟨pValidCore_mpr (wOf w) a.toMaxInstance k hw',
-          (pAnyBadB_of_encProd_iff B (wOf w) a.toMaxInstance hw').mpr a.le_bound⟩⟩
+    (encBitQuery_eq (encBoundedMaxInstance B)) (fun a => frameCount'T_run_encIntList a.entries)
+    valid hvalid fun w => (hiff w).symm
 
 end Cslib.Complexity.ContinuousTime

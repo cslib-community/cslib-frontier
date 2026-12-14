@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformTC
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -75,8 +74,7 @@ theorem pack4_lt_stride4 {N a b c d : ℕ} (ha : a < N + 4) (hb : b < N + 4)
   simpa [pow_succ, Nat.mul_assoc] using h3
 
 /-- Coordinate recovery from `pack4 N a b c d`. -/
-theorem unpack4_pack4 {N a b c d : ℕ} (ha : a < N + 4) (hb : b < N + 4)
-    (hc : c < N + 4) (_hd : d < N + 4) :
+theorem unpack4_pack4 {N a b c d : ℕ} (ha : a < N + 4) (hb : b < N + 4) (hc : c < N + 4) :
     let idx := pack4 N a b c d
     idx % (N + 4) = a ∧ (idx / (N + 4)) % (N + 4) = b ∧
     (idx / ((N + 4) * (N + 4))) % (N + 4) = c ∧
@@ -918,7 +916,7 @@ private theorem hwires_wire4 {N selfL l' a' b' c' d' : ℕ}
     cases q <;> dsimp only [MaxTCQuery.bound?] <;> space [wire4, pack4, stride4]
 
 /-- Dispatch table mapping layer index `l` to its `GateLayer`. -/
-@[expose] def getLayer (q : MaxTCQuery) (l : ℕ) : Σ k, GateLayer k :=
+def getLayer (q : MaxTCQuery) (l : ℕ) : Σ k, GateLayer k :=
   match l with
   | 0 => ⟨0, layer0⟩ | 1 => ⟨1, layer1⟩ | 2 => ⟨2, layer2⟩ | 3 => ⟨3, layer3⟩
   | 4 => ⟨4, layer4⟩ | 5 => ⟨5, layer5⟩ | 6 => ⟨6, layer6⟩ | 7 => ⟨7, layer7⟩
@@ -1022,8 +1020,7 @@ theorem coord_lt (g N : ℕ) :
   rw [Nat.div_lt_iff_lt_mul (by positivity)]
   simpa [Nat.mul_assoc] using hmod
 
-/-- Wire range and strict topological layer drop bounds for `maxTC q`. -/
-theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * stride4 N)
+private theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * stride4 N)
     (j : ℕ) (hj : j < (maxTCOp q N g).arity) :
     maxTCWireAt q N g j < N + g ∧
       (N ≤ maxTCWireAt q N g j → layerIdx (maxTCWireAt q N g j - N) N < layerIdx g N) := by
@@ -1051,8 +1048,7 @@ theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * stride4 N)
       Nat.div_eq_of_lt hp', Nat.zero_add]
     exact hll'
 
-/-- Slot-budget bound `(maxTCOp q N g).toNat + (maxTCOp q N g).arity + 2 ≤ 8 * N + 25`. -/
-theorem maxTC_slot_le (q : MaxTCQuery) (N g : ℕ) :
+private theorem maxTC_slot_le (q : MaxTCQuery) (N g : ℕ) :
     (maxTCOp q N g).toNat + (maxTCOp q N g).arity + 2 ≤ 8 * N + 25 := by
   have hc := (getLayer q (layerIdx g N)).2.hop_bound N (coordA g N) (coordB g N)
     (coordC g N) (coordD g N)
@@ -1106,16 +1102,14 @@ private theorem maxTC_hopCode (q : MaxTCQuery) :
     (fun l u => (getLayer q l).2.opCode u.1.1 u.1.2 u.2.1.1 u.2.1.2 u.2.2)
     (fun l _ => (getLayer q l).2.hop) _ fun p => by dsimp only; rw [getLayer_min]
 
-/-- Space-bounded computability of `(maxTCOp q p.1 p.2).toNat`. -/
-theorem maxTC_hopNum (q : MaxTCQuery) :
+private theorem maxTC_hopNum (q : MaxTCQuery) :
     ComputableInSpace (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).toNat)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   (maxTC_hopCode q).of_enc_eq fun p => by
     dsimp only [maxTCOp, GateLayer.op]
     exact congrArg encNat (extOpOfCode_toNat _)
 
-/-- Space-bounded computability of `(maxTCOp q p.1 p.2).arity`. -/
-theorem maxTC_harity (q : MaxTCQuery) :
+private theorem maxTC_harity (q : MaxTCQuery) :
     ComputableInSpace (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).arity)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   (ComputableInSpace.budget_comp_linear extArityOfCode_inSpace (maxTC_hopCode q)).of_enc_eq
@@ -1123,8 +1117,7 @@ theorem maxTC_harity (q : MaxTCQuery) :
       dsimp only [maxTCOp, GateLayer.op]
       exact congrArg encNat (extOpOfCode_arity _)
 
-/-- Space-bounded computability of `maxTCWireAt q`. -/
-theorem maxTC_hwireAt (q : MaxTCQuery) :
+private theorem maxTC_hwireAt (q : MaxTCQuery) :
     ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => maxTCWireAt q p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encNat) encNat) encNat
       fun p => (encProd (encProd encNat encNat) encNat p).length :=
@@ -1144,11 +1137,11 @@ theorem maxTC_hwireAt (q : MaxTCQuery) :
     (fun l v => (getLayer q l).2.wire v.1.1.1 v.1.1.2 v.1.2.1.1 v.1.2.1.2 v.1.2.2 v.2)
     (fun l _ => (getLayer q l).2.hwire) _ fun p => by dsimp only [maxTCWireAt]; rw [getLayer_min]
 
-/-- The shared 22-layer `TC⁰` specification for `MaxTCQuery`. -/
-@[expose] def maxTC (q : MaxTCQuery) : LayeredTCSpec 22 where
+/-- Shared 22-layer `TC⁰` specification for `MaxTCQuery`, exposing layer `l` (default `21`). -/
+def maxTC (q : MaxTCQuery) (l : ℕ := 21) : LayeredTCSpec 22 where
   numG N := 22 * stride4 N
   maxSlot N := 8 * N + 25
-  outW N := wire4 N 21 0 0 0 0
+  outW N := wire4 N (min l 21) 0 0 0 0
   op := maxTCOp q
   wireAt := maxTCWireAt q
   layer N g := layerIdx g N + 1
@@ -1157,6 +1150,8 @@ theorem maxTC_hwireAt (q : MaxTCQuery) :
   outW_lt N := by
     have hp : pack4 N 0 0 0 0 < stride4 N :=
       pack4_lt_stride4 (by omega) (by omega) (by omega) (by omega)
+    have hmul : min l 21 * stride4 N ≤ 21 * stride4 N :=
+      Nat.mul_le_mul_right _ (Nat.min_le_right l 21)
     dsimp [wire4]
     omega
   wireAt_lt N g j := (maxTC_wire_bounds q N g.val g.isLt j.val j.isLt).1
@@ -1173,5 +1168,21 @@ theorem maxTC_hwireAt (q : MaxTCQuery) :
   hopNum := maxTC_hopNum q
   harity := maxTC_harity q
   hwireAt := maxTC_hwireAt q
+
+/-- Gate-count accessor for `maxTC q l`. -/
+theorem maxTC_numG (q : MaxTCQuery) (l N : ℕ) : (maxTC q l).numG N = 22 * stride4 N := rfl
+
+/-- Output-wire accessor for `maxTC q l` when `l ≤ 21`. -/
+theorem maxTC_outW (q : MaxTCQuery) {l : ℕ} (hl : l ≤ 21) (N : ℕ) :
+    (maxTC q l).outW N = wire4 N l 0 0 0 0 := by
+  dsimp [maxTC]
+  rw [Nat.min_eq_left hl]
+
+/-- Gate-operation accessor for `maxTC q l`. -/
+theorem maxTC_op (q : MaxTCQuery) (l N g : ℕ) : (maxTC q l).op N g = maxTCOp q N g := rfl
+
+/-- Input-wire accessor for `maxTC q l`. -/
+theorem maxTC_wireAt (q : MaxTCQuery) (l N g j : ℕ) :
+    (maxTC q l).wireAt N g j = maxTCWireAt q N g j := rfl
 
 end Cslib.Complexity.ContinuousTime

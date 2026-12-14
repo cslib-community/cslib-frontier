@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Vect
 import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 import CslibFrontier.Computability.Circuit.CastLE
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Tactic.LogSpace
 
@@ -143,48 +141,32 @@ private theorem bitComputableIn_AC0_of_logSpace_unary {β : Type} {encOut : β �
     (f : ℕ → β) (hf : ComputableInLogSpace f encUnary encOut) :
     BitComputableIn (LogspaceUniformAC 0) encUnary encOut f := by
   obtain ⟨c, d, hlen⟩ := hf.polyBounded_length.exists_le
+  have harg : ComputableInLogSpace (fun p : ℕ × ℕ => encOut (f p.2))
+      (encProd encUnary encUnary) encBits :=
+    hf.encoding_comp.comp' (by logspace)
+  have memQuery : ∀ (P : ℕ → ℕ → Bool) (A : Language Bool),
+      ComputableInLogSpace (fun p : ℕ × ℕ => P p.1 p.2) (encProd encUnary encUnary) encBool →
+      A = {w | ∃ j m : ℕ, w = encProd encUnary encUnary (j, m) ∧ P j m = true} →
+      A ∈ LogspaceUniformAC 0 := by
+    intro P A hP hlang
+    rw [hlang]
+    exact mem_LogspaceUniformAC_zero_unaryQuery P hP
   refine ⟨⟨fun n => c * (n + 1) ^ d, PolynomiallyBounded.of_forall_le c d fun _ => le_rfl,
       fun m => ?_⟩, ?_, ?_⟩
   · simpa only [encUnary_apply, List.length_replicate] using hlen m
-  · let P (j m : ℕ) : Bool := ((encOut (f m)).drop j).headD false
-    have hOut : ComputableInLogSpace (fun m => encOut (f m)) encUnary encBits :=
-      hf.encoding_comp
-    have hP : ComputableInLogSpace (fun p : ℕ × ℕ => P p.1 p.2)
-        (encProd encUnary encUnary) encBool := by
-      have harg : ComputableInLogSpace (fun p : ℕ × ℕ => encOut (f p.2))
-          (encProd encUnary encUnary) encBits := hOut.comp' (by logspace)
-      dsimp only [P]
-      logspace
-    have hlang : outputBitLanguage encUnary encOut f =
-        {w | ∃ j m : ℕ, w = encProd encUnary encUnary (j, m) ∧ P j m = true} := by
-      ext w
-      simp only [outputBitLanguage, encBitQuery, P]
-      refine ⟨fun ⟨m, j, hw, hj⟩ => ⟨j, m, hw, ?_⟩,
-        fun ⟨j, m, hw, hj⟩ => ⟨m, j, hw, ?_⟩⟩
-      · simp [List.head?_drop, hj]
-      · rw [List.headD_eq_head?, List.head?_drop] at hj
-        cases hget : (encOut (f m))[j]? with
-        | none => simp [hget] at hj
-        | some b => cases b <;> simp [hget] at hj ⊢
-    rw [hlang]
-    exact mem_LogspaceUniformAC_zero_unaryQuery P hP
-  · let Q (j m : ℕ) : Bool := decide (j < (encOut (f m)).length)
-    have hOut : ComputableInLogSpace (fun m => encOut (f m)) encUnary encBits :=
-      hf.encoding_comp
-    have hQ : ComputableInLogSpace (fun p : ℕ × ℕ => Q p.1 p.2)
-        (encProd encUnary encUnary) encBool := by
-      have harg : ComputableInLogSpace (fun p : ℕ × ℕ => encOut (f p.2))
-          (encProd encUnary encUnary) encBits := hOut.comp' (by logspace)
-      dsimp only [Q]
-      logspace
-    have hlang : outputLenLanguage encUnary encOut f =
-        {w | ∃ j m : ℕ, w = encProd encUnary encUnary (j, m) ∧ Q j m = true} := by
-      ext w
-      simp only [outputLenLanguage, encBitQuery, Q, decide_eq_true_eq]
-      exact ⟨fun ⟨m, j, hw, hj⟩ => ⟨j, m, hw, hj⟩,
-        fun ⟨j, m, hw, hj⟩ => ⟨m, j, hw, hj⟩⟩
-    rw [hlang]
-    exact mem_LogspaceUniformAC_zero_unaryQuery Q hQ
+  · refine memQuery (fun j m => ((encOut (f m)).drop j).headD false) _ (by logspace) ?_
+    ext w
+    simp only [outputBitLanguage, encBitQuery]
+    refine ⟨fun ⟨m, j, hw, hj⟩ => ⟨j, m, hw, by simp [List.head?_drop, hj]⟩,
+      fun ⟨j, m, hw, hj⟩ => ⟨m, j, hw, ?_⟩⟩
+    rw [List.headD_eq_head?, List.head?_drop] at hj
+    cases hget : (encOut (f m))[j]? with
+    | none => simp [hget] at hj
+    | some b => cases b <;> simp [hget] at hj ⊢
+  · refine memQuery (fun j m => decide (j < (encOut (f m)).length)) _ (by logspace) ?_
+    ext w
+    simp only [outputLenLanguage, encBitQuery, decide_eq_true_eq]
+    exact ⟨fun ⟨m, j, hw, hj⟩ => ⟨j, m, hw, hj⟩, fun ⟨j, m, hw, hj⟩ => ⟨m, j, hw, hj⟩⟩
 
 private noncomputable def maxFieldTokPrefix (n i : ℕ) : List ExprToken :=
   [.mul, .var i, .add, .param i, .neg, .sum n]
@@ -220,22 +202,14 @@ private theorem computableInLogSpace_maxFieldExprTokens :
   have hvar := computableInLogSpace_exprToken_tag [false, false, false] ExprToken.var fun _ => rfl
   have hpar := computableInLogSpace_exprToken_tag [false, false, true] ExprToken.param fun _ => rfl
   have hsum := computableInLogSpace_exprToken_tag [true, true, false] ExprToken.sum fun _ => rfl
-  have hs := ComputableInLogSpace.snd (encProd encUnary encUnary) encUnary
   have hpref : ComputableInLogSpace (fun p : ℕ × ℕ => maxFieldTokPrefix p.1 p.2)
-      (encProd encUnary encUnary) (encList encExprToken) :=
-    ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.mul)
-      (ComputableInLogSpace.listCons (hvar.comp' (ComputableInLogSpace.snd encUnary encUnary))
-        (ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.add)
-          (ComputableInLogSpace.listCons (hpar.comp' (ComputableInLogSpace.snd encUnary encUnary))
-            (ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.neg)
-              (ComputableInLogSpace.listCons
-                (hsum.comp' (ComputableInLogSpace.fst encUnary encUnary))
-                (ComputableInLogSpace.const []))))))
+      (encProd encUnary encUnary) (encList encExprToken) := by
+    unfold maxFieldTokPrefix
+    logspace
   have hpair : ComputableInLogSpace (fun q : (ℕ × ℕ) × ℕ => maxFieldTokPair q.2)
-      (encProd (encProd encUnary encUnary) encUnary) (encList encExprToken) :=
-    ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.mul)
-      (ComputableInLogSpace.listCons (hpar.comp' hs)
-        (ComputableInLogSpace.listCons (hvar.comp' hs) (ComputableInLogSpace.const [])))
+      (encProd (encProd encUnary encUnary) encUnary) (encList encExprToken) := by
+    unfold maxFieldTokPair
+    logspace
   have hbody := (ComputableInLogSpace.listFlatten encExprToken).comp'
     (ComputableInLogSpace.map_range (.pair .unary .unary)
       (ComputableInLogSpace.fst encUnary encUnary) hpair)
@@ -334,9 +308,6 @@ private theorem findIdx_id_eq_iff (bs : List Bool) (k : ℕ) :
         · exact h0 (j + 1) (Nat.succ_lt_succ hj) (Nat.succ_lt_succ hjk)
         · exact hk (Nat.succ_lt_succ hk')
 
-private theorem findIdx_le_length (bs : List Bool) : bs.findIdx id ≤ bs.length :=
-  ((findIdx_id_eq_iff bs (bs.findIdx id)).mp rfl).1
-
 private theorem getElem?_bits_eq_some_true_iff (n j : ℕ) :
     n.bits[j]? = some true ↔ n.testBit j = true := by
   rw [← BinarySub.bits_getD, List.getD_eq_getElem?_getD]
@@ -355,6 +326,19 @@ private def decodeClauseLitWire (N idx r : ℕ) : ℕ :=
   else if decide (r < 2 * j + 1 + k) then N + r
   else r
 
+private def decodeClauseAct (P : ℕ → ℕ → Bool) (N idx : ℕ) : Bool :=
+  P (idx / (N + 1)) (idx % (N + 1)) &&
+    decide (2 * (idx / (N + 1)) < N) &&
+    decide (idx % (N + 1) ≤ N - (2 * (idx / (N + 1)) + 1))
+
+private def decodeClauseLits (N idx : ℕ) : List (Fin N × Bool) :=
+  let j := idx / (N + 1)
+  let k := idx % (N + 1)
+  List.ofFn fun r : Fin (min (2 * j + 1 + k + 1) N) =>
+    (⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩,
+      if r.val < 2 * j then true else if r.val = 2 * j then false
+      else if r.val < 2 * j + 1 + k then false else true)
+
 private theorem computableInLogSpace_decodeClauseLen :
     ComputableInLogSpace (fun p : ℕ × ℕ => decodeClauseLen p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
@@ -371,15 +355,7 @@ private theorem decode_dnf_clause_logspace (active : ℕ → ℕ → Bool)
     (hact : ComputableInLogSpace (fun p : ℕ × ℕ => active p.1 p.2)
       (encProd encUnary encUnary) encBool) :
     ComputableInLogSpace
-      (fun p : ℕ × ℕ =>
-        let j := p.2 / (p.1 + 1)
-        let k := p.2 % (p.1 + 1)
-        let len := min (2 * j + 1 + k + 1) p.1
-        Unbounded.dnfClauseRow (active p.1 p.2)
-          (List.ofFn fun r : Fin len =>
-            (⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩,
-              if r.val < 2 * j then true else if r.val = 2 * j then false
-              else if r.val < 2 * j + 1 + k then false else true)))
+      (fun p : ℕ × ℕ => Unbounded.dnfClauseRow (active p.1 p.2) (decodeClauseLits p.1 p.2))
       (encProd encUnary encUnary) (Circuit.encGate Unbounded.encOp) := by
   have hop : ComputableInLogSpace (fun p : ℕ × ℕ => Unbounded.Op.and (decodeClauseLen p.1 p.2))
       (encProd encUnary encUnary) Unbounded.encOp :=
@@ -395,8 +371,8 @@ private theorem decode_dnf_clause_logspace (active : ℕ → ℕ → Bool)
   cases active p.1 p.2 with
   | false => simp [Unbounded.dnfClauseRow]
   | true =>
-    simp only [Unbounded.dnfClauseRow, ↓reduceIte, decodeClauseLen, List.length_ofFn,
-      Prod.mk.injEq, true_and]
+    simp only [Unbounded.dnfClauseRow, decodeClauseLits, ↓reduceIte, decodeClauseLen,
+      List.length_ofFn, Prod.mk.injEq, true_and]
     refine List.ext_getElem (by simp) fun r _ _ => ?_
     simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range, decodeClauseLitWire]
     by_cases h1 : r < 2 * (p.2 / (p.1 + 1))
@@ -407,35 +383,26 @@ private theorem decode_dnf_clause_logspace (active : ℕ → ℕ → Bool)
 
 /-- Soundness of the bounded-index DNF clause encoding for `bs.findIdx id`. -/
 private theorem decode_dnf_mp (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N)
-    (h : ∃ idx < N * (N + 1),
-      (P (idx / (N + 1)) (idx % (N + 1)) &&
-        decide (2 * (idx / (N + 1)) < N) &&
-        decide (idx % (N + 1) ≤ N - (2 * (idx / (N + 1)) + 1))) = true ∧
-      ∀ p ∈ List.ofFn fun r : Fin (min (2 * (idx / (N + 1)) + 1 + idx % (N + 1) + 1) N) =>
-          (⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩,
-            if r.val < 2 * (idx / (N + 1)) then true
-            else if r.val = 2 * (idx / (N + 1)) then false
-            else if r.val < 2 * (idx / (N + 1)) + 1 + idx % (N + 1) then false else true),
-        x p.1 = p.2) :
+    (h : ∃ idx < N * (N + 1), decodeClauseAct P N idx = true ∧
+      ∀ p ∈ decodeClauseLits N idx, x p.1 = p.2) :
     ∃ bs : List Bool, ∃ j : ℕ,
       List.ofFn x = encProd encUnary encBits (j, bs) ∧ P j (bs.findIdx id) = true := by
   rcases h with ⟨idx, _, hact, hall⟩
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hact
+  simp only [decodeClauseAct, Bool.and_eq_true, decide_eq_true_eq] at hact
   rcases hact with ⟨⟨hP, hjN⟩, hklen⟩
   let j := idx / (N + 1)
   let k := idx % (N + 1)
   let bs := (List.ofFn x).drop (2 * j + 1)
-  simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff] at hall
-  change ∀ r : Fin (min (2 * j + 1 + k + 1) N),
-      x ⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩ =
-        (if r.val < 2 * j then true else if r.val = 2 * j then false
-         else if r.val < 2 * j + 1 + k then false else true) at hall
+  simp only [decodeClauseLits, List.mem_ofFn, forall_exists_index,
+    forall_apply_eq_imp_iff] at hall
   have hx_eq : List.ofFn x = encProd encUnary encBits (j, bs) := by
     refine (ofFn_eq_encProd_encUnary_encBits_iff x j bs).mpr ⟨hjN, fun r hr => ?_, ?_, rfl⟩
     · have h0 := hall ⟨r.val, lt_min (by omega) r.isLt⟩
+      dsimp only at h0
       rw [ite_eq_left hr] at h0
       exact h0
     · have h0 := hall ⟨2 * j, lt_min (by omega) hjN⟩
+      dsimp only at h0
       rw [ite_eq_right (Nat.lt_irrefl _), ite_eq_left rfl] at h0
       exact h0
   have hfind : bs.findIdx id = k := by
@@ -455,21 +422,14 @@ private theorem decode_dnf_mp (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitStrin
 private theorem decode_dnf_mpr (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N)
     (h : ∃ bs : List Bool, ∃ j : ℕ,
       List.ofFn x = encProd encUnary encBits (j, bs) ∧ P j (bs.findIdx id) = true) :
-    ∃ idx < N * (N + 1),
-      (P (idx / (N + 1)) (idx % (N + 1)) &&
-        decide (2 * (idx / (N + 1)) < N) &&
-        decide (idx % (N + 1) ≤ N - (2 * (idx / (N + 1)) + 1))) = true ∧
-      ∀ p ∈ List.ofFn fun r : Fin (min (2 * (idx / (N + 1)) + 1 + idx % (N + 1) + 1) N) =>
-          (⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩,
-            if r.val < 2 * (idx / (N + 1)) then true
-            else if r.val = 2 * (idx / (N + 1)) then false
-            else if r.val < 2 * (idx / (N + 1)) + 1 + idx % (N + 1) then false else true),
-        x p.1 = p.2 := by
+    ∃ idx < N * (N + 1), decodeClauseAct P N idx = true ∧
+      ∀ p ∈ decodeClauseLits N idx, x p.1 = p.2 := by
   rcases h with ⟨bs, j, hxeq, hP⟩
   obtain ⟨hjN, hones, hzero, hdrop⟩ := (ofFn_eq_encProd_encUnary_encBits_iff x j bs).mp hxeq
   let k := bs.findIdx id
   have hN : bs.length = N - (2 * j + 1) := by simpa using congrArg List.length hdrop
-  have hk_le : k ≤ N - (2 * j + 1) := hN ▸ findIdx_le_length bs
+  have hk_le : k ≤ N - (2 * j + 1) :=
+    hN ▸ (show bs.findIdx id ≤ bs.length from List.findIdx_le_length)
   have hfind := (findIdx_id_eq_iff bs k).mp rfl
   let idx := j * (N + 1) + k
   have hidx_eq : idx = k + (N + 1) * j := by dsimp only [idx]; ring
@@ -482,9 +442,10 @@ private theorem decode_dnf_mpr (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitStri
     rw [Nat.add_mul, one_mul] at hmul
     omega
   refine ⟨idx, hidx_lt, ?_, ?_⟩
-  · simp only [hj_eq, hk_eq, hjN, hk_le, decide_true, Bool.and_true]
+  · simp only [decodeClauseAct, hj_eq, hk_eq, hjN, hk_le, decide_true, Bool.and_true]
     exact hP
-  simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, hj_eq, hk_eq]
+  simp only [decodeClauseLits, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
+    hj_eq, hk_eq]
   intro r
   have hrN : r.val < N := lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)
   by_cases hr1 : r.val < 2 * j
@@ -510,26 +471,16 @@ private theorem mem_LogspaceUniformAC_zero_findIdx_query (P : ℕ → ℕ → Bo
     ({w : List Bool | ∃ (bs : List Bool) (j : ℕ),
       w = encProd encUnary encBits (j, bs) ∧ P j (bs.findIdx id) = true} : Language Bool) ∈
       LogspaceUniformAC 0 := by
-  let M (N : ℕ) : ℕ := N * (N + 1)
-  let act (N idx : ℕ) : Bool :=
-    P (idx / (N + 1)) (idx % (N + 1)) &&
-      decide (2 * (idx / (N + 1)) < N) &&
-      decide (idx % (N + 1) ≤ N - (2 * (idx / (N + 1)) + 1))
-  let lits (N idx : ℕ) : List (Fin N × Bool) :=
-    let j := idx / (N + 1)
-    let k := idx % (N + 1)
-    List.ofFn fun r : Fin (min (2 * j + 1 + k + 1) N) =>
-      (⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩,
-        if r.val < 2 * j then true else if r.val = 2 * j then false
-        else if r.val < 2 * j + 1 + k then false else true)
-  refine mem_LogspaceUniformAC_zero_of_dnf_range _ M act lits (by logspace)
-    (decode_dnf_clause_logspace act ?_)
+  refine mem_LogspaceUniformAC_zero_of_dnf_range _ (fun N => N * (N + 1))
+    (decodeClauseAct P) decodeClauseLits (by logspace)
+    (decode_dnf_clause_logspace (decodeClauseAct P) ?_)
     (fun N x => ⟨decode_dnf_mp P N x, decode_dnf_mpr P N x⟩)
   have hj : ComputableInLogSpace (fun p : ℕ × ℕ => p.2 / (p.1 + 1))
       (encProd encUnary encUnary) encUnary := by logspace
   have hk : ComputableInLogSpace (fun p : ℕ × ℕ => p.2 % (p.1 + 1))
       (encProd encUnary encUnary) encUnary := by logspace
   have hp := hP.comp' (ComputableInLogSpace.pair hj hk)
+  unfold decodeClauseAct
   exact ComputableInLogSpace.bool_and (ComputableInLogSpace.bool_and hp (by logspace))
     (by logspace)
 
@@ -554,7 +505,8 @@ theorem maxDecode_uniform :
   · simp only [encNat_apply, Nat.size_eq_bits_len, encBits_apply]
     have h1 : (bs.findIdx id).size ≤ bs.findIdx id + 1 :=
       (Nat.size_le.mpr Nat.lt_two_pow_self).trans (Nat.le_succ _)
-    exact h1.trans (Nat.add_le_add_right (findIdx_le_length bs) 1)
+    have hle_len : bs.findIdx id ≤ bs.length := List.findIdx_le_length
+    exact h1.trans (Nat.add_le_add_right hle_len 1)
   · have hlang : outputBitLanguage encBits encNat (fun bs => bs.findIdx id) =
         {w | ∃ (bs : List Bool) (j : ℕ),
           w = encProd encUnary encBits (j, bs) ∧ (bs.findIdx id).testBit j = true} := by
@@ -821,69 +773,6 @@ theorem LayeredTCSpec.mem_logspaceUniformTC_zero {D : ℕ} (S : LayeredTCSpec D)
 
 /-! ### Part 4: Pure frame parsing, binary comparison, and rational encoding lemmas -/
 
-private theorem foldr_bit_lt_msb_aux {L : ℕ} (a b : Fin L → Bool)
-    (ha : (List.ofFn a).foldr Nat.bit 0 = (List.ofFn b).foldr Nat.bit 0) : a = b := by
-  induction L with
-  | zero => exact funext fun i => i.elim0
-  | succ L ih =>
-    rw [List.ofFn_succ, List.ofFn_succ, List.foldr_cons, List.foldr_cons, Nat.bit_val,
-      Nat.bit_val] at ha
-    have h0 : a 0 = b 0 := by
-      have ha' := ha
-      cases h1 : a 0 <;> cases h2 : b 0 <;> simp [h1, h2] at ha' <;> first | rfl | omega
-    rw [h0] at ha
-    have htail := ih (fun j => a j.succ) (fun j => b j.succ) (by omega)
-    exact funext fun j => Fin.cases h0 (fun j => congrFun htail j) j
-
-/-- Lexicographic MSB characterization of strict `<` for `foldr Nat.bit 0`. -/
-theorem foldr_bit_lt_iff_msb {L : ℕ} (a b : Fin L → Bool) :
-    (List.ofFn a).foldr Nat.bit 0 < (List.ofFn b).foldr Nat.bit 0 ↔
-      ∃ i : Fin L, a i = false ∧ b i = true ∧ ∀ j : Fin L, i < j → a j = b j := by
-  induction L with
-  | zero => simp
-  | @succ L ih =>
-    rw [List.ofFn_succ, List.ofFn_succ, List.foldr_cons, List.foldr_cons, Nat.bit_val, Nat.bit_val]
-    have h2 : 2 * (List.ofFn fun j : Fin L => a j.succ).foldr Nat.bit 0 + (a 0).toNat <
-        2 * (List.ofFn fun j : Fin L => b j.succ).foldr Nat.bit 0 + (b 0).toNat ↔
-        ((List.ofFn fun j : Fin L => a j.succ).foldr Nat.bit 0 <
-          (List.ofFn fun j : Fin L => b j.succ).foldr Nat.bit 0) ∨
-        ((List.ofFn fun j : Fin L => a j.succ).foldr Nat.bit 0 =
-          (List.ofFn fun j : Fin L => b j.succ).foldr Nat.bit 0 ∧
-          a 0 = false ∧ b 0 = true) := by
-      cases a 0 <;> cases b 0 <;> simp <;> omega
-    rw [h2, ih (fun j => a j.succ) (fun j => b j.succ)]
-    constructor
-    · rintro (⟨i, h1, h2, h3⟩ | ⟨heq, ha0, hb0⟩)
-      · exact ⟨i.succ, h1, h2, fun j hj => Fin.cases (fun h => absurd h (Fin.not_lt_zero _))
-          (fun j hj => h3 j (Fin.succ_lt_succ_iff.mp hj)) j hj⟩
-      · have htail := foldr_bit_lt_msb_aux _ _ heq
-        exact ⟨0, ha0, hb0, fun j hj => Fin.cases (fun h => absurd h (Fin.not_lt_zero _))
-          (fun j _ => congrFun htail j) j hj⟩
-    · rintro ⟨i, ha, hb, hall⟩
-      cases i using Fin.cases with
-      | zero =>
-        refine Or.inr ⟨congrArg (List.foldr Nat.bit 0) (congrArg List.ofFn (funext fun j => ?_)),
-          ha, hb⟩
-        exact hall j.succ (Fin.succ_pos _)
-      | succ i =>
-        exact Or.inl ⟨i, ha, hb, fun j hj => hall j.succ (Fin.succ_lt_succ_iff.mpr hj)⟩
-
-/-- Lexicographic MSB characterization of `≤ B` for `foldr Nat.bit 0` when `B < 2 ^ L`. -/
-theorem foldr_bit_le_const_iff {L : ℕ} (a : Fin L → Bool) (B : ℕ) (hBL : B < 2 ^ L) :
-    (List.ofFn a).foldr Nat.bit 0 ≤ B ↔
-      (∀ i : Fin L, a i = B.testBit i.val) ∨
-        ∃ i : Fin L, a i = false ∧ B.testBit i.val = true ∧
-          ∀ j : Fin L, i < j → a j = B.testBit j.val := by
-  let b : Fin L → Bool := fun j => B.testBit j.val
-  have hb : (List.ofFn b).foldr Nat.bit 0 = B := by
-    rw [List.ofFn_eq_map]
-    simpa [b, ← List.map_coe_finRange_eq_range, List.map_map, Function.comp_def] using
-      Nat.foldr_bit_testBit (n := B) (K := L) (Nat.size_le.mpr hBL)
-  nth_rw 1 [← hb]
-  rw [le_iff_eq_or_lt, foldr_bit_lt_iff_msb a b]
-  exact or_congr ⟨fun heq i => congrFun (foldr_bit_lt_msb_aux a b heq) i,
-    fun h => congrArg (List.foldr Nat.bit 0) (congrArg List.ofFn (funext h))⟩ Iff.rfl
-
 /-- Explicit bitwise formula for `delimit w`. -/
 theorem delimit_eq_ofFn_bits {w : List Bool} :
     delimit w = (List.ofFn fun i : Fin (2 * w.length + 1) =>
@@ -1103,7 +992,7 @@ theorem parse_encIntList_of_isTerm1 :
       · rw [← List.take_append_drop p u, htake, hrest_eq, encIntList, encList_cons]
 
 /-- `IsTerm1` characterization on `delimit w ++ rest`. -/
-theorem isTerm1_delimit_append {w rest : List Bool} (_hw : w ≠ []) :
+theorem isTerm1_delimit_append {w rest : List Bool} :
     ∀ p, IsTerm1 (delimit w ++ rest) p ↔
       p = (delimit w).length ∨
         ((delimit w).length < p ∧ IsTerm1 rest (p - (delimit w).length)) := by
@@ -1115,7 +1004,6 @@ theorem isTerm1_delimit_append {w rest : List Bool} (_hw : w ≠ []) :
     simp only [uBit, show r ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD]
     rw [List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega),
       Option.getD_some]
-    have hwlen : 0 < w.length := List.length_pos_of_ne_nil _hw
     simp only [dw, delimit_eq_ofFn_bits, List.getElem_ofFn]
     simp [show r - 1 ≠ 2 * w.length by omega, show (r - 1) % 2 = 0 by omega]
   have hterm_dw : IsTerm1 (dw ++ rest) dw.length := by
