@@ -11,13 +11,9 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK
 public import CslibFrontier.Crypto.Computational.SchnorrNIZK.Security
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Positivity
@@ -909,6 +905,70 @@ theorem isOraclePPT_schnorrNIZKOneQueryGuessProver {description : ℕ → F.Desc
     IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
   exact hq.bind_with (by realize_ppt)
 
+private theorem list_take_ofFn_eq_replicate (m : ℕ) (c₀ : BitString m) :
+    (List.take m (List.ofFn c₀) == List.replicate m false) =
+      decide (c₀ = fun _ => false) := by
+  rw [List.take_of_length_le (by simp)]
+  by_cases hc : c₀ = fun _ => false
+  · subst hc
+    simp [show (List.ofFn (fun _ : Fin m => false)) = List.replicate m false from
+      List.ext_getElem (by simp) fun i _ _ => by simp]
+  · have hneL : List.ofFn c₀ ≠ List.replicate m false := by
+      intro h
+      apply hc
+      funext i
+      have hi := congrArg (fun l => l[i.val]?) h
+      simpa using hi
+    simp [hc, hneL]
+
+private theorem two_sub_sq_inv_pow_tsum_le (m : ℕ) :
+    ((2 / 2 ^ m - (1 / 2 ^ m : ℝ≥0) ^ 2 : ℝ≥0) : ℝ≥0∞) ≤
+      ∑ c₀ : BitString m,
+        (PMF.uniformOfFintype (BitString m) c₀) *
+          (if c₀ = fun _ => false then (1 : ℝ≥0∞) else (1 / 2 ^ m : ℝ≥0∞)) := by
+  let z : BitString m := fun _ => false
+  have hcard : Fintype.card (BitString m) = 2 ^ m := by simp
+  let term : BitString m → ℝ≥0∞ := fun c₀ =>
+    (PMF.uniformOfFintype (BitString m) c₀) *
+      (if c₀ = z then (1 : ℝ≥0∞) else (1 / 2 ^ m : ℝ≥0∞))
+  have hsplit : ∑ c₀ : BitString m, term c₀ =
+      ((2 ^ m : ℝ≥0∞)⁻¹) * 1 +
+        (∑ c₀ ∈ Finset.univ.erase z, ((2 ^ m : ℝ≥0∞)⁻¹ * (1 / 2 ^ m : ℝ≥0∞))) := by
+    have h0 := (Finset.add_sum_erase (Finset.univ : Finset (BitString m)) term
+      (Finset.mem_univ z)).symm
+    have htz : term z = (2 ^ m : ℝ≥0∞)⁻¹ * 1 := by
+      simp only [term, PMF.uniformOfFintype_apply, hcard, ↓reduceIte]
+      push_cast
+      rfl
+    have hts : ∑ c₀ ∈ Finset.univ.erase z, term c₀ =
+        ∑ c₀ ∈ Finset.univ.erase z, ((2 ^ m : ℝ≥0∞)⁻¹ * (1 / 2 ^ m : ℝ≥0∞)) := by
+      refine Finset.sum_congr rfl fun c₀ hc₀ => ?_
+      have hne0 : c₀ ≠ z := (Finset.mem_erase.mp hc₀).1
+      simp only [term, PMF.uniformOfFintype_apply, hcard, hne0, ↓reduceIte]
+      push_cast
+      rfl
+    rw [h0, htz, hts]
+  rw [show (∑ c₀ : BitString m, (PMF.uniformOfFintype (BitString m) c₀) *
+      (if c₀ = fun _ => false then (1 : ℝ≥0∞) else (1 / 2 ^ m : ℝ≥0∞))) =
+      ∑ c₀ : BitString m, term c₀ from rfl,
+    hsplit, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ z),
+    Finset.card_univ, hcard, nsmul_eq_mul]
+  have hm1 : 1 ≤ 2 ^ m := one_le_pow₀ (by norm_num)
+  have hnn : (2 / 2 ^ m - (1 / 2 ^ m : ℝ≥0) ^ 2 : ℝ≥0) =
+      (2 ^ m : ℝ≥0)⁻¹ * 1 +
+        ((2 ^ m - 1 : ℕ) : ℝ≥0) * ((2 ^ m : ℝ≥0)⁻¹ * (1 / 2 ^ m : ℝ≥0)) := by
+    refine tsub_eq_of_eq_add (NNReal.coe_inj.mp ?_)
+    have hcast : (((2 ^ m - 1 : ℕ) : ℝ≥0) : ℝ) = (2 : ℝ) ^ m - 1 := by
+      rw [NNReal.coe_natCast, Nat.cast_sub hm1, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_pow,
+      NNReal.coe_ofNat, NNReal.coe_div, NNReal.coe_one, hcast]
+    have h2p : (2 : ℝ) ^ m ≠ 0 := by positivity
+    field_simp [h2p]
+    ring
+  rw [hnn]
+  push_cast
+  rfl
+
 /-- Tight `1`-query lower bound for `wordNIZKPokGame`: `schnorrNIZKOneQueryGuessProver` succeeds
 with probability at least `2 / 2 ^ (width n) - (1 / 2 ^ (width n)) ^ 2` (which strictly exceeds
 `1 / 2 ^ (width n)` whenever `1 ≤ width n`), witnessing that the `(B + 1) / 2 ^ (width n)`
@@ -941,76 +1001,10 @@ theorem two_sub_sq_inv_pow_le_succProbability_wordNIZKPokGame_oneQuery
       PMF (BitString m × List (List Bool × BitString m))) =
       (oracle (BitString m) (encProd encBits encBits (F.encode d u, gW))).run [] from rfl,
     run_oracle_of_lookup_eq_none (by rfl), PMF.map_bind, PMF.map_bind, PMF.bind_bind]
-  have htake : ∀ c₀ : BitString (width n),
-      (List.take (width n) (List.ofFn c₀) == List.replicate (width n) false) =
-        decide (c₀ = fun _ => false) := by
-    intro c₀
-    rw [List.take_of_length_le (by simp)]
-    by_cases hc : c₀ = fun _ => false
-    · subst hc
-      simp [show (List.ofFn (fun _ : Fin (width n) => false)) = List.replicate (width n) false from
-        List.ext_getElem (by simp) fun i _ _ => by simp]
-    · have hneL : List.ofFn c₀ ≠ List.replicate (width n) false := by
-        intro h
-        apply hc
-        funext i
-        have hi := congrArg (fun l => l[i.val]?) h
-        simpa using hi
-      simp [hc, hneL]
-  have htsum : ((2 / 2 ^ m - (1 / 2 ^ m : ℝ≥0) ^ 2 : ℝ≥0) : ℝ≥0∞) ≤
-      ∑ c₀ : BitString m,
-        (PMF.uniformOfFintype (BitString m) c₀) *
-          (if c₀ = fun _ => false then (1 : ℝ≥0∞) else (1 / 2 ^ m : ℝ≥0∞)) := by
-    let z : BitString m := fun _ => false
-    have hcard : Fintype.card (BitString m) = 2 ^ m := by simp
-    let term : BitString m → ℝ≥0∞ := fun c₀ =>
-      (PMF.uniformOfFintype (BitString m) c₀) *
-        (if c₀ = z then (1 : ℝ≥0∞) else (1 / 2 ^ m : ℝ≥0∞))
-    have hsplit : ∑ c₀ : BitString m, term c₀ =
-        ((2 ^ m : ℝ≥0∞)⁻¹) * 1 +
-          (∑ c₀ ∈ Finset.univ.erase z, ((2 ^ m : ℝ≥0∞)⁻¹ * (1 / 2 ^ m : ℝ≥0∞))) := by
-      have h0 := (Finset.add_sum_erase (Finset.univ : Finset (BitString m)) term
-        (Finset.mem_univ z)).symm
-      have htz : term z = (2 ^ m : ℝ≥0∞)⁻¹ * 1 := by
-        simp only [term, PMF.uniformOfFintype_apply, hcard, ↓reduceIte]
-        push_cast
-        rfl
-      have hts : ∑ c₀ ∈ Finset.univ.erase z, term c₀ =
-          ∑ c₀ ∈ Finset.univ.erase z, ((2 ^ m : ℝ≥0∞)⁻¹ * (1 / 2 ^ m : ℝ≥0∞)) := by
-        refine Finset.sum_congr rfl fun c₀ hc₀ => ?_
-        have hne0 : c₀ ≠ z := (Finset.mem_erase.mp hc₀).1
-        simp only [term, PMF.uniformOfFintype_apply, hcard, hne0, ↓reduceIte]
-        push_cast
-        rfl
-      rw [h0, htz, hts]
-    rw [show (∑ c₀ : BitString m, (PMF.uniformOfFintype (BitString m) c₀) *
-        (if c₀ = fun _ => false then (1 : ℝ≥0∞) else (1 / 2 ^ m : ℝ≥0∞))) =
-        ∑ c₀ : BitString m, term c₀ from rfl,
-      hsplit, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ z),
-      Finset.card_univ, hcard, nsmul_eq_mul]
-    have hcoe : ((2 / 2 ^ m - (1 / 2 ^ m : ℝ≥0) ^ 2 : ℝ≥0) : ℝ≥0∞) =
-        (2 ^ m : ℝ≥0∞)⁻¹ * 1 +
-          ((2 ^ m - 1 : ℕ) : ℝ≥0∞) * ((2 ^ m : ℝ≥0∞)⁻¹ * (1 / 2 ^ m : ℝ≥0∞)) := by
-      have hm1 : 1 ≤ 2 ^ m := one_le_pow₀ (by norm_num)
-      have hnn : (2 / 2 ^ m - (1 / 2 ^ m : ℝ≥0) ^ 2 : ℝ≥0) =
-          (2 ^ m : ℝ≥0)⁻¹ * 1 +
-            ((2 ^ m - 1 : ℕ) : ℝ≥0) * ((2 ^ m : ℝ≥0)⁻¹ * (1 / 2 ^ m : ℝ≥0)) := by
-        refine tsub_eq_of_eq_add (NNReal.coe_inj.mp ?_)
-        have hcast : (((2 ^ m - 1 : ℕ) : ℝ≥0) : ℝ) = (2 : ℝ) ^ m - 1 := by
-          rw [NNReal.coe_natCast, Nat.cast_sub hm1, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
-        simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_pow,
-          NNReal.coe_ofNat, NNReal.coe_div, NNReal.coe_one, hcast]
-        have h2p : (2 : ℝ) ^ m ≠ 0 := by positivity
-        field_simp [h2p]
-        ring
-      rw [hnn]
-      push_cast
-      rfl
-    exact le_of_eq hcoe
-  refine htsum.trans ?_
+  refine (two_sub_sq_inv_pow_tsum_le m).trans ?_
   rw [PMF.bind_apply, tsum_fintype]
   refine Finset.sum_le_sum fun c₀ _ => mul_le_mul_of_nonneg_left ?_ (by positivity)
-  simp only [pmf_norm, Prod.map_apply, id_eq, htake c₀]
+  simp only [pmf_norm, Prod.map_apply, id_eq, list_take_ofFn_eq_replicate (width n) c₀]
   by_cases hc : c₀ = (fun _ : Fin m => false)
   · subst hc
     have hdec : decide ((fun _ : Fin m => false) = (fun _ : Fin (width n) => false)) = true :=
@@ -1077,33 +1071,52 @@ theorem isOraclePPT_schnorrNIZKZeroGuessExtOnProver (F : DecodablePrimeOrderGrou
   have _ := F.computableInPolyTime_generator
   realize_ppt [DecodablePrimeOrderGroupFamily.schnorrNIZKZeroGuessExtOnProver]
 
+private theorem schnorrNativeNIZKRealExtGameOn_zeroGuess_eq_bind
+    (F : DecodablePrimeOrderGroupFamily) (description : ℕ → F.Desc) (n m : ℕ) :
+    F.schnorrNativeNIZKRealExtGameOn n (description n) m
+        (F.schnorrNIZKZeroGuessExtOnProver description n) =
+      (ProbComp.eval (F.schnorrSigKeyGen n (description n))).bind fun p =>
+        (PMF.uniformOfFintype (BitString m)).bind fun c =>
+          PMF.pure (F.encodeSchnorrVerify (description n) p.1
+            (F.encode (description n) (F.generator (description n))) (List.ofFn c) (encNat 1)) := by
+  dsimp only [schnorrNativeNIZKRealExtGameOn]
+  rw [PMF.monad_bind_eq_bind]
+  ext b
+  rw [PMF.bind_apply, PMF.bind_apply]
+  refine tsum_congr fun p => ?_
+  by_cases hmem : p ∈ (ProbComp.eval (F.schnorrSigKeyGen n (description n))).support
+  · rcases p with ⟨pk, sk⟩
+    obtain ⟨u, rfl⟩ := schnorrSigKeyGen_pk_eq F.toPrimeOrderGroupFamily n (description n) hmem
+    dsimp only
+    rw [schnorrNIZKZeroGuessExtOnProver, ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind,
+      PMF.pure_bind]
+    dsimp only
+    have hdec : (Decoder.bits.pair Decoder.bits).decode
+        (encProd encBits encBits (F.encode (description n) (F.generator (description n)),
+          encNat 1)) =
+        (F.encode (description n) (F.generator (description n)), encNat 1) :=
+      Decoder.decode_enc _ _
+    simp only [hdec, F.decode_encode, beq_self_eq_true, Bool.true_and, List.contains_nil,
+      Bool.not_false, Bool.and_true, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [show (oracle (BitString m) (u, some (F.generator (description n))) [] :
+          PMF (BitString m ×
+            List ((F.Carrier (description n) × Option (F.Carrier (description n))) ×
+              BitString m))) =
+        (oracle (BitString m) (u, some (F.generator (description n)))).run [] from rfl,
+      run_oracle_of_lookup_eq_none (by rfl), PMF.bind_bind]
+    simp only [PMF.pure_bind]
+  · simp only [PMF.mem_support_iff, ne_eq, not_not] at hmem
+    simp [hmem]
+
 /-- Exact `1 / 2 ^ m` guessing floor for `schnorrNativeNIZKRealExtGameOn`. -/
 theorem inv_pow_le_succProbability_schnorrNativeNIZKRealExtGameOn_zeroGuess
     (F : DecodablePrimeOrderGroupFamily) (description : ℕ → F.Desc) (n m : ℕ) :
     (1 / 2 ^ m : ℝ≥0) ≤
       Game.succProbability (F.schnorrNativeNIZKRealExtGameOn n (description n) m
         (F.schnorrNIZKZeroGuessExtOnProver description n)) := by
-  dsimp only [schnorrNativeNIZKRealExtGameOn]
-  rw [PMF.monad_bind_eq_bind]
+  rw [schnorrNativeNIZKRealExtGameOn_zeroGuess_eq_bind]
   refine Game.le_succProbability_bind_of_support _ _ fun ⟨pk, sk⟩ hmem => ?_
   obtain ⟨u, rfl⟩ := schnorrSigKeyGen_pk_eq F.toPrimeOrderGroupFamily n (description n) hmem
-  dsimp only
-  rw [schnorrNIZKZeroGuessExtOnProver, ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind,
-    PMF.pure_bind]
-  dsimp only
-  have hdec : (Decoder.bits.pair Decoder.bits).decode
-      (encProd encBits encBits (F.encode (description n) (F.generator (description n)),
-        encNat 1)) =
-      (F.encode (description n) (F.generator (description n)), encNat 1) :=
-    Decoder.decode_enc _ _
-  simp only [hdec, F.decode_encode, beq_self_eq_true, Bool.true_and, List.contains_nil,
-    Bool.not_false, Bool.and_true, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [show (oracle (BitString m) (u, some (F.generator (description n))) [] :
-        PMF (BitString m ×
-          List ((F.Carrier (description n) × Option (F.Carrier (description n))) × BitString m))) =
-      (oracle (BitString m) (u, some (F.generator (description n)))).run [] from rfl,
-    run_oracle_of_lookup_eq_none (by rfl), PMF.bind_bind]
-  simp only [PMF.pure_bind]
   exact bind_uniform_bitString_zero_ge (by
     simp only [zero_challenge_verifies, PMF.pure_apply, ite_true, le_rfl])
 
@@ -1113,29 +1126,10 @@ theorem succProbability_schnorrNativeNIZKRealExtGameOn_zeroGuess_zero_width
     (F : DecodablePrimeOrderGroupFamily) (description : ℕ → F.Desc) (n : ℕ) :
     Game.succProbability (F.schnorrNativeNIZKRealExtGameOn n (description n) 0
         (F.schnorrNIZKZeroGuessExtOnProver description n)) = 1 := by
-  dsimp only [schnorrNativeNIZKRealExtGameOn]
-  rw [PMF.monad_bind_eq_bind]
+  rw [schnorrNativeNIZKRealExtGameOn_zeroGuess_eq_bind]
   refine Game.succProbability_bind_eq_of_support _ fun ⟨pk, sk⟩ hmem => ?_
   obtain ⟨u, rfl⟩ := schnorrSigKeyGen_pk_eq F.toPrimeOrderGroupFamily n (description n) hmem
-  dsimp only
-  rw [schnorrNIZKZeroGuessExtOnProver, ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind,
-    PMF.pure_bind]
-  dsimp only
-  have hdec : (Decoder.bits.pair Decoder.bits).decode
-      (encProd encBits encBits (F.encode (description n) (F.generator (description n)),
-        encNat 1)) =
-      (F.encode (description n) (F.generator (description n)), encNat 1) :=
-    Decoder.decode_enc _ _
-  simp only [hdec, F.decode_encode, beq_self_eq_true, Bool.true_and, List.contains_nil,
-    Bool.not_false, Bool.and_true, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [show (oracle (BitString 0) (u, some (F.generator (description n))) [] :
-        PMF (BitString 0 ×
-          List ((F.Carrier (description n) × Option (F.Carrier (description n))) × BitString 0))) =
-      (oracle (BitString 0) (u, some (F.generator (description n)))).run [] from rfl,
-    run_oracle_of_lookup_eq_none (by rfl), PMF.bind_bind]
-  simp only [PMF.pure_bind]
-  refine bind_uniform_bitString_zero_eq_one ?_
-  simp only [zero_challenge_verifies]
+  exact bind_uniform_bitString_zero_eq_one (by simp only [zero_challenge_verifies])
 
 /-- Refutation of any concrete `schnorrNativeNIZKRealExtGameOn` bound strictly below
 `1 / 2 ^ (width n)` under any resource predicate `Within` admitting
