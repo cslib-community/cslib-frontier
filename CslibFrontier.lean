@@ -12870,6 +12870,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Complet
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingProfileBounds
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PerfectCompleteness
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower.AdversarialMeasure
+public import CslibFrontier.Crypto.Computational.LWE.Concrete
 public import CslibFrontier.Probability.PMF.BindCompare
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadRow
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock

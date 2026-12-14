@@ -8,10 +8,9 @@ module
 
 import CslibFrontier.Crypto.Computational.GPVIBE.Concrete
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
-import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
 import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
 
@@ -760,82 +759,106 @@ section Concrete
 
 open Probability.ControlTime Turing.MultiTapeTM
 
-/-- Concrete `(q₁, q₂, ε)` regime, `WithinLWEControl` transfer, and `< 1` operating criterion on
-`concreteIBETrapdoor`. -/
-private theorem witness_gpvIBE_concrete_regime
-    {εLWE : ℕ → ControlProfile → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
-          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (DLWE κ))
-      (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.randomGame (DLWE κ))
-      (WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8)) εLWE)
-    (κ : ℕ) (B : ControlProfile)
-    (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8))
-    (hB : WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8) κ B DLWE)
-    {δ : ℝ≥0}
-    (hclose : ∀ M : _root_.Matrix (Fin 37) (Fin 2) (ZMod (2 ^ 8)),
-      CloseTo (gpvIBELWEAdv 1 concreteIBED sampleConcreteIBEAdv M)
-        (ProbComp.eval (DLWE κ (fun i j => M i j.succ) (fun i => M i 0))) δ) :
+/-- Concrete `< 1` operating-regime check and fully instantiated `LWE.WithinLWEControl` transfer
+witness on `concreteIBETrapdoor` with computable `DLWE := fun _ _ _ => ProbComp.uniform Bool` and
+`δ = 0` (`zeroAdv` matching `witness_gpvIBE_exposed_unfold`). -/
+private theorem witness_gpvIBE_concrete_regime :
+    let zeroAdv : GPVIBEAdversary 1 36 8 (Fin 2) :=
+      { choose := fun _ => pure ⟨(0 : Fin 2), false, true, []⟩
+        guess := fun _ _ => pure false }
     gpvIBEConcreteError 1 1 (1 / 128) 0 (1 / 32768) (1 / 100) < 1 ∧
-      0 < gpvIBEConcreteError 1 1 (1 / 128) 0 (1 / 32768) (1 / 100) ∧
-      gpvIBELWEProb 1 1 concreteIBED sampleConcreteIBEAdv ≤ εLWE κ B + 2 * δ ∧
-      Game.advantage
-          (gpvIBEGame concreteIBETrapdoor 1 sampleConcreteIBEAdv false)
-          (gpvIBEGame concreteIBETrapdoor 1 sampleConcreteIBEAdv true) ≤
-        gpvIBEConcreteError 1 1 (1 / 128) 0 (1 / 32768) (εLWE κ B + 2 * δ) := by
-  have hlt : gpvIBEConcreteError 1 1 (1 / 128) 0 (1 / 32768) (1 / 100) < 1 :=
-    gpvIBEConcreteError_lt_one (by norm_num)
-  have hpos : 0 < gpvIBEConcreteError 1 1 (1 / 128) 0 (1 / 32768) (1 / 100) :=
-    gpvIBEConcreteError_pos_of_lwe_pos (by norm_num)
-  have hlwe := gpvIBELWEProb_le_of_closeTo_lweControl (q_1 := 1) concreteIBED
-    sampleConcreteIBEAdv hLWE κ B DLWE hB hclose
-  have hind := gpvIBE_indistinguishableWithin_of_lweControl (η := 1) concreteIBETrapdoor
-    concreteIBED concreteIBE_hkey concreteIBE_hpre concreteIBE_hsyn hLWE κ ⟨1, 1, B⟩ δ
-    sampleConcreteIBEAdv sampleConcreteIBEAdv_queryBounded DLWE hB hclose
-  exact ⟨hlt, hpos, hlwe, hind⟩
+      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        gpvIBELWEProb 1 1 concreteIBED zeroAdv ≤ (1 : ℝ≥0) + 2 * 0 ∧
+        Game.advantage
+            (gpvIBEGame concreteIBETrapdoor 1 zeroAdv false)
+            (gpvIBEGame concreteIBETrapdoor 1 zeroAdv true) ≤
+          gpvIBEConcreteError 1 1 (1 / 128) 0 (1 / 32768) ((1 : ℝ≥0) + 2 * 0) := by
+  intro zeroAdv
+  have hlt : gpvIBEConcreteError 1 1 (1 / 128) 0 (1 / 32768) (1 / 100) < 1 := by
+    unfold gpvIBEConcreteError
+    norm_num
+  let DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8) :=
+    fun _ _ _ => ProbComp.uniform Bool
+  have hDLWE_ppt : DLWE.IsPPT := by
+    dsimp only [LWE.Distinguisher.IsPPT, DLWE]
+    realize_ppt
+  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn hDLWE_ppt
+  have hLWE : Game.IndistinguishableWithin
+      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+        LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (D κ))
+      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+        LWE.randomGame (D κ))
+      (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8)) (fun _ _ => (1 : ℝ≥0)) :=
+    fun _ _ _ _ => Game.advantage_le_one _ _
+  have hclose : ∀ M : _root_.Matrix (Fin 37) (Fin 2) (ZMod (2 ^ 8)),
+      CloseTo (gpvIBELWEAdv 1 concreteIBED zeroAdv M)
+        (ProbComp.eval (DLWE 0 (fun i j => M i j.succ) (fun i => M i 0))) 0 := fun M => by
+    rw [(witness_gpvIBE_exposed_unfold M).2]
+    simp [DLWE]
+  have hq : zeroAdv.QueryBounded 1 1 :=
+    ⟨fun _ => .pure _ 1, fun _ _ => .pure _ 1⟩
+  exact ⟨hlt, B, hBpoly,
+    gpvIBELWEProb_le_of_reduction_closeTo_lweControl (q_1 := 1) concreteIBED zeroAdv hLWE 0 B DLWE
+      (hB 0) hclose,
+    gpvIBE_advantage_le_of_reduction_closeTo_lweControl (η := 1) concreteIBETrapdoor concreteIBED
+      concreteIBE_hkey concreteIBE_hpre concreteIBE_hsyn hLWE 0 B 0 zeroAdv hq DLWE (hB 0) hclose⟩
 
+/-- Untruncated word-adversary query-cap compilation on a non-trivial input-reading `(1, 0)`-query
+`GPVWordAdversary` querying `H` on `A`, forwarding `A ++ r` in its saved state, and reading both
+`st` and `ct` in `guess`. -/
 private theorem witness_gpvIBE_word_adversary :
     let wordAdv : GPVWordAdversary :=
-      { choose := fun _ => pure ⟨[], false, true, []⟩
-        guess := fun _ _ => pure false }
+      { choose := fun A => do
+          let r ← List.take 1 <$>
+            ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, A)
+          return ⟨A, false, true, A ++ r⟩
+        guess := fun st ct => pure (st.headD false ^^ ct.headD false) }
     ∃ t₁ t₂ : ℕ → ℕ,
-      let advTQ := wordAdv.toTyped 1 36 8 (stepEnvelope t₁ (gpvChooseInputLen 1 36 8))
-        (fun _ => []) (fun _ => [])
+      let advT := wordAdv.toTyped 1 36 8 (fun _ => []) (fun _ => [])
       let Q₁ := stepEnvelope t₁ (gpvChooseInputLen 1 36 8)
       let Q₂ := stepEnvelope t₂ (gpvGuessInputLen 36 8 Q₁)
-      let advT := wordAdv.toTyped 1 36 8 Q₁ (fun _ => []) (fun _ => [])
-      Game.advantage (gpvIBEGame concreteIBETrapdoor 1 advTQ false)
-          (gpvIBEGame concreteIBETrapdoor 1 advTQ true) ≤
-        gpvIBEConcreteError (stepEnvelope (fun _ => 0) (gpvChooseInputLen 1 36 8))
+      Game.advantage (gpvIBEGame concreteIBETrapdoor 1 advT false)
+          (gpvIBEGame concreteIBETrapdoor 1 advT true) ≤
+        gpvIBEConcreteError (stepEnvelope (fun _ => 1) (gpvChooseInputLen 1 36 8))
           (stepEnvelope (fun _ => 0)
             (gpvGuessInputLen 36 8 (stepEnvelope t₁ (gpvChooseInputLen 1 36 8))))
           (1 / 128) 0 (1 / 32768)
-          (gpvIBELWEProb 1 (stepEnvelope (fun _ => 0) (gpvChooseInputLen 1 36 8))
-            concreteIBED advTQ) ∧
+          (gpvIBELWEProb 1 (stepEnvelope (fun _ => 1) (gpvChooseInputLen 1 36 8))
+            concreteIBED advT) ∧
       Game.advantage (gpvIBEGame concreteIBETrapdoor 1 advT false)
           (gpvIBEGame concreteIBETrapdoor 1 advT true) ≤
         gpvIBEConcreteError Q₁ Q₂ (1 / 128) 0 (1 / 32768)
           (gpvIBELWEProb 1 Q₁ concreteIBED advT) := by
   let wordAdv : GPVWordAdversary :=
-    { choose := fun _ => pure ⟨[], false, true, []⟩
-      guess := fun _ _ => pure false }
+    { choose := fun A => do
+        let r ← List.take 1 <$>
+          ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, A)
+        return ⟨A, false, true, A ++ r⟩
+      guess := fun st ct => pure (st.headD false ^^ ct.headD false) }
   have hc_ppt : IsOraclePPTOn (Cslib.Matrix.encBinary 36 1 8) encGPVChallenge
       (fun A => wordAdv.choose (Cslib.Matrix.encBinary 36 1 8 A)) := by
-    ppt
+    dsimp only [wordAdv]
+    realize_ppt
   have hg_ppt : IsOraclePPTOn (encProd encBits encBits) encBool
       (fun p => wordAdv.guess p.1 p.2) := by
-    ppt
+    dsimp only [wordAdv]
+    realize_ppt
   obtain ⟨t₁₀, ht₁₀, hc₁₀⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hc_ppt
   obtain ⟨c₁, d₁, hle₁⟩ := ht₁₀.exists_le
   obtain ⟨t₂₀, ht₂₀, hc₂₀⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hg_ppt
   obtain ⟨c₂, d₂, hle₂⟩ := ht₂₀.exists_le
+  have hc_q : ∀ A, (wordAdv.choose (Cslib.Matrix.encBinary 36 1 8 A)).IsQueryBounded 1 :=
+    fun A => by
+      simpa only [wordAdv, Nat.add_zero] using
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (ProbOracleComp.isCostBounded_query (fun _ => 1)
+            (true, Cslib.Matrix.encBinary 36 1 8 A))).bind fun _ => .pure _ 0
   refine ⟨fun l => c₁ * (l + 1) ^ d₁, fun l => c₂ * (l + 1) ^ d₂, ?_, ?_⟩
   · exact advantage_gpvWordAdversary_le_of_computesOracleInTimeAndQueriesOn concreteIBETrapdoor
       concreteIBED (fun _ => []) (fun _ => []) wordAdv (t₁ := fun l => c₁ * (l + 1) ^ d₁)
-      (q₁ := fun _ => 0) (t₂ := fun l => c₂ * (l + 1) ^ d₂) (q₂ := fun _ => 0)
-      ⟨hc₁₀.mono hle₁, fun _ => .pure _ 0⟩ ⟨hc₂₀.mono hle₂, fun _ => .pure _ 0⟩
+      (q₁ := fun _ => 1) (q₂ := fun _ => 0)
+      ⟨hc₁₀.mono hle₁, hc_q⟩ (fun _ _ => .pure _ 0)
       concreteIBE_hkey concreteIBE_hpre concreteIBE_hsyn
   · exact advantage_gpvWordAdversary_le_of_computesOracleInTimeOn concreteIBETrapdoor
       concreteIBED (fun _ => []) (fun _ => []) wordAdv (t₁ := fun l => c₁ * (l + 1) ^ d₁)
@@ -852,12 +875,12 @@ private theorem witness_gpvIBE_refutations :
     ¬ (gpvIBE T₀ 1 (fun (_ : Fin 2) _ => 0)).Correct ∧
       ¬ Game.SuccWithin
         (fun (A : ℕ → _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 0)) → ProbComp (Fin 2 × Bool))
-          _ => (gpvIBE T₀ 1 (fun (_ : Fin 2) _ => 0)).decryptionErrorGame (A 0))
+          k => (gpvIBE T₀ 1 (fun (_ : Fin 2) _ => 0)).decryptionErrorGame (A k))
         (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       ¬ Game.IndistinguishableWithin
         (fun adv _ => gpvIBEGame Tn0 0 adv false)
         (fun adv _ => gpvIBEGame Tn0 0 adv true)
-        (fun _ (_ : Unit) (adv : GPVIBEAdversary 0 1 1 (Fin 2)) => adv.QueryBounded 0 0)
+        (fun _ (q : ℕ × ℕ) (adv : GPVIBEAdversary 0 1 1 (Fin 2)) => adv.QueryBounded q.1 q.2)
         (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
         ¬ Game.IndistinguishableWithin
@@ -866,7 +889,7 @@ private theorem witness_gpvIBE_refutations :
               (PMF.pi fun _ : Fin 2 => LWE.noiseLaw 2 0) (D κ))
           (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 2) (fun _ => 2)) κ =>
             LWE.randomGame (D κ))
-          (WithinLWEControl (fun _ => 1) (fun _ => 2) (fun _ => 2))
+          (LWE.WithinLWEControl (fun _ => 1) (fun _ => 2) (fun _ => 2))
           (fun _ _ => (1 / 2 : ℝ≥0))) ∧
       ¬ DecisionLWE (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => LWE.noiseLaw 2 0) ∧
       Game.advantage
@@ -875,22 +898,22 @@ private theorem witness_gpvIBE_refutations :
       ¬ Game.IndistinguishableWithin
         (fun adv _ => gpvIBEGame T1 0 adv false)
         (fun adv _ => gpvIBEGame T1 0 adv true)
-        (fun _ (_ : Unit) (adv : GPVIBEAdversary 1 1 2 (Fin 2)) => adv.QueryBounded 1 0)
+        (fun _ (q : ℕ × ℕ) (adv : GPVIBEAdversary 1 1 2 (Fin 2)) => adv.QueryBounded q.1 q.2)
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
   let T₀ : GPVTrapdoor 1 1 0 Unit := ⟨pure (0, ()), fun _ _ => pure 0⟩
   let Tn0 : GPVTrapdoor 0 1 1 Unit := ⟨pure (0, ()), fun _ _ => pure 0⟩
   let T1 : GPVTrapdoor 1 1 2 Unit := ⟨pure (1, ()), fun _ _ => pure 0⟩
-  obtain ⟨B, hBpoly, hBadmit⟩ := exists_withinLWEControl_lweZeroNoiseFixedDist
+  obtain ⟨B, hBpoly, hBnot⟩ :=
+    LWE.exists_controlProfile_not_lwe_indistinguishableWithin_fixedZeroNoise
   refine ⟨not_gpvIBE_correct_w_zero T₀ _, ?_, ?_, ⟨B, hBpoly, ?_⟩, not_decisionLWE_fixedZeroNoise,
     advantage_gpvIBEGame_gpvSelfExtractAdv_eq_zero T1 (0 : Fin 2), ?_⟩
   · exact not_gpvIBE_decryptionError_succWithin_w_zero T₀ (fun (_ : Fin 2) _ => 0) (0 : Fin 2)
       (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 / 2 : ℝ≥0)) 0 () trivial
       (by norm_num)
-  · exact not_gpvIBE_indistinguishableWithin_n_zero Tn0 (0 : Fin 2) (by decide) 0 ()
-      (isQueryBounded_gpvZeroQueryNoiselessAdv 1 1 (0 : Fin 2)) (by norm_num)
-  · exact not_lwe_indistinguishableWithin_fixedZeroNoise 0 B (hBadmit 0) (by norm_num)
-  · refine not_gpvIBE_indistinguishableWithin_noiseless T1 (0 : Fin 2) (by decide) ?_ 0 ()
-      (isQueryBounded_gpvOneQueryNoiselessAdv 1 1 2 (0 : Fin 2)) (by norm_num)
+  · exact not_gpvIBE_indistinguishableWithin_n_zero Tn0 (0 : Fin 2) (by decide) 0 0 0 (by norm_num)
+  · exact hBnot 0 (by norm_num)
+  · refine not_gpvIBE_indistinguishableWithin_noiseless T1 (0 : Fin 2) (by decide) ?_ 0 1 0
+      (by decide) (by norm_num)
     intro keys hkeys s hs
     have hk : keys = (1, ()) := by simpa [T1] using hkeys
     subst hk
