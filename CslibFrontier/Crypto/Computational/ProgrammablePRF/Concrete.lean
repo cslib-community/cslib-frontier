@@ -30,7 +30,6 @@ necessity/sharpness refutations (`[GhoshalZhouShiPeng2025]`, `[BonehShoup2023]`)
    `ProgrammablePRF.functionalProgPrivateWith_of_controlWithin`,
    `ProgrammablePRF.functionalProgPrivate_of_controlWithin`,
    `ProgrammablePRF.xorFunctionalProgPrivate_of_controlWithin`,
-   `ProgrammablePRF.pseudorandom_of_indistinguishableWithin`,
    `ProgrammablePRF.pseudorandom_of_timeAndQueryBounded`):**
    Bridges finite-control two-stage resource profiles (`Encryption.StageControlProfile`) and
    concrete oracle resource bounds to `FunctionFamily.RandomToRandom`, `FunctionalProgPrivateWith`,
@@ -147,19 +146,6 @@ namespace ProgrammablePRF
     (fun adversary n => ProbComp.eval (P.prfRealGame adversary n))
     (fun adversary n => ProbComp.eval (prfIdealGameOn P.valid P.outLen adversary n))
     Within ε
-
-/-- Generic concrete-to-asymptotic recovery of `ProgrammablePRF.Pseudorandom` along any
-polynomial resource schedule class `PolyResource` covering `IsOraclePPT encBool`. -/
-theorem pseudorandom_of_indistinguishableWithin {MasterKey ProgKey Resource : Type}
-    (P : ProgrammablePRF MasterKey ProgKey)
-    {Within : ℕ → Resource → OracleDistinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (hconc : P.PseudorandomWithin Within ε)
-    (hsched : ∀ adversary : OracleDistinguisher, IsOraclePPT encBool adversary →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) adversary)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible fun n => ε n (r n)) :
-    P.Pseudorandom :=
-  Game.IndistinguishableWithin.indistinguishable PolyResource hconc hsched hneg
 
 /-- Recover `ProgrammablePRF.Pseudorandom` from concrete `(t, q, ε)` `WithinTimeAndQueries`
 security when the error bound is negligible for all polynomially bounded time and query
