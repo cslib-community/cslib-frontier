@@ -306,6 +306,20 @@ example :
   rw [hc2] at h2
   exact ⟨h1, h2⟩
 
+/-- Non-vacuity of `exec_matrixSetupCode` certifying `y.Bounded 8` on `trapDense.encode`, and
+boundary rejection of an input with an oversized trailing word (`32 = 2 ^ 5`) at `w = 5`. -/
+example :
+    (∃ y : Data 34,
+        ExecWithin 8 (matrixSetupCode false) (Data.init trapDense.encode) y 87 ∧
+        y.Bounded 8) ∧
+      ¬InputFits 5 [1, 0, 32] := by
+  refine ⟨?_, by decide⟩
+  obtain ⟨y, hy, hbound, -, -⟩ :=
+    exec_matrixSetupCode (w := 8) (m := 2) (r := 2) false (fun h => by cases h)
+      trapGraph trapDense.encode (trapDense.inputFits_encode (by decide)) rfl (fun _ => rfl)
+      (fun u v => by fin_cases u <;> fin_cases v <;> decide) (by decide)
+  exact ⟨y, hy, hbound⟩
+
 /-- End-to-end semantic bridge: a caller runs `denseMatchingProgram` via
 `executesList_denseMatching`, extracts `inst.matchingPairs`, gets `IsMaxMatching inst.graph`
 directly, and reads each `(u_i, v_i)` at `matchingWords[2 * i]` / `matchingWords[2 * i + 1]`. -/
