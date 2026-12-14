@@ -175,6 +175,7 @@ private theorem labelHinge_rlm_signs {m : ℕ} (hm : 0 < m) {K : Set ℝ} {r : �
     have h2 : 0 ≤ r * (A (fun _ => true)) ^ 2 := by positivity
     linarith
 
+-- Parametric in `m` so Lean does not unfold `empiricalRisk` over concrete `Fin 800` (`> 512`).
 private theorem labelHinge_tikhonov_generalization_le {m : ℕ} (hm : 0 < m) {r c δ : ℝ}
     (hr : 0 < r) (hδ : 0 < δ) (hδ1 : δ ≤ 1) {A : (Fin m → Bool) → ℝ}
     (hA : IsRLM (fun w z => hingeLoss w 1 (feature z)) (fun w => r * ‖w‖ ^ 2)
@@ -207,9 +208,9 @@ private theorem labelHinge_tikhonov_generalization_le {m : ℕ} (hm : 0 < m) {r 
 problem over `[-1, 1]` (`m = 800`, `r = 1 / 2`, `ρ = 1`, loss range `[0, 2]`), there exists a
 Tikhonov RLM rule `A` that genuinely depends on its sample
 (`A (fun _ => false) < 0 < A (fun _ => true)`) and satisfies the generalization bound combining
-[BousquetElisseeff2002, Theorems 12 and 22] (Section 4.1, Examples 1–3) with additive gap at most
-`1 / 3` (one-sixth of the loss range width `2`) at failure probability `δ = 1 / 10` under every
-distribution `D`. -/
+[BousquetElisseeff2002, Theorems 12 and 22] (Section 5.2.2, Examples 1–3) with additive gap at
+most `1 / 3` (one-sixth of the loss range width `2`) at failure probability `δ = 1 / 10` under
+every distribution `D`. -/
 example : ∃ A : (Fin 800 → Bool) → ℝ,
     IsRLM (fun w z => hingeLoss w 1 (feature z)) (fun w => 1 / 2 * ‖w‖ ^ 2)
       (Metric.closedBall 0 1) A ∧
