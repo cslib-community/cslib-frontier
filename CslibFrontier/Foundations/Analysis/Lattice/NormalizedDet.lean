@@ -7,11 +7,12 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.LatticeReduction.Reduced
 public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Foundations.Analysis.Lattice.Minimum
+public import Mathlib.Analysis.InnerProductSpace.GramMatrix
+public import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.LinearAlgebra.FreeModule.PID
 
@@ -43,12 +44,11 @@ This file develops the main structural bounds of Lemma 2.4 of the fourth paper:
   `det(Γ ∩ (span ℝ V)ᗮ) ≤ det Γ · det V` (`ZLattice.latticeDet_inf_orthogonal_le_mul`), hence a
   full-rank semistable lattice (`nd_min Γ = nd Γ`) has semistable dual with
   `nd_min(Γ*) = (nd Γ)⁻¹` (`ZLattice.minNormalizedDet_dualSubmodule_eq_inv`).
-* **Lemma 2.4(d)**: for any ordered `ℤ`-basis `b : Fin r → L`,
-  `⨅ i, ‖gramSchmidt ℝ b i‖ ≤ nd_min(L)` (`ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`),
-  and when `b` is `3/4`-LLL-reduced, `2^{-(r-1)/4} · nd_min(L) ≤ ‖gramSchmidt ℝ b i‖`
-  (`ZLattice.rpow_mul_minNormalizedDet_le_norm_gramSchmidt`).
-* **LLL-reduced short-vector bound**: connecting `Cslib.Algorithms.LatticeReduction.IsReduced` to
-  `ZLattice.minNormalizedDet` (`ZLattice.norm_zero_le_mul_minNormalizedDet`).
+* **Lemma 2.4(d)** (basis-independent half): for any ordered `ℤ`-basis `b : Fin r → L`,
+  `⨅ i, ‖gramSchmidt ℝ b i‖ ≤ nd_min(L)` (`ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`).
+  The `3/4`-LLL-reduced companion bounds (`ZLattice.rpow_mul_minNormalizedDet_le_norm_gramSchmidt`
+  and `ZLattice.norm_zero_le_mul_minNormalizedDet`) live downstream in
+  `CslibFrontier.Algorithms.LatticeReduction.NormalizedDet`.
 
 ## Main definitions
 
@@ -70,19 +70,16 @@ This file develops the main structural bounds of Lemma 2.4 of the fourth paper:
   and `ZLattice.minNormalizedDet_le_minNormalizedDet_map`: Lemma 2.4(a).
 * `ZLattice.finrank_inf_orthogonal_add`, `ZLattice.latticeDet_inf_orthogonal_le_mul`, and
   `ZLattice.minNormalizedDet_dualSubmodule_eq_inv`: Lemma 2.4(c) for full-rank lattices.
-* `ZLattice.exists_prod_norm_gramSchmidt_le_latticeDet`,
-  `ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`, and
-  `ZLattice.rpow_mul_minNormalizedDet_le_norm_gramSchmidt`: Lemma 2.4(d).
-* `ZLattice.norm_zero_le_mul_minNormalizedDet`: LLL-reduced short-vector bound relative to `nd_min`.
+* `ZLattice.exists_prod_norm_gramSchmidt_le_latticeDet` and
+  `ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`: basis-independent part of Lemma 2.4(d).
 
 ## Scope
 
 Lemma 2.4(b) (tensor products of lattices) and the `2^{O(n)}` deterministic `1.01 λ₁` algorithm
-of Lemma 2.5 (deduced from Micciancio–Voulgaris) are not formalized here; the short-vector bound
-instead uses the `3/4`-LLL-reduced `2^{(r-1)/2}` bound from
-`CslibFrontier.Algorithms.LatticeReduction.Reduced`. Lemma 2.4(c) is stated for full-rank discrete
-lattices using Mathlib's `LinearMap.BilinForm.dualSubmodule`; lower-rank sublattices reduce to
-this case inside their real span.
+of Lemma 2.5 (deduced from Micciancio–Voulgaris) are not formalized here; the `3/4`-LLL-reduced
+companion bounds live in `CslibFrontier.Algorithms.LatticeReduction.NormalizedDet`. Lemma 2.4(c)
+is stated for full-rank discrete lattices using Mathlib's `LinearMap.BilinForm.dualSubmodule`;
+lower-rank sublattices reduce to this case inside their real span.
 
 ## References
 
@@ -90,10 +87,8 @@ this case inside their real span.
   from GapSVP within Õ(n), classically* (Definition 1.1(a) and Lemma 2.4, pp. 1 and 9), and its
   Lean statements
   [P04.lean](https://github.com/anthropics/formal-math/blob/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices/PaperDefs/P04.lean)
-  (Apache-2.0); the definitions here are restated on this library's lattice and LLL API, and the
-  proofs are new.
-* [A. K. Lenstra, H. W. Lenstra Jr. and L. Lovász, *Factoring polynomials with rational
-  coefficients*][LenstraLenstraLovasz1982] for LLL-reduced bases.
+  (Apache-2.0); the definitions here are restated on this library's lattice API, and the proofs are
+  new.
 -/
 
 public section
@@ -237,6 +232,18 @@ private theorem det_gram_nonneg {ι : Type*} [Fintype ι] [LinearOrder ι]
   rw [det_gram_eq_prod_norm_gramSchmidt_sq]
   simp only [RCLike.ofReal_real_eq_id, id_eq]
   exact Finset.prod_nonneg fun _ _ => sq_nonneg _
+
+private theorem span_real_eq_span_basis {U : Submodule ℤ E} {r : ℕ} (b : Basis (Fin r) ℤ U) :
+    Submodule.span ℝ (U : Set E) = Submodule.span ℝ (Set.range fun j => (b j : E)) := by
+  refine le_antisymm (Submodule.span_le.mpr fun v hv => ?_)
+    (Submodule.span_mono (Set.range_subset_iff.mpr fun j => (b j).property))
+  have hval : v = ∑ j, ((b.repr ⟨v, hv⟩ j : ℤ) : ℝ) • (b j : E) := by
+    calc v = U.subtype (∑ j, b.repr ⟨v, hv⟩ j • b j) :=
+          congrArg U.subtype (b.sum_repr ⟨v, hv⟩).symm
+      _ = ∑ j, ((b.repr ⟨v, hv⟩ j : ℤ) : ℝ) • (b j : E) := by
+          simp only [map_sum, map_smul, Submodule.coe_subtype, ← Int.cast_smul_eq_zsmul ℝ]
+  rw [hval]
+  exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
 
 /-! ### Rank-one sublattices -/
 
@@ -519,48 +526,60 @@ private theorem one_le_det_gram_of_norm_le {r : ℕ} {e : Fin r → E} {S : Subm
   have hle : ‖x‖ ^ 2 ≤ ‖P x‖ ^ 2 := pow_le_pow_left₀ (norm_nonneg x) (hP x hxS) 2
   linarith
 
+omit [FiniteDimensional ℝ E] in
 /-- A linear map that is norm-nondecreasing on `span ℝ U` does not decrease the determinant of a
-discrete `ℤ`-submodule `U`. -/
-theorem latticeDet_le_latticeDet_map (U : Submodule ℤ E) [DiscreteTopology U] (P : E →ₗ[ℝ] F)
+`ℤ`-submodule `U`. -/
+theorem latticeDet_le_latticeDet_map (U : Submodule ℤ E) (P : E →ₗ[ℝ] F)
     (hP : ∀ x ∈ Submodule.span ℝ (U : Set E), ‖x‖ ≤ ‖P x‖) :
     latticeDet U ≤ latticeDet (U.map (P.restrictScalars ℤ)) := by
-  have : DiscreteTopology (inSpan U) := discreteTopology_inSpan U
-  have : IsZLattice ℝ (inSpan U) := isZLattice_inSpan U
-  set V := Submodule.span ℝ (U : Set E)
-  set r := finrank ℤ (inSpan U)
-  let b := Module.finBasis ℤ (inSpan U)
-  let bU : Basis (Fin r) ℤ U := b.map (equivInSpan U).symm
-  let bPU : Basis (Fin r) ℤ (U.map (P.restrictScalars ℤ)) := bU.map (equivMapOfNormLe U P hP)
-  let e : OrthonormalBasis (Fin r) ℝ V :=
-    (stdOrthonormalBasis ℝ V).reindex (finCongr (ZLattice.rank ℝ (inSpan U)).symm)
-  let A : Matrix (Fin r) (Fin r) ℝ := Matrix.of fun k j => ⟪e k, (b j : V)⟫_ℝ
-  have hbU (j : Fin r) : (bU j : E) = ∑ k, A k j • (e k : E) := by
-    have h := congrArg V.subtype (e.sum_repr' (b j : V)).symm
-    have hcoe : (bU j : E) = ((b j : V) : E) := rfl
-    rw [hcoe]
-    simpa only [map_sum, map_smul, Submodule.coe_subtype, A, Matrix.of_apply] using h
-  have hbPU (j : Fin r) : (bPU j : F) = ∑ k, A k j • P (e k : E) := by
-    have h : (bPU j : F) = P (bU j : E) := rfl
-    rw [h, hbU j, map_sum]
-    exact Finset.sum_congr rfl fun k _ => map_smul P _ _
-  have he : Orthonormal ℝ (fun i : Fin r => (e i : E)) := by
-    simpa [orthonormal_iff_ite] using orthonormal_iff_ite.mp e.orthonormal
-  have hgramE : Matrix.gram ℝ (fun i : Fin r => (e i : E)) = 1 := by
-    ext i j
-    simp [Matrix.gram_apply, Matrix.one_apply, orthonormal_iff_ite.mp he]
-  rw [latticeDet_eq_sqrt_det_gram bU, latticeDet_eq_sqrt_det_gram bPU,
-    gram_of_eq_sum A hbU, gram_of_eq_sum A hbPU, hgramE, Matrix.mul_one,
-    Matrix.det_mul, Matrix.det_mul, Matrix.det_mul, Matrix.det_transpose, ← sq]
-  have hM := one_le_det_gram_of_norm_le he (fun i => (e i).property) P hP
-  refine Real.sqrt_le_sqrt ?_
-  calc A.det ^ 2 = A.det ^ 2 * 1 := (mul_one _).symm
-    _ ≤ A.det ^ 2 * (Matrix.gram ℝ fun i => P (e i : E)).det :=
-        mul_le_mul_of_nonneg_left hM (sq_nonneg _)
-    _ = A.det * (Matrix.gram ℝ fun i => P (e i : E)).det * A.det := by ring
+  by_cases hU : Module.Free ℤ U ∧ Module.Finite ℤ U
+  · have : Module.Free ℤ U := hU.1
+    have : Module.Finite ℤ U := hU.2
+    set r := finrank ℤ U
+    let bU : Basis (Fin r) ℤ U := Module.finBasis ℤ U
+    by_cases hli : LinearIndependent ℝ (fun j => (bU j : E))
+    · set V := Submodule.span ℝ (U : Set E)
+      let bV : Basis (Fin r) ℝ V :=
+        (Basis.span hli).map (LinearEquiv.ofEq _ _ (span_real_eq_span_basis bU).symm)
+      have : FiniteDimensional ℝ V := Module.Finite.of_basis bV
+      have hdim : finrank ℝ V = r := (finrank_eq_card_basis bV).trans (Fintype.card_fin r)
+      let bPU : Basis (Fin r) ℤ (U.map (P.restrictScalars ℤ)) := bU.map (equivMapOfNormLe U P hP)
+      let e : OrthonormalBasis (Fin r) ℝ V :=
+        (stdOrthonormalBasis ℝ V).reindex (finCongr hdim)
+      let A : Matrix (Fin r) (Fin r) ℝ :=
+        Matrix.of fun k j => ⟪e k, (⟨(bU j : E), Submodule.subset_span (bU j).property⟩ : V)⟫_ℝ
+      have hbU (j : Fin r) : (bU j : E) = ∑ k, A k j • (e k : E) := by
+        have h := congrArg V.subtype
+          (e.sum_repr' (⟨(bU j : E), Submodule.subset_span (bU j).property⟩ : V)).symm
+        simpa only [map_sum, map_smul, Submodule.coe_subtype, A, Matrix.of_apply] using h
+      have hbPU (j : Fin r) : (bPU j : F) = ∑ k, A k j • P (e k : E) := by
+        have h : (bPU j : F) = P (bU j : E) := rfl
+        rw [h, hbU j, map_sum]
+        exact Finset.sum_congr rfl fun k _ => map_smul P _ _
+      have he : Orthonormal ℝ (fun i : Fin r => (e i : E)) := by
+        simpa [orthonormal_iff_ite] using orthonormal_iff_ite.mp e.orthonormal
+      have hgramE : Matrix.gram ℝ (fun i : Fin r => (e i : E)) = 1 := by
+        ext i j
+        simp [Matrix.gram_apply, Matrix.one_apply, orthonormal_iff_ite.mp he]
+      rw [latticeDet_eq_sqrt_det_gram bU, latticeDet_eq_sqrt_det_gram bPU,
+        gram_of_eq_sum A hbU, gram_of_eq_sum A hbPU, hgramE, Matrix.mul_one,
+        Matrix.det_mul, Matrix.det_mul, Matrix.det_mul, Matrix.det_transpose, ← sq]
+      have hM := one_le_det_gram_of_norm_le he (fun i => (e i).property) P hP
+      refine Real.sqrt_le_sqrt ?_
+      calc A.det ^ 2 = A.det ^ 2 * 1 := (mul_one _).symm
+        _ ≤ A.det ^ 2 * (Matrix.gram ℝ fun i => P (e i : E)).det :=
+            mul_le_mul_of_nonneg_left hM (sq_nonneg _)
+        _ = A.det * (Matrix.gram ℝ fun i => P (e i : E)).det * A.det := by ring
+    · rw [latticeDet_eq_sqrt_det_gram bU,
+        not_not.mp (mt Matrix.det_gram_ne_zero_iff_linearIndependent.mp hli), Real.sqrt_zero]
+      exact latticeDet_nonneg _
+  · simp only [latticeDet, hU, ↓reduceDIte]
+    exact latticeDet_nonneg _
 
+omit [FiniteDimensional ℝ E] in
 /-- A linear map that is norm-nondecreasing on `span ℝ U` does not decrease the normalized
-determinant of a discrete `ℤ`-submodule `U`. -/
-theorem normalizedDet_le_normalizedDet_map (U : Submodule ℤ E) [DiscreteTopology U]
+determinant of a `ℤ`-submodule `U`. -/
+theorem normalizedDet_le_normalizedDet_map (U : Submodule ℤ E)
     (P : E →ₗ[ℝ] F) (hP : ∀ x ∈ Submodule.span ℝ (U : Set E), ‖x‖ ≤ ‖P x‖) :
     normalizedDet U ≤ normalizedDet (U.map (P.restrictScalars ℤ)) := by
   have hrank : finrank ℤ (U.map (P.restrictScalars ℤ)) = finrank ℤ U :=
@@ -569,9 +588,10 @@ theorem normalizedDet_le_normalizedDet_map (U : Submodule ℤ E) [DiscreteTopolo
   exact Real.rpow_le_rpow (latticeDet_nonneg U) (latticeDet_le_latticeDet_map U P hP)
     (inv_nonneg.mpr (Nat.cast_nonneg _))
 
+omit [FiniteDimensional ℝ E] in
 /-- Second part of Lemma 2.4(a): a linear map that is norm-nondecreasing on `span ℝ L` does not
-decrease `nd_min` of a nonzero discrete lattice `L`. -/
-theorem minNormalizedDet_le_minNormalizedDet_map {L : Submodule ℤ E} [DiscreteTopology L]
+decrease `nd_min` of a nonzero `ℤ`-submodule `L`. -/
+theorem minNormalizedDet_le_minNormalizedDet_map {L : Submodule ℤ E}
     (hL : L ≠ ⊥) (P : E →ₗ[ℝ] F) (hP : ∀ x ∈ Submodule.span ℝ (L : Set E), ‖x‖ ≤ ‖P x‖) :
     minNormalizedDet L ≤ minNormalizedDet (L.map (P.restrictScalars ℤ)) := by
   have hPL : L.map (P.restrictScalars ℤ) ≠ ⊥ := by
@@ -590,7 +610,6 @@ theorem minNormalizedDet_le_minNormalizedDet_map {L : Submodule ℤ E} [Discrete
     · obtain ⟨u, huL, rfl⟩ := hW hw
       exact ⟨u, ⟨huL, hw⟩, rfl⟩
   have hU0 : U ≠ ⊥ := fun h => hW0 (by rw [← hU_map, h, Submodule.map_bot])
-  have : DiscreteTopology U := DiscreteTopology.of_subset ‹DiscreteTopology L› hU_le
   have hPU : ∀ x ∈ Submodule.span ℝ (U : Set E), ‖x‖ ≤ ‖P x‖ :=
     fun x hx => hP x (Submodule.span_mono hU_le hx)
   calc minNormalizedDet L ≤ normalizedDet U := minNormalizedDet_le_normalizedDet hU_le hU0
@@ -692,16 +711,7 @@ private theorem ker_dualPairing {Γ V : Submodule ℤ E} {j : ℕ}
     (hV : V ≤ LinearMap.BilinForm.dualSubmodule (innerₗ E) Γ) (bV : Basis (Fin j) ℤ V) :
     LinearMap.ker (dualPairing hV bV) =
       (Γ ⊓ (Submodule.span ℝ (V : Set E))ᗮ.restrictScalars ℤ).comap Γ.subtype := by
-  have hspan : Submodule.span ℝ (V : Set E) = Submodule.span ℝ (Set.range fun a => (bV a : E)) := by
-    refine le_antisymm (Submodule.span_le.mpr fun v hv => ?_)
-      (Submodule.span_mono (Set.range_subset_iff.mpr fun a => (bV a).property))
-    have hval : v = ∑ a, ((bV.repr ⟨v, hv⟩ a : ℤ) : ℝ) • (bV a : E) := by
-      calc v = V.subtype (∑ a, bV.repr ⟨v, hv⟩ a • bV a) :=
-            congrArg V.subtype (bV.sum_repr ⟨v, hv⟩).symm
-        _ = ∑ a, ((bV.repr ⟨v, hv⟩ a : ℤ) : ℝ) • (bV a : E) := by
-            simp only [map_sum, map_smul, Submodule.coe_subtype, ← Int.cast_smul_eq_zsmul ℝ]
-    rw [hval]
-    exact Submodule.sum_mem _ fun a _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨a, rfl⟩)
+  have hspan := span_real_eq_span_basis bV
   ext ⟨x, hx⟩
   simp only [LinearMap.mem_ker, Submodule.mem_comap, Submodule.coe_subtype, Submodule.mem_inf,
     Submodule.restrictScalars_mem, hx, true_and, Submodule.mem_orthogonal, hspan]
@@ -1201,151 +1211,6 @@ theorem iInf_norm_gramSchmidt_le_minNormalizedDet {L : Submodule ℤ E} {r : ℕ
     exact hb0 (Subtype.ext (by simpa [h] using (b 0).property))
   exact le_minNormalizedDet_of_le_norm_gramSchmidt b hL
     fun i => ciInf_le (Set.Finite.bddBelow (Set.finite_range _)) i
-
-private theorem sum_sub_div_two (k : ℕ) :
-    ∑ j : Fin (k + 1), (((k - j.val : ℕ) : ℝ) / 2) = (k + 1 : ℕ) * ((k : ℝ) / 4) := by
-  have hrev : ∑ j : Fin (k + 1), (k - j.val) = ∑ j : Fin (k + 1), j.val := by
-    simpa [Fin.revPerm] using Equiv.sum_comp (Fin.revPerm (n := k + 1)) fun j => j.val
-  have hnat : 2 * ∑ j : Fin (k + 1), (k - j.val) = k * (k + 1) := by
-    rw [hrev, Fin.sum_univ_eq_sum_range (fun t => t), mul_comm, Finset.sum_range_id_mul_two,
-      Nat.add_sub_cancel, mul_comm]
-  have h2 : (2 : ℝ) * ∑ j : Fin (k + 1), ((k - j.val : ℕ) : ℝ) = (k : ℝ) * ((k : ℝ) + 1) := by
-    exact_mod_cast hnat
-  rw [← Finset.sum_div]
-  cast_linarith
-
-omit [FiniteDimensional ℝ E] in
-/-- In a `3/4`-LLL-reduced family `b : Fin r → E`, Gram–Schmidt norms satisfy
-`‖b*ⱼ‖ ≤ 2^{(i - j)/2} · ‖b*ᵢ‖` for `j ≤ i`. -/
-private theorem norm_gramSchmidt_le_two_rpow_mul {r : ℕ} {b : Fin r → E}
-    (hb : Cslib.Algorithms.LatticeReduction.IsReduced (3 / 4) b) {j i : Fin r} (hji : j ≤ i) :
-    ‖gramSchmidt ℝ b j‖ ≤ (2 : ℝ) ^ (((i.val - j.val : ℕ) : ℝ) / 2) * ‖gramSchmidt ℝ b i‖ := by
-  have hlt : j.val + (i.val - j.val) < r := by
-    have := i.isLt
-    have : j.val ≤ i.val := hji
-    omega
-  have hsq := hb.norm_sq_gramSchmidt_chain (by norm_num) j (i.val - j.val) hlt
-  have hidx : (⟨j.val + (i.val - j.val), hlt⟩ : Fin r) = i :=
-    Fin.ext (Nat.add_sub_of_le hji)
-  rw [hidx, show (4 : ℝ) / (4 * (3 / 4) - 1) = 2 by norm_num] at hsq
-  have hrhs_sq :
-      ((2 : ℝ) ^ (((i.val - j.val : ℕ) : ℝ) / 2) * ‖gramSchmidt ℝ b i‖) ^ 2 =
-        2 ^ (i.val - j.val) * ‖gramSchmidt ℝ b i‖ ^ 2 := by
-    rw [mul_pow, ← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul (by norm_num)]
-    norm_num
-  rw [← hrhs_sq] at hsq
-  exact (pow_le_pow_iff_left₀ (norm_nonneg _)
-    (mul_nonneg (Real.rpow_nonneg (by norm_num) _) (norm_nonneg _)) two_ne_zero).mp hsq
-
-omit [FiniteDimensional ℝ E] in
-/-- Second part of Lemma 2.4(d): for a `3/4`-LLL-reduced `ℤ`-basis `b : Fin r → L`, every
-Gram–Schmidt vector satisfies `2^{-(r-1)/4} · nd_min(L) ≤ ‖gramSchmidt ℝ b i‖`. -/
-theorem rpow_mul_minNormalizedDet_le_norm_gramSchmidt {L : Submodule ℤ E} {r : ℕ}
-    (b : Basis (Fin r) ℤ L)
-    (hb : Cslib.Algorithms.LatticeReduction.IsReduced (3 / 4) (fun j => (b j : E))) (i : Fin r) :
-    (2 : ℝ) ^ (-((r : ℝ) - 1) / 4) * minNormalizedDet L ≤
-      ‖gramSchmidt ℝ (fun j => (b j : E)) i‖ := by
-  let emb : Fin (i.val + 1) → Fin r := fun j => ⟨j.val, by omega⟩
-  set U : Submodule ℤ E := Submodule.span ℤ (Set.range fun j : Fin (i.val + 1) => (b (emb j) : E))
-  have hUle : U ≤ L :=
-    Submodule.span_le.mpr (Set.range_subset_iff.mpr fun j => (b (emb j)).property)
-  have hU0 : U ≠ ⊥ := fun h =>
-    b.ne_zero (emb 0)
-      (Subtype.ext ((Submodule.mem_bot ℤ).mp (h ▸ Submodule.subset_span ⟨0, rfl⟩)))
-  have hli : LinearIndependent ℤ (fun j : Fin (i.val + 1) => (b (emb j) : E)) :=
-    (b.linearIndependent.comp emb fun _ _ h =>
-      Fin.ext (by simpa [emb] using congrArg Fin.val h)).map' L.subtype
-      (LinearMap.ker_eq_bot.mpr Subtype.val_injective)
-  let bU : Basis (Fin (i.val + 1)) ℤ U := Basis.span hli
-  have hgs (j : Fin (i.val + 1)) :
-      gramSchmidt ℝ (fun t => (bU t : E)) j = gramSchmidt ℝ (fun k => (b k : E)) (emb j) := by
-    have hf : (fun t => (bU t : E)) = (fun k => (b k : E)) ∘ emb :=
-      funext fun t => congrArg Subtype.val (Basis.span_apply hli t)
-    rw [hf]
-    refine gramSchmidt_comp (fun k => (b k : E)) (show StrictMono emb from fun _ _ h => h) ?_ j
-    rintro a b hle ⟨t, rfl⟩
-    exact ⟨⟨b.val, lt_of_le_of_lt hle t.isLt⟩, rfl⟩
-  have hdet_le : latticeDet U ≤
-      ((2 : ℝ) ^ ((i.val : ℝ) / 4) * ‖gramSchmidt ℝ (fun k => (b k : E)) i‖) ^ (i.val + 1) := by
-    rw [latticeDet_eq_prod_norm_gramSchmidt bU]
-    calc ∏ j : Fin (i.val + 1), ‖gramSchmidt ℝ (fun t => (bU t : E)) j‖
-        = ∏ j : Fin (i.val + 1), ‖gramSchmidt ℝ (fun k => (b k : E)) (emb j)‖ :=
-            Finset.prod_congr rfl fun j _ => by rw [hgs j]
-      _ ≤ ∏ j : Fin (i.val + 1),
-            ((2 : ℝ) ^ (((i.val - j.val : ℕ) : ℝ) / 2) *
-              ‖gramSchmidt ℝ (fun k => (b k : E)) i‖) :=
-            Finset.prod_le_prod₀ (fun _ _ => norm_nonneg _) fun j _ =>
-              norm_gramSchmidt_le_two_rpow_mul hb (Fin.le_def.mpr (Nat.le_of_lt_succ j.isLt))
-      _ = (∏ j : Fin (i.val + 1), (2 : ℝ) ^ (((i.val - j.val : ℕ) : ℝ) / 2)) *
-            ‖gramSchmidt ℝ (fun k => (b k : E)) i‖ ^ (i.val + 1) := by
-            rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_fin]
-      _ = ((2 : ℝ) ^ ((i.val : ℝ) / 4) * ‖gramSchmidt ℝ (fun k => (b k : E)) i‖) ^ (i.val + 1) := by
-            rw [← Real.rpow_sum_of_pos (by norm_num), sum_sub_div_two, mul_pow,
-              ← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul (by norm_num),
-              mul_comm ((i.val : ℝ) / 4)]
-  have hnd_le : normalizedDet U ≤
-      (2 : ℝ) ^ ((i.val : ℝ) / 4) * ‖gramSchmidt ℝ (fun k => (b k : E)) i‖ := by
-    rw [normalizedDet, finrank_eq_card_basis bU, Fintype.card_fin]
-    have hr := Real.rpow_le_rpow (latticeDet_nonneg U) hdet_le
-      (inv_nonneg.mpr (Nat.cast_nonneg (i.val + 1)))
-    rwa [← Real.rpow_natCast,
-      ← Real.rpow_mul (mul_nonneg (Real.rpow_nonneg (by norm_num) _) (norm_nonneg _)),
-      mul_inv_cancel₀ (by positivity), Real.rpow_one] at hr
-  have hir : (i.val : ℝ) / 4 ≤ ((r : ℝ) - 1) / 4 := by
-    have := i.isLt
-    cast_linarith
-  have hle : minNormalizedDet L ≤
-      (2 : ℝ) ^ (((r : ℝ) - 1) / 4) * ‖gramSchmidt ℝ (fun k => (b k : E)) i‖ := by
-    refine (minNormalizedDet_le_normalizedDet hUle hU0).trans (hnd_le.trans ?_)
-    gcongr
-    norm_num
-  rw [neg_div, Real.rpow_neg (by norm_num)]
-  exact (inv_mul_le_iff₀ (Real.rpow_pos_of_pos (by norm_num) _)).mpr hle
-
-/-! ### Short-vector bound via LLL-reduced bases -/
-
-omit [FiniteDimensional ℝ E] in
-/-- The first vector of a `3/4`-LLL-reduced family `b : Fin (n + 1) → E` satisfies
-`‖b 0‖ ≤ (√2)ⁿ · λ₁(span ℤ b)`. -/
-private theorem norm_zero_le_sqrt_two_pow_mul_minimum {n : ℕ} {b : Fin (n + 1) → E}
-    (hb : Cslib.Algorithms.LatticeReduction.IsReduced (3 / 4) b) :
-    ‖b 0‖ ≤ √2 ^ n * minimum (Submodule.span ℤ (Set.range b)) := by
-  by_cases h0 : b 0 = 0
-  · rw [h0, norm_zero]
-    exact mul_nonneg (pow_nonneg (Real.sqrt_nonneg _) _) (minimum_nonneg _)
-  · have hne : Submodule.span ℤ (Set.range b) ≠ ⊥ := fun h =>
-      h0 ((Submodule.mem_bot ℤ).mp (h ▸ Submodule.subset_span ⟨0, rfl⟩))
-    have hpos : 0 < √2 ^ n := pow_pos (Real.sqrt_pos.mpr (by norm_num)) _
-    rw [← div_le_iff₀' hpos, le_minimum_iff hne]
-    intro v hv hv0
-    exact (div_le_iff₀' hpos).mpr (hb.norm_le_sqrt_two_pow_mul hv hv0)
-
-/-- The first vector of a `3/4`-LLL-reduced `ℤ`-basis `b : Fin (n + 1) → L` satisfies
-`‖b 0‖ ≤ (√2)ⁿ · √(n + 1) · nd_min(L)`. -/
-theorem norm_zero_le_mul_minNormalizedDet {L : Submodule ℤ E} [DiscreteTopology L] {n : ℕ}
-    (b : Basis (Fin (n + 1)) ℤ L)
-    (hb : Cslib.Algorithms.LatticeReduction.IsReduced (3 / 4) (fun j => (b j : E))) :
-    ‖(b 0 : E)‖ ≤ √2 ^ n * √(n + 1) * minNormalizedDet L := by
-  have hL : L ≠ ⊥ := fun h => b.ne_zero 0 (Subtype.ext (by simpa [h] using (b 0).property))
-  have hspan : Submodule.span ℤ (Set.range fun j => (b j : E)) = L := by
-    refine le_antisymm (Submodule.span_le.mpr (Set.range_subset_iff.mpr fun j => (b j).property))
-      fun x hx => ?_
-    have hval : x = ∑ j, b.repr ⟨x, hx⟩ j • (b j : E) := by
-      calc x = L.subtype (∑ j, b.repr ⟨x, hx⟩ j • b j) :=
-            congrArg L.subtype (b.sum_repr ⟨x, hx⟩).symm
-        _ = ∑ j, b.repr ⟨x, hx⟩ j • (b j : E) := by
-            simp only [map_sum, map_smul, Submodule.coe_subtype]
-    rw [hval]
-    exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
-  have hmin := norm_zero_le_sqrt_two_pow_mul_minimum hb
-  rw [hspan] at hmin
-  have hnd := minimum_div_sqrt_finrank_le_minNormalizedDet hL
-  rw [finrank_eq_card_basis b, Fintype.card_fin, Nat.cast_add, Nat.cast_one,
-    div_le_iff₀ (Real.sqrt_pos.mpr (by positivity))] at hnd
-  calc ‖(b 0 : E)‖ ≤ √2 ^ n * minimum L := hmin
-    _ ≤ √2 ^ n * (minNormalizedDet L * √(n + 1)) :=
-        mul_le_mul_of_nonneg_left hnd (pow_nonneg (Real.sqrt_nonneg _) _)
-    _ = √2 ^ n * √(n + 1) * minNormalizedDet L := by ring
 
 /-! ### Concrete `ℤ²` and `ℤ³` witnesses -/
 
