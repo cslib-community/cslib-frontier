@@ -613,7 +613,7 @@ theorem one_sub_le_acceptProb_amplifyCodes {n W S r : ℕ} (hW : 0 < W) (hnW : n
     1 - (8 / 9) ^ r ≤
       Quantum.acceptProb (amplifyWidth n W S r) (amplifyCodes n W S r) (x ++ bits) := by
   rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hx]
-  exact one_sub_le_sum_bernoulli_majority hacc r
+  exact one_sub_le_sum_bernoulli_majority (acceptProb_le_one _ _ _) hacc r
 
 /-- **Universal majority soundness amplification**: if `decodeCircuit W S bits` accepts `x` with
 probability at most `1 / 3`, then `amplifyCodes n W S r` accepts `x ++ bits` with probability at
@@ -625,7 +625,7 @@ theorem acceptProb_amplifyCodes_le {n W S r : ℕ} (hW : 0 < W) (hnW : n ≤ W)
     Quantum.acceptProb (amplifyWidth n W S r) (amplifyCodes n W S r) (x ++ bits) ≤
       (8 / 9) ^ r := by
   rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hx]
-  exact sum_bernoulli_majority_le hacc r
+  exact sum_bernoulli_majority_le (acceptProb_nonneg _ _ _) hacc r
 
 /-! ### 4. Exact quantum-input universal simulation via `eval_codes_ket_apply` -/
 

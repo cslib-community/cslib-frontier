@@ -79,14 +79,6 @@ the first `n` system qubits from the last `a` ancilla qubits. -/
     refine Fin.addCases (fun i => ?_) (fun j => ?_) k
     · simp only [Fin.addCases_left]
     · simp only [Fin.addCases_right]
-
-private theorem registerEquiv_symm_comp_castAdd {n a : ℕ} (x : Fin n → Bool) (y : Fin a → Bool) :
-    ((registerEquiv n a).symm (x, y)) ∘ Fin.castAdd a = x :=
-  congrArg Prod.fst ((registerEquiv n a).apply_symm_apply (x, y))
-
-private theorem registerEquiv_symm_comp_natAdd {n a : ℕ} (x : Fin n → Bool) (y : Fin a → Bool) :
-    ((registerEquiv n a).symm (x, y)) ∘ Fin.natAdd n = y :=
-  congrArg Prod.snd ((registerEquiv n a).apply_symm_apply (x, y))
   right_inv p := by
     apply Prod.ext <;> funext i
     · simp only [Fin.addCases_left]
@@ -216,7 +208,7 @@ theorem approximatesUnitary_zero_of_norm_sub_le {n : ℕ} {C : Circuit (n + 0)} 
         z • (U : Matrix _ _ ℂ)‖ ≤ ε) :
     ApproximatesUnitary (a := 0) C U ε := by
   refine ⟨ket (fun _ : Fin 0 => false), z, norm_ket _, hz, fun ψ => ?_⟩
-  rw [tensorState_zero_right rfl, tensorState_zero_right rfl]
+  rw [tensorState_zero_right, tensorState_zero_right]
   simp only [ket_apply, ite_eq_left (Subsingleton.elim _ _), one_smul]
   have heq : C.eval ψ - z • unitaryEquiv U ψ =
       Matrix.toEuclideanCLM (𝕜 := ℂ)

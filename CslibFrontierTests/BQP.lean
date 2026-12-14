@@ -406,8 +406,7 @@ private theorem mem_accepting_qmaTail (h : 1 + 2 ≤ 5) (b : Bool) (z : Fin 2 �
     rfl
   rw [mem_accepting (by decide : 0 < 5), ← GateCode.readBit_fin _ ⟨0, by decide⟩]
   simp only [qmaTailCodes, GateCode.classicalRun_cons, GateCode.classicalRun_nil,
-    GateCode.readBit_classicalStep, List.all_cons, List.all_nil, Bool.and_true, Nat.reduceAdd,
-    decide_true, decide_false, Bool.true_and, Bool.false_and, Bool.xor_false]
+    GateCode.readBit_classicalStep, List.all_cons, List.all_nil, Bool.and_true, Nat.reduceAdd]
   rw [GateCode.readBit_of_lt x (by decide : 0 < 5), GateCode.readBit_of_lt x (by decide : 1 < 5),
     GateCode.readBit_of_lt x (by decide : 2 < 5), GateCode.readBit_of_lt x (by decide : 3 < 5),
     GateCode.readBit_of_lt x (by decide : 4 < 5), hx0, hx1, hx2, hx3, hx4]
@@ -458,10 +457,13 @@ private theorem ofCodes_two_hadamards_tensorState (ψ φ : Qubits 1) :
     rw [tensorState_apply, Fintype.sum_bool]
     simp only [Fintype.sum_bool, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply,
       smul_eq_mul, ket_apply]
-    rw [fin1_eq_const (z 0), fin1_eq_const (z 1)]
     have hz : z = ![z 0, z 1] := funext fun i => by fin_cases i <;> rfl
-    have hz0 : z ∘ Fin.castAdd 1 = ![z 0] := fin1_eq_const (z 0)
-    have hz1 : z ∘ Fin.natAdd 1 = ![z 1] := fin1_eq_const (z 1)
+    have hz0 : z ∘ Fin.castAdd 1 = ![z 0] := funext fun i => by
+      rw [Subsingleton.elim i 0]
+      rfl
+    have hz1 : z ∘ Fin.natAdd 1 = ![z 1] := funext fun i => by
+      rw [Subsingleton.elim i 0]
+      rfl
     rw [hz0, hz1]
     rcases h0 : z 0 <;> rcases h1 : z 1 <;>
       simp [hz, Fin.ext_iff, Fin.forall_fin_two, h0, h1]
@@ -479,10 +481,12 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
   dsimp only [qmaAdviceVerifier, List.length_singleton]
   have hshift : ([⟨true, 1, []⟩, ⟨true, 2, []⟩] : List GateCode) =
       ([⟨true, 0, []⟩, ⟨true, 1, []⟩] : List GateCode).map (GateCode.shift 1) := rfl
-  have hcl : GateCode.IsClassical 5 (qmaTailCodes 1) := by decide
+  have hcl : GateCode.IsClassical 5 (qmaTailCodes 1) := by
+    intro g hg
+    simp only [qmaTailCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨rfl, by decide⟩
   rw [Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes hcl, hshift,
-    Circuit.ofCodes_map_shift (by decide : 1 + 2 ≤ 5)
-      (by decide : ∀ g ∈ ([⟨true, 0, []⟩, ⟨true, 1, []⟩] : List GateCode), g.WellFormed 2),
+    Circuit.ofCodes_map_shift (by decide : 1 + 2 ≤ 5) (by simp [GateCode.WellFormed]),
     Circuit.eval_mapWires_embedState]
   set Φ := (Circuit.ofCodes 2 [⟨true, 0, []⟩, ⟨true, 1, []⟩]).eval (tensorState ψ φ)
   have hterm (y : Fin 5 → Bool) :

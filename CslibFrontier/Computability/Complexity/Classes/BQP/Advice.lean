@@ -679,11 +679,15 @@ private theorem zeroWitness_QMA_bounds {V : UniformVerifierFamily} {x : List Boo
       V.acceptProb x (Nat.add_zero (V.witnessLength x.length) ▸ tensorState ψ φ) ≤ 1 / 3) := by
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
   · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by rw [ket_apply, ite_eq_left rfl]
-    have h0 :=
-      (tensorState_zero_right (Nat.add_zero _) ψ (ket default)).trans (by rw [h1, one_smul])
+    have h0 : Nat.add_zero (V.witnessLength x.length) ▸ tensorState ψ (ket default) = ψ := by
+      rw [Subsingleton.elim (Nat.add_zero (V.witnessLength x.length)) rfl,
+        tensorState_zero_right, h1, one_smul]
     exact (h.1 ha).trans_eq (congrArg (V.acceptProb x) h0).symm
-  · have hacc := (congrArg (V.acceptProb x)
-        (tensorState_zero_right (Nat.add_zero _) ψ φ)).trans (V.acceptProb_smul x _ _)
+  · have hcast :
+        Nat.add_zero (V.witnessLength x.length) ▸ tensorState ψ φ = φ.ofLp default • ψ := by
+      rw [Subsingleton.elim (Nat.add_zero (V.witnessLength x.length)) rfl,
+        tensorState_zero_right]
+    have hacc := (congrArg (V.acceptProb x) hcast).trans (V.acceptProb_smul x _ _)
     rw [norm_qubits_zero_default hφ, one_pow, one_mul] at hacc
     exact hacc.trans_le (h.2 ha)
 
@@ -709,7 +713,7 @@ theorem QMA_subset_QMAWithClassicalAdvice (enc : α ↪ List Bool) :
   refine ⟨V, fun _ => 0, V.witnessLength, fun n => (Nat.zero_add _).symm, fun _ _ => false,
     by polytime, V.computableInPolyTime_witnessLength, fun a => ?_⟩
   have hket0 : (ket (fun _ : Fin 0 => false)).ofLp default = 1 := by rw [ket_apply, ite_eq_left rfl]
-  simpa only [tensorState_zero_left (Nat.zero_add _), hket0, one_smul] using hV a
+  simpa only [tensorState_zero_left, hket0, one_smul] using hV a
 
 /-- **`QMA/poly ⊆ QMA/qpoly`**: classical advice embeds as basis states. -/
 theorem QMAWithClassicalAdvice_subset_QMAQPoly (enc : α ↪ List Bool) :

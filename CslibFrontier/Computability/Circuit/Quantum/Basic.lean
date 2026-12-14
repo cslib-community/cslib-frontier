@@ -138,17 +138,22 @@ theorem tensorState_ket {a b : ℕ} (s : Fin a → Bool) (y : Fin b → Bool) :
     have hl : Fin.append s y ∘ Fin.castAdd b = s := funext (Fin.append_left s y)
     have hr : Fin.append s y ∘ Fin.natAdd a = y := funext (Fin.append_right s y)
     simp only [hl, hr, ↓reduceIte, mul_one]
-  · by_cases hl : z ∘ Fin.castAdd b = s
-    · have hr : z ∘ Fin.natAdd a ≠ y := fun hr => h (funext <| Fin.addCases
-        (fun i => by simpa only [Fin.append_left] using congrFun hl i)
-        (fun j => by simpa only [Fin.append_right] using congrFun hr j))
-      simp only [hl, hr, ↓reduceIte, mul_zero]
-    · simp only [hl, ↓reduceIte, zero_mul]
+  rw [ite_eq_right h]
+  by_cases hl : z ∘ Fin.castAdd b = s
+  · have hr : z ∘ Fin.natAdd a ≠ y := fun hr => h (funext <| Fin.addCases
+        (fun i => (congrFun hl i).trans (Fin.append_left s y i).symm)
+        (fun j => (congrFun hr j).trans (Fin.append_right s y j).symm))
+    simp only [hl, hr, ↓reduceIte, mul_zero]
+  · simp only [hl, ↓reduceIte, zero_mul]
+
+private theorem eqRec_qubits_apply {a b : ℕ} (h : a = b) (u : Qubits a) (z : Fin b → Bool) :
+    (h ▸ u).ofLp z = u.ofLp (z ∘ Fin.cast h) := by
+  subst h
+  rfl
 
 /-- Tensoring on the right with a `0`-qubit state scales by its sole amplitude. -/
-theorem tensorState_zero_right {a m : ℕ} (h : a + 0 = m) (ψ : Qubits a) (φ : Qubits 0) :
-    h ▸ tensorState ψ φ = φ.ofLp default • ψ := by
-  subst h
+theorem tensorState_zero_right {a : ℕ} (ψ : Qubits a) (φ : Qubits 0) :
+    tensorState ψ φ = φ.ofLp default • ψ := by
   ext x
   have hfst : x ∘ Fin.castAdd 0 = x := funext fun _ => rfl
   have hsnd : x ∘ Fin.natAdd a = default := Subsingleton.elim _ _
@@ -156,13 +161,14 @@ theorem tensorState_zero_right {a m : ℕ} (h : a + 0 = m) (ψ : Qubits a) (φ :
     mul_comm]
 
 /-- Tensoring on the left with a `0`-qubit state scales by its sole amplitude. -/
-theorem tensorState_zero_left {b m : ℕ} (h : 0 + b = m) (ψ : Qubits 0) (φ : Qubits b) :
-    h ▸ tensorState ψ φ = ψ.ofLp default • φ := by
-  subst h
-  ext x
-  have hfst : x ∘ Fin.castAdd b = default := Subsingleton.elim _ _
-  have hsnd : x ∘ Fin.natAdd 0 = x := funext fun j => congrArg x (Fin.ext (Nat.zero_add j.val))
-  simp only [tensorState_apply, hfst, hsnd, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
+theorem tensorState_zero_left {b : ℕ} (ψ : Qubits 0) (φ : Qubits b) :
+    Nat.zero_add b ▸ tensorState ψ φ = ψ.ofLp default • φ := by
+  ext z
+  rw [eqRec_qubits_apply, tensorState_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
+  have hfst : (z ∘ Fin.cast (Nat.zero_add b)) ∘ Fin.castAdd b = default := Subsingleton.elim _ _
+  have hsnd : (z ∘ Fin.cast (Nat.zero_add b)) ∘ Fin.natAdd 0 = z := funext fun j =>
+    congrArg z (Fin.ext (Nat.zero_add j.val))
+  rw [hfst, hsnd]
 
 /-- The `k`-fold tensor power `ψ^{⊗ k}` of an `m`-qubit state `ψ`. -/
 noncomputable def tensorPowerQubits (k m : ℕ) (ψ : Qubits m) : Qubits (k * m) :=
