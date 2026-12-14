@@ -116,10 +116,10 @@ private theorem impl_setup_exec {w base d w₀ M : ℕ} (hM : M ≤ w₀)
       y.regs subroutineCode.frontierReg = base + sketchSpace d M ∧
       Rep base d w₀ M w hM (SketchState.empty d w₀ M) y ∧
       0 ≤ 0 ∧ Modifies (Block.mk base (sketchSpace d M)).footprint x₁.mem y.mem := by
-  obtain ⟨y, he, hb, hfr, -, -, -, hd_m, hw0_m, hM_m, hrest, hmod⟩ :=
-    initSetupCode_exec hfit hb₁ hfr₁ (hpar₁ 0) (hpar₁ 1) (hpar₁ 2)
+  obtain ⟨y, he, hybdd, hb, hfr, -, -, -, hd_m, hw0_m, hM_m, hrest, hmod⟩ :=
+    initSetupCode_exec hfit hbdd₁ hb₁ hfr₁ (hpar₁ 0) (hpar₁ 1) (hpar₁ 2)
   refine ⟨y, he.within, hfr, ?_, le_rfl, hmod⟩
-  refine ⟨he.within.bounded hbdd₁, hb, hd_m, hw0_m, hM_m, fun r => ?_, fun r j => ?_,
+  refine ⟨hybdd, hb, hd_m, hw0_m, hM_m, fun r => ?_, fun r j => ?_,
     by simp [SketchState.empty, fits_zero]⟩
   · rw [hrest _ (by unfold seedAddr; omega), hzero _ (seedAddr_mem_footprint r.isLt)]
     rfl

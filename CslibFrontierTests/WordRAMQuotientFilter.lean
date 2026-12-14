@@ -76,6 +76,19 @@ noncomputable def sampleReducedKWiseImplStandard :
     (by decide) (by decide) le_rfl (by decide)
     reducedKWise_hc_lt_example reducedKWise_fits_space_example
 
+-- Boundary witness for `ReducedKWise.reduceKeyCode_exec`: verifies `hbase : Fits 8 (x.regs 0)`
+-- is preserved as `Fits 8 (y.regs 0)` alongside the exact 39-step reduced-key output.
+example :
+    let x : Data 240 :=
+      { regs := fun i => if i = 0 then 12 else if i = 1 then 13 else 0
+        mem := fun a => if a = 12 then 5 else 0 }
+    ∃ y, Exec 8 (ReducedKWise.reduceKeyCode 4 1) x y 39 ∧
+      y.regs 0 = 12 ∧ Fits 8 (y.regs 0) ∧
+      y.regs 3 = oddMulModWord 4 5 13 >>> 1 ∧ y.mem = x.mem := by
+  intro x
+  simpa [x] using ReducedKWise.reduceKeyCode_exec (w := 8) (w₀ := 4) (b := 1)
+    (by decide) (by decide) x (by decide) (by decide) (by decide)
+
 /-! ## 2. Quotient Filter Parameter and Space Checks -/
 
 theorem qf_space_64_32_16_4 : space 64 32 16 4 = 317 := by
