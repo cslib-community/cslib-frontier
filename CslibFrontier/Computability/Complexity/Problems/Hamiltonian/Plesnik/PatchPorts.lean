@@ -472,6 +472,18 @@ theorem installPortMap_boundary [DecidableEq V] (g : SlotGraph V) (op : Patch V)
       M.bit v b = t.2 ∧ (M.valid (v, b) ↔ i.val % 2 = 0 ∧ b = false) := by
   cases op <;> exact ⟨rfl, rfl, Iff.rfl⟩
 
+private theorem installPortMap_not_boundary_of_fresh [DecidableEq V]
+    (g : SlotGraph V) (num : Numbering V) (op : Patch V) (unique : Function.Injective op.port)
+    {u : (install g op).Vertex}
+    (fresh : num.size ≤ ((Numbering.installNumbering g num op).encode u).val)
+    (i : Fin (2 * op.portCount)) :
+    (installPortMap g op unique).point (op.template.original i) ≠ u := by
+  intro point
+  have original := (installPortMap_boundary g op unique i false).1
+  rw [point] at original
+  rw [original, Numbering.installNumbering_old_val] at fresh
+  exact (num.encode _).isLt.not_ge fresh
+
 /-- An internal template vertex is the only template vertex with its installed image. -/
 theorem installPortMap_point_eq_internal {W : Type} [DecidableEq W]
     (g : SlotGraph W) (num : Numbering W) (p : Patch W) (unique : Function.Injective p.port)
@@ -487,17 +499,10 @@ theorem installPortMap_point_eq_internal {W : Type} [DecidableEq W]
   · let i : Fin (2 * p.portCount) :=
       ⟨(p.templateNumbering.encode x).val, Nat.lt_of_not_ge hx⟩
     have same := p.template_original_of_label i rfl
-    obtain ⟨point, _, _⟩ := installPortMap_boundary g p unique i false
-    obtain ⟨z, hz⟩ : ∃ z, M.point x = (install g p).original z :=
-      ⟨_, (congrArg M.point same).symm.trans point⟩
-    have hlabel := Numbering.installNumbering_old_val g num p z
-    have old := (num.encode z).isLt
-    have e := congrArg (fun w => ((Numbering.installNumbering g num p).encode w).val)
-      (hz.symm.trans eq)
-    change ((Numbering.installNumbering g num p).encode ((install g p).original z)).val =
-      ((Numbering.installNumbering g num p).encode (M.point y)).val at e
-    rw [hlabel, labelY] at e
-    omega
+    have fresh : num.size ≤ ((Numbering.installNumbering g num p).encode (M.point y)).val :=
+      labelY.symm ▸ Nat.le_add_right _ _
+    exact (installPortMap_not_boundary_of_fresh g num p unique fresh i
+      ((congrArg M.point same).trans eq)).elim
 
 /-- The first internal vertex from each port, numbered within the patch's added block. -/
 @[expose] def Patch.entryOffset : (op : Patch V) → Fin op.portCount → Fin (Numbering.added op)
@@ -789,18 +794,6 @@ theorem installPortMap_arc_iff [DecidableEq V] (g : SlotGraph V) (num : Numberin
         M.tag t = (u, b) ∧ M.point (op.template.graph.dest t.1 t.2) = v := by
   have ok := installPortMap_agrees_on g op unique (fun _ => True) (fun _ _ => live _)
   exact installPortMap_arc_iff_of_agrees g num op unique _ ok u v b hu (fun _ _ => trivial)
-
-private theorem installPortMap_not_boundary_of_fresh [DecidableEq V]
-    (g : SlotGraph V) (num : Numbering V) (op : Patch V) (unique : Function.Injective op.port)
-    {u : (install g op).Vertex}
-    (fresh : num.size ≤ ((Numbering.installNumbering g num op).encode u).val)
-    (i : Fin (2 * op.portCount)) :
-    (installPortMap g op unique).point (op.template.original i) ≠ u := by
-  intro point
-  have original := (installPortMap_boundary g op unique i false).1
-  rw [point] at original
-  rw [original, Numbering.installNumbering_old_val] at fresh
-  exact (num.encode _).isLt.not_ge fresh
 
 private theorem installPortMap_fresh_arc_iff [DecidableEq V]
     (g : SlotGraph V) (num : Numbering V) (op : Patch V) (unique : Function.Injective op.port)

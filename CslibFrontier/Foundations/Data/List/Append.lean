@@ -20,8 +20,6 @@ public import Mathlib.Data.List.DropRight
 * `List.zip_tail_append_cons`: split adjacent pairs at a shared boundary element.
 * `List.append_cons_inj_of_notMem_prefix`: two splits of a list at an element that occurs in
   neither prefix coincide.
-* `List.exists_eq_append_cons_of_lt_sum_map`: an index in a weighted list selects an element and
-  an offset within its weight.
 * `List.exists_eq_append_cons_of_exists_mem`: a list with an element satisfying `p` splits at its
   first such element.
 * `List.Sublist.exists_eq_append_cons_append_cons`: split a list at the two elements of a sublist.
@@ -91,23 +89,6 @@ theorem List.exists_eq_append_cons_of_exists_mem {α : Type*} {p : α → Prop} 
       (l.find? fun x => decide (p x)).isSome)
   obtain ⟨hpx, u, v, rfl, hu⟩ := List.find?_eq_some_iff_append.mp hx
   exact ⟨u, x, v, rfl, of_decide_eq_true hpx, fun y hy => by simpa using hu y hy⟩
-
-/-- An index below the total weight of a list selects an element and an offset
-within its weight, following the weight of the preceding elements. -/
-theorem List.exists_eq_append_cons_of_lt_sum_map {α : Type*} (l : List α)
-    (weight : α → ℕ) {i : ℕ} (hi : i < (l.map weight).sum) :
-    ∃ (before : List α) (x : α) (after : List α) (k : Fin (weight x)),
-      l = before ++ x :: after ∧ i = (before.map weight).sum + k.val := by
-  induction l generalizing i with
-  | nil => simp at hi
-  | cons x after ih =>
-    rw [List.map_cons, List.sum_cons] at hi
-    by_cases here : i < weight x
-    · exact ⟨[], x, after, ⟨i, here⟩, rfl, (Nat.zero_add _).symm⟩
-    · obtain ⟨pre, y, post, k, eq, sub⟩ := ih (i := i - weight x) (by omega)
-      refine ⟨x :: pre, y, post, k, congrArg (x :: ·) eq, ?_⟩
-      rw [List.map_cons, List.sum_cons]
-      omega
 
 /-- A two-element sublist splits the source list at the two occurrences in their order. -/
 theorem List.Sublist.exists_eq_append_cons_append_cons {α : Type*} {a b : α} {l : List α}
