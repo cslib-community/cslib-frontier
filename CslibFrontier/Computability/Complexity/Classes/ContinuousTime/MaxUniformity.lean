@@ -126,6 +126,7 @@ theorem boundedMaxParams_uniform (B : ℕ) :
     have henc : ((encBoundedMaxInstance B) a).length = (encIntList a.entries).length := rfl
     have hl : a.entries.length ≤ (encIntList a.entries).length :=
       length_le_length_encList encIntBin a.entries
+    dsimp only
     omega
   · refine LogspaceUniformTC_zero_subset_LogspaceUniformNC_one
       (mem_TC0_of_maxTC (.boundedBit B) _ fun N x => ?_)
@@ -763,10 +764,11 @@ private theorem init_uniform_of_valid {α : Type} (enc : α ↪ List Bool) (lenF
         (fun k m =>
           decide (k < m * (2 * m.size + 11)) && invRatBit m (k % (2 * m.size + 11))) hbitP
     ext w
-    simp only [outputBitLanguage, Set.mem_ofPred_eq]
+    simp only [outputBitLanguage]
     refine exists_congr fun a => exists_congr fun k => and_congr_right fun _ => ?_
     have hm : 0 < lenFn a := Nat.lt_of_lt_of_le (by omega) (h2 a)
-    simp [encRatList_inv_getElem?_iff (lenFn a) hm]
+    rw [encRatList_inv_getElem?_iff (lenFn a) hm k]
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
   · suffices h : outputLenLanguage enc encRatList
         (fun a => List.ofFn fun _ : Fin (lenFn a) => ((lenFn a : ℚ))⁻¹) =
       {w | ∃ a k, w = encBitQuery enc (k, a) ∧
@@ -775,10 +777,11 @@ private theorem init_uniform_of_valid {α : Type} (enc : α ↪ List Bool) (lenF
       exact mem_NC_of_valid_pred enc lenFn hdrop hcount valid hvalid hvalid_iff
         (fun k m => decide (k < m * (2 * m.size + 11))) hlenP
     ext w
-    simp only [outputLenLanguage, Set.mem_ofPred_eq]
+    simp only [outputLenLanguage]
     refine exists_congr fun a => exists_congr fun k => and_congr_right fun _ => ?_
     have hm : 0 < lenFn a := Nat.lt_of_lt_of_le (by omega) (h2 a)
-    simp [encRatList_inv_length (lenFn a) hm]
+    rw [encRatList_inv_length (lenFn a) hm]
+    simp only [decide_eq_true_eq]
 
 private theorem encBitQuery_eq {α : Type} (enc : α ↪ List Bool) (a : α) (k : ℕ) :
     encBitQuery enc (k, a) = List.replicate (2 * k) true ++ false :: enc a := by
