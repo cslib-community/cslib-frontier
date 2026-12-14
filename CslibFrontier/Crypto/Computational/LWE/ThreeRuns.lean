@@ -41,11 +41,11 @@ parameter-regime core of Section 19 and Theorem 20.1(c) of [AnthropicLattices202
 2. **Orthogonal lattice padding and rank reduction** (Lemma 19.2(b) and the rank-1 remark after
    Definition 20.2): embedding a full-rank discrete lattice `L' ⊆ ℝ^{n'}` into `ℝ^n` (`n' ≤ n`) as
    `padLattice n hle c L' = L' ⊕ c ℤ^{n - n'}` yields a full-rank discrete lattice with
-   `λ_n(L' ⊕ c ℤ^{n - n'}) = λ_{n'}(L')` whenever `1 ≤ n'` and `0 < c ≤ λ₁(L')`
+   `λ_n(L' ⊕ c ℤ^{n - n'}) = λ_{n'}(L')` whenever `0 < c ≤ λ_{n'}(L')`
    (`successiveMinimum_padLattice`). Projecting any `SIVP_γ` solution on the padded lattice back
    to `ℝ^{n'}` contains an `n'`-element subfamily solving `SIVP_γ(L')`
-   (`exists_sivp_of_padLattice`). In rank `1`, every `ℤ`-basis solves `SIVP_γ` for all `γ ≥ 1`
-   (`sivp_of_rank_one`).
+   (`exists_sivp_of_padLattice`). Every lattice with a one-element `ℤ`-basis `b` has `b` as an
+   `SIVP_γ` solution for all `γ ≥ 1` (`sivp_of_rank_one`).
 3. **Three-run failure transfer** (Lemma 19.3): if a deterministic inversion map `f` recovers `s`
    with probability at least `r` whenever supplied a randomized oracle supported strictly on
    `SIVP_γ` solutions of `L (idx x)`, then plugging in `pickBestSIVP` over `j` independent calls
@@ -53,10 +53,12 @@ parameter-regime core of Section 19 and Theorem 20.1(c) of [AnthropicLattices202
    least `r - (1 - p) ^ j` (`prob_pickBestSIVP_invert_ge`). For `N ≥ 256`, the combined failure
    budget `1 / 4 + 2 ^ (-N / 8) + 1 / 27 + 1 / 32` is at most `49 / 100`
    (`threeRuns_failure_budget_le`).
-4. **Secret-dimension padding** (Theorem 20.1(c)): adjoining `d` uniform columns and secret
-   coordinates `(A₂, s')` via `appendCols` and `padSecretSolver` reduces `k`-dimensional search
-   LWE to `(k + d)`-dimensional search LWE, losing at most the statistical distance `δ` between
-   the padding law and uniform (`prob_padSecretSolver_ge`).
+4. **Secret-dimension padding** (semantic step of Theorem 20.1(c)): over exact modular additive
+   LWE samples `(A, A *ᵥ s + e)` in `ZMod q` (rather than the source's `p`-bit discretized torus
+   samples), adjoining `d` uniform columns and secret coordinates `(A₂, s')` via `appendCols` and
+   `padSecretSolver` reduces `k`-dimensional search LWE to `(k + d)`-dimensional search LWE,
+   losing at most the statistical distance `δ` between the padding law and uniform
+   (`prob_padSecretSolver_ge`); the torus model and runtime analysis remain under #16720.
 5. **Corollary 19.4 parameter regime**: `RankParams` (setting `N = ⌈2 k ℓ_q / ℓ_α⌉`) implies the
    Theorem C / Lemma 19.3 parameter inequalities `InvertParams` with
    `γ = α ^ (-1 / 2) / (2 ^ 9 √(N log N))` and `ε = 1 / 4` (`RankParams.toInvertParams`).
@@ -107,7 +109,7 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 /-- Given `j` candidate outputs for `SIVP` on `L`, filter to those returning a linearly
 independent family of `finrank ℤ L` vectors in `L` and choose one minimizing `⨆ i, ‖v i‖`. -/
-@[expose] def pickBestSIVP (L : Submodule ℤ E) {j : ℕ}
+def pickBestSIVP (L : Submodule ℤ E) {j : ℕ}
     (a : Fin j → Option (Fin (finrank ℤ L) → E)) : Option (Fin (finrank ℤ L) → E) :=
   open scoped Classical in
   let S : Finset (Fin j) := Finset.univ.filter fun i =>
@@ -185,8 +187,8 @@ end Amplification
 
 section RankPadding
 
-/-- Zero-padding isometric embedding `ℝ^{n'} →ₗ[ℝ] ℝ^n` for `n' ≤ n`. -/
-@[expose] def padEmbed (n : ℕ) {n' : ℕ} (_hle : n' ≤ n) :
+/-- Zero-padding embedding `ℝ^{n'} →ₗ[ℝ] ℝ^n`, an isometry when `n' ≤ n` (`norm_padEmbed`). -/
+@[expose] def padEmbed (n : ℕ) {n' : ℕ} :
     EuclideanSpace ℝ (Fin n') →ₗ[ℝ] EuclideanSpace ℝ (Fin n) where
   toFun v := WithLp.toLp 2 fun i : Fin n => if h : i.val < n' then v ⟨i.val, h⟩ else 0
   map_add' u v := by
@@ -209,12 +211,12 @@ section RankPadding
 
 @[simp]
 theorem padProj_padEmbed (n : ℕ) {n' : ℕ} (hle : n' ≤ n) (v : EuclideanSpace ℝ (Fin n')) :
-    padProj n hle (padEmbed n hle v) = v := by
+    padProj n hle (padEmbed n v) = v := by
   ext i
   simp [padProj, padEmbed]
 
 theorem norm_padEmbed (n : ℕ) {n' : ℕ} (hle : n' ≤ n) (v : EuclideanSpace ℝ (Fin n')) :
-    ‖padEmbed n hle v‖ = ‖v‖ := by
+    ‖padEmbed n v‖ = ‖v‖ := by
   simp only [EuclideanSpace.norm_eq, padEmbed, LinearMap.coe_mk, AddHom.coe_mk]
   congr 1
   let f : Fin n → ℝ := fun i => ‖if h : i.val < n' then v ⟨i.val, h⟩ else 0‖ ^ 2
@@ -240,7 +242,7 @@ theorem norm_padProj_le (n : ℕ) {n' : ℕ} (hle : n' ≤ n) (v : EuclideanSpac
   exact Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
 
 /-- The orthogonally padded lattice `L' ⊕ c ℤ^{n - n'}` inside `EuclideanSpace ℝ (Fin n)`. -/
-@[expose] def padLattice (n : ℕ) {n' : ℕ} (hle : n' ≤ n) (c : ℝ)
+def padLattice (n : ℕ) {n' : ℕ} (hle : n' ≤ n) (c : ℝ)
     (L' : Submodule ℤ (EuclideanSpace ℝ (Fin n'))) :
     Submodule ℤ (EuclideanSpace ℝ (Fin n)) where
   carrier := {v | padProj n hle v ∈ L' ∧ ∀ i : Fin n, n' ≤ i.val → ∃ k : ℤ, v i = k * c}
@@ -263,7 +265,7 @@ theorem mem_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
 
 private theorem padEmbed_mem_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
     {L' : Submodule ℤ (EuclideanSpace ℝ (Fin n'))} {v : EuclideanSpace ℝ (Fin n')}
-    (hv : v ∈ L') : padEmbed n hle v ∈ padLattice n hle c L' :=
+    (hv : v ∈ L') : padEmbed n v ∈ padLattice n hle c L' :=
   ⟨by simpa using hv, fun i hi => ⟨0, by simp [padEmbed, not_lt.mpr hi]⟩⟩
 
 private theorem single_mem_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
@@ -283,30 +285,36 @@ private theorem single_mem_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
       exact ⟨1, by simp⟩
     · exact ⟨0, by simp [hij]⟩
 
-/-- Padding a discrete lattice with a nonzero step `c ≠ 0` preserves discreteness. -/
-theorem discreteTopology_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ} (hc : c ≠ 0)
+/-- Padding a discrete lattice with any step `c` preserves discreteness. -/
+instance discreteTopology_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
     (L' : Submodule ℤ (EuclideanSpace ℝ (Fin n'))) [DiscreteTopology L'] :
     DiscreteTopology (padLattice n hle c L') := by
   rw [discreteTopology_iff_isOpen_singleton_zero]
   have hopen' : IsOpen ({(0 : L')} : Set L') := isOpen_discrete _
   rw [Metric.isOpen_singleton_iff] at hopen'
   obtain ⟨δ, hδ, hball'⟩ := hopen'
+  obtain ⟨ε, hε, hεδ, hεc⟩ : ∃ ε > 0, ε ≤ δ ∧ (c ≠ 0 → ε ≤ |c|) := by
+    rcases eq_or_ne c 0 with rfl | hc
+    · exact ⟨δ, hδ, le_rfl, fun h => absurd rfl h⟩
+    · exact ⟨min δ |c|, lt_min hδ (abs_pos.mpr hc), min_le_left _ _, fun _ => min_le_right _ _⟩
   rw [Metric.isOpen_singleton_iff]
-  refine ⟨min δ |c|, lt_min hδ (abs_pos.mpr hc), fun ⟨v, hv⟩ hlt => Subtype.ext ?_⟩
+  refine ⟨ε, hε, fun ⟨v, hv⟩ hlt => Subtype.ext ?_⟩
   rw [dist_zero_right] at hlt
   have hproj0 : padProj n hle v = 0 := by
     have hlt' : dist (⟨padProj n hle v, hv.left⟩ : L') 0 < δ := by
       rw [dist_zero_right]
-      exact (norm_padProj_le n hle v).trans_lt (lt_of_lt_of_le hlt (min_le_left _ _))
+      exact (norm_padProj_le n hle v).trans_lt (hlt.trans_le hεδ)
     exact congrArg Subtype.val (hball' _ hlt')
   ext i
   by_cases hi : i.val < n'
   · exact congrFun (congrArg WithLp.ofLp hproj0) ⟨i.val, hi⟩
   · obtain ⟨k, hk⟩ := hv.right i (not_lt.mp hi)
+    rcases eq_or_ne c 0 with rfl | hc
+    · simp [hk]
     have hki : |(k : ℝ)| * |c| < |c| := by
       calc |(k : ℝ)| * |c| = |v i| := by rw [hk, abs_mul]
         _ ≤ ‖v‖ := PiLp.norm_apply_le v i
-        _ < |c| := lt_of_lt_of_le hlt (min_le_right _ _)
+        _ < |c| := hlt.trans_le (hεc hc)
     have hklt : |(k : ℝ)| < 1 := by nlinarith [abs_pos.mpr hc]
     have hk0 : k = 0 := Int.abs_lt_one_iff.mp (by exact_mod_cast hklt)
     simp [hk, hk0]
@@ -314,21 +322,19 @@ theorem discreteTopology_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ} (hc 
 /-- Padding a full-rank discrete lattice with a nonzero step `c ≠ 0` gives a full-rank lattice. -/
 theorem isZLattice_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ} (hc : c ≠ 0)
     (L' : Submodule ℤ (EuclideanSpace ℝ (Fin n'))) [DiscreteTopology L'] [IsZLattice ℝ L'] :
-    letI := discreteTopology_padLattice (hle := hle) hc L'
     IsZLattice ℝ (padLattice n hle c L') := by
-  let : DiscreteTopology (padLattice n hle c L') := discreteTopology_padLattice (hle := hle) hc L'
   refine ⟨Submodule.eq_top_iff'.mpr fun v => ?_⟩
-  have hhead : padEmbed n hle (padProj n hle v) ∈
+  have hhead : padEmbed n (padProj n hle v) ∈
       Submodule.span ℝ (padLattice n hle c L' : Set (EuclideanSpace ℝ (Fin n))) := by
     have hmem' : padProj n hle v ∈ Submodule.span ℝ (L' : Set (EuclideanSpace ℝ (Fin n'))) := by
       rw [IsZLattice.span_top (K := ℝ) (L := L')]
       trivial
-    have hmap := Submodule.mem_map_of_mem (f := padEmbed n hle) hmem'
+    have hmap := Submodule.mem_map_of_mem (f := padEmbed (n' := n') n) hmem'
     rw [Submodule.map_span] at hmap
     refine Submodule.span_mono (fun _ hx => ?_) hmap
     obtain ⟨u, hu, rfl⟩ := hx
     exact padEmbed_mem_padLattice hu
-  have htail : v - padEmbed n hle (padProj n hle v) =
+  have htail : v - padEmbed n (padProj n hle v) =
       ∑ j ∈ Finset.univ.filter (fun j : Fin n => n' ≤ j.val),
         (v j / c) • (WithLp.toLp 2 (Pi.single j c) : EuclideanSpace ℝ (Fin n)) := by
     ext i
@@ -353,7 +359,7 @@ theorem isZLattice_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ} (hc : c �
         simp [hji.symm]
       · intro hnot
         simp [not_lt.mp hi] at hnot
-  have htail_mem : v - padEmbed n hle (padProj n hle v) ∈
+  have htail_mem : v - padEmbed n (padProj n hle v) ∈
       Submodule.span ℝ (padLattice n hle c L' : Set (EuclideanSpace ℝ (Fin n))) := by
     rw [htail]
     exact Submodule.sum_mem _ fun j hj => Submodule.smul_mem _ _ <|
@@ -369,7 +375,7 @@ private theorem exists_linearIndependent_padProj {n n' : ℕ} (hle : n' ≤ n)
   have hw_span : Submodule.span ℝ (Set.range w) = ⊤ :=
     hli.span_eq_top_of_card_eq_finrank' (by simp)
   have honto : LinearMap.range (padProj n hle) = ⊤ :=
-    LinearMap.range_eq_top.mpr fun x => ⟨padEmbed n hle x, padProj_padEmbed n hle x⟩
+    LinearMap.range_eq_top.mpr fun x => ⟨padEmbed n x, padProj_padEmbed n hle x⟩
   have hspan : Submodule.span ℝ (Set.range (fun j => padProj n hle (w j))) = ⊤ := by
     change Submodule.span ℝ (Set.range (padProj n hle ∘ w)) = ⊤
     rw [Set.range_comp, ← Submodule.map_span, hw_span, Submodule.map_top, honto]
@@ -395,10 +401,10 @@ preserves linear independence in `ℝ^n`. -/
 private theorem linearIndependent_padExtend {n n' : ℕ} (hle : n' ≤ n) {c : ℝ} (hc : c ≠ 0)
     {v : Fin n' → EuclideanSpace ℝ (Fin n')} (hv_li : LinearIndependent ℝ v) :
     LinearIndependent ℝ (fun j : Fin n =>
-      if hj : j.val < n' then padEmbed n hle (v ⟨j.val, hj⟩)
+      if hj : j.val < n' then padEmbed n (v ⟨j.val, hj⟩)
       else WithLp.toLp 2 (Pi.single j c)) := by
   let w : Fin n → EuclideanSpace ℝ (Fin n) := fun j =>
-    if hj : j.val < n' then padEmbed n hle (v ⟨j.val, hj⟩) else WithLp.toLp 2 (Pi.single j c)
+    if hj : j.val < n' then padEmbed n (v ⟨j.val, hj⟩) else WithLp.toLp 2 (Pi.single j c)
   rw [Fintype.linearIndependent_iff]
   intro g hg j
   have hproj : ∑ i : Fin n', g (i.castLE hle) • v i = 0 := by
@@ -426,26 +432,16 @@ private theorem linearIndependent_padExtend {n n' : ℕ} (hle : n' ≤ n) {c : �
       split_ifs with hr <;> simp [padEmbed, hj, hrj.symm]) (by simp)] at hcoord
     exact (mul_eq_zero.mp (by simpa [w, hj] using hcoord)).resolve_right hc
 
-/-- Paper 3, Lemma 19.2(b): for `1 ≤ n' ≤ n` and `0 < c ≤ λ₁(L')`, the last successive minimum of
-`L' ⊕ c ℤ^{n - n'}` equals `λ_{n'}(L')`. -/
-theorem successiveMinimum_padLattice {n n' : ℕ} (hn' : 1 ≤ n') (hle : n' ≤ n) {c : ℝ}
+/-- Paper 3, Lemma 19.2(b): for `n' ≤ n` and `0 < c ≤ λ_{n'}(L')` (in particular for
+`0 < c ≤ λ₁(L')`), the last successive minimum of `L' ⊕ c ℤ^{n - n'}` equals `λ_{n'}(L')`. -/
+theorem successiveMinimum_padLattice {n n' : ℕ} (hle : n' ≤ n) {c : ℝ}
     (hc : 0 < c) {L' : Submodule ℤ (EuclideanSpace ℝ (Fin n'))} [DiscreteTopology L']
-    [IsZLattice ℝ L'] (hcle : c ≤ minimum L') :
+    [IsZLattice ℝ L'] (hcle : c ≤ successiveMinimum L' n') :
     successiveMinimum (padLattice n hle c L') n = successiveMinimum L' n' := by
-  let : DiscreteTopology (padLattice n hle c L') :=
-    discreteTopology_padLattice (hle := hle) hc.ne' L'
-  let : IsZLattice ℝ (padLattice n hle c L') := isZLattice_padLattice (hle := hle) hc.ne' L'
+  have := isZLattice_padLattice (hle := hle) hc.ne' L'
   refine le_antisymm ?_ ?_
   · obtain ⟨v, hv_li, hv_mem, hv_norm⟩ :=
       exists_linearIndependent_norm_le_successiveMinimum L' (by rw [finrank_euclideanSpace_fin])
-    have hL'_ne : L' ≠ ⊥ := fun hbot => by
-      have hsp : Submodule.span ℝ (L' : Set (EuclideanSpace ℝ (Fin n'))) = ⊤ :=
-        IsZLattice.span_top (K := ℝ)
-      have h0 : finrank ℝ (EuclideanSpace ℝ (Fin n')) = 0 := by
-        rw [← finrank_top, ← hsp, hbot]
-        simp
-      rw [finrank_euclideanSpace_fin] at h0
-      omega
     refine successiveMinimum_le_of_linearIndependent (linearIndependent_padExtend hle hc.ne' hv_li)
       (fun j => by
         split_ifs with hj
@@ -456,8 +452,7 @@ theorem successiveMinimum_padLattice {n n' : ℕ} (hn' : 1 ≤ n') (hle : n' ≤
     · have hsing : ‖(WithLp.toLp 2 (Pi.single j c) : EuclideanSpace ℝ (Fin n))‖ = c := by
         rw [EuclideanSpace.norm_eq]
         simp [Pi.single_apply, Real.sqrt_sq hc.le]
-      exact hsing.trans_le (hcle.trans (minimum_le_successiveMinimum L' hL'_ne hn'
-        (by rw [finrank_euclideanSpace_fin])))
+      exact hsing.trans_le hcle
   · obtain ⟨w, hw_li, hw_mem, hw_norm⟩ :=
       exists_linearIndependent_norm_le_successiveMinimum (padLattice n hle c L')
         (by rw [finrank_euclideanSpace_fin])
@@ -465,18 +460,16 @@ theorem successiveMinimum_padLattice {n n' : ℕ} (hn' : 1 ≤ n') (hle : n' ≤
     exact successiveMinimum_le_of_linearIndependent hσ_li (fun i => (hw_mem (σ i)).left)
       (successiveMinimum_nonneg _ n) fun i => (norm_padProj_le n hle _).trans (hw_norm (σ i))
 
-/-- Paper 3, Lemma 19.2(b): any `SIVP_γ` solution on the padded lattice `L' ⊕ c ℤ^{n - n'}`
-projects to a subfamily solving `SIVP_γ` on `L'`. -/
-theorem exists_sivp_of_padLattice {n n' : ℕ} (hn' : 1 ≤ n') (hle : n' ≤ n) {c γ : ℝ} (hc : 0 < c)
+/-- Paper 3, Lemma 19.2(b): for `0 < c ≤ λ_{n'}(L')`, any `SIVP_γ` solution on the padded lattice
+`L' ⊕ c ℤ^{n - n'}` projects to a subfamily solving `SIVP_γ` on `L'`. -/
+theorem exists_sivp_of_padLattice {n n' : ℕ} (hle : n' ≤ n) {c γ : ℝ} (hc : 0 < c)
     {L' : Submodule ℤ (EuclideanSpace ℝ (Fin n'))} [DiscreteTopology L'] [IsZLattice ℝ L']
-    (hcle : c ≤ minimum L')
+    (hcle : c ≤ successiveMinimum L' n')
     {w : Fin (finrank ℤ (padLattice n hle c L')) → EuclideanSpace ℝ (Fin n)}
     (hw : SIVP.IsSolution γ (padLattice n hle c L') w) :
     ∃ σ : Fin (finrank ℤ L') → Fin (finrank ℤ (padLattice n hle c L')),
       SIVP.IsSolution γ L' (fun i => padProj n hle (w (σ i))) := by
-  let : DiscreteTopology (padLattice n hle c L') :=
-    discreteTopology_padLattice (hle := hle) hc.ne' L'
-  let : IsZLattice ℝ (padLattice n hle c L') := isZLattice_padLattice (hle := hle) hc.ne' L'
+  have := isZLattice_padLattice (hle := hle) hc.ne' L'
   have hrk : finrank ℤ (padLattice n hle c L') = n := by
     rw [ZLattice.rank ℝ (padLattice n hle c L'), finrank_euclideanSpace_fin]
   have hrk' : finrank ℤ L' = n' := by
@@ -489,40 +482,45 @@ theorem exists_sivp_of_padLattice {n n' : ℕ} (hn' : 1 ≤ n') (hle : n' ≤ n)
     _ ≤ γ * successiveMinimum (padLattice n hle c L') (finrank ℤ (padLattice n hle c L')) :=
         hw.norm_le _
     _ = γ * successiveMinimum L' (finrank ℤ L') := by
-        rw [hrk, hrk', successiveMinimum_padLattice hn' hle hc hcle]
+        rw [hrk, hrk', successiveMinimum_padLattice hle hc hcle]
 
-/-- Remark after Definition 20.2 of [AnthropicLattices2026P03]: in rank `1`, every `ℤ`-basis of
-a full-rank discrete lattice solves `SIVP_γ` for every `γ ≥ 1`. -/
+/-- Remark after Definition 20.2 of [AnthropicLattices2026P03]: if `L` has a one-element `ℤ`-basis
+`b`, then `b` solves `SIVP_γ` on `L` for every `γ ≥ 1` (no discreteness or full-rank assumption
+is needed; `L` is automatically discrete). -/
 theorem sivp_of_rank_one {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    [FiniteDimensional ℝ E] (hdim : finrank ℝ E = 1) {L : Submodule ℤ E}
-    [DiscreteTopology L] [IsZLattice ℝ L] (b : Module.Basis (Fin 1) ℤ L) {γ : ℝ} (hγ : 1 ≤ γ) :
+    [FiniteDimensional ℝ E] {L : Submodule ℤ E} (b : Module.Basis (Fin 1) ℤ L) {γ : ℝ}
+    (hγ : 1 ≤ γ) :
     SIVP.IsSolution γ L (fun i : Fin (finrank ℤ L) =>
-      ((b (i.cast (by rw [ZLattice.rank ℝ L, hdim])) : L) : E)) := by
+      ((b (i.cast (by rw [Module.finrank_eq_card_basis b, Fintype.card_fin])) : L) : E)) := by
+  have hrk : finrank ℤ L = 1 := by rw [Module.finrank_eq_card_basis b, Fintype.card_fin]
   have : ProperSpace E := FiniteDimensional.proper ℝ E
-  have hrk : finrank ℤ L = 1 := by rw [ZLattice.rank ℝ L, hdim]
-  have hb_ne : ((b 0 : L) : E) ≠ 0 := fun h0 =>
-    b.ne_zero 0 (Subtype.ext h0)
-  have hL_ne : L ≠ ⊥ := (Submodule.ne_bot_iff L).mpr ⟨_, (b 0).property, hb_ne⟩
-  have hnorm_le_min : ‖((b 0 : L) : E)‖ ≤ minimum L := by
-    rw [le_minimum_iff hL_ne]
-    intro v hv hv0
-    let c : ℤ := b.repr ⟨v, hv⟩ 0
-    have hv_eq : v = c • ((b 0 : L) : E) := by
+  have he : ((b 0 : L) : E) ≠ 0 := fun h0 => b.ne_zero 0 (Subtype.ext h0)
+  have hmul : ∀ v ∈ L, ∃ c : ℤ, v = c • ((b 0 : L) : E) := fun v hv =>
+    ⟨b.repr ⟨v, hv⟩ 0, by
       have hrep := b.sum_repr ⟨v, hv⟩
       rw [Fin.sum_univ_one] at hrep
-      exact (congrArg Subtype.val hrep).symm
-    have hc_ne : c ≠ 0 := fun hc0 => hv0 (by simp [hv_eq, hc0])
-    have hc1 : (1 : ℝ) ≤ |(c : ℝ)| := by exact_mod_cast Int.one_le_abs hc_ne
-    rw [hv_eq, ← Int.cast_smul_eq_zsmul ℝ, norm_smul, Real.norm_eq_abs]
-    exact le_mul_of_one_le_left (norm_nonneg _) hc1
-  refine ⟨?_, fun i => (b _).property, fun i => ?_⟩
-  · have hliℝ := (b.ofZLatticeBasis ℝ L).linearIndependent
-    convert hliℝ.comp (Fin.cast hrk) (Fin.cast_injective hrk) using 1
-    ext i
-    simp [Basis.ofZLatticeBasis_apply]
-  · have hidx : i.cast hrk = 0 := Subsingleton.elim _ _
-    rw [hidx, hrk, successiveMinimum_one L hL_ne]
-    exact hnorm_le_min.trans (le_mul_of_one_le_left (minimum_nonneg L) hγ)
+      exact (congrArg Subtype.val hrep).symm⟩
+  have hge : ∀ v ∈ L, v ≠ 0 → ‖((b 0 : L) : E)‖ ≤ ‖v‖ := fun v hv hv0 => by
+    obtain ⟨c, rfl⟩ := hmul v hv
+    have hc : c ≠ 0 := fun h => hv0 (by simp [h])
+    rw [← Int.cast_smul_eq_zsmul ℝ, norm_smul, Real.norm_eq_abs]
+    exact le_mul_of_one_le_left (norm_nonneg _) (by exact_mod_cast Int.one_le_abs hc)
+  have : DiscreteTopology L := by
+    rw [discreteTopology_iff_isOpen_singleton_zero, Metric.isOpen_singleton_iff]
+    refine ⟨‖((b 0 : L) : E)‖, norm_pos_iff.mpr he, fun ⟨v, hv⟩ hlt => Subtype.ext ?_⟩
+    rw [dist_zero_right] at hlt
+    by_contra hv0
+    exact (hge v hv hv0).not_gt hlt
+  have hL_ne : L ≠ ⊥ := (Submodule.ne_bot_iff L).mpr ⟨_, (b 0).property, he⟩
+  have hmin : ‖((b 0 : L) : E)‖ ≤ successiveMinimum L 1 := by
+    rw [successiveMinimum_one L hL_ne, le_minimum_iff hL_ne]
+    exact hge
+  refine ⟨((linearIndependent_unique_iff (R := ℝ) (v := fun j : Fin 1 => ((b j : L) : E))).mpr
+    he).comp _ (Fin.cast_injective _), fun i => (b _).property, fun i => ?_⟩
+  have hidx : i.cast (by rw [Module.finrank_eq_card_basis b, Fintype.card_fin]) = (0 : Fin 1) :=
+    Subsingleton.elim _ _
+  rw [hidx, hrk]
+  exact hmin.trans (le_mul_of_one_le_left (successiveMinimum_nonneg L 1) hγ)
 
 end RankPadding
 
@@ -533,11 +531,11 @@ section ThreeRunsTransfer
 /-- Paper 3, Lemma 19.3 core transfer: if every guaranteed-valid randomized `SIVP_γ` oracle on
 `L` makes `f` recover `s` with probability at least `r`, then plugging `pickBestSIVP` over `j`
 independent calls to a `p`-accurate `SIVP_γ` solver `𝒪` recovers `some s` with probability at
-least `r - (1 - p) ^ j`. -/
+least `r - (1 - p) ^ j`. The hypothesis `hsol` (some `SIVP_γ` solution exists on every `L a`)
+holds for full-rank discrete lattices whenever `1 ≤ γ`. -/
 theorem prob_pickBestSIVP_invert_ge {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    [FiniteDimensional ℝ E] {X I S : Type*} {L : I → Submodule ℤ E}
-    [∀ a, DiscreteTopology (L a)] [∀ a, IsZLattice ℝ (L a)]
-    {γ p r : ℝ} (hγ : 1 ≤ γ)
+    {X I S : Type*} {L : I → Submodule ℤ E} {γ p r : ℝ}
+    (hsol : ∀ a, ∃ v, SIVP.IsSolution γ (L a) v)
     {𝒪 : (a : I) → PMF (Option (Fin (finrank ℤ (L a)) → E))}
     (h𝒪 : ∀ a, p ≤ ((𝒪 a).toOuterMeasure {o | ∃ v, o = some v ∧ SIVP.IsSolution γ (L a) v}).toReal)
     (ν : PMF X) (idx : X → I) (f : (x : X) → (Fin (finrank ℤ (L (idx x))) → E) → S) (s : S)
@@ -550,11 +548,7 @@ theorem prob_pickBestSIVP_invert_ge {E : Type*} [NormedAddCommGroup E] [NormedSp
           (((Cslib.Probability.PMF.iid (𝒪 (idx x)) j).map (pickBestSIVP (L (idx x)))).map
             (Option.map (f x)))).toOuterMeasure {some s}).toReal := by
   classical
-  have hex : ∀ a : I, ∃ z₀ : Fin (finrank ℤ (L a)) → E, SIVP.IsSolution γ (L a) z₀ := fun a => by
-    obtain ⟨v, hli, hmem, hnorm⟩ := exists_linearIndependent_norm_le_successiveMinimum (L a)
-      (by rw [ZLattice.rank ℝ (L a)] : finrank ℤ (L a) ≤ finrank ℝ E)
-    exact ⟨v, SIVP.IsSolution.mono ⟨hli, hmem, fun i => by simpa using hnorm i⟩ hγ⟩
-  choose z₀ hz₀ using hex
+  choose z₀ hz₀ using hsol
   let Good (a : I) : Set (Option (Fin (finrank ℤ (L a)) → E)) :=
     {o | ∃ v, o = some v ∧ SIVP.IsSolution γ (L a) v}
   let fix (a : I) (o : Option (Fin (finrank ℤ (L a)) → E)) : Fin (finrank ℤ (L a)) → E :=
@@ -628,7 +622,7 @@ section SecretPadding
     Matrix (Fin N) (Fin (k + d)) R :=
   fun i => Fin.append (A₁ i) (A₂ i)
 
-theorem appendCols_mulVec_append {N k d : ℕ} {R : Type*} [CommSemiring R]
+theorem appendCols_mulVec_append {N k d : ℕ} {R : Type*} [NonUnitalNonAssocSemiring R]
     (A₁ : Matrix (Fin N) (Fin k) R) (A₂ : Matrix (Fin N) (Fin d) R)
     (s : Fin k → R) (s' : Fin d → R) :
     appendCols A₁ A₂ *ᵥ Fin.append s s' = A₁ *ᵥ s + A₂ *ᵥ s' := by
@@ -637,7 +631,7 @@ theorem appendCols_mulVec_append {N k d : ℕ} {R : Type*} [CommSemiring R]
 
 /-- Splitting a `Fin N × Fin (k + d)` matrix into its first `k` and last `d` columns is a
 bijection, so independent uniform blocks form a uniform `N × (k + d)` matrix. -/
-theorem uniformOfFintype_appendCols {N k d : ℕ} {R : Type*} [Fintype R] [Zero R] :
+theorem uniformOfFintype_appendCols {N k d : ℕ} {R : Type*} [Fintype R] [Inhabited R] :
     (PMF.uniformOfFintype (Matrix (Fin N) (Fin k) R)).bind (fun A₁ =>
       (PMF.uniformOfFintype (Matrix (Fin N) (Fin d) R)).map (fun A₂ => appendCols A₁ A₂)) =
       PMF.uniformOfFintype (Matrix (Fin N) (Fin (k + d)) R) := by
@@ -665,10 +659,13 @@ and project the recovered secret back to `Fin k → ZMod q`. -/
   padLaw.bind fun r =>
     (solver (appendCols A r.fst) (b + r.fst *ᵥ r.snd)).map (Option.map (· ∘ Fin.castAdd d))
 
-/-- Paper 3, Theorem 20.1(c): if `solver` recovers every extended secret `Fin.append s s'` on
-`(A, A *ᵥ Fin.append s s' + e)` with probability at least `r` and `padLaw` is within statistical
-distance `δ` of uniform, then `padSecretSolver padLaw solver` recovers `some s` in dimension `k`
-with probability at least `r - δ`. -/
+/-- Semantic secret-padding step behind Paper 3, Theorem 20.1(c), over exact modular additive LWE
+samples `(A, A *ᵥ s + e)` in `ZMod q` (the model of `KernelInversion.lean`) rather than the
+source's `p`-bit discretized torus samples: if `solver` recovers every extended secret
+`Fin.append s s'` on `(A, A *ᵥ Fin.append s s' + e)` with probability at least `r` and `padLaw` is
+within statistical distance `δ` of uniform, then `padSecretSolver padLaw solver` recovers `some s`
+in dimension `k` with probability at least `r - δ`. The torus model, the concrete `1 / 32` sampler
+bound, and the runtime analysis are part of the full Paper 3 assembly tracked in #16720. -/
 theorem prob_padSecretSolver_ge {N k d q : ℕ} [NeZero q]
     (err : PMF (Fin N → ZMod q))
     {padLaw : PMF (Matrix (Fin N) (Fin d) (ZMod q) × (Fin d → ZMod q))} {δ r : ℝ}
@@ -742,16 +739,13 @@ end SecretPadding
 
 section Parameters
 
-/-- Parameter regime of Paper 3, Theorem C and Lemma 19.3 (with constant `C = 2 ^ 8`). -/
+/-- Parameter regime of Paper 3, Theorem C and Lemma 19.3 (with constant `C = 2 ^ 8`). The source
+conditions `1 ≤ k` and `2 ≤ q` follow from `rank` and `root_ge`. -/
 structure InvertParams (N k q p : ℕ) (α γ ε : ℝ) : Prop where
   /-- Lattice rank at least `256`. -/
   rank : 256 ≤ N
-  /-- Secret dimension at least `1`. -/
-  dim_pos : 1 ≤ k
   /-- Secret dimension at most `3 / 4` of the lattice rank. -/
   dim_le : (k : ℝ) ≤ (3 / 4 : ℝ) * N
-  /-- Modulus at least `2`. -/
-  modulus : 2 ≤ q
   /-- Lower bound `2 ^ 8 √N ≤ q ^ (k / N)` for generic-matrix counting. -/
   root_ge : 2 ^ 8 * √N ≤ (q : ℝ) ^ ((k : ℝ) / N)
   /-- Upper bound `logb 2 q ≤ 2 ^ N`. -/
@@ -769,10 +763,10 @@ structure InvertParams (N k q p : ℕ) (α γ ε : ℝ) : Prop where
   /-- Truncation precision `logb 2 (2 ^ 8 N / α) ≤ p`. -/
   digits_le : Real.logb 2 (2 ^ 8 * N / α) ≤ p
 
-/-- Parameter regime of Paper 3, Corollary 19.4, setting `N = ⌈2 k ℓ_q / ℓ_α⌉`. -/
-structure RankParams (N k q p : ℕ) (α lq lα : ℝ) : Prop where
-  /-- Secret dimension at least `1`. -/
-  dim_pos : 1 ≤ k
+/-- Parameter regime of Paper 3, Corollary 19.4, setting `N = ⌈2 k ℓ_q / ℓ_α⌉`. The source
+condition `1 ≤ k` follows from `rank_eq` and `rank`; the truncation precision `p` is supplied
+separately to `RankParams.toInvertParams`. -/
+structure RankParams (N k q : ℕ) (α lq lα : ℝ) : Prop where
   /-- Modulus at least `2`. -/
   modulus : 2 ≤ q
   /-- Positive LWE noise rate. -/
@@ -793,28 +787,26 @@ structure RankParams (N k q p : ℕ) (α lq lα : ℝ) : Prop where
   lq_le : lq ≤ 2 ^ N
   /-- `ℓ_α ^ 2 ≤ 2 k ℓ_q`. -/
   sq_le : lα ^ 2 ≤ 2 * k * lq
-  /-- Truncation precision `logb 2 (2 ^ 8 N / α) ≤ p`. -/
-  digits_le : Real.logb 2 (2 ^ 8 * N / α) ≤ p
 
 namespace RankParams
 
-variable {N k q p : ℕ} {α lq lα : ℝ}
+variable {N k q : ℕ} {α lq lα : ℝ}
 
-private theorem rank_pos (H : RankParams N k q p α lq lα) : (0 : ℝ) < N := by
+private theorem rank_pos (H : RankParams N k q α lq lα) : (0 : ℝ) < N := by
   have := H.rank
   cast_linarith
 
-private theorem one_le_log (H : RankParams N k q p α lq lα) : 1 ≤ Real.log N :=
+private theorem one_le_log (H : RankParams N k q α lq lα) : 1 ≤ Real.log N :=
   (Real.le_log_iff_exp_le H.rank_pos).mpr <| by
     have hN : (256 : ℝ) ≤ N := Nat.cast_le.mpr H.rank
     linarith [Real.exp_one_lt_d9]
 
-private theorem eighteen_le (H : RankParams N k q p α lq lα) : 18 ≤ lα := by
+private theorem eighteen_le (H : RankParams N k q α lq lα) : 18 ≤ lα := by
   have hN1 : (1 : ℝ) ≤ N := le_trans (by norm_num) (Nat.cast_le.mpr H.rank)
   have h1 : (1 : ℝ) ≤ N * Real.log N := one_le_mul_of_one_le_of_one_le hN1 H.one_le_log
   linarith [Real.logb_nonneg one_lt_two h1, H.le_lα]
 
-private theorem star_mem (H : RankParams N k q p α lq lα) :
+private theorem star_mem (H : RankParams N k q α lq lα) :
     ((N : ℝ) - 1) * lα ≤ 2 * k * lq ∧ 2 * k * lq ≤ N * lα := by
   have hlα : 0 < lα := by linarith [H.eighteen_le]
   have hnn : 0 ≤ 2 * k * lq / lα := div_nonneg ((sq_nonneg _).trans H.sq_le) hlα.le
@@ -822,7 +814,7 @@ private theorem star_mem (H : RankParams N k q p α lq lα) :
   exact ⟨H.rank_eq ▸ (Nat.ceil_lt_add_one hnn).le, H.rank_eq ▸ Nat.le_ceil _⟩
 
 /-- Lower bound `2 ^ 8 √N ≤ q ^ (k / N)` under `RankParams`. -/
-theorem root_ge (H : RankParams N k q p α lq lα) : 2 ^ 8 * √N ≤ (q : ℝ) ^ ((k : ℝ) / N) := by
+theorem root_ge (H : RankParams N k q α lq lα) : 2 ^ 8 * √N ≤ (q : ℝ) ^ ((k : ℝ) / N) := by
   have hN_pos := H.rank_pos
   have hq : (2 : ℝ) ≤ q := by exact_mod_cast H.modulus
   have hlog := H.one_le_log
@@ -861,9 +853,11 @@ theorem root_ge (H : RankParams N k q p α lq lα) : 2 ^ 8 * √N ≤ (q : ℝ) 
     exact Real.rpow_le_rpow_of_exponent_le one_le_two hexp
   exact h2.trans h3
 
-/-- Paper 3, Corollary 19.4: `RankParams` implies `InvertParams` with
+/-- Paper 3, Corollary 19.4: `RankParams` together with a truncation precision
+`logb 2 (2 ^ 8 N / α) ≤ p` implies `InvertParams` with
 `γ = α ^ (-1 / 2) / (2 ^ 9 √(N log N))` and `ε = 1 / 4`. -/
-theorem toInvertParams (H : RankParams N k q p α lq lα) :
+theorem toInvertParams (H : RankParams N k q α lq lα) {p : ℕ}
+    (hp : Real.logb 2 (2 ^ 8 * N / α) ≤ p) :
     InvertParams N k q p α (α ^ (-(1 / 2 : ℝ)) / (2 ^ 9 * √(N * Real.log N))) (1 / 4) := by
   have hN : (256 : ℝ) ≤ N := by exact_mod_cast H.rank
   have hN_pos := H.rank_pos
@@ -919,8 +913,8 @@ theorem toInvertParams (H : RankParams N k q p α lq lα) :
       _ ≤ 1 / α := by
           rw [hsq2]
           nlinarith [div_nonneg zero_le_one hα.le]
-  exact ⟨H.rank, H.dim_pos, by linarith, H.modulus, H.root_ge, H.lq_eq ▸ H.lq_le, hα, hgamma,
-    by norm_num, by norm_num, hnoise, H.digits_le⟩
+  exact ⟨H.rank, by linarith, H.root_ge, H.lq_eq ▸ H.lq_le, hα, hgamma, by norm_num, by norm_num,
+    hnoise, hp⟩
 
 end RankParams
 
@@ -936,22 +930,6 @@ private example :
       SIVP.IsSolution 2 L w := by
   intro L
   let e₀ : EuclideanSpace ℝ (Fin 1) := WithLp.toLp 2 ![1]
-  have hdisc : DiscreteTopology L := by
-    rw [discreteTopology_iff_isOpen_singleton_zero, Metric.isOpen_singleton_iff]
-    refine ⟨1, zero_lt_one, fun ⟨v, hv⟩ hlt => Subtype.ext ?_⟩
-    rw [dist_zero_right] at hlt
-    obtain ⟨k, rfl⟩ := Submodule.mem_span_singleton.mp hv
-    have hk : |(k : ℝ)| < 1 := by
-      simpa [← Int.cast_smul_eq_zsmul ℝ, norm_smul, e₀, EuclideanSpace.norm_eq] using hlt
-    have hk0 : k = 0 := Int.abs_lt_one_iff.mp (by exact_mod_cast hk)
-    simp [hk0]
-  have hzlat : IsZLattice ℝ L := ⟨Submodule.eq_top_iff'.mpr fun v => by
-    have hv : v = (v 0) • e₀ := by
-      ext i
-      fin_cases i
-      simp [e₀]
-    rw [hv]
-    exact Submodule.smul_mem _ _ (Submodule.subset_span (Submodule.subset_span rfl))⟩
   have hb_li : LinearIndependent ℤ (fun _ : Fin 1 => (⟨e₀, Submodule.subset_span rfl⟩ : L)) := by
     rw [Fintype.linearIndependent_iff]
     intro g hg i
@@ -962,8 +940,8 @@ private example :
     rintro ⟨v, hv⟩ _
     obtain ⟨k, rfl⟩ := Submodule.mem_span_singleton.mp hv
     exact Submodule.smul_mem _ k (Submodule.subset_span (Set.mem_range.mpr ⟨0, rfl⟩)))
-  have h1 := sivp_of_rank_one (by simp) b (le_refl (1 : ℝ))
-  have hrk : finrank ℤ L = 1 := by rw [ZLattice.rank ℝ L, finrank_euclideanSpace_fin]
+  have h1 := sivp_of_rank_one b (le_refl (1 : ℝ))
+  have hrk : finrank ℤ L = 1 := by rw [Module.finrank_eq_card_basis b, Fintype.card_fin]
   have hmin1 : 1 ≤ successiveMinimum L (finrank ℤ L) := by
     have hnorm := h1.norm_le (⟨0, by omega⟩ : Fin (finrank ℤ L))
     simpa [b, e₀, EuclideanSpace.norm_eq] using hnorm
@@ -996,7 +974,7 @@ private example :
   exact pickBestSIVP_spec (i := 2) rfl hsol
 
 private example :
-    RankParams 1024 256 (2 ^ 64) 50 ((2 : ℝ) ^ (-32 : ℤ)) 64 32 ∧
+    RankParams 1024 256 (2 ^ 64) ((2 : ℝ) ^ (-32 : ℤ)) 64 32 ∧
       InvertParams 1024 256 (2 ^ 64) 50 ((2 : ℝ) ^ (-32 : ℤ))
         (((2 : ℝ) ^ (-32 : ℤ)) ^ (-(1 / 2 : ℝ)) / (2 ^ 9 * √((1024 : ℕ) * Real.log 1024)))
         (1 / 4) := by
@@ -1032,9 +1010,9 @@ private example :
     norm_num
   have h64 : (64 : ℝ) ≤ (2 : ℝ) ^ 1024 :=
     (by norm_num : (64 : ℝ) ≤ 2 ^ 6).trans (pow_le_pow_right₀ one_le_two (by decide))
-  have hr : RankParams 1024 256 (2 ^ 64) 50 ((2 : ℝ) ^ (-32 : ℤ)) 64 32 :=
-    ⟨by decide, by decide, by positivity, hlq, hlα, by norm_num, by decide, hlog,
-      by norm_num, h64, by norm_num, hdig⟩
-  exact ⟨hr, hr.toInvertParams⟩
+  have hr : RankParams 1024 256 (2 ^ 64) ((2 : ℝ) ^ (-32 : ℤ)) 64 32 :=
+    ⟨by decide, by positivity, hlq, hlα, by norm_num, by decide, hlog, by norm_num, h64,
+      by norm_num⟩
+  exact ⟨hr, hr.toInvertParams hdig⟩
 
 end Cslib.Crypto.LWE
