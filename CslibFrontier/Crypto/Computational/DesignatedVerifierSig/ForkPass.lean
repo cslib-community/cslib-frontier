@@ -28,8 +28,7 @@ over `ForkingReduction.program`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DVSWordTranscript`, `DVSForkBanks`, `DVSForkPassInput`:
   `enc_structure`-encoded transcript, bank, and pass-input structures (reusing
   `SchnorrForkEntry` and `SchnorrForkState` from `SchnorrSignature.ForkPass`).
-* `Cslib.Crypto.PrimeOrderGroupFamily.dvsForkStep`, `dvsForkRun`, `dvsForkFinish`, `dvsForkPass`:
-  the step handler, guarded saved-coin replay run, final check, and combined native pass.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dvsForkPass`: the combined native forking replay pass.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DVSForkTranscript`, `dvsSigner`, `dvsCheck`,
   `dvsDecodedForger`: typed `ForkingReduction` components matching `dvsForkPass`.
 
@@ -50,7 +49,7 @@ over `ForkingReduction.program`.
   Lemma*][BellareNeven2006], Lemma 1.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
@@ -110,7 +109,7 @@ enc_structure encDVSForkPassInput : DVSForkPassInput where
 /-- One raw step of the native DVS pass. Signing consumes `transcripts[used]` and programs
 `encDVSHashQuery ⟨pkSWord, pkVWord, r1Word, r2Word, word⟩`; hash queries delegate to
 `schnorrForkStep` on `SchnorrForkState`. -/
-def dvsForkStep (banks : DVSForkBanks) (request : Bool × List Bool)
+private def dvsForkStep (banks : DVSForkBanks) (request : Bool × List Bool)
     (state : SchnorrForkState) : List Bool × SchnorrForkState :=
   if request.1 then
     schnorrForkStep ⟨[], banks.answers⟩ (true, request.2) state
@@ -121,7 +120,7 @@ def dvsForkStep (banks : DVSForkBanks) (request : Bool × List Bool)
       ⟨⟨pt, tr.challengeWord, 0⟩ :: state.table, request.2 :: state.log, state.count,
         state.used + 1⟩)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_encDVSHashQuery {α : Type} {enc : α ↪ List Bool}
     {f : α → DVSHashQuery} (hf : ComputableInPolyTime f enc encDVSHashQuery) :
     ComputableInPolyTime (fun a => encDVSHashQuery (f a)) enc encBits :=
@@ -136,7 +135,7 @@ private theorem computableInPolyTime_dvsForkStep :
   realize_ppt [dvsForkStep]
 
 /-- Run a guarded saved-coin replay of a native forger against `dvsForkStep`. -/
-noncomputable def dvsForkRun {k : ℕ} {Control : Type}
+private noncomputable def dvsForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (input : DVSForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
@@ -253,7 +252,7 @@ variable (F : PrimeOrderGroupFamily)
 `dvsCommitWords`, looks up `encDVSHashQuery ⟨pkS, pkV, R₁, R₂, msg⟩` in `state.table` or reads
 `answers[state.count]?`, verifies `dvsVerifyBits`, checks freshness `!state.log.contains msg`,
 and returns `(tagOrZero, challenge, sigWord)`. -/
-def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (List Bool))
+private def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (List Bool))
     (out : (List Bool × List Bool) × SchnorrForkState) : ℕ × List Bool × List Bool :=
   let ((msg, sigWord), state) := out
   let pk := dvsPKDecoder.decode pkWord
@@ -312,11 +311,11 @@ structure DVSForkTranscript (m : ℕ) where
   sigWord : List Bool
 
 /-- Project a typed `DVSForkTranscript` to the native `DVSWordTranscript`. -/
-def DVSForkTranscript.toWord {m : ℕ} (tr : DVSForkTranscript m) : DVSWordTranscript :=
+@[expose] def DVSForkTranscript.toWord {m : ℕ} (tr : DVSForkTranscript m) : DVSWordTranscript :=
   ⟨tr.r1Word, tr.r2Word, List.ofFn tr.challenge, tr.sigWord⟩
 
 /-- `ForkingReduction.Signer` for DVS simulated transcripts. -/
-def dvsSigner (m : ℕ) :
+@[expose] def dvsSigner (m : ℕ) :
     ForkingReduction.Signer (List Bool) (List Bool) (List Bool) (BitString m) (List Bool)
       (DVSForkTranscript m) where
   fallback := ⟨[], [], [], [], fun _ => false, []⟩
@@ -326,7 +325,7 @@ def dvsSigner (m : ℕ) :
         tr.challenge, msg))
 
 /-- `ForkingReduction.Check` for a DVS public key `pkWord` and recovered commitment pair. -/
-def dvsCheck (d : F.Desc) (m : ℕ) (pkWord : List Bool) :
+@[expose] def dvsCheck (d : F.Desc) (m : ℕ) (pkWord : List Bool) :
     ForkingReduction.Check (List Bool) (List Bool × List Bool) (BitString m) (List Bool)
       (List Bool) (List Bool) where
   point msg r :=
@@ -352,7 +351,7 @@ theorem dvsRejectsProgrammed (d : F.Desc) (m : ℕ) (pkWord : List Bool) :
 
 /-- Adapt a native DVS word forger to `ForkingReduction` by decoding its forged signature's
 commitment pair `(R₁, R₂)` via `F.dvsCommitWords`. -/
-def dvsDecodedForger (d : F.Desc) {Digest : Type}
+@[expose] def dvsDecodedForger (d : F.Desc) {Digest : Type}
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest)
     (pkWord : List Bool) (coins : A.Coins) :
     OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) Digest)

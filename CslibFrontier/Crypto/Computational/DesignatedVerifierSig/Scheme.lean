@@ -64,7 +64,7 @@ defined algebraically in `CslibFrontier.Crypto.Protocols.DesignatedVerifierSig`.
   of Witness Hiding Protocols*][CramerDamgardSchoenmakers1994].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
@@ -179,7 +179,7 @@ end PolyDecoders
 /-! ### 2. Bridges to algebraic `DesignatedVerifierSig` -/
 
 /-- Interpret a `DVSSigWord` as an algebraic `DVSSig q` modulo `q`. -/
-def dvsSigOfWords (q : ℕ) (w : DVSSigWord) : DVSSig q :=
+@[expose] def dvsSigOfWords (q : ℕ) (w : DVSSigWord) : DVSSig q :=
   ⟨ofBits w.c1Word, ofBits w.s1Word, ofBits w.c2Word, ofBits w.s2Word⟩
 
 variable (F : PrimeOrderGroupFamily)
@@ -227,7 +227,7 @@ noncomputable def dvsNativeKeyGen (n : ℕ) (d : F.Desc) : ProbComp (List Bool �
 
 /-- Ideal uniform DVS key generation for description `d`: samples uniform `(skS, skV) : (ZMod q)²`
 and outputs the encoded `(pkWord, skWord)` pair. -/
-noncomputable def dvsIdealKeyGen (d : F.Desc) : PMF (List Bool × List Bool) :=
+@[expose] noncomputable def dvsIdealKeyGen (d : F.Desc) : PMF (List Bool × List Bool) :=
   (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun skV =>
       let pkS := F.encode d (skS • F.generator d)
@@ -277,7 +277,7 @@ theorem isPPTOn_dvsNativeKeyGen :
   ppt [dvsNativeKeyGen]
 
 /-- Deterministic word arithmetic for real DVS signing given `(d, sk, rand, roOut)`. -/
-def dvsSignWords (d : F.Desc) (sk : DVSSecretKey) (rand : Rand (F.order d))
+@[expose] def dvsSignWords (d : F.Desc) (sk : DVSSecretKey) (rand : Rand (F.order d))
     (roOut : List Bool) : List Bool :=
   let cSim' := F.encScalar d rand.cSim
   let sSim' := F.encScalar d rand.sSim
@@ -287,7 +287,7 @@ def dvsSignWords (d : F.Desc) (sk : DVSSecretKey) (rand : Rand (F.order d))
   encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
 
 /-- Word arithmetic for designated-verifier simulation given `(d, skV, rand, roOut)`. -/
-def dvsSimSignWords (d : F.Desc) (skVWord : List Bool) (rand : Rand (F.order d))
+@[expose] def dvsSimSignWords (d : F.Desc) (skVWord : List Bool) (rand : Rand (F.order d))
     (roOut : List Bool) : List Bool :=
   let cSim' := F.encScalar d rand.cSim
   let sSim' := F.encScalar d rand.sSim
@@ -343,7 +343,7 @@ private def dvsROMSignQuery (d : F.Desc) (pkS pkV msg : List Bool) (r cSim sSim 
   let r2 := F.schnorrRecoverCommitBits (d, pkV, cSim', sSim')
   encDVSHashQuery ⟨pkS, pkV, r1, r2, msg⟩
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_dvsROMSignQuery {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {pkS pkV msg : α → List Bool} {r cSim sSim : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -367,7 +367,7 @@ private def dvsROMSimSignQuery (d : F.Desc) (pkS pkV msg : List Bool) (r cSim sS
   let r2 := F.schnorrCommitBits (d, r')
   encDVSHashQuery ⟨pkS, pkV, r1, r2, msg⟩
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_dvsROMSimSignQuery {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {pkS pkV msg : α → List Bool} {r cSim sSim : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -390,7 +390,7 @@ private def dvsROMSigFinish (d : F.Desc) (skWord c : List Bool) (r cSim sSim : �
   let s1 := F.schnorrRespondBits (d, skWord, r', c1)
   encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_dvsROMSigFinish {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {skWord c : α → List Bool} {r cSim sSim : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -412,7 +412,7 @@ private def dvsROMSimFinish (d : F.Desc) (skVWord c : List Bool) (r cSim sSim : 
   let s2 := F.schnorrRespondBits (d, skVWord, r', c2)
   encDVSSigWord ⟨cSim', sSim', c2, s2⟩
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_dvsROMSimFinish {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {skVWord c : α → List Bool} {r cSim sSim : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -464,7 +464,7 @@ noncomputable def dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ) (skVWord pkWord
   return encDVSSigWord ⟨cSim', sSim', c2, s2⟩
 
 /-- Pure word verification arithmetic after receiving the random-oracle challenge `roOut`. -/
-def dvsVerifyBits (d : F.Desc) (sigWord roOut : List Bool) : Bool :=
+@[expose] def dvsVerifyBits (d : F.Desc) (sigWord roOut : List Bool) : Bool :=
   let sw := dvsSigWordDecoder.decode sigWord
   (ofBits sw.c1Word + ofBits sw.c2Word) % F.order d == ofBits roOut % F.order d
 
@@ -576,27 +576,11 @@ theorem closeTo_dvsSampledRand (n : ℕ) (d : F.Desc) :
       (3 / 2 ^ n : ℝ≥0) := by
   rw [uniformOfFintype_rand_eq, dvsSampledRand]
   have h1 := F.closeTo_uniform_sampleExp n d
-  have h23 : ∀ r : ZMod (F.order d), CloseTo
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun cSim =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).map fun sSim =>
-          (⟨r, cSim, sSim⟩ : Rand (F.order d)))
-      (((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind
-        fun cSim => ((ProbComp.eval (F.sampleExp n d)).map
-          (Nat.cast : ℕ → ZMod (F.order d))).map fun sSim =>
-          (⟨r, cSim, sSim⟩ : Rand (F.order d)))
-      (2 / 2 ^ n : ℝ≥0) := fun r => by
-    have h := h1.bind (δ := (1 / 2 ^ n : ℝ≥0)) fun cSim _ => h1.map fun sSim =>
-      (⟨r, cSim, sSim⟩ : Rand (F.order d))
-    have hsum₁ : (1 / 2 ^ n : ℝ≥0) + 1 / 2 ^ n = 2 / 2 ^ n := by
-      rw [← add_div, one_add_one_eq_two]
-    simpa only [← ENNReal.coe_add, hsum₁] using h
-  have h123 := h1.bind (δ := (2 / 2 ^ n : ℝ≥0)) fun r _ => h23 r
-  have hsum₂ : (1 / 2 ^ n : ℝ≥0) + 2 / 2 ^ n = 3 / 2 ^ n := by
-    rw [← add_div]; norm_num
-  simpa only [← ENNReal.coe_add, hsum₂] using h123
+  simpa only [← ENNReal.coe_add, ← add_div, show (1 : ℝ≥0) + (1 + 1) = 3 by norm_num] using
+    h1.bind fun _ _ => h1.bind fun _ _ => h1.map _
 
 /-- Word-level DVS `ROMSignature.Scheme` parameterized by explicit key and randomness laws. -/
-noncomputable def dvsEncodedROMScheme (d : F.Desc) (w : ℕ)
+@[expose] noncomputable def dvsEncodedROMScheme (d : F.Desc) (w : ℕ)
     (keyLaw : PMF (List Bool × List Bool)) (randLaw : PMF (Rand (F.order d))) :
     Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString w) where
   keyGen := keyLaw
@@ -618,7 +602,7 @@ noncomputable def dvsEncodedROMScheme (d : F.Desc) (w : ℕ)
 
 /-- **The native DVS signature scheme in the random-oracle model**: keys come from `dvsNativeKeyGen`
 and signing coins come from `dvsSampledRand`. -/
-noncomputable def dvsNativeROMScheme (n : ℕ) (d : F.Desc) (w : ℕ) :
+@[expose] noncomputable def dvsNativeROMScheme (n : ℕ) (d : F.Desc) (w : ℕ) :
     Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString w) :=
   F.dvsEncodedROMScheme d w (ProbComp.eval (F.dvsNativeKeyGen n d)) (F.dvsSampledRand n d)
 

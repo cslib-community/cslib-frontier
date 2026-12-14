@@ -143,12 +143,8 @@ private theorem closeTo_dvsSampledTranscript (n : ℕ) (d : F.Desc) (m : ℕ)
       (dvsSampledTranscript F n d m pkSWord pkVWord) (3 / 2 ^ n : ℝ≥0) := by
   unfold dvsIdealTranscript dvsSampledTranscript uniformDVSTranscript
   have h1 := F.closeTo_uniform_sampleExp n d
-  have hsum : (↑(3 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
-      ↑(1 / 2 ^ n : ℝ≥0) + (↑(1 / 2 ^ n : ℝ≥0) + ↑(1 / 2 ^ n : ℝ≥0)) := by
-    rw [← ENNReal.coe_add, ← ENNReal.coe_add, ← add_div, ← add_div]
-    norm_num
-  rw [hsum]
-  exact CloseTo.bind_right _ fun _ _ => h1.bind fun _ _ => h1.bind fun _ _ => h1.map _
+  simpa only [← ENNReal.coe_add, ← add_div, show (1 : ℝ≥0) + (1 + 1) = 3 by norm_num] using
+    CloseTo.bind_right _ fun _ _ => h1.bind fun _ _ => h1.bind fun _ _ => h1.map _
 
 /-- Finishes a simulated DVS transcript word record from sampled `cBits, c₁, s₁, s₂`. -/
 private noncomputable def dvsSimulatedTranscriptFinish (F : PrimeOrderGroupFamily)
@@ -198,29 +194,19 @@ private theorem eval_dvsSimulatedTranscript (n : ℕ) (d : F.Desc) (pkSWord pkVW
     (w : ℕ) :
     (dvsSimulatedTranscript F n d pkSWord pkVWord w).eval =
       (dvsSampledTranscript F n d w pkSWord pkVWord).map DVSForkTranscript.toWord := by
-  unfold dvsSimulatedTranscript dvsSimulatedTranscriptFinish dvsSampledTranscript
-    uniformDVSTranscript
-  rw [ProbComp.eval_bind, BitString.eval_sampleList, BitString.uniformList, PMF.bind_map,
-    PMF.map_bind]
-  congr 1; funext c
-  dsimp only [Function.comp_def]
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  rw [ProbComp.eval_bind, PMF.map_bind, PMF.bind_map]
-  congr 1; funext c1
-  dsimp only [Function.comp_def]
-  rw [ProbComp.eval_bind, PMF.map_bind, PMF.bind_map]
-  congr 1; funext s1
-  dsimp only [Function.comp_def]
-  rw [ProbComp.eval_bind, PMF.map_comp, PMF.map_comp]
-  simp only [ProbComp.eval_pure, ← PMF.bind_pure_comp]
-  congr 1; funext s2
-  dsimp only [Function.comp_def]
-  have hc2 : (subModNat (F.order d) (ofBits (List.ofFn c)) (c1 % F.order d)).bits =
-      F.encScalar d ((ofBits (List.ofFn c) : ZMod (F.order d)) - (c1 : ZMod (F.order d))) := by
-    have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  have hbits (x : ℕ) : (x % F.order d).bits = F.encScalar d (x : ZMod (F.order d)) := by
+    simp [PrimeOrderGroupFamily.encScalar, ZMod.val_natCast]
+  have hc2 (c : BitString w) (c1 : ℕ) :
+      (subModNat (F.order d) (ofBits (List.ofFn c)) (c1 % F.order d)).bits =
+        F.encScalar d ((ofBits (List.ofFn c) : ZMod (F.order d)) - (c1 : ZMod (F.order d))) := by
     rw [← ZMod.val_natCast (F.order d) c1, F.subModNat_bits_eq]
-  simp [DVSForkTranscript.toWord, hc2, PrimeOrderGroupFamily.encScalar,
-    encNat_apply, ZMod.val_natCast]
+  simp only [dvsSimulatedTranscript, dvsSimulatedTranscriptFinish, dvsSampledTranscript,
+    uniformDVSTranscript, BitString.eval_sampleList, BitString.uniformList,
+    DVSForkTranscript.toWord, hbits, hc2, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm,
+    Function.comp_def]
+  simp only [← PMF.bind_pure_comp]
+  rfl
 
 private theorem closeTo_dvsSimulatedTranscript_replicate (n : ℕ) (d : F.Desc)
     (pkSWord pkVWord : List Bool) (w B : ℕ) :
@@ -429,20 +415,7 @@ private theorem overwrite_dvs_right (F : PrimeOrderGroupFamily) (d : F.Desc) (w 
             ⟨F.encScalar d c1, F.encScalar d s1, F.encScalar d c2, F.encScalar d s2⟩
           (sw, (encDVSHashQuery ⟨pkSWord, pkVWord, r1, r2, msg⟩, c) :: cache, msg :: log) := by
   unfold dvsIdealSignStep dvsIdealTranscript uniformDVSTranscript
-  rw [← PMF.uniformOfFintype_prod (BitString w)
-    (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))]
-  conv_rhs => rw [PMF.map_bind]
-  simp only [PMF.bind_bind]
-  congr 1; funext c
-  rw [PMF.map_comp,
-    ← PMF.uniformOfFintype_prod (ZMod (F.order d)) (ZMod (F.order d) × ZMod (F.order d))]
-  conv_rhs => rw [PMF.map_bind]
-  congr 1; funext c1
-  rw [PMF.map_comp, ← PMF.uniformOfFintype_prod (ZMod (F.order d)) (ZMod (F.order d))]
-  conv_rhs => rw [PMF.map_bind]
-  congr 1; funext s1
-  rw [PMF.bind_map, PMF.map_comp, ← PMF.bind_pure_comp]
-  congr 1
+  relabel_uniform (Equiv.refl _)
 
 private theorem overwrite_dvs_eq_gameHandler (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
     (skS : ZMod (F.order d)) (pkVWord : List Bool) :
@@ -685,71 +658,41 @@ private theorem eufCma_idealKey_le_fork (F : PrimeOrderGroupFamily) (d : F.Desc)
 
 /-! ### 3. Discrete-log forking reduction and EUF-CMA security -/
 
-private theorem card_bitString_zmod_eq_le (q w : ℕ) [NeZero q] (target : ZMod q) :
-    ((Finset.univ.filter fun c : BitString w =>
-        (ofBits (List.ofFn c) : ZMod q) = target).card : ℝ≥0∞) ≤
-      (2 ^ w : ℝ≥0∞) / q + 1 := by
-  let S := Finset.univ.filter fun c : BitString w => (ofBits (List.ofFn c) : ZMod q) = target
-  have hcard : S.card ≤ (Finset.range (2 ^ w / q + 1)).card := by
-    refine Finset.card_le_card_of_injOn (fun c => ofBits (List.ofFn c) / q) ?_ ?_
-    · intro c _
-      rw [Finset.mem_coe, Finset.mem_range]
-      have hlt : ofBits (List.ofFn c) < 2 ^ w := by
-        simpa [List.length_ofFn] using ofBits_lt_two_pow (List.ofFn c)
-      exact Nat.lt_succ_of_le (Nat.div_le_div_right hlt.le)
-    · intro c₁ hc₁ c₂ hc₂ hdiv
-      simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hc₁ hc₂
-      dsimp only at hdiv
-      have hm : ofBits (List.ofFn c₁) % q = ofBits (List.ofFn c₂) % q := by
-        have h1 := congrArg ZMod.val hc₁
-        have h2 := congrArg ZMod.val hc₂
-        simpa [ZMod.val_natCast] using h1.trans h2.symm
-      have heq : ofBits (List.ofFn c₁) = ofBits (List.ofFn c₂) := by
-        rw [← Nat.div_add_mod (ofBits (List.ofFn c₁)) q,
-          ← Nat.div_add_mod (ofBits (List.ofFn c₂)) q, hdiv, hm]
-      exact List.ofFn_injective
-        (ofBits_injective_of_length_eq (by simp only [List.length_ofFn]) heq)
-  rw [Finset.card_range] at hcard
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
-  have hdiv : ((2 ^ w / q : ℕ) : ℝ≥0∞) ≤ (2 ^ w : ℝ≥0∞) / q := by
-    rw [ENNReal.le_div_iff_mul_le (Or.inl hq0) (Or.inl (ENNReal.natCast_ne_top q))]
-    exact_mod_cast Nat.div_mul_le_self (2 ^ w) q
-  calc
-    (S.card : ℝ≥0∞) ≤ ((2 ^ w / q + 1 : ℕ) : ℝ≥0∞) := by exact_mod_cast hcard
-    _ = ((2 ^ w / q : ℕ) : ℝ≥0∞) + 1 := by simp
-    _ ≤ (2 ^ w : ℝ≥0∞) / q + 1 := by gcongr
-
 private theorem bad_dvsChallenge_le (q w : ℕ) [NeZero q] (c : BitString w) :
     (PMF.map (fun c' => decide ((ofBits (List.ofFn c) : ZMod q) =
         (ofBits (List.ofFn c') : ZMod q)))
       (PMF.uniformOfFintype (BitString w))) true ≤ (1 / q + 1 / 2 ^ w : ℝ≥0∞) := by
-  have hp : (PMF.map (fun c' : BitString w =>
-      decide ((ofBits (List.ofFn c) : ZMod q) = (ofBits (List.ofFn c') : ZMod q)))
+  have : NeZero (2 ^ w) := ⟨pow_ne_zero w two_ne_zero⟩
+  let r : ZMod q := ofBits (List.ofFn c)
+  have hmap :
+      (PMF.uniformOfFintype (BitString w)).map (fun c' => (ofBits (List.ofFn c') : ZMod q)) =
+      (PMF.uniformOfFintype (Fin (2 ^ w))).map fun x => (x.val : ZMod q) := by
+    relabel_uniform (BitString.equivFin w) with c'
+    simp [ofBits_ofFn]
+  have heq :
+      (PMF.map (fun c' => decide (r = (ofBits (List.ofFn c') : ZMod q)))
         (PMF.uniformOfFintype (BitString w))) true =
-      ((Finset.univ.filter fun r : BitString w =>
-          decide ((ofBits (List.ofFn c) : ZMod q) = (ofBits (List.ofFn r) : ZMod q)) = true).card :
-        ℝ≥0∞) / 2 ^ w := by
-    simpa [BitString.uniformList, PMF.map_comp, Function.comp_def] using
-      BitString.uniformList_map_apply
-        (fun l => decide ((ofBits (List.ofFn c) : ZMod q) = (ofBits l : ZMod q))) w true
-  have hfilt : (Finset.univ.filter fun c' : BitString w =>
-        decide ((ofBits (List.ofFn c) : ZMod q) = (ofBits (List.ofFn c') : ZMod q)) = true) =
-      Finset.univ.filter fun c' : BitString w =>
-        (ofBits (List.ofFn c') : ZMod q) = (ofBits (List.ofFn c) : ZMod q) := by
-    ext c'
-    simp [eq_comm]
-  rw [hp, hfilt]
+      ((PMF.uniformOfFintype (BitString w)).map
+        fun c' => (ofBits (List.ofFn c') : ZMod q)) r := by
+    simp only [PMF.map_apply, eq_comm (a := true), decide_eq_true_eq]
+    exact tsum_congr fun a => by split_ifs <;> rfl
+  rw [heq, hmap]
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
+  have h2w0 : (2 ^ w : ℝ≥0∞) ≠ 0 := pow_ne_zero w two_ne_zero
+  ennreal_to_real
+  rw [Probability.PMF.toReal_map_natCast_apply (2 ^ w) q r]
+  have hqpos : (0 : ℝ) < q := by exact_mod_cast NeZero.pos q
+  have h2wpos : (0 : ℝ) < 2 ^ w := by positivity
+  have hdiv : ((2 ^ w / q : ℕ) : ℝ) ≤ (2 ^ w : ℝ) / q :=
+    (le_div_iff₀ hqpos).2 (by exact_mod_cast Nat.div_mul_le_self (2 ^ w) q)
+  have hite : (if r.val < 2 ^ w % q then (1 : ℝ) else 0) ≤ 1 := by split_ifs <;> norm_num
   calc
-    ((Finset.univ.filter fun c' : BitString w =>
-        (ofBits (List.ofFn c') : ZMod q) = (ofBits (List.ofFn c) : ZMod q)).card : ℝ≥0∞) / 2 ^ w
-      ≤ ((2 ^ w : ℝ≥0∞) / q + 1) / 2 ^ w :=
-        ENNReal.div_le_div_right (card_bitString_zmod_eq_le q w _) (2 ^ w)
-    _ = 1 / q + 1 / 2 ^ w := by
-        have h2w : (2 ^ w : ℝ≥0∞) ≠ 0 := pow_ne_zero w two_ne_zero
-        have htop : (2 ^ w : ℝ≥0∞) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
-        simp only [div_eq_mul_inv, add_mul, mul_assoc]
-        rw [mul_comm (q : ℝ≥0∞)⁻¹, ← mul_assoc, ENNReal.mul_inv_cancel h2w htop, one_mul,
-          one_mul]
+    ((2 ^ w / q + if r.val < 2 ^ w % q then 1 else 0 : ℕ) : ℝ) / (2 ^ w : ℕ)
+      ≤ ((2 ^ w : ℝ) / q + 1) / (2 ^ w : ℝ) := by
+        push_cast
+        gcongr
+    _ = 1 / (q : ℝ) + 1 / (2 ^ w : ℝ) := by
+        field_simp
 
 /-- Deterministic extraction function applied by `dvsForkingAdversary` after two `dvsForkPass` runs.
 Selects `(c₁, s₁)` when `side = false` (challenge placed in `pkS`) and `(c₂, s₂)` when
@@ -1513,9 +1456,10 @@ theorem eufCma_dvsNative_pointwise_le (F : PrimeOrderGroupFamily)
     _ = _ := by ring
 
 /-- **EUF-CMA security of `dvsNativeROMScheme` under `DiscreteLog`.**
-Every strict-PPT adversary against `dvsNativeROMScheme` succeeds with only negligible probability
-when `F.DiscreteLog` holds on `description`, the group description length is polynomially bounded,
-`width` is polynomial-time computable in unary, and `1 / 2 ^ width n` is negligible. -/
+Every uniform oracle-PPT word forger (without `skV`) against `dvsNativeROMScheme` succeeds with
+only negligible probability when `F.DiscreteLog` holds on `description`, the group description
+length is polynomially bounded, `width` is polynomial-time computable in unary, and
+`1 / 2 ^ width n` is negligible. -/
 theorem DiscreteLog.eufCma_dvsNativeROMScheme {F : PrimeOrderGroupFamily}
     {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
