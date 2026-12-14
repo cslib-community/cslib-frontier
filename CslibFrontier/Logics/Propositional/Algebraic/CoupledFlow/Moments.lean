@@ -55,7 +55,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {L D r : ℕ} [NeZero r] {S : Finset (V L)}
+variable {L : Board} {D r : ℕ} [NeZero r] {S : Finset (V L)}
 
 local notation "χ" => (ZMod.stdAddChar : AddChar (ZMod r) ℂ)
 local notation "F" => Flow L (ZMod r)
@@ -205,7 +205,7 @@ private theorem positive_blocks (cls : A → B) (v : I → A → ℂ) (M : I →
   rw [hr]
   simpa using mul_nonneg hp (Nat.cast_nonneg (α := ℝ) n)
 
-variable {L D r : ℕ} [NeZero r] {S : Finset (V L)}
+variable {L : Board} {D r : ℕ} [NeZero r] {S : Finset (V L)}
 local notation "F" => Flow L (ZMod r)
 
 open scoped Classical in
@@ -246,7 +246,7 @@ public theorem corrected_pairs (h : Room S D) {b : V L → ZMod r} {z : F} (hz :
     have le : #(T i ∪ T j) ≤ 2 * D :=
       (card_union_le _ _).trans (by have := ht i; have := ht j; omega)
     obtain ⟨g, hg⟩ := intact_nonempty (h.union le)
-    obtain ⟨x, vx, fx, dx⟩ := repair ((Nat.le_add_right _ _).trans_lt h.1)
+    obtain ⟨x, vx, fx, dx⟩ := repair ((Nat.le_add_right _ _).trans_lt h)
       hz (c := b) (fun _ _ => rfl) (shrink subset_union_left hg)
     exact ⟨x, fx, vx, g, hg, dx⟩
   choose x hx using aux
@@ -258,7 +258,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {L D r : ℕ} [NeZero r] {S : Finset (V L)} {I : Type*}
+variable {L : Board} {D r : ℕ} [NeZero r] {S : Finset (V L)} {I : Type*}
 
 local notation "F" => Flow L (ZMod r)
 
@@ -322,7 +322,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {L D r : ℕ} [NeZero r] {S : Finset (V L)} {I W : Type*} [AddCommGroup W]
+variable {L : Board} {D r : ℕ} [NeZero r] {S : Finset (V L)} {I W : Type*} [AddCommGroup W]
 local notation "F" => Flow L (ZMod r)
 
 open scoped Classical in
@@ -372,7 +372,7 @@ public theorem linear_lift (h : Room S D) {b : V L → ZMod r} {z : F} (hz : Nea
       (Fintype.card (pinnedCycles S (ZMod r))) • d := by
   obtain ⟨U, hu, dep, ok⟩ := law
   obtain ⟨g, hg⟩ := intact_nonempty (h.union (U := U) (by omega))
-  obtain ⟨a, va, fa, da⟩ := repair ((Nat.le_add_right _ _).trans_lt h.1)
+  obtain ⟨a, va, fa, da⟩ := repair ((Nat.le_add_right _ _).trans_lt h)
     hz (c := b) (fun _ _ => rfl) (shrink subset_union_left hg)
   let Y := univ.filter fun y : cycles L (ZMod r) => OnPins S (a + y.val - z)
   let v (y : cycles L (ZMod r)) (i : I) : ℤ := if e i (a + y.val) then 1 else 0

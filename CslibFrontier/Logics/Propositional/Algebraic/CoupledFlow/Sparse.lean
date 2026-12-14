@@ -116,7 +116,7 @@ private theorem giant_full {z : Node d} (hz : ∀ i, G i z) : giant G ∅ = univ
 variable (expand : ∀ S A, Stable G S A → 16 * d ≤ #A → 80 * d < #A + #S)
 
 include expand in
-private theorem giant_big (hs : #S < 8 * d) : 2 * (96 * d) < 3 * #(giant G S) := by
+private theorem giant_big (hs : #S < 16 * d) : 2 * (96 * d) < 3 * #(giant G S) := by
   classical
   let small := univ.filter fun A => Stable G S A ∧ #A < 16 * d
   have ne : small.Nonempty := ⟨∅, mem_filter.mpr ⟨mem_univ _,
@@ -147,7 +147,7 @@ private theorem giant_big (hs : #S < 8 * d) : 2 * (96 * d) < 3 * #(giant G S) :=
   omega
 
 include expand in
-private theorem giant_conn (hs : #S < 8 * d) (P : Node d → Prop)
+private theorem giant_conn (hs : #S < 16 * d) (P : Node d → Prop)
     (fwd : ∀ i j, i ∈ giant G S → j ∈ giant G S → G i j → P i → P j)
     (rev : ∀ i j, i ∈ giant G S → j ∈ giant G S → G i j → P j → P i)
     (x y : Node d) (hx : x ∈ giant G S) (hy : y ∈ giant G S) (hp : P x) : P y := by
@@ -174,14 +174,14 @@ private theorem giant_conn (hs : #S < 8 * d) (P : Node d → Prop)
 
 open scoped Classical in
 /-- Original construction. A sparse board has a connected region of more than
-two thirds of its vertices after fewer than `8 * d` deletions. -/
+two thirds of its vertices after fewer than `16 * d` deletions. -/
 public theorem sparse_board (d : ℕ) (hd : 0 < d) :
-    ∃ L : Board, L.size = 96 * d ∧ L.cap = 8 * d ∧
+    ∃ L : Board, L.size = 96 * d ∧ L.cap = 16 * d ∧
       (∑ i : V L, #{j : V L | L.edge i j}) ≤ 10000 * d := by
   obtain ⟨G, _, star, h, deg⟩ := digraph hd
   let L : Board := {
     size := 96 * d
-    cap := 8 * d
+    cap := 16 * d
     pos := by omega
     edge := G
     core := giant G

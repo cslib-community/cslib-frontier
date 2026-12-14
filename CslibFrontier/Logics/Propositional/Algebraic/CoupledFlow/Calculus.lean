@@ -120,7 +120,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset MvPolynomial
 
-variable {L D : ℕ} {S : Finset (V L)} {R K ι : Type*} [CommRing R] [Field K]
+variable {L : Board} {D : ℕ} {S : Finset (V L)} {R K ι : Type*} [CommRing R] [Field K]
 
 open scoped Classical in
 private noncomputable def pin (S : Finset (V L)) (z x : Flow L R) : K :=
@@ -240,8 +240,8 @@ private theorem pc_lower_bound (hi : Function.Injective χ) (hn : (Fintype.card 
     exact (mul_ne_zero (nw 0) (pin_count (S := S) hn)) hm
   · intro p hp hd
     obtain ⟨T, ht, he, g, hg, law⟩ := laws p hp hd
-    obtain ⟨x, hx, dx⟩ := route (S := ∅) (b := b) (by simpa using Nat.zero_lt_of_lt g.1.isLt)
-      (by simp [cross]) (g := g) (by simp [cross])
+    obtain ⟨x, hx, dx⟩ := route (S := ∅) (b := b) (by simpa using L.pos)
+      (by simp [cross, L.full]) (g := g) (by simp [cross, L.full])
     have vx : Valid x := fun i j e => hx i j (fun a => e a.2.2)
     funext j
     refine cancel χ hi hn h ht hg vx dx w pw (C p) (supported χ hi (subst_local u he)) ?_ j
@@ -271,7 +271,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset MvPolynomial
 
-variable {L D : ℕ} {S : Finset (V L)} {K E ι : Type*} [Field K] [Field E]
+variable {L : Board} {D : ℕ} {S : Finset (V L)} {K E ι : Type*} [Field K] [Field E]
 
 private theorem extend_pc (e : K →+* E) {F : List (MvPolynomial ι K)}
     (h : PC.RefutableInDegree F D) :
