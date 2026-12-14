@@ -8,7 +8,8 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
-import CslibFrontier.GameTheory.Network.ReverseReachability
+import CslibFrontier.GameTheory.Network.ReverseFixedSample
+import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -43,7 +44,7 @@ pp. 618–627):
    `timeLayeredDigraph swapDigraph 2` slice by slice with submodular `nonprogStepInfluence`.
 6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6):
    singleton hit probabilities, a seed that fails the approximation bound on a directed edge,
-   and greedy selection with repeated samples.
+   selection bias, a fixed-sample success bound and greedy selection with repeated samples.
 -/
 
 public section
@@ -415,9 +416,26 @@ private theorem oneEdge_rr_hit (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
       obtain ⟨rfl, rfl⟩ := (edge u v).mp (hle huv)
       exact he huv
 
+-- With no live edge, each singleton has influence one. Selecting the root
+-- on a single draw gives empirical influence two for either possible root.
+example (u : Bool) :
+    let ic := oneEdgeIC ⟨0, by norm_num⟩
+    let f := rrCoverage (fun _ : Fin 1 => ({u} : Finset Bool))
+    let S := submodularGreedy f [false, true] 1
+    2 * f S = 2 ∧ ic.influence S = 1 := by
+  intro ic f S
+  have hs : S = {u} := by
+    have hu : [false, true].eraseDups = [false, true] := by decide
+    cases u <;> simp +decide [S, f, submodularGreedy, submodularGreedyLoop,
+      submodularGreedyStep, scanCandidates, rrCoverage_eq_card_filter, hu, not_lt.mpr zero_le_one]
+  rw [hs, IndependentCascadeModel.influence_eq_card_mul_rr_hit]
+  dsimp only [ic]
+  rw [oneEdge_rr_hit, Fintype.card_bool]
+  norm_num [f, rrCoverage_eq_card_filter]
+
 -- When false → true always succeeds, the target alone fails the approximation
 -- guarantee for k = 1 and ε = 1/10 against the feasible singleton source.
-example :
+private theorem target_fails :
     let ic := oneEdgeIC ⟨1, by norm_num⟩
     ic.influence {true} < (1 - Real.exp (-1) - 1 / 10) * ic.influence {false} := by
   intro ic
@@ -429,6 +447,31 @@ example :
   rw [hi, hi]
   norm_num
   linarith [Real.exp_neg_one_lt_d9]
+
+-- Even with the target first in the tie order, enough online samples select
+-- the source with probability at least 3/5. The coarse cutoff uses log 15 ≤ 14.
+example {J : ℕ} (hJ : 56000 ≤ J) :
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    let incoming (v : Bool) := if v then [false] else []
+    3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
+      (fixedSampleGreedy incoming J 1 [true, false])).toOuterMeasure {{false}}).toReal := by
+  intro ic incoming
+  have h := ic.fixedSampleGreedy_approx incoming (by decide) (by decide)
+    (xs := [true, false]) (by decide) (k := 1) (by decide) (by decide) (J := J) (by omega)
+    (ε := 1 / 10) (β := 2 / 5) (by norm_num) (by norm_num) (by norm_num) (by
+      have hc : (Finset.univ.filter fun S : Finset Bool => S.card ≤ 1).card = 3 := by decide
+      rw [hc, Fintype.card_bool]
+      norm_num
+      have hl := Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 15)
+      have hj : (56000 : ℝ) ≤ J := by exact_mod_cast hJ
+      linarith)
+  rw [show (3 : ℝ) / 5 = 1 - 2 / 5 by norm_num]
+  refine h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
+  intro S hS
+  obtain ⟨v, rfl⟩ := Finset.card_eq_one.mp hS.1
+  cases v
+  · rfl
+  · exact (target_fails.not_ge (hS.2 {false} (by decide))).elim
 
 -- Vertex 0 appears last in the candidate list. It covers three indices, leaving
 -- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.

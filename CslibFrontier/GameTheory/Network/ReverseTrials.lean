@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Network.ReverseExploration
 public import CslibFrontier.Languages.Probabilistic.Oracle
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 
@@ -29,6 +30,7 @@ at most once on each path, so the fixed live graph analysis applies.
 
 * `isCostBounded_rrVisit` rules out repeated queries to any ordered pair.
 * `IndependentCascadeModel.evalWith_rrDraw` identifies the resulting law with `rrLaw`.
+* `IndependentCascadeModel.evalWith_replicateFin_rrDraw` gives the joint law of repeated draws.
 -/
 
 public section
@@ -170,6 +172,15 @@ theorem evalWith_rrDraw (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
   congr 1
   funext u
   exact congrArg PMF.pure (visited_dfs_rrAdj incoming hadj hHG u)
+
+/-- Repeating the online search draws a fresh root and fresh edge replies each time.
+The full indexed sample has product law, even when some of the sets coincide. -/
+theorem evalWith_replicateFin_rrDraw (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
+    (hn : ∀ v, (incoming v).Nodup) (J : ℕ) :
+    evalWith IC.rrHandler (replicateFin J (rrDraw incoming)) =
+      PMF.pi (fun _ : Fin J => IC.rrLaw) := by
+  simp only [replicateFin_eq_pi, evalWith_pi_eq_piFin, IC.evalWith_rrDraw incoming hadj hn,
+    PMF.piFin_eq_pi]
 
 end IndependentCascadeModel
 

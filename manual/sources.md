@@ -2020,6 +2020,12 @@ Christian Borgs, Michael Brautbar, Jennifer Chayes and Brendan Lucier.
 *Maximizing Social Influence in Nearly Optimal Time*. arXiv:1212.0884v5, 22 June 2016 (bibliography key `BorgsBrautbarChayesLucier2016`).
 Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5#page=7) (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`), §2 (pp. 4–5, independent live edges and a uniform vertex) and §3 (p. 6, Algorithm 1 and Observation 3.2).
 [ReverseReachability.lean](../CslibFrontier/GameTheory/Network/ReverseReachability.lean) relates expected influence to reverse reachability and analyzes the deterministic `BuildSeedSet` step on indexed samples.
+[ReverseTrials.lean](../CslibFrontier/GameTheory/Network/ReverseTrials.lean) proves that online reverse searches with fresh root and edge draws produce the independent RR samples used in [§3, Lemma 3.5, p. 8](https://arxiv.org/pdf/1212.0884v5#page=9).
+[ReverseFixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseFixedSample.lean) gives an original fixed-sample analysis.
+Lemma 3.5 bounds two tails separately for a fixed seed set under a budget-derived lower bound on the sample count.
+Here a two-sided Bernstein bound and a union bound cover all $L$ sets of at most $k$ seeds simultaneously.
+For $1 \le k \le n$, $0 < \varepsilon < 1/2$ and $0 < \beta < 1$, taking $J \ge 20n \log(2L/\beta)/(\varepsilon^2 k)$ independent samples suffices for greedy to return $k$ seeds with influence at least $(1-1/e-\varepsilon)$ times optimal with probability at least $1-\beta$.
+The budget stopping rule and runtime in Theorem 3.1 remain open.
 
 <a id="borodin1977"></a>
 ## borodin1977
