@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Control
+public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.ModReduction
@@ -30,9 +31,10 @@ unconditional advantage lower-bound refutations for `PseudorandomGenerator` and 
 in `PseudorandomGenerator/`:
 
 * **Finite-control wrappers & asymptotic recovery (Section 1):** explicit `ControlProfile` bounds
-  for preprocessing (`prepareControlProfile`), postprocessing (`postprocessControlProfile`), and
-  one-call randomized reductions (`oneCallControlProfile`), plus `WithinTwoStageNextBitControl` and
-  `WithinControlTimeUpTo` recovery (`prg_indistinguishable_of_controlWithin`,
+  for pure postprocessing (`postprocessControlProfile`) and one-call randomized reductions
+  (`oneCallControlProfile`) atop `Probability.ControlTime.prepareControlProfile` and
+  `Encryption.twoStageStep1`, plus `WithinTwoStageNextBitControl` and `WithinControlTimeUpTo`
+  recovery (`prg_indistinguishable_of_controlWithin`,
   `prg_indistinguishable_of_withinControlTimeUpTo`,
   `nextBitExperiment_indistinguishable_of_controlWithin`).
 * **Modular reduction (Section 2, [BonehShoup2023], Ex. 3.2–3.3, pp. 86–87):** finite-control
@@ -73,18 +75,6 @@ section PublicDefs
 public section
 
 /-! ### Section 1: Finite-Control Profiles and Two-Stage Next-Bit Schedules -/
-
-/-- Step schedule achieved by preprocessing an input via a `gluePoly c d` routine ahead of a
-subroutine with step profile `t`. -/
-@[expose] def prepareSteps (c d : ℕ) (t : ℕ → ℕ) (m : ℕ) : ℕ :=
-  2 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
-
-/-- Finite-control profile lifted across polynomial-time input preprocessing. -/
-@[expose] def prepareControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := prepareSteps c d B.profile
 
 /-- Step schedule achieved by keeping the input around a subroutine with step profile `t` and
 applying a `gluePoly c d` pure postprocessor. -/
@@ -132,18 +122,13 @@ structure TwoStageNextBitControlProfile where
     WithinControlProfile (encProd encUnary (encProd encσ encBits)) encBool n B.guess
       (fun ⟨m, s, w⟩ => (A m).guess s w)
 
-/-- Step schedule of preprocessing an input, running one subroutine call with schedule `t`, and
-retaining the original input. -/
-@[expose] def nextBitKeepPrepStep (c d : ℕ) (t : ℕ → ℕ) (m : ℕ) : ℕ :=
-  3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
-
 /-- Step schedule achieved by wrapping a two-stage next-bit adversary (`choose`, `guess`) into a
 single-stage PRG distinguisher with an initial fair-coin sample. -/
 @[expose] def twoStageNextBitSteps (c d : ℕ) (tChoose tGuess : ℕ → ℕ) : ℕ → ℕ :=
   seqTime
     (seqTime
-      (seqTime (fun m => 2 * gluePoly c d m) (nextBitKeepPrepStep c d tChoose))
-      (nextBitKeepPrepStep c d tGuess))
+      (seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d tChoose))
+      (Encryption.twoStageStep1 c d tGuess))
     (gluePoly c d)
 
 /-- Finite-control profile achieved by `twoStageNextBitDistinguisher` on a
@@ -218,29 +203,12 @@ private theorem stepEnvelope_le_stepEnvelope {t₁ t₂ : ℕ → ℕ} {m₁ m�
     stepEnvelope t₁ m₁ ≤ stepEnvelope t₂ m₂ :=
   stepEnvelope_le fun k hk => (ht k).trans (le_stepEnvelope t₂ (hk.trans hm))
 
-theorem prepareSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
+private theorem prepareSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
     (ht : ∀ m, t m ≤ t' m) (m : ℕ) : prepareSteps c d t m ≤ prepareSteps c' d' t' m := by
   have h₁ : gluePoly c d m ≤ gluePoly c' d' m := gluePoly_mono hc hd le_rfl
   have h₂ := stepEnvelope_le_stepEnvelope ht h₁
   simp only [prepareSteps]
   omega
-
-theorem prepareSteps_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (prepareSteps c d t) :=
-  fun _ _ h => by
-    have h₁ := gluePoly_mono_right c d h
-    have h₂ := stepEnvelope_mono t h₁
-    simp only [prepareSteps]
-    omega
-
-theorem polynomiallyBounded_prepareSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (prepareSteps c d t) :=
-  (((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d)).add
-    ((polynomiallyBounded_stepEnvelope ht).comp (polynomiallyBounded_gluePoly c d))).add (.const 4)
-
-theorem polynomiallyBounded_prepareControlProfile {kGlue sGlue c d : ℕ} {B : ControlProfile}
-    (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (prepareControlProfile kGlue sGlue c d B).profile :=
-  polynomiallyBounded_prepareSteps hB
 
 theorem postprocessSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
     (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
@@ -273,9 +241,11 @@ theorem samplePrepareSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤
     (fun k => ?_) (fun _ _ h => ?_) m
   · have hg := gluePoly_mono hc hd (le_refl k)
     have hs := stepEnvelope_le_stepEnvelope ht hg
+    simp only [prepareSteps]
     omega
   · have h₁ := gluePoly_mono_right c' d' h
     have h₂ := stepEnvelope_mono t' h₁
+    simp only [prepareSteps]
     omega
 
 theorem oneCallControlSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
@@ -293,33 +263,16 @@ theorem polynomiallyBounded_oneCallControlProfile {kGlue sGlue c d : ℕ} {B : C
     PolynomiallyBounded (oneCallControlProfile kGlue sGlue c d B).profile :=
   polynomiallyBounded_oneCallControlSteps hB
 
-theorem nextBitKeepPrepStep_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (nextBitKeepPrepStep c d t) :=
-  fun _ _ h => by
-    have h₁ := gluePoly_mono_right c d h
-    have h₂ := stepEnvelope_mono t h₁
-    simp only [nextBitKeepPrepStep]
-    omega
-
-theorem nextBitKeepPrepStep_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
-    nextBitKeepPrepStep c d t m ≤ nextBitKeepPrepStep c' d' t' m := by
-  have h₁ := gluePoly_mono hc hd (le_refl m)
-  have h₂ := stepEnvelope_le_stepEnvelope ht h₁
-  simp only [nextBitKeepPrepStep]
-  omega
-
 theorem polynomiallyBounded_twoStageNextBitSteps {c d : ℕ} {t₁ t₂ : ℕ → ℕ}
     (h₁ : PolynomiallyBounded t₁) (h₂ : PolynomiallyBounded t₂) :
-    PolynomiallyBounded (twoStageNextBitSteps c d t₁ t₂) := by
-  have hg := polynomiallyBounded_gluePoly c d
-  have hs1 (t : ℕ → ℕ) (ht : PolynomiallyBounded t) :
-      PolynomiallyBounded (nextBitKeepPrepStep c d t) :=
-    (((PolynomiallyBounded.const 3).mul hg).add
-      ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
-  exact polynomiallyBounded_seqTime
+    PolynomiallyBounded (twoStageNextBitSteps c d t₁ t₂) :=
+  polynomiallyBounded_seqTime
     (polynomiallyBounded_seqTime
-      (polynomiallyBounded_seqTime ((PolynomiallyBounded.const 2).mul hg) (hs1 t₁ h₁))
-      (hs1 t₂ h₂)) hg
+      (polynomiallyBounded_seqTime
+        ((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d))
+        (Encryption.polynomiallyBounded_twoStageStep1 h₁))
+      (Encryption.polynomiallyBounded_twoStageStep1 h₂))
+    (polynomiallyBounded_gluePoly c d)
 
 theorem polynomiallyBounded_twoStageNextBitDistControlProfile {kGlue sGlue c d : ℕ}
     {B : TwoStageNextBitControlProfile} (hB : B.IsPolynomial) :
@@ -330,7 +283,7 @@ theorem TwoStageNextBitControlProfile.IsPolynomial.wordNextBitTwoStage
     {chooseProfile B : ControlProfile} {kGlue sGlue c d : ℕ}
     (hC : PolynomiallyBounded chooseProfile.profile) (hB : PolynomiallyBounded B.profile) :
     (wordNextBitTwoStageControlProfile chooseProfile kGlue sGlue c d B).IsPolynomial :=
-  ⟨hC, polynomiallyBounded_prepareControlProfile (polynomiallyBounded_oneCallControlProfile hB)⟩
+  ⟨hC, polynomiallyBounded_prepareSteps (polynomiallyBounded_oneCallControlProfile hB)⟩
 
 private theorem exists_withinControlProfile_postprocess {α β γ : Type}
     {input : α ↪ List Bool} {output : β ↪ List Bool} {final : γ ↪ List Bool}
@@ -412,29 +365,6 @@ private theorem exists_oneCallWrapper_controlTime {S : Type} {encS : S ↪ List 
     simp only [id_eq, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
     exact congrArg _ (funext fun s => (PMF.bind_pure_comp _ _).symm)
 
-private theorem exists_keep_prep_controlTime {α β : Type} {input : α ↪ List Bool}
-    {middle : β ↪ List Bool} {prepare : α → β}
-    (hprep : ComputableInPolyTime prepare input middle) :
-    ∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {γ : Type} {output : γ ↪ List Bool}
-      {program : β → ProbComp γ} {tp sp : ℕ} {T : ℕ → ℕ},
-      ComputesInControlTimeOn middle output tp sp (fun b => T (middle b).length) program →
-      ComputesInControlTimeOn input (encProd input output) (tp + t₀) (sp + s₀)
-        (fun a => nextBitKeepPrepStep c d T (input a).length)
-        (fun a => (fun b => (a, b)) <$> program (prepare a)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_prepare_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
-    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
-  refine ⟨t₂ + t₁ + 2, s₂ + s₁ + compOverheadStates, c₁ + c₂, d₁ + d₂, by omega, by omega,
-    fun {γ} {output} {program} {tp} {sp} {T} hprog => ?_⟩
-  refine (h2 (h1 hprog)).mono (by omega) (by omega) fun a => ?_
-  have h₁_le := gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂)
-    (le_refl (input a).length)
-  have h₂_le := gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁)
-    (le_refl (input a).length)
-  have hstep := stepEnvelope_mono T h₁_le
-  simp only [nextBitKeepPrepStep]
-  omega
-
 /-- Concrete-to-asymptotic recovery for PRGs under `WithinDistinguisherControl`. -/
 theorem prg_indistinguishable_of_controlWithin {generator : List Bool → List Bool}
     {length : ℕ → ℕ} (hg : ComputableInPolyTime generator encBits encBits)
@@ -514,10 +444,8 @@ theorem exists_withinControlProfile_modDistinguisher {m : ℕ → ℕ}
       (encProd encUnary encBits) (encProd encUnary encBits) := by
     have _ := computableInPolyTime_modWord hm
     realize_ppt
-  obtain ⟨t₀, s₀, c, d, hc, hd, hwrap⟩ := exists_prepare_controlTime hprep
-  refine ⟨t₀ + 2, s₀ + compOverheadStates, c, d, hc, hd, fun n B adversary hB => ?_⟩
-  exact ((hwrap hB).mono (by dsimp [prepareControlProfile]; omega)
-    (by dsimp [prepareControlProfile]; omega) (fun _ => le_rfl)).congr fun _ => rfl
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_withinControlProfile_prepare hprep
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hB => (hwrap n B _ hB).congr fun _ => rfl⟩
 
 /-- Strict `< 1` regime helper for `modWordControlError`. -/
 theorem modWordControlError_lt_one {ε : ℕ → ControlProfile → ℝ≥0}
@@ -564,7 +492,7 @@ theorem modWord_indistinguishable_of_controlWithin
       (fun n => (PMF.uniformOfFintype (Fin (m n))).map fun i => encNat i.val) := by
   obtain ⟨kGlue, sGlue, c, d, -, -, hconc⟩ := modWord_indistinguishableWithin_of_control hm hX
   refine indistinguishable_of_controlWithin hconc fun B hB => ?_
-  exact (hneg _ (polynomiallyBounded_prepareControlProfile hB)).add hmodNeg
+  exact (hneg _ (polynomiallyBounded_prepareSteps hB)).add hmodNeg
 
 /-! ### Section 3: Concrete Next-Bit Prediction Equivalence ([BonehShoup2023], Thm. 3.3) -/
 
@@ -822,8 +750,8 @@ theorem exists_withinDistinguisherControl_twoStageNextBitDistinguisher
         encBool) encBool := by
     realize_ppt [post]
   obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_ppt_controlTime hsamp
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_prep_controlTime hprep1
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keep_prep_controlTime hprep2
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := Encryption.exists_keep_prep_controlTime hprep1
+  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := Encryption.exists_keep_prep_controlTime hprep2
   obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime hpost
   let c := c₁ + c₂ + c₃ + c₄
   let d := d₁ + d₂ + d₃ + d₄
@@ -832,22 +760,22 @@ theorem exists_withinDistinguisherControl_twoStageNextBitDistinguisher
   have hs1 := h1.mono le_rfl le_rfl fun _ =>
     Nat.mul_le_mul_left 2 (gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
   have hs2 := (h2 hch).mono le_rfl le_rfl fun _ =>
-    nextBitKeepPrepStep_le (c := c₂) (d := d₂) (c' := c) (d' := d) (by omega) (by omega)
+    Encryption.twoStageStep1_le (c := c₂) (d := d₂) (c' := c) (d' := d) (by omega) (by omega)
       (fun _ => le_rfl) _
   have hs12 := hs1.bind_seqTime (t₁ := fun m => 2 * gluePoly c d m)
-    (nextBitKeepPrepStep_mono c d B.choose.profile) hs2
+    (Encryption.twoStageStep1_mono c d B.choose.profile) hs2
   have hs3 := (h3 hgu).mono le_rfl le_rfl fun _ =>
-    nextBitKeepPrepStep_le (c := c₃) (d := d₃) (c' := c) (d' := d) (by omega) (by omega)
+    Encryption.twoStageStep1_le (c := c₃) (d := d₃) (c' := c) (d' := d) (by omega) (by omega)
       (fun _ => le_rfl) _
   have hs123 := hs12.bind_seqTime
-    (t₁ := seqTime (fun m => 2 * gluePoly c d m) (nextBitKeepPrepStep c d B.choose.profile))
-    (nextBitKeepPrepStep_mono c d B.guess.profile) hs3
+    (t₁ := seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d B.choose.profile))
+    (Encryption.twoStageStep1_mono c d B.guess.profile) hs3
   have hs4 := h4.mono le_rfl le_rfl fun _ =>
     gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
   have hcomb := hs123.bind_seqTime
     (t₁ := seqTime
-      (seqTime (fun m => 2 * gluePoly c d m) (nextBitKeepPrepStep c d B.choose.profile))
-      (nextBitKeepPrepStep c d B.guess.profile))
+      (seqTime (fun m => 2 * gluePoly c d m) (Encryption.twoStageStep1 c d B.choose.profile))
+      (Encryption.twoStageStep1 c d B.guess.profile))
     (gluePoly_mono_right c d) hs4
   refine (hcomb.mono (by dsimp [twoStageNextBitDistControlProfile]; omega)
     (by dsimp [twoStageNextBitDistControlProfile]; omega) (fun _ => le_rfl)).congr ?_
