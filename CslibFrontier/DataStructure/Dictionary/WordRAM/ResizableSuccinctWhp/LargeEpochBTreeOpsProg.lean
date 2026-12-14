@@ -9,14 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochAccessProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTierProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
 # Large-Epoch SWAR B+-Tree Operations (`LargeEpochBTreeOpsProg`)
 
 Intermediate Word-RAM realization building block toward `#5356`
-([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4–6) stacked atop `LargeEpochAccessProg`.
+([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4–6) built on `LargeEpochAccessProg`.
 Wraps the `pBase`-addressed `BTreeEpochLayout` slice operations (`fastBTreeResetProg`,
 `fastBTreeLookupProg`, `fastBTreeDeleteProg`, `fastBTreeUpdateProg`, and `fastBTreeInsertProg`)
 with named `word_enc_structure` inputs, `Memory.FramedTriple` specs preserving `FastLayoutReady`,
@@ -41,19 +40,19 @@ and parameter-free `RealizesBounded .exact` certificates (`¬ReadsWidth`).
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBTreeResetProg_framedTriple`,
-  `realizesBounded_fastBTreeReset`: exact `Memory.FramedTriple` (`S = r.hdrOwnedSet B`) and
+  `realizesBounded_fastBTreeReset`: `Memory.FramedTriple` (`S = r.hdrOwnedSet B`) and
   `RealizesBounded .exact` certificate for `fastBTreeResetProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBTreeLookupProg_framedTriple`,
-  `realizesBounded_fastBTreeLookup`: exact `Memory.FramedTriple` (`S = ∅`) and
+  `realizesBounded_fastBTreeLookup`: `Memory.FramedTriple` (`S = ∅`) and
   `RealizesBounded .exact` certificate for `fastBTreeLookupProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBTreeDeleteProg_framedTriple`,
-  `realizesBounded_fastBTreeDelete`: exact `Memory.FramedTriple` (`S = r.nodeOwnedSet B`) and
+  `realizesBounded_fastBTreeDelete`: `Memory.FramedTriple` (`S = r.nodeOwnedSet B`) and
   `RealizesBounded .exact` certificate for `fastBTreeDeleteProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBTreeUpdateProg_framedTriple`,
-  `realizesBounded_fastBTreeUpdate`: exact `Memory.FramedTriple` (`S = r.nodeOwnedSet B`) and
+  `realizesBounded_fastBTreeUpdate`: `Memory.FramedTriple` (`S = r.nodeOwnedSet B`) and
   `RealizesBounded .exact` certificate for `fastBTreeUpdateProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBTreeInsertProg_framedTriple`,
-  `realizesBounded_fastBTreeInsert`: exact `Memory.FramedTriple` (`S = r.ownedSet B`) and
+  `realizesBounded_fastBTreeInsert`: `Memory.FramedTriple` (`S = r.ownedSet B`) and
   `RealizesBounded .exact` certificate for `fastBTreeInsertProg`.
 
 ## References
@@ -133,14 +132,19 @@ word_enc_structure encFastBTreeKVArgs : FastBTreeKVArgs where
 
 instance : WordEncoding FastBTreeKVArgs := ⟨5, encFastBTreeKVArgs⟩
 
-private theorem load_bt_client {fl : FastEpochLayout} {w b role : ℕ} {s : Memory.State}
-    (hr : FastLayoutReady w fl s) (hb : b < numBucketsWhp fl.N) (hrole : role < 3) :
-    (Memory.spec 0).clientResult s (loadBTreeSliceRefProg (fl.pBase, (b, role))) =
-      fl.btL.toSliceRef b role ∧
-    (Memory.spec 0).clientState s (loadBTreeSliceRefProg (fl.pBase, (b, role))) = s := by
-  obtain ⟨_, _, hr_eq, hs_eq, _, _, hl_res, hl_st⟩ :=
-    (loadBTreeSliceRefProg_framedTriple hr hb hrole).exists_eq
-  exact ⟨hr_eq.trans hl_res, hs_eq.trans hl_st⟩
+private theorem bt_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
+    (hv : fl.Valid w fr) : fl.btL.inFrontier fr := by
+  have hend := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
+  have hbt : offBTreeVals fl.c fl.w fl.N +
+      packedWords (totalBTreeNodesWhp fl.N) (valsWordBitsWhp fl.N) fl.w ≤
+      offEpochEnd fl.c fl.w fl.N := by wram_omega
+  have hmf := hv.meta_frontier
+  rw [← hend] at hmf
+  dsimp only [BTreeEpochLayout.inFrontier, BTreeEpochLayout.endAddr, FastEpochLayout.btL,
+    epochBTreeLayout]
+  change fl.metaBase + offBTreeVals fl.c fl.w fl.N +
+    packedWords (totalBTreeNodesWhp fl.N) (valsWordBitsWhp fl.N) fl.w ≤ fr
+  omega
 
 private theorem bt_owns {fl : FastEpochLayout} {w fr b role a : ℕ} (hv : fl.Valid w fr)
     (ha : a ∈ (fl.btL.toSliceRef b role).ownedSet fl.btL.toPoolBounds) :
@@ -152,59 +156,50 @@ private theorem bt_owns {fl : FastEpochLayout} {w fr b role a : ℕ} (hv : fl.Va
   have hend : offBTreeVals fl.c fl.w fl.N +
       packedWords (totalBTreeNodesWhp fl.N) (valsWordBitsWhp fl.N) fl.w ≤
       offPageDir fl.c fl.w fl.N := by wram_omega
-  have hbm : offBktMeta fl.c fl.w fl.N ≤ offBktMeta fl.c fl.w fl.N := le_rfl
   dsimp only [BTreeSliceRef.ownedSet, BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.nodeOwnedSet,
     BTreeSliceRef.seg, BTreeEpochLayout.toSliceRef, BTreeEpochLayout.toPoolBounds,
     BTreeEpochLayout.totalNodes, totalBTreeNodesWhp, FastEpochLayout.btL,
     epochBTreeLayout] at ha hdisj0 hdisj1 hdisj2 hend
-  rcases ha with h | ((h | h) | h) <;> rw [Set.mem_Ico] at h
-  · exact Or.inr (Or.inr (Or.inl ⟨h.1, by omega⟩))
-  · exact Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩))
-  · exact Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩))
-  · exact Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩))
+  rcases ha with h | ((h | h) | h) <;>
+    rw [Set.mem_Ico] at h <;>
+    exact Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩))
 
-private theorem fast_bt_call_ready {α : Type} {w c₂ b role : ℕ} {fl : FastEpochLayout}
-    {S : Set ℕ} {s₀ : Memory.State} (hr : FastLayoutReady w fl s₀)
-    (hb : b < numBucketsWhp fl.N) (hrole : role < 3)
-    (k : BTreeSliceRef → Memory.Prog α)
-    {P₁ P₂ P₃ P₄ : α → Memory.State → Prop}
-    (hk : Memory.FramedTriple w s₀ (k (fl.btL.toSliceRef b role)) c₂ S fun r t =>
-      t.frontier = s₀.frontier ∧ P₁ r t ∧ P₂ r t ∧ P₃ r t ∧ P₄ r t ∧
-      Memory.WellFormed w t)
-    (hsub : S ⊆ (fl.btL.toSliceRef b role).ownedSet fl.btL.toPoolBounds) :
-    Memory.FramedTriple w s₀ (do
-      let r ← loadBTreeSliceRefProg (fl.pBase, (b, role))
-      k r) (15 + c₂) S fun r t =>
-        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
-        P₁ r t ∧ P₂ r t ∧ P₃ r t ∧ P₄ r t := by
-  have hl := loadBTreeSliceRefProg_framedTriple hr hb hrole
-  have hstep : Memory.FramedTriple w s₀ (do
-      let r ← loadBTreeSliceRefProg (fl.pBase, (b, role))
-      k r) (15 + c₂) S fun r t =>
-        t.frontier = s₀.frontier ∧ P₁ r t ∧ P₂ r t ∧ P₃ r t ∧ P₄ r t ∧
-        Memory.WellFormed w t := by
-    refine Memory.FramedTriple.bind_same (c₂ := c₂)
-      ((hl.frame_mono (Set.empty_subset S)).mono le_rfl fun _ _ ⟨hr_eq, hs_eq⟩ => ?_)
-    rw [hr_eq, hs_eq]
-    exact hk
-  exact Memory.Triple.mono hstep le_rfl fun _ t ⟨hmod, hwt, h1, h2, h3, h4, hwf'⟩ =>
-    ⟨hmod, hwf', hwt,
-      FastLayoutReady.of_modifies hr hwt (fun _ ha => bt_owns hr.1 (hsub ha)) hmod,
-      h1, h2, h3, h4⟩
+private theorem bt_post_rearrange {α : Type} {w c : ℕ} {s₀ : Memory.State} {p : Memory.Prog α}
+    {S : Set ℕ} {P₁ P₂ P₃ P₄ : α → Memory.State → Prop}
+    (h : Memory.FramedTriple w s₀ p c S fun r t =>
+      t.frontier = s₀.frontier ∧ P₁ r t ∧ P₂ r t ∧ P₃ r t ∧ P₄ r t ∧ Memory.WellFormed w t) :
+    Memory.FramedTriple w s₀ p c S fun r t =>
+      Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ P₁ r t ∧ P₂ r t ∧ P₃ r t ∧ P₄ r t :=
+  h.mono le_rfl fun _ _ ⟨hfr, h1, h2, h3, h4, hwf⟩ => ⟨hwf, hfr, h1, h2, h3, h4⟩
 
-private theorem bt_query_setup {fl : FastEpochLayout} {w fr b role insCount : ℕ}
-    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ}
-    (hv : fl.Valid w fr) (hb : b < numBucketsWhp fl.N) (hrole : role < 3)
+private theorem fast_bt_slice_setup {fl : FastEpochLayout} {w insCount b role : ℕ}
+    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
+    (hr : FastLayoutReady w fl s) (hb : b < numBucketsWhp fl.N) (hrole : role < 3)
     (hins : insCount ≤ 8 * slabScale fl.N ^ 12) (hv_sl : ValidWhpSlice fl.N insCount sl mapFn) :
     let r := fl.btL.toSliceRef b role
     r.Valid fl.btL.toPoolBounds w ∧
     sl.alloc + hMaxBTree + 2 ≤ fl.btL.toPoolBounds.nSlice ∧
     BTreeSliceValid r.fpBits r.wValLane r.tMin sl mapFn := by
-  obtain ⟨halloc, hvalid⟩ := toBTreeSliceValid hv.thresh_le hins hv_sl
-  have hrv := (hv.w_eq ▸ hv.bt_valid).toSliceRefValid hb hrole
-  dsimp only [BTreeEpochLayout.toSliceRef, BTreeEpochLayout.toPoolBounds,
-    FastEpochLayout.btL, epochBTreeLayout] at hrv ⊢
-  exact ⟨hrv, by omega, hvalid⟩
+  obtain ⟨hrv, halloc, hvalid⟩ := epoch_slice_setup (hr.1.w_eq ▸ hr.1.bt_valid) ⟨rfl, rfl, rfl, rfl⟩
+    hb hrole hr.1.thresh_le hins hv_sl
+  refine ⟨hrv, ?_, hvalid⟩
+  dsimp only [BTreeEpochLayout.toPoolBounds]
+  omega
+
+private theorem fastBTreeKey_layoutPre {fl : FastEpochLayout} {w insCount b role fp : ℕ}
+    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
+    (hr : FastLayoutReady w fl s) (hb : b < numBucketsWhp fl.N) (hrole : role < 3)
+    (hins : insCount ≤ 8 * slabScale fl.N ^ 12)
+    (hrep : (fl.btL.toSliceRef b role).MemRep fl.btL.nSlice sl s.mem)
+    (hv_sl : ValidWhpSlice fl.N insCount sl mapFn) (hfp : fp < 2 ^ fpBitsWhp fl.N) :
+    ∃ (P : BTreePoolBounds) (sl' : BTreeSlice) (mf : ℕ → Option ℕ),
+      (fl.btL.toSliceRef b role).Valid P w ∧
+      (fl.btL.toSliceRef b role).MemRep P.nSlice sl' s.mem ∧
+      BTreeSliceValid (fl.btL.toSliceRef b role).fpBits
+        (fl.btL.toSliceRef b role).wValLane (fl.btL.toSliceRef b role).tMin sl' mf ∧
+      fp < 2 ^ (fl.btL.toSliceRef b role).fpBits :=
+  let ⟨hrv, _, hvalid⟩ := fast_bt_slice_setup hr hb hrole hins hv_sl
+  ⟨fl.btL.toPoolBounds, sl, mapFn, hrv, hrep, hvalid, hfp⟩
 
 /-! ## Section 2: `pBase`-Addressed B+-Tree Operations -/
 
@@ -227,7 +222,7 @@ def fastBTreeResetProg : FastBTreeSliceArgs → Memory.Prog Unit
 bucket metadata slots. -/
 theorem fastBTreeResetProg_framedTriple {fl : FastEpochLayout} {w : ℕ}
     {args : FastBTreeSliceArgs} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : args.pBase = fl.pBase)
+    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : fl.pBase = args.pBase)
     (hb : args.b < numBucketsWhp fl.N) (hrole : args.role < 3) :
     let r := fl.btL.toSliceRef args.b args.role
     Memory.FramedTriple w s₀ (fastBTreeResetProg args) 23
@@ -250,8 +245,10 @@ theorem fastBTreeResetProg_framedTriple {fl : FastEpochLayout} {w : ℕ}
   dsimp only [FastEpochLayout.btL, epochBTreeLayout] at hbt
   unfold fastBTreeResetProg
   dsimp only
-  rw [hp]
-  exact fast_bt_call_ready hr hb hrole resetBTreeSliceLayoutProg hbt Set.subset_union_left
+  rw [← hp]
+  exact fast_load_call_ready hr (loadBTreeSliceRefProg_framedTriple hr hb hrole)
+    resetBTreeSliceLayoutProg (bt_post_rearrange hbt)
+    fun _ ha => bt_owns hr.1 (Set.subset_union_left ha)
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBTreeResetProg`. -/
 theorem realizesBounded_fastBTreeReset :
@@ -263,7 +260,8 @@ theorem realizesBounded_fastBTreeReset :
   all_goals
     rcases d with ⟨pBase, b, role⟩
     obtain ⟨fl, rfl, hr, hb, hrole⟩ := h
-    obtain ⟨hl_res, hl_st⟩ := load_bt_client hr hb hrole
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
@@ -289,7 +287,7 @@ def fastBTreeLookupProg : FastBTreeKeyArgs → Memory.Prog (ℕ × ℕ)
 /-- Read-only `Memory.FramedTriple` for `fastBTreeLookupProg` (`cost ≤ 277`, `S = ∅`). -/
 theorem fastBTreeLookupProg_framedTriple {fl : FastEpochLayout} {w insCount : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {args : FastBTreeKeyArgs} {s₀ : Memory.State}
-    (hr : FastLayoutReady w fl s₀) (hp : args.pBase = fl.pBase)
+    (hr : FastLayoutReady w fl s₀) (hp : fl.pBase = args.pBase)
     (hb : args.b < numBucketsWhp fl.N) (hrole : args.role < 3)
     (hins : insCount ≤ 8 * slabScale fl.N ^ 12)
     (hrep : (fl.btL.toSliceRef args.b args.role).MemRep fl.btL.nSlice sl s₀.mem)
@@ -302,7 +300,7 @@ theorem fastBTreeLookupProg_framedTriple {fl : FastEpochLayout} {w insCount : �
     (bt_inFrontier hv) hb hrole hv.thresh_le hins hrep hv_sl hfp
   unfold fastBTreeLookupProg
   dsimp only
-  rw [hp]
+  rw [← hp]
   framed_triple
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBTreeLookupProg`. -/
@@ -315,13 +313,12 @@ theorem realizesBounded_fastBTreeLookup :
   all_goals
     rcases d with ⟨pBase, b, role, fp⟩
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp⟩ := h
-    obtain ⟨hl_res, hl_st⟩ := load_bt_client hr hb hrole
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
-    first
-    | exact ⟨fl, rfl, hr⟩
-    | (obtain ⟨hrv, _, hvalid⟩ := bt_query_setup hr.1 hb hrole hins hv_sl
-       exact ⟨fl.btL.toPoolBounds, sl, mapFn, hrv, hrep, hvalid, hfp⟩)
+    first | exact ⟨fl, rfl, hr⟩
+          | exact fastBTreeKey_layoutPre hr hb hrole hins hrep hv_sl hfp
 
 /-- Lazy fingerprint deletion in B+-tree slice `(args.b, args.role)` via `pBase`
 (`cost ≤ 289`, `S = r.nodeOwnedSet fl.btL.toPoolBounds`, `¬ReadsWidth`). -/
@@ -335,7 +332,7 @@ def fastBTreeDeleteProg : FastBTreeKeyArgs → Memory.Prog Unit
 `Memory.WellFormed`, `frontier`, `FastLayoutReady`, all other slices, and bucket scalars. -/
 theorem fastBTreeDeleteProg_framedTriple {fl : FastEpochLayout} {w insCount : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {args : FastBTreeKeyArgs} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : args.pBase = fl.pBase)
+    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : fl.pBase = args.pBase)
     (hb : args.b < numBucketsWhp fl.N) (hrole : args.role < 3)
     (hins : insCount ≤ 8 * slabScale fl.N ^ 12)
     (hrep : (fl.btL.toSliceRef args.b args.role).MemRep fl.btL.nSlice sl s₀.mem)
@@ -361,9 +358,10 @@ theorem fastBTreeDeleteProg_framedTriple {fl : FastEpochLayout} {w insCount : �
   dsimp only [FastEpochLayout.btL, epochBTreeLayout] at hbt
   unfold fastBTreeDeleteProg
   dsimp only
-  rw [hp]
-  exact fast_bt_call_ready hr hb hrole (fun r => btreeDeleteLayoutProg (r, args.fp)) hbt
-    Set.subset_union_right
+  rw [← hp]
+  exact fast_load_call_ready hr (loadBTreeSliceRefProg_framedTriple hr hb hrole)
+    (fun r => btreeDeleteLayoutProg (r, args.fp)) (bt_post_rearrange hbt)
+    fun _ ha => bt_owns hr.1 (Set.subset_union_right ha)
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBTreeDeleteProg`. -/
 theorem realizesBounded_fastBTreeDelete :
@@ -375,13 +373,12 @@ theorem realizesBounded_fastBTreeDelete :
   all_goals
     rcases d with ⟨pBase, b, role, fp⟩
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp⟩ := h
-    obtain ⟨hl_res, hl_st⟩ := load_bt_client hr hb hrole
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
-    first
-    | exact ⟨fl, rfl, hr⟩
-    | (obtain ⟨hrv, _, hvalid⟩ := bt_query_setup hr.1 hb hrole hins hv_sl
-       exact ⟨fl.btL.toPoolBounds, sl, mapFn, hrv, hrep, hvalid, hfp⟩)
+    first | exact ⟨fl, rfl, hr⟩
+          | exact fastBTreeKey_layoutPre hr hb hrole hins hrep hv_sl hfp
 
 /-- In-place payload update in B+-tree slice `(args.b, args.role)` via `pBase` (`cost ≤ 289`,
 `S = r.nodeOwnedSet fl.btL.toPoolBounds`, `¬ReadsWidth`). -/
@@ -406,7 +403,7 @@ def fastBTreeUpdateProg : FastBTreeKVArgs → Memory.Prog Unit
 `Memory.WellFormed`, `frontier`, `FastLayoutReady`, all other slices, and bucket scalars. -/
 theorem fastBTreeUpdateProg_framedTriple {fl : FastEpochLayout} {w insCount : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {args : FastBTreeKVArgs} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : args.pBase = fl.pBase)
+    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : fl.pBase = args.pBase)
     (hb : args.b < numBucketsWhp fl.N) (hrole : args.role < 3)
     (hins : insCount ≤ 8 * slabScale fl.N ^ 12)
     (hrep : (fl.btL.toSliceRef args.b args.role).MemRep fl.btL.nSlice sl s₀.mem)
@@ -436,9 +433,10 @@ theorem fastBTreeUpdateProg_framedTriple {fl : FastEpochLayout} {w insCount : �
   dsimp only [FastEpochLayout.btL, epochBTreeLayout] at hbt
   unfold fastBTreeUpdateProg
   dsimp only
-  rw [hp]
-  exact fast_bt_call_ready hr hb hrole (fun r => btreeUpdateLayoutProg ((r, args.fp), args.val))
-    hbt Set.subset_union_right
+  rw [← hp]
+  exact fast_load_call_ready hr (loadBTreeSliceRefProg_framedTriple hr hb hrole)
+    (fun r => btreeUpdateLayoutProg ((r, args.fp), args.val)) (bt_post_rearrange hbt)
+    fun _ ha => bt_owns hr.1 (Set.subset_union_right ha)
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBTreeUpdateProg`. -/
 theorem realizesBounded_fastBTreeUpdate :
@@ -450,12 +448,13 @@ theorem realizesBounded_fastBTreeUpdate :
   all_goals
     rcases d with ⟨pBase, b, role, fp, val⟩
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp, hval⟩ := h
-    obtain ⟨hl_res, hl_st⟩ := load_bt_client hr hb hrole
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first
     | exact ⟨fl, rfl, hr⟩
-    | (obtain ⟨hrv, _, hvalid⟩ := bt_query_setup hr.1 hb hrole hins hv_sl
+    | (obtain ⟨hrv, _, hvalid⟩ := fast_bt_slice_setup hr hb hrole hins hv_sl
        exact ⟨fl.btL.toPoolBounds, sl, mapFn, hrv, hrep, hvalid, hfp, hval⟩)
 
 /-- Proactive-split insertion in B+-tree slice `(args.b, args.role)` via `pBase` (`cost ≤ 2441`,
@@ -471,7 +470,7 @@ to `insCount + 1` and preserving `Memory.WellFormed`, `frontier`, `FastLayoutRea
 slices, and non-`(args.b, args.role)` bucket metadata slots. -/
 theorem fastBTreeInsertProg_framedTriple {fl : FastEpochLayout} {w insCount : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {args : FastBTreeKVArgs} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : args.pBase = fl.pBase)
+    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀) (hp : fl.pBase = args.pBase)
     (hb : args.b < numBucketsWhp fl.N) (hrole : args.role < 3)
     (hins : insCount ≤ 8 * slabScale fl.N ^ 12)
     (hrep : (fl.btL.toSliceRef args.b args.role).MemRep fl.btL.nSlice sl s₀.mem)
@@ -500,9 +499,10 @@ theorem fastBTreeInsertProg_framedTriple {fl : FastEpochLayout} {w insCount : �
   dsimp only [FastEpochLayout.btL, epochBTreeLayout] at hbt
   unfold fastBTreeInsertProg
   dsimp only
-  rw [hp]
-  exact fast_bt_call_ready hr hb hrole (fun r => btreeInsertLayoutProg ((r, args.fp), args.val))
-    hbt Set.Subset.rfl
+  rw [← hp]
+  exact fast_load_call_ready hr (loadBTreeSliceRefProg_framedTriple hr hb hrole)
+    (fun r => btreeInsertLayoutProg ((r, args.fp), args.val)) (bt_post_rearrange hbt)
+    fun _ ha => bt_owns hr.1 ha
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBTreeInsertProg`. -/
 theorem realizesBounded_fastBTreeInsert :
@@ -514,12 +514,13 @@ theorem realizesBounded_fastBTreeInsert :
   all_goals
     rcases d with ⟨pBase, b, role, fp, val⟩
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp, hval⟩ := h
-    obtain ⟨hl_res, hl_st⟩ := load_bt_client hr hb hrole
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first
     | exact ⟨fl, rfl, hr⟩
-    | (obtain ⟨hrv, halloc, hvalid⟩ := bt_query_setup hr.1 hb hrole hins hv_sl
+    | (obtain ⟨hrv, halloc, hvalid⟩ := fast_bt_slice_setup hr hb hrole hins hv_sl
        exact ⟨fl.btL.toPoolBounds, sl, mapFn, hrv, hrep, hvalid, halloc, hfp, hval⟩)
 
 /-! ## Section 3: Unconditional Non-Vacuity & Execution Witnesses -/
