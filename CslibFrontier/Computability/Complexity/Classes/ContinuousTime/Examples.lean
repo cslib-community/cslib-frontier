@@ -1541,7 +1541,7 @@ private noncomputable def mkMaxSystem {α β : Type} {encIn : α ↪ List Bool}
   decode_uniform := hdec
   ref := ref
 
-private noncomputable def boundedMaxSystemCore (B : ℕ) {β : Type}
+private noncomputable def boundedMaxSystemCore (B : ℕ) (hB : 2 ≤ B) {β : Type}
     {encOut : β ↪ List Bool} (decode : List Bool → β)
     (hdec : BitComputableIn nc1Discipline.paramClass encBits encOut decode) :
     ContinuousTimeSystem (encBoundedMaxInstance B) encOut nc1Discipline :=
@@ -1621,7 +1621,7 @@ replicator ODE with all dynamical, attraction, spectral, readout, `Θ(log m)` ha
 `LogspaceUniformNC 1` / `NC` circuit obligations proved unconditionally. -/
 theorem boundedMaxIndex_mem_FCLOG (B : ℕ) (hB : 2 ≤ B) :
     boundedMaxIndexFun B ∈ FCLOG (encBoundedMaxInstance B) encNat :=
-  mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B (fun bs => bs.findIdx id) maxDecode_uniform)
+  mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B hB (fun bs => bs.findIdx id) maxDecode_uniform)
     BoundedMaxInstance.toMaxInstance (boundedMaxIndexFun B) characteristicTime_maxRefJacobian
     (fun a x hx => max_cast_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx)
     (fun a => max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
@@ -1632,7 +1632,7 @@ theorem boundedMaxIndex_mem_FCLOG (B : ℕ) (hB : 2 ≤ B) :
 a `BoundedMaxInstance B` (`B ≥ 2`) sits at index `0` lies in `CLOG (encBoundedMaxInstance B)`. -/
 theorem boundedMaxZeroLang_mem_CLOG (B : ℕ) (hB : 2 ≤ B) :
     boundedMaxZeroLang B ∈ CLOG (encBoundedMaxInstance B) :=
-  mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B (fun bs => bs.headD false) maxHead_uniform)
+  mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B hB (fun bs => bs.headD false) maxHead_uniform)
     BoundedMaxInstance.toMaxInstance (indicator (boundedMaxZeroLang B))
     characteristicTime_maxRefJacobian
     (fun a x hx => by

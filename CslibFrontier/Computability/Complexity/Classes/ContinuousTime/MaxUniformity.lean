@@ -229,33 +229,39 @@ private theorem maxVectorField_tokens_of_two_le {n : ℕ} (hn : 2 ≤ n) (i : Fi
 
 private theorem computableInLogSpace_exprToken_tag (tag : List Bool) (f : ℕ → ExprToken)
     (hf : ∀ n, encExprToken (f n) = tag ++ encNat n) :
-    ComputableInLogSpace f encUnary encExprToken := by
-  have hbin : ComputableInLogSpace (fun n : ℕ => n) encUnary encNat :=
-    ComputableInLogSpace.unaryToBinary (by logspace)
-  exact (show ComputableInLogSpace (fun n : ℕ => tag ++ encNat n) encUnary encBits by
-    logspace).congr fun n => (hf n).symm
+    ComputableInLogSpace f encUnary encExprToken :=
+  ((ComputableInLogSpace.const (encIn := encUnary) (encMid := encBits) tag).bitsAppend
+    (ComputableInLogSpace.unaryToBinary
+      (ComputableInLogSpace.id (encIn := encUnary))).encoding_comp).congr
+    fun n => hf n
 
 private theorem computableInLogSpace_maxFieldExprTokens :
     ComputableInLogSpace
       (fun p : ℕ × ℕ =>
         maxFieldTokPrefix p.1 p.2 ++ ((List.range p.1).map maxFieldTokPair).flatten)
       (encProd encUnary encUnary) (encList encExprToken) := by
-  have hvar := computableInLogSpace_exprToken_tag [false, false, false] ExprToken.var
-    fun _ => rfl
-  have hpar := computableInLogSpace_exprToken_tag [false, false, true] ExprToken.param
-    fun _ => rfl
-  have hsum := computableInLogSpace_exprToken_tag [true, true, false] ExprToken.sum
-    fun _ => rfl
+  have hvar := computableInLogSpace_exprToken_tag [false, false, false] ExprToken.var fun _ => rfl
+  have hpar := computableInLogSpace_exprToken_tag [false, false, true] ExprToken.param fun _ => rfl
+  have hsum := computableInLogSpace_exprToken_tag [true, true, false] ExprToken.sum fun _ => rfl
+  have hs := ComputableInLogSpace.snd (encProd encUnary encUnary) encUnary
   have hpref : ComputableInLogSpace (fun p : ℕ × ℕ => maxFieldTokPrefix p.1 p.2)
-      (encProd encUnary encUnary) (encList encExprToken) := by
-    unfold maxFieldTokPrefix
-    logspace
+      (encProd encUnary encUnary) (encList encExprToken) :=
+    ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.mul)
+      (ComputableInLogSpace.listCons (hvar.comp' (ComputableInLogSpace.snd encUnary encUnary))
+        (ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.add)
+          (ComputableInLogSpace.listCons (hpar.comp' (ComputableInLogSpace.snd encUnary encUnary))
+            (ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.neg)
+              (ComputableInLogSpace.listCons
+                (hsum.comp' (ComputableInLogSpace.fst encUnary encUnary))
+                (ComputableInLogSpace.const []))))))
   have hpair : ComputableInLogSpace (fun q : (ℕ × ℕ) × ℕ => maxFieldTokPair q.2)
-      (encProd (encProd encUnary encUnary) encUnary) (encList encExprToken) := by
-    unfold maxFieldTokPair
-    logspace
+      (encProd (encProd encUnary encUnary) encUnary) (encList encExprToken) :=
+    ComputableInLogSpace.listCons (ComputableInLogSpace.const ExprToken.mul)
+      (ComputableInLogSpace.listCons (hpar.comp' hs)
+        (ComputableInLogSpace.listCons (hvar.comp' hs) (ComputableInLogSpace.const [])))
   have hbody := (ComputableInLogSpace.listFlatten encExprToken).comp'
-    (ComputableInLogSpace.map_range (.pair .unary .unary) (by logspace) hpair)
+    (ComputableInLogSpace.map_range (.pair .unary .unary)
+      (ComputableInLogSpace.fst encUnary encUnary) hpair)
   exact ComputableInLogSpace.listAppend hpref hbody
 
 private noncomputable def maxFieldTokCode (m : ℕ) : List Bool :=
@@ -404,14 +410,23 @@ private theorem decode_dnf_clause_logspace (active : ℕ → ℕ → Bool)
         (encProd encUnary encUnary) encUnary by
       have h := computableInLogSpace_decodeClauseLen
       logspace).congr fun _ => rfl
-  refine (ComputableInLogSpace.ite hact
-      (ComputableInLogSpace.pair hop (ComputableInLogSpace.map_range (.pair .unary .unary)
-        computableInLogSpace_decodeClauseLen computableInLogSpace_decodeClauseLitWire))
-      (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_
-  cases h : active p.1 p.2 <;> simp [Unbounded.dnfClauseRow, decodeClauseLen, h]
-  refine List.ext_getElem (by simp) fun r _ _ => ?_
-  simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range, decodeClauseLitWire]
-  split_ifs <;> rfl
+  have hwires := ComputableInLogSpace.map_range (.pair .unary .unary)
+    computableInLogSpace_decodeClauseLen computableInLogSpace_decodeClauseLitWire
+  refine (ComputableInLogSpace.ite hact (ComputableInLogSpace.pair hop hwires)
+    (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_
+  dsimp only
+  cases active p.1 p.2 with
+  | false => simp [Unbounded.dnfClauseRow]
+  | true =>
+    simp only [Unbounded.dnfClauseRow, ↓reduceIte, decodeClauseLen, List.length_ofFn,
+      Prod.mk.injEq, true_and]
+    refine List.ext_getElem (by simp) fun r _ _ => ?_
+    simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range, decodeClauseLitWire]
+    by_cases h1 : r < 2 * (p.2 / (p.1 + 1))
+    · simp [h1]
+    · by_cases h2 : r = 2 * (p.2 / (p.1 + 1))
+      · simp [h2]
+      · by_cases h3 : r < 2 * (p.2 / (p.1 + 1)) + 1 + p.2 % (p.1 + 1) <;> simp [h1, h2, h3]
 
 /-- Soundness of the bounded-index DNF clause encoding for `bs.findIdx id`. -/
 private theorem decode_dnf_mp (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N)
@@ -428,24 +443,36 @@ private theorem decode_dnf_mp (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitStrin
     ∃ bs : List Bool, ∃ j : ℕ,
       List.ofFn x = encProd encUnary encBits (j, bs) ∧ P j (bs.findIdx id) = true := by
   rcases h with ⟨idx, _, hact, hall⟩
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.mem_ofFn, forall_exists_index,
-    forall_apply_eq_imp_iff] at hact hall
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hact
+  rcases hact with ⟨⟨hP, hjN⟩, hklen⟩
   let j := idx / (N + 1)
   let k := idx % (N + 1)
   let bs := (List.ofFn x).drop (2 * j + 1)
-  have hx_eq : List.ofFn x = encProd encUnary encBits (j, bs) :=
-    (ofFn_eq_encProd_encUnary_encBits_iff x j bs).mpr ⟨hact.1.2,
-      fun r hr => by simpa [hr] using hall ⟨r.val, lt_min (by omega) r.isLt⟩,
-      by simpa [Nat.lt_irrefl] using hall ⟨2 * j, lt_min (by omega) hact.1.2⟩, rfl⟩
+  simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff] at hall
+  change ∀ r : Fin (min (2 * j + 1 + k + 1) N),
+      x ⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩ =
+        (if r.val < 2 * j then true else if r.val = 2 * j then false
+         else if r.val < 2 * j + 1 + k then false else true) at hall
+  have hx_eq : List.ofFn x = encProd encUnary encBits (j, bs) := by
+    refine (ofFn_eq_encProd_encUnary_encBits_iff x j bs).mpr ⟨hjN, fun r hr => ?_, ?_, rfl⟩
+    · have h0 := hall ⟨r.val, lt_min (by omega) r.isLt⟩
+      rw [ite_eq_left hr] at h0
+      exact h0
+    · have h0 := hall ⟨2 * j, lt_min (by omega) hjN⟩
+      rw [ite_eq_right (Nat.lt_irrefl _), ite_eq_left rfl] at h0
+      exact h0
   have hfind : bs.findIdx id = k := by
-    refine (findIdx_id_eq_iff bs k).mpr ⟨by simp [bs]; omega, fun t _ ht => ?_, fun _ => ?_⟩
-    · simpa [bs, List.getElem_drop, show ¬ 2 * j + 1 + t < 2 * j by omega,
-        show 2 * j + 1 + t ≠ 2 * j by omega,
-        show 2 * j + 1 + t < 2 * j + 1 + k by omega] using hall ⟨2 * j + 1 + t, by omega⟩
-    · simpa [bs, List.getElem_drop, show ¬ 2 * j + 1 + k < 2 * j by omega,
-        show 2 * j + 1 + k ≠ 2 * j by omega,
-        show ¬ 2 * j + 1 + k < 2 * j + 1 + k by omega] using hall ⟨2 * j + 1 + k, by omega⟩
-  exact ⟨bs, j, hx_eq, hfind ▸ hact.1.1⟩
+    have hlen_bs : bs.length = N - (2 * j + 1) := by simp [bs]
+    refine (findIdx_id_eq_iff bs k).mpr ⟨by omega, fun t htl ht => ?_, fun hkt => ?_⟩
+    · have h0 := hall ⟨2 * j + 1 + t, by omega⟩
+      dsimp only at h0
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)] at h0
+      simpa [bs, List.getElem_drop, List.getElem_ofFn] using h0
+    · have h0 := hall ⟨2 * j + 1 + k, by omega⟩
+      dsimp only at h0
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)] at h0
+      simpa [bs, List.getElem_drop, List.getElem_ofFn] using h0
+  exact ⟨bs, j, hx_eq, hfind ▸ hP⟩
 
 /-- Completeness of the bounded-index DNF clause encoding for `bs.findIdx id`. -/
 private theorem decode_dnf_mpr (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N)
@@ -465,14 +492,20 @@ private theorem decode_dnf_mpr (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitStri
   obtain ⟨hjN, hones, hzero, hdrop⟩ := (ofFn_eq_encProd_encUnary_encBits_iff x j bs).mp hxeq
   let k := bs.findIdx id
   have hN : bs.length = N - (2 * j + 1) := by simpa using congrArg List.length hdrop
+  have hk_le : k ≤ N - (2 * j + 1) := hN ▸ findIdx_le_length bs
   have hfind := (findIdx_id_eq_iff bs k).mp rfl
-  let idx := k + (N + 1) * j
+  let idx := j * (N + 1) + k
+  have hidx_eq : idx = k + (N + 1) * j := by dsimp only [idx]; ring
   have hj_eq : idx / (N + 1) = j := by
-    rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+    rw [hidx_eq, Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
   have hk_eq : idx % (N + 1) = k := by
-    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-  refine ⟨idx, by have := findIdx_le_length bs; nlinarith,
-    by simp [hj_eq, hk_eq, hjN, hP, hN ▸ findIdx_le_length bs], ?_⟩
+    rw [hidx_eq, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
+  have hidx_lt : idx < N * (N + 1) := by
+    have : (j + 1) * (N + 1) ≤ N * (N + 1) := Nat.mul_le_mul_right _ (by omega)
+    nlinarith
+  refine ⟨idx, hidx_lt, ?_, ?_⟩
+  · simp only [hj_eq, hk_eq, hjN, hk_le, decide_true, Bool.and_true]
+    exact hP
   simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, hj_eq, hk_eq]
   intro r
   have hrN : r.val < N := lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)
@@ -490,8 +523,8 @@ private theorem decode_dnf_mpr (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitStri
         exact this.symm
       by_cases hr3 : r.val < 2 * j + 1 + k
       · simpa [hr1, hr2, hr3, hget] using hfind.2.1 _ (by omega) (by omega)
-      · simpa [hr1, hr2, hr3, hget, show r.val - (2 * j + 1) = k by omega] using
-          hfind.2.2 (by omega)
+      · have hklt : k < bs.length := by omega
+        simpa [hr1, hr2, hr3, hget, show r.val - (2 * j + 1) = k by omega] using hfind.2.2 hklt
 
 private theorem mem_LogspaceUniformAC_zero_findIdx_query (P : ℕ → ℕ → Bool)
     (hP : ComputableInLogSpace (fun p : ℕ × ℕ => P p.1 p.2)
@@ -514,12 +547,13 @@ private theorem mem_LogspaceUniformAC_zero_findIdx_query (P : ℕ → ℕ → Bo
   refine mem_LogspaceUniformAC_zero_of_dnf_range _ M act lits (by logspace)
     (decode_dnf_clause_logspace act ?_)
     (fun N x => ⟨decode_dnf_mp P N x, decode_dnf_mpr P N x⟩)
-  have hp : ComputableInLogSpace
-      (fun p : ℕ × ℕ => P (p.2 / (p.1 + 1)) (p.2 % (p.1 + 1)))
-      (encProd encUnary encUnary) encBool :=
-    hP.comp' (by logspace)
-  dsimp only [act]
-  logspace
+  have hj : ComputableInLogSpace (fun p : ℕ × ℕ => p.2 / (p.1 + 1))
+      (encProd encUnary encUnary) encUnary := by logspace
+  have hk : ComputableInLogSpace (fun p : ℕ × ℕ => p.2 % (p.1 + 1))
+      (encProd encUnary encUnary) encUnary := by logspace
+  have hp := hP.comp' (ComputableInLogSpace.pair hj hk)
+  exact ComputableInLogSpace.bool_and (ComputableInLogSpace.bool_and hp (by logspace))
+    (by logspace)
 
 private theorem computableInLogSpace_unaryTestBit :
     ComputableInLogSpace (fun p : ℕ × ℕ => p.2.testBit p.1)
@@ -1071,10 +1105,11 @@ private theorem isTerm1_delimit_append {w rest : List Bool} (_hw : w ≠ []) :
     have hq_even : q % 2 = 0 := by
       by_contra hq1; exact Bool.noConfusion ((heven q (by omega) hq_lt (by omega)).symm.trans hqf)
     have hdw_end : uBit (dw ++ rest) dw.length = false := by
-      simp [uBit, show dw.length ≠ 0 by omega, List.getD_eq_getElem?_getD,
-        List.getElem?_append_left (by omega : dw.length - 1 < dw.length),
-        List.getElem?_eq_getElem (by omega : dw.length - 1 < dw.length),
-        dw, delimit_eq_ofFn_bits, show 2 * w.length + 1 - 1 = 2 * w.length by omega]
+      simp only [uBit, show dw.length ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD]
+      rw [List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega),
+        Option.getD_some]
+      simp only [dw, delimit_eq_ofFn_bits, List.getElem_ofFn, List.length_ofFn,
+        show 2 * w.length + 1 - 1 = 2 * w.length by omega, ↓reduceIte]
     refine ⟨by omega, by simp, hdw_end, q, hq_lt, hqf, fun r hqr hrdw => ?_, by omega⟩
     by_contra hr
     exact Nat.not_lt.mpr (Finset.le_max' S r (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hrdw,
@@ -1224,27 +1259,24 @@ private theorem extOpOfCode_arity (c : ℕ) : (extOpOfCode c).arity = extArityOf
 @[simp] private theorem extOpOfCode_zero : extOpOfCode 0 = .ac .not := rfl
 
 @[simp] private theorem extOpOfCode_and (m : ℕ) : extOpOfCode (3 * m + 1) = .ac (.and m) := by
-  simp [extOpOfCode, show (3 * m + 1) ≠ 0 by omega, show (3 * m + 1) % 3 = 1 by omega,
-    show (3 * m + 1) / 3 = m by omega]
+  simp [extOpOfCode, show (3 * m + 1) % 3 = 1 by omega, show (3 * m + 1) / 3 = m by omega]
 
 @[simp] private theorem extOpOfCode_or (m : ℕ) : extOpOfCode (3 * m + 2) = .ac (.or m) := by
-  simp [extOpOfCode, show (3 * m + 2) ≠ 0 by omega, show (3 * m + 2) % 3 = 2 by omega,
-    show (3 * m + 2) / 3 = m by omega]
+  simp [extOpOfCode, show (3 * m + 2) % 3 = 2 by omega, show (3 * m + 2) / 3 = m by omega]
 
 @[simp] private theorem extOpOfCode_gate (m : ℕ) : extOpOfCode (3 * m + 3) = .gate m := by
-  simp [extOpOfCode, show (3 * m + 3) ≠ 0 by omega, show (3 * m + 3) % 3 = 0 by omega,
-    show (3 * m + 3) / 3 = m + 1 by omega]
+  simp [extOpOfCode, show (3 * m + 3) % 3 = 0 by omega, show (3 * m + 3) / 3 = m + 1 by omega]
 
 @[simp] private theorem extArityOfCode_zero : extArityOfCode 0 = 1 := rfl
 
 @[simp] private theorem extArityOfCode_and (m : ℕ) : extArityOfCode (3 * m + 1) = m := by
-  rw [← extOpOfCode_arity, extOpOfCode_and]; rfl
+  rw [← extOpOfCode_arity, extOpOfCode_and]
 
 @[simp] private theorem extArityOfCode_or (m : ℕ) : extArityOfCode (3 * m + 2) = m := by
-  rw [← extOpOfCode_arity, extOpOfCode_or]; rfl
+  rw [← extOpOfCode_arity, extOpOfCode_or]
 
 @[simp] private theorem extArityOfCode_gate (m : ℕ) : extArityOfCode (3 * m + 3) = m := by
-  rw [← extOpOfCode_arity, extOpOfCode_gate]; rfl
+  rw [← extOpOfCode_arity, extOpOfCode_gate]
 
 private theorem extArityOfCode_inSpace :
     ComputableInSpace extArityOfCode encNat encNat (fun n => (encNat n).length) := by
@@ -1253,7 +1285,7 @@ private theorem extArityOfCode_inSpace :
 private theorem extOpOfCode_arity_le {c M : ℕ} (hM : 1 ≤ M) (hc : c ≤ 3 * M + 3) :
     (extOpOfCode c).arity ≤ M := by
   rw [extOpOfCode_arity]
-  dsimp only [extArityOfCode]
+  simp only [extArityOfCode, decide_eq_true_eq]
   split_ifs <;> omega
 
 private structure GateLayer (selfL : ℕ) where
@@ -1298,7 +1330,9 @@ private def layer0 : GateLayer 0 where
     if decide (a = 0) then opAnd 0 else if decide (a = 1) then opOr 0
     else if decide (a = 2) then (if decide (b < N) then opNot else opOr 0) else opOr 0
   wire _ _ b _ _ _ := b
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr, opNot]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj
     split_ifs at hj <;> simp at hj <;> left <;> omega
@@ -1327,12 +1361,17 @@ private def layer1 : GateLayer 1 where
        else if decide (j < c - b) then b + j else negInputW N c)
     else if decide (a = 2) then (if decide (j = 0) then b + d else c + d)
     else (if decide (j = 0) then negInputW N (b + d) else negInputW N (c + d))
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [negInputW, wire4, pack4, stride4]
 
@@ -1347,12 +1386,17 @@ private def layer2 : GateLayer 2 where
     if decide (a = 0) then wire4 N 1 1 j b 0
     else if decide (a = 1) then (if decide (j = 0) then wire4 N 1 2 b c d else wire4 N 1 3 b c d)
     else (if decide (2 * j + 1 < N) then wire4 N 1 0 (2 * j) 0 0 else constFalseW N)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
 
@@ -1373,12 +1417,17 @@ private def layer3 : GateLayer 3 where
     else if decide (a = 2) then wire4 N 2 0 j 0 0
     else (if decide (j < b) then wire4 N 2 0 j 0 0
           else if decide (j < b + (N - c)) then constTrueW N else constFalseW N)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opNot, opOr, opGate]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4]
 
@@ -1401,12 +1450,17 @@ private def layer4 : GateLayer 4 where
        else wire4 N 3 0 (b + (j - 2)) 0 0)
     else if decide (a = 1) then wire4 N 3 3 b c 0
     else (if decide (j = 0) then negInputW N (b + 1) else c - 1)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr, opNot]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [negInputW, wire4, pack4, stride4]
 
@@ -1422,12 +1476,17 @@ private def layer5 : GateLayer 5 where
     else if decide (d + (j - 1) < c - b) then
       (if decide ((d + (j - 1)) % 2 = 1) then wire4 N 2 1 a b (d + (j - 1)) else constTrueW N)
     else constTrueW N
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [negInputW, constTrueW, wire4, pack4, stride4]
 
@@ -1457,12 +1516,17 @@ private def layer6 : GateLayer 6 where
     else if decide (a = 2) then wire4 N 4 2 b c 0
     else (if decide (0 < j) then (if decide (j + b < N) then wire4 N 4 0 j (j + b) 0
           else constFalseW N) else constFalseW N)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr, opNot]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
 
@@ -1492,12 +1556,17 @@ private def layer7 : GateLayer 7 where
          (if decide (b + (d - c) < N) then wire4 N 6 1 b (b + (d - c)) 0 else constTrueW N)
        else (if decide (b + (d - c) < N) then wire4 N 6 0 b c d else constFalseW N))
     else (if decide (j = 0) then wire4 N 3 3 b c 0 else wire4 N 4 1 b (c + 1) 0)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4]
 
@@ -1525,16 +1594,27 @@ private def layer8 (bound? : Option ℕ) : GateLayer 8 where
       | some B =>
         if B.testBit j then b + 3 + 2 * j else negInputW N (b + 3 + 2 * j)
       | none => 0
-  hop_bound _ _ _ _ _ := by cases bound? <;> dsimp only <;> split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr, opNot, opAnd]
+    cases bound? <;> dsimp only <;> split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     cases bound? <;> dsimp only at hj ⊢
     all_goals
       simp only [decide_eq_true_eq] at hj ⊢
       split_ifs at hj <;> simp at hj <;>
-        first | (left; omega)
-          | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
-  hop := by cases bound? <;> dsimp only <;> space
-  hwire := by cases bound? <;> dsimp only <;> space [negInputW, wire4, pack4, stride4]
+        first
+        | (left; omega)
+        | (split_ifs <;> first
+            | (left; omega)
+            | (apply hwires_wire4 <;> omega))
+  hop := by
+    cases bound? with
+    | none => dsimp only; space
+    | some _ => dsimp only; space
+  hwire := by
+    cases bound? with
+    | none => dsimp only; space [wire4, pack4, stride4]
+    | some _ => dsimp only; space [negInputW, wire4, pack4, stride4]
 
 private def layer9 (bound? : Option ℕ) : GateLayer 9 where
   opCode N a b c d :=
@@ -1563,16 +1643,27 @@ private def layer9 (bound? : Option ℕ) : GateLayer 9 where
         else if B.testBit (d + j) then b + 3 + 2 * (d + j)
         else negInputW N (b + 3 + 2 * (d + j))
       | none => 0
-  hop_bound _ _ _ _ _ := by cases bound? <;> dsimp only <;> split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr, opAnd]
+    cases bound? <;> dsimp only <;> split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     cases bound? <;> dsimp only at hj ⊢
     all_goals
       simp only [decide_eq_true_eq] at hj ⊢
       split_ifs at hj <;> simp at hj <;>
-        first | (left; omega)
-          | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
-  hop := by cases bound? <;> dsimp only <;> space
-  hwire := by cases bound? <;> dsimp only <;> space [negInputW, wire4, pack4, stride4]
+        first
+        | (left; omega)
+        | (split_ifs <;> first
+            | (left; omega)
+            | (apply hwires_wire4 <;> omega))
+  hop := by
+    cases bound? with
+    | none => dsimp only; space
+    | some _ => dsimp only; space
+  hwire := by
+    cases bound? with
+    | none => dsimp only; space [wire4, pack4, stride4]
+    | some _ => dsimp only; space [negInputW, wire4, pack4, stride4]
 
 private def layer10 (bound? : Option ℕ) : GateLayer 10 where
   opCode N a b c _ :=
@@ -1596,16 +1687,27 @@ private def layer10 (bound? : Option ℕ) : GateLayer 10 where
     else match bound? with
       | some B => if decide (j = B.size) then wire4 N 8 3 b c 0 else wire4 N 9 2 b c j
       | none => 0
-  hop_bound _ _ _ _ _ := by cases bound? <;> dsimp only <;> split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opNot, opOr, opAnd]
+    cases bound? <;> dsimp only <;> split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     cases bound? <;> dsimp only at hj ⊢
     all_goals
       simp only [decide_eq_true_eq] at hj ⊢
       split_ifs at hj <;> simp at hj <;>
-        first | (left; omega)
-          | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
-  hop := by cases bound? <;> dsimp only <;> space
-  hwire := by cases bound? <;> dsimp only <;> space [wire4, pack4, stride4]
+        first
+        | (left; omega)
+        | (split_ifs <;> first
+            | (left; omega)
+            | (apply hwires_wire4 <;> omega))
+  hop := by
+    cases bound? with
+    | none => dsimp only; space
+    | some _ => dsimp only; space
+  hwire := by
+    cases bound? with
+    | none => dsimp only; space [wire4, pack4, stride4]
+    | some _ => dsimp only; space [wire4, pack4, stride4]
 
 private def layer11 : GateLayer 11 where
   opCode N a b c _ :=
@@ -1621,12 +1723,17 @@ private def layer11 : GateLayer 11 where
     if decide (a = 0) then wire4 N 10 1 j 0 0
     else if decide (a = 1) then wire4 N 10 3 b c 0
     else (if decide (j = 0) then wire4 N 10 2 b 0 0 else wire4 N 7 3 b c 0)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr, opNot, opAnd]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [wire4, pack4, stride4]
 
@@ -1650,12 +1757,17 @@ private def layer12 : GateLayer 12 where
     else if decide (a = 1) then
       (if decide (j = 0) then wire4 N 4 0 b c 0 else wire4 N 11 1 b c 0)
     else wire4 N 11 2 j b 0
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
 
@@ -1676,12 +1788,17 @@ private def layer13 : GateLayer 13 where
           else if decide (j = 1) then wire4 N 3 3 N (b / 17 + 1) 0
           else if decide (b % 17 = 7) then wire4 N 12 2 (b / 17) 0 0
           else if decide (delimit2BitNat (b % 17) = 1) then constTrueW N else constFalseW N)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr, opAnd]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4, delimit2BitNat]
 
@@ -1701,12 +1818,17 @@ private def layer14 : GateLayer 14 where
         (if decide (off % 2 = 1) then b + off / 2 else constTrueW N)
       else if decide (off < 2 * (c - b + 1) + 2) then constTrueW N
       else constFalseW N
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4]
 
@@ -1717,12 +1839,17 @@ private def layer15 : GateLayer 15 where
     else if decide (a = 1) then wire4 N 13 1 j 0 0
     else if decide (a = 2) then wire4 N 13 2 j 0 0
     else wire4 N 13 3 j 0 0
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [wire4, pack4, stride4]
 
@@ -1745,12 +1872,17 @@ private def layer16 : GateLayer 16 where
         if decide (b < pref) then constTrueW N
         else if decide ((b - pref) / 3 + 1 < N + 1) then wire4 N 3 3 N ((b - pref) / 3 + 1) 0
         else constFalseW N
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opNot, opOr, opAnd]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4]
 
@@ -1765,12 +1897,17 @@ private def layer17 : GateLayer 17 where
     if decide (a = 0) then (if decide (j = 0) then wire4 N 12 0 0 0 0 else wire4 N 16 0 0 0 0)
     else if decide (a = 1) then wire4 N 16 1 b c j
     else (if decide (2 * j + 1 < N) then wire4 N 16 2 j 0 0 else constFalseW N)
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;>
-      first | (left; omega)
-        | (split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega))
+      first
+      | (left; omega)
+      | (split_ifs <;> first
+          | (left; omega)
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
 
@@ -1778,7 +1915,9 @@ private def layer18 : GateLayer 18 where
   opCode N a b _ _ :=
     if decide (a = 0) then (if decide (b < N) then opOr N else opOr 0) else opOr 0
   wire N _ b _ _ j := wire4 N 17 1 b j 0
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj
     split_ifs at hj <;> simp at hj <;> apply hwires_wire4 <;> omega
@@ -1789,7 +1928,9 @@ private def layer19 : GateLayer 19 where
   opCode N a b _ _ := if decide (a = 0) then (if decide (2 * b + 1 < N) then opAnd 2 else opOr 0)
     else opOr 0
   wire N _ b _ _ j := if decide (j = 0) then wire4 N 1 0 (2 * b) 0 0 else wire4 N 18 0 b 0 0
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;> split_ifs <;> apply hwires_wire4 <;> omega
@@ -1799,7 +1940,9 @@ private def layer19 : GateLayer 19 where
 private def layer20 : GateLayer 20 where
   opCode N a _ _ _ := if decide (a = 0) then opOr N else opOr 0
   wire N _ _ _ _ j := if decide (2 * j + 1 < N) then wire4 N 19 0 j 0 0 else constFalseW N
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj <;> split_ifs <;> apply hwires_wire4 <;> omega
@@ -1819,7 +1962,9 @@ private def layer21 (q : MaxTCQuery) : GateLayer 21 where
       | .indicatorBit => wire4 N 15 3 0 0 0
       | .boundedLen _ => wire4 N 17 2 0 0 0
       | .boundedBit _ => wire4 N 20 0 0 0 0
-  hop_bound _ _ _ _ _ := by split_ifs <;> omega
+  hop_bound _ _ _ _ _ := by
+    dsimp only [opAnd, opOr]
+    split_ifs <;> omega
   hwires _ _ _ _ _ _ _ _ _ _ hj := by
     simp only [decide_eq_true_eq] at hj ⊢
     split_ifs at hj <;> simp at hj
@@ -2773,8 +2918,7 @@ private theorem evalL_4_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     rw [maxVal_negInput q x (by omega), maxVal_lt (by omega)]
     simp [evalL, pGoodData, h2c.1, h2c.2.1, h2c.2.2.1, h2c.2.2.2]
   · simp only [evalL, show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
-      false_and, true_and, hcond, ↓reduceIte]
-      true_and, h2c, ↓reduceIte]
+      false_and, true_and, h2c, ↓reduceIte]
     exact evalGate_or0 layer4 x q
       (by simp only [layer4, decide_eq_true_eq]
           split_ifs <;> first | rfl | omega)
@@ -2849,7 +2993,6 @@ private theorem evalL_6_a0_pos (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N
       (fun j => maxVal q N x ((getLayer q 6).2.wire N 0 b c d j.val)) := by
   rw [getLayer_6, ← evalGate_or_exists layer6 x q
       (by simp [layer6, hbN, hc0, hcd, hdN, hbc, hbd]) _ fun δ hdl => by
-      fun δ hdl => by
         dsimp [layer6]
         split_ifs with h2d hpd
         · rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
@@ -3391,8 +3534,7 @@ private theorem evalL_11_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, pMaxTermCountEq, h2c.1, h2c.1.le, h2c.2]
   · simp only [evalL, show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
-      false_and, true_and, hcond, ↓reduceIte]
-      true_and, h2c, ↓reduceIte]
+      false_and, true_and, h2c, ↓reduceIte]
     exact evalGate_or0 layer11 x q
       (by simp only [layer11, decide_eq_true_eq]
           split_ifs <;> first | rfl | omega)
@@ -3438,8 +3580,7 @@ private theorem evalL_12_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           simp [evalL, hp, hbN])]
     simp [evalL, pIndicatorMaxHit, hbN]
   · simp only [evalL, show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
-      false_and, true_and, hcond, ↓reduceIte]
-      true_and, hbN, ↓reduceIte]
+      false_and, true_and, hbN, ↓reduceIte]
     exact evalGate_or0 layer12 x q (by simp [layer12, hbN])
 
 private theorem evalL_12_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
@@ -5302,11 +5443,10 @@ private theorem boundedBit_cell_eq {N k : ℕ} (x : BitString N) (a : MaxInstanc
       sum_pIsTerm_start1 x a.entries hent hpos hx u]
   rw [encRatList_maxParams_eq_map, hslice, Option.some.injEq,
     boundedBit_delimit_bit x a hx u off hoff_lt]
-  have hs1 : 1 ≤ start1 a.entries u.val := by simp [start1]
   have hfl_eq : 2 * k + end1 a.entries u.val - (2 * k + start1 a.entries u.val) + 1 =
       frameLen a.entries[u.val] := by omega
   simp [pBoundedBitCell, Bool.and_eq_true, decide_eq_true_eq, hr_st, hfl_eq, hfr, hcnt,
-    hs1, hsp, hpN, hu_ltN, hlo,
+    start1, hsp, hpN, hu_ltN, hlo,
     show k < ratStart a.entries u.val + 2 * frameLen a.entries[u.val] + 3 by
       simp [ratFrameLen] at hoff_lt; omega,
     off, Nat.add_assoc]
@@ -5334,8 +5474,7 @@ private theorem boundedBit_cell_mp {N k : ℕ} (x : BitString N) (a : MaxInstanc
   have hre : ratEnd a.entries u.val = ratStart a.entries u.val + ratFrameLen a.entries[u.val] := by
     simp [ratEnd, ratStart, Finset.sum_range_succ, List.getD_eq_getElem?_getD, u.isLt]
   exact (boundedBit_cell_eq x a hx' u (by omega)
-    (by simp only [ratFrameLen] at hre; omega)).mp (by
-      simpa [pBoundedBitCell, Bool.and_eq_true, decide_eq_true_eq] using hcell)
+    (by simp only [ratFrameLen] at hre; omega)).mp hcell
 
 /-- Completeness of `pBoundedBitCell`: any true output bit of `maxParams a` is witnessed by a
 matching `(s, p, t)` frame cell. -/
@@ -5922,7 +6061,7 @@ private theorem logspace_invRatBit :
     (ComputableInLogSpace.ite_decide (by logspace : ComputableInLogSpace
         (fun p : ℕ × ℕ => decide (p.1 % 2 = 0)) _ encBool)
       (ComputableInLogSpace.const true)
-      (ComputableInLogSpace.ite_decide (by
+      (ComputableInLogSpace.ite (by
           logspace : ComputableInLogSpace (fun p : ℕ × ℕ =>
             decide (p.1 / 2 = 0) || decide (p.1 / 2 = 2) || decide (p.1 / 2 = 3)) _ encBool)
         (ComputableInLogSpace.const true)
@@ -5944,17 +6083,15 @@ private theorem mem_NC_of_valid_pred {α : Type} (enc : α ↪ List Bool) (lenFn
       LogspaceUniformNCAll := by
   have hK : ComputableInLogSpace (fun w : List Bool => (takeHeaderT.run true w).length / 2)
       encBits encUnary :=
-    have htake : ComputableInLogSpace (takeHeaderT.run true) encBits encBits :=
-      takeHeaderT.computableInLogSpace fun _ => rfl
-    by logspace
+    ComputableInLogSpace.unaryDiv
+      (ComputableInLogSpace.bitsLength.comp (takeHeaderT.computableInLogSpace fun _ => rfl))
+      (ComputableInLogSpace.const 2)
   have hM : ComputableInLogSpace
       (fun w : List Bool => (frameCount'T.run false (dropHeaderT.run false w)).length)
       encBits encUnary :=
-    have hd : ComputableInLogSpace (dropHeaderT.run false) encBits encBits :=
-      dropHeaderT.computableInLogSpace fun _ => rfl
-    have hc : ComputableInLogSpace (frameCount'T.run false) encBits encBits :=
-      frameCount'T.computableInLogSpace fun _ => rfl
-    by logspace
+    ComputableInLogSpace.bitsLength.comp
+      ((frameCount'T.computableInLogSpace fun _ => rfl).comp
+        (dropHeaderT.computableInLogSpace fun _ => rfl))
   have hP := hpred.comp' (ComputableInLogSpace.pair hK hM)
   have hKM : ∀ (a : α) (k : ℕ),
       (takeHeaderT.run true (encBitQuery enc (k, a))).length / 2 = k ∧
