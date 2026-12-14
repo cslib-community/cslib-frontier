@@ -123,10 +123,14 @@ def admissible (viable : Set Coord → Prop) (limit : ℕ) : Set (Timed Coord) :
 variable {viable : Set Coord → Prop} {limit : ℕ}
 
 /-- Every `limit`-thin point is admissible whenever the full coordinate set `univ` is viable. -/
-theorem thin_admissible [Finite Coord] (hv : viable univ) :
+theorem thin_admissible (hv : viable univ) :
     block.thin limit ⊆ block.admissible viable limit := by
   rintro pt ⟨hp, hd⟩
-  exact ⟨hp, univ, hv, fun _ _ => subset_univ _, (Submodule.finrank_mono inf_le_right).trans hd⟩
+  have htop : supported (univ : Set Coord) = ⊤ :=
+    eq_top_iff.mpr fun _ _ _ h => (h (mem_univ _)).elim
+  refine ⟨hp, univ, hv, fun _ _ => subset_univ _, ?_⟩
+  rw [nullspace, htop, top_inf_eq]
+  exact hd
 
 /-- If every viable coordinate set has cardinality strictly larger than `limit`, then every
 admissible point has at least one active row. -/

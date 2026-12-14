@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
-public import Mathlib.Analysis.Normed.Operator.BoundedLinearMaps
+import Mathlib.Analysis.Normed.Operator.BoundedLinearMaps
 import Mathlib.Topology.Baire.CompleteMetrizable
 
 /-!
@@ -23,7 +23,7 @@ topology so Baire-category and compactness arguments apply:
 * `Cslib.Polyhedra.Hirsch.Data.exists_rational_regular`: every neighborhood of a system contains a
   regular system whose normals (in a chosen basis) and right-hand sides are all rational.
 * `Cslib.Polyhedra.Hirsch.Data.uniform_compact`: if a system has a compact body and a strictly
-  feasible point, all nearby systems have bodies inside a common compact ball.
+  feasible point, all nearby systems have bodies inside a common compact set.
 
 ## Main definitions
 
@@ -127,8 +127,9 @@ theorem dense_regular_rhs (normals : Row → Space →L[ℝ] ℝ) :
   rw [he]
   trivial
 
-private theorem dense_rational_normal [Finite Coord] (basis : Basis Coord ℝ Space) :
+private theorem dense_rational_normal (basis : Basis Coord ℝ Space) :
     Dense {lin : Space →L[ℝ] ℝ | ∀ idx, ∃ rat : ℚ, lin (basis idx) = rat} := by
+  let : Fintype Coord := FiniteDimensional.fintypeBasisIndex basis
   let eqv := (basis.constr ℝ (M' := ℝ)).trans LinearMap.toContinuousLinearMap
   have hc := eqv.toLinearMap.continuous_of_finiteDimensional
   have hd := eqv.surjective.denseRange.dense_image hc (dense_rational_vector Coord)
@@ -140,7 +141,7 @@ private theorem dense_rational_normal [Finite Coord] (basis : Basis Coord ℝ Sp
 
 /-- Every neighborhood of a linear inequality system contains a regular system whose normals
 (evaluated on `basis`) and right-hand sides are all rational. -/
-theorem exists_rational_regular [Finite Coord] (basis : Basis Coord ℝ Space)
+theorem exists_rational_regular (basis : Basis Coord ℝ Space)
     {data : Data Space Row} {prop : Data Space Row → Prop} (he : ∀ᶠ other in 𝓝 data, prop other) :
     ∃ other, prop other ∧ other.sys.IsRegular ∧
       (∀ row coord, ∃ rat : ℚ, other.sys.normal row (basis coord) = rat) ∧
@@ -181,7 +182,7 @@ theorem closed_body {Param : Type*} [TopologicalSpace Param]
   exact isClosed_iInter fun row => isClosed_le (by fun_prop) (by fun_prop)
 
 /-- If a system has a compact body and a strictly feasible point, then all sufficiently nearby
-systems have bodies contained in a single compact ball. -/
+systems have bodies contained in a single compact set. -/
 theorem uniform_compact {data : Data Space Row} (hc : IsCompact data.sys.body)
     {point : Space} (hp : data.Strict point) :
     ∃ box : Set Space, IsCompact box ∧ ∀ᶠ other in 𝓝 data, other.sys.body ⊆ box := by

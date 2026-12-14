@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Perturbation
 public import CslibFrontier.Foundations.Geometry.Polyhedra.RationalHPolytope
+import Mathlib.Analysis.Normed.Operator.BoundedLinearMaps
 
 /-!
 # Stability of chain lower bounds and rationalization to H-polytopes
@@ -56,7 +57,7 @@ open scoped Topology
 
 namespace Cslib.Polyhedra
 
-variable {Space Row Coord : Type*} [NormedAddCommGroup Space] [NormedSpace ℝ Space]
+variable {Space Row : Type*} [NormedAddCommGroup Space] [NormedSpace ℝ Space]
   [FiniteDimensional ℝ Space] [Finite Row]
 
 /-- A chain of `len + 1` points in `sys.body` such that each consecutive pair shares an active row
@@ -172,8 +173,8 @@ private theorem distance_of_cost (poly : RationalHPolytope) (reg : poly.sys.IsRe
 /-- Perturb a compact, strictly feasible inequality system with a low-dimensional chain lower bound
 into a regular `RationalHPolytope` and `Objective` inheriting the face-graph distance lower bound
 for every pair of vertices with normalized objective gap at least `sep`. -/
-theorem rationalize {Space Row Coord : Type} [NormedAddCommGroup Space] [NormedSpace ℝ Space]
-    [FiniteDimensional ℝ Space] [Fintype Row] [Finite Coord] (basis : Basis Coord ℝ Space)
+theorem rationalize {Space Row : Type} [NormedAddCommGroup Space] [NormedSpace ℝ Space]
+    [FiniteDimensional ℝ Space] [Fintype Row]
     {data : Data Space Row} {obj : Space →ₗ[ℝ] ℝ} {sep : ℝ} {cost moves : ℕ}
     {first last : Space} (compact : IsCompact data.sys.body)
     (hf : data.Strict first) (hl : data.Strict last) (hgap : 1 ≤ obj last - obj first)
@@ -181,11 +182,12 @@ theorem rationalize {Space Row Coord : Type} [NormedAddCommGroup Space] [NormedS
     ∃ poly : RationalHPolytope, ∃ objective : poly.Objective, poly.sys.IsRegular ∧
       poly.dimension = finrank ℝ Space ∧ poly.facetCount ≤ Fintype.card Row ∧
       ∀ src dst, sep ≤ objective.gap src dst → cost ≤ poly.dist moves src dst := by
+  let basis := Module.finBasis ℝ Space
   obtain ⟨realData, hb, hfirst, hlast, hcost⟩ := regularize compact hf hl hc
   obtain ⟨rat, ⟨⟨hcompact, hc'⟩, hf', hl'⟩, reg, hn, hr⟩ := Data.exists_rational_regular basis
     ((stable_cost hb hfirst hcost).and (hfirst.eventually.and hlast.eventually))
   let poly : RationalHPolytope := {
-    Space := Space, Coord := Coord, Row := Row, basis := basis, sys := rat.sys,
+    Space := Space, Coord := Fin (finrank ℝ Space), Row := Row, basis := basis, sys := rat.sys,
     rationalNormal := hn, rationalRhs := hr, compact := hcompact, nonempty := ⟨first, hf'.mem⟩ }
   obtain ⟨high, hu⟩ := exists_vertex_forall_le hcompact poly.nonempty obj
   obtain ⟨low, hd⟩ := exists_vertex_forall_le hcompact poly.nonempty (-obj)

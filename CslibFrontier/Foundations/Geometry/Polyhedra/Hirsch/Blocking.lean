@@ -31,13 +31,10 @@ underlie the finite-scale crossing construction of [OpenAI2026Hirsch]:
 * `Cslib.Polyhedra.Hirsch.Blocking`: monotone, positive, coordinate-bounding time-varying
   inequality family.
 * `Cslib.Polyhedra.Hirsch.Blocking.slice`, `Cslib.Polyhedra.Hirsch.Blocking.system`,
-  `Cslib.Polyhedra.Hirsch.Blocking.thin`, `Cslib.Polyhedra.Hirsch.Blocking.total`,
-  `Cslib.Polyhedra.Hirsch.Blocking.capped`.
+  `Cslib.Polyhedra.Hirsch.Blocking.thin`, `Cslib.Polyhedra.Hirsch.Blocking.capped`.
 
 ## Main results
 
-* `Cslib.Polyhedra.Hirsch.Blocking.mem_slice`, `Cslib.Polyhedra.Hirsch.Blocking.active_slice`:
-  equivalence between spacetime membership/activity and time-slice membership/activity.
 * `Cslib.Polyhedra.Hirsch.Blocking.thin_iff`: characterization of `thin` via slice face dimension.
 * `Cslib.Polyhedra.Hirsch.Blocking.strict_witnesses`,
   `Cslib.Polyhedra.Hirsch.Blocking.compact_capped`,
@@ -137,19 +134,12 @@ theorem thin_iff [Finite Row] [Finite Coord] (limit : ℕ) (pt : Timed Coord) :
 
 variable [Fintype Coord]
 
-/-- Sum of all spatial coordinates. -/
-def total : Vec Coord →ₗ[ℝ] ℝ := ∑ idx, LinearMap.proj idx
-
-/-- Evaluating `total` sums the coordinates of `vec`. -/
-@[simp] theorem total_apply (vec : Vec Coord) : total vec = ∑ idx, vec idx := by
-  simp [total, LinearMap.sum_apply]
-
-/-- Cap `block.system` with a coordinate-sum roof `total x ≤ roof` and a time slab
+/-- Cap `block.system` with a coordinate-sum roof `∑ idx, x idx ≤ roof` and a time slab
 `-margin ≤ t ≤ 1 + margin`. -/
 def capped (margin roof : ℝ) : InequalitySystem (Timed Coord) (Row ⊕ Option Bool) where
   normal
     | .inl row => block.system.normal row
-    | .inr none => -total.comp (LinearMap.snd ℝ _ _)
+    | .inr none => -(∑ idx, LinearMap.proj idx).comp (LinearMap.snd ℝ _ _)
     | .inr (some false) => LinearMap.fst ℝ _ _
     | .inr (some true) => -LinearMap.fst ℝ _ _
   rhs
@@ -161,14 +151,17 @@ def capped (margin roof : ℝ) : InequalitySystem (Timed Coord) (Row ⊕ Option 
 /-- Membership in the body of the capped system. -/
 theorem mem_capped {margin roof : ℝ} {pt : Timed Coord} :
     pt ∈ (block.capped margin roof).body ↔ pt ∈ block.system.body ∧
-      pt.1 ∈ Icc (-margin) (1 + margin) ∧ total pt.2 ≤ roof := by
+      pt.1 ∈ Icc (-margin) (1 + margin) ∧ ∑ idx, pt.2 idx ≤ roof := by
   constructor
   · intro hp
-    exact ⟨fun row => hp (.inl row),
-      ⟨hp (.inr (some false)), neg_le_neg_iff.mp (hp (.inr (some true)))⟩,
-      neg_le_neg_iff.mp (hp (.inr none))⟩
+    refine ⟨fun row => hp (.inl row),
+      ⟨hp (.inr (some false)), neg_le_neg_iff.mp (hp (.inr (some true)))⟩, ?_⟩
+    simpa [LinearMap.sum_apply] using neg_le_neg_iff.mp (hp (.inr none))
   · rintro ⟨hp, ⟨hl, hu⟩, ht⟩ (row | (_ | (_ | _)))
-    exacts [hp row, neg_le_neg ht, hl, neg_le_neg hu]
+    · exact hp row
+    · simpa [capped, LinearMap.sum_apply] using neg_le_neg ht
+    · exact hl
+    · exact neg_le_neg hu
 
 /-- For every `margin > 0`, there exist a roof and spatial vector strictly feasible for the capped
 system at every time in `[0, 1]`. -/
@@ -178,7 +171,7 @@ theorem strict_witnesses [Finite Row] {margin : ℝ} (hm : 0 < margin) :
   obtain ⟨level, hl⟩ := (Set.finite_range
     (fun row => (|block.slope row| + block.offset row) / block.coeff row 1)).bddAbove
   let vec : Vec Coord := (level + 1) • 1
-  refine ⟨total vec + 1, vec, ?_⟩
+  refine ⟨(∑ idx, vec idx) + 1, vec, ?_⟩
   rintro time ⟨ht, hu⟩ (row | (_ | (_ | _)))
   · change block.offset row < block.coeff row vec - block.slope row * time
     have hc := (div_le_iff₀ (block.positive row)).mp (hl (mem_range_self row))
@@ -186,7 +179,8 @@ theorem strict_witnesses [Finite Row] {margin : ℝ} (hm : 0 < margin) :
       (mul_le_of_le_one_right (abs_nonneg _) hu)
     rw [show vec = _ from rfl, map_smul, smul_eq_mul]
     linarith [block.positive row]
-  · change -(total vec + 1) < -total vec
+  · change -((∑ idx, vec idx) + 1) < -(∑ idx, LinearMap.proj (R := ℝ) idx) vec
+    simp only [LinearMap.sum_apply, LinearMap.proj_apply]
     linarith
   · change -margin < time
     linarith
@@ -216,18 +210,19 @@ theorem compact_capped (margin roof : ℝ) : IsCompact (block.capped margin roof
     linarith [neg_abs_le (block.slope (row idx) * pt.1)]
   refine ⟨⟨ht.1, hl⟩, ht.2, fun idx => ?_⟩
   have hh := Finset.sum_le_sum (s := Finset.univ.erase idx) (fun other _ => hl other)
-  rw [total_apply, ← Finset.add_sum_erase _ _ (Finset.mem_univ idx)] at hu
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ idx)] at hu
   change pt.2 idx ≤ roof - _
   linarith
 
-/-- Any point on a `moves`-dimensional face of the capped system lies in `block.thin (moves + 1)`
-(adding at most one dimension for the coordinate-sum roof). -/
+/-- Any point on a face of dimension at most `moves` of the capped system lies in
+`block.thin (moves + 1)` (adding at most one dimension for the coordinate-sum roof). -/
 theorem thin_of_capped {margin roof : ℝ} {moves : ℕ} {rows : Set (Row ⊕ Option Bool)}
     {pt : Timed Coord} (hp : pt ∈ (block.capped margin roof).locus rows)
     (hd : (block.capped margin roof).lowDim moves rows) :
     pt ∈ block.thin (moves + 1) := by
   let dirs := (block.slice pt.1).directions (block.system.active pt)
-  let sumDir := total.domRestrict dirs
+  let sumLin : Vec Coord →ₗ[ℝ] ℝ := ∑ idx, LinearMap.proj idx
+  let sumDir := sumLin.domRestrict dirs
   let embed := (LinearMap.inr ℝ ℝ (Vec Coord)).comp dirs.subtype
   have hmap : ∀ dir ∈ sumDir.ker, embed dir ∈ (block.capped margin roof).directions rows := by
     intro dir hz
@@ -237,7 +232,7 @@ theorem thin_of_capped {margin roof : ℝ} {moves : ℕ} {rows : Set (Row ⊕ Op
       have hh := ((block.slice pt.1).mem_directions.mp dir.property) row ha
       change block.coeff row dir.val - block.slope row * 0 = 0
       simpa [slice] using hh
-    · change -total dir.val = 0
+    · change -sumLin dir.val = 0
       exact neg_eq_zero.mpr hz
     · rfl
     · exact neg_zero

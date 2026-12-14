@@ -7,8 +7,9 @@ Authors: OpenAI, Abdulrahman Diaa
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Asymptotics
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Blocking
-public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -111,20 +112,25 @@ def FiniteScale : Prop :=
       ∀ᶠ height : ℕ in atTop, ∀ mult : ℕ, 1 ≤ mult → ∀ episodes : Episodes (base ^ height),
         CrossingSeed degree (base ^ height) mult eta gamma episodes
 
-/-- Uniform episode grid partitioning `(0, 1)` into `scale` subintervals
-`[(i + 1/4)/scale, (i + 3/4)/scale]`. -/
-def grid (scale : ℕ) (hs : 0 < scale) : Episodes scale where
+/-- Uniform episode grid of `scale` separated disjoint subintervals
+`[(i + 1/4)/scale, (i + 3/4)/scale]` inside `(0, 1)`. -/
+def grid (scale : ℕ) : Episodes scale where
   left idx := (idx.val + 1 / 4) / scale
   right idx := (idx.val + 3 / 4) / scale
-  positive _ := by positivity
-  width _ := by
+  positive idx := by
+    have : 0 < scale := idx.pos
+    positivity
+  width idx := by
+    have : 0 < scale := idx.pos
     gcongr
     norm_num
   interior idx := by
+    have : 0 < scale := idx.pos
     apply (div_lt_one (by positivity)).mpr
     cast_linarith [idx.isLt]
   ordered := by
     intro first last hh
+    have : 0 < scale := first.pos
     apply (div_lt_div_iff_of_pos_right (by positivity)).mpr
     cast_linarith [Fin.lt_def.mp hh]
 
@@ -134,7 +140,7 @@ theorem grid_spanned {scale : ℕ} (hs : 0 < scale) {first last : ℝ}
     (hf : first ∈ Icc (-(1 / (scale : ℝ))) (1 + 1 / scale))
     (hl : last ∈ Icc (-(1 / (scale : ℝ))) (1 + 1 / scale))
     (hgap : 8 / (scale : ℝ) ≤ |first - last|) :
-    ∃ idx, Spans first last ((grid scale hs).left idx) ((grid scale hs).right idx) := by
+    ∃ idx, Spans first last ((grid scale).left idx) ((grid scale).right idx) := by
   have hp : (0 : ℝ) < scale := by positivity
   let lo := min first last * scale
   let hi := max first last * scale
@@ -170,8 +176,8 @@ private theorem objective_gap_le_one {poly : RationalHPolytope} (obj : poly.Obje
 /-- Capping and rationalizing a `(degree + 1)`-crossing seed over `grid scale` yields a
 `CappedSeed` of degree `degree` at scale `scale ≥ 8`. -/
 theorem cappedSeed_of_grid {degree scale mult : ℕ} {eta gamma : ℝ}
-    (hd : 2 ≤ degree) (hs : 8 ≤ scale) (hg : 0 < gamma)
-    (seed : CrossingSeed (degree + 1) scale mult eta gamma (grid scale (by omega))) :
+    (hd : 1 ≤ degree) (hs : 8 ≤ scale) (hg : 0 ≤ gamma)
+    (seed : CrossingSeed (degree + 1) scale mult eta gamma (grid scale)) :
     CappedSeed degree scale mult eta gamma := by
   classical
   rcases seed with ⟨Coord, Row, _, _, block, hdim, hfac, _, hcross⟩
@@ -179,7 +185,7 @@ theorem cappedSeed_of_grid {degree scale mult : ℕ} {eta gamma : ℝ}
   have hp : (0 : ℝ) < scale := by linarith
   let moves := ⌊(scale : ℝ) ^ gamma⌋₊
   have hm : 1 ≤ moves :=
-    Nat.le_floor (by simpa using Real.one_le_rpow (by linarith : (1 : ℝ) ≤ scale) hg.le)
+    Nat.le_floor (by simpa using Real.one_le_rpow (by linarith : (1 : ℝ) ≤ scale) hg)
   obtain ⟨roof, vec, hv⟩ := block.strict_witnesses (margin := 1 / (scale : ℝ)) (by positivity)
   let sys := block.capped (1 / (scale : ℝ)) roof
   have hc : sys.Cost (sys.lowDim moves) (LinearMap.fst ℝ ℝ (Vec Coord))
@@ -195,8 +201,8 @@ theorem cappedSeed_of_grid {degree scale mult : ℕ} {eta gamma : ℝ}
     simp only [Nat.add_sub_cancel] at hb
     omega
   obtain ⟨poly, objective, reg, hpd, hpf, hcost⟩ := rationalize
-    ((Basis.singleton Unit ℝ).prod (Pi.basisFun ℝ Coord)) (data := Data.ofSystem sys)
-    (obj := LinearMap.fst ℝ ℝ (Vec Coord)) (block.compact_capped (1 / (scale : ℝ)) roof)
+    (data := Data.ofSystem sys) (obj := LinearMap.fst ℝ ℝ (Vec Coord))
+    (block.compact_capped (1 / (scale : ℝ)) roof)
     (hv 0 (by simp)) (hv 1 (by simp)) (by norm_num [LinearMap.fst_apply]) hm hc
   refine ⟨poly, objective, reg, hpd ▸ by simpa [Nat.add_comm] using hdim,
     (Nat.cast_le.mpr hpf).trans (by simpa using hfac), fun first last => ?_⟩
@@ -209,8 +215,7 @@ theorem cappedSeed_of_grid {degree scale mult : ℕ} {eta gamma : ℝ}
     calc
       _ ≤ mult * (scale : ℝ) ^ (degree - 1) * scale := mul_le_mul_of_nonneg_left he (by positivity)
       _ = (mult * scale ^ degree : ℕ) := by
-        rw [mul_assoc, ← pow_succ, Nat.sub_add_cancel (by omega : 1 ≤ degree),
-          Nat.cast_mul, Nat.cast_pow]
+        rw [mul_assoc, ← pow_succ, Nat.sub_add_cancel hd, Nat.cast_mul, Nat.cast_pow]
       _ ≤ _ := Nat.cast_le.mpr hb
   · have hh := (lt_div_iff₀ hp).mp (lt_of_not_ge hsep)
     rw [max_eq_left (show (scale : ℝ) * objective.gap first last - 8 ≤ 0 by linarith)]
@@ -227,7 +232,7 @@ theorem cap_of_crossing (seed : FiniteScale) : CapLemma := by
     _ ≤ base ^ height := by
       gcongr
       omega
-  exact cappedSeed_of_grid hd hscale hg (hh mult hm _)
+  exact cappedSeed_of_grid (by omega) hscale hg.le (hh mult hm _)
 
 /-- Conditional step toward [OpenAI2026Hirsch, Theorem 1.1]: `FiniteScale` implies `MainTheorem`. -/
 theorem main_of_crossing (seed : FiniteScale) : MainTheorem := main_of_cap (cap_of_crossing seed)

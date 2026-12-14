@@ -7,8 +7,8 @@ Authors: OpenAI, Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Perturbation
-import Mathlib.Topology.Baire.CompleteMetrizable
+public import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Perturbation
 
 /-!
 # Generic right-hand side perturbations and active-pattern stability
@@ -16,8 +16,6 @@ import Mathlib.Topology.Baire.CompleteMetrizable
 Studies affine perturbations `base + lin param` of the right-hand side of a fixed
 `Cslib.Polyhedra.InequalitySystem`:
 
-* `Cslib.Polyhedra.Hirsch.generic_all`: finite intersections of open dense conditions remain open
-  and dense.
 * `Cslib.Polyhedra.InequalitySystem.generic_assign`: generic right-hand sides along an affine
   parameter map form an open dense set.
 * `Cslib.Polyhedra.InequalitySystem.Generic.regular`,
@@ -34,7 +32,6 @@ Studies affine perturbations `base + lin param` of the right-hand side of a fixe
 
 ## Main results
 
-* `Cslib.Polyhedra.Hirsch.generic_all`: finite conjunction of open dense properties.
 * `Cslib.Polyhedra.InequalitySystem.generic_assign`: open density of generic parameter values.
 * `Cslib.Polyhedra.InequalitySystem.open_generic`: openness of generic right-hand sides.
 * `Cslib.Polyhedra.InequalitySystem.determining`,
@@ -59,6 +56,27 @@ open Set Filter Module
 open scoped Topology
 
 namespace Cslib.Polyhedra
+
+/-- A finite conjunction of open dense predicates on a topological space is open and dense. -/
+theorem Hirsch.generic_all {Param Index : Type*} [TopologicalSpace Param] [Finite Index]
+    {prop : Index → Param → Prop}
+    (hh : ∀ idx, IsOpen {pt | prop idx pt} ∧ Dense {pt | prop idx pt}) :
+    IsOpen {pt | ∀ idx, prop idx pt} ∧ Dense {pt | ∀ idx, prop idx pt} := by
+  let := Fintype.ofFinite Index
+  have hfin : ∀ s : Finset Index,
+      IsOpen {pt | ∀ idx ∈ s, prop idx pt} ∧ Dense {pt | ∀ idx ∈ s, prop idx pt} := by
+    intro s
+    classical
+    induction s using Finset.induction_on with
+    | empty => simp [dense_univ]
+    | insert a s _ ih =>
+      have heq : {pt | ∀ idx ∈ insert a s, prop idx pt} =
+          {pt | prop a pt} ∩ {pt | ∀ idx ∈ s, prop idx pt} := by
+        ext pt
+        simp
+      rw [heq]
+      exact ⟨(hh a).1.inter ih.1, (hh a).2.inter_of_isOpen_left ih.2 (hh a).1⟩
+  simpa using hfin Finset.univ
 
 variable {Space Param Row : Type*} [NormedAddCommGroup Space] [NormedSpace ℝ Space]
   [FiniteDimensional ℝ Space] [NormedAddCommGroup Param] [NormedSpace ℝ Param]
@@ -95,15 +113,6 @@ private theorem generic_affine (lin : Param →ₗ[ℝ] Space) (base : Space) (s
   change dir ∈ sub.comap lin
   rw [htop]
   trivial
-
-/-- A finite conjunction of open dense predicates on a finite-dimensional real normed space is
-open and dense. -/
-theorem Hirsch.generic_all {Index : Type*} [Finite Index] {prop : Index → Param → Prop}
-    (hh : ∀ idx, IsOpen {pt | prop idx pt} ∧ Dense {pt | prop idx pt}) :
-    IsOpen {pt | ∀ idx, prop idx pt} ∧ Dense {pt | ∀ idx, prop idx pt} := by
-  rw [ofPred_forall]
-  exact ⟨isOpen_iInter_of_finite (fun idx => (hh idx).1),
-    dense_iInter_of_isOpen (fun idx => (hh idx).1) (fun idx => (hh idx).2)⟩
 
 namespace InequalitySystem
 

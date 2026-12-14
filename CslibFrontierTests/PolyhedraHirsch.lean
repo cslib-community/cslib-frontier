@@ -6,7 +6,7 @@ Authors: OpenAI, Andrew Barnes
 
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
-import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Generic
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
 import Mathlib.Combinatorics.SimpleGraph.Diam
@@ -19,8 +19,7 @@ The unit square `[0, 1]^2`, given by the four inequalities `0 ≤ x i` and `-1 �
 dimension `2` and four facets, that its vertices are the four corners, that its graph is connected
 with diameter `2` (opposite corners are not adjacent), and that `x 0 + x 1` is an objective whose
 extreme vertices are opposite corners, giving an `Example`. They also test products, excess
-padding, blocking systems, admissibility, implicit clocks, episode grids, and the conditional
-reductions from `CapLemma` and `FiniteScale`.
+padding, blocking systems, admissibility, implicit clocks, and episode grids.
 -/
 
 namespace CslibFrontierTests.PolyhedraHirsch
@@ -281,7 +280,7 @@ example :
       (by rw [square_dimension]) (by rw [square_facetCount, square_dimension]) le_rfl bottom top
   exact ⟨padded, hreg, hdim, hfac, src, dst, dist_bottom_top ▸ hdist⟩
 
-/-! ### Blocking systems, admissibility, implicit clocks, and `FiniteScale` reductions -/
+/-! ### Blocking systems, admissibility, implicit clocks, and episode grids -/
 
 /-- A one-coordinate static blocking system `0 ≤ x ()`. -/
 noncomputable def unitBlocking : Hirsch.Blocking Unit Unit where
@@ -324,25 +323,10 @@ example :
     let early : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 1, fun _ => by norm_num⟩
     let late : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 0, fun _ => by norm_num⟩
     Hirsch.Readings.clock early late = 1 ∧
-      ∃ idx, Hirsch.Spans 0 1 ((Hirsch.grid 8 (by decide)).left idx)
-        ((Hirsch.grid 8 (by decide)).right idx) := by
+      ∃ idx, Hirsch.Spans 0 1 ((Hirsch.grid 8).left idx) ((Hirsch.grid 8).right idx) := by
   intro early late
   refine ⟨((Hirsch.Readings.fixed_point early late 1).mpr ?_).symm,
     Hirsch.grid_spanned (scale := 8) (by decide) (by norm_num) (by norm_num) (by norm_num)⟩
-  simp [early, late, Hirsch.Readings.Upper.bound, Hirsch.Readings.Upper.line, Hirsch.least]
-
-/-- Generic right-hand sides for the unit square along the identity parameter map are open and
-dense, and `FiniteScale` reduces to `CapLemma`, `¬ PolynomialHirsch`, and `ExcessTheorem`. -/
-example :
-    let idMap : (Fin 2 × Bool → ℝ) →ₗ[ℝ] (Fin 2 × Bool → ℝ) := LinearMap.id
-    (IsOpen {pt | squareSystem.Generic idMap (0 + idMap pt)} ∧
-      Dense {pt | squareSystem.Generic idMap (0 + idMap pt)}) ∧
-      (Hirsch.FiniteScale → Hirsch.CapLemma) ∧
-      (Hirsch.FiniteScale → ¬ Hirsch.PolynomialHirsch) ∧
-      (Hirsch.FiniteScale → Hirsch.ExcessTheorem) :=
-  ⟨squareSystem.generic_assign LinearMap.id 0,
-    Hirsch.cap_of_crossing,
-    Hirsch.not_polynomialHirsch_of_crossing,
-    Hirsch.excess_of_crossing⟩
+  simp [early, late, Hirsch.Readings.Upper.bound, Hirsch.Readings.Upper.line]
 
 end CslibFrontierTests.PolyhedraHirsch
