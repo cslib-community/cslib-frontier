@@ -2692,8 +2692,10 @@ private theorem evalL_0 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     simp [evalL, layer0, h2.1, h2.2, maxVal_lt h2.2]
   · rw [show evalL q 0 N x a b c d = false by
       simp only [evalL]; split_ifs <;> first | rfl | omega]
-    exact evalGate_or0 layer0 x q
-      (by dsimp only [layer0]; simp only [decide_eq_true_eq]; split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer0 x q ?_
+    dsimp only [layer0]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem pTermSpan_iff_forall {N b c : ℕ} (x : BitString N)
     (hbc : b < c) (hcN : c < N) (hpar : (c - b) % 2 = 1) :
@@ -2729,10 +2731,11 @@ private theorem evalL_1_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       fun h => ⟨by simpa using h b (by omega),
         fun r hr => by simpa [hr] using h r (by omega)⟩⟩
   · rw [show evalL q 1 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer1 x q (by simp [layer1, hb])
+    refine evalGate_or0 layer1 x q ?_
+    simp [layer1, hb]
 
 private theorem evalL_1_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 1 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 1).2.op N 1 b c d)
@@ -2751,14 +2754,13 @@ private theorem evalL_1_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           · exact maxVal_negInput q x hcN)]
     simpa [evalL, hbc, hcN, hpar] using pTermSpan_iff_forall x hbc hcN hpar
   · rw [show evalL q 1 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer1 x q
-      (by
-        dsimp only [layer1, opAnd, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer1 x q ?_
+    dsimp only [layer1, opAnd, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_1_a23 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
     (h0 : a ≠ 0) (h1 : a ≠ 1) :
@@ -2773,15 +2775,14 @@ private theorem evalL_1_a23 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
       simp [evalL, layer1, hb, hc, hbd, hcd, maxVal_lt hbd, maxVal_lt hcd,
         maxVal_negInput q x hbd, maxVal_negInput q x hcd]
   · rw [show evalL q 1 N x a b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (fun h => h0 h.1), ite_eq_right (fun h => h1 h.1),
         ite_eq_right (fun h => hcond ⟨Or.inl h.1, h.2⟩),
         ite_eq_right (fun h => hcond ⟨Or.inr h.1, h.2⟩)]]
-    exact evalGate_or0 layer1 x q
-      (by
-        dsimp only [layer1, opAnd, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer1 x q ?_
+    dsimp only [layer1, opAnd, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega | tauto
 
 private theorem evalL_1 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 1 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 1).2.op N a b c d)
@@ -2806,9 +2807,10 @@ private theorem evalL_2_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           · simp [evalL, pTermSpan, hp])]
     simp [evalL, pIsTerm, hb]
   · rw [show evalL q 2 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-    exact evalGate_or0 layer2 x q (by simp [layer2, hb])
+    refine evalGate_or0 layer2 x q ?_
+    simp [layer2, hb]
 
 private theorem evalL_2_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 2 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 2).2.op N 1 b c d)
@@ -2824,13 +2826,12 @@ private theorem evalL_2_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       simp [evalL, pEqBit, hb, hc, hd, hbd, hcd]
     cases xBit x (b + d) <;> cases xBit x (c + d) <;> simp
   · rw [show evalL q 2 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-    exact evalGate_or0 layer2 x q
-      (by
-        dsimp only [layer2, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer2 x q ?_
+    dsimp only [layer2, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_2_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 2 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 2).2.op N 2 b c d)
@@ -2858,9 +2859,10 @@ private theorem evalL_2 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   · exact evalL_2_a2 q x
   rw [getLayer_2]
   rw [show evalL q 2 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-  exact evalGate_or0 layer2 x q (by simp [layer2, h0, h1, h2])
+  refine evalGate_or0 layer2 x q ?_
+  simp [layer2, h0, h1, h2]
 
 private theorem evalL_3_a3_wire (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) (hb : b ≤ N) :
     (fun j : Fin (2 * N) => maxVal q N x (layer3.wire N 3 b c d j.val)) =
@@ -2884,7 +2886,7 @@ private theorem evalL_3_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     have hop : layer3.opCode N 3 b c d = opGate (2 * N) := by
       simp [layer3, hb, hc]
     have hlhs : evalL q 3 N x 3 b c d = pCountGe x b c := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_left ⟨rfl, hb, hc⟩]
     rw [hlhs, Bool.eq_iff_iff, evalGate_op layer3 x q hop,
@@ -2894,14 +2896,13 @@ private theorem evalL_3_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       decide_eq_true_eq, show (2 * N + 1) / 2 = N by omega]
     omega
   · rw [show evalL q 3 N x 3 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer3 x q
-      (by
-        dsimp only [layer3, opNot, opOr, opGate]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer3 x q ?_
+    dsimp only [layer3, opNot, opOr, opGate]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_3_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 3 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 3).2.op N 2 b c d)
@@ -2924,10 +2925,11 @@ private theorem evalL_3_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, hb]
   · rw [show evalL q 3 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer3 x q (by simp [layer3, hb])
+    refine evalGate_or0 layer3 x q ?_
+    simp [layer3, hb]
 
 private theorem evalL_3_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 3 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 3).2.op N 1 b c d)
@@ -2940,14 +2942,13 @@ private theorem evalL_3_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, pIsStart, h1c.1, h1c.2, show b - 1 < N by omega]
   · rw [show evalL q 3 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer3 x q
-      (by
-        dsimp only [layer3, opNot, opOr, opGate]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer3 x q ?_
+    dsimp only [layer3, opNot, opOr, opGate]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_3 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 3 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 3).2.op N a b c d)
@@ -2962,10 +2963,11 @@ private theorem evalL_3 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   · exact evalL_3_a1 q x
   rw [getLayer_3]
   rw [show evalL q 3 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega)]]
-  exact evalGate_or0 layer3 x q (by simp [layer3, h0, h1, h2, h3])
+  refine evalGate_or0 layer3 x q ?_
+  simp [layer3, h0, h1, h2, h3]
 
 private theorem pIsFrame_iff_forall {N b c : ℕ} (x : BitString N)
     (hb0 : 1 ≤ b) (hbc : b < c) (hcN : c < N) :
@@ -2999,13 +3001,12 @@ private theorem evalL_4_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
             simp [evalL, hb0, hbc.trans hcN, hcN, show b + (j - 2) < N by omega]]
     simpa [evalL, hb0, hbc, hcN] using pIsFrame_iff_forall x hb0 hbc hcN
   · rw [show evalL q 4 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-    exact evalGate_or0 layer4 x q
-      (by
-        dsimp only [layer4, opAnd, opOr, opNot]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer4 x q ?_
+    dsimp only [layer4, opAnd, opOr, opNot]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_4_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     (hb : b < N + 4) (hc : c < N + 4) :
@@ -3018,13 +3019,12 @@ private theorem evalL_4_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, h1c.1, h1c.2]
   · rw [show evalL q 4 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-    exact evalGate_or0 layer4 x q
-      (by
-        dsimp only [layer4, opAnd, opOr, opNot]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer4 x q ?_
+    dsimp only [layer4, opAnd, opOr, opNot]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_4_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 4 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 4).2.op N 2 b c d)
@@ -3037,13 +3037,12 @@ private theorem evalL_4_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     rw [maxVal_negInput q x (by omega), maxVal_lt (by omega)]
     simp [evalL, pGoodData, h2c.1, h2c.2.1, h2c.2.2.1, h2c.2.2.2]
   · rw [show evalL q 4 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-    exact evalGate_or0 layer4 x q
-      (by
-        dsimp only [layer4, opAnd, opOr, opNot]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer4 x q ?_
+    dsimp only [layer4, opAnd, opOr, opNot]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_4 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
     (hb : b < N + 4) (hc : c < N + 4) :
@@ -3057,9 +3056,10 @@ private theorem evalL_4 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
   · exact evalL_4_a2 q x
   rw [getLayer_4]
   rw [show evalL q 4 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-  exact evalGate_or0 layer4 x q (by simp [layer4, h0, h1, h2])
+  refine evalGate_or0 layer4 x q ?_
+  simp [layer4, h0, h1, h2]
 
 private theorem pWinsAt_iff_forall {N a b c d : ℕ} (x : BitString N)
     (ha : a < N) (hb0 : 1 ≤ b) (hbc : b < c) (hcN : c < N)
@@ -3114,9 +3114,9 @@ private theorem evalL_5 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
       hcond.2.2.2.2.1 hcond.2.2.2.2.2.1 hcond.2.2.2.2.2.2.1 hcond.2.2.2.2.2.2.2
   · rw [getLayer_5]
     simp only [evalL, pWinsAt, decide_eq_false hcond, Bool.false_and]
-    exact evalGate_or0 layer5 x q
-      (by simp only [layer5, decide_eq_true_eq]
-          split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer5 x q ?_
+    simp only [layer5, decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_6_a0_pos (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     (hb : b < N + 4) (hc : c < N + 4) (hbN : b < N) (hc0 : 1 ≤ c) (hcd : c < d)
@@ -3144,14 +3144,13 @@ private theorem evalL_6_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
       hcond.2.2.2.2.1 hcond.2.2.2.2.2
   · rw [getLayer_6]
     rw [show evalL q 6 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer6 x q
-      (by
-        dsimp only [layer6, opOr, opNot]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer6 x q ?_
+    dsimp only [layer6, opOr, opNot]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_6_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 6 N x 3 b c d = Unbounded.extInterpretation majority ((getLayer q 6).2.op N 3 b c d)
@@ -3170,10 +3169,11 @@ private theorem evalL_6_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           · simp [show ¬ 1 ≤ s by omega, maxVal_constFalse]]
     simp [evalL, pLenExists, hbN, and_assoc]
   · rw [show evalL q 6 N x 3 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer6 x q (by simp [layer6, hbN])
+    refine evalGate_or0 layer6 x q ?_
+    simp [layer6, hbN]
 
 private theorem evalL_6_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 6 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 6).2.op N 1 b c d)
@@ -3185,14 +3185,13 @@ private theorem evalL_6_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, h1c.1, h1c.2.1, h1c.2.2]
   · rw [show evalL q 6 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer6 x q
-      (by
-        dsimp only [layer6, opOr, opNot]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer6 x q ?_
+    dsimp only [layer6, opOr, opNot]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_6_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 6 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 6).2.op N 2 b c d)
@@ -3205,14 +3204,13 @@ private theorem evalL_6_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     by_cases h4 : b + 4 ≤ c ∧ (c - b) % 2 = 0 <;>
       simp [evalL, pGoodData, h2c.1, h2c.2.1, h2c.2.2, h4]
   · rw [show evalL q 6 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer6 x q
-      (by
-        dsimp only [layer6, opOr, opNot]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer6 x q ?_
+    dsimp only [layer6, opOr, opNot]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_6 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
     (hb : b < N + 4) (hc : c < N + 4) :
@@ -3228,10 +3226,11 @@ private theorem evalL_6 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
   · exact evalL_6_a2 q x
   rw [getLayer_6]
   rw [show evalL q 6 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega)]]
-  exact evalGate_or0 layer6 x q (by simp [layer6, h0, h1, h2, h3])
+  refine evalGate_or0 layer6 x q ?_
+  simp [layer6, h0, h1, h2, h3]
 
 private theorem evalL_7_a0_pos (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     (hb0 : 1 ≤ b) (hbc : b ≤ c) (hcN : c < N) :
@@ -3258,14 +3257,13 @@ private theorem evalL_7_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
   · exact evalL_7_a0_pos q x hcond.1 hcond.2.1 hcond.2.2
   · rw [getLayer_7]
     rw [show evalL q 7 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer7 x q
-      (by
-        dsimp only [layer7, opAnd, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer7 x q ?_
+    dsimp only [layer7, opAnd, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_7_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 7 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 7).2.op N 1 b c d)
@@ -3283,14 +3281,13 @@ private theorem evalL_7_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           · simp [show ¬ b ≤ d' by omega, maxVal_constFalse])]
     simp [evalL, pLenGe, hb]
   · rw [show evalL q 7 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer7 x q
-      (by
-        dsimp only [layer7, opAnd, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer7 x q ?_
+    dsimp only [layer7, opAnd, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_7_a2_pos (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     (hbN : b < N) (hc0 : 1 ≤ c) (hcd : c < d) (hdN : d < N) :
@@ -3320,14 +3317,13 @@ private theorem evalL_7_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
   · exact evalL_7_a2_pos q x hcond.1 hcond.2.1 hcond.2.2.1 hcond.2.2.2
   · rw [getLayer_7]
     rw [show evalL q 7 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer7 x q
-      (by
-        dsimp only [layer7, opAnd, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer7 x q ?_
+    dsimp only [layer7, opAnd, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_7_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 7 N x 3 b c d = Unbounded.extInterpretation majority ((getLayer q 7).2.op N 3 b c d)
@@ -3339,15 +3335,15 @@ private theorem evalL_7_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     dsimp [layer7]
     repeat rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     have h7 : evalL q 7 N x 3 b c d = pCountEq x b c := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_left ⟨rfl, hb, hcN⟩]
     have h3 : ∀ c' d', c' ≤ N → evalL q 3 N x 3 b c' d' = pCountGe x b c' := fun _ _ hc' => by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_left ⟨rfl, hb, hc'⟩]
     have h4 : ∀ c' d', c' ≤ N → evalL q 4 N x 1 b c' d' = !pCountGe x b c' := fun _ _ hc' => by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_left ⟨rfl, hb, hc'⟩]
     rw [h7, h3 _ _ (by omega), h4 _ _ (by omega), Bool.eq_iff_iff]
     simp only [pCountEq, pCountGe, hb, hcN, hcN.le, show c + 1 ≤ N by omega,
@@ -3355,14 +3351,13 @@ private theorem evalL_7_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       decide_eq_false_iff_not, decide_eq_true_eq]
     omega
   · rw [show evalL q 7 N x 3 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer7 x q
-      (by
-        dsimp only [layer7, opAnd, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer7 x q ?_
+    dsimp only [layer7, opAnd, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_7 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 7 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 7).2.op N a b c d)
@@ -3377,10 +3372,11 @@ private theorem evalL_7 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   · exact evalL_7_a3 q x
   rw [getLayer_7]
   rw [show evalL q 7 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega)]]
-  exact evalGate_or0 layer7 x q (by simp [layer7, h0, h1, h2, h3])
+  refine evalGate_or0 layer7 x q ?_
+  simp [layer7, h0, h1, h2, h3]
 
 private theorem evalL_8_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) (hb : b < N + 4) :
     evalL q 8 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 8).2.op N 0 b c d)
@@ -3394,7 +3390,7 @@ private theorem evalL_8_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) (h
           by_cases hbp : 1 ≤ b ∧ b ≤ p
           · simp [evalL, hbp.1, hbp.2, hp]
           · have hlhs : evalL q 7 N x 0 b p 0 = false := by
-              dsimp only [evalL]
+              simp only [evalL]
               rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
                 ite_eq_right (by omega)]
             have hrhs : pBadFrame x b p = false := Bool.eq_false_iff.mpr fun h => by
@@ -3403,10 +3399,11 @@ private theorem evalL_8_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) (h
             exact hlhs.trans hrhs.symm]
     simp [evalL, pBadAtS, hbN]
   · rw [show evalL q 8 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 (layer8 q.bound?) x q (by simp [layer8, hbN])
+    refine evalGate_or0 (layer8 q.bound?) x q ?_
+    simp [layer8, hbN]
 
 private theorem evalL_8_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 8 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 8).2.op N 2 b c d)
@@ -3422,7 +3419,7 @@ private theorem evalL_8_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           simp [evalL, hs', hb0, hbc, hcN]]
     simp [evalL, pAllSameLenBeats, hb0, hbc, hcN]
   · rw [show evalL q 8 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
     refine evalGate_or0 (layer8 q.bound?) x q ?_
@@ -3451,7 +3448,7 @@ private theorem evalL_8_a3_some (B : ℕ) (q : MaxTCQuery) (hq : q.bound? = some
   by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N ∧ c - b = 2 * (B.size + 1)
   · exact evalL_8_a3_some_pos B q hq x hcond.1 hcond.2.1 hcond.2.2.1 hcond.2.2.2
   · have hlhs : evalL q 8 N x 3 b c d = false := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [hq, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
       by_cases h4 : 1 ≤ b ∧ b < c ∧ c < N
       · rw [ite_eq_left ⟨rfl, h4⟩]
@@ -3476,7 +3473,7 @@ private theorem evalL_8_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
   cases hq : q.bound? with
   | none =>
     have hlhs : evalL q 8 N x 3 b c d = false := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [hq, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_self]
     rw [hlhs]
@@ -3494,7 +3491,7 @@ private theorem evalL_8_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, hbLe]
   · rw [show evalL q 8 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
     refine evalGate_or0 (layer8 q.bound?) x q ?_
@@ -3516,10 +3513,11 @@ private theorem evalL_8 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
   · exact evalL_8_a1 q x
   rw [getLayer_8]
   rw [show evalL q 8 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega)]]
-  exact evalGate_or0 (layer8 q.bound?) x q (by simp [layer8, h0, h1, h2, h3])
+  refine evalGate_or0 (layer8 q.bound?) x q ?_
+  simp [layer8, h0, h1, h2, h3]
 
 private theorem pLtBAt_iff_forall (B : ℕ) {N b c d : ℕ} (x : BitString N)
     (hb0 : 1 ≤ b) (hbc : b < c) (hcN : c < N) (hlen : c - b = 2 * (B.size + 1))
@@ -3566,7 +3564,7 @@ private theorem evalL_9_a2_some (B : ℕ) (q : MaxTCQuery) (hq : q.bound? = some
       simp only [pLtBAt, Bool.and_eq_true, decide_eq_true_eq] at ht
       exact hcond ht.1.1
     have hlhs' : evalL q 9 N x 2 b c d = false := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [hq, hlhs, ite_eq_right (by omega), ite_eq_right (by omega), ite_self]
     rw [hlhs']
     refine evalGate_or0 (layer9 (some B)) x q ?_
@@ -3582,7 +3580,7 @@ private theorem evalL_9_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
   cases hq : q.bound? with
   | none =>
     have hlhs : evalL q 9 N x 2 b c d = false := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [hq, ite_eq_right (by omega), ite_eq_right (by omega), ite_self]
     rw [hlhs]
     refine evalGate_or0 (layer9 none) x q ?_
@@ -3610,7 +3608,7 @@ private theorem evalL_9_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     repeat rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, pStrictMax, hb0, hbc, hcN, show c - b + 1 ≤ N by omega, Bool.and_assoc]
   · rw [show evalL q 9 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
     refine evalGate_or0 (layer9 q.bound?) x q ?_
     dsimp only [layer9, opOr, opAnd]
@@ -3628,9 +3626,10 @@ private theorem evalL_9 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   · exact evalL_9_a1 q x
   rw [getLayer_9]
   rw [show evalL q 9 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-  exact evalGate_or0 (layer9 q.bound?) x q (by simp [layer9, h0, h1, h2])
+  refine evalGate_or0 (layer9 q.bound?) x q ?_
+  simp [layer9, h0, h1, h2]
 
 private theorem evalL_10_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 10 N x 2 b c d = Unbounded.extInterpretation majority ((getLayer q 10).2.op N 2 b c d)
@@ -3646,10 +3645,11 @@ private theorem evalL_10_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           · simp [evalL, pStrictMax, show ¬ (1 ≤ s ∧ s < b ∧ b < N) from fun h => hsb ⟨h.1, h.2.1⟩]]
     simp [evalL, pMaxTerm, hbN]
   · rw [show evalL q 10 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 (layer10 q.bound?) x q (by simp [layer10, hbN])
+    refine evalGate_or0 (layer10 q.bound?) x q ?_
+    simp [layer10, hbN]
 
 private theorem evalL_10_a3_eq (B : ℕ) (q : MaxTCQuery) (hq : q.bound? = some B)
     {N b c d : ℕ} (x : BitString N) (hb0 : 1 ≤ b) (hbc : b < c) (hcN : c < N)
@@ -3666,7 +3666,7 @@ private theorem evalL_10_a3_eq (B : ℕ) (q : MaxTCQuery) (hq : q.bound? = some 
         split_ifs <;> rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)] <;>
           simp [evalL, hq, hb0, hbc, hcN]]
   have hlhs : evalL q 10 N x 3 b c d = pLeB B x b c := by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_left ⟨rfl, hb0, hbc, hcN⟩, hq]
   rw [hlhs, Bool.eq_iff_iff]
@@ -3693,7 +3693,7 @@ private theorem evalL_10_a3_some_pos (B : ℕ) (q : MaxTCQuery) (hq : q.bound? =
   by_cases heq : c - b = 2 * (B.size + 1)
   · simpa [hq] using evalL_10_a3_eq B q hq x hb0 hbc hcN heq hb hc
   · have hlhs : evalL q 10 N x 3 b c d = false := by
-      dsimp only [evalL, pLeB]
+      simp only [evalL, pLeB]
       rw [hq, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_left ⟨rfl, hb0, hbc, hcN⟩]
       simp only [hlt, heq, decide_false, Bool.false_or, Bool.false_and, Bool.and_false]
@@ -3710,7 +3710,7 @@ private theorem evalL_10_a3_some (B : ℕ) (q : MaxTCQuery) (hq : q.bound? = som
   by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N
   · exact evalL_10_a3_some_pos B q hq x hcond.1 hcond.2.1 hcond.2.2 hb hc
   · rw [show evalL q 10 N x 3 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
     refine evalGate_or0 (layer10 (some B)) x q ?_
@@ -3726,7 +3726,7 @@ private theorem evalL_10_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
   cases hq : q.bound? with
   | none =>
     have hlhs : evalL q 10 N x 3 b c d = false := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [hq, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_self]
     rw [hlhs]
@@ -3749,7 +3749,7 @@ private theorem evalL_10_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) (
           · simp [evalL, pStrictMax, show ¬ (1 ≤ b ∧ b < p ∧ p < N) from fun h => hbp h.2.1]]
     simp [evalL, pStrictMaxAtS, hb0, hbN]
   · rw [show evalL q 10 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
     refine evalGate_or0 (layer10 q.bound?) x q ?_
@@ -3779,10 +3779,11 @@ private theorem evalL_10 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
   · exact evalL_10_a0 q x
   rw [getLayer_10]
   rw [show evalL q 10 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega)]]
-  exact evalGate_or0 (layer10 q.bound?) x q (by simp [layer10, h0, h1, h2, h3])
+  refine evalGate_or0 (layer10 q.bound?) x q ?_
+  simp [layer10, h0, h1, h2, h3]
 
 private theorem evalL_11_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 11 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 11).2.op N 0 b c d)
@@ -3808,7 +3809,7 @@ private theorem evalL_11_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     cases hq : q.bound? <;> simp [evalL, hq, h1c.1, h1c.2.1, h1c.2.2]
   · rw [show evalL q 11 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
     refine evalGate_or0 layer11 x q ?_
     dsimp only [layer11, opOr, opNot, opAnd]
@@ -3826,7 +3827,7 @@ private theorem evalL_11_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     simp [evalL, pMaxTermCountEq, h2c.1, h2c.1.le, h2c.2]
   · rw [show evalL q 11 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
     refine evalGate_or0 layer11 x q ?_
     dsimp only [layer11, opOr, opNot, opAnd]
@@ -3845,9 +3846,10 @@ private theorem evalL_11 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
   · exact evalL_11_a2 q x
   rw [getLayer_11]
   rw [show evalL q 11 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-  exact evalGate_or0 layer11 x q (by simp [layer11, h0, h1, h2])
+  refine evalGate_or0 layer11 x q ?_
+  simp [layer11, h0, h1, h2]
 
 private theorem evalL_12_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 12 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 12).2.op N 0 b c d)
@@ -3876,9 +3878,10 @@ private theorem evalL_12_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           simp [evalL, hp, hbN])]
     simp [evalL, pIndicatorMaxHit, hbN]
   · rw [show evalL q 12 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-    exact evalGate_or0 layer12 x q (by simp [layer12, hbN])
+    refine evalGate_or0 layer12 x q ?_
+    simp [layer12, hbN]
 
 private theorem evalL_12_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     (hb : b < N + 4) (hc : c < N + 4) :
@@ -3894,7 +3897,7 @@ private theorem evalL_12_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     · simp [evalL, hq, h1c.1, h1c.2.1, h1c.2.2]
     · simp [evalL, pBadFrameB, hq, h1c.1, h1c.2.1, h1c.2.2]
   · rw [show evalL q 12 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
     refine evalGate_or0 layer12 x q ?_
     dsimp only [layer12, opAnd, opOr]
@@ -3913,9 +3916,10 @@ private theorem evalL_12 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
   · exact evalL_12_a1 q x hb hc
   rw [getLayer_12]
   rw [show evalL q 12 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-  exact evalGate_or0 layer12 x q (by simp [layer12, h0, h1, h2])
+  refine evalGate_or0 layer12 x q ?_
+  simp [layer12, h0, h1, h2]
 
 private theorem evalL_13_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) (hb : b < N + 4) :
     evalL q 13 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 13).2.op N 0 b c d)
@@ -3938,10 +3942,11 @@ private theorem evalL_13_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) (
     · simp [evalL, hq, hbN]
     · simp [evalL, pBadBAtS, hq, hbN]
   · rw [show evalL q 13 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer13 x q (by simp [layer13, hbN])
+    refine evalGate_or0 layer13 x q ?_
+    simp [layer13, hbN]
 
 private theorem evalL_13_a3_pos (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     (hb2 : 2 * b + 1 < N) :
@@ -3969,10 +3974,11 @@ private theorem evalL_13_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
   · exact evalL_13_a3_pos q x hb2
   · rw [getLayer_13]
     rw [show evalL q 13 N x 3 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer13 x q (by simp [layer13, hb2])
+    refine evalGate_or0 layer13 x q ?_
+    simp [layer13, hb2]
 
 private theorem evalL_13_a12 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
     (ha : a = 1 ∨ a = 2) :
@@ -3993,10 +3999,11 @@ private theorem evalL_13_a12 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N
       simp [evalL, pIndicatorLenQ, hb2, show 2 * b < N by omega, show b / 17 + 1 ≤ N by omega]
   · rcases ha with rfl | rfl <;>
       · rw [show evalL q 13 N x _ b c d = false by
-          dsimp only [evalL]
+          simp only [evalL]
           rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
             ite_eq_right (by omega)]]
-        exact evalGate_or0 layer13 x q (by simp [layer13, hb2])
+        refine evalGate_or0 layer13 x q ?_
+        simp [layer13, hb2]
 
 private theorem evalL_13 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) (hb : b < N + 4) :
     evalL q 13 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 13).2.op N a b c d)
@@ -4011,10 +4018,11 @@ private theorem evalL_13 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) (h
   · exact evalL_13_a3 q x
   rw [getLayer_13]
   rw [show evalL q 13 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega)]]
-  exact evalGate_or0 layer13 x q (by simp [layer13, h0, h1, h2, h3])
+  refine evalGate_or0 layer13 x q ?_
+  simp [layer13, h0, h1, h2, h3]
 
 private theorem evalL13_shape_eq (q : MaxTCQuery) {N j : ℕ} (x : BitString N) :
     evalL q 13 N x 1 j 0 0 = pShapeQ x j := by
@@ -4068,11 +4076,10 @@ private theorem evalL_14 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
       hcond.2.2.2.2.1 hcond.2.2.2.2.2
   · rw [getLayer_14]
     simp only [evalL, pBoundedBitCell, decide_eq_false hcond, Bool.false_and]
-    exact evalGate_or0 layer14 x q
-      (by
-        dsimp only [layer14, opAnd, opOr]
-        simp only [decide_eq_true_eq]
-        split_ifs <;> first | rfl | omega)
+    refine evalGate_or0 layer14 x q ?_
+    dsimp only [layer14, opAnd, opOr]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> first | rfl | omega
 
 private theorem evalL_15_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 15 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 15).2.op N 0 b c d)
@@ -4112,10 +4119,11 @@ private theorem evalL_15 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
             simp [evalL13_indicatorBit_eq]]
     rcases (by omega : a = 1 ∨ a = 2 ∨ a = 3) with rfl | rfl | rfl <;> simp [evalL]
   · rw [show evalL q 15 N x a b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]]
-    exact evalGate_or0 layer15 x q (by simp [layer15, ha4])
+    refine evalGate_or0 layer15 x q ?_
+    simp [layer15, ha4]
 
 private theorem evalL_16_a2_rhs (q : MaxTCQuery) {N b : ℕ} (x : BitString N)
     (hb2 : 2 * b + 1 < N) :
@@ -4134,7 +4142,7 @@ private theorem evalL_16_a2_rhs (q : MaxTCQuery) {N b : ℕ} (x : BitString N)
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     have h3 : evalL q 3 N x 3 N ((b - 2 * (N - (2 * b + 1))) / 3 + 1) 0 =
         pCountGe x N ((b - 2 * (N - (2 * b + 1))) / 3 + 1) := by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_left ⟨rfl, le_rfl, hle⟩]
     rw [h3, Bool.eq_iff_iff]
@@ -4154,9 +4162,10 @@ private theorem evalL_16_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL_16_a2_rhs q x hb2]
     simp [evalL, pBoundedLenQ, hb2, show 2 * b < N by omega]
   · rw [show evalL q 16 N x 2 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-    exact evalGate_or0 layer16 x q (by simp [layer16, hb2])
+    refine evalGate_or0 layer16 x q ?_
+    simp [layer16, hb2]
 
 private theorem evalL_16_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
     (hb : b < N + 4) (hc : c < N + 4) (hd : d < N + 4) :
@@ -4172,7 +4181,7 @@ private theorem evalL_16_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N)
           simp [evalL]]
     simp [evalL, hbN, hcN, hdN]
   · rw [show evalL q 16 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
     refine evalGate_or0 layer16 x q ?_
     dsimp only [layer16, opNot, opOr, opAnd]
@@ -4194,9 +4203,10 @@ private theorem evalL_16 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
     rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     cases hq : q.bound? <;> simp [evalL, hq]
   rw [show evalL q 16 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-  exact evalGate_or0 layer16 x q (by simp [layer16, h0, h1, h2])
+  refine evalGate_or0 layer16 x q ?_
+  simp [layer16, h0, h1, h2]
 
 private theorem evalL_17_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 17 N x 1 b c d = Unbounded.extInterpretation majority ((getLayer q 17).2.op N 1 b c d)
@@ -4211,7 +4221,7 @@ private theorem evalL_17_a1 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           simp [evalL, hbN, hcN, hp]]
     simp [evalL, hbN, hcN]
   · rw [show evalL q 17 N x 1 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
     refine evalGate_or0 layer17 x q ?_
     dsimp only [layer17, opAnd, opOr]
@@ -4247,9 +4257,10 @@ private theorem evalL_17 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
       maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
     cases q.bound? <;> simp [evalL]
   rw [show evalL q 17 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]]
-  exact evalGate_or0 layer17 x q (by simp [layer17, h0, h1, h2])
+  refine evalGate_or0 layer17 x q ?_
+  simp [layer17, h0, h1, h2]
 
 private theorem evalL_18_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     evalL q 18 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 18).2.op N 0 b c d)
@@ -4264,9 +4275,10 @@ private theorem evalL_18_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
           simp [evalL, hbN, hs]]
     simp [evalL, hbN]
   · rw [show evalL q 18 N x 0 b c d = false by
-      dsimp only [evalL]
+      simp only [evalL]
       rw [ite_eq_right (by omega)]]
-    exact evalGate_or0 layer18 x q (by simp [layer18, hbN])
+    refine evalGate_or0 layer18 x q ?_
+    simp [layer18, hbN]
 
 private theorem evalL_18 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 18 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 18).2.op N a b c d)
@@ -4275,9 +4287,10 @@ private theorem evalL_18 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   · exact evalL_18_a0 q x
   rw [getLayer_18]
   rw [show evalL q 18 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega)]]
-  exact evalGate_or0 layer18 x q (by simp [layer18, h0])
+  refine evalGate_or0 layer18 x q ?_
+  simp [layer18, h0]
 
 private theorem evalL_19 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 19 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 19).2.op N a b c d)
@@ -4291,13 +4304,15 @@ private theorem evalL_19 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
         maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
       simp [evalL, hb2, show 2 * b < N by omega, show b < N by omega]
     · rw [show evalL q 19 N x 0 b c d = false by
-        dsimp only [evalL]
+        simp only [evalL]
         rw [ite_eq_right (by omega)]]
-      exact evalGate_or0 layer19 x q (by simp [layer19, hb2])
+      refine evalGate_or0 layer19 x q ?_
+      simp [layer19, hb2]
   rw [show evalL q 19 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega)]]
-  exact evalGate_or0 layer19 x q (by simp [layer19, h0])
+  refine evalGate_or0 layer19 x q ?_
+  simp [layer19, h0]
 
 private theorem evalL_20 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 20 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 20).2.op N a b c d)
@@ -4318,9 +4333,10 @@ private theorem evalL_20 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     · simp [hk2, Bool.and_eq_true, and_assoc]
     · simp [hk2]
   rw [show evalL q 20 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega)]]
-  exact evalGate_or0 layer20 x q (by simp [layer20, h0])
+  refine evalGate_or0 layer20 x q ?_
+  simp [layer20, h0]
 
 private theorem evalL_21_pay (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     maxVal q N x ((layer21 q).wire N 0 b c d 1) = match q with
@@ -4346,9 +4362,10 @@ private theorem evalL_21 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
         rw [maxVal_wire4 _ x (by omega) (by omega) (by omega) (by omega)]
         simp [evalL, MaxTCQuery.bound?]
   rw [show evalL q 21 N x a b c d = false by
-    dsimp only [evalL]
+    simp only [evalL]
     rw [ite_eq_right (by omega)]]
-  exact evalGate_or0 (layer21 q) x q (by simp [layer21, h0])
+  refine evalGate_or0 (layer21 q) x q ?_
+  simp [layer21, h0]
 
 private theorem maxTC_hval_gate (q : MaxTCQuery) (N : ℕ) (x : BitString N)
     (g : Fin ((maxTC q).numG N)) :
