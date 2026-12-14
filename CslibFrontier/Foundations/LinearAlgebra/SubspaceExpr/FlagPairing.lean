@@ -13,34 +13,35 @@ import Mathlib.Tactic.Ring
 /-!
 # The pairing of flags
 
-The *pairing* of two finite flags is `⟨F, G⟩ = 𝔼[FG]` under their pair law
+The pairing of two finite flags is their weighted product sum. When the dimension of
+the whole space is one this is `⟨F, G⟩ = 𝔼[FG]` under their pair law
 [OpenAI2026HamiltonianPermanent, Section 9.3]. In Abel form,
 `⟨F, G⟩ = Σ_{k, l} Δa_k Δb_l dim_*(F_k ∩ G_l)` (`Cslib.SubspaceExpr.Flag.pairing`), where
 `Δa_0 = a_0` and `Δa_k = a_k - a_{k-1}` are the jumps of the levels.
 
-A flag `P` is *represented* on the grid of two flags `X, Y` by a chain of upper sets `S` when its
-thresholds are universally the subspaces `U_{S j}` of the grid
-(`Cslib.SubspaceExpr.Flag.Represents`); the chain then represents a function on the grid. Fix the
-weights `ν` of the grid (`Cslib.SubspaceExpr.Flag.gridMass`), the increments of the modular
-valuation `S ↦ dim_* U_S` along an enumeration. They are nonnegative, and the pairing of two flags
-represented on the same grid is the sum of the product of their functions against `ν`
-(`Cslib.SubspaceExpr.Flag.pairing_eq_sum`).
-The flags `X` and `Y` are represented by their rows and columns.
+A family of upper sets `S` on the grid of `X, Y` represents a flag `P` if its thresholds
+are universally the subspaces `U_{S j}` of the grid (`Cslib.SubspaceExpr.Flag.Represents`).
+The rows and columns represent `X` and `Y`. For each upper set, the sum of the
+pair weights `Cslib.SubspaceExpr.Flag.pairMass` equals the dimension of its subspace.
+Thus the pairing of two flags represented on the same grid is the sum of the products
+of their level functions against these weights (`Cslib.SubspaceExpr.Flag.pairing_eq_sum`).
 
 For `α, β ≥ 0`, the *grid combination* `αX + βY` (`Cslib.SubspaceExpr.Flag.comb`) is the flag of
 upper level sets of the function `α a + β b` on the grid, represented by the initial segments of a
 decreasing enumeration of the grid. For every third flag `Q`,
-`⟨Q, αX + βY⟩ ≥ α ⟨Q, X⟩ + β ⟨Q, Y⟩` (`Cslib.SubspaceExpr.Flag.pairing_comb_ge`): for each threshold
-`Q_k` the pairing is a Choquet sum of the supermodular function `S ↦ dim_*(Q_k ∩ U_S)`, and Choquet
-sums are concave; the first threshold `Q_0 = X` gives a modular function, hence equality.
+`⟨Q, αX + βY⟩ ≥ α ⟨Q, X⟩ + β ⟨Q, Y⟩` (`Cslib.SubspaceExpr.Flag.pairing_comb_ge`).
+For each threshold `Q_k` the pairing uses a Choquet sum of the supermodular function
+`S ↦ dim_*(Q_k ∩ U_S)`. These sums are concave. The first threshold `Q_0 = ⊤` gives
+a modular function and hence equality.
 
 ## Main definitions
 
 * `Cslib.SubspaceExpr.Flag.pairing`, `Cslib.SubspaceExpr.Flag.Represents`,
-  `Cslib.SubspaceExpr.Flag.gridMass`, `Cslib.SubspaceExpr.Flag.comb`.
+  `Cslib.SubspaceExpr.Flag.comb`.
 
 ## Main results
 
+* `Cslib.SubspaceExpr.Flag.sum_pairMass_of_isUpperSet`.
 * `Cslib.SubspaceExpr.Flag.pairing_eq_sum`, `Cslib.SubspaceExpr.Flag.pairing_comb_ge`.
 
 ## References
@@ -75,8 +76,8 @@ private theorem delta_lev_nonneg {j : ℕ} (hj0 : 0 < j) (hj : j < F.n) : 0 ≤ 
   rw [delta, sub_nonneg, F.lev_of_lt hj, F.lev_of_lt (by omega)]
   exact F.a_mono (Fin.mk_le_mk.mpr (by omega))
 
-/-- **The pairing** `⟨F, G⟩ = 𝔼[FG]` under the pair law, in Abel form
-`Σ_{k, l} Δa_k Δb_l dim_*(F_k ∩ G_l)`. -/
+/-- The pairing in Abel form `Σ_{k, l} Δa_k Δb_l dim_*(F_k ∩ G_l)`. For normalized
+dimension this is the expectation of the product under the pair law. -/
 @[expose] noncomputable def pairing : ℝ :=
   ∑ k ∈ range F.n, ∑ l ∈ range G.n, delta F.lev k * delta G.lev l * F.pairDim G D k l
 
@@ -90,7 +91,7 @@ theorem pairing_comm : F.pairing G D = G.pairing F D := by
 
 /-! ### Flags represented on a grid -/
 
-/-- A flag `P` is *represented* on the grid of `X, Y` by a chain `S` of upper sets: its thresholds
+/-- A family `S` of upper sets on the grid of `X, Y` represents `P` when its thresholds
 are universally the subspaces `U_{S j}`. -/
 structure Represents (X Y P : Flag K J) (S : ℕ → Finset (Fin X.n × Fin Y.n)) : Prop where
   upper : ∀ j < P.n, IsUpperSet (S j : Set (Fin X.n × Fin Y.n))
@@ -118,63 +119,6 @@ private theorem pairing_eq_choquet (hP : Represents X Y P S) (Q : Flag K J) :
     exact D.dim_eq_of_eval_eq fun N _ _ Sub => by
       rw [PPExpr.eval_inf, PPExpr.eval_inf, hP.eval_eq j (mem_range.mp hj) N Sub]
   rw [eventDim_empty, sub_zero, h, mul_assoc]
-
-variable (X Y)
-
-/-- A fixed enumeration of the grid of `X, Y` listing larger points first. -/
-@[expose] noncomputable def gridEnum :
-    Fin (Fintype.card (Fin X.n × Fin Y.n)) ≃ (Fin X.n × Fin Y.n) :=
-  (exists_isLinExt_antitone (fun _ => (0 : ℝ)) monotone_const).choose
-
-private theorem isLinExt_gridEnum : IsLinExt (gridEnum X Y) :=
-  (exists_isLinExt_antitone (fun _ => (0 : ℝ)) monotone_const).choose_spec.1
-
-/-- The weights `ν` of the pair law on the grid: the increments of `S ↦ dim_* U_S`. -/
-@[expose] noncomputable def gridMass (D : DimCalculus K J) (p : Fin X.n × Fin Y.n) : ℝ :=
-  incr (X.gridDim Y D) (gridEnum X Y) p
-
-theorem gridMass_nonneg (p : Fin X.n × Fin Y.n) : 0 ≤ X.gridMass Y D p :=
-  sub_nonneg.mpr (gridDim_mono D (initSeg_mono _ (Nat.le_succ _)))
-
-variable {X Y}
-
-/-- The weights of an upper set add up to its dimension. -/
-theorem sum_gridMass {U : Finset (Fin X.n × Fin Y.n)}
-    (hU : IsUpperSet (U : Set (Fin X.n × Fin Y.n))) :
-    ∑ p ∈ U, X.gridMass Y D p = X.gridDim Y D U := by
-  unfold gridMass
-  rw [sum_incr_eq (fun _ _ => gridDim_modular D) (isLinExt_gridEnum X Y) hU,
-    gridDim_empty, sub_zero]
-
-/-- **The pairing of two flags represented on one grid** is the sum of the product of their
-functions against the weights of the grid. -/
-theorem pairing_eq_sum (hP : Represents X Y P S) (hP' : Represents X Y P' S') :
-    P.pairing P' D =
-      ∑ p, X.gridMass Y D p * (chainFun P.n P.lev S p * chainFun P'.n P'.lev S' p) := by
-  have h1 : ∀ k < P.n, ∀ l < P'.n, P.pairDim P' D k l = ∑ p, X.gridMass Y D p *
-      ((if p ∈ S k then (1 : ℝ) else 0) * (if p ∈ S' l then 1 else 0)) := by
-    intro k hk l hl
-    have hU : IsUpperSet (↑(S k ∩ S' l) : Set (Fin X.n × Fin Y.n)) := by
-      rw [Finset.coe_inter]
-      exact (hP.upper k hk).inter (hP'.upper l hl)
-    have e1 : P.pairDim P' D k l = X.gridDim Y D (S k ∩ S' l) := by
-      unfold pairDim gridDim
-      exact D.dim_eq_of_eval_eq fun N _ _ Sub => by
-        rw [PPExpr.eval_inf, hP.eval_eq k hk N Sub, hP'.eval_eq l hl N Sub,
-          eval_gridExpr_inter]
-    rw [e1, ← sum_gridMass hU, ← sum_ite_mem_eq]
-    refine sum_congr rfl fun p _ => ?_
-    by_cases h : p ∈ S k <;> by_cases h' : p ∈ S' l <;> simp [h, h']
-  rw [pairing]
-  simp_rw [chainFun, sum_mul_sum, mul_sum]
-  symm
-  rw [sum_comm]
-  refine sum_congr rfl fun k hk => ?_
-  rw [sum_comm]
-  refine sum_congr rfl fun l hl => ?_
-  rw [h1 k (mem_range.mp hk) l (mem_range.mp hl), mul_sum]
-  refine sum_congr rfl fun p _ => ?_
-  ring
 
 /-! ### Rows and columns -/
 
@@ -206,7 +150,90 @@ theorem chainFun_cols (p : Fin X.n × Fin Y.n) : chainFun Y.n Y.lev (colSet X Y)
   refine sum_congr rfl fun j _ => ?_
   simp [colSet]
 
+/-! ### The pair weights on upper sets -/
+
+variable {X Y} (D)
+
+/-- Sum the pair weights over an upper set to obtain its grid dimension. -/
+theorem sum_pairMass_of_isUpperSet {U : Finset (Fin X.n × Fin Y.n)}
+    (hU : IsUpperSet (U : Set (Fin X.n × Fin Y.n))) :
+    ∑ p ∈ U, X.pairMass Y D p.1 p.2 = X.gridDim Y D U := by
+  obtain ⟨e, he, -⟩ := exists_isLinExt_antitone (Ω := Fin X.n × Fin Y.n)
+    (fun _ => (0 : ℝ)) monotone_const
+  let w := incr (X.gridDim Y D) e
+  have hsum {T : Finset (Fin X.n × Fin Y.n)}
+      (ht : IsUpperSet (T : Set (Fin X.n × Fin Y.n))) :
+      ∑ p ∈ T, w p = X.gridDim Y D T := by
+    rw [sum_incr_eq (fun _ _ => gridDim_modular D) he ht, gridDim_empty, sub_zero]
+  -- On an upper rectangle the sum is the dimension of the two thresholds' intersection.
+  let R (k l : ℕ) := rowSet X Y k ∩ colSet X Y l
+  have hrect (k l : ℕ) : X.pairDim Y D k l = ∑ p ∈ R k l, w p := by
+    have ht : IsUpperSet (R k l : Set (Fin X.n × Fin Y.n)) := by
+      unfold R
+      rw [coe_inter]
+      exact (isUpperSet_rows k).inter (isUpperSet_cols l)
+    rw [hsum ht]
+    exact D.dim_eq_of_eval_eq fun _ _ _ Sub => by
+      unfold R rowSet colSet
+      rw [PPExpr.eval_inf, eval_gridExpr_inter, eval_gridExpr_rows, eval_gridExpr_cols]
+  have hsub (k l : ℕ) : R (k + 1) l ⊆ R k l := by
+    intro q
+    simp only [R, rowSet, colSet, mem_inter, mem_filter, mem_univ, true_and]
+    omega
+  -- Two successive differences isolate a single cell, including at the outer edges.
+  refine Eq.trans (sum_congr rfl fun p _ => ?_) (hsum hU)
+  let strip (l : ℕ) := R p.1 l \ R (p.1.val + 1) l
+  have hs : strip (p.2.val + 1) ⊆ strip p.2 := by
+    intro q
+    simp only [strip, R, rowSet, colSet, mem_sdiff, mem_inter, mem_filter, mem_univ, true_and]
+    omega
+  have hp : strip p.2 \ strip (p.2.val + 1) = {p} := by
+    ext q
+    simp only [strip, R, rowSet, colSet, mem_sdiff, mem_inter, mem_filter, mem_univ, true_and,
+      mem_singleton, Prod.ext_iff, Fin.ext_iff]
+    omega
+  calc
+    _ = ∑ q ∈ strip p.2 \ strip (p.2.val + 1), w q := by
+      rw [sum_sdiff_eq_sub hs]
+      unfold strip
+      rw [sum_sdiff_eq_sub (hsub _ _), sum_sdiff_eq_sub (hsub _ _), pairMass]
+      simp_rw [← hrect]
+      ring
+    _ = _ := by rw [hp, sum_singleton]
+
+/-- **The pairing of two flags represented on one grid** is the sum of the product of their
+functions against the weights of the grid. -/
+theorem pairing_eq_sum (hP : Represents X Y P S) (hP' : Represents X Y P' S') :
+    P.pairing P' D =
+      ∑ p, X.pairMass Y D p.1 p.2 * (chainFun P.n P.lev S p * chainFun P'.n P'.lev S' p) := by
+  have h1 : ∀ k < P.n, ∀ l < P'.n, P.pairDim P' D k l = ∑ p, X.pairMass Y D p.1 p.2 *
+      ((if p ∈ S k then (1 : ℝ) else 0) * (if p ∈ S' l then 1 else 0)) := by
+    intro k hk l hl
+    have hU : IsUpperSet (↑(S k ∩ S' l) : Set (Fin X.n × Fin Y.n)) := by
+      rw [Finset.coe_inter]
+      exact (hP.upper k hk).inter (hP'.upper l hl)
+    have e1 : P.pairDim P' D k l = X.gridDim Y D (S k ∩ S' l) := by
+      unfold pairDim gridDim
+      exact D.dim_eq_of_eval_eq fun N _ _ Sub => by
+        rw [PPExpr.eval_inf, hP.eval_eq k hk N Sub, hP'.eval_eq l hl N Sub,
+          eval_gridExpr_inter]
+    rw [e1, ← sum_pairMass_of_isUpperSet D hU, ← sum_ite_mem_eq]
+    refine sum_congr rfl fun p _ => ?_
+    by_cases h : p ∈ S k <;> by_cases h' : p ∈ S' l <;> simp [h, h']
+  rw [pairing]
+  simp_rw [chainFun, sum_mul_sum, mul_sum]
+  symm
+  rw [sum_comm]
+  refine sum_congr rfl fun k hk => ?_
+  rw [sum_comm]
+  refine sum_congr rfl fun l hl => ?_
+  rw [h1 k (mem_range.mp hk) l (mem_range.mp hl), mul_sum]
+  refine sum_congr rfl fun p _ => ?_
+  ring
+
 /-! ### Grid combinations -/
+
+variable (X Y)
 
 /-- The function `α a + β b` on the grid of `X, Y`. -/
 @[expose] def combFun (α β : ℝ) (p : Fin X.n × Fin Y.n) : ℝ := α * X.a p.1 + β * Y.a p.2
@@ -279,7 +306,7 @@ theorem pairing_comb_ge (Q : Flag K J) :
   rcases Nat.eq_zero_or_pos k with rfl | hk0
   · have hw : X.eventDim Y D (Q.thr 0) = X.gridDim Y D := funext fun S =>
       D.dim_eq_of_eval_eq fun N _ _ Sub => by rw [PPExpr.eval_inf, Q.eval_thr_zero, top_inf_eq]
-    have he := isLinExt_gridEnum X Y
+    have he := (combEnum_spec X Y hα hβ).1
     rw [hw, choquet_eq_sum_of_modular (fun _ _ => gridDim_modular D) he (represents_rows X Y).upper,
       choquet_eq_sum_of_modular (fun _ _ => gridDim_modular D) he (represents_cols X Y).upper,
       choquet_eq_sum_of_modular (fun _ _ => gridDim_modular D) he (represents_comb X Y hα hβ).upper]
