@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.GateRows
+public import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
+import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Word labels for executable copy-chain gates
@@ -30,6 +33,8 @@ row and retains both its label and its port bit.
   recovers the row's supplying port.
 * `Cslib.Circuits.Boolean.copyChainWordGate_equations_iff`: the word equations are
   exactly the emitted row equations under the indexing equivalence.
+* `Cslib.Circuits.Program.exists_copyChainWordValuation_iff`: word valuations
+  extend exactly the original program traces.
 -/
 
 public section
@@ -190,8 +195,7 @@ theorem copyChainWordGate_equations_iff {w : ℕ} (index : (Fin w → ZMod 2) �
 /-- The input and spare have no gate. The original AND uses both inputs, while a copy
 keeps its first input even when the second is false. -/
 private example :
-    let index := (Equiv.piCongrRight fun _ : Fin 3 => BitString.bitEquiv.toEquiv).trans
-      (BitString.equivFin 3)
+    let index := BitString.zmodEquivFin 3
     let rows : List CopyChainGateRow :=
       [⟨some .and, (2, false), (0, true)⟩, ⟨none, (0, false), (3, false)⟩]
     let gate := copyChainWordGate index 1 rows
@@ -202,3 +206,114 @@ private example :
   decide
 
 end Cslib.Circuits.Boolean
+
+namespace Cslib.Circuits
+
+open Boolean
+
+/-- A width that fits the copy-chain budget also fits the original program wires. -/
+theorem Program.copyChainWordRoom {σ : Signature} {n k w : ℕ} (p : Program σ n k)
+    (hroom : n + 5 * p.code.length ≤ 2 ^ w) : n + k ≤ 2 ^ w := by
+  rw [p.length_code] at hroom
+  omega
+
+/-- With enough word labels for the emitted rows and spares, a valuation of the
+program wires extends to the executable word equations exactly when it is the program
+trace at its input values. -/
+theorem Program.exists_copyChainWordValuation_iff {n k w : ℕ}
+    (p : Program signature n k)
+    (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
+    (hroom : n + 5 * p.code.length ≤ 2 ^ w) (v : Wire n k → Bool) :
+    let gates := p.code
+    let rows := copyChainGateRows n gates
+    let hargs := p.code_arguments_lt
+    let gate := copyChainWordGate index n rows
+    let supply := copyChainWordSupply index n gates hargs hroom
+    let room := p.copyChainWordRoom hroom
+    let word (i : Wire n k) := index.symm ((Wire.equivFin n k i).castLE room)
+    (∃ val : (Fin w → ZMod 2) → Bool, (∀ i, val (word i) = v i) ∧
+      ∀ g f (hf : gate g = some f),
+        val g = f (val (supply (⟨g, congrArg Option.isSome hf⟩, 0)).1)
+          (val (supply (⟨g, congrArg Option.isSome hf⟩, 1)).1)) ↔
+      v = p.trace interpretation (fun i => v (.input i)) := by
+  intro gates rows hargs gate supply room word
+  have hsize : gates.length = k := Program.length_code p
+  let raw (i : ℕ) := if hi : i < n + k then v (Wire.ofNat i hi) else false
+  have hraw (i : Wire n k) : raw i.toNat = v i := by simp [raw, Wire.toNat_lt]
+  have hline (j : Fin gates.length) : gates[j.val] =
+      (p.lines (j.cast hsize)).code := by
+    simp only [gates, Program.code_eq_ofFn_lines, List.getElem_ofFn]
+    rfl
+  have heval (j : Fin gates.length) :
+      (raw (n + j.val) =
+        interpretation gates[j.val].1 (fun a => raw (gates[j.val].2.getD a.val 0))) ↔
+      (v (.gate (j.cast hsize)) =
+        interpretation (p.lines (j.cast hsize)).op
+          (fun a => v ((p.lines (j.cast hsize)).wires a))) := by
+    have hread : raw (n + j.val) = v (.gate (j.cast hsize)) := hraw (.gate (j.cast hsize))
+    generalize hcode : gates[j.val] = code
+    rw [hline j] at hcode
+    subst code
+    simp only [Line.code, List.getD_ofFn, hraw, hread]
+  have htrace :
+      (∀ j : Fin gates.length, raw (n + j.val) =
+        interpretation gates[j.val].1 (fun a => raw (gates[j.val].2.getD a.val 0))) ↔
+        v = p.trace interpretation (fun i => v (.input i)) :=
+    ⟨fun hv => Program.eq_trace_of_forall_gate (fun _ => rfl) fun j =>
+      (heval (j.cast hsize.symm)).mp (hv (j.cast hsize.symm)),
+      fun hv j => (heval j).mpr (hv.symm ▸ p.trace_gate interpretation _ _)⟩
+  have hword (i : Wire n k) : (index (word i)).val = i.toNat := by
+    simp [word, Wire.toNat]
+  refine Iff.trans ?_ ((exists_copyChainGateRows_valuation_iff n gates hargs raw).trans htrace)
+  constructor
+  · rintro ⟨val, hv, hg⟩
+    let num (i : ℕ) := if hi : i < 2 ^ w then val (index.symm ⟨i, hi⟩) else false
+    have hnum (g : Fin w → ZMod 2) : num (index g).val = val g := by
+      simp [num, (index g).isLt]
+    refine ⟨num, ?_, (copyChainWordGate_equations_iff index n gates hargs hroom num).mp ?_⟩
+    · intro i hi
+      rw [hsize] at hi
+      let wire : Wire n k := Wire.ofNat i hi
+      have hw : wire.toNat = i := Wire.toNat_ofNat i hi
+      rw [← hw, ← hword wire, hnum, hv, hword, hraw]
+    · intro g f hf
+      simpa only [hnum] using hg g f hf
+  · rintro ⟨num, hn, hg⟩
+    refine ⟨fun g => num (index g).val, ?_,
+      (copyChainWordGate_equations_iff index n gates hargs hroom num).mpr hg⟩
+    intro i
+    change num (index (word i)).val = v i
+    rw [hword, hn _ (by simpa only [hsize] using i.toNat_lt), hraw]
+
+/-- A one-gate program reading the same true input twice admits exactly its true output. -/
+private example :
+    let p : Program signature 1 1 := Program.empty.gate ⟨.and, fun _ => .input 0⟩
+    let index := BitString.zmodEquivFin 3
+    let gates := p.code
+    let gate := copyChainWordGate index 1 (copyChainGateRows 1 gates)
+    let supply := copyChainWordSupply index 1 gates (by decide) (by decide)
+    let word (i : Wire 1 1) :=
+      index.symm ((Wire.equivFin 1 1 i).castLE (by decide))
+    let admits (out : Bool) := ∃ val : (Fin 3 → ZMod 2) → Bool,
+      (∀ i, val (word i) = Wire.elim (fun _ => true) (fun _ => out) i) ∧
+      ∀ g f (hf : gate g = some f),
+        val g = f (val (supply (⟨g, congrArg Option.isSome hf⟩, 0)).1)
+          (val (supply (⟨g, congrArg Option.isSome hf⟩, 1)).1)
+    admits true ∧ ¬ admits false := by
+  intro p index gates gate supply word admits
+  have he (out : Bool) :
+      admits out ↔
+        (Wire.elim (fun _ => true) (fun _ => out) : Wire 1 1 → Bool) =
+          p.trace interpretation (fun _ => true) :=
+    p.exists_copyChainWordValuation_iff index (by decide) _
+  refine ⟨(he true).mpr ?_, fun h => Bool.false_ne_true
+    (congrFun ((he false).mp h) (.gate 0))⟩
+  funext i
+  cases i with
+  | input j => rfl
+  | gate j =>
+    have hj : j = 0 := Fin.eq_zero j
+    subst j
+    rfl
+
+end Cslib.Circuits

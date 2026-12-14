@@ -28,8 +28,9 @@ routes are colored by `exists_color_wrappedDeBruijnRoute_perm` when `(k + 1) ^ 2
 local view. Source colors extend to a valid coloring of the wires and the gates if and only if
 they extend to an assignment that stays constant on each wired route and equals the gate on the
 two successor colors. The vertex color is the output, and the zero-successor and one-successor
-colors are the inputs, in that order. Drawing a circuit as one coloring instance, the size
-bounds and an executable callback remain open under #8457.
+colors are the inputs, in that order. `WrappedDeBruijnCopyChainPlacement` constructs these
+constraints from a copy-chain circuit and compiles them to local clauses with a designated
+true output. Native runtime certification and the gap reduction remain under #8457.
 
 ## Main definitions
 
@@ -42,11 +43,13 @@ bounds and an executable callback remain open under #8457.
   at every vertex.
 * `Cslib.PCP.wrappedDeBruijnWireGateClauses`: successor-triple clauses for the wires and gates
   at a supplied list of vertices.
+* `Cslib.PCP.wrappedDeBruijnWireGateClausesWithOutput`: the same clauses with a designated
+  vertex required to be true.
 
 ## Main results
 
 * `Cslib.PCP.wrappedDeBruijnWalk_routeBits`: a route is the walk along its own edge bits.
-* `Cslib.PCP.val_wrappedDeBruijnRoute_snd`: a route of length `t` advances the layer by `t`,
+* `Cslib.PCP.val_wrappedDeBruijnRoute_layer`: a route of length `t` advances the layer by `t`,
   cyclically.
 * `Cslib.PCP.eq_of_wrappedDeBruijnRoute_eq`: routes that start in one layer and meet within
   `depth` steps meet at the same step.
@@ -62,6 +65,8 @@ bounds and an executable callback remain open under #8457.
   constant on each wired route and equals each gate on the two successor colors.
 * `Cslib.PCP.eval_wrappedDeBruijnWireGateClauses_iff`: the emitted CNF evaluates to true
   exactly on colorings that satisfy every listed vertex.
+* `Cslib.PCP.eval_wrappedDeBruijnWireGateClausesWithOutput_iff`: the CNF with a designated
+  output also requires that vertex to have color `true`.
 
 ## References
 
@@ -102,19 +107,56 @@ theorem wrappedDeBruijnWalk_routeBits {k m : ℕ} (dir : WrappedDeBruijnVertex k
     rfl
 
 /-- A route of length `t` advances the layer by `t`, cyclically. -/
-theorem val_wrappedDeBruijnRoute_snd {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
+theorem val_wrappedDeBruijnRoute_layer {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
     (v : WrappedDeBruijnVertex k m) (t : ℕ) :
-    ((wrappedDeBruijnRoute dir v t).2 : ℕ) = (v.2 + t) % (m + 1) := by
-  rw [← wrappedDeBruijnWalk_routeBits, val_wrappedDeBruijnWalk_snd]
+    ((wrappedDeBruijnRoute dir v t).layer : ℕ) = (v.layer + t) % (m + 1) := by
+  rw [← wrappedDeBruijnWalk_routeBits, val_wrappedDeBruijnWalk_layer]
+
+/-- From layer zero, the layer index equals the step number before the route wraps. -/
+theorem val_wrappedDeBruijnRoute_layer_of_zero {k m : ℕ}
+    (dir : WrappedDeBruijnVertex k m → ZMod 2) (v : WrappedDeBruijnVertex k m)
+    (hzero : v.layer = 0) {s : ℕ} (hs : s ≤ m) :
+    (wrappedDeBruijnRoute dir v s).layer.val = s := by
+  rw [val_wrappedDeBruijnRoute_layer, hzero, Fin.val_zero, Nat.zero_add,
+    Nat.mod_eq_of_lt (Nat.lt_succ_of_le hs)]
+
+/-- The route adds its length to the starting layer in the cyclic layer type. -/
+theorem wrappedDeBruijnRoute_layer {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
+    (v : WrappedDeBruijnVertex k m) (t : ℕ) :
+    (wrappedDeBruijnRoute dir v t).layer = v.layer + Fin.ofNat (m + 1) t := by
+  apply Fin.ext
+  rw [val_wrappedDeBruijnRoute_layer, Fin.val_add, Fin.val_ofNat, Nat.add_mod_mod]
+
+/-- The layer reached by a route, measured relative to its starting layer. -/
+theorem val_wrappedDeBruijnRoute_sub_start {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
+    (v : WrappedDeBruijnVertex k m) (t : ℕ) :
+    ((wrappedDeBruijnRoute dir v t).layer - v.layer).val = t % (m + 1) := by
+  rw [wrappedDeBruijnRoute_layer, add_sub_cancel_left, Fin.val_ofNat]
 
 /-- Two routes that start in the same layer and meet within `m` steps meet at the same step. -/
 theorem eq_of_wrappedDeBruijnRoute_eq {k m : ℕ} {dir : WrappedDeBruijnVertex k m → ZMod 2}
-    {v u : WrappedDeBruijnVertex k m} {s s' : ℕ} (hvu : v.2 = u.2) (hs : s ≤ m) (hs' : s' ≤ m)
+    {v u : WrappedDeBruijnVertex k m} {s s' : ℕ} (hvu : v.layer = u.layer) (hs : s ≤ m)
+    (hs' : s' ≤ m)
     (h : wrappedDeBruijnRoute dir v s = wrappedDeBruijnRoute dir u s') : s = s' := by
-  have h2 := congrArg (fun x => (x.2 : ℕ)) h
-  simp only [val_wrappedDeBruijnRoute_snd, hvu] at h2
+  have h2 := congrArg (fun x => (x.layer : ℕ)) h
+  simp only [val_wrappedDeBruijnRoute_layer, hvu] at h2
   have h3 : s ≡ s' [MOD m + 1] := Nat.ModEq.add_left_cancel' _ h2
   rwa [Nat.ModEq, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at h3
+
+/-- Up to one step short of a full cycle, routes starting in the same layer
+are jointly injective in source and step if they are injective at each step. -/
+theorem wrappedDeBruijnRoute_injective_prod {ι : Type*} {k m t : ℕ}
+    {dir : WrappedDeBruijnVertex k m → ZMod 2} {src : ι → WrappedDeBruijnVertex k m}
+    (ht : t ≤ m) (hlayer : ∀ a b, (src a).layer = (src b).layer)
+    (hinj : ∀ s ≤ t, Function.Injective fun a => wrappedDeBruijnRoute dir (src a) s) :
+    Function.Injective fun p : ι × Fin (t + 1) =>
+      wrappedDeBruijnRoute dir (src p.1) p.2.val := by
+  rintro ⟨a, s⟩ ⟨b, r⟩ h
+  have hs := Nat.le_of_lt_succ s.isLt
+  have hr := Nat.le_of_lt_succ r.isLt
+  obtain rfl : s = r :=
+    Fin.ext (eq_of_wrappedDeBruijnRoute_eq (hlayer a b) (hs.trans ht) (hr.trans ht) h)
+  exact Prod.ext (hinj _ hs h) rfl
 
 /-- The wire constraint: a vertex whose wire leaves along edge bit `d` passes its color to its
 successor along `d`. A vertex with no wire is unconstrained. -/
@@ -173,7 +215,7 @@ too, because routes from one layer meet only at equal steps
 theorem exists_color_wrappedDeBruijnWireInstance {A : Type*} [Inhabited A] {ι : Type*}
     {k m t : ℕ} {wire : WrappedDeBruijnVertex k m → Option (ZMod 2)}
     {dir : WrappedDeBruijnVertex k m → ZMod 2} {src : ι → WrappedDeBruijnVertex k m}
-    (ht : t ≤ m) (hlayer : ∀ a b, (src a).2 = (src b).2)
+    (ht : t ≤ m) (hlayer : ∀ a b, (src a).layer = (src b).layer)
     (hinj : ∀ s ≤ t, Function.Injective fun a => wrappedDeBruijnRoute dir (src a) s)
     (hon : ∀ a, ∀ s < t, wire (wrappedDeBruijnRoute dir (src a) s) =
       some (dir (wrappedDeBruijnRoute dir (src a) s)))
@@ -182,11 +224,7 @@ theorem exists_color_wrappedDeBruijnWireInstance {A : Type*} [Inhabited A] {ι :
     ∃ color : WrappedDeBruijnVertex k m → A, (∀ a, color (src a) = val a) ∧
       ∀ v, (wrappedDeBruijnWireInstance A k m wire).Valid color v := by
   classical
-  have hdisj : ∀ a b s s', s ≤ t → s' ≤ t →
-      wrappedDeBruijnRoute dir (src a) s = wrappedDeBruijnRoute dir (src b) s' → a = b := by
-    intro a b s s' hs hs' h
-    obtain rfl := eq_of_wrappedDeBruijnRoute_eq (hlayer a b) (hs.trans ht) (hs'.trans ht) h
-    exact hinj s hs h
+  have hpath := wrappedDeBruijnRoute_injective_prod ht hlayer hinj
   let color : WrappedDeBruijnVertex k m → A := fun u =>
     if h : ∃ a, ∃ s ≤ t, wrappedDeBruijnRoute dir (src a) s = u then val h.choose else default
   have hcolor : ∀ a, ∀ s ≤ t, color (wrappedDeBruijnRoute dir (src a) s) = val a := by
@@ -197,7 +235,9 @@ theorem exists_color_wrappedDeBruijnWireInstance {A : Type*} [Inhabited A] {ι :
     obtain ⟨s', hs', he⟩ := Classical.choose_spec h
     have hc : color (wrappedDeBruijnRoute dir (src a) s) = val (Classical.choose h) := by
       simp only [color, h, ↓reduceDIte]
-    rw [hc, hdisj _ _ _ _ hs' hs he]
+    have hsame : h.choose = a := congrArg Prod.fst
+      (@hpath (h.choose, ⟨s', Nat.lt_succ_of_le hs'⟩) (a, ⟨s, Nat.lt_succ_of_le hs⟩) he)
+    exact hc.trans (congrArg val hsame)
   refine ⟨color, fun a => hcolor a 0 (Nat.zero_le _), fun u => ?_⟩
   refine valid_wrappedDeBruijnWireInstance_iff.mpr fun d hd => ?_
   obtain ⟨a, s, hs, rfl⟩ := hoff u (by simp [hd])
@@ -233,8 +273,10 @@ the same assignment, so a gate that disagrees with the color a wire carries make
 false. Routes may share vertices. If they do and the source colors disagree, both sides are
 false, with no injectivity or layer hypothesis.
 
-The routes, the wires and the gates are given. This does not draw a circuit or choose the
-routes. That construction, the size bounds and the reduction remain open (#8457). -/
+This theorem takes the routes, wires and gates as inputs.
+`exists_color_wrappedDeBruijnCopyChainColoring_iff` proves correctness for their compiled
+copy-chain placement. The native runtime certificate and composition with the local clauses
+and gap reduction remain under #8457. -/
 theorem exists_color_wrappedDeBruijnWireGateInstance_iff {k m t : ℕ} {ι : Type*}
     {wire : WrappedDeBruijnVertex k m → Option (ZMod 2)}
     {gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)}
@@ -356,5 +398,48 @@ theorem eval_wrappedDeBruijnWireGateClauses_iff {k m : ℕ}
       (congrArg (wireGateAcceptsBool (wire v) (gate v)) hsame).symm.trans hpass
     have hreject := (List.mem_filter.mp hcolors).2
     simp [hpass'] at hreject
+
+/-- Compile the listed wires and gates, then require the designated vertex to be true. -/
+def wrappedDeBruijnWireGateClausesWithOutput {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (output : WrappedDeBruijnVertex k m) : List (WrappedDeBruijnClause k m) :=
+  wrappedDeBruijnWireGateClauses vertices wire gate ++
+    wrappedDeBruijnWireGateClauses [output] (fun _ => none) (fun _ => some (fun _ _ => true))
+
+/-- A designated output costs at most eight additional clauses. -/
+theorem length_wrappedDeBruijnWireGateClausesWithOutput_le {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (output : WrappedDeBruijnVertex k m) :
+    (wrappedDeBruijnWireGateClausesWithOutput vertices wire gate output).length ≤
+      (vertices.length + 1) * 8 := by
+  rw [wrappedDeBruijnWireGateClausesWithOutput, List.length_append, Nat.add_mul]
+  exact Nat.add_le_add (length_wrappedDeBruijnWireGateClauses_le vertices wire gate)
+    (length_wrappedDeBruijnWireGateClauses_le [output] _ _)
+
+/-- The compiled CNF requires the listed constraints and a true designated output. -/
+theorem eval_wrappedDeBruijnWireGateClausesWithOutput_iff {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (output : WrappedDeBruijnVertex k m) (color : WrappedDeBruijnVertex k m → Bool) :
+    (wrappedDeBruijnCNFOfClauses
+      (wrappedDeBruijnWireGateClausesWithOutput vertices wire gate output)).eval color = true ↔
+      (∀ v ∈ vertices, (wrappedDeBruijnWireGateInstance k m wire gate).Valid color v) ∧
+        color output = true := by
+  let gates := wrappedDeBruijnWireGateClauses vertices wire gate
+  let pin := wrappedDeBruijnWireGateClauses [output] (fun _ => none)
+    (fun _ => some (fun _ _ => true))
+  change (wrappedDeBruijnCNFOfClauses (gates ++ pin)).eval color = true ↔ _
+  rw [show wrappedDeBruijnCNFOfClauses (gates ++ pin) =
+    wrappedDeBruijnCNFOfClauses gates ++ wrappedDeBruijnCNFOfClauses pin from List.map_append,
+    Cslib.Logic.PL.CNF.eval_append, Bool.and_eq_true]
+  dsimp only [gates, pin]
+  rw [eval_wrappedDeBruijnWireGateClauses_iff, eval_wrappedDeBruijnWireGateClauses_iff]
+  simp [wrappedDeBruijnWireGateInstance, WrappedDeBruijnColoringInstance.Valid,
+    wrappedDeBruijnWireAccepts]
 
 end Cslib.PCP
