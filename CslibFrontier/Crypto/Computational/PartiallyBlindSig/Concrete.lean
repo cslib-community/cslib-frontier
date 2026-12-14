@@ -808,15 +808,6 @@ private theorem fork_concrete_le_two_mul_ideal (F : PrimeOrderGroupFamily) {k : 
     (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n)) pkLen clock q n))
     q q
 
-/-- Every key-pair length bound `∀ u, (F.encode d u).length ≤ uLen` implies encoded `(pk, z)` pair
-length at most `3 * uLen + 2`. -/
-theorem pbsKeyPairWord_length_le_of_encode_le (F : PrimeOrderGroupFamily) (d : F.Desc) {uLen : ℕ}
-    (hu : ∀ u : F.Carrier d, (F.encode d u).length ≤ uLen) (u v : F.Carrier d) :
-    (encPbsKeyPairWord (F.encode d u, F.encode d v)).length ≤ 3 * uLen + 2 := by
-  have h1 := hu u
-  have h2 := hu v
-  enc_len [encPbsKeyPairWord]
-
 private theorem keyGen_length_le_of_pair_le (F : PrimeOrderGroupFamily) (n pkLen m : ℕ)
     (d : F.Desc)
     (hpk : ∀ u v : F.Carrier d,
