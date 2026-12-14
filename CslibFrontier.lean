@@ -16844,6 +16844,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimS
 public import CslibFrontier.Crypto.Protocols.PIR.SelectiveFailure
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Savitch
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Concrete
+public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Common
 public import CslibFrontier.Computability.BranchingProgram.PolyLength
 public import CslibFrontier.MachineLearning.Rademacher.Generalization
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
