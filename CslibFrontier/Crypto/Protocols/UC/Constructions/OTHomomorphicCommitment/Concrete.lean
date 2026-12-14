@@ -71,11 +71,12 @@ across all `C` (plus `hCom2FotError` on single-party corruptions `{0}` or `{1}`)
   for arbitrary `cap : ℕ → ℕ`.
 * `Cslib.Crypto.Protocols.UC.hComProtocolOfFotFixedLen_dummy_exists`,
   `Cslib.Crypto.Protocols.UC.hComProtocolOfFot_dummy_exists`,
-  `Cslib.Crypto.Protocols.UC.hCom2ProtocolOfFotFixedLen_dummy_exists`,
   `Cslib.Crypto.Protocols.UC.hCom2ProtocolOfFot_dummy_exists`,
-  `Cslib.Crypto.Protocols.UC.comAndProtocol_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.hComAndProtocolOfFot_dummy_exists` (and their `ConcreteEmulates`
-  theorems): explicit concrete UC emulation bounds across all corruption patterns.
+  theorems), alongside `Cslib.Crypto.Protocols.UC.hCom2ProtocolOfFotFixedLen_dummy_exists`,
+  `Cslib.Crypto.Protocols.UC.comAndProtocol_dummy_indistinguishableWithin`, and
+  `Cslib.Crypto.Protocols.UC.comAndProtocol_concreteEmulates`: explicit concrete UC emulation
+  bounds across all corruption patterns.
 * `Cslib.Crypto.Protocols.UC.advantage_comAndCheatEnv_eq_one`,
   `Cslib.Crypto.Protocols.UC.not_indistinguishableWithin_comAndCheatEnv`,
   `Cslib.Crypto.Protocols.UC.not_concreteWitness_comAndCheatEnv`,
@@ -312,32 +313,21 @@ private theorem mem_pairCorrupt_swap {C : Finset (Fin 2)} :
   simp only [pairCorrupt, Finset.mem_filter, Finset.mem_univ, true_and, pairEmb_zero,
     pairEmb_one, and_self]
 
-private theorem fin2_pairCorrupt_swap_singleton {C : Finset (Fin 2)} :
-    pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C = {0} ↔ C = {1} := by
+private theorem fin2_pairCorrupt_swap_singleton {s : Fin 2} {C : Finset (Fin 2)} :
+    pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C = {s} ↔ C = {1 - s} := by
   obtain ⟨h0, h1⟩ := mem_pairCorrupt_swap (C := C)
-  by_cases hC0 : (0 : Fin 2) ∈ C <;> by_cases hC1 : (1 : Fin 2) ∈ C
-  all_goals
-    constructor <;> intro h <;> ext x <;> fin_cases x <;>
-    simp_all [Finset.ext_iff]
-
-private theorem fin2_pairCorrupt_swap_other {C : Finset (Fin 2)} :
-    pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C = {1} ↔ C = {0} := by
-  obtain ⟨h0, h1⟩ := mem_pairCorrupt_swap (C := C)
-  by_cases hC0 : (0 : Fin 2) ∈ C <;> by_cases hC1 : (1 : Fin 2) ∈ C
-  all_goals
-    constructor <;> intro h <;> ext x <;> fin_cases x <;>
-    simp_all [Finset.ext_iff]
+  constructor <;> intro h <;> ext x <;> fin_cases s <;> fin_cases x <;>
+    have := Finset.ext_iff.mp h <;> simp_all
 
 private theorem hComFixedLenError_swap {C : Finset (Fin 2)} (κ : ℕ) :
     hComFixedLenError 0 (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C) κ =
       hComFixedLenError 1 C κ := by
-  simp only [hComFixedLenError, fin2_pairCorrupt_swap_singleton]
+  simp only [hComFixedLenError, fin2_pairCorrupt_swap_singleton, Fin.reduceSub]
 
 private theorem hComFotError_swap {C : Finset (Fin 2)} (κ qZ : ℕ) :
     hComFotError 0 (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C) κ qZ =
       hComFotError 1 C κ qZ := by
-  simp only [hComFotError, Fin.reduceSub, fin2_pairCorrupt_swap_singleton,
-    fin2_pairCorrupt_swap_other]
+  simp only [hComFotError, Fin.reduceSub, fin2_pairCorrupt_swap_singleton]
 
 private theorem hComFixedLenError_sum_eq (C : Finset (Fin 2)) (κ : ℕ) :
     (∑ s : Fin 2, hComFixedLenError s C κ) = hCom2FixedLenError C κ := by
@@ -552,6 +542,18 @@ theorem hComProtocolOfFot_concreteEmulates (sender : Fin 2) (cap qA : ℕ → �
     (φ := (fHCom sender cap).toProtocol) (Q := Q) (R := R)
     (ε := fun κ qZ => hComFotError sender C κ qZ) C hSD fun κ qZ Z z hZ => hadv C Z qZ κ z hZ
 
+private theorem hCom2Sim_multi_isBounded {NQ₁ NR₁ : Type}
+    (S : (s : Fin 2) → Adversary 2 (RoutedNetQ 2 HComInput NQ₁) (RoutedNetR HComOutput NR₁)
+      (RoutedNetQ 2 HComInput HComBackdoor) (RoutedNetR HComOutput (Option HComOutput)))
+    {qD : ℕ → ℕ} (hS : ∀ s κ C, (S s κ C).IsBounded (qD κ))
+    (κ : ℕ) (C : Finset (Fin 2)) :
+    ((multiHybridSim (In := HComInput) (Out := HComOutput) (NetQ := Empty)
+      (NetR := Empty) S) κ C).IsBounded (ucMultiSimBound 2 (qD κ)) := by
+  simpa only [ucMultiSimBound] using
+    pkgMultiHybridSim_isBounded_at (In := HComInput) (Out := HComOutput) (NetQ := Empty)
+      (NetR := Empty) (multiReplyPkg 2 HComOutput NR₁)
+      (multiReplyPkg 2 HComOutput (Option HComOutput)) (fun j => hS j κ C)
+
 private theorem composeFamily_hCom2_dummy_of_bound {NQ₁ NR₁ : Type}
     {π : Fin 2 → Protocol 2 HComInput HComOutput NQ₁ NR₁}
     {S : (s : Fin 2) → Adversary 2 (RoutedNetQ 2 HComInput NQ₁) (RoutedNetR HComOutput NR₁)
@@ -570,13 +572,9 @@ private theorem composeFamily_hCom2_dummy_of_bound {NQ₁ NR₁ : Type}
   obtain ⟨S₂, hS₂, hadv₂⟩ := exists_dummy_hCom2_of_fHCom cap
   let S_fam := multiHybridSim (In := HComInput) (Out := HComOutput) (NetQ := Empty)
     (NetR := Empty) S
-  have hS_fam : ∀ κ C, (S_fam κ C).IsBounded (ucMultiSimBound 2 (qD κ)) := fun κ C => by
-    simpa only [S_fam, ucMultiSimBound] using
-      pkgMultiHybridSim_isBounded_at (In := HComInput) (Out := HComOutput) (NetQ := Empty)
-        (NetR := Empty) (multiReplyPkg 2 HComOutput NR₁)
-        (multiReplyPkg 2 HComOutput (Option HComOutput)) (fun j => hS j κ C)
   let S_out := compSim S₂ S_fam
-  refine ⟨S_out, fun κ C => (hS_fam κ C).comp (hS₂ κ C), fun C Z qZ κ z hZ => ?_⟩
+  refine ⟨S_out, fun κ C => (hCom2Sim_multi_isBounded S hS κ C).comp (hS₂ κ C),
+    fun C Z qZ κ z hZ => ?_⟩
   refine (Game.advantage_triangle _
     (exec (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol)
       S_fam C Z κ z).eval _).trans ?_
@@ -608,7 +606,7 @@ theorem hCom2ProtocolOfFotFixedLen_dummy_exists (cap : ℕ → ℕ) :
   classical
   have h0 := hComProtocolOfFotFixedLen_dummy_exists 0 cap
   have h1 := hComProtocolOfFotFixedLen_dummy_exists 1 cap
-  let S : (s : Fin 2) → Adversary 2 _ _ _ _
+  let S : (s : Fin 2) → _
     | 0 => h0.choose
     | 1 => h1.choose
   have hS : ∀ s κ C, (S s κ C).IsBounded (hComSimBudget κ) := fun s κ C => by
@@ -617,21 +615,10 @@ theorem hCom2ProtocolOfFotFixedLen_dummy_exists (cap : ℕ → ℕ) :
     · exact h1.choose_spec.1 κ C
   let S_fam := multiHybridSim (In := HComInput) (Out := HComOutput) (NetQ := Empty)
     (NetR := Empty) S
-  have hS_fam : ∀ κ C, (S_fam κ C).IsBounded (ucMultiSimBound 2 (hComSimBudget κ)) :=
-    fun κ C => by
-      simpa only [S_fam, ucMultiSimBound] using
-        pkgMultiHybridSim_isBounded_at (In := HComInput) (Out := HComOutput) (NetQ := Empty)
-          (NetR := Empty)
-          (SubIn := fun _ => HComInput) (SubOut := fun _ => HComOutput)
-          (NQ₁ := fun _ => DynNetQ ℕ HCom.HComNetQ (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor))
-          (NR₁ := fun _ => HCom.HComNetR ⊕ RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
-          (NQ₂ := fun _ => HComBackdoor) (NR₂ := fun _ => Option HComOutput)
-          (multiReplyPkg 2 HComOutput
-            (HCom.HComNetR ⊕ RoutedNetR (OTOutput (List Bool)) OTBackdoorReply))
-          (multiReplyPkg 2 HComOutput (Option HComOutput)) (fun j => hS j κ C)
   obtain ⟨S₂, hS₂, hadv₂⟩ := exists_dummy_hCom2_of_fHCom cap
   let S_out := compSim S₂ S_fam
-  refine ⟨S_out, fun κ C => (hS_fam κ C).comp (hS₂ κ C), fun C Z κ z => ?_⟩
+  refine ⟨S_out, fun κ C => (hCom2Sim_multi_isBounded S hS κ C).comp (hS₂ κ C),
+    fun C Z κ z => ?_⟩
   refine (Game.advantage_triangle _
     (exec (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol)
       S_fam C Z κ z).eval _).trans ?_
@@ -642,17 +629,18 @@ theorem hCom2ProtocolOfFotFixedLen_dummy_exists (cap : ℕ → ℕ) :
     refine (SSP.advantage_parFinDep_le_sum
       (fun j => corruptRouter C (hComProtocolOfFotFixedLen j cap κ C))
       (fun j => execMachine (fHCom j cap).toProtocol (S j) κ C)
-      (absorbMultiHybrid C hCom2Hybrid Z κ z)).trans ?_
-    refine Finset.sum_le_sum fun j _ => ?_
-    let D := SSP.hybridDistinguisherDep
-      (fun j => corruptRouter C (hComProtocolOfFotFixedLen j cap κ C))
-      (fun j => execMachine (fHCom j cap).toProtocol (S j) κ C)
-      (absorbMultiHybrid C hCom2Hybrid Z κ z) j
-    have hEq : SSP.advantage D
+      (absorbMultiHybrid C hCom2Hybrid Z κ z)).trans (Finset.sum_le_sum fun j _ => ?_)
+    have hEq : SSP.advantage (SSP.hybridDistinguisherDep
+          (fun j => corruptRouter C (hComProtocolOfFotFixedLen j cap κ C))
+          (fun j => execMachine (fHCom j cap).toProtocol (S j) κ C)
+          (absorbMultiHybrid C hCom2Hybrid Z κ z) j)
         (corruptRouter C (hComProtocolOfFotFixedLen j cap κ C))
         (execMachine (fHCom j cap).toProtocol (S j) κ C) =
         advantage (hComProtocolOfFotFixedLen j cap) (fHCom j cap).toProtocol
-          (dummyAdversary 2 _ _) (S j) C (fun _ _ => D) κ z := by
+          (dummyAdversary 2 _ _) (S j) C (fun _ _ => SSP.hybridDistinguisherDep
+            (fun j => corruptRouter C (hComProtocolOfFotFixedLen j cap κ C))
+            (fun j => execMachine (fHCom j cap).toProtocol (S j) κ C)
+            (absorbMultiHybrid C hCom2Hybrid Z κ z) j) κ z := by
       simp only [advantage, SSP.advantage, exec, execMachine, dummyAdversary,
         Machine.liftRight_id, Machine.run_comp, Machine.link_id]
     rw [hEq]
@@ -870,44 +858,52 @@ private example :
     refine lt_of_le_of_lt hle ?_
     norm_num
 
-/-- Explicit 18-call environment separating `comAndProtocol (fun _ => 3)` from
-`(fHComAnd (fun _ => 3)).toProtocol` at `κ = 0`, `C = {0}`: corrupt party `0` commits
-`(0 ↦ true, 1 ↦ true, 2 ↦ false)`, opens `[0]`, `[1]`, `[2]` on `fHCom2`, completes the
-`κ = 0` verification (`sendChallenge 0 0 1 2` and `finishVerify 0 2`), and queries party `1`'s
-openings and `.andVerified 0 0 1 2` output. -/
-@[expose] def comAndCheatEnv :
-    Environment 2 HComAndInput HComAndOutput
-      (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
-      (RoutedNetR HComAndOutput ComAndFullNetR) :=
-  fun _ _ => do
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inl (0, .commit 0 true))))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inl (0, .commit 1 true))))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inl (0, .commit 2 false))))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inr ⟨0, .deliverCommit 0⟩)))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inr ⟨0, .deliverCommit 1⟩)))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inr ⟨0, .deliverCommit 2⟩)))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inl (0, .openLin [0]))))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inl (0, .openLin [1]))))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inl (0, .openLin [2]))))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inr ⟨0, .deliverOpen [0]⟩)))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inr ⟨0, .deliverOpen [1]⟩)))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inr (.inr ⟨0, .deliverOpen [2]⟩)))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inl (.sendChallenge 0 0 1 2)))
-    let _ ← queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (.inr (.inl (.finishVerify 0 2)))
+private def cheatF2Steps : List ((Fin 2 × HComInput) ⊕ HCom2Backdoor) :=
+  [ .inl (0, .commit 0 true), .inl (0, .commit 1 true), .inl (0, .commit 2 false),
+    .inr ⟨0, .deliverCommit 0⟩, .inr ⟨0, .deliverCommit 1⟩, .inr ⟨0, .deliverCommit 2⟩,
+    .inl (0, .openLin [0]), .inl (0, .openLin [1]), .inl (0, .openLin [2]),
+    .inr ⟨0, .deliverOpen [0]⟩, .inr ⟨0, .deliverOpen [1]⟩, .inr ⟨0, .deliverOpen [2]⟩ ]
+
+private def stepF2 (st : HCom2State) : (Fin 2 × HComInput) ⊕ HCom2Backdoor → HCom2State
+  | .inl q => (st.stepInput q.1 q.2).2
+  | .inr bq => (st.stepBackdoor bq).2
+
+private def queryAdvSeq : List ComAndFullNetQ →
+    ProbOracleComp (execSpec 2 HComAndInput HComAndOutput
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR)) Unit
+  | [] => pure ()
+  | q :: qs => queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput) (.inr q) >>=
+      fun _ => queryAdvSeq qs
+
+private theorem queryAdvSeq_append (qs₁ qs₂ : List ComAndFullNetQ) :
+    queryAdvSeq (qs₁ ++ qs₂) = (queryAdvSeq qs₁ >>= fun _ => queryAdvSeq qs₂) := by
+  induction qs₁ with
+  | nil => simp [queryAdvSeq]
+  | cons q qs₁ ih => simp [queryAdvSeq, bind_assoc, ih]
+
+private theorem queryAdvSeq_isQueryBounded (qs : List ComAndFullNetQ) :
+    OracleComp.IsQueryBounded (queryAdvSeq qs) qs.length := by
+  induction qs with
+  | nil => exact OracleComp.IsCostBounded.pure _ 0
+  | cons _ _ ih => exact isQueryBounded_probQuery_bind fun _ => ih
+
+private theorem queryAdvSeq_queriesSatisfy (qs : List ComAndFullNetQ) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun q => q.isRight = true))
+      (queryAdvSeq qs) := by
+  induction qs with
+  | nil => exact OracleComp.QueriesSatisfy.pure ()
+  | cons _ _ ih => exact OracleComp.QueriesSatisfy.bind (.query rfl) fun _ => ih
+
+private def comAndCheatPrefix :
+    ProbOracleComp (execSpec 2 HComAndInput HComAndOutput
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR)) Unit :=
+  queryAdvSeq
+    (cheatF2Steps.map Sum.inr ++ [.inl (.sendChallenge 0 0 1 2), .inl (.finishVerify 0 2)])
+
+private def comAndCheatTail :
+    ProbOracleComp (execSpec 2 HComAndInput HComAndOutput
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR)) Bool :=
+  do
     let r0 ← queryParty (n := 2) (AdvQ := RoutedNetQ 2 HComAndInput ComAndFullNetQ)
       (AdvR := RoutedNetR HComAndOutput ComAndFullNetR) 1 (.queryOpen [0])
     let r1 ← queryParty (n := 2) (AdvQ := RoutedNetQ 2 HComAndInput ComAndFullNetQ)
@@ -922,11 +918,23 @@ openings and `.andVerified 0 0 1 2` output. -/
        r2 = some (.openedLin [2] false) ∧
        rA = some (.andVerified 0 0 1 2))
 
-/-- `comAndCheatEnv` makes exactly `18` queries. -/
+/-- Explicit 18-call environment separating `comAndProtocol (fun _ => 3)` from
+`(fHComAnd (fun _ => 3)).toProtocol` at `κ = 0`, `C = {0}`: corrupt party `0` commits
+`(0 ↦ true, 1 ↦ true, 2 ↦ false)`, opens `[0]`, `[1]`, `[2]` on `fHCom2`, completes the
+`κ = 0` verification (`sendChallenge 0 0 1 2` and `finishVerify 0 2`), and queries party `1`'s
+openings and `.andVerified 0 0 1 2` output. -/
+def comAndCheatEnv :
+    Environment 2 HComAndInput HComAndOutput
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
+      (RoutedNetR HComAndOutput ComAndFullNetR) :=
+  fun _ _ => comAndCheatPrefix >>= fun _ => comAndCheatTail
+
+/-- `comAndCheatEnv` makes at most `18` queries per execution. -/
 theorem comAndCheatEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
     OracleComp.IsQueryBounded (comAndCheatEnv κ z) 18 := by
-  dsimp only [comAndCheatEnv, queryAdv, queryParty]
-  iterate 18 refine isQueryBounded_probQuery_bind fun _ => ?_
+  refine ((queryAdvSeq_isQueryBounded _).bind (m := 4) fun _ => ?_).mono (by decide)
+  dsimp only [comAndCheatTail, queryParty]
+  iterate 4 refine isQueryBounded_probQuery_bind fun _ => ?_
   exact OracleComp.IsCostBounded.pure _ 0
 
 /-- Ideal consistency invariant on `HComAndState` for sender `0`: every recorded `opened ids`
@@ -946,48 +954,50 @@ private theorem andConsistent_setAnd {s : HComAndState} (hc : AndConsistent s)
       s.andHolds 0 idA' idB' idD = true) :
     AndConsistent (s.setAnd sender idD st) := by
   refine ⟨hc.1, fun idA' idB' idD' hs => ?_⟩
-  fin_cases sender
-  · by_cases hd : idD' = idD
+  by_cases hsender : sender = 0
+  · subst hsender
+    by_cases hd : idD' = idD
     · subst hd
-      simp only [HComAndState.setAnd, show (⟨0, by decide⟩ : Fin 2) = 0 from rfl,
-        Function.update_self] at hs
+      simp only [HComAndState.setAnd, Function.update_self] at hs
       exact hst rfl idA' idB' hs
-    · simp only [HComAndState.setAnd, show (⟨0, by decide⟩ : Fin 2) = 0 from rfl,
-        Function.update_self, Function.update_of_ne hd] at hs
+    · simp only [HComAndState.setAnd, Function.update_self, Function.update_of_ne hd] at hs
       exact hc.2 idA' idB' idD' hs
-  · simpa [HComAndState.setAnd] using hc.2 idA' idB' idD' hs
+  · simp only [HComAndState.setAnd, Function.update_of_ne (Ne.symm hsender)] at hs
+    exact hc.2 idA' idB' idD' hs
 
 private theorem andConsistent_stepInput {s : HComAndState} (hc : AndConsistent s)
     (i : Fin 2) (x : HComAndInput) :
     AndConsistent (s.stepInput i x).2 := by
   cases x with
   | commit id b =>
-    rcases s with ⟨⟨bank⟩, andSlots⟩
-    fin_cases i
-    · dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender]
+    by_cases hi : i = 0
+    · subst hi
+      dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender]
       split_ifs with hlt
-      · have hnone : ((bank 0).bits id).isNone = true := (Bool.and_eq_true_iff.mp hlt).2
-        refine ⟨fun ids v hv => ?_, fun idA idB idD hs => ?_⟩
-        · simp only [show (⟨0, by decide⟩ : Fin 2) = 0 from rfl, Function.update_self] at hv ⊢
-          obtain ⟨hall, rfl⟩ := hc.1 ids v hv
-          exact ⟨allCommitted_update_of_allCommitted hall,
-            (xorBits_update_of_allCommitted hall hnone).symm⟩
-        · simp only [show (⟨0, by decide⟩ : Fin 2) = 0 from rfl, Function.update_self] at hs ⊢
-          exact bitsAndHolds_update_of_isNone (hc.2 idA idB idD hs) hnone
+      · have hn := (Bool.and_eq_true_iff.mp hlt).2
+        refine ⟨fun ids v hv => ?_, fun idA idB idD hs =>
+          bitsAndHolds_update_of_isNone
+            (hc.2 idA idB idD (by simpa only [Function.update_self] using hs)) hn⟩
+        obtain ⟨hall, rfl⟩ := hc.1 ids v (by simpa only [Function.update_self] using hv)
+        exact ⟨allCommitted_update_of_allCommitted hall,
+          (xorBits_update_of_allCommitted hall hn).symm⟩
       · exact hc
-    · simpa [HComAndState.stepInput, HCom2State.stepInput, AndConsistent] using hc
+    · simpa [HComAndState.stepInput, HCom2State.stepInput, AndConsistent, Ne.symm hi] using hc
   | openLin ids =>
-    rcases s with ⟨⟨bank⟩, andSlots⟩
-    fin_cases i
-    · dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender]
+    by_cases hi : i = 0
+    · subst hi
+      dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender]
       split_ifs with hall
       · refine ⟨fun ids' v hv => ?_, hc.2⟩
-        simp only [show (⟨0, by decide⟩ : Fin 2) = 0 from rfl, Function.update_self] at hv ⊢
+        simp only [Function.update_self] at hv
         by_cases hEq : ids' = ids
-        · subst hEq; rw [Function.update_self, Option.some.injEq] at hv; exact ⟨hall, hv.symm⟩
-        · rw [Function.update_of_ne hEq] at hv; exact hc.1 ids' v hv
+        · subst hEq
+          rw [Function.update_self, Option.some.injEq] at hv
+          exact ⟨hall, hv.symm⟩
+        · rw [Function.update_of_ne hEq] at hv
+          exact hc.1 ids' v hv
       · exact hc
-    · simpa [HComAndState.stepInput, HCom2State.stepInput, AndConsistent] using hc
+    · simpa [HComAndState.stepInput, HCom2State.stepInput, AndConsistent, Ne.symm hi] using hc
   | queryCommit _ | queryOpen _ =>
     simpa [HComAndState.stepInput, HCom2State.stepInput, HComState.stepInput] using hc
   | queryAnd _ _ _ =>
@@ -998,54 +1008,39 @@ private theorem andConsistent_stepInput {s : HComAndState} (hc : AndConsistent s
     split_ifs with hp
     · refine andConsistent_setAnd hc i idD (.pending idA idB) fun hi _ _ h => ?_
       rcases h with h1 | h2
-      · rcases (AndSlotState.pending.injEq _ _ _ _).mp h1 with ⟨rfl, rfl⟩
-        subst hi; exact (Bool.and_eq_true_iff.mp hp).2
+      · cases h1; exact hi ▸ (Bool.and_eq_true_iff.mp hp).2
       · cases h2
     · exact hc
-
-private theorem hcom2_stepBackdoor_opened (bq : HCom2Backdoor) (s : HCom2State) (i : Fin 2) :
-    ((s.stepBackdoor bq).2.bank i).opened = (s.bank i).opened := by
-  dsimp only [HCom2State.stepBackdoor]
-  by_cases e : i = bq.sender
-  · subst e
-    cases bq.cmd <;> simp only [Function.update_self, HComState.stepBackdoor] <;>
-      split_ifs <;> rfl
-  · simp [e]
 
 private theorem andConsistent_stepBackdoor {s : HComAndState} (hc : AndConsistent s)
     (q : HComAndBackdoor) :
     AndConsistent (s.stepBackdoor q).2 := by
   cases q with
   | hcom bq =>
-    refine ⟨fun ids v hv => ?_, fun idA idB idD hs => ?_⟩
-    · simp only [HComAndState.stepBackdoor, HComState.allCommitted, hcom2_stepBackdoor_bits,
-        hcom2_stepBackdoor_opened] at hv ⊢
-      simpa [HComState.allCommitted] using hc.1 ids v hv
-    · simp only [HComAndState.stepBackdoor, hcom2_stepBackdoor_bits] at hs ⊢
-      exact hc.2 idA idB idD hs
+    exact ⟨fun ids v hv => by
+        simpa only [HComAndState.stepBackdoor, HComState.allCommitted, hcom2_stepBackdoor_bits,
+          hcom2_stepBackdoor_opened] using hc.1 ids v
+            (by simpa [HComAndState.stepBackdoor, hcom2_stepBackdoor_opened] using hv),
+      fun idA idB idD hs => by
+        simpa only [HComAndState.stepBackdoor, hcom2_stepBackdoor_bits] using
+          hc.2 idA idB idD (by simpa [HComAndState.stepBackdoor] using hs)⟩
   | queryAnd _ _ =>
     dsimp only [HComAndState.stepBackdoor]
     cases s.andSlots _ _ <;> exact hc
   | deliverAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    split_ifs
-    · cases hs_eq : s.andSlots sender idD <;> dsimp only
-      · exact hc
-      · next idA idB =>
-        refine andConsistent_setAnd hc sender idD (.verified idA idB) fun hs0 _ _ h => ?_
-        rcases h with h1 | h2
-        · cases h1
-        · rcases (AndSlotState.verified.injEq _ _ _ _).mp h2 with ⟨rfl, rfl⟩
-          subst hs0; exact hc.2 idA idB idD (Or.inl hs_eq)
-      · exact hc
-      · exact hc
-    · exact hc
+    cases hs_eq : s.andSlots sender idD <;>
+      simp only [HComAndState.stepBackdoor, hs_eq] <;> split_ifs <;> try exact hc
+    refine andConsistent_setAnd hc sender idD (.verified _ _) fun hs0 _ _ h => ?_
+    subst hs0
+    rcases h with h1 | h2
+    · cases h1
+    · cases h2; exact hc.2 _ _ idD (Or.inl hs_eq)
   | abortAnd sender idD =>
     dsimp only [HComAndState.stepBackdoor]
     cases s.andSlots sender idD <;> dsimp only <;> first
       | exact hc
       | exact andConsistent_setAnd hc sender idD .aborted fun _ _ _ h => by
-          rcases h with h | h <;> cases h
+          cases h <;> contradiction
 
 private theorem andConsistent_corruptRouter_runFrom {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (p : ProbOracleComp (protocolSpec 2 HComAndInput HComAndOutput
@@ -1056,16 +1051,12 @@ private theorem andConsistent_corruptRouter_runFrom {α : Type} (cap : ℕ → �
       ((corruptRouter C ((fHComAnd cap).toProtocol κ C)).runFrom p s)).support) :
     AndConsistent s' := by
   refine corruptRouter_invariant_of_mem_support_runFrom C ((fHComAnd cap).toProtocol κ C)
-    (fun s₁ s₂ => AndConsistent s₁ → AndConsistent s₂)
-    (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (fun q₀ s₁ y hy hc₁ => ?_) p s hmem hc
+    (fun s₁ s₂ => AndConsistent s₁ → AndConsistent s₂) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
+    (fun q₀ s₁ y hy hc₁ => ?_) p s hmem hc
   rcases q₀ with ⟨i, x⟩ | bq
-  · erw [show (((fHComAnd cap).toProtocol κ C).handle (Sum.inl (i, x))).run s₁ =
-        ProbOracleComp.sample (pure (HComAndState.stepInput i x s₁)) from rfl,
-      Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
+  · erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
     exact (congrArg Prod.snd hy) ▸ andConsistent_stepInput hc₁ i x
-  · erw [show (((fHComAnd cap).toProtocol κ C).handle (Sum.inr bq)).run s₁ =
-        ProbOracleComp.sample (pure (HComAndState.stepBackdoor bq s₁)) from rfl,
-      Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
+  · erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
     exact (congrArg Prod.snd hy) ▸ andConsistent_stepBackdoor hc₁ bq
 
 private theorem andConsistent_contradiction {s : HComAndState} (hc : AndConsistent s)
@@ -1077,65 +1068,40 @@ private theorem andConsistent_contradiction {s : HComAndState} (hc : AndConsiste
       (hq : (s.stepInput 1 (.queryOpen [id])).1 = some (.openedLin [id] v)) :
       (s.hcom.bank 0).bits id = some v := by
     simp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver,
-      show (1 - (1 : Fin 2) : Fin 2) = 0 by decide] at hq
-    split_ifs at hq with hd hsab
+      Fin.reduceSub] at hq
+    split_ifs at hq with hd
     · cases hop : (s.hcom.bank 0).opened [id] with
       | none => simp [hop] at hq
       | some w =>
-        simp only [hop, Option.map_some, HComOutput.toAnd, Option.some.injEq,
-          HComAndOutput.openedLin.injEq] at hq
-        rcases hq with ⟨_, rfl⟩
+        simp only [hop, Option.some.injEq, HComAndOutput.openedLin.injEq,
+          Option.map_some, HComOutput.toAnd] at hq
         obtain ⟨hall, hval⟩ := hc.1 [id] w hop
-        simp only [HComState.allCommitted, List.all_eq_true, List.mem_singleton,
-          forall_eq] at hall
-        cases hbi : (s.hcom.bank 0).bits id with
-        | none => simp [hbi] at hall
-        | some bit =>
-          simp only [xorBits, List.foldl_cons, List.foldl_nil, hbi, Option.getD_some,
-            Bool.false_bne] at hval
-          exact congrArg some hval.symm
-    · simp [HComOutput.toAnd] at hq
-    · simp at hq
+        rcases Option.isSome_iff_exists.mp
+          (by simpa [HComState.allCommitted] using hall) with ⟨bit, hbit⟩
+        simp_all [xorBits]
+    · cases hq
+    · cases hq
   have hb0 := hb 0 true h0
   have hb1 := hb 1 true h1
   have hb2 := hb 2 false h2
   simp only [HComAndState.stepInput, Fin.reduceSub] at ha
-  cases hslot : s.andSlots 0 2 with
-  | idle => simp [hslot] at ha
-  | pending _ _ => simp [hslot] at ha
-  | aborted => simp [hslot] at ha
-  | verified idA' idB' =>
-    simp only [hslot] at ha
+  cases hslot : s.andSlots 0 2 <;> simp_all
+  next idA' idB' =>
     split_ifs at ha with heq
     · have hholds := hc.2 idA' idB' 2 (Or.inr hslot)
-      rcases Bool.and_eq_true_iff.mp heq with ⟨hA, hB⟩
-      simp only [decide_eq_true_eq] at hA hB
-      subst hA hB
-      simp [bitsAndHolds, hb0, hb1, hb2] at hholds
+      simp_all [bitsAndHolds]
     · simp at ha
 
 private theorem eval_ideal_comAndCheat_tail
     {S : ExecAdversary 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
       (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR)}
-    {κ : ℕ}
-    (st : (execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).State)
+    {κ : ℕ} (st : (execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).State)
     (hc : AndConsistent st.2) :
-    (Machine.closeEval ((execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).runFrom
-      (do
-        let r0 ← queryParty (n := 2) (AdvQ := RoutedNetQ 2 HComAndInput ComAndFullNetQ)
-          (AdvR := RoutedNetR HComAndOutput ComAndFullNetR) 1 (.queryOpen [0])
-        let r1 ← queryParty (n := 2) (AdvQ := RoutedNetQ 2 HComAndInput ComAndFullNetQ)
-          (AdvR := RoutedNetR HComAndOutput ComAndFullNetR) 1 (.queryOpen [1])
-        let r2 ← queryParty (n := 2) (AdvQ := RoutedNetQ 2 HComAndInput ComAndFullNetQ)
-          (AdvR := RoutedNetR HComAndOutput ComAndFullNetR) 1 (.queryOpen [2])
-        let rA ← queryParty (n := 2) (AdvQ := RoutedNetQ 2 HComAndInput ComAndFullNetQ)
-          (AdvR := RoutedNetR HComAndOutput ComAndFullNetR) 1 (.queryAnd 0 1 2)
-        return decide
-          (r0 = some (.openedLin [0] true) ∧
-           r1 = some (.openedLin [1] true) ∧
-           r2 = some (.openedLin [2] false) ∧
-           rA = some (.andVerified 0 0 1 2))) st)).map Prod.fst = PMF.pure false := by
+    (Machine.closeEval
+      ((execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).runFrom
+        comAndCheatTail st)).map Prod.fst = PMF.pure false := by
   have hi : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
+  dsimp only [comAndCheatTail]
   erw [closeEval_execMachine_ideal_queryParty (fHComAnd (fun _ => 3)) S κ hi (.queryOpen [0]),
     ProbComp.eval_pure, PMF.pure_bind,
     closeEval_execMachine_ideal_queryParty (fHComAnd (fun _ => 3)) S κ hi (.queryOpen [1]),
@@ -1156,157 +1122,123 @@ theorem eval_exec_fHComAnd_comAndCheatEnv_eq_pure_false
     (κ : ℕ) (z : List Bool) :
     (exec (fHComAnd (fun _ => 3)).toProtocol S {0} comAndCheatEnv κ z).eval = PMF.pure false := by
   rw [exec, Machine.eval_run_eq_bind_closeEval]
-  let adv (q : ComAndFullNetQ) :=
-    queryAdv (n := 2) (In := HComAndInput) (Out := HComAndOutput)
-      (AdvQ := RoutedNetQ 2 HComAndInput ComAndFullNetQ)
-      (AdvR := RoutedNetR HComAndOutput ComAndFullNetR) (Sum.inr q)
-  let prefixProg : ProbOracleComp (execSpec 2 HComAndInput HComAndOutput
-      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR))
-      Unit := do
-    let _ ← adv (.inr (.inl (0, .commit 0 true)))
-    let _ ← adv (.inr (.inl (0, .commit 1 true)))
-    let _ ← adv (.inr (.inl (0, .commit 2 false)))
-    let _ ← adv (.inr (.inr ⟨0, .deliverCommit 0⟩))
-    let _ ← adv (.inr (.inr ⟨0, .deliverCommit 1⟩))
-    let _ ← adv (.inr (.inr ⟨0, .deliverCommit 2⟩))
-    let _ ← adv (.inr (.inl (0, .openLin [0])))
-    let _ ← adv (.inr (.inl (0, .openLin [1])))
-    let _ ← adv (.inr (.inl (0, .openLin [2])))
-    let _ ← adv (.inr (.inr ⟨0, .deliverOpen [0]⟩))
-    let _ ← adv (.inr (.inr ⟨0, .deliverOpen [1]⟩))
-    let _ ← adv (.inr (.inr ⟨0, .deliverOpen [2]⟩))
-    let _ ← adv (.inl (.sendChallenge 0 0 1 2))
-    let _ ← adv (.inl (.finishVerify 0 2))
-    pure ()
-  have hprefix_sat :
-      OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun q => q.isRight = true))
-        prefixProg := by
-    dsimp only [prefixProg, adv, queryAdv, ProbOracleComp.query]
-    repeat (refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query rfl) fun _ => ?_)
-    exact OracleComp.QueriesSatisfy.pure ()
   refine PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => ?_
   have hc0 : AndConsistent st₀.2 := by
-    dsimp only [execMachine, Machine.init, Machine.liftRight, Machine.comp,
-      corruptRouter, IdealFunctionality.toProtocol, fHComAnd] at hst₀
+    dsimp only [execMachine, Machine.init, Machine.comp, corruptRouter,
+      IdealFunctionality.toProtocol, fHComAnd] at hst₀
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hst₀
     obtain ⟨_, _, hst₀'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hst₀
     erw [PMF.mem_support_pure_iff] at hst₀'
     rw [congrArg Prod.snd hst₀']
-    exact ⟨fun _ _ h => by simp [HComAndState.init, HCom2State.init] at h, fun _ _ _ h => by
-      rcases h with h | h <;> simp [HComAndState.init] at h⟩
+    exact ⟨fun _ _ h => by simp [HComAndState.init, HCom2State.init] at h,
+      fun _ _ _ h => by rcases h with h | h <;> simp [HComAndState.init] at h⟩
   change (Machine.closeEval ((execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).runFrom
-      (prefixProg >>= fun _ => _) st₀)).map Prod.fst = PMF.pure false
+      (comAndCheatPrefix >>= fun _ => comAndCheatTail) st₀)).map Prod.fst = PMF.pure false
   rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
   refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨_, st₁⟩ hmem => ?_
   have hc1 : AndConsistent st₁.2 :=
     Machine.mem_support_closeEval_runFrom_invariant
       (execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}) (fun q => q.isRight = true)
       (fun s₁ s₂ => AndConsistent s₁.2 → AndConsistent s₂.2)
-      (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) prefixProg hprefix_sat st₀ hmem
-      (fun q st {y} hq hy hc' => by
+      (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) comAndCheatPrefix
+      (queryAdvSeq_queriesSatisfy _) st₀ hmem (fun q st {y} hq hy hc' => by
         rcases q with _ | q
         · cases hq
         · dsimp only [execMachine, Machine.liftRight, Machine.comp, StateT.run] at hy
           erw [Machine.closeEval_map, PMF.mem_support_map_iff] at hy
           rcases hy with ⟨⟨⟨_, _⟩, sF₁⟩, hrf, hEq⟩
           exact (congrArg (fun p : _ × _ => p.2.2) hEq) ▸
-            andConsistent_corruptRouter_runFrom (fun _ => 3) κ {0} _ st.2 hc' hrf)
-      hc0
+            andConsistent_corruptRouter_runFrom (fun _ => 3) κ {0} _ st.2 hc' hrf) hc0
   exact eval_ideal_comAndCheat_tail st₁ hc1
 
 private def cheatF2State : HCom2State :=
-  ((((((((((((HCom2State.init 3
-    |>.stepInput 0 (.commit 0 true)).2
-    |>.stepInput 0 (.commit 1 true)).2
-    |>.stepInput 0 (.commit 2 false)).2
-    |>.stepBackdoor ⟨0, .deliverCommit 0⟩).2
-    |>.stepBackdoor ⟨0, .deliverCommit 1⟩).2
-    |>.stepBackdoor ⟨0, .deliverCommit 2⟩).2
-    |>.stepInput 0 (.openLin [0])).2
-    |>.stepInput 0 (.openLin [1])).2
-    |>.stepInput 0 (.openLin [2])).2
-    |>.stepBackdoor ⟨0, .deliverOpen [0]⟩).2
-    |>.stepBackdoor ⟨0, .deliverOpen [1]⟩).2
-    |>.stepBackdoor ⟨0, .deliverOpen [2]⟩).2
+  cheatF2Steps.foldl stepF2 (HCom2State.init 3)
 
 private theorem cheatF2State_queryOpen :
     (cheatF2State.stepInput 1 (.queryOpen [0])).1 = some (.openedLin [0] true) ∧
       (cheatF2State.stepInput 1 (.queryOpen [1])).1 = some (.openedLin [1] true) ∧
       (cheatF2State.stepInput 1 (.queryOpen [2])).1 = some (.openedLin [2] false) := by
-  simp [cheatF2State, HCom2State.init, HCom2State.stepInput, HCom2State.stepBackdoor,
-    HComState.stepSender, HComState.stepReceiver, HComState.stepBackdoor,
+  simp [cheatF2State, cheatF2Steps, stepF2, HCom2State.init, HCom2State.stepInput,
+    HCom2State.stepBackdoor, HComState.stepSender, HComState.stepReceiver, HComState.stepBackdoor,
     HComState.allCommitted, xorBits]
+
+private theorem closeEval_comAndProtocol_cheatF2Steps {α : Type}
+    (qs : List ((Fin 2 × HComInput) ⊕ HCom2Backdoor))
+    (hq : ∀ q ∈ qs, match q with | .inl (p, _) => p ∈ ({0} : Finset (Fin 2)) | .inr _ => True)
+    (st₁ : ComAndHybridState) (st₂ : HCom2State) (cont : Unit → ProbOracleComp (execSpec 2
+      HComAndInput HComAndOutput (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
+      (RoutedNetR HComAndOutput ComAndFullNetR)) α) :
+    Machine.closeEval ((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).runFrom
+      (queryAdvSeq (qs.map Sum.inr) >>= cont) (st₁, st₂)) = Machine.closeEval ((corruptRouter {0}
+      (comAndProtocol (fun _ => 3) 0 {0})).runFrom (cont ()) (st₁, qs.foldl stepF2 st₂)) := by
+  induction qs generalizing st₂ with
+  | nil => erw [List.map_nil, queryAdvSeq, pure_bind, List.foldl_nil]
+  | cons q qs ih =>
+    erw [List.map_cons, queryAdvSeq, queryAdv, bind_assoc, List.foldl_cons]
+    have hstep : Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
+        (.inr (.inr (.inr q)))).run (st₁, st₂)) = PMF.pure (.inr (.inr (match q with
+          | .inl q' => .inl (st₂.stepInput q'.1 q'.2).1
+          | .inr bq => .inr (st₂.stepBackdoor bq).1)), (st₁, stepF2 st₂ q)) := by
+      erw [closeEval_comAndProtocol_subNet]; rcases q with ⟨p, x⟩ | bq
+      · simp only [routedPure, routeNet, hq (.inl (p, x)) (List.mem_cons_self ..), ↓reduceIte,
+          stepF2]; rfl
+      · rfl
+    erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hstep]
+    exact ih (fun q' hq' => hq q' (List.mem_cons_of_mem _ hq')) (stepF2 st₂ q)
 
 private theorem closeEval_comAndProtocol_comAndCheat_tail :
     PMF.map Prod.fst (Machine.closeEval ((corruptRouter {0}
       (comAndProtocol (fun _ => 3) 0 {0})).runFrom
-      (do
-        let _ ← ProbOracleComp.query (.inr (.inr (.inl (.sendChallenge 0 0 1 2))))
-        let _ ← ProbOracleComp.query (.inr (.inr (.inl (.finishVerify 0 2))))
-        let r0 ← ProbOracleComp.query (.inl (1, .queryOpen [0]))
-        let r1 ← ProbOracleComp.query (.inl (1, .queryOpen [1]))
-        let r2 ← ProbOracleComp.query (.inl (1, .queryOpen [2]))
-        let rA ← ProbOracleComp.query (.inl (1, .queryAnd 0 1 2))
-        pure (decide
-          (r0 = some (.openedLin [0] true) ∧ r1 = some (.openedLin [1] true) ∧
-           r2 = some (.openedLin [2] false) ∧ rA = some (.andVerified 0 0 1 2))))
-      ({}, cheatF2State))) = PMF.pure true := by
+      (queryAdvSeq [.inl (.sendChallenge 0 0 1 2), .inl (.finishVerify 0 2)] >>=
+        fun _ => comAndCheatTail) ({}, cheatF2State))) = PMF.pure true := by
   let sC1 : ComAndHybridState := ({} : ComAndHybridState).setVerifier 0 2 (.challenged 0 1 [])
   let sC2 : ComAndHybridState := sC1.setVerifier 0 2 (.verified 0 1)
+  have h0mem : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+  have h1not : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   have hsb0 : (sampleBits 0).eval = PMF.pure ([] : List Bool) := by
     rw [eval_sampleBits 0]
-    refine PMF.ext fun xs => ?_
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, PMF.pure_apply,
-      tsum_eq_single (Fin.elim0 : Fin 0 → Bool)
-        (fun b hb => (hb (Subsingleton.elim b _)).elim)]
-    by_cases h : xs = []
-    · subst h; simp
-    · simp [List.ofFn_zero]
+    refine PMF.ext fun xs => by
+      simp only [PMF.map_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, tsum_eq_single
+        (Fin.elim0 : Fin 0 → Bool) (fun b hb => (hb (Subsingleton.elim b _)).elim)]
+      cases xs <;> simp [List.ofFn_zero]
   have hchal : Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
         (.inr (.inr (.inl (.sendChallenge 0 0 1 2))))).run ({}, cheatF2State)) =
       PMF.pure (.inr (.inl (.challenge (some []))), (sC1, cheatF2State)) := by
-    rw [closeEval_real_sendChallenge 0 0 1 2 {} cheatF2State (by rfl), hsb0]
-    simp only [show (1 - (0 : Fin 2) : Fin 2) = 1 by decide,
-      show (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) by decide,
-      show (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) by decide, ↓reduceIte,
-      cheatF2State, evalCheckAuxCom, HCom2State.init,
-      HCom2State.stepInput, HCom2State.stepBackdoor, HComState.stepSender, HComState.stepBackdoor,
-      Function.update_self, PMF.pure_map]
+    rw [closeEval_real_sendChallenge 0 0 1 2 {} cheatF2State rfl, hsb0]
+    simp [h1not, h0mem, cheatF2State, cheatF2Steps, stepF2, evalCheckAuxCom, HCom2State.init,
+      HCom2State.stepInput, HCom2State.stepBackdoor, HComState.stepSender, HComState.stepBackdoor]
     rfl
   have hfin : Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
         (.inr (.inr (.inl (.finishVerify 0 2))))).run (sC1, cheatF2State)) =
       PMF.pure (.inr (.inl .ack), (sC2, cheatF2State)) := by
-    rw [closeEval_real_finishVerify 0 2 sC1 cheatF2State (by rfl)]
-    simp only [show (1 - (0 : Fin 2) : Fin 2) = 1 by decide,
-      show (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) by decide, ↓reduceIte, sC1, sC2,
-      cheatF2State, evalVerifyAux, HCom2State.init,
+    rw [closeEval_real_finishVerify 0 2 sC1 cheatF2State rfl]
+    simp [h1not, sC1, sC2, cheatF2State, cheatF2Steps, stepF2, evalVerifyAux, HCom2State.init,
       HCom2State.stepInput, HCom2State.stepBackdoor, HComState.stepSender, HComState.stepBackdoor,
-      Function.update_self, ComAndHybridState.setVerifier]
+      ComAndHybridState.setVerifier]
     rfl
   have hqOpen : ∀ id : ℕ, id < 3 →
       Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
           (.inl (1, .queryOpen [id]))).run (sC2, cheatF2State)) =
         PMF.pure ((cheatF2State.stepInput 1 (.queryOpen [id])).1.map HComOutput.toAnd,
           (sC2, cheatF2State)) := fun id hid => by
-    rw [closeEval_real_queryOpen (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2))) [id]
-      sC2 cheatF2State]
+    rw [closeEval_real_queryOpen h1not [id] sC2 cheatF2State]
     simp only [show ([id] : List ℕ).all (· < 3) = true by simp [hid], ↓reduceIte]
     rfl
   have hqAnd : Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
         (.inl (1, .queryAnd 0 1 2))).run (sC2, cheatF2State)) =
       PMF.pure (some (.andVerified 0 0 1 2), (sC2, cheatF2State)) := by
-    have hsub1 : (1 - (1 : Fin 2) : Fin 2) = 0 := rfl
-    rw [closeEval_real_queryAnd (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2))) 0 1 2
-      sC2 cheatF2State, hsub1]
-    simp only [sC2, ComAndHybridState.setVerifier, Function.update_self, Bool.and_self]
+    rw [closeEval_real_queryAnd h1not 0 1 2 sC2 cheatF2State]
+    simp only [Fin.reduceSub, sC2, ComAndHybridState.setVerifier, Function.update_self,
+      Bool.and_self]
     rfl
+  dsimp only [queryAdvSeq, bind_assoc, queryAdv, comAndCheatTail, queryParty]
   erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hchal,
     Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hfin,
     Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 0 (by decide)),
     Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 1 (by decide)),
     Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 2 (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hqAnd,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hqAnd, Machine.runFrom_pure,
+    Machine.closeEval_pure, PMF.pure_map]
   simp only [cheatF2State_queryOpen.1, cheatF2State_queryOpen.2.1, cheatF2State_queryOpen.2.2,
     Option.map_some, HComOutput.toAnd]
   rfl
@@ -1319,35 +1251,10 @@ theorem eval_exec_comAndProtocol_comAndCheatEnv_eq_pure_true (z : List Bool) :
   rw [exec_dummyAdversary (π := comAndProtocol (fun _ => 3)),
     Machine.eval_run_eq_bind_closeEval, realMachine_init_eval]
   erw [PMF.pure_bind]
-  dsimp only [comAndCheatEnv, queryAdv, queryParty]
-  have hsub_in : ∀ (q : Fin 2 × HComInput) (st : ComAndHybridState × HCom2State),
-      q.1 ∈ ({0} : Finset (Fin 2)) →
-      Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
-          (.inr (.inr (.inr (.inl q))))).run st) =
-        PMF.pure (.inr (.inr (.inl (st.2.stepInput q.1 q.2).1)),
-          (st.1, (st.2.stepInput q.1 q.2).2)) := fun q st hmem => by
-    rw [closeEval_comAndProtocol_subNet]
-    simp only [routedPure, routeNet, hmem, ↓reduceIte]
-    rfl
-  have hsub_bd : ∀ (bq : HCom2Backdoor) (st : ComAndHybridState × HCom2State),
-      Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
-          (.inr (.inr (.inr (.inr bq))))).run st) =
-        PMF.pure (.inr (.inr (.inr (st.2.stepBackdoor bq).1)),
-          (st.1, (st.2.stepBackdoor bq).2)) := fun bq st => by
-    rw [closeEval_comAndProtocol_subNet]
-    rfl
-  erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_in _ _ (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_in _ _ (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_in _ _ (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_bd _ _),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_bd _ _),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_bd _ _),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_in _ _ (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_in _ _ (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_in _ _ (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_bd _ _),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_bd _ _),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hsub_bd _ _)]
+  dsimp only [comAndCheatEnv, comAndCheatPrefix]
+  rw [queryAdvSeq_append, bind_assoc, show extCap (fun _ => 3) 0 = 3 from rfl]
+  erw [closeEval_comAndProtocol_cheatF2Steps cheatF2Steps (by simp [cheatF2Steps])
+      {} (HCom2State.init 3)]
   exact closeEval_comAndProtocol_comAndCheat_tail
 
 /-- **Exact `1`-advantage soundness sharpness at `κ = 0`, `C = {0}`:** against every simulator `S`,
@@ -1388,12 +1295,12 @@ theorem not_indistinguishableWithin_comAndCheatEnv
 
 /-- **Concrete `ConcreteWitness` refutation (`κ = 0`, `C = {0}`):** no simulator `S₀`
 witnesses `ConcreteWitness` against `comAndCheatEnv` whenever `ε 0 q < 1` and `18 ≤ q`. -/
-theorem not_concreteWitness_comAndCheatEnv {qS : ℕ → ℕ} {Φ : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+theorem not_concreteWitness_comAndCheatEnv {qA qS : ℕ → ℕ} {Φ : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
     (S₀ : ExecAdversary 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
       (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR))
     {q : ℕ} (hq : 18 ≤ q) (hlt : ε 0 q < 1) :
     ¬ Computational.ConcreteWitness
-      (ucCallProfile 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR _ _ (fun _ => 1))
+      (ucCallProfile 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR _ _ qA)
       (ucCallProfile 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput) _ _ qS)
       (comAndProtocol (fun _ => 3)) (fHComAnd (fun _ => 3)).toProtocol
       (dummyAdversary 2 _ _) S₀ Φ ε := by
@@ -1414,19 +1321,18 @@ theorem not_concreteWitness_comAndCheatEnv {qS : ℕ → ℕ} {Φ : ℕ → ℕ 
 
 /-- **Concrete `ConcreteEmulates` refutation (`κ = 0`):** no simulator achieves
 `ConcreteEmulates` between `comAndProtocol (fun _ => 3)` and `(fHComAnd (fun _ => 3)).toProtocol`
-with `ε 0 q < 1` for `q ≥ 18`. -/
-theorem not_concreteEmulates_comAndCheatEnv {qS : ℕ → ℕ} {Φ : ℕ → ℕ → ℕ}
-    {ε : ℕ → ℕ → ℝ≥0} {q : ℕ} (hq : 18 ≤ q) (hlt : ε 0 q < 1) :
+with `ε 0 q < 1` and `∀ κ, 1 ≤ qA κ` for `q ≥ 18`. -/
+theorem not_concreteEmulates_comAndCheatEnv {qA qS : ℕ → ℕ} {Φ : ℕ → ℕ → ℕ}
+    {ε : ℕ → ℕ → ℝ≥0} (hqA : ∀ κ, 1 ≤ qA κ) {q : ℕ} (hq : 18 ≤ q) (hlt : ε 0 q < 1) :
     ¬ Computational.ConcreteEmulates
       (ucCallProfile 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR
-        (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR)
-        (fun _ => 1))
+        (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR) qA)
       (ucCallProfile 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
         (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR) qS)
       (comAndProtocol (fun _ => 3)) (fHComAnd (fun _ => 3)).toProtocol Φ ε := by
   intro hem
-  obtain ⟨S₀, hw⟩ := hem (dummyAdversary 2 _ _) (fun κ C => by
-    simpa [Polynomial.eval_one] using dummyAdversary_polyBounded 2 _ _ κ C)
+  obtain ⟨S₀, hw⟩ := hem (dummyAdversary 2 _ _) fun κ C =>
+    (dummyAdversary_polyBounded 2 _ _ κ C).mono (by simp [hqA κ])
   exact not_concreteWitness_comAndCheatEnv S₀ hq hlt hw
 
 end NonVacuityAndSharpness

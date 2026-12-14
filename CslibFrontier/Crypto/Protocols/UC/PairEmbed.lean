@@ -47,8 +47,10 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
   `Cslib.Crypto.Protocols.UC.EmulatesWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.RealizesWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.Emulates.embedPair`,
-  `Cslib.Crypto.Protocols.UC.Realizes.embedPair`: lifting of concrete and asymptotic UC emulation
-  and realization.
+  `Cslib.Crypto.Protocols.UC.Realizes.embedPair`,
+  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise`,
+  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise_unbounded`: lifting of concrete and
+  asymptotic UC emulation and realization.
 
 ## References
 
@@ -528,11 +530,12 @@ private theorem exec_embedPair_sim {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : T
 
 /-! ### Lifting UC emulation and realization -/
 
-/-- Pointwise concrete dummy-adversary lifting for `embedPair`: if a dummy-adversary simulator
-`S_D` achieves advantage `≤ ν` against restricted environments of call budget `qZ` at corruption
-set `pairCorrupt p0 p1 hne C` and maintains per-activation budget `qD`, then the lifted simulator
-preserves per-activation budget `qD` and achieves advantage `≤ ν` at `C` against every environment
-of call budget `qZ`. -/
+/-- Pointwise concrete dummy-adversary lifting for `embedPair`: if a simulator `S_D` of
+per-activation budget `qD` achieves advantage `≤ ν C₂ κ qZ` whenever `hadv` holds over all
+two-party corruption sets `C₂ : Finset (Fin 2)` and uniformly `qZ`-bounded two-party environments
+`Z₂` (`∀ κ z, OracleComp.IsQueryBounded (Z₂ κ z) qZ`), then the lifted simulator preserves
+per-activation budget `qD` and achieves advantage `≤ ν (pairCorrupt p0 p1 hne C) κ qZ` at `C`
+against every `n`-party environment `Z` satisfying `OracleComp.IsQueryBounded (Z κ z) qZ`. -/
 theorem exists_embedPair_dummy_of_pointwise {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
     (p0 p1 : Fin n) (hne : p0 ≠ p1)
     {π : Protocol 2 In Out NQ₁ NR₁} {φ : Protocol 2 In Out NQ₂ NR₂}
