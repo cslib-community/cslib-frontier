@@ -835,6 +835,129 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
       exact (gridVertexPositions_signedVariable F v positive true).trans
         (congrArg some (complementTerminal F v positive true)).symm
 
+private theorem routedProgram_avoid_odd_label (F : Formula n)
+    (u : Base.Vertex F.length (relayNames F).length n) (s : Bool)
+    (odd : ((Numbering.baseNumbering F.length (relayNames F).length n).encode u).val % 2 = 1) :
+    ∀ q ∈ routedProgram F, (u, s) ∉ (q.map Base.vertex).ports := by
+  intro q _ mem
+  rw [Patch.ports_map] at mem
+  obtain ⟨t, _, eq⟩ := List.mem_map.mp mem
+  have hu : Base.vertex t.1 = u := congrArg Prod.fst eq
+  rw [← hu, Numbering.encode_baseVertex, Numbering.branchNumber_mod_two] at odd
+  contradiction
+
+/-- A bridge between successive signed stations draws the unpatched basic exit
+arc in the exact numbered output. -/
+theorem variableBridge_draws_arc (F : Formula n) (i : Fin (n + 1)) (positive : Bool)
+    (next : i.val < n ∨ positive = true) :
+    let rank := 2 * i.val + (!positive).toNat
+    let label := 24 * F.length + 2 * (relayNames F).length + 2 * rank + 1
+    (label, label + 1) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[label]? = (variableBridge F rank).head? ∧
+      (gridVertexPositions F)[label + 1]? = (variableBridge F rank).getLast? := by
+  let rank := 2 * i.val + (!positive).toNat
+  let label := 24 * F.length + 2 * (relayNames F).length + 2 * rank + 1
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  let g := Base.base F.length (relayNames F).length n
+  have hrank : rank < 2 * n + 1 := by
+    have hi := i.isLt
+    have hbool : (!positive).toNat ≤ 1 := by cases positive <;> decide
+    rcases next with h | rfl
+    · dsimp only [rank]
+      omega
+    · change 2 * i.val + 0 < 2 * n + 1
+      omega
+  let src : Fin num.size := ⟨label, by rw [Numbering.base_size]; dsimp only [label]; omega⟩
+  let u := num.decode src
+  have ⟨enabled, dest⟩ := Numbering.baseVariableBridge_basic
+    (m := F.length) (r := (relayNames F).length) i positive next
+  change g.enabled u false = true at enabled
+  change (num.encode (g.dest u false)).val = label + 1 at dest
+  have source : (num.encode u).val = label := congrArg Fin.val (num.right src)
+  have odd : (num.encode u).val % 2 = 1 := by rw [source]; dsimp only [label]; omega
+  have edge := mem_directedGraph_unpatched_slot F (u, false) enabled
+    (routedProgram_avoid_odd_label F u false odd)
+  dsimp only at edge
+  change ((num.encode u).val, (num.encode (g.dest u false)).val) ∈ _ at edge
+  rw [source, dest] at edge
+  refine ⟨edge, ?_, ?_⟩
+  · exact gridVertexPositions_rail F ⟨rank, by omega⟩ true
+  · have h := gridVertexPositions_rail F ⟨rank + 1, by omega⟩ false
+    have index : label + 1 =
+        24 * F.length + 2 * (relayNames F).length + 2 * (rank + 1) + 0 := by
+      dsimp only [label]
+      omega
+    change (gridVertexPositions F)[label + 1]? = some (variableRailPoint F (rank + 1) false)
+    rw [index]
+    exact h
+
+/-- A host-cycle bridge stays disjoint from a joined link inside one variable fan. -/
+theorem variableBridge_disjoint_fanTileLinkRoute (F : Formula n) (rank : ℕ)
+    {a b : Fin (grouped F).length} (hab : a < b)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val]) :
+    Disjoint (support (variableBridge F rank)) (support (fanTileLinkRoute F a b)) := by
+  obtain ⟨x, hx, sx⟩ := (fanVariableExitArc F a).supporting_route
+  obtain ⟨y, hy, sy⟩ := (fanVariableEntryArc F b).supporting_route
+  rw [fanTileLinkRoute_support, sx, sy, Set.disjoint_union_right, Set.disjoint_union_right]
+  exact ⟨⟨variableBridge_disjoint_tile F rank a hx,
+    variableBridge_disjoint_fanRail F rank hab same⟩, variableBridge_disjoint_tile F rank b hy⟩
+
+/-- The return route draws the last spare station's arc back to label zero.
+With no clauses, label zero belongs to the first variable or spare station. -/
+theorem hostReturn_draws_arc (F : Formula n) :
+    let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+    (label, 0) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[label]? = (hostReturn F).head? ∧
+      (gridVertexPositions F)[0]? = (hostReturn F).getLast? := by
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  let g := Base.base F.length (relayNames F).length n
+  let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+  have size : num.size = label + 1 := Numbering.base_size _ _ _
+  let src : Fin num.size := ⟨num.size - 1, by omega⟩
+  let u := num.decode src
+  have ⟨enabled, dest⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
+  change g.enabled u false = true at enabled
+  change (num.encode (g.dest u false)).val = 0 at dest
+  have source : (num.encode u).val = label := by
+    rw [num.right src]
+    change num.size - 1 = label
+    omega
+  have odd : (num.encode u).val % 2 = 1 := by rw [source]; dsimp only [label]; omega
+  have edge := mem_directedGraph_unpatched_slot F (u, false) enabled
+    (routedProgram_avoid_odd_label F u false odd)
+  dsimp only at edge
+  change ((num.encode u).val, (num.encode (g.dest u false)).val) ∈ _ at edge
+  rw [source, dest] at edge
+  refine ⟨edge, ?_, ?_⟩
+  · rw [(hostReturn_endpoints F).1]
+    have h := gridVertexPositions_rail F ⟨2 * n + 1, by omega⟩ true
+    have idx : label = 24 * F.length + 2 * (relayNames F).length + 2 * (2 * n + 1) + 1 := by
+      dsimp only [label]
+      omega
+    change (gridVertexPositions F)[label]? = _
+    rw [idx]
+    exact h
+  · rw [(hostReturn_endpoints F).2]
+    cases F with
+    | nil =>
+      have h := gridVertexPositions_rail ([] : Formula n) ⟨0, by omega⟩ false
+      simpa [relay_count] using h
+    | cons c cs =>
+      have h := gridVertexPositions_clause (c :: cs) ⟨0, by simp⟩ 0
+      change (gridVertexPositions (c :: cs))[0]? = (placedClause 0).positions[0]? at h
+      rw [h, placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
+        ThreeOr.capDrawing_entry]
+      rfl
+
+-- The negative station bridges to the spare pair, and the last spare closes the host cycle.
+private example :
+    let F : Formula 1 := []
+    (3, 4) ∈ (directedGraph F).edges ∧ (7, 0) ∈ (directedGraph F).edges := by
+  intro F
+  have bridge := (variableBridge_draws_arc F 0 false (Or.inl (by decide))).1
+  have returnArc := (hostReturn_draws_arc F).1
+  exact ⟨by simpa [F, relay_count] using bridge, by simpa [F, relay_count] using returnArc⟩
+
 -- With no clauses or variables, the spare pair still has its rail and complement arcs.
 private example :
     let F : Formula 0 := []
