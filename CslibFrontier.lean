@@ -2075,6 +2075,7 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Finite
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.Potential
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.OverfullScan
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Init
+public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Concrete
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.MinRep
 public import CslibFrontier.Foundations.Data.Nat.SummationByParts
 public import CslibFrontier.Foundations.Data.BinaryBranching
