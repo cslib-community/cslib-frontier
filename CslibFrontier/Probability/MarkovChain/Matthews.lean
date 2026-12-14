@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.MarkovChain.CoverTime
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Tactic.SumRing
-import Mathlib.NumberTheory.Harmonic.Bounds
 
 /-!
 # Matthews' cover time upper and lower bounds
@@ -32,14 +31,13 @@ printed p. 151 / PDF p. 167, and Proposition 11.4, printed pp. 151–152 / PDF p
   `maxCoverTime_le_harmonic_mul_maxHittingTime`, [LevinPeres2017], Section 11.2, Theorem 11.2,
   printed p. 151 / PDF p. 167):**
   `maxCoverTime P ≤ ENNReal.ofReal (harmonic (Fintype.card V - 1)) * maxHittingTime P`, with
-  finite-set refinement and logarithmic corollary.
+  finite-set refinement.
 * **Matthews' subset lower bound (`harmonic_mul_le_visitTime`, `harmonic_mul_le_maxCoverTime`,
   [LevinPeres2017], Section 11.2, Proposition 11.4, printed pp. 151–152 / PDF pp. 167–168):**
   for every `A : Finset V` and start state `x : V`,
   `ENNReal.ofReal (harmonic (A.card - 1)) * (⨅ a ∈ A, ⨅ b ∈ A, ⨅ (_ : a ≠ b), hittingTime P b a)`
   is at most `visitTime P A x` (hence at most `coverTime P x` and `maxCoverTime P`), extended from
-  `x ∈ A` to all `x : V` by a minimum principle, with logarithmic corollary
-  `log_mul_le_maxCoverTime`.
+  `x ∈ A` to all `x : V` by a minimum principle.
 
 ## Main definitions
 
@@ -51,17 +49,15 @@ printed p. 151 / PDF p. 167, and Proposition 11.4, printed pp. 151–152 / PDF p
 * `Cslib.Probability.MarkovChain.visitTime_le_harmonic_card_erase_mul_maxHittingTime`:
   Matthews' finite-set upper bound.
 * `Cslib.Probability.MarkovChain.coverTime_le_harmonic_mul_maxHittingTime`,
-  `Cslib.Probability.MarkovChain.maxCoverTime_le_harmonic_mul_maxHittingTime`,
-  `Cslib.Probability.MarkovChain.maxCoverTime_le_one_add_log_mul_maxHittingTime`:
+  `Cslib.Probability.MarkovChain.maxCoverTime_le_harmonic_mul_maxHittingTime`:
   Matthews' cover time upper bound ([LevinPeres2017], Section 11.2, Theorem 11.2, printed p. 151 /
-  PDF p. 167) and its logarithmic corollary.
+  PDF p. 167).
 * `Cslib.Probability.MarkovChain.harmonic_mul_le_visitTime_of_le`,
   `Cslib.Probability.MarkovChain.harmonic_mul_le_visitTime`,
   `Cslib.Probability.MarkovChain.harmonic_mul_le_coverTime`,
-  `Cslib.Probability.MarkovChain.harmonic_mul_le_maxCoverTime`,
-  `Cslib.Probability.MarkovChain.log_mul_le_maxCoverTime`:
+  `Cslib.Probability.MarkovChain.harmonic_mul_le_maxCoverTime`:
   Matthews' subset lower bound ([LevinPeres2017], Section 11.2, Proposition 11.4, printed
-  pp. 151–152 / PDF pp. 167–168) and its logarithmic corollary.
+  pp. 151–152 / PDF pp. 167–168).
 
 ## References
 
@@ -113,14 +109,9 @@ theorem maxCoverTime_le_iff {P : MarkovChain V} {c : ℝ≥0∞} :
 private theorem ofReal_harmonic_succ (k : ℕ) :
     ENNReal.ofReal (harmonic (k + 1) : ℝ) =
       ENNReal.ofReal (harmonic k : ℝ) + ((k + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-  have hnn : (0 : ℝ) ≤ (harmonic k : ℝ) := by
-    rw [harmonic, Rat.cast_sum]
-    exact sum_nonneg fun i _ => by
-      rw [Rat.cast_inv, Rat.cast_natCast]
-      exact inv_nonneg.mpr (Nat.cast_nonneg _)
   have hpos : (0 : ℝ) < ((k + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos k)
   rw [harmonic_succ, Rat.cast_add, Rat.cast_inv, Rat.cast_natCast,
-    ENNReal.ofReal_add hnn (inv_nonneg.mpr hpos.le),
+    ENNReal.ofReal_add (Rat.cast_nonneg.2 (harmonic_nonneg k)) (inv_nonneg.mpr hpos.le),
     ENNReal.ofReal_inv_of_pos hpos, ENNReal.ofReal_natCast]
 
 private theorem mul_ofReal_harmonic_succ (k : ℕ) (c : ℝ≥0∞) :
@@ -252,16 +243,7 @@ private theorem visitTime_insert_eq (P : MarkovChain V) (A : Finset V) (v x : V)
   simp_rw [sum_comm (s := range _) (t := univ)]
   rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
   refine sum_congr rfl fun y _ => ?_
-  let f : ℕ → ℝ≥0∞ := fun j => firstCoverAvoiding P A v j x y
-  let g : ℕ → ℝ≥0∞ := fun m => survival P v m y
-  rw [hittingTime_eq_tsum_survival]
-  change ∑' t, ∑ j ∈ range (t + 1), f j * g (t - j) = (∑' j, f j) * ∑' m, g m
-  symm
-  simp_rw [← Nat.sum_antidiagonal_eq_sum_range_succ fun k l => f k * g l,
-    ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_left]
-  rw [← tsum_prod' (f := fun p : ℕ × ℕ => f p.1 * g p.2),
-    ← HasAntidiagonal.sigmaAntidiagonalEquivProd.tsum_eq, tsum_sigma']
-  exact tsum_congr fun _ => Finset.tsum_subtype _ fun ij : ℕ × ℕ => f ij.1 * g ij.2
+  rw [hittingTime_eq_tsum_survival, tsum_mul_tsum_eq_tsum_sum_range]
 
 /-- Probability of covering `B.erase v` within `t` steps without hitting `v`, summed over
 `v ∈ B.erase x`. -/
@@ -452,15 +434,6 @@ theorem maxCoverTime_le_harmonic_mul_maxHittingTime (P : MarkovChain V) :
     maxCoverTime P ≤ ENNReal.ofReal (harmonic (Fintype.card V - 1) : ℝ) * maxHittingTime P :=
   maxCoverTime_le_iff.mpr fun x => coverTime_le_harmonic_mul_maxHittingTime P x
 
-/-- Logarithmic corollary of Matthews' cover time upper bound ([LevinPeres2017], Section 11.2,
-Theorem 11.2, printed p. 151 / PDF p. 167), obtained via Mathlib's harmonic–logarithm upper bound
-`harmonic_le_one_add_log`: `t_cov ≤ (1 + log (|V| - 1)) * t_hit`. -/
-theorem maxCoverTime_le_one_add_log_mul_maxHittingTime (P : MarkovChain V) :
-    maxCoverTime P ≤
-      ENNReal.ofReal (1 + Real.log ((Fintype.card V - 1 : ℕ) : ℝ)) * maxHittingTime P :=
-  (maxCoverTime_le_harmonic_mul_maxHittingTime P).trans
-    (mul_le_mul_left (ENNReal.ofReal_le_ofReal (harmonic_le_one_add_log _)) _)
-
 /-! ### Matthews' subset lower bound (Levin–Peres, Proposition 11.4) -/
 
 omit [Fintype V] [DecidableEq V] in
@@ -598,20 +571,5 @@ theorem harmonic_mul_le_maxCoverTime (P : MarkovChain V) (A : Finset V) :
   rcases A.eq_empty_or_nonempty with rfl | ⟨x, _⟩
   · simp
   · exact (harmonic_mul_le_coverTime P A x).trans (coverTime_le_maxCoverTime P x)
-
-/-- Logarithmic corollary of Matthews' subset lower bound ([LevinPeres2017], Section 11.2,
-Proposition 11.4, printed pp. 151–152 / PDF pp. 167–168), obtained via Mathlib's
-harmonic–logarithm lower bound `log_add_one_le_harmonic`:
-`log |A| * min_{a ≠ b ∈ A} E_a[τ_b] ≤ t_cov`. -/
-theorem log_mul_le_maxCoverTime (P : MarkovChain V) (A : Finset V) :
-    ENNReal.ofReal (Real.log (A.card : ℝ)) *
-      (⨅ a ∈ A, ⨅ b ∈ A, ⨅ (_ : a ≠ b), hittingTime P b a) ≤ maxCoverTime P := by
-  rcases A.eq_empty_or_nonempty with rfl | hne
-  · simp
-  · have hlog : Real.log (A.card : ℝ) ≤ (harmonic (A.card - 1) : ℝ) := by
-      have h := log_add_one_le_harmonic (A.card - 1)
-      rwa [Nat.sub_add_cancel hne.card_pos] at h
-    exact (mul_le_mul_left (ENNReal.ofReal_le_ofReal hlog) _).trans
-      (harmonic_mul_le_maxCoverTime P A)
 
 end Cslib.Probability.MarkovChain

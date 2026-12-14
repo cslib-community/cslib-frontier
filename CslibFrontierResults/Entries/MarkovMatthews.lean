@@ -33,9 +33,7 @@ register_result "markov-matthews-cover-time-bounds" where
   ]
   corollaries := [
     Cslib.Probability.MarkovChain.visitTime_le_harmonic_card_erase_mul_maxHittingTime,
-    Cslib.Probability.MarkovChain.harmonic_mul_le_visitTime,
-    Cslib.Probability.MarkovChain.maxCoverTime_le_one_add_log_mul_maxHittingTime,
-    Cslib.Probability.MarkovChain.log_mul_le_maxCoverTime
+    Cslib.Probability.MarkovChain.harmonic_mul_le_visitTime
   ]
   review := .recorded
   scope := "Arbitrary finite Markov chain P : MarkovChain V ([Fintype V] [DecidableEq V]) with \
@@ -43,6 +41,4 @@ register_result "markov-matthews-cover-time-bounds" where
     coverTime, maxHittingTime, maxCoverTime) and Mathlib's harmonic. Generalizes Theorem 11.2 \
     and Proposition 11.4 unconditionally to ℝ≥0∞ without irreducibility, Nonempty V, |V| > 1, or \
     finiteness hypotheses, and states Proposition 11.4 universally over subsets A : Finset V \
-    (equivalent to maximizing over A ⊆ V). Also registers the finite-set refinements and the \
-    logarithmic corollaries derived via Mathlib's harmonic_le_one_add_log and \
-    log_add_one_le_harmonic."
+    (equivalent to maximizing over A ⊆ V). Also registers the finite-set refinements."
