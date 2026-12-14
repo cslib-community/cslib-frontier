@@ -7,50 +7,42 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW
-public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
-public import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete Call-Budget, Runtime, Invariant, and Sharpness Bounds for `fAuthGMW`
+# Concrete Word-Port Bounds, Invariants, and Sharpness for `fAuthGMW`
 
 Original library infrastructure (no cited external theorem) equipping the `n`-party ideal
 authenticated committed-wire-share functionality `fAuthGMW n cap`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMW.lean`) with concrete resource bounds,
-monotonicity and composition helpers, execution invariants, zero-error security guarantees, and
-sharpness witnesses in the static-corruption, pull-only UC execution model
-(`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, `#6043`, `#11047`, `#1212`):
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMW.lean`) with certified binary word ports
+and constant reply-length bounds, state and capacity monotonicity, execution invariants, zero-error
+security guarantees, and separation witnesses in the static-corruption, pull-only UC execution
+model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, `#6043`, `#11047`, `#1212`):
 
-1. **Execution call budgets & `fAuthGMW`-hybrid composition (`execMachine_fAuthGMW_isBounded`,
-   `fAuthGMW_compose_indistinguishableWithin`):**
-   `corruptRouter C ((fAuthGMW n cap).toProtocol κ C)` adds `0` oracle/coin calls per activation,
-   leaving `execMachine (fAuthGMW n cap).toProtocol A κ C` at the adversary's exact budget `tA`.
-   Any call-bounded dummy-adversary realization `(π, S_D, ε)` of `fAuthGMW n cap` composes with any
-   `qρ`-bounded `fAuthGMW`-hybrid protocol `ρ` (such as `maliciousGMWAuthHybrid`) with explicit
-   simulator call budget `ucCompSimBound (qD κ + 1) (qA κ)` and composed error
-   `ε κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qρ κ))`.
-2. **Certified binary word ports & `RuntimeBudget` bounds (`authGMWPartyPort`, `authGMWBackPort`,
-   `authGMWIdealNetPort`, `execReplyBoundedOn_fAuthGMW_dummy`,
-   `fAuthGMW_compose_runtime_concreteEmulates`):**
-   Every party reply fits in `4` bits (`length_authGMWPartyPort_reply_le`) and every backdoor reply
-   fits in `authGMWBackReplyBound n = 3 * n + 11` bits, independently of `κ` and `cap κ`, giving
-   constant `ExecReplyBoundedOn` certificates and `RuntimeBudget` `ConcreteWitness` /
-   `ConcreteEmulates` lifts for `fAuthGMW`-hybrid compositions.
-3. **Capacity and state monotonicity (`exec_fAuthGMW_eq_of_cap_le`,
+1. **Certified binary word ports & `RuntimeBudget` reply bounds (`authGMWPartyPort`,
+   `authGMWBackPort`, `authGMWIdealNetPort`, `execReplyBoundedOn_fAuthGMW_dummy`):**
+   Every party reply fits in `4` bits under `authGMWPartyPort`'s nested `Option` codec
+   (`length_authGMWPartyPort_reply_le`) and every backdoor reply fits in
+   `authGMWBackReplyBound n = 3 * n + 11` bits, independently of `κ` and `cap κ`, giving constant
+   `ExecReplyBoundedOn` certificates and the `RuntimeBudget` profile `authGMWRuntimeProfile`.
+   (Generic call-budget and hybrid composition theorems live directly in `ExecutionConcrete.lean`,
+   `CompositionConcrete.lean`, and `RuntimeCompositionConcrete.lean`.)
+2. **State and capacity monotonicity (`exec_fAuthGMW_eq_of_cap_le`,
    `fAuthGMW_cap_indistinguishableWithin`, `fAuthGMW_cap_runtime_concreteWitness`,
    `execMachine_fAuthGMW_monotone`):**
-   Every execution grows `wireCmd`, `inputVal`, `openVote`, `opened`, `wires`, and `aborted`
+   From any (possibly non-empty) state satisfying `wireCmd w j = none → inputVal w j = none`, every
+   execution grows `wires`, `inputVal`, `wireCmd`, `openVote`, `opened`, and `aborted`
    monotonically. Whenever `cap₁ κ ≤ cap₂ κ` and queries stay strictly below `cap₁ κ`
    (`AuthGMWWithinCap`), `fAuthGMW n cap₁` and `fAuthGMW n cap₂` yield identical executions (`0`
    advantage in `Game.IndistinguishableWithin` and `RuntimeBudget` `ConcreteWitness`).
-4. **Execution invariants, `0`-error consensus & pre-opening privacy (`execMachine_fAuthGMW_inv`,
+3. **Execution invariants, `0`-error consensus & pre-opening privacy (`execMachine_fAuthGMW_inv`,
    `fAuthGMW_consensus_succWithin`, `exec_fAuthGMW_mapInput_eq`,
    `fAuthGMW_preOpen_indistinguishableWithin`):**
    Every defined or opened wire carries `< cap κ`, unanimous party agreement, and consistent
@@ -58,12 +50,14 @@ sharpness witnesses in the static-corruption, pull-only UC execution model
    honest party `i₀ ∉ C` never votes `.openTo`, rewriting `.commitInput` bits preserves executions
    identically (`Game.IndistinguishableWithin` error `0` over arbitrary `A`, `Resource`,
    `Within`).
-5. **Sharpness & separation witnesses:**
-   `5`-query capacity probe `authGMWCapProbe` (exact advantage `1` separating `cap = 0` from
-   `cap = 1`), `5`-query opening-privacy probe `authGMWOpenProbe` (advantage `1` once
-   `AuthGMWNoOpenVote` is omitted), `3`-query consensus break `authGMWConsensusAttack` against
-   unchecked opening delivery `fAuthGMWUncheckedMonitor` (`succProbability = 1`), and exact `3`
-   vs. `4`-bit party reply-truncation collision (`authGMWPartyPort_reply_sharp`).
+4. **Codec-tightness & separation witnesses:**
+   `5`-query probe `authGMWCapProbe` (exact advantage `1` separating `cap = 0` from `cap = 1`, and
+   also separating bit-flipped inputs once `AuthGMWNoOpenVote` is omitted in
+   `authGMWOpenProbe_separates`), `3`-query consensus break `authGMWConsensusAttack` against
+   unchecked opening delivery `fAuthGMWUncheckedMonitor` (`succProbability = 1`), and `3`-bit
+   truncation collision showing `4` bits is tight for the chosen `authGMWPartyPort` codec
+   (`authGMWPartyPort_reply_sharp`; not an inherent lower bound on the `5`-value type
+   `Option AuthGMWOutput`, which fits in `3` bits).
 
 ## Scope and model conventions
 
@@ -76,8 +70,9 @@ Results live in the static-corruption, fixed-`n`-party, pull-only UC execution m
 * `Cslib.Crypto.Protocols.UC.authGMWPartyPort`, `Cslib.Crypto.Protocols.UC.authGMWBackPort`,
   `Cslib.Crypto.Protocols.UC.authGMWIdealNetPort`: certified polynomial-time binary `WordPort`
   presentations for `fAuthGMW`.
-* `Cslib.Crypto.Protocols.UC.authGMWDummyReplyBound`,
-  `Cslib.Crypto.Protocols.UC.authGMWRuntimeProfile`: uniform reply-length cap and `RuntimeBudget`
+* `Cslib.Crypto.Protocols.UC.authGMWBackReplyBound`,
+  `Cslib.Crypto.Protocols.UC.authGMWDummyReplyBound`,
+  `Cslib.Crypto.Protocols.UC.authGMWRuntimeProfile`: uniform reply-length caps and `RuntimeBudget`
   profile.
 * `Cslib.Crypto.Protocols.UC.AuthGMWState.Le`, `Cslib.Crypto.Protocols.UC.AuthGMWExecInv`,
   `Cslib.Crypto.Protocols.UC.AuthGMWNetWireBound`,
@@ -87,26 +82,24 @@ Results live in the static-corruption, fixed-`n`-party, pull-only UC execution m
   `Cslib.Crypto.Protocols.UC.mapAuthGMWInputEnv`,
   `Cslib.Crypto.Protocols.UC.AuthGMWNoOpenVote`: monitored consensus game and pre-opening privacy
   transform.
-* `Cslib.Crypto.Protocols.UC.authGMWCapProbe`, `Cslib.Crypto.Protocols.UC.authGMWOpenProbe`,
+* `Cslib.Crypto.Protocols.UC.authGMWCapProbe`,
   `Cslib.Crypto.Protocols.UC.fAuthGMWUncheckedMonitor`,
-  `Cslib.Crypto.Protocols.UC.authGMWConsensusAttack`: concrete sharpness and separation witnesses.
+  `Cslib.Crypto.Protocols.UC.authGMWConsensusAttack`: concrete separation witnesses.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.corruptRouter_fAuthGMW_isBounded`,
-  `Cslib.Crypto.Protocols.UC.execMachine_fAuthGMW_isBounded`,
-  `Cslib.Crypto.Protocols.UC.execMachine_fAuthGMW_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.fAuthGMW_compose_indistinguishableWithin`.
 * `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_authGMWBackPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.execReplyBoundedOn_fAuthGMW_dummy`,
-  `Cslib.Crypto.Protocols.UC.fAuthGMW_compose_runtime_concreteWitness`,
-  `Cslib.Crypto.Protocols.UC.fAuthGMW_compose_runtime_concreteEmulates`.
+  `Cslib.Crypto.Protocols.UC.length_authGMWIdealNetPort_reply_le`,
+  `Cslib.Crypto.Protocols.UC.execReplyBoundedOn_fAuthGMW_of_control`,
+  `Cslib.Crypto.Protocols.UC.execReplyBoundedOn_fAuthGMW_dummy`.
 * `Cslib.Crypto.Protocols.UC.execMachine_fAuthGMW_monotone`,
   `Cslib.Crypto.Protocols.UC.exec_fAuthGMW_eq_of_cap_le`,
+  `Cslib.Crypto.Protocols.UC.exec_fAuthGMW_dummy_eq_of_cap_le`,
   `Cslib.Crypto.Protocols.UC.fAuthGMW_cap_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.fAuthGMW_cap_runtime_concreteWitness`.
 * `Cslib.Crypto.Protocols.UC.execMachine_fAuthGMW_inv`,
+  `Cslib.Crypto.Protocols.UC.exec_fAuthGMWMonitor_eq`,
   `Cslib.Crypto.Protocols.UC.authGMWConsensusGame_eq_pure_false`,
   `Cslib.Crypto.Protocols.UC.fAuthGMW_consensus_succWithin`,
   `Cslib.Crypto.Protocols.UC.exec_fAuthGMW_mapInput_eq`,
@@ -132,113 +125,33 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### 1. Execution call-budget bounds and hybrid composition -/
-
-section CallBudgets
-
-/-- `corruptRouter C ((fAuthGMW n cap).toProtocol κ C)` makes `0` oracle or coin calls per
-activation. -/
-theorem corruptRouter_fAuthGMW_isBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) :
-    (corruptRouter C ((fAuthGMW n cap).toProtocol κ C)).IsBounded 0 :=
-  isBounded_routeCorrupt C (fAuthGMW_isBounded n cap κ C)
-
-/-- `execMachine (fAuthGMW n cap).toProtocol A κ C` adds `0` calls to adversary `A`'s per-step
-call budget `tA`. -/
-theorem execMachine_fAuthGMW_isBounded {AdvQ AdvR : Type} (n : ℕ) (cap : ℕ → ℕ)
-    {A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n)
-      AdvQ AdvR}
-    {κ tA : ℕ} {C : Finset (Fin n)} (hA : (A κ C).IsBounded tA) :
-    (execMachine (fAuthGMW n cap).toProtocol A κ C).IsBounded tA := by
-  simpa using isBounded_execMachine (fAuthGMW_isBounded n cap κ C) hA
-
-/-- Polynomial call-budget preservation for `execMachine (fAuthGMW n cap).toProtocol A`. -/
-theorem execMachine_fAuthGMW_polyBounded {AdvQ AdvR : Type} (n : ℕ) (cap : ℕ → ℕ)
-    {A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n)
-      AdvQ AdvR}
-    {pA : Polynomial ℕ} (hA : ∀ κ C, (A κ C).IsBounded (pA.eval κ)) (κ : ℕ)
-    (C : Finset (Fin n)) :
-    (execMachine (fAuthGMW n cap).toProtocol A κ C).IsBounded (pA.eval κ) :=
-  execMachine_fAuthGMW_isBounded n cap (hA κ C)
-
-/-- **Concrete `ucWithinCalls` composition helper for `fAuthGMW`-hybrid protocols:** if `π`
-concretely realizes `fAuthGMW n cap` against `dummyAdversary` with simulator `S_D` (budget `qD`) and
-error `ε`, then composing `π` inside any `fAuthGMW`-hybrid protocol `ρ` (budget `qρ`) against any
-adversary `A` (budget `qA`) yields a simulator of budget `ucCompSimBound (qD κ + 1) (qA κ)` and
-composed distinguishing error `ε κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qρ κ))`. -/
-theorem fAuthGMW_compose_indistinguishableWithin
-    {n : ℕ} {In Out NetQ NetR AdvQ AdvR NQ₁ NR₁ : Type} (cap : ℕ → ℕ)
-    {ρ : HybridProtocol n In Out NetQ NetR (AuthGMWInput n) AuthGMWOutput}
-    {π : Protocol n (AuthGMWInput n) AuthGMWOutput NQ₁ NR₁}
-    {S_D : Adversary n (RoutedNetQ n (AuthGMWInput n) NQ₁) (RoutedNetR AuthGMWOutput NR₁)
-      (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR n))}
-    {qρ qD qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
-    (hSD : ∀ κ C, (S_D κ C).IsBounded (qD κ))
-    (hReal : Game.IndistinguishableWithin (ucDummyGame π)
-      (ucGame (fAuthGMW n cap).toProtocol S_D) ucWithinCalls ε)
-    (A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n (AuthGMWInput n) NQ₁)
-      (NetR ⊕ RoutedNetR AuthGMWOutput NR₁) AdvQ AdvR)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
-    (∀ κ C, ((compSim (hybridSim S_D) A) κ C).IsBounded (ucCompSimBound (qD κ + 1) (qA κ))) ∧
-      Game.IndistinguishableWithin (ucGame (UC.compose ρ π) A)
-        (ucGame (UC.compose ρ (fAuthGMW n cap).toProtocol) (compSim (hybridSim S_D) A))
-        ucWithinCalls (fun κ qZ => ε κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qρ κ))) :=
-  compose_indistinguishableWithin hρ hSD hReal A hA
-
-end CallBudgets
-
-/-! ### 2. Certified word ports, constant reply bounds, and `RuntimeBudget` composition -/
+/-! ### 1. Certified word ports and constant reply bounds -/
 
 section WordPorts
 
-private def authGMWGateOpEquiv :
+private port_equiv authGMWGateOpEquiv :
     AuthGMWGateOp ≃ Bool ⊕ (ℕ ⊕ ((ℕ × ℕ) ⊕ (ℕ × ℕ))) where
-  toFun
-    | .const b => .inl b
-    | .not w₁ => .inr (.inl w₁)
-    | .xor w₁ w₂ => .inr (.inr (.inl (w₁, w₂)))
-    | .and w₁ w₂ => .inr (.inr (.inr (w₁, w₂)))
-  invFun
-    | .inl b => .const b
-    | .inr (.inl w₁) => .not w₁
-    | .inr (.inr (.inl (w₁, w₂))) => .xor w₁ w₂
-    | .inr (.inr (.inr (w₁, w₂))) => .and w₁ w₂
-  left_inv x := by cases x <;> rfl
-  right_inv x := by
-    rcases x with b | (w₁ | (⟨w₁, w₂⟩ | ⟨w₁, w₂⟩)) <;> rfl
+  | .const b <=> .inl b
+  | .not w₁ <=> .inr (.inl w₁)
+  | .xor w₁ w₂ <=> .inr (.inr (.inl (w₁, w₂)))
+  | .and w₁ w₂ <=> .inr (.inr (.inr (w₁, w₂)))
 
-private def authGMWWireOpEquiv (n : ℕ) : AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp where
-  toFun
-    | .input owner => .inl owner
-    | .gate op => .inr op
-  invFun
-    | .inl owner => .input owner
-    | .inr op => .gate op
-  left_inv x := by cases x <;> rfl
-  right_inv x := by cases x <;> rfl
+private def authGMWWireOpEquiv (n : ℕ) : AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp :=
+  port_equiv% (AuthGMWWireOp n ≃ Fin n ⊕ AuthGMWGateOp)
+    | .input owner <=> .inl owner
+    | .gate op <=> .inr op
 
 private def authGMWInputEquiv (n : ℕ) :
-    AuthGMWInput n ≃ (ℕ × Fin n × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin n) ⊕ (ℕ ⊕ ℕ))) where
-  toFun
-    | .commitInput w owner b => .inl (w, owner, b)
-    | .gate w op => .inr (.inl (w, op))
-    | .openTo w r => .inr (.inr (.inl (w, r)))
-    | .queryWire w => .inr (.inr (.inr (.inl w)))
-    | .queryOpen w => .inr (.inr (.inr (.inr w)))
-  invFun
-    | .inl (w, owner, b) => .commitInput w owner b
-    | .inr (.inl (w, op)) => .gate w op
-    | .inr (.inr (.inl (w, r))) => .openTo w r
-    | .inr (.inr (.inr (.inl w))) => .queryWire w
-    | .inr (.inr (.inr (.inr w))) => .queryOpen w
-  left_inv x := by cases x <;> rfl
-  right_inv x := by
-    rcases x with ⟨w, owner, b⟩ | ⟨w, op⟩ | ⟨w, r⟩ | w | w <;> rfl
+    AuthGMWInput n ≃ (ℕ × Fin n × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin n) ⊕ (ℕ ⊕ ℕ))) :=
+  port_equiv% (AuthGMWInput n ≃
+      (ℕ × Fin n × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin n) ⊕ (ℕ ⊕ ℕ))))
+    | .commitInput w owner b <=> .inl (w, owner, b)
+    | .gate w op <=> .inr (.inl (w, op))
+    | .openTo w r <=> .inr (.inr (.inl (w, r)))
+    | .queryWire w <=> .inr (.inr (.inr (.inl w)))
+    | .queryOpen w <=> .inr (.inr (.inr (.inr w)))
 
-/-- Bijective payload representation of `AuthGMWOutput` as `Option (Option Bool)` (`none` for
-`.wireReady`, `some none` for `.aborted`, `some (some b)` for `.opened b`). -/
-@[expose] port_equiv AuthGMWOutput.equivOptionOptionBool :
+private port_equiv AuthGMWOutput.equivOptionOptionBool :
     AuthGMWOutput ≃ Option (Option Bool) where
   | .wireReady <=> none
   | .aborted <=> some none
@@ -246,22 +159,14 @@ private def authGMWInputEquiv (n : ℕ) :
 
 private def authGMWBackQEquiv (n : ℕ) :
     AuthGMWBackQ n ≃
-      Option (((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)) ⊕ ((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n))) where
-  toFun
-    | .abort => none
-    | .queryWire w op => some (.inl (.inl (w, op)))
-    | .queryOpen w r => some (.inl (.inr (w, r)))
-    | .deliverWire w op => some (.inr (.inl (w, op)))
-    | .deliverOpen w r => some (.inr (.inr (w, r)))
-  invFun
-    | none => .abort
-    | some (.inl (.inl (w, op))) => .queryWire w op
-    | some (.inl (.inr (w, r))) => .queryOpen w r
-    | some (.inr (.inl (w, op))) => .deliverWire w op
-    | some (.inr (.inr (w, r))) => .deliverOpen w r
-  left_inv x := by cases x <;> rfl
-  right_inv x := by
-    rcases x with _ | ((⟨w, op⟩ | ⟨w, r⟩) | (⟨w, op⟩ | ⟨w, r⟩)) <;> rfl
+      Option (((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)) ⊕ ((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n))) :=
+  port_equiv% (AuthGMWBackQ n ≃
+      Option (((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)) ⊕ ((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n))))
+    | .abort <=> none
+    | .queryWire w op <=> some (.inl (.inl (w, op)))
+    | .queryOpen w r <=> some (.inl (.inr (w, r)))
+    | .deliverWire w op <=> some (.inr (.inl (w, op)))
+    | .deliverOpen w r <=> some (.inr (.inr (w, r)))
 
 /-- Fixed-arity Boolean tuple type matching right-nested binary products for `Fin n → Bool`. -/
 private def FinBoolTuple : ℕ → Type
@@ -326,7 +231,7 @@ private def authGMWWireOpDecoder (n : ℕ) [NeZero n] :=
 
 /-- Certified binary word port for `fAuthGMW` party interactions (`Fin n × AuthGMWInput n` to
 `Option AuthGMWOutput`, requiring `n ≥ 1` via `[NeZero n]`). Every party reply encodes in at most
-`4` bits. -/
+`4` bits under this codec. -/
 def authGMWPartyPort (n : ℕ) [NeZero n] :
     WordPort (Fin n × AuthGMWInput n) (Option AuthGMWOutput) :=
   let dIn : Decoder _ :=
@@ -350,7 +255,7 @@ def authGMWBackPort (n : ℕ) [NeZero n] :
   WordPort.ofDecoder dQ dR
 
 /-- Certified routed ideal network word port for `fAuthGMW n cap`. -/
-def authGMWIdealNetPort (n : ℕ) [NeZero n] :
+abbrev authGMWIdealNetPort (n : ℕ) [NeZero n] :
     WordPort (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
       (RoutedNetR AuthGMWOutput (AuthGMWBackR n)) :=
   WordPort.sum (authGMWPartyPort n) (authGMWBackPort n)
@@ -362,9 +267,8 @@ def authGMWIdealNetPort (n : ℕ) [NeZero n] :
 -/
 @[expose] def authGMWDummyReplyBound (n : ℕ) : ℕ := authGMWBackReplyBound n + 1
 
-/-- Every reply of `authGMWPartyPort n` encodes in at most `4` bits (`none ↦ []`,
-`some .wireReady ↦ [true]`, `some .aborted ↦ [true, true]`, `some (.opened b) ↦ [true, true, true,
-b]`). -/
+/-- Every reply of `authGMWPartyPort n` encodes in at most `4` bits under its chosen nested-`Option`
+codec, independently of `n`, `κ`, and `cap κ`. -/
 theorem length_authGMWPartyPort_reply_le (n : ℕ) [NeZero n] (r : Option AuthGMWOutput) :
     ((authGMWPartyPort n).reply r).length ≤ 4 := by
   simp only [authGMWPartyPort, WordPort.party, WordPort.ofDecoder, Decoder.mapEquiv, Decoder.map,
@@ -458,117 +362,9 @@ theorem execReplyBoundedOn_fAuthGMW_dummy (n : ℕ) [NeZero n] (cap : ℕ → �
   Computational.ConcreteProfile.ofRuntime (authGMWPartyPort n) (authGMWIdealNetPort n) p
     (fun _ => authGMWDummyReplyBound n)
 
-/-- **Runtime-to-`ucWithinCalls` equivalence for `fAuthGMW` (`dummyAdversary`):** any environment
-satisfying `WithinEnvControlTime` with `authGMWDummyReplyBound n ≤ replyCap` matches a
-`2 * b.steps`-call `ucWithinCalls` environment identically across all `(C, z)` with
-`z.length ≤ auxLen`. -/
-theorem fAuthGMW_withinRuntime_of_withinEnvControlTime (n : ℕ) [NeZero n] (cap : ℕ → ℕ)
-    {κ replyCap auxLen : ℕ} {b : StageControlBudget}
-    {Z : Environment n (AuthGMWInput n) AuthGMWOutput
-      (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR n))}
-    (hZ : Computational.WithinEnvControlTime (authGMWPartyPort n) (authGMWIdealNetPort n)
-      κ replyCap auxLen b Z)
-    (hrc : authGMWDummyReplyBound n ≤ replyCap) :
-    ∃ Z' : Environment n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-        (RoutedNetR AuthGMWOutput (AuthGMWBackR n)),
-      (∀ C' z', ucWithinCalls κ (2 * b.steps) ⟨C', Z', z'⟩) ∧
-      (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.steps) ∧
-      ∀ (C : Finset (Fin n)) (z : List Bool), z.length ≤ auxLen →
-        (exec (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) C Z κ z).eval =
-          (exec (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) C Z' κ z).eval := by
-  obtain ⟨Z', hCalls, hExt, hEq⟩ :=
-    Computational.exists_ucWithinCalls_equiv_of_withinEnvControlTime hZ hrc
-  exact ⟨Z', hCalls, hExt, fun C z hz =>
-    hEq C (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) z hz
-      (execReplyBoundedOn_fAuthGMW_dummy n cap κ C)⟩
-
-/-- **Runtime-aware concrete witness for `fAuthGMW`-hybrid UC composition:** lifts a dummy
-`ucWithinCalls` realization `(π, S_D, ε)` of `fAuthGMW n cap` through any `qρ`-bounded
-`fAuthGMW`-hybrid protocol `ρ` against any `qA`-bounded adversary `A` onto
-`ConcreteProfile.ofRuntime`, certifying both `ucCompSimBound (qD κ + 1) (qA κ)` and the composed
-runtime error `ε κ (ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) (qA κ)) (qρ κ))`. -/
-theorem fAuthGMW_compose_runtime_concreteWitness
-    {n : ℕ} {In Out NetQ NetR AdvQ AdvR NQ₁ NR₁ : Type} (cap : ℕ → ℕ)
-    {party : WordPort (Fin n × In) (Option Out)} {control : WordPort AdvQ AdvR}
-    {p : Computational.Profile n In Out (NetQ ⊕ RoutedNetQ n (AuthGMWInput n) NQ₁)
-      (NetR ⊕ RoutedNetR AuthGMWOutput NR₁) AdvQ AdvR}
-    {t : Computational.Profile n In Out (NetQ ⊕ RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (NetR ⊕ RoutedNetR AuthGMWOutput (AuthGMWBackR n)) AdvQ AdvR}
-    {minCap₁ minCap₂ : ℕ → ℕ}
-    {ρ : HybridProtocol n In Out NetQ NetR (AuthGMWInput n) AuthGMWOutput}
-    {π : Protocol n (AuthGMWInput n) AuthGMWOutput NQ₁ NR₁}
-    {S_D : Adversary n (RoutedNetQ n (AuthGMWInput n) NQ₁) (RoutedNetR AuthGMWOutput NR₁)
-      (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR n))}
-    {A : ExecAdversary n In Out (NetQ ⊕ RoutedNetQ n (AuthGMWInput n) NQ₁)
-      (NetR ⊕ RoutedNetR AuthGMWOutput NR₁) AdvQ AdvR}
-    {qρ qD qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
-    (hSD : ∀ κ C, (S_D κ C).IsBounded (qD κ))
-    (hReal : Game.IndistinguishableWithin (ucDummyGame π)
-      (ucGame (fAuthGMW n cap).toProtocol S_D) ucWithinCalls ε)
-    (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
-    (hsim : t.Eligible control (compSim (hybridSim S_D) A))
-    (hcarry : ∀ κ b C Z draw, p.tester A C Z → minCap₁ κ ≤ b.replyCap →
-      Computational.WithinRuntime party control κ b Z draw →
-      t.tester (compSim (hybridSim S_D) A) C Z ∧ minCap₂ κ ≤ b.replyCap)
-    (hbdReal : ∀ κ C Z, p.tester A C Z →
-      Computational.ExecReplyBoundedOn party control (UC.compose ρ π) A κ C (minCap₁ κ))
-    (hbdIdeal : ∀ κ C Z, p.tester A C Z →
-      Computational.ExecReplyBoundedOn party control
-        (UC.compose ρ (fAuthGMW n cap).toProtocol) (compSim (hybridSim S_D) A) κ C (minCap₁ κ)) :
-    (∀ κ C, ((compSim (hybridSim S_D) A) κ C).IsBounded (ucCompSimBound (qD κ + 1) (qA κ))) ∧
-      Computational.ConcreteWitness
-        (Computational.ConcreteProfile.ofRuntime party control p minCap₁)
-        (Computational.ConcreteProfile.ofRuntime party control t minCap₂)
-        (UC.compose ρ π) (UC.compose ρ (fAuthGMW n cap).toProtocol)
-        A (compSim (hybridSim S_D) A) (fun _ b => b)
-        (fun κ b => ε κ (ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) (qA κ)) (qρ κ))) :=
-  Computational.compose_concreteWitness_runtime hρ hSD hReal hA hsim hcarry hbdReal hbdIdeal
-
-/-- **Runtime-aware `ConcreteEmulates` for `fAuthGMW`-hybrid UC composition:** packages
-`fAuthGMW_compose_runtime_concreteWitness` uniformly over every adversary eligible under `p`. -/
-theorem fAuthGMW_compose_runtime_concreteEmulates
-    {n : ℕ} {In Out NetQ NetR AdvQ AdvR NQ₁ NR₁ : Type} (cap : ℕ → ℕ)
-    {party : WordPort (Fin n × In) (Option Out)} {control : WordPort AdvQ AdvR}
-    {p : Computational.Profile n In Out (NetQ ⊕ RoutedNetQ n (AuthGMWInput n) NQ₁)
-      (NetR ⊕ RoutedNetR AuthGMWOutput NR₁) AdvQ AdvR}
-    {t : Computational.Profile n In Out (NetQ ⊕ RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (NetR ⊕ RoutedNetR AuthGMWOutput (AuthGMWBackR n)) AdvQ AdvR}
-    {minCap₁ minCap₂ : ℕ → ℕ}
-    {ρ : HybridProtocol n In Out NetQ NetR (AuthGMWInput n) AuthGMWOutput}
-    {π : Protocol n (AuthGMWInput n) AuthGMWOutput NQ₁ NR₁}
-    {S_D : Adversary n (RoutedNetQ n (AuthGMWInput n) NQ₁) (RoutedNetR AuthGMWOutput NR₁)
-      (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR n))}
-    {qρ qD qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
-    (hSD : ∀ κ C, (S_D κ C).IsBounded (qD κ))
-    (hReal : Game.IndistinguishableWithin (ucDummyGame π)
-      (ucGame (fAuthGMW n cap).toProtocol S_D) ucWithinCalls ε)
-    (hA : ∀ A, p.Eligible control A → ∀ κ C, (A κ C).IsBounded (qA κ))
-    (hsim : ∀ A, p.Eligible control A → t.Eligible control (compSim (hybridSim S_D) A))
-    (hcarry : ∀ A, p.Eligible control A → ∀ κ b C Z draw, p.tester A C Z →
-      minCap₁ κ ≤ b.replyCap → Computational.WithinRuntime party control κ b Z draw →
-      t.tester (compSim (hybridSim S_D) A) C Z ∧ minCap₂ κ ≤ b.replyCap)
-    (hbdReal : ∀ A, p.Eligible control A → ∀ κ C Z, p.tester A C Z →
-      Computational.ExecReplyBoundedOn party control (UC.compose ρ π) A κ C (minCap₁ κ))
-    (hbdIdeal : ∀ A, p.Eligible control A → ∀ κ C Z, p.tester A C Z →
-      Computational.ExecReplyBoundedOn party control
-        (UC.compose ρ (fAuthGMW n cap).toProtocol) (compSim (hybridSim S_D) A) κ C (minCap₁ κ)) :
-    Computational.ConcreteEmulates
-      (Computational.ConcreteProfile.ofRuntime party control p minCap₁)
-      (Computational.ConcreteProfile.ofRuntime party control t minCap₂)
-      (UC.compose ρ π) (UC.compose ρ (fAuthGMW n cap).toProtocol)
-      (fun _ b => b)
-      (fun κ b => ε κ (ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) (qA κ)) (qρ κ))) :=
-  Computational.compose_concreteEmulates_runtime hρ hSD hReal hA hsim hcarry hbdReal hbdIdeal
-
 end WordPorts
 
-/-! ### 3. State and capacity monotonicity -/
+/-! ### 2. State and capacity monotonicity -/
 
 section Monotonicity
 
@@ -611,53 +407,195 @@ private theorem AuthGMWState.le_onInput {n : ℕ} (i : Fin n) (x : AuthGMWInput 
 
 private theorem AuthGMWState.le_onBackdoor {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMWState n) :
     s.Le (s.onBackdoor q).2 := by
-  obtain ⟨hc, hcmd, hin, hov⟩ := AuthGMWState.onBackdoor_fields q s
-  refine ⟨hc, fun w b hw => ?_, fun w j b hi => hi ▸ (congrFun (congrFun hin w) j).symm ▸ rfl,
-    fun w j op ho => ho ▸ (congrFun (congrFun hcmd w) j).symm ▸ rfl,
-    fun w r j hv => hv ▸ (congrFun (congrFun (congrFun hov w) r) j).symm ▸ rfl,
-    fun w r ho => ?_, fun ha => ?_⟩
-  · cases q with
-    | deliverWire w' op =>
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs with hcond
-      · cases hev : s.evalWireOp w' op with
-        | none => exact hw
-        | some v =>
-          by_cases hww : w = w'
-          · subst hww; simp [hw] at hcond
-          · simp [hww, hw]
-      · exact hw
-    | queryWire _ _ | queryOpen _ _ | deliverOpen _ _ =>
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs <;> exact hw
-    | abort => exact hw
-  · cases q with
-    | deliverOpen w' r' =>
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs
-      · by_cases hwr : w = w' ∧ r = r'
-        · simp [hwr]
-        · simp [hwr, ho]
-      · exact ho
-    | deliverWire w' op' =>
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs
-      · cases s.evalWireOp w' op' <;> exact ho
-      · exact ho
-    | queryWire _ _ | queryOpen _ _ =>
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs <;> exact ho
-    | abort => exact ho
-  · cases q with
-    | deliverWire w' op' =>
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs
-      · cases s.evalWireOp w' op' <;> exact ha
-      · exact ha
-    | abort => simp [AuthGMWState.onBackdoor]
-    | queryWire _ _ | queryOpen _ _ | deliverOpen _ _ =>
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs <;> exact ha
+  cases q with
+  | queryWire _ _ | queryOpen _ _ =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs <;> exact .refl s
+  | deliverWire w' op =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs with hcond
+    · cases s.evalWireOp w' op with
+      | none => exact .refl s
+      | some _ =>
+        refine { AuthGMWState.Le.refl s with wires_mono := fun w b hw => ?_ }
+        by_cases hww : w = w'
+        · subst hww
+          simp [hw] at hcond
+        · simp [hww, hw]
+    · exact .refl s
+  | deliverOpen w' r' =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs
+    · exact { AuthGMWState.Le.refl s with opened_mono := fun w r ho => by simp [ho] }
+    · exact .refl s
+  | abort =>
+    exact { AuthGMWState.Le.refl s with aborted_mono := fun _ => rfl }
+
+/-- **Execution monotonicity of `fAuthGMW`:** starting from any (possibly non-empty) state `st₀`
+whose unrecorded command slots hold no stray input bit (`wireCmd w j = none → inputVal w j = none`,
+satisfied by every reachable state via `AuthGMWExecInv.cmd_none_input`), every `execMachine` run
+advances `AuthGMWState` monotonically (`st₀.2.Le st₁.2`). -/
+theorem execMachine_fAuthGMW_monotone {n : ℕ} {AdvQ AdvR α : Type} (cap : ℕ → ℕ)
+    (A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n)
+      AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin n))
+    (prog : ProbOracleComp (execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR) α)
+    {st₀ : (execMachine (fAuthGMW n cap).toProtocol A κ C).State}
+    (hclean : ∀ w j, st₀.2.wireCmd w j = none → st₀.2.inputVal w j = none)
+    {a : α} {st₁ : (execMachine (fAuthGMW n cap).toProtocol A κ C).State}
+    (hx : (a, st₁) ∈ (Machine.closeEval
+      ((execMachine (fAuthGMW n cap).toProtocol A κ C).runFrom prog st₀)).support) :
+    st₀.2.Le st₁.2 := by
+  refine (execMachine_invariant_of_mem_support_runFrom (fAuthGMW n cap).toProtocol A κ C
+    (fun s s' => (∀ w j, s.wireCmd w j = none → s.inputVal w j = none) →
+      (∀ w j, s'.wireCmd w j = none → s'.inputVal w j = none) ∧ s.Le s')
+    (fun _ h => ⟨h, .refl _⟩)
+    (fun h₁₂ h₂₃ h =>
+      let ⟨h₂, l₁₂⟩ := h₁₂ h
+      let ⟨h₃, l₂₃⟩ := h₂₃ h₂
+      ⟨h₃, l₁₂.trans l₂₃⟩)
+    (fun q₀ s₀ r₀ hr₀ hs => ?_) prog st₀ hx hclean).2
+  rcases q₀ with ⟨i, x⟩ | q₀
+  · rw [Machine.mem_support_closeEval_pure.mp hr₀]
+    obtain ⟨_, _, _, _, _, _, _, hin, _⟩ := AuthGMWState.onInput_frame i x s₀
+    exact ⟨(hin hs).2, AuthGMWState.le_onInput i x hs⟩
+  · rw [Machine.mem_support_closeEval_pure.mp hr₀]
+    obtain ⟨_, hcmd, hin, _⟩ := AuthGMWState.onBackdoor_fields q₀ s₀
+    exact ⟨fun w j hj => hin ▸ hs w j (hcmd ▸ hj), AuthGMWState.le_onBackdoor q₀ s₀⟩
+
+/-- Shared `corruptRouter` intertwining lemma for `fAuthGMW`, reused by capacity monotonicity
+(dummy and general adversary) and pre-opening input privacy. -/
+private theorem corruptRouter_fAuthGMW_intertwine {n : ℕ} {α β : Type}
+    (cap₁ cap₂ : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
+    (PIn : Fin n × AuthGMWInput n → Prop)
+    (PNet : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n) → Prop)
+    (R : AuthGMWState n → AuthGMWState n → Prop)
+    (hIn : ∀ i x {s₁ s₂}, i ∉ C → PIn (i, x) → R s₁ s₂ →
+      (s₁.onInput i x).1 = (s₂.onInput i x).1 ∧ R (s₁.onInput i x).2 (s₂.onInput i x).2)
+    (hCor : ∀ i x {s₁ s₂}, i ∈ C → PNet (.inl (i, x)) → R s₁ s₂ →
+      (s₁.onInput i x).1 = (s₂.onInput i x).1 ∧ R (s₁.onInput i x).2 (s₂.onInput i x).2)
+    (hBack : ∀ q {s₁ s₂}, PNet (.inr q) → R s₁ s₂ →
+      (s₁.onBackdoor q).1 = (s₂.onBackdoor q).1 ∧ R (s₁.onBackdoor q).2 (s₂.onBackdoor q).2)
+    (prog : ProbOracleComp
+      (protocolSpec n (AuthGMWInput n) AuthGMWOutput
+        (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
+        (RoutedNetR AuthGMWOutput (AuthGMWBackR n))) α)
+    (hprog : ProbOracleComp.QueriesSatisfy (Sum.elim PIn PNet) prog)
+    (s₁ s₂ : AuthGMWState n) (hs : R s₁ s₂)
+    (f g : α × AuthGMWState n → ProbOracleComp OracleSpec.empty β)
+    (hfg : ∀ a s₁' s₂', R s₁' s₂' → f (a, s₁') = g (a, s₂')) :
+    ((corruptRouter C ((fAuthGMW n cap₁).toProtocol κ C)).runFrom prog s₁ >>= f) =
+      ((corruptRouter C ((fAuthGMW n cap₂).toProtocol κ C)).runFrom prog s₂ >>= g) := by
+  refine Machine.runFrom_intertwine
+    (corruptRouter C ((fAuthGMW n cap₁).toProtocol κ C))
+    (corruptRouter C ((fAuthGMW n cap₂).toProtocol κ C))
+    (Sum.elim PIn PNet) R prog hprog s₁ s₂ hs f g hfg
+    fun q sf₁ sf₂ k₁ k₂ hq hsf hk => ?_
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
+  · by_cases hi : i ∈ C
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
+      exact hk none _ _ hsf
+    · obtain ⟨hr, hs'⟩ := hIn i x hi hq hsf
+      uc_norm [corruptRouter_handle_inl_of_notMem C _ hi, IdealFunctionality.toProtocol, fAuthGMW,
+        StateT.run]
+      dsimp only [corruptRouter, IdealFunctionality.toProtocol, fAuthGMW] at sf₁ sf₂ k₁ k₂ hk
+      rw [← Prod.mk.eta (p := sf₁.onInput i x), ← Prod.mk.eta (p := sf₂.onInput i x), hr]
+      exact hk _ _ _ hs'
+  · by_cases hi : i ∈ C
+    · obtain ⟨hr, hs'⟩ := hCor i x hi hq hsf
+      uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi, IdealFunctionality.toProtocol, fAuthGMW,
+        Functor.map, StateT.map, StateT.run, hr]
+      exact hk _ _ _ hs'
+    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+      exact hk _ _ _ hsf
+  · obtain ⟨hr, hs'⟩ := hBack bq hq hsf
+    uc_norm [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fAuthGMW,
+      Functor.map, StateT.map, StateT.run, hr]
+    exact hk _ _ _ hs'
+
+/-- Shared `exec` intertwining lemma for `fAuthGMW` allowing a party-input map `mapIn` on the left
+environment, reused by `exec_fAuthGMW_eq_of_cap_le` and `exec_fAuthGMW_mapInput_eq`. -/
+private theorem exec_fAuthGMW_intertwine {n : ℕ} {AdvQ AdvR : Type}
+    (cap₁ cap₂ : ℕ → ℕ) (mapIn : AuthGMWInput n → AuthGMWInput n)
+    (PIn : Fin n × AuthGMWInput n → Prop)
+    (PNet : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n) → Prop)
+    (R : AuthGMWState n → AuthGMWState n → Prop)
+    (A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n)
+      AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR)
+    (κ : ℕ) (z : List Bool)
+    (hR₀ : R { cap := cap₁ κ } { cap := cap₂ κ })
+    (hIn : ∀ i x {s₁ s₂}, i ∉ C → PIn (i, x) → R s₁ s₂ →
+      (s₁.onInput i (mapIn x)).1 = (s₂.onInput i x).1 ∧
+        R (s₁.onInput i (mapIn x)).2 (s₂.onInput i x).2)
+    (hCor : ∀ i x {s₁ s₂}, i ∈ C → PNet (.inl (i, x)) → R s₁ s₂ →
+      (s₁.onInput i x).1 = (s₂.onInput i x).1 ∧ R (s₁.onInput i x).2 (s₂.onInput i x).2)
+    (hBack : ∀ q {s₁ s₂}, PNet (.inr q) → R s₁ s₂ →
+      (s₁.onBackdoor q).1 = (s₂.onBackdoor q).1 ∧ R (s₁.onBackdoor q).2 (s₂.onBackdoor q).2)
+    (hA : ∀ a sA, ProbOracleComp.QueriesSatisfy PNet (((A κ C).handle a).run sA))
+    (hZ : ProbOracleComp.QueriesSatisfy (Sum.elim PIn (fun _ => True)) (Z κ z)) :
+    exec (fAuthGMW n cap₁).toProtocol A C
+        (fun κ' z' => OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => OracleComp.query
+              (spec := probOracleSpec (execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR))
+              (.inl k))
+            (fun
+              | .inl (i, x) => ProbOracleComp.query
+                  (spec := execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR)
+                  (.inl (i, mapIn x))
+              | .inr a => ProbOracleComp.query
+                  (spec := execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR) (.inr a)))
+          (Z κ' z')) κ z =
+      exec (fAuthGMW n cap₂).toProtocol A C Z κ z := by
+  let spec := execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR
+  have hinit (c : ℕ → ℕ) : (execMachine (fAuthGMW n c).toProtocol A κ C).init =
+      (fun sA => (sA, ({ cap := c κ } : AuthGMWState n))) <$> (A κ C).init := by
+    uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+      IdealFunctionality.toProtocol, fAuthGMW, bind_pure_comp]
+  uc_norm [exec, Machine.run, Machine.link, hinit cap₁, hinit cap₂]
+  refine bind_congr fun sA => ?_
+  rw [← Machine.closeProgram_map, ← Machine.closeProgram_map]
+  refine congrArg Machine.closeProgram ?_
+  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
+  have hsum : OracleComp.sumHandler (fun k => OracleComp.query (spec := probOracleSpec spec)
+      (.inl k)) ProbOracleComp.query = OracleComp.query := funext fun q => by cases q <;> rfl
+  have hinter := Machine.runFrom_interpret_intertwine
+    (execMachine (fAuthGMW n cap₁).toProtocol A κ C)
+    (execMachine (fAuthGMW n cap₂).toProtocol A κ C)
+    (fun
+      | .inl (i, x) => ProbOracleComp.query (spec := spec) (.inl (i, mapIn x))
+      | .inr a => ProbOracleComp.query (spec := spec) (.inr a))
+    ProbOracleComp.query (Sum.elim PIn (fun _ => True))
+    (fun st₁ st₂ => st₁.1 = st₂.1 ∧ R st₁.2 st₂.2) (Z κ z) hZ
+    (sA, { cap := cap₁ κ }) (sA, { cap := cap₂ κ }) ⟨rfl, hR₀⟩
+    (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
+    fun q st₁ st₂ k₁ k₂ hq ⟨hAeq, hrel⟩ hk => by
+      rcases q with ⟨i, x⟩ | a
+      · dsimp only
+        rw [Machine.runFrom_query, Machine.runFrom_query]
+        by_cases hi : i ∈ C
+        · uc_norm [execMachine_handle_inl_of_mem _ A κ C hi, StateT.run]
+          exact hk none _ _ ⟨hAeq, hrel⟩
+        · obtain ⟨hr, hs'⟩ := hIn i x hi hq hrel
+          rw [execMachine_handle_inl_of_notMem _ A κ C hi,
+            execMachine_handle_inl_of_notMem _ A κ C hi]
+          uc_norm [IdealFunctionality.toProtocol, fAuthGMW, StateT.run, hAeq, hr]
+          exact hk _ (st₂.1, (AuthGMWState.onInput i (mapIn x) st₁.2).2)
+            (st₂.1, (AuthGMWState.onInput i x st₂.2).2) ⟨rfl, hs'⟩
+      · dsimp only
+        rw [Machine.runFrom_query, Machine.runFrom_query, execMachine_handle_inr,
+          execMachine_handle_inr]
+        uc_norm [hAeq, map_eq_pure_bind]
+        refine corruptRouter_fAuthGMW_intertwine cap₁ cap₂ κ C (fun _ => False) PNet R
+          (fun _ _ _ _ _ h => h.elim) hCor hBack (liftNet (((A κ C).handle a).run st₂.1)) ?_
+          st₁.2 st₂.2 hrel _ _ fun ⟨r, sA'⟩ s₁' s₂' hr => hk r (sA', s₁') (sA', s₂') ⟨rfl, hr⟩
+        refine OracleComp.IsCostBounded.interpret (fun q' => ?_) (hA a st₂.1)
+        rcases q' with k | q'
+        · exact (OracleComp.IsCostBounded.query (Sum.inl k)).mono (by simp)
+        · by_cases hq' : PNet q' <;>
+            exact (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr q'))).mono (by simp [hq'])
+  rwa [hsum, OracleComp.interpret_query_eq_self] at hinter
 
 /-- Wire-ID bound predicate on `AuthGMWInput n`: every referenced wire and gate dependency is
 strictly below `c`. -/
@@ -704,134 +642,55 @@ private theorem AuthGMWCapRel.onInput {n : ℕ} {c₁ c₂ : ℕ} (hle : c₁ �
     {s₁ s₂ : AuthGMWState n} (hrel : AuthGMWCapRel c₁ c₂ s₁ s₂) :
     (s₁.onInput i x).1 = (s₂.onInput i x).1 ∧
       AuthGMWCapRel c₁ c₂ (s₁.onInput i x).2 (s₂.onInput i x).2 := by
-  obtain ⟨hc1, hc2, hw, hin, hcmd, hov, ho, hab⟩ := hrel
-  have hop : ∀ op : AuthGMWGateOp, op.inBounds c₁ = true → op.inBounds c₂ = true := fun op h => by
-    cases op <;> simp only [AuthGMWGateOp.inBounds, decide_eq_true_eq] at h ⊢ <;> omega
+  rcases s₁ with ⟨k₁, ws, iv, wc, ov, opd, ab⟩
+  rcases s₂ with ⟨k₂, ws', iv', wc', ov', opd', ab'⟩
+  dsimp only [AuthGMWCapRel] at hrel
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   cases x with
-  | commitInput w owner b =>
-    dsimp only [AuthGMWInput.wiresLt] at hx
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hx hle
-    simp only [AuthGMWState.onInput, hc1, hc2, hcmd, hx, hw2, true_and]
-    split_ifs <;> simp [AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho, hab]
   | gate w op =>
     obtain ⟨hw1, hop1⟩ := hx
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hw1 hle
-    have hop2 := hop op hop1
-    simp only [AuthGMWState.onInput, hc1, hc2, hcmd, hw1, hw2, hop1, hop2, true_and]
-    split_ifs <;> simp [AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho, hab]
-  | openTo w r =>
+    have hop2 : op.inBounds k₂ = true := by
+      cases op <;> simp only [AuthGMWGateOp.inBounds, decide_eq_true_eq] at hop1 ⊢ <;> omega
+    simp only [AuthGMWState.onInput, hw1, Nat.lt_of_lt_of_le hw1 hle, hop1, hop2, true_and]
+    split_ifs <;> simp [AuthGMWCapRel]
+  | commitInput w _ _ | openTo w _ | queryWire w | queryOpen w =>
     dsimp only [AuthGMWInput.wiresLt] at hx
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hx hle
-    simp only [AuthGMWState.onInput, hc1, hc2, hx, hw2]
-    split_ifs <;> simp [AuthGMWCapRel, hw, hin, hcmd, hov, ho, hab]
-  | queryWire w =>
-    dsimp only [AuthGMWInput.wiresLt] at hx
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hx hle
-    simp only [AuthGMWState.onInput, hc1, hc2, hx, hw2, hw, hab, true_and]
-    split_ifs <;> simp [AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho, hab]
-  | queryOpen w =>
-    dsimp only [AuthGMWInput.wiresLt] at hx
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hx hle
-    simp only [AuthGMWState.onInput, hc1, hc2, hx, hw2, ho, hab, hw, true_and]
-    split_ifs <;> simp [AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho, hab]
+    simp only [AuthGMWState.onInput, hx, Nat.lt_of_lt_of_le hx hle, true_and]
+    split_ifs <;> simp [AuthGMWCapRel]
 
 private theorem AuthGMWCapRel.onBackdoor {n : ℕ} {c₁ c₂ : ℕ} (hle : c₁ ≤ c₂)
     {q : AuthGMWBackQ n} (hq : q.wiresLt c₁)
     {s₁ s₂ : AuthGMWState n} (hrel : AuthGMWCapRel c₁ c₂ s₁ s₂) :
     (s₁.onBackdoor q).1 = (s₂.onBackdoor q).1 ∧
       AuthGMWCapRel c₁ c₂ (s₁.onBackdoor q).2 (s₂.onBackdoor q).2 := by
-  obtain ⟨hc1, hc2, hw, hin, hcmd, hov, ho, hab⟩ := hrel
-  have hop : ∀ op : AuthGMWWireOp n, op.inBounds c₁ = true → op.inBounds c₂ = true := by
-    intro op h
-    rw [AuthGMWWireOp.inBounds_iff_deps] at h ⊢
-    exact fun u hu => Nat.lt_of_lt_of_le (h u hu) hle
-  have hev : ∀ w op, s₁.evalWireOp w op = s₂.evalWireOp w op := fun w op => by
-    cases op with
-    | input owner => simp [AuthGMWState.evalWireOp, hin]
-    | gate g => cases g <;> simp [AuthGMWState.evalWireOp, hw]
+  rcases s₁ with ⟨k₁, ws, iv, wc, ov, opd, ab⟩
+  rcases s₂ with ⟨k₂, ws', iv', wc', ov', opd', ab'⟩
+  dsimp only [AuthGMWCapRel] at hrel
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hop (op : AuthGMWWireOp n) (h : op.inBounds k₁ = true) : op.inBounds k₂ = true :=
+    (op.inBounds_iff_deps k₂).mpr fun u hu =>
+      Nat.lt_of_lt_of_le ((op.inBounds_iff_deps k₁).mp h u hu) hle
   cases q with
   | queryWire w op =>
-    obtain ⟨hw1, hop1⟩ := hq
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hw1 hle
-    have hop2 := hop op hop1
-    simp [AuthGMWState.onBackdoor, AuthGMWCapRel, hc1, hc2, hw1, hw2, hop1, hop2, hw, hin, hcmd,
-      hov, ho, hab]
+    simp [AuthGMWState.onBackdoor, AuthGMWCapRel, hq.1, Nat.lt_of_lt_of_le hq.1 hle, hq.2,
+      hop op hq.2]
   | queryOpen w r =>
     dsimp only [AuthGMWBackQ.wiresLt] at hq
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hq hle
-    simp [AuthGMWState.onBackdoor, AuthGMWCapRel, hc1, hc2, hq, hw2, hw, hin, hcmd, hov, ho, hab]
+    simp [AuthGMWState.onBackdoor, AuthGMWCapRel, hq, Nat.lt_of_lt_of_le hq hle]
   | deliverWire w op =>
-    obtain ⟨hw1, hop1⟩ := hq
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hw1 hle
-    have hop2 := hop op hop1
-    dsimp only [AuthGMWState.onBackdoor]
-    rw [hc1, hc2, hw, hcmd, hab]
-    simp only [hw1, hw2, hop1, hop2, true_and]
+    have hev : AuthGMWState.evalWireOp ⟨k₁, ws, iv, wc, ov, opd, ab⟩ w op =
+        AuthGMWState.evalWireOp ⟨k₂, ws, iv, wc, ov, opd, ab⟩ w op := by
+      rcases op with _ | (_ | _ | _ | _) <;> rfl
+    simp only [AuthGMWState.onBackdoor, hq.1, Nat.lt_of_lt_of_le hq.1 hle, hq.2, hop op hq.2,
+      true_and, hev]
     split_ifs
-    · rw [hev w op]
-      cases s₂.evalWireOp w op <;> simp [AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho, hab]
-    · simp [AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho, hab]
+    · cases AuthGMWState.evalWireOp ⟨k₂, ws, iv, wc, ov, opd, ab⟩ w op <;> simp [AuthGMWCapRel]
+    · simp [AuthGMWCapRel]
   | deliverOpen w r =>
     dsimp only [AuthGMWBackQ.wiresLt] at hq
-    have hw2 : w < c₂ := Nat.lt_of_lt_of_le hq hle
-    simp only [AuthGMWState.onBackdoor, hc1, hc2, hq, hw2, hw, hov, hab]
-    split_ifs <;> simp [AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho, hab]
-  | abort =>
-    simp [AuthGMWState.onBackdoor, AuthGMWCapRel, hc1, hc2, hw, hin, hcmd, hov, ho]
-
-private theorem corruptRouter_fAuthGMW_cap_intertwine {n : ℕ} {α β : Type}
-    (cap₁ cap₂ : ℕ → ℕ) (hle : ∀ κ, cap₁ κ ≤ cap₂ κ) (κ : ℕ) (C : Finset (Fin n))
-    (prog : ProbOracleComp
-      (protocolSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-        (RoutedNetR AuthGMWOutput (AuthGMWBackR n))) α)
-    (hprog : ProbOracleComp.QueriesSatisfy
-      (Sum.elim (fun p => p.2.wiresLt (cap₁ κ)) (AuthGMWNetWireBound (cap₁ κ))) prog)
-    (s₁ s₂ : AuthGMWState n) (hs : AuthGMWCapRel (cap₁ κ) (cap₂ κ) s₁ s₂)
-    (f g : α × AuthGMWState n → ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ a s₁' s₂', AuthGMWCapRel (cap₁ κ) (cap₂ κ) s₁' s₂' → f (a, s₁') = g (a, s₂')) :
-    ((corruptRouter C ((fAuthGMW n cap₁).toProtocol κ C)).runFrom prog s₁ >>= f) =
-      ((corruptRouter C ((fAuthGMW n cap₂).toProtocol κ C)).runFrom prog s₂ >>= g) := by
-  refine Machine.runFrom_intertwine
-    (corruptRouter C ((fAuthGMW n cap₁).toProtocol κ C))
-    (corruptRouter C ((fAuthGMW n cap₂).toProtocol κ C))
-    (Sum.elim (fun p => p.2.wiresLt (cap₁ κ)) (AuthGMWNetWireBound (cap₁ κ)))
-    (AuthGMWCapRel (cap₁ κ) (cap₂ κ)) prog hprog s₁ s₂ hs f g hfg
-    fun q sf₁ sf₂ k₁ k₂ hq hsf hk => ?_
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem _ _ hi, corruptRouter_handle_inl_of_mem _ _ hi]
-      uc_norm
-      exact hk none _ _ hsf
-    · rw [corruptRouter_handle_inl_of_notMem _ _ hi, corruptRouter_handle_inl_of_notMem _ _ hi]
-      uc_norm [IdealFunctionality.toProtocol, fAuthGMW, StateT.map, StateT.run, map_pure]
-      dsimp only [corruptRouter, IdealFunctionality.toProtocol, fAuthGMW] at sf₁ sf₂ k₁ k₂ hk
-      have hx := hsf.onInput (hle κ) i (by simpa using hq)
-      rw [← Prod.mk.eta (p := AuthGMWState.onInput i x sf₁),
-        ← Prod.mk.eta (p := AuthGMWState.onInput i x sf₂), hx.1]
-      exact hk _ _ _ hx.2
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem _ _ hi,
-        corruptRouter_handle_inr_inl_of_mem _ _ hi]
-      erw [StateT.run_map, StateT.run_map]
-      uc_norm [IdealFunctionality.toProtocol, fAuthGMW, StateT.run, map_pure]
-      dsimp only [corruptRouter, IdealFunctionality.toProtocol, fAuthGMW] at sf₁ sf₂ k₁ k₂ hk
-      have hx := hsf.onInput (hle κ) i (by simpa [AuthGMWNetWireBound] using hq)
-      rw [← Prod.mk.eta (p := AuthGMWState.onInput i x sf₁),
-        ← Prod.mk.eta (p := AuthGMWState.onInput i x sf₂), hx.1]
-      exact hk _ _ _ hx.2
-    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi,
-        corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-      uc_norm [IdealFunctionality.toProtocol, fAuthGMW, StateT.map, StateT.run, map_pure]
-      exact hk _ _ _ hsf
-  · rw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr]
-    erw [StateT.run_map, StateT.run_map]
-    uc_norm [IdealFunctionality.toProtocol, fAuthGMW, StateT.run, map_pure]
-    dsimp only [corruptRouter, IdealFunctionality.toProtocol, fAuthGMW] at sf₁ sf₂ k₁ k₂ hk
-    have hbq := hsf.onBackdoor (hle κ) (by simpa [AuthGMWNetWireBound] using hq)
-    rw [← Prod.mk.eta (p := AuthGMWState.onBackdoor bq sf₁),
-      ← Prod.mk.eta (p := AuthGMWState.onBackdoor bq sf₂), hbq.1]
-    exact hk _ _ _ hbq.2
+    simp only [AuthGMWState.onBackdoor, hq, Nat.lt_of_lt_of_le hq hle, true_and]
+    split_ifs <;> simp [AuthGMWCapRel]
+  | abort => simp [AuthGMWState.onBackdoor, AuthGMWCapRel]
 
 /-- **Capacity monotonicity of `fAuthGMW`:** whenever `cap₁ κ ≤ cap₂ κ`, any adversary/environment
 pair whose syntactic queries reference only wires below `cap₁ κ` induces identical execution
@@ -848,58 +707,23 @@ theorem exec_fAuthGMW_eq_of_cap_le {n : ℕ} {AdvQ AdvR : Type} (cap₁ cap₂ :
     (κ : ℕ) (z : List Bool) :
     exec (fAuthGMW n cap₁).toProtocol A C Z κ z =
       exec (fAuthGMW n cap₂).toProtocol A C Z κ z := by
-  let M₁ := execMachine (fAuthGMW n cap₁).toProtocol A κ C
-  let M₂ := execMachine (fAuthGMW n cap₂).toProtocol A κ C
-  have hinit1 : (execMachine (fAuthGMW n cap₁).toProtocol A κ C).init =
-      (fun sA => (sA, ({ cap := cap₁ κ } : AuthGMWState n))) <$> (A κ C).init := by
-    uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fAuthGMW, bind_pure_comp]
-  have hinit2 : (execMachine (fAuthGMW n cap₂).toProtocol A κ C).init =
-      (fun sA => (sA, ({ cap := cap₂ κ } : AuthGMWState n))) <$> (A κ C).init := by
-    uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fAuthGMW, bind_pure_comp]
-  uc_norm [exec, Machine.run, Machine.link, hinit1, hinit2]
-  refine bind_congr fun (sA : (A κ C).State) => ?_
-  rw [← Machine.closeProgram_map, ← Machine.closeProgram_map]
-  refine congrArg Machine.closeProgram ?_
-  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
-  refine Machine.runFrom_intertwine M₁ M₂
-    (Sum.elim (fun p => p.2.wiresLt (cap₁ κ)) (fun _ => True))
-    (fun st₁ st₂ => st₁.1 = st₂.1 ∧ AuthGMWCapRel (cap₁ κ) (cap₂ κ) st₁.2 st₂.2)
-    (Z κ z) (hZ κ z) (sA, ({ cap := cap₁ κ } : AuthGMWState n))
-    (sA, ({ cap := cap₂ κ } : AuthGMWState n)) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
-    fun q st₁ st₂ k₁ k₂ hq ⟨hAeq, hrel⟩ hk => ?_
-  rcases q with ⟨i, x⟩ | a
-  · by_cases hi : i ∈ C
-    · rw [execMachine_handle_inl_of_mem _ A κ C hi, execMachine_handle_inl_of_mem _ A κ C hi]
-      uc_norm
-      exact hk none _ _ ⟨hAeq, hrel⟩
-    · rw [execMachine_handle_inl_of_notMem _ A κ C hi,
-        execMachine_handle_inl_of_notMem _ A κ C hi]
-      dsimp only [M₁, M₂, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
-        corruptRouter, IdealFunctionality.toProtocol, fAuthGMW] at st₁ st₂ k₁ k₂ hk
-      uc_norm [IdealFunctionality.toProtocol, fAuthGMW, StateT.run, StateT.map, map_pure, pure_bind]
-      have hx := hrel.onInput (hle κ) i (by simpa using hq)
-      rw [hx.1]
-      exact hk _ _ _ ⟨hAeq, hx.2⟩
-  · rw [execMachine_handle_inr, execMachine_handle_inr]
-    dsimp only [M₁, M₂, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fAuthGMW] at st₁ st₂ k₁ k₂ hk
-    uc_norm [hAeq, map_eq_pure_bind]
-    refine corruptRouter_fAuthGMW_cap_intertwine cap₁ cap₂ hle κ C
-      (liftNet (((A κ C).handle a).run st₂.1))
-      (by
-        have hp := hA κ C a st₂.1
-        dsimp only [liftNet, Machine.liftRightProgram]
-        refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
-        rcases q with k | q
-        · dsimp only [OracleComp.sumHandler]
-          refine (OracleComp.IsCostBounded.query (Sum.inl k)).mono (by simp)
-        · dsimp only [OracleComp.sumHandler, ProbOracleComp.query]
-          by_cases hq' : AuthGMWNetWireBound (cap₁ κ) q <;>
-            refine (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr q))).mono (by simp [hq']))
-      st₁.2 st₂.2 hrel _ _ fun ⟨r, sA'⟩ s₁' s₂' hr => hk r (sA', s₁') (sA', s₂') ⟨rfl, hr⟩
+  have h := exec_fAuthGMW_intertwine cap₁ cap₂ _root_.id (fun p => p.2.wiresLt (cap₁ κ))
+    (AuthGMWNetWireBound (cap₁ κ)) (AuthGMWCapRel (cap₁ κ) (cap₂ κ)) A C Z κ z
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (fun i _ _ _ _ hx hr => hr.onInput (hle κ) i hx)
+    (fun i _ _ _ _ hx hr => hr.onInput (hle κ) i hx)
+    (fun _ _ _ hq hr => hr.onBackdoor (hle κ) hq) (hA κ C) (hZ κ z)
+  have hid : (OracleComp.sumHandler
+      (fun k => OracleComp.query
+        (spec := probOracleSpec (execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR)) (.inl k))
+      (fun
+        | .inl (i, x) => ProbOracleComp.query
+            (spec := execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR) (.inl (i, _root_.id x))
+        | .inr a => ProbOracleComp.query
+            (spec := execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR) (.inr a))) =
+      OracleComp.query :=
+    funext fun q => by rcases q with _ | (⟨_, _⟩ | _) <;> rfl
+  simpa only [hid, OracleComp.interpret_query_eq_self] using h
 
 /-- **Dummy-adversary capacity monotonicity of `fAuthGMW`:** whenever `cap₁ κ ≤ cap₂ κ`, any
 environment whose queries stay strictly below `cap₁ κ` induces identical distributions under
@@ -920,10 +744,13 @@ theorem exec_fAuthGMW_dummy_eq_of_cap_le {n : ℕ} (cap₁ cap₂ : ℕ → ℕ)
   rw [← Machine.closeProgram_map, ← Machine.closeProgram_map]
   refine congrArg Machine.closeProgram ?_
   rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
-  exact corruptRouter_fAuthGMW_cap_intertwine cap₁ cap₂ hle κ C (Z κ z) hZ
-    ({ cap := cap₁ κ } : AuthGMWState n) ({ cap := cap₂ κ } : AuthGMWState n)
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (fun p => pure p.1) (fun p => pure p.1)
-    fun _ _ _ _ => rfl
+  exact corruptRouter_fAuthGMW_intertwine cap₁ cap₂ κ C (fun p => p.2.wiresLt (cap₁ κ))
+    (AuthGMWNetWireBound (cap₁ κ)) (AuthGMWCapRel (cap₁ κ) (cap₂ κ))
+    (fun i _ _ _ _ hx hr => hr.onInput (hle κ) i hx)
+    (fun i _ _ _ _ hx hr => hr.onInput (hle κ) i hx)
+    (fun _ _ _ hq hr => hr.onBackdoor (hle κ) hq)
+    (Z κ z) hZ { cap := cap₁ κ } { cap := cap₂ κ } ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (fun p => pure p.1) (fun p => pure p.1) fun _ _ _ _ => rfl
 
 /-- **Concrete `0`-error capacity monotonicity (`Game.IndistinguishableWithin`, dummy adversary):**
 when `∀ κ, cap₁ κ ≤ cap₂ κ`, every test admitted by `AuthGMWWithinCap (cap₁ κ)` induces
@@ -969,7 +796,7 @@ theorem fAuthGMW_cap_runtime_concreteWitness (n : ℕ) [NeZero n] (cap₁ cap₂
 
 end Monotonicity
 
-/-! ### 4. Reachable-state invariants, consensus soundness, and pre-opening privacy -/
+/-! ### 3. Reachable-state invariants, consensus soundness, and pre-opening privacy -/
 
 section Security
 
@@ -990,77 +817,48 @@ structure AuthGMWExecInv (n : ℕ) (capVal : ℕ) (s : AuthGMWState n) : Prop wh
 private theorem evalWireOp_mono {n : ℕ} {s s' : AuthGMWState n} (hle : s.Le s')
     {w : ℕ} {op : AuthGMWWireOp n} {b : Bool} (hev : s.evalWireOp w op = some b) :
     s'.evalWireOp w op = some b := by
-  cases op with
-  | input owner => exact hle.inputVal_mono w owner b hev
-  | gate g =>
-    cases g with
-    | const _ => exact hev
-    | not w₁ =>
-      cases h₁ : s.wires w₁ with
-      | none => simp [AuthGMWState.evalWireOp, h₁] at hev
-      | some a =>
-        simp only [AuthGMWState.evalWireOp, h₁, Option.map_some, Option.some.injEq] at hev
-        simp [AuthGMWState.evalWireOp, hle.wires_mono w₁ a h₁, hev]
-    | xor w₁ w₂ =>
-      cases h₁ : s.wires w₁ <;> cases h₂ : s.wires w₂ <;>
-        simp only [AuthGMWState.evalWireOp, h₁, h₂] at hev
-      · cases hev
-      · cases hev
-      · cases hev
-      · simp only [Option.some.injEq] at hev
-        subst hev
-        simp [AuthGMWState.evalWireOp, hle.wires_mono _ _ h₁, hle.wires_mono _ _ h₂]
-    | and w₁ w₂ =>
-      cases h₁ : s.wires w₁ <;> cases h₂ : s.wires w₂ <;>
-        simp only [AuthGMWState.evalWireOp, h₁, h₂] at hev
-      · cases hev
-      · cases hev
-      · cases hev
-      · simp only [Option.some.injEq] at hev
-        subst hev
-        simp [AuthGMWState.evalWireOp, hle.wires_mono _ _ h₁, hle.wires_mono _ _ h₂]
+  rcases op with owner | (_ | w₁ | ⟨w₁, w₂⟩ | ⟨w₁, w₂⟩)
+  · exact hle.inputVal_mono w owner b hev
+  · exact hev
+  · cases h₁ : s.wires w₁ <;> simp only [AuthGMWState.evalWireOp, h₁] at hev
+    · cases hev
+    · simpa [AuthGMWState.evalWireOp, hle.wires_mono _ _ h₁] using hev
+  · cases h₁ : s.wires w₁ <;> cases h₂ : s.wires w₂ <;>
+      simp only [AuthGMWState.evalWireOp, h₁, h₂, reduceCtorEq] at hev
+    simpa [AuthGMWState.evalWireOp, hle.wires_mono _ _ h₁, hle.wires_mono _ _ h₂] using hev
+  · cases h₁ : s.wires w₁ <;> cases h₂ : s.wires w₂ <;>
+      simp only [AuthGMWState.evalWireOp, h₁, h₂, reduceCtorEq] at hev
+    simpa [AuthGMWState.evalWireOp, hle.wires_mono _ _ h₁, hle.wires_mono _ _ h₂] using hev
 
 private theorem AuthGMWExecInv.onInput {n capVal : ℕ} (i : Fin n) (x : AuthGMWInput n)
     {s : AuthGMWState n} (hinv : AuthGMWExecInv n capVal s) :
     AuthGMWExecInv n capVal (s.onInput i x).2 := by
   have hle := AuthGMWState.le_onInput i x hinv.cmd_none_input
   obtain ⟨hc, hw, ho, _, _, _, _, hin, _⟩ := AuthGMWState.onInput_frame i x s
-  have hcm := (hin hinv.cmd_none_input).2
-  have hcap : (s.onInput i x).2.cap = capVal := hc.trans hinv.cap_eq
-  refine ⟨hcap, hcm, fun w j op hop => ?_, fun w b hwb => ?_, fun w r hor => ?_⟩
+  refine ⟨hc.trans hinv.cap_eq, (hin hinv.cmd_none_input).2, fun w j op hop => ?_,
+    fun w b hwb => ?_, fun w r hor => ?_⟩
   · cases x with
-    | commitInput w' owner b =>
+    | commitInput w' owner _ =>
       dsimp only [AuthGMWState.onInput] at hop
       by_cases hcond : w' < s.cap ∧ (s.wireCmd w' i).isNone = true
-      · rw [ite_eq_left hcond] at hop
-        dsimp only at hop
-        by_cases hww : w = w' ∧ j = i
-        · obtain ⟨rfl, rfl⟩ := hww
-          simp only [true_and, ↓reduceIte, Option.some.injEq] at hop
-          subst hop
-          exact ⟨hinv.cap_eq ▸ hcond.1, rfl⟩
-        · simp only [hww, ↓reduceIte] at hop
-          exact hinv.cmd_inBounds w j op hop
+      · simp only [hcond, and_self, ↓reduceIte] at hop
+        split_ifs at hop with hwi
+        · cases hop
+          exact ⟨hinv.cap_eq ▸ (hwi.1 ▸ hcond.1), rfl⟩
+        · exact hinv.cmd_inBounds w j op hop
       · rw [ite_eq_right hcond] at hop
         exact hinv.cmd_inBounds w j op hop
     | gate w' op' =>
       dsimp only [AuthGMWState.onInput] at hop
       by_cases hcond : w' < s.cap ∧ op'.inBounds s.cap = true ∧ (s.wireCmd w' i).isNone = true
-      · rw [ite_eq_left hcond] at hop
-        dsimp only at hop
-        by_cases hww : w = w' ∧ j = i
-        · obtain ⟨rfl, rfl⟩ := hww
-          simp only [true_and, ↓reduceIte, Option.some.injEq] at hop
-          subst hop
-          exact ⟨hinv.cap_eq ▸ hcond.1, hinv.cap_eq ▸ hcond.2.1⟩
-        · simp only [hww, ↓reduceIte] at hop
-          exact hinv.cmd_inBounds w j op hop
+      · simp only [hcond, and_self, ↓reduceIte] at hop
+        split_ifs at hop with hwi
+        · cases hop
+          exact ⟨hinv.cap_eq ▸ (hwi.1 ▸ hcond.1), hinv.cap_eq ▸ hcond.2.1⟩
+        · exact hinv.cmd_inBounds w j op hop
       · rw [ite_eq_right hcond] at hop
         exact hinv.cmd_inBounds w j op hop
-    | openTo _ _ =>
-      dsimp only [AuthGMWState.onInput] at hop
-      split_ifs at hop <;> exact hinv.cmd_inBounds w j op hop
-    | queryWire _ | queryOpen _ =>
+    | openTo _ _ | queryWire _ | queryOpen _ =>
       dsimp only [AuthGMWState.onInput] at hop
       split_ifs at hop <;> exact hinv.cmd_inBounds w j op hop
   · obtain ⟨hwc, op, hopb, hall, hev⟩ := hinv.wires_spec w b (hw ▸ hwb)
@@ -1068,86 +866,49 @@ private theorem AuthGMWExecInv.onInput {n capVal : ℕ} (i : Fin n) (x : AuthGMW
   · obtain ⟨hwc, hws, hov⟩ := hinv.opened_spec w r (ho ▸ hor)
     exact ⟨hwc, hw ▸ hws, fun j => hle.openVote_mono w r j (hov j)⟩
 
-private theorem AuthGMWExecInv.onBackdoor_wires {n capVal : ℕ} (q : AuthGMWBackQ n)
-    {s : AuthGMWState n} (hinv : AuthGMWExecInv n capVal s)
-    (hle : s.Le (s.onBackdoor q).2) (w : ℕ) (b : Bool) (hwb : (s.onBackdoor q).2.wires w = some b) :
-    w < capVal ∧ ∃ op : AuthGMWWireOp n, op.inBounds capVal = true ∧
-      (∀ j : Fin n, (s.onBackdoor q).2.wireCmd w j = some op) ∧
-      (s.onBackdoor q).2.evalWireOp w op = some b := by
-  have hkeep : s.wires w = some b →
-      w < capVal ∧ ∃ op : AuthGMWWireOp n, op.inBounds capVal = true ∧
-        (∀ j : Fin n, (s.onBackdoor q).2.wireCmd w j = some op) ∧
-        (s.onBackdoor q).2.evalWireOp w op = some b := fun hw =>
-    let ⟨hwc, op, hopb, hall, hev'⟩ := hinv.wires_spec w b hw
-    ⟨hwc, op, hopb, fun j => hle.wireCmd_mono w j op (hall j), evalWireOp_mono hle hev'⟩
-  cases q with
-  | deliverWire w' op' =>
-    dsimp only [AuthGMWState.onBackdoor] at hwb
-    split_ifs at hwb with hcond
-    · cases hev : s.evalWireOp w' op' with
-      | none =>
-        rw [hev] at hwb
-        exact hkeep hwb
-      | some v =>
-        rw [hev] at hwb
-        by_cases hww : w = w'
-        · subst hww
-          simp only [↓reduceIte, Option.some.injEq] at hwb
-          subst hwb
-          exact ⟨hinv.cap_eq ▸ hcond.1, op', hinv.cap_eq ▸ hcond.2.1,
-            fun j => hle.wireCmd_mono w j op' (hcond.2.2.2.2 j), evalWireOp_mono hle hev⟩
-        · exact hkeep (by simpa [hww] using hwb)
-    · exact hkeep hwb
-  | queryWire _ _ | queryOpen _ _ | deliverOpen _ _ =>
-    dsimp only [AuthGMWState.onBackdoor] at hwb
-    split_ifs at hwb <;> exact hkeep hwb
-  | abort => exact hkeep hwb
-
-private theorem AuthGMWExecInv.onBackdoor_opened {n capVal : ℕ} (q : AuthGMWBackQ n)
-    {s : AuthGMWState n} (hinv : AuthGMWExecInv n capVal s)
-    (hle : s.Le (s.onBackdoor q).2) (w : ℕ) (r : Fin n)
-    (hor : (s.onBackdoor q).2.opened w r = true) :
-    w < capVal ∧ ((s.onBackdoor q).2.wires w).isSome = true ∧
-      ∀ j : Fin n, (s.onBackdoor q).2.openVote w r j = true := by
-  have hkeep : s.opened w r = true →
-      w < capVal ∧ ((s.onBackdoor q).2.wires w).isSome = true ∧
-        ∀ j : Fin n, (s.onBackdoor q).2.openVote w r j = true := fun ho =>
-    let ⟨hwc, hws, hov'⟩ := hinv.opened_spec w r ho
-    let ⟨b, hb⟩ := Option.isSome_iff_exists.mp hws
-    ⟨hwc, Option.isSome_iff_exists.mpr ⟨b, hle.wires_mono w b hb⟩,
-      fun j => hle.openVote_mono w r j (hov' j)⟩
-  cases q with
-  | deliverOpen w' r' =>
-    have hw_eq : (s.onBackdoor (.deliverOpen w' r')).2.wires = s.wires := by
-      dsimp only [AuthGMWState.onBackdoor]
-      split_ifs <;> rfl
-    dsimp only [AuthGMWState.onBackdoor] at hor
-    split_ifs at hor with hcond
-    · by_cases hwr : w = w' ∧ r = r'
-      · obtain ⟨rfl, rfl⟩ := hwr
-        exact ⟨hinv.cap_eq ▸ hcond.1, hw_eq ▸ hcond.2.2.1,
-          fun j => hle.openVote_mono w r j (hcond.2.2.2 j)⟩
-      · exact hkeep (by simpa [hwr] using hor)
-    · exact hkeep hor
-  | queryWire _ _ | queryOpen _ _ =>
-    dsimp only [AuthGMWState.onBackdoor] at hor
-    split_ifs at hor <;> exact hkeep hor
-  | deliverWire w' op' =>
-    dsimp only [AuthGMWState.onBackdoor] at hor
-    split_ifs at hor
-    · cases hev : s.evalWireOp w' op' <;> rw [hev] at hor <;> exact hkeep hor
-    · exact hkeep hor
-  | abort => exact hkeep hor
-
 private theorem AuthGMWExecInv.onBackdoor {n capVal : ℕ} (q : AuthGMWBackQ n)
     {s : AuthGMWState n} (hinv : AuthGMWExecInv n capVal s) :
     AuthGMWExecInv n capVal (s.onBackdoor q).2 := by
   have hle := AuthGMWState.le_onBackdoor q s
-  obtain ⟨hc, hcmd, hin, _⟩ := AuthGMWState.onBackdoor_fields q s
-  have hcap : (s.onBackdoor q).2.cap = capVal := hc.trans hinv.cap_eq
-  exact ⟨hcap, fun w j hj => hinv.cmd_none_input w j (hcmd ▸ hj) ▸ (congrFun (congrFun hin w) j),
-    fun w j op hop => hinv.cmd_inBounds w j op (hcmd ▸ hop),
-    hinv.onBackdoor_wires q hle, hinv.onBackdoor_opened q hle⟩
+  cases q with
+  | queryWire _ _ | queryOpen _ _ =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs <;> exact hinv
+  | abort =>
+    exact ⟨hinv.cap_eq, hinv.cmd_none_input, hinv.cmd_inBounds, hinv.wires_spec, hinv.opened_spec⟩
+  | deliverWire w' op' =>
+    dsimp only [AuthGMWState.onBackdoor] at hle ⊢
+    split_ifs at hle ⊢ with hcond
+    · cases hev : s.evalWireOp w' op' with
+      | none => exact hinv
+      | some v =>
+        rw [hev] at hle
+        obtain ⟨hwlt, hopb, _, _, hall⟩ := hcond
+        refine ⟨hinv.cap_eq, hinv.cmd_none_input, hinv.cmd_inBounds, fun w b hwb => ?_,
+          fun w r hor => ?_⟩
+        · dsimp only at hwb
+          split_ifs at hwb with hww
+          · subst hww
+            cases hwb
+            exact ⟨hinv.cap_eq ▸ hwlt, op', hinv.cap_eq ▸ hopb, hall, evalWireOp_mono hle hev⟩
+          · obtain ⟨hwc, op, hb, ha, he⟩ := hinv.wires_spec w b hwb
+            exact ⟨hwc, op, hb, ha, evalWireOp_mono hle he⟩
+        · obtain ⟨hwc, hws, hov⟩ := hinv.opened_spec w r hor
+          obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hws
+          exact ⟨hwc, Option.isSome_iff_exists.mpr ⟨b, hle.wires_mono w b hb⟩, hov⟩
+    · exact hinv
+  | deliverOpen w' r' =>
+    dsimp only [AuthGMWState.onBackdoor]
+    split_ifs with hcond
+    · obtain ⟨hwlt, _, hws, hall⟩ := hcond
+      refine ⟨hinv.cap_eq, hinv.cmd_none_input, hinv.cmd_inBounds, hinv.wires_spec,
+        fun w r hor => ?_⟩
+      dsimp only at hor
+      split_ifs at hor with hwr
+      · obtain ⟨rfl, rfl⟩ := hwr
+        exact ⟨hinv.cap_eq ▸ hwlt, hws, hall⟩
+      · exact hinv.opened_spec w r hor
+    · exact hinv
 
 /-- **Execution state invariant of `fAuthGMW`:** every state reachable along any execution preserves
 `AuthGMWExecInv n (cap κ)`. -/
@@ -1176,39 +937,6 @@ theorem execMachine_fAuthGMW_inv {n : ℕ} {AdvQ AdvR α : Type} (cap : ℕ → 
     exact hs.onInput i x
   · rw [Machine.mem_support_closeEval_pure.mp hr₀]
     exact hs.onBackdoor q₀
-
-/-- **Execution monotonicity of `fAuthGMW`:** starting from any reachable state `st₀` (at
-`(execMachine (fAuthGMW n cap).toProtocol A κ C).init.eval.support`), every step advances
-`AuthGMWState` monotonically (`st₀.2.Le st₁.2`). -/
-theorem execMachine_fAuthGMW_monotone {n : ℕ} {AdvQ AdvR α : Type} (cap : ℕ → ℕ)
-    (A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n)
-      AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n))
-    (prog : ProbOracleComp (execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR) α)
-    {st₀ : (execMachine (fAuthGMW n cap).toProtocol A κ C).State}
-    (hst₀ : st₀ ∈ (execMachine (fAuthGMW n cap).toProtocol A κ C).init.eval.support)
-    {a : α} {st₁ : (execMachine (fAuthGMW n cap).toProtocol A κ C).State}
-    (hx : (a, st₁) ∈ (Machine.closeEval
-      ((execMachine (fAuthGMW n cap).toProtocol A κ C).runFrom prog st₀)).support) :
-    st₀.2.Le st₁.2 := by
-  have hinit : AuthGMWExecInv n (cap κ) st₀.2 :=
-    execMachine_fAuthGMW_inv cap A κ C (pure () : ProbOracleComp _ Unit) hst₀ (a := ())
-      (by simp [Machine.runFrom_pure, Machine.closeEval_pure])
-  have hpair := execMachine_invariant_of_mem_support_runFrom (fAuthGMW n cap).toProtocol A κ C
-    (fun s s' => AuthGMWExecInv n (cap κ) s → AuthGMWExecInv n (cap κ) s' ∧ s.Le s')
-    (fun _ h => ⟨h, .refl _⟩)
-    (fun h₁₂ h₂₃ h =>
-      let ⟨h₂, l₁₂⟩ := h₁₂ h
-      let ⟨h₃, l₂₃⟩ := h₂₃ h₂
-      ⟨h₃, l₁₂.trans l₂₃⟩)
-    (fun q₀ s₀ r₀ hr₀ hs => by
-      rcases q₀ with ⟨i, x⟩ | q₀
-      · rw [Machine.mem_support_closeEval_pure.mp hr₀]
-        exact ⟨hs.onInput i x, AuthGMWState.le_onInput i x hs.cmd_none_input⟩
-      · rw [Machine.mem_support_closeEval_pure.mp hr₀]
-        exact ⟨hs.onBackdoor q₀, AuthGMWState.le_onBackdoor q₀ s₀⟩)
-    prog st₀ hx hinit
-  exact hpair.2
 
 /-- Passive consensus/integrity monitor state for `fAuthGMW`: forwards every `AuthGMWState` step
 verbatim while recording if any `queryOpen w` output contradicts unanimous agreement or if any
@@ -1259,8 +987,8 @@ structure AuthGMWMonitorState (n : ℕ) : Type where
   onInput i x s := pure (AuthGMWMonitorState.input i x s)
   onBackdoor q s := pure (AuthGMWMonitorState.backdoor q s)
 
-/-- `fAuthGMWMonitor n cap` induces the exact same `exec` distribution as `fAuthGMW n cap` for
-every adversary `A`, corruption set `C`, environment `Z`, security parameter `κ`, and `z`. -/
+/-- `fAuthGMWMonitor n cap` induces the exact same `exec` program as `fAuthGMW n cap` for every
+adversary `A`, corruption set `C`, environment `Z`, security parameter `κ`, and `z`. -/
 theorem exec_fAuthGMWMonitor_eq {n : ℕ} {AdvQ AdvR : Type} (cap : ℕ → ℕ)
     (A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n)
       AdvQ AdvR)
@@ -1268,32 +996,11 @@ theorem exec_fAuthGMWMonitor_eq {n : ℕ} {AdvQ AdvR : Type} (cap : ℕ → ℕ)
     (κ : ℕ) (z : List Bool) :
     exec (fAuthGMWMonitor n cap).toProtocol A C Z κ z =
       exec (fAuthGMW n cap).toProtocol A C Z κ z := by
-  let P := (fAuthGMW n cap).toProtocol κ C
-  let PM := (fAuthGMWMonitor n cap).toProtocol κ C
-  let s₀ : AuthGMWMonitorState n := { gmw := { cap := cap κ } }
-  let s₁ : AuthGMWState n := s₀.gmw
-  rw [exec_eq_exec_dummy (fAuthGMWMonitor n cap).toProtocol,
-    exec_eq_exec_dummy (fAuthGMW n cap).toProtocol, exec_dummyAdversary, exec_dummyAdversary]
-  simp only [Machine.run, Machine.link]
-  rw [show (corruptRouter C ((fAuthGMWMonitor n cap).toProtocol κ C)).init = pure s₀ from rfl,
-    show (corruptRouter C ((fAuthGMW n cap).toProtocol κ C)).init = pure s₁ from rfl]
-  erw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
-  refine congrArg Machine.closeProgram ?_
-  have hStep : ∀ q (s : AuthGMWMonitorState n),
-      (P.handle q).run s.gmw =
-        Prod.map _root_.id AuthGMWMonitorState.gmw <$> (PM.handle q).run s := by
-    rintro (⟨i, x⟩ | bq) s <;>
-    · change ProbOracleComp.sample (pure _) =
-        Prod.map _root_.id AuthGMWMonitorState.gmw <$> ProbOracleComp.sample (pure _)
-      rw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure]
-      rfl
-  have hrun := Machine.runFrom_map_state (corruptRouter C P) (corruptRouter C PM)
-    AuthGMWMonitorState.gmw (handle_corruptRouter_map_state C P PM AuthGMWMonitorState.gmw hStep)
-    (absorbAdversary C A Z κ z) s₀
-  change Prod.fst <$> (corruptRouter C PM).runFrom (absorbAdversary C A Z κ z) s₀ =
-    Prod.fst <$> (corruptRouter C P).runFrom (absorbAdversary C A Z κ z) s₁
-  rw [hrun, Functor.map_map]
-  rfl
+  refine exec_eq_of_protocol_map_state _ _ A C Z κ z AuthGMWMonitorState.gmw
+    (by simp [IdealFunctionality.toProtocol, fAuthGMW, fAuthGMWMonitor]) fun q s => ?_
+  rcases q with ⟨i, x⟩ | bq <;>
+    simp [IdealFunctionality.toProtocol, fAuthGMW, fAuthGMWMonitor, StateT.run,
+      AuthGMWMonitorState.input, AuthGMWMonitorState.backdoor]
 
 /-- Concrete UC consensus soundness game for `AuthGMWMonitor`-typed ideal functionalities. -/
 @[expose] noncomputable def authGMWConsensusGame {n : ℕ} {AdvQ AdvR : Type}
@@ -1307,56 +1014,6 @@ theorem exec_fAuthGMWMonitor_eq {n : ℕ} {AdvQ AdvR : Type} (cap : ℕ → ℕ)
     (Machine.closeEval ((execMachine F.toProtocol A κ C).runFrom (Z κ z) st₀)).map
       fun (_, (_, s)) => extractBroken s)
 
-private theorem authGMWMonitorInv_step_in {n : ℕ} (capVal : ℕ) (i : Fin n)
-    (x : AuthGMWInput n) {s : AuthGMWMonitorState n} (hinv : AuthGMWExecInv n capVal s.gmw)
-    (hbr : s.consensusBroken = false) :
-    AuthGMWExecInv n capVal (AuthGMWMonitorState.input i x s).2.gmw ∧
-      (AuthGMWMonitorState.input i x s).2.consensusBroken = false := by
-  have hinv' := hinv.onInput i x
-  refine ⟨hinv', ?_⟩
-  dsimp only [AuthGMWMonitorState.input]
-  rw [hbr, Bool.false_or]
-  cases x with
-  | queryOpen w =>
-    by_cases hcond : w < s.gmw.cap ∧ s.gmw.opened w i = true
-    · have hstep : s.gmw.onInput i (.queryOpen w) = ((s.gmw.wires w).map .opened, s.gmw) := by
-        simp [AuthGMWState.onInput, hcond]
-      rw [hstep]
-      cases hw : s.gmw.wires w with
-      | none => simp
-      | some b =>
-        obtain ⟨_, op, hopb, hall, hev⟩ := hinv.wires_spec w b hw
-        obtain ⟨_, _, hov⟩ := hinv.opened_spec w i hcond.2
-        simp only [Option.map_some, Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]
-        exact ⟨⟨hcond.1, hw, hov⟩, ⟨hcond.1, op, hinv.cap_eq ▸ hopb, hall, hev⟩⟩
-    · by_cases hab : s.gmw.aborted = true
-      · have hstep : s.gmw.onInput i (.queryOpen w) = (some .aborted, s.gmw) := by
-          simp [AuthGMWState.onInput, hcond, hab]
-        simp [hstep]
-      · have hstep : s.gmw.onInput i (.queryOpen w) = (none, s.gmw) := by
-          simp [AuthGMWState.onInput, hcond, hab]
-        simp [hstep]
-  | commitInput _ _ _ | gate _ _ | openTo _ _ | queryWire _ => rfl
-
-private theorem authGMWMonitorInv_step_back {n : ℕ} (capVal : ℕ) (q : AuthGMWBackQ n)
-    {s : AuthGMWMonitorState n} (hinv : AuthGMWExecInv n capVal s.gmw)
-    (hbr : s.consensusBroken = false) :
-    AuthGMWExecInv n capVal (AuthGMWMonitorState.backdoor q s).2.gmw ∧
-      (AuthGMWMonitorState.backdoor q s).2.consensusBroken = false := by
-  have hinv' := hinv.onBackdoor q
-  refine ⟨hinv', ?_⟩
-  dsimp only [AuthGMWMonitorState.backdoor]
-  rw [hbr, Bool.false_or]
-  cases q with
-  | deliverWire w op =>
-    cases hw : (s.gmw.onBackdoor (.deliverWire w op)).2.wires w with
-    | none => simp [hw]
-    | some b =>
-      simp only [hw, Bool.not_eq_false', decide_eq_true_eq]
-      obtain ⟨hwc, op', hopb, hall, hev⟩ := hinv'.wires_spec w b hw
-      exact ⟨hinv'.cap_eq ▸ hwc, op', hinv'.cap_eq ▸ hopb, hall, hev⟩
-  | queryWire _ _ | queryOpen _ _ | deliverOpen _ _ | abort => rfl
-
 /-- `authGMWConsensusGame` against `fAuthGMWMonitor n cap` outputs `false` almost surely for
 every adversary `A`, corruption set `C`, `z`, `Z`, and `κ`. -/
 theorem authGMWConsensusGame_eq_pure_false {n : ℕ} {AdvQ AdvR : Type} (cap : ℕ → ℕ)
@@ -1367,8 +1024,7 @@ theorem authGMWConsensusGame_eq_pure_false {n : ℕ} {AdvQ AdvR : Type} (cap : �
     authGMWConsensusGame (fAuthGMWMonitor n cap) AuthGMWMonitorState.consensusBroken A C z Z κ =
       PMF.pure false := by
   refine PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ =>
-    PMF.map_eq_pure_iff.mpr fun ⟨out, ⟨stA₁, s₁⟩⟩ hrun => ?_
-  dsimp only
+    PMF.map_eq_pure_iff.mpr fun ⟨_, ⟨_, s₁⟩⟩ hrun => ?_
   have hP₀ : st₀.2 = { gmw := { cap := cap κ } } := by
     have hmem := (mem_support_execMachine_init hst₀).2
     simp only [corruptRouter, IdealFunctionality.toProtocol, fAuthGMWMonitor,
@@ -1377,28 +1033,45 @@ theorem authGMWConsensusGame_eq_pure_false {n : ℕ} {AdvQ AdvR : Type} (cap : �
   have hInit : AuthGMWExecInv n (cap κ) st₀.2.gmw ∧ st₀.2.consensusBroken = false :=
     hP₀ ▸ ⟨⟨rfl, fun _ _ _ => rfl, fun _ _ _ h => (by cases h), fun _ _ h => (by cases h),
       fun _ _ h => (by cases h)⟩, rfl⟩
-  have hFin := execMachine_invariant_of_mem_support_runFrom (fAuthGMWMonitor n cap).toProtocol A κ C
+  refine (execMachine_invariant_of_mem_support_runFrom (fAuthGMWMonitor n cap).toProtocol A κ C
     (fun a b => (AuthGMWExecInv n (cap κ) a.gmw ∧ a.consensusBroken = false) →
       AuthGMWExecInv n (cap κ) b.gmw ∧ b.consensusBroken = false)
-    (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
-    (fun q₀ s₀ r₀ hr₀ ⟨hi, hb⟩ => by
-      rcases q₀ with ⟨i, x⟩ | q₀
-      · have heq : r₀.2 = (AuthGMWMonitorState.input i x s₀).2 := by
-          dsimp only [IdealFunctionality.toProtocol, fAuthGMWMonitor, StateT.run] at hr₀
-          rw [Machine.closeEval_sample, ProbComp.eval_pure] at hr₀
-          erw [PMF.mem_support_pure_iff] at hr₀
-          exact congrArg Prod.snd hr₀
-        rw [heq]
-        exact authGMWMonitorInv_step_in (cap κ) i x hi hb
-      · have heq : r₀.2 = (AuthGMWMonitorState.backdoor q₀ s₀).2 := by
-          dsimp only [IdealFunctionality.toProtocol, fAuthGMWMonitor, StateT.run] at hr₀
-          rw [Machine.closeEval_sample, ProbComp.eval_pure] at hr₀
-          erw [PMF.mem_support_pure_iff] at hr₀
-          exact congrArg Prod.snd hr₀
-        rw [heq]
-        exact authGMWMonitorInv_step_back (cap κ) q₀ hi hb)
-    (Z κ z) st₀ hrun hInit
-  exact hFin.2
+    (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (fun q₀ s₀ r₀ hr₀ ⟨hi, hb⟩ => ?_)
+    (Z κ z) st₀ hrun hInit).2
+  rcases q₀ with ⟨i, x⟩ | q₀
+  · rw [Machine.mem_support_closeEval_pure.mp hr₀]
+    refine ⟨hi.onInput i x, ?_⟩
+    dsimp only [AuthGMWMonitorState.input]
+    rw [hb, Bool.false_or]
+    cases x with
+    | queryOpen w =>
+      by_cases hcond : w < s₀.gmw.cap ∧ s₀.gmw.opened w i = true
+      · rw [show s₀.gmw.onInput i (.queryOpen w) = ((s₀.gmw.wires w).map .opened, s₀.gmw) from by
+          simp [AuthGMWState.onInput, hcond]]
+        rcases Option.eq_none_or_eq_some (s₀.gmw.wires w) with hw | ⟨b, hw⟩
+        · simp [hw]
+        · obtain ⟨_, op, hopb, hall, hev⟩ := hi.wires_spec w b hw
+          obtain ⟨_, _, hov⟩ := hi.opened_spec w i hcond.2
+          simp only [hw, Option.map_some, Bool.not_eq_false', Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨⟨hcond.1, trivial, hov⟩, hcond.1, op, hi.cap_eq ▸ hopb, hall, hev⟩
+      · simp only [AuthGMWState.onInput, hcond, ↓reduceIte]
+        split_ifs <;> rfl
+    | commitInput _ _ _ | gate _ _ | openTo _ _ | queryWire _ => rfl
+  · rw [Machine.mem_support_closeEval_pure.mp hr₀]
+    have hi' := hi.onBackdoor q₀
+    refine ⟨hi', ?_⟩
+    dsimp only [AuthGMWMonitorState.backdoor]
+    rw [hb, Bool.false_or]
+    cases q₀ with
+    | deliverWire w op =>
+      dsimp only
+      cases hw : (s₀.gmw.onBackdoor (.deliverWire w op)).2.wires w with
+      | none => rfl
+      | some b =>
+        obtain ⟨hwc, op', hopb, hall, hev⟩ := hi'.wires_spec w b hw
+        simp only [Bool.not_eq_false', decide_eq_true_eq]
+        exact ⟨hi'.cap_eq ▸ hwc, op', hi'.cap_eq ▸ hopb, hall, hev⟩
+    | queryWire _ _ | queryOpen _ _ | deliverOpen _ _ | abort => rfl
 
 /-- **Unconditional `0`-error consensus & opening soundness of `fAuthGMW`:** over arbitrary `A`,
 `C`, `z`, `{Resource}`, and `Within`, `fAuthGMWMonitor` (execution-identical to `fAuthGMW`) never
@@ -1440,54 +1113,17 @@ leaving all other party and adversary queries untouched. -/
     (Sum.elim (fun p => match p.2 with | .openTo _ _ => p.1 ≠ i₀ | _ => True) (fun _ => True))
     prog
 
-private def AuthGMWBitBlindRel {n : ℕ} (i₀ : Fin n) (s₀ s₁ : AuthGMWState n) : Prop :=
-  s₀.cap = s₁.cap ∧ s₀.wireCmd = s₁.wireCmd ∧ s₀.aborted = s₁.aborted ∧
-    (∀ w, (s₀.wires w).isSome = (s₁.wires w).isSome) ∧
-    (∀ w j, (s₀.inputVal w j).isSome = (s₁.inputVal w j).isSome) ∧
-    (s₀.openVote = s₁.openVote ∧ ∀ w r, s₀.openVote w r i₀ = false) ∧
-    (∀ w r, s₀.opened w r = false ∧ s₁.opened w r = false)
-
-private theorem AuthGMWBitBlindRel.evalWireOp_isSome {n : ℕ} {i₀ : Fin n}
-    {s₀ s₁ : AuthGMWState n} (hrel : AuthGMWBitBlindRel i₀ s₀ s₁) (w : ℕ)
-    (op : AuthGMWWireOp n) :
-    (s₀.evalWireOp w op).isSome = (s₁.evalWireOp w op).isSome := by
-  apply Bool.eq_iff_iff.mpr
-  rw [s₀.evalWireOp_isSome_iff_deps, s₁.evalWireOp_isSome_iff_deps]
-  cases op with
-  | input owner => simp [hrel.2.2.2.2.1]
-  | gate _ => simp [hrel.2.2.2.1]
-
-private theorem AuthGMWBitBlindRel.onCommitInput {n : ℕ} {i₀ : Fin n}
-    (i : Fin n) (w : ℕ) (owner : Fin n) (b₀ b₁ : Bool)
-    {s₀ s₁ : AuthGMWState n} (hrel : AuthGMWBitBlindRel i₀ s₀ s₁) :
-    (s₀.onInput i (.commitInput w owner b₀)).1 =
-        (s₁.onInput i (.commitInput w owner b₁)).1 ∧
-      AuthGMWBitBlindRel i₀ (s₀.onInput i (.commitInput w owner b₀)).2
-        (s₁.onInput i (.commitInput w owner b₁)).2 := by
-  obtain ⟨hc, hcmd, hab, hw, hin, hov, ho⟩ := hrel
-  dsimp only [AuthGMWState.onInput]
-  have hiff : (w < s₀.cap ∧ (s₀.wireCmd w i).isNone = true) ↔
-      (w < s₁.cap ∧ (s₁.wireCmd w i).isNone = true) := by simp [hc, hcmd]
-  by_cases hcond : w < s₀.cap ∧ (s₀.wireCmd w i).isNone = true
-  · rw [ite_eq_left hcond, ite_eq_left (hiff.mp hcond)]
-    refine ⟨rfl, hc, ?_, hab, hw, fun w' j => ?_, hov, ho⟩
-    · funext w' j
-      by_cases hwi : w' = w ∧ j = i
-      · simp [hwi]
-      · simp [hwi, hcmd]
-    · by_cases hio : i = owner
-      · simp only [hio, ↓reduceIte]
-        by_cases hwo : w' = w ∧ j = owner
-        · simp [hwo]
-        · simp [hwo, hin w' j]
-      · simp [hio, hin w' j]
-  · rw [ite_eq_right hcond, ite_eq_right (hiff.not.mp hcond)]
-    exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
-
 private def authGMWMapInput {n : ℕ} (f : ℕ → Fin n → Bool → Bool) :
     AuthGMWInput n → AuthGMWInput n
   | .commitInput w owner b => .commitInput w owner (f w owner b)
   | y => y
+
+private def AuthGMWBitBlindRel {n : ℕ} (i₀ : Fin n) (s₀ s₁ : AuthGMWState n) : Prop :=
+  s₀.cap = s₁.cap ∧ s₀.wireCmd = s₁.wireCmd ∧ s₀.aborted = s₁.aborted ∧
+    s₀.openVote = s₁.openVote ∧ s₀.opened = (fun _ _ => false) ∧ s₁.opened = (fun _ _ => false) ∧
+    (∀ w r, s₀.openVote w r i₀ = false) ∧
+    (∀ w, (s₀.wires w).isSome = (s₁.wires w).isSome) ∧
+    (∀ w j, (s₀.inputVal w j).isSome = (s₁.inputVal w j).isSome)
 
 private theorem AuthGMWBitBlindRel.onInput {n : ℕ} {i₀ : Fin n}
     (i : Fin n) (f : ℕ → Fin n → Bool → Bool) (x : AuthGMWInput n)
@@ -1495,124 +1131,76 @@ private theorem AuthGMWBitBlindRel.onInput {n : ℕ} {i₀ : Fin n}
     {s₀ s₁ : AuthGMWState n} (hrel : AuthGMWBitBlindRel i₀ s₀ s₁) :
     (s₀.onInput i (authGMWMapInput f x)).1 = (s₁.onInput i x).1 ∧
       AuthGMWBitBlindRel i₀ (s₀.onInput i (authGMWMapInput f x)).2 (s₁.onInput i x).2 := by
-  obtain ⟨hc, hcmd, hab, hw, hin, hov, ho⟩ := hrel
+  rcases s₀ with ⟨c, w₀, iv₀, wc, ov, o₀, ab⟩
+  rcases s₁ with ⟨_, w₁, iv₁, _, _, o₁, _⟩
+  dsimp only [AuthGMWBitBlindRel] at hrel
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   cases x with
   | commitInput w owner b =>
-    exact AuthGMWBitBlindRel.onCommitInput i w owner (f w owner b) b
-      ⟨hc, hcmd, hab, hw, hin, hov, ho⟩
-  | gate w op =>
     dsimp only [authGMWMapInput, AuthGMWState.onInput]
-    rw [hc, hcmd]
-    split_ifs
-    · exact ⟨rfl, rfl, rfl, hab, hw, hin, hov, ho⟩
-    · exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
+    split_ifs <;> refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, fun w' j => ?_⟩
+    · dsimp only
+      split_ifs <;> simp [hin w' j]
+    · exact hin w' j
+    · exact hin w' j
+  | gate _ _ =>
+    dsimp only [authGMWMapInput, AuthGMWState.onInput]
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   | openTo w r =>
     dsimp only [authGMWMapInput, AuthGMWState.onInput]
-    rw [hc]
     split_ifs
-    · refine ⟨rfl, rfl, hcmd, hab, hw, hin, ⟨?_, fun w' r' => ?_⟩, ho⟩
-      · funext w' r' j
-        by_cases hwrj : w' = w ∧ r' = r ∧ j = i
-        · simp [hwrj]
-        · simp [hwrj, hov.1]
-      · simp [Ne.symm hx, hov.2 w' r']
-    · exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun w' r' => by simp [Ne.symm hx, hnv], hw, hin⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   | queryWire w =>
-    dsimp only [authGMWMapInput, AuthGMWState.onInput]
-    rw [hc, hw w, hab]
-    split_ifs <;> exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
+    simp only [authGMWMapInput, AuthGMWState.onInput, hw w]
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   | queryOpen w =>
-    dsimp only [authGMWMapInput, AuthGMWState.onInput]
-    rw [hc, (ho w i).1, (ho w i).2, hab]
-    simp only [Bool.false_eq_true, and_false, ↓reduceIte]
-    split_ifs <;> exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
+    simp only [authGMWMapInput, AuthGMWState.onInput, Bool.false_eq_true, and_false, ↓reduceIte]
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
 
 private theorem AuthGMWBitBlindRel.onBackdoor {n : ℕ} {i₀ : Fin n} (q : AuthGMWBackQ n)
     {s₀ s₁ : AuthGMWState n} (hrel : AuthGMWBitBlindRel i₀ s₀ s₁) :
     (s₀.onBackdoor q).1 = (s₁.onBackdoor q).1 ∧
       AuthGMWBitBlindRel i₀ (s₀.onBackdoor q).2 (s₁.onBackdoor q).2 := by
-  have heval := hrel.evalWireOp_isSome
-  obtain ⟨hc, hcmd, hab, hw, hin, hov, ho⟩ := hrel
+  rcases s₀ with ⟨c, w₀, iv₀, wc, ov, o₀, ab⟩
+  rcases s₁ with ⟨_, w₁, iv₁, _, _, o₁, _⟩
+  dsimp only [AuthGMWBitBlindRel] at hrel
+  rcases hrel with ⟨rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   cases q with
-  | queryWire w op =>
+  | queryWire w _ =>
+    simp only [AuthGMWState.onBackdoor, hw w]
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+  | queryOpen _ _ =>
     dsimp only [AuthGMWState.onBackdoor]
-    rw [hc, hcmd, hw w, hab]
-    split_ifs <;> exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
-  | queryOpen w r =>
-    dsimp only [AuthGMWState.onBackdoor]
-    rw [hc, hov.1, (ho w r).1, (ho w r).2, hab]
-    split_ifs <;> exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   | deliverWire w op =>
-    have hwn : (s₀.wires w).isNone = (s₁.wires w).isNone := by
-      cases h₀ : s₀.wires w <;> cases h₁ : s₁.wires w
-      · rfl
-      · have hw0 := hw w; simp [h₀, h₁] at hw0
-      · have hw0 := hw w; simp [h₀, h₁] at hw0
-      · rfl
-    dsimp only [AuthGMWState.onBackdoor]
-    rw [hc, hab, hcmd, hwn]
+    have hev : (AuthGMWState.evalWireOp ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab⟩ w op).isSome =
+        (AuthGMWState.evalWireOp ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab⟩ w op).isSome := by
+      rw [Bool.eq_iff_iff, AuthGMWState.evalWireOp_isSome_iff_deps,
+        AuthGMWState.evalWireOp_isSome_iff_deps]
+      cases op <;> simp [hin, hw]
+    have hwn : (w₀ w).isNone = (w₁ w).isNone := by
+      cases h₀ : w₀ w <;> cases h₁ : w₁ w <;> first | rfl | simpa [h₀, h₁] using hw w
+    simp only [AuthGMWState.onBackdoor, hwn]
     split_ifs
-    · cases h₀ : s₀.evalWireOp w op <;> cases h₁ : s₁.evalWireOp w op
-      · dsimp only
-        exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
-      · have he := heval w op; rw [h₀, h₁] at he; cases he
-      · have he := heval w op; rw [h₀, h₁] at he; cases he
-      · dsimp only
-        refine ⟨rfl, rfl, rfl, rfl, fun w' => ?_, hin, hov, ho⟩
-        by_cases hw' : w' = w
-        · simp [hw']
-        · simp [hw', hw w']
-    · exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
+    · cases h₀ : AuthGMWState.evalWireOp ⟨c, w₀, iv₀, wc, ov, fun _ _ => false, ab⟩ w op <;>
+        cases h₁ : AuthGMWState.evalWireOp ⟨c, w₁, iv₁, wc, ov, fun _ _ => false, ab⟩ w op
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+      · simp [h₀, h₁] at hev
+      · simp [h₀, h₁] at hev
+      · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, fun w' => ?_, hin⟩
+        dsimp only
+        split_ifs <;> simp [hw w']
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
   | deliverOpen w r =>
-    dsimp only [AuthGMWState.onBackdoor]
-    rw [hc, hab, hw w, hov.1]
+    simp only [AuthGMWState.onBackdoor, hw w]
     split_ifs with hcond
-    · exfalso
-      have hi := hcond.2.2.2 i₀
-      simp [← hov.1, hov.2 w r] at hi
-    · exact ⟨rfl, hc, hcmd, hab, hw, hin, hov, ho⟩
-  | abort => exact ⟨rfl, hc, hcmd, rfl, hw, hin, hov, ho⟩
-
-private theorem authGMWMapInput_id {n : ℕ} (x : AuthGMWInput n) :
-    authGMWMapInput (fun _ _ b => b) x = x := by
-  cases x <;> rfl
-
-private theorem corruptRouter_fAuthGMW_bitBlind_net {n : ℕ} {α β : Type}
-    (i₀ : Fin n) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) (hi₀ : i₀ ∉ C)
-    (prog : ProbOracleComp
-      (netSpec (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-        (RoutedNetR AuthGMWOutput (AuthGMWBackR n))) α)
-    (s₀ s₁ : AuthGMWState n) (hs : AuthGMWBitBlindRel i₀ s₀ s₁)
-    (f g : α × AuthGMWState n → ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ a s₀' s₁', AuthGMWBitBlindRel i₀ s₀' s₁' → f (a, s₀') = g (a, s₁')) :
-    ((corruptRouter C ((fAuthGMW n cap).toProtocol κ C)).runFrom (liftNet prog) s₀ >>= f) =
-      ((corruptRouter C ((fAuthGMW n cap).toProtocol κ C)).runFrom (liftNet prog) s₁ >>= g) := by
-  let Rnet := corruptRouter C ((fAuthGMW n cap).toProtocol κ C)
-  refine Machine.runFrom_interpret_intertwine Rnet Rnet
-    (fun q => ProbOracleComp.query (Sum.inr q)) (fun q => ProbOracleComp.query (Sum.inr q))
-    (fun _ => True) (AuthGMWBitBlindRel i₀) prog
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    s₀ s₁ hs f g hfg fun q sf₀ sf₁ k₀ k₁ _ hsf hk => ?_
-  rcases q with ⟨i, x⟩ | bq
-  · by_cases hi : i ∈ C
-    · have hne : ∀ y : AuthGMWInput n,
-          match y with | .openTo _ _ => i ≠ i₀ | _ => True := fun
-        | .openTo _ _ => fun h => hi₀ (h ▸ hi)
-        | .commitInput _ _ _ | .gate _ _ | .queryWire _ | .queryOpen _ => trivial
-      have hx := hsf.onInput i (fun _ _ b => b) x (hne x)
-      rw [authGMWMapInput_id x] at hx
-      uc_norm [Rnet, corruptRouter_handle_inr_inl_of_mem C _ hi, IdealFunctionality.toProtocol,
-        fAuthGMW, Functor.map, StateT.map, StateT.run, hx.1]
-      exact hk (.inl (sf₁.onInput i x).1) _ _ hx.2
-    · uc_norm [Rnet, corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      exact hk (.inl none) sf₀ sf₁ hsf
-  · have hbq := hsf.onBackdoor bq
-    uc_norm [Rnet, corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fAuthGMW,
-      Functor.map, StateT.map, StateT.run, hbq.1]
-    exact hk (.inr (sf₁.onBackdoor bq).1) _ _ hbq.2
+    · exact absurd (hcond.2.2.2 i₀) (by simp [hnv w r])
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
+  | abort => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnv, hw, hin⟩
 
 /-- Whenever honest party `i₀ ∉ C` never votes `.openTo`, transforming all party `.commitInput`
-bits via `f w owner b` yields the exact same UC execution distribution against `fAuthGMW n cap`. -/
+bits via `f w owner b` yields the exact same UC execution program against `fAuthGMW n cap`. -/
 theorem exec_fAuthGMW_mapInput_eq {n : ℕ} {AdvQ AdvR : Type} (i₀ : Fin n) (cap : ℕ → ℕ)
     (f : ℕ → Fin n → Bool → Bool)
     (A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n)
@@ -1622,63 +1210,23 @@ theorem exec_fAuthGMW_mapInput_eq {n : ℕ} {AdvQ AdvR : Type} (i₀ : Fin n) (c
     (κ : ℕ) (z : List Bool) (hZ : AuthGMWNoOpenVote i₀ (Z κ z)) :
     exec (fAuthGMW n cap).toProtocol A C (mapAuthGMWInputEnv f Z) κ z =
       exec (fAuthGMW n cap).toProtocol A C Z κ z := by
-  let spec := execSpec n (AuthGMWInput n) AuthGMWOutput AdvQ AdvR
-  let EM := execMachine (fAuthGMW n cap).toProtocol A κ C
-  let qMap : (q : (Fin n × AuthGMWInput n) ⊕ AdvQ) → ProbOracleComp spec (spec q)
-    | .inl (i, .commitInput w owner b) =>
-      ProbOracleComp.query (spec := spec) (.inl (i, .commitInput w owner (f w owner b)))
-    | q => ProbOracleComp.query (spec := spec) q
-  have hinit : (execMachine (fAuthGMW n cap).toProtocol A κ C).init =
-      (fun sA => ((sA, ({ cap := cap κ } : AuthGMWState n)) : EM.State)) <$> (A κ C).init := by
-    uc_norm [EM, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fAuthGMW, bind_pure_comp]
-  uc_norm [exec, Machine.run, Machine.link, mapAuthGMWInputEnv, hinit]
-  refine bind_congr fun (sA : (A κ C).State) => ?_
-  rw [← Machine.closeProgram_map, ← Machine.closeProgram_map]
-  refine congrArg Machine.closeProgram ?_
-  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
-  have hsum : OracleComp.sumHandler (fun k => OracleComp.query (spec := probOracleSpec spec)
-      (.inl k)) ProbOracleComp.query = OracleComp.query :=
-    funext fun q => by cases q <;> rfl
-  have hinter := Machine.runFrom_interpret_intertwine EM EM qMap ProbOracleComp.query
-    (Sum.elim (fun p => match p.2 with | .openTo _ _ => p.1 ≠ i₀ | _ => True) (fun _ => True))
-    (fun st₀ st₁ => st₀.1 = st₁.1 ∧ AuthGMWBitBlindRel i₀ st₀.2 st₁.2)
-    (Z κ z) hZ (sA, { cap := cap κ }) (sA, { cap := cap κ })
-    ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun _ _ => rfl, ⟨rfl, fun _ _ => rfl⟩,
-      fun _ _ => ⟨rfl, rfl⟩⟩
-    (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
-    fun q st₀ st₁ k₀ k₁ hq ⟨hA, hrel⟩ hk => by
-      rcases q with ⟨i, inp⟩ | a
-      · have hx := hrel.onInput i f inp (by simpa using hq)
-        cases inp <;> dsimp only [qMap] <;> rw [Machine.runFrom_query, Machine.runFrom_query] <;>
-          dsimp only [EM]
-        all_goals
-          by_cases hi : i ∈ C
-          · simp only [execMachine_handle_inl_of_mem _ A κ C hi]
-            uc_norm [StateT.run]
-            exact hk none _ _ ⟨hA, hrel⟩
-          · simp only [execMachine_handle_inl_of_notMem _ A κ C hi]
-            dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-              IdealFunctionality.toProtocol, fAuthGMW] at st₀ st₁ k₀ k₁ hk
-            uc_norm [IdealFunctionality.toProtocol, fAuthGMW, StateT.map, StateT.run,
-              authGMWMapInput, map_pure, pure_bind]
-            dsimp only [authGMWMapInput] at hx
-            rw [hA, hx.1]
-            exact hk _ _ _ ⟨rfl, hx.2⟩
-      · dsimp only [qMap]
-        rw [Machine.runFrom_query, Machine.runFrom_query]
-        dsimp only [EM]
-        rw [execMachine_handle_inr, execMachine_handle_inr]
-        dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-          IdealFunctionality.toProtocol, fAuthGMW] at st₀ st₁ k₀ k₁ hk
-        uc_norm [hA, map_eq_pure_bind]
-        exact corruptRouter_fAuthGMW_bitBlind_net i₀ cap κ C hi₀ (((A κ C).handle a).run st₁.1)
-          st₀.2 st₁.2 hrel (fun ⟨⟨r, sA'⟩, sF'⟩ => k₀ (r, (sA', sF')))
-          (fun ⟨⟨r, sA'⟩, sF'⟩ => k₁ (r, (sA', sF')))
-          fun ⟨r, sA'⟩ s₀' s₁' hs' => hk r (sA', s₀') (sA', s₁') ⟨rfl, hs'⟩
-  dsimp only [EM, qMap] at hinter
-  rw [hsum, OracleComp.interpret_query_eq_self] at hinter
-  exact hinter
+  refine Eq.trans ?_ (exec_fAuthGMW_intertwine cap cap (authGMWMapInput f)
+    (fun p => match p.2 with | .openTo _ _ => p.1 ≠ i₀ | _ => True) (fun _ => True)
+    (AuthGMWBitBlindRel i₀) A C Z κ z
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl⟩
+    (fun i x _ _ _ hx hr => hr.onInput i f x hx)
+    (fun i x _ _ hi _ hr => by
+      have hid : authGMWMapInput (fun _ _ b => b) x = x := by cases x <;> rfl
+      simpa only [hid] using hr.onInput i (fun _ _ b => b) x
+        (by cases x <;> first | exact fun h => hi₀ (h ▸ hi) | trivial))
+    (fun q _ _ _ hr => hr.onBackdoor q)
+    (fun _ _ => OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) hZ)
+  congr 3 with κ' z'
+  dsimp only [mapAuthGMWInputEnv]
+  congr 1 with (_ | ⟨_, x⟩ | _)
+  · rfl
+  · cases x <;> rfl
+  · rfl
 
 /-- **Pre-opening `0`-error input privacy of `fAuthGMW`:** whenever honest party `i₀ ∉ C` never
 submits `.openTo` under `Within`, rewriting all committed party input bits via `f w owner b` has
@@ -1698,10 +1246,12 @@ theorem fAuthGMW_preOpen_indistinguishableWithin {n : ℕ} {AdvQ AdvR : Type} {R
     dsimp only
     rw [exec_fAuthGMW_mapInput_eq i₀ cap f A C hi₀ Z κ z (hno κ r Z hZ), Game.advantage_self]
 
-/-! ### 5. Sharpness and separation witnesses -/
+/-! ### 4. Codec tightness and separation witnesses -/
 
-/-- The `4`-bit party reply bound on `authGMWPartyPort` is sharp: any truncation to `k ≤ 3` bits
-identifies `some (.opened false)` and `some (.opened true)`, whereas `4` bits distinguish them. -/
+/-- The `4`-bit party reply bound is tight for the chosen `authGMWPartyPort` codec: any truncation
+to `k ≤ 3` bits identifies `some (.opened false)` and `some (.opened true)`, whereas `4` bits
+distinguish them. (This is tightness of the nested-`Option` codec, not an inherent lower bound on
+the `5`-value type `Option AuthGMWOutput`, which fits in `3` bits.) -/
 theorem authGMWPartyPort_reply_sharp (n : ℕ) [NeZero n] :
     (∀ k ≤ 3,
       List.take k ((authGMWPartyPort n).reply (some (.opened false))) =
@@ -1714,9 +1264,10 @@ theorem authGMWPartyPort_reply_sharp (n : ℕ) [NeZero n] :
   refine ⟨fun k hk => ?_, by decide, by decide⟩
   interval_cases k <;> decide
 
-/-- Single-wire `1`-party capacity probe: party `0` commits `true` on wire `0`, asks
-`dummyAdversary` to deliver wire `0`, votes `.openTo 0 0`, asks `dummyAdversary` to deliver the
-opening, and returns whether `queryOpen 0` yields `some (.opened true)`. -/
+/-- Single-wire `1`-party probe: party `0` commits `true` on wire `0`, asks `dummyAdversary` to
+deliver wire `0`, votes `.openTo 0 0`, asks `dummyAdversary` to deliver the opening, and returns
+whether `queryOpen 0` yields `some (.opened true)`. Used for both capacity separation and
+pre-opening guard separation. -/
 @[expose] def authGMWCapProbe :
     Environment 1 (AuthGMWInput 1) AuthGMWOutput
       (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
@@ -1728,7 +1279,15 @@ opening, and returns whether `queryOpen 0` yields `some (.opened true)`. -/
   let out ← queryParty (0 : Fin 1) (.queryOpen 0)
   return out == some (.opened true)
 
-/-- **Capacity-bound sharpness:** `authGMWCapProbe` executes `true` with probability `0` against
+private theorem exec_fAuthGMW_capProbe_one :
+    exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅ authGMWCapProbe 0 [] =
+      pure true := by
+  rw [exec_dummyAdversary]
+  uc_norm [authGMWCapProbe, Machine.run, Machine.link, corruptRouter,
+    IdealFunctionality.toProtocol, fAuthGMW, AuthGMWState.onInput, AuthGMWState.onBackdoor,
+    AuthGMWState.evalWireOp, AuthGMWWireOp.inBounds, StateT.run, queryParty, queryAdv]
+
+/-- **Capacity-bound sharpness:** `authGMWCapProbe` outputs `true` with probability `0` against
 `fAuthGMW 1 (fun _ => 0)` and `1` against `fAuthGMW 1 (fun _ => 1)`, giving exact distinguishing
 advantage `1`. -/
 theorem authGMWCapProbe_separates :
@@ -1743,13 +1302,7 @@ theorem authGMWCapProbe_separates :
     uc_norm [authGMWCapProbe, Machine.run, Machine.link, corruptRouter,
       IdealFunctionality.toProtocol, fAuthGMW, AuthGMWState.onInput, AuthGMWState.onBackdoor,
       StateT.run, queryParty, queryAdv]
-  have h1 : exec (fAuthGMW 1 (fun _ => 1)).toProtocol
-      (dummyAdversary 1 _ _) ∅ authGMWCapProbe 0 [] = pure true := by
-    rw [exec_dummyAdversary]
-    uc_norm [authGMWCapProbe, Machine.run, Machine.link, corruptRouter,
-      IdealFunctionality.toProtocol, fAuthGMW, AuthGMWState.onInput, AuthGMWState.onBackdoor,
-      AuthGMWState.evalWireOp, AuthGMWWireOp.inBounds, StateT.run, queryParty, queryAdv]
-  rw [h0, h1, ProbComp.eval_pure, ProbComp.eval_pure]
+  rw [h0, exec_fAuthGMW_capProbe_one, ProbComp.eval_pure, ProbComp.eval_pure]
   exact Game.advantage_pure_of_ne (by decide)
 
 /-- Unchecked `fAuthGMW` monitor functionality missing unanimous opening authorization. -/
@@ -1781,50 +1334,6 @@ opening without submitting `.openTo`, triggering `consensusBroken = true`. -/
   let _ ← queryAdv (Sum.inr (.deliverOpen 0 0))
   return true
 
-private theorem authGMWConsensusGame_dummy {n : ℕ}
-    (F : IdealFunctionality n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n))
-    (extractBroken : F.State → Bool) (C : Finset (Fin n)) (z : List Bool)
-    (Z : Environment n (AuthGMWInput n) AuthGMWOutput
-      (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR n))) (κ : ℕ) :
-    authGMWConsensusGame F extractBroken (dummyAdversary n _ _) C z Z κ =
-      ((ProbComp.eval (F.init κ C)).bind fun s₀ =>
-        (Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom (Z κ z) s₀)).map
-          fun (_, s) => extractBroken s) := by
-  let R := corruptRouter C (F.toProtocol κ C)
-  let EM := execMachine F.toProtocol (dummyAdversary n _ _) κ C
-  have hinit : EM.init = (fun s => (PUnit.unit, s)) <$> F.init κ C := by
-    uc_norm [EM, execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
-      Machine.id, corruptRouter, IdealFunctionality.toProtocol, bind_pure_comp]
-  have hmap : ∀ (s₀ : R.State),
-      EM.runFrom (Z κ z) (PUnit.unit, s₀) =
-        Prod.map _root_.id (fun s => (PUnit.unit, s)) <$> R.runFrom (Z κ z) s₀ := by
-    intro s₀
-    refine Machine.runFrom_map_state EM R (fun s => (PUnit.unit, s)) (fun q s => ?_) (Z κ z) s₀
-    rcases q with ⟨i, x⟩ | a
-    · by_cases hi : i ∈ C
-      · erw [execMachine_handle_inl_of_mem _ _ κ C hi, corruptRouter_handle_inl_of_mem _ _ hi]
-        uc_norm [StateT.run]
-      · erw [execMachine_handle_inl_of_notMem _ _ κ C hi,
-          corruptRouter_handle_inl_of_notMem _ _ hi]
-        rfl
-    · erw [execMachine_handle_inr]
-      dsimp only [EM, execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
-        Machine.id, R, liftNet, StateT.lift, StateT.run]
-      rw [bind_pure_comp, Machine.liftRightProgram_map, Machine.liftRightProgram_query,
-        Machine.runFrom_map, Machine.runFrom_query]
-      simp only [Functor.map_map, StateT.run]
-      rfl
-  dsimp only [authGMWConsensusGame]
-  change (ProbComp.eval EM.init).bind (fun st₀ =>
-    (Machine.closeEval (EM.runFrom (Z κ z) st₀)).map fun (_, (_, s)) => extractBroken s) = _
-  erw [hinit, ProbComp.eval_map, PMF.bind_map]
-  congr 1
-  funext s₀
-  dsimp only [Function.comp]
-  erw [hmap s₀, Machine.closeEval_map, PMF.map_comp]
-  rfl
-
 /-- **Consensus-soundness separation:** against `fAuthGMWUncheckedMonitor 1 (fun _ => 1)`,
 `authGMWConsensusAttack` wins `authGMWConsensusGame` with probability `1 > 0`. -/
 theorem authGMWConsensusAttack_wins_unchecked :
@@ -1832,92 +1341,70 @@ theorem authGMWConsensusAttack_wins_unchecked :
       (authGMWConsensusGame (fAuthGMWUncheckedMonitor 1 (fun _ => 1))
         AuthGMWMonitorState.consensusBroken (dummyAdversary 1 _ _)
         ∅ [] authGMWConsensusAttack 0) = 1 := by
-  have hrun : authGMWConsensusGame (fAuthGMWUncheckedMonitor 1 (fun _ => 1))
-      AuthGMWMonitorState.consensusBroken (dummyAdversary 1 _ _)
-      ∅ [] authGMWConsensusAttack 0 = PMF.pure true := by
-    erw [authGMWConsensusGame_dummy]
-    dsimp only [authGMWConsensusAttack]
-    erw [show (fAuthGMWUncheckedMonitor 1 (fun _ => 1)).init 0 ∅ =
-        pure { gmw := { cap := 1 } } from rfl, ProbComp.eval_pure, PMF.pure_bind]
-    let R := corruptRouter (∅ : Finset (Fin 1))
-      ((fAuthGMWUncheckedMonitor 1 (fun _ => 1)).toProtocol 0 ∅)
-    let s1 : AuthGMWMonitorState 1 :=
-      ⟨{ cap := 1
-         inputVal := fun w' j => if w' = 0 ∧ j = (0 : Fin 1) then some true else none
-         wireCmd := fun w' j => if w' = 0 ∧ j = (0 : Fin 1) then some (.input 0) else none }, false⟩
-    let s2 : AuthGMWMonitorState 1 :=
-      { gmw := { s1.gmw with wires := fun w' => if w' = 0 then some true else none } }
-    let s3 : AuthGMWMonitorState 1 :=
-      { gmw := { s2.gmw with opened := fun w' r' => if w' = 0 ∧ r' = 0 then true else false },
-        consensusBroken := true }
-    have h1 : (R.handle (.inl (0, .commitInput 0 0 true))).run { gmw := { cap := 1 } } =
-        pure ((none : Option AuthGMWOutput), s1) := by
-      rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty 0)]
-      uc_norm [IdealFunctionality.toProtocol, fAuthGMWUncheckedMonitor, AuthGMWMonitorState.input,
-        AuthGMWState.onInput, StateT.run, ProbOracleComp.sample_pure, ↓reduceIte, s1]
-    have h2 : (R.handle (.inr (.inr (.deliverWire 0 (.input 0))))).run s1 =
-        pure (.inr .ack, s2) := by
-      have hs12 : s1.gmw.onBackdoor (.deliverWire 0 (.input 0)) = (.ack, s2.gmw) := by
-        simp [AuthGMWState.onBackdoor, AuthGMWState.evalWireOp, AuthGMWWireOp.inBounds,
-          Fin.forall_fin_one, s1, s2]
-      rw [corruptRouter_handle_inr_inr]
-      erw [StateT.run_map]
-      dsimp only [IdealFunctionality.toProtocol, fAuthGMWUncheckedMonitor,
-        AuthGMWMonitorState.backdoor, StateT.run]
-      rw [hs12]
-      erw [ProbOracleComp.sample_pure, map_pure]
-      dsimp only [s1, s2]
-      simp only [↓reduceIte]
-      refine congrArg (pure (f := ProbOracleComp OracleSpec.empty))
-        (Prod.ext rfl (congrArg (AuthGMWMonitorState.mk _) ?_))
-      simp only [Bool.false_or, Bool.not_eq_false', decide_eq_true_eq]
-      exact ⟨Nat.zero_lt_one, .input 0, rfl, fun j => by fin_cases j; simp,
-        by simp [AuthGMWState.evalWireOp]⟩
-    have h3 : (R.handle (.inr (.inr (.deliverOpen 0 0)))).run s2 = pure (.inr .ack, s3) := by
-      rw [corruptRouter_handle_inr_inr]
-      erw [StateT.run_map]
-      uc_norm [IdealFunctionality.toProtocol, fAuthGMWUncheckedMonitor, StateT.run,
-        ProbOracleComp.sample_pure, ↓reduceIte, map_pure, Fin.forall_fin_one, s2, s3]
-    change PMF.map _ (Machine.closeEval (R.runFrom _ { gmw := { cap := 1 } })) = PMF.pure true
-    erw [Machine.runFrom_bind, Machine.closeEval_bind, Machine.runFrom_query, h1,
-      Machine.closeEval_pure, PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-      Machine.runFrom_query, h2, Machine.closeEval_pure, PMF.pure_bind, Machine.runFrom_bind,
-      Machine.closeEval_bind, Machine.runFrom_query, h3, Machine.closeEval_pure, PMF.pure_bind]
-    rw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rw [hrun]
-  exact Game.succProbability_eq_one_iff.mpr rfl
+  refine Game.succProbability_eq_one_iff.mpr ?_
+  refine (eval_execMachine_dummyAdversary_runFrom
+    (fAuthGMWUncheckedMonitor 1 (fun _ => 1)).toProtocol 0 ∅
+    (authGMWConsensusAttack 0 []) (fun p => p.2.consensusBroken)).trans ?_
+  let F := fAuthGMWUncheckedMonitor 1 (fun _ => 1)
+  let R := corruptRouter (∅ : Finset (Fin 1)) (F.toProtocol 0 ∅)
+  let s0 : AuthGMWMonitorState 1 := { gmw := { cap := 1 } }
+  let s1 : AuthGMWMonitorState 1 := (AuthGMWMonitorState.input 0 (.commitInput 0 0 true) s0).2
+  let s2 : AuthGMWMonitorState 1 := (AuthGMWMonitorState.backdoor (.deliverWire 0 (.input 0)) s1).2
+  have h1 : (R.handle (.inl (0, .commitInput 0 0 true))).run s0 = pure (none, s1) := by
+    rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty 0)]
+    rfl
+  have h2 : (R.handle (.inr (.inr (.deliverWire 0 (.input 0))))).run s1 = pure (.inr .ack, s2) := by
+    rw [corruptRouter_handle_inr_inr]
+    uc_norm [F, IdealFunctionality.toProtocol, fAuthGMWUncheckedMonitor,
+      AuthGMWMonitorState.backdoor, AuthGMWState.onBackdoor, AuthGMWState.evalWireOp,
+      AuthGMWWireOp.inBounds, Fin.forall_fin_one, Functor.map, StateT.map, StateT.run, s2, s1,
+      AuthGMWMonitorState.input, AuthGMWState.onInput, s0]
+  have hs2 : s2.gmw.cap = 1 ∧ s2.gmw.aborted = false ∧ (s2.gmw.wires 0).isSome = true ∧
+      s2.gmw.openVote 0 0 0 = false := by
+    simp [s2, s1, s0, AuthGMWMonitorState.backdoor, AuthGMWMonitorState.input,
+      AuthGMWState.onBackdoor, AuthGMWState.onInput, AuthGMWState.evalWireOp,
+      AuthGMWWireOp.inBounds, Fin.forall_fin_one]
+  let s3 : AuthGMWMonitorState 1 :=
+    { gmw := { s2.gmw with opened := fun w' r' => if w' = 0 ∧ r' = 0 then true else false }
+      consensusBroken := true }
+  have h3 : (R.handle (.inr (.inr (.deliverOpen 0 0)))).run s2 = pure (.inr .ack, s3) := by
+    have hop0 : s2.gmw.opened = fun _ _ => false := by
+      simp [s2, s1, s0, AuthGMWMonitorState.backdoor, AuthGMWMonitorState.input,
+        AuthGMWState.onBackdoor, AuthGMWState.onInput, AuthGMWState.evalWireOp,
+        AuthGMWWireOp.inBounds, Fin.forall_fin_one]
+    rw [corruptRouter_handle_inr_inr]
+    uc_norm [F, IdealFunctionality.toProtocol, fAuthGMWUncheckedMonitor, Functor.map, StateT.map,
+      StateT.run, hs2, hop0, Fin.forall_fin_one, s3]
+    simp only [Nat.zero_lt_one, Bool.not_false, and_self, ↓reduceIte, Bool.false_eq_true,
+      decide_false, Bool.or_true]
+    rfl
+  change (ProbComp.eval (pure s0)).bind (fun s =>
+      (Machine.closeEval (R.runFrom (authGMWConsensusAttack 0 []) s)).map
+        fun p => p.2.consensusBroken) = PMF.pure true
+  rw [ProbComp.eval_pure, PMF.pure_bind]
+  dsimp only [authGMWConsensusAttack, queryParty, queryAdv]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, h1, pure_bind,
+    Machine.runFrom_bind, Machine.runFrom_query, h2, pure_bind,
+    Machine.runFrom_bind, Machine.runFrom_query, h3, pure_bind,
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
-/-- `1`-party environment omitting the `AuthGMWNoOpenVote 0` guard: party `0` commits `true`,
-votes `.openTo 0 0`, and reads `.opened true`, distinguishing input bit flipping. -/
-@[expose] def authGMWOpenProbe :
-    Environment 1 (AuthGMWInput 1) AuthGMWOutput
-      (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
-      (RoutedNetR AuthGMWOutput (AuthGMWBackR 1)) := authGMWCapProbe
-
-/-- **Pre-opening guard sharpness:** dropping `AuthGMWNoOpenVote 0` lets `authGMWOpenProbe`
+/-- **Pre-opening guard sharpness:** dropping `AuthGMWNoOpenVote 0` lets `authGMWCapProbe`
 distinguish `mapAuthGMWInputEnv (fun _ _ b => !b)` from the identity environment against
 `fAuthGMW 1 (fun _ => 1)` with advantage `1`. -/
 theorem authGMWOpenProbe_separates :
     Game.advantage
       (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
-        (mapAuthGMWInputEnv (fun _ _ b => !b) authGMWOpenProbe) 0 []).eval
+        (mapAuthGMWInputEnv (fun _ _ b => !b) authGMWCapProbe) 0 []).eval
       (exec (fAuthGMW 1 (fun _ => 1)).toProtocol
-        (dummyAdversary 1 _ _) ∅ authGMWOpenProbe 0 []).eval = 1 := by
+        (dummyAdversary 1 _ _) ∅ authGMWCapProbe 0 []).eval = 1 := by
   have hflip : exec (fAuthGMW 1 (fun _ => 1)).toProtocol
-      (dummyAdversary 1 _ _) ∅ (mapAuthGMWInputEnv (fun _ _ b => !b) authGMWOpenProbe) 0 [] =
+      (dummyAdversary 1 _ _) ∅ (mapAuthGMWInputEnv (fun _ _ b => !b) authGMWCapProbe) 0 [] =
       pure false := by
     rw [exec_dummyAdversary]
-    uc_norm [mapAuthGMWInputEnv, authGMWOpenProbe, authGMWCapProbe, Machine.run, Machine.link,
-      corruptRouter, IdealFunctionality.toProtocol, fAuthGMW, AuthGMWState.onInput,
-      AuthGMWState.onBackdoor, AuthGMWState.evalWireOp, AuthGMWWireOp.inBounds, StateT.run,
-      queryParty, queryAdv]
-  have hid : exec (fAuthGMW 1 (fun _ => 1)).toProtocol
-      (dummyAdversary 1 _ _) ∅ authGMWOpenProbe 0 [] = pure true := by
-    rw [exec_dummyAdversary]
-    uc_norm [authGMWOpenProbe, authGMWCapProbe, Machine.run, Machine.link, corruptRouter,
+    uc_norm [mapAuthGMWInputEnv, authGMWCapProbe, Machine.run, Machine.link, corruptRouter,
       IdealFunctionality.toProtocol, fAuthGMW, AuthGMWState.onInput, AuthGMWState.onBackdoor,
       AuthGMWState.evalWireOp, AuthGMWWireOp.inBounds, StateT.run, queryParty, queryAdv]
-  rw [hflip, hid, ProbComp.eval_pure, ProbComp.eval_pure]
+  rw [hflip, exec_fAuthGMW_capProbe_one, ProbComp.eval_pure, ProbComp.eval_pure]
   exact Game.advantage_pure_of_ne (by decide)
 
 end Security
