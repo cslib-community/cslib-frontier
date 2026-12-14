@@ -327,7 +327,11 @@ private theorem classicalRun_copyInCodes_inputState_props {N n W S Q : ℕ} (hnW
           simp only [List.length_append, hx, regOff, copyBase]
           omega),
         Bool.false_xor]
-      exact readBit_inputState_append_left (by omega) (by omega) i.isLt
+      have hi_N : i.val < N := by
+        have hlen' := hlen_xb
+        simp only [List.length_append, hx] at hlen'
+        omega
+      exact readBit_inputState_append_left (by omega) hi_N i.isLt
     · rw [hnotin _ fun _ _ j hj h => by
           have := (regOff_add_eq_inj i.isLt (hj.trans_le hnW) h).2
           omega,

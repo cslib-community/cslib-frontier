@@ -367,6 +367,6 @@ theorem measureProb_eval_not (hm : 0 < m) (ψ : Qubits m) :
 theorem acceptProb_append_not (hm : 0 < m) (gs : List GateCode) (x : List Bool) :
     acceptProb m (gs ++ [⟨false, 0, []⟩]) x = 1 - acceptProb m gs x := by
   rw [acceptProb, Circuit.run, Circuit.ofCodes_append, Circuit.eval_append,
-    measureProb_eval_not hm, Circuit.norm_run, one_pow, acceptProb, Circuit.run]
+    measureProb_eval_not hm, Circuit.norm_eval, norm_ket, one_pow, acceptProb, Circuit.run]
 
 end Cslib.Quantum
