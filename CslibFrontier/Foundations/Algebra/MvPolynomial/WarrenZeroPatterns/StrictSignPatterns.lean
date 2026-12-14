@@ -1142,7 +1142,7 @@ theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ}
     fun σ => (h𝒮 σ.val σ.property).choose_spec
   let δ : ℝ :=
     (Finset.univ : Finset ({σ // σ ∈ 𝒮} × Fin m)).inf'
-      (Finset.univ_nonempty_iff.mpr ⟨(⟨h𝒮_ne.choose, h𝒮_ne.choose_spec⟩, ⟨0, by omega⟩)⟩)
+      (Finset.univ_nonempty_iff.mpr ⟨(⟨h𝒮_ne.choose, h𝒮_ne.choose_spec⟩, ⟨0, hm⟩)⟩)
       fun p => |eval (aWit p.1) (P p.2)|
   have hδ_pos : 0 < δ := by
     rw [Finset.lt_inf'_iff]

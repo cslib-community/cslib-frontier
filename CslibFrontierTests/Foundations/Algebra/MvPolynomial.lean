@@ -531,15 +531,15 @@ example :
     linarith [Real.exp_one_lt_d9]
 
 /-- Boundary instantiations of `MvPolynomial.card_strictSignPatterns_mvPoly_le` at `n = 0`,
-`m = 0`, and `d = 0` (sharp `= 1` upper bound at `n = 0` and `m = 0`). -/
+`m = 0`, and `d = 0`, checking the sharp `= 1` upper bound at `n = 0` and `m = 0`. -/
 example :
-    #({![true, false]} : Finset (Fin 2 → Bool)) ≤
-      1 + 2 * (2 * max 0 2 + 1) ^ 0 * ∑ k ∈ Icc 1 (min 0 2), 2 ^ k * Nat.choose 2 k ∧
-    #({Fin.elim0} : Finset (Fin 0 → Bool)) ≤
-      1 + 2 * (2 * max 0 2 + 1) ^ 1 * ∑ k ∈ Icc 1 (min 1 0), 2 ^ k * Nat.choose 0 k ∧
+    let B₀ : ℕ := 1 + 2 * (2 * max 0 2 + 1) ^ 0 * ∑ k ∈ Icc 1 (min 0 2), 2 ^ k * Nat.choose 2 k
+    let Bₘ : ℕ := 1 + 2 * (2 * max 0 2 + 1) ^ 1 * ∑ k ∈ Icc 1 (min 1 0), 2 ^ k * Nat.choose 0 k
+    B₀ = 1 ∧ #({![true, false]} : Finset (Fin 2 → Bool)) ≤ B₀ ∧
+    Bₘ = 1 ∧ #({Fin.elim0} : Finset (Fin 0 → Bool)) ≤ Bₘ ∧
     #({![true]} : Finset (Fin 1 → Bool)) ≤
       1 + 2 * (2 * max 0 2 + 1) ^ 1 * ∑ k ∈ Icc 1 (min 1 1), 2 ^ k * Nat.choose 1 k := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨by decide, ?_, by decide, ?_, ?_⟩
   · refine card_strictSignPatterns_mvPoly_le (n := 0) (m := 2) (d := 0)
       ![C (1 : ℝ), C (-1 : ℝ)] (fun i => by fin_cases i <;> simp) _ ?_
     intro σ hσ
