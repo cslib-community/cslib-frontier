@@ -32,9 +32,8 @@ basis-polymorphic `RCode` expansion (`expandRCodeWithGrow`, `expandRCode`), stat
 
 * `Cslib.WordRAM.FourRussians.demonicGrow_memInsert`: lifts single-word `DemonicGrow` across
   `memInsert` above the inserted region.
-* `Cslib.WordRAM.FourRussians.RCode.allOps_true`,
-  `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_not_readsWidth`: universal `RCode.AllOps` witness
-  and width-blindness preservation under `expandRCodeWithGrow`.
+* `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_not_readsWidth`: width-blindness preservation
+  under `expandRCodeWithGrow`.
 * `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_demonicExec_if`,
   `Cslib.WordRAM.FourRussians.expandRCode_loop_geometric`,
   `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_execRCodeDist_if`: dilated semantic lifting
@@ -223,18 +222,16 @@ theorem expandRCode_loop_geometric {B' : Basis} {r r' w L_peak L_peak' K : ℕ}
       (.loop (cond.rename liftReg) body') (embR x)
       ((PMF.loopExit (fun u => cond.Holds u.toData) μ_body x).map embR)
       ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) L_peak' ∧
-      ∀ y ∈ (PMF.loopExit (fun u => cond.Holds u.toData) μ_body x).support, Inv y := by
-  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift
-    (fun z : RData r => cond.Holds z.toData)
-    (fun z : RData r' => (cond.rename liftReg).Holds z.toData) embR embR_inj Inv
-    (G_body := fun z' μ' T' => ExecRCodeDist w body' z' μ' T' L_peak')
-    (hcond cond) hp_pos ih_body hB hinv hp_exit hx hinv_x
-  have hQ_fr' : ∀ z', ¬(cond.rename liftReg).Holds z'.toData → (∃ z, z' = embR z ∧ Q z ∧ Inv z) →
-      z'.frontier ≤ L_peak' := fun z' hc ⟨z, hzeq, hQ, _⟩ => by
-    subst hzeq
-    exact hfr z (hQ_fr z (mt (hcond _ _).mpr hc) hQ)
-  exact ⟨(ExecRCodeDist.loop_geometric _ _ hp_pos hp_top hbody' hB' hinv' hpx' hQ_fr'
-    hx').congr_dist heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
+      ∀ y ∈ (PMF.loopExit (fun u => cond.Holds u.toData) μ_body x).support, Inv y :=
+  (ExecRCodeDist.loop_geometric_map embR Inv I Q embR_inj.injOn
+    (fun z _ => hcond cond z) hp_pos hp_top
+    (fun z hI hc hi => (ih_body z hI hc hi).1)
+    (fun z hI hc _ => mul_le_mul_of_nonneg_left (hB z hI hc) zero_le)
+    (fun z hI hc _ => hinv z hI hc)
+    (fun z hI hc hi => (ih_body z hI hc hi).2)
+    (fun z hI hc _ => hp_exit z hI hc)
+    (fun z hc hQ _ => hfr z (hQ_fr z hc hQ)) hx hinv_x).imp_left
+    (·.mono (mul_geom_bound_le hK B_body p_exit))
 
 theorem expandRCodeWithGrow_execRCodeDist_if {B B' : Basis} {r r' w L_peak L_peak' K : ℕ}
     {compileOp : Op B r → RCode B' r'} {compileGrow : Fin r → RCode B' r'}

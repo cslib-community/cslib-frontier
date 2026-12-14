@@ -651,8 +651,7 @@ theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
   rw [div_eq_mul_inv, div_eq_mul_inv, mul_add, ← mul_assoc (K : ℝ≥0∞) (B + 2)]
   exact add_le_add (mul_le_mul_left (mul_add_two_le hK B) p⁻¹) (nat_le_mul_of_one_le (c := 2) hK)
 
-/-- Lift geometric-exit loop premises and `PMF.loopExit` through an injective state embedding. -/
-theorem loopExit_geom_lift {α β : Type} (hA : α → Prop) (hB' : β → Prop) (emb : α → β)
+private theorem loopExit_geom_lift {α β : Type} (hA : α → Prop) (hB' : β → Prop) (emb : α → β)
     (emb_inj : Function.Injective emb) (Inv : α → Prop) {I Q : α → Prop} {μ_body : α → PMF α}
     {T_body : α → ℝ≥0∞} {B_body p_exit : ℝ≥0∞} {K : ℕ} {x : α} {G_body : β → PMF β → ℝ≥0∞ → Prop}
     (hcond : ∀ z, hB' (emb z) ↔ hA z) (hp_pos : 0 < p_exit)
