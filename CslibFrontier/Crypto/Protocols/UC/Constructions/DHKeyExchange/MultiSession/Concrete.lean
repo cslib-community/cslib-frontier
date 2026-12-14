@@ -1118,16 +1118,16 @@ theorem isPPT_dhMultiKeyCheckEnv (F : DecodablePrimeOrderGroupFamily)
   let encA := encSum encP (encSum (encSilentOption F.encDesc)
     (encSum (encSilentOption encBits) (encSilentOption encBits)))
   have : Finite iface.Channel := iface.finite
+  have hpartyR : party.reply = encP := DFunLike.ext _ _ fun r => by
+    simp [party, encP, keGroupMultiPartyPort_reply, keGroupPartyPort_reply]
+  have hadvR : adv.reply = encA := DFunLike.ext _ _ fun r => by
+    rcases r with (_ | (_ | _)) | (_ | ((_ | _) | (_ | _))) <;>
+      simp [adv, encA, encP, WordPort.sum, keGroupMultiPartyPort_reply, keGroupPartyPort_reply,
+        dhMultiRawNetPort_reply, duplexPartyPort_reply, duplexBackdoorPort_reply]
   have _ : ComputableInPolyTime party.replyDecoder.decode encBits encP :=
-    (DFunLike.ext _ _ fun r => by
-      simp [party, encP, keGroupMultiPartyPort_reply, keGroupPartyPort_reply] :
-      party.reply = encP) ▸ party.replyDecoder.computableInPolyTime
+    hpartyR ▸ party.replyDecoder.computableInPolyTime
   have _ : ComputableInPolyTime adv.replyDecoder.decode encBits encA :=
-    (DFunLike.ext _ _ fun r => by
-      rcases r with (_ | (_ | _)) | (_ | ((_ | _) | (_ | _))) <;>
-        simp [adv, encA, encP, WordPort.sum, keGroupMultiPartyPort_reply, keGroupPartyPort_reply,
-          dhMultiRawNetPort_reply, duplexPartyPort_reply, duplexBackdoorPort_reply] :
-      adv.reply = encA) ▸ adv.replyDecoder.computableInPolyTime
+    hadvR ▸ adv.replyDecoder.computableInPolyTime
   have _ : ComputableInPolyTime (dhCheckNetExtract F) encA (encSilentOption encBits) := by
     realize_ppt [dhCheckNetExtract]
   refine IsOraclePPTOn.of_eq (f := fun e : EnvParam => do
