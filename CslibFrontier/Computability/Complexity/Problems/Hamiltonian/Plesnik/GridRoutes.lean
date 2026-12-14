@@ -611,9 +611,7 @@ theorem stationFanLinkRoute_point_bounds (F : Formula n)
       0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
         0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
     rintro rfl
-    have hx := variableRailPoint_column F rank exit
-    have hy := variableRailPoint_height F rank exit (by omega)
-    exact ⟨by omega, hx.le, by omega, hy.2⟩
+    exact variableRailPoint_bounds F rank exit (by omega)
   have arcBounds {u v : ℕ} (arc : (fanPatch F lane).Arc u v) (h : p ∈ arc.route) :
       0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
         0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
@@ -644,6 +642,17 @@ private theorem instructions_avoid {ps : List (PlacedPatch V)} {t : Tag V}
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
   exact away p hp
 
+private theorem gridVertexPositions_signedVariable (F : Formula n)
+    (v : Fin (n + 1)) (positive exit : Bool) :
+    (gridVertexPositions F)[Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + exit.toNat]? =
+      some (variableRailPoint F (2 * v.val + (!positive).toNat) exit) := by
+  let rank : Fin (2 * n + 2) := ⟨2 * v.val + (!positive).toNat, by
+    have h := v.isLt
+    cases positive <;> simp <;> omega⟩
+  rw [Numbering.branchNumber_signedVariable]
+  exact gridVertexPositions_rail F rank exit
+
 /-- A station join at the first or last occurrence of a signed variable draws
 the corresponding boundary arc of the numbered compiler output. -/
 theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
@@ -660,22 +669,19 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
   let port := fanVariablePort F lane
   let key := target F (grouped F)[lane.val]
   let name : Name F := .variable key.1 key.2
-  let rank : Fin (2 * n + 2) := ⟨bucketRank key, by
-    have h := targetRank_lt key
-    omega⟩
   let source := Numbering.branchNumber name
   have tag : op.port port = (name, true) := rfl
   have program := congrArg (List.map PlacedPatch.instruction) plan
   rw [placedPatches_instructions, List.map_append, List.map_cons] at program
-  have hsource : source = 24 * F.length + 2 * (relayNames F).length + 2 * rank.val := by
-    change 24 * F.length + 2 * (relayNames F).length + 4 * key.1.val +
-      (if key.2 then 0 else 2) = _ + 2 * bucketRank key
-    unfold bucketRank
-    split <;> omega
+  have signed : Base.signedVariable key.1.castSucc key.2 = name := by
+    simp only [Base.signedVariable, Fin.lastCases_castSucc, name]
+  have rank : 2 * key.1.castSucc.val + (!key.2).toNat = bucketRank key := by
+    cases sign : key.2 <;> simp [bucketRank, sign]
   have stationPosition (s : Bool) :
-      (gridVertexPositions F)[source + s.toNat]? = some (variableRailPoint F rank.val s) := by
-    rw [hsource]
-    exact gridVertexPositions_rail F rank s
+      (gridVertexPositions F)[source + s.toNat]? =
+        some (variableRailPoint F (bucketRank key) s) := by
+    have h := gridVertexPositions_signedVariable F key.1.castSucc key.2 s
+    rwa [signed, rank] at h
   cases exit
   · have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port
       (instructions_avoid (afterAway extreme))
@@ -703,17 +709,6 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
         (i := 8) (by decide))
     · rw [valid.2.1]
       exact stationPosition true
-
-private theorem gridVertexPositions_signedVariable (F : Formula n)
-    (v : Fin (n + 1)) (positive exit : Bool) :
-    (gridVertexPositions F)[Numbering.branchNumber
-      (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + exit.toNat]? =
-      some (variableRailPoint F (2 * v.val + (!positive).toNat) exit) := by
-  let rank : Fin (2 * n + 2) := ⟨2 * v.val + (!positive).toNat, by
-    have h := v.isLt
-    cases positive <;> simp <;> omega⟩
-  rw [Numbering.branchNumber_signedVariable]
-  exact gridVertexPositions_rail F rank exit
 
 /-- A signed station with no occurrence tile retains its alternate slot.
 The straight rail route draws that arc, also for either spare station. -/
@@ -797,6 +792,16 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
     exact instructions_avoid (fun p hp => only positive p (keep p hp))
   have program := congrArg (List.map PlacedPatch.instruction) plan
   rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  have interiorPosition (offset : Fin 8) :
+      let num := Numbering.baseNumbering F.length (relayNames F).length n
+      let start := num.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum
+      (gridVertexPositions F)[start + offset.val]? =
+        some (Graph.drawingPosition ExclusiveOr.slabGraph (variableComplement F v)
+          (4 + offset.val)) := by
+    have hk := offset.isLt
+    have coordinate : 4 + offset.val < 12 := by omega
+    exact (gridVertexPositions_at_patch F before after tile plan hk).trans
+      (slabDrawing_getElem?_eq_drawingPosition (variableComplement_planar F v) coordinate)
   cases exit
   · let arc := tile.entryArc i
     have edge := mem_directedGraph_base_to_tile_entry F _ _ op program i
@@ -810,12 +815,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
         (congrArg some (complementTerminal F v positive false)).symm
     · change _ = arc.route.getLast?
       rw [arc.finish]
-      have hp := gridVertexPositions_at_patch F before after tile plan (op.entryOffset i).isLt
-      refine hp.trans (slabDrawing_getElem?_eq_drawingPosition (variableComplement_planar F v) ?_)
-      have hk := (op.entryOffset i).isLt
-      change (op.entryOffset i).val < 8 at hk
-      change 4 + (op.entryOffset i).val < 12
-      omega
+      exact interiorPosition (op.entryOffset i)
   · let arc := tile.exitArc i
     have edge := mem_directedGraph_tile_exit_to_base F _ _ op program i
       (avoidance fun _ hp => List.mem_append_left _ hp)
@@ -824,12 +824,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
     refine ⟨_, _, edge, ?_, ?_⟩
     · change _ = arc.route.head?
       rw [arc.start]
-      have hp := gridVertexPositions_at_patch F before after tile plan (op.exitOffset i).isLt
-      refine hp.trans (slabDrawing_getElem?_eq_drawingPosition (variableComplement_planar F v) ?_)
-      have hk := (op.exitOffset i).isLt
-      change (op.exitOffset i).val < 8 at hk
-      change 4 + (op.exitOffset i).val < 12
-      omega
+      exact interiorPosition (op.exitOffset i)
     · change _ = arc.route.getLast?
       rw [arc.finish]
       exact (gridVertexPositions_signedVariable F v positive true).trans
@@ -958,21 +953,19 @@ private example :
   have returnArc := (hostReturn_draws_arc F).1
   exact ⟨by simpa [F, relay_count] using bridge, by simpa [F, relay_count] using returnArc⟩
 
--- With no clauses or variables, the spare pair still has its rail and complement arcs.
+-- Both spare signs have their alternate rail arc and both complement boundary arcs.
 private example :
     let F : Formula 0 := []
-    (0, 1) ∈ (directedGraph F).edges ∧
-      ∀ exit : Bool, ∃ u w, (u, w) ∈ (directedGraph F).edges ∧
-        (gridVertexPositions F)[u]? = (complementStationRoute F 0 true exit).head? ∧
-        (gridVertexPositions F)[w]? = (complementStationRoute F 0 true exit).getLast? := by
+    (0, 1) ∈ (directedGraph F).edges ∧ (2, 3) ∈ (directedGraph F).edges ∧
+      ∀ positive exit : Bool, ∃ u w, (u, w) ∈ (directedGraph F).edges ∧
+        (gridVertexPositions F)[u]? = (complementStationRoute F 0 positive exit).head? ∧
+        (gridVertexPositions F)[w]? = (complementStationRoute F 0 positive exit).getLast? := by
   intro F
-  have edge := (emptyStationRoute_draws_arc F 0 true
+  have edge (positive : Bool) := (emptyStationRoute_draws_arc F 0 positive
     (fun o _ => Fin.elim0 o.1)).1
-  have label : Numbering.branchNumber (Base.signedVariable (m := F.length)
-      (r := (relayNames F).length) (n := 0) 0 true) = 0 := by
-    simp [Numbering.branchNumber_signedVariable, relay_count, F]
-  refine ⟨by simpa only [label, Nat.zero_add] using edge, ?_⟩
-  exact complementStationRoute_draws_arc F 0 true
+  refine ⟨?_, ?_, complementStationRoute_draws_arc F 0⟩
+  · simpa [F, Numbering.branchNumber_signedVariable, relay_count] using edge true
+  · simpa [F, Numbering.branchNumber_signedVariable, relay_count] using edge false
 
 -- With a single occurrence of a signed variable, both station joins attach to the same tile.
 private example :

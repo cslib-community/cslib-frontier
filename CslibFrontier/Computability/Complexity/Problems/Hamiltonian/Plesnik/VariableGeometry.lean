@@ -491,7 +491,8 @@ theorem variableRailPoint_height (F : Formula n) (rank : ℕ) (exit : Bool)
   simp only [variableRailPoint]
   split <;> omega
 
-private theorem variableRailPoint_bounds (F : Formula n) (rank : ℕ) (exit : Bool)
+/-- Every station terminal fits the variable rail's linear-size rectangle. -/
+theorem variableRailPoint_bounds (F : Formula n) (rank : ℕ) (exit : Bool)
     (hrank : rank ≤ 2 * n + 1) :
     0 ≤ (variableRailPoint F rank exit).1 ∧
       (variableRailPoint F rank exit).1 ≤ (288 * F.length + 92 : ℕ) ∧
