@@ -172,6 +172,49 @@ theorem twoStageWrapperSteps_le {c d c' d' : ℕ} {t₁ t₂ t₁' t₂' : ℕ �
     (fun s => Nat.mul_le_mul_left 2 (gluePoly_mono hc hd le_rfl))
     (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c' d' h)) r
 
+/-- Monotonicity of `twoStageWrapperSteps` under uniform length-capped stage budgets. -/
+theorem twoStageWrapperSteps_le_of_upTo {c d tChooseMax tGuessMax maxLen m : ℕ}
+    {T₁ T₂ : ℕ → ℕ} (hm : m ≤ maxLen)
+    (hT₁ : ∀ j ≤ gluePoly c d maxLen, T₁ j ≤ tChooseMax)
+    (hT₂ : ∀ j ≤ stageGuessControlLen c d tChooseMax maxLen, T₂ j ≤ tGuessMax) :
+    twoStageWrapperSteps c d T₁ T₂ m ≤
+      twoStageWrapperSteps c d (fun _ => tChooseMax) (fun _ => tGuessMax) maxLen := by
+  have hm₁ : twoStageStep1 c d T₁ m ≤ twoStageStep1 c d (fun _ => tChooseMax) maxLen := by
+    have hgm := gluePoly_mono_right c d hm
+    have hstep1 := stepEnvelope_le fun j hj => hT₁ j (hj.trans hgm)
+    simp only [twoStageStep1, stepEnvelope_const]
+    omega
+  have h12 :
+      seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m ≤
+        seqTime (twoStageStep1 c d (fun _ => tChooseMax)) (fun k => 2 * gluePoly c d k)
+          maxLen := by
+    have hg := Nat.mul_le_mul_left 2 (gluePoly_mono_right c d hm₁)
+    simp only [seqTime] at hg ⊢
+    omega
+  have hm₂ :
+      twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) ≤
+        twoStageStep1 c d (fun _ => tGuessMax)
+          (seqTime (twoStageStep1 c d (fun _ => tChooseMax)) (fun k => 2 * gluePoly c d k)
+            maxLen) := by
+    have hgm := gluePoly_mono_right c d h12
+    have hstep2 : stepEnvelope T₂ (gluePoly c d
+        (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m)) ≤ tGuessMax :=
+      stepEnvelope_le fun j hj => hT₂ j (hj.trans hgm)
+    simp only [twoStageStep1, stepEnvelope_const]
+    omega
+  have h123 :
+      2 * seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m +
+        twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) +
+        4 ≤
+      2 * seqTime (twoStageStep1 c d (fun _ => tChooseMax)) (fun k => 2 * gluePoly c d k) maxLen +
+        twoStageStep1 c d (fun _ => tGuessMax)
+          (seqTime (twoStageStep1 c d (fun _ => tChooseMax)) (fun k => 2 * gluePoly c d k)
+            maxLen) + 4 := by
+    omega
+  have hg := gluePoly_mono_right c d h123
+  dsimp only [twoStageWrapperSteps, seqTime] at h123 hg ⊢
+  omega
+
 /-- Polynomial closure of `twoStageStep1`. -/
 theorem polynomiallyBounded_twoStageStep1 {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
     PolynomiallyBounded (twoStageStep1 c d t) :=
@@ -328,52 +371,9 @@ theorem withinControlProfileUpTo_of_twoStageWrapperControl
     WithinControlProfileUpTo encX encOut maxLen n
       (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) red := by
   rcases hA with ⟨⟨T₁, hT₁, hc₁⟩, ⟨T₂, hT₂, hc₂⟩⟩
-  refine ⟨twoStageWrapperSteps c d T₁ T₂, fun m hm => ?_,
+  exact ⟨twoStageWrapperSteps c d T₁ T₂, fun m hm => twoStageWrapperSteps_le_of_upTo hm hT₁ hT₂,
     hwrap ⟨⟨B.choose.tapes, B.choose.states, T₁⟩, ⟨B.guess.tapes, B.guess.states, T₂⟩⟩
       ⟨hc₁, hc₂⟩⟩
-  have hmon2 : Monotone (fun k => 2 * gluePoly c d k) :=
-    fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)
-  have hm₁ : twoStageStep1 c d T₁ m ≤ twoStageStep1 c d (fun _ => B.choose.steps) (maxLen n) := by
-    have hgm := gluePoly_mono_right c d hm
-    have hstep1 := stepEnvelope_le fun j hj => hT₁ j (hj.trans hgm)
-    simp only [twoStageStep1, stepEnvelope_const]
-    omega
-  have h12 :
-      seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m ≤
-        seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-          (maxLen n) := by
-    have hg : 2 * gluePoly c d (twoStageStep1 c d T₁ m) ≤
-        2 * gluePoly c d (twoStageStep1 c d (fun _ => B.choose.steps) (maxLen n)) :=
-      hmon2 hm₁
-    simp only [seqTime] at hg ⊢
-    omega
-  have hm₂ :
-      twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) ≤
-        twoStageStep1 c d (fun _ => B.guess.steps)
-          (seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-            (maxLen n)) := by
-    have hgm := gluePoly_mono_right c d h12
-    have hstep2 : stepEnvelope T₂ (gluePoly c d
-        (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m)) ≤ B.guess.steps :=
-      stepEnvelope_le fun j hj => hT₂ j (hj.trans hgm)
-    simp only [twoStageStep1, stepEnvelope_const]
-    omega
-  have h123 :
-      2 * seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m +
-        twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) + 4 ≤
-      2 * seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-          (maxLen n) +
-        twoStageStep1 c d (fun _ => B.guess.steps)
-          (seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-            (maxLen n)) + 4 := by
-    omega
-  have hg := gluePoly_mono_right c d h123
-  dsimp only [twoStageWrapperControlBudget, twoStageWrapperSteps]
-  change 2 * (2 * _ + twoStageStep1 c d T₂ _ + 4) +
-      gluePoly c d (2 * _ + twoStageStep1 c d T₂ _ + 4) + 4 ≤
-    2 * (2 * _ + twoStageStep1 c d (fun _ => B.guess.steps) _ + 4) +
-      gluePoly c d (2 * _ + twoStageStep1 c d (fun _ => B.guess.steps) _ + 4) + 4
-  omega
 
 /-- Extract uniform `ControlProfile` realizations for both stages of a strict-PPT adversary. -/
 theorem AdversaryOf.IsPPT.exists_withinStageControl {Msg : Type} {encMsg : Msg ↪ List Bool}

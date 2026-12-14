@@ -195,29 +195,6 @@ private theorem computableInPolyTime_pprfPost {σ : Type} (encσ : σ ↪ List B
         (encOption encPuncturedChallenge)) encBool) encBool := by
   realize_ppt [pprfPost]
 
-private theorem exists_pprfKeepPrep_controlTime {α β : Type} {input : α ↪ List Bool}
-    {middle : β ↪ List Bool} {prepare : α → β}
-    (hprep : ComputableInPolyTime prepare input middle) :
-    ∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {γ : Type} {output : γ ↪ List Bool}
-      {program : β → ProbComp γ} {tp sp : ℕ} {T : ℕ → ℕ},
-      ComputesInControlTimeOn middle output tp sp (fun b => T (middle b).length) program →
-      ComputesInControlTimeOn input (encProd input output) (tp + t₀) (sp + s₀)
-        (fun a => twoStageStep1 c d T (input a).length)
-        (fun a => (fun b => (a, b)) <$> program (prepare a)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_prepare_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
-    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
-  refine ⟨t₂ + t₁ + 2, s₂ + s₁ + compOverheadStates, c₁ + c₂, d₁ + d₂, by omega, by omega,
-    fun {γ} {output} {program} {tp} {sp} {T} hprog => ?_⟩
-  refine ((h2 (h1 hprog)).mono (by omega) (by omega)) fun a => ?_
-  have hle1 : gluePoly c₁ d₁ (input a).length ≤ gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length :=
-    gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂) le_rfl
-  have hle2 : gluePoly c₂ d₂ (input a).length ≤ gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length :=
-    gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁) le_rfl
-  have hstep := stepEnvelope_mono T hle1
-  simp only [twoStageStep1]
-  omega
-
 private theorem exists_pprfWrapper_controlTime {I₂ σ : Type} {encI₂ : I₂ ↪ List Bool}
     {encσ : σ ↪ List Bool}
     {glue : (ℕ × List Bool) × (List Bool × σ) → ProbComp (Option PuncturedChallenge)}
@@ -240,9 +217,9 @@ private theorem exists_pprfWrapper_controlTime {I₂ σ : Type} {encI₂ : I₂ 
           let b ← (adversary arg.1).guess arg.2.1 arg.2.2
           return pprfPost ((((m, challenge), choice), opt), b)) := by
   obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
-    exists_pprfKeepPrep_controlTime computableInPolyTime_pprfPrepChoose
+    exists_keep_prep_controlTime computableInPolyTime_pprfPrepChoose
   obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_ppt_controlTime hglue
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_pprfKeepPrep_controlTime hprepGuess
+  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keep_prep_controlTime hprepGuess
   obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ :=
     exists_pure_controlTime (computableInPolyTime_pprfPost encσ)
   let c := c₁ + c₂ + c₃ + c₄
@@ -310,52 +287,9 @@ private theorem withinControlProfileUpTo_of_pprfWrapperControl {I₂ σ : Type}
     WithinControlProfileUpTo (encProd encUnary encBits) encBool maxLen n
       (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) fun x => red x.1 x.2 := by
   rcases hA with ⟨⟨T₁, hT₁, hc₁⟩, ⟨T₂, hT₂, hc₂⟩⟩
-  refine ⟨twoStageWrapperSteps c d T₁ T₂, fun m hm => ?_,
+  exact ⟨twoStageWrapperSteps c d T₁ T₂, fun m hm => twoStageWrapperSteps_le_of_upTo hm hT₁ hT₂,
     hwrap ⟨⟨B.choose.tapes, B.choose.states, T₁⟩, ⟨B.guess.tapes, B.guess.states, T₂⟩⟩
       ⟨hc₁, hc₂⟩⟩
-  have hm₁ : twoStageStep1 c d T₁ m ≤ twoStageStep1 c d (fun _ => B.choose.steps) (maxLen n) := by
-    have hgm := gluePoly_mono_right c d hm
-    have hstep1 := stepEnvelope_le fun j hj => hT₁ j (hj.trans hgm)
-    simp only [twoStageStep1, stepEnvelope_const]
-    omega
-  have h12 : seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m ≤
-      seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-        (maxLen n) := by
-    have hg := Nat.mul_le_mul_left 2 (gluePoly_mono_right c d hm₁)
-    simp only [seqTime] at hg ⊢
-    omega
-  have hm₂ : twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) ≤
-      twoStageStep1 c d (fun _ => B.guess.steps)
-        (seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-          (maxLen n)) := by
-    have hgm := gluePoly_mono_right c d h12
-    have hstep2 := stepEnvelope_le fun j hj => hT₂ j (hj.trans hgm)
-    simp only [twoStageStep1, stepEnvelope_const]
-    omega
-  have h123 :
-      2 * seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m +
-        twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) + 4 ≤
-      2 * seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-          (maxLen n) +
-        twoStageStep1 c d (fun _ => B.guess.steps)
-          (seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-            (maxLen n)) + 4 := by
-    omega
-  have hg : gluePoly c d
-      (2 * seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m +
-        twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) +
-        4) ≤
-      gluePoly c d
-        (2 * seqTime (twoStageStep1 c d (fun _ => B.choose.steps))
-            (fun k => 2 * gluePoly c d k) (maxLen n) +
-          twoStageStep1 c d (fun _ => B.guess.steps)
-            (seqTime (twoStageStep1 c d (fun _ => B.choose.steps))
-              (fun k => 2 * gluePoly c d k) (maxLen n)) + 4) :=
-    gluePoly_mono_right c d h123
-  dsimp only [twoStageWrapperControlBudget, twoStageWrapperSteps]
-  change 2 * (2 * _ + _ + 4) + gluePoly c d (2 * _ + _ + 4) + 4 ≤
-    2 * (2 * _ + _ + 4) + gluePoly c d (2 * _ + _ + 4) + 4
-  omega
 
 end Wrapper
 
