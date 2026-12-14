@@ -636,6 +636,11 @@ theorem exists_color_wrappedDeBruijnRoute_perm.{u}
     (fun s hs => hvalid (wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s))]
   exact hsrc w
 
+/-- Index a word over `ZMod 2` by the natural number represented by its
+little-endian bits. -/
+abbrev wrappedDeBruijnWordIndex (n : ℕ) : (Fin n → ZMod 2) ≃ Fin (2 ^ n) :=
+  (Equiv.piCongrRight fun _ : Fin n => BitString.bitEquiv.toEquiv).trans (BitString.equivFin n)
+
 /-- Place a gate at its label word with a zero bit on each end. -/
 @[expose] def wrappedDeBruijnGateWord (n : ℕ) : (Fin n → ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
   toFun w := Fin.snoc (Fin.cons 0 w) 0

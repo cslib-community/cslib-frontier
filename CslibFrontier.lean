@@ -7753,6 +7753,7 @@ public import CslibFrontier.Foundations.Analysis.Fourier.ZModProd
 public import CslibFrontier.Foundations.Probability.AzumaPi
 public import CslibFrontier.Crypto.Primitives.PuncturablePRF.Concrete
 public import CslibFrontier.Probability.FDivergence.Basic
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPlacement
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayLoadCorrect
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoringLowerBound
