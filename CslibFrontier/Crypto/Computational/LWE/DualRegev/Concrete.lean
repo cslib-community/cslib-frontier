@@ -38,8 +38,8 @@ of [GentryPeikertVaikuntanathan2008] via [Peikert2016], Section 5.2.2) with:
   bounds with additive error `dualRegevConcreteError (n k) (m k) (w k) ε = 2 * ε + hidingError`,
   and recovers uniform strict-PPT asymptotic `Encryption.INDCPA` (using
   `Cslib.Crypto.decisionLWE_of_controlWithin`).
-* **Non-vacuous parameter-regime bounds:** derives `hidingError < 1` whenever `w * n < m`,
-  `hidingError ≤ 1 / 2 ^ s` whenever `w * n + 2 * s ≤ m`, and `dualRegevConcreteError < 1`.
+* **Non-vacuous parameter-regime bounds:** derives `hidingError < 1` whenever `w * n < m` and
+  `hidingError ≤ 1 / 2 ^ s` whenever `w * n + 2 * s ≤ m`.
 * **Unconditional parameter-necessity breaks and refutations:**
   * `w = 0` decryption collapse (`decryptSerialized_width_zero`,
     `eval_decrypt_encrypt_true_width_zero`)
@@ -68,9 +68,7 @@ of [GentryPeikertVaikuntanathan2008] via [Peikert2016], Section 5.2.2) with:
 ## Main results
 
 * `Cslib.Crypto.DualRegev.hidingError_lt_one`,
-  `Cslib.Crypto.DualRegev.hidingError_le_inv_two_pow`,
-  `Cslib.Crypto.DualRegev.dualRegevConcreteError_lt_one_of_margin`: non-vacuous parameter-regime
-  bounds.
+  `Cslib.Crypto.DualRegev.hidingError_le_inv_two_pow`: non-vacuous parameter-regime bounds.
 * `Cslib.Crypto.DualRegev.exists_withinControlProfile_lweDistinguisher`,
   `Cslib.Crypto.DualRegev.indcpaControlWithin_of_distinguisherControl`,
   `Cslib.Crypto.DualRegev.indcpaControlWithin_upTo_of_distinguisherControl`,
@@ -156,13 +154,6 @@ theorem hidingError_le_inv_two_pow {n m w s : ℕ} (h : w * n + 2 * s ≤ m) :
           nth_rw 1 [← mul_one ((2 : ℝ) ^ (w * n))]
           rw [mul_div_mul_left _ _ (by positivity)]
   exact (Real.sqrt_le_sqrt hdiv).trans_eq (Real.sqrt_sq (by positivity))
-
-/-- Non-vacuous `< 1` regime criterion for `dualRegevConcreteError`: if `w * n + 2 * s ≤ m` and
-`2 * ε + 1 / 2 ^ s < 1`, then `dualRegevConcreteError n m w ε < 1`. -/
-theorem dualRegevConcreteError_lt_one_of_margin {n m w s : ℕ} {ε : ℝ≥0}
-    (hmargin : w * n + 2 * s ≤ m) (hε : 2 * ε + (1 : ℝ≥0) / 2 ^ s < 1) :
-    dualRegevConcreteError n m w ε < 1 :=
-  (add_le_add le_rfl (hidingError_le_inv_two_pow hmargin)).trans_lt hε
 
 /-! ### Finite-control wrapper timing for `lweDistinguisher` -/
 

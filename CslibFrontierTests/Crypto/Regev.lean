@@ -389,8 +389,8 @@ example :
       DualRegev.dualRegevConcreteError 1 8 4 (1 / 8 : ℝ≥0) < 1 := by
   refine ⟨DualRegev.hidingError_lt_one (by norm_num),
     DualRegev.hidingError_le_inv_two_pow (by norm_num),
-    DualRegev.dualRegevConcreteError_lt_one_of_margin (s := 2) (by norm_num) ?_⟩
-  norm_num
+    (add_le_add le_rfl
+      (DualRegev.hidingError_le_inv_two_pow (s := 2) (by norm_num))).trans_lt (by norm_num)⟩
 
 -- Finite-control concrete IND-CPA transfers and asymptotic recovery on GSW parameters.
 example {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
