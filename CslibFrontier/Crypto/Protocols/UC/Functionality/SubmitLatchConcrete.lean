@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security, Execution Lifting, Runtime Bounds, and Separations for `SubmitLatchRel`
@@ -388,18 +387,19 @@ private theorem submitLatchGame_eq_pure_false_of_forall
   exact hobs st₀ hst₀ a (sA, st₁) hrun
 
 /-- Exact `PMF.pure false` evaluation for `submitLatchOutcomeGame` whenever initial states start
-unlatched (`outcome s₀ = none`) and every activation of `F` preserves `SubmitLatchRel`. -/
+unlatched (`outcome s₀ = none`) and every activation of `F` preserves `SubmitLatchRel` at
+`(κ, test.corrupted)`. -/
 theorem submitLatchOutcomeGame_eq_pure_false
     {n : ℕ} {In Out BackQ BackR M AdvQ AdvR : Type} [DecidableEq M]
     (F : IdealFunctionality n In Out BackQ BackR)
     (honest : F.State → Bool) (submitted : F.State → Option M)
     (outcome : F.State → Option (Option M))
-    (hInit : ∀ κ C s₀, s₀ ∈ (F.init κ C).eval.support → outcome s₀ = none)
-    (hStep : ∀ κ C q s r,
-      r ∈ (Machine.closeEval (((F.toProtocol κ C).handle q).run s)).support →
-      SubmitLatchRel (fun st => honest st = true) submitted outcome s r.2)
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
-    (test : UCTest n In Out AdvQ AdvR) (κ : ℕ) :
+    (test : UCTest n In Out AdvQ AdvR) (κ : ℕ)
+    (hInit : ∀ s₀, s₀ ∈ (F.init κ test.corrupted).eval.support → outcome s₀ = none)
+    (hStep : ∀ q s r,
+      r ∈ (Machine.closeEval (((F.toProtocol κ test.corrupted).handle q).run s)).support →
+      SubmitLatchRel (fun st => honest st = true) submitted outcome s r.2) :
     submitLatchOutcomeGame F honest submitted outcome A test κ = PMF.pure false := by
   refine submitLatchGame_eq_pure_false_of_forall F A test κ
     (fun _ s₁ => latchOutcomeViolation honest submitted outcome s₁) ?_
@@ -407,11 +407,11 @@ theorem submitLatchOutcomeGame_eq_pure_false
   have hst₀' := (mem_support_execMachine_init hst₀).2
   change st₀.2 ∈ (F.init κ test.corrupted).eval.support at hst₀'
   have hrel := execMachine_submitLatchRel_of_mem_support_runFrom F.toProtocol A κ test.corrupted
-    (fun st => honest st = true) submitted outcome (hStep κ test.corrupted)
+    (fun st => honest st = true) submitted outcome hStep
     (test.env κ test.aux) st₀ hrun
   exact (latchOutcomeViolation_eq_false_iff honest submitted outcome st₁.2).mpr
     (fun hh₁ v hv => hrel.honest_outcome_of_none (hrel.honest_iff.mp hh₁)
-      (hInit κ test.corrupted st₀.2 hst₀') hv)
+      (hInit st₀.2 hst₀') hv)
 
 /-- Unconditional `0`-error concrete `Game.SuccWithin` outcome safety for any
 `SubmitLatchRel`-preserving ideal functionality `F`. -/
@@ -428,27 +428,28 @@ theorem submitLatchOutcome_succWithin
     (Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop) :
     Game.SuccWithin (submitLatchOutcomeGame F honest submitted outcome A) Within
       (fun _ _ => 0) :=
-  fun _ _ _ _ => (Game.succProbability_eq_zero_iff.mpr
-    (submitLatchOutcomeGame_eq_pure_false F honest submitted outcome hInit hStep A _ _)).le
+  fun κ _ test _ => (Game.succProbability_eq_zero_iff.mpr
+    (submitLatchOutcomeGame_eq_pure_false F honest submitted outcome A test κ
+      (hInit κ test.corrupted) (hStep κ test.corrupted))).le
 
 /-- Exact `PMF.pure false` evaluation for `submitLatchStepGame` whenever every activation of `F`
-preserves `SubmitLatchRel`. -/
+preserves `SubmitLatchRel` at `(κ, test.corrupted)`. -/
 theorem submitLatchStepGame_eq_pure_false
     {n : ℕ} {In Out BackQ BackR M AdvQ AdvR : Type} [DecidableEq M]
     (F : IdealFunctionality n In Out BackQ BackR)
     (honest : F.State → Bool) (submitted : F.State → Option M)
     (outcome : F.State → Option (Option M))
-    (hStep : ∀ κ C q s r,
-      r ∈ (Machine.closeEval (((F.toProtocol κ C).handle q).run s)).support →
-      SubmitLatchRel (fun st => honest st = true) submitted outcome s r.2)
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
-    (test : UCTest n In Out AdvQ AdvR) (κ : ℕ) :
+    (test : UCTest n In Out AdvQ AdvR) (κ : ℕ)
+    (hStep : ∀ q s r,
+      r ∈ (Machine.closeEval (((F.toProtocol κ test.corrupted).handle q).run s)).support →
+      SubmitLatchRel (fun st => honest st = true) submitted outcome s r.2) :
     submitLatchStepGame F honest submitted outcome A test κ = PMF.pure false :=
   submitLatchGame_eq_pure_false_of_forall F A test κ
     (latchStepViolation honest submitted outcome) fun st₀ _ _ _ hrun =>
       latchStepViolation_eq_false_of_rel (execMachine_submitLatchRel_of_mem_support_runFrom
         F.toProtocol A κ test.corrupted (fun st => honest st = true) submitted outcome
-        (hStep κ test.corrupted) (test.env κ test.aux) st₀ hrun)
+        hStep (test.env κ test.aux) st₀ hrun)
 
 /-- Unconditional `0`-error concrete `Game.SuccWithin` transition safety for any
 `SubmitLatchRel`-preserving ideal functionality `F`. -/
@@ -463,8 +464,9 @@ theorem submitLatchStep_succWithin
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
     (Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop) :
     Game.SuccWithin (submitLatchStepGame F honest submitted outcome A) Within (fun _ _ => 0) :=
-  fun _ _ _ _ => (Game.succProbability_eq_zero_iff.mpr
-    (submitLatchStepGame_eq_pure_false F honest submitted outcome hStep A _ _)).le
+  fun κ _ test _ => (Game.succProbability_eq_zero_iff.mpr
+    (submitLatchStepGame_eq_pure_false F honest submitted outcome A test κ
+      (hStep κ test.corrupted))).le
 
 /-! ### 4. Instantiation on `fbc` (`BroadcastStepRel`) -/
 
@@ -538,12 +540,12 @@ theorem fbc_submitLatchOutcomeGame_eq_pure_false {n : ℕ} {M AdvQ AdvR : Type} 
     submitLatchOutcomeGame (fbc n sender M) (fun st => !st.senderCorrupt)
       BroadcastState.submitted BroadcastState.outcome A test κ = PMF.pure false :=
   submitLatchOutcomeGame_eq_pure_false (fbc n sender M) (fun st => !st.senderCorrupt)
-    BroadcastState.submitted BroadcastState.outcome
-    (fun _ C s₀ hs₀ => by
+    BroadcastState.submitted BroadcastState.outcome A test κ
+    (fun s₀ hs₀ => by
       simp only [fbc, ProbComp.eval_pure, PMF.support_pure] at hs₀
       subst hs₀
       rfl)
-    (fun κ' C q s _ hr => fbc_handle_submitLatchRel sender κ' C q s hr) A test κ
+    (fun q s _ hr => fbc_handle_submitLatchRel sender κ test.corrupted q s hr)
 
 /-- Unconditional `0`-error concrete `Game.SuccWithin` latch outcome safety for `fbc` over
 arbitrary adversary `A`, `{Resource}`, and `Within`. -/
@@ -569,8 +571,8 @@ theorem fbc_submitLatchStepGame_eq_pure_false {n : ℕ} {M AdvQ AdvR : Type} [De
     submitLatchStepGame (fbc n sender M) (fun st => !st.senderCorrupt)
       BroadcastState.submitted BroadcastState.outcome A test κ = PMF.pure false :=
   submitLatchStepGame_eq_pure_false (fbc n sender M) (fun st => !st.senderCorrupt)
-    BroadcastState.submitted BroadcastState.outcome
-    (fun κ' C q s _ hr => fbc_handle_submitLatchRel sender κ' C q s hr) A test κ
+    BroadcastState.submitted BroadcastState.outcome A test κ
+    (fun q s _ hr => fbc_handle_submitLatchRel sender κ test.corrupted q s hr)
 
 /-- Unconditional `0`-error concrete `Game.SuccWithin` latch transition safety for `fbc` over
 arbitrary adversary `A`, `{Resource}`, `Within`, and static corruption set `C`. -/
@@ -654,9 +656,9 @@ theorem submitLatch_withinEnvControlTime_eq
     (F : IdealFunctionality n In Out BackQ BackR)
     (honest : F.State → Bool) (submitted : F.State → Option M)
     (outcome : F.State → Option (Option M))
-    (hInit : ∀ κ' C' s₀, s₀ ∈ (F.init κ' C').eval.support → outcome s₀ = none)
-    (hStep : ∀ κ' C' q s r,
-      r ∈ (Machine.closeEval (((F.toProtocol κ' C').handle q).run s)).support →
+    (hInit : ∀ C' s₀, s₀ ∈ (F.init κ C').eval.support → outcome s₀ = none)
+    (hStep : ∀ C' q s r,
+      r ∈ (Machine.closeEval (((F.toProtocol κ C').handle q).run s)).support →
       SubmitLatchRel (fun st => honest st = true) submitted outcome s r.2)
     (hZ : WithinEnvControlTime party control κ replyCap auxLen b Z) (hrc : rc ≤ replyCap) :
     ∃ Z' : Environment n In Out AdvQ AdvR,
@@ -670,7 +672,8 @@ theorem submitLatch_withinEnvControlTime_eq
           submitLatchOutcomeGame F honest submitted outcome A ⟨C, Z', z⟩ κ = PMF.pure false := by
   obtain ⟨Z', hCalls, hExt, hEq⟩ := exists_ucWithinCalls_equiv_of_withinEnvControlTime hZ hrc
   refine ⟨Z', hCalls, hExt, fun C A z hz hbd => ⟨hEq C F.toProtocol A z hz hbd, ?_⟩⟩
-  exact submitLatchOutcomeGame_eq_pure_false F honest submitted outcome hInit hStep A ⟨C, Z', z⟩ κ
+  exact submitLatchOutcomeGame_eq_pure_false F honest submitted outcome A ⟨C, Z', z⟩ κ
+    (hInit C) (hStep C)
 
 /-- Concrete `WithinRuntime` latch security and `exec` equivalence for `fbc n sender Bool`
 against finite-control multi-tape PTM environments halting in `b.env.steps` steps. -/
