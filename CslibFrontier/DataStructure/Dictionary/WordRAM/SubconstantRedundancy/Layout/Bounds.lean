@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Schedule
-import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSlackBounds
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -72,10 +70,6 @@ open Cslib.Probability
 open Finset
 open scoped BigOperators
 
-private theorem mul_le_of_le_two_pow_half {a b L n : ℕ} (ha : a ≤ 2 ^ (L / 2))
-    (hb : b ≤ 2 ^ (L / 2)) (hn : 2 ^ L ≤ n) : a * b ≤ n := by
-  nat_log
-
 private theorem validRegime_param_mul_le_log {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     2560000 * (max q_min 1 + p_max + 4) ≤ Nat.log 2 n :=
@@ -83,19 +77,15 @@ private theorem validRegime_param_mul_le_log {U V n R p_min q_min p_max q_max : 
 
 private theorem sixty_mul_s_add_le {s : ℕ} (hs : 30 ≤ s) :
     60 * (s + 1) + 40 ≤ 2 ^ (s - 18) := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hs
-  have hd1 : d + 1 ≤ 2 ^ d := Nat.succ_le_of_lt d.lt_two_pow_self
-  have h12 : (2 : ℕ) ^ 12 = 4096 := by norm_num
-  have hlin : 60 * (30 + d + 1) + 40 ≤ 2 ^ 12 * 2 ^ d := by
-    calc 60 * (30 + d + 1) + 40 = 1900 + 60 * d := by omega
-      _ ≤ 4096 * (d + 1) := by omega
-      _ ≤ 2 ^ 12 * 2 ^ d := by
-          rw [h12]
-          exact Nat.mul_le_mul_left _ hd1
-  refine hlin.trans_eq ?_
-  rw [← Nat.pow_add]
-  congr 1
-  omega
+  have hlt : s - 30 < 2 ^ (s - 30) := Nat.lt_two_pow_self
+  have hmul : 60 * (s + 1) + 40 ≤ 2 ^ 12 * 2 ^ (s - 30) := by omega
+  nat_log
+
+private theorem exp_half_le_half_log {L s : ℕ} (hs_ge : 30 ≤ s) (hs_pow : 2 ^ (10 * s) ≤ L) :
+    60 * (s + 1) * 2 ^ (9 * s + 10) ≤ L / 2 := by
+  have hpow_sum : 2 ^ (s - 18) * 2 ^ (9 * s + 10) ≤ L / 2 := by nat_log
+  exact (Nat.mul_le_mul_right _ ((by omega : 60 * (s + 1) ≤ 60 * (s + 1) + 40).trans
+    (sixty_mul_s_add_le hs_ge))).trans hpow_sum
 
 private theorem canonical_descFieldBits_le {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
@@ -203,10 +193,8 @@ private theorem canonical_minimap_widths_le_w {U V n R p_min q_min p_max q_max w
     (hschEl_le : P.idBits P.depth + 1 ≤ 36 * s + 45)⟩ := canonical_minimap_widths_le h
   have hn_leaf_le : leafN P ≤ 2 ^ (9 * s + 10) :=
     (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).1.trans hnf_s
-  have hpow_sum : 2 ^ (s - 18) * 2 ^ (9 * s + 10) ≤ L / 2 := by nat_log
   have hexp : 60 * (s + 1) * 2 ^ (9 * s + 10) ≤ L / 2 :=
-    (Nat.mul_le_mul_right _ ((by omega : 60 * (s + 1) ≤ 60 * (s + 1) + 40).trans
-      (sixty_mul_s_add_le (by omega)))).trans hpow_sum
+    exp_half_le_half_log (by omega) (by nat_log)
   have h1_9s : 1 ≤ 2 ^ (9 * s + 10) := Nat.two_pow_pos _
   have hB : ∀ {a c : ℕ}, a ≤ c * leafN P + 1 → c + 1 ≤ 60 * (s + 1) → a ≤ w := by
     intro a c ha hc
@@ -264,34 +252,19 @@ private theorem descBaseOff_exp_half_and_10M {L s : ℕ} (hs_ge : 30 ≤ s)
     10 * (2 ^ ((36 * s + 44) * 2 ^ (9 * s + 10)) * (2 * 2 ^ (36 * s + 46)) *
       (2 * 2 ^ (36 * s + 46)) * (2 * 2 ^ (36 * s + 46)) * 2 ^ (10 * s + 20)) ≤
       2 ^ (L / 2) := by
-  have hpow_sum : 2 ^ (s - 18) * 2 ^ (9 * s + 10) ≤ L / 2 := by
-    rw [← Nat.pow_add]
-    have h2 : 2 ^ (s - 18 + (9 * s + 10)) * 2 ≤ 2 ^ (10 * s) := by
-      rw [← Nat.pow_succ]
-      exact Nat.pow_le_pow_right Nat.two_pos (by omega)
-    exact (Nat.le_div_iff_mul_le Nat.two_pos).mpr (h2.trans hs_pow)
-  have hexp : 60 * (s + 1) * 2 ^ (9 * s + 10) ≤ L / 2 :=
-    (Nat.mul_le_mul_right _ ((by omega : 60 * (s + 1) ≤ 60 * (s + 1) + 40).trans
-      (sixty_mul_s_add_le (by omega)))).trans hpow_sum
+  have hexp := exp_half_le_half_log hs_ge hs_pow
   have h1024 : 1024 ≤ 2 ^ (9 * s + 10) :=
     (by decide : 1024 ≤ 2 ^ 10).trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
   have hpow_add : 118 * s + 165 ≤ (24 * s + 16) * 2 ^ (9 * s + 10) :=
     (by omega : 118 * s + 165 ≤ (24 * s + 16) * 1024).trans (Nat.mul_le_mul_left _ h1024)
   have hsum : 4 + ((36 * s + 44) * 2 ^ (9 * s + 10) + (36 * s + 47) +
       (36 * s + 47) + (36 * s + 47) + (10 * s + 20)) ≤ L / 2 := by
-    have h60 := (Nat.mul_le_mul_right (2 ^ (9 * s + 10))
-      (by omega : 60 * s + 60 ≤ 60 * (s + 1))).trans hexp
-    calc 4 + ((36 * s + 44) * 2 ^ (9 * s + 10) + (36 * s + 47) + (36 * s + 47) +
-            (36 * s + 47) + (10 * s + 20))
-        = (36 * s + 44) * 2 ^ (9 * s + 10) + (118 * s + 165) := by ring
-      _ ≤ (36 * s + 44) * 2 ^ (9 * s + 10) + (24 * s + 16) * 2 ^ (9 * s + 10) :=
-          Nat.add_le_add_left hpow_add _
-      _ = (60 * s + 60) * 2 ^ (9 * s + 10) := by ring
-      _ ≤ L / 2 := h60
+    have h1 : (36 * s + 44) * 2 ^ (9 * s + 10) + (24 * s + 16) * 2 ^ (9 * s + 10) =
+        60 * (s + 1) * 2 ^ (9 * s + 10) := by ring
+    omega
   have h2_1 : (2 : ℕ) * 2 ^ (36 * s + 46) = 2 ^ (36 * s + 47) := (pow_succ' 2 _).symm
-  rw [h2_1, ← Nat.pow_add, ← Nat.pow_add, ← Nat.pow_add, ← Nat.pow_add]
-  exact (Nat.mul_le_mul_right _ (by decide : 10 ≤ 2 ^ 4)).trans
-    (Eq.trans_le (Nat.pow_add 2 4 _).symm (Nat.pow_le_pow_right Nat.two_pos hsum))
+  rw [h2_1]
+  exact (Nat.mul_le_mul_right _ (by decide : 10 ≤ 2 ^ 4)).trans (by nat_log)
 
 private theorem descBaseOff_terms_le_ten_mul
     {base u nL cu hdrB subB slB seB idB Bcu B1 B2 : ℕ}
@@ -381,28 +354,19 @@ theorem descBaseOff_slack_le {U V n R p_min q_min p_max q_max : ℕ}
   have h2M : 2560000 ≤ L :=
     (Nat.le_mul_of_pos_right 2560000 (by omega)).trans (validRegime_param_mul_le_log h)
   have hn_2L : 2 ^ L ≤ n := Nat.pow_log_le_self 2 (by omega)
-  have hr_half : r ≤ 2 ^ (L / 2) := by
-    have hr_le_L : r ≤ L := h.redundancyRatio_le_log
-    have hsq : (L / 2) ^ 2 ≤ 2 ^ (L / 2) := Nat.sq_le_two_pow (by omega)
-    have hL_sq : L ≤ (L / 2) ^ 2 :=
-      ((by omega : L ≤ 3 * (L / 2)).trans (Nat.mul_le_mul_right _ (by omega))).trans_eq (sq _).symm
-    exact hr_le_L.trans (hL_sq.trans hsq)
+  have htw := Nat.two_mul_lt_two_pow (by omega : 3 ≤ L / 2)
+  have hr_half : r ≤ 2 ^ (L / 2) := h.redundancyRatio_le_log.trans (by omega)
   have hsm_r : (sentCountBitsOf P + 1) * r ≤ n := treeMeta_slack_le h
-  have hrest_r : (descBaseOffOf P - (sentCountBitsOf P + 1)) * r ≤ n :=
-    mul_le_of_le_two_pow_half (descBaseOff_sub_le_two_pow_half h) hr_half hn_2L
+  have hsub_le : descBaseOffOf P - (sentCountBitsOf P + 1) ≤ 2 ^ (L / 2) :=
+    descBaseOff_sub_le_two_pow_half h
+  have hrest_r : (descBaseOffOf P - (sentCountBitsOf P + 1)) * r ≤ n := by nat_log
   have hge : sentCountBitsOf P + 1 ≤ descBaseOffOf P := by
     dsimp only [descBaseOffOf, mmBufOffOf, mmActOffOf, elemTabOffOf, chooseTabOffOf,
       mmTablesEndOff, mmRelocOff, mmTransMetaOff, mmLookupEndOff, mmSubTabOff,
       canonicalMinimapReplaceLayout, canonicalMinimapEnv, mmTabBitOffOf, schemeBitOffOf]
     omega
-  calc descBaseOffOf P * r
-      = ((sentCountBitsOf P + 1) + (descBaseOffOf P - (sentCountBitsOf P + 1))) * r := by
-        congr 1
-        omega
-    _ = (sentCountBitsOf P + 1) * r + (descBaseOffOf P - (sentCountBitsOf P + 1)) * r :=
-        Nat.add_mul _ _ r
-    _ ≤ n + n := Nat.add_le_add hsm_r hrest_r
-    _ = 2 * n := by ring
+  rw [← Nat.add_sub_of_le hge, Nat.add_mul]
+  exact (Nat.add_le_add hsm_r hrest_r).trans_eq (by ring)
 
 /-- `canonicalMinimapBaseSubEnv (canonicalSchedule h) w streamBase` satisfies
 `MinimapBaseSubEnv.Valid` at `leafX (canonicalSchedule h)` whenever `U ≤ 2 ^ w` and
@@ -531,9 +495,10 @@ private theorem dfsAndDesc_slack_le {U V n R p_min q_min p_max q_max : ℕ}
           (h3L2.trans hhL3)
       have htab : 2 ^ (sub3TotalBits P (leafSubBitsOf P) + P.idBits 3) *
           (Nat.clog 2 (P.cap + P.depth + 2) + P.idBits 3) * r ≤ n := by
+        have hpow_sub : 2 ^ (sub3TotalBits P (leafSubBitsOf P) + P.idBits 3) ≤ 2 ^ (L / 2) :=
+          Nat.pow_le_pow_right Nat.two_pos (by omega)
         rw [Nat.mul_assoc]
-        exact mul_le_of_le_two_pow_half (Nat.pow_le_pow_right Nat.two_pos (by omega)) hmul_half
-          hn_2L
+        nat_log
       rw [Nat.add_mul]
       omega
     · rw [ite_eq_right h3, ite_eq_right h3]
@@ -552,21 +517,12 @@ private theorem seedsAndWait_slack_le {U V n R p_min q_min p_max q_max : ℕ}
   set r := redundancyRatio n R
   have hwait_le2 : (∑ j ∈ Finset.range (P.depth + 1), levelWaitSliceBits P j) ≤
       2 * P.allWaitingListsBits := by
-    have hsp : Finset.range (P.depth + 1) = Finset.range 2 ∪ Finset.Icc 2 P.depth := by
-      ext x
-      simp only [Finset.mem_range, Finset.mem_union, Finset.mem_Icc]
-      have := P.two_le_depth
-      omega
-    rw [hsp, Finset.sum_union (Finset.disjoint_left.mpr fun x h1 h2 => by
-      have := Finset.mem_range.mp h1
-      have := (Finset.mem_Icc.mp h2).1
-      omega)]
-    have hz : (∑ x ∈ Finset.range 2, levelWaitSliceBits P x) = 0 :=
-      Finset.sum_eq_zero fun x hx => by
-        dsimp only [levelWaitSliceBits]
-        have := Finset.mem_range.mp hx
-        exact ite_eq_right (by omega)
-    rw [hz, zero_add]
+    have hsub_eq : ∑ j ∈ Finset.range (P.depth + 1), levelWaitSliceBits P j =
+        ∑ j ∈ Finset.Icc 2 P.depth, levelWaitSliceBits P j :=
+      (Finset.sum_subset (fun x hx => Finset.mem_range.mpr
+          (Nat.lt_succ_of_le (Finset.mem_Icc.mp hx).2))
+        fun x _ hx => ite_eq_right fun h => hx (Finset.mem_Icc.mpr h)).symm
+    rw [hsub_eq]
     dsimp only [TreeSchedule.allWaitingListsBits]
     rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun ℓ hℓ => ?_
@@ -620,21 +576,11 @@ private theorem innerMeta_slack_le {U V n R p_min q_min p_max q_max : ℕ}
     (succinctTableMetaBits (P.idBits ℓ) (P.tableCap ℓ) +
       P.tableCap ℓ * Nat.clog 2 (2 * (P.nFloor ℓ + 1)))
   have hsum1 : (∑ j ∈ Finset.range P.depth, levelInnerMetaSliceBits P j) ≤ 5 * S := by
-    have hsp : Finset.range P.depth = Finset.range 2 ∪ Finset.Ico 2 P.depth := by
-      ext x
-      simp only [Finset.mem_range, Finset.mem_union, Finset.mem_Ico]
-      have := P.two_le_depth
-      omega
-    rw [hsp, Finset.sum_union (Finset.disjoint_left.mpr fun x h1 h2 => by
-      have := Finset.mem_range.mp h1
-      have := (Finset.mem_Ico.mp h2).1
-      omega)]
-    have hz : (∑ x ∈ Finset.range 2, levelInnerMetaSliceBits P x) = 0 :=
-      Finset.sum_eq_zero fun x hx => by
-        dsimp only [levelInnerMetaSliceBits]
-        have := Finset.mem_range.mp hx
-        exact ite_eq_right (by omega)
-    rw [hz, zero_add, Finset.mul_sum]
+    have hsub_eq : ∑ j ∈ Finset.range P.depth, levelInnerMetaSliceBits P j =
+        ∑ j ∈ Finset.Ico 2 P.depth, levelInnerMetaSliceBits P j :=
+      (Finset.sum_subset (fun x hx => Finset.mem_range.mpr (Finset.mem_Ico.mp hx).2)
+        fun x _ hx => ite_eq_right fun h => hx (Finset.mem_Ico.mpr h)).symm
+    rw [hsub_eq, Finset.mul_sum]
     refine Finset.sum_le_sum fun ℓ hℓ => ?_
     obtain ⟨h2, hlt⟩ := Finset.mem_Ico.mp hℓ
     dsimp only [levelInnerMetaSliceBits, nodeInnerMetaBits]
@@ -779,6 +725,17 @@ private theorem canonical_workBuffer_bounds {U V n R p_min q_min p_max q_max : �
       (paddedUniv_le_two_pow_mul_log h)
   exact ⟨hptr_2L, hwm_le, hrad_pow, hid1_le, hq1_le, hN1_L9⟩
 
+private theorem canonical_workPreamble {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    let L := Nat.log 2 n
+    let P1 := 2 * (p_max + 2) * L
+    2560000 * (max q_min 1 + p_max + 4) ≤ L ∧
+    P1 ≤ L ^ 2 ∧ descFieldBits (canonicalSchedule h) ≤ P1 ∧ L ≤ P1 := by
+  have hpm := validRegime_param_mul_le_log h
+  exact ⟨hpm, (Nat.mul_le_mul_right _ (by omega : 2 * (p_max + 2) ≤ Nat.log 2 n)).trans
+    (sq _).symm.le, canonical_descFieldBits_le h,
+    Nat.le_mul_of_pos_left _ (by omega : 1 ≤ 2 * (p_max + 2))⟩
+
 private theorem canonical_workRoot_slack_le {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
@@ -789,16 +746,11 @@ private theorem canonical_workRoot_slack_le {U V n R p_min q_min p_max q_max : �
   set L := Nat.log 2 n
   set P1 := 2 * (p_max + 2) * L
   have hr_le_L : r ≤ L := h.redundancyRatio_le_log
-  have hpm := validRegime_param_mul_le_log h
-  change 2560000 * (max q_min 1 + p_max + 4) ≤ L at hpm
-  have h2M : 2560000 ≤ L := (Nat.le_mul_of_pos_right 2560000 (by omega)).trans hpm
-  have hP1_L2 : P1 ≤ L ^ 2 :=
-    (Nat.mul_le_mul_right L (by omega : 2 * (p_max + 2) ≤ L)).trans (sq L).symm.le
-  have hdfB_le : descFieldBits P ≤ P1 := canonical_descFieldBits_le h
+  obtain ⟨(hpm : 2560000 * (max q_min 1 + p_max + 4) ≤ L), (hP1_L2 : P1 ≤ L ^ 2),
+    (hdfB_le : descFieldBits P ≤ P1), (hL_P1 : L ≤ P1)⟩ := canonical_workPreamble h
   obtain ⟨(hptr : ptrBitsOf P ≤ 2 * L), -, -, (hid1 : P.idBits 1 ≤ 2 * P1),
     (hq1 : Nat.clog 2 (P.quotUniv 1) ≤ P1), (hN1_L9 : P.numNodes 1 * L ^ 9 ≤ n)⟩ :=
     canonical_workBuffer_bounds h
-  have hL_P1 : L ≤ P1 := Nat.le_mul_of_pos_left L (by omega : 1 ≤ 2 * (p_max + 2))
   have hN1_part_r :
       (3 * P.numNodes 1 * ptrBitsOf P + P.numNodes 1 * (2 * descFieldBits P + 1)) * r ≤ n := by
     have h9 : 9 * P1 ≤ L ^ 3 :=
@@ -856,18 +808,13 @@ private theorem canonical_workSubtree_slack_le {U V n R p_min q_min p_max q_max 
   set P1 := 2 * (p_max + 2) * L
   have hn2 := h.two_le_n
   have hr_le_L : r ≤ L := h.redundancyRatio_le_log
-  have hpm := validRegime_param_mul_le_log h
-  change 2560000 * (max q_min 1 + p_max + 4) ≤ L at hpm
-  have h2M : 2560000 ≤ L := (Nat.le_mul_of_pos_right 2560000 (by omega)).trans hpm
   have hn_2L : 2 ^ L ≤ n := Nat.pow_log_le_self 2 (by omega)
-  have hP1_L2 : P1 ≤ L ^ 2 :=
-    (Nat.mul_le_mul_right L (by omega : 2 * (p_max + 2) ≤ L)).trans (sq L).symm.le
-  have hdfB_le : descFieldBits P ≤ P1 := canonical_descFieldBits_le h
+  obtain ⟨(hpm : 2560000 * (max q_min 1 + p_max + 4) ≤ L), (hP1_L2 : P1 ≤ L ^ 2),
+    (hdfB_le : descFieldBits P ≤ P1), (hL_P1 : L ≤ P1)⟩ := canonical_workPreamble h
   obtain ⟨(hptr : ptrBitsOf P ≤ 2 * L), (hwm : workMaxSubtreeItems P ≤ 8 * P1 ^ 9),
     (hrad : 2 ^ maxRadBitsOf P ≤ 8 * P1 ^ 9), (hid1 : P.idBits 1 ≤ 2 * P1), -, -⟩ :=
     canonical_workBuffer_bounds h
   have hbr : bridgeSeedBitsOf P ≤ 400 * P1 ^ 2 := canonical_bridgeSeedBits_le h
-  have hL_P1 : L ≤ P1 := Nat.le_mul_of_pos_left L (by omega : 1 ≤ 2 * (p_max + 2))
   have h1_P1 : 1 ≤ P1 := by omega
   have ht1 : 3 * workMaxSubtreeItems P * (P.idBits 1 + ptrBitsOf P) ≤ 96 * P1 ^ 10 :=
     (Nat.mul_le_mul (Nat.mul_le_mul_left 3 hwm)
@@ -956,7 +903,7 @@ private theorem forestBitOff_slack_le {U V n R p_min q_min p_max q_max : ℕ}
     leafHdrPart ≤ forestBitOffOf P ∧
     (forestBitOffOf P - leafHdrPart) ≤ 1500000 * R := by
   intro P leafHdrPart
-  set r := redundancyRatio n R
+  let r := redundancyRatio n R
   have hr1 : 1 ≤ r := h.one_le_redundancyRatio
   have hsub_leaf_decomp : sub3RegionBitsOf P + leafSub2BitsOf P =
       (if 3 ≤ P.depth then ∑ j ∈ Finset.Icc 3 P.depth, P.numNodes j * P.nodeHashSeedBits j
@@ -1000,16 +947,11 @@ private theorem forestBitOff_slack_le {U V n R p_min q_min p_max q_max : ℕ}
     rw [hadd_fbo, Nat.add_sub_cancel, Nat.add_mul, Nat.add_mul, Nat.add_mul, Nat.add_mul,
       Nat.add_mul]
     have h1 : descBaseOffOf P * r ≤ 2 * n := descBaseOff_slack_le h
-    obtain ⟨(h2 : ((P.depth + 1) * (24 * descFieldBits P)) * r ≤ n),
-      (h3 : (dfsScratchBitsOf P + dfsTabBitsOf P) * r ≤ 2 * n)⟩ := dfsAndDesc_slack_le h
-    have h4 : (2 * (∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j) +
-        (if 3 ≤ P.depth then ∑ j ∈ Finset.Icc 3 P.depth, P.numNodes j * P.nodeHashSeedBits j
-         else 0) + (∑ j ∈ Finset.range (P.depth + 1), levelWaitSliceBits P j)) * r ≤ 5100 * n :=
-      seedsAndWait_slack_le h
-    have h5 : ((∑ j ∈ Finset.range P.depth, levelInnerMetaSliceBits P j) +
-        (if 3 ≤ P.depth then ∑ j ∈ Finset.Ico 3 P.depth, P.numNodes j * nodeInnerMetaBits P j
-         else 0)) * r ≤ 720000 * n := innerMeta_slack_le h
-    have h6 : (forestBitOffOf P - workTmpHdrOffOf P) * r ≤ 10 * n := workRegion_slack_le h
+    obtain ⟨h2, h3⟩ := dfsAndDesc_slack_le h
+    have h4 := seedsAndWait_slack_le h
+    have h5 := innerMeta_slack_le h
+    have h6 := workRegion_slack_le h
+    dsimp only [P, r] at h1 ⊢
     omega
   exact ⟨hadd_fbo.symm ▸ Nat.le_add_left _ _,
     (le_two_mul_effRedundancy_of_mul_ratio_le h.redundancy_pos hr1 htot_r).trans

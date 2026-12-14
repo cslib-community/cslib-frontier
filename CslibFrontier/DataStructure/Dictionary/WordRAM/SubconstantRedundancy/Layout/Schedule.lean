@@ -593,7 +593,7 @@ private theorem canonical_sub3NodeBits_le {U V n R p_min q_min p_max q_max j : �
   let P := canonicalSchedule h
   set t := Nat.log 2 (Nat.log 2 n)
   have ht_ge : 300 ≤ t := h.three_hundred_le_log_log
-  obtain ⟨hpred_j, hnf_j, hid_j, _⟩ := (canonical_sub3_level_bounds h (hj3.trans hjk)).2 j hj3 hjk
+  obtain ⟨hpred_j, hnf_j, hid_j, _⟩ := (canonical_sub3_level_bounds h).2 j hj3 hjk
   change P.idBits (j - 1) ≤ 444 * t at hpred_j
   change P.nFloor j ≤ t ^ 11 at hnf_j
   change P.idBits j ≤ 444 * t at hid_j
@@ -654,7 +654,7 @@ theorem canonical_sub3TotalBits_add_idBits3_le {U V n R p_min q_min p_max q_max 
     have hd : t / 32 - 9 < 2 ^ (t / 32 - 9) := Nat.lt_two_pow_self
     have ht_2m : t ≤ 2 ^ 9 * 2 ^ (t / 32 - 9) := by omega
     nat_log
-  obtain ⟨hk_3t, hb⟩ := canonical_sub3_level_bounds h h3
+  obtain ⟨hk_3t, hb⟩ := canonical_sub3_level_bounds h
   change P.depth ≤ 3 * t at hk_3t
   have hterm : ∀ j ∈ Finset.Icc 3 P.depth,
       (P.numNodes j / P.numNodes 3) * sub3NodeBits P (leafSubBitsOf P) j ≤ t ^ 26 := by
