@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
+import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -95,27 +95,18 @@ theorem indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
         (fun n => (setup n).map (n, ·))
         (parallelSimulator F.chaumPedersenSimulator fun i => k i.1))
       Within (fun n _ => 2 * (k n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n) := by
-  refine (indistinguishableWithin_chvzkGame_parallelRepetition (fun i => k i.1) k
-    (fun i => F.efficientSpecialHVZK_chaumPedersen_ideal.specialHVZK i)
-    F.simulatorRealizedBy_chaumPedersenSimulator
-    (Within := Within) (εP := fun n _ => (1 / 2 : ℝ≥0) ^ n) (εS := fun n _ => (1 / 2 : ℝ≥0) ^ n)
-    (fun n i hi => ?_) (fun n _ i hi x y _ c => ?_) fun n _ i hi => ?_).mono fun n _ => ?_
-  · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    exact le_rfl
-  · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    have hclose := F.closeTo_transcript_linearProbFamily
-      (fun j (s : F.Carrier j.2 × F.Carrier j.2 × F.Carrier j.2) =>
-        (LinearMap.toSpanSingleton (ZMod (F.order j.2)) (F.Carrier j.2) (F.generator j.2)).prod
-          (LinearMap.toSpanSingleton (ZMod (F.order j.2)) (F.Carrier j.2) s.1))
-      (fun _ => Prod.snd) (fun _ => Function.Embedding.refl _) (n, d) x y c
-    refine hclose.mono ?_
-    rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
-      ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
-  · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-    rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
-      ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
-  · ring_nf
-    exact le_rfl
+  refine (F.indistinguishableWithin_chvzkGame_linearProbFamily_parallelRepetition
+    (ψ := fun j (s : F.Carrier j.2 × F.Carrier j.2 × F.Carrier j.2) =>
+      (LinearMap.toSpanSingleton (ZMod (F.order j.2)) (F.Carrier j.2) (F.generator j.2)).prod
+        (LinearMap.toSpanSingleton (ZMod (F.order j.2)) (F.Carrier j.2) s.1))
+    (u := fun _ => Prod.snd) (ι := fun _ => Function.Embedding.refl _)
+    setup (fun i => k i.1) k (fun i => F.efficientSpecialHVZK_chaumPedersen_ideal.specialHVZK i)
+    F.simulatorRealizedBy_chaumPedersenSimulator (fun _ _ _ => le_rfl)
+    (εS := fun n _ => (1 / 2 : ℝ≥0) ^ n) fun n _ d _ => by
+      rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
+        ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]).mono fun n _ => ?_
+  ring_nf
+  exact le_rfl
 
 end ConcreteSHVZK
 

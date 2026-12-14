@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Crypto.Computational.ModulusGeneration.Concrete
 import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
@@ -1359,3 +1360,242 @@ private theorem lyub_simulation_indistinguishable_one :
 end CslibFrontierTests.Crypto.ConcreteLyubashevsky
 
 end ConcreteLyubashevskySection
+
+/-! ## ConcreteLinearSigma -/
+
+section ConcreteLinearSigmaSection
+
+namespace CslibFrontierTests.Crypto.ConcreteLinearSigma
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol
+  Cslib.Probability Cslib.Interactive Turing.MultiTapeTM
+open scoped ENNReal NNReal
+
+private def lin23Desc : schnorrGroups.Desc :=
+  ({ modulus := 23
+     order := 11
+     generatorResidue := 2
+     prime_modulus := by decide
+     prime_order := by decide
+     one_lt_generator := by decide
+     generator_lt := by decide
+     generator_pow := by decide } : SchnorrGroup.Desc)
+
+private lemma lin23_card : Fintype.card (ZMod (schnorrGroups.order lin23Desc)) = 11 := by
+  rw [ZMod.card]
+  rfl
+
+private noncomputable def linSetup : ℕ → PMF schnorrGroups.Desc := fun _ => PMF.pure lin23Desc
+
+private noncomputable def schnorrMap (i : ℕ × schnorrGroups.Desc) :
+    schnorrGroups.Carrier i.2 →
+      ZMod (schnorrGroups.order i.2) →ₗ[ZMod (schnorrGroups.order i.2)]
+        schnorrGroups.Carrier i.2 :=
+  fun _ =>
+    LinearMap.toSpanSingleton (ZMod (schnorrGroups.order i.2)) (schnorrGroups.Carrier i.2)
+      (schnorrGroups.generator i.2)
+
+private lemma schnorrSimulator_realizes :
+    SimulatorRealizedBy
+      (fun i => linearSimulate (schnorrMap i) id (Function.Embedding.refl _))
+      schnorrGroups.schnorrSimulator (fun i => 1 / 2 ^ i.1) :=
+  schnorrGroups.simulatorRealizedBy_schnorrSimulator
+
+private noncomputable def linFalseMap (i : ℕ × schnorrGroups.Desc) :
+    Unit →
+      ZMod (schnorrGroups.order i.2) →ₗ[ZMod (schnorrGroups.order i.2)]
+        schnorrGroups.Carrier i.2 :=
+  fun _ => 0
+
+private def linFalseTarget (i : ℕ × schnorrGroups.Desc) :
+    Unit → schnorrGroups.Carrier i.2 :=
+  fun _ => schnorrGroups.generator i.2
+
+private lemma linFalse_unsat (i : ℕ × schnorrGroups.Desc) :
+    ¬ ∃ x, linFalseMap i () x = linFalseTarget i () := by
+  rintro ⟨x, hx⟩
+  exact (schnorrGroups.generator_ne_zero i.2).symm hx
+
+private def linFalseEncoding :
+    Encoding (ℕ × schnorrGroups.Desc) (fun _ => Unit)
+      (fun i => schnorrGroups.Carrier i.2)
+      (fun i => ZMod (schnorrGroups.order i.2)) (fun i => ZMod (schnorrGroups.order i.2)) where
+  index := encProd encUnary schnorrGroups.encDesc
+  statement _ := encUnit
+  commitment i := schnorrGroups.encodeEmbedding i.2
+  challenge i := schnorrGroups.encScalar i.2
+  response i := schnorrGroups.encScalar i.2
+
+/-- Concrete Attack Game 20.4 SHVZK bounds (`chvzkRealGame` vs `chvzkSimGame`) for single-session,
+`k`-fold parallel-repeated (`k = 2`), and `AND`-composed fair-coin `linearProbFamily` on
+`schnorrGroups`, plus concrete `< 1` non-vacuity at `n = 4`. -/
+example {σ : Type}
+    (Within₁ : ℕ → Unit →
+      CHVZKAdversary (ℕ × schnorrGroups.Desc) (fun i => ZMod (schnorrGroups.order i.2))
+        (fun i => schnorrGroups.Carrier i.2) (fun i => schnorrGroups.Carrier i.2)
+        (fun i => ZMod (schnorrGroups.order i.2)) (fun i => ZMod (schnorrGroups.order i.2))
+        σ → Prop)
+    (Within₂ : ℕ → Unit →
+      CHVZKAdversary (ℕ × schnorrGroups.Desc) (fun i => ZMod (schnorrGroups.order i.2))
+        (fun i => schnorrGroups.Carrier i.2)
+        (fun i => Fin 2 → schnorrGroups.Carrier i.2)
+        (fun i => Fin 2 → ZMod (schnorrGroups.order i.2))
+        (fun i => Fin 2 → ZMod (schnorrGroups.order i.2)) σ → Prop)
+    (Within₃ : ℕ → Unit →
+      CHVZKAdversary (ℕ × schnorrGroups.Desc)
+        (fun i => ZMod (schnorrGroups.order i.2) × ZMod (schnorrGroups.order i.2))
+        (fun i => schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
+        (fun i => schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
+        (fun i => ZMod (schnorrGroups.order i.2))
+        (fun i => ZMod (schnorrGroups.order i.2) × ZMod (schnorrGroups.order i.2)) σ → Prop) :
+    Game.IndistinguishableWithin
+        (chvzkRealGame
+          (schnorrGroups.linearProbFamily schnorrMap (fun _ => id)
+            (fun _ => Function.Embedding.refl _))
+          (fun i x y => schnorrMap i y x = y) (fun n => (linSetup n).map (n, ·)))
+        (chvzkSimGame (fun i x y => schnorrMap i y x = y) (fun n => (linSetup n).map (n, ·))
+          schnorrGroups.schnorrSimulator)
+        Within₁ (fun n _ => (1 / 2 : ℝ≥0) ^ n + (1 / 2 : ℝ≥0) ^ n) ∧
+      Game.IndistinguishableWithin
+        (chvzkRealGame
+          (fun i => (schnorrGroups.linearProbFamily schnorrMap (fun _ => id)
+            (fun _ => Function.Embedding.refl _) i).parallelRepetition 2)
+          (fun i x y => schnorrMap i y x = y) (fun n => (linSetup n).map (n, ·)))
+        (chvzkSimGame (fun i x y => schnorrMap i y x = y) (fun n => (linSetup n).map (n, ·))
+          (parallelSimulator schnorrGroups.schnorrSimulator fun _ => 2))
+        Within₂ (fun n _ => (2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n + (2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n) ∧
+      Game.IndistinguishableWithin
+        (chvzkRealGame
+          (fun i =>
+            (schnorrGroups.linearProbFamily schnorrMap (fun _ => id)
+              (fun _ => Function.Embedding.refl _) i).andProof
+            (schnorrGroups.linearProbFamily schnorrMap (fun _ => id)
+              (fun _ => Function.Embedding.refl _) i))
+          (fun i x y => schnorrMap i y.1 x.1 = y.1 ∧ schnorrMap i y.2 x.2 = y.2)
+          (fun n => (linSetup n).map (n, ·)))
+        (chvzkSimGame
+          (fun i x y => schnorrMap i y.1 x.1 = y.1 ∧ schnorrMap i y.2 x.2 = y.2)
+          (fun n => (linSetup n).map (n, ·))
+          (andSimulator schnorrGroups.schnorrSimulator schnorrGroups.schnorrSimulator))
+        Within₃
+        (fun n _ => 2 * (1 / 2 : ℝ≥0) ^ n + ((1 / 2 : ℝ≥0) ^ n + (1 / 2 : ℝ≥0) ^ n)) ∧
+      ((2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 4 + (2 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 4 < 1) := by
+  have hS : ∀ i,
+      (linear (schnorrMap i) id (Function.Embedding.refl _)).SpecialHVZK
+        (fun x y => schnorrMap i y x = y)
+        (linearSimulate (schnorrMap i) id (Function.Embedding.refl _)) :=
+    fun _ => schnorrGroups.efficientSpecialHVZK_schnorr_ideal.specialHVZK _
+  have hδ : ∀ n (_ : Unit), ∀ d ∈ (linSetup n).support,
+      ((1 / 2 ^ (n, d).1 : ℝ≥0∞)) ≤ (((1 / 2 : ℝ≥0) ^ n : ℝ≥0) : ℝ≥0∞) := by
+    intro n _ d _
+    simp
+  refine ⟨?_, ?_, ?_, by norm_num⟩
+  · exact schnorrGroups.indistinguishableWithin_chvzkGame_linearProbFamily
+      linSetup hS schnorrSimulator_realizes hδ
+  · exact schnorrGroups.indistinguishableWithin_chvzkGame_linearProbFamily_parallelRepetition
+      linSetup (fun _ => 2) (fun _ => 2) hS schnorrSimulator_realizes (fun _ _ _ => le_rfl) hδ
+  · exact schnorrGroups.indistinguishableWithin_chvzkGame_linearProbFamily_andProof
+      linSetup hS hS schnorrSimulator_realizes schnorrSimulator_realizes hδ hδ
+
+/-- Concrete special soundness, `1 / 11` and `(1 / 11) ^ 2 = 1 / 121` witnessless
+`acceptanceGame` soundness, zero-response challenge-guessing `soundGame` equality, and
+sharpness refutations for `linearProbFamily` on `(p, q, g) = (23, 11, 2)`. -/
+example :
+    (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+        (fun _ => Function.Embedding.refl _) (0, lin23Desc)).SpecialSoundness
+      (fun x y => linFalseMap (0, lin23Desc) y x = linFalseTarget (0, lin23Desc) y)
+      (linearExtract (Function.Embedding.refl _)) ∧
+    Game.SuccWithin
+      (fun A n => acceptanceGame
+        (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+          (fun _ => Function.Embedding.refl _))
+        linFalseEncoding A (n, lin23Desc) () (PMF.uniformOfFintype _))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 1 / (11 : ℝ≥0)) ∧
+    Game.SuccWithin
+      (fun A n => acceptanceGame
+        (fun i => (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+          (fun _ => Function.Embedding.refl _) i).parallelRepetition 2)
+        (linFalseEncoding.parallelRepetition fun _ => 2) A (n, lin23Desc) ()
+        (PMF.uniformOfFintype _))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / (11 : ℝ≥0)) ^ 2) ∧
+    (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+      (fun _ => Function.Embedding.refl _) (0, lin23Desc)).Accepts ()
+      (-((1 : ZMod (schnorrGroups.order (0, lin23Desc).2)) • linFalseTarget (0, lin23Desc) ()))
+      1 0 ∧
+    Game.succProbability
+      ((schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+        (fun _ => Function.Embedding.refl _) (0, lin23Desc)).soundGame ()
+        ((schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+          (fun _ => Function.Embedding.refl _) (0, lin23Desc)).interactiveFixedProver
+          (-((1 : ZMod (schnorrGroups.order (0, lin23Desc).2)) • linFalseTarget (0, lin23Desc) ()))
+          0) 0) =
+      (11 : ℝ≥0)⁻¹ ∧
+    ¬ Game.SuccWithin
+        (fun A n => (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+          (fun _ => Function.Embedding.refl _) (0, lin23Desc)).soundGame () A n)
+        (fun _ (_ : Unit) A => A =
+          (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+            (fun _ => Function.Embedding.refl _) (0, lin23Desc)).interactiveFixedProver
+            (-((1 : ZMod (schnorrGroups.order (0, lin23Desc).2)) •
+              linFalseTarget (0, lin23Desc) ())) 0)
+        (fun _ _ => (12 : ℝ≥0)⁻¹) ∧
+    ((11 : ℝ≥0)⁻¹) ^ 2 ≤
+      Game.succProbability
+        (acceptanceGame
+          (fun i => (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+            (fun _ => Function.Embedding.refl _) i).parallelRepetition 2)
+          (linFalseEncoding.parallelRepetition fun _ => 2)
+          (constantProver (linFalseEncoding.parallelRepetition fun _ => 2)
+            (fun i _ => -((1 : ZMod (schnorrGroups.order i.2)) • linFalseTarget i ()))
+            (fun _ _ => 0))
+          (0, lin23Desc) () (PMF.uniformOfFintype _)) ∧
+    ¬ Game.SuccWithin
+        (fun A n => acceptanceGame
+          (fun i => (schnorrGroups.linearProbFamily linFalseMap linFalseTarget
+            (fun _ => Function.Embedding.refl _) i).parallelRepetition 2)
+          (linFalseEncoding.parallelRepetition fun _ => 2) A (n, lin23Desc) ()
+          (PMF.uniformOfFintype _))
+        (fun _ (_ : Unit) A => A =
+          constantProver (linFalseEncoding.parallelRepetition fun _ => 2)
+            (fun i _ => -((1 : ZMod (schnorrGroups.order i.2)) • linFalseTarget i ()))
+            (fun _ _ => 0))
+        (fun _ _ => (122 : ℝ≥0)⁻¹) := by
+  have hy_lang : () ∉ Interactive.language
+      (Function.swap fun x y => linFalseMap (0, lin23Desc) y x = linFalseTarget (0, lin23Desc) y) :=
+    fun ⟨x, hx⟩ => linFalse_unsat (0, lin23Desc) ⟨x, hx⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact schnorrGroups.linearProbFamily_specialSoundness linFalseMap linFalseTarget
+      (fun _ => Function.Embedding.refl _) (0, lin23Desc)
+  · simpa only [lin23_card, Nat.cast_ofNat] using
+      schnorrGroups.succWithin_acceptanceGame_linearProbFamily linFalseMap linFalseTarget
+        (fun _ => Function.Embedding.refl _) linFalseEncoding
+        (idx := fun n => (n, lin23Desc)) (y := fun _ => ())
+        (fun n => linFalse_unsat (n, lin23Desc)) (Within := fun _ (_ : Unit) _ => True)
+  · simpa only [lin23_card, Nat.cast_ofNat] using
+      schnorrGroups.succWithin_acceptanceGame_linearProbFamily_parallelRepetition linFalseMap
+        linFalseTarget (fun _ => Function.Embedding.refl _) linFalseEncoding (fun _ => 2)
+        (idx := fun n => (n, lin23Desc)) (y := fun _ => ())
+        (fun n => linFalse_unsat (n, lin23Desc)) (Within := fun _ (_ : Unit) _ => True)
+  · exact schnorrGroups.linearProbFamily_accepts_negSmul_zero linFalseMap linFalseTarget
+      (fun _ => Function.Embedding.refl _) (0, lin23Desc) () 1
+  · simpa only [lin23_card, Nat.cast_ofNat, Function.Embedding.refl_apply] using
+      schnorrGroups.succProbability_soundGame_linearProbFamily_zeroGuess linFalseMap linFalseTarget
+        (fun _ => Function.Embedding.refl _) (0, lin23Desc) hy_lang 1 0
+  · refine schnorrGroups.not_succWithin_soundGame_linearProbFamily_lt linFalseMap linFalseTarget
+      (fun _ => Function.Embedding.refl _) (i := (0, lin23Desc)) (y := fun _ => ()) hy_lang
+      (c₀ := (1 : ZMod (schnorrGroups.order lin23Desc))) (n₀ := 0) (r₀ := ()) rfl ?_
+    rw [lin23_card]
+    norm_num
+  · simpa only [lin23_card, Nat.cast_ofNat, Function.Embedding.refl_apply] using
+      schnorrGroups.inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess linFalseMap
+        linFalseTarget (fun _ => Function.Embedding.refl _) linFalseEncoding (fun _ => 2)
+        (fun _ => ()) (fun _ _ => 1) (0, lin23Desc)
+  · refine schnorrGroups.not_succWithin_acceptanceGame_linearProbFamily_parallelRepetition_lt
+      linFalseMap linFalseTarget (fun _ => Function.Embedding.refl _) linFalseEncoding (fun _ => 2)
+      (fun n => (n, lin23Desc)) (fun _ => ()) (fun _ _ => 1) (n₀ := 0) (r₀ := ()) rfl ?_
+    rw [lin23_card]
+    norm_num
+
+end CslibFrontierTests.Crypto.ConcreteLinearSigma
+
+end ConcreteLinearSigmaSection
