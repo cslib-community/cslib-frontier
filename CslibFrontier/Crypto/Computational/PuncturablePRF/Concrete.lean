@@ -32,9 +32,8 @@ Because `WithinPPRFControl` and `WithinDistinguisherControl` track machine dimen
 `(tapes, states)` independent of `n` and the adversary together with halting step profiles, these
 concrete transfers block exponential lookup-table non-uniformity and recover asymptotic uniform
 strict-PPT security (`selectivePuncturedSecure_of_controlWithin`, `copathSecure_of_controlWithin`).
-We also provide unconditional domain-boundary exactness theorems (`inLen n = 0` and out-of-domain
-targets yield exact `0` advantage) and explicit finite-control sharpness/refutation witnesses via
-`zeroDoubler`.
+We also provide domain-boundary exactness theorems (`inLen n = 0` yields exact `0` advantage)
+and explicit finite-control sharpness/refutation witnesses via `zeroDoubler`.
 
 ## Main definitions
 
@@ -43,9 +42,12 @@ targets yield exact `0` advantage) and explicit finite-control sharpness/refutat
   scalar `StageControlBudgets`).
 * `Cslib.Crypto.GGM.zeroDoubler`, `Cslib.Crypto.GGM.zeroTargetAdversary`,
   `Cslib.Crypto.GGM.zeroCopathAdversary`: degenerate PRG and explicit strict-PPT / finite-control
-  attackers achieving `1 - (1 / 2) ^ n` distinguishing advantage for `1 ≤ n`.
+  attackers achieving exact `1 - (1 / 2) ^ n` distinguishing advantage.
 
 ## Main results
+
+* `Cslib.Crypto.TwoStage.IsPPT.exists_withinPPRFControl`: uniform strict-PPT extraction into
+  `WithinPPRFControl`.
 
 * `Cslib.Crypto.GGM.exists_withinControlProfile_pprfHopDistinguisher`,
   `Cslib.Crypto.GGM.exists_withinControlProfile_pprfCopathDistinguisher`: explicit finite-control
@@ -101,15 +103,29 @@ thresholds `chooseLen n` and `guessLen n B.choose.steps`. -/
       (fun k => guessLen k B.choose.steps) n B.guess
       (fun ⟨k, state, inp⟩ => (adversary k).guess state inp)
 
+end Cslib.Crypto.GGM
+
+namespace Cslib.Crypto
+
+open Probability Probability.ControlTime Encryption Turing.MultiTapeTM
+
 /-- Extract a uniform `StageControlProfile` from a uniform strict-PPT two-stage adversary. -/
 theorem TwoStage.IsPPT.exists_withinPPRFControl {I₂ σ : Type} {encI₂ : I₂ ↪ List Bool}
     {encσ : σ ↪ List Bool} {adversary : ℕ → TwoStage Unit (List Bool) I₂ Bool σ}
     (hA : TwoStage.IsPPT encUnit encBits encI₂ encBool encσ adversary) :
     ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
-      PolynomiallyBounded B.guess.profile ∧ ∀ n, WithinPPRFControl encI₂ encσ n B adversary := by
+      PolynomiallyBounded B.guess.profile ∧
+      ∀ n, GGM.WithinPPRFControl encI₂ encσ n B adversary := by
   obtain ⟨bChoose, hcChoose, hwChoose⟩ := exists_withinControlProfile_of_isPPTOn hA.choose
   obtain ⟨bGuess, hcGuess, hwGuess⟩ := exists_withinControlProfile_of_isPPTOn hA.guess
   exact ⟨⟨bChoose, bGuess⟩, hcChoose, hcGuess, fun n => ⟨hwChoose n, hwGuess n⟩⟩
+
+end Cslib.Crypto
+
+namespace Cslib.Crypto.GGM
+
+open Probability Probability.ControlTime Encryption Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
 /-! ### Finite-control wrapper for the PPRF single-hop distinguisher -/
 
@@ -195,55 +211,6 @@ private theorem computableInPolyTime_pprfPost {σ : Type} (encσ : σ ↪ List B
         (encOption encPuncturedChallenge)) encBool) encBool := by
   realize_ppt [pprfPost]
 
-private theorem exists_pprfWrapper_controlTime {I₂ σ : Type} {encI₂ : I₂ ↪ List Bool}
-    {encσ : σ ↪ List Bool}
-    {glue : (ℕ × List Bool) × (List Bool × σ) → ProbComp (Option PuncturedChallenge)}
-    {prepGuess : ((ℕ × List Bool) × (List Bool × σ)) × Option PuncturedChallenge → ℕ × σ × I₂}
-    (hglue : IsPPTOn (encProd (encProd encUnary encBits) (encProd encBits encσ))
-      (encOption encPuncturedChallenge) glue)
-    (hprepGuess : ComputableInPolyTime prepGuess
-      (encProd (encProd (encProd encUnary encBits) (encProd encBits encσ))
-        (encOption encPuncturedChallenge))
-      (encProd encUnary (encProd encσ encI₂))) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (n : ℕ)
-      (adversary : ℕ → TwoStage Unit (List Bool) I₂ Bool σ) (B : StageControlProfile),
-      WithinPPRFControl encI₂ encσ n B adversary →
-      WithinDistinguisherControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
-        (fun m challenge => do
-          let choice ← (adversary (pprfPrepChoose (m, challenge)).1).choose
-            (pprfPrepChoose (m, challenge)).2
-          let opt ← glue ((m, challenge), choice)
-          let arg := prepGuess (((m, challenge), choice), opt)
-          let b ← (adversary arg.1).guess arg.2.1 arg.2.2
-          return pprfPost ((((m, challenge), choice), opt), b)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
-    exists_keep_prep_controlTime computableInPolyTime_pprfPrepChoose
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_ppt_controlTime hglue
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keep_prep_controlTime hprepGuess
-  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ :=
-    exists_pure_controlTime (computableInPolyTime_pprfPost encσ)
-  let c := c₁ + c₂ + c₃ + c₄
-  let d := d₁ + d₂ + d₃ + d₄
-  refine ⟨t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2,
-    s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
-    c, d, by omega, by omega, fun n adversary B ⟨hchoose, hguess⟩ => ?_⟩
-  have hs1 := (h1 hchoose).mono le_rfl le_rfl fun _ =>
-    twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs2 := h2.mono le_rfl le_rfl fun _ =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
-  have hs12 := hs1.bind_seqTime (fun _ _ h =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2
-  have hs3 := (h3 hguess).mono le_rfl le_rfl fun _ =>
-    twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs123 := hs12.bind_seqTime (twoStageStep1_mono c d B.guess.profile) hs3
-  have hs4 := h4.mono le_rfl le_rfl fun _ =>
-    gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
-  have hcomb := hs123.bind_seqTime (gluePoly_mono_right c d) hs4
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun ⟨_, _⟩ => ?_
-  · dsimp only [twoStageWrapperControlProfile]; omega
-  · dsimp only [twoStageWrapperControlProfile]; omega
-  · simp only [pmf_norm]
-
 private theorem eval_pprfWrapper_eq {I₂ σ : Type} (generator : List Bool → List Bool)
     (inLen : ℕ → ℕ) (idealLeaf : Bool) (adversary : ℕ → TwoStage Unit (List Bool) I₂ Bool σ)
     (proj : PuncturedChallenge → I₂) (n : ℕ) (challenge : List Bool) :
@@ -275,22 +242,6 @@ private theorem eval_pprfWrapper_eq {I₂ σ : Type} (generator : List Bool → 
   · simp only [hdepth, false_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
       Option.isSome_none, Bool.false_and, PMF.bind_const]
 
-private theorem withinControlProfileUpTo_of_pprfWrapperControl {I₂ σ : Type}
-    {encI₂ : I₂ ↪ List Bool} {encσ : σ ↪ List Bool} {maxLen : ℕ → ℕ} {n kGlue sGlue c d : ℕ}
-    {B : StageControlBudgets} {adversary : ℕ → TwoStage Unit (List Bool) I₂ Bool σ}
-    {red : Distinguisher}
-    (hwrap : ∀ B' : StageControlProfile,
-      WithinPPRFControl encI₂ encσ n B' adversary →
-      WithinDistinguisherControl n (twoStageWrapperControlProfile kGlue sGlue c d B') red)
-    (hA : WithinPPRFControlUpTo encI₂ encσ (fun k => gluePoly c d (maxLen k))
-      (fun k tChooseMax => stageGuessControlLen c d tChooseMax (maxLen k)) n B adversary) :
-    WithinControlProfileUpTo (encProd encUnary encBits) encBool maxLen n
-      (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) fun x => red x.1 x.2 := by
-  rcases hA with ⟨⟨T₁, hT₁, hc₁⟩, ⟨T₂, hT₂, hc₂⟩⟩
-  exact ⟨twoStageWrapperSteps c d T₁ T₂, fun m hm => twoStageWrapperSteps_le_of_upTo hm hT₁ hT₂,
-    hwrap ⟨⟨B.choose.tapes, B.choose.states, T₁⟩, ⟨B.guess.tapes, B.guess.states, T₂⟩⟩
-      ⟨hc₁, hc₂⟩⟩
-
 end Wrapper
 
 /-- **Finite-control wrapper bound for `pprfHopDistinguisher` (selective PPRF)**: fixed
@@ -306,40 +257,16 @@ theorem exists_withinControlProfile_pprfHopDistinguisher {σ : Type} (encσ : σ
         WithinPPRFControl encPuncturedChallenge encσ n B adversary →
         WithinDistinguisherControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (pprfHopDistinguisher generator inLen idealLeaf adversary) := by
-  have hwrap (idealLeaf : Bool) := exists_pprfWrapper_controlTime
-    (hglue := (isPPTOn_pprfHopGlue hgenerator hinLen idealLeaf).preprocess
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStageProgramsWrapper_bool_controlTime
+    (hprep₁ := computableInPolyTime_pprfPrepChoose)
+    (hglue := fun idealLeaf => (isPPTOn_pprfHopGlue hgenerator hinLen idealLeaf).preprocess
       (computableInPolyTime_pprfGlueArg encσ))
-    (hprepGuess := computableInPolyTime_pprfPrepGuessSelective encσ)
-  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := hwrap false
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := hwrap true
-  refine ⟨k₀ + k₁, s₀ + s₁, c₀ + c₁, d₀ + d₁, by omega, by omega,
-    fun n adversary B idealLeaf hA => ?_⟩
-  have hleaf : ∃ k s c d, k ≤ k₀ + k₁ ∧ s ≤ s₀ + s₁ ∧ c ≤ c₀ + c₁ ∧ d ≤ d₀ + d₁ ∧
-      WithinDistinguisherControl n (twoStageWrapperControlProfile k s c d B)
-        (fun m challenge => do
-          let choice ← (adversary (pprfPrepChoose (m, challenge)).1).choose
-            (pprfPrepChoose (m, challenge)).2
-          let opt ← pprfHopGlue generator inLen idealLeaf (pprfGlueArg ((m, challenge), choice))
-          let arg := pprfPrepGuessSelective (((m, challenge), choice), opt)
-          let b ← (adversary arg.1).guess arg.2.1 arg.2.2
-          return pprfPost ((((m, challenge), choice), opt), b)) := by
-    rcases idealLeaf with _ | _
-    · exact ⟨k₀, s₀, c₀, d₀, by omega, by omega, by omega, by omega, h₀ n adversary B hA⟩
-    · exact ⟨k₁, s₁, c₁, d₁, by omega, by omega, by omega, by omega, h₁ n adversary B hA⟩
-  obtain ⟨k, s, c, d, hk, hs, hc, hd, hctrl⟩ := hleaf
-  have hmono : WithinDistinguisherControl n
-      (twoStageWrapperControlProfile (k₀ + k₁) (s₀ + s₁) (c₀ + c₁) (d₀ + d₁) B)
-      (fun m challenge => do
-        let choice ← (adversary (pprfPrepChoose (m, challenge)).1).choose
-          (pprfPrepChoose (m, challenge)).2
-        let opt ← pprfHopGlue generator inLen idealLeaf (pprfGlueArg ((m, challenge), choice))
-        let arg := pprfPrepGuessSelective (((m, challenge), choice), opt)
-        let b ← (adversary arg.1).guess arg.2.1 arg.2.2
-        return pprfPost ((((m, challenge), choice), opt), b)) :=
-    hctrl.mono (by dsimp only [twoStageWrapperControlProfile]; omega)
-      (by dsimp only [twoStageWrapperControlProfile]; omega) fun _ =>
-      twoStageWrapperSteps_le hc hd (fun _ => le_rfl) (fun _ => le_rfl) _
-  refine hmono.congr fun x => ?_
+    (hprep₂ := fun _ => computableInPolyTime_pprfPrepGuessSelective encσ)
+    (hpost := computableInPolyTime_pprfPost encσ)
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B idealLeaf ⟨hchoose, hguess⟩ => ?_⟩
+  refine (hwrap n (fun ⟨k, u⟩ => (adversary k).choose u)
+    (fun ⟨k, state, pc⟩ => (adversary k).guess state pc) B idealLeaf hchoose hguess).congr
+      fun x => ?_
   have hev := eval_pprfWrapper_eq generator inLen idealLeaf adversary id x.1 x.2
   have hadv : (fun k => (⟨(adversary k).choose,
       fun st pc => (adversary k).guess st (id pc)⟩ :
@@ -360,18 +287,21 @@ theorem exists_withinControlProfile_pprfCopathDistinguisher {σ : Type} (encσ :
         WithinPPRFControl encPuncturedKeyWord encσ n B adversary →
         WithinDistinguisherControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := exists_pprfWrapper_controlTime
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStageProgramsWrapper_controlTime
+    (hprep₁ := computableInPolyTime_pprfPrepChoose)
     (hglue := (isPPTOn_pprfHopGlue hgenerator hinLen false).preprocess
       (computableInPolyTime_pprfGlueArg encσ))
-    (hprepGuess := computableInPolyTime_pprfPrepGuessCopath encσ)
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B hA => ?_⟩
+    (hprep₂ := computableInPolyTime_pprfPrepGuessCopath encσ)
+    (hpost := computableInPolyTime_pprfPost encσ)
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B ⟨hchoose, hguess⟩ => ?_⟩
+  refine (hwrap n (fun ⟨k, u⟩ => (adversary k).choose u)
+    (fun ⟨k, state, pk⟩ => (adversary k).guess state pk) B hchoose hguess).congr fun x => ?_
+  have hev := eval_pprfWrapper_eq generator inLen false adversary (fun pc => pc.key) x.1 x.2
   have hign : (fun k => (⟨(adversary k).choose,
       fun st pc => (adversary k).guess st pc.key⟩ :
         TwoStage Unit (List Bool) PuncturedChallenge Bool σ)) = ignoreValue adversary := rfl
-  exact (h n adversary B hA).congr fun x => by
-    have hev := eval_pprfWrapper_eq generator inLen false adversary (fun pc => pc.key) x.1 x.2
-    rw [hign] at hev
-    simpa [pprfPrepChoose, pprfGlueArg, pprfPrepGuessCopath] using hev
+  rw [hign] at hev
+  simpa only [pprfPrepChoose, pprfGlueArg, pprfPrepGuessCopath] using hev
 
 /-! ### Finite-control concrete transfers and asymptotic recovery -/
 
@@ -451,7 +381,7 @@ theorem pprfSelective_indistinguishableWithin_upTo {σ : Type} (encσ : σ ↪ L
       (fun n b D => WithinControlProfileUpTo (encProd encUnary encBits) encBool maxLen n b
         fun x => D x.1 x.2)
       ε) :
-    ∃ kGlue sGlue c d : ℕ,
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.IndistinguishableWithin
         (fun A n => ProbComp.eval (pprfSelectiveRealGame generator inLen A n))
         (fun A n => ProbComp.eval (pprfSelectiveIdealGame generator inLen A n))
@@ -461,16 +391,14 @@ theorem pprfSelective_indistinguishableWithin_upTo {σ : Type} (encσ : σ ↪ L
         fun n B =>
           2 * dyadicSize (inLen n) *
             ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, htime⟩ :=
     exists_withinControlProfile_pprfHopDistinguisher encσ hgenerator hinLen
-  exact ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hA =>
     pprfSelective_bound_of_hops generator inLen adversary n
-      (hprg n _ _ (withinControlProfileUpTo_of_pprfWrapperControl
-        (red := pprfHopDistinguisher generator inLen false adversary)
-        (fun B' hB' => htime n adversary B' false hB') hA))
-      (hprg n _ _ (withinControlProfileUpTo_of_pprfWrapperControl
-        (red := pprfHopDistinguisher generator inLen true adversary)
-        (fun B' hB' => htime n adversary B' true hB') hA))⟩
+      (hprg n _ _ (withinControlProfileUpTo_of_twoStageProgramsWrapperControl
+        (fun B' h₁ h₂ => htime n adversary B' false ⟨h₁, h₂⟩) hA.1 hA.2))
+      (hprg n _ _ (withinControlProfileUpTo_of_twoStageProgramsWrapperControl
+        (fun B' h₁ h₂ => htime n adversary B' true ⟨h₁, h₂⟩) hA.1 hA.2))⟩
 
 /-- **Finite-control concrete `(k, s, t, ε)` transfer for co-path pseudorandomness**: factor
 `dyadicSize (inLen n)` (sharper by a factor of `2` than the selective leaf-and-key transfer). -/
@@ -509,7 +437,7 @@ theorem pprfCopath_indistinguishableWithin_upTo {σ : Type} (encσ : σ ↪ List
       (fun n b D => WithinControlProfileUpTo (encProd encUnary encBits) encBool maxLen n b
         fun x => D x.1 x.2)
       ε) :
-    ∃ kGlue sGlue c d : ℕ,
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.IndistinguishableWithin
         (fun A n => ProbComp.eval (pprfCopathRealGame generator inLen A n))
         (fun A n => ProbComp.eval (pprfCopathIdealGame inLen A n))
@@ -519,15 +447,14 @@ theorem pprfCopath_indistinguishableWithin_upTo {σ : Type} (encσ : σ ↪ List
         fun n B =>
           dyadicSize (inLen n) *
             ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, htime⟩ :=
     exists_withinControlProfile_pprfCopathDistinguisher encσ hgenerator hinLen
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hA => ?_⟩
   rw [advantage_pprfCopath_eq]
   push_cast
   exact mul_le_mul_of_nonneg_left
-    (hprg n _ _ (withinControlProfileUpTo_of_pprfWrapperControl
-      (red := pprfHopDistinguisher generator inLen false (ignoreValue adversary))
-      (htime n adversary) hA))
+    (hprg n _ _ (withinControlProfileUpTo_of_twoStageProgramsWrapperControl
+      (fun B' h₁ h₂ => htime n adversary B' ⟨h₁, h₂⟩) hA.1 hA.2))
     (Nat.cast_nonneg _)
 
 /-- Recover uniform strict-PPT `GGM.SelectivePuncturedSecure` from concrete
@@ -542,7 +469,7 @@ theorem selectivePuncturedSecure_of_controlWithin {generator : List Bool → Lis
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     SelectivePuncturedSecure generator inLen := by
   intro σ encσ adversary hA
-  obtain ⟨B, hB₁, hB₂, hwB⟩ := TwoStage.IsPPT.exists_withinPPRFControl hA
+  obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinPPRFControl
   obtain ⟨kGlue, sGlue, c, d, -, -, hbound⟩ :=
     pprfSelective_indistinguishableWithin encσ hgenerator hinLen hprg
   have hpoly : PolynomiallyBounded (twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
@@ -562,7 +489,7 @@ theorem copathSecure_of_controlWithin {generator : List Bool → List Bool} {inL
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     CopathSecure generator inLen := by
   intro σ encσ adversary hA
-  obtain ⟨B, hB₁, hB₂, hwB⟩ := TwoStage.IsPPT.exists_withinPPRFControl hA
+  obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinPPRFControl
   obtain ⟨kGlue, sGlue, c, d, -, -, hbound⟩ :=
     pprfCopath_indistinguishableWithin encσ hgenerator hinLen hprg
   have hpoly : PolynomiallyBounded (twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
@@ -677,9 +604,9 @@ private theorem eval_zeroDoubler_replicate {key : List Bool} {k : ℕ} (hk : 1 �
     | succ m ih =>
       rw [List.replicate_succ, eval_cons, child_zeroDoubler_eq, List.length_replicate, ih]
 
-private theorem eval_bind_uniformList_decide_replicate_le (n : ℕ) :
+private theorem eval_bind_uniformList_decide_replicate_eq (n : ℕ) :
     (((BitString.uniformList n).bind fun y =>
-      PMF.pure (decide (y = List.replicate n false))) true).toReal ≤ (1 / 2 : ℝ) ^ n := by
+      PMF.pure (decide (y = List.replicate n false))) true).toReal = (1 / 2 : ℝ) ^ n := by
   have heq :
       ((BitString.uniformList n).bind fun y =>
         PMF.pure (decide (y = List.replicate n false))) true =
@@ -687,18 +614,16 @@ private theorem eval_bind_uniformList_decide_replicate_le (n : ℕ) :
     rw [PMF.bind_apply, tsum_eq_single (List.replicate n false)]
     · simp
     · intro y hy; simp [hy]
-  rw [heq]
-  have hle := BitString.uniformList_apply_le n (List.replicate n false)
-  ennreal_to_real at hle
-  simpa [one_div, inv_pow] using hle
+  rw [heq, BitString.uniformList_apply]
+  simp [one_div, inv_pow]
 
-/-- Under `zeroDoubler`, `zeroTargetAdversary` achieves distinguishing advantage at least
-`1 - (1 / 2) ^ n` for every `1 ≤ n`. -/
-theorem advantage_pprfSelective_zeroDoubler {n : ℕ} (hn : 1 ≤ n) :
-    1 - (1 / 2 : ℝ) ^ n ≤
-      Game.advantage
-        (ProbComp.eval (pprfSelectiveRealGame zeroDoubler id zeroTargetAdversary n))
-        (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n)) := by
+/-- Under `zeroDoubler`, `zeroTargetAdversary` achieves exact distinguishing advantage
+`1 - (1 / 2) ^ n` for every `n : ℕ`. -/
+theorem advantage_pprfSelective_zeroDoubler (n : ℕ) :
+    (Game.advantage
+      (ProbComp.eval (pprfSelectiveRealGame zeroDoubler id zeroTargetAdversary n))
+      (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n)) : ℝ) =
+      1 - (1 / 2 : ℝ) ^ n := by
   have hreal :
       ProbComp.eval (pprfSelectiveRealGame zeroDoubler id zeroTargetAdversary n) true = 1 := by
     simp only [pprfSelectiveRealGame, zeroTargetAdversary, id_eq, List.length_replicate, ↓reduceIte,
@@ -712,11 +637,16 @@ theorem advantage_pprfSelective_zeroDoubler {n : ℕ} (hn : 1 ≤ n) :
       by_cases hk : (BitString.uniformList n) key = 0
       · simp [hk]
       · have hlen := BitString.length_of_mem_support_uniformList (by simpa using hk)
-        simp [eval_zeroDoubler_replicate hn, hlen]
+        cases n with
+        | zero =>
+          obtain rfl : key = [] := List.length_eq_zero_iff.mp hlen
+          simp [eval_nil]
+        | succ m =>
+          simp [eval_zeroDoubler_replicate (Nat.succ_le_succ (Nat.zero_le m)), hlen]
     rw [tsum_congr hterm]
     exact PMF.tsum_coe _
   have hideal :
-      (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n) true).toReal ≤
+      (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n) true).toReal =
         (1 / 2 : ℝ) ^ n := by
     simp only [pprfSelectiveIdealGame, zeroTargetAdversary, id_eq, List.length_replicate,
       ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, BitString.eval_sampleList]
@@ -728,57 +658,51 @@ theorem advantage_pprfSelective_zeroDoubler {n : ℕ} (hn : 1 ≤ n) :
             PMF.pure (decide (a_1 = List.replicate n false)) :=
       PMF.bind_const _ _
     rw [hbind]
-    exact eval_bind_uniformList_decide_replicate_le n
-  simp only [Game.coe_advantage, Game.succProbability, hreal, ENNReal.toNNReal_one,
-    NNReal.coe_one]
-  have hsub : 1 - (1 / 2 : ℝ) ^ n ≤
-      1 - (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n)
-        true).toReal := by
-    linarith
-  exact hsub.trans (le_abs_self _)
+    exact eval_bind_uniformList_decide_replicate_eq n
+  simp only [Game.coe_advantage, Game.coe_succProbability, hreal, ENNReal.toReal_one, hideal]
+  exact abs_of_nonneg (sub_nonneg.mpr (pow_le_one₀ (by norm_num) (by norm_num)))
 
-/-- Under `zeroDoubler`, `zeroCopathAdversary` achieves advantage at least `1 - (1 / 2) ^ n`
-for every `1 ≤ n`. -/
-theorem advantage_pprfCopath_zeroDoubler {n : ℕ} (hn : 1 ≤ n) :
-    1 - (1 / 2 : ℝ) ^ n ≤
-      Game.advantage
-        (ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary n))
-        (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary n)) := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
-  have hreal :
-      ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary (m + 1)) true = 1 := by
-    simp only [pprfCopathRealGame, zeroCopathAdversary, id_eq, List.length_replicate, ↓reduceIte,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, BitString.eval_sampleList,
-      PMF.bind_apply]
-    have hterm (key : List Bool) :
-        (BitString.uniformList (m + 1)) key *
-            (PMF.pure (decide ((ggmPunctureWord zeroDoubler key
-              (List.replicate (m + 1) false)).copath.head? =
-              some (List.replicate (m + 1) false)))) true =
-          (BitString.uniformList (m + 1)) key := by
-      by_cases hk : (BitString.uniformList (m + 1)) key = 0
-      · simp [hk]
-      · have hlen := BitString.length_of_mem_support_uniformList (by simpa using hk)
-        simp [List.replicate_succ, ggmPunctureWord_cons, child_zeroDoubler_eq, hlen]
-    rw [tsum_congr hterm]
-    exact PMF.tsum_coe _
-  have hideal :
-      (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary (m + 1)) true).toReal ≤
-        (1 / 2 : ℝ) ^ (m + 1) := by
-    simp only [pprfCopathIdealGame, zeroCopathAdversary, id_eq, List.length_replicate, ↓reduceIte,
-      OracleComp.replicate_succ, pmf_norm, BitString.eval_sampleList, List.head?_cons,
-      PMF.bind_const, Option.some.injEq]
-    exact eval_bind_uniformList_decide_replicate_le (m + 1)
-  simp only [Game.coe_advantage, Game.succProbability, hreal, ENNReal.toNNReal_one,
-    NNReal.coe_one]
-  have hsub : 1 - (1 / 2 : ℝ) ^ (m + 1) ≤
-      1 - (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary (m + 1)) true).toReal := by
-    linarith
-  exact hsub.trans (le_abs_self _)
+/-- Under `zeroDoubler`, `zeroCopathAdversary` achieves exact distinguishing advantage
+`1 - (1 / 2) ^ n` for every `n : ℕ`. -/
+theorem advantage_pprfCopath_zeroDoubler (n : ℕ) :
+    (Game.advantage
+      (ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary n))
+      (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary n)) : ℝ) =
+      1 - (1 / 2 : ℝ) ^ n := by
+  cases n with
+  | zero =>
+    simp [pprfCopathRealGame, pprfCopathIdealGame, zeroCopathAdversary, ggmPunctureWord_nil]
+  | succ m =>
+    have hreal :
+        ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary (m + 1)) true = 1 := by
+      simp only [pprfCopathRealGame, zeroCopathAdversary, id_eq, List.length_replicate, ↓reduceIte,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, BitString.eval_sampleList,
+        PMF.bind_apply]
+      have hterm (key : List Bool) :
+          (BitString.uniformList (m + 1)) key *
+              (PMF.pure (decide ((ggmPunctureWord zeroDoubler key
+                (List.replicate (m + 1) false)).copath.head? =
+                some (List.replicate (m + 1) false)))) true =
+            (BitString.uniformList (m + 1)) key := by
+        by_cases hk : (BitString.uniformList (m + 1)) key = 0
+        · simp [hk]
+        · have hlen := BitString.length_of_mem_support_uniformList (by simpa using hk)
+          simp [List.replicate_succ, ggmPunctureWord_cons, child_zeroDoubler_eq, hlen]
+      rw [tsum_congr hterm]
+      exact PMF.tsum_coe _
+    have hideal :
+        (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary (m + 1)) true).toReal =
+          (1 / 2 : ℝ) ^ (m + 1) := by
+      simp only [pprfCopathIdealGame, zeroCopathAdversary, id_eq, List.length_replicate, ↓reduceIte,
+        OracleComp.replicate_succ, pmf_norm, BitString.eval_sampleList, List.head?_cons,
+        PMF.bind_const, Option.some.injEq]
+      exact eval_bind_uniformList_decide_replicate_eq (m + 1)
+    simp only [Game.coe_advantage, Game.coe_succProbability, hreal, ENNReal.toReal_one, hideal]
+    exact abs_of_nonneg (sub_nonneg.mpr (pow_le_one₀ (by norm_num) (by norm_num)))
 
 /-- Concrete finite-control refutation of selective PPRF indistinguishability for `zeroDoubler`:
 the explicit uniform `StageControlProfile` `B` of `zeroTargetAdversary` satisfies
-`1 - (1 / 2) ^ n ≤ ε n B` for every `1 ≤ n`. -/
+`1 - (1 / 2) ^ n ≤ ε n B` for every `n : ℕ`. -/
 theorem not_pprfSelective_indistinguishableWithin_zeroDoubler :
     ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
       PolynomiallyBounded B.guess.profile ∧
@@ -787,39 +711,40 @@ theorem not_pprfSelective_indistinguishableWithin_zeroDoubler :
           (fun A n => ProbComp.eval (pprfSelectiveRealGame zeroDoubler id A n))
           (fun A n => ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id A n))
           (WithinPPRFControl encPuncturedChallenge encUnit) ε →
-        ∀ {n : ℕ}, 1 ≤ n → 1 - (1 / 2 : ℝ) ^ n ≤ ε n B := by
-  obtain ⟨B, hB₁, hB₂, hwB⟩ := TwoStage.IsPPT.exists_withinPPRFControl isPPT_zeroTargetAdversary
-  refine ⟨B, hB₁, hB₂, fun {ε} hsec {n} hn =>
-    (advantage_pprfSelective_zeroDoubler hn).trans ?_⟩
+        ∀ n : ℕ, 1 - (1 / 2 : ℝ) ^ n ≤ ε n B := by
+  obtain ⟨B, hB₁, hB₂, hwB⟩ := isPPT_zeroTargetAdversary.exists_withinPPRFControl
+  refine ⟨B, hB₁, hB₂, fun {ε} hsec n =>
+    (advantage_pprfSelective_zeroDoubler n).symm.le.trans ?_⟩
   exact_mod_cast hsec n B zeroTargetAdversary (hwB n)
 
 /-- Concrete PRG refutation via the PPRF reduction: `zeroDoubler` cannot satisfy concrete
 `WithinDistinguisherControl` PRG indistinguishability with `2 * dyadicSize n * ε < 1 - (1 / 2) ^ n`
 against the wrapped `zeroTargetAdversary` profile. -/
-theorem not_prg_indistinguishableWithin_zeroDoubler
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun D n => ProbComp.eval (prgRealGame zeroDoubler D n))
-      (fun D n => ProbComp.eval (prgIdealGame (fun m => 2 * m) D n))
-      WithinDistinguisherControl ε) :
+theorem not_prg_indistinguishableWithin_zeroDoubler :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
         PolynomiallyBounded B.guess.profile ∧
-        ∀ {n : ℕ}, 1 ≤ n →
-          1 - (1 / 2 : ℝ) ^ n ≤
-            2 * (dyadicSize n : ℝ) * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hsec⟩ :=
-    pprfSelective_indistinguishableWithin encUnit computableInPolyTime_zeroDoubler
-      (by realize_ppt : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary) hprg
-  obtain ⟨B, hB₁, hB₂, hwB⟩ := TwoStage.IsPPT.exists_withinPPRFControl isPPT_zeroTargetAdversary
-  refine ⟨kGlue, sGlue, c, d, hc, hd, B, hB₁, hB₂, fun {n} hn => ?_⟩
-  have hle := hsec n B zeroTargetAdversary (hwB n)
-  push_cast at hle
-  exact (advantage_pprfSelective_zeroDoubler hn).trans hle
+        ∀ {ε : ℕ → ControlProfile → ℝ≥0},
+          Game.IndistinguishableWithin
+            (fun D n => ProbComp.eval (prgRealGame zeroDoubler D n))
+            (fun D n => ProbComp.eval (prgIdealGame (fun m => 2 * m) D n))
+            WithinDistinguisherControl ε →
+          ∀ n : ℕ,
+            1 - (1 / 2 : ℝ) ^ n ≤
+              2 * (dyadicSize n : ℝ) * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, htime⟩ :=
+    exists_withinControlProfile_pprfHopDistinguisher encUnit computableInPolyTime_zeroDoubler
+      (by realize_ppt : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
+  obtain ⟨B, hB₁, hB₂, hwB⟩ := isPPT_zeroTargetAdversary.exists_withinPPRFControl
+  refine ⟨kGlue, sGlue, c, d, hc, hd, B, hB₁, hB₂, fun {ε} hprg n => ?_⟩
+  have hle := pprfSelective_bound_of_hops zeroDoubler id zeroTargetAdversary n
+    (hprg n _ _ (htime n zeroTargetAdversary B false (hwB n)))
+    (hprg n _ _ (htime n zeroTargetAdversary B true (hwB n)))
+  exact (advantage_pprfSelective_zeroDoubler n).symm.le.trans (by exact_mod_cast hle)
 
 /-- Concrete finite-control refutation of co-path indistinguishability for `zeroDoubler`:
 the explicit uniform `StageControlProfile` `B` of `zeroCopathAdversary` satisfies
-`1 - (1 / 2) ^ n ≤ ε n B` for every `1 ≤ n`. -/
+`1 - (1 / 2) ^ n ≤ ε n B` for every `n : ℕ`. -/
 theorem not_pprfCopath_indistinguishableWithin_zeroDoubler :
     ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
       PolynomiallyBounded B.guess.profile ∧
@@ -828,14 +753,14 @@ theorem not_pprfCopath_indistinguishableWithin_zeroDoubler :
           (fun A n => ProbComp.eval (pprfCopathRealGame zeroDoubler id A n))
           (fun A n => ProbComp.eval (pprfCopathIdealGame id A n))
           (WithinPPRFControl encPuncturedKeyWord encUnit) ε →
-        ∀ {n : ℕ}, 1 ≤ n → 1 - (1 / 2 : ℝ) ^ n ≤ ε n B := by
-  obtain ⟨B, hB₁, hB₂, hwB⟩ := TwoStage.IsPPT.exists_withinPPRFControl isPPT_zeroCopathAdversary
-  refine ⟨B, hB₁, hB₂, fun {ε} hsec {n} hn =>
-    (advantage_pprfCopath_zeroDoubler hn).trans ?_⟩
+        ∀ n : ℕ, 1 - (1 / 2 : ℝ) ^ n ≤ ε n B := by
+  obtain ⟨B, hB₁, hB₂, hwB⟩ := isPPT_zeroCopathAdversary.exists_withinPPRFControl
+  refine ⟨B, hB₁, hB₂, fun {ε} hsec n =>
+    (advantage_pprfCopath_zeroDoubler n).symm.le.trans ?_⟩
   exact_mod_cast hsec n B zeroCopathAdversary (hwB n)
 
 private theorem not_negligible_of_half_le_advantage {f : ℕ → ℝ≥0}
-    (hle : ∀ {n : ℕ}, 1 ≤ n → 1 - (1 / 2 : ℝ) ^ n ≤ f n) :
+    (hle : ∀ n : ℕ, 1 - (1 / 2 : ℝ) ^ n ≤ f n) :
     ¬ Negligible f := by
   refine not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
     ((Filter.eventually_ge_atTop 1).mono fun n hn => ?_)
@@ -843,16 +768,17 @@ private theorem not_negligible_of_half_le_advantage {f : ℕ → ℝ≥0}
   have hpow : (1 / 2 : ℝ) ^ n ≤ (1 / 2 : ℝ) ^ 1 :=
     pow_le_pow_of_le_one (by norm_num) (by norm_num) hn
   exact (by norm_num at hpow ⊢; linarith : ((1 / 2 : ℝ≥0) : ℝ) ≤ 1 - (1 / 2 : ℝ) ^ n).trans
-    (hle hn)
+    (hle n)
 
 /-- `zeroDoubler` does not achieve asymptotic `GGM.SelectivePuncturedSecure`. -/
 theorem not_selectivePuncturedSecure_zeroDoubler : ¬ SelectivePuncturedSecure zeroDoubler id :=
-  fun hsec => not_negligible_of_half_le_advantage advantage_pprfSelective_zeroDoubler
+  fun hsec => not_negligible_of_half_le_advantage
+    (fun n => (advantage_pprfSelective_zeroDoubler n).ge)
     (hsec encUnit zeroTargetAdversary isPPT_zeroTargetAdversary)
 
 /-- `zeroDoubler` does not achieve asymptotic `GGM.CopathSecure`. -/
 theorem not_copathSecure_zeroDoubler : ¬ CopathSecure zeroDoubler id :=
-  fun hsec => not_negligible_of_half_le_advantage advantage_pprfCopath_zeroDoubler
+  fun hsec => not_negligible_of_half_le_advantage (fun n => (advantage_pprfCopath_zeroDoubler n).ge)
     (hsec encUnit zeroCopathAdversary isPPT_zeroCopathAdversary)
 
 end Cslib.Crypto.GGM

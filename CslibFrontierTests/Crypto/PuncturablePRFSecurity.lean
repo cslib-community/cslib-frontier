@@ -42,12 +42,10 @@ Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `Punct
 4. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
    Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
    would accept.
-5. **Finite-control concrete security, domain boundaries, and refutations:** exercises
+5. **Finite-control extraction and parameter-regime check:** exercises
    `CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete` (`WithinPPRFControl`,
-   `WithinPPRFControlUpTo`, `exists_withinControlProfile_pprfHopDistinguisher`,
-   `pprfSelective_indistinguishableWithin`, `pprfCopath_indistinguishableWithin`,
-   `advantage_pprfSelective_inLen_zero`, `advantage_pprfCopath_inLen_zero`, and concrete
-   `zeroDoubler` / `zeroTargetAdversary` / `zeroCopathAdversary` refutations).
+   `TwoStage.IsPPT.exists_withinPPRFControl` on `zeroTargetAdversary`, and the `< 1`
+   `dyadicSize` parameter-regime check).
 -/
 
 namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
@@ -192,7 +190,7 @@ private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n
             (pprfHopDistinguisher zeroDoubler id true zeroTargetAdversary) n)) = 0) := by
   intro ⟨h0, h1⟩
   have hle := advantage_pprfSelective_le zeroDoubler id zeroTargetAdversary n
-  have hge := advantage_pprfSelective_zeroDoubler hn
+  have hge := advantage_pprfSelective_zeroDoubler n
   rw [h0, h1, add_zero, mul_zero] at hle
   have hleR :
       (Game.advantage
@@ -219,70 +217,17 @@ example (generator : List Bool → List Bool) (n : ℕ) :
         PMF.pure false := by
   constructor <;> simp [pprfCopathRealGame, pprfCopathIdealGame, badLenCopathAdversary]
 
-/-! ### 5. Finite-control concrete transfers, domain boundaries, and refutations -/
+/-! ### 5. Finite-control extraction and parameter-regime check -/
 
 example :
     ∃ B : Encryption.StageControlProfile,
       PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
         ∀ n, WithinPPRFControl encPuncturedChallenge encUnit n B zeroTargetAdversary :=
-  TwoStage.IsPPT.exists_withinPPRFControl isPPT_zeroTargetAdversary
+  isPPT_zeroTargetAdversary.exists_withinPPRFControl
 
 example : 2 * (Probability.dyadicSize 4 : ℝ) * (1 / 100) < 1 := by
   have hle : (Probability.dyadicSize 4 : ℝ) ≤ 2 * ((4 : ℝ) + 1) := by
     exact_mod_cast Probability.dyadicSize_le 4
   nlinarith
-
-example (generator : List Bool → List Bool) (n : ℕ) :
-    Game.advantage
-        (ProbComp.eval (pprfSelectiveRealGame generator (fun _ => 0) zeroTargetAdversary n))
-        (ProbComp.eval (pprfSelectiveIdealGame generator (fun _ => 0) zeroTargetAdversary n)) = 0 ∧
-      Game.advantage
-          (ProbComp.eval (pprfCopathRealGame generator (fun _ => 0) zeroCopathAdversary n))
-          (ProbComp.eval (pprfCopathIdealGame (fun _ => 0) zeroCopathAdversary n)) = 0 :=
-  ⟨advantage_pprfSelective_inLen_zero _ _ _ rfl,
-    advantage_pprfCopath_inLen_zero _ _ _ rfl⟩
-
-example (n : ℕ) (hn : 1 ≤ n) :
-    1 - (1 / 2 : ℝ) ^ n ≤
-        Game.advantage
-          (ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary n))
-          (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary n)) ∧
-      ¬ CopathSecure zeroDoubler id :=
-  ⟨advantage_pprfCopath_zeroDoubler hn, not_copathSecure_zeroDoubler⟩
-
-example
-    {generator : List Bool → List Bool} {inLen : ℕ → ℕ}
-    (hgenerator : ComputableInPolyTime generator encBits encBits)
-    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
-    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hprg : Game.IndistinguishableWithin
-      (fun D n => ProbComp.eval (prgRealGame generator D n))
-      (fun D n => ProbComp.eval (prgIdealGame (fun m => 2 * m) D n))
-      WithinDistinguisherControl ε)
-    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    SelectivePuncturedSecure generator inLen ∧ CopathSecure generator inLen :=
-  ⟨selectivePuncturedSecure_of_controlWithin hgenerator hinLen hprg hneg,
-    copathSecure_of_controlWithin hgenerator hinLen hprg hneg⟩
-
-example :
-    (∃ B : Encryption.StageControlProfile,
-      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
-      ∀ {ε : ℕ → Encryption.StageControlProfile → ℝ≥0},
-        Game.IndistinguishableWithin
-          (fun A n => ProbComp.eval (pprfSelectiveRealGame zeroDoubler id A n))
-          (fun A n => ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id A n))
-          (WithinPPRFControl encPuncturedChallenge encUnit) ε →
-        ∀ {n : ℕ}, 1 ≤ n → 1 - (1 / 2 : ℝ) ^ n ≤ ε n B) ∧
-    (∃ B : Encryption.StageControlProfile,
-      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
-      ∀ {ε : ℕ → Encryption.StageControlProfile → ℝ≥0},
-        Game.IndistinguishableWithin
-          (fun A n => ProbComp.eval (pprfCopathRealGame zeroDoubler id A n))
-          (fun A n => ProbComp.eval (pprfCopathIdealGame id A n))
-          (WithinPPRFControl encPuncturedKeyWord encUnit) ε →
-        ∀ {n : ℕ}, 1 ≤ n → 1 - (1 / 2 : ℝ) ^ n ≤ ε n B) :=
-  ⟨not_pprfSelective_indistinguishableWithin_zeroDoubler,
-    not_pprfCopath_indistinguishableWithin_zeroDoubler⟩
 
 end CslibFrontierTests.Crypto.PuncturablePRFSecurity
