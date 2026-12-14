@@ -813,7 +813,9 @@ private theorem wordPRG_constZeroGenerator (κ : ℕ) (s : BitString κ) :
   rw [List.ofFn_const]
   refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_)
   · ext i
-    simp [BitString.ofList, List.getD_eq_getElem?_getD, show i.val < 2 * κ + 2 by omega]
+    simp only [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_take,
+      List.getElem?_replicate, i.isLt, show i.val < 2 * κ + 2 by omega, ↓reduceIte,
+      Option.getD_some]
     rfl
   · simp [List.getD_eq_getElem?_getD, show κ < 2 * κ + 2 by omega]
   · ext i
@@ -842,7 +844,7 @@ private theorem flatten_ofFn_succ_eq {α : Type*} {d : ℕ} (hd : 1 ≤ d)
     (List.ofFn f).flatten =
       f ⟨0, hd⟩ ++ (List.ofFn fun i : Fin (d - 1) => f ⟨i.val + 1, by omega⟩).flatten := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
-  simp [List.ofFn_succ, List.flatten_cons]
+  simp only [List.ofFn_succ, List.flatten_cons]
   rfl
 
 private theorem constZeroGenerator_key_slices {b : Bool} {depth : ℕ → ℕ} {α β : ℕ → List Bool}
