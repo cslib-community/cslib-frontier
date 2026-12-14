@@ -449,7 +449,7 @@ private theorem bottom_gate_wires_lt_n {n : ℕ} (C : Circuit IntThreshold.signa
   have hdepthTop : (Circuit.rawDepthTable n C.code.1).getD outWire 0 ≤ 2 := by
     have hle : (Circuit.rawDepthTable n C.code.1).getD outWire 0 ≤
         Circuit.rawDepthCode n C.code := by
-      rw [Circuit.rawDepthCode, ← List.foldl_map]
+      rw [Circuit.rawDepthCode, Circuit.rawDepthWithCode, ← List.foldl_map]
       exact List.mem_le_foldl_max (List.mem_map_of_mem hout_mem)
     exact hle.trans ((Circuit.rawDepthCode_code_eq_depth C).symm ▸ hd)
   have hcodeFrom := C.isCodeFrom_code
