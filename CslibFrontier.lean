@@ -4766,6 +4766,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.A
 public import CslibFrontier.Computability.Circuit.Formula.Composition
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Trees
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit
+public import CslibFrontier.Foundations.Data.Nat.Bisection
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 public import CslibFrontier.Computability.Complexity.Problems.XorChoice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
