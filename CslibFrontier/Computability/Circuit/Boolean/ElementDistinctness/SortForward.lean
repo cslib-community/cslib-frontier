@@ -274,26 +274,27 @@ private theorem exists_openRouting {R B V E : Type} [CommSemiring R] [Fintype B]
     ∃ M : OpenBitNetwork R ((B × RecordPort w (k + w)) ⊕ (B × RecordPort w k)) V E,
       M.Trivalent ∧ M.volume ≤ N.volume ∧
         ∀ x y, M.contraction (Sum.elim y x) =
-          ∑ d : B → Fin (2 ^ w) → BitString w, ∏ i : B,
-            if TaggedPermutation (routingAssignment (fun j b => x (i, j, b)) (d i)
+          ∏ i : B, ∑ d : Fin (2 ^ w) → BitString w,
+            if TaggedPermutation (routingAssignment (fun j b => x (i, j, b)) d
               (fun j b => y (i, j, b))) then 1 else 0 := by
   classical
   let T := RecordPort w w
-  let S := RecordPort w (k + w) ⊕ RecordPort w k
-  let L : B × T ⊕ B × T ≃ B × (T ⊕ T) := (Equiv.prodSumDistrib B T T).symm
-  let L' : (B × RecordPort w (k + w)) ⊕ (B × RecordPort w k) ≃ B × S :=
-    (Equiv.prodSumDistrib ..).symm
-  let ports := ((L'.sumCongr L).trans (Equiv.prodSumDistrib B S (T ⊕ T)).symm).trans
-    ((Equiv.refl B).prodCongr (sortingPortSplit w k).symm)
-  let fixed (p : B × T) := (BitString.equivFin w).symm p.2.1 p.2.2
-  let weight (p : (B × T) ⊕ (B × T)) (b : Bool) : R :=
+  let fixed (p : T) := (BitString.equivFin w).symm p.1 p.2
+  let weight (p : T ⊕ T) (b : Bool) : R :=
     Sum.elim (fun _ => 1) (fun q => if b = fixed q then 1 else 0) p
-  refine ⟨N.cap ports weight, hN.cap ports weight, N.volume_cap_le ports weight, fun x y => ?_⟩
-  rw [contraction_cap]
-  let e := Equiv.sumArrowEquivProdArrow (B × T) (B × T) Bool
-  let term (z : (B × T ⊕ B × T) → Bool) :=
-    (∏ h, weight h (z h)) * N.contraction (Sum.elim (Sum.elim y x) z ∘ ports.symm)
-  let : DecidableEq (B × T ⊕ B × T) := Classical.decEq _
+  let table (z : RoutingBit w (k + w) → Bool) : R := if TaggedPermutation z then 1 else 0
+  obtain ⟨A, _, hA, hAv, hAc⟩ :=
+    N.exists_tensorPower_cap hN (sortingPortSplit w k).symm weight table hc
+  let ports := (Equiv.prodSumDistrib B (RecordPort w (k + w)) (RecordPort w k)).symm
+  obtain ⟨M, hM, hMv, hMc⟩ := A.exists_reindex hA ports
+  refine ⟨M, hM, hMv.le.trans hAv, fun x y => ?_⟩
+  rw [hMc, hAc]
+  refine Finset.prod_congr rfl fun i _ => ?_
+  let e := Equiv.sumArrowEquivProdArrow T T Bool
+  let term (z : (T ⊕ T) → Bool) :=
+    (∏ h, weight h (z h)) * table (Sum.elim (fun j => (Sum.elim y x ∘ ports.symm) (i, j)) z ∘
+      (sortingPortSplit w k).symm.symm)
+  let : DecidableEq (T ⊕ T) := Classical.decEq _
   change (∑ z, term z) = _
   calc
     _ = ∑ p, term (e.symm p) :=
@@ -303,30 +304,17 @@ private theorem exists_openRouting {R B V E : Type} [CommSemiring R] [Fintype B]
         rw [Fintype.sum_prod_type]
         simp only [term, weight, Fintype.prod_sum_type, Sum.elim_inl, Sum.elim_inr,
           Finset.prod_const_one, one_mul, Fintype.prod_boole, ← funext_iff, ite_mul, zero_mul]
-      let curry : ((B × T) → Bool) ≃ (B → Fin (2 ^ w) → BitString w) :=
-        (Equiv.curry B T Bool).trans (Equiv.piCongrRight fun _ => Equiv.curry _ _ _)
-      apply Fintype.sum_equiv curry
+      apply Fintype.sum_equiv (Equiv.curry (Fin (2 ^ w)) (Fin w) Bool)
       intro d
       rw [Finset.sum_eq_single fixed]
-      · rw [ite_eq_left (show (fun p => e.symm (d, fixed) (.inr p)) = fixed from rfl), hc]
-        apply Finset.prod_congr rfl
-        intro i _
-        have hbits : (fun q => (Sum.elim (Sum.elim y x) (e.symm (d, fixed)) ∘ ports.symm)
-          (i, q)) = routingAssignment (fun j b => x (i, j, b)) (curry d i)
-            (fun j b => y (i, j, b)) := by
-          funext q
-          have eq := congrFun (splitRoutingAssignment (fun j b => x (i, j, b)) (curry d i)
-            (fun j b => y (i, j, b))) q
-          rcases hq : sortingPortSplit w k q with ((u | u) | (u | u)) <;>
-            simp only [ports, fixed, Equiv.symm_trans, Equiv.prodCongr_symm, Equiv.refl_symm,
-              Equiv.symm_symm, Equiv.sumCongr_symm, Equiv.trans_apply, Equiv.prodCongr_apply,
-              Prod.map_apply', Equiv.refl_apply, hq, Equiv.prodSumDistrib_apply_left,
-              Equiv.prodSumDistrib_apply_right, L, L', Equiv.sumCongr_apply, Sum.map_inl,
-              Sum.map_inr, Sum.elim_inl, Sum.elim_inr, comp_apply, curry, e, Equiv.curry_apply,
-              Equiv.piCongrRight_apply, Equiv.sumArrowEquivProdArrow_symm_apply_inl,
-              Equiv.sumArrowEquivProdArrow_symm_apply_inr]
-              at eq ⊢ <;> exact eq
-        simp only [hbits]
+      · rw [ite_eq_left (show (fun p => e.symm (d, fixed) (.inr p)) = fixed from rfl)]
+        have hbits : (fun j => (Sum.elim y x ∘ ports.symm) (i, j)) =
+            Sum.elim (fun p => y (i, p)) (fun p => x (i, p)) := by
+          funext j
+          cases j <;> rfl
+        rw [hbits]
+        exact congrArg table (splitRoutingAssignment (fun j b => x (i, j, b))
+          (Equiv.curry (Fin (2 ^ w)) (Fin w) Bool d) (fun j b => y (i, j, b)))
       · intro f _ hf
         rw [ite_eq_right (show ¬ (fun p => e.symm (d, f) (.inr p)) = fixed from hf)]
       · simp
@@ -406,28 +394,20 @@ public theorem hasGraphNetwork_sort_of_tagged {R B V E : Type} [CommSemiring R] 
     (if TaggedPermutation (routingAssignment (fun j b => x (i, j, b)) d y) then 1 else 0) *
       (if Monotone (toLex ∘ y) ∧ (fun j b => y j (Fin.castAdd w b)) =
         (fun j b => out (i, j, b)) then 1 else 0)
-  have hf' (i : B) : (∑ d, ∑ y, f i d y) =
+  have hf' (i : B) : (∑ y, ∑ d, f i d y) =
       if (fun j b => x (i, Tuple.sort (toLex ∘ fun q c => x (i, q, c)) j, b)) =
         (fun j b => out (i, j, b)) then 1 else 0 := by
-    exact (Fintype.sum_prod_type (fun p => f i p.1 p.2)).symm.trans
-      (sum_routingAssignment_sorted _ _)
+    exact Finset.sum_comm.trans ((Fintype.sum_prod_type (fun p => f i p.1 p.2)).symm.trans
+      (sum_routingAssignment_sorted _ _))
   have heY (y : B × J → Bool) (i : B) : eY y i = fun j b => y (i, j, b) := rfl
   calc
-    _ = ∑ y : B → Fin (2 ^ w) → BitString (k + w), ∑ d : B → Fin (2 ^ w) → BitString w,
-        ∏ i : B, f i (d i) (y i) := by
+    _ = ∑ y : B → Fin (2 ^ w) → BitString (k + w), ∏ i : B, ∑ d, f i d (y i) := by
       apply Fintype.sum_equiv eY
       intro y
-      rw [Finset.sum_mul]
-      simp only [← Finset.prod_mul_distrib, f, heY, comp_def, funext_iff, I, RecordPort,
-        Prod.forall]
-    _ = ∑ d : B → Fin (2 ^ w) → BitString w, ∑ y : B → Fin (2 ^ w) → BitString (k + w),
-        ∏ i : B, f i (d i) (y i) := Finset.sum_comm
-    _ = ∏ i : B, ∑ d, ∑ y, f i d y := by
-      calc
-        _ = ∑ d : B → Fin (2 ^ w) → BitString w, ∏ i : B, ∑ y, f i (d i) y := by
-          refine Finset.sum_congr rfl fun d _ => ?_
-          exact (Fintype.prod_sum (fun i y => f i (d i) y)).symm
-        _ = _ := (Fintype.prod_sum (fun i d => ∑ y, f i d y)).symm
+      simp only [← Finset.prod_mul_distrib, Finset.sum_mul, f, heY, comp_def, funext_iff, I,
+        RecordPort, Prod.forall]
+    _ = ∏ i : B, ∑ y, ∑ d, f i d y :=
+      (Fintype.prod_sum (fun i y => ∑ d, f i d y)).symm
     _ = _ := by
       have hsort (i : B) : Tuple.sort (toLex ∘ fun q c => x (i, q, c)) =
           @Tuple.sort _ _ (lexOrder k) (fun q c => x (i, q, c)) := by
