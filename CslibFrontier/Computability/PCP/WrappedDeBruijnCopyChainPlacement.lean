@@ -38,7 +38,7 @@ theorem exists_color_wrappedDeBruijnCopyChainWires {A : Type*} [Inhabited A] {m 
     (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
     (hclock : (wrappedDeBruijnCopyChainWidth inputs gates.length + 2) ^ 2 + 1 ≤ m) :
     let width := wrappedDeBruijnCopyChainWidth inputs gates.length
-    let index := wrappedDeBruijnWordIndex width
+    let index := BitString.zmodEquivFin width
     let rows := copyChainGateRows inputs gates
     let gate := copyChainWordGate index inputs rows
     let supply := copyChainWordSupply index inputs gates hargs

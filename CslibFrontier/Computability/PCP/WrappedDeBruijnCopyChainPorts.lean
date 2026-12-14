@@ -115,18 +115,18 @@ theorem computableInPolyTime_wrappedDeBruijnCopyChainPairs :
   polytime
 
 private theorem index_gateInput {w : ℕ} (g : Fin w → ZMod 2) (b : ZMod 2) :
-    (wrappedDeBruijnWordIndex (w + 2) (wrappedDeBruijnGateInputWord w (g, b))).val =
-      4 * (wrappedDeBruijnWordIndex w g).val + (BitString.bitEquiv b).toNat := by
+    (BitString.zmodEquivFin (w + 2) (wrappedDeBruijnGateInputWord w (g, b))).val =
+      4 * (BitString.zmodEquivFin w g).val + (BitString.bitEquiv b).toNat := by
   change (BitString.equivFin _
     (BitString.bitEquiv ∘ (Fin.cons b (Fin.cons 0 g) : Fin (w + 2) → ZMod 2))).val = _
   rw [Fin.comp_cons, Fin.comp_cons, map_zero,
     BitString.val_equivFin_cons, BitString.val_equivFin_cons]
-  change (BitString.bitEquiv b).toNat + 2 * (0 + 2 * (wrappedDeBruijnWordIndex w g).val) = _
+  change (BitString.bitEquiv b).toNat + 2 * (0 + 2 * (BitString.zmodEquivFin w g).val) = _
   omega
 
 private theorem index_gateOutput {w : ℕ} (port : (Fin w → ZMod 2) × ZMod 2) :
-    (wrappedDeBruijnWordIndex (w + 2) (wrappedDeBruijnGateOutputWord w port)).val =
-      (wrappedDeBruijnWordIndex w port.1).val +
+    (BitString.zmodEquivFin (w + 2) (wrappedDeBruijnGateOutputWord w port)).val =
+      (BitString.zmodEquivFin w port.1).val +
         2 ^ (w + 1) * (BitString.bitEquiv port.2).toNat := by
   obtain ⟨g, b⟩ := port
   change (BitString.equivFin _
@@ -134,7 +134,7 @@ private theorem index_gateOutput {w : ℕ} (port : (Fin w → ZMod 2) × ZMod 2)
   rw [ZMod.neg_eq_self_mod_two, Fin.comp_snoc, Fin.comp_snoc, map_zero,
     BitString.val_equivFin_succ, Fin.init_snoc, Fin.snoc_last,
     BitString.val_equivFin_succ, Fin.init_snoc, Fin.snoc_last]
-  change (wrappedDeBruijnWordIndex w g).val + 0 * 2 ^ w + _ = _
+  change (BitString.zmodEquivFin w g).val + 0 * 2 ^ w + _ = _
   rw [Nat.zero_mul, Nat.add_zero, Nat.mul_comm _ (2 ^ (w + 1))]
 
 /-- The endpoint columns are injective and fit the routing word width. A pair is
@@ -145,9 +145,9 @@ theorem wrappedDeBruijnCopyChainPairs_spec {width : ℕ} (inputs : ℕ)
     (hroom : inputs + 5 * gates.length ≤ 2 ^ width) :
     let rows := copyChainGateRows inputs gates
     let pairs := wrappedDeBruijnCopyChainPairs width inputs rows
-    let gate := copyChainWordGate (wrappedDeBruijnWordIndex width) inputs rows
-    let supply := copyChainWordSupply (wrappedDeBruijnWordIndex width) inputs gates hargs hroom
-    let index := wrappedDeBruijnWordIndex (width + 2)
+    let gate := copyChainWordGate (BitString.zmodEquivFin width) inputs rows
+    let supply := copyChainWordSupply (BitString.zmodEquivFin width) inputs gates hargs hroom
+    let index := BitString.zmodEquivFin (width + 2)
     (pairs.map Prod.fst).Nodup ∧ (pairs.map Prod.snd).Nodup ∧
       (∀ p ∈ pairs, p.1 < 2 ^ (width + 2) ∧ p.2 < 2 ^ (width + 2)) ∧
       ∀ p, p ∈ pairs ↔
@@ -159,7 +159,7 @@ theorem wrappedDeBruijnCopyChainPairs_spec {width : ℕ} (inputs : ℕ)
     change inputs + (copyChainGateRows inputs gates).length ≤ _
     rw [length_copyChainGateRows]
     omega
-  let positions := copyChainActiveWordEquiv (wrappedDeBruijnWordIndex width) inputs rows hrows
+  let positions := copyChainActiveWordEquiv (BitString.zmodEquivFin width) inputs rows hrows
   let pin := Equiv.prodCongr positions BitString.bitEquiv.symm.toEquiv
   let src := (wrappedDeBruijnGateInputWord width).trans index.toEmbedding
   let dst := (wrappedDeBruijnGateOutputWord width).trans index.toEmbedding
@@ -167,15 +167,15 @@ theorem wrappedDeBruijnCopyChainPairs_spec {width : ℕ} (inputs : ℕ)
   have he (p : Fin rows.length × Bool) :
       portPair (2 ^ (width + 1)) (inputs + p.1.val) rows[p.1.val] p.2 =
         ((fromPin (pin p)).val, (dst (supply (pin p))).val) := by
-    have hs := copyChainWordSupply_at (wrappedDeBruijnWordIndex width)
+    have hs := copyChainWordSupply_at (BitString.zmodEquivFin width)
       inputs gates hargs hroom p.1 (pin p).2
-    change ((wrappedDeBruijnWordIndex width (supply (pin p)).1).val,
+    change ((BitString.zmodEquivFin width (supply (pin p)).1).val,
       BitString.bitEquiv (supply (pin p)).2) =
       rows[p.1.val].supply (BitString.bitEquiv (pin p).2) at hs
     have hbit : BitString.bitEquiv (pin p).2 = p.2 := BitString.bitEquiv.apply_symm_apply _
     rw [hbit] at hs
-    have hword : (wrappedDeBruijnWordIndex width (positions p.1).val).val = inputs + p.1.val :=
-      copyChainActiveWordEquiv_index (wrappedDeBruijnWordIndex width) inputs rows hrows p.1
+    have hword : (BitString.zmodEquivFin width (positions p.1).val).val = inputs + p.1.val :=
+      copyChainActiveWordEquiv_index (BitString.zmodEquivFin width) inputs rows hrows p.1
     simp only [portPair, fromPin, src, dst, Function.Embedding.trans_apply,
       Equiv.coe_toEmbedding, pin, Equiv.prodCongr_apply, Prod.map, index, index_gateInput,
       index_gateOutput, hword, ← hs]
@@ -222,9 +222,9 @@ theorem wrappedDeBruijnCopyChainTable_spec {width : ℕ} (inputs : ℕ)
     (hroom : inputs + 5 * gates.length ≤ 2 ^ width) :
     let rows := copyChainGateRows inputs gates
     let table := wrappedDeBruijnCopyChainTable width inputs rows
-    let gate := copyChainWordGate (wrappedDeBruijnWordIndex width) inputs rows
-    let supply := copyChainWordSupply (wrappedDeBruijnWordIndex width) inputs gates hargs hroom
-    let index := wrappedDeBruijnWordIndex (width + 2)
+    let gate := copyChainWordGate (BitString.zmodEquivFin width) inputs rows
+    let supply := copyChainWordSupply (BitString.zmodEquivFin width) inputs gates hargs hroom
+    let index := BitString.zmodEquivFin (width + 2)
     ∃ π : Equiv.Perm (Fin (width + 2) → ZMod 2), table.length = 2 ^ (width + 2) ∧
       (∀ w, table.getD (index w).val 0 = (index (π w)).val) ∧
       ∀ (g : Fin width → ZMod 2) (hg : (gate g).isSome) (b : ZMod 2),
@@ -254,7 +254,7 @@ theorem wrappedDeBruijnCopyChainTable_spec {width : ℕ} (inputs : ℕ)
 def wrappedDeBruijnCopyChainSources (width inputs : ℕ) (rows : List CopyChainGateRow) :
     List (Fin (width + 2) → ZMod 2) :=
   (wrappedDeBruijnCopyChainPairs width inputs rows).map fun p =>
-    (wrappedDeBruijnWordIndex (width + 2)).symm (Fin.ofNat _ p.1)
+    (BitString.zmodEquivFin (width + 2)).symm (Fin.ofNat _ p.1)
 
 /-- The selected source words are exactly the input ports of occupied gates. -/
 theorem mem_wrappedDeBruijnCopyChainSources {width : ℕ} (inputs : ℕ)
@@ -262,12 +262,12 @@ theorem mem_wrappedDeBruijnCopyChainSources {width : ℕ} (inputs : ℕ)
     (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
     (hroom : inputs + 5 * gates.length ≤ 2 ^ width) (w : Fin (width + 2) → ZMod 2) :
     let rows := copyChainGateRows inputs gates
-    let gate := copyChainWordGate (wrappedDeBruijnWordIndex width) inputs rows
+    let gate := copyChainWordGate (BitString.zmodEquivFin width) inputs rows
     w ∈ wrappedDeBruijnCopyChainSources width inputs rows ↔
       ∃ g, (gate g).isSome ∧ ∃ b, w = wrappedDeBruijnGateInputWord width (g, b) := by
   intro rows gate
-  let index := wrappedDeBruijnWordIndex (width + 2)
-  let supply := copyChainWordSupply (wrappedDeBruijnWordIndex width) inputs gates hargs hroom
+  let index := BitString.zmodEquivFin (width + 2)
+  let supply := copyChainWordSupply (BitString.zmodEquivFin width) inputs gates hargs hroom
   obtain ⟨_, _, _, hpairs⟩ := wrappedDeBruijnCopyChainPairs_spec inputs gates hargs hroom
   have hdecode (v : Fin (width + 2) → ZMod 2) : index.symm (Fin.ofNat _ (index v).val) = v := by
     rw [show Fin.ofNat _ (index v).val = index v from
@@ -334,7 +334,7 @@ private example :
       [⟨some .and, (1, true), (0, false)⟩, ⟨none, (2, false), (3, true)⟩]
     wrappedDeBruijnCopyChainPairs 2 1 rows = [(4, 9), (5, 0), (8, 2), (9, 11)] ∧
       (wrappedDeBruijnCopyChainSources 2 1 rows).map
-        (fun w => (wrappedDeBruijnWordIndex 4 w).val) = [4, 5, 8, 9] := by decide
+        (fun w => (BitString.zmodEquivFin 4 w).val) = [4, 5, 8, 9] := by decide
 
 /-- One input and a repeated-wire gate need six labels. The selected width gives
 three label bits and two port bits for the completed table. -/
