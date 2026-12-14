@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingNetwork
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
 
 /-!
 # Checking a tagged permutation by sorting
@@ -136,6 +135,7 @@ public theorem exists_taggedPermutationNetwork_of_sort {R : Type*} [CommSemiring
         ∀ z, N.contraction z = if TaggedPermutation z then 1 else 0 := by
   classical
   let I := Fin (2 ^ h) × Fin (h + k)
+  have hsort := hs
   obtain ⟨V, E, _, _, _, N, hN, hsize, hval⟩ := hs
   obtain ⟨A, hA, hvol, hflip⟩ := N.exists_reindex hN (Equiv.sumComm I I)
   have heval (x y : I → Bool) :
@@ -144,7 +144,7 @@ public theorem exists_taggedPermutationNetwork_of_sort {R : Type*} [CommSemiring
       funext a
       cases a <;> rfl, hval]
     by_cases hxy : sortRecordBits x = y <;> simp [hxy]
-  obtain ⟨U, G, _, _, _, B, hB, hBvol, _, hBval⟩ := A.exists_contract_pair A hA hA
+  obtain ⟨U, G, _, _, _, B, hB, _, hBvol, hBval⟩ := hsort.exists_postcompose A hA
   let ports : RoutingBit h k ↪ I ⊕ I := ⟨routingRecordPort, routingRecordPort_injective⟩
   obtain ⟨C, _, _, hC, hCvol, hCval⟩ :=
     B.exists_pin hB ports (Sum.elim (fun _ => false) (outputRecords (fun _ => false)))
@@ -153,16 +153,7 @@ public theorem exists_taggedPermutationNetwork_of_sort {R : Type*} [CommSemiring
     exact hN.volume_le_three_mul_size.trans (Nat.mul_le_mul_left 3 hsize)
   refine ⟨U, G, inferInstance, inferInstance, inferInstance, C, hC, by omega, fun z => ?_⟩
   rw [hCval, show (⇑ports : RoutingBit h k → I ⊕ I) = routingRecordPort from rfl,
-    extendedRoutingRecords, hBval]
-  change (∑ y : I → Bool,
-    A.contraction (Sum.elim y (inputRecords z)) *
-      A.contraction (Sum.elim y (outputRecords z))) = _
-  rw [Finset.sum_eq_single (sortRecordBits (inputRecords z))]
-  · rw [heval, heval]
-    simp only [ite_true, one_mul, eq_comm (a := sortRecordBits (outputRecords z)),
-      ← taggedPermutation_iff_sortRecordBits_eq]
-  · intro y _ hy
-    simp [heval, Ne.symm hy]
-  · simp
+    extendedRoutingRecords, hBval, heval]
+  exact if_congr (eq_comm.trans (taggedPermutation_iff_sortRecordBits_eq z).symm) rfl rfl
 
 end Cslib.Circuits.Boolean.ElementDistinctness
