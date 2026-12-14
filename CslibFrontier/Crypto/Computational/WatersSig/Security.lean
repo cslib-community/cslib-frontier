@@ -115,9 +115,7 @@ section OrderGrowth
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- For any polynomial bound and `CDH`-hard setup `description`, `bound n < F.order (description n)`
-holds for all sufficiently large `n`. -/
-theorem eventually_lt_order_of_cdh {description : ℕ → F.Desc}
+private theorem eventually_lt_order_of_cdh {description : ℕ → F.Desc}
     (hCDH : F.CDH fun n => PMF.pure (description n))
     {bound : ℕ → ℕ} (hbound : PolynomiallyBounded bound) :
     ∀ᶠ n in Filter.atTop, bound n < F.order (description n) := by
@@ -516,9 +514,7 @@ private theorem computableInPolyTime_watersCDHWordFinish (P : DecodablePairingGr
 
 /-! ### Key-size and query-budget bounds -/
 
-/-- Upper bound on the encoded `WatersPK` bit-length when group elements have length at most `e`.
--/
-@[expose] def watersPKLenBound (e n : ℕ) : ℕ :=
+private def watersPKLenBound (e n : ℕ) : ℕ :=
   2 * n + 6 * e + n * (2 * e + 1) + 16
 
 private theorem length_watersPK_le_of_bound {n e : ℕ} {g1 g2 u' : List Bool} {us : List (List Bool)}
@@ -532,7 +528,7 @@ private theorem length_watersPK_le_of_bound {n e : ℕ} {g1 g2 u' : List Bool} {
   enc_len [encWatersPK_apply]
 
 /-- Replay query and coin-length budget `Q` for a `WatersSig` forger at security parameter `n`. -/
-@[expose] def watersQueryBudget (cCoins degCoins cEnc kEnc : ℕ) (n descLen : ℕ) : ℕ :=
+def watersQueryBudget (cCoins degCoins cEnc kEnc : ℕ) (n descLen : ℕ) : ℕ :=
   let e := cEnc * (descLen + 1) ^ kEnc
   cCoins * (2 * n + 2 + watersPKLenBound e n) ^ degCoins
 
