@@ -769,9 +769,8 @@ theorem appendHash_strongBinding_birthday_lt_one (S : WordAggregateSignatureSche
               adversary n)) < 1 :=
   appendHash_strongBinding_lt_one S encParam decParam encDigest setupH hsetupH H hH hCR
 
-/-- Convenient sufficient arithmetic criterion for `(qH.choose 2 : ℝ≥0) / 2 ^ ℓ + ε₀ < 1`:
-whenever `qH * (qH - 1) + 2 ^ (ℓ + 1) * num < 2 ^ (ℓ + 1)` (as natural numbers for
-`ε₀ = num / 1` or when `2 * qH.choose 2 < 2 ^ ℓ` with `ε₀ = 0`). -/
+/-- Arithmetic criterion for the pure birthday collision term: whenever `qH.choose 2 < 2 ^ ℓ`,
+`(qH.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ ℓ < 1`. -/
 theorem birthday_div_two_pow_lt_one {qH ℓ : ℕ} (h : qH.choose 2 < 2 ^ ℓ) :
     (qH.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ ℓ < 1 := by
   have hpos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ ℓ := pow_pos (by norm_num) ℓ
