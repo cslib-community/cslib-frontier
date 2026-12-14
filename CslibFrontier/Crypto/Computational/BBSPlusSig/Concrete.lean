@@ -30,7 +30,7 @@ refutations complementing `CslibFrontier.Crypto.Computational.BBSPlusSig.Securit
    * `bbsConcreteSlack`: concrete `2⁻ⁿ` slack term in the fixed-arity vector BBS+ EUF-CMA bound.
    * `succProbability_bbsVectorEufCmaGame_le`,
      `succProbability_bbsVectorEufCmaGame_le_of_queryBounded`, and
-     `succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTimeOn`: per-parameter `ℝ≥0`
+     `succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime`: per-parameter `ℝ≥0`
      EUF-CMA advantage bounds in terms of `(qMax + 1)`-`q`-SDH and `qsdhGuessGen` for arbitrary
      query-bounded and explicitly halting oracle forgers (with `stepEnvelope` bounds from
      `bbsPKUpper`).
@@ -48,7 +48,7 @@ refutations complementing `CslibFrontier.Crypto.Computational.BBSPlusSig.Securit
      and refuting concrete and asymptotic EUF-CMA whenever `G₁` discrete logarithms are tractable.
 3. **Selective-disclosure interactive and Fiat–Shamir NIZK concrete bounds**
    (`Cslib.Crypto.BBSPlusSig.SelectiveDisclosure`):
-   * `bbsSDSampleCommit` and `bbsSDSimComp`: fair-coin realizations of commitment sampling and
+   * `bbsSDSampleCommit` and `bbsSDSimComp`: `ProbComp` realizations of commitment sampling and
      simulation, giving zero-error concrete interactive HVZK (`bbsSD_hvzk_indistinguishableWithin`)
      and exact `0`-advantage presentation unlinkability (`bbsSD_unlinkable_indistinguishableWithin`)
      when `h₀ ≠ 0`.
@@ -59,12 +59,16 @@ refutations complementing `CslibFrontier.Crypto.Computational.BBSPlusSig.Securit
      and `not_bbsSD_soundGame_succWithin_of_fixed`: concrete interactive soundness `|C|⁻¹`,
      negligible-challenge asymptotic soundness, and exact `1`-probability cheating when
      `|C| = 1`.
-   * `bbsSDSimCoinSource`, `bbsSD_nizk_zk_withinQueries`, `bbsSD_nizk_zk_queryBounded`,
-     `bbsSD_nizk_falseStatementSoundness_withinQueries`,
-     `bbsSD_nizk_falseStatementSoundness_queryBounded`,
-     `bbsSD_nizk_adaptiveFalseStatementSoundness_withinQueries`, and
-     `bbsSD_nizk_adaptiveFalseStatementSoundness_queryBounded`: concrete and query-bounded
-     asymptotic Fiat–Shamir ROM zero-knowledge and false-statement soundness.
+   * `bbsSD_nizk_zk_withinQueries`, `bbsSD_nizk_zk_queryBounded`,
+     `bbsSD_nizk_falseStatementSoundness_withinQueries`, and
+     `bbsSD_nizk_falseStatementSoundness_queryBounded`: concrete and query-bounded asymptotic
+     Fiat–Shamir ROM zero-knowledge and false-statement soundness.
+   * Scope of false-statement soundness: over prime `q`, whenever `|G₁| = q` and `h₀ ≠ 0` (or
+     `pk ∈ ⟨g₂⟩` via `signVal`), `Rel params D` is total (`s ↦ s • h₀` is surjective, yielding
+     `msgCommit = 0` with `A = 0, e = 0`), so no unprovable statement exists; hence `hfalse` in
+     the four false-statement soundness theorems is satisfiable only outside that standard regime
+     (e.g., `h₀ = 0` and `pk ∉ ⟨g₂⟩`), where standard prime-order selective disclosure instead
+     uses proof-of-knowledge extraction rather than false-statement soundness.
 -/
 
 public section
@@ -164,7 +168,7 @@ theorem succProbability_bbsVectorEufCmaGame_le_of_queryBounded
 /-- Concrete `ℝ≥0` EUF-CMA advantage bound against any halting oracle machine satisfying
 `ComputesOracleInTime (encProd encBits encBits) t adversary`, bounding queries at parameter `n`
 by `Probability.ControlTime.stepEnvelope (t n) (bbsPKUpper c₀ c₁ d₀ d₁ r L)`. -/
-theorem succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTimeOn
+theorem succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime
     (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r n : ℕ)
     {c₀ c₁ d₀ d₁ : ℕ}
     (hbound₀ : ∀ d : P.G₀.Desc, ∀ u : P.G₀.Carrier d,
@@ -598,8 +602,9 @@ theorem bbsVectorEufCmaGame_bbsZeroQueryDLogForger_eq_pure_true
   simp only [hm, hv, List.contains_nil, Bool.not_false, Bool.and_self]
 
 /-- Concrete parameter refutation when `G₁` discrete logarithms are solvable:
-`bbsZeroQueryDLogForger` wins in `0` queries with probability `1`, refuting any `Game.SuccWithin`
-bound `ε n₀ 0 < 1`. -/
+`bbsZeroQueryDLogForger` wins in `0` queries with probability `1`, refuting any query-bounded
+`Game.SuccWithin` bound `ε n₀ 0 < 1` (contrasting with `not_bbsVectorEufCma_of_zeroQueryDLog`,
+which additionally assumes `hpoly` to refute `IsOraclePPT` security). -/
 theorem not_bbsVectorEufCma_succWithin_of_zeroQueryDLog
     (P : DecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (solveX : P.G₀.Desc → List Bool → ℕ)
@@ -664,7 +669,7 @@ variable {G₁ G₂ GT C : Type} {q r : ℕ}
   [AddCommGroup G₁] [Module (ZMod q) G₁] [AddCommGroup G₂] [Module (ZMod q) G₂]
   [AddCommGroup GT] [Module (ZMod q) GT] [NeZero q]
 
-/-- Fair-coin `ProbComp` realization of the selective-disclosure prover's first-round commitment
+/-- `ProbComp` realization of the selective-disclosure prover's first-round commitment
 and internal state `(blindedA, comm, r₂, ρ)`. -/
 @[expose] noncomputable def bbsSDSampleCommit (params : Params G₁ G₂ GT q r)
     (D : Finset (Fin r)) (w : Witness G₁ q r) (stmt : Statement G₂ q D) :
@@ -674,7 +679,7 @@ and internal state `(blindedA, comm, r₂, ρ)`. -/
     (Commitment.mk blindedA (linearMap params stmt.pk D blindedA p.2), p)) <$>
     ProbComp.uniform (ZMod q × Response q D)
 
-/-- Fair-coin `ProbComp` realization of `SelectiveDisclosure.simulate`. -/
+/-- `ProbComp` realization of `SelectiveDisclosure.simulate`. -/
 @[expose] noncomputable def bbsSDSimComp [Fintype G₁] (params : Params G₁ G₂ GT q r)
     (D : Finset (Fin r)) (ι : C ↪ ZMod q) (stmt : Statement G₂ q D) (c : C) :
     ProbComp (Commitment G₁ GT × Response q D) := do
@@ -814,7 +819,7 @@ theorem not_bbsSD_unlinkable_of_h0_eq_zero [Fintype C] [Nonempty C]
   exact not_lt_of_ge hadv hlt
 
 /-- Degenerate-`h₀` HVZK lower bound: when `params.h₀ = 0`, `bbsSDZeroH0Distinguisher w.sig.A`
-separates honest presentations from `bbsSDSimComp` with exact advantage `1 - |G₁|⁻¹`. -/
+separates honest presentations from `bbsSDSimComp` with advantage at least `1 - |G₁|⁻¹`. -/
 theorem inv_le_advantage_bbsSDZeroH0Distinguisher_hvzk [Fintype C] [Nonempty C]
     [DecidableEq G₁] [DecidableEq GT] [Fintype G₁]
     (params : Params G₁ G₂ GT q r) (D : Finset (Fin r)) (ι : C ↪ ZMod q)
@@ -859,7 +864,9 @@ theorem inv_le_advantage_bbsSDZeroH0Distinguisher_hvzk [Fintype C] [Nonempty C]
   exact le_max_left _ _
 
 /-- Concrete interactive soundness `|C|⁻¹` for selective disclosure on any unprovable statement
-`stmt` (`¬ Rel params D w stmt` for all `w`), over arbitrary prover resource predicate `Within`. -/
+`stmt` (`¬ Rel params D w stmt` for all `w`), over arbitrary prover resource predicate `Within`.
+Note: `hfalse` is only satisfiable outside the standard prime-order `(|G₁| = q, h₀ ≠ 0)` /
+`pk ∈ ⟨g₂⟩` regime (where `Rel` is total). -/
 theorem bbsSD_soundGame_succWithin [Fintype C] [Nonempty C] [DecidableEq GT]
     (params : Params G₁ G₂ GT q r) (D : Finset (Fin r)) (ι : C ↪ ZMod q)
     [Fact (Nat.Prime q)] {stmt : Statement G₂ q D}
@@ -874,7 +881,8 @@ theorem bbsSD_soundGame_succWithin [Fintype C] [Nonempty C] [DecidableEq GT]
   (sigmaProtocol_specialSoundness params D ι).succWithin_soundGame hfalse
 
 /-- Asymptotic interactive soundness for indexed selective-disclosure instances whenever `|C n|⁻¹`
-is negligible. -/
+is negligible. Note: `hfalse` is only satisfiable outside the standard prime-order
+`(|G₁| = q, h₀ ≠ 0)` / `pk ∈ ⟨g₂⟩` regime (where `Rel` is total). -/
 theorem bbsSD_soundGame_of_negligible {G₁ G₂ GT C : ℕ → Type} {q r : ℕ → ℕ}
     [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)]
     [∀ n, AddCommGroup (G₂ n)] [∀ n, Module (ZMod (q n)) (G₂ n)]
@@ -953,30 +961,6 @@ end InteractiveBounds
 
 section FiatShamirNIZKBounds
 
-/-- Coin source decomposing `SelectiveDisclosure.simulateConversation` into a uniform draw over
-`C × G₁ × Response q D`. -/
-@[expose] noncomputable def bbsSDSimCoinSource {G₁ G₂ GT C : Type} {q r : ℕ}
-    [AddCommGroup G₁] [Module (ZMod q) G₁] [AddCommGroup G₂] [Module (ZMod q) G₂]
-    [AddCommGroup GT] [Module (ZMod q) GT] [NeZero q] [Fintype C] [Nonempty C] [Fintype G₁]
-    (params : Params G₁ G₂ GT q r) (D : Finset (Fin r)) (ι : C ↪ ZMod q) :
-    SimCoinSource (Statement G₂ q D) (Commitment G₁ GT) C (Response q D)
-      (simulate params D ι) where
-  Coins := C × G₁ × Response q D
-  coins := PMF.uniformOfFintype (C × G₁ × Response q D)
-  eval
-    | (c, blindedA, z), stmt =>
-      (Commitment.mk blindedA
-        (linearMap params stmt.pk D blindedA z - ι c • target params D stmt blindedA),
-       c, z)
-  map_eval stmt := by
-    simp only [simulateConversation, simulate, linearSimulate, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, ← PMF.uniformOfFintype_prod, PMF.map_bind, PMF.map_comp,
-      PMF.bind_bind, Function.comp_def]
-    refine congrArg ((PMF.uniformOfFintype C).bind ·) (funext fun c =>
-      congrArg ((PMF.uniformOfFintype G₁).bind ·) (funext fun blindedA => ?_))
-    rw [PMF.bind_map, ← PMF.bind_pure_comp]
-    rfl
-
 variable {G₁ G₂ GT C : ℕ → Type} {q r : ℕ → ℕ}
   [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)]
   [∀ n, AddCommGroup (G₂ n)] [∀ n, Module (ZMod (q n)) (G₂ n)]
@@ -1036,7 +1020,9 @@ theorem bbsSD_nizk_zk_queryBounded [∀ n, DecidableEq (G₁ n)] [∀ n, Decidab
     hq
 
 /-- Query-bounded concrete `Qro` Fiat–Shamir ROM false-statement soundness for selective disclosure,
-bounding cheating on an unprovable statement family `stmt` by `(Qro + 1) / |C n|`. -/
+bounding cheating on an unprovable statement family `stmt` by `(Qro + 1) / |C n|`. Note: `hfalse` is
+only satisfiable outside the standard prime-order `(|G₁| = q, h₀ ≠ 0)` / `pk ∈ ⟨g₂⟩` regime (where
+`Rel` is total). -/
 theorem bbsSD_nizk_falseStatementSoundness_withinQueries
     [∀ n, DecidableEq (G₂ n)] [∀ n, DecidableEq (GT n)] [∀ n, DecidableEq (G₁ n)]
     (params : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n) (r n))
@@ -1057,7 +1043,8 @@ theorem bbsSD_nizk_falseStatementSoundness_withinQueries
     stmt hfalse
 
 /-- Query-bounded asymptotic Fiat–Shamir ROM false-statement soundness for selective disclosure
-whenever `|C n|⁻¹` is negligible. -/
+whenever `|C n|⁻¹` is negligible. Note: `hfalse` is only satisfiable outside the standard
+prime-order `(|G₁| = q, h₀ ≠ 0)` / `pk ∈ ⟨g₂⟩` regime (where `Rel` is total). -/
 theorem bbsSD_nizk_falseStatementSoundness_queryBounded
     [∀ n, DecidableEq (G₂ n)] [∀ n, DecidableEq (GT n)] [∀ n, DecidableEq (G₁ n)]
     (params : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n) (r n))
@@ -1078,70 +1065,6 @@ theorem bbsSD_nizk_falseStatementSoundness_queryBounded
     (fun n => extract (params n) (D n) (ι n))
     (fun n => sigmaProtocol_specialSoundness (params n) (D n) (ι n))
     stmt hfalse hC
-
-/-- Query-bounded concrete `(Qp, Qro)` adaptive Fiat–Shamir ROM false-statement soundness for
-selective disclosure across all `admissible` false statements. -/
-theorem bbsSD_nizk_adaptiveFalseStatementSoundness_withinQueries
-    [∀ n, DecidableEq (G₁ n)] [∀ n, DecidableEq (G₂ n)]
-    [∀ n, DecidableEq (GT n)] [∀ n, Fintype (G₁ n)]
-    (params : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n) (r n))
-    (D : ∀ n, Finset (Fin (r n))) (ι : ∀ n, C n ↪ ZMod (q n))
-    (hcard : ∀ n, Fintype.card (G₁ n) = q n) (hh₀ : ∀ n, (params n).h₀ ≠ 0)
-    (valid : ∀ n, Witness (G₁ n) (q n) (r n) → Statement (G₂ n) (q n) (D n) → Bool)
-    (hvalid : ∀ n w stmt, valid n w stmt = true → Rel (params n) (D n) w stmt)
-    (admissible : ∀ n, Statement (G₂ n) (q n) (D n) → Bool)
-    (hfalse : ∀ n stmt, admissible n stmt = true → ∀ w, ¬ Rel (params n) (D n) w stmt) :
-    Game.IndistinguishableWithin
-      (fun A n => fiatShamirNIZKRealExtGameOn (admissible n)
-        (sigmaProtocol (params n) (D n) (ι n)) (valid n) (A n))
-      (fun _ _ => PMF.pure false)
-      (WithinNIZKSimProverCalls (fun n => Witness (G₁ n) (q n) (r n))
-        (fun n => Statement (G₂ n) (q n) (D n)) (fun n => Commitment (G₁ n) (GT n)) C
-        (fun n => Response (q n) (D n)))
-      (fun n res => nizkAdaptiveSoundnessError res.1 res.2 (Fintype.card (C n)) (q n : ℝ≥0)⁻¹) :=
-  fiatShamirNIZK_adaptiveFalseStatementSoundness_withinQueries
-    (fun n => sigmaProtocol (params n) (D n) (ι n))
-    (fun n => Rel (params n) (D n)) (fun n => Rel (params n) (D n))
-    (fun n => simulate (params n) (D n) (ι n))
-    (fun n => extract (params n) (D n) (ι n))
-    valid (fun n => (q n : ℝ≥0)⁻¹) hvalid
-    (fun n => sigmaProtocol_specialSoundness (params n) (D n) (ι n))
-    (fun n => sigmaProtocol_specialHVZK (params n) (D n) (ι n) (hcard n) (hh₀ n))
-    (fun n => sigmaProtocol_unpredictableCommitments (params n) (D n) (ι n) (hh₀ n))
-    (fun n => bbsSDSimCoinSource (params n) (D n) (ι n)) admissible hfalse
-
-/-- Query-bounded asymptotic adaptive Fiat–Shamir ROM false-statement soundness for selective
-disclosure whenever `1 / q n` and `|C n|⁻¹` are negligible. -/
-theorem bbsSD_nizk_adaptiveFalseStatementSoundness_queryBounded
-    [∀ n, DecidableEq (G₁ n)] [∀ n, DecidableEq (G₂ n)]
-    [∀ n, DecidableEq (GT n)] [∀ n, Fintype (G₁ n)]
-    (params : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n) (r n))
-    (D : ∀ n, Finset (Fin (r n))) (ι : ∀ n, C n ↪ ZMod (q n))
-    (hcard : ∀ n, Fintype.card (G₁ n) = q n) (hh₀ : ∀ n, (params n).h₀ ≠ 0)
-    (valid : ∀ n, Witness (G₁ n) (q n) (r n) → Statement (G₂ n) (q n) (D n) → Bool)
-    (hvalid : ∀ n w stmt, valid n w stmt = true → Rel (params n) (D n) w stmt)
-    (admissible : ∀ n, Statement (G₂ n) (q n) (D n) → Bool)
-    (hfalse : ∀ n stmt, admissible n stmt = true → ∀ w, ¬ Rel (params n) (D n) w stmt)
-    (hq : Negligible fun n => (q n : ℝ≥0)⁻¹)
-    (hC : Negligible fun n => (Fintype.card (C n) : ℝ≥0)⁻¹) :
-    Game.Indistinguishable
-      (fun A n => fiatShamirNIZKRealExtGameOn (admissible n)
-        (sigmaProtocol (params n) (D n) (ι n)) (valid n) (A n))
-      (fun _ _ => PMF.pure false)
-      (fun A => ∃ Qp Qro : ℕ → ℕ, PolynomiallyBounded Qp ∧ PolynomiallyBounded Qro ∧
-        ∀ n, WithinNIZKSimProverCalls (fun m => Witness (G₁ m) (q m) (r m))
-          (fun m => Statement (G₂ m) (q m) (D m)) (fun m => Commitment (G₁ m) (GT m)) C
-          (fun m => Response (q m) (D m)) n (Qp n, Qro n) A) :=
-  fiatShamirNIZK_adaptiveFalseStatementSoundness_queryBounded
-    (fun n => sigmaProtocol (params n) (D n) (ι n))
-    (fun n => Rel (params n) (D n)) (fun n => Rel (params n) (D n))
-    (fun n => simulate (params n) (D n) (ι n))
-    (fun n => extract (params n) (D n) (ι n))
-    valid (fun n => (q n : ℝ≥0)⁻¹) hvalid
-    (fun n => sigmaProtocol_specialSoundness (params n) (D n) (ι n))
-    (fun n => sigmaProtocol_specialHVZK (params n) (D n) (ι n) (hcard n) (hh₀ n))
-    (fun n => sigmaProtocol_unpredictableCommitments (params n) (D n) (ι n) (hh₀ n))
-    (fun n => bbsSDSimCoinSource (params n) (D n) (ι n)) admissible hfalse hq hC
 
 end FiatShamirNIZKBounds
 
