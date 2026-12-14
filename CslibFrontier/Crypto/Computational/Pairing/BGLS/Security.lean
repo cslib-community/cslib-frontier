@@ -1151,6 +1151,8 @@ theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
     (P.GT.encode_injective (description n)).eq_iff, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
     List.contains_iff_mem]
 
+/-- Concrete `+ 1 / 2 ^ n` reduction from `wordKoskGame` to typed `koskGame` for a saved-coin
+word replay machine. -/
 theorem succProbability_wordKoskGame_le_koskGame
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : ℕ → List Bool → FunctionOracleComp Bool WordKoskForgery)
@@ -1574,6 +1576,7 @@ noncomputable def savedCoinDistinctForger (P : BiDecodablePairingGroupFamily)
             (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
             c e keyC keyD (n, P.G₁.encode d u, s)))
 
+/-- `savedCoinDistinctForger` makes at most `savedCoinBudget` signing and hash queries. -/
 theorem callBounded_savedCoinDistinctForger (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ) :
@@ -1781,6 +1784,8 @@ theorem coCdhGame_bglsDistinctBankedCoCDHAdversary_eq
       (wVal, wState) from hw, htRaw]
   exact hfin
 
+/-- Concrete `+ 1 / 2 ^ n` reduction from `wordDistinctGame` to typed `distinctGame` for a
+saved-coin word replay machine. -/
 theorem succProbability_wordDistinctGame_le_distinctGame
     (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : ℕ → List Bool → FunctionOracleComp Bool WordForgery)

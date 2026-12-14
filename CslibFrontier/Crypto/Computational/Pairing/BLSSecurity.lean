@@ -485,6 +485,7 @@ def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
       OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
         (A.forge (P.G₁.encode d u) s)
 
+/-- Query-bound preservation when wrapping a word-level forger with `blsDecodedForger`. -/
 theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)} {Qs Qro : ℕ}
     (hA : A.CallBounded Qs Qro) : (blsDecodedForger P d A).CallBounded Qs Qro := fun u s => by
@@ -493,6 +494,8 @@ theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G�
   exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr hs,
     (OracleComp.isCostBounded_map_iff _ _ _).mpr hh⟩
 
+/-- Concrete `+ 1 / 2 ^ n` reduction from `blsNativeROMScheme` to `blsTypedROMScheme` via
+`blsDecodedForger`. -/
 theorem succProbability_eufCmaGame_blsNativeROMScheme_le
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :

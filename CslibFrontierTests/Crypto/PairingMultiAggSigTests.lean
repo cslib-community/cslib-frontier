@@ -1368,8 +1368,21 @@ example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εCoCDH n B)
     (AK : ℕ → List Bool → FunctionOracleComp Bool WordKoskForgery)
     (hAK : IsOraclePPT encWordKoskForgery AK)
+    {tK : ℕ → ℕ → ℕ} (htK : PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry tK))
+    (hcompK : ComputesOracleInTime encWordKoskForgery tK AK)
     (AD : ℕ → List Bool → FunctionOracleComp Bool WordForgery)
     (hAD : IsOraclePPT encWordForgery AD) :
+    (let replyLimit (m : ℕ) : ℕ := P.G₀.elemLenBound (description m);
+      IsOraclePPT (encProd encBits encBits)
+        (wordKoskToSingleForger P.toDecodablePairingGroupFamily description replyLimit AK) ∧
+      ∀ n : ℕ,
+        (Game.succProbability (wordKoskGame P.toDecodablePairingGroupFamily n (description n)
+          (AK n)) : ℝ) ≤
+          (Game.succProbability (ROMSignature.wordEufCmaGame
+            ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
+            (P.toDecodablePairingGroupFamily.blsNativeROMScheme n (description n))
+            (wordKoskToSingleForger P.toDecodablePairingGroupFamily description replyLimit
+              AK n)) : ℝ) + 2 / 2 ^ n) ∧
     (∃ (c e keyC keyD : ℕ) (B : ControlProfile), PolynomiallyBounded B.profile ∧ ∀ n,
       (Game.succProbability (wordKoskGame P.toDecodablePairingGroupFamily n (description n)
           (AK n)) : ℝ) ≤
@@ -1379,7 +1392,9 @@ example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
         bglsDistinctConcreteError (savedCoinBudget c e keyC keyD n) n (εCoCDH n B)) ∧
     WordKoskEUFCMA P.toDecodablePairingGroupFamily description ∧
     WordDistinctEUFCMA P description := by
-  refine ⟨succProbability_wordKoskGame_le_of_cocdhControlWithin P.toDecodablePairingGroupFamily
+  refine ⟨exists_wordKoskToSingleForger_reduction_of_computesOracleInTime
+      P.toDecodablePairingGroupFamily hdesc htK hcompK,
+    succProbability_wordKoskGame_le_of_cocdhControlWithin P.toDecodablePairingGroupFamily
       hCoCDH hdesc hAK,
     succProbability_wordDistinctGame_le_of_cocdhControlWithin P ψ hψ ψEncoded hψEncoded hψPoly
       hCoCDH hdescription hAD,

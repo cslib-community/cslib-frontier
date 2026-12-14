@@ -166,7 +166,6 @@ theorem succProbability_coCdhGame_zeroSolver_eq (P : PairingGroupFamily) (d : P.
   let q : ℕ := P.G₀.order d
   have hq_ne : (q : ℝ≥0∞) ≠ 0 := by exact_mod_cast (P.G₀.prime_order d).ne_zero
   have hq_top : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
-  have hq_ge : 1 ≤ q := (P.G₀.prime_order d).one_le
   have hiff (α β : ZMod q) :
       ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d) ↔ α = 0 ∨ β = 0 := by
     rw [eq_comm, ← zero_smul (ZMod q) (P.G₀.generator d),
@@ -569,7 +568,6 @@ theorem succProbability_wordDistinctGame_le_coCdh_of_savedReplay
           (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n)) := by
   intro budget adv
   let d := description n
-  let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
   let coin := ProbComp.eval (ProbComp.sampleDyadicCoin (budget + budget) 1)
   have hcoron := succProbability_distinctGame_le_of_expLaw P.toPairingGroupFamily d (ψ d)
     (hψ d) (N := budget) (savedCoinDistinctForger P d machine c e keyC keyD n)
