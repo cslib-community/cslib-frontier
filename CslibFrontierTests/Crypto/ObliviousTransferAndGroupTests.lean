@@ -16,9 +16,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.BitString.List -- shake: keep
 import CslibFrontier.Probability.PMF.Bind -- shake: keep
-import CslibFrontier.Probability.Uniform.Translate -- shake: keep
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 

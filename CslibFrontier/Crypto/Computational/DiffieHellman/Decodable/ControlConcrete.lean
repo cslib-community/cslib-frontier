@@ -120,10 +120,7 @@ attribute [local fun_prop]
 /-- `wordToTypedSteps` preserves `PolynomiallyBounded` schedules. -/
 theorem polynomiallyBounded_wordToTypedSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
     PolynomiallyBounded (wordToTypedSteps c d t) :=
-  polynomiallyBounded_seqTime
-    ((((PolynomiallyBounded.const 3).mul (polynomiallyBounded_gluePoly c d)).add
-      ((polynomiallyBounded_stepEnvelope ht).comp (polynomiallyBounded_gluePoly c d))).add
-      (.const 4))
+  polynomiallyBounded_seqTime (polynomiallyBounded_twoStageStep1 ht)
     (polynomiallyBounded_gluePoly c d)
 
 /-- **Adversary-independent finite-control overhead for `wordToTypedCDHAdversary`:** fixed
