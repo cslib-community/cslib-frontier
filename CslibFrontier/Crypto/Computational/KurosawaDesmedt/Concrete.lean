@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
+public import CslibFrontier.Crypto.Computational.ElGamal.Concrete
 public import CslibFrontier.Crypto.Computational.KurosawaDesmedt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
@@ -24,21 +25,20 @@ This module equips `CslibFrontier.Crypto.Computational.KurosawaDesmedt` with fin
 concrete `(tapes, states, profile, ε)` security transfers, concrete `< 1` regime criteria,
 asymptotic recovery, and concrete refutation witnesses:
 
-1. **Concrete predicates and non-triviality regimes:**
-   Defines `WithinChallengeControl` and `WithinKDFControl` alongside
-   `PrimeOrderGroupFamily.WithinDDHControl` and `WithinDistinguisherControl`, plus the statistical
+1. **Concrete predicates and statistical slack:**
+   Defines `WithinChallengeControl` alongside `PrimeOrderGroupFamily.WithinDDHControl`,
+   `PrimeOrderGroupFamily.WithinKDFControl`, and `WithinDistinguisherControl`, plus the statistical
    slack terms `kdRawSlack` (`(F.order (d n))⁻¹ + 13 / 2 ^ n`) and `kdKemSlack`
-   (`(F.order (d n))⁻¹ + 16 / 2 ^ n`) with explicit `< 1` regime criteria (`kdRawSlack_lt_one` for
-   `5 ≤ n`, `kdKemSlack_lt_one` for `6 ≤ n`).
+   (`(F.order (d n))⁻¹ + 16 / 2 ^ n`).
 2. **Finite-control reduction overheads (`samplePrepareControlProfile`):**
    Derives explicit fixed work-tape, control-state, and polynomial step-schedule overheads via
    `ControlTime.exists_withinControlProfile_samplePrepare` for `wordToChallengeAdv`, `kdCPAToDDH`,
    `kdCPAToDDHRand`, and `kdRandToKDF`.
 3. **Concrete `Game.IndistinguishableWithin` transfers and asymptotic recovery:**
-   Lifts concrete `WithinDDHControl` and `WithinKDFControl` bounds to `kdRawIdealGame`
-   (`kdRaw_indistinguishableWithin_of_control`) and `Encryption.kemIdealGame`
-   (`kdEncapsProb_indistinguishableWithin_of_control`), and recovers asymptotic `F.SecureKDF`, raw
-   IND-CPA (`kdRawKEM_indcpa_of_controlWithin`), and `Encryption.KEMINDCPA`
+   Lifts concrete `WithinDDHControl` and `PrimeOrderGroupFamily.WithinKDFControl` bounds to
+   `kdRawIdealGame` (`kdRaw_indistinguishableWithin_of_control`) and `Encryption.kemIdealGame`
+   (`kdEncapsProb_indistinguishableWithin_of_control`), and recovers asymptotic raw IND-CPA
+   (`kdRawKEM_indcpa_of_controlWithin`) and `Encryption.KEMINDCPA`
    (`kemINDCPA_kdEncapsProb_of_controlWithin`) from polynomial-schedule negligible error surfaces.
 4. **Concrete sharpness and failure witnesses:**
    * `kdZeroKeyDistinguisher`: distinguishes a degenerate constant key extractor `H` from uniform
@@ -52,9 +52,8 @@ asymptotic recovery, and concrete refutation witnesses:
 
 ## Main definitions
 
-* `Cslib.Crypto.KurosawaDesmedt.WithinChallengeControl`,
-  `Cslib.Crypto.KurosawaDesmedt.WithinKDFControl`: finite-control `ControlProfile` admissibility
-  predicates for `ChallengeAdversary F` and `F.KDFDistinguisher`.
+* `Cslib.Crypto.KurosawaDesmedt.WithinChallengeControl`: finite-control `ControlProfile`
+  admissibility predicate for `ChallengeAdversary F`.
 * `Cslib.Crypto.KurosawaDesmedt.kdRawSlack`, `Cslib.Crypto.KurosawaDesmedt.kdKemSlack`: concrete
   statistical loss surfaces of the raw and KDF-derived KEM reductions.
 * `Cslib.Crypto.KurosawaDesmedt.kdZeroKeyDistinguisher`,
@@ -63,8 +62,6 @@ asymptotic recovery, and concrete refutation witnesses:
 
 ## Main results
 
-* `Cslib.Crypto.KurosawaDesmedt.kdRawSlack_lt_one`,
-  `Cslib.Crypto.KurosawaDesmedt.kdKemSlack_lt_one`: explicit non-triviality thresholds.
 * `Cslib.Crypto.KurosawaDesmedt.exists_withinControlProfile_wordToChallengeAdv`,
   `Cslib.Crypto.KurosawaDesmedt.exists_withinControlProfile_kdCPAToDDH`,
   `Cslib.Crypto.KurosawaDesmedt.exists_withinControlProfile_kdCPAToDDHRand`,
@@ -73,8 +70,7 @@ asymptotic recovery, and concrete refutation witnesses:
 * `Cslib.Crypto.KurosawaDesmedt.kdRaw_indistinguishableWithin_of_control`,
   `Cslib.Crypto.KurosawaDesmedt.kdEncapsProb_indistinguishableWithin_of_control`: concrete
   `WithinDistinguisherControl` IND-CPA security transfers.
-* `Cslib.Crypto.KurosawaDesmedt.secureKDF_of_controlWithin`,
-  `Cslib.Crypto.KurosawaDesmedt.kdRawKEM_indcpa_of_controlWithin`,
+* `Cslib.Crypto.KurosawaDesmedt.kdRawKEM_indcpa_of_controlWithin`,
   `Cslib.Crypto.KurosawaDesmedt.kemINDCPA_kdEncapsProb_of_controlWithin`: asymptotic recovery from
   negligible finite-control bounds.
 * `Cslib.Crypto.KurosawaDesmedt.not_kemEncapsProb_indistinguishableWithin_of_constExtract`,
@@ -105,13 +101,6 @@ abbrev WithinChallengeControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : Control
   WithinControlProfile (encChallengeInput F) encBool n B fun x =>
     adversary x.secParam x.groupParameters ⟨x.pk, x.ct, x.key⟩
 
-/-- A `PrimeOrderGroupFamily.KDFDistinguisher` runs within finite-control profile `B` on
-`F.encKDFInput`. -/
-abbrev WithinKDFControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfile)
-    (distinguisher : F.KDFDistinguisher) : Prop :=
-  WithinControlProfile F.encKDFInput encBool n B fun x =>
-    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.key
-
 /-- Concrete statistical error `(F.order (d n))⁻¹ + 13 / 2 ^ n` of
 `advantage_kdRawEncapsProb_le`. -/
 @[expose] noncomputable def kdRawSlack (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) :
@@ -123,31 +112,6 @@ abbrev WithinKDFControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfil
 @[expose] noncomputable def kdKemSlack (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) :
     ℝ≥0 :=
   (F.order (d n) : ℝ≥0)⁻¹ + 16 / 2 ^ n
-
-private theorem inv_order_le_half (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    (F.order d : ℝ≥0)⁻¹ ≤ 1 / 2 := by
-  have htwo : (2 : ℝ≥0) ≤ F.order d := by exact_mod_cast (F.prime_order d).two_le
-  simpa only [one_div] using inv_anti₀ (by norm_num) htwo
-
-private theorem inv_order_add_div_lt_one (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {c k n : ℕ} (hk : k ≤ n) (hlt : (1 : ℝ≥0) / 2 + (c : ℝ≥0) / 2 ^ k < 1) :
-    (F.order (d n) : ℝ≥0)⁻¹ + (c : ℝ≥0) / 2 ^ n < 1 := by
-  have hpow : (2 ^ k : ℝ≥0) ≤ 2 ^ n := by exact_mod_cast Nat.pow_le_pow_right (by omega) hk
-  have hterm : (c : ℝ≥0) / 2 ^ n ≤ (c : ℝ≥0) / 2 ^ k :=
-    div_le_div_of_nonneg_left (by positivity) (by positivity) hpow
-  exact (add_le_add (inv_order_le_half F (d n)) hterm).trans_lt hlt
-
-/-- For any `PrimeOrderGroupFamily` and precision `5 ≤ n`, the raw KEM statistical loss satisfies
-`kdRawSlack F d n < 1` (at most `1 / 2 + 13 / 32 = 29 / 32`). -/
-theorem kdRawSlack_lt_one (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) {n : ℕ} (hn : 5 ≤ n) :
-    kdRawSlack F d n < 1 :=
-  inv_order_add_div_lt_one F d hn (by norm_num)
-
-/-- For any `PrimeOrderGroupFamily` and precision `6 ≤ n`, the KDF-derived KEM statistical loss
-satisfies `kdKemSlack F d n < 1` (at most `1 / 2 + 16 / 64 = 3 / 4`). -/
-theorem kdKemSlack_lt_one (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) {n : ℕ} (hn : 6 ≤ n) :
-    kdKemSlack F d n < 1 :=
-  inv_order_add_div_lt_one F d hn (by norm_num)
 
 /-! ### Finite-control reduction runtime bounds -/
 
@@ -386,18 +350,6 @@ theorem kdEncapsProb_indistinguishableWithin_of_control {F : PrimeOrderGroupFami
       _ ≤ εDDH n (bDDH₁ B) + εDDH n (bDDH₂ B) + εKDF n (bKDF B) + kdKemSlack F d n := by
           rw [add_assoc _ (F.order (d n) : ℝ≥0)⁻¹]
           exact add_le_add (add_le_add (add_le_add hddh₁ hddh₂) hkdf) le_rfl
-
-/-- Recover asymptotic `PrimeOrderGroupFamily.SecureKDF` from finite-control `WithinKDFControl`
-bounds whose error surface is negligible on every polynomially bounded step profile. -/
-theorem secureKDF_of_controlWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {H : F.Desc × List Bool → List Bool} {keyLen : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0}
-    (hKDF : Game.IndistinguishableWithin (F.kdfRealGame setup H) (F.kdfIdealGame setup keyLen)
-      (WithinKDFControl F) ε)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    F.SecureKDF setup H keyLen := by
-  intro D hD
-  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
-  exact negligible_of_le (hneg b hb) fun n => hKDF n b D (hw n)
 
 /-- Recover asymptotic raw-key Kurosawa–Desmedt IND-CPA security directly from concrete
 `WithinDDHControl F` bounds with negligible polynomial-schedule error (combining

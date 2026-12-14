@@ -777,12 +777,16 @@ example :
           ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
             ($ᵗ ZMod (primeFields.order d₇)))
           (kdZeroCiphertextAdv primeFields 0 d₇) true)) := by
-  refine ⟨kdRawSlack_lt_one primeFields _ (by decide),
-    kdKemSlack_lt_one primeFields _ (by decide), ?_,
-    advantage_kdKEM_zeroCiphertext_ge primeFields d₇ tag₇⟩
-  have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
-  rw [hinv]
-  norm_num
+  refine ⟨?_, ?_, ?_, advantage_kdKEM_zeroCiphertext_ge primeFields d₇ tag₇⟩
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    simp only [kdRawSlack, hinv]
+    norm_num
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    simp only [kdKemSlack, hinv]
+    norm_num
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    rw [hinv]
+    norm_num
 
 example (tagNat : PrimeDesc × List Bool × List Bool → ℕ) :
     IsPPT encBool (kdZeroKeyDistinguisher 2) ∧
@@ -817,7 +821,7 @@ example (tagNat : PrimeDesc × List Bool × List Bool → ℕ) (H : PrimeDesc ×
       (kdEncapsProb primeFields tagNat H d) := by
   have _ := kdRaw_indistinguishableWithin_of_control htag hDDH
   have _ := kdEncapsProb_indistinguishableWithin_of_control htag hH hDDH hKDF
-  have _ := secureKDF_of_controlWithin hKDF hnegKDF
+  have _ := kdf_of_controlWithin hKDF hnegKDF
   have _ := kdRawKEM_indcpa_of_controlWithin hDDH hnegDDH htag
   exact kemINDCPA_kdEncapsProb_of_controlWithin hDDH hnegDDH hKDF hnegKDF htag hH
 
