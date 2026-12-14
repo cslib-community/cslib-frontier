@@ -19,6 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Concrete
+import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
 # Leveled Coin-Tape, Tape Partition, and Acyclic Key-Chain Security Tests
@@ -771,6 +773,213 @@ private theorem observe_ppt : IsPPTOn
 -- A nonconstant depth family is one uniform native adversary, not separately chosen advice.
 example : (fixture.linkAdversary (fun n => n + 2) (fun _ => 3) observe).IsPPT :=
   fixture.isPPT_linkAdversary keyGen_ppt encrypt_ppt observe_ppt (by fun_prop) (by fun_prop)
+
+section KeyChainConcreteSecurity
+
+open scoped NNReal
+
+private noncomputable def zeroCipherScheme : Scheme where
+  keyGen _ := pure ([], [true])
+  encrypt _ _ _ := pure []
+  decrypt _ _ _ := false
+  evaluate _ _ _ _ := pure []
+  permitted _ _ := False
+
+private theorem zeroCipher_indcpa_within :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval
+        (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A false n))
+      (fun A n => ProbComp.eval
+        (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A true n))
+      (Encryption.WithinStageControl encBool) fun _ _ => 0 := by
+  intro n _ A _
+  have hcongr :
+      ProbComp.eval (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A false n) =
+        ProbComp.eval
+          (Encryption.game zeroCipherScheme.keyGen zeroCipherScheme.encrypt A true n) := by
+    simp only [Encryption.game, Encryption.eval_gameOn, zeroCipherScheme, ↓reduceIte]
+  dsimp only
+  rw [hcongr]
+  simp
+
+-- Concrete encoding layout, test control extraction, and lifted guess/link stage profiles.
+example (n : ℕ) (pks : List (List Bool)) (links : List (List (List Bool))) :
+    encKeyChainTestInput (n, (pks, links)) =
+      encProd encUnary (encProd (encList encBits) encKeyChainLinks) (n, (pks, links)) ∧
+    (∃ kG sG cG dG : ℕ, 1 ≤ cG ∧ 1 ≤ dG ∧
+      ∀ B, Scheme.WithinKeyChainTestControl n B observe →
+        Probability.ControlTime.WithinControlProfile Encryption.encGuessInput encBool n
+          ⟨B.tapes + kG, B.states + sG, Scheme.keyChainGuessSteps cG dG B.profile⟩
+          (fun x => fixture.guessLink observe x.1 x.2.1 x.2.2)) ∧
+    (∃ kC sC cC dC kG sG cG dG : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧
+      ∀ B, Scheme.WithinKeyChainTestControl n B observe →
+        Encryption.WithinStageControl encBool n
+          (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B)
+          (fixture.linkAdversary (fun _ => 2) (fun _ => 3) observe)) := by
+  refine ⟨rfl, ?_, ?_⟩
+  · obtain ⟨kG, sG, cG, dG, hcG, hdG, h⟩ :=
+      Scheme.exists_withinControlProfile_guessLink (E := fixture) encrypt_ppt
+    exact ⟨kG, sG, cG, dG, hcG, hdG, fun B hB => h n B observe hB⟩
+  · obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, h⟩ :=
+      Scheme.exists_withinStageControl_linkAdversary (E := fixture) keyGen_ppt encrypt_ppt
+        (depth := fun _ => 2) (capacity := fun _ => 3) (by fun_prop) (by fun_prop)
+    exact ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, fun B hB => h n B observe hB⟩
+
+-- `linkAdversaryControlProfile` preserves polynomial step bounds and lifts `linkAdversaryAt`.
+example (n : ℕ) :
+    (∀ kC sC cC dC kG sG cG dG : ℕ, ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile →
+      PolynomiallyBounded
+        (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B).guess.profile) ∧
+    (∃ kC sC cC dC kG sG cG dG : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧
+      ∀ B, Scheme.WithinKeyChainTestControl n B observe →
+        Encryption.WithinStageControl encBool n
+          (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B)
+          (fixture.linkAdversaryAt (fun _ => 0) (fun _ => 1) (fun _ => 1) observe)) := by
+  refine ⟨fun kC sC cC dC kG sG cG dG B hB => Scheme.polynomiallyBounded_keyChainGuessSteps hB, ?_⟩
+  obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, h⟩ :=
+    Scheme.exists_withinStageControl_linkAdversaryAt (E := fixture) keyGen_ppt encrypt_ppt
+      (beforeCount := fun _ => 0) (afterCount := fun _ => 1) (bitIndex := fun _ => 1)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+  exact ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, fun B hB => h n B observe hB⟩
+
+-- Concrete key-chain transfer, tight 1x bit-hybrid transfer, and asymptotic recovery.
+example :
+    (∃ kC sC cC dC kG sG cG dG : ℕ,
+      Game.IndistinguishableWithin
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) (n + 1) >>= test n))
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) 0 >>= test n))
+        Scheme.WithinKeyChainTestControl
+        fun n B =>
+          (dyadicSize (n + 1) : ℝ≥0) * dyadicSize 1 *
+            ((fun _ _ => (0 : ℝ≥0)) n
+              (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B))) ∧
+    (∃ kC sC cC dC kG sG cG dG : ℕ,
+      Game.IndistinguishableWithin
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyLinkHybrid n 0 n 0 >>= test n))
+        (fun test n =>
+          ProbComp.eval (zeroCipherScheme.publicKeyLinkHybrid n 0 n 1 >>= test n))
+        Scheme.WithinKeyChainTestControl
+        fun n B =>
+          (fun _ _ => (0 : ℝ≥0)) n
+            (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B)) ∧
+    Negligible (fun n => Game.advantage
+      (ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) (n + 1) >>= observe n))
+      (ProbComp.eval (zeroCipherScheme.publicKeyChainHybrid n (n + 1) 0 >>= observe n))) := by
+  have hkg : IsPPTOn encUnary (encProd encBits encBits) zeroCipherScheme.keyGen := by
+    dsimp only [zeroCipherScheme]; ppt
+  have henc : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+      (fun p => zeroCipherScheme.encrypt p.1 p.2.1 p.2.2) := by
+    dsimp only [zeroCipherScheme]; ppt
+  have hw : ∀ n keys, keys ∈ (ProbComp.eval (zeroCipherScheme.keyGen n)).support →
+      keys.2.length = 1 := by
+    intro n keys hkeys
+    simp only [zeroCipherScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys
+    subst hkeys; rfl
+  refine ⟨?_, ?_, ?_⟩
+  · exact Scheme.publicKeyChainHybrid_indistinguishableWithin zeroCipher_indcpa_within hkg henc
+      hw (fun _ => le_rfl) (by fun_prop) (by fun_prop)
+  · exact Scheme.publicKeyLinkHybrid_indistinguishableWithin zeroCipher_indcpa_within hkg henc
+      hw (fun _ => by omega) (by fun_prop) (by fun_prop) (by fun_prop)
+  · exact Scheme.negligible_publicKeyChainHybrid_of_controlWithin zeroCipher_indcpa_within
+      (fun _ _ _ => negligible_zero) hkg henc hw (by fun_prop) observe_ppt
+
+-- Unconditional zero-depth and empty-secret-key exact boundaries (no security assumptions).
+example (n cut : ℕ) (depth : ℕ → ℕ) :
+    ProbComp.eval (fixture.publicKeyChainHybrid n 0 cut) =
+      ProbComp.eval (fixture.publicKeyChainHybrid n 0 0) ∧
+    Game.IndistinguishableWithin
+      (fun test m => ProbComp.eval (fixture.publicKeyChainHybrid m 0 0 >>= test m))
+      (fun test m => ProbComp.eval (fixture.publicKeyChainHybrid m 0 0 >>= test m))
+      Scheme.WithinKeyChainTestControl (fun _ _ => 0) ∧
+    ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) cut) =
+      ProbComp.eval (emptySecrets.publicKeyChainHybrid n (depth n) 0) ∧
+    Game.IndistinguishableWithin
+      (fun test m => ProbComp.eval (emptySecrets.publicKeyChainHybrid m (depth m) (depth m) >>=
+        test m))
+      (fun test m => ProbComp.eval (emptySecrets.publicKeyChainHybrid m (depth m) 0 >>= test m))
+      Scheme.WithinKeyChainTestControl (fun _ _ => 0) := by
+  have hempty : ∀ m keys, keys ∈ (ProbComp.eval (emptySecrets.keyGen m)).support →
+      keys.2 = [] := by
+    intro m keys hk
+    simp only [emptySecrets, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
+    subst hk; rfl
+  exact ⟨fixture.eval_publicKeyChainHybrid_zero_depth n cut,
+    fixture.publicKeyChainHybrid_zero_depth_indistinguishableWithin (fun _ => rfl),
+    emptySecrets.eval_publicKeyChainHybrid_of_secret_empty n (depth n) cut (hempty n),
+    emptySecrets.publicKeyChainHybrid_zero_width_indistinguishableWithin depth hempty⟩
+
+-- Perfectly correct plaintext-revealing break (advantage 1) vs. leaky depth-amplification
+-- separation (single-challenge <= 1/4, concrete 3-link key chain = 37/64 > 1/2).
+example (n : ℕ) :
+    IsPPTOn encKeyChainTestInput encBool (fun p => Scheme.anyTrueLinkTest p.1 p.2) ∧
+    Scheme.plaintextChainScheme.Correct ∧
+    Game.advantage
+      (ProbComp.eval
+        (Scheme.plaintextChainScheme.publicKeyChainHybrid n 2 2 >>= Scheme.anyTrueLinkTest n))
+      (ProbComp.eval
+        (Scheme.plaintextChainScheme.publicKeyChainHybrid n 2 0 >>= Scheme.anyTrueLinkTest n)) =
+      1 ∧
+    ¬ Game.IndistinguishableWithin
+      (fun test m =>
+        ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 2 >>= test m))
+      (fun test m =>
+        ProbComp.eval (Scheme.plaintextChainScheme.publicKeyChainHybrid m 2 0 >>= test m))
+      Scheme.WithinKeyChainTestControl (fun _ _ => 1 / 2) ∧
+    (∃ kC sC cC dC kG sG cG dG : ℕ,
+      Game.IndistinguishableWithin
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 3 >>= test m))
+        (fun test m =>
+          ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 0 >>= test m))
+        Scheme.WithinKeyChainTestControl
+        fun m B =>
+          (dyadicSize 3 : ℝ≥0) * dyadicSize 1 *
+            ((fun _ _ => ((2 : ℝ≥0) ^ 2)⁻¹) m
+              (Scheme.linkAdversaryControlProfile kC sC cC dC kG sG cG dG B))) ∧
+    Game.advantage
+      (ProbComp.eval
+        ((Scheme.leakyChainScheme 2).publicKeyChainHybrid n 3 3 >>= Scheme.anyTrueLinkTest n))
+      (ProbComp.eval
+        ((Scheme.leakyChainScheme 2).publicKeyChainHybrid n 3 0 >>= Scheme.anyTrueLinkTest n)) =
+      (37 / 64 : ℝ≥0) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun test m =>
+        ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 3 >>= test m))
+      (fun test m =>
+        ProbComp.eval ((Scheme.leakyChainScheme 2).publicKeyChainHybrid m 3 0 >>= test m))
+      Scheme.WithinKeyChainTestControl (fun _ _ => 1 / 2) := by
+  have hencLeaky : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+      (fun p => (Scheme.leakyChainScheme 2).encrypt p.1 p.2.1 p.2.2) :=
+    Encryption.isPPTOn_leakyBitEncrypt 2
+  have hwLeaky : ∀ m keys, keys ∈ (ProbComp.eval ((Scheme.leakyChainScheme 2).keyGen m)).support →
+      keys.2.length = 1 := by
+    intro m keys hk
+    simp only [Scheme.leakyChainScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
+    subst hk; rfl
+  have h1 : (1 : ℝ≥0) - ((2 : ℝ≥0) ^ 2)⁻¹ = 3 / 4 := tsub_eq_of_eq_add (by norm_num)
+  have hexact : 1 - (1 - ((2 : ℝ≥0) ^ 2)⁻¹) ^ 3 = (37 / 64 : ℝ≥0) := by
+    rw [h1]; exact tsub_eq_of_eq_add (by norm_num)
+  have hlt : (1 / 2 : ℝ≥0) < 1 - (1 - ((2 : ℝ≥0) ^ 2)⁻¹) ^ 3 := by
+    rw [hexact]; norm_num
+  have hptLt : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → (1 / 2 : ℝ≥0) < 1 := fun _ _ => by norm_num
+  refine ⟨Scheme.isPPTOn_anyTrueLinkTest, Scheme.correct_plaintextChainScheme,
+    Scheme.advantage_publicKeyChainHybrid_plaintext_eq_one n 2 (by decide),
+    Scheme.not_publicKeyChainHybrid_indistinguishableWithin_plaintext (depth := fun _ => 2) n
+      (by decide) hptLt,
+    Scheme.publicKeyChainHybrid_indistinguishableWithin
+      (Scheme.leakyChainScheme_indcpa_indistinguishableWithin 2)
+      (Scheme.isPPTOn_leakyChainKeyGen 2) hencLeaky hwLeaky (fun _ => le_rfl)
+      (by fun_prop) (by fun_prop),
+    (Scheme.advantage_publicKeyChainHybrid_leaky_eq 2 (fun _ => 3) n).trans hexact,
+    Scheme.not_publicKeyChainHybrid_indistinguishableWithin_leaky 2 (depth := fun _ => 3) n
+      fun _ _ => hlt⟩
+
+end KeyChainConcreteSecurity
 
 end CslibFrontierTests.Crypto.KeyChainSecurity
 
