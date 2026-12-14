@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.Fits
 # Port-parametric packed single-word grow and shrink for address-space word RAMs
 
 This module composes `packedEndCode` and `maskTailCode` from `WordSize.BitStream` with
-`AddressSpace.growDirtyCode` and `AddressSpace.shrinkCode` on `Code σ .exact 12` to grow or shrink
+`AddressSpace.growCode` and `AddressSpace.shrinkCode` on `Code σ .exact 12` to grow or shrink
 a tightly packed `w₁`-bit prefix on any appropriately capable `w₂`-wide port `t : ι` of an
 address-space signature `σ`. Writability for stores in `maskTailCode` and lifted offset code is
 derived from `canGrow` or `canShrink`.
@@ -73,7 +73,7 @@ growable port `t` from `S` (`reg 10`) to `S + 1` logical `w₁`-bit (`reg 9`) wo
 port `t' ≠ t`. -/
 def growWordCode (t : ι) (hg : (σ t).canGrow = true) : AddressSpace.Code σ .exact 12 :=
   resizeCode t (AddressSpaceMode.canWrite_of_canGrow hg) .add 6 11
-    (growDirtyCode t hg 11 4 6 7 2)
+    (growCode t hg 11 4 6 7 2)
 
 /-- Runtime-width exact-basis subroutine on `AddressSpace.Data ι 12` shrinking the packed prefix on
 shrinkable port `t` from `S + 1` (`reg 10`) to `S` logical `w₁`-bit (`reg 9`) words anchored at
@@ -254,29 +254,30 @@ theorem growWordCode_exec [DecidableEq ι] {base S w₁ w₂ : ℕ} {src : ℕ �
   have hf7 : (x₇.addressSpaces t).frontier = base + packedWords S w₁ w₂ := has7 ▸ hfr
   have hsum : (x₇.addressSpaces t).frontier + x₇.regs 11 = base + packedWords (S + 1) w₁ w₂ := by
     omega
-  have hgd := growDirtyCode_exec (hg := hg) (count := (11 : Fin 12)) (result := 4) (cur := 6)
-    (idx := 7) (one := 2) hx7 (by decide) (Nat.one_lt_two_pow hw₂.ne') (hsum ▸ hfitEnd)
-  refine hgd.mono (fun x₈ pk ⟨⟨hx8, hgb, hxo, _, hf8r⟩, hpkt, hpko⟩ => ?_) (by rw [h711])
-  have hwt8 : (x₈.addressSpaces t).width = w₂ := hgb.width_eq.trans (has7 ▸ hwt)
-  refine ⟨hx8, hwt8, hgb.frontier_eq.trans hsum,
-    (hf8r 0 (by decide) (by decide) (by decide) (by decide)).trans h70,
-    (hf8r 3 (by decide) (by decide) (by decide) (by decide)).trans h73,
-    (hf8r 5 (by decide) (by decide) (by decide) (by decide)).trans h75,
-    (hf8r 9 (by decide) (by decide) (by decide) (by decide)).trans h79,
-    (hf8r 10 (by decide) (by decide) (by decide) (by decide)).trans h710,
-    fun y hyb hyt hyo hy0 hy9 hy10 => ?_⟩
-  have hcs := clearTailMem_spec (base := base) (N := S + 1) (w₁ := w₁) hw₂ (x₈.addressSpaces t).mem
-  have hym : (y.addressSpaces t).mem = clearTailMem base (S + 1) w₁ w₂ (x₈.addressSpaces t).mem :=
-    congrArg AddressSpace.mem hyt
-  have hlt : ∀ a < base + packedWords S w₁ w₂,
-      (x₈.addressSpaces t).mem a = (x.addressSpaces t).mem a := fun a ha =>
-    (hgb.mem_lt a (hf7.symm ▸ ha)).trans (by rw [has7])
+  have h1 : Fits w₂ 1 := Nat.one_lt_two_pow hw₂.ne'
+  have hg_exec := growCode_exec (hg := hg) (count := (11 : Fin 12)) (result := 4) (cur := 6)
+    (idx := 7) (one := 2) (hx7.2 t).2 (by decide) h1 (hsum ▸ hfitEnd)
+  refine hg_exec.mono (fun _ pk ⟨hx8_eq, hpk⟩ => ?_) (by rw [h711])
+  subst hx8_eq
+  have hx8 := growPost_bounded (t := t) (count := (11 : Fin 12)) (result := 4) (cur := 6)
+    (idx := 7) (one := 2) hx7 h1 (hsum ▸ hfitEnd)
+  have hwt8 : ((growPost t 11 4 6 7 2 x₇).addressSpaces t).width = w₂ := by
+    simpa [growPost, has7] using hwt
+  have hf8 : ((growPost t 11 4 6 7 2 x₇).addressSpaces t).frontier =
+      base + packedWords (S + 1) w₁ w₂ := by
+    simpa [growPost] using hsum
+  refine ⟨hx8, hwt8, hf8, by simpa [growPost] using h70, by simpa [growPost] using h73,
+    by simpa [growPost] using h75, by simpa [growPost] using h79,
+    by simpa [growPost] using h710, fun y hyb hyt hyo hy0 hy9 hy10 => ?_⟩
+  have hcs := clearTailMem_spec (base := base) (N := S + 1) (w₁ := w₁) hw₂ (x.addressSpaces t).mem
+  have hym : (y.addressSpaces t).mem = clearTailMem base (S + 1) w₁ w₂ (x.addressSpaces t).mem := by
+    simpa [growPost, has7] using congrArg AddressSpace.mem hyt
   refine ⟨hyb, congrArg AddressSpace.width hyt, congrArg AddressSpace.frontier hyt,
-    fun t' hne => (hyo t' hne).trans ((hxo t' hne).trans (by rw [has7])), hy0, hy9, hy10,
-    ⟨fun i hi => ?_, fun a _ _ => hym ▸ hcs.2.2.1 a (hwt8 ▸ (hx8.2 t).mem_fits a),
+    fun t' hne => (hyo t' hne).trans (by simp [growPost, hne, has7]), hy0, hy9, hy10,
+    ⟨fun i hi => ?_, fun a _ _ => hym ▸ hcs.2.2.1 a (hwt ▸ (hx.2 t).mem_fits a),
       hym ▸ hcs.2.2.2.2⟩,
-    fun a ha => (congrFun hym a).trans ((hcs.1 a ha).trans (hlt a (by omega))),
-    hpkt.trans hsum, fun t' hne => (hpko t' hne).trans (by rw [has7])⟩
+    fun a ha => (congrFun hym a).trans (hcs.1 a ha),
+    (hpk t).trans hf8, fun t' hne => (hpk t').trans (by simp [growPost, hne, has7])⟩
   rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hi) with rfl | hlti
   · rw [Function.update_self, hym, readWord_clearTailMem_eq hw₂ _ hi]
     refine Nat.eq_of_testBit_eq fun j => ?_
@@ -284,18 +285,12 @@ theorem growWordCode_exec [DecidableEq ι] {base S w₁ w₂ : ℕ} {src : ℕ �
     by_cases hj : j < w₁
     · simp only [hj, decide_true, Bool.true_and]
       by_cases hbit : i * w₁ + j < packedWords i w₁ w₂ * w₂
-      · rw [readBit_eq_testBit hw₂,
-          hlt _ (Nat.add_lt_add_left ((Nat.div_lt_iff_lt_mul hw₂).mpr hbit) base),
-          ← readBit_eq_testBit hw₂]
-        exact hpack.trailing _ (Nat.le_add_right _ _) hbit
-      · have hge : (x₇.addressSpaces t).frontier ≤ base + (i * w₁ + j) / w₂ :=
-          hf7 ▸ Nat.add_le_add_left ((Nat.le_div_iff_mul_le hw₂).mpr (Nat.le_of_not_lt hbit)) base
-        have hz : (x₈.addressSpaces t).mem (base + (i * w₁ + j) / w₂) = 0 :=
-          (lt_or_ge _ _).elim (hgb.mem_new_zero _ hge) (hgb.zero_above _)
-        simp [readBit_eq_testBit hw₂, hz]
+      · exact hpack.trailing _ (Nat.le_add_right _ _) hbit
+      · have hge : (x.addressSpaces t).frontier ≤ base + (i * w₁ + j) / w₂ :=
+          hfr ▸ Nat.add_le_add_left ((Nat.le_div_iff_mul_le hw₂).mpr (Nat.le_of_not_lt hbit)) base
+        simp [readBit_eq_testBit hw₂, (hx.2 t).zero_above hge]
     · simp [hj]
-  · rw [Function.update_of_ne hlti.ne, hym, readWord_clearTailMem_eq hw₂ _ hi,
-      readWord_congr hw₂ (fun a _ ha => hlt a ha) hlti]
+  · rw [Function.update_of_ne hlti.ne, hym, readWord_clearTailMem_eq hw₂ _ hi]
     exact hpack.read_eq i hlti
 
 /-- `shrinkWordCode t hs` retreats port `t`'s frontier from `base + packedWords (S + 1) w₁ w₂` to

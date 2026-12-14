@@ -630,7 +630,9 @@ section RegisterReduce
 
 open Cslib.WordRAM.RegisterReduce
   (exactAdditiveSimExact exactAdditiveSimStandard arity_le_two_exact arity_le_two_standard)
-open Cslib.WordRAM.AddressSpace.RegisterReduce (dilation clearCost growZeroCost)
+open Cslib.WordRAM.AddressSpace.RegisterReduce
+  (dilation clearCost growZeroCost growZeroPrefix growZeroPrefix_init_execPeak growZeroPrefix_size
+    emb shiftPeak)
 open Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 
 private def latchCode : DSCode .full .exact 3 where
@@ -750,7 +752,7 @@ example :
       ∃ fin₀ tr s_fin st_fin t_prog,
         HaltsPeak 4 (reduceDSCodeGrow exactAdditiveSimExact latchCode).initProg
           (.init C'.initStore)
-          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ C'.initPeakBound p) 34 ∧
+          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ C'.initPeakBound p) 30 ∧
         C'.ExecProgramSteps (reduceDSCodeGrow exactAdditiveSimExact latchCode).opProg
           () (fin₀ .state) [()] tr s_fin st_fin t_prog ∧
         HasZeroPrefix 3 st_fin ∧ st_fin.mem 3 = 1 ∧ t_prog ≤ 26 := by
@@ -775,7 +777,7 @@ example :
       ∃ fin₀ tr s_fin st_fin t_prog,
         HaltsPeak 8 (reduceDSCodeGrow exactAdditiveSimExact bufCode).initProg
           (.init bufRedGrow.initStore)
-          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ bufRedGrow.initPeakBound p) 12 ∧
+          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ bufRedGrow.initPeakBound p) 9 ∧
         bufRedGrow.ExecProgramSteps (reduceDSCodeGrow exactAdditiveSimExact bufCode).opProg
           0 (fin₀ .state) [.push ⟨5, by decide⟩, .len] tr s_fin st_fin t_prog ∧
         st_fin.frontier = 3 ∧ t_prog ≤ 120 := by
@@ -834,7 +836,7 @@ example :
       ∃ (ν₀ : PMF (Unit × AddressSpaceStore ThreeAddressSpacePort))
         (ν_final : PMF (CoupledState Unit Unit (AddressSpaceStore ThreeAddressSpacePort)))
         (T_prog C_ops : ℝ≥0∞),
-        ExecProgramDist 4 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 34
+        ExecProgramDist 4 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 30
           (ν₀.map Prod.snd) ∧
         (⨆ t : ℕ, (evalRand 4 P'.initProg t ⟨0, .init C'.initStore⟩).toOuterMeasure
           (Outcome.haltedSet ThreeAddressSpacePort 2)) = 1 ∧
@@ -904,7 +906,7 @@ example :
       ∃ (ν₀ : PMF (LatentState C'.Latent (AddressSpaceStore ThreeAddressSpacePort)))
         (ν_final : PMF (SeqOutcome C'.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)))
         (T_prog : ℝ≥0∞),
-        ExecProgramDist 8 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 12
+        ExecProgramDist 8 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 9
           (ν₀.map LatentState.data) ∧
         (⨆ t : ℕ, (evalRand 8 P'.initProg t ⟨0, .init C'.initStore⟩).toOuterMeasure
           (Outcome.haltedSet ThreeAddressSpacePort 2)) = 1 ∧
@@ -966,6 +968,31 @@ example :
     growZeroCost, StateTransitionSpec.canonicalTranscript,
     StateTransitionSpec.totalCostTranscript] at hbound
   exact ⟨rfl, rfl, rfl, fin₀, tr, s_fin, st_fin, t_prog, hinit, hsteps, by omega⟩
+
+-- `r = 0` boundary: `growZeroPrefix` executes unconditionally on a nonzero, non-fitting bank.
+example :
+    let st : AddressSpaceStore ThreeAddressSpacePort :=
+      callStore (AddressSpace.ofList 4 [7, 9]) (.empty 0) 0 0
+    (growZeroPrefix (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
+      .state rfl 0).size = 0 ∧
+    (growZeroPrefix (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
+      .state rfl 3).size = 4 ∧
+    CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) 0
+      (growZeroPrefix .state rfl 0) (.init st)
+      (fun u pk => u = emb .state (Data.init (r := 0) st) ∧
+        pk = shiftPeak 0 .state (fun t => (st t).frontier)) 0 ∧
+    CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) 0
+      (growZeroPrefix .state rfl 0) (.init (callStore (zeroAddressSpace 4 2) (.empty 0) 0 0))
+      (fun u pk => u = .init (callStore (zeroAddressSpace 4 2) (.empty 0) 0 0) ∧
+        ∀ p, pk p ≤ (callStore (zeroAddressSpace 4 2) (.empty 0) 0 0 p).frontier) 0 :=
+  ⟨growZeroPrefix_size (σ := ThreeAddressSpaceSig (.readWrite .full))
+      ThreeAddressSpacePort.state rfl 0,
+    growZeroPrefix_size (σ := ThreeAddressSpaceSig (.readWrite .full))
+      ThreeAddressSpacePort.state rfl 3,
+    growZeroPrefix_init_execPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (r := 0)
+      ThreeAddressSpacePort.state rfl (fun h => absurd h (Nat.lt_irrefl 0))
+      (fun h => absurd h (Nat.lt_irrefl 0)),
+    growZeroPrefix_callStore_execPeak (r := 0) (.empty 0) (fun h => absurd h (Nat.lt_irrefl 0))⟩
 
 end RegisterReduce
 

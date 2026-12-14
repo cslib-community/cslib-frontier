@@ -1155,8 +1155,8 @@ private def initGrowStep (rm : ResizeMode) (r_ds qTab mScr : ℕ) (hm7 : 7 ≤ m
   | .full =>
     .seq (.op (stdBin .add (s 2) (s 0) (subFrontierReg r_ds qTab mScr)))
       (.seq (.op (stdBin .add (s 2) (subBaseReg r_ds qTab mScr) (s 2)))
-        ((growZeroCode (σ := Sig .full) pState rfl
-          (s 2) (s 0) (s 3) (s 4) (s 5) (s 6)).mapSimulates .exactStandard))
+        ((growCode (σ := Sig .full) pState rfl
+          (s 2) (s 0) (s 3) (s 4) (s 6)).mapSimulates .exactStandard))
   | .fixed => .skip
 
 private def initHeaderStep (rm : ResizeMode) (r_ds qTab mScr : ℕ) (hm7 : 7 ≤ mScr) :
@@ -1183,7 +1183,7 @@ private def initShrinkStep (rm : ResizeMode) (r_ds qTab mScr : ℕ) (hm7 : 7 ≤
     (mScr Lc Lf : ℕ) : ℕ :=
   B.buildTime Lc Lf + bankSpanTime qTab + 2 * hdrW qTab + subAuxCount qTab mScr + 2 +
     match rm with
-    | .full => 5 * (hdrW qTab + B.extraWords Lc Lf) + 4 * B.scrWords Lc Lf + 13
+    | .full => 4 * (hdrW qTab + B.extraWords Lc Lf) + 4 * B.scrWords Lc Lf + 11
     | .fixed => 0
 
 /-- Table-building initialization prefix over `ThreeAddressSpaceSig (.readWrite rm)`. Expects
@@ -1222,7 +1222,7 @@ theorem wrapInitPrefixBody_not_readsWidth (rm : ResizeMode) (r_ds : ℕ) {qTab :
       simp only [initGrowStep, Code.readsWidth_seq, Code.readsWidth_op, Op.ReadsWidth,
         reduceCtorEq, false_or]
       exact fun h =>
-        growZeroCode_not_readsWidth _ _ _ _ _ _ _ _ (Code.readsWidth_of_mapSimulates _ h)
+        growCode_not_readsWidth _ _ _ _ _ _ _ (Code.readsWidth_of_mapSimulates _ h)
   have hhd : ¬(initHeaderStep rm r_ds qTab mScr hm7).ReadsWidth := by
     cases rm <;> simp [initHeaderStep, Op.ReadsWidth, storeRegsCode_not_readsWidth]
   have hsh : ¬(initShrinkStep rm r_ds qTab mScr hm7).ReadsWidth := by
@@ -1275,7 +1275,7 @@ private theorem initGrowStep_exec (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
     ∃ y, CodeExecPeak (σ := Sig rm) w (initGrowStep rm r_ds qTab mScr hm7) x
         (fun z pk => z = y ∧ ∀ p, pk p ≤ (y.addressSpaces p).frontier)
         (match (generalizing := false) rm with
-          | .full => 5 * (hdrW qTab + B.extraWords Lc Lf) + 9 | .fixed => 0) ∧
+          | .full => 4 * (hdrW qTab + B.extraWords Lc Lf) + 7 | .fixed => 0) ∧
       y.addressSpaces = Function.update x.addressSpaces pState
         (zeroAddressSpace stateWidth (initFr + (hdrW qTab + B.extraWords Lc Lf))) ∧
       InitFrame w Lc Lf y ∧ y.regs (subFrontierReg r_ds qTab mScr) = B.scrWords Lc Lf := by
@@ -1301,26 +1301,26 @@ private theorem initGrowStep_exec (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
     have e2 := execPeak_stdBin (rm := .full) (x := x1) (f := .add) (d := s 2)
       (i := subBaseReg r_ds qTab mScr) (j := s 2) (v := tot)
       (by simp [x1, Data.set, Function.update_of_ne hb_ne, hfr.base_eq, tot]) hfit_tot
-    have hd : [s 2, s 0, s 3, s 4, s 5, s 6].Nodup :=
-      (by decide : ([2, 0, 3, 4, 5, 6] : List (Fin 7)).Nodup).map (subScrReg_inj hm7)
-    have e3 := (growZeroCode_exec (σ := Sig .full) (t := pState) (hg := rfl) (x := x2)
+    have hd : [s 2, s 0, s 3, s 4, s 6].Nodup :=
+      (by decide : ([2, 0, 3, 4, 6] : List (Fin 7)).Nodup).map (subScrReg_inj hm7)
+    have e3 := (growCode_exec (σ := Sig .full) (t := pState) (hg := rfl) (x := x2)
       (fun _ _ => by simp [x2, x1, Data.set, hstate, zeroAddressSpace]) hd h1
       (by simpa [x2, x1, Data.set, hstate, zeroAddressSpace, tot] using hfit)).mapSimulates
       .exactStandard
     rw [show x2.regs (s 2) = tot from Function.update_self ..] at e3
-    let y := growZeroPost pState (s 2) (s 0) (s 3) (s 4) (s 5) (s 6) x2
+    let y := growPost pState (s 2) (s 0) (s 3) (s 4) (s 6) x2
     have hpres {reg : Fin (r_ds + subAuxCount qTab mScr)} (hlt : reg.val < r_ds + 5) :
         y.regs reg = x.regs reg := by
       have hn (k : Fin 7) : reg ≠ s k := sub_lt5_ne_scr hm7 hlt k
-      dsimp only [y, growZeroPost, x2, x1, Data.set]
+      dsimp only [y, growPost, x2, x1, Data.set]
       update_simp [hn]
     have hy_fit (i) : Fits w (y.regs i) := by
-      simp only [y, growZeroPost, x2, x1, Data.set, hstate, zeroAddressSpace, Function.update_apply]
-      split_ifs <;> first | exact hfr.regs_fit i | fits
+      simp only [y, growPost, x2, x1, Data.set, hstate, zeroAddressSpace, Function.update_apply]
+      split_ifs <;> first | exact hfr.regs_fit _ | fits
     exact ⟨y, CodeExecPeak.mono_bound (CodeExecPeak.seq_eq_same e1 (fun _ => le_rfl) <|
         CodeExecPeak.seq_eq_same e2 (fun _ => le_rfl) <|
         e3.mono (fun _ _ ⟨hz, hpk⟩ => ⟨hz, fun p => (hpk p).le⟩) le_rfl) (by omega),
-      by simp [y, growZeroPost, x2, x1, Data.set, hstate, zeroAddressSpace, tot],
+      by simp [y, growPost, x2, x1, Data.set, hstate, zeroAddressSpace, tot],
       hfr.of_pres hy_fit (fun _ h => hpres (Nat.lt_succ_of_lt h)),
       (hpres (Nat.add_lt_add_left (by decide) r_ds)).trans hrFr⟩
 
