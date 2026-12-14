@@ -74,6 +74,8 @@ from a source.
   default scalar output or a custom output invariant), and the loop follows the run to its halt.
 * `Cslib.WordRAM.Code.not_readsWidth_additive`: no structured program over `Basis.additive` reads
   the word size.
+* `Cslib.WordRAM.OfTuring.exec_simCode_state` gives the full representation of the halting
+  configuration, including every work-tape cell, before the final `halt`.
 * `Cslib.WordRAM.OfTuring.exec_simCode`, `Cslib.WordRAM.OfTuring.executes_simProgram`: a halting
   run of `t` steps is simulated by `simCode` within `simTime k m t - 1` instructions (and by
   `simProgram` within `simTime k m t` instructions including the final `halt`), returning the value
@@ -1229,17 +1231,15 @@ theorem _root_.Cslib.WordRAM.Code.not_readsWidth_additive {r : ℕ} (c : Code .a
   | loop _ _ ih | loopUntil _ _ ih => exact ih
   | rand => exact id
 
-/-- **Structured execution of `simCode`.** Let `tm` be a machine with `k` work tapes and transition
-function `δ`, whose states are numbered by `e`. If `tm` halts on `inp` within `t` steps, then at
-every word size `w` whose words hold `simBound k m |inp| t` and the length of the output tape,
-`simCode δ tm.q₀ e` terminates on `Data.init (inp.map Bool.toNat)` within `simTime k m t - 1`
-instructions, storing the output tape read as a little-endian binary number in `rVal`. -/
-theorem exec_simCode (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {t : ℕ}
+/-- The simulator reaches a representation of the whole halting configuration before its
+final `halt`. In particular, `Sim.tapes` lets a caller read any work-tape symbol from memory
+even when the machine halts before the time bound `t`. -/
+theorem exec_simCode_state (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {t : ℕ}
     (ht : (tm.runFrom (tm.initCfg inp) t).state = none) {w : ℕ}
     (hw : simBound k m inp.length t < 2 ^ w)
     (hout : (tm.runFrom (tm.initCfg inp) t).output.length < w) :
     ∃ y, ExecWithin w (simCode δ tm.q₀ e) (Data.init (inp.map Bool.toNat)) y (simTime k m t - 1) ∧
-      y.regs rVal = BitString.lsbValue (tm.runFrom (tm.initCfg inp) t).output := by
+      Sim e y (tm.runFrom (tm.initCfg inp) t) := by
   obtain ⟨t₀, ht₀, hhalts⟩ := MultiTapeTM.exists_haltsAt ht
   have hk : 2 * k ≤ 2 * k * (t + 1) := Nat.le_mul_of_pos_right _ (by omega)
   have hbound : inp.length + 2 * k + m + 2 < 2 ^ w := by wram_omega [hw]
@@ -1257,7 +1257,21 @@ theorem exec_simCode (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m)
     hbound hout' t₀ 0 x (by omega) hsx
   refine ⟨y, (hx₁.seq hy₁).mono ?_, ?_⟩
   · unfold simTime; stride_omega
-  · rw [hsy.val, ← hhalts.runFrom_eq ht₀]
+  · rwa [hhalts.runFrom_eq ht₀]
+
+/-- **Structured execution of `simCode`.** Let `tm` be a machine with `k` work tapes and transition
+function `δ`, whose states are numbered by `e`. If `tm` halts on `inp` within `t` steps, then at
+every word size `w` whose words hold `simBound k m |inp| t` and the length of the output tape,
+`simCode δ tm.q₀ e` terminates on `Data.init (inp.map Bool.toNat)` within `simTime k m t - 1`
+instructions, storing the output tape read as a little-endian binary number in `rVal`. -/
+theorem exec_simCode (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {t : ℕ}
+    (ht : (tm.runFrom (tm.initCfg inp) t).state = none) {w : ℕ}
+    (hw : simBound k m inp.length t < 2 ^ w)
+    (hout : (tm.runFrom (tm.initCfg inp) t).output.length < w) :
+    ∃ y, ExecWithin w (simCode δ tm.q₀ e) (Data.init (inp.map Bool.toNat)) y (simTime k m t - 1) ∧
+      y.regs rVal = BitString.lsbValue (tm.runFrom (tm.initCfg inp) t).output := by
+  obtain ⟨y, hy, hsim⟩ := exec_simCode_state hδ e ht hw hout
+  exact ⟨y, hy, hsim.val⟩
 
 /-- **Turing machines on the word RAM.** Let `tm` be a machine with `k` work tapes and transition
 function `δ`, whose states are numbered by `e`. If `tm` halts on `inp` within `t` steps, then at
