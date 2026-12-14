@@ -44,8 +44,9 @@ framed `(keyElem, message)` words encoded via `encSigncryptHashQuery`).
 * `Cslib.Crypto.Signcryption.isHashQuery`, `decodeHashQuery`: canonical polynomial-time membership
   test and partial decoder for `hash` oracle words.
 * `Cslib.Crypto.Signcryption.signcryptKeyGenProb`, `signcryptScalar`, `signcryptOracleWithNonce`,
-  `signcryptOracleProb`, `unsigncryptOracle`: fair-coin key generation, polynomial-time scalar
-  inversion/signing, and word-level signcryption / unsigncryption oracle programs.
+  `signcryptOracleProb`, `recoverKeyWord`, `unsigncryptOracle`: fair-coin key generation,
+  polynomial-time scalar inversion/signing, and word-level signcryption / unsigncryption oracle
+  programs.
 * `Cslib.Crypto.Signcryption.signcryptROAnswer`: deterministic oracle evaluator pairing typed
   `KDF : F.Carrier d → BitString m` and `H : F.Carrier d × List Bool → ZMod (F.order d)`.
 
@@ -342,14 +343,14 @@ theorem isOraclePPTOn_signcryptOracleProb (F : PrimeOrderGroupFamily) (v : Varia
   realize_ppt
 
 /-- Key recovery word computed by recipient `xB` on ciphertext scalars `(r, s)`. -/
-private def recoverKeyWord (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
+@[expose] def recoverKeyWord (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
     (yAWord : List Bool) (xB r s : ℕ) : List Bool :=
   let base := match v with
     | .sdss1 => F.add (d, yAWord, F.smul (d, r, F.encode d (F.generator d)))
     | .sdss2 => F.add (d, F.encode d (F.generator d), F.smul (d, r, yAWord))
   F.smul (d, (s * xB) % F.order d, base)
 
-@[fun_prop] private theorem computableInPolyTime_recoverKeyWord (F : PrimeOrderGroupFamily)
+@[fun_prop] theorem computableInPolyTime_recoverKeyWord (F : PrimeOrderGroupFamily)
     (v : Variant) {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {yAWord : α → List Bool}
     {xB r s : α → ℕ} (hd : ComputableInPolyTime d enc F.encDesc)
     (hyA : ComputableInPolyTime yAWord enc encBits) (hxB : ComputableInPolyTime xB enc encNat)

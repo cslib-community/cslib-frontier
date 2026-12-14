@@ -13,7 +13,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.Pairing.SOK
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Security
-import CslibFrontier.Crypto.Computational.Signcryption.Security
+import CslibFrontier.Crypto.Computational.Signcryption.Concrete
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.TripartiteDH
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -1217,5 +1217,500 @@ example : toySigncryptAdversary.IsPPT := isPPT_toySigncryptAdversary
 example : ¬ SigncryptROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
     (fun _ => PMF.pure d23) (fun _ => 1) :=
   not_signcryptROMOneTimeINDCPA_d23
+
+/-! ### Concrete and finite-control signcryption security checks -/
+
+section ConcreteTests
+
+open Cslib.Probability Cslib.Encoding Turing.MultiTapeTM
+open scoped NNReal ENNReal
+
+private def d47 : schnorrDecodableGroups.Desc :=
+  ({ modulus := 47
+     order := 23
+     generatorResidue := 2
+     prime_modulus := by decide
+     prime_order := by decide
+     one_lt_generator := by decide
+     generator_lt := by decide
+     generator_pow := by decide } : SchnorrGroup.Desc)
+
+private def pureSigncryptAdv :
+    WordSigncryptAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily where
+  choose _ _ := pure ⟨[false], [false], []⟩
+  guess _ := pure false
+
+example :
+    recoverKeyWord schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 d23
+        (schnorrDecodableGroups.encode d23 0) 0 0 1 =
+      schnorrDecodableGroups.encode d23 0 ∧
+      ComputableInPolyTime
+        (fun _ : ℕ =>
+          recoverKeyWord schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 d23
+            (schnorrDecodableGroups.encode d23 0) 0 0 1)
+        encUnary encBits ∧
+      ((encProd encUnary
+          (encSigncryptPublicKeys schnorrDecodableGroups.toPrimeOrderGroupFamily))
+        (1, ⟨d23, schnorrDecodableGroups.encode d23 0,
+          schnorrDecodableGroups.encode d23 0⟩)).length ≤
+        signcryptChooseInputLen 1 (schnorrDecodableGroups.encDesc d23).length
+          (schnorrDecodableGroups.encode d23 0).length ∧
+      ((encSigncryptGuessInput schnorrDecodableGroups.toPrimeOrderGroupFamily)
+        ⟨1, ⟨d23, schnorrDecodableGroups.encode d23 0, schnorrDecodableGroups.encode d23 0⟩,
+          ⟨[false], 0, 0⟩, []⟩).length ≤
+        signcryptGuessInputLen 1 (schnorrDecodableGroups.encDesc d23).length
+          (schnorrDecodableGroups.encode d23 0).length
+          (encNat (schnorrDecodableGroups.order d23)).length 1 0 ∧
+      IsPPTOn schnorrDecodableGroups.encWordCDHInput encBits
+        (fun x => signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1 (fun _ => 1)
+          toySigncryptAdversary x.1 x.2) ∧
+      ∃ Q₁ Q₂, PolynomiallyBounded Q₁ ∧ PolynomiallyBounded Q₂ ∧
+        (∀ n, ∀ d' ∈ (PMF.pure d23).support, ∀ yA yB : schnorrDecodableGroups.Carrier d',
+          (toySigncryptAdversary.choose n ⟨d', schnorrDecodableGroups.encode d' yA,
+            schnorrDecodableGroups.encode d' yB⟩).IsQueryBounded (Q₁ n)) ∧
+        (∀ n, ∀ d' ∈ (PMF.pure d23).support,
+          ∀ (yA yB : schnorrDecodableGroups.Carrier d') (sStar rStar : ℕ)
+            (ctStar : List Bool)
+            (oracle : SigncryptOp × List Bool →
+              StateT (RandomOracle.Cache fun (_ : SigncryptOp × List Bool) => List Bool) PMF
+                (List Bool))
+            (choice : SigncryptChoice)
+            (cache₁ : RandomOracle.Cache fun (_ : SigncryptOp × List Bool) => List Bool),
+            sStar < schnorrDecodableGroups.order d' →
+            rStar < schnorrDecodableGroups.order d' →
+            ctStar.length = 1 →
+            (choice, cache₁) ∈
+              (ProbOracleComp.runWith oracle
+                (toySigncryptAdversary.choose n ⟨d', schnorrDecodableGroups.encode d' yA,
+                  schnorrDecodableGroups.encode d' yB⟩)
+                (fun (_ : SigncryptOp × List Bool) => none)).support →
+            (toySigncryptAdversary.guess
+              ⟨n, ⟨d', schnorrDecodableGroups.encode d' yA,
+                schnorrDecodableGroups.encode d' yB⟩, ⟨ctStar, rStar, sStar⟩,
+                choice.state⟩).IsQueryBounded (Q₂ n)) := by
+  let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+  have hrec : recoverKeyWord F .sdss1 d23 (F.encode d23 0) 0 0 1 = F.encode d23 0 := by
+    simp [recoverKeyWord, F.add_encode, F.smul_encode]
+  have hrecPPT : ComputableInPolyTime
+      (fun _ : ℕ => recoverKeyWord F .sdss1 d23 (F.encode d23 0) 0 0 1) encUnary encBits :=
+    computableInPolyTime_recoverKeyWord F .sdss1 (ComputableInPolyTime.const d23)
+      (ComputableInPolyTime.const _) (ComputableInPolyTime.const 0)
+      (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 1)
+  have hchLen := length_encChooseInput_le (F := F) (n := 1) (d := d23) (yA := 0) (yB := 0)
+    le_rfl le_rfl le_rfl
+  have hguLen := length_encGuessInput_le (F := F) (n := 1) (d := d23) (yA := 0) (yB := 0)
+    (rStar := 0) (sStar := 0) (ctStar := [false]) (st := []) (mLen := 1) (stLen := 0)
+    le_rfl le_rfl le_rfl le_rfl (by decide) (by decide) (by simp) (by simp)
+  have hcdhPPT := isPPT_signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1
+    (ComputableInPolyTime.const 1) isPPT_toySigncryptAdversary
+  have hqb := exists_signcryptQueryBounds_of_isPPT F (fun _ => PMF.pure d23)
+    (ComputableInPolyTime.const 1) (PolynomiallyBounded.const (F.encDesc d23).length)
+    (fun _ d hd => by rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; exact le_rfl)
+    isPPT_toySigncryptAdversary
+  exact ⟨hrec, hrecPPT, hchLen, hguLen, hcdhPPT, hqb⟩
+
+example :
+    setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+        (fun _ => PMF.pure d47) 10 = (23 : ℝ≥0)⁻¹ ∧
+      setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+          (fun _ => PMF.pure d47) 10 ≤ (11 : ℝ≥0)⁻¹ ∧
+      (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv true 10) ≤
+        10 / 2 ^ 10 + 10 * setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+          (fun _ => PMF.pure d47) 10 ∧
+      10 / (2 : ℝ≥0) ^ 10 + 10 * setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+          (fun _ => PMF.pure d47) 10 < 1 ∧
+      (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+          (fun _ => PMF.pure d47) (fun _ => 0) toySigncryptAdversary false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+            (fun _ => PMF.pure d47) (fun _ => 0) toySigncryptAdversary true 10) = 0 ∧
+      signcryptConcreteError 1 2 10 (23 : ℝ≥0)⁻¹ (1 / 64) < 1 ∧
+      signcryptConcreteError 1 2 10 (23 : ℝ≥0)⁻¹ (1 / 64 + (23 : ℝ≥0)⁻¹) < 1 ∧
+      ↑((signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv true 10)) ≤
+        2 * ((0 + 0 : ℕ) : ℝ≥0∞) *
+            (schnorrDecodableGroups.cdhWordGame (fun _ => PMF.pure d47)
+              (signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1 (fun _ => 1)
+                pureSigncryptAdv) 10) true +
+          ((4 * (0 + 0) + 10 : ℕ) : ℝ≥0∞) / 2 ^ 10 +
+          10 * ∑' (d : schnorrDecodableGroups.Desc),
+            PMF.pure d47 d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹ ∧
+      (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv true 10) ≤
+        signcryptConcreteError 0 0 10
+          (setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+            (fun _ => PMF.pure d47) 10)
+          (schnorrDecodableGroups.cdhWordGame (fun _ => PMF.pure d47)
+            (signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1 (fun _ => 1)
+              pureSigncryptAdv) 10).succProbability ∧
+      (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv true 10) ≤
+        signcryptConcreteError 0 0 10
+          (setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+            (fun _ => PMF.pure d47) 10)
+          (schnorrDecodableGroups.cdhGame (fun _ => PMF.pure d47)
+            (signcryptToCDHAdversary schnorrDecodableGroups .sdss1 (fun _ => 1)
+              pureSigncryptAdv) 10).succProbability ∧
+      (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv true 10) ≤
+        signcryptConcreteError 0 0 10
+          (setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+            (fun _ => PMF.pure d47) 10)
+          ((schnorrDecodableGroups.ddhRealGame (fun _ => PMF.pure d47)
+            (signcryptToDDHDistinguisher schnorrDecodableGroups .sdss1 (fun _ => 1)
+              pureSigncryptAdv) 10).advantage
+            (schnorrDecodableGroups.ddhRandomGame (fun _ => PMF.pure d47)
+              (signcryptToDDHDistinguisher schnorrDecodableGroups .sdss1 (fun _ => 1)
+                pureSigncryptAdv) 10) +
+            setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+              (fun _ => PMF.pure d47) 10) := by
+  have hQ₁ : ∀ d ∈ (PMF.pure d47).support, ∀ yA yB : schnorrDecodableGroups.Carrier d,
+      (pureSigncryptAdv.choose 10 ⟨d, schnorrDecodableGroups.encode d yA,
+        schnorrDecodableGroups.encode d yB⟩).IsQueryBounded 0 :=
+    fun _ _ _ _ => .pure _ 0
+  have hQ₂ : ∀ d ∈ (PMF.pure d47).support,
+      ∀ (yA yB : schnorrDecodableGroups.Carrier d) (sStar rStar : ℕ) (ctStar : List Bool)
+        (oracle : SigncryptOp × List Bool →
+          StateT (RandomOracle.Cache fun (_ : SigncryptOp × List Bool) => List Bool) PMF
+            (List Bool))
+        (choice : SigncryptChoice)
+        (cache₁ : RandomOracle.Cache fun (_ : SigncryptOp × List Bool) => List Bool),
+        sStar < schnorrDecodableGroups.order d →
+        rStar < schnorrDecodableGroups.order d →
+        ctStar.length = 1 →
+        (choice, cache₁) ∈
+          (ProbOracleComp.runWith oracle
+            (pureSigncryptAdv.choose 10 ⟨d, schnorrDecodableGroups.encode d yA,
+              schnorrDecodableGroups.encode d yB⟩)
+            (fun (_ : SigncryptOp × List Bool) => none)).support →
+        (pureSigncryptAdv.guess ⟨10, ⟨d, schnorrDecodableGroups.encode d yA,
+          schnorrDecodableGroups.encode d yB⟩, ⟨ctStar, rStar, sStar⟩,
+          choice.state⟩).IsQueryBounded 0 :=
+    fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ => .pure _ 0
+  have havg : setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+      (fun _ => PMF.pure d47) 10 = (23 : ℝ≥0)⁻¹ :=
+    setupInvOrderAvg_pure schnorrDecodableGroups.toPrimeOrderGroupFamily (fun _ => d47) 10
+  have havgLe : setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+      (fun _ => PMF.pure d47) 10 ≤ (11 : ℝ≥0)⁻¹ :=
+    setupInvOrderAvg_le_inv_of_order_ge (by decide) fun d hd => by
+      rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide
+  refine ⟨havg, havgLe,
+    advantage_signcryptROMGame_zeroQuery_le schnorrDecodableGroups .sdss1
+      (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv 10 hQ₁ hQ₂,
+    by rw [havg, ← NNReal.coe_lt_coe]; push_cast; norm_num,
+    advantage_signcryptROMGame_msgLen_zero schnorrDecodableGroups.toPrimeOrderGroupFamily
+      .sdss2 (fun _ => PMF.pure d47) toySigncryptAdversary rfl,
+    by simp only [signcryptConcreteError]; norm_num,
+    by simp only [signcryptConcreteError]; norm_num,
+    advantage_signcryptROMGame_cdhWord_le schnorrDecodableGroups .sdss1
+      (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv 10 0 0 hQ₁ hQ₂,
+    advantage_signcryptROMGame_cdhWord_le_nnreal schnorrDecodableGroups .sdss1
+      (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv 10 0 0 hQ₁ hQ₂,
+    advantage_signcryptROMGame_le_nnreal schnorrDecodableGroups .sdss1
+      (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv 10 0 0 hQ₁ hQ₂,
+    advantage_signcryptROMGame_ddh_le_nnreal schnorrDecodableGroups .sdss1
+      (fun _ => PMF.pure d47) (fun _ => 1) pureSigncryptAdv 10 0 0 hQ₁ hQ₂⟩
+
+example :
+    (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧ ∀ n,
+        schnorrDecodableGroups.WithinWordCDHControl n B
+          (signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1 (fun _ => 1)
+            toySigncryptAdversary)) ∧
+      (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧ ∀ n,
+        schnorrDecodableGroups.WithinDDHControl n B
+          (signcryptToDDHDistinguisher schnorrDecodableGroups .sdss1 (fun _ => 1)
+            toySigncryptAdversary)) ∧
+      (∀ (setup : ℕ → PMF SchnorrGroup.Desc) (msgLen : ℕ → ℕ)
+          (A : WordSigncryptAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily)
+          (n descLen elemLen ordLen : ℕ)
+          (_hbD : ∀ d ∈ (setup n).support, (schnorrDecodableGroups.encDesc d).length ≤ descLen)
+          (_hbE : ∀ d ∈ (setup n).support, ∀ x : schnorrDecodableGroups.Carrier d,
+            (schnorrDecodableGroups.encode d x).length ≤ elemLen)
+          (_hbO : ∀ d ∈ (setup n).support,
+            (encNat (schnorrDecodableGroups.order d)).length ≤ ordLen)
+          (t₁ q₁ q₂ : ℕ → ℕ),
+        ComputesOracleInTimeAndQueriesOn
+          (encProd encUnary
+            (encSigncryptPublicKeys schnorrDecodableGroups.toPrimeOrderGroupFamily))
+          encSigncryptChoice
+          (fun x => t₁ ((encProd encUnary
+            (encSigncryptPublicKeys schnorrDecodableGroups.toPrimeOrderGroupFamily)) x).length)
+          (fun x => q₁ ((encProd encUnary
+            (encSigncryptPublicKeys schnorrDecodableGroups.toPrimeOrderGroupFamily)) x).length)
+          (fun x => A.choose x.1 x.2) →
+        (∀ p, (A.guess p).IsQueryBounded
+          (q₂ ((encSigncryptGuessInput schnorrDecodableGroups.toPrimeOrderGroupFamily) p).length)) →
+        let L₁ := signcryptChooseInputLen n descLen elemLen
+        let Q₁ := ControlTime.stepEnvelope q₁ L₁
+        let stLen := ControlTime.stepEnvelope t₁ L₁
+        let Q₂ := ControlTime.stepEnvelope q₂
+          (signcryptGuessInputLen n descLen elemLen ordLen (msgLen n) stLen)
+        (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 setup msgLen A
+            false n).advantage
+            (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 setup msgLen A
+              true n) ≤
+          signcryptConcreteError Q₁ Q₂ n
+            (setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily setup n)
+            (schnorrDecodableGroups.cdhWordGame setup
+              (signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1 msgLen A)
+              n).succProbability) ∧
+      (∀ (setup : ℕ → PMF SchnorrGroup.Desc) (msgLen : ℕ → ℕ)
+          (A : WordSigncryptAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily)
+          (n descLen elemLen ordLen : ℕ)
+          (_hbD : ∀ d ∈ (setup n).support, (schnorrDecodableGroups.encDesc d).length ≤ descLen)
+          (_hbE : ∀ d ∈ (setup n).support, ∀ x : schnorrDecodableGroups.Carrier d,
+            (schnorrDecodableGroups.encode d x).length ≤ elemLen)
+          (_hbO : ∀ d ∈ (setup n).support,
+            (encNat (schnorrDecodableGroups.order d)).length ≤ ordLen)
+          (t₁ t₂ : ℕ → ℕ),
+        ComputesOracleInTimeOn
+          (encProd encUnary
+            (encSigncryptPublicKeys schnorrDecodableGroups.toPrimeOrderGroupFamily))
+          encSigncryptChoice
+          (fun x => t₁ ((encProd encUnary
+            (encSigncryptPublicKeys schnorrDecodableGroups.toPrimeOrderGroupFamily)) x).length)
+          (fun x => A.choose x.1 x.2) →
+        ComputesOracleInTimeOn
+          (encSigncryptGuessInput schnorrDecodableGroups.toPrimeOrderGroupFamily) encBool
+          (fun p => t₂ ((encSigncryptGuessInput schnorrDecodableGroups.toPrimeOrderGroupFamily)
+            p).length)
+          A.guess →
+        let L₁ := signcryptChooseInputLen n descLen elemLen
+        let Q₁ := ControlTime.stepEnvelope t₁ L₁
+        let Q₂ := ControlTime.stepEnvelope t₂
+          (signcryptGuessInputLen n descLen elemLen ordLen (msgLen n) Q₁)
+        (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 setup msgLen A
+            false n).advantage
+            (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 setup msgLen A
+              true n) ≤
+          signcryptConcreteError Q₁ Q₂ n
+            (setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily setup n)
+            (schnorrDecodableGroups.cdhWordGame setup
+              (signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1 msgLen A)
+              n).succProbability) ∧
+      (∃ (B : ControlTime.ControlProfile) (Q₁ Q₂ : ℕ → ℕ),
+          PolynomiallyBounded B.profile ∧ PolynomiallyBounded Q₁ ∧
+          PolynomiallyBounded Q₂ ∧ ∀ n,
+        (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d23) (fun _ => 1) toySigncryptAdversary false n).advantage
+            (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+              (fun _ => PMF.pure d23) (fun _ => 1) toySigncryptAdversary true n) ≤
+          signcryptConcreteError (Q₁ n) (Q₂ n) n
+            (setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+              (fun _ => PMF.pure d23) n) 1) ∧
+      (∃ (B : ControlTime.ControlProfile) (Q₁ Q₂ : ℕ → ℕ),
+          PolynomiallyBounded B.profile ∧ PolynomiallyBounded Q₁ ∧
+          PolynomiallyBounded Q₂ ∧ ∀ n,
+        let invAvg := setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+          (fun _ => PMF.pure d23) n
+        (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+            (fun _ => PMF.pure d23) (fun _ => 1) toySigncryptAdversary false n).advantage
+            (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+              (fun _ => PMF.pure d23) (fun _ => 1) toySigncryptAdversary true n) ≤
+          signcryptConcreteError (Q₁ n) (Q₂ n) n invAvg (1 + invAvg)) ∧
+      (∀ (setup : ℕ → PMF SchnorrGroup.Desc)
+          (εCDH : ℕ → ControlTime.ControlProfile → ℝ≥0)
+          (_hCDH : Game.SuccWithin (schnorrDecodableGroups.cdhWordGame setup)
+            schnorrDecodableGroups.WithinWordCDHControl εCDH)
+          (_hneg : ∀ B, PolynomiallyBounded B.profile → Negligible fun n => εCDH n B)
+          (Bdesc : ℕ → ℕ) (_hBPoly : PolynomiallyBounded Bdesc)
+          (_hB : ∀ n, ∀ d ∈ (setup n).support,
+            (schnorrDecodableGroups.encDesc d).length ≤ Bdesc n),
+        SigncryptROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 setup
+          (fun _ => 1)) ∧
+      (∀ (setup : ℕ → PMF SchnorrGroup.Desc)
+          (εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0)
+          (_hDDH : Game.IndistinguishableWithin (schnorrDecodableGroups.ddhRealGame setup)
+            (schnorrDecodableGroups.ddhRandomGame setup)
+            schnorrDecodableGroups.WithinDDHControl εDDH)
+          (_hneg : ∀ B, PolynomiallyBounded B.profile → Negligible fun n => εDDH n B)
+          (Bdesc : ℕ → ℕ) (_hBPoly : PolynomiallyBounded Bdesc)
+          (_hB : ∀ n, ∀ d ∈ (setup n).support,
+            (schnorrDecodableGroups.encDesc d).length ≤ Bdesc n),
+        SigncryptROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2 setup
+          (fun _ => 1)) := by
+  have hBPoly : PolynomiallyBounded (fun _ => (schnorrDecodableGroups.encDesc d23).length) :=
+    PolynomiallyBounded.const _
+  have hB : ∀ (n : ℕ), ∀ d ∈ (PMF.pure d23).support,
+      (schnorrDecodableGroups.encDesc d).length ≤ (schnorrDecodableGroups.encDesc d23).length :=
+    fun _ _ hd => by rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; exact le_rfl
+  refine ⟨exists_withinWordCDHControl_signcryptToWordCDHAdversary schnorrDecodableGroups .sdss1
+      (ComputableInPolyTime.const 1) isPPT_toySigncryptAdversary,
+    exists_withinDDHControl_signcryptToDDHDistinguisher schnorrDecodableGroups .sdss1
+      (ComputableInPolyTime.const 1) isPPT_toySigncryptAdversary,
+    fun setup msgLen A n descLen elemLen ordLen hbD hbE hbO t₁ q₁ q₂ hC hG =>
+      advantage_signcryptROMGame_le_of_computesOracleInTimeAndQueriesOn schnorrDecodableGroups
+        .sdss1 setup msgLen A hbD hbE hbO hC hG,
+    fun setup msgLen A n descLen elemLen ordLen hbD hbE hbO t₁ t₂ hC hG =>
+      advantage_signcryptROMGame_le_of_computesOracleInTimeOn schnorrDecodableGroups .sdss1
+        setup msgLen A hbD hbE hbO hC hG,
+    advantage_signcryptROMGame_le_of_wordCDHControlWithin
+      (fun _ _ _ _ => Game.succProbability_le_one _) (ComputableInPolyTime.const 1)
+      hBPoly hB isPPT_toySigncryptAdversary,
+    advantage_signcryptROMGame_le_of_ddhControlWithin
+      (fun _ _ _ _ => Game.advantage_le_one _ _) (ComputableInPolyTime.const 1)
+      hBPoly hB isPPT_toySigncryptAdversary,
+    fun _ _ hCDH hneg _ hBP hBs => signcryptROMOneTimeINDCPA_of_wordCDHControlWithin hCDH hneg
+      (ComputableInPolyTime.const 1) hBP hBs,
+    fun _ _ hDDH hneg _ hBP hBs => signcryptROMOneTimeINDCPA_of_ddhControlWithin hDDH hneg
+      (ComputableInPolyTime.const 1) hBP hBs⟩
+
+example :
+    (signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+        (fun _ => 1)).IsPPT ∧
+      (∀ n pks inp,
+        ((signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+            (fun _ => 1)).choose n pks).IsQueryBounded 0 ∧
+          ((signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+            (fun _ => 1)).guess inp).IsQueryBounded 1) ∧
+      (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => PMF.pure d23) (fun _ => 1)
+          (signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+            (fun _ => 1)) false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d23) (fun _ => 1)
+            (signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+              (fun _ => 1)) true 10) =
+        ((schnorrDecodableGroups.sampleExp 10 d23).eval 0).toNNReal ∧
+      (23 : ℝ≥0)⁻¹ - 1 / 2 ^ 10 ≤
+        (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d47
+              (fun _ => 1)) false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d47
+              (fun _ => 1)) true 10) ∧
+      ¬ SigncryptROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => PMF.pure d23) (fun _ => 1) ∧
+      ¬ SigncryptROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+          (fun _ => PMF.pure d23) (fun _ => 1) ∧
+      (signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => 1) 23).IsPPT ∧
+      (∀ n pks inp,
+        ((signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => 1) 23).choose n pks).IsQueryBounded 0 ∧
+          ((signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => 1) 23).guess inp).IsQueryBounded 1) ∧
+      1 - 4 / (23 : ℝ≥0) - 2 / 2 ^ 10 ≤
+        (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+              (fun _ => 1) 23) false 10).advantage
+          (signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+              (fun _ => 1) 23) true 10) ∧
+      (10 : ℝ≥0) / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹ < 1 - 4 / (23 : ℝ≥0) - 2 / 2 ^ 10 ∧
+      ¬ Game.IndistinguishableWithin
+          (fun A k => signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) A false k)
+          (fun A k => signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1) A true k)
+          (fun (_ : ℕ) (qBound : ℕ)
+              (A : WordSigncryptAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily) =>
+            ∀ n' pks inp, (A.choose n' pks).IsQueryBounded 0 ∧ (A.guess inp).IsQueryBounded qBound)
+          (fun _ _ => 10 / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹) := by
+  have hm10 : (1 : ℕ) ≤ (fun _ : ℕ => 1) 10 := le_rfl
+  have hmAll : ∀ᶠ n in Filter.atTop, 1 ≤ (fun _ : ℕ => 1) n :=
+    Filter.Eventually.of_forall fun _ => le_rfl
+  have hlt : (10 : ℝ≥0) / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹ < 1 - 4 / (23 : ℝ≥0) - 2 / 2 ^ 10 :=
+    lt_tsub_iff_right.mpr (lt_tsub_iff_right.mpr (by norm_num))
+  refine ⟨isPPT_signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+      (ComputableInPolyTime.const 1),
+    isQueryBounded_signcryptZeroKeyAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+      (fun _ => 1),
+    advantage_signcryptROMGame_zeroKey_eq schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 d23
+      hm10,
+    inv_order_sub_le_advantage_signcryptROMGame_zeroKey
+      schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2 d47 hm10,
+    not_signcryptROMOneTimeINDCPA_constSetup schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+      d23 (ComputableInPolyTime.const 1) hmAll,
+    not_signcryptROMOneTimeINDCPA_constSetup schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+      d23 (ComputableInPolyTime.const 1) hmAll,
+    isPPT_signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+      (ComputableInPolyTime.const 1) 23,
+    isQueryBounded_signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily
+      .sdss1 (fun _ => 1) 23,
+    advantage_signcryptROMGame_smallOrder_ge schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+      d47 (by decide) hm10,
+    hlt,
+    not_signcryptIndistinguishableWithin_of_smallOrder
+      schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 d47 (by decide) hm10
+      (isQueryBounded_signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily
+        .sdss1 (fun _ => 1) 23)
+      hlt⟩
+
+example :
+    (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+        (fun _ => 1) : WordSigncryptInsiderAdversary
+          schnorrDecodableGroups.toPrimeOrderGroupFamily).IsPPT ∧
+      (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+        (fun _ => 1)).IsPPT ∧
+      (∀ n pks inp xA,
+        ((signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => 1)).choose n pks xA).IsQueryBounded 0 ∧
+          ((signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => 1)).guess inp xA).IsQueryBounded 1) ∧
+      1 - 2 * setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+          (fun _ => PMF.pure d47) 10 ≤
+        (signcryptInsiderROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+              (fun _ => 1)) false 10).advantage
+          (signcryptInsiderROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+              (fun _ => 1)) true 10) ∧
+      1 - 2 * setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily
+          (fun _ => PMF.pure d47) 10 ≤
+        (signcryptInsiderROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+              (fun _ => 1)) false 10).advantage
+          (signcryptInsiderROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+            (fun _ => PMF.pure d47) (fun _ => 1)
+            (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+              (fun _ => 1)) true 10) ∧
+      ¬ SigncryptInsiderROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+          (fun _ => PMF.pure d47) (fun _ => 1) ∧
+      ¬ SigncryptInsiderROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+          (fun _ => PMF.pure d47) (fun _ => 1) := by
+  have hm10 : (1 : ℕ) ≤ (fun _ : ℕ => 1) 10 := le_rfl
+  have hmAll : ∀ᶠ n in Filter.atTop, 1 ≤ (fun _ : ℕ => 1) n :=
+    Filter.Eventually.of_forall fun _ => le_rfl
+  have hord : ∀ᶠ n in Filter.atTop,
+      setupInvOrderAvg schnorrDecodableGroups.toPrimeOrderGroupFamily (fun _ => PMF.pure d47) n ≤
+        1 / 4 :=
+    Filter.Eventually.of_forall fun n => by
+      rw [setupInvOrderAvg_pure schnorrDecodableGroups.toPrimeOrderGroupFamily (fun _ => d47) n]
+      change (23 : ℝ≥0)⁻¹ ≤ 1 / 4
+      rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  refine ⟨isPPT_signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+      (ComputableInPolyTime.const 1),
+    isPPT_signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+      (ComputableInPolyTime.const 1),
+    isQueryBounded_signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+      (fun _ => 1),
+    advantage_signcryptInsiderROMGame_ge schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+      (fun _ => PMF.pure d47) hm10,
+    advantage_signcryptInsiderROMGame_ge schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+      (fun _ => PMF.pure d47) hm10,
+    not_signcryptInsiderROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
+      (fun _ => PMF.pure d47) (ComputableInPolyTime.const 1) hmAll hord,
+    not_signcryptInsiderROMOneTimeINDCPA schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss2
+      (fun _ => PMF.pure d47) (ComputableInPolyTime.const 1) hmAll hord⟩
+
+end ConcreteTests
 
 end CslibFrontierTests.Crypto.SigncryptionSecurity
