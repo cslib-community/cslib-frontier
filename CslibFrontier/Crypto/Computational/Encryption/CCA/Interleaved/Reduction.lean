@@ -45,8 +45,9 @@ oracle-simulation theorems.
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.isQueryBounded_interleavedToSingle`: explicit Phase 1 and Phase 2
-  decryption-query budgets for the clamped `interleavedToSingle` reduction.
+* `Cslib.Crypto.Encryption.isQueryBounded_interleavedToSingle_at`,
+  `Cslib.Crypto.Encryption.isQueryBounded_interleavedToSingle`: pointwise per-parameter and uniform
+  Phase 1 and Phase 2 decryption-query budgets for the clamped `interleavedToSingle` reduction.
 * `Cslib.Crypto.Encryption.eval_run_interleavedFilterHandler`,
   `Cslib.Crypto.Encryption.eval_run_interleavedFilterHandler_phase1`: exact simulation of
   `interleavedDecryptOracle` by `interleavedFilterHandler` against Phase 2 and Phase 1 single-
@@ -270,15 +271,15 @@ variable {Msg : Type} [Inhabited Msg]
   (decBound : ℕ → List Bool → ℕ)
 
 private theorem isQueryBounded_interleavedInnerRound
-    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep : ℕ → ℕ}
-    (hstep : ∀ n pk st lastReply,
-      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) (qStep n))
-    (roundBit : Bool) (n : ℕ) (pk : List Bool) (loopSt : InterleavedLoopState) :
+    {adversary : InterleavedCCA2AdversaryOf Msg} {n qStep : ℕ}
+    (hstep : ∀ pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) qStep)
+    (roundBit : Bool) (pk : List Bool) (loopSt : InterleavedLoopState) :
     ProbOracleComp.IsQueryBounded
       (interleavedInnerRound valid encrypt decBound adversary roundBit n pk loopSt)
-      (qStep n + 1) := by
+      (qStep + 1) := by
   dsimp only [interleavedInnerRound]
-  refine (hstep n pk loopSt.state loopSt.lastReply).bind fun ⟨qOut, _⟩ => ?_
+  refine (hstep pk loopSt.state loopSt.lastReply).bind fun ⟨qOut, _⟩ => ?_
   by_cases hch : qOut.isChallenge = true
   · simp only [hch, ↓reduceIte]
     by_cases hval : valid n pk qOut.challengePair.1 qOut.challengePair.2 = true
@@ -290,63 +291,91 @@ private theorem isQueryBounded_interleavedInnerRound
     exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem isQueryBounded_interleavedOpenRoundStep
-    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep : ℕ → ℕ}
-    (hstep : ∀ n pk st lastReply,
-      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) (qStep n))
-    (roundBit : Bool) (n : ℕ) (pk : List Bool) (loopSt : InterleavedLoopState) :
+    {adversary : InterleavedCCA2AdversaryOf Msg} {n qStep : ℕ}
+    (hstep : ∀ pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) qStep)
+    (roundBit : Bool) (pk : List Bool) (loopSt : InterleavedLoopState) :
     ProbOracleComp.IsQueryBounded
       (interleavedOpenRoundStep valid encrypt decBound adversary roundBit n pk loopSt)
-      (qStep n + 1) :=
+      (qStep + 1) :=
   ProbOracleComp.IsCostBounded.run_interpret_map_fst
     (isQueryBounded_interleavedFilterHandler (decBound n) loopSt.forbidden)
-    (isQueryBounded_interleavedInnerRound valid encrypt decBound hstep roundBit n pk loopSt) ()
+    (isQueryBounded_interleavedInnerRound valid encrypt decBound hstep roundBit pk loopSt) ()
 
 private theorem isQueryBounded_interleavedToSingle_choose (Q : ℕ → ℕ)
-    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep qFinish : ℕ → ℕ}
-    (hQ : adversary.IsQueryBounded Q qStep qFinish) (n : ℕ) (pk : List Bool) :
+    {adversary : InterleavedCCA2AdversaryOf Msg} {n qStep : ℕ}
+    (hrounds : adversary.numRounds n ≤ Q n)
+    (hstep : ∀ pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) qStep)
+    (pk : List Bool) :
     ProbOracleComp.IsQueryBounded
       ((interleavedToSingle valid encrypt decBound Q adversary).choose n pk)
-      (Q n * (qStep n + 1)) := by
+      (Q n * (qStep + 1)) := by
   dsimp only [interleavedToSingle, interleavedToSingleAt]
   refine ProbOracleComp.isCostBounded_sample_bind fun split => ?_
   by_cases hlt : split < adversary.numRounds n
   · simp only [hlt, decide_true, ↓reduceIte]
     have hiter := OracleComp.IsCostBounded.iterate
-      (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hQ.step true n pk)
+      (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hstep true pk)
       split initInterleavedLoopState
-    refine (hiter.bind (m := qStep n) fun stMid => ?_).mono ?_
+    refine (hiter.bind (m := qStep) fun stMid => ?_).mono ?_
     · refine (ProbOracleComp.IsCostBounded.run_interpret_map_fst
         (isQueryBounded_interleavedFilterHandler (decBound n) stMid.forbidden)
-        (hQ.step n pk stMid.state stMid.lastReply) ()).bind_zero_right fun _ => ?_
+        (hstep pk stMid.state stMid.lastReply) ()).bind_zero_right fun _ => ?_
       split_ifs <;> exact .pure _ 0
-    · have hle : split + 1 ≤ Q n := lt_of_lt_of_le hlt (hQ.numRounds_le n)
+    · have hle : split + 1 ≤ Q n := lt_of_lt_of_le hlt hrounds
       calc
-        split * (qStep n + 1) + qStep n ≤ (split + 1) * (qStep n + 1) := by
+        split * (qStep + 1) + qStep ≤ (split + 1) * (qStep + 1) := by
           rw [Nat.add_mul, Nat.one_mul]
           omega
-        _ ≤ Q n * (qStep n + 1) := Nat.mul_le_mul_right _ hle
+        _ ≤ Q n * (qStep + 1) := Nat.mul_le_mul_right _ hle
   · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact .pure _ (Q n * (qStep n + 1))
+    exact .pure _ (Q n * (qStep + 1))
 
 private theorem isQueryBounded_interleavedToSingle_guess (Q : ℕ → ℕ)
-    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep qFinish : ℕ → ℕ}
-    (hQ : adversary.IsQueryBounded Q qStep qFinish) (n : ℕ) (state ct : List Bool) :
+    {adversary : InterleavedCCA2AdversaryOf Msg} {n qStep qFinish : ℕ}
+    (hstep : ∀ pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) qStep)
+    (hfinish : ∀ pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.finish n pk st lastReply) qFinish)
+    (state ct : List Bool) :
     ProbOracleComp.IsQueryBounded
       ((interleavedToSingle valid encrypt decBound Q adversary).guess n state ct)
-      (Q n * (qStep n + 1) + qFinish n) := by
+      (Q n * (qStep + 1) + qFinish) := by
   dsimp only [interleavedToSingle, interleavedToSingleAt]
   set decSt := interleavedSingleStateDecoder.decode state
   split_ifs with hcap hact
   · have hiter := OracleComp.IsCostBounded.iterate
-      (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hQ.step false n decSt.pk)
+      (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hstep false decSt.pk)
       decSt.remRounds ⟨decSt.state, true :: ct, ct :: decSt.forbidden⟩
     refine (hiter.bind fun finalSt => ?_).mono
       (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcap) _)
     exact (ProbOracleComp.IsCostBounded.run_interpret
       (isQueryBounded_interleavedFilterHandler (decBound n) finalSt.forbidden)
-      (hQ.finish n decSt.pk finalSt.state finalSt.lastReply) ()).bind_pure
-  · exact .pure _ (Q n * (qStep n + 1) + qFinish n)
-  · exact .pure _ (Q n * (qStep n + 1) + qFinish n)
+      (hfinish decSt.pk finalSt.state finalSt.lastReply) ()).bind_pure
+  · exact .pure _ (Q n * (qStep + 1) + qFinish)
+  · exact .pure _ (Q n * (qStep + 1) + qFinish)
+
+/-- Pointwise per-parameter query bound for `interleavedToSingle`: at parameter `n`,
+`interleavedToSingle valid encrypt decBound Q adversary` makes at most `Q n * (qStep + 1)`
+Phase 1 queries and `Q n * (qStep + 1) + qFinish` Phase 2 queries whenever
+`adversary.numRounds n ≤ Q n` and `adversary.step n` / `adversary.finish n` satisfy `qStep` /
+`qFinish`. -/
+theorem isQueryBounded_interleavedToSingle_at (Q : ℕ → ℕ)
+    {adversary : InterleavedCCA2AdversaryOf Msg} {n qStep qFinish : ℕ}
+    (hrounds : adversary.numRounds n ≤ Q n)
+    (hstep : ∀ pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) qStep)
+    (hfinish : ∀ pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.finish n pk st lastReply) qFinish) :
+    (∀ pk, ProbOracleComp.IsQueryBounded
+      ((interleavedToSingle valid encrypt decBound Q adversary).choose n pk)
+      (Q n * (qStep + 1))) ∧
+    (∀ state ct, ProbOracleComp.IsQueryBounded
+      ((interleavedToSingle valid encrypt decBound Q adversary).guess n state ct)
+      (Q n * (qStep + 1) + qFinish)) :=
+  ⟨isQueryBounded_interleavedToSingle_choose valid encrypt decBound Q hrounds hstep,
+   isQueryBounded_interleavedToSingle_guess valid encrypt decBound Q hstep hfinish⟩
 
 /-- `interleavedToSingle` satisfies an explicit Phase 1 query budget `Q n * (qStep n + 1)` and
 Phase 2 query budget `Q n * (qStep n + 1) + qFinish n` whenever `adversary.IsQueryBounded Q qStep
@@ -356,8 +385,10 @@ theorem isQueryBounded_interleavedToSingle (Q : ℕ → ℕ)
     (hQ : adversary.IsQueryBounded Q qStep qFinish) :
     (interleavedToSingle valid encrypt decBound Q adversary).IsQueryBounded
       (fun n => Q n * (qStep n + 1)) (fun n => Q n * (qStep n + 1) + qFinish n) :=
-  ⟨isQueryBounded_interleavedToSingle_choose valid encrypt decBound Q hQ,
-   isQueryBounded_interleavedToSingle_guess valid encrypt decBound Q hQ⟩
+  ⟨fun n => (isQueryBounded_interleavedToSingle_at valid encrypt decBound Q
+      (hQ.numRounds_le n) (hQ.step n) (hQ.finish n)).1,
+   fun n => (isQueryBounded_interleavedToSingle_at valid encrypt decBound Q
+      (hQ.numRounds_le n) (hQ.step n) (hQ.finish n)).2⟩
 
 end QueryBounds
 

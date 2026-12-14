@@ -20,13 +20,14 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete 1CCA, 1CCA-AD, interleaved CCA bounds, and colliding-hash breaks for Cramer–Shoup
+# Conditional concrete 1CCA, 1CCA-AD, and interleaved CCA reduction steps for Cramer–Shoup
 
-This module develops concrete `(t, q, ε)` security results and `1`-query necessity breaks for
+This module develops conditional finite-control reduction steps, unconditional concrete native
+inequalities, concrete-to-asymptotic recovery wrappers, and `1`-query necessity breaks for
 Multiplicative Cramer–Shoup (`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMsgCCA2Game`, native
 `Encryption.cca2GameOn`, `Encryption.cca2ADGameOn`, and `Encryption.interleavedCca2GameOn`):
 
-* **Conditional finite-control 1CCA and 1CCA-AD transfers**:
+* **Conditional intermediate 1CCA and 1CCA-AD reduction steps**:
   `indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le`,
   `indcca2ControlWithin_cramerShoup_of_reduction_le`,
   `indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`,
@@ -45,11 +46,17 @@ Multiplicative Cramer–Shoup (`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMs
   `advantage_cca2ADGameOn_cramerShoup_le`, and `advantage_interleavedCca2GameOn_cramerShoup_le`
   combine the `16 / 2 ^ n` key-generation/encryption `sampleModNat` loss with the `42 / 2 ^ n`
   reduction sampling loss (`58 / 2 ^ n` total) and `F.ddhSampleKey` lift to base-group `F`.
-* **Multi-challenge interleaved CCA transfers**: `CramerShoupInterleavedControlResources`,
-  `WithinCramerShoupInterleavedControlResources`, `cramerShoupInterleavedConcreteBound`,
+* **Conditional intermediate interleaved CCA reduction steps**:
+  `CramerShoupInterleavedControlResources`, `WithinCramerShoupInterleavedControlResources`,
+  `cramerShoupInterleavedConcreteBound`,
   `indcca2InterleavedControlWithin_cramerShoup_of_reduction_le`, and
   `indcca2InterleavedControlWithin_cramerShoup_of_baseDDH_reduction_le` multiply the native 1CCA
-  bound by `dyadicSize r.qe` ([BonehShoup2023], Theorem 12.1).
+  bound by `dyadicSize r.qe` ([BonehShoup2023], Theorem 12.1). Like the 1CCA and 1CCA-AD steps
+  above, these are NOT self-contained concrete interleaved CCA bounds:
+  `WithinCramerShoupInterleavedControlResources` is a type-(iv) caller-supplied predicate assuming
+  `WithinDDHControl` and `WithinCollisionControl` bounds directly on the constructed
+  single-challenge DDH distinguishers and CRHF collision finders rather than deriving them from a
+  control budget on the interleaved adversary (`#4088`, `#5285`).
 * **Concrete-to-asymptotic recovery and non-trivial `< 1` regime**:
   `indcca2On_cramerShoup_of_controlWithin`, `indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin`,
   `indcca2InterleavedOn_cramerShoup_of_controlWithin`, and `cramerShoupConcreteBound_lt_one`.
@@ -191,6 +198,13 @@ theorem indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le
     _ = 2 * εDDH n r.ddh + 2 * εCR n r.collision +
         ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 42 / 2 ^ n := by ring
 
+private theorem withKeySetup_pure_order_le (d : ℕ → F.Desc) (keyLen : ℕ → ℕ)
+    {n m : ℕ} (hm : m ≤ F.order (d n)) :
+    ∀ p ∈ (F.withKeySetup (fun k => PMF.pure (d k)) keyLen n).support, m ≤ F.withKey.order p :=
+  fun p hp => by
+    obtain ⟨hd', -⟩ := F.mem_support_withKeySetup (d := p.1) (k := p.2) hp
+    simpa only [PrimeOrderGroupFamily.withKey, (PMF.mem_support_pure_iff _ _).mp hd'] using hm
+
 /-- Conditional intermediate reduction step for native Cramer–Shoup (`cca2GameOn` of
 `(cramerShoupValid, cramerShoupKeyGenProb, cramerShoupEncryptProb, cramerShoupDecryptOpt)`),
 wrapping `indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le` across
@@ -231,11 +245,7 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
   have hideal := F.withKey.indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le false
     Prod.snd (fun _ => []) (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H
     (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (fun _ => .inr rfl)
-    hDDH hCR hm0
-    (fun k p hp => by
-      obtain ⟨hd', -⟩ := F.mem_support_withKeySetup (d := p.1) (k := p.2) hp
-      simpa only [PrimeOrderGroupFamily.withKey, (PMF.mem_support_pure_iff _ _).mp hd']
-        using hm k)
+    hDDH hCR hm0 (fun k => F.withKeySetup_pure_order_le d keyLen (hm k))
     n r adversary.toADUnit hA
   dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound] at hideal ⊢
   game_trans using
@@ -324,11 +334,7 @@ theorem indcca2ADControlWithin_cramerShoup_of_reduction_le
   have hideal := F.withKey.indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le true
     Prod.snd (fun p => encAD p.2) (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H
     (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (fun _ => .inl rfl)
-    hDDH hCR hm0
-    (fun k p hp => by
-      obtain ⟨hd', -⟩ := F.mem_support_withKeySetup (d := p.1) (k := p.2) hp
-      simpa only [PrimeOrderGroupFamily.withKey, (PMF.mem_support_pure_iff _ _).mp hd']
-        using hm k)
+    hDDH hCR hm0 (fun k => F.withKeySetup_pure_order_le d keyLen (hm k))
     n r adversary hA
   dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound] at hideal ⊢
   game_trans using
@@ -378,13 +384,6 @@ theorem indcca2ADControlWithin_cramerShoup_of_baseDDH_reduction_le
     F.indcca2ADControlWithin_cramerShoup_of_reduction_le encAD hmem d keyLen hwithKey hCR hm0 hm⟩
 
 /-! ### Unconditional concrete native 1CCA and 1CCA-AD inequalities -/
-
-private theorem withKeySetup_pure_order_le (d : ℕ → F.Desc) (keyLen : ℕ → ℕ)
-    {n m : ℕ} (hm : m ≤ F.order (d n)) :
-    ∀ p ∈ (F.withKeySetup (fun k => PMF.pure (d k)) keyLen n).support, m ≤ F.withKey.order p :=
-  fun p hp => by
-    obtain ⟨hd', -⟩ := F.mem_support_withKeySetup (d := p.1) (k := p.2) hp
-    simpa only [PrimeOrderGroupFamily.withKey, (PMF.mem_support_pure_iff _ _).mp hd'] using hm
 
 private theorem cramerShoupCCA2Bound_withKey_eq
     (hasAD : Bool) {Msg AD : Type} (encodeMsg : F.withKey.Desc × Msg → List Bool)
@@ -575,7 +574,9 @@ and Section 12.5.3). -/
   (dyadicSize r.qe : ℝ≥0) * cramerShoupConcreteBound εDDH εCR m n r.toSingle
 
 /-- Concrete admissibility predicate for an interleaved CCA adversary relative to explicit
-`CramerShoupInterleavedControlResources` and decryption output length bound `decBound`. -/
+`CramerShoupInterleavedControlResources` and decryption output length bound `decBound`: type-(iv)
+caller-supplied predicate assuming `WithinDDHControl` and `WithinCollisionControl` bounds directly
+on the constructed single-challenge reduction (`#4088`, `#5285`). -/
 @[expose] def WithinCramerShoupInterleavedControlResources
     (H : F.withKey.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool) (d : ℕ → F.Desc)
@@ -653,69 +654,6 @@ theorem advantage_interleavedCca2GameOn_cramerShoup_le
         (encrypt := F.cramerShoupEncryptProb H d) (decBound := decBound) Q hQ) n m hm0 hm)
     zero_le
 
-private theorem isQueryBounded_interleavedToSingle_at
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (decBound : ℕ → List Bool → ℕ)
-    {adversary : InterleavedCCA2AdversaryOf (List Bool)} {n qe qStep qFinish : ℕ}
-    (hrounds : adversary.numRounds n ≤ qe)
-    (hstep : ∀ pk st rep, (adversary.step n pk st rep).IsQueryBounded qStep)
-    (hfinish : ∀ pk st rep, (adversary.finish n pk st rep).IsQueryBounded qFinish) :
-    let single := interleavedToSingle valid encrypt decBound (fun _ => qe) adversary
-    (∀ pk, (single.choose n pk).IsQueryBounded (qe * (qStep + 1))) ∧
-      (∀ st ct, (single.guess n st ct).IsQueryBounded (qe * (qStep + 1) + qFinish)) := by
-  let advAt : InterleavedCCA2AdversaryOf (List Bool) :=
-    { numRounds := fun k => if k = n then adversary.numRounds n else 0
-      step := fun k pk st rep =>
-        if k = n then adversary.step n pk st rep else pure (.decrypt [], [])
-      finish := fun k pk st rep =>
-        if k = n then adversary.finish n pk st rep else pure false }
-  have hQAt : advAt.IsQueryBounded (fun _ => qe) (fun _ => qStep) (fun _ => qFinish) :=
-    { numRounds_le := fun k => by
-        dsimp only [advAt]; split_ifs
-        · exact hrounds
-        · exact Nat.zero_le qe
-      step := fun k pk st rep => by
-        dsimp only [advAt]; split_ifs
-        · exact hstep pk st rep
-        · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-      finish := fun k pk st rep => by
-        dsimp only [advAt]; split_ifs
-        · exact hfinish pk st rep
-        · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _) }
-  have hsingle := isQueryBounded_interleavedToSingle (valid := valid) (encrypt := encrypt)
-    (decBound := decBound) (fun _ => qe) hQAt
-  have hround : ∀ b pk st,
-      interleavedOpenRoundStep valid encrypt decBound advAt b n pk st =
-        interleavedOpenRoundStep valid encrypt decBound adversary b n pk st := fun b pk st => by
-    simp [interleavedOpenRoundStep, interleavedInnerRound, advAt]
-  have hiter : ∀ k b pk st,
-      OracleComp.iterate k (interleavedOpenRoundStep valid encrypt decBound advAt b n pk) st =
-        OracleComp.iterate k
-          (interleavedOpenRoundStep valid encrypt decBound adversary b n pk) st :=
-    fun k b pk st => by
-      induction k generalizing st with
-      | zero => rfl
-      | succ k ih =>
-        simp only [OracleComp.iterate]
-        rw [ih st]
-        congr 1; funext st'; exact hround b pk st'
-  have hchooseEq : ∀ pk,
-      (interleavedToSingle valid encrypt decBound (fun _ => qe) advAt).choose n pk =
-        (interleavedToSingle valid encrypt decBound (fun _ => qe) adversary).choose n pk :=
-    fun pk => by
-      simp only [interleavedToSingle, interleavedToSingleAt]
-      congr 1; funext split
-      simp only [advAt, ↓reduceIte, hiter]
-  have hguessEq : ∀ st ct,
-      (interleavedToSingle valid encrypt decBound (fun _ => qe) advAt).guess n st ct =
-        (interleavedToSingle valid encrypt decBound (fun _ => qe) adversary).guess n st ct :=
-    fun st ct => by
-      simp only [interleavedToSingle, interleavedToSingleAt]
-      split_ifs <;> simp [hiter, advAt]
-  exact ⟨fun pk => by simpa only [hchooseEq pk] using hsingle.1 n pk,
-    fun st ct => by simpa only [hguessEq st ct] using hsingle.2 n st ct⟩
-
 /-- Conditional intermediate reduction step for native interleaved multi-challenge Cramer–Shoup
 (`interleavedCca2GameOn` of `(cramerShoupValid, cramerShoupKeyGenProb, cramerShoupEncryptProb,
 cramerShoupDecryptOpt)`), combining `advantage_interleavedCca2GameOn` with
@@ -758,7 +696,8 @@ theorem indcca2InterleavedControlWithin_cramerShoup_of_reduction_le
     (F.cramerShoupDecryptOpt H isElem d) decBound (fun _ => r.qe) adversary n
     (hdecBound n) hrounds]
   obtain ⟨hq1, hq2⟩ := isQueryBounded_interleavedToSingle_at
-    (F.cramerShoupValid isElem d) (F.cramerShoupEncryptProb H d) decBound hrounds hstep hfinish
+    (F.cramerShoupValid isElem d) (F.cramerShoupEncryptProb H d) decBound (fun _ => r.qe)
+    hrounds hstep hfinish
   have hsingle := F.indcca2ControlWithin_cramerShoup_of_reduction_le hmem d keyLen hDDH hCR hm0 hm
     n r.toSingle
     (interleavedToSingle (F.cramerShoupValid isElem d) (F.cramerShoupEncryptProb H d)
@@ -775,7 +714,9 @@ theorem indcca2InterleavedControlWithin_cramerShoup_of_reduction_le
 
 /-- Conditional intermediate reduction step for native interleaved multi-challenge Cramer–Shoup from
 base-group `DDH`: composes `indcca2InterleavedControlWithin_cramerShoup_of_reduction_le` with
-`ddhWithKey_controlWithin` when `keyLen` is computable in polynomial time (`#4088`, `#5285`). -/
+`ddhWithKey_controlWithin` when `keyLen` is computable in polynomial time, while retaining type-(iv)
+caller-supplied finite-control assumptions on the single-challenge DDH and CRHF reductions (`#4088`,
+`#5285`). -/
 theorem indcca2InterleavedControlWithin_cramerShoup_of_baseDDH_reduction_le
     {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
