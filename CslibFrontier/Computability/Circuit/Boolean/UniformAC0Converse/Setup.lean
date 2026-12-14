@@ -119,14 +119,13 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
           (Or.inl rfl) (by
             simp only [M, ac0Machine, initWNZeroSt, Bool.false_eq_true, ↓reduceIte, hk0,
               ↓reduceDIte, initWNAct, mkWork_tSc, tapeBits_at hiL, hlt])]
+        have hKw : ((Kw - 1 : ℕ) : ℤ) = (Kw : ℤ) - 1 := Int.ofNat_sub Kwpos
         simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, hupd]
+        simp only [Nat.cast_add, hKw, Nat.cast_one]
         congr 1
-        all_goals first
-          | (apply TapeState.ext
-             all_goals
-               simp only [Nat.cast_add, Nat.cast_sub Kwpos, Nat.cast_one]
-               first | rfl | omega)
-          | omega
+        apply TapeState.ext
+        all_goals try dsimp only
+        all_goals first | rfl | omega
       · dsimp only [K, base, pSc0, pScEnd, qEnd, tsOf] at hupd hK ⊢
         simp only [↓reduceIte] at hupd hK ⊢
         have hlt : ¬ ((Cw - 1) + 1 < Cw) := by omega
@@ -135,14 +134,13 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
           { next := .inr (.inl .rewSc0), wW := some (some false), dW := 1 }
           (Or.inl rfl) (by
             simp only [M, ac0Machine, initWNZeroSt, ↓reduceIte, hk0, ↓reduceDIte, initWNAct, hlt])]
+        have hCw : ((Cw - 1 : ℕ) : ℤ) = (Cw : ℤ) - 1 := Int.ofNat_sub Cwpos
         simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, hupd]
+        simp only [Nat.cast_add, hCw]
         congr 1
-        all_goals first
-          | (apply TapeState.ext
-             all_goals
-               simp only [Nat.cast_add, Nat.cast_sub Cwpos, Nat.cast_one]
-               first | rfl | omega)
-          | omega)
+        apply TapeState.ext
+        all_goals try dsimp only
+        all_goals first | rfl | omega)
   simpa only [tsOf, Nat.sub_add_cancel hK, Nat.add_zero] using hrun
 
 private theorem initWN_rewNW_end {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
@@ -1142,12 +1140,12 @@ private theorem eval_eraseGJ_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
     (hpR : (if isJ then ts.pJ else ts.pG) = 0) :
     let M := ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos
     let qFwd : EvalSt d := if isJ then .eraseGJ2Fwd r' neg else .eraseGJ1Fwd r' neg
-    let qRew : EvalSt d := if isJ then .eraseGJ2Rew r' neg else .eraseGJ1Rew r' neg
     let qNext : EvalSt d := if isJ then .moveU'ToUFwd r'.castSucc neg else .eraseGJ2Fwd r' neg
     DetExRun M w (W + 1 + (W + 1)) (ts.toCfg (.inr (.inr (.inl qFwd))) st0)
       ((setGJ ts isJ (fun _ => none) 0).toCfg (.inr (.inr (.inl qNext)))
         (st0 + (W + 1 + (W + 1)))) := by
-  intro M qFwd qRew qNext
+  intro M qFwd qNext
+  let qRew : EvalSt d := if isJ then .eraseGJ2Rew r' neg else .eraseGJ1Rew r' neg
   let t0 := if isJ then ts.tJ else ts.tG
   have hts0 : ({ setGJ ts isJ (clearPrefix t0 0) (0 : ℤ) with pW := (0 : ℤ) } :
       TapeState kTM) = ts := by
