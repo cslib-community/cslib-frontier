@@ -7824,6 +7824,7 @@ public import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
 public import CslibFrontier.Foundations.Combinatorics.Expander.TannerCode
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.LocalToGlobal
+public import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 public import CslibFrontier.Algorithms.Games.ParitySmallProgressUB.Core
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme
 public import CslibFrontier.Computability.WordRAM.Trace.BitonicCircuit
