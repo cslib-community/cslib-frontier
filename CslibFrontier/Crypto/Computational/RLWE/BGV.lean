@@ -78,10 +78,10 @@ No primary-source internal theorem/section locators or `register_result` entries
   fixed-secret encryption step built on `Cslib.Crypto.RLWE.BGV.encryptMod`, symmetric BGV
   ciphertext law, and encoded ciphertext ensemble.
 * `Cslib.Crypto.RLWE.BGV.EvalKeyPair`, `Cslib.Crypto.RLWE.BGV.withEvalKeysLaw`,
-  `Cslib.Crypto.RLWE.BGV.evalKeyScaleShiftWord`, `Cslib.Crypto.RLWE.BGV.CircularSecure`:
-  evaluation-key pair record, joint evaluation-key and ciphertext law factored through
-  `encryptLaw`, word-level evaluation-key shift map, and novel single-key joint pseudorandomness
-  assumption.
+  `Cslib.Crypto.RLWE.BGV.evalKeySampleProj`, `Cslib.Crypto.RLWE.BGV.evalKeyScaleShiftWord`,
+  `Cslib.Crypto.RLWE.BGV.CircularSecure`: evaluation-key pair record, joint evaluation-key and
+  ciphertext law factored through `encryptLaw`, sample projection, word-level evaluation-key shift
+  map, and novel single-key joint pseudorandomness assumption.
 
 ## Main results
 
@@ -852,7 +852,7 @@ section FixedMessageConfidentiality
 open Turing.MultiTapeTM
 
 /-- Word-level realization of `scaleShiftCt` on `ModuleLWE.encodeSample (A, b)`. -/
-@[expose] def scaleShiftWord (q t : ℕ) (mCoeffs : List ℕ) (word : List Bool) : List Bool :=
+def scaleShiftWord (q t : ℕ) (mCoeffs : List ℕ) (word : List Bool) : List Bool :=
   let p := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode word
   let rows := (Decoder.list (Decoder.list Decoder.nat)).decode p.1
   let scaledRows := rows.map fun row => row.map fun x => (t * x) % q
@@ -968,12 +968,12 @@ private theorem scaleShiftWord_comp_encodeSample {d q t : ℕ} [NeZero q]
 theorem realEnsemble_map_scaleShiftWord (d q t : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ)) (κ : ℕ) :
+    (κ : ℕ) (hcop : Nat.Coprime (t κ) (q κ)) :
     (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ).map
         (scaleShiftWord (q κ) (t κ)
           (coeffResidues (castPoly (q := q κ) (centerLiftPoly (m κ))))) =
       encodedEnsemble d q t (fun k => polyLaw (secret k)) (fun k => polyLaw (error k)) m κ := by
-  rw [ModuleLWE.realEnsemble, encodedEnsemble, ciphertextLaw_eq_moduleLWE_map (hcop κ),
+  rw [ModuleLWE.realEnsemble, encodedEnsemble, ciphertextLaw_eq_moduleLWE_map hcop,
     PMF.map_comp, PMF.map_comp]
   exact congrArg (PMF.map · _) (scaleShiftWord_comp_encodeSample (m κ))
 
@@ -981,7 +981,7 @@ theorem realEnsemble_map_scaleShiftWord (d q t : ℕ → ℕ) [∀ κ, NeZero (q
 uniformity when `Nat.Coprime (t κ) (q κ)`. -/
 theorem uniformEnsemble_map_scaleShiftWord (d q t : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ)) (κ : ℕ) :
+    (κ : ℕ) (hcop : Nat.Coprime (t κ) (q κ)) :
     (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ).map
         (scaleShiftWord (q κ) (t κ)
           (coeffResidues (castPoly (q := q κ) (centerLiftPoly (m κ))))) =
@@ -991,7 +991,7 @@ theorem uniformEnsemble_map_scaleShiftWord (d q t : ℕ → ℕ) [∀ κ, NeZero
     show (scaleShiftWord (q κ) (t κ) (coeffResidues mq) ∘ ModuleLWE.encodeSample) =
       (ModuleLWE.encodeSample ∘ scaleShiftSample (t κ) mq) from
       funext fun p => scaleShiftWord_encodeSample (m κ) p,
-    ← PMF.map_comp, uniform_map_scaleShiftSample (hcop κ) mq]
+    ← PMF.map_comp, uniform_map_scaleShiftSample hcop mq]
 
 /-- Asymptotic single-ciphertext fixed-message confidentiality of BGV from rank-1
 `DecisionModuleLWEWith`: using `Nat.Coprime (t κ) (q κ)` to scale
@@ -1029,10 +1029,10 @@ theorem fixedMessage_of_moduleLWEWith (d q t : ℕ → ℕ) [∀ κ, NeZero (q �
       (computableInPolyTime_scaleShiftWord hq ht hm)
     rwa [show (fun κ => (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ).map
         (scaleShiftWord (q κ) (t κ) (coeffResidues (mq κ)))) = _ from
-          funext (realEnsemble_map_scaleShiftWord d q t secret error m hcop),
+          funext fun κ => realEnsemble_map_scaleShiftWord d q t secret error m κ (hcop κ),
       show (fun κ => (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ).map
         (scaleShiftWord (q κ) (t κ) (coeffResidues (mq κ)))) = _ from
-          funext (uniformEnsemble_map_scaleShiftWord d q t m hcop)] at hmap
+          funext fun κ => uniformEnsemble_map_scaleShiftWord d q t m κ (hcop κ)] at hmap
   exact (h_unif m₀ hm₀).trans (h_unif m₁ hm₁).symm
 
 /-- Asymptotic single-ciphertext fixed-message confidentiality of BGV from rank-1
@@ -1218,6 +1218,38 @@ to follow from `DecisionModuleLWEWith` alone. -/
   ComputationallyIndistinguishable (circularRealEnsemble d q t b ℓ k hk secret error)
     (circularIdealEnsemble d q ℓ)
 
+/-- Word-level projection discarding `(rlk, autk)` from an encoded `(evk, sampleWord)` pair. -/
+def evalKeySampleProj (word : List Bool) : List Bool :=
+  ((Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits).decode word).2
+
+/-- `evalKeySampleProj` is computable in polynomial time in `(κ, word)`. -/
+theorem computableInPolyTime_evalKeySampleProj :
+    ComputableInPolyTime (fun p : ℕ × List Bool => evalKeySampleProj p.2)
+      (encProd encUnary encBits) encBits := by
+  have _ :=
+    (Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits).computableInPolyTime
+  polytime [evalKeySampleProj]
+
+/-- Projecting `circularRealEnsemble` through `evalKeySampleProj` yields rank-1
+`ModuleLWE.realEnsemble`. -/
+theorem circularRealEnsemble_map_evalKeySampleProj (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (hk : ∀ κ, Odd (k κ)) (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (κ : ℕ) :
+    (circularRealEnsemble d q t b ℓ k hk secret error κ).map evalKeySampleProj =
+      ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ := by
+  unfold circularRealEnsemble ModuleLWE.realEnsemble ModuleLWE.sampleLaw
+  simp only [evalKeySampleProj, encodeEvalAndSample, Decoder.decode_enc, pmf_norm, PMF.bind_const]
+
+/-- Projecting `circularIdealEnsemble` through `evalKeySampleProj` yields rank-1
+`ModuleLWE.uniformEnsemble`. -/
+theorem circularIdealEnsemble_map_evalKeySampleProj (d q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (κ : ℕ) :
+    (circularIdealEnsemble d q ℓ κ).map evalKeySampleProj =
+      ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ := by
+  unfold circularIdealEnsemble ModuleLWE.uniformEnsemble
+  simp only [evalKeySampleProj, encodeEvalAndSample, Decoder.decode_enc, pmf_norm, PMF.bind_const]
+  rfl
+
 /-- Projecting out the sample component from `CircularSecure` yields rank-1
 `DecisionModuleLWEWith`. -/
 theorem CircularSecure.decisionModuleLWEWith {d q t b ℓ k : ℕ → ℕ} [∀ κ, NeZero (q κ)]
@@ -1226,26 +1258,13 @@ theorem CircularSecure.decisionModuleLWEWith {d q t b ℓ k : ℕ → ℕ} [∀ 
     (hcirc : CircularSecure d q t b ℓ k hk secret error) :
     DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) d q secret error := by
   rw [decisionModuleLWEWith_iff_encoded]
-  let proj : ℕ → List Bool → List Bool := fun _ word =>
-    ((Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits).decode word).2
-  have hdec :=
-    (Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits).computableInPolyTime
-  have hproj : ComputableInPolyTime (fun p : ℕ × List Bool => proj p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-    polytime
-  have hmap := hcirc.map (f := proj) hproj
-  have hL : (fun κ => (circularRealEnsemble d q t b ℓ k hk secret error κ).map (proj κ)) =
-      ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error := by
-    funext κ
-    unfold circularRealEnsemble ModuleLWE.realEnsemble ModuleLWE.sampleLaw
-    simp only [proj, encodeEvalAndSample, Decoder.decode_enc, pmf_norm, PMF.bind_const]
-  have hR : (fun κ => (circularIdealEnsemble d q ℓ κ).map (proj κ)) =
-      ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q := by
-    funext κ
-    unfold circularIdealEnsemble ModuleLWE.uniformEnsemble
-    simp only [proj, encodeEvalAndSample, Decoder.decode_enc, pmf_norm, PMF.bind_const]
-    rfl
-  rwa [hL, hR] at hmap
+  have hmap := hcirc.map (f := fun _ => evalKeySampleProj) computableInPolyTime_evalKeySampleProj
+  rwa [show (fun κ => (circularRealEnsemble d q t b ℓ k hk secret error κ).map evalKeySampleProj) =
+        ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error from
+      funext (circularRealEnsemble_map_evalKeySampleProj d q t b ℓ k hk secret error),
+    show (fun κ => (circularIdealEnsemble d q ℓ κ).map evalKeySampleProj) =
+        ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q from
+      funext (circularIdealEnsemble_map_evalKeySampleProj d q ℓ)] at hmap
 
 /-- Encoded joint ensemble of BGV evaluation keys `(rlk, autk)` and encryption of `m`. -/
 @[expose] noncomputable def evalKeyEncodedEnsemble (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
@@ -1257,7 +1276,7 @@ theorem CircularSecure.decisionModuleLWEWith {d q t b ℓ k : ℕ → ℕ} [∀ 
 
 /-- Word-level reduction map transforming `(evk, sampleWord)` into `(evk, ct(m))` via
 `scaleShiftWord`. -/
-@[expose] def evalKeyScaleShiftWord (q t : ℕ) (mCoeffs : List ℕ) (word : List Bool) : List Bool :=
+def evalKeyScaleShiftWord (q t : ℕ) (mCoeffs : List ℕ) (word : List Bool) : List Bool :=
   let pair := (Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits).decode word
   encProd (encProd encBits encBits) encBits (pair.1, scaleShiftWord q t mCoeffs pair.2)
 
@@ -1296,7 +1315,7 @@ theorem circularRealEnsemble_map_evalKeyScaleShiftWord (d q t b ℓ k : ℕ → 
     (hk : ∀ κ, Odd (k κ))
     (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ)) (κ : ℕ) :
+    (κ : ℕ) (hcop : Nat.Coprime (t κ) (q κ)) :
     (circularRealEnsemble d q t b ℓ k hk secret error κ).map
         (evalKeyScaleShiftWord (q κ) (t κ)
           (coeffResidues (castPoly (q := q κ) (centerLiftPoly (m κ))))) =
@@ -1305,7 +1324,7 @@ theorem circularRealEnsemble_map_evalKeyScaleShiftWord (d q t b ℓ k : ℕ → 
   simp only [pmf_norm]
   refine congrArg (PMF.bind _) (funext fun s => congrArg (PMF.bind _) (funext fun rlk =>
     congrArg (PMF.bind _) (funext fun autk => ?_)))
-  rw [encryptLaw_eq_sample_map (hcop κ) (error κ) s (m κ)]
+  rw [encryptLaw_eq_sample_map hcop (error κ) s (m κ)]
   simp only [pmf_norm, evalKeyScaleShiftWord_encodeEvalAndSample]
   rfl
 
@@ -1313,7 +1332,7 @@ theorem circularRealEnsemble_map_evalKeyScaleShiftWord (d q t b ℓ k : ℕ → 
 when `Nat.Coprime (t κ) (q κ)`. -/
 theorem circularIdealEnsemble_map_evalKeyScaleShiftWord (d q t ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ)) (κ : ℕ) :
+    (κ : ℕ) (hcop : Nat.Coprime (t κ) (q κ)) :
     (circularIdealEnsemble d q ℓ κ).map
         (evalKeyScaleShiftWord (q κ) (t κ)
           (coeffResidues (castPoly (q := q κ) (centerLiftPoly (m κ))))) =
@@ -1322,7 +1341,7 @@ theorem circularIdealEnsemble_map_evalKeyScaleShiftWord (d q t ℓ : ℕ → ℕ
   simp only [pmf_norm]
   refine congrArg (PMF.bind _) (funext fun evk => ?_)
   conv_rhs =>
-    rw [← uniform_map_scaleShiftSample (hcop κ) (castPoly (centerLiftPoly (m κ))), PMF.bind_map]
+    rw [← uniform_map_scaleShiftSample hcop (castPoly (centerLiftPoly (m κ))), PMF.bind_map]
   dsimp only [Function.comp_def]
   exact congrArg (PMF.bind _) (funext fun p =>
     congrArg PMF.pure (evalKeyScaleShiftWord_encodeEvalAndSample (m κ) evk p))
@@ -1358,11 +1377,12 @@ theorem evalKey_fixedMessage_of_circularSecure (d q t b ℓ k : ℕ → ℕ) [�
       (computableInPolyTime_evalKeyScaleShiftWord hq ht hm')
     rwa [show (fun κ => (circularRealEnsemble d q t b ℓ k hk secret error κ).map
         (evalKeyScaleShiftWord (q κ) (t κ) (mc κ))) = _ from
-          funext (circularRealEnsemble_map_evalKeyScaleShiftWord
-            d q t b ℓ k hk secret error m hcop),
+          funext fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord
+            d q t b ℓ k hk secret error m κ (hcop κ),
       show (fun κ => (circularIdealEnsemble d q ℓ κ).map
         (evalKeyScaleShiftWord (q κ) (t κ) (mc κ))) = _ from
-          funext (circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m hcop)] at hmap
+          funext fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord
+            d q t ℓ m κ (hcop κ)] at hmap
   exact (h_unif m₀ hm₀).trans (h_unif m₁ hm₁).symm
 
 end FixedMessageConfidentiality
