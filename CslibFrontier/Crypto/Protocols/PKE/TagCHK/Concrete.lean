@@ -7,8 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.WordSignature.OneTime.Concrete
-public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word
 import CslibFrontier.Crypto.Negligible.InversePolynomial
@@ -75,7 +73,7 @@ and injective verification-key tag encoding:
 * [R. Canetti, S. Halevi, J. Katz, *Chosen-Ciphertext Security from Identity-Based
   Encryption*][CanettiHaleviKatz2004], EUROCRYPT 2004, LNCS 3027, Section 3, Theorem 1.
 * [E. Kiltz, *Chosen-Ciphertext Security from Tag-Based Encryption*][Kiltz2006], TCC 2006,
-  LNCS 3876, Section 4.1, Theorem 4.1.
+  LNCS 3876, Section 4.1, Theorem 1.
 -/
 
 public section

@@ -512,7 +512,7 @@ example :
   intro tweak adv
   have htweakPoly :
       ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => tweak p.1 p.2.1 p.2.2)
-        (encProd encUnary (encProd encBits encBits)) encBits := by realize_ppt
+        TagPKE.encWordParamPair encBits := by realize_ppt
   have htweak : ∀ n, ∀ keys ∈ (ProbComp.eval (plaintextTagPKE.keyGen n)).support,
       ∀ kOts ∈ (ProbComp.eval (trivialWordOTS.keyGen n)).support,
       ∀ bit : Bool, ∀ ct ∈ (ProbComp.eval
@@ -551,7 +551,7 @@ example :
   intro constVK alt adv
   have haltPoly :
       ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => alt p.1 p.2.1 p.2.2)
-        (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits) := by realize_ppt
+        TagPKE.encWordParamPair (encProd encBits encBits) := by realize_ppt
   have halt : ∀ n, ∀ keys ∈ (ProbComp.eval (plaintextTagPKE.keyGen n)).support,
       ∀ kOts ∈ (ProbComp.eval (trivialWordOTS.keyGen n)).support,
       ∀ bit : Bool, ∀ ct ∈ (ProbComp.eval

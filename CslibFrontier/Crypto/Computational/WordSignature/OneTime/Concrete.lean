@@ -153,7 +153,7 @@ theorem succWithin_eufCma_of_sufOneTime_oneQuery
     (hsuf : Game.SuccWithin (fun forger n => ProbComp.eval (S.sufOneTimeGame forger n))
       Game.WithinAllQueries ε) :
     Game.SuccWithin (fun forger n => ProbComp.eval (S.eufCmaGame forger n))
-      (fun n q f => q ≤ 1 ∧ Game.WithinAllQueries n q f) (fun n q => ε n q) := by
+      (fun n q f => q ≤ 1 ∧ Game.WithinAllQueries n q f) ε := by
   rintro n q forger ⟨hq1, hq⟩
   exact (succProbability_eufCma_le_sufOneTime_of_oneQuery S forger n fun pk =>
     (hq pk).mono hq1).trans (hsuf n q forger hq)
