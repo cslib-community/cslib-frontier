@@ -22,6 +22,11 @@ destination immediately before installation, even if later tiles replace the sam
 A port points to the entry of the last tile installed there. The exit of each tile
 points to the previous tile's entry on that slot, or to the original destination
 for the first tile. Unpatched base slots keep their original arcs.
+
+`directedGraph_source_label_cases` locates the source in the base numbering or an
+installed patch block. `mem_directedGraph_base_source_cases` identifies the
+outgoing slot of a base arc, and `mem_directedGraph_tile_source_cases` distinguishes
+an internal template arc from an exit to the port's prior destination.
 -/
 
 public section
@@ -50,6 +55,12 @@ private theorem listed_program_append {V W : Type} [DecidableEq W] (g : SlotGrap
     exact listed_program_append step.graph (step.original ∘ loc)
       (Numbering.installNumbering g num (op.map loc)) rest after
 
+private theorem patch_layout_map {V W : Type} (op : Patch V) (loc : V → W) :
+    patchTerminalCount (op.map loc) = patchTerminalCount op ∧
+      Numbering.added (op.map loc) = Numbering.added op ∧
+      patchTemplateGraph (op.map loc) = patchTemplateGraph op := by
+  cases op <;> exact ⟨rfl, rfl, rfl⟩
+
 private theorem mem_listed_program_internal_tile_arc {V W : Type} [DecidableEq W]
     (g : SlotGraph W) (num : Numbering W) (loc : V → W) (op : Patch V) (after : List (Patch V))
     (unique : Function.Injective (op.map loc).port)
@@ -61,9 +72,9 @@ private theorem mem_listed_program_internal_tile_arc {V W : Type} [DecidableEq W
     (num.size + u.val, num.size + v.val) ∈ (listed (outNum.renumber out.graph)).edges ↔
       (terminals + u.val, terminals + v.val) ∈ (patchTemplateGraph op).edges := by
   let p := op.map loc
-  have width : patchTerminalCount p = patchTerminalCount op := by cases op <;> rfl
-  have added : Numbering.added p = Numbering.added op := by cases op <;> rfl
-  have templateGraph : patchTemplateGraph op = patchTemplateGraph p := by cases op <;> rfl
+  obtain ⟨width, added, templateGraph⟩ :
+      patchTerminalCount p = patchTerminalCount op ∧ Numbering.added p = Numbering.added op ∧
+        patchTemplateGraph p = patchTemplateGraph op := patch_layout_map op loc
   let localIndex (i : Fin (Numbering.added op)) : Fin p.templateNumbering.size :=
     ⟨patchTerminalCount op + i.val, by
       have h := i.isLt
@@ -89,7 +100,7 @@ private theorem mem_listed_program_internal_tile_arc {V W : Type} [DecidableEq W
         num.size + i.val :=
     (Numbering.program_prefix_val g loc num [op] after _).trans (installedLabel i)
   dsimp only
-  rw [templateGraph, patchTemplateGraph_eq_listed, ← finalLabel u, ← finalLabel v]
+  rw [← templateGraph, patchTemplateGraph_eq_listed, ← finalLabel u, ← finalLabel v]
   change ((final.encode (incl (M.point x))).val, (final.encode (incl (M.point y))).val) ∈
       (listed (final.renumber (patchProgram g loc ([op] ++ after)).graph)).edges ↔
     ((localIndex u).val, (localIndex v).val) ∈
@@ -368,7 +379,6 @@ private theorem routedProgram_port_arcs (F : Formula n)
 private theorem mem_listed_program_fresh_source_cases {V W : Type} [DecidableEq W]
     (g : SlotGraph W) (num : Numbering W) (loc : V → W) (op : Patch V) (after : List (Patch V))
     (unique : Function.Injective (op.map loc).port)
-    (live : ∀ i, g.enabled ((op.map loc).port i).1 ((op.map loc).port i).2 = true)
     (x : Fin (Numbering.added (op.map loc))) {y : ℕ}
     (edge : (num.size + x.val, y) ∈
       (listed ((Numbering.program g loc num (op :: after)).renumber
@@ -390,22 +400,19 @@ private theorem mem_listed_program_fresh_source_cases {V W : Type} [DecidableEq 
   let u := a.decode label
   have source : (a.encode u).val = num.size + x.val := congrArg Fin.val (a.right label)
   have fresh : num.size ≤ (a.encode u).val := source ▸ Nat.le_add_right _ _
-  have reflabel := (Numbering.program_prefix_val g loc num [op] after u).trans source
+  have reflabel : (final.encode (incl u)).val = num.size + x.val :=
+    (Numbering.program_prefix_val g loc num [op] after u).trans source
   change _ ∈ (listed (final.renumber (patchProgram g loc ([op] ++ after)).graph)).edges at edge
-  obtain ⟨⟨⟨w, b⟩, z⟩, arc, hwz⟩ := List.mem_map.mp edge
-  have sourceEq : w = final.encode (incl u) :=
-    Fin.ext ((congrArg Prod.fst hwz).trans reflabel.symm)
-  rw [sourceEq, mem_arcs] at arc
-  simp only [Numbering.renumber, final.left] at arc
-  obtain ⟨enabled, dest⟩ := arc
+  rw [← reflabel] at edge
+  obtain ⟨b, enabled, dest⟩ := mem_listed_arc_from.mp edge
+  simp only [Numbering.renumber, final.left] at enabled dest
   rw [patchProgramInclusion_enabled] at enabled
   rw [Numbering.program_prefix_fresh_dest g loc num [op] after (u, b) fresh] at dest
   let v := stage.graph.dest u b
   have target : (a.encode v).val = y :=
-    (Numbering.program_prefix_val g loc num [op] after v).symm.trans
-      ((congrArg Fin.val dest).trans (congrArg Prod.snd hwz))
+    (Numbering.program_prefix_val g loc num [op] after v).symm.trans dest
   obtain ⟨j, k, hj, hk, arc⟩ | ⟨i, hi, hk⟩ :=
-    install_numbered_fresh_arc_cases g num p unique live fresh enabled
+    install_numbered_fresh_arc_cases g num p unique fresh enabled
       (rfl : stage.graph.dest u b = v)
   · have same : j = x := Fin.ext (Nat.add_left_cancel (hj.symm.trans source))
     subst j
@@ -440,11 +447,11 @@ theorem mem_directedGraph_tile_source_cases (F : Formula n)
   let loc := first.original ∘ Base.vertex
   let p := op.map loc
   have hop : op ∈ routedProgram F := by simp [plan]
-  have ⟨unique, live⟩ := routedProgram_relocated_ports F before hop
+  have unique := (routedProgram_relocated_ports F before hop).1
   have count : p.portCount = op.portCount := by simp [p, Patch.portCount, Patch.ports_map]
-  have width : patchTerminalCount p = patchTerminalCount op := by cases op <;> rfl
-  have added : Numbering.added p = Numbering.added op := by cases op <;> rfl
-  have shape : patchTemplateGraph p = patchTemplateGraph op := by cases op <;> rfl
+  obtain ⟨width, added, shape⟩ :
+      patchTerminalCount p = patchTerminalCount op ∧ Numbering.added p = Numbering.added op ∧
+        patchTemplateGraph p = patchTemplateGraph op := patch_layout_map op loc
   have size : num.size = a.size + (before.map Numbering.added).sum :=
     Numbering.program_size g Base.vertex a before
   let x' : Fin (Numbering.added p) := x.cast added.symm
@@ -452,7 +459,7 @@ theorem mem_directedGraph_tile_source_cases (F : Formula n)
     (patchProgram g Base.vertex (routedProgram F)).graph)).edges at edge
   rw [plan, listed_program_append, ← size] at edge
   obtain ⟨k, hk, arc⟩ | ⟨j, hj, hk⟩ :=
-    mem_listed_program_fresh_source_cases first.graph num loc op after unique live x' edge
+    mem_listed_program_fresh_source_cases first.graph num loc op after unique x' edge
   · change (patchTerminalCount p + x'.val, patchTerminalCount p + k.val) ∈
       (patchTemplateGraph p).edges at arc
     exact Or.inl ⟨k.cast added, by simpa only [size, Fin.val_cast] using hk,
@@ -642,32 +649,11 @@ theorem mem_directedGraph_base_source_cases (F : Formula n)
   have source : (num.encode (out.original u)).val = (a.encode u).val :=
     Numbering.program_old_val g Base.vertex a (routedProgram F) u
   change _ ∈ (listed (num.renumber out.graph)).edges at edge
-  obtain ⟨⟨⟨w, b⟩, z⟩, arc, labels⟩ := List.mem_map.mp edge
-  have eq : w = num.encode (out.original u) :=
-    Fin.ext ((congrArg Prod.fst labels).trans source.symm)
-  rw [eq, mem_arcs] at arc
-  simp only [Numbering.renumber, num.left] at arc
-  have live := (patchProgram_enabled g Base.vertex (routedProgram F) u b).symm.trans arc.1
-  have dest : (num.encode (out.graph.dest (out.original u) b)).val = y :=
-    (congrArg Fin.val arc.2).trans (congrArg Prod.snd labels)
+  rw [← source] at edge
+  obtain ⟨b, enabled, dest⟩ := mem_listed_arc_from.mp edge
+  simp only [Numbering.renumber, num.left] at enabled dest
+  have live := (patchProgram_enabled g Base.vertex (routedProgram F) u b).symm.trans enabled
   exact ⟨b, live, dest ▸ numbered_base_slot_cases F (u, b)⟩
-
-private theorem patch_sum_split {V : Type} (ops : List (Patch V)) {i : ℕ}
-    (hi : i < (ops.map Numbering.added).sum) :
-    ∃ (before : List (Patch V)) (op : Patch V) (after : List (Patch V))
-      (k : Fin (Numbering.added op)), ops = before ++ op :: after ∧
-        i = (before.map Numbering.added).sum + k.val := by
-  induction ops generalizing i with
-  | nil => simp at hi
-  | cons op after ih =>
-    rw [List.map_cons, List.sum_cons] at hi
-    by_cases here : i < Numbering.added op
-    · exact ⟨[], op, after, ⟨i, here⟩, rfl, (Nat.zero_add _).symm⟩
-    · obtain ⟨pre, patch, post, k, eq, sub⟩ :=
-        ih (i := i - Numbering.added op) (by omega)
-      refine ⟨op :: pre, patch, post, k, congrArg (op :: ·) eq, ?_⟩
-      rw [List.map_cons, List.sum_cons]
-      omega
 
 /-- The source label of an output arc belongs to the base or to one patch's added vertices. -/
 theorem directedGraph_source_label_cases (F : Formula n) {x y : ℕ}
@@ -688,7 +674,8 @@ theorem directedGraph_source_label_cases (F : Formula n) {x y : ℕ}
     have size : (numbering F).size = a.size + ((routedProgram F).map Numbering.added).sum :=
       Numbering.program_size _ _ _ _
     obtain ⟨before, op, after, i, plan, label⟩ :=
-      patch_sum_split (routedProgram F) (i := x - a.size) (by omega)
+      List.exists_eq_append_cons_of_lt_sum_map (routedProgram F) Numbering.added
+        (i := x - a.size) (by omega)
     refine Or.inr ⟨before, op, after, i, plan, ?_⟩
     change x = a.size + (before.map Numbering.added).sum + i.val
     omega
@@ -805,7 +792,7 @@ private example :
       ⟨0, by decide⟩ (by simp),
     link, mem_listed_program_head_port_exit g base id op [op] unique live ⟨0, by decide⟩, ?_⟩
   obtain ⟨k, hk, _⟩ | ⟨i, hi, hk⟩ :=
-    mem_listed_program_fresh_source_cases first.graph firstNum loc op [] unique' live'
+    mem_listed_program_fresh_source_cases first.graph firstNum loc op [] unique'
       ⟨3, by decide⟩ (y := 2) link
   · change 2 = 10 + k.val at hk
     omega
