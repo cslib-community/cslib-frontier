@@ -2339,7 +2339,7 @@ private theorem computableInPolyTime_paddedCoreStep {I : Type} {encI : I ↪ Lis
         Decoder.nat.decode q.2.1) encS encNat := by polytime
   have htake := listTakeWithInput hchS hkInS
   have hdrop := listTakeWithInput (listDropWithInput hchS hkInS) hkInS
-  have hline := computableInPolyTime_lineMod hmodS hkInS htake hdrop hrS
+  have hline := lineMod_pt hmodS hkInS htake hdrop hrS
   have hdS : ComputableInPolyTime
       (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
         acc.depthP (q.1.1.1.index, q.1.1.2)) encS encNat :=
