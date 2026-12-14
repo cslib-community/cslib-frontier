@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
-public import CslibFrontier.Crypto.Computational.ElGamal.Concrete
+public import CslibFrontier.Crypto.Computational.ElGamal.KDFControl
 public import CslibFrontier.Crypto.Computational.KurosawaDesmedt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -30,25 +28,30 @@ refutation witnesses:
    `PrimeOrderGroupFamily.WithinKDFControl`, and `WithinDistinguisherControl`, plus the statistical
    slack terms `kdRawSlack` (`(F.order (d n))⁻¹ + 13 / 2 ^ n`) and `kdKemSlack`
    (`(F.order (d n))⁻¹ + 16 / 2 ^ n`).
-2. **Finite-control reduction overheads (`samplePrepareControlProfile`):**
+2. **Finite-control reduction overheads (`prepareControlProfile`, `samplePrepareControlProfile`):**
    Derives explicit fixed work-tape, control-state, and polynomial step-schedule overheads via
-   `ControlTime.exists_withinControlProfile_samplePrepare` for `wordToChallengeAdv`, `kdCPAToDDH`,
-   `kdCPAToDDHRand`, and `kdRandToKDF`.
+   `ControlTime.exists_withinControlProfile_prepare` (`wordToChallengeAdv`) and
+   `ControlTime.exists_withinControlProfile_samplePrepare` (`kdCPAToDDH`, `kdCPAToDDHRand`,
+   `kdRandToKDF`).
 3. **Concrete `Game.IndistinguishableWithin` transfers and asymptotic recovery:**
    Lifts concrete `WithinDDHControl` and `PrimeOrderGroupFamily.WithinKDFControl` bounds to
    `kdRawIdealGame` (`kdRaw_indistinguishableWithin_of_control`) and `Encryption.kemIdealGame`
-   (`kdEncapsProb_indistinguishableWithin_of_control`), and recovers asymptotic raw IND-CPA
-   (`kdRawKEM_indcpa_of_controlWithin`) and `Encryption.KEMINDCPA`
-   (`kemINDCPA_kdEncapsProb_of_controlWithin`) from polynomial-schedule negligible error surfaces.
+   (`kdEncapsProb_indistinguishableWithin_of_control`), exposing explicit
+   `prepareControlProfile` / `samplePrepareControlProfile` overhead tuples, and recovers asymptotic
+   raw IND-CPA (`kdRawKEM_indcpa_of_controlWithin`) and `Encryption.KEMINDCPA`
+   (`kemINDCPA_kdEncapsProb_of_controlWithin`) via `ddh_of_controlWithin` and
+   `kdf_of_controlWithin`.
 4. **Concrete sharpness and failure witnesses:**
-   * `kdZeroKeyDistinguisher`: distinguishes a degenerate constant key extractor `H` from uniform
-     `k`-bit keys in `Encryption.kemRealGame` vs. `Encryption.kemIdealGame` with advantage at least
-     `1 - 1 / 2 ^ k`, refuting `Game.IndistinguishableWithin` for any polynomially bounded error
-     surface strictly below `1 - 1 / 2 ^ k`.
+   * `PrimeOrderGroupFamily.constKdfKEMDistinguisher`: distinguishes a degenerate constant key
+     extractor `H` from uniform `k`-bit keys in `Encryption.kemRealGame` vs.
+     `Encryption.kemIdealGame` with exact advantage `1 - 1 / 2 ^ k`
+     (`advantage_kemGame_constExtract_eq`), refuting `Game.IndistinguishableWithin` at an explicit
+     polynomially bounded finite-control profile `B` for every error bound strictly below
+     `1 - 1 / 2 ^ k` (`not_kemEncapsProb_indistinguishableWithin_of_constExtract`).
    * `kdZeroCiphertextAdv`: detects `u₁ = 0 ∧ key = 0` in `(kdKEM F d tagFn).cpaExperiment` with
-     advantage at least `(F.order d)⁻¹ - (F.order d)⁻¹ * (F.order d)⁻¹` for every group order,
-     witnessing that the `(F.order d)⁻¹` group-order loss in `advantage_kdKEM_cpaExperiment_le` is
-     non-zero at finite prime orders.
+     exact advantage `(F.order d)⁻¹ - (F.order d)⁻¹ * (F.order d)⁻¹ > 0`
+     (`advantage_kdKEM_zeroCiphertext_eq`), witnessing that the `(F.order d)⁻¹` group-order loss in
+     `advantage_kdKEM_cpaExperiment_le` is unavoidable at finite prime orders.
 
 ## Main definitions
 
@@ -56,9 +59,9 @@ refutation witnesses:
   admissibility predicate for `ChallengeAdversary F`.
 * `Cslib.Crypto.KurosawaDesmedt.kdRawSlack`, `Cslib.Crypto.KurosawaDesmedt.kdKemSlack`: concrete
   statistical loss surfaces of the raw and KDF-derived KEM reductions.
-* `Cslib.Crypto.KurosawaDesmedt.kdZeroKeyDistinguisher`,
-  `Cslib.Crypto.KurosawaDesmedt.kdZeroCiphertextAdv`: explicit PPT refutation and boundary-order
-  adversaries.
+* `Cslib.Crypto.KurosawaDesmedt.kdZeroCiphertextAdv`: explicit uniform strict-PPT boundary-order
+  challenge adversary (reusing `PrimeOrderGroupFamily.constKdfKEMDistinguisher` for constant-KDF
+  refutation).
 
 ## Main results
 
@@ -73,9 +76,10 @@ refutation witnesses:
 * `Cslib.Crypto.KurosawaDesmedt.kdRawKEM_indcpa_of_controlWithin`,
   `Cslib.Crypto.KurosawaDesmedt.kemINDCPA_kdEncapsProb_of_controlWithin`: asymptotic recovery from
   negligible finite-control bounds.
-* `Cslib.Crypto.KurosawaDesmedt.not_kemEncapsProb_indistinguishableWithin_of_constExtract`,
-  `Cslib.Crypto.KurosawaDesmedt.advantage_kdKEM_zeroCiphertext_ge`: concrete degenerate-extractor
-  refutation and finite-order sharpness lower bound.
+* `Cslib.Crypto.KurosawaDesmedt.advantage_kemGame_constExtract_eq`,
+  `Cslib.Crypto.KurosawaDesmedt.not_kemEncapsProb_indistinguishableWithin_of_constExtract`,
+  `Cslib.Crypto.KurosawaDesmedt.advantage_kdKEM_zeroCiphertext_eq`: exact constant-extractor and
+  finite-order sharpness witnesses.
 
 ## References
 
@@ -121,30 +125,26 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Explicit finite-control bound for `wordToChallengeAdv F extract`: fixed overheads
 `(kGlue, sGlue, c, d)` lift any `WithinDistinguisherControl` distinguisher `D` to
-`WithinChallengeControl F` at `samplePrepareControlProfile kGlue sGlue c d B`. -/
+`WithinChallengeControl F` at `prepareControlProfile kGlue sGlue c d B`. -/
 theorem exists_withinControlProfile_wordToChallengeAdv
     {extract : F.Desc × List Bool → List Bool}
     (hextract : ComputableInPolyTime extract (encProd F.encDesc encBits) encBits) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (D : Distinguisher),
         WithinDistinguisherControl n B D →
-        WithinChallengeControl F n (samplePrepareControlProfile kGlue sGlue c d B)
+        WithinChallengeControl F n (prepareControlProfile kGlue sGlue c d B)
           (wordToChallengeAdv F extract D) := by
-  have hsampPPT :
-      IsPPTOn (encChallengeInput F) (encFinEnum Unit) fun _ => (pure () : ProbComp Unit) := by
-    realize_ppt
-  let prep : ChallengeInput F × Unit → ℕ × List Bool := fun z =>
-    (z.1.secParam, Encryption.encKEMChallenge
-      (encPublicKeyWords z.1.pk.toWords,
-        (extract (z.1.groupParameters, F.encode z.1.groupParameters z.1.key),
-          encCiphertextWords z.1.ct.toWords)))
-  have hprep : ComputableInPolyTime prep
-      (encProd (encChallengeInput F) (encFinEnum Unit)) (encProd encUnary encBits) := by
+  let prep : ChallengeInput F → ℕ × List Bool := fun z =>
+    (z.secParam, Encryption.encKEMChallenge
+      (encPublicKeyWords z.pk.toWords,
+        (extract (z.groupParameters, F.encode z.groupParameters z.key),
+          encCiphertextWords z.ct.toWords)))
+  have hprep : ComputableInPolyTime prep (encChallengeInput F) (encProd encUnary encBits) := by
     realize_ppt [prep, Encryption.encKEMChallenge]
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := exists_withinControlProfile_samplePrepare hsampPPT hprep
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := exists_withinControlProfile_prepare hprep
   exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B D hD =>
     (h n B (fun p => D p.1 p.2) hD).congr fun x => by
-      simp only [wordToChallengeAdv, prep, pmf_norm]⟩
+      simp only [wordToChallengeAdv, prep]⟩
 
 /-- Explicit finite-control bound for `kdCPAToDDH F (tagOfNat F tagNat)`: fixed overheads
 `(kGlue, sGlue, c, d)` lift any `WithinChallengeControl F` adversary `A` to `WithinDDHControl F`
@@ -262,49 +262,50 @@ end ReductionControl
 /-! ### Concrete IND-CPA transfers and asymptotic recovery -/
 
 /-- **Concrete finite-control raw IND-CPA transfer**: lifts concrete `WithinDDHControl F` security
-`εDDH` to concrete `WithinDistinguisherControl` security between `Encryption.kemRealGame` and
-`kdRawIdealGame`, preserving polynomial growth of step profiles and losing at most
-`kdRawSlack F d n` beyond the two lifted DDH budgets. -/
+`εDDH` along an arbitrary polynomial-time key-extraction map `extract` to concrete
+`WithinDistinguisherControl` security between `Encryption.kemRealGame` and `kdRawIdealGame`, with
+explicit reduction overheads `(kW, sW, cW, dW, k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` and statistical
+slack `kdRawSlack F d n`. -/
 theorem kdRaw_indistinguishableWithin_of_control {F : PrimeOrderGroupFamily}
-    {tagNat : F.Desc × List Bool × List Bool → ℕ} {d : ℕ → F.Desc}
+    {tagNat : F.Desc × List Bool × List Bool → ℕ}
+    {extract : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
     {εDDH : ℕ → ControlProfile → ℝ≥0}
     (htag : ComputableInPolyTime tagNat (encTagInput F) encNat)
+    (hextract : ComputableInPolyTime extract (encProd F.encDesc encBits) encBits)
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame fun m => PMF.pure (d m))
       (F.ddhRandomGame fun m => PMF.pure (d m)) (WithinDDHControl F) εDDH) :
-    ∃ bDDH₁ bDDH₂ : ControlProfile → ControlProfile,
-      (∀ B, PolynomiallyBounded B.profile →
-        PolynomiallyBounded (bDDH₁ B).profile ∧ PolynomiallyBounded (bDDH₂ B).profile) ∧
+    ∃ kW sW cW dW k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
       Game.IndistinguishableWithin
         (fun D n => ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
-          (kdEncapsProb F tagNat Prod.snd d) D n))
-        (fun D n => ProbComp.eval (kdRawIdealGame F tagNat Prod.snd d D n))
+          (kdEncapsProb F tagNat extract d) D n))
+        (fun D n => ProbComp.eval (kdRawIdealGame F tagNat extract d D n))
         WithinDistinguisherControl
-        (fun n B => εDDH n (bDDH₁ B) + εDDH n (bDDH₂ B) + kdRawSlack F d n) := by
-  obtain ⟨kW, sW, cW, dW, -, -, hW⟩ := exists_withinControlProfile_wordToChallengeAdv F
-    (ComputableInPolyTime.snd F.encDesc encBits)
+        (fun n B =>
+          εDDH n (samplePrepareControlProfile k₁ s₁ c₁ d₁
+            (prepareControlProfile kW sW cW dW B)) +
+          εDDH n (samplePrepareControlProfile k₂ s₂ c₂ d₂
+            (prepareControlProfile kW sW cW dW B)) +
+          kdRawSlack F d n) := by
+  obtain ⟨kW, sW, cW, dW, -, -, hW⟩ := exists_withinControlProfile_wordToChallengeAdv F hextract
   obtain ⟨k₁, s₁, c₁, d₁, -, -, h₁⟩ := exists_withinControlProfile_kdCPAToDDH F htag
   obtain ⟨k₂, s₂, c₂, d₂, -, -, h₂⟩ := exists_withinControlProfile_kdCPAToDDHRand F
-  let liftW : ControlProfile → ControlProfile := samplePrepareControlProfile kW sW cW dW
-  let bDDH₁ : ControlProfile → ControlProfile := fun B =>
-    samplePrepareControlProfile k₁ s₁ c₁ d₁ (liftW B)
-  let bDDH₂ : ControlProfile → ControlProfile := fun B =>
-    samplePrepareControlProfile k₂ s₂ c₂ d₂ (liftW B)
-  refine ⟨bDDH₁, bDDH₂, fun B hB => ?_, fun n B D hD => ?_⟩
-  · have hBW := polynomiallyBounded_samplePrepareSteps (c := cW) (d := dW) hB
-    exact ⟨polynomiallyBounded_samplePrepareSteps hBW, polynomiallyBounded_samplePrepareSteps hBW⟩
-  · have hbound := advantage_kdRawEncapsProb_le F tagNat Prod.snd d D n
-    have hddh₁ := hDDH n (bDDH₁ B) _ (h₁ n (liftW B) _ (hW n B D hD))
-    have hddh₂ := hDDH n (bDDH₂ B) _ (h₂ n (liftW B) _ (hW n B D hD))
-    calc Game.advantage _ _
-        ≤ _ := hbound
-      _ ≤ εDDH n (bDDH₁ B) + εDDH n (bDDH₂ B) + kdRawSlack F d n := by
-          rw [add_assoc _ (F.order (d n) : ℝ≥0)⁻¹]
-          exact add_le_add (add_le_add hddh₁ hddh₂) le_rfl
+  refine ⟨kW, sW, cW, dW, k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, fun n B D hD => ?_⟩
+  have hbound := advantage_kdRawEncapsProb_le F tagNat extract d D n
+  have hddh₁ := hDDH n _ _ (h₁ n _ _ (hW n B D hD))
+  have hddh₂ := hDDH n _ _ (h₂ n _ _ (hW n B D hD))
+  calc Game.advantage _ _
+      ≤ _ := hbound
+    _ ≤ εDDH n (samplePrepareControlProfile k₁ s₁ c₁ d₁ (prepareControlProfile kW sW cW dW B)) +
+          εDDH n (samplePrepareControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile kW sW cW dW B)) +
+          kdRawSlack F d n := by
+        rw [add_assoc _ (F.order (d n) : ℝ≥0)⁻¹]
+        exact add_le_add (add_le_add hddh₁ hddh₂) le_rfl
 
 /-- **Concrete finite-control `KEMINDCPA` transfer**: lifts concrete `WithinDDHControl F` (`εDDH`)
 and `WithinKDFControl F` (`εKDF`) bounds to concrete `WithinDistinguisherControl` security between
-`Encryption.kemRealGame` and `Encryption.kemIdealGame`, preserving polynomial step-profile growth
-and losing at most `kdKemSlack F d n`. -/
+`Encryption.kemRealGame` and `Encryption.kemIdealGame`, with explicit reduction overheads
+`(kW, sW, cW, dW, k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, k₃, s₃, c₃, d₃)` and statistical slack
+`kdKemSlack F d n`. -/
 theorem kdEncapsProb_indistinguishableWithin_of_control {F : PrimeOrderGroupFamily}
     {keyLen : ℕ → ℕ} {tagNat : F.Desc × List Bool × List Bool → ℕ}
     {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
@@ -315,45 +316,41 @@ theorem kdEncapsProb_indistinguishableWithin_of_control {F : PrimeOrderGroupFami
       (F.ddhRandomGame fun m => PMF.pure (d m)) (WithinDDHControl F) εDDH)
     (hKDF : Game.IndistinguishableWithin (F.kdfRealGame (fun m => PMF.pure (d m)) H)
       (F.kdfIdealGame (fun m => PMF.pure (d m)) keyLen) (WithinKDFControl F) εKDF) :
-    ∃ bDDH₁ bDDH₂ bKDF : ControlProfile → ControlProfile,
-      (∀ B, PolynomiallyBounded B.profile →
-        PolynomiallyBounded (bDDH₁ B).profile ∧
-        PolynomiallyBounded (bDDH₂ B).profile ∧
-        PolynomiallyBounded (bKDF B).profile) ∧
+    ∃ kW sW cW dW k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃ : ℕ,
       Game.IndistinguishableWithin
         (fun D n => ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
           (kdEncapsProb F tagNat H d) D n))
         (fun D n => ProbComp.eval (Encryption.kemIdealGame keyLen (kdKeyGenProb F d)
           (kdEncapsProb F tagNat H d) D n))
         WithinDistinguisherControl
-        (fun n B => εDDH n (bDDH₁ B) + εDDH n (bDDH₂ B) + εKDF n (bKDF B) + kdKemSlack F d n) := by
+        (fun n B =>
+          εDDH n (samplePrepareControlProfile k₁ s₁ c₁ d₁
+            (prepareControlProfile kW sW cW dW B)) +
+          εDDH n (samplePrepareControlProfile k₂ s₂ c₂ d₂
+            (prepareControlProfile kW sW cW dW B)) +
+          εKDF n (samplePrepareControlProfile k₃ s₃ c₃ d₃ B) +
+          kdKemSlack F d n) := by
   obtain ⟨kW, sW, cW, dW, -, -, hW⟩ := exists_withinControlProfile_wordToChallengeAdv F hH
   obtain ⟨k₁, s₁, c₁, d₁, -, -, h₁⟩ := exists_withinControlProfile_kdCPAToDDH F htag
   obtain ⟨k₂, s₂, c₂, d₂, -, -, h₂⟩ := exists_withinControlProfile_kdCPAToDDHRand F
   obtain ⟨k₃, s₃, c₃, d₃, -, -, h₃⟩ := exists_withinControlProfile_kdRandToKDF F
-  let liftW : ControlProfile → ControlProfile := samplePrepareControlProfile kW sW cW dW
-  let bDDH₁ : ControlProfile → ControlProfile := fun B =>
-    samplePrepareControlProfile k₁ s₁ c₁ d₁ (liftW B)
-  let bDDH₂ : ControlProfile → ControlProfile := fun B =>
-    samplePrepareControlProfile k₂ s₂ c₂ d₂ (liftW B)
-  let bKDF : ControlProfile → ControlProfile := samplePrepareControlProfile k₃ s₃ c₃ d₃
-  refine ⟨bDDH₁, bDDH₂, bKDF, fun B hB => ?_, fun n B D hD => ?_⟩
-  · have hBW := polynomiallyBounded_samplePrepareSteps (c := cW) (d := dW) hB
-    exact ⟨polynomiallyBounded_samplePrepareSteps hBW, polynomiallyBounded_samplePrepareSteps hBW,
-      polynomiallyBounded_samplePrepareSteps hB⟩
-  · have hbound := advantage_kemGame_kdEncapsProb_le F keyLen tagNat H d D n
-    have hddh₁ := hDDH n (bDDH₁ B) _ (h₁ n (liftW B) _ (hW n B D hD))
-    have hddh₂ := hDDH n (bDDH₂ B) _ (h₂ n (liftW B) _ (hW n B D hD))
-    have hkdf := hKDF n (bKDF B) _ (h₃ n B D hD)
-    calc Game.advantage _ _
-        ≤ _ := hbound
-      _ ≤ εDDH n (bDDH₁ B) + εDDH n (bDDH₂ B) + εKDF n (bKDF B) + kdKemSlack F d n := by
-          rw [add_assoc _ (F.order (d n) : ℝ≥0)⁻¹]
-          exact add_le_add (add_le_add (add_le_add hddh₁ hddh₂) hkdf) le_rfl
+  refine ⟨kW, sW, cW, dW, k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, k₃, s₃, c₃, d₃, fun n B D hD => ?_⟩
+  have hbound := advantage_kemGame_kdEncapsProb_le F keyLen tagNat H d D n
+  have hddh₁ := hDDH n _ _ (h₁ n _ _ (hW n B D hD))
+  have hddh₂ := hDDH n _ _ (h₂ n _ _ (hW n B D hD))
+  have hkdf := hKDF n _ _ (h₃ n B D hD)
+  calc Game.advantage _ _
+      ≤ _ := hbound
+    _ ≤ εDDH n (samplePrepareControlProfile k₁ s₁ c₁ d₁ (prepareControlProfile kW sW cW dW B)) +
+          εDDH n (samplePrepareControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile kW sW cW dW B)) +
+          εKDF n (samplePrepareControlProfile k₃ s₃ c₃ d₃ B) +
+          kdKemSlack F d n := by
+        rw [add_assoc _ (F.order (d n) : ℝ≥0)⁻¹]
+        exact add_le_add (add_le_add (add_le_add hddh₁ hddh₂) hkdf) le_rfl
 
 /-- Recover asymptotic raw-key Kurosawa–Desmedt IND-CPA security directly from concrete
-`WithinDDHControl F` bounds with negligible polynomial-schedule error (combining
-`kdRaw_indistinguishableWithin_of_control` and `ddh_of_controlWithin`). -/
+`WithinDDHControl F` bounds with negligible polynomial-schedule error (`ddh_of_controlWithin`
+composed with `DDH.kdRawKEM_indcpa`). -/
 theorem kdRawKEM_indcpa_of_controlWithin {F : PrimeOrderGroupFamily}
     {tagNat : F.Desc × List Bool × List Bool → ℕ} {d : ℕ → F.Desc}
     {εDDH : ℕ → ControlProfile → ℝ≥0}
@@ -366,24 +363,13 @@ theorem kdRawKEM_indcpa_of_controlWithin {F : PrimeOrderGroupFamily}
         Game.advantage
           (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
             (kdEncapsProb F tagNat Prod.snd d) D n))
-          (ProbComp.eval (kdRawIdealGame F tagNat Prod.snd d D n)) := by
-  have hDDH' : F.DDH (fun n => PMF.pure (d n)) := ddh_of_controlWithin hDDH hnegDDH
-  have hord : Negligible fun n => (F.order (d n) : ℝ≥0)⁻¹ :=
-    PrimeOrderGroupFamily.DDH.negligible_inv_order hDDH'
-  obtain ⟨b₁, b₂, hpoly, hconc⟩ := kdRaw_indistinguishableWithin_of_control htag hDDH
-  intro D hD
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
-  obtain ⟨hb₁, hb₂⟩ := hpoly B hB
-  have h1 := hnegDDH _ hb₁
-  have h2 := hnegDDH _ hb₂
-  have hpow : Negligible fun n => (13 : ℝ≥0) / 2 ^ n :=
-    Negligible.polynomiallyBounded_div (.const 13) negligible_inv_two_pow
-  have hslack : Negligible fun n => kdRawSlack F d n := hord.add hpow
-  negligible using fun n => hconc n B D (hw n)
+          (ProbComp.eval (kdRawIdealGame F tagNat Prod.snd d D n)) :=
+  DDH.kdRawKEM_indcpa (ddh_of_controlWithin hDDH hnegDDH) htag
 
 /-- Recover asymptotic `Encryption.KEMINDCPA` security of `(kdKeyGenProb F d,
 kdEncapsProb F tagNat H d)` directly from concrete `WithinDDHControl F` and `WithinKDFControl F`
-bounds with negligible polynomial-schedule error. -/
+bounds with negligible polynomial-schedule error (`ddh_of_controlWithin` and `kdf_of_controlWithin`
+composed with `DDH.kemINDCPA_kdEncapsProb`). -/
 theorem kemINDCPA_kdEncapsProb_of_controlWithin {F : PrimeOrderGroupFamily} {keyLen : ℕ → ℕ}
     {tagNat : F.Desc × List Bool × List Bool → ℕ} {H : F.Desc × List Bool → List Bool}
     {d : ℕ → F.Desc} {εDDH εKDF : ℕ → ControlProfile → ℝ≥0}
@@ -395,106 +381,76 @@ theorem kemINDCPA_kdEncapsProb_of_controlWithin {F : PrimeOrderGroupFamily} {key
     (hnegKDF : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εKDF n b)
     (htag : ComputableInPolyTime tagNat (encTagInput F) encNat)
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits) :
-    Encryption.KEMINDCPA keyLen (kdKeyGenProb F d) (kdEncapsProb F tagNat H d) := by
-  have hDDH' : F.DDH (fun n => PMF.pure (d n)) := ddh_of_controlWithin hDDH hnegDDH
-  have hord : Negligible fun n => (F.order (d n) : ℝ≥0)⁻¹ :=
-    PrimeOrderGroupFamily.DDH.negligible_inv_order hDDH'
-  obtain ⟨b₁, b₂, b₃, hpoly, hconc⟩ :=
-    kdEncapsProb_indistinguishableWithin_of_control htag hH hDDH hKDF
-  intro D hD
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
-  obtain ⟨hb₁, hb₂, hb₃⟩ := hpoly B hB
-  have h1 := hnegDDH _ hb₁
-  have h2 := hnegDDH _ hb₂
-  have h3 := hnegKDF _ hb₃
-  have hpow : Negligible fun n => (16 : ℝ≥0) / 2 ^ n :=
-    Negligible.polynomiallyBounded_div (.const 16) negligible_inv_two_pow
-  have hslack : Negligible fun n => kdKemSlack F d n := hord.add hpow
-  negligible using fun n => hconc n B D (hw n)
+    Encryption.KEMINDCPA keyLen (kdKeyGenProb F d) (kdEncapsProb F tagNat H d) :=
+  DDH.kemINDCPA_kdEncapsProb (ddh_of_controlWithin hDDH hnegDDH)
+    (kdf_of_controlWithin hKDF hnegKDF) htag hH
 
 /-! ### Concrete sharpness and degenerate-extractor witnesses -/
 
-/-- Explicit uniform strict-PPT distinguisher testing whether the encapsulated key word in a KEM
-challenge equals `List.replicate k false`. -/
-@[expose] def kdZeroKeyDistinguisher (k : ℕ) : Distinguisher :=
-  fun _ word =>
-    let dec : Decoder Encryption.encKEMChallenge :=
-      Decoder.bits.pair (Decoder.bits.pair Decoder.bits)
-    let (_, keyWord, _) := dec.decode word
-    pure (decide (keyWord = List.replicate k false))
-
-/-- `kdZeroKeyDistinguisher k` is uniform strict PPT. -/
-theorem isPPT_kdZeroKeyDistinguisher (k : ℕ) : IsPPT encBool (kdZeroKeyDistinguisher k) := by
-  let dec : Decoder Encryption.encKEMChallenge := Decoder.bits.pair (Decoder.bits.pair Decoder.bits)
-  have _ := dec.computableInPolyTime
-  realize_ppt [kdZeroKeyDistinguisher]
-
-/-- Concrete advantage lower bound for `kdZeroKeyDistinguisher k` against a constant
-all-`false` key extractor `H _ = List.replicate k false`: `real` outputs `true` with probability
-`1`, `ideal` with probability at most `1 / 2 ^ k`, giving advantage at least `1 - 1 / 2 ^ k`. -/
-theorem advantage_kemGame_constExtract_ge (F : PrimeOrderGroupFamily) (k : ℕ)
+/-- Exact advantage equality for `constKdfKEMDistinguisher k` against a constant all-`false` key
+extractor `H _ = List.replicate k false`: `real` outputs `true` with probability `1` and `ideal`
+with probability `1 / 2 ^ k`, giving advantage `1 - 1 / 2 ^ k`. -/
+theorem advantage_kemGame_constExtract_eq (F : PrimeOrderGroupFamily) (k : ℕ)
     (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : ℕ → F.Desc) (n : ℕ) :
-    1 - (1 : ℝ≥0) / 2 ^ k ≤
-      Game.advantage
-        (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
-          (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)
-          (kdZeroKeyDistinguisher k) n))
-        (ProbComp.eval (Encryption.kemIdealGame (fun _ => k) (kdKeyGenProb F d)
-          (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)
-          (kdZeroKeyDistinguisher k) n)) := by
+    Game.advantage
+      (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
+        (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)
+        (constKdfKEMDistinguisher k) n))
+      (ProbComp.eval (Encryption.kemIdealGame (fun _ => k) (kdKeyGenProb F d)
+        (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)
+        (constKdfKEMDistinguisher k) n)) =
+      1 - (1 : ℝ≥0) / 2 ^ k := by
   have hreal :
       ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
         (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)
-        (kdZeroKeyDistinguisher k) n) = PMF.pure true := by
-    simp only [Encryption.kemRealGame, Encryption.kemRealGameWith, kdZeroKeyDistinguisher,
-      kdEncapsProb, Decoder.decode_enc, pmf_norm, PMF.bind_const]
-    simp only [decide_true]
+        (constKdfKEMDistinguisher k) n) = PMF.pure true := by
+    simp only [Encryption.kemRealGame, Encryption.kemRealGameWith, constKdfKEMDistinguisher,
+      kdEncapsProb, Encryption.encKEMChallenge, encProd_apply, encBits_apply,
+      dropDelimited_delimit_append, undelimit_delimit_append, decide_true, pmf_norm,
+      PMF.bind_const]
   have hideal :
       ProbComp.eval (Encryption.kemIdealGame (fun _ => k) (kdKeyGenProb F d)
         (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)
-        (kdZeroKeyDistinguisher k) n) =
+        (constKdfKEMDistinguisher k) n) =
         (BitString.uniformList k).map (fun w => decide (w = List.replicate k false)) := by
     simp only [Encryption.kemIdealGame, Encryption.kemIdealGameWith, Encryption.kemRealGameWith,
-      kdZeroKeyDistinguisher, Decoder.decode_enc, BitString.eval_sampleList, pmf_norm,
+      constKdfKEMDistinguisher, Encryption.encKEMChallenge, encProd_apply, encBits_apply,
+      dropDelimited_delimit_append, undelimit_delimit_append, BitString.eval_sampleList, pmf_norm,
       PMF.bind_const]
     rfl
-  rw [hreal, hideal]
-  have h1 : (1 : ℝ≥0) ≤ Game.succProbability (PMF.pure true) := by
-    simp [Game.succProbability]
-  have hideal_le :
-      ((BitString.uniformList k).map (fun w => decide (w = List.replicate k false))) true ≤
-        (1 : ENNReal) / 2 ^ k := by
-    rw [PMF.map_apply]
-    refine ((tsum_congr fun a => ?_).trans
-      (tsum_ite_eq (List.replicate k false) (BitString.uniformList k))).trans_le
-      (BitString.uniformList_apply_le k _)
-    by_cases ha : a = List.replicate k false <;> simp [ha]
-  have h2 :
-      Game.succProbability
-          ((BitString.uniformList k).map (fun w => decide (w = List.replicate k false))) ≤
+  rw [hreal, hideal, Game.advantage, show Game.succProbability (PMF.pure true) = 1 by
+      simp [Game.succProbability],
+    Game.succProbability, Probability.PMF.map_decide_eq_apply_true, BitString.uniformList_apply]
+  have hideal_val :
+      (if (List.replicate k false).length = k then ((2 : ENNReal) ^ k)⁻¹ else 0).toNNReal =
         (1 : ℝ≥0) / 2 ^ k := by
-    rw [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-    refine hideal_le.trans_eq ?_
-    simp
-  exact Game.tsub_le_advantage_of_le h1 h2
+    simp only [List.length_replicate, ↓reduceIte]
+    ennreal_to_nnreal
+    rw [one_div]
+  have hle : (1 : ℝ≥0) / 2 ^ k ≤ 1 := by
+    rw [div_le_one (by positivity)]
+    exact one_le_pow₀ (by norm_num)
+  rw [hideal_val, NNReal.nnDist_eq, tsub_eq_zero_of_le hle, max_eq_left zero_le]
 
 /-- **Degenerate-extractor refutation**: when `kdEncapsProb` uses a constant `k`-bit extractor
-`fun _ => List.replicate k false`, no `WithinDistinguisherControl` bound with error strictly below
-`1 - 1 / 2 ^ k` on polynomial step profiles can hold (even if `F` satisfies DDH). -/
+`fun _ => List.replicate k false`, there exists a fixed polynomially bounded profile `B` such that
+every `WithinDistinguisherControl` error bound `ε` with `ε n B < 1 - 1 / 2 ^ k` fails. -/
 theorem not_kemEncapsProb_indistinguishableWithin_of_constExtract
     (F : PrimeOrderGroupFamily) (k : ℕ) (tagNat : F.Desc × List Bool × List Bool → ℕ)
-    (d : ℕ → F.Desc) {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ)
-    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
-      ε n B < 1 - (1 : ℝ≥0) / 2 ^ k) :
-    ¬ Game.IndistinguishableWithin
-        (fun D m => ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
-          (kdEncapsProb F tagNat (fun _ => List.replicate k false) d) D m))
-        (fun D m => ProbComp.eval (Encryption.kemIdealGame (fun _ => k) (kdKeyGenProb F d)
-          (kdEncapsProb F tagNat (fun _ => List.replicate k false) d) D m))
-        WithinDistinguisherControl ε := by
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn (isPPT_kdZeroKeyDistinguisher k)
-  exact Game.IndistinguishableWithin.not_of_lt n B (kdZeroKeyDistinguisher k) (hw n)
-    ((hε B hB).trans_le (advantage_kemGame_constExtract_ge F k tagNat d n))
+    (d : ℕ → F.Desc) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ),
+        ε n B < 1 - (1 : ℝ≥0) / 2 ^ k →
+        ¬ Game.IndistinguishableWithin
+            (fun D m => ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
+              (kdEncapsProb F tagNat (fun _ => List.replicate k false) d) D m))
+            (fun D m => ProbComp.eval (Encryption.kemIdealGame (fun _ => k) (kdKeyGenProb F d)
+              (kdEncapsProb F tagNat (fun _ => List.replicate k false) d) D m))
+            WithinDistinguisherControl ε := by
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn (isPPT_constKdfKEMDistinguisher k)
+  exact ⟨B, hB, fun {ε} n hε =>
+    Game.IndistinguishableWithin.not_of_lt n B (constKdfKEMDistinguisher k) (hw n)
+      (hε.trans_eq (advantage_kemGame_constExtract_eq F k tagNat d n).symm)⟩
 
 /-- Explicit uniform strict-PPT `ChallengeAdversary F` testing whether both `ct.u₁` and `key` equal
 the group identity `0` (`u₁ = 0` happens on `r = 0` with probability `(F.order d)⁻¹`). -/
@@ -521,29 +477,20 @@ theorem isPPT_kdZeroCiphertextAdv (F : PrimeOrderGroupFamily) :
         F.smul_encode x.groupParameters 0 (F.generator x.groupParameters)
     simp only [kdZeroCiphertextAdv, prog, decCiphertextWords.decode_enc, Ciphertext.toWords, hzero]
 
-private theorem eval_uniform_decide_eq_zero (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).map (fun r => decide (r = 0))) true =
-      ((F.order d : ENNReal))⁻¹ := by
-  rw [PMF.map_apply]
-  refine ((tsum_congr fun a => ?_).trans
-    (tsum_ite_eq (0 : ZMod (F.order d)) (PMF.uniformOfFintype (ZMod (F.order d))))).trans
-    (by simp [PMF.uniformOfFintype_apply, ZMod.card])
-  by_cases ha : a = 0 <;> simp [ha]
-
-/-- **Concrete finite-order sharpness lower bound** for `kdKEM.cpaExperiment`: testing
-`u₁ = 0 ∧ key = 0` via `kdZeroCiphertextAdv F` achieves advantage at least
-`(F.order d)⁻¹ - (F.order d)⁻¹ * (F.order d)⁻¹ > 0` for every prime-order group `d` (witnessing
-why the `(F.order d)⁻¹` loss in `advantage_kdKEM_cpaExperiment_le` is unavoidable). -/
-theorem advantage_kdKEM_zeroCiphertext_ge (F : PrimeOrderGroupFamily) (d : F.Desc)
+/-- **Concrete finite-order sharpness equality** for `kdKEM.cpaExperiment`: testing
+`u₁ = 0 ∧ key = 0` via `kdZeroCiphertextAdv F` achieves exact advantage
+`(F.order d)⁻¹ - (F.order d)⁻¹ * (F.order d)⁻¹` for every prime-order group `d` (witnessing why
+the `(F.order d)⁻¹` loss in `advantage_kdKEM_cpaExperiment_le` is unavoidable). -/
+theorem advantage_kdKEM_zeroCiphertext_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
     (tagFn : F.Carrier d → F.Carrier d → ZMod (F.order d)) :
-    (F.order d : ℝ≥0)⁻¹ - (F.order d : ℝ≥0)⁻¹ * (F.order d : ℝ≥0)⁻¹ ≤
-      Experiment.advantage
-        ((kdKEM F d tagFn).cpaExperiment
-          ((fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d)))
-          (kdZeroCiphertextAdv F 0 d) false)
-        ((kdKEM F d tagFn).cpaExperiment
-          ((fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d)))
-          (kdZeroCiphertextAdv F 0 d) true) := by
+    Experiment.advantage
+      ((kdKEM F d tagFn).cpaExperiment
+        ((fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d)))
+        (kdZeroCiphertextAdv F 0 d) false)
+      ((kdKEM F d tagFn).cpaExperiment
+        ((fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d)))
+        (kdZeroCiphertextAdv F 0 d) true) =
+      (F.order d : ℝ≥0)⁻¹ - (F.order d : ℝ≥0)⁻¹ * (F.order d : ℝ≥0)⁻¹ := by
   have hsmul0 (r : ZMod (F.order d)) : r • F.generator d = 0 ↔ r = 0 :=
     ⟨fun hr => (F.smul_generator_bijective d).injective (hr.trans (zero_smul _ _).symm),
       fun hr => hr ▸ zero_smul _ _⟩
@@ -564,31 +511,20 @@ theorem advantage_kdKEM_zeroCiphertext_ge (F : PrimeOrderGroupFamily) (d : F.Des
         ((fun ζ : ZMod (F.order d) => ζ • F.generator d) <$> ($ᵗ ZMod (F.order d)))
         (kdZeroCiphertextAdv F 0 d) true) =
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).map fun ζ => decide (r = 0 ∧ ζ = 0) := by
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun ζ =>
+            PMF.pure (decide (r = 0) && decide (ζ = 0)) := by
     simp only [KEM.cpaExperiment, kdKEM, kdZeroCiphertextAdv, ↓reduceIte, encapsCt,
-      (F.encode_injective d).eq_iff, hsmul0, ProbComp.eval_uniform, pmf_norm, PMF.bind_const]
-    rfl
-  have hideal_true :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).map fun ζ => decide (r = 0 ∧ ζ = 0)) true =
-        ((F.order d : ENNReal))⁻¹ * ((F.order d : ENNReal))⁻¹ := by
-    rw [PMF.bind_apply]
-    calc ∑' r : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) r *
-          ((PMF.uniformOfFintype (ZMod (F.order d))).map (fun ζ => decide (r = 0 ∧ ζ = 0))) true
-        = ∑' r : ZMod (F.order d), (if r = 0
-            then ((F.order d : ENNReal))⁻¹ * ((F.order d : ENNReal))⁻¹ else (0 : ENNReal)) := by
-          refine tsum_congr fun r => ?_
-          by_cases hr : r = 0
-          · subst hr
-            simp [PMF.map_apply, PMF.uniformOfFintype_apply, ZMod.card]
-          · simp [PMF.map_apply, hr]
-      _ = ((F.order d : ENNReal))⁻¹ * ((F.order d : ENNReal))⁻¹ :=
-          tsum_ite_eq (0 : ZMod (F.order d)) _
-  rw [Experiment.advantage, hreal, hideal]
-  refine Game.tsub_le_advantage_of_le ?_ ?_
-  · rw [Game.succProbability, eval_uniform_decide_eq_zero]
-    simp [ENNReal.toNNReal_inv]
-  · rw [Game.succProbability, hideal_true]
-    simp [ENNReal.toNNReal_inv]
+      (F.encode_injective d).eq_iff, hsmul0, Bool.decide_and, ProbComp.eval_uniform, pmf_norm,
+      PMF.bind_const]
+  rw [Experiment.advantage, Game.advantage, hreal, hideal, Game.succProbability,
+    Game.succProbability, Probability.PMF.map_decide_eq_apply_true,
+    Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true]
+  simp only [PMF.uniformOfFintype_apply, ZMod.card]
+  ennreal_to_nnreal
+  have hprod_le :
+      (F.order d : ℝ≥0)⁻¹ * (F.order d : ℝ≥0)⁻¹ ≤ (F.order d : ℝ≥0)⁻¹ :=
+    mul_le_of_le_one_right zero_le
+      (inv_le_one_of_one_le₀ (by exact_mod_cast (F.prime_order d).one_le))
+  rw [NNReal.nnDist_eq, tsub_eq_zero_of_le hprod_le, max_eq_left zero_le]
 
 end Cslib.Crypto.KurosawaDesmedt
