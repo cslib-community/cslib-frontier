@@ -5166,6 +5166,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.SmoothSwitch
 public import CslibFrontier.Computability.Distributed.ABD.Defs
 public import CslibFrontier.Computability.PointerMachine.Symbols
 public import CslibFrontier.Probability.Extractor.Trevisan.RSHadamard
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable.ControlConcrete
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Tree
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Window
@@ -6079,6 +6080,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Halting
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Growth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
+public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.SharpThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal

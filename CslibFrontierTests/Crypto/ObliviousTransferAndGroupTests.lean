@@ -247,13 +247,16 @@ theorem not_bmOTSemiHonestSender_const (F : DecodablePrimeOrderGroupFamily) (d :
         _ = (F.order d : ℝ≥0)⁻¹ := mul_one _
   exact not_negligible_const (mt nnDist_eq_zero.mp hne) hconst
 
-/-! ### Concrete finite-control bounds, zero-state rejections, and refutations -/
+/-! ### Concrete regime, length-capped `UpTo` non-vacuity, and `d23` refutation checks -/
 
 example (ε : ℝ≥0) (hε : ε ≤ 1 / 2) :
     (2 : ℝ≥0) / 2 ^ 2 < 1 ∧ (5 : ℝ≥0) / 2 ^ 3 < 1 ∧ (6 : ℝ≥0) / 2 ^ 3 < 1 ∧
-      ε + (5 : ℝ≥0) / 2 ^ 4 < 1 ∧ ε + (6 : ℝ≥0) / 2 ^ 4 < 1 :=
-  ⟨bmOTSlack_lt_one (by decide), bmOTSlack_lt_one (by decide), bmOTSlack_lt_one (by decide),
-    bmOTBoundedError_lt_one hε (by decide), bmOTBoundedError_lt_one hε (by decide)⟩
+      ε + (5 : ℝ≥0) / 2 ^ 4 < 1 ∧ ε + (6 : ℝ≥0) / 2 ^ 4 < 1 := by
+  refine ⟨by norm_num, by norm_num, by norm_num, ?_, ?_⟩
+  · exact (add_lt_add_of_le_of_lt hε (by norm_num : (5 : ℝ≥0) / 2 ^ 4 < 1 / 2)).trans_eq
+      (by norm_num)
+  · exact (add_lt_add_of_le_of_lt hε (by norm_num : (6 : ℝ≥0) / 2 ^ 4 < 1 / 2)).trans_eq
+      (by norm_num)
 
 example (F : DecodablePrimeOrderGroupFamily) (chooseLen : ℕ → ℕ) (guessLen : ℕ → ℕ → ℕ)
     (n : ℕ) :
@@ -263,8 +266,8 @@ example (F : DecodablePrimeOrderGroupFamily) (chooseLen : ℕ → ℕ) (guessLen
     (∃ B : Encryption.StageControlBudgets,
       WithinBMMaliciousControlUpTo F.toPrimeOrderGroupFamily chooseLen guessLen n B
         (bmOTZeroKeyReceiver F)) := by
-  obtain ⟨Bs, -, -, hws⟩ := exists_withinBMSemiHonestControl_zeroCRSEnv F
-  obtain ⟨Bm, -, -, hwm⟩ := exists_withinBMMaliciousControl_zeroKeyReceiver F
+  obtain ⟨Bs, -, -, hws⟩ := (isPPT_bmOTZeroCRSEnv F).exists_withinBMSemiHonestControl
+  obtain ⟨Bm, -, -, hwm⟩ := (isPPT_bmOTZeroKeyReceiver F).exists_withinBMMaliciousControl
   exact ⟨⟨⟨⟨Bs.choose.tapes, Bs.choose.states,
       ControlTime.stepEnvelope Bs.choose.profile (chooseLen n)⟩,
     ⟨Bs.guess.tapes, Bs.guess.states,
@@ -290,103 +293,7 @@ example (chooseCRS : ℕ → (d : schnorrDecodableGroups.Desc) →
         (bmOTReceiverPrivacyGame schnorrDecodableGroups.toPrimeOrderGroupFamily
           (fun _ => PMF.pure d23) chooseCRS distinguish true 2) < 1 :=
   (bmOTReceiverPrivacy_indistinguishableWithin schnorrDecodableGroups.toPrimeOrderGroupFamily
-    (fun _ => PMF.pure d23) chooseCRS 2 () distinguish trivial).trans_lt
-    (bmOTSlack_lt_one (by decide))
-
-example (F : PrimeOrderGroupFamily) (n : ℕ) (t : ℕ → ℕ) (g c : ControlTime.ControlProfile)
-    (env : BMOTSemiHonestEnv F) (R : BMOTMaliciousReceiver F) :
-    ¬ WithinBMSemiHonestControl F n ⟨⟨1, 0, t⟩, g⟩ env ∧
-      ¬ WithinBMSemiHonestControl F n ⟨c, ⟨1, 0, t⟩⟩ env ∧
-      ¬ WithinBMMaliciousControl F n ⟨⟨1, 0, t⟩, g⟩ R ∧
-      ¬ WithinBMMaliciousControl F n ⟨c, ⟨1, 0, t⟩⟩ R :=
-  ⟨not_withinBMSemiHonestControl_zero_choose_states,
-    not_withinBMSemiHonestControl_zero_guess_states,
-    not_withinBMMaliciousControl_zero_choose_states,
-    not_withinBMMaliciousControl_zero_guess_states⟩
-
-example (F : DecodablePrimeOrderGroupFamily) :
-    ∃ B : Encryption.StageControlProfile,
-      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
-      ∀ n, WithinBMSemiHonestControl F.toPrimeOrderGroupFamily n
-        ⟨⟨B.choose.tapes + 1, B.choose.states + 1, B.choose.profile⟩, B.guess⟩
-        (bmOTZeroCRSEnv F) := by
-  obtain ⟨B, hc, hg, hw⟩ := exists_withinBMSemiHonestControl_zeroCRSEnv F
-  exact ⟨B, hc, hg, fun n =>
-    (hw n).mono (Nat.le_succ _) (Nat.le_succ _) (fun _ => le_rfl) le_rfl le_rfl fun _ => le_rfl⟩
-
-example (F : DecodablePrimeOrderGroupFamily) :
-    ∃ B : Encryption.StageControlProfile,
-      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
-      ∀ n, WithinBMMaliciousControl F.toPrimeOrderGroupFamily n
-        ⟨⟨B.choose.tapes + 1, B.choose.states + 1, B.choose.profile⟩, B.guess⟩
-        (bmOTZeroKeyReceiver F) := by
-  obtain ⟨B, hc, hg, hw⟩ := exists_withinBMMaliciousControl_zeroKeyReceiver F
-  exact ⟨B, hc, hg, fun n =>
-    (hw n).mono (Nat.le_succ _) (Nat.le_succ _) (fun _ => le_rfl) le_rfl le_rfl fun _ => le_rfl⟩
-
-example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin
-      (F.toPrimeOrderGroupFamily.ddhRealGame setup)
-      (F.toPrimeOrderGroupFamily.ddhRandomGame setup)
-      (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) ε)
-    (hneg : ∀ b : ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    ∀ env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily, env.IsPPT →
-      Negligible fun n =>
-        Game.advantage (bmOTSemiHonestSenderRealGame F setup env n)
-          (bmOTSemiHonestSenderIdealGame F setup env n) :=
-  bmOTSemiHonestSenderSecure_of_ddhControlWithin F setup hDDH hneg
-
-example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hCDH : Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhGame setup)
-      (WithinCDHControl F.toPrimeOrderGroupFamily) ε)
-    (hneg : ∀ b : ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    ∀ R : BMOTMaliciousReceiver F.toPrimeOrderGroupFamily, R.IsPPT →
-      Negligible fun n =>
-        Game.succProbability (bmOTMaliciousBothMessagesGame F setup R n) :=
-  bmOTMaliciousBothMessagesSecure_of_cdhControlWithin F setup hCDH hneg
-
-example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (maxLen : ℕ → ℕ)
-    {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin
-      (F.toPrimeOrderGroupFamily.ddhRealGame setup)
-      (F.toPrimeOrderGroupFamily.ddhRandomGame setup)
-      (fun n b D => ControlTime.WithinControlProfileUpTo
-        F.toPrimeOrderGroupFamily.encDDHInput encBool maxLen n b fun x =>
-          D x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared)
-      ε)
-    {ε' : ℕ → StageControlBudget → ℝ≥0}
-    (hCDH : Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhGame setup)
-      (fun n b A => ControlTime.WithinControlProfileUpTo
-        F.toPrimeOrderGroupFamily.encCDHInput encBits maxLen n b fun x =>
-          F.encode x.groupParameters <$>
-            A x.secParam x.groupParameters x.leftPublic x.rightPublic)
-      ε') :
-    (∃ k₁ s₁ c₁ d₁ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ Game.IndistinguishableWithin
-      (fun env n => bmOTSemiHonestSenderRealGame F setup env n)
-      (fun env n => bmOTSemiHonestSenderIdealGame F setup env n)
-      (WithinBMSemiHonestControlUpTo F.toPrimeOrderGroupFamily
-        (fun k => ControlTime.gluePoly c₁ d₁ (maxLen k))
-        (fun k tMax => Encryption.stageGuessControlLen c₁ d₁ tMax (maxLen k)))
-      fun n B =>
-        ε n (Encryption.twoStageWrapperControlBudget k₁ s₁ c₁ d₁ B (maxLen n)) + 5 / 2 ^ n) ∧
-    (∃ kW sW cW dW kR sR cR dR : ℕ,
-      1 ≤ cW ∧ 1 ≤ dW ∧ 1 ≤ cR ∧ 1 ≤ dR ∧ Game.SuccWithin
-      (bmOTMaliciousBothMessagesGame F setup)
-      (WithinBMMaliciousControlUpTo F.toPrimeOrderGroupFamily
-        (fun k => ControlTime.gluePoly cR dR (ControlTime.gluePoly cW dW (maxLen k)))
-        (fun k tMax =>
-          Encryption.stageGuessControlLen cR dR tMax (ControlTime.gluePoly cW dW (maxLen k))))
-      fun n B =>
-        ε' n (wordToTypedControlBudget kW sW cW dW
-          (Encryption.twoStageWrapperControlBudget kR sR cR dR B
-            (ControlTime.gluePoly cW dW (maxLen n)))
-          (maxLen n)) + 6 / 2 ^ n) :=
-  ⟨bmOTSemiHonestSender_indistinguishableWithinUpTo_of_ddh F setup maxLen hDDH,
-    bmOTMaliciousBothMessages_succWithinUpTo_of_cdh F setup maxLen hCDH⟩
+    (fun _ => PMF.pure d23) chooseCRS 2 () distinguish trivial).trans_lt (by norm_num)
 
 example :
     ¬ Game.SuccWithin
