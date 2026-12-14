@@ -65,8 +65,10 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
   probability and (`ℝ≥0∞` / `ℝ`) expected cost of a `PMF (Option α × ℕ)` extractor.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.ScanResult`, `fiberScan`: single-fiber
   without-replacement scan over `C \ {x₀}` using `TailPerm` and `scanChallenges`.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.sequenceFinSum`: sequence a `Fin k`-family of fallible
-  `α ⊕ E` results, stopping at the first `.inr` error (opaque behind `sequenceFinSum_sound`).
+* `Cslib.Crypto.Protocols.TreeSpecialSound.sequenceFinSum`, `sequenceUpperTriSum`: sequence a
+  `Fin k`-family or strictly upper-triangular `(i < j)` family of fallible `α ⊕ E` results,
+  stopping at the first `.inr` error (opaque behind `sequenceFinSum_sound` /
+  `sequenceUpperTriSum_sound`).
 * `Cslib.Crypto.Protocols.TreeSpecialSound.CoordStar`, `CoordStar.All`, `CoordStar.mapOrBreak`:
   2-level coordinate-wise challenge star, its pointwise validity predicate, and fallible pointwise
   map (opaque behind `CoordStar.mapOrBreak_sound`).
@@ -82,7 +84,7 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
   `coordStarFork_prob_ge`, `coordStarFork_expCost_le`: soundness, worst-case cost, success
   probability (`≥ 𝔼 extSuccProb - 3 * r / |C|`), and expected cost
   (`≤ (1 + 2 * r) * (1 + r) * 𝔼 extExpCost`).
-* `Cslib.Crypto.Protocols.TreeSpecialSound.sequenceFinSum_sound`,
+* `Cslib.Crypto.Protocols.TreeSpecialSound.sequenceFinSum_sound`, `sequenceUpperTriSum_sound`,
   `CoordStar.mapOrBreak_sound`: soundness of fallible sequencing and `CoordStar.mapOrBreak`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.coordStar_exists_of_density`: density threshold
   `> 3 * r / |C|` implies existence of a `CoordStar` inside `S`.
@@ -530,8 +532,9 @@ theorem sequenceFinSum_sound {α E : Type*} {R : E → Prop} :
           (fun j => by simpa only [Fin.cons_succ] using hih j) i
 
 /-- Sequence a fallible computation over all strictly-ordered pairs `(i, j)` with `i < j` in
-`Fin r`, filling the off-triangle with `dflt` and stopping at the first `.inr` error. -/
-def sequenceUpperTriSum {α E : Type} (r : ℕ) (dflt : α)
+`Fin r`, filling the off-triangle with `dflt` and stopping at the first `.inr` error. Kept opaque
+behind `sequenceUpperTriSum_sound`. -/
+def sequenceUpperTriSum {α E : Type*} (r : ℕ) (dflt : α)
     (f : (i j : Fin r) → i < j → α ⊕ E) : (Fin r → Fin r → α) ⊕ E :=
   sequenceFinSum r fun j =>
     sequenceFinSum r fun i =>
@@ -539,7 +542,7 @@ def sequenceUpperTriSum {α E : Type} (r : ℕ) (dflt : α)
 
 /-- Soundness of `sequenceUpperTriSum`: verifies `P i j hij (vals j i)` for every `i < j` on
 `.inl vals`, or `R e` on `.inr e`. -/
-theorem sequenceUpperTriSum_sound {α E : Type} {r : ℕ} {dflt : α}
+theorem sequenceUpperTriSum_sound {α E : Type*} {r : ℕ} {dflt : α}
     {P : (i j : Fin r) → i < j → α → Prop} {R : E → Prop}
     {f : (i j : Fin r) → i < j → α ⊕ E}
     (hf : ∀ i j (hij : i < j), match f i j hij with | .inl a => P i j hij a | .inr e => R e) :
@@ -553,16 +556,14 @@ theorem sequenceUpperTriSum_sound {α E : Type} {r : ℕ} {dflt : α}
       have hj := sequenceFinSum_sound (R := R)
         (P := fun i a => ∀ hij : i < j, P i j hij a)
         (f := fun i => if hij : i < j then f i j hij else .inl dflt) fun i => by
-          by_cases hij : i < j
-          · rw [dif_pos hij]
-            have hfi := hf i j hij
+          split_ifs with hij
+          · have hfi := hf i j hij
             cases hm : f i j hij with
             | inr _ => rwa [hm] at hfi
             | inl _ =>
               rw [hm] at hfi
               exact fun _ => hfi
-          · rw [dif_neg hij]
-            exact fun hlt => absurd hlt hij
+          · exact fun hlt => absurd hlt hij
       cases hmj : sequenceFinSum r (fun i => if hij : i < j then f i j hij else .inl dflt) with
       | inr _ => rwa [hmj] at hj
       | inl _ => rwa [hmj] at hj

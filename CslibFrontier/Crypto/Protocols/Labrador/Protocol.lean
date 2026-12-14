@@ -51,8 +51,8 @@ from `omega_bad_fraction_le` and `psi_bad_fraction_le` on a failing witness.
   `coordStarFork` with two-call binding forking across the `ω` and `ψ` rounds or recurse across
   multiple folding levels; those live in downstream LaBRADOR modules.
 * **Explicit `bpSq` and `βExt`:** because `LabradorFoldParams` omits `bpSq` and `βExt`,
-  `finalizeJL` takes `βExt` explicitly while `LabradorFoldBreak.Valid` and `finalizeJL_sound` take
-  both `bpSq` and `βExt`.
+  `finalizeJL` takes `βExt` explicitly while `IsJLFailure` and `finalizeJL_sound` take both `bpSq`
+  and `βExt`.
 * **Pure-`ℓ₁` challenge constant:** uses `T = 59` from `challengeC193114`, giving `D = 118` and
   inner Module-SIS bound `2 * 118 * (2 * bZComp) = 472 * bZComp` (independent of `r`).
 * **Source correspondence:** original explicit-constant formalization motivated by
@@ -65,7 +65,7 @@ from `omega_bad_fraction_le` and `psi_bad_fraction_le` on a failing witness.
   invariant and `r`-independent relaxed-opening extractor (opaque behind
   `extractCoordStarZ_sound`).
 * `Cslib.Crypto.Protocols.Labrador.FoldBundle`, `FoldBundle.toVecs`, `FoldBundle.Valid`,
-  `IsJLFailure`, `LabradorFoldBreak`, `LabradorFoldBreak.Valid`.
+  `IsJLFailure`, `LabradorFoldBreak`.
 * `Cslib.Crypto.Protocols.Labrador.extractCRound` (opaque behind `extractCRound_sound`),
   `collideFoldBundles` (opaque behind `collideFoldBundles_sound` and `collideFoldBundles_eq_none`),
   `omegaErr`, `omegaBadSet`, `psiErr`, `psiBadSet`, `finalizeJL`.
@@ -462,19 +462,6 @@ inductive LabradorFoldBreak (spec : SplittingRingSpec) {r : ℕ} (n : ℕ)
   /-- Centered witness bound to `u₁` via `bd` exceeding `βExt` yet passing JL under `Ω`. -/
   | jlFail (u₁ : Fin fp.κ₁ → spec.Ring) (Ω : JLSeed fp.mJl (r * (n * 64)))
       (bd : FoldBundle spec n fp) (sInt : Fin r → Fin n × Fin 64 → ℤ)
-
-/-- Validity predicate for `LabradorFoldBreak` with JL parameters `(bpSq, βExt)` and opening norm
-bounds `(bZComp, bT, bGH)`. -/
-@[expose] def LabradorFoldBreak.Valid {spec : SplittingRingSpec} {r n : ℕ}
-    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
-    (bpSq βExt bZComp bT bGH : ℕ) : LabradorFoldBreak spec n fp → Prop
-  | .msisA u => IsEll2MSISSolution spec (472 * bZComp) crs.matA u
-  | .msisB u => IsEll2MSISSolution spec (2 * bT) crs.matB u
-  | .msisC u => IsEll2MSISSolution spec (2 * bGH) crs.matC u
-  | .jlFail u₁ Ω bd sInt =>
-      bd.Valid crs u₁ bZComp bT ∧
-      sInt = (fun i => centerLiftVec spec (bd.sOps i).toVec) ∧
-      IsJLFailure spec bpSq βExt Ω sInt
 
 private def checkFoldLeaf {spec : SplittingRingSpec} {r n : ℕ}
     (fp : LabradorFoldParams spec r) (ref op : FoldedOpening n fp) :
