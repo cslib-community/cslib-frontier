@@ -3,6 +3,7 @@ module  -- shake: keep-all --deprecated_module: ignore
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Recurrence
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
+public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingWidth
 public import CslibFrontier.Foundations.Data.ZMod.Neighbors
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Repetition
