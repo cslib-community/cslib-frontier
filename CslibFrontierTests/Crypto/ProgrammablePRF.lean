@@ -359,7 +359,7 @@ example (outLen : ℕ → ℕ) {n : ℕ} (h0 : outLen n = 0) (x : List Bool) :
 example {L : ℕ} {ν δ δ' : ℝ≥0} (h1 : (2 * L : ℝ≥0) * ν < 1)
     (h2 : (L : ℝ≥0) * δ < 1 - δ') :
     (L : ℝ≥0) * (2 * ν) < 1 ∧ (L : ℝ≥0) * δ + δ' < 1 :=
-  ⟨parallelCorrectError_lt_one h1, parallelPrivacyError_lt_one h2⟩
+  ⟨by rw [← mul_assoc, mul_comm (L : ℝ≥0) 2, mul_assoc]; exact h1, lt_tsub_iff_right.mp h2⟩
 
 /-- Concrete `GGM.binBallError` inverse-power regime, vacuity threshold, and small-domain
 correctness error `< 1` regime. -/
@@ -368,11 +368,11 @@ example (binBits ballBits : ℕ → ℕ) (n : ℕ) (hk : binBits n + 6 ≤ ballB
   GGM.binBallError_le_inv_two_pow (k := 3) hk
 
 example (n : ℕ) : (1 : ℝ≥0) ≤ GGM.binBallError (fun _ => 2) (fun _ => 0) n :=
-  (GGM.binBallError_one_le_iff _ _ n).mpr (by decide)
+  not_lt.mp fun h => absurd ((GGM.binBallError_lt_one_iff _ _ n).mp h) (by decide)
 
 example {n : ℕ} {miss adv : ℝ≥0} (herr : 2 * (miss + adv) < 1 - ((2 : ℝ≥0) ^ n)⁻¹) :
     2 * (miss + adv) + ((2 : ℝ≥0) ^ n)⁻¹ < 1 :=
-  GGM.smallDomainCorrectError_lt_one herr
+  lt_tsub_iff_right.mp herr
 
 /-- Concrete `WithinTwoStageControl` privacy breaks on `failAtFalse`: `progFailAdversary` hits
 advantage `1` and `halfLeakProgFailAdversary` hits exact `< 1` sharpness `2⁻¹`. -/
@@ -436,32 +436,8 @@ example (generator : List Bool → List Bool) (sim : ℕ → ProbComp GGM.SmallD
     (Filter.Frequently.of_forall fun _ => ⟨by decide, by norm_num⟩)
 
 /-- Concrete `WithinTwoStageControl` and `WithinTimeAndQueries` asymptotic recovery bridges
-preserve `FunctionFamily.RandomToRandom`, `ProgrammablePRF.XorFunctionalProgPrivate`,
-`ProgrammablePRF.Pseudorandom`, and `parallel` concrete privacy transfer. -/
-example {MasterKey ProgKey Index : Type} (P : ProgrammablePRF MasterKey ProgKey)
-    (outLen : ℕ → ℕ) (F : FunctionFamily Index) (sim : ℕ → ProbComp ProgKey)
-    (hbit : ∀ n, P.outLen n = 1) (νc : ℕ → ℝ≥0)
-    (hcor : ∀ n x b, P.valid n x = true →
-      Game.failProbability (ProbComp.eval (P.correctnessGame n x [b])) ≤ νc n)
-    (TargetWithin : ℕ → ℕ → (ℕ → TwoStage Unit (List Bool × Index)
-      (Option (ParallelProgKey ProgKey)) Bool Unit) → Prop)
-    (HopWithin : ℕ → ℕ → (ℕ → TwoStage Unit (List Bool × List Bool) (Option ProgKey) Bool
-      (ParallelHopState Unit ProgKey)) → Prop)
-    (RtrWithin : ℕ → ℕ → (ℕ → TwoStage Unit Index (List Bool) Bool (Unit × List Bool)) → Prop)
-    {εXor : ℕ → ℕ → ℝ≥0} {εRtr : ℕ → ℕ → ℝ≥0}
-    (hpriv : P.FunctionalProgPrivateWithWithin (xorFamily P.outLen) sim HopWithin εXor)
-    (hrtr : F.RandomToRandomWithin outLen RtrWithin εRtr)
-    (hmapHop : ∀ n r adv, TargetWithin n r adv →
-      HopWithin n r (parallelHopReduction P outLen sim F adv))
-    (hmapRtr : ∀ n r adv, TargetWithin n r adv →
-      RtrWithin n r (parallelRtrReduction P outLen sim adv)) :
-    (P.parallel outLen).FunctionalProgPrivateWithWithin F (parallelSim outLen sim)
-      TargetWithin
-      fun n r =>
-        (outLen n : ℝ≥0) * (2 * νc n + εXor n r) + ((2 : ℝ≥0) ^ n)⁻¹ + εRtr n r :=
-  parallel_functionalProgPrivateWith_of_reductionWithin P outLen sim F hbit (fun _ r => r)
-    (fun _ r => r) hmapHop hmapRtr hcor hpriv hrtr
-
+preserve `FunctionFamily.RandomToRandom`, `ProgrammablePRF.XorFunctionalProgPrivate`, and
+`ProgrammablePRF.Pseudorandom`. -/
 example {MasterKey ProgKey Index : Type} (encProgKey : ProgKey ↪ List Bool)
     (P : ProgrammablePRF MasterKey ProgKey) (encIndex : Index ↪ List Bool)
     (F : FunctionFamily Index) (sim : ℕ → ProbComp ProgKey)

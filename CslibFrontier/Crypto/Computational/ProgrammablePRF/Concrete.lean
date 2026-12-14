@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
-public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelHybrids
+public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelCorrect
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainRandomSim
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Hop
 import CslibFrontier.Foundations.Data.List.AllSome
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -36,15 +35,12 @@ necessity/sharpness refutations (`[GhoshalZhouShiPeng2025]`, `[BonehShoup2023]`)
    Bridges finite-control two-stage resource profiles (`Encryption.StageControlProfile`) and
    concrete oracle resource bounds to `FunctionFamily.RandomToRandom`, `FunctionalProgPrivateWith`,
    `FunctionalProgPrivate`, `XorFunctionalProgPrivate`, and `ProgrammablePRF.Pseudorandom`.
-2. **Concrete bounds for `ProgrammablePRF.parallel`
-   (`failProbability_parallel_correctnessGame_zero`, `parallelCorrectError_lt_one`,
-   `parallelPrivacyError_lt_one`, `parallel_functionalProgPrivateWith_of_reductionWithin`):**
+2. **Concrete boundary for `ProgrammablePRF.parallel`
+   (`failProbability_parallel_correctnessGame_zero`):**
    Gives the zero-output correctness boundary (complementing
-   `failProbability_parallel_correctnessGame_le`), explicit `< 1` error regimes, and a conditional
-   concrete `Game.IndistinguishableWithin` privacy transfer for the parallel output-expansion
-   construction.
+   `failProbability_parallel_correctnessGame_le`).
 3. **Concrete `< 1` regimes, `< 1` sharpness, and boundary refutations
-   (`binBallError_le_inv_two_pow`, `binBallError_one_le_iff`, `smallDomainCorrectError_lt_one`,
+   (`binBallError_le_inv_two_pow`,
    `progFailAdversary`, `halfLeakProgFailAdversary`, `constHeadRtrAdv`, `firstBitConstQueryAdv`,
    `smallDomainEmptyBinAdv`, `not_smallDomainPRF_xorProgPrivate_of_tooFewBalls`):**
    Establishes explicit `< 1` inverse-power error regimes for `GGM.binBallError`, certified
@@ -244,7 +240,7 @@ theorem xorFunctionalProgPrivate_of_controlWithin {MasterKey ProgKey : Type}
   functionalProgPrivate_of_controlWithin encProgKey P encBits (xorFamily P.outLen) sim hsim δ ε
     hconc hneg
 
-/-! ### 2. Concrete bounds and parameter regimes for `ProgrammablePRF.parallel` -/
+/-! ### 2. Concrete zero-output boundary for `ProgrammablePRF.parallel` -/
 
 /-- **Zero-output boundary for `parallel`:** when `outLen n = 0`, programming-correctness failure
 is exact `0` regardless of `P`. -/
@@ -255,74 +251,6 @@ theorem failProbability_parallel_correctnessGame_zero {MasterKey ProgKey : Type}
   rw [← nonpos_iff_eq_zero, Game.failProbability_le_iff_apply_false_le]
   have hall : ([] : List (Option ProgKey)).allSome = some [] := List.allSome_map_some []
   simp [correctnessGame, parallel, h0, hall, BitString.listXor, pmf_norm, PMF.pure_apply]
-
-/-- Explicit `< 1` parameter regime for `parallel` programming correctness:
-`L * (2 * ν) < 1` whenever `2 * L * ν < 1`. -/
-theorem parallelCorrectError_lt_one {L : ℕ} {ν : ℝ≥0} (h : (2 * L : ℝ≥0) * ν < 1) :
-    (L : ℝ≥0) * (2 * ν) < 1 := by
-  have heq : (L : ℝ≥0) * (2 * ν) = (2 * L : ℝ≥0) * ν := by ring
-  simpa only [heq] using h
-
-/-- Explicit `< 1` parameter regime for `parallel` functional programming privacy:
-`L * δ + δ' < 1` whenever `(L : ℝ≥0) * δ < 1 - δ'`. -/
-theorem parallelPrivacyError_lt_one {L : ℕ} {δ δ' : ℝ≥0}
-    (h : (L : ℝ≥0) * δ < 1 - δ') : (L : ℝ≥0) * δ + δ' < 1 :=
-  lt_tsub_iff_right.mp h
-
-/-- Conditional concrete resource-indexed privacy transfer for `ProgrammablePRF.parallel`:
-lifts concrete bounds `εXor` (against `xorFamily P.outLen` with `sim` under `HopWithin`) and
-`εRtr` (against `F` under `RtrWithin`), together with pointwise single-bit correctness failure
-`νc`, to concrete privacy of `(P.parallel outLen, F)` with simulator `parallelSim outLen sim`
-and explicit bound `(outLen n : ℝ≥0) * (2 * νc n + εXor n (mapHop n r)) + ((2 : ℝ≥0) ^ n)⁻¹ +
-εRtr n (mapRtr n r)`. -/
-theorem parallel_functionalProgPrivateWith_of_reductionWithin
-    {MasterKey ProgKey Index σ TargetRes HopRes RtrRes : Type}
-    (P : ProgrammablePRF MasterKey ProgKey) (outLen : ℕ → ℕ)
-    (sim : ℕ → ProbComp ProgKey) (F : FunctionFamily Index)
-    (hbit : ∀ n, P.outLen n = 1)
-    {TargetWithin : ℕ → TargetRes →
-      (ℕ → TwoStage Unit (List Bool × Index) (Option (ParallelProgKey ProgKey)) Bool σ) → Prop}
-    {HopWithin : ℕ → HopRes →
-      (ℕ → TwoStage Unit (List Bool × List Bool) (Option ProgKey) Bool
-        (ParallelHopState σ ProgKey)) → Prop}
-    {RtrWithin : ℕ → RtrRes →
-      (ℕ → TwoStage Unit Index (List Bool) Bool (σ × List Bool)) → Prop}
-    (mapHop : ℕ → TargetRes → HopRes) (mapRtr : ℕ → TargetRes → RtrRes)
-    (hmapHop : ∀ n r adversary, TargetWithin n r adversary →
-      HopWithin n (mapHop n r) (parallelHopReduction P outLen sim F adversary))
-    (hmapRtr : ∀ n r adversary, TargetWithin n r adversary →
-      RtrWithin n (mapRtr n r) (parallelRtrReduction P outLen sim adversary))
-    {νc : ℕ → ℝ≥0}
-    (hcor : ∀ n x b, P.valid n x = true →
-      Game.failProbability (ProbComp.eval (P.correctnessGame n x [b])) ≤ νc n)
-    {εXor : ℕ → HopRes → ℝ≥0} {εRtr : ℕ → RtrRes → ℝ≥0}
-    (hpriv : P.FunctionalProgPrivateWithWithin (xorFamily P.outLen) sim HopWithin εXor)
-    (hrtr : F.RandomToRandomWithin outLen RtrWithin εRtr) :
-    (P.parallel outLen).FunctionalProgPrivateWithWithin F (parallelSim outLen sim) TargetWithin
-      fun n r =>
-        (outLen n : ℝ≥0) * (2 * νc n + εXor n (mapHop n r)) + ((2 : ℝ≥0) ^ n)⁻¹ +
-          εRtr n (mapRtr n r) := by
-  intro n r adversary hA
-  let frame := progPrivFrame (P.parallel outLen) adversary n
-  have hB := hpriv n (mapHop n r) (parallelHopReduction P outLen sim F adversary) (hmapHop n r _ hA)
-  have hC := hrtr n (mapRtr n r) (parallelRtrReduction P outLen sim adversary) (hmapRtr n r _ hA)
-  have hhop := (advantage_parallelHopHybrid_le P outLen sim F adversary n (hbit n)).trans
-    (add_le_add_left (mul_le_mul_right hB _) _)
-  refine Game.advantage_le_of_approxEq (calc
-      Pr[(P.parallel outLen).progPrivRealGame F adversary n]
-        = Pr[frame (parallelHyb2 P outLen F adversary n)] := by
-          rw [eval_progPrivRealGame_parallel]
-      _ ≈[_] Pr[frame (parallelHopHybrid P outLen sim F adversary n 0)] :=
-          Game.approxEq_of_advantage_le
-            (advantage_parallelHyb2_le P outLen sim F adversary n (hcor n))
-      _ ≈[_] Pr[frame (parallelHopHybrid P outLen sim F adversary n (outLen n))] :=
-          Game.approxEq_of_advantage_le hhop
-      _ = Pr[F.randomToRandomRealGame outLen (parallelRtrReduction P outLen sim adversary) n] := by
-          rw [eval_parallelHopHybrid_last]
-      _ ≈[_] Pr[FunctionFamily.randomToRandomIdealGame outLen
-          (parallelRtrReduction P outLen sim adversary) n] := Game.approxEq_of_advantage_le hC
-      _ = Pr[(P.parallel outLen).progPrivIdealGame (parallelSim outLen sim) adversary n] := by
-          rw [eval_progPrivIdealGame_parallelSim]) (le_of_eq (by push_cast; ring))
 
 end ProgrammablePRF
 
@@ -348,19 +276,6 @@ theorem binBallError_le_inv_two_pow {binBits ballBits : ℕ → ℕ} {n k : ℕ}
           norm_num
     _ = (((2 : ℝ≥0) ^ k)⁻¹) ^ 2 * (2 : ℝ≥0) ^ ballBits n := by
           rw [inv_pow, ← pow_mul, mul_comm k 2, div_eq_inv_mul]
-
-/-- Exact vacuity threshold of `binBallError`: `1 ≤ binBallError binBits ballBits n` whenever
-`ballBits n + 2 ≤ binBits n` (equivalently `4 * 2 ^ ballBits n ≤ 2 ^ binBits n`). -/
-theorem binBallError_one_le_iff (binBits ballBits : ℕ → ℕ) (n : ℕ) :
-    1 ≤ binBallError binBits ballBits n ↔ ballBits n + 2 ≤ binBits n :=
-  not_lt.symm.trans ((binBallError_lt_one_iff binBits ballBits n).not.trans not_lt)
-
-/-- Explicit `< 1` regime for the `smallDomainPRF` programming-correctness error bound
-`2 * (miss + adv) + (2 ^ n)⁻¹`. -/
-theorem smallDomainCorrectError_lt_one {n : ℕ} {miss adv : ℝ≥0}
-    (herr : 2 * (miss + adv) < 1 - ((2 : ℝ≥0) ^ n)⁻¹) :
-    2 * (miss + adv) + ((2 : ℝ≥0) ^ n)⁻¹ < 1 :=
-  lt_tsub_iff_right.mp herr
 
 end GGM
 
@@ -615,12 +530,6 @@ theorem isQueryBounded_firstBitConstQueryAdv (x₀ : ℕ → List Bool) (b : Boo
   unfold firstBitConstQueryAdv
   exact (((OracleComp.isCostBounded_map_iff _ _ _).mpr
     (ProbOracleComp.IsQueryBounded.query _)).bind fun _ => .pure _ 0)
-
-theorem isOraclePPT_firstBitConstQueryAdv {x₀ : ℕ → List Bool}
-    (hx₀ : ComputableInPolyTime x₀ encUnary encBits) (b : Bool) :
-    IsOraclePPT encBool (firstBitConstQueryAdv x₀ b) := by
-  unfold IsOraclePPT firstBitConstQueryAdv
-  realize_ppt
 
 /-- Concrete `1`-query PRF break: if `P.eval n msk (x₀ n)` has fixed first bit `b` at valid
 point `x₀ n` (`P.outLen n = 1`), then `firstBitConstQueryAdv x₀ b` achieves advantage `2⁻¹`,
