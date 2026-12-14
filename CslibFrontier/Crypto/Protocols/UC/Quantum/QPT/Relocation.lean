@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
@@ -64,30 +63,30 @@ end GateCode
 section ChangePos
 
 /-- Decoder of a port call word: the request word and the lent positions in unary. -/
-noncomputable abbrev callDecoder : Decoder (encProd encBits (encList encUnary)) :=
+private noncomputable abbrev callDecoder : Decoder (encProd encBits (encList encUnary)) :=
   Decoder.pair Decoder.bits Decoder.unary.list
-
-/-- Decoder of a gate code word (`encPhaseGateCode`). -/
-noncomputable abbrev gateCodeDecoder : Decoder encPhaseGateCode :=
-  let gate : Decoder encGateCode :=
-    (Decoder.pair Decoder.bool (Decoder.pair Decoder.unary Decoder.unary.list)).map
-      (fun (hadamard, target, controls) => ⟨hadamard, target, controls⟩)
-      (fun g => (g.isHadamard, g.target, g.controls))
-      (fun _ => rfl) (fun _ => rfl)
-  (Decoder.pair Decoder.bool gate).map (fun p => ⟨p.1, p.2⟩)
-    (fun g => (g.isPhase, g.gate)) (fun _ => rfl) (fun _ => rfl)
 
 /-- Rewrite every wire position of one word request along `φ`: the wires of a gate code
 (`PhaseGateCode.relabel`), the wire of a measure request, and the lent positions of a port call.
-The device's oracle query carries no position. -/
+The device's oracle query carries no position. Decoding is total, using the decoders' defaults
+on malformed gate, measurement and port payloads. The commutation law below concerns the
+canonical requests emitted by `qLowerWith`. -/
 @[expose]
 noncomputable def remapWord {Ch : Type} (φ : ℕ → ℕ) :
     (DeviceOperation ⊕ Ch) × List Bool → List Bool
-  | (.inl .gate, w) => encPhaseGateCode ((gateCodeDecoder.decode w).relabel φ)
+  | (.inl .gate, w) => encPhaseGateCode ((decPhaseGateCode.decode w).relabel φ)
   | (.inl .query, w) => w
   | (.inl .measure, w) => encUnary (φ (Decoder.unary.decode w))
   | (.inr _, w) =>
       encProd encBits (encList encUnary) ((callDecoder.decode w).1, (callDecoder.decode w).2.map φ)
+
+-- Relocate two lent wires to odd addresses, keeping the lending order and request word.
+private example (request : List Bool) :
+    remapWord (Ch := Unit) (fun n => 2 * n + 1)
+      (.inr (), encProd encBits (encList encUnary) (request, [3, 1])) =
+      encProd encBits (encList encUnary) (request, [7, 3]) := by
+  rw [remapWord, callDecoder.decode_enc]
+  rfl
 
 /-- Forward a word request with every wire position renamed. -/
 @[expose]
@@ -109,7 +108,7 @@ theorem computable_remapWord {α Ch : Type} [Finite Ch]
       (pair : α × ((DeviceOperation ⊕ Ch) × List Bool)) =>
         remapWord (φ pair.1) (choice, pair.2.2)) (by fun_prop) ?_
   rintro ((_ | _ | _) | c)
-  · have _ := gateCodeDecoder.computableInPolyTime
+  · have _ := decPhaseGateCode.computableInPolyTime
     polytime [remapWord, PhaseGateCode.relabel, GateCode.relabel]
   · polytime [remapWord]
   · have _ := Decoder.unary.computableInPolyTime
@@ -130,7 +129,7 @@ private theorem simulate_gate_of_remap (c : PhaseGateCode) :
     ProbOracleComp.simulate g (DeviceProgram.gate (Operation := Ch) c) =
       DeviceProgram.gate (Operation := Ch') (c.relabel φ) := by
   simp only [DeviceProgram.gate, DeviceProgram.command, ProbOracleComp.simulate_map,
-    ProbOracleComp.simulate_query, hg, remapQuery, remapWord, gateCodeDecoder.decode_enc]
+    ProbOracleComp.simulate_query, hg, remapQuery, remapWord, decPhaseGateCode.decode_enc]
   rw [Functor.map_map, Functor.map_map]
   rfl
 

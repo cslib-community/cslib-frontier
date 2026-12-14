@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
@@ -221,9 +221,12 @@ structure PhaseGateCode where
 
 /-- The encoding of gate codes with phase gates: the framed phase flag, then the underlying gate
 code (`Cslib.Quantum.encGateCode`). -/
-enc_structure encPhaseGateCode : PhaseGateCode where
-  isPhase : encBool,
-  gate : encGateCode
+dec_structure encPhaseGateCode decPhaseGateCode : PhaseGateCode where
+  isPhase : Decoder.bool,
+  gate : decGateCode
+
+private example (c : PhaseGateCode) :
+    encPhaseGateCode c = encProd encBool encGateCode (c.isPhase, c.gate) := rfl
 
 namespace PhaseGateCode
 
