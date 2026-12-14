@@ -22,18 +22,18 @@ import Mathlib.RingTheory.Ideal.GoingUp
 import Mathlib.LinearAlgebra.Finsupp.LinearCombination
 
 /-!
-# Affine linear normalization over a chosen coefficient subring
+# Affine linear normalization over a chosen coefficient subsemiring
 
 A bounded-degree relation in each dependent linear projection gives an integral
-normalization whose coordinates are linear forms over the chosen coefficient subring.
+normalization whose coordinates are linear forms over the chosen coefficient subsemiring.
 The affine algebra can have several components or nilpotents.
 
 ## Main results
 
 * `exists_linear_normalization_of_grid` constructs independent generators for an integral
   extension from an available grid larger than the degree of each chosen relation.
-* `exists_subring_linear_slice` uses that normalization to cut out a proper finite fiber.
-* `exists_subring_linear_slice_of_infinite` supplies the grids over an infinite subring.
+* `exists_subsemiring_linear_slice` uses that normalization to cut out a proper finite fiber.
+* `exists_subsemiring_linear_slice_of_infinite` supplies the grids over an infinite subsemiring.
 -/
 
 public section
@@ -42,18 +42,18 @@ namespace MvPolynomial
 
 open Algebra Set
 
-variable {E k A : Type*} [CommRing E] [Field k] [CommRing A] [Nontrivial A]
-  [Algebra E k] [Algebra k A] [Algebra E A] [IsScalarTower E k A]
+variable {E k A : Type*} [CommSemiring E] [Field k] [CommRing A] [Nontrivial A]
+  [Algebra E k] [Algebra k A] [Module E A] [IsScalarTower E k A]
 
-omit [Nontrivial A] [Algebra E A] [IsScalarTower E k A] in
-private theorem integral_after_projection {n : ℕ} (x : Fin (n + 1) → A) (w : Fin n → E)
+omit [Nontrivial A] in
+private theorem integral_after_projection {n : ℕ} (x : Fin (n + 1) → A) (u : Fin n → k)
     (hA : Algebra.IsIntegral (adjoin k (range x)) A)
     (hi : ∀ i, IsIntegral (adjoin k (range fun j : Fin n =>
-      x j.succ - algebraMap k A (algebraMap E k (w j)) * x 0)) (x i)) :
+      x j.succ - algebraMap k A (u j) * x 0)) (x i)) :
     Algebra.IsIntegral (adjoin k (range fun j : Fin n =>
-      x j.succ - algebraMap k A (algebraMap E k (w j)) * x 0)) A := by
+      x j.succ - algebraMap k A (u j) * x 0)) A := by
   let T := adjoin k (range x)
-  let z (j : Fin n) := x j.succ - algebraMap k A (algebraMap E k (w j)) * x 0
+  let z (j : Fin n) := x j.succ - algebraMap k A (u j) * x 0
   let S := adjoin k (range z)
   have hx (i) : x i ∈ T := subset_adjoin ⟨i, rfl⟩
   have hST : S ≤ T := by
@@ -72,9 +72,9 @@ private theorem integral_after_projection {n : ℕ} (x : Fin (n + 1) → A) (w :
 
 variable [FaithfulSMul E k]
 
-/-- Linear Noether normalization with coefficients in a prescribed subring. At every
+/-- Linear Noether normalization with coefficients in a prescribed subsemiring. At every
 dependent projection, it suffices to find a nonzero relation of degree strictly less
-than the size of a finite grid in that subring. -/
+than the size of a finite grid in that subsemiring. -/
 theorem exists_linear_normalization_of_grid {h : ℕ} (U : Submodule E A) (x : Fin h → A)
     (hx : ∀ i, x i ∈ U) (hA : Algebra.IsIntegral (adjoin k (range x)) A)
     (hrel : ∀ r ≤ h, ∀ y : Fin r → A, (∀ j, y j ∈ U) → ¬AlgebraicIndependent k y →
@@ -89,17 +89,18 @@ theorem exists_linear_normalization_of_grid {h : ℕ} (U : Submodule E A) (x : F
     · exact ⟨_, le_rfl, x, hx, ha, hA⟩
     obtain ⟨P, G, hP, hvan, hdeg⟩ := hrel _ le_rfl x hx ha
     classical
-    have hcard : P.totalDegree < (G.image (algebraMap E k)).card := by
-      rwa [Finset.card_image_of_injective _ (FaithfulSMul.algebraMap_injective E k)]
+    -- Negate in the field so the projected coordinates use only addition in the span.
+    have hcard : P.totalDegree < (G.image fun a => -algebraMap E k a).card := by
+      exact hdeg.trans_eq (Finset.card_image_of_injective G
+        (neg_injective.comp (FaithfulSMul.algebraMap_injective E k))).symm
     obtain ⟨u, hu, hw⟩ := exists_integral_linear_projection _ x P hP hvan hcard
-    choose w _ he using fun i => Finset.mem_image.mp (hu i)
-    rw [← funext he] at hw
-    let z (j : Fin n) := x j.succ - algebraMap k A (algebraMap E k (w j)) * x 0
+    let z (j : Fin n) := x j.succ - algebraMap k A (u j) * x 0
     have hz (j) : z j ∈ U := by
-      change x j.succ - algebraMap k A (algebraMap E k (w j)) * x 0 ∈ U
-      rw [← IsScalarTower.algebraMap_apply, ← Algebra.smul_def]
-      exact U.sub_mem (hx _) (U.smul_mem _ (hx 0))
-    obtain ⟨r, hr, y, hy, hi, hf⟩ := ih z hz (integral_after_projection x w hA hw)
+      obtain ⟨a, -, ha⟩ := Finset.mem_image.mp (hu j)
+      unfold z
+      rw [← ha, map_neg, neg_mul, sub_neg_eq_add, ← Algebra.smul_def, algebraMap_smul]
+      exact U.add_mem (hx _) (U.smul_mem _ (hx 0))
+    obtain ⟨r, hr, y, hy, hi, hf⟩ := ih z hz (integral_after_projection x u hA hw)
       (fun r hr => hrel r (hr.trans (Nat.le_succ _)))
     exact ⟨r, hr.trans (Nat.le_succ _), y, hy, hi, hf⟩
 
@@ -147,8 +148,8 @@ private theorem proper_finite_fiber_of_normalization {I : Type*} [Algebra.Finite
   exact he ▸ hb
 
 /-- At most one linear form per coordinate cuts out a nonempty finite subscheme.
-All coefficients are taken in the chosen subring. -/
-theorem exists_subring_linear_slice {h : ℕ} (x : Fin h → A)
+All coefficients are taken in the chosen subsemiring. -/
+theorem exists_subsemiring_linear_slice {h : ℕ} (x : Fin h → A)
     (hgen : adjoin k (range x) = ⊤)
     (hrel : ∀ r ≤ h, ∀ y : Fin r → A, (∀ j, y j ∈ Submodule.span E (range x)) →
       ¬AlgebraicIndependent k y → ∃ (P : MvPolynomial (Fin r) k) (G : Finset E),
@@ -167,13 +168,13 @@ theorem exists_subring_linear_slice {h : ℕ} (x : Fin h → A)
   choose w hw using fun i => (Submodule.mem_span_range_iff_exists_fun E).mp (hy i)
   exact ⟨r, hr, w, (funext hw).symm ▸ proper_finite_fiber_of_normalization y hi hf⟩
 
-/-- An infinite coefficient subring supplies a large enough grid for every step. -/
-theorem exists_subring_linear_slice_of_infinite [Infinite E]
+/-- An infinite coefficient subsemiring supplies a large enough grid for every step. -/
+theorem exists_subsemiring_linear_slice_of_infinite [Infinite E]
     {h : ℕ} (x : Fin h → A) (hgen : adjoin k (range x) = ⊤) :
     ∃ r ≤ h, ∃ w : Fin r → Fin h → E,
       let J := Ideal.span (range fun i => ∑ j, w i j • x j)
       J ≠ ⊤ ∧ Module.Finite k (A ⧸ J) := by
-  apply exists_subring_linear_slice x hgen
+  apply exists_subsemiring_linear_slice x hgen
   intro r _ y _ hdep
   rw [algebraicIndependent_iff] at hdep
   push Not at hdep
