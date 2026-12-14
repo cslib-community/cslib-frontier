@@ -7,17 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.MarkovChain.PathCoupling
+public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Analysis.Complex.Trigonometric
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Probability.MarkovChain.PathCoupling
 import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
-import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
 /-!
@@ -229,10 +227,6 @@ theorem isingNeighborSum_congr {σ τ : V → Bool} {w : V} (h : ∀ u, G.Adj w 
     isingNeighborSum G σ w = isingNeighborSum G τ w :=
   Finset.sum_congr rfl fun u hu => by rw [h u ((G.mem_neighborFinset w u).1 hu)]
 
-theorem isingNeighborSum_update_self (σ : V → Bool) (w : V) (b : Bool) :
-    isingNeighborSum G (Function.update σ w b) w = isingNeighborSum G σ w :=
-  isingNeighborSum_congr G fun _ hu => Function.update_of_ne (G.ne_of_adj hu).symm ..
-
 /-- Updating the spin at `w` changes the Ising energy by
 `(spinSign b - spinSign (σ w)) * isingNeighborSum G σ w`. -/
 theorem isingEnergy_update_sub (σ : V → Bool) (w : V) (b : Bool) :
@@ -422,77 +416,25 @@ private theorem dist_isingSpinProb_eq_half_tanh_sub {β : ℝ} (hβ : 0 ≤ β)
     rw [show S₀ + -1 = S₀ - 1 by ring, abs_of_nonneg hnn]
   · exact absurd (hσv.trans hτv.symm) hvne
 
-omit G [DecidableRel G.Adj] in
-private theorem expected_hammingDist_update_le {σ τ : V → Bool}
-    (hστ : hammingDist σ τ = 1) (w : V) (γ : PMF (Bool × Bool)) {d : ℝ}
-    (hγ : (γ.toOuterMeasure {b | b.1 ≠ b.2}).toReal ≤ d) :
-    ∑ b, (γ b).toReal * (hammingDist (Function.update σ w b.1) (Function.update τ w b.2) : ℝ) ≤
-      (1 - if σ w ≠ τ w then 1 else 0) + d := by
-  calc ∑ b, (γ b).toReal * (hammingDist (Function.update σ w b.1) (Function.update τ w b.2) : ℝ)
-      = ∑ b, (γ b).toReal *
-          ((1 - if σ w ≠ τ w then 1 else 0) + 1 * if b.1 ≠ b.2 then 1 else 0) :=
-        Finset.sum_congr rfl fun b _ => congrArg _ (by
-          cast_linarith only [hστ ▸ hammingDist_update_update σ τ w b.1 b.2])
-    _ = (1 - if σ w ≠ τ w then 1 else 0) + (γ.toOuterMeasure {b | b.1 ≠ b.2}).toReal := by
-        rw [sum_affine, one_mul, toOuterMeasure_toReal_eq_sum_ite]
-        simp only [Set.mem_ofPred_eq]
-    _ ≤ (1 - if σ w ≠ τ w then 1 else 0) + d := add_le_add le_rfl hγ
-
-private theorem exists_coupling_glauberIsing_of_dist_le [Nonempty V] (β : ℝ)
-    {σ τ : V → Bool} (hστ : hammingDist σ τ = 1) {c : ℝ} (hc0 : 0 ≤ c)
+omit [DecidableEq V] in
+private theorem sum_dist_isingSpinProb_le {β : ℝ} {σ τ : V → Bool}
+    (hστ : hammingDist σ τ = 1) {c : ℝ} (hc0 : 0 ≤ c)
     (hc : ∀ v, σ v ≠ τ v → (∀ u, u ≠ v → σ u = τ u) → ∀ w, G.Adj v w →
       dist (coin (isingSpinProb G β σ w)) (coin (isingSpinProb G β τ w)) ≤ c) :
-    ∃ ω : PMF ((V → Bool) × (V → Bool)),
-      ω.map Prod.fst = glauberIsing G β σ ∧ ω.map Prod.snd = glauberIsing G β τ ∧
-      ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
-        (1 - (1 - G.maxDegree * c) / Fintype.card V) * (hammingDist σ τ : ℝ) := by
-  classical
+    ∑ w : V, dist (coin (isingSpinProb G β σ w)) (coin (isingSpinProb G β τ w)) ≤
+      G.maxDegree * c := by
   obtain ⟨v, hvne, hv⟩ := hammingDist_eq_one_iff.1 hστ
-  choose γ hγ1 hγ2 hγ3 using fun w : V =>
-    exists_coupling_toReal_eq_dist (coin (isingSpinProb G β σ w)) (coin (isingSpinProb G β τ w))
-  refine ⟨(uniformOfFintype V).bind fun w =>
-    (γ w).map fun b => (Function.update σ w b.1, Function.update τ w b.2), ?_, ?_, ?_⟩
-  · rw [PMF.map_bind, glauberIsing_apply]
-    congr 1 with w : 1
-    rw [PMF.map_comp, isingUpdate, ← hγ1 w, PMF.map_comp]
-    rfl
-  · rw [PMF.map_bind, glauberIsing_apply]
-    congr 1 with w : 1
-    rw [PMF.map_comp, isingUpdate, ← hγ2 w, PMF.map_comp]
-    rfl
-  have hdist (w : V) : ((γ w).toOuterMeasure {b | b.1 ≠ b.2}).toReal ≤
-      if G.Adj v w then c else 0 := by
-    rw [hγ3 w]
-    split_ifs with hvw
-    · exact hc v hvne hv w hvw
-    · have hS := isingNeighborSum_congr G fun u hu => hv u fun h => hvw (h ▸ hu.symm)
-      rw [show isingSpinProb G β σ w = isingSpinProb G β τ w from
-        Subtype.ext (by simp [isingSpinProb, hS]), dist_self]
-  have h1 : ∑ w : V, (if σ w ≠ τ w then (1 : ℝ) else 0) = 1 := by
-    rw [Finset.sum_eq_single v (fun w _ hwv => ite_eq_right (not_not.2 (hv w hwv)))
-      (fun h => absurd (Finset.mem_univ v) h), ite_eq_left hvne]
-  have h2 : ∑ w : V, (if G.Adj v w then c else 0) ≤ G.maxDegree * c := by
-    rw [← Finset.sum_filter, ← SimpleGraph.neighborFinset_eq_filter, Finset.sum_const,
-      SimpleGraph.card_neighborFinset_eq_degree, nsmul_eq_mul]
-    exact mul_le_mul_of_nonneg_right (mod_cast G.degree_le_maxDegree v) hc0
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  rw [hστ, Nat.cast_one, mul_one, sum_bind_mul]
-  simp only [sum_map_mul, uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ← Finset.mul_sum]
-  calc (Fintype.card V : ℝ)⁻¹ * ∑ w : V, ∑ b, ((γ w) b).toReal *
-        (hammingDist (Function.update σ w b.1) (Function.update τ w b.2) : ℝ)
-      ≤ (Fintype.card V : ℝ)⁻¹ *
-          ∑ w : V, ((1 - if σ w ≠ τ w then 1 else 0) + if G.Adj v w then c else 0) :=
-        mul_le_mul_of_nonneg_left
-          (Finset.sum_le_sum fun w _ => expected_hammingDist_update_le hστ w (γ w) (hdist w))
-          (inv_nonneg.2 hn.le)
-    _ ≤ (Fintype.card V : ℝ)⁻¹ * (Fintype.card V - 1 + G.maxDegree * c) := by
-        rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, h1, Finset.sum_const,
-          Finset.card_univ, nsmul_eq_mul, mul_one]
-        exact mul_le_mul_of_nonneg_left (add_le_add le_rfl h2) (inv_nonneg.2 hn.le)
-    _ = 1 - (1 - G.maxDegree * c) / Fintype.card V := by
-        field_simp
-        ring
+  calc ∑ w : V, dist (coin (isingSpinProb G β σ w)) (coin (isingSpinProb G β τ w))
+      ≤ ∑ w : V, if G.Adj v w then c else 0 := Finset.sum_le_sum fun w _ => by
+        split_ifs with hvw
+        · exact hc v hvne hv w hvw
+        · have hS := isingNeighborSum_congr G fun u hu => hv u fun h => hvw (h ▸ hu.symm)
+          rw [show isingSpinProb G β σ w = isingSpinProb G β τ w from
+            Subtype.ext (by simp [isingSpinProb, hS]), dist_self]
+    _ = G.degree v * c := by
+        rw [← Finset.sum_filter, ← SimpleGraph.neighborFinset_eq_filter, Finset.sum_const,
+          SimpleGraph.card_neighborFinset_eq_degree, nsmul_eq_mul]
+    _ ≤ G.maxDegree * c := mul_le_mul_of_nonneg_right (mod_cast G.degree_le_maxDegree v) hc0
 
 /-- **One-step contraction for Ising Glauber dynamics** ([LevinPeres2017], proof of Theorem
 15.1(i), printed pp. 216–217 / PDF pp. 232–233): for `0 ≤ β`, two spin configurations at Hamming
@@ -503,33 +445,15 @@ theorem exists_coupling_glauberIsing [Nonempty V] {β : ℝ} (hβ : 0 ≤ β)
     ∃ ω : PMF ((V → Bool) × (V → Bool)),
       ω.map Prod.fst = glauberIsing G β σ ∧ ω.map Prod.snd = glauberIsing G β τ ∧
       ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
-        (1 - (1 - G.maxDegree * Real.tanh β) / Fintype.card V) * (hammingDist σ τ : ℝ) :=
-  exists_coupling_glauberIsing_of_dist_le G β hστ (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 hβ)
-    fun v hvne hv w hvw => by
-      rw [dist_isingSpinProb_eq_half_tanh_sub G hβ hvne hv hvw]
-      linarith [tanh_sub_tanh_le_two_mul_tanh hβ
-        (∑ u ∈ (G.neighborFinset w).erase v, spinSign (σ u))]
-
-private theorem exists_coupling_glauberIsing_even_raw [Nonempty V]
-    (heven : ∀ w, Even (G.degree w)) {β : ℝ} (hβ : 0 ≤ β) {σ τ : V → Bool}
-    (hστ : hammingDist σ τ = 1) :
-    ∃ ω : PMF ((V → Bool) × (V → Bool)),
-      ω.map Prod.fst = glauberIsing G β σ ∧ ω.map Prod.snd = glauberIsing G β τ ∧
-      ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
-        (1 - (1 - G.maxDegree * (Real.tanh (2 * β) / 2)) / Fintype.card V) *
-          (hammingDist σ τ : ℝ) :=
-  exists_coupling_glauberIsing_of_dist_le G β hστ
-    (div_nonneg (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 (by linarith)) two_pos.le)
-    fun v hvne hv w hvw => by
-      rw [dist_isingSpinProb_eq_half_tanh_sub G hβ hvne hv hvw]
-      have hmem : v ∈ G.neighborFinset w := (G.mem_neighborFinset w v).2 hvw.symm
-      have hpos : 0 < G.degree w :=
-        G.card_neighborFinset_eq_degree w ▸ Finset.card_pos.2 ⟨v, hmem⟩
-      obtain ⟨k, hk⟩ := heven w
-      have hodd : Odd ((G.neighborFinset w).erase v).card := by
-        rw [Finset.card_erase_of_mem hmem, SimpleGraph.card_neighborFinset_eq_degree]
-        exact ⟨k - 1, by omega⟩
-      linarith [tanh_sub_tanh_le_tanh_two_mul hβ (one_le_abs_sum_spinSign_of_odd hodd σ)]
+        (1 - (1 - G.maxDegree * Real.tanh β) / Fintype.card V) * (hammingDist σ τ : ℝ) := by
+  have h := exists_coupling_singleSiteUpdate Finset.univ_nonempty
+    (fun w => coin (isingSpinProb G β σ w)) (fun w => coin (isingSpinProb G β τ w))
+    hστ (by simp) (sum_dist_isingSpinProb_le G hστ (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 hβ)
+      fun v hvne hv w hvw => by
+        rw [dist_isingSpinProb_eq_half_tanh_sub G hβ hvne hv hvw]
+        linarith [tanh_sub_tanh_le_two_mul_tanh hβ
+          (∑ u ∈ (G.neighborFinset w).erase v, spinSign (σ u))])
+  rwa [Finset.card_univ] at h
 
 /-- **Sharpened one-step contraction on even-degree graphs** ([LevinPeres2017], proof of Theorem
 15.1(ii), printed p. 217 / PDF p. 233): if every vertex of `G` has even degree and `0 ≤ β`, then
@@ -542,52 +466,24 @@ theorem exists_coupling_glauberIsing_of_even_degree [Nonempty V]
       ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
         (1 - (1 - (G.maxDegree : ℝ) / 2 * Real.tanh (2 * β)) / Fintype.card V) *
           (hammingDist σ τ : ℝ) := by
-  simpa only [div_mul_eq_mul_div, mul_div_assoc] using
-    exists_coupling_glauberIsing_even_raw G heven hβ hστ
-
-private theorem distToStationary_glauberIsing_le_of_coupling [Nonempty V]
-    (β c : ℝ) (hc0 : 0 ≤ c)
-    (hc : ∀ σ τ : V → Bool, hammingDist σ τ = 1 →
-      ∃ ω : PMF ((V → Bool) × (V → Bool)),
-        ω.map Prod.fst = glauberIsing G β σ ∧ ω.map Prod.snd = glauberIsing G β τ ∧
-        ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
-          (1 - (1 - G.maxDegree * c) / Fintype.card V) * (hammingDist σ τ : ℝ)) (t : ℕ) :
-    (glauberIsing G β).distToStationary (isingGibbs G β) t ≤
-      (1 - (1 - G.maxDegree * c) / Fintype.card V) ^ t * Fintype.card V := by
-  have hn : (1 : ℝ) ≤ Fintype.card V := mod_cast Fintype.card_pos
-  have hΔc : 0 ≤ (G.maxDegree : ℝ) * c := mul_nonneg (Nat.cast_nonneg _) hc0
-  have hκ : 0 ≤ 1 - (1 - G.maxDegree * c) / Fintype.card V :=
-    sub_nonneg.2 ((div_le_one (by linarith)).2 (by linarith))
-  exact (isStationary_glauberIsing G β).distToStationary_le_of_pathCoupling
-    (isPathMetric_hammingDist (β := fun _ : V => Bool)) hκ hc
-    (fun _ _ => mod_cast hammingDist_le_card_fintype) t
-
-private theorem mixingTime_glauberIsing_le_of_coupling [Nonempty V] (β c : ℝ)
-    (hc0 : 0 ≤ c) (hΔ : (G.maxDegree : ℝ) * c < 1) {ε : ℝ} (hε : 0 < ε)
-    (hc : ∀ σ τ : V → Bool, hammingDist σ τ = 1 →
-      ∃ ω : PMF ((V → Bool) × (V → Bool)),
-        ω.map Prod.fst = glauberIsing G β σ ∧ ω.map Prod.snd = glauberIsing G β τ ∧
-        ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
-          (1 - (1 - G.maxDegree * c) / Fintype.card V) * (hammingDist σ τ : ℝ)) :
-    (glauberIsing G β).mixingTime (isingGibbs G β) ε ≤
-      (⌈(1 / (1 - G.maxDegree * c)) * Fintype.card V *
-        (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) := by
-  have hn : (1 : ℝ) ≤ Fintype.card V := mod_cast Fintype.card_pos
-  have hΔc : 0 ≤ (G.maxDegree : ℝ) * c := mul_nonneg (Nat.cast_nonneg _) hc0
-  set α := (1 - (G.maxDegree : ℝ) * c) / Fintype.card V with hα_def
-  have hα : 0 < α := div_pos (by linarith) (by linarith)
-  have hα1 : α ≤ 1 := (div_le_one (by linarith)).2 (by linarith)
-  have heq : (1 / (1 - (G.maxDegree : ℝ) * c)) * Fintype.card V *
-      (Real.log (Fintype.card V) - Real.log ε) =
-      (Real.log (Fintype.card V) - Real.log ε) / α := by
-    rw [hα_def]
-    field_simp
-  rw [heq]
-  exact (isStationary_glauberIsing G β).mixingTime_le_of_pathCoupling
-    (isPathMetric_hammingDist (β := fun _ : V => Bool)) (κ := 1 - α)
-    (D := (Fintype.card V : ℝ)) (by linarith) hα
-    (by linarith [Real.add_one_le_exp (-α)]) hc (by linarith)
-    (fun _ _ => mod_cast hammingDist_le_card_fintype) hε
+  have hB : ∑ w : V, dist (coin (isingSpinProb G β σ w)) (coin (isingSpinProb G β τ w)) ≤
+      (G.maxDegree : ℝ) / 2 * Real.tanh (2 * β) := by
+    refine (sum_dist_isingSpinProb_le G hστ (c := Real.tanh (2 * β) / 2)
+      (div_nonneg (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 (by linarith)) two_pos.le)
+      fun v hvne hv w hvw => ?_).trans_eq (by ring)
+    rw [dist_isingSpinProb_eq_half_tanh_sub G hβ hvne hv hvw]
+    have hmem : v ∈ G.neighborFinset w := (G.mem_neighborFinset w v).2 hvw.symm
+    have hpos : 0 < G.degree w :=
+      G.card_neighborFinset_eq_degree w ▸ Finset.card_pos.2 ⟨v, hmem⟩
+    obtain ⟨k, hk⟩ := heven w
+    have hodd : Odd ((G.neighborFinset w).erase v).card := by
+      rw [Finset.card_erase_of_mem hmem, SimpleGraph.card_neighborFinset_eq_degree]
+      exact ⟨k - 1, by omega⟩
+    linarith [tanh_sub_tanh_le_tanh_two_mul hβ (one_le_abs_sum_spinSign_of_odd hodd σ)]
+  have h := exists_coupling_singleSiteUpdate Finset.univ_nonempty
+    (fun w => coin (isingSpinProb G β σ w)) (fun w => coin (isingSpinProb G β τ w))
+    hστ (by simp) hB
+  rwa [Finset.card_univ] at h
 
 /-- **Path coupling distance bound for Ising Glauber dynamics** ([LevinPeres2017], Theorem
 15.1(i), `(15.3)`, printed p. 215 / PDF p. 231): for `0 ≤ β`,
@@ -596,8 +492,9 @@ theorem distToStationary_glauberIsing_le [Nonempty V] {β : ℝ} (hβ : 0 ≤ β
     (t : ℕ) :
     (glauberIsing G β).distToStationary (isingGibbs G β) t ≤
       (1 - (1 - G.maxDegree * Real.tanh β) / Fintype.card V) ^ t * Fintype.card V :=
-  distToStationary_glauberIsing_le_of_coupling G β (Real.tanh β)
-    (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 hβ)
+  (isStationary_glauberIsing G β).distToStationary_le_of_hammingCoupling
+    ((sub_le_self _ (mul_nonneg (Nat.cast_nonneg _)
+      (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 hβ))).trans (mod_cast Fintype.card_pos))
     (fun _ _ hxy => exists_coupling_glauberIsing G hβ hxy) t
 
 /-- **High-temperature rapid mixing of Ising Glauber dynamics** ([LevinPeres2017], Theorem
@@ -609,9 +506,8 @@ theorem mixingTime_glauberIsing_le [Nonempty V] {β : ℝ} (hβ : 0 ≤ β)
     (glauberIsing G β).mixingTime (isingGibbs G β) ε ≤
       (⌈(1 / (1 - G.maxDegree * Real.tanh β)) * Fintype.card V *
         (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) :=
-  mixingTime_glauberIsing_le_of_coupling G β (Real.tanh β)
-    (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 hβ) hΔ hε
-    fun _ _ hxy => exists_coupling_glauberIsing G hβ hxy
+  (isStationary_glauberIsing G β).mixingTime_le_of_hammingCoupling (sub_pos.2 hΔ)
+    (fun _ _ hxy => exists_coupling_glauberIsing G hβ hxy) hε
 
 /-- **Sharpened path coupling distance bound on even-degree graphs** ([LevinPeres2017], Theorem
 15.1(ii), `(15.6)`, printed p. 216 / PDF p. 232): if every vertex has even degree and `0 ≤ β`,
@@ -620,11 +516,12 @@ theorem distToStationary_glauberIsing_le_of_even_degree [Nonempty V]
     (heven : ∀ w, Even (G.degree w)) {β : ℝ} (hβ : 0 ≤ β) (t : ℕ) :
     (glauberIsing G β).distToStationary (isingGibbs G β) t ≤
       (1 - (1 - (G.maxDegree : ℝ) / 2 * Real.tanh (2 * β)) / Fintype.card V) ^ t *
-        Fintype.card V := by
-  simpa only [div_mul_eq_mul_div, mul_div_assoc] using
-    distToStationary_glauberIsing_le_of_coupling G β (Real.tanh (2 * β) / 2)
-      (div_nonneg (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 (by linarith)) two_pos.le)
-      (fun _ _ hxy => exists_coupling_glauberIsing_even_raw G heven hβ hxy) t
+        Fintype.card V :=
+  (isStationary_glauberIsing G β).distToStationary_le_of_hammingCoupling
+    ((sub_le_self _ (mul_nonneg (div_nonneg (Nat.cast_nonneg _) two_pos.le)
+      (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 (by linarith)))).trans
+      (mod_cast Fintype.card_pos))
+    (fun _ _ hxy => exists_coupling_glauberIsing_of_even_degree G heven hβ hxy) t
 
 /-- **Sharpened rapid mixing on even-degree graphs** ([LevinPeres2017], Theorem 15.1(ii),
 `(15.7)`, printed p. 216 / PDF p. 232; the relaxation-time bound `(15.5)` is not formalized here):
@@ -635,12 +532,9 @@ theorem mixingTime_glauberIsing_le_of_even_degree [Nonempty V]
     (hΔ : (G.maxDegree : ℝ) / 2 * Real.tanh (2 * β) < 1) {ε : ℝ} (hε : 0 < ε) :
     (glauberIsing G β).mixingTime (isingGibbs G β) ε ≤
       (⌈(1 / (1 - (G.maxDegree : ℝ) / 2 * Real.tanh (2 * β))) * Fintype.card V *
-        (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) := by
-  have hΔ' : (G.maxDegree : ℝ) * (Real.tanh (2 * β) / 2) < 1 := by linarith
-  simpa only [div_mul_eq_mul_div, mul_div_assoc] using
-    mixingTime_glauberIsing_le_of_coupling G β (Real.tanh (2 * β) / 2)
-      (div_nonneg (Cslib.ForMathlib.Real.tanh_nonneg_iff.2 (by linarith)) two_pos.le) hΔ' hε
-      fun _ _ hxy => exists_coupling_glauberIsing_even_raw G heven hβ hxy
+        (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) :=
+  (isStationary_glauberIsing G β).mixingTime_le_of_hammingCoupling (sub_pos.2 hΔ)
+    (fun _ _ hxy => exists_coupling_glauberIsing_of_even_degree G heven hβ hxy) hε
 
 end Ising
 
