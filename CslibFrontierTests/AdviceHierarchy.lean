@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner
 
 -- upstream: candidate
 import CslibFrontier.Computability.Circuit.Boolean.Advice.Hierarchy
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.MAWithAdvice
 
 /-! # Advice hierarchy clients and boundary cases
 
@@ -39,3 +40,21 @@ example : PWithAdvice (fun n => 2 ^ n - 1) ⊂ PWithAdvice (fun n => 2 ^ n) :=
 -- Positivity is necessary when using natural-number predecessor.
 example : ¬ (PWithAdvice (fun _ => 0 - 1) ⊂ PWithAdvice (fun _ => 0)) := by
   simp
+
+-- Superpolynomial regime separation: pair-input `P/2^n` is `Set.univ`, whereas sequential
+-- input-length-clocked `P/2^n` collapses to `WithPolyAdvice P encBits` (strictly smaller),
+-- and embeds unconditionally into `MAWithAdvice (fun n => 2 ^ n)`.
+example :
+    PWithAdvice (fun n => 2 ^ n) = Set.univ ∧
+    PWithInputClockedAdvice Turing.MultiTapeTM.encBits (fun n => 2 ^ n) =
+      WithPolyAdvice P Turing.MultiTapeTM.encBits ∧
+    WithPolyAdvice P Turing.MultiTapeTM.encBits ⊂ Set.univ ∧
+    PWithInputClockedAdvice Turing.MultiTapeTM.encBits (fun n => 2 ^ n) ⊂
+      PWithAdvice (fun n => 2 ^ n) ∧
+    PWithInputClockedAdvice Turing.MultiTapeTM.encBits (fun n => 2 ^ n) ⊆
+      MAWithAdvice (fun n => 2 ^ n) :=
+  ⟨PWithAdvice_two_pow_eq_univ,
+    PWithInputClockedAdvice_two_pow_eq_WithPolyAdvice,
+    WithPolyAdvice_P_ssubset_univ,
+    PWithInputClockedAdvice_two_pow_ssubset_PWithAdvice,
+    PWithInputClockedAdvice_subset_MAWithAdvice (fun n => 2 ^ n)⟩
