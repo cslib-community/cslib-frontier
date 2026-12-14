@@ -239,7 +239,7 @@ example :
           (fun _ => 2) (fun _ => 6) (fun _ => 6))
         (schnorrGroups.naorReingoldHashedIdealGame (fun _ => PMF.pure d23)
           (fun _ => 2) (fun _ => 6) (fun _ => 6))
-        (schnorrGroups.WithinNRHashedQueries (fun _ => PMF.pure d23) (fun _ => 6) (fun _ => 6))
+        Game.WithinAllQueries
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
   refine schnorrGroups.not_indistinguishableWithin_naorReingoldHashed_of_small_order
     (fun _ => 2) (fun _ => 6) (fun _ => 6) d23 0 ?_
@@ -279,7 +279,7 @@ example :
     ¬ Game.IndistinguishableWithin
         (schnorrGroups.naorReingoldWordRealGame (fun _ => PMF.pure d23) (fun _ => 2))
         (schnorrGroups.naorReingoldWordIdealGame (fun _ => PMF.pure d23) (fun _ => 2))
-        (schnorrGroups.WithinNRGroupQueries (fun _ => PMF.pure d23))
+        Game.WithinAllQueries
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
   refine schnorrGroups.not_indistinguishableWithin_naorReingoldWordGame_const
     (fun _ => 2) d23 0 (by decide) ?_

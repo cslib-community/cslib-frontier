@@ -26,6 +26,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -429,6 +430,59 @@ private abbrev DDHCaller (F : PrimeOrderGroupFamily) := (F.DDHInput × ℕ) × L
 private def ddhCallerEncoding (F : PrimeOrderGroupFamily) : DDHCaller F ↪ List Bool :=
   encProd (encProd F.encDDHInput encUnary) (encList encNat)
 
+/-- Single-query cache invariant and output/cache growth bound for `naorReingoldFrontierOracle`. -/
+theorem naorReingoldFrontierOracle_preserve (F : PrimeOrderGroupFamily) {cE eE : ℕ}
+    (hE : ∀ (d : F.Desc) (x : F.Carrier d),
+      (F.encode d x).length ≤ cE * ((F.encDesc d).length + 1) ^ eE)
+    (n m k : ℕ) (d : F.Desc) (u v w : F.Carrier d) (αs : List ℕ) (query : List Bool)
+    (cache : NaorReingoldCache) (result : List Bool × NaorReingoldCache)
+    (hcache : ∀ entry ∈ cache, ∃ x₁ x₂ : F.Carrier d, entry.2 = (F.encode d x₁, F.encode d x₂))
+    (hresult : result ∈ (ProbComp.eval (F.naorReingoldFrontierOracle n m k d
+      (F.encode d u) (F.encode d v) (F.encode d w) αs query cache)).support) :
+    (∀ entry ∈ result.2, ∃ x₁ x₂ : F.Carrier d, entry.2 = (F.encode d x₁, F.encode d x₂)) ∧
+      result.1.length ≤ cE * ((F.encDesc d).length + 1) ^ eE ∧
+      (naorReingoldCacheEncoding result.2).length ≤ (naorReingoldCacheEncoding cache).length +
+        (4 * query.length + 6 * (cE * ((F.encDesc d).length + 1) ^ eE) + 7) := by
+  let elemBound : ℕ := cE * ((F.encDesc d).length + 1) ^ eE
+  unfold naorReingoldFrontierOracle at hresult
+  by_cases hq : query.length = m
+  · simp only [hq, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_memoize]
+      at hresult
+    supp_cases hresult with ⟨⟨vw, cache'⟩, hvw, rfl⟩
+    let dist : List Bool → PMF (List Bool × List Bool) := fun _ =>
+      ProbComp.eval (F.sampleNaorReingoldPair n d (F.encode d u) (F.encode d v) (F.encode d w))
+    have hpair_enc : ∀ vw ∈ (dist (query.take k)).support,
+        ∃ x₁ x₂ : F.Carrier d, vw = (F.encode d x₁, F.encode d x₂) := by
+      rintro vw0 hvw0
+      dsimp only [dist, sampleNaorReingoldPair] at hvw0
+      supp_cases hvw0 with ⟨σ, _, τ, _, rfl⟩
+      exact ⟨_, _, F.ddhFixedUWordRerandomize_encode _ _ _ _ σ τ⟩
+    obtain ⟨⟨x₁, x₂, hvw_eq⟩, hcache'⟩ := RandomOracle.memoize_invariant dist
+      (fun _ vw => ∃ x₁ x₂ : F.Carrier d, vw = (F.encode d x₁, F.encode d x₂))
+      (query.take k) cache hcache hpair_enc (vw, cache') hvw
+    have hgrowth := memoize_cache_growth_le encBits (encProd encBits encBits) dist
+      (query.take k) cache (3 * elemBound + 2)
+      (fun val hval => by
+        obtain ⟨y₁, y₂, rfl⟩ := hpair_enc val hval
+        rw [length_encProd, encBits_apply, encBits_apply]
+        have h1 := hE d y₁; have h2 := hE d y₂
+        dsimp only [elemBound] at h1 h2 ⊢; omega)
+      (vw, cache') hvw
+    have hchild : (if query.getD k false then vw.2 else vw.1) =
+        F.encode d (if query.getD k false then x₂ else x₁) := by
+      dsimp only at hvw_eq
+      rw [hvw_eq]
+      split_ifs <;> rfl
+    refine ⟨hcache', ?_, ?_⟩
+    · rw [hchild, F.naorReingoldWordSuffix_encode]
+      exact hE d _
+    · dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply, elemBound] at hgrowth ⊢
+      rw [List.length_take] at hgrowth
+      lia
+  · simp only [hq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
+    subst result
+    exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
+
 /-- **`naorReingoldDescToDDHDistinguisher` is uniform strict PPT** whenever `inLen` is computable
 in polynomial time in unary and `adv` is oracle PPT on the security parameter and group
 parameters. -/
@@ -443,16 +497,6 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
     ∃ x₁ x₂ : F.Carrier d, vw = (F.encode d x₁, F.encode d x₂)
   let resources (caller : DDHCaller F) (query : List Bool) : ℕ :=
     4 * query.length + 6 * elemBound caller.1.1.groupParameters + 7
-  have hpair_enc (caller : DDHCaller F) (vw : List Bool × List Bool)
-      (hvw : vw ∈ (ProbComp.eval (F.sampleNaorReingoldPair caller.1.1.secParam
-        caller.1.1.groupParameters (F.encode caller.1.1.groupParameters caller.1.1.leftPublic)
-        (F.encode caller.1.1.groupParameters caller.1.1.rightPublic)
-        (F.encode caller.1.1.groupParameters caller.1.1.candidateShared))).support) :
-      isEncodedPair caller.1.1.groupParameters vw := by
-    simp only [sampleNaorReingoldPair, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hvw
-    obtain ⟨σ, _, τ, _, rfl⟩ := hvw
-    exact ⟨_, _, F.ddhFixedUWordRerandomize_encode _ _ _ _ σ τ⟩
   let runFrontier (caller : DDHCaller F) : ProbComp (Bool × NaorReingoldCache) :=
     (OracleComp.interpret
       (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifFin r))
@@ -478,42 +522,11 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       (by simp)
       (by unfold ddhCallerEncoding; dsimp only [resources, elemBound]; fun_prop) ?_
     intro caller request cache hcache result hresult
-    let d := caller.1.1.groupParameters
-    unfold naorReingoldFrontierOracle at hresult
-    by_cases hq : request.2.length = inLen caller.1.1.secParam
-    · simp only [hq, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_memoize,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
-      obtain ⟨⟨vw, cache'⟩, hvw, rfl⟩ := hresult
-      let dist : List Bool → PMF (List Bool × List Bool) := fun _ =>
-        ProbComp.eval (F.sampleNaorReingoldPair caller.1.1.secParam d
-          (F.encode d caller.1.1.leftPublic) (F.encode d caller.1.1.rightPublic)
-          (F.encode d caller.1.1.candidateShared))
-      obtain ⟨⟨x₁, x₂, hvw_eq⟩, hcache'⟩ := RandomOracle.memoize_invariant dist
-        (fun _ => isEncodedPair d) (request.2.take caller.1.2) cache
-        (fun entry hentry => hcache entry hentry) (hpair_enc caller) (vw, cache') hvw
-      have hgrowth := memoize_cache_growth_le encBits (encProd encBits encBits) dist
-        (request.2.take caller.1.2) cache (3 * elemBound d + 2)
-        (fun val hval => by
-          obtain ⟨y₁, y₂, rfl⟩ := hpair_enc caller val hval
-          rw [length_encProd, encBits_apply, encBits_apply]
-          have h1 := hE d y₁; have h2 := hE d y₂
-          dsimp only [elemBound, d] at h1 h2 ⊢; omega)
-        (vw, cache') hvw
-      have hchild : (if request.2.getD caller.1.2 false then vw.2 else vw.1) =
-          F.encode d (if request.2.getD caller.1.2 false then x₂ else x₁) := by
-        dsimp only at hvw_eq
-        rw [hvw_eq]
-        split_ifs <;> rfl
-      refine ⟨hcache', ?_, ?_⟩
-      · rw [hchild, F.naorReingoldWordSuffix_encode]
-        exact (hE d _).trans (by dsimp only [resources, d]; lia)
-      · dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply, resources, d]
-          at hgrowth ⊢
-        rw [List.length_take] at hgrowth
-        lia
-    · simp only [hq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-      subst result
-      exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
+    obtain ⟨hcache', hlen, hgrowth⟩ := F.naorReingoldFrontierOracle_preserve hE
+      caller.1.1.secParam (inLen caller.1.1.secParam) caller.1.2 caller.1.1.groupParameters
+      caller.1.1.leftPublic caller.1.1.rightPublic caller.1.1.candidateShared
+      caller.2 request.2 cache result hcache hresult
+    exact ⟨hcache', hlen.trans (by dsimp only [resources, elemBound]; lia), hgrowth⟩
   dsimp only [ddhCallerEncoding, runFrontier] at hrun
   realize_ppt [DDHDistinguisher.IsPPT, naorReingoldDescToDDHDistinguisher]
 
@@ -1661,13 +1674,32 @@ private theorem advantage_naorReingoldHashedReal_groupIdeal_eq (F : PrimeOrderGr
     congr 1; funext B
     exact hfn ds hds (fun x => B x • F.generator ds.1)
 
+private theorem isQueryBounded_hashedAdvGroup (F : PrimeOrderGroupFamily)
+    (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ) (adversary : OracleDistinguisher) (n : ℕ)
+    (ds : F.withSeed.Desc) {Q : ℕ}
+    (hQ : (adversary n (F.withSeed.encDesc ds)).IsQueryBounded Q) :
+    (hashedAdvGroup F inLen outLen bound adversary n ds).IsQueryBounded Q := by
+  unfold hashedAdvGroup
+  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hQ
+  cases q with
+  | inl r =>
+    simp only [OracleComp.sumHandler]
+    exact ProbOracleComp.IsQueryBounded.sample _
+  | inr req =>
+    dsimp only [OracleComp.sumHandler, Function.comp_apply]
+    by_cases hlen : req.2.length = inLen n
+    · simp only [hlen, ↓reduceIte, ProbOracleComp.query]
+      rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+      exact OracleComp.IsCostBounded.query _
+    · simp [hlen, OracleComp.IsCostBounded.pure]
+
 /-- Concrete DDH-to-hashed-Naor–Reingold group-ideal advantage bound via `F.withSeed`. -/
 theorem advantage_naorReingoldHashedReal_groupIdeal_le (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ) (Q : F.withSeed.Desc → ℕ) {ε : ℝ≥0}
     (hbound : ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ bound d)
     (hQ : ∀ ds ∈ (F.seededSetup setup (F.linearHashSeedLen outLen bound) n).support,
-      (hashedAdvGroup F inLen outLen bound adversary n ds).IsQueryBounded (Q ds))
+      (adversary n (F.withSeed.encDesc ds)).IsQueryBounded (Q ds))
     (hε : ∀ ds ∈ (F.seededSetup setup (F.linearHashSeedLen outLen bound) n).support,
       ((inLen n + 2 * Q ds : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.withSeed.encDesc ds).length) ≤ ε) :
     Game.advantage
@@ -1691,7 +1723,9 @@ theorem advantage_naorReingoldHashedReal_groupIdeal_le (F : PrimeOrderGroupFamil
     F.ddhRealGame_seededDDHDistinguisher, F.ddhRandomGame_seededDDHDistinguisher]
   exact F.withSeed.advantage_naorReingoldDescGame_le
     (F.seededSetup setup (F.linearHashSeedLen outLen bound)) inLen
-    (hashedAdvGroup F inLen outLen bound adversary) n Q hQ hε
+    (hashedAdvGroup F inLen outLen bound adversary) n Q
+    (fun ds hds => isQueryBounded_hashedAdvGroup F inLen outLen bound adversary n ds (hQ ds hds))
+    hε
 
 private theorem exists_queryBound_hashedAdvGroup {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {outLen : ℕ → ℕ} {bound : F.Desc → ℕ} {descBound : ℕ → ℕ}
