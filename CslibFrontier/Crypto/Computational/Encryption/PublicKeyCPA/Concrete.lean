@@ -11,13 +11,10 @@ public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Foundations.Data.BitString.ListParity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSimulation
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -440,9 +437,8 @@ private theorem isPPTOn_runWithEncryption_runOracle
           resPoly ((input a).length + req.2.length) := by
     rintro a req ⟨⟩ _ ⟨ct, ⟨⟩⟩ hres
     rw [ProbOracleComp.support_sample] at hres
-    simp only [encryptionOracle, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
-    obtain ⟨ct', hct', rfl, _⟩ := hres
+    dsimp only [encryptionOracle] at hres
+    supp_cases hres with ⟨ct', hct', _, _⟩
     have hct_len : ct.length ≤ cE * ((encEncryptInput (param a, pk a, req.2)).length + 1) ^ dE :=
       (hcompE.length_le (param a, pk a, req.2) hct').trans (hcE _)
     have hp_len : (encUnary (param a)).length + (pk a).length ≤
@@ -960,12 +956,10 @@ theorem parityMask_correct (n : ℕ) (keys : List Bool × List Bool)
     (hkeys : keys ∈ (ProbComp.eval (parityMaskKeyGen n)).support) (b : Bool)
     (ct : List Bool) (hct : ct ∈ (ProbComp.eval (parityMaskEncrypt n keys.1 [b])).support) :
     parityMaskDecrypt n keys.2 ct = some [b] := by
-  simp only [parityMaskKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨pk, _, rfl⟩ := hkeys
-  simp only [parityMaskEncrypt, List.headD_cons, ProbComp.eval_pure,
-    PMF.mem_support_pure_iff] at hct
-  subst hct
+  dsimp only [parityMaskKeyGen] at hkeys
+  supp_cases hkeys
+  dsimp only [parityMaskEncrypt] at hct
+  supp_cases hct
   simp [parityMaskDecrypt]
 
 /-- `parityMaskKeyGen` is uniform strict PPT. -/
@@ -1327,11 +1321,8 @@ private theorem runOracleConfigFrom_constWordPTM (w x : List Bool) {OracleState 
             { cfg with tapes := { cfg.tapes with state := none, output := w } } := by
           refine MultiTapeMachine.Config.ext (Turing.Cfg.ext rfl ?_
               (funext fun i => i.elim0) (funext fun i => i.elim0) rfl) ?_
-          · dsimp only [cfg', MultiTapeMachine.Config.step]
-            simp [Turing.Action.apply_inputPos, tapeAct]
-          · funext _
-            dsimp only [cfg', MultiTapeMachine.Config.step]
-            simp
+          · simp [cfg', MultiTapeMachine.Config.step, Turing.Action.apply_inputPos, tapeAct]
+          · funext _; simp [cfg', MultiTapeMachine.Config.step]
         simpa only [hcfgEq] using hstep
       simp only [htr, Function.comp_def]
       exact (congrArg (PMF.bind _) (funext hconst)).trans (PMF.bind_const _ _)
