@@ -21,12 +21,11 @@ namespace CslibFrontierTests.WordRAMAddressSpaceCall
 
 open Cslib.WordRAM (Basis Cond Fits AddressSpaceMode AddressSpaceSig AddressSpaceStore AddressSpace)
 open Cslib.WordRAM.AddressSpace
+open Cslib.WordRAM.RegisterReduce (exactAdditiveSimAdditive exactAdditiveSimExact)
 
 private def addOp : Basis.additive.Op := ⟨.bin .add, by decide⟩
 
 private def subOp : Basis.additive.Op := ⟨.bin .sub, by decide⟩
-
-private def addId : Basis.additive.Hom .additive := Basis.Hom.id .additive
 
 /-! ## Single-caller-address-space multi-slice subroutine call witness -/
 
@@ -46,13 +45,14 @@ private def sliceSig : AddressSpaceSig SlicePort
 private def singleSig : AddressSpaceSig Unit := fun _ => .readWrite .full
 
 private def sliceAdapters : ∀ i, AddressSpaceAdapter singleSig (sliceSig i) .additive 10
-  | .inp => AddressSpaceAdapter.fixedSlice () .readOnly (by decide) (by decide) addId 3 4 8
-      (by decide) (by decide)
-  | .inpAlias => AddressSpaceAdapter.fixedSlice () .readOnly (by decide) (by decide) addId 3 4 8
-      (by decide) (by decide)
-  | .out => AddressSpaceAdapter.fixedSlice () (.readWrite .fixed) (by decide) (by decide) addId 5
-      6 8 (by decide) (by decide)
-  | .tail => AddressSpaceAdapter.tailSlice () (.readWrite .full) (by decide) addId 7 8 (by decide)
+  | .inp => AddressSpaceAdapter.fixedSlice () .readOnly (by decide) (by decide)
+      exactAdditiveSimAdditive 3 4 8 (by decide) (by decide)
+  | .inpAlias => AddressSpaceAdapter.fixedSlice () .readOnly (by decide) (by decide)
+      exactAdditiveSimAdditive 3 4 8 (by decide) (by decide)
+  | .out => AddressSpaceAdapter.fixedSlice () (.readWrite .fixed) (by decide) (by decide)
+      exactAdditiveSimAdditive 5 6 8 (by decide) (by decide)
+  | .tail => AddressSpaceAdapter.tailSlice () (.readWrite .full) (by decide)
+      exactAdditiveSimAdditive 7 8 (by decide)
 
 private def sliceRegMap : Fin 3 → Fin 10 := fun i => ⟨i.val, by omega⟩
 
@@ -228,7 +228,8 @@ example :
       step 8 prog ⟨1, x₁⟩ = .next ⟨2, x₁⟩ ∧
       step 8 prog ⟨2, x₁⟩ = .fault := by
   have h := tailSlice_shrink_underflow (w := 8) (target := ()) (m := .readWrite .full)
-    (σ_p := singleSig) (by decide) rfl addId (base := (7 : Fin 10)) (tmp := (8 : Fin 10))
+    (σ_p := singleSig) (by decide) rfl exactAdditiveSimAdditive (base := (7 : Fin 10))
+    (tmp := (8 : Fin 10))
     (by decide) (caller := ((sliceAdapters .tail).shrink rfl).assemble 0) (pc := 0)
     (x := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩) ⟨[], [], rfl, by simp⟩ (by decide)
   refine h.resolve_left ?_
@@ -244,7 +245,8 @@ example :
       step 8 prog ⟨1, x⟩ = .next ⟨2, x₁⟩ ∧
       step 8 prog ⟨2, x₁⟩ = .fault := by
   obtain ⟨hs0, hrest⟩ := fixedSlice_load_oob (w := 8) (target := ()) (m := .readOnly)
-    (σ_p := singleSig) (by decide) (by decide) addId (base := (3 : Fin 10)) (len := (4 : Fin 10))
+    (σ_p := singleSig) (by decide) (by decide) exactAdditiveSimAdditive (base := (3 : Fin 10))
+    (len := (4 : Fin 10))
     (tmp := (8 : Fin 10)) (d := (0 : Fin 10)) (a := (4 : Fin 10)) (by decide) (by decide)
     (caller := ((sliceAdapters .inp).load 0 4).assemble 0) (pc := 0)
     (x := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩) ⟨[], [], rfl, by simp⟩ le_rfl
@@ -286,6 +288,76 @@ example :
   · dsimp only
     rw [Nat.max_eq_left (hpeak.bounds ()).2, hpeak.nonGrow_eq () (fun _ _ => rfl)]
     rfl
+
+/-! ## Exact-basis adapters, `NotReadsWidth`, and `slice` bridge witnesses -/
+
+example :
+    let pre : Fin (1 + 2) → ℕ := ![2, 11, 22]
+    let tail : AddressSpace := AddressSpace.ofList 8 [33]
+    let backing : AddressSpace := AddressSpace.prependBank pre tail
+    let x : Data Unit 6 := ⟨![0, 1, 1, 2, 3, 0], fun _ => backing⟩
+    let fx : AddressSpaceAdapter singleSig .readOnly .exact 6 :=
+      .fixedSlice () .readOnly (by decide) (by decide) exactAdditiveSimExact 2 3 5
+        (by decide) (by decide)
+    let tl : AddressSpaceAdapter singleSig (.readWrite .full) .exact 6 :=
+      .tailSlice () (.readWrite .full) (by decide) exactAdditiveSimExact 4 5 (by decide)
+    let pt : AddressSpaceAdapter singleSig .readOnly .exact 6 :=
+      .passthrough () .readOnly (by decide) .exact 6
+    fx.NotReadsWidth ∧ tl.NotReadsWidth ∧ pt.NotReadsWidth ∧
+      0 < (fx.load 0 1).size ∧ 0 < (tl.grow 0 rfl).size ∧
+      fx.view x = AddressSpace.ofList 8 [11, 22] ∧
+      tl.view x = tail ∧
+      backing.slice 3 (backing.frontier - 3) = AddressSpace.dropBank 3 backing ∧
+      tail.slice 5 (tail.frontier - 5) = AddressSpace.dropBank 5 tail ∧
+      (AddressSpace.appendWords tail [44, 55]).slice 0 tail.frontier = tail ∧
+      CodeExecPeak 8 (fx.load 0 1) x (fun y _ => y.regs 0 = 22) 3 ∧
+      CodeExecPeak 8 (tl.grow 0 rfl) x
+        (fun y _ => y.regs 0 = 1 ∧ (tl.view y).toList = [33, 0] ∧
+          (y.addressSpaces ()).mem 0 = 2) 3 ∧
+      CodeExecPeak 8 (tl.addressSpaceLen 0) (x.set 4 4) (fun y _ => y.regs 0 = 0) 3 := by
+  intro pre tail backing x fx tl pt
+  have htail : tail.Bounded := AddressSpace.bounded_ofList_iff.mpr (by decide)
+  have hback : backing.Bounded := htail.prependBank (by decide)
+  have hfxView : fx.view x = AddressSpace.ofList 8 [11, 22] := by
+    change backing.slice 1 2 = AddressSpace.ofList 8 [11, 22]
+    rw [AddressSpace.slice_prependBank_of_le pre tail (by decide : 1 + 2 ≤ 1 + 2)]
+    refine AddressSpace.ext rfl rfl (funext fun i => ?_)
+    rcases i with _ | _ | i <;> simp [pre, AddressSpace.ofList]
+  have htlView : tl.view x = tail := by
+    change backing.slice (1 + 2) tail.frontier = tail
+    exact AddressSpace.slice_prependBank_right pre htail.2
+  have hload : CodeExecPeak 8 (fx.load 0 1) x (fun y _ => y.regs 0 = 22) 3 :=
+    (fx.load_spec (w := 8) (d := 0) (a := 1) (v := 22)
+      (show (0 : Fin 6) ≠ 5 by decide) (by simp [fx, AddressSpaceAdapter.fixedSlice])
+      (show (1 : Fin 6) ≠ 5 by decide) (Or.inr (by decide)) (Or.inr (by decide))
+      (by
+        rw [hfxView]
+        decide) (by decide)).mono (fun _ _ h => h.1) le_rfl
+  have hgrow : CodeExecPeak 8 (tl.grow 0 rfl) x
+      (fun y _ => y.regs 0 = 1 ∧ (tl.view y).toList = [33, 0] ∧
+        (y.addressSpaces ()).mem 0 = 2) 3 := by
+    refine (tl.grow_spec (w := 8) (d := 0) (ht := rfl) (x := x)
+      (show (0 : Fin 6) ≠ 5 by decide) (show (0 : Fin 6) ≠ 4 by decide)
+      (show 3 ≤ 4 by decide) (show 3 + (1 + 1) < 2 ^ 8 by decide)
+      (by decide)).mono (fun y _ ⟨hp, hd, _, hmut, _, _⟩ => ?_) le_rfl
+    rw [htlView] at hp hd
+    obtain ⟨_, hvy⟩ := AddressSpace.push?_eq_some.mp hp
+    refine ⟨hd, ?_, (hmut.mem_eq 0 (show ¬(3 ≤ 0) by decide)).trans rfl⟩
+    rw [← hvy]
+    decide
+  have hlen : CodeExecPeak 8 (tl.addressSpaceLen 0) (x.set 4 4) (fun y _ => y.regs 0 = 0) 3 :=
+    (tl.addressSpaceLen_spec (w := 8) (d := 0) (x := x.set 4 4)
+      (show (0 : Fin 6) ≠ 5 by decide) (show (0 : Fin 6) ≠ 4 by decide)
+      (show 4 ≤ 4 by decide) (show 4 + 0 < 2 ^ 8 by decide)
+      (by decide)).mono (fun _ _ h => h.1) le_rfl
+  exact ⟨AddressSpaceAdapter.fixedSlice_notReadsWidth ..,
+    AddressSpaceAdapter.tailSlice_notReadsWidth ..,
+    AddressSpaceAdapter.passthrough_notReadsWidth ..,
+    fx.load_size_pos 0 1, tl.grow_size_pos 0 rfl, hfxView, htlView,
+    AddressSpace.slice_eq_dropBank 3 hback.2,
+    AddressSpace.slice_eq_dropBank 5 htail.2,
+    AddressSpace.slice_appendWords_left [44, 55] htail.2,
+    hload, hgrow, hlen⟩
 
 /-! ## Concrete resizable three-address-space dynamic stack witness -/
 
