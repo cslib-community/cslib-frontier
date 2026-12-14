@@ -6653,6 +6653,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BatsonSpielmanSriva
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.CoinTape
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Sketch
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.SourceBounds
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Schedule
 public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 public import CslibFrontier.Computability.MCSP.CommunicationCut
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
