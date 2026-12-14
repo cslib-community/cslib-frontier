@@ -12,7 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
-import Mathlib.Combinatorics.Colex
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 
 /-!
 # Rowwise restriction from a binary coefficient tensor
@@ -23,12 +23,18 @@ and factor the Lagrange weights by row. Each row selects its grid addresses. A
 distinguished row also selects an exponent and reconstructs the integer coefficient
 from its signed bits [OpenAI2026HamiltonianPermanent, proof of Theorem 11.2].
 
+## Main definitions
+
+* `Cslib.Circuits.signedDigit` picks a binary digit in the matching sign channel.
+* `Cslib.Circuits.signedBinaryTensor` stores those digits on the distinguished row.
+* `Cslib.Circuits.kronecker` substitutes powers of one variable.
+* `Cslib.Circuits.coefficientArray` indexes the coefficients by row addresses and exponent.
+
 ## Main results
 
-* `le_signedBinaryTensor` recovers bounded integer entries over any commutative ring.
-* `specialization_le_coefficientArray` gives a restriction over fields with a suitable
-  grid of distinct powers.
-* `specialization_le_signedBinaryTensor` combines both restrictions over infinite fields.
+* `Cslib.Circuits.le_signedBinaryTensor` recovers bounded integers over a commutative ring.
+* `Cslib.Circuits.specialization_le_coefficientArray` needs a grid of distinct powers.
+* `Cslib.Circuits.specialization_le_signedBinaryTensor` combines them over infinite fields.
 
 ## References
 
@@ -94,23 +100,13 @@ The Boolean sign is true for negative integers. -/
 @[expose] def signedDigit (z : ℤ) (ε : Bool) (j : ℕ) : Bool :=
   (ε == decide (z < 0)) && z.natAbs.testBit j
 
-private theorem sum_bits {n B : ℕ} (h : n < 2 ^ (B + 1)) :
-    (∑ j : Fin (B + 1), if n.testBit j then 2 ^ (j : ℕ) else 0) = n := by
-  rw [Fin.sum_univ_eq_sum_range (fun j => if n.testBit j then 2 ^ j else 0)]
-  simp only [← Nat.mem_bitIndices, ← List.mem_toFinset, ← Finset.sum_filter]
-  have sub : n.bitIndices.toFinset ⊆ range (B + 1) := by
-    intro i hi
-    exact mem_range.mpr ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-      ((Nat.two_pow_le_of_mem_bitIndices (List.mem_toFinset.mp hi)).trans_lt h))
-  rw [filter_mem_eq_inter, inter_eq_right.mpr sub, sum_toFinset_bitIndices_two_pow]
-
 private theorem signedDigit_reconstruct [CommRing K] (z : ℤ) {B : ℕ} (h : z.natAbs < 2 ^ (B + 1)) :
     ∑ s : Bool × Fin (B + 1), (if s.1 then -1 else (1 : K)) * 2 ^ (s.2 : ℕ) *
       (if signedDigit z s.1 s.2 then 1 else 0) = z := by
   have hn : (∑ j : Fin (B + 1), if z.natAbs.testBit j then (2 : K) ^ (j : ℕ) else 0) =
       z.natAbs := by
-    simpa only [Nat.cast_sum, Nat.cast_ite, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_zero] using
-      congrArg (Nat.cast : ℕ → K) (sum_bits h)
+    simpa [Bool.toNat, mul_ite] using
+      congrArg (Nat.cast : ℕ → K) (Nat.sum_two_pow_mul_testBit h)
   rw [Fintype.sum_prod_type, Fintype.sum_bool]
   by_cases hz : z < 0
   · have hneg (a : Fin (B + 1)) :
