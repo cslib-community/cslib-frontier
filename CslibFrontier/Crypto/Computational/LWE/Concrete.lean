@@ -195,8 +195,7 @@ private theorem succProbability_randomGame_lweZeroNoiseRangeDist_le {n m w : ℕ
 
 /-- Exact noiseless-LWE advantage lower bound `1 - 2 ^ (w κ * n κ) / 2 ^ (w κ * m κ)` for
 `lweZeroNoiseRangeDist`. -/
-theorem one_sub_le_advantage_lweZeroNoiseRangeDist {n m w : ℕ → ℕ} (κ : ℕ)
-    (hdim : w κ * n κ ≤ w κ * m κ) :
+theorem one_sub_le_advantage_lweZeroNoiseRangeDist {n m w : ℕ → ℕ} (κ : ℕ) :
     (1 : ℝ≥0) - (2 : ℝ≥0) ^ (w κ * n κ) / (2 : ℝ≥0) ^ (w κ * m κ) ≤
       LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
         (PMF.pi fun _ : Fin (m κ) => LWE.noiseLaw (w κ) 0) (lweZeroNoiseRangeDist n m w κ) := by
@@ -208,12 +207,12 @@ theorem one_sub_le_advantage_lweZeroNoiseRangeDist {n m w : ℕ → ℕ} (κ : �
   have hrand : (Game.succProbability (LWE.randomGame (lweZeroNoiseRangeDist n m w κ)) : ℝ) ≤
       ((2 : ℝ≥0) ^ (w κ * n κ) / (2 : ℝ≥0) ^ (w κ * m κ) : ℝ) := by
     exact_mod_cast succProbability_randomGame_lweZeroNoiseRangeDist_le (n := n) (m := m) (w := w) κ
-  have hdiv : ((2 : ℝ≥0) ^ (w κ * n κ) / (2 : ℝ≥0) ^ (w κ * m κ) : ℝ≥0) ≤ 1 :=
-    div_le_one_of_le₀ (by exact_mod_cast Nat.pow_le_pow_right (by norm_num) hdim) (by positivity)
-  rw [← NNReal.coe_le_coe, LWE.advantage, Game.coe_advantage, hreal, NNReal.coe_one,
-    NNReal.coe_sub hdiv]
+  refine tsub_le_iff_right.mpr ?_
+  rw [← NNReal.coe_le_coe, NNReal.coe_one, NNReal.coe_add, LWE.advantage, Game.coe_advantage,
+    hreal, NNReal.coe_one]
   push_cast at hrand ⊢
-  exact le_trans (by linarith) (le_abs_self _)
+  refine le_trans ?_ (add_le_add (le_abs_self _) le_rfl)
+  linarith
 
 /-- Computable finite-control noiseless-LWE distinguisher for `(n, m, w) = (1, 2, 2)` checking
 whether any `s : Fin 4` satisfies `A *ᵥ s = b` modulo `4`. -/
@@ -328,7 +327,7 @@ theorem three_quarters_le_advantage_lweZeroNoiseFixedDist (κ : ℕ) :
       LWE.eval_randomExperiment, lweZeroNoiseFixedDist_eq_rangeDist]
   rw [heq]
   have h := one_sub_le_advantage_lweZeroNoiseRangeDist (n := fun _ => 1) (m := fun _ => 2)
-    (w := fun _ => 2) κ (by decide)
+    (w := fun _ => 2) κ
   exact le_trans (le_tsub_of_add_le_right (by norm_num)) h
 
 /-- There exists a single polynomially bounded finite-control profile `B` refuting concrete
