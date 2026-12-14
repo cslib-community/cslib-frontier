@@ -211,10 +211,13 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
   · by_cases hp2 : qRegOff n W S a + n ≤ p.val ∧ p.val < qRegOff n W S a + n + a
     · rw [ite_eq_right hp1, ite_eq_left hp2, dite_eq_left hp2, hcopy.2 _ (fun i _ h => by omega),
         readBit_of_lt Xz (by omega), show Xz = glue (blockEmb (qAdvOff n W S) hqAdv) z X0 from rfl,
-        glue_blockEmb_apply, dite_eq_left (by omega), Nat.add_sub_cancel_left]
+        glue_blockEmb_apply]
+      simp only [Fin.val_mk]
+      rw [dite_eq_left (by omega), Nat.add_sub_cancel_left]
     · rw [ite_eq_right hp1, ite_eq_right hp2, dite_eq_right hp2]
       by_cases hp3 : qRegOff n W S a ≤ p.val ∧ p.val < qRegOff n W S a + W
-      · rw [dite_eq_left hp3, ← readBit_fin (inputState W x), Fin.val_mk]
+      · rw [dite_eq_left hp3, ← readBit_fin (inputState W x)]
+        simp only [Fin.val_mk]
         by_cases hpn : p.val - qRegOff n W S a < n
         · have h1 := hcopy.1 (p.val - qRegOff n W S a) hpn
           rw [Nat.add_sub_of_le hp3.1] at h1
@@ -268,18 +271,13 @@ theorem universalQuantumVerifier_witnessLength (W S a : ℕ → ℕ)
     (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).witnessLength n =
       witLen (W n) (S n) (a n) := by
   dsimp only [universalQuantumVerifier]
-  rfl
-
-private theorem subst_self {m : ℕ} (h : m = m) (x : Qubits m) : h ▸ x = x := by
-  cases h
-  rfl
 
 /-- Combined advice state for `universalQuantumVerifier`: encoded circuit `gs` in basis form
 tensored with the `a n`-qubit advice state `φ`. -/
 noncomputable def combinedQAdv (W S a : ℕ) (gs : List GateCode) (φ : Qubits a) :
     Qubits (witLen W S a) :=
   embedState (blockEmb (S * Universal.slotWidth W) le_rfl)
-    (inputState (witLen W S a) (Universal.encodeCircuit W S gs)) φ
+    (inputState (S * Universal.slotWidth W + a) (Universal.encodeCircuit W S gs)) φ
 
 theorem norm_combinedQAdv {W S a : ℕ} (gs : List GateCode) {φ : Qubits a} (hφ : ‖φ‖ = 1) :
     ‖combinedQAdv W S a gs φ‖ = 1 := by
@@ -295,8 +293,8 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
     embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
       embedState (blockEmb (qAdvOff n W S) hqAdv) X0 φ := by
   intro N X0 hqAdv
-  have hlen : (x ++ Universal.encodeCircuit W S gs).length ≤ n + witLen W S a := by
-    simp [Universal.length_encodeCircuit, hx, witLen]
+  have hlen : (x ++ Universal.encodeCircuit W S gs).length ≤ n + (S * Universal.slotWidth W + a) := by
+    simp [Universal.length_encodeCircuit, hx]
   rw [combinedQAdv, embedState_embedState,
     show (blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h) =
         blockEmb (qAdvOff n W S) hqAdv from DFunLike.ext _ _ fun i =>
@@ -330,12 +328,24 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
       qHAncOff x.length (W x.length) (S x.length) (a x.length) := by
     simp only [List.length_append, Universal.length_encodeCircuit, qHAncOff, qRegOff, qAdvOff]
     omega
-  unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
-  dsimp only [universalQuantumVerifier]
-  rw [subst_self, embedState_combinedQAdv (by
-        simp only [N, qWidth, qSc0, qHAncOff, qRegOff, qAdvOff, witLen]
-        omega) rfl gs φ,
-    qSimCodes, List.append_assoc, Circuit.ofCodes_append, Circuit.eval_append,
+  have hna_wit : x.length + witLen (W x.length) (S x.length) (a x.length) ≤ N := by
+    simp only [N, qWidth, qSc0, qHAncOff, qRegOff, qAdvOff, witLen]
+    omega
+  have hLHS : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).acceptProb x
+        ((universalQuantumVerifier_witnessLength W S a hW_pt hS_pt ha_pt hna x.length).symm ▸
+          combinedQAdv (W x.length) (S x.length) (a x.length) gs φ) =
+      measureProb (Circuit.eval (Circuit.ofCodes N (qSimCodes x.length (W x.length) (S x.length)
+          (a x.length)))
+        (embedState (blockEmb x.length hna_wit) (inputState N x)
+          (combinedQAdv (W x.length) (S x.length) (a x.length) gs φ))) (accepting N) := by
+    unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
+    refine UniversalSim.measureProb_eval_eq_of_eq (by dsimp [universalQuantumVerifier])
+      (by dsimp [universalQuantumVerifier])
+      (universalQuantumVerifier_witnessLength W S a hW_pt hS_pt ha_pt hna x.length) _ _
+      (fun _ _ => rfl) x _ _ (by
+        dsimp only [universalQuantumVerifier]
+        exact HEq.rfl)
+  rw [hLHS, embedState_combinedQAdv hna_wit rfl gs φ, qSimCodes, List.append_assoc, Circuit.ofCodes_append, Circuit.eval_append,
     Circuit.eval_ofCodes_embedState (isClassical_setupCodes (hna x.length)) _ _ _ _
       (classicalRun_setupCodes_glue (hna x.length) rfl
         (Universal.length_encodeCircuit _ _ _).le) φ,
@@ -622,7 +632,6 @@ theorem BQPQCircuitPoly_eq_BQPQPoly (enc : α ↪ List Bool) :
             (embedState (blockEmb 0 (by simpa [A'] using hcq n)) (fun _ => false) (φ n)) =
           ψ n := by
         dsimp only [ψ, V, universalQuantumVerifier]
-        exact subst_self _ _
       rw [← harg, acceptProb_universalQuantumVerifier W S A' hW_pt hS_pt hA_pt hna
         (by dsimp [W]; omega) ((hgs_len n).trans (hcs n)) (fun g hg => (hgs_wf n g hg).mono hwW)]
       exact measureProb_widen_qAdv (hw_pos n) hwW (hnqw n) (hcq n) (hna n) (hgs_wf n) rfl (φ n)
@@ -694,10 +703,12 @@ private theorem zeroWitness_QMA_bounds {V : UniformVerifierFamily} {x : List Boo
       V.acceptProb x (Nat.add_zero (V.witnessLength x.length) ▸ tensorState ψ φ) ≤ 1 / 3) := by
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
   · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by rw [ket_apply, ite_eq_left rfl]
-    rw [tensorState_zero_right, h1, one_smul]
-    exact h.1 ha
-  · rw [tensorState_zero_right, V.acceptProb_smul, norm_qubits_zero_default hφ, one_pow, one_mul]
-    exact h.2 ha
+    have h0 := (tensorState_zero_right ψ (ket default)).trans (by rw [h1, one_smul])
+    exact (h.1 ha).trans_eq (congrArg (V.acceptProb x) h0).symm
+  · have hacc := (congrArg (V.acceptProb x) (tensorState_zero_right ψ φ)).trans
+      (V.acceptProb_smul x _ _)
+    rw [norm_qubits_zero_default hφ, one_pow, one_mul] at hacc
+    exact hacc.trans_le (h.2 ha)
 
 /-- **`BQP/poly ⊆ QMA/poly`**: a `BQP/poly` verifier uses zero quantum witness qubits. -/
 theorem BQPWithClassicalAdvice_subset_QMAWithClassicalAdvice (enc : α ↪ List Bool) :
