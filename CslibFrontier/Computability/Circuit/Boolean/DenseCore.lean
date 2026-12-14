@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Computability.Communication.DenseRestriction
-public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Circuit.Boolean.HardDistribution
 import CslibFrontier.Computability.Circuit.Boolean.HardSet
 import Mathlib.Tactic.FieldSimp
@@ -52,7 +51,6 @@ is not formalized.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.two_thirds_le_half_add`: the threshold arithmetic.
 * `Cslib.Circuits.Boolean.le_ecomplexity_composeKW_of_hard`: dense subsets of a hard set are hard.
 * `Cslib.Circuits.Boolean.exists_core`: Theorem 1.7.
 
@@ -83,7 +81,7 @@ private theorem nonempty_of_hard {g : BitString n → Bool} {S : Finset (BitStri
 
 /-- At relative density `ρ ≥ (1 + 2^{1-m})/3`, the accuracy bound of Lemma 6.2 is at least
 `2/3`: `1/2 + (2ᵐ ρ - 1)/(2 (2ᵐ - 1)) ≥ 1/2 + 1/6`, with equality at the threshold. -/
-theorem two_thirds_le_half_add {m : ℕ} (hm : 1 ≤ m) {ρ : ℝ}
+private theorem two_thirds_le_half_add {m : ℕ} (hm : 1 ≤ m) {ρ : ℝ}
     (hρ : (1 + 2 / (2 : ℝ) ^ m) / 3 ≤ ρ) :
     2 / 3 ≤ 1 / 2 + (2 ^ m * ρ - 1) / (2 * (2 ^ m - 1)) := by
   have hP : (2 : ℝ) ≤ 2 ^ m := by
