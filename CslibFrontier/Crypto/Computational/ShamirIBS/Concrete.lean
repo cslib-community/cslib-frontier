@@ -73,7 +73,6 @@ recovery, and concrete attack separations for word-level RSA Shamir identity-bas
   `Cslib.Crypto.shamirIBSEufIdCma_of_rsaControlWithin`: finite-control reduction extraction,
   concrete transfers, and asymptotic recovery.
 * `Cslib.Crypto.ShamirIBS.isOraclePPT_zeroQueryOneForger`,
-  `Cslib.Crypto.ShamirIBS.succProbability_shamirIBSEufIdCmaGame_zeroQueryOneForger`,
   `Cslib.Crypto.ShamirIBS.inv_totient_le_succProbability_zeroQueryOneForger`,
   `Cslib.Crypto.ShamirIBS.not_eufIdCma_of_bounded_totient`: `0`-query totient lower bound and
   refutation.
@@ -462,14 +461,6 @@ private theorem shamirIBSEufIdCmaGame_zeroQueryOneForger_apply_true
   rw [tsum_fintype, Finset.sum_eq_single (1 : (ZMod desc.modulus)ˣ)
     (fun u _ hu => by simp [hu]) (fun h1 => absurd (Finset.mem_univ _) h1)]
   simp [PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient]
-
-/-- Exact totient-inverse average success probability of `zeroQueryOneForger` for any `gen` and
-`challengeWidth`. -/
-theorem succProbability_shamirIBSEufIdCmaGame_zeroQueryOneForger
-    (gen : RSAGen) (challengeWidth : ℕ → ℕ) (n : ℕ) :
-    Game.succProbability (shamirIBSEufIdCmaGame gen challengeWidth zeroQueryOneForger n) =
-      (∑' desc : RSADesc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹).toNNReal := by
-  rw [Game.succProbability, shamirIBSEufIdCmaGame_zeroQueryOneForger_apply_true]
 
 /-- Whenever every key in `(gen n).support` has `desc.modulus.totient ≤ M`, `zeroQueryOneForger`
 breaks `shamirIBSEufIdCmaGame gen challengeWidth` with probability at least `(M : ℝ≥0)⁻¹`. -/
