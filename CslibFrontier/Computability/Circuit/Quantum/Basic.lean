@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Quantum.Measurement
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.Permutation
+import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Quantum circuits
@@ -44,7 +45,7 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 
 ## Main definitions
 
-* `Cslib.Quantum.Qubits`: the `n`-qubit state space.
+* `Cslib.Quantum.Qubits`, `Cslib.Quantum.tensorState`: the `n`-qubit state space and tensor product.
 * `Cslib.Quantum.unitaryEquiv`: a unitary matrix as a linear isometric equivalence.
 * `Cslib.Quantum.Gate`, `Cslib.Quantum.PlacedGate`: gates, and gates applied to chosen qubits.
 * `Cslib.Quantum.splitEquiv`, `Cslib.Quantum.place`: splitting the register along chosen qubits,
@@ -61,6 +62,7 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 
 ## Main results
 
+* `Cslib.Quantum.norm_tensorState`: the norm of a tensor product state is the product of norms.
 * `Cslib.Quantum.place_apply`, `Cslib.Quantum.PlacedGate.matrix_apply`: the entries of a placed
   unitary.
 * `Cslib.Quantum.PlacedGate.eval_ket_apply`: a placed gate maps `|x⟩` to its column `x`.
@@ -91,6 +93,36 @@ variable {n k : ℕ}
 /-- The state space `ℂ^{{0,1}^n}` of an `n`-qubit register, whose computational basis is indexed by
 bit strings `Fin n → Bool`. -/
 abbrev Qubits (n : ℕ) := EuclideanSpace ℂ (Fin n → Bool)
+
+/-- The tensor product `ψ ⊗ φ` of an `a`-qubit state and a `b`-qubit state in `Qubits (a + b)`. -/
+noncomputable def tensorState {a b : ℕ} (ψ : Qubits a) (φ : Qubits b) : Qubits (a + b) :=
+  WithLp.toLp 2 fun z => ψ.ofLp (z ∘ Fin.castAdd b) * φ.ofLp (z ∘ Fin.natAdd a)
+
+@[simp] theorem tensorState_apply {a b : ℕ} (ψ : Qubits a) (φ : Qubits b)
+    (z : Fin (a + b) → Bool) :
+    (tensorState ψ φ).ofLp z = ψ.ofLp (z ∘ Fin.castAdd b) * φ.ofLp (z ∘ Fin.natAdd a) :=
+  rfl
+
+/-- Norm of a product state `‖ψ ⊗ φ‖ = ‖ψ‖ * ‖φ‖`. -/
+theorem norm_tensorState {a b : ℕ} (ψ : Qubits a) (φ : Qubits b) :
+    ‖tensorState ψ φ‖ = ‖ψ‖ * ‖φ‖ := by
+  have hsq : ‖tensorState ψ φ‖ ^ 2 = (‖ψ‖ * ‖φ‖) ^ 2 := by
+    rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+    let e : (Fin a → Bool) × (Fin b → Bool) ≃ (Fin (a + b) → Bool) :=
+      Fin.appendEquiv (α := Bool) a b
+    have hre := (Fintype.sum_equiv e
+      (fun p => ‖(tensorState ψ φ).ofLp (e p)‖ ^ 2)
+      (fun z => ‖(tensorState ψ φ).ofLp z‖ ^ 2) (fun _ => rfl)).symm
+    rw [hre, Fintype.sum_prod_type]
+    have hterm (u : Fin a → Bool) (v : Fin b → Bool) :
+        ‖(tensorState ψ φ).ofLp (e (u, v))‖ ^ 2 = ‖ψ.ofLp u‖ ^ 2 * ‖φ.ofLp v‖ ^ 2 := by
+      have hl : (e (u, v)) ∘ Fin.castAdd b = u := funext fun i => Fin.append_left u v i
+      have hr : (e (u, v)) ∘ Fin.natAdd a = v := funext fun j => Fin.append_right u v j
+      rw [tensorState_apply, hl, hr, norm_mul, mul_pow]
+    simp_rw [hterm, ← Finset.mul_sum, ← Finset.sum_mul]
+  have h := congrArg Real.sqrt hsq
+  rwa [Real.sqrt_sq (norm_nonneg _), Real.sqrt_sq (mul_nonneg (norm_nonneg _) (norm_nonneg _))]
+    at h
 
 /-- A unitary matrix, as a linear isometric equivalence of Euclidean space. -/
 noncomputable def unitaryEquiv {ι : Type*} [Fintype ι] [DecidableEq ι]

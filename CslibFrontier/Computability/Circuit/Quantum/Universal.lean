@@ -1844,6 +1844,19 @@ private theorem ParallelLayout.agreeOff_domEmb_iff {N witOff W S Q : ℕ}
           simp [hjj, ha] at hj'
         · exact L.hAnc_disj_hAnc q' q hqq j'.val j'.isLt j hj hv
 
+/-- The number of inactive (free) Hadamard ancilla slots equals `plusCount`. -/
+theorem card_filter_not_isActiveH (W : ℕ) (bits : List Bool) (S : ℕ) :
+    (Finset.univ.filter fun j : Fin S => !isActiveH W bits j.val).card = plusCount W bits S := by
+  rw [plusCount, ← List.toFinset_card_of_nodup (List.nodup_range.filter _),
+    ← Finset.card_map Fin.valEmbedding]
+  exact congrArg Finset.card (Finset.ext fun a => by simp [Fin.exists_iff, and_comm])
+
+/-- Squared modulus of `((√2)⁻¹) ^ k` is `(2 ^ k)⁻¹`. -/
+theorem norm_inv_sqrt_two_pow_sq (k : ℕ) :
+    ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ k‖ ^ 2 = ((2 : ℝ) ^ k)⁻¹ := by
+  rw [norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv, abs_of_nonneg (Real.sqrt_nonneg 2),
+    ← pow_mul, mul_comm _ 2, pow_mul, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), inv_pow]
+
 /-- **Exact parallel multi-copy measurement distribution** for `Q` copies of `Universal.codes`
 under a `ParallelLayout` (pairwise-disjoint data registers `regOff q` and Hadamard ancillas
 `hAncOff q` sharing a read-only witness `witOff`, with scratch blocks `sc0 q` disjoint from all
@@ -1880,14 +1893,10 @@ theorem measureProb_parallel_codes_post {N witOff W S Q : ℕ}
   let emb (q : Fin Q) := blockEmb (regOff q) (L.layout q).reg_end
   let freeS : Finset (Fin S) := Finset.univ.filter fun j => !isActiveH W bits j.val
   let domEmb := L.domEmb freeS
-  have hfreeS_card : freeS.card = plusCount W bits S := by
-    rw [plusCount, ← List.toFinset_card_of_nodup (List.nodup_range.filter _),
-      ← Finset.card_map Fin.valEmbedding]
-    exact congrArg Finset.card (Finset.ext fun a => by simp [freeS, Fin.exists_iff, and_comm])
+  have hfreeS_card : freeS.card = plusCount W bits S := card_filter_not_isActiveH W bits S
   have hnorm_sC : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ plusCount W bits S‖ ^ 2 =
-      ((2 : ℝ) ^ plusCount W bits S)⁻¹ := by
-    rw [norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv, abs_of_nonneg (Real.sqrt_nonneg 2),
-      ← pow_mul, mul_comm _ 2, pow_mul, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), inv_pow]
+      ((2 : ℝ) ^ plusCount W bits S)⁻¹ :=
+    norm_inv_sqrt_two_pow_sq (plusCount W bits S)
   let F (z : ((Fin Q × Fin W) ⊕ (Fin Q × {j : Fin S // j ∈ freeS})) → Bool) : ℝ :=
     (((2 : ℝ) ^ plusCount W bits S)⁻¹) ^ Q *
       ((if P (fun q => z (.inl (q, ⟨0, hW⟩))) then (1 : ℝ) else 0) *

@@ -1,21 +1,23 @@
 /-
-Copyright (c) 2026 Nick L. Leppelmeier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Nick L. Leppelmeier
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Circuit.Quantum.Universal
 public import CslibFrontier.Computability.Circuit.Quantum.Verifier
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.QMA
+import CslibFrontier.Computability.Circuit.Quantum.Counter
 import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -34,8 +36,7 @@ quantum simulators over the native finite gate set `{H, NOT, CNOT, Toffoli}` (`G
    `ψ : Qubits W`.
 3. **Uniform verifier and `BQP` / `PromiseBQP` simulators**:
    * `Cslib.Quantum.UniformVerifierFamily.universalSim` and `.universalSimAmplify`;
-   * `Cslib.Complexity.validCircuitSet_mem_P` / `_mem_BQP` via
-     `Universal.computableInPolyTime_validCircuit`;
+   * `Cslib.Complexity.validCircuitSet_mem_P` via `Universal.computableInPolyTime_validCircuit`;
    * `Cslib.Complexity.boundedUniversalPromise_mem_PromiseBQP` for monotone polynomial circuit
      size and width bounds `(W, S)`.
 
@@ -45,9 +46,25 @@ quantum simulators over the native finite gate set `{H, NOT, CNOT, Toffoli}` (`G
   `Cslib.Quantum.UniversalSim.amplifyCodes`: universal simulator circuits with `Q`-copy support.
 * `Cslib.Quantum.UniformVerifierFamily.universalSim`, `.universalSimAmplify`: uniform quantum
   verifiers simulating circuit encodings from their witness register.
-* `Cslib.Complexity.PromiseBQP`, `Cslib.Complexity.BoundedUniversalInput`,
+* `Cslib.Complexity.PromiseBQP`, `Cslib.Complexity.UniversalCircuitDesc`,
+  `Cslib.Complexity.validCircuitSet`, `Cslib.Complexity.BoundedUniversalInput`,
   `Cslib.Complexity.boundedUniversalPromise`: promise problems for `BQP` and bounded-size
   universal quantum circuit evaluation.
+
+## Main results
+
+* `Cslib.Quantum.UniversalSim.acceptProb_singleCodes`,
+  `Cslib.Quantum.UniversalSim.acceptProb_thresholdCodes`,
+  `Cslib.Quantum.UniversalSim.one_sub_le_acceptProb_amplifyCodes`,
+  `Cslib.Quantum.UniversalSim.acceptProb_amplifyCodes_le`: exact classical-input universal
+  simulation and `(8 / 9) ^ r` majority-vote error reduction.
+* `Cslib.Quantum.UniversalSim.measureProb_codes_embedState_swap`: exact quantum-input universal
+  simulation.
+* `Cslib.Quantum.UniformVerifierFamily.acceptProb_universalSim_encodeCircuit`: exact simulation of
+  any encoded gate-code circuit by `UniformVerifierFamily.universalSim`.
+* `Cslib.Complexity.validCircuitSet_mem_P`,
+  `Cslib.Complexity.boundedUniversalPromise_mem_PromiseBQP`: polynomial-time circuit validation
+  and `PromiseBQP` membership of bounded universal quantum circuit evaluation.
 -/
 
 public section
@@ -62,73 +79,73 @@ namespace UniversalSim
 
 /-- Start of the first simulation block after the `n`-bit input, `S * slotWidth W` witness bits,
 and a 1-qubit buffer ensuring every block offset is strictly positive. -/
-@[expose] def copyBase (n W S : ℕ) : ℕ :=
+private def copyBase (n W S : ℕ) : ℕ :=
   n + S * Universal.slotWidth W + 1
 
 /-- Start of the `W`-qubit data register of simulation copy `q`. -/
-@[expose] def regOff (n W S q : ℕ) : ℕ :=
+private def regOff (n W S q : ℕ) : ℕ :=
   copyBase n W S + q * (W + S + 5)
 
 /-- Start of the `S`-qubit Hadamard ancilla register of simulation copy `q`. -/
-@[expose] def hAncOff (n W S q : ℕ) : ℕ :=
+private def hAncOff (n W S q : ℕ) : ℕ :=
   regOff n W S q + W
 
 /-- Start of the `5`-qubit scratch block of simulation copy `q`. -/
-@[expose] def sc0 (n W S q : ℕ) : ℕ :=
+private def sc0 (n W S q : ℕ) : ℕ :=
   hAncOff n W S q + S
 
 /-- Total wires strictly preceding the threshold counter after `Q` parallel simulation blocks. -/
-@[expose] def ctrBase (n W S Q : ℕ) : ℕ :=
+private def ctrBase (n W S Q : ℕ) : ℕ :=
   copyBase n W S + Q * (W + S + 5)
 
 /-- Register width of the single-copy universal simulator. -/
-@[expose] def singleWidth (n W S : ℕ) : ℕ :=
+def singleWidth (n W S : ℕ) : ℕ :=
   ctrBase n W S 1
 
 /-- Register width of the `Q`-copy threshold universal simulator with threshold `t`. -/
-@[expose] def thresholdWidth (n W S Q t : ℕ) : ℕ :=
+def thresholdWidth (n W S Q t : ℕ) : ℕ :=
   ctrBase n W S Q + 1 + (Q + 1) * (t + 1)
 
 /-- Register width of the `2 * r`-copy majority-amplified universal simulator. -/
-@[expose] def amplifyWidth (n W S r : ℕ) : ℕ :=
+def amplifyWidth (n W S r : ℕ) : ℕ :=
   thresholdWidth n W S (2 * r) r
 
 /-- Answer qubit carrying the strict-majority outcome of `thresholdCodes`. -/
-@[expose] def thresholdAnswer (n W S Q t : ℕ) : ℕ :=
+private def thresholdAnswer (n W S Q t : ℕ) : ℕ :=
   Counter.level (ctrBase n W S Q) (t + 1) Q t
 
 /-- CNOT layer copying the `n` input bits `0 .. n - 1` into each simulation block `0 .. Q - 1`. -/
-@[expose] def copyInCodes (n W S Q : ℕ) : List GateCode :=
+private def copyInCodes (n W S Q : ℕ) : List GateCode :=
   (List.range Q).flatMap fun q =>
     (List.range n).map fun i => ⟨false, regOff n W S q + i, [i]⟩
 
 /-- Copy the input into `Q` disjoint blocks and run `Q` parallel universal circuit evaluators. -/
-@[expose] def parallelSimCodes (n W S Q : ℕ) : List GateCode :=
+private def parallelSimCodes (n W S Q : ℕ) : List GateCode :=
   copyInCodes n W S Q ++
     (List.range Q).flatMap fun q =>
       Universal.codes n (regOff n W S q) (hAncOff n W S q) (sc0 n W S q) W S
 
 /-- Single-copy universal simulator circuit. -/
-@[expose] def singleCodes (n W S : ℕ) : List GateCode :=
+def singleCodes (n W S : ℕ) : List GateCode :=
   parallelSimCodes n W S 1 ++ swapCodes (regOff n W S 0)
 
 /-- `Q`-copy threshold universal simulator circuit accepting iff strictly more than `t` copies
 accept. -/
-@[expose] def thresholdCodes (n W S Q t : ℕ) : List GateCode :=
+def thresholdCodes (n W S Q t : ℕ) : List GateCode :=
   parallelSimCodes n W S Q ++
     Counter.codes (ctrBase n W S Q) (t + 1) (fun q => regOff n W S q) Q ++
     swapCodes (thresholdAnswer n W S Q t)
 
 /-- `2 * r`-copy majority-amplified universal simulator circuit. -/
-@[expose] def amplifyCodes (n W S r : ℕ) : List GateCode :=
+def amplifyCodes (n W S r : ℕ) : List GateCode :=
   thresholdCodes n W S (2 * r) r
 
-theorem ctrBase_lt_thresholdWidth {n W S Q t : ℕ} :
+private theorem ctrBase_lt_thresholdWidth {n W S Q t : ℕ} :
     ctrBase n W S Q < thresholdWidth n W S Q t := by
   simp only [thresholdWidth]
   omega
 
-theorem thresholdAnswer_lt_width {n W S Q t : ℕ} :
+private theorem thresholdAnswer_lt_width {n W S Q t : ℕ} :
     thresholdAnswer n W S Q t < thresholdWidth n W S Q t := by
   simp only [thresholdAnswer, Counter.level, thresholdWidth]
   have hmul : Q * (t + 1) + t + 1 ≤ (Q + 1) * (t + 1) := by
@@ -136,12 +153,13 @@ theorem thresholdAnswer_lt_width {n W S Q t : ℕ} :
     omega
   omega
 
-theorem ctrBase_lt_thresholdAnswer {n W S Q t : ℕ} :
+private theorem ctrBase_lt_thresholdAnswer {n W S Q t : ℕ} :
     ctrBase n W S Q < thresholdAnswer n W S Q t := by
   simp only [thresholdAnswer, Counter.level]
   omega
 
-theorem range_flatMap_codes_eq_finRange {witOff : ℕ} {regOff hAncOff sc0 : ℕ → ℕ} (W S Q : ℕ) :
+private theorem range_flatMap_codes_eq_finRange {witOff : ℕ} {regOff hAncOff sc0 : ℕ → ℕ}
+    (W S Q : ℕ) :
     ((List.range Q).flatMap fun q =>
         Universal.codes witOff (regOff q) (hAncOff q) (sc0 q) W S) =
       (List.finRange Q).flatMap fun q : Fin Q =>
@@ -157,7 +175,7 @@ private theorem block_disj {n W S q₁ q₂ a₁ a₂ : ℕ} (hne : q₁ ≠ q�
 
 /-- Valid `Universal.ParallelLayout` for `Q` simulation blocks on any register of width
 `N ≥ ctrBase n W S Q`. -/
-theorem parallelLayout {N n W S Q : ℕ} (hN : ctrBase n W S Q ≤ N) :
+private theorem parallelLayout {N n W S Q : ℕ} (hN : ctrBase n W S Q ≤ N) :
     Universal.ParallelLayout N n W S Q
       (fun q : Fin Q => regOff n W S q.val)
       (fun q : Fin Q => hAncOff n W S q.val)
@@ -194,7 +212,8 @@ theorem parallelLayout {N n W S Q : ℕ} (hN : ctrBase n W S Q ≤ N) :
 
 /-- The CNOT input-copy array is a well-formed classical circuit whenever `n ≤ W` and
 `ctrBase n W S Q ≤ N`. -/
-theorem isClassical_copyInCodes {N n W S Q : ℕ} (hnW : n ≤ W) (hN : ctrBase n W S Q ≤ N) :
+private theorem isClassical_copyInCodes {N n W S Q : ℕ} (hnW : n ≤ W)
+    (hN : ctrBase n W S Q ≤ N) :
     IsClassical N (copyInCodes n W S Q) := by
   refine IsClassical.flatMap fun q hq => fun g hg => ?_
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
@@ -217,7 +236,7 @@ private theorem regOff_add_eq_inj {n W S q₁ q₂ i₁ i₂ : ℕ}
   exact ⟨rfl, Nat.add_left_cancel h'⟩
 
 /-- Exact bit-by-bit semantics of `copyInCodes n W S Q` on any basis state `X`. -/
-theorem readBit_classicalRun_copyInCodes {N n W S Q : ℕ} (hnW : n ≤ W)
+private theorem readBit_classicalRun_copyInCodes {N n W S Q : ℕ} (hnW : n ≤ W)
     (hN : ctrBase n W S Q ≤ N) (X : Fin N → Bool) (p : ℕ) :
     readBit (classicalRun (copyInCodes n W S Q) X) p =
       if ∃ q < Q, ∃ i < n, p = regOff n W S q + i then
@@ -277,28 +296,21 @@ private theorem classicalRun_copyInCodes_anc_props {N n W S Q : ℕ} (hnW : n �
       readBit X p = readBit (inputState N (x ++ bits)) p := by
     dsimp only [X]
     rw [readBit_classicalRun_copyInCodes hnW hN, ite_eq_right]
-    rintro ⟨q, hq, i, hi, hpe⟩
-    exact hp q hq i hi hpe
-  have hsep : ∀ ⦃q₁ q₂ : ℕ⦄, q₁ ≠ q₂ → ∀ a₁ < W + S + 5, ∀ a₂ < W + S + 5,
-      regOff n W S q₁ + a₁ ≠ regOff n W S q₂ + a₂ := fun q₁ q₂ hne a₁ ha₁ a₂ ha₂ h =>
-    block_disj hne (by simp only [regOff] at h; simpa only [Nat.add_assoc] using h) ha₁ ha₂
-  refine ⟨fun i hi => ?_, fun q j hj => ?_, fun q k hk => ?_, fun p hp => ?_⟩
+    exact fun ⟨q, hq, i, hi, hpe⟩ => hp q hq i hi hpe
+  have hnonreg (q : Fin Q) {a : ℕ} (ha_lo : W ≤ a) (ha_hi : a < W + S + 5) :
+      readBit X (regOff n W S q.val + a) = false := by
+    rw [hnotin _ fun q' _ i hi h => ?_, readBit_inputState_of_le]
+    · simp only [List.length_append, hx, regOff, copyBase]; omega
+    · by_cases hqq : q.val = q'
+      · subst hqq; omega
+      · exact block_disj hqq (by simp only [regOff] at h; simpa only [Nat.add_assoc] using h)
+          ha_hi (by omega)
+  refine ⟨fun i hi => ?_, fun q j hj => hnonreg q (by omega) (by omega),
+    fun q k hk => hnonreg q (by omega) (by omega), fun p hp => ?_⟩
   · rw [hnotin _ fun q _ j _ h => by simp only [regOff, copyBase] at h; omega,
       readBit_inputState hlen_xb, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
       List.getElem?_append_right (by omega)]
     simp [hx]
-  · rw [hnotin _ fun q' _ i hi h => ?_, readBit_inputState_of_le]
-    · simp only [List.length_append, hx, hAncOff, regOff, copyBase]; omega
-    · by_cases hqq : q.val = q'
-      · subst hqq; simp only [hAncOff] at h; omega
-      · exact hsep hqq (W + j) (by omega) i (by omega)
-          (by simp only [hAncOff] at h; simpa only [Nat.add_assoc] using h)
-  · rw [hnotin _ fun q' _ i hi h => ?_, readBit_inputState_of_le]
-    · simp only [List.length_append, hx, sc0, hAncOff, regOff, copyBase]; omega
-    · by_cases hqq : q.val = q'
-      · subst hqq; simp only [sc0, hAncOff] at h; omega
-      · exact hsep hqq (W + S + k) (by omega) i (by omega)
-          (by simp only [sc0, hAncOff] at h; simpa only [Nat.add_assoc] using h)
   · rw [hnotin _ fun q hq i hi h => ?_, readBit_inputState_of_le]
     · simp only [List.length_append, hx]
       have : copyBase n W S ≤ p := hp.trans' (by simp [ctrBase])
@@ -345,7 +357,8 @@ private theorem classicalRun_copyInCodes_inputState_props {N n W S Q : ℕ} (hnW
         ← readBit_fin (inputState W x), readBit_inputState_of_le (by omega)]
   exact ⟨hreg, classicalRun_copyInCodes_anc_props hnW hN hx hbits⟩
 
-theorem wellFormed_parallelSimCodes {N n W S Q : ℕ} (hnW : n ≤ W) (hN : ctrBase n W S Q ≤ N) :
+private theorem wellFormed_parallelSimCodes {N n W S Q : ℕ} (hnW : n ≤ W)
+    (hN : ctrBase n W S Q ≤ N) :
     ∀ g ∈ parallelSimCodes n W S Q, g.WellFormed N := by
   intro g hg
   rcases List.mem_append.mp hg with hg | hg
@@ -383,7 +396,7 @@ theorem wellFormed_amplifyCodes {n W S r : ℕ} (hnW : n ≤ W) :
 
 /-! ### 2. Polynomial-time constructibility -/
 
-theorem computableInPolyTime_copyInCodes {γ : Type} {enc : γ ↪ List Bool}
+private theorem computableInPolyTime_copyInCodes {γ : Type} {enc : γ ↪ List Bool}
     {n W S Q : γ → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hW : ComputableInPolyTime W enc encUnary)
@@ -394,7 +407,7 @@ theorem computableInPolyTime_copyInCodes {γ : Type} {enc : γ ↪ List Bool}
   unfold copyInCodes regOff copyBase Universal.slotWidth
   fun_prop
 
-theorem computableInPolyTime_parallelSimCodes {γ : Type} {enc : γ ↪ List Bool}
+private theorem computableInPolyTime_parallelSimCodes {γ : Type} {enc : γ ↪ List Bool}
     {n W S Q : γ → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hW : ComputableInPolyTime W enc encUnary)
@@ -407,19 +420,9 @@ theorem computableInPolyTime_parallelSimCodes {γ : Type} {enc : γ ↪ List Boo
       (fun p : γ × ℕ => Universal.codes (n p.1) (regOff (n p.1) (W p.1) (S p.1) p.2)
         (hAncOff (n p.1) (W p.1) (S p.1) p.2) (sc0 (n p.1) (W p.1) (S p.1) p.2) (W p.1) (S p.1))
       (encProd enc encUnary) (encList encGateCode) := by
-    have hfst := ComputableInPolyTime.fst enc encUnary
-    have hn' := hn.comp hfst
-    have hW' := hW.comp hfst
-    have hS' := hS.comp hfst
-    refine Universal.computableInPolyTime_codes hn' ?_ ?_ ?_ hW' hS'
-    all_goals simp only [sc0, hAncOff, regOff, copyBase, Universal.slotWidth]; fun_prop
-  have hflat : ComputableInPolyTime
-      (fun c => (List.range (Q c)).flatMap fun q =>
-        Universal.codes (n c) (regOff (n c) (W c) (S c) q) (hAncOff (n c) (W c) (S c) q)
-          (sc0 (n c) (W c) (S c) q) (W c) (S c))
-      enc (encList encGateCode) :=
-    ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.range.comp hQ) huniv
-  exact (ComputableInPolyTime.listAppend encGateCode).comp (hcopy.prod hflat)
+    refine Universal.computableInPolyTime_codes (by polytime) ?_ ?_ ?_ (by polytime) (by polytime)
+    all_goals polytime [sc0, hAncOff, regOff, copyBase, Universal.slotWidth]
+  polytime [parallelSimCodes]
 
 theorem computableInPolyTime_singleCodes {γ : Type} {enc : γ ↪ List Bool}
     {n W S : γ → ℕ}
@@ -428,12 +431,8 @@ theorem computableInPolyTime_singleCodes {γ : Type} {enc : γ ↪ List Bool}
     (hS : ComputableInPolyTime S enc encUnary) :
     ComputableInPolyTime (fun c => singleCodes (n c) (W c) (S c)) enc
       (encList encGateCode) := by
-  have hpar := computableInPolyTime_parallelSimCodes hn hW hS (ComputableInPolyTime.const 1)
-  have hsw : ComputableInPolyTime (fun c => swapCodes (regOff (n c) (W c) (S c) 0))
-      enc (encList encGateCode) := by
-    simp only [swapCodes, swapWireCodes, regOff, copyBase, Universal.slotWidth]
-    fun_prop
-  exact (ComputableInPolyTime.listAppend encGateCode).comp (hpar.prod hsw)
+  have hpar := computableInPolyTime_parallelSimCodes hn hW hS (by polytime)
+  polytime [singleCodes, swapCodes, swapWireCodes, regOff, copyBase, Universal.slotWidth]
 
 theorem computableInPolyTime_thresholdCodes {γ : Type} {enc : γ ↪ List Bool}
     {n W S Q t : γ → ℕ}
@@ -458,8 +457,8 @@ theorem computableInPolyTime_thresholdCodes {γ : Type} {enc : γ ↪ List Bool}
     simp only [swapCodes, swapWireCodes, thresholdAnswer, Counter.level, ctrBase, copyBase,
       Universal.slotWidth]
     fun_prop
-  exact (ComputableInPolyTime.listAppend encGateCode).comp
-    (((ComputableInPolyTime.listAppend encGateCode).comp (hpar.prod hctr)).prod hsw)
+  unfold thresholdCodes
+  polytime
 
 theorem computableInPolyTime_amplifyCodes {γ : Type} {enc : γ ↪ List Bool}
     {n W S r : γ → ℕ}
@@ -469,23 +468,22 @@ theorem computableInPolyTime_amplifyCodes {γ : Type} {enc : γ ↪ List Bool}
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (fun c => amplifyCodes (n c) (W c) (S c) (r c)) enc
       (encList encGateCode) :=
-  computableInPolyTime_thresholdCodes hn hW hS (by fun_prop) hr
+  computableInPolyTime_thresholdCodes hn hW hS (by polytime) hr
 
 /-! ### 3. Exact classical-input universal simulation and amplification -/
 
 /-- **Exact single-copy universal simulation**: for any valid circuit encoding `bits` of width
-`W ≥ max n 1` and gate-slot budget `S`, running `singleCodes n W S` on `x ++ bits` (`|x| = n`,
-`bits.length ≤ S * slotWidth W`) yields the exact acceptance probability of `decodeCircuit W S bits`
-on `x`. -/
+`W ≥ max n 1` and gate-slot budget `S`, running `singleCodes n W S` on `x ++ bits` (`|x| = n`)
+yields the exact acceptance probability of `decodeCircuit W S bits` on `x`. -/
 theorem acceptProb_singleCodes {n W S : ℕ} (hW : 0 < W) (hnW : n ≤ W) {bits : List Bool}
-    (hv : Universal.validCircuit W S bits = true) (hbits : bits.length ≤ S * Universal.slotWidth W)
-    {x : List Bool} (hx : x.length = n) :
+    (hv : Universal.validCircuit W S bits = true) {x : List Bool} (hx : x.length = n) :
     Quantum.acceptProb (singleWidth n W S) (singleCodes n W S) (x ++ bits) =
       Quantum.acceptProb W (Universal.decodeCircuit W S bits) x := by
   set N := singleWidth n W S
   set X := classicalRun (copyInCodes n W S 1) (inputState N (x ++ bits))
   have hN_le : ctrBase n W S 1 ≤ N := le_rfl
-  have hXprops := classicalRun_copyInCodes_inputState_props hnW hN_le hx hbits
+  have hXprops := classicalRun_copyInCodes_inputState_props hnW hN_le hx
+    (Universal.length_eq_of_validCircuit hv).le
   have hL := parallelLayout hN_le
   have hsw_cl : IsClassical N (swapCodes (regOff n W S 0)) :=
     isClassical_swapCodes (by simp [regOff, copyBase]) (by simp [N, singleWidth, ctrBase, regOff])
@@ -524,8 +522,7 @@ theorem acceptProb_singleCodes_encodeCircuit {n W S : ℕ} (hW : 0 < W) (hnW : n
     Quantum.acceptProb (singleWidth n W S) (singleCodes n W S)
         (x ++ Universal.encodeCircuit W S gs) =
       Quantum.acceptProb W gs x := by
-  rw [acceptProb_singleCodes hW hnW (Universal.validCircuit_encodeCircuit hgs)
-    (Universal.length_encodeCircuit W S gs).le hx,
+  rw [acceptProb_singleCodes hW hnW (Universal.validCircuit_encodeCircuit hgs) hx,
     Universal.decodeCircuit_encodeCircuit hlen hgs]
 
 private theorem thresholdPost_accepting_iff {n W S Q t : ℕ}
@@ -573,8 +570,7 @@ private theorem thresholdPost_accepting_iff {n W S Q t : ℕ}
 `x ++ bits` yields the probability that strictly more than `t` of `Q` independent runs of
 `decodeCircuit W S bits` accept `x`. -/
 theorem acceptProb_thresholdCodes {n W S Q t : ℕ} (hW : 0 < W) (hnW : n ≤ W) {bits : List Bool}
-    (hv : Universal.validCircuit W S bits = true) (hbits : bits.length ≤ S * Universal.slotWidth W)
-    {x : List Bool} (hx : x.length = n) :
+    (hv : Universal.validCircuit W S bits = true) {x : List Bool} (hx : x.length = n) :
     Quantum.acceptProb (thresholdWidth n W S Q t) (thresholdCodes n W S Q t) (x ++ bits) =
       ∑ b : Fin Q → Bool with t < (Finset.univ.filter fun q => b q = true).card,
         ∏ q : Fin Q,
@@ -583,7 +579,8 @@ theorem acceptProb_thresholdCodes {n W S Q t : ℕ} (hW : 0 < W) (hnW : n ≤ W)
   set N := thresholdWidth n W S Q t
   have hN_le : ctrBase n W S Q ≤ N := ctrBase_lt_thresholdWidth.le
   set X := classicalRun (copyInCodes n W S Q) (inputState N (x ++ bits))
-  have hXprops := classicalRun_copyInCodes_inputState_props hnW hN_le hx hbits
+  have hXprops := classicalRun_copyInCodes_inputState_props hnW hN_le hx
+    (Universal.length_eq_of_validCircuit hv).le
   have hL := parallelLayout hN_le
   have hsrc_lt : ∀ s < Q, regOff n W S s < ctrBase n W S Q := fun s hs => by
     have hmul : (s + 1) * (W + S + 5) ≤ Q * (W + S + 5) := Nat.mul_le_mul_right _ hs
@@ -611,61 +608,30 @@ theorem acceptProb_thresholdCodes {n W S Q t : ℕ} (hW : 0 < W) (hnW : n ≤ W)
     rw [hXprops.1 q]
   · simp only [hb, ↓reduceIte, zero_mul]
 
-private theorem trial_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (c : Bool) :
-    0 ≤ if c then p else 1 - p := by
-  cases c
-  · exact sub_nonneg.mpr hp1
-  · exact hp0
-
-private theorem sum_bernoulli (p : ℝ) : ∑ c : Bool, (if c then p else 1 - p) = 1 := by
-  simp
-
 /-- **Universal majority completeness amplification**: if `decodeCircuit W S bits` accepts `x` with
 probability at least `2 / 3`, then `amplifyCodes n W S r` accepts `x ++ bits` with probability at
 least `1 - (8 / 9) ^ r`. -/
 theorem one_sub_le_acceptProb_amplifyCodes {n W S r : ℕ} (hW : 0 < W) (hnW : n ≤ W)
     {bits : List Bool} (hv : Universal.validCircuit W S bits = true)
-    (hbits : bits.length ≤ S * Universal.slotWidth W) {x : List Bool} (hx : x.length = n)
+    {x : List Bool} (hx : x.length = n)
     (hacc : 2 / 3 ≤ Quantum.acceptProb W (Universal.decodeCircuit W S bits) x) :
     1 - (8 / 9) ^ r ≤
       Quantum.acceptProb (amplifyWidth n W S r) (amplifyCodes n W S r) (x ++ bits) := by
-  set p := Quantum.acceptProb W (Universal.decodeCircuit W S bits) x
-  have hq := trial_nonneg (acceptProb_nonneg W (Universal.decodeCircuit W S bits) x)
-    (acceptProb_le_one W (Universal.decodeCircuit W S bits) x)
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {true} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * p)) r
-  simp only [Finset.mem_singleton] at hbad
-  have htotal := (Fintype.sum_pow (fun c : Bool => if c then p else 1 - p) (2 * r)).symm
-  rw [sum_bernoulli, one_pow, ← Finset.sum_filter_add_sum_filter_not Finset.univ
-    (fun b : Fin (2 * r) → Bool => r < (Finset.univ.filter fun j => b j = true).card)] at htotal
-  simp only [not_lt] at htotal
-  rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hbits hx]
-  linarith
+  rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hx]
+  exact one_sub_le_sum_bernoulli_majority (acceptProb_nonneg _ _ _) (acceptProb_le_one _ _ _)
+    hacc r
 
 /-- **Universal majority soundness amplification**: if `decodeCircuit W S bits` accepts `x` with
 probability at most `1 / 3`, then `amplifyCodes n W S r` accepts `x ++ bits` with probability at
 most `(8 / 9) ^ r`. -/
 theorem acceptProb_amplifyCodes_le {n W S r : ℕ} (hW : 0 < W) (hnW : n ≤ W)
     {bits : List Bool} (hv : Universal.validCircuit W S bits = true)
-    (hbits : bits.length ≤ S * Universal.slotWidth W) {x : List Bool} (hx : x.length = n)
+    {x : List Bool} (hx : x.length = n)
     (hacc : Quantum.acceptProb W (Universal.decodeCircuit W S bits) x ≤ 1 / 3) :
     Quantum.acceptProb (amplifyWidth n W S r) (amplifyCodes n W S r) (x ++ bits) ≤
       (8 / 9) ^ r := by
-  set p := Quantum.acceptProb W (Universal.decodeCircuit W S bits) x
-  have hq := trial_nonneg (acceptProb_nonneg W (Universal.decodeCircuit W S bits) x)
-    (acceptProb_le_one W (Universal.decodeCircuit W S bits) x)
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {false} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * (1 - p))) r
-  simp only [Finset.mem_singleton] at hbad
-  rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hbits hx]
-  refine le_trans (Finset.sum_le_sum_of_subset_of_nonneg (fun b hb => ?_)
-    fun b _ _ => Finset.prod_nonneg fun j _ => hq _) hbad
-  rw [Finset.mem_filter] at hb ⊢
-  refine ⟨Finset.mem_univ _, ?_⟩
-  have hsum := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin (2 * r)))) (fun j => b j = true)
-  simp only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fin] at hsum
-  omega
+  rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hx]
+  exact sum_bernoulli_majority_le (acceptProb_nonneg _ _ _) (acceptProb_le_one _ _ _) hacc r
 
 /-! ### 4. Exact quantum-input universal simulation via `eval_codes_ket_apply` -/
 
@@ -812,14 +778,11 @@ theorem measureProb_codes_embedState_swap {N witOff regOff hAncOff sc0 W S : ℕ
   classical
   let freeS : Finset (Fin S) := Finset.univ.filter fun j => !Universal.isActiveH W bits j.val
   let domEmb := singleDomEmb L freeS
-  have hfreeS_card : freeS.card = Universal.plusCount W bits S := by
-    rw [Universal.plusCount, ← List.toFinset_card_of_nodup (List.nodup_range.filter _),
-      ← Finset.card_map Fin.valEmbedding]
-    exact congrArg Finset.card (Finset.ext fun a => by simp [freeS, Fin.exists_iff, and_comm])
+  have hfreeS_card : freeS.card = Universal.plusCount W bits S :=
+    Universal.card_filter_not_isActiveH W bits S
   have hnorm_sC : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ Universal.plusCount W bits S‖ ^ 2 =
-      ((2 : ℝ) ^ Universal.plusCount W bits S)⁻¹ := by
-    rw [norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv, abs_of_nonneg (Real.sqrt_nonneg 2),
-      ← pow_mul, mul_comm _ 2, pow_mul, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), inv_pow]
+      ((2 : ℝ) ^ Universal.plusCount W bits S)⁻¹ :=
+    Universal.norm_inv_sqrt_two_pow_sq (Universal.plusCount W bits S)
   have hreg_lt : regOff < N := Nat.lt_of_lt_of_le (by omega) L.reg_end
   have hsw_cl : IsClassical N (swapCodes regOff) := isClassical_swapCodes hreg0 hreg_lt
   rw [Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes hsw_cl]
@@ -961,8 +924,7 @@ circuit of at most `S n` gates and simulates it with exact acceptance probabilit
   computableInPolyTime_width := by
     simp only [singleWidth, ctrBase, copyBase, Universal.slotWidth]
     fun_prop
-  computableInPolyTime_gates := computableInPolyTime_singleCodes
-    ComputableInPolyTime.id' hW_pt hS_pt
+  computableInPolyTime_gates := computableInPolyTime_singleCodes (by polytime) hW_pt hS_pt
   le_width n := by simp only [singleWidth, ctrBase, copyBase]; omega
   width_pos n := by simp only [singleWidth, ctrBase, copyBase]; omega
   wellFormed n := wellFormed_singleCodes (hW_le n)
@@ -973,7 +935,7 @@ circuit of at most `S n` gates and simulates it with exact acceptance probabilit
   add_witnessLength_le n := by simp only [singleWidth, ctrBase, copyBase]; omega
 
 /-- Basis witness encoding a circuit `gs` for `UniformVerifierFamily.universalSim`. -/
-@[expose] def circuitWitness (W S : ℕ) (gs : List GateCode) :
+def circuitWitness (W S : ℕ) (gs : List GateCode) :
     Fin (S * Universal.slotWidth W) → Bool :=
   fun i => (Universal.encodeCircuit W S gs).getD i.val false
 
@@ -985,8 +947,8 @@ theorem ofFn_circuitWitness (W S : ℕ) (gs : List GateCode) :
 theorem acceptProb_universalSim_encodeCircuit (W S : ℕ → ℕ)
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
-    (hW_le : ∀ n, n ≤ W n) (hW_pos : ∀ n, 0 < W n)
-    {x : List Bool} {gs : List GateCode}
+    (hW_le : ∀ n, n ≤ W n)
+    {x : List Bool} (hW_pos : 0 < W x.length) {gs : List GateCode}
     (hlen : gs.length ≤ S x.length) (hgs : ∀ g ∈ gs, g.WellFormed (W x.length)) :
     (universalSim W S hW_pt hS_pt hW_le).acceptProb x
         (ket (circuitWitness (W x.length) (S x.length) gs)) =
@@ -995,7 +957,7 @@ theorem acceptProb_universalSim_encodeCircuit (W S : ℕ → ℕ)
     (circuitWitness (W x.length) (S x.length) gs)]
   dsimp only [universalSim]
   rw [ofFn_circuitWitness]
-  exact acceptProb_singleCodes_encodeCircuit (hW_pos x.length) (hW_le x.length) hlen hgs rfl
+  exact acceptProb_singleCodes_encodeCircuit hW_pos (hW_le x.length) hlen hgs rfl
 
 /-- **Majority-amplified uniform universal quantum verifier**: runs `2 * r n` copies of
 `universalSim` side by side on the same encoded circuit witness. -/
@@ -1010,7 +972,7 @@ theorem acceptProb_universalSim_encodeCircuit (W S : ℕ → ℕ)
     simp only [amplifyWidth, thresholdWidth, ctrBase, copyBase, Universal.slotWidth]
     fun_prop
   computableInPolyTime_gates := computableInPolyTime_amplifyCodes
-    ComputableInPolyTime.id' hW_pt hS_pt hr_pt
+    (by polytime) hW_pt hS_pt hr_pt
   le_width n := by
     simp only [amplifyWidth, thresholdWidth, ctrBase, copyBase]
     omega
@@ -1030,8 +992,8 @@ theorem one_sub_le_acceptProb_universalSimAmplify (W S r : ℕ → ℕ)
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
     (hr_pt : ComputableInPolyTime r encUnary encUnary)
-    (hW_le : ∀ n, n ≤ W n) (hW_pos : ∀ n, 0 < W n)
-    {x : List Bool} {gs : List GateCode}
+    (hW_le : ∀ n, n ≤ W n)
+    {x : List Bool} (hW_pos : 0 < W x.length) {gs : List GateCode}
     (hlen : gs.length ≤ S x.length) (hgs : ∀ g ∈ gs, g.WellFormed (W x.length))
     (hacc : 2 / 3 ≤ Quantum.acceptProb (W x.length) gs x) :
     1 - (8 / 9) ^ r x.length ≤
@@ -1042,16 +1004,16 @@ theorem one_sub_le_acceptProb_universalSimAmplify (W S r : ℕ → ℕ)
     x (circuitWitness (W x.length) (S x.length) gs)]
   dsimp only [universalSimAmplify]
   rw [ofFn_circuitWitness]
-  refine one_sub_le_acceptProb_amplifyCodes (hW_pos x.length) (hW_le x.length)
-    (Universal.validCircuit_encodeCircuit hgs) (Universal.length_encodeCircuit _ _ _).le rfl ?_
+  refine one_sub_le_acceptProb_amplifyCodes hW_pos (hW_le x.length)
+    (Universal.validCircuit_encodeCircuit hgs) rfl ?_
   rwa [Universal.decodeCircuit_encodeCircuit hlen hgs]
 
 theorem acceptProb_universalSimAmplify_le (W S r : ℕ → ℕ)
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
     (hr_pt : ComputableInPolyTime r encUnary encUnary)
-    (hW_le : ∀ n, n ≤ W n) (hW_pos : ∀ n, 0 < W n)
-    {x : List Bool} {gs : List GateCode}
+    (hW_le : ∀ n, n ≤ W n)
+    {x : List Bool} (hW_pos : 0 < W x.length) {gs : List GateCode}
     (hlen : gs.length ≤ S x.length) (hgs : ∀ g ∈ gs, g.WellFormed (W x.length))
     (hacc : Quantum.acceptProb (W x.length) gs x ≤ 1 / 3) :
     (universalSimAmplify W S r hW_pt hS_pt hr_pt hW_le).acceptProb x
@@ -1062,8 +1024,8 @@ theorem acceptProb_universalSimAmplify_le (W S r : ℕ → ℕ)
     x (circuitWitness (W x.length) (S x.length) gs)]
   dsimp only [universalSimAmplify]
   rw [ofFn_circuitWitness]
-  refine acceptProb_amplifyCodes_le (hW_pos x.length) (hW_le x.length)
-    (Universal.validCircuit_encodeCircuit hgs) (Universal.length_encodeCircuit _ _ _).le rfl ?_
+  refine acceptProb_amplifyCodes_le hW_pos (hW_le x.length)
+    (Universal.validCircuit_encodeCircuit hgs) rfl ?_
   rwa [Universal.decodeCircuit_encodeCircuit hlen hgs]
 
 end UniformVerifierFamily
@@ -1076,22 +1038,33 @@ open Quantum Quantum.UniversalSim Turing.MultiTapeTM
 
 /-! ### 6. Uniform `P` / `BQP` / `PromiseBQP` universal simulation theorems -/
 
+/-- Description of an encoded quantum circuit: register width `width`, gate-slot budget `slots`,
+and circuit bitstring `bits`. -/
+structure UniversalCircuitDesc where
+  /-- Register width (number of qubits), encoded in unary. -/
+  width : ℕ
+  /-- Gate-slot budget, encoded in unary. -/
+  slots : ℕ
+  /-- Encoded circuit bitstring. -/
+  bits : List Bool
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Encoding of `UniversalCircuitDesc` as unary `width`, unary `slots`, and raw `bits`. -/
+enc_structure encUniversalCircuitDesc : UniversalCircuitDesc where
+  width : encUnary,
+  slots : encUnary,
+  bits : encBits
+
 /-- The language of well-formed circuit encodings accepted by `Universal.validCircuit`. -/
-@[expose] def validCircuitSet : Set ((ℕ × ℕ) × List Bool) :=
-  {p | match p with | ((W, S), bits) => Quantum.Universal.validCircuit W S bits = true}
+@[expose] def validCircuitSet : Set UniversalCircuitDesc :=
+  {d | Quantum.Universal.validCircuit d.width d.slots d.bits = true}
 
 /-- Checking `Universal.validCircuit` is in `P`. -/
 theorem validCircuitSet_mem_P :
-    validCircuitSet ∈ P (encProd (encProd encUnary encUnary) encBits) := by
-  refine ⟨fun p => Quantum.Universal.validCircuit p.1.1 p.1.2 p.2, ?_,
-    fun ⟨⟨_, _⟩, _⟩ => Iff.rfl⟩
-  exact Quantum.Universal.computableInPolyTime_validCircuit (by fun_prop) (by fun_prop)
-    (by fun_prop)
-
-/-- Checking `Universal.validCircuit` is in `BQP`. -/
-theorem validCircuitSet_mem_BQP :
-    validCircuitSet ∈ BQP (encProd (encProd encUnary encUnary) encBits) :=
-  P_subset_BQP validCircuitSet_mem_P
+    validCircuitSet ∈ P encUniversalCircuitDesc := by
+  refine ⟨fun d => Quantum.Universal.validCircuit d.width d.slots d.bits, ?_, fun _ => Iff.rfl⟩
+  exact Quantum.Universal.computableInPolyTime_validCircuit (by polytime) (by polytime)
+    (by polytime)
 
 /-- **`PromiseBQP`**: promise problems decided with two-sided error `(2 / 3, 1 / 3)` by a
 polynomial-time uniform family of quantum circuits. -/
@@ -1131,10 +1104,10 @@ theorem BoundedUniversalInput.circuitBits_length {W S : ℕ → ℕ} (u : Bounde
 
 /-- Total bitlength `n + S n * slotWidth (W n)` of a `BoundedUniversalInput W S` at input length
 `n`. -/
-@[expose] def boundedUniversalLen (W S : ℕ → ℕ) (n : ℕ) : ℕ :=
+private def boundedUniversalLen (W S : ℕ → ℕ) (n : ℕ) : ℕ :=
   n + S n * Quantum.Universal.slotWidth (W n)
 
-theorem boundedUniversalLen_strictMono {W S : ℕ → ℕ} (hW : Monotone W) (hS : Monotone S) :
+private theorem boundedUniversalLen_strictMono {W S : ℕ → ℕ} (hW : Monotone W) (hS : Monotone S) :
     StrictMono (boundedUniversalLen W S) := by
   intro a b hab
   have hslot : Quantum.Universal.slotWidth (W a) ≤ Quantum.Universal.slotWidth (W b) := by
@@ -1167,7 +1140,7 @@ theorem boundedUniversalLen_strictMono {W S : ℕ → ℕ} (hW : Monotone W) (hS
 
 /-- Recover the original input length `n` from a total padded length
 `m = boundedUniversalLen W S n` (defaulting to `0` if none exists). -/
-@[expose] def recoverUniversalLen (W S : ℕ → ℕ) (m : ℕ) : ℕ :=
+private def recoverUniversalLen (W S : ℕ → ℕ) (m : ℕ) : ℕ :=
   ((List.range (m + 1)).find? fun n => boundedUniversalLen W S n == m).getD 0
 
 private theorem recoverUniversalLen_eq {W S : ℕ → ℕ} (hW : Monotone W) (hS : Monotone S)
@@ -1189,23 +1162,12 @@ private theorem computableInPolyTime_recoverUniversalLen {W S : ℕ → ℕ}
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary) :
     ComputableInPolyTime (recoverUniversalLen W S) encUnary encUnary := by
-  have hlen : ComputableInPolyTime (fun p : ℕ × ℕ => boundedUniversalLen W S p.2)
-      (encProd encUnary encUnary) encUnary := by
-    simp only [boundedUniversalLen, Quantum.Universal.slotWidth]
-    fun_prop
-  have hpred : ComputableInPolyTime (fun p : ℕ × ℕ => boundedUniversalLen W S p.2 == p.1)
-      (encProd encUnary encUnary) encBool :=
-    ComputableInPolyTime.unary_beq hlen (ComputableInPolyTime.fst encUnary encUnary)
-  have hlist : ComputableInPolyTime (fun m : ℕ => List.range (m + 1))
-      encUnary (encList encUnary) := by
-    fun_prop
-  exact (ComputableInPolyTime.findWithInput hlist hpred).optionGetDWithInput
-    (ComputableInPolyTime.const 0)
+  polytime [recoverUniversalLen, boundedUniversalLen, Quantum.Universal.slotWidth]
 
 /-- **Uniform universal `BQP` circuit family** for monotone resource bounds `(W, S)`: on total
 encoded input length `m`, it recovers `n` when `m = n + S n * slotWidth (W n)` and runs
 `UniversalSim.singleCodes n (W n) (S n)`. -/
-@[expose] def UniformCircuitFamily.universalSim (W S : ℕ → ℕ)
+def UniformCircuitFamily.universalSim (W S : ℕ → ℕ)
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
     (hW_le : ∀ n, n ≤ W n) : UniformCircuitFamily where
@@ -1215,14 +1177,10 @@ encoded input length `m`, it recovers `n` when `m = n + S n * slotWidth (W n)` a
     (S (recoverUniversalLen W S m))
   computableInPolyTime_width := by
     have hrec := computableInPolyTime_recoverUniversalLen hW_pt hS_pt
-    have hw : ComputableInPolyTime (fun m => singleWidth (recoverUniversalLen W S m)
-        (W (recoverUniversalLen W S m)) (S (recoverUniversalLen W S m))) encUnary encUnary := by
-      simp only [singleWidth, ctrBase, copyBase, Quantum.Universal.slotWidth]
-      fun_prop
-    exact ComputableInPolyTime.unary_max.comp (ComputableInPolyTime.id'.prod hw)
+    polytime [singleWidth, ctrBase, copyBase, Quantum.Universal.slotWidth]
   computableInPolyTime_gates := by
     have hrec := computableInPolyTime_recoverUniversalLen hW_pt hS_pt
-    exact computableInPolyTime_singleCodes hrec (hW_pt.comp hrec) (hS_pt.comp hrec)
+    exact computableInPolyTime_singleCodes hrec (by polytime) (by polytime)
   le_width _ := le_max_left _ _
   width_pos m := lt_of_lt_of_le (by simp only [singleWidth, ctrBase, copyBase]; omega)
     (le_max_right _ _)
@@ -1234,7 +1192,7 @@ theorem acceptProb_universalSim {W S : ℕ → ℕ}
     (hW_mono : Monotone W) (hS_mono : Monotone S)
     (hW_pt : ComputableInPolyTime W encUnary encUnary)
     (hS_pt : ComputableInPolyTime S encUnary encUnary)
-    (hW_le : ∀ n, n ≤ W n) (hW_pos : ∀ n, 0 < W n) (u : BoundedUniversalInput W S) :
+    (hW_le : ∀ n, n ≤ W n) (u : BoundedUniversalInput W S) (hW_pos : 0 < W u.input.length) :
     (UniformCircuitFamily.universalSim W S hW_pt hS_pt hW_le).acceptProb
         (BoundedUniversalInput.enc hW_mono hS_mono u) =
       Quantum.acceptProb (W u.input.length)
@@ -1260,8 +1218,8 @@ theorem acceptProb_universalSim {W S : ℕ → ℕ}
   rw [hrec]
   have hres := (acceptProb_of_width_le hw_pos hw_le
     (wellFormed_singleCodes (hW_le u.input.length))
-    (u.input ++ u.circuitBits)).trans (acceptProb_singleCodes (hW_pos u.input.length)
-    (hW_le u.input.length) u.valid u.circuitBits_length.le rfl)
+    (u.input ++ u.circuitBits)).trans (acceptProb_singleCodes hW_pos
+    (hW_le u.input.length) u.valid rfl)
   simpa only [henc] using hres
 
 /-- **Bounded universal quantum circuit promise problem** for resource bounds `(W, S)`. -/
@@ -1286,7 +1244,7 @@ theorem boundedUniversalPromise_mem_PromiseBQP {W S : ℕ → ℕ}
     boundedUniversalPromise W S ∈ PromiseBQP (BoundedUniversalInput.enc hW_mono hS_mono) := by
   refine ⟨UniformCircuitFamily.universalSim W S hW_pt hS_pt hW_le,
     fun u => ⟨fun hy => ?_, fun hn => ?_⟩⟩
-  · rw [acceptProb_universalSim (hW_pos := hW_pos)]; exact hy
-  · rw [acceptProb_universalSim (hW_pos := hW_pos)]; exact hn
+  · rw [acceptProb_universalSim (hW_pos := hW_pos _)]; exact hy
+  · rw [acceptProb_universalSim (hW_pos := hW_pos _)]; exact hn
 
 end Cslib.Complexity

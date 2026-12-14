@@ -30,7 +30,6 @@ with arbitrary ancilla count `a`.
 * `Cslib.Quantum.Circuit.HasMaxArity`: every placed gate in a circuit has arity at most `k`.
 * `Cslib.Quantum.registerEquiv`: canonical split of `n + a` qubits into `n` system qubits and
   `a` ancilla qubits.
-* `Cslib.Quantum.tensorState`: tensor product `ψ ⊗ φ` in `Qubits (n + a)`.
 * `Cslib.Quantum.reducedOutputState`: reduced density matrix on the `n` output qubits obtained by
   tracing out the `a` ancillas from `C |0^{n+a}⟩`.
 * `Cslib.Quantum.ApproximatesState`: ancilla-assisted state preparation within trace distance `ε`.
@@ -85,11 +84,6 @@ the first `n` system qubits from the last `a` ancilla qubits. -/
     · simp only [Fin.addCases_left]
     · simp only [Fin.addCases_right]
 
-/-- The tensor product `ψ ⊗ φ` of an `n`-qubit state and an `a`-qubit state in `Qubits (n + a)`. -/
-@[expose] noncomputable def tensorState {n a : ℕ} (ψ : Qubits n) (φ : Qubits a) :
-    Qubits (n + a) :=
-  WithLp.toLp 2 fun x => ψ.ofLp (registerEquiv n a x).fst * φ.ofLp (registerEquiv n a x).snd
-
 /-- The reduced density matrix on the first `n` qubits obtained by running `C` on `|0^{n+a}⟩` and
 tracing out the `a` ancilla qubits. -/
 @[expose] noncomputable def reducedOutputState (n a : ℕ) (C : Circuit (n + a)) :
@@ -140,20 +134,14 @@ private theorem pureState_splitVec {n a : ℕ} (Φ : Qubits (n + a)) :
 private theorem pureState_splitVec_tensorState {n a : ℕ} (ψ : Qubits n) (φ : Qubits a) :
     pureState (splitVec (tensorState ψ φ)) = pureState ψ ⊗ₖ pureState φ := by
   ext ⟨i, k⟩ ⟨j, l⟩
-  simp only [pureState_apply, splitVec, tensorState, Equiv.apply_symm_apply, kroneckerMap_apply,
-    star_mul']
+  have hl (x : Fin n → Bool) (y : Fin a → Bool) :
+      ((registerEquiv n a).symm (x, y)) ∘ Fin.castAdd a = x :=
+    congrArg Prod.fst ((registerEquiv n a).apply_symm_apply (x, y))
+  have hr (x : Fin n → Bool) (y : Fin a → Bool) :
+      ((registerEquiv n a).symm (x, y)) ∘ Fin.natAdd n = y :=
+    congrArg Prod.snd ((registerEquiv n a).apply_symm_apply (x, y))
+  simp only [pureState_apply, splitVec, tensorState_apply, hl, hr, kroneckerMap_apply, star_mul']
   ring
-
-private theorem norm_tensorState {n a : ℕ} (ψ : Qubits n) (φ : Qubits a) :
-    ‖tensorState ψ φ‖ = ‖ψ‖ * ‖φ‖ := by
-  have hsq : ‖tensorState ψ φ‖ ^ 2 = (‖ψ‖ * ‖φ‖) ^ 2 := by
-    rw [← norm_splitVec, EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq,
-      EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type, Finset.sum_mul_sum]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    simp only [splitVec, tensorState, Equiv.apply_symm_apply, norm_mul, mul_pow]
-  have := congrArg Real.sqrt hsq
-  rwa [Real.sqrt_sq (norm_nonneg _), Real.sqrt_sq (mul_nonneg (norm_nonneg _) (norm_nonneg _))]
-    at this
 
 /-- Pure-state preparation `‖C |0^{n+a}⟩ - z • (ψ ⊗ junk)‖ ≤ ε` with arbitrary unit ancilla state
 `junk` and global phase `z ∈ S¹` implies `ApproximatesState C ψ ε`. -/
@@ -219,11 +207,9 @@ theorem approximatesUnitary_zero_of_norm_sub_le {n : ℕ} {C : Circuit (n + 0)} 
   refine ⟨ket (fun _ : Fin 0 => false), z, norm_ket _, hz, fun ψ => ?_⟩
   have htensor (φ : Qubits n) : tensorState φ (ket (fun _ : Fin 0 => false)) = φ := by
     ext x
-    have hfst : (registerEquiv n 0 x).fst = x := by
-      funext i; rfl
-    have hsnd : (registerEquiv n 0 x).snd = fun _ : Fin 0 => false := by
-      funext j; exact Fin.elim0 j
-    simp only [tensorState, hfst, hsnd, ket_apply, ↓reduceIte, mul_one]
+    have hfst : x ∘ Fin.castAdd 0 = x := by funext i; rfl
+    have hsnd : x ∘ Fin.natAdd n = fun _ : Fin 0 => false := by funext j; exact Fin.elim0 j
+    simp only [tensorState_apply, hfst, hsnd, ket_apply, ↓reduceIte, mul_one]
   rw [htensor ψ, htensor (unitaryEquiv U ψ)]
   have heq : C.eval ψ - z • unitaryEquiv U ψ =
       Matrix.toEuclideanCLM (𝕜 := ℂ)
@@ -294,8 +280,12 @@ private theorem norm_contractAncilla_le {n a : ℕ} {junk : Qubits a} (hjunk : �
 private theorem contractAncilla_tensorState {n a : ℕ} (junk φ : Qubits a) (ψ : Qubits n) :
     contractAncilla junk (tensorState ψ φ) = inner ℂ junk φ • ψ := by
   ext x
-  simp only [contractAncilla, tensorState, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
-    Equiv.apply_symm_apply, PiLp.inner_apply, RCLike.inner_apply', Complex.star_def]
+  have hl (y : Fin a → Bool) : ((registerEquiv n a).symm (x, y)) ∘ Fin.castAdd a = x :=
+    congrArg Prod.fst ((registerEquiv n a).apply_symm_apply (x, y))
+  have hr (y : Fin a → Bool) : ((registerEquiv n a).symm (x, y)) ∘ Fin.natAdd n = y :=
+    congrArg Prod.snd ((registerEquiv n a).apply_symm_apply (x, y))
+  simp only [contractAncilla, tensorState_apply, hl, hr, WithLp.ofLp_smul, Pi.smul_apply,
+    smul_eq_mul, PiLp.inner_apply, RCLike.inner_apply', Complex.star_def]
   rw [Finset.sum_mul]
   refine Finset.sum_congr rfl fun y _ => ?_
   ring

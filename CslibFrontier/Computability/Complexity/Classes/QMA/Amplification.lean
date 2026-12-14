@@ -61,14 +61,17 @@ Taking `r = 6 q` gives the error `2^{-q}`.
 
 * `Cslib.Quantum.QMAAmplify.codes`: the gate codes of the amplified verifier.
 * `Cslib.Quantum.UniformVerifierFamily.amplify`: the amplified verifier family.
+* `Cslib.Quantum.tensorPowerQubits`: the `k`-fold tensor power of a qubit state.
 
 ## Main results
 
 * `Cslib.Quantum.UniformVerifierFamily.acceptProb_amplify`: the acceptance probability of the
   amplified family.
 * `Cslib.Quantum.UniformVerifierFamily.acceptProb_amplify_le`,
-  `Cslib.Quantum.UniformVerifierFamily.exists_one_sub_le_acceptProb_amplify`: amplified soundness
-  and completeness.
+  `Cslib.Quantum.UniformVerifierFamily.exists_one_sub_le_acceptProb_amplify`,
+  `Cslib.Quantum.UniformVerifierFamily.one_sub_le_acceptProb_amplify_tensorPowerQubits`,
+  `Cslib.Quantum.UniformVerifierFamily.acceptProb_amplify_tensorPowerQubits_le`: amplified
+  soundness and completeness on entangled witnesses and product witnesses.
 * `Cslib.Complexity.PromiseQMA_subset_errorExponent`: `QMA(2 / 3, 1 / 3) ⊆ QMA(1 - 2^{-q}, 2^{-q})`.
 * `Cslib.Complexity.mem_QMA_iff_forall_errorExponent`: error reduction for `QMA`.
 
@@ -656,6 +659,109 @@ theorem acceptProb_amplify_le {r : ℕ → ℕ} (hr : ComputableInPolyTime r enc
   rw [mem_filter] at hu ⊢
   exact ⟨mem_univ _, hu.2.le⟩
 
+end UniformVerifierFamily
+
+/-- The `k`-fold tensor power `ψ^{⊗ k}` of an `m`-qubit state `ψ`. -/
+noncomputable def tensorPowerQubits (k m : ℕ) (ψ : Qubits m) : Qubits (k * m) :=
+  WithLp.toLp 2 fun Z => ∏ j : Fin k, ψ.ofLp (BitString.blocksEquiv Z j)
+
+/-- A tensor power of a unit state is a unit state. -/
+theorem norm_tensorPowerQubits {k m : ℕ} {ψ : Qubits m} (hψ : ‖ψ‖ = 1) :
+    ‖tensorPowerQubits k m ψ‖ = 1 := by
+  have hψsum : ∑ w, ‖ψ.ofLp w‖ ^ 2 = 1 := by
+    rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
+  have hsq : ‖tensorPowerQubits k m ψ‖ ^ 2 = 1 := by
+    rw [EuclideanSpace.norm_sq_eq]
+    calc ∑ Z, ‖(tensorPowerQubits k m ψ).ofLp Z‖ ^ 2
+        = ∑ u : Fin k → Fin m → Bool, ∏ j, ‖ψ.ofLp (u j)‖ ^ 2 :=
+          Fintype.sum_equiv BitString.blocksEquiv _ _ fun Z => by
+            dsimp [tensorPowerQubits]
+            rw [prod_pow, ← norm_prod]
+      _ = 1 := by rw [← Fintype.sum_pow (fun w => ‖ψ.ofLp w‖ ^ 2), hψsum, one_pow]
+  exact (pow_eq_one_iff_of_nonneg (norm_nonneg _) two_ne_zero).mp hsq
+
+/-- The `k`-fold tensor power of a basis state `|z⟩` is the basis state with `z` in every block.
+-/
+theorem tensorPowerQubits_ket {k m : ℕ} (z : Fin m → Bool) :
+    tensorPowerQubits k m (ket z) = ket (BitString.blocksEquiv.symm fun _ => z) := by
+  ext Z
+  rw [tensorPowerQubits, ket_apply]
+  by_cases hZ : Z = BitString.blocksEquiv.symm fun _ => z
+  · subst hZ
+    simp only [BitString.blocksEquiv.apply_symm_apply, ket_apply, ↓reduceIte, prod_const_one]
+  · have hne : ∃ j : Fin k, BitString.blocksEquiv Z j ≠ z := by
+      by_contra hall
+      push Not at hall
+      exact hZ (BitString.blocksEquiv.injective (by simpa [funext_iff] using hall))
+    obtain ⟨j, hj⟩ := hne
+    simp only [ket_apply, hZ, ↓reduceIte]
+    exact prod_eq_zero (mem_univ j) (by simp only [hj, ↓reduceIte])
+
+namespace UniformVerifierFamily
+
+/-- Acceptance probability of `V.amplify` on a product witness `ψ^{⊗ 2 r}`. -/
+private theorem acceptProb_amplify_tensorPowerQubits {r : ℕ → ℕ}
+    (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
+    (ψ : Qubits (V.witnessLength x.length)) :
+    (V.amplify r hr).acceptProb x
+        (tensorPowerQubits (2 * r x.length) (V.witnessLength x.length) ψ) =
+      ∑ u : Fin (2 * r x.length) → Fin (V.width x.length) → Bool with
+        r x.length < (univ.filter fun j => u j ∈ accepting (V.width x.length)).card,
+        ∏ j : Fin (2 * r x.length), ‖∑ w, V.amp x (u j) w * ψ.ofLp w‖ ^ 2 := by
+  rw [acceptProb_amplify]
+  refine sum_congr rfl fun u _ => ?_
+  have hprod :
+      tensorPowerApply (V.amp x)
+        ((tensorPowerQubits (2 * r x.length) (V.witnessLength x.length) ψ).ofLp ∘
+          BitString.blocksEquiv.symm) u =
+        ∏ j, ∑ w, V.amp x (u j) w * ψ.ofLp w := by
+    rw [tensorPowerApply, Fintype.prod_sum]
+    refine sum_congr rfl fun w _ => ?_
+    change (∏ j, ψ.ofLp (BitString.blocksEquiv (BitString.blocksEquiv.symm w) j)) * _ = _
+    rw [Equiv.apply_symm_apply, ← prod_mul_distrib]
+    exact prod_congr rfl fun j _ => mul_comm _ _
+  calc ‖tensorPowerApply (V.amp x)
+        ((tensorPowerQubits (2 * r x.length) (V.witnessLength x.length) ψ).ofLp ∘
+          BitString.blocksEquiv.symm) u‖ ^ 2
+      = ‖∏ j, ∑ w, V.amp x (u j) w * ψ.ofLp w‖ ^ 2 := congrArg (‖·‖ ^ 2) hprod
+    _ = ∏ j, ‖∑ w, V.amp x (u j) w * ψ.ofLp w‖ ^ 2 := by rw [norm_prod, prod_pow]
+
+/-- **Amplifying completeness on a product witness**: if `V` accepts the unit witness `ψ` with
+probability at least `2 / 3`, then `V.amplify` accepts `ψ^{⊗ 2 r(n)}` with probability at least
+`1 - (8 / 9) ^ r(n)`. -/
+theorem one_sub_le_acceptProb_amplify_tensorPowerQubits {r : ℕ → ℕ}
+    (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
+    {ψ : Qubits (V.witnessLength x.length)} (hψ : ‖ψ‖ = 1)
+    (hx : 2 / 3 ≤ V.acceptProb x ψ) :
+    1 - (8 / 9) ^ r x.length ≤
+      (V.amplify r hr).acceptProb x
+        (tensorPowerQubits (2 * r x.length) (V.witnessLength x.length) ψ) := by
+  rw [V.acceptProb_amplify_tensorPowerQubits hr ψ]
+  have hqsum := V.amp_isometry x ψ.ofLp
+  rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow] at hqsum
+  have hqacc := V.sum_accepting_amp x ψ.ofLp
+  rw [WithLp.toLp_ofLp] at hqacc
+  exact one_sub_le_sum_prod_of_two_thirds_le _ (fun _ => by positivity) hqsum
+    (accepting (V.width x.length)) (by rw [hqacc]; exact hx) _
+
+/-- **Amplifying soundness on a fixed product witness**: if `V` accepts the unit witness `ψ` with
+probability at most `1 / 3`, then `V.amplify` accepts `ψ^{⊗ 2 r(n)}` with probability at most
+`(8 / 9) ^ r(n)`. -/
+theorem acceptProb_amplify_tensorPowerQubits_le {r : ℕ → ℕ}
+    (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
+    {ψ : Qubits (V.witnessLength x.length)} (hψ : ‖ψ‖ = 1)
+    (hx : V.acceptProb x ψ ≤ 1 / 3) :
+    (V.amplify r hr).acceptProb x
+        (tensorPowerQubits (2 * r x.length) (V.witnessLength x.length) ψ) ≤
+      (8 / 9) ^ r x.length := by
+  rw [V.acceptProb_amplify_tensorPowerQubits hr ψ]
+  have hqsum := V.amp_isometry x ψ.ofLp
+  rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow] at hqsum
+  have hqacc := V.sum_accepting_amp x ψ.ofLp
+  rw [WithLp.toLp_ofLp] at hqacc
+  exact sum_prod_le_of_le_one_third _ (fun _ => by positivity) hqsum
+    (accepting (V.width x.length)) (by rw [hqacc]; exact hx) _
+
 /-- **Amplifying completeness** [Kitaev, Shen, Vyalyi][KitaevShenVyalyi2002], Section 14.2: if `V`
 accepts the unit witness `ψ` with probability at least `2 / 3`, then the amplified family accepts
 the unit witness `ψ^{⊗ 2 r(n)}` with probability at least `1 - (8 / 9) ^ r(n)`. -/
@@ -664,47 +770,9 @@ theorem exists_one_sub_le_acceptProb_amplify {r : ℕ → ℕ}
     {ψ : Qubits (V.witnessLength x.length)} (hψ : ‖ψ‖ = 1)
     (hx : 2 / 3 ≤ V.acceptProb x ψ) :
     ∃ Ψ : Qubits ((V.amplify r hr).witnessLength x.length), ‖Ψ‖ = 1 ∧
-      1 - (8 / 9) ^ r x.length ≤ (V.amplify r hr).acceptProb x Ψ := by
-  let Ψ : Qubits ((V.amplify r hr).witnessLength x.length) := WithLp.toLp 2 fun Z =>
-    ∏ j, ψ.ofLp (BitString.blocksEquiv Z j)
-  have hψsum : ∑ w, ‖ψ.ofLp w‖ ^ 2 = 1 := by
-    rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
-  have hΨsq : ‖Ψ‖ ^ 2 = 1 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    calc ∑ Z, ‖Ψ.ofLp Z‖ ^ 2
-        = ∑ u : Fin (2 * r x.length) → Fin (V.witnessLength x.length) → Bool,
-            ∏ j, ‖ψ.ofLp (u j)‖ ^ 2 :=
-          Fintype.sum_equiv BitString.blocksEquiv _ _
-            fun Z => by rw [prod_pow, ← norm_prod]
-      _ = 1 := by rw [← Fintype.sum_pow (fun w => ‖ψ.ofLp w‖ ^ 2), hψsum, one_pow]
-  refine ⟨Ψ, (pow_eq_one_iff_of_nonneg (norm_nonneg _) two_ne_zero).mp hΨsq, ?_⟩
-  rw [acceptProb_amplify]
-  -- on the product witness, the copies are independent
-  have hprod (u : Fin (2 * r x.length) → Fin (V.width x.length) → Bool) :
-      tensorPowerApply (V.amp x)
-        (Ψ.ofLp ∘ BitString.blocksEquiv.symm) u =
-        ∏ j, ∑ w, V.amp x (u j) w * ψ.ofLp w := by
-    rw [tensorPowerApply, Fintype.prod_sum]
-    refine sum_congr rfl fun w _ => ?_
-    change (∏ j, ψ.ofLp (BitString.blocksEquiv (BitString.blocksEquiv.symm w) j)) * _ = _
-    rw [Equiv.apply_symm_apply, ← prod_mul_distrib]
-    exact prod_congr rfl fun j _ => mul_comm _ _
-  simp only [hprod, norm_prod, ← prod_pow]
-  have hq0 (v : Fin (V.width x.length) → Bool) : 0 ≤ ‖∑ w, V.amp x v w * ψ.ofLp w‖ ^ 2 := by
-    positivity
-  have hqsum := V.amp_isometry x ψ.ofLp
-  rw [hψsum] at hqsum
-  have hqacc := V.sum_accepting_amp x ψ.ofLp
-  rw [WithLp.toLp_ofLp] at hqacc
-  have hbad := sum_prod_le_of_card_filter_le (fun v => ‖∑ w, V.amp x v w * ψ.ofLp w‖ ^ 2) hq0
-    hqsum (accepting (V.width x.length)) (by rw [hqacc]; linarith) (r x.length)
-  have htotal := (Fintype.sum_pow (fun v => ‖∑ w, V.amp x v w * ψ.ofLp w‖ ^ 2)
-    (2 * r x.length)).symm
-  rw [hqsum, one_pow, ← sum_filter_add_sum_filter_not univ
-    (fun u : Fin (2 * r x.length) → Fin (V.width x.length) → Bool =>
-      r x.length < (univ.filter fun j => u j ∈ accepting (V.width x.length)).card)] at htotal
-  simp only [not_lt] at htotal
-  linarith
+      1 - (8 / 9) ^ r x.length ≤ (V.amplify r hr).acceptProb x Ψ :=
+  ⟨tensorPowerQubits (2 * r x.length) (V.witnessLength x.length) ψ,
+    norm_tensorPowerQubits hψ, V.one_sub_le_acceptProb_amplify_tensorPowerQubits hr hψ hx⟩
 
 end UniformVerifierFamily
 

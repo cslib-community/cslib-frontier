@@ -210,13 +210,6 @@ example (A : Set (List Bool)) : ¬∀ x,
 private def notAndHadamard : List GateCode :=
   [⟨false, 0, []⟩, ⟨true, 1, []⟩]
 
-example : Universal.validCircuit 2 2 (Universal.encodeCircuit 2 2 notAndHadamard) = true :=
-  Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ notAndHadamard, g.WellFormed 2)
-
-example : Universal.decodeCircuit 2 2 (Universal.encodeCircuit 2 2 notAndHadamard) =
-    notAndHadamard :=
-  Universal.decodeCircuit_encodeCircuit (by decide) (by decide)
-
 -- Non-vacuity: `notAndHadamard` uses qubit `1`, so it is not well formed on a single qubit.
 example : ¬(∀ g ∈ notAndHadamard, g.WellFormed 1) := by decide
 
@@ -248,8 +241,7 @@ example :
         ([false] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) := by
   refine UniversalSim.one_sub_le_acceptProb_amplifyCodes (by decide) (by decide)
     (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
-      g.WellFormed 1))
-    (Universal.length_encodeCircuit 1 1 _).le rfl ?_
+      g.WellFormed 1)) rfl ?_
   rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
   simp only [List.nil_append] at h
@@ -262,8 +254,7 @@ example :
         ([true] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) ≤ (8 / 9) ^ 2 := by
   refine UniversalSim.acceptProb_amplifyCodes_le (by decide) (by decide)
     (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
-      g.WellFormed 1))
-    (Universal.length_encodeCircuit 1 1 _).le rfl ?_
+      g.WellFormed 1)) rfl ?_
   rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [true]
   simp only [List.nil_append] at h
@@ -297,33 +288,17 @@ example :
   rw [h, acceptProb_nil_cons (by decide : 0 < 1 + 1) false]
   norm_num
 
-example : FirstBit ∈ BQPWithClassicalAdvice encBits :=
-  BQP_subset_BQPWithClassicalAdvice encBits firstBit_mem_BQP
-
-example : FirstBit ∈ BQPPoly :=
-  BQPWithClassicalAdvice_encBits_eq_BQPPoly ▸
-    BQP_subset_BQPWithClassicalAdvice encBits firstBit_mem_BQP
-
-example : FirstBit ∈ BQPQPoly encBits :=
-  BQP_subset_BQPQPoly encBits firstBit_mem_BQP
-
-example : FirstBitᶜ ∈ BQPQPoly encBits :=
-  compl_mem_BQPQPoly (BQP_subset_BQPQPoly encBits firstBit_mem_BQP)
-
-example : FirstBit ∈ BQPQCircuitPoly encBits :=
-  (BQPQCircuitPoly_eq_BQPQPoly encBits).symm ▸ BQP_subset_BQPQPoly encBits firstBit_mem_BQP
-
-example : FirstBit ∈ QMAQPoly encBits :=
-  BQPQPoly_subset_QMAQPoly encBits (BQP_subset_BQPQPoly encBits firstBit_mem_BQP)
-
-example : ∀ q : Polynomial ℕ, ∃ (V : UniformVerifierFamily)
-    (ψ : ∀ n, Qubits (V.witnessLength n)), (∀ n, ‖ψ n‖ = 1) ∧ ∀ x : List Bool,
-      (x ∈ FirstBit →
-        1 - ((2 : ℝ) ^ q.eval (encBits x).length)⁻¹ ≤
-          V.acceptProb (encBits x) (ψ (encBits x).length)) ∧
-      (x ∉ FirstBit →
-        V.acceptProb (encBits x) (ψ (encBits x).length) ≤
-          ((2 : ℝ) ^ q.eval (encBits x).length)⁻¹) :=
-  mem_BQPQPoly_iff_forall_errorExponent.mp (BQP_subset_BQPQPoly encBits firstBit_mem_BQP)
+example :
+    (⟨[true], Universal.encodeCircuit (1 + 1) 1 [⟨false, 0, []⟩],
+      Universal.validCircuit_encodeCircuit
+        (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + 1))⟩ :
+      BoundedUniversalInput linW constS) ∈
+      (boundedUniversalPromise linW constS).no := by
+  dsimp only [boundedUniversalPromise, Set.mem_ofPred_eq, linW, constS]
+  rw [List.length_singleton, Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
+  have h := acceptProb_append_not (by decide : 0 < 1 + 1) [] [true]
+  simp only [List.nil_append] at h
+  rw [h, acceptProb_nil_cons (by decide : 0 < 1 + 1) true]
+  norm_num
 
 end CslibFrontierTests.BQP
