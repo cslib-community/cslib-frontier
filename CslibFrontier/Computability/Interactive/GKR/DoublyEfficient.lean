@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Complexity.Problems.Primes
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -385,16 +386,16 @@ private theorem acceptProb_verifierWithLineCheck_multiplexedHistoryProver
         · exact LineEquation.decodeRequestWord_encNatList Decoder.nat []
       simp [isCore, hnone])
     fun q hidx hmod hq State r hr s =>
-      LineEquation.runWith_withMessages_of_respond encNat dl.verifier dl.answer dl.limit r q
+      LineEquation.runWith_withMessages_of_respond encNat dl.verifier dl.answer dl.limit r q s
         (dl.answer_length_le q) (dl.complete q hq)
-        (fun s' => by
-          have h1 := hr (LineEquation.requestWord encNat q none) s'
+        (by
+          have h1 := hr (LineEquation.requestWord encNat q none) s
             (by simp [isCore, LineEquation.decodeRequestWord_requestWord])
           simpa [delReply, LineEquation.decodeRequestWord_requestWord] using h1)
         (fun m s' => by
           have h1 := hr (LineEquation.requestWord encNat q (some m)) s'
             (by simp [isCore, LineEquation.decodeRequestWord_requestWord])
-          simpa [delReply, LineEquation.decodeRequestWord_requestWord, hidx, hmod] using h1) s
+          simpa [delReply, LineEquation.decodeRequestWord_requestWord, hidx, hmod] using h1)
 
 /-- **Perfect completeness of `primeHistoryProver`**: on every Boolean input `w` whose circuit
 instance with modulus `honestPrime C w.length` evaluates to `[1]`, `primeHistoryProver` is accepted
@@ -685,7 +686,7 @@ private theorem coreBranchArg_polyTime {prefixInput : ℕ → List ℕ}
   have hu1 := ComputableInPolyTime.fst encIn encNat
   have hp := ComputableInPolyTime.snd encIn encNat
   have hidx := replyInput_len_polyTime.comp hu1
-  have hmap := (computableInO_map_boolToNat.computableInPolyTime .self .self).comp
+  have hmap := (ComputableInO.bitsToNats.computableInPolyTime .self .self).comp
     ((ComputableInPolyTime.fst _ _).comp hu1)
   have hpf := hpref.comp hp
   have hinst : ComputableInPolyTime

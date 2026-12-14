@@ -288,11 +288,10 @@ theorem runWith_withMessages_of_respond
     (answer : LineEquation I → List Bool → List Bool)
     (limit : LineEquation I → ℕ)
     {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool))
-    (q : LineEquation I) (hb : ∀ m, (answer q m).length ≤ limit q)
+    (q : LineEquation I) (s : State) (hb : ∀ m, (answer q m).length ≤ limit q)
     (hc : acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1)
-    (hnone : ∀ s, respond ((), requestWord encI q none) s = PMF.pure ([true], s))
-    (hsome : ∀ m s, respond ((), requestWord encI q (some m)) s = PMF.pure (answer q m, s))
-    (s : State) :
+    (hnone : respond ((), requestWord encI q none) s = PMF.pure ([true], s))
+    (hsome : ∀ m s, respond ((), requestWord encI q (some m)) s = PMF.pure (answer q m, s)) :
     ProbOracleComp.runWith respond (withMessages encI V limit q) s = PMF.pure (true, s) := by
   rw [withMessages, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, hnone]
@@ -332,9 +331,9 @@ theorem combinedProver_withMessages (C : I → LayeredCircuit)
   by_cases h : q.Correct C
   · simp only [h, decide_true, Prover.run_eq_runWith]
     exact runWith_withMessages_of_respond (encI := encI) V answer limit
-      (combinedProver encI C answer P).respond q (hb q) (hc q h)
-      (fun s' => by simp [combinedProver, combinedProver_request, h])
-      (fun m s' => by simp [combinedProver, combinedProver_request]) s
+      (combinedProver encI C answer P).respond q s (hb q) (hc q h)
+      (by simp [combinedProver, combinedProver_request, h])
+      (fun m s' => by simp [combinedProver, combinedProver_request])
   · simp [withMessages, combinedProver, Prover.run_eq_runWith, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, combinedProver_request, h]
 

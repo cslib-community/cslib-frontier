@@ -22,7 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
@@ -2329,17 +2329,6 @@ theorem exists_complete_sound_uniformVerifier {I : Type} {encI : I ↪ List Bool
 @[expose] def Instance.ofBooleanWord (p : ℕ) (word : List Bool) : Instance ℕ :=
   ⟨word.length, p, word.map Bool.toNat, [1]⟩
 
-/-- Mapping a Boolean word to `0`/`1` naturals is computable in linear time and space from
-`encBits` to `encNatList`. -/
-theorem computableInO_map_boolToNat :
-    ComputableInO (fun w : List Bool => w.map Bool.toNat) encBits encNatList
-      List.length List.length :=
-  Universal.computableInO_map_eBit.of_enc_eq fun w => by
-    induction w with
-    | nil => rfl
-    | cons b ws ih =>
-      cases b <;> (simp only [List.map_cons, encNatList, encList_cons, ih]; congr 1)
-
 private theorem prefixedInput_inO {prefixInput : ℕ → List ℕ}
     (hpref : ComputableInPolyTime prefixInput encNat encNatList) :
     ∃ d, ComputableInO (fun x : List Bool × InputTableClaim =>
@@ -2352,7 +2341,7 @@ private theorem prefixedInput_inO {prefixInput : ℕ → List ℕ}
     (encInputTableClaim_evaluation_inO.comp_linear (snd encBits encInputTableClaim))
   obtain ⟨dp, _, hpDeg⟩ := hpref.exists_degree
   have hraw := ComputableInO.append (encOut := encNatList) (hpDeg.inO.comp hmod)
-    (computableInO_map_boolToNat.comp_linear (fst encBits encInputTableClaim))
+    (ComputableInO.bitsToNats.comp_linear (fst encBits encInputTableClaim))
     (g := fun x => prefixInput x.2.evaluation.modulus ++ x.1.map Bool.toNat)
     (fun x => by simp [encNatList, encList_append])
   refine ⟨dp + 1, hraw.mono 6 (fun x => ?_) (fun x => ?_)⟩
