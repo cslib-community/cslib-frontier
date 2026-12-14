@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.PackedAddress
+public import CslibFrontier.Computability.WordRAM.Trace.PackedVertex
+public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.WordRAM.SymbolicExec
