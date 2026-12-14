@@ -7,13 +7,12 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-public import CslibFrontier.Tactic.FailureNote
-public import CslibFrontier.Tactic.CertificatePreparation
-public meta import Lean.Elab.Tactic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+public meta import CslibFrontier.Tactic.CertificatePreparation
+public meta import CslibFrontier.Tactic.FailureNote
+public meta import Lean.Elab.Tactic
 
 /-!
 # Composing explicit workspace certificates
@@ -47,15 +46,15 @@ unified by unfolding both: without this, matching `encProd ?e₁ ?e₂` against 
 evaluates the enumeration of `A × B` until `maximum recursion depth`, and nested pair encodings
 fail exponentially slowly. Nor does it unfold `decide`, which would evaluate the decision
 procedure of a condition that a rule does not match. Side conditions are first tried with
-reducible unfolding and then with the usual unfolding, except between the length of a word and an
-arithmetic expression, where the comparison can evaluate the encodings under the length.
-Without this exception, a context-form body ran out of heartbeats when trying to copy the input.
+reducible unfolding and then with default unfolding while keeping primitive encodings folded (and
+skipping comparisons between a word length and an arithmetic expression), so comparing an encoded
+input's length against a named budget never evaluates the encodings.
 
-Conditions built from `∧`, `∨` and `≤`, and equalities through the canonical finite encoding
-(`budget_decideAnd`, `budget_decideOr`, `budget_natLe`, `budget_decideEq_encFinite`), are tried
-only when a first search without them fails: registered globally, each would be tried, and fail,
-on every decidable condition. A certificate that needs them pays for the failed first search,
-which on a long condition chain can cost several times a hand-written proof.
+Conditions built from `∧`, `∨` and `≤` (`budget_decideAnd`, `budget_decideOr`, `budget_natLe`) are
+added locally on the first search only when the goal function mentions the corresponding connective;
+equalities through the canonical finite encoding (`budget_decideEq_encFinite`), together with any
+connective hidden behind a reducible alias, are tried only when a first search without them fails:
+registered globally, each would be tried, and fail, on every decidable condition.
 
 ## Main definitions
 
@@ -66,27 +65,61 @@ public meta section
 
 open Lean Meta Elab Tactic Turing.MultiTapeTM
 
+/-- Whether an exception is an interrupt or runtime resource limit that must not be swallowed. -/
+private def isFatalEx (ex : Exception) : Bool :=
+  ex.isInterrupt || ex.isRuntime
+
+/-- Strip metadata wrappers and head-beta redexes until fixpoint. -/
+private partial def stripBetaAnnotations (e : Expr) : Expr :=
+  let e' := e.cleanupAnnotations.headBeta.cleanupAnnotations
+  if e' == e then e else stripBetaAnnotations e'
+
 /-- Whether `e`, the value of a budget at a point, is visibly arithmetic: a sum, a product, a
 power, a logarithm or a numeral, after unfolding reducible definitions and local `let`s. -/
 private def isArithmetic (e : Expr) : MetaM Bool := do
-  let e ← withConfig (fun c => { c with zetaDelta := true }) (whnfR (← instantiateMVars e))
+  let e := (← withConfig (fun c => { c with zetaDelta := true })
+    (whnfR (← instantiateMVars e))).cleanupAnnotations
   return e.isAppOf ``HAdd.hAdd || e.isAppOf ``HMul.hMul || e.isAppOf ``HPow.hPow ||
     e.isAppOf ``Nat.log2 || e.isAppOf ``OfNat.ofNat || e.isRawNatLit
 
 /-- Whether `e` is visibly the length of a word. -/
 private def isLength (e : Expr) : MetaM Bool := do
-  return (← whnfR (← instantiateMVars e)).isAppOf ``List.length
+  return (← whnfR (← instantiateMVars e)).cleanupAnnotations.isAppOf ``List.length
 
 /-- Whether one of `x` and `y` is visibly a length and the other visibly arithmetic. Comparing
 them with the usual unfolding can spend the heartbeat budget evaluating the encoded word. -/
 private def clash (x y : Expr) : MetaM Bool := do
-  return ((← isLength x) && (← isArithmetic y)) || ((← isArithmetic x) && (← isLength y))
+  if ← isLength x then
+    if ← isArithmetic y then return true
+  if ← isArithmetic x then
+    return ← isLength y
+  return false
+
+/-- Extract `(us, α, u, v)` from `BigOLe.{us} α u v` after reducible WHNF, if applicable. -/
+private def matchBigO? (type : Expr) : MetaM (Option (List Level × Expr × Expr × Expr)) := do
+  let t := (← whnfR (← instantiateMVars type)).cleanupAnnotations
+  unless t.isAppOfArity ``Turing.MultiTapeTM.BigOLe 3 do return none
+  let .const _ us := t.getAppFn.cleanupAnnotations | return none
+  let args := t.getAppArgs
+  return some (us, args[0]!, args[1]!, args[2]!)
 
 /-- The two sides of a bound `u ≼ v`, applied to `a`. -/
 private def bigOSides? (type a : Expr) : MetaM (Option (Expr × Expr)) := do
-  let type ← whnfR (← instantiateMVars type)
-  unless type.isAppOfArity ``Turing.MultiTapeTM.BigOLe 3 do return none
-  return some ((mkApp (type.getArg! 1) a).headBeta, (mkApp (type.getArg! 2) a).headBeta)
+  let some (_, _, u, v) ← matchBigO? type | return none
+  return some (stripBetaAnnotations (mkApp u a), stripBetaAnnotations (mkApp v a))
+
+/-- Whether `type` could possibly unfold to a `BigOLe` bound, rejecting visibly incompatible
+propositions and data types in O(1) without calling `isDefEq`. Leaves `Exists`, local `let`s,
+and non-rejected `Prop` aliases eligible since `BigOLe` unfolds to an existential. -/
+private def mayMatchBigO (type : Expr) : MetaM Bool := withNewMCtxDepth do
+  let t := (← whnfR (← instantiateMVars type)).cleanupAnnotations
+  if t.isAppOfArity ``Turing.MultiTapeTM.BigOLe 3 then return true
+  if t.isForall || t.isSort || t.isAppOf ``Turing.MultiTapeTM.ComputableInSpace ||
+      t.isAppOf ``Eq || t.isAppOf ``And || t.isAppOf ``Or || t.isAppOf ``Not ||
+      t.isAppOf ``Iff || t.isAppOf ``LE.le || t.isAppOf ``LT.lt || t.isAppOf ``Ne ||
+      t.isConstOf ``True || t.isConstOf ``False then
+    return false
+  isProp t
 
 /-- Typed view of a `ComputableInSpace f encIn encOut S` statement, confining positional argument
 extraction to one place. -/
@@ -110,7 +143,7 @@ private def SpaceGoal.withFunc (sg : SpaceGoal) (g : Expr) : Expr :=
 
 /-- Parse a fully applied `ComputableInSpace` expression into its named fields. -/
 private def parseSpaceGoal? (target : Expr) : Option SpaceGoal := do
-  let target := target.consumeMData
+  let target := target.cleanupAnnotations
   guard (target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6)
   let args := target.getAppArgs
   return {
@@ -122,63 +155,173 @@ private def parseSpaceGoal? (target : Expr) : Option SpaceGoal := do
     budget := args[5]!
   }
 
-/-- Try closing a `BigOLe` side-condition goal by reflexivity or a local hypothesis after
-restoring standard unfolding, while skipping comparisons between a word length and an arithmetic
-expression. -/
-private def tryDischargeWithoutGuard (goal : MVarId) : MetaM Bool :=
-  goal.withContext do
-    let s' ← saveState
-    let target ← goal.getType
-    let some α := (← whnfR (← instantiateMVars target)).getAppArgs[0]? |
-      throwError "space_discharge: no side condition"
+/-- Per-environment cache for the 4-lemma `dsimp` table (`Sum.elim`, `Sum.map`, `Option.elim`,
+`Option.map`) used on case-split branches. All four are closed imported core/Std definitions, so
+indexing them via `addDeclToUnfold` is invariant within a module; parallel proofs race idempotently
+and the extension exports no entries. -/
+private initialize branchDsimpThmsExt :
+    PersistentEnvExtension Empty Empty (Option (IO.Ref (Option SimpTheorems))) ←
+  registerPersistentEnvExtension {
+    mkInitial := pure none
+    addImportedFn := fun _ => some <$> IO.mkRef none
+    addEntryFn := fun cache _ => cache
+    exportEntriesFn := fun _ => #[] }
+
+private def getBranchDsimpThms : MetaM SimpTheorems := do
+  let cache? := branchDsimpThmsExt.getState (← getEnv)
+  if let some ref := cache? then
+    if let some thms ← ref.get then
+      return thms
+  let mut thms : SimpTheorems := {}
+  for n in #[``Sum.elim, ``Sum.map, ``Option.elim, ``Option.map] do
+    thms ← thms.addDeclToUnfold n
+  if let some ref := cache? then
+    ref.set (some thms)
+  return thms
+
+/-- Immutable per-invocation configuration shared across `fun_prop`, `dsimp`, and branch splits. -/
+private structure SpaceCtx where
+  emptyDsimpCtx : Simp.Context
+  congrTheorems : SimpCongrTheorems
+  funPropCtx : Mathlib.Meta.FunProp.Context
+  funPropBaseState : Mathlib.Meta.FunProp.State
+
+/-- Default constants unfolded by `fun_prop`, precomputed once per module load. -/
+private def defaultConstToUnfold : NameSet :=
+  .ofArray Mathlib.Meta.FunProp.defaultNamesToUnfold
+
+/-- Whether `pf` has no unassigned expression or universe-level metavariables. -/
+private def isClosedProof (pf : Expr) : MetaM (Option Expr) := do
+  let pf ← instantiateMVars pf
+  if pf.hasExprMVar || pf.hasLevelMVar then return none
+  return some pf
+
+/-- Try closing `BigOLe.{us} α u v` by `BigOLe.refl`, rolling back on failure. -/
+private def tryBigORefl (reducible : Bool) (us : List Level) (α u v : Expr) :
+    MetaM (Option Expr) := do
+  let s ← saveState
+  let ok ← if reducible then withReducible (isDefEq u v) else isDefEq u v
+  if ok then
+    if let some pf ← isClosedProof (mkApp2 (mkConst ``Turing.MultiTapeTM.BigOLe.refl us) α u) then
+      return some pf
+  s.restore
+  return none
+
+/-- Try closing `target` with a local declaration without mutating outer metavariables in
+`decl.type`, rolling back on failure. -/
+private def tryDeclAsTarget (reducible : Bool) (decl : LocalDecl) (target : Expr) :
+    MetaM (Option Expr) := do
+  let s ← saveState
+  let declType ← instantiateMVars decl.type
+  let check :=
+    if reducible then withReducible (isDefEq declType target) else isDefEq declType target
+  let ok ← if declType.hasExprMVar || declType.hasLevelMVar then withNewMCtxDepth check else check
+  if ok then
+    if let some pf ← isClosedProof decl.toExpr then
+      return some pf
+  s.restore
+  return none
+
+/-- Try proving `BigOLe.{us} α u v` pointwise via `BigOLe.of_le`, `dsimp`, and
+`assumption <|> omega` inside a fresh metavariable context. -/
+private def tryBigOOmega (emptyDsimpCtx : Simp.Context) (us : List Level) (α u v : Expr) :
+    MetaM (Option Expr) := do
+  let s ← saveState
+  let pf? ← try
+    withNewMCtxDepth do
+      withLocalDeclD `a α fun a => do
+        let ua := stripBetaAnnotations (mkApp u a)
+        let va := stripBetaAnnotations (mkApp v a)
+        let leTy := mkApp4 (mkConst ``LE.le [0]) (mkConst ``Nat) (mkConst ``instLENat) ua va
+        let (leTy', dsimpStats) ← Meta.dsimp leTy emptyDsimpCtx
+        Simp.reportDiag dsimpStats.diag
+        let mvar ← mkFreshExprSyntheticOpaqueMVar leTy'
+        let g := mvar.mvarId!
+        let assumed ← try
+          withReducibleAndInstances (withAssignableSyntheticOpaque g.assumption)
+          pure true
+        catch ex =>
+          if isFatalEx ex then throw ex
+          pure false
+        unless assumed do
+          Lean.recordExtraModUse (isMeta := false) `Init.Omega
+          if let some g' ← g.falseOrByContra then
+            g'.withContext do
+              let gType ← g'.getType
+              let gAux ← mkFreshExprSyntheticOpaqueMVar gType
+              Lean.Elab.Tactic.Omega.omega (← getLocalHyps).toList gAux.mvarId! {}
+              let e ← mkAuxTheorem gType (← instantiateMVarsProfiling gAux) (zetaDelta := true)
+              g'.assign e
+        let lam ← mkLambdaFVars #[a] (← instantiateMVars mvar)
+        isClosedProof (mkApp4 (mkConst ``Turing.MultiTapeTM.BigOLe.of_le us) α u v lam)
+  catch ex =>
+    if isFatalEx ex then throw ex
+    pure none
+  if pf?.isNone then s.restore
+  return pf?
+
+/-- Core side-condition discharger of `space`, run directly in `MetaM` inside `withEncodingGuard`:
+handles `optParam`, reducible local assumptions, reducible `BigOLe.refl`, pointwise `omega` via
+`BigOLe.of_le`, and default-transparency `BigOLe.refl`/assumptions while keeping primitive
+encodings folded (avoiding encoding-evaluation blowups and `Environment.synthCache` resets). -/
+private def spaceDischargeCore (emptyDsimpCtx : Simp.Context) (target : Expr)
+    (targetHasMVar : Bool) : MetaM (Option Expr) := do
+  if let some val := target.getOptParamDefault? then
+    if let some val ← isClosedProof val then
+      return some val
+  let bigO? ← matchBigO? target
+  -- 1. O(1) syntactic or closed reducible reflexivity (handles `S ≼ S` without scanning `lctx`).
+  if let some (us, α, u, v) := bigO? then
+    if u == v then
+      if let some pf ← isClosedProof (mkApp2 (mkConst ``Turing.MultiTapeTM.BigOLe.refl us) α u) then
+        return some pf
+    if !u.hasExprMVar && !v.hasExprMVar then
+      if let some pf ← tryBigORefl (reducible := true) us α u v then return some pf
+  -- 2. Single-pass `lctx` filter + reducible local assumption.
+  let mut cands : Array LocalDecl := #[]
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    if bigO?.isSome then
+      unless ← mayMatchBigO decl.type do continue
+    else
+      unless ← withNewMCtxDepth (isProp decl.type) do continue
+    cands := cands.push decl
+    if let some pf ← tryDeclAsTarget (reducible := true) decl target then return some pf
+  if let some (us, α, u, v) := bigO? then
+    -- 2b. Reducible reflexivity when the goal itself has a metavariable (e.g., inferred budget).
+    if u.hasExprMVar || v.hasExprMVar then
+      if let some pf ← tryBigORefl (reducible := true) us α u v then return some pf
+    -- 3. Pointwise `BigOLe.of_le` closed by beta/zeta/proj `dsimp` + `assumption <|> omega`.
+    if !targetHasMVar then
+      if let some pf ← tryBigOOmega emptyDsimpCtx us α u v then return some pf
+    -- 4. Default-transparency reflexivity and hypotheses with primitive encodings still folded.
     withLocalDeclD `a α fun a => do
-      let sides ← bigOSides? target a
-      let reflOk ← match sides with
-        | some (u, v) => pure !(← clash u v)
-        | none => pure true
-      if reflOk then
-        try
-          let type ← whnfR (← instantiateMVars target)
-          goal.assignIfDefEq (← mkAppOptM ``Turing.MultiTapeTM.BigOLe.refl
-            #[none, type.getAppArgs[1]?])
-          return true
-        catch _ => s'.restore
-      for decl in ← getLCtx do
-        if decl.isImplementationDetail then continue
-        let ok ← match sides, ← bigOSides? decl.type a with
-          | some (u, v), some (u', v') => pure !((← clash u u') || (← clash v v'))
-          | _, _ => pure true
+      let ua := stripBetaAnnotations (mkApp u a)
+      let va := stripBetaAnnotations (mkApp v a)
+      if !(← clash ua va) then
+        if let some pf ← tryBigORefl (reducible := false) us α u v then return some pf
+      for decl in cands do
+        let ok ← match ← bigOSides? decl.type a with
+          | some (u', v') =>
+            if ← clash ua u' then pure false else pure !(← clash va v')
+          | none => pure true
         if ok then
-          try
-            goal.assignIfDefEq decl.toExpr
-            return true
-          catch _ => s'.restore
-      return false
+          if let some pf ← tryDeclAsTarget (reducible := false) decl target then return some pf
+      return none
+  else
+    -- Non-`BigOLe` default-transparency local assumption.
+    for decl in cands do
+      if let some pf ← tryDeclAsTarget (reducible := false) decl target then return some pf
+    return none
 
-/-- The side-condition discharger of `space`: a hypothesis, a reflexive bound, or a bound of a
-sum of terms by a sum that contains them. Internal to `space`.
-
-The first attempts unfold reducible definitions only. A hypothesis or reflexivity is then tried
-with the usual unfolding, except between a length and an arithmetic expression: a budget in
-context form, such as `fun p => (encR p.1).length + S p.2`, is not the length of the encoded
-input, and deciding that by unfolding both sides evaluates the encodings. -/
-syntax (name := spaceDischarge) "space_discharge" : tactic
-
-elab_rules : tactic
-  | `(tactic| space_discharge) => do
-    let cheap ← `(tactic| first
-      | with_reducible assumption
-      | with_reducible exact BigOLe.refl _
-      | (refine BigOLe.of_le fun _ => ?_; (try dsimp only); omega))
-    let s ← saveState
-    try
-      evalTactic cheap
-    catch _ =>
-      s.restore
-      Cslib.Tactic.withoutEncodingGuard do
-        let done ← tryDischargeWithoutGuard (← getMainGoal)
-        unless done do throwError "space_discharge: no hypothesis proves the side condition"
-        replaceMainGoal []
+private def spaceDischarge (emptyDsimpCtx : Simp.Context) (target : Expr) :
+    MetaM (Option Expr) := do
+  let target ← instantiateMVars target
+  let targetHasMVar := target.hasExprMVar || target.hasLevelMVar
+  if targetHasMVar then
+    spaceDischargeCore emptyDsimpCtx target true
+  else
+    withNewMCtxDepth (spaceDischargeCore emptyDsimpCtx target false)
 
 /-- Rules that `space` adds as local hypotheses, which `fun_prop` tries after the registered rules,
 when a first search without them fails. Registered, each would be tried, and fail, on every
@@ -212,26 +355,35 @@ certificate of a variable only when the variable is applied to the argument. -/
 private def compositeCertificate? (decl : LocalDecl) : MetaM (Option Expr) := do
   if decl.isImplementationDetail || decl.isLet then return none
   let some sg := parseSpaceGoal? (← instantiateMVars decl.type) | return none
-  let .lam _ _ body _ := sg.func | return none
+  let f := sg.func.cleanupAnnotations
+  let .lam _ _ body _ := f | return none
+  let body := body.cleanupAnnotations
   unless body.hasLooseBVars do return none
   if body == .bvar 0 then return none
-  if body.isApp && body.appArg! == .bvar 0 && !body.appFn!.hasLooseBVars then return none
-  return some sg.func
+  if let .app fn arg := body then
+    if arg.cleanupAnnotations == .bvar 0 && !fn.hasLooseBVars then return none
+  return some f
 
 /-- Beta-reduce the functions of the local certificates and reduce projections of tuples in
-them, so that a certificate obtained by substitution states the expression it certifies. -/
-private def normalizeCertificates : TacticM Unit := withMainContext do
-  let ctx ← Simp.mkContext (simpTheorems := #[]) (congrTheorems := ← getSimpCongrTheorems)
+them, so that a certificate obtained by substitution states the expression it certifies. Returns
+whether any hypothesis changed. -/
+private def normalizeCertificates (emptyDsimpCtx : Simp.Context) : TacticM Bool :=
+  withMainContext do
+  let mut changed := false
   for decl in ← getLCtx do
     if decl.isImplementationDetail || decl.isLet then continue
     let some sg := parseSpaceGoal? (← instantiateMVars decl.type) | continue
-    unless sg.func.isLambda do continue
-    let (f', _) ← Meta.dsimp sg.func ctx
+    unless sg.func.cleanupAnnotations.isLambda do continue
+    let (f', stats) ← Meta.dsimp sg.func emptyDsimpCtx
+    Simp.reportDiag stats.diag
     if f' != sg.func then
       try
         liftMetaTactic1 fun goal =>
           goal.replaceLocalDeclDefEq decl.fvarId (sg.withFunc f')
-      catch _ => pure ()
+        changed := true
+      catch ex =>
+        if isFatalEx ex then throw ex
+  return changed
 
 /-- Rewrite the function `g` of a goal `ComputableInSpace g encIn encOut S`, and nothing else:
 the budget `S` has to stay the budget of the local certificates. -/
@@ -244,10 +396,12 @@ private def rewriteFunction (k : Expr → MetaM Expr) : TacticM Unit :=
 
 /-- Abstract certified expressions in the goal's function so that `fun_prop` can use their
 certificates. Only abstracts certificates that occur in the goal's function and not in its budget,
-skipping any whose generalization is not type-correct. Run after `normalizeCertificates`. -/
-private def abstractCertificates : TacticM Unit := do
+skipping any whose generalization is not type-correct. Returns whether any abstraction occurred. -/
+private def abstractCertificates : TacticM Bool := do
   let mut skipped : Array Expr := #[]
+  let mut changed := false
   repeat
+    if (← getGoals).isEmpty then break
     let goal ← getMainGoal
     let found ← goal.withContext do
       let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return none
@@ -269,71 +423,129 @@ private def abstractCertificates : TacticM Unit := do
       let goal ← getMainGoal
       let hyps ← goal.withContext do
         (← getLCtx).foldlM (init := #[]) fun acc decl => do
-          if !decl.isImplementationDetail && !decl.isLet &&
-              ((← instantiateMVars decl.type).find? (· == f)).isSome then
-            return acc.push decl.fvarId
+          if !decl.isImplementationDetail && !decl.isLet then
+            if ((← instantiateMVars decl.type).find? (· == f)).isSome then
+              return acc.push decl.fvarId
           return acc
       if hyps.isEmpty then
-        s.restore
+        s.restore (restoreInfo := true)
         skipped := skipped.push f
         continue
       let (_, _, goal) ← goal.generalizeHyp #[{ expr := f, xName? := some `certified }] hyps
       replaceMainGoal [goal]
-    catch _ =>
-      s.restore
+      changed := true
+    catch ex =>
+      if isFatalEx ex then throw ex
+      s.restore (restoreInfo := true)
       skipped := skipped.push f
+  return changed
 
 /-- Whether `S` is definitionally the linear budget `fun x => (encIn x).length`, probed inside a
 fresh metavariable context so outer metavariables are never mutated. -/
 private def isLinearBudget (encIn S : Expr) : MetaM Bool := withNewMCtxDepth do
   let encIn ← instantiateMVars encIn
   let S ← instantiateMVars S
-  let encTy ← whnfR (← inferType encIn)
+  let encTy := (← whnfR (← inferType encIn)).cleanupAnnotations
   unless encTy.isAppOfArity ``Function.Embedding 2 do return false
   let α := encTy.getAppArgs[0]!
   let linS ← withLocalDeclD `x α fun x => do
     let word ← mkAppM ``DFunLike.coe #[encIn, x]
-    mkLambdaFVars #[x] (← mkAppM ``List.length #[word])
+    mkLambdaFVars #[x] (mkApp2 (mkConst ``List.length [0]) (mkConst ``Bool) word)
   isDefEq S linS
+
+/-- Add fallback rules as local hypotheses directly in `MetaM` without invoking `evalTactic`. -/
+private def addFallbackRules (names : Array Name) : TacticM Unit := do
+  if names.isEmpty then return
+  liftMetaTactic1 fun goal => do
+    let mut g := goal
+    for n in names do
+      let val ← mkConstWithLevelParams n
+      let (_, g') ← g.note (← mkFreshUserName `spaceFallback) val
+      g := g'
+    return some g
+
+/-- Return whichever of the `∧`/`∨`/`≤` fallback rules are directly referenced in the goal's
+function, avoiding a wasted failed first search on goals containing those connectives. -/
+private def eagerFallbacksForGoal : TacticM (Array Name) := withMainContext do
+  let some sg := parseSpaceGoal? (← instantiateMVars (← getMainTarget)) | return #[]
+  let (hasAnd, hasOr, hasLe) := sg.func.foldConsts (false, false, false) fun c (a, o, l) =>
+    (a || c == ``And, o || c == ``Or, l || c == ``LE.le || c == ``GE.ge)
+  let mut rs : Array Name := #[]
+  if hasAnd then rs := rs.push ``ComputableInSpace.budget_decideAnd
+  if hasOr then rs := rs.push ``ComputableInSpace.budget_decideOr
+  if hasLe then rs := rs.push ``ComputableInSpace.budget_natLe
+  return rs
+
+/-- Run `Mathlib.Meta.FunProp.funProp` directly in `MetaM` using `sctx`, preserving `fun_prop`'s
+exact diagnostic error format. -/
+private def runSpaceFunProp (sctx : SpaceCtx) : TacticM Unit := do
+  let goal ← getMainGoal
+  goal.withContext do
+    let goalType ← goal.getType
+    let (r?, s) ← Mathlib.Meta.FunProp.funProp goalType sctx.funPropCtx |>.run
+      sctx.funPropBaseState
+    if let some r := r? then
+      goal.assign r.proof
+      replaceMainGoal []
+    else
+      let mut msg := s!"`fun_prop` was unable to prove `{← Meta.ppExpr goalType}`\n\n"
+      msg := msg ++ "Issues:"
+      msg := s.msgLog.foldl (init := msg) (fun msg m => msg ++ "\n  " ++ m)
+      throwError msg
 
 /-- Run `fun_prop` with certificate normalization, abstraction, and fallback rules on the current
 goal. -/
-private def spaceCore : TacticM Unit := withMainContext do
-  let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 }) (disch := space_discharge))
-  let s ← saveState
-  try
-    evalTactic funProp
-  catch _ =>
-    s.restore
-    normalizeCertificates
-    let composite ← withMainContext do
-      (← getLCtx).anyM fun decl => return (← compositeCertificate? decl).isSome
-    if composite then
-      abstractCertificates
-      let s' ← saveState
-      try
-        evalTactic funProp
-        return
-      catch _ => s'.restore
-    for n in spaceFallbacks do
-      evalTactic (← `(tactic| have := @$(mkCIdent n)))
-    evalTactic funProp
+private def spaceCore (sctx : SpaceCtx) : TacticM Unit := do
+  if (← getGoals).isEmpty then throwError "no goals to be solved"
+  withMainContext do
+    let goal ← getMainGoal
+    goal.withContext do
+      let goalType ← goal.getType
+      withReducible <| forallTelescopeReducing (← whnfR goalType) fun _ type => do
+        unless (← Mathlib.Meta.FunProp.getFunProp? type).isSome do
+          let hint :=
+            if let some n := type.cleanupAnnotations.getAppFn.constName?
+            then s!" Consider marking `{n}` with `@[fun_prop]`."
+            else ""
+          throwError "`{← ppExpr type}` is not a `fun_prop` goal!{hint}"
+    let s ← saveState
+    try
+      addFallbackRules (← eagerFallbacksForGoal)
+      runSpaceFunProp sctx
+    catch ex =>
+      if isFatalEx ex then throw ex
+      s.restore (restoreInfo := true)
+      let normChanged ← normalizeCertificates sctx.emptyDsimpCtx
+      let composite ← withMainContext do
+        (← getLCtx).anyM fun decl => return (← compositeCertificate? decl).isSome
+      let absChanged ← if composite then abstractCertificates else pure false
+      if normChanged || absChanged then
+        let s' ← saveState
+        try
+          addFallbackRules (← eagerFallbacksForGoal)
+          runSpaceFunProp sctx
+          return
+        catch ex' =>
+          if isFatalEx ex' then throw ex'
+          s'.restore (restoreInfo := true)
+      addFallbackRules spaceFallbacks
+      runSpaceFunProp sctx
 
 /-- Unfold a projection on a structure literal or an auxiliary matcher (`match_1`, etc.) at the
 head of the goal's function so case-analysis dispatch sees `Sum.casesOn` / `Option.casesOn`. -/
 private def normalizeGoalHead (goal : MVarId) : MetaM MVarId := goal.withContext do
   let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return goal
-  let g0 := sg.func
+  let g0 := sg.func.cleanupAnnotations
   let mut g ← if g0.isLambda then pure g0 else whnfR g0
   for _ in [:4] do
-    let gNext ← match g with
+    let gNext ← match g.cleanupAnnotations with
       | .lam n dom body _ =>
         withLocalDeclD n dom fun x => do
-          let b0 := body.instantiate1 x
+          let b0 := stripBetaAnnotations (body.instantiate1 x)
           if b0.getAppFn.constName? matches some ``ite | some ``Option.elim |
               some ``Option.casesOn | some ``Sum.elim | some ``Sum.casesOn then
             return ← mkLambdaFVars #[x] b0
-          let b ← whnfR b0
+          let b := (← whnfR b0).cleanupAnnotations
           if (← Meta.matchMatcherApp? b).isSome then
             if let some headName := b.getAppFn.constName? then
               let b' ← Core.betaReduce (← Meta.deltaExpand b (· == headName))
@@ -349,13 +561,14 @@ private def normalizeGoalHead (goal : MVarId) : MetaM MVarId := goal.withContext
 `encSilentOption` in the second pair component). -/
 private def inputEncodingBranchRules (goal : MVarId) (encIn : Expr) : MetaM (Array Name) :=
   goal.withContext do
-    let e ← whnf (← instantiateMVars encIn)
+    let e := (← whnf (← instantiateMVars encIn)).cleanupAnnotations
     if e.isAppOf ``Turing.MultiTapeTM.encSum then
       return #[``ComputableInSpace.sumElim_of_branches]
     if e.isAppOf ``Turing.MultiTapeTM.encProd && e.getAppNumArgs >= 4 then
+      let args := e.getAppArgs
       let mut rs : Array Name := #[]
-      let e1 ← whnf (← instantiateMVars e.getAppArgs[2]!)
-      let e2 ← whnf (← instantiateMVars e.getAppArgs[3]!)
+      let e1 := (← whnf (← instantiateMVars args[2]!)).cleanupAnnotations
+      let e2 := (← whnf (← instantiateMVars args[3]!)).cleanupAnnotations
       if e1.isAppOf ``Turing.MultiTapeTM.encSum then
         rs := rs.push ``ComputableInSpace.sumElimFst_of_branches
       if e2.isAppOf ``Turing.MultiTapeTM.encSum then
@@ -366,30 +579,45 @@ private def inputEncodingBranchRules (goal : MVarId) (encIn : Expr) : MetaM (Arr
     return #[]
 
 /-- Simplify and solve each remaining branch subgoal with `solveSubgoal`. -/
-private def finishBranches (solveSubgoal : TacticM Unit) (goals : List MVarId) : TacticM Unit := do
+private def finishBranches (sctx : SpaceCtx) (solveSubgoal : TacticM Unit) (goals : List MVarId) :
+    TacticM Unit := do
+  if goals.isEmpty then setGoals []; return
+  let branchThms ← getBranchDsimpThms
+  let branchCtx ← Simp.mkContext (config := { failIfUnchanged := false })
+    (simpTheorems := #[branchThms]) (congrTheorems := sctx.congrTheorems)
   for subgoal in goals do
     if ← subgoal.isAssigned then continue
+    let subgoal ← try
+      let (g?, stats) ← Meta.dsimpGoal subgoal branchCtx
+      Simp.reportDiag stats.diag
+      match g? with
+      | some g => pure g
+      | none => continue
+    catch ex =>
+      if isFatalEx ex then throw ex
+      pure subgoal
     setGoals [subgoal]
-    try evalTactic (← `(tactic| dsimp only [Sum.elim, Sum.map, Option.elim, Option.map]))
-    catch _ => pure ()
     solveSubgoal
   setGoals []
 
 /-- Try applying a branch-splitting rule and solving all resulting branches. -/
-private def tryBranchRule (solveSubgoal : TacticM Unit) (rule : Name) : TacticM Bool := do
+private def tryBranchRule (sctx : SpaceCtx) (solveSubgoal : TacticM Unit) (rule : Name) :
+    TacticM Bool := do
   let s ← saveState
   try
     Term.withoutErrToSorry <| withoutRecover do
       let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
-      finishBranches solveSubgoal goals
+      finishBranches sctx solveSubgoal goals
     return true
-  catch _ =>
-    s.restore
+  catch ex =>
+    if isFatalEx ex then throw ex
+    s.restore (restoreInfo := true)
     return false
 
 /-- Try applying an eliminator rule whose first premise is the scrutinee, requiring the scrutinee
 to resolve its output encoding before discharging the remaining branch premises. -/
-private def tryElimRule (solveSubgoal : TacticM Unit) (rule : Name) : TacticM Bool := do
+private def tryElimRule (sctx : SpaceCtx) (solveSubgoal : TacticM Unit) (rule : Name) :
+    TacticM Bool := do
   let s ← saveState
   try
     Term.withoutErrToSorry <| withoutRecover do
@@ -402,64 +630,124 @@ private def tryElimRule (solveSubgoal : TacticM Unit) (rule : Name) : TacticM Bo
         solveSubgoal
         let encResolved ← match encOut? with
           | some encOut => scrut.withContext do
-            return !(← instantiateMVars encOut).hasExprMVar
+            let encOut ← instantiateMVars encOut
+            return !encOut.hasExprMVar && !encOut.hasLevelMVar
           | none => pure true
         if encResolved then
-          finishBranches solveSubgoal rest
+          finishBranches sctx solveSubgoal rest
         else
           throwError "unresolved output encoding metavariable"
       | [] => setGoals []
     return true
-  catch _ =>
-    s.restore
+  catch ex =>
+    if isFatalEx ex then throw ex
+    s.restore (restoreInfo := true)
     return false
 
 /-- Head constant of the lambda body of a `ComputableInSpace` goal, if any. -/
 private def bodyHeadConst? (goal : MVarId) : MetaM (Option Name) := goal.withContext do
   let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return none
-  let .lam _ _ body _ := sg.func | return none
-  return body.getAppFn.constName?
+  let .lam _ _ body _ := sg.func.cleanupAnnotations | return none
+  return (stripBetaAnnotations body).getAppFn.constName?
 
 /-- Bounded recursive solver: tries `spaceCore`, then splits linear-space `Sum`/`Option` input
 encodings or body-level `ite`/`Option` eliminators up to `depth`. -/
-private partial def spaceSolve (depth : Nat) : TacticM Unit := focus <| withMainContext do
-  let s0 ← saveState
-  try
-    Term.withoutErrToSorry <| withoutRecover spaceCore
-    return
-  catch coreErr =>
-    if depth == 0 then throw coreErr
-    s0.restore
-    let recurse := spaceSolve (depth - 1)
-    let goal ← getMainGoal
-    let encInAndLin : Option (Expr × Bool) ← goal.withContext do
-      let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return none
-      return some (sg.encIn, ← isLinearBudget sg.encIn sg.budget)
-    let lin := (encInAndLin.map Prod.snd).getD false
-    -- 1. Linear-space input-encoding dispatch (`encSum` bare/paired, `encSilentOption` snd).
-    if let some (encIn, true) := encInAndLin then
-      for r in ← inputEncodingBranchRules goal encIn do
-        if ← tryBranchRule recurse r then return
-    -- 2. Normalize goal head (projections, matchers), then split `ite`/`Option`.
-    let goalBefore ← getMainGoal
-    let goal' ← try normalizeGoalHead goalBefore catch _ => pure goalBefore
-    if goal' != goalBefore then
-      replaceMainGoal [goal']
-      let sNorm ← saveState
-      try
-        Term.withoutErrToSorry <| withoutRecover spaceCore
-        return
-      catch _ => sNorm.restore
-    match ← bodyHeadConst? (← getMainGoal) with
-    | some ``ite =>
-      if ← tryElimRule recurse ``ComputableInSpace.budget_ite then return
-    | some ``Option.elim =>
-      if lin then if ← tryElimRule recurse ``ComputableInSpace.linear_optionElim then return
-    | some ``Option.casesOn =>
-      if lin then if ← tryElimRule recurse ``ComputableInSpace.linear_optionCasesOn then return
-    | _ => pure ()
-    s0.restore
-    throw coreErr
+private partial def spaceSolve (sctx : SpaceCtx) (depth : Nat) : TacticM Unit := do
+  if (← getGoals).isEmpty then throwError "no goals to be solved"
+  focus <| withMainContext do
+    let s0 ← saveState
+    try
+      Term.withoutErrToSorry <| withoutRecover (spaceCore sctx)
+      return
+    catch coreErr =>
+      if isFatalEx coreErr || depth == 0 then throw coreErr
+      s0.restore (restoreInfo := true)
+      let recurse := spaceSolve sctx (depth - 1)
+      let goal ← getMainGoal
+      let encInAndLin : Option (Expr × Bool) ← goal.withContext do
+        let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return none
+        return some (sg.encIn, ← isLinearBudget sg.encIn sg.budget)
+      let lin := (encInAndLin.map Prod.snd).getD false
+      -- 1. Linear-space input-encoding dispatch (`encSum` bare/paired, `encSilentOption` snd).
+      if let some (encIn, true) := encInAndLin then
+        for r in ← inputEncodingBranchRules goal encIn do
+          if ← tryBranchRule sctx recurse r then return
+      -- 2. Normalize goal head (projections, matchers), then split `ite`/`Option`.
+      let goalBefore ← getMainGoal
+      let goal' ← try
+        normalizeGoalHead goalBefore
+      catch ex =>
+        if isFatalEx ex then throw ex
+        pure goalBefore
+      if goal' != goalBefore then
+        replaceMainGoal [goal']
+        let sNorm ← saveState
+        try
+          Term.withoutErrToSorry <| withoutRecover (spaceCore sctx)
+          return
+        catch ex =>
+          if isFatalEx ex then throw ex
+          sNorm.restore (restoreInfo := true)
+      match ← bodyHeadConst? (← getMainGoal) with
+      | some ``ite =>
+        if ← tryElimRule sctx recurse ``ComputableInSpace.budget_ite then return
+      | some ``Option.elim =>
+        if lin then
+          if ← tryElimRule sctx recurse ``ComputableInSpace.linear_optionElim then return
+      | some ``Option.casesOn =>
+        if lin then
+          if ← tryElimRule sctx recurse ``ComputableInSpace.linear_optionCasesOn then return
+      | _ => pure ()
+      s0.restore (restoreInfo := true)
+      throw coreErr
+
+/-- Execute the `space` tactic body after matching its optional unfold list. -/
+private def runSpaceTac (defs : Array Ident) : TacticM Unit := do
+  if (← getGoals).isEmpty then throwError "no goals to be solved"
+  focus <| withMainContext do
+    let target := Cslib.Tactic.stripLets (← instantiateMVars (← getMainTarget))
+    unless target.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do
+      throwError "space expects a ComputableInSpace goal with an explicit budget"
+    Cslib.Tactic.prepareCertificateGoal defs
+    Cslib.Tactic.withFailureNote m!"space composes `@[fun_prop]` rules for `ComputableInSpace` \
+        within the goal's budget. Supply a certificate for each local routine, unfold a program \
+        definition with `space [f]`, and supply a nontrivial input-length allowance \
+        `(fun a => (encIn a).length) ≼ S` as a hypothesis." do
+      Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
+        let congrTheorems ← getSimpCongrTheorems
+        let emptyDsimpCtx ← Simp.mkContext (simpTheorems := #[]) (congrTheorems := congrTheorems)
+        let env ← getEnv
+        let sctx : SpaceCtx := {
+          emptyDsimpCtx
+          congrTheorems
+          funPropCtx := {
+            config := { maxSteps := 256 }
+            disch := spaceDischarge emptyDsimpCtx
+            constToUnfold := defaultConstToUnfold
+          }
+          funPropBaseState := {
+            morTheorems := Mathlib.Meta.FunProp.morTheoremsExt.getState env
+            transitionTheorems := Mathlib.Meta.FunProp.transitionTheoremsExt.getState env
+          }
+        }
+        let goal ← getMainGoal
+        let goalType ← instantiateMVars (← goal.getType)
+        if goalType.hasExprMVar || goalType.hasLevelMVar then
+          spaceSolve sctx 5
+        else
+          let pf ← withNewMCtxDepth do
+            let inner ← goal.withContext do
+              mkFreshExprSyntheticOpaqueMVar goalType (← goal.getTag)
+            setGoals [inner.mvarId!]
+            spaceSolve sctx 5
+            unless (← getGoals).isEmpty do
+              throwError "space left unsolved goals"
+            let pf ← instantiateMVars inner
+            if pf.hasExprMVar || pf.hasLevelMVar then
+              throwError "space produced an incomplete proof with metavariables"
+            pure pf
+          goal.assign pf
+          setGoals []
 
 /-- Compose explicit space certificates within the goal's budget.
 
@@ -470,17 +758,6 @@ certificates stored in fields of local structures as local facts, as `polytime` 
 syntax (name := spaceTac) "space" (" [" ident,* "]")? : tactic
 
 elab_rules : tactic
-  | `(tactic| space $[[$defs,*]]?) => withMainContext do
-    let target := Cslib.Tactic.stripLets (← instantiateMVars (← getMainTarget))
-    unless target.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do
-      throwError "space expects a ComputableInSpace goal with an explicit budget"
-    let defs := (defs.map (·.getElems)).getD #[]
-    Cslib.Tactic.prepareCertificateGoal defs
-    Cslib.Tactic.withFailureNote m!"space composes `@[fun_prop]` rules for `ComputableInSpace` \
-        within the goal's budget. Supply a certificate for each local routine, unfold a program \
-        definition with `space [f]`, and supply a nontrivial input-length allowance \
-        `(fun a => (encIn a).length) ≼ S` as a hypothesis." do
-      Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
-        focus <| spaceSolve 5
+  | `(tactic| space $[[$defs,*]]?) => runSpaceTac ((defs.map (·.getElems)).getD #[])
 
 end

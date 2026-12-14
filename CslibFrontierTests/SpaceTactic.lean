@@ -364,3 +364,171 @@ example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
   space [ComputableInSpace]
 
 end SpaceTacticCasesAndSlices
+
+section SpaceTacticDischargerRegressions
+
+private def encPairAlias : (ℕ × Bool) ↪ List Bool := encProd encNat encBool
+private def pairAliasBudget (p : ℕ × Bool) : ℕ := (encPairAlias p).length
+private def namedNatBudget (n : ℕ) : ℕ := 2 * (encNat n).length + 3
+private abbrev bigOAbbrev {α : Type*} (u v : α → ℕ) : Prop := u ≼ v
+private def bigODef {α : Type*} (u v : α → ℕ) : Prop := u ≼ v
+
+private theorem encNat_le_namedNatBudget :
+    (fun n : ℕ => (encNat n).length) ≼ namedNatBudget :=
+  ⟨1, fun _ => by dsimp only [namedNatBudget]; omega⟩
+
+-- Guarded default-transparency `BigOLe.refl` keeps primitive encodings folded and preserves
+-- `Environment.synthCache`.
+set_option debug.synthInstance.checkCacheHits true in
+example : ComputableInSpace (fun p : ℕ × Bool => (p.2, p.1 + 1))
+    (encProd encNat encBool) (encProd encBool encNat) pairAliasBudget := by
+  space
+
+-- Without a `BigOLe` hypothesis, `namedNatBudget` is not closed by reflexivity or `omega`.
+example : True := by
+  fail_if_success
+    have : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat namedNatBudget := by space
+  trivial
+
+-- Reducible `abbrev`, semireducible `def`, local `let`, and unfolded `Exists` `BigOLe` hypotheses.
+example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat namedNatBudget := by
+  have _h : bigOAbbrev (fun n : ℕ => (encNat n).length) namedNatBudget := encNat_le_namedNatBudget
+  space
+
+example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat namedNatBudget := by
+  have _h : bigODef (fun n : ℕ => (encNat n).length) namedNatBudget := encNat_le_namedNatBudget
+  space
+
+example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat namedNatBudget := by
+  let P : Prop := bigODef (fun n : ℕ => (encNat n).length) namedNatBudget
+  have _h : P := encNat_le_namedNatBudget
+  space
+
+example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat namedNatBudget := by
+  have _h : ∃ c : ℕ, ∀ n : ℕ, (encNat n).length ≤ c * (namedNatBudget n + 1) :=
+    encNat_le_namedNatBudget
+  space
+
+-- Eager `∧`, `∨`, `≤`, `≥` connectives in `decide` conditions.
+example : ComputableInSpace
+    (fun p : ℕ × ℕ => decide ((p.1 ≤ p.2 ∧ p.2 ≥ 1) ∨ p.1 + 1 ≤ 3))
+    (encProd encNat encNat) encBool (fun p => (encProd encNat encNat p).length) := by
+  space
+
+-- Pointwise `BigOLe.of_le` via `omega`, including under a shadowed local `[LE ℕ]` instance.
+example : ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2 + 1)
+    (encProd encNat encNat) encNat
+    (fun p => 2 * (encProd encNat encNat p).length + 5) := by
+  space
+
+example [_instBad : LE ℕ] : ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2 + 1)
+    (encProd encNat encNat) encNat
+    (fun p => 2 * (encProd encNat encNat p).length + 5) := by
+  space
+
+-- `optParam` side condition discharged directly without `infer_param`.
+example (f : ℕ → ℕ)
+    (_hf : optParam (1 + 1 = 2) rfl →
+      ComputableInSpace f encNat encNat (fun n => (encNat n).length)) :
+    ComputableInSpace (fun n => f n + 1) encNat encNat (fun n => (encNat n).length) := by
+  space
+
+-- Linear-budget `Sum.map` and `Option.map` splits (exercising branch `dsimp` cache).
+example : ComputableInSpace
+    (Sum.map (fun n : ℕ => n + 1) (fun b : Bool => !b))
+    (encSum encNat encBool) (encSum encNat encBool)
+    (fun x => (encSum encNat encBool x).length) := by
+  space
+
+example : ComputableInSpace
+    (fun p : ℕ × Option ℕ => p.2.map (fun n => n + p.1))
+    (encProd encNat (encSilentOption encNat)) (encOption encNat)
+    (fun p => (encProd encNat (encSilentOption encNat) p).length) := by
+  space
+
+-- Empty-goals guard: `space` fails cleanly when called with no goals.
+example : Unit := by
+  run_tac do
+    let saved ← Lean.Elab.Tactic.getGoals
+    Lean.Elab.Tactic.setGoals []
+    let err? ← try
+      Lean.Elab.Tactic.evalTactic (← `(tactic| space))
+      pure none
+    catch ex => pure (some (← ex.toMessageData.toString))
+    Lean.Elab.Tactic.setGoals saved
+    unless err? == some "no goals to be solved" do
+      throwError s!"expected no-goals error, got: {err?}"
+    Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
+
+-- Outer-metavariable safety: closed goals leave outer `lctx` mvars (`decl.type`/`decl.value?`)
+-- untouched, and failing goals roll back outer budget mvars.
+example : Unit := by
+  run_tac do
+    let mProp ← Lean.Meta.mkFreshExprMVar (some (Lean.mkSort 0))
+    let mNat ← Lean.Meta.mkFreshExprMVar (some (Lean.mkConst ``Nat))
+    let sTy ← Lean.Elab.Term.elabTerm (← `(ℕ → ℕ)) none
+    Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+    let mFailS ← Lean.Meta.mkFreshExprMVar (some sTy)
+    Lean.Meta.withLocalDeclD `hOuterProp mProp fun _ =>
+      Lean.Meta.withLetDecl `letOuterNat (Lean.mkConst ``Nat) mNat fun _ => do
+        let closedTy ← Lean.Elab.Term.elabTerm
+          (← `(ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
+                (fun n => (encNat n).length))) none
+        Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+        let gClosed ← Lean.Meta.mkFreshExprMVar (some closedTy)
+        let saved ← Lean.Elab.Tactic.getGoals
+        Lean.Elab.Tactic.setGoals [gClosed.mvarId!]
+        Lean.Elab.Tactic.evalTactic (← `(tactic| space))
+        Lean.Elab.Tactic.setGoals saved
+        if ← mProp.mvarId!.isAssigned then
+          throwError "closed goal mutated outer mvar in lctx decl.type"
+        if ← mNat.mvarId!.isAssigned then
+          throwError "closed goal mutated outer mvar in lctx decl.value?"
+        let failFnTy ← Lean.Elab.Term.elabTerm
+          (← `(ComputableInSpace (fun n : ℕ => Nat.gcd n 17) encNat encNat)) none
+        Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+        let gFail ← Lean.Meta.mkFreshExprMVar (some (Lean.mkApp failFnTy mFailS))
+        Lean.Elab.Tactic.setGoals [gFail.mvarId!]
+        let okFail ← try
+          Lean.Elab.Tactic.evalTactic (← `(tactic| space))
+          pure true
+        catch _ => pure false
+        Lean.Elab.Tactic.setGoals saved
+        if okFail then throwError "expected uncertified goal to fail"
+        if ← mFailS.mvarId!.isAssigned then
+          throwError "failing goal leaked outer budget mvar assignment"
+        if ← mProp.mvarId!.isAssigned then
+          throwError "failing goal mutated outer mvar in lctx"
+    Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
+
+-- Direct `budget_id` goal resolves an outer budget metavariable `?S` cleanly without mutating
+-- unrelated outer `lctx` metavariables (`decl.type`/`decl.value?`).
+example : Unit := by
+  run_tac do
+    let mProp ← Lean.Meta.mkFreshExprMVar (some (Lean.mkSort 0))
+    let mNat ← Lean.Meta.mkFreshExprMVar (some (Lean.mkConst ``Nat))
+    let sTy ← Lean.Elab.Term.elabTerm (← `(ℕ → ℕ)) none
+    Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+    let mInfS ← Lean.Meta.mkFreshExprMVar (some sTy)
+    Lean.Meta.withLocalDeclD `hOuterProp mProp fun _ =>
+      Lean.Meta.withLetDecl `letOuterNat (Lean.mkConst ``Nat) mNat fun _ => do
+        let idFnTy ← Lean.Elab.Term.elabTerm
+          (← `(ComputableInSpace (fun n : ℕ => n) encNat encNat)) none
+        Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+        let gInf ← Lean.Meta.mkFreshExprMVar (some (Lean.mkApp idFnTy mInfS))
+        let saved ← Lean.Elab.Tactic.getGoals
+        Lean.Elab.Tactic.setGoals [gInf.mvarId!]
+        Lean.Elab.Tactic.evalTactic (← `(tactic| space))
+        Lean.Elab.Tactic.setGoals saved
+        unless ← mInfS.mvarId!.isAssigned do
+          throwError "expected direct budget_id goal to resolve ?S"
+        let pf ← Lean.instantiateMVars gInf
+        if pf.hasExprMVar || pf.hasLevelMVar then
+          throwError "direct budget_id proof left unresolved metavariables"
+        if ← mProp.mvarId!.isAssigned then
+          throwError "budget inference mutated unrelated outer mvar in lctx decl.type"
+        if ← mNat.mvarId!.isAssigned then
+          throwError "budget inference mutated unrelated outer mvar in lctx decl.value?"
+    Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
+
+end SpaceTacticDischargerRegressions
