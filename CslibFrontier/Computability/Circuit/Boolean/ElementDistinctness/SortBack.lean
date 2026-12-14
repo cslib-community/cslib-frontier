@@ -18,11 +18,11 @@ its incoming payload. The second pairs each row index with its expected payload.
 is accepted precisely when these lists have the same records with multiplicity. Sorting both
 lists and joining the sorted output ports tests that equality.
 
-The construction in `exists_taggedPermutationNetwork_of_sort` uses the exact graph of the sorter
-twice. It pins the prescribed row labels and works with any linear order on the records. This is
-the native bit-network version of
-[`tag_of_sort` in the Lean companion](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Tagged/SortBack.lean#L23-L46)
-to [OpenAI2026MatrixExponentNineFourths].
+`exists_taggedPermutationNetwork_of_sort` supplies the closing construction step of the
+[many-list reduction](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Tagged/Reduction.lean#L277-L323)
+in the Lean companion to [OpenAI2026MatrixExponentNineFourths]. It uses the exact graph of a
+supplied sorter twice, pins the prescribed row labels, and works with any linear order on the
+records. The budget relates the supplied graph's native size to the resulting network's volume.
 -/
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
