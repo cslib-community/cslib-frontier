@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
-public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformLoopExit
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -32,9 +31,13 @@ Las Vegas rejection loop with expected cost `≤ 2 * T_trial + 8` and exit distr
 ## Main results
 
 * `Cslib.WordRAM.execCodeDist_of_execRandLaw`: lift `ExecRandLaw` to `ExecCodeDist`.
-* `Cslib.WordRAM.rejectionLoopCode_not_readsWidth`: width-freedom preservation.
 * `Cslib.WordRAM.execCodeDist_rejectionLoop`: `2 * T_trial + 8` expected time and exact
   conditional-uniform exit law `PMF.uniformOfFinset E hE`.
+
+## Implementation notes
+
+* `Cslib.WordRAM.rejectionLoopCode_not_readsWidth`: width-freedom preservation for
+  `rejectionLoopCode`.
 -/
 
 public section
@@ -80,23 +83,6 @@ theorem rejectionLoopCode_not_readsWidth {B : Basis} {r : ℕ}
     (h : ¬ trialCode.ReadsWidth) :
     ¬ (rejectionLoopCode flagReg oneReg trialCode).ReadsWidth := by
   simpa only [rejectionLoopCode, Code.ReadsWidth, Op.ReadsWidth, false_or] using h
-
-private theorem rejection_measure_le {r : ℕ} {α : Type*} [Fintype α] [Nonempty α]
-    {cond : Cond r} {obs : Data r → α} {E : Finset α} {ν : PMF (Data r)}
-    (hlaw : ν.map obs = Probability.PMF.uniformOfFintype α)
-    (hp_half : (1 : ℝ≥0∞) / 2 ≤
-      (Probability.PMF.uniformOfFintype α).toOuterMeasure {a | a ∈ E})
-    (hiff : ∀ y ∈ ν.support, ¬ cond.Holds y ↔ obs y ∈ E) :
-    (1 : ℝ≥0∞) / 2 ≤ ν.toOuterMeasure {y | ¬ cond.Holds y} := by
-  classical
-  refine (hlaw ▸ hp_half).trans ?_
-  rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-  refine tsum_le_tsum fun y => ?_
-  rw [Set.indicator_apply, Set.indicator_apply]
-  by_cases hys : y ∈ ν.support
-  · by_cases hyE : obs y ∈ E <;>
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, hyE, hiff y hys, ↓reduceIte, le_refl]
-  · rw [(PMF.apply_eq_zero_iff _ _).mpr hys, ite_self, ite_self]
 
 /-- Exact conditional-uniformity and `2 * T_trial + 8` expected-time theorem for
 `rejectionLoopCode flagReg oneReg trialCode`: every trial updates `obs : Data r → α` with law
@@ -163,7 +149,9 @@ theorem execCodeDist_rejectionLoop {B : Basis} {r w T_trial : ℕ} {α : Type*}
           fun hm => absurd ((hyiff.mpr hm).symm.trans hf0) Nat.one_ne_zero⟩⟩
       · have hnc : ¬ cond.Holds y := show ¬ y.regs flagReg < y.regs oneReg from by omega
         exact ⟨Or.inr ⟨hnc, hyQ hf1, hyb, hf1, hyo⟩, ⟨fun _ => hyiff.mp hf1, fun _ => hnc⟩⟩
-    exact ⟨hex, hlaw, hinv_y, rejection_measure_le hlaw hp_half fun y hy => (hinv_y y hy).2⟩
+    refine ⟨hex, hlaw, hinv_y, (hlaw ▸ hp_half).trans ?_⟩
+    exact (PMF.toOuterMeasure_map_apply ..).trans_le
+      (ν.toOuterMeasure_mono fun y ⟨hyE, hys⟩ => (hinv_y y hys).2.mpr hyE)
   have hx1_I' : I' x1 := ⟨(hx_b.set (Nat.two_pow_pos w)).set h1_lt, hx_I, hx1_f, hx1_o⟩
   have hx1_cond : cond.Holds x1 := show x1.regs flagReg < x1.regs oneReg from by omega
   have hloop := ExecCodeDist.loop_geometric (w := w) (cond := cond) (body := trialCode)

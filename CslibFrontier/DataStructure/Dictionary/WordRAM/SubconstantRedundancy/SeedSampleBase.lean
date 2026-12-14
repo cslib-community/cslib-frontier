@@ -81,16 +81,15 @@ open scoped Classical in
     (S : Finset (P.PrimId ℓ)) : Finset (P.NodeSeed ℓ) :=
   Finset.univ.filter fun g => P.IsGoodNodeSeed ℓ g S
 
-open scoped Classical in
 /-- Every valid primitive-ID set (`nLow ℓ ≤ #S ≤ nHigh ℓ`) has a nonempty good-seed set. -/
 theorem goodNodeSeeds_nonempty {P : TreeSchedule} (hcr : P.ConcentrationReady)
     {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) {S : Finset (P.PrimId ℓ)}
     (hlo : P.nLow ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ) :
     (goodNodeSeeds P ℓ S).Nonempty := by
+  classical
   obtain ⟨g, hg⟩ := P.exists_isGoodNodeSeed hcr hℓ S hlo hhi
   exact ⟨g, mem_filter.mpr ⟨mem_univ g, hg⟩⟩
 
-open scoped Classical in
 private theorem card_le_two_mul_card_goodNodeSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
     {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) {S : Finset (P.PrimId ℓ)}
     (hlo : P.nLow ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ) :
@@ -111,7 +110,6 @@ private theorem card_le_two_mul_card_goodNodeSeeds {P : TreeSchedule} (hcr : P.C
       _ = (P.nFloor ℓ) ^ 2 * (2 * #(goodNodeSeeds P ℓ S)) := by ring
   exact Nat.le_of_mul_le_mul_left hmul (by omega)
 
-open scoped Classical in
 /-- Uniform `PMF.uniformOfFintype (P.NodeSeed ℓ)` puts mass at least `1 / 2` on good seeds. -/
 theorem uniform_goodNodeSeeds_ge_half {P : TreeSchedule} (hcr : P.ConcentrationReady)
     {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) {S : Finset (P.PrimId ℓ)}
@@ -119,6 +117,7 @@ theorem uniform_goodNodeSeeds_ge_half {P : TreeSchedule} (hcr : P.ConcentrationR
     (1 : ℝ≥0∞) / 2 ≤
       (PMF.uniformOfFintype (P.NodeSeed ℓ)).toOuterMeasure
         {g : P.NodeSeed ℓ | g ∈ goodNodeSeeds P ℓ S} := by
+  classical
   have hcard_pos : 0 < Fintype.card (P.NodeSeed ℓ) := Fintype.card_pos
   have hle := card_le_two_mul_card_goodNodeSeeds hcr hℓ hlo hhi
   have hmeas :
@@ -147,7 +146,10 @@ theorem uniform_goodNodeSeeds_ge_half {P : TreeSchedule} (hcr : P.ConcentrationR
 theorem sampleNodeSeed_law (P : TreeSchedule) {ℓ n_clmul w nodeBitOff : ℕ}
     {env : SampleBitEnv} {s₀ : Memory.State}
     (hw_eq : env.w = w) (hoc_eq : env.oneConst = 1)
-    (hcl : clmulChunkBits n_clmul ≤ w)
+    (hcl_id : ℓ ≠ 0 →
+      effChunkBits n_clmul (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ)) ≤ w)
+    (hcl_rt : ℓ < P.depth → ¬P.usesDoubleTabRouter ℓ →
+      effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w)
     (hb_dt : ℓ < P.depth → P.usesDoubleTabRouter ℓ →
       FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
         (P.routerRightUniv ℓ) ≤ w ∧ P.branchBits ℓ ≤ w) :
@@ -155,16 +157,24 @@ theorem sampleNodeSeed_law (P : TreeSchedule) {ℓ n_clmul w nodeBitOff : ℕ}
         (sampleBitsLoop env (P.nodeHashSeedBits ℓ) nodeBitOff) s₀).map
       fun (_, s') => extractNodeSeed P ℓ env.streamBase nodeBitOff n_clmul w s'.mem) =
       PMF.uniformOfFintype (P.NodeSeed ℓ) := by
-  have hw_pos : 0 < w := (clmulChunkBits_pos n_clmul).trans_le hcl
+  have hw_pos : 0 < w := by
+    rcases eq_or_ne ℓ 0 with rfl | h0
+    · have h0d : 0 < P.depth := Nat.lt_of_lt_of_le (by decide) P.two_le_depth
+      by_cases hdt : P.usesDoubleTabRouter 0
+      · have h1 : 1 ≤ FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
+            (P.routerRightUniv 0) := by
+          rw [FeistelPerm.childRouterCharBits_eq]
+          exact le_max_left 1 _
+        exact Nat.one_pos.trans_le (h1.trans (hb_dt h0d hdt).1)
+      · exact (effChunkBits_pos _ _).trans_le (hcl_rt h0d hdt)
+    · exact (effChunkBits_pos _ _).trans_le (hcl_id h0)
   have hcomp :
       (fun p : ℕ × Memory.State =>
         extractNodeSeed P ℓ env.streamBase nodeBitOff n_clmul w p.2.mem) =
       (nodeSeedBitsEquiv P ℓ) ∘
         fun p : ℕ × Memory.State =>
           extractBits env.streamBase nodeBitOff (P.nodeHashSeedBits ℓ) w p.2.mem :=
-    funext fun ⟨_, s'⟩ => extractNodeSeed_eq_equiv P
-      (fun _ => (effChunkBits_le_clmulChunkBits _ _).trans hcl)
-      (fun _ _ => (effChunkBits_le_clmulChunkBits _ _).trans hcl) hb_dt s'.mem
+    funext fun ⟨_, s'⟩ => extractNodeSeed_eq_equiv P hcl_id hcl_rt hb_dt s'.mem
   have hsbl := sampleBitsLoop_law (w := w) (hw_eq ▸ hw_pos) hoc_eq (P.nodeHashSeedBits ℓ)
     nodeBitOff s₀
   rw [hw_eq] at hsbl
@@ -183,7 +193,8 @@ theorem readBitsAt_congr_single_bits {streamBase off width w : ℕ} {mem mem' : 
 /-- Bitstream extractor congruence for `extractRouterSeed`. -/
 theorem extractRouterSeed_congr_bits (P : TreeSchedule)
     {ℓ streamBase seedBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
-    (hcl : ¬P.usesDoubleTabRouter ℓ → clmulChunkBits n_clmul ≤ w)
+    (hcl : ¬P.usesDoubleTabRouter ℓ →
+      effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w)
     (hb_dt : P.usesDoubleTabRouter ℓ →
       FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
         (P.routerRightUniv ℓ) ≤ w ∧ P.branchBits ℓ ≤ w)
@@ -191,11 +202,8 @@ theorem extractRouterSeed_congr_bits (P : TreeSchedule)
       readBitsAt streamBase pos 1 w mem' = readBitsAt streamBase pos 1 w mem) :
     extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem' =
       extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem := by
-  have hcl_rt : ¬P.usesDoubleTabRouter ℓ →
-      effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w :=
-    fun hnd => (effChunkBits_le_clmulChunkBits _ _).trans (hcl hnd)
-  rw [extractRouterSeed_eq_equiv P hcl_rt hb_dt mem',
-    extractRouterSeed_eq_equiv P hcl_rt hb_dt mem]
+  rw [extractRouterSeed_eq_equiv P hcl hb_dt mem',
+    extractRouterSeed_eq_equiv P hcl hb_dt mem]
   congr 1
   funext j
   exact Fin.ext (hbit (seedBitOff + j.val) (Nat.le_add_right _ _) (by omega))
@@ -203,7 +211,10 @@ theorem extractRouterSeed_congr_bits (P : TreeSchedule)
 /-- Bitstream extractor congruence for `extractNodeSeed`. -/
 theorem extractNodeSeed_congr_bits (P : TreeSchedule)
     {ℓ streamBase nodeBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
-    (hcl : ℓ ≠ 0 ∨ (ℓ < P.depth ∧ ¬P.usesDoubleTabRouter ℓ) → clmulChunkBits n_clmul ≤ w)
+    (hcl_id : ℓ ≠ 0 →
+      effChunkBits n_clmul (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ)) ≤ w)
+    (hcl_rt : ℓ < P.depth → ¬P.usesDoubleTabRouter ℓ →
+      effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w)
     (hb_dt : ℓ < P.depth → P.usesDoubleTabRouter ℓ →
       FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
         (P.routerRightUniv ℓ) ≤ w ∧ P.branchBits ℓ ≤ w)
@@ -211,12 +222,6 @@ theorem extractNodeSeed_congr_bits (P : TreeSchedule)
       readBitsAt streamBase pos 1 w mem' = readBitsAt streamBase pos 1 w mem) :
     extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem' =
       extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem := by
-  have hcl_id : ℓ ≠ 0 →
-      effChunkBits n_clmul (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ)) ≤ w :=
-    fun hne => (effChunkBits_le_clmulChunkBits _ _).trans (hcl (Or.inl hne))
-  have hcl_rt : ℓ < P.depth → ¬P.usesDoubleTabRouter ℓ →
-      effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w :=
-    fun hlt hnd => (effChunkBits_le_clmulChunkBits _ _).trans (hcl (Or.inr ⟨hlt, hnd⟩))
   rw [extractNodeSeed_eq_equiv P hcl_id hcl_rt hb_dt mem',
     extractNodeSeed_eq_equiv P hcl_id hcl_rt hb_dt mem]
   congr 1
