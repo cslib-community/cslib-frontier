@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
