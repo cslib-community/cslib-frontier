@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RelayGeometry
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # Positions of the relay stations of the routed graph
@@ -25,18 +26,12 @@ open Orthogonal
 
 variable {n : ℕ}
 
-private theorem occurrence_order_nodup (F : Formula n) : (occurrences F).Nodup := by
-  apply List.pairwise_flatMap.mpr
-  refine ⟨fun _ _ => (List.nodup_finRange 3).map ?_, ?_⟩
-  · intro a b e
-    exact congrArg Prod.snd e
-  · apply (List.nodup_finRange F.length).imp
-    intro j k h a ha b hb
-    obtain ⟨u, _, rfl⟩ := List.mem_map.mp ha
-    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb
-    exact fun e => h (congrArg Prod.fst e)
+private theorem occurrence_order_nodup (F : Formula n) : (occurrences F).Nodup :=
+  List.nodup_flatMap_map (List.nodup_finRange F.length) (fun _ => List.nodup_finRange 3)
+    (fun _ _ _ _ eq => Prod.mk.inj eq)
 
-private theorem orderAt_nodup (F : Formula n) (j : ℕ) : (orderAt F j).Nodup :=
+/-- A routing layer lists each occurrence once. -/
+theorem orderAt_nodup (F : Formula n) (j : ℕ) : (orderAt F j).Nodup :=
   (route_perm _ _).nodup_iff.mpr (occurrence_order_nodup F)
 
 /-- Each occurrence labels at most one relay in a given column. -/
