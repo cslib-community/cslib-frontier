@@ -12487,6 +12487,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.DataStructure.ListUpdate.BitAndRandomizedLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Active
 public import CslibFrontier.Foundations.Data.Fin.OfNat
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.DictionaryLookup
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Base
 public import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Correctness
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NoCheck
