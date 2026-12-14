@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Multi
 public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Single
-import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Canonical packed encodings for address-space word-size simulations
@@ -82,18 +81,21 @@ all cells at or above the resulting frontier. -/
   ⟨w₁, len, fun i => if i < len then readWord base w₁ w₂ b.mem i else 0⟩
 
 private theorem packAddressSpace_spec {base w₁ w₂ : ℕ} {hdr : ℕ → ℕ} {b : WordRAM.AddressSpace}
-    (hw₂ : 0 < w₂) (hsrc : ∀ i < b.frontier, Fits w₁ (b.mem i)) :
-    PackedMem base b.frontier w₁ w₂ b.mem (packAddressSpace base w₁ w₂ hdr b).mem ∧
+    (hw₂ : 0 < w₂) :
+    ((∀ i < b.frontier, Fits w₁ (b.mem i)) →
+      PackedMem base b.frontier w₁ w₂ b.mem (packAddressSpace base w₁ w₂ hdr b).mem) ∧
       ((∀ a < base, Fits w₂ (hdr a)) → (packAddressSpace base w₁ w₂ hdr b).Bounded) ∧
       ∀ a < base, (packAddressSpace base w₁ w₂ hdr b).mem a = hdr a := by
   let bg : ℕ → ℕ := fun k => if k < base then hdr k else 0
   obtain ⟨hp, hf, hout⟩ :=
-    packMemPrefix_spec (base := base) (bgMem := bg) hw₂ b.frontier le_rfl hsrc
-  have hp' := hp.congr (mem₂ := (packAddressSpace base w₁ w₂ hdr b).mem) hw₂ fun a _ hhi =>
-    (ite_eq_left hhi).symm
-  refine ⟨⟨fun i hi => (hp'.read_eq i hi).trans (ite_eq_left hi), hp'.mem_lt, hp'.trailing⟩,
+    packMemPrefix_spec (base := base) (w₁ := w₁) (srcMem := b.mem) (bgMem := bg)
+      hw₂ b.frontier le_rfl
+  refine ⟨fun hsrc => ?_,
     fun hhdr => ⟨fun a ha => ?_, fun a ha => ite_eq_right (Nat.not_lt.mpr ha)⟩,
     fun a ha => ?_⟩
+  · have hp' := (hp hsrc).congr (mem₂ := (packAddressSpace base w₁ w₂ hdr b).mem) hw₂
+      fun a _ hhi => (ite_eq_left hhi).symm
+    exact ⟨fun i hi => (hp'.read_eq i hi).trans (ite_eq_left hi), hp'.mem_lt, hp'.trailing⟩
   · have hbg : ∀ k, k < base ∨ base + packedWords b.frontier w₁ w₂ ≤ k → Fits w₂ (bg k) := by
       intro k _
       dsimp only [bg]
@@ -113,21 +115,20 @@ private theorem packAddressSpace_spec {base w₁ w₂ : ℕ} {hdr : ℕ → ℕ}
 theorem packAddressSpace_packed {base w₁ w₂ : ℕ} (hdr : ℕ → ℕ) {b : WordRAM.AddressSpace}
     (hw₂ : 0 < w₂) (hsrc : ∀ i < b.frontier, Fits w₁ (b.mem i)) :
     PackedMem base b.frontier w₁ w₂ b.mem (packAddressSpace base w₁ w₂ hdr b).mem :=
-  (packAddressSpace_spec hw₂ hsrc).1
+  (packAddressSpace_spec hw₂).1 hsrc
 
-/-- `packAddressSpace` is bounded whenever `0 < w₂`, every live source cell fits in `w₁` bits, and
-every header cell below `base` fits in `w₂` bits. -/
+/-- `packAddressSpace` is bounded whenever `0 < w₂` and every header cell below `base` fits in
+`w₂` bits. -/
 theorem packAddressSpace_bounded {base w₁ w₂ : ℕ} {hdr : ℕ → ℕ} {b : WordRAM.AddressSpace}
-    (hw₂ : 0 < w₂) (hsrc : ∀ i < b.frontier, Fits w₁ (b.mem i))
-    (hhdr : ∀ a < base, Fits w₂ (hdr a)) :
+    (hw₂ : 0 < w₂) (hhdr : ∀ a < base, Fits w₂ (hdr a)) :
     (packAddressSpace base w₁ w₂ hdr b).Bounded :=
-  (packAddressSpace_spec hw₂ hsrc).2.1 hhdr
+  (packAddressSpace_spec hw₂).2.1 hhdr
 
 /-- `packAddressSpace` retains `hdr` strictly below `base`. -/
 theorem packAddressSpace_mem_lt {base w₁ w₂ : ℕ} (hdr : ℕ → ℕ) {b : WordRAM.AddressSpace}
-    (hw₂ : 0 < w₂) (hsrc : ∀ i < b.frontier, Fits w₁ (b.mem i)) {a : ℕ} (ha : a < base) :
+    (hw₂ : 0 < w₂) {a : ℕ} (ha : a < base) :
     (packAddressSpace base w₁ w₂ hdr b).mem a = hdr a :=
-  (packAddressSpace_spec hw₂ hsrc).2.2 a ha
+  (packAddressSpace_spec hw₂).2.2 a ha
 
 /-- A bounded `w₂`-wide address space of frontier `base + packedWords src.frontier w₁ w₂` that
 tightly packs `src` above `base` and matches `hdr` below `base` equals
@@ -143,7 +144,7 @@ theorem eq_packAddressSpace_of_packed {base w₁ w₂ : ℕ} {hdr : ℕ → ℕ}
   refine WordRAM.AddressSpace.ext_of_zero_above htb.2
     (fun _ ha => ite_eq_right (Nat.not_lt.mpr ha)) htw htf fun a ha => ?_
   by_cases hlt : a < base
-  · exact (hhdr a hlt).trans (packAddressSpace_mem_lt hdr hw₂ hsrc hlt).symm
+  · exact (hhdr a hlt).trans (packAddressSpace_mem_lt hdr hw₂ hlt).symm
   · exact hpack.unique (packAddressSpace_packed hdr hw₂ hsrc) (Nat.not_lt.mp hlt) (htf ▸ ha)
 
 /-- Unpacking `src.frontier` words from any `PackedMem` image of a bounded `w₁`-wide `src` recovers
@@ -190,22 +191,19 @@ and `packAddressSpace` on every port. -/
   addressSpaces p := packAddressSpace (baseOf p) w₁ w₂ (hdrOf p) (src.addressSpaces p)
 
 /-- Canonical zero-scratch target `AddressSpace.Data` for the multi-limb layout
-(`asMultiRegs r d k`), placing the little-endian base-`radix w₂` digits of `src.regs` in
-`asMultiLimb`, `w₁` in `asMultiWidthReg`, each mapped port's logical frontier in `asMultiSizeReg`
-(`0` for `none` slots), `0` in the base, flag, and working scratch registers, and
-`packAddressSpace` on every port. -/
+(`asMultiRegs r d k`), delegating the first `multiRegs r d` registers to
+`multiEncodeRegs r d 0 w₁ w₂ src.regs` (little-endian base-`radix w₂` digits in `asMultiLimb`, `w₁`
+in `asMultiWidthReg`, and `0` in base, flag, and scratch registers), placing each mapped port's
+logical frontier in `asMultiSizeReg` (`0` for `none` slots), and storing `packAddressSpace` on every
+port. -/
 @[expose] def encodeMultiData {ι : Type*} {r k : ℕ} (d w₁ w₂ : ℕ)
     (portOf : Fin k → Option ι) (baseOf : ι → ℕ) (hdrOf : ι → ℕ → ℕ)
     (src : AddressSpace.Data ι r) : AddressSpace.Data ι (asMultiRegs r d k) where
   regs j :=
-    if h : j.val < r * d then
-      (src.regs ⟨j.val / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h)⟩ /
-        radix w₂ ^ (j.val % d)) % radix w₂
-    else if j.val = r * d + 1 then w₁
-    else if hs : multiRegs r d ≤ j.val then
+    if hs : multiRegs r d ≤ j.val then
       (portOf ⟨j.val - multiRegs r d, Nat.sub_lt_left_of_lt_add hs j.isLt⟩).elim 0
         fun p => (src.addressSpaces p).frontier
-    else 0
+    else multiEncodeRegs r d 0 w₁ w₂ src.regs j.val
   addressSpaces p := packAddressSpace (baseOf p) w₁ w₂ (hdrOf p) (src.addressSpaces p)
 
 /-- Any zero-scratch target state satisfying `ASSingleRel` with zeroed unused size slots and
@@ -265,39 +263,35 @@ theorem eq_encodeMultiData {ι : Type*} {r d k w₁ w₂ : ℕ} {portIdx : ι �
   refine AddressSpace.Data.ext (funext fun j => ?_) (funext fun p =>
     eq_packAddressSpace_of_packed hw₂ (hrel.tgt_bounded.2 p) (hrel.tgt_width p)
       (hrel.frontier_eq p) (hrel.packed p) (hhdr p))
-  dsimp only [encodeMultiData]
-  split_ifs with h1 h2 h3
-  · have hd : 0 < d := Nat.pos_of_ne_zero fun h0 => by simp [h0] at h1
-    let i : Fin r := ⟨j.val / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h1)⟩
-    let l : Fin d := ⟨j.val % d, Nat.mod_lt _ hd⟩
-    have hj : j = asMultiLimb r d k i l := by
-      apply Fin.ext
-      change j.val = j.val / d * d + j.val % d
-      stride_omega
-    refine (congrArg tgt.regs hj).trans ?_
-    change tgt.regs (asMultiLimb r d k i l) = src.regs i / radix w₂ ^ l.val % radix w₂
-    rw [← hrel.reg_eq i]
-    exact (Nat.ofDigits_ofFn_div_mod _ (hrel.limbs_bounded i) l).symm
-  · exact (congrArg tgt.regs (Fin.ext h2)).trans hrel.width_eq
+  dsimp only [encodeMultiData, multiEncodeRegs]
+  split_ifs with h3 h1 hb h2
   · have hj : j = asMultiSizeReg r d k
         ⟨j.val - multiRegs r d, Nat.sub_lt_left_of_lt_add h3 j.isLt⟩ :=
       Fin.ext (Nat.add_sub_cancel' h3).symm
     exact (congrArg tgt.regs hj).trans (sizeReg_eq_elim hinv hrel.size_eq hunused _)
+  · have hd : 0 < d := Nat.pos_of_ne_zero fun h0 => by simp [h0] at h1
+    let i : Fin r := ⟨j.val / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h1)⟩
+    let l : Fin d := ⟨j.val % d, Nat.mod_lt _ hd⟩
+    have hj : j = asMultiLimb r d k i l := Fin.ext (Nat.div_add_mod' j.val d).symm
+    refine (congrArg tgt.regs hj).trans ?_
+    change tgt.regs (asMultiLimb r d k i l) = src.regs i / radix w₂ ^ l.val % radix w₂
+    rw [← hrel.reg_eq i]
+    exact (Nat.ofDigits_ofFn_div_mod _ (hrel.limbs_bounded i) l).symm
+  · exact (congrArg tgt.regs (Fin.ext hb)).trans hscr.2.2.1
+  · exact (congrArg tgt.regs (Fin.ext h2)).trans hrel.width_eq
   · dsimp only [multiRegs, multiScratchCount] at h3
-    by_cases hb : j.val = r * d
-    · exact (congrArg tgt.regs (Fin.ext hb)).trans hscr.2.2.1
-    · by_cases hc : j.val = r * d + 2
-      · exact (congrArg tgt.regs (Fin.ext hc)).trans hscr.1
-      · by_cases ho : j.val = r * d + 3
-        · exact (congrArg tgt.regs (Fin.ext ho)).trans hscr.2.1
-        · have hm : j.val - (r * d + 4) < multiScratchCount d := by
-            dsimp only [multiScratchCount]
-            omega
-          have hj : j = asMultiScratch r d k ⟨j.val - (r * d + 4), hm⟩ := by
-            apply Fin.ext
-            simp only [asMultiScratch, asMultiEmbed, Fin.val_castAdd, multiScratch]
-            omega
-          exact (congrArg tgt.regs hj).trans (hscr.2.2.2 _)
+    by_cases hc : j.val = r * d + 2
+    · exact (congrArg tgt.regs (Fin.ext hc)).trans hscr.1
+    · by_cases ho : j.val = r * d + 3
+      · exact (congrArg tgt.regs (Fin.ext ho)).trans hscr.2.1
+      · have hm : j.val - (r * d + 4) < multiScratchCount d := by
+          dsimp only [multiScratchCount]
+          omega
+        have hj : j = asMultiScratch r d k ⟨j.val - (r * d + 4), hm⟩ := by
+          apply Fin.ext
+          simp only [asMultiScratch, asMultiEmbed, Fin.val_castAdd, multiScratch]
+          omega
+        exact (congrArg tgt.regs hj).trans (hscr.2.2.2 _)
 
 end Cslib.WordRAM.WordSize.AddressSpace
 
