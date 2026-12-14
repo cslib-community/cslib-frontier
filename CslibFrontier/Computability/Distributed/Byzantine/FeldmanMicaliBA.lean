@@ -116,7 +116,8 @@ registration remain open under `#11037`.
 * `Cslib.Distributed.Byzantine.FeldmanMicaliBA.feldmanMicaliBA_concrete`,
   `Cslib.Distributed.Byzantine.FeldmanMicaliBA.exists_feldmanMicaliBA_constant_expected_iterations`:
   end-to-end instantiation with the `GradedVSS` + `Gradecast` oblivious common coin (`≤ 4` expected
-  iterations for every finite `P` with `3 * t < Fintype.card P`).
+  iterations for every finite `P` with `3 * t < Fintype.card P`, against every per-iteration
+  state-adaptive static-fault adversary).
 
 ## References
 
@@ -753,7 +754,8 @@ private theorem inv_quarter_ennreal : (1 / 4 : ℝ≥0∞)⁻¹ = 4 := by
 Agreement) of [Feldman and Micali][FeldmanMicali1997] (§§5–8; not full Theorem 4 — adaptive
 corruption and expected polynomial time remain open under `#11037`): plugging Protocol `OC`
 (`ObliviousCommonCoin`, built directly on `Gradecast` and `GradedVSS`) over any finite field `K`
-with non-zero injective `α : P ↪ K` and `|K| ≤ 2 * |P|` into Protocol `BA` yields:
+with non-zero injective `α : P ↪ K` and `|K| ≤ 2 * |P|` into Protocol `BA` against any
+per-iteration state-adaptive static-fault adversary (`ocAdv`, `strat`) yields:
 1. Exact Agreement on every supported state;
 2. Validity at every iteration `r ≥ 1` (in particular iteration `1`) whenever honest inputs agree;
 3. Exponential non-termination tail `≤ (3 / 4) ^ r` (tending to `0`);
