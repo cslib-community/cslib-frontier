@@ -15290,6 +15290,7 @@ public import CslibFrontier.Foundations.Combinatorics.DyadicBoundedLittlewoodOff
 public import CslibFrontier.Computability.Circuit.Arithmetic.SemanticSetMultilinear
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 public import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Sim
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDBalance
 public import CslibFrontier.Logics.Propositional.CSP.Table.ContractionRows
