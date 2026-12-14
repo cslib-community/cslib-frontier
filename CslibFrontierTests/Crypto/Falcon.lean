@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.Falcon.VerificationFrontend
 import CslibFrontier.Crypto.Computational.Falcon.BerExp
 import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
+import CslibFrontier.Crypto.Computational.Falcon.Concrete
 
 meta import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 
@@ -238,5 +239,139 @@ example {result : BerExpLazyResult}
   mem_support_berExpLazyCoin_resources hresult
 
 end CslibFrontierTests.Crypto.FalconBerExpLazy
+
+namespace CslibFrontierTests.Crypto.FalconConcrete
+
+open Cslib Cslib.Probability Cslib.Probability.ControlTime Cslib.Crypto
+open Cslib.Crypto.Falcon Turing.MultiTapeTM
+open scoped NNReal
+
+private abbrev trivialBoundParams : VerificationParams where
+  n := 1
+  q := 7
+  squaredNormBound := 9
+  q_pos := by decide
+
+private abbrev normBallBreakParams : VerificationParams :=
+  { trivialBoundParams with squaredNormBound := 10 }
+
+private noncomputable def constFamily (P : VerificationParams) (hn : 0 < P.n) :
+    FalconFamily where
+  params _ := P
+  n_pos _ := hn
+  n_poly := by fun_prop
+  q_poly := by fun_prop
+  bound_poly := by fun_prop
+
+private abbrev falconToy : VerificationParams := CslibFrontierTests.Crypto.Falcon.toyParams
+
+/-- Under `4 * B < q ^ 2` (`4 * 5 < 7 ^ 2`), `SigningRelation` and the squared-norm bound
+alone suffice to trigger `verify = true`. -/
+example : verify falconToy CslibFrontierTests.Crypto.Falcon.h CslibFrontierTests.Crypto.Falcon.c
+    CslibFrontierTests.Crypto.Falcon.s₂ = true :=
+  verify_of_signingRelation_of_bound (by decide)
+    (show SigningRelation falconToy CslibFrontierTests.Crypto.Falcon.h
+      CslibFrontierTests.Crypto.Falcon.c CslibFrontierTests.Crypto.Falcon.s₁
+      CslibFrontierTests.Crypto.Falcon.s₂ from by decide)
+    (by decide)
+
+/-- Falcon-1024 centering sharpness (`4 * 70265242 > 12289 ^ 2`) flips `6145` to `-6144`, while
+capacity `1` is impossible under the `9 * n ≤ 8 * capacity` compression lower bound and Falcon-512 /
+Falcon-1024 payload budgets meet `9 * n ≤ 8 * capacity`. -/
+example :
+    (let s₁ : IntegerPolynomial .falcon1024 := fun i => if (i : ℕ) = 0 then 6145 else 0
+     pairSquaredNorm .falcon1024 s₁ 0 ≤ VerificationParams.falcon1024.squaredNormBound ∧
+       ¬ IsCentered .falcon1024 s₁ ∧
+       reconstructFirst .falcon1024 0 (reduce .falcon1024 s₁) 0 ⟨0, by decide⟩ = -6144) ∧
+    (∀ s : IntegerPolynomial falconToy, ¬ ReferenceCompressible 1 falconToy s) ∧
+    (9 * VerificationParams.falcon512.n ≤ 8 * falcon512CompressedPayloadBytes ∧
+      9 * VerificationParams.falcon1024.n ≤ 8 * falcon1024CompressedPayloadBytes) :=
+  ⟨not_isCentered_of_pairSquaredNorm_falcon1024 0,
+    not_referenceCompressible_of_capacity_lt (P := falconToy) (by decide),
+    ⟨falcon_compressedPayloadBytes_feasible.1, falcon_compressedPayloadBytes_feasible.2.2.1⟩⟩
+
+/-- Whenever `n * (q / 2) ^ 2 ≤ squaredNormBound`, the zero vector `s₂ = 0` passes verification
+for every `(h, c)`. -/
+example (h c : Polynomial trivialBoundParams) : verify trivialBoundParams h c 0 = true :=
+  verify_zero_eq_true_of_squaredNormBound_ge (by decide) h c
+
+/-- Sampling `< 1` regime criterion, concrete `BaseSampler` tail identity, and zero-drift
+`BerExpLazy` indistinguishability. -/
+example (t : ℕ → Fin 4 → BerExpThreshold) :
+    berExpError 10 1 < 1 ∧
+      ((ProbComp.eval baseSampler).map fun z =>
+          decide ((17 : Fin 18).val < z.val)) true =
+        (baseSamplerReverseCumulativeThreshold 17 : ENNReal) / 2 ^ 72 ∧
+      Game.IndistinguishableWithin
+        (fun (D : ℕ → (Fin 4 → Bool) → Game) κ =>
+          (PMF.piFin fun i =>
+            (ProbComp.eval (berExpLazyCoin (t κ i))).map
+              BerExpLazyResult.accepted) >>= D κ)
+        (fun (D : ℕ → (Fin 4 → Bool) → Game) κ =>
+          (PMF.piFin fun i =>
+            ProbComp.eval (berExpThresholdCoin (t κ i))) >>= D κ)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  ⟨(berExpError_lt_one 10 1).mpr (by decide),
+    eval_baseSampler_gt 17,
+    berExpLazy_threshold_exact_indistinguishableWithin 4 t⟩
+
+/-- Zero-point and shared-point verification signatures reduce to nonzero `[1 | h]` `ℓ₂`-SIS
+witnesses, finite-control `WithinFalconSISControl` bounds lift to `WithinFalconZeroControl` /
+`WithinFalconCollisionControl`, and negligible `ε` recovers `FalconVerifyZeroSecure`. -/
+example (setup : (κ : ℕ) → PMF (Polynomial falconToy))
+    (target : (κ : ℕ) → Polynomial falconToy → ProbComp (Polynomial falconToy))
+    (htarget : FalconFamily.TargetSampler.IsPPT (constFamily falconToy (by decide)) target)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hSIS : Game.SuccWithin
+      (FalconFamily.falconParityEll2SISGame (constFamily falconToy (by decide)) setup (fun _ => 5))
+      (FalconFamily.WithinFalconSISControl (constFamily falconToy (by decide))) ε)
+    (hneg : ∀ B, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) :
+    SIS.IsEll2Solution
+      (falconVerificationMatrix falconToy CslibFrontierTests.Crypto.Falcon.h)
+      (Real.sqrt falconToy.squaredNormBound)
+      (falconPairVec falconToy
+        (reconstructFirst falconToy CslibFrontierTests.Crypto.Falcon.h 0 1) 1) ∧
+    (∃ wrap : ControlProfile → ControlProfile,
+      (∀ B, PolynomiallyBounded B.profile → PolynomiallyBounded (wrap B).profile) ∧
+      Game.SuccWithin
+        (FalconFamily.falconVerifyCollisionGame (constFamily falconToy (by decide)) setup target)
+        (FalconFamily.WithinFalconCollisionControl (constFamily falconToy (by decide)))
+        (fun κ B => ε κ (wrap B))) ∧
+    FalconFamily.FalconVerifyZeroSecure (constFamily falconToy (by decide)) setup := by
+  refine ⟨isEll2Solution_falconVerificationMatrix_of_verify_zero (by decide) (by decide),
+    FalconFamily.falconVerifyCollision_control_of_ell2SIS (constFamily falconToy (by decide))
+      setup htarget (fun _ => 5) hSIS
+      (fun _ => by
+        dsimp only [constFamily, falconToy, CslibFrontierTests.Crypto.Falcon.toyParams]
+        push_cast
+        have hsq : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
+        nlinarith [Real.sqrt_nonneg 5]),
+    FalconFamily.falconVerifyZeroSecure_of_ell2SISControlWithin
+      (constFamily falconToy (by decide)) setup _ hSIS
+      (fun _ => by rw [Real.sqrt_le_iff]; norm_num [constFamily, falconToy]) hneg⟩
+
+/-- Trivial norm-ball and degenerate zero-key setup breaks block sub-`1` `Game.SuccWithin`. -/
+example (setup : (κ : ℕ) → PMF (Polynomial normBallBreakParams))
+    (target : (κ : ℕ) → Polynomial normBallBreakParams →
+      ProbComp (Polynomial normBallBreakParams)) :
+    ¬ Game.SuccWithin
+        (FalconFamily.falconVerifyZeroGame (constFamily normBallBreakParams (by decide)) setup)
+        (fun _ _ _ => True) (fun _ (_ : Unit) => (1 / 2 : ℝ≥0)) ∧
+    ¬ Game.SuccWithin
+        (FalconFamily.falconVerifyCollisionGame (constFamily normBallBreakParams (by decide))
+          setup target)
+        (fun _ _ _ => True) (fun _ (_ : Unit) => (1 / 2 : ℝ≥0)) ∧
+    ¬ Game.SuccWithin
+        (FalconFamily.falconVerifyZeroGame (constFamily falconToy (by decide))
+          (fun _ => PMF.pure 0))
+        (fun _ _ _ => True) (fun _ (_ : Unit) => (1 / 2 : ℝ≥0)) :=
+  ⟨not_falconVerifyZero_of_normBall_le_bound (constFamily normBallBreakParams (by decide))
+      setup 0 () (by decide) trivial (by norm_num),
+    not_falconVerifyCollision_of_normBall_le_bound (constFamily normBallBreakParams (by decide))
+      setup target 0 () (by decide) trivial (by norm_num),
+    not_falconVerifyZero_of_zeroSetup (constFamily falconToy (by decide))
+      0 () (by decide) trivial (by norm_num)⟩
+
+end CslibFrontierTests.Crypto.FalconConcrete
 
 end
