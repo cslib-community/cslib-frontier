@@ -229,17 +229,24 @@ private theorem concrete_appendHash_strongBinding_transfers
     fun n B hlt adversary hA => (hSB n B adversary hA).trans_lt hlt⟩
 
 /-- Concrete collision sharpness on `constantHash acceptAll`: `appendHashCollisionSBAdversary` is
-strict PPT, wins `sbAsigGame` with probability `1`, and refutes any `< 1` `SuccWithin` bound. -/
+strict PPT, qualifies inside `WithinSBAdversaryControl`, wins `sbAsigGame` with probability `1`,
+and refutes any `< 1` `WithinSBAdversaryControl` `SuccWithin` bound. -/
 private theorem concrete_appendHash_collision_sharpness :
     let A := appendHashCollisionSBAdversary encBits Decoder.bits (fun _ => encBits)
       (fun _ _ => ([] : List Bool)) [[]] [[]] [[]] [[true]] []
     IsPPTOn sbAsigInputEnc sbAsigOutputEnc A ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n, WithinSBAdversaryControl n B A) ∧
       Game.succProbability (ProbComp.eval ((constantHash acceptAll).sbAsigGame A 0)) = 1 ∧
       ¬ Game.SuccWithin (fun adv n => ProbComp.eval ((constantHash acceptAll).sbAsigGame adv n))
-          (fun _ (_ : Unit) adv => adv = A) (fun _ _ => (1 : ℝ≥0) / 2) := by
+          WithinSBAdversaryControl (fun _ _ => (1 : ℝ≥0) / 2) := by
   dsimp only
-  refine ⟨isPPT_appendHashCollisionSBAdversary encBits Decoder.bits (fun _ => encBits)
+  obtain ⟨B, hpoly, hB⟩ := exists_withinSBAdversaryControl_appendHashCollisionSBAdversary
+    encBits Decoder.bits (fun _ => encBits) (fun _ _ => ([] : List Bool)) constHash_polyTime
+    [[]] [[]] [[]] [[true]] []
+  exact ⟨isPPT_appendHashCollisionSBAdversary encBits Decoder.bits (fun _ => encBits)
       (fun _ _ => ([] : List Bool)) constHash_polyTime _ _ _ _ _,
+    ⟨B, hpoly, hB⟩,
     succProbability_sbAsigGame_appendHash_collision_eq_one acceptAll encBits Decoder.bits
       (fun _ => encBits) (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime
       (by decide : (([[]], [[]]) : List (List Bool) × List (List Bool)) ≠ ([[]], [[true]]))
@@ -247,7 +254,7 @@ private theorem concrete_appendHash_collision_sharpness :
     not_succWithin_sbAsigGame_appendHash_of_collision acceptAll encBits Decoder.bits
       (fun _ => encBits) (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime
       (n := 0) (by decide : (([[]], [[]]) : List (List Bool) × List (List Bool)) ≠ ([[]], [[true]]))
-      rfl rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) () rfl
+      rfl rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) B (hB 0)
       (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.WordAggregateSignature

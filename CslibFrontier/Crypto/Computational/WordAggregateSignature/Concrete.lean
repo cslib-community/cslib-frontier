@@ -62,6 +62,47 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
    * `1`-query collapsed-hash `= 1` forgery witnesses for `blsBase` and `naiveBLS`
      (`WordSignatureScheme.fixedPairForger`, `naiveBLSCollapsedHashForger`).
 
+## Main definitions
+
+* `Cslib.Crypto.WordAggregateSignatureScheme.WithinSBAdversaryControl`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHashSBControlProfile`: finite-control
+  strong-binding resource class and reduction overhead profile.
+* `Cslib.Crypto.WordAggregateSignatureScheme.appendHashCollisionFinder`: keyed collision
+  reduction adversary for `S.appendHash`.
+* `Cslib.Crypto.WordAggregateSignatureScheme.WithinASIGQueries`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.ASIGTimeQueryBudget`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.WithinASIGTime`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.WithinASIGTimeAndQueries`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHashASIGSteps`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHashASIGBudget`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHashASIGForger`: query/step ASIG classes,
+  schedules, and `appendHash` forgery reduction.
+* `Cslib.Crypto.WordAggregateSignatureScheme.appendHashRogueKeyForger`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.naiveBLSSwapSBAdversary`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHashCollisionSBAdversary`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.naiveBLSCollapsedHashForger`: explicit attack and
+  sharpness witnesses.
+
+## Main results
+
+* `Cslib.Crypto.WordAggregateSignatureScheme.appendHash_strongBinding_controlWithin`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHash_strongBinding`: finite-control and
+  asymptotic strong-binding security of `S.appendHash`.
+* `Cslib.Crypto.WordAggregateSignatureScheme.appendHash_asig_succWithin_queries`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHash_asig_succWithin_timeAndQueries`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.appendHash_asig`: query-bounded, `(t, q)`-bounded,
+  and asymptotic ASIG security of `S.appendHash`.
+* `WordAggregateSignatureScheme.exists_withinSBAdversaryControl_naiveBLSSwapSBAdversary`,
+  `WordAggregateSignatureScheme.exists_withinSBAdversaryControl_appendHashCollisionSBAdversary`:
+  non-vacuity witnesses for `WithinSBAdversaryControl`.
+* `Cslib.Crypto.WordAggregateSignatureScheme.not_succWithin_asigGame_naiveBLS`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.not_succWithin_asigGame_appendHash_naiveBLS`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.not_succWithin_sbAsigGame_naiveBLS`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.not_succWithin_sbAsigGame_appendHash_of_collision`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.succProbability_eufCmaGame_blsBase_collapsed_eq_one`,
+  `Cslib.Crypto.WordAggregateSignatureScheme.succProbability_asigGame_naiveBLS_collapsed_eq_one`:
+  concrete `= 1` attacks and `< 1` impossibility results.
+
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
@@ -317,8 +358,8 @@ theorem appendHash_strongBinding_controlWithin (S : WordAggregateSignatureScheme
             H hH adversary n
 
 /-- **Asymptotic strong binding of `appendHash` (`[BonehShoup2023]` Exercise 15.11(c), p. 675):**
-unregistered concrete-to-asymptotic corollary recovering `(S.appendHash ...).StrongBinding` from
-collision resistance of `H`. -/
+direct asymptotic corollary recovering `(S.appendHash ...).StrongBinding` from collision resistance
+of `H`. -/
 theorem appendHash_strongBinding (S : WordAggregateSignatureScheme)
     {Param : Type} {Digest : Param → Type} [∀ d, DecidableEq (Digest d)]
     (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
@@ -385,21 +426,16 @@ most `q` signing queries for every `(param, pk)`. -/
 @[expose] def WithinASIGQueries (n q : ℕ) (adversary : ASIGForger) : Prop :=
   ∀ param pk : List Bool, (adversary ((n, param), pk)).IsQueryBounded q
 
-/-- `appendHashASIGForger` preserves query bounds with **zero** extra signing queries (`q → q`). -/
-theorem appendHashASIGForger_isQueryBounded {Param : Type} (encParam : Param ↪ List Bool)
-    (setupH : ℕ → ProbComp Param) (adversary : ASIGForger) {n q : ℕ}
-    (hq : WithinASIGQueries n q adversary) (param pk : List Bool) :
-    (appendHashASIGForger encParam setupH adversary ((n, param), pk)).IsQueryBounded q := by
-  rw [appendHashASIGForger]
-  refine (ProbOracleComp.IsQueryBounded.sample (setupH n)).bind_zero_left fun d => ?_
-  simpa only [bind_assoc] using (hq (encProd encBits encParam (param, d)) pk).bind_pure
-
-/-- `appendHashASIGForger` preserves `WithinASIGQueries n q` with exact `q → q` preservation. -/
+/-- `appendHashASIGForger` preserves `WithinASIGQueries n q` with **zero** extra signing queries
+(`q → q`). -/
 theorem withinASIGQueries_appendHashASIGForger {Param : Type} (encParam : Param ↪ List Bool)
     (setupH : ℕ → ProbComp Param) (adversary : ASIGForger) {n q : ℕ}
     (hq : WithinASIGQueries n q adversary) :
-    WithinASIGQueries n q (appendHashASIGForger encParam setupH adversary) :=
-  fun param pk => appendHashASIGForger_isQueryBounded encParam setupH adversary hq param pk
+    WithinASIGQueries n q (appendHashASIGForger encParam setupH adversary) := by
+  intro param pk
+  rw [appendHashASIGForger]
+  refine (ProbOracleComp.IsQueryBounded.sample (setupH n)).bind_zero_left fun d => ?_
+  simpa only [bind_assoc] using (hq (encProd encBits encParam (param, d)) pk).bind_pure
 
 /-- Pointwise ASIG bound for `appendHash`: at every `n` and every `ASIGForger`, `asigGame`
 success probability against `S.appendHash` is at most `S.asigGame` against `appendHashASIGForger`
@@ -441,7 +477,7 @@ theorem succProbability_asigGame_appendHash_le (S : WordAggregateSignatureScheme
 /-- Polymorphic concrete `Game.SuccWithin` transfer for `(S.appendHash ...).asigGame` over any
 target/source predicates `{TargetWithin}` and `{SourceWithin}` with admissibility map
 `hwithin`. -/
-theorem succWithin_asigGame_appendHash_of_within (S : WordAggregateSignatureScheme)
+private theorem succWithin_asigGame_appendHash_of_within (S : WordAggregateSignatureScheme)
     {TargetResource SourceResource : Type*}
     {Param : Type} {Digest : Param → Type}
     (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
@@ -600,7 +636,11 @@ theorem exists_withinASIGTime_appendHashASIGForger
 /-- **Concrete `(t, q, ε)` ASIG transfer for `appendHash`:** fixed polynomial glue constants
 `(c₁, d₁, c₂, d₂, c₃, d₃)` lift any `WithinASIGTimeAndQueries` bound on `S` to
 `S.appendHash ...`, keeping the query limit `q` unchanged (`q → q`) and transforming steps via
-`appendHashASIGSteps`. -/
+`appendHashASIGSteps`.
+
+Note on `#5285`: `WithinASIGTimeAndQueries` uses `ComputesOracleInTimeOn`, which bounds halting
+steps and signing queries without bounding oracle-machine tape count, control-state cardinality,
+or encoded description size. -/
 theorem appendHash_asig_succWithin_timeAndQueries (S : WordAggregateSignatureScheme)
     {Param : Type} {Digest : Param → Type}
     (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
@@ -629,8 +669,7 @@ theorem appendHash_asig_succWithin_timeAndQueries (S : WordAggregateSignatureSch
        withinASIGQueries_appendHashASIGForger encParam setupH adversary hA.2⟩
 
 /-- **Asymptotic ASIG security of `appendHash` (`[BonehShoup2023]` Exercise 15.11(c), p. 675):**
-unregistered concrete-to-asymptotic corollary recovering `(S.appendHash ...).ASIG` from
-`S.ASIG`. -/
+direct asymptotic corollary recovering `(S.appendHash ...).ASIG` from `S.ASIG`. -/
 theorem appendHash_asig (S : WordAggregateSignatureScheme)
     {Param : Type} {Digest : Param → Type}
     (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
@@ -875,7 +914,7 @@ theorem not_asig_appendHash_naiveBLS
 /-- Deterministic `SBAdversary` breaking strong binding of `naiveBLS`: emits two distinct
 message orders `([pk₀, pk₀], [m₀, m₁])` and `([pk₀, pk₀], [m₁, m₀])` under `pk₀ = (n, 0 • g₁)`
 and `sigAg = 0 • g₀`, where every pairing term cancels to `0`. -/
-@[expose] noncomputable def naiveBLSSwapSBAdversary (P : PairingGroupFamily)
+@[expose] def naiveBLSSwapSBAdversary (P : PairingGroupFamily)
     (d : ℕ → P.G₀.Desc) (m₀ m₁ : List Bool) : SBAdversary :=
   fun ⟨n, _⟩ =>
     let dn := d n
@@ -891,6 +930,15 @@ theorem isPPT_naiveBLSSwapSBAdversary (P : PairingGroupFamily) {d : ℕ → P.G�
       (naiveBLSSwapSBAdversary P d m₀ m₁) := by
   have _ := hd
   realize_ppt [naiveBLSSwapSBAdversary]
+
+/-- `naiveBLSSwapSBAdversary` runs within a single polynomially bounded `ControlProfile` across all
+security parameters `n`, witnessing non-vacuity of `WithinSBAdversaryControl`. -/
+theorem exists_withinSBAdversaryControl_naiveBLSSwapSBAdversary (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
+    (m₀ m₁ : List Bool) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinSBAdversaryControl n B (naiveBLSSwapSBAdversary P d m₀ m₁) :=
+  exists_withinControlProfile_of_isPPTOn (isPPT_naiveBLSSwapSBAdversary P hd m₀ m₁)
 
 private theorem naiveBLSAggregateVerify_zero_pair (P : BiDecodablePairingGroupFamily)
     (d : ℕ → P.G₀.Desc) (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
@@ -1006,6 +1054,22 @@ theorem isPPT_appendHashCollisionSBAdversary {Param : Type} {Digest : Param → 
   have _ := decParam.computableInPolyTime
   have _ := hH
   realize_ppt [appendHashCollisionSBAdversary]
+
+/-- `appendHashCollisionSBAdversary` runs within a single polynomially bounded `ControlProfile`
+across all security parameters `n`. -/
+theorem exists_withinSBAdversaryControl_appendHashCollisionSBAdversary
+    {Param : Type} {Digest : Param → Type}
+    (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
+    (encDigest : (d : Param) → Digest d ↪ List Bool)
+    (H : (d : Param) → List Bool → Digest d)
+    (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
+      (encProd encParam encBits) encBits)
+    (pks ms pks' ms' : List (List Bool)) (sigAg : List Bool) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinSBAdversaryControl n B
+        (appendHashCollisionSBAdversary encParam decParam encDigest H pks ms pks' ms' sigAg) :=
+  exists_withinControlProfile_of_isPPTOn
+    (isPPT_appendHashCollisionSBAdversary encParam decParam encDigest H hH pks ms pks' ms' sigAg)
 
 /-- Exact probability-`1` strong-binding break for `S.appendHash` from any valid hash collision. -/
 theorem succProbability_sbAsigGame_appendHash_collision_eq_one

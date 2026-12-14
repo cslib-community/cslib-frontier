@@ -383,28 +383,33 @@ private theorem concrete_rogueKey_naiveBLS_and_appendHash :
       computableInPolyTime_ofBitsHash encBits Decoder.bits (fun _ => encBits) (fun _ => pure [])
       (by ppt) (fun _ _ => []) computableInPolyTime_constEmpty⟩
 
-/-- Deterministic PPT order-swap strong-binding break against `naiveBLS` (`[ [], [true] ]`). -/
+/-- Deterministic PPT order-swap strong-binding break against `naiveBLS` (`[ [], [true] ]`),
+witnessing a concrete polynomially bounded `ControlProfile` inside `WithinSBAdversaryControl`
+and proving unconditional `¬ Game.SuccWithin ... WithinSBAdversaryControl (fun _ _ => 1 / 2)`. -/
 private theorem concrete_swap_strongBinding_naiveBLS :
     Game.succProbability (ProbComp.eval
         ((naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
             computableInPolyTime_ofBitsHash).sbAsigGame
           (naiveBLSSwapSBAdversary biDecodablePrimePairing.toPairingGroupFamily d7Schedule []
             [true]) 1)) = 1 ∧
-      (∀ B : ControlProfile,
-        WithinSBAdversaryControl 1 B
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n, WithinSBAdversaryControl n B
           (naiveBLSSwapSBAdversary biDecodablePrimePairing.toPairingGroupFamily d7Schedule []
-            [true]) →
-        ¬ Game.SuccWithin
-            (fun A n => ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
-              computableInPolyTime_d7Schedule ofBitsHash
-              computableInPolyTime_ofBitsHash).sbAsigGame A n))
-            WithinSBAdversaryControl (fun _ _ => (1 : ℝ≥0) / 2)) ∧
+            [true])) ∧
+      ¬ Game.SuccWithin
+          (fun A n => ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
+            computableInPolyTime_d7Schedule ofBitsHash
+            computableInPolyTime_ofBitsHash).sbAsigGame A n))
+          WithinSBAdversaryControl (fun _ _ => (1 : ℝ≥0) / 2) ∧
       ¬ (naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
-          computableInPolyTime_ofBitsHash).StrongBinding :=
-  ⟨succProbability_sbAsigGame_naiveBLSSwap_eq_one biDecodablePrimePairing
+          computableInPolyTime_ofBitsHash).StrongBinding := by
+  obtain ⟨B, hpoly, hB⟩ := exists_withinSBAdversaryControl_naiveBLSSwapSBAdversary
+    biDecodablePrimePairing.toPairingGroupFamily computableInPolyTime_d7Schedule [] [true]
+  exact ⟨succProbability_sbAsigGame_naiveBLSSwap_eq_one biDecodablePrimePairing
       computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash (by decide) 1,
-    fun B hB => not_succWithin_sbAsigGame_naiveBLS biDecodablePrimePairing
-      computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash 1 B hB (by norm_num),
+    ⟨B, hpoly, hB⟩,
+    not_succWithin_sbAsigGame_naiveBLS biDecodablePrimePairing
+      computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash 1 B (hB 1) (by norm_num),
     not_strongBinding_naiveBLS biDecodablePrimePairing computableInPolyTime_d7Schedule
       computableInPolyTime_ofBitsHash⟩
 
