@@ -1640,6 +1640,7 @@ private def exLower : MixedSubLower exFamily 1 LookupEmitter.wordAligned.nScr
     LookupEmitter.wordAligned.emit (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩))
       (env (Fin.natAdd 4 0)) rk rx dst scr
   hnw _ _ _ _ _ _ := LookupEmitter.wordAligned.not_readsWidth _ _ _ _ _ _
+  hstoreFree _ _ _ _ _ _ := LookupEmitter.wordAligned_storeFree _ _ _ _ _ _
   hstep bank env i rk rx dst scr d v hops hcaps hok hrep _ hscr hdis hbd henv hv := by
     fin_cases i
     dsimp only [exFamily, MixedOpFamily.toBasis, extendBitOps] at hv
