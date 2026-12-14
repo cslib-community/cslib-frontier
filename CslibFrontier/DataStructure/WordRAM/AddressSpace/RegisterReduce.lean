@@ -45,12 +45,8 @@ All constructions apply uniformly for every `r : ℕ`, including `r = 0`, whenev
 
 ## Main results
 
-* `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.HasZeroPrefix.prependBank_dropBank`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.HasZeroPrefix.bounded`: right-inverse
-  reconstruction and boundedness recovery from `dropBank r`.
-* `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_callStore_execPeak`:
-  forward `CodeExecPeak` specification growing `r` zeroed `.state` cells from a zero-filled
-  `callStore`.
+* `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.HasZeroPrefix.prependBank_dropBank`:
+  right-inverse reconstruction of a zero-prefixed bank from `dropBank r`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceDSCode_not_readsWidth`,
   `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceDSCodeGrow_not_readsWidth`:
   neither code reduction introduces CPU-register-width reads.
@@ -125,16 +121,6 @@ theorem shiftPeak_threeAddressSpacePeak (r statePeak inLen outLen : ℕ) :
   funext p
   cases p <;> simp [shiftPeak, threeAddressSpacePeak]
 
-/-- `ThreeAddressSpaceSig (.readWrite resizeMode)` permits writes on `.state` (named to avoid
-anonymous `rfl` proof abstraction during rewriting). -/
-theorem stateCanWrite (resizeMode : ResizeMode) :
-    (ThreeAddressSpaceSig (.readWrite resizeMode) .fixed .state).canWrite = true := rfl
-
-/-- `ThreeAddressSpaceSig (.readWrite .full)` permits growing `.state` (named to avoid anonymous
-`rfl` proof abstraction during rewriting). -/
-theorem stateCanGrow :
-    (ThreeAddressSpaceSig (.readWrite .full) .fixed .state).canGrow = true := rfl
-
 /-- Growing `.state` by `r` zeroed cells from an initial zero-filled `callStore` yields the
 `initFrontier + r` zero-filled `callStore` with peaks bounded by its final frontiers. -/
 theorem growZeroPrefix_callStore_execPeak {B : Basis}
@@ -144,13 +130,13 @@ theorem growZeroPrefix_callStore_execPeak {B : Basis}
     let st₁ :=
       callStore (zeroAddressSpace stateWidth (initFrontier + r)) initInput outWidth initOutLen
     CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := B) w
-      (growZeroPrefix .state stateCanGrow r) (.init st₀)
+      (growZeroPrefix .state rfl r) (.init st₀)
       (fun u pk => u = .init st₁ ∧ ∀ p, pk p ≤ (st₁ p).frontier) (growZeroCost r) := by
   intro st₀ st₁
   have hst : prependStore r st₀ = st₁ := by
     simp only [st₀, st₁, prependStore_callStore, prependBank_zeroAddressSpace]
-  refine (growZeroPrefix_init_execPeak (r := r) .state stateCanGrow (st := st₀)
-    (fun _ => rfl) hfit).mono (fun _ _ ⟨hu, hp⟩ => ?_) le_rfl
+  refine (growZeroPrefix_init_execPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (r := r)
+    .state rfl (st := st₀) (fun _ => rfl) hfit).mono (fun _ _ ⟨hu, hp⟩ => ?_) le_rfl
   refine ⟨hu.trans ((emb_init_eq r st₀).trans (congrArg AddressSpace.Data.init hst)), fun p => ?_⟩
   rw [hp, ← hst]
   cases p <;> simp [shiftPeak, prependStore, prependBank]
@@ -161,24 +147,24 @@ theorem growZeroPrefix_callStore_execPeak {B : Basis}
 registers in cells `[0, r)` of `.state` and clearing them to `0` on exit. -/
 @[expose] def reduceDSCode {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
     (φ : exactAdditive.Simulates B) (P : DSCode resizeMode B r) : DSCode resizeMode B 2 where
-  initCode := compileWithClear .state (stateCanWrite resizeMode) φ P.initCode
-  opCode := compileWithClear .state (stateCanWrite resizeMode) φ P.opCode
+  initCode := compileWithClear .state rfl φ P.initCode
+  opCode := compileWithClear .state rfl φ P.opCode
 
 /-- `reduceDSCode` does not introduce CPU-register-width reads. -/
 theorem reduceDSCode_not_readsWidth {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
     (φ : exactAdditive.Simulates B) {P : DSCode resizeMode B r} (h : ¬P.ReadsWidth) :
     ¬(reduceDSCode φ P).ReadsWidth := by
   rintro (hi | ho)
-  · exact compileWithClear_not_readsWidth ThreeAddressSpacePort.state (stateCanWrite resizeMode) φ
+  · exact compileWithClear_not_readsWidth ThreeAddressSpacePort.state rfl φ
       (fun h' => h (.inl h')) hi
-  · exact compileWithClear_not_readsWidth ThreeAddressSpacePort.state (stateCanWrite resizeMode) φ
+  · exact compileWithClear_not_readsWidth ThreeAddressSpacePort.state rfl φ
       (fun h' => h (.inr h')) ho
 
 /-- Variant of `reduceDSCode` for `.full` resizable `.state` banks that prepends `growZeroPrefix`
 to `initCode`, keeping `opCode` definitionally equal to `(reduceDSCode φ P).opCode`. -/
 @[expose] def reduceDSCodeGrow {B : Basis} {r : ℕ}
     (φ : exactAdditive.Simulates B) (P : DSCode .full B r) : DSCode .full B 2 where
-  initCode := .seq (growZeroPrefix .state stateCanGrow r) (reduceDSCode φ P).initCode
+  initCode := .seq (growZeroPrefix .state rfl r) (reduceDSCode φ P).initCode
   opCode := (reduceDSCode φ P).opCode
 
 /-- `reduceDSCodeGrow` does not introduce CPU-register-width reads. -/
@@ -188,7 +174,7 @@ theorem reduceDSCodeGrow_not_readsWidth {B : Basis} {r : ℕ}
   have hr := reduceDSCode_not_readsWidth φ h
   rintro (hi | ho)
   · rcases (Code.readsWidth_seq _ _).mp hi with hg | hc
-    · exact growZeroPrefix_not_readsWidth ThreeAddressSpacePort.state stateCanGrow r hg
+    · exact growZeroPrefix_not_readsWidth ThreeAddressSpacePort.state rfl r hg
     · exact hr (.inl hc)
   · exact hr (.inr ho)
 
@@ -202,12 +188,12 @@ private theorem compileWithClear_call_execPeak {resizeMode : ResizeMode} {B : Ba
     (hfit : Fits w (L + r)) (hwid : w ≤ st.width)
     (hc : CodeExecPeak w c (.init (callStore st inp outWidth outLen))
       (fun z peak => z = y ∧ ∀ p, peak p ≤ threeAddressSpacePeak L inp.frontier outLen p) n) :
-    CodeExecPeak w (compileWithClear .state (stateCanWrite resizeMode) φ c)
+    CodeExecPeak w (compileWithClear .state rfl φ c)
       (.init (callStore (prependBank (fun _ : Fin r => 0) st) inp outWidth outLen))
       (fun z peak => z = embCleared .state y ∧
         ∀ p, peak p ≤ threeAddressSpacePeak (L + r) inp.frontier outLen p)
       (dilation * n + clearCost r) := by
-  have h := compileWithClear_execPeak .state (stateCanWrite resizeMode) φ hArity hfit
+  have h := compileWithClear_execPeak .state rfl φ hArity hfit
     (fun _ => fits_zero w) hwid hc (fun _ _ hp => hp.2 .state)
   rw [emb_init_eq, prependStore_callStore] at h
   refine h.mono (fun _ _ ⟨_, pk, ⟨hy, hpk⟩, hz, hpk'⟩ => ⟨hy ▸ hz, fun p => ?_⟩) le_rfl

@@ -21,11 +21,10 @@ import CslibFrontier.Tactic.SuppCases
 # Randomized 2-register reduction for three-address-space data structures
 
 This module extends `CslibFrontier.DataStructure.WordRAM.AddressSpace.RegisterReduce` to randomized
-three-address-space certificates using `compileWithClear_execDist`. It lifts store-projected
-`Randomized.CodeExecStore` derivations across `compileWithClear` on `.state`, then reduces both
-seed-coupled `Randomized.StateTransitionImpl` and `Randomized.ObliviousSequenceImpl` certificates
-from `r` CPU registers to `2`, uniformly over `resizeMode : ResizeMode`, together with `.full`
-variants that prepend `growZeroPrefix` to restore the source `initFrontier`.
+three-address-space certificates using `compileWithClear_execDist`. It reduces both seed-coupled
+`Randomized.StateTransitionImpl` and `Randomized.ObliviousSequenceImpl` certificates from `r` CPU
+registers to `2`, uniformly over `resizeMode : ResizeMode`, together with `.full` variants that
+prepend `growZeroPrefix` to restore the source `initFrontier`.
 
 All four certificate reductions apply for every `r : ℕ` (including `r = 0`) and every
 `initFrontier : ℕ` whenever `B` simulates `exactAdditive`, every operation of `B` has arity at most
@@ -45,12 +44,6 @@ finiteness hypotheses.
   `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceObliviousSequenceGrow`:
   `r`-to-`2` reductions for `Randomized.ObliviousSequenceImpl`, parameterized by `resizeMode` and
   with entry prefix growth for `.full`.
-
-## Main results
-
-* `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.compileWithClear_execStore`: lifts
-  `Randomized.CodeExecStore` across `compileWithClear` on `.state` with exact `prependStore r`
-  pushforward, `shiftPeak r .state` peak bound, and expected time `dilation * T + clearCost r`.
 -/
 
 public section
@@ -73,27 +66,6 @@ universe u v z
 
 /-! ## Store-projected distributional lifting -/
 
-/-- Lift a `CodeExecStore` derivation across `compileWithClear` on `.state`, prepending `r` zeroed
-cells to `.state` on entry and exit, shifting the `.state` peak bound by `+ r`, and bounding
-expected steps by `dilation * T + clearCost r`. -/
-theorem compileWithClear_execStore {resizeMode : ResizeMode} {B : Basis} {r w : ℕ}
-    (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
-    {c : Code (ThreeAddressSpaceSig (.readWrite resizeMode)) B r}
-    {st : AddressSpaceStore ThreeAddressSpacePort} {pk : ThreeAddressSpacePort → ℕ}
-    {T : ℝ≥0∞} {μ : PMF (AddressSpaceStore ThreeAddressSpacePort)}
-    (hfit : Fits w (pk .state + r)) (hwid : w ≤ (st .state).width)
-    (h : CodeExecStore w c st pk T μ) :
-    CodeExecStore w (compileWithClear .state (stateCanWrite resizeMode) φ c)
-      (prependStore r st) (shiftPeak r .state pk)
-      ((dilation : ℝ≥0∞) * T + clearCost r) (μ.map (prependStore r)) := by
-  obtain ⟨μ_data, hd, hmap⟩ := h
-  have hd' := compileWithClear_execDist .state (stateCanWrite resizeMode) φ hArity hfit
-    (fun _ => fits_zero w) hwid hd
-  rw [emb_init_eq] at hd'
-  refine ⟨μ_data.map (embCleared .state), hd', ?_⟩
-  rw [PMF.map_comp, ← hmap, PMF.map_comp]
-  rfl
-
 private theorem compileWithClear_call_execStore {resizeMode : ResizeMode} {B : Basis}
     {r w L outWidth outLen : ℕ} (φ : exactAdditive.Simulates B)
     (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
@@ -103,12 +75,17 @@ private theorem compileWithClear_call_execStore {resizeMode : ResizeMode} {B : B
     (hfit : Fits w (L + r)) (hwid : w ≤ st.width)
     (h : CodeExecStore w c (callStore st inp outWidth outLen)
       (threeAddressSpacePeak L inp.frontier outLen) T μ) :
-    CodeExecStore w (compileWithClear .state (stateCanWrite resizeMode) φ c)
+    CodeExecStore w (compileWithClear .state rfl φ c)
       (callStore (prependBank (fun _ : Fin r => 0) st) inp outWidth outLen)
       (threeAddressSpacePeak (L + r) inp.frontier outLen)
       ((dilation : ℝ≥0∞) * T + clearCost r) (μ.map (prependStore r)) := by
-  simpa only [prependStore_callStore, shiftPeak_threeAddressSpacePeak] using
-    compileWithClear_execStore φ hArity hfit hwid h
+  obtain ⟨μ_data, hd, hmap⟩ := h
+  have hd' := compileWithClear_execDist .state rfl φ hArity hfit
+    (fun _ => fits_zero w) hwid hd
+  rw [emb_init_eq, prependStore_callStore, shiftPeak_threeAddressSpacePeak] at hd'
+  refine ⟨μ_data.map (embCleared .state), hd', ?_⟩
+  rw [PMF.map_comp, ← hmap, PMF.map_comp]
+  rfl
 
 private theorem prependGrow_execStore {B : Basis}
     {r w stateWidth initFrontier outWidth initOutLen : ℕ}
@@ -120,7 +97,7 @@ private theorem prependGrow_execStore {B : Basis}
     (h : CodeExecStore w c
       (callStore (zeroAddressSpace stateWidth (initFrontier + r)) initInput outWidth initOutLen)
       pk T μ) :
-    CodeExecStore w (.seq (growZeroPrefix .state stateCanGrow r) c)
+    CodeExecStore w (.seq (growZeroPrefix .state rfl r) c)
       (callStore (zeroAddressSpace stateWidth initFrontier) initInput outWidth initOutLen)
       pk ((growZeroCost r : ℝ≥0∞) + T) μ := by
   obtain ⟨μ_data, hd, hmap⟩ := h
@@ -299,11 +276,13 @@ private def dropStore (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
 
 private theorem dropStore_prependStore (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
     dropStore r (prependStore r st) = st := by
-  simp [dropStore, prependStore]
+  dsimp only [dropStore]
+  simp [prependStore]
 
 private theorem prependStore_dropStore {r : ℕ} {st : AddressSpaceStore ThreeAddressSpacePort}
     (h : HasZeroPrefix r (st .state)) : prependStore r (dropStore r st) = st := by
-  simp [prependStore, dropStore, h.prependBank_dropBank]
+  dsimp only [dropStore]
+  simp [prependStore, h.prependBank_dropBank]
 
 private theorem obliviousPeakFits_of_add {Op : Type u} {w r : ℕ} {peak : List Op → Op → ℕ} :
     ∀ {pref ops : List Op},
@@ -341,9 +320,8 @@ private theorem lift_execSteps {resizeMode : ResizeMode} {B : Basis} {r w stateW
       SeqOutcome Latent S.Result (AddressSpaceStore ThreeAddressSpacePort) :=
     ⟨t.latent, dropStore r t.data, t.transcript⟩
   have hdrop (t : SeqOutcome Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)) :
-      dropSeq (liftSeq r t) = t := by
-    cases t
-    simp [dropSeq, liftSeq, dropStore_prependStore]
+      dropSeq (liftSeq r t) = t :=
+    congrArg (fun d => SeqOutcome.mk t.latent d t.transcript) (dropStore_prependStore r t.data)
   induction h with
   | nil pref ν =>
     simpa using SeedCoupled.PrefixExecSteps.nil pref (ν.map (liftSeq r))
@@ -375,15 +353,15 @@ private theorem lift_execSteps {resizeMode : ResizeMode} {B : Basis} {r w stateW
     obtain ⟨hb, hw, hi, he, hq⟩ := hstep t ht
     have he' := compileWithClear_call_execStore φ hArity hfit.1 (hw.symm ▸ hwid) he
     rw [PMF.map_comp] at he'
-    refine ⟨by simpa [liftSeq, prependStore] using prependBank_bounded (fun _ => fits_zero _) hb,
-      by simpa [liftSeq, prependStore, prependBank] using hw, hi, ?_, fun _ hq' => ?_⟩
-    · dsimp only [μ', T']
-      rw [hdrop t, PMF.map_comp]
-      simp only [liftSeq, prependStore, Function.update_self]
+    dsimp only [μ', T']
+    rw [hdrop t]
+    dsimp only [liftSeq]
+    refine ⟨by simpa [prependStore] using prependBank_bounded (fun _ => fits_zero _) hb,
+      by simpa [prependStore, prependBank] using hw, hi, ?_, fun _ hq' => ?_⟩
+    · rw [PMF.map_comp]
+      simp only [prependStore, Function.update_self]
       exact he'
-    · dsimp only [μ'] at hq'
-      rw [hdrop t] at hq'
-      supp_cases hq' with ⟨q, hqm, rfl⟩
+    · supp_cases hq' with ⟨q, hqm, rfl⟩
       obtain ⟨hqb, hqw, hqfr, hqdec⟩ := hq q hqm
       exact ⟨by simpa [liftStep, prependStore] using prependBank_bounded (fun _ => fits_zero _) hqb,
         by simpa [liftStep, prependStore, prependBank] using hqw,
@@ -420,7 +398,9 @@ private theorem reduceObliv_steps_exec {resizeMode : ResizeMode} {B : Basis} {r 
     have h1 : ν₀.map latentStatePort =
         (ν₀'.map latentStatePort).map fun t => ⟨t.latent, dropBank r t.data⟩ := by
       rw [PMF.map_comp, PMF.map_comp]
-      exact congrArg (ν₀'.map ·) (funext fun _ => by simp [dropL, dropStore, latentStatePort])
+      exact congrArg (ν₀'.map ·) (funext fun _ => by
+        dsimp only [Function.comp_apply, dropL, dropStore, latentStatePort]
+        simp)
     rw [h1, hmap]
     exact map_map_eq_self ν fun _ => by simp [dropBank_prependBank]
   have hrec : ν₀.map liftL = ν₀' := by

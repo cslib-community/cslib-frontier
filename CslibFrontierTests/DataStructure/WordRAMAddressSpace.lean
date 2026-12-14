@@ -31,8 +31,8 @@ declarations) exercising `CslibFrontier.DataStructure.WordRAM.AddressSpace`:
    the `bufImpl`, `bufObliv`, and `coinImpl` witnesses, and an `r = 0, w = 0` boundary, exercising
    width-read preservation, `reduceStateTransition`, `reduceStateTransitionGrow`,
    `reduceRandStateTransition`, `reduceRandStateTransitionGrow`, `reduceObliviousSequence`, and
-   `reduceObliviousSequenceGrow` through `seq_program_amortized`, `toAmortized.exists_demonic`, and
-   `seq_toExecProgramDist` (including arbitrary adaptive growth-fill adversaries).
+   `reduceObliviousSequenceGrow` through `seq_program_amortized` and `seq_toExecProgramDist`
+   (including arbitrary adaptive growth-fill adversaries).
 -/
 
 namespace CslibFrontierTests.DataStructure.WordRAMAddressSpace
@@ -795,30 +795,6 @@ example :
   exact ⟨rfl, fin₀, tr, s_fin, st_fin, t_prog, hinit, hsteps, hfr, by omega⟩
 
 example :
-    let client : bufRedGrow.withPeakFits.Client ℕ :=
-      .liftBind (.push ⟨5, by decide⟩) fun _ => .liftBind .len .pure
-    ∃ st_fin traces s_fin tr,
-      DataStructure.Executes bufRedGrow.StepExec client (zeroAddressSpace 8 2) 1 st_fin traces ∧
-      bufRedGrow.withPeakFits.ClientRun (0 : ℕ) client 1 s_fin tr ∧
-      DataStructure.total id traces ≤ 118 := by
-  intro client
-  have hrep₀ : bufRedGrow.toImpl.rep (0 : ℕ) (zeroAddressSpace 8 2) :=
-    ⟨⟨le_rfl, fun _ _ => rfl⟩, ⟨fun _ ha => absurd ha (Nat.not_lt_zero _), fun _ _ => rfl⟩,
-      rfl, rfl⟩
-  have hvalid : bufRedGrow.withPeakFits.DemonicValid (0 : ℕ) client := by
-    refine .liftBind _ _ ⟨trivial, by decide⟩ fun s₁ a hstep => ?_
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstep
-    exact .liftBind _ _ ⟨trivial, by decide⟩ fun s₂ b _ => .pure s₂ b
-  obtain ⟨ans, st_fin, traces, s_fin, tr, hex, hrun, _, _, hcost⟩ :=
-    bufRedGrow.toAmortized.exists_demonic client hrep₀ hvalid
-  dsimp only [client] at hex hrun ⊢
-  match ans, s_fin, tr, hex, hrun, hcost with
-  | _, _, _, hex, hrun@(.liftBind _ _ _ _ hstep₁ (.liftBind _ _ _ _ hstep₂ (.pure _ _))), hcost =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstep₁
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstep₂
-    exact ⟨st_fin, traces, (1 : ℕ), _, hex, hrun, hcost⟩
-
-example :
     let C' := reduceRandStateTransition exactAdditiveSimStandard arity_le_two_standard
       le_rfl coinImpl
     C'.initFrontier = 3 ∧
@@ -887,29 +863,34 @@ example (adv : Adv ThreeAddressSpacePort 2) :
 example :
     let S := bufSpec.toObliviousSequenceSpec 0
     let C' := reduceObliviousSequence exactAdditiveSimExact arity_le_two_exact le_rfl bufObliv
+    let P' := reduceDSCode exactAdditiveSimExact bufCode
     C'.initFrontier = 2 ∧
       ∃ (ν₀ : PMF (LatentState C'.Latent (AddressSpaceStore ThreeAddressSpacePort)))
         (ν_final : PMF (SeqOutcome C'.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)))
         (T_prog : ℝ≥0∞),
+        ExecProgramDist 8 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 6
+          (ν₀.map LatentState.data) ∧
         S.Contract [.push ⟨5, by decide⟩, .len] (ν_final.map SeqOutcome.transcript) ∧
         Randomized.ExecProgramSteps S C'.Latent 8 8 8 C'.spaceBound C'.peakSpaceBound
-          C'.encodeOp C'.outLen C'.decodeOp
-          (reduceDSCode exactAdditiveSimExact bufCode).opProg [] [.push ⟨5, by decide⟩, .len]
+          C'.encodeOp C'.outLen C'.decodeOp P'.opProg [] [.push ⟨5, by decide⟩, .len]
           (ν₀.map SeqOutcome.ofLatentState) ν_final T_prog ∧
         (∀ t ∈ ν_final.support, (t.data .state).frontier ≤ 4) ∧
         T_prog ≤ 120 := by
-  intro S C'
-  obtain ⟨ν₀, ν_final, T_prog, _, hex, hfin, hcon, hcost⟩ :=
+  intro S C' P'
+  obtain ⟨ν₀, ν_final, T_prog, hinit, hex, hfin, hcon, hcost⟩ :=
     C'.seq_toExecProgramDist [.push ⟨5, by decide⟩, .len] (by decide)
       ⟨trivial, fun _ _ _ => ⟨trivial, fun _ _ _ => trivial⟩⟩
       ⟨by decide, by decide, trivial⟩
-  refine ⟨rfl, ν₀, ν_final, T_prog, hcon, hex, fun t ht => (hfin t ht).2.2, ?_⟩
-  simp only [C', reduceObliviousSequence, bufObliv, StateTransitionImpl.toRandomized,
-    Randomized.StateTransitionImpl.toObliviousSequenceImpl,
-    Randomized.ObliviousSequenceImpl.totalCharge, dilation, clearCost, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, List.length_cons, List.length_nil] at hcost
-  norm_num at hcost
-  exact hcost
+  refine ⟨rfl, ν₀, ν_final, T_prog, ?_, hcon, hex, fun t ht => (hfin t ht).2.2, ?_⟩
+  · exact hinit.mono (by
+      norm_num [C', reduceObliviousSequence, bufObliv, StateTransitionImpl.toRandomized,
+        Randomized.StateTransitionImpl.toObliviousSequenceImpl, dilation, clearCost])
+  · simp only [C', reduceObliviousSequence, bufObliv, StateTransitionImpl.toRandomized,
+      Randomized.StateTransitionImpl.toObliviousSequenceImpl,
+      Randomized.ObliviousSequenceImpl.totalCharge, dilation, clearCost, List.map_cons,
+      List.map_nil, List.sum_cons, List.sum_nil, List.length_cons, List.length_nil] at hcost
+    norm_num at hcost
+    exact hcost
 
 example (adv : Adv ThreeAddressSpacePort 2) :
     let S := bufSpec.toObliviousSequenceSpec 0
