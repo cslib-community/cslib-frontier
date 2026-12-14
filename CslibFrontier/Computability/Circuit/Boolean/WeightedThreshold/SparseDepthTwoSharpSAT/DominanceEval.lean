@@ -1124,7 +1124,9 @@ private theorem computableInO_leafSort :
       (encDomPassParams_bSub_polyTime (encBranchMeta_par_polyTime (fst encBranchMeta encNat)))))
   have hRun_len : (fun p : BranchMeta × ℕ => (runBentleyBranch p.1 p.2).length) ≼
       fun p => branchPotBound p.1 := ⟨1, fun p => by
-    dsimp only; rw [one_mul]; exact (runBentleyBranch_traj_bounds p).1.trans (Nat.le_succ _)⟩
+    dsimp only
+    rw [one_mul]
+    exact (runBentleyBranch_traj_bounds p).1.trans (Nat.le_succ _)⟩
   have hRun_mem : ∃ c, ∀ p : BranchMeta × ℕ, ∀ q ∈ runBentleyBranch p.1 p.2,
       (encDomPoint q).length ≤ c * (branchWidthSq p + 1) := ⟨100, fun p q hq => by
     have := (runBentleyBranch_traj_bounds p).2 q hq
