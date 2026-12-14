@@ -640,13 +640,13 @@ theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
   exact ⟨m', hm', hrm.1, hrm.2.1, hrm.2.2.1⟩
 
 /-- Simple linear scaling inequality `K * a + 2 ≤ K * (a + 2)` in `ℝ≥0∞` for `1 ≤ K`. -/
-theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
+private theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
     (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
   rw [mul_add]
   exact add_le_add le_rfl (nat_le_mul_of_one_le (c := 2) hK)
 
 /-- Linear scaling inequality for geometric-exit loop bounds in `ℝ≥0∞` for `1 ≤ K`. -/
-theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
+private theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
     ((K : ℝ≥0∞) * B + 2) / p + 2 ≤ (K : ℝ≥0∞) * ((B + 2) / p + 2) := by
   rw [div_eq_mul_inv, div_eq_mul_inv, mul_add, ← mul_assoc (K : ℝ≥0∞) (B + 2)]
   exact add_le_add (mul_le_mul_left (mul_add_two_le hK B) p⁻¹) (nat_le_mul_of_one_le (c := 2) hK)
@@ -730,7 +730,7 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
     heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
 
 /-- Lift sequential PMF composition through an injective state embedding `emb`. -/
-theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
+private theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
     {R : PMF β → ℝ≥0∞ → Prop} (emb : α → β) (emb_inj : Function.Injective emb) (Inv : α → Prop)
     (K : ℕ) {μ₁ : PMF α} {μ₂ : α → PMF α} {T₂ : α → ℝ≥0∞} {T₀ T₀' : ℝ≥0∞}
     (hle : T₀ ≤ (K : ℝ≥0∞) * T₀') (hcongr : ∀ {μ₁' μ₂' T₁' T₂'}, μ₁' = μ₂' → T₁' ≤ T₂' →
