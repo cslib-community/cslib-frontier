@@ -809,11 +809,11 @@ example (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ}
   succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin G hmax hComp
 
 -- Operating-regime `< 1` criteria.
-example : (1 / 8 : ℝ) + (1 / 8 : ℝ) + (2 : ℝ) ^ (1 : ℕ) * ((1 / 16 : ℝ) + (1 / 16 : ℝ)) < 1 :=
-  repShrunkHash_err_lt_one_of_quarters (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+example : (1 / 8 : ℝ) + (1 / 8 : ℝ) + (2 : ℝ) ^ (1 : ℕ) * ((1 / 16 : ℝ) + (1 / 16 : ℝ)) < 1 := by
+  norm_num
 
-example : ((4 * 5 + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 5 < 1 :=
-  ampShrunkHash_err_lt_one_of_five_le (n := 5) (by omega)
+example : ((4 * 5 + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 5 < 1 := by
+  norm_num
 
 example (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ} {n : ℕ} {gridErr : ℝ≥0}
     (h1 : gridErr <
@@ -823,9 +823,16 @@ example (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ} {n : ℕ} {gridEr
         dyadicSize (rompelCascadeSteps G n) : ℝ≥0))⁻¹) :
     (dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0) * gridErr < 1 ∧
       (dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
-        dyadicSize (rompelCascadeSteps G n) : ℝ≥0) * gridErr < 1 :=
-  ⟨succWithin_targetCollisionGame_rompelCompression_lt_one G h1,
-    succWithin_targetCollisionGame_rompelHash_lt_one G h2⟩
+        dyadicSize (rompelCascadeSteps G n) : ℝ≥0) * gridErr < 1 := by
+  have hpos1 : (0 : ℝ≥0) <
+      (dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0) := by
+    exact_mod_cast mul_pos (dyadicSize_pos _) (dyadicSize_pos _)
+  have hpos2 : (0 : ℝ≥0) <
+      (dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
+        dyadicSize (rompelCascadeSteps G n) : ℝ≥0) := by
+    exact_mod_cast mul_pos (mul_pos (dyadicSize_pos _) (dyadicSize_pos _)) (dyadicSize_pos _)
+  exact ⟨(mul_lt_mul_of_pos_left h1 hpos1).trans_eq (mul_inv_cancel₀ hpos1.ne'),
+    (mul_lt_mul_of_pos_left h2 hpos2).trans_eq (mul_inv_cancel₀ hpos2.ne')⟩
 
 -- Concrete sharpness and `Game.SuccWithin.not_of_lt` refutations (`= 1` / `≥ 1/2` breaks).
 example (n : ℕ) :
@@ -873,7 +880,9 @@ example :
       ¬ Game.SuccWithin
         (fun A n => ProbComp.eval (randomCollisionGame (fun _ w => w.drop 1) (fun _ => 2) A n))
         WithinWordAdversaryControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  refine ⟨exists_colliding_pair_of_lt_inLen (by omega) _, ?_⟩
+  have hcard : Fintype.card (BitString 1) < Fintype.card (BitString 2) := by
+    simp
+  refine ⟨Fintype.exists_ne_map_eq_of_card_lt _ hcard, ?_⟩
   obtain ⟨B, _, hw⟩ := exists_withinControlProfile_of_isPPTOn
     (isPPT_pairCollisionInverter [false, false] [true, false])
   have hge := succProbability_randomCollisionGame_pair_ge (fun _ w => w.drop 1) (fun _ => 2) 0

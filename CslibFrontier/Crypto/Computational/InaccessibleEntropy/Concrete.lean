@@ -26,8 +26,8 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete security bounds and sharpness witnesses for inaccessible entropy
 
 Provides finite-control recovery bridges, unconditional end-to-end concrete inequalities, explicit
-finite-control `Game.SuccWithin` transfers (without constructed-reduction premises), `< 1`
-operating-regime criteria, and concrete sharpness witnesses across the
+finite-control `Game.SuccWithin` transfers (without constructed-reduction premises), and concrete
+sharpness witnesses across the
 `CslibFrontier/Crypto/Computational/InaccessibleEntropy` hierarchy (`Basic.lean`,
 `Repetition.lean`, `EntropyReduction.lean`, `Amplify.lean`, `OneWay.lean`, and
 `TargetCollision.lean`).
@@ -54,9 +54,8 @@ operating-regime criteria, and concrete sharpness witnesses across the
   `succProbability_targetCollisionGame_rompelCompression_le` and
   `succProbability_targetCollisionGame_rompelHash_le` state the unconditional per-adversary
   concrete inequalities directly.
-* **Operating regime and sharpness:** States explicit `< 1` operating conditions (including
-  `5 ≤ n` for HHRVW amplification's `(4 * n + 6) * 2⁻¹ ^ n` error surface) together with
-  unconditional sharpness counterexamples (minimal-accessible escape, zero-gap full-fiber
+* **Sharpness:** States unconditional sharpness counterexamples (minimal-accessible escape,
+  zero-gap full-fiber
   non-escapability, finite-domain pigeonhole colliding pairs, leading-bit collisions, and
   `> 2 ^ n` tree-capacity overflow on `rompelHash`). Combine the `= 1` / `≥ ε` bounds directly
   with `Game.SuccWithin.not_of_lt` in `CslibFrontier/Crypto/Game/Concrete.lean` to refute any
@@ -95,16 +94,10 @@ operating-regime criteria, and concrete sharpness witnesses across the
   `Cslib.Crypto.succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin`:
   self-contained finite-control `Game.SuccWithin` transfers without constructed-reduction
   premises.
-* `Cslib.Crypto.repShrunkHash_err_lt_one_of_quarters`,
-  `Cslib.Crypto.ampShrunkHash_err_lt_one_of_five_le`,
-  `Cslib.Crypto.succWithin_targetCollisionGame_rompelCompression_lt_one`,
-  `Cslib.Crypto.succWithin_targetCollisionGame_rompelHash_lt_one`: explicit `< 1` operating-regime
-  criteria.
 * `Cslib.Crypto.succProbability_accessibleEscapeGame_flipHead_eq_one`,
   `Cslib.Crypto.succProbability_accessibleEscapeGame_singleton_const_eq_one`,
   `Cslib.Crypto.succProbability_accessibleEscapeGame_fullFiber_eq_zero`,
   `Cslib.Crypto.succProbability_randomCollisionGame_pair_ge`,
-  `Cslib.Crypto.exists_colliding_pair_of_lt_inLen`,
   `Cslib.Crypto.succProbability_randomCollisionGame_flipHead_eq_one`,
   `Cslib.Crypto.succProbability_targetCollisionGame_rompelHash_overflow_eq_one`,
   `Cslib.Crypto.succProbability_targetCollisionGame_rompelHash_fixedOverflow_eq_one`: sharp
@@ -1271,68 +1264,6 @@ theorem succWithin_targetCollisionGame_rompelHash_of_compression_controlWithin
 
 end FiniteControlTransfers
 
-section OperatingRegimes
-
-/-! ### `< 1` operating-regime criteria -/
-
-/-- Sufficient `< 1` operating-regime threshold for the additive concentration and universal-hash
-error terms in `succProbability_repShrunkHash_randomCollision_le`: when each of the four error
-components stays strictly below `1 / 4`, the total additive error is strictly less than `1`. -/
-theorem repShrunkHash_err_lt_one_of_quarters
-    {s : ℕ} {tailAcc tailEnt hashIn hashOut : ℝ}
-    (h1 : tailAcc < 1 / 4) (h2 : hashIn < 1 / 4)
-    (h3 : (2 : ℝ) ^ s * tailEnt < 1 / 4) (h4 : (2 : ℝ) ^ s * hashOut < 1 / 4) :
-    tailAcc + hashIn + (2 : ℝ) ^ s * (tailEnt + hashOut) < 1 := by
-  linarith [show (2 : ℝ) ^ s * (tailEnt + hashOut) = (2 : ℝ) ^ s * tailEnt + (2 : ℝ) ^ s * hashOut
-    by ring]
-
-/-- Explicit `< 1` operating threshold for the HHRVW amplification additive error:
-`((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n < 1` for every security parameter `5 ≤ n`. -/
-theorem ampShrunkHash_err_lt_one_of_five_le {n : ℕ} (hn : 5 ≤ n) :
-    ((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n < 1 := by
-  have hpow : 4 * n + 6 < 2 ^ n := by
-    induction n, hn using Nat.le_induction with
-    | base => norm_num
-    | succ k hk ih =>
-      rw [Nat.pow_succ]
-      omega
-  have hreal : (((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n : ℝ≥0) < 1 := by
-    rw [one_div, inv_pow, ← div_eq_mul_inv, div_lt_one (by positivity)]
-    exact_mod_cast hpow
-  exact hreal
-
-/-- `< 1` operating-regime criterion for `rompelCompression G`: whenever `gridErr` lies strictly
-below the reciprocal cascade loss `((dyadicSize (G.gridCount n) *
-dyadicSize (rompelCascadeSteps G n) : ℝ≥0))⁻¹`, the transferred concrete bound on
-`rompelCompression G` is strictly less than `1`. -/
-theorem succWithin_targetCollisionGame_rompelCompression_lt_one
-    (G : ShrinkingCollisionGrid) {n : ℕ} {gridErr : ℝ≥0}
-    (hlt : gridErr <
-      ((dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0))⁻¹) :
-    (dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0) * gridErr < 1 := by
-  have hpos : (0 : ℝ≥0) <
-      (dyadicSize (G.gridCount n) * dyadicSize (rompelCascadeSteps G n) : ℝ≥0) := by
-    exact_mod_cast mul_pos (dyadicSize_pos _) (dyadicSize_pos _)
-  exact (mul_lt_mul_of_pos_left hlt hpos).trans_eq (mul_inv_cancel₀ hpos.ne')
-
-/-- `< 1` operating-regime criterion for `rompelHash G`: whenever `gridErr` lies strictly below the
-reciprocal tree+grid+cascade loss, the transferred concrete bound on `rompelHash G` is strictly less
-than `1`. -/
-theorem succWithin_targetCollisionGame_rompelHash_lt_one
-    (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ} {n : ℕ} {gridErr : ℝ≥0}
-    (hlt : gridErr <
-      ((dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
-        dyadicSize (rompelCascadeSteps G n) : ℝ≥0))⁻¹) :
-    (dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
-      dyadicSize (rompelCascadeSteps G n) : ℝ≥0) * gridErr < 1 := by
-  have hpos : (0 : ℝ≥0) <
-      (dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
-        dyadicSize (rompelCascadeSteps G n) : ℝ≥0) := by
-    exact_mod_cast mul_pos (mul_pos (dyadicSize_pos _) (dyadicSize_pos _)) (dyadicSize_pos _)
-  exact (mul_lt_mul_of_pos_left hlt hpos).trans_eq (mul_inv_cancel₀ hpos.ne')
-
-end OperatingRegimes
-
 section SharpnessAndRefutations
 
 /-! ### Sharpness witnesses and unconditional lower/upper bounds -/
@@ -1505,17 +1436,6 @@ theorem succProbability_randomCollisionGame_pair_ge
     simp [S]
   rw [hcard]
   exact div_le_div_of_nonneg_right hsum zero_le
-
-/-- Concrete pigeonhole collision existence for any length-shrinking map (`outLen < inLen`):
-every candidate `q` of a `ShrinkingCollisionGrid` (or any shrinking evaluator) admits distinct
-`(inLen n)`-bit inputs `z₀ ≠ z₁` colliding under `wordToFinMap`. -/
-theorem exists_colliding_pair_of_lt_inLen
-    {inLen outLen : ℕ} (hlt : outLen < inLen) (f : BitString inLen → BitString outLen) :
-    ∃ z₀ z₁ : BitString inLen, z₀ ≠ z₁ ∧ f z₀ = f z₁ := by
-  have hcard : Fintype.card (BitString outLen) < Fintype.card (BitString inLen) := by
-    simpa [BitString.card] using Nat.pow_lt_pow_right Nat.one_lt_two hlt
-  obtain ⟨z₀, z₁, hne, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt f hcard
-  exact ⟨z₀, z₁, hne, heq⟩
 
 /-- Whenever `1 ≤ inLen n` and `evalWord n` is invariant under flipping the leading bit on
 `(inLen n)`-bit words, `flipHeadWordAdversary` wins `randomCollisionGame` with exact
