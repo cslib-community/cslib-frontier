@@ -55,9 +55,10 @@ the output residue is nonzero.
   `c(x) ≠ 0` on at least `3 / 4` of the grid points `x`. Tracking `2 * Rat.height` along the gates
   gives `|c(x).num| * D ≤ 2 ^ ((2 * L + 3) * 2 ^ L)` (where `D` is the product of all constant
   denominators), so by `Nat.card_primeFactors_le_log` at most `(2 * L + 3) * 2 ^ L` primes divide
-  `|c(x).num| * D`. The prime-density lower bound `Nat.two_pow_sub_one_le_three_mul_card_primes`
-  then supplies at least `2 ^ (3 * L + 10) / (6 * (3 * L + 10))` primes `p < 2 ^ (3 * L + 10)`
-  avoiding `|c(x).num| * D`, each of which witnesses `r ≠ 0`. Repeating the single trial via
+  `|c(x).num| * D`. By `Nat.two_pow_sub_one_le_three_mul_card_primes`, there are at least
+  `2 ^ (3 * L + 10) / (6 * (3 * L + 10))` primes in `[2 ^ (3 * L + 9), 2 ^ (3 * L + 10))`,
+  so at least `2 ^ (3 * L + 10) / (12 * (3 * L + 10))` avoid `|c(x).num| * D`, and each
+  witnesses `r ≠ 0`. Repeating the single trial via
   `Cslib.Complexity.two_pow_le_two_mul_acceptCount_repeatAny` amplifies detection to `≥ 1 / 2`,
   giving `PIT ∈ coRP (encRatArithCircuit 1)`.
 
@@ -653,7 +654,7 @@ private theorem computableInPolyTime_pitTrialVerifier :
   have hne := binary_le' (.const 1) hout
   exact (bool_and' (bool_and' h2m hcop) hne).of_enc_eq fun _ => rfl
 
-/-! ### Counting accepting coins via Schwartz–Zippel and Chebyshev -/
+/-! ### Counting accepting coins via Schwartz–Zippel and prime density -/
 
 private theorem pitTrialVerifier_eq_false_of_mem_PIT {a : Σ n, Circuit (arithSignature ℚ) n 1}
     (ha : a ∈ PIT) (r : List Bool) : pitTrialVerifier (a, r) = false := by

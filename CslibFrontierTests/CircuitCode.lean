@@ -25,7 +25,7 @@ generic binary-arity code checking, prefix-hardwiring, and Tseitin CNF satisfiab
 restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit codes: checking
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
 modulus, a family without circuits of polynomial bit size, the `2 ^ size` formal degree bound,
-and `PIT` / `IntPIT` membership in `coRP`.
+and concrete rational `PIT` witnesses.
 -/
 
 namespace Cslib.Complexity.Tests.CircuitCode
