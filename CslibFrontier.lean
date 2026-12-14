@@ -16969,6 +16969,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.RabinOT
 public import CslibFrontier.Foundations.Algebra.Covering.Duality
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
 public import CslibFrontier.Probability.JensenShannon
+public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow
 public import CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Normal
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Salted

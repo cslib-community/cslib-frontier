@@ -24,6 +24,10 @@ in the caller's window is allowed: no bulk initialization or copying of that win
 in the translation. The view is only a relation between ordinary native data, not a new machine
 or execution semantics. Source executions must still be established using `WordRAM.Exec`.
 
+`MemoryWindow.compileWith` translates the control structure using a supplied register map and
+instruction translation. `MemoryWindow.exec_compileWith` lifts the instruction simulation to
+an execution bound and memory preservation for the whole program.
+
 This compiler is original native program work. It does not supply an algorithm, an execution
 certificate or a bound for any source program.
 -/
@@ -58,15 +62,22 @@ end Reg
         (.op (.store Reg.address (s.castAdd 3)))
   | o => .op (o.rename (Fin.castAdd 3))
 
-/-- Rebase all memory accesses, retaining ordinary native branching and loop control. -/
-@[expose] def compile : Code .standard r → Code .standard (r + 3)
+/-- Lift an instruction translation to structured code. Tests and randomized instructions
+use the same register map as the source operands. -/
+@[expose] def compileWith {B : Basis} {R : ℕ} (bank : Fin r → Fin R)
+    (translate : Op B r → Code B R) : Code B r → Code B R
   | .skip => .skip
-  | .op o => compileOp o
-  | .seq a b => .seq (compile a) (compile b)
-  | .branch c a b => .branch (c.rename (Fin.castAdd 3)) (compile a) (compile b)
-  | .loop c a => .loop (c.rename (Fin.castAdd 3)) (compile a)
-  | .loopUntil c a => .loopUntil (c.rename (Fin.castAdd 3)) (compile a)
-  | .rand d s => .rand (d.castAdd 3) (s.castAdd 3)
+  | .op o => translate o
+  | .seq a b => .seq (compileWith bank translate a) (compileWith bank translate b)
+  | .branch c a b =>
+      .branch (c.rename bank) (compileWith bank translate a) (compileWith bank translate b)
+  | .loop c a => .loop (c.rename bank) (compileWith bank translate a)
+  | .loopUntil c a => .loopUntil (c.rename bank) (compileWith bank translate a)
+  | .rand d t => .rand (bank d) (bank t)
+
+/-- Rebase all memory accesses, retaining ordinary native branching and loop control. -/
+@[expose] def compile : Code .standard r → Code .standard (r + 3) :=
+  compileWith (Fin.castAdd 3) compileOp
 
 /-- Source data represented by a target register bank and clipped, shifted memory. -/
 @[expose] def view (w b : ℕ) (x : Data (r + 3)) : Data r :=
@@ -90,8 +101,8 @@ theorem size_compile (c : Code .standard r) : (compile c).size ≤ 3 * c.size :=
   induction c with
   | op o => exact size_compileOp o
   | seq _ _ _ _ | branch _ _ _ _ _ | loop _ _ _ | loopUntil _ _ _ =>
-    simp only [compile, Code.size, Cslib.Program.Code.size] at *; omega
-  | skip | rand => simp [compile, Code.size, Cslib.Program.Code.size]
+    simp only [compile, compileWith, Code.size, Cslib.Program.Code.size] at *; omega
+  | skip | rand => simp [compile, compileWith, Code.size, Cslib.Program.Code.size]
 
 /-- Memory rebasing introduces no reads of the physical word width. -/
 theorem readsWidth_compileOp (o : Op .standard r) : (compileOp o).ReadsWidth ↔ o.ReadsWidth := by
@@ -99,7 +110,7 @@ theorem readsWidth_compileOp (o : Op .standard r) : (compileOp o).ReadsWidth ↔
 
 /-- The compiled code reads the word width exactly when the source does. -/
 theorem readsWidth_compile (c : Code .standard r) : (compile c).ReadsWidth ↔ c.ReadsWidth := by
-  induction c <;> simp_all [compile, Code.ReadsWidth, readsWidth_compileOp]
+  induction c <;> simp_all [compile, compileWith, Code.ReadsWidth, readsWidth_compileOp]
 
 private theorem view_set (w b : ℕ) (x : Data (r + 3)) (i : Fin r) (v : ℕ) :
     view w b (x.set (i.castAdd 3) v) = (view w b x).set i v := by
@@ -202,6 +213,61 @@ theorem view_bounded (w b : ℕ) (y : Data (r + 3))
     (hregs : ∀ i : Fin r, Fits w (y.regs (i.castAdd 3))) : (view w b y).Bounded w :=
   ⟨hregs, fun _ => Nat.mod_lt _ (Nat.two_pow_pos _)⟩
 
+/-- Lift single-instruction simulations to structured code. Each instruction preserves the
+state relation and caller memory outside the window. The factor also pays for tests. -/
+theorem exec_compileWith {B : Basis} {R w W b factor : ℕ} (bank : Fin r → Fin R)
+    (translate : Op B r → Code B R) (rel : Data r → Data R → Prop) (hf : 0 < factor)
+    (test : ∀ {x y}, rel x y → ∀ c : Cond r, (c.rename bank).Holds y ↔ c.Holds x)
+    (step : ∀ {o : Op B r} {x x' y}, ¬o.ReadsWidth → o.eval w x = some x' →
+      x.Bounded w → rel x y →
+      ∃ y', ExecWithin W (translate o) y y' factor ∧ rel x' y' ∧
+        ∀ a, a < b ∨ b + 2 ^ w ≤ a → y'.mem a = y.mem a)
+    {c : Code B r} {x x' : Data r} {n : ℕ}
+    (he : Exec w c x x' n) (hc : ¬c.ReadsWidth) (hx : x.Bounded w)
+    {y : Data R} (hxy : rel x y) :
+    ∃ y', ExecWithin W (compileWith bank translate c) y y' (factor * n) ∧ rel x' y' ∧
+      ∀ a, a < b ∨ b + 2 ^ w ≤ a → y'.mem a = y.mem a := by
+  induction he generalizing y with
+  | skip => exact ⟨y, by simp only [Nat.mul_zero]; exact Cslib.Program.ExecWithin.skip,
+      hxy, fun _ _ => rfl⟩
+  | op ho => simpa [compileWith] using step hc ho hx hxy
+  | seq h₁ h₂ ih₁ ih₂ =>
+    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ (fun h => hc (Or.inl h)) hx hxy
+    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ (fun h => hc (Or.inr h)) (h₁.bounded hx) hzm
+    exact ⟨z', (hz.seq hz').mono
+        (by simp only [Nat.mul_add]; omega),
+        hz'm, fun a ha => (hz'f a ha).trans (hzf a ha)⟩
+  | branch_pos hp h ih =>
+    obtain ⟨z, hz, hzm, hzf⟩ := ih (fun h => hc (Or.inl h)) hx hxy
+    exact ⟨z, (ExecWithin.branch_pos ((test hxy _).2 hp) hz).mono
+        (by simp only [Nat.mul_add, Nat.mul_one]; omega), hzm, hzf⟩
+  | branch_neg hp h ih =>
+    obtain ⟨z, hz, hzm, hzf⟩ := ih (fun h => hc (Or.inr h)) hx hxy
+    exact ⟨z, (ExecWithin.branch_neg (fun h => hp ((test hxy _).1 h)) hz).mono
+        (by simp only [Nat.mul_add]; omega),
+      hzm, hzf⟩
+  | loop_exit hp =>
+    exact ⟨y, (Exec.loop_exit (fun h => hp ((test hxy _).1 h))).within.mono
+        (by omega),
+      hxy, fun _ _ => rfl⟩
+  | loop_iter hp h₁ h₂ ih₁ ih₂ =>
+    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ hc hx hxy
+    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ hc (h₁.bounded hx) hzm
+    exact ⟨z', (ExecWithin.loop_iter ((test hxy _).2 hp) hz hz').mono
+        (by simp only [Nat.mul_add]; omega), hz'm,
+      fun a ha => (hz'f a ha).trans (hzf a ha)⟩
+  | loopUntil_exit hp =>
+    exact ⟨y, (Cslib.Program.ExecWithin.loopUntil_exit ((test hxy _).2 hp)).mono
+        (by simp only [Nat.mul_one]; omega),
+      hxy, fun _ _ => rfl⟩
+  | loopUntil_iter hp h₁ _ ih₁ ih₂ =>
+    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ hc hx hxy
+    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ hc (h₁.bounded hx) hzm
+    exact ⟨z', (Cslib.Program.ExecWithin.loopUntil_iter (fun h => hp ((test hxy _).1 h))
+      hz hz').mono
+        (by simp only [Nat.mul_add]; omega),
+        hz'm, fun a ha => (hz'f a ha).trans (hzf a ha)⟩
+
 /-- Every actual bounded deterministic source execution gives an actual target execution with
 at most three times its charged instructions. The base and modulus survive, source registers
 and clipped memory agree, and the entire caller memory outside the reserved window survives.
@@ -213,36 +279,8 @@ theorem exec {w W b : ℕ} {c : Code .standard r} {x x' : Data r} {n : ℕ}
     (hfit : Fits W (b + 2 ^ w)) :
     ∃ y', ExecWithin W (compile c) y y' (3 * n) ∧ Matches w b x' y' ∧
       ∀ a, a < b ∨ b + 2 ^ w ≤ a → y'.mem a = y.mem a := by
-  induction he generalizing y with
-  | skip => exact ⟨y, Cslib.Program.ExecWithin.skip, hxy, fun _ _ => rfl⟩
-  | op ho => exact exec_compileOp hc ho hx hxy hw hfit
-  | seq h₁ h₂ ih₁ ih₂ =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ (fun h => hc (Or.inl h)) hx hxy
-    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ (fun h => hc (Or.inr h)) (h₁.bounded hx) hzm
-    exact ⟨z', (hz.seq hz').mono (by omega), hz'm, fun a ha => (hz'f a ha).trans (hzf a ha)⟩
-  | branch_pos hp h ih =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih (fun h => hc (Or.inl h)) hx hxy
-    exact ⟨z, (ExecWithin.branch_pos ((hxy.holds _).2 hp) hz).mono (by omega), hzm, hzf⟩
-  | branch_neg hp h ih =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih (fun h => hc (Or.inr h)) hx hxy
-    exact ⟨z, (ExecWithin.branch_neg (fun h => hp ((hxy.holds _).1 h)) hz).mono (by omega),
-      hzm, hzf⟩
-  | loop_exit hp =>
-    exact ⟨y, (Exec.loop_exit (fun h => hp ((hxy.holds _).1 h))).within.mono (by omega),
-      hxy, fun _ _ => rfl⟩
-  | loop_iter hp h₁ h₂ ih₁ ih₂ =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ hc hx hxy
-    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ hc (h₁.bounded hx) hzm
-    exact ⟨z', (ExecWithin.loop_iter ((hxy.holds _).2 hp) hz hz').mono (by omega), hz'm,
-      fun a ha => (hz'f a ha).trans (hzf a ha)⟩
-  | loopUntil_exit hp =>
-    exact ⟨y, (Cslib.Program.ExecWithin.loopUntil_exit ((hxy.holds _).2 hp)).mono (by omega),
-      hxy, fun _ _ => rfl⟩
-  | loopUntil_iter hp h₁ _ ih₁ ih₂ =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ hc hx hxy
-    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ hc (h₁.bounded hx) hzm
-    exact ⟨z', (Cslib.Program.ExecWithin.loopUntil_iter (fun h => hp ((hxy.holds _).1 h))
-      hz hz').mono (by omega), hz'm, fun a ha => (hz'f a ha).trans (hzf a ha)⟩
+  exact exec_compileWith (Fin.castAdd 3) compileOp (Matches w b) (factor := 3) (by decide)
+    (fun h => h.holds) (fun ho ho' hx hxy => exec_compileOp ho ho' hx hxy hw hfit) he hc hx hxy
 
 /-- The bounded-time form of memory-window compiler correctness. -/
 theorem execWithin {w W b T : ℕ} {c : Code .standard r} {x x' : Data r}
