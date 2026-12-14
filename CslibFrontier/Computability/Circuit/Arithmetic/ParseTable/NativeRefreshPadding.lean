@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
-public import CslibFrontier.Computability.WordRAM.CopyExact
+public import CslibFrontier.Computability.WordRAM.ClearExact
+import CslibFrontier.Computability.WordRAM.CopyExact
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Tactic.FinIndex
 
@@ -35,19 +35,20 @@ public section
 namespace Cslib.RotationMap.NativeRefreshPadding
 
 open Cslib.WordRAM
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
 private abbrev copyBank : Fin 7 → Fin 11 := Fin.castAdd 4
 private abbrev clearBank : Fin 4 → Fin 11 := Fin.natAdd 7
 
 /-- The same exact code handles every actual old and padded width. -/
 def code : Code .exact 11 := .seq (ArrayCopy.exactProgram.rename copyBank)
-  (LeafProcessor.clearCode.rename clearBank)
+  (ClearExact.code.rename clearBank)
 
-/-- The copied prefix and added suffix occupy disjoint parts of one physical field. -/
+/-- The copied prefix and added suffix occupy disjoint parts of one physical field. Registers
+`0`–`2` hold the source, destination and old length for the copy; registers `7`–`10` hold
+`dst + old`, `dst + old + (padded - old)`, `0` and `1` for the clear loop. -/
 @[expose] def initial (src dst old padded : ℕ) (mem : ℕ → ℕ) : Data 11 :=
   ⟨fun i => Fin.addCases ![src, dst, old, 0, 0, 0, 0]
-    (LeafProcessor.clearInput (dst + old) (padded - old) mem).regs i, mem⟩
+    (ClearExact.input (dst + old) (padded - old) mem).regs i, mem⟩
 
 /-- Copy a field and zero its suffix, allowing in-place padding. -/
 theorem exec_separated {w old padded : ℕ} (src dst : ℕ) (word : BitString old) (fits : old ≤ padded)
@@ -74,14 +75,14 @@ theorem exec_separated {w old padded : ℕ} (src dst : ℕ) (word : BitString ol
   let z := a.extend copyBank x
   have first := ExecWithin.rename hc (copyView.symm ▸ runCopy)
   have clearView : z.comap clearBank =
-      LeafProcessor.clearInput (dst + old) (padded - old) z.mem := by
+      ClearExact.input (dst + old) (padded - old) z.mem := by
     apply Data.ext
     · funext i
       rw [Data.comap_regs, Data.extend_regs_of_forall_ne a x _
         (fun j => by fin_index [copyBank, clearBank])]
-      simp only [x, initial, clearBank, Fin.addCases_right, LeafProcessor.clearInput]
+      simp only [x, initial, clearBank, Fin.addCases_right, ClearExact.input]
     · rfl
-  obtain ⟨b, runClear, hClear⟩ := LeafProcessor.clear_exec (dst + old) (padded - old) z.mem
+  obtain ⟨b, runClear, hClear⟩ := ClearExact.exec (dst + old) (padded - old) z.mem
     (hEnd.of_le (by omega))
   let y := b.extend clearBank z
   have second := ExecWithin.rename hz (clearView.symm ▸ runClear.within)
