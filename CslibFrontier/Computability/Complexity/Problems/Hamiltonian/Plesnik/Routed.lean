@@ -71,6 +71,11 @@ theorem grouped_length (F : Formula n) : (grouped F).length = 3 * F.length :=
 @[expose] def serpent (F : Formula n) (j : Fin (columns F)) :=
   if j.val % 2 = 0 then (orderAt F (j.val + 1)).reverse else orderAt F (j.val + 1)
 
+/-- The host traversal reverses direction in the next column. -/
+theorem successor_column_parity (j : ℕ) : ((j + 1) % 2 == 0) = !(j % 2 == 0) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne]
+  omega
+
 /-- A column contains one station per occurrence, in either traversal direction. -/
 theorem serpent_length (F : Formula n) (j : Fin (columns F)) :
     (serpent F j).length = 3 * F.length := by

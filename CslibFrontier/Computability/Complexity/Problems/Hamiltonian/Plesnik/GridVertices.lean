@@ -187,11 +187,8 @@ theorem columnPatch_relay_port (F : Formula n) (j k : Fin (columns F)) (east exi
     cases east
     · change j.val = k.val + 1 at adjacent
       have upper : ((j.val % 2 == 0) == (false != exit)) = ((k.val % 2 == 0) != exit) := by
-        by_cases parity : k.val % 2 = 0
-        · have odd : j.val % 2 ≠ 0 := by omega
-          cases exit <;> simp [parity, beq_eq_false_iff_ne.mpr odd]
-        · have even : j.val % 2 = 0 := by omega
-          cases exit <;> simp [even, beq_eq_false_iff_ne.mpr parity]
+        rw [adjacent, successor_column_parity]
+        cases (k.val % 2 == 0) <;> cases exit <;> rfl
       rw [upper]
       dsimp only [relayWall, row, Bool.false_eq_true, ite_false, Bool.not_false, ite_true]
       rw [adjacent]

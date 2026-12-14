@@ -134,33 +134,33 @@ private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruc
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
     (regular : IsOrthogonal arm ∧ IsSimple arm)
     (terminal : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
-      (2 * port.val + exit.toNat) = wall)
-    (contact : ∀ {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ),
-      p ∈ support arm → p ∈ support arc.route → p = realPoint wall) :
+      (2 * port.val + exit.toNat) = wall) :
     let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
     let route := if exit then stub ++ arm.reverse.tail else arm ++ stub.tail
-    IsOrthogonal route ∧ IsSimple route ∧ support route = support arm ∪ support stub ∧
+    IsOrthogonal route ∧ support route = support arm ∪ support stub ∧
       route.head? = (if exit then stub.head? else arm.head?) ∧
-      route.getLast? = (if exit then arm.head? else stub.getLast?) := by
+      route.getLast? = (if exit then arm.head? else stub.getLast?) ∧
+      ((∀ {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ),
+        p ∈ support arm → p ∈ support arc.route → p = realPoint wall) → IsSimple route) := by
   cases exit
   · let arc := tile.entryArc port
     have start : arc.route.head? = some wall := arc.start.trans (congrArg some terminal)
     have nonempty : arm ≠ [] := List.ne_nil_of_mem (List.mem_of_getLast? armEnd)
-    exact ⟨isOrthogonal_join armEnd start regular.1 arc.orthogonal,
-      isSimple_join armEnd start regular.2 arc.simple (contact arc), support_join armEnd start,
-      List.head?_append_of_ne_nil _ nonempty, last_join armEnd start⟩
+    exact ⟨isOrthogonal_join armEnd start regular.1 arc.orthogonal, support_join armEnd start,
+      List.head?_append_of_ne_nil _ nonempty, last_join armEnd start, fun contact =>
+        isSimple_join armEnd start regular.2 arc.simple (contact arc)⟩
   · let arc := tile.exitArc port
     have finish : arc.route.getLast? = some wall := arc.finish.trans (congrArg some terminal)
     have start : arm.reverse.head? = some wall := List.head?_reverse.trans armEnd
     have nonempty : arc.route ≠ [] := List.ne_nil_of_mem (List.mem_of_getLast? finish)
-    have joins := isSimple_join finish start arc.simple
-      ((isSimple_reverse_iff _).mpr regular.2) fun p hp hq =>
-        contact arc p (support_reverse arm ▸ hq) hp
     refine ⟨isOrthogonal_join finish start arc.orthogonal
-      ((isOrthogonal_reverse_iff _).mpr regular.1), joins, ?_,
-      List.head?_append_of_ne_nil _ nonempty, (last_join finish start).trans List.getLast?_reverse⟩
-    change support (arc.route ++ arm.reverse.tail) = support arm ∪ support arc.route
-    rw [support_join finish start, support_reverse, Set.union_comm]
+      ((isOrthogonal_reverse_iff _).mpr regular.1), ?_, List.head?_append_of_ne_nil _ nonempty,
+      (last_join finish start).trans List.getLast?_reverse, ?_⟩
+    · change support (arc.route ++ arm.reverse.tail) = support arm ∪ support arc.route
+      rw [support_join finish start, support_reverse, Set.union_comm]
+    · intro contact
+      exact isSimple_join finish start arc.simple ((isSimple_reverse_iff _).mpr regular.2)
+        (fun p hp hq => contact arc p (support_reverse arm ▸ hq) hp)
 
 /-- A relay arm joins the matching boundary arc of its adjoining tile at the
 wall terminal. The resulting route is simple and orthogonal. -/
@@ -191,11 +191,13 @@ theorem relayArm_join_tile (F : Formula n) (j k : Fin (columns F)) (east exit : 
     exact (relayArm_tile_contact F k.val row upper (!east) j i hr
       (same ▸ hq) (support_reverse arm ▸ hp)).2.2
   have armRegular := relayArm_valid k.val row upper !east
-  have joined := extend_tile_port tile port exit arm.reverse wall rfl
+  have ⟨orthogonal, supportEq, _, _, simple⟩ := extend_tile_port tile port exit arm.reverse wall rfl
     ⟨(isOrthogonal_reverse_iff _).mpr armRegular.1, (isSimple_reverse_iff _).mpr armRegular.2⟩
-    position (fun arc _ hp hq => contact arc hp hq)
-  refine ⟨port, tag, joined.1, joined.2.1, ?_⟩
-  simpa only [List.reverse_reverse, support_reverse] using joined.2.2.1
+    position
+  refine ⟨port, tag, ?_⟩
+  have proof := And.intro orthogonal (And.intro (simple (fun arc _ hp hq => contact arc hp hq))
+    supportEq)
+  simpa only [List.reverse_reverse, support_reverse] using proof
 
 private theorem fanPatch_rail_position (F : Formula n) (lane : Fin (grouped F).length)
     (upper : Bool) :
@@ -525,8 +527,8 @@ theorem clauseArm_draws_arc (F : Formula n) (j : Fin (columns F)) (first : j.val
       (hp : p ∈ support arm) (hq : p ∈ support arc.route) : p = realPoint wall := by
     obtain ⟨r, hr, same⟩ := arc.supporting_route
     exact (clauseArm_tile_contact F c literal exit j i hr (same ▸ hq) hp).2.2
-  have ⟨orthogonal, simple, supportEq, start, finish⟩ := extend_tile_port tile port exit
-    arm wall rfl (clauseArm_valid c.val literal exit) position (fun arc p => contact arc p)
+  have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit
+    arm wall rfl (clauseArm_valid c.val literal exit) position
   obtain ⟨before, after, plan⟩ := List.append_of_mem (columnPatch_mem F j i)
   have program := congrArg (List.map PlacedPatch.instruction) plan
   rw [placedPatches_instructions, List.map_append, List.map_cons] at program
@@ -534,7 +536,7 @@ theorem clauseArm_draws_arc (F : Formula n) (j : Fin (columns F)) (first : j.val
   have label : op.port port = (.literal c literal, false) := tag
   rw [program, ← label] at unique
   have avoid := patch_port_avoids_of_unique _ _ op port unique
-  refine ⟨port, tag, orthogonal, simple, supportEq, ?_⟩
+  refine ⟨port, tag, orthogonal, simple (fun arc p => contact arc p), supportEq, ?_⟩
   cases exit
   · have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port
       (fun q hq => avoid q (List.mem_append_right _ hq))
@@ -608,6 +610,56 @@ private theorem stationFanConnector_arc_contact (F : Formula n)
   rw [stationFanConnector_points] at h
   cases exit <;> exact h
 
+private theorem stationFanLinkRoute_join (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    let tile := fanPatch F lane
+    let port := fanVariablePort F lane
+    let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+    let connector := stationFanConnector F lane exit
+    let station := variableRailPoint F (bucketRank (target F (grouped F)[lane.val])) exit
+    let route := stationFanLinkRoute F lane exit
+    IsOrthogonal route ∧ support route = support connector ∪ support stub ∧
+      route.head? = (if exit then stub.head? else some station) ∧
+      route.getLast? = (if exit then some station else stub.getLast?) ∧
+      ((∀ j : Fin (grouped F).length, target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+        if exit then j ≤ lane else lane ≤ j) → IsSimple route) := by
+  let tile := fanPatch F lane
+  let port := fanVariablePort F lane
+  let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+  let connector := stationFanConnector F lane exit
+  let arm := if exit then connector.reverse else connector
+  let wall := fanRailPoint F lane exit
+  let station := variableRailPoint F (bucketRank (target F (grouped F)[lane.val])) exit
+  let route := if exit then stub ++ arm.reverse.tail else arm ++ stub.tail
+  have points : arm = [station, wall] := by
+    cases exit <;> simp [arm, connector, stationFanConnector_points, station, wall]
+  have first : arm.head? = some station := by rw [points]; rfl
+  have last : arm.getLast? = some wall := by rw [points]; rfl
+  have armSupport : support arm = support connector := by
+    cases exit <;> simp [arm, support_reverse]
+  have shape : route = stationFanLinkRoute F lane exit := by
+    cases exit <;> simp [route, stub, arm, connector, tile, port, stationFanLinkRoute,
+      fanVariableEntryArc, fanVariableExitArc]
+  have regular : IsOrthogonal arm ∧ IsSimple arm := by
+    have h := stationFanConnector_valid F lane exit
+    cases exit
+    · exact h
+    · exact ⟨(isOrthogonal_reverse_iff _).mpr h.1, (isSimple_reverse_iff _).mpr h.2⟩
+  have ⟨orthogonal, supportEq, start, finish, simple⟩ :=
+    extend_tile_port tile port exit arm wall last regular (fanPatch_rail_position F lane exit)
+  change IsOrthogonal route at orthogonal
+  change support route = support arm ∪ support stub at supportEq
+  change route.head? = (if exit then stub.head? else arm.head?) at start
+  change route.getLast? = (if exit then arm.head? else stub.getLast?) at finish
+  rw [shape] at orthogonal supportEq start finish
+  rw [armSupport] at supportEq
+  rw [first] at start finish
+  refine ⟨orthogonal, supportEq, start, finish, fun extreme => ?_⟩
+  have h := simple (fun arc _ hp hq => stationFanConnector_arc_contact F lane exit extreme
+    arc (armSupport ▸ hp) hq)
+  change IsSimple route at h
+  exact shape ▸ h
+
 /-- At the first tile, the station entry is joined to the internal entry of that tile.
 The only contact used in joining the two pieces is the lower rail terminal. -/
 theorem stationFanLinkRoute_entry_valid (F : Formula n) (lane : Fin (grouped F).length)
@@ -619,30 +671,8 @@ theorem stationFanLinkRoute_entry_valid (F : Formula n) (lane : Fin (grouped F).
       r.getLast? =
         some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane) 11) ∧
       IsOrthogonal r ∧ IsSimple r := by
-  let arc := fanVariableEntryArc F lane
-  let connector := stationFanConnector F lane false
-  let rank := bucketRank (target F (grouped F)[lane.val])
-  have points : connector = [variableRailPoint F rank false, fanRailPoint F lane false] :=
-    stationFanConnector_points F lane false
-  have boundaryEnd : connector.getLast? = some (fanRailPoint F lane false) := by
-    rw [points]
-    rfl
-  have boundaryStart : arc.route.head? = some (fanRailPoint F lane false) :=
-    fanEntry_on_rail F lane
-  have head : connector.head? = some (variableRailPoint F rank false) := by
-    rw [points]
-    rfl
-  have valid := stationFanConnector_valid F lane false
-  change (connector ++ arc.route.tail).head? = _ ∧
-    (connector ++ arc.route.tail).getLast? = _ ∧
-      IsOrthogonal (connector ++ arc.route.tail) ∧ IsSimple (connector ++ arc.route.tail)
-  exact ⟨by
-    simp only [List.head?_append, head, Option.some_or]
-    rfl,
-    (last_join boundaryEnd boundaryStart).trans arc.finish,
-    isOrthogonal_join boundaryEnd boundaryStart valid.1 arc.orthogonal,
-    isSimple_join boundaryEnd boundaryStart valid.2 arc.simple
-      (fun _ hp hq => stationFanConnector_arc_contact F lane false first arc hp hq)⟩
+  have ⟨orthogonal, _, start, finish, simple⟩ := stationFanLinkRoute_join F lane false
+  exact ⟨start, finish.trans (fanVariableEntryArc F lane).finish, orthogonal, simple first⟩
 
 /-- At the last tile, the internal exit is joined to the station exit.
 The only contact used in joining the two pieces is the upper rail terminal. -/
@@ -653,29 +683,8 @@ theorem stationFanLinkRoute_exit_valid (F : Formula n) (lane : Fin (grouped F).l
     let rank := bucketRank (target F (grouped F)[lane.val])
     r.head? = some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane) 8) ∧
       r.getLast? = some (variableRailPoint F rank true) ∧ IsOrthogonal r ∧ IsSimple r := by
-  let arc := fanVariableExitArc F lane
-  let connector := stationFanConnector F lane true
-  let rank := bucketRank (target F (grouped F)[lane.val])
-  have points : connector = [fanRailPoint F lane true, variableRailPoint F rank true] :=
-    stationFanConnector_points F lane true
-  have boundaryEnd : arc.route.getLast? = some (fanRailPoint F lane true) :=
-    fanExit_on_rail F lane
-  have boundaryStart : connector.head? = some (fanRailPoint F lane true) := by
-    rw [points]
-    rfl
-  have finish : connector.getLast? = some (variableRailPoint F rank true) := by
-    rw [points]
-    rfl
-  have valid := stationFanConnector_valid F lane true
-  change (arc.route ++ connector.tail).head? = _ ∧
-    (arc.route ++ connector.tail).getLast? = _ ∧
-      IsOrthogonal (arc.route ++ connector.tail) ∧ IsSimple (arc.route ++ connector.tail)
-  refine ⟨?_, (last_join boundaryEnd boundaryStart).trans finish,
-    isOrthogonal_join boundaryEnd boundaryStart arc.orthogonal valid.1,
-    isSimple_join boundaryEnd boundaryStart arc.simple valid.2
-      (fun _ hp hq => stationFanConnector_arc_contact F lane true last arc hq hp)⟩
-  simp only [List.head?_append, arc.start, Option.some_or]
-  rfl
+  have ⟨orthogonal, _, start, finish, simple⟩ := stationFanLinkRoute_join F lane true
+  exact ⟨start.trans (fanVariableExitArc F lane).start, finish, orthogonal, simple last⟩
 
 /-- The station join has the continuous support of its connector and its chosen tile arc. -/
 theorem stationFanLinkRoute_support (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
@@ -683,17 +692,7 @@ theorem stationFanLinkRoute_support (F : Formula n) (lane : Fin (grouped F).leng
       support (stationFanConnector F lane exit) ∪
         if exit then support (fanVariableExitArc F lane).route
         else support (fanVariableEntryArc F lane).route := by
-  cases exit
-  · change support (stationFanConnector F lane false ++ (fanVariableEntryArc F lane).route.tail) =
-      support (stationFanConnector F lane false) ∪ support (fanVariableEntryArc F lane).route
-    have endpoint : (stationFanConnector F lane false).getLast? =
-        some (fanRailPoint F lane false) := by rw [stationFanConnector_points]; rfl
-    exact support_join endpoint (fanEntry_on_rail F lane)
-  · change support ((fanVariableExitArc F lane).route ++ (stationFanConnector F lane true).tail) =
-      support (stationFanConnector F lane true) ∪ support (fanVariableExitArc F lane).route
-    have endpoint : (stationFanConnector F lane true).head? =
-        some (fanRailPoint F lane true) := by rw [stationFanConnector_points]; rfl
-    exact (support_join (fanExit_on_rail F lane) endpoint).trans (Set.union_comm _ _)
+  cases exit <;> exact (stationFanLinkRoute_join F lane _).2.1
 
 private theorem stationFanConnector_disjoint_arc (F : Formula n)
     (lane other : Fin (grouped F).length) (exit : Bool)
@@ -1168,11 +1167,7 @@ theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
     exact rowLt⟩
   let source := relayId F j (orderAt F (j.val + 1))[a.val]
   let target := relayId F k (orderAt F (k.val + 1))[b.val]
-  have alternate : (k.val % 2 == 0) = !down := by
-    rw [Bool.eq_iff_iff, beq_iff_eq, Bool.not_eq_true']
-    change (j.val + 1) % 2 = 0 ↔ (j.val % 2 == 0) = false
-    rw [beq_eq_false_iff_ne]
-    omega
+  have alternate : (k.val % 2 == 0) = !down := successor_column_parity j.val
   have next : source.val + 1 = target.val := by
     have ha := relayId_atLane F j a
     have hb := relayId_atLane F k b
