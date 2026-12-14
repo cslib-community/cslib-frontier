@@ -28,7 +28,7 @@ entire components.
 * `MvPolynomial.sum_component_filtrations_le` bounds the sum of filtered dimensions.
 * `MvPolynomial.choose_le_finrank_evalFiltration` bounds a filtered dimension from below.
 * `MvPolynomial.exists_independent_coordinates` selects coordinates up to the
-  transcendence degree from a finite generating family.
+  transcendence degree from a generating family.
 -/
 
 public section
@@ -36,6 +36,8 @@ public section
 namespace MvPolynomial
 
 open Algebra Module Set Finset
+
+section
 
 variable {k A I J : Type*} [Field k] [CommRing A] [Algebra k A] [Finite I]
 
@@ -112,8 +114,13 @@ theorem sum_component_filtrations_le (x : I → A) (hgen : adjoin k (range x) = 
   exact ⟨_, finrank_separated_sum_le x π S (fun i => hS i ▸ hs i)
     (fun i j hij => hS i ▸ hs' i j hij)⟩
 
+end
+
+variable {k A I : Type*} [CommRing k]
+
 /-- Independent coordinates supply a full polynomial space inside each filtered piece. -/
-theorem choose_le_finrank_evalFiltration {e : ℕ} (x : I → A) (f : Fin e → I)
+theorem choose_le_finrank_evalFiltration [StrongRankCondition k] [Finite I]
+    [CommRing A] [Algebra k A] {e : ℕ} (x : I → A) (f : Fin e → I)
     (hf : AlgebraicIndependent k (x ∘ f)) (N : ℕ) :
     (N + e).choose e ≤ finrank k (evalFiltration k x N) := by
   let V := restrictTotalDegree (Fin e) k N
@@ -126,21 +133,18 @@ theorem choose_le_finrank_evalFiltration {e : ℕ} (x : I → A) (f : Fin e → 
     (fun _ _ hh => Subtype.ext (hf (congrArg Subtype.val hh)))
   simpa only [V, finrank_restrictTotalDegree, Fintype.card_fin] using h
 
-/-- Choose independent coordinates from any finite generating family up to the transcendence
-degree of the affine domain. -/
+/-- Choose independent coordinates from any generating family of a faithful domain algebra,
+up to its transcendence degree. -/
 theorem exists_independent_coordinates {B : Type*} [CommRing B] [IsDomain B]
-    [Algebra k B] {e : ℕ} (y : I → B) (hg : adjoin k (range y) = ⊤)
+    [Algebra k B] [FaithfulSMul k B] {e : ℕ} (y : I → B) (hg : adjoin k (range y) = ⊤)
     (hd : e ≤ trdeg k B) : ∃ f : Fin e → I, AlgebraicIndependent k (y ∘ f) := by
-  classical
+  have : Nontrivial k := (algebraMap k B).domain_nontrivial
   have : Algebra.IsAlgebraic (adjoin k (range y)) B := by
     rw [hg]
     exact ⟨fun b => isAlgebraic_algebraMap (⟨b, trivial⟩ : (⊤ : Subalgebra k B))⟩
   obtain ⟨s, hs, hb⟩ := exists_isTranscendenceBasis_subset (R := k) (range y)
-  let _ := ((Set.finite_range y).subset hs).fintype
-  have hc : e ≤ Fintype.card s := by
-    rw [← hb.cardinalMk_eq_trdeg, Cardinal.mk_fintype] at hd
-    exact_mod_cast hd
-  let g := (Fin.castLEEmb hc).trans (Fintype.equivFin s).symm.toEmbedding
+  obtain ⟨g⟩ : Nonempty (Fin e ↪ s) := Cardinal.lift_mk_le'.mp (by
+    simpa [hb.cardinalMk_eq_trdeg] using hd)
   choose idx hidx using fun j : s => hs j.prop
   refine ⟨idx ∘ g, ?_⟩
   convert hb.1.comp g g.injective using 1
