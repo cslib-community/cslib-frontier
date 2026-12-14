@@ -38,6 +38,8 @@ certificates. Certifying gate evaluation and clause emission remains under #8457
   edges at the routing endpoint.
 * `Cslib.PCP.wrappedDeBruijnCopyChainGateRow`: read a gate row from a raw word of
   the selected width with zero end bits. The typed placement checks the layer.
+  Use `Cslib.PCP.wrappedDeBruijnCopyChainGateRow_apply` to rewrite a query to
+  the word checks and numeric row lookup.
 
 ## Main results
 
@@ -58,8 +60,6 @@ certificates. Certifying gate evaluation and clause emission remains under #8457
   time for querying the complete copy-chain wiring.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainGateRow`: native polynomial
   time for reading the gate row of a raw word.
-* `Cslib.PCP.wrappedDeBruijnCopyChainGateRow_apply`: the width and end-bit checks
-  and the numeric lookup that determines the returned row.
 -/
 
 public section
