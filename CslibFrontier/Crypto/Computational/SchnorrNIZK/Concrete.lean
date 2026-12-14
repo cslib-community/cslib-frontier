@@ -226,33 +226,6 @@ theorem succProbability_wordNIZKPokGame_le {k : ℕ} {Control : Type}
   exact F.succProbability_wordNIZKPokGame_bound machine c e keyC keyD description width prover n
     hwq hpk hsaved
 
-/-- Explicit `< 1` parameter-regime threshold for `wordNIZKPokGame`: whenever `width n` and `n`
-clear the concrete saved-coin budget thresholds and the forking reduction succeeds with probability
-below `(4 * (savedCoinBudget c e keyC keyD n + 1))⁻¹`, the prover succeeds with probability
-strictly below `1`. -/
-theorem succProbability_wordNIZKPokGame_lt_one {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) (c e keyC keyD : ℕ)
-    (description : ℕ → F.Desc) (width : ℕ → ℕ)
-    (prover : List Bool → FunctionOracleComp Unit (List Bool × List Bool)) (n : ℕ)
-    (hwq : 2 ^ width n ≤ F.order (description n))
-    (hpk : ∀ pksk ∈ (ProbComp.eval (F.schnorrSigKeyGen n (description n))).support,
-      pksk.fst.length ≤ keyC * (n + 1) ^ keyD)
-    (hsaved : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-      ∀ (Store : Type) (oracle : Unit × List Bool → StateT Store PMF (List Bool)) s,
-        ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover pk) s =
-          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
-            ProbOracleComp.runWith oracle
-              (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-                (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
-                (encProd encUnary encBits (n, pk))) s)
-    (hm : 4 * (savedCoinBudget c e keyC keyD n + 1) ≤ 2 ^ width n) (hn : 4 ≤ 2 ^ n)
-    (hdl : 4 * (savedCoinBudget c e keyC keyD n + 1 : ℝ) *
-      Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
-        (F.schnorrNIZKPokForkingAdversary machine c e keyC keyD width) n) < 1) :
-    Game.succProbability (F.wordNIZKPokGame n (description n) (width n) prover) < 1 :=
-  (F.succProbability_wordNIZKPokGame_le machine c e keyC keyD description width prover n hwq hpk
-    hsaved).trans_lt (schnorrNIZKPokConcreteError_lt_one hm hn hdl)
-
 /-- Every uniform saved-coin PoK forking reduction `F.schnorrNIZKPokForkingAdversary` satisfies
 `F.WithinDiscreteLogControl` for a fixed finite-control profile `b` with polynomially bounded
 step profile `b.profile`. -/
@@ -356,33 +329,6 @@ theorem succProbability_schnorrNativeNIZKRealExtGameOn_le {k : ℕ} {Control : T
   exact F.succProbability_schnorrNativeNIZKRealExtGameOn_bound machine c e keyC keyD description
     width prover n hm hkey hsaved
 
-/-- Explicit `< 1` parameter-regime threshold for `schnorrNativeNIZKRealExtGameOn`. -/
-theorem succProbability_schnorrNativeNIZKRealExtGameOn_lt_one {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (description : ℕ → F.Desc) (width : ℕ → ℕ)
-    (prover : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
-    (n : ℕ) (hm : 2 ^ width n ≤ F.order (description n))
-    (hkey : ∀ u : F.Carrier (description n),
-      (F.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD)
-    (hsaved : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-      ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
-        ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover pk) s =
-          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
-            ProbOracleComp.runWith oracle
-              (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-                (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
-                (encProd encUnary encBits (n, pk))) s)
-    (hmReg : 4 * (2 * savedCoinBudget c e keyC keyD n * savedCoinBudget c e keyC keyD n +
-      savedCoinBudget c e keyC keyD n + 1) ≤ 2 ^ width n)
-    (hnReg : 4 * (2 * savedCoinBudget c e keyC keyD n + 1) ≤ 2 ^ n)
-    (hdl : 4 * (savedCoinBudget c e keyC keyD n + 1 : ℝ) *
-      Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
-        (F.schnorrNIZKSimExtractor machine c e keyC keyD width) n) < 1) :
-    Game.succProbability (F.schnorrNativeNIZKRealExtGameOn n (description n) (width n) prover) <
-      1 :=
-  (F.succProbability_schnorrNativeNIZKRealExtGameOn_le machine c e keyC keyD description width
-    prover n hm hkey hsaved).trans_lt (schnorrNIZKRealExtConcreteError_lt_one hmReg hnReg hdl)
-
 /-- Concrete single-parameter bound for `schnorrNativeNIZKRealExtGame` packaged via
 `schnorrNIZKRealExtConcreteError`. -/
 theorem succProbability_schnorrNativeNIZKRealExtGame_le {k : ℕ} {Control : Type}
@@ -407,32 +353,6 @@ theorem succProbability_schnorrNativeNIZKRealExtGame_le {k : ℕ} {Control : Typ
   rw [← NNReal.coe_le_coe, coe_schnorrNIZKRealExtConcreteError]
   exact F.succProbability_schnorrNativeNIZKRealExtGame_bound machine c e keyC keyD description
     width prover n hm hkey hsaved
-
-/-- Explicit `< 1` parameter-regime threshold for `schnorrNativeNIZKRealExtGame`. -/
-theorem succProbability_schnorrNativeNIZKRealExtGame_lt_one {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (description : ℕ → F.Desc) (width : ℕ → ℕ)
-    (prover : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
-    (n : ℕ) (hm : 2 ^ width n ≤ F.order (description n))
-    (hkey : ∀ u : F.Carrier (description n),
-      (F.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD)
-    (hsaved : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-      ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
-        ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover pk) s =
-          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
-            ProbOracleComp.runWith oracle
-              (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-                (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
-                (encProd encUnary encBits (n, pk))) s)
-    (hmReg : 4 * (2 * savedCoinBudget c e keyC keyD n * savedCoinBudget c e keyC keyD n +
-      savedCoinBudget c e keyC keyD n + 1) ≤ 2 ^ width n)
-    (hnReg : 4 * (2 * savedCoinBudget c e keyC keyD n + 1) ≤ 2 ^ n)
-    (hdl : 4 * (savedCoinBudget c e keyC keyD n + 1 : ℝ) *
-      Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
-        (F.schnorrNIZKSimPiExtractor machine c e keyC keyD width) n) < 1) :
-    Game.succProbability (F.schnorrNativeNIZKRealExtGame n (description n) (width n) prover) < 1 :=
-  (F.succProbability_schnorrNativeNIZKRealExtGame_le machine c e keyC keyD description width prover
-    n hm hkey hsaved).trans_lt (schnorrNIZKRealExtConcreteError_lt_one hmReg hnReg hdl)
 
 /-- Every uniform saved-coin adaptive extractor `F.schnorrNIZKSimExtractor` satisfies
 `F.toPrimeOrderGroupFamily.WithinDiscreteLogControl` for a fixed finite-control profile `b` with
