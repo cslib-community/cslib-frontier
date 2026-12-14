@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete `(t, q, ε)` security, conditional reduction steps, and sharpness for Pietrzak VDF
+# Concrete `(t, q, ε)` security, `runOracle` transfer, and sharpness for Pietrzak VDF
 
 Original concrete repackaging and `0`-query `N = 15` break over the **novel** assumption
 `SignedLowOrderHard` on the full signed-unit quotient `SignedUnit N := (ZMod N)ˣ ⧸ {±1}`
@@ -31,14 +31,9 @@ quadratic-residue subgroup `QR_N^+ = QR_N / {±1}` used in [Pietrzak2019] and
   `not_signedLowOrder_succWithin_of_witness`.
 * **Concrete Fiat–Shamir error surface and `< 1` regime criterion**: `encPietrzakFSOutput`,
   `pietrzakFSConcreteError`, and `pietrzakFSConcreteError_lt_one`.
-* **Conditional finite-control reduction step, explicit `runOracle` bound, and asymptotic
-  recovery**: `PietrzakFSControlBudget`, `WithinPietrzakFSControl`,
-  `pietrzakFS_succWithin_of_reduction_le`, `succProbability_pietrzakFSGame_le_of_runOracle`, and
-  `pietrzakFSSoundness_step_of_signedLowOrderControlWithin`. Here `WithinPietrzakFSControl` and
-  `pietrzakFS_succWithin_of_reduction_le` are **conditional intermediate reduction steps** (`#4088`,
-  `#5285`)—not self-contained concrete Fiat–Shamir soundness endpoints—taking a caller-supplied
-  type-(iv) `WithinSignedLowOrderControl` profile on `pietrzakFSForkingAdversary` rather than
-  deriving `lowOrderProfile` from finite-control bounds on `A`.
+* **Explicit `runOracle` transfer and asymptotic recovery**:
+  `succProbability_pietrzakFSGame_le_of_runOracle` and
+  `pietrzakFSSoundness_step_of_signedLowOrderControlWithin`.
 * **`0`-query modulus-`15` sharpness witness**: `pietrzakZeroQueryMod15Forger`,
   `isQueryBounded_pietrzakZeroQueryMod15Forger`, `isPPT_pietrzakZeroQueryMod15Forger`,
   `succProbability_pietrzakFSGame_zeroQueryMod15_ge`, `not_pietrzakFS_succWithin_const_15`, and
@@ -52,9 +47,6 @@ quadratic-residue subgroup `QR_N^+ = QR_N / {±1}` used in [Pietrzak2019] and
   `Cslib.Crypto.PietrzakVDF.pietrzakFSConcreteError`: output encoding
   `ℕ × ℕ × VdfProof ↪ List Bool` and explicit Fiat–Shamir soundness error
   `(Q : ℝ≥0) / 2 ^ w + NNReal.sqrt ((Q : ℝ≥0) * εLO)`.
-* `Cslib.Crypto.PietrzakVDF.PietrzakFSControlBudget`,
-  `Cslib.Crypto.PietrzakVDF.WithinPietrzakFSControl`: caller-supplied saved-coin and type-(iv)
-  reduction-profile predicate for `PietrzakFSAdversary`.
 * `Cslib.Crypto.PietrzakVDF.pietrzakZeroQueryMod15Forger`: `0`-query uniform strict-PPT forger
   breaking `pietrzakFSGame` on modulus `15` for any `1 ≤ rounds n` and `1 ≤ challengeBits n`.
 
@@ -64,12 +56,10 @@ quadratic-residue subgroup `QR_N^+ = QR_N / {±1}` used in [Pietrzak2019] and
   `Cslib.Crypto.PietrzakVDF.not_signedLowOrder_succWithin_of_witness`: asymptotic low-order
   recovery from finite-control bounds and witness-based concrete refutation.
 * `Cslib.Crypto.PietrzakVDF.pietrzakFSConcreteError_lt_one`: concrete `< 1` regime criterion.
-* `Cslib.Crypto.PietrzakVDF.pietrzakFS_succWithin_of_reduction_le`,
-  `Cslib.Crypto.PietrzakVDF.succProbability_pietrzakFSGame_le_of_runOracle`,
-  `Cslib.Crypto.PietrzakVDF.pietrzakFSSoundness_step_of_signedLowOrderControlWithin`: conditional
-  intermediate `Game.SuccWithin` reduction step, explicit halting-clock `Adv(A) ≤ f(Adv(B_A))`
-  reduction inequality, and asymptotic `PietrzakFSSoundness` step over the novel
-  `SignedLowOrderHard` assumption.
+* `Cslib.Crypto.PietrzakVDF.succProbability_pietrzakFSGame_le_of_runOracle`,
+  `Cslib.Crypto.PietrzakVDF.pietrzakFSSoundness_step_of_signedLowOrderControlWithin`: explicit
+  halting-clock `Adv(A) ≤ f(Adv(B_A))` reduction inequality and asymptotic `PietrzakFSSoundness`
+  step over the novel `SignedLowOrderHard` assumption.
 * `Cslib.Crypto.PietrzakVDF.succProbability_pietrzakFSGame_zeroQueryMod15_ge`,
   `Cslib.Crypto.PietrzakVDF.not_pietrzakFS_succWithin_const_15`,
   `Cslib.Crypto.PietrzakVDF.not_pietrzakFSSoundness_const_15`: exact `≥ 1 / 2` `0`-query
@@ -184,63 +174,7 @@ theorem pietrzakFSConcreteError_lt_one {Q w : ℕ} {εLO : ℝ≥0}
       add_lt_add h1 h2
     _ = 1 := by norm_num
 
-/-! ### Conditional reduction steps, explicit `runOracle` bound, and asymptotic recovery -/
-
-/-- Concrete resource budget for a saved-coin adaptive word-ROM `PietrzakFSAdversary`:
-saved-coin polynomial parameters `(c, d)`, per-modulus query cap `queryBound`, and a caller-supplied
-finite-control `ControlProfile` `lowOrderProfile` covering its two-pass forking reduction. -/
-structure PietrzakFSControlBudget where
-  /-- Saved-coin polynomial leading constant. -/
-  c : ℕ
-  /-- Saved-coin polynomial degree. -/
-  d : ℕ
-  /-- Total Fiat–Shamir random-oracle query bound (adversary coins + `rounds n + 1`). -/
-  queryBound : ℕ
-  /-- Caller-supplied finite-control profile covering `pietrzakFSForkingAdversary`. -/
-  lowOrderProfile : ControlProfile
-
-/-- Conditional caller-supplied finite-control and saved-coin admissibility predicate on
-`PietrzakFSAdversary`: assumes a type-(iv) `WithinSignedLowOrderControl` profile directly on the
-constructed two-pass forking reduction `pietrzakFSForkingAdversary` rather than deriving
-`r.lowOrderProfile` from finite-control bounds on `A` (`#4088`, `#5285`). -/
-@[expose] def WithinPietrzakFSControl (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ)
-    (n : ℕ) (r : PietrzakFSControlBudget) (A : PietrzakFSAdversary) : Prop :=
-  ∃ (kTM : ℕ) (Control : Type) (_ : Finite Control)
-    (machine : Turing.MultiTapePTM kTM Bool Control Unit),
-    (∀ n' N' s, ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
-        (encPietrzakFSOutput <$> A n' N') s =
-      (BitString.uniformList (r.c * ((encProd encUnary encNat (n', N')).length + 1) ^ r.d)).bind
-        fun coins =>
-          ProbOracleComp.runWith (wordHashHandler (challengeBits n'))
-            (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
-              (encProd encUnary encNat (n', N'))) s) ∧
-    (∀ N ∈ (setup n).support,
-      r.c * ((encProd encUnary encNat (n, N)).length + 1) ^ r.d + rounds n + 1 ≤ r.queryBound) ∧
-    WithinSignedLowOrderControl n r.lowOrderProfile
-      (pietrzakFSForkingAdversary machine r.c r.d rounds challengeBits)
-
-/-- Conditional intermediate reduction step (not a self-contained concrete Fiat–Shamir soundness
-theorem and not [Pietrzak2019] / [BonehBunzFisch2018]): assumes caller-supplied type-(iv)
-`WithinPietrzakFSControl` saved-coin and `WithinSignedLowOrderControl` finite-control bounds
-directly on the constructed two-pass forking reduction `pietrzakFSForkingAdversary` rather than
-deriving `lowOrderProfile` from a finite-control budget on `A` (`#4088`, `#5285`), and lifts the
-concrete advantage bound `εLO` over the novel assumption `SignedLowOrderHard`. -/
-theorem pietrzakFS_succWithin_of_reduction_le (setup : ℕ → PMF ℕ)
-    (rounds challengeBits : ℕ → ℕ) {εLO : ℕ → ControlProfile → ℝ≥0}
-    (hLO : Game.SuccWithin (signedLowOrderGame setup) WithinSignedLowOrderControl εLO) :
-    Game.SuccWithin (pietrzakFSGame setup rounds challengeBits)
-      (WithinPietrzakFSControl setup rounds challengeBits)
-      (fun n r => pietrzakFSConcreteError r.queryBound (challengeBits n)
-        (εLO n r.lowOrderProfile)) := by
-  intro n r A ⟨kTM, Control, hfin, machine, hrep, hQ, hctrl⟩
-  let := hfin
-  have h1 := pietrzakFSGame_succProbability_le machine setup rounds challengeBits A r.c r.d
-    hrep r.queryBound n hQ
-  have h2 := hLO n r.lowOrderProfile _ hctrl
-  refine h1.trans ?_
-  dsimp only [pietrzakFSConcreteError]
-  rw [one_div, ← div_eq_mul_inv]
-  exact add_le_add le_rfl (NNReal.sqrt_le_sqrt.mpr (mul_le_mul_of_nonneg_left h2 zero_le))
+/-! ### Explicit `runOracle` transfer and asymptotic recovery -/
 
 private theorem queryBound_pietrzakFS_le (setup : ℕ → PMF ℕ) (rounds : ℕ → ℕ)
     (c d n LN : ℕ) (hGroup : ∀ N ∈ (setup n).support, (encNat N).length ≤ LN) :

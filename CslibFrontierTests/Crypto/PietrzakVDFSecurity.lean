@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Crypto.Computational.PietrzakVDF.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.RealizePPT
@@ -29,10 +28,9 @@ Client and regression checks for
   `rounds := fun _ => 2`, `challengeBits := id`, and an adaptive PPT adversary, plus the
   unconditional degenerate instantiation at `setup := fun _ => PMF.pure 3` (`N ≤ 3`).
 * Concrete `< 1` Fiat–Shamir error regime (`pietrzakFSConcreteError_lt_one`), concrete
-  `WithinSignedLowOrderControl` and `WithinPietrzakFSControl` witness/refutation instantiations
-  (`not_signedLowOrder_succWithin_of_witness`, `not_pietrzakFS_succWithin_const_15`), and
-  `0`-query modulus-`15` sharpness (`pietrzakZeroQueryMod15Forger`,
-  `not_pietrzakFSSoundness_const_15`).
+  `WithinSignedLowOrderControl` witness/refutation instantiation
+  (`not_signedLowOrder_succWithin_of_witness`), and `0`-query modulus-`15` sharpness
+  (`pietrzakZeroQueryMod15Forger`, `not_pietrzakFSSoundness_const_15`).
 -/
 
 set_option linter.privateModule false
@@ -168,32 +166,5 @@ example (n : ℕ) :
       (Filter.Eventually.of_forall fun _ => ⟨by decide, by decide⟩)⟩
   simpa using succProbability_pietrzakFSGame_zeroQueryMod15_ge
     (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1) n (by decide) (by decide)
-
-example :
-    ∃ r : PietrzakFSControlBudget,
-      WithinPietrzakFSControl (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1) 0 r
-        (pietrzakZeroQueryMod15Forger (fun _ => 2)) ∧
-      ¬ Game.SuccWithin (pietrzakFSGame (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1))
-          (WithinPietrzakFSControl (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1))
-          (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  have hPPT := isPPT_pietrzakZeroQueryMod15Forger (ComputableInPolyTime.const 2)
-  obtain ⟨kTM, Control, hfin, machine, c, d, -, hrep⟩ := hPPT.exists_savedCoins
-  let := hfin
-  obtain ⟨B, -, hB⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-    (isPPT_pietrzakFSForkingAdversary machine c d
-      (ComputableInPolyTime.const 2)
-      (PolyBounded.of_forall_le 4 0 fun _ => by simp)
-      (ComputableInPolyTime.const 1))
-  let r : PietrzakFSControlBudget :=
-    ⟨c, d, c * ((encProd encUnary encNat (0, 15)).length + 1) ^ d + 2 + 1, B⟩
-  have hwithin : WithinPietrzakFSControl (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1) 0 r
-      (pietrzakZeroQueryMod15Forger (fun _ => 2)) := by
-    refine ⟨kTM, Control, inferInstance, machine,
-      fun n' N' s => hrep (n', N') _ (wordHashHandler 1) s, ?_, hB 0⟩
-    intro N hN
-    obtain rfl : N = 15 := by simpa using hN
-    exact le_rfl
-  exact ⟨r, hwithin, not_pietrzakFS_succWithin_const_15 (by decide) (by decide) hwithin
-    (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.PietrzakVDFSecurity
