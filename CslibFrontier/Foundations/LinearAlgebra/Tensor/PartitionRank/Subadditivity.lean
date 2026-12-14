@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.Basic
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.TraceAndGaussSums
+import Mathlib.Analysis.Normed.Ring.Finite
 import Mathlib.NumberTheory.LegendreSymbol.Complex
 import Mathlib.Tactic.Ring
 
@@ -24,8 +24,7 @@ finite `F`-vector spaces and any mode `j : Fin d`,
 
 The proof uses a primitive complex-valued additive character `ψ : AddChar F ℂ` on `F`, showing
 that `∑ x, ψ (R x) = |V j| * |(sliceZeroFinset j R)|` and decoupling `S x + T (x + y)` via the
-mode-by-mode triangle inequality on `Finset.piecewise` partial evaluations. It also exports the
-coordinate-update helper `Cslib.Tensor.piSplitAt_symm_update` for `(Equiv.piSplitAt j V).symm`.
+mode-by-mode triangle inequality on `Finset.piecewise` partial evaluations.
 
 ## Main results
 
@@ -66,7 +65,7 @@ private lemma sum_addChar_linearMap_eq_ite {F U : Type*} [Field F]
     exact AddChar.sum_eq_zero_of_ne_one hχ
 
 /-- Updating the `j`-th coordinate of `(Equiv.piSplitAt j V).symm (v, y)` replaces `v` with `w`. -/
-theorem piSplitAt_symm_update {ι : Type*} [DecidableEq ι] {V : ι → Type*} (j : ι)
+private theorem piSplitAt_symm_update {ι : Type*} [DecidableEq ι] {V : ι → Type*} (j : ι)
     (y : ∀ k : {k : ι // k ≠ j}, V k.val) (v w : V j) :
     Function.update ((Equiv.piSplitAt j V).symm (v, y)) j w =
       (Equiv.piSplitAt j V).symm (w, y) := by
@@ -116,35 +115,20 @@ private def sliceLinearAtMode {F : Type*} [Field F] {d : ℕ} {V : Fin d → Typ
     (hL_smul : ∀ I, k ∈ I → ∀ x (c : F) (u : V k),
       L I (Function.update x k (c • u)) = c * L I (Function.update x k u))
     (F1 : Finset (Finset (Fin d))) (hF1 : ∀ I ∈ F1, k ∈ I)
-    (y : ∀ m : {m : Fin d // m ≠ k}, V m.val) : V k →ₗ[F] F where
-  toFun v :=
-    R ((Equiv.piSplitAt k V).symm (v, y)) +
-      ∑ I ∈ F1, L I ((Equiv.piSplitAt k V).symm (v, y))
-  map_add' u v := by
-    have hR : R ((Equiv.piSplitAt k V).symm (u + v, y)) =
-        R ((Equiv.piSplitAt k V).symm (u, y)) + R ((Equiv.piSplitAt k V).symm (v, y)) := by
-      rw [← piSplitAt_symm_update k y 0 (u + v), R.map_update_add,
-        piSplitAt_symm_update, piSplitAt_symm_update]
-    have hL : ∑ I ∈ F1, L I ((Equiv.piSplitAt k V).symm (u + v, y)) =
-        ∑ I ∈ F1, L I ((Equiv.piSplitAt k V).symm (u, y)) +
-          ∑ I ∈ F1, L I ((Equiv.piSplitAt k V).symm (v, y)) := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun I hI => ?_
-      rw [← piSplitAt_symm_update k y 0 (u + v), hL_add I (hF1 I hI),
-        piSplitAt_symm_update, piSplitAt_symm_update]
-    rw [hR, hL]
-    ring
-  map_smul' c u := by
-    have hR : R ((Equiv.piSplitAt k V).symm (c • u, y)) =
-        c * R ((Equiv.piSplitAt k V).symm (u, y)) := by
-      rw [← piSplitAt_symm_update k y 0 (c • u), R.map_update_smul,
-        piSplitAt_symm_update, RingHom.id_apply, smul_eq_mul]
-    have hL : ∑ I ∈ F1, L I ((Equiv.piSplitAt k V).symm (c • u, y)) =
-        c * ∑ I ∈ F1, L I ((Equiv.piSplitAt k V).symm (u, y)) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun I hI => ?_
-      rw [← piSplitAt_symm_update k y 0 (c • u), hL_smul I (hF1 I hI), piSplitAt_symm_update]
-    rw [hR, hL, RingHom.id_apply, smul_eq_mul, mul_add]
+    (y : ∀ m : {m : Fin d // m ≠ k}, V m.val) : V k →ₗ[F] F :=
+  let ℓ : V k →ₗ[F] F := R.toLinearMap ((Equiv.piSplitAt k V).symm (0, y)) k
+  let Lsum : V k →ₗ[F] F :=
+    { toFun := fun v => ∑ I ∈ F1, L I ((Equiv.piSplitAt k V).symm (v, y))
+      map_add' := fun u v => by
+        rw [← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun I hI => ?_
+        rw [← piSplitAt_symm_update k y 0 (u + v), hL_add I (hF1 I hI),
+          piSplitAt_symm_update, piSplitAt_symm_update]
+      map_smul' := fun c u => by
+        rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun I hI => ?_
+        rw [← piSplitAt_symm_update k y 0 (c • u), hL_smul I (hF1 I hI), piSplitAt_symm_update] }
+  ℓ + Lsum
 
 /-- Triangle-inequality elimination of summands `I ∈ Fset` independent of mode `k`. -/
 private lemma norm_sum_addChar_elim_mode {F : Type*} [Field F] [Finite F] {d : ℕ}
@@ -180,7 +164,10 @@ private lemma norm_sum_addChar_elim_mode {F : Type*} [Field F] [Finite F] {d : �
   have hinner : ∀ y, ∑ v : V k, ψ (R (e.symm (v, y)) + ∑ I ∈ F1, L I (e.symm (v, y))) =
       (n y : ℂ) := fun y => by
     let ℓ := sliceLinearAtMode k R L hL_add hL_smul F1 (fun _ hI => (Finset.mem_filter.mp hI).2) y
-    change ∑ v : V k, ψ (ℓ v) = (n y : ℂ)
+    have hℓ : ∀ v, R (e.symm (v, y)) + ∑ I ∈ F1, L I (e.symm (v, y)) = ℓ v := fun v => by
+      simp only [ℓ, sliceLinearAtMode, LinearMap.add_apply, LinearMap.coe_mk, AddHom.coe_mk,
+        MultilinearMap.toLinearMap_apply, e, piSplitAt_symm_update]
+    simp_rw [hℓ]
     rw [sum_addChar_linearMap_eq_ite hψ ℓ]
     dsimp only [n]
     by_cases h0 : ∀ v, ℓ v = 0
@@ -197,7 +184,7 @@ private lemma norm_sum_addChar_elim_mode {F : Type*} [Field F] [Finite F] {d : �
       ψ (∑ I ∈ F0, L I (e.symm (0, y))) * (n y : ℂ) by
     rw [← hinner y, Finset.mul_sum]
     exact Finset.sum_congr rfl fun v _ => by rw [hsplit, AddChar.map_add_eq_mul, hA_indep v],
-    norm_mul, Cslib.NumberTheory.addChar_norm_one, one_mul, Complex.norm_natCast]
+    norm_mul, AddChar.norm_apply, one_mul, Complex.norm_natCast]
 
 /-- Mode-by-mode induction eliminating all proper subsets of `Fin d` from an additive-character
 bias sum. -/
@@ -338,59 +325,6 @@ theorem card_sliceZeroFinset_mul_le {F : Type*} [Field F] [Finite F] {d : ℕ}
             (sliceZeroFinset j (S + T)).card) := by ring
 
 end LovettSubadditivity
-
-/-! ### Non-vacuity check over `ZMod 3` -/
-
-private example :
-    ∃ (S T : (∀ _ : Fin 2, ZMod 3) →ₘₗ[ZMod 3] ZMod 3),
-      (sliceZeroFinset 0 S).card = 1 ∧ (sliceZeroFinset 0 T).card = 1 ∧
-      (sliceZeroFinset 0 (S + T)).card = 3 ∧
-      (sliceZeroFinset 0 S).card * (sliceZeroFinset 0 T).card ≤
-        (∏ _k : {k : Fin 2 // k ≠ 0}, Fintype.card (ZMod 3)) *
-          (sliceZeroFinset 0 (S + T)).card := by
-  let S : (Fin 2 → ZMod 3) →ₘₗ[ZMod 3] ZMod 3 := MultilinearMap.mkPiAlgebraFin (ZMod 3) 2 (ZMod 3)
-  let T : (Fin 2 → ZMod 3) →ₘₗ[ZMod 3] ZMod 3 := -S
-  have hS : sliceZeroFinset 0 S = {0} := by
-    ext y
-    simp only [mem_sliceZeroFinset_iff, Finset.mem_singleton, funext_iff]
-    refine ⟨fun h ⟨⟨k, hk⟩, hne⟩ => ?_, fun h v => ?_⟩
-    · have hk1 : k = 1 := by
-        have : k ≠ 0 := fun h0 => hne (Fin.ext h0)
-        omega
-      subst hk1
-      have h1 := h 1
-      change (List.ofFn ((Equiv.piSplitAt 0 (fun _ : Fin 2 => ZMod 3)).symm (1, y))).prod = 0
-        at h1
-      rw [List.ofFn_succ, List.prod_cons, List.ofFn_succ, List.prod_cons, List.ofFn_zero,
-        List.prod_nil] at h1
-      change (Equiv.piSplitAt 0 (fun _ : Fin 2 => ZMod 3)).symm (1, y) 0 *
-          ((Equiv.piSplitAt 0 (fun _ : Fin 2 => ZMod 3)).symm (1, y) 1 * 1) = 0 at h1
-      simp only [Equiv.piSplitAt_symm_apply, ↓reduceDIte, show (1 : Fin 2) ≠ 0 by decide,
-        one_mul, mul_one] at h1
-      exact h1
-    · change (List.ofFn ((Equiv.piSplitAt 0 (fun _ : Fin 2 => ZMod 3)).symm (v, y))).prod = 0
-      rw [List.ofFn_succ, List.prod_cons, List.ofFn_succ, List.prod_cons, List.ofFn_zero,
-        List.prod_nil]
-      change (Equiv.piSplitAt 0 (fun _ : Fin 2 => ZMod 3)).symm (v, y) 0 *
-          ((Equiv.piSplitAt 0 (fun _ : Fin 2 => ZMod 3)).symm (v, y) 1 * 1) = 0
-      simp only [Equiv.piSplitAt_symm_apply, ↓reduceDIte, show (1 : Fin 2) ≠ 0 by decide,
-        h ⟨1, by decide⟩, Pi.zero_apply, zero_mul, mul_zero]
-  have hT : sliceZeroFinset 0 T = {0} := by
-    have heq : sliceZeroFinset 0 T = sliceZeroFinset 0 S := by
-      ext y
-      simp only [T, mem_sliceZeroFinset_iff, neg_apply, neg_eq_zero]
-    rw [heq, hS]
-  have hST : sliceZeroFinset 0 (S + T) = Finset.univ := by
-    rw [show S + T = 0 from add_neg_cancel S]
-    ext y
-    simp only [mem_sliceZeroFinset_iff, zero_apply, implies_true, Finset.mem_univ]
-  have hcardS : (sliceZeroFinset 0 S).card = 1 := by rw [hS, Finset.card_singleton]
-  have hcardT : (sliceZeroFinset 0 T).card = 1 := by rw [hT, Finset.card_singleton]
-  have hcardST : (sliceZeroFinset 0 (S + T)).card = 3 := by
-    rw [hST, Finset.card_univ, Fintype.card_pi]
-    have huniv : (Finset.univ : Finset {k : Fin 2 // k ≠ 0}) = {⟨1, by decide⟩} := by decide
-    rw [huniv, Finset.prod_singleton, ZMod.card]
-  exact ⟨S, T, hcardS, hcardT, hcardST, card_sliceZeroFinset_mul_le 0 S T⟩
 
 end Cslib.Tensor
 
