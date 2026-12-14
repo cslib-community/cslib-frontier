@@ -15,10 +15,12 @@ public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 
 ## Main definitions
 
-* `randomImage` averages the pushforwards under a finite family of continuous maps.
+* `weightedImage` mixes the pushforwards under a finite family of maps.
+* `randomImage` bundles this operation as a continuous map when every map is continuous.
 
 ## Main results
 
+* `weightedImage_apply` computes event probabilities for measurable maps.
 * `randomImage_toMeasure` gives the weighted sum of the pushforward measures.
 * `randomImage_apply` computes the probability of a measurable event.
 * `integral_randomImage` averages continuous observables on a compact target.
@@ -31,23 +33,37 @@ open scoped NNReal BigOperators
 namespace MeasureTheory.ProbabilityMeasure
 
 variable {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y]
-  [TopologicalSpace X] [TopologicalSpace Y] [OpensMeasurableSpace X] [BorelSpace Y]
   {I : Type*} [Fintype I]
 
+/-- A finite weighted mixture of pushforwards. Measurability is needed for the event
+formula, as for `ProbabilityMeasure.map`. -/
+def weightedImage (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → X → Y)
+    (μ : ProbabilityMeasure X) : ProbabilityMeasure Y :=
+  let m : FiniteMeasure Y := ∑ i, w i • (μ.map (f i)).toFiniteMeasure
+  ⟨m, isProbabilityMeasure_iff_real.2 (by
+    have h : m.mass = 1 := by simpa [m, FiniteMeasure.mass, sum_apply] using hw
+    simpa using! h)⟩
+
+/-- On measurable events a mixture of measurable maps averages preimage probabilities. -/
+theorem weightedImage_apply (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → X → Y)
+    (hf : ∀ i, Measurable (f i)) (μ : ProbabilityMeasure X) {s : Set Y} (hs : MeasurableSet s) :
+    weightedImage w hw f μ s = ∑ i, w i * μ (f i ⁻¹' s) := by
+  change (∑ i, w i • (μ.map (f i)).toFiniteMeasure) s = _
+  simp [sum_apply, ProbabilityMeasure.map_apply _ (hf _).aemeasurable hs]
+
+variable [TopologicalSpace X] [TopologicalSpace Y] [OpensMeasurableSpace X] [BorelSpace Y]
+
 /-- Push forward under a finite random choice of continuous map, with fixed probabilities. -/
-def randomImage (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → C(X, Y)) :
+@[expose] def randomImage (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → C(X, Y)) :
     C(ProbabilityMeasure X, ProbabilityMeasure Y) where
-  toFun μ :=
-    let m : FiniteMeasure Y := ∑ i, w i • (μ.map (f i)).toFiniteMeasure
-    ⟨m, isProbabilityMeasure_iff_real.2 (by
-      have h : m.mass = 1 := by simpa [m, FiniteMeasure.mass, sum_apply] using hw
-      simpa using! h)⟩
-  continuous_toFun := (ProbabilityMeasure.toFiniteMeasure_isEmbedding Y).continuous_iff.mpr <|
-    show Continuous (fun μ : ProbabilityMeasure X =>
-        ∑ i, w i • (μ.map (f i)).toFiniteMeasure) from
-      continuous_finsetSum _ fun i _ => (continuous_const (y := w i)).smul
-        (ProbabilityMeasure.toFiniteMeasure_continuous.comp (ProbabilityMeasure.continuous_map
-          (f i).continuous))
+  toFun := weightedImage w hw (fun i => f i)
+  continuous_toFun := by
+    apply (ProbabilityMeasure.toFiniteMeasure_isEmbedding Y).continuous_iff.mpr
+    change Continuous (fun μ : ProbabilityMeasure X =>
+      ∑ i, w i • (μ.map (f i)).toFiniteMeasure)
+    exact continuous_finsetSum _ fun i _ => (continuous_const (y := w i)).smul
+      (ProbabilityMeasure.toFiniteMeasure_continuous.comp (ProbabilityMeasure.continuous_map
+        (f i).continuous))
 
 /-- The underlying measure of a finite random image. -/
 theorem randomImage_toMeasure (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → C(X, Y))
@@ -59,9 +75,8 @@ theorem randomImage_toMeasure (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I �
 /-- On measurable events the random image is the weighted sum of the preimage probabilities. -/
 theorem randomImage_apply (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → C(X, Y))
     (μ : ProbabilityMeasure X) {s : Set Y} (hs : MeasurableSet s) :
-    randomImage w hw f μ s = ∑ i, w i * μ (f i ⁻¹' s) := by
-  change (∑ i, w i • (μ.map (f i)).toFiniteMeasure) s = _
-  simp [sum_apply, ProbabilityMeasure.map_apply _ (f _).continuous.measurable.aemeasurable hs]
+    randomImage w hw f μ s = ∑ i, w i * μ (f i ⁻¹' s) :=
+  weightedImage_apply w hw _ (fun i => (f i).continuous.measurable) μ hs
 
 /-- Integrate a continuous observable against a finite random image of continuous maps. -/
 theorem integral_randomImage [CompactSpace Y] (w : I → ℝ≥0) (hw : ∑ i, w i = 1)
