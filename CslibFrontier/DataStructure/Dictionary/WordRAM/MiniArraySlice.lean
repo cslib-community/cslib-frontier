@@ -333,27 +333,31 @@ theorem split_packCombined4_eq {G : ℕ} (A : MiniArray ℕ G) :
   exact ⟨by rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hd],
     by rw [Nat.add_mul_div_right _ _ (Nat.two_pow_pos L), Nat.div_eq_of_lt hd, Nat.zero_add]⟩
 
-private theorem select1Entry_of_delimBits {B G L : ℕ} (A : MiniArray ℕ G) (x : ℕ)
-    (hx : x < 2 ^ B) (hL_lo : G + nibblePref A G ≤ L) (hL_hi : L ≤ B)
+private theorem select1Entry_of_delimBits {b G L : ℕ} (A : MiniArray ℕ G) (x : ℕ)
+    (hL_lo : G + nibblePref A G ≤ L) (hL_hi : L ≤ b)
     (hbits : ∀ p < L, x.testBit p = (packDelim4 A).testBit p) (i : Fin G) :
-    select1Entry B x i.val = i.val + nibblePref A (i.val + 1) := by
+    select1Entry b x i.val = i.val + nibblePref A (i.val + 1) := by
   set bit := i.val + nibblePref A (i.val + 1)
+  set x' := x % 2 ^ b
+  have hx' : x' < 2 ^ b := Nat.mod_lt x (Nat.two_pow_pos b)
   have hbit_L : bit < L := by
     have hi := i.isLt
     have hm := nibblePref_mono A (by omega : i.val + 1 ≤ G)
     omega
-  have hbit_B : bit < B := hbit_L.trans_le hL_hi
-  have ht : x.testBit bit = true := by
-    rw [hbits bit hbit_L, testBit_packDelim4]
+  have hbit_B : bit < b := hbit_L.trans_le hL_hi
+  have hbits' : ∀ p < L, x'.testBit p = (packDelim4 A).testBit p := fun p hp => by
+    rw [Nat.testBit_mod_two_pow, decide_eq_true (hp.trans_le hL_hi), Bool.true_and, hbits p hp]
+  have ht : x'.testBit bit = true := by
+    rw [hbits' bit hbit_L, testBit_packDelim4]
     exact ⟨i, rfl⟩
-  have hrank : FourRussians.rank1 B ⟨x, hx⟩ ⟨bit, hbit_B.trans (Nat.lt_succ_self B)⟩ = i.val := by
+  have hrank : FourRussians.rank1 b ⟨x', hx'⟩ ⟨bit, hbit_B.trans (Nat.lt_succ_self b)⟩ = i.val := by
     rw [FourRussians.rank1_eq_sum_testBit]
-    have hsum_card : ∑ p ∈ Finset.range bit, (x.testBit p).toNat =
+    have hsum_card : ∑ p ∈ Finset.range bit, (x'.testBit p).toNat =
         ((Finset.range bit).filter (fun p => (packDelim4 A).testBit p = true)).card := by
-      have hcongr : ∑ p ∈ Finset.range bit, (x.testBit p).toNat =
+      have hcongr : ∑ p ∈ Finset.range bit, (x'.testBit p).toNat =
           ∑ p ∈ Finset.range bit, ((packDelim4 A).testBit p).toNat :=
         Finset.sum_congr rfl fun p hp => by
-          rw [hbits p ((Finset.mem_range.mp hp).trans hbit_L)]
+          rw [hbits' p ((Finset.mem_range.mp hp).trans hbit_L)]
       have hite : ∀ p, ((packDelim4 A).testBit p).toNat =
           if (packDelim4 A).testBit p = true then 1 else 0 := fun p => by
         cases (packDelim4 A).testBit p <;> rfl
@@ -384,26 +388,27 @@ private theorem select1Entry_of_delimBits {B G L : ℕ} (A : MiniArray ℕ G) (x
       exact ⟨fun hj => ⟨⟨j.val, hj⟩, rfl⟩, fun ⟨k, hk⟩ => hk ▸ k.isLt⟩
     rw [hfin, Finset.card_image_of_injective _ (Fin.castLE_injective _),
       Finset.card_univ, Fintype.card_fin]
-  have hsel := select1Entry_rank1_of_testBit hx hbit_B ht
+  have hsel := select1Entry_rank1_of_testBit hx' hbit_B ht
+  have hmod : select1Entry b x' i.val = select1Entry b x i.val := by
+    unfold select1Entry
+    simp only [x', Nat.mod_mod]
+  rw [← hmod]
   rwa [hrank] at hsel
 
-/-- Under `G + nibblePref A G ≤ B`, `select1Entry B (packDelim4 A) i.val` equals the delimiter
+/-- Under `G + nibblePref A G ≤ b`, `select1Entry b (packDelim4 A) i.val` equals the delimiter
 position `i.val + nibblePref A (i.val + 1)`. -/
-theorem select1_packDelim4_eq {B G : ℕ} (A : MiniArray ℕ G) (hfit : G + nibblePref A G ≤ B)
+theorem select1_packDelim4_eq {b G : ℕ} (A : MiniArray ℕ G) (hfit : G + nibblePref A G ≤ b)
     (i : Fin G) :
-    select1Entry B (packDelim4 A) i.val = i.val + nibblePref A (i.val + 1) :=
-  select1Entry_of_delimBits A (packDelim4 A)
-    ((packDelim4_lt A).trans_le (Nat.pow_le_pow_right two_pos hfit))
-    hfit le_rfl (fun _ _ => rfl) i
+    select1Entry b (packDelim4 A) i.val = i.val + nibblePref A (i.val + 1) :=
+  select1Entry_of_delimBits A (packDelim4 A) hfit le_rfl (fun _ _ => rfl) i
 
-/-- Every index `< G` in `select1Entry b (packCombined4 A) i.val` agrees with `packDelim4 A`
-because `(packData4 A) <<< (G + nibblePref A G)` adds zero set bits below `G + nibblePref A G`. -/
+/-- Under `G + nibblePref A G ≤ b`, `select1Entry b (packCombined4 A) i.val` equals the delimiter
+position `i.val + nibblePref A (i.val + 1)`, because `(packData4 A) <<< (G + nibblePref A G)`
+adds zero set bits below `G + nibblePref A G` and `select1Entry` reduces modulo `2 ^ b`. -/
 theorem select1Entry_packCombined4_eq {b G : ℕ} (A : MiniArray ℕ G)
-    (hfit : G + 5 * nibblePref A G ≤ b) (i : Fin G) :
+    (hfit : G + nibblePref A G ≤ b) (i : Fin G) :
     select1Entry b (packCombined4 A) i.val = i.val + nibblePref A (i.val + 1) := by
-  refine select1Entry_of_delimBits A (packCombined4 A)
-    ((packCombined4_lt A).trans_le (Nat.pow_le_pow_right two_pos hfit))
-    le_rfl (by omega) (fun p hp => ?_) i
+  refine select1Entry_of_delimBits A (packCombined4 A) le_rfl hfit (fun p hp => ?_) i
   unfold packCombined4
   rw [Nat.testBit_or, Nat.testBit_shiftLeft]
   have hnge : ¬(p ≥ G + nibblePref A G) := not_le.mpr hp
@@ -462,48 +467,22 @@ private theorem nibblePref_write_lt {G : ℕ} (A : MiniArray ℕ G) (i : Fin G) 
   rw [Function.update_of_ne hji]
 
 private theorem nibblePref_write_gt {G : ℕ} (A : MiniArray ℕ G) (i : Fin G) (newVal : ℕ) :
-    ∀ m, i.val < m → m ≤ G →
+    ∀ m, i.val < m →
       nibblePref (A.write i newVal) m + nibbleSize (A.data i) =
         nibblePref A m + nibbleSize newVal := by
-  intro m hgt _
-  have hsplit : ∀ B : MiniArray ℕ G,
-      nibblePref B m = nibblePref B i.val + nibbleSize (B.data i) +
-        ∑ j ∈ Finset.univ.filter (fun j : Fin G => i.val < j.val ∧ j.val < m),
-          nibbleSize (B.data j) := by
-    intro B
-    unfold nibblePref
-    have hpart : Finset.univ.filter (fun j : Fin G => j.val < m) =
-        insert i (Finset.univ.filter (fun j : Fin G => j.val < i.val) ∪
-          Finset.univ.filter (fun j : Fin G => i.val < j.val ∧ j.val < m)) := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-        Finset.mem_union, Fin.ext_iff]
-      omega
-    have hni : i ∉ Finset.univ.filter (fun j : Fin G => j.val < i.val) ∪
-        Finset.univ.filter (fun j : Fin G => i.val < j.val ∧ j.val < m) := by simp
-    have hdisj : Disjoint
-        (Finset.univ.filter (fun j : Fin G => j.val < i.val))
-        (Finset.univ.filter (fun j : Fin G => i.val < j.val ∧ j.val < m)) :=
-      Finset.disjoint_left.mpr fun j h1 h2 => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2
-        omega
-    rw [hpart, Finset.sum_insert hni, Finset.sum_union hdisj, Nat.add_left_comm, Nat.add_assoc]
-  rw [hsplit (A.write i newVal), hsplit A, nibblePref_write_lt A i newVal i.val le_rfl]
-  have h_ai : (A.write i newVal).data i = newVal := by
-    dsimp only [MiniArray.write]
-    simp
-  have h_tail : (∑ j ∈ Finset.univ.filter (fun j : Fin G => i.val < j.val ∧ j.val < m),
+  intro m hgt
+  have hi_mem : i ∈ Finset.univ.filter (fun j : Fin G => j.val < m) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ i, hgt⟩
+  have h_ai : (A.write i newVal).data i = newVal := A.read_write_same i newVal
+  have h_rest : (∑ j ∈ (Finset.univ.filter (fun j : Fin G => j.val < m)).erase i,
       nibbleSize ((A.write i newVal).data j)) =
-    ∑ j ∈ Finset.univ.filter (fun j : Fin G => i.val < j.val ∧ j.val < m),
+    ∑ j ∈ (Finset.univ.filter (fun j : Fin G => j.val < m)).erase i,
       nibbleSize (A.data j) :=
-    Finset.sum_congr rfl fun j hj => by
-      have hji : j ≠ i := fun heq => by
-        have := (Finset.mem_filter.mp hj).2.1
-        subst heq
-        omega
-      dsimp only [MiniArray.write]
-      rw [Function.update_of_ne hji]
-  rw [h_ai, h_tail]
+    Finset.sum_congr rfl fun j hj =>
+      congrArg nibbleSize (A.read_write_of_ne (Finset.ne_of_mem_erase hj) newVal)
+  unfold nibblePref
+  rw [← Finset.add_sum_erase _ _ hi_mem,
+    ← Finset.add_sum_erase _ (fun j => nibbleSize (A.data j)) hi_mem, h_ai, h_rest]
   omega
 
 private theorem testBit_packData4_iff {G : ℕ} (B : MiniArray ℕ G) (x : ℕ) :
@@ -572,7 +551,7 @@ private theorem packDelim4_write_other_gt {G : ℕ} (A : MiniArray ℕ G) (i : F
       have hi1 := nibblePref_succ A i
       have hi' := nibblePref_write_succ A i newVal
       omega
-    have hgtj := hgt (j.val + 1) (by omega) j.isLt
+    have hgtj := hgt (j.val + 1) (by omega)
     exact ⟨j, by omega⟩
 
 /-- Bitwise delimiter update `(packDelim4 A &&& ...) ||| ...` equals
@@ -635,27 +614,15 @@ private theorem packData4_write_other_lt {G : ℕ} (A : MiniArray ℕ G) (i : Fi
     (packData4 A).testBit b = (packData4 (A.write i newVal)).testBit b := by
   have hlt := nibblePref_write_lt A i newVal
   rw [Bool.eq_iff_iff, testBit_packData4_iff, testBit_packData4_iff]
-  have hlt_idx : ∀ B : MiniArray ℕ G, ∀ j : Fin G,
-      nibblePref B i.val = nibblePref A i.val → 4 * nibblePref B j.val ≤ b → j.val < i.val := by
-    intro B j heq hge
-    by_contra hge_i
-    have hmB := nibblePref_mono B (not_lt.mp hge_i)
-    omega
-  constructor
-  · rintro ⟨j, hge, hlt_j, hbit⟩
-    have hji := hlt_idx A j rfl hge
-    have hdata : (A.write i newVal).data j = A.data j :=
+  refine exists_congr fun j => ?_
+  by_cases hji : j.val < i.val
+  · have hdata : (A.write i newVal).data j = A.data j :=
       A.read_write_of_ne (Fin.ne_of_val_ne hji.ne) newVal
-    rw [← hlt j.val hji.le] at hge
-    rw [← hlt j.val hji.le, ← hdata] at hlt_j hbit
-    exact ⟨j, hge, hlt_j, hbit⟩
-  · rintro ⟨j, hge, hlt_j, hbit⟩
-    have hji := hlt_idx (A.write i newVal) j (hlt i.val le_rfl) hge
-    have hdata : (A.write i newVal).data j = A.data j :=
-      A.read_write_of_ne (Fin.ne_of_val_ne hji.ne) newVal
-    rw [hlt j.val hji.le] at hge hlt_j hbit
-    rw [hdata] at hlt_j hbit
-    exact ⟨j, hge, hlt_j, hbit⟩
+    rw [hlt j.val hji.le, hdata]
+  · have hmA := nibblePref_mono A (not_lt.mp hji)
+    have hmW := nibblePref_mono (A.write i newVal) (not_lt.mp hji)
+    rw [hlt i.val le_rfl] at hmW
+    exact iff_of_false (fun h => by omega) (fun h => by omega)
 
 private theorem packData4_write_other_gt {G : ℕ} (A : MiniArray ℕ G) (i : Fin G) (newVal : ℕ)
     {b : ℕ} (hb : 4 * nibblePref A i.val + 4 * nibbleSize newVal ≤ b) :
@@ -665,40 +632,21 @@ private theorem packData4_write_other_gt {G : ℕ} (A : MiniArray ℕ G) (i : Fi
       (packData4 (A.write i newVal)).testBit b := by
   have hgt := nibblePref_write_gt A i newVal
   rw [Bool.eq_iff_iff, testBit_packData4_iff, testBit_packData4_iff]
-  have hgt_idx : ∀ (B : MiniArray ℕ G) (x : ℕ) (j : Fin G),
-      4 * nibblePref B (i.val + 1) ≤ x →
-      x < 4 * (nibblePref B j.val + nibbleSize (B.data j)) → i.val < j.val := by
-    intro B x j hx_ge hx_lt
-    by_contra hle
-    have hm := nibblePref_mono B (by omega : j.val + 1 ≤ i.val + 1)
-    rw [nibblePref_succ B j] at hm
-    omega
-  have hi1 := nibblePref_succ A i
-  have hiW := nibblePref_write_succ A i newVal
-  constructor
-  · rintro ⟨j, hge, hlt_j, hbit⟩
-    have hji := hgt_idx A _ j (by omega) hlt_j
-    have hdata : (A.write i newVal).data j = A.data j :=
+  refine exists_congr fun j => ?_
+  by_cases hji : i.val < j.val
+  · have hdata : (A.write i newVal).data j = A.data j :=
       A.read_write_of_ne (Fin.ne_of_val_ne hji.ne') newVal
-    have hgtj := hgt j.val hji j.isLt.le
-    rw [← hdata] at hlt_j hbit
-    refine ⟨j, by omega, by omega, ?_⟩
-    rw [show b - 4 * nibblePref (A.write i newVal) j.val =
-      4 * (nibblePref A i.val + nibbleSize (A.data i)) +
-        (b - (4 * nibblePref A i.val + 4 * nibbleSize newVal)) -
-        4 * nibblePref A j.val by omega]
-    exact hbit
-  · rintro ⟨j, hge, hlt_j, hbit⟩
-    have hji := hgt_idx (A.write i newVal) b j (by omega) hlt_j
-    have hdata : (A.write i newVal).data j = A.data j :=
-      A.read_write_of_ne (Fin.ne_of_val_ne hji.ne') newVal
-    have hgtj := hgt j.val hji j.isLt.le
-    rw [hdata] at hlt_j hbit
-    refine ⟨j, by omega, by omega, ?_⟩
-    rw [show 4 * (nibblePref A i.val + nibbleSize (A.data i)) +
+    have hgtj := hgt j.val hji
+    rw [hdata, show 4 * (nibblePref A i.val + nibbleSize (A.data i)) +
         (b - (4 * nibblePref A i.val + 4 * nibbleSize newVal)) -
         4 * nibblePref A j.val = b - 4 * nibblePref (A.write i newVal) j.val by omega]
-    exact hbit
+    exact ⟨fun ⟨h1, h2, h3⟩ => ⟨by omega, by omega, h3⟩,
+      fun ⟨h1, h2, h3⟩ => ⟨by omega, by omega, h3⟩⟩
+  · have hmA := nibblePref_mono A (by omega : j.val + 1 ≤ i.val + 1)
+    have hmW := nibblePref_mono (A.write i newVal) (by omega : j.val + 1 ≤ i.val + 1)
+    rw [nibblePref_succ A j, nibblePref_succ A i] at hmA
+    rw [nibblePref_succ (A.write i newVal) j, nibblePref_write_succ A i newVal] at hmW
+    exact iff_of_false (fun h => by omega) (fun h => by omega)
 
 /-- Bitwise payload update `(packData4 A &&& ...) ||| ...` equals `packData4 (A.write i newVal)`. -/
 theorem packData4_splice_eq {G : ℕ} (A : MiniArray ℕ G) (i : Fin G) (newVal : ℕ) :
@@ -852,7 +800,7 @@ private theorem framedTriple_subChunkPrevPos {frp : FRTablesParams} {s : Memory.
       le_rfl fun _ _ h => ⟨h.2, h.1⟩
     have hsel_eq : select1Entry frp.b (packDelim4 A) (i.val - 1) =
         (i.val - 1) + nibblePref A i.val := by
-      have hs := select1_packDelim4_eq (B := frp.b) A hfit ⟨i.val - 1, him1_lt⟩
+      have hs := select1_packDelim4_eq (b := frp.b) A hfit ⟨i.val - 1, him1_lt⟩
       dsimp only at hs
       rwa [show i.val - 1 + 1 = i.val by omega] at hs
     have hp0_lt : (i.val - 1) + nibblePref A i.val < frp.b := by
@@ -933,7 +881,7 @@ private theorem framedTriple_subChunkCurPos {frp : FRTablesParams} {s : Memory.S
   have hi_lt_b : i.val < frp.b := i.isLt.trans_le (le_trans (Nat.le_add_right _ _) hfit)
   have hd_lt : packDelim4 A < 2 ^ frp.b :=
     (packDelim4_lt A).trans_le (Nat.pow_le_pow_right two_pos hfit)
-  have hpCur_sel := select1_packDelim4_eq (B := frp.b) A hfit i
+  have hpCur_sel := select1_packDelim4_eq (b := frp.b) A hfit i
   exact (framedTriple_lookupSelect1 hv hrep (hv.powB_eq ▸ hd_lt) hi_lt_b).mono
     le_rfl fun _ _ ⟨ht, hr⟩ => ⟨hr.trans hpCur_sel, ht⟩
 
@@ -1105,7 +1053,7 @@ private theorem spliceSubChunk_dataHigh_lt {frp : FRTablesParams} {G : ℕ}
     let highShAmt := start4 + 4 * nibbleSize newVal
     packData4 A >>> end4 < 2 ^ (4 * frp.b - highShAmt) := by
   intro start4 end4 highShAmt
-  have hgt := nibblePref_write_gt A i newVal G i.isLt le_rfl
+  have hgt := nibblePref_write_gt A i newVal G i.isLt
   have hm := nibblePref_mono A (by omega : i.val + 1 ≤ G)
   rw [nibblePref_succ A i] at hm
   rw [Nat.shiftRight_eq_div_pow]
@@ -1233,6 +1181,7 @@ private example :
       ((packCombined4 A0 &&& (2 ^ (2 + nibblePref A0 2) - 1)) = 3 ∧
         packCombined4 A0 >>> (2 + nibblePref A0 2) = 0) ∧
       select1Entry p.b (packCombined4 A0) 1 = 1 ∧
+      select1Entry p.b (packCombined4 A1) 1 = 2 ∧
       (Memory.spec 0).clientResult t
         (spliceSubChunkGenProg ⟨⟨p, packDelim4 A0, packData4 A0, 1⟩, 5⟩) =
         (packDelim4 A1, packData4 A1) ∧
@@ -1270,13 +1219,15 @@ private example :
   obtain ⟨_, hsp_res, hsp_st⟩ := spliceSubChunkGenProg_spec hv_t hpost.rep A0 1 5 hfit0 hfit1
   have hrd := readSubChunkGenProg_spec hv_t hpost.rep A1 hfit1 1
   have hA1_read : A1.read 1 = 5 := by decide
-  refine ⟨t, hv_t, ⟨packDelim4_init_zero 2, packData4_init_zero 2⟩, ?_, ?_, hsp_res, hsp_st,
+  refine ⟨t, hv_t, ⟨packDelim4_init_zero 2, packData4_init_zero 2⟩, ?_, ?_, ?_, hsp_res, hsp_st,
     hrd.result_eq.trans hA1_read⟩
   · obtain ⟨hd, hp⟩ := split_packCombined4_eq A0
     exact ⟨hd.trans (packDelim4_init_zero 2), hp.trans (packData4_init_zero 2)⟩
   · refine (select1Entry_packCombined4_eq A0 hfit0 1).trans ?_
     rw [show A0 = MiniArray.init 0 from rfl, nibblePref_init_zero]
     simp
+  · refine (select1Entry_packCombined4_eq A1 hfit1 1).trans ?_
+    exact congrArg (1 + ·) hpref1
 
 end Cslib.DataStructure.Dictionary.WordRAM.MiniArraySlice
 
