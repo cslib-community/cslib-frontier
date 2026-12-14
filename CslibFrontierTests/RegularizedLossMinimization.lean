@@ -208,7 +208,7 @@ private theorem labelHinge_tikhonov_generalization_le {m : ℕ} (hm : 0 < m) {r 
 problem over `[-1, 1]` (`m = 800`, `r = 1 / 2`, `ρ = 1`, loss range `[0, 2]`), there exists a
 Tikhonov RLM rule `A` that genuinely depends on its sample
 (`A (fun _ => false) < 0 < A (fun _ => true)`) and satisfies the generalization bound combining
-[BousquetElisseeff2002, Theorems 12 and 22] (Section 5.2.2, Examples 1–3) with additive gap at
+[BousquetElisseeff2002, Theorems 12 and 22] (Section 5.2.2, Examples 1 and 3) with additive gap at
 most `1 / 3` (one-sixth of the loss range width `2`) at failure probability `δ = 1 / 10` under
 every distribution `D`. -/
 example : ∃ A : (Fin 800 → Bool) → ℝ,
