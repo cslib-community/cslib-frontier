@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -228,7 +227,7 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairin
       (Encryption.encChoiceOut encBits)
       (fun x => t₁ (encProd encUnary (encProd encBits encBits) x).length)
       (fun x => q₁ (encProd encUnary (encProd encBits encBits) x).length)
-      (fun x => A.choose x.1 x.2.1 x.2.2))
+      (fun (n', st, mpk) => A.choose n' st mpk))
     (hQ₂ : ∀ st ct,
       (Encryption.encGuessInput (n, st, ct)).length ≤
         bbgGuessInputLen EL (t₁ (bbgChooseInputLen (depth n) LD EL (t₀ n) n)) n →
@@ -299,10 +298,10 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeOn (P : PairingGroupFami
     (hChoose : ComputesOracleInTimeOn (encProd encUnary (encProd encBits encBits))
       (Encryption.encChoiceOut encBits)
       (fun x => t₁ (encProd encUnary (encProd encBits encBits) x).length)
-      (fun x => A.choose x.1 x.2.1 x.2.2))
+      (fun (n', st, mpk) => A.choose n' st mpk))
     (hGuess : ComputesOracleInTimeOn Encryption.encGuessInput encBool
       (fun x => t₂ (Encryption.encGuessInput x).length)
-      (fun x => A.guess x.1 x.2.1 x.2.2)) :
+      (fun (n', st, ct) => A.guess n' st ct)) :
     let chooseLen := bbgChooseInputLen (depth n) LD EL (t₀ n) n
     let guessLen := bbgGuessInputLen EL (t₁ chooseLen) n
     Game.advantage
