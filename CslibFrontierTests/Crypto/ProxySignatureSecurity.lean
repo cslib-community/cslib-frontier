@@ -256,25 +256,50 @@ example {ε : ℕ → ControlProfile → ℝ≥0}
     decodablePrimeFields.ProxyWarrantEUFCMA bertrandPrime fun n => n :=
   decodablePrimeFields.proxyWarrantEUFCMA_of_controlWithin hsec hneg
 
-example (n clock keysLen : ℕ) (B : ControlProfile)
-    (hn : 2 ^ n ≤ decodablePrimeFields.order (bertrandPrime n))
-    (hclock : ∀ m ≤ keysLen, B.profile (2 * n + 1 + m) ≤ clock)
+example {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (n clock keysLen : ℕ)
     (hkeys : ∀ keys ∈ (ProbComp.eval
-        (decodablePrimeFields.proxyWarrantNativeKeyGen n (bertrandPrime n))).support,
+        (schnorrDecodableGroups.proxyWarrantNativeKeyGen n d23)).support,
       keys.1.length ≤ keysLen)
-    {wDL : ℝ≥0}
-    (hDL : ∀ (B' : ControlProfile), PolynomiallyBounded B'.profile →
-      ∀ A : ℕ → decodablePrimeFields.Desc × List Bool → ProbComp (List Bool),
-        (∀ j, decodablePrimeFields.toPrimeOrderGroupFamily.WithinDiscreteLogControl j B' A) →
-        Game.succProbability (decodablePrimeFields.discreteLogGame
-          (fun j => PMF.pure (bertrandPrime j)) A n) ≤ wDL)
-    (forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
-    (hadv : WithinProxyWarrantControl n B forger) :
-    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString n)
-      (decodablePrimeFields.proxyWarrantNativeROMScheme n (bertrandPrime n) n) (forger n)) ≤
-      proxyConcreteError clock (decodablePrimeFields.order (bertrandPrime n)) n n wDL :=
-  decodablePrimeFields.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
-    bertrandPrime (fun n => n) (by fun_prop) n clock keysLen B hn hclock hkeys hDL forger hadv
+    (hadv : ∀ keysWord : List Bool, keysWord.length ≤ keysLen →
+      ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
+        ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> warrantForger n keysWord) s =
+          ProbOracleComp.runWith oracle
+            (machine.runOracle clock (encProd encUnary encBits (n, keysWord))) s) :
+    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 3)
+      (schnorrDecodableGroups.proxyWarrantNativeROMScheme n d23 3) (warrantForger n)) ≤
+      proxyConcreteError clock (schnorrDecodableGroups.order d23) n 3
+        (Game.succProbability (schnorrDecodableGroups.discreteLogGame (fun _ => PMF.pure d23)
+          (schnorrDecodableGroups.proxyConcreteForkingAdversary machine (fun _ => 3)
+            clock keysLen) n)) :=
+  schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle
+    (fun _ => d23) (fun _ => 3) machine n clock keysLen (by decide) hkeys (warrantForger n) hadv
+
+example :
+    ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
+      ∀ n, WithinProxyWarrantControl n b warrantForger :=
+  withinProxyWarrantControl_of_isOraclePPTOn warrantForger_ppt.on
+
+example (description : ℕ → schnorrDecodableGroups.Desc)
+    (hdescription : PolynomiallyBounded fun n =>
+      (schnorrDecodableGroups.encDesc (description n)).length)
+    (width : ℕ → ℕ) (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (hwq : ∀ n, 2 ^ width n ≤ schnorrDecodableGroups.order (description n))
+    {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin
+      (schnorrDecodableGroups.discreteLogGame fun j => PMF.pure (description j))
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL) :
+    ∃ (c e keyC keyD : ℕ) (B' : ControlProfile), PolynomiallyBounded B'.profile ∧
+      ∀ n, Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
+        (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (width n))
+        (warrantForger n)) ≤
+        proxyConcreteError (savedCoinBudget c e keyC keyD n)
+          (schnorrDecodableGroups.order (description n)) n (width n) (εDL n B') :=
+  let ⟨c, e, keyC, keyD, B', hB', hbound⟩ :=
+    schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
+      hdescription hwidth hdlog warrantForger_ppt
+  ⟨c, e, keyC, keyD, B', hB', fun n => hbound n (hwq n)⟩
 
 example (keysWord : List Bool) :
     (schnorrDecodableGroups.zeroChallengeWarrantForger d23 keysWord).IsQueryBounded 0 := by

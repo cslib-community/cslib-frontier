@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Computational.ProxySignature.Security
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -36,7 +35,7 @@ cheating in `(k, |Control|)` is excluded:
   discrete-logarithm extractor and its uniform PPT / finite-control certificates.
 * `succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle` and
   `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`: concrete ROM
-  warrant-EUF-CMA security transfers from `runOracle` and `WithinProxyWarrantControl`.
+  warrant-EUF-CMA security transfers from `runOracle` and `WithinDiscreteLogControl`.
 * `WithinProxyWarrantControl`, `withinProxyWarrantControl_of_isOraclePPTOn`, and
   `proxyWarrantEUFCMA_of_controlWithin`: finite-control admissibility predicate, extraction from
   `IsOraclePPTOn`, and recovery of asymptotic `ProxyWarrantEUFCMA`.
@@ -144,11 +143,11 @@ private theorem proxyConcreteError_m_bounds (clock m : ℕ) (hm : 18 * (clock + 
     rw [hsum, div_lt_div_iff₀ (by positivity) (by norm_num)]
     exact_mod_cast (by simpa using hm')
   · rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
-    have hnat : ((clock + 2) ^ 3 * 18 : ℕ) < 1 * 2 ^ m := by omega
-    have hreal : (((clock + 2 : ℕ) : ℝ) ^ 3 * 18) < 2 ^ m := by
-      simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, one_mul] using
-        (by exact_mod_cast hnat : (((clock + 2) ^ 3 * 18 : ℕ) : ℝ) < ((1 * 2 ^ m : ℕ) : ℝ))
-    simpa only [Q, one_mul] using hreal
+    have hreal : ((18 * (clock + 2) ^ 3 : ℕ) : ℝ) < ((2 ^ m : ℕ) : ℝ) := by exact_mod_cast hm
+    push_cast at hreal
+    dsimp only [Q]
+    push_cast
+    linarith
 
 private theorem proxyConcreteError_w_bounds (clock n : ℕ) (wDL : ℝ≥0)
     (hw : (wDL : ℝ) + 1 / (2 ^ n : ℝ) < 1 / (1944 * ((clock + 2 : ℕ) : ℝ) ^ 6)) :
@@ -169,10 +168,7 @@ private theorem proxyConcreteError_w_bounds (clock n : ℕ) (wDL : ℝ≥0)
           ring
   refine ⟨?_, ?_, ?_⟩
   · have hQ5 : (1 : ℝ) ≤ Q ^ 5 := one_le_pow₀ (by linarith)
-    have h3Q : ((3 * clock + 2 : ℕ) : ℝ) ≤ 3 * Q := by
-      have hnat : 3 * clock + 2 ≤ 3 * (clock + 2) := by omega
-      simpa only [Q, Nat.cast_mul, Nat.cast_ofNat] using
-        (by exact_mod_cast hnat : ((3 * clock + 2 : ℕ) : ℝ) ≤ ((3 * (clock + 2) : ℕ) : ℝ))
+    have h3Q : ((3 * clock + 2 : ℕ) : ℝ) ≤ 3 * Q := by dsimp only [Q]; push_cast; linarith
     have hnum : ((3 * clock + 2 : ℕ) : ℝ) ≤ 6 * Q ^ 6 := by nlinarith
     have hinv : (1 : ℝ) / 2 ^ n ≤ (wDL : ℝ) + 1 / 2 ^ n := le_add_of_nonneg_left wDL.coe_nonneg
     have hmul : ((3 * clock + 2 : ℕ) : ℝ) * (1 / 2 ^ n) < 1 / 324 :=
@@ -339,46 +335,41 @@ within `B.tapes` tapes, `B.states` control states, and step schedule
               (machine.initialConfig (encProd encUnary encBits (n, keysWord)))) s).support,
           final.1.tapes.state = none
 
-/-- **Concrete finite-control EUF-CMA reduction**: any native forger satisfying
-`WithinProxyWarrantControl n B` whose step schedule over keys up to `keysLen` is bounded by
-`clock` transfers a polynomial-profile discrete-logarithm bound `wDL` at `n` to a
-`proxyConcreteError` bound on `wordProxyWarrantEufCmaGame`. -/
+/-- **Concrete finite-control EUF-CMA reduction**: any `Game.SuccWithin` discrete-logarithm bound
+under `WithinDiscreteLogControl` transfers concretely to a uniform `proxyConcreteError` bound on
+`wordProxyWarrantEufCmaGame` with a fixed polynomially bounded `ControlProfile` `B'` and coin/step
+schedule `savedCoinBudget c e keyC keyD n` for every uniform strict oracle-PPT forger. -/
 theorem succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
-    (description : ℕ → F.Desc) (width : ℕ → ℕ)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (n clock keysLen : ℕ) (B : ControlProfile)
-    (hn : 2 ^ width n ≤ F.order (description n))
-    (hclock : ∀ m ≤ keysLen, B.profile (2 * n + 1 + m) ≤ clock)
-    (hkeys : ∀ keys ∈ (ProbComp.eval (F.proxyWarrantNativeKeyGen n (description n))).support,
-      keys.1.length ≤ keysLen)
-    {wDL : ℝ≥0}
-    (hDL : ∀ (B' : ControlProfile), PolynomiallyBounded B'.profile →
-      ∀ A : ℕ → F.Desc × List Bool → ProbComp (List Bool),
-        (∀ j, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl j B' A) →
-        Game.succProbability (F.discreteLogGame (fun j => PMF.pure (description j)) A n) ≤ wDL)
-    (forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
-    (hadv : WithinProxyWarrantControl n B forger) :
-    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
+    {description : ℕ → F.Desc}
+    (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
+    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
+    {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (F.discreteLogGame fun j => PMF.pure (description j))
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
+    {forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hforger : IsOraclePPT (encProd encBits encBits) forger) :
+    ∃ (c e keyC keyD : ℕ) (B' : ControlProfile), PolynomiallyBounded B'.profile ∧
+      ∀ n, 2 ^ width n ≤ F.order (description n) →
+        Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
+          (F.proxyWarrantNativeROMScheme n (description n) (width n)) (forger n)) ≤
+          proxyConcreteError (savedCoinBudget c e keyC keyD n)
+            (F.order (description n)) n (width n) (εDL n B') := by
+  obtain ⟨k, Control, hfin, machine, c, e, keyC, keyD, hbound⟩ :=
+    F.succProbability_wordProxyWarrantEufCmaGame_le description hdescription width hforger
+  obtain ⟨B', hB'poly, hB'⟩ := exists_withinControlProfile_of_isPPTOn
+    (F.isPPTOn_proxyForkingAdversary machine c e keyC keyD width hwidth)
+  refine ⟨c, e, keyC, keyD, B', hB'poly, fun n hn => ?_⟩
+  have hle : Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
       (F.proxyWarrantNativeROMScheme n (description n) (width n)) (forger n)) ≤
-      proxyConcreteError clock (F.order (description n)) n (width n) wDL := by
-  obtain ⟨k, Control, hfin, machine, _, _, hrun⟩ := hadv
-  have hbound := F.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle description width
-    machine n clock keysLen hn hkeys (forger n) fun keysWord hlen Store oracle s => by
-      obtain ⟨hlaw, hhalt⟩ := hrun keysWord Store oracle s
-      have hlen_enc : (encProd encUnary encBits (n, keysWord)).length =
-          2 * n + 1 + keysWord.length := by
-        enc_len
-      have hle : B.profile ((encProd encUnary encBits (n, keysWord)).length) ≤ clock := by
-        rw [hlen_enc]
-        exact hclock keysWord.length hlen
-      have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
-        (machine.initialConfig (encProd encUnary encBits (n, keysWord))) hle s hhalt
-      rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
-  obtain ⟨B', hB'poly, hB'⟩ :=
-    F.exists_withinDiscreteLogControl_proxyConcreteForkingAdversary machine hwidth clock keysLen
-  exact hbound.trans (proxyConcreteError_mono clock (F.order (description n)) n (width n)
-    (hDL B' hB'poly _ hB'))
+      proxyConcreteError (savedCoinBudget c e keyC keyD n) (F.order (description n)) n
+        (width n) (Game.succProbability (F.discreteLogGame (fun k => PMF.pure (description k))
+          (F.proxyForkingAdversary machine c e keyC keyD width) n)) := by
+    have hle0 := hbound n hn
+    dsimp only at hle0
+    rw [← NNReal.coe_le_coe, coe_proxyConcreteError]
+    push_cast at hle0 ⊢
+    exact hle0
+  exact hle.trans (proxyConcreteError_mono _ _ _ _ (hdlog n B' _ (hB' n)))
 
 /-- Every `IsOraclePPTOn` proxy-warrant forger admits a single polynomial `ControlProfile`
 satisfying `WithinProxyWarrantControl n b` for all `n`. -/
@@ -487,6 +478,15 @@ theorem isOraclePPT_zeroChallengeWarrantForger {description : ℕ → F.Desc}
       (fun n keysWord => F.zeroChallengeWarrantForger (description n) keysWord) := by
   have := F.isOraclePPTOn_zeroChallengeWarrantForger
   ppt
+
+-- Checked input-reading non-vacuity witness for `WithinProxyWarrantControl`:
+-- `zeroChallengeWarrantForger` decodes `keysWord` and computes `commitK = 0 - pkP` across all `n`.
+private example {description : ℕ → F.Desc}
+    (hdesc : ComputableInPolyTime description encUnary F.encDesc) :
+    ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
+      ∀ n, WithinProxyWarrantControl n b
+        (fun n keysWord => F.zeroChallengeWarrantForger (description n) keysWord) :=
+  withinProxyWarrantControl_of_isOraclePPTOn (F.isOraclePPT_zeroChallengeWarrantForger hdesc).on
 
 private theorem proxyVerifyWord_zeroChallenge_true (d : F.Desc) (m : ℕ)
     (uO uP : F.Carrier d) (eM : BitString m) :
