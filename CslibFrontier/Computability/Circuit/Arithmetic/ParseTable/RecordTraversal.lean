@@ -7,9 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCheck
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordWords
 public import CslibFrontier.Computability.WordRAM.Record
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCheck
 
 /-!
 # A native preorder transition
@@ -111,7 +111,7 @@ private theorem fetch_exec {w m s n : ℕ} (q : State) (hf : Fits w (q.cursor + 
     · funext i
       fin_cases i <;> rfl
     · rfl
-  all_goals first | assumption | (apply hf.of_le; simp)
+  all_goals first | assumption | (simp only [Fin.isValue, Matrix.cons_val]; fits)
 
 private def bank (j : Fin 14) : Fin 20 := Fin.castAdd 6 j
 
@@ -163,7 +163,7 @@ private theorem push_exec {w m s n : ℕ} (q : State) (hc : q.row 3 ≤ q.degree
     · funext i
       fin_cases i <;> rfl
     · rfl
-  all_goals first | assumption | (apply hf.of_le; simp)
+  all_goals first | assumption | (simp only [Fin.isValue, Matrix.cons_val]; fits)
 
 /-- Pop the next pending node, fetch its six certificate words and validate them. -/
 private def inspect : Code .exact 20 := .seq pop (.seq fetch test)
