@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.Basic
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.FieldTheory.Finite.Extension
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.LargeField
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.Subadditivity
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -413,33 +414,6 @@ private lemma hasPartitionRank_descent_extension {F E : Type*} [Field F] [Field 
   change T x = π (extendTensor (R := E) T (fun k i => Algebra.ofId F E (x k i)))
   rw [← extendTensor_map T (Algebra.ofId F E) x, extendTensor_self, Algebra.ofId_apply, hπ_alg]
 
-/-- Every finite field `F` admits a finite extension `E / F` of cardinality `|F| ^ m` (`m ≥ 1`)
-constructed via `GaloisField`. -/
-private lemma exists_finField_extension (F : Type*) [Field F] [Fintype F] {m : ℕ}
-    (hm : 1 ≤ m) :
-    ∃ (E : Type) (_ : Field E) (_ : Fintype E) (_ : Algebra F E),
-      Fintype.card E = Fintype.card F ^ m := by
-  obtain ⟨p, hp⟩ := CharP.exists F
-  have : CharP F p := hp
-  obtain ⟨n, hprime, hcardF⟩ := FiniteField.card F p
-  have : Fact p.Prime := ⟨hprime⟩
-  let : Algebra (ZMod p) F := ZMod.algebra F p
-  let E : Type := GaloisField p (n.val * m)
-  have : Fintype E := Fintype.ofFinite E
-  have hnm_ne : n.val * m ≠ 0 := Nat.mul_ne_zero n.ne_zero (by omega)
-  have hrankF : Module.finrank (ZMod p) F = n.val := by
-    have hpow := FiniteField.pow_finrank_eq_card p F
-    rw [hcardF] at hpow
-    exact Nat.pow_right_injective hprime.one_lt hpow
-  have hrankE : Module.finrank (ZMod p) E = n.val * m := GaloisField.finrank p hnm_ne
-  obtain ⟨φ⟩ := FiniteField.nonempty_algHom_of_finrank_dvd (F := ZMod p) (K := F) (L := E)
-    ⟨m, by rw [hrankF, hrankE]⟩
-  let : Algebra F E := φ.toRingHom.toAlgebra
-  refine ⟨E, inferInstance, inferInstance, inferInstance, ?_⟩
-  rw [Fintype.card_eq_nat_card, GaloisField.card p (n.val * m) hnm_ne, pow_mul, hcardF]
-
-/-- Any extension `E / F` with `|E| = |F| ^ m` has an `F`-basis `ω : Fin m → E` containing `1`.
--/
 private lemma exists_basis_with_one (F E : Type*) [Field F] [Fintype F] [Field E] [Fintype E]
     [Algebra F E] {m : ℕ} (hcardE : Fintype.card E = Fintype.card F ^ m) :
     ∃ (ω : Module.Basis (Fin m) F E) (i₀ : Fin m), ω i₀ = 1 := by
@@ -496,7 +470,7 @@ private lemma hasPartitionRank_of_ext {F : Type*} [Field F] [Fintype F] {d a m :
       ∏ k : {k : Fin d // k ≠ j}, Fintype.card (V k.val)) :
     HasPartitionRank ((2 ^ (d - 1) - 1) * a * m ^ (d - 1)) T := by
   refine hasPartitionRank_of_finCoord T j hark fun {N} T' hark' => ?_
-  obtain ⟨E, _, _, _, hcardE⟩ := exists_finField_extension F hm
+  obtain ⟨E, _, _, _, hcardE⟩ := Cslib.exists_finField_extension F hm
   obtain ⟨ω, i₀, hω1⟩ := exists_basis_with_one F E hcardE
   let π : E →ₗ[F] F := ω.coord i₀
   have hπ1 : π 1 = 1 := by
@@ -578,39 +552,47 @@ private lemma two_mul_sub_two_le_two_pow (d : ℕ) : 2 * d - 2 ≤ 2 ^ d := by
 
 /-- Linear-in-`log_q A` extension degree bound on `prkFieldThreshold d A` (without `m ^ (d - 2)`
 blowup). -/
-private lemma prkFieldThreshold_le_pow_linear {q d A : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) :
+private lemma prkFieldThreshold_le_pow_linear {q d A : ℕ} (hq2 : 2 ≤ q) (hd : 2 ≤ d) :
     prkFieldThreshold d A ≤ q ^ ((d - 2) * Nat.log q (A + 2) + d) := by
-  set k := d - 2
-  set L := Nat.log q (A + 2)
-  set m := k * L + d
-  simp only [prkFieldThreshold, show ¬ (d ≤ 2) by omega, ↓reduceIte]
-  have hd_le_qm : 2 * d - 2 ≤ q ^ m :=
-    (two_mul_sub_two_le_two_pow d).trans
-      ((Nat.pow_le_pow_left hq2 d).trans (Nat.pow_le_pow_right (by omega) (by omega : d ≤ m)))
-  refine max_le hd_le_qm ?_
-  by_cases hA : A = 0
-  · subst hA
-    have hsum : ∑ _j ∈ Finset.range k, (0 + 1) ^ _j = k := by
-      simp only [zero_add, one_pow, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
-    rw [hsum]
-    refine (show 2 * ((0 + 2) * k - k) ≤ 2 * d - 2 from ?_).trans hd_le_qm
-    dsimp only [k]
-    omega
-  · have hA1 : 1 ≤ A := by omega
-    have h2delta := two_mul_prkThresholdTerm_le hd hA1
-    have hA_lt : A + 2 < q ^ (L + 1) := Nat.lt_pow_succ_log_self (by omega) (A + 2)
+  by_cases hd2 : d ≤ 2
+  · have hdeq : d = 2 := by omega
+    subst hdeq
+    simp only [prkFieldThreshold, le_rfl, ↓reduceIte, tsub_self, zero_mul, zero_add]
     have h4 : 4 ≤ q ^ 2 := by
       simpa only [show 2 ^ 2 = 4 by norm_num] using Nat.pow_le_pow_left hq2 2
-    calc 2 * ((A + 2) * (∑ j ∈ Finset.range (d - 2), (A + 1) ^ j) - (d - 2))
-        ≤ 4 * (A + 2) ^ k := h2delta
-      _ ≤ q ^ 2 * (q ^ (L + 1)) ^ k :=
-          Nat.mul_le_mul h4 (Nat.pow_le_pow_left hA_lt.le k)
-      _ = q ^ m := by
-          rw [← pow_mul, ← pow_add]
-          congr 1
-          rw [mul_comm (L + 1), mul_add, mul_one]
-          dsimp only [m, k]
-          omega
+    omega
+  · have hd3 : 3 ≤ d := by omega
+    set k := d - 2
+    set L := Nat.log q (A + 2)
+    set m := k * L + d
+    simp only [prkFieldThreshold, hd2, ↓reduceIte]
+    have hd_le_qm : 2 * d - 2 ≤ q ^ m :=
+      (two_mul_sub_two_le_two_pow d).trans
+        ((Nat.pow_le_pow_left hq2 d).trans (Nat.pow_le_pow_right (by omega) (by omega : d ≤ m)))
+    refine max_le hd_le_qm ?_
+    by_cases hA : A = 0
+    · subst hA
+      have hsum : ∑ _j ∈ Finset.range k, (0 + 1) ^ _j = k := by
+        simp only [zero_add, one_pow, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
+      rw [hsum]
+      refine (show 2 * ((0 + 2) * k - k) ≤ 2 * d - 2 from ?_).trans hd_le_qm
+      dsimp only [k]
+      omega
+    · have hA1 : 1 ≤ A := by omega
+      have h2delta := two_mul_prkThresholdTerm_le hd3 hA1
+      have hA_lt : A + 2 < q ^ (L + 1) := Nat.lt_pow_succ_log_self (by omega) (A + 2)
+      have h4 : 4 ≤ q ^ 2 := by
+        simpa only [show 2 ^ 2 = 4 by norm_num] using Nat.pow_le_pow_left hq2 2
+      calc 2 * ((A + 2) * (∑ j ∈ Finset.range (d - 2), (A + 1) ^ j) - (d - 2))
+          ≤ 4 * (A + 2) ^ k := h2delta
+        _ ≤ q ^ 2 * (q ^ (L + 1)) ^ k :=
+            Nat.mul_le_mul h4 (Nat.pow_le_pow_left hA_lt.le k)
+        _ = q ^ m := by
+            rw [← pow_mul, ← pow_add]
+            congr 1
+            rw [mul_comm (L + 1), mul_add, mul_one]
+            dsimp only [m, k]
+            omega
 
 /-- Degree bound `m ≤ q ^ s` balancing the `m ^ (d - 2)` analytic-rank lift against `q ^ m`. -/
 private lemma extDeg_le_pow_s {q d a : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) :
@@ -700,7 +682,7 @@ private lemma prkFieldThreshold_le_pow {q d a : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤
     dsimp only [m]
     rw [hsub]
     ring
-  exact (prkFieldThreshold_le_pow_linear hq2 hd).trans
+  exact (prkFieldThreshold_le_pow_linear hq2 (by omega : 2 ≤ d)).trans
     (Nat.pow_le_pow_right (by omega) (by omega : k * Nat.log q (m ^ k * a + 2) + d ≤ m))
 
 /-- Monotonicity of the all-finite-fields polylogarithmic partition-rank bound
@@ -765,13 +747,13 @@ section ConditionalTheorem2
 /-- **Intermediate step toward Moshkovitz–Zhu Theorem 2 (not the unconditional endpoint)**:
 conditioned on a `d`-fold multiplication-tensor decomposition of rank `R ≤ C * m` over an
 extension `E / F` of degree `m = (d - 2) * Nat.log (Fintype.card F) (C * a + 2) + d`, any
-`d`-linear form `T : (∀ k : Fin d, V k) →ₘₗ[F] F` (`d ≥ 3`) with analytic rank at most `a`
+`d`-linear form `T : (∀ k : Fin d, V k) →ₘₗ[F] F` (`d ≥ 2`) with analytic rank at most `a`
 satisfies the first-power logarithmic bound `HasPartitionRank (m * ((2 ^ (d - 1) - 1) * (C * a))) T`
 (matching `O_d(a · L_F(a))` in [MoshkovitzZhu2022], arXiv:2211.05780v2, Theorem 2). Unconditional
 Theorem 2 remains open pending the Chudnovsky–Chudnovsky / García–Stichtenoth bound
 `R_d(m, q) ≤ C_d · m` via Riemann–Roch and Hasse–Weil (tracked in #15021). -/
 theorem hasPartitionRank_linear_log_of_multTensorRank_le {F : Type*} [Field F] [Fintype F]
-    {d : ℕ} (hd : 3 ≤ d) {V : Fin d → Type*} [∀ k, AddCommGroup (V k)]
+    {d : ℕ} (hd : 2 ≤ d) {V : Fin d → Type*} [∀ k, AddCommGroup (V k)]
     [∀ k, Module F (V k)] [∀ k, Fintype (V k)] {a C R : ℕ}
     (T : (∀ k : Fin d, V k) →ₘₗ[F] F) (j : Fin d)
     (hark : Fintype.card F ^ a * (sliceZeroFinset j T).card ≥
@@ -878,7 +860,7 @@ private example :
     decide
   simpa only [hm] using
     hasPartitionRank_linear_log_of_multTensorRank_le (a := 1) (C := 5)
-      (by decide : 3 ≤ 3) T 0 (mkPiAlgebraFin_three_ark (ZMod 2))
+      (by decide : 2 ≤ 3) T 0 (mkPiAlgebraFin_three_ark (ZMod 2))
       (by simpa only [hm] using hcardE) π hπ φ hmult hR
 
 end Cslib.Tensor

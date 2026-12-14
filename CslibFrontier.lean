@@ -9199,6 +9199,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPS
 public import CslibFrontier.Crypto.Quantum.QROM.QuantumOracle
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad.AverageCase
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCompression
+public import CslibFrontier.Foundations.FieldTheory.Finite.Extension
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Completeness
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPNotACC0
