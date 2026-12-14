@@ -31,13 +31,15 @@ wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
 * `Cslib.PCP.exists_color_wrappedDeBruijnCopyChainColoring_iff`: the compiled
   wires and gates admit precisely the assignments satisfying the copy-chain
   gate equations.
+* `Cslib.PCP.exists_color_wrappedDeBruijnCopyChainProgram_iff`: restricting a
+  valid coloring to the original wire labels recovers the program trace.
 -/
 
 public section
 
 namespace Cslib.PCP
 
-open Cslib.Circuits.Boolean
+open Cslib.Circuits Cslib.Circuits.Boolean
 
 private def copyChainSourceWord {width : ℕ}
     (gate : (Fin width → ZMod 2) → Option (Bool → Bool → Bool)) :
@@ -282,6 +284,33 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
       have hsrc : srcWord p ∈ sources := (hsource (srcWord p)).mpr ⟨p, rfl⟩
       exact ⟨⟨srcWord p, hsrc, s.val, hs, hp⟩,
         hb.symm.trans ((ite_eq_left hs).trans (congrArg dir hp))⟩
+
+/-- A valuation of the original wires extends to the compiled coloring exactly
+when it is the Boolean program trace at its input values. -/
+theorem exists_color_wrappedDeBruijnCopyChainProgram_iff {n k m : ℕ}
+    (p : Program signature n k)
+    (hclock : (wrappedDeBruijnCopyChainWidth n p.code.length + 2) ^ 2 + 1 ≤ m)
+    (v : Wire n k → Bool) :
+    let width := wrappedDeBruijnCopyChainWidth n p.code.length
+    let index := BitString.zmodEquivFin width
+    let room := p.copyChainWordRoom (wrappedDeBruijnCopyChainWidth_spec n p.code.length).1
+    let word (i : Wire n k) := index.symm ((Wire.equivFin n k i).castLE room)
+    (∃ color : WrappedDeBruijnVertex (width + 1) m → Bool,
+      (∀ i, color ⟨wrappedDeBruijnGateWord width (word i), Fin.last m⟩ = v i) ∧
+        ∀ q, (wrappedDeBruijnCopyChainColoring n p.code m).Valid color q) ↔
+      v = p.trace interpretation (fun i => v (.input i)) := by
+  intro width index room word
+  have hc := exists_color_wrappedDeBruijnCopyChainColoring_iff n p.code p.code_arguments_lt hclock
+  have ht := p.exists_copyChainWordValuation_iff index
+    (wrappedDeBruijnCopyChainWidth_spec n p.code.length).1 v
+  constructor
+  · rintro ⟨color, hlabels, hvalid⟩
+    let val (w : Fin width → ZMod 2) := color ⟨wrappedDeBruijnGateWord width w, Fin.last m⟩
+    exact ht.mp ⟨val, hlabels, (hc val).mp ⟨color, fun _ => rfl, hvalid⟩⟩
+  · intro htrace
+    obtain ⟨val, hlabels, hgates⟩ := ht.mpr htrace
+    obtain ⟨color, hcolor, hvalid⟩ := (hc val).mpr hgates
+    exact ⟨color, fun i => (hcolor (word i)).trans (hlabels i), hvalid⟩
 
 /-- A supplying port with the high bit set returns along edge one.
 The adjacent word is absent from the port table. -/
