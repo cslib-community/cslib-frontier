@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Encoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
@@ -57,8 +58,9 @@ in an unknown variable order, over any field of characteristic zero
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.encROABPParams`, `Cslib.Circuits.Arithmetic.encNatPointList`:
-  documented unary parameter-triple and binary point-list encodings.
+* `Cslib.Circuits.Arithmetic.encROABPParams`: documented unary parameter-triple encoding
+  (reusing `Cslib.Circuits.Arithmetic.encNatPointList` from
+  `CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/Encoding.lean`).
 * `Cslib.Circuits.Arithmetic.genROABPHittingSet`: computable hitting-set list generator.
 * `Cslib.Circuits.Arithmetic.pointToVec`: casts a generated `List ℕ` point into `Fin n → F`.
 
@@ -93,11 +95,6 @@ open Turing.MultiTapeTM
 `encUnary` encodings (`n` and `w` framed, `δ` unframed). -/
 abbrev encROABPParams : (ℕ × ℕ × ℕ) ↪ List Bool :=
   encProd encUnary (encProd encUnary encUnary)
-
-/-- Binary encoding of a list of `ℕ`-valued evaluation points as a framed list (`encList`) of
-framed binary-encoded (`encNat`) coordinate lists. -/
-abbrev encNatPointList : List (List ℕ) ↪ List Bool :=
-  encList (encList encNat)
 
 /-- Lower bound `2 n² w⁸ + δ + 1` for the prime selected in the ROABP hitting set. -/
 private def roabpPrimeBound (n w δ : ℕ) : ℕ :=

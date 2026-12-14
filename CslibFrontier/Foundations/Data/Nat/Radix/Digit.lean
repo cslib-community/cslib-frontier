@@ -155,11 +155,15 @@ theorem mem_baseDigits_lt {B : ℕ} (hB : 0 < B) (L idx : ℕ) :
     · exact Nat.mod_lt idx hB
     · exact ih (idx / B) a ha
 
-/-- Entry `r < L` of `baseDigits B L idx` is strictly less than `B` when `0 < B`. -/
-theorem getD_baseDigits_lt {B L idx r : ℕ} (hB : 0 < B) (hr : r < L) :
+/-- Every `getD` entry of `baseDigits B L idx` is strictly less than `B` when `0 < B`. -/
+theorem getD_baseDigits_lt {B L idx r : ℕ} (hB : 0 < B) :
     (baseDigits B L idx).getD r 0 < B := by
-  rw [getD_baseDigits hr]
-  exact Nat.mod_lt _ hB
+  by_cases hr : r < L
+  · rw [getD_baseDigits hr]
+    exact Nat.mod_lt _ hB
+  · rw [List.getD_eq_getElem?_getD,
+      List.getElem?_eq_none (by simpa [length_baseDigits] using Nat.le_of_not_lt hr)]
+    exact hB
 
 /-- Expanding `0` produces `L` zeros. -/
 theorem baseDigits_zero_val (B L : ℕ) : baseDigits B L 0 = List.replicate L 0 := by

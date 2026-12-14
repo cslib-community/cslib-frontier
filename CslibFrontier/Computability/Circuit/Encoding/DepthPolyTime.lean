@@ -26,8 +26,8 @@ import CslibFrontier.Tactic.PolyTime
 Computes the unweighted or weighted depth (`Circuit.depthWith cost`) of any multi-output circuit
 `c : Σ n, Circuit σ n m` in unary (`encUnary`) from `Circuit.encCircuit encOp m c` in polynomial
 time for *any* circuit signature `σ` and operation encoding `encOp : σ.Op ↪ List Bool`, provided
-`cost : σ.Op → ℕ` is uniformly bounded by a constant `K` (`∀ op, cost op ≤ K`) and computable in
-polynomial time (`encOp ↪ encUnary`), with no finiteness or fan-in restriction on `σ`.
+`cost : σ.Op → ℕ` is computable in polynomial time (`encOp ↪ encUnary`), with no finiteness or
+fan-in restriction on `σ`.
 
 Unlike `Cslib.Circuits.Boolean.wireDepthsCode`
 (`CslibFrontier/Computability/Circuit/Boolean/DepthTime.lean`), which specializes
@@ -57,7 +57,7 @@ every well-formed circuit (`Program.IsCodeFrom`), `rawDepthWithTable` agrees wit
 * `Cslib.Circuits.Circuit.computableInPolyTime_rawDepthWithTable`,
   `Cslib.Circuits.Circuit.computableInPolyTime_rawDepthWithCode`,
   `Cslib.Circuits.Circuit.computableInPolyTime_circuitDepthWith`: polynomial-time weighted depth
-  computation over an arbitrary signature `(σ, encOp)` for any polytime bounded gate cost.
+  computation over an arbitrary signature `(σ, encOp)` for any polytime gate cost.
 * `Cslib.Circuits.Circuit.computableInPolyTime_rawDepthTable`,
   `Cslib.Circuits.Circuit.computableInPolyTime_rawDepthCode`,
   `Cslib.Circuits.Circuit.computableInPolyTime_circuitDepth`: polynomial-time unweighted circuit
@@ -94,7 +94,7 @@ gate receives `1` plus the maximum depth of its listed input wires. -/
   rawDepthWithCode (fun _ => 1) n code
 
 /-- Appending one gate to `rawDepthWithTable cost n gates` appends its max-plus-cost entry. -/
-theorem rawDepthWithTable_append_singleton {σ : Signature} (cost : σ.Op → ℕ) (n : ℕ)
+private theorem rawDepthWithTable_append_singleton {σ : Signature} (cost : σ.Op → ℕ) (n : ℕ)
     (gates : List (σ.Op × List ℕ)) (g : σ.Op × List ℕ) :
     rawDepthWithTable cost n (gates ++ [g]) =
       rawDepthWithTable cost n gates ++
@@ -126,27 +126,30 @@ theorem prefix_rawDepthWithTable_append {σ : Signature} (cost : σ.Op → ℕ) 
     (rawDepthTable n gates).length = n + gates.length :=
   length_rawDepthWithTable (fun _ => 1) n gates
 
-/-- If every operation has cost at most `K`, every entry of `rawDepthWithTable cost n gates` is
-bounded by `K * gates.length`. -/
-theorem le_of_mem_rawDepthWithTable {σ : Signature} (cost : σ.Op → ℕ) {K : ℕ}
-    (hcost : ∀ op, cost op ≤ K) (n : ℕ) (gates : List (σ.Op × List ℕ)) :
+/-- If every gate's operation in `gates` has cost at most `K`, every entry of
+`rawDepthWithTable cost n gates` is bounded by `K * gates.length`. -/
+theorem le_of_mem_rawDepthWithTable {σ : Signature} (cost : σ.Op → ℕ) {K : ℕ} (n : ℕ)
+    (gates : List (σ.Op × List ℕ)) (hcost : ∀ g ∈ gates, cost g.1 ≤ K) :
     ∀ v ∈ rawDepthWithTable cost n gates, v ≤ K * gates.length := by
   induction gates using List.reverseRecOn with
   | nil => simp [rawDepthWithTable]
   | append_singleton gates g ih =>
     intro v hv
+    have hg_all : ∀ g' ∈ gates, cost g'.1 ≤ K := fun g' hg' =>
+      hcost g' (List.mem_append_left _ hg')
     rw [rawDepthWithTable_append_singleton, List.mem_append, List.mem_singleton] at hv
     rcases hv with hv | rfl
-    · exact (ih v hv).trans (Nat.mul_le_mul_left K (by simp))
+    · exact (ih hg_all v hv).trans (Nat.mul_le_mul_left K (by simp))
     · rw [List.length_append, List.length_singleton, Nat.mul_add, Nat.mul_one, ← List.foldl_map]
       exact Nat.add_le_add (List.foldl_max_le (Nat.zero_le _)
-        (List.forall_mem_map.mpr fun w _ => List.getD_le_of_forall_le ih w)) (hcost g.1)
+        (List.forall_mem_map.mpr fun w _ => List.getD_le_of_forall_le (ih hg_all) w))
+        (hcost g (List.mem_append_right _ (List.mem_singleton_self g)))
 
 /-- Every entry of `rawDepthTable n gates` is bounded by `gates.length`. -/
 theorem le_of_mem_rawDepthTable {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ)) :
     ∀ v ∈ rawDepthTable n gates, v ≤ gates.length := by
   simpa only [rawDepthTable, Nat.one_mul] using
-    le_of_mem_rawDepthWithTable (fun _ => 1) (fun _ => le_rfl) n gates
+    le_of_mem_rawDepthWithTable (fun _ => 1) n gates fun _ _ => le_rfl
 
 /-- Gate `g < gates.length` in `rawDepthWithTable cost n gates` equals `cost gates[g].1` plus
 the maximum depth of its input wires in `rawDepthWithTable cost n (gates.take g)`. -/
@@ -277,30 +280,44 @@ private theorem computableInPolyTime_rawDepthWithStep {σ : Signature} (encOp : 
   polytime
 
 /-- **Signature-parametric polynomial-time weighted wire-depth table:** for any signature `σ`,
-operation encoding `encOp : σ.Op ↪ List Bool`, and uniformly bounded polynomial-time gate cost
-`cost : σ.Op → ℕ`, computing `rawDepthWithTable cost n gates` from `(n, gates)` runs in polynomial
-time (producing `encList encUnary`). -/
+operation encoding `encOp : σ.Op ↪ List Bool`, and polynomial-time gate cost `cost : σ.Op → ℕ`,
+computing `rawDepthWithTable cost n gates` from `(n, gates)` runs in polynomial time (producing
+`encList encUnary`). -/
 theorem computableInPolyTime_rawDepthWithTable {σ : Signature} (encOp : σ.Op ↪ List Bool)
-    (K : ℕ) (cost : σ.Op → ℕ) (hcost_pt : ComputableInPolyTime cost encOp encUnary)
-    (hcost_le : ∀ op, cost op ≤ K) :
+    (cost : σ.Op → ℕ) (hcost_pt : ComputableInPolyTime cost encOp encUnary) :
     ComputableInPolyTime (fun p : ℕ × List (σ.Op × List ℕ) => rawDepthWithTable cost p.1 p.2)
       (encProd encUnary (encList (Circuit.encGate encOp))) (encList encUnary) := by
   let encG := Circuit.encGate encOp
+  obtain ⟨c, d, hcd⟩ := hcost_pt.polyBounded_length.exists_le
   have _ : ComputableInPolyTime (fun p : ℕ × List (σ.Op × List ℕ) => p.2.length)
       (encProd encUnary (encList encG)) encUnary := by polytime
   have _ : ComputableInPolyTime (fun p : ℕ × List (σ.Op × List ℕ) => p.1)
       (encProd encUnary (encList encG)) encUnary := by polytime
   refine foldl' (by polytime) (by polytime)
     (computableInPolyTime_rawDepthWithStep encOp cost hcost_pt)
-    (B := fun p => (p.1 + p.2.length) * (2 * (K * p.2.length) + 1)) (by growth_poly)
+    (B := fun p =>
+      (p.1 + p.2.length) *
+        (2 * (c * ((encProd encUnary (encList encG) p).length + 1) ^ d * p.2.length) + 1))
+    (by growth_poly)
     fun p i hi => ?_
+  have hcost_take : ∀ g ∈ p.2.take i,
+      cost g.1 ≤ c * ((encProd encUnary (encList encG) p).length + 1) ^ d := by
+    intro g hg
+    have hlen : (encOp g.1).length ≤ (encProd encUnary (encList encG) p).length :=
+      (length_le_encProd_left encOp (encList encNat) g).trans
+        ((SizedListEncoding.length_elem_le (encA := encG) (encL := encList encG) p.2 g
+            (List.mem_of_mem_take hg)).trans
+          (length_le_encProd_right encUnary (encList encG) p))
+    have hcu : cost g.1 ≤ c * ((encOp g.1).length + 1) ^ d := by
+      simpa only [encUnary_apply, List.length_replicate] using hcd g.1
+    exact hcu.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d))
   change (encList encUnary (rawDepthWithTable cost p.1 (p.2.take i))).length ≤ _
   exact length_encList_unary_le
     (by rw [length_rawDepthWithTable]
         exact Nat.add_le_add_left ((List.length_take_le _ _).trans hi) _)
     fun v hv =>
-      (le_of_mem_rawDepthWithTable cost hcost_le _ _ v hv).trans
-        (Nat.mul_le_mul_left K ((List.length_take_le _ _).trans hi))
+      (le_of_mem_rawDepthWithTable cost _ _ hcost_take v hv).trans
+        (Nat.mul_le_mul_left _ ((List.length_take_le _ _).trans hi))
 
 /-- **Signature-parametric polynomial-time wire-depth table:** for any signature `σ` and operation
 encoding `encOp : σ.Op ↪ List Bool`, computing `rawDepthTable n gates` from `(n, gates)` runs in
@@ -308,18 +325,17 @@ polynomial time (producing `encList encUnary`). -/
 theorem computableInPolyTime_rawDepthTable {σ : Signature} (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × List (σ.Op × List ℕ) => rawDepthTable p.1 p.2)
       (encProd encUnary (encList (Circuit.encGate encOp))) (encList encUnary) :=
-  computableInPolyTime_rawDepthWithTable encOp 1 (fun _ => 1) (by polytime) fun _ => le_rfl
+  computableInPolyTime_rawDepthWithTable encOp (fun _ => 1) (by polytime)
 
 /-- **Signature-parametric polynomial-time weighted code depth:** for any signature `σ`, operation
-encoding `encOp : σ.Op ↪ List Bool`, and uniformly bounded polynomial-time gate cost `cost`,
-computing `rawDepthWithCode cost n code` runs in polynomial time. -/
+encoding `encOp : σ.Op ↪ List Bool`, and polynomial-time gate cost `cost`, computing
+`rawDepthWithCode cost n code` runs in polynomial time. -/
 theorem computableInPolyTime_rawDepthWithCode {σ : Signature} (encOp : σ.Op ↪ List Bool)
-    (K : ℕ) (cost : σ.Op → ℕ) (hcost_pt : ComputableInPolyTime cost encOp encUnary)
-    (hcost_le : ∀ op, cost op ≤ K) :
+    (cost : σ.Op → ℕ) (hcost_pt : ComputableInPolyTime cost encOp encUnary) :
     ComputableInPolyTime
       (fun p : ℕ × (List (σ.Op × List ℕ) × List ℕ) => rawDepthWithCode cost p.1 p.2)
       (encProd encUnary (Circuit.encCode encOp)) encUnary := by
-  have _ := computableInPolyTime_rawDepthWithTable encOp K cost hcost_pt hcost_le
+  have _ := computableInPolyTime_rawDepthWithTable encOp cost hcost_pt
   have hvals := mapWithInput (f := fun p w => (rawDepthWithTable cost p.1 p.2.1).getD w 0)
     (by polytime : ComputableInPolyTime
       (fun p : ℕ × (List (σ.Op × List ℕ) × List ℕ) => p.2.2)
@@ -333,19 +349,18 @@ encoding `encOp : σ.Op ↪ List Bool`, computing `rawDepthCode n code` runs in 
 theorem computableInPolyTime_rawDepthCode {σ : Signature} (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × (List (σ.Op × List ℕ) × List ℕ) => rawDepthCode p.1 p.2)
       (encProd encUnary (Circuit.encCode encOp)) encUnary :=
-  computableInPolyTime_rawDepthWithCode encOp 1 (fun _ => 1) (by polytime) fun _ => le_rfl
+  computableInPolyTime_rawDepthWithCode encOp (fun _ => 1) (by polytime)
 
 /-- **Signature-parametric polynomial-time weighted circuit depth:** for any signature `σ`,
-operation encoding `encOp : σ.Op ↪ List Bool`, uniformly bounded polynomial-time gate cost `cost`,
-and output arity `m`, computing `c.2.depthWith cost` from `Circuit.encCircuit encOp m c` runs in
-polynomial time (producing `encUnary`), with no finiteness or fan-in assumption on `σ`. -/
+operation encoding `encOp : σ.Op ↪ List Bool`, polynomial-time gate cost `cost`, and output arity
+`m`, computing `c.2.depthWith cost` from `Circuit.encCircuit encOp m c` runs in polynomial time
+(producing `encUnary`), with no finiteness or fan-in assumption on `σ`. -/
 theorem computableInPolyTime_circuitDepthWith {σ : Signature} (encOp : σ.Op ↪ List Bool) (m : ℕ)
-    (K : ℕ) (cost : σ.Op → ℕ) (hcost_pt : ComputableInPolyTime cost encOp encUnary)
-    (hcost_le : ∀ op, cost op ≤ K) :
+    (cost : σ.Op → ℕ) (hcost_pt : ComputableInPolyTime cost encOp encUnary) :
     ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.2.depthWith cost)
       (Circuit.encCircuit encOp m) encUnary := by
   have _ := Circuit.computableInPolyTime_arity_code (σ := σ) encOp m
-  have _ := computableInPolyTime_rawDepthWithCode encOp K cost hcost_pt hcost_le
+  have _ := computableInPolyTime_rawDepthWithCode encOp cost hcost_pt
   exact (by polytime : ComputableInPolyTime
       (fun c : Σ n, Circuit σ n m => rawDepthWithCode cost c.1 c.2.code)
       (Circuit.encCircuit encOp m) encUnary).of_enc_eq fun c =>
@@ -358,6 +373,6 @@ or fan-in assumption on `σ`. -/
 theorem computableInPolyTime_circuitDepth {σ : Signature} (encOp : σ.Op ↪ List Bool) (m : ℕ) :
     ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.2.depth)
       (Circuit.encCircuit encOp m) encUnary :=
-  computableInPolyTime_circuitDepthWith encOp m 1 (fun _ => 1) (by polytime) fun _ => le_rfl
+  computableInPolyTime_circuitDepthWith encOp m (fun _ => 1) (by polytime)
 
 end Cslib.Circuits.Circuit
