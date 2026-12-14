@@ -281,8 +281,8 @@ theorem ofFn_inputState {x : List Bool} (hx : x.length ≤ m) :
   simp only [inputState, List.getD_eq_getElem?_getD]
   by_cases h : p.val < l.length
   · rw [List.getElem?_append_left h]
-  · rw [List.getElem?_append_right (by omega), List.getElem?_eq_none (by omega),
-      List.getElem?_replicate]
+  · rw [List.getElem?_append_right (by omega), List.getElem?_replicate,
+      List.getElem?_eq_none (Nat.le_of_not_lt h)]
     split_ifs with h'
     · rfl
     · rfl

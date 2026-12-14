@@ -1783,7 +1783,7 @@ theorem eval_parallel_codes_ket_apply {N witOff W S Q : ℕ}
       split_ifs <;> first | rfl | exact absurd ((hiff Z).2 ⟨‹_›, ‹_›⟩).1 hZl
 
 /-- View a single `Layout` as a `1`-copy `ParallelLayout`. -/
-def Layout.toParallelLayout {N witOff regOff hAncOff sc0 W S : ℕ}
+theorem Layout.toParallelLayout {N witOff regOff hAncOff sc0 W S : ℕ}
     (L : Layout N witOff regOff hAncOff sc0 W S) :
     ParallelLayout N witOff W S 1 (fun _ => regOff) (fun _ => hAncOff) (fun _ => sc0) where
   layout _ := L
@@ -1799,8 +1799,10 @@ layout. -/
     (L : ParallelLayout N witOff W S Q regOff hAncOff sc0) (freeS : Finset (Fin S)) :
     (Fin Q × Fin W) ⊕ (Fin Q × {j : Fin S // j ∈ freeS}) ↪ Fin N :=
   ⟨fun x => match x with
-    | .inl (q, i) => ⟨regOff q + i.val, (L.layout q).reg_lt i.isLt⟩
-    | .inr (q, j) => ⟨hAncOff q + j.val.val, (L.layout q).hAnc_lt j.val.isLt⟩, by
+    | .inl (q, i) => ⟨regOff q + i.val,
+        Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt (regOff q)) (L.layout q).reg_end⟩
+    | .inr (q, j) => ⟨hAncOff q + j.val.val,
+        Nat.lt_of_lt_of_le (Nat.add_lt_add_left j.val.isLt (hAncOff q)) (L.layout q).hAnc_end⟩, by
     rintro (⟨q₁, i₁⟩ | ⟨q₁, j₁⟩) (⟨q₂, i₂⟩ | ⟨q₂, j₂⟩) h
     · have hv : regOff q₁ + i₁.val = regOff q₂ + i₂.val := congrArg Fin.val h
       by_cases hq : q₁ = q₂
