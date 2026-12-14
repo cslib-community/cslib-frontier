@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.PermutationTable
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.PolyTime
@@ -277,14 +276,8 @@ theorem computableInPolyTime_wrappedDeBruijnCopyChainSources :
   simp only [wrappedDeBruijnCopyChainSources, List.map_map]
   apply List.map_congr_left
   intro p _
-  let i := Fin.ofNat (2 ^ (x.1 + 2)) p.1
-  symm
-  change BitString.lowBits (x.1 + 2) p.1 =
-    BitString.zmodToBits ((BitString.zmodEquivFin (x.1 + 2)).symm i)
-  rw [← BitString.lowBits_mod_two_pow (x.1 + 2) p.1]
-  change BitString.lowBits (x.1 + 2) i.val = _
-  rw [BitString.lowBits_eq_ofFn_equivFin_symm]
-  exact congrArg List.ofFn (funext fun _ => (BitString.bitEquiv.apply_symm_apply _).symm)
+  change BitString.zmodToBits ((BitString.zmodEquivFin (x.1 + 2)).symm (Fin.ofNat _ p.1)) = _
+  rw [BitString.zmodToBits_zmodEquivFin_symm, Fin.val_ofNat, BitString.lowBits_mod_two_pow]
 
 /-- The selected source words are exactly the input ports of occupied gates. -/
 theorem mem_wrappedDeBruijnCopyChainSources {width : ℕ} (inputs : ℕ)
