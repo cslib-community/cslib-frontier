@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.UDistance
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Foundations.Relation.Transport
+import CslibFrontier.Tactic.LogSpace
 
 /-!
 # Equivalence closure in logarithmic space
@@ -83,21 +84,19 @@ theorem eqvGen_mem_L {α : Type} {e : α ↪ List Bool} {N s t : α → ℕ}
   · -- Compute either orientation of each entry from its row-major index.
     let entry (a : α) (x y : ℕ) :=
       !decide (x = y) && (f (a, x, y) || f (a, y, x))
-    have ha := ComputableInLogSpace.fst e encUnary
-    have hi := ComputableInLogSpace.snd e encUnary
-    have hx := hi.unaryDiv (hN.comp' ha)
-    have hy := hi.unaryMod (hN.comp' ha)
-    have cell := (hx.unaryEq hy).bool_not.bool_and
-      ((hf.comp' (ha.pair (hx.pair hy))).bool_or (hf.comp' (ha.pair (hy.pair hx))))
-    have matrix : ComputableInLogSpace (fun a =>
-        (List.range (N a * N a)).map fun i => entry a (i / N a) (i % N a)) e encBits :=
-      (hN.unaryMul hN).mapToBits_range cell
-    have stop := ComputableInLogSpace.const (encIn := e) (encMid := encBits) [false]
-    have output := hN.encoding_comp.bitsAppend (stop.bitsAppend
-      (hs.encoding_comp.bitsAppend (stop.bitsAppend (ht.encoding_comp.bitsAppend
-        (stop.bitsAppend matrix)))))
-    refine (((hs.unaryLt hN).bool_and (ht.unaryLt hN)).ite output
-      (.const USTCONInstance.emptyTwo.encode)).congr fun a => ?_
+    have cell : ComputableInLogSpace (fun z : α × ℕ =>
+        entry z.1 (z.2 / N z.1) (z.2 % N z.1)) (encProd e encUnary) encBool := by
+      logspace [entry]
+    let matrix a := (List.range (N a * N a)).map fun i => entry a (i / N a) (i % N a)
+    have hm : ComputableInLogSpace matrix e encBits := (hN.unaryMul hN).mapToBits_range cell
+    let prepend (i : ℕ) (w : List Bool) := List.replicate i true ++ ([false] ++ w)
+    have word : ComputableInLogSpace (fun a =>
+        if decide (s a < N a) && decide (t a < N a) then
+          prepend (N a) (prepend (s a) (prepend (t a) (matrix a)))
+        else USTCONInstance.emptyTwo.encode) e encBits := by
+      unfold prepend
+      logspace
+    refine word.congr fun a => ?_
     by_cases h : s a < N a ∧ t a < N a
     · have table := (I a h).undirected.toSTCONInstance.matrix_eq_map_range (entry a)
         (fun x y => by

@@ -42,8 +42,9 @@ reverse match fails.
 * `nonmatching_mem_NL` and `simpleNonmatching_mem_L` give the two bounds in
   [DworkKanellakisMitchell1984], Theorem 3 (p. 48).
 * `simpleMatching_mem_L` gives the positive case on p. 49.
-* `matching_mem_NL` and `matching_mem_logspaceUniformNC_two` give a uniform
-  circuit bound on all words, measured in bits.
+* `matching_mem_NL` gives the general positive case by NL complementation.
+* `matching_mem_logspaceUniformNC_two` gives a uniform circuit bound on all
+  words, measured in bits.
 
 ## Proof guide
 
@@ -58,9 +59,10 @@ pattern vertices directly. It also handles target variables as rigid names.
 * `path_simple` uses the same unique predecessor property as DKM. We reduce
   to undirected connectivity in place of their depth-first enumeration.
 * `acyclic` runs the path test on diagonal pairs over the entire table.
-  `consistent` applies it twice to compare corresponding labels and images.
+  `consistent` compares corresponding labels and checks that all targets
+  paired with the same pattern vertex agree along their common paths.
 * `classify` combines these checks. We use closure of NL under complement
-  and Frontier's multitape and circuit bounds. DKM use RAM conventions.
+  and the multitape and circuit bounds. DKM use RAM conventions in §2.3.
 
 ## References
 
@@ -93,10 +95,11 @@ namespace Cslib.Complexity.TermMatching
 
 /-! ### Bounded tests
 
-Only the aligned path test changes between the two space bounds. We keep track
-of the conditions under which a test has to be correct. For instance, the
-simple-graph path test is used only after validating the incoming slots.
-At the outermost level every input is checked. -/
+The parameter `det` selects L on simple graphs or NL on general graphs.
+`Checks det e ok p` supplies a language that decides `p` whenever `ok` holds.
+For example, the simple path test relies on uniqueness of predecessors.
+`andThen` discharges that condition using an earlier check. At the outermost
+level `ok` is `True`, so the bound covers every input. -/
 
 private def spaceClass (det : Bool) {α : Type} (e : α ↪ List Bool) : Set (Set α) :=
   if det then L e else NL e
@@ -256,6 +259,7 @@ private theorem path_simple (hN : ComputableInLogSpace N e encUnary)
     · have ha := ComputableInLogSpace.fst e encUnary
       have hp := ComputableInLogSpace.snd e encUnary
       have hc := cut_mem_L hN hs hE
+      -- The last predecessor p is a terminal, independent of the edge test.
       have reach := eqvGen_mem_L (hN.comp' ha) (hs.comp' ha) hp
         (E := {z | (z.1.1, z.2) ∈ cut N s E})
         (LogSpaceReducible.mem_L ⟨fun z => (z.1.1, z.2), by fun_prop, fun _ => Iff.rfl⟩ hc)
@@ -373,6 +377,7 @@ private theorem fromRoots (hg : ComputableInLogSpace g e encGraph)
   aligned hg (encGraph_lhs_logSpace.comp' hg) (encGraph_rhs_logSpace.comp' hg) hx hy pre
     (fun a h => ⟨(pre a h).1.left, (pre a h).1.right⟩) dst
 
+-- Check the head at each aligned pair, then compare all images of the left vertex.
 private theorem consistent :
     Checks det encGraph (Ready det) TermGraph.Consistent := by
   unfold TermGraph.Consistent
@@ -390,6 +395,7 @@ private theorem ready (det : Bool) : Checks det encGraph (fun _ => True) (Ready 
   · exact (wellFormed false).congr fun _ _ => by simp [Ready]
   · exact ((wellFormed true).and simple).congr fun _ _ => by simp [Ready]
 
+-- A total decoder can also parse junk. Test exact re-encoding before using its output.
 private theorem of_graph_test {P : Input → Prop}
     (h : Checks det encGraph (fun _ => True) P) :
     encGraph '' {G | P G} ∈ spaceClass det encBits := by
