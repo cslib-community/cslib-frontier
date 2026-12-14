@@ -75,10 +75,10 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 
 /-- Converse to `one_div_two_mul_rpow_le_dualTestMod_advantage` ([AnthropicLattices2026P03],
-§13.1, p. 49): if the cosine dual test for a nonzero `d ∈ L*` achieves advantage at least
+§13.1, p. 49): if the cosine dual test for `d ∈ L*` achieves advantage at least
 `(n ^ c)⁻¹` at width `s`, then `‖d‖ ≤ √(c * log n / π) / s`. -/
 theorem norm_le_of_dualTestMod_advantage (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
-    (d : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (hd : (d : E) ≠ 0) {F : Set E}
+    (d : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) {F : Set E}
     (hF : IsAddFundamentalDomain L.toAddSubgroup.op F volume) (s : ℝ) (hs : 0 < s) {n : ℕ}
     (hn : 1 ≤ n) {c : ℝ}
     (hadv : ((n : ℝ) ^ c)⁻¹ ≤
@@ -87,6 +87,9 @@ theorem norm_le_of_dualTestMod_advantage (L : Submodule ℤ E) [DiscreteTopology
         ∫ y, dualTestMod L d y ∂((ENNReal.ofReal (ZLattice.covolume L))⁻¹ •
           Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (volume.restrict F))) :
     ‖(d : E)‖ ≤ √(c * Real.log n / Real.pi) / s := by
+  by_cases hd : (d : E) = 0
+  · rw [hd, norm_zero]
+    positivity
   rw [dualTestMod_advantage L d hd hF s hs] at hadv
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
   have hexp : Real.exp (-(c * Real.log n)) ≤ Real.exp (-Real.pi * s ^ 2 * ‖(d : E)‖ ^ 2) := by
@@ -97,10 +100,10 @@ theorem norm_le_of_dualTestMod_advantage (L : Submodule ℤ E) [DiscreteTopology
     linarith [Real.exp_le_exp.mp hexp]
   exact (le_div_iff₀' hs).mpr (Real.le_sqrt_of_sq_le hsq)
 
-/-- Any lower bound `B ≤ ‖d‖` on a nonzero dual vector `d ∈ L*` forces the advantage of the
+/-- Any lower bound `B ≤ ‖d‖` on a dual vector `d ∈ L*` forces the advantage of the
 single-vector dual test `dualTestMod L d` at width `s` to be at most `exp (-π s² B²) / 2`. -/
 theorem dualTestMod_advantage_le_of_norm_ge (L : Submodule ℤ E) [DiscreteTopology L]
-    [IsZLattice ℝ L] (d : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (hd : (d : E) ≠ 0)
+    [IsZLattice ℝ L] (d : LinearMap.BilinForm.dualSubmodule (innerₗ E) L)
     {F : Set E} (hF : IsAddFundamentalDomain L.toAddSubgroup.op F volume) (s : ℝ) (hs : 0 < s)
     {B : ℝ} (hB : 0 ≤ B) (hdB : B ≤ ‖(d : E)‖) :
     ∫ y, dualTestMod L d y ∂(Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup)
@@ -108,6 +111,21 @@ theorem dualTestMod_advantage_le_of_norm_ge (L : Submodule ℤ E) [DiscreteTopol
       ∫ y, dualTestMod L d y ∂((ENNReal.ofReal (ZLattice.covolume L))⁻¹ •
         Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (volume.restrict F)) ≤
       Real.exp (-Real.pi * s ^ 2 * B ^ 2) / 2 := by
+  by_cases hd : (d : E) = 0
+  · have h1 : dualTestMod L d = 1 := funext fun y ↦ QuotientAddGroup.induction_on y fun x ↦ by
+      simp [dualTest, hd]
+    have : IsProbabilityMeasure (volume.withDensity
+        (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))) :=
+      isProbabilityMeasure_gaussianWeight s hs
+    have : IsProbabilityMeasure (Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup)
+        (volume.withDensity
+          (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E)))) :=
+      ⟨by rw [Measure.map_apply (by fun_prop) MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
+    have : IsProbabilityMeasure ((ENNReal.ofReal (ZLattice.covolume L volume))⁻¹ •
+        Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (volume.restrict F)) :=
+      ZLattice.isProbabilityMeasure_normalized_quotient L volume hF
+    simp only [h1, Pi.one_apply, integral_const, probReal_univ, one_smul, sub_self]
+    positivity
   rw [dualTestMod_advantage L d hd hF s hs]
   have hsq : B ^ 2 ≤ ‖(d : E)‖ ^ 2 := pow_le_pow_left₀ hB hdB 2
   have hps : 0 ≤ Real.pi * s ^ 2 := by positivity
@@ -163,20 +181,15 @@ theorem exists_near_lattice_advantage {n : ℕ} (hn : 1 ≤ n)
   let ν := volume.withDensity (fun x : EuclideanSpace ℝ (Fin n) ↦
     ENNReal.ofReal (gaussianWeight τ x / τ ^ finrank ℝ (EuclideanSpace ℝ (Fin n))))
   have : IsProbabilityMeasure ν := isProbabilityMeasure_gaussianWeight τ hτ
-  have hF0 : IsAddFundamentalDomain L.toAddSubgroup.op
-      (ZSpan.fundamentalDomain ((Free.chooseBasis ℤ L).ofZLatticeBasis ℝ)) volume :=
-    Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff.mpr
-      (ZLattice.isAddFundamentalDomain (Free.chooseBasis ℤ L) volume)
   have hA : MeasurableSet A :=
-    (ZLattice.normalized_quotient_image_le L volume hF0 (S := Metric.ball 0 ϱ)
-      Metric.isOpen_ball.measurableSet).1
+    ZLattice.measurableSet_quotient_image L Metric.isOpen_ball.measurableSet
   refine ⟨A.indicator 1, measurable_one.indicator hA, fun y ↦ ?_, fun {F} hF ↦ ?_⟩
   · by_cases hy : y ∈ A <;> simp [hy]
   · have hU : ((ENNReal.ofReal (ZLattice.covolume L volume))⁻¹ •
         Measure.map q (volume.restrict F)).real A ≤
         volume.real (Metric.ball (0 : EuclideanSpace ℝ (Fin n)) ϱ) := by
-      have hle := (ZLattice.normalized_quotient_image_le L volume hF (S := Metric.ball 0 ϱ)
-        Metric.isOpen_ball.measurableSet).2
+      have hle := ZLattice.normalized_quotient_image_le L volume hF (S := Metric.ball 0 ϱ)
+        Metric.isOpen_ball.measurableSet
       rw [Measure.real_def, Measure.real_def]
       refine ENNReal.toReal_mono measure_ball_lt_top.ne (hle.trans_eq ?_)
       rw [hcov, ENNReal.ofReal_one, inv_one, one_mul]
@@ -300,7 +313,7 @@ theorem exists_dualAttack_tightness {n : ℕ} (hn : 6 ≤ n) :
     rw [hR, volume_real_ball_unitBallRadius hn0 (by positivity)]
     linarith [pow_lt_one₀ (by norm_num : (0 : ℝ) ≤ 96 / 100) (by norm_num) hn0]
   obtain ⟨Λ, hDΛ, hZΛ, hcovΛ, hlong⟩ :=
-    ZLattice.exists_covolume_one_norm_ge (n := n) (by omega) hRvol
+    ZLattice.exists_covolume_one_norm_ge (n := n) hRvol
   have : DiscreteTopology Λ := hDΛ
   have : IsZLattice ℝ Λ := hZΛ
   let L := LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) Λ
@@ -356,7 +369,7 @@ private example :
   refine ⟨L, hD, hZ, τ, a, hτ, hmeas, hrange, fun hF ↦ ⟨hadv hF, fun d hd0 ↦ ?_⟩⟩
   have : DiscreteTopology L := hD
   have : IsZLattice ℝ L := hZ
-  have hle := dualTestMod_advantage_le_of_norm_ge L d hd0 hF τ hτ
+  have hle := dualTestMod_advantage_le_of_norm_ge L d hF τ hτ
     (by positivity : 0 ≤ 7 / 100 * √(6 : ℕ) / τ) (hdual d.val d.property hd0)
   refine hle.trans_eq ?_
   congr 2
