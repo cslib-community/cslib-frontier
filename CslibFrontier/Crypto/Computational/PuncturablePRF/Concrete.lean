@@ -257,22 +257,45 @@ theorem exists_withinControlProfile_pprfHopDistinguisher {σ : Type} (encσ : σ
         WithinPPRFControl encPuncturedChallenge encσ n B adversary →
         WithinDistinguisherControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (pprfHopDistinguisher generator inLen idealLeaf adversary) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStageProgramsWrapper_bool_controlTime
+  have hwrap (idealLeaf : Bool) := exists_twoStage_controlTime
     (hprep₁ := computableInPolyTime_pprfPrepChoose)
-    (hglue := fun idealLeaf => (isPPTOn_pprfHopGlue hgenerator hinLen idealLeaf).preprocess
+    (hglue := (isPPTOn_pprfHopGlue hgenerator hinLen idealLeaf).preprocess
       (computableInPolyTime_pprfGlueArg encσ))
-    (hprep₂ := fun _ => computableInPolyTime_pprfPrepGuessSelective encσ)
+    (hprep₂ := computableInPolyTime_pprfPrepGuessSelective encσ)
     (hpost := computableInPolyTime_pprfPost encσ)
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B idealLeaf ⟨hchoose, hguess⟩ => ?_⟩
-  refine (hwrap n (fun ⟨k, u⟩ => (adversary k).choose u)
-    (fun ⟨k, state, pc⟩ => (adversary k).guess state pc) B idealLeaf hchoose hguess).congr
-      fun x => ?_
-  have hev := eval_pprfWrapper_eq generator inLen idealLeaf adversary id x.1 x.2
-  have hadv : (fun k => (⟨(adversary k).choose,
-      fun st pc => (adversary k).guess st (id pc)⟩ :
-        TwoStage Unit (List Bool) PuncturedChallenge Bool σ)) = adversary := rfl
-  rw [hadv] at hev
-  simpa only [pprfPrepChoose, pprfGlueArg, pprfPrepGuessSelective, id_eq] using hev
+  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := hwrap false
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := hwrap true
+  refine ⟨k₀ + k₁, s₀ + s₁, c₀ + c₁, d₀ + d₁, by omega, by omega,
+    fun n adversary B idealLeaf ⟨hchoose, hguess⟩ => ?_⟩
+  have hev (x : ℕ × List Bool) :
+      ProbComp.eval (do
+        let c₁ ← (adversary (pprfPrepChoose x).1).choose (pprfPrepChoose x).2
+        let g ← pprfHopGlue generator inLen idealLeaf (pprfGlueArg (x, c₁))
+        let c₂ ← (adversary (pprfPrepGuessSelective ((x, c₁), g)).1).guess
+          (pprfPrepGuessSelective ((x, c₁), g)).2.1
+          (pprfPrepGuessSelective ((x, c₁), g)).2.2
+        pure (pprfPost (((x, c₁), g), c₂))) =
+      ProbComp.eval (pprfHopDistinguisher generator inLen idealLeaf adversary x.1 x.2) := by
+    have hev := eval_pprfWrapper_eq generator inLen idealLeaf adversary id x.1 x.2
+    have hadv : (fun k => (⟨(adversary k).choose,
+        fun st pc => (adversary k).guess st (id pc)⟩ :
+          TwoStage Unit (List Bool) PuncturedChallenge Bool σ)) = adversary := rfl
+    rw [hadv] at hev
+    simpa only [pprfPrepChoose, pprfGlueArg, pprfPrepGuessSelective, id_eq] using hev
+  have hmono {k' s' c' d' : ℕ} (hk : k' ≤ k₀ + k₁) (hs : s' ≤ s₀ + s₁)
+      (hc : c' ≤ c₀ + c₁) (hd : d' ≤ d₀ + d₁) {p}
+      (hp : WithinControlProfile (encProd encUnary encBits) encBool n
+        (twoStageWrapperControlProfile k' s' c' d' B) p) :
+      WithinControlProfile (encProd encUnary encBits) encBool n
+        (twoStageWrapperControlProfile (k₀ + k₁) (s₀ + s₁) (c₀ + c₁) (d₀ + d₁) B) p :=
+    hp.mono (by dsimp only [twoStageWrapperControlProfile]; omega)
+      (by dsimp only [twoStageWrapperControlProfile]; omega) fun _ =>
+      twoStageWrapperSteps_le hc hd (fun _ => le_rfl) (fun _ => le_rfl) _
+  cases idealLeaf
+  · exact (hmono (by omega) (by omega) (by omega) (by omega)
+      (h₀ n B _ _ hchoose hguess)).congr hev
+  · exact (hmono (by omega) (by omega) (by omega) (by omega)
+      (h₁ n B _ _ hchoose hguess)).congr hev
 
 /-- **Finite-control wrapper bound for `pprfHopDistinguisher … false (ignoreValue adversary)`
 (co-path PPRF)**: fixed overheads `(kGlue, sGlue, c, d)` lift any `WithinPPRFControl` co-path
@@ -287,15 +310,15 @@ theorem exists_withinControlProfile_pprfCopathDistinguisher {σ : Type} (encσ :
         WithinPPRFControl encPuncturedKeyWord encσ n B adversary →
         WithinDistinguisherControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStageProgramsWrapper_controlTime
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStage_controlTime
     (hprep₁ := computableInPolyTime_pprfPrepChoose)
     (hglue := (isPPTOn_pprfHopGlue hgenerator hinLen false).preprocess
       (computableInPolyTime_pprfGlueArg encσ))
     (hprep₂ := computableInPolyTime_pprfPrepGuessCopath encσ)
     (hpost := computableInPolyTime_pprfPost encσ)
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B ⟨hchoose, hguess⟩ => ?_⟩
-  refine (hwrap n (fun ⟨k, u⟩ => (adversary k).choose u)
-    (fun ⟨k, state, pk⟩ => (adversary k).guess state pk) B hchoose hguess).congr fun x => ?_
+  refine (hwrap n B (fun ⟨k, u⟩ => (adversary k).choose u)
+    (fun ⟨k, state, pk⟩ => (adversary k).guess state pk) hchoose hguess).congr fun x => ?_
   have hev := eval_pprfWrapper_eq generator inLen false adversary (fun pc => pc.key) x.1 x.2
   have hign : (fun k => (⟨(adversary k).choose,
       fun st pc => (adversary k).guess st pc.key⟩ :
@@ -395,9 +418,9 @@ theorem pprfSelective_indistinguishableWithin_upTo {σ : Type} (encσ : σ ↪ L
     exists_withinControlProfile_pprfHopDistinguisher encσ hgenerator hinLen
   exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hA =>
     pprfSelective_bound_of_hops generator inLen adversary n
-      (hprg n _ _ (withinControlProfileUpTo_of_twoStageProgramsWrapperControl
+      (hprg n _ _ (withinControlProfileUpTo_of_twoStageControl
         (fun B' h₁ h₂ => htime n adversary B' false ⟨h₁, h₂⟩) hA.1 hA.2))
-      (hprg n _ _ (withinControlProfileUpTo_of_twoStageProgramsWrapperControl
+      (hprg n _ _ (withinControlProfileUpTo_of_twoStageControl
         (fun B' h₁ h₂ => htime n adversary B' true ⟨h₁, h₂⟩) hA.1 hA.2))⟩
 
 /-- **Finite-control concrete `(k, s, t, ε)` transfer for co-path pseudorandomness**: factor
@@ -453,7 +476,7 @@ theorem pprfCopath_indistinguishableWithin_upTo {σ : Type} (encσ : σ ↪ List
   rw [advantage_pprfCopath_eq]
   push_cast
   exact mul_le_mul_of_nonneg_left
-    (hprg n _ _ (withinControlProfileUpTo_of_twoStageProgramsWrapperControl
+    (hprg n _ _ (withinControlProfileUpTo_of_twoStageControl
       (fun B' h₁ h₂ => htime n adversary B' ⟨h₁, h₂⟩) hA.1 hA.2))
     (Nat.cast_nonneg _)
 
