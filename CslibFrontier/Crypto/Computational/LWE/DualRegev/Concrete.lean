@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
+public import CslibFrontier.Crypto.Computational.LWE.Concrete
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -30,11 +32,12 @@ of [GentryPeikertVaikuntanathan2008] via [Peikert2016], Section 5.2.2) with:
 * **Finite-control concrete IND-CPA transfers:** tracks exact
   machine-dimension overheads `(kGlue, sGlue, c, d)` for `DualRegev.lweDistinguisher` via
   `Encryption.exists_twoStageWrapper_controlTime` (`exists_withinControlProfile_lweDistinguisher`,
-  `exists_withinLWEControl_lweDistinguisher`), lifts both word-level (`WithinDistinguisherControl`)
-  and typed (`WithinLWEControl`) finite-control concrete `(m + 1)`-sample `DecisionLWE` bounds to
+  `exists_withinLWEControl_lweDistinguisher`), lifts word-level (`WithinDistinguisherControl`) and
+  typed (`LWE.WithinLWEControl`) finite-control concrete `(m + 1)`-sample `DecisionLWE` bounds to
   `Encryption.WithinStageControl` and scalar `Encryption.WithinStageControlUpTo` concrete IND-CPA
   bounds with additive error `dualRegevConcreteError (n k) (m k) (w k) ε = 2 * ε + hidingError`,
-  and recovers uniform strict-PPT asymptotic `DecisionLWE` and `Encryption.INDCPA`.
+  and recovers uniform strict-PPT asymptotic `Encryption.INDCPA` (using
+  `Cslib.Crypto.decisionLWE_of_controlWithin`).
 * **Non-vacuous parameter-regime bounds:** derives `hidingError < 1` whenever `w * n < m`,
   `hidingError ≤ 1 / 2 ^ s` whenever `w * n + 2 * s ≤ m`, and `dualRegevConcreteError < 1`.
 * **Unconditional parameter-necessity breaks and refutations:**
@@ -55,8 +58,6 @@ of [GentryPeikertVaikuntanathan2008] via [Peikert2016], Section 5.2.2) with:
 
 ## Main definitions
 
-* `Cslib.Crypto.DualRegev.WithinLWEControl`: finite-control `ControlProfile` predicate for typed
-  `LWE.Distinguisher`.
 * `Cslib.Crypto.DualRegev.dualRegevConcreteError`: total concrete IND-CPA advantage bound.
 * `Cslib.Crypto.DualRegev.trivialScalarAdversary`: uniform strict-PPT attack at `m = 0` or `n = 0`.
 * `Cslib.Crypto.DualRegev.keySearchAdversary`: computable `2 ^ m` binary-secret recovery attack.
@@ -75,8 +76,7 @@ of [GentryPeikertVaikuntanathan2008] via [Peikert2016], Section 5.2.2) with:
   `Cslib.Crypto.DualRegev.indcpaControlWithin_upTo_of_distinguisherControl`,
   `Cslib.Crypto.DualRegev.indcpaControlWithin`, `Cslib.Crypto.DualRegev.indcpaControlWithin_upTo`:
   finite-control concrete IND-CPA transfers.
-* `Cslib.Crypto.DualRegev.decisionLWE_of_controlWithin`,
-  `Cslib.Crypto.DualRegev.indcpa_of_distinguisherControlWithin`,
+* `Cslib.Crypto.DualRegev.indcpa_of_distinguisherControlWithin`,
   `Cslib.Crypto.DualRegev.indcpa_of_controlWithin`: asymptotic recovery from finite-control bounds.
 * `Cslib.Crypto.DualRegev.not_indCPA_of_zeroDimOrSamples`,
   `Cslib.Crypto.DualRegev.not_indcpaWithin_keySearch`,
@@ -104,19 +104,12 @@ open scoped BigOperators ENNReal NNReal _root_.Matrix
 
 /-! ### Finite-control predicates and concrete advantage surface -/
 
-/-- A typed decision-LWE distinguisher runs within finite-control profile `B` (`B.tapes`,
-`B.states`, `B.profile`) on encoded inputs `LWE.encInput n m w x`. -/
-abbrev WithinLWEControl (n m w : ℕ → ℕ) (security : ℕ)
-    (B : Probability.ControlTime.ControlProfile) (D : LWE.Distinguisher n m w) : Prop :=
-  Probability.ControlTime.WithinControlProfile (LWE.encInput n m w) encBool security B fun x =>
-    D x.secParam x.matrix x.target
-
 /-- Any word-level finite-control distinguisher `W` yields a typed `LWE.Distinguisher.ofWords W`
 within the same finite-control profile `B`. -/
 theorem withinLWEControl_ofWords {n m w : ℕ → ℕ} {security : ℕ}
     {B : Probability.ControlTime.ControlProfile} {W : Crypto.Distinguisher}
     (hW : WithinDistinguisherControl security B W) :
-    WithinLWEControl n m w security B (LWE.Distinguisher.ofWords W) := by
+    LWE.WithinLWEControl n m w security B (LWE.Distinguisher.ofWords W) := by
   rcases hW with ⟨k, State, hfin, machine, hk, hs, hrun⟩
   exact ⟨k, State, hfin, machine, hk, hs, fun x => hrun (LWE.Input.words x)⟩
 
@@ -220,8 +213,9 @@ theorem exists_withinControlProfile_lweDistinguisher {n m w : ℕ → ℕ}
   simp only [lweDistinguisher, lwePrepChoose, lweGlue, lwePrepGuess, lwePost,
     ProbComp.eval_bind, ProbComp.eval_pure]
 
-/-- Typed `WithinLWEControl` lift for `LWE.Distinguisher.ofWords (lweDistinguisher n m w adversary)`
-with the same fixed overheads `(kGlue, sGlue, c, d)`. -/
+/-- Typed `LWE.WithinLWEControl` lift for
+`LWE.Distinguisher.ofWords (lweDistinguisher n m w adversary)` with the same fixed overheads
+`(kGlue, sGlue, c, d)`. -/
 theorem exists_withinLWEControl_lweDistinguisher {n m w : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
@@ -229,7 +223,7 @@ theorem exists_withinLWEControl_lweDistinguisher {n m w : ℕ → ℕ}
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (security : ℕ) (adversary : Encryption.Adversary) (B : StageControlProfile),
         WithinStageControl encBool security B adversary →
-        WithinLWEControl n (fun k => m k + 1) w security
+        LWE.WithinLWEControl n (fun k => m k + 1) w security
           (twoStageWrapperControlProfile kGlue sGlue c d B)
           (LWE.Distinguisher.ofWords (lweDistinguisher n m w adversary)) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := exists_withinControlProfile_lweDistinguisher hn hm hw
@@ -310,7 +304,7 @@ theorem indcpaControlWithin_upTo_of_distinguisherControl {n m w η maxLen : ℕ 
 
 /-- **Finite-control concrete `(k, s, t, ε)` IND-CPA transfer for dual-Regev encryption**
 (formal adaptation of [GentryPeikertVaikuntanathan2008] / [Peikert2016], Section 5.2.2): transfers
-any typed `WithinLWEControl` bound on `(m + 1)`-sample `LWE.realGame` vs. `LWE.randomGame` to
+any typed `LWE.WithinLWEControl` bound on `(m + 1)`-sample `LWE.realGame` vs. `LWE.randomGame` to
 `WithinStageControl` IND-CPA security with bound `2 * ε + hidingError`. -/
 theorem indcpaControlWithin {n m w η : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
@@ -323,7 +317,7 @@ theorem indcpaControlWithin {n m w η : ℕ → ℕ}
         (PMF.pi fun _ : Fin (m security + 1) => LWE.noiseLaw (w security) (η security))
         (D security))
       (fun D security => LWE.randomGame (D security))
-      (WithinLWEControl n (fun k => m k + 1) w) ε) :
+      (LWE.WithinLWEControl n (fun k => m k + 1) w) ε) :
     ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
       (fun adversary security => ProbComp.eval (Encryption.game
         (fun k => keyGenSerialized (n k) (m k) (w k))
@@ -374,23 +368,6 @@ theorem indcpaControlWithin_upTo {n m w η maxLen : ℕ → ℕ}
   rw [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble]
   exact hLWE security b (LWE.Distinguisher.ofWords W) (withinControlProfileUpTo_lwe_ofWords hW)
 
-/-- Recover uniform strict-PPT asymptotic `DecisionLWE` from finite-control `WithinLWEControl`
-bounds whose error surface is negligible for every polynomially bounded `ControlProfile`. -/
-theorem decisionLWE_of_controlWithin {n m w : ℕ → ℕ}
-    {noise : (security : ℕ) → PMF (ZMod (2 ^ w security))}
-    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun D security => LWE.realGame
-        (PMF.uniformOfFintype (Fin (n security) → ZMod (2 ^ w security)))
-        (PMF.pi fun _ : Fin (m security) => noise security) (D security))
-      (fun D security => LWE.randomGame (D security)) (WithinLWEControl n m w) ε)
-    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun security => ε security b) :
-    DecisionLWE n m w noise := by
-  intro D hD
-  obtain ⟨b, hb, hw⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hD
-  exact negligible_of_le (hneg b hb) fun security => hLWE security b D (hw security)
-
 open Filter in
 /-- Recover asymptotic `Encryption.INDCPA` directly from finite-control `WithinDistinguisherControl`
 bounds on `(m + 1)`-sample LWE and an eventual entropy margin `w * n + 2 * security ≤ m`. -/
@@ -421,8 +398,8 @@ theorem indcpa_of_distinguisherControlWithin {n m w η : ℕ → ℕ}
     fun security => hconc security B adversary (hwB security)
 
 open Filter in
-/-- Recover asymptotic `Encryption.INDCPA` directly from typed `WithinLWEControl` concrete bounds
-and an eventual entropy margin `w * n + 2 * security ≤ m`. -/
+/-- Recover asymptotic `Encryption.INDCPA` directly from typed `LWE.WithinLWEControl` concrete
+bounds and an eventual entropy margin `w * n + 2 * security ≤ m`. -/
 theorem indcpa_of_controlWithin {n m w η : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
@@ -435,7 +412,7 @@ theorem indcpa_of_controlWithin {n m w η : ℕ → ℕ}
         (PMF.pi fun _ : Fin (m security + 1) => LWE.noiseLaw (w security) (η security))
         (D security))
       (fun D security => LWE.randomGame (D security))
-      (WithinLWEControl n (fun k => m k + 1) w) ε)
+      (LWE.WithinLWEControl n (fun k => m k + 1) w) ε)
     (hneg : ∀ b : Probability.ControlTime.ControlProfile,
       PolynomiallyBounded b.profile → Negligible fun security => ε security b) :
     Encryption.INDCPA (fun k => keyGenSerialized (n k) (m k) (w k))
@@ -487,24 +464,6 @@ private theorem advantage_eq_one_of_eval_pure {experiment : Bool → ℕ → Pro
     Encryption.advantage experiment security = 1 := by
   rw [Encryption.advantage, h0, h1, Game.advantage_pure_false_left,
     Game.succProbability_eq_one_iff]
-
-private theorem not_negligible_of_frequently_ge {f : ℕ → ℝ≥0} {c : ℝ≥0} (hc : 0 < c)
-    (hf : ∃ᶠ k in Filter.atTop, c ≤ f k) : ¬ Negligible f := by
-  intro hneg
-  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp ((hneg 1).eventually (gt_mem_nhds one_pos))
-  obtain ⟨k, hkN, hck⟩ := hf.forall_exists_of_atTop (max N (Nat.ceil (1 / (c : ℝ)) + 1))
-  have hlt : (k : ℝ) ^ 1 * (f k : ℝ) < 1 := hN k ((le_max_left _ _).trans hkN)
-  have hk2 : (Nat.ceil (1 / (c : ℝ)) : ℝ) + 1 ≤ (k : ℝ) := by
-    exact_mod_cast (le_max_right N (Nat.ceil (1 / (c : ℝ)) + 1)).trans hkN
-  have hposC : (0 : ℝ) < (c : ℝ) := hc
-  have hkR : 1 / (c : ℝ) < (k : ℝ) := lt_of_le_of_lt (Nat.le_ceil _) (by linarith)
-  have h1 : 1 < (k : ℝ) * (c : ℝ) := by
-    simpa [mul_comm] using (div_lt_iff₀ hposC).mp hkR
-  have hcR : (c : ℝ) ≤ (f k : ℝ) := by exact_mod_cast hck
-  have h2 : (k : ℝ) * (c : ℝ) ≤ (k : ℝ) * (f k : ℝ) :=
-    mul_le_mul_of_nonneg_left hcR (by positivity)
-  have hlt1 : (k : ℝ) * (f k : ℝ) < 1 := by simpa using hlt
-  linarith
 
 /-! ### Strict-PPT attack for degenerate `m = 0` or `n = 0` -/
 
@@ -608,7 +567,7 @@ theorem not_indCPA_of_zeroDimOrSamples {n m w η : ℕ → ℕ}
         (trivialScalarAdversary w)) security :=
     hfreq.mono fun security ⟨hdeg, hwPos, hm⟩ =>
       (advantage_game_trivialScalarAdversary_eq_one hdeg hwPos hm).symm.le
-  exact not_negligible_of_frequently_ge one_pos hfreq1
+  exact not_negligible_of_frequently_ge one_ne_zero hfreq1
     (hind (trivialScalarAdversary w) (isPPT_trivialScalarAdversary hw))
 
 /-! ### Computable `2 ^ m` binary-secret search (necessity of computational bounds) -/
@@ -746,9 +705,6 @@ theorem isPPT_lweParityOneDistinguisher {m w : ℕ → ℕ}
   have _ := hw
   realize_ppt [lweParityOneDistinguisher]
 
-private theorem noiseLaw_zero (w : ℕ) : LWE.noiseLaw w 0 = PMF.pure 0 := by
-  simp [LWE.noiseLaw]
-
 private theorem lweParityOne_ofWords_eq {n m w : ℕ} (hn : n = 1)
     (A : _root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)))
     (b : Fin (m + 1) → ZMod (2 ^ w)) :
@@ -790,17 +746,7 @@ theorem succProbability_realEnsemble_lweParityOne {n m w η : ℕ → ℕ} {secu
       (LWE.realEnsemble n (fun k => m k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) security)
       (lweParityOneDistinguisher m w security)) = 1 := by
   rw [Game.succProbability_eq_one_iff, LWE.distinguishingGame_realEnsemble, LWE.realGame,
-    hη, noiseLaw_zero]
-  have hpi : (PMF.pi fun _ : Fin (m security + 1) => PMF.pure (0 : ZMod (2 ^ w security))) =
-      PMF.pure 0 := by
-    ext v
-    by_cases hv : v = 0
-    · subst hv; simp [Probability.PMF.pi_apply]
-    · obtain ⟨i, hi⟩ := Function.ne_iff.mp hv
-      have hi0 : v i ≠ 0 := hi
-      simp only [Probability.PMF.pi_apply, PMF.pure_apply, hv, ↓reduceIte]
-      exact Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi0)
-  rw [hpi]
+    hη, LWE.pi_noiseLaw_zero]
   simp only [pmf_norm]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
   rw [LWE.eval_realExperiment]

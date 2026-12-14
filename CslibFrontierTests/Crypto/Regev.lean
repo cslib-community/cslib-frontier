@@ -404,7 +404,7 @@ example {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
             (Homomorphic.GSW.Parameters.noise k))
         (D k))
       (fun D k => LWE.randomGame (D k))
-      (DualRegev.WithinLWEControl Homomorphic.GSW.Parameters.dimension
+      (LWE.WithinLWEControl Homomorphic.GSW.Parameters.dimension
         (fun k => Homomorphic.GSW.Parameters.samples k + 1)
         Homomorphic.GSW.Parameters.width)
       ε) :
@@ -495,7 +495,7 @@ example {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
             (Homomorphic.GSW.Parameters.noise k))
         (D k))
       (fun D k => LWE.randomGame (D k))
-      (DualRegev.WithinLWEControl Homomorphic.GSW.Parameters.dimension
+      (LWE.WithinLWEControl Homomorphic.GSW.Parameters.dimension
         (fun k => Homomorphic.GSW.Parameters.samples k + 1)
         Homomorphic.GSW.Parameters.width)
       ε)
