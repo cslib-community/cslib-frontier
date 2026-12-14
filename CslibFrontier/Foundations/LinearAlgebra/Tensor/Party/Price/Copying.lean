@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Specialization
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
 
 /-!
 # Coefficient extraction and degeneration for copying a common label
@@ -38,28 +38,21 @@ open Finset Polynomial
 
 variable {K : Type*} {I J : Type} [Field K] [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J]
 
-private theorem coeffIndicator {N : ℕ} (u : Fin N ↪ K) (m : ℕ) :
-    ∃ c : Fin N → K, ∀ k < N, (if k = m then 1 else 0) = ∑ j, c j * u j ^ k := by
-  refine ⟨fun j => (Lagrange.basis univ u j).coeff m, fun k hk => ?_⟩
-  have hd : (X ^ k : K[X]).degree < ((univ : Finset (Fin N)).card : WithBot ℕ) := by
-    simpa using (show (k : WithBot ℕ) < (N : WithBot ℕ) by exact_mod_cast hk)
-  have h := congrArg (fun p : K[X] => p.coeff m) (Lagrange.eq_interpolate u.injective.injOn hd)
-  simpa only [Lagrange.interpolate_apply, finsetSum_coeff, coeff_C_mul, eval_pow, eval_X,
-    coeff_X_pow, eq_comm, mul_comm] using h
-
 /-- A bounded equation on the sum of local nonnegative integers is a restriction of a
 diagonal: each of its `N` labels selects one interpolation node. -/
 private theorem sumWeightIndicator_le_unit [Nonempty J] (t : PartyTensor K J)
     (w : ∀ j, t.Index j → ℕ) {N : ℕ} (u : Fin N ↪ K) (m : ℕ)
     (hN : ∀ x : ∀ j, t.Index j, ∑ j, w j (x j) < N) :
     t.withEntry (fun x => if ∑ j, w j (x j) = m then 1 else 0) ≤ unit K J N := by
-  obtain ⟨c, hc⟩ := coeffIndicator u m
   let j₀ := Classical.choice ‹Nonempty J›
-  refine le_unit_iff.mpr ?_
-  refine ⟨fun a j x => (if j = j₀ then c a else 1) * u a ^ w j x, ?_⟩
-  intro x
-  rw [withEntry_entry, hc _ (hN x)]
-  refine sum_congr rfl fun a _ => ?_
+  refine le_unit_iff.mpr ⟨fun a j x =>
+    (if j = j₀ then (Lagrange.basis univ u a).coeff m else 1) * u a ^ w j x, fun x => ?_⟩
+  have h := Lagrange.coeff_eq_sum_coeff_basis_smul_eval (s := univ) (R := K) u.injective.injOn
+    (q := X ^ ∑ j, w j (x j)) (by simpa using hN x) m
+  simp only [coeff_X_pow, eval_pow, eval_X, Algebra.algebraMap_self, RingHom.id_apply,
+    smul_eq_mul] at h
+  rw [withEntry_entry]
+  refine (if_congr eq_comm rfl rfl).trans (h.trans (sum_congr rfl fun a _ => ?_))
   rw [prod_mul_distrib, Fintype.prod_ite_eq', ← Finset.prod_pow_eq_pow_sum]
 
 /-- Filtering an array on an arbitrary family of legs costs a diagonal on exactly those legs.
@@ -83,8 +76,9 @@ theorem sumWeightSlice_le_mul_push [Nonempty J] (t : PartyTensor K I) (π : J �
 variable {Y : Type*} [PseudoMetricSpace Y]
 
 /-- Keeping the zero face of a sum of local integral weights preserves any upper price bound
-if the sum is nonnegative on the tensor support. The weights on individual legs may be negative. -/
-theorem PricedSpace.price_zeroFace_le [Infinite K] (P : PricedSpace K Y)
+if the sum is nonnegative on the tensor support and the zero face is nonzero. The weights on
+individual legs may be negative. -/
+theorem PricedSpace.price_zeroFace_le (P : PricedSpace K Y)
     (z : I → Y) (t : PartyTensor K I) (w : ∀ i, t.Index i → ℤ)
     (hw : ∀ x, t.entry x ≠ 0 → 0 ≤ ∑ i, w i (x i))
     (hne : ∃ x, t.entry x ≠ 0 ∧ ∑ i, w i (x i) = 0) :
@@ -93,41 +87,42 @@ theorem PricedSpace.price_zeroFace_le [Infinite K] (P : PricedSpace K Y)
   rcases isEmpty_or_nonempty I with h | h
   · simp only [Finset.sum_of_isEmpty, ↓reduceIte]
     exact le_rfl
-  let n (x : ∀ i, t.Index i) := ∑ i, w i (x i)
-  let f (x : ∀ i, t.Index i) : K[X] := C (t.entry x) * X ^ (n x).toNat
-  have hzero (x : ∀ i, t.Index i) : (f x).eval 0 =
-      if ∑ i, w i (x i) = 0 then t.entry x else 0 := by
+  set s := t.withEntry fun x => if ∑ i, w i (x i) = 0 then t.entry x else 0
+  -- Shift each leg's weights by `d i` to make them nonnegative. The zero face is then the
+  -- coefficient of `ε ^ D` of a diagonal cover of `t` by itself, and no lower power occurs.
+  let d (i : I) : ℕ := ∑ a, (w i a).natAbs
+  have hd (i : I) (a : t.Index i) : 0 ≤ w i a + d i := by
+    have : (w i a).natAbs ≤ d i :=
+      single_le_sum (f := fun a => (w i a).natAbs) (fun _ _ => Nat.zero_le _) (mem_univ a)
+    omega
+  let D := ∑ i, d i
+  have hcover : s.BorderCoveredBy D fun _ : Unit => t := by
+    refine ⟨fun _ i (a b : t.Index i) => if b = a then X ^ (w i a + d i).toNat else 0,
+      fun (x : ∀ i, t.Index i) k hk => ?_⟩
+    have hdeg : ((∑ i, (w i (x i) + d i).toNat : ℕ) : ℤ) = ∑ i, w i (x i) + D := by
+      simp only [D, Nat.cast_sum, ← sum_add_distrib]
+      exact sum_congr rfl fun i _ => Int.toNat_of_nonneg (hd i (x i))
+    rw [Fintype.sum_unique]
+    change (localApply (fun i (a b : t.Index i) => if b = a then X ^ (w i a + d i).toNat else 0)
+      (fun y => C (t.entry y)) x).coeff k = _
+    rw [localApply_map (fun i a => X ^ (w i a + d i).toNat) (fun _ a => a), prod_pow_eq_pow_sum,
+      mul_comm, coeff_C_mul_X_pow]
     by_cases hx : t.entry x = 0
-    · simp [f, hx]
-    · have hn := hw x hx
-      by_cases hz : n x = 0
-      · simp [f, hz, ← show n x = ∑ i, w i (x i) from rfl]
-      · have hp : (n x).toNat ≠ 0 := by change 0 ≤ n x at hn; omega
-        simp [f, hp, ← show n x = ∑ i, w i (x i) from rfl, hz]
-  have h := P.price_le_at_zero z t f (b := P.price z t) ?_ ?_
-  · simpa only [hzero] using h
-  · intro a ha hne'
-    obtain ⟨x, hx⟩ := hne'
-    refine P.price_le_of_le z (y := x) ?_ hx
-    apply le_of_map (s := t.withEntry fun y => (f y).eval a) (t := t)
-      (fun i s => a ^ w i s) (fun _ s => s)
-    intro y
-    by_cases hy : t.entry y = 0
-    · simp [f, hy]
-    · have he : ((n y).toNat : ℤ) = n y := Int.toNat_of_nonneg (hw y hy)
-      have hprod : ∏ i, a ^ w i (y i) = a ^ n y := by
-        unfold n
-        induction (univ : Finset I) using Finset.induction_on with
-        | empty => simp
-        | insert j s hj ih => simp [hj, ih, zpow_add₀ ha]
-      simp only [withEntry_entry, f, eval_mul, eval_C, eval_pow, eval_X, hprod]
-      rw [← he, zpow_natCast, Int.toNat_natCast, mul_comm]
-  · obtain ⟨x, hx, hwt⟩ := hne
-    exact ⟨x, by simpa only [hzero, hwt, ↓reduceIte] using hx⟩
+    · simp [s, hx]
+    have := hw x hx
+    simp only [s, withEntry_entry]
+    split_ifs <;> first | rfl | omega
+  have hF := (P.point z).apply_le_of_borderCoveredBy id s (fun q hq => absurd ⟨q, rfl⟩ hq)
+    hcover (M := P.point z t) fun _ => le_rfl
+  rw [Fintype.card_unit, Nat.cast_one, Real.one_rpow, one_mul] at hF
+  obtain ⟨x, hx, hx0⟩ := hne
+  have hpos : 0 < P.point z s := zero_lt_one.trans_le <|
+    (P.point z).toUpperFunctional.one_le (y := x) (by simpa [s, hx0] using hx)
+  exact mul_le_mul_of_nonneg_left (Real.log_le_log hpos hF) (P.scale_nonneg z)
 
 omit [DecidableEq J] in
 /-- A zero face also allows repeated marked legs at one party: their local weights add. -/
-theorem PricedSpace.price_zeroFace_le_of_legs [Infinite K] (P : PricedSpace K Y)
+theorem PricedSpace.price_zeroFace_le_of_legs (P : PricedSpace K Y)
     (z : I → Y) (t : PartyTensor K I) (π : J → I) (w : ∀ j, t.Index (π j) → ℤ)
     (hw : ∀ x, t.entry x ≠ 0 → 0 ≤ ∑ j, w j (x (π j)))
     (hne : ∃ x, t.entry x ≠ 0 ∧ ∑ j, w j (x (π j)) = 0) :
