@@ -317,7 +317,8 @@ private theorem isFlagMonotone_realHandler : IsFlagMonotone (realHandler (O := O
   · supp_cases hx [realHandler, gameHandler, advStep] with ⟨⟨a₀, c₀⟩, -, rfl⟩
     rfl
 
-private theorem isFlagMonotone_splitHandler : IsFlagMonotone (splitHandler (O := O) L) := by
+/-- The split world never lowers the bad flag. -/
+theorem isFlagMonotone_splitHandler : IsFlagMonotone (splitHandler (O := O) L) := by
   rintro (q | r | q) st x hx
   · exact isFlagMonotone_chainStep _ (fun q c x hx =>
       identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second q (c, true) rfl x hx) q st x hx
@@ -363,7 +364,7 @@ private def kill (x : α × (ChainState Block × Bool)) : Option α :=
   if x.2.2 then none else some x.1
 
 /-- Hide the caches of the keys that the chain used. -/
-private def mask (s : ChainState Block × Bool) : ChainState Block × Bool :=
+@[expose] def mask (s : ChainState Block × Bool) : ChainState Block × Bool :=
   (⟨fun K => if s.1.claimed K then [] else s.1.cache K, s.1.claimed⟩, s.2)
 
 omit [Fintype Block] [Nonempty Block] in
@@ -376,7 +377,7 @@ private theorem mask_update (st : ChainState Block) (K : Block × Block) (c : Ca
   rcases eq_or_ne K' K with rfl | hK <;> simp [*]
 
 /-- The split world's answers to the adversary do not read the caches of the chain's keys. -/
-private theorem splitAdvStep_map_mask (q : IdealCipher.Query (Block × Block) Block)
+theorem splitAdvStep_map_mask (q : IdealCipher.Query (Block × Block) Block)
     (s : ChainState Block × Bool) :
     (splitAdvStep q s).map (fun x => (x.1, mask x.2)) = splitAdvStep q (mask s) := by
   rcases s with ⟨st, b⟩
@@ -406,7 +407,7 @@ private theorem splitHandler_leak (r : Run T Block) (s : ChainState Block × Boo
     splitHandler L (.inr (.inl r)) s = (leakDist L r).map (·, s) := rfl
 
 /-- The adversary's part of the game runs against `splitAdvStep`. -/
-private theorem runWith_splitHandler_simulate {β : Type}
+theorem runWith_splitHandler_simulate {β : Type}
     (P : ProbOracleComp (IdealCipher.Spec (Block × Block) Block) β) (s : ChainState Block × Bool) :
     ProbOracleComp.runWith (splitHandler (T := T) L)
         (ProbOracleComp.simulate
