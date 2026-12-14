@@ -29,26 +29,27 @@ slot, and retain exactly the Boolean agreement of the selected bit strings.
 * `exec` proves the exact agreement test with a tick bound and unchanged memory.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.RotationMap.NativeRefreshHeader
 
 open Cslib.WordRAM Cslib.Circuits.Frontier.SixPartyLayout
 
-variable {V D : Type} (G : RotationMap V D) (v : V) (i₀ : D) {u s probes : ℕ}
-  (number : Fin probes ≃ G.PortArcs v) (base : G.PortArcs v → ℕ)
+variable {V D : Type*} (G : RotationMap V D) (v : V) (i₀ : D) {u s probes : ℕ}
+  (number : Fin probes → G.PortArcs v) (base : G.PortArcs v → ℕ)
 
 /-- One read-only comparison for every incident arc of the fixed port graph. -/
 def code (probes : ℕ) : Code .exact (probes * 8 + 1) :=
   ReadOnlyTests.code probes ArrayCompare.code ArrayCompare.verdict
 
 /-- Install the numbered incident and anchor tape bases in the comparison banks. -/
-def initial (length : ℕ) (mem : ℕ → ℕ) : Data (probes * 8 + 1) :=
+@[expose] def initial (length : ℕ) (mem : ℕ → ℕ) : Data (probes * 8 + 1) :=
   ReadOnlyTests.initial (fun j =>
     (ArrayCompare.initial (base (number j)) (base ⟨(v, i₀), Or.inl rfl⟩) length mem).regs) mem
 
-/-- The result is one exactly when every literal incident header matches the anchor. -/
-theorem exec {w : ℕ} (payload : V × D → ℕ)
+/-- With every incident arc covered, possibly more than once, the result is one exactly
+when every incident header matches the anchor. -/
+theorem exec {w : ℕ} (covers : Function.Surjective number) (payload : V × D → ℕ)
     (fields : (e : G.PortArcs v) → SelectorField u s (payload e.val)) (mem : ℕ → ℕ)
     (hFit : ∀ e, Fits w (base e + u * s)) (hOne : Fits w 1)
     (hMem : ∀ (e : G.PortArcs v) (i : Fin u) (j : Fin s),
@@ -69,7 +70,7 @@ theorem exec {w : ℕ} (payload : V × D → ℕ)
   refine ⟨y, run, frame, bit, accept.trans ?_⟩
   constructor
   · intro all e
-    obtain ⟨k, rfl⟩ := number.surjective e
+    obtain ⟨k, rfl⟩ := covers e
     funext i j
     have same := all k (finProdFinEquiv (i, j)).val (finProdFinEquiv (i, j)).isLt
     change mem (base (number k) + _) = mem (base anchor + _) at same
