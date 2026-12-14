@@ -3280,7 +3280,10 @@ private theorem evalL_10_a3_some_pos (B : ℕ) (q : MaxTCQuery) (hq : q.bound? =
     simp [evalL, hq, pLeB, hb0, hbc, hcN, hlt]
   by_cases heq : c - b = 2 * (B.size + 1)
   · simpa [hq] using evalL_10_a3_eq B q hq x hb0 hbc hcN heq hb hc
-  · simp [evalL, hq, pLeB, hb0, hbc, hcN, hlt, heq]
+  · simp only [evalL, pLeB, show (3 = 0) ↔ False by decide, show (3 = 1) ↔ False by decide,
+      show (3 = 2) ↔ False by decide, show (3 = 3) ↔ True by decide, false_and, true_and,
+      hb0, hbc, hcN, ↓reduceIte, hq, decide_true, decide_eq_false hlt, decide_eq_false heq,
+      Bool.false_and, Bool.false_or, Bool.true_and]
     exact evalGate_or0 (layer10 (some B)) x q
       (by simp only [layer10, decide_eq_true_eq]
           split_ifs <;> first | rfl | omega)
@@ -6007,16 +6010,19 @@ private theorem init_uniform_of_valid {α : Type} (enc : α ↪ List Bool) (lenF
     have hm : 0 < lenFn a := Nat.lt_of_lt_of_le (by omega) (h2 a)
     simp [encRatList_inv_length (lenFn a) hm]
 
+private theorem encBitQuery_eq {α : Type} (enc : α ↪ List Bool) (a : α) (k : ℕ) :
+    encBitQuery enc (k, a) = List.replicate (2 * k) true ++ false :: enc a := by
+  dsimp only [encBitQuery]
+  rw [encProd_apply, encUnary_apply, delimit_replicate_true, List.append_assoc]
+  rfl
+
 /-- Uniform `NC` (`LogspaceUniformNCAll`) initialization of the simplex barycenter `(1/m, ..., 1/m)`
 for arbitrary-bit-width `MaxInstance`, via `L ⊆ NL ⊆ LogspaceUniformNC 2`. -/
 theorem maxInit_uniform :
     BitComputableIn nc1Discipline.initClass encMaxInstance encRatList
       (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) :=
   init_uniform_of_valid encMaxInstance (fun a => a.entries.length) (fun a => a.two_le_length)
-    (fun a => length_le_length_encList encIntBin a.entries)
-    (fun a k => by
-      simp [encBitQuery, encProd_apply, encUnary_apply, delimit_replicate_true]
-      rfl)
+    (fun a => length_le_length_encList encIntBin a.entries) (encBitQuery_eq encMaxInstance)
     (fun a => frameCount'T_run_encIntList a.entries) (fun w => pValidCore (wOf w))
     logspace_pValidCore fun w =>
       ⟨fun h => by
@@ -6031,9 +6037,7 @@ theorem boundedMaxInit_uniform (B : ℕ) :
       (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) :=
   init_uniform_of_valid (encBoundedMaxInstance B) (fun a => a.entries.length)
     (fun a => a.two_le_length) (fun a => length_le_length_encList encIntBin a.entries)
-    (fun a k => by
-      simp [encBitQuery, encProd_apply, encUnary_apply, delimit_replicate_true]
-      rfl)
+    (encBitQuery_eq (encBoundedMaxInstance B))
     (fun a => frameCount'T_run_encIntList a.entries)
     (fun w => pValidCore (wOf w) && !pAnyBadB B (wOf w))
     (ComputableInLogSpace.bool_and logspace_pValidCore
