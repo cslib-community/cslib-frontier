@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatchConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -58,7 +59,9 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
    `ucWithinCalls` sharpness separations (`not_corruptSubmit_outcome_succWithin_lt`,
    `not_preemptLatch_outcome_succWithin_lt`, `not_overwriteSubmit_step_succWithin_lt`) in
    `CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatchConcrete.lean`.
-8. Capacity monotonicity, non-empty-state monotonicity, reachable-state invariants, pre-opening
+8. Concrete tightness and `FirstWriteRel` checks for
+   `CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean`.
+9. Capacity monotonicity, non-empty-state monotonicity, reachable-state invariants, pre-opening
    privacy, and separation counterexamples for `fAuthGMW`
    (`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMWConcrete.lean`).
 -/
@@ -1865,6 +1868,41 @@ example :
 end CslibFrontierTests.Crypto.ConcreteUcObliviousTransfer
 
 end ConcreteUcObliviousTransfer
+
+/-!
+## Shared First-Write Table Encoding and `FirstWriteRel` Checks
+
+Compact concrete checks for
+`CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean` (anonymous
+`example`s only; `0` new exported declarations).
+-/
+
+section ConcreteUcFirstWriteTable
+
+open Cslib.Crypto.Protocols.UC
+
+-- Fresh insertion attains the exact `4 * c.length + 2 * m.length + 3` bit-length bound in
+-- `length_encFirstWriteTable_insertTableIfAbsent_le`; a colliding insertion leaves the table
+-- unchanged.
+example :
+    let c : List Bool := [true]
+    let m : List Bool := [false, true]
+    let t₁ := insertTableIfAbsent [] c m
+    let t₂ := insertTableIfAbsent t₁ c [true, true, true]
+    (encFirstWriteTable t₁).length =
+      (encFirstWriteTable []).length + (4 * c.length + 2 * m.length + 3) ∧
+      t₂ = t₁ := by
+  decide
+
+-- `FirstWriteRel` holds for `insertTableIfAbsent` and rejects overwriting a recorded key.
+example :
+    FirstWriteRel [([true], [false])] (insertTableIfAbsent [([true], [false])] [true] [true]) ∧
+    ¬ FirstWriteRel [([true], [false])] [([true], [true])] := by
+  refine ⟨FirstWriteRel.insertTableIfAbsent _ _ _, fun h => ?_⟩
+  have hbad := h [true] [false] (by decide)
+  cases hbad
+
+end ConcreteUcFirstWriteTable
 
 section ConcreteUcAuthGMW
 
