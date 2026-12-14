@@ -525,6 +525,28 @@ theorem mem_directedGraph_tile_exit_to_base (F : Formula n)
   rw [plan]
   exact edge
 
+/-- The last patch on an original slot determines its destination in the numbered output. -/
+theorem numbered_base_port_dest (F : Formula n)
+    (before after : List (Patch (Name F))) (op : Patch (Name F))
+    (plan : routedProgram F = before ++ op :: after)
+    (i : Fin op.portCount) (last : ∀ q ∈ after, op.port i ∉ q.ports) :
+    let a := Numbering.baseNumbering F.length (relayNames F).length n
+    let out := routedGraph F
+    let num := numbering F
+    let t := op.port i
+    (num.encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val =
+      a.size + (before.map Numbering.added).sum + (op.entryOffset i).val := by
+  let g := Base.base F.length (relayNames F).length n
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  let ops := routedProgram F
+  let t := op.port i
+  have hop : op ∈ routedProgram F := by simp [plan]
+  have dst := (routedProgram_port_arcs F before after op hop i).1 last
+  change ((Numbering.program g Base.vertex a ops).encode
+    ((patchProgram g Base.vertex ops).graph.dest ((patchProgram g Base.vertex ops).original
+      (Base.vertex t.1)) t.2)).val = _
+  rwa [show ops = before ++ op :: after from plan]
+
 /-- The original skeleton slot leads to the last tile that replaces it. -/
 theorem mem_directedGraph_base_to_tile_entry (F : Formula n)
     (before after : List (Patch (Name F))) (op : Patch (Name F))
@@ -536,16 +558,17 @@ theorem mem_directedGraph_base_to_tile_entry (F : Formula n)
         (directedGraph F).edges := by
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
+  let ops := routedProgram F
+  let out := patchProgram g Base.vertex ops
+  let num := Numbering.program g Base.vertex a ops
   let t := op.port i
-  have hop : op ∈ routedProgram F := by simp [plan]
-  have edge := mem_listed_program_old_slot g a Base.vertex (before ++ op :: after)
+  have edge := mem_listed_program_old_slot g a Base.vertex ops
     (Base.vertex t.1, t.2) (Base.branch_enabled t.1 t.2)
-  have dest := (routedProgram_port_arcs F before after op hop i).1 last
-  dsimp only at edge dest
-  rw [dest] at edge
-  change _ ∈ (listed ((Numbering.program g Base.vertex a (routedProgram F)).renumber
-    (patchProgram g Base.vertex (routedProgram F)).graph)).edges
-  rw [plan]
+  have dst := numbered_base_port_dest F before after op plan i last
+  change (num.encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val = _ at dst
+  change ((a.encode (Base.vertex t.1)).val,
+    (num.encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val) ∈ _ at edge
+  rw [dst] at edge
   exact edge
 
 /-- A base arc at a slot unused by the routed patches retains both original endpoint labels. -/
@@ -606,15 +629,10 @@ private theorem numbered_base_slot_cases (F : Formula n)
       exact avoid q (List.mem_reverse.mp hq) (by
         rw [Patch.ports_map]
         exact List.mem_map.mpr ⟨op.port i, mem, eq ▸ tagEq⟩)
-    refine Or.inr ⟨pre.reverse, op, post.reverse, i, plan, eq ▸ tagEq, last, ?_⟩
-    have hop : op ∈ routedProgram F := by simp [plan]
-    have dest := (routedProgram_port_arcs F pre.reverse post.reverse op hop i).1 last
-    change ((Numbering.program g Base.vertex a ops).encode
-      ((patchProgram g Base.vertex ops).graph.dest
-        ((patchProgram g Base.vertex ops).original t.1) t.2)).val = _
-    rw [show ops = pre.reverse ++ op :: post.reverse from plan]
-    rw [← tagEq]
-    simpa only [g, a, eq] using dest
+    have same : (Base.vertex (op.port i).1, (op.port i).2) = t := eq ▸ tagEq
+    refine Or.inr ⟨pre.reverse, op, post.reverse, i, plan, same, last, ?_⟩
+    rw [← same]
+    exact numbered_base_port_dest F pre.reverse post.reverse op plan i last
   · have untouched (op : Patch (Name F)) (hop : op ∈ routedProgram F) :
         t ∉ (op.map Base.vertex).ports := fun mem => used ⟨op, hop, mem⟩
     refine Or.inl ⟨untouched, ?_⟩
