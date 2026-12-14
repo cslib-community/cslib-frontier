@@ -11,6 +11,8 @@ import CslibFrontier.Crypto.Protocols.HashChainAuth
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Crypto.Computational.HashChainAuth
+import CslibFrontier.Crypto.Computational.HashChainAuth.Concrete
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Hash-Chain Authentication and Forgery-Game Tests
@@ -288,6 +290,210 @@ example :
     congr 1
     norm_num
   rw [hval, ENNReal.toNNReal_coe]
+
+/- ### Concrete security, finite-control lifting, guessing floors, collapse breaks, and replay -/
+
+/-- Non-vacuity of `WithinInversionControl`, `oneWay_of_controlWithin`, and
+`oneWayPermutation_of_controlWithin`: constant-identity inversion runs within a single
+polynomially bounded finite-control profile, and the asymptotic endpoints compose cleanly. -/
+example :
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n, WithinInversionControl n B (fun _ c => pure c)) ∧
+      (∀ {f : List Bool → List Bool} {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        ComputableInPolyTime f encBits encBits →
+        (∀ word, (f word).length = word.length) → Function.Bijective f →
+        Game.SuccWithin (fun adv n => ProbComp.eval (inversionGame f adv n))
+          WithinInversionControl ε →
+        (∀ B : Probability.ControlTime.ControlProfile,
+          PolynomiallyBounded B.profile → Negligible fun n => ε n B) →
+        OneWay f ∧ OneWayPermutation f) := by
+  refine ⟨Probability.ControlTime.exists_withinControlProfile_of_isPPTOn (by realize_ppt),
+    fun hf hlen hbij hinv hneg =>
+      ⟨oneWay_of_controlWithin hf hinv hneg,
+        oneWayPermutation_of_controlWithin hf hlen hbij hinv hneg⟩⟩
+
+/-- Fixed-state S/KEY finite-control lifting
+(`exists_withinInversionControl_hashChainStateInverter`,
+`polynomiallyBounded_hashChainStateControlProfile`,
+`exists_hashChainState_succWithin_of_inversionControl`,
+`hashChainState_of_inversionControlWithin`) and the degenerate `d n ≤ s n` `= 0` boundary
+(`succProbability_hashChainStateGame_eq_zero_of_le`). -/
+example :
+    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+        ∀ (n : ℕ) (B : Probability.ControlTime.ControlProfile) (adv : HashChainStateForger),
+          WithinHashChainStateControl n B adv →
+          WithinInversionControl n (hashChainStateControlProfile kGlue sGlue c dGlue B)
+            (hashChainStateInverter id (fun k => k + 2) (fun k => k) adv)) ∧
+      (∀ (kGlue sGlue c dGlue : ℕ) (B : Probability.ControlTime.ControlProfile),
+        PolynomiallyBounded B.profile →
+        PolynomiallyBounded (hashChainStateControlProfile kGlue sGlue c dGlue B).profile) ∧
+      (∀ {εInv : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.SuccWithin (fun adv n => ProbComp.eval (inversionGame id adv n))
+          WithinInversionControl εInv →
+        (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+          Game.SuccWithin
+            (fun adv n => ProbComp.eval
+              (hashChainStateGame id (fun k => k + 2) (fun k => k) adv n))
+            WithinHashChainStateControl
+            fun n B => εInv n (hashChainStateControlProfile kGlue sGlue c dGlue B)) ∧
+        ((∀ B : Probability.ControlTime.ControlProfile,
+            PolynomiallyBounded B.profile → Negligible fun n => εInv n B) →
+          ∀ (adv : HashChainStateForger),
+            IsPPTOn encHashChainStateIn encHashChainOut (fun p => adv p.1 p.2) →
+            Negligible fun n => Game.succProbability (ProbComp.eval
+              (hashChainStateGame id (fun k => k + 2) (fun k => k) adv n)))) ∧
+      Game.succProbability
+        (ProbComp.eval (hashChainStateGame id (fun _ => 3) (fun _ => 3)
+          (fun _ st => pure (1, st.current)) 5)) = 0 := by
+  have hId : ComputableInPolyTime (id : List Bool → List Bool) encBits encBits :=
+    ComputableInPolyTime.of_eq (fun _ => rfl)
+  have hd : ComputableInPolyTime (fun k : ℕ => k + 2) encUnary encUnary := by realize_ppt
+  have hs : ComputableInPolyTime (fun k : ℕ => k) encUnary encUnary := by realize_ppt
+  refine ⟨exists_withinInversionControl_hashChainStateInverter hId (fun _ => rfl) hd hs,
+    fun _ _ _ _ _ hB => polynomiallyBounded_hashChainStateControlProfile hB,
+    fun hinv => ⟨exists_hashChainState_succWithin_of_inversionControl Function.bijective_id hId
+      (fun _ => rfl) hd hs hinv, fun hneg adv hadv =>
+      hashChainState_of_inversionControlWithin Function.bijective_id hId (fun _ => rfl) hd hs
+        hinv hneg adv hadv⟩,
+    succProbability_hashChainStateGame_eq_zero_of_le id (fun _ => 3) (fun _ => 3) _ le_rfl⟩
+
+/-- Adaptive S/KEY concrete bounds (`succProbability_hashChainAuthGame_le_two_mul`,
+`exists_bound_hashChainAuthGame_of_inversionControlWithin`,
+`hashChainAuth_of_inversionControlWithin`), zero-depth `= 0`
+(`succProbability_hashChainAuthGame_eq_zero_of_zero`), and inline numeric `< 1` regime arithmetic
+(`2 * 10 * (1 / 40) < 1`). -/
+example :
+    ((2 : ℝ≥0) * (10 : ℝ≥0) * (1 / 40 : ℝ≥0) < 1) ∧
+      (∀ (d : ℕ → ℕ) (adv : HashChainForger) (n : ℕ),
+        Game.succProbability (ProbComp.eval (hashChainAuthGame id d adv n)) ≤
+          (2 * (d n : ℝ≥0)) *
+            Game.succProbability
+              (ProbComp.eval (inversionGame id (hashChainInverter id d adv) n))) ∧
+      (∀ {εInv : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.SuccWithin (fun adv n => ProbComp.eval (inversionGame id adv n))
+          WithinInversionControl εInv →
+        (∀ adv : HashChainForger, IsOraclePPT encHashChainOut adv →
+          ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+            ∀ n, Game.succProbability
+              (ProbComp.eval (hashChainAuthGame id (fun k => k + 2) adv n)) ≤
+              (2 * ((n + 2 : ℕ) : ℝ≥0)) * εInv n B) ∧
+        ((∀ B : Probability.ControlTime.ControlProfile,
+            PolynomiallyBounded B.profile → Negligible fun n => εInv n B) →
+          ∀ adv : HashChainForger, IsOraclePPT encHashChainOut adv →
+            Negligible fun n =>
+              Game.succProbability
+                (ProbComp.eval (hashChainAuthGame id (fun k => k + 2) adv n)))) ∧
+      Game.succProbability
+        (ProbComp.eval (hashChainAuthGame id (fun _ => 0) authAnchorForger 4)) = 0 := by
+  have hId : ComputableInPolyTime (id : List Bool → List Bool) encBits encBits :=
+    ComputableInPolyTime.of_eq (fun _ => rfl)
+  have hd : ComputableInPolyTime (fun k : ℕ => k + 2) encUnary encUnary := by realize_ppt
+  refine ⟨by norm_num, fun d adv n =>
+    succProbability_hashChainAuthGame_le_two_mul Function.bijective_id (fun _ => rfl) d adv n,
+    fun hinv => ⟨fun adv hadv => by
+      simpa only using exists_bound_hashChainAuthGame_of_inversionControlWithin
+        Function.bijective_id hId (fun _ => rfl) hd hinv adv hadv,
+      fun hneg adv hadv => hashChainAuth_of_inversionControlWithin Function.bijective_id hId
+        (fun _ => rfl) hd hinv hneg adv hadv⟩,
+    succProbability_hashChainAuthGame_eq_zero_of_zero id (fun _ => 0) authAnchorForger rfl⟩
+
+/-- Universal `0`-query guessing floor (`zeroQueryAllFalseForger`,
+`inv_two_pow_le_succProbability_hashChainAuthGame`,
+`not_succWithin_hashChainAuth_of_lt_inv_two_pow`) at both `n = 3` (`(1 / 8 : ℝ≥0) ≤
+succProbability`, refuting `(1 / 16 : ℝ≥0)`) and `n = 0` (`1 ≤ succProbability`, refuting
+`(1 / 2 : ℝ≥0)`). -/
+example :
+    IsOraclePPT encHashChainOut (zeroQueryAllFalseForger fun _ => 2) ∧
+      ((1 / 8 : ℝ≥0) ≤
+        Game.succProbability (ProbComp.eval
+          (hashChainAuthGame id (fun _ => 2) (zeroQueryAllFalseForger fun _ => 2) 3))) ∧
+      ¬ Game.SuccWithin
+          (fun adv n => ProbComp.eval (hashChainAuthGame id (fun _ => 2) adv n))
+          (Game.WithinAllQueries (α := ℕ × List Bool)) (fun _ _ => (1 / 16 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+          (fun adv n => ProbComp.eval (hashChainAuthGame id (fun _ => 2) adv n))
+          (Game.WithinAllQueries (α := ℕ × List Bool)) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hd : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := by realize_ppt
+  have hfloor :=
+    inv_two_pow_le_succProbability_hashChainAuthGame id (fun _ => 2) (n := 3) (by decide)
+  have h18 : (1 / 8 : ℝ≥0) = ((2 : ℝ≥0) ^ 3)⁻¹ := by norm_num
+  refine ⟨isOraclePPT_zeroQueryAllFalseForger hd, h18 ▸ hfloor, ?_, ?_⟩
+  · exact not_succWithin_hashChainAuth_of_lt_inv_two_pow id (fun _ => 2)
+      (Game.WithinAllQueries (α := ℕ × List Bool)) (fun _ _ => (1 / 16 : ℝ≥0)) (n₀ := 3)
+      (r₀ := 0) (by decide) (withinAllQueries_zeroQueryAllFalseForger (fun _ => 2) 3 0)
+      (by norm_num)
+  · exact not_succWithin_hashChainAuth_of_lt_inv_two_pow id (fun _ => 2)
+      (Game.WithinAllQueries (α := ℕ × List Bool)) (fun _ _ => (1 / 2 : ℝ≥0)) (n₀ := 0)
+      (r₀ := 0) (by decide) (withinAllQueries_zeroQueryAllFalseForger (fun _ => 2) 0 0)
+      (by norm_num)
+
+/-- Identity breaks (`authAnchorForger`, `stateCurrentForger`), `OneWay` collapse separations
+(`IterateCounterexample.collapse`, `stateEndForger`, `exists_oneWay_not_hashChainAuth_secure`,
+`exists_oneWay_not_hashChainState_secure`), and `1`-query replay (`replayForger`). -/
+example :
+    IsOraclePPT encHashChainOut authAnchorForger ∧
+      Game.succProbability
+        (ProbComp.eval (hashChainAuthGame id (fun _ => 2) authAnchorForger 3)) = 1 ∧
+      (¬ ∀ adv : HashChainForger, IsOraclePPT encHashChainOut adv →
+        Negligible fun n =>
+          Game.succProbability (ProbComp.eval (hashChainAuthGame id (fun _ => 2) adv n))) ∧
+      (¬ Game.SuccWithin
+        (fun adv n => ProbComp.eval (hashChainStateGame id (fun _ => 3) (fun _ => 1) adv n))
+        WithinHashChainStateControl (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+      Game.succProbability
+        (ProbComp.eval (hashChainAuthGame (IterateCounterexample.collapse id) (fun _ => 2)
+          (zeroQueryAllFalseForger fun _ => 2) 3)) = 1 ∧
+      ¬ Game.SuccWithin
+        (fun adv n => ProbComp.eval
+          (hashChainAuthGame (IterateCounterexample.collapse id) (fun _ => 2) adv n))
+        (Game.WithinAllQueries (α := ℕ × List Bool)) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      (¬ Game.SuccWithin
+        (fun adv n => ProbComp.eval
+          (hashChainStateGame (IterateCounterexample.collapse id) (fun _ => 3) (fun _ => 1) adv n))
+        WithinHashChainStateControl (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+      ((∃ g : List Bool → List Bool, OneWay g) →
+        (∃ f : List Bool → List Bool, OneWay f ∧ ∃ adv : HashChainForger,
+          IsOraclePPT encHashChainOut adv ∧
+          ¬ Negligible fun n =>
+            Game.succProbability (ProbComp.eval (hashChainAuthGame f (fun _ => 2) adv n))) ∧
+        (∃ f : List Bool → List Bool, OneWay f ∧ ∃ adv : HashChainStateForger,
+          (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+            ∀ n, WithinHashChainStateControl n B adv) ∧
+          IsPPTOn encHashChainStateIn encHashChainOut (fun p => adv p.1 p.2) ∧
+          ¬ Negligible fun n =>
+            Game.succProbability
+              (ProbComp.eval (hashChainStateGame f (fun _ => 3) (fun _ => 1) adv n)))) ∧
+      IsOraclePPT encHashChainOut (replayForger fun _ => 2) ∧
+      Game.WithinAllQueries 3 1 (replayForger fun _ => 2) ∧
+      Game.succProbability
+        (ProbComp.eval (hashChainAuthGame id (fun _ => 3) (replayForger fun _ => 2) 3)) = 0 := by
+  have hd2 : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := by realize_ppt
+  have hd3 : ComputableInPolyTime (fun _ : ℕ => 3) encUnary encUnary := by realize_ppt
+  have hs1 : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  obtain ⟨Bcurr, -, hBcurr⟩ := exists_withinHashChainStateControl_stateCurrentForger
+  obtain ⟨Bend, -, hBend⟩ := exists_withinHashChainStateControl_stateEndForger hd3 hs1
+  refine ⟨isOraclePPT_authAnchorForger,
+    succProbability_hashChainAuthGame_id_eq_one (fun _ => 2) (by decide),
+    not_hashChainAuth_id (Filter.Eventually.of_forall fun _ => by decide),
+    not_succWithin_hashChainState_id_of_lt_one (fun _ => 3) (fun _ => 1)
+      WithinHashChainStateControl (fun _ _ => (1 / 2 : ℝ≥0)) (by decide) (hBcurr 2)
+      (by norm_num),
+    succProbability_hashChainAuthGame_collapse_eq_one (length := id) (fun _ => rfl) (fun _ => 2)
+      (by decide),
+    not_succWithin_hashChainAuth_collapse_of_lt_one (length := id) (fun _ => rfl) (fun _ => 2)
+      (Game.WithinAllQueries (α := ℕ × List Bool)) (fun _ _ => (1 / 2 : ℝ≥0)) (n₀ := 3)
+      (r₀ := 0) (by decide) (withinAllQueries_zeroQueryAllFalseForger (fun _ => 2) 3 0)
+      (by norm_num),
+    not_succWithin_hashChainState_collapse_of_lt_one (length := id) (fun _ => rfl) (fun _ => 3)
+      (fun _ => 1) WithinHashChainStateControl (fun _ _ => (1 / 2 : ℝ≥0)) (n₀ := 2) (r₀ := Bend)
+      (by decide) (hBend 2) (by norm_num),
+    fun hOWF => ⟨exists_oneWay_not_hashChainAuth_secure hOWF hd2
+      (Filter.Eventually.of_forall fun _ => by decide),
+      exists_oneWay_not_hashChainState_secure hOWF hd3 hs1
+        (Filter.Eventually.of_forall fun _ => by decide)⟩,
+    isOraclePPT_replayForger hd2, withinAllQueries_replayForger (fun _ => 2) 3,
+    succProbability_hashChainAuthGame_replay_eq_zero id (fun _ => 3) (fun _ => 2) (by decide)
+      (by decide)⟩
 
 end CslibFrontierTests.Crypto.HashChainAuthSecurity
 
