@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
 import CslibFrontier.GameTheory.Network.ReverseReachability
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -40,7 +42,8 @@ pp. 618–627):
    `{0}` oscillates `{0} ↦ {1} ↦ {0}` across steps `0, 1, 2`, matching progressive activation on
    `timeLayeredDigraph swapDigraph 2` slice by slice with submodular `nonprogStepInfluence`.
 6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6):
-   singleton hit probabilities on a directed edge and greedy selection with repeated samples.
+   singleton hit probabilities, a seed that fails the approximation bound on a directed edge,
+   and greedy selection with repeated samples.
 -/
 
 public section
@@ -369,7 +372,7 @@ private noncomputable def oneEdgeIC (p : Set.Icc (0 : ℝ) 1) :
   edgeProb_eq_zero_of_not_adj u v h := ite_eq_right_iff.mpr fun huv => (h huv).elim
 
 -- On false → true, the two singleton hit probabilities are (1 + p) / 2 and 1 / 2.
-example (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
+private theorem oneEdge_rr_hit (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
     ((oneEdgeIC p).rrLaw.toOuterMeasure {R | ({s} ∩ R).Nonempty}).toReal =
       (if s then 1 else 1 + (p : ℝ)) / 2 := by
   classical
@@ -411,6 +414,21 @@ example (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
       refine eq_bot_iff.mpr fun u v huv => ?_
       obtain ⟨rfl, rfl⟩ := (edge u v).mp (hle huv)
       exact he huv
+
+-- When false → true always succeeds, the target alone fails the approximation
+-- guarantee for k = 1 and ε = 1/10 against the feasible singleton source.
+example :
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    ic.influence {true} < (1 - Real.exp (-1) - 1 / 10) * ic.influence {false} := by
+  intro ic
+  have hi (s : Bool) : ic.influence {s} = if s then 1 else 2 := by
+    rw [IndependentCascadeModel.influence_eq_card_mul_rr_hit]
+    dsimp only [ic]
+    rw [oneEdge_rr_hit, Fintype.card_bool]
+    cases s <;> norm_num
+  rw [hi, hi]
+  norm_num
+  linarith [Real.exp_neg_one_lt_d9]
 
 -- Vertex 0 appears last in the candidate list. It covers three indices, leaving
 -- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.
