@@ -22,11 +22,9 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
