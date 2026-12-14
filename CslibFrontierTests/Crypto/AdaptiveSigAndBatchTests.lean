@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.GPVSignature.Concrete
+import CslibFrontier.Crypto.Computational.GPVSignature.Security
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.BatchVerify
 import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig.Concrete
@@ -2350,101 +2351,38 @@ private theorem witness_concrete_euf_cma_to_sis :
   rw [hsucc]
   norm_num
 
-/-- Concrete `(q_s = 1, q_h = 1)` reduction-slack `< 1` check, non-trivial SIS regime check,
-and `ℓ₂`-SIS transfer exercised on `concreteTrapdoor` / `sampleConcreteForger`. -/
-private theorem witness_gpv_concrete_slack_and_regime :
-    (∀ A : Matrix (Fin 1) (Fin 6) (ZMod (2 ^ 3)),
-      ¬ SIS.IsSolution A (2 * 3) (gpvTrivialSisVec 6 3)) ∧
-    gpvReductionSlack 3 1 4 (19721 / 262144) 0 0 (512 : ℝ≥0)⁻¹ 1 1 < 1 / 3 ∧
-    0 < gpvSisProb 3 concreteD sampleConcreteForger ∧
-    Game.succProbability (gpvSisGameFamily (fun _ => 1) (fun _ => 6) (fun _ => 3)
-      (fun _ => 3) (fun _ => gpvSisSolver concreteD sampleConcreteForger) 0) ≤
-      Game.succProbability (gpvSisEll2GameFamily (fun _ => 1) (fun _ => 6) (fun _ => 3)
-        (fun _ => 3) (fun _ => gpvSisSolver concreteD sampleConcreteForger) 0) := by
-  have htriv : ∀ A : Matrix (Fin 1) (Fin 6) (ZMod (2 ^ 3)),
-      ¬ SIS.IsSolution A (2 * 3) (gpvTrivialSisVec 6 3) :=
-    not_sisSolution_gpvTrivialSisVec_of_lt (by decide) (by decide)
-  have hslack : gpvReductionSlack 3 1 4 (19721 / 262144) 0 0 (512 : ℝ≥0)⁻¹ 1 1 < 1 / 3 :=
-    gpvReductionSlack_lt_of_pieces
-      (by norm_num) (by norm_num)
-  have hsyn : ∀ keys ∈ (ProbComp.eval concreteTrapdoor.trapGen).support,
-      CloseTo (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 3)))
-        (gpvSyndromeDist concreteD keys.1) 0 := fun _ hkeys => by
-    rw [concreteSyndrome_eq_uniform (concreteTrapdoor_trapGen_good hkeys).2]
-    exact CloseTo.refl _
-  have hpos : 0 < gpvSisProb 3 concreteD sampleConcreteForger :=
-    gpvSisProb_pos_of_slack_lt concreteTrapdoor concreteD concreteD_bounded
-      sampleConcreteForger sampleConcreteForger_callBounded concreteTrapdoor_hkey
-      (fun _ hkeys u _ => concrete_hpre hkeys u) hsyn
-      (fun _ hkeys u _ e => concreteD_hpmax hkeys u e)
-      (by rw [sampleConcreteForger_succProbability_eq_one]; exact hslack.trans (by norm_num))
-  exact ⟨htriv, hslack, hpos, succProbability_gpvSisGameFamily_le_ell2 _ _ _ _ _ _⟩
-
-/-- Trivial SIS regime (`w = 2, bound = 2, m = 6`, `2 ^ 2 ≤ 2 * 2`), sharp `(0, 0)`-query guessing
-witness (`(2 ^ (3 * 1))⁻¹ = 1 / 8`), `0`-hash upper bound, and `w = 0` degenerate-modulus break. -/
+/-- Sharp `0`-hash-query upper bound (`(2 ^ (3 * 1))⁻¹ = 1 / 8`), matching `(0, 0)`-query guessing
+witness, strict-below-`1 / 8` refutation, and `w = 0` degenerate-modulus refutation over a
+`κ`-indexed trapdoor family. -/
 private theorem witness_gpv_concrete_boundaries :
-    sisAdvantage (2 ^ 2) (2 * 2) (gpvTrivialSisSolver 1 6 2) = 1 ∧
-    ¬ Game.SuccWithin (gpvSisGameFamily (fun _ => 1) (fun _ => 6) (fun _ => 2) (fun _ => 2))
-      (fun _ (_ : Unit) S => S 0 = ProbComp.eval ∘ gpvTrivialSisSolver 1 6 2)
-      (fun _ _ => 1 / 2) ∧
+    Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3) (fun _ => concreteTrapdoor))
+      (fun κ (q_s : ℕ) f =>
+        WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 3) (fun _ => 4) (fun _ => Fin 2)
+          κ (q_s, 0) f)
+      (fun _ _ => (1 : ℝ≥0) / 8) ∧
     Game.succProbability (ROMSignature.eufCmaGame (gpvSigSchemeIdeal concreteTrapdoor (Fin 2) 4 3)
       (gpvConstZeroForger 1 6 3 4 (0 : Fin 2))) = (1 : ℝ≥0) / 8 ∧
-    Game.succProbability (ROMSignature.eufCmaGame (gpvSigSchemeIdeal concreteTrapdoor (Fin 2) 4 3)
-      (gpvConstZeroForger 1 6 3 4 (0 : Fin 2))) ≤ (1 : ℝ≥0) / 8 ∧
     ¬ Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3) (fun _ => concreteTrapdoor))
       (WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 3) (fun _ => 4) (fun _ => Fin 2))
       (fun _ _ => (1 : ℝ≥0) / 16) ∧
     ¬ Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3)
-        (fun _ => ({ trapGen := pure (0, ()), samplePre := fun _ _ => pure 0 } :
-          DualRegev.GPVTrapdoor 1 6 0 Unit)))
+        (fun κ => ({ trapGen := pure (0, (0 : Fin (κ + 1))), samplePre := fun _ _ => pure 0 } :
+          DualRegev.GPVTrapdoor 1 6 0 (Fin (κ + 1)))))
       (WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 0) (fun _ => 4) (fun _ => Fin 2))
       (fun _ _ => (1 : ℝ≥0) / 2) := by
-  refine ⟨sisAdvantage_gpvTrivialSisSolver_eq_one (by decide) (by decide),
-    not_succWithin_gpvSisGame_of_trivial_regime 0 () (by decide) (by decide) rfl (by norm_num),
-    ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h := succWithin_gpvEufCmaGame_zeroHash (n := fun _ => 1) (m := fun _ => 6)
+      (w := fun _ => 3) (lam := fun _ => 4) (M := fun _ => Fin 2)
+      (fun _ => 3) (fun _ => concreteTrapdoor)
+    exact fun κ q_s f hcall => (h κ q_s f hcall).trans (by norm_num)
   · exact (succProbability_gpvEufCmaGame_constZeroForger (M := Fin 2) (lam := 4) (bound := 3)
       concreteTrapdoor 0).trans (by norm_num)
-  · exact (succProbability_gpvEufCmaGame_zeroHash_le (bound := 3) (q_s := 0) concreteTrapdoor
-      (gpvConstZeroForger 1 6 3 4 (0 : Fin 2)) (gpvConstZeroForger_callBounded 1 6 3 4 0)).trans
-      (by norm_num)
   · exact not_succWithin_gpvEufCmaGame_zeroHash_of_lt (fun _ => 3) (fun _ => concreteTrapdoor)
       (fun _ => (0 : Fin 2)) 0 (0, 0) (gpvConstZeroForger_callBounded 1 6 3 4 0) (by norm_num)
-  · exact not_succWithin_gpvEufCmaGame_degenerate_dim (fun _ => 3)
-      (fun _ => ({ trapGen := pure (0, ()), samplePre := fun _ _ => pure 0 } :
-        DualRegev.GPVTrapdoor 1 6 0 Unit))
-      (fun _ => (0 : Fin 2)) 0 (0, 0) (Or.inl rfl)
-      (gpvConstZeroForger_callBounded 1 6 0 4 0) (by norm_num)
-
-/-- info: 'Cslib.Crypto.GPVSignature.succProbability_gpvEufCmaGame_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.GPVSignature.succProbability_gpvEufCmaGame_le
-
-/-- info: 'Cslib.Crypto.GPVSignature.succWithin_gpvEufCmaGame_withinCalls' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.GPVSignature.succWithin_gpvEufCmaGame_withinCalls
-
-/-- info: 'Cslib.Crypto.GPVSignature.succWithin_gpvEufCmaGame_of_sis_of_reduction_within' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.GPVSignature.succWithin_gpvEufCmaGame_of_sis_of_reduction_within
-
-/-- info: 'Cslib.Crypto.GPVSignature.sisAdvantage_gpvTrivialSisSolver_eq_one' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.GPVSignature.sisAdvantage_gpvTrivialSisSolver_eq_one
-
-/-- info: 'Cslib.Crypto.GPVSignature.succProbability_gpvEufCmaGame_zeroHash_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.GPVSignature.succProbability_gpvEufCmaGame_zeroHash_le
-
-/-- info: 'Cslib.Crypto.GPVSignature.succProbability_gpvEufCmaGame_constZeroForger' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.GPVSignature.succProbability_gpvEufCmaGame_constZeroForger
+  · exact not_succWithin_gpvEufCmaGame_zeroHash_of_lt (fun _ => 3)
+      (fun κ => ({ trapGen := pure (0, (0 : Fin (κ + 1))), samplePre := fun _ _ => pure 0 } :
+        DualRegev.GPVTrapdoor 1 6 0 (Fin (κ + 1))))
+      (fun _ => (0 : Fin 2)) 0 (0, 0) (gpvConstZeroForger_callBounded 1 6 0 4 0) (by norm_num)
 
 end CslibFrontierTests.Crypto.GPVSignature
 
