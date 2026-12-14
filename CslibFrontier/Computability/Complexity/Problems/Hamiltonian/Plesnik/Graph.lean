@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Size
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.BaseRows
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import Mathlib.Tactic.Ring
 
 /-!
@@ -18,7 +21,8 @@ The numbered graph from Luka Uljaj's formalization of Plesník's construction is
 as a listed graph. The undirected version uses the existing three-vertex split.
 See [Plesnik1979, §2, Figures 2, 4 and 5] and [Uljaj2026RollingDie].
 
-The theorems here establish the Hamiltonian-cycle equivalences and size estimates.
+The theorems establish the Hamiltonian-cycle equivalences and size estimates.
+The graph emitter certifies the cost of enumerating vertices and writing edge occurrences.
 -/
 
 public section
@@ -27,13 +31,59 @@ namespace Cslib.Complexity.Plesnik.Layout
 
 variable {k n : ℕ} {A : Type}
 
-open SlotGraph
+open SlotGraph Turing.MultiTapeTM ComputableInPolyTime
 
-private def listed (g : SlotGraph (Fin k)) : Graph where
+/-- List the vertices and arcs of a numbered slot graph, retaining arc occurrences
+in source order and then slot order. -/
+@[expose] def listed (g : SlotGraph (Fin k)) : Graph where
   vertices := (List.finRange k).map Fin.val
   edges := (arcs g).map fun ((u, _), v) => (u.val, v.val)
 
-private theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
+/-- Emit a listed graph from its rows of outgoing destinations. The row index labels
+the source, and the row's order and multiplicities are retained in the edge list. -/
+def emitGraph (rows : List (List ℕ)) : Graph where
+  vertices := List.range rows.length
+  edges := rows.zipIdx.flatMap fun (row, source) => row.map fun target => (source, target)
+
+/-- The vertex labels and edge list can be emitted in polynomial time from binary
+destinations grouped by source. -/
+theorem computableInPolyTime_emitGraph :
+    ComputableInPolyTime emitGraph (encList (encList encNat)) encGraph := by
+  have _ := range_binary
+  polytime [emitGraph]
+
+/-- List the numeric destination rows of a numbered slot graph in vertex order. -/
+def destinationRows (g : SlotGraph (Fin k)) : List (List ℕ) :=
+  (List.finRange k).map fun u =>
+    ([false, true].filter (g.enabled u)).map fun b => (g.dest u b).val
+
+/-- Reading enabled destinations from the full slot table gives the rows of the graph emitter. -/
+theorem slotRows_destinations (g : SlotGraph (Fin k)) :
+    (slotRows g).map SlotRow.destinations = destinationRows g := by
+  simp only [slotRows, destinationRows, List.map_map]
+  apply List.map_congr_left
+  intro u _
+  cases ha : g.enabled u false <;> cases hb : g.enabled u true <;>
+    simp [SlotRow.destinations, ha, hb]
+
+private theorem emitGraph_destinationRows (g : SlotGraph (Fin k)) :
+    emitGraph (destinationRows g) = listed g := by
+  have hzip : (destinationRows g).zipIdx =
+      (List.finRange k).map fun u =>
+        (([false, true].filter (g.enabled u)).map (fun b => (g.dest u b).val), u.val) := by
+    apply List.ext_getElem
+    · simp [destinationRows]
+    · intro i hi hj
+      simp only [destinationRows, List.getElem_zipIdx, List.getElem_map, Nat.zero_add]
+      rw [List.getElem_finRange]
+      rfl
+  unfold emitGraph listed
+  rw [hzip]
+  simp only [arcs, List.map_flatMap, List.flatMap_map, List.map_map, Function.comp_def,
+    destinationRows, List.length_map, List.length_finRange, ← List.map_coe_finRange_eq_range]
+
+/-- The listed edge between two ordinal labels exists exactly when a slot joins them. -/
+theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
     (u.val, v.val) ∈ (listed g).edges ↔ g.adj u v := by
   constructor
   · intro h
@@ -46,7 +96,8 @@ private theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
   · rintro ⟨b, hb⟩
     exact List.mem_map.mpr ⟨((u, b), v), (mem_arcs _ _ _ _).mpr hb, rfl⟩
 
-private theorem mem_listed_vertex {g : SlotGraph (Fin k)} {v : Nat} :
+/-- The listed vertices are exactly the labels below the size of the slot graph. -/
+theorem mem_listed_vertex {g : SlotGraph (Fin k)} {v : Nat} :
     v ∈ (listed g).vertices ↔ v < k := by
   constructor
   · rintro h
@@ -115,7 +166,24 @@ private theorem listed_mem_iff (g : SlotGraph (Fin k)) :
       simpa only [List.map_append, List.map_cons, List.map_nil] using hm
 
 /-- The directed graph of the routed construction, with ordinal vertex labels. -/
-def directedGraph (F : Formula n) : Graph := listed (numberedGraph F)
+@[expose] def directedGraph (F : Formula n) : Graph := listed (numberedGraph F)
+
+/-- Emitting the routed graph's numbered destination rows gives the reduction's graph. -/
+theorem emitGraph_numberedGraph (F : Formula n) :
+    emitGraph (destinationRows (numberedGraph F)) = directedGraph F :=
+  emitGraph_destinationRows _
+
+/-- Execute the routed program using only the initial arithmetic labels and the slot table.
+The emitted vertices and arcs are in the same order as in `directedGraph`. -/
+theorem directedGraph_eq_runPatchRows (F : Formula n) :
+    directedGraph F =
+      emitGraph ((runPatchRows (Base.baseRows F.length (relayNames F).length n)
+        ((routedProgram F).map (Patch.map Numbering.branchNumber))).map SlotRow.destinations) := by
+  have agreement := runPatchRows_renumber (Numbering.baseNumbering F.length (relayNames F).length n)
+    (Base.base F.length (relayNames F).length n) Base.vertex (routedProgram F)
+  simp only [Numbering.encode_baseVertex, ← Base.baseRows_eq] at agreement
+  rw [agreement, slotRows_destinations]
+  exact (emitGraph_numberedGraph F).symm
 
 /-- The routed graph lists all of its ordinal labels in order. -/
 theorem directedGraph_vertices (F : Formula n) :

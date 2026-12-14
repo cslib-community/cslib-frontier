@@ -83,11 +83,11 @@ example : TwoStage.IsPPT encBits (encMessagePair encBits) encBits encBool
 
 /- ### Word-level adversaries are the instance `σ := List Bool` -/
 
--- Encoded words unchanged: a message pair and its saved state are encoded exactly as the word
--- choice output `((m₀, m₁), state)` under `Encryption.encChoiceOut`.
+-- Encoded words unchanged: a message pair and its saved state are encoded exactly as the
+-- `ChoiceOut` record `⟨pair, state⟩` under `Encryption.encChoiceOut`.
 example {Msg : Type} (encMsg : Msg ↪ List Bool) (pair : MessagePair Msg) (state : List Bool) :
     encProd (encMessagePair encMsg) encBits (pair, state) =
-      Encryption.encChoiceOut encMsg ((pair.msg₀, pair.msg₁), state) :=
+      Encryption.encChoiceOut encMsg ⟨pair, state⟩ :=
   rfl
 
 end CslibFrontierTests.Experiment
@@ -352,7 +352,7 @@ open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.DecodablePrimeOrderGroupFam
 open scoped NNReal
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 /- ### PPT re-encryption adversary and fixed-group non-vacuity separation -/
 
