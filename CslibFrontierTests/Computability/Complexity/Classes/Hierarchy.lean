@@ -218,43 +218,30 @@ private def sampleBoundedMax : BoundedMaxInstance 5 where
   strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
   le_bound i := by fin_cases i <;> decide
 
+private def sampleMaxZero : MaxInstance where
+  entries := [500, 100, 200]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 0
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+
+private def sampleBoundedMaxZero : BoundedMaxInstance 5 where
+  entries := [5, 2, 1]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 0
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+  le_bound i := by fin_cases i <;> decide
+
 example : maxIndexFun sampleMax = 1 := rfl
 example : boundedMaxIndexFun 5 sampleBoundedMax = 1 := rfl
-example : rescaledMaxParams sampleMax ⟨0, by decide⟩ = 2 := rfl
-example : rescaledMaxParams sampleMax ⟨1, by decide⟩ = 3 := rfl
+example : maxIndicatorParams sampleMax ⟨0, by decide⟩ = 2 := rfl
+example : maxIndicatorParams sampleMax ⟨1, by decide⟩ = 3 := rfl
 example : sampleMax ∉ maxZeroLang := by simp [maxZeroLang, sampleMax]
 example : maxRefInstance ∉ maxZeroLang := by simp [maxZeroLang, maxRefInstance]
-
-example : boundedMaxIndexFun 5 ∈ FCLOG (encBoundedMaxInstance 5) encNat :=
-  boundedMaxIndex_mem_FCLOG 5 (by decide)
-
-example : boundedMaxZeroLang 5 ∈ CLOG (encBoundedMaxInstance 5) :=
-  boundedMaxZeroLang_mem_CLOG 5 (by decide)
-
-example : maxIndexFun ∈ FCLOG encMaxInstance encNat :=
-  maxIndex_mem_FCLOG
-
-example : maxZeroLang ∈ CLOG encMaxInstance :=
-  maxZeroLang_mem_CLOG
-
-example : BitComputableIn nc1Discipline.paramClass encMaxInstance encUnary
-    (fun a => a.entries.length) :=
-  maxShape_uniform
-
-example : BitComputableIn nc1Discipline.paramClass encMaxInstance encRatList
-    (fun a => List.ofFn (rescaledMaxParams a)) :=
-  maxRescaledParams_uniform
-
-example : BitComputableIn nc1Discipline.initClass encMaxInstance encRatList
-    (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) :=
-  maxInit_uniform
-
-example : BitComputableIn nc1Discipline.fieldClass encUnary encFieldSpec
-    (fun m => ⟨max m 1, max m 1, maxVectorField (max m 1)⟩) :=
-  maxField_uniform
-
-example : BitComputableIn nc1Discipline.paramClass encBits encNat
-    (fun bs : List Bool => bs.findIdx id) :=
-  maxDecode_uniform
+example : sampleMaxZero ∈ maxZeroLang := rfl
+example : sampleBoundedMax ∉ boundedMaxZeroLang 5 := by
+  simp [boundedMaxZeroLang, sampleBoundedMax]
+example : sampleBoundedMaxZero ∈ boundedMaxZeroLang 5 := rfl
 
 end CslibFrontierTests.ContinuousTimeMax

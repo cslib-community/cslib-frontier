@@ -215,13 +215,14 @@ theorem computableInLogSpace_listOfFn {β : Type} {enc : β ↪ List Bool} :
 
 private theorem computableInLogSpace_dnfNeg :
     ComputableInLogSpace (fun N => List.ofFn fun i : Fin N => (Unbounded.Op.not, [i.val]))
-      encUnary (encList (Circuit.encGate Unbounded.encOp)) :=
-  (ComputableInLogSpace.map_range .unary (ComputableInLogSpace.id (encIn := encUnary))
-    (ComputableInLogSpace.pair (ComputableInLogSpace.const Unbounded.Op.not)
-      (ComputableInLogSpace.listCons
-        (ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.snd encUnary encUnary))
-        (ComputableInLogSpace.const [])))).congr_fun fun _ =>
-    List.ext_getElem (by simp) fun _ _ _ => by simp
+      encUnary (encList (Circuit.encGate Unbounded.encOp)) := by
+  have hrow : ComputableInLogSpace (fun p : ℕ × ℕ => (Unbounded.Op.not, [p.2]))
+      (encProd encUnary encUnary) (Circuit.encGate Unbounded.encOp) := by
+    have hbin : ComputableInLogSpace (fun p : ℕ × ℕ => p.2) (encProd encUnary encUnary) encNat :=
+      ComputableInLogSpace.unaryToBinary (by logspace)
+    logspace
+  exact (ComputableInLogSpace.map_range .unary (ComputableInLogSpace.id (encIn := encUnary))
+    hrow).congr_fun fun _ => List.ext_getElem (by simp) fun _ _ _ => by simp
 
 private theorem computableInLogSpace_dnfOrRow (M : ℕ → ℕ)
     (hM : ComputableInLogSpace M encUnary encUnary) :
@@ -258,16 +259,6 @@ theorem mem_LogspaceUniformAC_zero_of_dnf {ι : Type} [Finite ι] (L : Language 
   let act' (j : Fin M) := active (e.symm j)
   let lits' (j : Fin M) := lits (e.symm j)
   have hclauses := computableInLogSpace_listOfFn _ fun j => hcode (e.symm j)
-  have horWires : ComputableInLogSpace (fun N => List.ofFn fun j : Fin M => N + N + j.val)
-      encUnary (encList encNat) :=
-    computableInLogSpace_listOfFn _ fun j => ComputableInLogSpace.unaryToBinary (by
-      have h : ComputableInLogSpace (fun N : ℕ => N + N + j.val) encUnary encUnary := by logspace
-      exact h)
-  have hor : ComputableInLogSpace
-      (fun N => [(Unbounded.Op.or M, List.ofFn fun j : Fin M => N + N + j.val)])
-      encUnary (encList (Circuit.encGate Unbounded.encOp)) :=
-    ComputableInLogSpace.listSingleton.comp
-      (ComputableInLogSpace.pair (ComputableInLogSpace.const (Unbounded.Op.or M)) horWires)
   have hout : ComputableInLogSpace (fun N => [N + N + M]) encUnary (encList encNat) :=
     ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.unaryToBinary (by
       have h : ComputableInLogSpace (fun N : ℕ => N + N + M) encUnary encUnary := by logspace
@@ -276,7 +267,8 @@ theorem mem_LogspaceUniformAC_zero_of_dnf {ι : Type} [Finite ι] (L : Language 
     (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
       (ComputableInLogSpace.pair
         (ComputableInLogSpace.listAppend
-          (ComputableInLogSpace.listAppend computableInLogSpace_dnfNeg hclauses) hor)
+          (ComputableInLogSpace.listAppend computableInLogSpace_dnfNeg hclauses)
+          (computableInLogSpace_dnfOrRow (fun _ => M) (ComputableInLogSpace.const M)))
         hout)).congr fun N => by rw [Circuit.encCircuit_apply, Unbounded.code_dnfCircuit]
   refine ⟨Unbounded.dnfCircuit M act' lits', hunif, 3, fun N => ⟨?_, ?_⟩⟩
   · refine Circuit.computes_single_iff.mpr fun x => ?_
