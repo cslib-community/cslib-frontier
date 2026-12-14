@@ -319,18 +319,45 @@ private theorem exists_openRouting {R B V E : Type} [CommSemiring R] [Fintype B]
         rw [ite_eq_right (show ¬ (fun p => e.symm (d, f) (.inr p)) = fixed from hf)]
       · simp
 
+private theorem hasGraphNetwork_sort_singleton {R B V E : Type} [CommSemiring R] [Finite B]
+    [Finite V] [Finite E] {k : ℕ} (N : OpenBitNetwork R (B × RoutingBit 0 k) V E) :
+    HasGraphNetwork R (@batchSortRecordBits B 1 k (lexOrder k)) (121 * N.volume) := by
+  let I := B × RecordPort 0 k
+  have hid : @batchSortRecordBits B (2 ^ 0) k (lexOrder k) =
+      (fun (x : I → Bool) => x ∘ id) := by
+    funext x ⟨i, j, b⟩
+    have hsingleton (σ : Equiv.Perm (Fin (2 ^ 0))) : σ j = j := by
+      have hi := (σ j).isLt
+      have hj := j.isLt
+      exact Fin.ext (by omega)
+    simp only [batchSortRecordBits, sortRecordBits, comp_apply, id_eq, hsingleton]
+  rw [hid]
+  have hports : Nat.card I ≤ Nat.card (B × RoutingBit 0 k) :=
+    Nat.card_le_card_of_injective (fun p : I => (p.1, RoutingBit.input p.2.1 p.2.2)) (by
+      rintro ⟨i, j, a⟩ ⟨i', j', a'⟩ h
+      simp only [Prod.mk.injEq, RoutingBit.input.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      rfl)
+  exact (HasGraphNetwork.wiring (R := R) (id : I → I)).mono (by
+    unfold OpenBitNetwork.volume
+    omega)
+
 open scoped Classical in
 /-- Realize lexicographic sorting of each list in a batch by a trivalent network, using a
 joint tagged-permutation verifier on records augmented by their row labels. The verifier may
 share internal work across lists. The additional comparison and projection networks cost
-at most a fixed multiple of its volume when the row label has positive width. -/
+at most a fixed multiple of its volume. Singleton lists use identity wiring. -/
 public theorem hasGraphNetwork_sort_of_tagged {R B V E : Type} [CommSemiring R] [Fintype B]
-    [Fintype V] [Fintype E] [DecidableEq E] {w k : ℕ} (hw : 0 < w)
+    [Fintype V] [Fintype E] [DecidableEq E] {w k : ℕ}
     (N : OpenBitNetwork R (B × RoutingBit w (k + w)) V E) (hN : N.Trivalent)
     (hc : ∀ z, N.contraction z = ∏ i : B,
       if TaggedPermutation (fun q => z (i, q)) then 1 else 0) :
     HasGraphNetwork R (@batchSortRecordBits B (2 ^ w) k (lexOrder k)) (121 * N.volume) := by
   classical
+  by_cases hw : w = 0
+  · subst w
+    exact hasGraphNetwork_sort_singleton N
+  have hw' : 0 < w := Nat.pos_of_ne_zero hw
   let I := RecordPort w k
   let J := RecordPort w (k + w)
   let Good (m : ℕ) :=
