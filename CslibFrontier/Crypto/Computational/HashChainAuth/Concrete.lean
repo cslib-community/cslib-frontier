@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -309,17 +310,14 @@ theorem succProbability_hashChainAuthGame_eq_zero_of_zero (f : List Bool → Lis
     (d : ℕ → ℕ) (adversary : HashChainForger) {n : ℕ} (hdz : d n = 0) :
     Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) = 0 := by
   have hzero : ProbComp.eval (hashChainAuthGame f d adversary n) = PMF.pure false := by
-    simp only [hashChainAuthGame, hdz, ProbComp.eval_bind, ProbComp.eval_pure,
+    simp only [hashChainAuthGame, hdz, initState, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList]
-    rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure false)]
-    refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
-    rw [← PMF.bind_const _ (PMF.pure false)]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨skip, tok⟩, log⟩ _ => ?_
-    have hfail : (decide (0 < skip) && decide ((initState f seed 0).step + skip ≤
-        (initState f seed 0).limit)) = false := by
-      simp only [initState, Nat.zero_add, Bool.and_eq_false_iff, decide_eq_false_iff_not]
-      omega
-    simp [verifySkip, ← Bool.and_assoc, hfail]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun seed _ => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨⟨skip, tok⟩, log⟩ _ => ?_
+    simp only [verifySkip, Nat.zero_add, Nat.le_zero]
+    rcases Nat.eq_zero_or_pos skip with rfl | hpos
+    · simp
+    · simp [hpos.ne']
   simp [Game.succProbability, hzero]
 
 /-- When `d n ≤ s n`, the fixed-state experiment `hashChainStateGame` fails with probability `0`. -/
@@ -395,11 +393,8 @@ theorem hashChainAuth_of_inversionControlWithin {f : List Bool → List Bool}
   obtain ⟨B, hB, hbound⟩ :=
     exists_bound_hashChainAuthGame_of_inversionControlWithin hfBij hf hlen hd hinv adversary
       hadversary
-  have hloss : PolynomiallyBounded fun n => 2 * d n :=
-    (PolynomiallyBounded.const 2).mul hd.polynomiallyBounded
-  have hnegMul : Negligible fun n => (2 * (d n : ℝ≥0)) * εInv n B := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat] using (hneg B hB).polynomiallyBounded_mul hloss
-  exact negligible_of_le hnegMul hbound
+  have _ := hneg B hB
+  negligible using hbound
 
 /-! ### 4. Universal guessing floor, identity breaks, `OneWay` collapse separations, and replay -/
 
