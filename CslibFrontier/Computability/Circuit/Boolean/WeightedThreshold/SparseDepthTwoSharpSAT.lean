@@ -20,6 +20,8 @@ import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.PolyTime
@@ -366,7 +368,7 @@ theorem sparseDepthTwoSharpSAT_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.sign
         (hn_eq.symm ▸ htot) (hn_eq.symm ▸ hn0) (fun g hg' => hn_eq.symm ▸ hw_len g hg')
     have hcnt := SparseDepthTwo.countPartitionSharpSAT_eq
       (SparseDepthTwo.computePartition c (SparseDepthTwo.extractSparseForm x))
-      (hform ▸ hpermV) (hform ▸ hpermG) hLonly hRonly hL hR
+      (by rw [hform]; exact hpermV) (by rw [hform]; exact hpermG) hLonly hRonly hL hR
     rw [hcnt, hform]
     refine Finset.card_bij
       (fun (a : BitString (SparseDepthTwo.extractSparseForm x).n) _ (i : Fin x.1) =>
@@ -544,9 +546,10 @@ theorem computableInO_sparseDepthTwoSharpSAT (c : ℕ) :
   let io_inner := iteDecide io_lt io_bf io_p
   let io_all := io_g.ite io_inner (ComputableInO.const (0 : ℕ))
   let e := max (max dg dlt) (max (max dbf dp) 1)
-  exact ⟨e, io_all.mono 3
+  exact ⟨e, (io_all.mono 3
     (fun x => sparseDepthTwo_sharpSAT_branch_bound c x dg dlt dbf dp)
-    (fun x => sparseDepthTwo_sharpSAT_branch_bound c x dg dlt dbf dp)⟩
+    (fun x => sparseDepthTwo_sharpSAT_branch_bound c x dg dlt dbf dp)).of_enc_eq fun x =>
+      congrArg encNat (by dsimp only [sparseDepthTwoSharpSAT])⟩
 
 /-- Unregistered deterministic `#SAT` theorem (after [ImpagliazzoPaturiSchneider2013], pending
 primary-source verification): exact counting of satisfying assignments of `c * n`-wire depth-`≤ 2`
