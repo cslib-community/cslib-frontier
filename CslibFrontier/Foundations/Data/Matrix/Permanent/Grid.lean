@@ -13,7 +13,7 @@ import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.RingTheory.Ideal.Quotient.Operations
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.GroupTheory.Perm.Cycle.Basic
+import CslibFrontier.Foundations.GroupTheory.Perm.FiberCycles
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -325,28 +325,6 @@ section Fibres
 
 variable {N V : Type*} [Fintype N] [DecidableEq N]
 
-omit [Fintype N] [DecidableEq N] in
-/-- A permutation whose cycles are the fibres of a map. -/
-private theorem exists_perm_fibres [Finite N] (v : N → V) :
-    ∃ σ : Equiv.Perm N, (∀ n, v (σ n) = v n) ∧
-      ∀ s : N → Bool, (∀ n, s (σ n) = s n) → ∀ n m, v n = v m → s n = s m := by
-  classical
-  have := Fintype.ofFinite N
-  choose f hf using fun y : V =>
-    (Finset.exists_cycleOn (univ : Finset {n // v n = y})).imp fun f hf => hf.1
-  let e := Equiv.sigmaFiberEquiv v
-  let σ : Equiv.Perm N := (e.symm.trans (Equiv.sigmaCongrRight f)).trans e
-  have hσ (n : N) : σ n = (f (v n) ⟨n, rfl⟩).val := rfl
-  refine ⟨σ, fun n => (f (v n) ⟨n, rfl⟩).property, fun s hs n m hnm => ?_⟩
-  have h1 (y : V) (x : {n // v n = y}) : s (f y x).val = s x.val := by
-    rcases x with ⟨x, rfl⟩; exact hs x
-  obtain ⟨i, -, hi⟩ := (hf (v m)).exists_pow_eq (mem_univ ⟨n, hnm⟩) (mem_univ ⟨m, rfl⟩)
-  have h2 (i : ℕ) : s ((f (v m) ^ i) ⟨n, hnm⟩).val = s n := by
-    induction i with
-    | zero => rfl
-    | succ i ih => rw [pow_succ', Equiv.Perm.mul_apply, h1, ih]
-  rw [← h2 i, hi]
-
 variable {R : Type*} [CommRing R]
 
 open scoped Classical in
@@ -375,8 +353,8 @@ private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] 
       (gridMatrix h σ ρ W).permanent =
         ∑ x : V → Bool, ∑ r : K → Bool, ∏ n, W n (x (v n)) (r (w n)) := by
   classical
-  obtain ⟨σ, s1, s2⟩ := exists_perm_fibres v
-  obtain ⟨ρ, r1, r2⟩ := exists_perm_fibres w
+  obtain ⟨σ, s1, s2⟩ := Equiv.Perm.exists_perm_fibres Bool v
+  obtain ⟨ρ, r1, r2⟩ := Equiv.Perm.exists_perm_fibres Bool w
   refine ⟨σ, ρ, r1, fun h hh W => ?_⟩
   rw [gridMatrix_permanent h hh]
   simp_rw [ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, sum_invariant hw r1 r2]

@@ -198,10 +198,12 @@ private theorem conditioned_models (hk : 0 < k) (hq : k < q)
   obtain ⟨w, hw, hw'⟩ := ha
   let S := owners E.owner a
   have hs : #S ≤ d := owner_le _ _
-  have rm : Room S (2 * d) := by unfold Room; omega
+  have rm : Room S (2 * d) := by
+    unfold Room
+    omega
   obtain ⟨⟨t, at', ft, yt⟩, ⟨u, au, xu, fu⟩⟩ :=
     two_repairs p sink hk hq S S (by constructor <;> omega)
-      (by rw [union_self]; exact hp S hs) hw.1 hw.2
+      (by simpa only [union_self] using hp S hs) hw.1 hw.2
   have room {U : Finset I} (hu : #U ≤ 2 * d) :=
     rm.union (U := U.image E.owner) ((card_image_le.trans hu).trans (by omega))
   obtain ⟨g, hg⟩ := intact_nonempty rm

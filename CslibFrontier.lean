@@ -17069,6 +17069,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linea
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Parameters
 public import CslibFrontier.Computability.Pebbling.Basic
 public import CslibFrontier.Computability.WordRAM.Glue.Basic
+public import CslibFrontier.Foundations.GroupTheory.Perm.FiberCycles
 public import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Closure
+import CslibFrontier.Foundations.GroupTheory.Perm.FiberCycles
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -29,57 +30,6 @@ all occurrences to agree already over the reals, and allows repeated entries.
 namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
-
-section
-
-variable {α B : Type} [Finite α]
-
-open scoped Classical in
-/-- Splice a new occurrence into the cycle of an earlier occurrence of the same symbol. -/
-private theorem cycles_of_fibers (f : α → B) :
-    ∃ σ : Equiv.Perm α, (∀ i, f (σ i) = f i) ∧
-      ∀ g : α → ℝ, (∀ i, g (σ i) = g i) → ∀ i j, f i = f j → g i = g j := by
-  let := Fintype.ofFinite α
-  suffices ∀ s : Finset α, ∃ σ : Equiv.Perm α,
-      (∀ i, f (σ i) = f i) ∧ (∀ i ∉ s, σ i = i) ∧
-      ∀ g : α → ℝ, (∀ i, g (σ i) = g i) →
-        ∀ i ∈ s, ∀ j ∈ s, f i = f j → g i = g j by
-    obtain ⟨σ, hf, _, hg⟩ := this univ
-    exact ⟨σ, hf, fun g h i j => hg g h i (mem_univ _) j (mem_univ _)⟩
-  intro s
-  induction s using Finset.induction_on with
-  | empty => exact ⟨Equiv.refl _, fun _ => rfl, fun _ _ => rfl, by simp⟩
-  | @insert a s ha ih =>
-    obtain ⟨σ, hf, hfix, hg⟩ := ih
-    by_cases h : ∃ t ∈ s, f a = f t
-    · obtain ⟨t, ht, he⟩ := h
-      let τ := σ.trans (Equiv.swap a t)
-      have htau i : τ i = Equiv.swap a t (σ i) := rfl
-      refine ⟨τ, ?_, ?_, ?_⟩
-      · intro i
-        rw [htau, Equiv.apply_swap_eq_self he, hf]
-      · intro i hi
-        simp only [mem_insert, not_or] at hi
-        rw [htau, hfix i hi.2, Equiv.swap_apply_of_ne_of_ne hi.1 (by rintro rfl; exact hi.2 ht)]
-      intro g hτ
-      have gt : g t = g a := by simpa [htau, hfix a ha] using hτ a
-      have gi (i) : g (σ i) = g i := by
-        rw [← hτ i, htau, Equiv.apply_swap_eq_self gt.symm]
-      intro i hi j hj hij
-      rcases mem_insert.mp hi with rfl | his <;> rcases mem_insert.mp hj with rfl | hj
-      · rfl
-      · exact gt.symm.trans (hg g gi t ht j hj (he.symm.trans hij))
-      · exact (hg g gi i his t ht (hij.trans he)).trans gt
-      · exact hg g gi i his j hj hij
-    · refine ⟨σ, hf, fun i hi => hfix _ (fun h => hi (mem_insert_of_mem h)), ?_⟩
-      intro g hi i hi' j hj hij
-      rcases mem_insert.mp hi' with rfl | his <;> rcases mem_insert.mp hj with rfl | hj
-      · rfl
-      · exact (h ⟨j, hj, hij⟩).elim
-      · exact (h ⟨i, his, hij.symm⟩).elim
-      · exact hg g hi i his j hj hij
-
-end
 
 namespace Ports
 
@@ -347,7 +297,7 @@ public theorem realize {B R : Type} [Fintype R] {L : Board} {k q : ℕ}
         (∀ i, 0 ≤ a i ∧ a i ≤ 1) ∧ (∀ r, a (f r 0) + a (f r 1) + a (f r 2) = 1) ∧
           ∀ r, f r 0 = f r 1 → a (f r 0) = 0 := by
   let v : Occ R → B := fun i => f i.1 i.2
-  obtain ⟨σ, hf, hc⟩ := cycles_of_fibers v
+  obtain ⟨σ, hf, hc⟩ := Equiv.Perm.exists_perm_fibres ℝ v
   refine ⟨Column R, Label R, inferInstance, support σ, rep v, ?_, cubic σ,
     ⟨⟨o ∘ v ∘ origin, fun w => reads (b w ∘ v), ?_, ?_⟩⟩, ?_⟩
   · simp only [Column, Bundle, Occ, Aux, Fintype.card_sum, Fintype.card_prod,
