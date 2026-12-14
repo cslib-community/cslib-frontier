@@ -22,8 +22,8 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete Finite-Control Security and Sharpness for Kurosawa–Desmedt KEM
 
 This module equips `CslibFrontier.Crypto.Computational.KurosawaDesmedt` with finite-control
-concrete `(tapes, states, profile, ε)` security transfers, concrete `< 1` regime criteria,
-asymptotic recovery, and concrete refutation witnesses:
+concrete `(tapes, states, profile, ε)` security transfers, asymptotic recovery, and concrete
+refutation witnesses:
 
 1. **Concrete predicates and statistical slack:**
    Defines `WithinChallengeControl` alongside `PrimeOrderGroupFamily.WithinDDHControl`,
@@ -93,7 +93,7 @@ open Cslib.Crypto Cslib.Probability Cslib.Probability.ControlTime
 open Cslib.Crypto.PrimeOrderGroupFamily Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Finite-control predicates and concrete `< 1` slack bounds -/
+/-! ### Finite-control predicates and concrete slack bounds -/
 
 /-- A `ChallengeAdversary F` runs within finite-control profile `B` on `encChallengeInput F`. -/
 abbrev WithinChallengeControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfile)
