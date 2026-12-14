@@ -1156,11 +1156,17 @@ theorem advantage_corruptCoalitionBitAdversary_eq_one (F : DecodablePrimeOrderGr
     (hnodup : (corrupt n).Nodup)
     (hbound : ∀ i ∈ corrupt n, i < (params n).numParties)
     (hge : (params n).threshold ≤ (corrupt n).length) :
-    Encryption.advantage (gameOn (fun _ _ _ _ => true)
-      (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
-      (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-        F.toPrimeOrderGroupFamily.encodeBit d)
-      (corruptCoalitionBitAdversary F d)) n = 1 := by
+    Game.advantage
+      (ProbComp.eval (gameOn (fun _ _ _ _ => true)
+        (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
+        (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
+          F.toPrimeOrderGroupFamily.encodeBit d)
+        (corruptCoalitionBitAdversary F d) false n))
+      (ProbComp.eval (gameOn (fun _ _ _ _ => true)
+        (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
+        (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
+          F.toPrimeOrderGroupFamily.encodeBit d)
+        (corruptCoalitionBitAdversary F d) true n)) = 1 := by
   have hside (b : Bool) : ProbComp.eval (gameOn (fun _ _ _ _ => true)
       (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
       (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
@@ -1198,7 +1204,7 @@ theorem advantage_corruptCoalitionBitAdversary_eq_one (F : DecodablePrimeOrderGr
         (F.toPrimeOrderGroupFamily.encode_injective (d n) heq))
     · simp only [↓reduceIte]
       rw [show _ = F.toPrimeOrderGroupFamily.encodeBit (d n) true from hdec β, beq_self_eq_true]
-  rw [Encryption.advantage, hside false, hside true, Game.advantage_comm, Game.advantage_pure_false]
+  rw [hside false, hside true, Game.advantage_comm, Game.advantage_pure_false]
   simp [Game.succProbability]
 
 /-- **Threshold break boundary**: whenever `corrupt n` contains at least `(params n).threshold`
@@ -1217,19 +1223,10 @@ theorem not_thresholdINDCPA_corruptThreshold (F : DecodablePrimeOrderGroupFamily
         F.toPrimeOrderGroupFamily.encodeBit d) := by
   intro hsec
   have hneg := hsec (corruptCoalitionBitAdversary F d) (isPPT_corruptCoalitionBitAdversary F hd)
-  simp_rw [show ∀ n, Game.advantage
-      (ProbComp.eval (gameOn (fun _ _ _ _ => true)
-        (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
-        (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-          F.toPrimeOrderGroupFamily.encodeBit d)
-        (corruptCoalitionBitAdversary F d) false n))
-      (ProbComp.eval (gameOn (fun _ _ _ _ => true)
-        (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
-        (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-          F.toPrimeOrderGroupFamily.encodeBit d)
-        (corruptCoalitionBitAdversary F d) true n)) = 1 from
-    fun n => advantage_corruptCoalitionBitAdversary_eq_one F d params corrupt n
-      (hvalid n) (hnodup n) (hbound n) (hge n)] at hneg
+  have hadv (n : ℕ) : _ = (1 : ℝ≥0) :=
+    advantage_corruptCoalitionBitAdversary_eq_one F d params corrupt n
+      (hvalid n) (hnodup n) (hbound n) (hge n)
+  simp only [hadv] at hneg
   exact not_negligible_const one_ne_zero hneg
 
 /-- Uniform strict-PPT adversary testing whether the joint public key on fixed group `d₀`
@@ -1247,7 +1244,7 @@ theorem isPPT_zeroSecretBitAdversary (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
   guess := by realize_ppt [zeroSecretBitAdversary]
 
 /-- On challenge bit `false`, `zeroSecretBitAdversary` always outputs `false`. -/
-theorem eval_game_zeroSecret_false (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
+private theorem eval_game_zeroSecret_false (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
     (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (n : ℕ) :
     ProbComp.eval (gameOn (fun _ _ _ _ => true)
       (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
@@ -1272,7 +1269,7 @@ theorem eval_game_zeroSecret_false (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
 
 /-- On challenge bit `true` when `1 ≤ params₀.threshold`, `zeroSecretBitAdversary` detects whether
 the sampled secret scalar `a` vanishes modulo `F.order d₀`. -/
-theorem eval_game_zeroSecret_true (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
+private theorem eval_game_zeroSecret_true (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
     (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (ht1 : 1 ≤ params₀.threshold) (n : ℕ) :
     ProbComp.eval (gameOn (fun _ _ _ _ => true)
       (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))

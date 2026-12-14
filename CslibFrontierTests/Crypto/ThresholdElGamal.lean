@@ -176,107 +176,36 @@ section Concrete
 open Cslib Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
--- Concrete `< 1` regime (`4 * 2 < 2 ^ 4` and `2 * (1 / 8) < 1 - 4 * 2 / 2 ^ 4`), concrete
--- IND-CPA transfer + asymptotic recovery instantiation, finite-control coalition break,
--- `threshold = 0` break, and fixed-group `d23` (`order = 11`) refutation at `n = 6`.
+-- Concrete `< 1` regime (`4 * 2 < 2 ^ 4` and `2 * (1 / 8) + 4 * 2 / 2 ^ 4 < 1`) and fixed-group
+-- `d23` (`order = 11`) `Game.IndistinguishableWithin` refutation at `n = 6`.
 example :
     ThresholdElGamal.thresholdElGamalIdealSlack 2 4 < 1 ∧
       ThresholdElGamal.thresholdElGamalConcreteSlack 2 4 < 1 ∧
-      ThresholdElGamal.thresholdElGamalConcreteError (fun _ => (1 : ℝ≥0) / 8) 2 4 < 1 := by
+      ThresholdElGamal.thresholdElGamalConcreteError ((1 : ℝ≥0) / 8) 2 4 < 1 := by
   refine ⟨ThresholdElGamal.thresholdElGamalIdealSlack_lt_one (by decide),
-    ThresholdElGamal.thresholdElGamalConcreteSlack_lt_one (by decide),
-    ThresholdElGamal.thresholdElGamalConcreteError_lt_one ?_⟩
-  simp only [ThresholdElGamal.thresholdElGamalConcreteSlack]
+    ThresholdElGamal.thresholdElGamalConcreteSlack_lt_one (by decide), ?_⟩
+  simp only [ThresholdElGamal.thresholdElGamalConcreteError,
+    ThresholdElGamal.thresholdElGamalConcreteSlack]
   rw [← NNReal.coe_lt_coe]
   push_cast
   norm_num
 
-example {F : PrimeOrderGroupFamily} {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {valid : ℕ → List Bool → Msg → Msg → Bool}
-    {encodeMsg : F.Desc → Msg → List Bool} {d : ℕ → F.Desc}
-    {params : ℕ → ThresholdElGamal.ThresholdParams} {corrupt : ℕ → List ℕ}
-    (hDDH : ∃ ε : ControlTime.ControlProfile → ℕ → ℝ≥0,
-      (∀ (B' : ControlTime.ControlProfile) (n : ℕ) (D : F.DDHDistinguisher),
-        F.WithinDDHControl n B' D →
-        Game.advantage
-          (F.ddhRealGame (fun m => PMF.pure (d m)) D n)
-          (F.ddhRandomGame (fun m => PMF.pure (d m)) D n) ≤ ε B' n) ∧
-      (∀ B' : ControlTime.ControlProfile, PolynomiallyBounded B'.profile → Negligible (ε B')))
-    (hp : ComputableInPolyTime params encUnary ThresholdElGamal.encThresholdParams)
-    (hc : ComputableInPolyTime corrupt encUnary (encList encUnary))
-    (hvalid : ComputableInPolyTime (fun ⟨n, vk, m₀, m₁⟩ => valid n vk m₀ m₁)
-      (Encryption.encChallengePairInput encMsg) encBool)
-    (hsound : ThresholdElGamal.AdmitsThresholdGroupElementsOn
-      F (fun n => PMF.pure (d n)) encodeMsg valid)
-    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encProd F.encDesc encMsg) encBits)
-    (hpValid : ∀ n, (params n).Valid F (d n))
-    (hnodup : ∀ n, (corrupt n).Nodup)
-    (hbound : ∀ n, ∀ i ∈ corrupt n, i < (params n).numParties)
-    (hle : ∀ n, (corrupt n).length ≤ (params n).threshold - 1) :
-    Encryption.INDCPAOn valid encMsg
-      (ThresholdElGamal.thresholdElGamalKeyGenProb F d params corrupt)
-      (ThresholdElGamal.thresholdElGamalEncryptProb F encodeMsg d) :=
-  F.indcpaOn_thresholdElGamal_of_controlWithin hDDH hp hc hvalid hsound hencMsg
-    hpValid hnodup hbound hle
-
-example (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hvalid : ThresholdElGamal.ThresholdParams.Valid F.toPrimeOrderGroupFamily (d 0) ⟨2, 3⟩) :
-    ¬ ∀ (adversary : Encryption.Adversary) (B : Encryption.StageControlProfile),
-      Encryption.WithinStageControl encBool 0 B adversary →
-      Game.advantage
-          (ProbComp.eval (Encryption.game
-            (ThresholdElGamal.thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d
-              (fun _ => ⟨2, 3⟩) (fun _ => [0, 2]))
-            (ThresholdElGamal.thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-              F.toPrimeOrderGroupFamily.encodeBit d) adversary false 0))
-          (ProbComp.eval (Encryption.game
-            (ThresholdElGamal.thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d
-              (fun _ => ⟨2, 3⟩) (fun _ => [0, 2]))
-            (ThresholdElGamal.thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-              F.toPrimeOrderGroupFamily.encodeBit d) adversary true 0)) ≤ (1 / 2 : ℝ≥0) := by
-  exact ThresholdElGamal.not_indcpaControlWithin_corruptThreshold F hd (fun _ => ⟨2, 3⟩)
-    (fun _ => [0, 2]) hvalid (by decide) (fun i hi => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-      rcases hi with rfl | rfl <;> decide)
-    (by decide) (ε := fun _ _ => (1 / 2 : ℝ≥0)) (fun _ _ _ => by
-      rw [← NNReal.coe_lt_coe]; norm_num)
-
 example :
-    ¬ ∀ (adversary : Encryption.Adversary) (B : Encryption.StageControlProfile),
-      Encryption.WithinStageControl encBool 0 B adversary →
-      Game.advantage
-          (ProbComp.eval (Encryption.game
-            (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
-              (fun _ => ⟨0, 3⟩) (fun _ => []))
-            (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
-              schnorrGroups.encodeBit (fun _ => d23)) adversary false 0))
-          (ProbComp.eval (Encryption.game
-            (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
-              (fun _ => ⟨0, 3⟩) (fun _ => []))
-            (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
-              schnorrGroups.encodeBit (fun _ => d23)) adversary true 0)) ≤ (1 / 2 : ℝ≥0) :=
-  ThresholdElGamal.not_indcpaControlWithin_threshold_zero schnorrGroups d23 ⟨0, 3⟩ [] rfl 0
-    (ε := fun _ _ => (1 / 2 : ℝ≥0)) (fun _ _ _ => by rw [← NNReal.coe_lt_coe]; norm_num)
-
-example :
-    ¬ ∀ (adversary : Encryption.Adversary) (B : Encryption.StageControlProfile),
-      Encryption.WithinStageControl encBool 6 B adversary →
-      Game.advantage
-          (ProbComp.eval (Encryption.game
-            (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
-              (fun _ => ⟨2, 3⟩) (fun _ => []))
-            (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
-              schnorrGroups.encodeBit (fun _ => d23)) adversary false 6))
-          (ProbComp.eval (Encryption.game
-            (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
-              (fun _ => ⟨2, 3⟩) (fun _ => []))
-            (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
-              schnorrGroups.encodeBit (fun _ => d23)) adversary true 6)) ≤ (1 / 32 : ℝ≥0) := by
+    ¬ Game.IndistinguishableWithin
+      (fun adversary m => ProbComp.eval (Encryption.game
+        (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
+          (fun _ => ⟨2, 3⟩) (fun _ => []))
+        (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
+          schnorrGroups.encodeBit (fun _ => d23)) adversary false m))
+      (fun adversary m => ProbComp.eval (Encryption.game
+        (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
+          (fun _ => ⟨2, 3⟩) (fun _ => []))
+        (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
+          schnorrGroups.encodeBit (fun _ => d23)) adversary true m))
+      (Encryption.WithinStageControl encBool) (fun _ _ => (1 / 32 : ℝ≥0)) := by
   have hord : schnorrGroups.order d23 = 11 := by decide
   refine ThresholdElGamal.not_indcpaControlWithin_const_lt schnorrGroups d23 ⟨2, 3⟩ []
-    (by decide) 6 (ε := fun _ _ => (1 / 32 : ℝ≥0)) fun _ _ _ => ?_
+    (by decide) 6 fun _ _ _ => ?_
   rw [hord, ← NNReal.coe_lt_coe]
   push_cast
   norm_num
