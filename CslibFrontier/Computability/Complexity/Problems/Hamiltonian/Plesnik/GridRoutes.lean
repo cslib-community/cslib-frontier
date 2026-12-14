@@ -237,6 +237,17 @@ private theorem fanArc_disjoint_of_lt (F : Formula n) {a b : Fin (grouped F).len
   rw [sr, ss]
   exact placedFanTile_disjoint F a b hab hr hs
 
+private theorem fanArc_avoids_rail (F : Formula n) (lane : Fin (grouped F).length)
+    (upper : Bool) {u v : ℕ} (arc : (fanPatch F lane).Arc u v)
+    (hu : 2 + upper.toNat ≠ u) (hv : 2 + upper.toNat ≠ v) :
+    realPoint (fanRailPoint F lane upper) ∉ support arc.route := by
+  have vertex : 2 + upper.toNat ∈ (patchTemplateGraph (fanPatch F lane).instruction).vertices := by
+    change _ ∈ ExclusiveOr.slabGraph.vertices
+    rw [ExclusiveOr.slabGraph_vertices]
+    cases upper <;> decide
+  rw [← fanPatch_rail_position F lane upper]
+  exact arc.avoids vertex hu hv
+
 private theorem fanRail_disjoint_fanArc (F : Formula n) (a b c : Fin (grouped F).length)
     (adjacent : a.val + 1 = b.val) {u v : ℕ} (arc : (fanPatch F c).Arc u v)
     (avoidStart : c = a → 3 ≠ u ∧ 3 ≠ v) (avoidEnd : c = b → 2 ≠ u ∧ 2 ≠ v) :
@@ -245,30 +256,12 @@ private theorem fanRail_disjoint_fanArc (F : Formula n) (a b c : Fin (grouped F)
   refine Set.disjoint_left.mpr fun p hp hq => ?_
   rcases fanRail_tile_contact F a b c adjacent hr hp (support_eq ▸ hq) with
     ⟨ha, hpa⟩ | ⟨hb, hpb⟩
-  · have ⟨hu, hv⟩ := avoidStart ha
-    have hm : 3 ∈ (patchTemplateGraph (fanPatch F c).instruction).vertices := by
-      change 3 ∈ ExclusiveOr.slabGraph.vertices
-      rw [ExclusiveOr.slabGraph_vertices]
-      decide
-    apply arc.avoids hm hu hv
-    change p = realPoint (fanRailPoint F a true) at hpa
+  · obtain ⟨hu, hv⟩ := avoidStart ha
     subst c
-    change realPoint (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F a) 3) ∈ _
-    rw [show Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F a) 3 =
-      fanRailPoint F a true from fanPatch_rail_position F a true]
-    exact hpa ▸ hq
-  · have ⟨hu, hv⟩ := avoidEnd hb
-    have hm : 2 ∈ (patchTemplateGraph (fanPatch F c).instruction).vertices := by
-      change 2 ∈ ExclusiveOr.slabGraph.vertices
-      rw [ExclusiveOr.slabGraph_vertices]
-      decide
-    apply arc.avoids hm hu hv
-    change p = realPoint (fanRailPoint F b false) at hpb
+    exact fanArc_avoids_rail F a true arc hu hv (hpa ▸ hq)
+  · obtain ⟨hu, hv⟩ := avoidEnd hb
     subst c
-    change realPoint (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F b) 2) ∈ _
-    rw [show Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F b) 2 =
-      fanRailPoint F b false from fanPatch_rail_position F b false]
-    exact hpb ▸ hq
+    exact fanArc_avoids_rail F b false arc hu hv (hpb ▸ hq)
 
 /-- Routes joining different consecutive fan lanes are disjoint. If two joins use
 the same middle tile, they use its disjoint entry and exit arcs. -/
