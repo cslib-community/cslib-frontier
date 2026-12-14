@@ -1234,8 +1234,6 @@ private theorem exCode_exec : CodeExecPeak 5 exCode exSrc exPost 8 := by
   refine CodeExecPeak.seq_eq_same (y := (exSrc.set 1 1).set 0 18)
     (.op (y := (exSrc.set 1 1).set 0 18) rfl ⟨rfl, fun _ => max_self _⟩) (fun _ => le_rfl) ?_
   refine CodeExecPeak.branch_pos (by decide) (CodeExecPeak.grow_seq (by decide) ?_)
-  intro t' hpush
-  obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
   refine CodeExecPeak.mono_bound (b₁ := 1 + (1 + (1 + 1))) ?_ (by decide)
   refine CodeExecPeak.seq_eq_same
     (CodeExecPeak.store (show 0 < 1 by decide) (show Fits 5 18 by decide))

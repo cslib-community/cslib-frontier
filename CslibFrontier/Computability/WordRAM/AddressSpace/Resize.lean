@@ -192,17 +192,13 @@ peak. -/
 theorem grow_seq {w n : ℕ} {d : Fin r} {t : ι} {ht : (σ t).canGrow = true}
     {c : Code σ B r} {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (hfit : Fits w ((x.addressSpaces t).frontier + 1))
-    (hc : ∀ t', (x.addressSpaces t).push? 0 = some t' →
-      CodeExecPeak w c ((x.setAddressSpace t t').set d (x.addressSpaces t).frontier) post n) :
-    CodeExecPeak w (.seq (.op (.grow d t ht)) c) x post (1 + n) := by
-  let t' : AddressSpace :=
-    ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + 1,
-      Function.update (x.addressSpaces t).mem (x.addressSpaces t).frontier 0⟩
-  have hpush : (x.addressSpaces t).push? 0 = some t' :=
-    AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩
-  refine seq_eq_le (.op (by simp [Op.eval, hfit, hpush]) ⟨rfl, fun i => ?_⟩) (hc t' hpush)
-  exact Nat.max_le.mpr
-    ⟨by by_cases hit : i = t <;> simp [Data.set, Data.setAddressSpace, hit, t'], le_rfl⟩
+    (hc : CodeExecPeak w c
+      ((x.setAddressSpace t
+        ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + 1,
+          Function.update (x.addressSpaces t).mem (x.addressSpaces t).frontier 0⟩).set d
+        (x.addressSpaces t).frontier) post n) :
+    CodeExecPeak w (.seq (.op (.grow d t ht)) c) x post (1 + n) :=
+  seq_eq_le ((op_grow hfit).mono (fun _ _ ⟨hy, hp⟩ => ⟨hy, fun i => hy ▸ (hp i).le⟩) le_rfl) hc
 
 /-- Execute `Op.const d v` when `v` fits in `w` bits. -/
 theorem const {w : ℕ} {x : Data ι r} {d : Fin r} {v : ℕ} (hv : Fits w v) :
@@ -387,9 +383,7 @@ theorem growCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hg : (σ t).canGrow =
     (fun i hi => by simp [xs, base, hcr, hcc, hci, hco, hci'.symm, k, hi])
     (by simp [xs, base, hcr, hcc, hci, hco, hci'.symm, k])
     fun i hi => by
-      refine CodeExecPeak.grow_seq (by simpa [xs] using (by fits : Fits w (f + i + 1)))
-        fun t' hpush => ?_
-      obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+      refine CodeExecPeak.grow_seq (by simpa [xs] using (by fits : Fits w (f + i + 1))) ?_
       have hmem : Function.update bank.mem (f + i) 0 = bank.mem := by
         rw [← hz (f + i) (Nat.le_add_right f i), Function.update_eq_self]
       refine (CodeExecPeak.exactBin (v := i + 1)

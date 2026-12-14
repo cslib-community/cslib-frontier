@@ -782,9 +782,7 @@ private theorem relocGrow_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr
           threeAddressSpacePeak len inPad.length 0 p)
       (relocStepFactor qTab nScr K₀) := by
   rcases t with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · simp only [Op.eval] at ho
-    split_ifs at ho with hfit
-    obtain ⟨_, hpush, rfl⟩ := Option.map_eq_some_iff.mp ho
+  · obtain ⟨hfit, _, hpush, rfl⟩ := Op.eval_grow_eq_some.mp ho
     obtain ⟨_, rfl⟩ := WordRAM.AddressSpace.push?_eq_some.mp hpush
     let emb := relocEmb (r_ds := r_ds) qTab mScr len tabMem inPad
     have hfr' : (x.addressSpaces pState).frontier + 1 ≤ S_peak := by
@@ -792,9 +790,7 @@ private theorem relocGrow_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr
     have hfit' : Fits w (((emb x).addressSpaces pState).frontier + 1) := by
       change Fits w ((x.addressSpaces pState).frontier + len + 1)
       fits
-    refine (CodeExecPeak.grow_seq (n := 3) hfit' fun t'' hpush'' => ?_).mono_bound
-      (Nat.le_max_left 4 _)
-    obtain ⟨_, rfl⟩ := WordRAM.AddressSpace.push?_eq_some.mp hpush''
+    refine (CodeExecPeak.grow_seq (n := 3) hfit' ?_).mono_bound (Nat.le_max_left 4 _)
     let t' : WordRAM.AddressSpace :=
       ⟨(x.addressSpaces pState).width, (x.addressSpaces pState).frontier + 1,
         Function.update (x.addressSpaces pState).mem (x.addressSpaces pState).frontier 0⟩
@@ -816,26 +812,6 @@ private theorem relocGrow_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr
         (Nat.add_le_add_right (Nat.le_max_right _ _) _)⟩) le_rfl
   · exact nomatch hg
   · exact nomatch hg
-
-private theorem relocShrink_eval (t : Port) (hs : (Sig rm t).canShrink = true)
-    {x y : Data Port r_ds}
-    (ho : (Op.shrink (σ := Sig rm) (B := F.toBasis .standard (some Lc) (some Lf)) t hs).eval
-      w x = some y) :
-    (Op.shrink (σ := Sig rm) (B := .standard) t hs).eval w
-        (relocEmb qTab mScr len tabMem inPad x) =
-      some (relocEmb qTab mScr len tabMem inPad y) := by
-  obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp ho
-  obtain ⟨h1, rfl⟩ := WordRAM.AddressSpace.pop?_eq_some.mp hp
-  rcases t with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · refine Option.map_eq_some_iff.mpr ⟨_, WordRAM.AddressSpace.pop?_eq_some.mpr
-      ⟨Nat.le_add_right_of_le h1, rfl⟩, ?_⟩
-    refine (congrArg ((relocEmb qTab mScr len tabMem inPad x).setAddressSpace pState) ?_).trans
-      (relocEmb_setState x _)
-    exact WordRAM.AddressSpace.ext rfl (Nat.sub_add_comm h1) (by
-      simpa [prependBank, Nat.sub_add_comm h1] using
-        update_prependMem_add (fun j : Fin len => tabMem j.val) _ _ 0)
-  · exact nomatch hs
-  · exact nomatch hs
 
 private theorem relocOp_execPeak (L : MixedSubLower F qTab nScr K₀ aMax w₀) (hm : nScr ≤ mScr)
     (hops : bank.ops = L.B.subOps) (hcaps : bank.caps = L.B.cap Lc Lf)
@@ -901,7 +877,18 @@ private theorem relocOp_execPeak (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
     exact ofSame ((relocStore_exec hm L.emitOp htab hfit_pk hfrx t ht a s ha hv).mono_bound hK4)
   | grow d t hg =>
     exact relocGrow_exec hm L.emitOp htab hfit_pk d t hg ((Nat.le_max_right _ _).trans hfr) ho
-  | shrink t hs => exact one (relocShrink_eval t hs ho)
+  | shrink t hs =>
+    obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp ho
+    obtain ⟨h1, rfl⟩ := WordRAM.AddressSpace.pop?_eq_some.mp hp
+    rcases t with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
+    · refine one (Option.map_eq_some_iff.mpr ⟨_, WordRAM.AddressSpace.pop?_eq_some.mpr
+        ⟨Nat.le_add_right_of_le h1, rfl⟩, ?_⟩)
+      refine (congrArg ((emb x).setAddressSpace pState) ?_).trans (relocEmb_setState x _)
+      exact WordRAM.AddressSpace.ext rfl (Nat.sub_add_comm h1) (by
+        simpa [emb, prependBank, Nat.sub_add_comm h1] using
+          update_prependMem_add (fun j : Fin len => tabMem j.val) _ _ 0)
+    · exact nomatch hs
+    · exact nomatch hs
   | addressSpaceLen d t =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp ho
     exact ofSame ((relocLen_exec hm L.emitOp htab hfit_pk (hx.input_eq.symm ▸ hfit_in)

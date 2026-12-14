@@ -576,8 +576,7 @@ private theorem exCode_exec : CodeExecPeak 3 exCode exSrc exPost 7 := by
   refine CodeExecPeak.seq_eq_same (CodeExecPeak.const (by decide)) (fun _ => le_rfl) ?_
   refine CodeExecPeak.seq_eq_same (y := (exSrc.set 1 1).set 0 6)
     (.op (y := (exSrc.set 1 1).set 0 6) rfl ⟨rfl, fun _ => max_self _⟩) (fun _ => le_rfl) ?_
-  refine CodeExecPeak.grow_seq (by decide) fun t' hpush => ?_
-  obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+  refine CodeExecPeak.grow_seq (by decide) ?_
   refine CodeExecPeak.seq_eq_same
     (CodeExecPeak.store (show 0 < 1 by decide) (show Fits 3 6 by decide))
     (fun p => by cases p <;> exact le_rfl) ?_

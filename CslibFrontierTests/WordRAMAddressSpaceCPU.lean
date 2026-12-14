@@ -269,13 +269,12 @@ example {width w b : ℕ} :
   cases h with
   | op hpc heval hnext =>
     cases hpc
-    simp only [Op.eval, State.init, Data.init, singleStore, AddressSpace.empty,
-      AddressSpace.push?, fits_zero, ↓reduceIte, Option.map_some] at heval
-    split_ifs at heval
-    cases heval
+    obtain ⟨-, _, hpush, rfl⟩ := Op.eval_grow_eq_some.mp heval
+    obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
     cases hnext with
     | halt _ hpost =>
-      simp [Data.set, Data.setAddressSpace, AddressSpace.read?] at hpost
+      simp [State.init, Data.init, singleStore, AddressSpace.empty, Data.set,
+        Data.setAddressSpace, AddressSpace.read?] at hpost
     | op hpc | jump hpc | branch hpc => cases hpc
   | halt hpc | jump hpc | branch hpc => cases hpc
 

@@ -530,30 +530,6 @@ private theorem lift_read {slotPc nextPc stepBound dilation bound contBound : �
       funext fun t => Nat.max_eq_right (hzt ▸ (h₂.bounds t).1)]
     exact callPeak_of_eq hzt hveq (fun _ => le_max_right _ _) h₂
 
-private theorem lift_scalar {slotPc nextPc dilation bound contBound : ℕ}
-    {caller : Program σ_p B r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
-    {opP : Op σ_p B r_p} {d : Fin r_c} {v : ℕ}
-    {post : AddressSpaceStore ι_p → (ι_p → ℕ) → Prop}
-    (hdil : 1 ≤ dilation) (hnp : slotPc + 1 = nextPc)
-    (hregs : ∀ c, x.regs (regMap c) = s.regs c)
-    (hstore : (fun j => (adapters j).view x) = s.addressSpaces)
-    (hv : AdaptersValid adapters regMap x.regs) (hinv : ∀ j, (adapters j).inv x)
-    (hcp : Cslib.Program.Contains caller slotPc [.op opP])
-    (hev : opP.eval w x = some (x.set (regMap d) v))
-    (hcont : ∀ z, (∀ c, z.regs (regMap c) = Function.update s.regs d v c) →
-      (fun j => (adapters j).view z) = s.addressSpaces → (∀ j, (adapters j).inv z) →
-      CallFrame adapters regMap x z →
-      (∀ u cp₂ pk₂, (∀ j, (s.addressSpaces j).frontier ≤ cp₂ j) → CallPeak adapters z u cp₂ pk₂ →
-        CallPeak adapters x u (fun j => max (s.addressSpaces j).frontier (cp₂ j))
-          (fun t => max (x.addressSpaces t).frontier (pk₂ t))) →
-      HaltsPeak w caller ⟨nextPc, z⟩
-        (fun fin pk₂ => post fin (fun t => max (x.addressSpaces t).frontier (pk₂ t)))
-        (dilation * bound + contBound)) :
-    HaltsPeak w caller ⟨slotPc, x⟩ post (dilation * (bound + 1) + contBound) :=
-  lift_read (code := .op opP) (scratch := ∅) hdil hnp (fun _ => False.elim)
-    hregs hstore hv hinv hcp (CodeExecPeak.op hev ⟨by simp [Data.set], rfl,
-      fun _ hne _ => Function.update_of_ne hne _ _, fun _ => max_self _⟩) hcont
-
 private theorem lift_mut [DecidableEq ι_c] {slotPc nextPc dilation bound contBound : ℕ}
     {caller : Program σ_p B r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
     {code : Code σ_p B r_p} {i : ι_c} {dst : Option (Fin r_c × ℕ)}
@@ -638,53 +614,6 @@ private theorem lift_mut [DecidableEq ι_c] {slotPc nextPc dilation bound contBo
     simpa only [← hstore] using callPeak_step hmut.other_addressSpaces (fun _ hij => (hoth hij).1)
       (hvi ▸ hdelta) (fun _ => rfl) hgrow hres (by simpa [Data.setAddressSpace, hvi] using hle i) h₂
 
-private theorem nonGrow_spec_mut {m : AddressSpaceMode} {A : AddressSpaceAdapter σ_p m B r_p}
-    {regMap : Fin r_c → Fin r_p} {code : Code σ_p B r_p} {x : Data ι_p r_p}
-    {t' : AddressSpace} {k : ℕ} (hvf : t'.frontier + k = (A.view x).frontier)
-    (hex : CodeExecPeak w code x (fun y pk =>
-      A.view y = t' ∧ A.inv y ∧ MutatesOnly A.target A.owns A.scratch x y ∧
-        (y.addressSpaces A.target).frontier + k = (x.addressSpaces A.target).frontier ∧
-        ∀ t, pk t = (x.addressSpaces t).frontier) A.maxSteps) :
-    CodeExecPeak w code x (fun y pk =>
-      A.view y = t' ∧ A.inv y ∧
-        (∀ dv : Fin r_c × ℕ, none = some dv → y.regs (regMap dv.1) = dv.2) ∧
-        MutatesOnly A.target A.owns A.scratch x y ∧
-        (y.addressSpaces A.target).frontier + (A.view x).frontier =
-          (x.addressSpaces A.target).frontier + t'.frontier ∧
-        ∀ t, pk t = max (x.addressSpaces t).frontier (y.addressSpaces t).frontier) A.maxSteps :=
-  hex.mono (fun _ _ ⟨h1, h2, h3, hf, hpk⟩ =>
-    ⟨h1, h2, (fun _ h => nomatch h), h3, by omega,
-      eq_max_of_other h3.other_addressSpaces hpk (by omega)⟩) le_rfl
-
-private theorem compileGrow_exec {adapters : ∀ i, AddressSpaceAdapter σ_p (σ_c i) B r_p}
-    {regMap : Fin r_c → Fin r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
-    {d : Fin r_c} {i : ι_c} {ht : (σ_c i).canGrow = true} {t' : AddressSpace}
-    (hv : AdaptersValid adapters regMap x.regs) (hinv : (adapters i).inv x)
-    (hti : (adapters i).view x = s.addressSpaces i)
-    (hhr : (adapters i).headroom w x.regs ((s.addressSpaces i).frontier + 1))
-    (hfit : Fits w ((s.addressSpaces i).frontier + 1))
-    (hp : (s.addressSpaces i).push? 0 = some t') :
-    CodeExecPeak w ((adapters i).grow (regMap d) ht) x (fun y pk =>
-      (adapters i).view y = t' ∧ (adapters i).inv y ∧
-        (∀ dv, some (d, (s.addressSpaces i).frontier) = some dv → y.regs (regMap dv.1) = dv.2) ∧
-        MutatesOnly (adapters i).target (adapters i).owns
-          ({regMap d} ∪ (adapters i).scratch) x y ∧
-        (y.addressSpaces (adapters i).target).frontier + ((adapters i).view x).frontier =
-          (x.addressSpaces (adapters i).target).frontier + t'.frontier ∧
-        ∀ t, pk t = max (x.addressSpaces t).frontier (y.addressSpaces t).frontier)
-        (adapters i).maxSteps := by
-  have htf : t'.frontier = (s.addressSpaces i).frontier + 1 :=
-    congrArg AddressSpace.frontier (AddressSpace.push?_eq_some.mp hp).2.symm
-  have hvf : ((adapters i).view x).frontier = (s.addressSpaces i).frontier :=
-    congrArg AddressSpace.frontier hti
-  refine ((adapters i).grow_spec (ht := ht) (hv.scratch_disjoint_regs i d)
-    (hv.param_disjoint_regs i d) hinv (hti ▸ hhr) (hti ▸ hfit)).mono ?_ le_rfl
-  rintro _ _ ⟨hsp, hd, hinvi, hmut, hfr, hpk⟩
-  exact ⟨Option.some.inj ((hti ▸ hsp).symm.trans hp), hinvi,
-    (fun _ h => Option.some.inj h ▸ hd.trans hvf), hmut, by omega,
-    fun t => Nat.max_comm _ _ ▸
-      eq_max_of_other (fun _ hs => (hmut.other_addressSpaces _ hs).symm) hpk (by omega) t⟩
-
 private theorem compileOp_sound [DecidableEq ι_c] {slotPc nextPc dilation bound contBound : ℕ}
     (adapters : ∀ i, AddressSpaceAdapter σ_p (σ_c i) B r_p) (regMap : Fin r_c → Fin r_p)
     (targetPc : ℕ → ℕ) (exitPc : ℕ) {caller : Program σ_p B r_p} {x : Data ι_p r_p}
@@ -713,20 +642,25 @@ private theorem compileOp_sound [DecidableEq ι_c] {slotPc nextPc dilation bound
   have hhrs i := hti i ▸ (adapters i).headroom_mono (le_max_left _ _) (hhr i)
   have hsr := hv.scratch_disjoint_regs
   have hpr := hv.param_disjoint_regs
+  have liftScalar {opP : Op σ_p B r_p} {d : Fin r_c} {v : ℕ} (hnp : slotPc + 1 = nextPc)
+      (hcp : Cslib.Program.Contains caller slotPc [.op opP])
+      (hev : opP.eval w x = some (x.set (regMap d) v)) (hy : y = s.set d v) :
+      HaltsPeak w caller ⟨slotPc, x⟩ post (dilation * (bound + 1) + contBound) := by
+    subst hy
+    exact lift_read (code := .op opP) (scratch := ∅) hdil hnp (fun _ => False.elim) hregs hstore hv
+      hinv hcp (CodeExecPeak.op hev ⟨by simp [Data.set], rfl,
+        fun _ hne _ => Function.update_of_ne hne _ _, fun _ => max_self _⟩) (hcont · _)
   cases o with
   | const d v =>
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp heval
-    exact lift_scalar hdil hnextPc hregs hstore hv hinv hc (by simp [Op.eval, Data.put, hf])
-      (fun z => hcont z _)
+    exact liftScalar hnextPc hc (by simp [Op.eval, Data.put, hf]) rfl
   | copy d src =>
-    cases heval
-    exact lift_scalar hdil hnextPc hregs hstore hv hinv hc (by simp [Op.eval, hregs]) (hcont · _)
+    exact liftScalar hnextPc hc (by simp [Op.eval, hregs]) (Option.some.inj heval).symm
   | alu f d args =>
     obtain ⟨v, ha, hp⟩ := Option.bind_eq_some_iff.mp heval
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp hp
-    exact lift_scalar hdil hnextPc hregs hstore hv hinv hc (by simp [Op.eval,
-      show B.interp w f (x.regs ∘ regMap ∘ args) = some v by
-        simpa [Function.comp_def, hregs] using ha, Data.put, hf]) (fun z => hcont z _)
+    exact liftScalar hnextPc hc (by simp [Op.eval, show B.interp w f (x.regs ∘ regMap ∘ args) =
+      some v by simpa [Function.comp_def, hregs] using ha, Data.put, hf]) rfl
   | load d i a =>
     obtain ⟨v, hr, hp⟩ := Option.bind_eq_some_iff.mp heval
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp hp
@@ -745,30 +679,41 @@ private theorem compileOp_sound [DecidableEq ι_c] {slotPc nextPc dilation bound
       (fun z hrz => hcont z _ (by simpa [Data.set, hti] using hrz))
   | store i ht a src =>
     obtain ⟨t', hw, rfl⟩ := Option.map_eq_some_iff.mp heval
-    have htw := (AddressSpace.write?_eq_some.mp hw).2.2
-    exact lift_mut (dst := none) (t' := t') ht (fun _ => htw ▸ le_rfl) (fun _ => htw ▸ le_rfl)
-      (hsteps i) hnextPc hregs hstore hv hinv hc (nonGrow_spec_mut (k := 0) (by simp [← htw, hti i])
-        ((adapters i).store_spec (hsr i a) (hsr i src) (hinv i) (hhrs i)
-          (by simpa [hregs, hti] using hw))) (hcont · _)
+    have hwf := congrArg AddressSpace.frontier (AddressSpace.write?_eq_some.mp hw).2.2.symm
+    exact lift_mut (dst := none) (t' := t') ht (fun _ => hwf.le) (fun _ => hwf.ge)
+      (hsteps i) hnextPc hregs hstore hv hinv hc
+      (((adapters i).store_spec (hsr i a) (hsr i src) (hinv i) (hhrs i)
+        (by simpa [hregs, hti] using hw)).mono (fun _ _ ⟨h1, h2, h3, hf, hpk⟩ =>
+          ⟨h1, h2, (fun _ h => nomatch h), h3, hwf ▸ hti i ▸ hf ▸ rfl,
+            eq_max_of_other h3.other_addressSpaces hpk hf.le⟩) le_rfl) (hcont · _)
   | grow d i ht =>
-    simp only [Op.eval] at heval
-    split_ifs at heval with hfit
-    obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp heval
+    obtain ⟨hfit, _, hp, rfl⟩ := Op.eval_grow_eq_some.mp heval
     obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hp
-    exact lift_mut (dst := some (d, (s.addressSpaces i).frontier))
+    have hvf := congrArg AddressSpace.frontier (hti i)
+    have hhrg : (adapters i).headroom w x.regs ((s.addressSpaces i).frontier + 1) := by
+      simpa [Data.set, Data.setAddressSpace] using hhr i
+    refine lift_mut (dst := some (d, (s.addressSpaces i).frontier))
       (AddressSpaceMode.canWrite_of_canGrow ht) (fun hng => absurd ht (by simp [hng]))
       (fun _ => Nat.le_succ _) (hsteps i) hnextPc hregs hstore hv hinv hc
-      (compileGrow_exec hv (hinv i) (hti i)
-        (by simpa [Data.set, Data.setAddressSpace] using hhr i) hfit hp) (hcont · _)
+      (((adapters i).grow_spec (ht := ht) (hsr i d) (hpr i d) (hinv i)
+        (hti i ▸ hhrg) (hti i ▸ hfit)).mono ?_ le_rfl) (hcont · _)
+    rintro _ _ ⟨hsp, hd, hinvi, hmut, hfr, hpk⟩
+    exact ⟨Option.some.inj ((hti i ▸ hsp).symm.trans hp), hinvi,
+      (fun _ h => Option.some.inj h ▸ hd.trans hvf), hmut,
+      by rw [hfr, hvf, Nat.add_right_comm, Nat.add_assoc],
+      fun t => Nat.max_comm _ _ ▸
+        eq_max_of_other (fun _ hs => (hmut.other_addressSpaces _ hs).symm) hpk (by omega) t⟩
   | shrink i ht =>
-    obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp heval
-    obtain ⟨hpos, rfl⟩ := AddressSpace.pop?_eq_some.mp hp
-    exact lift_mut (dst := none) (AddressSpaceMode.canWrite_of_canShrink ht)
-      (fun _ => Nat.sub_le _ 1) (fun hns => absurd ht (by simp [hns]))
+    obtain ⟨t', hp, rfl⟩ := Option.map_eq_some_iff.mp heval
+    obtain ⟨hpos, htp⟩ := AddressSpace.pop?_eq_some.mp hp
+    have hvf : t'.frontier + 1 = ((adapters i).view x).frontier :=
+      hti i ▸ htp ▸ Nat.sub_add_cancel hpos
+    exact lift_mut (dst := none) (t' := t') (AddressSpaceMode.canWrite_of_canShrink ht)
+      (fun _ => htp ▸ Nat.sub_le _ 1) (fun hns => absurd ht (by simp [hns]))
       (hsteps i) hnextPc hregs hstore hv hinv hc
-      (nonGrow_spec_mut (k := 1)
-        ((Nat.sub_add_cancel hpos).trans (congrArg AddressSpace.frontier (hti i).symm))
-        ((adapters i).shrink_spec (hinv i) (hhrs i) (hti i ▸ hp))) (hcont · _)
+      (((adapters i).shrink_spec (hinv i) (hhrs i) (hti i ▸ hp)).mono
+        (fun _ _ ⟨h1, h2, h3, hf, hpk⟩ => ⟨h1, h2, (fun _ h => nomatch h), h3, by omega,
+          eq_max_of_other h3.other_addressSpaces hpk (by omega)⟩) le_rfl) (hcont · _)
 
 private theorem headroom_post_eq (adapters : ∀ i, AddressSpaceAdapter σ_p (σ_c i) B r_p)
     (initRegs : Fin r_p → ℕ) (addressSpaces : AddressSpaceStore ι_c)

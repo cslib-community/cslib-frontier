@@ -34,8 +34,7 @@ clearing, flat-operation lifting, and single-word grow/shrink routines shared by
 
 ## Main results
 
-* `fits_packed_mono`, `peak_le_left_of_seq`: packed-frontier `Fits` monotonicity
-  and source peak propagation.
+* `peak_le_left_of_seq`: source peak propagation.
 * `withClear_exec`, `sim_join`: frontier-preserving epilogue folding (supporting relation and
   scratch-predicate transitions) and sequential composition for `SimPost`.
 * `clearList_exec`: `CodeExecPeak` specification for `clearListCode`.
@@ -57,7 +56,7 @@ variable {ι : Type*} {σ : AddressSpaceSig ι}
 /-! ## Peak propagation and simulation postconditions -/
 
 /-- Monotonicity of `Fits w₂ (base + packedWords s w₁ w₂)` in the logical frontier `s`. -/
-theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
+private theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
     (hf : Fits w₂ (base + packedWords s₂ w₁ w₂)) (hs : s₁ ≤ s₂) :
     Fits w₂ (base + packedWords s₁ w₁ w₂) := by
   have := packedWords_mono (w₁ := w₁) (w₂ := w₂) hs le_rfl
@@ -775,12 +774,6 @@ theorem growPort_exec [DecidableEq ι] {C r r₀ R k w₁ w₂ Tpre : ℕ}
   · rw [hpko p hne, huasc, hru₀.frontier_eq p]
     simp [AddressSpace.Data.set, AddressSpace.Data.setAddressSpace, Function.update_of_ne hne]
 
-private theorem setAddressSpace_frontier_le [DecidableEq ι] {r : ℕ}
-    (x : AddressSpace.Data ι r) {t : ι} {b : AddressSpace}
-    (hb : b.frontier ≤ (x.addressSpaces t).frontier) (p : ι) :
-    ((x.setAddressSpace t b).addressSpaces p).frontier ≤ (x.addressSpaces p).frontier := by
-  by_cases h : p = t <;> simp [AddressSpace.Data.setAddressSpace, h, hb]
-
 /-- Simulate any `AddressSpace.Op` compiled by `compilePortOp` within `K` target steps. -/
 theorem compilePortOp_exec [DecidableEq ι] {B : Basis} {C r r₀ R k w₁ w₂ Tf Tc K : ℕ}
     {L : ASLayout r₀ R k} {regRel : (Fin r → ℕ) → (Fin r₀ → ℕ) → Prop}
@@ -831,55 +824,48 @@ theorem compilePortOp_exec [DecidableEq ι] {B : Basis} {C r r₀ R k w₁ w₂ 
   have hwrap {c} (hc : CodeExecPeak w₂ c tgt (SimPost w₁ w₂ portIdx baseOf L.sizeReg
       (ASPortRel L regRel w₁ w₂ portIdx baseOf) (fun _ => True) tgt post) (1 + Tf)) :=
     (withClear_exec hc @hclear).mono_bound (by omega : 1 + Tf + Tc ≤ K)
-  have hhp (hle : ∀ p, (src'.addressSpaces p).frontier ≤ (src.addressSpaces p).frontier) :
+  have hhp (hng : ∀ p d ht, o ≠ .grow d p ht) :
       post src' (fun p => (src.addressSpaces p).frontier) :=
-    (funext fun p => Nat.max_eq_left (hle p)) ▸ hp
+    (funext fun p =>
+      Nat.max_eq_left (AddressSpace.Op.eval_frontier_le_of_ne_grow he (hng p))) ▸ hp
   cases o with
   | const d v =>
     obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp he
     exact hwrap (regOp_exec hw₂ @hcongr (hflat (.const d v) fun | _, _, rfl => rfl) hrel
       trivial (WordRAM.Data.put_eq_some.mpr ⟨hv, rfl⟩) (hrel.src_bounded.set hv)
-      (hhp fun _ => le_rfl))
+      (hhp fun _ _ _ h => nomatch h))
   | copy d s =>
     cases he
     exact hwrap (regOp_exec hw₂ @hcongr (hflat (.copy d s) fun _ _ h => by cases h) hrel trivial rfl
-      (hrel.src_bounded.set (hrel.src_bounded.1 s)) (hhp fun _ => le_rfl))
+      (hrel.src_bounded.set (hrel.src_bounded.1 s)) (hhp fun _ _ _ h => nomatch h))
   | alu f d args =>
     obtain ⟨v, hinterp, hput⟩ := Option.bind_eq_some_iff.mp he
     obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp hput
     exact hwrap (regOp_exec hw₂ @hcongr (hflat (.alu f d args) fun _ _ h => by cases h) hrel trivial
       (Option.bind_eq_some_iff.mpr ⟨v, hinterp, WordRAM.Data.put_eq_some.mpr ⟨hv, rfl⟩⟩)
-      (hrel.src_bounded.set hv) (hhp fun _ => le_rfl))
+      (hrel.src_bounded.set hv) (hhp fun _ _ _ h => nomatch h))
   | store t ht a s =>
-    obtain ⟨_, hwr, rfl⟩ := Option.map_eq_some_iff.mp he
-    have hb := (AddressSpace.write?_eq_some.mp hwr).2.2
     exact hwrap (storeOp_exec @hcongr (hflat (.store a s) fun _ _ h => by cases h) hrel
-      (hfitP t) he (hhp (setAddressSpace_frontier_le src (hb ▸ le_rfl))))
+      (hfitP t) he (hhp fun _ _ _ h => nomatch h))
   | load d t a =>
-    obtain ⟨_, _, hput⟩ := Option.bind_eq_some_iff.mp he
-    obtain ⟨_, rfl⟩ := AddressSpace.Data.put_eq_some.mp hput
     exact hwrap (loadOp_exec @hcongr (hflat (.load d a) fun _ _ h => by cases h) (hloadSF d a) hrel
-      (hfitP t) he (hhp fun _ => le_rfl))
+      (hfitP t) he (hhp fun _ _ _ h => nomatch h))
   | grow d t hg =>
-    simp only [AddressSpace.Op.eval] at he
-    split_ifs at he with hfitS
-    obtain ⟨b', hpush, rfl⟩ := Option.map_eq_some_iff.mp he
+    obtain ⟨hfitS, b', hpush, rfl⟩ := AddressSpace.Op.eval_grow_eq_some.mp he
     have hleS : (src.addressSpaces t).frontier + 1 ≤ S_peak t := by
       have hbf := (AddressSpace.push?_eq_some.mp hpush).2
       simpa [AddressSpace.Data.set, AddressSpace.Data.setAddressSpace, ← hbf] using
         (Nat.le_max_right _ _).trans (hS t)
     exact hgrow d t hg b' (fits_packed_mono (hfitEnd t) hleS) hfitS hpush hp
   | shrink t hs =>
-    obtain ⟨_, hpp, rfl⟩ := Option.map_eq_some_iff.mp he
-    have hb := (AddressSpace.pop?_eq_some.mp hpp).2
     exact (withClear_exec (shrinkPort_exec hpInj hw₂ hC @hcongr hrel (hfitP t) he
-      (hhp (setAddressSpace_frontier_le src (hb ▸ Nat.sub_le _ 1)))) @hclear).mono_bound hTshrink
+      (hhp fun _ _ _ h => nomatch h)) @hclear).mono_bound hTshrink
   | addressSpaceLen d t =>
     obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp he
-    exact hread d _ _ (hrel.size_eq t) hv (hhp fun _ => le_rfl)
+    exact hread d _ _ (hrel.size_eq t) hv (hhp fun _ _ _ h => nomatch h)
   | addressSpaceWidth d t =>
     obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp he
-    have hp' := hhp fun _ => le_rfl
+    have hp' := hhp fun _ _ _ h => nomatch h
     rw [hrel.src_width t] at hv hp'
     exact hread d _ _ hrel.width_eq hv hp'
 

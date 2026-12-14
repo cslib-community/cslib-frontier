@@ -543,20 +543,15 @@ private theorem passthrough_grow_spec {target : ι_p}
         MutatesOnly target (fun _ _ => True) ({d} ∪ ∅) x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier + 1 ∧
         ∀ t, pk t = (y.addressSpaces t).frontier) 1 := by
-  let t' : AddressSpace :=
-    ⟨(x.addressSpaces target).width, (x.addressSpaces target).frontier + 1,
-      Function.update (x.addressSpaces target).mem (x.addressSpaces target).frontier 0⟩
-  have hp : (x.addressSpaces target).push? 0 = some t' :=
-    AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩
-  exact .op (y := (x.setAddressSpace target t').set d (x.addressSpaces target).frontier)
-    (by simp [Op.eval, hfit, hp])
-    ⟨by simpa [Data.set, Data.setAddressSpace] using hp, by simp [Data.set], trivial,
-      mutatesOnly_push (fun _ _ => trivial) hp
-        (fun r hr => by
-          simp [Data.set, Data.setAddressSpace,
-            Function.update_of_ne (fun h => hr (Or.inl h))]) rfl,
-      by simp [Data.set, Data.setAddressSpace, t'],
-      fun t => by by_cases ht : t = target <;> simp [Data.set, Data.setAddressSpace, ht, t']⟩
+  refine (CodeExecPeak.op_grow hfit).mono ?_ le_rfl
+  rintro _ _ ⟨rfl, hpk⟩
+  have hp := (AddressSpace.push?_eq_some (t := x.addressSpaces target)).mpr ⟨fits_zero _, rfl⟩
+  exact ⟨by simpa [Data.set, Data.setAddressSpace] using hp, by simp [Data.set], trivial,
+    mutatesOnly_push (fun _ _ => trivial) hp
+      (fun r hr => by
+        simp [Data.set, Data.setAddressSpace,
+          Function.update_of_ne (fun h => hr (Or.inl h))]) rfl,
+    by simp [Data.set, Data.setAddressSpace], hpk⟩
 
 private theorem passthrough_shrink_spec {target : ι_p}
     (hshrink : (σ_p target).canShrink = true) {x : Data ι_p r_p}
@@ -690,39 +685,28 @@ private theorem tailSlice_grow_spec {target : ι_p}
   dsimp only [Fits] at hh
   have hfitF : Fits w ((x.addressSpaces target).frontier + 1) := Nat.lt_of_le_of_lt (by omega) hh
   have hbd : base ≠ d := fun h => hd_p (h ▸ rfl)
-  let bank' : AddressSpace :=
-    ⟨(x.addressSpaces target).width, (x.addressSpaces target).frontier + 1,
-      Function.update (x.addressSpaces target).mem (x.addressSpaces target).frontier 0⟩
-  have hp : (x.addressSpaces target).push? 0 = some bank' :=
-    AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩
-  let x1 := (x.setAddressSpace target bank').set d (x.addressSpaces target).frontier
-  refine (CodeExecPeak.seq (n₂ := 1)
-    (mid := fun y pk => y = x1 ∧ ∀ t, pk t = (x1.addressSpaces t).frontier)
-    (CodeExecPeak.op (y := x1) (by simp [Op.eval, hfitF, hp, x1])
-      ⟨rfl, fun t => by
-        by_cases ht : t = target <;> simp [x1, Data.set, Data.setAddressSpace, ht, bank']⟩)
-    fun _ _ ⟨hy, hpk₁⟩ => ?_).mono (fun _ _ h => h) (by omega)
-  subst hy
+  refine ((CodeExecPeak.op_grow hfitF).seq (n₂ := 1) ?_).mono (fun _ _ h => h) (by omega)
+  rintro x1 _ ⟨hx1, hpk₁⟩
+  have hp := (AddressSpace.push?_eq_some (t := x.addressSpaces target)).mpr ⟨fits_zero _, rfl⟩
   obtain ⟨t', hsp, hview⟩ := slice_push? hinv hp
-  have hf' : bank'.frontier = (x.addressSpaces target).frontier + 1 := rfl
-  have hbd1 : x1.regs base = x.regs base := by simp [x1, Data.set, Data.setAddressSpace, hbd]
+  have hbd1 : x1.regs base = x.regs base := by simp [hx1, Data.set, Data.setAddressSpace, hbd]
   have hsub := eval_tailSub (σ_p := σ_p) (w := w) φ (d := d) (base := base) (x := x1)
-    (f := (x.addressSpaces target).frontier) (b := x.regs base) (by simp [x1, Data.set]) hbd1
+    (f := (x.addressSpaces target).frontier) (b := x.regs base) (by simp [hx1, Data.set]) hbd1
     (by omega)
   have hbd2 : (x1.set d ((x.addressSpaces target).frontier - x.regs base)).regs base =
       x.regs base := by
     simp [Data.set, Function.update_of_ne hbd, hbd1]
   have ht2 : (x1.set d ((x.addressSpaces target).frontier - x.regs base)).addressSpaces target =
-      bank' := by
-    simp [Data.set, x1, Data.setAddressSpace]
-  have hinv2 : x.regs base ≤ bank'.frontier := by omega
+      ⟨(x.addressSpaces target).width, (x.addressSpaces target).frontier + 1,
+        Function.update (x.addressSpaces target).mem (x.addressSpaces target).frontier 0⟩ := by
+    simp [Data.set, hx1, Data.setAddressSpace]
   exact CodeExecPeak.op hsub ⟨by rwa [hbd2, ht2, hview], by simp [Data.set],
-    by rwa [hbd2, ht2],
+    by simpa [hbd2, ht2] using Nat.le_succ_of_le hinv,
     mutatesOnly_push (fun _ hi => by omega) hp
       (fun r hr => by
-        simp [Data.set, x1, Data.setAddressSpace,
-          Function.update_of_ne (fun h => hr (Or.inl h))]) rfl,
-    by rw [ht2, hf'], fun t => by simp [hpk₁ t, x1, Data.set]⟩
+        simp [Data.set, hx1, Data.setAddressSpace,
+          Function.update_of_ne (fun h => hr (Or.inl h))]) (hx1 ▸ rfl),
+    by rw [ht2], fun t => by simp [hpk₁ t, Data.set]⟩
 
 private theorem tailSlice_shrink_spec {target : ι_p}
     {base tmp : Fin r_p} (hbt : base ≠ tmp)

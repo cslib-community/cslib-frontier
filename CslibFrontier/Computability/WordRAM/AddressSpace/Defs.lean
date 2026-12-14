@@ -64,6 +64,7 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 * `Cslib.WordRAM.AddressSpace.Op.eval_bounded`, `Cslib.WordRAM.AddressSpace.Op.eval_regs_fits`,
   `Cslib.WordRAM.AddressSpace.Op.eval_width_eq`,
   `Cslib.WordRAM.AddressSpace.Op.eval_readOnly_eq`,
+  `Cslib.WordRAM.AddressSpace.Op.eval_frontier_le_of_ne_grow`,
   `Cslib.WordRAM.AddressSpace.Op.eval_frontier_le_of_not_canGrow`,
   `Cslib.WordRAM.AddressSpace.Op.eval_le_frontier_of_not_canShrink`,
   `Cslib.WordRAM.AddressSpace.Op.eval_mono_width`: invariant preservation, capability bounds, and
@@ -269,7 +270,9 @@ private theorem bounded_put {w : ℕ} {x y : Data ι r} (hx : x.Bounded w) {i : 
   obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
   exact hx.set hv
 
-private theorem eval_grow_eq_some [DecidableEq ι] {w : ℕ} {d : Fin r} {t : ι}
+/-- `Op.grow d t ht` succeeds iff the incremented frontier of `t` fits in `w` bits, appending `0` to
+`t` and writing the previous frontier to `d`. -/
+theorem Op.eval_grow_eq_some [DecidableEq ι] {w : ℕ} {d : Fin r} {t : ι}
     {ht : (σ t).canGrow = true} {x y : Data ι r} :
     (Op.grow (B := B) d t ht).eval w x = some y ↔
       Fits w ((x.addressSpaces t).frontier + 1) ∧
@@ -281,7 +284,7 @@ private theorem eval_addressSpace_step [DecidableEq ι] {w : ℕ} {o : Op σ B r
     (h : o.eval w x = some y) (t : ι) :
     y.addressSpaces t = x.addressSpaces t ∨
       ((σ t).canWrite = true ∧ ∃ a v, (x.addressSpaces t).write? a v = some (y.addressSpaces t)) ∨
-      ((σ t).canGrow = true ∧ (x.addressSpaces t).push? 0 = some (y.addressSpaces t)) ∨
+      ((∃ d ht, o = .grow d t ht) ∧ (x.addressSpaces t).push? 0 = some (y.addressSpaces t)) ∨
       ((σ t).canShrink = true ∧ (x.addressSpaces t).pop? = some (y.addressSpaces t)) := by
   cases o with
   | const d v | addressSpaceLen d t' | addressSpaceWidth d t' =>
@@ -299,10 +302,11 @@ private theorem eval_addressSpace_step [DecidableEq ι] {w : ℕ} {o : Op σ B r
     rcases eq_or_ne t t' with rfl | hne
     · exact Or.inr (Or.inl ⟨ht', x.regs a, x.regs s, by simpa [Data.setAddressSpace] using hw⟩)
     · exact Or.inl (by simp [Data.setAddressSpace, Function.update_of_ne hne])
-  | grow _ t' ht' =>
-    obtain ⟨-, bank, hp, rfl⟩ := eval_grow_eq_some.mp h
+  | grow d t' ht' =>
+    obtain ⟨-, bank, hp, rfl⟩ := Op.eval_grow_eq_some.mp h
     rcases eq_or_ne t t' with rfl | hne
-    · exact Or.inr (Or.inr (Or.inl ⟨ht', by simpa [Data.set, Data.setAddressSpace] using hp⟩))
+    · exact Or.inr (Or.inr (Or.inl
+        ⟨⟨d, ht', rfl⟩, by simpa [Data.set, Data.setAddressSpace] using hp⟩))
     · exact Or.inl (by simp [Data.set, Data.setAddressSpace, Function.update_of_ne hne])
   | shrink t' ht' =>
     obtain ⟨bank, hp, rfl⟩ := Option.map_eq_some_iff.mp h
@@ -325,7 +329,7 @@ theorem Op.eval_bounded [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data �
     obtain ⟨_, hw, rfl⟩ := Option.map_eq_some_iff.mp h
     exact hx.setAddressSpace ((hx.2 t).write? hw)
   | grow _ t _ =>
-    obtain ⟨hfit, _, hp, rfl⟩ := eval_grow_eq_some.mp h
+    obtain ⟨hfit, _, hp, rfl⟩ := Op.eval_grow_eq_some.mp h
     exact (hx.setAddressSpace ((hx.2 t).push? hp)).set (hfit.of_le (Nat.le_succ _))
   | shrink t _ =>
     obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp h
@@ -348,7 +352,7 @@ theorem Op.eval_regs_fits [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
     exact hset hv
   | grow =>
-    obtain ⟨hfit, _, -, rfl⟩ := eval_grow_eq_some.mp h
+    obtain ⟨hfit, _, -, rfl⟩ := Op.eval_grow_eq_some.mp h
     exact hset (hfit.of_le (Nat.le_succ _))
   | store | shrink =>
     obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h
@@ -370,24 +374,30 @@ theorem Op.eval_width_eq [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data 
 theorem Op.eval_readOnly_eq [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
     (h : o.eval w x = some y) {t : ι} (hro : (σ t).canWrite = false) :
     y.addressSpaces t = x.addressSpaces t := by
-  rcases eval_addressSpace_step h t with heq | ⟨hw, -⟩ | ⟨hg, -⟩ | ⟨hs, -⟩
+  rcases eval_addressSpace_step h t with heq | ⟨hw, -⟩ | ⟨⟨_, hg, -⟩, -⟩ | ⟨hs, -⟩
   · exact heq
   · exact absurd hw (by simp [hro])
   · exact absurd (AddressSpaceMode.canWrite_of_canGrow hg) (by simp [hro])
   · exact absurd (AddressSpaceMode.canWrite_of_canShrink hs) (by simp [hro])
 
-/-- `Op.eval` never grows an address space whose mode disallows growing. -/
-theorem Op.eval_frontier_le_of_not_canGrow [DecidableEq ι] {w : ℕ} {o : Op σ B r}
-    {x y : Data ι r} (h : o.eval w x = some y) {t : ι} (hng : (σ t).canGrow = false) :
+/-- `Op.eval` never increases the frontier of port `t` unless the operation is `Op.grow` on `t`. -/
+theorem Op.eval_frontier_le_of_ne_grow [DecidableEq ι] {w : ℕ} {o : Op σ B r}
+    {x y : Data ι r} (h : o.eval w x = some y) {t : ι} (hng : ∀ d ht, o ≠ .grow d t ht) :
     (y.addressSpaces t).frontier ≤ (x.addressSpaces t).frontier := by
-  rcases eval_addressSpace_step h t with heq | ⟨-, _, _, hw⟩ | ⟨hg, -⟩ | ⟨-, hp⟩
+  rcases eval_addressSpace_step h t with heq | ⟨-, _, _, hw⟩ | ⟨⟨d, ht, ho⟩, -⟩ | ⟨-, hp⟩
   · rw [heq]
   · obtain ⟨-, -, hw'⟩ := AddressSpace.write?_eq_some.mp hw
     rw [← hw']
-  · exact absurd hg (by simp [hng])
+  · exact (hng d ht ho).elim
   · obtain ⟨-, hp'⟩ := AddressSpace.pop?_eq_some.mp hp
     rw [← hp']
     exact Nat.sub_le _ _
+
+/-- `Op.eval` never grows an address space whose mode disallows growing. -/
+theorem Op.eval_frontier_le_of_not_canGrow [DecidableEq ι] {w : ℕ} {o : Op σ B r}
+    {x y : Data ι r} (h : o.eval w x = some y) {t : ι} (hng : (σ t).canGrow = false) :
+    (y.addressSpaces t).frontier ≤ (x.addressSpaces t).frontier :=
+  Op.eval_frontier_le_of_ne_grow h fun _ ht _ => by simp [hng] at ht
 
 /-- `Op.eval` never shrinks an address space whose mode disallows shrinking. -/
 theorem Op.eval_le_frontier_of_not_canShrink [DecidableEq ι] {w : ℕ} {o : Op σ B r}
@@ -513,8 +523,8 @@ theorem Op.eval_mono_width [DecidableEq ι] {w w' : ℕ} {o : Op σ B r} {x y : 
     rw [Op.eval, hread, Option.bind_some]
     exact Data.put_eq_some.mpr ⟨hv.mono hw, rfl⟩
   | grow =>
-    obtain ⟨hfit, t', hp, rfl⟩ := eval_grow_eq_some.mp h
-    exact eval_grow_eq_some.mpr ⟨hfit.mono hw, t', hp, rfl⟩
+    obtain ⟨hfit, t', hp, rfl⟩ := Op.eval_grow_eq_some.mp h
+    exact Op.eval_grow_eq_some.mpr ⟨hfit.mono hw, t', hp, rfl⟩
   | copy | store | shrink => exact h
 
 /-- Reindex the address space ports referenced by a data instruction along `f`. -/

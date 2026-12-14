@@ -69,6 +69,8 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.contains_loop_body`,
   `Cslib.WordRAM.AddressSpace.contains_loop_back`,
   `Cslib.WordRAM.AddressSpace.contains_loopUntil_back`: assembled-block layout projection lemmas.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.op_grow`: single-step forward rule for `Op.grow` with
+  exact post-grow peak frontiers.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_le`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.exists_post`,
@@ -86,9 +88,9 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapSimulates`: zero-overhead transport along atom,
   condition, state, and peak-frontier maps, specialized to pointwise `≤` on `AddressSpaceSig` and
   `Basis.Simulates`.
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_program_exec`: lifting deterministic, grow-free and
-  `rand`-free `Cslib.Program.Exec` derivations into `CodeExecPeak` with exact initial peak
-  frontiers.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_program_exec`: lifting `Cslib.Program.Exec`
+  derivations for programs syntactically free of `Op.grow` (with `Atom.rand` excluded whenever
+  executed by `instructionSet.eval`) into `CodeExecPeak` with exact initial peak frontiers.
 -/
 
 public section
@@ -455,6 +457,21 @@ abbrev CodeExec [DecidableEq ι] (w : ℕ) (c : Code σ B r) (x : Data ι r)
     (post : Data ι r → Prop) (bound : ℕ) : Prop :=
   CodeExecPeak w c x (fun y _ => post y) bound
 
+/-- Execute `Op.grow d t ht` when the incremented frontier of `t` fits in `w` bits, appending a
+zero-initialized cell, writing the previous frontier to `d`, and recording the post-grow frontiers
+as exact peaks. -/
+theorem CodeExecPeak.op_grow [DecidableEq ι] {w : ℕ} {x : Data ι r} {d : Fin r} {t : ι}
+    {ht : (σ t).canGrow = true} (hfit : Fits w ((x.addressSpaces t).frontier + 1)) :
+    CodeExecPeak (σ := σ) (B := B) w (.op (.grow d t ht)) x
+      (fun y peak =>
+        y = (x.setAddressSpace t
+          ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + 1,
+            Function.update (x.addressSpaces t).mem (x.addressSpaces t).frontier 0⟩).set d
+          (x.addressSpaces t).frontier ∧
+        ∀ i, peak i = (y.addressSpaces i).frontier) 1 :=
+  .op (Op.eval_grow_eq_some.mpr ⟨hfit, _, AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩, rfl⟩)
+    ⟨rfl, fun i => by by_cases hit : i = t <;> simp [Data.set, Data.setAddressSpace, hit]⟩
+
 /-- Extract the right operand block from a contained assembled sequence. -/
 theorem contains_seq_right {p : Program σ B r} {c₁ c₂ : Code σ B r} {pc : ℕ}
     (hp : Cslib.Program.Contains p pc ((Code.seq c₁ c₂).assemble pc)) :
@@ -773,8 +790,10 @@ theorem CodeExecPeak.mapSimulates [DecidableEq ι] {w bound : ℕ} {c : Code σ 
     (fun o _ _ he => ⟨o.mapSimulates φ, rfl, Op.eval_mapSimulates_of_some φ he⟩)
     (fun _ _ => Iff.rfl)).mono (fun _ _ ⟨_, _, hp, rfl, rfl⟩ => hp) le_rfl
 
-/-- Lift a deterministic, grow-free and `rand`-free `Cslib.Program.Exec` derivation into
-`CodeExecPeak`, preserving the initial per-address-space frontiers as exact peaks. -/
+/-- Lift a `Cslib.Program.Exec` derivation for a program `c` syntactically free of `Op.grow`
+(`∀ d t ht, Atom.op (.grow d t ht) ∉ c.ops`, including untaken branches and loop bodies) into
+`CodeExecPeak`, preserving the initial per-address-space frontiers as exact peaks. `Atom.rand` is
+excluded whenever executed by `instructionSet.eval`. -/
 theorem CodeExecPeak.of_program_exec [DecidableEq ι] {w n : ℕ} {c : Code σ B r}
     {x y₀ : Data ι r} (hng : ∀ d t ht, Atom.op (.grow d t ht) ∉ c.ops)
     (h : Cslib.Program.Exec (instructionSet w σ B r) c x y₀ n) :
@@ -799,29 +818,8 @@ theorem CodeExecPeak.of_program_exec [DecidableEq ι] {w n : ℕ} {c : Code σ B
         cases a with
         | rand => cases ho
         | op o =>
-          have hle : ∀ t, (v.addressSpaces t).frontier ≤ (u.addressSpaces t).frontier := by
-            cases o with
-            | const | addressSpaceLen | addressSpaceWidth =>
-              obtain ⟨-, rfl⟩ := Data.put_eq_some.mp ho
-              exact fun _ => le_rfl
-            | copy =>
-              cases ho
-              exact fun _ => le_rfl
-            | alu | load =>
-              obtain ⟨_, -, hp⟩ := Option.bind_eq_some_iff.mp ho
-              obtain ⟨-, rfl⟩ := Data.put_eq_some.mp hp
-              exact fun _ => le_rfl
-            | store t' _ _ _ =>
-              obtain ⟨_, hw, rfl⟩ := Option.map_eq_some_iff.mp ho
-              obtain ⟨-, -, rfl⟩ := AddressSpace.write?_eq_some.mp hw
-              intro t
-              by_cases ht : t = t' <;> simp [Data.setAddressSpace, ht]
-            | grow d t ht => exact (hng' d t ht (List.mem_singleton_self _)).elim
-            | shrink t' _ =>
-              obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp ho
-              obtain ⟨-, rfl⟩ := AddressSpace.pop?_eq_some.mp hp
-              intro t
-              by_cases ht : t = t' <;> simp [Data.setAddressSpace, ht]
+          have hle t := Op.eval_frontier_le_of_ne_grow ho fun d ht h =>
+            hng' d t ht (h.symm ▸ List.mem_singleton_self _)
           exact .op ho ⟨rfl, funext fun t => Nat.max_eq_left (hle t), hle⟩)
       (seq := fun _ _ ih₁ ih₂ hng' =>
         (ih₁ fun d t ht hm => hng' d t ht (List.mem_append_left _ hm)).seq
