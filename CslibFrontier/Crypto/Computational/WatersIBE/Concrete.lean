@@ -240,33 +240,12 @@ theorem watersWordConcreteBound_lt_one {len maxL mB q₁ q₂ n : ℕ} {ε : ℝ
 
 /-! ### Internal Canonical-MPK Length and Ciphertext-Length Helpers -/
 
-private theorem length_encList_bits_le_concrete (xs : List (List Bool)) (B : ℕ)
-    (hB : ∀ x ∈ xs, x.length ≤ B) :
-    (encList encBits xs).length ≤ xs.length * (2 * B + 3) := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    have hx : x.length ≤ B := hB x List.mem_cons_self
-    have hxs := ih fun y hy => hB y (List.mem_cons_of_mem x hy)
-    simp only [encList_cons, List.length_append, length_delimit, encBits_apply, List.length_cons]
-    nlinarith
-
 private theorem length_packMPK_le_of_cap {g1 g2 : List Bool} {u0 u1 : List (List Bool)}
     {cap len : ℕ} (hg1 : g1.length ≤ cap) (hg2 : g2.length ≤ cap)
     (hu0len : u0.length ≤ len + 1) (hu1len : u1.length ≤ len + 1)
     (hu0 : ∀ x ∈ u0, x.length ≤ cap) (hu1 : ∀ x ∈ u1, x.length ≤ cap) :
-    (packMPK g1 g2 u0 u1).length ≤ watersMPKLenOf cap len := by
-  have hl0 : (encList encBits u0).length ≤ (len + 1) * (2 * cap + 3) :=
-    (length_encList_bits_le_concrete u0 cap hu0).trans (Nat.mul_le_mul_right _ hu0len)
-  have hl1 : (encList encBits u1).length ≤ (len + 1) * (2 * cap + 3) :=
-    (length_encList_bits_le_concrete u1 cap hu1).trans (Nat.mul_le_mul_right _ hu1len)
-  have hl2 : 2 * g1.length + 1 + (2 * g2.length + 1 + (2 * (encList encBits u0).length + 1 +
-      (encList encBits u1).length)) ≤
-      4 * cap + 3 * ((len + 1) * (2 * cap + 3)) + 12 := by omega
-  calc (packMPK g1 g2 u0 u1).length
-      ≤ 4 * cap + 3 * ((len + 1) * (2 * cap + 3)) + 12 := by
-        simpa only [packMPK, length_encProd, encBits_apply] using hl2
-    _ = watersMPKLenOf cap len := by dsimp only [watersMPKLenOf]; ring
+    (packMPK g1 g2 u0 u1).length ≤ watersMPKLenOf cap len :=
+  length_packMPK_le_of_caps hg1 hg2 hu0len hu1len hu0 hu1
 
 private theorem length_packCT_le_of_cap {c0 c1 c2 : List Bool} {cap : ℕ}
     (hc0 : c0.length ≤ cap) (hc1 : c1.length ≤ cap) (hc2 : c2.length ≤ cap) :

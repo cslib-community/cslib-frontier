@@ -93,7 +93,8 @@ private theorem length_encList_bits_le (xs : List (List Bool)) (B : ℕ)
     simp only [encList_cons, List.length_append, length_delimit, encBits_apply, List.length_cons]
     nlinarith
 
-private theorem length_packMPK_le_of_caps {g1 g2 : List Bool} {u0 u1 : List (List Bool)}
+/-- Packing-length upper bound for `packMPK` given per-element cap `B` and vector length cap `L`. -/
+theorem length_packMPK_le_of_caps {g1 g2 : List Bool} {u0 u1 : List (List Bool)}
     {B L : ℕ} (hg1 : g1.length ≤ B) (hg2 : g2.length ≤ B)
     (hu0len : u0.length ≤ L) (hu1len : u1.length ≤ L)
     (hu0 : ∀ x ∈ u0, x.length ≤ B) (hu1 : ∀ x ∈ u1, x.length ≤ B) :
