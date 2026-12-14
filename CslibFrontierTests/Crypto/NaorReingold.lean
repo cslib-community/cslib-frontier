@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.NaorReingold.Concrete
-import CslibFrontier.Crypto.Computational.NaorReingold.PRF
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -181,13 +180,8 @@ example (F : PrimeOrderGroupFamily) (n m k : ℕ) (d : F.Desc) (u v w query : Li
 
 /-! ### Concrete Security Bounds, Non-Vacuity, and Refutation Witnesses -/
 
-/-- Non-vacuous concrete hashed-PRF error regime (`< 1`) witnessed directly and applied to
-`d23` (`order d23 = 11`, `B = 6`, `Q = 1`, `n = 6`). -/
-example :
-    PrimeOrderGroupFamily.nrHashedProbConcreteError 1 1 1 11 6 0
-        (PrimeOrderGroupFamily.nrDDHSamplingTerm 1 1 6 6) < 1 :=
-  PrimeOrderGroupFamily.nrHashedProbConcreteError_lt_one_witness
-
+/-- Concrete hashed-PRF bound applied to `d23` (`order d23 = 11`, `B = 6`, `Q = 1`, `descMin = 6`,
+`n = 6`). -/
 example :
     Game.advantage
       (schnorrGroups.naorReingoldHashedProbRealGame (fun _ => PMF.pure d23)
@@ -202,12 +196,12 @@ example :
           (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
             (schnorrGroups.naorReingoldHashedToDDHDistinguisher
               (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher) 6))
-        (PrimeOrderGroupFamily.nrDDHSamplingTerm 1 1 0 6) :=
+        (PrimeOrderGroupFamily.nrDDHSamplingTerm 1 1 6 6) :=
   schnorrGroups.advantage_naorReingoldHashedProbGame_concrete_le (fun _ => PMF.pure d23)
-    (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher 6 1 0 11 (by decide)
+    (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher 6 1 6 11 (by decide)
     (fun d hd x => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact encode_d23_length_le x)
     (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide)
-    (fun _ _ => Nat.zero_le _)
+    (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide)
     (fun _ _ _ => isQueryBounded_singleQueryDistinguisher 6 _)
 
 /-- Certified `1`-query `IsOraclePPT` LHL-sharpness witness (`nrImageScanDistinguisher`) on `d23`
@@ -287,7 +281,7 @@ example :
         (schnorrGroups.naorReingoldWordIdealGame (fun _ => PMF.pure d23) (fun _ => 2))
         (schnorrGroups.WithinNRGroupQueries (fun _ => PMF.pure d23))
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine schnorrGroups.not_indistinguishableWithin_naorReingoldWordGame_of_not_ddh
+  refine schnorrGroups.not_indistinguishableWithin_naorReingoldWordGame_const
     (fun _ => 2) d23 0 (by decide) ?_
   have hord : schnorrGroups.order d23 = 11 := by decide
   have hle : (1 / ((11 : ℕ) : ℝ≥0)) ≤ 1 := by
@@ -295,10 +289,5 @@ example :
   rw [hord, ← NNReal.coe_lt_coe, NNReal.coe_sub hle]
   push_cast
   norm_num
-
-/-- Uniform overhead reduction and `WithinDDHControl` asymptotic recovery type checks. -/
-example := @PrimeOrderGroupFamily.exists_naorReingoldUniformDDH_of_computesOracleInTime
-example := @PrimeOrderGroupFamily.naorReingoldSeededPRF_indistinguishableWithin_of_control
-example := @PrimeOrderGroupFamily.negligible_naorReingoldHashedProbGame_of_controlWithin
 
 end CslibFrontierTests.Crypto.NaorReingold
