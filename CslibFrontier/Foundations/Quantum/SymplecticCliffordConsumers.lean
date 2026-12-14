@@ -414,7 +414,7 @@ theorem checkHamiltonian_hyperbolic_tGate_upper_bound {n K : ℕ} (H : CheckHami
     have himg : (∏ q ∈ Finset.univ.image (fun i : Fin K =>
         (⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ : Fin n)), if x q then zeta8 else 1) =
         ∏ i : Fin K, if x ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ then zeta8 else 1 :=
-      Finset.prod_image fun _ _ _ _ h => Fin.ext (congrArg Fin.val h)
+      Finset.prod_image fun _ _ _ _ h => Fin.ext (Fin.mk.inj h)
     rw [hadamardClifford_ket_zero_apply, himg, mul_comm]
   let ψ : Qubits n := unitaryEquiv (star U) (magicEmbedState n K hKn)
   have hbranches : C.branches (ket (fun _ => false)) = [(1, ψ)] := by
