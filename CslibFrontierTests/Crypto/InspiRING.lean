@@ -311,10 +311,10 @@ theorem not_automorphCircularSecure_zeroNoise :
 /-! ### Finite-Control Concrete Slack Regime and Zero-Noise Refutations -/
 
 example :
-    1 ≤ inspiRINGKeyBundleSlack 2 3 6 ∧ inspiRINGKeyBundleSlack 2 3 7 < 1 := by
+    1 < inspiRINGKeyBundleSlack 2 3 6 ∧ inspiRINGKeyBundleSlack 2 3 7 < 1 := by
   simp only [inspiRINGKeyBundleSlack]
   constructor
-  · rw [← NNReal.coe_le_coe]
+  · rw [← NNReal.coe_lt_coe]
     push_cast
     norm_num
   · rw [← NNReal.coe_lt_coe]

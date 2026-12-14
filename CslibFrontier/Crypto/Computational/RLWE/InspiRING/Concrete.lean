@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING
 
+import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -427,10 +427,9 @@ theorem hybridView_indistinguishable_uniform_of_controlWithin
       (uniformViewEnsemble m Q q ℓ) := by
   obtain ⟨kS, sS, cS, dS, -, -, hconc⟩ :=
     hybridView_controlWithin_uniform hMLWE hd hQ hℓ hq hmsg
-  have hpb : PolynomiallyBounded fun κ => 8 * ℓ κ * 2 ^ m κ :=
-    ((PolynomiallyBounded.const 8).mul hℓ.polynomiallyBounded).mul hd.polynomiallyBounded
   have hslack : Negligible fun κ => inspiRINGKeyBundleSlack (m κ) (ℓ κ) κ := by
-    simpa [inspiRINGKeyBundleSlack] using PolynomiallyBounded.negligible_div_two_pow hpb
+    dsimp only [inspiRINGKeyBundleSlack]
+    negligible
   exact indistinguishable_of_controlWithin hconc fun B hB =>
     (hnegMLWE _ (polynomiallyBounded_samplePrepareSteps hB)).add hslack
 
