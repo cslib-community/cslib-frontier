@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Feldman–Micali Expected-Constant-Round Byzantine Agreement (`Protocol BA`, `n > 3 * t`)
+# Feldman–Micali Constant-Expected-Iteration Byzantine Agreement (`Protocol BA`, `n > 3 * t`)
 
 This module formalizes **static-fault intermediate steps** toward Protocol `BA` and Theorem 4 of
 [Feldman and Micali][FeldmanMicali1997] (§8.1–8.2, Definition 15 on p. 923, Protocol `BA` on
@@ -45,9 +45,9 @@ registration remain open under `#11037`.
      `|F| ≤ t`.
   2. `inAgreement_stepPr`, `inAgreement_stepP0`, `inAgreement_stepP1` (Claim T4-2, p. 925):
      agreement on `b` is preserved by every subprotocol regardless of Byzantine messages or coins.
-  3. `baRun_support_agreementInvariant`, `baRun_agreement`, `iterStep_decided_eq` (Claim T4-3 and
-     Consistency, Definition 15(1), pp. 923, 925): whenever any honest party decides `d`, the
-     network is in agreement on `d`, so every current and future honest decision equals `d`.
+  3. `baRun_agreement`, `iterStep_decided_eq` (Claim T4-3 and Consistency, Definition 15(1),
+     pp. 923, 925): whenever any honest party decides `d`, the network is in agreement on `d`, so
+     every current and future honest decision equals `d`.
   4. `baRun_validity` and `expectedIterations_validity_eq_one` (Validity, Definition 15(2),
      p. 923): if all honest parties start with bit `b`, every honest party decides `b` in
      iteration 1 (staying decided at every `r ≥ 1`), with `expectedIterations = 1`.
@@ -553,8 +553,8 @@ section Probabilistic
 
 variable {P : Type*} [Fintype P] [DecidableEq P]
 
-/-- Every state in the support of `baRun` at any iteration `r` satisfies `AgreementInvariant F`. -/
-theorem baRun_support_agreementInvariant {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
+private theorem baRun_support_agreementInvariant {F : Finset P} {t : ℕ}
+    (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) (coinStrat : ℕ → (P → BAState) → PMF (P → Bool))
     (strat : BAStrategy P) (inp : P → Bool) :
     ∀ r, ∀ st ∈ (baRun F t coinStrat strat inp r).support, AgreementInvariant F st
@@ -566,10 +566,12 @@ theorem baRun_support_agreementInvariant {F : Finset P} {t : ℕ} (h3t : 3 * t <
       exact agreementInvariant_iterStep h3t hF strat r coin
         (baRun_support_agreementInvariant h3t hF coinStrat strat inp r st hst)
 
-/-- **Agreement / Consistency** (Definition 15(1) and Claim T4-3, [FeldmanMicali1997], pp. 923,
-925): in every supported execution state of `baRun` (for any coin strategy `coinStrat`), if any two
-honest parties `i, j ∉ F` have decided `d₁` and `d₂`, then `d₁ = d₂` (and the entire network is in
-agreement on `d₁`, locking all subsequent decisions to `d₁`). -/
+/-- Static-fault intermediate step toward Agreement / Consistency in Definition 15(1) and Claim
+T4-3 of [Feldman and Micali][FeldmanMicali1997] (§8.1–8.2, pp. 923, 925; not full Theorem 4 —
+adaptive corruption and expected polynomial time remain open under `#11037`): in every supported
+execution state of `baRun` (for any coin strategy `coinStrat`), if any two honest parties
+`i, j ∉ F` have decided `d₁` and `d₂`, then `d₁ = d₂` (and the entire network is in agreement on
+`d₁`, locking all subsequent decisions to `d₁`). -/
 theorem baRun_agreement {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) (coinStrat : ℕ → (P → BAState) → PMF (P → Bool))
     (strat : BAStrategy P) (inp : P → Bool) (r : ℕ)
@@ -583,9 +585,11 @@ theorem baRun_agreement {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     have h2 : d₂ = b := by simpa [BAState.effectiveBit, hdj] using hb j hj
     exact ⟨h1.trans h2.symm, h1 ▸ hb⟩
 
-/-- **Validity** (Definition 15(2), [FeldmanMicali1997], p. 923): if all honest parties start with
-the same bit `b`, then at every iteration `r ≥ 1` (in particular iteration `1`) and regardless of
-the coin outcomes, every honest party has decided `b`. -/
+/-- Static-fault intermediate step toward Validity in Definition 15(2) of
+[Feldman and Micali][FeldmanMicali1997] (§8.1, p. 923; not full Theorem 4 — adaptive corruption
+and expected polynomial time remain open under `#11037`): if all honest parties start with the same
+bit `b`, then at every iteration `r ≥ 1` (in particular iteration `1`) and regardless of the coin
+outcomes, every honest party has decided `b`. -/
 theorem baRun_validity {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) (coinStrat : ℕ → (P → BAState) → PMF (P → Bool))
     (strat : BAStrategy P) {inp : P → Bool} {b : Bool}
@@ -627,10 +631,12 @@ private lemma singleIter_not_allHonestDecided_eq_zero (F : Finset P) (t : ℕ)
   obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp (hdec g hgF)
   simp [iterStep_decided_eq F t strat r coin st hd]
 
-/-- **Exponential termination tail** (static-fault step toward Theorem 4, [FeldmanMicali1997],
-§8.2, pp. 923, 926): when `3 * t < Fintype.card P`, `F.card ≤ t`, and every iteration's coin
-distribution satisfies `IsObliviousCommonCoin F p`, the probability that some honest party remains
-undecided after `r` iterations is at most `(1 - p) ^ r`. -/
+/-- Static-fault intermediate step toward Theorem 4 (exponential non-termination tail) of
+[Feldman and Micali][FeldmanMicali1997] (§8.2, pp. 923, 926; not full Theorem 4 — adaptive
+corruption and expected polynomial time remain open under `#11037`): when
+`3 * t < Fintype.card P`, `F.card ≤ t`, and every iteration's coin distribution satisfies
+`IsObliviousCommonCoin F p`, the probability that some honest party remains undecided after `r`
+iterations is at most `(1 - p) ^ r`. -/
 theorem baRun_not_allHonestDecided_le {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) {coinStrat : ℕ → (P → BAState) → PMF (P → Bool)} {p : ℝ≥0∞}
     (hcoin : ∀ r st, IsObliviousCommonCoin F p (coinStrat r st))
@@ -648,8 +654,11 @@ theorem baRun_not_allHonestDecided_le {F : Finset P} {t : ℕ} (h3t : 3 * t < Fi
         (fun st _ h => singleIter_not_allHonestDecided_eq_zero F t (coinStrat r st) strat r
           (Classical.not_not.mp h))
 
-/-- **Almost-sure termination**: whenever `0 < p`, the probability that any honest party remains
-undecided after `r` iterations tends to `0` as `r → ∞`. -/
+/-- Static-fault intermediate step toward Theorem 4 (almost-sure termination) of
+[Feldman and Micali][FeldmanMicali1997] (§8.2, pp. 923, 926; not full Theorem 4 — adaptive
+corruption and expected polynomial time remain open under `#11037`): whenever `0 < p`, the
+probability that any honest party remains undecided after `r` iterations tends to `0` as
+`r → ∞`. -/
 theorem tendsto_baRun_not_allHonestDecided {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) {coinStrat : ℕ → (P → BAState) → PMF (P → Bool)} {p : ℝ≥0∞}
     (hp : 0 < p) (hcoin : ∀ r st, IsObliviousCommonCoin F p (coinStrat r st))
@@ -662,10 +671,12 @@ theorem tendsto_baRun_not_allHonestDecided {F : Finset P} {t : ℕ} (h3t : 3 * t
     (ENNReal.tendsto_pow_atTop_nhds_zero_of_lt_one hlt) (Eventually.of_forall fun _ => bot_le) ?_
   exact Eventually.of_forall fun r => baRun_not_allHonestDecided_le h3t hF hcoin strat inp r
 
-/-- **Expected-constant-round termination** (static-fault step toward Theorem 4,
-[FeldmanMicali1997], §8.2, pp. 923, 926): whenever `3 * t < Fintype.card P`, `F.card ≤ t`, and
-every iteration's coin satisfies `IsObliviousCommonCoin F p`, the expected number of iterations
-until all honest parties decide is at most `p⁻¹` (constant independent of `|P|` and `t`). -/
+/-- Static-fault intermediate step toward Theorem 4 (constant-expected-iteration termination) of
+[Feldman and Micali][FeldmanMicali1997] (§8.2, pp. 923, 926; not full Theorem 4 — adaptive
+corruption and expected polynomial time remain open under `#11037`): whenever
+`3 * t < Fintype.card P`, `F.card ≤ t`, and every iteration's coin satisfies
+`IsObliviousCommonCoin F p`, the expected number of iterations until all honest parties decide is
+at most `p⁻¹` (constant independent of `|P|` and `t`). -/
 theorem expectedIterations_le {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) {coinStrat : ℕ → (P → BAState) → PMF (P → Bool)} {p : ℝ≥0∞}
     (hcoin : ∀ r st, IsObliviousCommonCoin F p (coinStrat r st))
@@ -680,8 +691,11 @@ theorem expectedIterations_le {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.ca
     _ = (1 - (1 - p))⁻¹ := ENNReal.tsum_geometric (1 - p)
     _ = p⁻¹ := by rw [ENNReal.sub_sub_cancel ENNReal.one_ne_top hp1]
 
-/-- Under unanimous honest inputs (`∀ i ∉ F, inp i = b`), Protocol `BA` terminates deterministically
-in iteration `1`, so `expectedIterations = 1`. -/
+/-- Static-fault intermediate step toward Validity in Definition 15(2) of
+[Feldman and Micali][FeldmanMicali1997] (§8.1, p. 923; not full Theorem 4 — adaptive corruption
+and expected polynomial time remain open under `#11037`): under unanimous honest inputs
+(`∀ i ∉ F, inp i = b`), Protocol `BA` terminates deterministically in iteration `1`, so
+`expectedIterations = 1`. -/
 theorem expectedIterations_validity_eq_one {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) (coinStrat : ℕ → (P → BAState) → PMF (P → Bool))
     (strat : BAStrategy P) {inp : P → Bool} {b : Bool}
@@ -735,10 +749,11 @@ private theorem one_sub_quarter_ennreal : (1 : ℝ≥0∞) - (1 / 4 : ℝ≥0∞
 private theorem inv_quarter_ennreal : (1 / 4 : ℝ≥0∞)⁻¹ = 4 := by
   simp [one_div]
 
-/-- **End-to-end concrete Feldman–Micali Byzantine Agreement** (static-fault step toward Theorem 4,
-[Feldman and Micali][FeldmanMicali1997], §§5–8): plugging Protocol `OC` (`ObliviousCommonCoin`,
-built directly on `Gradecast` and `GradedVSS`) over any finite field `K` with non-zero injective
-`α : P ↪ K` and `|K| ≤ 2 * |P|` into Protocol `BA` yields:
+/-- Static-fault intermediate step toward Theorem 4 (end-to-end concrete Feldman–Micali Byzantine
+Agreement) of [Feldman and Micali][FeldmanMicali1997] (§§5–8; not full Theorem 4 — adaptive
+corruption and expected polynomial time remain open under `#11037`): plugging Protocol `OC`
+(`ObliviousCommonCoin`, built directly on `Gradecast` and `GradedVSS`) over any finite field `K`
+with non-zero injective `α : P ↪ K` and `|K| ≤ 2 * |P|` into Protocol `BA` yields:
 1. Exact Agreement on every supported state;
 2. Validity at every iteration `r ≥ 1` (in particular iteration `1`) whenever honest inputs agree;
 3. Exponential non-termination tail `≤ (3 / 4) ^ r` (tending to `0`);
@@ -772,14 +787,15 @@ theorem feldmanMicaliBA_concrete {P K : Type*} [Fintype P] [DecidableEq P]
       simpa only [inv_quarter_ennreal] using
         expectedIterations_le h3t hF hcoin strat inp⟩
 
-/-- **Unconditional constant-expected-round synchronous Byzantine agreement for `3 * t < |P|`**
-(static-fault step toward Theorem 4, [Feldman and Micali][FeldmanMicali1997], §§5–8): for every
-finite party set `P` and fault bound `t` with `3 * t < Fintype.card P`, instantiating `K = ZMod q`
-via Bertrand's postulate yields a concrete `Gradecast` + `GradedVSS` + `OC` + `BA` protocol
-achieving exact agreement, validity at every iteration `r ≥ 1`, `(3 / 4) ^ r` non-termination
-decay, and `expectedIterations ≤ 4` against every state-adaptive static-fault adversary
-(`F.card ≤ t`) — independent of `|P|` and `t` (contrasting with the deterministic `t + 1` round
-lower bound in `RoundBound.lean`). -/
+/-- Static-fault intermediate step toward Theorem 4 (unconditional constant-expected-iteration
+synchronous Byzantine agreement for `3 * t < |P|`) of [Feldman and Micali][FeldmanMicali1997]
+(§§5–8; not full Theorem 4 — adaptive corruption and expected polynomial time remain open under
+`#11037`): for every finite party set `P` and fault bound `t` with `3 * t < Fintype.card P`,
+instantiating `K = ZMod q` via Bertrand's postulate yields a concrete `Gradecast` + `GradedVSS` +
+`OC` + `BA` protocol achieving exact agreement, validity at every iteration `r ≥ 1`,
+`(3 / 4) ^ r` non-termination decay, and `expectedIterations ≤ 4` against every state-adaptive
+static-fault adversary (`F.card ≤ t`) — independent of `|P|` and `t` (contrasting with the
+deterministic `t + 1` round lower bound in `RoundBound.lean`). -/
 theorem exists_feldmanMicaliBA_constant_expected_iterations {P : Type*} [Fintype P]
     [DecidableEq P] {t : ℕ} (h3t : 3 * t < Fintype.card P) :
     ∃ (q : ℕ) (_ : Fact q.Prime) (α : P ↪ ZMod q),

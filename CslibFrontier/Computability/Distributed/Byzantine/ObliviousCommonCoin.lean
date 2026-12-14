@@ -309,9 +309,10 @@ private theorem fin3_gap_le_one {a b : Fin 3} (hab : a = 2 → 1 ≤ b.val) (hba
   have h2 : b.val = 2 → 1 ≤ a.val := fun h => hba (Fin.ext h)
   omega
 
-/-- Lemma 5 ([Feldman and Micali][FeldmanMicali1997], §7.2, p. 910; static-fault step): when
-`3 * t < Fintype.card P` and `F.card ≤ t`, every party `g` marks every honest party `G ∉ F` as `ok`
-(`ocPlayerOK ... g G = true`). -/
+/-- Static-fault intermediate step toward Lemma 5 of [Feldman and Micali][FeldmanMicali1997]
+(§7.2, p. 910; not full Theorem 3 — adaptive corruption and expected polynomial time remain open
+under `#11037`): when `3 * t < Fintype.card P` and `F.card ≤ t`, every party `g` marks every
+honest party `G ∉ F` as `ok` (`ocPlayerOK ... g G = true`). -/
 theorem ocPlayerOK_honest {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (adv : OCAdversary P K t F)
     (ω : OCRandomness P K t) {g G : P} (hG : G ∉ F) :
@@ -396,9 +397,11 @@ private theorem ocCommittedSum_eq_sum {t : ℕ} (h3t : 3 * t < Fintype.card P) (
     (ocVerif_pos_of_playerOK α adv ω hok hd2)
   rw [ha ⟨fun _ _ => none⟩ g₀, ha (rsched d) G]
 
-/-- Lemma 6 ([Feldman and Micali][FeldmanMicali1997], §7.2, pp. 910–912; static-fault step): for
-every player `j`, every honest party `g ∉ F` that marks `j` as `ok` computes the exact same
-committed sum `ocCommittedSum α F adv ω j` (independent of `g` and of `adv.step4Byz`). -/
+/-- Static-fault intermediate step toward Lemma 6 of [Feldman and Micali][FeldmanMicali1997]
+(§7.2, pp. 910–912; not full Theorem 3 — adaptive corruption and expected polynomial time remain
+open under `#11037`): for every player `j`, every honest party `g ∉ F` that marks `j` as `ok`
+computes the exact same committed sum `ocCommittedSum α F adv ω j` (independent of `g` and of
+`adv.step4Byz`). -/
 theorem ocSum_eq_committedSum_of_playerOK {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (adv : OCAdversary P K t F) (ω : OCRandomness P K t)
     {g j : P} (hg : g ∉ F) (hok : ocPlayerOK α F adv ω g j = true) :
@@ -427,34 +430,30 @@ theorem ocAcceptedProfile_isSome_iff {t : ℕ} (α : P ↪ K) (F : Finset P)
   · simp [h]
   · simp [h]
 
-/-- Characterization of `ocAcceptedProfile ... j = none`: no honest party marks `j` as `ok`. -/
-theorem ocAcceptedProfile_eq_none_iff {t : ℕ} (α : P ↪ K) (F : Finset P)
-    (adv : OCAdversary P K t F) (ω : OCRandomness P K t) (j : P) :
-    ocAcceptedProfile α F adv ω j = none ↔
-      ∀ g : P, g ∉ F → ocPlayerOK α F adv ω g j = false := by
-  rw [← Option.not_isSome_iff_eq_none, ocAcceptedProfile_isSome_iff]
-  simp
-
 /-! ### 4. Lemma 7: Joint Uniformity of Committed Sums via Simultaneous Secret Shifts -/
 
-private def ocShiftEquiv {t : ℕ} (S : Finset P) (pivot : P → P) (δ : P → K)
-    (rΔ : P → BivarRandomness K t) : OCRandomness P K t ≃ OCRandomness P K t where
-  toFun ω :=
-    ⟨fun d j => if j ∈ S ∧ d = pivot j then ω.secrets d j + δ j else ω.secrets d j,
-     fun d j => if j ∈ S ∧ d = pivot j then ω.polys d j + rΔ j else ω.polys d j⟩
-  invFun ω :=
-    ⟨fun d j => if j ∈ S ∧ d = pivot j then ω.secrets d j - δ j else ω.secrets d j,
-     fun d j => if j ∈ S ∧ d = pivot j then ω.polys d j - rΔ j else ω.polys d j⟩
-  left_inv ω := by
-    ext d j <;> dsimp only <;> split_ifs <;> simp
-  right_inv ω := by
-    ext d j <;> dsimp only <;> split_ifs <;> simp
+private def ocShift {t : ℕ} (pivot : P → P) (δ : P → K)
+    (rΔ : P → BivarRandomness K t) (ω : OCRandomness P K t) : OCRandomness P K t :=
+  ⟨fun d j => if d = pivot j then ω.secrets d j + δ j else ω.secrets d j,
+   fun d j => if d = pivot j then ω.polys d j + rΔ j else ω.polys d j⟩
+
+private theorem ocCommittedSum_eq_sum_of_profile {t : ℕ} (h3t : 3 * t < Fintype.card P)
+    (α : P ↪ K) {F : Finset P} (hF : F.card ≤ t) (adv : OCAdversary P K t F)
+    (ω : OCRandomness P K t) {j : P} {e : P → Fin 3}
+    (hprof : ocAcceptedProfile α F adv ω j = some e) (G : P) :
+    ocCommittedSum α F adv ω j =
+      ∑ d ∈ Finset.univ.filter (fun d : P => e d = 2),
+        gradedROutput α F d (ocStep1Sched α F adv ω d j) ⟨fun _ _ => none⟩ G := by
+  obtain ⟨g, hgF, hok⟩ := (ocAcceptedProfile_isSome_iff α F adv ω j).mp (by simp [hprof])
+  have he := Option.some.inj
+    ((ocAcceptedProfile_eq_some_of_playerOK h3t α hF adv ω hgF hok).symm.trans hprof)
+  rw [ocCommittedSum_eq_sum h3t α hF adv ω hgF hok (fun _ => ⟨fun _ _ => none⟩) G, he]
 
 private theorem ocShift_preserves_steps123 {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (adv : OCAdversary P K t F)
-    (S : Finset P) {pivot : P → P} (hpivot : ∀ j ∈ S, pivot j ∉ F)
+    {pivot : P → P} (hpivot : ∀ j : P, pivot j ∉ F)
     (δ : P → K) (rΔ : P → BivarRandomness K t)
-    (hshift : ∀ j ∈ S, ∀ (s : K) (r : BivarRandomness K t),
+    (hshift : ∀ j (s : K) (r : BivarRandomness K t),
       (∀ b ∈ F,
         (BivarPoly.ofSecret (s + δ j) (r + rΔ j)).rowVec (α b) =
           (BivarPoly.ofSecret s r).rowVec (α b) ∧
@@ -464,166 +463,113 @@ private theorem ocShift_preserves_steps123 {t : ℕ} (h3t : 3 * t < Fintype.card
         gradedSVAdvView α F dealer ⟨BivarPoly.ofSecret (s + δ j) (r + rΔ j), byz⟩ =
           gradedSVAdvView α F dealer ⟨BivarPoly.ofSecret s r, byz⟩)
     (ω : OCRandomness P K t) :
-    let ω' := ocShiftEquiv S pivot δ rΔ ω
-    ocStep2AdvShares α F ω' = ocStep2AdvShares α F ω ∧
-      ocAcceptedProfile α F adv ω' = ocAcceptedProfile α F adv ω := by
-  intro ω'
-  have hsh : ocStep2AdvShares α F ω' = ocStep2AdvShares α F ω :=
-    funext fun h => funext fun j => funext fun b => by
-      dsimp only [ocStep2AdvShares, ω', ocShiftEquiv, Equiv.coe_fn_mk]
-      split_ifs with hcond
-      · have hrc := (hshift j hcond.1 (ω.secrets h.val j) (ω.polys h.val j)).1 b.val b.property
-        exact SharePair.ext hrc.1 hrc.2
-      · rfl
-  have hviews : ocStep1AdvViews α F adv ω' = ocStep1AdvViews α F adv ω :=
-    funext fun d => funext fun j => by
-      dsimp only [ocStep1AdvViews, ocStep1Sched]
-      rw [hsh]
-      dsimp only [ω', ocShiftEquiv, Equiv.coe_fn_mk]
-      split_ifs with hcond
-      · exact (hshift j hcond.1 (ω.secrets d j) (ω.polys d j)).2 (hcond.2 ▸ hpivot j hcond.1) _
-      · rfl
-  have hverif : ocVerif α F adv ω' = ocVerif α F adv ω :=
-    funext fun d => funext fun j => funext fun i => by
-      dsimp only [ocVerif, ocStep1Sched]
-      rw [hsh]
-      dsimp only [ω', ocShiftEquiv, Equiv.coe_fn_mk]
-      split_ifs with hcond
-      · rw [gradedSV_acceptance h3t α hF (hcond.2 ▸ hpivot j hcond.1),
-          gradedSV_acceptance h3t α hF (hcond.2 ▸ hpivot j hcond.1)]
-      · rfl
-  have hstep2 : ocStep2Out α F adv ω' = ocStep2Out α F adv ω := funext fun j => funext fun i => by
-    have hconf : ocConfList α F adv ω' j = ocConfList α F adv ω j :=
-      funext fun h => congrFun (congrFun (congrFun hverif h) j) j
-    simp only [ocStep2Out, hviews, hconf]
-  have hok : ocPlayerOK α F adv ω' = ocPlayerOK α F adv ω := funext fun _ => funext fun _ => by
-    simp only [ocPlayerOK, hstep2, hverif]
-  exact ⟨hsh, funext fun _ => by simp only [ocAcceptedProfile, hok, hstep2]⟩
+    ocStep2AdvShares α F (ocShift pivot δ rΔ ω) = ocStep2AdvShares α F ω ∧
+      ocAcceptedProfile α F adv (ocShift pivot δ rΔ ω) = ocAcceptedProfile α F adv ω := by
+  set ω' := ocShift pivot δ rΔ ω
+  have hsh : ocStep2AdvShares α F ω' = ocStep2AdvShares α F ω := by
+    funext h j b
+    by_cases hc : h.val = pivot j
+    · simp [ocStep2AdvShares, ω', ocShift, hc,
+        (hshift j (ω.secrets (pivot j) j) (ω.polys (pivot j) j)).1 b.val b.property]
+    · simp [ocStep2AdvShares, ω', ocShift, hc]
+  have hviews : ocStep1AdvViews α F adv ω' = ocStep1AdvViews α F adv ω := by
+    funext d j
+    simp only [ocStep1AdvViews, ocStep1Sched, hsh]
+    by_cases hc : d = pivot j
+    · simpa [ω', ocShift, hc] using (hshift j (ω.secrets d j) (ω.polys d j)).2 (hc ▸ hpivot j) _
+    · simp [ω', ocShift, hc]
+  have hverif : ocVerif α F adv ω' = ocVerif α F adv ω := by
+    funext d j i
+    simp only [ocVerif, ocStep1Sched, hsh]
+    by_cases hc : d = pivot j
+    · simp [ω', ocShift, hc, gradedSV_acceptance h3t α hF (hpivot j)]
+    · simp [ω', ocShift, hc]
+  exact ⟨hsh, funext fun j => by
+    unfold ocAcceptedProfile ocPlayerOK ocStep2Out ocConfList
+    simp only [hviews, hverif]⟩
 
 private theorem ocShift_committedSum {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
     {F : Finset P} (hF : F.card ≤ t) (adv : OCAdversary P K t F)
     {L₀ : P → Option (P → Fin 3)} {pivot : P → P}
-    (hpivotF : ∀ j, (L₀ j).isSome → pivot j ∉ F)
-    (hpivot2 : ∀ j e, L₀ j = some e → e (pivot j) = 2)
-    (δ : P → K) (rΔ : P → BivarRandomness K t)
-    (hsh_eq : ∀ ω, ocStep2AdvShares α F
-        (ocShiftEquiv (Finset.univ.filter fun j => (L₀ j).isSome) pivot δ rΔ ω) =
-        ocStep2AdvShares α F ω)
-    (hprof_eq : ∀ ω, ocAcceptedProfile α F adv
-        (ocShiftEquiv (Finset.univ.filter fun j => (L₀ j).isSome) pivot δ rΔ ω) =
-        ocAcceptedProfile α F adv ω)
-    {ω : OCRandomness P K t} (hL : ocAcceptedProfile α F adv ω = L₀)
-    {j : P} (hj : (L₀ j).isSome) :
-    ocCommittedSum α F adv
-        (ocShiftEquiv (Finset.univ.filter fun j => (L₀ j).isSome) pivot δ rΔ ω) j =
-      ocCommittedSum α F adv ω j + δ j := by
-  let S := Finset.univ.filter fun u : P => (L₀ u).isSome
-  let ω' := ocShiftEquiv S pivot δ rΔ ω
-  have hjS : j ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ j, hj⟩
-  have hL' : ocAcceptedProfile α F adv ω' = L₀ := (hprof_eq ω).trans hL
+    (hpivotF : ∀ j : P, pivot j ∉ F) (hpivot2 : ∀ j e, L₀ j = some e → e (pivot j) = 2)
+    (δ : P → K) (rΔ : P → BivarRandomness K t) {ω : OCRandomness P K t}
+    (hsh_eq : ocStep2AdvShares α F (ocShift pivot δ rΔ ω) = ocStep2AdvShares α F ω)
+    (hprof_eq : ocAcceptedProfile α F adv (ocShift pivot δ rΔ ω) = ocAcceptedProfile α F adv ω)
+    (hL : ocAcceptedProfile α F adv ω = L₀) {j : P} (hj : (L₀ j).isSome) :
+    ocCommittedSum α F adv (ocShift pivot δ rΔ ω) j = ocCommittedSum α F adv ω j + δ j := by
+  set ω' := ocShift pivot δ rΔ ω
   obtain ⟨e, he⟩ := Option.isSome_iff_exists.mp hj
-  obtain ⟨g, hgF, hok⟩ := (ocAcceptedProfile_isSome_iff α F adv ω j).mp (by rw [hL]; exact hj)
-  obtain ⟨g', hg'F, hok'⟩ := (ocAcceptedProfile_isSome_iff α F adv ω' j).mp (by rw [hL']; exact hj)
-  have he_g : (ocStep2Out α F adv ω j g).val = e :=
-    Option.some.inj ((ocAcceptedProfile_eq_some_of_playerOK h3t α hF adv ω hgF hok).symm.trans
-      (by rw [hL, he]))
-  have he_g' : (ocStep2Out α F adv ω' j g').val = e :=
-    Option.some.inj ((ocAcceptedProfile_eq_some_of_playerOK h3t α hF adv ω' hg'F hok').symm.trans
-      (by rw [hL', he]))
-  rw [ocCommittedSum_eq_sum h3t α hF adv ω' hg'F hok' (fun _ => ⟨fun _ _ => none⟩) g,
-    ocCommittedSum_eq_sum h3t α hF adv ω hgF hok (fun _ => ⟨fun _ _ => none⟩) g, he_g', he_g]
-  let idx := Finset.univ.filter fun d : P => e d = 2
-  have hpivMem : pivot j ∈ idx := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpivot2 j e he⟩
-  rw [← Finset.add_sum_erase _ _ hpivMem, ← Finset.add_sum_erase _ _ hpivMem]
-  have hpivF : pivot j ∉ F := hpivotF j hj
-  have hrest : ∑ d ∈ idx.erase (pivot j),
-        gradedROutput α F d (ocStep1Sched α F adv ω' d j) ⟨fun _ _ => none⟩ g =
-      ∑ d ∈ idx.erase (pivot j),
-        gradedROutput α F d (ocStep1Sched α F adv ω d j) ⟨fun _ _ => none⟩ g := by
-    refine Finset.sum_congr rfl fun d hd => ?_
-    have hne : d ≠ pivot j := (Finset.mem_erase.mp hd).1
-    have hsched : ocStep1Sched α F adv ω' d j = ocStep1Sched α F adv ω d j := by
-      dsimp only [ocStep1Sched]
-      rw [hsh_eq ω]
-      dsimp only [ω', ocShiftEquiv, Equiv.coe_fn_mk]
-      simp [hne]
-    rw [hsched]
+  rw [ocCommittedSum_eq_sum_of_profile h3t α hF adv ω' (by rw [hprof_eq, hL, he]) j,
+    ocCommittedSum_eq_sum_of_profile h3t α hF adv ω (by rw [hL, he]) j]
+  have hpivMem : pivot j ∈ Finset.univ.filter (fun d : P => e d = 2) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpivot2 j e he⟩
   have hpiv_rec : ∀ ω₁ : OCRandomness P K t,
       gradedROutput α F (pivot j) (ocStep1Sched α F adv ω₁ (pivot j) j)
-        ⟨fun _ _ => none⟩ g = ω₁.secrets (pivot j) j := fun ω₁ => by
-    have hv := gradedSV_acceptance h3t α hF hpivF (ocStep1Sched α F adv ω₁ (pivot j) j) g
+        ⟨fun _ _ => none⟩ j = ω₁.secrets (pivot j) j := fun ω₁ => by
+    have hv := gradedSV_acceptance h3t α hF (hpivotF j) (ocStep1Sched α F adv ω₁ (pivot j) j) j
     obtain ⟨a, ha, hsec⟩ := gradedVSS_verifiability h3t α hF (pivot j) _ (by rw [hv]; decide)
-    simpa [ocStep1Sched] using (ha ⟨fun _ _ => none⟩ g).trans (hsec hpivF)
-  rw [hrest, hpiv_rec ω, hpiv_rec ω']
-  simp only [ω', ocShiftEquiv, Equiv.coe_fn_mk, hjS, true_and, ↓reduceIte]
-  ring
+    simpa [ocStep1Sched] using (ha ⟨fun _ _ => none⟩ j).trans (hsec (hpivotF j))
+  have hrest : ∀ d ≠ pivot j, ocStep1Sched α F adv ω' d j = ocStep1Sched α F adv ω d j :=
+    fun d hd => by
+      simp only [ocStep1Sched, hsh_eq]
+      simp [ω', ocShift, hd]
+  rw [← Finset.add_sum_erase _ _ hpivMem, ← Finset.add_sum_erase _ _ hpivMem,
+    hpiv_rec ω, hpiv_rec ω', Finset.sum_congr rfl fun d hd =>
+      congrArg (gradedROutput α F d · ⟨fun _ _ => none⟩ j) (hrest d (Finset.mem_erase.mp hd).1)]
+  simp only [ω', ocShift, ↓reduceIte, add_right_comm]
 
 private theorem exists_pivot_of_profile {t : ℕ} (h3t : 3 * t < Fintype.card P) (α : P ↪ K)
-    {F : Finset P} (hF : F.card ≤ t) (adv : OCAdversary P K t F)
-    {L₀ : P → Option (P → Fin 3)} (hreach : ∃ ω₀, ocAcceptedProfile α F adv ω₀ = L₀) :
-    ∃ pivot : P → P, (∀ j, (L₀ j).isSome → pivot j ∉ F) ∧
-      (∀ j e, L₀ j = some e → e (pivot j) = 2) := by
+    {F : Finset P} (hF : F.card ≤ t) (adv : OCAdversary P K t F) (ω₀ : OCRandomness P K t) :
+    ∃ pivot : P → P, ∀ j, pivot j ∉ F ∧
+      ∀ e, ocAcceptedProfile α F adv ω₀ j = some e → e (pivot j) = 2 := by
   classical
-  obtain ⟨ω₀, hω₀⟩ := hreach
-  have hPne : Nonempty P := Fintype.card_pos_iff.mp (by omega)
-  have hne : ∀ j : P, ∃ d : P,
-      ((L₀ j).isSome → d ∉ F) ∧ ∀ e, L₀ j = some e → e d = 2 := fun j => by
-    by_cases hj : (L₀ j).isSome
-    · obtain ⟨e, he⟩ := Option.isSome_iff_exists.mp hj
-      obtain ⟨g, hgF, hok⟩ := (ocAcceptedProfile_isSome_iff α F adv ω₀ j).mp (hω₀.symm ▸ hj)
-      have heg : (ocStep2Out α F adv ω₀ j g).val = e := Option.some.inj
-        ((ocAcceptedProfile_eq_some_of_playerOK h3t α hF adv ω₀ hgF hok).symm.trans
-          ((congrFun hω₀ j).trans he))
-      have hcnt : Fintype.card P - t ≤ (Finset.univ.filter fun d : P => e d = 2).card := by
-        simp only [ocPlayerOK, decide_eq_true_eq, heg] at hok
-        exact hok.2.2
+  refine Classical.axiomOfChoice (r := fun j d => d ∉ F ∧
+    ∀ e, ocAcceptedProfile α F adv ω₀ j = some e → e d = 2) fun j => ?_
+  cases he : ocAcceptedProfile α F adv ω₀ j with
+  | none =>
+      obtain ⟨d, hd⟩ := Finset.card_pos.mp (show 0 < (Finset.univ \ F).card by finset_card)
+      exact ⟨d, (Finset.mem_sdiff.mp hd).2, by simp⟩
+  | some e =>
+      obtain ⟨g, hgF, hok⟩ := (ocAcceptedProfile_isSome_iff α F adv ω₀ j).mp (by simp [he])
+      have heg := Option.some.inj
+        ((ocAcceptedProfile_eq_some_of_playerOK h3t α hF adv ω₀ hgF hok).symm.trans he)
+      simp only [ocPlayerOK, decide_eq_true_eq, heg] at hok
+      have hcnt := hok.2.2
       obtain ⟨d, hd⟩ := Finset.card_pos.mp
         (show 0 < ((Finset.univ.filter fun d : P => e d = 2) \ F).card by finset_card)
-      exact ⟨d, fun _ => (Finset.mem_sdiff.mp hd).2, fun e' he' =>
-        Option.some.inj (he.symm.trans he') ▸ (Finset.mem_filter.mp (Finset.mem_sdiff.mp hd).1).2⟩
-    · exact ⟨Classical.arbitrary P, fun h => absurd h hj, fun e he => absurd (by simp [he]) hj⟩
-  exact ⟨fun j => (hne j).choose, fun j => (hne j).choose_spec.1, fun j => (hne j).choose_spec.2⟩
+      exact ⟨d, (Finset.mem_sdiff.mp hd).2, fun _ h =>
+        Option.some.inj h ▸ (Finset.mem_filter.mp (Finset.mem_sdiff.mp hd).1).2⟩
 
-private theorem card_profile_fiber_eq [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
+private theorem card_profile_fiber_le [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t)
     (adv : OCAdversary P K t F) (L₀ : P → Option (P → Fin 3))
     (v₁ v₂ : { j : P // (L₀ j).isSome } → K) :
     (Finset.univ.filter fun ω : OCRandomness P K t =>
       ocAcceptedProfile α F adv ω = L₀ ∧
-        ∀ j : { j : P // (L₀ j).isSome }, ocCommittedSum α F adv ω j.val = v₁ j).card =
+        (fun j : { j : P // (L₀ j).isSome } => ocCommittedSum α F adv ω j.val) = v₁).card ≤
     (Finset.univ.filter fun ω : OCRandomness P K t =>
       ocAcceptedProfile α F adv ω = L₀ ∧
-        ∀ j : { j : P // (L₀ j).isSome }, ocCommittedSum α F adv ω j.val = v₂ j).card := by
+        (fun j : { j : P // (L₀ j).isSome } => ocCommittedSum α F adv ω j.val) = v₂).card := by
   classical
   by_cases hreach : ∃ ω₀, ocAcceptedProfile α F adv ω₀ = L₀
-  · obtain ⟨pivot, hpivF, hpiv2⟩ := exists_pivot_of_profile h3t α hF adv hreach
-    let S := Finset.univ.filter fun j : P => (L₀ j).isSome
+  · obtain ⟨ω₀, hL₀⟩ := hreach
+    obtain ⟨pivot, hpiv⟩ := exists_pivot_of_profile h3t α hF adv ω₀
+    rw [hL₀] at hpiv
     let δ : P → K := fun j => if h : (L₀ j).isSome then v₂ ⟨j, h⟩ - v₁ ⟨j, h⟩ else 0
-    have hrΔex := fun j : P => exists_gradedSV_secret_shift h3t α hα₀ hF (δ j)
-    let φ := ocShiftEquiv S pivot δ (fun j => (hrΔex j).choose)
-    have hpres : ∀ ω, ocStep2AdvShares α F (φ ω) = ocStep2AdvShares α F ω ∧
-        ocAcceptedProfile α F adv (φ ω) = ocAcceptedProfile α F adv ω := fun ω =>
-      ocShift_preserves_steps123 h3t α hF adv S (fun j hj => hpivF j (Finset.mem_filter.mp hj).2)
-        δ _ (fun j _ => (hrΔex j).choose_spec) ω
-    refine Finset.card_bij (fun ω _ => φ ω) (fun ω hω => ?_) (fun _ _ _ _ h => φ.injective h)
-      (fun ω' hω' => ?_)
-    · obtain ⟨hL, hv₁⟩ := (Finset.mem_filter.mp hω).2
-      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hpres ω).2.trans hL, fun j => ?_⟩
-      rw [ocShift_committedSum h3t α hF adv hpivF hpiv2 δ _ (fun x => (hpres x).1)
-        (fun x => (hpres x).2) hL j.property, hv₁ j]
-      simp [δ, j.property]
-    · obtain ⟨hL', hv₂⟩ := (Finset.mem_filter.mp hω').2
-      have hL0 : ocAcceptedProfile α F adv (φ.symm ω') = L₀ :=
-        ((hpres (φ.symm ω')).2.symm.trans (by rw [φ.apply_symm_apply])).trans hL'
-      refine ⟨φ.symm ω', Finset.mem_filter.mpr ⟨Finset.mem_univ _, hL0, fun j => ?_⟩,
-        φ.apply_symm_apply ω'⟩
-      have hsum := ocShift_committedSum h3t α hF adv hpivF hpiv2 δ _ (fun x => (hpres x).1)
-        (fun x => (hpres x).2) hL0 j.property
-      rw [φ.apply_symm_apply, hv₂ j] at hsum
-      simp only [δ, j.property, ↓reduceDIte] at hsum
-      linear_combination -hsum
-  · rw [Finset.filter_eq_empty_iff.mpr (fun ω _ h => hreach ⟨ω, h.1⟩),
-      Finset.filter_eq_empty_iff.mpr (fun ω _ h => hreach ⟨ω, h.1⟩)]
+    have hrΔ := fun j : P => exists_gradedSV_secret_shift h3t α hα₀ hF (δ j)
+    let φ := ocShift pivot δ (fun j => (hrΔ j).choose)
+    refine Finset.card_le_card_of_injOn φ (fun ω hω => ?_)
+      (Function.LeftInverse.injective (g := ocShift pivot (-δ) (-fun j => (hrΔ j).choose))
+        fun ω => by ext d j <;> simp only [φ, ocShift, Pi.neg_apply] <;> split_ifs <;> simp).injOn
+    obtain ⟨hL, hv₁⟩ := (Finset.mem_filter.mp hω).2
+    have hpres := ocShift_preserves_steps123 h3t α hF adv (fun j => (hpiv j).1) δ _
+      (fun j => (hrΔ j).choose_spec) ω
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpres.2.trans hL, funext fun j => ?_⟩
+    rw [ocShift_committedSum h3t α hF adv (fun j => (hpiv j).1) (fun j => (hpiv j).2) δ _
+      hpres.1 hpres.2 hL j.property, congrFun hv₁ j]
+    simp [δ, j.property]
+  · rw [Finset.filter_eq_empty_iff.mpr fun ω _ h => hreach ⟨ω, h.1⟩]
+    exact Nat.zero_le _
 
 private theorem card_profile_mem_eq_mul [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t)
@@ -634,30 +580,25 @@ private theorem card_profile_mem_eq_mul [Fintype K] {t : ℕ} (h3t : 3 * t < Fin
         (fun j : { j : P // (L₀ j).isSome } => ocCommittedSum α F adv ω j.val) ∈ W).card =
     (Finset.univ.filter fun ω : OCRandomness P K t =>
       ocAcceptedProfile α F adv ω = L₀ ∧
-        ∀ j : { j : P // (L₀ j).isSome }, ocCommittedSum α F adv ω j.val = v j).card *
+        (fun j : { j : P // (L₀ j).isSome } => ocCommittedSum α F adv ω j.val) = v).card *
       W.card := by
   classical
   rw [Finset.card_eq_sum_card_fiberwise
     (f := fun ω (j : { j : P // (L₀ j).isSome }) => ocCommittedSum α F adv ω j.val)
     (fun ω hω => (Finset.mem_filter.mp hω).2.2),
     Finset.sum_congr rfl fun w hw => ?_, Finset.sum_const, smul_eq_mul, mul_comm]
-  have hfilt : (Finset.univ.filter fun ω : OCRandomness P K t =>
-      ocAcceptedProfile α F adv ω = L₀ ∧
-        (fun j : { j : P // (L₀ j).isSome } => ocCommittedSum α F adv ω j.val) ∈ W).filter
-      (fun ω => (fun j => ocCommittedSum α F adv ω j.val) = w) =
-    Finset.univ.filter fun ω => ocAcceptedProfile α F adv ω = L₀ ∧
-      ∀ j : { j : P // (L₀ j).isSome }, ocCommittedSum α F adv ω j.val = w j := by
-    ext ω
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, funext_iff]
-    exact ⟨fun ⟨⟨hL, _⟩, heq⟩ => ⟨hL, heq⟩,
-      fun ⟨hL, heq⟩ => ⟨⟨hL, (funext heq).symm ▸ hw⟩, heq⟩⟩
-  rw [hfilt]
-  exact card_profile_fiber_eq h3t α hα₀ hF adv L₀ w v
+  rw [Finset.filter_filter,
+    Finset.filter_congr (q := fun ω => ocAcceptedProfile α F adv ω = L₀ ∧
+      (fun j : { j : P // (L₀ j).isSome } => ocCommittedSum α F adv ω j.val) = w)
+      (fun _ _ => ⟨fun ⟨⟨hL, _⟩, heq⟩ => ⟨hL, heq⟩, fun ⟨hL, heq⟩ => ⟨⟨hL, heq.symm ▸ hw⟩, heq⟩⟩)]
+  exact le_antisymm (card_profile_fiber_le h3t α hα₀ hF adv L₀ w v)
+    (card_profile_fiber_le h3t α hα₀ hF adv L₀ v w)
 
-/-- Static-fault step for Lemma 7 ([Feldman and Micali][FeldmanMicali1997], §7.2, pp. 912–921):
-conditioned on any Step-3 accepted-list profile `L₀`, the committed sums `{sum_j : j ∈ S(L₀)}` are
-uniformly and independently distributed over `K`: every target vector `v : S(L₀) → K` has exact
-joint probability `|K|⁻¹ ^ |S(L₀)|` times `Pr(L = L₀)`. -/
+/-- Static-fault intermediate step toward Lemma 7 of [Feldman and Micali][FeldmanMicali1997]
+(§7.2, pp. 912–921; not full Theorem 3 — adaptive corruption and expected polynomial time remain
+open under `#11037`): conditioned on any Step-3 accepted-list profile `L₀`, the committed sums
+`{sum_j : j ∈ S(L₀)}` are uniformly and independently distributed over `K`: every target vector
+`v : S(L₀) → K` has exact joint probability `|K|⁻¹ ^ |S(L₀)|` times `Pr(L = L₀)`. -/
 theorem ocCommittedSum_uniform_conditioned [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t)
     (adv : OCAdversary P K t F) (L₀ : P → Option (P → Fin 3))
@@ -675,7 +616,7 @@ theorem ocCommittedSum_uniform_conditioned [Fintype K] {t : ℕ} (h3t : 3 * t < 
         ∀ j : { j : P // (L₀ j).isSome }, ocCommittedSum α F adv ω j.val = v j).card *
         (Fintype.card K) ^ (Finset.univ.filter fun j : P => (L₀ j).isSome).card := by
     simpa only [Finset.mem_univ, and_true, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_subtype] using
+      Fintype.card_subtype, funext_iff] using
       card_profile_mem_eq_mul h3t α hα₀ hF adv L₀ Finset.univ v
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype,
     Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
@@ -698,26 +639,20 @@ private theorem card_nonzero_on_subset [Fintype K] {L₀ : P → Option (P → F
       ∀ j : { j : P // (L₀ j).isSome }, j.val ∈ T → v j ≠ 0) = Fintype.piFinset f := by
     ext v
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset, f]
-    constructor
-    · intro hv j
-      split_ifs with hj
-      · exact Finset.mem_erase.mpr ⟨hv j hj, Finset.mem_univ _⟩
-      · exact Finset.mem_univ _
-    · intro hv j hj
-      simpa [hj] using hv j
+    refine forall_congr' fun j => ?_
+    split_ifs with hj <;> simp [hj]
   have hcard_in : (Finset.univ.filter fun j : { j : P // (L₀ j).isSome } => j.val ∈ T).card =
-      T.card :=
-    Finset.card_bij (fun j _ => j.val) (fun _ hj => (Finset.mem_filter.mp hj).2)
-      (fun _ _ _ _ h => Subtype.ext h)
-      (fun j hj => ⟨⟨j, (Finset.mem_filter.mp (hT hj)).2⟩, by simp [hj], rfl⟩)
+      T.card := by
+    rw [show (Finset.univ.filter fun j : { j : P // (L₀ j).isSome } => j.val ∈ T) =
+        T.subtype (fun j => (L₀ j).isSome) by ext j; simp,
+      Finset.card_subtype, Finset.filter_true_of_mem fun j hj => (Finset.mem_filter.mp (hT hj)).2]
   have hcard_out : (Finset.univ.filter fun j : { j : P // (L₀ j).isSome } => j.val ∉ T).card =
-      ((Finset.univ.filter fun j : P => (L₀ j).isSome) \ T).card :=
-    Finset.card_bij (fun j _ => j.val)
-      (fun j hj => Finset.mem_sdiff.mpr
-        ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.property⟩, (Finset.mem_filter.mp hj).2⟩)
-      (fun _ _ _ _ h => Subtype.ext h)
-      (fun j hj => ⟨⟨j, (Finset.mem_filter.mp (Finset.mem_sdiff.mp hj).1).2⟩,
-        by simp [(Finset.mem_sdiff.mp hj).2], rfl⟩)
+      ((Finset.univ.filter fun j : P => (L₀ j).isSome) \ T).card := by
+    rw [show (Finset.univ.filter fun j : { j : P // (L₀ j).isSome } => j.val ∉ T) =
+        ((Finset.univ.filter fun j : P => (L₀ j).isSome) \ T).subtype (fun j => (L₀ j).isSome) by
+        ext j; simp [j.property],
+      Finset.card_subtype, Finset.filter_true_of_mem fun j hj =>
+        (Finset.mem_filter.mp (Finset.mem_sdiff.mp hj).1).2]
   rw [hEq, Fintype.card_piFinset]
   simp only [f, apply_ite Finset.card, Finset.card_erase_of_mem (Finset.mem_univ (0 : K)),
     Finset.card_univ, Finset.prod_ite, Finset.prod_const, hcard_in, hcard_out]
@@ -748,7 +683,7 @@ private theorem ocProfile_all_ne_zero_prob [Fintype K] {t : ℕ} (h3t : 3 * t < 
       fun ⟨hL, hne⟩ => ⟨hL, fun j hj => hne ⟨j, (Finset.mem_filter.mp (hT hj)).2⟩ hj⟩⟩
   have hG_card := hG_eq ▸ card_profile_mem_eq_mul h3t α hα₀ hF adv L₀ GoodV (fun _ => 0)
   have hA_card : A.card = (Finset.univ.filter fun ω => ocAcceptedProfile α F adv ω = L₀ ∧
-      ∀ j : { j : P // (L₀ j).isSome }, ocCommittedSum α F adv ω j.val = 0).card *
+      (fun j : { j : P // (L₀ j).isSome } => ocCommittedSum α F adv ω j.val) = fun _ => 0).card *
       (Fintype.card K) ^ S.card := by
     simpa only [A, Finset.mem_univ, and_true, Finset.card_univ, Fintype.card_fun,
       Fintype.card_subtype] using
@@ -802,10 +737,11 @@ private theorem sum_profile_eq_one [Fintype K] {t : ℕ} (α : P ↪ K) (F : Fin
   simp only [Set.indicator_univ]
   exact PMF.tsum_coe _
 
-/-- Exact lower bound on unanimous `false` (`0`) in Protocol `OC` (Theorem 3, first half,
-[Feldman and Micali][FeldmanMicali1997], p. 922; static-fault step): for any finite field `K` with
-non-zero injective evaluation points `α : P ↪ K`, unanimous `false` among honest parties occurs
-with probability at least `1 - (1 - |K|⁻¹) ^ (|P| - t)`. -/
+/-- Static-fault intermediate step toward Theorem 3 (first half, unanimous `false` / `0`) of
+[Feldman and Micali][FeldmanMicali1997] (§7.2, p. 922; not full Theorem 3 — adaptive corruption
+and expected polynomial time remain open under `#11037`): for any finite field `K` with non-zero
+injective evaluation points `α : P ↪ K`, unanimous `false` among honest parties occurs with
+probability at least `1 - (1 - |K|⁻¹) ^ (|P| - t)`. -/
 theorem ocCoinLaw_false_ge [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t)
     (adv : OCAdversary P K t F) :
@@ -856,26 +792,14 @@ theorem ocCoinLaw_false_ge [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
         Set.eq_empty_iff_forall_notMem.mpr fun ω h => hreach ⟨ω, h.1⟩
       rw [hemp]
       simp
-  calc
-    ∑ L₀ : P → Option (P → Fin 3),
-        μ.toOuterMeasure
-          ({ω | ocAcceptedProfile α F adv ω = L₀} ∩
-            {ω | ∀ j ∈ Finset.univ \ F, ocCommittedSum α F adv ω j ≠ 0})
-      ≤ ∑ L₀ : P → Option (P → Fin 3),
-          μ.toOuterMeasure {ω | ocAcceptedProfile α F adv ω = L₀} *
-            (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ (Fintype.card P - t) :=
-        Finset.sum_le_sum fun L₀ _ => hterm L₀
-    _ = (∑ L₀ : P → Option (P → Fin 3),
-          μ.toOuterMeasure {ω | ocAcceptedProfile α F adv ω = L₀}) *
-          (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ (Fintype.card P - t) := by
-        rw [Finset.sum_mul]
-    _ = (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ (Fintype.card P - t) := by
-        rw [sum_profile_eq_one α F adv, one_mul]
+  exact (Finset.sum_le_sum fun L₀ _ => hterm L₀).trans_eq
+    (by rw [← Finset.sum_mul, sum_profile_eq_one α F adv, one_mul])
 
-/-- Exact lower bound on unanimous `true` (`1`) in Protocol `OC` (Theorem 3, second half,
-[Feldman and Micali][FeldmanMicali1997], p. 922; static-fault step): for any finite field `K` with
-non-zero injective evaluation points `α : P ↪ K`, unanimous `true` among honest parties occurs
-with probability at least `(1 - |K|⁻¹) ^ |P|`. -/
+/-- Static-fault intermediate step toward Theorem 3 (second half, unanimous `true` / `1`) of
+[Feldman and Micali][FeldmanMicali1997] (§7.2, p. 922; not full Theorem 3 — adaptive corruption
+and expected polynomial time remain open under `#11037`): for any finite field `K` with non-zero
+injective evaluation points `α : P ↪ K`, unanimous `true` among honest parties occurs with
+probability at least `(1 - |K|⁻¹) ^ |P|`. -/
 theorem ocCoinLaw_true_ge [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t)
     (adv : OCAdversary P K t F) :
@@ -918,17 +842,12 @@ theorem ocCoinLaw_true_ge [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
             ∀ j ∈ S, ocCommittedSum α F adv ω j ≠ 0} :=
           (ocProfile_all_ne_zero_prob h3t α hα₀ hF adv L₀ (Subset.refl S)).symm
       _ ≤ _ := μ.toOuterMeasure.mono hsub
-  calc
-    (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ Fintype.card P
-      = (∑ L₀ : P → Option (P → Fin 3),
-          μ.toOuterMeasure {ω | ocAcceptedProfile α F adv ω = L₀}) *
-          (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ Fintype.card P := by
-        rw [sum_profile_eq_one α F adv, one_mul]
-    _ = ∑ L₀ : P → Option (P → Fin 3),
+  exact (by rw [← Finset.sum_mul, sum_profile_eq_one α F adv, one_mul] :
+      (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ Fintype.card P =
+        ∑ L₀ : P → Option (P → Fin 3),
           μ.toOuterMeasure {ω | ocAcceptedProfile α F adv ω = L₀} *
-            (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ Fintype.card P := by
-        rw [Finset.sum_mul]
-    _ ≤ _ := Finset.sum_le_sum fun L₀ _ => hterm L₀
+            (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ Fintype.card P).trans_le
+    (Finset.sum_le_sum fun L₀ _ => hterm L₀)
 
 /-! ### 6. Explicit Constant Fairness and Canonical Bertrand-Prime Instantiation -/
 
@@ -947,44 +866,14 @@ private theorem real_one_sub_exp_neg_third_le {n t q : ℕ} (h3t : 3 * t < n)
 
 private theorem one_sub_exp_neg_third_le_exp_neg_one :
     1 - Real.exp (-1 / 3) ≤ Real.exp (-1) := by
-  have h3 : (Real.exp (1 / 3)) ^ 3 < (3 / 2 : ℝ) ^ 3 := by
-    rw [← Real.exp_natCast_mul]
-    have he := Real.exp_one_lt_three
-    norm_num at he ⊢
-    linarith
-  have hlt : Real.exp (1 / 3) < 3 / 2 := by
-    by_contra hge
-    push Not at hge
-    have := pow_le_pow_left₀ (by norm_num) hge 3
-    linarith
-  have hinv1 : (2 / 3 : ℝ) < Real.exp (-1 / 3) := by
-    rw [show (-1 : ℝ) / 3 = -(1 / 3) by ring, Real.exp_neg]
-    have := inv_strictAnti₀ (Real.exp_pos _) hlt
-    norm_num at this
-    exact this
-  have hinv2 : (1 / 3 : ℝ) < Real.exp (-1) := by
-    rw [Real.exp_neg]
-    have := inv_strictAnti₀ (Real.exp_pos 1) Real.exp_one_lt_three
-    norm_num at this
-    exact this
+  have h1 : (-1 / 3 : ℝ) + 1 ≤ Real.exp (-1 / 3) := Real.add_one_le_exp (-1 / 3)
+  have h2 : (3 : ℝ)⁻¹ < Real.exp (-1) := by
+    simpa [Real.exp_neg] using inv_strictAnti₀ (Real.exp_pos 1) Real.exp_one_lt_three
   linarith
 
 private theorem quarter_le_one_sub_exp_neg_third : (1 / 4 : ℝ) ≤ 1 - Real.exp (-1 / 3) := by
-  have h3 : ((4 / 3 : ℝ) ^ 3) < (Real.exp (1 / 3)) ^ 3 := by
-    rw [← Real.exp_natCast_mul]
-    have he := Real.exp_one_gt_d9
-    norm_num at he ⊢
-    linarith
-  have hlt : (4 / 3 : ℝ) < Real.exp (1 / 3) := by
-    by_contra hge
-    push Not at hge
-    have := pow_le_pow_left₀ (Real.exp_nonneg _) hge 3
-    linarith
-  have hinv : Real.exp (-1 / 3) < 3 / 4 := by
-    rw [show (-1 : ℝ) / 3 = -(1 / 3) by ring, Real.exp_neg]
-    have := inv_strictAnti₀ (by norm_num : (0 : ℝ) < 4 / 3) hlt
-    norm_num at this
-    exact this
+  have h := Real.exp_neg_le_one_sub_add_sq_div_two (x := 1 / 3) (by norm_num)
+  norm_num [neg_div] at h
   linarith
 
 private theorem ennreal_one_sub_inv_pow {q m : ℕ} (hq : 1 ≤ q) :
@@ -996,11 +885,12 @@ private theorem ennreal_one_sub_inv_pow {q m : ℕ} (hq : 1 ≤ q) :
   rw [ENNReal.ofReal_pow hbase, ENNReal.ofReal_sub _ hq0, ENNReal.ofReal_one,
     ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr hq), ENNReal.ofReal_natCast]
 
-/-- Static-fault step toward Theorem 3 ([Feldman and Micali][FeldmanMicali1997], §7.2, pp. 921–922)
-with the sharp field-size constant `1 - exp (-1 / 3) ≈ 0.283`: whenever `3 * t < Fintype.card P`,
-`F.card ≤ t`, and `K` is a finite field with non-zero injective `α : P ↪ K` and
-`Fintype.card K ≤ 2 * Fintype.card P`, Protocol `OC` is an oblivious common coin with fairness
-`ENNReal.ofReal (1 - Real.exp (-1 / 3))`. -/
+/-- Static-fault intermediate step toward Theorem 3 of [Feldman and Micali][FeldmanMicali1997]
+(§7.2, pp. 921–922; not full Theorem 3 — adaptive corruption and expected polynomial time remain
+open under `#11037`) with the sharp field-size constant `1 - exp (-1 / 3) ≈ 0.283`: whenever
+`3 * t < Fintype.card P`, `F.card ≤ t`, and `K` is a finite field with non-zero injective
+`α : P ↪ K` and `Fintype.card K ≤ 2 * Fintype.card P`, Protocol `OC` is an oblivious common coin
+with fairness `ENNReal.ofReal (1 - Real.exp (-1 / 3))`. -/
 theorem ocCoinLaw_isObliviousCommonCoin_exp [Fintype K] {t : ℕ}
     (h3t : 3 * t < Fintype.card P) (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0)
     (hK2 : Fintype.card K ≤ 2 * Fintype.card P) {F : Finset P} (hF : F.card ≤ t)
@@ -1031,11 +921,12 @@ theorem ocCoinLaw_isObliviousCommonCoin_exp [Fintype K] {t : ℕ}
         (one_sub_exp_neg_third_le_exp_neg_one.trans
           (Real.exp_neg_one_le_one_sub_inv_pow (by exact_mod_cast hPK)))
 
-/-- Static-fault step toward Theorem 3 ([Feldman and Micali][FeldmanMicali1997], §7.2, pp. 921–922)
-with clean rational constant `1 / 4`: whenever `3 * t < Fintype.card P`, `F.card ≤ t`, and `K` is a
-finite field with non-zero injective `α : P ↪ K` and `Fintype.card K ≤ 2 * Fintype.card P`,
-Protocol `OC` is an oblivious common coin with fairness `1 / 4` (independent of `|P|`, `t`, and
-`adv`). -/
+/-- Static-fault intermediate step toward Theorem 3 of [Feldman and Micali][FeldmanMicali1997]
+(§7.2, pp. 921–922; not full Theorem 3 — adaptive corruption and expected polynomial time remain
+open under `#11037`) with clean rational constant `1 / 4`: whenever `3 * t < Fintype.card P`,
+`F.card ≤ t`, and `K` is a finite field with non-zero injective `α : P ↪ K` and
+`Fintype.card K ≤ 2 * Fintype.card P`, Protocol `OC` is an oblivious common coin with fairness
+`1 / 4` (independent of `|P|`, `t`, and `adv`). -/
 theorem ocCoinLaw_isObliviousCommonCoin_quarter [Fintype K] {t : ℕ}
     (h3t : 3 * t < Fintype.card P) (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0)
     (hK2 : Fintype.card K ≤ 2 * Fintype.card P) {F : Finset P} (hF : F.card ≤ t)
@@ -1049,9 +940,11 @@ theorem ocCoinLaw_isObliviousCommonCoin_quarter [Fintype K] {t : ℕ}
 
 end Protocol
 
-/-- Canonical prime field instantiation via Bertrand's postulate: for every finite party set `P`
-with `3 * t < Fintype.card P`, there exist a prime `q` with `|P| < q ≤ 2 * |P|` and non-zero
-injective evaluation points `α : P ↪ ZMod q` such that Protocol `OC` over `ZMod q` is a `1 / 4`-fair
+/-- Static-fault intermediate step toward Theorem 3 of [Feldman and Micali][FeldmanMicali1997]
+(§7.2, pp. 921–922; not full Theorem 3 — adaptive corruption and expected polynomial time remain
+open under `#11037`) via Bertrand's postulate: for every finite party set `P` with
+`3 * t < Fintype.card P`, there exist a prime `q` with `|P| < q ≤ 2 * |P|` and non-zero injective
+evaluation points `α : P ↪ ZMod q` such that Protocol `OC` over `ZMod q` is a `1 / 4`-fair
 oblivious common coin against every static-fault adversary (`F.card ≤ t`). -/
 theorem exists_obliviousCommonCoin_quarter {P : Type*} [Fintype P] [DecidableEq P] {t : ℕ}
     (h3t : 3 * t < Fintype.card P) :

@@ -20,9 +20,9 @@ counterexamples, message-bound `k` truncation boundary witnesses (`v.length ≤ 
 `v.length > k`), executable list-step witnesses (`round3VoteStep`, `decideOutputStep`),
 `GradedVSS` positive and negative verification witnesses over `ZMod 5`, `ObliviousCommonCoin`
 non-constancy of `ocOutput` and `module`-client API witnesses over `ZMod 5`, and `FeldmanMicaliBA`
-validity, coin-driven termination, `n = 3, t = 1` disagreement counterexample, `module`-client
-unfolding API checks, and end-to-end concrete instantiation witnesses (exercising coin fairness via
-`feldmanMicaliBA_concrete`).
+validity, coin-driven termination, `n = 3, t = 1` disagreement counterexample, concrete
+iteration-0/1 and expected-iteration witnesses, and end-to-end concrete instantiation witnesses
+(exercising coin fairness via `feldmanMicaliBA_concrete`).
 -/
 
 set_option linter.privateModule false
@@ -348,8 +348,10 @@ example :
   have hok0 := ocPlayerOK_honest h3t evalPtsFour hF silentOCAdv ω₀ (g := 0) h0F
   refine ⟨ocAcceptedProfile_eq_some_of_playerOK h3t evalPtsFour hF silentOCAdv ω₀ h0F hok0,
     (ocAcceptedProfile_isSome_iff evalPtsFour F4 silentOCAdv ω₀ 0).mpr ⟨0, h0F, hok0⟩,
-    (ocAcceptedProfile_eq_none_iff evalPtsFour F4 silentOCAdv ω₀ 3).mpr fun g _ => by
-      simp [ocPlayerOK, silentOC_step2_faulty],
+    Option.not_isSome_iff_eq_none.mp (by
+      rw [ocAcceptedProfile_isSome_iff]
+      rintro ⟨g, _, hok⟩
+      simp [ocPlayerOK, silentOC_step2_faulty] at hok),
     ocCoinLaw_eq evalPtsFour F4 silentOCAdv⟩
 
 /-! ### 7. `FeldmanMicaliBA` Witnesses: Validity, Coin-Driven Termination, Tightness, Concrete BA -/
@@ -428,21 +430,32 @@ example (ocAdv : ℕ → (Fin 4 → BAState) → OCAdversary (Fin 4) (ZMod 5) 1 
     simpa [pow_one] using pow_le_pow_right_of_le_one' h34.le (by decide : 1 ≤ 2)
   exact lt_of_le_of_lt hsq h34
 
--- Ordinary `module`-client API checks for opaque `ocCoinStrat`, `baRun`, and `expectedIterations`.
-example (ocAdv : ℕ → (Fin 4 → BAState) → OCAdversary (Fin 4) (ZMod 5) 1 F4)
-    (strat : BAStrategy (Fin 4)) (inp : Fin 4 → Bool) :
-    let coinStrat := ocCoinStrat evalPtsFour F4 ocAdv
-    coinStrat 0 (initBAState inp) = ocCoinLaw evalPtsFour F4 (ocAdv 0 (initBAState inp)) ∧
-      baRun F4 1 coinStrat strat inp 0 = PMF.pure (initBAState inp) ∧
+-- Concrete `n = 4, t = 1` witness exercising `ocCoinStrat_apply`, `baRun_zero`, `baRun_succ`, and
+-- `expectedIterations_eq` on unanimous honest `false` inputs (`inp i := i = 3`) under
+-- `silentOCAdv`: iteration `0` is undecided with probability `1`, iteration `1` reduces to mapping
+-- `iterStep` over `ocCoinLaw`, and the tail sum evaluates to `1`.
+example :
+    let coinStrat := ocCoinStrat evalPtsFour F4 (fun _ _ => silentOCAdv)
+    let strat := constBAStrat true true true
+    let inp : Fin 4 → Bool := fun i => i = 3
+    (baRun F4 1 coinStrat strat inp 0).toOuterMeasure {st | ¬ AllHonestDecided F4 st} = 1 ∧
       baRun F4 1 coinStrat strat inp 1 =
-        (baRun F4 1 coinStrat strat inp 0).bind (fun st =>
-          (coinStrat 0 st).map fun coin => iterStep F4 1 strat 0 coin st) ∧
-      expectedIterations F4 1 coinStrat strat inp =
-        ∑' r : ℕ, (baRun F4 1 coinStrat strat inp r).toOuterMeasure
-          {st | ¬ AllHonestDecided F4 st} :=
-  ⟨ocCoinStrat_apply evalPtsFour F4 ocAdv 0 (initBAState inp),
-   baRun_zero F4 1 _ strat inp,
-   baRun_succ F4 1 _ strat inp 0,
-   expectedIterations_eq F4 1 _ strat inp⟩
+        (ocCoinLaw evalPtsFour F4 silentOCAdv).map
+          (fun coin => iterStep F4 1 strat 0 coin (initBAState inp)) ∧
+      (∑' r : ℕ, (baRun F4 1 coinStrat strat inp r).toOuterMeasure
+        {st | ¬ AllHonestDecided F4 st}) = 1 := by
+  intro coinStrat strat inp
+  have h3t : 3 * 1 < Fintype.card (Fin 4) := by decide
+  have hF : F4.card ≤ 1 := by decide
+  have hinit : ∀ i ∉ F4, inp i = false := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · rw [baRun_zero, PMF.toOuterMeasure_pure_apply]
+    have hnot : ¬ AllHonestDecided F4 (initBAState inp) := fun h => by
+      have := h 0 (by decide)
+      simp [initBAState] at this
+    simp [hnot]
+  · simp only [baRun_succ, baRun_zero, PMF.pure_bind, coinStrat, ocCoinStrat_apply]
+  · rw [← expectedIterations_eq]
+    exact expectedIterations_validity_eq_one h3t hF coinStrat strat hinit
 
 end CslibFrontierTests.Distributed.Gradecast
