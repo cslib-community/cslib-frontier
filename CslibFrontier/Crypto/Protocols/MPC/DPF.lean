@@ -1386,13 +1386,48 @@ payload `payload κ r` (`treeDPFKeyWord`), and append `aux κ r`. -/
 /-- Uniform strict-PPT word-level PRG distinguisher for sampled targets: draw `r ← sample κ` and
 run `treeDPFWordReduction` for the point `point κ r` and the payload `payload κ r`, appending
 `aux κ r` to every key word handed to `D`. -/
-private noncomputable def treeDPFSampledWordReduction (generator : List Bool → List Bool)
+noncomputable def treeDPFSampledWordReduction (generator : List Bool → List Bool)
     (b : Bool) (depth : ℕ → ℕ) (sample : ℕ → ProbComp (List Bool))
     (point payload aux : ℕ → List Bool → List Bool) (D : Distinguisher) : Distinguisher :=
   fun κ prgOut => do
     let r ← sample κ
     treeDPFWordReduction generator b depth (fun _ => point κ r) (fun _ => payload κ r)
       (fun κ' word => D κ' (word ++ aux κ r)) κ prgOut
+
+/-- Guarded challenge sampler induced by `treeDPFSampledWordReduction`: draws `r ← sample κ`
+and a padded dyadic hop `ω`, returning `(true, (κ, assembledWord ++ aux κ r))` when
+`ω < depth κ` or `(false, (κ, []))` otherwise. -/
+noncomputable def treeDPFSampledWordChallenge (generator : List Bool → List Bool) (b : Bool)
+    (depth : ℕ → ℕ) (sample : ℕ → ProbComp (List Bool))
+    (point payload aux : ℕ → List Bool → List Bool) (κ : ℕ) (prgOut : List Bool) :
+    ProbComp (Bool × (ℕ × List Bool)) := do
+  let r ← sample κ
+  let ω ← ProbComp.sampleDyadicIndex (depth κ)
+  if ω < depth κ then
+    let sB ← BitString.sampleList κ
+    let cwsPrefix ← BitString.sampleList (ω * (κ + 2))
+    return (true, (κ, treeDPFAssembleWord generator κ b (point κ r) (payload κ r)
+      ω sB cwsPrefix prgOut ++ aux κ r))
+  else
+    return (false, (κ, []))
+
+/-- Evaluating `treeDPFSampledWordReduction` equals running `treeDPFSampledWordChallenge` and
+invoking `D` only when the sampled hop flag is `true`. -/
+theorem eval_treeDPFSampledWordReduction_eq (generator : List Bool → List Bool) (b : Bool)
+    (depth : ℕ → ℕ) (sample : ℕ → ProbComp (List Bool))
+    (point payload aux : ℕ → List Bool → List Bool) (D : Distinguisher)
+    (κ : ℕ) (prgOut : List Bool) :
+    ProbComp.eval
+        (treeDPFSampledWordReduction generator b depth sample point payload aux D κ prgOut) =
+      ProbComp.eval (do
+        let (flag, (κ', word)) ←
+          treeDPFSampledWordChallenge generator b depth sample point payload aux κ prgOut
+        if flag then D κ' word else pure false) := by
+  simp only [treeDPFSampledWordReduction, treeDPFWordReduction, treeDPFSampledWordChallenge,
+    ProbComp.eval_bind, PMF.bind_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ω _ => ?_
+  split_ifs <;> simp [ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def]
 
 private theorem length_dpfStepWordOut_le (κ : ℕ) (out : List Bool) (ctrl : Bool)
     (cw : List Bool) (dir : Bool) :
@@ -1516,7 +1551,7 @@ theorem isPPT_treeDPFWordReduction {generator : List Bool → List Bool} (b : Bo
 `isPPT_treeDPFWordReduction`, for a uniform strict-PPT target sampler and point, payload and
 auxiliary maps computable in deterministic polynomial time from the parameter and the sample. -/
 @[program_certificate]
-private theorem isPPT_treeDPFSampledWordReduction {generator : List Bool → List Bool} (b : Bool)
+theorem isPPT_treeDPFSampledWordReduction {generator : List Bool → List Bool} (b : Bool)
     {depth : ℕ → ℕ} {sample : ℕ → ProbComp (List Bool)}
     {point payload aux : ℕ → List Bool → List Bool} {D : Distinguisher}
     (hgen : ComputableInPolyTime generator encBits encBits)
@@ -1534,6 +1569,26 @@ private theorem isPPT_treeDPFSampledWordReduction {generator : List Bool → Lis
   have _ := dpfGenTailWord_polyTime hgen
   realize_ppt [treeDPFSampledWordReduction, treeDPFWordReduction, treeDPFAssembleWord,
     dpfStepWordOut, dpfCWWordFromOut]
+
+/-- Uniform strict-PPT certificate for `treeDPFSampledWordChallenge`. -/
+@[program_certificate]
+theorem isPPTOn_treeDPFSampledWordChallenge {generator : List Bool → List Bool} (b : Bool)
+    {depth : ℕ → ℕ} {sample : ℕ → ProbComp (List Bool)}
+    {point payload aux : ℕ → List Bool → List Bool}
+    (hgen : ComputableInPolyTime generator encBits encBits)
+    (hdepth : ComputableInPolyTime depth encUnary encUnary)
+    (hsample : IsPPTOn encUnary encBits sample)
+    (hpoint : ComputableInPolyTime (fun p : ℕ × List Bool => point p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpayload : ComputableInPolyTime (fun p : ℕ × List Bool => payload p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (haux : ComputableInPolyTime (fun p : ℕ × List Bool => aux p.1 p.2)
+      (encProd encUnary encBits) encBits) :
+    IsPPTOn (encProd encUnary encBits) (encProd encBool (encProd encUnary encBits))
+      fun p => treeDPFSampledWordChallenge generator b depth sample point payload aux p.1 p.2 := by
+  have _ := dpfAdvancePrefixWord_polyTime hgen
+  have _ := dpfGenTailWord_polyTime hgen
+  realize_ppt [treeDPFSampledWordChallenge, treeDPFAssembleWord, dpfStepWordOut, dpfCWWordFromOut]
 
 /-- **Uniform strict-PPT certificate for `dpfGenPairWord`**: generating an encoded BGI GGM-tree DPF
 key pair on words is uniform strict PPT given a polynomial-time PRG. -/
@@ -2162,7 +2217,7 @@ theorem treeDPF_word_gap (generator : List Bool → List Bool)
 /-- The sampled-target hybrid identity: the advantage of `D` between `treeDPFSampledKeyWord` and
 its uniform counterpart is `dyadicSize (depth κ)` times the PRG advantage of
 `treeDPFSampledWordReduction`. -/
-private theorem treeDPF_sampled_word_advantage_eq (generator : List Bool → List Bool)
+theorem treeDPF_sampled_word_advantage_eq (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (b : Bool) (depth : ℕ → ℕ)
     (sample : ℕ → ProbComp (List Bool)) (point payload aux : ℕ → List Bool → List Bool)
     (D : Distinguisher) (κ : ℕ)

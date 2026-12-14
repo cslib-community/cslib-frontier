@@ -345,7 +345,9 @@ private theorem subfieldVOLECorrelation_rsample_true_step (M : ℕ → ℕ) (n :
       refine Probability.PMF.bind_congr_on_support _ _ _ fun v hv => ?_
       simp [subfieldVOLEMask_involutive u' (BitString.length_of_mem_support_uniformList hv) delta]
 
-private theorem subfieldVOLECorrelation_rsample_exact (M : ℕ → ℕ) (known : Bool) (n : ℕ) :
+/-- Exact reverse-sampling identity for `subfieldVOLECorrelation`: sampling `(r₀, r₁)` and
+reverse-sampling either party equals `subfieldVOLECorrelation.sample`. -/
+theorem subfieldVOLECorrelation_rsample_exact (M : ℕ → ℕ) (known : Bool) (n : ℕ) :
     ProbComp.eval (do
       let p ← (do
         let u ← BitString.sampleList (M n)
