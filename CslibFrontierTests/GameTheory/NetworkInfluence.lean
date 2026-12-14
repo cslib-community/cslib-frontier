@@ -19,9 +19,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Tests for Network Influence Models and Influence Submodularity
 
-Concrete kernel-checked instances exercising `CslibFrontier.GameTheory.Network.InfluenceModels`
+The first five groups exercise `CslibFrontier.GameTheory.Network.InfluenceModels`
 and `CslibFrontier.GameTheory.Network.InfluenceMaximization` ([Kleinberg2007], Sections 24.3–24.4,
-pp. 618–627):
+pp. 618–627). The sixth group covers `CslibFrontier.GameTheory.Network.ReverseReachability`
+and `CslibFrontier.GameTheory.Network.ReverseFixedSample`.
 
 1. **Strict Separation of Theorem 24.6 over Theorem 24.4** ([Kleinberg2007], Section 24.4, p. 626):
    on the 3-vertex V-digraph `0 → 2 ← 1` (`veeDigraph`), the equal-weight `LinearThresholdModel`
@@ -42,9 +43,9 @@ pp. 618–627):
 5. **Nonprogressive Oscillation vs Time-Layered DAG (`swapDigraph`)**: 2-cycle `0 ↔ 1` where seed
    `{0}` oscillates `{0} ↦ {1} ↦ {0}` across steps `0, 1, 2`, matching progressive activation on
    `timeLayeredDigraph swapDigraph 2` slice by slice with submodular `nonprogStepInfluence`.
-6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6):
-   singleton hit probabilities, a seed that fails the approximation bound on a directed edge,
-   selection bias, a fixed-sample success bound and greedy selection with repeated samples.
+6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6) checks
+   singleton hit probabilities and repeated samples. The original fixed-sample analysis also
+   tests selection bias, a seed that fails the approximation bound and the success probability.
 -/
 
 public section
@@ -449,8 +450,8 @@ private theorem target_fails :
   linarith [Real.exp_neg_one_lt_d9]
 
 -- Even with the target first in the tie order, enough online samples select
--- the source with probability at least 3/5. The coarse cutoff uses log 15 ≤ 14.
-example {J : ℕ} (hJ : 56000 ≤ J) :
+-- the source with probability at least 3/5. The sample size bound rounds 4000 log 15 up to 10833.
+example {J : ℕ} (hJ : 10833 ≤ J) :
     let ic := oneEdgeIC ⟨1, by norm_num⟩
     let incoming (v : Bool) := if v then [false] else []
     3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
@@ -462,9 +463,9 @@ example {J : ℕ} (hJ : 56000 ≤ J) :
       have hc : (Finset.univ.filter fun S : Finset Bool => S.card ≤ 1).card = 3 := by decide
       rw [hc, Fintype.card_bool]
       norm_num
-      have hl := Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 15)
-      have hj : (56000 : ℝ) ≤ J := by exact_mod_cast hJ
-      linarith)
+      rw [show (15 : ℝ) = 3 * 5 by norm_num, Real.log_mul (by norm_num) (by norm_num)]
+      have hj : (10833 : ℝ) ≤ J := by exact_mod_cast hJ
+      linarith [Real.log_three_lt_d9, Real.log_five_lt_d9])
   rw [show (3 : ℝ) / 5 = 1 - 2 / 5 by norm_num]
   refine h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
   intro S hS
@@ -476,6 +477,17 @@ example {J : ℕ} (hJ : 56000 ≤ J) :
 -- Vertex 0 appears last in the candidate list. It covers three indices, leaving
 -- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.
 private def rrSamples : Fin 4 → Finset (Fin 3) := ![{0, 1}, {0}, {0}, {2}]
+
+-- The competitor {0, 2} hits all four indices, including both copies of {0}.
+example :
+    let S := submodularGreedy (rrCoverage rrSamples) [1, 2, 0] 2
+    S.card = 2 ∧ (1 - Real.exp (-1)) * 4 ≤ rrCoverage rrSamples S := by
+  obtain ⟨hsize, hbound⟩ := submodularGreedy_rrCoverage_spec rrSamples
+    (xs := [1, 2, 0]) (by decide) (k := 2) (by decide)
+  have h : rrCoverage rrSamples {0, 2} = 4 := by
+    rw [rrCoverage_eq_card_filter]
+    norm_cast
+  exact ⟨hsize, h ▸ hbound {0, 2} (by decide)⟩
 
 example :
     let f := rrCoverage rrSamples

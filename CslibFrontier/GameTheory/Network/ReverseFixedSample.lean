@@ -12,7 +12,8 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Analysis.Complex.ExponentialBounds
-import CslibFrontier.Foundations.Probability.BoundedPrefix
+import CslibFrontier.Probability.Chernoff
+import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
 # Fixed-sample reverse influence sampling
@@ -63,12 +64,27 @@ theorem measure_rrCoverage_deviation (S : Finset V) {J : ℕ} (hJ : 0 < J)
       {ω | η * J * a ≤ |rrCoverage ω S - J * (IC.influence S / Fintype.card V)|} ≤
         2 * Real.exp (-(η ^ 2 * J * a / 5)) := by
   have hj : (0 : ℝ) < J := by exact_mod_cast hJ
-  have hs : ((univ : Finset (Fin J)).card : ℝ) ≤ 2 * J := by
-    simp [two_mul]
-  simpa [rrCoverage_eq_card_filter] using
-    ProbabilityTheory.measure_abs_sum_sub_le_of_bounded IC.rrLaw.toMeasure univ
-      (fun Z => if (S ∩ Z).Nonempty then (1 : ℝ) else 0)
-      (by intro Z; split <;> simp) (IC.integral_rrHit S) hp ha hj hs hη hη'
+  have hp₀ : 0 ≤ IC.influence S / Fintype.card V := by
+    rw [← IC.integral_rrHit S]
+    exact integral_nonneg fun _ => by split <;> simp
+  have h := Cslib.Probability.PMF.pi_sum_abs_sub_ge_bernstein
+    (fun _ : Fin J => IC.rrLaw) (fun _ Z => if (S ∩ Z).Nonempty then (1 : ℝ) else 0)
+    (fun _ _ _ => by split <;> simp) (show 0 ≤ η * J * a by positivity)
+  have hmean := IC.integral_rrHit S
+  simp only [PMF.integral_eq_sum, smul_eq_mul] at hmean
+  simp only [hmean, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h
+  rw [← Cslib.Probability.PMF.toMeasure_pi, measureReal_def,
+    PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.toFinite _).measurableSet]
+  simp only [← sum_filter, sum_const, nsmul_eq_mul, mul_one] at h
+  simp only [rrCoverage_eq_card_filter]
+  refine h.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) zero_le_two)
+  rw [neg_le_neg_iff, le_div_iff₀ (by positivity)]
+  calc
+    _ ≤ η ^ 2 * J * a / 5 * (5 * J * a) := by
+      apply mul_le_mul_of_nonneg_left _ (by positivity)
+      nlinarith [mul_le_mul_of_nonneg_left hp hj.le,
+        mul_le_mul_of_nonneg_right hη' (mul_pos hj ha).le]
+    _ = _ := by ring
 
 open Real Cslib.Algorithms.Lean.Submodular
 
@@ -190,9 +206,9 @@ namespace IndependentCascadeModel
 variable {G : Digraph V} (IC : IndependentCascadeModel G) [DecidableRel G.Adj]
 
 /-- Original fixed-sample RIS guarantee for the online sampler with exact, duplicate-free
-incoming lists. For failure probability `β ∈ (0,1)`, the stated sample count suffices
-for a simultaneous comparison with every set of at most `k` seeds. No stopping rule
-or runtime bound is involved. -/
+incoming lists. For any `β > 0`, the stated sample count gives a simultaneous comparison
+with every set of at most `k` seeds with probability at least `1 - β`. This lower bound is
+positive when `β < 1`. No stopping rule or runtime bound is involved. -/
 theorem fixedSampleGreedy_approx (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v)
     (hn : ∀ v, (incoming v).Nodup) {k J : ℕ} {xs : List V} (hxs : xs.toFinset = univ)
     (hk : 0 < k) (hkn : k ≤ Fintype.card V) (hJ : 0 < J)
