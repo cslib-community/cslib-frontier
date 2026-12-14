@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.BGV
+import CslibFrontier.Crypto.Computational.RLWE.BGV.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -41,7 +41,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.BGV
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.BGV Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.BGV Probability
+  Probability.ControlTime Turing.MultiTapeTM
 open scoped Matrix NNReal
 
 /-! ### Direct Computable Evaluations -/
@@ -366,5 +367,270 @@ example (errLaw secLaw : PMF (Negacyclic (ZMod 2) 1))
         (withEvalKeysLaw 1 1 1 ⟨0, rfl⟩ (polyLaw (zeroRank1Law 0)) (polyLaw (zeroRank1Law 0)) m).map
           fun x => encodeEvalAndSample x.1 (encodeCiphertext x.2)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl⟩
+
+/-! ### Concrete Finite-Control Security, Noise Margins, and Breaks (`BGV.Concrete`) -/
+
+/-- External-`module` definitional unfolding checks for `BGV.Concrete` definitions. -/
+example (B : ControlProfile) (b : StageControlBudget) (W : Distinguisher)
+    (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2))
+    (maxLen : ℕ → ℕ) (w : List Bool) :
+    (WithinModuleLWEControl 0 B D ↔
+        WithinControlProfile (ModuleLWE.encInput (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 2)) encBool 0 B fun x => D x.secParam x.matrix x.target) ∧
+      (WithinModuleLWEControlUpTo maxLen 0 b D ↔
+        WithinControlProfileUpTo (ModuleLWE.encInput (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 2)) encBool maxLen 0 b fun x => D x.secParam x.matrix x.target) ∧
+      (WithinDistinguisherControlUpTo maxLen 0 b W ↔
+        WithinControlProfileUpTo (encProd encUnary encBits) encBool maxLen 0 b
+          fun p => W p.1 p.2) ∧
+      (samplePrepareTargetLen 2 3 maxLen 4 = gluePoly 2 3 (2 * gluePoly 2 3 (maxLen 4))) ∧
+      (samplePrepareControlBudget 1 2 2 3 maxLen b 4 =
+        ⟨b.tapes + 1, b.states + 2,
+          samplePrepareSteps 2 3 (fun _ => b.steps) (maxLen 4)⟩) ∧
+      (evalKeySampleProjDistinguisher W 0 w = (W 0 (evalKeySampleProj w))) :=
+  ⟨Iff.rfl, Iff.rfl, Iff.rfl, rfl, rfl, rfl⟩
+
+/-- Finite-control RLWE-to-BGV, circular-security joint `(evk, ct)`, and sample-projection
+transfers (`ControlProfile`, bounded `StageControlBudget` `UpTo`, and asymptotic recovery). -/
+example (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)] (hk : ∀ κ, Odd (k κ))
+    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
+    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ))
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (ht : ComputableInPolyTime t encUnary encNat)
+    (hm₀ : ComputableInPolyTime
+      (fun κ => coeffResidues (castPoly (q := q κ) (centerLiftPoly (m₀ κ))))
+      encUnary (encList encNat))
+    (hm₁ : ComputableInPolyTime
+      (fun κ => coeffResidues (castPoly (q := q κ) (centerLiftPoly (m₁ κ))))
+      encUnary (encList encNat))
+    {εLWE εCirc : ℕ → ControlProfile → ℝ≥0}
+    (lweMaxLen circMaxLen : ℕ → ℕ)
+    {εLWEUp εCircUp : ℕ → StageControlBudget → ℝ≥0}
+    (hlwe : Game.IndistinguishableWithin
+      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d q) κ =>
+        ModuleLWE.realGame (secret κ) (error κ) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ)) WithinModuleLWEControl εLWE)
+    (hlweUp : Game.IndistinguishableWithin
+      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d q) κ =>
+        ModuleLWE.realGame (secret κ) (error κ) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ)) (WithinModuleLWEControlUpTo lweMaxLen) εLWEUp)
+    (hcirc : Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
+      (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+      WithinDistinguisherControl εCirc)
+    (hcircUp : Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
+      (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+      (WithinDistinguisherControlUpTo circMaxLen) εCircUp)
+    (hnegLWE : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible (fun κ => εLWE κ B))
+    (hnegCircRaw : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible (fun κ => εCirc κ B)) :
+    ComputationallyIndistinguishable
+        (encodedEnsemble d q t (fun κ => polyLaw (secret κ)) (fun κ => polyLaw (error κ)) m₀)
+        (encodedEnsemble d q t (fun κ => polyLaw (secret κ)) (fun κ => polyLaw (error κ)) m₁) ∧
+      CircularSecure d q t b ℓ k hk secret error ∧
+      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₀ κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₁ κ) (W κ))
+          (WithinDistinguisherControlUpTo (samplePrepareTargetLen c dGlue circMaxLen))
+          (fun κ budget =>
+            2 * εCircUp κ (samplePrepareControlBudget kGlue sGlue c dGlue circMaxLen budget κ))) ∧
+      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
+              (fun k => polyLaw (error k)) m₀ κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
+              (fun k => polyLaw (error k)) m₁ κ) (W κ))
+          (WithinDistinguisherControlUpTo (samplePrepareTargetLen c dGlue lweMaxLen))
+          (fun κ budget =>
+            2 * εLWEUp κ (samplePrepareControlBudget kGlue sGlue c dGlue lweMaxLen budget κ))) ∧
+      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret
+              error κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ)
+              (W κ))
+          WithinDistinguisherControl
+          (fun κ B => εCirc κ (samplePrepareControlProfile kGlue sGlue c dGlue B))) ∧
+      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret
+              error κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ)
+              (W κ))
+          (WithinDistinguisherControlUpTo (samplePrepareTargetLen c dGlue circMaxLen))
+          (fun κ budget =>
+            εCircUp κ (samplePrepareControlBudget kGlue sGlue c dGlue circMaxLen budget κ))) := by
+  refine ⟨fixedMessage_of_controlWithin d q t secret error m₀ m₁ hcop hq ht hm₀ hm₁ hlwe
+      hnegLWE,
+    circularSecure_of_controlWithin d q t b ℓ k hk secret error hcirc hnegCircRaw,
+    evalKeyFixedMessageControlWithin_upTo_of_circularSecure d q t b ℓ k hk secret error m₀ m₁
+      hcop hq ht hm₀ hm₁ circMaxLen hcircUp,
+    fixedMessageControlWithin_upTo_of_moduleLWE d q t secret error m₀ m₁ hcop hq ht hm₀ hm₁
+      lweMaxLen hlweUp,
+    moduleLWEControlWithin_of_circularControlWithin d q t b ℓ k hk secret error hcirc,
+    moduleLWEControlWithin_upTo_of_circularControlWithin d q t b ℓ k hk secret error
+      circMaxLen hcircUp⟩
+
+/-- Dimensionless `< 1` noise-margin criteria on `leveledParams1` and `modSwitch`. -/
+example (s a : Negacyclic (ZMod 127) 4) (m : Negacyclic (ZMod 2) 4) :
+    leveledParams1.SatisfiesChain 1 10 ∧
+      ((PMF.pure (0 : Negacyclic ℤ 4)).toOuterMeasure
+        {e | decrypt 2 s (encrypt 2 s a e m) ≠ m}).toReal < 1 ∧
+      (∃ v' : Negacyclic ℤ 4,
+        (modSwitch 2 1021 127 (encrypt 2 (castPoly witnessS) (castPoly witnessE₂) witnessE₁
+          witnessM₁)).phase (castPoly (q := 127) witnessS) = castPoly (q := 127) v' ∧
+        castPoly (q := 2) v' = witnessM₁ ∧
+        (∀ i : Fin 4, |(v'.coeffs i : ℝ)| ≤ 25)) := by
+  refine ⟨leveledParams1.satisfiesChain_of_margin (by norm_num) (by norm_num [leveledParams1])
+      (fun j hj => by interval_cases j; norm_num [leveledParams1])
+      (fun j hj => by interval_cases j; norm_num [leveledParams1]),
+    decryptFailProb_lt_one_of_coordTail (B_e := 0) (p_coord := 0) (PMF.pure 0) s a m (by decide)
+      (fun i => by
+        rw [PMF.toOuterMeasure_apply, tsum_eq_single (0 : Negacyclic ℤ 4)]
+        · simp only [Set.mem_ofPred_eq, Negacyclic.coeffs_zero, Pi.zero_apply, abs_zero,
+            Nat.cast_zero, lt_irrefl, not_false_eq_true, Set.indicator_of_notMem,
+            ENNReal.toReal_zero, le_rfl]
+        · intro x hx
+          simp only [PMF.pure_apply, hx, ↓reduceIte, Set.indicator_apply, ite_self])
+      (by norm_num), ?_⟩
+  let ct := encrypt 2 (castPoly (q := 1021) witnessS) (castPoly witnessE₂) witnessE₁ witnessM₁
+  let v : Negacyclic ℤ 4 := centerLiftPoly witnessM₁ + ((2 : ℕ) : ℤ) • witnessE₁
+  obtain ⟨v', hph', hcast', hv', _⟩ := modSwitch_shrinks_of_margin (d := 4) (t := 2) (q := 1021)
+    (q' := 127) (B_s := 1) (by decide) (by decide) (by decide) (by decide) witnessS
+    (fun i => by fin_cases i <;> decide) ct v witnessM₁ (phase_encrypt 2 _ _ _ _)
+    (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero]) (B := 25)
+    (by norm_num) (fun i => by
+      have hi : |v.coeffs i| ≤ 25 := by fin_cases i <;> decide
+      exact_mod_cast hi) (by norm_num) (by norm_num)
+  exact ⟨v', hph', hcast', hv'⟩
+
+/-- Simultaneous leveled correctness and finite-control privacy `< 1` regime criterion on
+`leveledParams1`. -/
+example (m₀ m₁ : Negacyclic (ZMod 2) 4)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hlwe : Game.IndistinguishableWithin
+      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 127))
+        κ => ModuleLWE.realGame (PMF.uniformOfFintype _) (PMF.uniformOfFintype _) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ)) WithinModuleLWEControl ε) :
+    (0 < (1 : ℝ) - 2 * 4 * 0) ∧
+      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (encodedEnsemble (fun _ => 4) (fun _ => 127)
+            (fun _ => 2) (fun _ => polyLaw (PMF.uniformOfFintype _))
+            (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => m₀) κ) (W κ))
+          (fun W κ => distinguishingGame (encodedEnsemble (fun _ => 4) (fun _ => 127)
+            (fun _ => 2) (fun _ => polyLaw (PMF.uniformOfFintype _))
+            (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => m₁) κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ prof => 2 * ε κ (samplePrepareControlProfile kGlue sGlue c dGlue prof))) := by
+  have hreg := bgvRegime_lt_one_of_margins leveledParams1 (N := 2) (A := 1) (B_e := 1)
+    (PMF.pure 0) witnessS (fun i => by fin_cases i <;> decide)
+    (fun j => ⟨fun r =>
+      let s : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly witnessS
+      let a : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly witnessE₂
+      ⟨a, a * s + (2 ^ (r.val * leveledParams1.b j) : ZMod (leveledParams1.q j)) • (s ^ 2) +
+        (2 : ZMod (leveledParams1.q j)) • castPoly (q := leveledParams1.q j) witnessE₁⟩⟩)
+    (fun _ _ => witnessE₁)
+    ⟨fun j _ r => by
+        simp only [Ciphertext.phase]
+        rw [castPoly_smul_nat]
+        simp only [Nat.cast_ofNat]
+        abel,
+      fun _ _ _ i => by dsimp only [leveledParams1]; fin_cases i <;> decide⟩
+    (by decide) (fun idx => if idx.val = 0 then witnessM₁ else witnessM₂)
+    (fun _ => castPoly witnessE₂) (p_coord := 0) (B := 10)
+    (by decide)
+    (fun i => by
+      rw [PMF.toOuterMeasure_apply, tsum_eq_single (0 : Negacyclic ℤ 4)]
+      · simp only [Set.mem_ofPred_eq, Negacyclic.coeffs_zero, Pi.zero_apply, abs_zero,
+          Nat.cast_one, not_lt_of_ge zero_le_one, not_false_eq_true, Set.indicator_of_notMem,
+          ENNReal.toReal_zero, le_rfl]
+      · intro x hx
+        simp only [PMF.pure_apply, hx, ↓reduceIte, Set.indicator_apply, ite_self])
+    (by norm_num) (by norm_num) (by norm_num [leveledParams1])
+    (fun j hj => by interval_cases j; norm_num [leveledParams1])
+    (fun j hj => by interval_cases j; norm_num [leveledParams1]) (by norm_num [leveledParams1])
+    (fun _ => 4) (fun _ => 127) (fun _ => 2)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _)
+    (fun _ => m₀) (fun _ => m₁) (fun _ => by decide) (ComputableInPolyTime.const 127)
+    (ComputableInPolyTime.const 2) (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+    hlwe
+  exact ⟨hreg.1.1, hreg.2⟩
+
+/-- Concrete finite-control breaks (non-coprime `t, q` under uniform secret and noise, zero
+secret/noise, uniform-secret zero noise) and exact parameter/noise sharpness witnesses. -/
+example (s a : Negacyclic (ZMod 8) 1)
+    {ε₁ ε₂ ε₃ ε₄ : ℕ → ControlProfile → ℝ≥0}
+    (hc₁ : Game.IndistinguishableWithin
+      (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1) k) (W k))
+      (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0) k) (W k))
+      WithinDistinguisherControl ε₁)
+    (hc₂ : Game.IndistinguishableWithin
+      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2)) k =>
+        ModuleLWE.realGame (PMF.pure 0) (PMF.pure 0) (D k))
+      (fun D k => ModuleLWE.randomGame (D k)) WithinModuleLWEControl ε₂)
+    (hc₃ : Game.IndistinguishableWithin
+      (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2)
+        (fun _ => polyLaw (PMF.pure 0)) (fun _ => polyLaw (PMF.pure 0)) (fun _ => 0) k) (W k))
+      (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2)
+        (fun _ => polyLaw (PMF.pure 0)) (fun _ => polyLaw (PMF.pure 0)) (fun _ => 1) k) (W k))
+      WithinDistinguisherControl ε₃)
+    (hc₄ : Game.IndistinguishableWithin
+      (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.pure 0)) (fun _ => 0) k) (W k))
+      (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.pure 0)) (fun _ => 1) k) (W k))
+      WithinDistinguisherControl ε₄) :
+    (¬ ComputationallyIndistinguishable
+      (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1))
+      (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0))) ∧
+      (∃ B, PolynomiallyBounded B.profile ∧ (2 : ℝ≥0)⁻¹ ≤ ε₁ 0 B) ∧
+      (∃ B, PolynomiallyBounded B.profile ∧ 1 - (2 : ℝ≥0)⁻¹ ≤ ε₂ 0 B) ∧
+      (∃ B, PolynomiallyBounded B.profile ∧ 1 ≤ ε₃ 0 B) ∧
+      (∃ B, PolynomiallyBounded B.profile ∧ (2 : ℝ≥0)⁻¹ ≤ ε₄ 0 B) ∧
+      (decrypt 3 s (encrypt 3 s a (-1 : Negacyclic ℤ 1) (2 : Negacyclic (ZMod 3) 1)) ≠ 2) ∧
+      (decrypt 2 (castPoly (q := 4) (2 : Negacyclic ℤ 1))
+        (modSwitch 2 5 4 (encrypt 2 (castPoly (q := 5) (2 : Negacyclic ℤ 1)) 2 0 0)) ≠ 0) ∧
+      (|negacyclicMul (fun _ : Fin 4 => (3 : ℤ)) (fun _ : Fin 4 => (5 : ℤ)) ⟨3, by decide⟩| =
+        60) := by
+  have h1 := not_bgvControlWithin_of_nonCoprime (fun _ => 1) (fun _ => 4) (fun _ => 2)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _) 2 0 (by decide) (by decide)
+    (by decide) (by decide) (by decide) hc₁
+  have h2 := not_moduleLWEControlWithin_zeroSecretError (fun _ => 1) (fun _ => 1) (fun _ => 1)
+    (fun _ => 2) 0 (by decide) (by decide) hc₂
+  have h3 := not_bgvControlWithin_zeroSecretError (fun _ => 1) (fun _ => 2) (fun _ => 2) 0
+    (by decide) (by decide) (by decide) hc₃
+  have h4 := not_bgvControlWithin_zeroNoise (fun _ => 1) (fun _ => 2) (fun _ => 2)
+    (fun _ => PMF.uniformOfFintype _) 0 (by decide) (by decide) (by decide) hc₄
+  simp only [pow_one, Nat.cast_ofNat] at h1 h4
+  exact ⟨not_fixedMessage_of_nonCoprime 1 4 2 2
+      (fun _ => PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _)
+      (by decide) (by decide) (by decide) (by decide) (by decide),
+    h1, h2, h3, h4,
+    (not_decrypt_encrypt_of_two_mul_eq_q s a).2.2.2.2,
+    modSwitch_fails_without_congruence.2.2,
+    (negacyclicMul_attains_bound (by decide : 0 < 4) 3 5).2.2⟩
 
 end CslibFrontierTests.Crypto.BGV
