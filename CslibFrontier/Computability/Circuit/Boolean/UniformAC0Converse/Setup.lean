@@ -123,7 +123,9 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
         congr 1
         all_goals first
           | (apply TapeState.ext
-             all_goals (dsimp only; first | rfl | omega))
+             all_goals
+               simp only [Nat.cast_add, Nat.cast_sub Kwpos, Nat.cast_one]
+               first | rfl | omega)
           | omega
       · dsimp only [K, base, pSc0, pScEnd, qEnd, tsOf] at hupd hK ⊢
         simp only [↓reduceIte] at hupd hK ⊢
@@ -137,7 +139,9 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
         congr 1
         all_goals first
           | (apply TapeState.ext
-             all_goals (dsimp only; first | rfl | omega))
+             all_goals
+               simp only [Nat.cast_add, Nat.cast_sub Cwpos, Nat.cast_one]
+               first | rfl | omega)
           | omega)
   simpa only [tsOf, Nat.sub_add_cancel hK, Nat.add_zero] using hrun
 
@@ -1159,26 +1163,25 @@ private theorem eval_eraseGJ_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
   let actRew (q : EvalSt d) (dir : SignType) : TapeAct kTM (AC0State Kw Cw d kTM StateTM) :=
     if isJ then { next := .inr (.inr (.inl q)), dW := dir, dJ := dir }
     else { next := .inr (.inr (.inl q)), dW := dir, dG := dir }
+  have hkFwdEq : M.kind (.inr (.inr (.inl qFwd))) =
+      if false then .universal else .existential := by
+    cases isJ
+    · simp only [M, ac0Machine, ac0Kind, qFwd, Bool.false_eq_true, ↓reduceIte]
+    · simp only [M, ac0Machine, ac0Kind, qFwd, Bool.false_eq_true, ↓reduceIte]
   have hkFwd : M.kind (.inr (.inr (.inl qFwd))) = .existential ∨
-      M.kind (.inr (.inr (.inl qFwd))) = .universal :=
-    Or.inl (by
-      cases isJ
-      · simp only [M, ac0Machine, ac0Kind, qFwd, Bool.false_eq_true, ↓reduceIte]
-      · simp only [M, ac0Machine, ac0Kind, qFwd, ↓reduceIte])
+      M.kind (.inr (.inr (.inl qFwd))) = .universal := alt_or_of_eq hkFwdEq
+  have hkRewEq : M.kind (.inr (.inr (.inl qRew))) =
+      if false then .universal else .existential := by
+    cases isJ
+    · simp only [M, ac0Machine, ac0Kind, qRew, Bool.false_eq_true, ↓reduceIte]
+    · simp only [M, ac0Machine, ac0Kind, qRew, Bool.false_eq_true, ↓reduceIte]
   have hkRew : M.kind (.inr (.inr (.inl qRew))) = .existential ∨
-      M.kind (.inr (.inr (.inl qRew))) = .universal :=
-    Or.inl (by
-      cases isJ
-      · simp only [M, ac0Machine, ac0Kind, qRew, Bool.false_eq_true, ↓reduceIte]
-      · simp only [M, ac0Machine, ac0Kind, qRew, ↓reduceIte])
+      M.kind (.inr (.inr (.inl qRew))) = .universal := alt_or_of_eq hkRewEq
   have hfwd := detRun_fwd_up false M w (.inr (.inr (.inl qFwd))) (.inr (.inr (.inl qRew)))
     (fun k => { setGJ ts isJ (clearPrefix t0 k) (k : ℤ) with pW := (k : ℤ) })
     (fun _ => .inr (.inr (.inl qFwd)))
     ({ setGJ ts isJ (fun _ => none) ((W : ℤ) - 1) with pW := (W : ℤ) - 1 })
-    W st0 rfl (fun _ _ => by
-      cases isJ
-      · simp only [M, ac0Machine, ac0Kind, qFwd, Bool.false_eq_true, ↓reduceIte]
-      · simp only [M, ac0Machine, ac0Kind, qFwd, ↓reduceIte])
+    W st0 rfl (fun _ _ => hkFwdEq)
     (fun k hk b => by
       rw [next_toCfg_of_action M w b _ _ (st0 + k) actFwd hkFwd (by
         cases isJ
@@ -1214,7 +1217,7 @@ private theorem eval_eraseGJ_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
   rw [Nat.cast_zero, hts0] at hfwd
   have hrew := detRun_rew_down false M w (.inr (.inr (.inl qRew))) (.inr (.inr (.inl qNext)))
     (fun p => { setGJ ts isJ (fun _ => none) p with pW := p })
-    (setGJ ts isJ (fun _ => none) 0) W (st0 + (W + 1)) hkRew
+    (setGJ ts isJ (fun _ => none) 0) W (st0 + (W + 1)) hkRewEq
     (fun k hk b => by
       rw [next_toCfg_of_action M w b _ _ _ (actRew qRew (-1)) hkRew (by
         cases isJ
@@ -1249,7 +1252,7 @@ private theorem eval_eraseGJ_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
         congr 1
         apply TapeState.ext <;> simp only [hpW])
   rw [Nat.add_assoc] at hrew
-  exact hfwd.trans hrew hkRew
+  exact hfwd.trans hrew hkRewEq
 
 /-- Erase `tG` back to all blanks before returning to the output or gate loop. -/
 theorem eval_eraseG_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)

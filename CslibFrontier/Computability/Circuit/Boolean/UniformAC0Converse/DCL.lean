@@ -451,7 +451,8 @@ private theorem dcl_sim_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM B
       apply TapeState.ext <;>
         simp only [ts1, ts0, simTapeState, TapeState.applyAct, aFin, updTape, SignType.coe_zero,
           add_zero, hpin_eq]
-    have hvis := dcl_sim_markLast_vis ts1 τ (Sum.inr (.inr (.inr (call, .cleanInR out'))))
+    have hvis := dcl_sim_markLast_vis ts1 τ
+      (Sum.inr (Sum.inr (Sum.inr (call, DCLPhase.cleanInR out'))) : AC0State Kw Cw d kTM StateTM)
       (fun i =>
         let ⟨L, R, hL, hR, _, _, ho⟩ := hinv.2.2.2.2.2 i
         ⟨L, R, hL, hR, ho⟩)
@@ -735,8 +736,9 @@ private theorem dcl_cleanW2_step {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
     (by
       rw [dclFieldAct_cleanW2]
       simp only [mkWork_tVis, Function.update_self, hv])]
-  simp only [TapeState.applyAct, updTape, update_write_opt, update_add_sign, SignType.coe_neg_one,
+  simp only [TapeState.applyAct, update_write_opt, update_add_sign, SignType.coe_neg_one,
     SignType.coe_zero, add_zero]
+  simp only [updTape]
   have htw : Function.update (mkTw (k + 1)) ((k : ℤ) + 1) none = mkTw k := by
     funext z
     by_cases hz : z = (k : ℤ) + 1
@@ -785,8 +787,10 @@ private theorem cleanW2_start {kTM : ℕ} (ts : TapeState kTM) (i : Fin kTM) (L 
   all_goals first
     | rfl
     | simp only [Function.update_eq_self]
-    | exact Function.update_eq_self_iff.mpr hpW
-    | exact Function.update_eq_self_iff.mpr hpV
+    | (funext j
+       by_cases hj : j = i <;> simp [hj, hpW])
+    | (funext j
+       by_cases hj : j = i <;> simp [hj, hpV])
 
 private theorem dcl_cleanW2_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
     (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
@@ -839,9 +843,10 @@ private theorem dcl_cleanW2_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
         (by
           rw [dclFieldAct_cleanW2]
           simp only [mkWork_tVis, Function.update_self, neg_add_cancel, Int.toNat_zero, hv])]
-      simp only [TapeState.applyAct, updTape, update_write_opt, update_add_sign,
+      simp only [TapeState.applyAct, update_write_opt, update_add_sign,
         SignType.coe_neg_one, SignType.coe_zero, add_zero, zero_add, neg_add_cancel,
-        Int.toNat_zero, show mkTv 0 = visInterval L 0 from rfl,
+        Int.toNat_zero]
+      simp only [updTape, show mkTv 0 = visInterval L 0 from rfl,
         show Function.update (mkTw 0) 0 none = tW' from cleanW2_update_zero (ts.tWork i),
         Nat.add_assoc])
   rwa [cleanW2_start ts i L R h0R htW_none hpW htV hpV] at hrun
@@ -881,8 +886,10 @@ private theorem cleanW3_start {kTM : ℕ} (ts : TapeState kTM) (i : Fin kTM) (L 
   all_goals first
     | rfl
     | simp only [Function.update_eq_self]
-    | exact Function.update_eq_self_iff.mpr hpW
-    | exact Function.update_eq_self_iff.mpr hpV
+    | (funext j
+       by_cases hj : j = i <;> simp [hj, hpW])
+    | (funext j
+       by_cases hj : j = i <;> simp [hj, hpV])
 
 private theorem dcl_cleanW3_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
     (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
@@ -997,8 +1004,10 @@ private theorem cleanW4_start {kTM : ℕ} (ts : TapeState kTM) (i : Fin kTM) (L 
   all_goals first
     | rfl
     | simp only [Function.update_eq_self]
-    | exact Function.update_eq_self_iff.mpr hpW
-    | exact Function.update_eq_self_iff.mpr hpV
+    | (funext j
+       by_cases hj : j = i <;> simp [hj, hpW])
+    | (funext j
+       by_cases hj : j = i <;> simp [hj, hpV])
 
 private theorem dcl_cleanW4_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
     (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
@@ -1042,9 +1051,9 @@ private theorem dcl_cleanW4_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
         (by
           rw [dclFieldAct_cleanW4]
           simp only [mkWork_tVis, Function.update_self, hv])]
-      simp only [mkTv, TapeState.applyAct, updTape, update_write_opt, update_add_sign,
-        SignType.coe_one, SignType.coe_zero, add_zero, Nat.cast_add, Nat.cast_one, add_assoc,
-        cleanW4_update_step L k])
+      simp only [mkTv, TapeState.applyAct, update_write_opt, update_add_sign,
+        SignType.coe_one, SignType.coe_zero, add_zero]
+      simp only [updTape, Nat.cast_add, Nat.cast_one, add_assoc, cleanW4_update_step L k])
     (fun b => by
       have hLn : L + ((-L).toNat : ℤ) = 0 := by omega
       have hv : mkTv (L + ((-L).toNat : ℤ)) (L + ((-L).toNat : ℤ)) = some false := by
@@ -1056,9 +1065,9 @@ private theorem dcl_cleanW4_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
           rw [dclFieldAct_cleanW4]
           simp only [mkWork_tVis, Function.update_self, hv]
           by_cases hni : i.val + 1 < kTM <;> simp [nextQ, hni])]
-      simp only [TapeState.applyAct, updTape, update_write_opt, SignType.coe_zero, add_zero, hLn,
-        Nat.add_assoc, show Function.update (mkTv 0) 0 none = fun _ => none from
-          cleanW4_update_zero L])
+      simp only [TapeState.applyAct, update_write_opt, SignType.coe_zero, add_zero, hLn]
+      simp only [updTape, Nat.add_assoc, show Function.update (mkTv 0) 0 none = fun _ => none from
+        cleanW4_update_zero L])
   rwa [cleanW4_start ts i L hpW htV hpV] at hrun
 
 private theorem cleanW_tape_workCleanFrom {kTM : ℕ} {ts : TapeState kTM} {B : ℕ} {i : Fin kTM}
