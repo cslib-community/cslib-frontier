@@ -15,6 +15,8 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Concrete Security, Parameter Regimes, and Separations for `MPC.KOS15`
@@ -52,8 +54,12 @@ sharpness witnesses and negative breaks:
      `kos15HonestTCheck_indistinguishable`) alongside tight breaks: `kos15MultiColCheatAdv` attains
      `(Fintype.card (F n) : ℝ≥0)⁻¹ + ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) / ((Fintype.card (F n)
      : ℝ≥0) * 2 ^ w n)` in `kos15MaliciousReceiverGame` (strictly exceeding `|F n|⁻¹` at
-     `w n = 1`) and `1` under fixed challenge `χ = 0` (`kos15ZeroChallengeGame`), while
-     `kos15HonestTCheckTightAdv` attains exact `|F n|⁻¹` (`1` when `Δ = fun _ => false`).
+     `w n = 1` via selective failure over uniform `Δ`, even with honest
+     `t_check = kos15CheckTags χ 0 = 0`) and `1` under fixed challenge `χ = 0`
+     (`kos15ZeroChallengeGame`), while `kos15HonestTCheckTightAdv` attains exact `|F n|⁻¹`
+     when `Δ n` selects two distinct columns, and raw `kos15Check` accepts arbitrary `(T, U)`
+     with probability `1` when `Δ = fun _ => false`
+     (`succProbability_kos15Check_falseDelta_eq_one`).
 4. **Malicious-sender privacy and no-padding separation (`kos15SenderRealGame`,
    `kos15SenderSimGame`, `kos15NoPadSenderRealGame`):**
    * Stateful malicious senders holding randomized key `Δ`, adaptive `advChi`, and randomized
@@ -119,7 +125,7 @@ sharpness witnesses and negative breaks:
   `Cslib.Crypto.Protocols.MPC.kos15MaliciousReceiver_indistinguishable`,
   `Cslib.Crypto.Protocols.MPC.succProbability_kos15MaliciousReceiverGame_cheat`,
   `Cslib.Crypto.Protocols.MPC.not_kos15MaliciousReceiver_succWithin_lt`,
-  `Cslib.Crypto.Protocols.MPC.not_kos15MaliciousReceiver_succWithin_inv_lt`,
+  `Cslib.Crypto.Protocols.MPC.not_kos15MaliciousReceiver_succWithin_inv_le`,
   `Cslib.Crypto.Protocols.MPC.succProbability_kos15ZeroChallengeGame_cheat_eq_one`,
   `Cslib.Crypto.Protocols.MPC.kos15HonestTCheck_succWithin`,
   `Cslib.Crypto.Protocols.MPC.kos15HonestTCheck_indistinguishable`,
@@ -250,24 +256,21 @@ theorem negligible_kos15SoundnessError_of_schedules {w q : ℕ → ℕ} {c d : �
     (hwPoly : PolynomiallyBounded w) (hc : 0 < c) (hw : ∀ᶠ n in Filter.atTop, n / c ≤ w n)
     (hd : 0 < d) (hq : ∀ᶠ n in Filter.atTop, 2 ^ (n / d) ≤ q n) :
     Negligible (fun n => kos15SoundnessError (w n) (q n)) := by
-  have hhalf : ((2 : ℝ≥0)⁻¹) < 1 := by norm_num
-  have hdivC : Negligible (fun n => ((2 : ℝ≥0)⁻¹) ^ (n / c)) :=
-    (negligible_geometric hhalf).div_const hc
-  have hdivD : Negligible (fun n => (w n : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ (n / d)) := by
-    simpa [mul_comm] using
-      ((negligible_geometric hhalf).div_const hd).polynomiallyBounded_mul hwPoly
-  refine negligible_of_eventually_le (hdivD.add hdivC) ?_
-  filter_upwards [hw, hq] with n hwn hqn
-  have hqpos : (0 : ℝ≥0) < (q n : ℝ≥0) := by
-    exact_mod_cast lt_of_lt_of_le (by positivity : 0 < 2 ^ (n / d)) hqn
-  have h1 : (w n : ℝ≥0) / (q n : ℝ≥0) ≤ (w n : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ (n / d) := by
-    rw [div_eq_mul_inv]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [inv_pow, inv_le_inv₀ hqpos (by positivity)]
-    exact_mod_cast hqn
-  have h2 : ((2 : ℝ≥0)⁻¹) ^ w n ≤ ((2 : ℝ≥0)⁻¹) ^ (n / c) :=
-    pow_le_pow_of_le_one zero_le (by norm_num) hwn
-  exact add_le_add h1 h2
+  have hle : ∀ᶠ n in Filter.atTop,
+      kos15SoundnessError (w n) (q n) ≤
+        (w n : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ (n / d) + ((2 : ℝ≥0)⁻¹) ^ (n / c) := by
+    filter_upwards [hw, hq] with n hwn hqn
+    have hqpos : (0 : ℝ≥0) < (q n : ℝ≥0) := by
+      exact_mod_cast lt_of_lt_of_le (by positivity : 0 < 2 ^ (n / d)) hqn
+    have h1 : (w n : ℝ≥0) / (q n : ℝ≥0) ≤ (w n : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ (n / d) := by
+      rw [div_eq_mul_inv]
+      refine mul_le_mul_of_nonneg_left ?_ zero_le
+      rw [inv_pow, inv_le_inv₀ hqpos (by positivity)]
+      exact_mod_cast hqn
+    have h2 : ((2 : ℝ≥0)⁻¹) ^ w n ≤ ((2 : ℝ≥0)⁻¹) ^ (n / c) :=
+      pow_le_pow_of_le_one zero_le (by norm_num) hwn
+    exact add_le_add h1 h2
+  negligible eventually hle
 
 end ErrorRegimes
 
@@ -358,10 +361,10 @@ theorem kos15SelectiveFailure_indistinguishable {m κ w : ℕ → ℕ} {F : ℕ 
     Game.Indistinguishable (kos15SelectiveFailureGame m κ w F) (fun _ _ => PMF.pure false)
       Admissible := by
   refine Game.Indistinguishable.of_negligible_succProbability fun A _ => ?_
-  have hneg : Negligible (fun n => ((2 : ℝ≥0)⁻¹) ^ w n) :=
-    negligible_of_eventually_le
-      ((negligible_geometric (by norm_num : (2 : ℝ≥0)⁻¹ < 1)).div_const hc)
-      (hw.mono fun n hn => pow_le_pow_of_le_one zero_le (by norm_num) hn)
+  have hle : ∀ᶠ n in Filter.atTop, ((2 : ℝ≥0)⁻¹) ^ w n ≤ ((2 : ℝ≥0)⁻¹) ^ (n / c) :=
+    hw.mono fun _ hn => pow_le_pow_of_le_one zero_le (by norm_num) hn
+  have hneg : Negligible (fun n => ((2 : ℝ≥0)⁻¹) ^ w n) := by
+    negligible eventually hle
   exact negligible_of_le hneg fun n =>
     kos15SelectiveFailure_succWithin m κ w F (fun _ _ _ => True) n () A trivial
 
@@ -610,8 +613,7 @@ private lemma kos15MaliciousReceiver_support_le {m κ w : ℕ} {F : Type}
               (yMax p.2).1 (yMax p.2).2) := by
       rw [← Probability.PMF.uniformOfFintype_prod, PMF.map, PMF.bind_bind]
       simp_rw [PMF.bind_map, Function.comp_def]
-      rw [PMF.bind_comm]
-      rfl
+      pmf_swap
     rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
     congr 1; ext p; simp
   have henn :
@@ -722,132 +724,91 @@ private lemma card_filter_chi_zero_or_delta_false {m κ w : ℕ} {F : Type}
         p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin κ, i.val < w → p.1 i = false).card =
       2 ^ κ * Fintype.card F ^ (m - 1) +
         2 ^ (κ - w) * ((Fintype.card F - 1) * Fintype.card F ^ (m - 1)) := by
-  let j0 : Fin m := ⟨0, hm⟩
-  let A : Finset ((Fin κ → Bool) × (Fin m → F)) := Finset.univ.filter fun p => p.2 j0 = 0
-  let B : Finset ((Fin κ → Bool) × (Fin m → F)) :=
-    Finset.univ.filter fun p => p.2 j0 ≠ 0 ∧ ∀ i : Fin κ, i.val < w → p.1 i = false
-  have hU : (Finset.univ.filter fun p : (Fin κ → Bool) × (Fin m → F) =>
-      p.2 j0 = 0 ∨ ∀ i : Fin κ, i.val < w → p.1 i = false) = A ∪ B := by
-    ext p; simp only [A, B, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]; tauto
-  have hDisj : Disjoint A B := Finset.disjoint_left.mpr fun p hA hB =>
-    (Finset.mem_filter.mp hB).2.1 (Finset.mem_filter.mp hA).2
-  have hChi0 := card_filter_chi_zero_eq (F := F) hm
-  have hChiNe : (Finset.univ.filter fun χ : Fin m → F => χ j0 ≠ 0).card =
-      (Fintype.card F - 1) * Fintype.card F ^ (m - 1) := by
+  let Sχ0 := Finset.univ.filter fun χ : Fin m → F => χ ⟨0, hm⟩ = 0
+  let SχNe := Finset.univ.filter fun χ : Fin m → F => χ ⟨0, hm⟩ ≠ 0
+  let SΔ : Finset (Fin κ → Bool) := Finset.univ.filter fun Δ => ∀ i : Fin κ, i.val < w → Δ i = false
+  have hEq : (Finset.univ.filter fun p : (Fin κ → Bool) × (Fin m → F) =>
+      p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin κ, i.val < w → p.1 i = false) =
+      (Finset.univ ×ˢ Sχ0) ∪ (SΔ ×ˢ SχNe) := by
+    ext ⟨Δ, χ⟩
+    simp only [Sχ0, SχNe, SΔ, Finset.mem_union, Finset.mem_product, Finset.mem_filter,
+      Finset.mem_univ, true_and]
+    tauto
+  have hDisj : Disjoint (Finset.univ ×ˢ Sχ0) (SΔ ×ˢ SχNe) := Finset.disjoint_left.mpr fun _ hA hB =>
+    (Finset.mem_filter.mp (Finset.mem_product.mp hB).2).2
+      (Finset.mem_filter.mp (Finset.mem_product.mp hA).2).2
+  have hChi0 : Sχ0.card = Fintype.card F ^ (m - 1) := card_filter_chi_zero_eq hm
+  have hChiNe : SχNe.card = (Fintype.card F - 1) * Fintype.card F ^ (m - 1) := by
     have hsplit := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin m → F)))
-      (p := fun χ => χ j0 = 0)
-    rw [hChi0, Finset.card_univ, Fintype.card_fun, Fintype.card_fin] at hsplit
-    have hpow : Fintype.card F ^ m = Fintype.card F * Fintype.card F ^ (m - 1) := by
-      cases m with
-      | zero => omega
-      | succ k => simp [pow_succ']
-    rw [hpow] at hsplit
-    have hdiff : (Finset.univ.filter fun χ : Fin m → F => χ j0 ≠ 0).card =
-        Fintype.card F * Fintype.card F ^ (m - 1) - Fintype.card F ^ (m - 1) :=
-      Nat.eq_sub_of_add_eq' hsplit
+      (p := fun χ => χ ⟨0, hm⟩ = 0)
+    have hm1 : Fintype.card F ^ m = Fintype.card F * Fintype.card F ^ (m - 1) := by
+      cases m
+      · omega
+      · simp [pow_succ']
+    simp only [Sχ0, SχNe] at hChi0 ⊢
+    rw [hChi0, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, hm1] at hsplit
+    have hdiff := Nat.eq_sub_of_add_eq' hsplit
     rw [hdiff, Nat.sub_mul, one_mul]
-  have hA : A.card = 2 ^ κ * Fintype.card F ^ (m - 1) := by
-    have hAp : A = Finset.univ ×ˢ (Finset.univ.filter fun χ : Fin m → F => χ j0 = 0) := by
-      ext ⟨Δ, χ⟩; simp [A]
-    rw [hAp, Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin, hChi0]
-  have hB : B.card = 2 ^ (κ - w) * ((Fintype.card F - 1) * Fintype.card F ^ (m - 1)) := by
-    have hBp : B =
-        (Finset.univ.filter fun Δ : Fin κ → Bool => ∀ i : Fin κ, i.val < w → Δ i = false) ×ˢ
-        (Finset.univ.filter fun χ : Fin m → F => χ j0 ≠ 0) := by
-      ext ⟨Δ, χ⟩; simp [B, and_comm]
-    rw [hBp, Finset.card_product, card_filter_forall_lt_false hw, hChiNe]
-  rw [hU, Finset.card_union_of_disjoint hDisj, hA, hB]
+  rw [hEq, Finset.card_union_of_disjoint hDisj, Finset.card_product, Finset.card_product,
+    Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    hChi0, hChiNe, card_filter_forall_lt_false hw]
 
-private lemma kos15MultiColCheat_check_iff {m κ w : ℕ} {F : Type}
-    [Field F] (hm : 1 ≤ m) (p : (Fin κ → Bool) × (Fin m → F)) :
-    let U₀ : Fin κ → Fin (m + 1) → F := fun i k => if i.val < w ∧ k = 0 then 1 else 0
-    kos15Check p.1 (kos15SenderMatrix p.1 0 U₀) p.2 0 0 ↔
-      p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin κ, i.val < w → p.1 i = false := by
-  intro U₀
-  rcases p with ⟨Δ, χ⟩
-  dsimp only
-  have hlast : (Fin.last m : Fin (m + 1)) ≠ 0 := by
-    intro heq
-    have := congrArg Fin.val heq
-    simp at this
-    omega
+private lemma kos15Slot0ColDiff_check_iff {m κ : ℕ} {F : Type} [Semiring F]
+    (P : Fin κ → Prop) [DecidablePred P] (hm : 1 ≤ m)
+    (Δ : Fin κ → Bool) (χ : Fin m → F) :
+    kos15Check Δ (kos15SenderMatrix Δ 0 (fun i k => if P i ∧ k = 0 then 1 else 0)) χ 0 0 ↔
+      χ ⟨0, hm⟩ = 0 ∨ ∀ i : Fin κ, P i → Δ i = false := by
+  let U₀ : Fin κ → Fin (m + 1) → F := fun i k => if P i ∧ k = 0 then 1 else 0
+  change kos15Check Δ (kos15SenderMatrix Δ 0 U₀) χ 0 0 ↔ _
+  have hlast : (Fin.last m : Fin (m + 1)) ≠ 0 := Fin.ne_of_val_ne (by simp; omega)
+  have hlin : ∀ i, kos15LinComb χ (U₀ i) = if P i then χ ⟨0, hm⟩ else 0 := fun i => by
+    by_cases hi : P i
+    · simp only [kos15LinComb, U₀, hi, true_and, hlast, ↓reduceIte, zero_add]
+      rw [Finset.sum_eq_single ⟨0, hm⟩
+        (fun j _ hj => by
+          have hjn : (j.castSucc : Fin (m + 1)) ≠ 0 :=
+            fun heq => hj (Fin.ext (by simpa using congrArg Fin.val heq))
+          simp [hjn])
+        (fun h => absurd (Finset.mem_univ _) h)]
+      simp
+    · simp [kos15LinComb, U₀, hi]
   constructor
   · intro h
     by_cases hχ : χ ⟨0, hm⟩ = 0
     · exact Or.inl hχ
-    · refine Or.inr fun i hi => ?_
-      have hli := h i
-      cases hΔ : Δ i
-      · rfl
-      · have h0 : kos15LinComb χ (U₀ i) = χ ⟨0, hm⟩ := by
-          simp only [kos15LinComb, U₀, hi, true_and, hlast, ↓reduceIte, zero_add]
-          rw [Finset.sum_eq_single ⟨0, hm⟩ (fun j _ hj => by
-            have hjn : (j.castSucc : Fin (m + 1)) ≠ 0 := fun heq =>
-              hj (Fin.ext (by simpa using congrArg Fin.val heq))
-            simp [hjn]) (fun hmem => absurd (Finset.mem_univ _) hmem)]
-          simp
-        simp only [kos15CheckTags, kos15SenderMatrix, hΔ, ↓reduceIte, h0, add_zero] at hli
-        exact absurd hli hχ
+    · refine Or.inr fun i hi => Bool.eq_false_iff.mpr fun hΔ => hχ ?_
+      simpa [kos15CheckTags, kos15SenderMatrix, hΔ, hlin i, hi] using h i
   · rintro (hχ | hΔf) i
     · cases hΔ : Δ i
       · simp [kos15CheckTags, kos15SenderMatrix, kos15LinComb, hΔ]
-      · simp only [kos15CheckTags, kos15SenderMatrix, hΔ, ↓reduceIte, kos15LinComb, U₀, hlast,
-          and_false, ↓reduceIte, zero_add, add_zero]
-        refine Finset.sum_eq_zero fun j _ => ?_
-        by_cases hj : (j.castSucc : Fin (m + 1)) = 0
-        · have hj0 : j = ⟨0, hm⟩ := Fin.ext (by simpa using congrArg Fin.val hj)
-          simp [hj0, hχ]
-        · simp [hj]
+      · simp [kos15CheckTags, kos15SenderMatrix, hΔ, hlin i, hχ]
     · cases hΔ : Δ i
       · simp [kos15CheckTags, kos15SenderMatrix, kos15LinComb, hΔ]
-      · have hnot : ¬ i.val < w := fun hlt => Bool.false_ne_true ((hΔf i hlt).symm.trans hΔ)
-        simp [kos15CheckTags, kos15SenderMatrix, kos15LinComb, U₀, hΔ, hnot]
+      · have hnot : ¬ P i := fun hi => Bool.false_ne_true ((hΔf i hi).symm.trans hΔ)
+        simp [kos15CheckTags, kos15SenderMatrix, hΔ, hlin i, hnot]
 
 private lemma kos15MultiColCheat_prob_arith {q m κ w : ℕ}
     (hq : 0 < q) (hm : 1 ≤ m) (hw : w ≤ κ) :
     ((2 ^ κ * q ^ (m - 1) + 2 ^ (κ - w) * ((q - 1) * q ^ (m - 1)) : ℕ) : ℝ≥0∞) *
         (((2 ^ κ * q ^ m : ℕ) : ℝ≥0∞))⁻¹ =
       (((q : ℝ≥0)⁻¹ + ((q - 1 : ℕ) : ℝ≥0) / ((q : ℝ≥0) * (2 : ℝ≥0) ^ w) : ℝ≥0) : ℝ≥0∞) := by
-  have hm1 : q ^ m = q * q ^ (m - 1) := by
-    cases m with
-    | zero => omega
-    | succ k => simp [pow_succ']
-  rw [hm1, ← pow_sub_mul_pow 2 hw, ENNReal.coe_add, ENNReal.coe_inv (Nat.cast_ne_zero.mpr hq.ne'),
-    ENNReal.coe_div (mul_ne_zero (Nat.cast_ne_zero.mpr hq.ne') (by positivity))]
-  push_cast
-  have hFne : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne'
-  have hFm1 : (q : ℝ≥0∞) ^ (m - 1) ≠ 0 := pow_ne_zero _ hFne
-  have h2kw : (2 : ℝ≥0∞) ^ (κ - w) ≠ 0 := pow_ne_zero _ (by norm_num)
-  have h2w : (2 : ℝ≥0∞) ^ w ≠ 0 := pow_ne_zero _ (by norm_num)
-  rw [add_mul, ← div_eq_mul_inv, ← div_eq_mul_inv]
-  congr 1
-  · have hx0 : (2 : ℝ≥0∞) ^ (κ - w) * 2 ^ w * (q : ℝ≥0∞) ^ (m - 1) ≠ 0 :=
-      mul_ne_zero (mul_ne_zero h2kw h2w) hFm1
-    have hxTop : (2 : ℝ≥0∞) ^ (κ - w) * 2 ^ w * (q : ℝ≥0∞) ^ (m - 1) ≠ ⊤ :=
-      ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.pow_ne_top (by norm_num))
-        (ENNReal.pow_ne_top (by norm_num))) (ENNReal.pow_ne_top (by simp))
-    calc ((2 : ℝ≥0∞) ^ (κ - w) * 2 ^ w * (q : ℝ≥0∞) ^ (m - 1)) /
-          ((2 : ℝ≥0∞) ^ (κ - w) * 2 ^ w * ((q : ℝ≥0∞) * (q : ℝ≥0∞) ^ (m - 1))) =
-        (1 * ((2 : ℝ≥0∞) ^ (κ - w) * 2 ^ w * (q : ℝ≥0∞) ^ (m - 1))) /
-          ((q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (κ - w) * 2 ^ w * (q : ℝ≥0∞) ^ (m - 1))) := by
-          congr 1 <;> ring
-      _ = 1 / (q : ℝ≥0∞) := ENNReal.mul_div_mul_right 1 _ hx0 hxTop
-      _ = (q : ℝ≥0∞)⁻¹ := one_div _
-  · have hy0 : (2 : ℝ≥0∞) ^ (κ - w) * (q : ℝ≥0∞) ^ (m - 1) ≠ 0 := mul_ne_zero h2kw hFm1
-    have hyTop : (2 : ℝ≥0∞) ^ (κ - w) * (q : ℝ≥0∞) ^ (m - 1) ≠ ⊤ :=
-      ENNReal.mul_ne_top (ENNReal.pow_ne_top (by norm_num)) (ENNReal.pow_ne_top (by simp))
-    calc ((2 : ℝ≥0∞) ^ (κ - w) * (((q : ℝ≥0∞) - 1) * (q : ℝ≥0∞) ^ (m - 1))) /
-          ((2 : ℝ≥0∞) ^ (κ - w) * 2 ^ w * ((q : ℝ≥0∞) * (q : ℝ≥0∞) ^ (m - 1))) =
-        (((q : ℝ≥0∞) - 1) * ((2 : ℝ≥0∞) ^ (κ - w) * (q : ℝ≥0∞) ^ (m - 1))) /
-          (((q : ℝ≥0∞) * 2 ^ w) * ((2 : ℝ≥0∞) ^ (κ - w) * (q : ℝ≥0∞) ^ (m - 1))) := by
-          congr 1 <;> ring
-      _ = ((q : ℝ≥0∞) - 1) / ((q : ℝ≥0∞) * 2 ^ w) :=
-        ENNReal.mul_div_mul_right _ _ hy0 hyTop
+  have hden : ((2 ^ κ * q ^ m : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by positivity)
+  rw [← ENNReal.coe_natCast, ← ENNReal.coe_natCast (2 ^ κ * q ^ m), ← ENNReal.coe_inv hden,
+    ← ENNReal.coe_mul, ENNReal.coe_inj, ← NNReal.coe_inj]
+  have hm1 : q ^ m = q * q ^ (m - 1) := by simpa [mul_comm] using (pow_sub_mul_pow q hm).symm
+  have hk1 : (2 : ℕ) ^ κ = 2 ^ (κ - w) * 2 ^ w := (pow_sub_mul_pow 2 hw).symm
+  rw [hm1, hk1]
+  push_cast [Nat.cast_sub hq]
+  have hq0 : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne'
+  have hqm1 : (q : ℝ) ^ (m - 1) ≠ 0 := pow_ne_zero _ hq0
+  have h2k : (2 : ℝ) ^ (κ - w) ≠ 0 := by positivity
+  have h2w : (2 : ℝ) ^ w ≠ 0 := by positivity
+  field_simp
 
-/-- **Explicit multi-column cheating lower bound (with dishonest `t_check = 0`):** whenever
-`1 ≤ m n` and `2 * w n ≤ κ n`, `kos15MultiColCheatAdv` survives `kos15MaliciousReceiverGame` with
-exact probability `|F n|⁻¹ + (|F n| - 1) / (|F n| * 2 ^ w n)`. -/
+/-- **Explicit multi-column cheating lower bound (selective failure over uniform `Δ`):**
+whenever `1 ≤ m n` and `2 * w n ≤ κ n`, `kos15MultiColCheatAdv` (which sends honest
+`t_check = kos15CheckTags χ 0 = 0`) survives `kos15MaliciousReceiverGame` with exact probability
+`|F n|⁻¹ + (|F n| - 1) / (|F n| * 2 ^ w n)`. -/
 theorem succProbability_kos15MaliciousReceiverGame_cheat (m κ w : ℕ → ℕ) (F : ℕ → Type)
     [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
     {n : ℕ} (hm : 1 ≤ m n) (hw : 2 * w n ≤ κ n) :
@@ -857,43 +818,27 @@ theorem succProbability_kos15MaliciousReceiverGame_cheat (m κ w : ℕ → ℕ) 
         ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) /
           ((Fintype.card (F n) : ℝ≥0) * (2 : ℝ≥0) ^ w n) := by
   classical
-  let U₀ : Fin (κ n) → Fin (m n + 1) → F n := fun i k => if i.val < w n ∧ k = 0 then 1 else 0
+  let P : (Fin (κ n) → Bool) × (Fin (m n) → F n) → Prop :=
+    fun p => p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin (κ n), i.val < w n → p.1 i = false
   have hdis := kos15MultiColCheat_disagrees (F := F n) hm hw
+  have hmap :
+      (kos15MaliciousReceiverGame m κ w F (kos15MultiColCheatAdv m κ w F) n) =
+        (PMF.uniformOfFintype ((Fin (κ n) → Bool) × (Fin (m n) → F n))).map
+          (fun p => decide (P p)) := by
+    simp only [kos15MaliciousReceiverGame, kos15MultiColCheatAdv, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_uniform]
+    refine congrArg (PMF.bind (PMF.uniformOfFintype _)) (funext fun p => congrArg PMF.pure ?_)
+    exact decide_eq_decide.mpr
+      (by rw [and_iff_right hdis]; exact kos15Slot0ColDiff_check_iff _ hm _ _)
   have hevent :
       (kos15MaliciousReceiverGame m κ w F (kos15MultiColCheatAdv m κ w F) n) true =
         (((Fintype.card (F n) : ℝ≥0)⁻¹ +
           ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) /
             ((Fintype.card (F n) : ℝ≥0) * (2 : ℝ≥0) ^ w n) : ℝ≥0) : ℝ≥0∞) := by
-    simp only [kos15MaliciousReceiverGame, kos15MultiColCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_uniform]
-    have hfun : (fun p : (Fin (κ n) → Bool) × (Fin (m n) → F n) =>
-        decide (KOS15EveryRefDisagrees (w n) (kos15ColDiff 0 U₀) ∧
-          kos15Check p.1 (kos15SenderMatrix p.1 0 U₀) p.2 0 0)) =
-        fun p => decide (p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin (κ n), i.val < w n → p.1 i = false) :=
-      funext fun p => decide_eq_decide.mpr (by
-        rw [and_iff_right hdis]
-        exact kos15MultiColCheat_check_iff hm p)
-    have hmap :
-        ((PMF.uniformOfFintype ((Fin (κ n) → Bool) × (Fin (m n) → F n))).bind fun p =>
-          PMF.pure (decide (KOS15EveryRefDisagrees (w n) (kos15ColDiff 0 U₀) ∧
-            kos15Check p.1 (kos15SenderMatrix p.1 0 U₀) p.2 0 0))) =
-          (PMF.uniformOfFintype ((Fin (κ n) → Bool) × (Fin (m n) → F n))).map fun p =>
-            decide (p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin (κ n), i.val < w n → p.1 i = false) :=
-      congrArg (PMF.bind (PMF.uniformOfFintype _)) (funext fun p =>
-        congrArg PMF.pure (congrFun hfun p))
-    change ((PMF.uniformOfFintype ((Fin (κ n) → Bool) × (Fin (m n) → F n))).bind fun p =>
-        PMF.pure (decide (KOS15EveryRefDisagrees (w n) (kos15ColDiff 0 U₀) ∧
-          kos15Check p.1 (kos15SenderMatrix p.1 0 U₀) p.2 0 0))) true = _
     rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
       PMF.toOuterMeasure_uniformOfFintype]
-    have hset :
-        (Finset.univ.filter (· ∈ (fun p : (Fin (κ n) → Bool) × (Fin (m n) → F n) =>
-          decide (p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin (κ n), i.val < w n → p.1 i = false)) ⁻¹' {true})) =
-        Finset.univ.filter fun p : (Fin (κ n) → Bool) × (Fin (m n) → F n) =>
-          p.2 ⟨0, hm⟩ = 0 ∨ ∀ i : Fin (κ n), i.val < w n → p.1 i = false := by
-      ext p
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_preimage,
-        Set.mem_singleton_iff, decide_eq_true_eq]
+    have hset : (Finset.univ.filter (· ∈ (fun p => decide (P p)) ⁻¹' {true})) =
+        Finset.univ.filter P := by ext p; simp
     rw [hset, card_filter_chi_zero_or_delta_false hm (by omega : w n ≤ κ n), Fintype.card_prod,
       Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Fintype.card_fun, Fintype.card_fin]
     exact kos15MultiColCheat_prob_arith Fintype.card_pos hm (by omega)
@@ -915,10 +860,10 @@ theorem not_kos15MaliciousReceiver_succWithin_lt {Resource : Type*} (m κ w : �
     rw [succProbability_kos15MaliciousReceiverGame_cheat m κ w F hm hw]
     exact hε)
 
-/-- **Dishonest-`t_check` separation against `|F n|⁻¹`:** at `w n = 1` (`2 ≤ κ n`, `1 ≤ m n`),
-`kos15MultiColCheatAdv` strictly exceeds `(Fintype.card (F n) : ℝ≥0)⁻¹`, proving the `2 ^ (-w)`
-selective-failure term is unavoidable without verifying `t_check`. -/
-theorem not_kos15MaliciousReceiver_succWithin_inv_lt {Resource : Type*} (m κ : ℕ → ℕ)
+/-- **Selective-failure separation against `|F n|⁻¹`:** at `w n = 1` (`2 ≤ κ n`, `1 ≤ m n`),
+`kos15MultiColCheatAdv` (with honest `t_check = kos15CheckTags χ 0 = 0`) strictly exceeds
+`(Fintype.card (F n) : ℝ≥0)⁻¹` because uniform `Δ` hides column `0` with probability `1 / 2`. -/
+theorem not_kos15MaliciousReceiver_succWithin_inv_le {Resource : Type*} (m κ : ℕ → ℕ)
     (F : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
     {Within : ℕ → Resource → (∀ n, KOS15ReceiverAdv (m n) (κ n) (F n)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {res : Resource}
@@ -1099,14 +1044,13 @@ theorem kos15HonestTCheck_indistinguishable {m κ : ℕ → ℕ} {F : ℕ → Ty
     Game.Indistinguishable (kos15HonestTCheckGame m κ F Δ) (fun _ _ => PMF.pure false)
       Admissible := by
   refine Game.Indistinguishable.of_negligible_succProbability fun A _ => ?_
-  have hneg : Negligible (fun n => (Fintype.card (F n) : ℝ≥0)⁻¹) := by
-    refine negligible_of_eventually_le
-      ((negligible_geometric (by norm_num : (2 : ℝ≥0)⁻¹ < 1)).div_const hd) ?_
+  have hle : ∀ᶠ n in Filter.atTop, (Fintype.card (F n) : ℝ≥0)⁻¹ ≤ ((2 : ℝ≥0)⁻¹) ^ (n / d) := by
     filter_upwards [hcard] with n hn
-    have hqpos : (0 : ℝ≥0) < (Fintype.card (F n) : ℝ≥0) :=
-      Nat.cast_pos.mpr Fintype.card_pos
+    have hqpos : (0 : ℝ≥0) < (Fintype.card (F n) : ℝ≥0) := Nat.cast_pos.mpr Fintype.card_pos
     rw [inv_pow, inv_le_inv₀ hqpos (by positivity)]
     exact_mod_cast hn
+  have hneg : Negligible (fun n => (Fintype.card (F n) : ℝ≥0)⁻¹) := by
+    negligible eventually hle
   exact negligible_of_le hneg fun n =>
     kos15HonestTCheck_succWithin m κ F Δ (fun _ _ _ => True) n () A trivial
 
@@ -1117,52 +1061,6 @@ theorem kos15HonestTCheck_indistinguishable {m κ : ℕ → ℕ} {F : ℕ → Ty
   { State := Unit
     commit := pure (0, (fun i k => if i = i₁ n ∧ k = 0 then 1 else 0), ())
     respondX := fun _ _ => pure 0 }
-
-private lemma kos15HonestTCheckTight_check_iff {m κ : ℕ} {F : Type}
-    [Field F] (Δ : Fin κ → Bool) (i₁ : Fin κ) {n_hm : 1 ≤ m}
-    (hΔ₁ : Δ i₁ = true) (χ : Fin m → F) :
-    let U₀ : Fin κ → Fin (m + 1) → F := fun i k => if i = i₁ ∧ k = 0 then 1 else 0
-    kos15Check Δ (kos15SenderMatrix Δ 0 U₀) χ 0 (kos15CheckTags χ 0) ↔
-      χ ⟨0, n_hm⟩ = 0 := by
-  intro U₀
-  let j0 : Fin m := ⟨0, n_hm⟩
-  have hlast : (Fin.last m : Fin (m + 1)) ≠ 0 := by
-    intro heq
-    have := congrArg Fin.val heq
-    simp at this
-    omega
-  have htagsZero : ∀ i, kos15CheckTags χ (0 : Fin κ → Fin (m + 1) → F) i = 0 := fun i => by
-    simp [kos15CheckTags, kos15LinComb]
-  constructor
-  · intro h
-    have h1 := h i₁
-    have hlin : kos15LinComb χ (U₀ i₁) = χ j0 := by
-      simp only [kos15LinComb, U₀, hlast, and_false, ↓reduceIte, zero_add]
-      rw [Finset.sum_eq_single j0 (fun j _ hj => by
-        have hjn : (j.castSucc : Fin (m + 1)) ≠ 0 := fun heq =>
-          hj (Fin.ext (by simpa using congrArg Fin.val heq))
-        simp [hjn]) (fun hmem => absurd (Finset.mem_univ _) hmem)]
-      simp [j0]
-    have hlin' : kos15CheckTags χ (kos15SenderMatrix Δ 0 U₀) i₁ = χ j0 := by
-      simp only [kos15CheckTags, kos15SenderMatrix, hΔ₁, ↓reduceIte]
-      exact hlin
-    have h1' : kos15CheckTags χ (kos15SenderMatrix Δ 0 U₀) i₁ =
-        kos15CheckTags χ (0 : Fin κ → Fin (m + 1) → F) i₁ + if Δ i₁ then 0 else 0 := h1
-    simpa [hlin', htagsZero] using h1'
-  · intro hχ i
-    rw [htagsZero, zero_add, ite_self]
-    cases hΔ : Δ i
-    · simp [kos15CheckTags, kos15SenderMatrix, kos15LinComb, hΔ]
-    · by_cases hi : i = i₁
-      · subst hi
-        simp only [kos15CheckTags, kos15SenderMatrix, hΔ, ↓reduceIte, kos15LinComb, U₀, true_and,
-          hlast, zero_add]
-        refine Finset.sum_eq_zero fun j _ => ?_
-        by_cases hj : (j.castSucc : Fin (m + 1)) = 0
-        · have hj0 : j = j0 := Fin.ext (by simpa using congrArg Fin.val hj)
-          rw [hj0, hχ, zero_mul]
-        · simp [hj]
-      · simp [kos15CheckTags, kos15SenderMatrix, kos15LinComb, U₀, hΔ, hi]
 
 /-- **Exact `|F n|⁻¹` honest-`t_check` tightness:** whenever `1 ≤ m n`, `i₁ n ≠ i₂ n`, and
 `Δ n (i₁ n) = Δ n (i₂ n) = true`, `kos15HonestTCheckTightAdv` succeeds with exact probability
@@ -1182,30 +1080,21 @@ theorem succProbability_kos15HonestTCheckGame_tight (m κ : ℕ → ℕ) (F : �
       Δ n a = true ∧ Δ n b = true ∧
       kos15ColDiff 0 U₀ a (Fin.castSucc j) ≠ kos15ColDiff 0 U₀ b (Fin.castSucc j) :=
     ⟨i₁ n, i₂ n, j0, hΔ₁, hΔ₂, by simp [kos15ColDiff, U₀, j0, Fin.castSucc_mk, hne.symm]⟩
+  have hmap :
+      (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F i₁) n) =
+        (PMF.uniformOfFintype (Fin (m n) → F n)).map fun χ => decide (χ j0 = 0) := by
+    simp only [kos15HonestTCheckGame, kos15HonestTCheckTightAdv, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_uniform]
+    refine congrArg (PMF.bind (PMF.uniformOfFintype _)) (funext fun χ => congrArg PMF.pure ?_)
+    have htagsZero : kos15CheckTags χ (0 : Fin (κ n) → Fin (m n + 1) → F n) = 0 :=
+      funext fun _ => by simp [kos15CheckTags, kos15LinComb]
+    refine decide_eq_decide.mpr ?_
+    rw [and_iff_right hincon, htagsZero, kos15Slot0ColDiff_check_iff (fun i => i = i₁ n) hm]
+    exact ⟨fun h => h.resolve_right fun hf =>
+      Bool.false_ne_true ((hf (i₁ n) rfl).symm.trans hΔ₁), Or.inl⟩
   have hevent :
       (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F i₁) n) true =
         (((Fintype.card (F n) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    simp only [kos15HonestTCheckGame, kos15HonestTCheckTightAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_uniform]
-    have hfun : (fun χ : Fin (m n) → F n =>
-        decide ((∃ (a b : Fin (κ n)) (j : Fin (m n)), Δ n a = true ∧ Δ n b = true ∧
-          kos15ColDiff 0 U₀ a (Fin.castSucc j) ≠ kos15ColDiff 0 U₀ b (Fin.castSucc j)) ∧
-          kos15Check (Δ n) (kos15SenderMatrix (Δ n) 0 U₀) χ 0 (kos15CheckTags χ 0))) =
-        fun χ => decide (χ j0 = 0) := funext fun χ => decide_eq_decide.mpr (by
-      rw [and_iff_right hincon]
-      exact kos15HonestTCheckTight_check_iff (Δ n) (i₁ n) (n_hm := hm) hΔ₁ χ)
-    have hmap :
-        ((PMF.uniformOfFintype (Fin (m n) → F n)).bind fun χ =>
-          PMF.pure (decide ((∃ (a b : Fin (κ n)) (j : Fin (m n)), Δ n a = true ∧ Δ n b = true ∧
-            kos15ColDiff 0 U₀ a (Fin.castSucc j) ≠ kos15ColDiff 0 U₀ b (Fin.castSucc j)) ∧
-            kos15Check (Δ n) (kos15SenderMatrix (Δ n) 0 U₀) χ 0 (kos15CheckTags χ 0)))) =
-          (PMF.uniformOfFintype (Fin (m n) → F n)).map fun χ => decide (χ j0 = 0) :=
-      congrArg (PMF.bind (PMF.uniformOfFintype (Fin (m n) → F n))) (funext fun χ =>
-        congrArg PMF.pure (congrFun hfun χ))
-    change ((PMF.uniformOfFintype (Fin (m n) → F n)).bind fun χ =>
-        PMF.pure (decide ((∃ (a b : Fin (κ n)) (j : Fin (m n)), Δ n a = true ∧ Δ n b = true ∧
-          kos15ColDiff 0 U₀ a (Fin.castSucc j) ≠ kos15ColDiff 0 U₀ b (Fin.castSucc j)) ∧
-          kos15Check (Δ n) (kos15SenderMatrix (Δ n) 0 U₀) χ 0 (kos15CheckTags χ 0)))) true = _
     rw [hmap, show (fun χ : Fin (m n) → F n => decide (χ j0 = 0)) =
         (fun x : F n => decide (x = 0)) ∘ fun χ => χ j0 from rfl,
       ← PMF.map_comp, Probability.PMF.uniformOfFintype_pi_map_eval j0,
@@ -1213,9 +1102,7 @@ theorem succProbability_kos15HonestTCheckGame_tight (m κ : ℕ → ℕ) (F : �
       PMF.toOuterMeasure_uniformOfFintype]
     have hzero :
         (Finset.univ.filter (· ∈ (fun x : F n => decide (x = 0)) ⁻¹' {true})) = {0} := by
-      ext x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_preimage,
-        Set.mem_singleton_iff, decide_eq_true_eq, Finset.mem_singleton]
+      ext x; simp
     rw [hzero, Finset.card_singleton]
     simp
   ennreal_to_nnreal [Game.succProbability] using hevent
@@ -1240,7 +1127,7 @@ theorem not_kos15HonestTCheck_succWithin_lt {Resource : Type*} (m κ : ℕ → �
 check tags `kos15CheckTags χ T`, `xCheck = 0` accepts arbitrary matrices `(T, U)` with exact
 probability `1`. -/
 theorem succProbability_kos15Check_falseDelta_eq_one {m κ : ℕ} {F : Type}
-    [Ring F] [Fintype F] [DecidableEq F] (T U : Fin κ → Fin (m + 1) → F) :
+    [Semiring F] [Fintype F] [DecidableEq F] (T U : Fin κ → Fin (m + 1) → F) :
     Game.succProbability (ProbComp.eval do
       let χ ← ProbComp.uniform (Fin m → F)
       return decide (kos15Check (fun _ => false)
@@ -1397,8 +1284,9 @@ theorem advantage_kos15NoPadSenderRealSim_eq (m κ : ℕ → ℕ) (F : ℕ → T
     ennreal_to_nnreal [Game.succProbability] using hsimTrue
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hsimSucc]
 
-/-- **Concrete simulation refutation without padding:** no `IndistinguishableWithin` bound strictly
-below `1 - |F n|⁻¹` can hold between `kos15NoPadSenderRealGame` and `kos15SenderSimGame`. -/
+/-- **Concrete simulation refutation without padding:** no `IndistinguishableWithin` bound
+strictly below `1 - |F n|⁻¹` can hold between `kos15NoPadSenderRealGame` and
+`kos15SenderSimGame` when `Within` admits `kos15NoPadSimDistAdv`. -/
 theorem not_kos15NoPadSenderSim_lt {Resource : Type*} (m κ : ℕ → ℕ) (F : ℕ → Type)
     [∀ n, Ring (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
     (x : ∀ n, Fin (m n) → F n)
@@ -1462,9 +1350,9 @@ theorem advantage_kos15NoPadSenderRealGame_eq_one (m κ : ℕ → ℕ) (F : ℕ 
   exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 /-- **Padding-necessity input-privacy refutation:** without `x_pad`, concrete input privacy fails
-below `1` over arbitrary `{Resource, Within}`. -/
+below `1` when `Within` admits `kos15NoPadInputSepAdv` and `x₀ n (j₀ n) ≠ x₁ n (j₀ n)`. -/
 theorem not_kos15NoPadSenderInputPrivacy_lt {Resource : Type*} (m κ : ℕ → ℕ) (F : ℕ → Type)
-    [∀ n, Ring (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
+    [∀ n, Semiring (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
     (j₀ : ∀ n, Fin (m n)) (x₀ x₁ : ∀ n, Fin (m n) → F n)
     {Within : ℕ → Resource → (∀ n, KOS15SenderAdv (m n) (κ n) (F n)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {res : Resource}

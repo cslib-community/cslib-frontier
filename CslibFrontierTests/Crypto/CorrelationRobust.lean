@@ -648,7 +648,7 @@ example :
     norm_num
   have hnotInv : ¬ Game.SuccWithin (kos15MaliciousReceiverGame m κ w F)
       (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) := by
-    refine not_kos15MaliciousReceiver_succWithin_inv_lt m κ F (n := 0) (res := ())
+    refine not_kos15MaliciousReceiver_succWithin_inv_le m κ F (n := 0) (res := ())
       (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (5 : ℝ≥0)⁻¹)
       (by decide) (by decide) trivial ?_
     change (5 : ℝ≥0)⁻¹ ≤ (Fintype.card (ZMod 5) : ℝ≥0)⁻¹
@@ -680,6 +680,7 @@ example :
     let κ : ℕ → ℕ := fun _ => 4
     let F : ℕ → Type := fun _ => ZMod 5
     let Δ : ∀ _ : ℕ, Fin 4 → Bool := fun _ _ => true
+    let U_false : Fin 4 → Fin 4 → ZMod 5 := fun i k => if i = 0 ∧ k = 0 then 1 else 0
     Game.SuccWithin (kos15HonestTCheckGame m κ F Δ) (fun _ (_ : Unit) _ => True)
         (fun _ _ => (5 : ℝ≥0)⁻¹) ∧
       Game.succProbability
@@ -690,9 +691,9 @@ example :
       Game.succProbability (ProbComp.eval do
         let χ ← ProbComp.uniform (Fin 3 → ZMod 5)
         return decide (kos15Check (fun _ => false)
-          (kos15SenderMatrix (fun _ => false) (0 : Fin 4 → Fin 4 → ZMod 5) 0) χ 0
+          (kos15SenderMatrix (fun _ => false) (0 : Fin 4 → Fin 4 → ZMod 5) U_false) χ 0
           (kos15CheckTags χ 0))) = 1 := by
-  intro _ m κ F Δ
+  intro _ m κ F Δ U_false
   have hsucc : Game.SuccWithin (kos15HonestTCheckGame m κ F Δ)
       (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) := by
     have h0 := kos15HonestTCheck_succWithin m κ F Δ (fun _ (_ : Unit) _ => True)
@@ -714,9 +715,9 @@ example :
   have hfalse : Game.succProbability (ProbComp.eval do
       let χ ← ProbComp.uniform (Fin 3 → ZMod 5)
       return decide (kos15Check (fun _ => false)
-        (kos15SenderMatrix (fun _ => false) (0 : Fin 4 → Fin 4 → ZMod 5) 0) χ 0
+        (kos15SenderMatrix (fun _ => false) (0 : Fin 4 → Fin 4 → ZMod 5) U_false) χ 0
         (kos15CheckTags χ 0))) = 1 :=
-    succProbability_kos15Check_falseDelta_eq_one 0 0
+    succProbability_kos15Check_falseDelta_eq_one 0 U_false
   exact ⟨hsucc, htight, hnot, hfalse⟩
 
 example :
