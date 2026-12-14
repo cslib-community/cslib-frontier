@@ -329,8 +329,7 @@ public theorem hasGraphNetwork_sort_of_tagged {R B V E : Type} [CommSemiring R] 
     (N : OpenBitNetwork R (B × RoutingBit w (k + w)) V E) (hN : N.Trivalent)
     (hc : ∀ z, N.contraction z = ∏ i : B,
       if TaggedPermutation (fun q => z (i, q)) then 1 else 0) :
-    HasGraphNetwork R (fun x (p : B × (Fin (2 ^ w) × Fin k)) =>
-      @sortRecordBits (2 ^ w) k (lexOrder k) (fun q => x (p.1, q)) p.2) (121 * N.volume) := by
+    HasGraphNetwork R (@batchSortRecordBits B (2 ^ w) k (lexOrder k)) (121 * N.volume) := by
   classical
   let I := RecordPort w k
   let J := RecordPort w (k + w)
@@ -414,6 +413,7 @@ public theorem hasGraphNetwork_sort_of_tagged {R B V E : Type} [CommSemiring R] 
         let : LinearOrder (BitString k) := lexOrder k
         exact Tuple.eq_sort_iff.mpr (Tuple.eq_sort_iff.mp
           (rfl : Tuple.sort (toLex ∘ fun q c => x (i, q, c)) = _))
-      simp only [hf', Fintype.prod_boole, sortRecordBits, funext_iff, Prod.forall, hsort]
+      simp only [hf', Fintype.prod_boole, batchSortRecordBits, sortRecordBits, funext_iff,
+        Prod.forall, hsort]
 
 end Cslib.Circuits.Boolean.ElementDistinctness
