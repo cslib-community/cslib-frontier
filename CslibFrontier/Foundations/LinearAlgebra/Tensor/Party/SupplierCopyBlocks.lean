@@ -40,7 +40,7 @@ The restriction works in all degrees, including when a sector vanishes.
 
 public section
 
-open Module TensorProduct
+open Module
 
 namespace Cslib.PartyTensor
 variable {K E H : Type*} [Field K] [AddCommGroup E] [Module K E] [AddCommGroup H] [Module K H]
@@ -175,11 +175,18 @@ private def splitCopies (K V : Type*) [Field K] [AddCommGroup V] [Module K V] (h
 
 /-- The combined copy sector restricts to the product of the two original copy
 sectors [OpenAI2026HamiltonianPermanent, Section 8.1]. -/
-theorem supplierSector_mul_le_add [Nonempty (Fin n)] (A : Fin n → Submodule K E)
+theorem supplierSector_mul_le_add (A : Fin n → Submodule K E)
     (h k : ℕ) (p q : Fin n → ℕ) :
     supplierSector A h p (topVolume K (Fin h → E)) *
       supplierSector A k q (topVolume K (Fin k → E)) ≤
         supplierSector A (h + k) (p + q) (topVolume K (Fin (h + k) → E)) := by
+  obtain rfl | hn := eq_or_ne n 0
+  · apply le_of_entry_eq (fun i => Fin.elim0 i)
+    intro x
+    rw [mul_entry, supplierSector_entry_fin_zero, supplierSector_entry_fin_zero,
+      supplierSector_entry_fin_zero, Nat.add_mul]
+    by_cases hh : h * finrank K E = 0 <;> simp [hh]
+  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (Nat.pos_of_ne_zero hn)
   let a (j : ℕ) (i : Fin n) := LinearMap.piMap (fun _ : Fin j => (A i).subtype)
   let C (i) := (a h i).prodMap (a k i)
   let e := splitCopies K E h k
@@ -202,7 +209,7 @@ theorem supplierSector_mul_le_add [Nonempty (Fin n)] (A : Fin n → Submodule K 
 
 namespace SupplierSectorIndex
 
-variable [Nonempty (Fin n)] {A : Fin n → Submodule K E}
+variable {A : Fin n → Submodule K E}
 
 /-- The nonzero sector obtained by combining the copies and degrees of two nonzero sectors. -/
 @[expose] def combine (w z : SupplierSectorIndex A) : SupplierSectorIndex A where
@@ -223,10 +230,8 @@ theorem le_score_combine (w z : SupplierSectorIndex A) (F : SpectralPoint K (Fin
     {r : ℝ} (hr : 0 ≤ r) (θ : Fin n → ℝ) :
     w.copies * w.score F r θ + z.copies * z.score F r θ ≤
       (w.combine z).copies * (w.combine z).score F r θ := by
-  obtain ⟨x, hx⟩ := w.nonzero
-  obtain ⟨y, hy⟩ := z.nonzero
-  have hw := zero_lt_one.trans_le (F.toUpperFunctional.one_le hx)
-  have hz := zero_lt_one.trans_le (F.toUpperFunctional.one_le hy)
+  have hw := zero_lt_one.trans_le (w.price_bounds F).1
+  have hz := zero_lt_one.trans_le (z.price_bounds F).1
   have hu := Real.log_le_log (mul_pos hw hz) (F.map_mul w.tensor z.tensor ▸
     F.monotone (supplierSector_mul_le_add A w.copies z.copies w.degree z.degree))
   rw [Real.log_mul hw.ne' hz.ne'] at hu
