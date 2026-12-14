@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
 
@@ -33,6 +33,8 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
   `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_inv_order`: `F.DDH` implies that the expected
   inverse group order (and along a deterministic schedule `d`, `(F.order (d n) : ℝ≥0)⁻¹`) is
   negligible.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.toCDH`: unconditional `F.DDH setup → F.CDH setup`
+  without a uniform group-order lower-bound floor.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_expected_inv_order`: `F.CDH setup` implies
   that the expected inverse group order is negligible.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_inv_order`: deterministic-schedule corollary
@@ -247,29 +249,15 @@ theorem advantage_bind_le_add_mul_expected_inv_order (F : PrimeOrderGroupFamily)
     (h : ∀ d ∈ setup.support, Game.advantage (f d) (g d) ≤ a + b * (F.order d : ℝ≥0)⁻¹) :
     Game.advantage (setup.bind f) (setup.bind g) ≤
       a + b * (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-  have htsum : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
-      ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹)) := by
-    refine (Game.coe_advantage_bind_le_tsum setup f g).trans (tsum_le_tsum fun d => ?_)
-    by_cases hd : d ∈ setup.support
-    · have hq0 : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
-      have hd' : (Game.advantage (f d) (g d) : ℝ≥0∞) ≤
-          (a : ℝ≥0∞) + (b : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
-        simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hq0,
-          ENNReal.coe_natCast] using ENNReal.coe_le_coe.mpr (h d hd)
-      exact (mul_le_mul_of_nonneg_left hd' zero_le).trans_eq (mul_add _ _ _)
-    · simp [(PMF.apply_eq_zero_iff setup d).mpr hd]
   have hne : ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
     ne_top_of_le_ne_top (by simp)
       (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
         (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)))
-  have hsum :
-      ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹)) =
-        (a : ℝ≥0∞) + (b : ℝ≥0∞) * ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹ := by
-    rw [tsum_add, ENNReal.tsum_mul_right, setup.tsum_coe, one_mul,
-      ← ENNReal.tsum_mul_left]
-    exact congrArg _ (tsum_congr fun d => by ring)
   rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_toNNReal hne]
-  exact htsum.trans_eq hsum
+  exact Game.coe_advantage_bind_le_affine_tsum setup f g fun d hd => by
+    have hq0 : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
+    simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hq0, ENNReal.coe_natCast] using
+      ENNReal.coe_le_coe.mpr (h d hd)
 
 /-- If `Game.advantage (f d) (g d) ≤ c / F.order d` on every supported group description `d`, then
 averaging over `setup` yields advantage at most
@@ -305,5 +293,26 @@ theorem advantage_bind_le_expected_inv_order (F : PrimeOrderGroupFamily)
   simpa only [one_mul] using
     F.advantage_bind_le_mul_expected_inv_order setup 1 f g fun d _ => by
       simpa only [one_div] using h d
+
+/-- Unconditional **DDH implies CDH** over an arbitrary setup distribution `setup`: combines
+`DDH.negligible_expected_inv_order` with the setup-averaged CDH-to-DDH bound, avoiding any uniform
+group-order lower-bound hypothesis (original). -/
+theorem DDH.toCDH {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) :
+    F.CDH setup := by
+  intro A hA
+  have hddh := hDDH _ (F.isPPT_cdhToDDHDistinguisher hA)
+  have hord := hDDH.negligible_expected_inv_order
+  refine negligible_of_le (hddh.add hord) fun n => ?_
+  have hrand : Game.succProbability
+      (F.ddhRandomGame setup (F.cdhToDDHDistinguisher A) n) ≤
+      1 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+    refine F.succProbability_bind_le_mul_expected_inv_order (setup n) 1 _ fun d _ => ?_
+    rw [← NNReal.coe_le_coe]
+    push_cast
+    exact probability_ddhRandomExperiment_cdhToDDH_le _ _ (F.smul_generator_injective d) _
+  rw [one_mul] at hrand
+  rw [← Game.advantage_pure_false, ← F.ddhRealGame_cdhToDDHDistinguisher setup A n]
+  exact (Game.advantage_triangle _ (F.ddhRandomGame setup (F.cdhToDDHDistinguisher A) n) _).trans
+    (add_le_add_right (by simpa only [Game.advantage_pure_false] using hrand) _)
 
 end Cslib.Crypto.PrimeOrderGroupFamily
