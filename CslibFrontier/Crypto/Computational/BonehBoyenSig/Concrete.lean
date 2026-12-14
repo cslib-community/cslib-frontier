@@ -11,106 +11,94 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Conditional intermediate concrete steps, degree/query bounds, and refutations for Boneh–Boyen
+# Concrete finite-control Weak-CMA security, degree/query bounds, and refutations for Boneh–Boyen
 
 Packages the Weak and Full Boneh–Boyen signature reductions of
 `CslibFrontier.Crypto.Computational.BonehBoyenSig.Security` and
-`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity` into finite-control `q`-SDH
-predicates, degree/query-cap instantiations, conditional intermediate concrete reduction steps,
-and `0`-query sharpness/refutation results ([BonehShoup2023]):
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity` into concrete security bounds and
+`0`-query sharpness/refutation results (with [BonehShoup2023], Section 13.1.1 providing background
+for the underlying attack games in `Security.lean` and `FullWord.lean`):
 
-* **Conditional intermediate reduction steps (`#4088`, `#5285`)**:
-  `weakCma_succWithin_of_reduction_le`, `fullSufCma_succWithin_of_reduction_le`, and
-  `fullEufCma_succWithin_of_reduction_le` are **conditional intermediate reduction steps** and NOT
-  self-contained concrete Boneh–Boyen security theorems or [BonehShoup2023], Section 13.1.1
-  (Attack Game 13.1). `WithinWeakControlResources` and `WithinFullControlResources` are
-  type-(iv) caller-supplied predicates assuming `WithinQSDHControl` directly on the proof's
-  constructed `q`-SDH reductions (`qsdhAdversary`, `fullType1QSDHAdversary`,
-  `fullType2QSDHAdversary`) rather than lifting a finite-control budget on the forger (`#4088`,
-  `#5285`).
 * **Finite-control `q`-SDH predicate and asymptotic recovery**: `WithinQSDHControl` and
   `qsdhHard_of_controlWithin`, plus `not_qsdh_succWithin_of_guessGen` from `qsdhGuessGen`.
-* **Weak Boneh–Boyen degree-cap instantiation and asymptotic recovery**: `weakCommitInputLen`,
-  `weakCmaConcreteSlack`, `weakCmaConcreteSlack_lt_one`,
-  `succProbability_weakCmaGame_le_of_computesInTimeOn` (a degree-cap instantiation of
-  `succProbability_weakCmaGame_le`; it does not bound the running time of `qsdhAdversary`),
-  `WithinWeakControlResources`, `weakCmaConcreteError`, `weakCma_succWithin_of_reduction_le`,
-  and asymptotic recovery `weakCma_of_controlWithin`.
-* **Full Boneh–Boyen degree/query-cap instantiations and asymptotic recovery**:
-  `fullForgerInputLen`, `fullCmaConcreteSlack`, `fullCmaConcreteSlack_lt_one`,
-  `succProbability_fullSufCmaWordGame_le_of_queryBounded` and
-  `succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn` (degree/query-cap
-  instantiations of `succProbability_fullSufCmaWordGame_le`; neither bounds the running time of
-  `fullType1QSDHAdversary` or `fullType2QSDHAdversary`), `WithinFullControlResources`,
-  `fullCmaConcreteError`, `fullSufCma_succWithin_of_reduction_le`,
-  `fullEufCma_succWithin_of_reduction_le`, `exists_withinQSDHControl_fullTypeQSDHAdversary`, and
-  asymptotic recovery `fullSufCma_of_controlWithin` / `fullEufCma_of_controlWithin`.
+* **Concrete finite-control Weak Boneh–Boyen security**: `WithinWeakControl` bounds the two stages
+  `(A.commit, A.forge)` of any `WeakForger` directly (no proof-internal predicates on
+  `qsdhAdversary`). `exists_withinQSDHControl_qsdhAdversary` lifts any `WithinWeakControl` budget
+  on `A` to `WithinQSDHControl` on `qsdhAdversary P deg A` at `weakQSDHControlProfile` with
+  adversary-independent constants `(kGlue, sGlue, c, d)`, yielding the self-contained concrete
+  `Game.SuccWithin` bound `exists_weakCma_succWithin_of_qsdhControlWithin` alongside the
+  degree-cap instantiation `succProbability_weakCmaGame_le_of_computesInTimeOn`.
+* **Full Boneh–Boyen degree/query-cap instantiations**: `fullForgerInputLen`,
+  `fullCmaConcreteSlack`, `fullCmaConcreteSlack_lt_one`,
+  `succProbability_fullSufCmaWordGame_le_of_queryBounded`, and
+  `succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn` (explicit query-cap
+  instantiations of `succProbability_fullSufCmaWordGame_le`; finite-control lifting of adaptive
+  oracle forgers awaits oracle finite-control infrastructure in `#5285`).
 * **`0`-query uniform strict-PPT `G₁` exponent-decoding refutation witnesses**:
-  `weakZeroQueryDLogForger` and `fullZeroQueryDLogForger`, winning `weakCmaGame`,
-  `fullSufCmaWordGame`, and `fullEufCmaWordGame` with exact probability `1` and zero queries
-  whenever `G₁` exponents are efficiently decodable, refuting concrete `Game.SuccWithin`,
-  asymptotic `WeakCMA` / `FullEUFCMA`, and `QSDHHard`.
+  `weakZeroQueryDLogForger` and `fullZeroQueryDLogForger`, winning `weakCmaGame` and
+  `fullEufCmaWordGame` with exact probability `1` and zero queries whenever `G₁` exponents are
+  efficiently decodable, refuting concrete `Game.SuccWithin` and asymptotic `WeakCMA`,
+  `FullEUFCMA`, and `QSDHHard`.
 
 ## Main definitions
 
 * `Cslib.Crypto.BonehBoyenSig.WithinQSDHControl`: finite-control concrete predicate for
   `QSDHAdversary` over `encProd encUnary (encQSDHInput P)`.
+* `Cslib.Crypto.BonehBoyenSig.WithinWeakControl`,
+  `Cslib.Crypto.BonehBoyenSig.weakQSDHControlProfile`: adversary-side two-stage finite-control
+  predicate on `WeakForger` and lifted `q`-SDH reduction profile.
 * `Cslib.Crypto.BonehBoyenSig.weakCommitInputLen`,
   `Cslib.Crypto.BonehBoyenSig.weakCmaConcreteSlack`,
-  `Cslib.Crypto.BonehBoyenSig.WithinWeakControlResources`,
-  `Cslib.Crypto.BonehBoyenSig.weakCmaConcreteError`: Weak-CMA input envelope, slack, type-(iv)
-  reduction-side finite-control resource predicate, and error surface.
-* `Cslib.Crypto.BonehBoyenSig.fullForgerInputLen`,
-  `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteSlack`,
-  `Cslib.Crypto.BonehBoyenSig.WithinFullControlResources`,
-  `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteError`: Full Boneh–Boyen public-key input envelope,
-  statistical slack, type-(iv) reduction-side finite-control resource predicate, and error surface.
-* `Cslib.Crypto.BonehBoyenSig.weakZeroQueryDLogForger`,
-  `Cslib.Crypto.BonehBoyenSig.fullZeroQueryDLogForger`: `0`-query uniform strict-PPT forgers
-  exploiting efficiently decodable `G₁` generator exponents.
+  `Cslib.Crypto.BonehBoyenSig.fullForgerInputLen`,
+  `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteSlack`: input-length envelopes and concrete
+  statistical slack terms for Weak and Full Boneh–Boyen.
 
 ## Main results
 
-* `Cslib.Crypto.BonehBoyenSig.qsdhHard_of_controlWithin`,
-  `Cslib.Crypto.BonehBoyenSig.not_qsdh_succWithin_of_guessGen`: asymptotic `QSDHHard` recovery and
-  trivial generator-guessing refutation.
+* `Cslib.Crypto.BonehBoyenSig.qsdhHard_of_controlWithin`: asymptotic `QSDHHard` recovery from
+  concrete finite-control `q`-SDH bounds.
+* `Cslib.Crypto.BonehBoyenSig.exists_withinQSDHControl_qsdhAdversary`,
+  `Cslib.Crypto.BonehBoyenSig.exists_weakCma_succWithin_of_qsdhControlWithin`,
+  `Cslib.Crypto.BonehBoyenSig.polynomiallyBounded_weakQSDHControlProfile`: genuine finite-control
+  Weak-CMA reduction lift and concrete `Game.SuccWithin` security from `q`-SDH.
 * `Cslib.Crypto.BonehBoyenSig.succProbability_weakCmaGame_le_of_computesInTimeOn`,
-  `Cslib.Crypto.BonehBoyenSig.weakCma_succWithin_of_reduction_le`,
-  `Cslib.Crypto.BonehBoyenSig.weakCma_of_controlWithin`: Weak-CMA degree-cap instantiation,
-  conditional intermediate finite-control reduction step, and asymptotic recovery.
-* `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaWordGame_le_of_queryBounded`,
-  `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn`,
-  `Cslib.Crypto.BonehBoyenSig.fullSufCma_succWithin_of_reduction_le`,
-  `Cslib.Crypto.BonehBoyenSig.fullEufCma_succWithin_of_reduction_le`,
-  `Cslib.Crypto.BonehBoyenSig.exists_withinQSDHControl_fullTypeQSDHAdversary`,
-  `Cslib.Crypto.BonehBoyenSig.fullSufCma_of_controlWithin`,
-  `Cslib.Crypto.BonehBoyenSig.fullEufCma_of_controlWithin`: Full Boneh–Boyen query-cap
-  instantiations, conditional intermediate finite-control reduction steps, and asymptotic recovery.
-* `Cslib.Crypto.BonehBoyenSig.weakCmaConcreteSlack_lt_one`,
-  `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteSlack_lt_one`,
-  `Cslib.Crypto.BonehBoyenSig.weakCmaGame_weakZeroQueryDLogForger_eq_pure_true`,
+  `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaWordGame_le_of_queryBounded`,
+  `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn`:
+  degree and signing-query-cap instantiations of `succProbability_weakCmaGame_le` and
+  `succProbability_fullSufCmaWordGame_le`.
+* `Cslib.Crypto.BonehBoyenSig.not_qsdh_succWithin_of_guessGen`,
   `Cslib.Crypto.BonehBoyenSig.not_weakCma_succWithin_of_zeroQueryDLog`,
   `Cslib.Crypto.BonehBoyenSig.not_weakCma_of_zeroQueryDLog`,
   `Cslib.Crypto.BonehBoyenSig.not_qsdhHard_of_zeroQueryDLog`,
-  `Cslib.Crypto.BonehBoyenSig.fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true`,
-  `Cslib.Crypto.BonehBoyenSig.fullSufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true`,
   `Cslib.Crypto.BonehBoyenSig.not_fullEufCma_succWithin_of_zeroQueryDLog`,
-  `Cslib.Crypto.BonehBoyenSig.not_fullEufCma_of_zeroQueryDLog`: concrete `< 1` regime criteria
-  and `0`-query sharpness/refutation witnesses.
+  `Cslib.Crypto.BonehBoyenSig.not_fullEufCma_of_zeroQueryDLog`: concrete and asymptotic
+  impossibility / refutation theorems.
+
+## Witness constructions and regime checks
+
+* `Cslib.Crypto.BonehBoyenSig.weakCmaConcreteSlack_lt_one`,
+  `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteSlack_lt_one`: `< 1` slack regime criteria.
+* `Cslib.Crypto.BonehBoyenSig.weakZeroQueryDLogForger`,
+  `Cslib.Crypto.BonehBoyenSig.fullZeroQueryDLogForger`,
+  `Cslib.Crypto.BonehBoyenSig.weakCmaGame_weakZeroQueryDLogForger_eq_pure_true`,
+  `Cslib.Crypto.BonehBoyenSig.fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true`: `0`-query
+  forger witnesses and exact win-law evaluations.
 
 ## References
 
 * Dan Boneh and Xavier Boyen, *Short Signatures Without Random Oracles*, EUROCRYPT 2004, LNCS 3027,
   pp. 56–73; expanded version in *Journal of Cryptology* 21(2), pp. 149–177, 2008.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 13.1.1 (Attack Game 13.1).
+  Version 0.6][BonehShoup2023], Section 13.1.1 (Attack Game 13.1; background for the attack games
+  in `Security.lean` and `FullWord.lean`).
 -/
 
 public section
@@ -153,7 +141,7 @@ theorem not_qsdh_succWithin_of_guessGen (P : PairingGroupFamily) (deg : ℕ → 
   refine Game.SuccWithin.not_of_lt n r (qsdhGuessGen P) hw ?_
   rwa [Game.succProbability, qsdhGame_qsdhGuessGen_apply_true]
 
-/-! ### Weak Boneh–Boyen concrete `(t, ε)` and finite-control reductions -/
+/-! ### Weak Boneh–Boyen finite-control concrete security and degree-cap instantiation -/
 
 /-- Encoded input-length envelope passed to `WeakForger.commit` given group-parameter encoding
 length `≤ LD`. -/
@@ -180,6 +168,274 @@ theorem weakCmaConcreteSlack_lt_one {n : ℕ} (hn : 2 ≤ n) : weakCmaConcreteSl
       _ ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hn
   exact_mod_cast (by omega : 3 < 2 ^ n)
 
+/-- Adversary-side two-stage finite-control admissibility predicate on a `WeakForger`: bounds
+`A.commit` by `B.1` and `A.forge` by `B.2` directly, with no reference to `qsdhAdversary`. -/
+@[expose] def WithinWeakControl (P : PairingGroupFamily) (n : ℕ)
+    (B : ControlProfile × ControlProfile) (A : WeakForger P) : Prop :=
+  WithinControlProfile (encProd encUnary P.G₀.encDesc) (encProd (encList encNat) A.encState)
+      n B.1 (fun x => A.commit x.1 x.2) ∧
+    WithinControlProfile
+      (encProd encUnary (encProd (encPublicKey P) (encProd (encList encBits) A.encState)))
+      (encProd encNat encBits) n B.2 (fun ⟨k, pk, sigs, st⟩ => A.forge k pk sigs st)
+
+/-- Every uniform strict-PPT `WeakForger` satisfies `WithinWeakControl` for some pair of
+polynomially bounded finite-control profiles across all `n`. -/
+theorem exists_withinWeakControl_of_isPPT {P : PairingGroupFamily} {A : WeakForger P}
+    (hA : A.IsPPT) :
+    ∃ B : ControlProfile × ControlProfile,
+      PolynomiallyBounded B.1.profile ∧ PolynomiallyBounded B.2.profile ∧
+        ∀ n, WithinWeakControl P n B A := by
+  obtain ⟨b₁, hb₁, hw₁⟩ := exists_withinControlProfile_of_isPPTOn hA.1
+  obtain ⟨b₂, hb₂, hw₂⟩ := exists_withinControlProfile_of_isPPTOn hA.2
+  exact ⟨(b₁, b₂), hb₁, hb₂, fun n => ⟨hw₁ n, hw₂ n⟩⟩
+
+/-- Lifted `q`-SDH finite-control profile achieved by `qsdhAdversary P deg A` for reduction
+overheads `(kGlue, sGlue, c, d)` and forger profile `B = (B.1, B.2)`. -/
+@[expose] def weakQSDHControlProfile (kGlue sGlue c d : ℕ)
+    (B : ControlProfile × ControlProfile) : ControlProfile where
+  tapes := B.1.tapes + B.2.tapes + kGlue
+  states := B.1.states + B.2.states + sGlue
+  profile :=
+    seqTime
+      (seqTime
+        (seqTime (fun m => 3 * gluePoly c d m + stepEnvelope B.1.profile (gluePoly c d m) + 4)
+          (fun k => 2 * gluePoly c d k))
+        (fun m => 3 * gluePoly c d m + stepEnvelope B.2.profile (gluePoly c d m) + 4))
+      (gluePoly c d)
+
+/-- Polynomial closure of the lifted `weakQSDHControlProfile` step schedule. -/
+theorem polynomiallyBounded_weakQSDHControlProfile {kGlue sGlue c d : ℕ}
+    {B : ControlProfile × ControlProfile}
+    (h₁ : PolynomiallyBounded B.1.profile) (h₂ : PolynomiallyBounded B.2.profile) :
+    PolynomiallyBounded (weakQSDHControlProfile kGlue sGlue c d B).profile := by
+  have hg := polynomiallyBounded_gluePoly c d
+  have hs (t : ℕ → ℕ) (ht : PolynomiallyBounded t) :
+      PolynomiallyBounded (fun m => 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) :=
+    (((PolynomiallyBounded.const 3).mul hg).add
+      ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
+  exact polynomiallyBounded_seqTime
+    (polynomiallyBounded_seqTime
+      (polynomiallyBounded_seqTime (hs B.1.profile h₁) ((PolynomiallyBounded.const 2).mul hg))
+      (hs B.2.profile h₂)) hg
+
+private theorem computesInControlTimeOn_pullback {α β α' β' : Type}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {encA' : α' ↪ List Bool} {encB' : β' ↪ List Bool}
+    {tapes states : ℕ} {t' : α' → ℕ}
+    {prog : α → ProbComp β} {prog' : α' → ProbComp β'}
+    (fA : α → α') (fB : β → β')
+    (hA : ∀ a, encA a = encA' (fA a)) (hB : ∀ b, encB b = encB' (fB b))
+    (hdist : ∀ a, (ProbComp.eval (prog a)).map fB = ProbComp.eval (prog' (fA a)))
+    (h : ComputesInControlTimeOn encA' encB' tapes states t' prog') :
+    ComputesInControlTimeOn encA encB tapes states (fun a => t' (fA a)) prog := by
+  rcases h with ⟨k, State, hfin, m, hk, hs, hm⟩
+  refine ⟨k, State, hfin, m, hk, hs, fun a => ?_⟩
+  obtain ⟨hout, hhalt⟩ := hm (fA a)
+  refine ⟨?_, by rwa [hA a]⟩
+  have hmap : (ProbComp.eval (prog a)).map encB =
+      ((ProbComp.eval (prog a)).map fB).map encB' := by
+    rw [PMF.map_comp]
+    congr 1
+    funext b
+    exact hB b
+  rw [hmap, hdist a, hA a]
+  exact hout
+
+private noncomputable def qsdhPrepForge (P : PairingGroupFamily) (deg : ℕ → ℕ) {St : Type}
+    (z : ((ℕ × QSDHInput P) × (List ℕ × St)) × ℕ) :
+    ℕ × PublicKey P × List (List Bool) × St :=
+  let x := z.1.1
+  let msgs := z.1.2.1
+  let st := z.1.2.2
+  let β := z.2
+  if deg x.1 < msgs.length then
+    (x.1, ⟨x.2.desc, [], x.2.uWord⟩, [], st)
+  else
+    match qsdhFindZero P x.2.desc x.2.powers msgs with
+    | some _ => (x.1, ⟨x.2.desc, [], x.2.uWord⟩, [], st)
+    | none =>
+      let q := P.G₀.order x.2.desc
+      let cap := P.G₀.elemLenBound x.2.desc
+      let f := polyProd q β msgs
+      let g₀Word := P.G₀.evalPowers cap x.2.desc f x.2.powers
+      let sigs := qsdhSimSignatures P cap x.2.desc x.2.powers f msgs
+      (x.1, ⟨x.2.desc, g₀Word, x.2.uWord⟩, sigs, st)
+
+private noncomputable def qsdhPost (P : PairingGroupFamily) (deg : ℕ → ℕ)
+    (w : (((ℕ × QSDHInput P) × List ℕ) × ℕ) × (ℕ × List Bool)) : ℕ × List Bool :=
+  let x := w.1.1.1
+  let msgs := w.1.1.2
+  let β := w.1.2
+  let mStar := w.2.1
+  let σWord := w.2.2
+  if deg x.1 < msgs.length then
+    (0, [])
+  else
+    match qsdhFindZero P x.2.desc x.2.powers msgs with
+    | some m => (m + 1, x.2.powers.getD 0 [])
+    | none =>
+      let q := P.G₀.order x.2.desc
+      let cap := P.G₀.elemLenBound x.2.desc
+      let f := polyProd q β msgs
+      qsdhFinish P cap x.2.desc x.2.powers f mStar σWord
+
+private theorem computableInPolyTime_qsdhPrepForge (P : PairingGroupFamily) {deg : ℕ → ℕ}
+    (hdeg : ComputableInPolyTime deg encUnary encUnary) :
+    ComputableInPolyTime (qsdhPrepForge P deg (St := List Bool))
+      (encProd (encProd (encProd encUnary (encQSDHInput P)) (encProd (encList encNat) encBits))
+        encNat)
+      (encProd encUnary (encProd (encPublicKey P) (encProd (encList encBits) encBits))) := by
+  realize_ppt [qsdhPrepForge, qsdhFindZero, qsdhSimSignatures]
+
+private theorem computableInPolyTime_qsdhPost (P : PairingGroupFamily) {deg : ℕ → ℕ}
+    (hdeg : ComputableInPolyTime deg encUnary encUnary) :
+    ComputableInPolyTime (qsdhPost P deg)
+      (encProd (encProd (encProd (encProd encUnary (encQSDHInput P)) (encList encNat)) encNat)
+        (encProd encNat encBits))
+      (encProd encNat encBits) := by
+  realize_ppt [qsdhPost, qsdhFindZero, qsdhFinish]
+
+private theorem eval_qsdhAdversary_eq_straightLine (P : PairingGroupFamily) (deg : ℕ → ℕ)
+    (A : WeakForger P) (x : ℕ × QSDHInput P) :
+    ProbComp.eval
+      (((((fun res => (x, res)) <$> A.commit x.1 x.2.desc) >>= fun z₁ =>
+        (fun β => (z₁, β)) <$> P.G₀.sampleNonzeroExp z₁.1.1 z₁.1.2.desc) >>= fun z₂ =>
+          (fun out => (((z₂.1.1, z₂.1.2.1), z₂.2), out)) <$>
+            (pure (qsdhPrepForge P deg z₂) >>= fun p =>
+              A.forge p.1 p.2.1 p.2.2.1 p.2.2.2)) >>= fun w =>
+        pure (qsdhPost P deg w)) =
+      ProbComp.eval (qsdhAdversary P deg A x.1 x.2) := by
+  simp only [qsdhAdversary, pmf_norm, Function.comp_def]
+  congr 1
+  funext ⟨msgs, st⟩
+  by_cases hlen : deg x.1 < msgs.length
+  · simp [hlen, qsdhPost, PMF.bind_const]
+  · cases hzero : qsdhFindZero P x.2.desc x.2.powers msgs with
+    | some m => simp [hlen, hzero, qsdhPost, PMF.bind_const]
+    | none =>
+      simp only [hlen, ↓reduceIte, ProbComp.eval_bind]
+      congr 1
+      funext β
+      simp only [qsdhPrepForge, qsdhPost, hlen, ↓reduceIte, hzero, ProbComp.eval_pure]
+
+private theorem weakQSDHStep1_mono (c d : ℕ) (t : ℕ → ℕ) :
+    Monotone (fun m => 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) :=
+  fun _ _ h => by
+    have h₁ := gluePoly_mono_right c d h
+    have h₂ := stepEnvelope_mono t h₁
+    dsimp only
+    omega
+
+private theorem weakQSDHStep1_le {c₁ d₁ c₂ d₂ c d m : ℕ} {t : ℕ → ℕ}
+    (hc₁ : c₁ ≤ c) (hd₁ : d₁ ≤ d) (hc₂ : c₂ ≤ c) (hd₂ : d₂ ≤ d) :
+    gluePoly c₁ d₁ m + (2 * gluePoly c₂ d₂ m + stepEnvelope t (gluePoly c₂ d₂ m) + 4) ≤
+      3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4 := by
+  have h₁ := gluePoly_mono hc₁ hd₁ (le_refl m)
+  have h₂ := gluePoly_mono hc₂ hd₂ (le_refl m)
+  have hse := stepEnvelope_mono t h₂
+  omega
+
+/-- **Finite-control lift of `qsdhAdversary`.** Fixed reduction overheads `(kGlue, sGlue, c, d)`
+depending only on `(P, deg)` (independent of `n`, `B`, and the forger `A`, including `A.State` and
+`A.encState`) lift any `WithinWeakControl` budget on `A` to `WithinQSDHControl` on
+`qsdhAdversary P deg A` at `weakQSDHControlProfile kGlue sGlue c d B`. -/
+theorem exists_withinQSDHControl_qsdhAdversary (P : PairingGroupFamily) {deg : ℕ → ℕ}
+    (hdeg : ComputableInPolyTime deg encUnary encUnary) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (B : ControlProfile × ControlProfile) (A : WeakForger P),
+        WithinWeakControl P n B A →
+        WithinQSDHControl P n (weakQSDHControlProfile kGlue sGlue c d B)
+          (qsdhAdversary P deg A) := by
+  let encX := encProd encUnary (encQSDHInput P)
+  let encZ1W := encProd encX (encProd (encList encNat) encBits)
+  obtain ⟨t₁a, s₁a, c₁a, d₁a, hc₁a, hd₁a, h1a⟩ := exists_prepare_controlTime
+    (input := encX) (prepare := fun x => (x.1, x.2.desc)) (by realize_ppt)
+  obtain ⟨t₁b, s₁b, c₁b, d₁b, hc₁b, hd₁b, h1b⟩ :=
+    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := encX) fun _ => rfl)
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2W⟩ := exists_keep_ppt_controlTime
+    (input := encZ1W) (program := fun z => P.G₀.sampleNonzeroExp z.1.1 z.1.2.desc) (by realize_ppt)
+  obtain ⟨t₃a, s₃a, c₃a, d₃a, hc₃a, hd₃a, h3aW⟩ :=
+    exists_pure_controlTime (computableInPolyTime_qsdhPrepForge P hdeg)
+  obtain ⟨t₃b, s₃b, c₃b, d₃b, hc₃b, hd₃b, h3b⟩ := exists_keep_controlTime_of_enc
+    (enc₀ := encProd encZ1W encNat) (keep₀ := fun z => ((z.1.1, z.1.2.1), z.2)) (by realize_ppt)
+  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ :=
+    exists_pure_controlTime (computableInPolyTime_qsdhPost P hdeg)
+  let c := c₁a + c₁b + c₂ + c₃a + c₃b + c₄
+  let d := d₁a + d₁b + d₂ + d₃a + d₃b + d₄
+  refine ⟨t₄ + (t₃b + (t₃a + 2) + (t₂ + (t₁b + (t₁a + 2)) + 2) + 2) + 2,
+    s₁b + (s₁a + compOverheadStates) + s₂ + compOverheadStates +
+      (s₃b + (s₃a + compOverheadStates)) + compOverheadStates + s₄ + compOverheadStates,
+    c, d, by omega, by omega, fun n B A ⟨hCommit, hForge⟩ => ?_⟩
+  let encZ1 := encProd encX (encProd (encList encNat) A.encState)
+  let fZ1 := fun z : (ℕ × QSDHInput P) × List ℕ × A.State => (z.1, (z.2.1, A.encState z.2.2))
+  let fZ2 := fun z : ((ℕ × QSDHInput P) × List ℕ × A.State) × ℕ => (fZ1 z.1, z.2)
+  let step1 (t : ℕ → ℕ) (m : ℕ) := 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
+  have hs1 := (h1b (h1a hCommit)).mono le_rfl le_rfl
+    (t₂ := fun x => step1 B.1.profile (encX x).length)
+    fun _ => weakQSDHStep1_le (by omega) (by omega) (by omega) (by omega)
+  have hs2 := (computesInControlTimeOn_pullback (encA := encZ1) (encB := encProd encZ1 encNat)
+    (prog := fun z => (fun β => (z, β)) <$> P.G₀.sampleNonzeroExp z.1.1 z.1.2.desc)
+    fZ1 fZ2 (fun _ => rfl) (fun _ => rfl) (fun _ => by simp [pmf_norm]; rfl) h2W).mono
+    le_rfl le_rfl (t₂ := fun z => 2 * gluePoly c d (encZ1 z).length) fun _ =>
+      Nat.mul_le_mul_left 2 (gluePoly_mono (by omega) (by omega) le_rfl)
+  have hs3a := computesInControlTimeOn_pullback (encA := encProd encZ1 encNat)
+    (encB := encProd encUnary (encProd (encPublicKey P) (encProd (encList encBits) A.encState)))
+    (prog := fun z => pure (qsdhPrepForge P deg z))
+    fZ2 (fun p => (p.1, p.2.1, p.2.2.1, A.encState p.2.2.2)) (fun _ => rfl) (fun _ => rfl)
+    (fun z => by
+      simp only [ProbComp.eval_pure, PMF.pure_map, qsdhPrepForge, fZ2, fZ1]
+      split_ifs <;> try rfl
+      cases qsdhFindZero P z.1.1.2.desc z.1.1.2.powers z.1.2.1 <;> rfl) h3aW
+  have hs3ab := hs3a.bind
+    (t₂' := fun z => stepEnvelope B.2.profile (gluePoly c₃a d₃a (encProd encZ1 encNat z).length))
+    hForge fun z p hp => by
+      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp
+      exact hp ▸ le_stepEnvelope B.2.profile (hs3a.length_le z (by simp))
+  have hs3 := (h3b (f := fZ2) (fun _ => rfl) hs3ab).mono le_rfl le_rfl
+    (t₂ := fun z => step1 B.2.profile (encProd encZ1 encNat z).length)
+    fun _ => weakQSDHStep1_le (by omega) (by omega) (by omega) (by omega)
+  have hs4 := h4.mono le_rfl le_rfl fun _ =>
+    gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
+  have hcomb := ((hs1.bind_seqTime (t₁ := step1 B.1.profile)
+    (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2).bind_seqTime
+      (weakQSDHStep1_mono c d B.2.profile) hs3).bind_seqTime (gluePoly_mono_right c d) hs4
+  dsimp only [WithinQSDHControl, WithinControlProfile, weakQSDHControlProfile]
+  exact (hcomb.mono (by omega) (by omega) fun _ => le_rfl).congr
+    (eval_qsdhAdversary_eq_straightLine P deg A)
+
+/-- **Concrete finite-control Weak Boneh–Boyen security from `q`-SDH.** Any concrete finite-control
+`q`-SDH bound `εQSDH` yields adversary-independent reduction overheads `(kGlue, sGlue, c, d)` such
+that every `WeakForger` obeying `WithinWeakControl` whose commit-stage step envelope fits within
+`deg n` has Weak-CMA success probability at most
+`εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n`. -/
+theorem exists_weakCma_succWithin_of_qsdhControlWithin (P : DecodablePairingGroupFamily)
+    {deg : ℕ → ℕ} (hdeg : ComputableInPolyTime deg encUnary encUnary)
+    (setup : ℕ → PMF P.G₀.Desc) {LD : ℕ → ℕ}
+    (hGroup : ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ LD n)
+    {εQSDH : ℕ → ControlProfile → ℝ≥0}
+    (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
+      (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.SuccWithin (weakCmaGame P setup)
+        (fun n (B : ControlProfile × ControlProfile) A =>
+          stepEnvelope B.1.profile (weakCommitInputLen n (LD n)) ≤ deg n ∧
+            WithinWeakControl P.toPairingGroupFamily n B A)
+        (fun n B =>
+          εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ :=
+    exists_withinQSDHControl_qsdhAdversary P.toPairingGroupFamily hdeg
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A ⟨hcap, hA⟩ => ?_⟩
+  have hbound : ∀ d ∈ (setup n).support,
+      ∀ res ∈ (ProbComp.eval (A.commit n d)).support, res.1.length ≤ deg n := by
+    intro d hd res hres
+    have hlen1 := length_le_length_encList encNat res.1
+    have hlen2 := length_le_encProd_left (encList encNat) A.encState res
+    have hlen3 := hA.1.length_le (n, d) hres
+    have hlenIn := length_weakCommitInput_le P.toPairingGroupFamily n (hGroup n d hd)
+    exact hlen1.trans (hlen2.trans (hlen3.trans ((le_stepEnvelope B.1.profile hlenIn).trans hcap)))
+  exact (succProbability_weakCmaGame_le P deg setup A n hbound).trans
+    (add_le_add (hQSDH n _ _ (hred n B A hA)) le_rfl)
+
 /-- Degree-cap instantiation of `succProbability_weakCmaGame_le`: derives `deg := stepEnvelope
 t₁ (weakCommitInputLen n LD)` from a halting `ComputesInTimeOn` commit clock `t₁` without
 existential schedule unpacking (this does not bound the running time of `qsdhAdversary`). -/
@@ -202,53 +458,7 @@ theorem succProbability_weakCmaGame_le_of_computesInTimeOn
   have hlenIn := length_weakCommitInput_le P.toPairingGroupFamily n (hGroup d hd)
   exact hlen1.trans (hlen2.trans (hlen3.trans (le_stepEnvelope t₁ hlenIn)))
 
-/-- Type-(iv) caller-supplied reduction-side finite-control admissibility predicate for a Weak-CMA
-forger `A` relative to degree schedule `deg` and `ControlProfile` `B`: bounds `A.commit` message
-list length by `deg n` on supported descriptors and assumes `WithinQSDHControl` directly on the
-constructed reduction `qsdhAdversary P deg A` (`#4088`, `#5285`). -/
-@[expose] def WithinWeakControlResources (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) (B : ControlProfile) (A : WeakForger P) : Prop :=
-  (∀ d ∈ (setup n).support, ∀ res ∈ (ProbComp.eval (A.commit n d)).support,
-    res.1.length ≤ deg n) ∧
-    WithinQSDHControl P n B (qsdhAdversary P deg A)
-
-/-- Concrete Weak-CMA error bound from a `q`-SDH error surface `εQSDH`:
-`εQSDH n B + weakCmaConcreteSlack n`. -/
-@[expose] noncomputable def weakCmaConcreteError (εQSDH : ℕ → ControlProfile → ℝ≥0)
-    (n : ℕ) (B : ControlProfile) : ℝ≥0 :=
-  εQSDH n B + weakCmaConcreteSlack n
-
-/-- Conditional intermediate concrete step for Weak-CMA (`Game.SuccWithin`; not a self-contained
-concrete Weak-CMA security theorem or [BonehShoup2023], Section 13.1.1). Assumes caller-supplied
-type-(iv) `WithinWeakControlResources` finite-control bounds directly on the constructed reduction
-`qsdhAdversary P deg A` rather than lifting a control budget on `A` (`#4088`, `#5285`). -/
-theorem weakCma_succWithin_of_reduction_le (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
-    (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-      (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
-    Game.SuccWithin (weakCmaGame P setup)
-      (WithinWeakControlResources P.toPairingGroupFamily deg setup)
-      (weakCmaConcreteError εQSDH) := by
-  intro n B A ⟨hbound, hctrl⟩
-  have h1 := succProbability_weakCmaGame_le P deg setup A n hbound
-  have h2 := hQSDH n B _ hctrl
-  exact h1.trans (add_le_add h2 le_rfl)
-
-/-- **Asymptotic Weak-CMA recovery from concrete finite-control `q`-SDH**: delegates to
-`QSDHHard.weakCma` and `qsdhHard_of_controlWithin` when concrete `q`-SDH success against
-`WithinQSDHControl P` is negligible along every polynomially bounded degree and step profile. -/
-theorem weakCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    {εQSDH : (ℕ → ℕ) → ℕ → ControlProfile → ℝ≥0}
-    (hQSDH : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
-      Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-        (WithinQSDHControl P.toPairingGroupFamily) (εQSDH deg))
-    (hneg : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
-      ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εQSDH deg n B)
-    (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
-    WeakCMA P setup :=
-  QSDHHard.weakCma P setup (qsdhHard_of_controlWithin hQSDH hneg) hsetup
-
-/-! ### Full Boneh–Boyen concrete `(t, q, ε)`, `(t, ε)`, and finite-control reductions -/
+/-! ### Full Boneh–Boyen concrete slack and degree/query-cap instantiations -/
 
 /-- Encoded input-length envelope passed to `FullForger` given group-parameter encoding length
 `≤ LD`, `G₀` element encoding length `≤ LE₀`, and `G₁` element encoding length `≤ LE₁`. -/
@@ -282,12 +492,9 @@ theorem fullCmaConcreteSlack_lt_one {qₛ invDenom n : ℕ} {invOrderExp : ℝ�
   have hinvPos : 0 < invDenom := by omega
   have h1 : ((4 * qₛ : ℕ) : ℝ≥0) * invOrderExp < (1 / 2 : ℝ≥0) := by
     refine (mul_le_mul_of_nonneg_left hinv zero_le).trans_lt ?_
-    rw [← div_eq_mul_inv, div_lt_iff₀ (by positivity : (0 : ℝ≥0) < invDenom)]
-    calc
-      ((4 * qₛ : ℕ) : ℝ≥0) < (1 / 2 : ℝ≥0) * (invDenom : ℝ≥0) := by
-        rw [one_div, ← div_eq_inv_mul, lt_div_iff₀ (by norm_num : (0 : ℝ≥0) < 2)]
-        exact_mod_cast (by omega : 4 * qₛ * 2 < invDenom)
-      _ = (1 / 2 : ℝ≥0) * invDenom := rfl
+    rw [← div_eq_mul_inv, div_lt_iff₀ (by positivity : (0 : ℝ≥0) < invDenom), one_div,
+      ← div_eq_inv_mul, lt_div_iff₀ (by norm_num : (0 : ℝ≥0) < 2)]
+    exact_mod_cast (by omega : 4 * qₛ * 2 < invDenom)
   have h2 : ((3 * qₛ + 7 : ℕ) : ℝ≥0) / 2 ^ n < (1 / 2 : ℝ≥0) := by
     rw [div_lt_iff₀ (by positivity : (0 : ℝ≥0) < 2 ^ n), one_div, ← div_eq_inv_mul,
       lt_div_iff₀ (by norm_num : (0 : ℝ≥0) < 2)]
@@ -360,111 +567,6 @@ theorem succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn
         (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n :=
   succProbability_fullSufCmaWordGame_le_of_queryBounded
     P deg setup A n hGroup (fun _ => hA.isQueryBounded _) hdeg
-
-/-- Type-(iv) caller-supplied reduction-side finite-control admissibility predicate for an adaptive
-`FullForger` relative to query bound `qₛ` and `ControlProfile` `B`: requires `A` to be
-`qₛ n`-query-bounded on supported canonical keys and assumes `WithinQSDHControl` directly on both
-constructed reductions `fullType1QSDHAdversary` and `fullType2QSDHAdversary` (`#4088`, `#5285`). -/
-@[expose] def WithinFullControlResources (P : DecodablePairingGroupFamily) (qₛ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) (B : ControlProfile)
-    (A : FullForger P.toPairingGroupFamily) : Prop :=
-  (∀ d ∈ (setup n).support, ∀ pk : FullPublicKey P.toPairingGroupFamily d,
-      (A n ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩).IsQueryBounded
-        (qₛ n)) ∧
-    WithinQSDHControl P.toPairingGroupFamily n B
-      (fullType1QSDHAdversary P.toPairingGroupFamily qₛ A) ∧
-    WithinQSDHControl P.toPairingGroupFamily n B (fullType2QSDHAdversary P qₛ A)
-
-/-- Concrete Full Boneh–Boyen error bound from a `q`-SDH error surface `εQSDH` and setup law
-`setup`: `2 * εQSDH n B + fullCmaConcreteSlack (qₛ n) invOrderExp n`. -/
-@[expose] noncomputable def fullCmaConcreteError (P : PairingGroupFamily) (qₛ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (εQSDH : ℕ → ControlProfile → ℝ≥0)
-    (n : ℕ) (B : ControlProfile) : ℝ≥0 :=
-  2 * εQSDH n B +
-    fullCmaConcreteSlack (qₛ n)
-      (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n
-
-/-- Conditional intermediate concrete step for Full `sEUF-CMA` (`Game.SuccWithin`; not a
-self-contained concrete Boneh–Boyen security theorem or [BonehShoup2023], Section 13.1.1). Assumes
-caller-supplied type-(iv) `WithinFullControlResources` finite-control bounds directly on
-`fullType1QSDHAdversary` and `fullType2QSDHAdversary` rather than lifting a control budget on `A`
-(`#4088`, `#5285`). -/
-theorem fullSufCma_succWithin_of_reduction_le (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
-    (hqdeg : ∀ n, qₛ n ≤ deg n)
-    (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-      (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
-    Game.SuccWithin (fullSufCmaWordGame P setup) (WithinFullControlResources P qₛ setup)
-      (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) := by
-  intro n B A ⟨hqb, hc1, hc2⟩
-  refine (succProbability_fullSufCmaWordGame_le P deg qₛ setup A n (hqdeg n) hqb).trans ?_
-  have hq1 := hQSDH n B _ hc1
-  have hq2 := hQSDH n B _ hc2
-  dsimp only [fullCmaConcreteError, fullCmaConcreteSlack]
-  rw [two_mul, add_assoc (Game.succProbability _ + _)]
-  gcongr
-
-/-- Conditional intermediate concrete step for Full `EUF-CMA` (`Game.SuccWithin`; not a
-self-contained concrete Boneh–Boyen security theorem or [BonehShoup2023], Section 13.1.1). Assumes
-caller-supplied type-(iv) `WithinFullControlResources` finite-control bounds directly on
-`fullType1QSDHAdversary` and `fullType2QSDHAdversary` rather than lifting a control budget on `A`
-(`#4088`, `#5285`). -/
-theorem fullEufCma_succWithin_of_reduction_le (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
-    (hqdeg : ∀ n, qₛ n ≤ deg n)
-    (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-      (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
-    Game.SuccWithin (fullEufCmaWordGame P setup) (WithinFullControlResources P qₛ setup)
-      (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) :=
-  fun n B A hw => (succProbability_fullEufCmaWordGame_le_sufCma P setup A n).trans
-    (fullSufCma_succWithin_of_reduction_le P deg qₛ setup hqdeg hQSDH n B A hw)
-
-/-- Every uniform strict oracle-PPT `FullForger` and polynomial-time query schedule `qₛ` yield one
-polynomially bounded finite-control `ControlProfile` covering both `fullType1QSDHAdversary` and
-`fullType2QSDHAdversary` across all `n`. -/
-theorem exists_withinQSDHControl_fullTypeQSDHAdversary (P : DecodablePairingGroupFamily)
-    {qₛ : ℕ → ℕ} (hqₛ : ComputableInPolyTime qₛ encUnary encUnary)
-    {A : FullForger P.toPairingGroupFamily} (hA : A.IsPPT) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n,
-        WithinQSDHControl P.toPairingGroupFamily n B
-          (fullType1QSDHAdversary P.toPairingGroupFamily qₛ A) ∧
-        WithinQSDHControl P.toPairingGroupFamily n B (fullType2QSDHAdversary P qₛ A) := by
-  obtain ⟨b₁, hb₁, hw₁⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_fullType1QSDHAdversary P.toPairingGroupFamily hqₛ hA)
-  obtain ⟨b₂, hb₂, hw₂⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_fullType2QSDHAdversary P hqₛ hA)
-  let B : ControlProfile :=
-    ⟨max b₁.tapes b₂.tapes, max b₁.states b₂.states, fun m => b₁.profile m + b₂.profile m⟩
-  refine ⟨B, hb₁.add hb₂, fun n => ⟨?_, ?_⟩⟩
-  · exact (hw₁ n).mono (le_max_left _ _) (le_max_left _ _) fun _ => Nat.le_add_right _ _
-  · exact (hw₂ n).mono (le_max_right _ _) (le_max_right _ _) fun _ => Nat.le_add_left _ _
-
-/-- **Asymptotic Full `sEUF-CMA` recovery from concrete finite-control `q`-SDH**: delegates to
-`QSDHHard.fullSufCma` and `qsdhHard_of_controlWithin`. -/
-theorem fullSufCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    {εQSDH : (ℕ → ℕ) → ℕ → ControlProfile → ℝ≥0}
-    (hQSDH : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
-      Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-        (WithinQSDHControl P.toPairingGroupFamily) (εQSDH deg))
-    (hneg : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
-      ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εQSDH deg n B)
-    (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
-    FullSUFCMA P setup :=
-  QSDHHard.fullSufCma P setup (qsdhHard_of_controlWithin hQSDH hneg) hsetup
-
-/-- **Asymptotic Full `EUF-CMA` recovery from concrete finite-control `q`-SDH**: delegates to
-`QSDHHard.fullEufCma` and `qsdhHard_of_controlWithin`. -/
-theorem fullEufCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    {εQSDH : (ℕ → ℕ) → ℕ → ControlProfile → ℝ≥0}
-    (hQSDH : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
-      Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-        (WithinQSDHControl P.toPairingGroupFamily) (εQSDH deg))
-    (hneg : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
-      ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εQSDH deg n B)
-    (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
-    FullEUFCMA P setup :=
-  QSDHHard.fullEufCma P setup (qsdhHard_of_controlWithin hQSDH hneg) hsetup
 
 /-! ### `0`-query uniform strict-PPT `G₁` exponent-decoding refutation witnesses -/
 
@@ -671,21 +773,6 @@ theorem fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true (P : DecodablePa
     fullEufCmaWordGame P setup (fullZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp) n =
       PMF.pure true := by
   simp only [fullEufCmaWordGame, fullZeroQueryDLogForger,
-    ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, sk⟩ hkeys => ?_
-  simp [fullVerifyWord_zeroQueryDLog P hExp n d hkeys]
-
-/-- `fullZeroQueryDLogForger` wins `fullSufCmaWordGame` with exact law `PMF.pure true`. -/
-theorem fullSufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
-      (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (n : ℕ) :
-    fullSufCmaWordGame P setup (fullZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp) n =
-      PMF.pure true := by
-  simp only [fullSufCmaWordGame, fullSufCmaWordGameAt, fullZeroQueryDLogForger,
     ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
   refine PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
