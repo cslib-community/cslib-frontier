@@ -108,17 +108,16 @@ example :
   have hAB_ne : A ≠ B := by decide
   have hAdet0 : A.det = 0 := by decide
   have hC : (Matrix.diagonal ![(1 : ZMod 3)]).IsSymm := Matrix.isSymm_diagonal _
-  have hCdet : IsUnit (Matrix.diagonal ![(1 : ZMod 3)]).det := by simp
   have hA : A.IsSymm := Matrix.isSymm_diagonal _
   have hB : B.IsSymm := by ext i j; fin_cases i <;> fin_cases j <;> rfl
   let Q₀ : Matrix (Fin 2) (Fin 2) (ZMod 3) := !![1, 1; 0, 1]
-  have hcancel : IsMatCongruent A B := witt_cancellation h2_3 hC hCdet hA hB
+  have hcancel : IsMatCongruent A B := witt_cancellation h2_3 hC hA
     ⟨matBlockDiag (1 : Matrix (Fin 1) (Fin 1) (ZMod 3)) Q₀,
       by rw [show (matBlockDiag (1 : Matrix (Fin 1) (Fin 1) (ZMod 3)) Q₀).det = 1 by decide]
          exact isUnit_one,
       by decide⟩
   let Q₁ : Matrix (Fin 2) (Fin 2) (ZMod 3) := !![1, 2; 0, 1]
-  have hcancelB : IsMatCongruent B A := witt_cancellation_fromBlocks h2_3 hC hCdet hB hA
+  have hcancelB : IsMatCongruent B A := witt_cancellation_fromBlocks h2_3 hC hB
     ⟨Matrix.fromBlocks (1 : Matrix (Fin 1) (Fin 1) (ZMod 3)) 0 0 Q₁,
       by rw [Matrix.det_fromBlocks_zero₂₁, Matrix.det_one, one_mul,
           show Q₁.det = 1 by decide]
@@ -180,8 +179,6 @@ example :
   have hA3_symm : A₃.IsSymm := Matrix.isSymm_diagonal _
   have hA3_det : IsUnit A₃.det := by
     rw [show A₃.det = 4 by decide]; exact isUnit_iff_ne_zero.mpr (by decide)
-  have hC1_symm : C₁.IsSymm := Matrix.isSymm_diagonal _
-  have hC2_symm : C₂.IsSymm := Matrix.isSymm_diagonal _
   have hC1_an : IsAnisotropic C₁ := fun x hx hq => by
     have hx0 : x 0 ≠ 0 := fun h => hx (funext fun i => by fin_cases i; exact h)
     have : x 0 = 0 := by
@@ -199,10 +196,39 @@ example :
   have hsplit2 : IsMatCongruent A₃ (matBlockDiag (hyperbolicSum (ZMod 5) 1) C₂) :=
     ⟨P₂, by rw [show P₂.det = 3 by decide]; exact isUnit_iff_ne_zero.mpr (by decide), by decide⟩
   obtain ⟨_, hC12_cong⟩ := witt_hyperbolic_uniqueness h2_5 hA3_symm hA3_det
-    (by decide : 2 * 1 ≤ 3) hC1_symm hC1_an hsplit1 hC2_symm hsplit2
+    (by decide : 2 * 1 ≤ 3) hC1_an hsplit1 hsplit2
   have hC12_ne : C₁ ≠ C₂ := by decide
   exact ⟨hHsymm, hHdet1, hH1, hAB_ne, hAdet0, hcancel, hcancelB, hdiag,
     ⟨P, hPdet, hPorth, hPe0⟩, hw, hC12_ne, hC12_cong⟩
+
+/-- Concrete singular-`C` Witt cancellation witness (`C = diag(0, 1)` with `C.det = 0`, distinct
+singular `A ≠ B` over `ZMod 3`, and non-block-diagonal congruences coupling the radical of `C` with
+`A`/`B`), checking both `witt_cancellation` and `witt_cancellation_fromBlocks` without
+`IsUnit C.det` or `B.IsSymm`. -/
+example :
+    let C : Matrix (Fin 2) (Fin 2) (ZMod 3) := Matrix.diagonal ![0, 1]
+    let A : Matrix (Fin 2) (Fin 2) (ZMod 3) := Matrix.diagonal ![1, 0]
+    let B : Matrix (Fin 2) (Fin 2) (ZMod 3) := !![1, 1; 1, 1]
+    C.det = 0 ∧ A ≠ B ∧ IsMatCongruent A B ∧ IsMatCongruent B A := by
+  intro C A B
+  have h2_3 : (2 : ZMod 3) ≠ 0 := by decide
+  have hC : C.IsSymm := Matrix.isSymm_diagonal _
+  have hA : A.IsSymm := Matrix.isSymm_diagonal _
+  have hB : B.IsSymm := by ext i j; fin_cases i <;> fin_cases j <;> rfl
+  let P₀ : Matrix (Fin 4) (Fin 4) (ZMod 3) := !![1, 0, 1, 1; 0, 1, 0, 0; 0, 0, 1, 1; 0, 0, 0, 1]
+  have hcancel : IsMatCongruent A B := witt_cancellation h2_3 hC hA
+    ⟨P₀, by rw [show P₀.det = 1 by decide]; exact isUnit_one, by decide⟩
+  let S : Matrix (Fin 2) (Fin 2) (ZMod 3) := !![1, 1; 0, 0]
+  let Q₁ : Matrix (Fin 2) (Fin 2) (ZMod 3) := !![1, 2; 0, 1]
+  have hcancelB : IsMatCongruent B A := witt_cancellation_fromBlocks h2_3 hC hB
+    ⟨Matrix.fromBlocks (1 : Matrix (Fin 2) (Fin 2) (ZMod 3)) S 0 Q₁,
+      by rw [Matrix.det_fromBlocks_zero₂₁, Matrix.det_one, one_mul, show Q₁.det = 1 by decide]
+         exact isUnit_one,
+      by
+        rw [Matrix.fromBlocks_transpose, Matrix.fromBlocks_multiply, Matrix.fromBlocks_multiply]
+        simp [show C * S = 0 by decide, show S.transpose * C = 0 by decide,
+          show Q₁.transpose * B * Q₁ = A by decide]⟩
+  exact ⟨by decide, by decide, hcancel, hcancelB⟩
 
 /-! ### 2. Cartan–Dieudonné `≤ n` Reflections & `O^+(4, ZMod 3)` Case-C Siegel Matrix -/
 

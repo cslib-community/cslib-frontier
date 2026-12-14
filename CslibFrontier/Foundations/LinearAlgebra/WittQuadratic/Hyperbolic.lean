@@ -945,11 +945,10 @@ theorem witt_hyperbolic_decomposition (h2 : (2 : K) ≠ 0) {n : ℕ}
 theorem witt_hyperbolic_uniqueness (h2 : (2 : K) ≠ 0) {n w : ℕ}
     {A : Matrix (Fin n) (Fin n) K} (hA : A.IsSymm) (hAdet : IsUnit A.det) (hw : 2 * w ≤ n)
     {C₁ C₂ : Matrix (Fin (n - 2 * w)) (Fin (n - 2 * w)) K}
-    (hC₁ : C₁.IsSymm) (han₁ : IsAnisotropic C₁)
+    (han₁ : IsAnisotropic C₁)
     (hsplit₁ : IsMatCongruent A
       ((matBlockDiag (hyperbolicSum K w) C₁).submatrix
         (finCongr (Nat.add_sub_cancel' hw).symm) (finCongr (Nat.add_sub_cancel' hw).symm)))
-    (hC₂ : C₂.IsSymm)
     (hsplit₂ : IsMatCongruent A
       ((matBlockDiag (hyperbolicSum K w) C₂).submatrix
         (finCongr (Nat.add_sub_cancel' hw).symm) (finCongr (Nat.add_sub_cancel' hw).symm))) :
@@ -958,6 +957,14 @@ theorem witt_hyperbolic_uniqueness (h2 : (2 : K) ≠ 0) {n w : ℕ}
   refine ⟨hwitt.symm, ?_⟩
   have hcong_sub := hsplit₁.symm.trans hsplit₂
   let e := finCongr (Nat.add_sub_cancel' hw).symm
+  have hC₁ : C₁.IsSymm := by
+    rcases hsplit₁ with ⟨P, _, hPeq⟩
+    have hsym : ((matBlockDiag (hyperbolicSum K w) C₁).submatrix e e).IsSymm :=
+      hPeq ▸ isSymm_conj hA P
+    ext i j
+    have h := congrFun (congrFun hsym (e.symm (Fin.natAdd (2 * w) i)))
+      (e.symm (Fin.natAdd (2 * w) j))
+    simpa [Matrix.transpose_apply, Matrix.submatrix_apply, matBlockDiag_apply] using h
   have hcong_bl : IsMatCongruent (matBlockDiag (hyperbolicSum K w) C₁)
       (matBlockDiag (hyperbolicSum K w) C₂) := by
     have hsub1 : ((matBlockDiag (hyperbolicSum K w) C₁).submatrix e e).submatrix e.symm e.symm =
@@ -970,10 +977,7 @@ theorem witt_hyperbolic_uniqueness (h2 : (2 : K) ≠ 0) {n w : ℕ}
       simp [e]
     rw [← hsub1, ← hsub2]
     exact hcong_sub.submatrix e.symm
-  have hHunit : IsUnit (hyperbolicSum K w).det := by
-    rw [hyperbolicSum_det]
-    exact (isUnit_one.neg).pow w
-  exact witt_cancellation h2 (hyperbolicSum_isSymm K w) hHunit hC₁ hC₂ hcong_bl
+  exact witt_cancellation h2 (hyperbolicSum_isSymm K w) hC₁ hcong_bl
 
 end HyperbolicDecomposition
 
