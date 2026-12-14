@@ -167,12 +167,6 @@ theorem polynomiallyBounded_bgwReductionSteps (c d : ℕ) {tChoose tGuess : ℕ 
   exact polynomiallyBounded_seqTime
     (polynomiallyBounded_seqTime h2g (hpoly1 ht₁)) (hpoly1 ht₂)
 
-private theorem twoStageStep1_mono (c d : ℕ) (t : ℕ → ℕ) :
-    Monotone (Encryption.twoStageStep1 c d t) := fun _ _ hm =>
-  Nat.add_le_add_right (Nat.add_le_add
-    (Nat.mul_le_mul_left 3 (gluePoly_mono le_rfl le_rfl hm))
-    (stepEnvelope_mono t (gluePoly_mono le_rfl le_rfl hm))) 4
-
 /-- Every uniform strict-PPT `StaticAdversary P` admits a single `Encryption.StageControlProfile`
 with polynomially bounded stage schedules witnessing `WithinStaticControl P n B A` for all `n`. -/
 theorem StaticAdversary.IsPPT.exists_withinStaticControl {P : PairingGroupFamily}
@@ -299,8 +293,8 @@ theorem exists_withinBDHEControl_bdheAdversary (P : PairingGroupFamily) :
     unfold Encryption.twoStageStep1
     exact Nat.add_le_add_right (Nat.add_le_add (Nat.mul_le_mul_left 3 hg3)
       (stepEnvelope_mono B.guess.profile hg3)) 4
-  refine (((h1.bind_seqTime (twoStageStep1_mono c d B.choose.profile) h2).bind_seqTime
-    (twoStageStep1_mono c d B.guess.profile) h3).congr
+  refine (((h1.bind_seqTime (Encryption.twoStageStep1_mono c d B.choose.profile) h2).bind_seqTime
+    (Encryption.twoStageStep1_mono c d B.guess.profile) h3).congr
     (program' := fun x : ℕ × BDHEInput P => bdheAdversary P A x.1 x.2) fun x => by
       dsimp only [bdheAdversary, bdhePrepDistinguish]
       simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, Function.comp_def,
