@@ -65,7 +65,7 @@ private theorem exists_taggedPermutationNetwork_of_distinctness_batch {R V E : T
     omega
   have hBv' : B.volume ≤ 114 * N.volume := by omega
   let : LinearOrder (Cslib.BitString (a + a)) := lexOrder _
-  have hsort := hasGraphNetwork_sort_of_tagged (by omega : 0 < w) B hB hBc
+  have hsort := hasGraphNetwork_sort_of_tagged B hB hBc
   let input := (Equiv.punitProd (Fin (2 ^ v))).prodCongr
     (Equiv.refl (Fin (2 ^ w) × Fin (a + a)))
   have hinput : HasGraphNetwork R
