@@ -211,7 +211,7 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
   · by_cases hp2 : qRegOff n W S a + n ≤ p.val ∧ p.val < qRegOff n W S a + n + a
     · rw [ite_eq_right hp1, ite_eq_left hp2, dite_eq_left hp2, hcopy.2 _ (fun i _ h => by omega),
         readBit_of_lt Xz (by omega), show Xz = glue (blockEmb (qAdvOff n W S) hqAdv) z X0 from rfl,
-        glue_blockEmb_apply, dite_eq_left (by omega)]
+        glue_blockEmb_apply, dite_eq_left (by dsimp only; omega)]
       exact congrArg z (Fin.ext (Nat.add_sub_cancel_left _ _))
     · rw [ite_eq_right hp1, ite_eq_right hp2, dite_eq_right hp2]
       by_cases hp3 : qRegOff n W S a ≤ p.val ∧ p.val < qRegOff n W S a + W
@@ -224,7 +224,7 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
             List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
             List.getElem?_append_left (by omega)]
         · rw [hcopy.2 p.val (fun i hi h => hpn (by omega)), hXz_off (by omega),
-            readBit_inputState_of_le (by omega), readBit_inputState_of_le (by omega)]
+            readBit_inputState_of_le (by omega), readBit_inputState_of_le (by dsimp only; omega)]
       · rw [dite_eq_right hp3, hcopy.2 p.val (fun i hi h => hp3 ⟨by omega, by omega⟩),
           hXz_off (by omega), readBit_fin X0]
 
@@ -278,9 +278,8 @@ noncomputable def combinedQAdv (W S a : ℕ) (gs : List GateCode) (φ : Qubits a
     (inputState (S * Universal.slotWidth W + a) (Universal.encodeCircuit W S gs)) φ
 
 theorem norm_combinedQAdv {W S a : ℕ} (gs : List GateCode) {φ : Qubits a} (hφ : ‖φ‖ = 1) :
-    ‖combinedQAdv W S a gs φ‖ = 1 := by
-  dsimp only [combinedQAdv, witLen]
-  rw [LinearIsometry.norm_map, hφ]
+    ‖combinedQAdv W S a gs φ‖ = 1 :=
+  (LinearIsometry.norm_map _ φ).trans hφ
 
 private theorem embedState_combinedQAdv {n W S a : ℕ}
     (h : n + witLen W S a ≤ qWidth n W S a)
@@ -294,9 +293,16 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
   intro N X0 hqAdv
   have hlen : (x ++ Universal.encodeCircuit W S gs).length = n + S * Universal.slotWidth W := by
     simp [Universal.length_encodeCircuit, hx]
-  dsimp only [combinedQAdv, witLen] at h ⊢
-  rw [embedState_embedState,
-    show (blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h) =
+  have h' : n + (S * Universal.slotWidth W + a) ≤ N := h
+  have hL :
+      embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
+        embedState ((blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h'))
+          (glue (blockEmb n h')
+            (inputState (S * Universal.slotWidth W + a) (Universal.encodeCircuit W S gs))
+            (inputState N x)) φ :=
+    embedState_embedState _ _ _ _ φ
+  rw [hL,
+    show (blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h') =
         blockEmb (qAdvOff n W S) hqAdv from DFunLike.ext _ _ fun i =>
       Fin.ext ((Nat.add_assoc i.val _ _).trans (congrArg (i.val + ·) (Nat.add_comm _ _)))]
   refine congrArg (fun s => embedState _ s φ) (funext fun p => ?_)
