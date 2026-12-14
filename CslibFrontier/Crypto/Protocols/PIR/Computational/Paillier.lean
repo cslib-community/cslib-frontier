@@ -146,12 +146,13 @@ private theorem isPPT_bitToNatAdversary {A : Encryption.Adversary} (hA : A.IsPPT
 
 /-- Playing the single-bit IND-CPA game for `paillierEncryptBit` against `A` has the same output
 distribution as playing `Encryption.gameOn valid` for `Paillier.encrypt` against
-`bitToNatAdversary A`, whenever `valid` accepts message pairs strictly below `ofBits pk`. -/
+`bitToNatAdversary A` at the security parameter `n`, whenever `valid n` accepts the message pairs
+in `{0, 1}` that `bitToNatAdversary` submits under a public key `pk` with `1 < ofBits pk`. -/
 theorem eval_game_bitToNatAdversary (gen : ℕ → ProbComp BalancedModulus.Desc)
-    (valid : ℕ → List Bool → ℕ → ℕ → Bool)
-    (hvalid : ∀ n (pk : List Bool) (m₀ m₁ : ℕ), m₀ < ofBits pk → m₁ < ofBits pk →
+    (valid : ℕ → List Bool → ℕ → ℕ → Bool) (n : ℕ)
+    (hvalid : ∀ (pk : List Bool) (m₀ m₁ : ℕ), 1 < ofBits pk → m₀ ≤ 1 → m₁ ≤ 1 →
       valid n pk m₀ m₁ = true)
-    (A : Encryption.Adversary) (bit : Bool) (n : ℕ) :
+    (A : Encryption.Adversary) (bit : Bool) :
     ProbComp.eval (Encryption.game (Paillier.keyGen gen) paillierEncryptBit A bit n) =
       ProbComp.eval
         (Encryption.gameOn valid (Paillier.keyGen gen) Paillier.encrypt
@@ -164,9 +165,9 @@ theorem eval_game_bitToNatAdversary (gen : ℕ → ProbComp BalancedModulus.Desc
   simp only [bitToNatAdversary, ProbComp.eval_map, PMF.monad_bind_eq_bind, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨b₀, b₁⟩, st⟩ _ => ?_
   have hv : valid n (encNat d.modulus)
-      (if b₀ then 1 else 0) (if b₁ then 1 else 0) = true := by
-    have hlt : 1 < d.modulus := d.one_lt_modulus
-    refine hvalid _ _ _ _ ?_ ?_ <;> rw [ofBits_encNat] <;> split_ifs <;> omega
+      (if b₀ then 1 else 0) (if b₁ then 1 else 0) = true :=
+    hvalid _ _ _ ((ofBits_encNat _).symm ▸ d.one_lt_modulus) (by split_ifs <;> omega)
+      (by split_ifs <;> omega)
   simp only [Function.comp_apply, bitToNatChoice, hv, ↓reduceIte, paillierEncryptBit]
   cases bit <;> rfl
 
@@ -179,8 +180,9 @@ theorem indcpa_paillierBit {gen : ℕ → ProbComp BalancedModulus.Desc}
   have hind := Paillier.DCR.indcpaOn_paillier hsize hDCR
   intro A hA
   have hred := hind (bitToNatAdversary A) (isPPT_bitToNatAdversary hA)
-  simpa only [← eval_game_bitToNatAdversary gen Paillier.validMessages
-    (fun _ _ _ _ h₀ h₁ => by simp [Paillier.validMessages, h₀, h₁])] using hred
+  have hgame (n : ℕ) := eval_game_bitToNatAdversary gen Paillier.validMessages n
+    fun _ _ _ hpk h₀ h₁ => by simp only [Paillier.validMessages, decide_eq_true_eq]; omega
+  simpa only [← hgame] using hred
 
 private theorem modulus_lt_two_pow {d : BalancedModulus.Desc} {K : ℕ}
     (hp : d.p.size ≤ K) : d.modulus < 2 ^ (2 * K) := by

@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Nonuniform
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.PaillierFamily
+import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Nonuniform
 import CslibFrontier.Crypto.Computational.Paillier.Nonuniform
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Nonuniform Privacy of Paillier Block-Matrix Single-Server cPIR Families
@@ -43,7 +43,6 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Crypto.BalancedModulus Cslib.Probability Turing.MultiTapeTM
-open scoped Cslib.Probability.PMF
 
 private def advisedBitToNat (A : Encryption.AdvisedAdversaryOf Bool) :
     Encryption.AdvisedAdversaryOf ℕ where
@@ -69,11 +68,8 @@ theorem nonuniformINDCPA_paillierBit {gen : ℕ → ProbComp BalancedModulus.Des
   have hAdv : (advisedBitToNat A).withAdvice advice =
       bitToNatAdversary (A.withAdvice advice) := rfl
   refine hred.congr fun n => ?_
-  dsimp only
-  rw [hAdv, ← eval_game_bitToNatAdversary gen Paillier.validMessages
-      (fun _ _ _ _ h₀ h₁ => by simp [Paillier.validMessages, h₀, h₁]),
-    ← eval_game_bitToNatAdversary gen Paillier.validMessages
-      (fun _ _ _ _ h₀ h₁ => by simp [Paillier.validMessages, h₀, h₁])]
+  simp only [hAdv, ← eval_game_bitToNatAdversary gen Paillier.validMessages n
+    fun _ _ _ hpk h₀ h₁ => by simp only [Paillier.validMessages, decide_eq_true_eq]; omega]
 
 /-- Length-bounded bitwise `NonuniformINDCPAOn` for `(Paillier.keyGen gen, paillierEncryptWord)`
 for any `PolynomiallyBounded` length cap `maxLen` (computable or not), from `NonuniformDCR`
