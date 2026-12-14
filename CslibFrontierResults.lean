@@ -261,6 +261,7 @@ import CslibFrontierResults.Entries.RandomOracleKDF
 import CslibFrontierResults.Entries.ContextFreePushdown
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
+import CslibFrontierResults.Entries.MarkovChainIsing
 import CslibFrontierResults.Entries.ProjectiveNormGraphRectifier
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.MacWilliamsGleasonAndMDS
@@ -301,6 +302,7 @@ import CslibFrontierResults.Entries.ODonnellLowDegreeGranularity
 import CslibFrontierResults.Entries.HananiTutte
 import CslibFrontierResults.Entries.ODonnellMonotoneCoefficient
 import CslibFrontierResults.Entries.SparseRazShpilka
+import CslibFrontierResults.Entries.MarkovChainColoringMetropolis
 import CslibFrontierResults.Entries.TopDownCorrelation
 import CslibFrontierResults.Entries.VeriPBClique
 import CslibFrontierResults.Entries.QuantumCollisionLowerBound
@@ -395,6 +397,7 @@ import CslibFrontierResults.Entries.UniformFanIn
 import CslibFrontierResults.Entries.Pfaffian
 import CslibFrontierResults.Entries.InvertingOntoFunctionsOnto
 import CslibFrontierResults.Entries.ExtractorRTBounds
+import CslibFrontierResults.Entries.MarkovCanonicalPaths
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.WeightedRichardsonPRG
 import CslibFrontierResults.Entries.MatrixBernstein

@@ -7,9 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 public import CslibFrontier.Computability.WordRAM.LayoutExpressionBank
-public import Mathlib.Algebra.Ring.Subsemiring.Basic
+public import Mathlib.Algebra.Ring.Subsemiring.Defs
 public import Mathlib.Algebra.Ring.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
 
 /-!
 # Arithmetic and width bounds for layout words
@@ -19,15 +21,26 @@ polynomial bound relative to the input size. Both classes of functions are close
 under addition and multiplication. Membership of a dimension and its power of two
 is tracked separately because exponentiation need not preserve polynomial growth.
 
+## Main definitions
+
+* `scalars` collects the functions represented by expressions in a fixed environment.
+* `polynomial` collects the functions with a `PolyBounded` estimate at a given scale.
+* `Dimension` records both the index width and its span in either subsemiring.
+
 ## Main results
 
 * `Dimension.add` combines two lane dimensions and their spans.
+* `fits_of_polynomial_le` turns a power bound into an affine word width. The butterfly
+  construction uses this for `ButterflyRoot.generatedBound_fits` in
+  `NativeButterflyGeneratedBounds` and `StageReplay.wordSize_le` in `NativeCheckedStageWidth`.
 * `exists_bank_width` gives one word width for every register of a fixed finite bank.
 -/
 
 public section
 
 namespace Cslib.WordRAM.LayoutExpression
+
+open Turing.MultiTapeTM (PolyBounded)
 
 variable {α : Type*}
 
@@ -41,7 +54,9 @@ variable {α : Type*}
 
 /-- A dimension is available together with the number of lanes it indexes. -/
 structure Dimension (S : Subsemiring (α → ℕ)) (f : α → ℕ) : Prop where
+  /-- The number of bits in a lane index. -/
   value : f ∈ S
+  /-- The number of lanes addressed by that many bits. -/
   span : (fun x => 2 ^ f x) ∈ S
 
 /-- Concatenating two lane indices multiplies their spans. -/
@@ -56,37 +71,26 @@ theorem Scalar.dimension {n : ℕ} {env : α → Fin n → ℕ} {f : α → ℕ}
     (hf : Scalar env f) : Dimension (scalars env) f :=
   ⟨hf, hf.pow2⟩
 
-/-- Inputs may have the same scale but different data. The exponent is uniform over
-all of them, including those of scale zero. -/
+/-- The subsemiring of functions bounded by a polynomial in the input scale.
+Inputs of the same scale may carry different data. -/
 @[expose] def polynomial (scale : α → ℕ) : Subsemiring (α → ℕ) where
-  carrier := {f | ∃ k : ℕ, ∀ x, f x ≤ (scale x + 2) ^ k}
-  zero_mem' := ⟨0, fun _ => Nat.zero_le _⟩
-  one_mem' := ⟨0, fun _ => by simp⟩
-  add_mem' := by
-    rintro f g ⟨p, hf⟩ ⟨q, hg⟩
-    refine ⟨p + q + 1, fun x => ?_⟩
-    have pos : 0 < scale x + 2 := by omega
-    have l := (hf x).trans (Nat.pow_le_pow_right pos (Nat.le_add_right p q))
-    have r := (hg x).trans (Nat.pow_le_pow_right pos (Nat.le_add_left q p))
-    rw [Pi.add_apply, pow_succ]
-    exact (Nat.add_le_add l r).trans (by rw [← Nat.mul_two]; gcongr; omega)
-  mul_mem' := by
-    rintro f g ⟨p, hf⟩ ⟨q, hg⟩
-    exact ⟨p + q, fun x => (Nat.mul_le_mul (hf x) (hg x)).trans_eq (pow_add ..).symm⟩
+  carrier := {f | PolyBounded scale f}
+  zero_mem' := PolyBounded.const 0
+  one_mem' := PolyBounded.const 1
+  add_mem' := PolyBounded.add
+  mul_mem' := PolyBounded.mul
 
-/-- A polynomial magnitude bound costs a constant multiple of the input word length. -/
+/-- A fixed power of `s + 2` fits in an affine function of the input width `w`.
+The bound still gives `k + 1` bits at width zero. -/
 theorem fits_of_polynomial_le {m s k w : ℕ} (h : m ≤ (s + 2) ^ k) (small : Fits w s) :
     Fits (k * (w + 1) + 1) m := by
-  have pos := Nat.two_pow_pos w
   have room : s + 2 ≤ 2 ^ (w + 1) := by
-    change s < 2 ^ w at small
+    have hs : s + 1 ≤ 2 ^ w := small
     rw [pow_succ]
     omega
-  have le := h.trans (Nat.pow_le_pow_left room k)
-  change m < 2 ^ (k * (w + 1) + 1)
-  rw [Nat.mul_comm k, pow_succ, pow_mul]
-  have := pow_pos (Nat.two_pow_pos (w + 1)) k
-  omega
+  have bound := h.trans (Nat.pow_le_pow_left room k)
+  rw [← pow_mul, Nat.mul_comm] at bound
+  exact bound.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _))
 
 /-- All words in a fixed finite bank fit at a common width depending only on the input
 width. The bank may be empty. -/
@@ -94,10 +98,13 @@ theorem exists_bank_width {ι : Type*} [Finite ι] {s : α → ℕ} {f : α → 
     (h : ∀ i, (fun x => f x i) ∈ polynomial s) :
     ∃ k : ℕ, ∀ x w, Fits w (s x) → ∀ i, Fits (k * (w + 1) + 1) (f x i) := by
   let := Fintype.ofFinite ι
-  have ex (i : ι) : ∃ k : ℕ, ∀ x, f x i ≤ (s x + 2) ^ k := h i
-  choose degree bound using ex
-  refine ⟨Finset.univ.sup degree, fun x w hw i => fits_of_polynomial_le ?_ hw⟩
-  exact (bound i x).trans (Nat.pow_le_pow_right (by omega)
-    (Finset.le_sup (f := degree) (Finset.mem_univ i)))
+  have total : PolyBounded s (fun x => ∑ i, f x i) :=
+    PolyBounded.sum Finset.univ (u := fun i x => f x i) fun i _ => h i
+  have shifted : PolyBounded (fun x => s x + 2) (fun x => ∑ i, f x i) :=
+    total.grow fun x => Nat.le_add_right _ _
+  obtain ⟨k, bound⟩ := shifted.exists_le_pow fun _ => Nat.le_add_left _ _
+  refine ⟨k, fun x w hw i => fits_of_polynomial_le ?_ hw⟩
+  exact (Finset.single_le_sum (f := f x) (fun _ _ => Nat.zero_le _)
+    (Finset.mem_univ i)).trans (bound x)
 
 end Cslib.WordRAM.LayoutExpression
