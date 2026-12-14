@@ -357,7 +357,7 @@ private theorem split_top_wire_sum {n m : ℕ} (w : List ℤ) (wires : List ℕ)
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, toWire]
     split_ifs with hk
     · simp [Fin.ext_iff]
-    · simp only [reduceCtorEq, false_iff]
+    · simp only [false_iff]
       intro hEq
       exact hk (hEq ▸ i.isLt)
   · refine Finset.sum_congr rfl fun j _ => ?_
@@ -366,7 +366,7 @@ private theorem split_top_wire_sum {n m : ℕ} (w : List ℤ) (wires : List ℕ)
     refine Finset.sum_congr (Finset.ext fun k => ?_) fun _ _ => rfl
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, toWire]
     split_ifs with hk
-    · simp only [reduceCtorEq, false_iff]
+    · simp only [false_iff]
       omega
     · simp only [Sum.inr.injEq, Fin.ext_iff]
       omega
@@ -536,7 +536,7 @@ private theorem eval_extractSparseForm_bottom {n : ℕ} (C : Circuit IntThreshol
           refine Finset.sum_congr rfl fun k _ => ?_
           have hlt_k : bg.2.getD k.val 0 < n := hbg_in _ (List.getD_mem 0 k.isLt)
           dsimp only [f]
-          rw [if_pos hlt_k, dite_eq_left hlt_k, getD_evalCode_input C a hlt_k]
+          rw [ite_eq_left hlt_k, dite_eq_left hlt_k, getD_evalCode_input C a hlt_k]
   rw [eval_gate_code_eq C a hj, evalBottomGate, hsumEq]
 
 private theorem sum_filter_nonzero_topW {n : ℕ} (cands : List BottomGate) (a : Fin n → Bool) :
@@ -1859,7 +1859,7 @@ private theorem bestScale_nil (c : ℕ) : bestScale c [] = 0 := by
     | nil => rfl
     | cons p ps ih =>
       have hp : p.2 = 0 := hl p (List.mem_cons_self ..)
-      rw [List.foldl_cons, if_neg (by omega)]
+      rw [List.foldl_cons, ite_eq_right (by omega)]
       exact ih fun q hq => hl q (List.mem_cons_of_mem _ hq)
   dsimp only [bestScale]
   change (((List.range (scaleCount c)).map fun j => (j, 0)).foldl
@@ -1901,7 +1901,6 @@ private example :
     rw [hs_eq]
     dsimp only [fEmpty, sparseThresholdN0, scaleQ]
     rw [Nat.mul_left_comm 64 4, Nat.mul_div_cancel_left _ (by decide)]
-    ring
   refine ⟨⟨by decide, by decide⟩, ?_, ?_, by decide, by decide,
     by decide, by decide, ⟨by decide, by decide⟩, ?_, by decide, ⟨by decide, by decide⟩, ?_,
     by decide, hs_eq, ?_⟩
