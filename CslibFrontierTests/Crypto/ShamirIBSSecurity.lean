@@ -384,7 +384,7 @@ private theorem not_eufIdCma_rsa35_zeroQueryOne :
     (Filter.Eventually.of_forall fun _ desc hdesc => by
       simp only [PMF.mem_support_pure_iff] at hdesc
       subst hdesc
-      decide)
+      decide).frequently
 
 private theorem not_eufIdCma_bertrand_const_challenge :
     ¬ EUFIDCMA bertrandRSAGen (fun _ => 2) :=
@@ -408,7 +408,7 @@ private theorem not_eufIdCma_rsa35_e1 :
     (Filter.Eventually.of_forall fun _ desc hdesc => by
       simp only [PMF.mem_support_pure_iff] at hdesc
       subst hdesc
-      rfl)
+      rfl).frequently
 
 private example {εRSA : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
     (hrsa : Game.SuccWithin (rsaInversionGame bertrandRSAGen) WithinRSAInversionControl εRSA)
