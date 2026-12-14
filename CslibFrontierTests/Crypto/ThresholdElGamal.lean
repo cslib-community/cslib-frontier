@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.ThresholdElGamal.Security
+import CslibFrontier.Crypto.Computational.ThresholdRSA.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
 import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
@@ -765,6 +766,78 @@ theorem negative_boundary_witnesses :
       ∑ i ∈ S0, lagrangeInt 3 S0 i * share i ≠ 6 * 5 ∧
       extractSig 5 6 wSmall x ≠ x ^ 5 := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+section ComputationalConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.ThresholdRSA Cslib.Probability
+open scoped NNReal
+
+private def compDesc253 : RSADesc where
+  p := 11
+  q := 23
+  e := 7
+  d := 63
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+-- Non-vacuous `< 1` regime for `threshConcreteError`: at `parties = 3, threshold = 2,
+-- keyBound = 32, qC = 1, qD = 0, n = 16`, `threshQueryMax = 2` and `εRSA = 1 / 16` give `< 1`.
+example : threshConcreteError 3 2 32 1 0 16 (1 / 16) < 1 := by
+  refine threshConcreteError_lt_one 3 2 32 1 0 16 (1 / 16) ?_ ?_
+  · rw [← NNReal.coe_le_coe]
+    push_cast [threshQueryMax]
+    norm_num
+  · decide
+
+-- Concrete `1 / φ(N)` guessing break and `WithinRSAUnitControl` refutation on `compDesc253`.
+example :
+    Game.succProbability (rsaUnitInversionGame (fun _ => PMF.pure compDesc253)
+      rsaUnitTrivialOneInverter 0) = (220 : ℝ≥0)⁻¹ ∧
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin (rsaUnitInversionGame (fun _ => PMF.pure compDesc253))
+        WithinRSAUnitControl (fun _ _ => (221 : ℝ≥0)⁻¹) := by
+  refine ⟨?_, ?_⟩
+  · simp only [succProbability_rsaUnitInversionGame_trivialOne, PMF.pure_apply, eq_comm,
+      RSADesc.totient, compDesc253]
+    rw [← NNReal.coe_inj]
+    push_cast
+    norm_num
+  · obtain ⟨B, hB, _, hnot⟩ :=
+      not_rsaUnitControlWithin_of_totient_le (fun _ => PMF.pure compDesc253)
+        (ε := fun _ _ => (221 : ℝ≥0)⁻¹) 0 220 fun d hd => by
+          simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+          subst hd
+          decide
+    exact ⟨B, hB, hnot (by
+      rw [← NNReal.coe_lt_coe]
+      push_cast
+      norm_num)⟩
+
+-- Concrete `1`-query trapdoor break on `compDesc253`: exact `succProbability = 1`,
+-- `Game.SuccWithin` refutation below `1 / 2`, and asymptotic `StaticUnverifiedThreshRSAEUFCMA`
+-- refutation.
+example :
+    Game.succProbability (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure compDesc253) 3 2
+      (rsaTrapdoorForger 253 63 8) 0) = 1 ∧
+    (∃ r : ThreshRSAControlResources, PolynomiallyBounded r.inv.profile ∧
+      ¬ Game.SuccWithin (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure compDesc253) 3 2)
+        (WithinThreshRSAControl 3 2) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+    ¬ StaticUnverifiedThreshRSAEUFCMA (fun _ => PMF.pure compDesc253) 3 2 := by
+  have hm0 : safePrimeM compDesc253 ≠ 0 := by decide
+  refine ⟨succProbability_rsaTrapdoorForger_pure_eq_one 3 2 8 0 compDesc253 (by decide) hm0
+    (by decide), ?_, ?_⟩
+  · obtain ⟨r, hr, _, _, _, hnot⟩ :=
+      not_threshRSASuccWithin_of_key_mass (fun _ => PMF.pure compDesc253) 3 2 8 compDesc253
+        (ε := fun _ _ => (1 / 2 : ℝ≥0)) 0 (by decide) hm0 (by decide)
+    exact ⟨r, hr, hnot (by simp; norm_num)⟩
+  · exact not_staticUnverifiedThreshRSA_eufCma_of_nonNegligible_key
+      (fun _ => PMF.pure compDesc253) 3 2 compDesc253 (by decide) hm0 fun hneg =>
+        not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) (by simpa using hneg)
+
+end ComputationalConcrete
 
 end CslibFrontierTests.Crypto.ThresholdRSA
 
