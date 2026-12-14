@@ -17369,3 +17369,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.DCL
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.Machine
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.Setup
