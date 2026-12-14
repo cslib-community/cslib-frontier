@@ -1171,16 +1171,31 @@ private theorem safeBranchMeta_valid (c : ℕ) (x : Σ n, Circuit IntThreshold.s
 private theorem computableInPolyTime_maskDot :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × List ℤ => maskDot p.1.1 p.1.2 p.2)
       (encProd (encProd (encList encNat) encBits) (encList encIntBin)) encIntBin := by
-  have _ : ComputableInPolyTime
-      (fun q : ((List ℕ × List Bool) × List ℤ) × (ℕ × Bool) => q.1.2.getD q.2.1 0)
-      (encProd (encProd (encProd (encList encNat) encBits) (encList encIntBin))
-        (encProd encNat encBool)) encIntBin :=
-    ComputableInPolyTime.listGetD_binary (encA := encIntBin) 0 (by polytime) (by polytime)
-  have _ : ComputableInPolyTime
-      (fun p : (List ℕ × List Bool) × List ℤ => p.1.2)
-      (encProd (encProd (encList encNat) encBits) (encList encIntBin)) (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (by polytime)
-  polytime [maskDot]
+  open ComputableInPolyTime in
+  let encPairs := encProd (encList encNat) encBits
+  let encS := encProd encPairs (encList encIntBin)
+  let encP := encProd encNat encBool
+  have hz := (zip encNat encBool).comp
+    ((fst encPairs (encList encIntBin)).fst'.prod
+      (bitsToList.comp (fst encPairs (encList encIntBin)).snd'))
+  have hxW := (snd encPairs (encList encIntBin)).comp (fst encS encP)
+  have ha := snd encS encP
+  have hm := mapWithInput
+    (f := fun (q : (List ℕ × List Bool) × List ℤ) (p : ℕ × Bool) =>
+      if p.2 then q.2.getD p.1 0 else 0) hz
+    (ComputableInPolyTime.ite ha.snd'
+      (listGetD_binary (encA := encIntBin) (0 : ℤ) hxW ha.fst') (const (0 : ℤ)))
+  exact (intBin_sum.comp hm).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computableInPolyTime_maskDot'
+    {α : Type} {enc : α ↪ List Bool}
+    {vsFn : α → List ℕ} {bsFn : α → List Bool} {wsFn : α → List ℤ}
+    (hvs : ComputableInPolyTime vsFn enc (encList encNat))
+    (hbs : ComputableInPolyTime bsFn enc encBits)
+    (hws : ComputableInPolyTime wsFn enc (encList encIntBin)) :
+    ComputableInPolyTime (fun a => maskDot (vsFn a) (bsFn a) (wsFn a)) enc encIntBin :=
+  computableInPolyTime_maskDot.comp ((hvs.prod hbs).prod hws)
 
 private theorem computableInPolyTime_sideGateAcc
     {varsFn : SparsePartition → List ℕ} {gatesFn : SparsePartition → List BottomGate}
@@ -1191,25 +1206,45 @@ private theorem computableInPolyTime_sideGateAcc
         if decide (g.bias < maskDot (varsFn p.1.1) p.2 g.weights +
           maskDot p.1.1.freeVars p.1.2 g.weights) then g.topW else 0).sum)
       (encProd (encProd encSparsePartition encBits) encBits) encIntBin := by
-  have _ := hvars
-  have _ := hgates
-  polytime
+  open ComputableInPolyTime in
+  let encL := encProd encSparsePartition encBits
+  let encIn := encProd encL encBits
+  have hP := (fst encL encBits).fst'
+  have hP' := hP.comp (fst encIn encBottomGate)
+  have haF' := (fst encL encBits).snd'.comp (fst encIn encBottomGate)
+  have haS' := (snd encL encBits).comp (fst encIn encBottomGate)
+  have hg := snd encIn encBottomGate
+  have hdot := intBin_add'
+    (computableInPolyTime_maskDot' (hvars.comp hP') haS' (encBottomGate_weights_polyTime hg))
+    (computableInPolyTime_maskDot' (encSparsePartition_freeVars_polyTime hP') haF'
+      (encBottomGate_weights_polyTime hg))
+  exact intBin_sum.comp (mapWithInput
+    (f := fun (p : (SparsePartition × List Bool) × List Bool) (g : BottomGate) =>
+      if decide (g.bias < maskDot (varsFn p.1.1) p.2 g.weights +
+        maskDot p.1.1.freeVars p.1.2 g.weights) then g.topW else 0)
+    (hgates.comp hP)
+    (ComputableInPolyTime.ite (intBin_lt' (encBottomGate_bias_polyTime hg) hdot)
+      (encBottomGate_topW_polyTime hg) (const (0 : ℤ))))
 
 private theorem computableInPolyTime_redPoint :
     ComputableInPolyTime (fun p : (SparsePartition × List Bool) × List Bool =>
       redPoint p.1.1 p.1.2 p.2)
       (encProd (encProd encSparsePartition encBits) encBits) encDomPoint := by
-  have _ := computableInPolyTime_sideGateAcc
-    (encSparsePartition_leftVars_polyTime .id') (encSparsePartition_leftOnly_polyTime .id')
-  polytime [redPoint]
+  open ComputableInPolyTime in
+  have hgates := computableInPolyTime_sideGateAcc
+    (encSparsePartition_leftVars_polyTime id') (encSparsePartition_leftOnly_polyTime id')
+  exact encDomPoint_mk_polyTime (const (0 : ℕ)) (const true) (by polytime)
+    (intBin_add' (by polytime) hgates)
 
 private theorem computableInPolyTime_bluePoint :
     ComputableInPolyTime (fun p : (SparsePartition × List Bool) × List Bool =>
       bluePoint p.1.1 p.1.2 p.2)
       (encProd (encProd encSparsePartition encBits) encBits) encDomPoint := by
-  have _ := computableInPolyTime_sideGateAcc
-    (encSparsePartition_rightVars_polyTime .id') (encSparsePartition_rightOnly_polyTime .id')
-  polytime [bluePoint]
+  open ComputableInPolyTime in
+  have hgates := computableInPolyTime_sideGateAcc
+    (encSparsePartition_rightVars_polyTime id') (encSparsePartition_rightOnly_polyTime id')
+  exact encDomPoint_mk_polyTime (const (0 : ℕ)) (const false) (by polytime)
+    (intBin_sub' (by polytime) hgates)
 
 private theorem computableInPolyTime_mkBranchMeta :
     ComputableInPolyTime mkBranchMeta encSparsePartition encBranchMeta := by
@@ -1241,20 +1276,62 @@ private theorem computableInPolyTime_mkBranchMeta :
 
 private theorem computableInPolyTime_validBranchMeta :
     ComputableInPolyTime validBranchMeta encBranchMeta encBool := by
-  have hmk := computableInPolyTime_mkBranchMeta
-  have _ : ComputableInPolyTime domParams encSparsePartition encDomPassParams :=
-    encBranchMeta_par_polyTime hmk
-  have _ : ComputableInPolyTime maxCoordBound encSparsePartition encNat :=
-    encBranchMeta_coordBound_polyTime hmk
-  have _ : ComputableInPolyTime leafAccBound encSparsePartition encNat :=
-    encBranchMeta_accBound_polyTime hmk
-  polytime [validBranchMeta]
+  open ComputableInPolyTime in
+  have hP := encBranchMeta_part_polyTime id'
+  have hm := computableInPolyTime_mkBranchMeta.comp hP
+  have h1 := unary_beq ((length_list encNat).comp (encSparsePartition_leftVars_polyTime hP))
+    (encSparsePartition_scaleS_polyTime hP)
+  have h2 := unary_beq ((length_list encNat).comp (encSparsePartition_rightVars_polyTime hP))
+    (encSparsePartition_scaleS_polyTime hP)
+  have h3 := unary_beq (unary_sub'
+    ((length_list encNat).comp (encSparsePartition_freeVars_polyTime hP))
+    (encSparseCircuitForm_n_polyTime (encSparsePartition_form_polyTime hP))) (const 0)
+  have h4 : ComputableInPolyTime (fun m : BranchMeta =>
+      decide (m.par = (mkBranchMeta m.part).par)) encBranchMeta encBool :=
+    (encBranchMeta_par_polyTime id').decide_eq' (encBranchMeta_par_polyTime hm)
+  have h5 : ComputableInPolyTime (fun m : BranchMeta =>
+      decide (m.coordBound = (mkBranchMeta m.part).coordBound)) encBranchMeta encBool :=
+    (encBranchMeta_coordBound_polyTime id').decide_eq' (encBranchMeta_coordBound_polyTime hm)
+  have h6 : ComputableInPolyTime (fun m : BranchMeta =>
+      decide (m.accBound = (mkBranchMeta m.part).accBound)) encBranchMeta encBool :=
+    (encBranchMeta_accBound_polyTime id').decide_eq' (encBranchMeta_accBound_polyTime hm)
+  have h7 := unary_beq (encBranchMeta_rounds_polyTime id') (encBranchMeta_rounds_polyTime hm)
+  have h8 := unary_beq (encBranchMeta_bAcc_polyTime id')
+    (binary_size.comp (binary_add' (binary_mul' (const 2) (encBranchMeta_accBound_polyTime id'))
+      (const 1)))
+  have htopSum (f : SparsePartition → List BottomGate)
+      (hf : ComputableInPolyTime f encSparsePartition (encList encBottomGate)) :=
+    binary_sum.comp ((map (intBin_natAbs.comp (encBottomGate_topW_polyTime id'))).comp (hf.comp hP))
+  have hlhs := binary_add' (binary_add' (htopSum _ (encSparsePartition_crossing_polyTime id'))
+    (htopSum _ (encSparsePartition_leftOnly_polyTime id')))
+    (htopSum _ (encSparsePartition_rightOnly_polyTime id'))
+  have hrhs := htopSum (fun P => P.form.bottomGates)
+    (encSparseCircuitForm_bottomGates_polyTime (encSparsePartition_form_polyTime id'))
+  have h9 := binary_lt' hlhs (binary_add' hrhs (const 1))
+  exact (bool_and' (bool_and' (bool_and' (bool_and' h1 h2) (bool_and' h3 h4))
+    (bool_and' (bool_and' h5 h6) (bool_and' h7 h8))) h9).of_enc_eq fun m => by
+      congr 1
+      rw [Bool.eq_iff_iff]
+      simp only [validBranchMeta, Bool.and_eq_true, Function.comp_apply, and_assoc]
+      simp only [beq_iff_eq, decide_eq_true_eq, Nat.sub_eq_zero_iff_le, Nat.lt_succ_iff]
+      simp only [mkBranchMeta, Function.comp_def]
 
 private theorem computableInPolyTime_leafSortKey :
     ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × DomPoint =>
       leafSortKey q.1.1 q.1.2.1 q.1.2.2 q.2)
       (encProd (encProd encNat (encProd encUnary encUnary)) encDomPoint) encBits := by
-  polytime [leafSortKey]
+  open ComputableInPolyTime in
+  let encK := encProd encNat (encProd encUnary encUnary)
+  have hb0 : ComputableInPolyTime (fun b : Bool => [!b]) encBool encBits := of_finite _
+  have hbit := hb0.comp (encDomPoint_isRed_polyTime (snd encK encDomPoint))
+  have hacc := intBin_toNat.comp (intBin_sub'
+    (intBin_natCast.comp (fst encK encDomPoint).fst')
+    (encDomPoint_acc_polyTime (snd encK encDomPoint)))
+  have hmid := bitsLow (fst encK encDomPoint).snd'.fst' hacc
+  have hhi := bitsLow (fst encK encDomPoint).snd'.snd'
+    (encDomPoint_subId_polyTime (snd encK encDomPoint))
+  exact (bitsAppend (bitsAppend hbit hmid) hhi).of_enc_eq fun _ =>
+    congrArg encBits (by dsimp only [leafSortKey, Function.comp_apply])
 
 private theorem two_pow_scaleS_le_branchPotBound (m : BranchMeta)
     (hm : validBranchMeta m = true) :
@@ -1471,10 +1548,11 @@ private theorem computableInO_masks_box {varsFn : SparsePartition → List ℕ}
   open ComputableInPolyTime in
   let lenFn (p : BranchMeta × ℕ) : ℕ :=
     if validBranchMeta p.1 then (varsFn p.1.part).length else 0
-  have hlenPT : ComputableInPolyTime lenFn (encProd encBranchMeta encNat) encNat := by
-    have _ := computableInPolyTime_validBranchMeta
-    have _ := hvars
-    polytime [lenFn]
+  have hlenPT : ComputableInPolyTime lenFn (encProd encBranchMeta encNat) encNat :=
+    ComputableInPolyTime.ite (computableInPolyTime_validBranchMeta.comp (fst encBranchMeta encNat))
+      ((length_list_binary encNat).comp
+        (hvars.comp (encBranchMeta_part_polyTime (fst encBranchMeta encNat))))
+      (const 0)
   obtain ⟨dL, io_len⟩ := hlenPT.exists_computableInO_pow
   obtain ⟨dM, io_masks⟩ := computableInO_allMasks
   let D := max dL dM
@@ -1583,8 +1661,10 @@ private theorem computableInO_initHalf {varsFn : SparsePartition → List ℕ}
   open ComputableInPolyTime in
   have hctxPT : ComputableInPolyTime (fun p : BranchMeta × ℕ =>
       (p.1.part, BitString.lowBits p.1.part.freeVars.length p.2))
-      (encProd encBranchMeta encNat) (encProd encSparsePartition encBits) := by
-    polytime
+      (encProd encBranchMeta encNat) (encProd encSparsePartition encBits) :=
+    (encBranchMeta_part_polyTime (fst encBranchMeta encNat)).prod
+      (bitsLow ((length_list encNat).comp (encSparsePartition_freeVars_polyTime
+        (encBranchMeta_part_polyTime (fst encBranchMeta encNat)))) (snd encBranchMeta encNat))
   obtain ⟨_, io_ctx⟩ := computableInO_polyTime_box hctxPT
   obtain ⟨_, io_masks⟩ := computableInO_filteredMasks_box hvars hspec hle
   have hP_sz : (fun p : BranchMeta × ℕ =>
@@ -1632,11 +1712,9 @@ private theorem computableInO_initPoints :
       (fun p => linearPolyBox (encProd encBranchMeta encNat p).length (branchPotBound p.1)
         (branchWidthSq p) d) := by
   open ComputableInPolyTime in
-  obtain ⟨_, io_par⟩ := computableInO_polyTime_box (by
-    have _ := computableInPolyTime_validBranchMeta
-    polytime : ComputableInPolyTime (fun p : BranchMeta × ℕ =>
-      if validBranchMeta p.1 then p.1.par else default) (encProd encBranchMeta encNat)
-      encDomPassParams)
+  obtain ⟨_, io_par⟩ := computableInO_polyTime_box
+    (ComputableInPolyTime.ite (computableInPolyTime_validBranchMeta.comp (fst encBranchMeta encNat))
+      (encBranchMeta_par_polyTime (fst encBranchMeta encNat)) (const default))
   obtain ⟨_, io_red⟩ := computableInO_initHalf (encSparsePartition_leftVars_polyTime id')
     (fun m hm => by
       simp only [validBranchMeta, Bool.and_eq_true, decide_eq_true_eq] at hm
@@ -1907,9 +1985,9 @@ private theorem computableInO_runBentleyBranch :
         (branchWidthSq p) d) := by
   open ComputableInPolyTime in
   have hnPT : ComputableInPolyTime (fun p : BranchMeta × ℕ =>
-      if validBranchMeta p.1 then p.1.rounds else 0) (encProd encBranchMeta encNat) encNat := by
-    have _ := computableInPolyTime_validBranchMeta
-    polytime
+      if validBranchMeta p.1 then p.1.rounds else 0) (encProd encBranchMeta encNat) encNat :=
+    ComputableInPolyTime.ite (computableInPolyTime_validBranchMeta.comp (fst encBranchMeta encNat))
+      (unary_to_binary.comp (encBranchMeta_rounds_polyTime (fst encBranchMeta encNat))) (const 0)
   obtain ⟨dN, io_n⟩ := hnPT.exists_computableInO_pow
   obtain ⟨dI, io_init⟩ := computableInO_initPoints
   obtain ⟨dP, io_pass⟩ := computableInO_bentleyPass
@@ -1998,8 +2076,10 @@ private theorem computableInO_leafSort :
       (p.1.accBound, p.1.bAcc, p.1.par.bSub)) (encProd encBranchMeta encNat)
       (encProd encNat (encProd encUnary encUnary)))
   obtain ⟨dB, io_bits⟩ := computableInO_polyTime_box (by
-    polytime : ComputableInPolyTime (fun p : BranchMeta × ℕ => 1 + p.1.bAcc + p.1.par.bSub)
-      (encProd encBranchMeta encNat) encNat)
+    open ComputableInPolyTime in
+    exact unary_to_binary.comp (unary_add' (unary_add' (const 1)
+      (encBranchMeta_bAcc_polyTime (fst encBranchMeta encNat)))
+      (encDomPassParams_bSub_polyTime (encBranchMeta_par_polyTime (fst encBranchMeta encNat)))))
   have hRun_len : (fun p : BranchMeta × ℕ => (runBentleyBranch p.1 p.2).length) ≼
       fun p => branchPotBound p.1 := ⟨1, fun p => by
     dsimp only; rw [one_mul]; exact (inner_traj_bounds p _ le_rfl).1.trans (Nat.le_succ _)⟩
@@ -2125,12 +2205,18 @@ private theorem computableInO_countBranch :
 
 private theorem computableInPolyTime_safePartition (c : ℕ) :
     ComputableInPolyTime (safePartition c) (encIntThresholdCircuit 1) encSparsePartition := by
-  have _ := computableInPolyTime_sparseDepthTwoGuardBool c
-  have _ := (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
-    encIntThresholdOp 1).fst'
-  have _ := computableInPolyTime_computePartition c
-  have _ := computableInPolyTime_extractSparseForm
-  polytime [safePartition]
+  open ComputableInPolyTime in
+  have hcond := bool_and' (computableInPolyTime_sparseDepthTwoGuardBool c)
+    (unary_beq (unary_sub' (const (sparseThresholdN0 c))
+      ((Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
+        encIntThresholdOp 1).fst')) (const 0))
+  have hthen := (computableInPolyTime_computePartition c).comp
+    computableInPolyTime_extractSparseForm
+  exact (ComputableInPolyTime.ite hcond hthen (const default)).of_enc_eq fun x => by
+    dsimp only [safePartition]
+    congr 1
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.and_eq_true, beq_iff_eq, Nat.sub_eq_zero_iff_le, decide_eq_true_eq]
 
 private def outerStep (q : BranchMeta × ℕ × ℕ) : BranchMeta × ℕ × ℕ :=
   (q.1, q.2.1 + 1, q.2.2 + countBranch q.1 q.2.1)
@@ -2445,7 +2531,9 @@ private theorem outerStep_eq_countPartitionSharpSAT (c : ℕ)
     (x : Σ n, Circuit IntThreshold.signature n 1) :
     countPartitionSharpSAT (safePartition c x) =
       (outerStep^[2 ^ (safePartition c x).freeVars.length] (safeBranchMeta c x, 0, 0)).2.2 := by
-  rw [outerStep_iter_eq]; rfl
+  dsimp only [countPartitionSharpSAT, safeBranchMeta]
+  rw [outerStep_iter_eq]
+  rfl
 
 /-- Native multi-tape TM `ComputableInO` time and space bound for counting on `safePartition c x`.
 -/
@@ -2462,9 +2550,9 @@ theorem computableInO_countSafePartition (c : ℕ) :
     computableInPolyTime_mkBranchMeta.comp (computableInPolyTime_safePartition c)
   obtain ⟨C_m, em, hCm⟩ := hmetaPT.polyBounded_length.exists_le
   have hnPT : ComputableInPolyTime (fun x => 2 ^ (safePartition c x).freeVars.length)
-      (encIntThresholdCircuit 1) encNat := by
-    have _ := computableInPolyTime_safePartition c
-    polytime
+      (encIntThresholdCircuit 1) encNat :=
+    ComputableInPolyTime.binary_two_pow.comp ((ComputableInPolyTime.length_list encNat).comp
+      (encSparsePartition_freeVars_polyTime (computableInPolyTime_safePartition c)))
   obtain ⟨dN, io_n⟩ := hnPT.exists_computableInO_pow
   have hinitPT : ComputableInPolyTime (fun x => (safeBranchMeta c x, 0, 0))
       (encIntThresholdCircuit 1) (encProd encBranchMeta (encProd encNat encNat)) := by

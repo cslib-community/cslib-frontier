@@ -376,7 +376,8 @@ theorem sparseDepthTwoSharpSAT_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.sign
       have hev := SparseDepthTwo.eval_extractSparseForm x hg.1
         (fun i : Fin x.1 => a (Fin.cast hn_eq.symm i))
       have hfun : (fun i : Fin (SparseDepthTwo.extractSparseForm x).n =>
-          (fun j : Fin x.1 => a (Fin.cast hn_eq.symm j)) ⟨i.val, i.isLt⟩) = a :=
+          (fun j : Fin x.1 => a (Fin.cast hn_eq.symm j))
+            (Fin.cast (SparseDepthTwo.extractSparseForm_n x) i)) = a :=
         funext fun i => congrArg a (Fin.ext rfl)
       rw [← hev, hfun]
       exact ha
@@ -390,7 +391,8 @@ theorem sparseDepthTwoSharpSAT_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.sign
         b (Fin.cast hn_eq i), ?_, funext fun i => congrArg b (Fin.ext rfl)⟩
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
       have hev := SparseDepthTwo.eval_extractSparseForm x hg.1 b
-      have hfun : (fun i : Fin (SparseDepthTwo.extractSparseForm x).n => b ⟨i.val, i.isLt⟩) =
+      have hfun : (fun i : Fin (SparseDepthTwo.extractSparseForm x).n =>
+          b (Fin.cast (SparseDepthTwo.extractSparseForm_n x) i)) =
           fun i => b (Fin.cast hn_eq i) := funext fun i => congrArg b (Fin.ext rfl)
       rw [← hfun, hev]
       exact hb
@@ -649,7 +651,9 @@ private example :
       sampleDenseRejectCircuit ∉ SparseDepthTwoThresholdSAT 1 ∧
       sparseDepthTwoSharpSAT 1 sampleDenseRejectCircuit = 0 := by
   have hng : ¬ SparseDepthTwo.sparseDepthTwoGuard 1 sampleDenseRejectCircuit :=
-    fun ⟨_, h⟩ => by revert h; decide
+    fun ⟨_, h⟩ => by
+    revert h
+    decide
   exact ⟨hng, fun h => hng h.1, sparseDepthTwoSharpSAT_eq_zero_of_not_guard 1 _ hng⟩
 
 end Cslib.Circuits.Boolean.WeightedThreshold
