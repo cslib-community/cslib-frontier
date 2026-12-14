@@ -650,7 +650,7 @@ private lemma extDeg_le_pow_s {q d a : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) :
 
 /-- Polylogarithmic extension degree `m` suffices to reach
 `prkFieldThreshold d (m ^ (d - 2) * a)`. -/
-private lemma prkFieldThreshold_le_pow {q d a : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) (ha : 1 ≤ a) :
+private lemma prkFieldThreshold_le_pow {q d a : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) :
     let k := d - 2
     let L := Nat.log q a
     let s := Nat.log q (L + 1) + 3 * k + 3
@@ -738,7 +738,7 @@ theorem hasPartitionRank_moshkovitzZhuPolylogBound {F : Type*} [Field F] [Fintyp
       exact hasPartitionRank_two_of_sliceZero T j hark
     · have hd3 : 3 ≤ d := by omega
       obtain ⟨hm1, hq⟩ :=
-        prkFieldThreshold_le_pow (Fintype.one_lt_card (α := F)) hd3 (by omega : 1 ≤ a)
+        prkFieldThreshold_le_pow (a := a) (Fintype.one_lt_card (α := F)) hd3
       simp only [moshkovitzZhuPolylogBound, ha, hd2, ↓reduceIte]
       exact hasPartitionRank_of_ext hd3 hm1 hq T j hark
 
