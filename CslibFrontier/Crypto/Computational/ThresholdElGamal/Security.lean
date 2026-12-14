@@ -1298,7 +1298,7 @@ private theorem eval_game_zeroSecret_true (F : PrimeOrderGroupFamily) (d₀ : F.
 
 /-- When `params₀.threshold = 0`, `zeroSecretBitAdversary` achieves distinguishing advantage `1` at
 every security parameter `n` because the shared key is always `0 • g = 0`. -/
-theorem advantage_zeroSecret_threshold_zero_eq_one (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
+private theorem advantage_zeroSecret_threshold_zero_eq_one (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
     (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (ht0 : params₀.threshold = 0) (n : ℕ) :
     Game.advantage
       (ProbComp.eval (gameOn (fun _ _ _ _ => true)

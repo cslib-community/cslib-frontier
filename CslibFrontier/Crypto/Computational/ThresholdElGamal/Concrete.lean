@@ -20,8 +20,9 @@ This module lifts the asymptotic `DDH → INDCPAOn` reduction in
 `CslibFrontier.Crypto.Computational.ThresholdElGamal.Security` to explicit finite-control
 `(tapes, states, steps, ε)` concrete `Game.IndistinguishableWithin` bounds, proves the `< 1`
 threshold-slack regime, recovers the asymptotic `INDCPAOn` / `INDCPA` theorems from finite-control
-DDH hypotheses, and certifies concrete finite-control refutations for corruptions of size
-`≥ threshold`, `threshold = 0`, and fixed-group schedules. While [BonehShoup2023] Sections 11.5
+DDH hypotheses, and certifies concrete finite-control sharpness witnesses for corruptions of size
+`≥ threshold` and fixed-group schedules (refuting `Game.IndistinguishableWithin` via
+`Game.IndistinguishableWithin.not_of_lt`). While [BonehShoup2023] Sections 11.5
 (p. 445, Exercise 11.5, p. 459), 22.1.1 (Lemma 22.1 and Corollary 22.2, pp. 928–929), and 22.5.2
 (pp. 977–978) and [Shamir1979] supply the underlying ElGamal encryption and
 Shamir/Lagrange-in-the-exponent building blocks, this finite-control concrete security treatment is
@@ -60,12 +61,9 @@ Game 22.5).
   `Cslib.Crypto.PrimeOrderGroupFamily.indcpa_thresholdElGamalBit_of_controlWithin`: asymptotic
   `INDCPAOn` / `INDCPA` recovery from finite-control DDH bounds.
 * `Cslib.Crypto.ThresholdElGamal.exists_withinStageControl_corruptThreshold_advantage_eq_one`,
-  `Cslib.Crypto.ThresholdElGamal.not_indcpaControlWithin_corruptThreshold`,
-  `Cslib.Crypto.ThresholdElGamal.exists_withinStageControl_threshold_zero_advantage_eq_one`,
-  `Cslib.Crypto.ThresholdElGamal.not_indcpaControlWithin_threshold_zero`,
-  `Cslib.Crypto.ThresholdElGamal.exists_withinStageControl_const_advantage_ge`,
-  `Cslib.Crypto.ThresholdElGamal.not_indcpaControlWithin_const_lt`: concrete sharpness and
-  finite-control `Game.IndistinguishableWithin` refutations.
+  `Cslib.Crypto.ThresholdElGamal.exists_withinStageControl_const_advantage_ge`: concrete
+  finite-control sharpness witnesses for corruptions of size `≥ threshold` and fixed-group
+  schedules.
 
 ## References
 
@@ -80,7 +78,7 @@ public section
 namespace Cslib.Crypto.ThresholdElGamal
 
 open Cslib.Probability Cslib.Probability.ControlTime
-open Cslib.Crypto.Encryption Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Encryption
 open Turing.MultiTapeTM
 open scoped NNReal
 
@@ -199,7 +197,6 @@ private theorem exists_twoStageWrapper_for_thresholdElGamal {F : PrimeOrderGroup
   have hview : ComputableInPolyTime viewFn (encProd F.encDDHInput (encList encNat)) encBits :=
     (computableInPolyTime_simulateViewFromExps F (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt) (by realize_ppt)).encoding_comp
-  have _ := hview
   let prepChoose : F.DDHInput × List ℕ → ℕ × List Bool := fun q => (q.1.secParam, viewFn q)
   let glue : (F.DDHInput × List ℕ) × ChoiceOut Msg → ProbComp Unit := fun _ => pure ()
   let prepGuess : ((F.DDHInput × List ℕ) × ChoiceOut Msg) × Unit →
@@ -498,13 +495,13 @@ open Cslib.Probability Cslib.Probability.ControlTime
 open Cslib.Crypto.Encryption Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ## Concrete sharpness and finite-control refutations -/
+/-! ## Concrete finite-control sharpness witnesses -/
 
 /-- **Concrete coalition sharpness**: for every `F : DecodablePrimeOrderGroupFamily`,
 polynomial-time group schedule `d`, parameters `params`, and `corrupt`, there is a fixed
-polynomially bounded `StageControlProfile` `B` realizing `corruptCoalitionBitAdversary` such that
-at any `n` with `(params n).Valid` and `(params n).threshold ≤ (corrupt n).length`, its
-distinguishing advantage equals `1`. -/
+polynomially bounded `StageControlProfile` `B` and uniform `WithinStageControl` adversary
+(witnessed by `corruptCoalitionBitAdversary`) such that at any `n` with `(params n).Valid` and
+`(params n).threshold ≤ (corrupt n).length`, its distinguishing advantage equals `1`. -/
 theorem exists_withinStageControl_corruptThreshold_advantage_eq_one
     (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
@@ -531,79 +528,10 @@ theorem exists_withinStageControl_corruptThreshold_advantage_eq_one
       advantage_corruptCoalitionBitAdversary_eq_one F d params corrupt n
         hvalid hnodup hbound hsize⟩
 
-/-- **Concrete refutation at `threshold ≤ |corrupt|`:** no uniform finite-control security bound
-`ε n B < 1` can hold across all `WithinStageControl` adversaries when at least `threshold`
-parties are corrupted at `n`. -/
-theorem not_indcpaControlWithin_corruptThreshold (F : DecodablePrimeOrderGroupFamily)
-    {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (params : ℕ → ThresholdParams) (corrupt : ℕ → List ℕ)
-    {n : ℕ} (hvalid : (params n).Valid F.toPrimeOrderGroupFamily (d n))
-    (hnodup : (corrupt n).Nodup) (hbound : ∀ i ∈ corrupt n, i < (params n).numParties)
-    (hsize : (params n).threshold ≤ (corrupt n).length)
-    {ε : ℕ → StageControlProfile → ℝ≥0}
-    (hε : ∀ B : StageControlProfile,
-      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile → ε n B < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun adversary m => ProbComp.eval (game
-        (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
-        (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-          F.toPrimeOrderGroupFamily.encodeBit d) adversary false m))
-      (fun adversary m => ProbComp.eval (game
-        (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
-        (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-          F.toPrimeOrderGroupFamily.encodeBit d) adversary true m))
-      (WithinStageControl encBool) ε := by
-  intro hAll
-  obtain ⟨B, hBc, hBg, adv, hBA, hadv⟩ :=
-    exists_withinStageControl_corruptThreshold_advantage_eq_one F hd params corrupt
-  have hle := hAll n B adv (hBA n)
-  rw [hadv n hvalid hnodup hbound hsize] at hle
-  exact absurd (hle.trans_lt (hε B hBc hBg)) (lt_irrefl 1)
-
-/-- **Concrete `threshold = 0` sharpness**: when `params₀.threshold = 0`, `zeroSecretBitAdversary`
-has a uniform polynomially bounded `StageControlProfile` achieving advantage `1` at every `n`. -/
-theorem exists_withinStageControl_threshold_zero_advantage_eq_one (F : PrimeOrderGroupFamily)
-    (d₀ : F.Desc) (params₀ : ThresholdParams) (corrupt₀ : List ℕ)
-    (ht0 : params₀.threshold = 0) :
-    ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
-      PolynomiallyBounded B.guess.profile ∧
-      ∃ adversary : Adversary, (∀ n, WithinStageControl encBool n B adversary) ∧
-        ∀ n, Game.advantage
-          (ProbComp.eval (game
-            (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-            (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀)) adversary false n))
-          (ProbComp.eval (game
-            (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-            (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀)) adversary true n)) = 1 := by
-  obtain ⟨B, hBc, hBg, hBA⟩ := (isPPT_zeroSecretBitAdversary F d₀).exists_withinStageControl
-  exact ⟨B, hBc, hBg, zeroSecretBitAdversary F d₀, hBA,
-    fun n => advantage_zeroSecret_threshold_zero_eq_one F d₀ params₀ corrupt₀ ht0 n⟩
-
-/-- **Concrete refutation at `threshold = 0`:** no uniform finite-control security bound
-`ε n B < 1` can hold when `params₀.threshold = 0`. -/
-theorem not_indcpaControlWithin_threshold_zero (F : PrimeOrderGroupFamily)
-    (d₀ : F.Desc) (params₀ : ThresholdParams) (corrupt₀ : List ℕ)
-    (ht0 : params₀.threshold = 0) (n : ℕ) {ε : ℕ → StageControlProfile → ℝ≥0}
-    (hε : ∀ B : StageControlProfile,
-      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile → ε n B < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun adversary m => ProbComp.eval (game
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀)) adversary false m))
-      (fun adversary m => ProbComp.eval (game
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀)) adversary true m))
-      (WithinStageControl encBool) ε := by
-  intro hAll
-  obtain ⟨B, hBc, hBg, adv, hBA, hadv⟩ :=
-    exists_withinStageControl_threshold_zero_advantage_eq_one F d₀ params₀ corrupt₀ ht0
-  have hle := hAll n B adv (hBA n)
-  rw [hadv n] at hle
-  exact absurd (hle.trans_lt (hε B hBc hBg)) (lt_irrefl 1)
-
 /-- **Concrete fixed-group sharpness**: for every fixed `d₀` and constant `params₀` with
-`1 ≤ params₀.threshold`, `zeroSecretBitAdversary` runs in a uniform polynomially bounded
-`StageControlProfile` with advantage at least `(F.order d₀ : ℝ≥0)⁻¹ - 1 / 2 ^ n`. -/
+`1 ≤ params₀.threshold`, there is a uniform polynomially bounded `StageControlProfile` `B` and
+uniform `WithinStageControl` adversary (witnessed by `zeroSecretBitAdversary`) with advantage at
+least `(F.order d₀ : ℝ≥0)⁻¹ - 1 / 2 ^ n`. -/
 theorem exists_withinStageControl_const_advantage_ge (F : PrimeOrderGroupFamily)
     (d₀ : F.Desc) (params₀ : ThresholdParams) (corrupt₀ : List ℕ)
     (ht1 : 1 ≤ params₀.threshold) :
@@ -622,27 +550,5 @@ theorem exists_withinStageControl_const_advantage_ge (F : PrimeOrderGroupFamily)
   obtain ⟨B, hBc, hBg, hBA⟩ := (isPPT_zeroSecretBitAdversary F d₀).exists_withinStageControl
   exact ⟨B, hBc, hBg, zeroSecretBitAdversary F d₀, hBA,
     fun n => inv_order_le_advantage_zeroSecret_add F d₀ params₀ corrupt₀ ht1 n⟩
-
-/-- **Concrete fixed-group refutation:** for fixed `d₀` and `1 ≤ params₀.threshold`, no uniform
-finite-control bound `ε n B` with `ε n B + 1 / 2 ^ n < (F.order d₀ : ℝ≥0)⁻¹` can hold at `n`. -/
-theorem not_indcpaControlWithin_const_lt (F : PrimeOrderGroupFamily)
-    (d₀ : F.Desc) (params₀ : ThresholdParams) (corrupt₀ : List ℕ)
-    (ht1 : 1 ≤ params₀.threshold) (n : ℕ) {ε : ℕ → StageControlProfile → ℝ≥0}
-    (hε : ∀ B : StageControlProfile,
-      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile →
-      ε n B + (1 : ℝ≥0) / 2 ^ n < (F.order d₀ : ℝ≥0)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (fun adversary m => ProbComp.eval (game
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀)) adversary false m))
-      (fun adversary m => ProbComp.eval (game
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀)) adversary true m))
-      (WithinStageControl encBool) ε := by
-  intro hAll
-  obtain ⟨B, hBc, hBg, adv, hBA, hadv⟩ :=
-    exists_withinStageControl_const_advantage_ge F d₀ params₀ corrupt₀ ht1
-  have hle := add_le_add (hAll n B adv (hBA n)) (le_refl ((1 : ℝ≥0) / 2 ^ n))
-  exact absurd ((hadv n).trans hle |>.trans_lt (hε B hBc hBg)) (lt_irrefl _)
 
 end Cslib.Crypto.ThresholdElGamal

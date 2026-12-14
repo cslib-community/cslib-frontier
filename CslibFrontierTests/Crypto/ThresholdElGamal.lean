@@ -204,11 +204,15 @@ example :
           schnorrGroups.encodeBit (fun _ => d23)) adversary true m))
       (Encryption.WithinStageControl encBool) (fun _ _ => (1 / 32 : ℝ≥0)) := by
   have hord : schnorrGroups.order d23 = 11 := by decide
-  refine ThresholdElGamal.not_indcpaControlWithin_const_lt schnorrGroups d23 ⟨2, 3⟩ []
-    (by decide) 6 fun _ _ _ => ?_
-  rw [hord, ← NNReal.coe_lt_coe]
-  push_cast
-  norm_num
+  obtain ⟨B, _, _, adv, hBA, hadv⟩ :=
+    ThresholdElGamal.exists_withinStageControl_const_advantage_ge schnorrGroups d23 ⟨2, 3⟩ []
+      (by decide)
+  refine Game.IndistinguishableWithin.not_of_lt 6 B adv (hBA 6) ?_
+  have h6 := hadv 6
+  rw [hord, ← NNReal.coe_le_coe] at h6
+  rw [← NNReal.coe_lt_coe]
+  push_cast at h6 ⊢
+  linarith
 
 end Concrete
 
