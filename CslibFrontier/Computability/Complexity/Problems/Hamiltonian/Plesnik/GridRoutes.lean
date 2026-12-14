@@ -527,7 +527,12 @@ private theorem draw_unique_port_arc (F : Formula n) (tile : PlacedPatch (Name F
     let pin := Numbering.branchNumber (tile.instruction.port port).1 + exit.toNat
     ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[if exit then internal else pin]? = route.head? ∧
-      (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? := by
+      (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? ∧
+      (∃ before after, placedPatches F = before ++ tile :: after ∧
+        internal = (Numbering.baseNumbering F.length (relayNames F).length n).size +
+          ((before.map PlacedPatch.instruction).map Numbering.added).sum +
+          (if exit then (tile.instruction.exitOffset port).val
+            else (tile.instruction.entryOffset port).val)) := by
   obtain ⟨before, after, plan⟩ := List.append_of_mem installed
   let op := tile.instruction
   have program := congrArg (List.map PlacedPatch.instruction) plan
@@ -541,14 +546,14 @@ private theorem draw_unique_port_arc (F : Formula n) (tile : PlacedPatch (Name F
     rw [Numbering.encode_baseVertex] at edge
     exact ⟨_, edge, head.symm,
       (gridVertexPositions_patch_internal F before after tile plan (op.entryOffset port)).trans
-        (last.trans (tile.entryArc port).finish).symm⟩
+        (last.trans (tile.entryArc port).finish).symm, ⟨before, after, plan, rfl⟩⟩
   · have edge := mem_directedGraph_tile_exit_to_base F _ _ op program port
       (fun q hq => avoid q (List.mem_append_left _ hq))
     dsimp only at edge dest
     rw [dest] at edge
     exact ⟨_, edge,
       (gridVertexPositions_patch_internal F before after tile plan (op.exitOffset port)).trans
-        (head.trans (tile.exitArc port).start).symm, last.symm⟩
+        (head.trans (tile.exitArc port).start).symm, last.symm, ⟨before, after, plan, rfl⟩⟩
 
 /-- The arm between a clause cap and its first-column tile draws the entry or
 exit arc of that literal's bypass slot in the numbered graph. Its support is
@@ -604,7 +609,9 @@ theorem clauseArm_draws_arc (F : Formula n) (j : Fin (columns F)) (first : j.val
         exact finish.trans (gridVertexPositions_clause_pin F c literal true).symm)
   dsimp only at drawn
   rw [tag] at drawn
-  simpa only [Numbering.branchNumber, Nat.add_assoc] using drawn
+  obtain ⟨internal, edge, start, finish, _⟩ := drawn
+  exact ⟨internal, by simpa only [Numbering.branchNumber, Nat.add_assoc] using edge,
+    start, finish⟩
 
 private theorem relayLane_position (F : Formula n) (j : Fin (columns F))
     (lane : Fin (orderAt F (j.val + 1)).length) (exit : Bool) :
@@ -633,7 +640,12 @@ theorem relayArm_draws_arc (F : Formula n) (j k : Fin (columns F)) (east exit : 
       IsOrthogonal route ∧ IsSimple route ∧ support route = support arm ∪ support stub ∧
       ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈ (directedGraph F).edges ∧
         (gridVertexPositions F)[if exit then internal else pin]? = route.head? ∧
-        (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? := by
+        (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? ∧
+        (∃ before after, placedPatches F = before ++ tile :: after ∧
+          internal = (Numbering.baseNumbering F.length (relayNames F).length n).size +
+            ((before.map PlacedPatch.instruction).map Numbering.added).sum +
+            (if exit then (tile.instruction.exitOffset port).val
+              else (tile.instruction.entryOffset port).val)) := by
   let tile := columnPatch F j i
   let row : Fin (orderAt F (k.val + 1)).length := ⟨columnLane F j i.val + lane.val, by
     rw [orderAt_length]
@@ -676,6 +688,13 @@ def fanRelayPort (F : Formula n) (lane : Fin (grouped F).length) :
     Fin (fanPatch F lane).instruction.portCount :=
   ⟨0, by change 0 < 2; decide⟩
 
+/-- The final fan tile's relay port replaces the basic slot of the relay on that lane. -/
+theorem fanRelayPort_tag (F : Formula n) (lane : Fin (grouped F).length) :
+    (fanPatch F lane).instruction.port (fanRelayPort F lane) =
+      (.relay (relayId F (lastCol F) (grouped F)[lane.val]), false) := by
+  unfold fanRelayPort
+  rfl
+
 /-- Join a final relay's basic slot to its fan tile, following the jog to the
 tile on entry and traversing it in reverse on exit. -/
 def fanRelayLinkRoute (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) : Route :=
@@ -706,7 +725,7 @@ theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).leng
   let o := (grouped F)[lane.val]
   let relay := relayId F (lastCol F) o
   let route := fanRelayLinkRoute F lane exit
-  have tag : tile.instruction.port port = (.relay relay, false) := rfl
+  have tag : tile.instruction.port port = (.relay relay, false) := fanRelayPort_tag F lane
   have pin := gridVertexPositions_relay F relay exit
   have starts : jog.head? = some (relayStationPoint F relay exit) := by
     simpa only [Bool.not_not] using fanRoute_head F lane !exit
@@ -753,7 +772,8 @@ theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).leng
         exact finish.trans (starts.trans pin.symm))
   dsimp only at drawn
   rw [tag] at drawn
-  exact drawn
+  obtain ⟨internal, edge, start, finish, _⟩ := drawn
+  exact ⟨internal, edge, start, finish⟩
 
 /-- The joined route traces an arc of the numbered output when consecutive fan tiles
 use the same signed variable slot. Its endpoints are the corresponding global positions. -/
@@ -1586,16 +1606,35 @@ private example (literal : Fin 3) (exit : Bool) :
     clauseArm_draws_arc connectorFixture j rfl i lane c literal (by simpa [c] using align) exit
   exact ⟨internal, by simpa [c] using arc⟩
 
+private def firstGapColumn (east : Bool) : Fin (columns connectorFixture) :=
+  ⟨if east then 0 else 1, by rw [columns_eq]; cases east <;> decide⟩
+
 -- Both tiles adjoining the bottom relay in the first gap use its labels 28 and 29.
-private example (east exit : Bool) :
-    ∃ internal, (if exit then (internal, 29) else (28, internal)) ∈
-      (directedGraph connectorFixture).edges := by
+private def firstGapRouted (east exit : Bool) : Prop :=
+    let j := firstGapColumn east
+    ∃ i : Fin (column connectorFixture j).length,
+      let tile := columnPatch connectorFixture j i
+      ∃ (port : Fin tile.instruction.portCount)
+          (before after : List (PlacedPatch (Name connectorFixture))),
+        placedPatches connectorFixture = before ++ tile :: after ∧
+        let offset := if exit then tile.instruction.exitOffset port
+          else tile.instruction.entryOffset port
+        let internal := 74 + ((before.map PlacedPatch.instruction).map Numbering.added).sum +
+          offset.val
+        let arm := relayArm 0 0 (!exit) !east
+        let route := if exit then (tile.exitArc port).route ++ arm.tail
+          else arm.reverse ++ (tile.entryArc port).route.tail
+        (if exit then (internal, 29) else (28, internal)) ∈ (directedGraph connectorFixture).edges ∧
+        (gridVertexPositions connectorFixture)[if exit then internal else 28]? = route.head? ∧
+        (gridVertexPositions connectorFixture)[if exit then 29 else internal]? = route.getLast?
+private example (east exit : Bool) : firstGapRouted east exit := by
+  unfold firstGapRouted
+  intro j
   let k : Fin (columns connectorFixture) := ⟨0, by rw [columns_eq]; omega⟩
-  let j : Fin (columns connectorFixture) := ⟨if east then 0 else 1, by
-    rw [columns_eq]
-    cases east <;> decide⟩
   have adjacent : j.val = k.val + (if east then 0 else 1) := by cases east <;> rfl
-  obtain ⟨i, lane, align⟩ := columnLane_exists connectorFixture j ⟨0, by decide⟩
+  let bottom : Fin (3 * connectorFixture.length) := ⟨0, by decide⟩
+  have leaf := columnLane_exists connectorFixture j bottom
+  obtain ⟨i, lane, align⟩ := leaf
   let row : Fin (orderAt connectorFixture (k.val + 1)).length := ⟨
     columnLane connectorFixture j i.val + lane.val, by
       rw [orderAt_length]
@@ -1606,19 +1645,19 @@ private example (east exit : Bool) :
     rw [relayId_atLane]
     have first : k.val = 0 := rfl
     simp [first, rowVal, connectorFixture]
-  obtain ⟨_, _, _, _, _, internal, arc, _, _⟩ :=
+  obtain ⟨port, _, _, _, _, internal, arc, start, finish, before, after, plan, number⟩ :=
     relayArm_draws_arc connectorFixture j k east exit adjacent i lane
-  refine ⟨internal, ?_⟩
-  change (if exit then
-    (internal, 24 * connectorFixture.length +
-      2 * (relayId connectorFixture k (orderAt connectorFixture (k.val + 1))[row.val]).val +
-      exit.toNat)
-    else
-      (24 * connectorFixture.length +
-        2 * (relayId connectorFixture k (orderAt connectorFixture (k.val + 1))[row.val]).val +
-        exit.toNat, internal)) ∈ _ at arc
-  rw [rankTwo] at arc
-  cases exit <;> exact arc
+  refine ⟨i, port, before, after, plan, ?_⟩
+  have base : (Numbering.baseNumbering connectorFixture.length
+      (relayNames connectorFixture).length 1).size = 74 := by
+    simp [Numbering.base_size, relay_count, columns_eq, connectorFixture]
+  dsimp only
+  rw [base] at number
+  rw [number] at arc start finish
+  rw [rankTwo] at arc start finish
+  have rowSum : columnLane connectorFixture j i.val + lane.val = 0 := align
+  simp only [rowSum] at start finish
+  cases exit <;> simpa [k, connectorFixture] using And.intro arc (And.intro start finish)
 
 -- The lowest lane of the final column attaches to the fan at relay labels 64 and 65.
 private example (exit : Bool) :
