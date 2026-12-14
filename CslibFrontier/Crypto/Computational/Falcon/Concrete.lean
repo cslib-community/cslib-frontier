@@ -1329,6 +1329,20 @@ theorem exists_falconZeroToEll2_controlProfile (F : FalconFamily) :
   refine hw.congr fun x => ?_
   simp [falconZeroToEll2Solver, post, zeroPairBytes_eq, ProbComp.eval_map]
 
+private theorem isPPTOn_of_withinControlProfile {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {B : ControlProfile} {prog : α → ProbComp β}
+    (hB : PolynomiallyBounded B.profile) (hw : WithinControlProfile input output 0 B prog) :
+    IsPPTOn input output prog := by
+  obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp hB
+  exact hw.computesInTimeOn.isPPTOn (PolyBounded.of_forall_le c d fun x => hle (input x).length)
+
+/-- `falconZeroToEll2Solver` is uniform strict PPT whenever `S` is uniform strict PPT. -/
+theorem isPPT_falconZeroToEll2Solver (F : FalconFamily) {S : ZeroSolver F} (hS : S.IsPPT) :
+    (falconZeroToEll2Solver F S).IsPPT := by
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hS
+  obtain ⟨wrap, hpoly, hwithin⟩ := exists_falconZeroToEll2_controlProfile F
+  exact isPPTOn_of_withinControlProfile (hpoly B hB) (hwithin 0 B S (hw 0))
+
 /-- **Concrete finite-control zero-point verification from `[1 | h]` `ℓ₂`-SIS.** Any concrete
 `WithinFalconSISControl` upper bound `ε_SIS` transfers to `WithinFalconZeroControl` through a
 fixed `B ↦ wrap B` control-profile transformer (with `< 1` regime when `ε_SIS κ (wrap B) < 1`). -/
@@ -1475,6 +1489,16 @@ theorem exists_falconCollisionToEll2_controlProfile (F : FalconFamily)
     congrArg Negacyclic.coeffs (hback c)
   dsimp only [Function.comp_def]
   rw [PMF.pure_map, hc, collisionPairBytes_eq]
+
+/-- `falconCollisionToEll2Solver` is uniform strict PPT whenever `target` and `S` are uniform
+strict PPT. -/
+theorem isPPT_falconCollisionToEll2Solver (F : FalconFamily)
+    {target : (κ : ℕ) → Polynomial (F.params κ) → ProbComp (Polynomial (F.params κ))}
+    (htarget : TargetSampler.IsPPT F target) {S : CollisionSolver F} (hS : S.IsPPT) :
+    (falconCollisionToEll2Solver F target S).IsPPT := by
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hS
+  obtain ⟨wrap, hpoly, hwithin⟩ := exists_falconCollisionToEll2_controlProfile F htarget
+  exact isPPTOn_of_withinControlProfile (hpoly B hB) (hwithin 0 B S (hw 0))
 
 /-- **Concrete finite-control shared-point collision security from `[1 | h]` `ℓ₂`-SIS.** -/
 theorem falconVerifyCollision_control_of_ell2SIS (F : FalconFamily)
