@@ -59,11 +59,6 @@ local notation "Transcript" => ((Info × (C → A × B)) × (Free → PairQ))
 local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n → Option Y)
   (Fin n → A) (Fin n → B) ι κ
 
-/-- Restore the full checked transcript by inserting the selected noisy message. -/
-@[expose] def restoreCheckedTranscript (j : Free) (r : Rest j) (msg : Message) : Label :=
-  (⟨r.questions, fun i => if hi : i = j then msg else r.halves ⟨i, hi⟩⟩,
-    (Prod.fst ∘ r.answers, Prod.snd ∘ r.answers))
-
 private theorem restoreCheckedTranscript_restTranscript (j : Free) (z : Transcript) :
     restoreCheckedTranscript C j (restTranscript C j z) (freeTrials C z j).1 =
       (let ((t, a), _) := z
@@ -165,13 +160,192 @@ theorem priorConditionalTraceNormSq_le [Fintype U] [DecidableEq U] (S : Repeated
     4 * (2 * (w * ε₁ + (1 + w) * (2 * ε₁ + ε₂))) by ring]
   exact mul_le_mul_of_nonneg_left hdist (by norm_num)
 
-/-- Evaluate a score with independently drawn anchored questions and winning remaining
-transcript, setting the selected message by `tag`. -/
+/-- Average a score under the prior anchored questions independently of the remaining transcript. -/
+@[expose] noncomputable def anchoredPairRestScore (j : Free) (R : PMF (Rest j))
+    (score : PairQ → Rest j → ℝ) : ℝ :=
+  ∑ q, ((G.anchored α).questions q).toReal * ∑ r, (R r).toReal * score q r
+
+/-- A pointwise inequality on the support of the remaining transcript survives averaging. -/
+theorem anchoredPairRestScore_mono (j : Free) (R : PMF (Rest j))
+    {f g : PairQ → Rest j → ℝ} (h : ∀ q r, r ∈ R.support → f q r ≤ g q r) :
+    anchoredPairRestScore C G α j R f ≤ anchoredPairRestScore C G α j R g := by
+  unfold anchoredPairRestScore
+  refine sum_le_sum fun q _ => mul_le_mul_of_nonneg_left (sum_le_sum fun r _ => ?_)
+    ENNReal.toReal_nonneg
+  by_cases hr : r ∈ R.support
+  · exact mul_le_mul_of_nonneg_left (h q r hr) ENNReal.toReal_nonneg
+  · simp only [(PMF.apply_eq_zero_iff _ _).2 hr, ENNReal.toReal_zero, zero_mul, le_refl]
+
+/-- Averaging distributes over the sum of two scores. -/
+theorem anchoredPairRestScore_add (j : Free) (R : PMF (Rest j)) (f g : PairQ → Rest j → ℝ) :
+    anchoredPairRestScore C G α j R (fun q r => f q r + g q r) =
+      anchoredPairRestScore C G α j R f + anchoredPairRestScore C G α j R g := by
+  simp only [anchoredPairRestScore, mul_add, sum_add_distrib]
+
+/-- Constant factors pull out of the average of a score. -/
+theorem anchoredPairRestScore_mul (j : Free) (R : PMF (Rest j)) (c : ℝ) (f : PairQ → Rest j → ℝ) :
+    anchoredPairRestScore C G α j R (fun q r => c * f q r) =
+      c * anchoredPairRestScore C G α j R f := by
+  simp only [anchoredPairRestScore, mul_left_comm _ c, ← mul_sum]
+
+/-- The squared mean of a score is at most its second moment. -/
+theorem anchoredPairRestScore_sq_le (j : Free) (R : PMF (Rest j)) (f : PairQ → Rest j → ℝ) :
+    (anchoredPairRestScore C G α j R f) ^ 2 ≤
+      anchoredPairRestScore C G α j R (fun q r => (f q r) ^ 2) := by
+  let p (z : PairQ × Rest j) : ℝ := ((G.anchored α).questions z.1).toReal * (R z.2).toReal
+  have hp (z : PairQ × Rest j) : 0 ≤ p z := mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
+  have hmass : ∑ z, p z = (1 : ℝ) := by
+    simp only [Fintype.sum_prod_type, p, ← mul_sum, sum_toReal, mul_one]
+  have h := Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul (univ : Finset (PairQ × Rest j))
+    (r := fun z => p z * f z.1 z.2) (f := p) (g := fun z => p z * (f z.1 z.2) ^ 2)
+    (fun z _ => hp z) (fun z _ => mul_nonneg (hp z) (sq_nonneg _))
+    (fun z _ => by ring_nf; rfl)
+  rw [hmass, one_mul] at h
+  simpa only [Fintype.sum_prod_type, p, anchoredPairRestScore, mul_sum, mul_assoc] using h
+
+/-- Evaluate a tagged anchored redraw score with an independent remaining transcript. -/
+@[expose] noncomputable def taggedPairRestScore (j : Free) (R : PMF (Rest j))
+    (read : PairQ → U) (tag : PairQ → Message) (score : Label → U → ℝ) : ℝ :=
+  anchoredPairRestScore C G α j R fun q r => score (restoreCheckedTranscript C j r (tag q)) (read q)
+
+/-- Changing the independent remaining transcript costs at most the score bound
+times the statistical distance of the two remaining-transcript laws. -/
+theorem taggedPairRestScore_le_add_dist (j : Free) (R R' : PMF (Rest j))
+    (read : PairQ → U) (tag : PairQ → Message) (score : Label → U → ℝ)
+    {bound : ℝ} (hzero : ∀ t u, 0 ≤ score t u) (hbound : ∀ t u, score t u ≤ bound) :
+    taggedPairRestScore C G α j R' read tag score ≤
+      taggedPairRestScore C G α j R read tag score + bound * dist R R' := by
+  unfold taggedPairRestScore anchoredPairRestScore
+  calc
+    _ ≤ ∑ q, ((G.anchored α).questions q).toReal *
+        ((∑ r, (R r).toReal * score (restoreCheckedTranscript C j r (tag q)) (read q)) +
+          bound * dist R R') := by
+      refine sum_le_sum fun q _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+      have h := abs_sum_mul_sub_le_of_nonneg R' R
+        (fun r => score (restoreCheckedTranscript C j r (tag q)) (read q))
+        (fun _ => hzero _ _) (fun _ => hbound _ _)
+      rw [dist_comm R' R] at h
+      exact sub_le_iff_le_add'.mp ((le_abs_self _).trans h)
+    _ = _ := by simp only [mul_add, sum_add_distrib, ← sum_mul, sum_toReal, one_mul]
+
+/-- Evaluate a score at one coordinate under the tagged independent anchored redraw. -/
+@[expose] noncomputable def taggedPairCoordinateScore (Q : PMF Transcript) (read : PairQ → U)
+    (tag : PairQ → Message) (e : Fin m ≃ Free) (score : Fin m → Label → U → ℝ) (i : Fin m) : ℝ :=
+  taggedPairRestScore C G α (e i) (Q.map (restTranscript C (e i))) read tag (score i)
+
+/-- Sum the coordinate scores of the independent anchored redraw. -/
 @[expose] noncomputable def taggedPairScore (Q : PMF Transcript) (read : PairQ → U)
     (tag : PairQ → Message) (e : Fin m ≃ Free) (score : Fin m → Label → U → ℝ) : ℝ :=
-  ∑ i : Fin m, ∑ q, ((G.anchored α).questions q).toReal * ∑ r,
-    ((Q.map (restTranscript C (e i))) r).toReal *
-      score i (restoreCheckedTranscript C (e i) r (tag q)) (read q)
+  ∑ i, taggedPairCoordinateScore C G α Q read tag e score i
+
+/-- A nonnegative score has nonnegative expectation at each redrawn coordinate. -/
+theorem taggedPairCoordinateScore_nonneg (Q : PMF Transcript) (read : PairQ → U)
+    (tag : PairQ → Message) (e : Fin m ≃ Free) (f : Fin m → Label → U → ℝ) (i : Fin m)
+    (hf : ∀ t u, 0 ≤ f i t u) : 0 ≤ taggedPairCoordinateScore C G α Q read tag e f i := by
+  unfold taggedPairCoordinateScore taggedPairRestScore anchoredPairRestScore
+  exact sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
+    (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hf _ _))
+
+/-- The squared mean is at most the second moment at a redrawn coordinate. -/
+theorem taggedPairCoordinateScore_sq_le (Q : PMF Transcript) (read : PairQ → U)
+    (tag : PairQ → Message) (e : Fin m ≃ Free) (f : Fin m → Label → U → ℝ) (i : Fin m) :
+    (taggedPairCoordinateScore C G α Q read tag e f i) ^ 2 ≤
+      taggedPairCoordinateScore C G α Q read tag e (fun j t u => (f j t u) ^ 2) i := by
+  exact anchoredPairRestScore_sq_le C G α (e i) (Q.map (restTranscript C (e i))) _
+
+private theorem taggedPairScore_sq_le (Q : PMF Transcript) (read : PairQ → U)
+    (tag : PairQ → Message) (e : Fin m ≃ Free) (f : Fin m → Label → U → ℝ) :
+    (taggedPairScore C G α Q read tag e f) ^ 2 ≤
+      m * taggedPairScore C G α Q read tag e (fun i t u => (f i t u) ^ 2) := by
+  classical
+  let g := taggedPairCoordinateScore C G α Q read tag e f
+  have h := sum_mul_sq_le_sq_mul_sq (univ : Finset (Fin m)) (fun _ => (1 : ℝ)) g
+  simp only [one_mul, one_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at h
+  unfold taggedPairScore
+  exact h.trans (mul_le_mul_of_nonneg_left
+    (sum_le_sum fun i _ => taggedPairCoordinateScore_sq_le C G α Q read tag e f i)
+    (Nat.cast_nonneg _))
+
+/-- Average a score bounded by a main term plus a penalty. A second-moment bound on the
+main term and a first-moment bound on the penalty suffice, including at zero weight. -/
+theorem taggedPairScore_le_sqrt_add (Q : PMF Transcript) (read : PairQ → U)
+    (tag : PairQ → Message) (e : Fin m ≃ Free) (score main penalty : Fin m → Label → U → ℝ)
+    {w bound M : ℝ} (hw : 0 ≤ w)
+    (hpoint : ∀ i t u, score i t u ≤ main i t u + penalty i t u)
+    (hB : w * taggedPairScore C G α Q read tag e (fun i t u => (main i t u) ^ 2) ≤ bound)
+    (hM : w * taggedPairScore C G α Q read tag e penalty ≤ M) :
+    w * taggedPairScore C G α Q read tag e score ≤ Real.sqrt (m * w * bound) + M := by
+  classical
+  have hsum : taggedPairScore C G α Q read tag e score ≤
+      taggedPairScore C G α Q read tag e main + taggedPairScore C G α Q read tag e penalty := by
+    unfold taggedPairScore taggedPairCoordinateScore taggedPairRestScore anchoredPairRestScore
+    simp only [mul_sum, ← sum_add_distrib, ← mul_add]
+    exact sum_le_sum fun i _ => sum_le_sum fun q _ => sum_le_sum fun r _ =>
+      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (hpoint i _ _)
+        ENNReal.toReal_nonneg) ENNReal.toReal_nonneg
+  have hsq := mul_le_mul_of_nonneg_left
+    (taggedPairScore_sq_le C G α Q read tag e main) (sq_nonneg w)
+  rw [← mul_pow] at hsq
+  have hmain : w * taggedPairScore C G α Q read tag e main ≤ Real.sqrt (m * w * bound) := by
+    apply Real.le_sqrt_of_sq_le
+    refine hsq.trans ?_
+    rw [show w ^ 2 * ((m : ℝ) *
+      taggedPairScore C G α Q read tag e (fun i t u => (main i t u) ^ 2)) =
+      (m * w) * (w * taggedPairScore C G α Q read tag e (fun i t u => (main i t u) ^ 2)) by ring]
+    exact mul_le_mul_of_nonneg_left hB (mul_nonneg (Nat.cast_nonneg _) hw)
+  exact (mul_le_mul_of_nonneg_left hsum hw).trans
+    ((mul_add _ _ _).le.trans (add_le_add hmain hM))
+
+/-- Pull a constant out of the averaged tagged score. -/
+theorem taggedPairScore_mul (Q : PMF Transcript) (read : PairQ → U)
+    (tag : PairQ → Message) (e : Fin m ≃ Free) (f : Fin m → Label → U → ℝ) (a : ℝ) :
+    taggedPairScore C G α Q read tag e (fun i t u => a * f i t u) =
+      a * taggedPairScore C G α Q read tag e f := by
+  unfold taggedPairScore
+  rw [mul_sum]
+  exact sum_congr rfl fun i _ => anchoredPairRestScore_mul C G α (e i) _ a _
+
+private theorem taggedPairScore_fixedTag_le_of_erase
+    (Q : PMF Transcript) (read : PairQ → U) (tag : PairQ → Message) (msg : Message)
+    (e : Fin m ≃ Free) (f : Fin m → Label → U → ℝ) (hf : ∀ i t u, 0 ≤ f i t u)
+    (erase : PairQ → PairQ) (htag : ∀ q, tag (erase q) = msg)
+    (hread : ∀ q, read (erase q) = read q)
+    (hslice : ∀ g : PairQ → ℝ, (∀ q, 0 ≤ g q) →
+      (α : ℝ) * (∑ q, ((G.anchored α).questions q).toReal * g (erase q)) ≤
+        ∑ q, ((G.anchored α).questions q).toReal * g q) :
+    (α : ℝ) * taggedPairScore C G α Q read (fun _ => msg) e f ≤
+      taggedPairScore C G α Q read tag e f := by
+  classical
+  unfold taggedPairScore taggedPairCoordinateScore taggedPairRestScore anchoredPairRestScore
+  rw [mul_sum]
+  refine sum_le_sum fun i _ => ?_
+  let g (q : PairQ) : ℝ := ∑ r, ((Q.map (restTranscript C (e i))) r).toReal *
+    f i (restoreCheckedTranscript C (e i) r (tag q)) (read q)
+  have h := hslice g (fun q => sum_nonneg fun r _ =>
+    mul_nonneg ENNReal.toReal_nonneg (hf _ _ _))
+  simpa only [g, htag, hread] using h
+
+/-- Holding the left message at its anchor costs one factor of the anchor rate. -/
+theorem leftAnchorTagScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
+    (f : Fin m → Label → Option Y → ℝ) (hf : ∀ i t u, 0 ≤ f i t u) :
+    (α : ℝ) * taggedPairScore C G α Q Prod.snd (fun _ => Sum.inl none) e f ≤
+      taggedPairScore C G α Q Prod.snd (Sum.inl ∘ Prod.fst) e f := by
+  apply taggedPairScore_fixedTag_le_of_erase C G α Q _ _ _ e f hf
+    (fun q => (none, q.2)) (fun _ => rfl) (fun _ => rfl)
+  intro g hg
+  rw [TwoProverGame.anchored_questions]
+  exact rate_mul_sum_anchorPair_erase_left_le G.questions α α g hg
+
+/-- Holding the right message at its anchor costs one factor of the anchor rate. -/
+theorem rightAnchorTagScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
+    (f : Fin m → Label → Option X → ℝ) (hf : ∀ i t u, 0 ≤ f i t u) :
+    (α : ℝ) * taggedPairScore C G α Q Prod.fst (fun _ => Sum.inr none) e f ≤
+      taggedPairScore C G α Q Prod.fst (Sum.inr ∘ Prod.snd) e f := by
+  apply taggedPairScore_fixedTag_le_of_erase C G α Q _ _ _ e f hf
+    (fun q => (q.1, none)) (fun _ => rfl) (fun _ => rfl)
+  intro g hg
+  rw [TwoProverGame.anchored_questions]
+  exact rate_mul_sum_anchorPair_erase_right_le G.questions α α g hg
 
 /-- Average the conditional trace deviation using an independent anchored pair, with the
 noisy message set to the indicated player's question. -/
@@ -191,7 +365,8 @@ private theorem taggedPairScore_le_of_compare
     ((α : ℝ) / 4) * taggedPairScore C G α Q read tag e score ≤
       priorTrialScore C G α Q read e score := by
   classical
-  unfold taggedPairScore priorTrialScore
+  unfold taggedPairScore taggedPairCoordinateScore taggedPairRestScore anchoredPairRestScore
+    priorTrialScore
   rw [mul_sum]
   refine sum_le_sum fun i _ => ?_
   let R := Q.map (restTranscript C (e i))
