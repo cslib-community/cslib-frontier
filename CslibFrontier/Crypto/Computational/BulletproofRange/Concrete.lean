@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme
+public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.TreeExtract
 public import CslibFrontier.Crypto.Computational.DiscreteLog.VectorRelation
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
@@ -22,9 +22,9 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete Security, Finite-Control Reductions, and Refutations for Bulletproofs Range Proofs
 
 Concrete knowledge-soundness and tree-extraction bounds, finite-control `ControlProfile`
-lifts to discrete logarithms, honest `k = 0` prover completeness, and tight
-`(1 / M - 1 / 2 ^ n)` order-boundary refutations for word-level Bulletproofs range proofs
-(`CslibFrontier/Crypto/Computational/BulletproofRange/Scheme.lean`,
+lifts to discrete logarithms, honest `k = 0` prover completeness, and `(M : ℝ≥0)⁻¹ - 1 / 2 ^ n`
+order-boundary collision lower bounds for word-level Bulletproofs range proofs
+(`CslibFrontier/Crypto/Computational/BulletproofRange/Scheme/TreeExtract.lean`,
 [BunzBootleBonehPoelstraWuilleMaxwell2018]):
 
 1. **Transcript-tree soundness and extraction games (`RangeTreeAdversary`,
@@ -43,14 +43,14 @@ lifts to discrete logarithms, honest `k = 0` prover completeness, and tight
    polynomial overhead, yielding concrete error
    `ε_dl n (mapB B) + 1 / m n + 3 * (2 * 2 ^ (k n) + 2) / 2 ^ n` and asymptotic recovery under
    `PrimeOrderGroupFamily.DiscreteLog`.
-3. **Out-of-range collision barrier, honest completeness, and `1 / M` sharpness
+3. **Out-of-range collision barrier, honest completeness, and `1 / M` lower bound
    (`honestRangeTreeAdversary`, `rangeZeroHCollisionAdversary`):**
    Every accepting tree for `V = v • g + γ • h` with `2 ^ (2 ^ k) ≤ v < F.order d` yields an
    `IsVectorRelation` (`rangeExtractIPAWord_outOfRange_yields_relation`); at `k = 0` (`5 ≤ q`),
    `honestRangeTreeAdversary` achieves `rangeTreeAcceptGame = 1`, `rangeTreeSoundGame = 0`, and
    `rangeTreeExtractSuccGame = 1`, whereas `rangeZeroHCollisionAdversary` exploits `h = 0` to win
    `rangeTreeSoundGame` with probability at least `(M : ℝ≥0)⁻¹ - 1 / 2 ^ n` whenever all
-   supported groups have order in `[5, M]`, refuting strictly smaller `Game.SuccWithin` bounds.
+   supported groups have order in `[5, M]`.
 
 ## Scope
 
@@ -91,11 +91,9 @@ random-oracle non-interactive proofs and multi-round rewinding schedulers are ou
   `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.succProbability_rangeTreeAcceptGame_le`:
   asymptotic range-proof soundness and extraction under `DiscreteLog`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.rangeExtractIPAWord_outOfRange_yields_relation`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.rangeTreeConcreteOverhead_lt_one`,
   `Cslib.Crypto.PrimeOrderGroupFamily.honestRangeTree_completeness`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.le_succProbability_rangeTreeSoundGame_zeroHCollision`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_rangeTreeSound_succWithin_lt`: out-of-range relation
-  extraction, `< 1` parameter regime, honest completeness, and `1 / M` sharpness refutations.
+  `Cslib.Crypto.PrimeOrderGroupFamily.le_succProbability_rangeTreeSoundGame_zeroHCollision`:
+  out-of-range relation extraction, honest completeness, and `1 / M` collision lower bound.
 
 ## References
 
@@ -455,24 +453,6 @@ theorem DiscreteLog.succProbability_rangeTreeAcceptGame_le {F : PrimeOrderGroupF
   ⟨fun n => Game.succProbability (F.rangeTreeSoundGame setup k A n),
     DiscreteLog.negligible_rangeTreeSoundGame hDL hk hA,
     fun n => F.succProbability_rangeTreeAcceptGame_le setup k A n⟩
-
-/-- Non-vacuous concrete regime check: whenever `2 ≤ m` and `3 * (2 * 2 ^ k + 2) < 2 ^ (n - 1)`,
-the unconditional statistical/order error term `1 / m + 3 * (2 * 2 ^ k + 2) / 2 ^ n` is strictly
-below `1`. -/
-theorem rangeTreeConcreteOverhead_lt_one {k n m : ℕ} (hn : 1 ≤ n) (hm : 2 ≤ m)
-    (hgen : 3 * (2 * 2 ^ k + 2) < 2 ^ (n - 1)) :
-    (1 : ℝ) / m + 3 * (2 * 2 ^ k + 2 : ℝ) / 2 ^ n < 1 := by
-  have hm_le : (1 : ℝ) / m ≤ 1 / 2 := by
-    rw [one_div_le_one_div (by exact_mod_cast (by omega : 0 < m)) (by norm_num)]
-    exact_mod_cast hm
-  have h2pow : (2 : ℝ) ^ n = 2 * 2 ^ (n - 1) := by
-    conv_lhs => rw [show n = (n - 1) + 1 by omega, pow_succ']
-  have hdiv : 3 * (2 * 2 ^ k + 2 : ℝ) / 2 ^ n < 1 / 2 := by
-    rw [h2pow, div_lt_iff₀ (by positivity)]
-    calc
-      3 * (2 * 2 ^ k + 2 : ℝ) < (2 : ℝ) ^ (n - 1) := by exact_mod_cast hgen
-      _ = 1 / 2 * (2 * 2 ^ (n - 1)) := by ring
-  exact (add_lt_add_of_le_of_lt hm_le hdiv).trans_eq (by norm_num)
 
 /-- Out-of-range collision barrier: on any commitment `V = v • pp.g + γ • pp.h` with
 `2 ^ (2 ^ k) ≤ v < F.order d`, any accepting `RangeIPATreeWord` yields a non-trivial
@@ -1163,20 +1143,6 @@ theorem le_succProbability_rangeTreeSoundGame_zeroHCollision (setup : ℕ → PM
       congr 1
       simp only [rangeTreeSoundGame, rangeZeroHCollisionAdversary, ProbComp.eval_pure,
         pmf_norm, PMF.bind_apply, PMF.pure_apply]
-
-/-- Tightness refutation of the `1 / m` order-floor term: for any `n₀, r₀` where `Within` admits
-`rangeZeroHCollisionAdversary` and supported groups have order in `[5, M]`, any `Game.SuccWithin`
-claim with bound `ε n₀ r₀ < (M : ℝ≥0)⁻¹ - 1 / 2 ^ n₀` fails. -/
-theorem not_rangeTreeSound_succWithin_lt {Resource : Type*} (setup : ℕ → PMF F.Desc)
-    {Within : ℕ → Resource → F.RangeTreeAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {n₀ M : ℕ} {r₀ : Resource} (hw : Within n₀ r₀ F.rangeZeroHCollisionAdversary)
-    (h5 : ∀ d ∈ (setup n₀).support, 5 ≤ F.order d)
-    (hM : ∀ d ∈ (setup n₀).support, F.order d ≤ M)
-    (hlt : ε n₀ r₀ < (M : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ n₀) :
-    ¬ Game.SuccWithin (F.rangeTreeSoundGame setup (fun _ => 0)) Within ε := by
-  intro hs
-  exact hlt.not_ge ((F.le_succProbability_rangeTreeSoundGame_zeroHCollision setup h5 hM).trans
-    (hs n₀ r₀ F.rangeZeroHCollisionAdversary hw))
 
 end CompletenessAndSharpness
 

@@ -131,9 +131,7 @@ section ConcreteSecurity
 open Cslib Cslib.Crypto Cslib.Probability.ControlTime
   CslibFrontierTests.Crypto.PrimeFieldGroups NNReal Turing.MultiTapeTM
 
-private example : (1 : ℝ) / 7 + 3 * (2 * 2 ^ 0 + 2 : ℝ) / 2 ^ 5 < 1 :=
-  PrimeOrderGroupFamily.rangeTreeConcreteOverhead_lt_one (k := 0) (n := 5) (m := 7)
-    (by decide) (by decide) (by decide)
+private example : (1 : ℝ) / 7 + 3 * (2 * 2 ^ 0 + 2 : ℝ) / 2 ^ 5 < 1 := by norm_num
 
 private example (bit : Bool) : (primeFields.honestRangeTreeAdversary bit).IsPPT :=
   primeFields.isPPT_honestRangeTreeAdversary bit
@@ -182,11 +180,14 @@ private example (setup : ℕ → PMF PrimeDesc) {ε_dl : ℕ → ControlProfile 
   primeFields.succWithin_rangeTreeAcceptGame_of_discreteLog_controlWithin setup
     (k := fun _ => 0) (ComputableInPolyTime.const 1) hdl (fun _ => by decide) h5
 
-private example {Resource : Type*} {Within : ℕ → Resource → primeFields.RangeTreeAdversary → Prop}
+private example {Resource : Type*}
+    {Within : ℕ → Resource → primeFields.RangeTreeAdversary → Prop}
     {r₀ : Resource} (hw : Within 4 r₀ primeFields.rangeZeroHCollisionAdversary) :
     ¬ Game.SuccWithin (primeFields.rangeTreeSoundGame (fun _ => PMF.pure ⟨7, by norm_num⟩)
-        (fun _ => 0)) Within (fun _ _ => 0) :=
-  primeFields.not_rangeTreeSound_succWithin_lt (fun _ => PMF.pure ⟨7, by norm_num⟩) (M := 7) hw
+        (fun _ => 0)) Within (fun _ _ => 0) := by
+  intro hs
+  have hlb := primeFields.le_succProbability_rangeTreeSoundGame_zeroHCollision
+    (fun _ => PMF.pure ⟨7, by norm_num⟩) (n := 4) (M := 7)
     (fun d hd => by
       have hd' : d = ⟨7, by norm_num⟩ := by simpa using hd
       subst hd'
@@ -195,7 +196,9 @@ private example {Resource : Type*} {Within : ℕ → Resource → primeFields.Ra
       have hd' : d = ⟨7, by norm_num⟩ := by simpa using hd
       subst hd'
       decide)
-    (by norm_num)
+  have hwin := hs 4 r₀ primeFields.rangeZeroHCollisionAdversary hw
+  have h0 : (0 : ℝ≥0) < (7 : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ 4 := by norm_num
+  exact h0.not_ge (hlb.trans hwin)
 
 private example (gens : Fin (2 * 2 ^ 2 + 2) → primeFields.Carrier ⟨257, Fact.out⟩)
     (t : Tree (ZMod 257) (ZMod 257) 2 (IPALeaf (ZMod 257) (ZMod 257) 2))
