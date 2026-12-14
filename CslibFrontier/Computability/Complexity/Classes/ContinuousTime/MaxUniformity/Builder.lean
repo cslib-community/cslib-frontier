@@ -927,49 +927,49 @@ def getLayer (q : MaxTCQuery) (l : ℕ) : Σ k, GateLayer k :=
   | 20 => ⟨20, layer20⟩ | _ => ⟨21, layer21 q⟩
 
 /-- Equation lemma for `getLayer q 0`. -/
-theorem getLayer_0 (q : MaxTCQuery) : getLayer q 0 = ⟨0, layer0⟩ := rfl
+theorem getLayer_0 (q : MaxTCQuery) : getLayer q 0 = ⟨0, layer0⟩ := by rfl
 /-- Equation lemma for `getLayer q 1`. -/
-theorem getLayer_1 (q : MaxTCQuery) : getLayer q 1 = ⟨1, layer1⟩ := rfl
+theorem getLayer_1 (q : MaxTCQuery) : getLayer q 1 = ⟨1, layer1⟩ := by rfl
 /-- Equation lemma for `getLayer q 2`. -/
-theorem getLayer_2 (q : MaxTCQuery) : getLayer q 2 = ⟨2, layer2⟩ := rfl
+theorem getLayer_2 (q : MaxTCQuery) : getLayer q 2 = ⟨2, layer2⟩ := by rfl
 /-- Equation lemma for `getLayer q 3`. -/
-theorem getLayer_3 (q : MaxTCQuery) : getLayer q 3 = ⟨3, layer3⟩ := rfl
+theorem getLayer_3 (q : MaxTCQuery) : getLayer q 3 = ⟨3, layer3⟩ := by rfl
 /-- Equation lemma for `getLayer q 4`. -/
-theorem getLayer_4 (q : MaxTCQuery) : getLayer q 4 = ⟨4, layer4⟩ := rfl
+theorem getLayer_4 (q : MaxTCQuery) : getLayer q 4 = ⟨4, layer4⟩ := by rfl
 /-- Equation lemma for `getLayer q 5`. -/
-theorem getLayer_5 (q : MaxTCQuery) : getLayer q 5 = ⟨5, layer5⟩ := rfl
+theorem getLayer_5 (q : MaxTCQuery) : getLayer q 5 = ⟨5, layer5⟩ := by rfl
 /-- Equation lemma for `getLayer q 6`. -/
-theorem getLayer_6 (q : MaxTCQuery) : getLayer q 6 = ⟨6, layer6⟩ := rfl
+theorem getLayer_6 (q : MaxTCQuery) : getLayer q 6 = ⟨6, layer6⟩ := by rfl
 /-- Equation lemma for `getLayer q 7`. -/
-theorem getLayer_7 (q : MaxTCQuery) : getLayer q 7 = ⟨7, layer7⟩ := rfl
+theorem getLayer_7 (q : MaxTCQuery) : getLayer q 7 = ⟨7, layer7⟩ := by rfl
 /-- Equation lemma for `getLayer q 8`. -/
-theorem getLayer_8 (q : MaxTCQuery) : getLayer q 8 = ⟨8, layer8 q.bound?⟩ := rfl
+theorem getLayer_8 (q : MaxTCQuery) : getLayer q 8 = ⟨8, layer8 q.bound?⟩ := by rfl
 /-- Equation lemma for `getLayer q 9`. -/
-theorem getLayer_9 (q : MaxTCQuery) : getLayer q 9 = ⟨9, layer9 q.bound?⟩ := rfl
+theorem getLayer_9 (q : MaxTCQuery) : getLayer q 9 = ⟨9, layer9 q.bound?⟩ := by rfl
 /-- Equation lemma for `getLayer q 10`. -/
-theorem getLayer_10 (q : MaxTCQuery) : getLayer q 10 = ⟨10, layer10 q.bound?⟩ := rfl
+theorem getLayer_10 (q : MaxTCQuery) : getLayer q 10 = ⟨10, layer10 q.bound?⟩ := by rfl
 /-- Equation lemma for `getLayer q 11`. -/
-theorem getLayer_11 (q : MaxTCQuery) : getLayer q 11 = ⟨11, layer11⟩ := rfl
+theorem getLayer_11 (q : MaxTCQuery) : getLayer q 11 = ⟨11, layer11⟩ := by rfl
 /-- Equation lemma for `getLayer q 12`. -/
-theorem getLayer_12 (q : MaxTCQuery) : getLayer q 12 = ⟨12, layer12⟩ := rfl
+theorem getLayer_12 (q : MaxTCQuery) : getLayer q 12 = ⟨12, layer12⟩ := by rfl
 /-- Equation lemma for `getLayer q 13`. -/
-theorem getLayer_13 (q : MaxTCQuery) : getLayer q 13 = ⟨13, layer13⟩ := rfl
+theorem getLayer_13 (q : MaxTCQuery) : getLayer q 13 = ⟨13, layer13⟩ := by rfl
 /-- Equation lemma for `getLayer q 14`. -/
-theorem getLayer_14 (q : MaxTCQuery) : getLayer q 14 = ⟨14, layer14⟩ := rfl
+theorem getLayer_14 (q : MaxTCQuery) : getLayer q 14 = ⟨14, layer14⟩ := by rfl
 /-- Equation lemma for `getLayer q 15`. -/
-theorem getLayer_15 (q : MaxTCQuery) : getLayer q 15 = ⟨15, layer15⟩ := rfl
+theorem getLayer_15 (q : MaxTCQuery) : getLayer q 15 = ⟨15, layer15⟩ := by rfl
 /-- Equation lemma for `getLayer q 16`. -/
-theorem getLayer_16 (q : MaxTCQuery) : getLayer q 16 = ⟨16, layer16⟩ := rfl
+theorem getLayer_16 (q : MaxTCQuery) : getLayer q 16 = ⟨16, layer16⟩ := by rfl
 /-- Equation lemma for `getLayer q 17`. -/
-theorem getLayer_17 (q : MaxTCQuery) : getLayer q 17 = ⟨17, layer17⟩ := rfl
+theorem getLayer_17 (q : MaxTCQuery) : getLayer q 17 = ⟨17, layer17⟩ := by rfl
 /-- Equation lemma for `getLayer q 18`. -/
-theorem getLayer_18 (q : MaxTCQuery) : getLayer q 18 = ⟨18, layer18⟩ := rfl
+theorem getLayer_18 (q : MaxTCQuery) : getLayer q 18 = ⟨18, layer18⟩ := by rfl
 /-- Equation lemma for `getLayer q 19`. -/
-theorem getLayer_19 (q : MaxTCQuery) : getLayer q 19 = ⟨19, layer19⟩ := rfl
+theorem getLayer_19 (q : MaxTCQuery) : getLayer q 19 = ⟨19, layer19⟩ := by rfl
 /-- Equation lemma for `getLayer q 20`. -/
-theorem getLayer_20 (q : MaxTCQuery) : getLayer q 20 = ⟨20, layer20⟩ := rfl
+theorem getLayer_20 (q : MaxTCQuery) : getLayer q 20 = ⟨20, layer20⟩ := by rfl
 /-- Equation lemma for `getLayer q 21`. -/
-theorem getLayer_21 (q : MaxTCQuery) : getLayer q 21 = ⟨21, layer21 q⟩ := rfl
+theorem getLayer_21 (q : MaxTCQuery) : getLayer q 21 = ⟨21, layer21 q⟩ := by rfl
 
 private theorem getLayer_fst_eq (q : MaxTCQuery) {l : ℕ} (hl : l < 22) :
     (getLayer q l).1 = l := by
@@ -1170,7 +1170,7 @@ def maxTC (q : MaxTCQuery) (l : ℕ := 21) : LayeredTCSpec 22 where
   hwireAt := maxTC_hwireAt q
 
 /-- Gate-count accessor for `maxTC q l`. -/
-theorem maxTC_numG (q : MaxTCQuery) (l N : ℕ) : (maxTC q l).numG N = 22 * stride4 N := rfl
+theorem maxTC_numG (q : MaxTCQuery) (l N : ℕ) : (maxTC q l).numG N = 22 * stride4 N := by rfl
 
 /-- Output-wire accessor for `maxTC q l` when `l ≤ 21`. -/
 theorem maxTC_outW (q : MaxTCQuery) {l : ℕ} (hl : l ≤ 21) (N : ℕ) :
@@ -1179,10 +1179,10 @@ theorem maxTC_outW (q : MaxTCQuery) {l : ℕ} (hl : l ≤ 21) (N : ℕ) :
   rw [Nat.min_eq_left hl]
 
 /-- Gate-operation accessor for `maxTC q l`. -/
-theorem maxTC_op (q : MaxTCQuery) (l N g : ℕ) : (maxTC q l).op N g = maxTCOp q N g := rfl
+theorem maxTC_op (q : MaxTCQuery) (l N g : ℕ) : (maxTC q l).op N g = maxTCOp q N g := by rfl
 
 /-- Input-wire accessor for `maxTC q l`. -/
 theorem maxTC_wireAt (q : MaxTCQuery) (l N g j : ℕ) :
-    (maxTC q l).wireAt N g j = maxTCWireAt q N g j := rfl
+    (maxTC q l).wireAt N g j = maxTCWireAt q N g j := by rfl
 
 end Cslib.Complexity.ContinuousTime
