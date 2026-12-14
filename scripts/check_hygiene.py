@@ -3,8 +3,8 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
-   (CslibFrontierTests/).
+2. No `sorry`, tactic-position `admit`, custom `axiom`, or `native_decide` in CslibFrontier/ or
+   the test library (CslibFrontierTests/), and no `opaque` declarations in CslibFrontier/.
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -64,7 +64,8 @@ Checks enforced by default (see AGENTS.md):
    their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
-12. (`--max-lines N`) Flag Lean files exceeding N lines.
+12. (`--max-lines N`) Flag Lean files exceeding N lines (combine with `--added-only --base REF` to
+    cap newly added Lean files without failing pre-existing ones).
 """
 
 from __future__ import annotations
@@ -75,6 +76,7 @@ from dataclasses import dataclass
 import os
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -108,8 +110,19 @@ UPSTREAM_STATUS_RE = re.compile(
 )
 
 FORBIDDEN_TOKEN_RE = re.compile(r"\b(sorry|native_decide)\b")
+# Match `admit` only in tactic position; several modules use `admit` as a parameter name.
+ADMIT_TACTIC_RE = re.compile(
+    r"(?:^[ \t]*(?:[·•][ \t]+)?|(?:;|<;>)[ \t]*|\bby[ \t]+)admit(?=[ \t]*(?:$|[;)]|<;>))",
+    re.M,
+)
 CUSTOM_AXIOM_RE = re.compile(
     r"^\s*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*(?:(?:public|private|protected|noncomputable|scoped|local)\s+)*axiom\b",
+    re.M,
+)
+CUSTOM_OPAQUE_RE = re.compile(
+    r"^[ \t]*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*"
+    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|meta|scoped|local)\s+)*"
+    r"opaque(?![\w'!?])",
     re.M,
 )
 SET_OPTION_RE = re.compile(r"\bset_option\s+(maxHeartbeats|maxRecDepth)\b(?:\s+\S+)?")
@@ -767,10 +780,20 @@ def check_file(
             idx = syntax.count("\n", 0, m.start()) + 1
             errors.append(f"{rel}:{idx}: forbidden `{m.group(1)}`")
 
+    if "admit" in syntax:
+        for m in ADMIT_TACTIC_RE.finditer(syntax):
+            idx = syntax.count("\n", 0, m.start()) + 1
+            errors.append(f"{rel}:{idx}: forbidden `admit` tactic")
+
     if "axiom" in syntax:
         for m in CUSTOM_AXIOM_RE.finditer(syntax):
             line_no = syntax.count("\n", 0, m.start()) + 1
             errors.append(f"{rel}:{line_no}: forbidden custom `axiom` declaration")
+
+    if in_complexity and "opaque" in syntax:
+        for m in CUSTOM_OPAQUE_RE.finditer(syntax):
+            line_no = syntax.count("\n", 0, m.end()) + 1
+            errors.append(f"{rel}:{line_no}: forbidden `opaque` declaration")
 
     if "set_option" in code:
         for match in SET_OPTION_RE.finditer(code):
@@ -1048,6 +1071,42 @@ def check_paths(
     return errors
 
 
+def added_lean_files(root: pathlib.Path, base_ref: str) -> list[pathlib.Path]:
+    """Return newly added (including untracked, excluding renamed) `.lean` files under
+    `DEFAULT_TARGETS` relative to the merge base of `base_ref` and `HEAD`."""
+    def _git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
+        )
+
+    resolved = _git("rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}")
+    if resolved.returncode:
+        sys.exit(f"cannot resolve the comparison base {base_ref}: {resolved.stderr.strip()}")
+    commit = resolved.stdout.strip()
+    merge_base = _git("merge-base", commit, "HEAD")
+    cmp_base = (
+        merge_base.stdout.strip()
+        if merge_base.returncode == 0 and merge_base.stdout.strip()
+        else commit
+    )
+    diff = _git(
+        "diff", "--no-ext-diff", "-M", "--diff-filter=A", "--name-only", "-z",
+        cmp_base, "--", *DEFAULT_TARGETS,
+    )
+    if diff.returncode:
+        sys.exit(f"git diff failed: {diff.stderr.strip()}")
+    untracked = _git(
+        "ls-files", "--others", "--exclude-standard", "-z", "--", *DEFAULT_TARGETS
+    )
+    if untracked.returncode:
+        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
+    rels = {
+        rel for rel in (*diff.stdout.split("\0"), *untracked.stdout.split("\0"))
+        if rel.endswith(".lean")
+    }
+    return [root / rel for rel in sorted(rels) if (root / rel).is_file()]
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1068,11 +1127,27 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Optional maximum line count per Lean file",
     )
+    parser.add_argument(
+        "--added-only",
+        action="store_true",
+        help="Check only `.lean` files under CslibFrontier/ and CslibFrontierTests/ newly added "
+             "since --base (renames excluded)",
+    )
+    parser.add_argument(
+        "--base",
+        default=None,
+        help="Comparison ref for --added-only (default: origin/main)",
+    )
     parser.add_argument("--check-metadata", action="store_true",
                         help="check bibliography and roadmaps, plus any explicitly selected sources")
     parser.add_argument("--jobs", type=int, default=None,
                         help="worker processes for large file batches (default: up to 8 CPUs)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.added_only and args.paths:
+        parser.error("--added-only does not combine with explicit paths")
+    if args.base is not None and not args.added_only:
+        parser.error("--base requires --added-only")
+    return args
 
 
 def main(
@@ -1082,7 +1157,9 @@ def main(
     args = parse_args(argv)
 
     root = root.resolve()
-    if args.paths:
+    if args.added_only:
+        targets = added_lean_files(root, args.base or "origin/main")
+    elif args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
         target_roots: set[pathlib.Path] = set()
         for t in targets:
@@ -1105,7 +1182,12 @@ def main(
     else:
         targets = [root / name for name in DEFAULT_TARGETS]
 
-    bibliography = (root / "references.bib").read_text(encoding="utf-8")
+    full_selection = not args.paths and not args.added_only
+    bibliography = (
+        (root / "references.bib").read_text(encoding="utf-8")
+        if targets or full_selection or args.check_metadata
+        else ""
+    )
     heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
     rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
     errors = check_paths(
@@ -1118,11 +1200,11 @@ def main(
         rec_depth_caps=rec_depth_caps,
         jobs=args.jobs,
     ) if targets else []
-    if not args.paths and not args.check_metadata:
+    if full_selection and not args.check_metadata:
         errors += check_extra_umbrella_imports(root=root)
         errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
         errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
-    if not args.paths or args.check_metadata:
+    if full_selection or args.check_metadata:
         errors += check_bibliography(bibliography)
         errors += check_agents_size(root / "AGENTS.md")
         errors += check_subtree_agents_sizes(root)

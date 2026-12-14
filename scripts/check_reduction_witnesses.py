@@ -4,6 +4,8 @@
 Usage: python3 scripts/check_reduction_witnesses.py [--base REF | --all | --report]
            [--list [PREFIX]] [--advisory] [--update-baseline] [--json FILE] [--summary-json]
            [--no-build-check] [--baseline FILE]
+       python3 scripts/check_reduction_witnesses.py --check-gap-ratchet [--base REF]
+           [--root DIR] [--baseline FILE]
 
 This checks the baseline ratchet for the rule "Security theorems" in AGENTS.md: each reduction is
 an explicit program with an efficiency witness proved from the adversary's certificate, an
@@ -309,10 +311,10 @@ def valid_entry(value: object) -> bool:
             and all(isinstance(n, str) and n.strip() and t in TAGS for n, t in consumers.items()))
 
 
-def load_baseline(path: Path) -> dict[str, dict]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+def _parse_baseline(text: str, label: str) -> dict[str, dict]:
+    data = json.loads(text)
     if not (isinstance(data, dict) and all(valid_entry(v) for v in data.values())):
-        sys.exit(f"{path}: expected a JSON object from reduction names to "
+        sys.exit(f"{label}: expected a JSON object from reduction names to "
                  '{"module": path, "kind": "gap" or "exempt", "why": justification} or '
                  f'{{"module": path, "kind": "{VIA}", "program": declaration, '
                  '"certificate": declaration, "equality": declaration, '
@@ -320,6 +322,49 @@ def load_baseline(path: Path) -> dict[str, dict]:
                  f'optionally "{SCOPE}": "{INSTANCE}" and "{CONSUMERS}": {{declaration: '
                  f'{" or ".join(repr(t) for t in TAGS)}}}, "why": justification}}')
     return data
+
+
+def load_baseline(path: Path) -> dict[str, dict]:
+    return _parse_baseline(path.read_text(encoding="utf-8"), str(path))
+
+
+def check_gap_ratchet(
+    root: Path,
+    base_ref: str,
+    *,
+    baseline_path: Path | None = None,
+) -> list[str]:
+    """Pure-Python/git ratchet blocking net-new `gap` entries in the reduction-witness baseline
+    relative to `base_ref` (including downgrades from `via_certified_program` or `exempt`)."""
+    resolved_root = root.resolve()
+    b_path = (
+        (baseline_path if baseline_path.is_absolute() else resolved_root / baseline_path)
+        if baseline_path is not None
+        else resolved_root / "scripts/reduction_witnesses_baseline.json"
+    )
+    cmp_base = cha._comparison_base(resolved_root, base_ref)
+    rel_baseline = b_path.resolve().relative_to(resolved_root).as_posix()
+    cur_baseline = load_baseline(b_path) if b_path.exists() else {}
+    base_text = cha._git_show_optional(resolved_root, cmp_base, rel_baseline)
+    base_baseline = (
+        _parse_baseline(base_text, f"{cmp_base}:{rel_baseline}")
+        if base_text is not None
+        else {}
+    )
+    base_gaps = {name for name, entry in base_baseline.items() if entry["kind"] == "gap"}
+    cur_gaps = {name for name, entry in cur_baseline.items() if entry["kind"] == "gap"}
+    errors: list[str] = []
+    for name in sorted(cur_gaps - base_gaps):
+        prev = base_baseline.get(name)
+        detail = f"downgraded from `{prev['kind']}`" if prev is not None else "net-new"
+        module = cur_baseline[name]["module"]
+        errors.append(
+            f"{rel_baseline}: {detail} `gap` entry `{name}` ({module}) is blocked; "
+            f"prove an efficiency witness (`isPPT_…` / `isOraclePPT_…`), record a verified "
+            f"`{VIA}` entry, or use `exempt` only for an information-theoretic bound or "
+            "non-reduction"
+        )
+    return errors
 
 
 def baseline_text(entries: dict[str, dict]) -> str:
@@ -694,21 +739,51 @@ def main(argv: list[str] | None = None) -> int:
                              "(or `-` for stdout)")
     parser.add_argument("--summary-json", action="store_true",
                         help="print compact JSON metrics and stale-baseline entries to stdout")
+    parser.add_argument(
+        "--check-gap-ratchet",
+        action="store_true",
+        help="source-only check blocking net-new `gap` entries in the baseline relative to --base",
+    )
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
-    parser.add_argument("--baseline", type=Path, default=BASELINE)
+    parser.add_argument("--root", type=Path, default=None,
+                        help="repository root for --check-gap-ratchet (default: checkout root)")
+    parser.add_argument("--baseline", type=Path, default=None)
     args = parser.parse_args(argv)
     if (args.report or args.advisory or args.list is not None
             or args.json or args.summary_json) and args.update_baseline:
         parser.error("--report, --advisory, --list, --json and --summary-json do not combine "
                      "with --update-baseline")
+    if args.check_gap_ratchet and (
+        args.all or args.report or args.list is not None or args.advisory
+        or args.update_baseline or args.json or args.summary_json
+    ):
+        parser.error("--check-gap-ratchet does not combine with --all, --report, --list, "
+                     "--advisory, --update-baseline, --json or --summary-json")
+    if args.root is not None and not args.check_gap_ratchet:
+        parser.error("--root requires --check-gap-ratchet")
     if args.json == "-" and args.summary_json:
         parser.error("--json - and --summary-json both write JSON to stdout")
+    if args.check_gap_ratchet:
+        root = args.root if args.root is not None else ROOT
+        ratchet_errors = check_gap_ratchet(root, args.base, baseline_path=args.baseline)
+        if ratchet_errors:
+            print(
+                f"Reduction-witness gap ratchet failed ({RULE}).\n"
+                "New uncertified `gap` entries may not be added to the baseline:",
+                file=sys.stderr,
+            )
+            for err in ratchet_errors:
+                print(f"  {err}", file=sys.stderr)
+            return 1
+        print("Reduction-witness gap ratchet passed (no net-new gap entries).")
+        return 0
+    baseline_path = args.baseline if args.baseline is not None else BASELINE
     if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
         sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
                  "(or pass --no-build-check)")
-    baseline = (load_baseline(args.baseline)
-                if args.list is None and args.baseline.exists() else {})
+    baseline = (load_baseline(baseline_path)
+                if args.list is None and baseline_path.exists() else {})
     reductions, checks = scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
@@ -730,9 +805,9 @@ def main(argv: list[str] | None = None) -> int:
     scope_text = "every module" if whole else f"{len(paths)} changed module(s)"
     if args.update_baseline:
         updated = update(reductions, baseline, paths, tracked_definitions(checks))
-        args.baseline.write_text(baseline_text(updated), encoding="utf-8")
+        baseline_path.write_text(baseline_text(updated), encoding="utf-8")
         empty = sorted(n for n, e in updated.items() if not e["why"].strip())
-        print(f"Wrote {args.baseline} for {scope_text}."
+        print(f"Wrote {baseline_path} for {scope_text}."
               + (f" Fill in `why` for: {', '.join(empty)}." if empty else ""))
         return 0
     problems = compare(reductions, baseline, paths, checks)
