@@ -355,22 +355,22 @@ example : ComputationallyIndistinguishable (generatorEnsemble nonEmptyId)
 
 /-! ### 5. Concrete finite-control bounds, strict `< 1` regimes, and separation witnesses -/
 
-/-- Strict `< 1` regime examples for `modWordControlError_lt_one` and
-`parallelControlError_lt_one`. -/
+/-- Strict `< 1` regime examples for `modWordControlError` and `parallelControlError`. -/
 example (kGlue sGlue c d : ℕ) (B : Probability.ControlTime.ControlProfile) :
     modWordControlError (fun _ _ => (1 / 4 : ℝ≥0)) (fun _ => 3) (fun _ => 4)
-      kGlue sGlue c d 0 B < 1 :=
-  modWordControlError_lt_one (by norm_num)
+      kGlue sGlue c d 0 B < 1 := by
+  unfold modWordControlError
+  norm_num
 
 example (kGlue sGlue c d : ℕ) (B : Probability.ControlTime.ControlProfile) :
     parallelControlError (fun _ _ => (1 / 8 : ℝ≥0)) (fun _ => 2)
-      kGlue sGlue c d 0 B < 1 :=
-  parallelControlError_lt_one (by
-    have hdy : (dyadicSize 2 : ℝ≥0) ≤ 6 := by
-      exact_mod_cast (show dyadicSize 2 ≤ 2 * (2 + 1) from Probability.dyadicSize_le 2)
-    have hmul : (dyadicSize 2 : ℝ≥0) * (1 / 8 : ℝ≥0) ≤ 6 * (1 / 8 : ℝ≥0) :=
-      mul_le_mul_of_nonneg_right hdy (by positivity)
-    exact lt_of_le_of_lt hmul (by norm_num))
+      kGlue sGlue c d 0 B < 1 := by
+  unfold parallelControlError
+  have hdy : (dyadicSize 2 : ℝ≥0) ≤ 6 := by
+    exact_mod_cast (show dyadicSize 2 ≤ 2 * (2 + 1) from Probability.dyadicSize_le 2)
+  have hmul : (dyadicSize 2 : ℝ≥0) * (1 / 8 : ℝ≥0) ≤ 6 * (1 / 8 : ℝ≥0) :=
+    mul_le_mul_of_nonneg_right hdy (by positivity)
+  exact lt_of_le_of_lt hmul (by norm_num)
 
 /-- Concrete LFSR refutations under both `WithinDistinguisherControl` and `WithinControlTimeUpTo`
 for constant taps `[true]` and stretch `fun n => n + 1`. -/

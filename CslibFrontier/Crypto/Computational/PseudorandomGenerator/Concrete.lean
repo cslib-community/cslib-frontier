@@ -39,8 +39,8 @@ in `PseudorandomGenerator/`:
   `nextBitExperiment_indistinguishable_of_controlWithin`).
 * **Modular reduction (Section 2, [BonehShoup2023], Ex. 3.2–3.3, pp. 86–87):** finite-control
   lift of `modDistinguisher` (`exists_withinControlProfile_modDistinguisher`), explicit error
-  surface `modWordControlError` with `< 1` regime helper, concrete bound
-  `modWord_indistinguishableWithin_of_control`, and asymptotic recovery.
+  surface `modWordControlError`, concrete bound `modWord_indistinguishableWithin_of_control`, and
+  asymptotic recovery.
 * **Next-bit unpredictability (Section 3, [BonehShoup2023], Thm. 3.3, pp. 64–67):** concrete
   finite-control equivalence between PRG indistinguishability and both random-index prediction
   (`NextBitUnpredictableRandomIndex`, factor `2` / `length n`) and two-stage next-bit prediction
@@ -446,13 +446,6 @@ theorem exists_withinControlProfile_modDistinguisher {m : ℕ → ℕ}
     realize_ppt
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_withinControlProfile_prepare hprep
   exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hB => (hwrap n B _ hB).congr fun _ => rfl⟩
-
-/-- Strict `< 1` regime helper for `modWordControlError`. -/
-theorem modWordControlError_lt_one {ε : ℕ → ControlProfile → ℝ≥0}
-    {m length : ℕ → ℕ} {kGlue sGlue c d n : ℕ} {B : ControlProfile}
-    (hlt : ε n (prepareControlProfile kGlue sGlue c d B) + (m n : ℝ≥0) / 2 ^ length n < 1) :
-    modWordControlError ε m length kGlue sGlue c d n B < 1 :=
-  hlt
 
 /-- Concrete `WithinDistinguisherControl` security bound for modular reduction of a word
 distribution (e.g. a PRG output ensemble) modulo `m n` against uniform `Fin (m n)` residues. -/
@@ -963,13 +956,6 @@ theorem exists_withinControlProfile_parallelDistinguisher
     refine congrArg _ (funext fun front => congrArg _ (funext fun back => ?_))
     simp only [PMF.bind_pure]
   · simp [hlt, ProbComp.eval_pure, PMF.bind_const]
-
-/-- Strict `< 1` regime helper for `parallelControlError`. -/
-theorem parallelControlError_lt_one {ε : ℕ → ControlProfile → ℝ≥0}
-    {count : ℕ → ℕ} {kGlue sGlue c d n : ℕ} {B : ControlProfile}
-    (hlt : (dyadicSize (count n) : ℝ≥0) * ε n (oneCallControlProfile kGlue sGlue c d B) < 1) :
-    parallelControlError ε count kGlue sGlue c d n B < 1 :=
-  hlt
 
 /-- Concrete `WithinDistinguisherControl` security bound for `count`-wise parallel PRG
 composition ([BonehShoup2023], Thm. 3.2, pp. 54–59). -/
