@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Coins
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
 import CslibFrontier.Crypto.Primitives.PRF.ToPRG
@@ -210,5 +211,115 @@ example :
         ProbOracleComp.run_map, ProbOracleComp.run_query, PRF.run_queryPoints, prfOracle,
         isEmptyTest, List.ofFn_succ]
     simp [prfRealGame, hrun]
+
+/-! ### 3. Concrete label security, Garbling transfer, and 1-query refutations -/
+
+example :
+    (∀ (A : ProbOracleComp (fun _ : BitString 1 => BitString 2 × Bool) Bool),
+      A.IsQueryBounded 3 → (ProbOracleComp.simulate PRF.labelQuery A).IsQueryBounded 6) ∧
+    (∀ W q aux, (W 0 []).IsQueryBounded q → (labelReduction W 1 aux).IsQueryBounded (2 * q)) ∧
+    PRF.advantage (PRF.label (PRF.atLevel xorWordFamily 1))
+      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])) = 0 := by
+  refine ⟨fun A hA => PRF.isQueryBounded_simulate_labelQuery A hA,
+    fun W q aux hW => isQueryBounded_labelReduction W 1 q aux hW, ?_⟩
+  exact PRF.label_zeroQueries_advantage_eq_zero xorWordFamily (fun _ _ => pure false) 0
+    (OracleComp.IsCostBounded.pure false 0)
+
+example
+    {family : List Bool → List Bool → List Bool}
+    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    {ε : ℕ → ℕ → NNReal}
+    (hF : Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval (prfRealGame id family A m))
+      (fun A m => ProbComp.eval (prfIdealGame id id A m))
+      Game.WithinQueries ε)
+    {σ : Type} (B : ℕ → Garbling.PrvSimAdversary Garbling.ValidCircuit σ) :
+    Game.IndistinguishableWithin
+      (fun W n => ProbComp.eval (PRF.realExperiment (PRF.label (PRF.atLevel family (n + 1)))
+        ((labelCodec n).adapt (W n []))))
+      (fun W n => ProbComp.eval (PRF.idealExperiment ((labelCodec n).adapt (W n []))))
+      Game.WithinQueries (fun n q => ε (n + 1) (2 * q)) ∧
+    ((∀ q, PolynomiallyBounded q → Negligible fun m => ε m (q m)) →
+      Game.Indistinguishable
+        (fun W n => ProbComp.eval (PRF.realExperiment (PRF.label (PRF.atLevel family (n + 1)))
+          ((labelCodec n).adapt (W n []))))
+        (fun W n => ProbComp.eval (PRF.idealExperiment ((labelCodec n).adapt (W n []))))
+        (IsOraclePPT encBool)) ∧
+    (∀ k gateCap,
+      (∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+        query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap) →
+      ProbOracleComp.IsQueryBounded
+        (Garbling.PointPermute.prvSimReduction family B (fun _ => gateCap) k [])
+        (8 * gateCap) ∧
+      ((labelCodec k).adapt (Garbling.PointPermute.prvSimReduction family B (fun _ => gateCap)
+        k [])).IsQueryBounded (8 * gateCap)) ∧
+    (∀ (W : OracleDistinguisher) (n q : ℕ), (W n []).IsQueryBounded q →
+      PRF.advantage (PRF.label (PRF.atLevel family (n + 1))) ((labelCodec n).adapt (W n [])) ≤
+        ε (n + 1) (2 * q)) :=
+  ⟨PRF.indistinguishableWithin_label_queries hlength hF,
+   fun hneg => PRF.indistinguishable_label_of_withinQueries hlength hF hneg,
+   fun k gateCap hgate =>
+     ⟨Garbling.PointPermute.isQueryBounded_prvSimReduction_of_gateCap B (fun _ => gateCap) k
+        gateCap hgate,
+      Garbling.PointPermute.isQueryBounded_adapt_prvSimReduction_of_gateCap family B
+        (fun _ => gateCap) k gateCap hgate⟩,
+   fun _ _ _ hW => PRF.advantage_label_atLevel_le_of_withinQueries hlength hF hW⟩
+
+example
+    {family : List Bool → List Bool → List Bool}
+    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    {ε : ℕ → ℕ → NNReal}
+    (hF : Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval (prfRealGame id family A m))
+      (fun A m => ProbComp.eval (prfIdealGame id id A m))
+      Game.WithinQueries ε)
+    {σ : Type} (B : ℕ → Garbling.PrvSimAdversary Garbling.ValidCircuit σ)
+    (k wireCap gateCap : ℕ)
+    (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ wireCap)
+    (hgate : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap)
+    (hk : 8 * wireCap ≤ 2 ^ k) :
+    Garbling.prvSimAdvantage (Garbling.PointPermute.scheme family)
+        Garbling.phiTopo k (Garbling.PointPermute.simWord family k) (B k) ≤
+      dyadicSize wireCap * ε (k + 1) (16 * gateCap) :=
+  Garbling.PointPermute.prvSimAdvantage_simWord_le_of_withinQueries
+    family hlength hF B k wireCap gateCap hP hgate hk
+
+example :
+    (labelZeroTweakDist 0 []).IsQueryBounded 1 ∧
+    IsOraclePPT (Operation := Unit) encBool labelZeroTweakDist ∧
+    PRF.advantage
+      (PRF.label (PRF.atLevel (fun key _ => List.replicate key.length false) 1))
+      ((labelCodec 0).adapt (labelZeroTweakDist 0 [])) = (3 / 4 : NNReal) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W m => ProbComp.eval (PRF.realExperiment
+        (PRF.label (PRF.atLevel (fun key _ => List.replicate key.length false) (m + 1)))
+        ((labelCodec m).adapt (W m []))))
+      (fun W m => ProbComp.eval (PRF.idealExperiment ((labelCodec m).adapt (W m []))))
+      Game.WithinQueries (fun _ _ => (1 / 2 : NNReal))) ∧
+    (labelColourBitDist 0 []).IsQueryBounded 1 ∧
+    IsOraclePPT (Operation := Unit) encBool labelColourBitDist ∧
+    PRF.advantage
+      (PRF.label (PRF.atLevel (fun key _ => List.replicate key.length false) 1))
+      ((labelCodec 0).adapt (labelColourBitDist 0 [])) = (1 / 2 : NNReal) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W m => ProbComp.eval (PRF.realExperiment
+        (PRF.label (PRF.atLevel (fun key _ => List.replicate key.length false) (m + 1)))
+        ((labelCodec m).adapt (W m []))))
+      (fun W m => ProbComp.eval (PRF.idealExperiment ((labelCodec m).adapt (W m []))))
+      Game.WithinQueries (fun _ _ => (1 / 4 : NNReal))) := by
+  refine ⟨isQueryBounded_labelZeroTweakDist 0 [], isOraclePPT_labelZeroTweakDist, ?_, ?_,
+    isQueryBounded_labelColourBitDist 0 [], isOraclePPT_labelColourBitDist, ?_, ?_⟩
+  · rw [advantage_labelZeroTweakDist_zeroFamily 0, ← NNReal.coe_inj,
+      NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  · refine not_label_indistinguishableWithin_zeroFamily (n := 0) (r := 1)
+      (isQueryBounded_labelZeroTweakDist 0 []) ?_
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  · exact advantage_labelColourBitDist_eq_half fun _ h => by simp [h]
+  · exact not_label_indistinguishableWithin_colourBit (n := 0) (r := 1)
+      (fun _ h => by simp [h]) (isQueryBounded_labelColourBitDist 0 []) (by norm_num)
 
 end CslibFrontierTests.Crypto.PRFToPRG
