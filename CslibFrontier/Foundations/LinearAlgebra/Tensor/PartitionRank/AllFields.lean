@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
@@ -39,7 +39,7 @@ This module generalizes finite-field base change from `ZMod 2` to every finite f
    `m = O_d(log_{|F|}(C * a + 2) + 1)`.
    Removing the `R ≤ C · m` multiplication-rank hypothesis unconditionally requires the Chudnovsky–
    Chudnovsky / García–Stichtenoth function-field bound (`R_d(m, q) ≤ C_d · m`) via Riemann–Roch
-   and Hasse–Weil, which remains open.
+   and Hasse–Weil, which remains open (see #15021).
 
 ## Main definitions
 
@@ -159,9 +159,9 @@ private noncomputable def liftedTraceForm {F E : Type*} [Field F] [Field E] [Alg
     fun _ => (basisVecEquiv ω N).toLinearMap)
 
 /-- Slice-zero cardinality equality between `extendTensor T` and `liftedTraceForm ω π T` when
-`π 1 = 1`. -/
+`π ≠ 0`. -/
 private lemma analyticRank_lift_card_eq {F E : Type*} [Field F] [Fintype F] [Field E] [Fintype E]
-    [Algebra F E] {d N m : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F) (hπ1 : π 1 = 1)
+    [Algebra F E] {d N m : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F) (hπ : π ≠ 0)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (j : Fin d) :
     (sliceZeroFinset j (extendTensor (R := E) T)).card =
       (sliceZeroFinset j (liftedTraceForm ω π T)).card := by
@@ -186,154 +186,177 @@ private lemma analyticRank_lift_card_eq {F E : Type*} [Field F] [Fintype F] [Fie
       MultilinearMap.compLinearMap_apply, MultilinearMap.coe_restrictScalars,
       LinearEquiv.coe_toLinearMap, harg, eSlice.symm_apply_apply, hy (basisVecEquiv ω N v'),
       map_zero]
-  · refine ⟨eSlice.symm y', ?_, eSlice.apply_symm_apply y'⟩
+  · obtain ⟨c, hc⟩ : ∃ c : E, π c ≠ 0 := by
+      by_contra! hall
+      exact hπ (LinearMap.ext hall)
+    refine ⟨eSlice.symm y', ?_, eSlice.apply_symm_apply y'⟩
     rw [mem_sliceZeroFinset_iff] at hy' ⊢
     intro v
     by_contra hne
     set γ : E := extendTensor (R := E) T
       ((Equiv.piSplitAt j (fun _ => Fin N → E)).symm (v, eSlice.symm y'))
     have hγ_inv : extendTensor (R := E) T
-        ((Equiv.piSplitAt j (fun _ => Fin N → E)).symm (γ⁻¹ • v, eSlice.symm y')) = 1 := by
-      rw [← piSplitAt_symm_update (V := fun _ => Fin N → E) j (eSlice.symm y') 0 (γ⁻¹ • v),
+        ((Equiv.piSplitAt j (fun _ => Fin N → E)).symm
+          ((c * γ⁻¹) • v, eSlice.symm y')) = c := by
+      rw [← piSplitAt_symm_update (V := fun _ => Fin N → E) j (eSlice.symm y') 0
+          ((c * γ⁻¹) • v),
         (extendTensor (R := E) T).map_update_smul, piSplitAt_symm_update, RingHom.id_apply,
-        smul_eq_mul]
-      exact inv_mul_cancel₀ hne
-    have h0 := hy' ((basisVecEquiv ω N).symm (γ⁻¹ • v))
+        smul_eq_mul, mul_assoc, inv_mul_cancel₀ hne, mul_one]
+    have h0 := hy' ((basisVecEquiv ω N).symm ((c * γ⁻¹) • v))
     simp only [liftedTraceForm, LinearMap.compMultilinearMap_apply,
       MultilinearMap.compLinearMap_apply, MultilinearMap.coe_restrictScalars,
-      LinearEquiv.coe_toLinearMap, harg, LinearEquiv.apply_symm_apply, hγ_inv, hπ1] at h0
-    exact one_ne_zero h0
+      LinearEquiv.coe_toLinearMap, harg, LinearEquiv.apply_symm_apply, hγ_inv] at h0
+    exact hc h0
 
-/-- Coordinate projections from `(Fin (m * N) → F)` onto `(Fin N → F)` indexed by
-non-`j` basis indices `α`. -/
-private noncomputable def liftProj {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {d N m : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F) (j : Fin d)
-    (α : {k : Fin d // k ≠ j} → Fin m) (k : Fin d) :
-    (Fin (m * N) → F) →ₗ[F] (Fin N → F) :=
-  if h : k = j then
-    { toFun := fun w idx =>
-        ∑ u : Fin m, π (ω u * ∏ k' : {k' : Fin d // k' ≠ j}, ω (α k')) *
-          w (finProdFinEquiv (u, idx))
-      map_add' := fun w₁ w₂ => funext fun idx => by
-        simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
-      map_smul' := fun c w => funext fun idx => by
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring }
-  else
-    { toFun := fun w idx => w (finProdFinEquiv (α ⟨k, h⟩, idx))
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
+private lemma linearMap_surjective_of_ne_zero {F E : Type*} [Field F]
+    [AddCommGroup E] [Module F E] {φ : E →ₗ[F] F} (hφ : φ ≠ 0) :
+    Function.Surjective φ := by
+  obtain ⟨e, he⟩ : ∃ e : E, φ e ≠ 0 := by
+    by_contra! hall
+    exact hφ (LinearMap.ext hall)
+  intro c
+  refine ⟨(c * (φ e)⁻¹) • e, ?_⟩
+  rw [map_smul, smul_eq_mul, mul_assoc, inv_mul_cancel₀ he, mul_one]
 
-/-- Summand `T.compLinearMap (liftProj ω π j α)` appearing in the expansion of
-`liftedTraceForm ω π T`. -/
-private noncomputable def liftSummand {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {d N m : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F) (j : Fin d)
-    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (α : {k : Fin d // k ≠ j} → Fin m) :
-    (Fin d → Fin (m * N) → F) →ₘₗ[F] F :=
-  T.compLinearMap (liftProj ω π j α)
+private noncomputable def multProj {F E : Type*} [Field F] [Field E] [Algebra F E]
+    {N m : ℕ} (ω : Module.Basis (Fin m) F E) (φ : E →ₗ[F] F) :
+    (Fin (m * N) → F) →ₗ[F] (Fin N → F) where
+  toFun v idx := φ (basisVecEquiv ω N v idx)
+  map_add' v₁ v₂ := funext fun idx => by simp only [map_add, Pi.add_apply]
+  map_smul' c v := funext fun idx => by simp only [map_smul, Pi.smul_apply, RingHom.id_apply]
 
-/-- Each off-`j` coordinate projection `liftProj ω π j α k` (`k ≠ j`) is surjective. -/
-private lemma liftProj_surjective_of_ne {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {d N m : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F) (j : Fin d)
-    (α : {k : Fin d // k ≠ j} → Fin m) {k : Fin d} (hk : k ≠ j) :
-    Function.Surjective (liftProj (N := N) ω π j α k) := fun v => by
-  classical
-  refine ⟨fun p => if (finProdFinEquiv.symm p).1 = α ⟨k, hk⟩ then v (finProdFinEquiv.symm p).2
-      else 0, funext fun idx => ?_⟩
-  simp only [liftProj, hk, ↓reduceDIte, LinearMap.coe_mk, AddHom.coe_mk, Equiv.symm_apply_apply,
-    ↓reduceIte]
+private lemma multProj_surjective {F E : Type*} [Field F] [Field E] [Algebra F E]
+    {N m : ℕ} (ω : Module.Basis (Fin m) F E) {φ : E →ₗ[F] F} (hφ : φ ≠ 0) :
+    Function.Surjective (multProj (N := N) ω φ) := fun w => by
+  have hsurj := linearMap_surjective_of_ne_zero hφ
+  let e : Fin N → E := fun idx => (hsurj (w idx)).choose
+  refine ⟨(basisVecEquiv ω N).symm e, funext fun idx => ?_⟩
+  simp only [multProj, LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.apply_symm_apply]
+  exact (hsurj (w idx)).choose_spec
 
-/-- Lifting a multilinear form along a basis `ω` and functional `π` expands as a sum of
-`m ^ (d - 1)` linear pullbacks along mode `j`. -/
-private lemma analyticRank_lift_eq_sum {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {d N m : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F) (j : Fin d)
-    (T : (Fin d → Fin N → F) →ₘₗ[F] F) :
-    liftedTraceForm ω π T = ∑ α : {k : Fin d // k ≠ j} → Fin m, liftSummand ω π j T α := by
+private lemma liftedTraceForm_eq_sum_of_multDecomp {F E : Type*} [Field F] [Field E] [Algebra F E]
+    {d N m R : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F)
+    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (φ : Fin R → Fin d → E →ₗ[F] F)
+    (hmult : ∀ x : Fin d → E, π (∏ k : Fin d, x k) = ∑ i : Fin R, ∏ k : Fin d, φ i k (x k)) :
+    liftedTraceForm ω π T =
+      ∑ i : Fin R, T.compLinearMap (fun k => multProj ω (φ i k)) := by
   ext X
   simp only [liftedTraceForm, LinearMap.compMultilinearMap_apply,
     MultilinearMap.compLinearMap_apply, MultilinearMap.coe_restrictScalars,
     LinearEquiv.coe_toLinearMap, sum_apply, extendTensor_apply, map_sum]
-  have hcoeff : ∀ idx : Fin d → Fin N,
+  have hterm : ∀ idx : Fin d → Fin N,
       π (algebraMap F E (T fun k => Pi.single (idx k) 1) *
           ∏ k : Fin d, basisVecEquiv ω N (X k) (idx k)) =
-        ∑ α : {k : Fin d // k ≠ j} → Fin m, (T fun k => Pi.single (idx k) 1) *
-          ((∑ u : Fin m, π (ω u * ∏ k' : {k' : Fin d // k' ≠ j}, ω (α k')) *
-            X j (finProdFinEquiv (u, idx j))) *
-          ∏ k' : {k' : Fin d // k' ≠ j}, X k'.val (finProdFinEquiv (α k', idx k'.val))) := by
-    intro idx
-    rw [Fintype.prod_eq_mul_prod_subtype_ne (fun k => basisVecEquiv ω N (X k) (idx k)) j]
-    change π (algebraMap F E (T fun k => Pi.single (idx k) 1) *
-        ((∑ u : Fin m, X j (finProdFinEquiv (u, idx j)) • ω u) *
-          ∏ k' : {k' : Fin d // k' ≠ j},
-            ∑ u : Fin m, X k'.val (finProdFinEquiv (u, idx k'.val)) • ω u)) = _
-    rw [Fintype.prod_sum, Finset.mul_sum, Finset.mul_sum, map_sum]
-    refine Finset.sum_congr rfl fun α _ => ?_
-    rw [Finset.sum_mul, Finset.mul_sum, map_sum, Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    have hprod_smul : (∏ k' : {k' : Fin d // k' ≠ j},
-          (X k'.val (finProdFinEquiv (α k', idx k'.val))) • ω (α k')) =
-        (∏ k' : {k' : Fin d // k' ≠ j}, X k'.val (finProdFinEquiv (α k', idx k'.val))) •
-          (∏ k' : {k' : Fin d // k' ≠ j}, ω (α k')) := by
-      simp_rw [Algebra.smul_def]
-      rw [Finset.prod_mul_distrib, map_prod]
-    rw [hprod_smul, ← Algebra.smul_def, Algebra.smul_def (X j _), Algebra.smul_def (∏ k', _),
-      show (T fun k => Pi.single (idx k) 1) •
-          ((algebraMap F E (X j (finProdFinEquiv (u, idx j))) * ω u) *
-            (algebraMap F E (∏ k', X k'.val (finProdFinEquiv (α k', idx k'.val))) *
-              ∏ k', ω (α k'))) =
-          ((T fun k => Pi.single (idx k) 1) * X j (finProdFinEquiv (u, idx j)) *
-            ∏ k', X k'.val (finProdFinEquiv (α k', idx k'.val))) • (ω u * ∏ k', ω (α k')) by
-        simp only [Algebra.smul_def, map_mul]
-        ring,
-      LinearMap.map_smul, smul_eq_mul]
-    ring
-  simp_rw [hcoeff]
+        ∑ i : Fin R, (T fun k => Pi.single (idx k) 1) *
+          ∏ k : Fin d, multProj ω (φ i k) (X k) (idx k) := fun idx => by
+    rw [← Algebra.smul_def, LinearMap.map_smul, smul_eq_mul, hmult, Finset.mul_sum]
+    rfl
+  simp_rw [hterm]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun α _ => ?_
-  change _ = T (fun k => liftProj ω π j α k (X k))
+  refine Finset.sum_congr rfl fun i _ => ?_
+  change _ = T (fun k => multProj ω (φ i k) (X k))
   rw [← extendTensor_self T, extendTensor_apply]
   simp only [Algebra.algebraMap_self, RingHom.id_apply]
-  refine Finset.sum_congr rfl fun idx _ => ?_
-  congr 1
-  rw [Fintype.prod_eq_mul_prod_subtype_ne (fun k => liftProj ω π j α k (X k) (idx k)) j]
-  congr 1
-  · simp only [liftProj, ↓reduceDIte, LinearMap.coe_mk, AddHom.coe_mk]
-  · exact Finset.prod_congr rfl fun k _ => by
-      simp only [liftProj, k.property, ↓reduceDIte, LinearMap.coe_mk, AddHom.coe_mk]
 
-/-- Base-change analytic-rank bound: extending scalars from `F` to a degree-`m` extension `E`
-multiplies analytic rank by at most `m ^ (d - 2)` via `liftSummand` and Lovett subadditivity. -/
-private lemma analyticRank_lift_extension {F E : Type*} [Field F] [Fintype F] [Field E] [Fintype E]
-    [Algebra F E] {d N a m : ℕ} (hd : 2 ≤ d) (ω : Module.Basis (Fin m) F E) (i₀ : Fin m)
-    (hω1 : ω i₀ = 1) (hcardE : Fintype.card E = Fintype.card F ^ m)
-    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (j : Fin d)
+/-- **Intermediate step toward Moshkovitz–Zhu Theorem 2 (not the unconditional endpoint)**:
+if `π : E →ₗ[F] F` (`π ≠ 0`) composes with `d`-fold multiplication on a finite extension `E / F`
+to a sum of `R` pure `F`-linear products, then by Lovett's analytic-rank subadditivity
+(`card_sliceZeroFinset_mul_le`), any `d`-linear form `T : (Fin d → Fin N → F) →ₘₗ[F] F` with
+`Fintype.card F ^ a * (sliceZeroFinset j T).card ≥ ∏ k ≠ j, Fintype.card (Fin N → F)` satisfies
+`Fintype.card F ^ (R * a) * (sliceZeroFinset j (extendTensor (R := E) T)).card ≥
+∏ k ≠ j, Fintype.card (Fin N → E)`. Leaves unconditional Theorem 2 open pending
+`R_d(m, q) ≤ C_d · m` (tracked in #15021). -/
+theorem analyticRank_extendTensor_le_of_multTensorRank_le {F E : Type*} [Field F] [Fintype F]
+    [Field E] [Fintype E] [Algebra F E] {d N a R : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F)
+    (j : Fin d)
     (hark : Fintype.card F ^ a * (sliceZeroFinset j T).card ≥
-      ∏ _k : {k : Fin d // k ≠ j}, Fintype.card F ^ N) :
-    Fintype.card E ^ (m ^ (d - 2) * a) *
-      (sliceZeroFinset j (extendTensor (R := E) T)).card ≥
-    ∏ _k : {k : Fin d // k ≠ j}, Fintype.card (Fin N → E) := by
+      ∏ _k : {k : Fin d // k ≠ j}, Fintype.card F ^ N)
+    (π : E →ₗ[F] F) (hπ : π ≠ 0) (φ : Fin R → Fin d → E →ₗ[F] F)
+    (hmult : ∀ x : Fin d → E, π (∏ k : Fin d, x k) = ∑ i : Fin R, ∏ k : Fin d, φ i k (x k)) :
+    Fintype.card F ^ (R * a) * (sliceZeroFinset j (extendTensor (R := E) T)).card ≥
+      ∏ _k : {k : Fin d // k ≠ j}, Fintype.card (Fin N → E) := by
   classical
-  let π : E →ₗ[F] F := ω.coord i₀
-  have hπ1 : π 1 = 1 := by
-    simp only [π, Module.Basis.coord_apply, ← hω1, ω.repr_self, Finsupp.single_eq_same]
-  have hlov := card_sliceZeroFinset_sum_ge j
-    (Finset.univ : Finset ({k : Fin d // k ≠ j} → Fin m)) (liftSummand ω π j T)
-    (fun α _ => by
-      simpa only [liftSummand, Fintype.card_fun, Fintype.card_fin] using
-        prod_card_le_mul_card_sliceZeroFinset_compLinearMap j T (liftProj ω π j α)
-          (fun _ hk => liftProj_surjective_of_ne ω π j α hk)
+  let m := Module.finrank F E
+  have hcardE : Fintype.card E = Fintype.card F ^ m :=
+    Module.card_eq_pow_finrank (K := F) (V := E)
+  let ω : Module.Basis (Fin m) F E := Module.finBasis F E
+  let s : Finset (Fin R) := Finset.univ.filter fun i : Fin R => ∀ k ≠ j, φ i k ≠ 0
+  have hlifted : liftedTraceForm ω π T =
+      ∑ i ∈ s, T.compLinearMap (fun k => multProj ω (φ i k)) := by
+    rw [liftedTraceForm_eq_sum_of_multDecomp ω π T φ hmult,
+      ← Finset.sum_subset (Finset.subset_univ s)]
+    intro i _ his
+    simp only [s, Finset.mem_filter, Finset.mem_univ, true_and, not_forall, not_not] at his
+    obtain ⟨k, _, hφk⟩ := his
+    ext X
+    simp only [MultilinearMap.compLinearMap_apply, zero_apply]
+    have hzero : multProj ω (φ i k) (X k) = 0 := funext fun _ => by
+      simp only [multProj, LinearMap.coe_mk, AddHom.coe_mk, hφk, LinearMap.zero_apply,
+        Pi.zero_apply]
+    exact T.map_coord_zero k hzero
+  have hlov := card_sliceZeroFinset_sum_ge j s
+    (fun i => T.compLinearMap (fun k => multProj ω (φ i k)))
+    (fun i hi => by
+      have hne : ∀ k ≠ j, φ i k ≠ 0 := (Finset.mem_filter.mp hi).2
+      simpa only [Fintype.card_fun, Fintype.card_fin] using
+        prod_card_le_mul_card_sliceZeroFinset_compLinearMap j T
+          (fun k => multProj ω (φ i k))
+          (fun k hk => multProj_surjective ω (hne k hk))
           (by simpa only [Fintype.card_fun, Fintype.card_fin] using hark))
-  have hcard_α : (Finset.univ : Finset ({k : Fin d // k ≠ j} → Fin m)).card = m ^ (d - 1) := by
-    rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl,
-      Fintype.card_fin, Fintype.card_unique]
-  rw [← analyticRank_lift_eq_sum ω π j T, ← analyticRank_lift_card_eq ω π hπ1 T j, hcard_α]
-    at hlov
-  change ∏ _k : {k : Fin d // k ≠ j}, Fintype.card (Fin N → E) ≤ _
+  rw [← hlifted, ← analyticRank_lift_card_eq ω π hπ T j] at hlov
   have hprod_eq : (∏ _k : {k : Fin d // k ≠ j}, Fintype.card (Fin N → E)) =
       ∏ _k : {k : Fin d // k ≠ j}, Fintype.card F ^ (m * N) :=
     Finset.prod_congr rfl fun _ _ => by rw [Fintype.card_fun, Fintype.card_fin, hcardE, ← pow_mul]
-  rw [hprod_eq, hcardE, ← pow_mul, ← mul_assoc, ← pow_succ', show (d - 2) + 1 = d - 1 by omega]
-  exact hlov
+  have hpow : Fintype.card F ^ (s.card * a) ≤ Fintype.card F ^ (R * a) := by
+    have hsc : s.card ≤ R := (Finset.card_le_univ s).trans_eq (Fintype.card_fin R)
+    exact Nat.pow_le_pow_right (Fintype.card_pos (α := F)) (Nat.mul_le_mul_right a hsc)
+  rw [hprod_eq]
+  exact hlov.trans (Nat.mul_le_mul_right _ hpow)
+
+/-- Coordinate-basis multilinear decomposition of `π (∏ k, x k)` of rank `m ^ (d - 1)` obtained
+by expanding every coordinate `k ≠ j₀` in `ω` and absorbing into mode `j₀`. -/
+private lemma exists_multDecomp_of_basis {F E : Type*} [Field F] [Field E] [Algebra F E]
+    {d m : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F) (j₀ : Fin d) :
+    ∃ φ : Fin (m ^ (d - 1)) → Fin d → E →ₗ[F] F,
+      ∀ x : Fin d → E,
+        π (∏ k : Fin d, x k) = ∑ i : Fin (m ^ (d - 1)), ∏ k : Fin d, φ i k (x k) := by
+  classical
+  have hcard : Fintype.card ({k : Fin d // k ≠ j₀} → Fin m) = m ^ (d - 1) := by
+    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl,
+      Fintype.card_fin, Fintype.card_unique]
+  let e : ({k : Fin d // k ≠ j₀} → Fin m) ≃ Fin (m ^ (d - 1)) :=
+    Fintype.equivFinOfCardEq hcard
+  let φ : Fin (m ^ (d - 1)) → Fin d → E →ₗ[F] F := fun i k =>
+    if hk : k = j₀ then
+      π.comp (LinearMap.mulLeft F (∏ k' : {k' : Fin d // k' ≠ j₀}, ω (e.symm i k')))
+    else ω.coord (e.symm i ⟨k, hk⟩)
+  refine ⟨φ, fun x => ?_⟩
+  have hprod : (∏ k : Fin d, x k) =
+      ∑ α : {k : Fin d // k ≠ j₀} → Fin m,
+        (∏ k' : {k' : Fin d // k' ≠ j₀}, ω.repr (x k'.val) (α k')) •
+          ((∏ k' : {k' : Fin d // k' ≠ j₀}, ω (α k')) * x j₀) := by
+    rw [Fintype.prod_eq_mul_prod_subtype_ne x j₀, mul_comm (x j₀)]
+    have hexp : (∏ k' : {k' : Fin d // k' ≠ j₀}, x k'.val) =
+        ∏ k' : {k' : Fin d // k' ≠ j₀}, ∑ u : Fin m, ω.repr (x k'.val) u • ω u :=
+      Finset.prod_congr rfl fun k' _ => (ω.sum_repr (x k'.val)).symm
+    rw [hexp, Fintype.prod_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun α _ => ?_
+    simp_rw [Algebra.smul_def]
+    rw [Finset.prod_mul_distrib, map_prod]
+    ring
+  rw [hprod, map_sum, ← Fintype.sum_equiv e
+    (fun α => π ((∏ k' : {k' : Fin d // k' ≠ j₀}, ω (α k')) * x j₀) *
+      ∏ k' : {k' : Fin d // k' ≠ j₀}, ω.repr (x k'.val) (α k'))
+    _ (fun α => by
+      rw [Fintype.prod_eq_mul_prod_subtype_ne (fun k => φ (e α) k (x k)) j₀]
+      congr 1
+      · simp only [φ, ↓reduceDIte, LinearMap.comp_apply, LinearMap.mulLeft_apply,
+          Equiv.symm_apply_apply]
+      · exact Finset.prod_congr rfl fun k' _ => by
+          simp only [φ, k'.property, ↓reduceDIte, Module.Basis.coord_apply,
+            Equiv.symm_apply_apply])]
+  refine Finset.sum_congr rfl fun α _ => ?_
+  rw [LinearMap.map_smul, smul_eq_mul, mul_comm]
 
 /-- Descent of partition rank: a rank-`r` partition decomposition of `extendTensor T` over a
 degree-`m` extension `E / F` induces a rank-`(m * r)` decomposition of `T` over `F`. -/
@@ -464,7 +487,17 @@ private lemma hasPartitionRank_of_ext {F : Type*} [Field F] [Fintype F] {d a m :
   refine hasPartitionRank_of_finCoord T j hark fun {N} T' hark' => ?_
   obtain ⟨E, _, _, _, hcardE⟩ := exists_finField_extension F hm
   obtain ⟨ω, i₀, hω1⟩ := exists_basis_with_one F E hcardE
-  have harkE := analyticRank_lift_extension (by omega : 2 ≤ d) ω i₀ hω1 hcardE T' j hark'
+  let π : E →ₗ[F] F := ω.coord i₀
+  have hπ1 : π 1 = 1 := by
+    simp only [π, Module.Basis.coord_apply, ← hω1, ω.repr_self, Finsupp.single_eq_same]
+  have hπ : π ≠ 0 := fun h => by
+    rw [h, LinearMap.zero_apply] at hπ1
+    exact zero_ne_one hπ1
+  obtain ⟨φ, hmult⟩ := exists_multDecomp_of_basis ω π j
+  have harkE := analyticRank_extendTensor_le_of_multTensorRank_le T' j hark' π hπ φ hmult
+  have hpow : Fintype.card F ^ (m ^ (d - 1) * a) = Fintype.card E ^ (m ^ (d - 2) * a) := by
+    rw [hcardE, ← pow_mul, ← mul_assoc, ← pow_succ', show (d - 2) + 1 = d - 1 by omega]
+  rw [hpow] at harkE
   have hprkE := hasPartitionRank_of_large_field (by omega : 2 ≤ d)
     (by simpa only [hcardE] using hq) (extendTensor (R := E) T') j harkE
   have hdesc := hasPartitionRank_descent_extension ω i₀ hω1 T' hprkE
@@ -524,6 +557,50 @@ private lemma two_mul_prkThresholdTerm_le {d A : ℕ} (hd : 3 ≤ d) (hA : 1 ≤
     rw [← mul_assoc, mul_comm (A + 2) 2, mul_assoc, ← pow_succ', Nat.sub_add_cancel (by omega)]
   omega
 
+private lemma two_mul_sub_two_le_two_pow (d : ℕ) : 2 * d - 2 ≤ 2 ^ d := by
+  cases d with
+  | zero => norm_num
+  | succ d =>
+    have h : d ≤ 2 ^ d := (Nat.lt_two_pow_self (n := d)).le
+    rw [pow_succ']
+    omega
+
+/-- Linear-in-`log_q A` extension degree bound on `prkFieldThreshold d A` (without `m ^ (d - 2)`
+blowup). -/
+private lemma prkFieldThreshold_le_pow_linear {q d A : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) :
+    prkFieldThreshold d A ≤ q ^ ((d - 2) * Nat.log q (A + 2) + d) := by
+  set k := d - 2
+  set L := Nat.log q (A + 2)
+  set m := k * L + d
+  simp only [prkFieldThreshold, show ¬ (d ≤ 2) by omega, ↓reduceIte]
+  have hd_le_qm : 2 * d - 2 ≤ q ^ m :=
+    (two_mul_sub_two_le_two_pow d).trans
+      ((Nat.pow_le_pow_left hq2 d).trans (Nat.pow_le_pow_right (by omega) (by omega : d ≤ m)))
+  refine max_le hd_le_qm ?_
+  by_cases hA : A = 0
+  · subst hA
+    have hsum : ∑ _j ∈ Finset.range k, (0 + 1) ^ _j = k := by
+      simp only [zero_add, one_pow, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
+    rw [hsum]
+    refine (show 2 * ((0 + 2) * k - k) ≤ 2 * d - 2 from ?_).trans hd_le_qm
+    dsimp only [k]
+    omega
+  · have hA1 : 1 ≤ A := by omega
+    have h2delta := two_mul_prkThresholdTerm_le hd hA1
+    have hA_lt : A + 2 < q ^ (L + 1) := Nat.lt_pow_succ_log_self (by omega) (A + 2)
+    have h4 : 4 ≤ q ^ 2 := by
+      simpa only [show 2 ^ 2 = 4 by norm_num] using Nat.pow_le_pow_left hq2 2
+    calc 2 * ((A + 2) * (∑ j ∈ Finset.range (d - 2), (A + 1) ^ j) - (d - 2))
+        ≤ 4 * (A + 2) ^ k := h2delta
+      _ ≤ q ^ 2 * (q ^ (L + 1)) ^ k :=
+          Nat.mul_le_mul h4 (Nat.pow_le_pow_left hA_lt.le k)
+      _ = q ^ m := by
+          rw [← pow_mul, ← pow_add]
+          congr 1
+          rw [mul_comm (L + 1), mul_add, mul_one]
+          dsimp only [m, k]
+          omega
+
 /-- Degree bound `m ≤ q ^ s` balancing the `m ^ (d - 2)` analytic-rank lift against `q ^ m`. -/
 private lemma extDeg_le_pow_s {q d a : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) :
     let k := d - 2
@@ -580,45 +657,38 @@ private lemma prkFieldThreshold_le_pow {q d a : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤
     let m := k * L + k ^ 2 * s + 2 * d - 2
     1 ≤ m ∧ prkFieldThreshold d (m ^ k * a) ≤ q ^ m := by
   intro k L s m
-  have hk1 : 1 ≤ k := by omega
-  have hm_ge : 2 * k + 2 ≤ m := by dsimp only [m, k]; omega
+  have hm2 : 2 ≤ m := by
+    dsimp only [m, k]
+    omega
+  have hk0 : k ≠ 0 := by
+    dsimp only [k]
+    omega
   refine ⟨by omega, ?_⟩
-  simp only [prkFieldThreshold, show ¬ (d ≤ 2) by omega, ↓reduceIte]
-  refine max_le ?_ ?_
-  · exact (show 2 * d - 2 ≤ m by dsimp only [m, k]; omega).trans
-      ((Nat.lt_two_pow_self (n := m)).le.trans (Nat.pow_le_pow_left hq2 m))
-  · set A := m ^ k * a
-    have hmk_ge : 2 ≤ m ^ k :=
-      calc 2 = 2 ^ 1 := (pow_one 2).symm
-        _ ≤ m ^ 1 := Nat.pow_le_pow_left (by omega) 1
-        _ ≤ m ^ k := Nat.pow_le_pow_right (by omega) hk1
-    have hA1 : 1 ≤ A := by have := Nat.mul_le_mul hmk_ge ha; omega
-    have h2delta := two_mul_prkThresholdTerm_le hd hA1
-    have ha_lt : a < q ^ (L + 1) := Nat.lt_pow_succ_log_self (by omega) a
-    have hA2 : A + 2 ≤ m ^ k * q ^ (L + 1) := by
-      have h1 : a ≤ q ^ (L + 1) - 1 := by omega
-      calc A + 2 = m ^ k * a + 2 := rfl
-        _ ≤ m ^ k * (q ^ (L + 1) - 1) + m ^ k := Nat.add_le_add (Nat.mul_le_mul_left _ h1) hmk_ge
-        _ = m ^ k * q ^ (L + 1) := by
-            have hpow : 1 ≤ q ^ (L + 1) := Nat.one_le_pow _ q (by omega)
-            conv_rhs => rw [show q ^ (L + 1) = (q ^ (L + 1) - 1) + 1 by omega]
-            ring
-    have hpow_m : (m ^ k) ^ k ≤ q ^ (k ^ 2 * s) :=
-      calc (m ^ k) ^ k = m ^ (k ^ 2) := by rw [← pow_mul, sq]
-        _ ≤ (q ^ s) ^ (k ^ 2) := Nat.pow_le_pow_left (extDeg_le_pow_s hq2 hd) _
-        _ = q ^ (k ^ 2 * s) := by rw [← pow_mul, mul_comm]
-    have h4 : 4 ≤ q ^ 2 := by
-      simpa only [show 2 ^ 2 = 4 by norm_num] using Nat.pow_le_pow_left hq2 2
-    calc 2 * ((A + 2) * (∑ j ∈ Finset.range (d - 2), (A + 1) ^ j) - (d - 2))
-        ≤ 4 * (A + 2) ^ k := h2delta
-      _ ≤ q ^ 2 * (m ^ k * q ^ (L + 1)) ^ k :=
-          Nat.mul_le_mul h4 (Nat.pow_le_pow_left hA2 k)
-      _ = q ^ (k * L + k + 2) * (m ^ k) ^ k := by
-          rw [mul_pow, ← pow_mul q, ← mul_assoc, mul_right_comm (q ^ 2), ← pow_add]
-          congr 2; ring
-      _ ≤ q ^ (k * L + 2 * k + 2) * q ^ (k ^ 2 * s) :=
-          Nat.mul_le_mul (Nat.pow_le_pow_right (by omega) (by omega)) hpow_m
-      _ = q ^ m := by rw [← pow_add]; congr 1; dsimp only [m, k]; omega
+  have hmk : 2 ≤ m ^ k := hm2.trans (Nat.le_self_pow hk0 m)
+  have hA_le : m ^ k * a + 2 ≤ q ^ (k * s + L + 1) := by
+    have ha_lt : a + 1 ≤ q ^ (L + 1) := Nat.lt_pow_succ_log_self (by omega) a
+    calc m ^ k * a + 2
+        ≤ m ^ k * (a + 1) := by
+          rw [mul_add, mul_one]
+          omega
+      _ ≤ m ^ k * q ^ (L + 1) := Nat.mul_le_mul_left _ ha_lt
+      _ ≤ (q ^ s) ^ k * q ^ (L + 1) :=
+          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (extDeg_le_pow_s hq2 hd) k)
+      _ = q ^ (k * s + L + 1) := by
+          rw [← pow_mul, mul_comm s k, ← pow_add, ← add_assoc]
+  have hlog : Nat.log q (m ^ k * a + 2) ≤ Nat.log q (q ^ (k * s + L + 1)) :=
+    Nat.log_mono_right hA_le
+  rw [Nat.log_pow (by omega : 1 < q)] at hlog
+  have hmul := Nat.mul_le_mul_left k hlog
+  have hkd : k * (k * s + L + 1) + d = m := by
+    have hsub : k * L + k ^ 2 * s + 2 * d - 2 = k * L + k ^ 2 * s + (k + d) := by
+      dsimp only [k]
+      omega
+    dsimp only [m]
+    rw [hsub]
+    ring
+  exact (prkFieldThreshold_le_pow_linear hq2 hd).trans
+    (Nat.pow_le_pow_right (by omega) (by omega : k * Nat.log q (m ^ k * a + 2) + d ≤ m))
 
 /-- Monotonicity of the all-finite-fields polylogarithmic partition-rank bound
 `moshkovitzZhuPolylogBound q d`. -/
@@ -678,154 +748,6 @@ end ArithmeticBoundsAndMain
 
 section ConditionalTheorem2
 
-private lemma two_mul_sub_two_le_two_pow (d : ℕ) : 2 * d - 2 ≤ 2 ^ d := by
-  induction d with
-  | zero => norm_num
-  | succ d ih =>
-    rcases Nat.lt_or_ge d 2 with hd | hd
-    · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (by omega : d ≤ 1) with rfl | rfl <;> norm_num
-    · rw [pow_succ']
-      omega
-
-/-- Linear-in-`log_q A` extension degree bound on `prkFieldThreshold d A` (without `m ^ (d - 2)`
-blowup). -/
-private lemma prkFieldThreshold_le_pow_linear {q d A : ℕ} (hq2 : 2 ≤ q) (hd : 3 ≤ d) :
-    prkFieldThreshold d A ≤ q ^ ((d - 2) * Nat.log q (A + 2) + d) := by
-  set k := d - 2
-  set L := Nat.log q (A + 2)
-  set m := k * L + d
-  simp only [prkFieldThreshold, show ¬ (d ≤ 2) by omega, ↓reduceIte]
-  have hd_le_qm : 2 * d - 2 ≤ q ^ m :=
-    (two_mul_sub_two_le_two_pow d).trans
-      ((Nat.pow_le_pow_left hq2 d).trans (Nat.pow_le_pow_right (by omega) (by omega : d ≤ m)))
-  refine max_le hd_le_qm ?_
-  by_cases hA : A = 0
-  · subst hA
-    have hsum : ∑ _j ∈ Finset.range k, (0 + 1) ^ _j = k := by
-      simp only [zero_add, one_pow, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
-    rw [hsum]
-    exact (show 2 * ((0 + 2) * k - k) ≤ 2 * d - 2 by dsimp only [k]; omega).trans hd_le_qm
-  · have hA1 : 1 ≤ A := by omega
-    have h2delta := two_mul_prkThresholdTerm_le hd hA1
-    have hA_lt : A + 2 < q ^ (L + 1) := Nat.lt_pow_succ_log_self (by omega) (A + 2)
-    have h4 : 4 ≤ q ^ 2 := by
-      simpa only [show 2 ^ 2 = 4 by norm_num] using Nat.pow_le_pow_left hq2 2
-    calc 2 * ((A + 2) * (∑ j ∈ Finset.range (d - 2), (A + 1) ^ j) - (d - 2))
-        ≤ 4 * (A + 2) ^ k := h2delta
-      _ ≤ q ^ 2 * (q ^ (L + 1)) ^ k :=
-          Nat.mul_le_mul h4 (Nat.pow_le_pow_left hA_lt.le k)
-      _ = q ^ m := by
-          rw [← pow_mul, ← pow_add]
-          congr 1
-          rw [mul_comm (L + 1), mul_add, mul_one]
-          dsimp only [m, k]
-          omega
-
-private lemma linearMap_surjective_of_ne_zero {F E : Type*} [Field F]
-    [AddCommGroup E] [Module F E] {φ : E →ₗ[F] F} (hφ : φ ≠ 0) :
-    Function.Surjective φ := by
-  obtain ⟨e, he⟩ : ∃ e : E, φ e ≠ 0 := by
-    by_contra! hall
-    exact hφ (LinearMap.ext hall)
-  intro c
-  refine ⟨(c * (φ e)⁻¹) • e, ?_⟩
-  rw [map_smul, smul_eq_mul, mul_assoc, inv_mul_cancel₀ he, mul_one]
-
-private noncomputable def multProj {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {N m : ℕ} (ω : Module.Basis (Fin m) F E) (φ : E →ₗ[F] F) :
-    (Fin (m * N) → F) →ₗ[F] (Fin N → F) where
-  toFun v idx := φ (basisVecEquiv ω N v idx)
-  map_add' v₁ v₂ := funext fun idx => by simp only [map_add, Pi.add_apply]
-  map_smul' c v := funext fun idx => by simp only [map_smul, Pi.smul_apply, RingHom.id_apply]
-
-private lemma multProj_surjective {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {N m : ℕ} (ω : Module.Basis (Fin m) F E) {φ : E →ₗ[F] F} (hφ : φ ≠ 0) :
-    Function.Surjective (multProj (N := N) ω φ) := fun w => by
-  have hsurj := linearMap_surjective_of_ne_zero hφ
-  let e : Fin N → E := fun idx => (hsurj (w idx)).choose
-  refine ⟨(basisVecEquiv ω N).symm e, funext fun idx => ?_⟩
-  simp only [multProj, LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.apply_symm_apply]
-  exact (hsurj (w idx)).choose_spec
-
-private lemma liftedTraceForm_eq_sum_of_multDecomp {F E : Type*} [Field F] [Field E] [Algebra F E]
-    {d N m R : ℕ} (ω : Module.Basis (Fin m) F E) (π : E →ₗ[F] F)
-    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (φ : Fin R → Fin d → E →ₗ[F] F)
-    (hmult : ∀ x : Fin d → E, π (∏ k : Fin d, x k) = ∑ i : Fin R, ∏ k : Fin d, φ i k (x k)) :
-    liftedTraceForm ω π T =
-      ∑ i : Fin R, T.compLinearMap (fun k => multProj ω (φ i k)) := by
-  ext X
-  simp only [liftedTraceForm, LinearMap.compMultilinearMap_apply,
-    MultilinearMap.compLinearMap_apply, MultilinearMap.coe_restrictScalars,
-    LinearEquiv.coe_toLinearMap, sum_apply, extendTensor_apply, map_sum]
-  have hterm : ∀ idx : Fin d → Fin N,
-      π (algebraMap F E (T fun k => Pi.single (idx k) 1) *
-          ∏ k : Fin d, basisVecEquiv ω N (X k) (idx k)) =
-        ∑ i : Fin R, (T fun k => Pi.single (idx k) 1) *
-          ∏ k : Fin d, multProj ω (φ i k) (X k) (idx k) := fun idx => by
-    rw [← Algebra.smul_def, LinearMap.map_smul, smul_eq_mul, hmult, Finset.mul_sum]
-    rfl
-  simp_rw [hterm]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  change _ = T (fun k => multProj ω (φ i k) (X k))
-  rw [← extendTensor_self T, extendTensor_apply]
-  simp only [Algebra.algebraMap_self, RingHom.id_apply]
-
-/-- **Intermediate step toward Moshkovitz–Zhu Theorem 2 (not the unconditional endpoint)**:
-if `π : E →ₗ[F] F` (`π 1 = 1`) composes with `d`-fold multiplication on a finite extension `E / F`
-to a sum of `R` pure `F`-linear products, then by Lovett's analytic-rank subadditivity
-(`card_sliceZeroFinset_mul_le`), any `d`-linear form `T : (Fin d → Fin N → F) →ₘₗ[F] F` with
-`Fintype.card F ^ a * (sliceZeroFinset j T).card ≥ ∏ k ≠ j, Fintype.card (Fin N → F)` satisfies
-`Fintype.card F ^ (R * a) * (sliceZeroFinset j (extendTensor (R := E) T)).card ≥
-∏ k ≠ j, Fintype.card (Fin N → E)`. Leaves unconditional Theorem 2 open pending
-`R_d(m, q) ≤ C_d · m`. -/
-theorem analyticRank_extendTensor_le_of_multTensorRank_le {F E : Type*} [Field F] [Fintype F]
-    [Field E] [Fintype E] [Algebra F E] {d N a R : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F)
-    (j : Fin d)
-    (hark : Fintype.card F ^ a * (sliceZeroFinset j T).card ≥
-      ∏ _k : {k : Fin d // k ≠ j}, Fintype.card F ^ N)
-    (π : E →ₗ[F] F) (hπ1 : π 1 = 1) (φ : Fin R → Fin d → E →ₗ[F] F)
-    (hmult : ∀ x : Fin d → E, π (∏ k : Fin d, x k) = ∑ i : Fin R, ∏ k : Fin d, φ i k (x k)) :
-    Fintype.card F ^ (R * a) * (sliceZeroFinset j (extendTensor (R := E) T)).card ≥
-      ∏ _k : {k : Fin d // k ≠ j}, Fintype.card (Fin N → E) := by
-  classical
-  let m := Module.finrank F E
-  have hcardE : Fintype.card E = Fintype.card F ^ m :=
-    Module.card_eq_pow_finrank (K := F) (V := E)
-  let ω : Module.Basis (Fin m) F E := Module.finBasis F E
-  let s : Finset (Fin R) := Finset.univ.filter fun i : Fin R => ∀ k ≠ j, φ i k ≠ 0
-  have hlifted : liftedTraceForm ω π T =
-      ∑ i ∈ s, T.compLinearMap (fun k => multProj ω (φ i k)) := by
-    rw [liftedTraceForm_eq_sum_of_multDecomp ω π T φ hmult,
-      ← Finset.sum_subset (Finset.subset_univ s)]
-    intro i _ his
-    simp only [s, Finset.mem_filter, Finset.mem_univ, true_and, not_forall, not_not] at his
-    obtain ⟨k, _, hφk⟩ := his
-    ext X
-    simp only [MultilinearMap.compLinearMap_apply, zero_apply]
-    have hzero : multProj ω (φ i k) (X k) = 0 := funext fun _ => by
-      simp only [multProj, LinearMap.coe_mk, AddHom.coe_mk, hφk, LinearMap.zero_apply,
-        Pi.zero_apply]
-    exact T.map_coord_zero k hzero
-  have hlov := card_sliceZeroFinset_sum_ge j s
-    (fun i => T.compLinearMap (fun k => multProj ω (φ i k)))
-    (fun i hi => by
-      have hne : ∀ k ≠ j, φ i k ≠ 0 := (Finset.mem_filter.mp hi).2
-      simpa only [Fintype.card_fun, Fintype.card_fin] using
-        prod_card_le_mul_card_sliceZeroFinset_compLinearMap j T
-          (fun k => multProj ω (φ i k))
-          (fun k hk => multProj_surjective ω (hne k hk))
-          (by simpa only [Fintype.card_fun, Fintype.card_fin] using hark))
-  rw [← hlifted, ← analyticRank_lift_card_eq ω π hπ1 T j] at hlov
-  have hprod_eq : (∏ _k : {k : Fin d // k ≠ j}, Fintype.card (Fin N → E)) =
-      ∏ _k : {k : Fin d // k ≠ j}, Fintype.card F ^ (m * N) :=
-    Finset.prod_congr rfl fun _ _ => by rw [Fintype.card_fun, Fintype.card_fin, hcardE, ← pow_mul]
-  have hpow : Fintype.card F ^ (s.card * a) ≤ Fintype.card F ^ (R * a) := by
-    have hsc : s.card ≤ R := (Finset.card_le_univ s).trans_eq (Fintype.card_fin R)
-    exact Nat.pow_le_pow_right (Fintype.card_pos (α := F)) (Nat.mul_le_mul_right a hsc)
-  rw [hprod_eq]
-  exact hlov.trans (Nat.mul_le_mul_right _ hpow)
-
 /-- **Intermediate step toward Moshkovitz–Zhu Theorem 2 (not the unconditional endpoint)**:
 conditioned on a `d`-fold multiplication-tensor decomposition of rank `R ≤ C * m` over an
 extension `E / F` of degree `m = (d - 2) * Nat.log (Fintype.card F) (C * a + 2) + d`, any
@@ -833,7 +755,7 @@ extension `E / F` of degree `m = (d - 2) * Nat.log (Fintype.card F) (C * a + 2) 
 satisfies the first-power logarithmic bound `HasPartitionRank (m * ((2 ^ (d - 1) - 1) * (C * a))) T`
 (matching `O_d(a · L_F(a))` in [MoshkovitzZhu2022], arXiv:2211.05780v2, Theorem 2). Unconditional
 Theorem 2 remains open pending the Chudnovsky–Chudnovsky / García–Stichtenoth bound
-`R_d(m, q) ≤ C_d · m` via Riemann–Roch and Hasse–Weil. -/
+`R_d(m, q) ≤ C_d · m` via Riemann–Roch and Hasse–Weil (tracked in #15021). -/
 theorem hasPartitionRank_linear_log_of_multTensorRank_le {F : Type*} [Field F] [Fintype F]
     {d : ℕ} (hd : 3 ≤ d) {V : Fin d → Type*} [∀ k, AddCommGroup (V k)] [∀ k, Module F (V k)]
     [∀ k, Fintype (V k)] {a C R : ℕ} (T : (∀ k : Fin d, V k) →ₘₗ[F] F) (j : Fin d)
@@ -842,7 +764,7 @@ theorem hasPartitionRank_linear_log_of_multTensorRank_le {F : Type*} [Field F] [
     {E : Type*} [Field E] [Fintype E] [Algebra F E]
     (hcardE : Fintype.card E =
       Fintype.card F ^ ((d - 2) * Nat.log (Fintype.card F) (C * a + 2) + d))
-    (π : E →ₗ[F] F) (hπ1 : π 1 = 1) (φ : Fin R → Fin d → E →ₗ[F] F)
+    (π : E →ₗ[F] F) (hπ : π ≠ 0) (φ : Fin R → Fin d → E →ₗ[F] F)
     (hmult : ∀ x : Fin d → E, π (∏ k : Fin d, x k) = ∑ i : Fin R, ∏ k : Fin d, φ i k (x k))
     (hR : R ≤ C * ((d - 2) * Nat.log (Fintype.card F) (C * a + 2) + d)) :
     HasPartitionRank
@@ -851,7 +773,7 @@ theorem hasPartitionRank_linear_log_of_multTensorRank_le {F : Type*} [Field F] [
   classical
   set m := (d - 2) * Nat.log (Fintype.card F) (C * a + 2) + d
   refine hasPartitionRank_of_finCoord T j hark fun {N} T' hark' => ?_
-  have harkE_R := analyticRank_extendTensor_le_of_multTensorRank_le T' j hark' π hπ1 φ hmult
+  have harkE_R := analyticRank_extendTensor_le_of_multTensorRank_le T' j hark' π hπ φ hmult
   have hpowE : Fintype.card F ^ (R * a) ≤ Fintype.card E ^ (C * a) := by
     rw [hcardE, ← pow_mul]
     exact Nat.pow_le_pow_right (Fintype.card_pos (α := F))
@@ -929,30 +851,17 @@ private example :
   let π : E →ₗ[ZMod 2] ZMod 2 := ω.coord i₀
   have hπ1 : π 1 = 1 := by
     simp only [π, Module.Basis.coord_apply, ← hω1, ω.repr_self, Finsupp.single_eq_same]
-  let e := finProdFinEquiv (m := 5) (n := 5)
-  let φ : Fin 25 → Fin 3 → E →ₗ[ZMod 2] ZMod 2 := fun p k =>
-    if k = 0 then ω.coord (e.symm p).1
-    else if k = 1 then ω.coord (e.symm p).2
-    else π.comp (LinearMap.mulLeft (ZMod 2) (ω (e.symm p).1 * ω (e.symm p).2))
-  have hmult : ∀ x : Fin 3 → E, π (∏ k : Fin 3, x k) = ∑ i : Fin 25, ∏ k : Fin 3, φ i k (x k) := by
-    intro x
-    rw [Fin.prod_univ_three, ← Fintype.sum_equiv e
-      (fun q : Fin 5 × Fin 5 => ω.repr (x 0) q.1 * ω.repr (x 1) q.2 * π (ω q.1 * ω q.2 * x 2))
-      _ (fun q => by simp only [Fin.prod_univ_three, φ, ↓reduceIte,
-        show (1 : Fin 3) ≠ 0 by decide, show (2 : Fin 3) ≠ 0 by decide,
-        show (2 : Fin 3) ≠ 1 by decide, Equiv.symm_apply_apply, LinearMap.comp_apply,
-        LinearMap.mulLeft_apply, Module.Basis.coord_apply]), Fintype.sum_prod_type]
-    dsimp only
-    conv_lhs => rw [← ω.sum_repr (x 0), Finset.sum_mul, Finset.sum_mul, map_sum]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    conv_lhs => rw [← ω.sum_repr (x 1), Finset.mul_sum, Finset.sum_mul, map_sum]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [smul_mul_assoc, smul_mul_assoc, mul_smul_comm, smul_mul_assoc, LinearMap.map_smul,
-      LinearMap.map_smul, smul_eq_mul, smul_eq_mul, ← mul_assoc]
+  have hπ : π ≠ 0 := fun h => by
+    rw [h, LinearMap.zero_apply] at hπ1
+    exact zero_ne_one hπ1
+  obtain ⟨φ, hmult⟩ := exists_multDecomp_of_basis ω π (0 : Fin 3)
+  have hR : 5 ^ (3 - 1) ≤ 5 * ((3 - 2) * Nat.log (Fintype.card (ZMod 2)) (5 * 1 + 2) + 3) := by
+    rw [hm]
+    decide
   simpa only [hm] using
-    hasPartitionRank_linear_log_of_multTensorRank_le (a := 1) (C := 5) (R := 25)
+    hasPartitionRank_linear_log_of_multTensorRank_le (a := 1) (C := 5)
       (by decide : 3 ≤ 3) T 0 (mkPiAlgebraFin_three_ark (ZMod 2))
-      (by simpa only [hm] using hcardE) π hπ1 φ hmult (by rw [hm])
+      (by simpa only [hm] using hcardE) π hπ φ hmult hR
 
 end Cslib.Tensor
 

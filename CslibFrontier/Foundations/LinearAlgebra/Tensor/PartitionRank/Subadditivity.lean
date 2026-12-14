@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
@@ -24,7 +24,8 @@ finite `F`-vector spaces and any mode `j : Fin d`,
 
 The proof uses a primitive complex-valued additive character `ψ : AddChar F ℂ` on `F`, showing
 that `∑ x, ψ (R x) = |V j| * |(sliceZeroFinset j R)|` and decoupling `S x + T (x + y)` via the
-mode-by-mode triangle inequality on `Finset.piecewise` partial evaluations.
+mode-by-mode triangle inequality on `Finset.piecewise` partial evaluations. It also exports the
+coordinate-update helper `Cslib.Tensor.piSplitAt_symm_update` for `(Equiv.piSplitAt j V).symm`.
 
 ## Main results
 
@@ -44,30 +45,28 @@ open scoped BigOperators
 
 section LovettSubadditivity
 
-/-- Sum of `ψ ∘ ℓ` over `U` equals `|U|` when `ℓ` vanishes identically. -/
-private lemma sum_addChar_linearMap_eq_card {F U : Type*} [Field F]
-    [AddCommGroup U] [Module F U] [Fintype U] (ψ : AddChar F ℂ) (ℓ : U →ₗ[F] F)
-    (h0 : ∀ v, ℓ v = 0) :
-    ∑ v : U, ψ (ℓ v) = (Fintype.card U : ℂ) := by
-  simp only [h0, AddChar.map_zero_eq_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-
-/-- Sum of `ψ ∘ ℓ` over `U` vanishes for a nontrivial additive character `ψ` and nonzero `ℓ`. -/
-private lemma sum_addChar_linearMap_eq_zero {F U : Type*} [Field F]
-    [AddCommGroup U] [Module F U] [Fintype U] {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (ℓ : U →ₗ[F] F)
-    (h0 : ¬ ∀ v, ℓ v = 0) :
-    ∑ v : U, ψ (ℓ v) = 0 := by
-  obtain ⟨w, hw⟩ : ∃ w, ℓ w ≠ 0 := not_forall.mp h0
-  obtain ⟨c, hc⟩ : ∃ c : F, ψ c ≠ 1 := AddChar.ne_one_iff.mp hψ
-  let χ : AddChar U ℂ := ψ.compAddMonoidHom ℓ.toAddMonoidHom
-  have hχ : χ ≠ 1 := AddChar.ne_one_iff.mpr ⟨(c * (ℓ w)⁻¹) • w, by
-    change ψ (ℓ ((c * (ℓ w)⁻¹) • w)) ≠ 1
-    simp only [map_smul, smul_eq_mul, mul_assoc, inv_mul_cancel₀ hw, mul_one, hc,
-      ne_eq, not_false_eq_true]⟩
-  exact AddChar.sum_eq_zero_of_ne_one hχ
+/-- Character sum `∑ v, ψ (ℓ v)` equals `|U|` when `ℓ` vanishes identically and `0` otherwise
+(`ψ ≠ 1`). -/
+private lemma sum_addChar_linearMap_eq_ite {F U : Type*} [Field F]
+    [AddCommGroup U] [Module F U] [Fintype U] {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (ℓ : U →ₗ[F] F) :
+    ∑ v : U, ψ (ℓ v) = if ∀ v, ℓ v = 0 then (Fintype.card U : ℂ) else 0 := by
+  by_cases h0 : ∀ v, ℓ v = 0
+  · rw [if_pos h0]
+    simp only [h0, AddChar.map_zero_eq_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      mul_one]
+  · rw [if_neg h0]
+    obtain ⟨w, hw⟩ : ∃ w, ℓ w ≠ 0 := not_forall.mp h0
+    obtain ⟨c, hc⟩ : ∃ c : F, ψ c ≠ 1 := AddChar.ne_one_iff.mp hψ
+    let χ : AddChar U ℂ := ψ.compAddMonoidHom ℓ.toAddMonoidHom
+    have hχ : χ ≠ 1 := AddChar.ne_one_iff.mpr ⟨(c * (ℓ w)⁻¹) • w, by
+      change ψ (ℓ ((c * (ℓ w)⁻¹) • w)) ≠ 1
+      simp only [map_smul, smul_eq_mul, mul_assoc, inv_mul_cancel₀ hw, mul_one, hc,
+        ne_eq, not_false_eq_true]⟩
+    exact AddChar.sum_eq_zero_of_ne_one hχ
 
 /-- Updating the `j`-th coordinate of `(Equiv.piSplitAt j V).symm (v, y)` replaces `v` with `w`. -/
-theorem piSplitAt_symm_update {d : ℕ} {V : Fin d → Type*} (j : Fin d)
-    (y : ∀ k : {k : Fin d // k ≠ j}, V k.val) (v w : V j) :
+theorem piSplitAt_symm_update {ι : Type*} [DecidableEq ι] {V : ι → Type*} (j : ι)
+    (y : ∀ k : {k : ι // k ≠ j}, V k.val) (v w : V j) :
     Function.update ((Equiv.piSplitAt j V).symm (v, y)) j w =
       (Equiv.piSplitAt j V).symm (w, y) := by
   funext k
@@ -90,20 +89,16 @@ private lemma sum_addChar_eq_card_sliceZeroFinset {F : Type*} [Field F] {d : ℕ
   have hinner : ∀ y : ∀ k : {k : Fin d // k ≠ j}, V k.val,
       ∑ v : V j, ψ (R (e.symm (v, y))) =
         if y ∈ sliceZeroFinset j R then (Fintype.card (V j) : ℂ) else 0 := fun y => by
-    let ℓ : V j →ₗ[F] F :=
-      { toFun := fun v => R (e.symm (v, y))
-        map_add' := fun u v => by
-          rw [← piSplitAt_symm_update j y 0 (u + v), R.map_update_add,
-            piSplitAt_symm_update, piSplitAt_symm_update]
-        map_smul' := fun c v => by
-          rw [← piSplitAt_symm_update j y 0 (c • v), R.map_update_smul,
-            piSplitAt_symm_update, RingHom.id_apply, smul_eq_mul] }
-    change ∑ v : V j, ψ (ℓ v) = _
+    let ℓ : V j →ₗ[F] F := R.toLinearMap ((Equiv.piSplitAt j V).symm (0, y)) j
+    have hℓ : ∀ v, R (e.symm (v, y)) = ℓ v := fun v => by
+      dsimp only [ℓ, e]
+      rw [MultilinearMap.toLinearMap_apply, piSplitAt_symm_update]
+    simp_rw [hℓ]
+    rw [sum_addChar_linearMap_eq_ite hψ ℓ]
     by_cases hy : y ∈ sliceZeroFinset j R
-    · rw [ite_eq_left hy]
-      exact sum_addChar_linearMap_eq_card ψ ℓ (mem_sliceZeroFinset_iff.mp hy)
-    · rw [ite_eq_right hy]
-      exact sum_addChar_linearMap_eq_zero hψ ℓ (mt mem_sliceZeroFinset_iff.mpr hy)
+    · rw [if_pos hy, if_pos (fun v => (hℓ v).symm.trans (mem_sliceZeroFinset_iff.mp hy v))]
+    · rw [if_neg hy,
+        if_neg (fun h => hy (mem_sliceZeroFinset_iff.mpr fun v => (hℓ v).trans (h v)))]
   simp_rw [hinner]
   rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_comm]
 
@@ -183,12 +178,11 @@ private lemma norm_sum_addChar_elim_mode {F : Type*} [Field F] [Finite F] {d : �
       (n y : ℂ) := fun y => by
     let ℓ := sliceLinearAtMode k R L hL_add hL_smul F1 (fun _ hI => (Finset.mem_filter.mp hI).2) y
     change ∑ v : V k, ψ (ℓ v) = (n y : ℂ)
+    rw [sum_addChar_linearMap_eq_ite hψ ℓ]
     dsimp only [n]
     by_cases h0 : ∀ v, ℓ v = 0
-    · rw [ite_eq_left h0]
-      exact sum_addChar_linearMap_eq_card ψ ℓ h0
-    · rw [ite_eq_right h0, Nat.cast_zero]
-      exact sum_addChar_linearMap_eq_zero hψ ℓ h0
+    · rw [if_pos h0, if_pos h0]
+    · rw [if_neg h0, if_neg h0, Nat.cast_zero]
   rw [show ‖∑ y, ∑ v : V k, ψ (R (e.symm (v, y)) + ∑ I ∈ F1, L I (e.symm (v, y)))‖ =
       ∑ y, (n y : ℝ) by simp_rw [hinner]; rw [← Nat.cast_sum, Complex.norm_natCast, Nat.cast_sum]]
   refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun y _ => ?_)
