@@ -59,6 +59,11 @@ and `SubtreeRebuild` under `#5349`):
   `waitEntriesOf_deleteAndGetQuotient`, `waitEntriesOf_normalDeleteMem`: scheme-independent
   recovery and update laws for leaf domains and storage levels.
 
+## Implementation notes
+
+`find?_waitListRaw` and `waitEntriesOf_removeWaitAtNode` expose per-node waiting-list lookup and
+filter invariants for downstream prefix-deletion proofs.
+
 ## References
 
 * [T. Li, J. Liang, H. Yu, and R. Zhou,
@@ -1134,7 +1139,8 @@ private theorem mem_waitDom_iff_any {I_cur I_prev cap : ℕ}
   · rintro ⟨_, _, ⟨a, b, hp, hpair⟩, hk⟩
     exact ⟨a, b, hp, Fin.ext ((congrArg Prod.fst hpair).trans hk)⟩
 
-private theorem find?_waitListRaw {I_cur I_prev cap : ℕ}
+/-- Lookup in mapped raw waiting-list entries matches `WaitingList.lookup`. -/
+theorem find?_waitListRaw {I_cur I_prev cap : ℕ}
     (wl : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (wl.entries.map fun p => (p.1.val, p.2.val)).find? (·.1 == k.val) =
       (wl.lookup k).map fun prev => (k.val, prev.val) := by
@@ -1151,7 +1157,8 @@ private theorem find?_waitListRaw {I_cur I_prev cap : ℕ}
       have h2 : (hd.1 == k) = false := beq_eq_false_iff_ne.mpr he
       simp [h1, h2, ih]
 
-private theorem waitEntriesOf_removeWaitAtNode (st' : P.TreeState)
+/-- Removing key `k` from waiting list `(L, u)` filters its entry in `waitEntriesOf`. -/
+theorem waitEntriesOf_removeWaitAtNode (st' : P.TreeState)
     {L : ℕ} (h2L : 2 ≤ L) (hL : L ≤ P.depth) (u : Fin (P.numNodes L))
     (k : Fin (2 ^ P.idBits L)) :
     waitEntriesOf P (st'.removeWaitAtNode L h2L hL u k) = fun ℓ v =>
