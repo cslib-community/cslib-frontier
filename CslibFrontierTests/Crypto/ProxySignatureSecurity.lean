@@ -277,8 +277,9 @@ example (n clock keysLen : ℕ) (B : ControlProfile)
     bertrandPrime (fun n => n) (by fun_prop) n clock keysLen B hn hclock hkeys hDL forger hadv
 
 example (keysWord : List Bool) :
-    (schnorrDecodableGroups.zeroChallengeWarrantForger d23 keysWord).IsQueryBounded 0 :=
-  schnorrDecodableGroups.isQueryBounded_zeroChallengeWarrantForger d23 keysWord
+    (schnorrDecodableGroups.zeroChallengeWarrantForger d23 keysWord).IsQueryBounded 0 := by
+  unfold DecodablePrimeOrderGroupFamily.zeroChallengeWarrantForger
+  exact OracleComp.IsCostBounded.pure _ _
 
 example :
     (1 / 8 : ℝ≥0) ≤ Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 3)
@@ -294,7 +295,10 @@ example :
     Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 0)
       (schnorrDecodableGroups.proxyWarrantNativeROMScheme 8 d23 0)
       (schnorrDecodableGroups.zeroChallengeWarrantForger d23)) = 1 :=
-  schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_zeroChallenge_zero_width d23 8
+  le_antisymm (Game.succProbability_le_one _) (by
+    simpa using
+      schnorrDecodableGroups.inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
+        d23 0 8)
 
 example :
     ¬ schnorrDecodableGroups.ProxyWarrantEUFCMA (fun _ => d23) (fun _ => 3) := by
@@ -314,7 +318,9 @@ example (keysWord : List Bool) :
           (schnorrDecodableGroups.originalSignerCancellationForger d23 3)) ≤ (9 / 10 : ℝ≥0)) :=
   ⟨(schnorrDecodableGroups.isQueryBounded_originalSignerCancellationForger d23 3 keysWord).1,
     (schnorrDecodableGroups.isQueryBounded_originalSignerCancellationForger d23 3 keysWord).2,
-    schnorrDecodableGroups.not_wordProxyProtection_succWithin d23 3 8 (by norm_num)⟩
+    by
+      rw [schnorrDecodableGroups.succProbability_originalSignerCancellation_eq_one]
+      norm_num⟩
 
 end ConcreteTests
 

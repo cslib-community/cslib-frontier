@@ -40,14 +40,14 @@ cheating in `(k, |Control|)` is excluded:
 * `WithinProxyWarrantControl`, `withinProxyWarrantControl_of_isOraclePPTOn`, and
   `proxyWarrantEUFCMA_of_controlWithin`: finite-control admissibility predicate, extraction from
   `IsOraclePPTOn`, and recovery of asymptotic `ProxyWarrantEUFCMA`.
-* `isQueryBounded_originalSignerCancellationForger` and `not_wordProxyProtection_succWithin`:
-  unconditional `≤ 2`-RO-query (`0` delegation query), probability-`1` concrete refutation of
-  proxy protection for KPW97.
+* `isQueryBounded_originalSignerCancellationForger` and
+  `succProbability_originalSignerCancellation_eq_one`: unconditional `≤ 2`-RO-query (`0`
+  delegation query), probability-`1` concrete refutation of proxy protection for KPW97.
 * `zeroChallengeWarrantForger`,
   `inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge`,
   and `not_proxyWarrantEUFCMA_of_not_negligible`: explicit `0`-query strict-PPT forger achieving
-  exact `1 / 2 ^ m` success (`1` at `m = 0`), proving that negligible challenge width
-  `1 / 2 ^ width n` is necessary for `ProxyWarrantEUFCMA`.
+  success probability at least `1 / 2 ^ m` (`= 1` at `m = 0`), proving that negligible challenge
+  width `1 / 2 ^ width n` is necessary for `ProxyWarrantEUFCMA`.
 
 ## Main definitions
 
@@ -67,7 +67,7 @@ cheating in `(k, |Control|)` is excluded:
 * `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle`
 * `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyWarrantEUFCMA_of_controlWithin`
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_wordProxyProtection_succWithin`
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isQueryBounded_originalSignerCancellationForger`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_proxyWarrantEUFCMA_of_not_negligible`
 
 ## References
@@ -339,27 +339,6 @@ within `B.tapes` tapes, `B.states` control states, and step schedule
               (machine.initialConfig (encProd encUnary encBits (n, keysWord)))) s).support,
           final.1.tapes.state = none
 
-/-- Monotonicity of `WithinProxyWarrantControl` under larger `(tapes, states, profile)`. -/
-theorem WithinProxyWarrantControl.mono {n : ℕ} {B₁ B₂ : ControlProfile}
-    {forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
-    (h : WithinProxyWarrantControl n B₁ forger)
-    (ht : B₁.tapes ≤ B₂.tapes) (hs : B₁.states ≤ B₂.states)
-    (hp : ∀ m, B₁.profile m ≤ B₂.profile m) :
-    WithinProxyWarrantControl n B₂ forger := by
-  obtain ⟨k, Control, hfin, machine, hk_le, hs_le, hrun⟩ := h
-  refine ⟨k, Control, hfin, machine, hk_le.trans ht, hs_le.trans hs,
-    fun keysWord Store oracle s => ?_⟩
-  obtain ⟨hlaw, hhalt⟩ := hrun keysWord Store oracle s
-  have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
-    (machine.initialConfig (encProd encUnary encBits (n, keysWord)))
-    (hp _) s hhalt
-  refine ⟨?_, ?_⟩
-  · rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
-  · intro final hmem
-    rw [hcfg] at hmem
-    exact hhalt final hmem
-
 /-- **Concrete finite-control EUF-CMA reduction**: any native forger satisfying
 `WithinProxyWarrantControl n B` whose step schedule over keys up to `keysLen` is bounded by
 `clock` transfers a polynomial-profile discrete-logarithm bound `wDL` at `n` to a
@@ -482,15 +461,6 @@ theorem isQueryBounded_originalSignerCancellationForger (d : F.Desc) (m : ℕ)
           (OracleComp.QueriesSatisfy.query (q := Sum.inr _) rfl)) fun _ =>
         OracleComp.QueriesSatisfy.pure _
 
-/-- **Unconditional concrete refutation of proxy protection for KPW97**: at every `(d, m, n)` and
-every concrete bound `ε < 1`, `originalSignerCancellationForger d m` (using at most `2` ROM
-queries and `0` delegation queries) beats `ε` with probability `1`. -/
-theorem not_wordProxyProtection_succWithin (d : F.Desc) (m n : ℕ) {ε : ℝ≥0} (hε : ε < 1) :
-    ¬ (Game.succProbability (F.wordProxyProtectionGame d m n
-        (F.originalSignerCancellationForger d m)) ≤ ε) := by
-  rw [F.succProbability_originalSignerCancellation_eq_one]
-  exact not_le_of_gt hε
-
 /-- **Zero-query challenge-collision warrant forger**: sets `warrant = []`,
 `commitK = 0 - pkP`, `sigR = 0`, `sigS = []`, making `0` queries (`IsQueryBounded 0`). Whenever
 the verifier's lazy oracle maps `Hw([], pkP, commitK)` to all-false bits (`0`), verification passes
@@ -501,12 +471,6 @@ for every `Hm` response. -/
   let zeroPt := F.toPrimeOrderGroupFamily.schnorrCommitBits (d, [])
   let commitK := F.add (d, zeroPt, F.smul (d, F.order d - 1, keys.pkP))
   pure ([], encWordProxySig ⟨[], commitK, zeroPt, []⟩)
-
-/-- `zeroChallengeWarrantForger` makes `0` queries on every input. -/
-theorem isQueryBounded_zeroChallengeWarrantForger (d : F.Desc) (keysWord : List Bool) :
-    (F.zeroChallengeWarrantForger d keysWord).IsQueryBounded 0 := by
-  unfold zeroChallengeWarrantForger
-  exact OracleComp.IsCostBounded.pure _ _
 
 /-- `zeroChallengeWarrantForger` is uniformly strict oracle-PPT in `(d, keysWord)`. -/
 @[fun_prop]
@@ -559,7 +523,7 @@ private theorem mem_support_proxyWarrantNativeKeyGen_iff (d : F.Desc) (n : ℕ)
     simp [PrimeOrderGroupFamily.encScalar, encNat_apply, ZMod.val_natCast]
   exact ⟨kO, kP, by simp only [F.smul_encode, hsk]⟩
 
-/-- **Exact `1 / 2 ^ m` concrete challenge-collision lower bound**: the `0`-query forger
+/-- **Concrete `1 / 2 ^ m` challenge-collision lower bound**: the `0`-query forger
 `zeroChallengeWarrantForger` wins `wordProxyWarrantEufCmaGame` with probability at least
 `1 / 2 ^ m` for every `(n, d, m)`. -/
 theorem inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
@@ -622,27 +586,6 @@ theorem inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
             PMF.pure (F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
               ⟨[], F.encode d (-uP), F.encode d 0, []⟩,
               List.ofFn a.1, List.ofFn eRes.1))) true) (c0, [(qW, c0)])
-
-/-- At zero challenge width (`m = 0`), `zeroChallengeWarrantForger` succeeds with exact probability
-`1`. -/
-theorem succProbability_wordProxyWarrantEufCmaGame_zeroChallenge_zero_width
-    (d : F.Desc) (n : ℕ) :
-    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 0)
-      (F.proxyWarrantNativeROMScheme n d 0) (F.zeroChallengeWarrantForger d)) = 1 := by
-  have hle := F.inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge d 0 n
-  have h1 : (1 : ℝ≥0) ≤ Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 0)
-      (F.proxyWarrantNativeROMScheme n d 0) (F.zeroChallengeWarrantForger d)) := by
-    simpa using hle
-  exact le_antisymm (Game.succProbability_le_one _) h1
-
-/-- **Concrete necessity of `1 / 2 ^ m` error**: no bound strictly smaller than `1 / 2 ^ m` can
-hold against `zeroChallengeWarrantForger d` (`0` queries, uniform strict oracle-PPT). -/
-theorem not_proxyWarrant_succWithin_lt_inv_two_pow (d : F.Desc) (m n : ℕ) {ε : ℝ≥0}
-    (hε : ε < 1 / 2 ^ m) :
-    ¬ (Game.succProbability (wordProxyWarrantEufCmaGame (encBitString m)
-        (F.proxyWarrantNativeROMScheme n d m) (F.zeroChallengeWarrantForger d)) ≤ ε) :=
-  not_le_of_gt (lt_of_lt_of_le hε
-    (F.inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge d m n))
 
 /-- **Necessity of the challenge-width condition in `warrantEufCma_proxyNativeROMScheme`**: if
 `description` is computable in polynomial time and `1 / 2 ^ width n` is not negligible, then
