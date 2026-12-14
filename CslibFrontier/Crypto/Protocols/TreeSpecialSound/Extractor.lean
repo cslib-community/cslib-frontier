@@ -39,6 +39,8 @@ compatibility relation in a follow-up layer.
   without-replacement multi-round tree-finder and its hard leaf-call ceiling `∏ |Chal_i|`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.summary`, `.detScan`, `.detExtract`: deterministic
   presampled single-round summary model coupled to `treeExtract`.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.TailPerm`: bijections `Fin |C| ≃ C` conditioned on a
+  fixed head element `π 0 = c₀`.
 
 ## Main results
 
@@ -50,6 +52,11 @@ compatibility relation in a follow-up layer.
   makes at most `maxExtractRuns rs` base-leaf prover invocations.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_round_map_eq_detExtract`: exact single-round
   presampling coupling between `treeExtract` (projected via `(isSome, cost)`) and `detExtract`.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.scanChallenges_mem_cs`,
+  `.scanChallenges_map_fst_congr`, `.scanChallenges_one_map_firstKey`: output-membership,
+  cost-independence, and single-hit `List.find?` coupling of `scanChallenges`.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.uniform_tailPerm_bind`: sampling a uniform head `c₀`
+  followed by a uniform `TailPerm C c₀` equals sampling a uniform bijection `Fin |C| ≃ C`.
 
 ## References
 
@@ -157,6 +164,60 @@ theorem list_ofFn_head_tail {C : Type} [Fintype C] [Nonempty C]
     rw [List.head_eq_getElem, List.getElem_ofFn]
   exact ((List.cons_head_tail hne).symm).trans (by rw [hhead])
 
+/-- Bijections `Fin |C| ≃ C` conditioned on a fixed head challenge `π 0 = c₀`. -/
+abbrev TailPerm (C : Type) [Fintype C] [Nonempty C] (c₀ : C) : Type :=
+  {π : Fin (Fintype.card C) ≃ C // π ⟨0, Fintype.card_pos⟩ = c₀}
+
+/-- `TailPerm C c₀` is nonempty for every `c₀ : C`. -/
+instance instNonemptyTailPerm {C : Type} [Fintype C] [Nonempty C] (c₀ : C) :
+    Nonempty (TailPerm C c₀) := by
+  classical
+  let π₀ := (Fintype.equivFin C).symm
+  refine ⟨⟨π₀.trans (Equiv.swap (π₀ ⟨0, Fintype.card_pos⟩) c₀), ?_⟩⟩
+  simp only [Equiv.trans_apply, Equiv.swap_apply_left]
+
+/-- Sampling a uniform head `c : C` and then a uniform `TailPerm C c` yields a uniform bijection
+`Fin |C| ≃ C`. -/
+theorem uniform_tailPerm_bind {C γ : Type} [Fintype C] [Nonempty C] [DecidableEq C]
+    (f : (Fin (Fintype.card C) ≃ C) → PMF γ) :
+    ((PMF.uniformOfFintype C).bind fun c =>
+      (PMF.uniformOfFintype (TailPerm C c)).bind fun π => f π.val) =
+      (@PMF.uniformOfFintype (Fin (Fintype.card C) ≃ C) _
+        ⟨(Fintype.equivFin C).symm⟩).bind f := by
+  let c₀ : C := Classical.arbitrary C
+  let swapEquiv (c : C) : TailPerm C c₀ ≃ TailPerm C c :=
+    { toFun := fun τ => ⟨τ.val.trans (Equiv.swap c₀ c), by
+        simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left]⟩
+      invFun := fun π => ⟨π.val.trans (Equiv.swap c₀ c), by
+        simp only [Equiv.trans_apply, π.property, Equiv.swap_apply_right]⟩
+      left_inv := fun τ => Subtype.ext (by
+        ext i
+        simp only [Equiv.trans_apply, Equiv.swap_apply_self])
+      right_inv := fun π => Subtype.ext (by
+        ext i
+        simp only [Equiv.trans_apply, Equiv.swap_apply_self]) }
+  have hSwap (c : C) :
+      ((PMF.uniformOfFintype (TailPerm C c)).bind fun π => f π.val) =
+        (PMF.uniformOfFintype (TailPerm C c₀)).bind fun τ =>
+          f (τ.val.trans (Equiv.swap c₀ c)) :=
+    (Probability.PMF.uniformOfFintype_bind_bijective (swapEquiv c).bijective fun _ => rfl).symm
+  rw [congrArg (PMF.bind (PMF.uniformOfFintype C)) (funext hSwap)]
+  let e : C × TailPerm C c₀ ≃ (Fin (Fintype.card C) ≃ C) :=
+    { toFun := fun p => p.2.val.trans (Equiv.swap c₀ p.1)
+      invFun := fun π => (π ⟨0, Fintype.card_pos⟩,
+        ⟨π.trans (Equiv.swap c₀ (π ⟨0, Fintype.card_pos⟩)), by
+          simp only [Equiv.trans_apply, Equiv.swap_apply_right]⟩)
+      left_inv := fun ⟨c, τ⟩ => Prod.ext
+        (by simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left])
+        (Subtype.ext (by
+          ext i
+          simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left, Equiv.swap_apply_self]))
+      right_inv := fun π => by
+        ext i
+        simp only [Equiv.trans_apply, Equiv.swap_apply_self] }
+  have : Nonempty (Fin (Fintype.card C) ≃ C) := ⟨(Fintype.equivFin C).symm⟩
+  exact Probability.PMF.uniformOfFintype_bind_bind_equiv e f
+
 /-- Recursive without-replacement tree-finder over `InteractiveProver`: probes `π 0` first and
 only scans `(List.ofFn π).tail` when `π 0` yields a valid subtree. Returns `some tree` together
 with total base-leaf prover invocations `cost`. -/
@@ -251,6 +312,80 @@ theorem mem_support_scanChallenges {C : Type} {α : Type*} {total : ℕ}
       rcases List.mem_cons.mp hct with rfl | hct'
       · exact hSub c t dc hr
       · exact hAcc ct hct'
+
+/-- Every entry in a successful `scanChallenges` output either came from `acc` or has its challenge
+in `cs`. -/
+theorem scanChallenges_mem_cs {C : Type} {α : Type*} {total : ℕ}
+    {sub : C → PMF (Option α × ℕ)} :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst}
+      {l : { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup }} {costOut : ℕ},
+      (some l, costOut) ∈
+        (scanChallenges total sub need cs acc cost hLen hNodup hCsNodup hDisj).support →
+      ∀ ct ∈ l.val, ct ∈ acc ∨ ct.1 ∈ cs
+  | 0, _, _, _, _, _, _, _, _, _, hMem, ct, hct => by
+    simp only [scanChallenges, PMF.mem_support_pure_iff, Prod.mk.injEq, Option.some.injEq] at hMem
+    rcases hMem with ⟨rfl, _⟩
+    exact Or.inl hct
+  | _ + 1, [], _, _, _, _, _, _, _, _, hMem, _, _ => by
+    simp only [scanChallenges, PMF.mem_support_pure_iff, Prod.mk.injEq, reduceCtorEq,
+      false_and] at hMem
+  | _ + 1, c :: cs', _, _, _, _, _, _, _, _, hMem, ct, hct => by
+    unfold scanChallenges at hMem
+    supp_cases hMem with ⟨⟨r, _⟩, _, hNext⟩
+    cases r with
+    | none =>
+      exact (scanChallenges_mem_cs hNext ct hct).imp_right (List.mem_cons_of_mem c)
+    | some _ =>
+      rcases scanChallenges_mem_cs hNext ct hct with ha | hc
+      · rcases List.mem_cons.mp ha with rfl | ha'
+        · exact Or.inr List.mem_cons_self
+        · exact Or.inl ha'
+      · exact Or.inr (List.mem_cons_of_mem c hc)
+
+/-- The output distribution `(scanChallenges ...).map Prod.fst` ignores both the running `cost`
+accumulator and the per-call costs of `sub`. -/
+theorem scanChallenges_map_fst_congr {C : Type} {α : Type*} {total : ℕ}
+    {sub₁ sub₂ : C → PMF (Option α × ℕ)}
+    (hsub : ∀ c, (sub₁ c).map Prod.fst = (sub₂ c).map Prod.fst) :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost₁ cost₂ : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst},
+      (scanChallenges total sub₁ need cs acc cost₁ hLen hNodup hCsNodup hDisj).map Prod.fst =
+        (scanChallenges total sub₂ need cs acc cost₂ hLen hNodup hCsNodup hDisj).map Prod.fst
+  | 0, _, _, _, _, _, _, _, _ => by simp only [scanChallenges, PMF.pure_map]
+  | _ + 1, [], _, _, _, _, _, _, _ => by simp only [scanChallenges, PMF.pure_map]
+  | need' + 1, c :: cs', acc, cost₁, cost₂, hLen, hNodup, hCsNodup, hDisj => by
+    have hCs' : cs'.Nodup := (List.nodup_cons.mp hCsNodup).2
+    have hcNot : c ∉ cs' := (List.nodup_cons.mp hCsNodup).1
+    have hDisjKeep : ∀ x ∈ cs', x ∉ acc.map Prod.fst :=
+      fun x hx => hDisj x (List.mem_cons_of_mem c hx)
+    let cont : Option α →
+        PMF (Option { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup }) :=
+      fun r => match r with
+        | none => (scanChallenges total sub₂ (need' + 1) cs' acc 0 hLen hNodup hCs'
+            hDisjKeep).map Prod.fst
+        | some t => (scanChallenges total sub₂ need' cs' ((c, t) :: acc) 0
+            (by simp only [List.length_cons]; omega)
+            (by simp only [List.map_cons, List.nodup_cons]
+                exact ⟨hDisj c List.mem_cons_self, hNodup⟩)
+            hCs' (fun x hx hm => by
+              simp only [List.map_cons, List.mem_cons] at hm
+              rcases hm with rfl | hm'
+              · exact hcNot hx
+              · exact hDisjKeep x hx hm')).map Prod.fst
+    simp only [scanChallenges, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
+    calc (sub₁ c).bind _
+        = (sub₁ c).bind (cont ∘ Prod.fst) :=
+          congrArg (PMF.bind (sub₁ c)) (funext fun ⟨r, _⟩ => by
+            cases r <;> exact scanChallenges_map_fst_congr hsub)
+      _ = ((sub₁ c).map Prod.fst).bind cont := (PMF.bind_map _ _ _).symm
+      _ = ((sub₂ c).map Prod.fst).bind cont := by rw [hsub c]
+      _ = (sub₂ c).bind (cont ∘ Prod.fst) := PMF.bind_map _ _ _
+      _ = (sub₂ c).bind _ :=
+          congrArg (PMF.bind (sub₂ c)) (funext fun ⟨r, _⟩ => by
+            cases r <;> exact scanChallenges_map_fst_congr (fun _ => rfl))
 
 /-- **Soundness of `treeExtract`**: every `TranscriptTree` returned in `support` satisfies
 `AllAccept check` along all root-to-leaf transcripts. -/
@@ -513,6 +648,53 @@ theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C]
       refine congrArg _ (funext fun ω => ?_)
       by_cases hω : (ω c).1 <;>
         simp only [Function.comp_def, detScan, hω, Bool.false_eq_true, ↓reduceIte]
+
+/-- Couples the first-hit challenge of `scanChallenges 1` (starting from an empty accumulator) to
+`List.find?` on presampled independent Boolean success indicators. -/
+theorem scanChallenges_one_map_firstKey {C : Type} {α : Type*} [Fintype C]
+    (sub : C → PMF (Option α × ℕ)) :
+    ∀ (cs : List C) (cost : ℕ) (hCsNodup : cs.Nodup),
+      (scanChallenges 1 sub 1 cs [] cost rfl List.nodup_nil hCsNodup
+          (fun _ _ h => by cases h)).map
+          (fun o => o.1.map fun l => (l.val[0]'(by rw [l.property.1]; decide)).1) =
+        (Probability.PMF.pi fun c => (sub c).map fun o => o.1.isSome).map
+          fun ω => cs.find? ω
+  | [], _, _ => by
+    simp only [scanChallenges, PMF.pure_map, Option.map_none, List.find?_nil]
+    exact (PMF.map_const _ _).symm
+  | c :: cs', cost, hCsNodup => by
+    classical
+    have ⟨hcNot, hCs'⟩ := List.nodup_cons.mp hCsNodup
+    let pB : C → PMF Bool := fun x => (sub x).map fun o => o.1.isSome
+    have hfind_upd : ∀ (ω : C → Bool) (v : Bool),
+        cs'.find? (Function.update ω c v) = cs'.find? ω := fun ω v => by
+      clear hCs' hCsNodup
+      induction cs' with
+      | nil => rfl
+      | cons x xs ih =>
+        have hne : x ≠ c := fun h => hcNot (h ▸ List.mem_cons_self)
+        simp only [List.find?_cons, Function.update_of_ne hne,
+          ih (fun h => hcNot (List.mem_cons_of_mem x h))]
+    simp only [scanChallenges, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
+    trans (sub c).bind fun p =>
+        (Probability.PMF.pi pB).map fun ω => if p.1.isSome then some c else cs'.find? ω
+    · refine congrArg (PMF.bind (sub c)) (funext fun ⟨r, dc⟩ => ?_)
+      cases r with
+      | none =>
+        simpa only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] using
+          scanChallenges_one_map_firstKey sub cs' (cost + dc) hCs'
+      | some _ =>
+        simp only [PMF.pure_map, Option.map_some, List.getElem_cons_zero,
+          Option.isSome_some, ↓reduceIte]
+        exact (PMF.map_const _ _).symm
+    · refine (show _ = (pB c).bind fun b =>
+          (Probability.PMF.pi pB).map fun ω => if b then some c else cs'.find? ω from
+        (PMF.bind_map _ _ _).symm).trans ?_
+      rw [bind_pi_map_of_unused pB c
+        (fun b ω => if b then some c else cs'.find? ω)
+        (fun b ω v' => by cases b <;> simp only [↓reduceIte, Bool.false_eq_true, hfind_upd])]
+      refine congrArg (PMF.map · _) (funext fun ω => ?_)
+      cases hω : ω c <;> simp [hω]
 
 /-- Couples probing the head challenge `π 0` followed by `detScan` on `(List.ofFn π).tail` to
 `detExtract` on presampled summaries `ω ← PMF.pi pSub`. -/

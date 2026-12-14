@@ -51,6 +51,7 @@ SOURCE_CHECK_NAMES = frozenset({
     "Encoding readability report",
     "Hardness assumptions locator ratchet",
     "Documentation pins",
+    "Documentation pins (bump/next)",
     "Dependency pins follow upstream cslib",
     "bump/next accepts only Lean repairs",
     "Playground Lean declaration links",
@@ -61,6 +62,7 @@ PR_NOTICE_NAMES = frozenset({
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
+    "PR title",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
 # base commit, which `full_check.py` passes as `BASE` instead.
@@ -279,6 +281,26 @@ class WorkflowParityTests(unittest.TestCase):
                       lean["lake lint (affected modules)"]["run"])
         self.assertEqual(lean["lake lint"]["run"], "lake lint")
 
+    def test_documentation_pins_stays_strict_outside_bump_next(self):
+        source = {step["name"]: step for step in self.named_by_job["source-checks"]}
+        strict = source["Documentation pins"]
+        bump = source["Documentation pins (bump/next)"]
+        self.assertEqual(strict["run"], "python3 -B scripts/check_docs.py --config-only")
+        self.assertEqual(
+            strict["if"],
+            "!(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') && "
+            "!(github.event_name == 'pull_request' && github.base_ref == 'bump/next')",
+        )
+        self.assertEqual(
+            bump["run"],
+            "python3 -B scripts/check_docs.py --config-only --allow-toolchain-lag",
+        )
+        self.assertEqual(
+            bump["if"],
+            "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') || "
+            "(github.event_name == 'pull_request' && github.base_ref == 'bump/next')",
+        )
+
     def test_daily_workflow_lints_main_and_reports_failures(self):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
         self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
@@ -311,6 +333,13 @@ class WorkflowParityTests(unittest.TestCase):
         self.assertEqual(steps[staleness_name]["if"], "${{ !cancelled() }}")
         self.assertGreater(names.index(staleness_name), names.index("lake lint"))
         self.assertLess(names.index(staleness_name), names.index(report["name"]))
+        shake_name = "Missing direct upstream imports report (lake shake)"
+        self.assertEqual(steps[shake_name]["run"], "python3 -B scripts/shake_report.py --github")
+        self.assertEqual(steps[shake_name]["continue-on-error"], "true")
+        self.assertEqual(steps[shake_name]["if"],
+                         "${{ !cancelled() && steps.build.outcome == 'success' }}")
+        self.assertGreater(names.index(shake_name), names.index("lake lint"))
+        self.assertLess(names.index(shake_name), names.index(report["name"]))
 
     def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
@@ -1188,13 +1217,16 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request'", header)
         self.assertNotIn("needs:", header)
         self.assertIn("contents: read", header)
+        self.assertIn("pull-requests: read", header)
         aggregator = "\n".join(job_lines(self.text, AGGREGATOR_JOB))
         self.assertNotIn("pr-notices", aggregator)
         steps = {s["name"]: s for s in job_steps(self.text, "pr-notices") if "name" in s}
         self.assertEqual(set(steps), PR_NOTICE_NAMES)
         for name, step in steps.items():
             with self.subTest(step=name):
-                self.assertEqual(step.get("continue-on-error"), "true")
+                # The title check is the one step that may fail the job.
+                self.assertEqual(step.get("continue-on-error"),
+                                 None if name == "PR title" else "true")
                 self.assertIn("timeout-minutes", step)
         self.assertIn("--fetch-deps", steps["PR description names (advisory)"]["run"])
 
