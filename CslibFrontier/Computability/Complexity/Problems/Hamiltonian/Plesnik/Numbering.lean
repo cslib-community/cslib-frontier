@@ -213,11 +213,57 @@ theorem program_old_val {W : Type} [DecidableEq W] (g : SlotGraph W)
       (installNumbering g a (op.map loc)) ops (step.original v)).trans
       (installNumbering_old_val g a (op.map loc) v)
 
+/-- Consecutive numbering keeps the label of every vertex already present after the prefix. -/
+theorem program_prefix_val {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (a : Numbering W) (before after : List (Patch V))
+    (v : (patchProgram g loc before).Vertex) :
+    ((program g loc a (before ++ after)).encode (patchProgramInclusion g loc before after v)).val =
+      ((program g loc a before).encode v).val := by
+  match before with
+  | [] => exact program_old_val g loc a after v
+  | op :: rest =>
+    let step := install g (op.map loc)
+    let _ := step.decEq
+    exact program_prefix_val step.graph (step.original ∘ loc)
+      (installNumbering g a (op.map loc)) rest after v
+
+/-- A slot added in the prefix keeps its destination. Every suffix operation names only
+original vertices, whose labels are below the initial numbering size. -/
+theorem program_prefix_fresh_dest {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (a : Numbering W) (before after : List (Patch V))
+    (t : Tag (patchProgram g loc before).Vertex)
+    (fresh : a.size ≤ ((program g loc a before).encode t.1).val) :
+    let incl := patchProgramInclusion g loc before after
+    (patchProgram g loc (before ++ after)).graph.dest (incl t.1) t.2 =
+      incl ((patchProgram g loc before).graph.dest t.1 t.2) := by
+  apply patchProgramInclusion_dest_of_not_replaced
+  intro op _ hit
+  rw [Patch.ports_map] at hit
+  obtain ⟨u, _, eq⟩ := List.mem_map.mp hit
+  have ht : (patchProgram g loc before).original (loc u.1) = t.1 := congrArg Prod.fst eq
+  have old := program_old_val g loc a before (loc u.1)
+  rw [ht] at old
+  have h := (a.encode (loc u.1)).isLt
+  omega
+
 /-- Replace the vertices of a slot graph with their assigned ordinal labels. -/
 @[expose] def renumber (num : Numbering V) (g : SlotGraph V) : SlotGraph (Fin num.size) where
   root := num.encode g.root
   dest i b := num.encode (g.dest (num.decode i) b)
   enabled i b := g.enabled (num.decode i) b
+
+/-- In the numbered result of a patch program, an untouched original slot still
+points to its destination's original label. -/
+theorem program_old_dest_of_not_replaced {W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (a : Numbering W) (ops : List (Patch V)) (t : Tag W)
+    (unchanged : ∀ op ∈ ops, t ∉ (op.map loc).ports) :
+    let out := patchProgram g loc ops
+    let num := program g loc a ops
+    ((num.renumber out.graph).dest (num.encode (out.original t.1)) t.2).val =
+      (a.encode (g.dest t.1 t.2)).val := by
+  simp only [renumber, (program g loc a ops).left]
+  rw [patchProgram_dest_of_not_replaced g loc ops t unchanged]
+  exact program_old_val g loc a ops (g.dest t.1 t.2)
 
 /-- Renumbering before an XOR installation agrees with appending the eight names
 to the original numbering after installation. -/
