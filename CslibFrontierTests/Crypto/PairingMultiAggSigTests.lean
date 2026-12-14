@@ -670,7 +670,8 @@ example :
         (koskWordGame primeDecodablePairing (fun _ => d7)
           (koskZeroSigWordForger primeDecodablePairing.toPairingGroupFamily) 0)) ∧
       ¬ Game.SuccWithin (fun A k => koskWordGame primeDecodablePairing (fun _ => d7) A k)
-        (fun (_ : ℕ) (_ : Unit) A => A.IsOraclePPT) (fun _ _ => (8 : NNReal)⁻¹) ∧
+        (fun (_ : ℕ) (_ : Unit) A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+        (fun _ _ => (8 : NNReal)⁻¹) ∧
       (koskZeroSigForger primePairing d7).CallBounded 0 0 ∧
       Game.succProbability (koskGame primePairing d7 (koskZeroSigForger primePairing d7)) =
         (13 : NNReal) / 49 ∧
@@ -691,8 +692,9 @@ example :
     norm_num at h ⊢
     exact h
   · refine not_succWithin_koskWordGame_of_zeroSig primeDecodablePairing (fun _ => d7)
-      (Resource := Unit) (Within := fun _ _ A => A.IsOraclePPT)
-      (n := 0) (r := ()) (isOraclePPT_koskZeroSigWordForger _) ?_
+      (Resource := Unit)
+      (Within := fun _ _ A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+      (n := 0) (r := ()) (fun _ _ _ => .pure _ 0) ?_
     rw [hordD]; norm_num
   · rw [succProbability_koskGame_zeroSig_eq, hord]; norm_num
   · refine not_succWithin_koskGame_of_zeroSig primePairing d7

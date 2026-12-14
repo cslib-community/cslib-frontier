@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -230,22 +231,27 @@ theorem koskWordGame_eq_pure_false_of_mult_mod_eq_zero (P : DecodablePairingGrou
 
 /-! ### `0`-query guessing bounds and `Game.SuccWithin` refutations -/
 
-private theorem smul_eq_zero_iff_of_prime {q : ℕ} [Fact q.Prime] {G : Type}
-    [AddCommGroup G] [Module (ZMod q) G] (a : ZMod q) (x : G) :
-    a • x = 0 ↔ a = 0 ∨ x = 0 := by
-  constructor
-  · intro h
-    by_cases ha : a = 0
-    · exact Or.inl ha
-    · right
-      have := congrArg (a⁻¹ • ·) h
-      simpa [smul_smul, inv_mul_cancel₀ ha] using this
-  · rintro (rfl | rfl) <;> simp
-
 private theorem card_carrier_G0 (P : PairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] :
     Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
   simpa only [Nat.card_eq_fintype_card] using P.G₀.card_carrier d
+
+private theorem uniformOfFintype_bind_ite_zero_apply_true {α : Type*} [Fintype α] [Zero α]
+    (f : α → PMF Bool) (p : ℝ≥0∞) (h0 : f 0 true = 1)
+    (hne : ∀ a, a ≠ 0 → f a true = p) :
+    ((PMF.uniformOfFintype α).bind f) true =
+      (Fintype.card α : ℝ≥0∞)⁻¹ +
+        ((Fintype.card α - 1 : ℕ) : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ * p := by
+  classical
+  have : Nonempty α := ⟨0⟩
+  rw [PMF.bind_apply, tsum_fintype, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : α))]
+  have hcard : (Finset.univ.erase (0 : α)).card = Fintype.card α - 1 := by
+    rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
+  have hterm : ∀ a ∈ Finset.univ.erase (0 : α),
+      (PMF.uniformOfFintype α a) * f a true = (Fintype.card α : ℝ≥0∞)⁻¹ * p := fun a ha => by
+    rw [PMF.uniformOfFintype_apply, hne a (Finset.mem_erase.mp ha).1]
+  rw [PMF.uniformOfFintype_apply, h0, mul_one, Finset.sum_congr rfl hterm, Finset.sum_const,
+    hcard, nsmul_eq_mul, mul_assoc]
 
 /-- Explicit `0`-query uniform strict oracle-PPT word-level KOSK guesser outputting `mult = 1`,
 `coSignerSks = []`, `msg = []`, and `sig = encode 0`. -/
@@ -257,8 +263,8 @@ theorem isOraclePPT_koskZeroSigWordForger (P : PairingGroupFamily) :
     (koskZeroSigWordForger P).IsOraclePPT := by
   realize_ppt [KoskWordForger.IsOraclePPT, koskZeroSigWordForger]
 
-/-- `koskZeroSigWordForger` wins `koskWordGame` with probability at least `(P.G₀.order
-(description n))⁻¹` whenever `H₀([]) = 0`. -/
+/-- `koskZeroSigWordForger` wins `koskWordGame` with probability at least
+`(P.G₀.order (description n))⁻¹` (since it wins whenever `H₀([]) = 0`). -/
 theorem succProbability_koskWordGame_zeroSig_ge (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] (n : ℕ) :
     ((P.G₀.order (description n) : ℝ≥0)⁻¹) ≤
@@ -339,86 +345,44 @@ theorem succProbability_koskGame_zeroSig_eq (P : PairingGroupFamily) (d : P.G₀
   have hqpos : 0 < q := (P.G₀.prime_order d).pos
   have hwin_iff : ∀ (α : ZMod q) (h : P.G₀.Carrier d),
       KoskWins (α • P.G₁.generator d) ⟨1, [], [], (0 : P.G₀.Carrier d)⟩ h [] ↔
-        α = 0 ∨ h = 0 := by
-    intro α h
-    have h1 : ((1 : ℕ) : ZMod q) ≠ 0 := by simp
-    have hm : ([] : List Bool) ∉ ([] : List (List Bool)) := by simp
+        α = 0 ∨ h = 0 := fun α h => by
     have hmv : multiVerify (P.pair d) (P.G₁.generator d) (fun _ _ => 1)
         (koskKeys (α • P.G₁.generator d) 1 []) h 0 ↔ α = 0 ∨ h = 0 := by
       simp only [multiVerify, koskKeys, List.replicate_succ, List.replicate_zero, List.map_nil,
         List.append_nil, List.map_cons, List.sum_cons, List.sum_nil, keyAgg, one_smul, add_zero,
         map_zero, LinearMap.zero_apply]
-      have hlin : P.pair d h (α • P.G₁.generator d) = P.pair d (α • h) (P.G₁.generator d) := by
-        simp [map_smul]
-      rw [hlin, eq_comm, ← show P.pair d 0 (P.G₁.generator d) = 0 by simp,
-        (P.pair_right_generator_injective d).eq_iff]
-      exact smul_eq_zero_iff_of_prime α h
-    exact ⟨fun hw => hmv.mp hw.2.2, fun h' => ⟨h1, hm, hmv.mpr h'⟩⟩
+      rw [show P.pair d h (α • P.G₁.generator d) = P.pair d (α • h) (P.G₁.generator d) by
+        simp [map_smul], eq_comm, ← show P.pair d 0 (P.G₁.generator d) = 0 by simp,
+        (P.pair_right_generator_injective d).eq_iff, smul_eq_zero]
+    exact ⟨fun hw => hmv.mp hw.2.2, fun h' => ⟨by simp, by simp, hmv.mpr h'⟩⟩
   have henn : koskGame P d (koskZeroSigForger P d) true =
-      (((2 * q - 1 : ℕ) : ℝ≥0∞)) / ((q : ℝ≥0∞) ^ 2) := by
+      (q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := by
     rw [koskGame_eq]
-    simp only [koskZeroSigForger, PairingGroupFamily.blsTypedROMScheme, interp_norm,
-      StateT.run_pure, oracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.pure_bind, PMF.bind_map]
-    rw [PMF.bind_apply]
-    simp only [Function.comp_apply, Cslib.memoize, List.lookup_nil,
-      StateT.run, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-      PMF.pure_bind, PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
-    have hinner : ∀ α : ZMod q,
+    simp only [koskZeroSigForger, interp_norm, StateT.run_pure, pmf_norm]
+    simp only [PairingGroupFamily.blsTypedROMScheme, oracle, Cslib.memoize, List.lookup_nil,
+      StateT.run, pmf_norm]
+    have hinner : ∀ α : ZMod q, α ≠ 0 →
         ((PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
           PMF.pure (decide (KoskWins (α • P.G₁.generator d) ⟨1, [], [], 0⟩ h []))) true =
-          if α = 0 then 1 else (q : ℝ≥0∞)⁻¹ := by
-      intro α
-      rw [PMF.bind_apply]
-      simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, card_carrier_G0, tsum_fintype]
-      change (∑ x : P.G₀.Carrier d, (q : ℝ≥0∞)⁻¹ * _) = _
-      by_cases hα : α = 0
-      · subst hα
-        simp only [↓reduceIte]
-        have htr : ∀ h : P.G₀.Carrier d,
-            KoskWins ((0 : ZMod q) • P.G₁.generator d) ⟨1, [], [], 0⟩ h [] :=
-          fun h => (hwin_iff 0 h).mpr (Or.inl rfl)
-        simp only [htr, decide_true, ↓reduceIte, Finset.sum_const, Finset.card_univ,
-          card_carrier_G0, nsmul_eq_mul]
-        simpa only [mul_one] using
-          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqpos.ne') (ENNReal.natCast_ne_top q)
-      · simp only [hα, ↓reduceIte]
-        rw [Finset.sum_eq_single (0 : P.G₀.Carrier d)]
-        · have htr : KoskWins (α • P.G₁.generator d) ⟨1, [], [], 0⟩ 0 [] :=
-            (hwin_iff α 0).mpr (Or.inr rfl)
-          simp [htr]
-        · intro h _ hne
-          have hfl : ¬ KoskWins (α • P.G₁.generator d) ⟨1, [], [], 0⟩ h [] := by
-            rw [hwin_iff]
-            exact not_or.mpr ⟨hα, hne⟩
-          simp [hfl]
-        · intro hmem; exact absurd (Finset.mem_univ _) hmem
-    trans ∑ α : ZMod q, (q : ℝ≥0∞)⁻¹ * (if α = 0 then 1 else (q : ℝ≥0∞)⁻¹)
-    · exact Finset.sum_congr rfl fun α _ => congrArg ((q : ℝ≥0∞)⁻¹ * ·) (hinner α)
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : ZMod q))]
-    have hrest : ∑ α ∈ Finset.univ.erase (0 : ZMod q), (q : ℝ≥0∞)⁻¹ *
-        (if α = 0 then (1 : ℝ≥0∞) else (q : ℝ≥0∞)⁻¹) =
-        ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-      have hterm : ∀ α ∈ Finset.univ.erase (0 : ZMod q),
-          (q : ℝ≥0∞)⁻¹ * (if α = 0 then (1 : ℝ≥0∞) else (q : ℝ≥0∞)⁻¹) =
-          (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := fun α hmem => by
-        simp only [(Finset.mem_erase.mp hmem).1, ↓reduceIte]
-      rw [Finset.sum_congr rfl hterm]
-      simp [Finset.card_erase_of_mem (Finset.mem_univ (0 : ZMod q)), ZMod.card, nsmul_eq_mul]
-    simp only [↓reduceIte, mul_one, hrest]
-    have hq1 : (q : ℝ≥0∞)⁻¹ = (q : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-      rw [← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqpos.ne')
-        (ENNReal.natCast_ne_top q), one_mul]
-    nth_rw 1 [hq1]
-    rw [← add_mul, ← Nat.cast_add, show q + (q - 1) = 2 * q - 1 by omega, div_eq_mul_inv,
-      pow_two, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hqpos.ne'))
-        (Or.inl (ENNReal.natCast_ne_top q))]
+          (q : ℝ≥0∞)⁻¹ := fun α hα => by
+      have hstep := uniformOfFintype_bind_ite_zero_apply_true
+        (fun h : P.G₀.Carrier d =>
+          PMF.pure (decide (KoskWins (α • P.G₁.generator d) ⟨1, [], [], 0⟩ h []))) 0
+        (by simp [(hwin_iff α 0).mpr (Or.inr rfl)])
+        (fun h hh => by simp [(hwin_iff α h).not.mpr (not_or.mpr ⟨hα, hh⟩)])
+      simpa only [card_carrier_G0, hq, mul_zero, add_zero] using hstep
+    simpa only [ZMod.card] using uniformOfFintype_bind_ite_zero_apply_true _ (q : ℝ≥0∞)⁻¹
+      (by simp only [hwin_iff 0 _, true_or, decide_true, PMF.bind_const,
+        PMF.pure_apply, ↓reduceIte])
+      hinner
   rw [Game.succProbability, henn]
-  apply ENNReal.coe_injective
-  rw [ENNReal.coe_toNNReal (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
-    (pow_ne_zero 2 (Nat.cast_ne_zero.mpr hqpos.ne'))),
-    ENNReal.coe_div (pow_ne_zero 2 (Nat.cast_ne_zero.mpr hqpos.ne'))]
-  simp only [ENNReal.coe_natCast, ENNReal.coe_pow, hq]
+  ennreal_to_nnreal
+  have hqsub : (q : ℝ≥0) = ((q - 1 : ℕ) : ℝ≥0) + 1 := by
+    exact_mod_cast (by omega : q = q - 1 + 1)
+  rw [hq, show 2 * q - 1 = q + (q - 1) by omega]
+  push_cast
+  rw [hqsub]
+  field_simp
 
 /-- Any concrete resource predicate `Within` admitting `koskZeroSigForger P d` at `(n, r)`
 cannot satisfy `Game.SuccWithin` below `(2 * q - 1) / q ^ 2`. -/
@@ -457,24 +421,17 @@ theorem succProbability_bdnEufCmaGame_zeroSig_eq (P : PairingGroupFamily) (d : P
   have hqpos : 0 < q := (P.G₀.prime_order d).pos
   have hwin_iff : ∀ (α : ZMod q) (h : P.G₀.Carrier d) (w₀ : ZMod q),
       multiVerify (P.pair d) (P.G₁.generator d) (fun _ _ => w₀) [α • P.G₁.generator d] h 0 ↔
-        α = 0 ∨ w₀ = 0 ∨ h = 0 := by
-    intro α h w₀
+        α = 0 ∨ w₀ = 0 ∨ h = 0 := fun α h w₀ => by
     simp only [multiVerify, keyAgg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       add_zero, map_zero, LinearMap.zero_apply]
-    have hlin : P.pair d h (w₀ • (α • P.G₁.generator d)) =
-        P.pair d ((w₀ * α) • h) (P.G₁.generator d) := by
-      simp [smul_smul, map_smul]
-    rw [hlin, eq_comm, ← show P.pair d 0 (P.G₁.generator d) = 0 by simp,
-      (P.pair_right_generator_injective d).eq_iff, smul_eq_zero_iff_of_prime, mul_eq_zero]
+    rw [show P.pair d h (w₀ • (α • P.G₁.generator d)) =
+        P.pair d ((w₀ * α) • h) (P.G₁.generator d) by simp [smul_smul, map_smul],
+      eq_comm, ← show P.pair d 0 (P.G₁.generator d) = 0 by simp,
+      (P.pair_right_generator_injective d).eq_iff, smul_eq_zero, mul_eq_zero]
     tauto
-  have h1le : (q - 1) ^ 3 ≤ q ^ 3 := Nat.pow_le_pow_left (Nat.sub_le q 1) 3
-  have hcard1 : P.G₀.order d ^ 3 - (P.G₀.order d - 1) ^ 3 =
-      q * q + (q - 1) * (q + (q - 1)) := by
-    change q ^ 3 - (q - 1) ^ 3 = _
-    zify [hqpos, h1le]
-    ring
   have henn : eufCmaGame P d (bdnZeroSigForger P d) true =
-      (((P.G₀.order d ^ 3 - (P.G₀.order d - 1) ^ 3 : ℕ) : ℝ≥0∞)) / ((q : ℝ≥0∞) ^ 3) := by
+      (q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ *
+        ((q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
     rw [eufCmaGame_eq]
     have hrun : ∀ α : ZMod (P.G₀.order d),
         (OracleComp.interpret (gameHandler α)
@@ -487,128 +444,62 @@ theorem succProbability_bdnEufCmaGame_zeroSig_eq (P : PairingGroupFamily) (d : P
       rw [pure_bind]
       simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
         StateT.run_bind, StateT.run_pure, gameHandler, ROMSignature.oracle]
-      simp only [StateT.run, Cslib.memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+      simp only [StateT.run, Cslib.memoize, List.lookup_nil, pmf_norm]
+    simp only [pmf_norm]
     change ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
       (PMF.pure ()).bind fun s => _) true = _
-    simp_rw [PMF.pure_bind, hrun, PMF.bind_bind, PMF.pure_bind]
-    rw [PMF.bind_apply]
-    have hinner : ∀ α : ZMod q,
-        ((PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
-          (PMF.uniformOfFintype (P.G₁.Carrier d → ZMod q)).map fun w =>
-            decide (Wins (α • P.G₁.generator d)
-              ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) true =
-          if α = 0 then 1 else ((q + (q - 1) : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2 := by
-      intro α
-      have hswap : ∀ h : P.G₀.Carrier d,
-          ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod q)).map fun w =>
-            decide (Wins (α • P.G₁.generator d)
-              ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) =
-            ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod q)).map
+    simp_rw [PMF.pure_bind, hrun]
+    simp only [PMF.bind_bind, PMF.pure_bind]
+    have hswap : ∀ (α : ZMod (P.G₀.order d)) (h : P.G₀.Carrier d),
+        ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).bind fun w =>
+          PMF.pure (decide (Wins (α • P.G₁.generator d)
+            ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ []))) =
+          (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun w₀ =>
+            PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0)) := fun α h => by
+      have hcomp :
+          ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).map fun w =>
+            decide (Wins (α • P.G₁.generator d) ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) =
+            ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).map
               (fun w => w (α • P.G₁.generator d))).map fun w₀ =>
-              decide (multiVerify (P.pair d) (P.G₁.generator d) (fun _ _ => w₀)
-                [α • P.G₁.generator d] h 0) := fun h => by
+                decide (α = 0 ∨ w₀ = 0 ∨ h = 0) := by
         rw [PMF.map_comp]
         congr 1 with w
-        exact decide_eq_decide.mpr (by simp [Wins, multiVerify, keyAgg])
-      simp_rw [hswap, PMF.uniformOfFintype_pi_map_eval]
-      rw [PMF.bind_apply]
-      simp only [PMF.map_apply, PMF.uniformOfFintype_apply, card_carrier_G0, hq,
-        tsum_fintype, hwin_iff]
-      have hz : ∀ x : ZMod q, (PMF.uniformOfFintype (ZMod q)) x = (q : ℝ≥0∞)⁻¹ := fun x => by
-        simp [PMF.uniformOfFintype_apply, ZMod.card]
-      simp only [hz]
-      by_cases hα : α = 0
-      · subst hα
-        simp only [↓reduceIte, true_or, decide_true, Finset.sum_const, Finset.card_univ, ZMod.card,
-          card_carrier_G0, nsmul_eq_mul]
-        dsimp only [q]
-        rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqpos.ne') (ENNReal.natCast_ne_top q),
-          mul_one, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqpos.ne')
-            (ENNReal.natCast_ne_top q)]
-      · simp only [hα, ↓reduceIte, false_or]
-        rw [← Finset.add_sum_erase (Finset.univ : Finset (P.G₀.Carrier d)) _ (Finset.mem_univ 0)]
-        have h0 : ∑ x : ZMod q,
-            (if true = decide (x = 0 ∨ (0 : P.G₀.Carrier d) = 0) then (q : ℝ≥0∞)⁻¹ else 0) = 1 := by
-          simp [Finset.sum_const, ZMod.card, nsmul_eq_mul,
-            ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqpos.ne') (ENNReal.natCast_ne_top q)]
-        have hne0 : ∑ h ∈ Finset.univ.erase (0 : P.G₀.Carrier d), (q : ℝ≥0∞)⁻¹ *
-            ∑ x : ZMod q, (if true = decide (x = 0 ∨ h = 0) then (q : ℝ≥0∞)⁻¹ else 0) =
-            ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-          have hterm : ∀ h ∈ Finset.univ.erase (0 : P.G₀.Carrier d),
-              (q : ℝ≥0∞)⁻¹ * ∑ x : ZMod q,
-                (if true = decide (x = 0 ∨ h = 0) then (q : ℝ≥0∞)⁻¹ else 0) =
-                (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := fun h hh => by
-            congr 1
-            rw [Finset.sum_eq_single (0 : ZMod q)]
-            · simp
-            · intro x _ hx; simp [hx, (Finset.mem_erase.mp hh).1]
-            · intro hx; exact absurd (Finset.mem_univ _) hx
-          rw [Finset.sum_congr rfl hterm]
-          simp [Finset.card_erase_of_mem (Finset.mem_univ (0 : P.G₀.Carrier d)),
-            card_carrier_G0, hq, nsmul_eq_mul]
-        change (q : ℝ≥0∞)⁻¹ * _ + _ = _
-        rw [h0, mul_one, hne0]
-        have hq1 : (q : ℝ≥0∞)⁻¹ = (q : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-          rw [← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqpos.ne')
-            (ENNReal.natCast_ne_top q), one_mul]
-        nth_rw 1 [hq1]
-        rw [← add_mul, ← Nat.cast_add, div_eq_mul_inv, pow_two,
-          ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hqpos.ne'))
-            (Or.inl (ENNReal.natCast_ne_top q))]
-    have hinner' : ∀ α : ZMod q,
-        (q : ℝ≥0∞)⁻¹ * ((PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
-          (PMF.uniformOfFintype (P.G₁.Carrier d → ZMod q)).map fun w =>
-            decide (Wins (α • P.G₁.generator d)
-              ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) true =
-          (q : ℝ≥0∞)⁻¹ *
-            (if α = 0 then 1 else ((q + (q - 1) : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2) := fun α =>
-      congrArg ((q : ℝ≥0∞)⁻¹ * ·) (hinner α)
-    simp only [PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
-    change (∑ α : ZMod q, (q : ℝ≥0∞)⁻¹ * ((PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
-      (PMF.uniformOfFintype (P.G₁.Carrier d → ZMod q)).map fun w =>
-        decide (Wins (α • P.G₁.generator d)
-          ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) true) = _
-    simp_rw [hinner']
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : ZMod q))]
-    have hrest : ∑ α ∈ Finset.univ.erase (0 : ZMod q), (q : ℝ≥0∞)⁻¹ *
-        (if α = 0 then 1 else ((q + (q - 1) : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2) =
-        (((q - 1) * (q + (q - 1)) : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 3 := by
-      have hterm : ∀ α ∈ Finset.univ.erase (0 : ZMod q),
-          (q : ℝ≥0∞)⁻¹ * (if α = 0 then 1 else ((q + (q - 1) : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2) =
-          (q : ℝ≥0∞)⁻¹ * (((q + (q - 1) : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2) := fun α hmem => by
-        simp only [(Finset.mem_erase.mp hmem).1, ↓reduceIte]
-      rw [Finset.sum_congr rfl hterm]
-      have hcard : (Finset.univ.erase (0 : ZMod q)).card = q - 1 := by
-        rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
-      rw [Finset.sum_const, hcard, nsmul_eq_mul]
-      simp only [Nat.cast_mul, div_eq_mul_inv, pow_succ',
-        ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hqpos.ne'))
-          (Or.inl (ENNReal.natCast_ne_top _))]
-      ring
-    simp only [↓reduceIte, mul_one, hrest]
-    have hq2 : (q : ℝ≥0∞)⁻¹ = ((q * q : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 3 := by
-      have hinv : (q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ = 1 :=
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqpos.ne') (ENNReal.natCast_ne_top q)
-      rw [Nat.cast_mul, div_eq_mul_inv, show (q : ℝ≥0∞) ^ 3 = (q : ℝ≥0∞) * ((q : ℝ≥0∞) * q) by ring,
-        ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hqpos.ne'))
-          (Or.inl (ENNReal.natCast_ne_top _)),
-        ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hqpos.ne'))
-          (Or.inl (ENNReal.natCast_ne_top _))]
-      calc
-        (q : ℝ≥0∞)⁻¹ =
-            ((q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹) * ((q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹) * (q : ℝ≥0∞)⁻¹ := by
-          rw [hinv, one_mul, one_mul]
-        _ = (q : ℝ≥0∞) * (q : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹)) := by
-          ring
-    rw [hq2, ← ENNReal.add_div, ← Nat.cast_add, ← hcard1]
+        exact decide_eq_decide.mpr
+          (by simpa [Wins, multiVerify, keyAgg] using hwin_iff α h (w (α • P.G₁.generator d)))
+      change ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).map fun w =>
+        decide (Wins (α • P.G₁.generator d) ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) = _
+      rw [hcomp, PMF.uniformOfFintype_pi_map_eval]
+      rfl
+    simp_rw [hswap]
+    have hmid : ∀ α : ZMod q, α ≠ 0 →
+        ((PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun w₀ =>
+            PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0))) true =
+          (q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := fun α hα => by
+      have hw : ∀ h : P.G₀.Carrier d, h ≠ 0 →
+          ((PMF.uniformOfFintype (ZMod q)).bind fun w₀ =>
+            PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0))) true = (q : ℝ≥0∞)⁻¹ := fun h hh => by
+        simpa only [ZMod.card, mul_zero, add_zero] using uniformOfFintype_bind_ite_zero_apply_true
+          (fun w₀ : ZMod q => PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0))) 0
+          (by simp) (fun w₀ hw₀ => by simp [hα, hw₀, hh])
+      simpa only [card_carrier_G0, hq] using
+        uniformOfFintype_bind_ite_zero_apply_true _ (q : ℝ≥0∞)⁻¹ (by simp) hw
+    simpa only [ZMod.card] using uniformOfFintype_bind_ite_zero_apply_true _ _
+      (by simp [PMF.bind_const]) hmid
   rw [Game.succProbability, henn]
-  apply ENNReal.coe_injective
-  rw [ENNReal.coe_toNNReal (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
-    (pow_ne_zero 3 (Nat.cast_ne_zero.mpr hqpos.ne'))),
-    ENNReal.coe_div (pow_ne_zero 3 (Nat.cast_ne_zero.mpr hqpos.ne'))]
-  simp only [ENNReal.coe_natCast, ENNReal.coe_pow, hq]
+  ennreal_to_nnreal
+  have h1le : (q - 1) ^ 3 ≤ q ^ 3 := Nat.pow_le_pow_left (Nat.sub_le q 1) 3
+  have hcard1 : P.G₀.order d ^ 3 - (P.G₀.order d - 1) ^ 3 =
+      q * q + (q - 1) * (q + (q - 1)) := by
+    change q ^ 3 - (q - 1) ^ 3 = _
+    zify [hqpos, h1le]
+    ring
+  have hqsub : (q : ℝ≥0) = ((q - 1 : ℕ) : ℝ≥0) + 1 := by
+    exact_mod_cast (by omega : q = q - 1 + 1)
+  rw [hcard1]
+  push_cast
+  rw [hqsub]
+  field_simp
 
 /-- Any concrete resource predicate `Within` admitting `bdnZeroSigForger P d` at `(n, r)`
 cannot satisfy `Game.SuccWithin` below `(q ^ 3 - (q - 1) ^ 3) / q ^ 3`. -/
