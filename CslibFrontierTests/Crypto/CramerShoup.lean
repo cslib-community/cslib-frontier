@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.CramerShoup.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -307,7 +308,7 @@ example (n : ℕ) :
   · exact schnorrGroups.advantage_cca2GameOn_cramerShoupCollidingEMaul_eq_one testKeyedHash
       SchnorrGroup.isElem_eq_true_iff (fun _ => d23) (fun _ => 3) fun hk hhk _ _ _ =>
         testKeyedHash_cramerShoupHashMod_const hhk _ _
-  · exact schnorrGroups.not_indcca2ControlWithin_cramerShoup_of_collidingE
+  · exact schnorrGroups.not_indcca2Within_cramerShoup_of_collidingE
       (Resource := Unit)
       (Within := fun (_ : ℕ) (_ : Unit) (adv : WordCCA2Adversary) =>
         WordCCA2Adversary.IsPPT adv ∧ adv.IsQueryBounded (fun _ => 0) (fun _ => 1))
@@ -319,7 +320,7 @@ example (n : ℕ) :
   · exact schnorrGroups.advantage_cca2ADGameOn_cramerShoupCollidingAD_eq_one encBits testKeyedHash
       SchnorrGroup.isElem_eq_true_iff (fun _ => d23) (fun _ => 3) (by decide) fun hk hhk _ _ _ =>
         testKeyedHash_cramerShoupHashMod_const hhk _ _
-  · exact schnorrGroups.not_indcca2ADControlWithin_cramerShoup_of_collidingAD
+  · exact schnorrGroups.not_indcca2ADWithin_cramerShoup_of_collidingAD
       (Resource := Unit)
       (Within := fun (_ : ℕ) (_ : Unit) (adv : WordADCCA2Adversary (List Bool)) =>
         WordADCCA2Adversary.IsPPT encBits adv ∧ adv.IsQueryBounded (fun _ => 0) (fun _ => 1))
@@ -392,90 +393,11 @@ private theorem csInterleavedWitnessAdv_isQueryBounded :
 private theorem csInterleavedWitnessAdv_isPPT : csInterleavedWitnessAdv.IsPPT where
   numRounds := .const 2
   step := by
-    dsimp only [csInterleavedWitnessAdv]
-    have hpk : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool => p.2.1)
-        (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits :=
-      (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
-    have hst : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.1)
-        (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits :=
-      (ComputableInPolyTime.fst _ _).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    have hlast : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.2)
-        (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits :=
-      (ComputableInPolyTime.snd _ _).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    refine Probability.IsOraclePPTOn.cond (ComputableInPolyTime.bitsIsEmpty.comp hst) ?_ ?_
-    · refine Probability.IsOraclePPTOn.bind_with
-        (Probability.IsOraclePPTOn.query_take ()
-          (ComputableInPolyTime.bitsTakeWithInput hpk (.const 4)) (.const 1)) ?_
-      have hpkHead : ComputableInPolyTime
-          (fun p : (ℕ × List Bool × List Bool × List Bool) × List Bool => p.1.2.1.headD false)
-          (encProd (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits)
-          encBool :=
-        (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-          (hpk.comp (ComputableInPolyTime.fst _ _))
-      have hrepHead : ComputableInPolyTime
-          (fun p : (ℕ × List Bool × List Bool × List Bool) × List Bool => p.2.headD false)
-          (encProd (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits)
-          encBool :=
-        (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-          (ComputableInPolyTime.snd _ _)
-      exact ComputableInPolyTime.isOraclePPTOn
-        ((computableInPolyTime_ccaQuery_challenge encBits |>.comp
-          (.const ((2 : ℕ).bits, (3 : ℕ).bits))).prod
-          (ComputableInPolyTime.bitsCons hpkHead
-            (ComputableInPolyTime.bitsCons hrepHead (.const []))))
-    · have hlastHead : ComputableInPolyTime
-          (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.2.headD false)
-          (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool :=
-        (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hlast
-      exact ComputableInPolyTime.isOraclePPTOn
-        ((computableInPolyTime_ccaQuery_decrypt encBits |>.comp
-          (ComputableInPolyTime.bitsCons hlastHead (.const []))).prod
-          (ComputableInPolyTime.bitsCons hlastHead (.const [])))
+    have _ := computableInPolyTime_ccaQuery_challenge encBits
+    have _ := computableInPolyTime_ccaQuery_decrypt encBits
+    realize_ppt [csInterleavedWitnessAdv]
   finish := by
-    dsimp only [csInterleavedWitnessAdv]
-    have hpk : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool => p.2.1)
-        (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits :=
-      (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
-    have hst : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.1)
-        (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits :=
-      (ComputableInPolyTime.fst _ _).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    have hlast : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.2)
-        (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits :=
-      (ComputableInPolyTime.snd _ _).comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    refine Probability.IsOraclePPTOn.bind_with
-      (Probability.IsOraclePPTOn.query_take ()
-        (ComputableInPolyTime.bitsTakeWithInput hpk (.const 4)) (.const 1)) ?_
-    have hstHead : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool × List Bool) × List Bool => p.1.2.2.1.headD false)
-        (encProd (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits)
-        encBool :=
-      (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (hst.comp (ComputableInPolyTime.fst _ _))
-    have hlastHead : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool × List Bool) × List Bool => p.1.2.2.2.headD false)
-        (encProd (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits)
-        encBool :=
-      (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (hlast.comp (ComputableInPolyTime.fst _ _))
-    have hrepHead : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool × List Bool) × List Bool => p.2.headD false)
-        (encProd (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits)
-        encBool :=
-      (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (ComputableInPolyTime.snd _ _)
-    exact ComputableInPolyTime.isOraclePPTOn
-      (ComputableInPolyTime.bool_xor.comp
-        (hstHead.prod (ComputableInPolyTime.bool_or.comp (hlastHead.prod hrepHead))))
+    realize_ppt [csInterleavedWitnessAdv]
   step_length_le := by
     refine ⟨100, 0, fun _ pk st lastReply out hout => ?_⟩
     dsimp only [csInterleavedWitnessAdv] at hout

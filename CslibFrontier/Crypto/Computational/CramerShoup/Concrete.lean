@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.CramerShoup
-public import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
+public import CslibFrontier.Crypto.Computational.Encryption.CCA.AssociatedData
+public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Foundations.Data.List.TakeQuantifiers
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -23,7 +24,7 @@ import CslibFrontier.Tactic.SuppCases
 # Concrete native bounds, asymptotic recovery, hash breaks, and conditional 1CCA steps
 
 This module develops unconditional concrete native inequalities, concrete-to-asymptotic recovery
-wrappers, `1`-query colliding-hash necessity breaks, and the pre-existing conditional finite-control
+wrappers, `1`-query colliding-hash breaks, and the pre-existing conditional finite-control
 1CCA reduction steps for Multiplicative Cramer–Shoup
 (`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMsgCCA2Game`, native `Encryption.cca2GameOn`,
 `Encryption.cca2ADGameOn`, and `Encryption.interleavedCca2GameOn`):
@@ -49,7 +50,7 @@ wrappers, `1`-query colliding-hash necessity breaks, and the pre-existing condit
 * **Concrete-to-asymptotic recovery**: `indcca2On_cramerShoup_of_controlWithin`,
   `indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin`, and
   `indcca2InterleavedOn_cramerShoup_of_controlWithin`.
-* **`1`-query colliding-hash necessity breaks**: `cramerShoupCollidingEMaulAdversary` achieves
+* **`1`-query colliding-hash breaks**: `cramerShoupCollidingEMaulAdversary` achieves
   exact `1CCA` advantage `1` when `H` collides on `(v, w, e + g, [])` and `(v, w, e, [])`, and
   `cramerShoupCollidingADAdversary` achieves exact `1CCA-AD` advantage `1` when `H` collides across
   distinct associated data `ad₀ ≠ ad₁`, refuting any bound `< 1` via
@@ -81,10 +82,10 @@ wrappers, `1`-query colliding-hash necessity breaks, and the pre-existing condit
   `Cslib.Crypto.PrimeOrderGroupFamily.indcca2InterleavedOn_cramerShoup_of_controlWithin`:
   asymptotic security recovery from finite-control DDH and CRHF assumptions.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_cca2GameOn_cramerShoupCollidingEMaul_eq_one`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2ControlWithin_cramerShoup_of_collidingE`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2Within_cramerShoup_of_collidingE`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_cca2ADGameOn_cramerShoupCollidingAD_eq_one`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2ADControlWithin_cramerShoup_of_collidingAD`:
-  certified `1`-query CRHF necessity breaks.
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2ADWithin_cramerShoup_of_collidingAD`:
+  certified `1`-query colliding-hash breaks.
 -/
 
 public section
@@ -432,7 +433,8 @@ theorem advantage_cca2ADGameOn_cramerShoup_le
 
 /-- **Unconditional concrete interleaved multi-challenge CCA inequality** for native Multiplicative
 Cramer–Shoup (`Encryption.interleavedCca2GameOn`), combining `advantage_interleavedCca2GameOn`,
-`isQueryBounded_interleavedToSingle`, and `advantage_cca2GameOn_cramerShoup_le`. -/
+`isQueryBounded_interleavedToSingle`, and `advantage_cca2GameOn_cramerShoup_le`, given an explicit
+decryption reply-length bound `decBound` (`hdecBound`) for `interleavedToSingle`. -/
 theorem advantage_interleavedCca2GameOn_cramerShoup_le
     (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
@@ -514,14 +516,16 @@ theorem indcca2On_cramerShoup_of_controlWithin
         fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
       (WithinCollisionControl F.withKey.encDesc) εCR)
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
-      Negligible fun n => εCR n b)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n))
-    (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
+      Negligible fun n => εCR n b) :
     INDCCA2On (F.cramerShoupValid isElem d) encBits encBits
       (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-      (F.cramerShoupDecryptOpt H isElem d) :=
-  (ddh_of_controlWithin hDDH hDDHNeg).indcca2On_cramerShoup hH hisElem hd hkeyLen hmem
-    (collisionResistantForOn_of_controlWithin hCR hCRNeg) hm0 hm hinv
+      (F.cramerShoupDecryptOpt H isElem d) := by
+  have hddh := ddh_of_controlWithin hDDH hDDHNeg
+  have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
+    simpa only [one_div] using hddh.negligible_inv_order
+  exact hddh.indcca2On_cramerShoup hH hisElem hd hkeyLen hmem
+    (collisionResistantForOn_of_controlWithin hCR hCRNeg) (fun n => (F.prime_order (d n)).pos)
+    (fun _ => le_rfl) hinv
 
 /-- Recover asymptotic `INDCCA2ADOn` for native Multiplicative Cramer–Shoup with bit-string
 associated data from finite-control concrete DDH and keyed CRHF bounds negligible along every
@@ -544,14 +548,16 @@ theorem indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin
         fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey isElem))
       (WithinCollisionControl F.withKey.encDesc) εCR)
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
-      Negligible fun n => εCR n b)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n))
-    (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
+      Negligible fun n => εCR n b) :
     INDCCA2ADOn (F.cramerShoupValid isElem d) encBits encBits encBits
       (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encBits H d)
-      (F.cramerShoupADDecryptOpt H isElem d) :=
-  (ddh_of_controlWithin hDDH hDDHNeg).indcca2ADOn_cramerShoup_bitStringAD hH hisElem hd hkeyLen hmem
-    (collisionResistantForOn_of_controlWithin hCR hCRNeg) hm0 hm hinv
+      (F.cramerShoupADDecryptOpt H isElem d) := by
+  have hddh := ddh_of_controlWithin hDDH hDDHNeg
+  have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
+    simpa only [one_div] using hddh.negligible_inv_order
+  exact hddh.indcca2ADOn_cramerShoup_bitStringAD hH hisElem hd hkeyLen hmem
+    (collisionResistantForOn_of_controlWithin hCR hCRNeg) (fun n => (F.prime_order (d n)).pos)
+    (fun _ => le_rfl) hinv
 
 /-- Recover asymptotic `INDCCA2InterleavedOn` for native Multiplicative Cramer–Shoup from
 finite-control concrete DDH and keyed CRHF bounds negligible along every polynomial
@@ -574,16 +580,18 @@ theorem indcca2InterleavedOn_cramerShoup_of_controlWithin
         fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
       (WithinCollisionControl F.withKey.encDesc) εCR)
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
-      Negligible fun n => εCR n b)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n))
-    (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
+      Negligible fun n => εCR n b) :
     INDCCA2InterleavedOn (F.cramerShoupValid isElem d) encBits encBits
       (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-      (F.cramerShoupDecryptOpt H isElem d) :=
-  (ddh_of_controlWithin hDDH hDDHNeg).indcca2InterleavedOn_cramerShoup hH hisElem hd hkeyLen hmem
-    (collisionResistantForOn_of_controlWithin hCR hCRNeg) hm0 hm hinv
+      (F.cramerShoupDecryptOpt H isElem d) := by
+  have hddh := ddh_of_controlWithin hDDH hDDHNeg
+  have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
+    simpa only [one_div] using hddh.negligible_inv_order
+  exact hddh.indcca2InterleavedOn_cramerShoup hH hisElem hd hkeyLen hmem
+    (collisionResistantForOn_of_controlWithin hCR hCRNeg) (fun n => (F.prime_order (d n)).pos)
+    (fun _ => le_rfl) hinv
 
-/-! ### `1`-query colliding-hash necessity breaks -/
+/-! ### `1`-query colliding-hash breaks -/
 
 private theorem exists_of_mem_support_cramerShoupKeyGenProb
     (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) {n : ℕ} {keys : List Bool × List Bool}
@@ -621,24 +629,9 @@ private theorem exists_cramerShoupEncrypt_of_key
         (b : ZMod (F.order (d n)))) := by
   subst hpk
   rw [hct, F.cramerShoupPkHashKey_encodeCramerShoupPublicKey,
-    F.withKey.decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey]
-  have hpkWord :
-      (⟨F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n)),
-        F.withKey.encodeProjHashAux (d n, hk) sk.s sk.t
-          (F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n))),
-        F.withKey.encodeProjHashAux (d n, hk) sk.s₁ sk.t₁
-          (F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n))),
-        F.withKey.encodeProjHashAux (d n, hk) sk.s₂ sk.t₂
-          (F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n)))⟩ :
-          CramerShoupPublicKey (List Bool)) =
-        (F.withKey.cramerShoupPublicKey (d n, hk) (a : ZMod (F.order (d n)))
-          (sk.s : ZMod (F.order (d n))) (sk.t : ZMod (F.order (d n)))
-          (sk.s₁ : ZMod (F.order (d n))) (sk.t₁ : ZMod (F.order (d n)))
-          (sk.s₂ : ZMod (F.order (d n))) (sk.t₂ : ZMod (F.order (d n)))).map
-          (F.withKey.encode (d n, hk)) := by
-    simp [CramerShoupPublicKey.map, cramerShoupPublicKey, ProjectiveHash.projHash2Aux,
-      encodeProjHashAux_encode]
-  rw [hpkWord]
+    F.withKey.encodeCramerShoupPublicKey_encode (d n, hk) a sk]
+  simp only [encodeCramerShoupPublicKeyValues, encProd_apply, dropDelimited_delimit_append,
+    decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords]
   exact F.withKey.encodeCramerShoupEncrypt_encode H (d n, hk) _ mVal adWord b
 
 private theorem cramerShoupADDecryptOpt_of_hash_eq
@@ -700,6 +693,19 @@ private theorem cramerShoupADDecryptOpt_of_hash_eq
     (F.isElemWithKey_iff hmem), hdecAlg]
   rfl
 
+private theorem computableInPolyTime_targetGen {d : ℕ → F.Desc}
+    (hd : ComputableInPolyTime d encUnary F.encDesc) :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        encSilentOption encBits (some (F.encode (d p.1) (F.generator (d p.1)))))
+      (encProd encUnary encBits) encBits := by
+  have hgen := F.computableInPolyTime_encode_generator
+    (hd.comp (ComputableInPolyTime.fst encUnary encBits))
+  change ComputableInPolyTime
+    (fun p : ℕ × List Bool => true :: F.encode (d p.1) (F.generator (d p.1)))
+    (encProd encUnary encBits) encBits
+  realize_ppt
+
 /-- **Strict-PPT `1`-query colliding-hash adversary against AD-free Multiplicative Cramer–Shoup**
 (`Encryption.cca2GameOn`): submits challenge messages `g` (`bit = false`) and `0` (`bit = true`),
 mauls the challenge ciphertext `(v, w, e, z')` to `(v, w, e + g, z')` using `F.add`, queries
@@ -748,15 +754,7 @@ theorem isPPT_cramerShoupCollidingEMaulAdversary {d : ℕ → F.Desc}
       realize_ppt
     have hadd := F.computableInPolyTime_add_comp hd2 he hgen2
     realize_ppt [encBits4]
-  have htarget : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        encSilentOption encBits (some (F.encode (d p.1) (F.generator (d p.1)))))
-      (encProd encUnary encBits) encBits := by
-    change ComputableInPolyTime
-      (fun p : ℕ × List Bool => true :: F.encode (d p.1) (F.generator (d p.1)))
-      (encProd encUnary encBits) encBits
-    realize_ppt
-  exact isPPT_maulAdversary hgen1 hzero hmaul htarget
+  exact isPPT_maulAdversary hgen1 hzero hmaul (F.computableInPolyTime_targetGen hd)
 
 private theorem maulCond_cramerShoupCollidingEMaul
     (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
@@ -865,7 +863,7 @@ theorem advantage_cca2GameOn_cramerShoupCollidingEMaul_eq_one
 /-- Any concrete 1CCA security predicate admitting `cramerShoupCollidingEMaulAdversary` at `(n, r)`
 cannot hold with error `ε n r < 1` when `H` collides on `(v, w, e + g, [])` and `(v, w, e, [])`
 under every `keyLen n`-bit hash key. -/
-theorem not_indcca2ControlWithin_cramerShoup_of_collidingE
+theorem not_indcca2Within_cramerShoup_of_collidingE
     {Resource : Type*} {Within : ℕ → Resource → WordCCA2Adversary → Prop}
     {ε : ℕ → Resource → ℝ≥0}
     (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
@@ -896,121 +894,32 @@ with associated data** (`Encryption.cca2ADGameOn`): submits challenge messages `
 and `g` (`bit = true`) under associated data `ad₀`, replays the untouched challenge ciphertext `ct`
 under distinct associated data `ad₁ ≠ ad₀` (`1` Phase 2 decryption query, never blocked by the
 `(ct, encAD ad₀)` challenge-exclusion check), and tests whether the returned word equals `g`. -/
-@[expose] def cramerShoupCollidingADAdversary {AD : Type} (encAD : AD ↪ List Bool)
-    (d : ℕ → F.Desc) (ad₀ ad₁ : AD) : WordADCCA2Adversary AD where
-  choose n _ :=
-    pure ⟨F.smul (d n, 0, F.encode (d n) (F.generator (d n))),
-      F.encode (d n) (F.generator (d n)), ad₀, []⟩
-  guess n _ ct := do
-    let target := encSilentOption encBits (some (F.encode (d n) (F.generator (d n))))
-    let reply ← List.take (target.length + 1) <$>
-      ProbOracleComp.query ((), encProd encBits encBits (ct, encAD ad₁))
-    return reply == target
+def cramerShoupCollidingADAdversary {AD : Type} (encAD : AD ↪ List Bool)
+    (d : ℕ → F.Desc) (ad₀ ad₁ : AD) : WordADCCA2Adversary AD :=
+  adIgnoreAdversary encAD
+    (fun n _ => F.smul (d n, 0, F.encode (d n) (F.generator (d n))))
+    (fun n _ => F.encode (d n) (F.generator (d n)))
+    (fun _ _ => ad₀)
+    (fun _ _ => ad₁)
+    (fun n _ => encSilentOption encBits (some (F.encode (d n) (F.generator (d n)))))
 
 /-- `cramerShoupCollidingADAdversary` issues `0` Phase 1 queries and `1` Phase 2 query. -/
 theorem isQueryBounded_cramerShoupCollidingADAdversary {AD : Type} (encAD : AD ↪ List Bool)
     (d : ℕ → F.Desc) (ad₀ ad₁ : AD) :
     (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
-  ⟨fun _ _ => (.pure _ 0),
-    fun _ _ _ => (ProbOracleComp.IsQueryBounded.query _).bind fun _ => (.pure _ 0)⟩
+  isQueryBounded_adIgnoreAdversary encAD _ _ _ _ _
 
 /-- `cramerShoupCollidingADAdversary` is uniformly strict oracle PPT whenever `d` is computable in
 polynomial time. -/
 theorem isPPT_cramerShoupCollidingADAdversary {AD : Type} (encAD : AD ↪ List Bool)
     {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc) (ad₀ ad₁ : AD) :
-    (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁).IsPPT encAD where
-  choose := by
-    have hd' : ComputableInPolyTime (fun p : ℕ × List Bool => d p.1)
-        (encProd encUnary encBits) F.encDesc := hd.comp (ComputableInPolyTime.fst _ _)
-    have hgen := F.computableInPolyTime_encode_generator hd'
-    have hzero := F.computableInPolyTime_smul_comp hd' (.const 0) hgen
-    have had₀ : ComputableInPolyTime (fun _ : ℕ × List Bool => ad₀)
-        (encProd encUnary encBits) encAD := .const ad₀
-    realize_ppt [cramerShoupCollidingADAdversary]
-  guess := by
-    have hd' : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => d p.1)
-        encGuessInput F.encDesc := hd.comp (ComputableInPolyTime.fst _ _)
-    have hgen := F.computableInPolyTime_encode_generator hd'
-    have had₁ : ComputableInPolyTime (fun _ : ℕ × List Bool × List Bool => encAD ad₁)
-        encGuessInput encBits := .const (encAD ad₁)
-    dsimp only [cramerShoupCollidingADAdversary]
-    change IsOraclePPTOn encGuessInput encBool fun p : ℕ × List Bool × List Bool => do
-      let target := true :: F.encode (d p.1) (F.generator (d p.1))
-      let reply ← List.take (target.length + 1) <$>
-        ProbOracleComp.query ((), encProd encBits encBits (p.2.2, encAD ad₁))
-      return reply == target
-    realize_ppt
-
-private theorem eval_cca2ADGameOn_cramerShoupCollidingAD
-    {AD : Type} (encAD : AD ↪ List Bool)
-    (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) {n : ℕ} {ad₀ ad₁ : AD} (had : ad₁ ≠ ad₀)
-    (hcol : ∀ hk : List Bool, hk.length = keyLen n → ∀ v w e : F.Carrier (d n),
-      F.withKey.cramerShoupHashMod H (d n, hk)
-        (F.withKey.encodeCramerShoupTuple (d n, hk) v w e (encAD ad₁)) =
-      F.withKey.cramerShoupHashMod H (d n, hk)
-        (F.withKey.encodeCramerShoupTuple (d n, hk) v w e (encAD ad₀)))
-    (bit : Bool) :
-    ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
-      (F.cramerShoupADDecryptOpt H isElem d)
-      (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁) bit n) = PMF.pure bit := by
-  have hm0 : F.smul (d n, 0, F.encode (d n) (F.generator (d n))) = F.encode (d n) 0 := by
-    simpa using F.smul_encode (d n) 0 (F.generator (d n))
-  have hval : ∀ pk, F.cramerShoupValid isElem d n pk
-      (F.smul (d n, 0, F.encode (d n) (F.generator (d n))))
-      (F.encode (d n) (F.generator (d n))) = true := fun _ => by
-    simp [cramerShoupValid, hm0, (hmem _ _).mpr ⟨_, rfl⟩]
-  simp only [cca2ADGameOn, cramerShoupCollidingADAdversary, ProbComp.eval_bind,
-    ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_pure]
-  rw [← PMF.bind_const (ProbComp.eval (F.cramerShoupKeyGenProb d keyLen n)) (PMF.pure bit)]
-  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  obtain ⟨hk, a, sk, hhkLen, hpk, hsk⟩ :=
-    F.exists_of_mem_support_cramerShoupKeyGenProb d keyLen hkeys
-  let mVal : F.Carrier (d n) := if bit then F.generator (d n) else 0
-  have hmWord : (if bit then F.encode (d n) (F.generator (d n))
-      else F.smul (d n, 0, F.encode (d n) (F.generator (d n)))) = F.encode (d n) mVal := by
-    cases bit <;> simp [mVal, hm0]
-  simp only [PMF.pure_bind, hval keys.1, ↓reduceIte]
-  simp only [cramerShoupADEncryptProb, hmWord, ProbComp.eval_bind, ProbComp.eval_pure,
-    bind_assoc, pure_bind]
-  rw [← PMF.bind_const (ProbComp.eval (F.withKey.sampleExp n (d n, cramerShoupPkHashKey keys.1)))
-    (PMF.pure bit)]
-  refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-  have hctEq := F.exists_cramerShoupEncrypt_of_key H d hpk rfl
-    (mVal := mVal) (adWord := encAD ad₀) (b := b)
-  set pkVal := F.withKey.cramerShoupPublicKey (d n, hk) (a : ZMod (F.order (d n)))
-    (sk.s : ZMod (F.order (d n))) (sk.t : ZMod (F.order (d n)))
-    (sk.s₁ : ZMod (F.order (d n))) (sk.t₁ : ZMod (F.order (d n)))
-    (sk.s₂ : ZMod (F.order (d n))) (sk.t₂ : ZMod (F.order (d n)))
-  set ctAlg := F.withKey.cramerShoupEncrypt H (d n, hk) pkVal mVal (encAD ad₀)
-    (b : ZMod (F.order (d n)))
-  have hdecOpt : F.cramerShoupADDecryptOpt H isElem d n keys.2
-      (F.withKey.encodeCramerShoupCiphertext (d n, hk) ctAlg) (encAD ad₁) =
-      some (F.encode (d n) mVal) := by
-    rw [hsk]
-    have h0 := F.cramerShoupADDecryptOpt_of_hash_eq H hmem d (shift := 0)
-      (by simpa [add_zero] using hcol hk hhkLen ctAlg.v ctAlg.w ctAlg.e)
-    simpa [add_zero, ctAlg, pkVal] using h0
-  have hadNe : (encAD ad₁ == encAD ad₀) = false :=
-    beq_eq_false_iff_ne.mpr (fun h => had (encAD.injective h))
-  rw [hctEq, ProbOracleComp.eval_run_interpret_eq_runWith]
-  simp only [runWith_norm, cca2ADPhase2Oracle, encProd_apply, encBits_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, hadNe, Bool.and_false,
-    Bool.false_eq_true, ↓reduceIte, pmf_norm, List.take_length_succ_beq]
-  congr 1
-  rw [Bool.eq_iff_iff, decide_eq_true_eq,
-    show F.withKey.cramerShoupEncrypt H (d n, hk) pkVal mVal (encAD ad₀) ↑b = ctAlg from rfl,
-    hdecOpt]
-  constructor
-  · intro hEq
-    have hVal := F.encode_injective (d n) (Option.some.inj ((encOption encBits).injective hEq))
-    cases bit with
-    | false => exact (F.generator_ne_zero (d n) hVal.symm).elim
-    | true => rfl
-  · rintro rfl
-    simp [mVal]
+    (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁).IsPPT encAD := by
+  have hd' : ComputableInPolyTime (fun p : ℕ × List Bool => d p.1)
+      (encProd encUnary encBits) F.encDesc := hd.comp (ComputableInPolyTime.fst _ _)
+  have hgen := F.computableInPolyTime_encode_generator hd'
+  have hzero := F.computableInPolyTime_smul_comp hd' (.const 0) hgen
+  exact isPPT_adIgnoreAdversary encAD hzero hgen (.const ad₀) (.const ad₁)
+    (F.computableInPolyTime_targetGen hd)
 
 /-- When `cramerShoupHashMod H` collides on `(v, w, e, encAD ad₁)` and `(v, w, e, encAD ad₀)` for
 distinct `ad₁ ≠ ad₀` under every `keyLen n`-bit hash key, the `1`-query adversary
@@ -1035,15 +944,50 @@ theorem advantage_cca2ADGameOn_cramerShoupCollidingAD_eq_one
         (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
         (F.cramerShoupADDecryptOpt H isElem d)
         (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁) true n)) = 1 := by
-  rw [F.eval_cca2ADGameOn_cramerShoupCollidingAD encAD H hmem d keyLen had hcol false,
-    F.eval_cca2ADGameOn_cramerShoupCollidingAD encAD H hmem d keyLen had hcol true,
-    Game.advantage_pure_false_left]
+  have hm0 : F.smul (d n, 0, F.encode (d n) (F.generator (d n))) = F.encode (d n) 0 := by
+    simpa using F.smul_encode (d n) 0 (F.generator (d n))
+  have hworld (bit : Bool) :
+      ProbComp.eval (cca2ADGameOn (F.cramerShoupValid isElem d) encAD encBits
+        (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encAD H d)
+        (F.cramerShoupADDecryptOpt H isElem d)
+        (F.cramerShoupCollidingADAdversary encAD d ad₀ ad₁) bit n) = PMF.pure bit := by
+    refine eval_cca2ADGameOn_adIgnoreAdversary (fun _ _ => by
+        simp [cramerShoupValid, hm0, (hmem _ _).mpr ⟨_, rfl⟩])
+      (fun _ _ => had) fun keys hkeys ct hct => ?_
+    obtain ⟨hk, a, sk, hhkLen, hpk, hsk⟩ :=
+      F.exists_of_mem_support_cramerShoupKeyGenProb d keyLen hkeys
+    let mVal : F.Carrier (d n) := if bit then F.generator (d n) else 0
+    have hmWord : (if bit then F.encode (d n) (F.generator (d n))
+        else F.smul (d n, 0, F.encode (d n) (F.generator (d n)))) = F.encode (d n) mVal := by
+      cases bit <;> simp [mVal, hm0]
+    supp_cases hct [cramerShoupADEncryptProb, hmWord] with ⟨b, -, rfl⟩
+    have hctEq := F.exists_cramerShoupEncrypt_of_key H d hpk rfl
+      (mVal := mVal) (adWord := encAD ad₀) (b := b)
+    have hdecOpt : F.cramerShoupADDecryptOpt H isElem d n keys.2
+        (F.withKey.encodeCramerShoupEncrypt H (d n, cramerShoupPkHashKey keys.1)
+          (decodeCramerShoupPublicKeyWords (dropDelimited keys.1)) (F.encode (d n) mVal)
+          (encAD ad₀) b) (encAD ad₁) =
+        some (F.encode (d n) mVal) := by
+      rw [hctEq, hsk]
+      simpa [add_zero] using F.cramerShoupADDecryptOpt_of_hash_eq H hmem d (shift := 0)
+        (by simpa [add_zero] using hcol hk hhkLen _ _ _)
+    rw [hdecOpt]
+    constructor
+    · intro hEq
+      have hVal := F.encode_injective (d n)
+        (Option.some.inj ((encSilentOption encBits).injective hEq))
+      cases bit with
+      | false => exact (F.generator_ne_zero (d n) hVal.symm).elim
+      | true => rfl
+    · rintro rfl
+      simp [mVal]
+  rw [hworld false, hworld true, Game.advantage_pure_false_left]
   simp [Game.succProbability]
 
 /-- Any concrete 1CCA-AD security predicate admitting `cramerShoupCollidingADAdversary` at
 `(n, r)` cannot hold with error `ε n r < 1` when `H` collides on `(v, w, e, encAD ad₁)` and
 `(v, w, e, encAD ad₀)` for distinct `ad₁ ≠ ad₀` under every `keyLen n`-bit hash key. -/
-theorem not_indcca2ADControlWithin_cramerShoup_of_collidingAD
+theorem not_indcca2ADWithin_cramerShoup_of_collidingAD
     {AD : Type} {Resource : Type*} {Within : ℕ → Resource → WordADCCA2Adversary AD → Prop}
     {ε : ℕ → Resource → ℝ≥0} (encAD : AD ↪ List Bool)
     (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
