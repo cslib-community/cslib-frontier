@@ -186,8 +186,8 @@ theorem embedState_embedState {p q N : ℕ} (e₁ : Fin q ↪ Fin N) (e₂ : Fin
         exact h₂ i fun k hk => hj k (congrArg e₁ hk)
       · have hnot := forall_not_of_not_exists hje
         rw [h₁ j hnot, glue_of_not _ _ _ hnot]
-  rw [embedState_apply, embedState_apply, embedState_apply, hiff, ite_and]
-  split_ifs <;> rfl
+  rw [embedState_apply, embedState_apply, embedState_apply, if_congr hiff rfl rfl, ite_and]
+  rfl
 
 /-- Summing against an embedded state collapses the `N`-qubit sum to the `p`-qubit register via
 `glue e · x`. -/

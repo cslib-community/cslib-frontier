@@ -161,7 +161,7 @@ independent `Bernoulli(p)` trials succeed with probability at most `(8 / 9) ^ r`
 theorem sum_bernoulli_majority_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hp : p ≤ 1 / 3) (r : ℕ) :
     ∑ b : Fin (2 * r) → Bool with r < (univ.filter fun j => b j = true).card,
-      ∏ j, if b j then p else 1 - p ≤ (8 / 9) ^ r := by
+      (∏ j, if b j then p else 1 - p) ≤ (8 / 9) ^ r := by
   simpa only [mem_singleton] using sum_prod_le_of_le_one_third
     (fun c : Bool => if c then p else 1 - p) (bernoulli_nonneg hp0 hp1) (by simp) {true}
     (by simpa using hp) r
