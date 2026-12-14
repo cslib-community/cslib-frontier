@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Nat.Card
 import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Connecting open tensor networks
@@ -161,10 +160,74 @@ variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] (N : OpenBitNetwork 
 The two incidences of a loop are distinct. -/
 abbrev Port (v : V) := {p : (E ⊕ E) ⊕ I // Sum.elim (Sum.elim N.src N.tgt) N.site p = v}
 
+/-- The ports at a vertex split into source ends, target ends and exterior legs. -/
+theorem card_port_eq (v : V) :
+    Nat.card (N.Port v) = Nat.card {e // N.src e = v} + Nat.card {e // N.tgt e = v} +
+      Nat.card {i // N.site i = v} := by
+  rw [Nat.card_congr (Equiv.subtypeSum.trans
+    (Equiv.sumCongr Equiv.subtypeSum (Equiv.refl _))), Nat.card_sum, Nat.card_sum]
+  rfl
+
 /-- Total arity charges each internal edge twice and each exterior bit once. -/
 theorem sum_card_port [Fintype V] : ∑ v, Nat.card (N.Port v) = 2 * Nat.card E + Nat.card I := by
   rw [← Nat.card_sigma]
   exact (Nat.card_congr (Equiv.sigmaFiberEquiv _)).trans (by simp [Nat.card_sum, two_mul])
+
+open scoped Classical in
+/-- The local tensor at `v` read from an assignment to its incident ports `N.Port v`. When `v`
+has a loop, assignments with distinct values at its two ends are read at the source end. -/
+@[expose] noncomputable def portTable (v : V) (z : N.Port v → Bool) : R :=
+  N.tensor v
+    (fun e => if hs : N.src e = v then z ⟨.inl (.inl e), hs⟩
+      else if ht : N.tgt e = v then z ⟨.inl (.inr e), ht⟩ else false)
+    (fun i => if hi : N.site i = v then z ⟨.inr i, hi⟩ else false)
+
+/-- On a wire-and-exterior assignment `(α, x)`, `portTable v` agrees with `N.tensor v α x`. -/
+theorem portTable_apply (v : V) (α : E → Bool) (x : I → Bool) :
+    N.portTable v (fun p => Sum.elim (Sum.elim α α) x p.val) = N.tensor v α x := by
+  classical
+  unfold portTable
+  refine (congrFun (N.tensor_congr v _ α ?_) _).trans (N.exterior_congr v _ _ _ ?_)
+  · intro e he
+    by_cases hs : N.src e = v
+    · simp [hs]
+    · simp [hs, he.resolve_left hs]
+  · intro i hi
+    simp [hi]
+
+section RelabelExterior
+
+variable {J : Type*} [Finite J]
+
+/-- The port bijection at each vertex induced by an exterior relabelling. -/
+def relabelExteriorPortEquiv (legs : J ≃ I) (v : V) : (N.relabelExterior legs).Port v ≃ N.Port v :=
+  ((Equiv.refl (E ⊕ E)).sumCongr legs).subtypeEquiv fun i => by rcases i with (_ | _) | _ <;> rfl
+
+/-- The normalized table at a relabelled vertex reads the same bits under the port bijection. -/
+theorem portTable_relabelExterior (legs : J ≃ I) (v : V) (x : N.Port v → Bool) :
+    (N.relabelExterior legs).portTable v (x ∘ N.relabelExteriorPortEquiv legs v) =
+      N.portTable v x := by
+  classical
+  unfold portTable
+  change N.tensor v _ _ = N.tensor v _ _
+  refine congrArg₂ (N.tensor v) ?_ ?_
+  · funext e
+    by_cases hs : N.src e = v
+    · simp only [relabelExterior, hs, ↓reduceDIte, Function.comp_apply]
+      rfl
+    · by_cases ht : N.tgt e = v
+      · simp only [relabelExterior, hs, ↓reduceDIte, ht, Function.comp_apply]
+        rfl
+      · simp [hs, ht, relabelExterior]
+  · funext i
+    by_cases hi : N.site i = v
+    · simp only [relabelExterior, Function.comp_def, Function.comp_apply, Equiv.apply_symm_apply,
+        hi, ↓reduceDIte]
+      apply congrArg x
+      exact Subtype.ext (congrArg Sum.inr (legs.apply_symm_apply i))
+    · simp [hi, relabelExterior, Function.comp_def]
+
+end RelabelExterior
 
 variable {J W F : V → Type*} [∀ v, Finite (J v)] [∀ v, Finite (W v)] [∀ v, Finite (F v)]
   (ports : ∀ v, N.Port v ≃ J v) (B : ∀ v, OpenBitNetwork R (J v) (W v) (F v))
@@ -226,17 +289,12 @@ section Calls
 
 variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] (N : OpenBitNetwork R I V E)
 
-open scoped Classical in
-/-- The existing table at `v` on a single vertex. When `v` has a loop, assignments with distinct
-values at its two ends are read at the source end. Connecting the loop identifies those ends. -/
+/-- The existing table at `v` on a single vertex. Connecting any loop identifies its two ends. -/
 private noncomputable def originalVertex (v : V) : OpenBitNetwork R (N.Port v) Unit Empty where
   src := Empty.elim
   tgt := Empty.elim
   site _ := ()
-  tensor _ _ z := N.tensor v
-    (fun e => if hs : N.src e = v then z ⟨.inl (.inl e), hs⟩
-      else if ht : N.tgt e = v then z ⟨.inl (.inr e), ht⟩ else false)
-    (fun i => if hi : N.site i = v then z ⟨.inr i, hi⟩ else false)
+  tensor _ _ z := N.portTable v z
   tensor_congr _ _ _ _ := rfl
   exterior_congr _ _ x y h := by rw [show x = y from funext fun i => h i rfl]
 
@@ -255,13 +313,7 @@ private theorem contraction_originalVertex [CommSemiring R] (v : V) (α : E → 
   classical
   simp only [TensorNetwork.contraction, Finset.sum_apply, Fintype.prod_unique,
     Fintype.sum_unique, originalVertex]
-  refine (congrFun (N.tensor_congr v _ α ?_) _).trans (N.exterior_congr v _ _ _ ?_)
-  · intro e he
-    by_cases hs : N.src e = v
-    · simp [hs]
-    · simp [hs, he.resolve_left hs]
-  · intro i hi
-    simp [hi]
+  exact N.portTable_apply v α x
 
 /-- The total number of call arguments is bounded by the host's charged incidences, even if
 one internal wire connects two calls or supplies both ends at the same call. -/

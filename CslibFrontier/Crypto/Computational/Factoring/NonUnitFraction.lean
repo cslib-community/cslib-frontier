@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.Factoring
 public import Mathlib.Data.Nat.Totient
-public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -49,8 +50,6 @@ vacuously because `2` has no nontrivial factorization, while `nonUnitFraction 2 
   `expectedNonUnitFraction`.
 * `Cslib.Crypto.advantage_bind_le_add_mul_expectedNonUnitFraction`: averaging a pointwise
   `a + b * nonUnitFraction (modulus d)` advantage bound over `setup`.
-* `Cslib.Crypto.le_two_mul_card_nonzeroNonUnits`: for composite `N`, at least half of the
-  `N - φ(N)` non-units in `ZMod N` are nonzero.
 * `Cslib.Crypto.ModulusFactoringHard.negligible_expectedNonUnitFraction`,
   `Cslib.Crypto.ModulusFactoringHard.negligible_nonUnitFraction`: `ModulusFactoringHard` on
   composite moduli implies that the expected (and deterministic-schedule) non-unit fraction is
@@ -92,18 +91,9 @@ theorem coe_expectedNonUnitFraction (modGen : PMF ℕ) :
 /-- Pushforward formula for `expectedNonUnitFraction` along `PMF.map`. -/
 theorem expectedNonUnitFraction_map {α : Type*} (setup : PMF α) (f : α → ℕ) :
     expectedNonUnitFraction (setup.map f) =
-      (∑' d, setup d * (nonUnitFraction (f d) : ℝ≥0∞)).toNNReal := by
-  unfold expectedNonUnitFraction
-  congr 1
-  calc ∑' N, (setup.map f) N * (nonUnitFraction N : ℝ≥0∞)
-      = ∑' N, ∑' d, if N = f d then setup d * (nonUnitFraction N : ℝ≥0∞) else 0 := by
-          refine tsum_congr fun N => ?_
-          rw [PMF.map_apply, ← ENNReal.tsum_mul_right]
-          exact tsum_congr fun d => by split_ifs <;> simp
-    _ = ∑' d, ∑' N, if N = f d then setup d * (nonUnitFraction N : ℝ≥0∞) else 0 :=
-          tsum_comm
-    _ = ∑' d, setup d * (nonUnitFraction (f d) : ℝ≥0∞) :=
-          tsum_congr fun d => tsum_ite_eq (f d) fun N => setup d * (nonUnitFraction N : ℝ≥0∞)
+      (∑' d, setup d * (nonUnitFraction (f d) : ℝ≥0∞)).toNNReal :=
+  congrArg ENNReal.toNNReal
+    (Probability.PMF.tsum_map_mul setup f fun N => (nonUnitFraction N : ℝ≥0∞))
 
 /-- A pointwise upper bound on `nonUnitFraction` over `modGen.support` bounds
 `expectedNonUnitFraction modGen`. -/
@@ -111,12 +101,8 @@ theorem expectedNonUnitFraction_le_of_support {modGen : PMF ℕ} {c : ℝ≥0}
     (h : ∀ N ∈ modGen.support, nonUnitFraction N ≤ c) :
     expectedNonUnitFraction modGen ≤ c := by
   rw [← ENNReal.coe_le_coe, coe_expectedNonUnitFraction]
-  calc ∑' N, modGen N * (nonUnitFraction N : ℝ≥0∞)
-      ≤ ∑' N, modGen N * (c : ℝ≥0∞) := tsum_le_tsum fun N => by
-          by_cases hN : N ∈ modGen.support
-          · exact mul_le_mul_of_nonneg_left (ENNReal.coe_le_coe.mpr (h N hN)) zero_le
-          · simp [(PMF.apply_eq_zero_iff modGen N).mpr hN]
-    _ = (c : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, modGen.tsum_coe, one_mul]
+  exact Probability.PMF.tsum_mul_le_of_support modGen fun N hN =>
+    ENNReal.coe_le_coe.mpr (h N hN)
 
 /-- If `Game.advantage (f d) (g d) ≤ a + b * nonUnitFraction (modulus d)` on every supported
 parameter `d`, then averaging over `setup` yields advantage at most
@@ -126,29 +112,10 @@ theorem advantage_bind_le_add_mul_expectedNonUnitFraction {α : Type*} (setup : 
     (h : ∀ d ∈ setup.support, Game.advantage (f d) (g d) ≤ a + b * nonUnitFraction (modulus d)) :
     Game.advantage (setup.bind f) (setup.bind g) ≤
       a + b * expectedNonUnitFraction (setup.map modulus) := by
-  have htsum : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
-      ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) *
-        (nonUnitFraction (modulus d) : ℝ≥0∞))) := by
-    refine (Game.coe_advantage_bind_le_tsum setup f g).trans (tsum_le_tsum fun d => ?_)
-    by_cases hd : d ∈ setup.support
-    · have hd' : (Game.advantage (f d) (g d) : ℝ≥0∞) ≤
-          (a : ℝ≥0∞) + (b : ℝ≥0∞) * (nonUnitFraction (modulus d) : ℝ≥0∞) := by
-        simpa only [ENNReal.coe_add, ENNReal.coe_mul] using ENNReal.coe_le_coe.mpr (h d hd)
-      exact (mul_le_mul_of_nonneg_left hd' zero_le).trans_eq (mul_add _ _ _)
-    · simp [(PMF.apply_eq_zero_iff setup d).mpr hd]
-  have hne : ∑' d, setup d * (nonUnitFraction (modulus d) : ℝ≥0∞) ≠ ⊤ :=
-    ne_top_of_le_ne_top (by simp)
-      (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
-        (ENNReal.coe_le_one_iff.mpr (nonUnitFraction_le_one _)))
-  have hsum :
-      ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) *
-          (nonUnitFraction (modulus d) : ℝ≥0∞))) =
-        (a : ℝ≥0∞) + (b : ℝ≥0∞) * ∑' d, setup d * (nonUnitFraction (modulus d) : ℝ≥0∞) := by
-    rw [tsum_add, ENNReal.tsum_mul_right, setup.tsum_coe, one_mul, ← ENNReal.tsum_mul_left]
-    exact congrArg _ (tsum_congr fun d => by ring)
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_mul, expectedNonUnitFraction_map,
-    ENNReal.coe_toNNReal hne]
-  exact htsum.trans_eq hsum
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_mul, coe_expectedNonUnitFraction,
+    Probability.PMF.tsum_map_mul]
+  exact Game.coe_advantage_bind_le_affine_tsum setup f g fun d hd => by
+    simpa only [ENNReal.coe_add, ENNReal.coe_mul] using ENNReal.coe_le_coe.mpr (h d hd)
 
 /-! ### Uniform strict-PPT GCD factoring reduction -/
 
@@ -182,7 +149,7 @@ private theorem factorCheck_of_nonzero_not_coprime {N r : ℕ} (hr0 : 0 < r) (hr
 
 /-- For any composite modulus `N` (`1 < N` and `¬ N.Prime`), at least half of the `N - φ(N)`
 non-units in `ZMod N` are nonzero. -/
-theorem le_two_mul_card_nonzeroNonUnits {N : ℕ} [NeZero N] (hN : 1 < N) (hnp : ¬ N.Prime) :
+private theorem le_two_mul_card_nonzeroNonUnits {N : ℕ} [NeZero N] (hN : 1 < N) (hnp : ¬ N.Prime) :
     N - N.totient ≤
       2 * (Finset.univ.filter fun x : ZMod N => x ≠ 0 ∧ ¬ x.val.Coprime N).card := by
   classical
@@ -277,19 +244,9 @@ private theorem expectedNonUnitFraction_le_two_mul_succProbability {modGen : ℕ
       2 * Game.succProbability (modulusFactoringGame modGen gcdFactorAdversary n) + 2 / 2 ^ n := by
   rw [← ENNReal.coe_le_coe, coe_expectedNonUnitFraction, ENNReal.coe_add, ENNReal.coe_mul,
     ENNReal.coe_ofNat, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-  calc ∑' N, modGen n N * (nonUnitFraction N : ℝ≥0∞)
-      ≤ ∑' N, (2 * (modGen n N * ((ProbComp.eval (gcdFactorAdversary n N)).bind fun ab =>
-            PMF.pure (decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = N))) true) +
-          modGen n N * ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := tsum_le_tsum fun N => by
-            by_cases hN : N ∈ (modGen n).support
-            · exact (mul_le_mul_of_nonneg_left
-                (nonUnitFraction_le_two_mul_perMod (n := n) (hcomp N hN).1 (hcomp N hN).2)
-                zero_le).trans_eq (by ring)
-            · simp [(PMF.apply_eq_zero_iff (modGen n) N).mpr hN]
-    _ = _ := by
-          rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, (modGen n).tsum_coe,
-            one_mul]
-          rfl
+  refine (Probability.PMF.tsum_mul_mono_support (modGen n) fun N hN =>
+    nonUnitFraction_le_two_mul_perMod (n := n) (hcomp N hN).1 (hcomp N hN).2).trans_eq ?_
+  exact Probability.PMF.tsum_mul_affine (modGen n) _ 2 ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞)
 
 /-- **Expected non-unit fraction is negligible under `ModulusFactoringHard`**: if `modGen` is
 supported on composite moduli (`1 < N` and `¬ N.Prime`) and satisfies `ModulusFactoringHard`, then

@@ -508,7 +508,7 @@ theorem advantage_sampleModNat_unitOrOne_le (d : ModulusDesc) (n : ℕ)
 
 /-- Replacing `encrypt` by `idealEncrypt` inside any continuation `k` changes game advantage by at
 most `1 / 2 ^ n + nonUnitFraction (d.p * d.q)`. -/
-theorem advantage_encrypt_idealEncrypt_le_nonUnits (d : ModulusDesc) (n : ℕ)
+private theorem advantage_encrypt_idealEncrypt_le_nonUnits (d : ModulusDesc) (n : ℕ)
     (y : (ZMod (d.p * d.q))ˣ) (m : Bool) (k : List Bool → Game) :
     Game.advantage
       ((ProbComp.eval
@@ -522,8 +522,9 @@ theorem advantage_encrypt_idealEncrypt_le_nonUnits (d : ModulusDesc) (n : ℕ)
       ZMod.unitOfCoprime_val, ZMod.unitOfCoprime_val]
   rw [encrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat]
   simp only [idealEncrypt, idealEncryptUnit, pmf_norm]
-  simpa only [hct] using advantage_sampleModNat_unitOrOne_le_nonUnits d n
-    fun r => k (encNat (ciphertext (d.p * d.q) y.val.val m r))
+  simpa only [unitOrOne_val_coe_unit, nonUnitFraction, hct] using
+    Game.advantage_sampleModNat_units_le_nonUnits (d.p * d.q) n
+      fun r => k (encNat (ciphertext (d.p * d.q) y.val.val m (unitOrOne (d.p * d.q) r)))
 
 /-- Replacing `encrypt` by `idealEncrypt` inside any continuation `k` changes game advantage by at
 most `5 / 2 ^ n` when `n ≤ d.p.size ∧ n ≤ d.q.size`. -/
@@ -567,8 +568,8 @@ theorem isPPTOn_qrDistinguisher {adversary : Encryption.Adversary} (hA : adversa
 
 /-- Under `qrRealEnsemble`, the chosen-message advantage is at most
 `2 / 2 ^ n + 2 * expectedNonUnitFraction ((setup n).map ModulusDesc.modulus)`. -/
-theorem advantage_publicKeyGame_qrPublicKeyLaw_le_nonUnits {setup : ℕ → PMF ModulusDesc} {n : ℕ}
-    (adversary : Encryption.Adversary) :
+private theorem advantage_publicKeyGame_qrPublicKeyLaw_le_nonUnits {setup : ℕ → PMF ModulusDesc}
+    {n : ℕ} (adversary : Encryption.Adversary) :
     Game.advantage
       (Encryption.publicKeyGame (qrRealEnsemble setup n) encrypt adversary false n)
       (Encryption.publicKeyGame (qrRealEnsemble setup n) encrypt adversary true n) ≤
