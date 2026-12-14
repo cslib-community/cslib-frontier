@@ -209,7 +209,7 @@ variable {F : Type*} [OmegaContinuousSemiring F]
 noncomputable def scalarStar (a : F) : F :=
   ωSum (fun n => a ^ n)
 
-theorem scalarStar_eq_ωSum (a : F) : scalarStar a = ωSum (fun n => a ^ n) := rfl
+theorem scalarStar_eq_ωSum (a : F) : scalarStar a = ωSum (fun n => a ^ n) := by rfl
 
 theorem scalarStar_nonneg (a : F) : 0 ≤ scalarStar a :=
   ωSum_nonneg _
@@ -400,7 +400,7 @@ noncomputable def Series.fullStar (f : Series F Ω) : Series F Ω :=
   fun w => ωSum (fun n => Series.pow f n w)
 
 theorem Series.fullStar_apply (f : Series F Ω) (w : List Ω) :
-    Series.fullStar f w = ωSum (fun n => Series.pow f n w) := rfl
+    Series.fullStar f w = ωSum (fun n => Series.pow f n w) := by rfl
 
 theorem Series.fullStar_nil (f : Series F Ω) : Series.fullStar f [] = scalarStar (f []) := by
   simp only [Series.fullStar, Series.pow_nil, scalarStar]
@@ -477,14 +477,14 @@ private theorem fullStar_op_le
       exact OmegaContinuousSemiring.zero_le (h u)
     | succ N ih =>
       rw [hop_step, Pi.add_apply]
-      exact (add_le_add_right (hop_mono f ih u) (g u)).trans (hle u)
+      exact (add_le_add_left (hop_mono f ih u) (g u)).trans (hle u)
   rw [hop_ω]
   exact ωSum_le _ fun N => (hop_sum N f g w).symm ▸ hN N w
 
 theorem Series.fullStar_mul_le {f g h : Series F Ω}
     (hle : ∀ w, (Series.mul f h + g) w ≤ h w) (w : List Ω) :
-    Series.mul (Series.fullStar f) g w ≤ h w :=
-  fullStar_op_le Series.mul Series.zero_mul (fun a {_ _} => series_mul_le_left a)
+    Series.mul (Series.fullStar f) g w ≤ h w := by
+  exact fullStar_op_le Series.mul Series.zero_mul (fun a {_ _} => series_mul_le_left a)
     (fun f' N g' => by
       rw [sum_range_pow_succ_left, Series.add_mul, Series.one_mul, Series.mul_assoc, add_comm])
     (fun N f' g' u =>
@@ -497,8 +497,8 @@ theorem Series.fullStar_mul_le {f g h : Series F Ω}
 
 theorem Series.mul_fullStar_le {f g h : Series F Ω}
     (hle : ∀ w, (Series.mul h f + g) w ≤ h w) (w : List Ω) :
-    Series.mul g (Series.fullStar f) w ≤ h w :=
-  fullStar_op_le (fun a b => Series.mul b a) Series.mul_zero
+    Series.mul g (Series.fullStar f) w ≤ h w := by
+  exact fullStar_op_le (fun a b => Series.mul b a) Series.mul_zero
     (fun a {_ _} => series_mul_le_right a)
     (fun f' N g' => by
       rw [sum_range_pow_succ_right, Series.mul_add, Series.mul_one, ← Series.mul_assoc, add_comm])
@@ -732,7 +732,7 @@ noncomputable def matrixFullStar {Q : Type*} [Fintype Q] [DecidableEq Q]
 
 theorem matrixFullStar_apply {Q : Type*} [Fintype Q] [DecidableEq Q]
     (M : Matrix Q Q F) (p q : Q) :
-    matrixFullStar M p q = ωSum (fun n => (M ^ n) p q) := rfl
+    matrixFullStar M p q = ωSum (fun n => (M ^ n) p q) := by rfl
 
 theorem one_add_mul_matrixFullStar {Q : Type*} [Fintype Q] [DecidableEq Q]
     (M : Matrix Q Q F) : 1 + M * matrixFullStar M = matrixFullStar M := by
@@ -868,13 +868,13 @@ noncomputable def elimEps {F Ω Q : Type*} [OmegaContinuousSemiring F] [Fintype 
   gam := r.gam
 
 @[simp] theorem elimEps_lam {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q) :
-    r.elimEps.lam = r.lam ᵥ* matrixFullStar r.muNil := rfl
+    r.elimEps.lam = r.lam ᵥ* matrixFullStar r.muNil := by rfl
 
 @[simp] theorem elimEps_mu {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q)
-    (a : Ω) : r.elimEps.mu a = r.mu a * matrixFullStar r.muNil := rfl
+    (a : Ω) : r.elimEps.mu a = r.mu a * matrixFullStar r.muNil := by rfl
 
 @[simp] theorem elimEps_gam {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q) :
-    r.elimEps.gam = r.gam := rfl
+    r.elimEps.gam = r.gam := by rfl
 
 /-- Left recursion `M* = 1 + M · M*` for the full Kleene star of a matrix of formal power series.
 -/
