@@ -91,7 +91,8 @@ of `voleItHIdeal5MoveIOP_rbr_escape_le` at `τ = 2` with inconsistent `uTrees` a
   `voleItHIdeal5MoveIOPWith_rbr_knowledgeSoundness`, `voleItHIdeal5MoveIOP_rbr_knowledgeSoundness`,
   `voleItHIdeal5MoveGrindingIOP_rbr_knowledgeSoundness`.
 * `Cslib.Crypto.FAEST.voleItHIdeal5MoveIOPWith_rbr_escape_le`, `voleItHIdeal5MoveIOP_rbr_escape_le`,
-  `voleItHIdeal5MoveGrindingIOP_rbr_escape_le`, `voleItHIdeal5MoveGrinding_faest_rbr_escape_le`.
+  `voleItHIdeal5MoveGrindingIOP_rbr_escape_le`, `voleItHIdeal5MoveGrinding_faest_rbr_escape_le`,
+  `voleItHIdeal5MoveGrinding_exists_witness_rbr`.
 * `Cslib.Crypto.FAEST.voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound`,
   `voleItHIdeal5Move_rom_knowledgeSoundness_bound`,
   `voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound`.
@@ -808,6 +809,41 @@ theorem voleItHIdeal5MoveGrinding_faest_rbr_escape_le
     (voleHash_isUniversalHash_scaled hpHash hcardB enc₁ enc₂ emb hemb trunc hsurj)
     ι x pref π hdom
 
+/-- Witness-only deterministic-extraction RBR knowledge soundness and escape bound for
+`voleItHIdeal5MoveGrindingIOP` (an ideal-commitment-model step toward #4987, not full BAVC-backed
+FAEST). Because `voleItHRel` restricts only `com.w` and the ideal-commitment model does not couple
+`com.uTrees` to `(com.w, com.v)`, this drops `IsUniversalHash` on `H_vh` and achieves the sharper
+escape bound `max |F|⁻¹ (d_zk / 2 ^ λ)`. -/
+theorem voleItHIdeal5MoveGrinding_exists_witness_rbr [DecidableEq F]
+    {X Y K_vh : Type} [DecidableEq Y] [Fintype K_vh] [Nonempty K_vh]
+    {n t τ d_zk : ℕ} (pChal : ChallengeParams) (H_vh : K_vh → X → Y)
+    (ι : BitString pChal.nonGrindingBits ↪ F) (v0 : Fin n → F) (u0 : X) :
+    ∃ (doomed : VoleItHStmt F n t d_zk →
+        List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) ×
+          VoleItHChal F K_vh t (BitString pChal.securityBits)) → Prop)
+      (goodStep : VoleItHStmt F n t d_zk →
+        List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) ×
+          VoleItHChal F K_vh t (BitString pChal.securityBits)) →
+        OracleTable 0 (VoleItHSym F X Y n τ d_zk) →
+        VoleItHChal F K_vh t (BitString pChal.securityBits) → Prop),
+      IOPDeterministicRoundByRoundKnowledgeSoundness
+        (voleItHIdeal5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
+        voleItHRel voleItHIopExtract doomed goodStep ∧
+      ∀ x pref π, doomed x pref →
+        (PMF.uniformOfFintype (VoleItHChal F K_vh t (BitString pChal.securityBits))).toOuterMeasure
+            {c | ¬ goodStep x pref π c} ≤
+          max (Fintype.card F : ℝ≥0∞)⁻¹ ((d_zk : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits)) :=
+  ⟨voleItHDoomedAux false H_vh (grindingDecode pChal ι),
+   voleItHGoodStepAux false H_vh (grindingDecode pChal ι),
+   rbr_ks_aux false H_vh (grindingDecode pChal ι) v0 u0,
+   fun x pref π hdom => by
+     match pref with
+     | [] => exact (step0_escape_false_le H_vh x π).trans (le_max_left _ _)
+     | [(π₀, c₀)] =>
+       exact (step1_escape_aux_le false H_vh (grindingDecode pChal ι)
+         (qs_bound_of_grinding pChal ι) x π₀ π c₀ hdom).trans (le_max_right _ _)
+     | _ :: _ :: _ => simp [voleItHGoodStepAux]⟩
+
 /-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): parameterized
 5-move classical-ROM BCS knowledge-soundness bound for `voleItHRel`, with verifier Merkle-query
 cost `q_V = 2` discharged from the depth-0 opening-path bound `hPath`. Because `voleItHRel`
@@ -1047,8 +1083,9 @@ private theorem merkleVerifyProg_zero_mem_support (e r : List Bool)
     (fun _ => BitString.uniformList 16) e bf4Tr2 (r, bf4Tr2)).mpr (Or.inl ⟨hlk, rfl⟩)
   have hroot : merkleRootOfPathProg e 0 [] = OracleComp.query e := by
     simp [merkleRootOfPathProg, merkleInputsProg]
-  simp only [merkleVerifyProg, hroot, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, List.all_nil, Bool.and_true]
+  simp only [merkleVerifyProg, List.length_nil, Nat.pow_zero, Nat.zero_lt_one, and_self,
+    ↓reduceIte, hroot, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff, List.all_nil]
   exact ⟨(r, bf4Tr2), hr, by simp⟩
 
 private theorem bf4FakeVerify_mem_support :
@@ -1069,12 +1106,13 @@ private theorem bf4FakeVerify_mem_support :
         (bcsVerifyOpeningsProg bf4IOP bf4EncSym bf4Stmt bf4FakePrf ![c0, c0])).run
         bf4Tr2).support := by
     simp only [bcsVerifyOpeningsProg, bf4IOP, voleItHIdeal5MoveIOP, voleItHIdeal5MoveIOPWith,
-      bf4FakePrf, List.zip_cons_cons, List.zip_nil_left, List.mapM_cons, List.mapM_nil, interp_norm,
-      pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+      bf4FakePrf, List.length_cons, List.length_nil, ↓reduceIte, List.zip_cons_cons,
+      List.zip_nil_left, List.mapM_cons, List.mapM_nil, interp_norm, pmf_norm,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
     refine ⟨(true, bf4Tr2), merkleVerifyProg_zero_mem_support bf4Enc0 bf4R0 hlk0,
       (true, bf4Tr2), merkleVerifyProg_zero_mem_support bf4Enc1 bf4R1 hlk1, ?_⟩
-    simp only [List.length_cons, List.length_nil, List.all_cons, List.all_nil, List.map_cons,
-      List.map_nil, id_eq, Bool.and_true, beq_self_eq_true, Bool.true_and]
+    simp only [List.all_cons, List.all_nil, List.map_cons,
+      List.map_nil, id_eq, Bool.and_true, Bool.true_and]
     exact Prod.ext hdec_ok.symm rfl
   simp only [bcsVerifyROM, interp_norm, RandomOracle.run_interpret_memoizeSum_liftRight,
     pmf_norm, PMF.mem_support_bind_iff]
