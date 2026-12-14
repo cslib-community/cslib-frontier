@@ -4469,7 +4469,7 @@ private theorem pIsTerm_iff_isTerm1 {N k : ℕ} (x : BitString N) (h2k : 2 * k +
       have hq2k : 2 * k ≤ q := by
         by_contra hlt; exact Bool.noConfusion ((hones q (by omega)).symm.trans hxq)
       refine ⟨by omega, by
-        simp
+        simp only [u, List.length_drop, List.length_ofFn]
         omega, by rwa [← hx_uBit p hp2k.le hpN], q - 2 * k,
         by omega, by rwa [← hx_uBit q hq2k (hqp.trans hpN)], fun r hr1 hr2 => ?_, by omega⟩
       simpa [hx_uBit (2 * k + r) (by omega) (by omega)] using hbtw (2 * k + r) (by omega) (by omega)
