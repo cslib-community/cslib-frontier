@@ -19,54 +19,67 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!
-# Modulus-dimension switching for continuous and rounded LWE samples
+# Exact distributional modulus-dimension switching for LWE samples
 
-This module builds on `CslibFrontier.Crypto.Computational.LWE.ModulusSwitch.Core` to formalize
-Lemma 3.5 and Corollary 3.2 of Brakerski, Langlois, Peikert, Regev, and Stehlé (STOC 2013,
-Section 3), adapted natively to `cslib-frontier`'s continuous torus LWE (`torusLWEMeasure`),
-rounded discrete LWE (`discreteLWESample`, `roundedGaussian`), full-L¹ total variation (`tvDist`),
-and half-L¹ statistical distance (`CloseTo`), following `anthropics/formal-math` (module
-`QL.Cited.BLPRS13.Switch`, commit `6bb031d7`).
+This module builds on `CslibFrontier.Crypto.Computational.LWE.ModulusSwitch.Core` to provide exact
+(`noncomputable`) distributional intermediate steps toward #16720, after Lemma 3.5 and Corollary 3.2
+of Brakerski, Langlois, Peikert, Regev, and Stehlé (STOC 2013, Section 3), adapted natively to
+`cslib-frontier`'s continuous torus LWE (`torusLWEMeasure`), rounded discrete LWE
+(`discreteLWESample`, `roundedGaussian`), full-L¹ total variation (`tvDist`), and half-L¹
+statistical distance (`CloseTo`), following `anthropics/formal-math` (module
+`QL.Cited.BLPRS13.Switch`, commit `6bb031d7ecd6f25331359cd20e5d4333f389da9b`).
 
 Given an integer matrix `G : Matrix (Fin n') (Fin n) ℤ`, moduli `q, q'`, discrete-Gaussian width
 `r > 0`, and secret-norm bound `B`, the single-sample switching kernel `switchMeasure G q' r B hr`
 maps a continuous sample `(a, b) : (Fin n → ZMod q) × UnitAddCircle` to `(a', b + e')` by drawing
 `a' ~ switchCoeffPMF G q' r hr a` and `e' ~ torusGaussian (r * B)` independently:
 
-1. Uniform continuous samples `unifTorusMeasure n q` switch within full-L¹ total variation `8 * ε`
-   of `unifTorusMeasure n' q'` (`tvDist_bind_switchMeasure_unif_le`).
-2. Continuous LWE samples `torusLWEMeasure q (s mod q) α` with `‖toVecℤ s‖ ≤ B` switch within
-   full-L¹ total variation `12 * ε` of `torusLWEMeasure q' (G *ᵥ s mod q') β` where
-   `β = √(α² + r² (‖toVecℤ s‖² + B²))` (`tvDist_bind_switchMeasure_lwe_le`).
+1. Under `smoothingParameter (switchLattice G q') ε ≤ r` and
+   `smoothingParameter (gridLattice n q) ε ≤ r`, uniform continuous samples `unifTorusMeasure n q`
+   switch within full-L¹ total variation `8 * ε` of `unifTorusMeasure n' q'`
+   (`tvDist_bind_switchMeasure_unif_le`).
+2. For a fixed integer secret `s` with `‖toVecℤ s‖ ≤ B`, under
+   `smoothingParameter (switchLattice G q') ε ≤ r` and
+   `√2 * smoothingParameter (gridLattice n q) ε ≤ r`, continuous LWE samples
+   `torusLWEMeasure q (s mod q) α` switch within full-L¹ total variation `12 * ε` of
+   `torusLWEMeasure q' (G *ᵥ s mod q') β` where `β = √(α² + r² (‖toVecℤ s‖² + B²))`
+   (`tvDist_bind_switchMeasure_lwe_le`).
 3. Rounding the second coordinate modulo `q'` (`switchRoundedPMF`) contracts these bounds to
    half-L¹ `CloseTo` bounds `4 * ε` and `6 * ε`, tensorizing over `m` independent samples via
    `PMF.iid` to `4 * m * ε` and `6 * m * ε`.
-4. Setting `G = 1` with `q' ≤ q` yields pure modulus switching (BLPRS '13 Corollary 3.2) under a
-   single smoothing-parameter condition on `gridLattice n q'`.
+4. Setting `G = 1` with `q' ≤ q` specializes these fixed-secret distributional bounds to pure
+   modulus switching (an exact distributional step toward #16720 after BLPRS '13 Corollary 3.2)
+   under a single abstract `smoothingParameter` condition on `gridLattice n q'`.
 
-No finite-precision discrete-Gaussian sampling algorithm, Turing-machine implementation, or
-end-to-end worst-case lattice reduction is claimed here.
+The results in this module are `noncomputable` exact-distribution bounds for a fixed integer secret
+`s` under abstract `smoothingParameter` premises. They do not formalize a discrete-Gaussian
+sampling algorithm or sampler efficiency, a Gram-Schmidt width bound, an LWE game reduction over a
+`(B, δ)`-bounded secret distribution `D`, the explicit `(4 / π) ln(2n(1 + 1 / ε)) (B / q')²` noise
+bound of BLPRS '13 Corollary 3.2, or an end-to-end worst-case lattice reduction; those remaining
+components are tracked in #16720.
 
 ## Main definitions
 
 * `Cslib.Crypto.LWE.ModulusSwitch.unifTorusMeasure`: uniform continuous sample distribution on
   `(Fin n → ZMod q) × UnitAddCircle`.
-* `Cslib.Crypto.LWE.ModulusSwitch.switchMeasure`: BLPRS '13 Lemma 3.5 continuous switching kernel.
+* `Cslib.Crypto.LWE.ModulusSwitch.switchMeasure`: exact distributional continuous switching kernel
+  (after BLPRS '13 Lemma 3.5).
 * `Cslib.Crypto.LWE.ModulusSwitch.switchRoundedPMF`: discrete `PMF` obtained by pushing a
   continuous sample distribution through `switchMeasure` and rounding via `roundUnitAddCircle q'`.
 
 ## Main results
 
-* `Cslib.Crypto.LWE.ModulusSwitch.measurable_switchMeasure`: measurability of the kernel.
 * `Cslib.Crypto.LWE.ModulusSwitch.tvDist_bind_switchMeasure_unif_le` and
-  `tvDist_bind_switchMeasure_lwe_le`: BLPRS '13 Lemma 3.5 continuous total-variation bounds
-  (`8 * ε` on uniform, `12 * ε` on LWE).
+  `tvDist_bind_switchMeasure_lwe_le`: exact distributional steps toward #16720 (after BLPRS '13
+  Lemma 3.5) giving continuous full-L¹ total-variation bounds (`8 * ε` on uniform, `12 * ε` on
+  fixed-secret LWE under `‖toVecℤ s‖ ≤ B` and abstract `smoothingParameter` premises).
 * `Cslib.Crypto.LWE.ModulusSwitch.closeTo_switchRoundedPMF_unif`, `closeTo_switchRoundedPMF_lwe`,
   `closeTo_iid_switchRoundedPMF_unif`, and `closeTo_iid_switchRoundedPMF_lwe`: single-sample and
   `m`-sample `PMF.iid` half-L¹ closeness after rounding to `ZMod q'`.
 * `Cslib.Crypto.LWE.ModulusSwitch.tvDist_bind_switchMeasure_one_unif_le`,
-  `tvDist_bind_switchMeasure_one_lwe_le`, and `closeTo_iid_switchRoundedPMF_one_lwe`: pure
-  modulus switching (`G = 1`, `q' ≤ q`, BLPRS '13 Corollary 3.2).
+  `tvDist_bind_switchMeasure_one_lwe_le`, and `closeTo_iid_switchRoundedPMF_one_lwe`: exact
+  distributional pure modulus-switching steps toward #16720 (`G = 1`, `q' ≤ q`, after BLPRS '13
+  Corollary 3.2) for a fixed secret under abstract `smoothingParameter` premises.
 
 ## References
 
@@ -74,6 +87,8 @@ end-to-end worst-case lattice reduction is claimed here.
   learning with errors*, STOC 2013, Section 3 (Lemma 3.5 and Corollary 3.2).
 * [O. Regev, *On lattices, learning with errors, random linear codes, and
   cryptography*][Regev2009], Corollary 3.10 and §4.
+* `anthropics/formal-math`, `QL.Cited.BLPRS13.Switch`, commit
+  `6bb031d7ecd6f25331359cd20e5d4333f389da9b`.
 -/
 
 public section
@@ -83,7 +98,7 @@ namespace Cslib.Crypto.LWE.ModulusSwitch
 open MeasureTheory ProbabilityTheory ZLattice Cslib.Crypto.SIS.MR07 Cslib.Probability
 open scoped _root_.Matrix BigOperators ENNReal NNReal RealInnerProductSpace Cslib.Probability.PMF
 
-/-! ### Continuous switching measure and Lemma 3.5 -/
+/-! ### Continuous switching kernel and distributional bounds -/
 
 section ContinuousSwitch
 
@@ -108,7 +123,8 @@ instance isProbabilityMeasure_unifTorusMeasure :
   unfold unifTorusMeasure
   infer_instance
 
-/-- The BLPRS '13 Lemma 3.5 single-sample switching kernel: given `(a, b)`, sample
+/-- Exact distributional single-sample continuous switching kernel (an idealized step toward #16720
+after BLPRS '13 Lemma 3.5, without a sampling algorithm): given `(a, b)`, sample
 `a' ~ switchCoeffPMF G q' r hr a` and `e' ~ torusGaussian (r * B)` independently and return
 `(a', b + e')`. -/
 @[expose] noncomputable def switchMeasure (G : Matrix (Fin n') (Fin n) ℤ) (q' : ℕ) [NeZero q']
@@ -142,11 +158,10 @@ theorem measurable_switchMeasure (G : Matrix (Fin n') (Fin n) ℤ) (q' : ℕ) [N
 
 instance isProbabilityMeasure_switchMeasure (G : Matrix (Fin n') (Fin n) ℤ) (q' : ℕ) [NeZero q']
     (r B : ℝ) (hr : 0 < r) (x : (Fin n → ZMod q) × UnitAddCircle) :
-    IsProbabilityMeasure (switchMeasure G q' r B hr x) := by
-  have hmb : Measurable fun p : (Fin n' → ZMod q') × UnitAddCircle => (p.1, x.2 + p.2) :=
-    measurable_fst.prodMk ((measurable_const_add x.2).comp measurable_snd)
-  exact ⟨by rw [switchMeasure, Measure.map_apply hmb MeasurableSet.univ, Set.preimage_univ,
-    measure_univ]⟩
+    IsProbabilityMeasure (switchMeasure G q' r B hr x) :=
+  (Measure.isProbabilityMeasure_map_iff
+    (measurable_fst.prodMk ((measurable_const_add x.2).comp measurable_snd)).aemeasurable).mpr
+    inferInstance
 
 instance isProbabilityMeasure_bind_switchMeasure (G : Matrix (Fin n') (Fin n) ℤ) (q' : ℕ)
     [NeZero q'] (r B : ℝ) (hr : 0 < r) (μ : Measure ((Fin n → ZMod q) × UnitAddCircle))
@@ -155,12 +170,6 @@ instance isProbabilityMeasure_bind_switchMeasure (G : Matrix (Fin n') (Fin n) �
   constructor
   rw [Measure.bind_apply MeasurableSet.univ (measurable_switchMeasure G q' r B hr).aemeasurable]
   simp
-
-private theorem tvDist_le_two {X : Type*} [MeasurableSpace X] (μ ν : Measure X)
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] : tvDist μ ν ≤ 2 := by
-  calc tvDist μ ν ≤ tvDist μ 0 + tvDist 0 ν := tvDist_triangle μ 0 ν
-    _ = μ.real Set.univ + ν.real Set.univ := by rw [tvDist_zero_right, tvDist_zero_left]
-    _ = 2 := by simp [Measure.real, one_add_one_eq_two]
 
 /-- Finite mixture with identical probability components contracts total variation to the
 weight PMF's total variation. -/
@@ -181,24 +190,6 @@ private theorem tvDist_finsetSum_smul_same_le {ι X : Type*} [Fintype ι] [Measu
     _ = tvDist p₁.toMeasure p₂.toMeasure := by
         rw [Cslib.Probability.PMF.dist_eq_tvDist_toMeasure_div_two]
         ring
-
-/-- Expand a shifted product measure `(p.toMeasure.prod φ).map (a, shift a + t)` as a finite
-mixture over `a`. -/
-private theorem pmfProd_map_shift_eq_sum {α : Type*} [Fintype α] [MeasurableSpace α]
-    [DiscreteMeasurableSpace α] (p : PMF α) (φ : Measure UnitAddCircle) [IsProbabilityMeasure φ]
-    (shift : α → UnitAddCircle) :
-    (p.toMeasure.prod φ).map (fun x => (x.1, shift x.1 + x.2)) =
-      ∑ a : α, (p a).toNNReal • φ.map (fun t => (a, shift a + t)) := by
-  have hm : Measurable fun x : α × UnitAddCircle => (x.1, shift x.1 + x.2) :=
-    measurable_fst.prodMk (((measurable_of_countable shift).comp measurable_fst).add measurable_snd)
-  ext s hs
-  rw [Measure.map_apply hm hs, Measure.prod_apply (hm hs),
-    PMF.lintegral_toMeasure _ (measurable_measure_prodMk_left (hm hs)),
-    tsum_fintype, ← Measure.sum_fintype, Measure.sum_apply _ hs, tsum_fintype]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [smul_apply, ENNReal.smul_def, smul_eq_mul, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    Measure.map_apply (measurable_const.prodMk (measurable_const_add _)) hs]
-  rfl
 
 /-- Rewrite pushing an `(a, shift a + φ)` mixture through `switchMeasure` as a finite sum over
 `(a, a')` weighted by the marginal of `switchJointPMF`. -/
@@ -241,15 +232,9 @@ private theorem bind_switchMeasure_eq_sum (G : Matrix (Fin n') (Fin n) ℤ) (r B
     measurable_measure_prodMk_left ((measurable_const.prodMk
       (((measurable_const_add (shift a)).comp measurable_fst).add measurable_snd)) hs)
   simp_rw [hinner]
-  rw [show (fun t : UnitAddCircle => ∑ a' : Fin n' → ZMod q',
-      switchCoeffPMF G q' r hr a a' * (torusGaussian (r * B)) {e' | (a', shift a + t + e') ∈ s}) =
-    fun t => ∑' a' : Fin n' → ZMod q', switchCoeffPMF G q' r hr a a' *
-      (torusGaussian (r * B)) {e' | (a', shift a + t + e') ∈ s} from
-    funext fun t => (tsum_fintype _).symm]
-  rw [lintegral_tsum (f := fun a' t => switchCoeffPMF G q' r hr a a' *
-      (torusGaussian (r * B)) {e' | (a', shift a + t + e') ∈ s})
-      fun a' => (measurable_const.mul (hm_slice a')).aemeasurable, tsum_fintype,
-    Finset.mul_sum]
+  rw [lintegral_finsetSum (f := fun a' t => switchCoeffPMF G q' r hr a a' *
+        (torusGaussian (r * B)) {e' | (a', shift a + t + e') ∈ s}) Finset.univ
+      fun a' _ => measurable_const.mul (hm_slice a'), Finset.mul_sum]
   refine Finset.sum_congr rfl fun a' _ => ?_
   rw [lintegral_const_mul _ (hm_slice a')]
   have hprob : ((switchJointPMF q G q' r hr).map fun t => (t.1, t.2.2)) (a, a') =
@@ -269,8 +254,11 @@ private theorem bind_switchMeasure_eq_sum (G : Matrix (Fin n') (Fin n) ℤ) (r B
   rw [smul_apply, ENNReal.smul_def, smul_eq_mul, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     hprob, ← mul_assoc, hmap_eq]
 
-/-- BLPRS '13 Lemma 3.5, first item: switching uniform continuous samples produces a distribution
-within full-L¹ total variation distance `8 * ε` (half-L¹ distance `4 * ε`) of uniform. -/
+/-- Exact distributional step toward #16720 (after BLPRS '13 Lemma 3.5, uniform case; idealized
+measure without a sampling algorithm or Gram-Schmidt width bound): under `0 < ε`,
+`smoothingParameter (switchLattice G q') ε ≤ r`, and `smoothingParameter (gridLattice n q) ε ≤ r`,
+switching uniform continuous samples lands within full-L¹ total variation distance `8 * ε`
+(half-L¹ distance `4 * ε`) of uniform. -/
 theorem tvDist_bind_switchMeasure_unif_le (G : Matrix (Fin n') (Fin n) ℤ) (r B : ℝ) (hr : 0 < r)
     {ε : ℝ} (hε : 0 < ε)
     (hΛ : smoothingParameter (switchLattice G q') ε ≤ r)
@@ -337,65 +325,18 @@ theorem tvDist_bind_switchMeasure_unif_le (G : Matrix (Fin n') (Fin n) ℤ) (r B
   rw [hLHS, hunif, pmfProd_map_shift_eq_sum _ volume (fun _ => 0)]
   exact (tvDist_finsetSum_smul_same_le _ _ _).trans htv
 
-/-- Convolution of two continuous torus Gaussians adds their squared width parameters. -/
-private theorem torusGaussian_prod_add (σ₁ σ₂ : ℝ) :
-    ((torusGaussian σ₁).prod (torusGaussian σ₂)).map (fun p : UnitAddCircle × UnitAddCircle =>
-      p.1 + p.2) = torusGaussian (Real.sqrt (σ₁ ^ 2 + σ₂ ^ 2)) := by
-  let v₁ : ℝ≥0 := (σ₁ ^ 2 / (2 * Real.pi)).toNNReal
-  let v₂ : ℝ≥0 := (σ₂ ^ 2 / (2 * Real.pi)).toNNReal
-  have hv : v₁ + v₂ = ((Real.sqrt (σ₁ ^ 2 + σ₂ ^ 2)) ^ 2 / (2 * Real.pi)).toNNReal := by
-    apply NNReal.coe_injective
-    rw [Real.sq_sqrt (by positivity), NNReal.coe_add, Real.coe_toNNReal _ (by positivity),
-      Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (by positivity)]
-    ring
-  rw [show (torusGaussian σ₁).prod (torusGaussian σ₂) = ((gaussianReal 0 v₁).prod
-        (gaussianReal 0 v₂)).map (Prod.map QuotientAddGroup.mk QuotientAddGroup.mk) from
-      Measure.map_prod_map _ _ AddCircle.measurable_mk' AddCircle.measurable_mk',
-    Measure.map_map measurable_add (AddCircle.measurable_mk'.prodMap AddCircle.measurable_mk'),
-    show (fun p : UnitAddCircle × UnitAddCircle => p.1 + p.2) ∘
-        Prod.map (QuotientAddGroup.mk : ℝ → UnitAddCircle) QuotientAddGroup.mk =
-        QuotientAddGroup.mk ∘ fun p : ℝ × ℝ => p.1 + p.2 from rfl,
-    ← Measure.map_map AddCircle.measurable_mk' measurable_add]
-  exact congrArg (Measure.map _)
-    ((gaussianReal_conv_gaussianReal (m₁ := 0) (v₁ := v₁) (m₂ := 0) (v₂ := v₂)).trans
-      (by rw [zero_add, hv]))
-
 private noncomputable abbrev torusPhase (q : ℕ) (s : Fin n → ℤ) (a : Fin n → ZMod q) :
     UnitAddCircle :=
   ((((∑ j : Fin n, (a j).val * ((s j : ZMod q)).val : ℕ) : ℝ) / (q : ℝ) : ℝ) : UnitAddCircle)
 
 omit [NeZero q] [NeZero q'] in
-private theorem tvDist_modelCond_zero_le (G : Matrix (Fin n') (Fin n) ℤ) (r B α : ℝ) (hr : 0 < r)
-    (s : Fin n → ℤ) (hs : ‖toVecℤ s‖ ≤ B) {ε : ℝ} (hε : 0 < ε) (a' : Fin n' → ZMod q')
-    (hσ : Real.sqrt (α ^ 2 + (r * B) ^ 2) = 0) :
-    tvDist
-      (((discreteGaussian (gridLattice n q) r hr (switchImage G a')).toMeasure.prod
-        (torusGaussian (Real.sqrt (α ^ 2 + (r * B) ^ 2)))).map fun p =>
-          (a', torusPhase q s (gridMod q (p.1 : EuclideanSpace ℝ (Fin n))) + p.2))
-      ((torusGaussian (Real.sqrt (α ^ 2 + r ^ 2 * (‖toVecℤ s‖ ^ 2 + B ^ 2)))).map fun t =>
-        (a', torusPhase q' (G *ᵥ s) a' + t)) ≤ 4 * ε := by
-  have hsum0 : α ^ 2 + (r * B) ^ 2 = 0 := by
-    nlinarith [Real.sq_sqrt (by positivity : 0 ≤ α ^ 2 + (r * B) ^ 2), hσ]
-  have hα0 : α = 0 := by nlinarith [sq_nonneg α, sq_nonneg (r * B)]
-  have hB0 : B = 0 :=
-    (mul_eq_zero.mp (by nlinarith [sq_nonneg α, sq_nonneg (r * B)])).resolve_left hr.ne'
-  have hs0 : s = 0 := funext fun j => Int.cast_eq_zero.mp
-    (congrArg (fun v : EuclideanSpace ℝ (Fin n) => v j) (norm_le_zero_iff.mp (hB0 ▸ hs)))
-  have hβ0 : Real.sqrt (α ^ 2 + r ^ 2 * (‖toVecℤ s‖ ^ 2 + B ^ 2)) = 0 := by
-    simp [hα0, hB0, show toVecℤ s = 0 from PiLp.ext fun j => by simp [hs0]]
-  have hm : Measurable fun p : gridLattice n q × UnitAddCircle =>
-      (a', torusPhase q s (gridMod q (p.1 : EuclideanSpace ℝ (Fin n))) + p.2) :=
-    measurable_const.prodMk (((measurable_of_countable
-      fun v : gridLattice n q => torusPhase q s (gridMod q (v : EuclideanSpace ℝ (Fin n)))).comp
-        measurable_fst).add measurable_snd)
-  rw [hσ, hβ0, show torusGaussian 0 = Measure.dirac 0 by
-    simp [torusGaussian, gaussianReal_zero_var, Measure.map_dirac' AddCircle.measurable_mk'],
-    Measure.prod_dirac, Measure.map_map hm measurable_prodMk_right,
-    Measure.map_dirac' (measurable_const.prodMk (measurable_const_add _))]
-  simp only [torusPhase, hs0, Pi.zero_apply, Int.cast_zero, ZMod.val_zero, mul_zero,
-    Finset.sum_const_zero, Nat.cast_zero, zero_div, QuotientAddGroup.mk_zero, add_zero,
-    Matrix.mulVec_zero, Function.comp_def, Measure.map_const, measure_univ, one_smul, tvDist_self]
-  positivity
+private theorem measurable_gridMod_shift (shiftQ : (Fin n → ZMod q) → UnitAddCircle)
+    (a' : Fin n' → ZMod q') :
+    Measurable fun p : gridLattice n q × UnitAddCircle =>
+      (a', shiftQ (gridMod q (p.1 : EuclideanSpace ℝ (Fin n))) + p.2) :=
+  measurable_const.prodMk (((measurable_of_countable
+    fun v : gridLattice n q => shiftQ (gridMod q (v : EuclideanSpace ℝ (Fin n)))).comp
+      measurable_fst).add measurable_snd)
 
 /-- Conditional total-variation bound on a single `a'` slice of the model distribution via
 Regev '09 Corollary 3.10. -/
@@ -413,43 +354,49 @@ private theorem tvDist_modelCond_torusLWECond_le (G : Matrix (Fin n') (Fin n) �
   set σ := Real.sqrt (α ^ 2 + (r * B) ^ 2)
   set β := Real.sqrt (α ^ 2 + r ^ 2 * (‖toVecℤ s‖ ^ 2 + B ^ 2))
   by_cases hσ : σ = 0
-  · exact tvDist_modelCond_zero_le G r B α hr s hs hε a' hσ
+  · have hsum0 : α ^ 2 + (r * B) ^ 2 = 0 := (Real.sqrt_eq_zero (by positivity)).mp hσ
+    have hB0 : B = 0 := (mul_eq_zero.mp (by nlinarith [sq_nonneg α])).resolve_left hr.ne'
+    have hv0 : toVecℤ s = 0 := norm_le_zero_iff.mp (hB0 ▸ hs)
+    have hs0 : s = 0 := funext fun j => Int.cast_eq_zero.mp (congrArg (· j) hv0)
+    have hβ0 : β = 0 := by simp [β, show α = 0 by nlinarith [sq_nonneg (r * B)], hB0, hv0]
+    rw [hσ, hβ0, show torusGaussian 0 = Measure.dirac 0 by
+        simp [torusGaussian, gaussianReal_zero_var, Measure.map_dirac' AddCircle.measurable_mk'],
+      Measure.prod_dirac,
+      Measure.map_map (measurable_gridMod_shift (torusPhase q s) a') measurable_prodMk_right,
+      Measure.map_dirac' (measurable_const.prodMk (measurable_const_add _))]
+    simp only [torusPhase, hs0, Pi.zero_apply, Int.cast_zero, ZMod.val_zero, mul_zero,
+      Finset.sum_const_zero, Nat.cast_zero, zero_div, QuotientAddGroup.mk_zero, add_zero,
+      Matrix.mulVec_zero, Function.comp_def, Measure.map_const, measure_univ, one_smul, tvDist_self]
+    positivity
   have _ : IsZLattice ℝ (gridLattice n q) := isZLattice_gridLattice (NeZero.pos q)
   have hσ_pos : 0 < σ := lt_of_le_of_ne (Real.sqrt_nonneg _) (Ne.symm hσ)
   have hσ_sq : σ ^ 2 = α ^ 2 + (r * B) ^ 2 := Real.sq_sqrt (by positivity)
   have hβ_sq : β ^ 2 = (r * ‖toVecℤ s‖) ^ 2 + σ ^ 2 := by
     rw [Real.sq_sqrt (by positivity), hσ_sq]
     ring
-  have hbound : 1 / r ^ 2 + (‖toVecℤ s‖ / σ) ^ 2 ≤ 2 / r ^ 2 := by
-    have hle : (‖toVecℤ s‖ / σ) ^ 2 ≤ 1 / r ^ 2 := by
-      rw [div_pow, div_le_div_iff₀ (sq_pos_of_pos hσ_pos) (sq_pos_of_pos hr), one_mul, hσ_sq]
-      nlinarith [sq_nonneg α, sq_pos_of_pos hr,
-        show ‖toVecℤ s‖ ^ 2 ≤ B ^ 2 by nlinarith [norm_nonneg (toVecℤ s), hs]]
-    linarith [show (2 : ℝ) / r ^ 2 = 1 / r ^ 2 + 1 / r ^ 2 by ring]
   have hη : smoothingParameter (gridLattice n q) ε ≤
       1 / Real.sqrt (1 / r ^ 2 + (‖toVecℤ s‖ / σ) ^ 2) := by
+    have hsq : 1 / r ^ 2 + (‖toVecℤ s‖ / σ) ^ 2 ≤ 2 / r ^ 2 := by
+      rw [div_pow, show (2 : ℝ) / r ^ 2 = 1 / r ^ 2 + 1 / r ^ 2 by ring, add_le_add_iff_left,
+        div_le_div_iff₀ (sq_pos_of_pos hσ_pos) (sq_pos_of_pos hr), one_mul, hσ_sq]
+      nlinarith [sq_nonneg α, sq_pos_of_pos hr,
+        show ‖toVecℤ s‖ ^ 2 ≤ B ^ 2 by nlinarith [norm_nonneg (toVecℤ s), hs]]
     rw [le_div_iff₀ (by positivity)]
-    refine (mul_le_mul_of_nonneg_left ((Real.sqrt_le_sqrt hbound).trans_eq
+    refine (mul_le_mul_of_nonneg_left ((Real.sqrt_le_sqrt hsq).trans_eq
       (by rw [Real.sqrt_div zero_le_two, Real.sqrt_sq hr.le]))
       (smoothingParameter_nonneg _ _)).trans ?_
-    rw [mul_div_assoc', div_le_iff₀ hr, mul_comm, one_mul]
-    exact hG
+    rwa [mul_div_assoc', div_le_iff₀ hr, mul_comm, one_mul]
   have hψ : Measurable fun t : UnitAddCircle => (a', torusPhase q' (G *ᵥ s) a' + t) :=
     measurable_const.prodMk (measurable_const_add _)
   refine le_of_eq_of_le ?_ ((Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _ hψ).trans
     (tvDist_map_mod_one_conv_map_inner_discreteGaussian_le_of_smoothingParameter_le
       (gridLattice n q) r σ hr hσ_pos (-switchImage G a') (toVecℤ s) ε hε hεhalf hη))
   congr 1
-  · have hm_pair : Measurable fun p : gridLattice n q × UnitAddCircle =>
-        (a', torusPhase q s (gridMod q (p.1 : EuclideanSpace ℝ (Fin n))) + p.2) :=
-      measurable_const.prodMk (((measurable_of_countable
-        fun v : gridLattice n q => torusPhase q s (gridMod q (v : EuclideanSpace ℝ (Fin n)))).comp
-          measurable_fst).add measurable_snd)
-    have hinner_m : Measurable fun x : EuclideanSpace ℝ (Fin n) => ⟪toVecℤ s, x⟫ :=
-      (continuous_const.inner continuous_id).measurable
-    rw [neg_neg, Measure.conv, Measure.map_map hψ AddCircle.measurable_mk',
+  · rw [neg_neg, Measure.conv, Measure.map_map hψ AddCircle.measurable_mk',
       Measure.map_map (hψ.comp AddCircle.measurable_mk') measurable_add,
-      Measure.map_map hinner_m (measurable_of_countable _),
+      Measure.map_map (continuous_const.inner continuous_id :
+        Continuous fun x : EuclideanSpace ℝ (Fin n) => ⟪toVecℤ s, x⟫).measurable
+        (measurable_of_countable _),
       ← Measure.map_id (μ := gaussianReal 0 _),
       Measure.map_prod_map _ _ (measurable_of_countable _) measurable_id,
       Measure.map_map ((hψ.comp AddCircle.measurable_mk').comp measurable_add)
@@ -457,13 +404,13 @@ private theorem tvDist_modelCond_torusLWECond_le (G : Matrix (Fin n') (Fin n) �
     conv_lhs =>
       rw [torusGaussian, ← Measure.map_id (μ := (discreteGaussian _ _ _ _).toMeasure),
         Measure.map_prod_map _ _ measurable_id AddCircle.measurable_mk',
-        Measure.map_map hm_pair (measurable_id.prodMap AddCircle.measurable_mk')]
+        Measure.map_map (measurable_gridMod_shift (torusPhase q s) a')
+          (measurable_id.prodMap AddCircle.measurable_mk')]
     refine congrArg (Measure.map · _) (funext fun ⟨v, e⟩ => Prod.ext rfl ?_)
-    simp only [Function.comp_def, Prod.map_apply, id_eq, ← sub_eq_add_neg, torusPhase]
-    rw [phase_eq_switched_add_inner G s a' v, add_assoc]
+    simp only [Function.comp_def, Prod.map_apply, id_eq, ← sub_eq_add_neg, torusPhase,
+      phase_eq_switched_add_inner G s a' v, add_assoc]
     rfl
-  · unfold torusGaussian
-    rw [hβ_sq]
+  · simp only [torusGaussian, hβ_sq]
 
 /-- Rewrite the `(a, a')`-marginal mixture of `switchModelPMF` as a uniform average over `a'` of
 the conditional discrete-Gaussian slices. -/
@@ -481,11 +428,7 @@ private theorem modelMid_eq_sum (G : Matrix (Fin n') (Fin n) ℤ) (r σ : ℝ) (
   rw [← Measure.sum_fintype, ← Measure.sum_fintype, Measure.sum_apply _ hs, Measure.sum_apply _ hs,
     tsum_fintype, tsum_fintype, Fintype.sum_prod_type_right]
   refine Finset.sum_congr rfl fun a' _ => ?_
-  have hma' : Measurable fun p : gridLattice n q × UnitAddCircle =>
-      (a', shiftQ (gridMod q (p.1 : EuclideanSpace ℝ (Fin n))) + p.2) :=
-    measurable_const.prodMk (((measurable_of_countable
-      fun v : gridLattice n q => shiftQ (gridMod q (v : EuclideanSpace ℝ (Fin n)))).comp
-        measurable_fst).add measurable_snd)
+  have hma' := measurable_gridMod_shift shiftQ a'
   rw [smul_apply, ENNReal.smul_def, smul_eq_mul, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     Measure.map_apply hma' hs, Measure.prod_apply (hma' hs),
     PMF.lintegral_toMeasure _ (measurable_measure_prodMk_left (hma' hs))]
@@ -509,9 +452,12 @@ private theorem modelMid_eq_sum (G : Matrix (Fin n') (Fin n) ℤ) (r σ : ℝ) (
   simp only [ite_true, Measure.map_apply (measurable_const.prodMk (measurable_const_add _)) hs]
   rfl
 
-/-- BLPRS '13 Lemma 3.5, second item: switching continuous torus LWE samples at `(n, q, s, α)`
-produces a distribution within full-L¹ total variation distance `12 * ε` (half-L¹ distance
-`6 * ε`) of continuous torus LWE samples at `(n', q', G *ᵥ s, √(α² + r² (‖s‖² + B²)))`. -/
+/-- Exact distributional step toward #16720 (after BLPRS '13 Lemma 3.5, LWE case; idealized
+measure for a fixed secret `s` without a sampling algorithm or Gram-Schmidt width bound): under
+`‖toVecℤ s‖ ≤ B`, `0 < ε`, `smoothingParameter (switchLattice G q') ε ≤ r`, and
+`√2 * smoothingParameter (gridLattice n q) ε ≤ r`, switching continuous torus LWE samples at
+`(n, q, s, α)` lands within full-L¹ total variation distance `12 * ε` (half-L¹ distance `6 * ε`)
+of continuous torus LWE samples at `(n', q', G *ᵥ s, √(α² + r² (‖toVecℤ s‖² + B²)))`. -/
 theorem tvDist_bind_switchMeasure_lwe_le (G : Matrix (Fin n') (Fin n) ℤ) (r B α : ℝ)
     (hr : 0 < r) (s : Fin n → ℤ) (hs : ‖toVecℤ s‖ ≤ B)
     {ε : ℝ} (hε : 0 < ε)
@@ -531,25 +477,25 @@ theorem tvDist_bind_switchMeasure_lwe_le (G : Matrix (Fin n') (Fin n) ℤ) (r B 
     let comp (p : (Fin n → ZMod q) × (Fin n' → ZMod q')) :=
       (torusGaussian σ).map fun t => (p.2, torusPhase q s p.1 + t)
     have _ (p) : IsProbabilityMeasure (comp p) :=
-      ⟨by rw [Measure.map_apply (measurable_const.prodMk (measurable_const_add _))
-        MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
+      (Measure.isProbabilityMeasure_map_iff
+        (measurable_const.prodMk (measurable_const_add _)).aemeasurable).mpr inferInstance
+    let lhs := (torusLWEMeasure q (fun j => (s j : ZMod q)) α).bind (switchMeasure G q' r B hr)
     let mid := ∑ p : (Fin n → ZMod q) × (Fin n' → ZMod q'),
       (((switchModelPMF q G q' r hr).map fun t => (t.1, t.2.2)) p).toNNReal • comp p
-    have hLHS : (torusLWEMeasure q (fun j => (s j : ZMod q)) α).bind (switchMeasure G q' r B hr) =
-        ∑ p : (Fin n → ZMod q) × (Fin n' → ZMod q'),
-          (((switchJointPMF q G q' r hr).map fun t => (t.1, t.2.2)) p).toNNReal • comp p := by
-      rw [torusLWEMeasure, bind_switchMeasure_eq_sum G r B hr (torusGaussian α) (torusPhase q s)]
+    have hLHS : lhs = ∑ p : (Fin n → ZMod q) × (Fin n' → ZMod q'),
+        (((switchJointPMF q G q' r hr).map fun t => (t.1, t.2.2)) p).toNNReal • comp p := by
+      dsimp only [lhs]
+      rw [torusLWEMeasure,
+        bind_switchMeasure_eq_sum G r B hr (torusGaussian α) (torusPhase q s)]
       refine Finset.sum_congr rfl fun p _ => congrArg (_ • ·) ?_
       dsimp only [comp, σ]
       rw [← torusGaussian_prod_add α (r * B), Measure.map_map
         (measurable_const.prodMk (measurable_const_add _)) measurable_add]
       exact congrArg (Measure.map · _) (funext fun ⟨e₁, e₂⟩ => Prod.ext rfl (add_assoc _ _ _))
-    have hstep1 : tvDist
-        ((torusLWEMeasure q (fun j => (s j : ZMod q)) α).bind (switchMeasure G q' r B hr)) mid ≤
-        8 * ε := by
-      have htv := (closeTo_ofReal_iff_tvDist_le (by positivity)).mp
-        ((closeTo_switchJoint_switchModel G r hr hε hΛ hG1).map fun t => (t.1, t.2.2))
-      exact hLHS ▸ (tvDist_finsetSum_smul_same_le _ _ comp).trans (by linarith)
+    have htv := (closeTo_ofReal_iff_tvDist_le (by positivity)).mp
+      ((closeTo_switchJoint_switchModel G r hr hε hΛ hG1).map fun t => (t.1, t.2.2))
+    have hstep1 : tvDist lhs mid ≤ 8 * ε :=
+      hLHS ▸ (tvDist_finsetSum_smul_same_le _ _ comp).trans (by linarith)
     have hstep2 : tvDist mid (torusLWEMeasure q' (fun i => ((G *ᵥ s) i : ZMod q')) β) ≤ 4 * ε := by
       rw [show mid = _ from modelMid_eq_sum G r σ hr (torusPhase q s), torusLWEMeasure,
         pmfProd_map_shift_eq_sum _ (torusGaussian β) (torusPhase q' (G *ᵥ s))]
@@ -560,10 +506,10 @@ theorem tvDist_bind_switchMeasure_lwe_le (G : Matrix (Fin n') (Fin n) ℤ) (r B 
         (NNReal.coe_nonneg _)).trans_eq ?_
       rw [← Finset.sum_mul]
       simp
-    linarith [tvDist_triangle
-      ((torusLWEMeasure q (fun j => (s j : ZMod q)) α).bind (switchMeasure G q' r B hr))
-      mid (torusLWEMeasure q' (fun i => ((G *ᵥ s) i : ZMod q')) β)]
-  · exact (tvDist_le_two _ _).trans (by linarith)
+    linarith [tvDist_triangle lhs mid (torusLWEMeasure q' (fun i => ((G *ᵥ s) i : ZMod q')) β)]
+  · refine tvDist_le_add.trans ?_
+    simp only [measureReal_def, measure_univ, ENNReal.toReal_one]
+    linarith
 
 end ContinuousSwitch
 
@@ -580,53 +526,14 @@ the second coordinate modulo `q'` via `roundUnitAddCircle q'`, yielding a discre
     [IsProbabilityMeasure μ] : PMF ((Fin n' → ZMod q') × ZMod q') :=
   haveI : IsProbabilityMeasure ((μ.bind (switchMeasure G q' r B hr)).map
       (Prod.map id (roundUnitAddCircle q'))) :=
-    ⟨by rw [Measure.map_apply (measurable_id.prodMap (measurable_roundUnitAddCircle q'))
-      MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
+    (Measure.isProbabilityMeasure_map_iff
+      (measurable_id.prodMap (measurable_roundUnitAddCircle q')).aemeasurable).mpr inferInstance
   ((μ.bind (switchMeasure G q' r B hr)).map (Prod.map id (roundUnitAddCircle q'))).toPMF
 
-private theorem map_roundUnitAddCircle_volume (q' : ℕ) [NeZero q'] :
-    (volume : Measure UnitAddCircle).map (roundUnitAddCircle q') =
-      (PMF.uniformOfFintype (ZMod q')).toMeasure := by
-  have _ := isProbabilityMeasure_volume_unitAddCircle
-  have hmeas := measurable_roundUnitAddCircle q'
-  have hconst (y : ZMod q') :
-      (volume : Measure UnitAddCircle) (roundUnitAddCircle q' ⁻¹' {y}) =
-      (volume : Measure UnitAddCircle) (roundUnitAddCircle q' ⁻¹' {0}) := by
-    have hmp := measurePreserving_add_left (volume : Measure UnitAddCircle)
-      ((((y.val : ℤ) : ℝ) / q' : ℝ) : UnitAddCircle)
-    have hpre : (fun u : UnitAddCircle =>
-        ((((y.val : ℤ) : ℝ) / q' : ℝ) : UnitAddCircle) + u) ⁻¹'
-          (roundUnitAddCircle q' ⁻¹' {y}) = roundUnitAddCircle q' ⁻¹' {0} := by
-      ext u
-      simp only [Set.mem_preimage, Set.mem_singleton_iff]
-      rw [roundUnitAddCircle_div_add]
-      simp
-    rw [← hpre, hmp.measure_preimage (hmeas (measurableSet_singleton y)).nullMeasurableSet]
-  have hsum : (q' : ℝ≥0∞) *
-      (volume : Measure UnitAddCircle) (roundUnitAddCircle q' ⁻¹' {0}) = 1 := by
-    have h1 : (∑ y : ZMod q', ((volume : Measure UnitAddCircle).map (roundUnitAddCircle q')) {y}) =
-        ((volume : Measure UnitAddCircle).map (roundUnitAddCircle q')) Set.univ := by
-      rw [← measure_biUnion_finset (fun y _ z _ h => by simpa [Function.onFun] using h)
-        (fun _ _ => measurableSet_singleton _)]
-      congr 1
-      ext y
-      simp
-    rw [Measure.map_apply hmeas MeasurableSet.univ, Set.preimage_univ, measure_univ] at h1
-    simp only [Measure.map_apply hmeas (measurableSet_singleton _), hconst, Finset.sum_const,
-      Finset.card_univ, ZMod.card, nsmul_eq_mul] at h1
-    exact h1
-  have hval : (volume : Measure UnitAddCircle) (roundUnitAddCircle q' ⁻¹' {0}) = (q' : ℝ≥0∞)⁻¹ := by
-    have hq0 : (q' : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q')
-    calc _ = (q' : ℝ≥0∞)⁻¹ * ((q' : ℝ≥0∞) * _) := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel hq0 (ENNReal.natCast_ne_top q'), one_mul]
-      _ = (q' : ℝ≥0∞)⁻¹ := by rw [hsum, mul_one]
-  refine Measure.ext_of_singleton fun y => ?_
-  rw [Measure.map_apply hmeas (measurableSet_singleton y), hconst y, hval,
-    PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton y),
-    PMF.uniformOfFintype_apply, ZMod.card]
-
-/-- Single-sample rounded switching of uniform continuous samples is within half-L¹ statistical
-distance `4 * ε` of uniform on `(Fin n' → ZMod q') × ZMod q'`. -/
+/-- Exact distributional single-sample rounded switching bound (uniform case, toward #16720): under
+`0 < ε`, `smoothingParameter (switchLattice G q') ε ≤ r`, and
+`smoothingParameter (gridLattice n q) ε ≤ r`, rounded switching of uniform continuous samples lies
+within half-L¹ statistical distance `4 * ε` of uniform on `(Fin n' → ZMod q') × ZMod q'`. -/
 theorem closeTo_switchRoundedPMF_unif (G : Matrix (Fin n') (Fin n) ℤ) (r B : ℝ) (hr : 0 < r)
     {ε : ℝ} (hε : 0 < ε)
     (hΛ : smoothingParameter (switchLattice G q') ε ≤ r)
@@ -639,21 +546,19 @@ theorem closeTo_switchRoundedPMF_unif (G : Matrix (Fin n') (Fin n) ℤ) (r B : �
       (PMF.uniformOfFintype ((Fin n' → ZMod q') × ZMod q')).toMeasure := by
     unfold unifTorusMeasure
     rw [← Measure.map_prod_map _ _ measurable_id (measurable_roundUnitAddCircle q'),
-      Measure.map_id, map_roundUnitAddCircle_volume]
-    refine Measure.ext_of_singleton fun ⟨a', b'⟩ => ?_
-    conv_lhs => rw [← Set.singleton_prod_singleton, Measure.prod_prod]
-    rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
-      PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
-      PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)]
-    simp [PMF.uniformOfFintype_apply, ENNReal.mul_inv]
+      Measure.map_id, map_roundUnitAddCircle_volume, ← Cslib.Probability.PMF.toMeasure_bind_pair,
+      Cslib.Probability.PMF.uniformOfFintype_prod]
   rw [← hunif_map]
   have h1 := (Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _
     (measurable_id.prodMap (measurable_roundUnitAddCircle q'))).trans
     (tvDist_bind_switchMeasure_unif_le G r B hr hε hΛ hG)
   linarith
 
-/-- Single-sample rounded switching of continuous torus LWE samples is within half-L¹
-statistical distance `6 * ε` of `discreteLWESample` with `roundedGaussian` noise. -/
+/-- Exact distributional single-sample rounded switching bound (fixed-secret LWE case, toward
+#16720): under `‖toVecℤ s‖ ≤ B`, `0 < ε`, `smoothingParameter (switchLattice G q') ε ≤ r`, and
+`√2 * smoothingParameter (gridLattice n q) ε ≤ r`, rounded switching of continuous torus LWE
+samples lies within half-L¹ statistical distance `6 * ε` of `discreteLWESample` with
+`roundedGaussian` noise. -/
 theorem closeTo_switchRoundedPMF_lwe (G : Matrix (Fin n') (Fin n) ℤ) (r B α : ℝ)
     (hr : 0 < r) (s : Fin n → ℤ) (hs : ‖toVecℤ s‖ ≤ B)
     {ε : ℝ} (hε : 0 < ε)
@@ -701,7 +606,7 @@ theorem closeTo_iid_switchRoundedPMF_lwe (G : Matrix (Fin n') (Fin n) ℤ) (m : 
 
 end RoundedSwitch
 
-/-! ### Pure modulus switching (`G = 1`, `q' ≤ q`, BLPRS '13 Corollary 3.2) -/
+/-! ### Pure modulus switching (`G = 1`, `q' ≤ q`, after BLPRS '13 Corollary 3.2) -/
 
 section PureModulusSwitch
 
@@ -719,8 +624,10 @@ private theorem smoothing_one_of_le (hq : q' ≤ q) {r ε : ℝ} (hε : 0 < ε)
   exact (le_mul_of_one_le_left (smoothingParameter_nonneg _ _)
     (Real.one_le_sqrt.mpr one_le_two)).trans hr'
 
-/-- Pure modulus switching (`G = 1`, `q' ≤ q`) preserves uniform continuous samples within
-full-L¹ distance `8 * ε` whenever `η_ε(gridLattice n q') ≤ r`. -/
+/-- Exact distributional pure modulus-switching step toward #16720 (`G = 1`, `q' ≤ q`, after
+BLPRS '13 Corollary 3.2, uniform case; idealized measure without sampler efficiency or an LWE game
+reduction): under `0 < ε` and `smoothingParameter (gridLattice n q') ε ≤ r`, switching preserves
+uniform continuous samples within full-L¹ distance `8 * ε`. -/
 theorem tvDist_bind_switchMeasure_one_unif_le (hq : q' ≤ q) (r B : ℝ) (hr : 0 < r)
     {ε : ℝ} (hε : 0 < ε) (hr' : smoothingParameter (gridLattice n q') ε ≤ r) :
     tvDist ((unifTorusMeasure n q).bind
@@ -729,8 +636,13 @@ theorem tvDist_bind_switchMeasure_one_unif_le (hq : q' ≤ q) (r B : ℝ) (hr : 
   tvDist_bind_switchMeasure_unif_le 1 r B hr hε (switchLattice_one q' ▸ hr')
     ((smoothingParameter_gridLattice_le_of_le hq hε).trans hr')
 
-/-- Pure modulus switching (`G = 1`, `q' ≤ q`) switches continuous torus LWE samples within
-full-L¹ distance `12 * ε` whenever `√2 * η_ε(gridLattice n q') ≤ r`. -/
+/-- Exact distributional pure modulus-switching step toward #16720 (`G = 1`, `q' ≤ q`, after
+BLPRS '13 Corollary 3.2, fixed-secret continuous LWE case; idealized measure without sampler
+efficiency, a `(B, δ)`-bounded secret distribution, an LWE game reduction, or an explicit
+logarithmic noise bound): under `‖toVecℤ s‖ ≤ B`, `0 < ε`, and
+`√2 * smoothingParameter (gridLattice n q') ε ≤ r`, switching continuous torus LWE samples lands
+within full-L¹ distance `12 * ε` of modulus-`q'` torus LWE samples with noise
+`√(α² + r² (‖toVecℤ s‖² + B²))`. -/
 theorem tvDist_bind_switchMeasure_one_lwe_le (hq : q' ≤ q) (r B α : ℝ)
     (hr : 0 < r) (s : Fin n → ℤ) (hs : ‖toVecℤ s‖ ≤ B)
     {ε : ℝ} (hε : 0 < ε) (hr' : Real.sqrt 2 * smoothingParameter (gridLattice n q') ε ≤ r) :
@@ -743,8 +655,13 @@ theorem tvDist_bind_switchMeasure_one_lwe_le (hq : q' ≤ q) (r B α : ℝ)
   simpa only [Matrix.one_mulVec] using
     tvDist_bind_switchMeasure_lwe_le 1 r B α hr s hs hε hΛ hG
 
-/-- Pure modulus switching (`G = 1`, `q' ≤ q`) for `m` rounded discrete LWE samples: half-L¹
-statistical distance at most `6 * m * ε` under `√2 * η_ε(gridLattice n q') ≤ r`. -/
+/-- Exact distributional pure modulus-switching step toward #16720 (`G = 1`, `q' ≤ q`, after
+BLPRS '13 Corollary 3.2, fixed-secret `m`-sample rounded LWE case; idealized distribution without
+sampler efficiency, a `(B, δ)`-bounded secret distribution, an LWE game reduction, or an explicit
+logarithmic noise bound): under `‖toVecℤ s‖ ≤ B`, `0 < ε`, and
+`√2 * smoothingParameter (gridLattice n q') ε ≤ r`, `m` independent switched rounded LWE samples
+lie within half-L¹ statistical distance `6 * m * ε` of `discreteLWESample` at modulus `q'` with
+`roundedGaussian` noise `√(α² + r² (‖toVecℤ s‖² + B²))`. -/
 theorem closeTo_iid_switchRoundedPMF_one_lwe (hq : q' ≤ q) (m : ℕ) (r B α : ℝ)
     (hr : 0 < r) (s : Fin n → ℤ) (hs : ‖toVecℤ s‖ ≤ B)
     {ε : ℝ} (hε : 0 < ε) (hr' : Real.sqrt 2 * smoothingParameter (gridLattice n q') ε ≤ r) :
