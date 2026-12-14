@@ -24,18 +24,15 @@ import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
   `kwBound` / `kwCompressProtocol` (including fixed low colors, recolored high colors, and the
   `m = Δ + 1` fixed point), and `deltaPlusOneColoring` (on `cycleGraph 6`, on an irregular graph
   with degree-`0` and degree-`1` vertices below `Δ = 3`, and at `Δ = 0` on an edgeless graph).
-* `decide`-checked executions and non-vacuity / negative boundary witnesses for all Luby `MIS`
-  variants: shared-ranking 2-round-per-phase `priorityProtocol` / `sharedRankingPriorityMIS`
-  (including a `K₂` tie-stalemate boundary witness showing that `priorityProtocol` under colliding
-  independent finite-domain per-vertex `LOCAL` coins without UID tie-breaking outputs `∅` in the
-  support for every `k`, falsifying `2 |V|`-round Las Vegas termination without collision-free
-  global rankings), genuine independent-coin 2-round `LOCAL` `uidPriorityProtocol` /
-  `localUidPriorityMIS` (resolving the same `K₂` all-zero tie in 2 rounds via injective `uid` and
-  instantiating `2 |V|`-round Las Vegas termination, `3 / 4` edge contraction, and `|V| ^ (-c)`
-  high-probability convergence), and genuine independent-coin `1 + 2 = 3`-round `LOCAL`
-  `liveDegreeProtocol` / `coinResolveProtocol` / `localCoinLubyMIS` (including `d_H = 0` isolated
-  live vertices, asymmetric `(d_H, uid)` tie-breaking between equal-degree marked neighbors,
-  concrete `isGoodVertex` witnesses, edge-contraction bounds, and `|V| ^ (-c)` tail bounds).
+* `decide`-checked executions and boundary / non-vacuity witnesses for both independent-coin
+  `LOCAL` Luby `MIS` protocols: 2-round random-priority `uidPriorityProtocol` /
+  `localUidPriorityMIS` (including a `K₂` tie-breaking witness for injective `uid = Fin.val`, a
+  `K₂` all-zero tie-stalemate sharpness witness for constant `uid := fun _ => 0` showing `∅` stays
+  in the output support after `k = 2 = |V|` phases, and a quantitative `< 1` high-probability
+  failure check on `C₄`) and `1 + 2 = 3`-round degree-weighted `liveDegreeProtocol` /
+  `coinResolveProtocol` / `localCoinLubyMIS` (including `d_H = 0` isolated live vertices,
+  asymmetric `(d_H, uid)` tie-breaking between equal-degree marked neighbors, concrete
+  `isGoodVertex` witnesses, edge-contraction bounds, and `|V| ^ (-c)` tail bounds).
 * `decide`-checked evaluations and boundary/sharpness witnesses for `LinialColoring`
   (`linialDeg`, `linialPrimeOf`, `linialNextPalette`, `linialEval`, `linialStepColor`,
   `linialRounds`, `kwCompressRounds`, `kwPhaseRounds`, `kwDeltaPlusOneRounds`, `kwStep`, 1-round
@@ -266,122 +263,20 @@ example :
     ⟨deltaPlusOneGraphColoring (⊥ : SimpleGraph (Fin 3)) (by decide)
       Fin.val_injective (fun u => u.isLt) (r := 3) (by decide)⟩⟩
 
-/-! ### 3. Luby's `MIS`: Variant A (shared-ranking) and Variant B (independent-coin `LOCAL`) -/
+/-! ### 3. Luby's `MIS`: independent-coin `LOCAL` random-priority and degree-weighted protocols -/
 
--- Variant A (`priorityProtocol`): concrete 2-round execution on `C₄` with collision-free identity
--- ranking `0 < 1 < 2 < 3` selects vertex `0` in phase `0`, deactivates `{0, 1, 3}`, and selects
--- `{0, 2}` (a maximal independent set of `C₄`) after phase `1` (`4` synchronous broadcast rounds).
+-- Variant A (`uidPriorityProtocol`): concrete 2- and 4-round execution on `C₄` with distinct
+-- priorities `0 < 1 < 2 < 3` selects vertex `0` in phase `0`, deactivates `{0, 1, 3}`, and outputs
+-- the maximal independent set `{0, 2}` after phase `1` (`4` synchronous broadcast rounds).
 example :
-    let ranks : Fin 4 → ℕ → ℕ := fun v _ => v.val
-    (List.finRange 4).map (priorityProtocol.run (cycleGraph 4) ranks 2) =
+    let inp : Fin 4 → UidPriorityInput := fun v => { uid := v.val, ranks := fun _ => v.val }
+    (List.finRange 4).map (uidPriorityProtocol.run (cycleGraph 4) inp 2) =
       [true, false, false, false] ∧
-    (List.finRange 4).map (priorityProtocol.run (cycleGraph 4) ranks 4) =
+    (List.finRange 4).map (uidPriorityProtocol.run (cycleGraph 4) inp 4) =
       [true, false, true, false] := by
   decide
 
--- Non-vacuity instantiations of Variant A shared-ranking theorems on `C₄`.
-example :
-    ProbComp.eval (sharedRankingPriorityRun (cycleGraph 4) 4) =
-      ProbComp.eval (LubyMIS.run (cycleGraph 4) 4) ∧
-    ProbComp.eval (sharedRankingPriorityMIS (cycleGraph 4) 4) =
-      ProbComp.eval (LubyMIS.lubyMIS (cycleGraph 4) 4) ∧
-    2 ^ 1 * ∑' t, ProbComp.eval (sharedRankingPriorityRun (cycleGraph 4) 1) t *
-        (LubyMIS.liveEdges (cycleGraph 4) t : ℝ≥0∞) ≤
-      (cycleGraph 4).edgeFinset.card ∧
-    (∀ S ∈ (ProbComp.eval (sharedRankingPriorityMIS (cycleGraph 4) 1)).support,
-      (cycleGraph 4).IsIndepSet (S : Set (Fin 4))) ∧
-    (∀ S ∈ (ProbComp.eval (sharedRankingPriorityMIS (cycleGraph 4) 4)).support,
-      Maximal (cycleGraph 4).IsIndepSet (S : Set (Fin 4))) ∧
-    (ProbComp.eval
-      (sharedRankingPriorityMIS (cycleGraph 4) ((1 + 2) * Nat.clog 2 (Fintype.card (Fin 4)) + 1))
-      ).toOuterMeasure {S | ¬ Maximal (cycleGraph 4).IsIndepSet (S : Set (Fin 4))} ≤
-        ((Fintype.card (Fin 4) : ℝ≥0∞) ^ 1)⁻¹ :=
-  ⟨eval_sharedRankingPriorityRun (cycleGraph 4) 4,
-    eval_sharedRankingPriorityMIS (cycleGraph 4) 4,
-    two_pow_mul_expect_liveEdges_sharedRankingPriorityRun_le (cycleGraph 4) 1,
-    fun _ hS => isIndepSet_of_mem_support_sharedRankingPriorityMIS (cycleGraph 4) hS,
-    fun _ hS => maximal_of_mem_support_sharedRankingPriorityMIS (cycleGraph 4) (by decide) hS,
-    toOuterMeasure_not_maximal_sharedRankingPriorityMIS_le_inv_pow (cycleGraph 4) 1⟩
-
--- Negative boundary witness for Variant A (`priorityProtocol`): because `priorityProtocol` uses
--- strict `<` with no UID tie-breaking, deterministic `2 |V|`-round Las Vegas termination
--- (`maximal_of_mem_support_sharedRankingPriorityMIS`) depends crucially on collision-free global
--- rankings. On `K₂` (`completeGraph (Fin 2)`), tied priorities `fun _ _ => 0` leave both vertices
--- unchosen and live for EVERY `k : ℕ`, so under independent finite-domain per-vertex `LOCAL` coins
--- (`ProbComp.sampleEach`) across `k = 2 = Fintype.card (Fin 2)` phases without UID tie-breaking,
--- `∅` remains in the output support and is not a maximal independent set of `K₂`.
-example :
-    (∀ k : ℕ, ∀ u : Fin 2,
-      priorityProtocol.run (completeGraph (Fin 2)) (fun _ _ => 0) (2 * k) u = false) ∧
-    (let indepPriorityMIS : ProbComp (Finset (Fin 2)) := do
-        let r0 ← ProbComp.sampleEach fun _ : Fin 2 => ProbComp.uniform (Fin 2)
-        let r1 ← ProbComp.sampleEach fun _ : Fin 2 => ProbComp.uniform (Fin 2)
-        let ranks : Fin 2 → ℕ → ℕ := fun v p => if p = 0 then (r0 v).val else (r1 v).val
-        let out := priorityProtocol.run (completeGraph (Fin 2)) ranks 4
-        return Finset.univ.filter fun u => out u = true
-      (∅ : Finset (Fin 2)) ∈ (ProbComp.eval indepPriorityMIS).support ∧
-        ¬ Maximal (completeGraph (Fin 2)).IsIndepSet ((∅ : Finset (Fin 2)) : Set (Fin 2))) := by
-  have htie : ∀ k : ℕ, ∀ u : Fin 2,
-      priorityProtocol.state (completeGraph (Fin 2)) (fun _ _ => 0) (2 * k) u =
-        { ranks := fun _ => 0, chosen := false, live := true, joining := false } := by
-    intro k
-    induction k with
-    | zero =>
-      intro u
-      rfl
-    | succ k ih =>
-      have hmid : ∀ w : Fin 2,
-          priorityProtocol.state (completeGraph (Fin 2)) (fun _ _ => 0) (2 * k + 1) w =
-            { ranks := fun _ => 0, chosen := false, live := true, joining := false } := by
-        intro w
-        have hmod : (2 * k) % 2 = 0 := Nat.mul_mod_right 2 k
-        rw [BroadcastProtocol.state_succ]
-        simp only [ih]
-        dsimp only [priorityProtocol]
-        simp only [hmod, ↓reduceIte]
-        fin_cases w
-        · have hnbr : (completeGraph (Fin 2)).neighborFinset 0 = {1} := by decide
-          simp [hnbr]
-        · have hnbr : (completeGraph (Fin 2)).neighborFinset 1 = {0} := by decide
-          simp [hnbr]
-      intro u
-      have hodd : (2 * k + 1) % 2 ≠ 0 := by omega
-      rw [show 2 * (k + 1) = (2 * k + 1) + 1 by omega, BroadcastProtocol.state_succ]
-      simp only [hmid]
-      dsimp only [priorityProtocol]
-      simp only [hodd, ↓reduceIte]
-      fin_cases u
-      · have hnbr : (completeGraph (Fin 2)).neighborFinset 0 = {1} := by decide
-        simp [hnbr]
-      · have hnbr : (completeGraph (Fin 2)).neighborFinset 1 = {0} := by decide
-        simp [hnbr]
-  refine ⟨fun k u => ?_, ?_⟩
-  · rw [BroadcastProtocol.run, htie k u]
-    rfl
-  dsimp only
-  refine ⟨?_, fun hmax => ?_⟩
-  · have hzero_supp :
-        (fun _ : Fin 2 => (0 : Fin 2)) ∈
-          (ProbComp.eval
-            (ProbComp.sampleEach fun _ : Fin 2 => ProbComp.uniform (Fin 2))).support := by
-      rw [ProbComp.eval_sampleEach, _root_.PMF.mem_support_iff, Cslib.Probability.PMF.pi_apply]
-      refine Finset.prod_ne_zero_iff.2 fun _ _ => ?_
-      rw [ProbComp.eval_uniform, Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_fin]
-      simp
-    rw [ProbComp.eval_bind, _root_.PMF.mem_support_bind_iff]
-    refine ⟨fun _ => 0, hzero_supp, ?_⟩
-    rw [ProbComp.eval_bind, _root_.PMF.mem_support_bind_iff]
-    refine ⟨fun _ => 0, hzero_supp, ?_⟩
-    rw [ProbComp.eval_pure, _root_.PMF.mem_support_pure_iff]
-    decide
-  · have hind : (completeGraph (Fin 2)).IsIndepSet ({(0 : Fin 2)} : Set (Fin 2)) :=
-      (completeGraph (Fin 2)).isIndepSet_iff.2 (Set.pairwise_singleton _ _)
-    have hsub : ({(0 : Fin 2)} : Set (Fin 2)) ⊆ ((∅ : Finset (Fin 2)) : Set (Fin 2)) :=
-      hmax.2 hind (by simp)
-    exact Finset.notMem_empty 0 (hsub (Set.mem_singleton 0))
-
--- Variant A' (`uidPriorityProtocol` & `localUidPriorityMIS`): on `K₂` under the EXACT same
--- all-zero priority tie `fun _ _ => 0` that stalled `priorityProtocol` above, injective
+-- Positive `K₂` boundary witness: under all-zero tied priorities `fun _ _ => 0`, injective
 -- `uid = Fin.val` breaks the tie deterministically in 2 rounds, selecting vertex `0` and
 -- deactivating both vertices (`localPriorityRange (Fin 2) = 17`).
 example :
@@ -394,58 +289,63 @@ example :
     (uidPriorityProtocol.state G inp 2 1).live = false := by
   decide
 
--- Non-vacuity instantiations of all Variant A' independent-coin `LOCAL` theorems on `C₄`.
+-- Sharpness witness for `Function.Injective uid` in `maximal_of_mem_support_localUidPriorityMIS`:
+-- on `K₂` (`completeGraph (Fin 2)`) with constant `uid := fun _ => 0`, all-zero tied priorities
+-- leave both vertices unchosen and live for EVERY `k : ℕ`, so under independent finite-domain
+-- per-vertex `LOCAL` coins (`localUidPriorityMIS`) after `k = 2 = Fintype.card (Fin 2)` phases,
+-- `∅` remains in the output support and is not a maximal independent set of `K₂`.
 example :
-    let inp : Fin 4 → UidPriorityInput := fun v => { uid := v.val, ranks := fun _ => 0 }
-    (((uidPriorityProtocol.state (cycleGraph 4) inp (2 * 2) 0).chosen = true ↔
-        (0 : Fin 4) ∈ (foldLexPriorityStep (cycleGraph 4) Fin.val (fun _ _ => 0) 2).chosen) ∧
-      ((uidPriorityProtocol.state (cycleGraph 4) inp (2 * 2) 0).live = true ↔
-        (0 : Fin 4) ∈ (foldLexPriorityStep (cycleGraph 4) Fin.val (fun _ _ => 0) 2).live)) ∧
-    LubyMIS.Invariant (cycleGraph 4)
-      (lexPriorityStep (cycleGraph 4) LubyMIS.init Fin.val (fun _ => 0)) ∧
-    ProbComp.eval (localUidPriorityPhase (cycleGraph 4) Fin.val LubyMIS.init) =
-      (Cslib.Probability.PMF.uniformOfFintype (Fin 4 → Fin (localPriorityRange (Fin 4)))).map
-        (fun r => lexPriorityStep (cycleGraph 4) LubyMIS.init Fin.val fun v => (r v).val) ∧
-    ProbComp.eval (localUidPriorityRun (cycleGraph 4) Fin.val 2) =
-      ProbComp.eval
-        (OracleComp.iterate 2 (localUidPriorityPhase (cycleGraph 4) Fin.val) LubyMIS.init) ∧
-    ProbComp.eval (localUidPriorityMIS (cycleGraph 4) Fin.val 2) =
-      (ProbComp.eval (localUidPriorityRun (cycleGraph 4) Fin.val 2)).map LubyMIS.State.chosen ∧
-    (∀ S ∈ (ProbComp.eval (localUidPriorityMIS (cycleGraph 4) Fin.val 1)).support,
-      (cycleGraph 4).IsIndepSet (S : Set (Fin 4))) ∧
-    (∀ S ∈ (ProbComp.eval (localUidPriorityMIS (cycleGraph 4) Fin.val 4)).support,
-      Maximal (cycleGraph 4).IsIndepSet (S : Set (Fin 4))) ∧
-    ((Cslib.Probability.PMF.uniformOfFintype (Fin 4 → Fin (localPriorityRange (Fin 4)))
-      ).toOuterMeasure {r | ¬ Function.Injective r}).toReal ≤ 1 / 4 ∧
-    4 * ∑' t, ProbComp.eval (localUidPriorityPhase (cycleGraph 4) Fin.val LubyMIS.init) t *
-        (LubyMIS.liveEdges (cycleGraph 4) t : ℝ≥0∞) ≤
-      3 * (LubyMIS.liveEdges (cycleGraph 4) LubyMIS.init : ℝ≥0∞) ∧
-    (4 : ℝ≥0∞) ^ 2 * ∑' t, ProbComp.eval (localUidPriorityRun (cycleGraph 4) Fin.val 2) t *
-        (LubyMIS.liveEdges (cycleGraph 4) t : ℝ≥0∞) ≤
-      (3 : ℝ≥0∞) ^ 2 * (cycleGraph 4).edgeFinset.card ∧
-    (4 : ℝ≥0∞) ^ 2 *
-        (ProbComp.eval (localUidPriorityRun (cycleGraph 4) Fin.val 3)).toOuterMeasure
-          {s | s.live.Nonempty} ≤
-      (3 : ℝ≥0∞) ^ 2 * (cycleGraph 4).edgeFinset.card ∧
+    let G := completeGraph (Fin 2)
+    let inp : Fin 2 → UidPriorityInput := fun _ => { uid := 0, ranks := fun _ => 0 }
+    (∀ k : ℕ, ∀ u : Fin 2, uidPriorityProtocol.run G inp (2 * k) u = false) ∧
+    (∅ : Finset (Fin 2)) ∈ (ProbComp.eval (localUidPriorityMIS G (fun _ => 0) 2)).support ∧
+    ¬ Maximal G.IsIndepSet ((∅ : Finset (Fin 2)) : Set (Fin 2)) := by
+  have hstep0 :
+      lexPriorityStep (completeGraph (Fin 2)) LubyMIS.init (fun _ => 0) (fun _ => 0) =
+        LubyMIS.init := by
+    dsimp only [lexPriorityStep, LubyMIS.init]
+    congr 1
+  have hfold : ∀ k : ℕ,
+      foldLexPriorityStep (completeGraph (Fin 2)) (fun _ => 0) (fun _ _ => 0) k = LubyMIS.init := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih => simpa [foldLexPriorityStep, ih] using hstep0
+  refine ⟨fun k u => ?_, ?_, fun hmax => ?_⟩
+  · have hst := (uidPriorityProtocol_state_two_mul (completeGraph (Fin 2)) (fun _ => 0)
+      (fun _ _ => 0) k u).1
+    rw [hfold k] at hst
+    exact Bool.eq_false_iff.2 fun htrue => Finset.notMem_empty u (hst.1 htrue)
+  · have hphase : LubyMIS.init ∈
+        (ProbComp.eval (localUidPriorityPhase (completeGraph (Fin 2)) (fun _ => 0)
+          LubyMIS.init)).support := by
+      rw [eval_localUidPriorityPhase, _root_.PMF.mem_support_map_iff]
+      exact ⟨fun _ => 0, by simp [Cslib.Probability.PMF.uniformOfFintype_apply], hstep0⟩
+    rw [eval_localUidPriorityMIS, _root_.PMF.mem_support_map_iff]
+    refine ⟨LubyMIS.init, ?_, rfl⟩
+    rw [eval_localUidPriorityRun, OracleComp.iterate_succ, ProbComp.eval_bind,
+      _root_.PMF.mem_support_bind_iff]
+    refine ⟨LubyMIS.init, ?_, hphase⟩
+    rw [OracleComp.iterate_succ, OracleComp.iterate_zero, ProbComp.eval_bind,
+      _root_.PMF.mem_support_bind_iff]
+    exact ⟨LubyMIS.init, by simp, hphase⟩
+  · have hind : (completeGraph (Fin 2)).IsIndepSet ({(0 : Fin 2)} : Set (Fin 2)) :=
+      (completeGraph (Fin 2)).isIndepSet_iff.2 (Set.pairwise_singleton _ _)
+    have hsub : ({(0 : Fin 2)} : Set (Fin 2)) ⊆ ((∅ : Finset (Fin 2)) : Set (Fin 2)) :=
+      hmax.2 hind (by simp)
+    exact Finset.notMem_empty 0 (hsub (Set.mem_singleton 0))
+
+-- Quantitative non-triviality check on `C₄`: `localUidPriorityMIS` achieves a strictly sub-unit
+-- failure bound `≤ (4 ^ 1)⁻¹ < 1` after `3 * (1 + 2) * ⌈log₂ 4⌉ + 1 = 19` phases (`38` rounds).
+example :
     (ProbComp.eval
       (localUidPriorityMIS (cycleGraph 4) Fin.val
         (3 * (1 + 2) * Nat.clog 2 (Fintype.card (Fin 4)) + 1))).toOuterMeasure
       {S | ¬ Maximal (cycleGraph 4).IsIndepSet (S : Set (Fin 4))} ≤
-        ((Fintype.card (Fin 4) : ℝ≥0∞) ^ 1)⁻¹ :=
-  ⟨uidPriorityProtocol_state_two_mul (cycleGraph 4) Fin.val (fun _ _ => 0) 2 0,
-    invariant_lexPriorityStep (cycleGraph 4) (LubyMIS.invariant_init (cycleGraph 4))
-      Fin.val (fun _ => 0),
-    eval_localUidPriorityPhase (cycleGraph 4) Fin.val LubyMIS.init,
-    eval_localUidPriorityRun (cycleGraph 4) Fin.val 2,
-    eval_localUidPriorityMIS (cycleGraph 4) Fin.val 2,
-    fun _ hS => isIndepSet_of_mem_support_localUidPriorityMIS (cycleGraph 4) hS,
-    fun _ hS => maximal_of_mem_support_localUidPriorityMIS (cycleGraph 4) Fin.val_injective
-      (by decide) hS,
-    toOuterMeasure_not_injective_localPriorityRange_le (V := Fin 4),
-    four_mul_expect_liveEdges_localUidPriorityPhase_le (cycleGraph 4) Fin.val LubyMIS.init,
-    four_pow_mul_expect_liveEdges_localUidPriorityRun_le (cycleGraph 4) Fin.val 2,
-    four_pow_mul_toOuterMeasure_live_nonempty_localUidPriorityRun_le (cycleGraph 4) Fin.val 2,
-    toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow (cycleGraph 4) Fin.val 1⟩
+        ((Fintype.card (Fin 4) : ℝ≥0∞) ^ 1)⁻¹ ∧
+    ((Fintype.card (Fin 4) : ℝ≥0∞) ^ 1)⁻¹ < 1 :=
+  ⟨toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow (cycleGraph 4) Fin.val 1, by
+    simp [ENNReal.inv_lt_one]⟩
 
 -- Variant B (`liveDegreeProtocol` & `coinResolveProtocol`) boundary witness on `irregularGraph4`:
 -- Suppose `s` has `chosen = {2}` and `live = {1, 3}` on `K₂ ⊕ isolated`, or test on

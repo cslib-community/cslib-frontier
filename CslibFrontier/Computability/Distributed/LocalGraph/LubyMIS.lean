@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Algorithms.Lean.LubyMIS
 public import CslibFrontier.Computability.Distributed.LocalGraph.Basic
 public import CslibFrontier.Languages.Probabilistic.Rational
-public import CslibFrontier.Languages.Probabilistic.SampleEach
 import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.SampleEach
+import CslibFrontier.Probability.IID.Distinct
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.ToReal
@@ -30,31 +31,11 @@ Synchronous broadcast `LOCAL` realizations of Luby's maximal independent set (`M
 finite simple graphs `G : SimpleGraph V` (steps towards `#7505` and `#3270`, after [Luby][Luby1986],
 [Alon, Babai and Itai][AlonBabaiItai1986], and [Wattenhofer][Wattenhofer2016] Chapter 7).
 
-All variants reuse `Cslib.Algorithms.Lean.LubyMIS.State`, `liveGraph`, `liveEdges`, `init`, and
-`Invariant` directly instead of duplicating the MIS state representation, and clearly separate the
-shared-ranking broadcast simulation from genuine independent-per-vertex `LOCAL` protocols:
+Both protocols reuse `Cslib.Algorithms.Lean.LubyMIS.State`, `liveGraph`, `liveEdges`, `init`, and
+`Invariant` directly instead of duplicating the MIS state representation, and draw all randomness
+via independent per-vertex `LOCAL` coins (`ProbComp.sampleEach`) with zero global coordination:
 
-1. **Variant A — Shared-ranking two-round synchronous broadcast random-priority Luby
-   (`priorityProtocol`, `sharedRankingPriorityRun`, `sharedRankingPriorityMIS`):** implements each
-   phase of centralized `Cslib.Algorithms.Lean.LubyMIS` as two synchronous broadcast rounds (even
-   rounds exchange `(live, rank)` to identify strict local minima; odd rounds broadcast `joining` to
-   update `chosen` and deactivate `joining` nodes and their neighbors). **Model scope (not
-   independent-coin `LOCAL`):** `sharedRankingPriorityRun` and `sharedRankingPriorityMIS` supply
-   each phase with a **globally coordinated, collision-free uniform vertex permutation**
-   `σ : LubyMIS.Ranking V = V ≃ Fin (Fintype.card V)` drawn via
-   `ProbComp.uniform (LubyMIS.Ranking V)`, matching centralized `Cslib.Algorithms.Lean.LubyMIS`
-   rather than independent per-vertex `LOCAL` coins (`ProbComp.sampleEach`). Sampling a
-   collision-free global permutation requires `Ω(diam(G))` rounds (it cannot be performed in `0`
-   rounds of `LOCAL`), and because `priorityProtocol` compares priorities with strict `<` and no
-   UID tie-breaking, deterministic `2 |V|`-round Las Vegas termination
-   (`maximal_of_mem_support_sharedRankingPriorityMIS`) depends crucially on collision-free rankings
-   (under finite-domain independent per-vertex `LOCAL` coins without UID tie-breaking, adjacent
-   vertices can tie across all `k` phases with positive probability and stay live, outputting `∅` on
-   `K₂`). We prove exact `2 * k`-round deterministic state simulation
-   (`priorityProtocol_state_two_mul`) and exact `PMF` law equality (`eval_sharedRankingPriorityRun`,
-   `eval_sharedRankingPriorityMIS`) transporting centralized `LubyMIS` bounds to this shared-ranking
-   broadcast model.
-2. **Variant A' — Independent-coin two-round `LOCAL` random-priority Luby with UID tie-breaking
+1. **Variant A — Independent-coin two-round `LOCAL` random-priority Luby with UID tie-breaking
    (`uidPriorityProtocol`, `localPriorityRange`, `localUidPriorityPhase`, `localUidPriorityRun`,
    `localUidPriorityMIS`):** genuine independent-per-vertex `LOCAL` realization of two-round
    random-priority Luby. In each phase, every vertex independently draws a finite-domain uniform
@@ -68,14 +49,14 @@ shared-ranking broadcast simulation from genuine independent-per-vertex `LOCAL` 
    * genuine deterministic `2 |V|`-round Las Vegas `MIS` termination for injective `uid` under
      independent finite-domain `LOCAL` coins (`maximal_of_mem_support_localUidPriorityMIS`);
    * single-phase expected edge contraction `≤ (3 / 4) |E(H)|`
-     (`four_mul_expect_liveEdges_localUidPriorityPhase_le`, coupling collision-free draws
-     bijectively to `LubyMIS.two_mul_sum_liveEdges_step_le` and bounding collisions by
-     `|V| ^ 2 / (4 |V| ^ 2 + 1) ≤ 1 / 4` via `toOuterMeasure_not_injective_localPriorityRange_le`),
-     multi-phase contraction (`four_pow_mul_expect_liveEdges_localUidPriorityRun_le`),
-     and `3 (c + 2) ⌈log₂ |V|⌉ + 1`-phase (`2 (3 (c + 2) ⌈log₂ |V|⌉ + 1)`-round) `1 - |V| ^ (-c)`
+     (`four_mul_expect_liveEdges_localUidPriorityPhase_le`, coupling injective priority draws via
+     `Equiv.Perm` orbit averaging to `LubyMIS.two_mul_sum_liveEdges_step_le` and bounding collisions
+     via `Cslib.Probability.PMF.expect_le_expect_embedding_add`), multi-phase contraction
+     (`four_pow_mul_expect_liveEdges_localUidPriorityRun_le`), and
+     `3 (c + 2) ⌈log₂ |V|⌉ + 1`-phase (`2 (3 (c + 2) ⌈log₂ |V|⌉ + 1)`-round) `1 - |V| ^ (-c)`
      high-probability `MIS` convergence on nonempty graphs
      (`toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow`).
-3. **Variant B — Independent-coin degree-weighted Luby in `LOCAL` (`liveDegreeProtocol`,
+2. **Variant B — Independent-coin degree-weighted Luby in `LOCAL` (`liveDegreeProtocol`,
    `coinResolveProtocol`, `localCoinPhase`, `localCoinRun`, `localCoinLubyMIS`):** following
    Algorithm 7.6 ("Fast MIS") of [Wattenhofer][Wattenhofer2016], §7.2, pp. 73–76 (presenting the
    Monte Carlo algorithm of [Luby][Luby1986], with the good-edge orientation argument also in
@@ -106,11 +87,6 @@ expected phases via stopping times) remain open under `#7505` and `#3270`.
 
 ## Main definitions
 
-* `Cslib.Distributed.LocalGraph.priorityProtocol`, `sharedRankingPriorityRun`,
-  `sharedRankingPriorityMIS`: deterministic two-round-per-phase synchronous broadcast priority
-  protocol (strict `<`, no UID tie-breaking) and its **shared-ranking** `ProbComp` runners driven by
-  globally coordinated uniform permutations `LubyMIS.Ranking V` (not independent per-vertex `LOCAL`
-  coins).
 * `Cslib.Distributed.LocalGraph.uidPriorityProtocol`, `localPriorityRange`, `lexPriorityJoiners`,
   `lexPriorityStep`, `foldLexPriorityStep`, `localUidPriorityPhase`, `localUidPriorityRun`,
   `localUidPriorityMIS`: genuine independent-coin (`ProbComp.sampleEach` over
@@ -126,26 +102,17 @@ expected phases via stopping times) remain open under `#7505` and `#3270`.
 
 ## Main results
 
-* `Cslib.Distributed.LocalGraph.priorityProtocol_state_two_mul`,
-  `eval_sharedRankingPriorityRun`, `eval_sharedRankingPriorityMIS`,
-  `two_pow_mul_expect_liveEdges_sharedRankingPriorityRun_le`,
-  `isIndepSet_of_mem_support_sharedRankingPriorityMIS`,
-  `maximal_of_mem_support_sharedRankingPriorityMIS`,
-  `toOuterMeasure_not_maximal_sharedRankingPriorityMIS_le_inv_pow`: deterministic broadcast
-  simulation and shared-ranking `O(log n)`-round w.h.p. / `2 |V|`-round Las Vegas `MIS` guarantees
-  for Variant A under globally coordinated collision-free permutations `LubyMIS.Ranking V`.
 * `Cslib.Distributed.LocalGraph.uidPriorityProtocol_state_two_mul`,
   `eval_localUidPriorityPhase`, `eval_localUidPriorityRun`, `eval_localUidPriorityMIS`,
   `invariant_lexPriorityStep`, `isIndepSet_of_mem_support_localUidPriorityMIS`,
   `maximal_of_mem_support_localUidPriorityMIS`,
-  `toOuterMeasure_not_injective_localPriorityRange_le`,
   `four_mul_expect_liveEdges_localUidPriorityPhase_le`,
   `four_pow_mul_expect_liveEdges_localUidPriorityRun_le`,
   `four_pow_mul_toOuterMeasure_live_nonempty_localUidPriorityRun_le`,
   `toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow`: genuine independent-coin `LOCAL`
   two-round random-priority simulation, deterministic `2 |V|`-round Las Vegas termination (with
   injective `uid`), `(3 / 4) |E|` edge contraction, and `O(log n)`-round w.h.p. `MIS` convergence
-  for Variant A'.
+  for Variant A.
 * `Cslib.Distributed.LocalGraph.liveDegreeProtocol_run`, `coinResolveProtocol_run`,
   `localCoinPhase_eq_coinPhase`, `eval_localCoinRun`, `eval_localCoinLubyMIS`: end-to-end
   `3`-round-per-phase independent-coin `LOCAL` simulation of degree-weighted Luby.
@@ -173,7 +140,7 @@ public section
 namespace Cslib.Distributed.LocalGraph
 
 open Cslib.Algorithms.Lean Cslib.Probability Finset
-open scoped ENNReal
+open scoped BigOperators ENNReal
 
 /-- Convert pointwise `(chosen, live)` iff characterizations into `LubyMIS.State V` equality. -/
 private theorem state_eq_of_iff {V : Type} [Fintype V] {chosen live : V → Bool}
@@ -294,7 +261,7 @@ private theorem forall_adj_notMem_iff {V : Type} {G : SimpleGraph V} {J : Finset
     (∀ z, G.Adj u z → z ∉ J) ↔ ∀ z ∈ J, ¬ G.Adj z u :=
   ⟨fun h z hz hadj => h z hadj.symm hz, fun h z hadj hz => h z hz hadj.symm⟩
 
-/-! ### Variant A': Independent-coin two-round `LOCAL` random-priority Luby with UID tie-breaking -/
+/-! ### Variant A: Independent-coin two-round `LOCAL` random-priority Luby with UID tie-breaking -/
 
 /-- Per-node input to `uidPriorityProtocol`: a node identifier `uid` for tie-breaking and a locally
 sampled sequence of per-phase priorities `ranks : ℕ → ℕ`. -/
@@ -354,7 +321,7 @@ lexicographic `(rank, uid)` tie-breaking from locally supplied `(uid, ranks)`:
         joining := false }
   output s := s.chosen
 
-section VariantAPrime
+section LocalUidPriority
 
 variable {V : Type} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
@@ -399,14 +366,13 @@ private theorem lexPriorityStep_live_subset (s : LubyMIS.State V) (uid r : V →
   fun _ hv => ((mem_lexPriorityStep_live G).1 hv).1
 
 private theorem liveEdges_lexPriorityStep_le (s : LubyMIS.State V) (uid r : V → ℕ) :
-    LubyMIS.liveEdges G (lexPriorityStep G s uid r) ≤ LubyMIS.liveEdges G s := by
-  refine Finset.card_le_card fun e he => ?_
-  rw [SimpleGraph.mem_edgeFinset] at he ⊢
-  induction e using Sym2.ind with
-  | _ u v =>
-    have hsub := lexPriorityStep_live_subset G s uid r
-    simp only [SimpleGraph.mem_edgeSet, LubyMIS.liveGraph_adj] at he ⊢
-    exact ⟨he.1, hsub he.2.1, hsub he.2.2⟩
+    LubyMIS.liveEdges G (lexPriorityStep G s uid r) ≤ LubyMIS.liveEdges G s :=
+  Finset.card_le_card fun e he => by
+    induction e using Sym2.ind with
+    | _ u v =>
+      simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, LubyMIS.liveGraph_adj] at he ⊢
+      exact ⟨he.1, lexPriorityStep_live_subset G s uid r he.2.1,
+        lexPriorityStep_live_subset G s uid r he.2.2⟩
 
 private theorem foldLexPriorityStep_congr (uid : V → ℕ) {rs₁ rs₂ : ℕ → V → ℕ} :
     ∀ {k : ℕ}, (∀ p < k, rs₁ p = rs₂ p) →
@@ -623,9 +589,11 @@ UID tie-breaking, after [Luby][Luby1986] and [Wattenhofer][Wattenhofer2016], §7
 `uid`, after `2 * k` synchronous `LOCAL` rounds with `Fintype.card V ≤ k`, every support outcome of
 `localUidPriorityMIS G uid k` is a maximal independent set of `G`.
 
-Unlike bare `priorityProtocol` (which has no UID tie-breaking and stalls on colliding priorities),
-lexicographic `(rank, uid)` tie-breaking guarantees genuine `2 |V|`-round Las Vegas termination
-under independent finite-domain per-vertex `LOCAL` coins (`ProbComp.sampleEach`). -/
+Without injective `uid`, equal priorities on adjacent live vertices prevent either vertex from
+joining (for instance on `K₂` with constant `uid = 0` and tied priorities `0`, both vertices remain
+live indefinitely); lexicographic `(rank, uid)` tie-breaking guarantees genuine `2 |V|`-round Las
+Vegas termination under independent finite-domain per-vertex `LOCAL` coins (`ProbComp.sampleEach`).
+-/
 theorem maximal_of_mem_support_localUidPriorityMIS {uid : V → ℕ} (huid : Function.Injective uid)
     {k : ℕ} (hk : Fintype.card V ≤ k) {S : Finset V}
     (hS : S ∈ (ProbComp.eval (localUidPriorityMIS G uid k)).support) :
@@ -646,138 +614,52 @@ theorem maximal_of_mem_support_localUidPriorityMIS {uid : V → ℕ} (huid : Fun
           exact Or.inr (by omega)) s hs
   exact hcard.elim id fun h => Finset.card_eq_zero.1 (by omega)
 
-/-- Bijection between `(image subset A, vertex ranking σ)` and injective maps `V → Fin M`,
-preserving strict priority order. -/
-private def embedRanking {M : ℕ}
-    (p : {A : Finset (Fin M) // A.card = Fintype.card V} × LubyMIS.Ranking V) :
-    {r : V → Fin M // Function.Injective r} :=
-  ⟨fun v => (p.1.val.orderIsoOfFin p.1.property (p.2 v)).val,
-    fun _ _ h => p.2.injective ((p.1.val.orderIsoOfFin p.1.property).injective (Subtype.ext h))⟩
-
-omit [DecidableEq V] in
-private theorem embedRanking_bijective {M : ℕ} :
-    Function.Bijective (embedRanking (V := V) (M := M)) := by
-  classical
-  refine ⟨?_, ?_⟩
-  · rintro ⟨⟨A₁, hA₁⟩, σ₁⟩ ⟨⟨A₂, hA₂⟩, σ₂⟩ heq
-    have hfun : ∀ v, (A₁.orderIsoOfFin hA₁ (σ₁ v)).val = (A₂.orderIsoOfFin hA₂ (σ₂ v)).val :=
-      fun v => congrFun (congrArg Subtype.val heq) v
-    have hsub : ∀ {A B : Finset (Fin M)} {hA hB} {σa σb : LubyMIS.Ranking V},
-        (∀ v, (A.orderIsoOfFin hA (σa v)).val = (B.orderIsoOfFin hB (σb v)).val) → A ⊆ B := by
-      intro A B hA hB σa σb h a ha
-      let v := σa.symm ((A.orderIsoOfFin hA).symm ⟨a, ha⟩)
-      have hv : (A.orderIsoOfFin hA (σa v)).val = a := by simp [v]
-      rw [← hv, h v]
-      exact (B.orderIsoOfFin hB (σb v)).property
-    have hset : A₁ = A₂ := Finset.Subset.antisymm (hsub hfun) (hsub fun v => (hfun v).symm)
-    subst hset
-    congr 1
-    exact Equiv.ext fun v => (A₁.orderIsoOfFin hA₁).injective (Subtype.ext (hfun v))
-  · rintro ⟨r, hr⟩
-    let A : Finset (Fin M) := univ.image r
-    have hA : A.card = Fintype.card V := by
-      rw [Finset.card_image_of_injective _ hr, Finset.card_univ]
-    let f : V → Fin (Fintype.card V) :=
-      fun v => (A.orderIsoOfFin hA).symm ⟨r v, mem_image_of_mem r (mem_univ v)⟩
-    have hf_bij : Function.Bijective f :=
-      (Fintype.bijective_iff_injective_and_card f).2
-        ⟨fun _ _ h => hr (congrArg Subtype.val ((A.orderIsoOfFin hA).symm.injective h)),
-          (Fintype.card_fin _).symm⟩
-    refine ⟨(⟨A, hA⟩, Equiv.ofBijective f hf_bij), Subtype.ext (funext fun v => ?_)⟩
-    change (A.orderIsoOfFin hA ((A.orderIsoOfFin hA).symm
-      ⟨r v, mem_image_of_mem r (mem_univ v)⟩)).val = r v
-    simp
-
-private theorem lexPriorityStep_embedRanking {M : ℕ} (s : LubyMIS.State V) (uid : V → ℕ)
-    (p : {A : Finset (Fin M) // A.card = Fintype.card V} × LubyMIS.Ranking V) :
-    lexPriorityStep G s uid (fun v => ((embedRanking p).val v).val) = LubyMIS.step G s p.2 := by
-  have hJ : lexPriorityJoiners G s uid (fun v => ((embedRanking p).val v).val) =
-      LubyMIS.joiners G s p.2 := by
-    ext v
-    simp only [mem_lexPriorityJoiners, LubyMIS.mem_joiners]
-    refine and_congr_right fun _ => forall_congr' fun w => forall_congr' fun _ =>
-      forall_congr' fun hadj => ?_
-    have hne : ((embedRanking p).val v).val ≠ ((embedRanking p).val w).val := fun h =>
-      G.ne_of_adj hadj ((embedRanking p).property (Fin.ext h))
-    have hlt : ((embedRanking p).val v).val < ((embedRanking p).val w).val ↔ p.2 v < p.2 w := by
-      rw [← Fin.lt_def, embedRanking, Subtype.coe_lt_coe, OrderIso.lt_iff_lt]
-    exact ⟨fun h => hlt.1 (h.elim id fun h' => absurd h'.1 hne), fun h => Or.inl (hlt.2 h)⟩
-  simp only [lexPriorityStep, LubyMIS.step, hJ]
-
-private theorem two_mul_sum_injective_liveEdges_le {M : ℕ} (s : LubyMIS.State V) (uid : V → ℕ) :
-    2 * ∑ r ∈ (univ : Finset (V → Fin M)).filter (fun r => Function.Injective r),
-        LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r v).val) ≤
-      Fintype.card (V → Fin M) * LubyMIS.liveEdges G s := by
-  let e := Equiv.ofBijective (embedRanking (V := V) (M := M))
-    (embedRanking_bijective (V := V) (M := M))
-  have hsum_sub :
-      (∑ r ∈ (univ : Finset (V → Fin M)).filter (fun r => Function.Injective r),
-        LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r v).val)) =
-      ∑ r : {r : V → Fin M // Function.Injective r},
-        LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r.val v).val) := by
-    rw [← Finset.sum_subtype_eq_sum_filter]
-    exact Finset.sum_congr (by ext ⟨r, hr⟩; simp) fun _ _ => rfl
-  rw [hsum_sub, ← e.sum_comp, Fintype.sum_prod_type]
-  have hrew : ∀ A : {A : Finset (Fin M) // A.card = Fintype.card V},
-      (∑ σ : LubyMIS.Ranking V,
-        LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => ((e (A, σ)).val v).val)) =
-      ∑ σ : LubyMIS.Ranking V, LubyMIS.liveEdges G (LubyMIS.step G s σ) := fun A =>
-    Finset.sum_congr rfl fun σ _ => by
-      dsimp only [e, Equiv.ofBijective_apply]
-      rw [lexPriorityStep_embedRanking]
-  simp_rw [hrew]
-  rw [Finset.mul_sum]
-  calc ∑ _A : {A : Finset (Fin M) // A.card = Fintype.card V},
-          2 * ∑ σ : LubyMIS.Ranking V, LubyMIS.liveEdges G (LubyMIS.step G s σ)
-      ≤ ∑ _A : {A : Finset (Fin M) // A.card = Fintype.card V},
-          Fintype.card (LubyMIS.Ranking V) * LubyMIS.liveEdges G s :=
-        Finset.sum_le_sum fun _ _ => LubyMIS.two_mul_sum_liveEdges_step_le G s
-    _ = Fintype.card ({A : Finset (Fin M) // A.card = Fintype.card V} × LubyMIS.Ranking V) *
-          LubyMIS.liveEdges G s := by
-        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_prod, mul_assoc]
-    _ = Fintype.card {r : V → Fin M // Function.Injective r} * LubyMIS.liveEdges G s := by
-        rw [Fintype.card_congr e]
-    _ ≤ Fintype.card (V → Fin M) * LubyMIS.liveEdges G s :=
-        Nat.mul_le_mul_right _ (Fintype.card_subtype_le _)
-
-/-- Birthday collision bound for `localPriorityRange V = 4 * |V| ^ 2 + 1`: independent uniform
-per-vertex priority draws collide (`¬ Function.Injective r`) with probability at most `1 / 4`. -/
-theorem toOuterMeasure_not_injective_localPriorityRange_le :
-    ((PMF.uniformOfFintype (V → Fin (localPriorityRange V))).toOuterMeasure
-      {r | ¬ Function.Injective r}).toReal ≤ 1 / 4 := by
-  let M := localPriorityRange V
-  let μ := PMF.pi fun _ : V => PMF.uniformOfFintype (Fin M)
-  have hpi : PMF.uniformOfFintype (V → Fin M) = μ := PMF.pi_uniformOfFintype.symm
-  rw [hpi]
-  have hsub : {r : V → Fin M | ¬ Function.Injective r} ⊆
-      ⋃ p ∈ (univ : Finset V).offDiag, {r : V → Fin M | r p.1 = r p.2} := by
-    intro r hnot
-    unfold Function.Injective at hnot
-    push Not at hnot
-    obtain ⟨u, w, heq, hne⟩ := hnot
-    exact Set.mem_iUnion₂.2 ⟨(u, w), Finset.mem_offDiag.2 ⟨mem_univ u, mem_univ w, hne⟩, heq⟩
-  have hbound : (μ.toOuterMeasure {r | ¬ Function.Injective r}).toReal ≤
-      (Fintype.card V : ℝ) ^ 2 / M := by
-    refine (PMF.toOuterMeasure_toReal_mono μ hsub).trans ?_
-    refine (PMF.toOuterMeasure_toReal_biUnion_finset_le μ (univ : Finset V).offDiag _).trans ?_
-    have hterm : ∀ p ∈ (univ : Finset V).offDiag,
-        (μ.toOuterMeasure {r | r p.1 = r p.2}).toReal = (M : ℝ)⁻¹ := fun p hp => by
-      rw [PMF.toOuterMeasure_pi_eq_of_uniform _ (Finset.mem_offDiag.1 hp).2.2 rfl,
-        Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul, Finset.offDiag_card,
-      Finset.card_univ, div_eq_mul_inv]
-    gcongr
-    have hle : Fintype.card V * Fintype.card V - Fintype.card V ≤ Fintype.card V ^ 2 := by
-      rw [sq]
-      exact Nat.sub_le _ _
-    exact_mod_cast hle
-  refine hbound.trans ?_
-  rw [div_le_div_iff₀ (by dsimp only [M, localPriorityRange]; positivity) (by norm_num)]
-  have hM_def : (M : ℝ) = 4 * (Fintype.card V : ℝ) ^ 2 + 1 := by
-    dsimp only [M, localPriorityRange]
-    push_cast
-    ring
-  linarith
+/-- Orbit-averaging over `Equiv.Perm V` couples uniform injective draws `x : V ↪ Fin M` directly to
+`LubyMIS.two_mul_sum_liveEdges_step_le`. -/
+private theorem two_mul_sum_embedding_liveEdges_le {M : ℕ} (s : LubyMIS.State V) (uid : V → ℕ) :
+    letI : Fintype (V ↪ Fin M) := Fintype.ofFinite _
+    2 * ∑ x : V ↪ Fin M, LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (x v).val) ≤
+      Fintype.card (V ↪ Fin M) * LubyMIS.liveEdges G s := by
+  let _ : Fintype (V ↪ Fin M) := Fintype.ofFinite _
+  let g (x : V ↪ Fin M) := LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (x v).val)
+  have horbit (x : V ↪ Fin M) :
+      2 * ∑ π : Equiv.Perm V, g (π.toEmbedding.trans x) ≤
+        Fintype.card (Equiv.Perm V) * LubyMIS.liveEdges G s := by
+    let iso := (univ.image x).orderIsoOfFin
+      (by rw [card_image_of_injective _ x.injective, card_univ])
+    let σ₀ : LubyMIS.Ranking V := Equiv.ofBijective
+      (fun v => iso.symm ⟨x v, mem_image_of_mem x (mem_univ v)⟩)
+      ((Fintype.bijective_iff_injective_and_card _).2
+        ⟨fun _ _ h => x.injective (congrArg Subtype.val (iso.symm.injective h)),
+          (Fintype.card_fin _).symm⟩)
+    let φ : Equiv.Perm V ≃ LubyMIS.Ranking V := ⟨(·.trans σ₀), (·.trans σ₀.symm),
+      fun _ => Equiv.ext fun _ => by simp, fun _ => Equiv.ext fun _ => by simp⟩
+    have hJ (π : Equiv.Perm V) :
+        lexPriorityJoiners G s uid (fun v => (x (π v)).val) = LubyMIS.joiners G s (φ π) :=
+      Finset.filter_congr fun v _ => forall₂_congr fun w _ => imp_congr_right fun hadj => by
+        have hlt : (x (π v)).val < (x (π w)).val ↔ φ π v < φ π w := by simp [φ, σ₀]
+        exact ⟨fun h => hlt.1 (h.elim id fun h' => absurd
+          (π.injective (x.injective (Fin.ext h'.1))) (G.ne_of_adj hadj)),
+          fun h => Or.inl (hlt.2 h)⟩
+    rw [Fintype.card_congr φ, Finset.sum_congr rfl fun π _ =>
+      show g (π.toEmbedding.trans x) = LubyMIS.liveEdges G (LubyMIS.step G s (φ π)) by
+        simp only [g, lexPriorityStep, LubyMIS.step, Equiv.coe_toEmbedding,
+          Function.Embedding.trans_apply, hJ π],
+      φ.sum_comp fun σ => LubyMIS.liveEdges G (LubyMIS.step G s σ)]
+    exact LubyMIS.two_mul_sum_liveEdges_step_le G s
+  have hperm (π : Equiv.Perm V) : ∑ x, g (π.toEmbedding.trans x) = ∑ x, g x := by
+    simpa [Function.Embedding.congr] using
+      (Equiv.embeddingCongr π.symm (Equiv.refl (Fin M))).sum_comp g
+  refine Nat.le_of_mul_le_mul_left ?_ (Fintype.card_pos (α := Equiv.Perm V))
+  calc Fintype.card (Equiv.Perm V) * (2 * ∑ x, g x)
+      = ∑ x, 2 * ∑ π : Equiv.Perm V, g (π.toEmbedding.trans x) := by
+        simp_rw [Finset.mul_sum]
+        rw [Finset.sum_comm]
+        simp only [← Finset.mul_sum, hperm, Finset.sum_const, Finset.card_univ, smul_eq_mul,
+          mul_left_comm]
+    _ ≤ ∑ _x, Fintype.card (Equiv.Perm V) * LubyMIS.liveEdges G s :=
+        Finset.sum_le_sum fun x _ => horbit x
+    _ = _ := by rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_left_comm]
 
 /-- Step towards `#7505` and `#3270` (independent-coin `LOCAL` random-priority Luby, after
 [Luby][Luby1986] and Lemma 7.14 of [Wattenhofer][Wattenhofer2016], §7.3, p. 78): one phase drawing
@@ -786,45 +668,46 @@ at most `3 / 4` of the live edges in expectation (`4 · E[liveEdges'] ≤ 3 · l
 theorem four_mul_expect_liveEdges_localUidPriorityPhase_le (uid : V → ℕ) (s : LubyMIS.State V) :
     4 * ∑' t, ProbComp.eval (localUidPriorityPhase G uid s) t * (LubyMIS.liveEdges G t : ℝ≥0∞) ≤
       3 * (LubyMIS.liveEdges G s : ℝ≥0∞) := by
-  let M := localPriorityRange V
-  let μ := PMF.uniformOfFintype (V → Fin M)
-  let w : (V → Fin M) → ℝ := fun r =>
-    (μ r).toReal * (LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r v).val) : ℝ)
-  have hreal : (∑ r : V → Fin M, w r) ≤ (3 / 4 : ℝ) * LubyMIS.liveEdges G s := by
-    let injSet := (univ : Finset (V → Fin M)).filter fun r => Function.Injective r
-    let colSet := (univ : Finset (V → Fin M)).filter fun r => ¬ Function.Injective r
-    have hsplit : (∑ r : V → Fin M, w r) = (∑ r ∈ injSet, w r) + ∑ r ∈ colSet, w r := by
-      simpa only [injSet, colSet] using
-        (Finset.sum_filter_add_sum_filter_not univ (fun r : V → Fin M => Function.Injective r)
-          w).symm
-    have hinj_le : (∑ r ∈ injSet, w r) ≤ (1 / 2 : ℝ) * LubyMIS.liveEdges G s := by
-      have hmu : ∀ r : V → Fin M, (μ r).toReal = (Fintype.card (V → Fin M) : ℝ)⁻¹ := fun r => by
-        simp [μ, PMF.uniformOfFintype_apply]
-      simp_rw [w, hmu]
-      rw [← Finset.mul_sum, ← Nat.cast_sum,
-        inv_mul_le_iff₀ (by exact_mod_cast Fintype.card_pos (α := V → Fin M))]
-      have h2 : (2 : ℝ) *
-          (∑ r ∈ injSet,
-            LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r v).val) : ℕ) ≤
-          (Fintype.card (V → Fin M) : ℝ) * LubyMIS.liveEdges G s := by
-        exact_mod_cast two_mul_sum_injective_liveEdges_le G (M := M) s uid
-      linarith
-    have hcol_le : (∑ r ∈ colSet, w r) ≤ (1 / 4 : ℝ) * LubyMIS.liveEdges G s := by
-      calc ∑ r ∈ colSet, w r
-          ≤ ∑ r ∈ colSet, (μ r).toReal * LubyMIS.liveEdges G s :=
-            Finset.sum_le_sum fun r _ =>
-              mul_le_mul_of_nonneg_left
-                (Nat.cast_le.2 (liveEdges_lexPriorityStep_le G s uid _)) ENNReal.toReal_nonneg
-        _ = (μ.toOuterMeasure {r | ¬ Function.Injective r}).toReal * LubyMIS.liveEdges G s := by
-            rw [← Finset.sum_mul, PMF.toOuterMeasure_toReal_eq_sum_ite]
-            simp only [colSet, Finset.sum_filter, Set.mem_ofPred_eq, mul_ite, mul_one, mul_zero]
-        _ ≤ (1 / 4 : ℝ) * LubyMIS.liveEdges G s :=
-            mul_le_mul_of_nonneg_right
-              (toOuterMeasure_not_injective_localPriorityRange_le (V := V)) (Nat.cast_nonneg _)
-    linarith
+  classical
   rw [eval_localUidPriorityPhase, PMF.tsum_map_mul, tsum_fintype]
   ennreal_to_real
-  linarith
+  let n := Fintype.card V
+  let M := localPriorityRange V
+  let g (r : V → Fin M) := LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r v).val)
+  rcases Nat.eq_zero_or_pos (LubyMIS.liveEdges G s) with hE0 | hEpos
+  · simp [hE0, fun r : V → Fin M => Nat.le_zero.1
+      (hE0 ▸ liveEdges_lexPriorityStep_le G s uid fun v => (r v).val)]
+  · let e := Fintype.equivFin V
+    let _ : Fintype (Fin n ↪ Fin M) := Fintype.ofFinite _
+    let _ : Fintype (V ↪ Fin M) := Fintype.ofFinite _
+    have _ : Nonempty (Fin n ↪ Fin M) := ⟨Fin.castLEEmb ((Nat.le_self_pow two_ne_zero n).trans
+      (Nat.le_succ_of_le (Nat.le_mul_of_pos_left _ (by decide))))⟩
+    let ψ : (Fin n → Fin M) ≃ (V → Fin M) :=
+      ⟨(· ∘ e), (· ∘ e.symm), fun _ => funext fun _ => by simp, fun _ => funext fun _ => by simp⟩
+    let χ : (Fin n ↪ Fin M) ≃ (V ↪ Fin M) := ⟨(e.toEmbedding.trans ·), (e.symm.toEmbedding.trans ·),
+      fun _ => Function.Embedding.ext fun _ => by simp,
+      fun _ => Function.Embedding.ext fun _ => by simp⟩
+    let f (a : Fin n → Fin M) : ℝ := (g (ψ a) : ℝ) / LubyMIS.liveEdges G s
+    have hsplit := PMF.expect_le_expect_embedding_add (α := Fin M) n f (fun _ => by positivity)
+      fun _ => div_le_one_of_le₀ (Nat.cast_le.2 (liveEdges_lexPriorityStep_le G s uid _))
+        (by positivity)
+    have hlhs : (∑ r : V → Fin M, (PMF.uniformOfFintype (V → Fin M) r).toReal *
+        (LubyMIS.liveEdges G (lexPriorityStep G s uid fun v => (r v).val) : ℝ)) =
+        LubyMIS.liveEdges G s * (𝔼 a : Fin n → Fin M, f a) := by
+      rw [Fintype.expect_eq_sum_div_card, ← Finset.sum_div, ψ.sum_comp (g · : _ → ℝ),
+        div_right_comm _ (LubyMIS.liveEdges G s : ℝ), mul_div_cancel₀ _ (Nat.cast_pos.2 hEpos).ne',
+        Fintype.card_congr ψ, div_eq_inv_mul, Finset.mul_sum]
+      simp [g, PMF.uniformOfFintype_apply]
+    have hemb : (𝔼 x : Fin n ↪ Fin M, f x) ≤ 1 / 2 := by
+      rw [Fintype.expect_eq_sum_div_card, ← Finset.sum_div, ← Nat.cast_sum,
+        show (∑ x : Fin n ↪ Fin M, g (ψ x)) = _ from χ.sum_comp (g ·),
+        div_div, div_le_iff₀ (by positivity), Fintype.card_congr χ]
+      cast_linarith [two_mul_sum_embedding_liveEdges_le G (M := M) s uid]
+    have hcol : (n.choose 2 : ℝ) / Fintype.card (Fin M) ≤ 1 / 4 := by
+      rw [Fintype.card_fin, div_le_iff₀ (by exact_mod_cast Nat.succ_pos (4 * n ^ 2))]
+      cast_linarith [Nat.choose_le_pow n 2, show M = 4 * n ^ 2 + 1 from rfl]
+    rw [hlhs]
+    nlinarith [show (0 : ℝ) < LubyMIS.liveEdges G s by exact_mod_cast hEpos]
 
 /-- Step towards `#7505` and `#3270` (independent-coin `LOCAL` random-priority Luby): after `k`
 phases (`2 * k` synchronous `LOCAL` rounds) of `localUidPriorityRun`,
@@ -892,265 +775,7 @@ theorem toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow [Nonempty V] (
     (fun hs => invariant_of_mem_support_localUidPriorityRun G hs)
     (four_pow_mul_toOuterMeasure_live_nonempty_localUidPriorityRun_le G uid) c
 
-end VariantAPrime
-
-/-! ### Variant A: Shared-ranking two-round synchronous broadcast random-priority Luby -/
-
-/-- Per-node state for the deterministic two-round-per-phase synchronous broadcast implementation
-of random-priority Luby (`priorityProtocol`). -/
-structure PriorityNodeState where
-  /-- Per-phase priority values held locally by this node. -/
-  ranks : ℕ → ℕ
-  /-- Whether this node has joined the independent set. -/
-  chosen : Bool
-  /-- Whether this node remains live (neither chosen nor adjacent to a chosen node). -/
-  live : Bool
-  /-- Whether this node won the priority comparison in the first round of the current phase. -/
-  joining : Bool
-
-/-- One-hop broadcast message for `priorityProtocol`. -/
-structure PriorityMsg where
-  /-- Sender's `live` flag at the start of the round. -/
-  live : Bool
-  /-- Sender's priority for the current phase (`r / 2`). -/
-  rank : ℕ
-  /-- Sender's `joining` flag computed in the even round of the current phase. -/
-  joining : Bool
-  deriving @[expose] DecidableEq
-
-/-- Deterministic two-round-per-phase `BroadcastProtocol` executing random-priority Luby from
-externally supplied per-phase priorities `ranks : ℕ → ℕ` using strict `<` with no UID tie-breaking.
-
-* In round `2 p`, every node broadcasts `(live, ranks p, false)` and sets `joining = true` iff it is
-  live and strictly precedes every live neighbor's priority in phase `p`.
-* In round `2 p + 1`, every node broadcasts `joining`, adds itself to `chosen` if `joining = true`,
-  and deactivates itself (`live := false`) if it or any neighbor joined.
-
-Because comparison is strict `<` with no UID tie-breaking, equal priorities on adjacent live
-vertices prevent either vertex from joining; progress and termination in
-`sharedRankingPriorityRun` / `sharedRankingPriorityMIS` rely on globally coordinated collision-free
-rankings `LubyMIS.Ranking V` rather than independent per-vertex `LOCAL` coins. -/
-@[expose] def priorityProtocol : BroadcastProtocol (ℕ → ℕ) PriorityNodeState PriorityMsg Bool where
-  init ranks := { ranks := ranks, chosen := false, live := true, joining := false }
-  send r s := { live := s.live, rank := s.ranks (r / 2), joining := s.joining }
-  recv r s msgs :=
-    if r % 2 = 0 then
-      let won := s.live && decide (∀ m ∈ msgs, m.live = true → s.ranks (r / 2) < m.rank)
-      { s with joining := won }
-    else
-      let noNbrJoined := decide (∀ m ∈ msgs, m.joining = false)
-      { s with
-        chosen := s.chosen || s.joining
-        live := s.live && !s.joining && noNbrJoined
-        joining := false }
-  output s := s.chosen
-
-section VariantA
-
-variable {V : Type} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
-
-/-- Iterated centralized `LubyMIS.step` along an arbitrary sequence of rankings `σs`. -/
-@[expose] def foldPriorityStep (σs : ℕ → LubyMIS.Ranking V) : ℕ → LubyMIS.State V
-  | 0 => LubyMIS.init
-  | p + 1 => LubyMIS.step G (foldPriorityStep σs p) (σs p)
-
-private theorem foldPriorityStep_congr {σs₁ σs₂ : ℕ → LubyMIS.Ranking V} :
-    ∀ {k : ℕ}, (∀ p < k, σs₁ p = σs₂ p) → foldPriorityStep G σs₁ k = foldPriorityStep G σs₂ k
-  | 0, _ => rfl
-  | k + 1, h => by
-    simp only [foldPriorityStep]
-    rw [foldPriorityStep_congr fun p hp => h p (Nat.lt_succ_of_lt hp), h k (Nat.lt_succ_self k)]
-
-omit [DecidableEq V] in
-private theorem priorityProtocol_state_succ (x : V → ℕ → ℕ) (r : ℕ) (u : V) :
-    priorityProtocol.state G x (r + 1) u =
-      let s := priorityProtocol.state G x r u
-      let msgs := (G.neighborFinset u).val.map fun w =>
-        let sw := priorityProtocol.state G x r w
-        ({ live := sw.live, rank := sw.ranks (r / 2), joining := sw.joining } : PriorityMsg)
-      if r % 2 = 0 then
-        let won := s.live && decide (∀ m ∈ msgs, m.live = true → s.ranks (r / 2) < m.rank)
-        { s with joining := won }
-      else
-        { s with
-          chosen := s.chosen || s.joining
-          live := s.live && !s.joining && decide (∀ m ∈ msgs, m.joining = false)
-          joining := false } := rfl
-
-omit [DecidableEq V] in
-private theorem priorityProtocol_ranks (x : V → ℕ → ℕ) (r : ℕ) (u : V) :
-    (priorityProtocol.state G x r u).ranks = x u := by
-  induction r generalizing u with
-  | zero => rfl
-  | succ r ih =>
-    rw [priorityProtocol_state_succ]
-    dsimp only
-    split_ifs <;> exact ih u
-
-omit [DecidableEq V] in
-private theorem priorityProtocol_state_eq_uid (x : V → ℕ → ℕ) (r : ℕ) (u : V) :
-    let inp : V → UidPriorityInput := fun v => { uid := 0, ranks := x v }
-    (priorityProtocol.state G x r u).chosen = (uidPriorityProtocol.state G inp r u).chosen ∧
-    (priorityProtocol.state G x r u).live = (uidPriorityProtocol.state G inp r u).live ∧
-    (priorityProtocol.state G x r u).joining = (uidPriorityProtocol.state G inp r u).joining := by
-  intro inp
-  induction r generalizing u with
-  | zero => exact ⟨rfl, rfl, rfl⟩
-  | succ r ih =>
-    rw [priorityProtocol_state_succ, uidPriorityProtocol_state_succ]
-    dsimp only
-    split_ifs with heven
-    · refine ⟨(ih u).1, (ih u).2.1, ?_⟩
-      rw [Bool.eq_iff_iff]
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Multiset.mem_map, Finset.mem_val,
-        forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, priorityProtocol_ranks,
-        (uidPriorityProtocol_static G inp _ _).1, (uidPriorityProtocol_static G inp _ _).2,
-        inp, lt_self_iff_false, and_false, or_false]
-      simp only [fun w => (ih w).2.1]
-      exact Iff.rfl
-    · refine ⟨by rw [(ih u).1, (ih u).2.2], ?_, rfl⟩
-      rw [Bool.eq_iff_iff]
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Multiset.mem_map, Finset.mem_val,
-        forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
-      simp only [fun w => (ih w).2.1, fun w => (ih w).2.2]
-
-private theorem foldPriorityStep_eq_foldLexPriorityStep (σs : ℕ → LubyMIS.Ranking V) (p : ℕ) :
-    foldPriorityStep G σs p =
-      foldLexPriorityStep G (fun _ => 0) (fun q v => (σs q v).val) p := by
-  induction p with
-  | zero => rfl
-  | succ p ih =>
-    simp only [foldPriorityStep, foldLexPriorityStep, ih]
-    have hJ : LubyMIS.joiners G (foldLexPriorityStep G (fun _ => 0) (fun q v => (σs q v).val) p)
-        (σs p) =
-      lexPriorityJoiners G (foldLexPriorityStep G (fun _ => 0) (fun q v => (σs q v).val) p)
-        (fun _ => 0) (fun v => (σs p v).val) := by
-      ext v
-      simp only [LubyMIS.mem_joiners, mem_lexPriorityJoiners, Fin.lt_def, lt_self_iff_false,
-        and_false, or_false]
-    simp only [LubyMIS.step, lexPriorityStep, hJ]
-
-/-- After `2 * p` synchronous broadcast rounds of `priorityProtocol` driven by collision-free global
-per-phase rankings `σs : ℕ → LubyMIS.Ranking V`, the distributed `(chosen, live)` flags match
-`foldPriorityStep G σs p` at every vertex. -/
-theorem priorityProtocol_state_two_mul (σs : ℕ → LubyMIS.Ranking V) (p : ℕ) (u : V) :
-    ((priorityProtocol.state G (fun v q => (σs q v).val) (2 * p) u).chosen = true ↔
-      u ∈ (foldPriorityStep G σs p).chosen) ∧
-    ((priorityProtocol.state G (fun v q => (σs q v).val) (2 * p) u).live = true ↔
-      u ∈ (foldPriorityStep G σs p).live) := by
-  have hst := priorityProtocol_state_eq_uid G (fun v q => (σs q v).val) (2 * p) u
-  rw [hst.1, hst.2.1, foldPriorityStep_eq_foldLexPriorityStep]
-  exact uidPriorityProtocol_state_two_mul G (fun _ => 0) (fun q v => (σs q v).val) p u
-
-/-- Sample `k` independent **globally coordinated, collision-free** uniform vertex rankings
-(`LubyMIS.Ranking V = V ≃ Fin (Fintype.card V)`) and pack them into `ℕ → LubyMIS.Ranking V`.
-
-This is a shared global permutation oracle matching centralized `Cslib.Algorithms.Lean.LubyMIS`,
-not independent per-vertex `LOCAL` randomness (`ProbComp.sampleEach`). -/
-private noncomputable def sampleRankings : ℕ → ProbComp (ℕ → LubyMIS.Ranking V) :=
-  sampleSeq (Fintype.equivFin V) (ProbComp.uniform (LubyMIS.Ranking V))
-
-/-- Shared-ranking `2 * k`-round synchronous broadcast execution of random-priority Luby, returning
-the global `(chosen, live)` `LubyMIS.State V` read off from `priorityProtocol.state` at round
-`2 * k`.
-
-**Model scope:** the per-phase priorities come from `sampleRankings`, which draws `k` globally
-coordinated collision-free uniform permutations `LubyMIS.Ranking V = V ≃ Fin (Fintype.card V)`
-rather than independent per-vertex `LOCAL` coins (for genuine independent-coin `LOCAL`, see
-`localUidPriorityRun` and `localCoinRun`). -/
-noncomputable def sharedRankingPriorityRun (k : ℕ) : ProbComp (LubyMIS.State V) := do
-  let σs ← sampleRankings (V := V) k
-  let st := priorityProtocol.state G (fun v q => (σs q v).val) (2 * k)
-  return { chosen := univ.filter fun u => (st u).chosen = true
-           live := univ.filter fun u => (st u).live = true }
-
-/-- Shared-ranking `2 * k`-round synchronous broadcast execution of random-priority Luby, returning
-the set of vertices whose `priorityProtocol` output after `2 * k` rounds is `true`.
-
-**Model scope:** driven by `k` globally coordinated collision-free uniform permutations
-`LubyMIS.Ranking V` (`sampleRankings`), not independent per-vertex `LOCAL` randomness (see
-`localUidPriorityMIS` and `localCoinLubyMIS` for genuine independent-coin `LOCAL` variants). -/
-noncomputable def sharedRankingPriorityMIS (k : ℕ) : ProbComp (Finset V) :=
-  LubyMIS.State.chosen <$> sharedRankingPriorityRun G k
-
-/-- Running `priorityProtocol` for `2 * k` synchronous broadcast rounds under globally coordinated
-collision-free per-phase rankings (`sampleRankings`) has the exact same state `PMF` as centralized
-`LubyMIS.run G k`. -/
-theorem eval_sharedRankingPriorityRun (k : ℕ) :
-    ProbComp.eval (sharedRankingPriorityRun G k) = ProbComp.eval (LubyMIS.run G k) := by
-  have hdef : sharedRankingPriorityRun G k =
-      (fun σs => foldPriorityStep G σs k) <$> sampleRankings (V := V) k := by
-    simp only [sharedRankingPriorityRun, bind_pure_comp]
-    congr 1 with σs : 1
-    exact state_eq_of_iff (fun u => (priorityProtocol_state_two_mul G σs k u).1)
-      (fun u => (priorityProtocol_state_two_mul G σs k u).2)
-  rw [hdef, sampleRankings]
-  exact eval_map_fold_sampleSeq (Fintype.equivFin V) (ProbComp.uniform (LubyMIS.Ranking V))
-    LubyMIS.init (LubyMIS.step G) (foldPriorityStep G) (LubyMIS.phase G) (LubyMIS.run G)
-    (fun _ => rfl) (fun _ _ => rfl) (fun h => foldPriorityStep_congr G h)
-    (fun s => by rw [LubyMIS.eval_phase, ProbComp.eval_uniform])
-    (LubyMIS.run_zero G) (LubyMIS.run_succ G) k
-
-/-- Running `priorityProtocol` for `2 * k` synchronous broadcast rounds under globally coordinated
-collision-free per-phase rankings (`sampleRankings`) has the exact same output `PMF` as centralized
-`LubyMIS.lubyMIS G k`. -/
-theorem eval_sharedRankingPriorityMIS (k : ℕ) :
-    ProbComp.eval (sharedRankingPriorityMIS G k) = ProbComp.eval (LubyMIS.lubyMIS G k) := by
-  rw [sharedRankingPriorityMIS, ProbComp.eval_map, eval_sharedRankingPriorityRun,
-    LubyMIS.eval_lubyMIS]
-
-/-- Step towards `#7505` and `#3270` (shared-ranking broadcast simulation, not independent-coin
-`LOCAL`; after [Luby][Luby1986] and Lemma 7.14 of [Wattenhofer][Wattenhofer2016], §7.3, p. 78):
-after `2 * k` synchronous broadcast rounds of `sharedRankingPriorityRun` driven by globally
-coordinated collision-free uniform rankings `LubyMIS.Ranking V`, the expected number of live edges
-is at most `|E(G)| / 2 ^ k`. -/
-theorem two_pow_mul_expect_liveEdges_sharedRankingPriorityRun_le (k : ℕ) :
-    2 ^ k * ∑' t, ProbComp.eval (sharedRankingPriorityRun G k) t * (LubyMIS.liveEdges G t : ℝ≥0∞) ≤
-      G.edgeFinset.card := by
-  rw [eval_sharedRankingPriorityRun]
-  exact LubyMIS.two_pow_mul_expect_liveEdges_run_le G k
-
-/-- Step towards `#7505` and `#3270` (shared-ranking broadcast simulation, not independent-coin
-`LOCAL`; after [Luby][Luby1986] and [Wattenhofer][Wattenhofer2016], §7.3): after `2 * k`
-synchronous broadcast rounds under globally coordinated collision-free rankings, every support
-outcome of `sharedRankingPriorityMIS G k` is an independent set of `G`. -/
-theorem isIndepSet_of_mem_support_sharedRankingPriorityMIS {k : ℕ} {S : Finset V}
-    (hS : S ∈ (ProbComp.eval (sharedRankingPriorityMIS G k)).support) :
-    G.IsIndepSet (S : Set V) :=
-  LubyMIS.isIndepSet_of_mem_support_lubyMIS G (eval_sharedRankingPriorityMIS G k ▸ hS)
-
-/-- Step towards `#7505` and `#3270` (shared-ranking broadcast simulation, not independent-coin
-`LOCAL`; after [Luby][Luby1986] and [Wattenhofer][Wattenhofer2016], §7.3): after `2 * k`
-synchronous broadcast rounds with `Fintype.card V ≤ k`, every support outcome of
-`sharedRankingPriorityMIS G k` is a maximal independent set of `G`.
-
-Note that this deterministic `2 |V|`-round Las Vegas termination depends crucially on the
-collision-free global rankings `LubyMIS.Ranking V` supplied by `sampleRankings`: under
-finite-domain independent per-vertex `LOCAL` coins without UID tie-breaking, adjacent vertices can
-tie in every phase with positive probability and never terminate. For genuine independent-coin
-`LOCAL` Las Vegas termination with injective UID tie-breaking, see
-`maximal_of_mem_support_localUidPriorityMIS`. -/
-theorem maximal_of_mem_support_sharedRankingPriorityMIS {k : ℕ} (hk : Fintype.card V ≤ k)
-    {S : Finset V} (hS : S ∈ (ProbComp.eval (sharedRankingPriorityMIS G k)).support) :
-    Maximal G.IsIndepSet (S : Set V) :=
-  LubyMIS.maximal_of_mem_support_lubyMIS G hk (eval_sharedRankingPriorityMIS G k ▸ hS)
-
-/-- Step towards `#7505` and `#3270` (shared-ranking broadcast simulation, not independent-coin
-`LOCAL`; after [Luby][Luby1986] and Corollary 7.18 of [Wattenhofer][Wattenhofer2016], §7.3, p. 79):
-on a nonempty graph (`[Nonempty V]`), after `2 * ((c + 2) ⌈log₂ |V|⌉ + 1)` synchronous broadcast
-rounds under globally coordinated collision-free uniform rankings (`sampleRankings`),
-`sharedRankingPriorityMIS` fails to output a maximal independent set with probability at most
-`|V| ^ (-c)`. For independent-coin `LOCAL` counterparts, see
-`toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow` and
-`toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow`. -/
-theorem toOuterMeasure_not_maximal_sharedRankingPriorityMIS_le_inv_pow [Nonempty V] (c : ℕ) :
-    (ProbComp.eval
-        (sharedRankingPriorityMIS G ((c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure
-        {S | ¬ Maximal G.IsIndepSet (S : Set V)} ≤ ((Fintype.card V : ℝ≥0∞) ^ c)⁻¹ :=
-  eval_sharedRankingPriorityMIS G ((c + 2) * Nat.clog 2 (Fintype.card V) + 1) ▸
-    LubyMIS.toOuterMeasure_not_maximal_lubyMIS_le_inv_pow G c
-
-end VariantA
+end LocalUidPriority
 
 /-! ### Variant B: Independent-coin degree-weighted Luby in `LOCAL` (`1 / (2 d(v))` marking) -/
 
