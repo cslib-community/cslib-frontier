@@ -130,6 +130,21 @@ theorem eq_of_wrappedDeBruijnRoute_eq {k m : ℕ} {dir : WrappedDeBruijnVertex k
   have h3 : s ≡ s' [MOD m + 1] := Nat.ModEq.add_left_cancel' _ h2
   rwa [Nat.ModEq, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at h3
 
+/-- Up to one step short of a full cycle, routes starting in the same layer
+are jointly injective in source and step if they are injective at each step. -/
+theorem wrappedDeBruijnRoute_injective_prod {ι : Type*} {k m t : ℕ}
+    {dir : WrappedDeBruijnVertex k m → ZMod 2} {src : ι → WrappedDeBruijnVertex k m}
+    (ht : t ≤ m) (hlayer : ∀ a b, (src a).layer = (src b).layer)
+    (hinj : ∀ s ≤ t, Function.Injective fun a => wrappedDeBruijnRoute dir (src a) s) :
+    Function.Injective fun p : ι × Fin (t + 1) =>
+      wrappedDeBruijnRoute dir (src p.1) p.2.val := by
+  rintro ⟨a, s⟩ ⟨b, r⟩ h
+  have hs := Nat.le_of_lt_succ s.isLt
+  have hr := Nat.le_of_lt_succ r.isLt
+  obtain rfl : s = r :=
+    Fin.ext (eq_of_wrappedDeBruijnRoute_eq (hlayer a b) (hs.trans ht) (hr.trans ht) h)
+  exact Prod.ext (hinj _ hs h) rfl
+
 /-- The wire constraint: a vertex whose wire leaves along edge bit `d` passes its color to its
 successor along `d`. A vertex with no wire is unconstrained. -/
 @[expose]
@@ -196,11 +211,7 @@ theorem exists_color_wrappedDeBruijnWireInstance {A : Type*} [Inhabited A] {ι :
     ∃ color : WrappedDeBruijnVertex k m → A, (∀ a, color (src a) = val a) ∧
       ∀ v, (wrappedDeBruijnWireInstance A k m wire).Valid color v := by
   classical
-  have hdisj : ∀ a b s s', s ≤ t → s' ≤ t →
-      wrappedDeBruijnRoute dir (src a) s = wrappedDeBruijnRoute dir (src b) s' → a = b := by
-    intro a b s s' hs hs' h
-    obtain rfl := eq_of_wrappedDeBruijnRoute_eq (hlayer a b) (hs.trans ht) (hs'.trans ht) h
-    exact hinj s hs h
+  have hpath := wrappedDeBruijnRoute_injective_prod ht hlayer hinj
   let color : WrappedDeBruijnVertex k m → A := fun u =>
     if h : ∃ a, ∃ s ≤ t, wrappedDeBruijnRoute dir (src a) s = u then val h.choose else default
   have hcolor : ∀ a, ∀ s ≤ t, color (wrappedDeBruijnRoute dir (src a) s) = val a := by
@@ -211,7 +222,9 @@ theorem exists_color_wrappedDeBruijnWireInstance {A : Type*} [Inhabited A] {ι :
     obtain ⟨s', hs', he⟩ := Classical.choose_spec h
     have hc : color (wrappedDeBruijnRoute dir (src a) s) = val (Classical.choose h) := by
       simp only [color, h, ↓reduceDIte]
-    rw [hc, hdisj _ _ _ _ hs' hs he]
+    have hsame : h.choose = a := congrArg Prod.fst
+      (@hpath (h.choose, ⟨s', Nat.lt_succ_of_le hs'⟩) (a, ⟨s, Nat.lt_succ_of_le hs⟩) he)
+    exact hc.trans (congrArg val hsame)
   refine ⟨color, fun a => hcolor a 0 (Nat.zero_le _), fun u => ?_⟩
   refine valid_wrappedDeBruijnWireInstance_iff.mpr fun d hd => ?_
   obtain ⟨a, s, hs, rfl⟩ := hoff u (by simp [hd])
