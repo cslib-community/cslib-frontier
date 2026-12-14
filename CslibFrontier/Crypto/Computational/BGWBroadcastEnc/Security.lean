@@ -39,7 +39,8 @@ rather than the cited Boneh–Gentry–Waters CRYPTO 2005 theorem over fixed sym
 * `Cslib.Crypto.BGWBroadcastEnc.StaticAdversary`, `Cslib.Crypto.BGWBroadcastEnc.bgwRealGame`,
   `Cslib.Crypto.BGWBroadcastEnc.bgwRandomGame`, `Cslib.Crypto.BGWBroadcastEnc.StaticINDCPA`:
   original selective-set real-or-random static IND-CPA game and security predicate.
-* `Cslib.Crypto.BGWBroadcastEnc.bdheAdversary`: uniform strict-PPT Decision `ℓ`-BDHE reduction.
+* `Cslib.Crypto.BGWBroadcastEnc.bdheSimTuple`, `Cslib.Crypto.BGWBroadcastEnc.bdheAdversary`:
+  word-level BDHE simulator tuple and uniform strict-PPT Decision `ℓ`-BDHE reduction.
 
 ## Main results
 
@@ -47,7 +48,8 @@ rather than the cited Boneh–Gentry–Waters CRYPTO 2005 theorem over fixed sym
   uncorrupted users in `S`.
 * `Cslib.Crypto.BGWBroadcastEnc.bgwEncap_map_c₀_key`: output `(c₀Word, key)` law on `bgwKeyGen`
   keys.
-* `Cslib.Crypto.BGWBroadcastEnc.isPPT_bdheAdversary`,
+* `Cslib.Crypto.BGWBroadcastEnc.computableInPolyTime_bdheSimTuple`,
+  `Cslib.Crypto.BGWBroadcastEnc.isPPT_bdheAdversary`,
   `Cslib.Crypto.BGWBroadcastEnc.advantage_bgwGame_le`,
   `Cslib.Crypto.BGWBroadcastEnc.DecisionBDHEHard.staticIndCpa`: original asymmetric static IND-CPA
   step under novel `DecisionBDHEHard`.
@@ -625,7 +627,7 @@ both candidates in random order). -/
 
 /-- Pure polynomial-time simulator mapping `(inp, S, rNat)` to the simulated BGW public key,
 corrupted secret keys, and challenge header word. -/
-private noncomputable def bdheSimTuple (P : PairingGroupFamily) (inp : BDHEInput P)
+noncomputable def bdheSimTuple (P : PairingGroupFamily) (inp : BDHEInput P)
     (S : List Bool) (rNat : ℕ) : PublicKey P × List (List Bool) × HeaderWord :=
   let d := inp.desc
   let ℓ := (inp.g₂Powers.drop 1).length
@@ -644,7 +646,7 @@ private noncomputable def bdheSimTuple (P : PairingGroupFamily) (inp : BDHEInput
   (pkSim, keysSim, hdrSim)
 
 /-- Polynomial-time certificate for `bdheSimTuple`. -/
-@[local fun_prop] private theorem computableInPolyTime_bdheSimTuple (P : PairingGroupFamily)
+@[local fun_prop] theorem computableInPolyTime_bdheSimTuple (P : PairingGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
     {inp : γ → BDHEInput P} {S : γ → List Bool} {rNat : γ → ℕ}
     (hinp : ComputableInPolyTime inp encIn (encBDHEInput P))
@@ -655,7 +657,7 @@ private noncomputable def bdheSimTuple (P : PairingGroupFamily) (inp : BDHEInput
   realize_ppt [bdheSimTuple]
 
 /-- Uniform strict-PPT Decision `ℓ`-BDHE distinguisher built from a `StaticAdversary P`. -/
-noncomputable def bdheAdversary (P : PairingGroupFamily) (A : StaticAdversary P) :
+@[expose] noncomputable def bdheAdversary (P : PairingGroupFamily) (A : StaticAdversary P) :
     BDHEAdversary P := fun n inp => do
   let (S, st) ← A.choose n inp.desc
   let rNat ← P.G₀.sampleExp n inp.desc

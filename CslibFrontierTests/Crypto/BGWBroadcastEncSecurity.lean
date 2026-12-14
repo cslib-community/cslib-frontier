@@ -31,12 +31,14 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.BGWBroadcastE
 3. **Nonvacuity witness:** proves `not_decisionBDHEHard_const`, showing `DecisionBDHEHard` fails
    under every constant setup law `fun _ => PMF.pure d` for any pairing group family `P`, and checks
    its concrete `d7` distinguishing advantage `0 < (6 / 49 : ℝ≥0) < 1`.
-4. **Concrete finite-control bounds, runtime overhead, and refutations:** exercises
-   `bgwConcreteSlack_lt_one` (`n = 4`), `exists_withinBDHEControl_bdheAdversary`,
-   `exists_computesInTimeOn_bdheAdversary`, `bgw_indistinguishableWithin_of_control`,
+4. **Concrete finite-control bounds, two-stage overheads, and refutations:** exercises
+   `bgwConcreteSlack_lt_one` (`n = 4`), `StaticAdversary.IsPPT.exists_withinStaticControl`,
+   `WithinStaticControl`, `bgwReductionControlProfile`, `polynomiallyBounded_bgwReductionSteps`,
+   `exists_withinBDHEControl_bdheAdversary`, `bgw_indistinguishableWithin_of_control`,
    `decisionBDHEHard_of_controlWithin`, `staticIndCpa_of_controlWithin`, `bgwDLogAdversary`
-   (`primePairing`, `d7`, `n = 4` advantage `≥ 89 / 112`), and `bgwIdentityTest` (`d7`, `n = 5`
-   advantage `≥ 45 / 1568`).
+   (`primePairing`, `d7`, `n = 4` advantage `≥ 89 / 112` plus both fixed `1 / 4` and
+   profile-dependent negligible `ε` refutations), and `bgwIdentityTest` (`d7`, `n = 5` advantage
+   `≥ 45 / 1568` plus both fixed `1 / 64` and profile-dependent negligible `ε` refutations).
 -/
 
 set_option linter.privateModule false
@@ -239,39 +241,42 @@ private theorem decodePrimeG1_spec (d : primePairing.G₀.Desc)
   simp only [smul_eq_mul, mul_one, ofBits_bits, ZMod.natCast_zmod_val]
 
 example : bgwConcreteSlack 4 < 1 ∧
-    (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinBDHEControl primePairing n B
-        (bdheAdversary primePairing (zeroStaticAdversary primePairing))) ∧
-    (∃ c d : ℕ, ComputesInTimeOn (encProd encUnary (encBDHEInput primePairing)) encBool
-      (fun x => c * ((encProd encUnary (encBDHEInput primePairing) x).length + 1) ^ d)
-      (fun input =>
-        bdheAdversary primePairing (zeroStaticAdversary primePairing) input.1 input.2)) :=
-  ⟨bgwConcreteSlack_lt_one (by norm_num),
-    exists_withinBDHEControl_bdheAdversary primePairing (isPPT_zeroStaticAdversary primePairing),
-    exists_computesInTimeOn_bdheAdversary primePairing (isPPT_zeroStaticAdversary primePairing)⟩
+    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∃ B : Encryption.StageControlProfile,
+        PolynomiallyBounded (bgwReductionControlProfile kGlue sGlue c d B).profile ∧
+        ∀ n, WithinStaticControl primePairing n B (zeroStaticAdversary primePairing) ∧
+          WithinBDHEControl primePairing n (bgwReductionControlProfile kGlue sGlue c d B)
+            (bdheAdversary primePairing (zeroStaticAdversary primePairing))) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hctrl⟩ := exists_withinBDHEControl_bdheAdversary primePairing
+  obtain ⟨B, hBc, hBg, hB⟩ := (isPPT_zeroStaticAdversary primePairing).exists_withinStaticControl
+  exact ⟨bgwConcreteSlack_lt_one (by norm_num),
+    ⟨kGlue, sGlue, c, d, hc, hd, B, polynomiallyBounded_bgwReductionSteps c d hBc hBg,
+      fun n => ⟨hB n, hctrl n B (zeroStaticAdversary primePairing) (hB n)⟩⟩⟩
 
-private theorem concrete_control_transfer_check (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc)
+example (setup : ℕ → PMF primePairing.G₀.Desc)
     (ε : (ℕ → ℕ) → ℕ → ControlTime.ControlProfile → ℝ≥0)
     (hBDHE : ∀ ℓ : ℕ → ℕ, PolynomiallyBounded ℓ → (∀ n, 1 ≤ ℓ n) →
-      Game.IndistinguishableWithin (bdheRealGame P ℓ setup) (bdheRandomGame P ℓ setup)
-        (WithinBDHEControl P) (ε ℓ))
+      Game.IndistinguishableWithin (bdheRealGame primePairing ℓ setup)
+        (bdheRandomGame primePairing ℓ setup) (WithinBDHEControl primePairing) (ε ℓ))
     (hneg : ∀ ℓ : ℕ → ℕ, PolynomiallyBounded ℓ → (∀ n, 1 ≤ ℓ n) →
       ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
         Negligible fun n => ε ℓ n B) :
-    DecisionBDHEHard P setup ∧
-      StaticINDCPA P (fun m => m + 2) setup ∧
-      Game.IndistinguishableWithin
-        (bgwRealGame P (fun m => m + 2) setup)
-        (bgwRandomGame P (fun m => m + 2) setup)
-        (WithinBGWControl P) (fun n B => ε (fun m => m + 2) n B + bgwConcreteSlack n) := by
-  have hℓ : ∀ m, 1 ≤ m + 2 := fun m => by omega
-  have hpoly : PolynomiallyBounded fun m => m + 2 := by fun_prop
-  exact ⟨decisionBDHEHard_of_controlWithin hBDHE hneg,
+    DecisionBDHEHard primePairing setup ∧ StaticINDCPA primePairing (fun m => m + 2) setup ∧
+      ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        Game.IndistinguishableWithin (bgwRealGame primePairing (fun m => m + 2) setup)
+          (bgwRandomGame primePairing (fun m => m + 2) setup)
+          (WithinStaticControl primePairing)
+          (fun n B => ε (fun m => m + 2) n (bgwReductionControlProfile kGlue sGlue c d B) +
+            bgwConcreteSlack n) :=
+  let hℓ : ∀ m, 1 ≤ m + 2 := fun m => by omega
+  let hpoly : PolynomiallyBounded fun m => m + 2 := by fun_prop
+  ⟨decisionBDHEHard_of_controlWithin hBDHE hneg,
     staticIndCpa_of_controlWithin hℓ (hBDHE _ hpoly hℓ) (hneg _ hpoly hℓ),
-    bgw_indistinguishableWithin_of_control P hℓ (hBDHE _ hpoly hℓ)⟩
+    bgw_indistinguishableWithin_of_control primePairing hℓ (hBDHE _ hpoly hℓ)⟩
 
 example :
+    let εDep : ℕ → Encryption.StageControlProfile → ℝ≥0 := fun k B =>
+      ((B.choose.profile k + B.guess.profile k : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ k
     (bgwDLogAdversary primePairing decodePrimeG1).IsPPT ∧
       (89 / 112 : ℝ≥0) ≤
         Game.advantage
@@ -282,12 +287,21 @@ example :
       ¬ Game.IndistinguishableWithin
           (bgwRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
           (bgwRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
-          (WithinBGWControl primePairing) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+          (WithinStaticControl primePairing) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      ¬ Game.IndistinguishableWithin
+          (bgwRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
+          (bgwRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
+          (WithinStaticControl primePairing) εDep ∧
       ¬ StaticINDCPA primePairing (fun m => m + 2) (fun _ => PMF.pure d7) ∧
       ¬ DecisionBDHEHard primePairing (fun _ => PMF.pure d7) := by
-  have hge := advantage_bgwDLogAdversary_ge primePairing decodePrimeG1_spec
-    (fun _ => 1) (fun _ => PMF.pure d7) 4 (le_refl 1) (qMin := 7) (by norm_num)
-    fun d hd => by
+  intro εDep
+  have hExp : ∀ (n : ℕ) (d : primePairing.G₀.Desc), d ∈ (PMF.pure d7).support →
+      ∀ s : ZMod (primePairing.G₀.order d),
+        (decodePrimeG1 (d, primePairing.G₁.encode d (s • primePairing.G₁.generator d)) :
+          ZMod (primePairing.G₀.order d)) = s :=
+    fun _ d _ s => decodePrimeG1_spec d s
+  have hge := advantage_bgwDLogAdversary_ge primePairing (fun _ => 1) (fun _ => PMF.pure d7) 4
+    (hExp 4) (le_refl 1) (qMin := 7) (by norm_num) fun d hd => by
       simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
       subst hd
       rfl
@@ -295,17 +309,41 @@ example :
     le_tsub_of_add_le_right (le_of_eq (NNReal.eq (by push_cast; norm_num)))
   have hhalf : (1 / 4 : ℝ≥0) < (1 : ℝ≥0) - (1 / (2 : ℝ≥0) + 1 / (2 : ℝ≥0) ^ 4) :=
     lt_tsub_of_add_lt_right (NNReal.coe_lt_coe.mp (by push_cast; norm_num))
+  obtain ⟨B, hBc, hBg, _, href⟩ := not_bgw_indistinguishableWithin_of_dLog primePairing
+    computableInPolyTime_decodePrimeG1 (fun _ => 1) (fun _ => PMF.pure d7)
+  have hnot_const := href 4 (le_refl 1) (hExp 4) (qMin := 2) (by norm_num)
+    (fun d _ => (primePairing.G₀.prime_order d).two_le) (fun _ _ => (1 / 4 : ℝ≥0)) hhalf
+  have hnegDep : Negligible fun k => εDep k B := by
+    simpa only [εDep, div_eq_mul_inv, one_div, one_mul, inv_pow] using
+      (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).polynomiallyBounded_mul
+        (hBc.add hBg)
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp
+    (hnegDep.eventually_le_inv_polynomial (p := fun _ => 5) (by fun_prop) fun _ => by norm_num)
+  let n₀ := max N 4
+  have h4 : 4 ≤ n₀ := le_max_right N 4
+  have hpow4 : (1 : ℝ≥0) / (2 : ℝ≥0) ^ n₀ ≤ 1 / (2 : ℝ≥0) ^ 4 :=
+    one_div_le_one_div_of_le (by positivity)
+      (pow_le_pow_right₀ (by norm_num) h4)
+  have hεlt : εDep n₀ B < 1 - (1 / (2 : ℝ≥0) + 1 / (2 : ℝ≥0) ^ n₀) := by
+    have hle5 : (εDep n₀ B : ℝ) ≤ 1 / 5 := by
+      simpa using hN n₀ (le_max_left N 4)
+    have hle5' : εDep n₀ B ≤ 1 / 4 :=
+      NNReal.coe_le_coe.mp (by push_cast; exact hle5.trans (by norm_num))
+    have hsub : (1 / 4 : ℝ≥0) < 1 - (1 / (2 : ℝ≥0) + 1 / (2 : ℝ≥0) ^ n₀) :=
+      lt_of_lt_of_le hhalf (tsub_le_tsub_left (add_le_add le_rfl hpow4) 1)
+    exact lt_of_le_of_lt hle5' hsub
+  have hnot_dep := href n₀ (le_refl 1) (hExp n₀) (qMin := 2) (by norm_num)
+    (fun d _ => (primePairing.G₀.prime_order d).two_le) εDep hεlt
   refine ⟨isPPT_bgwDLogAdversary primePairing computableInPolyTime_decodePrimeG1,
-    h89.trans hge,
-    not_bgw_indistinguishableWithin_of_dLog primePairing computableInPolyTime_decodePrimeG1
-      decodePrimeG1_spec (fun _ => 1) (fun _ => PMF.pure d7) 4 (le_refl 1) (qMin := 2)
-      (by norm_num) (fun d _ => (primePairing.G₀.prime_order d).two_le) fun _ _ => hhalf,
-    not_staticINDCPA_of_dLog primePairing computableInPolyTime_decodePrimeG1 decodePrimeG1_spec
-      (fun m => m + 2) (fun m => by omega) (fun _ => PMF.pure d7),
-    not_decisionBDHEHard_of_dLog primePairing computableInPolyTime_decodePrimeG1 decodePrimeG1_spec
-      (fun _ => PMF.pure d7)⟩
+    h89.trans hge, hnot_const, hnot_dep,
+    not_staticINDCPA_of_dLog primePairing computableInPolyTime_decodePrimeG1
+      (fun m => m + 2) (fun m => by omega) (fun _ => PMF.pure d7) hExp,
+    not_decisionBDHEHard_of_dLog primePairing computableInPolyTime_decodePrimeG1
+      (fun _ => PMF.pure d7) hExp⟩
 
 example :
+    let εDep : ℕ → Encryption.StageControlProfile → ℝ≥0 := fun k B =>
+      ((B.choose.profile k + B.guess.profile k : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ k
     (bgwIdentityTest primePairing).IsPPT ∧
       (45 / 1568 : ℝ≥0) ≤
         Game.advantage
@@ -316,8 +354,13 @@ example :
       ¬ Game.IndistinguishableWithin
           (bgwRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
           (bgwRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
-          (WithinBGWControl primePairing) (fun _ _ => (1 / 64 : ℝ≥0)) ∧
+          (WithinStaticControl primePairing) (fun _ _ => (1 / 64 : ℝ≥0)) ∧
+      ¬ Game.IndistinguishableWithin
+          (bgwRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
+          (bgwRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7))
+          (WithinStaticControl primePairing) εDep ∧
       ¬ StaticINDCPA primePairing (fun m => m + 2) (fun _ => PMF.pure d7) := by
+  intro εDep
   have hadv := advantage_bgwIdentityTest_const primePairing d7 (ℓ := fun _ => 1) 5 (le_refl 1)
   have hord : primePairing.G₀.order d7 = 7 := rfl
   rw [hord] at hadv
@@ -328,8 +371,35 @@ example :
         3 / (2 : ℝ≥0) ^ 5 := by
     rw [hord]
     exact lt_of_lt_of_le (NNReal.coe_lt_coe.mp (by norm_num)) h45
+  obtain ⟨B, hBc, hBg, _, href⟩ :=
+    not_bgw_indistinguishableWithin_const primePairing d7 (fun _ => 1)
+  have hnegDep : Negligible fun k => εDep k B := by
+    simpa only [εDep, div_eq_mul_inv, one_div, one_mul, inv_pow] using
+      (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).polynomiallyBounded_mul
+        (hBc.add hBg)
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp
+    (hnegDep.eventually_le_inv_polynomial (p := fun _ => 40) (by fun_prop) fun _ => by norm_num)
+  let n₀ := max N 5
+  have hpow5 : (3 : ℝ≥0) / (2 : ℝ≥0) ^ n₀ ≤ 3 / (2 : ℝ≥0) ^ 5 :=
+    div_le_div_of_nonneg_left (by positivity) (by positivity)
+      (pow_le_pow_right₀ (by norm_num) (le_max_right N 5))
+  have hεlt : εDep n₀ B <
+      ((primePairing.G₀.order d7 - 1 : ℕ) : ℝ≥0) / (primePairing.G₀.order d7 : ℝ≥0) ^ 2 -
+        3 / (2 : ℝ≥0) ^ n₀ := by
+    have hle40 : (εDep n₀ B : ℝ) ≤ 1 / 40 := by
+      simpa using hN n₀ (le_max_left N 5)
+    have hle40' : εDep n₀ B ≤ 1 / 40 :=
+      NNReal.coe_le_coe.mp (by simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
+        using hle40)
+    have hbound : (1 / 40 : ℝ≥0) <
+        ((primePairing.G₀.order d7 - 1 : ℕ) : ℝ≥0) / (primePairing.G₀.order d7 : ℝ≥0) ^ 2 -
+          3 / (2 : ℝ≥0) ^ 5 := by
+      rw [hord]
+      exact lt_of_lt_of_le (NNReal.coe_lt_coe.mp (by norm_num)) h45
+    exact lt_of_le_of_lt hle40' (lt_of_lt_of_le hbound (tsub_le_tsub_left hpow5 _))
   exact ⟨isPPT_bgwIdentityTest primePairing, h45.trans hadv,
-    not_bgw_indistinguishableWithin_const primePairing d7 5 (le_refl 1) fun _ _ => hlt,
+    href 5 (le_refl 1) (fun _ _ => (1 / 64 : ℝ≥0)) hlt,
+    href n₀ (le_refl 1) εDep hεlt,
     not_staticINDCPA_const primePairing d7 fun m => by omega⟩
 
 end CslibFrontierTests.Crypto.BGWBroadcastEncSecurity
