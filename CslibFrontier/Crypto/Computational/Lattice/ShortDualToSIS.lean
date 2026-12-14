@@ -24,25 +24,28 @@ import CslibFrontier.Tactic.UniformRelabel
 /-!
 # Short dual vectors of `q`-ary lattices, `ℓ₂`-SIS, and Regev-to-LWE reduction
 
-This module formalizes the classical reduction core of Part 1 of [AnthropicLattices2026P03]
-(§5.1, Corollary 5.2, §12, Corollary 12.1(a)–(b), and Remark 12.3), bridging `DualAttack`,
-`InKernelLattice`, `SIS.IsEll2Solution`, and arbitrary-modulus Regev encryption.
+This module formalizes the classical steps of Part 1 of [AnthropicLattices2026P03] that connect
+the quantum reductions of Corollary 5.2 and Corollary 12.1 to `DualAttack`, `InKernelLattice`,
+`SIS.IsEll2Solution`, and arbitrary-modulus Regev encryption: the `q`-ary dual identity (§5.1,
+p. 27), the scaling step `x = q d` of the proof of Corollary 5.2 (§12, pp. 47–48), the
+guessing-game and averaging steps of the proof of Corollary 12.1(a)–(b) (§12, pp. 48–49), and the
+leftover-hash bound of Remark 12.3 (p. 49).
 
-* **The `q`-ary lattice and its dual (§5.1, Corollary 5.2):** `qarySpanLattice q A` is the
-  full-rank discrete `ℤ`-lattice `Λ_q(A) = A ℤ^n + q ℤ^m ⊂ ℝ^m`
+* **The `q`-ary lattice and its dual (§5.1, p. 27; §12, pp. 47–48):** `qarySpanLattice q A` is
+  the full-rank discrete `ℤ`-lattice `Λ_q(A) = A ℤ^n + q ℤ^m ⊂ ℝ^m`
   (`discreteTopology_qarySpanLattice`, `isZLattice_qarySpanLattice`). Its inner-product dual is
   `q⁻¹ Λ^⊥(Aᵀ)` (`mem_dualSubmodule_qarySpanLattice`), so nonzero dual vectors of norm `≤ r`
   correspond via scaling by `q` to `SIS.IsEll2Solution (Aᵀ.map Int.cast) (q * r)`
   (`exists_isEll2Solution_of_mem_dualSubmodule`, `mem_dualSubmodule_of_isEll2Solution`). Via
   `dualTestMod_advantage`, every `ℓ₂`-SIS solution yields a dual-attack distinguisher on
   `ℝ^m ⧸ Λ_q(A)` with advantage `exp(-π (s / q)² ‖z‖²) / 2 ≥ exp(-π (s β / q)²) / 2`
-  (`dualTestMod_advantage_of_isEll2Solution`). The bound `Q / α` excludes every nonzero multiple
-  in `q ℤ^m` if and only if `Q < α * q` (`excludes_qMultiple_iff`).
-* **Arbitrary-modulus Regev reduction and conditional averaging (§12, Corollary 12.1):**
+  (`dualTestMod_advantage_of_isEll2Solution`). A norm bound `β` excludes every nonzero vector of
+  `q ℤ^m` if and only if `β < q` (`excludes_qMultiple_iff`).
+* **Arbitrary-modulus Regev reduction and conditional averaging (§12, pp. 48–49):**
   at arbitrary positive modulus `q`, single-bit Regev encryption `regevEncryptMod` hides the
   encrypted bit within statistical distance `hashErr n m q / 2` under a uniform public key
   (`dist_uniform_regevEncryptMod_le`, via `Cslib.BitString.SubsetSum.dist_mul_le`), with
-  `hashErr n m q = √(q^{n + 1} / 2^m) ≤ q^{-t n / 2}` for `m ≥ (1 + t)(n + 1) log₂ q`
+  `hashErr n m q = √(q^{n + 1} / 2^m) ≤ q^{-t (n + 1) / 2}` for `m ≥ (1 + t)(n + 1) log₂ q`
   (`hashErr_le`, and `hashErr_le_one_div_pow` for `q ≥ n²`). The guessing-game reduction
   `regevGuessingTest` transfers ciphertext-distinguishing advantage to public-key distinguishing
   (`advantage_regevEncryptMod_le`), and combining with
@@ -62,22 +65,36 @@ This module formalizes the classical reduction core of Part 1 of [AnthropicLatti
   `qarySpanLattice q A` is a full-rank discrete `ℤ`-lattice for `q ≠ 0`.
 * `Cslib.Crypto.mem_dualSubmodule_qarySpanLattice`: `(Λ_q(A))* = q⁻¹ Λ^⊥(Aᵀ)`.
 * `Cslib.Crypto.exists_isEll2Solution_of_mem_dualSubmodule`,
-  `Cslib.Crypto.exists_isEll2Solution_mod_of_mem_dualSubmodule`,
   `Cslib.Crypto.mem_dualSubmodule_of_isEll2Solution`: scaling correspondence between short nonzero
   dual vectors of `Λ_q(A)` and `SIS.IsEll2Solution`.
 * `Cslib.Crypto.dualTestMod_advantage_of_isEll2Solution`: lower bound `exp(-π (s β / q)²) / 2` on
   the dual-attack advantage on `Λ_q(A)` induced by an `ℓ₂`-SIS solution of norm `≤ β`.
 * `Cslib.Crypto.excludes_qMultiple_iff`, `Cslib.Crypto.not_qMultiple_of_isEll2Solution_lt`:
-  exact threshold `Q < α * q` excluding trivial vectors in `q ℤ^m \ {0}`.
+  exact threshold `β < q` excluding trivial vectors in `q ℤ^m \ {0}`.
 * `Cslib.Crypto.dist_uniform_regevEncryptMod_le`, `Cslib.Crypto.hashErr_le`,
   `Cslib.Crypto.hashErr_le_one_div_pow`: arbitrary-modulus leftover-hash hiding and decay.
 * `Cslib.Crypto.advantage_regevEncryptMod_le`, `Cslib.Crypto.half_le_prob_regevGuessing_advantage`:
   Regev-to-LWE guessing reduction and its fixed-matrix conditional-advantage corollary.
 
+## Differences from the source
+
+Corollary 5.2 (p. 27) and Corollary 12.1 (p. 48) of [AnthropicLattices2026P03] are quantum
+reductions; this file formalizes only their classical, deterministic or statistical steps. Left
+for follow-ups under #16720 are the quantum Theorem A applied in rank `m` in the proof of
+Corollary 5.2, the grid rounding of the distinguisher and of the errors to multiples of `1 / g`,
+the rounded-Gaussian LWE law, and the reductions of Corollary 12.1(a) to approximating the
+filtration by minima and to CVP via Theorem 4.6. The source states Corollary 12.1(b) with the
+threshold `2δ + 2ε`, where `ε = (q^{n + 1} / 2^m)^{1/2}`; `half_le_prob_regevGuessing_advantage`
+assumes only `2δ + ε`, because `BitString.SubsetSum.dist_mul_le` bounds the statistical distance
+by `ε / 2`. The source fixes a prime `q ∈ [n², 2n²]` and a constant `t > 0` in Remark 12.3;
+`hashErr_le` holds for every modulus `q` and every real `t`, and `hashErr_le_one_div_pow` needs
+only `q ≥ n²`.
+
 ## References
 
 * [Anthropic, *A converse of the dual attack, and a quantum equivalence of SIVP and LWE at small
-  noise rates*][AnthropicLattices2026P03], §5.1, Corollary 5.2, §12, Corollary 12.1, Remark 12.3.
+  noise rates*][AnthropicLattices2026P03], §5.1 (p. 27), §12 (pp. 47–49: proof of Corollary 5.2,
+  Corollary 12.1 and its proof, Remark 12.3).
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and Cryptography*, §5 and
   Claim 5.3][Regev2009].
 * [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian Measures*,
@@ -95,8 +112,8 @@ open scoped _root_.Matrix ENNReal NNReal RealInnerProductSpace
 
 section QaryDual
 
-/-- The `q`-ary lattice `Λ_q(A) = A ℤ^n + q ℤ^m ⊂ ℝ^m` ([AnthropicLattices2026P03], §5.1,
-proof of Corollary 5.2). -/
+/-- The `q`-ary lattice `Λ_q(A) = A ℤ^n + q ℤ^m ⊂ ℝ^m` ([AnthropicLattices2026P03], §5.1, p. 27,
+and §12, p. 47, proof of Corollary 5.2). -/
 noncomputable def qarySpanLattice {m n : ℕ} (q : ℕ) (A : Matrix (Fin m) (Fin n) ℤ) :
     Submodule ℤ (EuclideanSpace ℝ (Fin m)) :=
   LinearMap.range
@@ -166,7 +183,7 @@ instance isZLattice_qarySpanLattice {m n q : ℕ} [NeZero q] (A : Matrix (Fin m)
   exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (hbasis i)
 
 /-- The inner-product dual of `Λ_q(A) = A ℤ^n + q ℤ^m` is `q⁻¹ Λ^⊥(Aᵀ)`
-([AnthropicLattices2026P03], §5.1, proof of Corollary 5.2). -/
+([AnthropicLattices2026P03], §5.1, p. 27, stated before Corollary 5.2). -/
 theorem mem_dualSubmodule_qarySpanLattice {m n q : ℕ} [NeZero q]
     (A : Matrix (Fin m) (Fin n) ℤ) (w : EuclideanSpace ℝ (Fin m)) :
     w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin m)))
@@ -233,7 +250,8 @@ theorem mem_dualSubmodule_qarySpanLattice {m n q : ℕ} [NeZero q]
       field_simp
 
 /-- Scaling a nonzero short dual vector `w ∈ (Λ_q(A))*` of norm `≤ r` by `q` yields an
-`ℓ₂`-SIS solution for `Aᵀ mod q` of norm `≤ q * r` ([AnthropicLattices2026P03], Corollary 5.2). -/
+`ℓ₂`-SIS solution for `Aᵀ mod q` of norm `≤ q * r`: the deterministic step `x = q d` of the proof
+of Corollary 5.2 ([AnthropicLattices2026P03], §5.1, p. 27, and §12, p. 48). -/
 theorem exists_isEll2Solution_of_mem_dualSubmodule {m n q : ℕ} [NeZero q]
     {A : Matrix (Fin m) (Fin n) ℤ} {r : ℝ} {w : EuclideanSpace ℝ (Fin m)}
     (hw : w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin m)))
@@ -255,7 +273,7 @@ theorem exists_isEll2Solution_of_mem_dualSubmodule {m n q : ℕ} [NeZero q]
     exact mul_le_mul_of_nonneg_left hnorm hq.le
 
 /-- Conversely, every `ℓ₂`-SIS solution `z` for `Aᵀ mod q` of norm `≤ β` gives a nonzero dual
-vector `q⁻¹ • z ∈ (Λ_q(A))*` of norm `≤ β / q` ([AnthropicLattices2026P03], §5.1). -/
+vector `q⁻¹ • z ∈ (Λ_q(A))*` of norm `≤ β / q` ([AnthropicLattices2026P03], §5.1, p. 27). -/
 theorem mem_dualSubmodule_of_isEll2Solution {m n q : ℕ} [NeZero q]
     {A : Matrix (Fin m) (Fin n) ℤ} {β : ℝ} {z : Fin m → ℤ}
     (hz : SIS.IsEll2Solution (Aᵀ.map (Int.cast : ℤ → ZMod q)) β z) :
@@ -316,12 +334,12 @@ theorem dualTestMod_advantage_of_isEll2Solution {m n q : ℕ} [NeZero q]
   exact div_le_div_of_nonneg_right
     (Real.exp_le_exp.mpr (by nlinarith [Real.pi_pos, hsq])) two_pos.le
 
-/-- The SIS bound `Q / α` excludes every nonzero multiple of `q` in `q ℤ^m` if and only if
-`Q < α * q` ([AnthropicLattices2026P03], §5.1, after Corollary 5.2). -/
-theorem excludes_qMultiple_iff {m q : ℕ} (hm : 1 ≤ m) {α Q : ℝ} (hα : 0 < α) :
+/-- A norm bound `β` excludes every nonzero vector of `q ℤ^m` if and only if `β < q`. For
+`β = Q / α` with `α > 0` this is the condition `Q < α q` of [AnthropicLattices2026P03] (§5.1,
+p. 27, after Corollary 5.2). -/
+theorem excludes_qMultiple_iff {m q : ℕ} (hm : 1 ≤ m) {β : ℝ} :
     (∀ y : Fin m → ℤ, y ≠ 0 →
-      Q / α < ‖WithLp.toLp 2 (fun i => ((q * y i : ℤ) : ℝ))‖) ↔ Q < α * q := by
-  rw [mul_comm, ← div_lt_iff₀ hα]
+      β < ‖WithLp.toLp 2 (fun i => ((q * y i : ℤ) : ℝ))‖) ↔ β < q := by
   constructor
   · intro h
     have h0 := h (Pi.single ⟨0, hm⟩ 1) (by
@@ -356,24 +374,7 @@ theorem not_qMultiple_of_isEll2Solution_lt {m n q : ℕ} {A : Matrix (Fin n) (Fi
   have hm : 1 ≤ m := by
     obtain ⟨i, _⟩ := Function.ne_iff.mp hy
     exact Nat.pos_of_ne_zero (Fin.pos i).ne'
-  have hlt := (excludes_qMultiple_iff (q := q) hm one_pos).mpr (by simpa using hβ) y hy
-  rw [div_one] at hlt
-  exact not_lt_of_ge hz.2.1 hlt
-
-/-- For a modular matrix `A ∈ ℤ_q^{n × m}`, scaling a short nonzero dual vector of
-`Λ_q(lift(A))` (where `lift(A) = Aᵀ.map (fun a => (a.val : ℤ))`) by `q` yields an `ℓ₂`-SIS
-solution for `A` itself ([AnthropicLattices2026P03], §12). -/
-theorem exists_isEll2Solution_mod_of_mem_dualSubmodule {m n q : ℕ} [NeZero q]
-    {A : Matrix (Fin n) (Fin m) (ZMod q)} {r : ℝ} {w : EuclideanSpace ℝ (Fin m)}
-    (hw : w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin m)))
-      (qarySpanLattice q (Aᵀ.map fun a => (a.val : ℤ))))
-    (hne : w ≠ 0) (hnorm : ‖w‖ ≤ r) :
-    ∃ z : Fin m → ℤ, (∀ i, (z i : ℝ) = (q : ℝ) * w i) ∧
-      SIS.IsEll2Solution A ((q : ℝ) * r) z := by
-  have hmat : ((Aᵀ.map fun a => (a.val : ℤ))ᵀ.map (Int.cast : ℤ → ZMod q)) = A := by
-    ext i j
-    simp
-  simpa only [hmat] using exists_isEll2Solution_of_mem_dualSubmodule hw hne hnorm
+  exact not_lt_of_ge hz.2.1 ((excludes_qMultiple_iff (q := q) hm).mpr hβ y hy)
 
 end QaryDual
 
@@ -382,8 +383,10 @@ end QaryDual
 section RegevReduction
 
 /-- Single-bit Regev encryption at arbitrary modulus `q`: given a public matrix
-`pk ∈ ℤ_q^{m × (n + 1)}`, sample uniform binary coins `r ∈ {0, 1}^m` and return
-`(pk, rᵀ · pk + (μ · ⌊q / 2⌋, 0, …, 0))` ([Regev2009], §5; [AnthropicLattices2026P03], §12). -/
+`pk ∈ ℤ_q^{m × (n + 1)}` whose column `0` holds `b = A s + e` (as in `LWE.publicMatrix` and
+`Regev.encryptWithCoins`), sample uniform binary coins `r ∈ {0, 1}^m` and return
+`(pk, rᵀ · pk + (μ · ⌊q / 2⌋, 0, …, 0))` ([Regev2009], §5; [AnthropicLattices2026P03],
+Corollary 12.1(b), p. 48). -/
 @[expose] noncomputable def regevEncryptMod {n m : ℕ} (q : ℕ) (μ : Bool)
     (pk : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) :
     PMF (Matrix (Fin m) (Fin (n + 1)) (ZMod q) × (Fin (n + 1) → ZMod q)) :=
@@ -391,13 +394,15 @@ section RegevReduction
     (pk, (fun i => ((r i).toNat : ZMod q)) ᵥ* pk +
       Pi.single 0 ((μ.toNat * (q / 2) : ℕ) : ZMod q))
 
-/-- The leftover-hash error `ε = √(q^{n + 1} / 2^m)` ([AnthropicLattices2026P03], §12). -/
+/-- The leftover-hash error `ε = √(q^{n + 1} / 2^m)` ([AnthropicLattices2026P03],
+Corollary 12.1(b), p. 48). -/
 @[expose] noncomputable def hashErr (n m q : ℕ) : ℝ :=
   Real.sqrt ((q : ℝ) ^ (n + 1) / (2 : ℝ) ^ m)
 
 /-- Under a uniform public matrix `pk ∈ ℤ_q^{m × (n + 1)}`, a Regev encryption of `μ` is within
 statistical distance `hashErr n m q / 2` of an independent uniform ciphertext, for every positive
-modulus `q` ([Regev2009], Claim 5.3; [AnthropicLattices2026P03], §12). -/
+modulus `q` ([Regev2009], Claim 5.3; [AnthropicLattices2026P03], §12, proof of Corollary 12.1(b),
+p. 49). -/
 theorem dist_uniform_regevEncryptMod_le {n m : ℕ} (q : ℕ) [NeZero q] (μ : Bool) :
     dist
       ((PMF.uniformOfFintype (Matrix (Fin m) (Fin (n + 1)) (ZMod q))).bind
@@ -452,13 +457,15 @@ theorem dist_uniform_regevEncryptMod_le {n m : ℕ} (q : ℕ) [NeZero q] (μ : B
   simpa [hashErr] using
     BitString.SubsetSum.dist_mul_le (q := q) (m := m) (d := n + 1) (Rows := Unit)
 
-/-- Exponential leftover-hash decay: `hashErr n m q ≤ q^{-t n / 2}` whenever `t ≥ 0`, `q ≥ 1`, and
-`m ≥ (1 + t) (n + 1) log₂ q` ([AnthropicLattices2026P03], §12). -/
-theorem hashErr_le {n m q : ℕ} {t : ℝ} (ht : 0 ≤ t) (hq : 1 ≤ q)
-    (hm : (1 + t) * (n + 1) * Real.logb 2 q ≤ m) :
-    hashErr n m q ≤ (q : ℝ) ^ (-t * n / 2) := by
-  have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hq
-  have hq0 : (0 : ℝ) < q := by linarith
+/-- Exponential leftover-hash decay: `hashErr n m q ≤ q^{-t (n + 1) / 2}` whenever
+`m ≥ (1 + t) (n + 1) log₂ q` (the bound `ε ≤ q^{-t n / 2}` of [AnthropicLattices2026P03],
+Remark 12.3, p. 49, for `t ≥ 0`). -/
+theorem hashErr_le {n m q : ℕ} {t : ℝ} (hm : (1 + t) * (n + 1) * Real.logb 2 q ≤ m) :
+    hashErr n m q ≤ (q : ℝ) ^ (-t * (n + 1) / 2) := by
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · rw [hashErr, Nat.cast_zero, zero_pow (Nat.add_one_ne_zero n), zero_div, Real.sqrt_zero]
+    exact Real.rpow_nonneg le_rfl _
+  have hq0 : (0 : ℝ) < q := by exact_mod_cast hq
   have hpow : (q : ℝ) ^ ((1 + t) * (n + 1)) ≤ (2 : ℝ) ^ m := by
     rw [Real.rpow_def_of_pos hq0, ← Real.rpow_natCast 2 m, Real.rpow_def_of_pos two_pos]
     refine Real.exp_le_exp.mpr ?_
@@ -479,25 +486,21 @@ theorem hashErr_le {n m q : ℕ} {t : ℝ} (ht : 0 ≤ t) (hq : 1 ≤ q)
         congr 1
         push_cast
         ring
-    _ ≤ (q : ℝ) ^ (-t * n / 2) := by
-        refine Real.rpow_le_rpow_of_exponent_le hq1 ?_
-        linarith
 
-/-- For `n ≥ 1`, `q ≥ n²`, `t ≥ 0`, `c ≤ t * n`, and `m ≥ (1 + t) (n + 1) log₂ q`, the
-leftover-hash error decays polynomially: `hashErr n m q ≤ 1 / n^c`
-([AnthropicLattices2026P03], Remark 12.3). -/
-theorem hashErr_le_one_div_pow {n m q c : ℕ} {t : ℝ} (hn : 1 ≤ n) (hq : n ^ 2 ≤ q) (ht : 0 ≤ t)
+/-- For `n ≥ 1`, `q ≥ n²`, `c ≤ t * n`, and `m ≥ (1 + t) (n + 1) log₂ q`, the leftover-hash error
+decays polynomially: `hashErr n m q ≤ 1 / n^c` (a step of [AnthropicLattices2026P03],
+Remark 12.3, p. 49). -/
+theorem hashErr_le_one_div_pow {n m q c : ℕ} {t : ℝ} (hn : 1 ≤ n) (hq : n ^ 2 ≤ q)
     (hc : (c : ℝ) ≤ t * n) (hm : (1 + t) * (n + 1) * Real.logb 2 q ≤ m) :
     hashErr n m q ≤ 1 / (n : ℝ) ^ c := by
-  have hq1 : 1 ≤ q := (one_le_pow₀ hn).trans hq
-  refine (hashErr_le ht hq1 hm).trans ?_
+  refine (hashErr_le hm).trans ?_
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have hn0 : (0 : ℝ) < n := by positivity
+  have ht : 0 ≤ t := by nlinarith [le_trans (Nat.cast_nonneg c) hc]
   rw [one_div, ← Real.rpow_natCast (n : ℝ) c, ← Real.rpow_neg hn0.le]
-  have hneg : -t * n / 2 ≤ 0 := by
-    have : (0 : ℝ) ≤ t * n := le_trans (Nat.cast_nonneg c) hc
-    linarith
-  have h1 : (q : ℝ) ^ (-t * n / 2) ≤ ((n : ℝ) ^ 2) ^ (-t * n / 2) :=
+  have hneg : -t * (n + 1) / 2 ≤ 0 := by
+    nlinarith [mul_nonneg ht (by positivity : (0 : ℝ) ≤ n + 1)]
+  have h1 : (q : ℝ) ^ (-t * (n + 1) / 2) ≤ ((n : ℝ) ^ 2) ^ (-t * (n + 1) / 2) :=
     Real.rpow_le_rpow_of_nonpos (by positivity) (by exact_mod_cast hq) hneg
   refine h1.trans ?_
   rw [← Real.rpow_natCast (n : ℝ) 2, ← Real.rpow_mul hn0.le]
@@ -505,8 +508,8 @@ theorem hashErr_le_one_div_pow {n m q c : ℕ} {t : ℝ} (hn : 1 ≤ n) (hq : n 
   cast_linarith
 
 /-- Guessing-game reduction from Regev ciphertext distinguishing to public-key (decision-LWE)
-distinguishing: encrypt a uniform bit `μ` under `pk` and output `acc ^^ μ`
-([AnthropicLattices2026P03], §12, proof of Corollary 12.1(b)). -/
+distinguishing: encrypt a uniform bit `μ` under `pk` and output `acc ^^ μ` (the classical circuit
+of the proof of Corollary 12.1(b), [AnthropicLattices2026P03], §12, p. 49). -/
 @[expose] noncomputable def regevGuessingTest {n m : ℕ} (q : ℕ)
     (acc : Matrix (Fin m) (Fin (n + 1)) (ZMod q) × (Fin (n + 1) → ZMod q) → Game)
     (pk : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) : Game :=
@@ -515,7 +518,8 @@ distinguishing: encrypt a uniform bit `μ` under `pk` and output `acc ^^ μ`
 
 /-- Any Regev ciphertext distinguisher on key law `ν` has advantage at most twice the
 key-distinguishing advantage of `regevGuessingTest` against uniform keys plus `hashErr n m q`
-([AnthropicLattices2026P03], §12, proof of Corollary 12.1(b)). -/
+(the classical guessing-game step of the proof of Corollary 12.1(b),
+[AnthropicLattices2026P03], §12, p. 49). -/
 theorem advantage_regevEncryptMod_le {n m : ℕ} (q : ℕ) [NeZero q]
     (ν : PMF (Matrix (Fin m) (Fin (n + 1)) (ZMod q)))
     (acc : Matrix (Fin m) (Fin (n + 1)) (ZMod q) × (Fin (n + 1) → ZMod q) → Game) :
@@ -558,7 +562,9 @@ theorem advantage_regevEncryptMod_le {n m : ℕ} (q : ℕ) [NeZero q]
 advantage at least `2 * δ + hashErr n m q` between Regev encryptions of `false` and `true` under a
 key law `(A, ν A)` with uniform `A ∈ ℤ_q^{m × n}`, then with probability at least `δ / 2` over
 `A`, `regevGuessingTest` distinguishes `(A, ν A)` from `(A, uniform)` with advantage at least
-`δ / 2` ([AnthropicLattices2026P03], §12, Corollary 12.1(b)). -/
+`δ / 2`. This is the classical guessing-game and averaging step of the proof of
+Corollary 12.1(a)–(b) ([AnthropicLattices2026P03], §12, pp. 48–49), with the threshold
+`2 δ + ε` in place of the source's `2 δ + 2 ε`. -/
 theorem half_le_prob_regevGuessing_advantage {n m : ℕ} (q : ℕ) [NeZero q] {δ : ℝ}
     (ν : Matrix (Fin m) (Fin n) (ZMod q) → PMF (Fin m → ZMod q))
     (acc : Matrix (Fin m) (Fin (n + 1)) (ZMod q) × (Fin (n + 1) → ZMod q) → Game)
@@ -631,19 +637,19 @@ private example :
   exact ⟨hsol, not_qMultiple_of_isEll2Solution_lt hsol hlt,
     (mem_dualSubmodule_of_isEll2Solution hsol).1⟩
 
-/-- Concrete threshold and hash-decay witnesses: `Q = 3, α = 1, q = 5` excludes all nonzero
-multiples of `5`, and at `n = 2, q = 4, t = 1, m = 12` we have `hashErr 2 12 4 ≤ 1 / 4`. -/
+/-- Concrete threshold and hash-decay witnesses: the bound `β = 3` excludes all nonzero vectors
+of `5 ℤ²`, and at `n = 2, q = 4, t = 1, m = 12` we have `hashErr 2 12 4 ≤ 1 / 4`. -/
 private example :
     (∀ y : Fin 2 → ℤ, y ≠ 0 →
-      (3 : ℝ) / 1 < ‖WithLp.toLp 2 (fun i => ((5 * y i : ℤ) : ℝ))‖) ∧
+      (3 : ℝ) < ‖WithLp.toLp 2 (fun i => ((5 * y i : ℤ) : ℝ))‖) ∧
     hashErr 2 12 4 ≤ 1 / (2 : ℝ) ^ 2 := by
-  refine ⟨(excludes_qMultiple_iff (m := 2) (q := 5) (by omega) one_pos).mpr (by norm_num), ?_⟩
+  refine ⟨(excludes_qMultiple_iff (m := 2) (q := 5) (by omega)).mpr (by norm_num), ?_⟩
   have hlog : Real.logb 2 (4 : ℕ) = 2 := by
     rw [show ((4 : ℕ) : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
       Real.logb_self_eq_one one_lt_two]
     norm_num
   exact hashErr_le_one_div_pow (n := 2) (m := 12) (q := 4) (c := 2) (t := 1)
-    (by omega) (by norm_num) zero_le_one (by norm_num) (by
+    (by omega) (by norm_num) (by norm_num) (by
       rw [hlog]
       norm_num)
 
