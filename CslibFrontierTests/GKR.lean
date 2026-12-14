@@ -7,15 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 import CslibFrontier.Computability.Interactive.GKR.Verifier
+import CslibFrontier.Computability.Interactive.GKR.WiringSpace
+meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Tactic.LogSpace
 import Mathlib.Data.List.OfFn
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -33,6 +34,8 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   `exists_time_uniformVerifier_of_succinct`, `exists_isInteractiveProof_uniform`, `mem_IP_uniform`,
   and `verifierWithLineCheck_of_lt_minModulus`).
 * Unbounded-depth Boolean-word GKR family (`GKRDepthTime`).
+* Bit-local configuration transition matrices, factored multilinear extensions, and polynomial-time
+  modular evaluation (`StepMatrix`, `ConfigEncoding`, `ConfigMachine`, `ConfigEval`).
 -/
 
 set_option linter.privateModule false
@@ -114,6 +117,137 @@ example : {q : LineEquation ℕ | q.Correct deep} ∈ PSPACE (encLineEquation �
     exact ⟨fun hg => ⟨hg, hab, hac⟩, And.left⟩
   · simp [LineEquation.Correct, deep, LayeredCircuit.combine]
   · simp [LineEquation.Correct, deep]
+
+private def parCircuit (n : ℕ) : LayeredCircuit where
+  depth := n + 1
+  width _ := 1
+  gate _ a := if a 0 then .mul else .add
+  left _ a := fun _ => !a 0
+  right _ a := a
+
+private def parWiring (q : WiringQuery ℕ) : Bool :=
+  decide (q.outGate = if q.gate = Gate.mul then [true] else [false]) &&
+    decide (q.leftGate = if q.gate = Gate.add then [true] else [false]) &&
+    decide (q.rightGate = if q.gate = Gate.mul then [true] else [false])
+
+private theorem parWiring_eq :
+    ∀ n g i, i < (parCircuit n).depth →
+      ∀ (a : Fin ((parCircuit n).width (i + 1)) → Bool)
+        (b c : Fin ((parCircuit n).width i) → Bool),
+        parWiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+          (parCircuit n).isWiring g i a b c := by
+  intro n g i _ a b c
+  dsimp only [parCircuit] at a b c
+  cases g <;> cases ha : a 0 <;> cases hb : b 0 <;> cases hc : c 0 <;>
+    simp [parWiring, parCircuit, LayeredCircuit.isWiring, List.ofFn_succ, List.ofFn_zero,
+      ha, hb, hc, funext_iff, Fin.forall_fin_one]
+
+private theorem parWiring_logSpace :
+    ComputableInLogSpace parWiring (encWiringQuery ℕ encUnary encNat) encBool := by
+  logspace [parWiring]
+
+private theorem parLine_correct_iff (n i : ℕ) (hi : i < n + 1) (claim atZero atOne : ℕ) :
+    (⟨n, i, 7, [2], [3], [4], claim, atZero, atOne⟩ : LineEquation ℕ).Correct parCircuit ↔
+      (claim : ZMod 7) = 2 * ((atZero : ZMod 7) + (atOne : ZMod 7)) +
+        5 * ((atZero : ZMod 7) * (atOne : ZMod 7)) := by
+  have hadd : MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).addPred (R := ZMod 7) i)) = 2 := by
+    rw [LayeredCircuit.addPred, (parCircuit n).eval_multilinearExtension_wiringPred]
+    simp_rw [eval_indicatorPoly_apply]
+    change (∑ a : Fin 1 → Bool,
+      if (if a 0 = true then Gate.mul else Gate.add) = Gate.add then
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [2] x else 1 - vecOfList 7 1 [2] x) *
+        (∏ x : Fin 1, if (!a 0) = true then vecOfList 7 1 [3] x else 1 - vecOfList 7 1 [3] x) *
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [4] x else 1 - vecOfList 7 1 [4] x)
+      else 0) = 2
+    decide
+  have hmul : MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).multPred (R := ZMod 7) i)) = 5 := by
+    rw [LayeredCircuit.multPred, (parCircuit n).eval_multilinearExtension_wiringPred]
+    simp_rw [eval_indicatorPoly_apply]
+    change (∑ a : Fin 1 → Bool,
+      if (if a 0 = true then Gate.mul else Gate.add) = Gate.mul then
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [2] x else 1 - vecOfList 7 1 [2] x) *
+        (∏ x : Fin 1, if (!a 0) = true then vecOfList 7 1 [3] x else 1 - vecOfList 7 1 [3] x) *
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [4] x else 1 - vecOfList 7 1 [4] x)
+      else 0) = 5
+    decide
+  simp only [LineEquation.Correct, LayeredCircuit.combine, parCircuit, hi, Nat.zero_lt_succ,
+    true_and]
+  change (claim : ZMod 7) =
+    MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).addPred (R := ZMod 7) i)) *
+        ((atZero : ZMod 7) + (atOne : ZMod 7)) +
+    MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).multPred (R := ZMod 7) i)) *
+        ((atZero : ZMod 7) * (atOne : ZMod 7)) ↔ _
+  rw [hadd, hmul]
+
+private local instance : Fact (7 : ℕ).Prime := ⟨by norm_num⟩
+
+example :
+    (∃ dec : LineEquation ℕ → Bool,
+      ComputableInSpace dec (encLineEquation ℕ encNat) encBool
+        (lineSpaceBound encNat parCircuit) ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩ = true ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 74, 26, 20⟩ = true ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 3, 5, 6⟩ = false ∧
+      dec ⟨2, 1, 0, [2], [3], [4], 0, 0, 0⟩ = false ∧
+      dec ⟨2, 3, 7, [2], [3], [4], 4, 5, 6⟩ = false ∧
+      dec ⟨2 ^ 64, 2 ^ 64, 7, [2], [3], [4], 4, 5, 6⟩ = true ∧
+      dec ⟨2 ^ 64, 2 ^ 64 + 1, 7, [2], [3], [4], 4, 5, 6⟩ = false) ∧
+    ComputableInPolyTime (lineSpaceBound encNat parCircuit)
+      (encLineEquation ℕ encNat) encUnary ∧
+    ∃ K : ℕ, ∀ (n i : ℕ), i < (parCircuit n).depth →
+      ∀ (x : SumcheckEnd (parCircuit n) (ZMod 7) i) (linePoly : Polynomial (ZMod 7)),
+        lineSpaceBound encNat parCircuit
+          (LineEquation.ofSumcheckEnd parCircuit n i 7 x linePoly) ≤
+          K * ((n + 2).log2 + 1) := by
+  have hid : ComputableInSpace id encNat encNat (fun n => n.size + (n + 1).size) :=
+    (ComputableInSpace.of_inO (ComputableInDegree.of_eq (f := id) (encIn := encNat)
+      (encMid := encNat) fun _ => rfl).inO_one).mono_le fun n => by
+        rw [length_encNat_eq_size]
+        omega
+  have hdepthS : ComputableInSpace (fun n => (parCircuit n).depth) encNat encNat
+      fun n => n.size + ((parCircuit n).depth).size :=
+    (ComputableInSpace.budget_natAdd hid (ComputableInSpace.budget_const 1)).mono_le fun _ => le_rfl
+  have hwidthS : ComputableInSpace (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
+      (encProd encNat encNat) encNat fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
+    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+      fun _ => Nat.zero_le _
+  obtain ⟨dec, hspace, hiff⟩ := exists_computableInSpace_lineEquation_of_unaryWiring
+    hdepthS hwidthS parWiring_logSpace parWiring_eq
+  obtain ⟨K, hK⟩ := exists_lineSpaceBound_ofSumcheckEnd_le (C := parCircuit)
+    (S := fun n => n + 2) (p := fun _ => 7) (fun n => by omega)
+    (PolyBounded.self.mono fun _ => by dsimp only [parCircuit]; omega)
+    (fun n _ _ => by change 2 ^ 1 ≤ n + 2; omega) (PolyBounded.const 7)
+  refine ⟨⟨dec, hspace, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    computableInPolyTime_lineSpaceBound_unary
+      (ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.const 1),
+    K, fun n i hi x linePoly => hK n i hi x linePoly⟩
+  · exact (hiff _).mpr ((parLine_correct_iff 2 1 (by omega) 4 5 6).mpr (by decide))
+  · exact (hiff _).mpr ((parLine_correct_iff 2 1 (by omega) 74 26 20).mpr (by decide))
+  · exact Bool.eq_false_iff.mpr fun h =>
+      absurd ((parLine_correct_iff 2 1 (by omega) 3 5 6).mp ((hiff _).mp h)) (by decide)
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct] at this
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct, parCircuit] at this
+  · exact (hiff _).mpr ((parLine_correct_iff (2 ^ 64) (2 ^ 64) (by omega) 4 5 6).mpr (by decide))
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct, parCircuit] at this
 
 end WiringDelegation
 
@@ -531,5 +665,141 @@ example :
     exact hcomplete _ (depthPrime_range _).1 (hmin _) (true_first_correct _ suffix)
 
 end DepthTime
+
+/-! ### 4. Bit-local configuration matrices and factored multilinear extensions -/
+
+section ConfigMatrix
+
+open Cslib.Interactive.GKR.ConfigEncoding Cslib.Interactive.GKR.ConfigMachine
+  Cslib.Interactive.GKR.ConfigEval
+
+/-- Negation of one bit: its square returns to the start and its cube does not. -/
+example : (stepMatrix ℤ (fun b : Bool => !b) ^ 2) true true = 1 ∧
+    (stepMatrix ℤ (fun b : Bool => !b) ^ 3) true true = 0 := by
+  simp [stepMatrix_pow_apply]
+
+/-- A counter that saturates at `3` reaches this fixed point within four steps from every
+start. -/
+example (a : Fin 4) :
+    (stepMatrix ℚ (fun i : Fin 4 => if i = 3 then 3 else i + 1) ^ 4) a 3 = 1 := by
+  rw [stepMatrix_pow_apply_eq_one_iff]
+  revert a
+  decide
+
+-- Computable modular factor evaluators on non-Boolean coordinates.
+#guard eqFactorMod 7 2 3 == 1
+#guard fieldLitProdMod 7 2 0 1 [2, 3] == 3
+#guard fieldPairProdMod 7 2 0 1 2 [2, 3] [4, 5] == 4
+#guard tapeCellsFactorMod 7 2 0 0 1 2 [2, 3, 4, 5] [4, 5, 6, 1] == 3
+
+/-- A local rule on two bits that flips bit `0` and preserves bit `1`: the factored sum-of-products
+matches the multilinear extension at non-Boolean points over `ZMod 11`. -/
+example :
+    let r : LocalRule (Fin 2) Bool :=
+      { support := fun _ => {0}
+        guard := fun b _ => b
+        update := fun b _ => !b }
+    let u : Fin 2 → ZMod 11 := ![2, 3]
+    let v : Fin 2 → ZMod 11 := ![5, 7]
+    MvPolynomial.eval (Sum.elim u v)
+      (matrixExtension (stepMatrix (ZMod 11) (fun a : Fin 2 → Bool => fun i =>
+        if i = 0 then !a 0 else a i))) =
+      ∑ L : Bool, ∏ j : Fin 2, r.factor L u v j := by
+  intro r u v
+  exact r.eval_matrixExtension_stepMatrix (view := fun a => a 0)
+    (fun a L => by simp [r, LocalRule.Matches])
+    (fun a => by funext i; fin_cases i <;> simp [r, LocalRule.apply]) u v
+
+/-- A deterministic machine that immediately emits `b` and halts. -/
+private def constHaltTM (b : Bool) : Turing.MultiTapeTM 0 Bool Unit :=
+  Turing.MultiTapeTM.ofTr () fun _ _ _ =>
+    { inputTape := .zero
+      workTapes := Fin.elim0
+      output := some b
+      state := none }
+
+private theorem constHaltTM_runsInSpace (b : Bool) (w : List Bool) :
+    (constHaltTM b).toMultiTapeNTM.RunsInSpace w 0 := by
+  intro p
+  simp [Turing.MultiTapeNTM.ComputationPath.space, Turing.MultiTapeNTM.RunPath.space]
+
+private theorem constHaltTM_accepts_iff (b : Bool) (w : List Bool) :
+    (constHaltTM b).toMultiTapeNTM.Accepts w ↔ b = true := by
+  rw [Turing.MultiTapeNTM.accepts_iff_reflTransGen_viewStep]
+  let a : Turing.Action 0 Bool Unit := ⟨.zero, Fin.elim0, some b, none⟩
+  let v₀ := (constHaltTM b).toMultiTapeNTM.initView w
+  let v₁ := (v₀.step a).summarizeOutput
+  have hv₀₁ : (constHaltTM b).toMultiTapeNTM.ViewStep v₀ v₁ := by
+    refine ⟨a, ?_, rfl⟩
+    simp [v₀, constHaltTM, Turing.MultiTapeTM.ofTr,
+      Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, a]
+  have hreach : ∀ {v}, Relation.ReflTransGen (constHaltTM b).toMultiTapeNTM.ViewStep v₀ v →
+      v = v₀ ∨ v = v₁ := by
+    intro v hv
+    induction hv with
+    | refl => exact .inl rfl
+    | @tail x y _ hxy ih =>
+      rcases ih with rfl | rfl
+      · rcases hxy with ⟨a', ha', rfl⟩
+        have ha : a' = a := by
+          simpa [v₀, constHaltTM, Turing.MultiTapeTM.ofTr,
+            Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, a] using ha'.symm
+        exact .inr (by simp [v₁, ha])
+      · have hy : y = v₁ := by
+          simpa [Turing.MultiTapeNTM.ViewStep, v₁, Turing.FiniteCfg.summarizeOutput,
+            Turing.FiniteCfg.step, a] using hxy
+        exact .inr hy
+  constructor
+  · rintro ⟨v, hv, hst, hout⟩
+    rcases hreach hv with rfl | rfl
+    · simp [v₀, Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, constHaltTM] at hst
+    · cases b <;> simp [v₁, v₀, Turing.FiniteCfg.summarizeOutput, Turing.FiniteCfg.step,
+        Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, Turing.MultiTapeNTM.outputClass,
+        Turing.OutputSummary.ofList, Turing.OutputSummary.toList, a] at hout ⊢
+  · rintro rfl
+    refine ⟨v₁, Relation.ReflTransGen.single hv₀₁, rfl, ?_⟩
+    simp [v₁, v₀, Turing.FiniteCfg.summarizeOutput, Turing.FiniteCfg.step,
+      Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, Turing.MultiTapeNTM.outputClass,
+      Turing.OutputSummary.ofList, Turing.OutputSummary.toList, a]
+
+/-- Accepting and rejecting witnesses for the bit-local transition matrix, zero-modulus sentinel,
+algebraic MLE agreement over `ZMod 7`, and native polynomial-time evaluation certificate. -/
+example :
+    (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+        (bin := inputPosBits 0) (localNext (constHaltTM true) [])) ^
+        2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM true))) (encodeFin acceptFields) = 1 ∧
+    (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+        (bin := inputPosBits 0) (localNext (constHaltTM false) [])) ^
+        2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM false))) (encodeFin acceptFields) = 0 ∧
+    evalConfigMLEMod (constHaltTM true) ⟨[], 0, 0, [2, 3], [4, 5]⟩ = 0 ∧
+    ComputableInPolyTime (evalConfigMLEMod (constHaltTM true)) encConfigMLEQuery encNat ∧
+    ((evalConfigMLEMod (constHaltTM true) ⟨[], 0, 7, [2, 3], [4, 5]⟩ : ℕ) : ZMod 7) =
+      MvPolynomial.eval
+        (Fin.append (vecOfList 7 (configBits 0 Unit 0 0) [2, 3])
+          (vecOfList 7 (configBits 0 Unit 0 0) [4, 5]))
+        (multilinearExtension (MatrixPower.table
+          (stepMatrix (ZMod 7) (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+            (bin := inputPosBits 0) (localNext (constHaltTM true) []))))) := by
+  have hacc := (stepMatrix_pow_apply_eq_one_iff_accepts_fin_of_runsInSpace (R := ℚ)
+    (constHaltTM_runsInSpace true [])).mpr ((constHaltTM_accepts_iff true []).mpr rfl)
+  have hrej : (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+      (bin := inputPosBits 0) (localNext (constHaltTM false) [])) ^
+      2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM false))) (encodeFin acceptFields) = 0 := by
+    have hne := mt (stepMatrix_pow_apply_eq_one_iff_accepts_fin_of_runsInSpace (R := ℚ)
+      (constHaltTM_runsInSpace false [])).mp
+      (by simp [constHaltTM_accepts_iff])
+    simp only [List.length_nil] at hne
+    rw [stepMatrix_pow_apply] at hne ⊢
+    split_ifs at hne ⊢
+    · exact absurd rfl hne
+    · rfl
+  exact ⟨hacc, hrej, evalConfigMLEMod_zero_modulus (constHaltTM true) _ rfl,
+    computableInPolyTime_evalConfigMLEMod (constHaltTM true),
+    natCast_evalConfigMLEMod (constHaltTM true) ⟨[], 0, 7, [2, 3], [4, 5]⟩⟩
+
+end ConfigMatrix
 
 end CslibFrontierTests.GKR
