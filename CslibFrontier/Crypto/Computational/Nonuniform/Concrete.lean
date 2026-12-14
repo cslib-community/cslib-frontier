@@ -80,7 +80,7 @@ separation/sharpness witnesses:
   `Cslib.Crypto.FunctionFamily.randomToRandom_of_nonuniformWithin`: concrete `RandomToRandom`
   transfers and asymptotic recovery.
 * `Cslib.Crypto.advicePRGWithin_encBits_of_nonuniformPRGWithin`,
-  `Cslib.Crypto.advicePRG_of_within`,
+  `Cslib.Crypto.advicePRG_of_advicePRGWithin`,
   `Cslib.Crypto.auxiliaryInputZK_zkProofThreeSAT_of_advicePRGWithin`: concrete GMW `AdvicePRG`
   lifts and auxiliary-input zero-knowledge recovery.
 * `Cslib.Crypto.not_nonuniformlyIndistinguishableWithin_eq_lt`,
