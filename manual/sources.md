@@ -9937,6 +9937,8 @@ Oded Regev.
 "On lattices, learning with errors, random linear codes, and cryptography."
 *Journal of the ACM* 56(6), Article 34 (1–40), 2009. https://doi.org/10.1145/1568318.1568324 ; author PDF dated May 2, 2009 at https://cims.nyu.edu/~regev/papers/qcrypto.pdf . Consulted in the May 2, 2009 author PDF: Lemma 4.1 (pp. 30–31, non-negligible fraction of good secrets from uniform-secret advantage) and Lemma 4.2 (p. 31, efficient search from an all-secret distinguisher for prime `2 ≤ p ≤ poly(n)`).
 [SearchToDecision.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision.lean) and [SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean) formalize an average-case search-to-decision step after Lemma 4.2 (#3673, #5293) over arbitrary unary polynomial-time prime `q`: `SearchToDecision.lean` proves the semantic coordinate-shift and fresh-secret re-randomization trial laws, and `SearchToDecision/Efficient.lean` certifies the uniform strict-PPT word reduction `reduceSearchToDecisionWord` (`isPPT_reduceSearchToDecisionWord`) via `ProbComp.sampleModNat` and computable `argmaxGuess`, proving the concrete Hoeffding+TV bound `searchToDecisionWord` and the asymptotic step `primeDecisionLWE_of_primeSearchLWE` under the novel uniform-secret assumption `PrimeSearchLWE`.
+Also read in the May 2, 2009 author PDF: Lemma 5.1 (p. 32, decryption correctness when every sum of `k ≤ m` errors stays below `⌊p/2⌋/2`) and Claim 5.2 (p. 33, that bound for sums of rounded Gaussians `Ψ̄_α`).
+[RoundedGaussian.lean](../CslibFrontier/Crypto/Computational/LWE/Regev/RoundedGaussian.lean) cites them for `decryptionError_roundedGaussian_le`.
 
 <a id="reiftate1992"></a>
 ## reiftate1992

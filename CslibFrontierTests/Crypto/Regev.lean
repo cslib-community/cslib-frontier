@@ -276,7 +276,7 @@ example (hLWE : DecisionLWE (fun n => 2 * n) (fun n => sampleCount 2 n) id
         (LWE.realEnsemble (fun n => 2 * n) (fun n => sampleCount 2 n) id
           (fun n => ProbabilityTheory.roundedGaussian (2 ^ n) (noiseRate 2 n)) security)
         (fun n => encryptSerialized (2 * n) (sampleCount 2 n) n) keyAdversary true security) :=
-  indCPA_roundedGaussian_fixed_of_decisionLWE 2 hLWE keyAdversary keyAdversary_isPPT
+  indCPA_publicKeyGame_roundedGaussian_fixed_of_decisionLWE 2 hLWE keyAdversary keyAdversary_isPPT
 
 -- A stateful word-level adaptive multi-challenge adversary whose queries depend on the saved
 -- state and latest ciphertext word in the reverse transcript, updating the saved state at every
