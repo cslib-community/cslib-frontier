@@ -139,8 +139,8 @@ private theorem listRow_encodeResidues {p : ℕ} (l : List ℕ) (hl : ∀ a ∈ 
         List.nil_append, hi]
       simp
 
-/-- Decoding the `polyLimit p D` prefix of `encodeResidues p l` recovers the zero-padded first
-`D + 1` residues of `l` when every entry is below `p` and `l.length ≤ D + 1`. -/
+/-- Decoding the truncated `encodeResidues p l` recovers `l` padded with zeros to `D + 1`
+entries. -/
 theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {l : List ℕ}
     (hl : ∀ a ∈ l, a < p) (hlen : l.length ≤ D + 1) :
     decodeResidues p D ((encodeResidues p l).take (polyLimit p D)) =
@@ -521,7 +521,7 @@ theorem runWith_map_bind_eq {α β γ₁ γ₂ δ State : Type}
   rw [hleft, ← hp, PMF.bind_map]
   rfl
 
-/-- Appending one residue to a list of length `j` extends `vecOfList` by `Fin.snoc`. -/
+/-- Appending a single residue `r` to a length-`j` list extends `vecOfList` by `Fin.snoc`. -/
 theorem vecOfList_append_singleton {p j : ℕ} {xs : List ℕ}
     (hlen : xs.length = j) (r : ℕ) :
     vecOfList p (j + 1) (xs ++ [r]) = Fin.snoc (vecOfList p j xs) (r : ZMod p) := by
