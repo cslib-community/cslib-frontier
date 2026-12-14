@@ -359,7 +359,7 @@ example (outLen : ℕ → ℕ) {n : ℕ} (h0 : outLen n = 0) (x : List Bool) :
 example {L : ℕ} {ν δ δ' : ℝ≥0} (h1 : (2 * L : ℝ≥0) * ν < 1)
     (h2 : (L : ℝ≥0) * δ < 1 - δ') :
     (L : ℝ≥0) * (2 * ν) < 1 ∧ (L : ℝ≥0) * δ + δ' < 1 :=
-  ⟨by rw [← mul_assoc, mul_comm (L : ℝ≥0) 2, mul_assoc]; exact h1, lt_tsub_iff_right.mp h2⟩
+  ⟨by rw [← mul_assoc, mul_comm (L : ℝ≥0) 2]; exact h1, lt_tsub_iff_right.mp h2⟩
 
 /-- Concrete `GGM.binBallError` inverse-power regime, vacuity threshold, and small-domain
 correctness error `< 1` regime. -/
