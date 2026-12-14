@@ -350,9 +350,9 @@ theorem exists_coupling_glauberColoring [Nonempty V] (hq : G.maxDegree < q) {x y
 
 /-- **Path coupling bound for colorings** ([LevinPeres2017], proof of Theorem 14.10): if
 `2Δ < q` then `d(t) ≤ (1 - c / n) ^ t n` with `c = (q - 2Δ) / (q - Δ)`. -/
-theorem distToStationary_glauberColoring_le [Nonempty V] (hq : 2 * G.maxDegree < q)
-    (hne : (G.properColorings q).Nonempty) (t : ℕ) :
-    (glauberColoring G q).distToStationary (uniformOfFinset (G.properColorings q) hne) t ≤
+theorem distToStationary_glauberColoring_le [Nonempty V] (hq : 2 * G.maxDegree < q) (t : ℕ) :
+    (glauberColoring G q).distToStationary
+        (uniformOfFinset (G.properColorings q) (G.properColorings_nonempty (by omega))) t ≤
       (1 - ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ) /
         Fintype.card V) ^ t * Fintype.card V := by
   have hκ : 0 ≤ 1 - ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ) /
@@ -362,7 +362,8 @@ theorem distToStationary_glauberColoring_le [Nonempty V] (hq : 2 * G.maxDegree <
       (div_le_one hD).2 (mod_cast (by omega))
     exact sub_nonneg.2 ((div_le_one (Nat.cast_pos.2 Fintype.card_pos)).2
       (hc1.trans (mod_cast Fintype.card_pos)))
-  refine (isStationary_glauberColoring G hne).distToStationary_le_of_pathCoupling
+  refine (isStationary_glauberColoring G
+      (G.properColorings_nonempty (by omega))).distToStationary_le_of_pathCoupling
     (isPathMetric_hammingDist (β := fun _ : V => Fin q)) hκ (fun x y hxy => ?_)
     (fun _ _ => mod_cast hammingDist_le_card_fintype) t
   rw [← one_sub_div_eq G hq]
@@ -372,14 +373,16 @@ theorem distToStationary_glauberColoring_le [Nonempty V] (hq : 2 * G.maxDegree <
 graph with `n` vertices and maximum degree `Δ`, if `q > 2Δ` then
 `t_mix(ε) ≤ ⌈((q - Δ) / (q - 2Δ)) n (log n - log ε)⌉`. -/
 theorem mixingTime_glauberColoring_le [Nonempty V] (hq : 2 * G.maxDegree < q)
-    (hne : (G.properColorings q).Nonempty) {ε : ℝ} (hε : 0 < ε) :
-    (glauberColoring G q).mixingTime (uniformOfFinset (G.properColorings q) hne) ε ≤
+    {ε : ℝ} (hε : 0 < ε) :
+    (glauberColoring G q).mixingTime
+        (uniformOfFinset (G.properColorings q) (G.properColorings_nonempty (by omega))) ε ≤
       (⌈((q - G.maxDegree : ℕ) : ℝ) / ((q - 2 * G.maxDegree : ℕ) : ℝ) * Fintype.card V *
         (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) := by
   have hD : (0 : ℝ) < ((q - G.maxDegree : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
   have hE : (0 : ℝ) < ((q - 2 * G.maxDegree : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  refine ((isStationary_glauberColoring G hne).mixingTime_le_of_pathCoupling_one_sub
+  refine ((isStationary_glauberColoring G
+      (G.properColorings_nonempty (by omega))).mixingTime_le_of_pathCoupling_one_sub
     (isPathMetric_hammingDist (β := fun _ : V => Fin q))
     (α := ((q - 2 * G.maxDegree : ℕ) : ℝ) / ((q - G.maxDegree : ℕ) : ℝ) / Fintype.card V)
     (by positivity)
