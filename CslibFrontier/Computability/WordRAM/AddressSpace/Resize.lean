@@ -42,12 +42,13 @@ into each allocated cell and imposes no constraint relating the bank's cell widt
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq`,
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.init_le_peak`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq_le`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq_same`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.grow_seq`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mono_bound`: deterministic sequencing, grow-prefix
-  composition, and step-budget weakening.
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mono_bound`: initial-frontier dominance by `peak`,
+  deterministic sequencing, grow-prefix composition, and step-budget weakening.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.const`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.store`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.addressSpaceLen`,
@@ -85,9 +86,45 @@ and every other address space unchanged. -/
     ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier,
       Function.update (x.addressSpaces t).mem a v⟩
 
+/-- Writing a cell leaves the register file unchanged. -/
+@[simp] theorem Data.write_regs [DecidableEq ι] (x : Data ι r) (t : ι) (a v : ℕ) :
+    (x.write t a v).regs = x.regs := rfl
+
+/-- Writing at port `t` leaves every other port `i ≠ t` unchanged. -/
+theorem Data.write_addressSpaces_ne [DecidableEq ι] (x : Data ι r) {t i : ι} (hne : i ≠ t)
+    (a v : ℕ) : (x.write t a v).addressSpaces i = x.addressSpaces i := by
+  simp [Data.write, Data.setAddressSpace, Function.update_of_ne hne]
+
+/-- Writing a cell preserves every port's frontier. -/
+@[simp] theorem Data.write_frontier [DecidableEq ι] (x : Data ι r) (t : ι) (a v : ℕ) (i : ι) :
+    ((x.write t a v).addressSpaces i).frontier = (x.addressSpaces i).frontier := by
+  rcases eq_or_ne i t with rfl | hne
+  · simp [Data.write, Data.setAddressSpace]
+  · rw [Data.write_addressSpaces_ne x hne]
+
+/-- Writing a cell preserves every port's cell width. -/
+@[simp] theorem Data.write_width [DecidableEq ι] (x : Data ι r) (t : ι) (a v : ℕ) (i : ι) :
+    ((x.write t a v).addressSpaces i).width = (x.addressSpaces i).width := by
+  rcases eq_or_ne i t with rfl | hne
+  · simp [Data.write, Data.setAddressSpace]
+  · rw [Data.write_addressSpaces_ne x hne]
+
+/-- Writing at port `t` updates `t`'s backing map at `a`. -/
+@[simp] theorem Data.write_mem_self [DecidableEq ι] (x : Data ι r) (t : ι) (a v : ℕ) :
+    ((x.write t a v).addressSpaces t).mem = Function.update (x.addressSpaces t).mem a v := by
+  simp [Data.write, Data.setAddressSpace]
+
+/-- Writing a fitting word to an in-bounds address of port `t` preserves `Data.Bounded w`. -/
+theorem Data.Bounded.write [DecidableEq ι] {w a v : ℕ} {t : ι} {x : Data ι r}
+    (hx : x.Bounded w) (ha : a < (x.addressSpaces t).frontier)
+    (hv : Fits (x.addressSpaces t).width v) : (x.write t a v).Bounded w :=
+  hx.setAddressSpace ((hx.2 t).write? (AddressSpace.write?_eq_some.mpr ⟨ha, hv, rfl⟩))
+
 /-! ## Forward `CodeExecPeak` combinators -/
 
-private theorem init_le_peak [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+/-- Strengthen a `CodeExecPeak` postcondition with per-address-space dominance of initial frontiers
+by `peak`. -/
+theorem CodeExecPeak.init_le_peak [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (hc : CodeExecPeak w c x post bound) :
     CodeExecPeak w c x
@@ -184,6 +221,23 @@ theorem const {w : ℕ} {x : Data ι r} {d : Fin r} {v : ℕ} (hv : Fits w v) :
     CodeExecPeak (σ := σ) (B := B) w (.op (.const d v)) x
       (fun y peak => y = x.set d v ∧ ∀ i, peak i = (x.addressSpaces i).frontier) 1 :=
   .op (Data.put_eq_some.mpr ⟨hv, rfl⟩) ⟨rfl, fun _ => rfl⟩
+
+/-- Execute `Op.copy d s`. -/
+theorem copy {w : ℕ} {x : Data ι r} {d s : Fin r} :
+    CodeExecPeak (σ := σ) (B := B) w (.op (.copy d s)) x
+      (fun y peak => y = x.set d (x.regs s) ∧ ∀ i, peak i = (x.addressSpaces i).frontier) 1 :=
+  .op rfl ⟨rfl, fun _ => rfl⟩
+
+/-- Execute `Op.load d t a` when the address is in bounds and the loaded cell fits in `w` bits. -/
+theorem load {w : ℕ} {x : Data ι r} {d a : Fin r} {t : ι}
+    (ha : x.regs a < (x.addressSpaces t).frontier)
+    (hv : Fits w ((x.addressSpaces t).mem (x.regs a))) :
+    CodeExecPeak (σ := σ) (B := B) w (.op (.load d t a)) x
+      (fun y peak => y = x.set d ((x.addressSpaces t).mem (x.regs a)) ∧
+        ∀ i, peak i = (x.addressSpaces i).frontier) 1 :=
+  .op (Option.bind_eq_some_iff.mpr
+    ⟨_, AddressSpace.read?_eq_some.mpr ⟨ha, rfl⟩, Data.put_eq_some.mpr ⟨hv, rfl⟩⟩)
+    ⟨rfl, fun _ => rfl⟩
 
 /-- Execute `Op.store t ht a s` when the address is in bounds and `regs s` fits `t`'s cell width. -/
 theorem store {w : ℕ} {x : Data ι r} {t : ι} {ht : (σ t).canWrite = true} {a s : Fin r}
@@ -735,7 +789,7 @@ theorem shrinkCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hs : (σ t).canShri
   have hrun := (seq_const h1 <|
     seq_const (fits_zero w) (hinit.symm ▸ hloop)).mono_bound
     (b₂ := 4 * k + 4) (by omega)
-  exact (init_le_peak hrun).mono (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ =>
+  exact hrun.init_le_peak.mono (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ =>
     ⟨hy, fun p => le_antisymm (hub p) (hlb p)⟩) le_rfl
 
 /-- `shrinkPost` preserves `Data.Bounded w` when `1` fits in `w` bits. -/

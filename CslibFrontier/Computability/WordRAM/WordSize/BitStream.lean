@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
+public import CslibFrontier.Computability.WordRAM.StoreFree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!
@@ -65,6 +67,8 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
 * `readWordSingleCode_execBounded`, `writeWordSingleCode_execBounded`,
   `readWordLimbsCode_execBounded`, `writeWordLimbsCode_execBounded`: frontier-bounded `ExecBounded`
   specifications under the tight limit `base + packedWords S w₁ w₂`.
+* `readWordSingleCode_storeFree`, `readWordLimbsCode_storeFree`: `readWordSingleCode` and
+  `readWordLimbsCode d` contain no `store` instruction.
 * `clearTailMem_spec`, `readWord_clearTailMem_eq`, `packedEndCode_execBounded`,
   `maskTailCode_execBounded`: tail-clearing invariants and `ExecBounded` boundary specifications.
 -/
@@ -1038,6 +1042,9 @@ private theorem sliceBounds_of_interval {base S w₁ w₂ pos k : ℕ} (hw₂ : 
 def readWordSingleCode : Code .exact 10 :=
   .seq wideOffsetCode readSliceCode
 
+/-- `readWordSingleCode` contains no `store` instruction and thus lifts onto read-only ports. -/
+theorem readWordSingleCode_storeFree : readWordSingleCode.StoreFree := by decide
+
 /-- Runtime-width single-register `w₁`-bit word store (`w₁ ≤ w₂`) on `Data 10`. Inputs:
 `reg 0 = base`, `reg 1 = idx`, `reg 2 = val`, `reg 9 = w₁`. -/
 def writeWordSingleCode : Code .exact 10 :=
@@ -1156,6 +1163,21 @@ private def seqLimbs {r : ℕ} (step : Fin r → Code .exact r) : List (Fin r) �
 little-endian `Multiword.radix w₂` digits in `limbRegs d`, preserving `mem` and regs `0, 1, 10`. -/
 def readWordLimbsCode (d : ℕ) : Code .exact (14 + d) :=
   .seq (limbsSetupCode d) (seqLimbs (readLimbStep d) (limbRegs d))
+
+/-- `readWordLimbsCode d` contains no `store` instruction and thus lifts onto read-only ports. -/
+theorem readWordLimbsCode_storeFree (d : ℕ) : (readWordLimbsCode d).StoreFree := by
+  have ⟨hwo, hrs⟩ : wideOffsetCode.StoreFree ∧ readSliceCode.StoreFree :=
+    readWordSingleCode_storeFree
+  have hsetup : (limbsSetupCode d).StoreFree :=
+    ⟨by simp [Code.StoreFree, Op.StoreFree, Op.exactBin, Op.exactWidth], hwo.rename⟩
+  have hstep (reg : Fin (14 + d)) : (readLimbStep d reg).StoreFree := by
+    simp [readLimbStep, limbStepCode, minRemCode, advanceCursorCode, Code.StoreFree, Op.StoreFree,
+      Op.exactBin, hrs.rename]
+  have hseq (gs : List (Fin (14 + d))) : (seqLimbs (readLimbStep d) gs).StoreFree := by
+    induction gs with
+    | nil => trivial
+    | cons g _ ih => exact ⟨hstep g, ih⟩
+  exact ⟨hsetup, hseq _⟩
 
 /-- Runtime-width `d`-limb store on `Data (14 + d)`. Given `reg 0 = base`, `reg 1 = idx`,
 `reg 10 = w₁` (`2 ≤ w₂`, `w₁ ≤ d * (w₂ / 2)`), and bounded `Multiword.radix w₂` digits in
