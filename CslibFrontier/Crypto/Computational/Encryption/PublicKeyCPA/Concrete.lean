@@ -1307,7 +1307,9 @@ private theorem runOracleConfigFrom_constWordPTM (w x : List Bool) {OracleState 
       let cfg' := cfg.step tapeAct (fun _ => none) (fun _ => 0)
       let stepComp := MultiTapeMachine.runConfigFrom (constWordPTM w)
         (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-        (fun op word => ProbOracleComp.query (op, word)) k cfg'
+        (fun op word => ProbOracleComp.query
+          (spec := fun _ : Unit × List Bool => List Bool) (op, word))
+        k cfg'
       have htr (b : Bool) : (constWordPTM w).tr ⟨j, by omega⟩ cfg.tapes.inputSymbol
           cfg.tapes.workTapeSymbols cfg.answerSymbols b =
           .step tapeAct (fun _ => none) (fun _ => 0) := by

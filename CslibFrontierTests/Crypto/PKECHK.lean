@@ -500,10 +500,12 @@ example
     (n : ℕ)
     (hc : ∀ pk, (A.choose n pk).IsQueryBounded 0)
     (hg : ∀ st ct, (A.guess n st ct).IsQueryBounded 0)
+    {εu : ℕ → Unit → ℝ≥0}
     (hE : Game.IndistinguishableWithin
       (fun X m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt X false m))
       (fun X m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt X true m))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2))
+      (fun _ (_ : Unit) _ => True) εu)
+    (hεu : εu n () < 1)
     (hsec : Encryption.WordINDCPAOracleOn valid keyGen encrypt) :
     Game.advantage (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A false n))
         (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) =
@@ -536,8 +538,7 @@ example
     ProbComp.eval (Encryption.runWithEncryption encrypt n [] (A.choose n [])) =
       ProbComp.eval (Encryption.runWithEncryption (fun _ _ _ => pure []) n [] (A.choose n [])) ∧
     Game.advantage (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) ≤
-      (1 : ℝ≥0) / 2 ∧
+        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt A true n)) < 1 ∧
     Encryption.INDCPAOn valid Encoding.encBits keyGen encrypt := by
   refine ⟨Encryption.advantage_cpaOracleGameOn_eq_gameOn valid keyGen encrypt A n,
     Encryption.advantage_cpaOracleGameOn_eq_cpaOracleExperiment valid keyGen encrypt decrypt A n,
@@ -549,8 +550,10 @@ example
       hg,
     Encryption.eval_runWithEncryption_eq_of_isQueryBounded_zero encrypt (fun _ _ _ => pure [])
       (hc []),
-    Encryption.cpaOracleGameOn_indistinguishableWithin_unbounded valid keyGen encrypt hE n () A
-      trivial,
+    lt_of_le_of_lt
+      (Encryption.cpaOracleGameOn_indistinguishableWithin_unbounded valid keyGen encrypt hE n () A
+        trivial)
+      hεu,
     Encryption.wordINDCPAOracleOn_implies_indcpaOn hsec⟩
 
 /-- Explicit clocked `MultiTapePTM.runOracle` reduction (`clockedCPAToWordAdversary`), `< 1`
@@ -587,11 +590,6 @@ example
       Encoding.encBool tGuess (fun p => adversary.guess p.1 p.2.1 p.2.2))
     (hleC : ∀ n pk, tChoose (n, pk) ≤ clockChoose n pk)
     (hleG : ∀ n st ct, tGuess (n, st, ct) ≤ clockGuess n st ct)
-    (hE : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt A false m))
-      (fun A m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt A true m))
-      (Encryption.WithinStageControl Encoding.encBits)
-      (fun _ _ => (1 : ℝ≥0) / 2))
     {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
     (hEneg : Game.IndistinguishableWithin
       (fun A m => ProbComp.eval (Encryption.gameOn valid keyGen encrypt A false m))
@@ -607,6 +605,8 @@ example
         keyGen encrypt A true m))
       (Encryption.WithinStageControl Encoding.encBits) ε)
     (n : ℕ)
+    (hε : ∀ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile → PolynomiallyBounded B.guess.profile → ε n B < 1)
     (hrunC : ∀ pk (State : Type)
       (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State),
       ProbOracleComp.runWith oracle
@@ -643,8 +643,7 @@ example
       ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt adversary false n) ∧
     Game.advantage
         (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt adversary false n))
-        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt adversary true n)) ≤
-      (1 : ℝ≥0) / 2 ∧
+        (ProbComp.eval (Encryption.cpaOracleGameOn valid keyGen encrypt adversary true n)) < 1 ∧
     (∃ (A : Encryption.WordAdversary) (B : Encryption.StageControlProfile),
       A.IsPPT ∧ PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
       (∀ m, Encryption.WithinStageControl Encoding.encBits m B A) ∧
@@ -655,7 +654,7 @@ example
     Encryption.WordINDCPAOracleOn valid keyGen encrypt ∧
     Encryption.WordINDCPAOracle keyGen encrypt := by
   intro W
-  obtain ⟨B, _, _, hB⟩ :=
+  obtain ⟨B, hBc, hBg, hB⟩ :=
     Encryption.exists_withinStageControl_clockedCPAToWordAdversary machineChoose machineGuess
       hencrypt hclockC hclockG
   refine ⟨Encryption.isPPT_clockedCPAToWordAdversary machineChoose machineGuess hencrypt hclockC
@@ -665,9 +664,12 @@ example
     Encryption.eval_gameOn_clockedCPAToWordAdversary valid keyGen encrypt machineChoose machineGuess
       clockChoose clockGuess adversary (fun pk => clockChoose n pk)
       (fun st ct => clockGuess n st ct) false n hrunC (fun _ => le_rfl) hrunG (fun _ _ => le_rfl),
-    Encryption.advantage_cpaOracleGameOn_le_of_runOracle hE machineChoose machineGuess clockChoose
-      clockGuess adversary (fun pk => clockChoose n pk) (fun st ct => clockGuess n st ct) n
-      hrunC (fun _ => le_rfl) hrunG (fun _ _ => le_rfl) (hB n),
+    lt_of_le_of_lt
+      (Encryption.advantage_cpaOracleGameOn_le_of_runOracle hEneg machineChoose machineGuess
+        clockChoose clockGuess adversary (fun pk => clockChoose n pk)
+        (fun st ct => clockGuess n st ct) n hrunC (fun _ => le_rfl) hrunG (fun _ _ => le_rfl)
+        (hB n))
+      (hε B hBc hBg),
     Encryption.exists_uniform_wordAdversary_of_computesOracleInTime hencrypt hchoose hguess hclockC
       hleC hclockG hleG,
     Encryption.indcpaOn_of_withinStageControl hEneg hneg,
