@@ -538,7 +538,7 @@ example (A : Matrix (Fin 2) (Fin 42 ⊕ (Fin 2 × Fin 14)) (ZMod (2 ^ 14))) :
     norm_num
   exact ⟨⟨NNReal.coe_injective (by simpa using hlhl),
       NNReal.coe_lt_coe.mp (by rw [hlhl]; norm_num)⟩,
-    by simp,
+    by rw [length_trapdoorPublicWord A],
     by simpa using map_trapdoorPublicWord_uniform 2 42 14,
     indistinguishableWithin_mulBinaryTrapdoor (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12),
     indistinguishableWithin_mulSampleTrapdoorMatrix (fun _ => 2) (fun κ => 4 * κ + 25)

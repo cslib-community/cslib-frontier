@@ -645,7 +645,7 @@ theorem isPPT_genTrapTagOneWordDist {n mbar w : ℕ → ℕ}
       (by fun_prop) (by fun_prop)
   realize_ppt [genTrapTagOneWordDist]
 
-private theorem zmod_eq_nat_iff_lt {m : ℕ} [NeZero m] {u k : ℕ} (hu : u < m) :
+private theorem zmod_eq_nat_iff_lt {m u k : ℕ} (hu : u < m) :
     (u : ZMod m) = (k : ZMod m) ↔ u = k % m :=
   ⟨fun h => by simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt hu] using congrArg ZMod.val h,
    fun h => by rw [h, ZMod.natCast_mod]⟩
