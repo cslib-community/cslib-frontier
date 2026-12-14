@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxBack
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Next
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -22,8 +23,8 @@ accelerator (`prop_approx_acc_next`) and the passage from an approximate acceler
 (`prop_approx_acc_exact`).
 
 These are the two steps of the proof of Proposition N.4, not the proposition itself: that no
-approximate accelerators exist (`Paper.prop_approx_acc` in the source) follows from them and from
-the absence of exact accelerators, in a later module.
+approximate accelerators exist (`Interpreter.prop_approx_acc`, in `Interpreter.ApproxScales`)
+follows from them and from the absence of exact accelerators.
 
 ## Main results
 
@@ -42,6 +43,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
 open Cslib.BitString (lsbValue)
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree LaurentPolynomial
+open Cslib.ForMathlib.LaurentPolynomial (rescale)
 
 variable {A : Type} [CommRing A] {θ : List Bool → A} {E : Type} [CommRing E] [Algebra A E]
 
@@ -448,9 +450,7 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
     refine hT.expand fun c hc b hb n hn => ?_
     rw [← pow_mul]
     refine (hc _).trans (le_trans ?_ hm)
-    have : 2 ^ b * n ≤ 2 ^ (B + J) := by
-      rw [pow_add]
-      exact Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) hb.le) hn.le
+    have : 2 ^ b * n ≤ 2 ^ (B + J) := by nat_log
     have := Nat.mul_le_mul_right Δ this
     omega
   obtain ⟨K', hK'⟩ : ∃ K', K' = coefK J m K₂ := ⟨_, rfl⟩

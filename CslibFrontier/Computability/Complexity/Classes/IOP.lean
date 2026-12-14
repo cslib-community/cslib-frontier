@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Interactive oracle proofs
@@ -155,7 +156,7 @@ noncomputable abbrev proverOracle (shape : Shape) (P : Prover Unit) : Prover Req
       PMF.pure ([proofBit shape words (decodeAddress address)], state, words)
 
 /-- The probability of acceptance with the prescribed number of rounds. -/
-@[expose] noncomputable def acceptProb (shape : Shape) (V : WordOracleComp Request Bool)
+@[expose] noncomputable def acceptProb (shape : Shape) (V : FunctionOracleComp Request Bool)
     (P : Prover Unit) : ℝ≥0∞ :=
   let O := proverOracle shape P
   ((O.run V O.init).map fun (verdict, _, words) =>
@@ -164,41 +165,26 @@ noncomputable abbrev proverOracle (shape : Shape) (P : Prover Unit) : Prover Req
 /-! ### `PromiseNP ⊆ PromiseIOP` and `NP ⊆ IOP` -/
 
 /-- Read bit `w.length` of round `0`'s committed proof word and append it to `w`. -/
-private def readProofBit (w : List Bool) : WordOracleComp Request (List Bool) :=
+private def readProofBit (w : List Bool) : FunctionOracleComp Request (List Bool) :=
   (fun reply => w ++ [reply.headD false]) <$>
     (List.take 1 <$> ProbOracleComp.query (.read, encAddress { round := 0, pos := w.length }))
 
 /-- One-round IOP verifier for an `NP` verifier `(p, V)`: send an empty challenge to commit one
 proof word, read its `p (enc a).length` bits via `.read`, and evaluate `V`. -/
 private def npVerifier {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
-    (V : α × List Bool → Bool) (a : α) : WordOracleComp Request Bool := do
+    (V : α × List Bool → Bool) (a : α) : FunctionOracleComp Request Bool := do
   let _ ← List.take 0 <$> ProbOracleComp.query (.challenge, [])
   let w ← OracleComp.iterate (p.eval (enc a).length) readProofBit []
   pure (V (a, w))
 
 private theorem isOraclePPTOn_readProofBit :
     IsOraclePPTOn encBits encBits readProofBit := by
-  unfold readProofBit
-  have haddr : ComputableInPolyTime
-      (fun w : List Bool => encAddress { round := 0, pos := w.length }) encBits encBits :=
-    ComputableInPolyTime.encoding_comp (output := encAddress)
-      (encAddress_mk_polyTime (ComputableInPolyTime.const 0)
-        (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.length_bits))
-  have hbit : ComputableInPolyTime (fun p : List Bool × List Bool => [p.2.headD false])
-      (encProd encBits encBits) encBits :=
-    (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
-      (fun b : Bool => [b])).comp
-      ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (ComputableInPolyTime.snd encBits encBits))
-  exact IsOraclePPTOn.map_with
-    (IsOraclePPTOn.query_take Request.read haddr (ComputableInPolyTime.const 1))
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.fst encBits encBits) hbit)
+  realize_ppt [readProofBit]
 
 private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
     {p : Polynomial ℕ} {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (npVerifier enc p V) := by
-  unfold npVerifier
   have hloop : IsOraclePPTOn enc encBits
       (fun a => OracleComp.iterate (p.eval (enc a).length) readProofBit []) :=
     IsOraclePPTOn.iterate_of_bounded_growth
@@ -207,15 +193,8 @@ private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
         by
           simp only [readProofBit, OracleComp.support, OracleComp.mem_supportWith_map_iff] at hnext
           rcases hnext with ⟨reply, -, rfl⟩
-          simp [encBits]
-  have hsecond : IsOraclePPTOn enc encBool (fun a => do
-      let w ← OracleComp.iterate (p.eval (enc a).length) readProofBit []
-      pure (V (a, w))) :=
-    IsOraclePPTOn.bind_with hloop (by simpa only [Prod.mk.eta] using hV.isOraclePPTOn)
-  exact IsOraclePPTOn.bind_with
-    (IsOraclePPTOn.query_take Request.challenge
-      (ComputableInPolyTime.const []) (ComputableInPolyTime.const 0))
-    (hsecond.preprocess (ComputableInPolyTime.fst enc encBits))
+          simp
+  realize_ppt [npVerifier]
 
 private theorem run_iterate_readProofBit (m : ℕ) (P : Prover Unit) (state : P.State)
     (reply : List Bool) : ∀ k ≤ m,
@@ -258,7 +237,7 @@ end InteractiveOracleProof
 /-- Polynomial-time interactive oracle proofs with perfect completeness and soundness 1/3. -/
 @[expose] def PromiseIOP {α : Type} (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {X | ∃ (shape : α → InteractiveOracleProof.Shape)
-      (V : α → WordOracleComp InteractiveOracleProof.Request Bool),
+      (V : α → FunctionOracleComp InteractiveOracleProof.Request Bool),
     ComputableInPolyTime shape enc InteractiveOracleProof.encShape ∧
     IsOraclePPTOn enc encBool V ∧
     (∀ a ∈ X.yes, ∃ P, InteractiveOracleProof.acceptProb (shape a) (V a) P = 1) ∧

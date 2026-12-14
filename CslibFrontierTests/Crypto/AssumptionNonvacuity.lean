@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Crypto.Computational.Commitment.Basic
 import CslibFrontier.Crypto.Computational.CompositeResiduosity
+import CslibFrontier.Crypto.Computational.CompositeResiduosity.Nonuniform
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
@@ -16,6 +17,7 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation
+import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Nonuniform
 import CslibFrontier.Crypto.Computational.RabinFactoring
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Crypto.Computational.RSAUnitInversion
@@ -124,7 +126,7 @@ noncomputable def plaintext : ℕ → List Bool → Bool → ProbComp (List Bool
 
 /-- Challenge with `false` and `true`, and output the ciphertext's bit. -/
 noncomputable def copyCiphertext : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ c := pure (c.headD false)
 
 theorem copyCiphertext_isPPT : copyCiphertext.IsPPT where
@@ -300,12 +302,23 @@ theorem not_quadraticResiduosityHard_const (d : ModulusDesc) :
   simp only [PMF.pure_map] at hmod
   exact not_modulusFactoringHard_const d.prime_p.one_lt d.prime_q.one_lt hmod
 
+/-- `NonuniformQuadraticResiduosityHard` fails for a fixed modulus, since it implies
+`QuadraticResiduosityHard`. -/
+theorem not_nonuniformQuadraticResiduosityHard_const (d : ModulusDesc) :
+    ¬ NonuniformQuadraticResiduosityHard (fun _ => PMF.pure d) :=
+  fun h => not_quadraticResiduosityHard_const d h.toQuadraticResiduosityHard
+
 /-- **`DCR` fails for a fixed balanced modulus**, since it implies factoring hardness. -/
 theorem not_dcr_const (d : BalancedModulus.Desc) : ¬ DCR (fun _ => PMF.pure d) := by
   intro h
   have hmod := h.modulusFactoringHard
   simp only [PMF.pure_map] at hmod
   exact not_modulusFactoringHard_const d.property.prime_fst.one_lt d.property.prime_snd.one_lt hmod
+
+/-- `NonuniformDCR` fails for a fixed balanced modulus, since it implies `DCR`. -/
+theorem not_nonuniformDCR_const (d : BalancedModulus.Desc) :
+    ¬ NonuniformDCR (fun _ => PMF.pure d) :=
+  fun h => not_dcr_const d h.toDCR
 
 /-- **`TotientHard` fails for a fixed RSA descriptor**, since it implies factoring hardness. -/
 theorem not_totientHard_const (desc : RSADesc) : ¬ TotientHard (fun _ => PMF.pure desc) := by
@@ -500,7 +513,7 @@ theorem not_singleSecretMultiDDH_const :
   have hneg := h (singleSecretAllZeroTest F) (singleSecretAllZeroTest_isPPT F)
   simp only [Game.advantage, succProbability_singleSecretReal_allZero,
     succProbability_singleSecretRandom_allZero] at hneg
-  exact not_negligible_const (mt nndist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
+  exact not_negligible_const (mt nnDist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
 
 /-- **`MultiDDH` fails for a fixed group**: with one secret and one pair, testing whether the
 sole block is `(0, [(0, 0)])` has the same constant advantage `1 / q² - 1 / q³ > 0`. -/
@@ -530,7 +543,7 @@ theorem not_multiDDH_const :
       and_true, Prod.mk.injEq, Bool.decide_and]
   simp only [hreal, hrand, Game.advantage, succProbability_singleSecretReal_allZero,
     succProbability_singleSecretRandom_allZero] at hneg
-  exact not_negligible_const (mt nndist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
+  exact not_negligible_const (mt nnDist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
 
 /-! ### Boolean PRFs, weak PRFs, and block ciphers (`PRP` / `StrongPRP`) -/
 
@@ -712,17 +725,17 @@ theorem not_weakOneWayAt_id {α : ℕ → ℝ} (hα : ∀ᶠ n in Filter.atTop, 
 noncomputable def plaintextCommitment : CommitmentScheme Unit where
   encodeKey := ⟨fun _ => [], fun _ _ _ => rfl⟩
   ValidMessage _ _ := True
-  commitDist _ m := PMF.pure (m, [])
+  commitDist _ _ m := PMF.pure (m, [])
   verify _ m c _ := decide (c = m)
   validMessage_of_verify _ _ _ _ _ := trivial
-  verify_of_mem_support _ m co _ hco := by
+  verify_of_mem_support _ _ m co _ hco := by
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hco
     simp [hco]
 
 /-- Challenge `plaintextCommitment` with `([false], [true])` and output the first commitment bit.
 -/
 noncomputable def copyCommitmentBit : Encryption.WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess _ _ c := pure (c.headD false)
 
 theorem copyCommitmentBit_isPPT : copyCommitmentBit.IsPPT :=

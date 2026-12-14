@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.SimulationTrace
-public import CslibFrontier.Computability.Communication.Lifting.DensityOracle
 public import CslibFrontier.Computability.Communication.Protocol.Alternating
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import Mathlib.Data.Finset.Piecewise
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Recursive simulation of alternating protocols
@@ -22,7 +22,7 @@ simulation. These local hypotheses can be proved from single-block discrepancy. 
 ownership ensures that the next speaker has density `σ` and the next listener has density `τ`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -31,12 +31,12 @@ open Finset
 variable {n m : ℕ}
 
 /-- Densities indexed by the next speaker: `true` means Alice. -/
-def TurnDense (τ σ : ℝ) (turn : Bool) (F : Finset (Fin n))
+@[expose] def TurnDense (τ σ : ℝ) (turn : Bool) (F : Finset (Fin n))
     (X Y : Finset (Fin n → Fin m)) : Prop :=
   if turn then IsDense σ F X ∧ IsDense τ F Y else IsDense τ F X ∧ IsDense σ F Y
 
 /-- Outside the free coordinates the rectangle realizes the already queried assignment. -/
-def OutputFixed (g : Fin m → Fin m → Bool) (F : Finset (Fin n))
+@[expose] def OutputFixed (g : Fin m → Fin m → Bool) (F : Finset (Fin n))
     (X Y : Finset (Fin n → Fin m)) (ρ : Fin n → Bool) : Prop :=
   ∀ x ∈ X, ∀ y ∈ Y, ∀ i ∉ F, g (x i) (y i) = ρ i
 
@@ -157,14 +157,12 @@ theorem exists_simulating_decisionTree {O : Type*} (g : Fin m → Fin m → Bool
     (hp : ∀ x y, R (fun i => g (x i) (y i)) (p.run x y)) :
     ∃ t : DecisionTree (Fin n) O, (∀ z, R z (t.eval z)) ∧
       ((m : ℝ) / (2 * τ)) ^ t.depth ≤ 8 ^ (2 * p.depth) := by
-  classical
-  let S := (range (n + 1)).filter fun q => ((m : ℝ) / (2 * τ)) ^ q ≤ 8 ^ (2 * p.depth)
-  have hS : S.Nonempty := ⟨0, by simp [S, one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 8)]⟩
-  let Q := S.max' hS
-  have hQ : Q ∈ S := max'_mem S hS
+  obtain ⟨Q, -, -, hQ, hmax⟩ := Nat.exists_greatest_between
+    (P := fun q => ((m : ℝ) / (2 * τ)) ^ q ≤ 8 ^ (2 * p.depth)) (Nat.zero_le n)
+    (by simpa using one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 8))
   have hbound (q : ℕ) (hqn : q ≤ n)
       (hq : ((m : ℝ) / (2 * τ)) ^ q ≤ 8 ^ (2 * p.depth)) : q ≤ Q :=
-    le_max' S q (mem_filter.mpr ⟨mem_range.mpr (by omega), hq⟩)
+    Nat.not_lt.mp fun hlt => hmax q hlt hqn hq
   let : NeZero m := ⟨by omega⟩
   have hne : (univ : Finset (Fin n → Fin m)).Nonempty := univ_nonempty
   obtain ⟨t, ht, hsem⟩ := exists_density_decisionTree g τ σ oa ob R (2 * p.depth) Q
@@ -175,6 +173,6 @@ theorem exists_simulating_decisionTree {O : Type*} (g : Fin m → Fin m → Bool
     (by intro x hx y hy i hi; exact (hi (mem_univ i)).elim)
     (by intro x hx y hy; simpa using hp x y)
   refine ⟨t, fun z => hsem z (by simp), ?_⟩
-  exact (pow_le_pow_right₀ hbase (by simpa using ht)).trans (mem_filter.mp hQ).2
+  exact (pow_le_pow_right₀ hbase (by simpa using ht)).trans hQ
 
 end Cslib.Communication.Lifting

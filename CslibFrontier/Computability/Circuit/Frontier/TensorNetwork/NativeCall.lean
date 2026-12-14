@@ -87,7 +87,8 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
       val (nodePrecision p h a D.numEdges (padicValInt 2 (node a k))) fl
           ((W.getD k []).getD i []) =
         ((BudgetTuples.budgetTuples
-            (modeWeights (nativeParentPacking r a D).2.1 (2 ^ (padicValInt 2 (node a k) + 1))
+            (modeWeights (packingNumPackets (nativeParentPacking r a D))
+              (2 ^ (padicValInt 2 (node a k) + 1))
               (nodePrecision p h a D.numEdges (padicValInt 2 (node a k))))
             (nodePrecision p h a D.numEdges (padicValInt 2 (node a k)))).map fun β =>
           ((List.range 64).map fun g =>
@@ -100,7 +101,7 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
       D.contraction fun d bs => val p fl (d.entry ev bs) := by
   have hB := AdjoinRoot.algebraMap_mem_integer_padicValuation (monic_monicOf fl) hirr
   have hcard : Fintype.card (Fin D.numEdges) = D.numEdges := Fintype.card_fin _
-  have hpk1 : (nativeParentPacking r a D).2.1 = (parentPacking hD a).numPackets := by
+  have hpk1 : packingNumPackets (nativeParentPacking r a D) = (parentPacking hD a).numPackets := by
     rw [nativeParentPacking_eq hD hK]
   -- The points and the values over `O`: the lifts of the native lists.
   let ζ : Fin ζl.length → RingO hirr := fun i => liftO hirr (ζl.getD i [])
@@ -109,10 +110,10 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
   -- Modulo `2 ^ {p_t}` the values are the right side of (D.16).
   have hv : ∀ t (ht : t ∈ recoveryNodes a) (hq : 0 < taperMult u h t) (k : Fin ζl.length),
       Ideal.Quotient.mk (nodeIdeal (RingO hirr) (Fintype.card (Fin D.numEdges)) a h p t) (v t k) =
-        ∑ β ∈ TensorNetwork.modeBudget (fun Z : Fin (parentPacking hD a).numPackets ×
-            Fin (2 ^ (padicValInt 2 t + 1)) ×
-            Fin (nodePrecision p h a (Fintype.card (Fin D.numEdges)) (padicValInt 2 t)) =>
-              (Z.2.2 : ℕ) + 1)
+        ∑ β ∈ TensorNetwork.modeBudget (fun Z : TensorNetwork.CauchyMode
+            (Fin (parentPacking hD a).numPackets) (2 ^ (padicValInt 2 t + 1))
+            (nodePrecision p h a (Fintype.card (Fin D.numEdges)) (padicValInt 2 t)) =>
+              (Z.deg : ℕ) + 1)
             (nodePrecision p h a (Fintype.card (Fin D.numEdges)) (padicValInt 2 t)),
           ∏ g, ((parentSplitting hirr hD ev a p u h hua ht hq (ζl.getD k [])).child β
             g).contraction := by

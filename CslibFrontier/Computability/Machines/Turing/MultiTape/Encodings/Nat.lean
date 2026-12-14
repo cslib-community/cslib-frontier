@@ -11,9 +11,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
-import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 
 /-!
 # The successor, predecessor and zero test in binary
@@ -147,7 +148,7 @@ public lemma run_isZeroTransducer_q₀ (n : ℕ) :
   change isZeroTransducer.run true n.bits = [decide (n = 0)]
   rw [run_isZeroTransducer]
   congr 1
-  rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil_iff,
+  rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil,
     decide_eq_true_iff]
 
 end NatPred
@@ -200,7 +201,7 @@ public theorem computableInTimeAndSpace_isZero :
   ⟨0, _, inferInstance, isZeroTransducer.toTM, fun n => by
     beta_reduce
     rw [encNat_apply, encBool_apply, show decide (n = 0) = (true && n.bits.isEmpty) by
-      rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil_iff,
+      rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil,
         decide_eq_true_iff], ← run_isZeroTransducer]
     exact isZeroTransducer.computesInTimeAndSpace_toTM n.bits⟩
 

@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.Boosting.AdaBoost
-public import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 public import CslibFrontier.MachineLearning.Rademacher.GrowthFunction
 public import CslibFrontier.MachineLearning.Rademacher.UniformMargin
+import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.Convex.Combination
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Margin generalization bounds for boosting and AdaBoost
@@ -176,15 +174,15 @@ theorem convexHull_uniform_empirical_margin_bound {α : Type*} [Finite α] (D : 
 /-- **Uniform VC-dimension margin bound for convex combinations of binary classifiers**
 [SchapireFreundBartlettLee1998, Theorem 2] [MohriRostamizadehTalwalkar2018, Section 7.3.3,
 Corollary 7.6 fixed-`ρ` VC bound with uniform-in-`ρ` remark via Theorem 5.9, p. 158]: if every
-finite set shattered by `C : ConceptClass α Bool` has size at most `d ≤ m`, then on a finite domain
-`α`, with probability at least `1 - δ` over `S ~ D^m`, every `f ∈ convexHull ℝ (signClass C)` and
-every margin `ρ ∈ (0, 1]` satisfy
+finite set shattered by `C : ConceptClass α Bool` has size at most `d` with `0 < d ≤ m`, then on a
+finite domain `α`, with probability at least `1 - δ` over `S ~ D^m`, every
+`f ∈ convexHull ℝ (signClass C)` and every margin `ρ ∈ (0, 1]` satisfy
 ```
 Pr_D[signVal y * f x ≤ 0] ≤ R̂_{S, ρ}(f) + (4 / ρ) √(2 d log (e m / d) / m)
   + √(log (log₂ (2 / ρ)) / m) + √(log (2 / δ) / (2 m)).
 ``` -/
 theorem convexHull_signClass_vc_uniform_margin_bound {α : Type*} [Finite α] (D : PMF (α × Bool))
-    {m d : ℕ} (hm : 0 < m) {C : ConceptClass α Bool}
+    {m d : ℕ} (hd : 0 < d) {C : ConceptClass α Bool}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) (hdm : d ≤ m)
     {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
@@ -196,11 +194,12 @@ theorem convexHull_signClass_vc_uniform_margin_bound {α : Type*} [Finite α] (D
         (D.toOuterMeasure {p | signVal p.2 * f p.1 ≤ 0}).toReal}).toReal ≤ δ := by
   have := Fintype.ofFinite α
   refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
-    (convexHull_uniform_margin_bound (H := signClass C) D hm
+    (convexHull_uniform_margin_bound (H := signClass C) D (hd.trans_le hdm)
       (fun _ hf => abs_le_one_of_mem_signClass hf) zero_lt_one hδ)
   rintro S ⟨f, hf, ρ, hρ, hlt⟩
   have hmul := mul_le_mul_of_nonneg_left
-    (rademacherComplexity_signClass_le_vc (D.map Prod.fst) hC hdm) (div_nonneg zero_le_four hρ.1.le)
+    (rademacherComplexity_signClass_le_vc (D.map Prod.fst) hd hC hdm)
+    (div_nonneg zero_le_four hρ.1.le)
   exact ⟨f, hf, ρ, hρ, by rw [mul_one]; linarith⟩
 
 /-! ### Normalized AdaBoost score and convex-hull membership -/
@@ -313,18 +312,17 @@ theorem signVal_mul_normalizedScore_nonpos_of_adaBoost_ne {S : Fin m → α × B
 /-- **Uniform `T`-independent margin bound for AdaBoost**
 [SchapireFreundBartlettLee1998, Theorem 2] [MohriRostamizadehTalwalkar2018, Section 7.3.3,
 Corollary 7.6 fixed-`ρ` VC bound with uniform-in-`ρ` remark via Theorem 5.9, p. 158]: on a finite
-domain `α`, for a base class
-`C : ConceptClass α Bool` with every shattered finite set of size at most
-`d ≤ m`, with probability at least `1 - δ` over `S ~ D^m`, **every** weak learner `A` whose
-first `T > 0` rounds lie in `C` with weighted errors `< 1/2` and **every** margin `ρ ∈ (0, 1]`
-satisfy
+domain `α`, for a base class `C : ConceptClass α Bool` with every shattered finite set of size at
+most `d` (`0 < d ≤ m`), with probability at least `1 - δ` over `S ~ D^m`, **every** weak learner
+`A` whose first `T > 0` rounds lie in `C` with weighted errors `< 1/2` and **every** margin
+`ρ ∈ (0, 1]` satisfy
 ```
 Pr_D[adaBoost S A T x ≠ y] ≤ R̂_{S, ρ}(normalizedScore S A T)
   + (4 / ρ) √(2 d log (e m / d) / m) + √(log (log₂ (2 / ρ)) / m) + √(log (2 / δ) / (2 m)).
 ```
 Note the bound does not depend on the number of boosting rounds `T`. -/
 theorem adaBoost_uniform_margin_bound_vc {α : Type*} [Finite α] (D : PMF (α × Bool))
-    {m d : ℕ} (hm : 0 < m) {C : ConceptClass α Bool}
+    {m d : ℕ} (hd : 0 < d) {C : ConceptClass α Bool}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) (hdm : d ≤ m)
     {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
@@ -338,7 +336,7 @@ theorem adaBoost_uniform_margin_bound_vc {α : Type*} [Finite α] (D : PMF (α �
             √(Real.log (2 / δ) / (2 * m)) <
           (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ δ := by
   refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
-    (convexHull_signClass_vc_uniform_margin_bound D hm hC hdm hδ)
+    (convexHull_signClass_vc_uniform_margin_bound D hd hC hdm hδ)
   rintro S ⟨A, T, hT, hmem, hε, ρ, hρ, hlt⟩
   refine ⟨normalizedScore S A T, normalizedScore_mem_convexHull hT hmem hε, ρ, hρ, ?_⟩
   have hZ : (¬ ∃ t < T, (rounds S A t).error S = 0) → 0 < totalVote S A T := fun hz =>
@@ -362,20 +360,7 @@ private theorem exp_mul_voteWeight_mul_two_sqrt {ε ρ : ℝ} (hε₀ : 0 < ε) 
     exp (ρ * voteWeight ε) * (2 * √(ε * (1 - ε))) =
       2 * ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2) := by
   have h1m : 0 < 1 - ε := by linarith
-  have harg : ρ * (Real.log ((1 - ε) / ε) / 2) = Real.log ((1 - ε) / ε) * (ρ / 2) := by ring
-  have hexp : exp (ρ * voteWeight ε) = (1 - ε) ^ (ρ / 2) * ε ^ (-(ρ / 2)) := by
-    rw [voteWeight, harg, ← Real.rpow_def_of_pos (div_pos h1m hε₀),
-      Real.div_rpow h1m.le hε₀.le, div_eq_mul_inv, Real.rpow_neg hε₀.le]
-  have hsqrt : √(ε * (1 - ε)) = ε ^ ((1 : ℝ) / 2) * (1 - ε) ^ ((1 : ℝ) / 2) := by
-    rw [Real.sqrt_eq_rpow, Real.mul_rpow hε₀.le h1m.le]
-  rw [hexp, hsqrt]
-  calc (1 - ε) ^ (ρ / 2) * ε ^ (-(ρ / 2)) *
-        (2 * (ε ^ ((1 : ℝ) / 2) * (1 - ε) ^ ((1 : ℝ) / 2)))
-      = 2 * (ε ^ ((1 : ℝ) / 2) * ε ^ (-(ρ / 2))) *
-          ((1 - ε) ^ ((1 : ℝ) / 2) * (1 - ε) ^ (ρ / 2)) := by ring
-    _ = 2 * ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2) := by
-        rw [← Real.rpow_add hε₀, ← Real.rpow_add h1m]
-        ring_nf
+  real_log [voteWeight]
 
 /-- Monotonicity of `ε ↦ ε ^ p * (1 - ε) ^ (1 - p)` on `(0, p]`, by `log t ≤ t - 1`. -/
 private theorem rpow_mul_one_sub_rpow_le {ε b p : ℝ} (hε₀ : 0 < ε) (hεb : ε ≤ b)
@@ -394,10 +379,7 @@ private theorem rpow_mul_one_sub_rpow_le {ε b p : ℝ} (hε₀ : 0 < ε) (hεb 
       (b - ε) * (b - p) / (b * (1 - b)) by field_simp; ring]
     exact div_nonpos_of_nonpos_of_nonneg
       (mul_nonpos_of_nonneg_of_nonpos (by linarith) (by linarith)) (by positivity)
-  rw [Real.log_div hε₀.ne' hb₀.ne', Real.log_div hε₁.ne' hb₁.ne'] at hlog
-  rw [Real.rpow_def_of_pos hε₀, Real.rpow_def_of_pos hε₁, Real.rpow_def_of_pos hb₀,
-    Real.rpow_def_of_pos hb₁, ← Real.exp_add, ← Real.exp_add]
-  exact Real.exp_le_exp.mpr (by linarith)
+  real_log [hlog]
 
 /-- For `y > 1`, `2 * log y < y - y⁻¹`, since `(y - y⁻¹ - 2 log y)' = (1 - y⁻¹)² > 0`. -/
 private theorem two_mul_log_lt_sub_inv {y : ℝ} (hy : 1 < y) : 2 * Real.log y < y - y⁻¹ := by
@@ -445,13 +427,6 @@ private theorem log_margin_factor_neg {x : ℝ} (hx₀ : 0 < x) (hx₁ : x < 1) 
     exact div_neg_of_neg_of_pos (sub_neg.mpr (two_mul_log_lt_sub_inv hy)) (by norm_num)
   simpa [f] using hanti ⟨le_rfl, hx₀.le⟩ ⟨hx₀.le, le_rfl⟩ hx₀
 
-/-- Rewrite `((1 - 2 γ) ^ (1 - ρ)) * ((1 + 2 γ) ^ (1 + ρ))` as `exp` of a log combination. -/
-private theorem exp_log_marginFactor {γ ρ : ℝ} (h1m : 0 < 1 - 2 * γ) (h1p : 0 < 1 + 2 * γ) :
-    exp ((1 - ρ) * Real.log (1 - 2 * γ) + (1 + ρ) * Real.log (1 + 2 * γ)) =
-      (1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ) := by
-  rw [Real.exp_add, mul_comm (1 - ρ), Real.rpow_def_of_pos h1m,
-    mul_comm (1 + ρ), Real.rpow_def_of_pos h1p]
-
 /-- Convex-combination identity splitting the log margin factor between `ρ = 0` and `ρ = γ`. -/
 private theorem log_marginFactor_affine {γ ρ : ℝ} (hγ : γ ≠ 0) :
     (1 - ρ) * Real.log (1 - 2 * γ) + (1 + ρ) * Real.log (1 + 2 * γ) =
@@ -473,8 +448,7 @@ theorem marginFactor_lt_one {γ ρ : ℝ} (hγ₀ : 0 < γ) (hγ₁ : γ < 1 / 2
   have h1m : 0 < 1 - 2 * γ := by linarith
   have h1p : 0 < 1 + 2 * γ := by linarith
   have hzero : Real.log (1 - 2 * γ) + Real.log (1 + 2 * γ) < 0 := by
-    rw [← Real.log_mul h1m.ne' h1p.ne']
-    exact Real.log_neg (by positivity) (by nlinarith)
+    real_log [show (1 - 2 * γ) * (1 + 2 * γ) < 1 by nlinarith]
   have hsum_neg : (1 - ρ) * Real.log (1 - 2 * γ) + (1 + ρ) * Real.log (1 + 2 * γ) < 0 := by
     rw [log_marginFactor_affine hγ₀.ne']
     rcases eq_or_lt_of_le hρ₀ with rfl | hρ_pos
@@ -483,7 +457,7 @@ theorem marginFactor_lt_one {γ ρ : ℝ} (hγ₀ : 0 < γ) (hγ₁ : γ < 1 / 2
         (sub_nonneg.mpr ((div_le_one hγ₀).2 hργ)) hzero.le
       have h2 := mul_neg_of_pos_of_neg (div_pos hρ_pos hγ₀) (log_marginFactor_at_edge_neg hγ₀ hγ₁)
       linarith
-  simpa only [exp_log_marginFactor h1m h1p, Real.exp_zero] using Real.exp_lt_exp.mpr hsum_neg
+  real_log [hsum_neg]
 
 /-- Exponential upper bound for the per-round margin factor: for `0 < γ < 1/2` and `0 ≤ ρ ≤ γ`,
 `√((1 - 2 γ) ^ (1 - ρ) * (1 + 2 γ) ^ (1 + ρ)) ≤ exp (-2 γ (γ - ρ))`. At `ρ = 0`, this recovers
@@ -504,17 +478,16 @@ theorem sqrt_marginFactor_le_exp {γ ρ : ℝ} (hγ₀ : 0 < γ) (hγ₁ : γ < 
       (log_marginFactor_at_edge_neg hγ₀ hγ₁).le
     have h3 : (1 - ρ / γ) * (-(4 * γ ^ 2)) = -(4 * γ * (γ - ρ)) := by field_simp
     linarith
-  rw [Real.sqrt_le_left (by positivity), ← Real.exp_natCast_mul, ← exp_log_marginFactor h1m h1p]
-  exact Real.exp_le_exp.mpr (hle.trans_eq (by push_cast; ring))
+  real_log [hle]
 
 open OnlineLearning.Experts in
 /-- **AdaBoost empirical margin distribution bound, product form**
-[SchapireFreundBartlettLee1998, Theorem 5]: for any `ρ < 1`, if every round `t < T` has weighted
-error `εₜ < 1/2` (so positive vote weight `wₜ > 0`, and if some round hits `εₜ = 0` every point
-has margin `+1`), the fraction of sample points with signed margin at most `ρ` under
-`normalizedScore S A T` is at most
+[SchapireFreundBartlettLee1998, Theorem 5]: on a nonempty sample (`0 < m`) and for any `ρ < 1`, if
+every round `t < T` has weighted error `εₜ < 1/2` (so positive vote weight `wₜ > 0`, and if some
+round hits `εₜ = 0` every point has margin `+1`), the fraction of sample points with signed margin
+at most `ρ` under `normalizedScore S A T` is at most
 `∏ t < T, 2 εₜ ^ ((1 - ρ) / 2) (1 - εₜ) ^ ((1 + ρ) / 2)`. -/
-theorem marginCount_normalizedScore_le_prod (S : Fin m → α × Bool)
+theorem marginCount_normalizedScore_le_prod (S : Fin m → α × Bool) (hm : 0 < m)
     (A : (Fin m → ℝ) → α → Bool) {T : ℕ} (hT : 0 < T) {ρ : ℝ} (hρ : ρ < 1)
     (hε : ∀ t < T, (rounds S A t).error S < 1 / 2) :
     ((univ.filter fun i : Fin m =>
@@ -531,8 +504,6 @@ theorem marginCount_normalizedScore_le_prod (S : Fin m → α × Bool)
   · simp [normalizedScore_of_exists_error_zero S A hz,
       hyp_eq_of_error_eq_zero S A (Nat.find_spec hz).2, signVal_mul_self, not_le.mpr hρ,
       hprod_nonneg]
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simpa using hprod_nonneg
   have : NeZero m := ⟨hm.ne'⟩
   have hε₀ : ∀ t < T, 0 < (rounds S A t).error S := fun t ht =>
     (rounds_error_nonneg S A t).lt_of_ne fun h => hz ⟨t, ht, h.symm⟩
@@ -571,12 +542,12 @@ theorem marginCount_normalizedScore_le_prod (S : Fin m → α × Bool)
         rw [potential_lossSeq_eq S A hz hε₁]; ring
 
 /-- **AdaBoost empirical margin distribution bound, edge form**
-[SchapireFreundBartlettLee1998, Theorem 5]: if every round `t < T` has weighted error at most
-`1/2 - γ` with `0 < γ < 1/2`, then for every margin `ρ ∈ [0, 2 γ]`,
+[SchapireFreundBartlettLee1998, Theorem 5]: on a nonempty sample (`0 < m`), if every round `t < T`
+has weighted error at most `1/2 - γ` with `0 < γ < 1/2`, then for every margin `ρ ∈ [0, 2 γ]`,
 ```
 Pr_{i ∼ S}[yᵢ · normalizedScore(xᵢ) ≤ ρ] ≤ ((1 - 2 γ)^(1 - ρ) (1 + 2 γ)^(1 + ρ))^(T / 2).
 ``` -/
-theorem marginCount_normalizedScore_le_pow (S : Fin m → α × Bool)
+theorem marginCount_normalizedScore_le_pow (S : Fin m → α × Bool) (hm : 0 < m)
     (A : (Fin m → ℝ) → α → Bool) {T : ℕ} (hT : 0 < T) {γ ρ : ℝ}
     (hγ₀ : 0 < γ) (hγ₁ : γ < 1 / 2) (hρ₀ : 0 ≤ ρ) (hρ : ρ ≤ 2 * γ)
     (hε : ∀ t < T, (rounds S A t).error S ≤ 1 / 2 - γ) :
@@ -585,7 +556,7 @@ theorem marginCount_normalizedScore_le_pow (S : Fin m → α × Bool)
       (√((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ))) ^ T := by
   have hρ_lt : ρ < 1 := by linarith
   have hε_lt : ∀ t < T, (rounds S A t).error S < 1 / 2 := fun t ht => by linarith [hε t ht]
-  refine (marginCount_normalizedScore_le_prod S A hT hρ_lt hε_lt).trans ?_
+  refine (marginCount_normalizedScore_le_prod S hm A hT hρ_lt hε_lt).trans ?_
   have hterm : ∀ t ∈ range T,
       2 * (rounds S A t).error S ^ ((1 - ρ) / 2) *
         (1 - (rounds S A t).error S) ^ ((1 + ρ) / 2) ≤
@@ -600,25 +571,10 @@ theorem marginCount_normalizedScore_le_pow (S : Fin m → α × Bool)
       rw [show 1 - (1 - ρ) / 2 = (1 + ρ) / 2 by ring] at hmono
       have h1m : 0 < 1 - 2 * γ := by linarith
       have h1p : 0 < 1 + 2 * γ := by linarith
-      have hhalf_eq : 2 * (1 / 2 - γ) ^ ((1 - ρ) / 2) * (1 - (1 / 2 - γ)) ^ ((1 + ρ) / 2) =
-          √((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ)) := by
-        rw [show 1 - (1 / 2 - γ : ℝ) = (1 + 2 * γ) / 2 by ring,
-          show (1 / 2 - γ : ℝ) = (1 - 2 * γ) / 2 by ring,
-          Real.div_rpow h1m.le zero_le_two, Real.div_rpow h1p.le zero_le_two,
-          Real.sqrt_eq_rpow, Real.mul_rpow (Real.rpow_nonneg h1m.le _)
-            (Real.rpow_nonneg h1p.le _),
-          ← Real.rpow_mul h1m.le, ← Real.rpow_mul h1p.le]
-        have h2pow : (2 : ℝ) ^ ((1 - ρ) / 2) * (2 : ℝ) ^ ((1 + ρ) / 2) = 2 := by
-          rw [← Real.rpow_add zero_lt_two,
-            show (1 - ρ) / 2 + (1 + ρ) / 2 = 1 by ring, Real.rpow_one]
-        rw [mul_assoc, ← mul_div_mul_comm, h2pow, mul_div_cancel₀ _ two_ne_zero]
-        ring_nf
-      calc 2 * ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2)
-          = 2 * (ε ^ ((1 - ρ) / 2) * (1 - ε) ^ ((1 + ρ) / 2)) := by ring
-        _ ≤ 2 * ((1 / 2 - γ) ^ ((1 - ρ) / 2) * (1 - (1 / 2 - γ)) ^ ((1 + ρ) / 2)) :=
-            mul_le_mul_of_nonneg_left hmono zero_le_two
-        _ = √((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ)) := by
-            rw [← mul_assoc, hhalf_eq]
+      have h1e : 0 < 1 - ε := by linarith [hε t (mem_range.mp ht)]
+      rw [show (1 / 2 - γ : ℝ) = (1 - 2 * γ) / 2 by ring,
+        show 1 - (1 - 2 * γ) / 2 = (1 + 2 * γ) / 2 by ring] at hmono
+      real_log [hmono]
   calc ∏ t ∈ range T, 2 * (rounds S A t).error S ^ ((1 - ρ) / 2) *
         (1 - (rounds S A t).error S) ^ ((1 + ρ) / 2)
       ≤ ∏ _t ∈ range T, √((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ)) :=
@@ -628,22 +584,21 @@ theorem marginCount_normalizedScore_le_pow (S : Fin m → α × Bool)
     _ = (√((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ))) ^ T := by
         rw [prod_const, card_range]
 
-/-- **Exponential decay of AdaBoost's empirical margin loss**: if every round `t < T` has
-weighted error at most `1/2 - γ` (`0 < γ < 1/2`), then for every margin `ρ ∈ [0, γ]`, the fraction
-of training examples with margin at most `ρ` is at most `exp (-2 γ (γ - ρ) T)`. Setting `ρ = 0`
-recovers `exp (-2 γ² T)`. -/
-theorem marginCount_normalizedScore_le_exp (S : Fin m → α × Bool)
+/-- **Exponential decay of AdaBoost's empirical margin loss**: on a nonempty sample (`0 < m`), if
+every round `t < T` has weighted error at most `1/2 - γ` (`0 < γ < 1/2`), then for every margin
+`ρ ∈ [0, γ]`, the fraction of training examples with margin at most `ρ` is at most
+`exp (-2 γ (γ - ρ) T)`. Setting `ρ = 0` recovers `exp (-2 γ² T)`. -/
+theorem marginCount_normalizedScore_le_exp (S : Fin m → α × Bool) (hm : 0 < m)
     (A : (Fin m → ℝ) → α → Bool) {T : ℕ} (hT : 0 < T) {γ ρ : ℝ}
     (hγ₀ : 0 < γ) (hγ₁ : γ < 1 / 2) (hρ₀ : 0 ≤ ρ) (hργ : ρ ≤ γ)
     (hε : ∀ t < T, (rounds S A t).error S ≤ 1 / 2 - γ) :
     ((univ.filter fun i : Fin m =>
       signVal (S i).2 * normalizedScore S A T (S i).1 ≤ ρ).card : ℝ) / m ≤
       exp (-(2 * γ * (γ - ρ) * T)) := by
-  refine (marginCount_normalizedScore_le_pow S A hT hγ₀ hγ₁ hρ₀ (by linarith) hε).trans ?_
-  calc (√((1 - 2 * γ) ^ (1 - ρ) * (1 + 2 * γ) ^ (1 + ρ))) ^ T
-      ≤ (exp (-(2 * γ * (γ - ρ)))) ^ T :=
-        pow_le_pow_left₀ (Real.sqrt_nonneg _) (sqrt_marginFactor_le_exp hγ₀ hγ₁ hρ₀ hργ) T
-    _ = exp (-(2 * γ * (γ - ρ) * T)) := by rw [← Real.exp_natCast_mul]; ring_nf
+  refine (marginCount_normalizedScore_le_pow S hm A hT hγ₀ hγ₁ hρ₀ (by linarith) hε).trans ?_
+  have h1m : 0 < 1 - 2 * γ := by linarith
+  have h1p : 0 < 1 + 2 * γ := by linarith
+  real_log [sqrt_marginFactor_le_exp hγ₀ hγ₁ hρ₀ hργ]
 
 /-- **End-to-end margin generalization bound for AdaBoost under an edge assumption**
 [SchapireFreundBartlettLee1998, Theorems 2 and 5] [MohriRostamizadehTalwalkar2018, Section 7.3.3,
@@ -651,15 +606,15 @@ Corollary 7.6 fixed-`ρ` VC bound with uniform-in-`ρ` remark via Theorem 5.9 an
 pp. 158–160]: combines `adaBoost_uniform_margin_bound_vc` with
 `marginCount_normalizedScore_le_exp` (`R̂_{S, ρ} ≤ #{i | margin ≤ ρ} / m ≤
 exp (-2 γ (γ - ρ) T)`). On a finite domain `α`, for a base class `C` of VC dimension at most
-`d ≤ m`, with probability at least `1 - δ` over `S ~ D^m`, for every weak learner `A` returning
-hypotheses in `C` with round errors `≤ 1/2 - γ` (`0 < γ < 1/2`), every `T > 0`, and every margin
-`ρ ∈ (0, γ]`,
+`d` (`0 < d ≤ m`), with probability at least `1 - δ` over `S ~ D^m`, for every weak learner `A`
+returning hypotheses in `C` with round errors `≤ 1/2 - γ` (`0 < γ < 1/2`), every `T > 0`, and every
+margin `ρ ∈ (0, γ]`,
 ```
 Pr_D[adaBoost S A T x ≠ y] ≤ exp (-2 γ (γ - ρ) T)
   + (4 / ρ) √(2 d log (e m / d) / m) + √(log (log₂ (2 / ρ)) / m) + √(log (2 / δ) / (2 m)).
 ``` -/
 theorem adaBoost_generalization_bound_of_edge {α : Type*} [Finite α] (D : PMF (α × Bool))
-    {m d : ℕ} (hm : 0 < m) {C : ConceptClass α Bool}
+    {m d : ℕ} (hd : 0 < d) {C : ConceptClass α Bool}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) (hdm : d ≤ m)
     {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
@@ -673,10 +628,10 @@ theorem adaBoost_generalization_bound_of_edge {α : Type*} [Finite α] (D : PMF 
             √(Real.log (2 / δ) / (2 * m)) <
           (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ δ := by
   refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
-    (adaBoost_uniform_margin_bound_vc D hm hC hdm hδ)
+    (adaBoost_uniform_margin_bound_vc D hd hC hdm hδ)
   rintro S ⟨A, T, γ, ρ, hT, hγ₀, hγ₁, hρ₀, hργ, hmem, hε, hlt⟩
   have hloss := (empiricalMarginLoss_le_count_div hρ₀ (normalizedScore S A T) S).trans
-    (marginCount_normalizedScore_le_exp S A hT hγ₀ hγ₁ hρ₀.le hργ hε)
+    (marginCount_normalizedScore_le_exp S (hd.trans_le hdm) A hT hγ₀ hγ₁ hρ₀.le hργ hε)
   refine ⟨A, T, hT, hmem, fun t ht => by linarith [hε t ht],
     ρ, ⟨hρ₀, le_trans hργ (by linarith)⟩, ?_⟩
   linarith

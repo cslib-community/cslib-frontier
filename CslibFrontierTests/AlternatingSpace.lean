@@ -15,7 +15,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Marking
 A one-state machine that emits its move and halts decides `Set.univ` (existential) and `∅`
 (universal) within space `0`, so both are in `AL`, `APSPACE`, `P` and `EXP` through the explicit
 machines and the inclusions. A variant with one work tape, which writes a cell before halting,
-exercises a nonzero space bound. A one-state machine whose move `false` loops and whose move `true`
+exercises a nonzero space bound, and an input-reading variant decides the non-constant language of
+bit strings starting with `true` in `AL` and `ASPACE`, separating YES and NO inputs. A one-state
+machine whose move `false` loops and whose move `true`
 halts with output `[true]` separates the least fixed point from the greatest. Existential, it
 accepts every input. Universal, every finite strategy fails, because the move `false` never halts,
 so it accepts no input: it recognizes `∅` within space `0` but decides nothing, since it has an
@@ -48,7 +50,7 @@ private theorem next_emitMove (u b : Bool) (input : List Bool) :
 /-- Every list of one move halts. -/
 private theorem runsInTime_emitMove (u : Bool) (input : List Bool) :
     (emitMove u).toPTM.toNTM.RunsInTime input 1 := by
-  refine MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  refine (emitMove u).toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
   exact (next_emitMove u b input).1
 
@@ -119,7 +121,7 @@ private theorem next_writeEmit (b : Bool) (input : List Bool) :
 /-- The machine decides `Set.univ` within one step. -/
 private theorem decidesInTime_writeEmit :
     writeEmit.DecidesInTime encBits Set.univ fun _ => 1 := fun a => by
-  refine ⟨MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_, iff_of_true trivial
+  refine ⟨writeEmit.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_, iff_of_true trivial
     ⟨1, (writeEmit.acceptsWithin_succ_of_existential (q := ()) rfl rfl).mpr
       ⟨true, (next_writeEmit true a).1, (next_writeEmit true a).2⟩⟩⟩
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
@@ -148,6 +150,83 @@ example : (∅ : Set (List Bool)) ∈ ASPACE encBits Nat.log2 ∧
       decidesInTime_writeEmit.decidesInSpace.mono fun _ => by simp⟩
   rw [← AL_eq_ASPACE]
   exact ⟨hempty, huniv, mem_APSPACE_iff_exists_mem_ASPACE.mpr ⟨0, huniv⟩⟩
+
+/-! ### An input-reading witness for `AL` and `ASPACE` -/
+
+/-- Words whose first bit is `true`. -/
+private def firstBitLang : Set (List Bool) := {w | w.headD false = true}
+
+/-- Existential alternating machine with one work tape that writes the first input bit onto its
+work tape, moves its work head right, and halts in one step emitting `b && sym.getD false` on move
+`b`. -/
+private def readFirstWriteATM : MultiTapeATM 1 Bool Unit where
+  toPTM :=
+    { initial := ()
+      tr := fun _ sym _ _ b =>
+        .step ⟨0, fun _ => (some (some (sym.getD false)), 1),
+          some (b && sym.getD false), none⟩ Empty.elim Empty.elim }
+  universal _ := false
+
+private theorem next_readFirstWriteATM (b : Bool) (input : List Bool) :
+    (readFirstWriteATM.next b (readFirstWriteATM.toPTM.toNTM.initCfg input)).state = none ∧
+      (readFirstWriteATM.next b (readFirstWriteATM.toPTM.toNTM.initCfg input)).output =
+        [b && input.headD false] := by
+  rw [MultiTapeATM.next_of_state _ (q := ()) rfl]
+  cases input <;> exact ⟨rfl, rfl⟩
+
+private theorem runsInTime_readFirstWriteATM (input : List Bool) :
+    readFirstWriteATM.toPTM.toNTM.RunsInTime input 1 := by
+  refine readFirstWriteATM.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
+  exact (next_readFirstWriteATM b input).1
+
+private theorem decidesInTime_readFirstWriteATM :
+    readFirstWriteATM.DecidesInTime encBits firstBitLang fun _ => 1 := fun a => by
+  refine ⟨runsInTime_readFirstWriteATM a, ?_⟩
+  change a ∈ firstBitLang ↔ readFirstWriteATM.Accepts a
+  rw [MultiTapeATM.accepts_iff_acceptsWithin (runsInTime_readFirstWriteATM a),
+    readFirstWriteATM.acceptsWithin_succ_of_existential (q := ()) rfl rfl]
+  constructor
+  · intro ha
+    refine ⟨true, (next_readFirstWriteATM true a).1, ?_⟩
+    rw [(next_readFirstWriteATM true a).2, show a.headD false = true from ha]
+    rfl
+  · rintro ⟨b, -, hout⟩
+    rw [(next_readFirstWriteATM b a).2] at hout
+    exact (Bool.and_eq_true _ _ |>.mp (List.head_eq_of_cons_eq hout)).2
+
+/-- Non-constant input-reading witness for `AL` and `ASPACE`: `[true]` is accepted while `[false]`
+and `[]` are rejected, witnessing `firstBitLang` in `AL`, `ASPACE (log₂ n)`, `ASPACE (n ^ 0)`,
+`APSPACE`, `P`, and `EXP`. -/
+example :
+    [true] ∈ firstBitLang ∧ [false] ∉ firstBitLang ∧ ([] : List Bool) ∉ firstBitLang ∧
+    readFirstWriteATM.Accepts [true] ∧ ¬readFirstWriteATM.Accepts [false] ∧
+    firstBitLang ∈ AL encBits ∧
+    firstBitLang ∈ ASPACE encBits Nat.log2 ∧
+    firstBitLang ∈ ASPACE encBits (· ^ 0) ∧
+    firstBitLang ∈ APSPACE encBits ∧
+    firstBitLang ∈ P encBits ∧
+    firstBitLang ∈ EXP encBits := by
+  have hAL : firstBitLang ∈ AL encBits :=
+    ⟨1, Unit, inferInstance, readFirstWriteATM, 2,
+      decidesInTime_readFirstWriteATM.decidesInSpace.mono fun _ => by omega⟩
+  have hASPACE0 : firstBitLang ∈ ASPACE encBits (· ^ 0) :=
+    ⟨1, Unit, inferInstance, readFirstWriteATM, 2, 0,
+      decidesInTime_readFirstWriteATM.decidesInSpace.mono fun _ => by simp⟩
+  have haccTrue : readFirstWriteATM.Accepts [true] :=
+    (decidesInTime_readFirstWriteATM [true]).2.mp rfl
+  have hrejFalse : ¬readFirstWriteATM.Accepts [false] := fun h => by
+    have := (decidesInTime_readFirstWriteATM [false]).2.mpr h
+    simp [firstBitLang] at this
+  exact ⟨rfl, by simp [firstBitLang], by simp [firstBitLang], haccTrue, hrejFalse,
+    hAL, AL_eq_ASPACE ▸ hAL, hASPACE0, mem_APSPACE_iff_exists_mem_ASPACE.mpr ⟨0, hASPACE0⟩,
+    AL_subset_P hAL, APSPACE_subset_EXP (AL_subset_APSPACE hAL)⟩
+
+/-- `ASPACE (log₂ n) ⊆ DTIME (2 ^ O(log₂ n))` on the non-constant input-reading decider. -/
+example : ∃ c, firstBitLang ∈ DTIME encBits fun n => 2 ^ (c * Nat.log2 n) :=
+  exists_mem_DTIME_of_mem_ASPACE_of_log2_le (fun _ => le_rfl)
+    (AL_eq_ASPACE ▸ ⟨1, Unit, inferInstance, readFirstWriteATM, 2,
+      decidesInTime_readFirstWriteATM.decidesInSpace.mono fun _ => by omega⟩)
 
 /-! ### A machine whose move `false` loops -/
 
@@ -228,10 +307,11 @@ example (s : List Bool → ℕ) (A : Set (List Bool)) :
     ¬(loopOrAccept true).DecidesInSpace encBits A s := by
   rintro ⟨-, h⟩
   obtain ⟨t, ht⟩ := h []
-  have := MultiTapeATM.runsInTime_iff_stepCoins.mp ht (List.replicate t false)
-    (List.length_replicate ..)
-  rw [state_stepCoins_false] at this
-  exact Option.some_ne_none _ this
+  have hhalt : ((loopOrAccept true).toPTM.stepCoins (List.replicate t false)
+      ((loopOrAccept true).toPTM.toNTM.initCfg (encBits []))).state = none :=
+    (loopOrAccept true).toPTM.halted_stepCoins ht (List.length_replicate ..).ge
+  rw [state_stepCoins_false] at hhalt
+  exact Option.some_ne_none _ hhalt
 
 /-- The recognizer theorems apply to machines with infinite branches. -/
 example : (∅ : Set (List Bool)) ∈ P encBits ∧ (Set.univ : Set (List Bool)) ∈ EXP encBits :=

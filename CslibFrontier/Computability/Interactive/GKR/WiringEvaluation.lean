@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Computing a GKR wiring extension from Boolean wiring
@@ -50,7 +51,7 @@ private def wiringTerm {I : Type} (wiring : WiringQuery I → Bool)
   if wiring a then wiringWeight q a else 0
 
 /-- Number of Boolean triples in a wiring query. The circuit uses bit-widths as layer sizes. -/
-def LayeredCircuit.wiringTripleCount (C : LayeredCircuit) (i : ℕ) : ℕ :=
+@[expose] def LayeredCircuit.wiringTripleCount (C : LayeredCircuit) (i : ℕ) : ℕ :=
   2 ^ C.width (i + 1) * 2 ^ C.width i * 2 ^ C.width i
 
 /-- Stream the wiring predicate over triples of Boolean labels, reducing the interpolation sum
@@ -124,6 +125,25 @@ theorem evalWiringByEnumeration_lt {I : Type} (C : I → LayeredCircuit)
     evalWiringByEnumeration C wiring q < q.modulus := by
   rw [evalWiringByEnumeration, modSum_eq_sum_mod, max_eq_left hp]
   exact Nat.mod_lt _ hp
+
+/-- Explicit modular-sum specification of `evalWiringByEnumeration` over all enumerated Boolean
+label triples. -/
+theorem evalWiringByEnumeration_eq {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (q : WiringMLEQuery I) :
+    evalWiringByEnumeration C wiring q =
+      (∑ j ∈ Finset.range ((C q.index).wiringTripleCount q.layer),
+        let kOut := (C q.index).width (q.layer + 1)
+        let kIn := (C q.index).width q.layer
+        let n := 2 ^ kIn
+        let a : WiringQuery I := ⟨q.index, q.gate, q.layer,
+          binaryWord kOut (j / n / n), binaryWord kIn (j / n % n),
+          binaryWord kIn (j % n)⟩
+        if wiring a then
+          (evalIndicatorMod q.modulus a.outGate q.z *
+            evalIndicatorMod q.modulus a.leftGate q.y *
+            evalIndicatorMod q.modulus a.rightGate q.w) % max q.modulus 1
+        else 0) % max q.modulus 1 :=
+  modSum_eq_sum_mod _ _ _ q
 
 section Runtime
 
@@ -209,12 +229,8 @@ theorem computableInO_evalWiringByEnumeration (hu : LayeredCircuit.IsLogSpaceUni
       split <;> first | exact Nat.mod_lt _ (by omega) | omega)
     bound bound (fun q i hi => (hstep (q, i)).1.trans (hmono (hlen q i hi)))
     (fun q i hi => (hstep (q, i)).2.trans (hmono (hlen q i hi)))
-  have hcountLen := hcount.polyBounded_length
-  have hsize : PolyBounded (fun q => (encQ q).length) (fun q =>
-      2 * (encQ q).length + 1 + (encNat (count q)).length) :=
-    ((((PolyBounded.const 2).mul PolyBounded.self).add (.const 1)).add hcountLen)
-  have hb := (PolyBounded.of_polynomiallyBounded id hp).comp hsize
-  obtain ⟨b, e, hbe⟩ := hb.exists_le
+  obtain ⟨b, e, hbe⟩ :=
+    (show PolyBounded (fun q => (encQ q).length) bound by growth_poly).exists_le
   refine ⟨fun n => a * (n + 1) ^ d + b * (n + 1) ^ e, by fun_prop,
     heval.mono_le (fun q => Nat.mul_le_mul_left _ (Nat.add_le_add_left (hbe q) _))
       (fun q => Nat.add_le_add_left (hbe q) _)⟩

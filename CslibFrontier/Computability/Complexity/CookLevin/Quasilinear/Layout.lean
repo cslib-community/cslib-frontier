@@ -17,32 +17,37 @@ import Mathlib.Data.List.GetD
 /-!
 # The layout of the quasilinear formula
 
-For a nondeterministic machine `ntm` with `k` work tapes, a slack `κ` and an input `x` of length
-`n`, the formula of the quasilinear Cook–Levin reduction describes `N = 2 ^ τ` step records, with
-`τ = n + κ + 1` (`StepRecord`, in `CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.
-RecordRun`). Its variables are natural numbers of four kinds, told apart by their residue modulo
-`8`: two constants, the bits of the records, the arrays of one sorting network per work tape, and
-the flags of those networks. Above all of them come the fresh variables of the gadgets
+For a nondeterministic machine `ntm` with `k` work tapes that sweeps its input
+(`Turing.MultiTapeNTM.SweepsInput`), a parameter `κ` and an input `x`, the formula of the
+quasilinear Cook–Levin reduction describes `N = 2 ^ τ` step records, with `τ = κ + 1`
+(`StepRecord`, in `CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.RecordRun`). The
+constraints take the input as a function `X` giving the symbol under the input head at each time;
+for the input `x` it is `fun t => x[t]?`. The formula's variables are natural numbers of four
+kinds, told apart by their residue modulo `8`: two constants, the bits of the records, the arrays
+of one sorting network per work tape, and the flags of those networks. Above all of them come the
+fresh variables of the gadgets
 (`CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Gate`), one block per constraint.
 
 A record holds the bits of its finite part (`Ctrl`): the state, the symbol under the input head,
 the input move, the emitted symbol, the view of the output, and, for each work tape, the symbol
-read, the symbol written, the move and the symbol left under the head. Then come the input-head
-position, in `n + 2` bits, and the work-head positions, offset by `N`, in `τ + 2` bits each.
+read, the symbol written, the move and the symbol left under the head. Then come the work-head
+positions, offset by `N`, in `τ + 2` bits each. There is no input-head position: a machine that
+sweeps its input reads bit `t` of `x`, or a blank, at time `t`.
 
-The constraints form the nine `Family`s (`famDefs`, `famCons`): the constants; the first record;
+The constraints form the eight `Family`s (`famDefs`, `famCons`): the constants; the first record;
 the last record; for each step, a table of the pairs of finite parts that a step can take
-(`Allowed`); the input-head moves; the symbols under the input head; the work-head moves; the
-switches of the sorting networks, whose flags are free; and, for each position of the sorted records
-of a tape, the check that the keys increase and that each symbol read is what the previous visit of
-the cell left there.
+(`Allowed`); the symbol under the input head of each record; the work-head moves; for each position
+of the sorted records of a tape, the check that the keys increase and that each symbol read is what
+the previous visit of the cell left there; and the switches of the sorting networks, whose flags
+are free. Only the family of the symbols under the input head depends on `X`, and its constraint
+`t` only on `X t`.
 
 ## Main definitions
 
 * `Cslib.Complexity.CookLevin.Quasilinear.Ctrl`, `Ctrl.Allowed`: finite parts of records and the
   pairs a step can take.
 * `Cslib.Complexity.CookLevin.Quasilinear.ctrlBit`, `decCtrl`: their bits and their decoding.
-* `Cslib.Complexity.CookLevin.Quasilinear.Family`: the nine families of constraints.
+* `Cslib.Complexity.CookLevin.Quasilinear.Family`: the eight families of constraints.
 * `Cslib.Complexity.CookLevin.Quasilinear.Layout`: the parameters and variables of the formula.
 * `Cslib.Complexity.CookLevin.Quasilinear.Layout.famDefs`, `Layout.famCons`: its constraints.
 -/
@@ -120,6 +125,7 @@ end Ctrl
 /-! ### Codes of the fields -/
 
 /-- The two bits of a symbol: `00` blank, `10` false, `01` true. -/
+@[scoped grind =]
 def symBit : Option Bool → ℕ → Bool
   | none, _ => false
   | some false, i => decide (i = 0)
@@ -133,6 +139,7 @@ def writeBit : Option (Option Bool) → ℕ → Bool
   | some (some true), i => decide (i ≤ 1)
 
 /-- The two bits of a move: `00` stay, `10` right, `01` left. -/
+@[scoped grind =]
 def moveBit : SignType → ℕ → Bool
   | .zero, _ => false
   | .pos, i => decide (i = 0)
@@ -158,42 +165,39 @@ def decMove (f : ℕ → Bool) : SignType :=
 def decOut (f : ℕ → Bool) : OutView := OutView.ofIndex (bitsVal f 2)
 
 /-- Decoding the bits of a symbol gives the symbol. -/
-@[simp] theorem decSym_symBit (s : Option Bool) : decSym (symBit s) = s := by
+@[simp, scoped grind =] theorem decSym_symBit (s : Option Bool) : decSym (symBit s) = s := by
   rcases s with _ | _ | _ <;> rfl
 
 /-- Decoding the bits of a write gives the write. -/
-@[simp] theorem decWrite_writeBit (s : Option (Option Bool)) : decWrite (writeBit s) = s := by
+@[simp, scoped grind =] theorem decWrite_writeBit (s : Option (Option Bool)) :
+    decWrite (writeBit s) = s := by
   rcases s with _ | _ | _ | _ <;> rfl
 
 /-- Decoding the bits of a move gives the move. -/
-@[simp] theorem decMove_moveBit (m : SignType) : decMove (moveBit m) = m := by
+@[simp, scoped grind =] theorem decMove_moveBit (m : SignType) : decMove (moveBit m) = m := by
   rcases m with _ | _ | _ <;> rfl
 
 /-- Decoding the bits of a view of the output gives the view. -/
-@[simp] theorem decOut_outBit (o : OutView) : decOut (outBit o) = o := by
+@[simp, scoped grind =] theorem decOut_outBit (o : OutView) : decOut (outBit o) = o := by
   unfold decOut outBit
   rw [bitsVal_testBit _ _ (by have := o.index_lt; omega), OutView.ofIndex_index]
 
 /-- Decoding a symbol reads only the first two bits. -/
 theorem decSym_congr {f g : ℕ → Bool} (h : ∀ i < 2, f i = g i) : decSym f = decSym g := by
-  unfold decSym
-  rw [h 0 (by omega), h 1 (by omega)]
+  simp only [decSym, h 0 (by omega), h 1 (by omega)]
 
 /-- Decoding a write reads only the first two bits. -/
 private theorem decWrite_congr {f g : ℕ → Bool} (h : ∀ i < 2, f i = g i) :
     decWrite f = decWrite g := by
-  unfold decWrite
-  rw [h 0 (by omega), h 1 (by omega)]
+  simp only [decWrite, h 0 (by omega), h 1 (by omega)]
 
 /-- Decoding a move reads only the first two bits. -/
 theorem decMove_congr {f g : ℕ → Bool} (h : ∀ i < 2, f i = g i) : decMove f = decMove g := by
-  unfold decMove
-  rw [h 0 (by omega), h 1 (by omega)]
+  simp only [decMove, h 0 (by omega), h 1 (by omega)]
 
 /-- Decoding a view of the output reads only the first two bits. -/
 theorem decOut_congr {f g : ℕ → Bool} (h : ∀ i < 2, f i = g i) : decOut f = decOut g := by
-  unfold decOut
-  rw [bitsVal_congr h]
+  simp only [decOut, bitsVal_congr h]
 
 section States
 
@@ -214,17 +218,16 @@ noncomputable def decState (f : ℕ → Bool) : Option State :=
   if h : bitsVal f (stWidth State) < stWidth State then stateOfCode _ h else none
 
 /-- Decoding the bits of a state gives the state. -/
-@[simp] theorem decState_stateBit (q : Option State) : decState (stateBit q) = q := by
+@[simp, scoped grind =] theorem decState_stateBit (q : Option State) :
+    decState (stateBit q) = q := by
   unfold decState stateBit
   rw [dite_eq_left (by rw [bitsVal_testBit _ _ (stateCode_lt_two_pow q)]; exact stateCode_lt q)]
-  simp only [bitsVal_testBit _ _ (stateCode_lt_two_pow q)]
-  exact stateOfCode_stateCode q
+  simp only [bitsVal_testBit _ _ (stateCode_lt_two_pow q), stateOfCode_stateCode]
 
 /-- Decoding a state reads only the bits below the width of its code. -/
 theorem decState_congr {f g : ℕ → Bool} (h : ∀ i < stWidth State, f i = g i) :
     (decState f : Option State) = decState g := by
-  unfold decState
-  simp only [bitsVal_congr h]
+  simp only [decState, bitsVal_congr h]
 
 end States
 
@@ -235,9 +238,11 @@ section CtrlBits
 variable [Fintype State]
 
 /-- The width of the bits of a finite part. -/
+@[scoped grind =]
 def ctrlWidth (k : ℕ) (State : Type) [Fintype State] : ℕ := stWidth State + 8 + 8 * k
 
 /-- The offset of the bits of work tape `j` in a finite part. -/
+@[scoped grind =]
 def tapeOff (State : Type) [Fintype State] (j : ℕ) : ℕ := stWidth State + 8 + 8 * j
 
 /-- The bits of a finite part: the state, then two bits each for the symbol under the input head,
@@ -286,94 +291,60 @@ theorem decCtrl_congr {f g : ℕ → Bool} (h : ∀ i < ctrlWidth k State, f i =
   · funext j; exact decMove_congr fun i hi => h _ (by have := j.isLt; omega)
   · funext j; exact decSym_congr fun i hi => h _ (by have := j.isLt; omega)
 
-/-- The bits of work tape `j` in a finite part. -/
-private theorem ctrlBit_tape (c : Ctrl k State) (j : Fin k) {r : ℕ} (hr : r < 8) :
-    ctrlBit c (tapeOff State j + r) =
-      if r < 2 then symBit (c.read j) r
-      else if r < 4 then writeBit (c.write j) (r - 2)
-      else if r < 6 then moveBit (c.move j) (r - 4)
-      else symBit (c.after j) (r - 6) := by
-  unfold ctrlBit tapeOff
-  have hj := j.isLt
-  simp only [show ¬ stWidth State + 8 + 8 * (j : ℕ) + r < stWidth State by omega,
-    show ¬ stWidth State + 8 + 8 * (j : ℕ) + r < stWidth State + 2 by omega,
-    show ¬ stWidth State + 8 + 8 * (j : ℕ) + r < stWidth State + 4 by omega,
-    show ¬ stWidth State + 8 + 8 * (j : ℕ) + r < stWidth State + 6 by omega,
-    show ¬ stWidth State + 8 + 8 * (j : ℕ) + r < stWidth State + 8 by omega, ite_false]
-  rw [dite_eq_left ⟨by omega, by omega⟩]
-  have h1 : (stWidth State + 8 + 8 * (j : ℕ) + r - (stWidth State + 8)) / 8 = j := by omega
-  have h2 : (stWidth State + 8 + 8 * (j : ℕ) + r - (stWidth State + 8)) % 8 = r := by omega
-  simp only [h1, h2]
-
 /-- The bits of the state of a finite part. -/
+@[scoped grind =]
 theorem ctrlBit_state (c : Ctrl k State) {i : ℕ} (hi : i < stWidth State) :
     ctrlBit c i = stateBit c.state i := by
-  unfold ctrlBit
-  rw [ite_eq_left hi]
+  grind [ctrlBit]
 
 /-- The bits of the symbol under the input head of a finite part. -/
+@[scoped grind =]
 theorem ctrlBit_inSym (c : Ctrl k State) {i : ℕ} (hi : i < 2) :
     ctrlBit c (stWidth State + i) = symBit c.inSym i := by
-  unfold ctrlBit
-  simp only [show ¬ stWidth State + i < stWidth State by omega,
-    show stWidth State + i < stWidth State + 2 by omega, ite_false, ite_true,
-    Nat.add_sub_cancel_left]
+  grind [ctrlBit]
 
 /-- The bits of the input move of a finite part. -/
+@[scoped grind =]
 theorem ctrlBit_inMove (c : Ctrl k State) {i : ℕ} (hi : i < 2) :
     ctrlBit c (stWidth State + 2 + i) = moveBit c.inMove i := by
-  unfold ctrlBit
-  simp only [show ¬ stWidth State + 2 + i < stWidth State by omega,
-    show ¬ stWidth State + 2 + i < stWidth State + 2 by omega,
-    show stWidth State + 2 + i < stWidth State + 4 by omega, ite_false, ite_true,
-    Nat.add_sub_cancel_left]
+  grind [ctrlBit]
 
 /-- The bits of the emitted symbol of a finite part. -/
 private theorem ctrlBit_emit (c : Ctrl k State) {i : ℕ} (hi : i < 2) :
     ctrlBit c (stWidth State + 4 + i) = symBit c.emit i := by
-  unfold ctrlBit
-  simp only [show ¬ stWidth State + 4 + i < stWidth State by omega,
-    show ¬ stWidth State + 4 + i < stWidth State + 2 by omega,
-    show ¬ stWidth State + 4 + i < stWidth State + 4 by omega,
-    show stWidth State + 4 + i < stWidth State + 6 by omega, ite_false, ite_true,
-    Nat.add_sub_cancel_left]
+  grind [ctrlBit]
 
 /-- The bits of the view of the output of a finite part. -/
+@[scoped grind =]
 theorem ctrlBit_out (c : Ctrl k State) {i : ℕ} (hi : i < 2) :
     ctrlBit c (stWidth State + 6 + i) = outBit c.out i := by
-  unfold ctrlBit
-  simp only [show ¬ stWidth State + 6 + i < stWidth State by omega,
-    show ¬ stWidth State + 6 + i < stWidth State + 2 by omega,
-    show ¬ stWidth State + 6 + i < stWidth State + 4 by omega,
-    show ¬ stWidth State + 6 + i < stWidth State + 6 by omega,
-    show stWidth State + 6 + i < stWidth State + 8 by omega, ite_false, ite_true,
-    Nat.add_sub_cancel_left]
+  grind [ctrlBit]
 
 /-- The bits of the symbol read by work head `j`. -/
+@[scoped grind =]
 theorem ctrlBit_read (c : Ctrl k State) (j : Fin k) {i : ℕ} (hi : i < 2) :
     ctrlBit c (tapeOff State j + i) = symBit (c.read j) i := by
-  rw [ctrlBit_tape c j (by omega), ite_eq_left hi]
+  grind [ctrlBit]
 
 /-- The bits of the write of work head `j`. -/
 private theorem ctrlBit_write (c : Ctrl k State) (j : Fin k) {i : ℕ} (hi : i < 2) :
     ctrlBit c (tapeOff State j + 2 + i) = writeBit (c.write j) i := by
-  rw [Nat.add_assoc, ctrlBit_tape c j (by omega), ite_eq_right (by omega),
-    ite_eq_left (by omega), Nat.add_sub_cancel_left]
+  grind [ctrlBit]
 
 /-- The bits of the move of work head `j`. -/
+@[scoped grind =]
 theorem ctrlBit_move (c : Ctrl k State) (j : Fin k) {i : ℕ} (hi : i < 2) :
     ctrlBit c (tapeOff State j + 4 + i) = moveBit (c.move j) i := by
-  rw [Nat.add_assoc, ctrlBit_tape c j (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_left (by omega), Nat.add_sub_cancel_left]
+  grind [ctrlBit]
 
 /-- The bits of the symbol left under work head `j`. -/
+@[scoped grind =]
 theorem ctrlBit_after (c : Ctrl k State) (j : Fin k) {i : ℕ} (hi : i < 2) :
     ctrlBit c (tapeOff State j + 6 + i) = symBit (c.after j) i := by
-  rw [Nat.add_assoc, ctrlBit_tape c j (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_right (by omega), Nat.add_sub_cancel_left]
+  grind [ctrlBit]
 
 /-- **Decoding inverts the bits of a finite part.** -/
-@[simp] theorem decCtrl_ctrlBit (c : Ctrl k State) : decCtrl (ctrlBit c) = c := by
+@[simp, scoped grind =] theorem decCtrl_ctrlBit (c : Ctrl k State) : decCtrl (ctrlBit c) = c := by
   cases c
   simp only [decCtrl]
   congr 1
@@ -395,7 +366,7 @@ end CtrlBits
 
 /-! ### Parameters and variables -/
 
-/-- The nine families of constraints of the formula. -/
+/-- The eight families of constraints of the formula. -/
 inductive Family
   /-- the variables `true` and `false` are the constants -/
   | consts
@@ -405,71 +376,70 @@ inductive Family
   | final
   /-- for each step, the finite parts of two consecutive records are an allowed pair -/
   | step
-  /-- the input head moves as the record says -/
-  | inMove
-  /-- the symbol under the input head is the input symbol there -/
+  /-- the symbol under the input head at time `t` is `X t` -/
   | inSym
   /-- the work heads move as the record says -/
   | workMove
-  /-- one switch of the sorting network of a tape, with a free flag -/
-  | switch
   /-- for each sorted position of a tape, the keys increase and the symbol read is the symbol the
   previous visit of the cell left -/
   | sorted
+  /-- one switch of the sorting network of a tape, with a free flag -/
+  | switch
   deriving DecidableEq
 
 namespace Family
 
 /-- The position of a family in the order in which the variables and clauses are numbered. -/
+@[scoped grind =]
 def index : Family → ℕ
   | consts => 0
   | init => 1
   | final => 2
   | step => 3
-  | inMove => 4
-  | inSym => 5
-  | workMove => 6
+  | inSym => 4
+  | workMove => 5
+  | sorted => 6
   | switch => 7
-  | sorted => 8
 
 /-- The families, in the order of `index`. -/
 def all : List Family :=
-  [consts, init, final, step, inMove, inSym, workMove, switch, sorted]
+  [consts, init, final, step, inSym, workMove, sorted, switch]
 
 /-- The family with the given number, if there is one. -/
 def ofIndex? (n : ℕ) : Option Family := all[n]?
 
-/-- Every family has a number below `9`. -/
-theorem index_lt (f : Family) : f.index < 9 := by cases f <;> decide
+/-- Every family has a number below `8`. -/
+@[scoped grind .]
+theorem index_lt (f : Family) : f.index < 8 := by cases f <;> decide
 
 /-- Looking up the number of a family gives the family. -/
+@[simp, scoped grind =]
 theorem ofIndex?_index (f : Family) : ofIndex? f.index = some f := by cases f <;> rfl
 
-/-- Every number below `9` is the number of a family. -/
-theorem exists_index_eq {n : ℕ} (hn : n < 9) : ∃ f : Family, f.index = n := by
+/-- Every number below `8` is the number of a family. -/
+theorem exists_index_eq {n : ℕ} (hn : n < 8) : ∃ f : Family, f.index = n := by
   interval_cases n
-  exacts [⟨.consts, rfl⟩, ⟨.init, rfl⟩, ⟨.final, rfl⟩, ⟨.step, rfl⟩, ⟨.inMove, rfl⟩,
-    ⟨.inSym, rfl⟩, ⟨.workMove, rfl⟩, ⟨.switch, rfl⟩, ⟨.sorted, rfl⟩]
+  exacts [⟨.consts, rfl⟩, ⟨.init, rfl⟩, ⟨.final, rfl⟩, ⟨.step, rfl⟩, ⟨.inSym, rfl⟩,
+    ⟨.workMove, rfl⟩, ⟨.sorted, rfl⟩, ⟨.switch, rfl⟩]
 
 /-- The number a family is found at is its own number. -/
 theorem index_eq_of_ofIndex?_eq_some {n : ℕ} {f : Family} (h : ofIndex? n = some f) :
     f.index = n := by
   obtain ⟨hn, rfl⟩ := List.getElem?_eq_some_iff.1 h
-  have h9 : n < 9 := by simpa [all] using hn
+  have h8 : n < 8 := by simpa [all] using hn
   interval_cases n <;> rfl
 
 end Family
 
-/-- The parameters of the formula: the number of work tapes, the width of the code of a state, the
-length of the input and the slack. -/
+/-- The parameters of the formula: the number of work tapes, the width of the code of a state and
+the number of bits of a time, less one. -/
 structure Layout where
   /-- the number of work tapes -/
   k : ℕ
   /-- the width of the code of a state -/
   S : ℕ
-  /-- the length of the input -/
-  n : ℕ
-  /-- the slack, so that the machine runs for fewer than `2 ^ (n + κ + 1)` steps -/
+  /-- one less than the number of bits of a time: the machine runs for fewer than `2 ^ (κ + 1)`
+  steps -/
   κ : ℕ
 
 /-- The data a formula needs from the machine: the bits of the initial state and of the halted
@@ -487,34 +457,30 @@ namespace Layout
 variable (Λ : Layout)
 
 /-- The number of bits of a time. -/
-def τ : ℕ := Λ.n + Λ.κ + 1
+@[scoped grind =] def τ : ℕ := Λ.κ + 1
 /-- The number of records. -/
 def N : ℕ := 2 ^ Λ.τ
 /-- The width of a work-head position, offset by `N`. -/
-def W : ℕ := Λ.τ + 2
-/-- The width of the input-head position. -/
-def I : ℕ := Λ.n + 2
+@[scoped grind =] def W : ℕ := Λ.τ + 2
 /-- The width of the finite part. -/
-def C : ℕ := Λ.S + 8 + 8 * Λ.k
+@[scoped grind =] def C : ℕ := Λ.S + 8 + 8 * Λ.k
 /-- The width of a record. -/
-def RB : ℕ := Λ.C + Λ.I + Λ.k * Λ.W
+@[scoped grind =] def RB : ℕ := Λ.C + Λ.k * Λ.W
 /-- The width of a payload of a sorting network: the time, the position, the symbol read and the
 symbol left. -/
-def P : ℕ := Λ.τ + Λ.W + 4
+@[scoped grind =] def P : ℕ := Λ.τ + Λ.W + 4
 /-- The number of layers of a sorting network. -/
 def L : ℕ := (schedule Λ.τ).length
 
 /-- The offset of the bits of work tape `j` in the finite part. -/
-def offTape (j : ℕ) : ℕ := Λ.S + 8 + 8 * j
-/-- The offset of the input-head position in a record. -/
-def offIn : ℕ := Λ.C
+@[scoped grind =] def offTape (j : ℕ) : ℕ := Λ.S + 8 + 8 * j
 /-- The offset of the position of work head `j` in a record. -/
-def offPos (j : ℕ) : ℕ := Λ.C + Λ.I + Λ.W * j
+@[scoped grind =] def offPos (j : ℕ) : ℕ := Λ.C + Λ.W * j
 
 /-- The constant `true`. -/
-def vTT : ℕ := 0
+@[scoped grind =] def vTT : ℕ := 0
 /-- The constant `false`. -/
-def vFF : ℕ := 1
+@[scoped grind =] def vFF : ℕ := 1
 /-- Bit `f` of record `t`. -/
 def vRec (t f : ℕ) : ℕ := 2 + 8 * (t * Λ.RB + f)
 /-- Bit `b` of position `w` after layer `ℓ + 1` of the network of tape `j`. -/
@@ -525,18 +491,17 @@ def vFlag (j ℓ w : ℕ) : ℕ := 4 + 8 * ((j * Λ.L + ℓ) * Λ.N + w)
 /-- A bound on the inner index of the variables of the first four kinds. -/
 def inner : ℕ := Λ.N * Λ.RB + (Λ.k * Λ.L + 1) * Λ.N * (Λ.P + 1)
 /-- The first fresh variable. -/
-def AUX : ℕ := 8 * Λ.inner + 8
+@[scoped grind =] def AUX : ℕ := 8 * Λ.inner + 8
 
-/-- A bound on the number of constraints of a family. -/
-def MAXI : ℕ := 3 * Λ.N * Λ.I * (Λ.k + 1) * (Λ.L + 1) * (Λ.P + 1)
+/-- A bound on the number of constraints of a family other than the switches. -/
+@[scoped grind =] def MAXI : ℕ := Λ.N * (Λ.k + 1)
 
 /-- A bound on the number of fresh variables of a constraint, for `R` allowed pairs. -/
-def A (R : ℕ) : ℕ :=
-  2 * (Λ.S + Λ.I + Λ.k * Λ.W + 2) + 4 * Λ.C * R + R + 4 * Λ.I + 4 + 9 * Λ.W +
-    5 * (Λ.τ + Λ.W) + 2 * Λ.W + 4
+@[scoped grind =] def A (R : ℕ) : ℕ :=
+  2 * (Λ.S + Λ.k * Λ.W + 2) + 4 * Λ.C * R + R + 4 + 9 * Λ.W + 5 * (Λ.τ + Λ.W) + 2 * Λ.W + 4
 
 /-- Fresh variable `i` of constraint `inst` of family `fam`. -/
-def vAux (R : ℕ) (fam : Family) (inst i : ℕ) : ℕ :=
+@[scoped grind =] def vAux (R : ℕ) (fam : Family) (inst i : ℕ) : ℕ :=
   Λ.AUX + (fam.index * Λ.MAXI + inst) * Λ.A R + i
 
 /-- The variable holding bit `b` of the payload of record `t` in the network of tape `j`, before
@@ -551,56 +516,108 @@ def pay0 (j t b : ℕ) : ℕ :=
 /-- The variable holding bit `b` at position `w` after `ℓ` layers of the network of tape `j`. -/
 def arrAt (j ℓ w b : ℕ) : ℕ := if ℓ = 0 then Λ.pay0 j w b else Λ.vArr j (ℓ - 1) w b
 
+/-- At layer `0`, `arrAt` reads the initial payload `pay0`. -/
+@[simp, scoped grind =]
+theorem arrAt_zero (j w b : ℕ) : Λ.arrAt j 0 w b = Λ.pay0 j w b := rfl
+
+/-- At layer `ℓ + 1`, `arrAt` reads the network array variable `vArr`. -/
+@[simp, scoped grind =]
+theorem arrAt_succ (j ℓ w b : ℕ) : Λ.arrAt j (ℓ + 1) w b = Λ.vArr j ℓ w b := by
+  simp [arrAt]
+
+/-- The time slice of the initial payload encodes `t.testBit b` via `vTT`/`vFF`. -/
+@[scoped grind =]
+theorem pay0_time (j t : ℕ) {b : ℕ} (hb : b < Λ.τ) :
+    Λ.pay0 j t b = if t.testBit b then vTT else vFF := by
+  grind [pay0]
+
+/-- The position slice of the initial payload points to work head `j`'s position bits. -/
+@[scoped grind =]
+theorem pay0_pos (j t : ℕ) {i : ℕ} (hi : i < Λ.W) :
+    Λ.pay0 j t (Λ.τ + i) = Λ.vRec t (Λ.offPos j + i) := by
+  grind [pay0]
+
+/-- The read-symbol slice of the initial payload points to work tape `j`'s read bits. -/
+@[scoped grind =]
+theorem pay0_read (j t : ℕ) {i : ℕ} (hi : i < 2) :
+    Λ.pay0 j t (Λ.τ + Λ.W + i) = Λ.vRec t (Λ.offTape j + i) := by
+  grind [pay0]
+
+/-- The after-symbol slice of the initial payload points to work tape `j`'s left-behind bits. -/
+@[scoped grind =]
+theorem pay0_after (j t : ℕ) {i : ℕ} :
+    Λ.pay0 j t (Λ.τ + Λ.W + 2 + i) = Λ.vRec t (Λ.offTape j + 6 + i) := by
+  grind [pay0]
+
 /-- The exponent of layer `ℓ`. -/
 def expo (ℓ : ℕ) : ℕ := ((schedule Λ.τ).getD ℓ (0, 0)).2
 
 /-- There are at least two records. -/
-theorem two_le_N : 2 ≤ Λ.N := by
-  unfold N τ
-  calc 2 = 2 ^ 1 := rfl
-    _ ≤ 2 ^ (Λ.n + Λ.κ + 1) := Nat.pow_le_pow_right (by omega) (by omega)
+theorem two_le_N : 2 ≤ Λ.N :=
+  Nat.pow_le_pow_right (n := 2) (by omega) (show 1 ≤ Λ.τ by grind)
+
+scoped grind_pattern two_le_N => Λ.N
+
+/-- The number of records is positive. -/
+theorem N_pos : 0 < Λ.N := by grind
+
+/-- The bitonic sorting network has at least one layer. -/
+theorem L_pos : 0 < Λ.L := by
+  simp only [L, τ, schedule, List.length_append, List.length_map, List.length_reverse,
+    List.length_range]
+  omega
+
+scoped grind_pattern L_pos => Λ.L
+
+/-- Every sorting-network payload has positive bit-width. -/
+theorem P_pos : 0 < Λ.P := by grind
+
+/-- The position of work head `j` fits in a record. -/
+theorem offPos_add_W_le_RB {j : ℕ} (hj : j < Λ.k) : Λ.offPos j + Λ.W ≤ Λ.RB := by
+  have : Λ.W * (j + 1) ≤ Λ.W * Λ.k := Nat.mul_le_mul_left _ hj
+  grind
+
+scoped grind_pattern offPos_add_W_le_RB => Λ.offPos j
 
 /-- The work-head positions are offset by `N`, with room for `4 * N`. -/
+@[scoped grind =_]
 theorem four_mul_N_eq_two_pow_W : 4 * Λ.N = 2 ^ Λ.W := by
-  unfold N W
-  rw [Nat.pow_add]
+  simp only [N, W, Nat.pow_add]
   ring
 
 /-- The exponent of every layer is below `τ`. -/
 theorem expo_lt {ℓ : ℕ} (hℓ : ℓ < Λ.L) : Λ.expo ℓ < Λ.τ := by
-  unfold expo
-  rw [List.getD_eq_getElem _ _ hℓ]
   have := mem_schedule (List.getElem_mem hℓ)
+  simp only [expo, List.getD_eq_getElem _ _ hℓ]
   omega
+
+scoped grind_pattern expo_lt => Λ.expo ℓ
 
 /-- The literals saying that the bits of record `t` from offset `off` are `bs`. -/
 def fieldLits (t off : ℕ) (bs : List Bool) : List (ℕ × Bool) :=
   (List.range bs.length).map fun i => (Λ.vRec t (off + i), bs.getD i false)
-
-/-- The move with code `m`: `0` stay, `1` right, `2` left. -/
-def moveCode (m : ℕ) : SignType := if m = 1 then .pos else if m = 2 then .neg else .zero
 
 /-- The list of the first two bits of a function. -/
 def two (f : ℕ → Bool) : List Bool := [f 0, f 1]
 
 /-! ### The constraints -/
 
-variable (D : MachineData) (x : List Bool)
+variable (D : MachineData) (X : ℕ → Option Bool)
 
 /-- The number of constraints of each family. -/
+@[scoped grind =]
 def count : Family → ℕ
   | .consts | .init | .final => 1
   | .step => Λ.N - 1
-  | .inMove => (Λ.N - 1) * Λ.I * 3
-  | .inSym => Λ.N * Λ.I
+  | .inSym => Λ.N
   | .workMove => (Λ.N - 1) * Λ.k
-  | .switch => Λ.k * Λ.L * Λ.N * Λ.P
   | .sorted => Λ.k * Λ.N
+  | .switch => Λ.k * Λ.L * Λ.N * Λ.P
 
-/-- The literals of the first record: the initial state, the input head on the first cell, the
-work heads at `0` and the empty output. -/
+/-- The literals of the first record: the initial state, the work heads at `0` and the empty
+output. -/
 def initLits : List (ℕ × Bool) :=
-  Λ.fieldLits 0 0 D.q0 ++ Λ.fieldLits 0 Λ.offIn (BitString.lowBits Λ.I 1) ++
+  Λ.fieldLits 0 0 D.q0 ++
     ((List.range Λ.k).flatMap fun j => Λ.fieldLits 0 (Λ.offPos j) (BitString.lowBits Λ.W Λ.N)) ++
     Λ.fieldLits 0 (Λ.S + 6) (two (outBit .empty))
 
@@ -613,21 +630,8 @@ def stepPats (t : ℕ) : List (List (ℕ × Bool)) :=
   D.pairs.map fun bs => (List.range (2 * Λ.C)).map fun i =>
     (if i < Λ.C then Λ.vRec t i else Λ.vRec (t + 1) (i - Λ.C), bs.getD i false)
 
-/-- The literals of the antecedent of an input-head move: the head at `z`, moving by `m`. -/
-def inMoveLits (t z m : ℕ) : List (ℕ × Bool) :=
-  Λ.fieldLits t Λ.offIn (BitString.lowBits Λ.I z) ++
-    Λ.fieldLits t (Λ.S + 2) (two (moveBit (moveCode m)))
-
-/-- The literals of the consequent of an input-head move. -/
-def inNextLits (t z m : ℕ) : List (ℕ × Bool) :=
-  Λ.fieldLits (t + 1) Λ.offIn (BitString.lowBits Λ.I (StepRecord.moveIn Λ.n z (moveCode m)))
-
-/-- The literals of the input head at `z`. -/
-def inAtLits (t z : ℕ) : List (ℕ × Bool) := Λ.fieldLits t Λ.offIn (BitString.lowBits Λ.I z)
-
-/-- The literals of the symbol under the input head at `z`. -/
-def inSymLits (t z : ℕ) : List (ℕ × Bool) :=
-  Λ.fieldLits t Λ.S (two (symBit (StepRecord.inSym x z)))
+/-- The literals saying that the symbol under the input head in record `t` is `X t`. -/
+def inSymLits (t : ℕ) : List (ℕ × Bool) := Λ.fieldLits t Λ.S (two (symBit (X t)))
 
 /-- The pairs of the positions of head `j` in records `t` and `t + 1`. -/
 def posPairs (t j : ℕ) : List (ℕ × ℕ) :=
@@ -650,18 +654,10 @@ def famDefs (fam : Family) (inst : ℕ) : List Gate :=
   | .init => matchGadget β vTT (Λ.initLits D)
   | .final => matchGadget β vTT (Λ.finalLits D)
   | .step => tableGadget β vTT vFF (2 * Λ.C) (Λ.stepPats D inst)
-  | .inMove =>
-    matchGadget β vTT (Λ.inMoveLits (inst / 3 / Λ.I) (inst / 3 % Λ.I) (inst % 3)) ++
-      matchGadget (β + 2 * (Λ.inMoveLits (inst / 3 / Λ.I) (inst / 3 % Λ.I) (inst % 3)).length)
-        vTT (Λ.inNextLits (inst / 3 / Λ.I) (inst / 3 % Λ.I) (inst % 3))
-  | .inSym =>
-    matchGadget β vTT (Λ.inAtLits (inst / Λ.I) (inst % Λ.I)) ++
-      matchGadget (β + 2 * (Λ.inAtLits (inst / Λ.I) (inst % Λ.I)).length) vTT
-        (Λ.inSymLits x (inst / Λ.I) (inst % Λ.I))
+  | .inSym => matchGadget β vTT (Λ.inSymLits X inst)
   | .workMove =>
     addGadget β vTT (Λ.vRec (inst / Λ.k) (Λ.offTape (inst % Λ.k) + 4))
       (Λ.vRec (inst / Λ.k) (Λ.offTape (inst % Λ.k) + 5)) (Λ.posPairs (inst / Λ.k) (inst % Λ.k))
-  | .switch => []
   | .sorted =>
     if inst % Λ.N = 0 then
       [⟨.not, β, Λ.arrAt (inst / Λ.N) Λ.L 0 (Λ.τ + Λ.W), 0, 0⟩,
@@ -674,6 +670,7 @@ def famDefs (fam : Family) (inst : ℕ) : List Gate :=
           ⟨.xnor, β + 5 * (Λ.τ + Λ.W) + 2 * Λ.W + 1,
             Λ.arrAt (inst / Λ.N) Λ.L (inst % Λ.N) (Λ.τ + Λ.W + 1),
             Λ.arrAt (inst / Λ.N) Λ.L (inst % Λ.N - 1) (Λ.τ + Λ.W + 3), 0⟩]
+  | .switch => []
 
 /-- The constraint gates of constraint `inst` of family `fam`: assertions on the outputs of the
 gadgets, and the switches of the networks. -/
@@ -684,24 +681,8 @@ def famCons (fam : Family) (inst : ℕ) : List Gate :=
   | .init => [⟨.assert, 0, matchOut β vTT (Λ.initLits D).length, 0, 0⟩]
   | .final => [⟨.assert, 0, matchOut β vTT (Λ.finalLits D).length, 0, 0⟩]
   | .step => [⟨.assert, 0, tableOut β vFF (2 * Λ.C) (Λ.stepPats D inst).length, 0, 0⟩]
-  | .inMove =>
-    [⟨.imp, 0, matchOut β vTT
-        (Λ.inMoveLits (inst / 3 / Λ.I) (inst / 3 % Λ.I) (inst % 3)).length,
-      matchOut (β + 2 * (Λ.inMoveLits (inst / 3 / Λ.I) (inst / 3 % Λ.I) (inst % 3)).length)
-        vTT (Λ.inNextLits (inst / 3 / Λ.I) (inst / 3 % Λ.I) (inst % 3)).length, 0⟩]
-  | .inSym =>
-    [⟨.imp, 0, matchOut β vTT (Λ.inAtLits (inst / Λ.I) (inst % Λ.I)).length,
-      matchOut (β + 2 * (Λ.inAtLits (inst / Λ.I) (inst % Λ.I)).length) vTT
-        (Λ.inSymLits x (inst / Λ.I) (inst % Λ.I)).length, 0⟩]
+  | .inSym => [⟨.assert, 0, matchOut β vTT (Λ.inSymLits X inst).length, 0, 0⟩]
   | .workMove => [⟨.assert, 0, addOut β vTT Λ.W, 0, 0⟩]
-  | .switch =>
-    [⟨.mux, Λ.arrAt (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L + 1) (inst / Λ.P % Λ.N)
-        (inst % Λ.P),
-      Λ.arrAt (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L)
-        (partner (Λ.expo (inst / Λ.P / Λ.N % Λ.L)) (inst / Λ.P % Λ.N)) (inst % Λ.P),
-      Λ.arrAt (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L) (inst / Λ.P % Λ.N) (inst % Λ.P),
-      Λ.vFlag (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L)
-        (low (Λ.expo (inst / Λ.P / Λ.N % Λ.L)) (inst / Λ.P % Λ.N))⟩]
   | .sorted =>
     if inst % Λ.N = 0 then [⟨.assert, 0, β, 0, 0⟩, ⟨.assert, 0, β + 1, 0, 0⟩]
     else
@@ -712,14 +693,22 @@ def famCons (fam : Family) (inst : ℕ) : List Gate :=
           eqOut (β + 5 * (Λ.τ + Λ.W)) vTT Λ.W, 0⟩,
         ⟨.imp, 0, Λ.arrAt (inst / Λ.N) Λ.L (inst % Λ.N) (Λ.τ + Λ.W + 1),
           eqOut (β + 5 * (Λ.τ + Λ.W)) vTT Λ.W, 0⟩]
+  | .switch =>
+    [⟨.mux, Λ.arrAt (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L + 1) (inst / Λ.P % Λ.N)
+        (inst % Λ.P),
+      Λ.arrAt (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L)
+        (partner (Λ.expo (inst / Λ.P / Λ.N % Λ.L)) (inst / Λ.P % Λ.N)) (inst % Λ.P),
+      Λ.arrAt (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L) (inst / Λ.P % Λ.N) (inst % Λ.P),
+      Λ.vFlag (inst / Λ.P / Λ.N / Λ.L) (inst / Λ.P / Λ.N % Λ.L)
+        (low (Λ.expo (inst / Λ.P / Λ.N % Λ.L)) (inst / Λ.P % Λ.N))⟩]
 
 /-- All gates of a constraint. -/
 def famGates (fam : Family) (inst : ℕ) : List Gate :=
-  Λ.famDefs D x fam inst ++ Λ.famCons D x fam inst
+  Λ.famDefs D X fam inst ++ Λ.famCons D X fam inst
 
 /-- An assignment satisfies every gate of every constraint. -/
 def Sat (σ : ℕ → Bool) : Prop :=
-  ∀ (fam : Family), ∀ inst < Λ.count fam, ∀ g ∈ Λ.famGates D x fam inst, g.Holds σ
+  ∀ (fam : Family), ∀ inst < Λ.count fam, ∀ g ∈ Λ.famGates D X fam inst, g.Holds σ
 
 end Layout
 

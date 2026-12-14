@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Amplification for randomized logarithmic space with one-sided error
@@ -30,8 +31,6 @@ probability at least `3/4 ≥ 2/3`, which gives `RL ⊆ BPL`.
 
 ## Main results
 
-* `Turing.MultiTapePTM.runsInTime_toNTM_iff`: halting on every branch is halting on every
-  supported configuration of the closed fair-coin run.
 * `Turing.MultiTapePTM.acceptCoins_eq_mul_eval`: `acceptCoins input t / 2 ^ t` is the probability
   that the closed fair-coin run outputs `[true]`.
 * `Turing.MultiTapePTM.runsInTime_toNTM_orElse`, `Turing.MultiTapePTM.eval_runClosed_orElse_apply`,
@@ -53,19 +52,6 @@ namespace Turing.MultiTapePTM
 open Cslib MultiTapeMachine
 
 variable {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State)
-
-/-- **Halting on every branch, in distribution.** The nondeterministic view halts within `t`
-steps exactly when every configuration supported by the closed fair-coin run with clock `t` is
-halted. -/
-theorem runsInTime_toNTM_iff {input : List Bool} {t : ℕ} :
-    machine.toNTM.RunsInTime input t ↔
-      ∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom t
-        (machine.initialConfig input))).support, final.tapes.state = none := by
-  refine ⟨fun ht final hfinal => ?_, machine.runsInTime_toNTM⟩
-  obtain ⟨coins, hcoins, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
-    (eval_runClosedConfigFrom_eq_map_coins _ _ _ ▸ hfinal)
-  exact tapes_runClosedConfigFromCoins _ _ _ ▸
-    machine.halted_stepCoins ht (BitString.length_of_mem_support_uniformList hcoins).ge
 
 /-- **The accepting coin strings measure the acceptance probability**: once every branch halts
 within `t` steps, `acceptCoins input t / 2 ^ t` is the probability that the closed fair-coin run
@@ -141,11 +127,9 @@ theorem acceptCoins_orElse (h₁ : first.toNTM.RunsInTime input t₁)
       (ht : M.toNTM.RunsInTime input t) :
       (M.acceptCoins input t : ℝ) =
         2 ^ t * (ProbComp.eval (M.runClosed t input) [true]).toReal := by
-    simpa [ENNReal.toReal_mul] using congrArg ENNReal.toReal (M.acceptCoins_eq_mul_eval ht)
-  have hpN := congrArg ENNReal.toReal (eval_runClosed_orElse_apply first second h₁ h₂)
-  rw [ENNReal.toReal_add (by simp [PMF.apply_ne_top]) (ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-    (by simp)), ENNReal.toReal_mul, ENNReal.toReal_sub_of_le (PMF.coe_le_one _ _) (by simp),
-    ENNReal.toReal_one] at hpN
+    ennreal_to_real using M.acceptCoins_eq_mul_eval ht
+  have hpN := eval_runClosed_orElse_apply first second h₁ h₂
+  ennreal_to_real at hpN
   apply Nat.cast_injective (R := ℝ)
   push_cast [Nat.cast_sub (acceptCoins_le _ _ _)]
   rw [hreal _ (runsInTime_toNTM_orElse first second h₁ h₂), hreal _ h₁, hreal _ h₂, hpN]; ring

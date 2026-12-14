@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Hardwiring a prefix of a Boolean circuit code
@@ -33,6 +31,8 @@ polynomial time, with `n` in binary and all wire numbers in binary.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.computableInPolyTime_substituteCircuit` builds general input substitutions
+  from a unary output count and polynomial-time access to binary wire numbers.
 * `Cslib.Circuits.Boolean.code_prefixCircuit`: the raw and typed constructions agree.
 * `Cslib.Circuits.Boolean.eval_prefixCircuit`: hardwiring preserves evaluation.
 * `Cslib.Circuits.Boolean.computableInPolyTime_prefixCode`: constructor efficiency.
@@ -68,7 +68,8 @@ def prefixInputs (r : List Bool) (n : ℕ) : Fin (r.length + n) → Fin n ⊕ Bo
 def prefixCircuit {n m : ℕ} (r : List Bool) (c : Circuit signature (r.length + n) m) :
     Circuit signature n m := c.comp (substituteCircuit (prefixInputs r n))
 
-private theorem toNat_outputs_substituteCircuit {n N : ℕ}
+/-- The numbered output wire of a variable-or-constant substitution. -/
+theorem toNat_outputs_substituteCircuit {n N : ℕ}
     (ρ : Fin N → Fin n ⊕ Bool) (i : Fin N) :
     ((substituteCircuit ρ).outputs i).toNat =
       (ρ i).elim Fin.val (fun b => n + if b then 1 else 0) := by
@@ -84,6 +85,19 @@ private theorem toNat_outputs_substituteCircuit {n N : ℕ}
         Function.comp_apply, h, Sum.elim_inr, Program.appendedWire_input, Circuit.append]
       rw [Fin.append_right]
       rfl
+
+open Turing.MultiTapeTM in
+/-- Emit a substitution circuit from its unary output count and binary output wire references. -/
+theorem computableInPolyTime_substituteCircuit {α : Type} {enc : α ↪ List Bool} {n m : α → ℕ}
+    {ρ : (x : α) → Fin (m x) → Fin (n x) ⊕ Bool}
+    (hm : ComputableInPolyTime m enc encUnary)
+    (hw : ComputableInPolyTime
+      (fun q : Σ x, Fin (m x) => ((substituteCircuit (ρ q.1)).outputs q.2).toNat)
+      (Circuit.encWithFinUnary enc m) encNat) :
+    ComputableInPolyTime (fun x => (substituteCircuit (ρ x)).code) enc encCode :=
+  (ComputableInPolyTime.const (encOut := encList encGate)
+    [(Op.const false, []), (Op.const true, [])]).prod
+    (Circuit.computableInPolyTime_ofFn_unary hm hw)
 
 private theorem prefixFeed_toNat (r : List Bool) (n : ℕ) (i : Fin (r.length + n)) :
     ((substituteCircuit (prefixInputs r n)).outputs i).toNat = prefixWire r n i.val := by
@@ -157,6 +171,12 @@ theorem evalOutputs_prefixCode {n m : ℕ} (r : List Bool)
     (c : Circuit signature (r.length + n) m) : (prefixCircuit r c).size = 2 + c.size := by
   simp [prefixCircuit]
 
+/-- Hardwiring a prefix adds at most one layer of depth for the shared constant gates. -/
+theorem depth_prefixCircuit_le {n m : ℕ} (r : List Bool)
+    (c : Circuit signature (r.length + n) m) : (prefixCircuit r c).depth ≤ c.depth + 1 := by
+  have := depth_substituteCircuit_le (prefixInputs r n)
+  circuit_bound [prefixCircuit]
+
 /-- Hardwiring adds two gates and retains every designated output. -/
 @[simp] theorem length_prefixCode (r : List Bool) (n : ℕ)
     (code : List (Op × List ℕ) × List ℕ) :
@@ -173,12 +193,9 @@ open Turing.MultiTapeTM ComputableInPolyTime
     (hn : ComputableInPolyTime n encIn encNat)
     (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime (fun a => prefixWire (r a) (n a) (i a)) encIn encNat := by
-  have hlen : ComputableInPolyTime (fun a => (r a).length) encIn encNat :=
-    unary_to_binary.comp (length_bits.comp hr)
-  have hbit : ComputableInPolyTime (fun a => (r a).getD (i a) false) encIn encBool :=
+  have _ : ComputableInPolyTime (fun a => (r a).getD (i a) false) encIn encBool :=
     listGetD_binary false hr hi
-  unfold prefixWire
-  fun_prop
+  polytime [prefixWire]
 
 /-- Construct hardwired raw codes in polynomial time, with binary live-input and wire counts. -/
 @[fun_prop] theorem computableInPolyTime_prefixCode {α : Type}

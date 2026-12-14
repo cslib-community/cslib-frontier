@@ -94,7 +94,7 @@ example : (· + 1)^[0] (0 : ℕ) = 0 ∧ (· + 1)^[17] (0 : ℕ) = 17 := by deci
 /-- A zero-workspace streaming copy cannot satisfy a constant charged-space certificate. -/
 example : ¬ComputableInSpace (id : List Bool → List Bool) encBits encBits (fun _ => 0) := by
   rintro ⟨_, c, _, hl⟩
-  simpa [encBits] using hl (List.replicate (c + 1) true)
+  simpa [encBits_apply] using hl (List.replicate (c + 1) true)
 
 /-- Budget composition uses both independent operands; no certificate can be inferred for an
 arbitrary second function. -/
@@ -110,3 +110,14 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
 example : (17 / 0, 17 % 0, 17 * 0) = (0, 17, 0) ∧
     ([1, 2, 3] : List ℕ).set 1 5 = [1, 5, 3] ∧
     ([1, 2, 3] : List ℕ).set 4 5 = [1, 2, 3] := by decide
+
+/-- `dispatch` only requires linear-space bounds on the default and list entries, not on
+unreachable branch keys. -/
+example (g : List Bool → List Bool) :
+    ComputableInSpace (fun w : List Bool => if ([0].getD 0 0) = 0 then w else g w)
+      encBits encBits (fun w => (encBits w).length) := by
+  refine dispatch [0] 0 (fun k w => if k = 0 then w else g w) (fun k hk => ?_)
+    (budget_const (encB := encNat) 0)
+  have hk0 : k = 0 := by simpa using hk
+  subst hk0
+  exact of_inO (.of_eq fun _ => rfl)

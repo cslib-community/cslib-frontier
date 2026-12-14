@@ -33,10 +33,15 @@ erasure and the pre-Aesop compositional fast path shared by `polytime`, `ppt`, a
 * `Cslib.Tactic.withEncodingGuard` / `Cslib.Tactic.withoutEncodingGuard`: mark primitive encodings
   (and optional extra constants) irreducible in the local search environment and restore standard
   unfolding for side-goal dischargers.
+* `Cslib.Tactic.withIrreducibleConsts`: mark constants irreducible in the local search environment
+  while isolating `Environment.synthCache`.
+* `Cslib.Tactic.stripLets`: peel leading `let` bindings and metadata wrappers from an expression.
 * `Cslib.Tactic.foldedEncodingSimpLemmas`: `@[simp]` lemmas unfolding encodings kept folded by
   `withEncodingGuard`.
 * `Cslib.Tactic.matchLocalCertificate`: match a local certificate fact without leaving unassigned
   argument metavariables.
+* `Cslib.Tactic.returnsEncoding` / `Cslib.Tactic.conclusionHeadName?`: syntactic predicates for
+  encoding declarations and declaration conclusion heads.
 * `Cslib.Tactic.withFunPropFastPath` / `Cslib.Tactic.isFailedFastPath`: try local certificates and
   bounded `fun_prop` before booting Aesop without repeating an unchanged root search on fallback.
 -/
@@ -50,7 +55,16 @@ open Lean Meta in
 private meta def isEncodingType (type : Expr) : MetaM Bool := do
   let type ← whnfR (← instantiateMVars type)
   unless type.isAppOfArity ``Function.Embedding 2 do return false
-  return (← whnfR type.getAppArgs[1]!).isAppOfArity ``List 1
+  let target ← whnfR type.getAppArgs[1]!
+  unless target.isAppOfArity ``List 1 do return false
+  return (← whnfR target.appArg!).isConstOf ``Bool
+
+open Lean in
+/-- Strip leading `let` bindings and metadata wrappers to inspect the underlying expression. -/
+meta def stripLets : Expr → Expr
+  | .letE _ _ _ b _ => stripLets b
+  | .mdata _ e => stripLets e
+  | e => e
 
 open Lean Meta Elab Tactic in
 /-- Replace local encoding `let`s by their values in the goal and in the hypotheses that mention
@@ -130,7 +144,7 @@ private meta partial def isEncodingBody (e : Expr) : Bool :=
 
 open Lean in
 /-- Whether `type`, under universal binders, returns an encoding `α ↪ List Bool`. -/
-private meta partial def returnsEncoding (type : Expr) : Bool :=
+meta partial def returnsEncoding (type : Expr) : Bool :=
   match type.consumeMData with
   | .forallE _ _ b _ => returnsEncoding b
   | e => e.isAppOfArity ``Function.Embedding 2 &&
@@ -161,7 +175,7 @@ private meta def coreFoldedEncodings : Array Name := #[
   `Cslib.Encoding.encNat, `Cslib.Encoding.encFin, `Cslib.Encoding.encFintype,
   `Cslib.Encoding.encSubsingleton, `Cslib.Encoding.encProd, `Cslib.Encoding.encSigma,
   `Cslib.Encoding.encSum, `Cslib.Encoding.encOption, `Cslib.Encoding.encList,
-  `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encSilentOption, `Turing.MultiTapeTM.encBits,
+  `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encSilentOption,
   `Turing.MultiTapeTM.encFinEnum, `Turing.MultiTapeTM.encFinite,
   `Turing.MultiTapeTM.encPi, `Turing.MultiTapeTM.encDPi, `Turing.MultiTapeTM.encOfEquiv,
   `Turing.MultiTapeTM.encBitString, `Turing.MultiTapeTM.encIntBin, `Turing.MultiTapeTM.encRat,
@@ -185,6 +199,7 @@ private meta def coreFoldedEncodingSimpLemmas : Array Name := #[
   `Cslib.Encoding.length_encList,
   `Turing.MultiTapeTM.encDelimited_apply, `Turing.MultiTapeTM.encBool_apply,
   `Turing.MultiTapeTM.encUnit_apply, `Turing.MultiTapeTM.encBits_apply,
+  `Turing.MultiTapeTM.coe_encBits,
   `Turing.MultiTapeTM.encNat_apply, `Turing.MultiTapeTM.encProd_apply,
   `Turing.MultiTapeTM.encSigma_apply, `Turing.MultiTapeTM.encUnary_apply,
   `Turing.MultiTapeTM.encSilentOption_none,
@@ -276,6 +291,13 @@ private meta def withLocalReducibility {m : Type → Type} [Monad m] [MonadEnv m
         (modifyLocalScopedState reducibilityExtraExt cur fun _ => saved) savedUnguarded)
         |>.setSynthCache restoredCache
 
+open Lean Meta in
+/-- Run `action` with `names` marked irreducible in the local search environment, isolating
+`Environment.synthCache` across the temporary reducibility change. -/
+meta def withIrreducibleConsts {m : Type → Type} [Monad m] [MonadEnv m] [MonadFinally m]
+    {α : Type} (names : Array Name) (action : m α) : m α :=
+  withLocalReducibility (markIrreducible · names) action
+
 open Lean Meta Elab Tactic in
 /-- Run `action` without unfolding primitive encodings (and any additional constants in
 `extraBlocked`). Idempotent when already active with no additional blocked constants. -/
@@ -326,9 +348,9 @@ meta def matchLocalCertificate (fact : Expr) (target : Expr) : MetaM (Option Exp
   if args.any Expr.hasExprMVar then return none
   return some (mkAppN fact args)
 
-open Lean Meta in
+open Lean in
 /-- Strip leading universal binders to inspect the head constant of a declaration's conclusion. -/
-private meta partial def conclusionHeadName? (type : Expr) : Option Name :=
+meta partial def conclusionHeadName? (type : Expr) : Option Name :=
   match type.consumeMData with
   | .forallE _ _ b _ => conclusionHeadName? b
   | e => e.getAppFn.constName?
@@ -468,15 +490,17 @@ meta def withFunPropFastPath (eligible : MVarId → MetaM Bool)
 open Lean Meta Elab Tactic in
 /-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
 outer definition precedes any inner one it exposes and a name not occurring at its turn fails),
-inline literal `let`s in the goal, unfold local encoding `let`s, and expose certificates stored in
-fields of local structures. Inlining does not unfold named programs or change their certificate
-lookup. -/
-meta def prepareCertificateGoal (hints : Array Ident) : TacticM Unit := do
+optionally inline literal `let`s in the goal when `zetaReduceGoal` is `true`, unfold local
+encoding `let`s, and expose certificates stored in fields of local structures. Inlining does not
+unfold named programs or change their certificate lookup. -/
+meta def prepareCertificateGoal (hints : Array Ident) (zetaReduceGoal : Bool := true) :
+    TacticM Unit := do
   unless hints.isEmpty do
     evalTactic (← `(tactic| unfold $hints*))
-  liftMetaTactic1 fun goal => do
-    goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
-      (zetaDelta := !hints.isEmpty))
+  if zetaReduceGoal then
+    liftMetaTactic1 fun goal => do
+      goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
+        (zetaDelta := !hints.isEmpty))
   unfoldEncodingLets
   exposeFieldCertificates
 

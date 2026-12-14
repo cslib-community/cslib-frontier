@@ -14,19 +14,14 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
+public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.LinearAlgebra.Matrix.Notation
 
 /-!
 # Generic LWE key generation, sampling, and serialization
@@ -65,9 +60,13 @@ distributional bridges to `DecisionLWE`, and uniform strict polynomial-time cert
 * `Cslib.Crypto.LWE.mem_support_sampleKeyInputs_iff`: exact coordinatewise error bound on
   supported key inputs.
 * `Cslib.Crypto.LWE.exists_uniform_seed_sampleKeyInputs`: flat uniform bit-tape realization.
+* `Cslib.Crypto.LWE.noiseLaw_zero`, `Cslib.Crypto.LWE.pi_noiseLaw_zero`: zero-parameter
+  centered-binomial modular noise and its independent product are the point mass at `0`.
 * `Cslib.Crypto.LWE.eval_keyGen_publicMatrix`, `Cslib.Crypto.LWE.eval_keyGen_publicWord`,
   `Cslib.Crypto.LWE.eval_keyGenSerialized_publicWord`: exact match with `LWE.publicMatrixLaw`
   and `LWE.realEnsemble`.
+* `Cslib.Crypto.LWE.map_toBinary_rowVec_uniform`, `Cslib.Crypto.LWE.map_ofRowWord_uniformList`:
+  bit-word bijection between uniform `ZMod (2 ^ w)` row vectors and `BitString.uniformList`.
 * `Cslib.Crypto.LWE.isPPTOn_sampleKeyInputsSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_publicMatrixSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_secretSerialized`,
@@ -376,6 +375,47 @@ theorem secretProductResidue_eq_dotProduct {r : ℕ} (n w : ℕ) (row : Fin r)
   simpa only [serializeSecret, Nat.one_mul] using
     Cslib.Matrix.length_toBinary (fun _ : Fin 1 => secret)
 
+private def rowVecBitsEquiv (m w : ℕ) : (Fin m → ZMod (2 ^ w)) ≃ (Fin (m * w) → Bool) where
+  toFun v k := (serializeSecret v)[k.val]'(by simp)
+  invFun b := decodeSecret m w (List.ofFn b)
+  left_inv v := by
+    have h : List.ofFn (fun k : Fin (m * w) => (serializeSecret v)[k.val]'(by simp)) =
+        serializeSecret v :=
+      List.ext_getElem (by simp) fun i _ _ => by simp
+    dsimp only
+    rw [h, decode_serializeSecret]
+  right_inv b := by
+    have hlen : (List.ofFn b).length = 1 * m * w := by simp
+    have hmat : (fun _ : Fin 1 => decodeSecret m w (List.ofFn b)) =
+        Cslib.Matrix.ofBinary 1 m w (List.ofFn b) := by
+      ext i j
+      rw [Fin.eq_zero i]
+      rfl
+    have h : serializeSecret (decodeSecret m w (List.ofFn b)) = List.ofFn b := by
+      rw [serializeSecret, hmat, Cslib.Matrix.toBinary_ofBinary hlen]
+    funext k
+    simp [h]
+
+/-- Serializing a uniform `m`-dimensional vector over `ZMod (2 ^ w)` produces
+`BitString.uniformList (m * w)`. -/
+theorem map_toBinary_rowVec_uniform (m w : ℕ) :
+    (PMF.uniformOfFintype (Fin m → ZMod (2 ^ w))).map serializeSecret =
+      BitString.uniformList (m * w) := by
+  have hfun : (serializeSecret : (Fin m → ZMod (2 ^ w)) → List Bool) =
+      List.ofFn ∘ rowVecBitsEquiv m w := by
+    funext v
+    exact (List.ext_getElem (by simp) fun i _ _ => by simp [rowVecBitsEquiv]).symm
+  rw [hfun, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (rowVecBitsEquiv m w)]
+  rfl
+
+/-- Decoding a uniform bit word of length `m * w` produces the uniform `m`-dimensional vector over
+`ZMod (2 ^ w)`. -/
+theorem map_ofRowWord_uniformList (m w : ℕ) :
+    (BitString.uniformList (m * w)).map (decodeSecret m w) =
+      PMF.uniformOfFintype (Fin m → ZMod (2 ^ w)) := by
+  rw [← map_toBinary_rowVec_uniform m w, PMF.map_comp]
+  simp only [Function.comp_def, decode_serializeSecret, ← Function.id_def, PMF.map_id]
+
 /-- Compute the leading entry `B * secret + error` of a public row in binary arithmetic. -/
 def publicRowHead (n w : ℕ) (inputs : SerializedKeyInputs) (i : ℕ) : ℕ :=
   (((((List.range n).map fun j =>
@@ -465,6 +505,10 @@ theorem eval_keyGenSerialized (n m w η : ℕ) :
 noncomputable def noiseLaw (w η : ℕ) : PMF (ZMod (2 ^ w)) :=
   (ProbComp.eval (sampleCenteredBinomial η)).map (fun error : ℤ => (error : ZMod (2 ^ w)))
 
+/-- Zero-parameter centered-binomial modular noise is the point mass at `0`. -/
+@[simp] theorem noiseLaw_zero (w : ℕ) : noiseLaw w 0 = PMF.pure 0 := by
+  simp [noiseLaw]
+
 /-- Reducing independent integer errors preserves the complete independent modular error law. -/
 theorem eval_errorVector_mod (m w η : ℕ) :
     (ProbComp.eval (OracleComp.replicateFin m (sampleCenteredBinomial η))).map
@@ -472,6 +516,14 @@ theorem eval_errorVector_mod (m w η : ℕ) :
         PMF.pi (fun _ : Fin m => noiseLaw w η) := by
   rw [← ProbComp.eval_replicateFin_map_coords, ProbComp.eval_replicateFin]
   simp only [noiseLaw, ProbComp.eval_map]
+
+/-- An independent vector of zero-parameter modular errors is the point mass at `0`. -/
+theorem pi_noiseLaw_zero (m w : ℕ) :
+    PMF.pi (fun _ : Fin m => noiseLaw w 0) = PMF.pure 0 := by
+  rw [← eval_errorVector_mod]
+  simp only [ProbComp.sampleCenteredBinomial_zero, OracleComp.replicateFin, ProbComp.eval_pi_pure,
+    PMF.pure_map, Int.cast_zero]
+  rfl
 
 /-- The generated public matrix is an exact decision-LWE sample. -/
 theorem eval_keyGen_publicMatrix (n m w η : ℕ) :
@@ -503,8 +555,6 @@ theorem eval_keyGenSerialized_publicWord (n m w η : ℕ → ℕ) (security : �
 
 section PolyTime
 
-open Turing.MultiTapeTM.ComputableInPolyTime
-
 variable {α : Type} {input : α ↪ List Bool} {n m w η i : α → ℕ}
 
 /-- Uniform strict PPT generation of every serialized key input. -/
@@ -516,11 +566,8 @@ theorem isPPTOn_sampleKeyInputsSerialized
     (hη : ComputableInPolyTime η input encUnary) :
     IsPPTOn input encSerializedKeyInputs
       (fun a => sampleKeyInputsSerialized (n a) (m a) (w a) (η a)) := by
-  have hsecret := hw.sampleBinaryNat.replicate hn
-  have hpublicPart := hsecret.replicate hm
-  have herror := (isPPTOn_sampleCenteredBinomial.preprocess hη).replicate hm
-  unfold sampleKeyInputsSerialized
-  ppt
+  have := isPPTOn_sampleCenteredBinomial
+  realize_ppt [sampleKeyInputsSerialized]
 
 /-- Compute a public row's leading residue from arbitrary binary inputs and signed errors. -/
 @[fun_prop]
@@ -531,28 +578,10 @@ theorem computableInPolyTime_publicRowHead {inputs : α → SerializedKeyInputs}
     (hi : ComputableInPolyTime i input encUnary) :
     ComputableInPolyTime (fun a => publicRowHead (n a) (w a) (inputs a) (i a))
       input encNat := by
+  have _ := ComputableInPolyTime.intBin_natCast
   unfold publicRowHead
-  have hrow := (listGetD (encA := encList encNat) []).comp
-    ((encSerializedKeyInputs_publicPart_polyTime hinputs).prod hi)
-  have hproduct : ComputableInPolyTime
-      (fun p : α × ℕ => ((inputs p.1).publicPart.getD (i p.1) []).getD p.2 0 *
-        (inputs p.1).secret.getD p.2 0) (encProd input encUnary) encNat :=
-    binary_mul'
-      ((listGetD (encA := encNat) 0).comp
-        ((hrow.comp (fst input encUnary)).prod (snd input encUnary)))
-      ((listGetD (encA := encNat) 0).comp
-        (((encSerializedKeyInputs_secret_polyTime hinputs).comp (fst input encUnary)).prod
-          (snd input encUnary)))
-  have hsum := (by fun_prop : ComputableInPolyTime List.sum (encList encNat) encNat).comp
-    (mapWithInput (f := fun a j => ((inputs a).publicPart.getD (i a) []).getD j 0 *
-      (inputs a).secret.getD j 0) (range.comp hn) hproduct)
-  have hadd := (by fun_prop : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 + p.2)
-    (encProd encIntBin encIntBin) encIntBin).comp
-      ((intBin_natCast.comp hsum).prod
-        ((listGetD (encA := encIntBin) 0).comp
-          ((encSerializedKeyInputs_error_polyTime hinputs).prod hi)))
-  simpa only [Function.comp_apply, Nat.cast_pow, Nat.cast_ofNat] using
-    intBin_emodNat' hadd (binary_pow' (const 2) hw)
+  simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
+  realize_ppt
 
 /-- Construct the entire public word, charging the runtime number and width of every entry. -/
 @[fun_prop]
@@ -563,19 +592,7 @@ theorem computableInPolyTime_publicMatrixSerialized {inputs : α → SerializedK
     (hinputs : ComputableInPolyTime inputs input encSerializedKeyInputs) :
     ComputableInPolyTime
       (fun a => publicMatrixSerialized (n a) (m a) (w a) (inputs a)) input encBits := by
-  unfold publicMatrixSerialized
-  apply flatMapToBitsWithInput (range.comp hm)
-  apply bitsAppend
-  · fun_prop
-  · apply flatMapToBitsWithInput (range.comp (hn.comp (fst input encUnary)))
-    apply bitsLow (by fun_prop)
-    have hrow := (listGetD (encA := encList encNat) []).comp
-      (((encSerializedKeyInputs_publicPart_polyTime hinputs).comp
-        (fst input encUnary)).prod (snd input encUnary))
-    have hentry := (listGetD (encA := encNat) 0).comp
-      ((hrow.comp (fst (encProd input encUnary) encUnary)).prod
-        (snd (encProd input encUnary) encUnary))
-    exact binary_mod.comp (hentry.prod (binary_pow' (const 2) (by fun_prop)))
+  realize_ppt [publicMatrixSerialized]
 
 /-- Normalize and write the declared number of binary secret coordinates. -/
 @[fun_prop]
@@ -585,12 +602,7 @@ theorem computableInPolyTime_secretSerialized {secret : α → List ℕ}
     (hsecret : ComputableInPolyTime secret input (encList encNat)) :
     ComputableInPolyTime (fun a => secretSerialized (n a) (w a) (secret a))
       input encBits := by
-  unfold secretSerialized
-  apply flatMapToBitsWithInput (range.comp hn)
-  apply bitsLow (hw.comp (fst input encUnary))
-  have hentry := (listGetD (encA := encNat) 0).comp
-    ((hsecret.comp (fst input encUnary)).prod (snd input encUnary))
-  exact binary_mod.comp (hentry.prod (binary_pow' (const 2) (hw.comp (fst input encUnary))))
+  realize_ppt [secretSerialized]
 
 /-- Compute the modular row inner product `secretProductResidue` in polynomial time. -/
 @[fun_prop]
@@ -603,25 +615,9 @@ theorem computableInPolyTime_secretProductResidue {secretWord ciphertextWord : �
     ComputableInPolyTime
       (fun a => secretProductResidue (n a) (w a) (i a) (secretWord a) (ciphertextWord a))
       input encNat := by
-  have hterm : ComputableInPolyTime
-      (fun p : α × ℕ => Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (ciphertextWord p.1)
-        (i p.1) (p.2 + 1) * Cslib.Matrix.binaryEntry (n p.1) (w p.1) (secretWord p.1) 0 p.2)
-      (encProd input encUnary) encNat :=
-    binary_mul'
-      (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
-      (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (const 0) (snd input encUnary))
-  have hsum := (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
-    (mapWithInput
-      (f := fun a j => Cslib.Matrix.binaryEntry (n a + 1) (w a) (ciphertextWord a) (i a) (j + 1) *
-        Cslib.Matrix.binaryEntry (n a) (w a) (secretWord a) 0 j)
-      (range.comp hn) hterm)
-  have hfirst := matrixBinaryEntry (by fun_prop) hw hciphertext hi (const 0)
-    (cols := fun a => n a + 1) (row := i)
   unfold secretProductResidue
-  simpa only [Function.comp_apply, Nat.cast_pow, Nat.cast_ofNat] using
-    intBin_emodNat'
-      (intBin_sub.comp ((intBin_natCast.comp hfirst).prod (intBin_natCast.comp hsum)))
-      (binary_pow' (const 2) hw)
+  simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
+  realize_ppt
 
 /-- The complete key generator is strict PPT for arbitrary efficient runtime dimensions. -/
 @[fun_prop]
@@ -632,9 +628,8 @@ theorem isPPTOn_keyGenSerialized
     (hη : ComputableInPolyTime η input encUnary) :
     IsPPTOn input (encProd encBits encBits)
       (fun a => keyGenSerialized (n a) (m a) (w a) (η a)) := by
-  have hsample := isPPTOn_sampleKeyInputsSerialized hn hm hw hη
-  unfold keyGenSerialized
-  ppt
+  have := isPPTOn_sampleKeyInputsSerialized hn hm hw hη
+  realize_ppt [keyGenSerialized]
 
 end PolyTime
 

@@ -105,7 +105,7 @@ Game 2.2, p. 18). -/
 @[expose] noncomputable def messageRecoveryAdvantage (E : Cipher K M C)
     [Fintype M] [Nonempty M] [DecidableEq M]
     (sampleKey : ProbComp K) (A : C → ProbComp M) : ℝ≥0 :=
-  nndist (Game.succProbability (ProbComp.eval (messageRecoveryExperiment E sampleKey A)))
+  nnDist (Game.succProbability (ProbComp.eval (messageRecoveryExperiment E sampleKey A)))
     ((Fintype.card M : ℝ≥0)⁻¹)
 
 /-- Explicit semantic-security reduction `B` from a message-recovery adversary `A` given a
@@ -174,7 +174,7 @@ theorem messageRecoveryAdvantage_eq_advantage_messageRecoveryReduction (E : Ciph
           (messageRecoveryReduction (ProbComp.uniform M) A) false)
         (E.oneTimeExperiment sampleKey valid
           (messageRecoveryReduction (ProbComp.uniform M) A) true) := by
-  rw [messageRecoveryAdvantage, Experiment.advantage, Game.advantage, nndist_comm,
+  rw [messageRecoveryAdvantage, Experiment.advantage, Game.advantage, nnDist_comm,
     eval_oneTimeExperiment_messageRecoveryReduction_true E sampleKey hvalid A,
     succProbability_oneTimeExperiment_messageRecoveryReduction_false E sampleKey hvalid A]
 
@@ -198,7 +198,7 @@ keys ([BonehShoup2023], Attack Game 2.2, p. 18). -/
 @[expose] noncomputable def messageRecoveryWordAdvantage (msgLen keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool))
     (A : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : ℝ≥0 :=
-  nndist (Game.succProbability
+  nnDist (Game.succProbability
     (ProbComp.eval (messageRecoveryWordExperiment msgLen keyLen encryptSym A n)))
     ((2 ^ msgLen n : ℝ≥0)⁻¹)
 
@@ -208,7 +208,7 @@ keys ([BonehShoup2023], Attack Game 2.2, p. 18). -/
     (A : ℕ → List Bool → ProbComp (List Bool)) : WordAdversary where
   choose n _ := do
     let out ← (messageRecoveryReduction (BitString.sampleList (msgLen n)) (A n)).choose ()
-    return ((out.1.msg₀, out.1.msg₁), out.2)
+    return ⟨out.1, out.2⟩
   guess n := (messageRecoveryReduction (BitString.sampleList (msgLen n)) (A n)).guess
 
 /-- `messageRecoveryWordToDEMAdversary msgLen A` is uniform strict PPT whenever `msgLen` is unary
@@ -273,7 +273,7 @@ theorem messageRecoveryWordAdvantage_eq_demKeyGameOn (msgLen keyLen : ℕ → �
         keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A) bit n) := by
     intro bit
     simp only [Cipher.oneTimeExperiment, messageRecoveryReduction, demKeyGameOn,
-      messageRecoveryWordToDEMAdversary, lrExperiment, ChoiceOut.msg₀, ChoiceOut.msg₁, E, sampleKey,
+      messageRecoveryWordToDEMAdversary, lrExperiment, E, sampleKey,
       A', ↓reduceIte, ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList,
       List.length_ofFn, beq_self_eq_true, Bool.and_self, pmf_norm]
     congr 1; funext k; congr 1; funext m₀; congr 1; funext m₁

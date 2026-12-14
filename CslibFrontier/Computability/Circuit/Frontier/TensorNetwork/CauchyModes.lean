@@ -66,6 +66,8 @@ with `b + 1 < p_t`; the one with `b + 1 = p_t` has weight `p_t` and drops out of
 * `Cslib.Circuits.Frontier.crossRatio`: the ratio `2 ^ (i + 1) / (T - d₀)`.
 * `Cslib.Circuits.Frontier.TensorNetwork.cauchyValueMatrix`: the Cauchy matrix of a packing at
   `T = t + α ζ`.
+* `Cslib.Circuits.Frontier.TensorNetwork.CauchyMode`: the mode index `(q, y₀, b)` of a packet,
+  column tile, and geometric-series degree.
 * `Cslib.Circuits.Frontier.TensorNetwork.cauchyModeCoeff`,
   `Cslib.Circuits.Frontier.TensorNetwork.cauchyModeForm`: the coefficients and forms of its modes.
 * `Cslib.Circuits.Frontier.TensorNetwork.cauchyModeSplitting`: its mode splitting.
@@ -346,6 +348,33 @@ manuscript's (D.7) at `T`). -/
     (t : ℤ) (packet : E → P) (slot : E → ℕ) : Matrix E E R :=
   fun e e' => if packet e = packet e' then kernelValue κ ζ a t ((slot e' : ℤ) - slot e) else 0
 
+/-- A Cauchy mode index `(q, y₀, b)` in the geometric expansion (D.12) of [OpenAI2026ETH]
+(§D.4.5, p. 62): a packet `q`, a column tile `y₀ < tiles` (instantiated with `tiles = 2 ^ (i + 1)`),
+and a geometric-series degree `b < p` (of weight `b + 1`). -/
+@[ext]
+structure CauchyMode (P : Type*) (tiles p : ℕ) where
+  /-- The packet carrying the mode. -/
+  packet : P
+  /-- The column tile residue `y₀` in `Fin tiles`. -/
+  tile : Fin tiles
+  /-- The geometric-series degree `b` (giving mode weight `b + 1`). -/
+  deg : Fin p
+
+@[expose] section
+
+instance [DecidableEq P] {tiles p : ℕ} : DecidableEq (CauchyMode P tiles p) := fun u v =>
+  decidable_of_iff (u.packet = v.packet ∧ u.tile = v.tile ∧ u.deg = v.deg)
+    ⟨fun ⟨hp, ht, hd⟩ => CauchyMode.ext hp ht hd, fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
+
+instance [Fintype P] {tiles p : ℕ} : Fintype (CauchyMode P tiles p) :=
+  Fintype.ofEquiv (P × Fin tiles × Fin p)
+    { toFun := fun ⟨q, y₀, b⟩ => ⟨q, y₀, b⟩
+      invFun := fun Z => (Z.packet, Z.tile, Z.deg)
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun _ => rfl }
+
+end
+
 section Modes
 
 variable [Fintype E] [Fintype P] [DecidableEq G] [DecidableEq P] {N : TensorNetwork R Bool V E}
@@ -367,24 +396,26 @@ private theorem group_tgt_eq
   have h := congrArg Prod.snd (horient e)
   split_ifs at h ⊢ <;> exact h
 
-/-- The coefficient of the mode `Z = (q, y₀, b)` in the row form of `e`: for a row of the packet
+/-- The coefficient of the mode `Z = ⟨q, y₀, b⟩` in the row form of `e`: for a row of the packet
 `q` whose two groups differ, with digit `i` of its slot `x` equal to that of `y₀`, it is
 `W_{y₀ - x}(T) ρ ^ b`, the coefficient of `j ^ b` in (D.12); otherwise zero. -/
 @[expose] noncomputable def cauchyModeCoeff (κ : ℤ₍₂₎ →+* R) (ζ : R) (a i : ℕ) (t : ℤ)
     (packet : E → P) (slot : E → ℕ) (sym : P → G × G) {p : ℕ} (e : E)
-    (Z : P × Fin (2 ^ (i + 1)) × Fin p) : R :=
-  if packet e = Z.1 ∧ (sym Z.1).1 ≠ (sym Z.1).2 ∧ (slot e).testBit i = (Z.2.1 : ℕ).testBit i then
-    kernelValue κ ζ a t ((Z.2.1 : ℤ) - slot e) *
-      crossRatio a i t ((Z.2.1 : ℤ) - slot e) ζ ^ (Z.2.2 : ℕ)
+    (Z : CauchyMode P (2 ^ (i + 1)) p) : R :=
+  if packet e = Z.packet ∧ (sym Z.packet).1 ≠ (sym Z.packet).2 ∧
+      (slot e).testBit i = (Z.tile : ℕ).testBit i then
+    kernelValue κ ζ a t ((Z.tile : ℤ) - slot e) *
+      crossRatio a i t ((Z.tile : ℤ) - slot e) ζ ^ (Z.deg : ℕ)
   else 0
 
-/-- The form of the mode `Z = (q, y₀, b)` at the column `e'`: for a column of the packet `q` whose
+/-- The form of the mode `Z = ⟨q, y₀, b⟩` at the column `e'`: for a column of the packet `q` whose
 two groups differ, in slot `y = y₀ + 2 ^ (i + 1) j` of the tile `y₀`, it is `j ^ b`; otherwise
 zero. -/
 @[expose] noncomputable def cauchyModeForm (R : Type*) [CommRing R] (i : ℕ) (packet : E → P)
-    (slot : E → ℕ) (sym : P → G × G) {p : ℕ} (Z : P × Fin (2 ^ (i + 1)) × Fin p) (e' : E) : R :=
-  if packet e' = Z.1 ∧ (sym Z.1).1 ≠ (sym Z.1).2 ∧ slot e' % 2 ^ (i + 1) = Z.2.1 then
-    ((slot e' / 2 ^ (i + 1) : ℕ) : R) ^ (Z.2.2 : ℕ)
+    (slot : E → ℕ) (sym : P → G × G) {p : ℕ} (Z : CauchyMode P (2 ^ (i + 1)) p) (e' : E) : R :=
+  if packet e' = Z.packet ∧ (sym Z.packet).1 ≠ (sym Z.packet).2 ∧
+      slot e' % 2 ^ (i + 1) = Z.tile then
+    ((slot e' / 2 ^ (i + 1) : ℕ) : R) ^ (Z.deg : ℕ)
   else 0
 
 omit [Fintype E] in
@@ -399,17 +430,17 @@ private theorem cauchyValueMatrix_eq_add_sum
     cauchyValueMatrix κ ζ a t packet slot e e' =
       (if group (N.tgt e') = group (N.src e) then cauchyValueMatrix κ ζ a t packet slot e e'
         else 0) +
-        ∑ Z : P × Fin (2 ^ (i + 1)) × Fin p,
+        ∑ Z : CauchyMode P (2 ^ (i + 1)) p,
           cauchyModeCoeff κ ζ a i t packet slot sym e Z *
             cauchyModeForm R i packet slot sym Z e' := by
   have hsrc := group_src_eq horient e
   have htgt := group_tgt_eq horient e'
   -- A mode term is nonzero only at the packet of both edges, when its groups differ, at the digit
   -- of `e` and the tile of `e'`.
-  have hterm : ∀ Z : P × Fin (2 ^ (i + 1)) × Fin p,
+  have hterm : ∀ Z : CauchyMode P (2 ^ (i + 1)) p,
       cauchyModeCoeff κ ζ a i t packet slot sym e Z * cauchyModeForm R i packet slot sym Z e' ≠ 0 →
-        packet e = Z.1 ∧ packet e' = Z.1 ∧ (sym Z.1).1 ≠ (sym Z.1).2 ∧
-          (slot e).testBit i = (Z.2.1 : ℕ).testBit i ∧ slot e' % 2 ^ (i + 1) = Z.2.1 := by
+        packet e = Z.packet ∧ packet e' = Z.packet ∧ (sym Z.packet).1 ≠ (sym Z.packet).2 ∧
+          (slot e).testBit i = (Z.tile : ℕ).testBit i ∧ slot e' % 2 ^ (i + 1) = Z.tile := by
     intro Z hZ
     unfold cauchyModeCoeff cauchyModeForm at hZ
     split_ifs at hZ with h1 h2
@@ -437,34 +468,34 @@ private theorem cauchyValueMatrix_eq_add_sum
       cases h1 : (slot e).testBit i <;> cases h2 : (slot e').testBit i <;> simp [h1, h2] at hloc ⊢
     have h2a : 2 ^ (i + 1) ≤ 2 ^ a := Nat.pow_le_pow_right two_pos hia
     let y₀ : Fin (2 ^ (i + 1)) := ⟨slot e' % 2 ^ (i + 1), Nat.mod_lt _ (by positivity)⟩
-    rw [Fintype.sum_prod_type, sum_eq_single (packet e), Fintype.sum_prod_type,
-      sum_eq_single y₀]
-    · have hcoef (b : Fin p) :
-          cauchyModeCoeff κ ζ a i t packet slot sym e (packet e, y₀, b) *
-              cauchyModeForm R i packet slot sym (packet e, y₀, b) e' =
-            kernelValue κ ζ a t ((y₀ : ℕ) - slot e) *
-                crossRatio a i t ((y₀ : ℕ) - slot e) ζ ^ (b : ℕ) *
-              (((slot e' / 2 ^ (i + 1) : ℕ) : ℤ) : R) ^ (b : ℕ) := by
-        unfold cauchyModeCoeff cauchyModeForm
-        rw [ite_eq_left ⟨rfl, hσ, hb.trans (hbit' rfl)⟩,
-          ite_eq_left ⟨hq.symm, hσ, rfl⟩, Int.cast_natCast]
-      simp only [hcoef]
-      rw [Fin.sum_univ_eq_sum_range (fun b => kernelValue κ ζ a t ((y₀ : ℕ) - slot e) *
-          crossRatio a i t ((y₀ : ℕ) - slot e) ζ ^ b *
-            (((slot e' / 2 ^ (i + 1) : ℕ) : ℤ) : R) ^ b) p,
-        cauchyValueMatrix, ite_eq_left hq]
-      have hdiv := Nat.mod_add_div (slot e') (2 ^ (i + 1))
-      refine kernelValue_eq_sum κ ζ hp ht (sub_mem_cauchyGrid (hslot e)
-          (lt_of_lt_of_le y₀.isLt h2a)) (sub_mem_cauchyGrid (hslot e) (hslot e')) ?_
-        (not_dvd_sub_sub_of_testBit_eq hti hti' y₀.isLt (hb.trans (hbit' rfl))) hia.le
-      · have hslot_eq : ((slot e' : ℕ) : ℤ) =
-            (y₀ : ℕ) + 2 ^ (i + 1) * (slot e' / 2 ^ (i + 1) : ℕ) := mod_cast hdiv.symm
-        linear_combination hslot_eq
-    · exact fun y₀' _ hne => sum_eq_zero fun b _ => by_contra fun hZ =>
-        hne (Fin.ext (hterm _ hZ).2.2.2.2.symm)
-    · exact fun h => absurd (mem_univ _) h
-    · exact fun q' _ hne => sum_eq_zero fun Z _ => by_contra fun hZ => hne (hterm _ hZ).1.symm
-    · exact fun h => absurd (mem_univ _) h
+    rw [← sum_subset
+        (subset_univ (univ.image fun b : Fin p =>
+          (⟨packet e, y₀, b⟩ : CauchyMode P (2 ^ (i + 1)) p)))
+        fun Z _ hZ => by_contra fun hne =>
+          hZ (mem_image.mpr ⟨Z.deg, mem_univ _,
+            CauchyMode.ext (hterm Z hne).1 (Fin.ext (hterm Z hne).2.2.2.2) rfl⟩),
+      sum_image fun _ _ _ _ h => congrArg CauchyMode.deg h]
+    have hcoef (b : Fin p) :
+        cauchyModeCoeff κ ζ a i t packet slot sym e ⟨packet e, y₀, b⟩ *
+            cauchyModeForm R i packet slot sym ⟨packet e, y₀, b⟩ e' =
+          kernelValue κ ζ a t ((y₀ : ℕ) - slot e) *
+              crossRatio a i t ((y₀ : ℕ) - slot e) ζ ^ (b : ℕ) *
+            (((slot e' / 2 ^ (i + 1) : ℕ) : ℤ) : R) ^ (b : ℕ) := by
+      unfold cauchyModeCoeff cauchyModeForm
+      rw [ite_eq_left ⟨rfl, hσ, hb.trans (hbit' rfl)⟩,
+        ite_eq_left ⟨hq.symm, hσ, rfl⟩, Int.cast_natCast]
+    simp only [hcoef]
+    rw [Fin.sum_univ_eq_sum_range (fun b => kernelValue κ ζ a t ((y₀ : ℕ) - slot e) *
+        crossRatio a i t ((y₀ : ℕ) - slot e) ζ ^ b *
+          (((slot e' / 2 ^ (i + 1) : ℕ) : ℤ) : R) ^ b) p,
+      cauchyValueMatrix, ite_eq_left hq]
+    have hdiv := Nat.mod_add_div (slot e') (2 ^ (i + 1))
+    refine kernelValue_eq_sum κ ζ hp ht (sub_mem_cauchyGrid (hslot e)
+        (lt_of_lt_of_le y₀.isLt h2a)) (sub_mem_cauchyGrid (hslot e) (hslot e')) ?_
+      (not_dvd_sub_sub_of_testBit_eq hti hti' y₀.isLt (hb.trans (hbit' rfl))) hia.le
+    have hslot_eq : ((slot e' : ℕ) : ℤ) =
+          (y₀ : ℕ) + 2 ^ (i + 1) * (slot e' / 2 ^ (i + 1) : ℕ) := mod_cast hdiv.symm
+    linear_combination hslot_eq
   · -- Different packets: the entry and every mode term vanish.
     rw [cauchyValueMatrix, ite_eq_right hq]
     exact (sum_eq_zero fun Z _ => by_contra fun hZ =>
@@ -487,15 +518,15 @@ noncomputable def cauchyModeSplitting (side : V → Bool) (hsrc : ∀ e, side (N
     (hp : (2 : R) ^ p = 0) {t : ℤ} (ht : t ∈ cauchyGrid (2 ^ a)) (hti : (2 : ℤ) ^ i ∣ t)
     (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t) :
     N.ModeSplitting (cauchyValueMatrix κ ζ a t packet slot) G P
-      (P × Fin (2 ^ (i + 1)) × Fin p) where
+      (CauchyMode P (2 ^ (i + 1)) p) where
   side := side
   group := group
   packet := packet
   localPart e e' :=
     if group (N.tgt e') = group (N.src e) then cauchyValueMatrix κ ζ a t packet slot e e' else 0
-  modePacket Z := Z.1
-  source Z := if (Z.2.1 : ℕ).testBit i then (sym Z.1).1 else (sym Z.1).2
-  target Z := if (Z.2.1 : ℕ).testBit i then (sym Z.1).2 else (sym Z.1).1
+  modePacket := CauchyMode.packet
+  source Z := if (Z.tile : ℕ).testBit i then (sym Z.packet).1 else (sym Z.packet).2
+  target Z := if (Z.tile : ℕ).testBit i then (sym Z.packet).2 else (sym Z.packet).1
   coeff := cauchyModeCoeff κ ζ a i t packet slot sym
   form := cauchyModeForm R i packet slot sym
   side_src := hsrc
@@ -514,7 +545,7 @@ noncomputable def cauchyModeSplitting (side : V → Bool) (hsrc : ∀ e, side (N
     unfold cauchyModeForm at h
     obtain ⟨hq, -, hy⟩ := not_not.mp fun hc => h (ite_eq_right hc)
     refine ⟨hq.symm, ?_⟩
-    have hb : (slot e).testBit i = (Z.2.1 : ℕ).testBit i := by
+    have hb : (slot e).testBit i = (Z.tile : ℕ).testBit i := by
       rw [← hy, Nat.testBit_mod_two_pow]
       simp
     rw [group_tgt_eq horient e, hb, hq]
@@ -544,22 +575,66 @@ omit [Fintype E] in
     (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').packet = packet := by
   unfold cauchyModeSplitting; rfl
 
+omit [Fintype E] in
+/-- The local part of the Cauchy mode splitting: the Cauchy matrix between ports of the same
+group. -/
+@[simp] theorem cauchyModeSplitting_localPart :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').localPart =
+      fun e e' => if group (N.tgt e') = group (N.src e) then
+        cauchyValueMatrix κ ζ a t packet slot e e' else 0 := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The packet of a mode `Z` is `Z.packet`. -/
+@[simp] theorem cauchyModeSplitting_modePacket :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').modePacket =
+      CauchyMode.packet := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The source group of a mode `Z`: the group of the columns of its tile. -/
+@[simp] theorem cauchyModeSplitting_source :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').source =
+      fun Z => if (Z.tile : ℕ).testBit i then (sym Z.packet).1 else (sym Z.packet).2 := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The target group of a mode `Z`: the other group of its packet. -/
+@[simp] theorem cauchyModeSplitting_target :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').target =
+      fun Z => if (Z.tile : ℕ).testBit i then (sym Z.packet).2 else (sym Z.packet).1 := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The mode coefficients are `cauchyModeCoeff`. -/
+@[simp] theorem cauchyModeSplitting_coeff :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').coeff =
+      cauchyModeCoeff κ ζ a i t packet slot sym := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The mode forms are `cauchyModeForm`. -/
+@[simp] theorem cauchyModeSplitting_form :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').form =
+      cauchyModeForm R i packet slot sym := by
+  unfold cauchyModeSplitting; rfl
+
 end Fields
 
 omit [Fintype E] [Fintype P] in
-/-- **The modes have weight `b + 1`:** the coefficient of the mode `(q, y₀, b)` is divisible by
+/-- **The modes have weight `b + 1`:** the coefficient of the mode `⟨q, y₀, b⟩` is divisible by
 `2 ^ (b + 1)`, so the child identity (D.16) applies with these weights. -/
 theorem two_pow_dvd_cauchyModeCoeff {a : ℕ} (hslot : ∀ e, slot e < 2 ^ a) (hia : i < a)
     (κ : ℤ₍₂₎ →+* R) (ζ : R) {p : ℕ} {t : ℤ} (ht : t ∈ cauchyGrid (2 ^ a))
     (hti : (2 : ℤ) ^ i ∣ t) (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t) (e : E)
-    (Z : P × Fin (2 ^ (i + 1)) × Fin p) :
-    (2 : R) ^ ((Z.2.2 : ℕ) + 1) ∣ cauchyModeCoeff κ ζ a i t packet slot sym e Z := by
+    (Z : CauchyMode P (2 ^ (i + 1)) p) :
+    (2 : R) ^ ((Z.deg : ℕ) + 1) ∣ cauchyModeCoeff κ ζ a i t packet slot sym e Z := by
   unfold cauchyModeCoeff
   split_ifs with h
   · have h2a : 2 ^ (i + 1) ≤ 2 ^ a := Nat.pow_le_pow_right two_pos hia
     exact two_pow_dvd_kernelValue_mul_crossRatio_pow κ ζ ht
-      (sub_mem_cauchyGrid (hslot e) (lt_of_lt_of_le Z.2.1.isLt h2a))
-      (not_dvd_sub_sub_of_testBit_eq hti hti' Z.2.1.isLt h.2.2) _
+      (sub_mem_cauchyGrid (hslot e) (lt_of_lt_of_le Z.tile.isLt h2a))
+      (not_dvd_sub_sub_of_testBit_eq hti hti' Z.tile.isLt h.2.2) _
   · exact dvd_zero _
 
 /-- **The child identity for the Cauchy matrix** ((D.16) of [OpenAI2026ETH] at an interpolation
@@ -576,7 +651,7 @@ theorem deformedContraction_cauchyValueMatrix_eq_sum [Fintype V] [DecidableEq V]
     (hp : (2 : R) ^ p = 0) {t : ℤ} (ht : t ∈ cauchyGrid (2 ^ a)) (hti : (2 : ℤ) ^ i ∣ t)
     (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t) :
     N.deformedContraction side (cauchyValueMatrix κ ζ a t packet slot) =
-      ∑ β ∈ modeBudget (fun Z : P × Fin (2 ^ (i + 1)) × Fin p => (Z.2.2 : ℕ) + 1) p,
+      ∑ β ∈ modeBudget (fun Z : CauchyMode P (2 ^ (i + 1)) p => (Z.deg : ℕ) + 1) p,
         ∏ g, ((cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').child β
           g).contraction :=
   (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti

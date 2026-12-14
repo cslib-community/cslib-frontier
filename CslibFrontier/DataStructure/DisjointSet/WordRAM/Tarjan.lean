@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Spec
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native Word-RAM inverse-Ackermann amortized bounds for Union–Find
@@ -91,7 +92,8 @@ open Cslib.WordRAM Cslib.DataStructure Cslib.DataStructure.DisjointSet Reg
 
 /-! ## `WordRAM.StateTransitionImpl` certificates over `Basis.exact` and `Basis.standard` -/
 
-private theorem tarjan_step_ineq (n : ℕ) (p : Partition n) (s : UnionFind.State n) (o : Op n)
+/-- Single-parameter Tarjan amortized step inequality for `UnionFind.step` over `UnionFind.Rep`. -/
+theorem tarjan_step_ineq (n : ℕ) (p : Partition n) (s : UnionFind.State n) (o : Op n)
     (hr : UnionFind.Rep p s) :
     (UnionFind.step s o).trace +
         UnionFind.tarjanPotential n (Partition.discrete n) (UnionFind.step s o).state ≤
@@ -102,7 +104,8 @@ private theorem tarjan_step_ineq (n : ℕ) (p : Partition n) (s : UnionFind.Stat
     UnionFind.tarjanPotential_indep n p (Partition.discrete n)] at h
   exact h
 
-private theorem tarjanAt_step_ineq (d n : ℕ) (p : Partition n) (s : UnionFind.State n) (o : Op n)
+/-- Rank-shifted Tarjan amortized step inequality for `UnionFind.step` over `UnionFind.Rep`. -/
+theorem tarjanAt_step_ineq (d n : ℕ) (p : Partition n) (s : UnionFind.State n) (o : Op n)
     (hr : UnionFind.Rep p s) :
     (UnionFind.step s o).trace +
         UnionFind.tarjanPotentialAt d n (Partition.discrete n) (UnionFind.step s o).state ≤

@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame
 public import CslibFrontier.Probability.ProductConditioning.SideInformation
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Split
 
@@ -84,7 +85,7 @@ otherwise. This file builds that model on one finite sample space and identifies
 * [T. Holenstein, *Parallel repetition: simplifications and the no-signaling case*][Holenstein2009]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.ParallelRepetition
 
@@ -98,7 +99,7 @@ variable {X Y A B : Type*}
 
 /-- The half of a question pair `(x, y)` revealed by the bit `d`: Alice's question `inl x` when
 `d` is `true`, Bob's question `inr y` when `d` is `false`. -/
-def reveal (d : Bool) (q : X × Y) : X ⊕ Y :=
+@[expose] def reveal (d : Bool) (q : X × Y) : X ⊕ Y :=
   bif d then .inl q.1 else .inr q.2
 
 @[simp] theorem reveal_true (q : X × Y) : reveal true q = .inl q.1 := rfl
@@ -115,12 +116,24 @@ variable (G : TwoProverGame X Y A B)
 noncomputable def revealLaw : PMF (X ⊕ Y) :=
   (uniformOfFintype Bool).bind fun d => G.questions.map (reveal d)
 
+theorem revealLaw_eq :
+    revealLaw G = (uniformOfFintype Bool).bind fun d => G.questions.map (reveal d) := by
+  rw [revealLaw]
+
 /-- The law of the question pair of `G` given its revealed half: given Alice's question `x`, Bob's
 question is drawn from `P_{Y | X = x}`; given Bob's question `y`, Alice's is drawn from
 `P_{X | Y = y}`. -/
 noncomputable def pairGiven : X ⊕ Y → PMF (X × Y)
   | .inl x => (conditionalSnd G.questions x).map (x, ·)
   | .inr y => (conditionalSnd (G.questions.map Prod.swap) y).map (·, y)
+
+@[simp] theorem pairGiven_inl (x : X) :
+    pairGiven G (.inl x) = (conditionalSnd G.questions x).map (x, ·) := by
+  rw [pairGiven]
+
+@[simp] theorem pairGiven_inr (y : Y) :
+    pairGiven G (.inr y) = (conditionalSnd (G.questions.map Prod.swap) y).map (·, y) := by
+  rw [pairGiven]
 
 /-- Drawing Alice's question and then the pair given it is drawing the pair:
 `P_X P_{Y | X} = P_{XY}`. -/
@@ -134,7 +147,7 @@ theorem bind_pairGiven_inr :
     (G.questions.map Prod.snd).bind (fun y => pairGiven G (.inr y)) = G.questions := by
   have h := congrArg (PMF.map Prod.swap)
     (Cslib.Probability.PMF.bind_conditionalSnd (G.questions.map Prod.swap))
-  rw [PMF.map_bind, PMF.map_comp, PMF.map_comp, Prod.swap_swap_eq, PMF.map_id] at h
+  rw [PMF.map_bind, Cslib.Probability.PMF.map_map_eq_self _ fun _ => rfl] at h
   simp only [PMF.map_comp, Function.comp_def, Prod.swap_prod_mk] at h
   exact h
 
@@ -197,34 +210,34 @@ section Model
 variable {n : ℕ} {C : Finset (Fin n)}
 
 /-- The bit `D_j` recorded in the tag of the revealed half at a free coordinate `j`. -/
-def Revealed.bit (t : Revealed X Y C) (j : {i // i ∉ C}) : Bool :=
+@[expose] def Revealed.bit (t : Revealed X Y C) (j : {i // i ∉ C}) : Bool :=
   (t.halves j).isLeft
 
 /-- The question pairs with those of `t` on `C` and `u` on the free coordinates. -/
-def Revealed.combine (t : Revealed X Y C) (u : {i // i ∉ C} → X × Y) : Fin n → X × Y :=
+@[expose] def Revealed.combine (t : Revealed X Y C) (u : {i // i ∉ C} → X × Y) : Fin n → X × Y :=
   (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => X × Y).symm (t.questions, u)
 
 /-- Forget the revealed half at `j`, and add the answers. -/
-def Shared.ofRevealed (j : {i // i ∉ C}) (t : Revealed X Y C) (v : C → A × B) :
+@[expose] def Shared.ofRevealed (j : {i // i ∉ C}) (t : Revealed X Y C) (v : C → A × B) :
     Shared X Y A B C j :=
   ⟨t.questions, fun i => t.halves i, v⟩
 
 variable (C) in
 /-- The variable `T` of [Holenstein, (6.3)][Holenstein2009] on the sample space. -/
-def revealed : Sample X Y C → Revealed X Y C :=
+@[expose] def revealed : Sample X Y C → Revealed X Y C :=
   fun (d, q) => ⟨fun i => q i, fun i => reveal (d i) (q i)⟩
 
 variable (C) in
 /-- The answers on `C` of the strategies `ha` and `hb` to a tuple of question pairs: the variable
 `V` of [Holenstein, (6.4)][Holenstein2009]. -/
-def answers (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B)
+@[expose] def answers (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B)
     (q : Fin n → X × Y) : C → A × B :=
   fun i => (ha (Prod.fst ∘ q) i, hb (Prod.snd ∘ q) i)
 
 /-- The variable `S = (T^{(\j)}, V)` of [Holenstein, (6.11)][Holenstein2009] on the sample
 space. -/
-def shared (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B) (j : {i // i ∉ C})
-    (ω : Sample X Y C) : Shared X Y A B C j :=
+@[expose] def shared (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B)
+    (j : {i // i ∉ C}) (ω : Sample X Y C) : Shared X Y A B C j :=
   .ofRevealed j (revealed C ω) (answers C ha hb ω.2)
 
 /-- The bit of the revealed half is the bit of the sample. -/
@@ -260,9 +273,18 @@ strategies `ha` and `hb` win every coordinate in `C`. -/
 def winsOnPairs : Set (Fin n → X × Y) :=
   (fun q => (Prod.fst ∘ q, Prod.snd ∘ q)) ⁻¹' G.winsOn ha hb C
 
+@[simp] theorem mem_winsOnPairs (q : Fin n → X × Y) :
+    q ∈ winsOnPairs G C ha hb ↔
+      ∀ i ∈ C, G.accepts (q i).1 (q i).2 (ha (Prod.fst ∘ q) i) (hb (Prod.snd ∘ q) i) := by
+  rfl
+
 /-- The event `W_C` on the sample space. -/
 def winsOnSample : Set (Sample X Y C) :=
   Prod.snd ⁻¹' winsOnPairs G C ha hb
+
+@[simp] theorem mem_winsOnSample (ω : Sample X Y C) :
+    ω ∈ winsOnSample G C ha hb ↔ ω.2 ∈ winsOnPairs G C ha hb := by
+  rfl
 
 variable [Finite X] [Finite Y]
 
@@ -350,16 +372,14 @@ private theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
     calc _ = ((pi fun _ : {i // i ∉ C} => uniformOfFintype Bool).bind fun d =>
             (pi fun _ : {i // i ∉ C} => G.questions).map (d, ·)).map
           fun (d, b) => (mk a (fun i => rev (d i) (b i)), b) := by
-          rw [PMF.map_bind]
-          simp only [PMF.map_comp, Function.comp_def]
+          simp only [pmf_norm]
       _ = ((pi fun _ : {i // i ∉ C} => revLaw).bind fun r =>
             (pi fun i => kern (r i)).map (r, ·)).map
           fun (r, b) => (mk a r, b) := by
           rw [← h1, ← h2, h3, PMF.map_comp, PMF.map_comp, PMF.map_comp]
           rfl
       _ = _ := by
-          rw [PMF.map_bind]
-          simp only [PMF.map_comp, Function.comp_def]
+          simp only [pmf_norm]
   -- Split the question pairs into those on `C` and the free ones.
   have hsplit (d : {i // i ∉ C} → Bool) :
       (pi fun _ : Fin n => G.questions).map (fun q =>
@@ -369,8 +389,7 @@ private theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
             (mk a (fun i => rev (d i) (b i)), b) := by
     have h := congrArg (PMF.map fun (a, b) => (mk a (fun i => rev (d i) (b i)), b))
       (Cslib.Probability.PMF.pi_map_piEquivPiSubtypeProd (· ∈ C) fun _ : Fin n => G.questions)
-    rw [PMF.map_comp, PMF.map_bind] at h
-    simp only [PMF.map_comp, Function.comp_def] at h
+    simp only [pmf_norm] at h
     convert h using 3
     rfl
   have hmain :
@@ -379,10 +398,9 @@ private theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
       ((pi fun _ : C => G.questions).bind fun a =>
           (pi fun _ : {i // i ∉ C} => revLaw).map fun r => mk a r).bind
         fun t => (pi fun i => kern (free t i)).map (t, ·) := by
-    rw [sampleLaw, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def, hsplit]
+    simp only [sampleLaw, pmf_norm, hsplit]
     rw [PMF.bind_comm]
-    simp only [hinner, PMF.bind_bind, PMF.bind_map, Function.comp_def, hfree]
+    simp only [hinner, pmf_norm, hfree]
   have hT := congrArg (PMF.map Prod.fst) hmain
   rw [PMF.map_comp, Cslib.Probability.PMF.map_fst_bind_pair] at hT
   rw [show ((sampleLaw G C).map fun ω => mk (fun i => ω.2 i) (fun i => rev (ω.1 i) (ω.2 i))) = _
@@ -457,6 +475,19 @@ noncomputable def condLaw (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).ques
     PMF (Sample X Y C) :=
   (sampleLaw G C).filter (winsOnSample G C ha hb) (exists_mem_winsOnSample_support hC)
 
+/-- Pointwise mass of `condLaw` as the normalized indicator of `winsOnSample` under `sampleLaw`. -/
+theorem condLaw_apply (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
+    (ω : Sample X Y C) :
+    condLaw G C ha hb hC ω =
+      (winsOnSample G C ha hb).indicator (sampleLaw G C) ω *
+        (∑' ω', (winsOnSample G C ha hb).indicator (sampleLaw G C) ω')⁻¹ := by
+  rw [condLaw, PMF.filter_apply]
+
+/-- Support of `condLaw`: samples in `winsOnSample` that have positive mass under `sampleLaw`. -/
+theorem support_condLaw (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support) :
+    (condLaw G C ha hb hC).support = winsOnSample G C ha hb ∩ (sampleLaw G C).support := by
+  rw [condLaw, PMF.support_filter]
+
 variable {G C ha hb}
 
 /-- **The bits are independent of the questions under `W_C`** [Holenstein, proof of
@@ -482,9 +513,7 @@ theorem map_snd_condLaw (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questi
     (condLaw G C ha hb hC).map Prod.snd =
       (pi fun _ : Fin n => G.questions).filter (winsOnPairs G C ha hb)
         (exists_mem_winsOnPairs_support hC) := by
-  rw [condLaw_eq_bind, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def, PMF.bind_const]
-  exact PMF.map_id _
+  rw [condLaw_eq_bind, Cslib.Probability.PMF.map_snd_bind_pair_const]
 
 /-- **The recombined questions** [Holenstein, proof of Lemma 6.4][Holenstein2009]: under `W_C`, the
 question tuples of the sample have the law of the questions of the repetition conditioned on

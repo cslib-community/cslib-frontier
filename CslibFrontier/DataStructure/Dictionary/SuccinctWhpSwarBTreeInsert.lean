@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTreeSpec
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -30,6 +28,8 @@ specialized to `SuccinctWhp` parameters.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.descendSplitToLeaf_alloc_le`:
+  monotonicity of `sl.alloc` across `descendSplitToLeaf`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.btreeInsert_subtree_spec`:
   top-level subtree specification of `btreeInsert`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.node_bits_lt`:
@@ -73,14 +73,6 @@ private theorem sum_potential_update_add {n : ℕ} (cs : Fin n → BTreeTree) (r
   rw [Finset.sum_apply_update_of_mem (mem_univ r) (fun _ T => T.potential tMin) cs T',
     ← Finset.add_sum_erase univ (fun i => (cs i).potential tMin) (mem_univ r)]
   omega
-
-/-- The root node of a valid subtree holds at most `2 * tMin - 1` keys. -/
-private theorem ValidSubtree.metaCount_rootIdx_le {isRoot : Bool} {fpBits W_val tMin alloc : ℕ}
-    {nodes : ℕ → BTreeNode} {lo hi : ℕ} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
-    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T) :
-    metaCount (nodes T.rootIdx).metaWord ≤ 2 * tMin - 1 := by
-  cases T <;> rw [BTreeTree.rootIdx, hv.2.1, metaCount_mkNodeMeta]
-  exacts [hv.2.2.1, hv.2.2.2.1]
 
 /-! ### Lanes and child intervals after `wordInsertAt`
 
@@ -280,7 +272,7 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
       have hstep : descendSplitToLeaf fpBits W_val tMin (fuel' + 1) sl idx q =
           descendSplitToLeaf fpBits W_val tMin fuel' sl (cs r).rootIdx q := by
         simp [descendSplitToLeaf, hmeta, ← hr, (hcs r).1, hfull_c]
-      have hcnt_c := (hcs r).2.metaCount_rootIdx_le
+      have hcnt_c := (hcs r).2.root_metaCount_le
       rw [hstep]
       exact lift_branch_child_insert hvT hother
         (ih (hchi_le.trans_lt hhi) hclo_q hq_chi (hcs r).2 (by omega) (by rw [hht r]; omega)
@@ -438,6 +430,21 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
         omega
 
 /-! ## Section 2: Full `btreeInsert` specification and `ValidSlice` invariant -/
+
+/-- `descendSplitToLeaf` never shrinks the slice allocation counter, complementing the upper
+allocation bound in `btreeInsert_subtree_spec`. -/
+theorem descendSplitToLeaf_alloc_le (fp wV t : ℕ) (sl : BTreeSlice) (fuel cur q : ℕ) :
+    sl.alloc ≤ (descendSplitToLeaf fp wV t fuel sl cur q).1.alloc := by
+  induction fuel generalizing sl cur with
+  | zero => exact le_rfl
+  | succ f ih =>
+    unfold descendSplitToLeaf
+    dsimp only
+    split_ifs
+    · exact le_rfl
+    · exact (Nat.le_succ _).trans (ih ⟨sl.alloc + 1, sl.root, _⟩ _)
+    · exact (Nat.le_succ _).trans (ih ⟨sl.alloc + 1, sl.root, _⟩ _)
+    · exact ih _ _
 
 /-- Top-level subtree specification of `btreeInsert` on an already-initialized slice (`1 ≤ alloc`):
 increases height by at most `1` and excess-key split potential `(tMin - 2) * (alloc - 1) + 2 * pot`

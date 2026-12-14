@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.PPT.Composition
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 
 /-!
 # Certified fair-bit and word sampling
@@ -35,7 +35,7 @@ Adapted from Cslib/Computability/Probabilistic/Sampling.lean on the cslib `crypt
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the existing encodings and common machine.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability
 
@@ -60,7 +60,7 @@ theorem isPPTOn_uniform_bool {α : Type} (input : α ↪ List Bool) :
 theorem isPPTOn_sampleList :
     IsPPTOn Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits BitString.sampleList := by
   refine ⟨0, Unit, inferInstance, Turing.MultiTapePTM.uniformListMachine, 1, 1, fun n => ?_⟩
-  simpa only [BitString.eval_sampleList, Turing.MultiTapeTM.encBits, Function.Embedding.coe_refl,
+  simpa only [BitString.eval_sampleList, Turing.MultiTapeTM.coe_encBits,
     Turing.MultiTapeTM.encUnary_apply, List.length_replicate, pow_one, one_mul, PMF.map_id] using
     (Turing.MultiTapePTM.eval_uniformListMachine (Turing.MultiTapeTM.encUnary n)).symm
 

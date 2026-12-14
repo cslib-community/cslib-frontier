@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Arms
 import CslibFrontier.Logics.Propositional.CSP.Edge.Ports
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.List.Flatten
 
 /-!
 # Preserving a blossom through an outside prefix
@@ -45,7 +47,7 @@ theorem blossom_after_prefix {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom T
     (hM : EdgeInstance.EvenConstraints Table.sem F) (hq : q.IsFWalk Table.sem f)
     (hstart : q.start ∉ internal w) (hvars : ∀ o ∈ q.edges, o.var ∉ internal w)
     (hno : ∀ n < q.steps.length, ∀ e ∈ w.edges, ∀ o : Occurrence F,
-      o.var = (q.take n).finish → o.1 = e.1 →
+      o.var = (q.take n).finish → o.constraint = e.constraint →
         ¬ ((q.take n).snoc o e).IsFWalk Table.sem f) :
     w.IsBlossom Table.sem (q.flip f) := by
   obtain ⟨ts, pivot, hd, hp0, hp1, h⟩ := hb.2.2.2.2.2
@@ -79,14 +81,14 @@ theorem blossom_after_prefix {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom T
 @[expose] def exitsAt (f : OccurrenceLabeling F Bool) (w r : Walk F)
     (n : ℕ) : List (Occurrence F × Occurrence F) :=
   (incidenceList F).flatMap fun o =>
-    (w.edges.filter fun e => decide (o.var = (r.take n).finish ∧ o.1 = e.1 ∧
+    (w.edges.filter fun e => decide (o.var = (r.take n).finish ∧ o.constraint = e.constraint ∧
       o ∉ (r.take n).edges ∧ ValidLabeling Table.sem (pairFlip ((r.take n).flip f) o e))).map
         fun e => (o, e)
 
 /-- The exit scan reads precisely actual ports and the feasible two-port exchange. -/
 theorem mem_exitsAt (f : OccurrenceLabeling F Bool) (w r : Walk F) (n : ℕ)
     (o e : Occurrence F) : (o, e) ∈ exitsAt f w r n ↔
-    e ∈ w.edges ∧ o.var = (r.take n).finish ∧ o.1 = e.1 ∧ o ∉ (r.take n).edges ∧
+    e ∈ w.edges ∧ o.var = (r.take n).finish ∧ o.constraint = e.constraint ∧ o ∉ (r.take n).edges ∧
       ValidLabeling Table.sem (pairFlip ((r.take n).flip f) o e) := by
   simp [exitsAt, mem_incidenceList, List.mem_flatMap, List.mem_map, List.mem_filter]
 
@@ -150,7 +152,7 @@ An f-walk extension passes the local scan, so minimality forbids every such exte
 theorem firstExit_no_extension (f : OccurrenceLabeling F Bool) (w r : Walk F)
     {k : ℕ} (hk : k ≤ r.steps.length) (hno : ∀ n < k, exitsAt f w r n = []) :
     ∀ n < (r.take k).steps.length, ∀ e ∈ w.edges, ∀ o : Occurrence F,
-      o.var = ((r.take k).take n).finish → o.1 = e.1 →
+      o.var = ((r.take k).take n).finish → o.constraint = e.constraint →
         ¬ (((r.take k).take n).snoc o e).IsFWalk Table.sem f := by
   intro n hn e he o hov hoc hfw
   have hn' : n < k := by simpa [Walk.take, List.length_take, Nat.min_eq_left hk] using hn
@@ -221,9 +223,6 @@ theorem liftPrefix_spec (hF : EdgeInstance F) {f : OccurrenceLabeling F Bool}
         {w.start} {q.finish}, symmDiff_symmDiff_cancel_right,
         symmDiff_singleton_eq (defects f) r.start, ite_eq_left (mem_defects.mpr hroot),
         symmDiff_singleton_eq, ite_eq_left hbasemem]
-    rw [hd]
-    have ha := Finset.card_erase_add_one (mem_defects.mpr hroot)
-    have hb0 := Finset.card_erase_add_one hbasemem
-    omega
+    finset_card [mem_defects.mpr hroot]
 
 end Cslib.Logic.PL.CSP.Blossom

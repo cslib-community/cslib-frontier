@@ -99,9 +99,17 @@ noncomputable def exteriorValue (P : PricedSpace K X) (C : Matrix (Fin k) (Fin n
   ⨆ (h : ℕ) (_ : 1 ≤ h) (p : Fin n → ℕ) (_ : ∃ x, (exteriorSector C h p).entry x ≠ 0),
     (((P.price y (exteriorSector C h p) + ∑ l, θ l * p l) / h : ℝ) : EReal)
 
+/-- An upper bound on the score of each nonzero exterior sector bounds the exterior value. -/
+theorem exteriorValue_le {P : PricedSpace K X} {C : Matrix (Fin k) (Fin n) K}
+    {y : Fin n → X} {θ : Fin n → ℝ} {β : EReal}
+    (bound : ∀ h, 1 ≤ h → ∀ p, ∀ x, (exteriorSector C h p).entry x ≠ 0 →
+      (((P.price y (exteriorSector C h p) + ∑ l, θ l * p l) / h : ℝ) : EReal) ≤ β) :
+    exteriorValue P C y θ ≤ β :=
+  iSup_le fun h => iSup_le fun hh => iSup_le fun p => iSup_le fun ⟨x, hx⟩ => bound h hh p x hx
+
 /-- The *parity sign tensor* `Σ`: a leg of the words of `h` letters at each of `d` sites, with
 the entry `σ(π) = (-1) ^ #(parity inversions of π)`. -/
-private def paritySign (K : Type) [Field K] (d h : ℕ) : PartyTensor K (Fin d) where
+@[expose] def paritySign (K : Type) [Field K] (d h : ℕ) : PartyTensor K (Fin d) where
   Index _ := Fin h → Bool
   entry π := (-1) ^ (copyInversions π).card
 
@@ -113,20 +121,20 @@ private def paritySign (K : Type) [Field K] (d h : ℕ) : PartyTensor K (Fin d) 
   simp [siteOf]
 
 /-- The word of the slots of one site, from a choice of words for the columns at that site. -/
-private def localWord {h : ℕ} (i : Fin d) (x : ∀ _ : {l : Fin (d * a) // siteOf l = i},
+@[expose] def localSiteWord {h : ℕ} (i : Fin d) (x : ∀ _ : {l : Fin (d * a) // siteOf l = i},
     Fin h → Bool) (j : Fin a) : Fin h → Bool :=
   x ⟨finProdFinEquiv (i, j), siteOf_finProdFinEquiv i j⟩
 
 /-- The parity word of a site: the parities of the numbers of occupied slots in the copies. -/
 private def localParity {h : ℕ} (i : Fin d) (x : ∀ _ : {l : Fin (d * a) // siteOf l = i},
     Fin h → Bool) (e : Fin h) : Bool :=
-  decide (Odd (univ.filter fun j => localWord i x j e).card)
+  decide (Odd (univ.filter fun j => localSiteWord i x j e).card)
 
 /-- The factor of a site: the degree projection, times the sign of the site's own word. -/
 private def localFactor {h : ℕ} (p : Fin (d * a) → ℕ) (i : Fin d)
     (x : ∀ _ : {l : Fin (d * a) // siteOf l = i}, Fin h → Bool) : K :=
   if ∀ l, (univ.filter fun e => x l e).card = p l.val then
-    (-1) ^ (copyInversions (localWord i x)).card
+    (-1) ^ (copyInversions (localSiteWord i x)).card
   else 0
 
 /-- The weight of a word on a binary leg is the bias times its number of letters `1`. -/
@@ -149,9 +157,9 @@ private theorem push_exteriorSector_le (C : Matrix (Fin k) (Fin (d * a)) K) (θ 
   have hXx : ∀ i (l : {l // siteOf l = i}), X i l = x l.val := by
     rintro i ⟨l, rfl⟩
     exact hx l
-  have hword (i : Fin d) : localWord i (X i) = siteWord x i := by
+  have hword (i : Fin d) : localSiteWord i (X i) = siteWord x i := by
     funext j e
-    simp only [localWord, siteWord, hXx]
+    simp only [localSiteWord, siteWord, hXx]
   have hpar (i : Fin d) : localParity i (X i) = siteParity x i := by
     funext e
     simp only [localParity, siteParity, blockCount, hword, siteWord]
@@ -186,48 +194,45 @@ private theorem push_exteriorSector_le (C : Matrix (Fin k) (Fin (d * a)) K) (θ 
     rw [Finset.prod_eq_zero (f := fun i => (localFactor p i (X i) : K))
       (Finset.mem_univ (siteOf l)) h0, zero_mul]
 
-/-! ### Lemma 15 -/
-
-/-- A restriction of a tensor with a nonzero entry comes from a tensor with a nonzero entry. -/
-private theorem exists_entry_ne_zero_of_le {I : Type} [Fintype I] [DecidableEq I]
-    {s t : PartyTensor K I} (hst : s ≤ t) {y : ∀ p, s.Index p} (hs : s.entry y ≠ 0) :
-    ∃ z, t.entry z ≠ 0 := by
-  by_contra H
-  simp only [not_exists, not_not] at H
-  obtain ⟨L, hL⟩ := hst
-  exact hs (by rw [hL y, localApply]; simp [H])
-
-/-- **The parity correction for one sector.** A nonzero exterior sector costs at most a nonzero
-sector of the grouped power of the minor table, with the weights `θ l p l`, plus `d h log 2`. -/
-private theorem price_exteriorSector_le (P : PricedSpace K X) (C : Matrix (Fin k) (Fin (d * a)) K)
-    (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1) [NeZero d] (θ : Fin (d * a) → ℝ)
-    (h : ℕ) (p : Fin (d * a) → ℕ) {x : ∀ l, (exteriorSector C h p).Index l}
-    (hx : (exteriorSector C h p).entry x ≠ 0) :
-    ∃ x', ((minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l).entry x' ≠ 0 ∧
-      P.price (u ∘ siteOf) (exteriorSector C h p) ≤
-        P.price (u ∘ siteOf) ((minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l) +
-          d * (h * Real.log 2) := by
-  set W := (minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l
-  have hle := push_exteriorSector_le C θ h p
-  have hΩ : (push siteOf (exteriorSector C h p)).entry (fun _ l => x l.val) ≠ 0 := hx
-  obtain ⟨z, hz⟩ := exists_entry_ne_zero_of_le hle hΩ
-  have hz' := right_ne_zero_of_mul hz
-  have hSig : (paritySign K d h).entry (fun _ _ => false) ≠ 0 := by
-    simp [paritySign]
-  refine ⟨_, hz', ?_⟩
-  have hW : (push siteOf W).entry (fun i => (z i).2) ≠ 0 := hz'
-  rw [← P.price_push, ← P.price_push]
-  calc P.price u (push siteOf (exteriorSector C h p))
-      ≤ P.price u (paritySign K d h * push siteOf W) := P.price_le_of_le u hle hΩ
-    _ = P.price u (paritySign K d h) + P.price u (push siteOf W) := P.price_mul u hSig hW
-    _ ≤ d * (h * Real.log 2) + P.price u (push siteOf W) := by
+/-- A restriction of a product with the parity sign tensor costs at most one extra bit
+per site and copy. This applies both to powers of the minor table and to packed batches. -/
+theorem price_le_of_le_paritySign_mul (P : PricedSpace K X) (u : Fin d → X) (o : X)
+    (hu : ∀ i, dist (u i) o ≤ 1) {h : ℕ} {T W : PartyTensor K (Fin d)}
+    (hle : T ≤ paritySign K d h * W) {x : ∀ i, T.Index i} (hx : T.entry x ≠ 0) :
+    ∃ y, W.entry y ≠ 0 ∧ P.price u T ≤ P.price u W + d * (h * Real.log 2) := by
+  obtain ⟨_, z, hz⟩ := (CoveredBy.single hle).exists_entry_ne_zero hx
+  have hW : W.entry (fun i => (z i).2) ≠ 0 := right_ne_zero_of_mul hz
+  have hSig : (paritySign K d h).entry (fun i => (z i).1) ≠ 0 := left_ne_zero_of_mul hz
+  refine ⟨_, hW, ?_⟩
+  calc P.price u T
+      ≤ P.price u (paritySign K d h * W) := P.price_le_of_le u hle hx
+    _ = P.price u (paritySign K d h) + P.price u W := P.price_mul u hSig hW
+    _ ≤ d * (h * Real.log 2) + P.price u W := by
         gcongr
         have hc (i : Fin d) : Fintype.card ((paritySign K d h).Index i) = 2 ^ h :=
           (Fintype.card_congr (Equiv.refl (Fin h → Bool))).trans (by simp)
         refine (P.price_le_card_log u o hu hSig).trans_eq ?_
         simp only [hc, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
           Nat.cast_pow, Nat.cast_ofNat, Real.log_pow]
-    _ = P.price u (push siteOf W) + d * (h * Real.log 2) := add_comm _ _
+    _ = P.price u W + d * (h * Real.log 2) := add_comm _ _
+
+/-! ### Lemma 15 -/
+
+/-- **The parity correction for one sector.** A nonzero exterior sector costs at most a nonzero
+sector of the grouped power of the minor table, with the weights `θ l p l`, plus `d h log 2`. -/
+private theorem price_exteriorSector_le (P : PricedSpace K X) (C : Matrix (Fin k) (Fin (d * a)) K)
+    (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1) (θ : Fin (d * a) → ℝ) (h : ℕ)
+    (p : Fin (d * a) → ℕ) {x : ∀ l, (exteriorSector C h p).Index l}
+    (hx : (exteriorSector C h p).entry x ≠ 0) :
+    ∃ x', ((minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l).entry x' ≠ 0 ∧
+      P.price (u ∘ siteOf) (exteriorSector C h p) ≤
+        P.price (u ∘ siteOf) ((minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l) +
+          d * (h * Real.log 2) := by
+  have hle := push_exteriorSector_le C θ h p
+  obtain ⟨z, hz, bound⟩ := price_le_of_le_paritySign_mul P u o hu hle
+    (push_entry_ne_zero siteOf hx)
+  rw [P.price_push, P.price_push] at bound
+  exact ⟨_, hz, bound⟩
 
 /-- **A step toward Lemma 15** [Anonymous, Lemma 15][Anonymous2026MonotoneCNF], in priced spaces.
 This is not Lemma 15 itself, which is stated for unit sites of a priced cone: that priced cones are
@@ -236,11 +241,11 @@ priced spaces is not formalized. With the slots of site `i` placed at `u i`, wit
 `d log 2`. -/
 theorem exteriorValue_le_weightedPrice_add (P : PricedSpace K X)
     (C : Matrix (Fin k) (Fin (d * a)) K) (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1)
-    [NeZero d] (θ : Fin (d * a) → ℝ) :
+    (θ : Fin (d * a) → ℝ) :
     exteriorValue P C (u ∘ siteOf) θ ≤
       P.weightedPrice (u ∘ siteOf) (minorTensor C) (binaryWeights θ) +
         ((d * Real.log 2 : ℝ) : EReal) := by
-  refine iSup_le fun h => iSup_le fun hh => iSup_le fun p => iSup_le fun ⟨x, hx⟩ => ?_
+  refine exteriorValue_le fun h hh p x hx => ?_
   obtain ⟨x', hx', hle⟩ := price_exteriorSector_le P C u o hu θ h p hx
   have hh' : (0 : ℝ) < h := by exact_mod_cast hh
   refine le_trans ?_ (add_le_add
@@ -259,7 +264,7 @@ theorem exteriorValue_le_weightedPrice_of_charTwo [CharP K 2] (P : PricedSpace K
     (C : Matrix (Fin k) (Fin n) K) (y : Fin n → X) (θ : Fin n → ℝ) :
     exteriorValue P C y θ ≤ P.weightedPrice y (minorTensor C) (binaryWeights θ) := by
   classical
-  refine iSup_le fun h => iSup_le fun hh => iSup_le fun p => iSup_le fun ⟨x, hx⟩ => ?_
+  refine exteriorValue_le fun h hh p x hx => ?_
   set W := (minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l
   -- The degree projection, leg by leg.
   have hle : exteriorSector C h p ≤ W := by
@@ -278,7 +283,7 @@ theorem exteriorValue_le_weightedPrice_of_charTwo [CharP K 2] (P : PricedSpace K
       simp only [hD, ↓reduceIte]
       rw [Finset.prod_eq_zero (f := fun l => if (univ.filter fun e => x l e).card = p l then
         (1 : K) else 0) (Finset.mem_univ l) (by simp [hl]), zero_mul]
-  obtain ⟨x', hx'⟩ := exists_entry_ne_zero_of_le hle hx
+  obtain ⟨_, x', hx'⟩ := (CoveredBy.single hle).exists_entry_ne_zero hx
   refine le_trans ?_ (P.le_weightedPrice y (minorTensor C) (binaryWeights θ) hh _ hx')
   rw [EReal.coe_le_coe_iff]
   gcongr

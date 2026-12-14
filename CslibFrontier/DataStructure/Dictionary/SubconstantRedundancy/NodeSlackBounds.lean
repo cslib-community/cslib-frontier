@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedBounds
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -170,15 +171,12 @@ private theorem single_nonLeaf_tableMeta_of_schedule (P : TreeSchedule) {n r s �
     · rw [TreeSchedule.tableCap, ite_eq_right (by omega), ite_eq_left hlt, TreeSchedule.nLow,
         ite_eq_right (by omega)]
       omega
-  have hpow := Nat.two_pow_pos (P.idBits ℓ)
   have hcl_nf : Nat.clog 2 (2 * (P.nFloor ℓ + 1)) ≤ P.idBits ℓ := by
-    have hc := Nat.le_pow_clog Nat.one_lt_two (2 * max (P.nFloor ℓ) 1)
-    have hc1 := Nat.clog_pos Nat.one_lt_two (by omega : 2 ≤ 2 * max (P.nFloor ℓ) 1)
-    have : Nat.clog 2 (2 * (P.nFloor ℓ + 1)) ≤ Nat.clog 2 (2 * max (P.nFloor ℓ) 1) + 1 :=
-      Nat.clog_le_of_le_pow (by rw [pow_succ']; omega)
+    have : 2 * (P.nFloor ℓ + 1) ≤ 4 * (2 * max (P.nFloor ℓ) 1) := by omega
+    have : Nat.clog 2 (2 * (P.nFloor ℓ + 1)) ≤ Nat.clog 2 (2 * max (P.nFloor ℓ) 1) + 2 := by nat_log
+    have : 1 ≤ Nat.clog 2 (2 * max (P.nFloor ℓ) 1) := by nat_log
     omega
-  have hcl_tc : Nat.clog 2 (P.tableCap ℓ + 1) ≤ P.idBits ℓ + 1 :=
-    Nat.clog_le_of_le_pow (by rw [pow_succ']; omega)
+  have hcl_tc : Nat.clog 2 (P.tableCap ℓ + 1) ≤ P.idBits ℓ + 1 := by nat_log
   have hN_le : P.numNodes ℓ ≤ P.numNodes (ℓ + 1) * P.delta (ℓ + 1) := by
     rw [P.numNodes_succ, Nat.mul_assoc]
     exact Nat.le_mul_of_pos_right _ (Nat.mul_pos (P.branchFactor_pos ℓ) hd_pos)
@@ -304,12 +302,13 @@ private theorem rootExtra_and_poolDir_of_schedule (P : TreeSchedule) {n r L s1 p
     have hpad_n : P.cap ≤ P.paddedUniv := by
       have := P.univ_le_padded
       dsimp only [TreeSchedule.paddedUniv, TreeSchedule.branchFactor]; omega
-    refine Nat.clog_le_of_le_pow ((Nat.div_le_self _ _).trans ?_)
-    calc P.paddedUniv + P.cap - 1 ≤ 2 ^ (2 * (p_max + 2) * L + 1) := by rw [pow_succ']; omega
-      _ ≤ 2 ^ s1 ^ 2 := Nat.pow_le_pow_right Nat.two_pos (by
-          have := Nat.mul_le_mul (hpL.trans hL_s1) hL_s1
-          rw [Nat.add_mul, Nat.one_mul] at this
-          rw [sq]; omega)
+    have : (P.paddedUniv + P.cap - 1) / P.cap ≤ 2 * P.paddedUniv :=
+      (Nat.div_le_self _ _).trans (by omega)
+    have : 2 * (p_max + 2) * L + 1 ≤ s1 ^ 2 := by
+      have := Nat.mul_le_mul (hpL.trans hL_s1) hL_s1
+      rw [Nat.add_mul, one_mul] at this
+      rw [sq]; omega
+    nat_log
   have hextra_r : (P.numNodes 1 * P.tableCap 1 - P.rootValPoolCap) *
       Nat.clog 2 ((P.paddedUniv + P.cap - 1) / P.cap) * r ≤ n :=
     calc _ ≤ P.numNodes 1 * P.delta 1 * s1 ^ 2 * s1 :=
@@ -318,11 +317,8 @@ private theorem rootExtra_and_poolDir_of_schedule (P : TreeSchedule) {n r L s1 p
       _ ≤ n := hcub1
   -- the pool directory: pointers of `L ≤ ptrBits ≤ 2 * L` bits, slabs of `ptrBits ^ 2` slots
   set ptrBits := Nat.clog 2 (P.cap + 2)
-  have hptr_lo : L ≤ ptrBits :=
-    (Nat.clog_pow 2 L Nat.one_lt_two).ge.trans (Nat.clog_mono_right 2 (by omega))
-  have hptr_hi : ptrBits ≤ 2 * L := Nat.clog_le_of_le_pow
-    ((by omega : P.cap + 2 ≤ 2 * 2 ^ (L + 1)).trans ((pow_succ' 2 _).symm.le.trans
-      (Nat.pow_le_pow_right Nat.two_pos (by omega))))
+  have hptr_lo : L ≤ ptrBits := by nat_log
+  have hptr_hi : ptrBits ≤ 2 * L := by nat_log
   set K := max P.rootSlabSize 1
   have hK_eq : K = ptrBits ^ 2 := max_eq_left (Nat.one_le_pow 2 ptrBits (by omega))
   have hdiv : ∀ x, x / K * (ptrBits * r) ≤ x := fun x =>

@@ -9,6 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.BSTModel
+public import CslibFrontier.Foundations.Data.Nat.Radix.Reversal
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Order.Interval.Finset.Nat
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Tauto
 
 /-!
 # Wilber's First Lower Bound (Interleave Bound) and Bit-Reversal Separation
@@ -58,15 +66,16 @@ accesses.
 * `leftRegion`, `rightRegion`, `regionSides`, `interleave`, `wilberFirst`: reference-tree left and
   right regions, projected side sequences, per-node interleaves, and Wilber's first lower bound.
 * `transitionPoint?`: Wilber's transition point and its side in a dynamic BST.
-* `completeBST`, `zipInterleave`, `bitRev`, `bitRevLeaves`: balanced reference tree and
-  bit-reversal access sequences.
+* `completeBST`, `zipInterleave`, `bitRevLeaves`: balanced reference tree and bit-reversal access
+  sequences (using `Cslib.Radix.bitRev`).
 
 ## Main results
 
 * `wilberFirst_le_two_mul_cost`, `wilberFirst_le_two_mul_touchedCost`,
   `wilberFirst_le_two_mul_stepCost`: **Wilber's First Lower Bound (Interleave Bound)**
   ([Wilber1989]) for all touched-subtree and pointer-and-rotation BST executions.
-* `bitRevLeaves_eq_map_bitRev`: agreement of `bitRevLeaves` with the explicit `bitRev` permutation.
+* `bitRevLeaves_eq_map_bitRev`: agreement of `bitRevLeaves` with the explicit `Cslib.Radix.bitRev`
+  permutation.
 * `wilberFirst_completeBST_replicate_bitRevLeaves`, `bitRev_stepCost_lower_bound`: exact
   `d * r * 2^d - (2^d - 1)` interleave evaluation and `Ω(m log n)` BST cost lower bound.
 
@@ -120,17 +129,11 @@ private theorem alternationsFrom_none_eq (bs : List Bool) :
 
 private theorem alternations_eq_zero_of_all_eq {bs : List Bool} {c : Bool}
     (h : ∀ b ∈ bs, b = c) : alternations bs = 0 := by
-  induction bs with
-  | nil => rfl
-  | cons a rest ih =>
-    cases rest with
-    | nil => rfl
-    | cons b tail =>
-      have ha : a = c := h a List.mem_cons_self
-      have hb : b = c := h b (List.mem_cons_of_mem a List.mem_cons_self)
-      have hab : a = b := ha.trans hb.symm
-      simp only [alternations_cons_cons, hab, ne_eq, not_true_eq_false, ↓reduceIte, zero_add]
-      exact ih fun z hz => h z (List.mem_cons_of_mem a hz)
+  fun_induction alternations bs with
+  | case1 | case2 => rfl
+  | case3 a b rest ih =>
+    have hab : a = b := (h a List.mem_cons_self).trans (h b (.tail _ List.mem_cons_self)).symm
+    simp [hab, ih fun z hz => h z (.tail _ hz)]
 
 end Alternations
 
@@ -152,16 +155,15 @@ variable {α : Type*} [LinearOrder α]
   | .nil => ∅
   | .node a _ r => Insert.insert a (elements r)
 
-private theorem leftRegion_union_rightRegion {P : BinaryTree α} (hP : Ordered P) (y : α) :
+theorem leftRegion_union_rightRegion (P : BinaryTree α) (y : α) :
     leftRegion P y ∪ rightRegion P y = elements (subtreeAt y P) := by
-  by_cases hy : y ∈ elements P
-  · obtain ⟨l, r, hnode⟩ := exists_subtreeAt_node hP hy
+  simp only [leftRegion, rightRegion]
+  cases subtreeAt y P with
+  | nil => simp [elements]
+  | node a l r =>
     ext z
-    simp only [leftRegion, rightRegion, hnode, Finset.mem_union, Finset.mem_insert,
-      mem_elements_node]
+    simp only [Finset.mem_union, Finset.mem_insert, mem_elements_node]
     tauto
-  · have hnil := (subtreeAt_eq_nil_iff hP y).mpr hy
-    simp [leftRegion, rightRegion, hnil, elements]
 
 private theorem leftRegion_lt {P : BinaryTree α} (hP : Ordered P) {y z : α}
     (hz : z ∈ leftRegion P y) : z < y := by
@@ -193,61 +195,57 @@ private theorem mem_rightRegion_self {P : BinaryTree α} (hP : Ordered P) {y : �
   obtain ⟨l, r, hnode⟩ := exists_subtreeAt_node hP hy
   simp [rightRegion, hnode]
 
-private theorem leftRegion_subset_elements {P : BinaryTree α} (hP : Ordered P) (y : α) :
-    leftRegion P y ⊆ elements P :=
-  (Finset.subset_union_left.trans (leftRegion_union_rightRegion hP y).subset).trans
+/-- Side-indexed reference-tree region (`false` = `leftRegion`, `true` = `rightRegion`). -/
+private def regionOf (P : BinaryTree α) (y : α) : Bool → Finset α
+  | false => leftRegion P y
+  | true => rightRegion P y
+
+private theorem regionOf_union_not (P : BinaryTree α) (y : α) (s : Bool) :
+    regionOf P y s ∪ regionOf P y (!s) = elements (subtreeAt y P) := by
+  cases s with
+  | false => exact leftRegion_union_rightRegion P y
+  | true => exact (Finset.union_comm _ _).trans (leftRegion_union_rightRegion P y)
+
+private theorem disjoint_regionOf_not {P : BinaryTree α} (hP : Ordered P) (y : α) (s : Bool) :
+    Disjoint (regionOf P y s) (regionOf P y (!s)) := by
+  cases s with
+  | false => exact disjoint_leftRegion_rightRegion hP y
+  | true => exact (disjoint_leftRegion_rightRegion hP y).symm
+
+private theorem regionOf_subset_elements (P : BinaryTree α) (y : α) (s : Bool) :
+    regionOf P y s ⊆ elements P :=
+  (Finset.subset_union_left.trans (regionOf_union_not P y s).subset).trans
     (elements_subtreeAt_subset y P)
 
-private theorem rightRegion_subset_elements {P : BinaryTree α} (hP : Ordered P) (y : α) :
-    rightRegion P y ⊆ elements P :=
-  (Finset.subset_union_right.trans (leftRegion_union_rightRegion hP y).subset).trans
-    (elements_subtreeAt_subset y P)
-
-private theorem orderConvex_leftRegion {P : BinaryTree α} (hP : Ordered P) (y : α) :
-    OrderConvex (elements P) (leftRegion P y) := by
+private theorem orderConvex_regionOf {P : BinaryTree α} (hP : Ordered P) (y : α) (s : Bool) :
+    OrderConvex (elements P) (regionOf P y s) := by
   intro a ha c hc b hb hab hbc
-  have ha' : a ∈ elements (subtreeAt y P) :=
-    leftRegion_union_rightRegion hP y ▸ Finset.mem_union_left _ ha
-  have hc' : c ∈ elements (subtreeAt y P) :=
-    leftRegion_union_rightRegion hP y ▸ Finset.mem_union_left _ hc
-  have hb' : b ∈ elements (subtreeAt y P) :=
-    orderConvex_elements_subtreeAt hP y a ha' c hc' b hb hab hbc
-  rw [← leftRegion_union_rightRegion hP y, Finset.mem_union] at hb'
-  exact hb'.resolve_right fun hbr =>
-    not_le_of_gt (lt_trans hbc (leftRegion_lt hP hc)) (rightRegion_ge hP hbr)
-
-private theorem orderConvex_rightRegion {P : BinaryTree α} (hP : Ordered P) (y : α) :
-    OrderConvex (elements P) (rightRegion P y) := by
-  intro a ha c hc b hb hab hbc
-  have ha' : a ∈ elements (subtreeAt y P) :=
-    leftRegion_union_rightRegion hP y ▸ Finset.mem_union_right _ ha
-  have hc' : c ∈ elements (subtreeAt y P) :=
-    leftRegion_union_rightRegion hP y ▸ Finset.mem_union_right _ hc
-  have hb' : b ∈ elements (subtreeAt y P) :=
-    orderConvex_elements_subtreeAt hP y a ha' c hc' b hb hab hbc
-  rw [← leftRegion_union_rightRegion hP y, Finset.mem_union] at hb'
-  exact hb'.resolve_left fun hbl =>
-    not_le_of_gt (lt_of_le_of_lt (rightRegion_ge hP ha) hab) (leftRegion_lt hP hbl).le
+  have hsub : regionOf P y s ⊆ elements (subtreeAt y P) :=
+    Finset.subset_union_left.trans (regionOf_union_not P y s).subset
+  have hb' := orderConvex_elements_subtreeAt hP y a (hsub ha) c (hsub hc) b hb hab hbc
+  rw [← regionOf_union_not P y s, Finset.mem_union] at hb'
+  refine hb'.resolve_right fun hb_opp => ?_
+  cases s with
+  | false => exact not_le_of_gt (lt_trans hbc (leftRegion_lt hP hc)) (rightRegion_ge hP hb_opp)
+  | true =>
+    exact not_le_of_gt (lt_of_le_of_lt (rightRegion_ge hP ha) hab) (leftRegion_lt hP hb_opp).le
 
 /-- If `y₁` is a proper ancestor of `y₂` in `P`, then the entire subtree of `y₂` lies inside
-either `leftRegion P y₁` or `rightRegion P y₁`. -/
+one of `leftRegion P y₁` or `rightRegion P y₁`. -/
 private theorem subtreeAt_subset_side_of_proper_ancestor {P : BinaryTree α} (hP : Ordered P)
     {y₁ y₂ : α} (hanc : Ancestor P y₁ y₂) (hne : y₁ ≠ y₂) :
-    elements (subtreeAt y₂ P) ⊆ leftRegion P y₁ ∨
-      elements (subtreeAt y₂ P) ⊆ rightRegion P y₁ := by
+    ∃ s, elements (subtreeAt y₂ P) ⊆ regionOf P y₁ s := by
   obtain ⟨l, r, hnode⟩ := exists_subtreeAt_node hP (hanc.mem_left hP)
   have hord : Ordered (.node y₁ l r) := hnode ▸ ordered_subtreeAt hP y₁
   have hsub := subtreeAt_subtreeAt hP hanc
   have hy₂ : y₂ ∈ elements (.node y₁ l r) := hnode ▸ hanc
   rcases mem_elements_node.mp hy₂ with rfl | hy₂l | hy₂r
   · exact (hne rfl).elim
-  · left
-    have hlt : y₂ < y₁ := hord.2.2.1 y₂ hy₂l
-    rw [← hsub, hnode, subtreeAt_node_of_lt hlt, leftRegion, hnode]
+  · refine ⟨false, ?_⟩
+    rw [← hsub, hnode, subtreeAt_node_of_lt (hord.2.2.1 y₂ hy₂l), regionOf, leftRegion, hnode]
     exact elements_subtreeAt_subset y₂ l
-  · right
-    have hgt : y₁ < y₂ := hord.2.2.2 y₂ hy₂r
-    rw [← hsub, hnode, subtreeAt_node_of_gt hgt, rightRegion, hnode]
+  · refine ⟨true, ?_⟩
+    rw [← hsub, hnode, subtreeAt_node_of_gt (hord.2.2.2 y₂ hy₂r), regionOf, rightRegion, hnode]
     exact (elements_subtreeAt_subset y₂ r).trans (Finset.subset_insert y₁ _)
 
 /-- Project an access sequence `xs` onto the left (`false`) and right (`true`) regions of `y` in
@@ -274,15 +272,11 @@ over all nodes `y` of a static reference BST `P`. -/
 private theorem interleave_eq_zero_of_leftRegion_empty {P : BinaryTree α} {y : α}
     (hL : leftRegion P y = ∅) (xs : List α) : interleave P y xs = 0 := by
   refine alternations_eq_zero_of_all_eq (c := true) fun b hb => ?_
-  induction xs with
-  | nil => simp [regionSides] at hb
-  | cons x xs ih =>
-    simp only [regionSides, hL, Finset.notMem_empty, ↓reduceIte] at hb
-    split_ifs at hb
-    · rcases List.mem_cons.mp hb with rfl | hb
-      · rfl
-      · exact ih hb
-    · exact ih hb
+  fun_induction regionSides P y xs with
+  | case1 => simp at hb
+  | case2 _ _ hx => simp [hL] at hx
+  | case3 _ _ _ _ ih => rcases List.mem_cons.mp hb with rfl | hb; exacts [rfl, ih hb]
+  | case4 _ _ _ _ ih => exact ih hb
 
 /-! ### Transition Points and Their Three Structural Lemmas -/
 
@@ -306,45 +300,34 @@ private theorem transitionPoint?_spec {P T : BinaryTree α} (hP : Ordered P) (hT
     (hL : (leftRegion P y).Nonempty) :
     ∃ w s, transitionPoint? P y T = some (w, s) ∧
       w ∈ elements (subtreeAt y P) ∧
-      (s = true →
-        w ∈ rightRegion P y ∧ (∀ z ∈ rightRegion P y, Ancestor T w z) ∧
-        ∃ v ∈ leftRegion P y, Ancestor T v w ∧ v ≠ w) ∧
-      (s = false →
-        w ∈ leftRegion P y ∧ (∀ z ∈ leftRegion P y, Ancestor T w z) ∧
-        ∃ v ∈ rightRegion P y, Ancestor T v w ∧ v ≠ w) := by
-  have hR : (rightRegion P y).Nonempty := ⟨y, mem_rightRegion_self hP hy⟩
-  have hsub_reg : elements (subtreeAt y P) ⊆ elements T :=
-    helem.symm ▸ elements_subtreeAt_subset y P
-  have hne_reg : (elements (subtreeAt y P)).Nonempty := ⟨y, mem_elements_subtreeAt_self hP hy⟩
-  have hconv_reg : OrderConvex (elements T) (elements (subtreeAt y P)) :=
-    helem.symm ▸ orderConvex_elements_subtreeAt hP y
-  obtain ⟨v, hv_reg, hv_top, hv_anc⟩ := topNode_eq_some_of_orderConvex hT hsub_reg hne_reg hconv_reg
+      w ∈ regionOf P y s ∧ (∀ z ∈ regionOf P y s, Ancestor T w z) ∧
+      ∃ v ∈ regionOf P y (!s), Ancestor T v w ∧ v ≠ w := by
+  obtain ⟨v, hv_reg, hv_top, hv_anc⟩ := topNode_eq_some_of_orderConvex hT
+    (helem.symm ▸ elements_subtreeAt_subset y P) ⟨y, mem_elements_subtreeAt_self hP hy⟩
+    (helem.symm ▸ orderConvex_elements_subtreeAt hP y)
+  let s : Bool := decide (v ∈ leftRegion P y)
+  have hv_opp : v ∈ regionOf P y (!s) := by
+    by_cases hvL : v ∈ leftRegion P y
+    · simp only [s, hvL, decide_true, Bool.not_true, regionOf]
+    · rw [← leftRegion_union_rightRegion P y, Finset.mem_union] at hv_reg
+      simpa only [s, hvL, decide_false, Bool.not_false, regionOf] using hv_reg.resolve_left hvL
+  have hne_s : (regionOf P y s).Nonempty := by
+    cases hs : s
+    · exact hL
+    · exact ⟨y, mem_rightRegion_self hP hy⟩
+  obtain ⟨w, hw_s, hw_top, hw_anc⟩ := topNode_eq_some_of_orderConvex hT
+    (helem.symm ▸ regionOf_subset_elements P y s) hne_s
+    (helem.symm ▸ orderConvex_regionOf hP y s)
+  have hw_reg : w ∈ elements (subtreeAt y P) :=
+    regionOf_union_not P y s ▸ Finset.mem_union_left _ hw_s
+  have hvw_ne : v ≠ w := fun h =>
+    Finset.disjoint_left.mp (disjoint_regionOf_not hP y s) hw_s (h ▸ hv_opp)
+  refine ⟨w, s, ?_, hw_reg, hw_s, hw_anc, v, hv_opp, hv_anc w hw_reg, hvw_ne⟩
   by_cases hvL : v ∈ leftRegion P y
-  · have hsub_R : rightRegion P y ⊆ elements T := helem.symm ▸ rightRegion_subset_elements hP y
-    have hconv_R : OrderConvex (elements T) (rightRegion P y) :=
-      helem.symm ▸ orderConvex_rightRegion hP y
-    obtain ⟨w, hwR, hw_top, hw_anc⟩ := topNode_eq_some_of_orderConvex hT hsub_R hR hconv_R
-    have hw_reg : w ∈ elements (subtreeAt y P) :=
-      leftRegion_union_rightRegion hP y ▸ Finset.mem_union_right _ hwR
-    have hvw_ne : v ≠ w := fun h =>
-      Finset.disjoint_left.mp (disjoint_leftRegion_rightRegion hP y) hvL (h ▸ hwR)
-    refine ⟨w, true, ?_, hw_reg, fun _ => ⟨hwR, hw_anc, v, hvL, hv_anc w hw_reg, hvw_ne⟩,
-      fun h => Bool.noConfusion h⟩
-    simp [transitionPoint?, hv_top, hvL, hw_top]
-  · have hvR : v ∈ rightRegion P y := by
-      rw [← leftRegion_union_rightRegion hP y, Finset.mem_union] at hv_reg
-      exact hv_reg.resolve_left hvL
-    have hsub_L : leftRegion P y ⊆ elements T := helem.symm ▸ leftRegion_subset_elements hP y
-    have hconv_L : OrderConvex (elements T) (leftRegion P y) :=
-      helem.symm ▸ orderConvex_leftRegion hP y
-    obtain ⟨w, hwL, hw_top, hw_anc⟩ := topNode_eq_some_of_orderConvex hT hsub_L hL hconv_L
-    have hw_reg : w ∈ elements (subtreeAt y P) :=
-      leftRegion_union_rightRegion hP y ▸ Finset.mem_union_left _ hwL
-    have hvw_ne : v ≠ w := fun h =>
-      Finset.disjoint_left.mp (disjoint_leftRegion_rightRegion hP y) (h ▸ hwL) hvR
-    refine ⟨w, false, ?_, hw_reg, fun h => Bool.noConfusion h,
-      fun _ => ⟨hwL, hw_anc, v, hvR, hv_anc w hw_reg, hvw_ne⟩⟩
-    simp [transitionPoint?, hv_top, hvL, hw_top]
+  · simp only [s, hvL, decide_true, regionOf] at hw_top
+    simp [transitionPoint?, hv_top, hvL, s, hw_top]
+  · simp only [s, hvL, decide_false, regionOf] at hw_top
+    simp [transitionPoint?, hv_top, hvL, s, hw_top]
 
 /-- **Injectivity of transition points:** Distinct reference nodes `y₁ ≠ y₂` cannot share the same
 transition point in any ordered BST `T` on `elements P`. -/
@@ -355,44 +338,32 @@ theorem transitionPoint?_inj {P T : BinaryTree α} (hP : Ordered P) (hT : Ordere
     (h₁ : transitionPoint? P y₁ T = some (w, s₁))
     (h₂ : transitionPoint? P y₂ T = some (w, s₂)) : y₁ = y₂ := by
   by_contra hne
-  obtain ⟨w₁, s₁', h1eq, hw₁_reg, h1T, h1F⟩ := transitionPoint?_spec hP hT helem hy₁ hL₁
-  obtain ⟨w₂, s₂', h2eq, hw₂_reg, h2T, h2F⟩ := transitionPoint?_spec hP hT helem hy₂ hL₂
-  rw [h₁] at h1eq; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h1eq)
-  rw [h₂] at h2eq; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h2eq)
+  obtain ⟨w₁, s₁', h1eq, hw₁_reg, -⟩ := transitionPoint?_spec hP hT helem hy₁ hL₁
+  obtain ⟨w₂, s₂', h2eq, hw₂_reg, -⟩ := transitionPoint?_spec hP hT helem hy₂ hL₂
+  rw [h₁] at h1eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h1eq)
+  rw [h₂] at h2eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h2eq)
   have haux : ∀ {a b : α} {sa sb : Bool},
       a ∈ elements P → b ∈ elements P → (leftRegion P a).Nonempty → (leftRegion P b).Nonempty →
       Ancestor P a b → a ≠ b →
       transitionPoint? P a T = some (w, sa) → transitionPoint? P b T = some (w, sb) → False := by
     intro a b sa sb ha hb hLa hLb hab hab_ne hta htb
-    obtain ⟨wa, sa', haeq, _, haT, haF⟩ := transitionPoint?_spec hP hT helem ha hLa
-    obtain ⟨wb, sb', hbeq, hwb_reg, hbT, hbF⟩ := transitionPoint?_spec hP hT helem hb hLb
-    rw [hta] at haeq; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj haeq)
-    rw [htb] at hbeq; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hbeq)
-    have hanc_all : ∀ z ∈ elements (subtreeAt b P), Ancestor T w z := by
-      rcases subtreeAt_subset_side_of_proper_ancestor hP hab hab_ne with hsubL | hsubR
-      · have hwL : w ∈ leftRegion P a := hsubL hwb_reg
-        cases sa with
-        | true =>
-          exact (Finset.disjoint_left.mp
-            (disjoint_leftRegion_rightRegion hP a) hwL (haT rfl).1).elim
-        | false => exact fun z hz => (haF rfl).2.1 z (hsubL hz)
-      · have hwR : w ∈ rightRegion P a := hsubR hwb_reg
-        cases sa with
-        | true => exact fun z hz => (haT rfl).2.1 z (hsubR hz)
-        | false =>
-          exact (Finset.disjoint_left.mp
-            (disjoint_leftRegion_rightRegion hP a) (haF rfl).1 hwR).elim
-    cases sb with
-    | true =>
-      obtain ⟨_, _, v, hvL, hvw, hvw_ne⟩ := hbT rfl
-      have hv_reg : v ∈ elements (subtreeAt b P) :=
-        leftRegion_union_rightRegion hP b ▸ Finset.mem_union_left _ hvL
-      exact hvw_ne (Ancestor.antisymm hT hvw (hanc_all v hv_reg))
-    | false =>
-      obtain ⟨_, _, v, hvR, hvw, hvw_ne⟩ := hbF rfl
-      have hv_reg : v ∈ elements (subtreeAt b P) :=
-        leftRegion_union_rightRegion hP b ▸ Finset.mem_union_right _ hvR
-      exact hvw_ne (Ancestor.antisymm hT hvw (hanc_all v hv_reg))
+    obtain ⟨wa, sa', haeq, _, hwa, hwa_anc, -⟩ := transitionPoint?_spec hP hT helem ha hLa
+    obtain ⟨wb, sb', hbeq, hwb_reg, _, _, v, hv, hvw, hvw_ne⟩ :=
+      transitionPoint?_spec hP hT helem hb hLb
+    rw [hta] at haeq
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj haeq)
+    rw [htb] at hbeq
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hbeq)
+    obtain ⟨s', hsub⟩ := subtreeAt_subset_side_of_proper_ancestor hP hab hab_ne
+    have hs' : s' = sa := by
+      by_contra hne_s
+      have hopp : s' = !sa := by cases s' <;> cases sa <;> simp_all
+      exact Finset.disjoint_left.mp (disjoint_regionOf_not hP a sa) hwa (hopp ▸ hsub hwb_reg)
+    have hv_reg : v ∈ elements (subtreeAt b P) :=
+      regionOf_union_not P b sb ▸ Finset.mem_union_right _ hv
+    exact hvw_ne (Ancestor.antisymm hT hvw (hwa_anc v (hs' ▸ hsub hv_reg)))
   rcases ancestor_total_of_common_desc hP hw₁_reg hw₂_reg with h12 | h21
   · exact haux hy₁ hy₂ hL₁ hL₂ h12 hne h₁ h₂
   · exact haux hy₂ hy₁ hL₂ hL₁ h21 (Ne.symm hne) h₂ h₁
@@ -406,49 +377,37 @@ private theorem transitionPoint?_stable {P T T' : BinaryTree α} {τ : Finset α
     {y w : α} {s : Bool} (hy : y ∈ elements P) (hL : (leftRegion P y).Nonempty)
     (htp : transitionPoint? P y T = some (w, s)) (hw_not : w ∉ τ) :
     transitionPoint? P y T' = some (w, s) := by
-  obtain ⟨w0, s0, h0, hw0_reg, h0T, h0F⟩ := transitionPoint?_spec hP hT helem hy hL
-  rw [htp] at h0; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h0)
-  have hwT : w ∈ elements T := helem.symm ▸ elements_subtreeAt_subset y P hw0_reg
-  have hsub_eq : subtreeAt w T' = subtreeAt w T := hpres.subtree_eq w hwT hw_not
+  obtain ⟨w0, s0, h0, hw0_reg, hw_s, hw_anc, v, hv_opp, hvw, hvw_ne⟩ :=
+    transitionPoint?_spec hP hT helem hy hL
+  rw [htp] at h0
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h0)
+  have hsub_eq : subtreeAt w T' = subtreeAt w T :=
+    hpres.subtree_eq w (helem.symm ▸ elements_subtreeAt_subset y P hw0_reg) hw_not
   have helem' : elements T' = elements P := hpres.elements_eq.trans helem
-  have hsub_reg' : elements (subtreeAt y P) ⊆ elements T' :=
-    helem'.symm ▸ elements_subtreeAt_subset y P
-  have hne_reg : (elements (subtreeAt y P)).Nonempty := ⟨y, mem_elements_subtreeAt_self hP hy⟩
-  have hconv_reg' : OrderConvex (elements T') (elements (subtreeAt y P)) :=
-    helem'.symm ▸ orderConvex_elements_subtreeAt hP y
-  obtain ⟨v', hv'_reg, hv'_top, hv'_anc⟩ :=
-    topNode_eq_some_of_orderConvex hT' hsub_reg' hne_reg hconv_reg'
+  obtain ⟨v', hv'_reg, hv'_top, hv'_anc⟩ := topNode_eq_some_of_orderConvex hT'
+    (helem'.symm ▸ elements_subtreeAt_subset y P) ⟨y, mem_elements_subtreeAt_self hP hy⟩
+    (helem'.symm ▸ orderConvex_elements_subtreeAt hP y)
+  have hw_anc' : ∀ z ∈ regionOf P y s, Ancestor T' w z := fun z hz => by
+    rw [Ancestor, hsub_eq]
+    exact hw_anc z hz
+  have htop' : topNode (regionOf P y s) T' = some w :=
+    topNode_eq_some_of_ancestor hT' hw_s hw_anc'
+  have hv'_not_s : v' ∉ regionOf P y s := fun hv's => by
+    have hv_reg : v ∈ elements (subtreeAt y P) :=
+      regionOf_union_not P y s ▸ Finset.mem_union_right _ hv_opp
+    have hw_v : Ancestor T w v := by
+      have := Ancestor.trans hT' (hw_anc' v' hv's) (hv'_anc v hv_reg)
+      rwa [Ancestor, hsub_eq] at this
+    exact hvw_ne (Ancestor.antisymm hT hvw hw_v)
   cases s with
   | true =>
-    obtain ⟨hwR, hw_anc, v, hvL, hvw, hvw_ne⟩ := h0T rfl
-    have hw_anc' : ∀ z ∈ rightRegion P y, Ancestor T' w z := fun z hz => by
-      rw [Ancestor, hsub_eq]; exact hw_anc z hz
-    have htopR' : topNode (rightRegion P y) T' = some w :=
-      topNode_eq_some_of_ancestor hT' hwR hw_anc'
     have hv'L : v' ∈ leftRegion P y := by
-      rw [← leftRegion_union_rightRegion hP y, Finset.mem_union] at hv'_reg
-      refine hv'_reg.resolve_right fun hv'R => ?_
-      have hv_reg : v ∈ elements (subtreeAt y P) :=
-        leftRegion_union_rightRegion hP y ▸ Finset.mem_union_left _ hvL
-      have hw_v' : Ancestor T' w v' := hw_anc' v' hv'R
-      have hw_v'T' : Ancestor T' w v := Ancestor.trans hT' hw_v' (hv'_anc v hv_reg)
-      have hw_v : Ancestor T w v := by rwa [Ancestor, hsub_eq] at hw_v'T'
-      exact hvw_ne (Ancestor.antisymm hT hvw hw_v)
-    simp [transitionPoint?, hv'_top, hv'L, htopR']
+      rw [← leftRegion_union_rightRegion P y, Finset.mem_union] at hv'_reg
+      exact hv'_reg.resolve_right hv'_not_s
+    simp [transitionPoint?, hv'_top, hv'L, show topNode (rightRegion P y) T' = some w from htop']
   | false =>
-    obtain ⟨hwL, hw_anc, v, hvR, hvw, hvw_ne⟩ := h0F rfl
-    have hw_anc' : ∀ z ∈ leftRegion P y, Ancestor T' w z := fun z hz => by
-      rw [Ancestor, hsub_eq]; exact hw_anc z hz
-    have htopL' : topNode (leftRegion P y) T' = some w :=
-      topNode_eq_some_of_ancestor hT' hwL hw_anc'
-    have hv'notL : v' ∉ leftRegion P y := fun hv'L => by
-      have hv_reg : v ∈ elements (subtreeAt y P) :=
-        leftRegion_union_rightRegion hP y ▸ Finset.mem_union_right _ hvR
-      have hw_v' : Ancestor T' w v' := hw_anc' v' hv'L
-      have hw_v'T' : Ancestor T' w v := Ancestor.trans hT' hw_v' (hv'_anc v hv_reg)
-      have hw_v : Ancestor T w v := by rwa [Ancestor, hsub_eq] at hw_v'T'
-      exact hvw_ne (Ancestor.antisymm hT hvw hw_v)
-    simp [transitionPoint?, hv'_top, hv'notL, htopL']
+    simp [transitionPoint?, hv'_top, show v' ∉ leftRegion P y from hv'_not_s,
+      show topNode (leftRegion P y) T' = some w from htop']
 
 /-- **Forced touch on the transition point's side:** Any touched key falling in the region of
 `transitionPoint? P y T` forces the transition point itself to be touched. -/
@@ -457,13 +416,12 @@ private theorem mem_touched_of_mem_side {P T T' : BinaryTree α} {τ : Finset α
     (hpres : UntouchedPreserved T T' τ) {y w x : α} {s : Bool}
     (hy : y ∈ elements P) (hL : (leftRegion P y).Nonempty)
     (htp : transitionPoint? P y T = some (w, s)) (hx : x ∈ τ)
-    (hside : (s = true ∧ x ∈ rightRegion P y) ∨ (s = false ∧ x ∈ leftRegion P y)) :
+    (hside : x ∈ regionOf P y s) :
     w ∈ τ := by
-  obtain ⟨w0, s0, h0, _, h0T, h0F⟩ := transitionPoint?_spec hP hT helem hy hL
-  rw [htp] at h0; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h0)
-  rcases hside with ⟨rfl, hxR⟩ | ⟨rfl, hxL⟩
-  · exact hpres.upper_before w x ((h0T rfl).2.1 x hxR) hx
-  · exact hpres.upper_before w x ((h0F rfl).2.1 x hxL) hx
+  obtain ⟨w0, s0, h0, _, _, hw_anc, -⟩ := transitionPoint?_spec hP hT helem hy hL
+  rw [htp] at h0
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h0)
+  exact hpres.upper_before w x (hw_anc x hside) hx
 
 /-! ### 1-Bit Credit Induction and Wilber's First Lower Bound -/
 
@@ -513,34 +471,35 @@ private theorem alternationsFrom_le_two_mul_tpTouchCount {P : BinaryTree α} (hP
     rename_i t t' x xs
     have ht' : Ordered t' := head.ordered_after
     have helem' : elements t' = elements P := head.preserved.elements_eq.trans helem
-    obtain ⟨w₁, s₁, htp₁, _, _, _⟩ := transitionPoint?_spec hP ht' helem' hy hL
+    obtain ⟨w₁, s₁, htp₁, -⟩ := transitionPoint?_spec hP ht' helem' hy hL
+    have hstep : (∃ b : Bool, regionSides P y (x :: xs) = b :: regionSides P y xs ∧
+          x ∈ regionOf P y b) ∨ regionSides P y (x :: xs) = regionSides P y xs := by
+      by_cases hxL : x ∈ leftRegion P y
+      · exact .inl ⟨false, by simp [regionSides, hxL], hxL⟩
+      · by_cases hxR : x ∈ rightRegion P y
+        · exact .inl ⟨true, by simp [regionSides, hxL, hxR], hxR⟩
+        · exact .inr (by simp [regionSides, hxL, hxR])
     rw [tpTouchCount_cons]
     by_cases htouch : w₀ ∈ head.touched
     · have hex : tpHit P y t head.touched = true :=
         (tpHit_eq_true_iff P y t head.touched).mpr ⟨w₀, s₀, htp₀, htouch⟩
+      have hcr : ∀ l, tpCredit l s₁ ≤ 1 := fun l => by simp only [tpCredit]; split_ifs <;> omega
       simp only [hex, ↓reduceIte]
-      by_cases hxL : x ∈ leftRegion P y
-      · have hih := ih ht' helem' (some false) htp₁
-        simp only [regionSides, hxL, ↓reduceIte]
-        have hcr : tpCredit (some false) s₁ ≤ 1 := by simp only [tpCredit]; split_ifs <;> omega
+      rcases hstep with ⟨b, hreg, -⟩ | hreg
+      · rw [hreg]
+        have hih := ih ht' helem' (some b) htp₁
+        have hcr1 := hcr (some b)
         cases last with
-        | none => simp only [alternationsFrom]; omega
-        | some b =>
+        | none =>
+          simp only [alternationsFrom]
+          omega
+        | some a =>
           simp only [alternationsFrom]
           split_ifs <;> omega
-      · by_cases hxR : x ∈ rightRegion P y
-        · have hih := ih ht' helem' (some true) htp₁
-          simp only [regionSides, hxL, hxR, ↓reduceIte]
-          have hcr : tpCredit (some true) s₁ ≤ 1 := by simp only [tpCredit]; split_ifs <;> omega
-          cases last with
-          | none => simp only [alternationsFrom]; omega
-          | some b =>
-            simp only [alternationsFrom]
-            split_ifs <;> omega
-        · have hih := ih ht' helem' last htp₁
-          simp only [regionSides, hxL, hxR, ↓reduceIte]
-          have hcr : tpCredit last s₁ ≤ 1 := by simp only [tpCredit]; split_ifs <;> omega
-          omega
+      · rw [hreg]
+        have hih := ih ht' helem' last htp₁
+        have hcr1 := hcr last
+        omega
     · have hno : tpHit P y t head.touched = false := by
         rw [Bool.eq_false_iff]
         intro h
@@ -551,41 +510,24 @@ private theorem alternationsFrom_le_two_mul_tpTouchCount {P : BinaryTree α} (hP
       simp only [hno, Bool.false_eq_true, ↓reduceIte, zero_add]
       have hstab : transitionPoint? P y t' = some (w₀, s₀) :=
         transitionPoint?_stable hP ht ht' helem head.preserved hy hL htp₀ htouch
-      by_cases hxL : x ∈ leftRegion P y
-      · have hs₀ : s₀ = true := by
-          cases hs : s₀ with
-          | true => rfl
-          | false =>
-            exact (htouch (mem_touched_of_mem_side hP ht helem head.preserved hy hL
-              (hs ▸ htp₀) head.accessed (.inr ⟨rfl, hxL⟩))).elim
+      rcases hstep with ⟨b, hreg, hx_b⟩ | hreg
+      · rw [hreg]
+        have hs₀ : s₀ = !b := by
+          by_contra hne
+          have hsb : s₀ = b := by cases s₀ <;> cases b <;> simp_all
+          exact htouch (mem_touched_of_mem_side hP ht helem head.preserved hy hL htp₀
+            head.accessed (hsb ▸ hx_b))
         subst hs₀
-        have hih := ih ht' helem' (some false) hstab
-        simp only [regionSides, hxL, ↓reduceIte, tpCredit, Option.some.injEq,
-          Bool.false_eq_true, ↓reduceIte, add_zero] at hih ⊢
-        cases last with
-        | none => simp only [alternationsFrom]; omega
-        | some b =>
-          cases b <;> simp only [alternationsFrom, Option.some.injEq, ne_eq, not_true_eq_false,
-            not_false_eq_true, Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte] <;> omega
-      · by_cases hxR : x ∈ rightRegion P y
-        · have hs₀ : s₀ = false := by
-            cases hs : s₀ with
-            | false => rfl
-            | true =>
-              exact (htouch (mem_touched_of_mem_side hP ht helem head.preserved hy hL
-                (hs ▸ htp₀) head.accessed (.inl ⟨rfl, hxR⟩))).elim
-          subst hs₀
-          have hih := ih ht' helem' (some true) hstab
-          simp only [regionSides, hxL, hxR, ↓reduceIte, tpCredit, Option.some.injEq,
-            Bool.true_eq_false, ↓reduceIte, add_zero] at hih ⊢
+        have hih := ih ht' helem' (some b) hstab
+        have hcr0 : tpCredit (some b) (!b) = 0 := by cases b <;> rfl
+        have halt : alternationsFrom last (b :: regionSides P y xs) ≤
+            alternationsFrom (some b) (regionSides P y xs) + tpCredit last (!b) := by
           cases last with
-          | none => simp only [alternationsFrom]; omega
-          | some b =>
-            cases b <;> simp only [alternationsFrom, Option.some.injEq, ne_eq, not_true_eq_false,
-              not_false_eq_true, Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte] <;> omega
-        · have hih := ih ht' helem' last hstab
-          simp only [regionSides, hxL, hxR, ↓reduceIte]
-          exact hih
+          | none => simp [alternationsFrom]
+          | some a => cases a <;> cases b <;> simp [alternationsFrom, tpCredit, Nat.add_comm]
+        omega
+      · rw [hreg]
+        exact ih ht' helem' last hstab
 
 /-- **Wilber's First Lower Bound (Interleave Bound)** ([Wilber1989]) for any touched-subtree
 execution: for every static ordered reference BST `P` on the same key set as `T₀`,
@@ -609,7 +551,7 @@ theorem wilberFirst_le_two_mul_cost {P T₀ : BinaryTree α} {xs : List α}
     rw [hsum_eq, Finset.mul_sum]
     refine Finset.sum_le_sum fun y hy => ?_
     obtain ⟨hyP, hLy⟩ := Finset.mem_filter.mp hy
-    obtain ⟨w₀, s₀, htp₀, _, _, _⟩ := transitionPoint?_spec hP hT₀ helem hyP hLy
+    obtain ⟨w₀, s₀, htp₀, -⟩ := transitionPoint?_spec hP hT₀ helem hyP hLy
     have hbound := alternationsFrom_le_two_mul_tpTouchCount hP hyP hLy e hT₀ helem none htp₀
     simpa only [alternationsFrom_none_eq, interleave, tpCredit, reduceCtorEq, ↓reduceIte,
       add_zero] using hbound
@@ -671,20 +613,19 @@ section BitReversalWitness
 
 theorem mem_elements_completeBST (lo d x : ℕ) :
     x ∈ elements (completeBST lo d) ↔ lo < x ∧ x < lo + 2 ^ d := by
-  induction d generalizing lo with
-  | zero => simp [completeBST, elements]
-  | succ d ih =>
+  fun_induction completeBST lo d with
+  | case1 => simp only [elements, Finset.notMem_empty, pow_zero, false_iff]; omega
+  | case2 lo d ihl ihr =>
     have hpow : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-    simp only [completeBST, mem_elements_node, ih, pow_succ]
+    simp only [mem_elements_node, ihl, ihr, pow_succ]
     omega
 
 theorem ordered_completeBST (lo d : ℕ) : Ordered (completeBST lo d) := by
-  induction d generalizing lo with
-  | zero => trivial
-  | succ d ih =>
-    refine ⟨ih lo, ih (lo + 2 ^ d), fun x hx => ?_, fun x hx => ?_⟩
-    · exact ((mem_elements_completeBST lo d x).mp hx).2
-    · exact ((mem_elements_completeBST (lo + 2 ^ d) d x).mp hx).1
+  fun_induction completeBST lo d with
+  | case1 => trivial
+  | case2 lo d ihl ihr =>
+    exact ⟨ihl, ihr, fun x hx => ((mem_elements_completeBST lo d x).mp hx).2,
+      fun x hx => ((mem_elements_completeBST (lo + 2 ^ d) d x).mp hx).1⟩
 
 theorem card_elements_completeBST (lo d : ℕ) :
     (elements (completeBST lo d)).card = 2 ^ d - 1 := by
@@ -700,11 +641,6 @@ theorem card_elements_completeBST (lo d : ℕ) :
   | xs, [] => xs
   | x :: xs, y :: ys => x :: y :: zipInterleave xs ys
 
-/-- `d`-bit reversal of `i` (low `d` bits reversed into MSB-first order). -/
-@[expose] def bitRev : ℕ → ℕ → ℕ
-  | 0, _ => 0
-  | d + 1, i => (i % 2) * 2 ^ d + bitRev d (i / 2)
-
 /-- The `2 ^ d` leaves of `completeBST lo (d + 1)` in bit-reversal order. -/
 @[expose] def bitRevLeaves (lo : ℕ) : ℕ → List ℕ
   | 0 => [lo + 1]
@@ -712,68 +648,52 @@ theorem card_elements_completeBST (lo d : ℕ) :
 
 @[simp] theorem length_zipInterleave {α : Type*} (xs ys : List α) :
     (zipInterleave xs ys).length = xs.length + ys.length := by
-  induction xs generalizing ys with
-  | nil => simp [zipInterleave]
-  | cons x xs ih =>
-    cases ys with
-    | nil => simp [zipInterleave]
-    | cons y ys => simp only [zipInterleave, List.length_cons, ih]; omega
+  fun_induction zipInterleave xs ys <;> simp_all
+  omega
 
 @[simp] theorem length_bitRevLeaves (lo d : ℕ) : (bitRevLeaves lo d).length = 2 ^ d := by
-  induction d generalizing lo with
-  | zero => rfl
-  | succ d ih => simp [bitRevLeaves, ih, pow_succ, mul_two]
+  fun_induction bitRevLeaves lo d <;> simp_all [pow_succ, mul_two]
 
 private theorem mem_zipInterleave {α : Type*} {xs ys : List α} {z : α} :
     z ∈ zipInterleave xs ys ↔ z ∈ xs ∨ z ∈ ys := by
-  induction xs generalizing ys with
-  | nil => simp [zipInterleave]
-  | cons x xs ih =>
-    cases ys with
-    | nil => simp [zipInterleave]
-    | cons y ys => simp only [zipInterleave, List.mem_cons, ih]; tauto
+  fun_induction zipInterleave xs ys <;> simp_all
+  tauto
 
 theorem mem_bitRevLeaves_mem_elements {lo d x : ℕ} (hx : x ∈ bitRevLeaves lo d) :
     x ∈ elements (completeBST lo (d + 1)) := by
-  induction d generalizing lo with
-  | zero =>
-    simp only [bitRevLeaves, List.mem_singleton] at hx
+  fun_induction bitRevLeaves lo d with
+  | case1 lo =>
+    simp only [List.mem_singleton] at hx
     subst hx
     simp [mem_elements_completeBST]
-  | succ d ih =>
-    rw [bitRevLeaves, mem_zipInterleave] at hx
+  | case2 lo d ihl ihr =>
+    rw [mem_zipInterleave] at hx
     rw [mem_elements_completeBST]
     rcases hx with hL | hR
-    · have h := (mem_elements_completeBST lo (d + 1) x).mp (ih hL)
+    · have h := (mem_elements_completeBST lo (d + 1) x).mp (ihl hL)
       have hpow : 2 ^ (d + 1) ≤ 2 ^ (d + 2) := Nat.pow_le_pow_right (by decide) (by omega)
       omega
-    · have h := (mem_elements_completeBST (lo + 2 ^ (d + 1)) (d + 1) x).mp (ih hR)
+    · have h := (mem_elements_completeBST (lo + 2 ^ (d + 1)) (d + 1) x).mp (ihr hR)
       rw [pow_succ]
       omega
 
 private theorem bitRevLeaves_shift (lo d : ℕ) :
     bitRevLeaves lo d = (bitRevLeaves 0 d).map (lo + ·) := by
+  have hzip : ∀ (xs ys : List ℕ) (f : ℕ → ℕ),
+      (zipInterleave xs ys).map f = zipInterleave (xs.map f) (ys.map f) := fun xs ys f => by
+    fun_induction zipInterleave xs ys <;> simp_all [zipInterleave]
   induction d generalizing lo with
   | zero => simp [bitRevLeaves]
   | succ d ih =>
-    have hzip : ∀ (xs ys : List ℕ) (f : ℕ → ℕ),
-        (zipInterleave xs ys).map f = zipInterleave (xs.map f) (ys.map f) := by
-      intro xs
-      induction xs with
-      | nil => intro ys f; simp [zipInterleave]
-      | cons x xs ihx =>
-        intro ys f
-        cases ys with
-        | nil => simp [zipInterleave]
-        | cons y ys => simp [zipInterleave, ihx]
     simp only [bitRevLeaves, hzip, ← ih, zero_add]
     congr 1
     rw [ih (lo + 2 ^ (d + 1)), ih (2 ^ (d + 1)), List.map_map]
     refine List.map_congr_left fun a _ => by simp [Nat.add_assoc]
 
-/-- `bitRevLeaves 0 d` lists the `2 ^ d` odd leaves `2 * bitRev d i + 1` for `i = 0, …, 2^d - 1`. -/
+/-- `bitRevLeaves 0 d` lists the `2 ^ d` odd leaves `2 * Radix.bitRev d i + 1` for
+`i = 0, …, 2^d - 1`. -/
 theorem bitRevLeaves_eq_map_bitRev (d : ℕ) :
-    bitRevLeaves 0 d = (List.range (2 ^ d)).map fun i => 2 * bitRev d i + 1 := by
+    bitRevLeaves 0 d = (List.range (2 ^ d)).map fun i => 2 * Radix.bitRev d i + 1 := by
   induction d with
   | zero => rfl
   | succ d ih =>
@@ -783,41 +703,25 @@ theorem bitRevLeaves_eq_map_bitRev (d : ℕ) :
           (hk : k < (zipInterleave xs ys).length),
           (zipInterleave xs ys)[k] =
             if k % 2 = 0 then xs[k / 2]'(by simp at hk; omega)
-            else ys[k / 2]'(by simp at hk; omega) := by
-        intro xs
-        induction xs with
-        | nil =>
-          intro ys k hlen hk
-          simp only [List.length_nil] at hlen
-          have hys : ys = [] := List.eq_nil_of_length_eq_zero hlen.symm
-          subst hys; simp [zipInterleave] at hk
-        | cons x xs ihx =>
-          intro ys k hlen hk
-          cases ys with
-          | nil => simp at hlen
-          | cons y ys =>
-            cases k with
-            | zero => simp [zipInterleave]
-            | succ k =>
-              cases k with
-              | zero => simp [zipInterleave]
-              | succ k =>
-                have hk' : k < (zipInterleave xs ys).length := by
-                  simp [zipInterleave] at hk ⊢; omega
-                have hrec := ihx ys k (by simp at hlen; omega) hk'
-                simp only [zipInterleave, List.getElem_cons_succ] at hrec ⊢
-                rw [hrec]
-                have hmod : (k + 2) % 2 = k % 2 := by omega
-                have hdiv : (k + 2) / 2 = k / 2 + 1 := by omega
-                split_ifs with h1 h2 h3
-                · simp [hdiv]
-                · omega
-                · omega
-                · simp [hdiv]
+            else ys[k / 2]'(by simp at hk; omega) := fun xs ys k => by
+        fun_induction zipInterleave xs ys generalizing k with
+        | case1 ys => intro hlen hk; cases ys <;> simp [zipInterleave] at hlen hk
+        | case2 xs hne => intro hlen; exact (hne (List.eq_nil_of_length_eq_zero hlen)).elim
+        | case3 x xs y ys ih =>
+          intro hlen hk
+          rcases k with _ | _ | k
+          · simp [zipInterleave]
+          · simp [zipInterleave]
+          · have hk' : k < (zipInterleave xs ys).length := by simp [zipInterleave] at hk ⊢; omega
+            have hrec := ih k (by simp at hlen; omega) hk'
+            simp only [zipInterleave, List.getElem_cons_succ] at hrec ⊢
+            rw [hrec]
+            have hdiv : (k + 2) / 2 = k / 2 + 1 := by omega
+            split_ifs <;> first | omega | simp [hdiv]
       simp only [bitRevLeaves] at hi₁ ⊢
       rw [hget_zip _ _ i (by simp) hi₁]
       simp only [zero_add, bitRevLeaves_shift (2 ^ (d + 1)) d, ih, List.getElem_map,
-        List.getElem_range, bitRev]
+        List.getElem_range, Radix.bitRev_succ]
       split_ifs with hmod
       · simp [hmod]
       · have hmod1 : i % 2 = 1 := by omega
@@ -827,13 +731,9 @@ theorem bitRevLeaves_eq_map_bitRev (d : ℕ) :
 private theorem regionSides_append {α : Type*} [LinearOrder α]
     (P : BinaryTree α) (y : α) (xs ys : List α) :
     regionSides P y (xs ++ ys) = regionSides P y xs ++ regionSides P y ys := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.cons_append, regionSides]
-    split_ifs <;> simp [ih]
+  fun_induction regionSides P y xs <;> simp_all [regionSides]
 
-private theorem alternations_altBool (n : ℕ) :
+theorem alternations_altBool (n : ℕ) :
     alternations (List.replicate n [false, true]).flatten = 2 * n - 1 := by
   induction n with
   | zero => rfl
@@ -846,152 +746,76 @@ private theorem alternations_altBool (n : ℕ) :
         Bool.true_eq_false] at ih ⊢
       omega
 
-private theorem regionSides_zipInterleave_root {lo d : ℕ} {xs ys : List ℕ}
+theorem regionSides_zipInterleave {α : Type*} [LinearOrder α]
+    {P : BinaryTree α} {v : α} (hP : Ordered P) {xs ys : List α}
     (hlen : xs.length = ys.length)
-    (hxs : ∀ x ∈ xs, x ∈ elements (completeBST lo (d + 1)))
-    (hys : ∀ y ∈ ys, y ∈ elements (completeBST (lo + 2 ^ (d + 1)) (d + 1))) :
-    regionSides (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) (zipInterleave xs ys) =
+    (hxs : ∀ x ∈ xs, x ∈ leftRegion P v)
+    (hys : ∀ y ∈ ys, y ∈ rightRegion P v) :
+    regionSides P v (zipInterleave xs ys) =
       (List.replicate xs.length [false, true]).flatten := by
-  have hroot : subtreeAt (lo + 2 ^ (d + 1)) (completeBST lo (d + 2)) =
-      completeBST lo (d + 2) := by
-    simp [completeBST, subtreeAt]
-  have hL : leftRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) =
-      elements (completeBST lo (d + 1)) := by
-    rw [leftRegion, hroot]; rfl
-  have hR : rightRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) =
-      Insert.insert (lo + 2 ^ (d + 1)) (elements (completeBST (lo + 2 ^ (d + 1)) (d + 1))) := by
-    rw [rightRegion, hroot]; rfl
-  induction xs generalizing ys with
-  | nil =>
-    have hys' : ys = [] := List.eq_nil_of_length_eq_zero hlen.symm
-    subst hys'; rfl
-  | cons x xs ih =>
-    cases ys with
-    | nil => simp at hlen
-    | cons y ys =>
-      have hxL : x ∈ leftRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) :=
-        hL ▸ hxs x List.mem_cons_self
-      have hy_notL : y ∉ leftRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) := by
-        rw [hL, mem_elements_completeBST]
-        have hy := (mem_elements_completeBST _ _ y).mp (hys y List.mem_cons_self)
-        omega
-      have hyR : y ∈ rightRegion (completeBST lo (d + 2)) (lo + 2 ^ (d + 1)) :=
-        hR ▸ Finset.mem_insert_of_mem (hys y List.mem_cons_self)
-      simp only [zipInterleave, regionSides, hxL, hy_notL, hyR, ↓reduceIte, List.length_cons,
-        List.replicate_succ, List.flatten_cons, List.cons_append, List.nil_append]
-      rw [ih (by simp at hlen; omega)
-        (fun a ha => hxs a (List.mem_cons_of_mem x ha))
-        (fun b hb => hys b (List.mem_cons_of_mem y hb))]
+  fun_induction zipInterleave xs ys with
+  | case1 ys =>
+    obtain rfl : ys = [] := List.eq_nil_of_length_eq_zero hlen.symm
+    rfl
+  | case2 _ hne => exact (hne (List.eq_nil_of_length_eq_zero hlen)).elim
+  | case3 x xs y ys ih =>
+    have hxL := hxs x List.mem_cons_self
+    have hyR := hys y List.mem_cons_self
+    have hy_notL : y ∉ leftRegion P v :=
+      Finset.disjoint_right.mp (disjoint_leftRegion_rightRegion hP v) hyR
+    simp only [regionSides, hxL, hy_notL, hyR, ↓reduceIte, List.length_cons,
+      List.replicate_succ, List.flatten_cons, List.cons_append, List.nil_append]
+    rw [ih (by simp at hlen; omega)
+      (fun a ha => hxs a (List.mem_cons_of_mem x ha))
+      (fun b hb => hys b (List.mem_cons_of_mem y hb))]
 
-private theorem regionSides_zipInterleave_left {lo d : ℕ} {z : ℕ}
-    (hz : z ∈ elements (completeBST lo (d + 1))) {xs ys : List ℕ}
-    (hys : ∀ y ∈ ys, y ∈ elements (completeBST (lo + 2 ^ (d + 1)) (d + 1))) :
-    regionSides (completeBST lo (d + 2)) z (zipInterleave xs ys) =
-      regionSides (completeBST lo (d + 1)) z xs := by
-  have hz_lt : z < lo + 2 ^ (d + 1) := ((mem_elements_completeBST lo (d + 1) z).mp hz).2
-  have hsub_eq : subtreeAt z (completeBST lo (d + 2)) = subtreeAt z (completeBST lo (d + 1)) := by
-    simp [completeBST, subtreeAt_node_of_lt hz_lt]
-  have hL_eq : leftRegion (completeBST lo (d + 2)) z = leftRegion (completeBST lo (d + 1)) z := by
-    simp [leftRegion, hsub_eq]
-  have hR_eq : rightRegion (completeBST lo (d + 2)) z = rightRegion (completeBST lo (d + 1)) z := by
-    simp [rightRegion, hsub_eq]
-  have hy_out : ∀ y ∈ ys,
-      y ∉ leftRegion (completeBST lo (d + 1)) z ∧ y ∉ rightRegion (completeBST lo (d + 1)) z := by
-    intro y hy
-    have hge := ((mem_elements_completeBST _ _ y).mp (hys y hy)).1
-    refine ⟨fun h => ?_, fun h => ?_⟩
-    · have := ((mem_elements_completeBST lo (d + 1) y).mp
-        (leftRegion_subset_elements (ordered_completeBST lo (d + 1)) z h)).2
-      omega
-    · have := ((mem_elements_completeBST lo (d + 1) y).mp
-        (rightRegion_subset_elements (ordered_completeBST lo (d + 1)) z h)).2
-      omega
-  have hrec : ∀ (l₁ l₂ : List ℕ),
-      (∀ y ∈ l₂, y ∉ leftRegion (completeBST lo (d + 1)) z ∧
-        y ∉ rightRegion (completeBST lo (d + 1)) z) →
-      regionSides (completeBST lo (d + 1)) z (zipInterleave l₁ l₂) =
-        regionSides (completeBST lo (d + 1)) z l₁ := by
-    intro l₁
-    induction l₁ with
-    | nil =>
-      intro l₂ hl₂
-      simp only [zipInterleave, regionSides]
-      induction l₂ with
-      | nil => rfl
-      | cons y l₂ ih2 =>
-        obtain ⟨h1, h2⟩ := hl₂ y List.mem_cons_self
-        simp only [regionSides, h1, h2, ↓reduceIte]
-        exact ih2 fun b hb => hl₂ b (List.mem_cons_of_mem y hb)
-    | cons x l₁ ih1 =>
-      intro l₂ hl₂
-      cases l₂ with
-      | nil => simp [zipInterleave]
-      | cons y l₂ =>
-        obtain ⟨hy1, hy2⟩ := hl₂ y List.mem_cons_self
-        simp only [zipInterleave, regionSides, hy1, hy2, ↓reduceIte]
-        split_ifs <;> simp [ih1 l₂ fun b hb => hl₂ b (List.mem_cons_of_mem y hb)]
-  have hcongr : ∀ l, regionSides (completeBST lo (d + 2)) z l =
-      regionSides (completeBST lo (d + 1)) z l := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons a l ihl => simp only [regionSides, hL_eq, hR_eq, ihl]
-  rw [hcongr, hrec xs ys hy_out]
+private theorem zipInterleave_cons {α : Type*} (a : α) :
+    ∀ (l₁ l₂ : List α), zipInterleave (a :: l₁) l₂ = a :: zipInterleave l₂ l₁
+  | [], [] | [], _ :: _ | _ :: _, [] => rfl
+  | x :: l₁, b :: l₂ => congrArg (a :: b :: ·) (zipInterleave_cons x l₁ l₂)
 
-private theorem regionSides_zipInterleave_right {lo d : ℕ} {z : ℕ}
-    (hz : z ∈ elements (completeBST (lo + 2 ^ (d + 1)) (d + 1))) {xs ys : List ℕ}
-    (hxs : ∀ x ∈ xs, x ∈ elements (completeBST lo (d + 1))) :
-    regionSides (completeBST lo (d + 2)) z (zipInterleave xs ys) =
-      regionSides (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z ys := by
-  have hz_gt : lo + 2 ^ (d + 1) < z := ((mem_elements_completeBST _ _ z).mp hz).1
-  have hsub_eq : subtreeAt z (completeBST lo (d + 2)) =
-      subtreeAt z (completeBST (lo + 2 ^ (d + 1)) (d + 1)) := by
-    simp [completeBST, subtreeAt_node_of_gt hz_gt]
-  have hL_eq : leftRegion (completeBST lo (d + 2)) z =
-      leftRegion (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z := by
-    simp [leftRegion, hsub_eq]
-  have hR_eq : rightRegion (completeBST lo (d + 2)) z =
-      rightRegion (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z := by
-    simp [rightRegion, hsub_eq]
-  have hx_out : ∀ x ∈ xs,
-      x ∉ leftRegion (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z ∧
-      x ∉ rightRegion (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z := by
-    intro x hx
-    have hlt := ((mem_elements_completeBST lo (d + 1) x).mp (hxs x hx)).2
-    refine ⟨fun h => ?_, fun h => ?_⟩
-    · have := ((mem_elements_completeBST _ _ x).mp
-        (leftRegion_subset_elements (ordered_completeBST (lo + 2 ^ (d + 1)) (d + 1)) z h)).1
-      omega
-    · have := ((mem_elements_completeBST _ _ x).mp
-        (rightRegion_subset_elements (ordered_completeBST (lo + 2 ^ (d + 1)) (d + 1)) z h)).1
-      omega
-  have hrec : ∀ (l₁ l₂ : List ℕ),
-      (∀ x ∈ l₁, x ∉ leftRegion (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z ∧
-        x ∉ rightRegion (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z) →
-      regionSides (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z (zipInterleave l₁ l₂) =
-        regionSides (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z l₂ := by
-    intro l₁
-    induction l₁ with
-    | nil => intro l₂ _; rfl
-    | cons x l₁ ih1 =>
-      intro l₂ hl₁
-      obtain ⟨hx1, hx2⟩ := hl₁ x List.mem_cons_self
-      cases l₂ with
-      | nil =>
-        have hzn : zipInterleave l₁ [] = l₁ := by cases l₁ <;> rfl
-        simp only [zipInterleave, regionSides, hx1, hx2, ↓reduceIte]
-        rw [← hzn]
-        exact ih1 [] fun a ha => hl₁ a (List.mem_cons_of_mem x ha)
-      | cons y l₂ =>
-        simp only [zipInterleave, regionSides, hx1, hx2, ↓reduceIte]
-        split_ifs <;> simp [ih1 l₂ fun a ha => hl₁ a (List.mem_cons_of_mem x ha)]
-  have hcongr : ∀ l, regionSides (completeBST lo (d + 2)) z l =
-      regionSides (completeBST (lo + 2 ^ (d + 1)) (d + 1)) z l := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons a l ihl => simp only [regionSides, hL_eq, hR_eq, ihl]
-  rw [hcongr, hrec xs ys hx_out]
+theorem regionSides_congr_subtreeAt {α : Type*} [LinearOrder α]
+    {P₁ P₂ : BinaryTree α} {z : α} (hsub : subtreeAt z P₁ = subtreeAt z P₂) (l : List α) :
+    regionSides P₁ z l = regionSides P₂ z l := by
+  have hL : leftRegion P₁ z = leftRegion P₂ z := by simp [leftRegion, hsub]
+  have hR : rightRegion P₁ z = rightRegion P₂ z := by simp [rightRegion, hsub]
+  fun_induction regionSides P₁ z l <;> simp_all [regionSides]
+
+private theorem regionSides_cons_of_notMem {α : Type*} [LinearOrder α]
+    {P : BinaryTree α} (z : α) {x : α} (hx : x ∉ elements P) (l : List α) :
+    regionSides P z (x :: l) = regionSides P z l := by
+  have h1 : x ∉ leftRegion P z := fun h => hx (regionOf_subset_elements P z false h)
+  have h2 : x ∉ rightRegion P z := fun h => hx (regionOf_subset_elements P z true h)
+  simp only [regionSides, h1, h2, ↓reduceIte]
+
+private theorem regionSides_eq_nil_of_notMem {α : Type*} [LinearOrder α]
+    {P : BinaryTree α} (z : α) {l : List α} (hl : ∀ y ∈ l, y ∉ elements P) :
+    regionSides P z l = [] := by
+  induction l with
+  | nil => rfl
+  | cons y l ih =>
+    rw [regionSides_cons_of_notMem z (hl y List.mem_cons_self)]
+    exact ih fun b hb => hl b (List.mem_cons_of_mem y hb)
+
+theorem regionSides_zipInterleave_of_notMem_right {α : Type*} [LinearOrder α]
+    {P : BinaryTree α} (z : α) {l₁ l₂ : List α} (hl₂ : ∀ y ∈ l₂, y ∉ elements P) :
+    regionSides P z (zipInterleave l₁ l₂) = regionSides P z l₁ := by
+  fun_induction zipInterleave l₁ l₂ with
+  | case1 => exact regionSides_eq_nil_of_notMem z hl₂
+  | case2 => rfl
+  | case3 x l₁ y l₂ ih =>
+    rw [regionSides, regionSides_cons_of_notMem z (hl₂ y List.mem_cons_self),
+      ih fun b hb => hl₂ b (List.mem_cons_of_mem y hb), ← regionSides]
+
+theorem regionSides_zipInterleave_of_notMem_left {α : Type*} [LinearOrder α]
+    {P : BinaryTree α} (z : α) {l₁ l₂ : List α} (hl₁ : ∀ x ∈ l₁, x ∉ elements P) :
+    regionSides P z (zipInterleave l₁ l₂) = regionSides P z l₂ := by
+  cases l₁ with
+  | nil => rfl
+  | cons x l₁ =>
+    rw [zipInterleave_cons, regionSides_cons_of_notMem z (hl₁ x List.mem_cons_self)]
+    exact regionSides_zipInterleave_of_notMem_right z
+      fun a ha => hl₁ a (List.mem_cons_of_mem x ha)
 
 private theorem regionSides_replicate {α : Type*} [LinearOrder α]
     (P : BinaryTree α) (y : α) (r : ℕ) (xs : List α) :
@@ -1042,23 +866,34 @@ theorem wilberFirst_completeBST_replicate_bitRevLeaves (lo d r : ℕ) (hr : 1 �
     have hroot_inter : interleave P root (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
         r * 2 ^ (d + 1) - 1 := by
       rw [interleave, regionSides_replicate, bitRevLeaves,
-        regionSides_zipInterleave_root (by simp)
-          (fun _ hx => mem_bitRevLeaves_mem_elements hx)
-          (fun _ hy => mem_bitRevLeaves_mem_elements hy),
+        regionSides_zipInterleave hordP (by simp)
+          (fun _ hx => by
+            simp only [P, root, leftRegion, completeBST, subtreeAt_node_self]
+            exact mem_bitRevLeaves_mem_elements hx)
+          (fun _ hy => by
+            simp only [P, root, rightRegion, completeBST, subtreeAt_node_self]
+            exact Finset.mem_insert_of_mem (mem_bitRevLeaves_mem_elements hy)),
         length_bitRevLeaves, hrep_mul, alternations_altBool, pow_succ]
       ring_nf
-    have hL_sum : ∑ z ∈ elements L,
-          interleave P z (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
-        wilberFirst L (List.replicate r (bitRevLeaves lo d)).flatten := by
-      refine Finset.sum_congr rfl fun z hz => ?_
-      rw [interleave, interleave, regionSides_replicate, regionSides_replicate, bitRevLeaves,
-        regionSides_zipInterleave_left hz (fun _ hy => mem_bitRevLeaves_mem_elements hy)]
-    have hR_sum : ∑ z ∈ elements R,
-          interleave P z (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
-        wilberFirst R (List.replicate r (bitRevLeaves (lo + 2 ^ (d + 1)) d)).flatten := by
-      refine Finset.sum_congr rfl fun z hz => ?_
-      rw [interleave, interleave, regionSides_replicate, regionSides_replicate, bitRevLeaves,
-        regionSides_zipInterleave_right hz (fun _ hx => mem_bitRevLeaves_mem_elements hx)]
+    have hsub_sum : ∀ (C : BinaryTree ℕ) (cs : List ℕ),
+        (∀ z ∈ elements C,
+          regionSides P z (zipInterleave (bitRevLeaves lo d) (bitRevLeaves root d)) =
+            regionSides C z cs) →
+        ∑ z ∈ elements C, interleave P z (List.replicate r (bitRevLeaves lo (d + 1))).flatten =
+          wilberFirst C (List.replicate r cs).flatten := fun C cs hreg =>
+      Finset.sum_congr rfl fun z hz => by
+        rw [interleave, interleave, regionSides_replicate, regionSides_replicate, bitRevLeaves,
+          hreg z hz]
+    have hL_sum := hsub_sum L (bitRevLeaves lo d) fun z hz => by
+      have hz_lt := ((mem_elements_completeBST lo (d + 1) z).mp hz).2
+      rw [regionSides_congr_subtreeAt (P₁ := P) (P₂ := L) (subtreeAt_node_of_lt hz_lt L R),
+        regionSides_zipInterleave_of_notMem_right z fun _ hy =>
+          Finset.disjoint_right.mp hordP.disjoint_elements (mem_bitRevLeaves_mem_elements hy)]
+    have hR_sum := hsub_sum R (bitRevLeaves root d) fun z hz => by
+      have hz_gt := ((mem_elements_completeBST _ (d + 1) z).mp hz).1
+      rw [regionSides_congr_subtreeAt (P₁ := P) (P₂ := R) (subtreeAt_node_of_gt hz_gt L R),
+        regionSides_zipInterleave_of_notMem_left z fun _ hx =>
+          Finset.disjoint_left.mp hordP.disjoint_elements (mem_bitRevLeaves_mem_elements hx)]
     rw [hsum, hroot_inter, hL_sum, hR_sum, ih lo, ih (lo + 2 ^ (d + 1))]
     have hpow_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
     have hge1 : 2 ^ d - 1 ≤ d * r * 2 ^ d := by
@@ -1068,7 +903,7 @@ theorem wilberFirst_completeBST_replicate_bitRevLeaves (lo d r : ℕ) (hr : 1 �
         have h1 : 1 ≤ (d' + 1) * r := Nat.mul_pos (Nat.succ_pos _) hr
         have h2 : 1 * 2 ^ (d' + 1) ≤ (d' + 1) * r * 2 ^ (d' + 1) := Nat.mul_le_mul_right _ h1
         omega
-    have hge2 : 1 ≤ r * 2 ^ (d + 1) := Nat.mul_pos hr (Nat.pos_of_ne_zero (by positivity))
+    have hge2 : 1 ≤ r * 2 ^ (d + 1) := Nat.mul_pos hr (Nat.two_pow_pos (d + 1))
     have hexpand : (d + 1) * r * 2 ^ (d + 1) = r * 2 ^ (d + 1) + 2 * (d * r * 2 ^ d) := by
       rw [pow_succ]; ring
     have hpow2 : 2 ^ (d + 1) = 2 * 2 ^ d := by rw [pow_succ]; ring

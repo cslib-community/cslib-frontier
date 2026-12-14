@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Data.List.GetD
 
@@ -26,8 +27,10 @@ numeric algorithms can reuse it without depending on tree evaluation.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.natTestBit`: binary digit access in work space
-  linear in the binary encodings of both the value and the index.
+* `Turing.MultiTapeTM.ComputableInSpace.natTestBit`,
+  `Turing.MultiTapeTM.ComputableInSpace.budget_natTestBit`: binary digit access in work space
+  linear in the binary encodings of both the value and the index, and its budget-preserving
+  `fun_prop` rule.
 * `Turing.MultiTapeTM.ComputableInSpace.lowBits_inSpace`: a fixed-width word in space linear in the
   width and the encoded input.
 
@@ -74,6 +77,14 @@ theorem natTestBit :
     rw [List.headD_eq_head?_getD, List.head?_drop, List.getI_eq_getElem?_getD]
     rfl
 
+/-- A bit of a binary natural, `a.testBit b`, within the budget. -/
+@[fun_prop]
+theorem budget_natTestBit {α : Type} {enc : α ↪ List Bool} {S a b : α → ℕ}
+    (ha : ComputableInSpace a enc encNat S) (hb : ComputableInSpace b enc encNat S) :
+    ComputableInSpace (fun x => (a x).testBit (b x)) enc encBool S :=
+  budget_comp_lin (f := fun x => (a x, b x)) (g := fun q : ℕ × ℕ => q.1.testBit q.2)
+    natTestBit (linear_mul 32) (budget_prod ha hb)
+
 private structure LowBitsState where
   value : ℕ
   cursor : ℕ
@@ -101,7 +112,7 @@ private theorem lowBitsStep_inSpace :
   have hv := encLowBitsState_value_budget h
   have hc := encLowBitsState_cursor_budget h
   have ho := encLowBitsState_output_budget h
-  have hbit := budget_comp_lin natTestBit (linear_mul 32) (budget_prod hv hc)
+  have hbit := budget_natTestBit hv hc
   exact encLowBitsState_mk_budget hv (budget_natSucc hc) (budget_snoc ho hbit)
 
 /-- Write the requested number of little-endian digits. The full live state is linear in

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Rectangle
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Finset.Piecewise
-public import Mathlib.Order.Lattice.Nat
+import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # Multi-partition rectangle covers
@@ -23,8 +24,8 @@ in `A` and whose part on the complement lies in `B`.
 
 The **multi-partition rectangle cover number** of a set of inputs `S`
 (`MultiPartition.coverNumber`) is the least number of balanced rectangles, each for its own
-balanced partition, whose union is `S`. For a Boolean function `f` and a bit `b`,
-`MultiPartition.coverNumberFun b f` is `Cov^m_b(f)` of
+balanced partition, whose union is `S`, or `⊤` if no finite cover exists. For a Boolean function
+`f` and a bit `b`, `MultiPartition.coverNumberFun b f` is `Cov^m_b(f)` of
 [ArenasBroadrickLiewVanDenBroeck2026, Section 3.2]; for a single fixed partition it is the
 nondeterministic cover number `Cslib.Communication.Nondeterministic.coverNumberFun`.
 
@@ -47,7 +48,8 @@ are recognised in practice.
 * `Cslib.Communication.MultiPartition.exists_isBalanced`: balanced sets exist with two variables.
 * `Cslib.Communication.MultiPartition.exists_isCover_card`: the cover by singletons.
 * `Cslib.Communication.MultiPartition.IsCover.coverNumber_le`,
-  `Cslib.Communication.MultiPartition.le_coverNumber`: bounds through covers.
+  `Cslib.Communication.MultiPartition.le_coverNumber_iff`,
+  `Cslib.Communication.MultiPartition.coverNumber_le_iff`: bounds through covers.
 
 ## References
 
@@ -57,7 +59,7 @@ are recognised in practice.
   complexity*][BovaCapelliMengelSlivovsky2016]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.MultiPartition
 
@@ -80,38 +82,44 @@ theorem eq_rectangle_of_piecewise_mem [DecidableEq ι] {R : Set (ι → U)} (X :
   · rw [Finset.piecewise_eq_of_notMem _ _ _ hi]
     exact (congrFun hyz ⟨i, hi⟩).symm
 
-variable [Fintype ι]
+variable [Fintype ι] [DecidableEq ι]
 
 /-- A set of variables is **balanced** when it and its complement each have at least a third of
 the variables. -/
-def IsBalanced [DecidableEq ι] (X : Finset ι) : Prop :=
+@[expose] def IsBalanced (X : Finset ι) : Prop :=
   Fintype.card ι ≤ 3 * X.card ∧ Fintype.card ι ≤ 3 * Xᶜ.card
 
-instance [DecidableEq ι] : DecidablePred (IsBalanced (ι := ι)) :=
+instance : DecidablePred (IsBalanced (ι := ι)) :=
   fun _ => inferInstanceAs (Decidable (_ ∧ _))
 
 /-- A **balanced rectangle**: a combinatorial rectangle for the partition of the variables into a
 balanced set `X` and its complement. -/
-def IsBalancedRectangle [DecidableEq ι] (R : Set (ι → U)) : Prop :=
+@[expose] def IsBalancedRectangle (R : Set (ι → U)) : Prop :=
   ∃ X : Finset ι, IsBalanced X ∧ ∃ A B, R = rectangle (↑X) A B
 
 /-- A family of `k` sets is a **multi-partition cover** of `S` when each is a balanced rectangle,
 possibly for different partitions, and their union is `S`. -/
-def IsCover [DecidableEq ι] (S : Set (ι → U)) {k : ℕ} (R : Fin k → Set (ι → U)) : Prop :=
+@[expose] def IsCover (S : Set (ι → U)) {k : ℕ} (R : Fin k → Set (ι → U)) : Prop :=
   (∀ i, IsBalancedRectangle (R i)) ∧ ⋃ i, R i = S
 
 /-- The **multi-partition rectangle cover number** of `S`: the least number of balanced
-rectangles whose union is `S` (`0` if there is no such cover, which happens only with fewer than
-two variables). -/
-noncomputable def coverNumber [DecidableEq ι] (S : Set (ι → U)) : ℕ :=
-  sInf {k | ∃ R : Fin k → Set (ι → U), IsCover S R}
+rectangles whose union is `S`, or `⊤` if no finite cover exists (for example when `S` is nonempty
+with a single variable, where no balanced variable subset exists, or when `S` requires infinitely
+many balanced rectangles over an infinite alphabet `U`). -/
+noncomputable def coverNumber (S : Set (ι → U)) : ℕ∞ :=
+  ⨅ k : {k : ℕ // ∃ R : Fin k → Set (ι → U), IsCover S R}, (k.val : ℕ∞)
 
 /-- The **multi-partition rectangle `b`-cover number** `Cov^m_b(f)` of a Boolean function:
-the multi-partition cover number of `f⁻¹(b)`. -/
-noncomputable abbrev coverNumberFun [DecidableEq ι] (b : Bool) (f : (ι → Bool) → Bool) : ℕ :=
+the multi-partition cover number of `f⁻¹(b)`, or `⊤` if no finite cover exists. -/
+noncomputable abbrev coverNumberFun (b : Bool) (f : (ι → Bool) → Bool) : ℕ∞ :=
   coverNumber (f ⁻¹' {b})
 
-variable [DecidableEq ι]
+/-- A set of variables is balanced iff its cardinality lies between `n / 3` and `2n / 3`. -/
+theorem isBalanced_iff {X : Finset ι} :
+    IsBalanced X ↔ Fintype.card ι ≤ 3 * X.card ∧ 3 * X.card ≤ 2 * Fintype.card ι := by
+  have := X.card_le_univ
+  simp only [IsBalanced, Finset.card_compl]
+  omega
 
 /-- A set closed under mixing along a balanced `X` is a balanced rectangle. -/
 theorem isBalancedRectangle_of_piecewise_mem {R : Set (ι → U)} {X : Finset ι} (hX : IsBalanced X)
@@ -159,14 +167,19 @@ theorem exists_isCover_card [Fintype U] (hn : 2 ≤ Fintype.card ι)
 /-- A cover bounds the cover number from above. -/
 theorem IsCover.coverNumber_le {S : Set (ι → U)} {k : ℕ} {R : Fin k → Set (ι → U)}
     (h : IsCover S R) : coverNumber S ≤ k :=
-  Nat.sInf_le (m := k) ⟨R, h⟩
+  ENat.iInf_subtype_natCast_le (d := id) ⟨R, h⟩
 
-/-- If some cover exists and every cover has at least `m` rectangles, the cover number is at
-least `m`. -/
-theorem le_coverNumber {S : Set (ι → U)} {m : ℕ}
-    (hex : ∃ k, ∃ R : Fin k → Set (ι → U), IsCover S R)
-    (h : ∀ k (R : Fin k → Set (ι → U)), IsCover S R → m ≤ k) : m ≤ coverNumber S := by
-  obtain ⟨R, hR⟩ := Nat.sInf_mem (s := {k | ∃ R : Fin k → Set (ι → U), IsCover S R}) hex
-  exact h (coverNumber S) R hR
+/-- Lower bounds on the cover number are lower bounds on the size of every cover. -/
+theorem le_coverNumber_iff {S : Set (ι → U)} {c : ℕ∞} :
+    c ≤ coverNumber S ↔ ∀ k (R : Fin k → Set (ι → U)), IsCover S R → c ≤ k :=
+  (ENat.le_iInf_subtype_natCast_iff (d := id)).trans
+    ⟨fun h k R hR => h k ⟨R, hR⟩, fun h k ⟨R, hR⟩ => h k R hR⟩
+
+/-- The cover number is at most a finite `k` iff some cover uses at most `k` balanced
+rectangles. -/
+theorem coverNumber_le_iff {S : Set (ι → U)} {k : ℕ} :
+    coverNumber S ≤ k ↔ ∃ m ≤ k, ∃ R : Fin m → Set (ι → U), IsCover S R :=
+  (ENat.iInf_subtype_natCast_le_natCast_iff (d := id)).trans
+    ⟨fun ⟨m, ⟨R, hR⟩, hm⟩ => ⟨m, hm, R, hR⟩, fun ⟨m, hm, R, hR⟩ => ⟨m, ⟨R, hR⟩, hm⟩⟩
 
 end Cslib.Communication.MultiPartition

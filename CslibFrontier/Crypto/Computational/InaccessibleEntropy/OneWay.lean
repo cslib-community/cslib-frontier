@@ -11,21 +11,15 @@ public import CslibFrontier.Computability.Probabilistic.AffineHash
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.OneWay.Collision
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -399,7 +393,6 @@ theorem wordToFinMap_rompelBaseEvalWord (g : List Bool → List Bool) (outLen : 
   rw [wordToFinMap, ofFn_rompelBaseInputEquiv, rompelBaseEvalWord_packWord, rompelBaseOutputEquiv]
   rfl
 
-open ComputableInPolyTime in
 /-- Plain polynomial-time certificate for `rompelBaseEvalWord`. -/
 @[fun_prop]
 theorem computableInPolyTime_rompelBaseEvalWord {g : List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -407,21 +400,7 @@ theorem computableInPolyTime_rompelBaseEvalWord {g : List Bool → List Bool} {o
     (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => rompelBaseEvalWord g outLen p.1 p.2)
       (encProd encUnary encBits) encBits := by
-  have hn := fst encUnary encBits
-  have hz := snd encUnary encBits
-  have hm := houtLen.comp hn
-  have hs := unary_add' (unary_mul' hn hm) hn
-  have hrest := bitsDropWithInput hz hn
-  have hseed := bitsRowWithInput hs (.const 0) (bitsTakeWithInput hrest hs)
-  have hrBits := bitsRowWithInput (computableInPolyTime_rompelTruncWidth.comp hn) (.const 0)
-    (bitsDropWithInput hrest hs)
-  have hr := bitsBoundedBinaryValueWithInput hn hrBits
-  have hhash := computableInPolyTime_wordAffineHash hn hseed
-    (bitsRowWithInput hm (.const 0)
-      (hg.comp (bitsRowWithInput hn (.const 0) (bitsTakeWithInput hz hn))))
-  exact bitsAppend (bitsAppend hseed hrBits)
-    (bitsAppend (bitsTakeWithInput hhash hr)
-      ((bitsReplicate false).comp (unary_sub' hn hr)))
+  realize_ppt [rompelBaseEvalWord, rompelSeedWidth]
 
 /-! ### Accessible preimage sets $L_{0, c}$ and the OWF inverter reduction (Claim 4.6) -/
 
@@ -496,7 +475,6 @@ noncomputable def rompelBaseInverter (g : List Bool → List Bool) (outLen : ℕ
   let raw ← A n (x ++ seed ++ rBits)
   return raw.take n
 
-open ComputableInPolyTime in
 /-- Plain uniform strict-PPT certificate for `rompelBaseInverter`. -/
 theorem isPPT_rompelBaseInverter {g : List Bool → List Bool} {outLen : ℕ → ℕ}
     {A : ℕ → List Bool → ProbComp (List Bool)}
@@ -504,21 +482,7 @@ theorem isPPT_rompelBaseInverter {g : List Bool → List Bool} {outLen : ℕ →
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (hA : IsPPT encBits A) :
     IsPPT encBits (rompelBaseInverter g outLen A) := by
-  apply IsPPTOn.isPPT
-  refine (sampleList (by fun_prop)).bind_with ?_
-  refine (sampleList (by fun_prop)).bind_with ?_
-  refine (sampleList (by unfold rompelSeedWidth; fun_prop)).bind_with ?_
-  have hp := id'
-    (encIn := encProd (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits)
-  have hparameter := hp.fst'.fst'.fst'.fst'
-  have hx := hp.fst'.fst'.snd'
-  have hrBits := hp.fst'.snd'
-  have hadjust := computableInPolyTime_wordAdjustAffineSeed hparameter (houtLen.comp hparameter)
-    (bitsBoundedBinaryValueWithInput hparameter hrBits)
-    hp.fst'.fst'.fst'.snd' (hg.comp hx) hp.snd'
-  simpa only [bind_pure_comp, Function.comp_def] using
-    (hA.preprocess hparameter (bitsAppend (bitsAppend hx hadjust) hrBits)).map_with
-      (bitsTakeWithInput (snd _ encBits) (hparameter.comp (fst _ encBits)))
+  realize_ppt [rompelBaseInverter, rompelSeedWidth]
 
 private def rompelTupleEquiv (n m : ℕ) :
     (BitString n × ((Fin n → BitString m) × BitString n) × BitString (rompelTruncWidth n)) ≃
@@ -569,9 +533,9 @@ private theorem rompelBase_escape_succProbability_eq (c : ℕ) (g : List Bool �
               PMF.pure (decide (rompelEscPred c g outLen n ⟨x, s.1, s.2, rBits⟩ raw)))
                 true).toReal := by
   simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, accessibleEscapeGame,
-    ProbComp.eval_bind, Cslib.BitString.eval_sampleList, ProbComp.eval_pure]
+    Cslib.BitString.eval_sampleList, pmf_norm]
   rw [uniformList_rompelBaseInLen_eq n (outLen n)]
-  simp only [PMF.bind_bind, PMF.bind_map, PMF.bind_apply_toReal]
+  simp only [pmf_norm, PMF.bind_apply_toReal]
   rfl
 
 private theorem rompelBase_inversion_succProbability_eq (c : ℕ) (g : List Bool → List Bool)
@@ -611,11 +575,7 @@ private theorem rompelBase_inversion_succProbability_eq (c : ℕ) (g : List Bool
     simp only [Cslib.BitString.uniformList, PMF.bind_map, Function.comp_def, hg_ofFn,
       wordAdjustAffineSeed_eq_packAffineSeed, Cslib.BitString.ofList_ofFn,
       unpackAffineSeed_packAffineSeed, RompelBaseInput.packWord, Prod.mk.eta]
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, heval, PMF.bind_apply_toReal,
-    mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun x _ => sum_comm.trans ?_
-  exact sum_congr rfl fun rBits _ => sum_congr rfl fun y _ => sum_congr rfl fun s _ => by ring
+  sum_ring [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, heval, PMF.bind_apply_toReal]
 
 open Classical in
 private theorem rompelBase_escape_seed_toReal_le (c : ℕ) (g : List Bool → List Bool)
@@ -673,23 +633,21 @@ private theorem rompelBase_escape_seed_toReal_le (c : ℕ) (g : List Bool → Li
     split_ifs with hp
     · simpa only [hp, true_and, beq_iff_eq] using hbind fun raw => g (raw.take n) == List.ofFn y
     · simp [hp]
-  have hne_top (y : BitString m) (_ : y ∈ (rompelLightImages c gFin (gFin x) r)ᶜ) :
-      (if hitPref y then
-        (pA >>= fun raw => PMF.pure (g (raw.take n) == List.ofFn y)) true else 0) ≠ ⊤ := by
-    split_ifs
-    exacts [PMF.apply_ne_top _ _, ENNReal.zero_ne_top]
-  refine (ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr hne_top) ?_).trans_eq ?_
-  · rw [hbind, sum_congr rfl fun y _ => hterm y,
-      ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-    refine Summable.tsum_le_tsum (fun raw => ?_) CompleteLattice.summable CompleteLattice.summable
-    split_ifs with hesc
-    · obtain ⟨hy_mem, hpref, hg_eq⟩ := hkey raw (of_decide_eq_true hesc)
-      simpa [hpref, hg_eq] using single_le_sum
-        (f := fun y => if hitPref y ∧ g (raw.take n) = List.ofFn y then pA raw else 0)
-        (fun _ _ => zero_le) hy_mem
-    · exact zero_le
-  · rw [ENNReal.toReal_sum hne_top]
-    exact sum_congr rfl fun y _ => by split_ifs <;> rfl
+  rw [← sum_filter]
+  suffices (pA >>= fun raw =>
+      PMF.pure (decide (rompelEscPred c g outLen n ⟨x, s.1, s.2, rBits⟩ raw))) true ≤
+      ∑ y ∈ (rompelLightImages c gFin (gFin x) r)ᶜ.filter hitPref,
+        (pA >>= fun raw => PMF.pure (g (raw.take n) == List.ofFn y)) true by
+    ennreal_to_real using this
+  rw [sum_filter, hbind, sum_congr rfl fun y _ => hterm y,
+    ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+  refine Summable.tsum_le_tsum (fun raw => ?_) CompleteLattice.summable CompleteLattice.summable
+  split_ifs with hesc
+  · obtain ⟨hy_mem, hpref, hg_eq⟩ := hkey raw (of_decide_eq_true hesc)
+    simpa [hpref, hg_eq] using single_le_sum
+      (f := fun y => if hitPref y ∧ g (raw.take n) = List.ofFn y then pA raw else 0)
+      (fun _ _ => zero_le) hy_mem
+  · exact zero_le
 
 private theorem rompelBase_heavy_image_mass_ge {n m r : ℕ} (c : ℕ) (hr_le : r ≤ n)
     (gFin : BitString n → BitString m) {y₀ y : BitString m}
@@ -1115,13 +1073,9 @@ private theorem rompelBase_escape_density_sum_eq {n m : ℕ} (c : ℕ)
     simp only [rompelTupleEquiv, Equiv.coe_fn_mk, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
       ENNReal.toReal_natCast, hcard_Z, rompelSdiffWeight]
     rw [card_subset_rompelBaseHashFin_fiber_eq gFin x s rBits _ sdiff_subset,
-      card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, sum_filter, sum_div, mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
-  simp_rw [step]
-  rw [sum_congr rfl fun _ _ => sum_comm, sum_comm]
-  exact sum_congr rfl fun _ _ => by
-    simp only [mul_sum]
-    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+      card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, sum_filter]
+    sum_ring
+  sum_ring [step]
 
 private theorem rompelBase_goodLightPairs_frac_ge {n m : ℕ} (c : ℕ)
     (ht : c * Nat.log 2 n ≤ n) (gFin : BitString n → BitString m) :
@@ -1157,8 +1111,8 @@ private theorem rompelBase_goodLightPairs_frac_ge {n m : ℕ} (c : ℕ)
   have hcoll_eq : PMF.collisionProbability ((PMF.uniformOfFintype (BitString n)).map gFin) =
       (#eqPairs : ℝ) / ((2 ^ n : ℝ) * (2 ^ n : ℝ)) := by
     rw [PMF.collisionProbability_map]
-    simp only [PMF.uniformOfFintype_apply, Cslib.BitString.card, ENNReal.toReal_inv,
-      ENNReal.toReal_pow, ENNReal.toReal_ofNat, Nat.cast_pow, Nat.cast_ofNat]
+    simp only [PMF.uniformOfFintype_apply, Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
+    ennreal_to_real
     rw [← Fintype.sum_prod_type fun p : BitString n × BitString n =>
         if gFin p.1 = gFin p.2 then ((2 : ℝ) ^ n)⁻¹ * ((2 : ℝ) ^ n)⁻¹ else 0,
       ← sum_filter, sum_const, nsmul_eq_mul]

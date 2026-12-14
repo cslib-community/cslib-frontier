@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -55,7 +56,10 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
 
 * `Cslib.WordRAM.Resizable.clear_demonicGrow_eq`: clearing `[frontier, frontier + k)` after
   `DemonicGrow` recovers canonical zero-extended memory.
-* `Cslib.WordRAM.Resizable.RDemonicExec.of_execBounded`,
+* `Cslib.WordRAM.Resizable.evalResizable_eq_some`: extracting `Op.BoundedAccess`, `Op.eval`,
+  and unchanged frontier from a successful `evalResizable` step.
+* `Cslib.WordRAM.Resizable.RDemonicExec.post_frontier_le`,
+  `Cslib.WordRAM.Resizable.RDemonicExec.of_execBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.of_realizesBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.mapSimulates`: lifting `ExecBounded`/`RealizesBounded`
   programs and transporting bases.
@@ -252,6 +256,34 @@ theorem evalResizable_of_boundedAccess {w L : ℕ} {o : Op B r} {x : RData r} {y
     cases he
     have hlt : x.regs _ < x.frontier := lt_of_lt_of_le hb hL
     simp [evalResizable, hlt, RData.set, Data.set, RData.write, Data.write]
+
+/-- Any successful `evalResizable` step yields fixed-memory `Op.BoundedAccess` below `x.frontier`,
+matching `Op.eval` on `x.toData`, and unchanged `frontier`. -/
+theorem evalResizable_eq_some {w : ℕ} {o : Op B r} {x y : RData r}
+    (he : evalResizable w o x = some y) :
+    o.BoundedAccess x.frontier x.toData ∧ o.eval w x.toData = some y.toData ∧
+      y.frontier = x.frontier := by
+  cases o with
+  | const d v =>
+    simp only [evalResizable, RData.put] at he
+    split_ifs at he with hv
+    obtain rfl := Option.some.inj he
+    exact ⟨trivial, by simp [Op.eval, Data.put, hv, RData.toData, RData.set, Data.set], rfl⟩
+  | copy d s =>
+    cases he
+    exact ⟨trivial, rfl, rfl⟩
+  | alu f d args =>
+    rcases Option.bind_eq_some_iff.mp he with ⟨v, hv, hp⟩
+    simp only [RData.put] at hp
+    split_ifs at hp with hfit
+    obtain rfl := Option.some.inj hp
+    exact ⟨trivial,
+      by simp [Op.eval, bind, hv, Data.put, hfit, RData.toData, RData.set, Data.set], rfl⟩
+  | load d a | store a s =>
+    simp only [evalResizable] at he
+    split_ifs at he with ha
+    obtain rfl := Option.some.inj he
+    exact ⟨ha, by simp [Op.eval, RData.toData, RData.set, RData.write, Data.set, Data.write], rfl⟩
 
 /-- `evalResizable` preserves `RData.Bounded w`. -/
 theorem RData.Bounded.evalResizable {w : ℕ} {o : Op B r} {x y : RData r}
@@ -529,9 +561,6 @@ inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RDa
       x.frontier ≤ L_peak → 1 ≤ x.frontier →
       P ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩ →
       RDemonicExec w L_peak .shrink x 1 P
-  | rand {dst src : Fin r} {x : RData r} {P : RData r → Prop} :
-      x.frontier ≤ L_peak → Fits w (x.regs src) → (∀ v ≤ x.regs src, P (x.set dst v)) →
-      RDemonicExec w L_peak (.rand dst src) x 1 P
   | seq {c₁ c₂ : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {Q P : RData r → Prop} :
       RDemonicExec w L_peak c₁ x T₁ Q → (∀ y, Q y → RDemonicExec w L_peak c₂ y T₂ P) →
       RDemonicExec w L_peak (.seq c₁ c₂) x (T₁ + T₂) P
@@ -557,6 +586,61 @@ inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RDa
   | mono {c : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {P Q : RData r → Prop} :
       RDemonicExec w L_peak c x T₁ P → T₁ ≤ T₂ → (∀ y, P y → Q y) → RDemonicExec w L_peak c x T₂ Q
 
+/-- Every `RDemonicExec w L_peak c x n P` witnesses at least one reachable post-state `y`
+satisfying `P y` and `y.frontier ≤ L_peak`. -/
+theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} {x : RData r}
+    {P : RData r → Prop} (h : RDemonicExec w L_peak c x n P) :
+    ∃ y, P y ∧ y.frontier ≤ L_peak := by
+  induction h with
+  | op hL he hp => exact ⟨_, hp, (evalResizable_eq_some he).2.2.trans_le hL⟩
+  | @grow dst x P hL _ hp =>
+    exact ⟨_, hp (fun a => if a < x.frontier then x.mem a else 0)
+      ⟨fun _ ha => by simp [ha], fun _ hlo _ => by simp [Nat.not_lt.mpr hlo, fits_zero],
+        fun _ hge => by simp [Nat.not_lt.mpr (Nat.le_of_succ_le hge)]⟩, hL⟩
+  | shrink hL _ hp => exact ⟨_, hp, Nat.sub_le _ _ |>.trans hL⟩
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    exact ih₁.elim fun y₁ h => ih₂ y₁ h.1
+  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
+  | skip hL hp | loop_exit hL _ hp | loopUntil_exit hL _ hp => exact ⟨_, hp, hL⟩
+  | mono _ _ hPQ ih => exact ih.imp fun y h => ⟨hPQ y h.1, h.2⟩
+
+/-- Strengthen any `RDemonicExec w L_peak` postcondition with the terminal frontier bound
+`y.frontier ≤ L_peak`. -/
+theorem RDemonicExec.post_frontier_le {w L_peak T : ℕ} {c : RCode B r} {x : RData r}
+    {P : RData r → Prop} (h : RDemonicExec w L_peak c x T P) :
+    RDemonicExec w L_peak c x T fun y => P y ∧ y.frontier ≤ L_peak := by
+  induction h with
+  | skip hL hp => exact .skip hL ⟨hp, hL⟩
+  | op hL he hp => exact .op hL he ⟨hp, (evalResizable_eq_some he).2.2.le.trans hL⟩
+  | grow hL hf hp => exact .grow hL hf fun m hm => ⟨hp m hm, hL⟩
+  | shrink hL hk hp => exact .shrink hL hk ⟨hp, (Nat.sub_le _ _).trans hL⟩
+  | seq _ _ ih₁ ih₂ => exact ih₁.seq fun y ⟨hy, _⟩ => ih₂ y hy
+  | branch_pos hc _ ih => exact .branch_pos hc ih
+  | branch_neg hc _ ih => exact .branch_neg hc ih
+  | loop_exit hL hc hp => exact .loop_exit hL hc ⟨hp, hL⟩
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb fun y ⟨hy, _⟩ => ihl y hy
+  | loopUntil_exit hL hc hp => exact .loopUntil_exit hL hc ⟨hp, hL⟩
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb fun y ⟨hy, _⟩ => ihl y hy
+  | mono _ hT hPQ ih => exact .mono ih hT fun y ⟨hp, hf⟩ => ⟨hPQ y hp, hf⟩
+
+/-- Strengthen any `RDemonicExec w L_peak` postcondition with `y.Bounded w` given `x.Bounded w`. -/
+theorem RDemonicExec.post_bounded {w L_peak T : ℕ} {c : RCode B r} {x : RData r}
+    {P : RData r → Prop} (hx : x.Bounded w) (h : RDemonicExec w L_peak c x T P) :
+    RDemonicExec w L_peak c x T fun y => P y ∧ y.Bounded w := by
+  induction h with
+  | skip hL hp => exact .skip hL ⟨hp, hx⟩
+  | op hL he hp => exact .op hL he ⟨hp, hx.evalResizable he⟩
+  | grow hL hfit hp => exact .grow hL hfit fun m hm => ⟨hp m hm, hx.grow hfit hm⟩
+  | shrink hL hpos hp => exact .shrink hL hpos ⟨hp, hx.shrink hpos⟩
+  | seq _ _ ih₁ ih₂ => exact (ih₁ hx).seq fun _ ⟨hq, hb⟩ => ih₂ _ hq hb
+  | branch_pos hc _ ih => exact .branch_pos hc (ih hx)
+  | branch_neg hc _ ih => exact .branch_neg hc (ih hx)
+  | loop_exit hL hc hp => exact .loop_exit hL hc ⟨hp, hx⟩
+  | loopUntil_exit hL hc hp => exact .loopUntil_exit hL hc ⟨hp, hx⟩
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc (ihb hx) fun _ ⟨hq, hb⟩ => ihl _ hq hb
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc (ihb hx) fun _ ⟨hq, hb⟩ => ihl _ hq hb
+  | mono _ hT hPQ ih => exact (ih hx).mono hT fun _ ⟨hq, hb⟩ => ⟨hPQ _ hq, hb⟩
+
 namespace RDemonicExec
 
 variable {w L_peak : ℕ} {x : RData r}
@@ -567,7 +651,7 @@ theorem frontier_le {c : RCode B r} {T : ℕ} {P : RData r → Prop}
   induction h with
   | grow hL _ _ => omega
   | skip hL | loopUntil_exit hL | loopUntil_iter _ _ _ hL
-  | op hL | shrink hL | rand hL | loop_exit hL | seq _ _ hL | branch_pos _ _ hL
+  | op hL | shrink hL | loop_exit hL | seq _ _ hL | branch_pos _ _ hL
   | branch_neg _ _ hL | loop_iter _ _ _ hL | mono _ _ _ hL => exact hL
 
 /-- Enlarge the peak hardware frontier bound `L₁ ≤ L₂`. -/
@@ -580,7 +664,6 @@ theorem mono_peak {L₁ L₂ : ℕ} {c : RCode B r} {T : ℕ} {P : RData r → P
   | op hf he hp => exact .op (hf.trans hL) he hp
   | grow hf hfit hp => exact .grow (hf.trans hL) hfit hp
   | shrink hf hk hp => exact .shrink (hf.trans hL) hk hp
-  | rand hf hfit hp => exact .rand (hf.trans hL) hfit hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -685,7 +768,6 @@ theorem mapSimulates (φ : B.Simulates B') {c : RCode B r} {T : ℕ} {P : RData 
   | op hL he hp => exact .op hL (evalResizable_mapSimulates φ he) hp
   | grow hL hfit hp => exact .grow hL hfit hp
   | shrink hL hk hp => exact .shrink hL hk hp
-  | rand hL hfit hp => exact .rand hL hfit hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -821,13 +903,6 @@ private def growLoopRegs (regs : Fin r → ℕ) (result cur idx zero one : Fin r
   let base := Function.update (Function.update (Function.update regs zero 0) one 1) result f
   Function.update (if i = 0 then base else Function.update base cur (f + i)) idx (i + 1)
 
-private theorem growLoopRegs_ne {regs : Fin r → ℕ} {j : Fin r} {f i : ℕ}
-    (hi : j ≠ idx) (hc : j ≠ cur) :
-    growLoopRegs regs result cur idx zero one f i j =
-      Function.update (Function.update (Function.update regs zero 0) one 1) result f j := by
-  dsimp only [growLoopRegs]; rw [Function.update_of_ne hi]
-  split_ifs <;> simp [Function.update_of_ne hc]
-
 private theorem growLoop_exec {w L_peak T : ℕ} {body : RCode .exact r} {regs : Fin r → ℕ} {f : ℕ}
     (Q : ℕ → (ℕ → ℕ) → Prop) (hpos : 0 < regs count) (hL : f + regs count ≤ L_peak)
     (hcd : count ≠ result ∧ count ≠ cur ∧ count ≠ idx ∧ count ≠ zero ∧ count ≠ one) {m₀ : ℕ → ℕ}
@@ -841,8 +916,7 @@ private theorem growLoop_exec {w L_peak T : ℕ} {body : RCode .exact r} {regs :
         z.frontier = f + regs count ∧ Q (regs count - 1) z.mem := by
   have hcnt (i : ℕ) : growLoopRegs regs result cur idx zero one f i count = regs count := by
     obtain ⟨hcr, hcc, hci, hcz, hco⟩ := hcd
-    rw [growLoopRegs_ne hci hcc, Function.update_of_ne hcr, Function.update_of_ne hco,
-      Function.update_of_ne hcz]
+    update_simp [growLoopRegs]
   have hidx_val (i : ℕ) : growLoopRegs regs result cur idx zero one f i idx = i + 1 :=
     Function.update_self ..
   refine (RDemonicExec.loop_rel
@@ -863,9 +937,8 @@ private theorem growLoop_inc {w L_peak f i : ℕ} {regs : Fin r → ℕ} {m : �
       ⟨Function.update (growLoopRegs regs result cur idx zero one f i) cur (f + (i + 1)),
         m, f + (i + 1) + 1⟩ 1 P :=
   (RDemonicExec.exactBin hfr (by
-    dsimp only; rw [BinOp.evalExact, Function.update_of_ne hci.symm, Function.update_of_ne hco.symm,
-      growLoopRegs_ne hio.symm hco.symm, Function.update_of_ne hro.symm, Function.update_self]
-    simp [growLoopRegs]) hfit).mono le_rfl fun _ hz => by
+    dsimp only [BinOp.evalExact]
+    update_simp [growLoopRegs]) hfit).mono le_rfl fun _ hz => by
       subst hz
       have hregs : Function.update (Function.update
           (growLoopRegs regs result cur idx zero one f i) cur (f + (i + 1))) idx (i + 1 + 1) =
@@ -938,10 +1011,8 @@ theorem growDirtyCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin
     have hg' : DemonicGrow w f k x.mem y.mem := Nat.sub_add_cancel hpos ▸ hg
     have hg₀ := ((hx.set (i := zero) (fits_zero w)).set (i := one) h1).grow (dst := result) hw hg'
     have hfk' : Fits w (k - 1 + 1) := Nat.sub_add_cancel hpos ▸ hfk
-    refine ⟨?_, hg', hfr, by simp [hr, growLoopRegs_ne hri hrc, hk0, f],
-      fun j hjr hjc hji hjz hjo => by
-        rw [hr, growLoopRegs_ne hji hjc, Function.update_of_ne hjr, Function.update_of_ne hjo,
-          Function.update_of_ne hjz]⟩
+    refine ⟨?_, hg', hfr, by update_simp [hr, growLoopRegs],
+      fun j hjr hjc hji hjz hjo => by update_simp [hr, growLoopRegs]⟩
     cases y
     subst hr hfr
     dsimp only [growLoopRegs]
@@ -1015,8 +1086,7 @@ theorem growZeroCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin 
         subst hm; change i < k - 1 at hi
         exact seq_grow_store_zero (T := 1)
           (fun a ha => hx.zero_above (Nat.le_of_add_right_le ha)) hcz'.symm
-          (by dsimp only; rw [growLoopRegs_ne hiz.symm hcz'.symm, Function.update_of_ne hrz.symm,
-            Function.update_of_ne hzo, Function.update_self])
+          (by update_simp [growLoopRegs])
           ((Nat.add_le_add_left (by omega : i + 1 + 1 ≤ k) f).trans hL_peak)
           (hw.of_le (Nat.add_le_add_left (by omega : i + 1 + 1 ≤ k) f))
           (growLoop_inc hci' hco' hio hro (by omega) (hfk.of_le (by omega)) ⟨rfl, rfl, rfl⟩)
@@ -1046,6 +1116,7 @@ def shrinkCode (count idx zero one : Fin r) : RCode .exact r :=
 theorem shrinkCode_not_readsWidth (count idx zero one : Fin r) :
     ¬(shrinkCode count idx zero one).ReadsWidth := by
   simp [shrinkCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin]
+
 /-- **Derived `Θ(k + 1)` multi-word shrink (`shrinkCode_exec`).** -/
 theorem shrinkCode_exec {w L_peak : ℕ} {count idx zero one : Fin r} {x : RData r}
     (hx : x.Bounded w) (hd : [count, idx, zero, one].Nodup) (h1 : Fits w 1)

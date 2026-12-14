@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Computability.CostedIR.Widths
 public import CslibFrontier.Computability.CostedIR.WordRAM.Arena
+public import CslibFrontier.DataStructure.AVLTree.Basic
 import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Single-word arena representations and `O(1)` Word-RAM value operations for `CostedIR`
@@ -17,8 +20,9 @@ import CslibFrontier.Computability.WordRAM.Width
 Defines the single-word heap representation `ValRep` of `CostedIR` values in an append-only
 Word-RAM arena (`CslibFrontier/Computability/CostedIR/WordRAM/Arena.lean`), together with
 certified `O(1)` Word-RAM constructors and destructors and the `OpsRealization` contract for
-atomic operations. Persistent balanced-tree map operations (`mGet`/`mSet`) and full `Expr`/`Comp`
-compilation build directly on this module in follow-up work tracked under #2205.
+atomic operations. Persistent AVL ordering, balance, and lookup (`mGet`) are layered on top in
+`CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
+and full `Expr`/`Comp` compilation are tracked under #2205.
 
 ## Value layout (`ValRep`)
 
@@ -33,22 +37,25 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
   `nil`), making `cons`, `head`, `tail`, and `len` genuine `O(1)` Word-RAM operations.
 * `.map cap k v`: an order-preserving, duplicate-key-free layout consisting of `l.length ≤ cap`,
   `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep` whose exact in-order traversal is `l`,
-  stored as a null-terminated binary tree of 6-word cells `[key, val, left, right, height, size]`
-  (`0` for `mEmpty`). Lifting `BaseRepr.unique` structurally across all types (`ValRep.unique`),
-  every `(hp, mem, ptr)` uniquely determines its represented value (including map entries and
-  order), while duplicate-key lists such as `[(7, 10), (7, 20)]` are excluded. Follow-up work
-  (#2205) layers `LawfulMapOrd` BST-ordering and AVL-balance invariants on top of `MapTreeRep`
-  (whose tree rotations preserve the in-order traversal verbatim) and proves compiled `mGet`/`mSet`
-  and expression evaluation up to `MapEquiv` on well-formed inputs under `MapEquiv`-congruent
-  interpretations (`Widths.lean`).
+  derived from `MapAVL.Rep` over 6-word cells `[key, val, left, right, height, size]` (`0` for
+  `mEmpty`). Lifting `BaseRepr.unique` structurally across all types (`ValRep.unique`), every
+  `(hp, mem, ptr)` uniquely determines its represented value (including map entries and order),
+  while duplicate-key lists such as `[(7, 10), (7, 20)]` are excluded. Persistent AVL
+  (`LawfulMapOrd`) ordering, balance, and compiled lookup (`mGet`) live in
+  `CslibFrontier/Computability/CostedIR/WordRAM/PersistentMap/`; follow-up path-copying `mSet`
+  and expression compilation up to `MapEquiv` (`Widths.lean`) remain tracked under #2205.
 
 ## Main definitions
 
-- `BaseRepr`: word-sized, prefix-frame-invariant, word-functional representation of opaque base
-  sorts `B`.
+- `ArenaMaterializes`, `BaseRepr`, `TotalBaseRepr`, `TotalBaseRepr.empty`: append-only arena
+  materializability, word-sized prefix-frame-invariant functional base representations, and their
+  total arena-materializing refinement with `1 ≤ S.words b x` and `S.heapWords`-bounded encoding.
+- `Ty.heapWords`, `ValKeysDistinct`: arena heap-word footprint across all `CostedIR` types and
+  the structural map-capacity and distinct-keys condition for `ValRep`.
 - `ListRep`: 3-word `[head, tail, length]` arena representation of finite lists.
-- `MapTreeRep`: 6-word `[key, val, left, right, height, size]` arena tree representation of map
-  entry lists.
+- `MapAVL`, `MapAVL.toList`, `MapAVL.Rep`: height-cached `AVLTree (α × β)` model, in-order
+  traversal, and 6-word `[key, val, left, right, height, size]` arena tree representation.
+- `MapTreeRep`: in-order list projection of `MapAVL.Rep` used in `ValRep (.map cap k v)`.
 - `ValRep`: single-word arena representation of typed `CostedIR` values.
 - `allocSum`: `O(1)` Word-RAM constructor for sum injections (`8` instructions).
 - `listLen`, `allocCons`: `O(1)` Word-RAM list length (`≤ 5` instructions) and length-cached
@@ -60,19 +67,30 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 
 ## Main results
 
-- `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapTreeRep.fits`, `MapTreeRep.frame`,
+- `fits_of_bitLength_le`: `RAM.bitLength n ≤ w → Fits w n`.
+- `ValRep.valKeysDistinct`, `ListRep.exists_of_encode`, `MapTreeRep.exists_of_encode`,
+  `TotalBaseRepr.exists_valRep`: necessity of `ValKeysDistinct` and constructive arena
+  materialization bounding allocation by `Ty.heapWords` (note: `.map` values materialize as
+  right-skewed `MapTreeRep` trees satisfying `ValRep`, not balanced `ValMapValid`).
+- `TotalBaseRepr.exists_injective_of_heapWords_le`, `TotalBaseRepr.card_le_of_heapWords_le`,
+  `TotalBaseRepr.card_le_of_heapWords_zero`: information-theoretic cardinality bounds ruling out
+  packing more than `(k + 1) * (2 ^ w) ^ (k + 1)` base values into `k` heap words (and `2 ^ w`
+  into `0` heap words without a separate `Fits w 1` guard, via `words_pos`).
+- `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapAVL.Rep.fits`, `MapAVL.Rep.frame`,
+  `MapAVL.Rep.unique`, `MapAVL.Rep.heightConsistent`, `MapTreeRep.fits`, `MapTreeRep.frame`,
   `MapTreeRep.unique`, `ValRep.fits`, `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame
-  preservation, and uniqueness (order-preserving functionality) of represented values.
+  preservation, height consistency, and uniqueness (order-preserving functionality) of represented
+  values.
 - `ValRep.allocWords_some`, `ValRep.load_some`, `ValRep.allocWords_pair`, `ValRep.load_fst`,
-  `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`, `allocSum_isRandFree`,
-  `ValRep.allocSum_inl`, `ValRep.allocSum_inr`, `ValRep.load_sum_tag`, `ValRep.load_sum_inl`,
-  `ValRep.load_sum_inr`, `ValRep.listLen_execWithin`, `allocCons_preserves`,
-  `allocCons_not_readsWidth`, `allocCons_isRandFree`, `ValRep.allocCons_execWithin`,
-  `ValRep.load_head`, `ValRep.load_tail`: certified `O(1)` Word-RAM constructors and destructors
-  for every algebraic and list type.
-- `MapTreeRep.allocWords_node`, `MapTreeRep.height_execWithin`, `MapTreeRep.size_execWithin`,
-  `ValRep.mapSize_execWithin`: certified `O(1)` 6-word map-node allocation and cached height/size
-  reads (`≤ 5` instructions).
+  `readAt_offset1_exec`, `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`,
+  `allocSum_isRandFree`, `allocSum_exec`, `ValRep.allocSum_inl`, `ValRep.allocSum_inr`,
+  `ValRep.load_sum_tag`, `ValRep.load_sum_inl`, `ValRep.load_sum_inr`, `ValRep.listLen_execWithin`,
+  `allocCons_preserves`, `allocCons_not_readsWidth`, `allocCons_isRandFree`,
+  `ValRep.allocCons_execWithin`, `ValRep.load_head`, `ValRep.load_tail`: certified `O(1)` Word-RAM
+  constructors and destructors for every algebraic and list type.
+- `MapAVL.Rep.allocWords_node`, `MapTreeRep.allocWords_node`, `MapTreeRep.height_execWithin`,
+  `MapTreeRep.size_execWithin`, `ValRep.mapSize_execWithin`: certified `O(1)` 6-word map-node
+  allocation and cached height/size reads (`≤ 5` instructions).
 -/
 
 public section
@@ -80,8 +98,21 @@ public section
 namespace Cslib.Computability.CostedIR
 
 open Cslib Cslib.WordRAM
+open Cslib.DataStructure (AVLTree)
 
-/-! ## 1. Base-Sort Representations -/
+/-! ## 1. Bit-Width Conversion and Base-Sort Representations -/
+
+/-- Any natural number whose `RAM.bitLength` fits within `w` bits satisfies `Fits w`. -/
+theorem fits_of_bitLength_le {w n : ℕ} (h : RAM.bitLength n ≤ w) : Fits w n :=
+  (RAM.bitLength_le_iff (by have := RAM.one_le_bitLength n; omega)).1 h
+
+/-- Arena materializability: any word-bounded arena with frontier `1 ≤ hp` and `n` words of
+headroom (`Fits w (hp + n)`) extends via `PrefixFrame` in at most `n` words to a word-bounded
+arena satisfying `R hp' mem' ptr`. -/
+@[expose] def ArenaMaterializes (w : ℕ) (R : ℕ → (ℕ → ℕ) → ℕ → Prop) (n : ℕ) : Prop :=
+  ∀ {hp : ℕ} {mem : ℕ → ℕ}, (∀ a, Fits w (mem a)) → 1 ≤ hp → Fits w (hp + n) →
+    ∃ hp' mem' ptr,
+      PrefixFrame hp hp hp' mem mem' ∧ hp' ≤ hp + n ∧ (∀ a, Fits w (mem' a)) ∧ R hp' mem' ptr
 
 /-- Word-RAM single-word representation of opaque base sorts `B` at word width `w`. Every
 represented value occupies one `w`-bit word, survives append-only prefix frames, and is uniquely
@@ -96,6 +127,27 @@ structure BaseRepr {B : Type} (S : SortInterp B) (w : ℕ) where
     PrefixFrame hp hp hp' mem mem' → Rep b hp mem x ptr → Rep b hp' mem' x ptr
   /-- Functionality on words: each `(hp, mem, ptr)` represents at most one base value. -/
   unique : ∀ {b hp mem x₁ x₂ ptr}, Rep b hp mem x₁ ptr → Rep b hp mem x₂ ptr → x₁ = x₂
+
+/-- Total arena-materializing refinement of `BaseRepr`: rules out vacuous `Rep := False` on every
+value with `S.words b x ≤ w` and `Fits w (1 + S.heapWords b x)` via `exists_rep`, and ensures
+`1 ≤ S.words b x` (`words_pos`, excluding `w = 0` for nonempty sets of fitting values). -/
+structure TotalBaseRepr {B : Type} (S : SortInterp B) (w : ℕ) extends BaseRepr S w where
+  /-- Every base value has positive bit-width measure (`1 ≤ S.words b x`). -/
+  words_pos : ∀ (b : B) (x : S.den b), 1 ≤ S.words b x
+  /-- Every fitting base value (`S.words b x ≤ w`) materializes into any word-bounded append-only
+  arena with `S.heapWords b x` words of headroom. -/
+  exists_rep : ∀ (b : B) (x : S.den b), S.words b x ≤ w →
+    ArenaMaterializes w (fun hp mem ptr => Rep b hp mem x ptr) (S.heapWords b x)
+
+/-- Trivial `TotalBaseRepr` when the base-sort tag type `B` is empty. -/
+def TotalBaseRepr.empty {B : Type} (hE : IsEmpty B) (S : SortInterp B) (w : ℕ) :
+    TotalBaseRepr S w where
+  Rep b := hE.elim b
+  fits := @fun b _ _ _ _ _ => False.elim (hE.false b)
+  frame := @fun b _ _ _ _ _ _ _ _ => False.elim (hE.false b)
+  unique := @fun b _ _ _ _ _ _ _ => False.elim (hE.false b)
+  words_pos b := hE.elim b
+  exists_rep b := hE.elim b
 
 /-! ## 2. Inductive Heap Layouts (`ListRep`, `MapTreeRep`) and `ValRep` -/
 
@@ -147,39 +199,157 @@ theorem ListRep.unique {α : Type} {w hp : ℕ} {mem : ℕ → ℕ} {R : α → 
     subst hhdW; subst htlP
     rw [hR _ _ _ hhd₁ hhd₂, ListRep.unique hR htl₁ htl₂]
 
-/-- Representation of a finite map's entry list as a height-and-size-cached binary tree of 6-word
-arena cells `[keyW, valW, leftPtr, rightPtr, height, size]` below frontier `hp` in `mem`. The
-empty tree is `0`; every node lies at `1 ≤ ptr` with `ptr + 6 ≤ hp`, and its entry list is the
-exact in-order traversal `l ++ (k, v) :: r`. In `ValRep`, a `.map` value `l` requires
-`l.length ≤ cap`, pairwise distinct keys `l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep`
-with exact in-order traversal `l`, giving an order-preserving, functional representation
-(`BaseRepr.unique`, `MapTreeRep.unique`, `ValRep.unique`). Follow-up work (#2205) layers
-`LawfulMapOrd` BST-ordering and AVL-balance invariants on top of `MapTreeRep` (whose rotations
-preserve the in-order traversal verbatim) and proves compiled `mGet`/`mSet` up to `MapEquiv` on
-well-formed inputs under `MapEquiv`-congruent interpretations. -/
-inductive MapTreeRep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
-    (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) :
-    List (α × β) → ℕ → ℕ → Prop where
-  /-- Empty tree represented by `0`, with cached height `0`. -/
-  | nil : MapTreeRep w hp mem Rk Rv [] 0 0
-  /-- Internal 6-word node `[keyW, valW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length]`. -/
-  | node {k : α} {v : β} {l r : List (α × β)} {ptr kW vW lPtr rPtr hl hr : ℕ}
+/-- Height-cached key-value binary tree matching `MapTreeRep`'s 6-word layout, reusing
+`Cslib.DataStructure.AVLTree`. -/
+abbrev MapAVL (α β : Type) : Type := AVLTree (α × β)
+
+namespace MapAVL
+
+variable {α β : Type}
+
+/-- Exact in-order traversal of `t` matching `MapTreeRep`. -/
+@[expose] def toList : MapAVL α β → List (α × β)
+  | .nil => []
+  | .node (k, v) _ l r => toList l ++ (k, v) :: toList r
+
+@[simp] theorem toList_nil : toList (.nil : MapAVL α β) = [] := rfl
+@[simp] theorem toList_node (k : α) (v : β) (h : ℕ) (l r : MapAVL α β) :
+    toList (.node (k, v) h l r) = toList l ++ (k, v) :: toList r := rfl
+
+/-- Node count of a `MapAVL` equals the length of its in-order entry list. -/
+theorem numNodes_eq_length_toList (t : MapAVL α β) :
+    t.numNodes = (toList t).length := by
+  induction t with
+  | nil => rfl
+  | node kv _ l r ihl ihr =>
+    rcases kv with ⟨k, v⟩
+    simp only [AVLTree.numNodes_node, toList_node, List.length_append, List.length_cons, ihl, ihr]
+    omega
+
+/-- Representation of `t : MapAVL α β` as a height-and-size-cached binary tree of 6-word arena
+cells `[keyW, valW, leftPtr, rightPtr, height, size]` below frontier `hp` in `mem`. The empty tree
+is `0`; every internal node lies at `1 ≤ ptr` with `ptr + 6 ≤ hp`. -/
+inductive Rep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
+    (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) : MapAVL α β → ℕ → Prop where
+  /-- Empty tree represented by `0`. -/
+  | nil : Rep w hp mem Rk Rv .nil 0
+  /-- Internal 6-word cell `[keyW, valW, lPtr, rPtr, height, size]`. -/
+  | node {k : α} {v : β} {h : ℕ} {l r : MapAVL α β} {ptr kW vW lPtr rPtr : ℕ}
       (hpos : 1 ≤ ptr) (hbound : ptr + 6 ≤ hp) (hfitPtr : Fits w ptr)
-      (hfitH : Fits w (max hl hr + 1)) (hfitSz : Fits w (l.length + 1 + r.length))
+      (hfitH : Fits w h) (hfitSz : Fits w (l.numNodes + 1 + r.numNodes))
+      (hh : h = max l.cachedHeight r.cachedHeight + 1)
       (hcell : (Block.mk ptr 6).Realizes mem
-        ![kW, vW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length])
+        ![kW, vW, lPtr, rPtr, h, l.numNodes + 1 + r.numNodes])
       (hk : Rk k kW) (hv : Rv v vW)
-      (hlRep : MapTreeRep w hp mem Rk Rv l hl lPtr)
-      (hrRep : MapTreeRep w hp mem Rk Rv r hr rPtr) :
-      MapTreeRep w hp mem Rk Rv (l ++ (k, v) :: r) (max hl hr + 1) ptr
+      (hl : Rep w hp mem Rk Rv l lPtr) (hr : Rep w hp mem Rk Rv r rPtr) :
+      Rep w hp mem Rk Rv (.node (k, v) h l r) ptr
+
+/-- Every represented `MapAVL` root pointer fits in `w` bits. -/
+theorem Rep.fits {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {t : MapAVL α β} {ptr : ℕ}
+    (hm : Rep w hp mem Rk Rv t ptr) : Fits w ptr := by
+  cases hm with
+  | nil => exact fits_zero w
+  | node _ _ hfit _ _ _ _ _ _ _ _ => exact hfit
+
+/-- An empty `MapAVL.Rep` is represented by pointer `0`. -/
+theorem Rep.nil_ptr {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {p : ℕ}
+    (h : Rep w hp mem Rk Rv .nil p) : p = 0 := by
+  cases h; rfl
+
+/-- `MapAVL.Rep` is preserved across append-only prefix frames and monotone key/value
+predicates. -/
+theorem Rep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ}
+    {Rk Rk' : α → ℕ → Prop} {Rv Rv' : β → ℕ → Prop}
+    (hext : PrefixFrame hp hp hp' mem mem')
+    (hRk : ∀ k p, Rk k p → Rk' k p) (hRv : ∀ v p, Rv v p → Rv' v p)
+    {t : MapAVL α β} {ptr : ℕ} (hm : Rep w hp mem Rk Rv t ptr) :
+    Rep w hp' mem' Rk' Rv' t ptr := by
+  induction hm with
+  | nil => exact .nil
+  | node hpos hbound hfitPtr hfitH hfitSz hh hcell hk hv _ _ ihl ihr =>
+    exact .node hpos (hbound.trans hext.le) hfitPtr hfitH hfitSz hh
+      (hext.realizes_block hbound hcell) (hRk _ _ hk) (hRv _ _ hv) ihl ihr
+
+/-- If `Rk` and `Rv` are functional on words, a `MapAVL.Rep` root pointer in `mem` uniquely
+determines the underlying tree `t`. -/
+theorem Rep.unique {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
+    (hRk : ∀ a₁ a₂ p, Rk a₁ p → Rk a₂ p → a₁ = a₂)
+    (hRv : ∀ b₁ b₂ p, Rv b₁ p → Rv b₂ p → b₁ = b₂) :
+    ∀ {t₁ t₂ : MapAVL α β} {ptr : ℕ},
+      Rep w hp mem Rk Rv t₁ ptr → Rep w hp mem Rk Rv t₂ ptr → t₁ = t₂
+  | _, _, _, .nil, .nil => rfl
+  | _, _, _, .nil, .node hpos .. => by omega
+  | _, _, _, .node hpos .., .nil => by omega
+  | _, _, _, .node (kW := kW₁) (vW := vW₁) (lPtr := lP₁) (rPtr := rP₁)
+        _ _ _ _ _ hh₁ hcell₁ hk₁ hv₁ hl₁ hr₁,
+      .node (kW := kW₂) (vW := vW₂) (lPtr := lP₂) (rPtr := rP₂)
+        _ _ _ _ _ hh₂ hcell₂ hk₂ hv₂ hl₂ hr₂ => by
+    have hkW : kW₁ = kW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
+    have hvW : vW₁ = vW₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
+    have hlP : lP₁ = lP₂ := (hcell₁ 2).symm.trans (hcell₂ 2)
+    have hrP : rP₁ = rP₂ := (hcell₁ 3).symm.trans (hcell₂ 3)
+    subst hkW; subst hvW; subst hlP; subst hrP
+    obtain rfl := hRk _ _ _ hk₁ hk₂
+    obtain rfl := hRv _ _ _ hv₁ hv₂
+    obtain rfl := Rep.unique hRk hRv hl₁ hl₂
+    obtain rfl := Rep.unique hRk hRv hr₁ hr₂
+    rw [hh₁, hh₂]
+
+/-- Every represented `MapAVL` satisfies `AVLTree.HeightConsistent`. -/
+theorem Rep.heightConsistent {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {t : MapAVL α β} {ptr : ℕ}
+    (hm : Rep w hp mem Rk Rv t ptr) : t.HeightConsistent := by
+  induction hm with
+  | nil => trivial
+  | node _ _ _ _ _ hh _ _ _ _ _ ihl ihr =>
+    exact ⟨by simpa only [Nat.add_comm] using hh, ihl, ihr⟩
+
+end MapAVL
+
+/-- Representation of a finite map's entry list as a height-and-size-cached binary tree of 6-word
+arena cells (`MapAVL.Rep`) whose in-order traversal is `l` and cached height is `h`. In `ValRep`,
+a `.map` value `l` requires `l.length ≤ cap`, pairwise distinct keys
+`l.Pairwise (fun a b => a.1 ≠ b.1)`, and a `MapTreeRep` with exact in-order traversal `l`, giving an
+order-preserving, functional representation (`BaseRepr.unique`, `MapTreeRep.unique`,
+`ValRep.unique`). -/
+@[expose] def MapTreeRep {α β : Type} (w hp : ℕ) (mem : ℕ → ℕ)
+    (Rk : α → ℕ → Prop) (Rv : β → ℕ → Prop) (l : List (α × β)) (h ptr : ℕ) : Prop :=
+  ∃ t : MapAVL α β, MapAVL.Rep w hp mem Rk Rv t ptr ∧
+    MapAVL.toList t = l ∧ t.cachedHeight = h
+
+/-- Empty map tree represented by `0`, with cached height `0`. -/
+theorem MapTreeRep.nil {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} :
+    MapTreeRep w hp mem Rk Rv [] 0 0 :=
+  ⟨.nil, .nil, rfl, rfl⟩
+
+/-- Internal 6-word node `[keyW, valW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length]`. -/
+theorem MapTreeRep.node {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
+    {k : α} {v : β} {l r : List (α × β)} {ptr kW vW lPtr rPtr hl hr : ℕ}
+    (hpos : 1 ≤ ptr) (hbound : ptr + 6 ≤ hp) (hfitPtr : Fits w ptr)
+    (hfitH : Fits w (max hl hr + 1)) (hfitSz : Fits w (l.length + 1 + r.length))
+    (hcell : (Block.mk ptr 6).Realizes mem
+      ![kW, vW, lPtr, rPtr, max hl hr + 1, l.length + 1 + r.length])
+    (hk : Rk k kW) (hv : Rv v vW)
+    (hlRep : MapTreeRep w hp mem Rk Rv l hl lPtr)
+    (hrRep : MapTreeRep w hp mem Rk Rv r hr rPtr) :
+    MapTreeRep w hp mem Rk Rv (l ++ (k, v) :: r) (max hl hr + 1) ptr := by
+  rcases hlRep with ⟨tl, htl, rfl, rfl⟩
+  rcases hrRep with ⟨tr, htr, rfl, rfl⟩
+  rw [← MapAVL.numNodes_eq_length_toList tl, ← MapAVL.numNodes_eq_length_toList tr]
+    at hfitSz hcell
+  exact ⟨.node (k, v) (max tl.cachedHeight tr.cachedHeight + 1) tl tr,
+    .node hpos hbound hfitPtr hfitH hfitSz rfl hcell hk hv htl htr, rfl, rfl⟩
 
 /-- Every represented map-tree root pointer fits in `w` bits. -/
 theorem MapTreeRep.fits {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {l : List (α × β)} {h ptr : ℕ}
-    (hm : MapTreeRep w hp mem Rk Rv l h ptr) : Fits w ptr := by
-  cases hm with
-  | nil => exact fits_zero w
-  | node _ _ hfit _ _ _ _ _ _ _ => exact hfit
+    (hm : MapTreeRep w hp mem Rk Rv l h ptr) : Fits w ptr :=
+  hm.choose_spec.1.fits
 
 /-- `MapTreeRep` is preserved across append-only prefix frames and monotone key/value
 predicates. -/
@@ -188,12 +358,9 @@ theorem MapTreeRep.frame {α β : Type} {w hp hp' : ℕ} {mem mem' : ℕ → ℕ
     (hext : PrefixFrame hp hp hp' mem mem')
     (hRk : ∀ k p, Rk k p → Rk' k p) (hRv : ∀ v p, Rv v p → Rv' v p)
     {l : List (α × β)} {h ptr : ℕ} (hm : MapTreeRep w hp mem Rk Rv l h ptr) :
-    MapTreeRep w hp' mem' Rk' Rv' l h ptr := by
-  induction hm with
-  | nil => exact .nil
-  | node hpos hbound hfitPtr hfitH hfitSz hcell hk hv _ _ ihl ihr =>
-    exact .node hpos (hbound.trans hext.le) hfitPtr hfitH hfitSz
-      (hext.realizes_block hbound hcell) (hRk _ _ hk) (hRv _ _ hv) ihl ihr
+    MapTreeRep w hp' mem' Rk' Rv' l h ptr :=
+  let ⟨t, ht, hl, hh⟩ := hm
+  ⟨t, ht.frame hext hRk hRv, hl, hh⟩
 
 /-- If `Rk` and `Rv` are functional on words, a `MapTreeRep` root pointer in `mem` uniquely
 determines both its in-order entry list and its cached height. -/
@@ -204,22 +371,8 @@ theorem MapTreeRep.unique {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     ∀ {l₁ l₂ : List (α × β)} {h₁ h₂ ptr : ℕ},
       MapTreeRep w hp mem Rk Rv l₁ h₁ ptr → MapTreeRep w hp mem Rk Rv l₂ h₂ ptr →
       l₁ = l₂ ∧ h₁ = h₂
-  | _, _, _, _, _, .nil, .nil => ⟨rfl, rfl⟩
-  | _, _, _, _, _, .nil, .node hpos .. => by omega
-  | _, _, _, _, _, .node hpos .., .nil => by omega
-  | _, _, _, _, _, .node (kW := kW₁) (vW := vW₁) (lPtr := lP₁) (rPtr := rP₁)
-        _ _ _ _ _ hcell₁ hk₁ hv₁ hl₁ hr₁,
-      .node (kW := kW₂) (vW := vW₂) (lPtr := lP₂) (rPtr := rP₂)
-        _ _ _ _ _ hcell₂ hk₂ hv₂ hl₂ hr₂ => by
-    have hkW : kW₁ = kW₂ := (hcell₁ 0).symm.trans (hcell₂ 0)
-    have hvW : vW₁ = vW₂ := (hcell₁ 1).symm.trans (hcell₂ 1)
-    have hlP : lP₁ = lP₂ := (hcell₁ 2).symm.trans (hcell₂ 2)
-    have hrP : rP₁ = rP₂ := (hcell₁ 3).symm.trans (hcell₂ 3)
-    subst hkW; subst hvW; subst hlP; subst hrP
-    obtain rfl := hRk _ _ _ hk₁ hk₂
-    obtain rfl := hRv _ _ _ hv₁ hv₂
-    obtain ⟨rfl, rfl⟩ := MapTreeRep.unique hRk hRv hl₁ hl₂
-    obtain ⟨rfl, rfl⟩ := MapTreeRep.unique hRk hRv hr₁ hr₂
+  | _, _, _, _, _, ⟨_, ht₁, rfl, rfl⟩, ⟨_, ht₂, rfl, rfl⟩ => by
+    obtain rfl := MapAVL.Rep.unique hRk hRv ht₁ ht₂
     exact ⟨rfl, rfl⟩
 
 /-- Single-word arena representation of a typed `CostedIR` value at frontier `hp` in `mem`. -/
@@ -290,6 +443,22 @@ theorem ValRep.frame {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S 
     ⟨hcap, hnd, h,
       hm.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)⟩
 
+/-- Transport `ValRep` across a prefix frame and a pointer equality. -/
+theorem ValRep.frame_eq {B : Type} {S : SortInterp B} {w hp hp' ptr₀ ptr₁ : ℕ}
+    {mem mem' : ℕ → ℕ} {BRep : BaseRepr S w} {t : Ty B} {a : t.denote S}
+    (hext : PrefixFrame hp hp hp' mem mem') (hptr : ptr₁ = ptr₀)
+    (ha : ValRep BRep hp mem t a ptr₀) : ValRep BRep hp' mem' t a ptr₁ :=
+  hptr ▸ ValRep.frame hext ha
+
+/-- Transport `MapAVL.Rep` across a prefix frame and a pointer equality. -/
+theorem MapAVL.Rep.frame_eq {B : Type} {S : SortInterp B} {w hp hp' ptr₀ ptr₁ : ℕ}
+    {mem mem' : ℕ → ℕ} {BRep : BaseRepr S w} {k v : Ty B}
+    {t : MapAVL (k.denote S) (v.denote S)}
+    (hext : PrefixFrame hp hp hp' mem mem') (hptr : ptr₁ = ptr₀)
+    (ht : MapAVL.Rep w hp mem (ValRep BRep hp mem k) (ValRep BRep hp mem v) t ptr₀) :
+    MapAVL.Rep w hp' mem' (ValRep BRep hp' mem' k) (ValRep BRep hp' mem' v) t ptr₁ :=
+  hptr ▸ ht.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)
+
 /-- Every `(hp, mem, ptr)` determines at most one represented `CostedIR` value of type `t` (in
 particular, `.map` values are uniquely determined in both entries and order), lifting
 `BaseRepr.unique` structurally across all types. -/
@@ -331,6 +500,358 @@ theorem ValRep.unique {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S
       (fun _ _ p h₁ h₂ => ValRep.unique (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
       (fun _ _ p h₁ h₂ => ValRep.unique (hp := hp) (mem := mem) (ptr := p) h₁ h₂) hm₁ hm₂).1
 
+/-! ## 2a. Total Arena Materialization and Packing Bounds -/
+
+/-- Arena heap-word footprint required to materialize a typed `CostedIR` value in this layout
+(`0` for immediate scalars, `1` for `some`, `2` for pairs/sums, `3` per list cons cell, `6` per
+map tree node, and `S.heapWords` for base sorts). -/
+@[expose] def Ty.heapWords {B : Type} (S : SortInterp B) : (t : Ty B) → t.denote S → ℕ
+  | .base b, x => S.heapWords b x
+  | .unit, _ | .bool, _ | .nat, _ | .opt _, none => 0
+  | .opt t, some a => 1 + t.heapWords S a
+  | .prod t u, (a, b) => 2 + t.heapWords S a + u.heapWords S b
+  | .sum t _, .inl a => 2 + t.heapWords S a
+  | .sum _ u, .inr b => 2 + u.heapWords S b
+  | .list t, xs => (xs.map fun x => 3 + t.heapWords S x).sum
+  | .map _ k v, l => (l.map fun p => 6 + k.heapWords S p.1 + v.heapWords S p.2).sum
+
+/-- Structural capacity and key-distinctness condition for `ValRep`: every nested `.map cap k v`
+entry list has `l.length ≤ cap` and pairwise distinct keys. Necessary (`ValRep.valKeysDistinct`) and
+sufficient (`TotalBaseRepr.exists_valRep`) for arena materialization. -/
+@[expose] def ValKeysDistinct {B : Type} {S : SortInterp B} : (t : Ty B) → t.denote S → Prop
+  | .base _, _ | .unit, _ | .bool, _ | .nat, _ | .opt _, none => True
+  | .opt t, some a => ValKeysDistinct t a
+  | .prod t u, (a, b) => ValKeysDistinct t a ∧ ValKeysDistinct u b
+  | .sum t _, .inl a => ValKeysDistinct t a
+  | .sum _ u, .inr b => ValKeysDistinct u b
+  | .list t, xs => ∀ x ∈ xs, ValKeysDistinct t x
+  | .map cap k v, l =>
+      l.length ≤ cap ∧ l.Pairwise (fun a b => a.1 ≠ b.1) ∧
+      ∀ p ∈ l, ValKeysDistinct k p.1 ∧ ValKeysDistinct v p.2
+
+private theorem listRep_forall {α : Type} {w hp : ℕ} {mem : ℕ → ℕ} {R : α → ℕ → Prop}
+    {P : α → Prop} (hP : ∀ x p, R x p → P x) :
+    ∀ {xs : List α} {ptr : ℕ}, ListRep w hp mem R xs ptr → ∀ x ∈ xs, P x
+  | _, _, .nil, _, h => nomatch h
+  | _, _, .cons _ _ _ _ _ hhd htl, _, h => by
+      rcases List.mem_cons.1 h with rfl | h'
+      · exact hP _ _ hhd
+      · exact listRep_forall hP htl _ h'
+
+private theorem mapAVLRep_forall {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {Pk : α → Prop} {Pv : β → Prop}
+    (hPk : ∀ k p, Rk k p → Pk k) (hPv : ∀ v p, Rv v p → Pv v) :
+    ∀ {t : MapAVL α β} {ptr : ℕ},
+      MapAVL.Rep w hp mem Rk Rv t ptr → ∀ p ∈ MapAVL.toList t, Pk p.1 ∧ Pv p.2
+  | _, _, .nil, _, h => nomatch h
+  | _, _, .node _ _ _ _ _ _ _ hk hv hl hr, p, h => by
+      simp only [MapAVL.toList, List.mem_append, List.mem_cons] at h
+      rcases h with hL | rfl | hR
+      · exact mapAVLRep_forall hPk hPv hl p hL
+      · exact ⟨hPk _ _ hk, hPv _ _ hv⟩
+      · exact mapAVLRep_forall hPk hPv hr p hR
+
+/-- Every `ValRep`-represented value satisfies `ValKeysDistinct`. -/
+theorem ValRep.valKeysDistinct {B : Type} {S : SortInterp B} {w hp : ℕ} {mem : ℕ → ℕ}
+    {BRep : BaseRepr S w} :
+    ∀ {t : Ty B} {x : t.denote S} {ptr : ℕ}, ValRep BRep hp mem t x ptr → ValKeysDistinct t x
+  | .base _, _, _, _ | .unit, _, _, _ | .bool, _, _, _ | .nat, _, _, _ | .opt _, none, _, _ =>
+      trivial
+  | .opt t, some _, _, ⟨_, _, _, _, _, ha⟩ => ValRep.valKeysDistinct (t := t) ha
+  | .prod t u, (_, _), _, ⟨_, _, _, _, _, _, ha, hb⟩ =>
+      ⟨ValRep.valKeysDistinct (t := t) ha, ValRep.valKeysDistinct (t := u) hb⟩
+  | .sum t _, .inl _, _, ⟨_, _, _, _, _, ha⟩ => ValRep.valKeysDistinct (t := t) ha
+  | .sum _ u, .inr _, _, ⟨_, _, _, _, _, hb⟩ => ValRep.valKeysDistinct (t := u) hb
+  | .list t, _, _, h =>
+      listRep_forall (R := ValRep BRep hp mem t) (fun _ _ => ValRep.valKeysDistinct) h
+  | .map _ k v, _, _, ⟨hcap, hnd, _, _, hrep, hlist, _⟩ =>
+      ⟨hcap, hnd, hlist ▸ mapAVLRep_forall (Rk := ValRep BRep hp mem k)
+        (Rv := ValRep BRep hp mem v) (fun _ _ => ValRep.valKeysDistinct)
+        (fun _ _ => ValRep.valKeysDistinct) hrep⟩
+
+/-- Materialize any list `xs` into `ListRep` in at most `(xs.map fun x => 3 + itemWords x).sum`
+arena words, given a per-element arena materializer. -/
+theorem ListRep.exists_of_encode {α : Type} {w : ℕ} {R : ℕ → (ℕ → ℕ) → α → ℕ → Prop}
+    {itemWords : α → ℕ}
+    (hfitR : ∀ {hp mem x ptr}, R hp mem x ptr → Fits w ptr)
+    (hframeR : ∀ {hp hp' mem mem' x ptr},
+      PrefixFrame hp hp hp' mem mem' → R hp mem x ptr → R hp' mem' x ptr)
+    (xs : List α)
+    (henc : ∀ x ∈ xs, ArenaMaterializes w (fun hp mem ptr => R hp mem x ptr) (itemWords x))
+    (hfitLen : Fits w xs.length) :
+    ArenaMaterializes w (fun hp mem ptr => ListRep w hp mem (R hp mem) xs ptr)
+      (xs.map fun x => 3 + itemWords x).sum := by
+  intro hp mem hmem hpos hsp
+  induction xs generalizing hp mem with
+  | nil => exact ⟨hp, mem, 0, PrefixFrame.refl le_rfl, le_rfl, hmem, .nil⟩
+  | cons a tl ih =>
+    simp only [List.map_cons, List.sum_cons] at hsp ⊢
+    obtain ⟨hp₁, mem₁, hdW, hext₁, hle₁, hmem₁, ha⟩ :=
+      henc a List.mem_cons_self hmem hpos (by fits)
+    have htlLen : Fits w tl.length := by simp only [List.length_cons] at hfitLen; fits
+    obtain ⟨hp₂, mem₂, tlPtr, hext₂, hle₂, hmem₂, htl⟩ :=
+      ih (fun x hx => henc x (List.mem_cons_of_mem a hx)) htlLen hmem₁
+        (hpos.trans hext₁.le) (by fits)
+    let words : Fin 3 → ℕ := ![hdW, tlPtr, tl.length + 1]
+    have hwords : ∀ i, Fits w (words i) := fun i => by
+      fin_cases i
+      · exact hfitR ha
+      · exact htl.fits
+      · exact hfitLen
+    have hext₃ := prefixFrame_writeWords hp₂ mem₂ words
+    refine ⟨hp₂ + 3, writeWords mem₂ hp₂ words, hp₂,
+      (hext₁.trans_frontier hext₂).trans_frontier hext₃, by omega,
+      fits_writeWords hmem₂ hwords,
+      .cons (by have := hext₁.le; have := hext₂.le; omega) le_rfl (by fits)
+        hfitLen (Block.realizes_writeWords mem₂ hp₂ words)
+        (hframeR (hext₂.trans_frontier hext₃) ha) (htl.frame hext₃ fun _ _ => hframeR hext₃)⟩
+
+/-- Materialize any association list `l` into an unbalanced right-skewed `MapTreeRep` of height
+`l.length` in at most `(l.map fun p => 6 + kWords p.1 + vWords p.2).sum` arena words, given per-key
+and per-value arena materializers. This satisfies `MapTreeRep` / `ValRep` only (not balanced BST
+`MapAVL.Valid` / `ValMapValid`; balanced persistent map construction is tracked under #2205). -/
+theorem MapTreeRep.exists_of_encode {α β : Type} {w : ℕ}
+    {Rk : ℕ → (ℕ → ℕ) → α → ℕ → Prop} {Rv : ℕ → (ℕ → ℕ) → β → ℕ → Prop}
+    {kWords : α → ℕ} {vWords : β → ℕ}
+    (hfitK : ∀ {hp mem k ptr}, Rk hp mem k ptr → Fits w ptr)
+    (hfitV : ∀ {hp mem v ptr}, Rv hp mem v ptr → Fits w ptr)
+    (hframeK : ∀ {hp hp' mem mem' k ptr},
+      PrefixFrame hp hp hp' mem mem' → Rk hp mem k ptr → Rk hp' mem' k ptr)
+    (hframeV : ∀ {hp hp' mem mem' v ptr},
+      PrefixFrame hp hp hp' mem mem' → Rv hp mem v ptr → Rv hp' mem' v ptr)
+    (l : List (α × β))
+    (hencK : ∀ p ∈ l, ArenaMaterializes w (fun hp mem ptr => Rk hp mem p.1 ptr) (kWords p.1))
+    (hencV : ∀ p ∈ l, ArenaMaterializes w (fun hp mem ptr => Rv hp mem p.2 ptr) (vWords p.2))
+    (hfitLen : Fits w l.length) :
+    ArenaMaterializes w
+      (fun hp mem ptr => MapTreeRep w hp mem (Rk hp mem) (Rv hp mem) l l.length ptr)
+      (l.map fun p => 6 + kWords p.1 + vWords p.2).sum := by
+  intro hp mem hmem hpos hsp
+  induction l generalizing hp mem with
+  | nil => exact ⟨hp, mem, 0, PrefixFrame.refl le_rfl, le_rfl, hmem, MapTreeRep.nil⟩
+  | cons p tl ih =>
+    rcases p with ⟨key, val⟩
+    simp only [List.map_cons, List.sum_cons] at hsp ⊢
+    have hfitLen' : Fits w (tl.length + 1) := by simpa only [List.length_cons] using hfitLen
+    obtain ⟨hp₁, mem₁, kW, hext₁, hle₁, hmem₁, hk⟩ :=
+      hencK (key, val) List.mem_cons_self hmem hpos (by dsimp only; fits)
+    dsimp only at hle₁
+    obtain ⟨hp₂, mem₂, vW, hext₂, hle₂, hmem₂, hv⟩ :=
+      hencV (key, val) List.mem_cons_self hmem₁ (hpos.trans hext₁.le) (by dsimp only; fits)
+    dsimp only at hle₂
+    obtain ⟨hp₃, mem₃, rPtr, hext₃, hle₃, hmem₃, hr⟩ :=
+      ih (fun q hq => hencK q (List.mem_cons_of_mem _ hq))
+        (fun q hq => hencV q (List.mem_cons_of_mem _ hq)) (hfitLen.of_le (by simp)) hmem₂
+        ((hpos.trans hext₁.le).trans hext₂.le) (by fits)
+    let words : Fin 6 → ℕ :=
+      ![kW, vW, 0, rPtr, max 0 tl.length + 1, ([] : List (α × β)).length + 1 + tl.length]
+    have hwords : ∀ i, Fits w (words i) := fun i => by
+      fin_cases i
+      · exact hfitK hk
+      · exact hfitV hv
+      · exact fits_zero w
+      · exact hr.fits
+      · change Fits w (max 0 tl.length + 1)
+        simpa only [Nat.zero_max] using hfitLen'
+      · change Fits w (([] : List (α × β)).length + 1 + tl.length)
+        simpa only [List.length_nil, Nat.zero_add, Nat.add_comm] using hfitLen'
+    have hext₄ := prefixFrame_writeWords hp₃ mem₃ words
+    have hnode := MapTreeRep.node (l := []) (r := tl) (hl := 0) (hr := tl.length)
+      (by have := hext₁.le; have := hext₂.le; have := hext₃.le; omega) le_rfl
+      (by fits) (by simpa only [Nat.zero_max] using hfitLen')
+      (by simpa only [List.length_nil, Nat.zero_add, Nat.add_comm] using hfitLen')
+      (Block.realizes_writeWords mem₃ hp₃ words)
+      (hframeK ((hext₂.trans_frontier hext₃).trans_frontier hext₄) hk)
+      (hframeV (hext₃.trans_frontier hext₄) hv)
+      MapTreeRep.nil (hr.frame hext₄ (fun _ _ => hframeK hext₄) (fun _ _ => hframeV hext₄))
+    exact ⟨hp₃ + 6, writeWords mem₃ hp₃ words, hp₃,
+      ((hext₁.trans_frontier hext₂).trans_frontier hext₃).trans_frontier hext₄, by omega,
+      fits_writeWords hmem₃ hwords,
+      by simpa only [List.nil_append, Nat.zero_max, List.length_cons] using hnode⟩
+
+private theorem fits_writeWords_pair {w hp a b : ℕ} {mem : ℕ → ℕ}
+    (hmem : ∀ x, Fits w (mem x)) (ha : Fits w a) (hb : Fits w b) :
+    ∀ x, Fits w (writeWords mem hp ![a, b] x) :=
+  fits_writeWords hmem fun i => by
+    fin_cases i
+    · exact ha
+    · exact hb
+
+private theorem exists_valRep_prod {B : Type} {S : SortInterp B} {w : ℕ}
+    {BRep : BaseRepr S w} {t u : Ty B} {a : t.denote S} {b : u.denote S}
+    (haM : ArenaMaterializes w (fun hp mem ptr => ValRep BRep hp mem t a ptr) (t.heapWords S a))
+    (hbM : ArenaMaterializes w (fun hp mem ptr => ValRep BRep hp mem u b ptr) (u.heapWords S b)) :
+    ArenaMaterializes w (fun hp mem ptr => ValRep BRep hp mem (.prod t u) (a, b) ptr)
+      (2 + t.heapWords S a + u.heapWords S b) := by
+  intro hp mem hmem hpos hsp
+  have hw1 : Fits w 1 := by fits
+  obtain ⟨hp₁, mem₁, aW, hext₁, hle₁, hmem₁, ha⟩ := haM hmem hpos (by fits)
+  obtain ⟨hp₂, mem₂, bW, hext₂, hle₂, hmem₂, hb⟩ := hbM hmem₁ (hpos.trans hext₁.le) (by fits)
+  have hext₃ := prefixFrame_writeWords hp₂ mem₂ ![aW, bW]
+  exact ⟨hp₂ + 2, writeWords mem₂ hp₂ ![aW, bW], hp₂,
+    (hext₁.trans_frontier hext₂).trans_frontier hext₃, by omega,
+    fits_writeWords_pair hmem₂ (ValRep.fits hw1 ha) (ValRep.fits hw1 hb),
+    (hpos.trans hext₁.le).trans hext₂.le, le_rfl, by fits, aW, bW,
+    Block.realizes_writeWords mem₂ hp₂ ![aW, bW],
+    ValRep.frame (hext₂.trans_frontier hext₃) ha, ValRep.frame hext₃ hb⟩
+
+private theorem exists_valRep_tagged {w : ℕ} {P : ℕ → (ℕ → ℕ) → ℕ → Prop} {n tag : ℕ}
+    (htag : tag ≤ 1) (hfitP : ∀ {hp mem ptr}, P hp mem ptr → Fits w ptr)
+    (hframeP : ∀ {hp hp' mem mem' ptr},
+      PrefixFrame hp hp hp' mem mem' → P hp mem ptr → P hp' mem' ptr)
+    (hM : ArenaMaterializes w P n) :
+    ArenaMaterializes w
+      (fun hp mem ptr => 1 ≤ ptr ∧ ptr + 2 ≤ hp ∧ Fits w ptr ∧
+        ∃ payload, (Block.mk ptr 2).Realizes mem ![tag, payload] ∧ P hp mem payload) (2 + n) := by
+  intro hp mem hmem hpos hsp
+  obtain ⟨hp₁, mem₁, pW, hext₁, hle₁, hmem₁, hpv⟩ := hM hmem hpos (by fits)
+  have hext₂ := prefixFrame_writeWords hp₁ mem₁ ![tag, pW]
+  exact ⟨hp₁ + 2, writeWords mem₁ hp₁ ![tag, pW], hp₁, hext₁.trans_frontier hext₂, by omega,
+    fits_writeWords_pair hmem₁ (by fits) (hfitP hpv), hpos.trans hext₁.le, le_rfl, by fits,
+    pW, Block.realizes_writeWords mem₁ hp₁ ![tag, pW], hframeP hext₂ hpv⟩
+
+/-- **Constructive arena materialization for all `CostedIR` types.** Under a `TotalBaseRepr`,
+every fitting value `x : t.denote S` with `ValKeysDistinct t x` materializes into any word-bounded
+append-only arena in at most `t.heapWords S x` newly allocated words. Note: `.map` values are
+materialized as unbalanced right-skewed `MapTreeRep` trees satisfying `ValRep` only (not balanced
+BST `ValMapValid`; balanced map construction is tracked under #2205). -/
+theorem TotalBaseRepr.exists_valRep {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) :
+    ∀ {t : Ty B} (x : t.denote S), ValKeysDistinct t x → t.Fits S w x →
+      ArenaMaterializes w (fun hp mem ptr => ValRep BRep.toBaseRepr hp mem t x ptr)
+        (t.heapWords S x)
+  | .base b, x, _, hfit, hp, mem, hmem, hpos, hsp => BRep.exists_rep b x hfit hmem hpos hsp
+  | .unit, (), _, _, hp, mem, hmem, _, _ | .opt _, none, _, _, hp, mem, hmem, _, _ =>
+      ⟨hp, mem, 0, PrefixFrame.refl le_rfl, le_rfl, hmem, rfl⟩
+  | .bool, b, _, _, hp, mem, hmem, _, _ =>
+      ⟨hp, mem, if b then 1 else 0, PrefixFrame.refl le_rfl, le_rfl, hmem, rfl⟩
+  | .nat, n, _, hfit, hp, mem, hmem, _, _ =>
+      ⟨hp, mem, n, PrefixFrame.refl le_rfl, le_rfl, hmem, rfl, fits_of_bitLength_le hfit⟩
+  | .opt t, some a, hdist, hfit, hp, mem, hmem, hpos, hsp => by
+      simp only [Ty.heapWords] at hsp ⊢
+      have hw1 : Fits w 1 := by fits
+      obtain ⟨hp₁, mem₁, aW, hext₁, hle₁, hmem₁, ha⟩ :=
+        BRep.exists_valRep a hdist hfit hmem hpos (by fits)
+      have hext₂ := prefixFrame_writeWords hp₁ mem₁ ![aW]
+      exact ⟨hp₁ + 1, writeWords mem₁ hp₁ ![aW], hp₁, hext₁.trans_frontier hext₂, by omega,
+        fits_writeWords hmem₁ (fun i => by fin_cases i; exact ValRep.fits hw1 ha),
+        hpos.trans hext₁.le, le_rfl, by fits, aW,
+        Block.realizes_writeWords mem₁ hp₁ ![aW], ValRep.frame hext₂ ha⟩
+  | .prod _ _, (a, b), ⟨hdA, hdB⟩, ⟨hfA, hfB⟩, hp, mem, hmem, hpos, hsp =>
+      exists_valRep_prod (BRep.exists_valRep a hdA hfA) (BRep.exists_valRep b hdB hfB) hmem hpos hsp
+  | .sum t _, .inl a, hdist, hfit, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      exact exists_valRep_tagged (tag := 0) (by omega) (fun h => ValRep.fits hw1 h)
+        (fun he h => ValRep.frame he h) (BRep.exists_valRep a hdist hfit) hmem hpos hsp
+  | .sum _ u, .inr b, hdist, hfit, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      exact exists_valRep_tagged (tag := 1) le_rfl (fun h => ValRep.fits hw1 h)
+        (fun he h => ValRep.frame he h) (BRep.exists_valRep b hdist hfit) hmem hpos hsp
+  | .list t, xs, hdist, ⟨hlen, hxs⟩, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      exact ListRep.exists_of_encode (R := fun hp m => ValRep BRep.toBaseRepr hp m t)
+        (itemWords := t.heapWords S) (fun h => ValRep.fits hw1 h) (fun he h => ValRep.frame he h) xs
+        (fun x hx => BRep.exists_valRep x (hdist x hx) (hxs x hx))
+        (fits_of_bitLength_le hlen) hmem hpos hsp
+  | .map cap k v, l, ⟨hcap, hnd, hdist⟩, ⟨hlen, hl⟩, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      obtain ⟨hp', mem', ptr, hext, hle, hmem', hm⟩ :=
+        MapTreeRep.exists_of_encode (Rk := fun hp m => ValRep BRep.toBaseRepr hp m k)
+          (Rv := fun hp m => ValRep BRep.toBaseRepr hp m v) (kWords := k.heapWords S)
+          (vWords := v.heapWords S) (fun h => ValRep.fits hw1 h) (fun h => ValRep.fits hw1 h)
+          (fun he h => ValRep.frame he h) (fun he h => ValRep.frame he h) l
+          (fun p h => BRep.exists_valRep p.1 (hdist p h).1 (hl p h).1)
+          (fun p h => BRep.exists_valRep p.2 (hdist p h).2 (hl p h).2)
+          (fits_of_bitLength_le hlen) hmem hpos hsp
+      exact ⟨hp', mem', ptr, hext, hle, hmem', hcap, hnd, l.length, hm⟩
+
+/-- **Information-theoretic packing injection.** Because `BaseRepr.frame` depends only on memory
+strictly below `hp` and `BaseRepr.unique` makes `(hp, mem, ptr)` functional, any `TotalBaseRepr`
+injectively embeds all base values with `S.words b x ≤ w` and `S.heapWords b x ≤ k` into a finite
+tuple of `(k + 1)` frontier offsets, one `w`-bit pointer, and `k` `w`-bit heap words. -/
+theorem TotalBaseRepr.exists_injective_of_heapWords_le {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) (b : B) (k : ℕ) (hfit : Fits w (1 + k)) :
+    ∃ f : {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k} →
+          Fin (k + 1) × Fin (2 ^ w) × (Fin k → Fin (2 ^ w)),
+      Function.Injective f := by
+  have hEnc (x : {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k}) :=
+    BRep.exists_rep b x.val x.property.1 (hp := 1) (mem := fun _ => 0) (fun _ => fits_zero w)
+      le_rfl (by have := x.property.2; fits)
+  let hpOf (x) : ℕ := (hEnc x).choose
+  let memOf (x) : ℕ → ℕ := (hEnc x).choose_spec.choose
+  let ptrOf (x) : ℕ := (hEnc x).choose_spec.choose_spec.choose
+  have hSpec (x) :
+      PrefixFrame 1 1 (hpOf x) (fun _ => 0) (memOf x) ∧
+      hpOf x ≤ 1 + S.heapWords b x.val ∧
+      (∀ a, Fits w (memOf x a)) ∧
+      BRep.Rep b (hpOf x) (memOf x) x.val (ptrOf x) :=
+    (hEnc x).choose_spec.choose_spec.choose_spec
+  let f : {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k} →
+      Fin (k + 1) × Fin (2 ^ w) × (Fin k → Fin (2 ^ w)) := fun x =>
+    (⟨hpOf x - 1, by have := (hSpec x).2.1; have := x.property.2; omega⟩,
+     ⟨ptrOf x, BRep.fits (hSpec x).2.2.2⟩,
+     fun i => ⟨if i.val + 1 < hpOf x then memOf x (i.val + 1) else 0, by
+       split_ifs
+       · exact (hSpec x).2.2.1 _
+       · exact fits_zero w⟩)
+  refine ⟨f, fun x₁ x₂ hfeq => ?_⟩
+  have hhp1 : 1 ≤ hpOf x₁ := (hSpec x₁).1.le
+  have hhp2 : 1 ≤ hpOf x₂ := (hSpec x₂).1.le
+  have hhpEq : hpOf x₁ = hpOf x₂ := by
+    have h1 := congrArg (fun t => t.1.val) hfeq
+    dsimp only [f] at h1
+    omega
+  have hptrEq : ptrOf x₁ = ptrOf x₂ := by
+    have h2 := congrArg (fun t => t.2.1.val) hfeq
+    simpa only [f] using h2
+  have hpf : PrefixFrame (hpOf x₁) (hpOf x₁) (hpOf x₂) (memOf x₁) (memOf x₂) := by
+    refine ⟨le_rfl, hhpEq.le, fun a ha => ?_⟩
+    by_cases ha0 : a = 0
+    · subst ha0
+      exact ((hSpec x₂).1.read_eq Nat.zero_lt_one).trans ((hSpec x₁).1.read_eq Nat.zero_lt_one).symm
+    · have hi : a - 1 < k := by have := (hSpec x₁).2.1; have := x₁.property.2; omega
+      have h3 := congrArg (fun t => (t.2.2 ⟨a - 1, hi⟩).val) hfeq
+      dsimp only [f] at h3
+      have ha1 : a - 1 + 1 = a := by omega
+      simp only [ha1, ha, hhpEq ▸ ha, ↓reduceIte] at h3
+      exact h3.symm
+  have hrep1 : BRep.Rep b (hpOf x₂) (memOf x₂) x₁.val (ptrOf x₂) := by
+    rw [← hptrEq]
+    exact BRep.frame hpf (hSpec x₁).2.2.2
+  exact Subtype.ext (BRep.unique hrep1 (hSpec x₂).2.2.2)
+
+/-- **Information-theoretic cardinality bound for heap-bounded base sorts.** Any finite set `s` of
+base values with `S.words b x ≤ w` and `S.heapWords b x ≤ k` has at most
+`(k + 1) * (2 ^ w) ^ (k + 1)` elements under any `TotalBaseRepr S w`. -/
+theorem TotalBaseRepr.card_le_of_heapWords_le {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) (b : B) (k : ℕ) (hfit : Fits w (1 + k))
+    (s : Finset (S.den b)) (hs : ∀ x ∈ s, S.words b x ≤ w ∧ S.heapWords b x ≤ k) :
+    s.card ≤ (k + 1) * (2 ^ w) ^ (k + 1) := by
+  obtain ⟨f, hfinj⟩ := BRep.exists_injective_of_heapWords_le b k hfit
+  let Sub := {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k}
+  let T := Fin (k + 1) × Fin (2 ^ w) × (Fin k → Fin (2 ^ w))
+  have hle : s.attach.card ≤ (Finset.univ : Finset T).card :=
+    Finset.card_le_card_of_injOn (fun x => f ⟨x.val, hs x.val x.property⟩)
+      (fun _ _ => Finset.mem_univ _) fun _ _ _ _ h =>
+        Subtype.ext (congrArg (Subtype.val : Sub → S.den b) (hfinj h))
+  rw [Finset.card_attach, Finset.card_univ, Fintype.card_prod, Fintype.card_prod,
+    Fintype.card_fin, Fintype.card_fin, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin] at hle
+  simpa only [Nat.pow_succ, Nat.mul_comm (2 ^ w), Nat.mul_assoc] using hle
+
+/-- Immediate (`0`-heap-word) base sorts hold at most `2 ^ w` fitting values, requiring no separate
+`Fits w 1` hypothesis because `TotalBaseRepr.words_pos` excludes `w = 0` on any nonempty `s`. -/
+theorem TotalBaseRepr.card_le_of_heapWords_zero {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) (b : B)
+    (s : Finset (S.den b)) (hs : ∀ x ∈ s, S.words b x ≤ w ∧ S.heapWords b x = 0) :
+    s.card ≤ 2 ^ w := by
+  rcases s.eq_empty_or_nonempty with rfl | ⟨x, hx⟩
+  · simp
+  · have hw1 : Fits w 1 :=
+      fits_of_bitLength_le ((BRep.words_pos b x).trans (hs x hx).1)
+    have h := BRep.card_le_of_heapWords_le b 0 (by simpa only [Nat.add_zero] using hw1) s
+      fun y hy => ⟨(hs y hy).1, le_of_eq (hs y hy).2⟩
+    simpa only [Nat.zero_add, Nat.one_mul, pow_one] using h
+
 /-! ## 3. Certified `O(1)` Constructors and Destructors -/
 
 section Constructors
@@ -353,7 +874,7 @@ theorem ValRep.allocWords_some {t : Ty B} {a : t.denote S} (hp dst cursor one sr
       hdst_cur hdst_one hdst_hp hhp_cur hone hfit
   have hcell' : (Block.mk (y.regs dst) 1).Realizes y.mem ![x.regs src] := by
     intro i; fin_cases i; exact hcell 0
-  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs src, hcell', ValRep.frame hext ha⟩, hyregs⟩
 
 /-- Unpack `Option.some a` from its 1-word cell in `1` exact instruction (`dst ← *ptr`). -/
@@ -383,7 +904,7 @@ theorem ValRep.allocWords_pair {t u : Ty B} {a : t.denote S} {b : u.denote S}
       (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfit
   have hcell' : (Block.mk (y.regs dst) 2).Realizes y.mem ![x.regs fst, x.regs snd] := by
     intro i; fin_cases i <;> [exact hcell 0; exact hcell 1]
-  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs fst, x.regs snd, hcell', ValRep.frame hext ha, ValRep.frame hext hb⟩, hyregs⟩
 
 /-- Project the first component of a represented pair in `1` exact instruction (`dst ← *ptr`). -/
@@ -396,6 +917,20 @@ theorem ValRep.load_fst {t u : Ty B} {a : t.denote S} {b : u.denote S} {hp : ℕ
   have h0 : x.mem (x.regs ptr) = aW := by simpa [Block.Realizes, Block.read] using hcell 0
   exact ⟨Exec.load, h0 ▸ ha⟩
 
+/-- Execute `readAt cursor dst ptr one` in `2` exact instructions when `x.regs one = 1`, returning
+the exact word `x.mem (x.regs ptr + 1)` in `dst` with unchanged memory and register frame. -/
+theorem readAt_offset1_exec (dst ptr cursor one : Fin r) (x : Data r)
+    (hone : x.regs one = 1) (hfit : Fits w (x.regs ptr + 1)) :
+    ∃ y, Exec w (readAt cursor dst ptr one) x y 2 ∧
+      y.mem = x.mem ∧
+      y.regs dst = x.mem (x.regs ptr + 1) ∧
+      ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
+  have hfit' : Fits w (x.regs ptr + x.regs one) := by simpa only [hone] using hfit
+  refine ⟨(x.set cursor (x.regs ptr + x.regs one)).set dst (x.mem (x.regs ptr + x.regs one)),
+    readAt_exec hfit', rfl, ?_, fun j hj_dst hj_cur => ?_⟩
+  · simp only [Data.set_regs, Function.update_self, hone]
+  · simp only [Data.set_regs, Function.update_of_ne hj_dst, Function.update_of_ne hj_cur]
+
 private theorem load_cell_offset1 {t : Ty B} {v : t.denote S} {hp vW : ℕ}
     (dst ptr cursor one : Fin r) (x : Data r)
     (hone : x.regs one = 1) (hfit : Fits w (x.regs ptr + 1))
@@ -404,12 +939,8 @@ private theorem load_cell_offset1 {t : Ty B} {v : t.denote S} {hp vW : ℕ}
       y.mem = x.mem ∧
       ValRep BRep hp y.mem t v (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  have hfit' : Fits w (x.regs ptr + x.regs one) := by simpa only [hone] using hfit
-  refine ⟨(x.set cursor (x.regs ptr + x.regs one)).set dst
-      (x.mem (x.regs ptr + x.regs one)),
-    readAt_exec hfit', rfl, ?_, fun j hj_dst hj_cur => ?_⟩
-  · simpa only [Data.set_regs, Data.set_mem, Function.update_self, hone, h1] using hv
-  · simp only [Data.set_regs, Function.update_of_ne hj_dst, Function.update_of_ne hj_cur]
+  obtain ⟨y, hy, hymem, hydst, hyregs⟩ := readAt_offset1_exec dst ptr cursor one x hone hfit
+  exact ⟨y, hy, hymem, by rw [hymem, hydst, h1]; exact hv, hyregs⟩
 
 /-- Project the second component of a represented pair in `2` exact instructions
 (`Cslib.WordRAM.readAt cursor dst ptr one`). -/
@@ -422,7 +953,7 @@ theorem ValRep.load_snd {t u : Ty B} {a : t.denote S} {b : u.denote S} {hp : ℕ
       ValRep BRep hp y.mem u b (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨-, hb, -, _, bW, hcell, _, hbv⟩ := h
-  exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega))
+  exact load_cell_offset1 dst ptr cursor one x hone (by fits)
     (by simpa [Block.Realizes, Block.read] using hcell 1) hbv
 
 /-- Allocate a disjoint sum injection as a 2-word cell `[tag, src]` (`tag = 0` for `inl`, `1` for
@@ -447,7 +978,10 @@ theorem allocSum_isRandFree (isRight : Bool) (hp dst tag cursor one src : Fin r)
     (allocSum isRight hp dst tag cursor one src).IsRandFree :=
   ⟨trivial, allocWords_isRandFree hp dst cursor one ![tag, src]⟩
 
-private theorem allocSum_exec_aux (isRight : Bool) (hp dst tag cursor one src : Fin r)
+/-- Execute `allocSum isRight` in `8` exact instructions, allocating the 2-word tagged cell
+`[if isRight then 1 else 0, x.regs src]` at `hp`, advancing `hp` by `2`, establishing `PrefixFrame`,
+and preserving every register outside `{hp, dst, tag, cursor}`. -/
+theorem allocSum_exec (isRight : Bool) (hp dst tag cursor one src : Fin r)
     (x : Data r) (hone_ne : one ≠ cursor) (htag_cur : tag ≠ cursor) (hsrc_cur : src ≠ cursor)
     (htag_one : tag ≠ one) (htag_hp : tag ≠ hp) (htag_src : tag ≠ src)
     (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp) (hhp_cur : hp ≠ cursor)
@@ -462,9 +996,10 @@ private theorem allocSum_exec_aux (isRight : Bool) (hp dst tag cursor one src : 
   set tval := if isRight then 1 else 0
   set x₁ := x.set tag tval
   have he1 : Exec (B := .standard) w (.op (.const tag tval)) x x₁ 1 := Exec.const htag_fit
-  have hx₁hp : x₁.regs hp = x.regs hp := by simp [x₁, Function.update_of_ne htag_hp.symm]
-  have hx₁one : x₁.regs one = 1 := by simp [x₁, Function.update_of_ne htag_one.symm, hone]
-  have hx₁src : x₁.regs src = x.regs src := by simp [x₁, Function.update_of_ne htag_src.symm]
+  have hx₁hp : x₁.regs hp = x.regs hp := by update_simp [x₁, Data.set_regs]
+  have hx₁one : x₁.regs one = 1 :=
+    (by update_simp [x₁, Data.set_regs] : x₁.regs one = _).trans hone
+  have hx₁src : x₁.regs src = x.regs src := by update_simp [x₁, Data.set_regs]
   obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
     allocWords_exec hp dst cursor one ![tag, src] x₁ hone_ne
       (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hx₁one
@@ -491,9 +1026,9 @@ theorem ValRep.allocSum_inl {t u : Ty B} {a : t.denote S} (hp dst tag cursor one
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inl a) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
-    allocSum_exec_aux false hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
+    allocSum_exec false hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
       htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (fits_zero w) hfit
-  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs src, hcell, ValRep.frame hext ha⟩, hyregs⟩
 
 /-- Allocate `Sum.inr b` as a 2-word cell `[1, bW]` in `8` exact instructions. -/
@@ -509,9 +1044,9 @@ theorem ValRep.allocSum_inr {t u : Ty B} {b : u.denote S} (hp dst tag cursor one
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inr b) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
-    allocSum_exec_aux true hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
-      htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (by simpa using hfit.of_le (by omega)) hfit
-  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+    allocSum_exec true hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
+      htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (show Fits w 1 by fits) hfit
+  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs src, hcell, ValRep.frame hext hb⟩, hyregs⟩
 
 /-- Read the discriminant tag (`0` for `inl`, `1` for `inr`) of a represented sum in `1` exact
@@ -542,7 +1077,7 @@ theorem ValRep.load_sum_inl {t u : Ty B} {a : t.denote S} {hp : ℕ}
       ValRep BRep hp y.mem t a (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨-, hb, -, aW, hcell, ha⟩ := h
-  exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega))
+  exact load_cell_offset1 dst ptr cursor one x hone (by fits)
     (by simpa [Block.Realizes, Block.read] using hcell 1) ha
 
 /-- Load the payload of `Sum.inr b` in `2` exact instructions
@@ -556,7 +1091,7 @@ theorem ValRep.load_sum_inr {t u : Ty B} {b : u.denote S} {hp : ℕ}
       ValRep BRep hp y.mem u b (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨-, hb, -, bW, hcell, hbv⟩ := h
-  exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega))
+  exact load_cell_offset1 dst ptr cursor one x hone (by fits)
     (by simpa [Block.Realizes, Block.read] using hcell 1) hbv
 
 private theorem readNullable_of_pos_spec (dst ptr cursor zero : Fin r) (offset val : ℕ) (x : Data r)
@@ -596,7 +1131,7 @@ theorem ValRep.listLen_execWithin {t : Ty B} {xs : List (t.denote S)} {hp : ℕ}
       generalize x.regs ptr = p at h hne ⊢
       cases h with
       | nil => exact absurd rfl hne
-      | cons _ hb _ _ hcell _ _ => exact ⟨(hcell 2 : x.mem (p + 2) = _ + 1), hfit.of_le (by omega)⟩)
+      | cons _ hb _ _ hcell _ _ => exact ⟨(hcell 2 : x.mem (p + 2) = _ + 1), by fits⟩)
 
 /-- **`O(1)` list cons.** Reads the cached tail length via `listLen`, adds `1`, and bump-allocates
 the 3-word cell `[hd, tl, len]` via `allocWords` (at most `15` instructions). -/
@@ -625,7 +1160,8 @@ theorem allocCons_isRandFree (hp dst len cursor zero one hd tl : Fin r) :
     allocWords_isRandFree hp dst cursor one ![hd, tl, len]⟩
 
 /-- Execute `allocCons` within `15` instructions, allocating a 3-word `[hd, tl, xs.length + 1]`
-cell at `hp`, advancing `hp` by `3`, and extending the arena. -/
+cell at `hp`, advancing `hp` by `3`, extending the arena, and exposing the allocated head and tail
+cell readbacks `y.mem (y.regs dst) = x.regs hd` and `y.mem (y.regs dst + 1) = x.regs tl`. -/
 theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.denote S)}
     (hp dst len cursor zero one hd tl : Fin r) (x : Data r)
     (hpos : 1 ≤ x.regs hp) (hone_ne : one ≠ cursor) (hone_len : one ≠ len)
@@ -640,23 +1176,21 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
       y.regs hp = x.regs hp + 3 ∧
       PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.list t) (a :: xs) (y.regs dst) ∧
+      y.mem (y.regs dst) = x.regs hd ∧
+      y.mem (y.regs dst + 1) = x.regs tl ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ len → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y₁, hy₁, hy₁len, hy₁mem, hy₁regs⟩ :=
-    ValRep.listLen_execWithin len tl cursor zero x htl_cur hzero (hfitHp.of_le (by omega)) hxs
+    ValRep.listLen_execWithin len tl cursor zero x htl_cur hzero (by fits) hxs
   have hy₁one : y₁.regs one = 1 := by rw [hy₁regs one hone_len hone_ne, hone]
   have hadd : Fits w (BinOp.add.eval (y₁.regs len) (y₁.regs one)) := by
     simpa only [BinOp.eval, hy₁len, hy₁one] using hfitLen
   set y₂ := y₁.set len (BinOp.add.eval (y₁.regs len) (y₁.regs one))
-  have hy₂hp : y₂.regs hp = x.regs hp := by
-    simp [y₂, Function.update_of_ne hhp_len, hy₁regs hp hhp_len hhp_cur]
-  have hy₂one : y₂.regs one = 1 := by
-    simp [y₂, Function.update_of_ne hone_len, hy₁one]
-  have hy₂hd : y₂.regs hd = x.regs hd := by
-    simp [y₂, Function.update_of_ne hhd_len, hy₁regs hd hhd_len hhd_cur]
-  have hy₂tl : y₂.regs tl = x.regs tl := by
-    simp [y₂, Function.update_of_ne htl_len, hy₁regs tl htl_len htl_cur]
-  have hy₂len : y₂.regs len = xs.length + 1 := by
-    simp [y₂, BinOp.eval, hy₁len, hy₁one]
+  have hy₂r : ∀ j, j ≠ len → y₂.regs j = y₁.regs j := fun j hj => by update_simp [y₂, Data.set_regs]
+  have hy₂hp : y₂.regs hp = x.regs hp := (hy₂r hp hhp_len).trans (hy₁regs hp hhp_len hhp_cur)
+  have hy₂one : y₂.regs one = 1 := (hy₂r one hone_len).trans hy₁one
+  have hy₂hd : y₂.regs hd = x.regs hd := (hy₂r hd hhd_len).trans (hy₁regs hd hhd_len hhd_cur)
+  have hy₂tl : y₂.regs tl = x.regs tl := (hy₂r tl htl_len).trans (hy₁regs tl htl_len htl_cur)
+  have hy₂len : y₂.regs len = xs.length + 1 := by simp [y₂, BinOp.eval, hy₁len, hy₁one]
   obtain ⟨y₃, hy₃, hy₃dst, hy₃hp, -, hext, hcell, hy₃regs⟩ :=
     allocWords_exec hp dst cursor one ![hd, tl, len] y₂ hone_ne
       (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hy₂one
@@ -671,8 +1205,10 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
     simpa only [hy₂hp, y₂, Data.set_mem, hy₁mem] using hext
   refine ⟨y₃, hy₁.seq ((Exec.bin (f := .add) (d := len) hadd).within.seq hy₃.within),
     hy₃hp.trans (by rw [hy₂hp]), hext',
-    .cons (by omega) (by omega) (by rw [hy₃dst, hy₂hp]; exact hfitHp.of_le (by omega)) hfitLen
+    .cons (by omega) (by omega) (by rw [hy₃dst, hy₂hp]; fits) hfitLen
       hcell' (ValRep.frame hext' ha) (ValRep.frame hext' hxs),
+    by simpa [Block.Realizes, Block.read] using hcell' 0,
+    by simpa [Block.Realizes, Block.read] using hcell' 1,
     fun j hj_hp hj_dst hj_len hj_cur => ?_⟩
   rw [hy₃regs j hj_hp hj_dst hj_cur]
   simp [y₂, Function.update_of_ne hj_len, hy₁regs j hj_len hj_cur]
@@ -703,9 +1239,58 @@ theorem ValRep.load_tail {t : Ty B} {a : t.denote S} {xs : List (t.denote S)} {h
   | cons _ hb _ _ hcell _ htl =>
     have h1 := hcell 1
     simp only [Block.read, Fin.val_one, Matrix.cons_val_one, Matrix.cons_val_zero] at h1
-    exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega)) h1 htl
+    exact load_cell_offset1 dst ptr cursor one x hone (by fits) h1 htl
 
 /-! ## 4. Certified `O(1)` 6-Word Map-Tree Node Operations -/
+
+/-- Allocate a 6-word persistent `MapAVL` node `[key, val, left, right, height, size]` in `15`
+exact instructions (`allocWords`). -/
+theorem MapAVL.Rep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.denote S}
+    {l rT : MapAVL (k.denote S) (v.denote S)}
+    (hp dst cursor one kReg vReg lReg rReg hReg szReg : Fin r) (x : Data r)
+    (hpos : 1 ≤ x.regs hp) (hone_ne : one ≠ cursor)
+    (hk_cur : kReg ≠ cursor) (hv_cur : vReg ≠ cursor) (hl_cur : lReg ≠ cursor)
+    (hr_cur : rReg ≠ cursor) (hh_cur : hReg ≠ cursor) (hsz_cur : szReg ≠ cursor)
+    (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp) (hhp_cur : hp ≠ cursor)
+    (hone : x.regs one = 1) (hfitHp : Fits w (x.regs hp + 6))
+    (hfitSz : Fits w (l.numNodes + 1 + rT.numNodes))
+    (hhReg : x.regs hReg = max l.cachedHeight rT.cachedHeight + 1)
+    (hszReg : x.regs szReg = l.numNodes + 1 + rT.numNodes)
+    (hk : ValRep BRep (x.regs hp) x.mem k kVal (x.regs kReg))
+    (hv : ValRep BRep (x.regs hp) x.mem v vVal (x.regs vReg))
+    (hl : MapAVL.Rep w (x.regs hp) x.mem (ValRep BRep (x.regs hp) x.mem k)
+      (ValRep BRep (x.regs hp) x.mem v) l (x.regs lReg))
+    (hr : MapAVL.Rep w (x.regs hp) x.mem (ValRep BRep (x.regs hp) x.mem k)
+      (ValRep BRep (x.regs hp) x.mem v) rT (x.regs rReg)) :
+    ∃ y, Exec w (allocWords hp dst cursor one ![kReg, vReg, lReg, rReg, hReg, szReg]) x y 15 ∧
+      y.regs hp = x.regs hp + 6 ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      MapAVL.Rep w (y.regs hp) y.mem (ValRep BRep (y.regs hp) y.mem k)
+        (ValRep BRep (y.regs hp) y.mem v)
+        (.node (kVal, vVal) (max l.cachedHeight rT.cachedHeight + 1) l rT) (y.regs dst) ∧
+      ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
+  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
+    allocWords_exec hp dst cursor one ![kReg, vReg, lReg, rReg, hReg, szReg] x hone_ne
+      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfitHp
+  have hcell' : (Block.mk (y.regs dst) 6).Realizes y.mem
+      ![x.regs kReg, x.regs vReg, x.regs lReg, x.regs rReg,
+        max l.cachedHeight rT.cachedHeight + 1, l.numNodes + 1 + rT.numNodes] := by
+    intro i; fin_cases i
+    · exact hcell 0
+    · exact hcell 1
+    · exact hcell 2
+    · exact hcell 3
+    · simpa [hhReg, Block.Realizes, Block.read] using hcell 4
+    · simpa [hszReg, Block.Realizes, Block.read] using hcell 5
+  have hlN := AVLTree.height_le_numNodes hl.heightConsistent
+  have hrN := AVLTree.height_le_numNodes hr.heightConsistent
+  have hfitH : Fits w (max l.cachedHeight rT.cachedHeight + 1) := by fits
+  exact ⟨y, hy, hyhp, hext,
+    .node (hydst ▸ hpos) (by omega) (hydst ▸ by fits) hfitH hfitSz rfl hcell'
+      (ValRep.frame hext hk) (ValRep.frame hext hv)
+      (hl.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext))
+      (hr.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)),
+    hyregs⟩
 
 /-- Allocate a 6-word persistent map-tree node `[key, val, left, right, height, size]` in `15`
 exact instructions (`allocWords`). -/
@@ -731,25 +1316,14 @@ theorem MapTreeRep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.de
       MapTreeRep w (y.regs hp) y.mem (ValRep BRep (y.regs hp) y.mem k)
         (ValRep BRep (y.regs hp) y.mem v) (l ++ (kVal, vVal) :: rL) (max hl hr + 1) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
-    allocWords_exec hp dst cursor one ![kReg, vReg, lReg, rReg, hReg, szReg] x hone_ne
-      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfitHp
-  have hcell' : (Block.mk (y.regs dst) 6).Realizes y.mem
-      ![x.regs kReg, x.regs vReg, x.regs lReg, x.regs rReg,
-        max hl hr + 1, l.length + 1 + rL.length] := by
-    intro i; fin_cases i
-    · exact hcell 0
-    · exact hcell 1
-    · exact hcell 2
-    · exact hcell 3
-    · simpa [hhReg, Block.Realizes, Block.read] using hcell 4
-    · simpa [hszReg, Block.Realizes, Block.read] using hcell 5
-  exact ⟨y, hy, hyhp, hext,
-    .node (hydst ▸ hpos) (by omega) (hydst ▸ hfitHp.of_le (by omega)) hfitH hfitSz hcell'
-      (ValRep.frame hext hk) (ValRep.frame hext hv)
-      (hlRep.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext))
-      (hrRep.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)),
-    hyregs⟩
+  rcases hlRep with ⟨tl, htl, rfl, rfl⟩
+  rcases hrRep with ⟨tr, htr, rfl, rfl⟩
+  rw [← MapAVL.numNodes_eq_length_toList tl, ← MapAVL.numNodes_eq_length_toList tr]
+    at hfitSz hszReg
+  obtain ⟨y, hy, hyhp, hext, hrep, hyregs⟩ := MapAVL.Rep.allocWords_node hp dst cursor one kReg
+    vReg lReg rReg hReg szReg x hpos hone_ne hk_cur hv_cur hl_cur hr_cur hh_cur hsz_cur hdst_cur
+    hdst_one hdst_hp hhp_cur hone hfitHp hfitSz hhReg hszReg hk hv htl htr
+  exact ⟨y, hy, hyhp, hext, ⟨_, hrep, rfl, rfl⟩, hyregs⟩
 
 private theorem MapTreeRep.read_cached_field {α β : Type} {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
     {l : List (α × β)} {h hp : ℕ} (dst ptr cursor zero : Fin r) (offset val : ℕ)
@@ -767,12 +1341,18 @@ private theorem MapTreeRep.read_cached_field {α β : Type} {Rk : α → ℕ →
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j :=
   readNullable_of_pos_spec dst ptr cursor zero offset val x hptr_cur hzero
     (fun hp0 => by
-      cases hp0 ▸ hm with | nil => exact hnil rfl rfl | node hpos _ _ _ _ _ _ _ _ _ => omega)
+      rcases hp0 ▸ hm with ⟨t, hm, hlist, hh⟩
+      cases hm with
+      | nil => exact hnil (by simp [← hlist]) (by simp [← hh])
+      | node hpos _ _ _ _ _ _ _ _ _ _ => omega)
     (fun hne => by
+      rcases hm with ⟨t, hm, rfl, rfl⟩
       generalize x.regs ptr = p at hm hne ⊢
       cases hm with
       | nil => exact absurd rfl hne
-      | node _ hb _ _ _ hcell _ _ _ _ => exact ⟨hnode rfl rfl hcell, hfit.of_le (by omega)⟩)
+      | node _ hb _ _ _ hhh hcell _ _ _ _ =>
+        exact ⟨hnode rfl hhh (by simpa only [hhh, MapAVL.numNodes_eq_length_toList] using hcell),
+          by fits⟩)
 
 /-- **`O(1)` cached map-tree height routine.** Reads the height field (offset `4`) of a
 `MapTreeRep` node, returning `0` on `nil`, in at most `5` instructions. -/
@@ -833,8 +1413,8 @@ end Constructors
 /-- Certified Word-RAM realization of an atomic operation signature `O : OpSig B` under
 `OI : OpsInterp S O` and word-functional base representation `BRep : BaseRepr S w`. Each operation
 `o : O.Op` compiles to a deterministic, width-independent routine `code o` whose `exec` certificate
-is required for every admissible represented input `a` fitting at `W` with `W + O.cost o ≤ w` and
-sufficient arena headroom, executing within `timeFactor * (O.cost o + 1)` instructions and
+is required for every admissible represented input `a` fitting at `W` with `W + O.widthDelta o ≤ w`
+and sufficient arena headroom, executing within `timeFactor * (O.cost o + 1)` instructions and
 allocating at most `spaceFactor * (O.cost o + 1)` arena words.
 
 **Register framing convention:** `exec` omits an explicit caller-register frame clause because
@@ -870,7 +1450,7 @@ structure OpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     1 ≤ x.regs hpReg →
     x.regs oneReg = 1 →
     (O.dom o).Fits S W a →
-    W + O.cost o ≤ w →
+    W + O.widthDelta o ≤ w →
     ValRep BRep (x.regs hpReg) x.mem (O.dom o) a (x.regs argReg) →
     Fits w (x.regs hpReg + spaceFactor * (O.cost o + 1)) →
     ∃ y,
@@ -878,16 +1458,6 @@ structure OpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       PrefixFrame (x.regs hpReg) (x.regs hpReg) (y.regs hpReg) x.mem y.mem ∧
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * (O.cost o + 1) ∧
       ValRep BRep (y.regs hpReg) y.mem (O.cod o) (OI.eval o a) (y.regs resReg)
-
-private theorem isRandFree_rename {B : Basis} {r r' : ℕ} (f : Fin r → Fin r') {c : Code B r}
-    (h : c.IsRandFree) : (c.rename f).IsRandFree := by
-  induction c using Code.induct with
-  | skip => trivial
-  | op _ => trivial
-  | rand _ _ => exact h
-  | seq _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
-  | branch _ _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
-  | loop _ _ ih | loopUntil _ _ ih => exact ih h
 
 /-- Embed an atomic-operation realization into a larger register file along an injective register
 map `f : Fin r → Fin r'`. Every caller register outside `Set.range f` is automatically preserved
@@ -903,7 +1473,7 @@ via `Cslib.WordRAM.Code.preserves_rename_of_forall_ne`. -/
   timeFactor := R.timeFactor
   spaceFactor := R.spaceFactor
   code o := (R.code o).rename f
-  isRandFree o := by exact isRandFree_rename f (R.isRandFree o)
+  isRandFree o := by exact Code.isRandFree_rename f (R.isRandFree o)
   not_readsWidth o := by exact mt (Code.readsWidth_rename f (R.code o)).mp (R.not_readsWidth o)
   preserves_one o := Code.preserves_rename hf (R.preserves_one o)
   exec o x a W hpos hone haFits hW haRep hSpace := by

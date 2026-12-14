@@ -398,8 +398,8 @@ theorem linearComplexity_submatrix_le {O I O' I' : Type*}
     ((realizableAtMost_iff_of_equiv eO' eI' _ _).mpr ?_)
   let fiFin : Fin (Fintype.card I') ↪ Fin (Fintype.card I) :=
     eI'.symm.toEmbedding.trans (fi.trans eI.toEmbedding)
-  let inMap (j : Fin (Fintype.card I)) : Option (K × Fin (Fintype.card I')) :=
-    if hj : ∃ i, fiFin i = j then some (1, hj.choose) else none
+  let inMap : Fin (Fintype.card I) → Option (K × Fin (Fintype.card I')) :=
+    Function.extend fiFin (fun i => some (1, i)) (fun _ => none)
   let foFin : Fin (Fintype.card O') → Fin (Fintype.card O) := eO ∘ fo ∘ eO'.symm
   let c' := (c.comp (scaledOptionWiring inMap)).comapOutputs foFin
   refine ⟨c', hfan.comp ((fanInAtMost_one_scaledOptionWiring inMap).mono (by decide)),
@@ -409,24 +409,22 @@ theorem linearComplexity_submatrix_le {O I O' I' : Type*}
       Function.comp_apply, Equiv.symm_apply_apply]
     have hval (j : Fin (Fintype.card I)) :
         (scaledOptionWiring inMap).eval (affineInterpretation K) x j =
-          if hj : ∃ i, fiFin i = j then x hj.choose else 0 := by
+          Function.extend fiFin x (fun _ => 0) j := by
       rw [eval_scaledOptionWiring]
-      dsimp only [inMap]
-      split_ifs <;> simp
+      by_cases hj : ∃ i, fiFin i = j
+      · obtain ⟨i, rfl⟩ := hj
+        simp [inMap, fiFin.injective.extend_apply]
+      · simp [inMap, Function.extend_apply' _ _ _ hj]
     simp_rw [hval]
     rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image fiFin))]
     · rw [Finset.sum_image (fun _ _ _ _ h => fiFin.injective h)]
       refine Finset.sum_congr rfl fun i _ => ?_
-      have hex : ∃ i', fiFin i' = fiFin i := ⟨i, rfl⟩
-      have hch : hex.choose = i := fiFin.injective hex.choose_spec
-      rw [dite_eq_left hex, hch]
+      rw [fiFin.injective.extend_apply]
       simp only [fiFin, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
         Equiv.symm_apply_apply]
     · intro j _ hj
-      have hnot : ¬ ∃ i, fiFin i = j := by
-        rintro ⟨i, rfl⟩
-        exact hj (Finset.mem_image_of_mem fiFin (Finset.mem_univ i))
-      simp [hnot]
+      rw [Function.extend_apply' _ _ _ fun ⟨i, hi⟩ =>
+        hj (hi ▸ Finset.mem_image_of_mem fiFin (Finset.mem_univ i)), mul_zero]
   · change (c.comp (scaledOptionWiring inMap)).multiarySize ≤ linearComplexity M
     rw [multiarySize_comp, multiarySize_scaledOptionWiring, zero_add]
     exact hmult

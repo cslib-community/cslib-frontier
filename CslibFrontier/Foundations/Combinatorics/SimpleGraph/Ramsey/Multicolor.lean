@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.EdgeLabeling
 
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 
@@ -134,19 +135,12 @@ private lemma exists_isNClique_aux {c : ℕ} (hc : 2 ≤ c) :
         (s.erase v).filter fun w ↦ (C.labelGraph i).Adj v w
       have hsum_part : (∑ i : Fin c, #(part i)) = #s - 1 :=
         sum_card_colorFilter_eq_card_erase C hv
-      have hex_color : ∃ i : Fin c, c ^ M ≤ #(part i) := by
-        by_contra hall
-        push Not at hall
-        have hle_each : ∀ i ∈ (univ : Finset (Fin c)), #(part i) ≤ c ^ M - 1 :=
-          fun i _ ↦ Nat.le_sub_one_of_lt (hall i)
-        have hsum_le : (∑ i : Fin c, #(part i)) ≤ c * (c ^ M - 1) := by
-          simpa using Finset.sum_le_card_nsmul univ (fun i ↦ #(part i)) (c ^ M - 1) hle_each
-        have hcle : c ≤ c ^ (M + 1) := Nat.le_self_pow (by omega) c
-        have hmul : c * (c ^ M - 1) = c ^ (M + 1) - c := by
-          rw [Nat.mul_sub_one, pow_succ']
-        rw [hsum_part, hmul] at hsum_le
-        omega
-      obtain ⟨i₀, hi₀⟩ := hex_color
+      obtain ⟨i₀, -, hi₀'⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := (univ : Finset (Fin c)))
+        (f := fun i ↦ #(part i)) (c := c ^ M - 1) <| by
+          have hcle : c ≤ c ^ (M + 1) := Nat.le_self_pow (by omega) c
+          rw [hsum_part, card_univ, Fintype.card_fin, Nat.cast_id, Nat.mul_sub_one, ← pow_succ']
+          omega
+      have hi₀ : c ^ M ≤ #(part i₀) := by omega
       let t' : Fin c → ℕ := Function.update t i₀ (t i₀ - 1)
       have ht'_sum : (∑ j : Fin c, (t' j - 1)) = M := by
         have h2 : 2 ≤ t i₀ := hle1 i₀
@@ -251,6 +245,29 @@ theorem exists_monochromatic_isNClique {c n : ℕ} [Fintype V]
     (h : multicolorRamsey c n ≤ Fintype.card V) (C : TopEdgeLabeling V (Fin c)) :
     ∃ (i : Fin c) (S : Finset V), (C.labelGraph i).IsNClique n S :=
   multicolorRamsey_le_card_iff.mp h C
+
+/-- **Ramsey's theorem for ordered pairs**: if a linearly ordered finite set has at least the
+`|C|`-colour Ramsey number of `n` elements, every colouring of its ordered pairs by `C` is constant
+on the pairs of some `n`-subset. -/
+theorem exists_monochromatic_ordered_pairs [Fintype V] [LinearOrder V] {C : Type*}
+    [Fintype C] {n : ℕ} (h : multicolorRamsey (Fintype.card C) n ≤ Fintype.card V)
+    (χ : V → V → C) :
+    ∃ (k : C) (S : Finset V), S.card = n ∧ ∀ x ∈ S, ∀ y ∈ S, x < y → χ x y = k := by
+  set e := Fintype.equivFin C
+  let L : TopEdgeLabeling V (Fin (Fintype.card C)) :=
+    EdgeLabeling.mk (fun x y _ => e (if x < y then χ x y else χ y x)) fun x y H => by
+      have hxy : x ≠ y := H
+      rcases lt_or_gt_of_ne hxy with h | h
+      · simp [h, not_lt.2 h.le]
+      · simp [h, not_lt.2 h.le]
+  obtain ⟨i, S, hS⟩ := exists_monochromatic_isNClique h L
+  refine ⟨e.symm i, S, hS.card_eq, fun x hx y hy hxy => ?_⟩
+  have hadj := hS.isClique hx hy (ne_of_lt hxy)
+  rw [TopEdgeLabeling.labelGraph_adj] at hadj
+  obtain ⟨H, hH⟩ := hadj
+  rw [EdgeLabeling.get_mk] at hH
+  simp only [hxy, ↓reduceIte] at hH
+  rw [← hH, Equiv.symm_apply_apply]
 
 /-- Negated characterization `Fintype.card V < multicolorRamsey c n`. -/
 theorem card_lt_multicolorRamsey_iff {c n : ℕ} [Fintype V] :

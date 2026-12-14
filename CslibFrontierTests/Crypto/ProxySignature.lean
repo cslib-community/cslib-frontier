@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.ProxySignature
+import CslibFrontier.Crypto.Computational.DiffieHellman
+import CslibFrontier.Crypto.Protocols.ProxySignature.Word
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -16,10 +19,11 @@ import Mathlib.Tactic.NormNum.Prime
 Exercises `Cslib.Crypto.Protocols.ProxySignature` over `ZMod 7`: honest delegation and proxy
 signing, `DecidableEq` on `Delegation` and `ProxySig`, two-fork extraction of `skO`, `skProxy`,
 and `skP` (`decide +kernel`), cross-proxy hijacking rejection (`pkE7 ≠ pkP7`), tampered warrant
-and wrong-key/delegation rejections, and the `g = 0` degeneracy boundary.
+and wrong-key/delegation rejections, and the `g = 0` degeneracy boundary, plus PPT non-vacuity
+witnesses for `wordDelegationForkGame` and `wordProxySigForkGame`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ProxySignature
 
@@ -111,5 +115,142 @@ example :
   decide +kernel
 
 end ExtractionTests
+
+section WordForkTests
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+private def zeroGuessDelForkAdv (F : PrimeOrderGroupFamily) : WordDelegationForkAdversary F :=
+  fun _ input =>
+    let z := F.encode input.1 0
+    pure ⟨0, ⟨[], z, 0⟩, 1, ⟨[], z, 0⟩⟩
+
+private theorem isPPTOn_zeroGuessDelForkAdv (F : PrimeOrderGroupFamily) :
+    IsPPTOn F.encDiscreteLogInput encWordDelegationForkTranscript
+      (fun x => zeroGuessDelForkAdv F x.1 x.2) := by
+  have hd : ComputableInPolyTime
+      (fun (_, d, _) => d : ℕ × F.Desc × List Bool → F.Desc)
+      F.encDiscreteLogInput F.encDesc := by polytime
+  have _ := F.computableInPolyTime_encode_zero hd
+  have hdet : ComputableInPolyTime
+      (fun (_, d, _) =>
+        let z := F.encode d 0
+        (⟨0, ⟨[], z, 0⟩, 1, ⟨[], z, 0⟩⟩ : WordDelegationForkTranscript) :
+        ℕ × F.Desc × List Bool → WordDelegationForkTranscript)
+      F.encDiscreteLogInput encWordDelegationForkTranscript := by polytime
+  exact hdet.isPPTOn.congr fun ⟨_, _, _⟩ => rfl
+
+private theorem zeroGuess_iff (F : PrimeOrderGroupFamily) (d : F.Desc) (sk : ZMod (F.order d)) :
+    (0 : ZMod (F.order d)) ≠ 1 ∧
+      F.encode d (0 - (1 : ZMod (F.order d)) • (sk • F.generator d)) = F.encode d 0 ↔
+    0 = sk := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have hneg : -(sk • F.generator d) = 0 := by
+      simpa only [zero_sub, one_smul] using F.encode_injective d h.2
+    exact (F.smul_generator_injective d (by simpa only [neg_eq_zero, zero_smul] using hneg)).symm
+  · subst h
+    simp
+
+/-- Non-vacuity witness for `wordDelegationForkGame`: for every `PrimeOrderGroupFamily` `F` and
+group `d : F.Desc`, the uniform strict-PPT adversary `zeroGuessDelForkAdv F` wins on the point
+setup `PMF.pure d` with exact positive probability `(F.order d : ℝ≥0)⁻¹`. -/
+example (F : PrimeOrderGroupFamily) (d : F.Desc) (n : ℕ) :
+    IsPPTOn F.encDiscreteLogInput encWordDelegationForkTranscript
+      (fun x => zeroGuessDelForkAdv F x.1 x.2) ∧
+    Game.succProbability
+      (wordDelegationForkGame F (fun _ => PMF.pure d) (zeroGuessDelForkAdv F) n) =
+      (F.order d : ℝ≥0)⁻¹ := by
+  refine ⟨isPPTOn_zeroGuessDelForkAdv F, ?_⟩
+  have hgame :
+      wordDelegationForkGame F (fun _ => PMF.pure d) (zeroGuessDelForkAdv F) n =
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skO => PMF.pure (decide (0 = skO)) := by
+    simp only [wordDelegationForkGame, zeroGuessDelForkAdv, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.pure_bind, ProbComp.eval_pure]
+    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (F.order d)))) (funext fun skO => ?_)
+    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
+    simpa only [Nat.cast_zero, Nat.cast_one, zero_smul, sub_zero, true_and, and_true] using
+      zeroGuess_iff F d skO
+  rw [hgame, Game.succProbability, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true,
+    ZMod.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+
+private def zeroDelGen (F : PrimeOrderGroupFamily) :
+    ∀ (_n : ℕ) (d : F.Desc), List Bool → ProbComp (GroupSuppliedDelegation F d) :=
+  fun _ _ _ => pure ⟨0, ⟨[], 0, 0⟩⟩
+
+private def zeroGuessSigForkAdv (F : PrimeOrderGroupFamily) : WordProxySigForkAdversary F :=
+  fun _ inp =>
+    let z := F.encode inp.desc 0
+    pure ⟨0, ⟨[], z, z, 0⟩, 1, ⟨[], z, z, 0⟩⟩
+
+private theorem isPPTOn_zeroDelGen (F : PrimeOrderGroupFamily) :
+    IsPPTOn F.encDiscreteLogInput encBits
+      (fun (n, d, pkP) => encGroupSuppliedDelegation F d <$> zeroDelGen F n d pkP) := by
+  have hd : ComputableInPolyTime
+      (fun (_, d, _) => d : ℕ × F.Desc × List Bool → F.Desc)
+      F.encDiscreteLogInput F.encDesc := by polytime
+  have _ := F.computableInPolyTime_encode_zero hd
+  have hdet : ComputableInPolyTime
+      (fun (_, d, _) =>
+        let z := F.encode d 0
+        encProd encBits (encProd encBits (encProd encBits encNat)) (z, [], z, 0) :
+        ℕ × F.Desc × List Bool → List Bool)
+      F.encDiscreteLogInput encBits := by polytime
+  exact hdet.isPPTOn.congr fun ⟨_, _, _⟩ => by
+    simp [zeroDelGen, encGroupSuppliedDelegation_apply, encGroupDelegation_apply, encProd_apply]
+
+private theorem isPPTOn_zeroGuessSigForkAdv (F : PrimeOrderGroupFamily) :
+    IsPPTOn (encProd encUnary (encWordProxySigForkInput F)) encWordProxySigForkTranscript
+      (fun x => zeroGuessSigForkAdv F x.1 x.2) := by
+  have hd : ComputableInPolyTime
+      (fun (_, inp) => inp.desc : ℕ × WordProxySigForkInput F → F.Desc)
+      (encProd encUnary (encWordProxySigForkInput F)) F.encDesc := by polytime
+  have _ := F.computableInPolyTime_encode_zero hd
+  have hdet : ComputableInPolyTime
+      (fun (_, inp) =>
+        let z := F.encode inp.desc 0
+        (⟨0, ⟨[], z, z, 0⟩, 1, ⟨[], z, z, 0⟩⟩ : WordProxySigForkTranscript) :
+        ℕ × WordProxySigForkInput F → WordProxySigForkTranscript)
+      (encProd encUnary (encWordProxySigForkInput F)) encWordProxySigForkTranscript := by polytime
+  exact hdet.isPPTOn.congr fun ⟨_, _⟩ => rfl
+
+/-- Non-vacuity witness for `wordProxySigForkGame`: for every `PrimeOrderGroupFamily` `F`,
+delegation hash `Hw`, and group `d : F.Desc`, the uniform strict-PPT pair `(zeroDelGen F,
+zeroGuessSigForkAdv F)` wins on `PMF.pure d` with exact positive probability
+`(F.order d : ℝ≥0)⁻¹`. -/
+example (F : PrimeOrderGroupFamily)
+    (Hw : ∀ d, List Bool → F.Carrier d → F.Carrier d → ZMod (F.order d))
+    (d : F.Desc) (n : ℕ) :
+    IsPPTOn F.encDiscreteLogInput encBits
+      (fun (n, d, pkP) => encGroupSuppliedDelegation F d <$> zeroDelGen F n d pkP) ∧
+    IsPPTOn (encProd encUnary (encWordProxySigForkInput F)) encWordProxySigForkTranscript
+      (fun x => zeroGuessSigForkAdv F x.1 x.2) ∧
+    Game.succProbability
+      (wordProxySigForkGame F Hw (fun _ => PMF.pure d)
+        (zeroDelGen F) (zeroGuessSigForkAdv F) n) =
+      (F.order d : ℝ≥0)⁻¹ := by
+  refine ⟨isPPTOn_zeroDelGen F, isPPTOn_zeroGuessSigForkAdv F, ?_⟩
+  have hdel (pkP : F.Carrier d) :
+      verifyDelegation (F.generator d) (Hw d) 0 pkP ⟨[], 0, 0⟩ = true := by
+    change (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod (F.order d)))
+      (F.generator d)).Accepts 0 0 (Hw d [] pkP 0) 0
+    rw [SigmaProtocol.schnorr_accepts_iff]
+    simp
+  have hpkProxy (pkP : F.Carrier d) : proxyPubKey (Hw d) 0 pkP [] 0 = pkP := by
+    simp [proxyPubKey]
+  have hgame :
+      wordProxySigForkGame F Hw (fun _ => PMF.pure d)
+          (zeroDelGen F) (zeroGuessSigForkAdv F) n =
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skP => PMF.pure (decide (0 = skP)) := by
+    simp only [wordProxySigForkGame, zeroDelGen, zeroGuessSigForkAdv, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.pure_bind, ProbComp.eval_pure]
+    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (F.order d)))) (funext fun skP => ?_)
+    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
+    simpa only [hdel, hpkProxy, Nat.cast_zero, Nat.cast_one, zero_smul, sub_zero, true_and,
+      and_true] using zeroGuess_iff F d skP
+  rw [hgame, Game.succProbability, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true,
+    ZMod.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+
+end WordForkTests
 
 end CslibFrontierTests.Crypto.ProxySignature

@@ -16,11 +16,14 @@ of drift is reported. Separate aggregator tests require both jobs to succeed and
 publication output is forwarded from `lean-checks`.
 """
 
+import ast
+from dataclasses import dataclass
 import importlib.util
 import io
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -42,14 +45,18 @@ SOURCE_CHECK_NAMES = frozenset({
     "Test Python tooling",
     "Operator manual links and excerpts",
     "Source hygiene",
+    "New-file line-count limit",
     "Bibliography cross-index",
     "Forbid TimeM",
     "Encoding readability ratchet (changed modules)",
     "Encoding readability report",
-    "Projection chain ratchet (changed modules)",
-    "Projection chain report",
-    "Dead code (changed files)",
+    "Hardness assumptions locator ratchet",
+    "Reduction witness gap ratchet",
+    "Foundations layering ratchet",
     "Documentation pins",
+    "Documentation pins (bump/next)",
+    "Dependency pins follow upstream cslib",
+    "bump/next accepts only Lean repairs",
     "Playground Lean declaration links",
 })
 PR_NOTICE_NAMES = frozenset({
@@ -57,6 +64,8 @@ PR_NOTICE_NAMES = frozenset({
     "Long-proof notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
+    "Quality pass notice (advisory)",
+    "PR title",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
 # base commit, which `full_check.py` passes as `BASE` instead.
@@ -261,7 +270,9 @@ class WorkflowParityTests(unittest.TestCase):
 
     def test_post_build_audits_follow_the_build(self):
         names = [step.name for step in full.STEPS]
-        for audit in ("Tidy statement ratchet", "Result registry references", "Changed-file lints"):
+        for audit in ("Tidy statement ratchet", "Result registry references",
+                      "Changed-file lints", "Dead code (changed files)",
+                      "Projection chain ratchet (changed modules)"):
             self.assertGreater(names.index(audit), names.index("lake build"))
 
     def test_only_pull_requests_and_manual_runs_lint(self):
@@ -272,6 +283,26 @@ class WorkflowParityTests(unittest.TestCase):
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
                       lean["lake lint (affected modules)"]["run"])
         self.assertEqual(lean["lake lint"]["run"], "lake lint")
+
+    def test_documentation_pins_stays_strict_outside_bump_next(self):
+        source = {step["name"]: step for step in self.named_by_job["source-checks"]}
+        strict = source["Documentation pins"]
+        bump = source["Documentation pins (bump/next)"]
+        self.assertEqual(strict["run"], "python3 -B scripts/check_docs.py --config-only")
+        self.assertEqual(
+            strict["if"],
+            "!(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') && "
+            "!(github.event_name == 'pull_request' && github.base_ref == 'bump/next')",
+        )
+        self.assertEqual(
+            bump["run"],
+            "python3 -B scripts/check_docs.py --config-only --allow-toolchain-lag",
+        )
+        self.assertEqual(
+            bump["if"],
+            "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') || "
+            "(github.event_name == 'pull_request' && github.base_ref == 'bump/next')",
+        )
 
     def test_daily_workflow_lints_main_and_reports_failures(self):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
@@ -298,6 +329,20 @@ class WorkflowParityTests(unittest.TestCase):
                                  "${{ !cancelled() && steps.build.outcome == 'success' }}")
                 self.assertGreater(names.index(name), names.index("lake lint"))
                 self.assertLess(names.index(name), names.index(report["name"]))
+        staleness_name = "Headline meaning-hash staleness report"
+        self.assertEqual(steps[staleness_name]["run"],
+                         "python3 -B scripts/audit_packet.py --check-stale")
+        self.assertEqual(steps[staleness_name]["continue-on-error"], "true")
+        self.assertEqual(steps[staleness_name]["if"], "${{ !cancelled() }}")
+        self.assertGreater(names.index(staleness_name), names.index("lake lint"))
+        self.assertLess(names.index(staleness_name), names.index(report["name"]))
+        shake_name = "Missing direct upstream imports report (lake shake)"
+        self.assertEqual(steps[shake_name]["run"], "python3 -B scripts/shake_report.py --github")
+        self.assertEqual(steps[shake_name]["continue-on-error"], "true")
+        self.assertEqual(steps[shake_name]["if"],
+                         "${{ !cancelled() && steps.build.outcome == 'success' }}")
+        self.assertGreater(names.index(shake_name), names.index("lake lint"))
+        self.assertLess(names.index(shake_name), names.index(report["name"]))
 
     def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
@@ -469,10 +514,16 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         readers = [step for step in self.steps
                    if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
         self.assertEqual([step.get("id") for step in readers],
-                         ["ancestor-handoff", "pr-handoff", "main-handoff"])
+                         ["ancestor-handoff", "pr-handoff", "main-handoff", "pr-publication"])
         for step in readers:
-            self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
             self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
+            if step["id"] == "pr-publication":  # Uses gh only, never the ranged build downloader.
+                self.assertIn("steps.remote-cache.outputs.miss == 'true'", step["if"])
+                self.assertIn("runner.environment == 'github-hosted'", step["if"])
+                self.assertIn("github.base_ref == 'main'", step["if"])
+                self.assertNotIn("continue-on-error", step)
+            else:
+                self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that
@@ -598,7 +649,31 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(step["if"], self.ENABLED)
-        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}\n"
+                         "lookup-only: ${{ steps.lake-volume.outputs.hit == 'true' }}")
+
+    def test_merge_group_handoff_staging_requires_restored_packages_cache(self):
+        stage = self.step("Stage merge-group build outputs")
+        upload = self.step("Upload merge-group build outputs")
+        self.assertLess(self.at("Restore .lake/packages from the Actions cache"),
+                        self.at("Stage merge-group build outputs"))
+        self.assertLess(self.at("Stage merge-group build outputs"),
+                        self.at("Upload merge-group build outputs"))
+        self.assertEqual(stage.get("id"), "cache-handoff")
+        condition = stage["if"]
+        for required in (
+            "github.event_name == 'merge_group'",
+            "vars.DISABLE_BUILD_HANDOFF != '1'",
+            "vars.DISABLE_BUILD_HANDOFF != 'true'",
+            "steps.packages-cache.outcome == 'success'",
+            "steps.packages-cache.outputs.cache-hit == 'true'",
+        ):
+            self.assertIn(required, condition)
+        self.assertNotRegex(condition, r"always\(\)|cancelled\(\)|failure\(\)")
+        self.assertIn("PACKAGES_CACHE_OUTCOME: ${{ steps.packages-cache.outcome }}", stage["env"])
+        self.assertIn("PACKAGES_CACHE_HIT: ${{ steps.packages-cache.outputs.cache-hit }}",
+                      stage["env"])
+        self.assertIn("steps.cache-handoff.outputs.artifact-name != ''", upload["if"])
 
     def test_handoff_first_order_needs_the_variable_and_a_usable_handoff(self):
         step = self.step("Choose the restore order")
@@ -657,9 +732,15 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
     def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
         save = self.step("Save .lake/packages to the Actions cache")
+        self.assertEqual(save.get("id"), "save-packages")
         self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && " + self.ENABLED
                          + " && steps.packages-cache.outputs.cache-primary-key != ''"
                          " && steps.packages-cache.outputs.cache-hit != 'true'"
+                         # Later jobs skip the Mathlib download after a hit, so they never repair
+                         # an entry saved after a failed download (#12389).
+                         # A hit on the cache volume has the same guarantee (#12122).
+                         " && (steps.mathlib-cache.outputs.restored == 'true' ||"
+                         " steps.lake-volume.outputs.hit == 'true')"
                          " && steps.build.outcome == 'success' }}")
         self.assertEqual(save["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
@@ -671,7 +752,9 @@ class SplitLakeRestoreTests(unittest.TestCase):
     def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
         name = "Delete superseded .lake entries from the Actions cache"
         self.assertNotIn(name, self.names)
-        self.assertEqual(self.step("Save .lake/build to the Actions cache").get("id"), "save-build")
+        save_build = self.step("Save .lake/build to the Actions cache")
+        self.assertEqual(save_build.get("id"), "save-build")
+        self.assertIn("vars.ENABLE_ACTIONS_BUILD_SNAPSHOT == 'true'", save_build["if"])
         # The job that builds pull requests and merge groups cannot write to Actions.
         build = job_lines(self.text, "lean-checks")
         build = build[:build.index("    steps:")]
@@ -679,13 +762,18 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertNotIn("      actions: write", build)
         self.assertIn("      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}",
                       build)
+        self.assertIn(
+            "      packages-ready: ${{ (steps.packages-cache.outputs.cache-hit == 'true' || "
+            "steps.save-packages.outcome == 'success') && 'true' || '' }}", build)
         self.assertIn("      snapshot-key: ${{ steps.save-build.outcome == 'success' && "
                       "steps.lake-cache.outputs.cache-primary-key || '' }}", build)
         job = job_lines(self.text, "prune-lake-caches")
         job = [line.strip() for line in job[:job.index("    steps:")]]
         for line in ("needs: lean-checks", "continue-on-error: true", "actions: write",
                      "${{ !cancelled() && " + self.MAIN + " &&",
-                     "needs.lean-checks.outputs.snapshot-key != '' }}"):
+                     "needs.lean-checks.outputs.packages-key != '' &&",
+                     "(needs.lean-checks.outputs.snapshot-key != '' ||",
+                     "needs.lean-checks.outputs.packages-ready == 'true') }}"):
             self.assertIn(line, job)
         checkout, prune = job_steps(self.text, "prune-lake-caches")
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
@@ -700,6 +788,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
         gate = job_steps(self.text, "cold-cache-gate")
         env = next(step["env"] for step in gate if "env" in step)
         self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", env)
+        select = job_steps(self.text, "select-checks")
+        probe = next(step for step in select if step.get("id") == "cold-cache")
+        self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", probe["env"])
+        self.assertEqual(probe.get("continue-on-error"), "true")
+        self.assertIn("timeout-minutes", probe)
 
     def test_other_workflows_read_both_entries_with_the_same_keys(self):
         for name in ("guide.yml", "daily-lint.yml"):
@@ -712,7 +805,7 @@ class SplitLakeRestoreTests(unittest.TestCase):
                 self.assertNotIn("actions/cache/save", text)
 
 
-TIDY = "          python3 -B scripts/check_tidy_surface.py\n"
+TIDY = "          python3 -B scripts/check_tidy_surface.py --no-build-check\n"
 REGISTRY = ('      - name: "Result registry references"\n'
             "        run: python3 -B scripts/results_registry.py --compiled\n")
 
@@ -834,6 +927,287 @@ class RunnerTests(unittest.TestCase):
             run.assert_called_once()
 
 
+class PrePushAdvisoryTests(unittest.TestCase):
+    """`full_check.py` advisory mode and `scripts/check.sh --pre-push` cover all CI advisories."""
+
+    def test_advisory_steps_cover_every_ci_only_advisory(self):
+        ci_advisories = {name for name in full.CI_ONLY if name.endswith("(advisory)")}
+        covered = {step.ci_step for step in full.ADVISORY_STEPS}
+        self.assertEqual(covered, ci_advisories)
+        commands = [cmd for step in full.ADVISORY_STEPS for cmd in step.commands]
+        for expected in (
+            "scripts/proof_copies.py",
+            "scripts/proof_lengths.py",
+            "scripts/check_hub_impact.py",
+            "scripts/parallel_defs.py --base",
+            "scripts/parallel_defs.py --theorems",
+            "scripts/frontier_lint.py tactics",
+            "scripts/frontier_lint.py dead-code --pure-imports",
+            "scripts/check_pr_names.py --file",
+            "scripts/check_quality_pass.py --file",
+        ):
+            self.assertTrue(any(expected in cmd for cmd in commands), expected)
+
+    def _run_advisories(self, steps, root: Path, temp: str, base: str = "base-ref", **kwargs):
+        out = io.StringIO()
+        with patch.object(full.tempfile, "tempdir", temp):
+            status = full.run_advisories(steps, base, root=root, out=out, **kwargs)
+            leftover = sorted(p.name for p in Path(temp).glob("cslib-frontier-advisory.*"))
+        return status, out.getvalue(), leftover
+
+    @staticmethod
+    def _init_repo(root: Path) -> str:
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True, env=env)
+        (root / "README.md").write_text("base\n")
+        subprocess.run(["git", "add", "README.md"], cwd=root, check=True, env=env)
+        subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "base"],
+                       cwd=root, check=True, env=env)
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+    def test_source_compiled_and_pr_body_gating_and_output(self):
+        steps = (
+            full.AdvisoryStep("src", "c1", ('echo "notice for $BASE"',)),
+            full.AdvisoryStep("silent", "c2", ("true",)),
+            full.AdvisoryStep("lean", "c3", ("echo lean-ran",), requires="lean_build"),
+            full.AdvisoryStep("flint", "c4", ("echo flint-ran",), requires="frontier_lint"),
+            full.AdvisoryStep(
+                "body", "c5", ('echo "file=$PR_BODY base=$BASE"',),
+                requires="pr_body",
+                pr_commands=('echo "pr=$PR_NUMBER base=$BASE"',),
+            ),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            # Non-git cold checkout falls back to literal base ref and runs only source steps.
+            status, out, leftover = self._run_advisories(steps, root, temp)
+            self.assertEqual((status, leftover), (0, []))
+            self.assertIn("ok    src\nnotice for base-ref\n", out)
+            self.assertIn("ok    silent\n", out)
+            self.assertIn("skip  lean (", out)
+            self.assertIn("skip  flint (no .lake/build/lib/lean", out)
+            self.assertIn("skip  body (pass --pr-body FILE or --pr N)\n", out)
+            self.assertIn("Advisory summary: 2 ok, 3 skipped, 0 failed\n", out)
+
+            # Git repo with build dirs and a stale frontier_lint binary: lean runs, flint skips.
+            base_sha = self._init_repo(root)
+            (root / ".lake/packages").mkdir(parents=True)
+            (root / ".lake/build/lib/lean").mkdir(parents=True)
+            bin_path = root / ".lake/build/bin/frontier_lint"
+            bin_path.parent.mkdir(parents=True)
+            bin_path.write_text("#!/bin/sh\n")
+            bin_path.chmod(0o755)
+            src_path = root / "scripts/FrontierLint.lean"
+            src_path.parent.mkdir(parents=True)
+            src_path.write_text("-- newer\n")
+            os.utime(bin_path, (1000, 1000))
+            os.utime(src_path, (2000, 2000))
+            body_file = Path(temp) / "my pr body.md"
+            body_file.write_text("hello\n")
+            status, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body_file)
+            self.assertEqual(status, 0)
+            self.assertIn("ok    lean\nlean-ran\n", out)
+            self.assertIn("skip  flint (", out)
+            self.assertIn(f"ok    body\nfile={body_file} base={base_sha}\n", out)
+            self.assertIn("Advisory summary: 4 ok, 1 skipped, 0 failed\n", out)
+
+            # Fresh frontier_lint binary and --pr N mode: all 5 run.
+            os.utime(bin_path, (3000, 3000))
+            status, out, _ = self._run_advisories(steps, root, temp, base="main", pr_number=42)
+            self.assertEqual(status, 0)
+            self.assertIn("ok    flint\nflint-ran\n", out)
+            self.assertIn(f"ok    body\npr=42 base={base_sha}\n", out)
+            self.assertIn("Advisory summary: 5 ok, 0 skipped, 0 failed\n", out)
+
+    def test_compiled_advisories_skip_stale_or_orphan_outputs_and_resolve_merge_base(self):
+        steps = (
+            full.AdvisoryStep("lean", "c1", ("echo lean-ran",), requires="lean_build"),
+            full.AdvisoryStep("flint", "c2", ("echo flint-ran",), requires="frontier_lint"),
+            full.AdvisoryStep("body", "c3", ('echo "base=$BASE"',), requires="pr_body",
+                              pr_commands=('echo "base=$BASE"',)),
+        )
+        env_git = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            merge_base = self._init_repo(root)
+            # Diverge `main` ahead of `feature` so `main` != `git merge-base HEAD main`.
+            subprocess.run(["git", "checkout", "-qb", "feature"], cwd=root, check=True, env=env_git)
+            mod_src = root / "CslibFrontier/Demo.lean"
+            mod_src.parent.mkdir(parents=True)
+            mod_src.write_text("def x := 1\n")
+            subprocess.run(["git", "add", "CslibFrontier/Demo.lean"], cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "feat"],
+                           cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "checkout", "-q", "main"], cwd=root, check=True, env=env_git)
+            (root / "CslibFrontier").mkdir(exist_ok=True)
+            (root / "CslibFrontier/Other.lean").write_text("def y := 2\n")
+            subprocess.run(["git", "add", "CslibFrontier/Other.lean"], cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "main-advance"],
+                           cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "checkout", "-q", "feature"], cwd=root, check=True, env=env_git)
+
+            (root / ".lake/packages").mkdir(parents=True)
+            lib = root / ".lake/build/lib/lean/CslibFrontier"
+            lib.mkdir(parents=True)
+            bin_path = root / ".lake/build/bin/frontier_lint"
+            bin_path.parent.mkdir(parents=True)
+            bin_path.write_text("#!/bin/sh\n")
+            bin_path.chmod(0o755)
+            body = Path(temp) / "body.md"
+            body.write_text("desc\n")
+
+            # Stale .olean (older than Demo.lean) -> both compiled advisories skip; BASE is merge_base.
+            olean = lib / "Demo.olean"
+            olean.write_bytes(b"old")
+            os.utime(olean, (1000, 1000))
+            os.utime(mod_src, (2000, 2000))
+            status, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertEqual(status, 0)
+            self.assertIn("skip  lean (missing or stale build outputs for 1 changed module(s), "
+                          "e.g. CslibFrontier/Demo.lean", out)
+            self.assertIn("skip  flint (missing or stale build outputs", out)
+            self.assertIn(f"ok    body\nbase={merge_base}\n", out)
+
+            # Fresh .olean but orphan .olean.server (missing .olean.private) -> still skipped.
+            os.utime(olean, (3000, 3000))
+            server = lib / "Demo.olean.server"
+            server.write_bytes(b"srv")
+            os.utime(server, (3000, 3000))
+            _, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertIn("skip  lean (missing or stale build outputs", out)
+
+            # Fresh paired .olean.private, still missing .ilean -> lean runs, flint skips.
+            private = lib / "Demo.olean.private"
+            private.write_bytes(b"prv")
+            os.utime(private, (3000, 3000))
+            _, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertIn("ok    lean\nlean-ran\n", out)
+            self.assertIn("skip  flint (missing or stale build outputs", out)
+
+            # Fresh .ilean -> both compiled advisories run.
+            ilean = lib / "Demo.ilean"
+            ilean.write_bytes(b"il")
+            os.utime(ilean, (3000, 3000))
+            _, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertIn("ok    lean\nlean-ran\n", out)
+            self.assertIn("ok    flint\nflint-ran\n", out)
+
+            # Empty pr_commands in --pr mode raises ValueError instead of running a no-op.
+            bad_step = (full.AdvisoryStep("bad", "c", ("true",), requires="pr_body"),)
+            with self.assertRaisesRegex(ValueError, "no pr_commands"):
+                self._run_advisories(bad_step, root, temp, base="main", pr_number=7)
+
+    def test_failing_advisory_keeps_logs_and_returns_nonzero(self):
+        steps = (
+            full.AdvisoryStep("broken", "c1", ('printf "boom"', "false")),
+            full.AdvisoryStep("after", "c2", ("echo still-ran",)),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            status, out, leftover = self._run_advisories(steps, root, temp)
+            self.assertEqual(status, 1)
+            self.assertEqual(len(leftover), 1)
+            self.assertIn("FAIL  broken\nboom\nok    after\nstill-ran\n", out)
+            self.assertIn("Advisory summary: 1 ok, 0 skipped, 1 failed\n", out)
+            self.assertIn("Full logs: ", out)
+
+    def test_main_advisory_flags_and_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            body = Path(temp) / "body.md"
+            body.write_text("desc\n")
+            with patch.object(full.check_vm_map_count, "preflight", return_value=1) as preflight, \
+                 patch.object(full, "run_steps", return_value=0) as run_steps, \
+                 patch.object(full, "run_advisories", return_value=0) as run_adv:
+                self.assertEqual(
+                    full.main(["--advisory-only", "--base", "abc", "--pr-body", str(body)]), 0)
+                preflight.assert_not_called()
+                run_steps.assert_not_called()
+                run_adv.assert_called_once_with(
+                    full.ADVISORY_STEPS, "abc", pr_body=body.resolve(), pr_number=None)
+
+            with patch.object(full.check_vm_map_count, "preflight", return_value=0), \
+                 patch.object(full, "run_steps", return_value=0) as run_steps, \
+                 patch.object(full, "run_advisories", return_value=1) as run_adv:
+                self.assertEqual(full.main(["--advisories", "--pr", "123"]), 1)
+                run_steps.assert_called_once()
+                run_adv.assert_called_once_with(
+                    full.ADVISORY_STEPS, "origin/main", pr_body=None, pr_number=123,
+                    fresh_build=True)
+
+            # A failed required build must NOT pass fresh_build=True to run_advisories.
+            with patch.object(full.check_vm_map_count, "preflight", return_value=0), \
+                 patch.object(full, "run_steps", return_value=1), \
+                 patch.object(full, "run_advisories", return_value=0) as run_adv:
+                self.assertEqual(full.main(["--advisories"]), 1)
+                run_adv.assert_called_once_with(
+                    full.ADVISORY_STEPS, "origin/main", pr_body=None, pr_number=None,
+                    fresh_build=False)
+
+            for bad in (
+                ["--advisories", "--advisory-only"],
+                ["--pr", "12"],
+                ["--pr-body", str(body)],
+                ["--advisory-only", "--pr", "0"],
+                ["--advisory-only", "--pr", "12", "--pr-body", str(body)],
+                ["--advisory-only", "--pr-body", str(Path(temp) / "missing.md")],
+            ):
+                with self.subTest(argv=bad), patch("sys.stderr", io.StringIO()):
+                    with self.assertRaises(SystemExit) as exc:
+                        full.main(bad)
+                    self.assertEqual(exc.exception.code, 2)
+
+    def test_check_sh_pre_push_skips_cache_bootstrap_and_forwards_args(self):
+        with tempfile.TemporaryDirectory(prefix="check-sh-prepush-") as temp:
+            root = Path(temp).resolve()
+            (root / "scripts/cache").mkdir(parents=True)
+            (root / "sub").mkdir()
+            (root / "sub/body.md").write_text("pr body\n")
+            shutil.copy2(REPO / "scripts/check.sh", root / "scripts/check.sh")
+            for stub in ("scripts/check_operator_manual.py", "scripts/test_operator_manual.py"):
+                (root / stub).write_text("raise SystemExit(0)\n")
+            (root / "scripts/check_vm_map_count.py").write_text("raise SystemExit(99)\n")
+            log = root / "calls.txt"
+            recorder = (
+                "#!/usr/bin/env python3\nimport os, sys\n"
+                "with open(os.environ['CALL_LOG'], 'a') as fh:\n"
+                "    fh.write('|'.join([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + '\\n')\n"
+            )
+            for path in ("scripts/cache/ensure.sh", "scripts/full_check.py"):
+                target = root / path
+                target.write_text(recorder)
+                target.chmod(0o755)
+            env = {**os.environ, "CALL_LOG": str(log), "TMPDIR": str(root)}
+            env.pop("COMPLEXITYLIB_CACHE_CHECK_STARTED", None)
+            res = subprocess.run(
+                ["bash", str(root / "scripts/check.sh"), "--pre-push",
+                 "--base", "my-base", "--pr-body", "body.md"],
+                cwd=root / "sub", env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual(
+                log.read_text().splitlines(),
+                [f"full_check.py|--advisory-only|--base|my-base|--pr-body|{root / 'sub/body.md'}"],
+            )
+            for bad in (
+                ("--pre-push", "--quick"),
+                ("--pre-push", "--focused"),
+                ("--pre-push", "--no-full-fallback"),
+                ("--pr", "7"),
+                ("--pre-push", "--pr", "7", "--pr-body", "body.md"),
+            ):
+                with self.subTest(args=bad):
+                    err = subprocess.run(
+                        ["bash", str(root / "scripts/check.sh"), *bad],
+                        cwd=root, env=env, capture_output=True, text=True,
+                    )
+                    self.assertEqual(err.returncode, 2)
+
+
 class AdvisoryNoticeTests(unittest.TestCase):
     """Advisory notices run early on pull requests and never block `ci-checks`."""
 
@@ -846,13 +1220,16 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request'", header)
         self.assertNotIn("needs:", header)
         self.assertIn("contents: read", header)
+        self.assertIn("pull-requests: read", header)
         aggregator = "\n".join(job_lines(self.text, AGGREGATOR_JOB))
         self.assertNotIn("pr-notices", aggregator)
         steps = {s["name"]: s for s in job_steps(self.text, "pr-notices") if "name" in s}
         self.assertEqual(set(steps), PR_NOTICE_NAMES)
         for name, step in steps.items():
             with self.subTest(step=name):
-                self.assertEqual(step.get("continue-on-error"), "true")
+                # The title check is the one step that may fail the job.
+                self.assertEqual(step.get("continue-on-error"),
+                                 None if name == "PR title" else "true")
                 self.assertIn("timeout-minutes", step)
         self.assertIn("--fetch-deps", steps["PR description names (advisory)"]["run"])
 
@@ -860,18 +1237,27 @@ class AdvisoryNoticeTests(unittest.TestCase):
         lean_steps = job_steps(self.text, "lean-checks")
         names = [s.get("name") for s in lean_steps]
         parallel_idx = names.index("Parallel-definition and duplicate-statement notices (advisory)")
+        tactic_idx = names.index("Tactic adoption and hygiene notice (advisory)")
+        pure_idx = names.index("Unused private and pure-lemma imports (advisory)")
         upload_idx = names.index("Upload early Lean advisory notices")
         self.assertGreater(parallel_idx, names.index("lake lint"))
-        self.assertEqual(upload_idx, parallel_idx + 1)
+        self.assertEqual(tactic_idx, parallel_idx + 1)
+        self.assertEqual(pure_idx, tactic_idx + 1)
+        self.assertEqual(upload_idx, pure_idx + 1)
         self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
         self.assertLess(upload_idx, names.index("Changed-file lints"))
         parallel_step = lean_steps[parallel_idx]
+        tactic_step = lean_steps[tactic_idx]
+        pure_step = lean_steps[pure_idx]
         upload_step = lean_steps[upload_idx]
-        self.assertEqual(parallel_step.get("if"), "github.event_name == 'pull_request'")
-        self.assertEqual(parallel_step.get("continue-on-error"), "true")
-        self.assertIn("lean-advisory-notices.md", parallel_step["run"])
-        self.assertIn("--summary-file", parallel_step["run"])
-        self.assertNotIn("| tee", parallel_step["run"])
+        for step in (parallel_step, tactic_step, pure_step):
+            self.assertEqual(step.get("if"), "github.event_name == 'pull_request'")
+            self.assertEqual(step.get("continue-on-error"), "true")
+            self.assertIn("lean-advisory-notices.md", step["run"])
+            self.assertIn("--summary-file", step["run"])
+            self.assertNotIn("| tee", step["run"])
+        self.assertIn("scripts/frontier_lint.py tactics", tactic_step["run"])
+        self.assertIn("scripts/frontier_lint.py dead-code --pure-imports", pure_step["run"])
         self.assertEqual(upload_step.get("if"), "github.event_name == 'pull_request'")
         self.assertEqual(upload_step.get("continue-on-error"), "true")
 
@@ -965,6 +1351,347 @@ class AdvisoryNoticeTests(unittest.TestCase):
             self.assertIn("**Incomplete advisory check:** `git fetch` of comparison base",
                           artifact_md)
             self.assertIn("neither duplication scan ran", summary_md)
+
+
+# Lean/Lake-dependent Python test modules under `scripts/` that are intentionally NOT separately
+# wired into `full_check.STEPS` / `full_check.LOCAL_STEPS`, with a brief justification for each.
+LEAN_TEST_ALLOWLIST = {
+    "scripts/test_cache_mirrors.py":
+        "RealLakeMirrorTests uses a self-contained loopback HTTP + Lake fixture without "
+        "`.lake/packages` and already runs under 'Test Python tooling' when lake, curl and git "
+        "are installed.",
+    "scripts/test_diff_test_sat.py":
+        "LiveSatLratDifferentialTests requires optional SAT executables (`.lake/build/bin/cdcl` "
+        "and `lrat_check`) that default `lake build` does not build.",
+    "scripts/test_diff_test_sql.py":
+        "LiveSqlEvalDifferentialTests requires optional SQL executable "
+        "(`.lake/build/bin/sql_eval`) that default `lake build` does not build.",
+    "scripts/test_quick_check.py":
+        "NativeLeanTests uses a self-contained dependency-free Lake fixture and already runs under "
+        "'Test Python tooling' whenever the repository toolchain is installed via elan.",
+}
+
+_LEAN_GUARD_RE = re.compile(
+    r"(?:\b(?:lake|lean|elan|Mathlib)\b|\.lake/"
+    r"|TIDY_USAGE_NATIVE|COMPLEXITYLIB_TEST_LAKE_HANDOFF"
+    r"|(?:LAKE|LEAN)_[A-Z0-9_]+|[A-Z0-9_]+_(?:LAKE|LEAN)(?:_[A-Z0-9_]+)?"
+    r"|DEFAULT_(?:CDCL|LRAT_CHECK|SQL_EVAL)|Lean toolchain)",
+    re.IGNORECASE,
+)
+_LEAN_ENV_VAR_RE = re.compile(
+    r"""os\.environ(?:\.get\(\s*|\[\s*)["']([A-Z0-9_]+)["']"""
+)
+_LEAN_ENV_NAME_RE = re.compile(r"(?:TIDY_USAGE_NATIVE|LAKE|LEAN)")
+_INLINE_ENV_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+
+
+@dataclass(frozen=True)
+class LeanTestRequirement:
+    guards: tuple[str, ...]
+    needs_packages: bool
+    required_env_vars: frozenset[str]
+
+
+def _base_name(expr: ast.expr) -> str:
+    if isinstance(expr, ast.Name):
+        return expr.id
+    if isinstance(expr, ast.Attribute):
+        return expr.attr
+    return ""
+
+
+def _lean_test_requirement(path: Path) -> LeanTestRequirement | None:
+    """Detect whether a Python test file contains Lean/Lake/compiled-artifact skip guards."""
+    src = path.read_text(encoding="utf-8")
+    tree = ast.parse(src, filename=str(path))
+    lean_path_vars: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            rhs = ast.get_source_segment(src, node.value) or ""
+            if ".lake/" in rhs or "mk_all" in rhs:
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        lean_path_vars.add(target.id)
+
+    guards: list[str] = []
+    needs_packages = False
+    required_env_vars: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            for base in node.bases:
+                if _base_name(base) == "IsolatedLakeFixture":
+                    guards.append(f"L{node.lineno}: class {node.name} inherits IsolatedLakeFixture")
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                if not isinstance(dec, ast.Call):
+                    continue
+                fn = dec.func
+                name = fn.attr if isinstance(fn, ast.Attribute) else (
+                    fn.id if isinstance(fn, ast.Name) else ""
+                )
+                if name not in ("skipUnless", "skipIf"):
+                    continue
+                seg = ast.get_source_segment(src, dec) or ""
+                if _LEAN_GUARD_RE.search(seg) or any(
+                    re.search(rf"\b{re.escape(var)}\b", seg) for var in lean_path_vars
+                ):
+                    guards.append(f"L{dec.lineno}: {seg.splitlines()[0]}")
+                    if ".lake/packages" in seg:
+                        needs_packages = True
+                    for env_var in _LEAN_ENV_VAR_RE.findall(seg):
+                        if _LEAN_ENV_NAME_RE.search(env_var):
+                            required_env_vars.add(env_var)
+        elif isinstance(node, ast.Call):
+            fn = node.func
+            if isinstance(fn, ast.Attribute) and fn.attr == "skipTest":
+                seg = ast.get_source_segment(src, node) or ""
+                if _LEAN_GUARD_RE.search(seg):
+                    guards.append(f"L{node.lineno}: {seg.splitlines()[0]}")
+                    if ".lake/packages" in seg:
+                        needs_packages = True
+    if not guards:
+        return None
+    return LeanTestRequirement(
+        guards=tuple(guards),
+        needs_packages=needs_packages,
+        required_env_vars=frozenset(required_env_vars),
+    )
+
+
+def lean_dependent_test_modules(
+    scripts_dir: Path, repo_root: Path
+) -> dict[str, LeanTestRequirement]:
+    """Map every Lean/Lake-gated `test_*.py` under `scripts_dir` to its detected requirements."""
+    found: dict[str, LeanTestRequirement] = {}
+    for path in sorted(scripts_dir.rglob("test_*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        req = _lean_test_requirement(path)
+        if req is not None:
+            found[path.relative_to(repo_root).as_posix()] = req
+    return found
+
+
+def wired_test_modules(
+    steps: tuple[full.Step, ...],
+) -> dict[str, list[tuple[int, str, dict[str, str]]]]:
+    """Map every `test_*.py` explicitly invoked by `python3 ... -m unittest` in `steps`."""
+    wired: dict[str, list[tuple[int, str, dict[str, str]]]] = {}
+    for index, step in enumerate(steps):
+        for command in step.commands:
+            try:
+                argv = shlex.split(command)
+            except ValueError:
+                continue
+            env = dict(step.env)
+            pos = 0
+            while pos < len(argv):
+                matched = _INLINE_ENV_RE.match(argv[pos])
+                if not matched:
+                    break
+                env[matched.group(1)] = matched.group(2)
+                pos += 1
+            argv = argv[pos:]
+            if not argv or not Path(argv[0]).name.startswith("python"):
+                continue
+            try:
+                m_idx = argv.index("-m")
+            except ValueError:
+                continue
+            if m_idx + 1 >= len(argv) or argv[m_idx + 1] != "unittest":
+                continue
+            args = argv[m_idx + 2:]
+            targets: list[str] = []
+            if args and args[0] == "discover":
+                start_dir = step.cwd or "."
+                pattern = "test*.py"
+                i = 1
+                while i < len(args):
+                    if args[i] in ("-s", "--start-directory") and i + 1 < len(args):
+                        start_dir = args[i + 1]
+                        i += 2
+                    elif args[i] in ("-p", "--pattern") and i + 1 < len(args):
+                        pattern = args[i + 1]
+                        i += 2
+                    else:
+                        i += 1
+                if pattern.endswith(".py") and not any(ch in pattern for ch in "*?["):
+                    targets.append((Path(start_dir) / pattern).as_posix().lstrip("./"))
+            else:
+                for token in args:
+                    if token.startswith("-"):
+                        continue
+                    if token.endswith(".py"):
+                        rel = Path(step.cwd, token) if step.cwd else Path(token)
+                        targets.append(rel.as_posix().lstrip("./"))
+                    else:
+                        parts = token.split(".")
+                        test_idx = next(
+                            (i for i, part in enumerate(parts) if part.startswith("test_")),
+                            None,
+                        )
+                        if test_idx is None:
+                            continue
+                        prefix = list(Path(step.cwd).parts) if step.cwd else []
+                        mod_path = Path(*prefix, *parts[:test_idx + 1]).with_suffix(".py")
+                        targets.append(mod_path.as_posix())
+            for target in targets:
+                wired.setdefault(target, []).append((index, step.name, env))
+    return wired
+
+
+def lean_test_coverage_problems(
+    scripts_dir: Path,
+    repo_root: Path,
+    steps: tuple[full.Step, ...],
+    allowlist: dict[str, str],
+) -> list[str]:
+    """Report Lean/Lake-gated test modules missing from `steps` and `allowlist`, or misconfigured."""
+    problems: list[str] = []
+    lean_modules = lean_dependent_test_modules(scripts_dir, repo_root)
+    wired = wired_test_modules(steps)
+    build_index = next((i for i, step in enumerate(steps) if step.name == "lake build"), -1)
+
+    for rel_path, req in sorted(lean_modules.items()):
+        in_wired = rel_path in wired
+        in_allow = rel_path in allowlist
+        if not in_wired and not in_allow:
+            problems.append(
+                f"{rel_path}: Lean/Lake-dependent test module is neither wired into full_check "
+                f"nor listed in LEAN_TEST_ALLOWLIST ({req.guards[0]})"
+            )
+        if in_wired and in_allow:
+            problems.append(
+                f"{rel_path}: already wired into full_check; remove redundant entry from "
+                "LEAN_TEST_ALLOWLIST"
+            )
+        if in_wired:
+            entries = wired[rel_path]
+            for env_var in sorted(req.required_env_vars):
+                if not any(env.get(env_var) == "1" for _, _, env in entries):
+                    problems.append(
+                        f"{rel_path}: requires {env_var}=1, but no full_check step wiring it "
+                        f"sets {env_var}=1"
+                    )
+            if req.needs_packages and build_index >= 0:
+                if not any(step_index > build_index for step_index, _, _ in entries):
+                    problems.append(
+                        f"{rel_path}: requires `.lake/packages`, so it must be wired after "
+                        "'lake build'"
+                    )
+
+    for rel_path, reason in sorted(allowlist.items()):
+        if not reason.strip():
+            problems.append(f"{rel_path}: LEAN_TEST_ALLOWLIST entry needs a non-empty justification")
+        if rel_path not in lean_modules:
+            problems.append(
+                f"{rel_path}: stale LEAN_TEST_ALLOWLIST entry (not a Lean/Lake-dependent test module)"
+            )
+    return problems
+
+
+class LeanTestCoverageParityTests(unittest.TestCase):
+    """Every Lean/Lake-gated `scripts/test_*.py` module must be wired into `full_check` or allowlisted."""
+
+    def test_repository_lean_test_modules_are_wired_or_allowlisted(self):
+        steps = full.STEPS + full.LOCAL_STEPS
+        problems = lean_test_coverage_problems(
+            REPO / "scripts", REPO, steps, LEAN_TEST_ALLOWLIST
+        )
+        self.assertEqual(problems, [], "\n".join(problems))
+        wired = wired_test_modules(steps)
+        # Confirm newly wired suites are present post-build with required environment.
+        build_idx = next(i for i, step in enumerate(steps) if step.name == "lake build")
+        self.assertIn("scripts/test_lean_outputs.py", wired)
+        self.assertTrue(any(idx > build_idx for idx, _, _ in wired["scripts/test_lean_outputs.py"]))
+        self.assertIn("scripts/test_tidy_usage.py", wired)
+        self.assertTrue(
+            any(
+                idx > build_idx and env.get("TIDY_USAGE_NATIVE") == "1"
+                for idx, _, env in wired["scripts/test_tidy_usage.py"]
+            )
+        )
+
+    def test_unwired_missing_env_prebuild_and_stale_allowlist_are_reported(self):
+        with tempfile.TemporaryDirectory(prefix="lean-test-parity-") as tmp:
+            root = Path(tmp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            # 1. Unwired `.lake/packages` suite -> flagged.
+            (scripts / "test_unwired_pkg.py").write_text(
+                'import shutil, unittest\n'
+                '@unittest.skipUnless(shutil.which("lake") and (ROOT / ".lake/packages").is_dir(), "needs lake")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 2. Wired env-gated suite missing its env var -> flagged.
+            (scripts / "test_missing_env.py").write_text(
+                'import os, unittest\n'
+                '@unittest.skipUnless(os.environ.get("FOO_LEAN_NATIVE") == "1", "opt in")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 3. `.lake/packages` suite wired BEFORE `lake build` -> flagged.
+            (scripts / "test_prebuild_pkg.py").write_text(
+                'import shutil, unittest\n'
+                '@unittest.skipUnless(shutil.which("lake") and (ROOT / ".lake/packages").is_dir(), "needs lake")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 4. Unwired `skipTest` Lean toolchain guard -> flagged.
+            (scripts / "test_unwired_skiptest.py").write_text(
+                'import unittest\n'
+                'class T(unittest.TestCase):\n'
+                '    def setUp(self):\n'
+                '        self.skipTest("installed Lean toolchain unavailable")\n',
+                encoding="utf-8",
+            )
+            # 5. Unwired `IsolatedLakeFixture` subclass -> flagged.
+            (scripts / "test_unwired_fixture.py").write_text(
+                'class T(cache_tests.IsolatedLakeFixture): pass\n',
+                encoding="utf-8",
+            )
+            # 6. Wired AND allowlisted -> redundant allowlist entry flagged.
+            (scripts / "test_both.py").write_text(
+                'import shutil, unittest\n'
+                '@unittest.skipUnless(shutil.which("lean"), "needs Lean")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 7. Non-Lean skip guards -> NOT flagged.
+            (scripts / "test_non_lean.py").write_text(
+                'import os, shutil, sys, unittest\n'
+                '@unittest.skipUnless(shutil.which("git") and sys.platform == "linux", "needs git")\n'
+                '@unittest.skipUnless(os.environ.get("CACHE_ORIGIN_NGINX_TEST") == "1", "nginx")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            fake_steps = (
+                full.Step("Pre-build check", ("python3 -B -m unittest scripts/test_prebuild_pkg.py",)),
+                full.Step("lake build", ("lake build",)),
+                full.Step("Post-build check", (
+                    "python3 -B -m unittest scripts/test_missing_env.py",
+                    "python3 -B -m unittest scripts/test_both.py",
+                )),
+            )
+            allowlist = {
+                "scripts/test_both.py": "redundant justification",
+                "scripts/test_non_lean.py": "stale non-Lean entry",
+                "scripts/test_missing_file.py": "stale missing file",
+            }
+            problems = lean_test_coverage_problems(scripts, root, fake_steps, allowlist)
+            joined = "\n".join(problems)
+            self.assertIn("scripts/test_unwired_pkg.py: Lean/Lake-dependent", joined)
+            self.assertIn("scripts/test_missing_env.py: requires FOO_LEAN_NATIVE=1", joined)
+            self.assertIn("scripts/test_prebuild_pkg.py: requires `.lake/packages`", joined)
+            self.assertIn("scripts/test_unwired_skiptest.py: Lean/Lake-dependent", joined)
+            self.assertIn("scripts/test_unwired_fixture.py: Lean/Lake-dependent", joined)
+            self.assertIn("scripts/test_both.py: already wired into full_check", joined)
+            self.assertIn("scripts/test_non_lean.py: stale LEAN_TEST_ALLOWLIST", joined)
+            self.assertIn("scripts/test_missing_file.py: stale LEAN_TEST_ALLOWLIST", joined)
+            # Confirm non-Lean module itself is not detected as Lean-dependent.
+            detected = lean_dependent_test_modules(scripts, root)
+            self.assertNotIn("scripts/test_non_lean.py", detected)
 
 
 if __name__ == "__main__":

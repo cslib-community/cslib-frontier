@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.Nat.Bits
-import Mathlib.Algebra.Polynomial.Eval.Degree
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Binary digits as polynomial coefficients
@@ -31,6 +29,7 @@ degree bound and a bound on this value give exact recovery from a list of coeffi
 ## Main results
 
 * `Polynomial.eval_two_binaryDigits`: evaluation at `2` recovers the natural number.
+* `Polynomial.eval_one_binaryDigits`: evaluation at `1` counts the set binary digits.
 * `Polynomial.eval_one_binaryDigits_le`: the coefficient sum is at most the binary length.
 * `Polynomial.natDegree_binaryDigits_le`: the degree is at most the binary length less one.
 * `Polynomial.coeff_le_eval_one`: a coefficient of a natural polynomial is at most its value at `1`.
@@ -53,15 +52,20 @@ namespace Polynomial
       rw [List.map_cons, evalCoeffList_cons, List.foldr_cons, ih, Nat.bit_val, Nat.add_comm]
   rw [binaryDigits, eval_ofCoeffList, h, Nat.foldr_bit_bits]
 
+/-- Evaluating the binary-digit polynomial at `1` counts the set bits of `n`. -/
+@[simp] theorem eval_one_binaryDigits (n : ℕ) : (binaryDigits n).eval 1 = n.bits.count true := by
+  have h (bs : List Bool) : evalCoeffList 1 (bs.map Bool.toNat) = bs.count true := by
+    induction bs with
+    | nil => rfl
+    | cons b bs ih =>
+      rw [List.map_cons, evalCoeffList_cons, one_mul, ih]
+      cases b <;> simp [Nat.add_comm]
+  rw [binaryDigits, eval_ofCoeffList, h]
+
 /-- The sum of the binary digits is at most the binary length. -/
 theorem eval_one_binaryDigits_le (n : ℕ) : (binaryDigits n).eval 1 ≤ n.size := by
-  have h (bs : List Bool) : evalCoeffList 1 (bs.map Bool.toNat) ≤ bs.length := by
-    induction bs with
-    | nil => exact Nat.zero_le _
-    | cons b bs ih =>
-      rw [List.map_cons, evalCoeffList_cons, one_mul, List.length_cons]
-      cases b <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-  simpa only [binaryDigits, eval_ofCoeffList, Nat.size_eq_bits_len] using h n.bits
+  rw [eval_one_binaryDigits, ← Nat.size_eq_bits_len]
+  exact List.count_le_length
 
 /-- The binary-digit polynomial has degree at most the binary length less one. -/
 theorem natDegree_binaryDigits_le (n : ℕ) : (binaryDigits n).natDegree ≤ n.size - 1 := by

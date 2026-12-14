@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Polynomial-time Jacobi symbol on binary naturals
@@ -133,7 +134,7 @@ private theorem invariant_jacobiInit (p : ℕ × ℕ) : Invariant p (jacobiInit 
     simp [sign, jacobiSym.zero_right, jacobiSym.one_right]
   · refine ⟨?_, Nat.mod_lt _ (by omega), le_max_left _ _⟩
     simp only [sign, Bool.false_eq_true, ite_false, one_mul]
-    rw [jacobiSym.mod_left, Int.natCast_mod]
+    rw [jacobiSym.mod_left, Int.natCast_emod]
 
 /-- One step preserves the signed symbol. -/
 private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
@@ -163,7 +164,7 @@ private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
     have : NeZero (n / 2) := ⟨by omega⟩
     conv_lhs => rw [show n = 2 * (n / 2) by omega]
     rw [jacobiSym.mul_right, ← jacobiSym.legendreSym.to_jacobiSym, hodd, one_mul,
-      jacobiSym.mod_left, Int.natCast_mod]
+      jacobiSym.mod_left, Int.natCast_emod]
   · -- `a` even, `n` odd: the second supplementary law
     rw [sign_xor, mul_assoc]
     congr 1
@@ -177,7 +178,7 @@ private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
     rw [sign_xor, mul_assoc]
     congr 1
     rw [← jacobiSym.quadratic_reciprocity_if (a := a) (b := n) (by omega) (by omega),
-      jacobiSym.mod_left (n : ℤ) a, ← Int.natCast_mod]
+      jacobiSym.mod_left (n : ℤ) a, ← Int.natCast_emod]
     split_ifs with h4
     · simp [sign, h4.1, h4.2]
     · simp only [not_and] at h4
@@ -224,10 +225,8 @@ private theorem invariant_iterate_jacobiStep (p : ℕ × ℕ) (i : ℕ) :
     simp only [pow_zero, one_mul, Function.iterate_zero, id]
     split_ifs with hn
     · simp
-    · have h2 : n < 2 ^ n.size := Nat.lt_size_self n
-      calc a % n * n < n * n := Nat.mul_lt_mul_of_pos_right (Nat.mod_lt _ (by omega)) (by omega)
-        _ ≤ 2 ^ n.size * 2 ^ n.size := Nat.mul_le_mul h2.le h2.le
-        _ = 2 ^ (2 * n.size) := by rw [← pow_add, two_mul]
+    · have := Nat.mod_lt a (by omega : 0 < n)
+      nat_log
   | succ i ih =>
     obtain ⟨⟨hJ, hlt, hle⟩, hprod⟩ := ih
     rw [Function.iterate_succ_apply']
@@ -263,14 +262,12 @@ private theorem length_encState_iterate_jacobiStep_le (p : ℕ × ℕ) (i : ℕ)
       4 * (encProd encNat encNat p).length + 4 := by
   obtain ⟨⟨-, hlt, hle⟩, -⟩ := invariant_iterate_jacobiStep p i
   set s := jacobiStep^[i] (jacobiInit p)
-  have hm : (max p.2 1).size ≤ p.2.size + 1 := by
-    rcases le_total p.2 1 with h | h
-    · rw [max_eq_right h]
-      simp
-    · rw [max_eq_left h]
-      omega
-  have hs1 : s.num.size ≤ p.2.size + 1 := (Nat.size_le_size (hlt.le.trans hle)).trans hm
-  have hs2 : s.mod.size ≤ p.2.size + 1 := (Nat.size_le_size hle).trans hm
+  have hs1 : s.num.size ≤ p.2.size + 1 := by
+    have : s.num < p.2 + 1 := by omega
+    nat_log
+  have hs2 : s.mod.size ≤ p.2.size + 1 := by
+    have : s.mod ≤ p.2 + 1 := by omega
+    nat_log
   enc_len [encState_apply, encStateFields, encNat_apply, List.length_singleton,
     Nat.size_eq_bits_len] at hs1 hs2 ⊢
 

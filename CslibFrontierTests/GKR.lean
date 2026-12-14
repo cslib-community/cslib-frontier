@@ -1,0 +1,1012 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Interactive.GKR.CoreProver
+import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
+import CslibFrontier.Computability.Interactive.GKR.Verifier
+import CslibFrontier.Computability.Interactive.GKR.WiringSpace
+meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
+meta import CslibFrontier.Computability.Interactive.GKR.CoreProver
+meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
+meta import CslibFrontier.Computability.Interactive.GKR.Uniform
+meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Tactic.LogSpace
+import Mathlib.NumberTheory.Bertrand
+import Mathlib.Tactic.NormNum.Prime
+
+/-!
+# GKR verifier, wiring delegation, and unbounded-depth circuit tests
+
+Consolidated `module`-client executable and boundary witnesses for `Cslib.Interactive.GKR`:
+* Executable table MLE evaluation (`evalTableMLEMod`) and wiring enumeration
+  (`evalWiringByEnumeration`) including zero/composite moduli, short/long padding, and false
+  `2 ^ 64` layer wraparound rejection.
+* Exponential-width (`2 ^ 60` gates/layer, depth `65`), non-zero arithmetic, mixed add/mul
+  subcube-clause, and small/zero/composite-modulus boundary instances on `IsLogSpaceUniform`
+  families (`exists_complete_sound_uniformVerifier`, `exists_isOraclePPTOn_verifierWithLineCheck`,
+  `exists_time_uniformVerifier_of_succinct`, `exists_isInteractiveProof_uniform`, `mem_IP_uniform`,
+  and `verifierWithLineCheck_of_lt_minModulus`).
+* Unbounded-depth Boolean-word GKR family (`GKRDepthTime`).
+* Bit-local configuration transition matrices, factored multilinear extensions, and polynomial-time
+  modular evaluation (`StepMatrix`, `ConfigEncoding`, `ConfigMachine`, `ConfigEval`).
+* A concrete repeated-squaring family (the `2 × 2` identity with `n` squarings) satisfying
+  `MatrixPower.Family.IsPolyTime` and the row-sum bound, with a true and a false entry claim of
+  valid length, discharging `MatrixPower.mem_IP`.
+* Executable and runtime-certified core GKR honest prover witnesses (`CoreProver`).
+-/
+
+set_option linter.privateModule false
+set_option linter.hashCommand false
+
+namespace CslibFrontierTests.GKR
+
+open Cslib Cslib.Interactive Cslib.Interactive.GKR Cslib.BitString Cslib.Complexity
+  Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal
+
+/-! ### 1. Wiring delegation away from the Boolean cube -/
+
+section WiringDelegation
+
+private def gates (_ : Unit) : LayeredCircuit where
+  depth := 1
+  width _ := 1
+  gate _ a := if a 0 then .mul else .add
+  left _ a := a
+  right _ a := a
+
+private def wiring (q : WiringQuery Unit) : Bool :=
+  decide (q.outGate = [decide (q.gate = Gate.mul)] ∧
+    q.leftGate = q.outGate ∧ q.rightGate = q.outGate)
+
+private def query (g : Gate) (p : ℕ) : WiringMLEQuery Unit :=
+  ⟨(), g, 0, p, [2], [3], [4]⟩
+
+#guard evalWiringByEnumeration gates wiring (query .add 7) == 1
+#guard evalWiringByEnumeration gates wiring (query .mul 7) == 3
+#guard evalWiringByEnumeration gates wiring (query .mul 8) == 0
+#guard evalWiringByEnumeration gates wiring (query .add 0) == 0
+#guard evalWiringByEnumeration gates wiring { query .add 7 with w := [] } == 2
+
+-- Zero modulus, out-of-range layer, and false `2^64` layer rejections.
+example : ¬ (query .mul 0, 0) ∈ wiringValueLanguage gates ∧
+    ¬ ({ query .add 7 with layer := 1 }, 1) ∈ wiringValueLanguage gates ∧
+    ¬ (⟨(), 2 ^ 64, 7, [2], [3], [4], 0, 0, 0⟩ : LineEquation Unit).Correct gates := by
+  refine ⟨?_, ?_, ?_⟩ <;> simp [wiringValueLanguage, LineEquation.Correct, query, gates]
+
+example (v : ℕ) :
+    (⟨(), 0, 7, [2], [3], [4], v, 0, 0⟩ : LineEquation Unit).Correct gates ↔
+      (v : ZMod 7) = 0 := by
+  simp [LineEquation.Correct, LayeredCircuit.combine, gates]
+
+private def deep (n : ℕ) : LayeredCircuit where
+  depth := n
+  width _ := 0
+  gate i _ := if i = 0 then .add else .mul
+  left _ a := a
+  right _ a := a
+
+private def deepWiring (q : WiringQuery ℕ) : Bool :=
+  decide ((if q.layer = 0 then Gate.add else .mul) = q.gate)
+
+open ComputableInLogSpace in
+example : {q : LineEquation ℕ | q.Correct deep} ∈ PSPACE (encLineEquation ℕ encNat) ∧
+    (⟨2 ^ 64 + 1, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep ∧
+    ¬ (⟨2 ^ 64, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep := by
+  have hfields : ComputableInLogSpace
+      (fun q : WiringQuery ℕ => (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
+      (encWiringQuery ℕ encUnary encNat) (encWiringQueryFields ℕ encUnary encNat) :=
+    of_eq (encWiringQuery_apply ℕ encUnary encNat)
+  have hgate := fst' (snd' hfields)
+  have hlayer := fst' (snd' (snd' hfields))
+  have hlookup : ComputableInLogSpace deepWiring (encWiringQuery ℕ encUnary encNat) encBool := by
+    unfold deepWiring
+    simpa only [decide_eq_true_eq] using
+      equal (ComputableInLogSpace.ite (equal hlayer (const 0)) (const Gate.add) (const Gate.mul))
+        hgate
+  refine ⟨lineEquation_mem_PSPACE_of_unaryWiring ComputableInPolyTime.id'
+    (ComputableInPolyTime.const 0) hlookup ?_, ?_, ?_⟩
+  · intro n g i _ a b c
+    have hab : a = b := funext fun j => Fin.elim0 j
+    have hac : a = c := funext fun j => Fin.elim0 j
+    apply Bool.eq_iff_iff.mpr
+    simp only [deepWiring, LayeredCircuit.isWiring, decide_eq_true_eq]
+    exact ⟨fun hg => ⟨hg, hab, hac⟩, And.left⟩
+  · simp [LineEquation.Correct, deep, LayeredCircuit.combine]
+  · simp [LineEquation.Correct, deep]
+
+private def parCircuit (n : ℕ) : LayeredCircuit where
+  depth := n + 1
+  width _ := 1
+  gate _ a := if a 0 then .mul else .add
+  left _ a := fun _ => !a 0
+  right _ a := a
+
+private def parWiring (q : WiringQuery ℕ) : Bool :=
+  decide (q.outGate = if q.gate = Gate.mul then [true] else [false]) &&
+    decide (q.leftGate = if q.gate = Gate.add then [true] else [false]) &&
+    decide (q.rightGate = if q.gate = Gate.mul then [true] else [false])
+
+private theorem parWiring_eq :
+    ∀ n g i, i < (parCircuit n).depth →
+      ∀ (a : Fin ((parCircuit n).width (i + 1)) → Bool)
+        (b c : Fin ((parCircuit n).width i) → Bool),
+        parWiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+          (parCircuit n).isWiring g i a b c := by
+  intro n g i _ a b c
+  dsimp only [parCircuit] at a b c
+  cases g <;> cases ha : a 0 <;> cases hb : b 0 <;> cases hc : c 0 <;>
+    simp [parWiring, parCircuit, LayeredCircuit.isWiring, List.ofFn_succ, List.ofFn_zero,
+      ha, hb, hc, funext_iff, Fin.forall_fin_one]
+
+private theorem parWiring_logSpace :
+    ComputableInLogSpace parWiring (encWiringQuery ℕ encUnary encNat) encBool := by
+  logspace [parWiring]
+
+private theorem parLine_correct_iff (n i : ℕ) (hi : i < n + 1) (claim atZero atOne : ℕ) :
+    (⟨n, i, 7, [2], [3], [4], claim, atZero, atOne⟩ : LineEquation ℕ).Correct parCircuit ↔
+      (claim : ZMod 7) = 2 * ((atZero : ZMod 7) + (atOne : ZMod 7)) +
+        5 * ((atZero : ZMod 7) * (atOne : ZMod 7)) := by
+  have hadd : MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).addPred (R := ZMod 7) i)) = 2 := by
+    rw [LayeredCircuit.addPred, (parCircuit n).eval_multilinearExtension_wiringPred]
+    simp_rw [eval_indicatorPoly_apply]
+    change (∑ a : Fin 1 → Bool,
+      if (if a 0 = true then Gate.mul else Gate.add) = Gate.add then
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [2] x else 1 - vecOfList 7 1 [2] x) *
+        (∏ x : Fin 1, if (!a 0) = true then vecOfList 7 1 [3] x else 1 - vecOfList 7 1 [3] x) *
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [4] x else 1 - vecOfList 7 1 [4] x)
+      else 0) = 2
+    decide
+  have hmul : MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).multPred (R := ZMod 7) i)) = 5 := by
+    rw [LayeredCircuit.multPred, (parCircuit n).eval_multilinearExtension_wiringPred]
+    simp_rw [eval_indicatorPoly_apply]
+    change (∑ a : Fin 1 → Bool,
+      if (if a 0 = true then Gate.mul else Gate.add) = Gate.mul then
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [2] x else 1 - vecOfList 7 1 [2] x) *
+        (∏ x : Fin 1, if (!a 0) = true then vecOfList 7 1 [3] x else 1 - vecOfList 7 1 [3] x) *
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [4] x else 1 - vecOfList 7 1 [4] x)
+      else 0) = 5
+    decide
+  simp only [LineEquation.Correct, LayeredCircuit.combine, parCircuit, hi, Nat.zero_lt_succ,
+    true_and]
+  change (claim : ZMod 7) =
+    MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).addPred (R := ZMod 7) i)) *
+        ((atZero : ZMod 7) + (atOne : ZMod 7)) +
+    MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).multPred (R := ZMod 7) i)) *
+        ((atZero : ZMod 7) * (atOne : ZMod 7)) ↔ _
+  rw [hadd, hmul]
+
+private local instance : Fact (7 : ℕ).Prime := ⟨by norm_num⟩
+
+example :
+    (∃ dec : LineEquation ℕ → Bool,
+      ComputableInSpace dec (encLineEquation ℕ encNat) encBool
+        (lineSpaceBound encNat parCircuit) ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩ = true ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 74, 26, 20⟩ = true ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 3, 5, 6⟩ = false ∧
+      dec ⟨2, 1, 0, [2], [3], [4], 0, 0, 0⟩ = false ∧
+      dec ⟨2, 3, 7, [2], [3], [4], 4, 5, 6⟩ = false ∧
+      dec ⟨2 ^ 64, 2 ^ 64, 7, [2], [3], [4], 4, 5, 6⟩ = true ∧
+      dec ⟨2 ^ 64, 2 ^ 64 + 1, 7, [2], [3], [4], 4, 5, 6⟩ = false) ∧
+    ComputableInPolyTime (lineSpaceBound encNat parCircuit)
+      (encLineEquation ℕ encNat) encUnary ∧
+    ∃ K : ℕ, ∀ (n i : ℕ), i < (parCircuit n).depth →
+      ∀ (x : SumcheckEnd (parCircuit n) (ZMod 7) i) (linePoly : Polynomial (ZMod 7)),
+        lineSpaceBound encNat parCircuit
+          (LineEquation.ofSumcheckEnd parCircuit n i 7 x linePoly) ≤
+          K * ((n + 2).log2 + 1) := by
+  have hid : ComputableInSpace id encNat encNat (fun n => n.size + (n + 1).size) :=
+    (ComputableInSpace.of_inO (ComputableInDegree.of_eq (f := id) (encIn := encNat)
+      (encMid := encNat) fun _ => rfl).inO_one).mono_le fun n => by
+        rw [length_encNat_eq_size]
+        omega
+  have hdepthS : ComputableInSpace (fun n => (parCircuit n).depth) encNat encNat
+      fun n => n.size + ((parCircuit n).depth).size :=
+    (ComputableInSpace.budget_natAdd hid (ComputableInSpace.budget_const 1)).mono_le fun _ => le_rfl
+  have hwidthS : ComputableInSpace (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
+      (encProd encNat encNat) encNat fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
+    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+      fun _ => Nat.zero_le _
+  obtain ⟨dec, hspace, hiff⟩ := exists_computableInSpace_lineEquation_of_unaryWiring
+    hdepthS hwidthS parWiring_logSpace parWiring_eq
+  obtain ⟨K, hK⟩ := exists_lineSpaceBound_ofSumcheckEnd_le (C := parCircuit)
+    (S := fun n => n + 2) (p := fun _ => 7) (fun n => by omega)
+    (PolyBounded.self.mono fun _ => by dsimp only [parCircuit]; omega)
+    (fun n _ _ => by change 2 ^ 1 ≤ n + 2; omega) (PolyBounded.const 7)
+  refine ⟨⟨dec, hspace, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    computableInPolyTime_lineSpaceBound_unary
+      (ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.const 1),
+    K, fun n i hi x linePoly => hK n i hi x linePoly⟩
+  · exact (hiff _).mpr ((parLine_correct_iff 2 1 (by omega) 4 5 6).mpr (by decide))
+  · exact (hiff _).mpr ((parLine_correct_iff 2 1 (by omega) 74 26 20).mpr (by decide))
+  · exact Bool.eq_false_iff.mpr fun h =>
+      absurd ((parLine_correct_iff 2 1 (by omega) 3 5 6).mp ((hiff _).mp h)) (by decide)
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct] at this
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct, parCircuit] at this
+  · exact (hiff _).mpr ((parLine_correct_iff (2 ^ 64) (2 ^ 64) (by omega) 4 5 6).mpr (by decide))
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct, parCircuit] at this
+
+end WiringDelegation
+
+/-! ### 2. Polynomial-time GKR word verifier witnesses -/
+
+section UniformVerifier
+
+-- Short tables and coordinates are zero-padded. Extra entries are ignored.
+run_cmd do
+  let short := evalTableMLEMod 7 2 [5, 9, 13] [3]
+  let long := evalTableMLEMod 7 2 [5, 9, 13, 81, 32] [10, 7, 95]
+  unless short == 1 && long == 1 do
+    throwError "expected both table representations to evaluate to 1"
+
+example : evalTableMLEMod 0 0 [123] [] = 0 := by decide
+
+private def expPS : PowerSumParams := ⟨1, 60, 4⟩
+
+example : (powerSumCircuit expPS).width 1 = 60 ∧ minModulus (powerSumCircuit expPS) = 31068 := by
+  decide
+
+private theorem powerSumCircuit_value_zero_eq (P : PowerSumParams) {R : Type*} [CommRing R] :
+    ∀ i : ℕ, (powerSumCircuit P).value (fun _ => (0 : R)) i = fun _ => 0
+  | 0 => rfl
+  | i + 1 => by
+    funext a
+    simp only [LayeredCircuit.value, LayeredCircuit.step, powerSumCircuit_value_zero_eq P i]
+    cases (powerSumCircuit P).gate i a <;> simp
+
+private def expZeroInst : Instance PowerSumParams where
+  index := expPS
+  modulus := 1000003
+  input := []
+  claimedOutput := [0]
+
+private def expBadInst : Instance PowerSumParams where
+  index := expPS
+  modulus := 1000003
+  input := []
+  claimedOutput := [1]
+
+/-- Composite-modulus instance exceeding `4 * layerCost`, rejected by deterministic primality
+testing in `exists_isInteractiveProof_uniform`. -/
+private def expCompositeInst : Instance PowerSumParams where
+  index := expPS
+  modulus := 1000000
+  input := []
+  claimedOutput := [0]
+
+private theorem expZeroInst_correct : expZeroInst.CorrectOutputFor powerSumCircuit := by
+  rw [Instance.CorrectOutputFor]
+  funext a
+  have ha : a = fun j => j.elim0 := funext fun j => j.elim0
+  subst ha
+  have hzero : tableFn 1000003 ((powerSumCircuit expPS).width 0) [] = fun _ => 0 := by
+    funext b
+    simp [tableFn]
+  change tableFn 1000003 0 [0] (fun j => j.elim0) =
+    (powerSumCircuit expPS).output (tableFn 1000003 ((powerSumCircuit expPS).width 0) [])
+      (fun j => j.elim0)
+  rw [hzero, LayeredCircuit.output, powerSumCircuit_value_zero_eq]
+  simp [tableFn, binaryValue]
+
+private theorem expBadInst_incorrect : ¬ expBadInst.CorrectOutputFor powerSumCircuit := by
+  intro h
+  have hEval := congrFun h (fun j => j.elim0)
+  have hzero : tableFn 1000003 ((powerSumCircuit expPS).width 0) [] = fun _ => 0 := by
+    funext b
+    simp [tableFn]
+  change tableFn 1000003 0 [1] (fun j => j.elim0) =
+    (powerSumCircuit expPS).output (tableFn 1000003 ((powerSumCircuit expPS).width 0) [])
+      (fun j => j.elim0) at hEval
+  rw [hzero, LayeredCircuit.output, powerSumCircuit_value_zero_eq] at hEval
+  have h10 : (1 : ZMod 1000003) = 0 := by
+    simpa [tableFn, binaryValue] using hEval
+  revert h10
+  decide
+
+-- Strict word verifier obtained from Boolean wiring uniformity alone rejects the false claim.
+example :
+    ∃ check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool,
+      IsOraclePPTOn (encInstance PowerSumParams encPowerSumParams) encBool
+        (verifierWithLineCheck powerSumCircuit check) ∧
+      ∀ P, acceptProb (verifierWithLineCheck powerSumCircuit check expBadInst) P ≤
+        10356 / 1000003 + 1 / 100 := by
+  obtain ⟨check, hclock, _, _, hs⟩ :=
+    exists_isOraclePPTOn_verifierWithLineCheck isLogSpaceUniform_powerSumCircuit
+  refine ⟨check, hclock, fun P => ?_⟩
+  have h := acceptProb_verifierWithLineCheck_sound powerSumCircuit check hs expBadInst
+    (by unfold expBadInst; norm_num) expBadInst_incorrect P
+  have hCost : layerCost (powerSumCircuit expPS) = 10356 := by decide
+  simpa [expBadInst, hCost] using h
+
+-- One uniform verifier on the general `Instance PowerSumParams` type accepts the valid prime
+-- instance, rejects the false claim, and rejects a large composite modulus via AKS primality.
+example :
+    4 * layerCost (powerSumCircuit expPS) ≤ expCompositeInst.modulus ∧
+    ∃ V : Instance PowerSumParams → FunctionOracleComp Unit Bool,
+      IsOraclePPTOn (encInstance PowerSumParams encPowerSumParams) encBool V ∧
+      (∃ P, 1 ≤ acceptProb (V expZeroInst) P) ∧
+      (∀ P, acceptProb (V expBadInst) P ≤ 1 / 3) ∧
+      (∀ P, acceptProb (V expCompositeInst) P ≤ 1 / 3) := by
+  obtain ⟨V, hPPT, hV⟩ := exists_isInteractiveProof_uniform isLogSpaceUniform_powerSumCircuit
+  refine ⟨by decide, V, hPPT,
+    hV.complete expZeroInst ⟨by unfold expZeroInst; norm_num, by decide, expZeroInst_correct⟩,
+    hV.sound expBadInst (fun ⟨_, _, h⟩ => expBadInst_incorrect h),
+    hV.sound expCompositeInst (fun ⟨hp, _, _⟩ => by unfold expCompositeInst at hp; norm_num at hp)⟩
+
+-- Fixed depth-65 circuit and modulus: affine clock over all input tables.
+example :
+    ∃ (check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool)
+      (t : Instance PowerSumParams → ℕ) (c : ℕ),
+      ComputesOracleInTimeOn (encInstance PowerSumParams encPowerSumParams) encBool t
+        (verifierWithLineCheck powerSumCircuit check) ∧
+      (∀ xs, t {expZeroInst with input := xs} ≤ ((encNatList xs).length + 1) * c) ∧
+      ∃ P, acceptProb (verifierWithLineCheck powerSumCircuit check expZeroInst) P = 1 := by
+  let inputs (xs : List ℕ) := {expZeroInst with input := xs}
+  let S := 66 * 2 ^ 60
+  obtain ⟨check, t, Q, hm, _, htime, hc, _⟩ := exists_time_uniformVerifier_of_succinct
+    isLogSpaceUniform_powerSumCircuit inputs (fun _ => S)
+    (fun _ => by change 2 ^ (powerSumCircuit expPS).width 0 ≤ 66 * 2 ^ 60; decide)
+    (PolyBounded.const (expZeroInst.controlLength encPowerSumParams))
+  exact ⟨check, t, Q S.log2, hm, htime, hc expZeroInst (by unfold expZeroInst; norm_num)
+    (by decide) expZeroInst_correct⟩
+
+example :
+    expZeroInst ∈
+      {a : Instance PowerSumParams |
+        a.modulus.Prime ∧ 4 * layerCost (powerSumCircuit a.index) ≤ a.modulus ∧
+          a.CorrectOutputFor powerSumCircuit} ∧
+    {a : Instance PowerSumParams |
+      a.modulus.Prime ∧ 4 * layerCost (powerSumCircuit a.index) ≤ a.modulus ∧
+        a.CorrectOutputFor powerSumCircuit} ∈
+      IP (encInstance PowerSumParams encPowerSumParams) :=
+  ⟨⟨by unfold expZeroInst; norm_num, by decide, expZeroInst_correct⟩,
+    mem_IP_uniform isLogSpaceUniform_powerSumCircuit⟩
+
+private def smallPS : PowerSumParams := ⟨1, 2, 1⟩
+
+private def smallInst : Instance PowerSumParams where
+  index := smallPS
+  modulus := 1009
+  input := [3, 5]
+  claimedOutput := [272]
+
+private def smallBadInst : Instance PowerSumParams where
+  index := smallPS
+  modulus := 1009
+  input := [3, 5]
+  claimedOutput := [273]
+
+private theorem smallInst_correct : smallInst.CorrectOutputFor powerSumCircuit := by
+  rw [Instance.CorrectOutputFor]
+  funext a
+  have ha : a = fun j => j.elim0 := funext fun j => j.elim0
+  subst ha
+  decide
+
+private theorem smallBadInst_incorrect : ¬ smallBadInst.CorrectOutputFor powerSumCircuit := by
+  intro h
+  have hEval := congrFun h (fun j => j.elim0)
+  revert hEval
+  decide
+
+example :
+    ∃ check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool,
+      (∃ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck powerSumCircuit check smallInst) P = 1) ∧
+      (∀ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck powerSumCircuit check smallBadInst) P ≤
+          31 / 1009 + 1 / 100) ∧
+      verifierWithLineCheck powerSumCircuit check { smallInst with modulus := 2 } = pure false ∧
+      verifierWithLineCheck powerSumCircuit check { smallInst with modulus := 0 } = pure false ∧
+      (∀ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb
+          (verifierWithLineCheck powerSumCircuit check { smallInst with modulus := 2 }) P = 0) := by
+  obtain ⟨check, _, hc, hs⟩ :=
+    exists_complete_sound_uniformVerifier isLogSpaceUniform_powerSumCircuit
+  refine ⟨check, hc smallInst (by unfold smallInst; norm_num) (by decide) smallInst_correct,
+    fun P => ?_,
+    verifierWithLineCheck_of_lt_minModulus powerSumCircuit check (by decide),
+    verifierWithLineCheck_of_lt_minModulus powerSumCircuit check (by decide),
+    fun P => ?_⟩
+  · have h := hs smallBadInst (by unfold smallBadInst; norm_num) smallBadInst_incorrect P
+    have hCost : layerCost (powerSumCircuit smallPS) = 31 := by decide
+    simpa [smallBadInst, hCost] using h
+  · refine Complexity.acceptProb_eq_zero P fun r hr => ?_
+    rw [verifierWithLineCheck_of_lt_minModulus powerSumCircuit check (by decide),
+      Complexity.Prover.run_pure, PMF.mem_support_pure_iff] at hr
+    simp [hr]
+
+private def encUnitIdx : Unit ↪ List Bool :=
+  ⟨fun _ => [], fun _ _ _ => rfl⟩
+
+private def mixedWidth (i : ℕ) : ℕ := if i = 0 then 2 else 1
+
+private def mixedClauses : List WiringClause :=
+  [ ⟨.add, [some false], [.var 0 false, .const false], [.var 0 false, .const true]⟩,
+    ⟨.mul, [some true], [.var 0 false, .const false], [.var 0 false, .const true]⟩ ]
+
+private def mixedCircuit : LayeredCircuit :=
+  LayeredCircuit.ofClauses 1 mixedWidth (fun _ => mixedClauses)
+
+private theorem fin_mixed_cases (a : Fin (mixedCircuit.width (0 + 1)) → Bool) :
+    a = (fun _ => false) ∨ a = (fun _ => true) := by
+  have hw : mixedCircuit.width (0 + 1) = 1 := rfl
+  cases h : a ⟨0, by omega⟩
+  · exact Or.inl (funext fun j => by
+      have hj : j = ⟨0, by omega⟩ := Fin.ext (by omega)
+      rw [hj, h])
+  · exact Or.inr (funext fun j => by
+      have hj : j = ⟨0, by omega⟩ := Fin.ext (by omega)
+      rw [hj, h])
+
+private theorem isLogSpaceUniform_mixedCircuit :
+    LayeredCircuit.IsLogSpaceUniform encUnitIdx (fun _ => mixedCircuit) := by
+  have hDepth : ComputableInLogSpace (fun _ : Unit => mixedCircuit.depth) encUnitIdx encUnary :=
+    ComputableInLogSpace.const 1
+  have hWidth : ComputableInLogSpace (fun q : Unit × ℕ => mixedCircuit.width q.2)
+      (encProd encUnitIdx encUnary) encUnary :=
+    (ComputableInLogSpace.ite_decide
+      (ComputableInLogSpace.unaryLeConst 0 (ComputableInLogSpace.snd encUnitIdx encUnary))
+      (ComputableInLogSpace.const 2) (ComputableInLogSpace.const 1)).congr_fun fun q => by
+        simp [mixedCircuit, LayeredCircuit.ofClauses, mixedWidth]
+  have hGqFields : ComputableInLogSpace
+      (fun q : GateQuery Unit => (q.index, q.layer, q.outGate))
+      (encGateQuery Unit encUnitIdx) (encGateQueryFields Unit encUnitIdx) :=
+    ComputableInLogSpace.of_eq (encGateQuery_apply Unit encUnitIdx)
+  have hqA : ComputableInLogSpace GateQuery.outGate (encGateQuery Unit encUnitIdx) encBits :=
+    ComputableInLogSpace.snd' (ComputableInLogSpace.snd' hGqFields)
+  let gateAt : GateQuery Unit → Gate := fun q => if q.outGate.headD false then .mul else .add
+  let leftAt : GateQuery Unit → List Bool := fun q => q.outGate.take 1 ++ [false]
+  let rightAt : GateQuery Unit → List Bool := fun q => q.outGate.take 1 ++ [true]
+  have hHead : ComputableInLogSpace (fun q : GateQuery Unit => q.outGate.headD false)
+      (encGateQuery Unit encUnitIdx) encBool :=
+    (ComputableInLogSpace.bitsHeadD false).comp' hqA
+  have hGateAt : ComputableInLogSpace gateAt (encGateQuery Unit encUnitIdx) encGate :=
+    ComputableInLogSpace.ite hHead (ComputableInLogSpace.const Gate.mul)
+      (ComputableInLogSpace.const Gate.add)
+  have hTake : ComputableInLogSpace (fun q : GateQuery Unit => q.outGate.take 1)
+      (encGateQuery Unit encUnitIdx) encBits :=
+    (ComputableInLogSpace.of_take_one fun _ => rfl).comp hqA
+  have hLeftAt : ComputableInLogSpace leftAt (encGateQuery Unit encUnitIdx) encBits :=
+    ComputableInLogSpace.bitsAppend hTake (ComputableInLogSpace.const [false])
+  have hRightAt : ComputableInLogSpace rightAt (encGateQuery Unit encUnitIdx) encBits :=
+    ComputableInLogSpace.bitsAppend hTake (ComputableInLogSpace.const [true])
+  refine LayeredCircuit.IsLogSpaceUniform.of_neighbours hDepth hWidth hGateAt hLeftAt hRightAt
+    (fun u i hi a => ?_) (fun u i hi a => ?_) (fun u i hi a => ?_)
+  · cases u
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
+    rcases fin_mixed_cases a with rfl | rfl <;> decide
+  · cases u
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
+    rcases fin_mixed_cases a with rfl | rfl <;> decide
+  · cases u
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
+    rcases fin_mixed_cases a with rfl | rfl <;> decide
+
+private def mixedGoodInst : Instance Unit := ⟨(), 101, [3, 5, 7, 11], [8, 77]⟩
+private def mixedBadInst : Instance Unit := ⟨(), 101, [3, 5, 7, 11], [8, 78]⟩
+
+private theorem mixedGoodInst_correct :
+    mixedGoodInst.CorrectOutputFor (fun _ => mixedCircuit) := by
+  rw [Instance.CorrectOutputFor]
+  funext a
+  change tableFn 101 (mixedCircuit.width (0 + 1)) [8, 77] a =
+    mixedCircuit.output (tableFn 101 (mixedCircuit.width 0) [3, 5, 7, 11]) a
+  rcases fin_mixed_cases a with rfl | rfl <;> decide
+
+private theorem mixedBadInst_incorrect :
+    ¬ mixedBadInst.CorrectOutputFor (fun _ => mixedCircuit) := by
+  intro h
+  have hEval := congrFun h (fun _ => true)
+  revert hEval
+  decide
+
+example :
+    (∃ check : LineEquation Unit → FunctionOracleComp Unit Bool,
+      (∃ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) check mixedGoodInst)
+          P = 1) ∧
+      ∀ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) check mixedBadInst)
+          P ≤ 12 / 101 + 1 / 100) ∧
+    {a : Instance Unit |
+      a.modulus.Prime ∧ 4 * layerCost mixedCircuit ≤ a.modulus ∧
+        a.CorrectOutputFor (fun _ => mixedCircuit)} ∈
+      IP (encInstance Unit encUnitIdx) := by
+  obtain ⟨check, _, hc, hs⟩ :=
+    exists_complete_sound_uniformVerifier isLogSpaceUniform_mixedCircuit
+  refine ⟨⟨check, hc mixedGoodInst (by unfold mixedGoodInst; norm_num) (by decide)
+    mixedGoodInst_correct, fun P => ?_⟩, mem_IP_uniform isLogSpaceUniform_mixedCircuit⟩
+  have h := hs mixedBadInst (by unfold mixedBadInst; norm_num) mixedBadInst_incorrect P
+  have hCost : layerCost mixedCircuit = 12 := by decide
+  simpa [mixedBadInst, hCost] using h
+
+end UniformVerifier
+
+/-! ### 3. Unbounded-depth Boolean-word GKR family -/
+
+section DepthTime
+
+private def depthCircuit (n : ℕ) : LayeredCircuit where
+  depth := n + 1
+  width i := if i = 0 then n.size else 0
+  gate _ _ := .mul
+  left _ _ _ := false
+  right _ _ _ := false
+
+private def depthWiring (q : WiringQuery ℕ) : Bool :=
+  decide (Gate.mul = q.gate) && (q.leftGate.all (!·) && q.rightGate.all (!·))
+
+open ComputableInLogSpace in
+private theorem depthWiring_space :
+    ComputableInLogSpace depthWiring (encWiringQuery ℕ encUnary encNat) encBool := by
+  have fields : ComputableInLogSpace
+      (fun q : WiringQuery ℕ => (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
+      (encWiringQuery ℕ encUnary encNat) (encWiringQueryFields ℕ encUnary encNat) :=
+    of_eq (encWiringQuery_apply ℕ encUnary encNat)
+  have labels := snd' (snd' (snd' (snd' fields)))
+  exact bool_and (equal (const Gate.mul) (fst' (snd' fields)))
+    (bool_and ((bitsAll (!·)).comp (fst' labels)) ((bitsAll (!·)).comp (snd' labels)))
+
+private theorem depthWiring_correct (n : ℕ) (g : Gate) (i : ℕ) (_ : i < (depthCircuit n).depth)
+    (a : Fin ((depthCircuit n).width (i + 1)) → Bool)
+    (b c : Fin ((depthCircuit n).width i) → Bool) :
+    depthWiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+      (depthCircuit n).isWiring g i a b c := by
+  have bits {k : ℕ} (f : Fin k → Bool) :
+      (List.ofFn f).all (!·) = decide ((fun _ => false) = f) := by
+    apply Bool.eq_iff_iff.mpr
+    rw [List.all_eq_true, decide_eq_true_eq]
+    constructor
+    · intro h
+      funext i
+      have ha := h (f i) (List.mem_ofFn.mpr ⟨i, rfl⟩)
+      cases hb : f i <;> simp_all
+    · rintro rfl v hv
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hv
+      rfl
+  apply Bool.eq_iff_iff.mpr
+  simp only [depthWiring, LayeredCircuit.isWiring, Bool.and_eq_true, decide_eq_true_eq]
+  rw [bits b, bits c]
+  simp only [decide_eq_true_eq]
+  rfl
+
+private def depthSize (n : ℕ) : ℕ := n + 1 + 2 ^ n.size
+
+private noncomputable def depthPrime (n : ℕ) : ℕ :=
+  (Nat.exists_prime_lt_and_le_two_mul (100 * (n + 1)) (by omega)).choose
+
+private theorem depthPrime_range (n : ℕ) : (depthPrime n).Prime ∧ 100 * (n + 1) < depthPrime n ∧
+    depthPrime n ≤ 2 * (100 * (n + 1)) :=
+  (Nat.exists_prime_lt_and_le_two_mul (100 * (n + 1)) (by omega)).choose_spec
+
+private theorem true_first_correct (p : ℕ) (suffix : List Bool) :
+    (Instance.ofBooleanWord p (true :: suffix)).CorrectOutputFor depthCircuit := by
+  let n := (true :: suffix).length
+  let x := tableFn p ((depthCircuit n).width 0) ((true :: suffix).map Bool.toNat)
+  have hinput : x (fun _ => false) = 1 := by
+    simp [x, tableFn, List.ofFn_const, BitString.binaryValue_replicate_false]
+  have hvalue (k : ℕ) : (depthCircuit n).value x k (fun _ => false) = 1 := by
+    induction k with
+    | zero => exact hinput
+    | succ k ih =>
+      change (depthCircuit n).value x k (fun _ => false) *
+        (depthCircuit n).value x k (fun _ => false) = 1
+      rw [ih, one_mul]
+  change tableFn p ((depthCircuit n).width (depthCircuit n).depth) [1] = (depthCircuit n).output x
+  funext label
+  have hlabel : label = fun _ => false := funext fun i => Fin.elim0 i
+  rw [hlabel, LayeredCircuit.output, hvalue]
+  simp [tableFn, List.ofFn_const, BitString.binaryValue_replicate_false]
+
+example :
+    ∃ (check : LineEquation ℕ → FunctionOracleComp Unit Bool) (t : Instance ℕ → ℕ)
+      (Q : ℕ → ℕ),
+    ComputesOracleInTimeOn (encInstance ℕ encNat) encBool t
+      (verifierWithLineCheck depthCircuit check) ∧
+    PolynomiallyBounded Q ∧
+    ∀ w : List Bool, let n := w.length
+      t (Instance.ofBooleanWord (depthPrime n) w) ≤ (2 * n + 2) * Q (depthSize n).log2 ∧
+        (depthPrime n).Prime ∧ minModulus (depthCircuit n) ≤ depthPrime n ∧
+        (∀ suffix, w = true :: suffix → ∃ P,
+          acceptProb (verifierWithLineCheck depthCircuit check
+            (Instance.ofBooleanWord (depthPrime n) w)) P = 1) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (depthCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (binary_size.comp (fst _ _)) (const 0)
+  have hfield : PolyBounded depthSize depthPrime := PolyBounded.of_forall_le 200 1 fun n => by
+    have h := (depthPrime_range n).2.2
+    simp only [depthSize, pow_one]
+    have := Nat.zero_le (2 ^ n.size)
+    omega
+  obtain ⟨check, t, Q, machine, hQ, htime, hcomplete, _⟩ :=
+    exists_time_uniformVerifier_of_paddedWiring
+    depthCircuit hd hw (by intros; simp [depthCircuit]) depthWiring_space depthWiring_correct
+    depthSize depthPrime
+    (by intro n; exact (Nat.le_succ n).trans (Nat.le_add_right _ _))
+    (by intro n; simp [depthCircuit, depthSize]) hfield
+  have hmin (n : ℕ) : minModulus (depthCircuit n) ≤ depthPrime n := by
+    have hbudget : minModulus (depthCircuit n) = 3 * (1 + 5 * n.size) := by
+      simp [minModulus, layerCost, depthCircuit, List.range_succ_eq_map, Function.comp_def]
+    change minModulus (depthCircuit n) ≤ depthPrime n
+    rw [hbudget]
+    have h := (depthPrime_range n).2.1
+    have hs : n.size ≤ n := Nat.size_le.mpr Nat.lt_two_pow_self
+    omega
+  refine ⟨check, t, Q, machine, hQ, fun w => ⟨?_, (depthPrime_range _).1, hmin _, ?_⟩⟩
+  · simpa only [depthCircuit, Nat.mul_two, Nat.two_mul, Nat.add_assoc] using htime w
+  · rintro suffix rfl
+    exact hcomplete _ (depthPrime_range _).1 (hmin _) (true_first_correct _ suffix)
+
+end DepthTime
+
+/-! ### 4. Bit-local configuration matrices and factored multilinear extensions -/
+
+section ConfigMatrix
+
+open Cslib.Interactive.GKR.ConfigEncoding Cslib.Interactive.GKR.ConfigMachine
+  Cslib.Interactive.GKR.ConfigEval
+
+/-- Negation of one bit: its square returns to the start and its cube does not. -/
+example : (stepMatrix ℤ (fun b : Bool => !b) ^ 2) true true = 1 ∧
+    (stepMatrix ℤ (fun b : Bool => !b) ^ 3) true true = 0 := by
+  simp [stepMatrix_pow_apply]
+
+/-- A counter that saturates at `3` reaches this fixed point within four steps from every
+start. -/
+example (a : Fin 4) :
+    (stepMatrix ℚ (fun i : Fin 4 => if i = 3 then 3 else i + 1) ^ 4) a 3 = 1 := by
+  rw [stepMatrix_pow_apply_eq_one_iff]
+  revert a
+  decide
+
+-- Computable modular factor evaluators on non-Boolean coordinates.
+#guard eqFactorMod 7 2 3 == 1
+#guard fieldLitProdMod 7 2 0 1 [2, 3] == 3
+#guard fieldPairProdMod 7 2 0 1 2 [2, 3] [4, 5] == 4
+#guard tapeCellsFactorMod 7 2 0 0 1 2 [2, 3, 4, 5] [4, 5, 6, 1] == 3
+
+/-- A local rule on two bits that flips bit `0` and preserves bit `1`: the factored sum-of-products
+matches the multilinear extension at non-Boolean points over `ZMod 11`. -/
+example :
+    let r : LocalRule (Fin 2) Bool :=
+      { support := fun _ => {0}
+        guard := fun b _ => b
+        update := fun b _ => !b }
+    let u : Fin 2 → ZMod 11 := ![2, 3]
+    let v : Fin 2 → ZMod 11 := ![5, 7]
+    MvPolynomial.eval (Sum.elim u v)
+      (matrixExtension (stepMatrix (ZMod 11) (fun a : Fin 2 → Bool => fun i =>
+        if i = 0 then !a 0 else a i))) =
+      ∑ L : Bool, ∏ j : Fin 2, r.factor L u v j := by
+  intro r u v
+  exact r.eval_matrixExtension_stepMatrix (view := fun a => a 0)
+    (fun a L => by simp [r, LocalRule.Matches])
+    (fun a => by funext i; fin_cases i <;> simp [r, LocalRule.apply]) u v
+
+/-- A deterministic machine that immediately emits `b` and halts. -/
+private def constHaltTM (b : Bool) : Turing.MultiTapeTM 0 Bool Unit :=
+  Turing.MultiTapeTM.ofTr () fun _ _ _ =>
+    { inputTape := .zero
+      workTapes := Fin.elim0
+      output := some b
+      state := none }
+
+private theorem constHaltTM_runsInSpace (b : Bool) (w : List Bool) :
+    (constHaltTM b).toMultiTapeNTM.RunsInSpace w 0 := by
+  intro p
+  simp [Turing.MultiTapeNTM.ComputationPath.space, Turing.MultiTapeNTM.RunPath.space]
+
+private theorem constHaltTM_accepts_iff (b : Bool) (w : List Bool) :
+    (constHaltTM b).toMultiTapeNTM.Accepts w ↔ b = true := by
+  rw [Turing.MultiTapeNTM.accepts_iff_reflTransGen_viewStep]
+  let a : Turing.Action 0 Bool Unit := ⟨.zero, Fin.elim0, some b, none⟩
+  let v₀ := (constHaltTM b).toMultiTapeNTM.initView w
+  let v₁ := (v₀.step a).summarizeOutput
+  have hv₀₁ : (constHaltTM b).toMultiTapeNTM.ViewStep v₀ v₁ := by
+    refine ⟨a, ?_, rfl⟩
+    simp [v₀, constHaltTM, Turing.MultiTapeTM.ofTr,
+      Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, a]
+  have hreach : ∀ {v}, Relation.ReflTransGen (constHaltTM b).toMultiTapeNTM.ViewStep v₀ v →
+      v = v₀ ∨ v = v₁ := by
+    intro v hv
+    induction hv with
+    | refl => exact .inl rfl
+    | @tail x y _ hxy ih =>
+      rcases ih with rfl | rfl
+      · rcases hxy with ⟨a', ha', rfl⟩
+        have ha : a' = a := by
+          simpa [v₀, constHaltTM, Turing.MultiTapeTM.ofTr,
+            Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, a] using ha'.symm
+        exact .inr (by simp [v₁, ha])
+      · have hy : y = v₁ := by
+          simpa [Turing.MultiTapeNTM.ViewStep, v₁, Turing.FiniteCfg.summarizeOutput,
+            Turing.FiniteCfg.step, a] using hxy
+        exact .inr hy
+  constructor
+  · rintro ⟨v, hv, hst, hout⟩
+    rcases hreach hv with rfl | rfl
+    · simp [v₀, Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, constHaltTM] at hst
+    · cases b <;> simp [v₁, v₀, Turing.FiniteCfg.summarizeOutput, Turing.FiniteCfg.step,
+        Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, Turing.MultiTapeNTM.outputClass,
+        Turing.OutputSummary.ofList, Turing.OutputSummary.toList, a] at hout ⊢
+  · rintro rfl
+    refine ⟨v₁, Relation.ReflTransGen.single hv₀₁, rfl, ?_⟩
+    simp [v₁, v₀, Turing.FiniteCfg.summarizeOutput, Turing.FiniteCfg.step,
+      Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, Turing.MultiTapeNTM.outputClass,
+      Turing.OutputSummary.ofList, Turing.OutputSummary.toList, a]
+
+/-- Accepting and rejecting witnesses for the bit-local transition matrix, zero-modulus sentinel,
+algebraic MLE agreement over `ZMod 7`, and native polynomial-time evaluation certificate. -/
+example :
+    (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+        (bin := inputPosBits 0) (localNext (constHaltTM true) [])) ^
+        2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM true))) (encodeFin acceptFields) = 1 ∧
+    (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+        (bin := inputPosBits 0) (localNext (constHaltTM false) [])) ^
+        2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM false))) (encodeFin acceptFields) = 0 ∧
+    evalConfigMLEMod (constHaltTM true) ⟨[], 0, 0, [2, 3], [4, 5]⟩ = 0 ∧
+    ComputableInPolyTime (evalConfigMLEMod (constHaltTM true)) encConfigMLEQuery encNat ∧
+    ((evalConfigMLEMod (constHaltTM true) ⟨[], 0, 7, [2, 3], [4, 5]⟩ : ℕ) : ZMod 7) =
+      MvPolynomial.eval
+        (Fin.append (vecOfList 7 (configBits 0 Unit 0 0) [2, 3])
+          (vecOfList 7 (configBits 0 Unit 0 0) [4, 5]))
+        (multilinearExtension (MatrixPower.table
+          (stepMatrix (ZMod 7) (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+            (bin := inputPosBits 0) (localNext (constHaltTM true) []))))) := by
+  have hacc := (stepMatrix_pow_apply_eq_one_iff_accepts_fin_of_runsInSpace (R := ℚ)
+    (constHaltTM_runsInSpace true [])).mpr ((constHaltTM_accepts_iff true []).mpr rfl)
+  have hrej : (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+      (bin := inputPosBits 0) (localNext (constHaltTM false) [])) ^
+      2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM false))) (encodeFin acceptFields) = 0 := by
+    have hne := mt (stepMatrix_pow_apply_eq_one_iff_accepts_fin_of_runsInSpace (R := ℚ)
+      (constHaltTM_runsInSpace false [])).mp
+      (by simp [constHaltTM_accepts_iff])
+    simp only [List.length_nil] at hne
+    rw [stepMatrix_pow_apply] at hne ⊢
+    split_ifs at hne ⊢
+    · exact absurd rfl hne
+    · rfl
+  exact ⟨hacc, hrej, evalConfigMLEMod_zero_modulus (constHaltTM true) _ rfl,
+    computableInPolyTime_evalConfigMLEMod (constHaltTM true),
+    natCast_evalConfigMLEMod (constHaltTM true) ⟨[], 0, 7, [2, 3], [4, 5]⟩⟩
+
+end ConfigMatrix
+
+section MatrixPowerWitness
+
+open MatrixPower MvPolynomial Turing.MultiTapeTM ComputableInPolyTime
+
+/-- The `2 × 2` identity matrix with `n` squarings for the parameter `n`, and its multilinear
+extension `u v + (1 - u) (1 - v)` modulo `p`. -/
+private def idFamily : Family ℕ where
+  dim _ := 1
+  steps n := n
+  matrix _ := 1
+  evalBase _ p pt := (pt.getD 0 0 * pt.getD 1 0 +
+    subModNat p 1 (pt.getD 0 0) * subModNat p 1 (pt.getD 1 0)) % p
+  evalBase_spec _ p hp pt := by
+    have : NeZero p := ⟨hp.ne_zero⟩
+    have h0 (g : (Fin 0 → Bool) → ZMod p) (y : Fin 0 → ZMod p) :
+        eval y (multilinearExtension g) = g Fin.elim0 := by
+      rw [show y = fun i => bitVal (ZMod p) ((Fin.elim0 : Fin 0 → Bool) i) from
+        funext fun i => i.elim0, eval_multilinearExtension]
+    have ht (x : Fin (1 + 1) → Bool) :
+        table (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) (ZMod p)) x =
+          if x 0 = x 1 then 1 else 0 := by
+      simp only [table, Matrix.one_apply]
+      refine if_congr ⟨fun h => congrFun h 0, fun h => funext fun j => ?_⟩ rfl rfl
+      rwa [Fin.fin_one_eq_zero j]
+    rw [Matrix.map_one _ Nat.cast_zero Nat.cast_one]
+    simp only [eval_multilinearExtension_fin_succ, h0, ht, Fin.cons_zero, Fin.cons_one,
+      Fin.tail, vecOfList, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, natCast_subModNat,
+      Nat.cast_one]
+    simp
+    ring
+
+private theorem idFamily_isPolyTime : idFamily.IsPolyTime encUnary where
+  dim := const 1
+  steps := id'
+  evalBase := by
+    have hp : ComputableInPolyTime (fun q : ℕ × ℕ × List ℕ => q.2.1)
+        (encProd encUnary (encProd encNat encNatList)) encNat := by fun_prop
+    have hpt : ComputableInPolyTime (fun q : ℕ × ℕ × List ℕ => q.2.2)
+        (encProd encUnary (encProd encNat encNatList)) encNatList := by fun_prop
+    have hu := listGetDWithInput hpt (const 0) 0
+    have hv := listGetDWithInput hpt (const 1) 0
+    exact binary_mod' (binary_add' (binary_mul' hu hv)
+      (binary_mul' (computableInPolyTime_subModNat hp (const 1) hu)
+        (computableInPolyTime_subModNat hp (const 1) hv))) hp
+
+private theorem idFamily_rowSum (ι : ℕ) (u : Fin 1 → Bool) : ∑ v, idFamily.matrix ι u v ≤ 1 := by
+  simp only [idFamily, Matrix.one_apply, Finset.sum_ite_eq]
+  split_ifs <;> omega
+
+/-- The diagonal entry claim is true and the off-diagonal one, of the same valid length, is
+false. -/
+private theorem idFamily_holds (n : ℕ) :
+    (⟨n, [false], [false]⟩ : MatrixPower.Instance ℕ).Holds idFamily ∧
+      ¬ (⟨n, [false], [true]⟩ : MatrixPower.Instance ℕ).Holds idFamily := by
+  have hne : ofList 1 [false] ≠ ofList 1 [true] := fun h => by
+    simpa [ofList] using congrFun h 0
+  refine ⟨⟨rfl, rfl, ?_⟩, fun ⟨_, _, h⟩ => ?_⟩
+  · exact (congrFun (congrFun (one_pow (M := Matrix (Fin (idFamily.dim n) → Bool)
+      (Fin (idFamily.dim n) → Bool) ℕ) (2 ^ n)) _) _).trans (Matrix.one_apply_eq _)
+  · have h0 : ((1 : Matrix (Fin (idFamily.dim n) → Bool) (Fin (idFamily.dim n) → Bool) ℕ) ^ 2 ^ n)
+        (ofList 1 [false]) (ofList 1 [true]) = 0 := by
+      rw [one_pow]
+      exact Matrix.one_apply_ne hne
+    exact zero_ne_one (h0.symm.trans h)
+
+example : {a : MatrixPower.Instance ℕ | a.Holds idFamily} ∈
+    IP (MatrixPower.encInstance ℕ encUnary) :=
+  mem_IP idFamily idFamily_isPolyTime idFamily_rowSum
+
+example (n : ℕ) (P : Prover Unit) :
+    acceptProb (wordVerifier idFamily ⟨n, [false], [true]⟩) P ≤ 1 / 4 :=
+  acceptProb_wordVerifier_le_quarter idFamily ⟨n, [false], [true]⟩ (idFamily_rowSum n)
+    (idFamily_holds n).2 P
+
+example (n : ℕ) :
+    ∃ P : Prover Unit, acceptProb (wordVerifier idFamily ⟨n, [false], [false]⟩) P = 1 :=
+  exists_acceptProb_wordVerifier_eq_one idFamily _ (idFamily_holds n).1
+
+end MatrixPowerWitness
+
+/-! ### 5. Core GKR honest prover witnesses -/
+
+section CoreProverWitnesses
+
+#guard evalLayerTable gates wiring () 7 [3, 5] 0 == [3, 5]
+#guard evalLayerTable gates wiring () 7 [3, 5] 1 == [6, 4]
+
+run_cmd do
+  let cs := sumcheckRoundCoeffs gates wiring () 0 7 [3, 5] [2] []
+  let target := evalTableMLEMod 7 1 [6, 4] [2]
+  let g0 := cs.getD 0 0
+  let g1 := (cs.getD 0 0 + cs.getD 1 0 + cs.getD 2 0) % 7
+  unless cs.length == 3 && cs.all (· < 7) && (g0 + g1) % 7 == target do
+    throwError "unexpected sumcheck round 0 polynomial: {cs}, target {target}"
+  let ls := linePolyCoeffs 7 1 [3, 5] [2] [4]
+  let at0 := evalTableMLEMod 7 1 [3, 5] [2]
+  let at1 := evalTableMLEMod 7 1 [3, 5] [4]
+  unless ls.length == 2 && ls.all (· < 7) &&
+      ls.getD 0 0 == at0 && (ls.getD 0 0 + ls.getD 1 0) % 7 == at1 do
+    throwError "unexpected line restriction polynomial: {ls}, endpoints ({at0}, {at1})"
+  let inst : Instance Unit := ⟨(), 7, [3, 5], [6, 4]⟩
+  let reply := coreHistoryReply gates wiring inst [(encNatList [2], [])] []
+  let expected := encodeResidues 7 cs
+  unless reply == expected do
+    throwError "unexpected coreHistoryReply: {reply} vs {expected}"
+
+example :
+    ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
+      PolynomiallyBounded P ∧ Monotone P ∧
+      PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
+      ComputableInO
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply depthCircuit depthWiring inst h msg)
+        (Interaction.encReplyInput (encInstance ℕ encNat)) encBits time time ∧
+      (∀ (inst : Instance ℕ) (h : Interaction.History) (msg : List Bool),
+        time (inst, h, msg) ≤ P (2 * depthSize inst.index +
+          (Interaction.encReplyInput (encInstance ℕ encNat) (inst, h, msg)).length) ∧
+        (coreHistoryReply depthCircuit depthWiring inst h msg).length ≤
+          (depthSize inst.index + 3) * elemWidth inst.modulus) ∧
+      (∀ (check : LineEquation ℕ → Bool) (suffix : List Bool),
+        let w := true :: suffix
+        let inst := Instance.ofBooleanWord (depthPrime w.length) w
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver depthCircuit depthWiring inst).run
+            (verifierWithLineCheck depthCircuit (fun q => pure (check q)) inst) []).support →
+          out.2.length ≤ 1 + depthSize w.length * (4 * depthSize w.length + 2) ∧
+          (∑ k : Fin out.2.length, time (inst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot (2 * depthSize w.length + (encInstance ℕ encNat inst).length)) ∧
+      (∀ (check : LineEquation ℕ → Bool),
+        (∀ q : LineEquation ℕ, q.Correct depthCircuit → check q = true) →
+        ∀ suffix : List Bool,
+          let w := true :: suffix
+          let inst := Instance.ofBooleanWord (depthPrime w.length) w
+          acceptProb (verifierWithLineCheck depthCircuit (fun q => pure (check q)) inst)
+            (coreHistoryProver depthCircuit depthWiring inst) = 1) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (depthCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (binary_size.comp (fst _ _)) (const 0)
+  obtain ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, hbound, htot, hacc⟩ :=
+    exists_polyTimeCoreProver_of_paddedWiring depthCircuit hd hw
+      depthWiring_space.computableInPolyTime depthWiring_correct
+  have hdepthS (n : ℕ) :
+      n ≤ depthSize n ∧ (depthCircuit n).depth ≤ depthSize n ∧
+      ∀ i ≤ (depthCircuit n).depth, 2 ^ (depthCircuit n).width i ≤ depthSize n := by
+    have hpow := Nat.zero_le (2 ^ n.size)
+    refine ⟨by dsimp [depthSize]; omega, by dsimp [depthCircuit, depthSize]; omega, fun i _ => ?_⟩
+    dsimp only [depthCircuit, depthSize]
+    split_ifs <;> omega
+  refine ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, fun inst h msg => ?_,
+    fun check suffix out hout => ?_, fun check hcheck suffix => ?_⟩
+  · obtain ⟨h1, h2, h3⟩ := hdepthS inst.index
+    exact hbound inst h msg (depthSize inst.index) h1 h2 h3
+  · obtain ⟨h1, h2, h3⟩ := hdepthS (true :: suffix).length
+    exact htot check _ (depthSize (true :: suffix).length) h1 h2 h3 out hout
+  · have hmin : minModulus (depthCircuit (true :: suffix).length) ≤
+        depthPrime (true :: suffix).length := by
+      have hbudget : minModulus (depthCircuit (true :: suffix).length) =
+          3 * (1 + 5 * (true :: suffix).length.size) := by
+        simp [minModulus, layerCost, depthCircuit, List.range_succ_eq_map, Function.comp_def]
+      rw [hbudget]
+      have h := (depthPrime_range (true :: suffix).length).2.1
+      have hs : (true :: suffix).length.size ≤ (true :: suffix).length :=
+        Nat.size_le.mpr Nat.lt_two_pow_self
+      omega
+    exact hacc check hcheck _ (depthPrime_range _).1 hmin (true_first_correct _ suffix)
+
+example :
+    ∃ (wiring : WiringQuery Unit → Bool)
+      (time : Instance Unit × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
+      PolynomiallyBounded P ∧ Monotone P ∧
+      PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
+      ComputableInO
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply (fun _ => mixedCircuit) wiring inst h msg)
+        (Interaction.encReplyInput (encInstance Unit encUnitIdx)) encBits time time ∧
+      (∀ (check : LineEquation Unit → Bool),
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver (fun _ => mixedCircuit) wiring mixedGoodInst).run
+            (verifierWithLineCheck (fun _ => mixedCircuit) (fun q => pure (check q))
+              mixedGoodInst) []).support →
+          out.2.length ≤ 1 + mixedCircuit.depth * (4 * mixedCircuit.sizeBound + 2) ∧
+          (∑ k : Fin out.2.length, time (mixedGoodInst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot (mixedCircuit.sizeBound +
+              (encInstance Unit encUnitIdx mixedGoodInst).length)) ∧
+      (∀ (check : LineEquation Unit → Bool),
+        (∀ q : LineEquation Unit, q.Correct (fun _ => mixedCircuit) → check q = true) →
+        acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) (fun q => pure (check q))
+            mixedGoodInst)
+          (coreHistoryProver (fun _ => mixedCircuit) wiring mixedGoodInst) = 1) := by
+  obtain ⟨w, hw, hcorr⟩ := isLogSpaceUniform_mixedCircuit.wiring
+  obtain ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, _, htot, hacc⟩ :=
+    exists_polyTimeCoreProver_of_isLogSpaceUniform isLogSpaceUniform_mixedCircuit
+      hw.computableInPolyTime hcorr
+  exact ⟨w, time, P, P_tot, hP, hmP, hPt, hmPt, hcomp,
+    fun check out hout => htot check mixedGoodInst out hout,
+    fun check hcheck => hacc check hcheck mixedGoodInst (by unfold mixedGoodInst; norm_num)
+      (by decide) mixedGoodInst_correct⟩
+
+end CoreProverWitnesses
+
+end CslibFrontierTests.GKR

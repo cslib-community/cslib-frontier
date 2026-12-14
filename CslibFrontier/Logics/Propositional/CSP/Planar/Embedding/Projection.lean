@@ -50,24 +50,24 @@ theorem projectPort_injective (n a : ℕ) (j : Fin (n + 1)) :
 actual-body realization. Its output body is exactly `PPGadget.project`, with one fresh hidden
 label before the old auxiliaries; no auxiliary relation symbol or embedding provider is added. -/
 def GadgetWitness.projectHead {n : ℕ} {R : Set (Fin (n + 1) → Bool)}
-    {g : PPGadget arity sem R} (w : GadgetWitness g) : GadgetWitness (g.project 0) := by
+    {g : PPGadget arity sem R} (w : GadgetWitness g) : GadgetWitness (g.project 0) :=
   let ports : List (Fin (n + 1) ⊕ Fin g.numAux) := List.ofFn (fun i : Fin n => Sum.inl i.succ)
   let hw : Witness g.body (Sum.inl 0 :: ports) := ⟨w.certificate, by
     simpa only [List.ofFn_succ] using w.accepted⟩
-  have hn : ports.Nodup := List.nodup_ofFn.mpr (fun i j h =>
+  let hn : ports.Nodup := List.nodup_ofFn.mpr (fun i j h =>
     (Fin.succ_injective n) (Sum.inl.inj h))
   let h := (hw.forgetHead hn).relabel
     (PPGadget.substitutePort g.numAux (PPGadget.hidePort (0 : Fin (n + 1))))
     (fun _ _ _ _ he => projectPort_injective n g.numAux 0 he)
-  have hp : ports.map (PPGadget.substitutePort g.numAux (PPGadget.hidePort (0 : Fin (n + 1)))) =
-      List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin (1 + g.numAux)) := by
-    simp only [ports, List.map_ofFn]
-    congr 1
-  refine ⟨h.certificate, ?_⟩
-  change verify (g.body.relabel (PPGadget.substitutePort g.numAux
-    (PPGadget.hidePort (0 : Fin (n + 1))))) (List.ofFn Sum.inl) h.certificate = true
-  rw [← hp]
-  exact h.accepted
+  ⟨h.certificate, by
+    have hp : ports.map (PPGadget.substitutePort g.numAux (PPGadget.hidePort (0 : Fin (n + 1)))) =
+        List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin (1 + g.numAux)) := by
+      simp only [ports, List.map_ofFn]
+      congr 1
+    change verify (g.body.relabel (PPGadget.substitutePort g.numAux
+      (PPGadget.hidePort (0 : Fin (n + 1))))) (List.ofFn Sum.inl) h.certificate = true
+    rw [← hp]
+    exact h.accepted⟩
 
 /-- The first-port projection's supplied certificate is exactly the original table
 restricted to its body and remaining probe occurrences. This equation exposes the actual
@@ -88,21 +88,21 @@ scopes are retained; the hidden port becomes fresh auxiliary zero. All surviving
 names and their inherited order are proved through the actual constructors. -/
 noncomputable def GadgetWitness.project {n : ℕ} {R : Set (Fin (n + 1) → Bool)}
     {g : PPGadget arity sem R} (w : GadgetWitness g) (j : Fin (n + 1)) :
-    GadgetWitness (g.project j) := by
-  have hn : (List.ofFn (Sum.inl : Fin (n + 1) → Fin (n + 1) ⊕ Fin g.numAux)).Nodup :=
+    GadgetWitness (g.project j) :=
+  let hn : (List.ofFn (Sum.inl : Fin (n + 1) → Fin (n + 1) ⊕ Fin g.numAux)).Nodup :=
     List.nodup_ofFn.mpr Sum.inl_injective
   let f := PPGadget.substitutePort g.numAux (PPGadget.hidePort j)
   let h := (w.forgetAt j.val hn (by simpa only [List.length_ofFn] using j.isLt)).relabel f
     (fun _ _ _ _ he => projectPort_injective n g.numAux j he)
-  have hp : ((List.ofFn (Sum.inl : Fin (n + 1) → Fin (n + 1) ⊕ Fin g.numAux)).eraseIdx
-      j.val).map f = List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin (1 + g.numAux)) := by
-    rw [List.eraseIdx_ofFn, List.map_ofFn]
-    apply congrArg List.ofFn
-    funext i
-    simp [f, PPGadget.substitutePort, PPGadget.hidePort]
-  refine ⟨h.certificate, ?_⟩
-  change verify (g.body.relabel f) (List.ofFn Sum.inl) h.certificate = true
-  rw [← hp]
-  exact h.accepted
+  ⟨h.certificate, by
+    have hp : ((List.ofFn (Sum.inl : Fin (n + 1) → Fin (n + 1) ⊕ Fin g.numAux)).eraseIdx
+        j.val).map f = List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin (1 + g.numAux)) := by
+      rw [List.eraseIdx_ofFn, List.map_ofFn]
+      apply congrArg List.ofFn
+      funext i
+      simp [f, PPGadget.substitutePort, PPGadget.hidePort]
+    change verify (g.body.relabel f) (List.ofFn Sum.inl) h.certificate = true
+    rw [← hp]
+    exact h.accepted⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary

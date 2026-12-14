@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCover
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -79,27 +77,16 @@ def varGadget (base : ℕ) (O : List ℕ) : List (List ℕ) :=
 
 /-! ### Polynomial-time computability of `varGadget` -/
 
-open ComputableInPolyTime
-
 private theorem computableInPolyTime_gadgetTrue :
     ComputableInPolyTime (fun p : ℕ × List ℕ ↦ gadgetTrue p.1 p.2)
       (encProd encNat (encList encNat)) encNatSetList := by
   unfold gadgetTrue
-  have hzip : ComputableInPolyTime (fun p : ℕ × List ℕ ↦ p.2.zipIdx)
-      (encProd encNat (encList encNat)) (encList (encProd encNat encUnary)) :=
-    (ComputableInPolyTime.zipIdx encNat).comp (ComputableInPolyTime.snd _ _)
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × (ℕ × ℕ) ↦
-        [[3 * q.2.1, q.1.1 + 6 * q.2.2, q.1.1 + 6 * q.2.2 + 1],
-         [3 * q.2.1 + 1, q.1.1 + 6 * q.2.2 + 2, q.1.1 + 6 * q.2.2 + 3],
-         [3 * q.2.1 + 2, q.1.1 + 6 * q.2.2 + 4, q.1.1 + 6 * q.2.2 + 5]])
-      (encProd (encProd encNat (encList encNat)) (encProd encNat encUnary)) encNatSetList := by
-    have hidx : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) ↦ q.2.2)
-        (encProd (encProd encNat (encList encNat)) (encProd encNat encUnary)) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    fun_prop
-  exact ComputableInPolyTime.flatMapWithInput hzip hstep
+  refine ComputableInPolyTime.flatMapWithInput
+    ((ComputableInPolyTime.zipIdx encNat).comp (by polytime)) ?_
+  have _ : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) ↦ q.2.2)
+      (encProd (encProd encNat (encList encNat)) (encProd encNat encUnary)) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  polytime
 
 private theorem computableInPolyTime_cyclic {f g : ℕ → ℕ → ℕ}
     (hf : ComputableInPolyTime (fun p : ℕ × ℕ ↦ f p.1 p.2) (encProd encUnary encUnary) encUnary)
@@ -109,69 +96,37 @@ private theorem computableInPolyTime_cyclic {f g : ℕ → ℕ → ℕ}
         (List.range (2 * p.2.length)).map (cyclicTriple f g p.1 (2 * p.2.length)))
       (encProd encNat (encList encNat)) encNatSetList := by
   unfold cyclicTriple
-  have hn : ComputableInPolyTime (fun p : ℕ × List ℕ ↦ 2 * p.2.length)
-      (encProd encNat (encList encNat)) encUnary := by fun_prop
-  have hrange : ComputableInPolyTime (fun p : ℕ × List ℕ ↦ List.range (2 * p.2.length))
-      (encProd encNat (encList encNat)) (encList encUnary) :=
-    ComputableInPolyTime.range.comp hn
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × ℕ ↦
-        [q.1.1 + 2 * q.2,
-         q.1.1 + 2 * f (2 * q.1.2.length) q.2 + 1,
-         q.1.1 + 2 * (2 * q.1.2.length) + g (2 * q.1.2.length) q.2])
-      (encProd (encProd encNat (encList encNat)) encUnary) (encList encNat) := by
-    have hm : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ q.2)
-        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)
-    have hn_u : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ 2 * q.1.2.length)
-        (encProd (encProd encNat (encList encNat)) encUnary) encUnary :=
-      hn.comp (ComputableInPolyTime.fst _ _)
-    have hn_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ 2 * q.1.2.length)
-        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp hn_u
-    have hpair : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ (2 * q.1.2.length, q.2))
-        (encProd (encProd encNat (encList encNat)) encUnary) (encProd encUnary encUnary) :=
-      hn_u.prod (ComputableInPolyTime.snd _ _)
-    have hf_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ f (2 * q.1.2.length) q.2)
-        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (hf.comp hpair)
-    have hg_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ g (2 * q.1.2.length) q.2)
-        (encProd (encProd encNat (encList encNat)) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (hg.comp hpair)
-    fun_prop
-  exact ComputableInPolyTime.mapWithInput hrange hstep
+  refine ComputableInPolyTime.mapWithInput (by polytime) ?_
+  let encQ := encProd (encProd encNat (encList encNat)) encUnary
+  have hm : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ q.2) encQ encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have hf_b : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ ↦ f (2 * q.1.2.length) q.2)
+      encQ encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have h3 : ComputableInPolyTime
+      (fun q : (ℕ × List ℕ) × ℕ ↦ q.1.1 + 2 * (2 * q.1.2.length) + g (2 * q.1.2.length) q.2)
+      encQ encNat :=
+    (ComputableInPolyTime.binary_add' (by polytime)
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime))).binary_add'
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+  polytime
 
 private theorem computableInPolyTime_cycPrev :
     ComputableInPolyTime (fun p : ℕ × ℕ ↦ cycPrev p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold cycPrev
-  exact ComputableInPolyTime.ite'
-    (ComputableInPolyTime.unary_beq (ComputableInPolyTime.snd _ _) (.const 0))
-    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.fst _ _) (.const 1))
-    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.snd _ _) (.const 1))
+      (encProd encUnary encUnary) encUnary := by polytime [cycPrev]
 
 private theorem computableInPolyTime_cycNext :
     ComputableInPolyTime (fun p : ℕ × ℕ ↦ cycNext p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold cycNext
-  exact ComputableInPolyTime.ite'
-    (ComputableInPolyTime.unary_beq
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.snd _ _) (.const 1))
-      (ComputableInPolyTime.fst _ _))
-    (.const 0)
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.snd _ _) (.const 1))
+      (encProd encUnary encUnary) encUnary := by polytime [cycNext]
 
 /-- The variable gadget `varGadget` is computable in polynomial time. -/
 theorem computableInPolyTime_varGadget :
     ComputableInPolyTime (fun p : ℕ × List ℕ ↦ varGadget p.1 p.2)
       (encProd encNat (encList encNat)) encNatSetList := by
-  unfold varGadget gadgetFalse gadgetAux
-  have hF := computableInPolyTime_cyclic (g := fun _ m ↦ m) computableInPolyTime_cycPrev
-    (ComputableInPolyTime.snd encUnary encUnary)
-  have hG := computableInPolyTime_cyclic computableInPolyTime_cycNext computableInPolyTime_cycNext
-  have h12 := (ComputableInPolyTime.listAppend (encList encNat)).comp
-    (computableInPolyTime_gadgetTrue.prod hF)
-  exact (ComputableInPolyTime.listAppend (encList encNat)).comp (h12.prod hG)
+  have _ := computableInPolyTime_gadgetTrue
+  have _ := computableInPolyTime_cyclic (g := fun _ m ↦ m) computableInPolyTime_cycPrev
+    (by polytime)
+  have _ := computableInPolyTime_cyclic computableInPolyTime_cycNext computableInPolyTime_cycNext
+  polytime [varGadget, gadgetFalse, gadgetAux]
 
 /-! ### Cyclic index and range-counting helpers -/
 
@@ -789,6 +744,43 @@ theorem varGadget_forcing {base : ℕ} {O : List ℕ} {D : Finset (List ℕ)}
     intro S hSD hxS
     obtain ⟨r, hr, rfl⟩ := hlt_T S hSD (3 * j + c) (by have := hO_lt j hj; omega) hxS
     exact hnone r hr hSD
+
+private def CyclicShape (b x y z : ℕ) :=
+  x < z ∧ y < z ∧ b ≤ y ∧ (b ≤ x → (x - b) % 2 = 0 ∧ (y - b) % 2 = 1)
+
+/-- The last coordinate is largest. The first two are distinguished by
+the external address range, or by parity within the cycle. -/
+private theorem shape {b : ℕ} {O t : List ℕ} (h : ∀ j ∈ O, 3 * j + 2 < b)
+    (ht : t ∈ varGadget b O) : ∃ x y z, t = [x, y, z] ∧ CyclicShape b x y z := by
+  simp only [varGadget, List.mem_append, gadgetTrue_eq_map_range, gadgetFalse, gadgetAux,
+    List.mem_map, List.mem_range] at ht
+  rcases ht with ((⟨m, hm, rfl⟩ | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩)
+  · have := gadgetT_head_lt h hm
+    unfold gadgetT
+    exact ⟨_, _, _, rfl, by unfold CyclicShape; omega⟩
+  · have := cycPrev_lt hm
+    unfold gadgetF cyclicTriple
+    exact ⟨_, _, _, rfl, by unfold CyclicShape; dsimp; omega⟩
+  · have := cycNext_lt hm
+    unfold gadgetG cyclicTriple
+    exact ⟨_, _, _, rfl, by unfold CyclicShape; omega⟩
+
+/-- Two triples of one variable gadget agree if their underlying sets agree. -/
+theorem varGadget_ext {b : ℕ} {O s t : List ℕ} (h : ∀ j ∈ O, 3 * j + 2 < b)
+    (hs : s ∈ varGadget b O) (ht : t ∈ varGadget b O)
+    (he : ∀ u, u ∈ s ↔ u ∈ t) : s = t := by
+  obtain ⟨x, y, z, rfl, h₁⟩ := shape h hs
+  obtain ⟨a, c, d, rfl, h₂⟩ := shape h ht
+  have hx := (he x).mp (by simp)
+  have hy := (he y).mp (by simp)
+  have hz := (he z).mp (by simp)
+  have hd := (he d).mpr (by simp)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hy hz hd
+  unfold CyclicShape at h₁ h₂
+  have : z = d := by omega
+  have : x = a := by omega
+  have : y = c := by omega
+  simp [*]
 
 end ThreeExactCoverRegular
 

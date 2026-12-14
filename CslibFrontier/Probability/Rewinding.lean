@@ -12,6 +12,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -124,7 +125,7 @@ variable [Fintype T]
 private theorem average_mem_Icc (μ : PMF T) (f : T → ℝ) (h0 : ∀ t, 0 ≤ f t)
     (h1 : ∀ t, f t ≤ 1) :
     0 ≤ ∑ t, (μ t).toReal * f t ∧ ∑ t, (μ t).toReal * f t ≤ 1 := by
-  refine ⟨Finset.sum_nonneg fun t _ => mul_nonneg ENNReal.toReal_nonneg (h0 t), ?_⟩
+  refine ⟨Probability.PMF.sum_toReal_mul_nonneg μ fun t _ => h0 t, ?_⟩
   calc ∑ t, (μ t).toReal * f t ≤ ∑ t, (μ t).toReal :=
         Finset.sum_le_sum fun t _ => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 t)
     _ = 1 := Probability.PMF.sum_toReal μ
@@ -233,22 +234,18 @@ theorem sq_sub_mul_le_twice [Finite T] {κ : ℝ}
       fun s => mul_le_of_le_one_right ENNReal.toReal_nonneg (hf s).2
   have hsumg := hsum hg
   have hsumg2 := hsum fun s => ⟨sq_nonneg _, pow_le_one₀ (hg s).1 (hg s).2⟩
-  have hpoint (s : S) :
-      (first s).toReal * g s ^ 2 - κ * ((first s).toReal * g s) ≤ (first s).toReal * h s := by
-    by_cases hs : s ∈ first.support
-    · calc _ = (first s).toReal * (g s ^ 2 - κ * g s) := by ring
-           _ ≤ _ := mul_le_mul_of_nonneg_left
-             (sq_sub_le_pairs (challenge s) (p s) (h0 s) (h1 s) (hκ s hs)) ENNReal.toReal_nonneg
-    · simp [(PMF.apply_eq_zero_iff first s).mpr hs]
   rw [toReal_once, toReal_twice]
   calc (∑' s, (first s).toReal * g s) ^ 2 - κ * (∑' s, (first s).toReal * g s)
       ≤ ∑' s, (first s).toReal * g s ^ 2 - κ * (∑' s, (first s).toReal * g s) := by
         gcongr
         exact Probability.PMF.sq_tsum_le_tsum_sq first (fun s => (hg s).1) fun s => (hg s).2
-    _ = ∑' s, ((first s).toReal * g s ^ 2 - κ * ((first s).toReal * g s)) := by
-        rw [hsumg2.tsum_sub (hsumg.mul_left κ), tsum_mul_left]
+    _ = ∑' s, (first s).toReal * (g s ^ 2 - κ * g s) := by
+        rw [← tsum_mul_left, ← hsumg2.tsum_sub (hsumg.mul_left κ)]
+        exact tsum_congr fun s => by ring
     _ ≤ ∑' s, (first s).toReal * h s :=
-        (hsumg2.sub (hsumg.mul_left κ)).tsum_le_tsum hpoint (hsum hh)
+        Probability.PMF.tsum_toReal_mul_mono_support first
+          (by simpa only [mul_sub, mul_left_comm _ κ] using hsumg2.sub (hsumg.mul_left κ))
+          (hsum hh) fun s hs => sq_sub_le_pairs (challenge s) (p s) (h0 s) (h1 s) (hκ s hs)
 
 omit [Fintype T] [DecidableEq T] in
 /-- Solving a quadratic rewinding bound `ε ^ 2 - κ * ε ≤ δ` for `ε` gives `ε ≤ κ + √δ` when

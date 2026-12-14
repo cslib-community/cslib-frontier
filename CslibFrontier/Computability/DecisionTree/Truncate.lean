@@ -13,7 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Truncating decision trees and the spectrum of small trees
@@ -81,6 +81,8 @@ whose long paths and truncation break the bounds while its pruned tree meets the
 
 ## Main results
 
+* `Cslib.DecisionTree.card_allQueries_truncate_lt`: bounds distinct query labels above the cut.
+* `Cslib.DecisionTree.exists_prefix_restriction`: fixes a path prefix to leave a shallower tree.
 * `Cslib.DecisionTree.eval_truncate`: the truncation agrees with the tree on short paths.
 * `Cslib.DecisionTree.dens_lt_length_path_le`: long paths are rare.
 * `Cslib.DecisionTree.dens_eval_truncate_ne_le`: the truncation at length `k` errs on at most a
@@ -129,6 +131,69 @@ theorem eval_truncate (k : ℕ) (t : DecisionTree ι β) (x : ι → Bool) :
     | zero => simp [truncate, path]
     | succ k => cases hx : x i <;> simp [truncate, path, hx, ih₀, ih₁]
 
+section Prefix
+
+variable [DecidableEq ι]
+
+/-- The zero-level truncation has no query labels. -/
+@[simp] theorem allQueries_truncate_zero (t : DecisionTree ι β) :
+    (t.truncate 0).allQueries = ∅ := by
+  cases t <;> rfl
+
+/-- The labels in a nonempty prefix consist of the root label and both shorter prefixes. -/
+@[simp] theorem allQueries_truncate_succ_node (k : ℕ) (i : ι) (l r : DecisionTree ι β) :
+    ((node i l r).truncate (k + 1)).allQueries =
+      insert i ((l.truncate k).allQueries ∪ (r.truncate k).allQueries) := by
+  rw [truncate, allQueries]
+
+/-- Truncating a grafted tree at the length of its prefix list queries exactly those coordinates. -/
+@[simp] theorem allQueries_truncate_graft_length (l : List ι)
+    (f : (ι → Bool) → DecisionTree ι β) (a : ι → Bool) :
+    ((graft l f a).truncate l.length).allQueries = l.toFinset := by
+  induction l generalizing a with
+  | nil => simp
+  | cons i l ih => simp [graft, ih]
+
+/-- At most `2 ^ k - 1` distinct variables label the first `k` levels. -/
+theorem card_allQueries_truncate_lt (t : DecisionTree ι β) (k : ℕ) :
+    #(t.truncate k).allQueries < 2 ^ k := by
+  have h := (t.truncate k).leafCount_le_two_pow_depth.trans
+    (Nat.pow_le_pow_right (by decide) (depth_truncate_le k t))
+  rw [leafCount_eq_nodeCount_add_one] at h
+  exact (card_allQueries_le_nodeCount _).trans_lt h
+
+/-- Fixing at most `k` queries along the path to `x` leaves a subtree of depth at most `r`. -/
+theorem exists_prefix_restriction (t : DecisionTree ι β) {k r : ℕ}
+    (hd : t.depth ≤ k + r) (x : ι → Bool) :
+    ∃ P ⊆ (t.truncate k).allQueries, #P ≤ k ∧ ∃ u : DecisionTree ι β, u.depth ≤ r ∧
+      ∀ y, (∀ i ∈ P, y i = x i) → t.eval y = u.eval y := by
+  induction k generalizing t with
+  | zero => exact ⟨∅, empty_subset _, le_rfl, t, by omega, fun _ _ => rfl⟩
+  | succ k ih =>
+    cases t with
+    | leaf b => exact ⟨∅, empty_subset _, Nat.zero_le _, leaf b, Nat.zero_le _, fun _ _ => rfl⟩
+    | node i l r' =>
+      let v := cond (x i) r' l
+      have hv : v.depth ≤ k + r := by
+        rw [depth_node] at hd
+        unfold v
+        cases x i <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega
+      have hsub : (v.truncate k).allQueries ⊆
+          (l.truncate k).allQueries ∪ (r'.truncate k).allQueries := by
+        unfold v
+        cases x i
+        · exact subset_union_left
+        · exact subset_union_right
+      obtain ⟨P, hP, hp, u, hu, he⟩ := ih v hv
+      rw [allQueries_truncate_succ_node]
+      refine ⟨insert i P, insert_subset_insert i (hP.trans hsub),
+        (card_insert_le _ _).trans (by omega), u, hu, fun y hy => ?_⟩
+      rw [eval_node, hy i (mem_insert_self _ _), ← he y (fun j hj => hy j (mem_insert_of_mem hj))]
+      unfold v
+      cases x i <;> rfl
+
+end Prefix
+
 /-- Cutting at `k = ⌊log₂ (s / ε)⌋` makes `s / 2 ^ (k + 1)` at most `ε`. -/
 private theorem div_two_pow_floor_logb_add_one_le {s ε : ℝ} (hs : 0 < s) (hε : 0 < ε) :
     s / 2 ^ (⌊Real.logb 2 (s / ε)⌋₊ + 1) ≤ ε := by
@@ -155,11 +220,8 @@ theorem dens_lt_length_path_le {A : Finset ι} {t : DecisionTree ι β}
     simp only [leafCount, Nat.cast_add]
     cases k with
     | zero =>
-      have : (dens {x : ι → Bool | 0 < ((node i t₀ t₁).path x).length} : ℝ) ≤ 1 := by
-        exact_mod_cast dens_le_one
-      have := t₀.leafCount_pos; have := t₁.leafCount_pos
-      have : (2 : ℝ) ≤ t₀.leafCount + t₁.leafCount := by norm_cast; omega
-      linarith
+      cast_linarith only [dens_le_one (s := {x : ι → Bool | 0 < ((node i t₀ t₁).path x).length}),
+        t₀.leafCount_pos, t₁.leafCount_pos]
     | succ k =>
       -- The subtrees never query `i`, so their paths do not depend on bit `i`.
       have hindep {t' : DecisionTree ι β} (ht' : t'.QueriesDistinctFrom (insert i A))

@@ -61,6 +61,13 @@ noncomputable def sliceTranscript (x : ι → F) (p : BoundedPolynomial F (m + 1
     (success : ι → Bool) (j : ι) : Option (BoundedPolynomial F m d) :=
   if success j then some (p.specialize (x j)) else none
 
+/-- Evaluating `sliceTranscript` selects `some (p.specialize (x j))` when `success j` holds
+and `none` otherwise. -/
+theorem sliceTranscript_apply (x : ι → F) (p : BoundedPolynomial F (m + 1) d)
+    (success : ι → Bool) (j : ι) :
+    sliceTranscript x p success j = if success j then some (p.specialize (x j)) else none := by
+  rw [sliceTranscript]
+
 variable [Fintype ι]
 
 /-- The indices whose slice measurement returned a polynomial. -/
@@ -97,9 +104,9 @@ theorem eq_of_fitsSlices {x : ι ↪ F} {g : ι → Option (BoundedPolynomial F 
 /-- Decode a joint outcome to the uniquely matching polynomial when there are enough
 successful slices. Discard the outcome when there are too few slices or they are incompatible. -/
 noncomputable def pasteOutcome (x : ι ↪ F) (g : ι → Option (BoundedPolynomial F m d)) :
-    Option (BoundedPolynomial F (m + 1) d) := by
-  classical
-  exact if h : d < (successfulSlices g).card ∧ ∃ p, FitsSlices x g p
+    Option (BoundedPolynomial F (m + 1) d) :=
+  open scoped Classical in
+  if h : d < (successfulSlices g).card ∧ ∃ p, FitsSlices x g p
     then some (Classical.choose h.2) else none
 
 theorem pasteOutcome_eq_some_iff (x : ι ↪ F) (g : ι → Option (BoundedPolynomial F m d))
@@ -140,9 +147,9 @@ variable {A : Type*} [Ring A] [PartialOrder A] [IsOrderedAddMonoid A] [Finite F]
 collects outcomes with too few successful slices or incompatible slice polynomials. -/
 @[expose] noncomputable def pasteMeasurement (x : ι ↪ F)
     (M : Measurement (ι → Option (BoundedPolynomial F m d)) A) :
-    Measurement (Option (BoundedPolynomial F (m + 1) d)) A := by
-  classical
-  exact M.map (pasteOutcome x)
+    Measurement (Option (BoundedPolynomial F (m + 1) d)) A :=
+  open scoped Classical in
+  M.map (pasteOutcome x)
 
 open scoped Classical in
 theorem pasteMeasurement_effect_some (x : ι ↪ F)
@@ -181,22 +188,21 @@ variable [Module ℝ A] [PosSMulMono ℝ A]
 distinct slices uniformly, perform their measurements and apply the polynomial readout. -/
 @[expose] noncomputable def pasteSlices (k : ℕ) [Nonempty (Fin k ↪ F)]
     (M : F → Measurement (Option (BoundedPolynomial F m d)) A)
-    (hM : ∀ t, (M t).IsProjective) : Measurement (Option (BoundedPolynomial F (m + 1) d)) A := by
-  classical
-  let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
-  exact Measurement.mixture (Cslib.Probability.PMF.uniformOfFintype (Fin k ↪ F))
+    (hM : ∀ t, (M t).IsProjective) : Measurement (Option (BoundedPolynomial F (m + 1) d)) A :=
+  open scoped Classical in
+  letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
+  Measurement.mixture (Cslib.Probability.PMF.uniformOfFintype (Fin k ↪ F))
     (fun x => pasteProjectiveSlices x M hM)
 
-theorem pasteSlices_effect (k : ℕ) [Nonempty (Fin k ↪ F)]
+theorem pasteSlices_effect (k : ℕ) [Nonempty (Fin k ↪ F)] [Fintype (Fin k ↪ F)]
     (M : F → Measurement (Option (BoundedPolynomial F m d)) A)
     (hM : ∀ t, (M t).IsProjective) (a : Option (BoundedPolynomial F (m + 1) d)) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     (pasteSlices k M hM).effect a = ∑ x,
       (Cslib.Probability.PMF.uniformOfFintype (Fin k ↪ F) x).toReal •
         (pasteProjectiveSlices x M hM).effect a := by
+  classical
   unfold pasteSlices
-  let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
-  exact Measurement.mixture_effect _ _ _
+  convert Measurement.mixture_effect _ _ _
 
 /-- Any operator commuting with the slice effects commutes with the averaged paste. -/
 theorem commute_pasteSlices (k : ℕ) [Nonempty (Fin k ↪ F)]

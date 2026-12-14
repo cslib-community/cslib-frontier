@@ -83,6 +83,41 @@ theorem heightConsistent_mkNodeAt (right : Bool) {a : α} {child sibling : AVLTr
   · exact heightConsistent_mkNode hc hs
   · exact heightConsistent_mkNode hs hc
 
+/-- `nodeSide` stores `h` as its cached height. -/
+theorem cachedHeight_nodeSide (right : Bool) (a : α) (h : ℕ) (child sibling : AVLTree α) :
+    (nodeSide right a h child sibling).cachedHeight = h := by
+  cases right <;> rfl
+
+/-- `nodeSide` has `1 + child.numNodes + sibling.numNodes` nodes. -/
+theorem numNodes_nodeSide (right : Bool) (a : α) (h : ℕ) (child sibling : AVLTree α) :
+    (nodeSide right a h child sibling).numNodes = 1 + child.numNodes + sibling.numNodes := by
+  cases right
+  · simp only [nodeSide, Bool.false_eq_true, ↓reduceIte, numNodes_node]
+  · simp only [nodeSide, ↓reduceIte, numNodes_node]
+    omega
+
+/-- `mkNodeAt` sets `cachedHeight` to `1 + max child.cachedHeight sibling.cachedHeight`. -/
+theorem cachedHeight_mkNodeAt (right : Bool) (a : α) (child sibling : AVLTree α) :
+    (mkNodeAt right a child sibling).cachedHeight =
+      1 + max child.cachedHeight sibling.cachedHeight := by
+  cases right <;> simp [mkNodeAt, Nat.max_comm]
+
+/-- `mkNodeAt` has `1 + child.numNodes + sibling.numNodes` nodes. -/
+theorem numNodes_mkNodeAt (right : Bool) (a : α) (child sibling : AVLTree α) :
+    (mkNodeAt right a child sibling).numNodes = 1 + child.numNodes + sibling.numNodes := by
+  cases right
+  · simp only [mkNodeAt, Bool.false_eq_true, ↓reduceIte, numNodes_mkNode]
+  · simp only [mkNodeAt, ↓reduceIte, numNodes_mkNode]
+    omega
+
+/-- `balanceAt` preserves total node count. -/
+theorem numNodes_balanceAt (right : Bool) (a : α) (child sibling : AVLTree α) :
+    (balanceAt right a child sibling).numNodes = 1 + child.numNodes + sibling.numNodes := by
+  cases right
+  · simp only [balanceAt, Bool.false_eq_true, ↓reduceIte, numNodes_balance]
+  · simp only [balanceAt, ↓reduceIte, numNodes_balance]
+    omega
+
 /-- At a node whose child on a side is at least two taller than its sibling, `balance` promotes
 that child, after first promoting its inner child when that one is the taller. -/
 theorem balanceAt_heavy (right : Bool) (a k : α) (h : ℕ) (outer inner sibling : AVLTree α)
@@ -103,6 +138,35 @@ theorem balanceAt_balanced (right : Bool) (a : α) (child sibling : AVLTree α)
     (hs : ¬child.cachedHeight + 1 < sibling.cachedHeight) :
     balanceAt right a child sibling = mkNodeAt right a child sibling := by
   cases right <;> simp [balanceAt, mkNodeAt, balance, hc, hs]
+
+/-- Single rotation case of `balanceAt` when the outer child is at least as tall as the inner
+child. -/
+theorem balanceAt_single (right : Bool) (a k : α) (h : ℕ) (outer inner sibling : AVLTree α)
+    (heavy : sibling.cachedHeight + 1 < h)
+    (hle : inner.cachedHeight ≤ outer.cachedHeight) :
+    balanceAt right a (nodeSide right k h outer inner) sibling =
+      mkNodeAt right k outer (mkNodeAt right a inner sibling) := by
+  rw [balanceAt_heavy right a k h outer inner sibling heavy]
+  simp only [hle, ↓reduceIte]
+  exact rotateAt_nodeSide right a k h outer inner sibling
+
+/-- Double rotation case of `balanceAt` when the inner grandchild is strictly taller than the
+outer child. -/
+theorem balanceAt_double (right : Bool) (a k gk : α) (h gh : ℕ)
+    (outer innerG outerG sibling : AVLTree α)
+    (heavy : sibling.cachedHeight + 1 < h)
+    (hlt : outer.cachedHeight < gh) :
+    balanceAt right a (nodeSide right k h outer (nodeSide (!right) gk gh outerG innerG))
+        sibling =
+      mkNodeAt right gk (mkNodeAt (!right) k innerG outer)
+        (mkNodeAt right a outerG sibling) := by
+  have hnot : ¬(nodeSide (!right) gk gh outerG innerG).cachedHeight ≤ outer.cachedHeight := by
+    rw [cachedHeight_nodeSide]
+    omega
+  rw [balanceAt_heavy right a k h outer _ sibling heavy]
+  simp only [hnot, ↓reduceIte]
+  rw [rotateAt_nodeSide (!right), mkNodeAt_eq_nodeSide (!right), nodeSide_not,
+    rotateAt_nodeSide right]
 
 /-- Inserting on the side of the distinguished child inserts into that child and rebalances. -/
 theorem insert_nodeSide [LinearOrder α] (right : Bool) (a : α) (h : ℕ)

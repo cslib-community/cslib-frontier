@@ -10,18 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Heap
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Tactic.WramOmega
-import Mathlib.Data.List.Sort
-import Mathlib.Data.Rat.BigOperators
-import Mathlib.Data.Rat.Cast.Order
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # In-place randomized quicksort on the word RAM
@@ -143,7 +140,7 @@ theorem subCost_recurrence {m : ℕ} (hm : 2 ≤ m) :
 
 /-- Read the subarray `mem[a .. b)` as a list of length `b - a`. -/
 def memSlice (a b : ℕ) (mem : ℕ → ℕ) : List ℕ :=
-  (List.range (b - a)).map fun i => mem (a + i)
+  readMemSlice mem a (b - a)
 
 @[simp]
 theorem length_memSlice (a b : ℕ) (mem : ℕ → ℕ) :
@@ -152,28 +149,23 @@ theorem length_memSlice (a b : ℕ) (mem : ℕ → ℕ) :
 
 theorem getElem_memSlice {a b : ℕ} {mem : ℕ → ℕ} {i : ℕ} (hi : i < b - a) :
     (memSlice a b mem)[i]'(by simp [hi]) = mem (a + i) := by
-  simp [memSlice]
+  simp [memSlice, getElem_readMemSlice]
 
 theorem mem_memSlice_iff {a b v : ℕ} {mem : ℕ → ℕ} :
     v ∈ memSlice a b mem ↔ ∃ addr, a ≤ addr ∧ addr < b ∧ mem addr = v := by
-  simp only [memSlice, List.mem_map, List.mem_range]
-  constructor
-  · rintro ⟨i, hi, rfl⟩
-    exact ⟨a + i, by omega, by omega, rfl⟩
-  · rintro ⟨addr, hlo, hhi, rfl⟩
-    exact ⟨addr - a, by omega, by congr 1; omega⟩
+  rw [memSlice, mem_readMemSlice_iff]
+  exact ⟨fun ⟨i, hi, heq⟩ => ⟨a + i, by omega, by omega, heq⟩,
+    fun ⟨addr, hlo, hhi, heq⟩ => ⟨addr - a, by omega, by rwa [Nat.add_sub_cancel' hlo]⟩⟩
 
 theorem memSlice_congr {a b : ℕ} {m₁ m₂ : ℕ → ℕ}
     (h : ∀ addr, a ≤ addr → addr < b → m₁ addr = m₂ addr) :
     memSlice a b m₁ = memSlice a b m₂ :=
-  List.map_congr_left fun i hi => h (a + i) (by omega) (by rw [List.mem_range] at hi; omega)
+  readMemSlice_congr fun i hi => h (a + i) (by omega) (by omega)
 
 theorem memSlice_append {a b c : ℕ} (hab : a ≤ b) (hbc : b ≤ c) (mem : ℕ → ℕ) :
     memSlice a c mem = memSlice a b mem ++ memSlice b c mem := by
-  unfold memSlice
-  rw [show c - a = (b - a) + (c - b) by omega, List.range_add, List.map_append, List.map_map]
-  congr 1
-  exact List.map_congr_left fun i _ => by dsimp only [Function.comp_apply]; congr 1; omega
+  rw [memSlice, memSlice, memSlice, show c - a = (b - a) + (c - b) by omega,
+    readMemSlice_add, Nat.add_sub_cancel' hab]
 
 /-- Swapping two addresses inside `[a, b)` preserves `List.Perm` on `memSlice a b`. -/
 theorem memSlice_swap_perm {a b p q : ℕ} (hp : a ≤ p ∧ p < b) (hq : a ≤ q ∧ q < b)
@@ -182,7 +174,8 @@ theorem memSlice_swap_perm {a b p q : ℕ} (hp : a ≤ p ∧ p < b) (hq : a ≤ 
       (memSlice a b mem) := by
   let σ : Equiv.Perm (Fin (b - a)) := Equiv.swap ⟨p - a, by omega⟩ ⟨q - a, by omega⟩
   have hof : ∀ l : ℕ → ℕ, memSlice a b l = (List.finRange (b - a)).map (fun i => l (a + i.val)) :=
-    fun l => List.ext_getElem (by simp [memSlice]) fun i h₁ _ => by simp [memSlice]
+    fun l => List.ext_getElem (by simp [memSlice]) fun i h₁ _ => by
+      simp [memSlice, getElem_readMemSlice]
   have hfun : (fun i : Fin (b - a) =>
       Function.update (Function.update mem p (mem q)) q (mem p) (a + i.val)) =
       (fun i : Fin (b - a) => mem (a + (σ i).val)) := by
@@ -570,7 +563,7 @@ theorem swapCells_exec {w : ℕ} {a b v1 v2 : Fin 16} {x : Data 16}
       ⟨Function.update (Function.update x.regs v1 (x.mem (x.regs a))) v2 (x.mem (x.regs b)),
         swapMem x.mem (x.regs a) (x.regs b)⟩ 4 := by
   refine WP.Exact.exec ?_
-  wram_exec [swapCells, ha1, hb1, ha2, hb2, hv]
+  wram_exec * [swapCells, ha1, hb1, ha2, hb2, hv]
   rfl
 
 /-- Dutch National Flag 3-way partition loop invariant on `[lo, hi)`. -/
@@ -627,9 +620,9 @@ theorem partStep_spec {w vlo vhi vpiv : ℕ} {mem₀ : ℕ → ℕ} {x : Data 16
     ∃ y, ExecWithin w partStep x y 9 ∧
       PartInv w vlo vhi vpiv mem₀ y ∧ y.regs gt - y.regs cur < x.regs gt - x.regs cur := by
   have h1 := hI.lo_le_lt; have h2 := hI.lt_le_cur; have h3 := hI.gt_le_hi
-  have hfit (v : ℕ) (hv : v ≤ vhi) : Fits w v := hI.fits_hi.of_le hv
+  have hfit_hi := hI.fits_hi
   refine WP.exists_execWithin ?_
-  wram_exec [partStep, swapCells, hI.piv_eq, hI.one_eq, hfit]
+  wram_exec * [partStep, swapCells, hI.piv_eq, hI.one_eq]
   · refine ⟨hI.of_swap (p := x.regs lt) (q := x.regs cur) rfl ⟨by omega, by omega⟩
       ⟨by omega, by omega⟩ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_, ?_⟩
     all_goals wram_simp [hI.one_eq, hI.lo_eq, hI.hi_eq, hI.piv_eq]
@@ -664,12 +657,16 @@ theorem partLoop_spec {w vlo vhi vpiv : ℕ} {x : Data 16} (hI : PartInv w vlo v
     (_hlt_init : x.regs lt = vlo) (hcur_init : x.regs cur = vlo) (hgt_init : x.regs gt = vhi) :
     ∃ y, ExecWithin w (ram[ while cur < gt do [ ⟪partStep⟫ ] ]) x y (11 * (vhi - vlo) + 2) ∧
       PartInv w vlo vhi vpiv x.mem y ∧ y.regs cur = y.regs gt := by
-  obtain ⟨y, hy, hIy, hnc⟩ := ExecWithin.loop_invariant
-    (cond := Cond.lt cur gt) (body := partStep) (PartInv w vlo vhi vpiv x.mem)
-    (fun z => z.regs gt - z.regs cur) (T := 9) (fun _ h hc => partStep_spec h hc) hI
-  have hcur_le := hIy.cur_le_gt
-  change ¬y.regs cur < y.regs gt at hnc
-  exact ⟨y, hy.mono (by rw [hgt_init, hcur_init]; omega), hIy, by omega⟩
+  refine WP.exists_execWithin ?_
+  refine WP.loop_invariant (T := 9) (PartInv w vlo vhi vpiv x.mem)
+    (fun z => z.regs gt - z.regs cur) hI ?_ ?_
+  · intro v m hIv hc
+    wram_call (partStep_spec hIv hc) with z ⟨hIz, hdec⟩
+    exact ⟨le_rfl, hIz, hdec⟩
+  · intro v m hIy hnc
+    have hcur_le := hIy.cur_le_gt
+    change ¬(x.havoc partStep v m).regs cur < (x.havoc partStep v m).regs gt at hnc
+    exact ⟨by rw [hgt_init, hcur_init]; omega, hIy, by omega⟩
 
 /-! ## Work-stack representation and `pushIfNonTrivial` -/
 
@@ -702,13 +699,12 @@ theorem pushIfNonTrivial_spec {w n : ℕ} {a b : Fin 16} {x : Data 16}
         (if x.regs a + 2 ≤ x.regs b then readStack n x ++ [(x.regs a, x.regs b)]
          else readStack n x) ∧
       Modifies (Finset.Ico (n + 1) (3 * n + 1)) x.mem y.mem := by
-  have hfit (v : ℕ) (hv : v ≤ 3 * n + 3) : Fits w v := hfit_all.of_le hv
   refine WP.exists_execWithin ?_
   unfold pushIfNonTrivial writeAt
   by_cases hge : x.regs a + 2 ≤ x.regs b
   · have hk_lt : x.regs sp < n := hcap hge
     have hnlt : ¬x.regs b < x.regs a + 2 := by omega
-    wram_exec [htwo, hone, hsLo, hsHi, hnlt, hfit]
+    wram_exec * [htwo, hone, hsLo, hsHi, hnlt]
     refine ⟨?_, fun addr haddr => ?_⟩
     · simp only [hge, ↓reduceIte, readStack]
       wram_simp [Data.write_mem, hsLo, hsHi]
@@ -716,13 +712,12 @@ theorem pushIfNonTrivial_spec {w n : ℕ} {a b : Fin 16} {x : Data 16}
       congr 1
       · refine List.map_congr_left fun i hi => ?_
         rw [List.mem_range] at hi
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      · rw [Function.update_self, Function.update_of_ne (by omega), Function.update_self]
+        update_simp
+      · update_simp
     · rw [Finset.mem_Ico] at haddr
       wram_simp
   · have hlt : x.regs b < x.regs a + 2 := by omega
-    wram_exec [htwo, hlt, hfit]
+    wram_exec * [htwo, hlt]
     simp only [hge, ↓reduceIte]
     exact ⟨readStack_congr (by wram_simp) fun _ _ => rfl, Modifies.refl _ _⟩
 
@@ -732,6 +727,8 @@ theorem pushIfNonTrivial_spec {w n : ℕ} {a b : Fin 16} {x : Data 16}
 structure OuterInv (w : ℕ) (input : List ℕ) (x : Data 16) : Prop where
   /-- Word size meets `logWidth 3 input.length ≤ w`. -/
   hw : logWidth 3 input.length ≤ w
+  /-- Every register and memory cell fits in a `w`-bit word. -/
+  bounded : x.Bounded w
   /-- Register `zero` holds `0`. -/
   zero_eq : x.regs zero = 0
   /-- Register `one` holds `1`. -/
@@ -910,9 +907,8 @@ private theorem partInit_spec {w vlo vhi k : ℕ} {x : Data 16}
       y.mem = x.mem ∧
       PartInv w vlo vhi (x.mem (vlo + k)) x.mem y ∧
       y.regs lt = vlo ∧ y.regs cur = vlo ∧ y.regs gt = vhi := by
-  have hfit_k : Fits w (vlo + k) := hfit.of_le (by omega)
   refine WP.exists_execWithin ?_
-  wram_exec [partInit, hlo, hhi, htmp, hfit_k]
+  wram_exec * [partInit, hlo, hhi, htmp]
   refine ⟨rfl, ⟨?_, ?_, ?_, ?_, hfit, ?_, ?_, ?_, ?_, List.Perm.refl _, Modifies.refl _ _,
       ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   all_goals wram_simp [hone, hlo, hhi]
@@ -955,7 +951,8 @@ private theorem outerInv_mem_after_partition {input : List ℕ} {vlo vlt vgt vhi
       hmod₀ a (by simp only [Finset.mem_Ico]; omega)]
 
 /-- Deterministic execution of `partitionAndPush` after `popAndSample` has popped `(vlo, vhi)`
-leaving stack `S₀` and sampled offset `k < vhi - vlo` into `tmp`. -/
+leaving stack `S₀` and sampled offset `k < vhi - vlo` into `tmp`, preserving `Data.Bounded w` and
+re-establishing `OuterInv`. -/
 theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀ : List (ℕ × ℕ)}
     {x : Data 16} (k : Fin (vhi - vlo))
     (hktmp : x.regs tmp = k.val)
@@ -964,6 +961,7 @@ theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀
     (hsLo : x.regs stackLo = input.length + 1) (hsHi : x.regs stackHi = 2 * input.length + 1)
     (hlo : x.regs lo = vlo) (hhi : x.regs hi = vhi)
     (hw : logWidth 3 input.length ≤ w)
+    (hbnd : x.Bounded w)
     (hread : readStack input.length x = S₀)
     (hS : ValidStack input.length (S₀ ++ [(vlo, vhi)]))
     (hinv₀ : NoExternalInversions input.length x.mem (S₀ ++ [(vlo, vhi)]))
@@ -981,7 +979,7 @@ theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀
   have hfit_all : Fits w (3 * n + 3) := fits_three_mul_add_three hw
   have hp_hi := hS.1 (vlo, vhi) (by simp)
   obtain ⟨x₅, e_init, hx₅_mem, hPart₀, hlt₅, hcur₅, hgt₅⟩ :=
-    partInit_spec hlo hhi hktmp hone k.isLt (hfit_all.of_le (by omega))
+    partInit_spec (w := w) hlo hhi hktmp hone k.isLt (by fits)
   obtain ⟨x₆, e_loop, hPart₆, hcg₆⟩ := partLoop_spec (hx₅_mem ▸ hPart₀) hlt₅ hcur₅ hgt₅
   rw [hx₅_mem] at hPart₆
   set vlt := x₆.regs lt; set vgt := x₆.regs gt
@@ -1016,8 +1014,8 @@ theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀
     hS₂_eq.symm
   obtain ⟨t, ht_le, he_all⟩ := (e_init.seq (e_loop.seq (e_push₁.seq e_push₂))).mono
     (show 5 + (11 * (vhi - vlo) + 2 + (8 + 8)) ≤ 11 * (vhi - vlo) + 23 by omega)
-  exact ⟨y, t, he_all, ht_le, ⟨hw, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by regs_frame, by regs_frame, hread_final ▸ hS₂_eq ▸ hVS₂, hread_final ▸ hno_y,
+  exact ⟨y, t, he_all, ht_le, ⟨hw, he_all.bounded hbnd, by regs_frame, by regs_frame, by regs_frame,
+    by regs_frame, by regs_frame, by regs_frame, hread_final ▸ hS₂_eq ▸ hVS₂, hread_final ▸ hno_y,
     hperm_y, hmod_y'⟩, hread_final⟩
 
 /-! ## Randomized `popAndSample`, `outerBody`, `setup`, and headline bounds -/
@@ -1031,25 +1029,26 @@ private theorem readStack_eq_snoc {n k : ℕ} {x : Data 16} (hsp : x.regs sp = k
 private theorem popAndSample_spec {w n k_sp : ℕ} {x : Data 16}
     (hsp : x.regs sp = k_sp + 1) (hone : x.regs one = 1)
     (hsLo : x.regs stackLo = n + 1) (hsHi : x.regs stackHi = 2 * n + 1)
-    (hfit_all : Fits w (3 * n + 3)) (hk : k_sp < n)
+    (hfit_all : Fits w (3 * n + 3)) (hbnd : x.Bounded w) (hk : k_sp < n)
     (hhi : x.mem (2 * n + 1 + k_sp) ≤ n + 1) :
     let vlo := x.mem (n + 1 + k_sp)
     let vhi := x.mem (2 * n + 1 + k_sp)
     ∃ p : Data 16, ExecRand w popAndSample x
       ((fun k : Fin (vhi - vlo - 1 + 1) => (p.set tmp k.val, 8)) <$>
         ProbComp.unifFin (vhi - vlo - 1)) ∧
-      p.mem = x.mem ∧ p.regs sp = k_sp ∧ p.regs lo = vlo ∧ p.regs hi = vhi ∧
+      p.Bounded w ∧ p.mem = x.mem ∧ p.regs sp = k_sp ∧ p.regs lo = vlo ∧ p.regs hi = vhi ∧
       (∀ r, r ≠ sp → r ≠ lo → r ≠ hi → r ≠ tmp → p.regs r = x.regs r) := by
   intro vlo vhi
-  have hfit (v : ℕ) (hv : v ≤ 3 * n + 3) : Fits w v := hfit_all.of_le hv
   obtain ⟨p, e_pre, hpmem, hsp_p, hlo_p, hhi_p, htmp_p⟩ :
       ∃ p, Exec w popPrefix x p 7 ∧ p.mem = x.mem ∧ p.regs sp = k_sp ∧
         p.regs lo = vlo ∧ p.regs hi = vhi ∧ p.regs tmp = vhi - vlo - 1 := by
     refine WP.Exact.exists_exec ?_
-    wram_exec [popPrefix, readAt, hsp, hone, hsLo, hsHi, hfit]
+    wram_exec * [popPrefix, readAt, hsp, hone, hsLo, hsHi]
     wram_simp [Nat.add_sub_cancel, vlo, vhi]
-  have hr := ExecRand.rand (B := .standard) (w := w) (dst := tmp) (src := tmp) (x := p)
-    (by rw [htmp_p]; exact hfit_all.of_le (by dsimp only [vlo, vhi]; omega))
+  have hr := ExecRand.rand (B := .standard) (w := w) (dst := tmp) (src := tmp) (x := p) (by
+    rw [htmp_p]
+    dsimp only [vlo, vhi]
+    fits)
   rw [htmp_p] at hr
   have heq : (fun z : Data 16 × ℕ => (z.1, 7 + z.2)) <$> (do
       let k ← ProbComp.unifFin (vhi - vlo - 1); pure (p.set tmp k.val, 1)) =
@@ -1057,7 +1056,7 @@ private theorem popAndSample_spec {w n k_sp : ℕ} {x : Data 16}
         ProbComp.unifFin (vhi - vlo - 1) := by
     simp only [← bind_pure_comp, bind_assoc, pure_bind]
   refine ⟨p, by simpa only [popAndSample, heq] using e_pre.seqRand hr,
-    hpmem, hsp_p, hlo_p, hhi_p, fun r h1 h2 h3 h4 => e_pre.regs_eq ?_⟩
+    e_pre.bounded hbnd, hpmem, hsp_p, hlo_p, hhi_p, fun r h1 h2 h3 h4 => e_pre.regs_eq ?_⟩
   simp [popPrefix, readAt, Code.Preserves, Op.bin, Op.dest, h1.symm, h2.symm, h3.symm, h4.symm]
 
 /-- One iteration `outerBody` from an active state (`0 < sp`) pops `(vlo, vhi)`, samples a uniform
@@ -1094,13 +1093,16 @@ theorem outerBody_spec {w : ℕ} {input : List ℕ} {x : Data 16}
     have h2 := hVS.two_mul_length_le
     simp only [List.length_append, List.length_singleton, S₀, List.length_map,
       List.length_range] at h2; omega
-  obtain ⟨p, e_pop, hpmem, hsp_p, hlo_p, hhi_p, hfr_p⟩ := popAndSample_spec hsp_succ
-    hI.one_eq hI.stackLo_eq hI.stackHi_eq (fits_three_mul_add_three hI.hw) hk_lt_n hp_hi.2.2
+  have hfit_all : Fits w (3 * n + 3) := fits_three_mul_add_three hI.hw
+  obtain ⟨p, e_pop, hp_bnd, hpmem, hsp_p, hlo_p, hhi_p, hfr_p⟩ := popAndSample_spec hsp_succ
+    hI.one_eq hI.stackLo_eq hI.stackHi_eq hfit_all hI.bounded hk_lt_n hp_hi.2.2
   choose y t hspec using fun k : Fin (vhi - vlo - 1 + 1) =>
+    have hk_le : k.val ≤ 3 * n + 3 := Nat.le_trans (Nat.le_of_lt k.isLt) (by omega)
     partitionAndPush_spec (x := p.set tmp k.val) ⟨k.val, by have := k.isLt; omega⟩
       (by simp) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      hI.hw (by simp [readStack, hsp_p, hpmem, S₀, n]) hVS
+      hI.hw (hp_bnd.set (hfit_all.of_le hk_le))
+      (by simp [readStack, hsp_p, hpmem, S₀, n]) hVS
       (by rw [Data.set_mem, hpmem, ← hstack_eq]; exact hI.no_ext_inv)
       (by simpa only [Data.set_mem, hpmem] using hI.perm)
       (by simpa only [Data.set_mem, hpmem] using hI.modifies)
@@ -1261,16 +1263,15 @@ private theorem outerBody_drift_step {w : ℕ} {input : List ℕ} {x : Data 16}
     have hcost := sum_childStack_le subCost subCost_nonneg
       (List.countP_le_length.trans_eq (length_memSlice vlo vhi x.mem))
       (hread_yk : readStack input.length (y k) = pushChildren S₀ vlo vhi _ _)
-    have hstep : ((8 + t k + 2 : ℕ) : ℝ) ≤ 28 * (vhi - vlo : ℕ) := by
-      exact_mod_cast (by omega : 8 + t k + 2 ≤ 28 * (vhi - vlo))
     dsimp only
     rw [show ((8 + t k : ℕ) : ℝ≥0∞) + 2 = ENNReal.ofReal ((8 + t k + 2 : ℕ) : ℝ) by
           rw [ENNReal.ofReal_natCast]; push_cast; rfl,
         expPotential, ← ENNReal.ofReal_add (by positivity) (list_sum_subCost_nonneg _)]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
+    exact ENNReal.ofReal_le_ofReal
+      (by cast_linarith [show 8 + t k + 2 ≤ 28 * (vhi - vlo) by omega])
 
 private theorem outerInv_init_of_mem {w : ℕ} {input : List ℕ} {x : Data 16}
-    (hw : logWidth 3 input.length ≤ w)
+    (hw : logWidth 3 input.length ≤ w) (hbnd : x.Bounded w)
     (hzero : x.regs zero = 0) (hone : x.regs one = 1) (htwo : x.regs two = 2)
     (hlen : x.regs len = input.length)
     (hsLo : x.regs stackLo = input.length + 1) (hsHi : x.regs stackHi = 2 * input.length + 1)
@@ -1292,7 +1293,7 @@ private theorem outerInv_init_of_mem {w : ℕ} {input : List ℕ} {x : Data 16}
     intro i j hi1 hij hjn hno
     simp only [show 2 ≤ input.length by omega, ↓reduceIte] at hno
     exact absurd ⟨hi1, hjn⟩ (hno (1, input.length + 1) (List.mem_singleton_self _))
-  exact ⟨hw, hzero, hone, htwo, hlen, hsLo, hsHi, hVS, hno_inv, by rw [hslice],
+  exact ⟨hw, hbnd, hzero, hone, htwo, hlen, hsLo, hsHi, hVS, hno_inv, by rw [hslice],
     fun a ha => hmem_out a (by simp only [Finset.mem_Ico] at ha ⊢; omega)⟩
 
 private theorem alloc_stack_spec {w n base : ℕ} {dst : Fin 16} {x : Data 16}
@@ -1312,8 +1313,10 @@ private theorem alloc_stack_spec {w n base : ℕ} {dst : Fin 16} {x : Data 16}
   all_goals simp [Function.update_of_ne, hdz.symm, hdo.symm, hdc, hgd.symm, hgt, hlen]
 
 /-- `setup` executes deterministically from `Data.init input` within `8 * input.length + 29`
-instructions, establishing `OuterInv` with initial stack `[(1, n + 1)]` (if `2 ≤ n`) or `[]`. -/
-theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length ≤ w) :
+instructions whenever `logWidth 3 input.length ≤ w` and `InputFits w input`, establishing
+`OuterInv` (including `x_init.Bounded w`) with initial stack `[(1, n + 1)]` (if `2 ≤ n`) or `[]`. -/
+theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length ≤ w)
+    (hfit : InputFits w input) :
     ∃ x_init t_s, Exec w setup (Data.init input) x_init t_s ∧
       t_s ≤ 8 * input.length + 29 ∧
       OuterInv w input x_init ∧
@@ -1321,44 +1324,35 @@ theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length �
         (if 2 ≤ input.length then [(1, input.length + 1)] else []) := by
   set n := input.length; set x₀ : Data 16 := Data.init input
   have hfit_all : Fits w (3 * n + 3) := fits_three_mul_add_three hw
-  have hfit (v : ℕ) (hv : v ≤ 3 * n + 3) : Fits w v := hfit_all.of_le hv
   have hx₀_zero : x₀.regs zero = 0 := rfl
   have hx₀_len : x₀.mem 0 = n := by simp [x₀, n]
   suffices h : ∃ x_init, ExecWithin w setup x₀ x_init (8 * n + 29) ∧
-      OuterInv w input x_init ∧ readStack n x_init = (if 2 ≤ n then [(1, n + 1)] else []) by
-    obtain ⟨x_init, ⟨t_s, hts_le, he⟩, hI, hs⟩ := h; exact ⟨x_init, t_s, he, hts_le, hI, hs⟩
+      (x_init.Bounded w → OuterInv w input x_init) ∧
+      readStack n x_init = (if 2 ≤ n then [(1, n + 1)] else []) by
+    obtain ⟨x_init, ⟨t_s, hts_le, he⟩, hI, hs⟩ := h
+    exact ⟨x_init, t_s, he, hts_le, hI (he.bounded (Data.Bounded.init hfit)), hs⟩
   refine WP.exists_execWithin ?_
-  wram_exec [setup, hx₀_zero, hx₀_len, hfit]
+  wram_exec * [setup, hx₀_zero, hx₀_len]
   wram_call (alloc_stack_spec (dst := stackLo) (base := n + 1) (n := n) (by decide)
-    (by wram_simp) (by wram_simp) (hfit 1 (by omega)) (hfit _ (by omega)))
-    with s₄ ⟨hs₄_z, hs₄_o, hs₄_lo, hs₄_gt, hs₄_mem, hs₄_fr⟩
-  have hs₄_len : s₄.regs len = n := by regs_frame
-  refine WP.seq ?_
+    (by wram_simp) (by wram_simp) (by fits) (by fits))
+    framed with v₄ m₄ ⟨hs₄_z, hs₄_o, hs₄_lo, hs₄_gt, hs₄_mem, -⟩
   wram_call (alloc_stack_spec (dst := stackHi) (base := n + 1 + n) (n := n) (by decide)
-    hs₄_gt hs₄_len (hfit 1 (by omega)) (hfit _ (by omega)))
-    with s₅ ⟨hs₅_z, hs₅_o, hs₅_hi, hs₅_gt, hs₅_mem, hs₅_fr⟩
-  have hs₅_len : s₅.regs len = n := by regs_frame
-  have hs₅_lo : s₅.regs stackLo = n + 1 := by regs_frame
-  wram_exec [hs₅_o, hs₅_len, hfit]
-  obtain ⟨x_init, e_push, hread_init, hmod_push⟩ := pushIfNonTrivial_spec (w := w) (n := n)
-    (a := lo) (b := hi) (x := (((s₅.set two 2).set sp 0).set lo 1).set hi (n + 1))
-    (by decide) (by decide) (by wram_simp [hs₅_o]) (by wram_simp) (by wram_simp [hs₅_lo])
+    (by wram_simp [hs₄_gt]) (by wram_simp) (by fits) (by fits))
+    framed with v₅ m₅ ⟨hs₅_z, hs₅_o, hs₅_hi, hs₅_gt, hs₅_mem, -⟩
+  wram_exec * [hs₅_o]
+  wram_call (pushIfNonTrivial_spec (w := w) (n := n) (a := lo) (b := hi)
+    (by decide) (by decide) (by wram_simp [hs₅_o]) (by wram_simp) (by wram_simp [hs₄_lo])
     (by wram_simp [hs₅_hi]; omega) hfit_all ⟨by wram_simp, by wram_simp; exact le_rfl⟩
-    fun hge => by wram_simp at hge ⊢; omega
-  have hstack : readStack n x_init = if 2 ≤ n then [(1, n + 1)] else [] := by
-    rw [hread_init, show readStack n ((((s₅.set two 2).set sp 0).set lo 1).set hi (n + 1)) = []
-      by simp [readStack]]; wram_simp; split_ifs <;> rfl
-  have hmod_out : Modifies (Finset.Ico (n + 1) (3 * n + 1)) x₀.mem x_init.mem := fun a ha => by
+    (fun hge => by wram_simp at hge ⊢; omega)) framed with v₆ m₆ ⟨hread_init, hmod_push⟩
+  have hstack : readStack n _ = if 2 ≤ n then [(1, n + 1)] else [] :=
+    hread_init.trans (by simp [readStack])
+  have hmod_out : Modifies (Finset.Ico (n + 1) (3 * n + 1)) x₀.mem m₆ := fun a ha => by
     rw [Finset.mem_Ico] at ha
-    rw [hmod_push a (by simp only [Finset.mem_Ico]; omega)]
-    simp only [Data.set_mem, hs₅_mem, hs₄_mem]
-    rw [clear_of_not_owns (by wram_omega), clear_of_not_owns (by wram_omega)]
-  refine WP.of_execWithin e_push ⟨by omega, outerInv_init_of_mem hw ?_ ?_ ?_ ?_ ?_ ?_
-    hstack hmod_out, hstack⟩
-  all_goals
-    rw [e_push.regs_eq (by decide)]
-    wram_simp [hs₅_z, hs₅_o, hs₅_len, hs₅_lo, hs₅_hi, n]
-  omega
+    rw [hmod_push a (by simp only [Finset.mem_Ico]; omega), hs₅_mem, hs₄_mem,
+      clear_of_not_owns (by wram_omega), clear_of_not_owns (by wram_omega)]
+  refine ⟨by omega, fun hbnd => outerInv_init_of_mem hw hbnd (by wram_simp [hs₅_z])
+    (by wram_simp [hs₅_o]) (by wram_simp) (by wram_simp; rfl) (by wram_simp [hs₄_lo]; rfl)
+    (by wram_simp [hs₅_hi]; omega) hstack (by simpa only [Data.havoc_mem] using hmod_out), hstack⟩
 
 private theorem expPotential_init_le {n : ℕ} {x_init : Data 16}
     (hstack : readStack n x_init = if 2 ≤ n then [(1, n + 1)] else []) :
@@ -1369,12 +1363,10 @@ private theorem expPotential_init_le {n : ℕ} {x_init : Data 16}
     refine ENNReal.ofReal_le_ofReal ?_
     have hlog : (harmonic n : ℝ) ≤ (Nat.log 2 n : ℝ) + 1 := by
       exact_mod_cast harmonic_le_log_add_one n
-    have hn_le : (n : ℝ) + 1 ≤ 2 * n := by exact_mod_cast (by omega : n + 1 ≤ 2 * n)
     calc subCost n
         ≤ 56 * ((n : ℝ) + 1) * (harmonic n : ℝ) := subCost_le_formula n
       _ ≤ 56 * ((n : ℝ) + 1) * ((Nat.log 2 n : ℝ) + 1) := by gcongr
-      _ ≤ ((112 * n * (Nat.log 2 n + 1) : ℕ) : ℝ) := by
-          push_cast; nlinarith [show (0 : ℝ) ≤ Nat.log 2 n + 1 by positivity]
+      _ ≤ ((112 * n * (Nat.log 2 n + 1) : ℕ) : ℝ) := by cast_nlinarith
   · simp
 
 private theorem halted_sorted_realizes {w : ℕ} {input : List ℕ} {y : Data 16}
@@ -1425,7 +1417,7 @@ theorem quicksort_correct_and_bounds {w : ℕ} {input : List ℕ}
         Modifies (Finset.Ico 1 (3 * input.length + 1)) (Data.init (r := 16) input).mem y.mem) ∧
     expectedTime w program (.init input) ≤ (expectedTimeBound input.length : ℝ≥0∞) := by
   set n := input.length
-  obtain ⟨x_init, t_s, he_setup, hts_le, hI_init, hstack_init⟩ := setup_spec hw
+  obtain ⟨x_init, t_s, he_setup, hts_le, hI_init, hstack_init⟩ := setup_spec hw hfit
   have hstep_init : stepPotential n x_init ≤ 20 * n ^ 2 := by
     rw [stepPotential, hstack_init]; split_ifs <;> simp [n]
   have hcall_init : callPotential n x_init ≤ n - 1 := by
@@ -1447,8 +1439,7 @@ theorem quicksort_correct_and_bounds {w : ℕ} {input : List ℕ}
     rw [hIy.zero_eq] at hcfg_eq
     have hsp_zero : y.regs sp = 0 := by simp only [Cond.holds_lt, hIy.zero_eq] at hnc; omega
     obtain ⟨hsorted, hrealizes⟩ := halted_sorted_realizes hIy hsp_zero
-    have hb := runRand_bounded_init hfit hcfg
-    exact ⟨y, hcfg_eq, (hcfg_eq ▸ hb).2, hIy.perm, hsorted, hrealizes, hIy.modifies⟩
+    exact ⟨y, hcfg_eq, hIy.bounded, hIy.perm, hsorted, hrealizes, hIy.modifies⟩
   · have hexec_code : ExecRand w code (Data.init input)
         ((fun z => (z.1, t_s + z.2)) <$> m_loop) := he_setup.seqRand hm_loop
     rw [program, State.init, expectedCodeTime_program hexec_code zero, code,

@@ -58,13 +58,13 @@ open Finset
 
 namespace Cslib.Placement.Lamp
 
-variable {d J : ℕ} {L : Type}
+variable {d J : ℕ} {L : Type*}
 
 /-- A *state*: an array of `J` digits in `Fin d` and a label, `none` for the reference label. -/
-abbrev State (d J : ℕ) (L : Type) := (Fin J → Fin d) × Option L
+abbrev State (d J : ℕ) (L : Type*) := (Fin J → Fin d) × Option L
 
 /-- The *moves*: a new label `x`, or `+ i` (`true`) or `- i` (`false`) at digit `j`. -/
-abbrev Move (d J : ℕ) (L : Type) := Option L ⊕ (Fin J × Fin d × Bool)
+abbrev Move (d J : ℕ) (L : Type*) := Option L ⊕ (Fin J × Fin d × Bool)
 
 /-- The state a move leads to. -/
 @[expose] def applyMove (u : State d J L) : Move d J L → State d J L

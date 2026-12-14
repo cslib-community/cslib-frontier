@@ -32,7 +32,7 @@ Concrete end-to-end checks for Milestone M1 of the word-granular **Resizable Wor
 3. Randomized `while` termination via `ExecRCodeDist.loop_geometric`.
 4. Soundness check `not_execRProgramDist_halt` confirming `[.halt out]` cannot satisfy any
    state-changing or frontier-growing transition.
-5. `Memory.Resizable.spec_refines_demonicSpec`, `demonicStep_growDirty_of_demonicGrow`, zeroed
+5. `Memory.Resizable.spec_refines_demonicSpec`, `demonicStep_growDirty_of_mem`, zeroed
    `demonicStep` on `.grow`, `charge s (.growDirty k) = max k 1`, and
    `Block.realizes_of_unchangedOutside`.
 -/
@@ -158,10 +158,11 @@ def countdownWhileProg (b : ℕ) : Memory.Prog ℕ := do
 theorem countdownWhileProg_realizesBounded :
     RealizesBounded .exact countdownWhileProg singleWord singleWord
       (fun w b _ => Fits w (b + 1)) (fun _ _ => 0) := by
-  realize
+  set_option realize.stageLoopEnv true in realize
+  · exact h
   intro hv
   refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun r _ => r)
-    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨⟨h, hg⟩, trivial, ?_⟩) trivial le_rfl hv
+    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨hg, trivial, ?_⟩) trivial le_rfl hv
   change r - 1 < r
   omega
 
@@ -448,12 +449,13 @@ theorem coinFlipLoop_execRCodeDist {w L_peak : ℕ} {x : RData 3}
     rw [ProbComp.support_eval]
     exact ProbComp.mem_support_unifFin 1 0
   have hp_top : p_exit ≠ ⊤ := PMF.apply_ne_top (ProbComp.unifFin 1).eval 0
-  have hinv_all : ∀ z : RData 3, I z → RLoopStateInv (.lt 2 0) I Q z := fun z hz => by
+  let g : RData 3 → Prop := fun z => (Cond.lt 2 0).Holds z.toData
+  have hinv_all : ∀ z : RData 3, I z → Probability.PMF.LoopStateInv g I Q z := fun z hz => by
     by_cases hc : (Cond.lt 2 0).Holds z.toData
     · exact Or.inl ⟨hc, hz⟩
     · exact Or.inr ⟨hc, hz.2.1, hz.2.2⟩
   have hinv_step : ∀ z, I z → (Cond.lt 2 0).Holds z.toData →
-      ∀ y ∈ (μ_body z).support, RLoopStateInv (.lt 2 0) I Q y := by
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv g I Q y := by
     intro z hz _ y hy
     rw [PMF.mem_support_map_iff] at hy
     obtain ⟨k, _, rfl⟩ := hy
@@ -477,7 +479,7 @@ theorem coinFlipLoop_execRCodeDist {w L_peak : ℕ} {x : RData 3}
     refine le_trans ?_
       (le_tsum (f := Set.indicator {y : RData 3 | ¬(Cond.lt 2 0).Holds y.toData} (μ_body z)) y₀)
     rw [Set.indicator_of_mem hy₀_mem]
-  have hx_inv : RLoopStateInv (.lt 2 0) I Q x := hinv_all x ⟨hr1, hr2, hL⟩
+  have hx_inv : Probability.PMF.LoopStateInv g I Q x := hinv_all x ⟨hr1, hr2, hL⟩
   have hexec := ExecRCodeDist.loop_geometric (B := .exact) (w := w) (L_peak := L_peak)
     (cond := .lt 2 0) (body := .rand 0 1) I Q
     (μ_body := μ_body) (T_body := fun _ => 1) (B_body := 1) (p_exit := p_exit) (x := x)
@@ -488,8 +490,9 @@ theorem coinFlipLoop_execRCodeDist {w L_peak : ℕ} {x : RData 3}
     hp_exit_le
     (fun _ _ hQz => hQz.2)
     hx_inv
-  refine ⟨loopExitRPMF (.lt 2 0) μ_body x, fun y hy => ?_, hexec⟩
-  obtain ⟨⟨hnc, hQy⟩, _⟩ := mem_support_loopExitRPMF hp_pos hp_top hinv_step hp_exit_le hx_inv hy
+  refine ⟨Probability.PMF.loopExit g μ_body x, fun y hy => ?_, hexec⟩
+  obtain ⟨⟨hnc, hQy⟩, _⟩ :=
+    Probability.PMF.mem_support_loopExit hp_pos hinv_step hp_exit_le hx_inv hy
   simp only [Cond.Holds, RData.toData, hQy.1, not_lt, Nat.le_zero] at hnc
   exact ⟨hnc, hQy.2⟩
 
@@ -559,7 +562,7 @@ theorem memoryResizable_demonicGrow_and_zeroedGrow {w k : ℕ} {s s_zero s_dirty
     (∀ a, s.frontier ≤ a → a < s.frontier + k → s_zero.mem a = 0) ∧
       Memory.Resizable.demonicStep w s (.growDirty k) s_dirty s.frontier ∧
       Memory.Resizable.charge s (.growDirty k) = max k 1 := by
-  refine ⟨?_, Memory.Resizable.demonicStep_growDirty_of_demonicGrow hs hfront hg, rfl⟩
+  refine ⟨?_, Memory.Resizable.demonicStep_growDirty_of_mem hs hfront hg.1 hg.2.1 hg.2.2, rfl⟩
   rcases hz with ⟨rfl, -⟩
   intro a hlo hhi
   exact clear_of_owns ⟨hlo, hhi⟩

@@ -12,19 +12,20 @@ public import CslibFrontier.Crypto.Protocols.UOV.Field
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Retry
+public import CslibFrontier.Probability.PMF.NonsingularMatrix
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.Lipschitz
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Markov
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
@@ -63,8 +64,6 @@ retry-cap lifting across `TrapdoorPreimageSystem` and `HashAndSign` reductions.
 
 ## Main definitions
 
-* `Cslib.Crypto.UOV.singularMatrixProb`: probability that a uniform `m × m` matrix over `𝔽` is
-  singular.
 * `Cslib.Crypto.UOV.extractOil`, `Cslib.Crypto.UOV.extractVinegar`,
   `Cslib.Crypto.UOV.equivVinegarOil`: exact coordinate decomposition inverse to `signatureVector O`.
 * `Cslib.Crypto.UOV.solveBlockSignature`, `Cslib.Crypto.UOV.blockVinegarAttempt`,
@@ -80,11 +79,10 @@ retry-cap lifting across `TrapdoorPreimageSystem` and `HashAndSign` reductions.
 
 ## Main results
 
-* `Cslib.Crypto.UOV.singularMatrixProb_eq`, `Cslib.Crypto.UOV.singularMatrixProb_le`,
-  `Cslib.Crypto.UOV.f256_singularMatrixProb_pow_256_lt`,
-  `Cslib.Crypto.UOV.f16_singularMatrixProb_pow_256_lt`: exact matrix singularity probability
-  `1 - ∏ k < m, (1 - q⁻¹ ^ (k + 1))`, its uniform upper bound `(q - 1)⁻¹`, and concrete 256-retry
-  bounds for `UOV.F256` (`< 2⁻¹ ^ 2046`) and `UOV.F16` (`< 2⁻¹ ^ 1000`).
+* `Cslib.Crypto.UOV.f256_singularMatrixProb_pow_256_lt`,
+  `Cslib.Crypto.UOV.f16_singularMatrixProb_pow_256_lt`: concrete 256-retry matrix singularity bounds
+  for `UOV.F256` (`< 2⁻¹ ^ 2046`) and `UOV.F16` (`< 2⁻¹ ^ 1000`), built on
+  `Cslib.Probability.PMF.singularMatrixProb_le`.
 * `Cslib.Crypto.UOV.blockVinegarRetrySign_sound`,
   `Cslib.Crypto.UOV.filter_blockVinegarRetrySign_eq_uniform`: accepted signatures satisfy
   `key.publicMap s = target` and conditioned acceptance is exact uniform over
@@ -119,199 +117,15 @@ open Cslib.OracleComp Cslib.Probability
 open Matrix
 open scoped ENNReal NNReal BigOperators
 
-/-! ### 1. Finite-field matrix singularity bounds -/
-
-section FiniteFieldMatrixSingularity
-
-variable (𝔽 : Type*) [Field 𝔽] [Fintype 𝔽]
-
-private noncomputable def nonsingularMatrixEquivGL (m : ℕ) :
-    {A : Matrix (Fin m) (Fin m) 𝔽 // IsUnit A.det} ≃ GL (Fin m) 𝔽 where
-  toFun A := ((Matrix.isUnit_iff_isUnit_det A.val).mpr A.property).unit
-  invFun g := ⟨g.val, (Matrix.isUnit_iff_isUnit_det g.val).mp g.isUnit⟩
-  left_inv _ := Subtype.ext rfl
-  right_inv _ := Units.ext rfl
-
-/-- Exact number of invertible `m × m` matrices over a finite field `𝔽`. -/
-theorem card_nonsingularMatrices [DecidableEq 𝔽] (m : ℕ) :
-    Fintype.card {A : Matrix (Fin m) (Fin m) 𝔽 // IsUnit A.det} =
-      ∏ i : Fin m, (Fintype.card 𝔽 ^ m - Fintype.card 𝔽 ^ (i : ℕ)) := by
-  classical
-  rw [Fintype.card_congr (nonsingularMatrixEquivGL 𝔽 m), ← Nat.card_eq_fintype_card,
-    Matrix.card_GL_field]
-
-/-- Probability that a uniformly sampled `m × m` matrix over a finite field `𝔽` is singular. -/
-noncomputable def singularMatrixProb (m : ℕ) : ℝ :=
-  ((PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)).toOuterMeasure {A | ¬ IsUnit A.det}).toReal
-
-private theorem toReal_nonsingularMatrixProb (m : ℕ) :
-    ((PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)).toOuterMeasure
-        {A | IsUnit A.det}).toReal =
-      ∏ k ∈ Finset.range m, (1 - ((Fintype.card 𝔽 : ℝ)⁻¹) ^ (k + 1)) := by
-  classical
-  set q : ℕ := Fintype.card 𝔽
-  have hq_pos : 0 < q := Fintype.card_pos
-  have hqR_pos : (0 : ℝ) < q := by exact_mod_cast hq_pos
-  have hqR_ne : (q : ℝ) ≠ 0 := hqR_pos.ne'
-  rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  have hfilt :
-      ({A : Matrix (Fin m) (Fin m) 𝔽 | A ∈ ({A | IsUnit A.det} : Set _)} : Finset _).card =
-        Fintype.card {A : Matrix (Fin m) (Fin m) 𝔽 // IsUnit A.det} := by
-    rw [Fintype.card_subtype]
-    rfl
-  rw [hfilt]
-  have hnum :
-      (Fintype.card {A : Matrix (Fin m) (Fin m) 𝔽 // IsUnit A.det} : ℝ) =
-        ∏ i : Fin m, ((q : ℝ) ^ m - (q : ℝ) ^ (i : ℕ)) := by
-    rw [card_nonsingularMatrices 𝔽 m, Nat.cast_prod]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    have hpow : q ^ (i : ℕ) ≤ q ^ m := Nat.pow_le_pow_right hq_pos i.isLt.le
-    rw [Nat.cast_sub hpow, Nat.cast_pow, Nat.cast_pow]
-  have hden : (Fintype.card (Matrix (Fin m) (Fin m) 𝔽) : ℝ) =
-      ∏ _i : Fin m, (q : ℝ) ^ m := by
-    have hc : Fintype.card (Matrix (Fin m) (Fin m) 𝔽) = q ^ (m * m) := by
-      rw [← Nat.card_eq_fintype_card, Matrix.card_matrix, Nat.card_eq_fintype_card,
-        Nat.card_eq_fintype_card, Fintype.card_fin]
-    rw [hc, Nat.cast_pow, pow_mul, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  rw [hnum, hden, ← Finset.prod_div_distrib]
-  have hterm :
-      (∏ i : Fin m, ((q : ℝ) ^ m - (q : ℝ) ^ (i : ℕ)) / (q : ℝ) ^ m) =
-        ∏ i : Fin m, (1 - ((q : ℝ)⁻¹) ^ (m - (i : ℕ))) := by
-    refine Finset.prod_congr rfl fun i _ => ?_
-    have hqm : (q : ℝ) ^ m ≠ 0 := pow_ne_zero m hqR_ne
-    have hsplit : m - (i : ℕ) + (i : ℕ) = m := Nat.sub_add_cancel i.isLt.le
-    rw [sub_div, div_self hqm, inv_pow, div_eq_mul_inv]
-    congr 1
-    calc
-      (q : ℝ) ^ (i : ℕ) * ((q : ℝ) ^ m)⁻¹
-        = (q : ℝ) ^ (i : ℕ) * ((q : ℝ) ^ (m - (i : ℕ) + (i : ℕ)))⁻¹ := by rw [hsplit]
-      _ = (q : ℝ) ^ (i : ℕ) * ((q : ℝ) ^ (m - (i : ℕ)) * (q : ℝ) ^ (i : ℕ))⁻¹ := by
-          rw [pow_add]
-      _ = ((q : ℝ) ^ (m - (i : ℕ)))⁻¹ := by
-          rw [mul_inv, mul_comm ((q : ℝ) ^ (m - (i : ℕ)))⁻¹, ← mul_assoc,
-            mul_inv_cancel₀ (pow_ne_zero _ hqR_ne), one_mul]
-  rw [hterm]
-  have hrev :
-      (∏ i : Fin m, (1 - ((q : ℝ)⁻¹) ^ (m - (i : ℕ)))) =
-        ∏ i : Fin m, (1 - ((q : ℝ)⁻¹) ^ ((i : ℕ) + 1)) := by
-    calc
-      (∏ i : Fin m, (1 - ((q : ℝ)⁻¹) ^ (m - (i : ℕ))))
-        = ∏ i : Fin m, (1 - ((q : ℝ)⁻¹) ^ (((Fin.revPerm i : Fin m) : ℕ) + 1)) := by
-          refine Finset.prod_congr rfl fun i _ => ?_
-          congr 2
-          simp only [Fin.revPerm_apply, Fin.val_rev]
-          omega
-      _ = ∏ i : Fin m, (1 - ((q : ℝ)⁻¹) ^ ((i : ℕ) + 1)) :=
-          Equiv.prod_comp (Fin.revPerm (n := m)) fun i : Fin m => 1 - ((q : ℝ)⁻¹) ^ ((i : ℕ) + 1)
-  rw [hrev, ← Fin.prod_univ_eq_prod_range]
-
-/-- Exact formula for the singularity probability of a uniform `m × m` matrix over `𝔽`:
-`1 - ∏ k < m, (1 - q⁻¹ ^ (k + 1))`. -/
-theorem singularMatrixProb_eq (m : ℕ) :
-    singularMatrixProb 𝔽 m =
-      1 - ∏ k ∈ Finset.range m, (1 - ((Fintype.card 𝔽 : ℝ)⁻¹) ^ (k + 1)) := by
-  have hsum := Probability.PMF.toOuterMeasure_toReal_add_compl
-    (PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)) {A | IsUnit A.det}
-  have hcompl : ({A : Matrix (Fin m) (Fin m) 𝔽 | IsUnit A.det}ᶜ) = {A | ¬ IsUnit A.det} := rfl
-  rw [toReal_nonsingularMatrixProb 𝔽 m, hcompl] at hsum
-  have hs : singularMatrixProb 𝔽 m =
-      ((PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)).toOuterMeasure
-        {A | ¬ IsUnit A.det}).toReal := rfl
-  linarith
-
-private theorem prod_one_sub_nonneg_and_le_one {n : ℕ} {a : ℕ → ℝ}
-    (ha0 : ∀ k, 0 ≤ a k) (ha1 : ∀ k, a k ≤ 1) :
-    0 ≤ ∏ k ∈ Finset.range n, (1 - a k) ∧ ∏ k ∈ Finset.range n, (1 - a k) ≤ 1 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Finset.prod_range_succ]
-    refine ⟨mul_nonneg ih.1 (sub_nonneg.mpr (ha1 n)), ?_⟩
-    have hmul : (∏ k ∈ Finset.range n, (1 - a k)) * (1 - a n) ≤ 1 * (1 - a n) :=
-      mul_le_mul_of_nonneg_right ih.2 (sub_nonneg.mpr (ha1 n))
-    linarith [ha0 n]
-
-private theorem one_sub_prod_one_sub_le_sum {n : ℕ} {a : ℕ → ℝ}
-    (ha0 : ∀ k, 0 ≤ a k) (ha1 : ∀ k, a k ≤ 1) :
-    1 - ∏ k ∈ Finset.range n, (1 - a k) ≤ ∑ k ∈ Finset.range n, a k := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have hprod_le : ∏ k ∈ Finset.range n, (1 - a k) ≤ 1 :=
-      (prod_one_sub_nonneg_and_le_one ha0 ha1).2
-    rw [Finset.prod_range_succ, Finset.sum_range_succ]
-    have hstep : (∏ k ∈ Finset.range n, (1 - a k)) * a n ≤ 1 * a n :=
-      mul_le_mul_of_nonneg_right hprod_le (ha0 n)
-    linarith
-
-private theorem sum_geom_succ_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) (m : ℕ) :
-    ∑ k ∈ Finset.range m, p ^ (k + 1) ≤ p / (1 - p) := by
-  have h1p : 0 < 1 - p := sub_pos.mpr hp1
-  have hgeom : (1 - p) * ∑ k ∈ Finset.range m, p ^ k = 1 - p ^ m := by
-    rw [mul_comm, geom_sum_mul_neg]
-  have hsum_le : ∑ k ∈ Finset.range m, p ^ k ≤ (1 - p)⁻¹ := by
-    rw [inv_eq_one_div, le_div_iff₀ h1p, mul_comm]
-    nlinarith [pow_nonneg hp0 m]
-  calc
-    ∑ k ∈ Finset.range m, p ^ (k + 1)
-      = p * ∑ k ∈ Finset.range m, p ^ k := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [pow_succ']
-    _ ≤ p * (1 - p)⁻¹ := mul_le_mul_of_nonneg_left hsum_le hp0
-    _ = p / (1 - p) := by rw [div_eq_mul_inv]
-
-/-- Uniform upper bound `singularMatrixProb 𝔽 m ≤ (|𝔽| - 1)⁻¹` for every finite field `𝔽` and
-matrix dimension `m`. -/
-theorem singularMatrixProb_le (m : ℕ) :
-    singularMatrixProb 𝔽 m ≤ ((Fintype.card 𝔽 : ℝ) - 1)⁻¹ := by
-  have hq2 : 2 ≤ Fintype.card 𝔽 := Fintype.one_lt_card
-  have hq1 : (1 : ℝ) < Fintype.card 𝔽 := by exact_mod_cast (by omega : 1 < Fintype.card 𝔽)
-  have hq0 : (0 : ℝ) < Fintype.card 𝔽 := by linarith
-  set p : ℝ := (Fintype.card 𝔽 : ℝ)⁻¹
-  have hp0 : 0 ≤ p := inv_nonneg.mpr hq0.le
-  have hp1 : p < 1 := inv_lt_one_of_one_lt₀ hq1
-  have ha0 : ∀ k, 0 ≤ p ^ (k + 1) := fun k => pow_nonneg hp0 (k + 1)
-  have ha1 : ∀ k, p ^ (k + 1) ≤ 1 := fun k => pow_le_one₀ hp0 hp1.le
-  rw [singularMatrixProb_eq 𝔽 m]
-  refine (one_sub_prod_one_sub_le_sum ha0 ha1).trans ?_
-  refine (sum_geom_succ_le hp0 hp1 m).trans_eq ?_
-  have hne0 : (Fintype.card 𝔽 : ℝ) ≠ 0 := hq0.ne'
-  have hne1 : (Fintype.card 𝔽 : ℝ) - 1 ≠ 0 := sub_ne_zero.mpr hq1.ne'
-  dsimp only [p]
-  field_simp [hne0, hne1]
-
-/-- Extended-nonnegative singularity bound: the `PMF.uniformOfFintype` probability that an
-`m × m` matrix over `𝔽` is singular is at most `(|𝔽| - 1)⁻¹`. -/
-theorem toOuterMeasure_singularMatrices_le (m : ℕ) :
-    (PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)).toOuterMeasure {A | ¬ IsUnit A.det} ≤
-      ((Fintype.card 𝔽 - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-  have hne_top :
-      (PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)).toOuterMeasure {A | ¬ IsUnit A.det} ≠ ⊤ :=
-    Probability.PMF.toOuterMeasure_ne_top _ _
-  have hq2 : 2 ≤ Fintype.card 𝔽 := Fintype.one_lt_card
-  have hreal : singularMatrixProb 𝔽 m ≤ ((Fintype.card 𝔽 - 1 : ℕ) : ℝ)⁻¹ := by
-    have hsub : ((Fintype.card 𝔽 - 1 : ℕ) : ℝ) = (Fintype.card 𝔽 : ℝ) - 1 := by
-      rw [Nat.cast_sub (by omega), Nat.cast_one]
-    rw [hsub]
-    exact singularMatrixProb_le 𝔽 m
-  have hof :
-      ENNReal.ofReal (singularMatrixProb 𝔽 m) ≤
-        ENNReal.ofReal ((Fintype.card 𝔽 - 1 : ℕ) : ℝ)⁻¹ :=
-    ENNReal.ofReal_le_ofReal hreal
-  rw [singularMatrixProb, ENNReal.ofReal_toReal hne_top, ENNReal.ofReal_inv_of_pos
-    (by exact_mod_cast (by omega : 0 < Fintype.card 𝔽 - 1)), ENNReal.ofReal_natCast] at hof
-  exact hof
-
-end FiniteFieldMatrixSingularity
+/-! ### 1. Concrete UOV field singularity bounds -/
 
 section ConcreteFieldBounds
 
 /-- Over `UOV.F256` (`GF(256)`), a uniform `m × m` matrix is singular with real probability at
 most `1 / 255`. -/
 theorem f256_singularMatrixProb_le (m : ℕ) :
-    singularMatrixProb F256 m ≤ (255 : ℝ)⁻¹ := by
-  have h := singularMatrixProb_le F256 m
+    PMF.singularMatrixProb F256 m ≤ (255 : ℝ)⁻¹ := by
+  have h := PMF.singularMatrixProb_le F256 m
   have hcard : Fintype.card F256 = 256 := BinaryField.card (w := 8) (by decide)
   rw [hcard] at h
   exact h.trans_eq (by norm_num)
@@ -343,19 +157,19 @@ private theorem inv_255_pow_256_lt :
   exact hpow2
 
 /-- Over `UOV.F256` with an illustrative retry cap `K = 256`, the 256-retry matrix failure
-probability `singularMatrixProb F256 m ^ 256` is strictly less than `2⁻¹ ^ 2046`. -/
+probability `PMF.singularMatrixProb F256 m ^ 256` is strictly less than `2⁻¹ ^ 2046`. -/
 theorem f256_singularMatrixProb_pow_256_lt (m : ℕ) :
-    singularMatrixProb F256 m ^ 256 < ((2 : ℝ)⁻¹) ^ 2046 := by
-  have hnonneg : 0 ≤ singularMatrixProb F256 m := ENNReal.toReal_nonneg
-  have hpow : singularMatrixProb F256 m ^ 256 ≤ ((255 : ℝ)⁻¹) ^ 256 :=
+    PMF.singularMatrixProb F256 m ^ 256 < ((2 : ℝ)⁻¹) ^ 2046 := by
+  have hnonneg : 0 ≤ PMF.singularMatrixProb F256 m := ENNReal.toReal_nonneg
+  have hpow : PMF.singularMatrixProb F256 m ^ 256 ≤ ((255 : ℝ)⁻¹) ^ 256 :=
     pow_le_pow_left₀ hnonneg (f256_singularMatrixProb_le m) 256
   exact hpow.trans_lt inv_255_pow_256_lt
 
 /-- Over `UOV.F16` (`GF(16)`), a uniform `m × m` matrix is singular with real probability at most
 `1 / 15`. -/
 theorem f16_singularMatrixProb_le (m : ℕ) :
-    singularMatrixProb F16 m ≤ (15 : ℝ)⁻¹ := by
-  have h := singularMatrixProb_le F16 m
+    PMF.singularMatrixProb F16 m ≤ (15 : ℝ)⁻¹ := by
+  have h := PMF.singularMatrixProb_le F16 m
   have hcard : Fintype.card F16 = 16 := BinaryField.card (w := 4) (by decide)
   rw [hcard] at h
   exact h.trans_eq (by norm_num)
@@ -374,11 +188,11 @@ private theorem inv_15_pow_256_lt :
   exact hcmp
 
 /-- Over `UOV.F16` with an illustrative retry cap `K = 256`, the 256-retry matrix failure
-probability `singularMatrixProb F16 m ^ 256` is strictly less than `2⁻¹ ^ 1000`. -/
+probability `PMF.singularMatrixProb F16 m ^ 256` is strictly less than `2⁻¹ ^ 1000`. -/
 theorem f16_singularMatrixProb_pow_256_lt (m : ℕ) :
-    singularMatrixProb F16 m ^ 256 < ((2 : ℝ)⁻¹) ^ 1000 := by
-  have hnonneg : 0 ≤ singularMatrixProb F16 m := ENNReal.toReal_nonneg
-  have hpow : singularMatrixProb F16 m ^ 256 ≤ ((15 : ℝ)⁻¹) ^ 256 :=
+    PMF.singularMatrixProb F16 m ^ 256 < ((2 : ℝ)⁻¹) ^ 1000 := by
+  have hnonneg : 0 ≤ PMF.singularMatrixProb F16 m := ENNReal.toReal_nonneg
+  have hpow : PMF.singularMatrixProb F16 m ^ 256 ≤ ((15 : ℝ)⁻¹) ^ 256 :=
     pow_le_pow_left₀ hnonneg (f16_singularMatrixProb_le m) 256
   exact hpow.trans_lt inv_15_pow_256_lt
 
@@ -592,33 +406,20 @@ theorem eval_blockVinegarAttempt_some (key : BlockKeyMaterial 𝔽 v m) (target 
     (s : Fin (v + m) → 𝔽) :
     ProbComp.eval (blockVinegarAttempt key target) (some s) =
       if s ∈ nonsingularPreimages key target then ((Fintype.card 𝔽 ^ v : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
-  simp only [blockVinegarAttempt, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_fun, Fintype.card_fin]
-  by_cases hs : s ∈ nonsingularPreimages key target
-  · simp only [hs, ↓reduceIte]
-    have hmem := Finset.mem_filter.mp hs
-    have hunit : IsUnit (key.signingSystemMatrix (extractVinegar key.oilMatrix s)).det :=
-      isUnit_iff_ne_zero.mpr hmem.2.2
-    refine (tsum_eq_single (extractVinegar key.oilMatrix s) fun u hu => ?_).trans ?_
-    · by_cases heq : some s = solveBlockSignature key target u
-      · exfalso
-        obtain ⟨_, _, hueq⟩ := (solveBlockSignature_eq_some_iff key target u s).mp heq.symm
-        exact hu hueq
-      · have hne : (some s = solveBlockSignature key target u) = False := eq_false heq
-        simp [hne]
-    · have hsol : solveBlockSignature key target (extractVinegar key.oilMatrix s) = some s :=
-        (solveBlockSignature_eq_some_iff key target _ _).mpr ⟨hunit, hmem.2.1, rfl⟩
-      simp [hsol]
-  · simp only [hs, ↓reduceIte]
-    rw [tsum_eq_zero_iff]
-    intro u
-    by_cases heq : some s = solveBlockSignature key target u
-    · exfalso
-      obtain ⟨hunit, hpub, hueq⟩ := (solveBlockSignature_eq_some_iff key target u s).mp heq.symm
-      subst hueq
-      exact hs (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpub, isUnit_iff_ne_zero.mp hunit⟩)
-    · have hne : (some s = solveBlockSignature key target u) = False := eq_false heq
-      simp [hne]
+  simp only [blockVinegarAttempt, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  split_ifs with hs
+  · have hmem := Finset.mem_filter.mp hs
+    have hsol : solveBlockSignature key target (extractVinegar key.oilMatrix s) = some s :=
+      (solveBlockSignature_eq_some_iff key target _ _).mpr
+        ⟨isUnit_iff_ne_zero.mpr hmem.2.2, hmem.2.1, rfl⟩
+    rw [Probability.PMF.bind_apply_eq_of_unique _ (a₀ := extractVinegar key.oilMatrix s)
+      fun u _ hu => PMF.pure_apply_of_ne _ _ fun heq =>
+        hu ((solveBlockSignature_eq_some_iff key target u s).mp heq.symm).2.2]
+    simp [hsol, PMF.uniformOfFintype_apply, Fintype.card_fin]
+  · exact Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun u _ =>
+      PMF.pure_apply_of_ne _ _ fun heq => by
+        obtain ⟨hunit, hpub, rfl⟩ := (solveBlockSignature_eq_some_iff key target u s).mp heq.symm
+        exact hs (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpub, isUnit_iff_ne_zero.mp hunit⟩)
 
 /-- Zero conditional bias for UOV `BlockKeyMaterial`: whenever `blockVinegarRetrySign key target
 fuel` has positive acceptance probability, conditioning on acceptance yields the exact uniform
@@ -686,17 +487,14 @@ theorem filter_blockVinegarRetrySign_eq_uniform (key : BlockKeyMaterial 𝔽 v m
   | some s =>
     have hcard : E.card = (nonsingularPreimages key target).card :=
       Finset.card_image_of_injective _ fun _ _ => Option.some.inj
-    rw [PMF.uniformOfFinset_apply, PMF.map_apply, tsum_eq_single s]
-    · simp only [↓reduceIte, PMF.uniformOfFinset_apply]
-      by_cases hs : s ∈ nonsingularPreimages key target
-      · have hsE : some s ∈ E := Finset.mem_image_of_mem some hs
-        simp [hs, hsE, hcard]
-      · have hsE : some s ∉ E := by simpa [E] using hs
-        simp [hs, hsE]
-    · intro a ha
-      have hfalse : (some s = some a) = False :=
-        eq_false fun h => ha (Option.some.inj h).symm
-      simp only [hfalse, ↓reduceIte]
+    rw [PMF.uniformOfFinset_apply,
+      Probability.PMF.map_apply_eq_of_unique _ rfl fun _ _ h => Option.some.inj h,
+      PMF.uniformOfFinset_apply]
+    by_cases hs : s ∈ nonsingularPreimages key target
+    · have hsE : some s ∈ E := Finset.mem_image_of_mem some hs
+      simp [hs, hsE, hcard]
+    · have hsE : some s ∉ E := by simpa [E] using hs
+      simp [hs, hsE]
 
 private def shiftMixedBlock {𝔽 : Type} [AddCommGroup 𝔽] [Mul 𝔽] {v m : ℕ}
     (k₀ : Fin v) (c : 𝔽) (R : Matrix (Fin m) (Fin m) 𝔽)
@@ -816,7 +614,7 @@ theorem uniform_mixedBlock_singularity_le_of_ne_zero {𝔽 : Type} [Field 𝔽] 
         (fun P₂ => (BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u) ⁻¹'
           {A | ¬ IsUnit A.det} := rfl
   rw [hpre, ← PMF.toOuterMeasure_map_apply, hmap]
-  exact toOuterMeasure_singularMatrices_le 𝔽 m
+  exact PMF.toOuterMeasure_singularMatrices_le 𝔽 m
 
 /-- Unconditional joint `(mixedBlock, u)` singularity bound: fixing any `O` and `P₁`, sampling
 uniform `P₂` and uniform `u : Fin v → 𝔽` yields a singular signing system matrix with probability
@@ -840,17 +638,9 @@ theorem uniform_mixedBlock_vinegar_singularity_le {𝔽 : Type} [Field 𝔽] [Fi
         false =
       ∑' u : Fin v → 𝔽, U u * P.toOuterMeasure
         {P₂ | ¬ IsUnit ((BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u).det} := by
-    simp only [PMF.bind_apply, PMF.pure_apply]
-    congr 1 with u : 1
-    congr 1
-    rw [PMF.toOuterMeasure_apply]
-    congr 1 with P₂ : 1
-    rw [Set.indicator_apply]
-    by_cases hdet : IsUnit ((BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u).det
-    · rw [decide_eq_true hdet]
-      split_ifs with h <;> simp_all
-    · rw [decide_eq_false hdet]
-      split_ifs with h <;> simp_all
+    rw [PMF.bind_apply]
+    refine tsum_congr fun u => congrArg (U u * ·) ?_
+    exact Probability.PMF.map_decide_apply_false P _
   rw [hlhs_eq]
   have hzero : (∑' u : Fin v → 𝔽, if u = 0 then U 0 else 0) = U 0 := by
     rw [tsum_eq_single (0 : Fin v → 𝔽)]
@@ -897,16 +687,8 @@ private theorem sum_vinegarSingularityProb_le {𝔽 : Type} [Field 𝔽] [Fintyp
         (fun key => (PMF.uniformOfFintype (Fin v → 𝔽)).map fun u =>
           decide (IsUnit (key.signingSystemMatrix u).det))) false =
       ∑' P₂, P P₂ * vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁) := by
-    simp only [PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, PMF.map_apply,
-      vinegarSingularityProb, PMF.toOuterMeasure_apply]
-    congr 1 with P₂ : 1
-    congr 1
-    congr 1 with u : 1
-    by_cases hdet : IsUnit ((BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u).det
-    · rw [Set.indicator_of_notMem (not_not.mpr hdet), decide_eq_true hdet]
-      simp
-    · rw [Set.indicator_of_mem hdet, decide_eq_false hdet]
-      simp
+    simp only [PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, vinegarSingularityProb,
+      Probability.PMF.map_decide_apply_false]
   rwa [hjoint_eq] at hjoint
 
 /-- Markov key-tail bound in `ℝ≥0∞`: for any `t : ℝ≥0∞` (`t ≠ 0`), under uniform `mixedBlock`
@@ -1080,8 +862,7 @@ theorem advantage_psExperiment_retry_shift_le [Fintype Target] [Nonempty Target]
   rw [min_comm] at hcap
   rw [show psExperimentSim (retryTrapdoorSystem base K₂) D =
       psExperimentSim (retryTrapdoorSystem base K₁) D from rfl]
-  game_trans [ProbComp.eval (psExperimentReal (retryTrapdoorSystem base K₁) D)]
-    using [hcap, le_rfl]
+  game_trans using [hcap, le_rfl]
 
 private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     [DecidableEq 𝔽] {v m : ℕ}
@@ -1109,8 +890,7 @@ private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [
   rw [psExperimentReal, retryTrapdoorSystem, blockKeyTrapdoorSystem, blockKeyGen]
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind]
-  refine CloseTo.bind_right (PMF.uniformOfFintype (Matrix (Fin v) (Fin m) 𝔽)) fun O _ => ?_
-  refine CloseTo.bind_right _ fun P₁ _ => ?_
+  peel_binds O P₁
   let err : (Fin m → Matrix (Fin v) (Fin m) 𝔽) → ℝ≥0∞ := fun P₂ =>
     if (τ : ℝ≥0∞) ≤ vinegarSingularityProb (BlockKeyMaterial.mk O P₁.val P₂ P₁.property) then 1
     else (Q : ℝ≥0∞) * (τ : ℝ≥0∞) ^ Kexp

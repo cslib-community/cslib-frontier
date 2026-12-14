@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ColumnOrder
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Exterior forms of a matrix and the parity of their signs
@@ -134,19 +135,43 @@ noncomputable def exteriorForm (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
       tensorCol C (Finset.enumBy slotKey (occupied x) hx j : Fin n × Fin h) i).det
   else 0
 
+private theorem card_occupied_by_column (x : Fin n → Fin h → Bool) :
+    (occupied x).card = ∑ i, (univ.filter fun e => x i e).card := by
+  simp only [occupied, card_filter, Fintype.sum_prod_type]
+
+/-- Outside top degree the exterior form vanishes. -/
+theorem exteriorForm_eq_zero_of_degree (C : Matrix (Fin k) (Fin n) K)
+    (x : Fin n → Fin h → Bool) (hd : ∑ i, (univ.filter fun e => x i e).card ≠ h * k) :
+    C.exteriorForm h x = 0 := by
+  rw [exteriorForm, dite_eq_right (by rwa [card_occupied_by_column])]
+
+/-- In top degree, any column-major, strictly increasing enumeration of the occupied positions
+gives the determinant defining the exterior form. -/
+theorem exteriorForm_eq_det_of_strictMono (C : Matrix (Fin k) (Fin n) K)
+    (x : Fin n → Fin h → Bool) (hd : ∑ i, (univ.filter fun e => x i e).card = h * k)
+    (f : Fin (h * k) → Fin n × Fin h) (hf : ∀ i, x (f i).1 (f i).2 = true)
+    (hmono : ∀ i j, i < j → (f i).1 < (f j).1 ∨ (f i).1 = (f j).1 ∧ (f i).2 < (f j).2) :
+    C.exteriorForm h x = (Matrix.of fun r j =>
+      if (f j).2 = (finProdFinEquiv.symm r).1 then C (finProdFinEquiv.symm r).2 (f j).1
+      else 0).det := by
+  have hc := (card_occupied_by_column x).trans hd
+  rw [exteriorForm, dite_eq_left hc]
+  congr 1
+  ext r j
+  have he := Finset.enumBy_eq_of_strictMono slotKey (occupied x) hc f
+    (fun i => mem_filter.mpr ⟨mem_univ _, hf i⟩)
+    (fun i j hij => (finProdFinEquiv_lt_iff _ _).2 (hmono i j hij)) j
+  simp only [Matrix.of_apply, he, tensorCol]
+
 /-! ### Regrouping by copies -/
 
 /-- A pair is listed in opposite orders by the copies and the columns exactly when the first
 position has the earlier copy and the later column. -/
 private theorem copyKey_lt_and_slotKey_lt_iff (a b : Fin n × Fin h) :
     (copyKey a < copyKey b ∧ slotKey b < slotKey a) ↔ (a.2 < b.2 ∧ b.1 < a.1) := by
-  rw [copyKey, slotKey]
-  simp only [Function.Embedding.coeFn_mk, Equiv.trans_apply, Equiv.prodComm_apply,
-    finProdFinEquiv_lt_iff]
-  obtain ⟨l, e⟩ := a
-  obtain ⟨l', e'⟩ := b
-  simp only [Prod.fst_swap, Prod.snd_swap, Fin.lt_def, Fin.ext_iff]
-  omega
+  simp only [copyKey, slotKey, Function.Embedding.coeFn_mk, Equiv.trans_apply,
+    Equiv.prodComm_apply, finProdFinEquiv_lt_iff]
+  fin_index [Prod.fst_swap, Prod.snd_swap]
 
 /-- The occupied positions are counted copy by copy. -/
 private theorem card_occupied (x : Fin n → Fin h → Bool) :

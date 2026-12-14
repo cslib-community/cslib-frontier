@@ -239,7 +239,7 @@ private lemma acceptCount_of_halted {w : List Bool} {fuel : ℕ}
     dyck1Counting.acceptCount fuel c = if c.tapes.output == [true] then 1 else 0 := by
   rw [CountingAuxPDA.acceptCount, CountingAuxPDA.branchCount,
     dyck1Counting.branches_of_halted hh, Finset.filter_singleton]
-  simp only [CountingAuxPDA.runBranch, Option.any_some, beq_iff_eq]
+  simp only [CountingAuxPDA.runBranch_nil, Option.any_some, beq_iff_eq]
   split_ifs <;> simp
 
 private lemma dyck1_halts_and_count (w : List Bool) :

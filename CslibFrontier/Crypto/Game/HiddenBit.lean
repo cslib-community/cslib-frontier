@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Guessing a hidden bit
@@ -30,6 +31,8 @@ right with probability exactly one half.
   between `g false` and `g true` is twice the guessing advantage of the hidden-bit game.
 * `Cslib.Crypto.Game.uniform_bool_bind_map_beq_const`: a guess drawn independently of the hidden
   bit leaves the outcome uniform.
+* `Cslib.Crypto.Game.advantage_pure_true_uniformBool`: comparing certain acceptance with a fair
+  coin gives advantage `2⁻¹`.
 * `Cslib.Crypto.Experiment.eval_guessBit`,
   `Cslib.Crypto.Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit`: the same facts for
   experiments.
@@ -84,15 +87,16 @@ the outcome a fair coin. -/
 theorem uniform_bool_bind_map_beq_const (m : PMF Bool) :
     ((PMF.uniformOfFintype Bool).bind fun bit => m.map (fun guess => guess == bit)) =
       PMF.uniformOfFintype Bool := by
-  calc ((PMF.uniformOfFintype Bool).bind fun bit => m.map (fun guess => guess == bit))
-      = m.bind fun guess => (PMF.uniformOfFintype Bool).map (fun bit => guess == bit) := by
-        simp only [PMF.map, PMF.bind_comm (PMF.uniformOfFintype Bool) m]
-        rfl
-    _ = m.bind fun _ => PMF.uniformOfFintype Bool := by
-        refine congrArg _ (funext fun guess => ?_)
-        exact PMF.uniformOfFintype_map_equiv
-          (Equiv.ofBijective (fun bit => guess == bit) (by cases guess <;> decide))
-    _ = PMF.uniformOfFintype Bool := PMF.bind_const _ _
+  simp only [PMF.map, PMF.bind_comm (PMF.uniformOfFintype Bool) m]
+  drop_uniform with guess
+  relabel_uniform (fun bit => guess == bit)
+  cases guess <;> decide
+
+/-- Comparing certain acceptance with a fair coin gives advantage `2⁻¹`. -/
+theorem advantage_pure_true_uniformBool :
+    advantage (PMF.pure true) (Probability.PMF.uniformOfFintype Bool) = 2⁻¹ := by
+  rw [advantage_pure_true_left]
+  simp [failProbability, Probability.PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
 
 end Game
 

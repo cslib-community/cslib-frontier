@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Key encapsulation from public-key encryption
@@ -89,19 +91,16 @@ theorem decrypt_encryptKeyEncaps {keyLen : ℕ → ℕ}
       c ∈ (ProbComp.eval (encrypt n pk m)).support → decrypt n sk c = m)
     (h : (k, ct) ∈ (ProbComp.eval (encryptKeyEncaps keyLen encrypt n pk)).support) :
     decrypt n sk ct = k := by
-  simp only [encryptKeyEncaps, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨k', hk, ct', hct, heq⟩ := h
-  cases heq
+  supp_cases h [encryptKeyEncaps, BitString.eval_sampleList] with ⟨k', hk, ct', hct, rfl, rfl⟩
   exact hcorrect _ _ (BitString.length_of_mem_support_uniformList hk) hct
 
 /-- The common chosen-message stage of the CPA and CCA reductions: sample two independent
 keys of equal length and retain the public key together with the first key. -/
 @[expose] noncomputable def kemToPKEChoose (keyLen : ℕ → ℕ)
-    (n : ℕ) (pk : List Bool) : ProbComp ((List Bool × List Bool) × List Bool) := do
+    (n : ℕ) (pk : List Bool) : ProbComp (ChoiceOut (List Bool)) := do
   let k₀ ← BitString.sampleList (keyLen n)
   let k₁ ← BitString.sampleList (keyLen n)
-  return ((k₀, k₁), encProd encBits encBits (pk, k₀))
+  return { msg₀ := k₀, msg₁ := k₁, state := encProd encBits encBits (pk, k₀) }
 
 /-- Reduce KEM distinguishing to word chosen-message encryption: choose independent keys
 `k₀, k₁`, store `(pk, k₀)`, and give the distinguisher `(pk, (k₀, ct))` after encryption. -/
@@ -116,7 +115,7 @@ keys of equal length and retain the public key together with the first key. -/
 schedule is computable in polynomial time in unary. -/
 @[fun_prop] theorem isPPTOn_kemToPKEChoose {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsPPTOn (encProd encUnary encBits) (encProd (encProd encBits encBits) encBits)
+    IsPPTOn (encProd encUnary encBits) (encChoiceOut encBits)
       (fun p => kemToPKEChoose keyLen p.1 p.2) := by
   ppt [kemToPKEChoose]
 
@@ -142,8 +141,8 @@ private theorem eval_gameOn_kemToPKEAdversary (keyLen : ℕ → ℕ)
         ProbComp.eval (distinguisher n
           (encProd encBits (encProd encBits encBits) (keys.1, (k₀, ct))))) := by
   simp only [pmf_norm, gameOn, kemToPKEAdversary, kemToPKEChoose, BitString.eval_sampleList,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, encProd_apply, encBits_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, apply_ite ProbComp.eval]
+    encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+    apply_ite ProbComp.eval]
   congr 1 with keys : 1
   refine PMF.bind_congr_on_support _ _ _ fun k₀ hk₀ => ?_
   refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_
@@ -175,10 +174,7 @@ theorem eval_gameOn_kemToPKEAdversary_true (keyLen : ℕ → ℕ)
   rw [eval_gameOn_kemToPKEAdversary]
   simp only [pmf_norm, kemIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
     BitString.eval_sampleList, ↓reduceIte]
-  congr 1 with keys : 1
-  rw [PMF.bind_comm]
-  congr 1 with k : 1
-  rw [PMF.bind_comm]
+  pmf_swap
 
 /-- Exact loss-one reduction for the encrypted-key KEM: a step toward [BonehShoup2023],
 Exercise 11.9(e), not the cited result, which is the asymptotic statement whose premise is

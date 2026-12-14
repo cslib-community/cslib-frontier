@@ -513,8 +513,8 @@ private theorem beaver_priv0 :
           let out : (i : Fin 2) → beaverOut i :=
             Fin.cases s (fun _ j => (c j, otSelect (s j) (c j)))
           (v0, out) := by
-    rw [eval_idealJoint, eval_rotFunctionality]
-    dsimp only [idealROT, beaverSim]
+    rw [eval_idealJoint, eval_rotFunctionality, idealROT_eq_map]
+    dsimp only [beaverSim]
     simp only [Finset.mem_singleton, one_ne_zero, ↓reduceDIte,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_map,
       PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, Finset.restrict, Fin.cases_zero]
@@ -720,8 +720,8 @@ private theorem beaver_priv1 :
           let out : (i : Fin 2) → beaverOut i :=
             Fin.cases s (fun _ j => (c j, otSelect (s j) (c j)))
           (v1, out) := by
-    rw [eval_idealJoint, eval_rotFunctionality]
-    dsimp only [idealROT, beaverSim, Finset.restrict]
+    rw [eval_idealJoint, eval_rotFunctionality, idealROT_eq_map]
+    dsimp only [beaverSim, Finset.restrict]
     simp only [Finset.mem_singleton, zero_ne_one, ↓reduceDIte,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_map,
       PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
@@ -778,10 +778,8 @@ private theorem beaver_priv1 :
       [ (have hi1 : i = 1 := Finset.mem_singleton.mp hi
          subst hi1
          dsimp only [beaverView1, beaverSend]
-         simp only [huv, Bool.false_eq_true, ↓reduceIte]
-         (try rw [sortedPair_comm (x := ρ 3) (y := ρ 1)])
-         (try rw [sortedPair_comm (x := ρ 3) (y := ρ 0)])
-         (try rfl));
+         simp only [huv, Bool.false_eq_true, ↓reduceIte,
+           sortedPair_comm (x := ρ 3) (y := ρ 1), sortedPair_comm (x := ρ 3) (y := ρ 0)]);
         (fin_cases i <;>
          [ (funext j; fin_cases j
             dsimp only [beaverOutputFn, beaverOut0, beaverView0]
@@ -795,7 +793,7 @@ private theorem beaver_priv1 :
               (hne 3 1 (by decide)) (hne 2 3 (by decide))
             (try rw [hmem.1])
             (try rw [hmem.2])
-            (try simp only [Bool.false_eq_true, ↓reduceIte])
+            simp only [Bool.false_eq_true, ↓reduceIte]
             first
             | (rw [sortedPair_fst_eq (hne 0 2 (by decide))]; rfl)
             | (rw [sortedPair_fst_eq (hne 1 2 (by decide))]; rfl)) ]) ])
@@ -893,7 +891,7 @@ example :
   rw [hpi, PMF.map_bind, PMF.bind_map]
   simp only [proto, Steps.evalWith_message, Steps.evalWith_done, PMF.pure_map, Function.comp_def]
   change (PMF.uniformOfFintype Msg).map _ = _
-  dsimp only [idealROT]
+  rw [idealROT_eq_map]
   congr 1 with x : 1
   funext i
   fin_cases i <;> rfl

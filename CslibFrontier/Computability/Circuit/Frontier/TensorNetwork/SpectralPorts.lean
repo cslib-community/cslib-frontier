@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 public import CslibFrontier.Probability.MarkovChain.PortObstruction
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
@@ -18,13 +19,19 @@ A multiplicative upper functional assigns a real exponent to each binary wire be
 The ports inequality bounds the mean squared exponent between two uniform vertices by a
 constant times its mean on the edges, for every placement of vertices at parties.
 
+The binary-field ports hypothesis is `Cslib.PartyTensor.HasPorts (ZMod 2)`.
+The graph test can be checked on its vertex set by `RotationMap.hasWirePoincareBound_iff_vertex`.
+
 Here `SpectralPoint` means a multiplicative upper functional. The normalized additive points
 in [OpenAI2026EuclideanSpectrum, §§2.1 and 11.1] satisfy its covering inequality: a sum of
 local restrictions is a restriction of their direct sum. Thus graphs passing the local test
 also pass the paper's test. For the local class, the finite tests are equivalent to tests in
 complete CAT(0) price spaces. Squared-distance inequalities are closed under limits and
 positive rescaling, and every finite price is the pullback of the metric of such a space by
-[AnthropicVPVNP2026, Proposition C.3].
+[AnthropicVPVNP2026, Proposition C.3]. Pulling back spectral points along a field embedding
+preserves binary wire exponents, so both `RotationMap.HasWirePoincareBound.of_ringHom` and
+`PartyTensor.HasPorts.of_ringHom` ascend along arbitrary field embeddings without changing the
+graphs or constant.
 -/
 
 public section
@@ -64,6 +71,25 @@ identify parties. -/
   ∀ (I : Type) [Fintype I] [DecidableEq I] (F : PartyTensor.SpectralPoint K I) (f : V → I),
     (𝔼 i, 𝔼 j, F.wireExponent (f i) (f j) ^ 2) ≤
       b * 𝔼 p : V × D, F.wireExponent (f p.1) (f (G.rot p).1) ^ 2
+
+/-- A graph satisfies the wire bound exactly when it holds for spectral points on the
+vertex set. Pullback along a placement preserves both averages, even when vertices coincide. -/
+theorem hasWirePoincareBound_iff_vertex [DecidableEq V] {b : ℝ} :
+    G.HasWirePoincareBound K b ↔ ∀ F : PartyTensor.SpectralPoint K V,
+      (𝔼 i, 𝔼 j, F.wireExponent i j ^ 2) ≤
+        b * 𝔼 p : V × D, F.wireExponent p.1 (G.rot p).1 ^ 2 := by
+  constructor
+  · exact fun h F => h V F id
+  · intro h I _ _ F f
+    simpa only [PartyTensor.SpectralPoint.pull_wireExponent] using h (F.pull f)
+
+/-- A graph passing the wire test over the smaller field passes it over every
+extension, with the same constant and the same number of parties. -/
+theorem HasWirePoincareBound.of_ringHom {G : RotationMap V D} {K L : Type} [Field K] [Field L]
+    {b : ℝ} (h : G.HasWirePoincareBound K b) (φ : K →+* L) : G.HasWirePoincareBound L b := by
+  intro I _ _ F f
+  simpa only [PartyTensor.SpectralPoint.wireExponent_comapScalars] using
+    h I (F.comapScalars φ) f
 
 /-- Passing from wire exponents to finite price tables preserves a squared Poincaré bound.
 This applies to placements in price metrics of any cardinality and universe. -/
@@ -124,6 +150,14 @@ on all finite binary-wire exponents over `K`. This implies the port condition of
   ∃ (D : Type) (_ : Fintype D) (_ : Nonempty D) (b : ℝ), 0 ≤ b ∧
     ∀ n : ℕ, ∃ (V : Type) (_ : Fintype V) (_ : Nonempty V) (G : RotationMap V D),
       n ≤ Fintype.card V ∧ G.HasWirePoincareBound K b
+
+/-- Library ports ascend along arbitrary field embeddings without changing the graphs. -/
+theorem HasPorts.of_ringHom {K L : Type} [Field K] [Field L]
+    (h : HasPorts K) (φ : K →+* L) : HasPorts L := by
+  obtain ⟨D, dD, nD, b, hb, h⟩ := h
+  refine ⟨D, dD, nD, b, hb, fun n => ?_⟩
+  obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
+  exact ⟨V, fV, nV, G, hv, hG.of_ringHom φ⟩
 
 /-- The same port graphs and constants work for finite spectral points and the family of
 complete CAT(0) price spaces over the field. -/

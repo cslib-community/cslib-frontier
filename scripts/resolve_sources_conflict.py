@@ -87,19 +87,33 @@ def merge3(base: Sequence[T], ours: Sequence[T], theirs: Sequence[T], what: str,
     """Merge two edits of `base`. Changes to different base items merge; `combine` joins two
     insertions at the same place; any other overlap is refused, naming `what`."""
     texts = (ours, theirs)
-    changes = [(side, hunk) for side in (0, 1) for hunk in hunks(base, texts[side])]
+    ours_hunks = hunks(base, ours)
+    theirs_hunks = hunks(base, theirs)
+    changes = [(0, hunk) for hunk in ours_hunks] + [(1, hunk) for hunk in theirs_hunks]
     # Group the hunks that interact, directly or through others.
     group = list(range(len(changes)))
 
     def find(k: int) -> int:
-        while group[k] != k:
-            k = group[k]
-        return k
+        root = k
+        while group[root] != root:
+            root = group[root]
+        while group[k] != root:
+            group[k], k = root, group[k]
+        return root
 
-    for a, (side_a, hunk_a) in enumerate(changes):
-        for b, (side_b, hunk_b) in enumerate(changes[:a]):
-            if side_a != side_b and interact(hunk_a, hunk_b):
-                group[find(a)] = find(b)
+    # Both sides' hunks are sorted and non-overlapping on `base`, so a two-pointer sweep
+    # visits every interacting cross-side pair in O(|ours_hunks| + |theirs_hunks|) time.
+    offset = len(ours_hunks)
+    b_start = 0
+    for a, hunk_a in enumerate(ours_hunks):
+        s, e = hunk_a[:2]
+        while b_start < len(theirs_hunks) and theirs_hunks[b_start][1] < s:
+            b_start += 1
+        b = b_start
+        while b < len(theirs_hunks) and theirs_hunks[b][0] <= e:
+            if interact(hunk_a, theirs_hunks[b]):
+                group[find(a)] = find(offset + b)
+            b += 1
     members: dict[int, list[tuple[int, Hunk]]] = {}
     for k, change in enumerate(changes):
         members.setdefault(find(k), []).append(change)
@@ -198,27 +212,80 @@ def combine_keys(ours: list[str], theirs: list[str]) -> list[str]:
     return merged + ours[i:] + theirs[j:]
 
 
+def _strip_code_spans(line: str) -> str:
+    """Replace CommonMark inline code spans (matching backtick runs) with NUL separators.
+
+    Follows CommonMark §2.4 and §6.1 in O(n) time: a backslash before a run of `m` backticks
+    escapes only the first backtick (leaving an opener of length `m - 1` when `m >= 2`), whereas
+    inside an open code span backslashes do not escape closers, so closing runs always match by
+    their full length `m`.
+    """
+    if "`" not in line:
+        return line
+    runs = list(re.finditer(r"`+", line))
+    close_for: list[int | None] = [None] * len(runs)
+    open_start: list[int] = [0] * len(runs)
+    latest: dict[int, int] = {}
+    for k in range(len(runs) - 1, -1, -1):
+        run = runs[k]
+        start, end = run.start(), run.end()
+        full_len = end - start
+        escaped = sources_format._escaped(line, start)
+        open_len = full_len - 1 if escaped else full_len
+        if open_len > 0:
+            close_for[k] = latest.get(open_len)
+            open_start[k] = start + 1 if escaped else start
+        latest[full_len] = k
+    parts: list[str] = []
+    pos, k = 0, 0
+    while k < len(runs):
+        close = close_for[k]
+        if close is None:
+            k += 1
+            continue
+        parts.append(line[pos:open_start[k]])
+        pos = runs[close].end()
+        k = close + 1
+    parts.append(line[pos:])
+    return "\0".join(parts)
+
+
+def _has_unquoted_anchor(line: str) -> bool:
+    """Whether `line` contains `<a id=` outside CommonMark inline code spans."""
+    return "<a id=" in line and "<a id=" in _strip_code_spans(line)
+
+
 def parse(text: str, side: str) -> tuple[list[str], list[str], dict[str, list[str]]]:
     """The preamble's lines, the keys in order and each entry's lines (from its anchor to its
     last nonblank line) of one version."""
     if text and not text.endswith("\n"):
         raise Refusal(f"the {side} version does not end with a newline")
     lines = text.split("\n")[:-1]
-    starts = [i for i, line in enumerate(lines) if ANCHOR.fullmatch(line)]
-    keys = [ANCHOR.fullmatch(lines[i]).group(1) for i in starts]
+    starts: list[int] = []
+    keys: list[str] = []
+    i = 0
+    while i < len(lines):
+        if (end := sources_format.fence_end(lines, i)) is not None:
+            i = end
+            continue
+        line = lines[i]
+        if match := ANCHOR.fullmatch(line):
+            starts.append(i)
+            keys.append(match.group(1))
+        elif _has_unquoted_anchor(line):
+            raise Refusal(f"the {side} version has an anchor that is not on a line of its own")
+        i += 1
     if len(set(keys)) != len(keys):
         raise Refusal(f"the {side} version has duplicate entries")
-    if any("<a id=" in line and not ANCHOR.fullmatch(line) for line in lines):
-        raise Refusal(f"the {side} version has an anchor that is not on a line of its own")
 
-    def trimmed(part: list[str]) -> list[str]:
-        while part and not part[-1].strip():
-            part = part[:-1]
-        return part
+    def trimmed(a: int, b: int) -> list[str]:
+        while b > a and not lines[b - 1].strip():
+            b -= 1
+        return lines[a:b]
 
     bounds = starts + [len(lines)]
-    preamble = trimmed(lines[:bounds[0]])
-    entries = {key: trimmed(lines[a:b]) for key, a, b in zip(keys, bounds, bounds[1:])}
+    preamble = trimmed(0, bounds[0])
+    entries = {key: trimmed(a, b) for key, a, b in zip(keys, bounds, bounds[1:])}
     return preamble, keys, entries
 
 
@@ -237,12 +304,13 @@ def merge_sources(base: str, ours: str, theirs: str) -> str:
         parse(text, side) for text, side in ((base, "base"), (ours, "ours"), (theirs, "theirs")))
     preamble = merge_lines(b_pre, o_pre, t_pre, "the text before the first entry")
     keys = merge3(b_keys, o_keys, t_keys, "the order of the entries", combine_keys)
-    twice = sorted({key for key in keys if keys.count(key) > 1})
+    key_counts = collections.Counter(keys)
+    twice = sorted(key for key, count in key_counts.items() if count > 1)
     if twice:
         raise Refusal("both sides added or moved entry `" + "`, `".join(twice)
                       + "` to different places")
     for key in b_keys:
-        if key in keys:
+        if key in key_counts:
             continue
         for side, entries in (("ours", o_entries), ("theirs", t_entries)):
             if key in entries and entries[key] != b_entries[key]:

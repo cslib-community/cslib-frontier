@@ -7,6 +7,7 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Computability.Circuit.Arithmetic.GridSum
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Accel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
@@ -14,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contracting.Accelerator
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.OneCut
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.NoAcc
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
@@ -33,17 +35,27 @@ the member `G.poly M` of a family complete for grid sums would give one by Lemma
 `(lg M) ^ (C a) ≤ M` (`TwoCases.ContractingCase.not_computedWithin_pow`), and the bound follows
 for every monotone notion of size (`Contracting.exists_quasipoly_lt_of_not_pow`).
 
+The same calculation, with Proposition N.4 (`Interpreter.prop_approx_acc`) in place of Theorem K.6
+and approximate accelerators from approximating circuits
+(`Contracting.exists_hasAccA_of_approximatedWithin`), shows that in the contracting case `M ^ a`
+nodes do not suffice to approximate `G.poly M` either
+(`TwoCases.ContractingCase.not_approximatedWithin_pow`), the contracting case of Theorem N.5.
+
 ## Main results
 
 * `Contracting.exists_quasipoly_lt_of_not_pow`: from exponents to the quasi-polynomial bound.
 * `TwoCases.ContractingCase.not_computedWithin_pow`: the contracting case, for every family
   complete for grid sums.
 * `TwoCases.ContractingCase.perm_size_gt`: Theorem K.7.
+* `TwoCases.ContractingCase.not_approximatedWithin_pow`: the contracting case for approximating
+  circuits (Theorem N.5).
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
-  Theorem K.6 (p. 58) and Theorem K.7 (p. 59) with its proof; module `Paper.Scales`
+  Theorem K.6 (p. 58) and Theorem K.7 (p. 59) with its proof; module `Paper.Scales`;
+  Appendix N (Proposition N.4, Theorem N.5) of the paper, module `Paper.ApproxScales`
+  (`contracting_approx_complete`)
 -/
 
 public section
@@ -65,11 +77,9 @@ theorem exists_quasipoly_lt_of_not_pow {P : ℕ → ℕ → Prop}
   refine ⟨c, by positivity, ?_⟩
   -- eventually `L = log m ≥ 2` and `l = log L ≤ c L`
   have hev : ∀ᶠ x : ℝ in Filter.atTop, 2 ≤ x ∧ Real.logb 2 x ≤ c * x := by
-    filter_upwards [(Real.isLittleO_logb_id_atTop (b := 2)).bound (by positivity : 0 < c),
+    filter_upwards [Real.eventually_logb_le_mul_rpow one_lt_two one_pos (by positivity : 0 < c),
       Filter.eventually_ge_atTop 2] with x hx h2
-    rw [Real.norm_of_nonneg (Real.logb_nonneg one_lt_two (by linarith)), id,
-      Real.norm_of_nonneg (by linarith)] at hx
-    exact ⟨h2, hx⟩
+    exact ⟨h2, by simpa only [Real.rpow_one] using hx⟩
   obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.1 (((Real.tendsto_logb_atTop one_lt_two).comp
     tendsto_natCast_atTop_atTop).eventually hev)
   refine ⟨m₀ + M₁ + 2, fun m hm s hs => ?_⟩
@@ -117,23 +127,18 @@ theorem exists_quasipoly_lt_of_not_pow {P : ℕ → ℕ → Prop}
               Real.rpow_natCast]
     exact_mod_cast this
 
-end Cslib.Circuits.Arithmetic.Separation.Contracting
-
-namespace Cslib.Circuits.Arithmetic.Separation.TwoCases
-
-open Interpreter Contracting
-
-variable {K : Type} [Field K]
-
-/-- **The contracting case for a family complete for grid sums** (proof of Theorem K.7, p. 59).
-In the contracting case, for a family `G` complete for grid sums there are `C` and `M₁` such that
-`G.poly M` is not computed within `M ^ a` nodes when `M ≥ M₁` and `(lg M) ^ (C a) ≤ M`. -/
-theorem ContractingCase.not_computedWithin_pow (hK : ContractingCase K)
-    {G : PolynomialFamily K} {κ : ℕ} (hG : GridComplete G κ) :
-    ∃ C M₁ : ℕ, ∀ M ≥ M₁, ∀ a : ℕ, lg M ^ (C * a) ≤ M → ¬ ComputedWithin (G.poly M) (M ^ a) := by
-  obtain ⟨A, hA, θ, h, C₀, v₀, hθ, -, hh, hcut⟩ := Cutting.exists_cutHyp hK
-  obtain ⟨C₂, v₂, hno⟩ := thm_noacc hh hcut
-  obtain ⟨B, C₁, v₁, hB, hacc⟩ := exists_hasAcc_of_computedWithin hθ (H := 16 * h) (by omega) κ
+/-- **From the absence of accelerators to exponents** (the calculation in the proof of Theorem K.7,
+p. 59). Let `P M s` be monotone in `s` and `Acc v t` a notion of accelerator of size `t` at the
+scale `v`. If there is no accelerator of size `v ^ a` when `v ≥ v₂` and `(lg v) ^ (C₂ a) ≤ v`, and
+`P M (v ^ a)` gives an accelerator of size `v ^ (C₁ (a + 1))` when `v ≥ v₁`,
+`(lg v) ^ (C₁ a) ≤ v` and `M ≥ v ^ B`, then `P M (M ^ a)` fails for large `M` and
+`(lg M) ^ (C a) ≤ M`, at the scale `v = ⌊M ^ (1 / B)⌋`. -/
+private theorem not_pow_of_noAcc {P : ℕ → ℕ → Prop} (hmono : ∀ M s t, s ≤ t → P M s → P M t)
+    {Acc : ℕ → ℕ → Prop} {C₂ v₂ : ℕ}
+    (hno : ∀ v, v₂ ≤ v → ∀ a, lg v ^ (C₂ * a) ≤ v → ¬ Acc v (v ^ a))
+    {B C₁ v₁ : ℕ} (hB : 0 < B) (hacc : ∀ v, v₁ ≤ v → ∀ a, lg v ^ (C₁ * a) ≤ v → ∀ M, v ^ B ≤ M →
+      P M (v ^ a) → Acc v (v ^ (C₁ * (a + 1)))) :
+    ∃ C M₁ : ℕ, ∀ M ≥ M₁, ∀ a : ℕ, lg M ^ (C * a) ≤ M → ¬ P M (M ^ a) := by
   obtain ⟨n₁, hn₁⟩ := poly_lg 1 (2 * ((C₂ + 1) * C₁))
   refine ⟨2 * (2 * B) * ((C₂ + 1) * C₁) * (2 * B), (v₁ + v₂ + n₁ + 4) ^ B,
     fun M hM a ha hcomp => ?_⟩
@@ -151,12 +156,51 @@ theorem ContractingCase.not_computedWithin_pow (hK : ContractingCase K)
         (ha.trans hMv)) (by simpa using hn₁ v (by omega))
   -- an accelerator of size `v ^ (C₁ (2 B a + 1))` at the scale `v`, which does not exist
   have hl1 : 1 ≤ lg v := Nat.succ_pos _
-  refine hno v (by omega) (C₁ * (2 * B * a + 1)) (le_trans (Nat.pow_le_pow_right hl1 ?_) hlog) K
-    (hacc K G hG v (by omega) (2 * B * a) (le_trans (Nat.pow_le_pow_right hl1 ?_) hlog) M hvM
-      (hcomp.mono (by rw [pow_mul]; exact Nat.pow_le_pow_left hMv a)))
+  refine hno v (by omega) (C₁ * (2 * B * a + 1)) (le_trans (Nat.pow_le_pow_right hl1 ?_) hlog)
+    (hacc v (by omega) (2 * B * a) (le_trans (Nat.pow_le_pow_right hl1 ?_) hlog) M hvM
+      (hmono M _ _ (by rw [pow_mul]; exact Nat.pow_le_pow_left hMv a) hcomp))
   · rw [← mul_assoc]
     exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.le_succ _))
   · exact Nat.mul_le_mul (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) (Nat.le_succ _)
+
+end Cslib.Circuits.Arithmetic.Separation.Contracting
+
+namespace Cslib.Circuits.Arithmetic.Separation.TwoCases
+
+open Interpreter Contracting
+
+variable {K : Type} [Field K]
+
+/-- **The contracting case for a family complete for grid sums** (proof of Theorem K.7, p. 59).
+In the contracting case, for a family `G` complete for grid sums there are `C` and `M₁` such that
+`G.poly M` is not computed within `M ^ a` nodes when `M ≥ M₁` and `(lg M) ^ (C a) ≤ M`. -/
+theorem ContractingCase.not_computedWithin_pow (hK : ContractingCase K)
+    {G : PolynomialFamily K} {κ : ℕ} (hG : GridComplete G κ) :
+    ∃ C M₁ : ℕ, ∀ M ≥ M₁, ∀ a : ℕ, lg M ^ (C * a) ≤ M → ¬ ComputedWithin (G.poly M) (M ^ a) := by
+  obtain ⟨A, hA, θ, h, C₀, v₀, hθ, -, hh, hcut⟩ := Cutting.exists_cutHyp hK
+  obtain ⟨C₂, v₂, hno⟩ := thm_noacc hh hcut
+  obtain ⟨B, C₁, v₁, hB, hacc⟩ := exists_hasAcc_of_computedWithin hθ (H := 16 * h) (by omega) κ
+  exact not_pow_of_noAcc (P := fun M s => ComputedWithin (G.poly M) s)
+    (fun _ _ _ hst hs => hs.mono hst) (fun v hv a ha => hno v hv a ha K) hB
+    (fun v hv a ha M hM => hacc K G hG v hv a ha M hM)
+
+/-- **The contracting case for approximating circuits** (the contracting case of Theorem N.5 of
+[AnthropicVPVNP2026]). In the contracting case, for a family `G` complete for grid sums
+there are `C` and `M₁` such that `G.poly M` is not approximated within `M ^ a` nodes when
+`M ≥ M₁` and `(lg M) ^ (C a) ≤ M`: by Proposition N.4 (`Interpreter.prop_approx_acc`) there are
+no small approximate accelerators, and a small approximating circuit would give one
+(`Contracting.exists_hasAccA_of_approximatedWithin`). -/
+theorem ContractingCase.not_approximatedWithin_pow (hK : ContractingCase K)
+    {G : PolynomialFamily K} {κ : ℕ} (hG : GridComplete G κ) :
+    ∃ C M₁ : ℕ, ∀ M ≥ M₁, ∀ a : ℕ, lg M ^ (C * a) ≤ M →
+      ¬ ApproximatedWithin (G.poly M) (M ^ a) := by
+  obtain ⟨A, hA, θ, h, C₀, v₀, hθ, -, hh, hcut⟩ := Cutting.exists_cutHyp hK
+  obtain ⟨C₂, v₂, hno⟩ := prop_approx_acc hh hcut
+  obtain ⟨B, C₁, v₁, hB, hacc⟩ :=
+    exists_hasAccA_of_approximatedWithin hθ (H := 16 * h) (by omega) κ
+  exact not_pow_of_noAcc (P := fun M s => ApproximatedWithin (G.poly M) s)
+    (fun _ _ _ hst hs => hs.mono hst) (fun v hv a ha => hno v hv a ha K) hB
+    (fun v hv a ha M hM => hacc K G hG v hv a ha M hM)
 
 /-- **The lower bound in the contracting case** (Theorem K.7 of [AnthropicVPVNP2026], p. 59). In
 the contracting case, if `2 ≠ 0` in `K`, there are `c > 0` and `m₀` such that for `m ≥ m₀` every

@@ -142,7 +142,7 @@ with the prover state `r`. -/
 `(u, v, w)`, sample `s` with `sampleExp n d` and return the encoded commitment `(s • g, s • u)` and
 the binary state `(s % q).bits`. It certifies `chaumPedersenCommit` (`eval_chaumPedersenCommitWord`,
 `isPPTOn_chaumPedersenCommitWord`). -/
-noncomputable def chaumPedersenCommitWord :
+@[expose] noncomputable def chaumPedersenCommitWord :
     (ℕ × F.Desc) × List Bool → ProbComp (List Bool × List Bool)
   | ((n, d), y) => do
     let s ← F.sampleExp n d
@@ -190,7 +190,7 @@ is `(c - c')⁻¹ (z - z')` whenever `c ≠ c'`, and reads neither the statement
 `(n, d)`, on a statement `(u, v, w)` and a challenge `c`, sample `s` with `sampleExp n d`, read it
 as the response `z = s mod q`, and return the commitment `(z • g - c • v, z • u - c • w)` with
 `z`. -/
-noncomputable def chaumPedersenSimulator :
+@[expose] noncomputable def chaumPedersenSimulator :
     Simulator (ℕ × F.Desc) (fun i => F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
       (fun i => F.Carrier i.2 × F.Carrier i.2) (fun i => ZMod (F.order i.2))
       (fun i => ZMod (F.order i.2)) :=
@@ -202,7 +202,7 @@ noncomputable def chaumPedersenSimulator :
 `(u, v, w)` and a binary challenge `c`, sample `s` with `sampleExp n d` and return the encoding of
 `(s • g - c • v, s • u - c • w)` and of `s mod q`. It is the strict PPT certificate of
 `chaumPedersenSimulator` (`eval_chaumPedersenSimulateWord`). -/
-noncomputable def chaumPedersenSimulateWord :
+@[expose] noncomputable def chaumPedersenSimulateWord :
     (ℕ × F.Desc) × List Bool × List Bool → ProbComp (List Bool × List Bool)
   | ((n, d), y, c) => do
     let s ← F.sampleExp n d
@@ -216,7 +216,7 @@ noncomputable def chaumPedersenSimulateWord :
 /-! ### Special soundness -/
 
 /-- Schnorr's `schnorrExtractWord` computes the Chaum–Pedersen extractor on encodings. -/
-private theorem extractorRealizedBy_chaumPedersen :
+theorem extractorRealizedBy_chaumPedersen :
     ExtractorRealizedBy F.chaumPedersenEncoding (fun i => F.encScalar i.2) F.chaumPedersenExtract
       F.schnorrExtractWord := by
   intro i y t c z c' z'
@@ -275,8 +275,8 @@ theorem eval_chaumPedersenCommitWord (i : ℕ × F.Desc) (β : ZMod (F.order i.2
   rw [← PMF.bind_pure_comp]
   congr 1 with s : 1
   simp only [Function.comp_apply, Prod.map, chaumPedersenEncoding, encodeEmbedding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits,
-    Function.Embedding.refl_apply, LinearMap.prod_apply]
+    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits_apply,
+    LinearMap.prod_apply]
   rfl
 
 /-- `chaumPedersenCommitWord` is uniform strict PPT in the security parameter, the group
@@ -323,8 +323,7 @@ theorem eval_chaumPedersenSimulateWord (i : ℕ × F.Desc)
   rw [← PMF.bind_pure_comp]
   congr 1 with a : 1
   simp only [Function.comp_apply, Prod.map, chaumPedersenEncoding, encodeEmbedding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits,
-    Function.Embedding.refl_apply]
+    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits_apply]
 
 /-- `chaumPedersenSimulateWord` is uniform strict PPT in the security parameter, the description
 and the encoded statement and challenge. -/

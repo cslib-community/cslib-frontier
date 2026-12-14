@@ -13,19 +13,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyTime
-import Mathlib.Analysis.SpecificLimits.Normed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The fast contraction algorithm, assembled
@@ -108,14 +99,9 @@ most `degreeBound m`, for `m` its number of edges. -/
 /-- A power of the logarithm is eventually below a power: `(C L) ^ 10 ≤ 2 ^ (9 L)` from some
 `L₀` on. -/
 private theorem exists_pow_ten_le (C : ℕ) : ∃ L₀, ∀ L, L₀ ≤ L → (C * L) ^ 10 ≤ 2 ^ (9 * L) := by
-  have hlim := tendsto_pow_const_div_const_pow_of_one_lt 10 (r := (2 : ℝ) ^ 9) (by norm_num)
-  obtain ⟨L₀, hL₀⟩ := eventually_atTop.mp
-    ((tendsto_order.1 hlim).2 (1 / ((C : ℝ) ^ 10 + 1)) (by positivity))
-  refine ⟨L₀, fun L hL => ?_⟩
-  have h := (div_lt_div_iff₀ (by positivity) (by positivity)).1 (hL₀ L hL)
-  have hL10 : (0 : ℝ) ≤ (L : ℝ) ^ 10 := by positivity
-  have hL : ((C * L) ^ 10 : ℝ) ≤ (2 ^ (9 * L) : ℝ) := by rw [mul_pow, pow_mul]; nlinarith
-  exact_mod_cast hL
+  obtain ⟨L₀, hL₀⟩ := eventually_atTop.mp <|
+    Nat.eventually_mul_pow_le_pow (C ^ 10) 10 (by decide : 1 < 2 ^ 9)
+  exact ⟨L₀, fun L hL => by simpa only [mul_pow, pow_mul] using hL₀ L hL⟩
 
 /-- **Admissible networks failing the guard are small.** For every `C` there is `s₀` such that a
 network admissible at size `s` with constant `C` that fails `fastGuard` has `s ≤ s₀`. -/
@@ -145,31 +131,17 @@ open Turing.MultiTapeTM
 /-- **The guard is polynomial-time**: the rows-first test (`DescribedNetwork.rowsFirst_polyTime`),
 the lengths of the tables and the degrees of the vertices. -/
 theorem fastGuard_polyTime : ComputableInPolyTime fastGuard encExplicitRowNetwork encBool := by
-  have hd := ComputableInPolyTime.snd encNat ExplicitTensorNetwork.encExplicitNetwork
-  have hm : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ => G.2.numEdges)
-      encExplicitRowNetwork encUnary := DescribedNetwork.numEdges_polyTime.comp hd
-  have hvs : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ => G.2.vertices)
-      encExplicitRowNetwork (encList (encProd (encList encNat) (encList encNat))) :=
-    DescribedNetwork.vertices_polyTime.comp hd
-  -- Full tables.
-  have htab : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ =>
-      G.2.vertices.all (fun v => decide (v.2.length = 2 ^ v.1.length)))
-      encExplicitRowNetwork encBool := by
-    refine ComputableInPolyTime.allWithInput hvs ?_
-    exact ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-      (ComputableInPolyTime.binary_two_pow.comp (by fun_prop))
-  -- The degree bound.
-  have hdeg : ComputableInPolyTime (fun G : ℕ × ExplicitTensorNetwork ℕ =>
-      G.2.vertices.all (fun v => decide (v.1.length ≤ degreeBound G.2.numEdges)))
-      encExplicitRowNetwork encBool := by
-    refine ComputableInPolyTime.allWithInput hvs ?_
-    exact ComputableInPolyTime.binary_le' (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-      (degreeBound_polyTime.comp (hm.comp (ComputableInPolyTime.fst _ _)))
-  refine (ComputableInPolyTime.bool_and.comp (DescribedNetwork.rowsFirst_polyTime.prod
-    (ComputableInPolyTime.bool_and.comp (htab.prod hdeg)))).of_enc_eq fun G => ?_
-  simp only [fastGuard, ExplicitTensorNetwork.maxDegree_le_iff, Function.comp_apply,
-    Bool.decide_and, List.all_eq, decide_eq_true_eq]
+  have heq : fastGuard = fun G : ℕ × ExplicitTensorNetwork ℕ =>
+      decide (DescribedNetwork.IsRowsFirstBipartite G.2 G.1) &&
+        (G.2.vertices.all (fun v => decide (v.2.length = 2 ^ v.1.length)) &&
+          G.2.vertices.all (fun v => decide (v.1.length ≤ degreeBound G.2.numEdges))) := by
+    funext G
+    simp only [fastGuard, ExplicitTensorNetwork.maxDegree_le_iff, Bool.decide_and, List.all_eq,
+      decide_eq_true_eq]
+  rw [heq]
+  have _ := DescribedNetwork.rowsFirst_polyTime (encT := encList encNat)
+  have _ := degreeBound_polyTime
+  polytime [encExplicitRowNetwork]
 
 end GuardPolyTime
 
@@ -180,7 +152,7 @@ open FastContraction in
 `P ≤ D s`, it is at most `2 ^ (K₀ (C + D) s / √⌊log₂ s⌋)`. -/
 theorem fuel_le {C D s P : ℕ} {G : ℕ × ExplicitTensorNetwork ℕ} (hA : ExplicitAdmissible C s G)
     (hs : 2 ≤ s) (hP : P ≤ D * s) :
-    fuel (ExplicitTensorNetwork.capPrecision (P, G)) ≤
+    fuel (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩) ≤
       2 ^ (fuelConst * (C + D) * s / Nat.sqrt (Nat.log 2 s)) := by
   obtain ⟨-, hm, -, -, -, hsm⟩ := hA
   simp only [fuel, ExplicitTensorNetwork.capPrecision]
@@ -218,17 +190,17 @@ whose leaves take time at most `TL` and space at most `SL`, with `H` open calls,
   ∀ C D : ℕ, ∃ K s₀ : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s → 1 ≤ P →
     P ≤ D * s → ExplicitAdmissible C s G → fastGuard G = true →
     ∃ (I : Invariant (Call (List ℕ)) Frame (ℕ × List ℕ)) (N H F TL SL : ℕ),
-      (scheme tableEntry mk).Eval I (root (ExplicitTensorNetwork.capPrecision (P, G)))
-        (0, value tableEntry mk (root (ExplicitTensorNetwork.capPrecision (P, G)))) N H ∧
-      (s₀ ≤ s → 2 * N - 1 ≤ fuel (ExplicitTensorNetwork.capPrecision (P, G))) ∧
+      (scheme tableEntry mk).Eval I (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩))
+        (0, value tableEntry mk (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩))) N H ∧
+      (s₀ ≤ s → 2 * N - 1 ≤ fuel (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) ∧
       (∀ x, I.node x → (encCall (encList encNat) x).length ≤ F ∧
         ((scheme tableEntry mk).isLeaf x = true →
           (leafCertificate tableEntryCertificate mk).time x ≤ TL ∧
             (leafCertificate tableEntryCertificate mk).space x ≤ SL)) ∧
       (∀ x a, I.frame x a → (encProd (encCall (encList encNat)) encFrame (x, a)).length ≤ F) ∧
       (∀ v, I.value v → (encValue v).length ≤ F) ∧
-      H + F + SL ≤ K * ((FastContraction.encInput (P, G)).length + 1) ^ K ∧
-      TL ≤ K * ((FastContraction.encInput (P, G)).length + 1) ^ K *
+      H + F + SL ≤ K * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ K ∧
+      TL ≤ K * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ K *
         2 ^ (K * s / Nat.sqrt (Nat.log 2 s))
 
 /-- **The budget of a clocked run**, the arithmetic shared by the fast machines
@@ -374,11 +346,11 @@ theorem fastCertificate_le
     (hana : FastAnalysis mk) (C D : ℕ) :
     ∃ K : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s → 1 ≤ P → P ≤ D * s →
       ExplicitAdmissible C s G → fastGuard G = true →
-      (fastCertificate hpoly).time (P, G) ≤
-          K * ((FastContraction.encInput (P, G)).length + 1) ^ K *
+      (fastCertificate hpoly).time ⟨P, G.1, G.2⟩ ≤
+          K * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ K *
             2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
-        (fastCertificate hpoly).space (P, G) ≤
-          K * ((FastContraction.encInput (P, G)).length + 1) ^ K := by
+        (fastCertificate hpoly).space ⟨P, G.1, G.2⟩ ≤
+          K * ((ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length + 1) ^ K := by
   obtain ⟨Ka, s₀, hKa⟩ := hana C D
   obtain ⟨K₁, hK₁⟩ := Scheme.certificate_le hpoly (leafCertificate tableEntryCertificate mk)
   obtain ⟨K₂, hK₂⟩ := ExplicitTensorNetwork.exists_directContractionBinaryCertificate_le
@@ -394,7 +366,7 @@ theorem fastCertificate_le
   have htP := NativeCertificate.ofPolyTime_isPolynomial tag_polyTime
   have hdP := NativeCertificate.ofPolyTime_isPolynomial decode_polyTime
   have hfP := NativeCertificate.ofPolyTime_isPolynomial
-    (ComputableInPolyTime.fst FastContraction.encInput encValue)
+    (ComputableInPolyTime.fst ExplicitTensorNetwork.encBinaryInput encValue)
   obtain ⟨c₂, d₂, h₂⟩ := (((((htP.1.add htP.2).add hdP.1).add hdP.2).add hfP.1).add
     hfP.2).exists_le
   obtain ⟨K, hK⟩ := exists_clockedRun_le K₁ Ka (4 * c₁) d₁ (2 * (c₂ * (Ka + 2) ^ d₂))
@@ -402,10 +374,10 @@ theorem fastCertificate_le
   refine ⟨K, fun s P G hs hP hPD hA hg => ?_⟩
   obtain ⟨I, N, H, F, TL, SL, he, hN, hnode, hframe, hvalue, hHFS, hTL⟩ :=
     hKa s P G hs hP hPD hA hg
-  set q : ℕ × ℕ × ExplicitTensorNetwork ℕ := (P, G)
+  set q : ExplicitTensorNetwork.ContractionInput := ⟨P, G.1, G.2⟩
   have hq1 := h₁ q
   obtain ⟨hdT, hdS⟩ := hK₂ q
-  set B := (FastContraction.encInput q).length + 1 with hB
+  set B := (ExplicitTensorNetwork.encBinaryInput q).length + 1 with hB
   obtain ⟨hrT, hrS⟩ := hK₁ (NativeCertificate.ofPolyTime fuel_polyTime)
     (NativeCertificate.ofPolyTime root_polyTime) I F TL SL hnode hframe hvalue
     (ExplicitTensorNetwork.capPrecision q) _ N H he
@@ -424,7 +396,7 @@ theorem fastCertificate_le
     (fun h => Scheme.run_eq_some he (hN h)) hdir hdirS
   rw [← Nat.mul_assoc 2 (c₂ * _), ← Nat.mul_assoc 2 (K₂ * _)] at hrest
   simp only [fastCertificate_time, fastCertificate_space, runCertificate]
-  exact (hK (n := (FastContraction.encInput q).length)
+  exact (hK (n := (ExplicitTensorNetwork.encBinaryInput q).length)
     (pre := 2 * (NativeCertificate.ofPolyTime ExplicitTensorNetwork.capPrecision_polyTime).time q)
     (preS := 2 * (NativeCertificate.ofPolyTime ExplicitTensorNetwork.capPrecision_polyTime).space q)
     ((Nat.lt_succ_self _).trans_eq hB.symm) hrT hrS (by rw [Nat.mul_assoc]; omega) hrest
@@ -441,18 +413,27 @@ noncomputable def contractionAlgorithmOfFast
     (hpoly : (scheme tableEntry mk).PolyTime (encCall (encList encNat)) encFrame encValue)
     {WF : Call (List ℕ) → Prop}
     (hstep : StepCorrect tableEntry mk WF) (hwf : WFChildren mk WF)
-    (hroot : ∀ P G, fastGuard G = true → WF (root (ExplicitTensorNetwork.capPrecision (P, G))))
+    (hroot : ∀ P G, fastGuard G = true →
+      WF (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)))
     (hana : FastAnalysis mk) :
     ContractionAlgorithm encExplicitRowNetwork (fun G => G.2.contraction) ExplicitAdmissible :=
-  ContractionAlgorithm.ofGuarded fastGuard_polyTime (fastCertificate hpoly)
-    (fun P G hg => fastValue_eq mk hstep hwf (P, G) (hroot P G hg))
+  let toIn (p : ℕ × (ℕ × ExplicitTensorNetwork ℕ)) : ExplicitTensorNetwork.ContractionInput :=
+    let (P, r, G) := p
+    ⟨P, r, G⟩
+  let fastPair : NativeCertificate (fastValue mk ∘ toIn)
+      (encProd encNat encExplicitRowNetwork) encNat :=
+    { time := (fastCertificate hpoly).time ∘ toIn
+      space := (fastCertificate hpoly).space ∘ toIn
+      computes := (fastCertificate hpoly).computes.of_encIn_eq toIn fun _ => rfl }
+  ContractionAlgorithm.ofGuarded fastGuard_polyTime fastPair
+    (fun P G hg => fastValue_eq mk hstep hwf ⟨P, G.1, G.2⟩ (hroot P G hg))
     (fun C D => fastCertificate_le hpoly hana C D) (fun _ _ _ ⟨_, hedges, _⟩ => hedges)
     exists_le_of_fastGuard_eq_false
 
 /-- **Guarded inputs have well-formed roots**: the modulus is irreducible modulo `2`, and the
 tables as descriptors keep the rows-first ports. -/
 theorem wf_root (P : ℕ) {G : ℕ × ExplicitTensorNetwork ℕ} (hg : fastGuard G = true) :
-    FastContraction.WF (root (ExplicitTensorNetwork.capPrecision (P, G))) := by
+    FastContraction.WF (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) := by
   simp only [fastGuard, decide_eq_true_eq] at hg
   obtain ⟨h1, h2⟩ := hg.1
   refine ⟨irreducible_modulus _, fun v hv i hi => ?_, fun i hi => ?_⟩

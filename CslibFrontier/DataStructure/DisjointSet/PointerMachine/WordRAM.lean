@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Tarjan
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
 import CslibFrontier.Computability.PointerMachine.SymbolicExec
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -427,8 +428,7 @@ private theorem fits_val_of_lt_len {w len v : ℕ}
     (hfree : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) len)) (hv : v < len) :
     Cslib.WordRAM.Fits w v := by
   have hstr : 1 ≤ stride (layout extra regs) := le_max_left _ _
-  exact hfree.of_le (by
-    unfold nodeAddr; have := Nat.mul_le_mul_right len hstr; omega)
+  exact hfree.of_le (by unfold nodeAddr; stride_omega)
 
 private theorem fits_one_of_free {w len : ℕ}
     (hfree : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) len)) :
@@ -629,19 +629,19 @@ private theorem safeExec_findPair {w n : ℕ} {s1 : State model (layout extra re
     (hfit : Fits (scalars (layout extra regs)).encode w s1) :
     let x' : Fin uf.size := ⟨x.val, rep.size_eq.symm ▸ x.isLt⟩
     let c₁ := UnionFind.compressWithSteps uf x'
-    let y' : Fin c₁.1.size :=
+    let y' : Fin c₁.forest.size :=
       ⟨y.val, ((UnionFind.compressWithSteps_size uf x').trans rep.size_eq).symm ▸ y.isLt⟩
     let rxFin : Fin n := ⟨uf.rootD x.val, by
       have : uf.rootD x.val < uf.size := Batteries.UnionFind.rootD_lt.mpr x'.isLt
       have := rep.size_eq; omega⟩
-    let ryFin : Fin n := ⟨c₁.1.rootD y.val, by
-      have : c₁.1.rootD y.val < c₁.1.size := Batteries.UnionFind.rootD_lt.mpr y'.isLt
-      have : c₁.1.size = n := (UnionFind.compressWithSteps_size uf x').trans rep.size_eq
+    let ryFin : Fin n := ⟨c₁.forest.rootD y.val, by
+      have : c₁.forest.rootD y.val < c₁.forest.size := Batteries.UnionFind.rootD_lt.mpr y'.isLt
+      have : c₁.forest.size = n := (UnionFind.compressWithSteps_size uf x').trans rep.size_eq
       omega⟩
     ∃ sf1 sf2 m1 m2,
       SafeExec (Fits (scalars (layout extra regs)).encode w) (findCode argX root1) s1 sf1 m1 ∧
       SafeExec (Fits (scalars (layout extra regs)).encode w) (findCode argY root2) sf1 sf2 m2 ∧
-      RepresentsForest sf2.heap addr (UnionFind.compressWithSteps c₁.1 y').1 ∧
+      RepresentsForest sf2.heap addr (UnionFind.compressWithSteps c₁.forest y').forest ∧
       sf2.ptr root1 = some (addr rxFin) ∧ sf2.ptr root2 = some (addr ryFin) := by
   intro x' c₁ y' rxFin ryFin
   obtain ⟨sf1, ⟨mf1, _, hef1⟩, hrepf1, hr1, _, _, _, hkeep1, _⟩ :=
@@ -654,7 +654,7 @@ private theorem safeExec_findPair {w n : ℕ} {s1 : State model (layout extra re
     (hkeep1 argY (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp))).trans hy
   obtain ⟨sf2, ⟨mf2, _, hef2⟩, hrepf2, hr2, _, _, _, hkeep2, _⟩ :=
-    findCode_exec sf1 addr c₁.1 hrepf1 y argY root2
+    findCode_exec sf1 addr c₁.forest hrepf1 y argY root2
       (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp)) hy1
@@ -707,15 +707,15 @@ private theorem safeExec_disjointSetCode {w n : ℕ} {s : State model (layout ex
         (by simpa [s1, PMOp.argY] using hy) hrk.end_holds
     let x' : Fin ufs.uf.size := ⟨x.val, rep.size_eq.symm ▸ x.isLt⟩
     let c₁ := UnionFind.compressWithSteps ufs.uf x'
-    let y' : Fin c₁.1.size :=
+    let y' : Fin c₁.forest.size :=
       ⟨y.val, ((UnionFind.compressWithSteps_size ufs.uf x').trans rep.size_eq).symm ▸ y.isLt⟩
     have hvalid2 := (hvalid.compressWithSteps x').compressWithSteps y'
-    have hrx : (UnionFind.compressWithSteps c₁.1 y').1.parent (ufs.uf.rootD x.val) =
+    have hrx : (UnionFind.compressWithSteps c₁.forest y').forest.parent (ufs.uf.rootD x.val) =
         ufs.uf.rootD x.val := by
       rw [← Batteries.UnionFind.rootD_eq_self, UnionFind.rootD_compressWithSteps,
         UnionFind.rootD_compressWithSteps]; exact Batteries.UnionFind.rootD_rootD
-    have hry : (UnionFind.compressWithSteps c₁.1 y').1.parent (c₁.1.rootD y.val) =
-        c₁.1.rootD y.val := by
+    have hry : (UnionFind.compressWithSteps c₁.forest y').forest.parent (c₁.forest.rootD y.val) =
+        c₁.forest.rootD y.val := by
       rw [← Batteries.UnionFind.rootD_eq_self, UnionFind.rootD_compressWithSteps]
       exact Batteries.UnionFind.rootD_rootD
     obtain ⟨t, m, hlink⟩ := safeExec_linkCode hrepf2 hvalid2 hrx hry hr1 hr2 hsf2.end_holds
@@ -816,8 +816,7 @@ theorem disjointSet_wordRAM_correct {w n : ℕ}
   have hov := disjointSet_overhead_le (extra := extra) (regs := regs)
   obtain ⟨_, hr, _, _⟩ := exec
   refine ⟨t, z, k, hres, ?_, ?_, ?_, hzr, hr.valid valid, htfit⟩
-  · have : S.overhead disjointSetCode.program * time ≤ 7 * time := Nat.mul_le_mul_right time hov
-    omega
+  · stride_omega [show 7 * time ≤ 63 * (UnionFind.step ufs op.toOp).trace + 7 by omega]
   · simpa only [disjointSetProgram, S, hpc, Nat.mul_zero] using hrun
   · simpa only [disjointSetProgram, S] using hhalt
 
@@ -840,8 +839,7 @@ private theorem validRank_step {n : ℕ} {ufs : UnionFind.State n} (h : UnionFin
     dsimp only [PMOp.toOp, UnionFind.step]
     refine ((h.compressWithSteps _).compressWithSteps _).link ?_ _
     rw [← Batteries.UnionFind.rootD_eq_self, UnionFind.rootD_compressWithSteps,
-      UnionFind.rootD_compressWithSteps,
-      congrArg (fun p => (p.2.1 : ℕ)) (UnionFind.compressWithSteps_eq ufs.uf _)]
+      UnionFind.rootD_compressWithSteps, UnionFind.compressWithSteps_root ufs.uf _]
     exact Batteries.UnionFind.rootD_rootD
 
 /-- **Multi-operation persistent-memory compiled standard word-RAM correctness**: executing
@@ -1010,10 +1008,8 @@ private theorem makeSetSeq_wordRAM_aux {w : ℕ} (k : ℕ) :
     exact ⟨s, y, 0, .zero y, by simp, hr, hv, hf, hrep, hlen, fun _ _ => rfl, fun _ => rfl⟩
   | succ k ih =>
     intro m s base y hv hr hf hfinal hlen hrep
-    have hnext : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) (s.heap.length + 1)) := by
-      refine hfinal.of_le ?_
-      unfold nodeAddr
-      exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) 1
+    have hnext : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) (s.heap.length + 1)) :=
+      hfinal.of_le (by unfold nodeAddr; stride_omega)
     obtain ⟨s₁, z₁, k₁, hk₁, hrun₁, hhalt₁, hzr₁, hval₁, hfit₁, hrep₁, _, hlen₁, hprior₁, hdata₁⟩ :=
       makeSet_wordRAM_correct { s with pc := 0 } (fun i : Fin m => base + i.val)
         (UnionFind.ofSize m) y hv (hr.with_pc 0) (fits_withPc hf) hnext hrep rfl

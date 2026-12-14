@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.EntropyConcentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.RandomColoring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A hash that spreads every conditional law
@@ -152,7 +153,8 @@ theorem exists_hash_pi {U L : Type} [Finite U] [Fintype L] (J : _root_.PMF (U ×
   obtain ⟨hash, B, hB, hcol⟩ := exists_hash_spread R (A := Fin k → Bool) (θ := θ) (by positivity)
   refine ⟨hash, B, le_trans ?_ hB, fun s hs a => ?_⟩
   · -- The large atoms, by concentration.
-    have hconc := pi_conditional_mass_gt (fun _ : Fin r => J) hb.le (fun _ pair hp => hmass pair hp)
+    have : Nonempty (Fin r) := Fin.pos_iff_nonempty.mp hr
+    have hconc := pi_conditional_mass_gt (fun _ : Fin r => J) hb (fun _ pair hp => hmass pair hp)
       (ε := r * H / 4) (by positivity)
     simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hconc
     have hδ : (∑ pair : (Fin r → U) × (Fin r → L), if θ < (conditionalSnd R pair.1 pair.2).toReal
@@ -166,14 +168,8 @@ theorem exists_hash_pi {U L : Type} [Finite U] [Fintype L] (J : _root_.PMF (U ×
     have hq : ((Fintype.card (Fin k → Bool) : ℕ) : ℝ) = 2 ^ k := by simp
     have hθq : 8 * θ * ((Fintype.card (Fin k → Bool) : ℕ) : ℝ) ^ 2 ≤
         8 * (2 : ℝ) ^ (-(r * H / 4)) := by
-      rw [hq, hθ]
-      have h2k : ((2 : ℝ) ^ k) ^ 2 = (2 : ℝ) ^ (2 * (k : ℝ)) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-        push_cast; ring_nf
-      rw [h2k, mul_assoc, ← Real.rpow_add (by norm_num)]
-      gcongr
-      · norm_num
-      · linarith
+      rw [hq]
+      real_log [θ, H, hk]
     linarith
   · have h := hcol s hs a
     simpa using h

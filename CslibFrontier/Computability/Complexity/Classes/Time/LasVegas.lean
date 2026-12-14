@@ -102,24 +102,24 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
   classical
   obtain ⟨p, V, hV, hA⟩ := hA
   -- the words `(a, o)` of the iteration
-  let encode : α × Option Bool ↪ List Bool := encProd enc (encOption encBool)
+  let encode : α × Option Bool ↪ List Bool := encProd enc (encSilentOption encBool)
   let sv (a : α) : ProbComp (Option Bool) :=
     (fun w => V (a, w)) <$> BitString.sampleList (p.eval (enc a).length)
-  have hsv : IsPPTOn enc (encOption encBool) sv := IsPPTOn.of_seeded
+  have hsv : IsPPTOn enc (encSilentOption encBool) sv := IsPPTOn.of_seeded
     ((ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc)) hV
-  let body (pair : α × Option Bool) : WordOracleComp Empty (List Bool) :=
+  let body (pair : α × Option Bool) : FunctionOracleComp Empty (List Bool) :=
     if decide (pair.2 = none) then
       (fun v => encode (pair.1, v)) <$> ProbOracleComp.sample (sv pair.1)
     else pure []
   have hencW : ComputableInPolyTime encode encode encBits := .of_eq fun _ => rfl
   have hencode : ComputableInPolyTime (fun x : (α × Option Bool) × Option Bool =>
-      encode (x.1.1, x.2)) (encProd encode (encOption encBool)) encBits :=
+      encode (x.1.1, x.2)) (encProd encode (encSilentOption encBool)) encBits :=
     hencW.comp (by fun_prop)
   have hbody : IsTidyOraclePPTOn encode encBits body :=
     IsTidyOraclePPTOn.cond (ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.snd enc (encOption encBool)) (.const none))
+        (ComputableInPolyTime.snd enc (encSilentOption encBool)) (.const none))
       (((hsv.isOraclePPTOn (Operation := Empty)).oraclePhase.preprocess
-        (ComputableInPolyTime.fst enc (encOption encBool))).map_with hencode)
+        (ComputableInPolyTime.fst enc (encSilentOption encBool))).map_with hencode)
       (IsTidyOraclePPTOn.of_computableInPolyTime (.const []))
   obtain ⟨_, kB, Body, _, bodyM, cB, dB, hbodyM⟩ := hbody
   -- preparing the first word and extracting the answer
@@ -130,9 +130,9 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
   obtain ⟨_, ke, Ext, _, extM, ce, de, hextM⟩ :=
     IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Empty) (input := encode)
       (output := encBits) (f := fun pair => [pair.2.getD false])
-      ((ComputableInPolyTime.of_finite (encIn := encOption encBool) (encOut := encBits)
+      ((ComputableInPolyTime.of_finite (encIn := encSilentOption encBool) (encOut := encBits)
         fun v : Option Bool => [v.getD false]).comp
-        (ComputableInPolyTime.snd enc (encOption encBool)))
+        (ComputableInPolyTime.snd enc (encSilentOption encBool)))
   -- the machine: prepare `(a, none)`, iterate rounds, extract the answer
   let IW := bodyM.iterateWhile true
   let mid := IW.comp prepM true
@@ -146,7 +146,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
     (L a + 4 + te a) + ((tp a + (tp a + 4)) + ((8 * L a + 17) + (D a + D a * 2)))
   have hlen (a : α) (v : Option Bool) : encode (a, v) ≠ [] ∧ (encode (a, v)).length ≤ L a := by
     refine ⟨by simp [encode], ?_⟩
-    cases v <;> simp [encode, encOption, L]
+    cases v <;> simp [encode, encSilentOption, L]
   -- for every instance, the miss probabilities of the answer `[indicator A a]` sum to at most `B a`
   have hsum (a : α) : ∑' s, (ProbComp.eval (Z.runClosedConfigFrom s
       (Z.initialConfig (enc a)))).toOuterMeasure
@@ -159,10 +159,10 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
       (Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (Nat.add_le_add_right (hlen a v).2 1) dB))
     have hretry : ∀ w ∈ ({w₀} : Set (List Bool)), bodyM.ComputesTidily w (cB * (L a + 1) ^ dB)
         (ProbOracleComp.sample ((fun v => encode (a, v)) <$> sv a)) := fun _ hw =>
-      hw ▸ (hbodyAt none).congr fun _ _ _ => by simp [body, encBits, ProbOracleComp.sample_map]
+      hw ▸ (hbodyAt none).congr fun _ _ _ => by simp [body, ProbOracleComp.sample_map]
     have hanswer : ∀ w ∈ ({ans} : Set (List Bool)),
         bodyM.ComputesTidily w (cB * (L a + 1) ^ dB) (pure []) := fun _ hw =>
-      hw ▸ (hbodyAt (some _)).congr fun _ _ _ => by simp [body, encBits]
+      hw ▸ (hbodyAt (some _)).congr fun _ _ _ => by simp [body]
     have hsupport : ∀ w ∈ ({w₀} : Set (List Bool)),
         ∀ w' ∈ (ProbComp.eval ((fun v => encode (a, v)) <$> sv a)).support,
           w' ∈ ({w₀} : Set (List Bool)) ∨ w' ∈ ({ans} : Set (List Bool)) := by
@@ -194,7 +194,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
       {r | r.tapes.state = none ∧ r.tapes.output = ans}
     have hprep : ProbComp.eval (prepM.runClosedConfigFrom (tp a) (prepM.initialConfig (enc a))) =
         PMF.pure { tapes := wordsCfg (enc a) none (fun _ => []) w₀, channels := Empty.elim } :=
-      eval_runClosedConfigFrom_of_computesTidily_pure (by simpa [encBits] using hprepM a)
+      eval_runClosedConfigFrom_of_computesTidily_pure (by simpa [encBits_apply] using hprepM a)
     have hmid (s : ℕ) :
         (ProbComp.eval (mid.runClosedConfigFrom ((tp a + (tp a + 4)) + s)
           (mid.initialConfig (enc a)))).toOuterMeasure good₁ᶜ ≤
@@ -226,7 +226,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
         (fun r hr final hfinal => ?_) s
       have hspec : extM.ComputesTidily r.tapes.output (te a) (pure [MultiTapeTM.indicator A a]) :=
         hr.2.symm ▸ ((hextM (a, some _)).mono (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left
-          (Nat.add_le_add_right (hlen a _).2 1) de))).congr fun _ _ _ => by simp [encBits]
+          (Nat.add_le_add_right (hlen a _).2 1) de))).congr fun _ _ _ => by simp
       rw [eval_runClosedConfigFrom_of_computesTidily_pure hspec, PMF.mem_support_pure_iff] at hfinal
       exact hfinal ▸ ⟨rfl, rfl⟩
     -- the sums

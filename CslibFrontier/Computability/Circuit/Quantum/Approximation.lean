@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 
 /-!
@@ -34,6 +35,7 @@ one. Statements mentioning `‖(U : Matrix _ _ ℂ)‖` refer to it and need
 
 * `Cslib.Quantum.norm_mul_sub_mul_le_of_mem_unitary`: `‖a u - b v‖ ≤ ‖u - v‖ + ‖a - b‖` for
   unitaries `a` and `v` of a C⋆-ring.
+* `Cslib.Quantum.norm_place_sub_smul_le`: wire placement does not increase `‖U - z • V‖`.
 * `Cslib.Quantum.Circuit.norm_matrix_sub_matrix_le`: gate by gate, the distances add up.
 * `Cslib.Quantum.Circuit.norm_matrix_flatten_sub_matrix_flatten_le`: block by block, the distances
   add up.
@@ -43,6 +45,9 @@ one. Statements mentioning `‖(U : Matrix _ _ ℂ)‖` refer to it and need
   and nearby measurement probabilities.
 * `Cslib.Quantum.Circuit.abs_measureProb_run_sub_le`: the measurement probabilities of circuits
   whose gates are `ε`-close differ by at most `m ε`.
+* `Cslib.Quantum.Circuit.measureProb_eval_smul_unit`,
+  `Cslib.Quantum.Circuit.measureProb_run_smul_unit`: two circuit unitaries differing by a scalar
+  multiple (automatically of norm `1`) produce identical measurement probabilities.
 
 These are the standard error estimates of circuit approximation (the hybrid argument); no source
 locator is claimed. They are the bookkeeping step of the comparison of `BQP` with Arora and Barak's
@@ -58,7 +63,7 @@ public section
 namespace Cslib.Quantum
 
 open Matrix Finset
-open scoped Matrix.Norms.L2Operator
+open scoped Kronecker Matrix.Norms.L2Operator
 
 variable {n : ℕ}
 
@@ -70,6 +75,28 @@ theorem norm_mul_sub_mul_le_of_mem_unitary {E : Type*} [NormedRing E] [StarRing 
   have e : a * u - b * v = a * (u - v) + (a - b) * v := by noncomm_ring
   rw [e, ← CStarRing.norm_mem_unitary_mul (u - v) ha, ← CStarRing.norm_mul_mem_unitary (a - b) hv]
   exact norm_add_le _ _
+
+/-- **Operator-norm stability under wire placement**: placing `k`-qubit gates `U, V` onto any
+`k` wires of an `n`-qubit register does not increase `‖U - z • V‖` for any scalar `z : ℂ`. -/
+theorem norm_place_sub_smul_le {k n : ℕ} (e : Fin k ↪ Fin n) (U V : Gate k) (z : ℂ) :
+    ‖((place e U : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) -
+        z • ((place e V : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)‖ ≤
+      ‖(U : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) -
+        z • (V : Matrix (Fin k → Bool) (Fin k → Bool) ℂ)‖ := by
+  let A : Matrix (Fin k → Bool) (Fin k → Bool) ℂ :=
+    (U : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) - z • (V : Matrix (Fin k → Bool) (Fin k → Bool) ℂ)
+  let Irest : Matrix ({j // ¬∃ i, e i = j} → Bool) ({j // ¬∃ i, e i = j} → Bool) ℂ := 1
+  have hsub :
+      ((place e U : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) -
+          z • ((place e V : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+        (A ⊗ₖ Irest).submatrix (splitEquiv e) (splitEquiv e) := by
+    ext y x
+    simp only [A, Irest, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul, place_apply,
+      Matrix.submatrix_apply, Matrix.kroneckerMap_apply, splitEquiv_apply_fst,
+      splitEquiv_apply_snd, Matrix.one_apply, funext_iff, Subtype.forall]
+    split_ifs <;> ring
+  rw [hsub, Matrix.l2_opNorm_submatrix_equiv]
+  exact Matrix.l2_opNorm_kronecker_one_le A
 
 namespace Circuit
 
@@ -167,6 +194,38 @@ theorem abs_measureProb_run_sub_le {C D : Circuit n} {ε : ℝ}
       g'.matrix‖ ≤ ε) C D) (x : Fin n → Bool) (S : Finset (Fin n → Bool)) :
     |measureProb (run C x) S - measureProb (run D x) S| ≤ C.length * ε :=
   (abs_measureProb_eval_sub_le C D (norm_ket x) S).trans (norm_matrix_sub_matrix_le_mul h)
+
+private lemma eval_eq_smul_of_matrix_eq_smul {C₁ C₂ : Circuit n} {z : ℂ}
+    (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+      z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
+    (ψ : Qubits n) :
+    eval C₁ ψ = z • eval C₂ ψ := by
+  ext y
+  simp only [eval, unitaryEquiv_apply, WithLp.ofLp_smul, Pi.smul_apply, h, Matrix.smul_mulVec]
+
+/-- **Global-phase invariance of `measureProb` under `Circuit.eval`**: if two circuit unitaries
+differ by a scalar multiple `z` (automatically `‖z‖ = 1` by unitarity), they produce identical
+measurement probabilities on every input state. -/
+theorem measureProb_eval_smul_unit {C₁ C₂ : Circuit n} {z : ℂ}
+    (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+      z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
+    (ψ : Qubits n) (S : Finset (Fin n → Bool)) :
+    measureProb (eval C₁ ψ) S = measureProb (eval C₂ ψ) S := by
+  have hz : ‖z‖ = 1 := by
+    have hn := congrArg (‖·‖) (eval_eq_smul_of_matrix_eq_smul h (ket (fun _ => false)))
+    rw [norm_eval, norm_smul, norm_eval, norm_ket, mul_one] at hn
+    exact hn.symm
+  rw [eval_eq_smul_of_matrix_eq_smul h ψ, measureProb_smul, hz, one_pow, one_mul]
+
+/-- **Global-phase invariance of `measureProb` under `Circuit.run`**: if two circuit unitaries
+differ by a scalar multiple `z` (automatically `‖z‖ = 1` by unitarity), they produce identical
+measurement probabilities on every basis state. -/
+theorem measureProb_run_smul_unit {C₁ C₂ : Circuit n} {z : ℂ}
+    (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+      z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
+    (x : Fin n → Bool) (S : Finset (Fin n → Bool)) :
+    measureProb (run C₁ x) S = measureProb (run C₂ x) S :=
+  measureProb_eval_smul_unit h (ket x) S
 
 end Circuit
 
