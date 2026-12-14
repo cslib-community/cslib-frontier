@@ -266,6 +266,21 @@ theorem runWith_deviceOracle_measureBits (k : ℕ) (p : Fin k → Fin m)
     · rfl
     · exact congrArg (fun read => s.measure read) (funext fun x => Fin.cons_self_tail (x ∘ p))
 
+-- The word device can read a wire twice. Read the last wire first, skip the middle wire,
+-- and check both the answer order and the final state.
+private example :
+    ProbOracleComp.runWith (deviceOracle 3 Unit)
+        (measureBits (Ch := Empty) 3 ![2, 0, 0]) (basis ![false, false, true]) =
+      PMF.pure (![true, false, false], basis ![false, false, true]) := by
+  let p : Fin 3 → Fin 3 := ![2, 0, 0]
+  have hp : ![2, 0, 0] = (fun i => (p i : ℕ)) := by
+    funext i
+    fin_cases i <;> rfl
+  have hread : ![false, false, true] ∘ p = ![true, false, false] := by
+    funext i
+    fin_cases i <;> rfl
+  rw [hp, runWith_deviceOracle_measureBits 3 p, measure_basis, hread]
+
 /-- **Lowered gate**: a gate request whose code denotes `U` at the positions of `w'` applies `U`
 there. -/
 theorem runWith_deviceOracle_gate {k : ℕ} (c : PhaseGateCode) (w' : Fin k ↪ Fin m) (U : Gate k)
