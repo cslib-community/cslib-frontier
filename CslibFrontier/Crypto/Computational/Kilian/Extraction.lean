@@ -1168,6 +1168,7 @@ theorem kilianExtract_mem_of_isPCP {enc : α ↪ List Bool} {r q : ℕ → ℕ} 
     ext.stmt ∈ L := by
   by_contra hx
   have hsound := hpcp.sound ext.stmt hx (V.proofOfTable ext.stmt ext.table)
+  rw [PCPVerifier.acceptCount_eq_complexityAcceptCount] at hsound
   omega
 
 /-- Rewinding compact PCP-table extraction step for arbitrary NP relations (full witness

@@ -43,7 +43,7 @@ example {α : Type} (V : PCPVerifier α) (a : α) :
 def conflicting : PCPVerifier Unit where
   coins _ := 0
   queries _ := [0, 0]
-  verdict x := x.2.getD 0 false != x.2.getD 1 false
+  verdict x := x.answers.getD 0 false != x.answers.getD 1 false
 
 local instance : IsEmpty {v : conflicting.View () // conflicting.IsFGLSSVertex () v} :=
   ⟨fun ⟨v, hv⟩ => by
@@ -89,15 +89,16 @@ coin bit, creating two accepting views that conflict at position `0`. -/
 def oneCoinConflict : PCPVerifier Bool where
   coins _ := 1
   queries _ := [0]
-  verdict p := if p.1.1 then p.2.getD 0 false else p.1.2.getD 0 false == p.2.getD 0 false
+  verdict p :=
+    if p.input then p.answers.getD 0 false else p.random.getD 0 false == p.answers.getD 0 false
 
 theorem polyTime_oneCoinConflict : oneCoinConflict.PolyTime encBool where
   coins := .const 1
   queries := .const [0]
   verdict := by
-    have hb := (ComputableInPolyTime.fst (encProd encBool encBits) encBits).fst'
-    have hρ := (ComputableInPolyTime.fst (encProd encBool encBits) encBits).snd'
-    have hans := ComputableInPolyTime.snd (encProd encBool encBits) encBits
+    have hb := encPCPVerdictInput_input_polyTime encBool .id'
+    have hρ := encPCPVerdictInput_random_polyTime encBool .id'
+    have hans := encPCPVerdictInput_answers_polyTime encBool .id'
     have hρ0 := (ComputableInPolyTime.bitsGetD false).comp (hρ.prod (.const 0))
     have hans0 := (ComputableInPolyTime.bitsGetD false).comp (hans.prod (.const 0))
     have hfin : ComputableInPolyTime
@@ -113,7 +114,8 @@ theorem isPCPVerifier_oneCoinConflict :
   sound b hb π := by
     have hb' : b = false := Bool.eq_false_iff.mpr hb
     subst hb'
-    rw [acceptCount_congr (W := fun x => x.2.getD 0 false == π.getD 0 false) (fun _ => rfl)]
+    rw [PCPVerifier.acceptCount_eq_complexityAcceptCount,
+      acceptCount_congr (W := fun x => x.2.getD 0 false == π.getD 0 false) (fun _ => rfl)]
     have hcoins : oneCoinConflict.coins false = 1 := rfl
     rw [hcoins]
     cases π.getD 0 false <;> decide
@@ -169,7 +171,7 @@ example :
     zero_le_one 4
   have hs := hpcp.sound false Bool.false_ne_true π
   have hcoins : (oneCoinConflict.repeatAll 4).coins false = 4 := rfl
-  rw [PCPVerifier.acceptProb, PCPVerifier.acceptCount, hπ, hcoins,
+  rw [PCPVerifier.acceptProb, PCPVerifier.acceptCount_eq_complexityAcceptCount, hπ, hcoins,
     div_le_iff₀ (by positivity)] at hs
   have hs' : (((oneCoinConflict.repeatAll 4).fglssGraph false).indepNum : ℝ) ≤ 1 := by linarith
   exact_mod_cast hs'
@@ -263,7 +265,7 @@ the two answers differ has no self-consistent accepting views (`fglssEdgeList` h
 def zeroCoinSelfConflict : PCPVerifier Unit where
   coins _ := 0
   queries _ := [0, 0]
-  verdict p := p.2.getD 0 false != p.2.getD 1 false
+  verdict p := p.answers.getD 0 false != p.answers.getD 1 false
 
 example {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s < 1) :
     (zeroCoinSelfConflict.fglssEdgeList ()).vertices = [] ∧

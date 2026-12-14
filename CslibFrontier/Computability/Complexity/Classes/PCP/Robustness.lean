@@ -101,7 +101,9 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 namespace PCPVerifier
 
-variable (V : PCPVerifier α)
+section Prob
+
+variable {α : Type*} (V : PCPVerifier α)
 
 /-- Looking up the first occurrence of a queried address in `answers π addresses` recovers the bit
 of `π` at that address. -/
@@ -110,18 +112,10 @@ theorem getD_answers_idxOf (π : List Bool) {addresses : List ℕ} {addr : ℕ}
     (answers π addresses).getD (addresses.idxOf addr) false = π.getD addr false := by
   simp [answers, List.getD_eq_getElem?_getD, List.idxOf_lt_length_iff.mpr haddr]
 
-/-- The number of random strings of length `V.coins a` on which `V` accepts `(a, π)`. -/
-def acceptCount (a : α) (π : List Bool) : ℕ :=
-  Cslib.Complexity.acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a)
-
 /-- The acceptance probability of `V` on instance `a` and proof `π` over a uniform random string of
 length `V.coins a`. -/
 noncomputable def acceptProb (a : α) (π : List Bool) : ℝ :=
   (V.acceptCount a π : ℝ) / 2 ^ V.coins a
-
-theorem acceptCount_le_two_pow (a : α) (π : List Bool) :
-    V.acceptCount a π ≤ 2 ^ V.coins a :=
-  Cslib.Complexity.acceptCount_le_two_pow
 
 theorem acceptProb_nonneg (a : α) (π : List Bool) : 0 ≤ V.acceptProb a π := by
   unfold acceptProb
@@ -130,23 +124,6 @@ theorem acceptProb_nonneg (a : α) (π : List Bool) : 0 ≤ V.acceptProb a π :=
 theorem acceptProb_le_one (a : α) (π : List Bool) : V.acceptProb a π ≤ 1 := by
   rw [acceptProb, div_le_iff₀ (by positivity), one_mul]
   exact_mod_cast V.acceptCount_le_two_pow a π
-
-/-- `V.acceptProb a π` is the real probability that `V.accepts a π` returns `true` under
-`BitString.uniformList (V.coins a)`. -/
-theorem acceptProb_eq_uniformList_toReal (a : α) (π : List Bool) :
-    V.acceptProb a π =
-      (((BitString.uniformList (V.coins a)).map (fun ρ => V.accepts a π ρ)) true).toReal :=
-  (uniformList_acceptCount_toReal (fun x => V.accepts x.1 π x.2) a (V.coins a)).symm
-
-/-- Every random string of length `V.coins a` is accepted if and only if `V.acceptCount a π`
-equals `2 ^ V.coins a`. -/
-theorem acceptCount_eq_two_pow_iff (a : α) (π : List Bool) :
-    V.acceptCount a π = 2 ^ V.coins a ↔
-      ∀ ρ : List Bool, ρ.length = V.coins a → V.accepts a π ρ = true := by
-  unfold acceptCount Cslib.Complexity.acceptCount
-  rw [← BitString.countP_enumList (V.coins a) (fun ρ => V.accepts a π ρ),
-    ← BitString.length_enumList (V.coins a), List.countP_eq_length]
-  simp only [BitString.mem_enumList]
 
 /-- Acceptance probability at least `1` is equivalent to accepting every random string of length
 `V.coins a`. -/
@@ -160,11 +137,23 @@ theorem one_le_acceptProb_iff (a : α) (π : List Bool) :
 -/
 theorem acceptProb_le_half_iff (a : α) (π : List Bool) :
     V.acceptProb a π ≤ 1 / 2 ↔ 2 * V.acceptCount a π ≤ 2 ^ V.coins a := by
-  rw [V.acceptProb_eq_uniformList_toReal]
-  exact (Cslib.Complexity.acceptCount_le_half_iff
-    (fun x => V.accepts x.1 π x.2) a (V.coins a)).symm
+  rw [acceptProb, div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm]
+  exact_mod_cast Iff.rfl
+
+end Prob
+
+/-- `V.acceptProb a π` is the real probability that `V.accepts a π` returns `true` under
+`BitString.uniformList (V.coins a)`. -/
+theorem acceptProb_eq_uniformList_toReal (V : PCPVerifier α) (a : α) (π : List Bool) :
+    V.acceptProb a π =
+      (((BitString.uniformList (V.coins a)).map (fun ρ => V.accepts a π ρ)) true).toReal :=
+  (uniformList_acceptCount_toReal (fun x => V.accepts x.1 π x.2) a (V.coins a)).symm
 
 end PCPVerifier
+
+section WithSpec
+
+variable {α : Type*} {enc : α ↪ List Bool}
 
 /-- `V` is a verifier for `A` with completeness `c ∈ ℝ` and soundness `s ∈ ℝ`, using at most
 `r n` random bits and at most `q n` queries on instances whose encoding has length `n`:
@@ -183,20 +172,6 @@ structure IsPCPVerifierWith (enc : α ↪ List Bool) (c s : ℝ) (r q : ℕ → 
   /-- Soundness: on a non-member, every proof is accepted with probability at most `s`. -/
   sound : ∀ a ∉ A, ∀ π : List Bool, V.acceptProb a π ≤ s
 
-/-- The class `PCP_{c, s}(r, q)` with respect to the encoding `enc` of instances: the problems with
-a polynomial-time verifier with completeness `c` and soundness `s` using `O(r n)` random bits and
-`O(q n)` queries on instances whose encoding has length `n`
-[Arora and Barak, Chapter 18, Problems §1–§2][AroraBarak07]. -/
-def PCPWith (c s : ℝ) (r q : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
-    IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A}
-
-theorem mem_PCPWith {c s : ℝ} {r q : ℕ → ℕ} {A : Set α} :
-    A ∈ PCPWith c s r q enc ↔
-      ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
-        IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A :=
-  Iff.rfl
-
 /-- At completeness `1` and soundness `1 / 2`, `IsPCPVerifierWith` is equivalent to
 `IsPCPVerifier`. -/
 theorem isPCPVerifierWith_one_half_iff {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α} :
@@ -207,11 +182,6 @@ theorem isPCPVerifierWith_one_half_iff {r q : ℕ → ℕ} {V : PCPVerifier α} 
     fun ⟨hcoins, hq, hcomp, hsound⟩ => ⟨hcoins, hq,
       fun a ha => (hcomp a ha).imp fun π => (V.one_le_acceptProb_iff a π).mpr,
       fun a ha π => (V.acceptProb_le_half_iff a π).mpr (hsound a ha π)⟩⟩
-
-/-- `PCPWith 1 (1 / 2) r q enc` coincides with `PCP r q enc`. -/
-theorem PCPWith_one_half (r q : ℕ → ℕ) : PCPWith 1 (1 / 2) r q enc = PCP r q enc := by
-  ext A
-  simp only [mem_PCPWith, mem_PCP, isPCPVerifierWith_one_half_iff]
 
 theorem IsPCPVerifierWith.mono_randomness {c s : ℝ} {r r' q : ℕ → ℕ} {V : PCPVerifier α}
     {A : Set α} (hr : ∀ n, r n ≤ r' n) (h : IsPCPVerifierWith enc c s r q V A) :
@@ -229,6 +199,27 @@ theorem IsPCPVerifierWith.mono_thresholds {c c' s s' : ℝ} {r q : ℕ → ℕ} 
   { h with
     complete a ha := let ⟨π, hπ⟩ := h.complete a ha; ⟨π, hc.trans hπ⟩
     sound a ha π := (h.sound a ha π).trans hs }
+
+end WithSpec
+
+/-- The class `PCP_{c, s}(r, q)` with respect to the encoding `enc` of instances: the problems with
+a polynomial-time verifier with completeness `c` and soundness `s` using `O(r n)` random bits and
+`O(q n)` queries on instances whose encoding has length `n`
+[Arora and Barak, Chapter 18, Problems §1–§2][AroraBarak07]. -/
+def PCPWith (c s : ℝ) (r q : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
+  {A | ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
+    IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A}
+
+theorem mem_PCPWith {c s : ℝ} {r q : ℕ → ℕ} {A : Set α} :
+    A ∈ PCPWith c s r q enc ↔
+      ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
+        IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A :=
+  Iff.rfl
+
+/-- `PCPWith 1 (1 / 2) r q enc` coincides with `PCP r q enc`. -/
+theorem PCPWith_one_half (r q : ℕ → ℕ) : PCPWith 1 (1 / 2) r q enc = PCP r q enc := by
+  ext A
+  simp only [mem_PCPWith, mem_PCP, isPCPVerifierWith_one_half_iff]
 
 /-- Lowering completeness or raising soundness gives a larger class. -/
 theorem PCPWith_mono_thresholds {c c' s s' : ℝ} {r q : ℕ → ℕ} (hc : c' ≤ c) (hs : s ≤ s') :
@@ -271,14 +262,13 @@ proof queries across or within trials are resolved consistently via first-occurr
 def repeatAll (k : ℕ) : PCPVerifier α where
   coins a := k * V.coins a
   queries := V.repeatQueries k
-  verdict
-  | ((a, ρ), ans) =>
-    let w := V.repeatRowWidth a ρ
-    let allQueries := V.repeatQueries k (a, ρ)
+  verdict x :=
+    let w := V.repeatRowWidth x.input x.random
+    let allQueries := V.repeatQueries k (x.input, x.random)
     (List.range k).all fun i =>
-      let ρ_i := BitString.listRow w i ρ
-      V.verdict ((a, ρ_i), (V.queries (a, ρ_i)).map fun addr =>
-        ans.getD (allQueries.idxOf addr) false)
+      let ρ_i := BitString.listRow w i x.random
+      V.verdict ⟨x.input, ρ_i, (V.queries (x.input, ρ_i)).map fun addr =>
+        x.answers.getD (allQueries.idxOf addr) false⟩
 
 @[simp]
 theorem coins_repeatAll (k : ℕ) (a : α) : (V.repeatAll k).coins a = k * V.coins a := rfl
@@ -320,7 +310,7 @@ theorem accepts_repeatAll_eq (k : ℕ) (a : α) (π ρ : List Bool) :
         V.accepts a π (BitString.listRow (V.repeatRowWidth a ρ) i ρ) := by
   apply Bool.eq_iff_iff.mpr
   simp only [PCPVerifier.accepts, repeatAll, List.all_eq_true]
-  exact forall₂_congr fun i hi => Iff.of_eq <| congrArg (fun q => V.verdict ((a, _), q) = true) <|
+  exact forall₂_congr fun i hi => Iff.of_eq <| congrArg (fun q => V.verdict ⟨a, _, q⟩ = true) <|
     List.map_congr_left fun addr haddr => getD_answers_idxOf π (V.mem_repeatQueries hi haddr)
 
 /-- On any random string of length `k * V.coins a`, `V.repeatAll k` accepts iff every coin block
@@ -411,15 +401,15 @@ queried address's first occurrence in `V.queryTable input.1`. -/
 def tableAcceptCount (input : α × List Bool) : ℕ :=
   let addresses := V.queryTable input.1
   (BitString.enumList (V.coins input.1)).countP fun word =>
-    V.verdict ((input.1, word), (V.queries (input.1, word)).map fun address =>
-      input.2.getD (addresses.idxOf address) false)
+    V.verdict ⟨input.1, word, (V.queries (input.1, word)).map fun address =>
+      input.2.getD (addresses.idxOf address) false⟩
 
 /-- A genuine proof supplies a table whose accepted-word count is `V.acceptCount a proof`;
 trailing padding is ignored. -/
 theorem tableAcceptCount_answers_append (a : α) (proof padding : List Bool) :
     V.tableAcceptCount (a, answers proof (V.queryTable a) ++ padding) =
       V.acceptCount a proof := by
-  unfold tableAcceptCount acceptCount Cslib.Complexity.acceptCount
+  unfold tableAcceptCount acceptCount
   rw [← BitString.countP_enumList (V.coins a) (fun word => V.accepts a proof word)]
   exact List.countP_congr fun word hword => Bool.eq_iff_iff.mp
     (V.verdict_answers_queryTable_append a proof padding word (BitString.mem_enumList.mp hword))
@@ -428,7 +418,7 @@ theorem tableAcceptCount_answers_append (a : α) (proof padding : List Bool) :
 `V.proofOfTable a table`. -/
 theorem tableAcceptCount_eq_acceptCount_proofOfTable (a : α) (table : List Bool) :
     V.tableAcceptCount (a, table) = V.acceptCount a (V.proofOfTable a table) := by
-  unfold tableAcceptCount acceptCount Cslib.Complexity.acceptCount
+  unfold tableAcceptCount acceptCount
   rw [← BitString.countP_enumList (V.coins a)
     (fun word => V.accepts a (V.proofOfTable a table) word)]
   exact List.countP_congr fun word hword => Bool.eq_iff_iff.mp

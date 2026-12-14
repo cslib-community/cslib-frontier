@@ -11894,6 +11894,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
 public import CslibFrontier.Foundations.Quantum.Algebra.JointMeasurement
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.SignedHypercontractivity
+public import CslibFrontier.Computability.Complexity.Classes.PCP.Adaptive
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ETRCounting
 public import CslibFrontier.Foundations.Data.List.NodupFlatMap
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Binary

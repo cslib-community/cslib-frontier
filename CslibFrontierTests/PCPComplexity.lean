@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Tableau
+import CslibFrontier.Computability.Complexity.Classes.PCP.Adaptive
 import CslibFrontier.Computability.Complexity.Classes.PCP.NP
 import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
@@ -38,7 +39,7 @@ open scoped ENNReal
 private def requireBit : PCPVerifier (Bool × ℕ) where
   coins := fun _ => 1
   queries := fun p => [p.1.2, p.1.2]
-  verdict := fun p => p.1.1.1 && p.2.getD 0 false && p.2.getD 1 false
+  verdict := fun p => p.input.1 && p.answers.getD 0 false && p.answers.getD 1 false
 
 private theorem requireBit_polyTime : requireBit.PolyTime (encProd encBool encNat) := by
   constructor <;> unfold requireBit <;> fun_prop
@@ -110,7 +111,7 @@ example : {a : Bool × ℕ | a.1 = true} ∈ NP (encProd encBool encNat) := by
 private def conflictingCoins : PCPVerifier ℕ where
   coins := fun _ => 1
   queries := fun p => [p.1]
-  verdict := fun p => p.2.getD 0 false == p.1.2.getD 0 false
+  verdict := fun p => p.answers.getD 0 false == p.random.getD 0 false
 
 -- Across different random words a shared address cannot receive two answers.
 example : conflictingCoins.tableVerifier (2 ^ 100, [false, true]) = false ∧
@@ -179,10 +180,10 @@ private def halfSoundVerifier : PCPVerifier Bool where
   coins _ := 1
   queries p := if p.2.getD 0 false then [0, 1] else [0]
   verdict p :=
-    if p.1.2.getD 0 false then
-      p.2.getD 0 false && p.2.getD 1 false
+    if p.random.getD 0 false then
+      p.answers.getD 0 false && p.answers.getD 1 false
     else
-      p.1.1 && p.2.getD 0 false
+      p.input && p.answers.getD 0 false
 
 -- Variable-length per-round query lists are resolved consistently via first-occurrence lookup.
 example : halfSoundVerifier.repeatQueries 2 (false, [false, true]) = [0, 0, 1] ∧
@@ -208,10 +209,10 @@ private def threeQuarterVerifier : PCPVerifier Bool where
   coins _ := 2
   queries _ := [0]
   verdict p :=
-    if p.1.1 then
-      !(p.1.2.getD 0 false && p.1.2.getD 1 false) && p.2.getD 0 false
+    if p.input then
+      !(p.random.getD 0 false && p.random.getD 1 false) && p.answers.getD 0 false
     else
-      !p.1.2.getD 0 false
+      !p.random.getD 0 false
 
 private theorem threeQuarterVerifier_polyTime : threeQuarterVerifier.PolyTime encBool := by
   constructor <;> unfold threeQuarterVerifier <;> fun_prop
@@ -250,7 +251,7 @@ example : {a : Bool | a = true} ∈ NP encBool :=
 private def contradictoryZeroVerifier : PCPVerifier Bool where
   coins _ := 0
   queries _ := [0, 0]
-  verdict p := !p.2.getD 0 false && p.2.getD 1 false
+  verdict p := !p.answers.getD 0 false && p.answers.getD 1 false
 
 example : contradictoryZeroVerifier.exhaustiveTableDecider true = false := by decide
 
@@ -350,5 +351,56 @@ example {V D : Type} {T q : ℕ} (vertex : V ↪ List Bool) (label : D ↪ List 
     encProd vertex (encKilledLabel label signal) (v, lbl) =
       encProd vertex (encProd (encPi label) (encPi signal)) (v, lbl.labels, lbl.signals) :=
   rfl
+
+/-! ### Verdict inputs, universe polymorphism, log bounds, and adaptive PCP equivalence -/
+
+-- `encPCPVerdictInput` encodes the named structure as a right-nested product of its fields.
+example {α : Type} (enc : α ↪ List Bool) (x : PCPVerdictInput α) :
+    encPCPVerdictInput enc x =
+      encProd enc (encProd encBits encBits) (x.input, x.random, x.answers) :=
+  rfl
+
+-- `PCPVerdictInput`, `PCPVerifier`, `IsPCPVerifier`, and `AdaptivePCPVerifier` are universe
+-- polymorphic in `α : Type*`.
+example : ∃ (V : PCPVerifier (ULift.{1} Bool)),
+    IsPCPVerifier (Function.Embedding.trans ⟨ULift.down, ULift.down_injective⟩ encBool)
+      (fun _ => 0) (fun _ => 0) V {x | x.down = true} := by
+  refine ⟨⟨fun _ => 0, fun _ => [], fun x => x.input.down⟩, ?_⟩
+  refine ⟨fun _ => le_rfl, fun _ _ _ => le_rfl, fun a ha => ⟨[], fun _ _ => ha⟩, ?_⟩
+  intro a ha π
+  have hf : a.down = false := Bool.eq_false_iff.mpr ha
+  rw [PCPVerifier.acceptCount_of_coins_eq_zero rfl]
+  simp [PCPVerifier.accepts, hf]
+
+-- Genuinely adaptive 2-query verifier: reads bit `0`; if `true` it queries bit `1`, if `false` it
+-- stops early; accepts when bit `0` and bit `1` are both `true` (or on `false` instances never).
+private def adaptiveBranchVerifier : AdaptivePCPVerifier Bool where
+  coins _ := 0
+  queryLimit _ := 2
+  nextQuery x :=
+    match x.answers with
+    | [] => some 0
+    | [true] => some 1
+    | _ => none
+  verdict x := x.input && x.answers.getD 0 false && x.answers.getD 1 false
+
+-- Early stopping and adaptive second query match the depth-2 non-adaptive tree simulation.
+example :
+    adaptiveBranchVerifier.answers true [false, true] [] = [false] ∧
+    adaptiveBranchVerifier.answers true [true, true] [] = [true, true] ∧
+    (adaptiveBranchVerifier.toNonAdaptive 2).queries (true, []) = [0, 0, 1] ∧
+    (adaptiveBranchVerifier.toNonAdaptive 2).accepts true [false, true] [] =
+      adaptiveBranchVerifier.accepts true [false, true] [] ∧
+    (adaptiveBranchVerifier.toNonAdaptive 2).accepts true [true, true] [] =
+      adaptiveBranchVerifier.accepts true [true, true] [] := by
+  decide
+
+-- Non-adaptive and adaptive PCP coincide for every constant query bound, and `Nat.log 2` coincides
+-- with `fun n => Nat.log 2 n + 1` at the class level even though individual `c * Nat.log 2 n`
+-- verifiers use zero coins on inputs of encoded length `≤ 1`.
+example {α : Type} (enc : α ↪ List Bool) (r : ℕ → ℕ) (q : ℕ) :
+    AdaptivePCP r (fun _ => q) enc = NonAdaptivePCP r (fun _ => q) enc ∧
+    PCP (Nat.log 2) (fun _ => q) enc = PCP (fun n => Nat.log 2 n + 1) (fun _ => q) enc :=
+  ⟨AdaptivePCP_const_eq_PCP r q, PCP_log_eq_PCP_log_add_one _⟩
 
 end CslibFrontierTests.PCPComplexity

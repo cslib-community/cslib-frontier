@@ -153,6 +153,7 @@ private theorem exists_pcpVerifier_of_gap {Input : Type} (input : Input ↪ List
       Graph.repeated_accepts_proofOfLabels width repeats encodeLabel decodeLabel
         decode_encodeLabel id (hwellFormed x) labels hlabels random⟩
   · intro x hx proofStr
+    rw [PCPVerifier.acceptCount_eq_complexityAcceptCount]
     apply (acceptCount_le_half_iff _ _ _).mpr
     change (((BitString.uniformList (repeats * Nat.clog 2 (graph x).edges.length)).map
       (fun random => (Graph.repeatedEdgeVerifier width repeats decodeLabel id).accepts

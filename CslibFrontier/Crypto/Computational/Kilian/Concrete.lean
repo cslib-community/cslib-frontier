@@ -193,7 +193,7 @@ every fixed proof agrees with at most one of `[false], [true]`, giving soundness
 @[expose] def equivVerifier : PCPVerifier Bool where
   coins _ := 1
   queries _ := [0]
-  verdict := fun ⟨⟨_, ρ⟩, ans⟩ => decide (ans = ρ)
+  verdict := fun x => decide (x.answers = x.random)
 
 /-- `equivVerifier` has PCP soundness error `1 / 2` outside `{false}`. -/
 theorem equivVerifier_sound :

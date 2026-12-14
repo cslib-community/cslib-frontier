@@ -664,7 +664,7 @@ def kilianCheckWord (V : PCPVerifier α) (σ : ℕ) (x : α) (root ρ : List Boo
     merkleVerifyWord σ depth root (kilianPosition V x a) [o.leaf] o.path
   return answers.length == queries.length &&
     checks.all id &&
-    V.verdict ((x, ρ), answers.map MerkleOpening.leaf)
+    V.verdict ⟨x, ρ, answers.map MerkleOpening.leaf⟩
 
 /-- Function-oracle Kilian multi-repetition verification. -/
 def kilianVerifyWord (V : PCPVerifier α) (σ : ℕ) (x : α) (root : List Bool)
@@ -1114,7 +1114,7 @@ private theorem isOraclePPTOn_kilianCheckWord
       List Bool → Bool := fun p checks =>
     p.2.2.2.length == (V.queries (p.1.2, p.2.2.1)).length &&
       checks.all id &&
-      V.verdict ((p.1.2, p.2.2.1), p.2.2.2.map MerkleOpening.leaf)
+      V.verdict ⟨p.1.2, p.2.2.1, p.2.2.2.map MerkleOpening.leaf⟩
   have hpost : ComputableInPolyTime (fun q => checkPost q.1 q.2)
       (encProd E_c (encList encBool)) encBool := by
     realize_ppt [checkPost]

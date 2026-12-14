@@ -224,7 +224,7 @@ while isolating Fiat–Shamir repetition and grinding behavior. -/
 @[expose] def grindVerifier : PCPVerifier Bool where
   coins _ := 1
   queries _ := []
-  verdict := fun ⟨⟨_, ρ⟩, _⟩ => decide (ρ = [true])
+  verdict := fun x => decide (x.random = [true])
 
 /-- `grindVerifier` has PCP soundness error `1 / 2` outside `{false}`. -/
 theorem grindVerifier_sound :

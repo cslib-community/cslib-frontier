@@ -116,7 +116,7 @@ variable (V a)
 themselves. -/
 structure IsFGLSSVertex (v : V.View a) : Prop where
   /-- `V` accepts the view. -/
-  accepts : V.verdict ((a, List.ofFn v.random), List.ofFn v.answers) = true
+  accepts : V.verdict ⟨a, List.ofFn v.random, List.ofFn v.answers⟩ = true
   /-- The view answers every repeated query in the same way. -/
   consistent : v.Consistent v
 
@@ -154,7 +154,8 @@ private theorem consistent_proofView (π : List Bool) (ρ ρ' : Fin (V.coins a) 
 strings it makes `V` accept form an independent set of the FGLSS graph, so the number of these
 random strings is at most its independence number. -/
 theorem acceptCount_le_indepNum_fglssGraph (π : List Bool) :
-    acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) ≤ (V.fglssGraph a).indepNum := by
+    Cslib.Complexity.acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) ≤
+      (V.fglssGraph a).indepNum := by
   classical
   set R := univ.filter fun ρ : Fin (V.coins a) → Bool => V.accepts a π (List.ofFn ρ) = true
   have hvert (ρ : R) : V.IsFGLSSVertex a (proofView π ρ.val) := by
@@ -178,7 +179,8 @@ proof that answers every position as the views of `S` do makes `V` accept on the
 `S`, which are distinct. -/
 private theorem exists_card_le_acceptCount {S : Finset {v : V.View a // V.IsFGLSSVertex a v}}
     (hS : (V.fglssGraph a).IsIndepSet S) :
-    ∃ π : List Bool, #S ≤ acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) := by
+    ∃ π : List Bool,
+      #S ≤ Cslib.Complexity.acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) := by
   classical
   -- views of `S` are pairwise consistent
   have hcons {v w} (hv : v ∈ S) (hw : w ∈ S) : v.val.Consistent w.val := by
@@ -239,7 +241,8 @@ single proof, `2 ^ r · max_π Pr[V^π(x) = 1]`. Together with
 `Cslib.Complexity.PCPVerifier.acceptCount_le_indepNum_fglssGraph`, the maximum is attained. -/
 theorem exists_acceptCount_eq_indepNum_fglssGraph :
     ∃ π : List Bool,
-      acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) = (V.fglssGraph a).indepNum := by
+      Cslib.Complexity.acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) =
+        (V.fglssGraph a).indepNum := by
   obtain ⟨S, hS⟩ := (V.fglssGraph a).exists_isNIndepSet_indepNum
   obtain ⟨π, hπ⟩ := exists_card_le_acceptCount hS.isIndepSet
   exact ⟨π, le_antisymm (acceptCount_le_indepNum_fglssGraph π) (hS.card_eq ▸ hπ)⟩
@@ -248,7 +251,7 @@ variable (V a) in
 /-- **Item 2 of Exercise 9.18**: the independence number of the FGLSS graph is at most `2 ^ r`. -/
 theorem indepNum_fglssGraph_le : (V.fglssGraph a).indepNum ≤ 2 ^ V.coins a := by
   obtain ⟨π, hπ⟩ := exists_acceptCount_eq_indepNum_fglssGraph V a
-  exact hπ ▸ acceptCount_le_two_pow
+  exact hπ ▸ Cslib.Complexity.acceptCount_le_two_pow
 
 end PCPVerifier
 

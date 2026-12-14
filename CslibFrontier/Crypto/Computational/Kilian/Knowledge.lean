@@ -106,8 +106,8 @@ def kilianTablePassesFrac (V : PCPVerifier α) (num den : ℕ)
     (ext : KilianExtractedTable α) : Bool :=
   let coins := BitString.enumList (V.coins ext.stmt)
   let passed := coins.countP fun ρ =>
-    V.verdict ((ext.stmt, ρ),
-      (V.queries (ext.stmt, ρ)).map fun a => ext.table.getD (kilianPosition V ext.stmt a) false)
+    V.verdict ⟨ext.stmt, ρ,
+      (V.queries (ext.stmt, ρ)).map fun a => ext.table.getD (kilianPosition V ext.stmt a) false⟩
   decide (num * coins.length < den * passed)
 
 /-- `kilianTablePassesFrac` holds iff `V.proofOfTable ext.stmt ext.table` passes strictly more than
@@ -120,9 +120,9 @@ theorem kilianTablePassesFrac_eq_true_iff (V : PCPVerifier α) (num den : ℕ)
           ext.stmt (V.coins ext.stmt) := by
   have hcount :
       (BitString.enumList (V.coins ext.stmt)).countP (fun ρ =>
-        V.verdict ((ext.stmt, ρ),
+        V.verdict ⟨ext.stmt, ρ,
           (V.queries (ext.stmt, ρ)).map fun a =>
-            ext.table.getD (kilianPosition V ext.stmt a) false)) =
+            ext.table.getD (kilianPosition V ext.stmt a) false⟩) =
         acceptCount (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
           ext.stmt (V.coins ext.stmt) := by
     rw [BitString.countP_enumList, acceptCount]
