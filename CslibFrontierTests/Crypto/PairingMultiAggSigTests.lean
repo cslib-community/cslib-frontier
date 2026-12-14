@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.BBGHIBE.Security
+import CslibFrontier.Crypto.Computational.BBGHIBE.Concrete
 import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
@@ -1479,6 +1479,76 @@ example (bit : Bool) (r : ℕ) (m : ZMod 11) :
     simp only [bbgWordEncrypt, ProbComp.eval_map, PMF.mem_support_map_iff] at hct
     obtain ⟨s, -, rfl⟩ := hct
     exact bbgWordDecrypt_encryptDet primePairing d11 2 5 9 [3, 4, 6] [2, 3] r s m
+
+example : bbgConcreteSlack 2 1 1 6 < 1 := by
+  norm_num [bbgConcreteSlack]
+
+example : bbgChooseInputLen 2 4 8 3 5 < 250 ∧ bbgGuessInputLen 8 10 5 < 100 := by
+  decide
+
+example (bit : Bool) :
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, BGWBroadcastEnc.WithinBDHEControl primePairing n B
+        (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv bit) :=
+  exists_withinBDHEControl_bbgWordSelectiveToBDHE primePairing computableInPolyTime_primeIsElem
+    wordQueryAdv_isPPT bit
+
+example {depth : ℕ → ℕ} (hdepth_pos : ∀ n, 1 ≤ depth n) (hdepth_poly : PolynomiallyBounded depth)
+    {gen : ℕ → ProbComp PrimeDesc} (hgen : ∃ c k, ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
+      (primePairing.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
+    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hBDHE : Game.IndistinguishableWithin
+      (BGWBroadcastEnc.bdheRealGame primePairing depth (fun n => ProbComp.eval (gen n)))
+      (BGWBroadcastEnc.bdheRandomGame primePairing depth (fun n => ProbComp.eval (gen n)))
+      (BGWBroadcastEnc.WithinBDHEControl primePairing) ε)
+    (hneg : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => ε n B) :
+    BBGWordSelectiveSecure primePairing depth gen primeIsElemT :=
+  bbgWordHIBE_selective_of_controlWithin primePairing hdepth_pos hdepth_poly hgen
+    computableInPolyTime_primeIsElem primeIsElemT_sound hBDHE hneg
+
+example (decodeDesc : List Bool → PrimeDesc) (decodeG1Exp : PrimeDesc × List Bool → ℕ)
+    (st mpk ct : List Bool) :
+    ((bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp).choose 0 st mpk).IsQueryBounded
+        0 ∧
+      ((bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp).guess 0 st ct).IsQueryBounded
+        0 :=
+  isQueryBounded_bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp 0 st mpk ct
+
+example :
+    ¬ BBGWordSelectiveSecure primePairing (fun _ => 2) (fun _ => pure d11) primeIsElemT := by
+  have hm0 : primeIsElemT (d11, primePairing.GT.encode d11 0) = true := by
+    simp only [primeIsElemT, primePairing, primeFields, primeDecode, d11]
+    decide
+  have hm1 : primeIsElemT (d11, primePairing.GT.encode d11 (primePairing.GT.generator d11)) =
+      true := by
+    simp only [primeIsElemT, primePairing, primeFields, primeDecode, d11]
+    decide
+  exact not_bbgWordSelective_const primePairing (fun _ => 2) (fun _ => pure d11) primeIsElemT d11
+    (Filter.Eventually.of_forall fun _ => by simp [ProbComp.eval_pure]).frequently hm0 hm1
+
+example (P : PairingGroupFamily) (depth : ℕ → ℕ) (gen : ℕ → ProbComp P.G₀.Desc)
+    (isElemT : P.G₀.Desc × List Bool → Bool) (decodeDesc : List Bool → P.G₀.Desc)
+    (m₀ m₁ : P.G₀.Desc → List Bool) (pred : P.G₀.Desc × List Bool → Bool)
+    (hDesc : ComputableInPolyTime decodeDesc encBits P.G₀.encDesc)
+    (hm₀ : ComputableInPolyTime m₀ P.G₀.encDesc encBits)
+    (hm₁ : ComputableInPolyTime m₁ P.G₀.encDesc encBits)
+    (hpred : ComputableInPolyTime pred (encProd P.G₀.encDesc encBits) encBool)
+    (n : ℕ) (st mpk ct : List Bool)
+    (hfreq : ∃ᶠ k in Filter.atTop,
+      (∀ d ∈ (ProbComp.eval (gen k)).support, decodeDesc (P.G₀.encDesc d) = d) ∧
+      (∀ d ∈ (ProbComp.eval (gen k)).support,
+        isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true) ∧
+      (∀ d ∈ (ProbComp.eval (gen k)).support, ∀ z : P.GT.Carrier d,
+        pred (d, P.GT.toFamily.add (d, P.GT.encode d z, m₀ d)) = false) ∧
+      (∀ d ∈ (ProbComp.eval (gen k)).support, ∀ z : P.GT.Carrier d,
+        pred (d, P.GT.toFamily.add (d, P.GT.encode d z, m₁ d)) = true)) :
+    ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).choose n st mpk).IsQueryBounded 0 ∧
+      ((bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred).guess n st ct).IsQueryBounded 0 ∧
+      ¬ BBGWordSelectiveSecure P depth gen isElemT :=
+  ⟨(isQueryBounded_bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred n st mpk ct).1,
+   (isQueryBounded_bbgUnsoundElemAdversary P decodeDesc m₀ m₁ pred n st mpk ct).2,
+   not_bbgWordSelective_of_unsoundElem P depth gen isElemT hDesc hm₀ hm₁ hpred hfreq⟩
 
 end CslibFrontierTests.Crypto.BBGHIBE
 
