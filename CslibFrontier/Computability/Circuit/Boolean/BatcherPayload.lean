@@ -80,7 +80,7 @@ private theorem recordWire_collect {n a b t u r : ℕ}
   funext i j
   cases i using Fin.addCases
   all_goals
-    simp [recordWire, collect, layout, Circuit.wiringOn, Circuit.append, Function.comp_def,
+    simp [recordWire, collect, collectWiring, layout, Circuit.append, Function.comp_def,
       Program.appendedWire_toNat, Circuit.appendWireCode_input,
       -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
 
@@ -141,15 +141,8 @@ private theorem payload_chain_gates {n a b t u r : ℕ}
     (second : Circuit signature (t * r) (b * 2 + u * r)) :
     (payload (chain first second)).code.1 =
       ((payload second).comp (payload first)).code.1 := by
-  rw [payload_code]
-  unfold chain
-  rw [Circuit.code_comp]
-  change (((Circuit.id signature (a * 2)).parallel second).comp first).code.1 ++
-    ((Circuit.wiringOn signature _ _ _).code.1.map _) = _
-  rw [Circuit.wiringOn, Circuit.code_wiring]
-  simp only [List.map_nil, List.append_nil]
-  rw [Circuit.code_comp, Circuit.code_comp, liftedCode]
-  simp only [Circuit.compCode, payload_code, List.map_map, Function.comp_def]
+  simp only [payload_code, chain, Circuit.code_comp, Circuit.code_wiring, Circuit.compCode,
+    liftedCode, List.map_nil, List.append_nil, List.map_map, Function.comp_def]
   congr 1
   apply List.map_congr_left
   intro op _
@@ -165,7 +158,7 @@ private theorem recordWire_chain {n a b t u r : ℕ}
     recordWire (chain first second) i j =
       ((((Circuit.id signature (a * 2)).parallel second).comp first).outputs
         (Fin.natAdd (a * 2) (Fin.natAdd (b * 2) (finProdFinEquiv (i, j))))).toNat := by
-  simp [recordWire, chain, layout, Circuit.wiringOn, Function.comp_def,
+  simp [recordWire, chain, chainWiring, layout, Function.comp_def,
     -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
 
 private theorem liftedOutput {a n o : ℕ} (c : Circuit signature n o) (i : Fin o) :
@@ -214,7 +207,7 @@ theorem payload_collect {n a b t u r : ℕ}
     (payload (collect left right)).code = ((payload left).append (payload right)).code := by
   have hg : (payload (collect left right)).code.1 =
       ((payload left).append (payload right)).code.1 := by
-    simp [payload_code, collect, Circuit.wiringOn, Circuit.code_comp, Circuit.code_wiring,
+    simp [payload_code, collect, Circuit.code_comp, Circuit.code_wiring,
       Circuit.compCode, Circuit.code_append, Circuit.appendCode]
   apply Prod.ext hg
   apply List.ext_getElem (by simp [Circuit.code, Nat.add_mul])
@@ -277,15 +270,10 @@ theorem payload_halves {a b t r : ℕ} (left : Circuit signature (t * r) (a * 2 
     (payload (halves left right)).code = ((payload left).parallel (payload right)).code := by
   unfold halves Circuit.parallel
   rw [payload_collect, Circuit.code_append, Circuit.code_append, payload_comp, payload_comp]
-  have hLo (i : Fin (t * r)) : (bitonicMergeCircuit.firstHalf t r i).val = i.val := by
-    obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
-    simp [bitonicMergeCircuit.firstHalf, finProdFinEquiv_apply_val]
-  have hHi (i : Fin (t * r)) : (bitonicMergeCircuit.secondHalf t r i).val = t * r + i.val := by
-    obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
-    simp [bitonicMergeCircuit.secondHalf, finProdFinEquiv_apply_val, Nat.mul_add,
-      Nat.mul_comm, Nat.add_comm, Nat.add_left_comm]
-  have hlo := Circuit.code_wiring_eq_map (σ := signature) (g := id) hLo
-  have hhi := Circuit.code_wiring_eq_map (σ := signature) (g := (t * r + ·)) hHi
+  have hlo := Circuit.code_wiring_eq_map (σ := signature) (g := id)
+    (bitonicMergeCircuit.firstHalf_val t r)
+  have hhi := Circuit.code_wiring_eq_map (σ := signature) (g := (t * r + ·))
+    (bitonicMergeCircuit.secondHalf_val t r)
   have hright : (Circuit.wiring signature (Fin.natAdd (t * r) :
       Fin (t * r) → Fin (t * r + t * r))).code =
         ([], (List.range (t * r)).map (t * r + ·)) :=
