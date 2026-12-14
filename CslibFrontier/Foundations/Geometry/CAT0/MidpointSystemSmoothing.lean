@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.MidpointSystem
 public import CslibFrontier.Foundations.MeasureTheory.ProbabilityMeasure.RandomImage
+import CslibFrontier.Foundations.Data.Fin.AddFlip
 
 /-!
 # Linked slice averaging on consistent systems
@@ -19,12 +20,18 @@ linked lengths. Appending the extra block after the retained coordinates lets us
 the first retained coordinate before or after averaging. Every permutation of the
 retained coordinates also lifts to one of the whole grid.
 
+## Main definitions
+
+* `suffixWord` places the extra coordinates after the retained word.
+* `suffixMidpointTable` evaluates the midpoint expressions on two slices.
+* `linkedSuffixAverage` gives a continuous map of grids for linked slices.
+
 ## Main results
 
 * `linkedAverage_mem_midpointSystems` proves that finite mixtures of linked slice
   averages preserve consistency, with no restriction on the weights besides normalization.
-* `average_mem_of_ae_suffix` covers the second averaging step, where a measurable
-  map need only agree with the raw midpoint table almost surely.
+* `average_mem_of_ae_suffix` covers the second averaging step. Almost sure agreement
+  with the raw midpoint tables already implies almost everywhere measurability.
 
 ## References
 
@@ -48,25 +55,20 @@ variable {A B : Type*} {M : HadamardClass} {d : A → A → ℝ} {a b : A}
 theorem suffixWord_cons {n j : ℕ} (z : B) (x : Fin n → B) (u : Fin j → B) :
     suffixWord (Fin.cons z x) u = Fin.cons z (suffixWord x u) := by
   funext i
-  refine Fin.cases ?_ (fun k => ?_) i
-  · simp [suffixWord, Fin.append_cons]
-  · simp [suffixWord, Fin.append_cons]
+  refine Fin.cases ?_ (fun k => ?_) i <;> simp [suffixWord, Fin.append_cons]
 
 private def swapBlocks (j n : ℕ) : Equiv.Perm (Fin (j + n)) :=
   (finCongr (Nat.add_comm j n)).trans finAddFlip
 
 private theorem append_swapBlocks {n j : ℕ} (x : Fin n → B) (u : Fin j → B) :
     Fin.append u x ∘ swapBlocks j n = suffixWord x u := by
-  funext i
-  change Fin.append u x (finAddFlip (i.cast (Nat.add_comm j n))) =
-    Fin.append x u (i.cast (Nat.add_comm j n))
-  generalize i.cast (Nat.add_comm j n) = k
-  refine Fin.addCases (fun p => ?_) (fun q => ?_) k <;> simp
+  exact congrArg (· ∘ Fin.cast (Nat.add_comm j n)) (Fin.append_comp_finAddFlip x u)
 
 /-- The raw table of midpoint slices, including pairs of suffix settings with arbitrary
 separation. -/
 @[expose] def suffixMidpointTable {j n : ℕ} (u v : Fin j → Option A)
-    (t : M.MidpointGrid d a b (j + n)) :=
+    (t : M.MidpointGrid d a b (j + n)) :
+    FreeMagma (Fin n → Option A) → FreeMagma (Fin n → Option A) → ℝ :=
   pullMidpointTable (fun x : Fin n → Option A =>
     FreeMagma.of (suffixWord x u) * .of (suffixWord x v)) t.val
 
@@ -79,6 +81,11 @@ def linkedSuffixAverage
   continuous_toFun := ((continuous_pullMidpointTable (midpointSliceLabels u v)).comp
     (continuous_subtypeVal.comp (permute (swapBlocks j n)).continuous)).subtype_mk _
 
+private theorem table_congr (t : FreeMagma B → FreeMagma B → ℝ)
+    (f g : FreeMagma A →ₙ* FreeMagma B) (p q : FreeMagma A)
+    (h : ∀ x, f (.of x) = g (.of x)) : t (f p) (f q) = t (g p) (g q) := by
+  rw [FreeMagma.hom_ext (f := f) (g := g) (funext h)]
+
 /-- The resulting table evaluates each leaf at the midpoint of its two slice vertices. -/
 theorem linkedSuffixAverage_apply
     {j n : ℕ} (u v : Fin j → Option A) (huv : ∀ i, MidpointLinked a b (u i) (v i))
@@ -86,14 +93,11 @@ theorem linkedSuffixAverage_apply
     (linkedSuffixAverage u v huv t).val p q =
       suffixMidpointTable u v t p q := by
   let π := swapBlocks j n
-  have e : (FreeMagma.map (fun y : Fin (j + n) → Option A => y ∘ π)).comp
-      (FreeMagma.lift (midpointSliceLabels u v (n := n))) = FreeMagma.lift
-      (fun x => FreeMagma.of (suffixWord x u) * .of (suffixWord x v)) := by
-    apply FreeMagma.hom_ext
-    funext x
-    change FreeMagma.of (Fin.append u x ∘ π) * .of (Fin.append v x ∘ π) = _
-    simp [π, append_swapBlocks]
-  exact congrArg₂ t.val (DFunLike.congr_fun e p) (DFunLike.congr_fun e q)
+  refine table_congr t.val ((FreeMagma.map (fun y => y ∘ π)).comp
+    (FreeMagma.lift (midpointSliceLabels u v (n := n)))) (FreeMagma.lift
+    (fun x => FreeMagma.of (suffixWord x u) * .of (suffixWord x v))) p q fun x => ?_
+  change FreeMagma.of (Fin.append u x ∘ π) * .of (Fin.append v x ∘ π) = _
+  simp [π, append_swapBlocks]
 
 private theorem raw_fixFirst
     {j n : ℕ} (u v : Fin j → Option A) (z : Option A) (t : M.MidpointGrid d a b (j + (n + 1)))
@@ -102,13 +106,10 @@ private theorem raw_fixFirst
       suffixMidpointTable u v (fixFirst z t) p q := by
   let label {k : ℕ} (x : Fin k → Option A) :=
     FreeMagma.of (suffixWord x u) * .of (suffixWord x v)
-  have e : (FreeMagma.lift (label (k := n + 1))).comp (FreeMagma.map (Fin.cons z)) =
-      (FreeMagma.map (Fin.cons z)).comp (FreeMagma.lift (label (k := n))) := by
-    apply FreeMagma.hom_ext
-    funext x
-    change FreeMagma.of (suffixWord (Fin.cons z x) u) * .of (suffixWord (Fin.cons z x) v) = _
-    simp [suffixWord_cons, label, Function.comp_def]
-  exact congrArg₂ t.val (DFunLike.congr_fun e p) (DFunLike.congr_fun e q)
+  refine table_congr t.val ((FreeMagma.lift (label (k := n + 1))).comp (FreeMagma.map (Fin.cons z)))
+    ((FreeMagma.map (Fin.cons z)).comp (FreeMagma.lift (label (k := n)))) p q fun x => ?_
+  change FreeMagma.of (suffixWord (Fin.cons z x) u) * .of (suffixWord (Fin.cons z x) v) = _
+  simp [suffixWord_cons, label]
 
 private def extendPerm (j : ℕ) {n : ℕ} (π : Equiv.Perm (Fin n)) : Equiv.Perm (Fin (j + n)) :=
   let e := (finCongr (Nat.add_comm j n)).trans (finSumFinEquiv (m := n) (n := j)).symm
@@ -129,65 +130,84 @@ private theorem raw_permute {j n : ℕ} (u v : Fin j → Option A)
       (FreeMagma.map (fun x => x ∘ π) q) =
       suffixMidpointTable u v (permute (extendPerm j π) t) p q := by
   let label (x : Fin n → Option A) := FreeMagma.of (suffixWord x u) * .of (suffixWord x v)
-  have e : (FreeMagma.lift label).comp (FreeMagma.map (fun x => x ∘ π)) =
-      (FreeMagma.map (fun y => y ∘ extendPerm j π)).comp (FreeMagma.lift label) := by
-    apply FreeMagma.hom_ext
-    funext x
-    change FreeMagma.of (suffixWord (x ∘ π) u) * .of (suffixWord (x ∘ π) v) = _
-    rw [suffixWord_permute, suffixWord_permute]
-    rfl
-  exact congrArg₂ t.val (DFunLike.congr_fun e p) (DFunLike.congr_fun e q)
+  refine table_congr t.val ((FreeMagma.lift label).comp (FreeMagma.map (fun x => x ∘ π)))
+    ((FreeMagma.map (fun y => y ∘ extendPerm j π)).comp (FreeMagma.lift label)) p q fun x => ?_
+  change FreeMagma.of (suffixWord (x ∘ π) u) * .of (suffixWord (x ∘ π) v) = _
+  rw [suffixWord_permute, suffixWord_permute]
+  rfl
 
-/-- A finite mixture of measurable slice maps preserves a consistent system whenever
-the maps agree almost surely with the corresponding raw midpoint tables. -/
+private theorem aemeasurable_of_ae_suffix [Finite A] {n j : ℕ}
+    (u v : Fin j → Option A) {μ : Measure (M.MidpointGrid d a b (j + n))}
+    {S : M.MidpointGrid d a b (j + n) → M.MidpointGrid d a b n}
+    (hS : ∀ᵐ t ∂μ, (S t).val = suffixMidpointTable u v t) : AEMeasurable S μ := by
+  have hc := M.isCompact_midpointTermTables (M.isCompact_midpointPowerTables d a b n)
+  apply (MeasurableEmbedding.subtypeVal hc.isClosed.measurableSet).aemeasurable_comp_iff.mp
+  have h : Continuous (suffixMidpointTable (M := M) (d := d) (a := a) (b := b) (n := n) u v) :=
+    (continuous_pullMidpointTable _).comp continuous_subtypeVal
+  exact h.measurable.aemeasurable.congr (Filter.EventuallyEq.symm hS)
+
+/-- A finite mixture of slice maps preserves a consistent system whenever the maps
+agree almost surely with the raw midpoint tables. This suffices for almost everywhere
+measurability, so no separate measurability assumption is needed. -/
 theorem average_mem_of_ae_suffix [Fintype A] {I : Type*} [Fintype I]
     (w : I → ℝ≥0) (hw : ∑ i, w i = 1) {j : ℕ}
     (u v : I → Fin j → Option A) {μ : ∀ n, ProbabilityMeasure (M.MidpointGrid d a b n)}
     (hμ : μ ∈ M.midpointSystems d a b)
     (S : ∀ n, I → M.MidpointGrid d a b (j + n) → M.MidpointGrid d a b n)
-    (hSm : ∀ n i, Measurable (S n i)) (hS : ∀ n i,
+    (hS : ∀ n i,
       ∀ᵐ t ∂(μ (j + n) : Measure (M.MidpointGrid d a b (j + n))),
         (S n i t).val = suffixMidpointTable (u i) (v i) t) :
     (fun n => weightedImage w hw (S n) (μ (j + n))) ∈ M.midpointSystems d a b := by
+  have hSm (n i) := aemeasurable_of_ae_suffix (u i) (v i) (S := S n i) (hS n i)
+  let T (n i) := (hSm n i).mk (S n i)
+  have hTm (n i) : Measurable (T n i) := (hSm n i).measurable_mk
+  have hT (n i) : ∀ᵐ t ∂(μ (j + n) : Measure _),
+      (T n i t).val = suffixMidpointTable (u i) (v i) t := by
+    filter_upwards [(hSm n i).ae_eq_mk, hS n i] with t he ht
+    exact (congrArg Subtype.val he.symm).trans ht
+  have happly (n) {s} (hs : MeasurableSet s) :
+      weightedImage w hw (S n) (μ (j + n)) s = ∑ i, w i * μ (j + n) (T n i ⁻¹' s) := by
+    rw [weightedImage_apply _ _ _ _ (hSm n) hs]
+    exact Finset.sum_congr rfl fun i _ => congrArg (w i * ·)
+      (congrArg ENNReal.toNNReal (measure_congr ((hSm n i).ae_eq_mk.preimage s)))
   intro n
   constructor
   · intro π
     apply ProbabilityMeasure.eq_of_forall_apply_eq
     intro s hs
     rw [ProbabilityMeasure.map_apply _ (permute π).continuous.measurable.aemeasurable hs]
-    rw [weightedImage_apply _ _ _ (hSm n) _ ((permute π).continuous.measurable hs),
-      weightedImage_apply _ _ _ (hSm n) _ hs]
+    rw [happly n ((permute π).continuous.measurable hs), happly n hs]
     refine Finset.sum_congr rfl fun i _ => congrArg (w i * ·) ?_
     let ρ := permute (M := M) (d := d) (a := a) (b := b) (extendPerm j π)
     have hinv := (hμ (j + n)).1 (extendPerm j π)
-    have hρ := hS n i
+    have hρ := hT n i
     rw [← hinv, ProbabilityMeasure.toMeasure_map] at hρ
-    have he : (fun t => permute π (S n i t)) =ᵐ[(μ (j + n) : Measure _)]
-        (fun t => S n i (ρ t)) := by
-      filter_upwards [hS n i, ae_of_ae_map ρ.continuous.measurable.aemeasurable hρ] with t ht htρ
+    have he : (fun t => permute π (T n i t)) =ᵐ[(μ (j + n) : Measure _)]
+        (fun t => T n i (ρ t)) := by
+      filter_upwards [hT n i, ae_of_ae_map ρ.continuous.measurable.aemeasurable hρ] with t ht htρ
       apply Subtype.ext
       funext p q
-      change (S n i t).val (FreeMagma.map (fun x => x ∘ π) p) (FreeMagma.map (fun x => x ∘ π) q) = _
+      change (T n i t).val (FreeMagma.map (fun x => x ∘ π) p) (FreeMagma.map (fun x => x ∘ π) q) = _
       rw [ht, htρ]
       exact raw_permute (u i) (v i) π t p q
     calc
-      _ = (μ (j + n)) (ρ ⁻¹' (S n i ⁻¹' s)) :=
+      _ = (μ (j + n)) (ρ ⁻¹' (T n i ⁻¹' s)) :=
         congrArg ENNReal.toNNReal (measure_congr (he.preimage s))
       _ = _ := by rw [← ProbabilityMeasure.map_apply _ ρ.continuous.measurable.aemeasurable
-        (hSm _ _ hs), show (μ _).map ρ = _ from hinv]
+        (hTm _ _ hs), show (μ _).map ρ = _ from hinv]
   · apply ProbabilityMeasure.eq_of_forall_apply_eq
     intro s hs
-    rw [weightedImage_apply _ _ _ (hSm n) _ hs, ← (hμ (j + n)).2, restrictFirst_apply _ _ hs]
-    simp_rw [weightedImage_apply _ _ _ (hSm _) _ ((fixFirst _).continuous.measurable hs),
-      restrictFirst_apply _ _ (hSm _ _ hs), Finset.mul_sum]
+    rw [happly n hs, ← (hμ (j + n)).2, restrictFirst_apply _ _ hs]
+    simp_rw [happly _ ((fixFirst _).continuous.measurable hs),
+      restrictFirst_apply _ _ (hTm _ _ hs), Finset.mul_sum]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun z _ => ?_
-    have he : (fun t => fixFirst z (S (n + 1) i t)) =ᵐ[(μ (j + (n + 1)) : Measure _)]
-        (fun t => S n i (fixFirst z t)) := by
-      filter_upwards [hS (n + 1) i, ae_fixFirst_of_mem hμ (hS n i) z] with t ht htz
+    have he : (fun t => fixFirst z (T (n + 1) i t)) =ᵐ[(μ (j + (n + 1)) : Measure _)]
+        (fun t => T n i (fixFirst z t)) := by
+      filter_upwards [hT (n + 1) i, ae_fixFirst_of_mem hμ (hT n i) z] with t ht htz
       apply Subtype.ext
       funext p q
-      change (S (n + 1) i t).val (FreeMagma.map (Fin.cons z) p) (FreeMagma.map (Fin.cons z) q) = _
+      change (T (n + 1) i t).val (FreeMagma.map (Fin.cons z) p) (FreeMagma.map (Fin.cons z) q) = _
       rw [ht, htz]
       exact raw_fixFirst (u i) (v i) z t p q
     rw [mul_left_comm]
@@ -201,10 +221,9 @@ theorem linkedAverage_mem_midpointSystems [Fintype A] {I : Type*} [Fintype I]
     {j : ℕ} (u v : I → Fin j → Option A) (huv : ∀ i k, MidpointLinked a b (u i k) (v i k))
     {μ : ∀ n, ProbabilityMeasure (M.MidpointGrid d a b n)} (hμ : μ ∈ M.midpointSystems d a b) :
     (fun n => randomImage w hw (fun i => linkedSuffixAverage (u i) (v i) (huv i))
-      (μ (j + n))) ∈ M.midpointSystems d a b := by
-  exact average_mem_of_ae_suffix w hw u v hμ (fun n i => linkedSuffixAverage (u i) (v i) (huv i))
-    (fun n i => (linkedSuffixAverage (u i) (v i) (huv i)).continuous.measurable)
-    (fun n i => Filter.Eventually.of_forall fun t =>
+      (μ (j + n))) ∈ M.midpointSystems d a b :=
+  average_mem_of_ae_suffix w hw u v hμ (fun _ i => linkedSuffixAverage (u i) (v i) (huv i))
+    (fun _ i => Filter.Eventually.of_forall fun t =>
       funext fun p => funext (linkedSuffixAverage_apply (u i) (v i) (huv i) t p))
 
 end Cslib.CAT0.HadamardClass.MidpointGrid

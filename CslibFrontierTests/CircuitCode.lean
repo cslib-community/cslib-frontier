@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
+import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 import CslibFrontier.Computability.Circuit.Boolean.Tseitin
+import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 import CslibFrontier.Computability.MCSP.NP
@@ -24,8 +27,10 @@ Concrete codes, decoding boundaries, evaluation, certificates, CircuitValue, Cir
 generic binary-arity code checking, prefix-hardwiring, and Tseitin CNF satisfiability, plus the
 restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit codes: checking
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
-modulus, a family without circuits of polynomial bit size, and Laplace self-reducibility checks
-for permanent circuits and their polynomial-time code builders.
+modulus, a family without circuits of polynomial bit size, Laplace self-reducibility checks
+for permanent circuits and their polynomial-time code builders, permanent bit-graph boundary checks,
+and bounded existential projection in `NP`.
+Also checks the `2 ^ size` formal degree bound and concrete rational `PIT` witnesses.
 -/
 
 namespace Cslib.Complexity.Tests.CircuitCode
@@ -73,10 +78,24 @@ example :
 
 /-! ### The circuit value problem -/
 
+-- Encoded words of `CircuitValueInstance` match the pre-migration sigma-tuple encoding verbatim.
+example (x : CircuitValueInstance) :
+    encCircuitValue x =
+      encProd (encCircuit 1) encBits (⟨x.arity, x.circuit⟩, List.ofFn x.input) ∧
+    encCircuitValue x =
+      encProd (encProd encUnary encCode) encBits
+        ((x.arity, x.circuit.code), List.ofFn x.input) :=
+  ⟨rfl, rfl⟩
+
 example :
-    (⟨2, andNot, ![true, false]⟩ : Σ n, Circuit signature n 1 × BitString n) ∈ CircuitValue ∧
-      (⟨2, andNot, ![false, false]⟩ : Σ n, Circuit signature n 1 × BitString n) ∉ CircuitValue :=
-  ⟨mem_CircuitValue.2 (by decide), fun h => absurd (mem_CircuitValue.1 h) (by decide)⟩
+    ({ arity := 2, circuit := andNot, input := ![true, false] } : CircuitValueInstance) ∈
+      CircuitValue ∧
+    ({ arity := 2, circuit := andNot, input := ![false, false] } : CircuitValueInstance) ∉
+      CircuitValue ∧
+    encCircuitValue { arity := 2, circuit := andNot, input := ![true, false] } ≠
+      encCircuitValue { arity := 2, circuit := andNot, input := ![false, false] } :=
+  ⟨mem_CircuitValue.2 (by decide), fun h => absurd (mem_CircuitValue.1 h) (by decide),
+    by decide⟩
 
 /-! ### Circuit satisfiability -/
 
@@ -528,5 +547,113 @@ example (x : Fin (2 * 2) → ℤ) :
     rw [Subsingleton.elim j 0, ← Circuit.eval_polynomial, hzero, map_zero]
   rw [← code_laplaceStepCircuit, intModularOutputs_code]
   simp [hx]
+
+/-! ### Formal degree bound and rational `PIT` concrete witnesses -/
+
+-- The `2 ^ size` formal total-degree bound is sharp: `3` squaring gates reach degree `8 = 2 ^ 3`.
+example : ∃ c : Circuit (arithSignature ℚ) 1 1,
+    c.size = 3 ∧ (c.polynomial 0).totalDegree = 2 ^ c.size := by
+  obtain ⟨c, hc, hs⟩ := exists_circuit_pow_two_pow (K := ℚ) 3
+  have hdeg : (c.polynomial 0).totalDegree = 8 := by
+    rw [hc]
+    simp [powTwoPowFamily, MvPolynomial.totalDegree_X_pow]
+  have hle := c.totalDegree_polynomial_le_two_pow 0
+  have hsize : c.size = 3 := by
+    have : 8 ≤ 2 ^ c.size := hdeg ▸ hle
+    have : 3 ≤ c.size := by
+      by_contra hlt
+      have : c.size ≤ 2 := by omega
+      have : 2 ^ c.size ≤ 4 := (Nat.pow_le_pow_right (by omega) this).trans (by norm_num)
+      omega
+    omega
+  exact ⟨c, hsize, by rw [hdeg, hsize]; norm_num⟩
+
+-- Concrete rational cancellation instance (with non-unit denominators) vs nonzero circuit in `PIT`.
+example :
+    let c : Circuit (arithSignature ℚ) 1 1 :=
+      (Circuit.oneGate (σ := arithSignature ℚ) .add ![0, 1]).comp
+        (Circuit.pi ![
+          (Circuit.oneGate (σ := arithSignature ℚ) .mul ![0, 1]).comp
+            (Circuit.pi ![Circuit.wiring _ fun _ => 0,
+              Circuit.oneGate (.const (1 / 3 : ℚ)) Fin.elim0]),
+          (Circuit.oneGate (σ := arithSignature ℚ) .mul ![0, 1]).comp
+            (Circuit.pi ![Circuit.wiring _ fun _ => 0,
+              Circuit.oneGate (.const (-1 / 3 : ℚ)) Fin.elim0])])
+    (⟨1, c⟩ : Σ n, Circuit (arithSignature ℚ) n 1) ∈ PIT ∧
+      (⟨1, Circuit.wiring _ id⟩ : Σ n, Circuit (arithSignature ℚ) n 1) ∉ PIT := by
+  intro c
+  refine ⟨(mem_PIT_iff_forall_eval_zero c).mpr fun x => ?_, fun h =>
+    one_ne_zero ((mem_PIT_iff_forall_eval_zero _).mp h fun _ => 1)⟩
+  simp [c, arithInterpretation, arithInterpretationWith]
+  ring
+
+/-! ### Permanent verification and bounded existential projection in `NP` -/
+
+section PermanentVerification
+
+open Cslib.Complexity
+
+-- Positive and negative `bitGraph encBoolTable ZeroOnePermanent` checks: empty table (`perm = 1`),
+-- `2 × 2` all-ones (`perm = 2`, bit 1 set, bit 0 clear), asymmetric `2 × 2` (`perm = 1`),
+-- ragged table (`perm = 0`), and a non-canonical word outside the encoding image.
+example :
+    encProd encBoolTable encNat ([], 0) ∈ bitGraph encBoolTable ZeroOnePermanent ∧
+      encProd encBoolTable encNat ([[true, true], [true, true]], 1) ∈
+        bitGraph encBoolTable ZeroOnePermanent ∧
+      encProd encBoolTable encNat ([[true, true], [true, true]], 0) ∉
+        bitGraph encBoolTable ZeroOnePermanent ∧
+      encProd encBoolTable encNat ([[true, false], [true, true]], 0) ∈
+        bitGraph encBoolTable ZeroOnePermanent ∧
+      encProd encBoolTable encNat ([[true], []], 0) ∉
+        bitGraph encBoolTable ZeroOnePermanent ∧
+      ([] : List Bool) ∉ bitGraph encBoolTable ZeroOnePermanent := by
+  have h0 : ZeroOnePermanent [] = 1 := by decide
+  have h1 : ZeroOnePermanent [[true, true], [true, true]] = 2 := by decide
+  have h2 : ZeroOnePermanent [[true, false], [true, true]] = 1 := by decide
+  have h3 : ZeroOnePermanent [[true], []] = 0 := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact (answersBits_bitGraph encBoolTable ZeroOnePermanent [] 0).mpr (by rw [h0]; decide)
+  · exact (answersBits_bitGraph encBoolTable ZeroOnePermanent _ 1).mpr (by rw [h1]; decide)
+  · intro h
+    exact absurd ((answersBits_bitGraph encBoolTable ZeroOnePermanent _ 0).mp h)
+      (by rw [h1]; decide)
+  · exact (answersBits_bitGraph encBoolTable ZeroOnePermanent _ 0).mpr (by rw [h2]; decide)
+  · intro h
+    exact absurd ((answersBits_bitGraph encBoolTable ZeroOnePermanent _ 0).mp h)
+      (by rw [h3]; decide)
+  · rintro ⟨x, -, hx⟩
+    have hlen := congrArg List.length hx
+    simp only [length_encProd, List.length_nil] at hlen
+    omega
+
+-- Non-vacuous projection via `mem_NP_setOf_exists_mem`: words starting with `true` form a problem
+-- in `NP encBits`, with concrete positive (`[true, false]`) and negative (`[false]`) witnesses.
+example :
+    {w : List Bool | ∃ u : List Bool, (encBits u).length ≤ Polynomial.X.eval (encBits w).length ∧
+      w = true :: u} ∈ NP encBits ∧
+    [true, false] ∈ {w : List Bool | ∃ u : List Bool,
+      (encBits u).length ≤ Polynomial.X.eval (encBits w).length ∧ w = true :: u} ∧
+    [false] ∉ {w : List Bool | ∃ u : List Bool,
+      (encBits u).length ≤ Polynomial.X.eval (encBits w).length ∧ w = true :: u} := by
+  have hcons : ComputableInPolyTime (fun p : List Bool × List Bool => true :: p.2)
+      (encProd encBits encBits) encBits :=
+    ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true) (.snd _ _)
+  have hB : {p : List Bool × List Bool | p.1 = true :: p.2} ∈ NP (encProd encBits encBits) :=
+    P_subset_NP ⟨fun p => decide (p.1 = true :: p.2),
+      ComputableInPolyTime.decide_eq' (.fst _ _) hcons, fun p => by simp⟩
+  refine ⟨mem_NP_setOf_exists_mem Decoder.bits hB Polynomial.X, ⟨[false], by simp, rfl⟩, ?_⟩
+  rintro ⟨u, -, hu⟩
+  cases hu
+
+-- External client check: `PITInP` (via `polyTimeReducible_IntPIT_PIT`) and polynomial bit-size
+-- permanent circuits place the permanent bit graph in `NP ∩ coNP` via
+-- `PWithOracle_bitGraph_zeroOnePermanent_subset`.
+example (hPIT : PITInP) (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NP encBits ∩ coNP encBits :=
+  PWithOracle_bitGraph_zeroOnePermanent_subset
+    (polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)) hperm encBits
+    (mem_PWithOracle_self _)
+
+end PermanentVerification
 
 end CslibFrontierTests.IntArithCircuitCode
