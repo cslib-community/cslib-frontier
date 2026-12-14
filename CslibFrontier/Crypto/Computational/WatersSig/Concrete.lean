@@ -50,8 +50,8 @@ recovery, and concrete attack/sharpness witnesses for Waters (2005) standard-mod
   composes `WithinWatersSigControl` for `HashAndSign.baseForger` with `WithinCollisionControl` for
   `HashAndSign.collisionFinder` using explicit signature-length bound `watersSigLenBound`, giving
   concrete `Game.SuccWithin` transfer (`watersWordScheme_succWithin_of_cdh_and_collision`) and
-  asymptotic `WordSignatureScheme.EUFCMA` recovery (`eufCma_watersWordScheme_of_controlWithin`,
-  `eufCma_watersWordScheme_of_cdh_and_collisionControlWithin`).
+  asymptotic `WordSignatureScheme.EUFCMA` recovery
+  (`eufCma_watersWordScheme_of_cdh_and_collisionControlWithin`).
 * **Concrete breaks and sharpness:** `watersZeroForger` is a `0`-query uniform oracle-PPT forger
   winning `watersSignatureScheme.eufCmaGame` with probability at least
   `(P.G₀.order (description n) : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ n`
@@ -405,7 +405,7 @@ theorem length_watersSign_le (P : DecodablePairingGroupFamily) (description : �
       cEnc * ((P.G₀.encDesc d).length + 1) ^ kEnc)
     (n : ℕ) (keys : List Bool × List Bool)
     (hkeys : keys ∈ (ProbComp.eval (watersKeyGen P description n)).support)
-    (msg : List Bool) (_hmsg : msg.length = n) (sigWord : List Bool)
+    (msg : List Bool) (sigWord : List Bool)
     (hsig : sigWord ∈ (ProbComp.eval (watersSign P description keys.2 msg)).support) :
     sigWord.length ≤ watersSigLenBound P description cEnc kEnc n := by
   supp_cases hkeys [watersKeyGen] with ⟨a, _, b, _, α', _, αs, _, rfl⟩
@@ -524,8 +524,8 @@ theorem watersWordScheme_succWithin_of_cdh_and_collision (P : DecodablePairingGr
   intro n r adversary hA
   have hle := HashAndSign.succProbability_eufCmaGame_le
     (watersSignatureScheme P hSym description hDesc) H hH hlenEq
-    (fun m keys hkeys msg hmsg sig hsig =>
-      length_watersSign_le P description hlen m keys hkeys msg hmsg sig hsig)
+    (fun m keys hkeys msg _ sig hsig =>
+      length_watersSign_le P description hlen m keys hkeys msg sig hsig)
     adversary n
   have hsig := watersSignatureScheme_succWithin_of_cdhControl P hSym description hDesc hlen hCDH
     n r.sig _ hA.1
@@ -763,8 +763,8 @@ theorem not_watersWordControlWithin_of_collision (P : DecodablePairingGroupFamil
         ((watersWordScheme P hSym description hDesc H hH hlenEq).eufCmaGame adv n)) = 1 :=
     HashAndSign.succProbability_eufCmaGame_fixedCollisionForger
       (watersSignatureScheme P hSym description hDesc) H hH hlenEq
-      (fun k keys hkeys msg hmsg sig hsig =>
-        length_watersSign_le P description hlen k keys hkeys msg hmsg sig hsig)
+      (fun k keys hkeys msg _ sig hsig =>
+        length_watersSign_le P description hlen k keys hkeys msg sig hsig)
       hne hcoll n
   refine ⟨r, hrSig, hrColl, hw, hwin, fun hε => Game.SuccWithin.not_of_lt n r _ (hw n) ?_⟩
   rw [hwin]
