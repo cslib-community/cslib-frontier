@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Nick L. Leppelmeier
 -/
 
 module
@@ -16,10 +16,12 @@ public import Mathlib.Order.CompletePartialOrder
 /-!
 # ω-continuous semirings, full Kleene star, and normalized weighted automata at `ε`
 
-Extends `Cslib.Automata.Weighted` with ω-continuous semirings, full Kleene star semantics
-(summing all powers including at the empty word `ε`), rational closure under full star, finite
-weighted automata with `ε`-transitions (`EpsRep`), and Kuich's normalization theorem including
-exact behavior at `ε` ([Kuich1997], [Schutzenberger1961]).
+Unregistered intermediate step (pending an independent primary-source check against [Kuich1997]
+and [Schutzenberger1961] before results-inventory registration) extending `Cslib.Automata.Weighted`
+with ω-continuous semirings, full Kleene star semantics (summing all powers including at the empty
+word `ε`), rational closure under full star, finite weighted automata with `ε`-transitions
+(`EpsRep`), and a normalized `ε`-automaton equivalence at `ε` developed after [Kuich1997] and
+[Schutzenberger1961] (not yet a registered headline for those cited results).
 
 ## Main definitions
 
@@ -35,24 +37,29 @@ exact behavior at `ε` ([Kuich1997], [Schutzenberger1961]).
   unrestricted rational expression evaluation using full star.
 * `Cslib.Automata.Weighted.EpsRep`, `EpsRep.series`, `EpsRep.elimEps`, `EpsRep.IsNormalized`,
   `Rep.normalizeWithNil`: finite weighted automata with `ε`-transitions, matrix-star behavior,
-  `ε`-elimination, and Kuich's normal form including the empty word `ε`.
+  `ε`-elimination, and normalized `ε`-automaton construction including the empty word `ε`.
 
 ## Main results
 
 * `Series.fullStar_eq_kstar`: full star agrees with proper star on proper series.
 * `Series.fullStar_eq_mul_kstar`: reduction of full star to proper star via `scalarStar (f [])`.
 * `Series.isFullRational_iff_isRational`, `Series.isFullRational_iff_isRecognizable`:
-  equivalence of full-star rational closure, proper-star rational closure, and recognizability.
+  equivalence of full-star rational closure, proper-star rational closure, and recognizability
+  (unregistered step after [Kuich1997], [Schutzenberger1961]).
 * `EpsRep.series_eq_elimEps`: `ε`-elimination preserves exact matrix-star behavior at every word.
 * `Rep.normalizeWithNil_series`: normalized `ε`-automaton realization including at `ε`.
-* `Series.isFullRational_iff_exists_normalized_epsRep`: **Kuich's Normalization Theorem**
-  ([Kuich1997]).
+* `Series.isFullRational_iff_exists_normalized_epsRep`: equivalence between full-star rational
+  closure and normalized `ε`-automaton recognizability (unregistered step after [Kuich1997]).
 
 ## References
 
+Exact section, theorem, and page locators in the sources below have not yet undergone an
+independent primary-source check, so results-inventory registration is deferred:
+
 * [W. Kuich, *Semirings and Formal Power Series: Their Relevance to Formal Languages and Automata
-  Theory*][Kuich1997].
-* [M.-P. Schützenberger, *On the definition of a family of automata*][Schutzenberger1961].
+  Theory*][Kuich1997] (locator unverified).
+* [M.-P. Schützenberger, *On the definition of a family of automata*][Schutzenberger1961]
+  (locator unverified).
 -/
 
 public section
@@ -64,7 +71,7 @@ open scoped ENNReal
 
 section OmegaContinuousSemiring
 
-/-- An ω-continuous semiring ([Kuich1997]): an ordered semiring with `0 ≤ a` in which every
+/-- An ω-continuous semiring (after [Kuich1997]): an ordered semiring with `0 ≤ a` in which every
 ω-chain has a supremum `ωSup` and both addition and multiplication are ω-Scott continuous in each
 argument. -/
 class OmegaContinuousSemiring (F : Type*) extends
@@ -91,7 +98,7 @@ section OmegaSum
 variable {F : Type*} [OmegaContinuousSemiring F]
 
 /-- The monotone ω-chain of finite partial sums `∑ k ∈ Finset.range n, f k`. -/
-@[expose] def partialSumChain (f : ℕ → F) : OmegaCompletePartialOrder.Chain F where
+private def partialSumChain (f : ℕ → F) : OmegaCompletePartialOrder.Chain F where
   toFun n := ∑ k ∈ Finset.range n, f k
   monotone' m n hmn := by
     induction hmn with
@@ -103,7 +110,7 @@ variable {F : Type*} [OmegaContinuousSemiring F]
         simpa only [add_zero] using add_le_add_right (OmegaContinuousSemiring.zero_le (f k)) _)
 
 /-- Countable infinite sum `∑_{n=0}^∞ f n` defined as the ω-supremum of partial sums. -/
-@[expose] noncomputable def ωSum (f : ℕ → F) : F :=
+noncomputable def ωSum (f : ℕ → F) : F :=
   OmegaCompletePartialOrder.ωSup (partialSumChain f)
 
 theorem partialSum_le_ωSum (f : ℕ → F) (N : ℕ) :
@@ -199,8 +206,10 @@ section ScalarStar
 variable {F : Type*} [OmegaContinuousSemiring F]
 
 /-- Full Kleene star `∑_{n=0}^∞ a^n` of an element `a` in an ω-continuous semiring. -/
-@[expose] noncomputable def scalarStar (a : F) : F :=
+noncomputable def scalarStar (a : F) : F :=
   ωSum (fun n => a ^ n)
+
+theorem scalarStar_eq_ωSum (a : F) : scalarStar a = ωSum (fun n => a ^ n) := rfl
 
 theorem scalarStar_nonneg (a : F) : 0 ≤ scalarStar a :=
   ωSum_nonneg _
@@ -262,56 +271,6 @@ theorem mul_scalarStar_le_of_add_mul_le {a b x : F} (h : x * a + b ≤ x) :
 theorem scalarStar_zero : scalarStar (0 : F) = 1 := by
   rw [scalarStar, ωSum_eq_sum_of_vanish (N := 1) fun n hn => zero_pow (by omega)]
   simp only [Finset.range_one, Finset.sum_singleton, pow_zero]
-
-/-- Conway's sum-star identity on an ω-continuous semiring:
-`(a + b)* = a* · (b · a*)*`. -/
-theorem scalarStar_add (a b : F) :
-    scalarStar (a + b) = scalarStar a * scalarStar (b * scalarStar a) := by
-  set L := scalarStar (a + b)
-  set R := scalarStar a * scalarStar (b * scalarStar a)
-  refine le_antisymm ?_ ?_
-  · have hEq : R = (a + b) * R + 1 :=
-      calc R = (1 + a * scalarStar a) * scalarStar (b * scalarStar a) := by
-            dsimp only [R]
-            rw [one_add_mul_scalarStar]
-        _ = scalarStar (b * scalarStar a) + a * R := by
-            rw [_root_.add_mul, _root_.one_mul, _root_.mul_assoc]
-        _ = (1 + (b * scalarStar a) * scalarStar (b * scalarStar a)) + a * R := by
-            rw [one_add_mul_scalarStar]
-        _ = (1 + b * R) + a * R := by rw [_root_.mul_assoc b]
-        _ = (a + b) * R + 1 := by
-            rw [add_assoc, add_comm 1, ← _root_.add_mul b a R, add_comm b a]
-    simpa only [_root_.mul_one] using scalarStar_mul_le_of_mul_add_le hEq.ge
-  · have hL : L * a + (L * b + 1) ≤ L := by
-      rw [← add_assoc, ← _root_.mul_add, add_comm (L * (a + b)) 1, one_add_scalarStar_mul]
-    have h1 : (L * b + 1) * scalarStar a ≤ L := mul_scalarStar_le_of_add_mul_le hL
-    rw [_root_.add_mul, _root_.one_mul, _root_.mul_assoc] at h1
-    exact mul_scalarStar_le_of_add_mul_le h1
-
-/-- Conway's sum-star identity (right-skewed form) on an ω-continuous semiring:
-`(a + b)* = (a* · b)* · a*`. -/
-theorem scalarStar_add' (a b : F) :
-    scalarStar (a + b) = scalarStar (scalarStar a * b) * scalarStar a := by
-  set L := scalarStar (a + b)
-  set R := scalarStar (scalarStar a * b) * scalarStar a
-  refine le_antisymm ?_ ?_
-  · have hEq : R = R * (a + b) + 1 :=
-      calc R = scalarStar (scalarStar a * b) * (1 + scalarStar a * a) := by
-            dsimp only [R]
-            rw [one_add_scalarStar_mul]
-        _ = scalarStar (scalarStar a * b) + R * a := by
-            rw [_root_.mul_add, _root_.mul_one, ← _root_.mul_assoc]
-        _ = (1 + scalarStar (scalarStar a * b) * (scalarStar a * b)) + R * a := by
-            rw [one_add_scalarStar_mul]
-        _ = (1 + R * b) + R * a := by rw [← _root_.mul_assoc _ (scalarStar a) b]
-        _ = R * (a + b) + 1 := by
-            rw [add_assoc, add_comm 1, ← _root_.mul_add R b a, add_comm b a]
-    simpa only [_root_.one_mul] using mul_scalarStar_le_of_add_mul_le hEq.ge
-  · have hL : a * L + (b * L + 1) ≤ L := by
-      rw [← add_assoc, ← _root_.add_mul, add_comm ((a + b) * L) 1, one_add_mul_scalarStar]
-    have h1 : scalarStar a * (b * L + 1) ≤ L := scalarStar_mul_le_of_mul_add_le hL
-    rw [_root_.mul_add, _root_.mul_one, ← _root_.mul_assoc] at h1
-    exact scalarStar_mul_le_of_mul_add_le h1
 
 end ScalarStar
 
@@ -419,14 +378,6 @@ theorem scalarStar_enat_one : scalarStar (1 : ℕ∞) = ⊤ := by
     | succ k ih => rw [Nat.cast_succ, Finset.sum_range_succ, one_pow, ih]
   exact hsum n ▸ partialSum_le_ωSum _ n
 
-theorem scalarStar_ennreal_one : scalarStar (1 : ℝ≥0∞) = ⊤ := by
-  refine top_le_iff.mp (ENNReal.iSup_natCast ▸ iSup_le fun n => ?_)
-  have hsum (k : ℕ) : (k : ℝ≥0∞) = ∑ j ∈ Finset.range k, (1 : ℝ≥0∞) ^ j := by
-    induction k with
-    | zero => simp only [Nat.cast_zero, Finset.range_zero, Finset.sum_empty]
-    | succ k ih => rw [Nat.cast_succ, Finset.sum_range_succ, one_pow, ih]
-  exact hsum n ▸ partialSum_le_ωSum _ n
-
 end Instances
 
 end OmegaContinuousSemiring
@@ -445,8 +396,11 @@ variable {F : Type*} [OmegaContinuousSemiring F] {Ω : Type*}
 
 /-- Full Kleene star `∑_{n=0}^∞ f^n` of a formal power series over an ω-continuous semiring,
 summing all Cauchy powers (including powers of `f []` at the empty word `ε`). -/
-@[expose] noncomputable def Series.fullStar (f : Series F Ω) : Series F Ω :=
+noncomputable def Series.fullStar (f : Series F Ω) : Series F Ω :=
   fun w => ωSum (fun n => Series.pow f n w)
+
+theorem Series.fullStar_apply (f : Series F Ω) (w : List Ω) :
+    Series.fullStar f w = ωSum (fun n => Series.pow f n w) := rfl
 
 theorem Series.fullStar_nil (f : Series F Ω) : Series.fullStar f [] = scalarStar (f []) := by
   simp only [Series.fullStar, Series.pow_nil, scalarStar]
@@ -491,87 +445,70 @@ theorem Series.fullStar_eq_one_add_mul_right (f : Series F Ω) :
           ωSum (fun n => Series.pow f n (w.take k)) * f (w.drop k) := by
         refine Finset.sum_congr rfl fun k _ => (ωSum_mul _ _).symm
 
-theorem Series.fullStar_mul_le {f g h : Series F Ω}
-    (hle : ∀ w, (Series.mul f h + g) w ≤ h w) (w : List Ω) :
-    Series.mul (Series.fullStar f) g w ≤ h w := by
-  have hN (N : ℕ) (u : List Ω) :
-      Series.mul (fun v => ∑ n ∈ range N, Series.pow f n v) g u ≤ h u := by
+private theorem sum_range_pow_succ_left (f : Series F Ω) (N : ℕ) :
+    ∑ n ∈ range (N + 1), Series.pow f n =
+      Series.one + Series.mul f (∑ n ∈ range N, Series.pow f n) := by
+  rw [Finset.sum_range_succ', add_comm, Series.mul_sum]
+  simp_rw [Series.pow_succ_left]
+  rfl
+
+private theorem sum_range_pow_succ_right (f : Series F Ω) (N : ℕ) :
+    ∑ n ∈ range (N + 1), Series.pow f n =
+      Series.one + Series.mul (∑ n ∈ range N, Series.pow f n) f := by
+  rw [Finset.sum_range_succ', add_comm, Series.sum_mul]
+  rfl
+
+private theorem fullStar_op_le
+    (op : Series F Ω → Series F Ω → Series F Ω)
+    (hop_zero : ∀ g, op 0 g = 0)
+    (hop_mono : ∀ f {g₁ g₂}, (∀ u, g₁ u ≤ g₂ u) → ∀ u, op f g₁ u ≤ op f g₂ u)
+    (hop_step : ∀ f N g, op (∑ n ∈ range (N + 1), Series.pow f n) g =
+      op f (op (∑ n ∈ range N, Series.pow f n) g) + g)
+    (hop_sum : ∀ N f g w,
+      (∑ n ∈ range N, op (Series.pow f n) g w) = op (∑ n ∈ range N, Series.pow f n) g w)
+    {f g h : Series F Ω}
+    (hop_ω : ∀ w, op (Series.fullStar f) g w = ωSum (fun n => op (Series.pow f n) g w))
+    (hle : ∀ w, (op f h + g) w ≤ h w) (w : List Ω) :
+    op (Series.fullStar f) g w ≤ h w := by
+  have hN (N : ℕ) (u : List Ω) : op (∑ n ∈ range N, Series.pow f n) g u ≤ h u := by
     induction N generalizing u with
     | zero =>
-      simp only [Finset.range_zero, Finset.sum_empty]
-      have hzero : Series.mul (fun _ => (0 : F)) g = 0 := Series.zero_mul g
-      rw [hzero]
+      rw [Finset.range_zero, Finset.sum_empty, hop_zero]
       exact OmegaContinuousSemiring.zero_le (h u)
     | succ N ih =>
-      let S : Series F Ω := fun v => ∑ n ∈ range N, Series.pow f n v
-      have hsum : (fun v => ∑ n ∈ range (N + 1), Series.pow f n v) =
-          Series.one + Series.mul f S := by
-        funext v
-        rw [Finset.sum_range_succ', Pi.add_apply, add_comm]
-        refine congrArg₂ (· + ·) rfl ?_
-        calc ∑ n ∈ range N, Series.pow f (n + 1) v
-            = ∑ n ∈ range N, Series.mul f (Series.pow f n) v := by
-              refine Finset.sum_congr rfl fun n _ => congrFun (Series.pow_succ_left f n) v
-          _ = (∑ n ∈ range N, Series.mul f (Series.pow f n)) v := (Finset.sum_apply _ _ _).symm
-          _ = Series.mul f S v := by
-              have hS : (∑ n ∈ range N, Series.pow f n) = S := by
-                ext u'
-                exact Finset.sum_apply u' (range N) (Series.pow f)
-              rw [← Series.mul_sum, hS]
-      rw [hsum, Series.add_mul, Series.one_mul, Series.mul_assoc, Pi.add_apply, add_comm]
-      exact (add_le_add_left (series_mul_le_left f ih u) (g u)).trans (hle u)
-  calc Series.mul (Series.fullStar f) g w
-      = ∑ k ∈ range (w.length + 1),
-          ωSum (fun n => Series.pow f n (w.take k) * g (w.drop k)) := by
-        refine Finset.sum_congr rfl fun k _ => ωSum_mul _ _
-    _ = ωSum (fun n => Series.mul (Series.pow f n) g w) := sum_ωSum _ _
-    _ ≤ h w := ωSum_le _ fun N => by
-        have hsum : (∑ n ∈ range N, Series.mul (Series.pow f n) g w) =
-            Series.mul (fun v => ∑ n ∈ range N, Series.pow f n v) g w := by
-          simp only [Series.mul, Finset.sum_mul]
-          exact Finset.sum_comm
-        rw [hsum]
-        exact hN N w
+      rw [hop_step, Pi.add_apply]
+      exact (add_le_add_right (hop_mono f ih u) (g u)).trans (hle u)
+  rw [hop_ω]
+  exact ωSum_le _ fun N => (hop_sum N f g w).symm ▸ hN N w
+
+theorem Series.fullStar_mul_le {f g h : Series F Ω}
+    (hle : ∀ w, (Series.mul f h + g) w ≤ h w) (w : List Ω) :
+    Series.mul (Series.fullStar f) g w ≤ h w :=
+  fullStar_op_le Series.mul Series.zero_mul (fun a {_ _} => series_mul_le_left a)
+    (fun f' N g' => by
+      rw [sum_range_pow_succ_left, Series.add_mul, Series.one_mul, Series.mul_assoc, add_comm])
+    (fun N f' g' u =>
+      (Finset.sum_apply u (range N) (fun n => Series.mul (Series.pow f' n) g')).symm.trans
+        (congrFun (Series.sum_mul (range N) (Series.pow f') g').symm u))
+    (fun u => (Finset.sum_congr rfl fun k _ =>
+        ωSum_mul (fun n => Series.pow f n (u.take k)) (g (u.drop k))).trans
+      (sum_ωSum (range (u.length + 1)) fun k n => Series.pow f n (u.take k) * g (u.drop k)))
+    hle w
 
 theorem Series.mul_fullStar_le {f g h : Series F Ω}
     (hle : ∀ w, (Series.mul h f + g) w ≤ h w) (w : List Ω) :
-    Series.mul g (Series.fullStar f) w ≤ h w := by
-  have hN (N : ℕ) (u : List Ω) :
-      Series.mul g (fun v => ∑ n ∈ range N, Series.pow f n v) u ≤ h u := by
-    induction N generalizing u with
-    | zero =>
-      simp only [Finset.range_zero, Finset.sum_empty]
-      have hzero : Series.mul g (fun _ => (0 : F)) = 0 := Series.mul_zero g
-      rw [hzero]
-      exact OmegaContinuousSemiring.zero_le (h u)
-    | succ N ih =>
-      let S : Series F Ω := fun v => ∑ n ∈ range N, Series.pow f n v
-      have hsum : (fun v => ∑ n ∈ range (N + 1), Series.pow f n v) =
-          Series.one + Series.mul S f := by
-        funext v
-        rw [Finset.sum_range_succ', Pi.add_apply, add_comm]
-        refine congrArg₂ (· + ·) rfl ?_
-        calc ∑ n ∈ range N, Series.pow f (n + 1) v
-            = (∑ n ∈ range N, Series.mul (Series.pow f n) f) v := (Finset.sum_apply _ _ _).symm
-          _ = Series.mul S f v := by
-              have hS : (∑ n ∈ range N, Series.pow f n) = S := by
-                ext u'
-                exact Finset.sum_apply u' (range N) (Series.pow f)
-              rw [← Series.sum_mul, hS]
-      rw [hsum, Series.mul_add, Series.mul_one, ← Series.mul_assoc, Pi.add_apply, add_comm]
-      exact (add_le_add_left (series_mul_le_right f ih u) (g u)).trans (hle u)
-  calc Series.mul g (Series.fullStar f) w
-      = ∑ k ∈ range (w.length + 1),
-          ωSum (fun n => g (w.take k) * Series.pow f n (w.drop k)) := by
-        refine Finset.sum_congr rfl fun k _ => mul_ωSum _ _
-    _ = ωSum (fun n => Series.mul g (Series.pow f n) w) := sum_ωSum _ _
-    _ ≤ h w := ωSum_le _ fun N => by
-        have hsum : (∑ n ∈ range N, Series.mul g (Series.pow f n) w) =
-            Series.mul g (fun v => ∑ n ∈ range N, Series.pow f n v) w := by
-          simp only [Series.mul, Finset.mul_sum]
-          exact Finset.sum_comm
-        rw [hsum]
-        exact hN N w
+    Series.mul g (Series.fullStar f) w ≤ h w :=
+  fullStar_op_le (fun a b => Series.mul b a) Series.mul_zero
+    (fun a {_ _} => series_mul_le_right a)
+    (fun f' N g' => by
+      rw [sum_range_pow_succ_right, Series.mul_add, Series.mul_one, ← Series.mul_assoc, add_comm])
+    (fun N f' g' u =>
+      (Finset.sum_apply u (range N) (fun n => Series.mul g' (Series.pow f' n))).symm.trans
+        (congrFun (Series.mul_sum g' (range N) (Series.pow f')).symm u))
+    (fun u => (Finset.sum_congr rfl fun k _ =>
+        mul_ωSum (g (u.take k)) (fun n => Series.pow f n (u.drop k))).trans
+      (sum_ωSum (range (u.length + 1)) fun k n => g (u.take k) * Series.pow f n (u.drop k)))
+    hle w
 
 /-- On proper (quasiregular) series, `Series.fullStar` coincides with proper star `Series.kstar`. -/
 theorem Series.fullStar_eq_kstar {f : Series F Ω} (hf : Series.IsProper f) :
@@ -683,7 +620,7 @@ section FullRationalClosure
 variable {F : Type*} [OmegaContinuousSemiring F] {Ω : Type*}
 
 /-- Rational closure of scalars and letters under addition, Cauchy product, and unrestricted
-full Kleene star over an ω-continuous semiring ([Kuich1997]). -/
+full Kleene star over an ω-continuous semiring (after [Kuich1997]). -/
 inductive Series.IsFullRational [DecidableEq Ω] : Series F Ω → Prop
   /-- A scalar multiple of the unit series `1`. -/
   | const (c : F) : Series.IsFullRational (c • Series.one)
@@ -775,7 +712,8 @@ theorem Series.isFullRational_iff_isRational [DecidableEq Ω] {f : Series F Ω} 
       rw [← Series.fullStar_eq_kstar hp]
       exact ih.fullStar
 
-/-- Kleene–Schützenberger equivalence under full-star rational closure over an ω-continuous
+/-- Unregistered step after [Kuich1997] and [Schutzenberger1961] (not yet source-checked for the
+results inventory): full-star rational closure coincides with recognizability over an ω-continuous
 semiring and finite alphabet. -/
 theorem Series.isFullRational_iff_isRecognizable [Finite Ω] [DecidableEq Ω] {f : Series F Ω} :
     Series.IsFullRational f ↔ Series.IsRecognizable f :=
@@ -788,9 +726,13 @@ section EpsAutomata
 variable {F : Type*} [OmegaContinuousSemiring F] {Ω : Type*}
 
 /-- Full Kleene star `∑_{n=0}^∞ M^n` of a finite square matrix over an ω-continuous semiring. -/
-@[expose] noncomputable def matrixFullStar {Q : Type*} [Fintype Q] [DecidableEq Q]
+noncomputable def matrixFullStar {Q : Type*} [Fintype Q] [DecidableEq Q]
     (M : Matrix Q Q F) : Matrix Q Q F :=
   Matrix.of fun p q => ωSum (fun n => (M ^ n) p q)
+
+theorem matrixFullStar_apply {Q : Type*} [Fintype Q] [DecidableEq Q]
+    (M : Matrix Q Q F) (p q : Q) :
+    matrixFullStar M p q = ωSum (fun n => (M ^ n) p q) := rfl
 
 theorem one_add_mul_matrixFullStar {Q : Type*} [Fintype Q] [DecidableEq Q]
     (M : Matrix Q Q F) : 1 + M * matrixFullStar M = matrixFullStar M := by
@@ -872,8 +814,7 @@ theorem matrixFullStar_eq_one_add_of_sq_eq_zero {Q : Type*} [Fintype Q] [Decidab
   rw [Finset.sum_range_succ, Finset.sum_range_one, pow_zero, pow_one, Matrix.add_apply]
 
 /-- A finite weighted automaton with `ε`-transitions (`muNil`) and letter transitions (`mu`)
-over state space `Q`, matching Kuich's finite `A`-automaton `𝔄 = (Q, M, S, P)`
-([Kuich1997]). -/
+over state space `Q` (after Kuich's finite `A`-automaton `𝔄 = (Q, M, S, P)` in [Kuich1997]). -/
 structure EpsRep (F Ω Q : Type*) where
   /-- Initial state weights `S`. -/
   lam : Q → F
@@ -894,7 +835,7 @@ namespace EpsRep
   gam := r.gam
 
 /-- Transition matrix of formal power series `M ∈ (Series F Ω)^{Q × Q}` associated to `r`. -/
-@[expose] def transMatrix {F Ω Q : Type*} [Semiring F] (r : EpsRep F Ω Q) :
+private def transMatrix {F Ω Q : Type*} [Semiring F] (r : EpsRep F Ω Q) :
     Matrix Q Q (Series F Ω) :=
   Matrix.of fun p q w =>
     match w with
@@ -903,28 +844,37 @@ namespace EpsRep
     | _ :: _ :: _ => 0
 
 /-- Cauchy matrix powers `M^n` of a matrix of formal power series. -/
-@[expose] def matrixSeriesPow {F Ω Q : Type*} [Semiring F] [Fintype Q] [DecidableEq Q]
+private def matrixSeriesPow {F Ω Q : Type*} [Semiring F] [Fintype Q] [DecidableEq Q]
     (M : Matrix Q Q (Series F Ω)) : ℕ → Matrix Q Q (Series F Ω)
   | 0 => Matrix.of fun p q => if p = q then Series.one else 0
   | n + 1 => Matrix.of fun p q => ∑ k : Q, Series.mul (M p k) (matrixSeriesPow M n k q)
 
 /-- Full Kleene star `M* = ∑_{n=0}^∞ M^n` of a matrix of formal power series. -/
-@[expose] noncomputable def matrixSeriesStar {F Ω Q : Type*} [OmegaContinuousSemiring F]
+noncomputable def matrixSeriesStar {F Ω Q : Type*} [OmegaContinuousSemiring F]
     [Fintype Q] [DecidableEq Q] (M : Matrix Q Q (Series F Ω)) : Matrix Q Q (Series F Ω) :=
   Matrix.of fun p q w => ωSum (fun n => matrixSeriesPow M n p q w)
 
 /-- Behavior `‖r‖ = S · M* · P` of a finite weighted automaton with `ε`-transitions
-([Kuich1997]). -/
-@[expose] noncomputable def series {F Ω Q : Type*} [OmegaContinuousSemiring F] [Fintype Q]
+(after [Kuich1997]). -/
+noncomputable def series {F Ω Q : Type*} [OmegaContinuousSemiring F] [Fintype Q]
     [DecidableEq Q] (r : EpsRep F Ω Q) : Series F Ω :=
   fun w => ∑ p : Q, ∑ q : Q, r.lam p * matrixSeriesStar r.transMatrix p q w * r.gam q
 
 /-- Eliminate `ε`-transitions from `r` using the full Kleene star `matrixFullStar r.muNil`. -/
-@[expose] noncomputable def elimEps {F Ω Q : Type*} [OmegaContinuousSemiring F] [Fintype Q]
+noncomputable def elimEps {F Ω Q : Type*} [OmegaContinuousSemiring F] [Fintype Q]
     [DecidableEq Q] (r : EpsRep F Ω Q) : Rep F Ω Q where
   lam := r.lam ᵥ* matrixFullStar r.muNil
   mu a := r.mu a * matrixFullStar r.muNil
   gam := r.gam
+
+@[simp] theorem elimEps_lam {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q) :
+    r.elimEps.lam = r.lam ᵥ* matrixFullStar r.muNil := rfl
+
+@[simp] theorem elimEps_mu {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q)
+    (a : Ω) : r.elimEps.mu a = r.mu a * matrixFullStar r.muNil := rfl
+
+@[simp] theorem elimEps_gam {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q) :
+    r.elimEps.gam = r.gam := rfl
 
 /-- Left recursion `M* = 1 + M · M*` for the full Kleene star of a matrix of formal power series.
 -/
@@ -1144,7 +1094,7 @@ theorem ofRep_series {Q : Type*} [Fintype Q] [DecidableEq Q] (r : Rep F Ω Q) :
     exact Matrix.mul_one (mu a)
   rw [helim]
 
-/-- Kuich's normalized finite weighted automaton with `ε`-transitions ([Kuich1997]): distinct
+/-- Normalized finite weighted automaton with `ε`-transitions (after [Kuich1997]): distinct
 single initial state `i` (weight `1`, no incoming transitions) and single final state `e`
 (weight `1`, no outgoing transitions), with `ε`-transitions supported only on `(i, e)`. -/
 structure IsNormalized {F Ω Q : Type*} [Semiring F] [DecidableEq Q]
@@ -1238,9 +1188,9 @@ theorem IsNormalized.series_ne_nil {Q : Type*} [Fintype Q] [DecidableEq Q]
 
 end EpsRep
 
-/-- Kuich's normalized `ε`-automaton obtained from any `Rep`: retains `r.normalize`'s single
-initial state `none`, distinct single final state `some none`, and letter transitions, and places
-the constant term `r.lam ⬝ᵥ r.gam` on the single `ε`-edge `(none, some none)`. -/
+/-- Normalized `ε`-automaton (after [Kuich1997]) obtained from any `Rep`: retains `r.normalize`'s
+single initial state `none`, distinct single final state `some none`, and letter transitions, and
+places the constant term `r.lam ⬝ᵥ r.gam` on the single `ε`-edge `(none, some none)`. -/
 @[expose] def Rep.normalizeWithNil {F Ω Q : Type*} [Semiring F] [Fintype Q] (r : Rep F Ω Q) :
     EpsRep F Ω (Option (Option Q)) where
   lam := r.normalize.lam
@@ -1311,9 +1261,10 @@ theorem Series.isRecognizable_iff_exists_normalized_epsRep {f : Series F Ω} :
     rw [EpsRep.series_eq_elimEps]
     exact Series.isRecognizable_iff_exists_rep.2 ⟨Q, hQ, r.elimEps, rfl⟩
 
-/-- **Kuich's Normalization Theorem** ([Kuich1997]): over any ω-continuous semiring and finite
-alphabet, a formal power series belongs to the full-star rational closure if and only if it is the
-behavior of a normalized finite weighted automaton (including equality at the empty word `ε`). -/
+/-- Unregistered step after [Kuich1997] (not yet source-checked for the results inventory): over any
+ω-continuous semiring and finite alphabet, a formal power series belongs to the full-star rational
+closure if and only if it is the behavior of a normalized finite weighted automaton (including
+equality at the empty word `ε`). -/
 theorem Series.isFullRational_iff_exists_normalized_epsRep [Finite Ω] [DecidableEq Ω]
     {f : Series F Ω} :
     Series.IsFullRational f ↔
