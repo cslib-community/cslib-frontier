@@ -7,10 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordWords
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Mathlib.Tactic.FinCases
 
 /-!
 # Check the leaves against the processor word
@@ -37,7 +38,7 @@ open Cslib.WordRAM
 
 /-- The adjacent counter cells for the false and true inputs match the stored bit. -/
 @[expose] def PairMatches (mem : ℕ → ℕ) (word cell : ℕ) : Prop :=
-  mem cell = 1 - mem word ∧ mem (cell + 1) = mem word
+  mem cell + mem word = 1 ∧ mem (cell + 1) = mem word
 
 /-- Comparing the physical counter pairs with the word is equivalent to testing the exponent. -/
 theorem pairs_iff_exponent {n : ℕ} (word : Fin n → Bool) (histogram : Fin (n * 2) →₀ ℕ)
@@ -142,35 +143,36 @@ private theorem fetch_exec (q : State) (hbit : q.mem q.word ≤ 1) (hf : Fits w 
     · rfl
   all_goals assumption
 
-open Classical in
-private noncomputable def checked (q : State) : State :=
+private instance (q : State) : Decidable (PairMatches q.mem q.word q.bank) := by
+  unfold PairMatches
+  infer_instance
+
+private def checked (q : State) : State :=
   { fetched q with ok := if PairMatches q.mem q.word q.bank then q.ok else 0 }
 
-private theorem check_exec (q : State) :
+private theorem check_exec (q : State) (hb : q.mem q.word ≤ 1) :
     ExecWithin w check (fetched q).data (checked q).data 4 := by
-  by_cases h0 : q.mem q.bank = 1 - q.mem q.word
-  · have hc0 : (Cond.eq foundFalse expectedFalse).Holds (fetched q).data := h0
+  have rejectState (h : ¬PairMatches q.mem q.word q.bank) :
+      (checked q).data = (fetched q).data.set verdict 0 := by
+    simp only [checked, h, ↓reduceIte]
+    apply Data.ext
+    · funext i
+      fin_cases i <;> rfl
+    · rfl
+  by_cases h0 : q.mem q.bank + q.mem q.word = 1
+  · have hc0 : (Cond.eq foundFalse expectedFalse).Holds (fetched q).data :=
+      show q.mem q.bank = 1 - q.mem q.word by omega
     by_cases h1 : q.mem (q.bank + 1) = q.mem q.word
     · have hc1 : (Cond.eq foundTrue expectedTrue).Holds (fetched q).data := h1
-      simp only [checked, PairMatches, h0, h1, and_self, ↓reduceIte, check, keep]
+      have h : PairMatches q.mem q.word q.bank := ⟨h0, h1⟩
+      simp only [checked, h, ↓reduceIte, check, keep]
       exact ((Exec.copy_self.within.branch_pos hc1).branch_pos hc0).mono (by omega)
     · have hc1 : ¬(Cond.eq foundTrue expectedTrue).Holds (fetched q).data := h1
-      have hstate : (checked q).data = (fetched q).data.set verdict 0 := by
-        simp only [checked, PairMatches, h1, and_false, ↓reduceIte]
-        apply Data.ext
-        · funext i
-          fin_cases i <;> rfl
-        · rfl
-      rw [hstate]
+      rw [rejectState fun h => h1 h.2]
       exact (Exec.copy.within.branch_neg hc1).branch_pos hc0
-  · have hc0 : ¬(Cond.eq foundFalse expectedFalse).Holds (fetched q).data := h0
-    have hstate : (checked q).data = (fetched q).data.set verdict 0 := by
-      simp only [checked, PairMatches, h0, false_and, ↓reduceIte]
-      apply Data.ext
-      · funext i
-        fin_cases i <;> rfl
-      · rfl
-    rw [hstate]
+  · have hc0 : ¬(Cond.eq foundFalse expectedFalse).Holds (fetched q).data :=
+      show q.mem q.bank ≠ 1 - q.mem q.word by omega
+    rw [rejectState fun h => h0 h.1]
     exact (Exec.copy.within.branch_neg hc0).mono (by omega)
 
 private def advanced (q : State) : State :=
@@ -191,16 +193,15 @@ private theorem advance_exec (q : State) (hp : 0 < q.count)
 private theorem loop_exec (k : ℕ) (q : State) (hk : q.count = k)
     (hword : Fits w (q.word + k)) (hbank : Fits w (q.bank + 2 * k))
     (hbits : ∀ i < k, q.mem (q.word + i) ≤ 1) :
-    ∃ y, ExecWithin w code q.data y (14 * k + 2) ∧ y.mem = q.mem ∧
+    ∃ y, ExecWithin w code q.data y (14 * k + 2) ∧ y.mem = q.mem ∧ y.regs verdict ≤ q.ok ∧
       (y.regs verdict = 1 ↔
         q.ok = 1 ∧ ∀ i < k, PairMatches q.mem (q.word + i) (q.bank + 2 * i)) := by
-  classical
   induction k generalizing q with
   | zero =>
     have hstop : ¬(Cond.lt zero countReg).Holds q.data := by
       change ¬0 < q.count
       omega
-    exact ⟨q.data, .loop_exit hstop, rfl, by change q.ok = 1 ↔ _; simp⟩
+    exact ⟨q.data, .loop_exit hstop, rfl, le_rfl, by change q.ok = 1 ↔ _; simp⟩
   | succ k ih =>
     let q' := advanced (checked q)
     have hgo : (Cond.lt zero countReg).Holds q.data := by
@@ -211,7 +212,7 @@ private theorem loop_exec (k : ℕ) (q : State) (hk : q.count = k)
     have hc : Fits w q.count := hword.of_le (by omega)
     have hb : q.mem q.word ≤ 1 := by simpa only [Nat.add_zero] using hbits 0 (by omega)
     have ha := advance_exec (checked q) hgo hword' hc
-    have hbody := (fetch_exec q hb hf).within.seq ((check_exec q).seq ha.within)
+    have hbody := (fetch_exec q hb hf).within.seq ((check_exec q hb).seq ha.within)
     have hcount : q'.count = k := by
       change q.count - 1 = k
       omega
@@ -219,44 +220,36 @@ private theorem loop_exec (k : ℕ) (q : State) (hk : q.count = k)
       change q.mem (q.word + 1 + i) ≤ 1
       rw [show q.word + 1 + i = q.word + (i + 1) by omega]
       exact hbits (i + 1) (by omega)
-    obtain ⟨y, hy, hm, hv⟩ := ih q' hcount
+    obtain ⟨y, hy, hm, hle, hv⟩ := ih q' hcount
       (hword.of_le (show q.word + 1 + k ≤ q.word + (k + 1) by omega))
       (hbank.of_le (show q.bank + 2 + 2 * k ≤ q.bank + 2 * (k + 1) by omega)) hbits'
-    refine ⟨y, (ExecWithin.loop_iter hgo hbody hy).mono (by omega), hm, ?_⟩
+    have hokle : q'.ok ≤ q.ok := by
+      change (if PairMatches q.mem q.word q.bank then q.ok else 0) ≤ q.ok
+      split <;> simp
+    refine ⟨y, (ExecWithin.loop_iter hgo hbody hy).mono (by omega), hm, hle.trans hokle, ?_⟩
     rw [hv]
     have hok : q'.ok = 1 ↔ q.ok = 1 ∧ PairMatches q.mem q.word q.bank := by
       change (if PairMatches q.mem q.word q.bank then q.ok else 0) = 1 ↔ _
       by_cases h : PairMatches q.mem q.word q.bank <;> simp [h]
-    rw [hok]
-    constructor
-    · rintro ⟨⟨hvalid, hhead⟩, htail⟩
-      refine ⟨hvalid, fun i hi => ?_⟩
-      cases i with
-      | zero => exact hhead
-      | succ i =>
-        have hh := htail i (by omega)
-        change PairMatches q.mem (q.word + 1 + i) (q.bank + 2 + 2 * i) at hh
-        simpa only [show q.word + 1 + i = q.word + i.succ by omega,
-          show q.bank + 2 + 2 * i = q.bank + 2 * i.succ by omega] using hh
-    · rintro ⟨hvalid, h⟩
-      refine ⟨⟨hvalid, h 0 (by omega)⟩, fun i hi => ?_⟩
-      change PairMatches q.mem (q.word + 1 + i) (q.bank + 2 + 2 * i)
-      rw [show q.word + 1 + i = q.word + i.succ by omega,
-        show q.bank + 2 + 2 * i = q.bank + 2 * i.succ by omega]
-      exact h i.succ (by omega)
+    rw [hok, Nat.forall_lt_succ_left]
+    simp only [Nat.add_zero, Nat.mul_zero, and_assoc]
+    have hw (i : ℕ) : q'.word + i = q.word + i.succ := by change q.word + 1 + i = _; omega
+    have hb' (i : ℕ) : q'.bank + 2 * i = q.bank + 2 * i.succ := by
+      change q.bank + 2 + 2 * i = _
+      omega
+    simp only [hw, hb', show q'.mem = q.mem from rfl]
 
-/-- Comparing all bits takes fourteen ticks per bit plus two and leaves the memory unchanged. -/
-theorem exec {n : ℕ} (word : Fin n → Bool) (mem : ℕ → ℕ) (src base : ℕ)
+/-- Comparing all bits takes at most fourteen ticks per bit plus two. The output is
+Boolean, and the loop leaves memory unchanged. -/
+theorem exec (n : ℕ) (mem : ℕ → ℕ) (src base : ℕ)
     (hword : Fits w (src + n)) (hbank : Fits w (base + 2 * n))
-    (hbits : ∀ i : Fin n, mem (src + i.val) = (word i).toNat) :
+    (hbits : ∀ i : Fin n, mem (src + i.val) ≤ 1) :
     ∃ y, ExecWithin w code (initial src base n mem) y (14 * n + 2) ∧ y.mem = mem ∧
+      y.regs verdict ≤ 1 ∧
       (y.regs verdict = 1 ↔ ∀ i : Fin n, PairMatches mem (src + i.val) (base + 2 * i.val)) := by
-  have hbit (i : ℕ) (hi : i < n) : mem (src + i) ≤ 1 := by
-    rw [hbits ⟨i, hi⟩]
-    cases word ⟨i, hi⟩ <;> decide
-  obtain ⟨y, hy, hm, hv⟩ := loop_exec n ⟨src, base, n, 1, 0, 0, 0, 0, mem⟩
-    rfl hword hbank hbit
-  refine ⟨y, hy, hm, ?_⟩
+  obtain ⟨y, hy, hm, hle, hv⟩ := loop_exec n ⟨src, base, n, 1, 0, 0, 0, 0, mem⟩
+    rfl hword hbank (fun i hi => hbits ⟨i, hi⟩)
+  refine ⟨y, hy, hm, hle, ?_⟩
   rw [hv]
   exact ⟨fun h i => h.2 i.val i.isLt, fun h => ⟨rfl, fun i hi => h ⟨i, hi⟩⟩⟩
 
