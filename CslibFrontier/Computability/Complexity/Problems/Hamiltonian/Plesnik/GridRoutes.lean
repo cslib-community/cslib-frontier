@@ -908,9 +908,7 @@ theorem clauseBridge_draws_arc (F : Formula n) (c : Fin F.length)
   ⟨mem_directedGraph_clauseExit F c, clauseTerminal_position F c true,
     clauseTerminal_position F ⟨c.val + 1, next⟩ false⟩
 
-/-- The basic exit arc of a relay persists at the two consecutive host labels,
-including at the transfer to the first variable station. -/
-theorem mem_directedGraph_relayExit (F : Formula n) (station : Fin (relayNames F).length) :
+private theorem mem_directedGraph_relayExit (F : Formula n) (station : Fin (relayNames F).length) :
     let label := 24 * F.length + 2 * station.val + 1
     (label, label + 1) ∈ (directedGraph F).edges := by
   let num := Numbering.baseNumbering F.length (relayNames F).length n
@@ -1005,15 +1003,11 @@ theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
     exact rowLt⟩
   let source := relayId F j (orderAt F (j.val + 1))[a.val]
   let target := relayId F k (orderAt F (k.val + 1))[b.val]
-  have even_iff : k.val % 2 = 0 ↔ j.val % 2 ≠ 0 := by
-    change (j.val + 1) % 2 = 0 ↔ j.val % 2 ≠ 0
-    omega
   have alternate : (k.val % 2 == 0) = !down := by
-    by_cases parity : j.val % 2 = 0
-    · have odd : k.val % 2 ≠ 0 := fun h => even_iff.mp h parity
-      simp [down, parity, beq_eq_false_iff_ne.mpr odd]
-    · have even : k.val % 2 = 0 := even_iff.mpr parity
-      simp [down, even, beq_eq_false_iff_ne.mpr parity]
+    rw [Bool.eq_iff_iff, beq_iff_eq, Bool.not_eq_true']
+    change (j.val + 1) % 2 = 0 ↔ (j.val % 2 == 0) = false
+    rw [beq_eq_false_iff_ne]
+    omega
   have next : source.val + 1 = target.val := by
     have ha := relayId_atLane F j a
     have hb := relayId_atLane F k b
@@ -1021,15 +1015,12 @@ theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
       (if j.val % 2 = 0 then lanes - 1 - row else row) at ha
     change target.val = (j.val + 1) * lanes +
       (if k.val % 2 = 0 then lanes - 1 - row else row) at hb
-    rw [Nat.add_mul, Nat.one_mul] at hb
-    by_cases parity : j.val % 2 = 0
-    · have odd : k.val % 2 ≠ 0 := fun h => even_iff.mp h parity
-      simp [row, down, parity, odd] at ha hb
-      omega
-    · have even : k.val % 2 = 0 := even_iff.mpr parity
-      have hd : down = false := beq_eq_false_iff_ne.mpr parity
-      simp [row, hd, parity, even] at ha hb
-      omega
+    have before : j.val % 2 = 0 ↔ down = true := beq_iff_eq.symm
+    have after : k.val % 2 = 0 ↔ (!down) = true := beq_iff_eq.symm.trans
+      (congrArg (· = true) alternate).to_iff
+    simp only [before] at ha
+    simp only [after, Nat.add_mul, Nat.one_mul] at hb
+    cases h : down <;> simp [row, h] at ha hb <;> omega
   refine ⟨_, _, relayExit_next F source target next, ?_, ?_⟩
   · rw [(relayTurn_endpoints j.val lanes down).1]
     have h := relayLane_position F j a true
@@ -1213,13 +1204,67 @@ private example :
   exact ⟨(clauseBridge_draws_arc F ⟨0, by decide⟩ (by decide)).1,
     (clauseTurn_draws_arc F (by decide)).1⟩
 
--- One clause has 21 relays. The transfer starts at the exit of relay 20.
+private def connectorFixture : Formula 1 := [fun _ => (0, true)]
+
+private theorem connectorFixture_position
+    (j : Fin (columns connectorFixture)) (row : Fin 3) (exit : Bool) :
+    let rank := j.val * 3 + (if j.val % 2 = 0 then 2 - row.val else row.val)
+    (gridVertexPositions connectorFixture)[24 + 2 * rank + exit.toNat]? =
+      some (relayPoint j.val row.val ((j.val % 2 == 0) != exit)) := by
+  let lane : Fin (orderAt connectorFixture (j.val + 1)).length := ⟨row.val, by
+    rw [orderAt_length]
+    exact row.isLt⟩
+  have label := relayId_atLane connectorFixture j lane
+  have h := relayLane_position connectorFixture j lane exit
+  dsimp only at h
+  rw [label] at h
+  exact h
+
+-- A downward bridge runs from last to first, and an upward bridge from first to last.
 private example :
-    let F : Formula 1 := [fun _ => (0, true)]
-    (65, 66) ∈ (directedGraph F).edges := by
-  intro F
-  have edge := (relayToStations_draws_arc F (by decide)).1
-  simpa [F, relay_count, columns_eq] using edge
+    (27, 28) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[27]? = (relayBridge 0 0).getLast? ∧
+      (gridVertexPositions connectorFixture)[28]? = (relayBridge 0 0).head? ∧
+    (31, 32) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[31]? = (relayBridge 1 0).head? ∧
+      (gridVertexPositions connectorFixture)[32]? = (relayBridge 1 0).getLast? := by
+  let j0 : Fin (columns connectorFixture) := ⟨0, by rw [columns_eq]; decide⟩
+  let j1 : Fin (columns connectorFixture) := ⟨1, by rw [columns_eq]; decide⟩
+  exact ⟨mem_directedGraph_relayExit connectorFixture ⟨1, by rw [relay_count, columns_eq]; decide⟩,
+    connectorFixture_position j0 1 true, connectorFixture_position j0 0 false,
+    mem_directedGraph_relayExit connectorFixture ⟨3, by rw [relay_count, columns_eq]; decide⟩,
+    connectorFixture_position j1 0 true, connectorFixture_position j1 1 false⟩
+
+-- The first turn joins bottom ports and the second joins top ports.
+private example :
+    (29, 30) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[29]? = (relayTurn 0 3 true).head? ∧
+      (gridVertexPositions connectorFixture)[30]? = (relayTurn 0 3 true).getLast? ∧
+    (35, 36) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[35]? = (relayTurn 1 3 false).head? ∧
+      (gridVertexPositions connectorFixture)[36]? = (relayTurn 1 3 false).getLast? := by
+  let j0 : Fin (columns connectorFixture) := ⟨0, by rw [columns_eq]; decide⟩
+  let j1 : Fin (columns connectorFixture) := ⟨1, by rw [columns_eq]; decide⟩
+  let j2 : Fin (columns connectorFixture) := ⟨2, by rw [columns_eq]; decide⟩
+  have lower := relayTurn_endpoints 0 3 true
+  have upper := relayTurn_endpoints 1 3 false
+  refine ⟨mem_directedGraph_relayExit connectorFixture ⟨2, by rw [relay_count, columns_eq]; decide⟩,
+    (connectorFixture_position j0 0 true).trans lower.1.symm,
+    (connectorFixture_position j1 0 false).trans lower.2.symm,
+    mem_directedGraph_relayExit connectorFixture ⟨5, by rw [relay_count, columns_eq]; decide⟩,
+    (connectorFixture_position j1 2 true).trans upper.1.symm, ?_⟩
+  rw [upper.2]
+  have h := connectorFixture_position j2 2 false
+  simpa [j2] using h
+
+-- One clause has 21 relays. The transfer joins relay 20's exit to the first station's entry.
+private example :
+    (65, 66) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[65]? = (relayToStations connectorFixture).head? ∧
+      (gridVertexPositions connectorFixture)[66]? =
+        (relayToStations connectorFixture).getLast? := by
+  have transfer := relayToStations_draws_arc connectorFixture (by decide)
+  simpa [relay_count, columns_eq, connectorFixture] using transfer
 
 -- The negative station bridges to the spare pair, and the last spare closes the host cycle.
 private example :
