@@ -10742,6 +10742,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Computability.Communication.QuantumFingerprinting.SwapTest
 public import CslibFrontier.Computability.QueryComplexity.Simon
 public import CslibFrontier.Algorithms.Lean.Query.Arith.BulkOps
+public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Multi
 public import CslibFrontier.Computability.Complexity.Classes.IP.GameTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Promise.Basic
 public import CslibFrontier.Crypto.Protocols.UC.MachineCloseness

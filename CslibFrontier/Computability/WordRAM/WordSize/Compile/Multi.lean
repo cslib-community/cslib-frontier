@@ -27,8 +27,8 @@ width `w₂ ≥ 2`.
 
 ## Main results
 
-* `compileOpMulti_execBounded`, `compileCodeMultiWithRand_execBounded`,
-  `compileCodeMulti_execBounded`.
+* `compileOpMulti_load_storeFree`, `compileOpMulti_execBounded`,
+  `compileCodeMultiWithRand_execBounded`, `compileCodeMulti_execBounded`.
 -/
 
 public section
@@ -168,6 +168,25 @@ def compileOpMulti (isExact : Bool) (C : ℕ) {r : ℕ} :
     .seq (setupAddrMulti r d a) <|
     .seq (copyToScratch r d s 14 (by omega)) <|
     (writeWordLimbsCode d).rename (scratchEmbed r d (14 + d) (by omega))
+
+private theorem storeFree_of_isRegOnlyCode {B : Basis} {m : ℕ} {c : Code B m}
+    (h : IsRegOnlyCode c) : c.StoreFree := by
+  induction c with
+  | op o => cases o <;> trivial
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁ h.1, ih₂ h.2⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
+  | skip => trivial
+  | rand _ _ => exact h.elim
+
+/-- Compiling a source `load` via `compileOpMulti` emits no `store` instruction and therefore lifts
+onto read-only address-space ports. -/
+theorem compileOpMulti_load_storeFree (isExact : Bool) (C : ℕ) {r : ℕ} (dst a : Fin r) :
+    (compileOpMulti isExact C (.load dst a)).StoreFree :=
+  ⟨⟨storeFree_of_isRegOnlyCode (copyToScratch_isRegOnlyCode r (3 * C) a 9 (by omega)),
+    (storeFree_of_isRegOnlyCode (assembleLimbsCode_isRegOnlyCode (3 * C))).rename,
+    trivial, trivial, trivial⟩,
+   (readWordLimbsCode_storeFree (3 * C)).rename,
+   storeFree_of_isRegOnlyCode (copyFromScratch_isRegOnlyCode r (3 * C) 14 (by omega) dst)⟩
 
 private theorem copyWidthScratch_exec {r d base S w₁ w₂ L : ℕ} {src : Data r}
     {x : Data (multiRegs r d)} (hrel : MultiRel r d base S w₁ w₂ src x) :
