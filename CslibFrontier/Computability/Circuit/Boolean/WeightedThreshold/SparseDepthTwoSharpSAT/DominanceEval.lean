@@ -134,7 +134,7 @@ private structure BranchMeta where
   rounds : ℕ
   /-- Bit-width `(2 * accBound + 1).size`. -/
   bAcc : ℕ
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
 /-- Multi-tape encoding of `BranchMeta` (`part`, `par`, bounds, `rounds`, `bAcc`). -/
 private enc_structure encBranchMeta : BranchMeta where
