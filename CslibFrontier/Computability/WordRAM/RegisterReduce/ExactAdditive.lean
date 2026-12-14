@@ -16,8 +16,9 @@ public import CslibFrontier.Computability.WordRAM.MapOp
 
 Defines `Cslib.WordRAM.RegisterReduce.exactAdditive`, the sub-basis of `Basis.exact` containing
 addition and non-underflowing subtraction, together with `Basis.Simulates` witnesses into the four
-standard word-RAM bases and arity bounds `B.Arity f ≤ 2` for each. These definitions are shared by
-flat, resizable, and address-space register reducers and stay independent of `FourRussians.Expand`.
+standard word-RAM bases, arity bounds `B.Arity f ≤ 2` for each, and the shared branch-operand
+projection `Cslib.WordRAM.RegisterReduce.condRegs`. These definitions are shared by flat,
+resizable, and address-space register reducers and stay independent of `FourRussians.Expand`.
 
 ## Main definitions
 
@@ -28,6 +29,7 @@ flat, resizable, and address-space register reducers and stay independent of `Fo
   `Cslib.WordRAM.RegisterReduce.exactAdditiveSimAdditive`,
   `Cslib.WordRAM.RegisterReduce.exactAdditiveSimArithmetic`: simulations of `exactAdditive` by the
   four standard bases.
+* `Cslib.WordRAM.RegisterReduce.condRegs`: left and right source registers of a `Cond r`.
 
 ## Main results
 
@@ -92,6 +94,10 @@ theorem arity_le_two_standard (f : Basis.standard.Op) : Basis.standard.Arity f �
 /-- Every exact-basis operation has arity at most `2`. -/
 theorem arity_le_two_exact (f : Basis.exact.Op) : Basis.exact.Arity f ≤ 2 := by
   cases f <;> simp [StandardOp.arity]
+
+/-- Extract the two source registers compared by a condition. -/
+@[expose] def condRegs {r : ℕ} : Cond r → Fin r × Fin r
+  | .eq i j | .lt i j => (i, j)
 
 end Cslib.WordRAM.RegisterReduce
 

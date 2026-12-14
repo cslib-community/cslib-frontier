@@ -39,7 +39,7 @@ open Cslib.Probability.PMF (LoopStateInv loopExit)
 
 namespace Cslib.WordRAM.AddressSpace.RegisterReduce
 
-open Cslib.WordRAM.RegisterReduce (exactAdditive)
+open Cslib.WordRAM.RegisterReduce (exactAdditive condRegs)
 
 variable {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
 
@@ -65,8 +65,8 @@ private theorem of_lifted_peak {w n : ℕ} {t_park : ι} {peakBound : ι → ℕ
       ⟨hzy ▸ hz, fun t => hpk ▸ shiftPeak_mono hpkb t⟩) le_rfl)).congr_dist
     (PMF.pure_map g y).symm le_rfl
 
-private theorem seq_det_suffix {w n : ℕ} {peak' : ι → ℕ} {c₁ c₂ : Code σ B 2} {x₀ : Data ι 2}
-    {T₁ : ℝ≥0∞} {μ : PMF (Data ι r)} {e₁ e₂ : Data ι r → Data ι 2}
+private theorem seq_det_suffix {α : Type*} {w n : ℕ} {peak' : ι → ℕ} {c₁ c₂ : Code σ B 2}
+    {x₀ : Data ι 2} {T₁ : ℝ≥0∞} {μ : PMF α} {e₁ e₂ : α → Data ι 2}
     (he₁ : Function.Injective e₁)
     (h₁ : CodeExecDist w c₁ x₀ peak' T₁ (μ.map e₁))
     (h₂ : ∀ y ∈ μ.support, CodeExecDist w c₂ (e₁ y) peak' n (PMF.pure (e₂ y))) :
@@ -205,30 +205,18 @@ private abbrev DistFullSpec (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite 
   (CodeExecDist w (compileCode t_park hwp φ c) (emb t_park x) (shiftPeak r t_park peakBound)
     ((dilation : ℝ≥0∞) * T) (μ.map (emb t_park)) ∧
     ∀ y ∈ μ.support, DistInv w t_park peakBound y) ∧
-  (∀ cond body, c = .loop cond body → ∃ T' : ℝ≥0∞, T' + 6 ≤ (dilation : ℝ≥0∞) * T ∧
+  match c with
+  | Cslib.Program.Code.loop cond body => ∃ T' : ℝ≥0∞, T' + 6 ≤ (dilation : ℝ≥0∞) * T ∧
     CodeExecDist w
       (.loop (condOp cond) (compileLoopBody t_park cond (compileCode t_park hwp φ body)))
       (embCond t_park cond x) (shiftPeak r t_park peakBound) T'
-      (μ.map (embCond t_park cond))) ∧
-  (∀ cond body, c = .loopUntil cond body → ∃ T' : ℝ≥0∞, T' + 6 ≤ (dilation : ℝ≥0∞) * T ∧
+      (μ.map (embCond t_park cond))
+  | Cslib.Program.Code.loopUntil cond body => ∃ T' : ℝ≥0∞, T' + 6 ≤ (dilation : ℝ≥0∞) * T ∧
     CodeExecDist w
       (.loopUntil (condOp cond) (compileLoopBody t_park cond (compileCode t_park hwp φ body)))
       (embCond t_park cond x) (shiftPeak r t_park peakBound) T'
-      (μ.map (embCond t_park cond)))
-
-omit [DecidableEq ι] in
-private theorem of_loop_eq' {c₁ : Cond r} {b₁ : Code σ B r}
-    {P : Cond r → Code σ B r → Prop} (h : P c₁ b₁) :
-    ∀ c₂ b₂, Code.loop c₁ b₁ = Code.loop c₂ b₂ → P c₂ b₂ := by
-  rintro _ _ ⟨⟩
-  exact h
-
-omit [DecidableEq ι] in
-private theorem of_loopUntil_eq' {c₁ : Cond r} {b₁ : Code σ B r}
-    {P : Cond r → Code σ B r → Prop} (h : P c₁ b₁) :
-    ∀ c₂ b₂, Code.loopUntil c₁ b₁ = Code.loopUntil c₂ b₂ → P c₂ b₂ := by
-  rintro _ _ ⟨⟩
-  exact h
+      (μ.map (embCond t_park cond))
+  | _ => True
 
 private theorem dist_of_peak_case {w n : ℕ} {t_park : ι} {hwp : (σ t_park).canWrite = true}
     {φ : exactAdditive.Simulates B} {c : Code σ B r} {x y : Data ι r} {peakBound : ι → ℕ}
@@ -249,13 +237,15 @@ private theorem dist_of_peak_case {w n : ℕ} {t_park : ι} {hwp : (σ t_park).c
       omega
     exact_mod_cast this
   refine ⟨⟨(of_lifted_peak ho).congr_dist rfl (by rw [Nat.cast_mul]),
-      fun _ hz => (PMF.mem_support_pure_iff ..).mp hz ▸ hydi⟩, ?_, ?_⟩
-  · rintro cond body rfl
+      fun _ hz => (PMF.mem_support_pure_iff ..).mp hz ▸ hydi⟩, ?_⟩
+  cases c with
+  | loop =>
     obtain ⟨hn, hlp⟩ := compileLoop_execPeak t_park hwp φ hArity hfit hok hd hpL
     exact ⟨_, hsub hn, of_lifted_peak hlp⟩
-  · rintro cond body rfl
+  | loopUntil =>
     obtain ⟨hn, hlp⟩ := compileLoopUntil_execPeak t_park hwp φ hArity hfit hok hd hpL
     exact ⟨_, hsub hn, of_lifted_peak hlp⟩
+  | _ => trivial
 
 private theorem dist_rand_case {w : ℕ} {t_park : ι} {hwp : (σ t_park).canWrite = true}
     {φ : exactAdditive.Simulates B} {dst src : Fin r} {x : Data ι r} {peakBound : ι → ℕ}
@@ -275,20 +265,14 @@ private theorem dist_rand_case {w : ℕ} {t_park : ι} {hwp : (σ t_park).canWri
       ((ProbComp.unifFin (x.regs src)).eval.map fun k => step k.val) :=
     (CodeExecDist.rand (dst := r0) (src := r0) hfr' hf).congr_dist
       (congrArg (PMF.map · _) (funext fun _ => set_embWith_r0)) le_rfl
-  obtain ⟨_, _, h3, hdist, htime⟩ := CodeExecDist.lift_bind (σ := σ) (B := B) (w := w)
-    (e := fun k : Fin (x.regs src + 1) => step k.val)
-    (fun a _ b _ he => Fin.ext (by
-      simpa [step, embWith, r0] using congrArg (fun d : Data ι 2 => d.regs r0) he))
-    (emb t_park) (ν₂ := fun k => PMF.pure (x.set dst k.val)) (T₂' := fun _ => (4 : ℝ≥0∞))
-    fun k _ => (of_eq_peak hfr
-      (storeAndClear_execPeak (hwp := hwp) (d := dst) hr
-        (by fits [k.isLt]) hok.2)).congr_dist
-      (PMF.pure_map ..).symm (by norm_num)
-  refine ⟨⟨(h1.seq_pure (h2.seq h3)).congr_dist
-      (hdist.trans (congrArg _ (PMF.bind_pure_comp ..)))
-      (by
-        rw [htime, Cslib.Probability.PMF.tsum_mul_const]
-        norm_num [dilation]), fun _ hz => ?_⟩, fun _ _ => nofun, fun _ _ => nofun⟩
+  have h23 := seq_det_suffix (e₁ := fun k : Fin (x.regs src + 1) => step k.val)
+    (e₂ := fun k => emb t_park (x.set dst k.val))
+    (fun a b he => Fin.ext (by
+      simpa [step, embWith, r0] using congrArg (fun d : Data ι 2 => d.regs r0) he)) h2
+    fun k _ => of_eq_peak hfr
+      (storeAndClear_execPeak (hwp := hwp) (d := dst) hr (by fits [k.isLt]) hok.2)
+  refine ⟨⟨(h1.seq_pure h23).congr_dist (PMF.map_comp ..).symm (by norm_num [dilation]),
+    fun _ hz => ?_⟩, trivial⟩
   obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
   have hkv : Fits w k.val := by fits [k.isLt]
   refine ⟨⟨fun j => ?_, hok.2⟩, hfr⟩
@@ -356,8 +340,7 @@ private theorem dist_geom_case {w : ℕ} {t_park : ι} {hwp : (σ t_park).canWri
     (fun hcx t => by
       rw [embCond, embWith_frontier]
       exact shiftPeak_mono (hfr hcx) t) hx hxdi
-  exact ⟨⟨dist_wrapLoop hr hxdi mul_geom_bound_le hsup hin, hsup⟩,
-    of_loop_eq' ⟨_, mul_geom_bound_le, hin⟩, fun _ _ => nofun⟩
+  exact ⟨⟨dist_wrapLoop hr hxdi mul_geom_bound_le hsup hin, hsup⟩, _, mul_geom_bound_le, hin⟩
 
 private theorem compileCode_execDist_full {w : ℕ} {t_park : ι}
     {hwp : (σ t_park).canWrite = true} {φ : exactAdditive.Simulates B}
@@ -369,38 +352,36 @@ private theorem compileCode_execDist_full {w : ℕ} {t_park : ι}
   induction h with
   | of_codeExecPeak hd => exact dist_of_peak_case hArity hfit hok hd
   | rand hfr hf => exact dist_rand_case hr hok hfr hf
-  | mono _ hT ih =>
-    obtain ⟨⟨ho, hs⟩, hl, hlu⟩ := ih hfit hok
+  | @mono c _ _ _ _ _ _ hT ih =>
+    obtain ⟨⟨ho, hs⟩, hin⟩ := ih hfit hok
     have hm := mul_le_mul_right hT (dilation : ℝ≥0∞)
-    exact ⟨⟨ho.mono hm, hs⟩,
-      fun c b heq => (hl c b heq).imp fun _ ⟨hT', hd⟩ => ⟨hT'.trans hm, hd⟩,
-      fun c b heq => (hlu c b heq).imp fun _ ⟨hT', hd⟩ => ⟨hT'.trans hm, hd⟩⟩
+    refine ⟨⟨ho.mono hm, hs⟩, ?_⟩
+    cases c with
+    | loop | loopUntil => exact hin.imp fun _ ⟨hT', hd⟩ => ⟨hT'.trans hm, hd⟩
+    | _ => trivial
   | seq _ _ ih₁ ih₂ =>
     obtain ⟨hc₁, hs₁⟩ := (ih₁ hfit hok).1
-    exact ⟨dist_seq_case hc₁ hs₁ fun y hy hoky => (ih₂ y hy hfit hoky).1,
-      fun _ _ => nofun, fun _ _ => nofun⟩
+    exact ⟨dist_seq_case hc₁ hs₁ fun y hy hoky => (ih₂ y hy hfit hoky).1, trivial⟩
   | branch_pos hcd hb ih =>
     obtain ⟨ho, hs⟩ := (ih hfit hok).1
     exact ⟨⟨dist_branch_lift hr ⟨hok, hb.frontier_le⟩ le_rfl (by norm_num) ho
-      (·.branch_pos ((condOp_holds ..).mpr hcd)), hs⟩, fun _ _ => nofun, fun _ _ => nofun⟩
+      (·.branch_pos ((condOp_holds ..).mpr hcd)), hs⟩, trivial⟩
   | branch_neg hcd hb ih =>
     obtain ⟨ho, hs⟩ := (ih hfit hok).1
     exact ⟨⟨dist_branch_lift hr ⟨hok, hb.frontier_le⟩ (by norm_num) le_rfl ho
-      (·.branch_neg (mt (condOp_holds ..).mp hcd)), hs⟩, fun _ _ => nofun, fun _ _ => nofun⟩
+      (·.branch_neg (mt (condOp_holds ..).mp hcd)), hs⟩, trivial⟩
   | loop_iter hcd hb _ ihb ihl =>
     obtain ⟨hcb, hs₁⟩ := (ihb hfit hok).1
-    obtain ⟨hw, hl⟩ := dist_loop_iter_lift hr ⟨hok, hb.frontier_le⟩ hcb hs₁
-      (fun y hy => (ihl y hy hfit (hs₁ y hy).1).2.1 _ _ rfl)
+    exact dist_loop_iter_lift hr ⟨hok, hb.frontier_le⟩ hcb hs₁
+      (fun y hy => (ihl y hy hfit (hs₁ y hy).1).2)
       (fun y hy => (ihl y hy hfit (hs₁ y hy).1).1.2)
       (·.loop_iter ((condOp_holds ..).mpr hcd) ·)
-    exact ⟨hw, of_loop_eq' hl, fun _ _ => nofun⟩
   | loopUntil_iter hcd hb _ ihb ihl =>
     obtain ⟨hcb, hs₁⟩ := (ihb hfit hok).1
-    obtain ⟨hw, hl⟩ := dist_loop_iter_lift hr ⟨hok, hb.frontier_le⟩ hcb hs₁
-      (fun y hy => (ihl y hy hfit (hs₁ y hy).1).2.2 _ _ rfl)
+    exact dist_loop_iter_lift hr ⟨hok, hb.frontier_le⟩ hcb hs₁
+      (fun y hy => (ihl y hy hfit (hs₁ y hy).1).2)
       (fun y hy => (ihl y hy hfit (hs₁ y hy).1).1.2)
       (·.loopUntil_iter (mt (condOp_holds ..).mp hcd) ·)
-    exact ⟨hw, fun _ _ => nofun, of_loopUntil_eq' hl⟩
   | loop_geometric _ _ hp_pos hb hB hinv hp_ex hfr hx ih_b =>
     exact dist_geom_case hr hok hp_pos hb hB hinv hp_ex hfr hx
       fun z hIz hcz hokz => (ih_b z hIz hcz hfit hokz).1
