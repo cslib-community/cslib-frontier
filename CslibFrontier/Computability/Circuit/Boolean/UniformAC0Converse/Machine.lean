@@ -124,13 +124,13 @@ namespace Cslib.Circuits.Boolean.UniformAC0Converse
 @[simp] theorem mkWork_tWork {kTM : ℕ} {α : Type*}
     (xN xW xU xG xJ xU' xSc xIn xBnd : α) (xWork xVis : Fin kTM → α) (i : Fin kTM) :
     mkWork xN xW xU xG xJ xU' xSc xIn xBnd xWork xVis (tWork i) = xWork i := by
-  simp only [mkWork, i.isLt, ↓reduceDIte, Fin.eta]
+  simp only [mkWork, tWork, i.isLt, ↓reduceDIte, Fin.eta]
 
 /-- Projection of `mkWork` at `tVis i`. -/
 @[simp] theorem mkWork_tVis {kTM : ℕ} {α : Type*}
     (xN xW xU xG xJ xU' xSc xIn xBnd : α) (xWork xVis : Fin kTM → α) (i : Fin kTM) :
     mkWork xN xW xU xG xJ xU' xSc xIn xBnd xWork xVis (tVis i) = xVis i := by
-  simp only [mkWork, show ¬ (kTM + i.val < kTM) by omega, ↓reduceDIte,
+  simp only [mkWork, tVis, show ¬ (kTM + i.val < kTM) by omega, ↓reduceDIte,
     Nat.add_sub_cancel_left, Fin.eta]
 
 /-- Constant `mkWork` collapses to a constant function. -/
@@ -364,7 +364,7 @@ theorem next_toCfg_of_action {kTM : ℕ} {State : Type}
     · rw [show (fun j => (mkWork ts.tN ts.tW ts.tU ts.tG ts.tJ ts.tU' ts.tSc ts.tIn ts.tBnd
           ts.tWork ts.tVis j) (mkWork ts.pN ts.pW ts.pU ts.pG ts.pJ ts.pU' ts.pSc ts.pIn ts.pBnd
           ts.pWork ts.pVis j)) = _ from hws, htr]
-      simp only [updTape_eq_update]
+      simp only [TapeAct.toAction, TapeState.applyAct, updTape_eq_update]
       congr 1
       · rw [← hws, mkWork_comp₃ (fun t p w => Function.update t p (Option.getD w (t p)))]
         simp only [hupd_w]
@@ -1210,7 +1210,7 @@ theorem findMaxExitCfg_eq_tapeState {kTM Kw Cw d : ℕ} {StateTM : Type}
   congr 1
   · funext j
     rcases j with ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | v, hv⟩ <;>
-      simp only [mkWork, tSc, Fin.ext_iff, Fin.val_mk, Nat.reduceEqDiff, ↓reduceIte]
+      simp only [mkWork, tSc, Fin.ext_iff, Nat.reduceEqDiff, ↓reduceIte]
     split_ifs <;> rfl
   · exact (mkWork_const 0).symm
 
@@ -1253,7 +1253,9 @@ theorem dcl_fwd_up {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool State
       ((tsOf 0).toCfg (.inr (.inr (.inr (call, ph)))) st0)
       (tsMid.toCfg qNext (st0 + (K + 1))) :=
   detRun_fwd_up call.isUniv _ w (.inr (.inr (.inr (call, ph)))) qNext tsOf
-    (fun k => .inr (.inr (.inr (call, phAt k)))) tsMid K st0 (congrArg _ hq0)
+    (fun k => .inr (.inr (.inr (call, phAt k)))) tsMid K st0
+    (congrArg (fun p : DCLPhase kTM StateTM =>
+      (Sum.inr (.inr (.inr (call, p))) : AC0State Kw Cw d kTM StateTM)) hq0)
     (fun _ _ => rfl) hstep hsw
 
 /-- Backward `K + 1`-step rewind sweep inside a `DCLCall`. -/

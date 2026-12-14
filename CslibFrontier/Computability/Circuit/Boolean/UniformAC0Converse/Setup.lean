@@ -910,9 +910,11 @@ private theorem eval_guessReg_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
   have hc0 : cfgFwd [] = ts.toCfg (.inr (.inr (.inl qFwd))) st0 := by
     simp only [cfgFwd, List.length_nil, tapeBits_zero, Nat.cast_zero, add_zero]
     congr 1
-    cases isJ <;>
-      · simp only [Bool.false_eq_true, ↓reduceIte] at htR hpR
-        apply TapeState.ext <;> simp only [setReg, htR, hpR, hpW]
+    cases isJ
+    · simp only [Bool.false_eq_true, ↓reduceIte] at htR hpR
+      apply TapeState.ext <;> simp only [setReg, htR, hpR, hpW]
+    · simp only [↓reduceIte] at htR hpR
+      apply TapeState.ext <;> simp only [setReg, htR, hpR, hpW]
   have hspec := GuessRun.of_spec isUniv M w W (W + 2) cfgFwd
     (fun v => (setReg ts isJ (tapeBits W v) 0).toCfg qEnd (st0 + (2 * W + 2)))
     (fun _ _ => hkFwd)
@@ -1068,9 +1070,11 @@ private theorem eval_eraseGJ_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
   let t0 := if isJ then ts.tJ else ts.tG
   have hts0 : ({ setGJ ts isJ (clearPrefix t0 0) (0 : ℤ) with pW := (0 : ℤ) } :
       TapeState kTM) = ts := by
-    cases isJ <;>
-      · simp only [Bool.false_eq_true, ↓reduceIte] at hpR
-        apply TapeState.ext <;> simp only [setGJ, t0, hpW, hpR, clearPrefix_zero]
+    cases isJ
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hpR
+      apply TapeState.ext <;> simp only [setGJ, t0, hpW, hpR, clearPrefix_zero]
+    · simp only [↓reduceIte] at hpR
+      apply TapeState.ext <;> simp only [setGJ, t0, hpW, hpR, clearPrefix_zero]
   let actFwd : TapeAct kTM (AC0State Kw Cw d kTM StateTM) :=
     if isJ then { next := .inr (.inr (.inl qFwd)), wJ := some none, dW := 1, dJ := 1 }
     else { next := .inr (.inr (.inl qFwd)), wG := some none, dW := 1, dG := 1 }
@@ -1092,8 +1096,7 @@ private theorem eval_eraseGJ_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
         cases isJ <;> simp only [M, qFwd, qRew, actRew, setGJ, evalAct, mkWork_tW, htW,
           tapeBits_none (by omega : ¬ (0 ≤ (W : ℤ) ∧ (W : ℤ) < W))])]
       cases isJ <;> simp only [setGJ, actRew, TapeState.applyAct, updTape, SignType.coe_neg_one,
-        SignType.coe_zero, add_zero, clearPrefix_eq htR, sub_eq_add_neg, t0, ↓reduceIte,
-        Bool.false_eq_true]
+        SignType.coe_zero, add_zero, clearPrefix_eq (ht0 := htR), sub_eq_add_neg]
       · congr 1
       · congr 1)
   rw [Nat.cast_zero, hts0] at hfwd
