@@ -218,21 +218,11 @@ the overhead exponent. -/
 public theorem Cheap.map {h k d : ℕ} (f : Fin (2 ^ h) → (I → Bool) → J → Bool)
     (hf : ∀ a, Cheap R 0 k (f a) d) :
     Cheap R h k (fun x (p : Fin (2 ^ h) × J) => f p.1 (fun i => x (p.1, i)) p.2) d := by
-  classical
-  obtain ⟨V, E, _, _, _, N, hN, hsize, hval⟩ :=
-    HasGraphNetwork.family f hf
-  let e := ((Equiv.sigmaEquivProd (Fin (2 ^ h)) I).sumCongr
-    (Equiv.sigmaEquivProd (Fin (2 ^ h)) J)).symm
-  obtain ⟨M, hM, _, hcon⟩ := N.exists_reindex hN e
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, M, hM, ?_, fun x y => ?_⟩
-  · simp only [size, Nat.card_congr e]
-    simpa only [pow_zero, one_mul, Finset.sum_const, nsmul_eq_mul, Finset.card_univ,
-      Fintype.card_fin, Nat.cast_id, size] using hsize
-  · rw [hcon, show Sum.elim x y ∘ e.symm =
-      Sum.elim (x ∘ Equiv.sigmaEquivProd _ _) (y ∘ Equiv.sigmaEquivProd _ _) by
-      funext i
-      cases i <;> rfl, hval]
-    exact if_congr ⟨fun h => funext fun p => congrFun h ⟨p.1, p.2⟩,
-      fun h => funext fun p => congrFun h (p.1, p.2)⟩ rfl rfl
+  have hm := (HasGraphNetwork.family f hf).reindex
+    (Equiv.sigmaEquivProd (Fin (2 ^ h)) I).symm
+    (Equiv.sigmaEquivProd (Fin (2 ^ h)) J).symm
+  simp only [pow_zero, one_mul, Finset.sum_const, nsmul_eq_mul, Finset.card_univ,
+    Fintype.card_fin, Nat.cast_id] at hm
+  exact hm
 
 end Cslib.Circuits.Frontier.Compiler
