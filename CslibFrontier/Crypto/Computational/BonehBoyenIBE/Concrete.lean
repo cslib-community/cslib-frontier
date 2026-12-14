@@ -13,20 +13,20 @@ public import CslibFrontier.Crypto.Computational.Pairing.ControlConcrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency
 import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete `(t, q, ε)` bounds, conditional reduction steps, and refutations for `BB₁`
+# Concrete query-cap bounds, finite-control recovery, and refutations for `BB₁`
 
 Packages the Boneh–Boyen `BB₁` selective-ID Decision BDH reduction of
 `CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security` and
-`CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency` into concrete `(t, q, ε)`
-inequalities, conditional algebraic reduction steps, finite-control Decision BDH certificates,
-and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [BonehShoup2023]):
+`CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency` into pointwise query-cap and
+oracle-clock advantage inequalities, finite-control Decision BDH certificates and asymptotic
+recovery, and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [BonehShoup2023]):
 
 ## Scope and honest caveats
 
@@ -34,34 +34,27 @@ and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [BonehShoup2023]
   EUROCRYPT 2004 PDF was not inspected locally, so no internal section or theorem locators are
   asserted; full adaptive/symmetric-pairing verification and theorem-level source registration
   remain tracked in `#5739`).
-* `bb1WordIBE_indistinguishableWithin_of_reduction_within` is a **conditional algebraic helper
-  step**—not a self-contained concrete security reduction—taking caller-supplied resource
-  predicates `{Within, WithinDBDH}`, stage query-bound admissibility `hqueries`, and explicit
-  reduction admissibility `hwithin` directly on the constructed distinguishers
-  `bb1SelectiveToDBDH` without deriving a concrete control-profile overhead map from the
-  adversary's stages (`#4088`, `#5285`, `#5739`, matching
-  `CslibFrontier/Crypto/Computational/SchnorrEavesdrop/Concrete.lean` and
-  `CslibFrontier/Crypto/Computational/PseudorandomFunction/ToPRGConcrete.lean`). Subject to
-  `#5285`, predicates `Within` / `WithinDBDH` that omit finite-control state count, work-tape
-  count, transition-table size, or description-size bounds permit per-parameter lookup witnesses
-  under pointwise `Game.IndistinguishableWithin`.
+* `advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn` and
+  `advantage_bb1WordIBE_le_of_computesOracleInTimeOn` are pointwise advantage inequalities tracking
+  the exact `sampleExp` slack `bb1ConcreteSlack`; they do not compute a concrete `ControlProfile`
+  overhead map for `bb1SelectiveToDBDH` from adversary stage resources (`#4088`, `#5285`).
 * `exists_withinDBDHControl_bb1SelectiveToDBDH` unpacks asymptotic `isPPT_bb1SelectiveToDBDH`
-  existentially rather than computing an explicit overhead function from adversary resources.
+  existentially rather than deriving an explicit finite-control overhead map from adversary stage
+  resources.
 
 ## Main additions
 
-* **Explicit stage input-length and `(t, q, ε)` advantage bounds**: `bb1ChooseInputLen`,
-  `bb1GuessInputLen`, and `bb1ConcreteSlack q₁ q₂ n = (10 + 4 * (q₁ + q₂)) / 2 ^ n`, lifting
-  explicit query caps (`advantage_bb1WordIBE_le_of_queryBounds`), stage-1
-  `ComputesOracleInTimeAndQueriesOn` plus stage-2 query bounds
-  (`advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn`), and native
-  `ComputesOracleInTimeOn` clocks (`advantage_bb1WordIBE_le_of_computesOracleInTimeOn`) with zero
-  duplicated hybrid proofs.
-* **Conditional algebraic helper step & asymptotic recovery**: `WithinBB1QueryBounds` (adversary
-  stage query caps without constructed-reduction premises),
-  `bb1WordIBE_indistinguishableWithin_of_reduction_within`, existential finite-control extraction
+* **Explicit stage input-length envelopes and query-cap advantage inequalities**:
+  `bb1ChooseInputLen`, `bb1GuessInputLen`, and
+  `bb1ConcreteSlack q₁ q₂ n = (10 + 4 * (q₁ + q₂)) / 2 ^ n`, lifting explicit query caps
+  (`advantage_bb1WordIBE_le_of_queryBounds`), stage-1 `ComputesOracleInTimeAndQueriesOn` plus a
+  fixed-`n` stage-2 query bound (`advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn`),
+  and native `ComputesOracleInTimeOn` clocks (`advantage_bb1WordIBE_le_of_computesOracleInTimeOn`)
+  with zero duplicated hybrid proofs.
+* **Finite-control DBDH extraction & asymptotic recovery**: existential finite-control extraction
   `exists_withinDBDHControl_bb1SelectiveToDBDH` from `isPPT_bb1SelectiveToDBDH`, and asymptotic
-  recovery `ibeSelectiveOn_bb1WordIBE_of_controlWithin` via `WithinDBDHControl`
+  recovery `ibeSelectiveOn_bb1WordIBE_of_controlWithin` via `PairingGroupFamily.WithinDBDHControl`
+  and `PairingGroupFamily.dbdh_of_controlWithin`
   (`CslibFrontier.Crypto.Computational.Pairing.ControlConcrete`).
 * **Non-vacuous `< 1` slack regimes and `0`-query sharpness/refutation witnesses**: explicit `< 1`
   error regimes (`bb1ConcreteSlack_lt_one`) and a `0`-query uniform strict-PPT selective adversary
@@ -78,28 +71,22 @@ and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [BonehShoup2023]
 * `Cslib.Crypto.BonehBoyenIBE.bb1ChooseInputLen`,
   `Cslib.Crypto.BonehBoyenIBE.bb1GuessInputLen`: explicit encoded input-length envelopes for the
   adversary's `choose` and `guess` stages inside `bb1SelectiveToDBDH`.
-* `Cslib.Crypto.BonehBoyenIBE.WithinBB1QueryBounds`: stage-1 and stage-2 oracle query-bound
-  predicate on selective `BB₁` adversaries (no constructed-reduction premise).
 * `Cslib.Crypto.BonehBoyenIBE.bb1ZeroQueryDLogAdversary`: `0`-query uniform strict-PPT selective
   adversary exploiting efficiently decodable `G₁` generator exponents.
 
 ## Main results
 
 * `Cslib.Crypto.BonehBoyenIBE.advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn`,
-  `Cslib.Crypto.BonehBoyenIBE.advantage_bb1WordIBE_le_of_computesOracleInTimeOn`: concrete
-  `(t, q, ε)` selective-to-DBDH advantage inequalities.
-* `Cslib.Crypto.BonehBoyenIBE.bb1WordIBE_indistinguishableWithin_of_reduction_within`:
-  conditional algebraic helper step transferring caller-supplied `Game.IndistinguishableWithin`
-  DBDH bounds via `hqueries` and `hwithin` (`#4088`, `#5285`, `#5739`).
+  `Cslib.Crypto.BonehBoyenIBE.advantage_bb1WordIBE_le_of_computesOracleInTimeOn`: pointwise
+  selective-to-DBDH advantage inequalities from native oracle time/query clocks.
 * `Cslib.Crypto.BonehBoyenIBE.exists_withinDBDHControl_bb1SelectiveToDBDH`: existential
   `PairingGroupFamily.WithinDBDHControl` extraction unpacking `isPPT_bb1SelectiveToDBDH`.
 * `Cslib.Crypto.BonehBoyenIBE.ibeSelectiveOn_bb1WordIBE_of_controlWithin`: asymptotic recovery of
   `Encryption.IBESelectiveOn` from concrete finite-control `WithinDBDHControl` bounds.
-* `Cslib.Crypto.BonehBoyenIBE.bb1ConcreteSlack_lt_one`,
-  `Cslib.Crypto.BonehBoyenIBE.advantage_bb1ZeroQueryDLogAdversary_eq_one`,
+* `Cslib.Crypto.BonehBoyenIBE.advantage_bb1ZeroQueryDLogAdversary_eq_one`,
   `Cslib.Crypto.BonehBoyenIBE.not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog`,
-  `Cslib.Crypto.BonehBoyenIBE.not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog`: concrete `< 1`
-  regime check and `0`-query sharpness/refutation witnesses.
+  `Cslib.Crypto.BonehBoyenIBE.not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog`: `0`-query
+  sharpness and refutation witnesses.
 
 ## References
 
@@ -117,7 +104,7 @@ namespace Cslib.Crypto.BonehBoyenIBE
 open Cslib Cslib.Crypto Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Concrete slack, stage input-length envelopes, and native `(t, q)` bounds -/
+/-! ### Concrete slack, stage input-length envelopes, and query-cap bounds -/
 
 /-- Concrete `sampleExp` sampling slack for `bb1WordIBE` at security parameter `n` with stage query
 caps `(q₁, q₂)`: `2 * (5 + 2 * (q₁ + q₂)) / 2 ^ n = (10 + 4 * (q₁ + q₂)) / 2 ^ n`. -/
@@ -170,7 +157,7 @@ private theorem length_guessInput_le (P : PairingGroupFamily) (n : ℕ) {LO LE�
   dsimp only [bb1GuessInputLen, Encryption.encGuessInput, encBB1CT]
   enc_len
 
-/-- **Concrete `(t, q, ε)` Decision BDH reduction bound from stage-1
+/-- **Pointwise selective-to-Decision-BDH advantage inequality from stage-1
 `ComputesOracleInTimeAndQueriesOn` and a stage-2 oracle query cap**: tracks the exact
 `stepEnvelope`-bounded stage query counts `(Q₁, Q₂)` induced by `bb1ChooseInputLen` and
 `bb1GuessInputLen` without existential schedule unpacking or a redundant halting certificate on
@@ -190,8 +177,8 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
       (Encryption.encChoiceOut encBits)
       (fun x => t₁ (encProd encUnary (encProd encBits encBits) x).length)
       (fun x => q₁ (encProd encUnary (encProd encBits encBits) x).length)
-      (fun ⟨n, st, mpk⟩ => A.choose n st mpk))
-    (hGuess : ∀ n st ct,
+      (fun ⟨k, st, mpk⟩ => A.choose k st mpk))
+    (hGuess : ∀ st ct,
       (A.guess n st ct).IsQueryBounded (q₂ (Encryption.encGuessInput (n, st, ct)).length)) :
     let I₁ := bb1ChooseInputLen n LT LD LE₁ LET
     let Q₁ := stepEnvelope q₁ I₁
@@ -229,14 +216,14 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
         (Encryption.encChoiceOut_state_length_le encBits out₁.1).trans
           (houtLen.trans (le_stepEnvelope t₁ hlen₁))
       have hlen₂ := length_guessInput_le P n hstLen (hE₁ c₀) (hE₁ c₁) (hET c₂)
-      exact (hGuess n out₁.1.state
+      exact (hGuess out₁.1.state
         (encBB1CT (P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂))).mono
         (le_stepEnvelope q₂ hlen₂))
   rwa [two_mul_bb1HalfSlack_eq] at hbound
 
-/-- **Concrete `(t, ε)` Decision BDH reduction bound from native `ComputesOracleInTimeOn` clocks
-alone**: derives the stage query caps directly from `ComputesOracleInTimeOn.isQueryBounded` and
-`ComputesInTimeOn.length_le`. -/
+/-- **Pointwise selective-to-Decision-BDH advantage inequality from native `ComputesOracleInTimeOn`
+clocks alone**: derives the stage query caps directly from `ComputesOracleInTimeOn.isQueryBounded`
+and `ComputesInTimeOn.length_le`. -/
 theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
     (P : PairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
     {isElemT : P.G₀.Desc × List Bool → Bool}
@@ -252,10 +239,10 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
     (hChoose : ComputesOracleInTimeOn (encProd encUnary (encProd encBits encBits))
       (Encryption.encChoiceOut encBits)
       (fun x => t₁ (encProd encUnary (encProd encBits encBits) x).length)
-      (fun ⟨n, st, mpk⟩ => A.choose n st mpk))
+      (fun ⟨k, st, mpk⟩ => A.choose k st mpk))
     (hGuess : ComputesOracleInTimeOn Encryption.encGuessInput encBool
       (fun x => t₂ (Encryption.encGuessInput x).length)
-      (fun ⟨n, st, ct⟩ => A.guess n st ct)) :
+      (fun ⟨k, st, ct⟩ => A.guess k st ct)) :
     let I₁ := bb1ChooseInputLen n (tTarget n) LD LE₁ LET
     let Q₁ := stepEnvelope t₁ I₁
     let Q₂ := stepEnvelope t₂ (bb1GuessInputLen n Q₁ LE₁ LET)
@@ -275,81 +262,12 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
         bb1ConcreteSlack Q₁ Q₂ n := by
   refine advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn P hTsound A n
     (fun t ht => ?_) hGroup ⟨hChoose, fun _ => hChoose.isQueryBounded _⟩
-    (fun n st ct => hGuess.isQueryBounded (n, st, ct))
+    (fun st ct => hGuess.isQueryBounded (n, st, ct))
   have hlen := hTarget.length_le n ht
   simp only [encUnary_apply, List.length_replicate] at hlen
   enc_len at hlen ⊢
 
-/-! ### Conditional reduction transfer, existential finite-control extraction, and recovery -/
-
-/-- Stage-1 and stage-2 key-oracle query caps `q = (q₁, q₂)` for a selective `BB₁` adversary on
-supported group parameters and encoded master/challenge inputs. Constrains only `A` (no
-constructed-reduction premise). -/
-@[expose] def WithinBB1QueryBounds (P : PairingGroupFamily)
-    (gen : ℕ → ProbComp P.G₀.Desc) (isElemT : P.G₀.Desc × List Bool → Bool) (n : ℕ)
-    (q : ℕ × ℕ) (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) : Prop :=
-  (∀ d ∈ (ProbComp.eval (gen n)).support,
-    ∀ t ∈ (ProbComp.eval (A.target n)).support,
-      ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d),
-        (A.choose n t.2
-          (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))).IsQueryBounded
-          q.1) ∧
-    (∀ d ∈ (ProbComp.eval (gen n)).support,
-      ∀ t ∈ (ProbComp.eval (A.target n)).support,
-        ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d)
-          (O : Unit × List Bool → List (List Bool) → PMF (List Bool × List (List Bool))) out₁,
-          out₁ ∈ (ProbOracleComp.runWith O (A.choose n t.2
-            (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))) []).support →
-          isElemT (d, out₁.1.msg₀) = true → isElemT (d, out₁.1.msg₁) = true →
-          ∀ (c₀ c₁ : P.G₁.Carrier d) (c₂ : P.GT.Carrier d),
-            (A.guess n out₁.1.state
-              (encBB1CT (P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂))).IsQueryBounded
-              q.2)
-
-/-- Conditional algebraic helper step—not a self-contained concrete security reduction—lifting a
-Decision BDH `Game.IndistinguishableWithin` bound over `{Within, WithinDBDH}` (`#4088`, `#5285`,
-`#5739`; cf. `CslibFrontier/Crypto/Computational/SchnorrEavesdrop/Concrete.lean` and
-`CslibFrontier/Crypto/Computational/PseudorandomFunction/ToPRGConcrete.lean`).
-Assumes caller-supplied stage query-cap admissibility `hqueries` (`WithinBB1QueryBounds`) and
-explicit reduction admissibility `hwithin` directly on the constructed distinguishers
-`bb1SelectiveToDBDH` rather than deriving a finite-control `ControlProfile` overhead map from the
-adversary's stages. Subject to `#5285`, predicates `Within` / `WithinDBDH` omitting finite-control
-state count, work-tape count, transition-table size, or description-size bounds (unlike
-`PairingGroupFamily.WithinDBDHControl`) permit per-parameter table-lookup witnesses under
-pointwise `Game.IndistinguishableWithin`. -/
-theorem bb1WordIBE_indistinguishableWithin_of_reduction_within
-    {Res DBDHRes : Type*}
-    (P : PairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
-    {isElemT : P.G₀.Desc × List Bool → Bool}
-    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
-    {Within : ℕ → Res → Encryption.SelectiveIBEAdversaryOf (List Bool) → Prop}
-    {WithinDBDH : ℕ → DBDHRes → P.DBDHDistinguisher → Prop}
-    {εDBDH : ℕ → DBDHRes → ℝ≥0}
-    (hDBDH : Game.IndistinguishableWithin
-      (P.dbdhRealGame fun n => ProbComp.eval (gen n))
-      (P.dbdhRandomGame fun n => ProbComp.eval (gen n)) WithinDBDH εDBDH)
-    (q₁ q₂ : ℕ → Res → ℕ) (mapRes : ℕ → Res → DBDHRes)
-    (hqueries : ∀ n r A, Within n r A →
-      WithinBB1QueryBounds P gen isElemT n (q₁ n r, q₂ n r) A)
-    (hwithin : ∀ n r A, Within n r A →
-      ∀ bit, WithinDBDH n (mapRes n r) (bb1SelectiveToDBDH P isElemT A bit)) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        A.toAdaptive.toPrivate false n))
-      (fun A n => ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        A.toAdaptive.toPrivate true n))
-      Within (fun n r => 2 * εDBDH n (mapRes n r) + bb1ConcreteSlack (q₁ n r) (q₂ n r) n) := by
-  intro n r A hA
-  obtain ⟨hq₁, hq₂⟩ := hqueries n r A hA
-  have hbound := advantage_bb1WordIBE_le_of_queryBounds P hTsound A n (q₁ n r) (q₂ n r) hq₁ hq₂
-  have hd0 := hDBDH n (mapRes n r) _ (hwithin n r A hA false)
-  have hd1 := hDBDH n (mapRes n r) _ (hwithin n r A hA true)
-  rw [two_mul_bb1HalfSlack_eq] at hbound
-  exact hbound.trans (by calc
-    _ ≤ εDBDH n (mapRes n r) + εDBDH n (mapRes n r) +
-        bb1ConcreteSlack (q₁ n r) (q₂ n r) n :=
-      add_le_add (add_le_add hd0 hd1) le_rfl
-    _ = 2 * εDBDH n (mapRes n r) + bb1ConcreteSlack (q₁ n r) (q₂ n r) n := by ring)
+/-! ### Finite-control DBDH extraction and asymptotic recovery -/
 
 /-- Existential finite-control `WithinDBDHControl` extraction unpacking asymptotic
 `isPPT_bb1SelectiveToDBDH` for a uniform strict-PPT adversary `A` and polynomial-time `isElemT`
@@ -374,8 +292,8 @@ theorem exists_withinDBDHControl_bb1SelectiveToDBDH
 
 /-- **Asymptotic recovery from concrete finite-control DBDH**: whenever concrete DBDH advantage
 against `PairingGroupFamily.WithinDBDHControl P` is negligible along every polynomially bounded
-`ControlProfile`, `bb1WordIBE_indistinguishableWithin_of_reduction_within` together with
-`exists_withinDBDHControl_bb1SelectiveToDBDH` recovers `Encryption.IBESelectiveOn`. -/
+`ControlProfile`, `PairingGroupFamily.dbdh_of_controlWithin` together with
+`ibeSelectiveOn_bb1WordIBE` recovers `Encryption.IBESelectiveOn`. -/
 theorem ibeSelectiveOn_bb1WordIBE_of_controlWithin
     (P : PairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
     (hgen : IsPPTOn encUnary P.G₀.encDesc gen)
@@ -389,18 +307,8 @@ theorem ibeSelectiveOn_bb1WordIBE_of_controlWithin
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d)) :
-    Encryption.IBESelectiveOn (bb1Valid P isElemT) encBits (bb1WordIBE P gen) := by
-  intro A hA
-  obtain ⟨B, hBpoly, hB⟩ := exists_withinDBDHControl_bb1SelectiveToDBDH P hT hA
-  obtain ⟨Q₁, Q₂, hQ₁poly, hQ₂poly, hQ⟩ := exists_bb1QueryBounds_of_isPPT P hgen hA
-  have hconc := bb1WordIBE_indistinguishableWithin_of_reduction_within P hTsound hDBDH
-    (Within := fun _ (_ : Unit) adv => adv = A)
-    (fun n _ => Q₁ n) (fun n _ => Q₂ n) (fun _ _ => B)
-    (fun n _ adv hadv => hadv ▸ hQ n) (fun n _ adv hadv bit => hadv ▸ hB n bit)
-  have hslack : Negligible fun n => bb1ConcreteSlack (Q₁ n) (Q₂ n) n := by
-    dsimp only [bb1ConcreteSlack]
-    negligible
-  exact negligible_of_le (((hneg B hBpoly).const_mul 2).add hslack) fun n => hconc n () A rfl
+    Encryption.IBESelectiveOn (bb1Valid P isElemT) encBits (bb1WordIBE P gen) :=
+  ibeSelectiveOn_bb1WordIBE P hgen (PairingGroupFamily.dbdh_of_controlWithin hDBDH hneg) hT hTsound
 
 /-! ### `0`-query uniform strict-PPT sharpness and refutation witnesses -/
 
@@ -466,7 +374,7 @@ theorem isPPT_bb1ZeroQueryDLogAdversary (P : PairingGroupFamily)
 private theorem eval_bb1ZeroQueryDLogAdversary_ct
     (P : PairingGroupFamily) {d : P.G₀.Desc} {a b δ : ℕ}
     {m₀ m₁ : P.G₀.Desc → List Bool} {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
+    (hExp : ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     {x₀ x₁ : P.GT.Carrier d} (hxne : x₀ ≠ x₁)
     (hx₀ : m₀ d = P.GT.encode d x₀) (hx₁ : m₁ d = P.GT.encode d x₁) (bit : Bool) (s : ℕ) :
@@ -490,7 +398,7 @@ private theorem eval_bb1ZeroQueryDLogAdversary_ct
   dsimp only [decCT] at hdecCT ⊢
   rw [hdecCT]
   dsimp only
-  rw [hExp d (s : ZMod (P.G₀.order d))]
+  rw [hExp (s : ZMod (P.G₀.order d))]
   cases bit
   · simp only [Bool.false_eq_true, ↓reduceIte, hx₀, hx₁, P.GT.add_encode]
     have hne : P.GT.encode d ((s : ZMod (P.G₀.order d)) • mpk.targetT + x₀) ≠
@@ -505,10 +413,9 @@ private theorem eval_bb1ZeroQueryDLogAdversary
     {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
     (hMPK : ∀ d u₁ h₁ T, decodeMPK (encBB1MPK P (d, u₁, h₁, T)) = (d, u₁, h₁, T))
     {m₀ m₁ : P.G₀.Desc → List Bool}
-    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
+    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
+    (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (n : ℕ)
     (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
       isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
@@ -553,7 +460,7 @@ private theorem eval_bb1ZeroQueryDLogAdversary
   refine PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
   simp only [ProbComp.eval_pure, PMF.pure_bind, List.contains_nil, Bool.not_false,
     Bool.and_true, Function.comp_def]
-  rw [eval_bb1ZeroQueryDLogAdversary_ct P hExp hxne hx₀ hx₁ bit s]
+  rw [eval_bb1ZeroQueryDLogAdversary_ct P (hExp d hd) hxne hx₀ hx₁ bit s]
 
 /-- `bb1ZeroQueryDLogAdversary` achieves exact selective advantage `1`. -/
 theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
@@ -562,10 +469,9 @@ theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
     {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
     (hMPK : ∀ d u₁ h₁ T, decodeMPK (encBB1MPK P (d, u₁, h₁, T)) = (d, u₁, h₁, T))
     {m₀ m₁ : P.G₀.Desc → List Bool}
-    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
+    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
+    (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (n : ℕ)
     (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
       isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
@@ -576,8 +482,8 @@ theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
       (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
         (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp).toAdaptive.toPrivate true n)) =
       1 := by
-  rw [eval_bb1ZeroQueryDLogAdversary P gen hMPK hExp n hmValid hmGt false,
-    eval_bb1ZeroQueryDLogAdversary P gen hMPK hExp n hmValid hmGt true]
+  rw [eval_bb1ZeroQueryDLogAdversary P gen hMPK n hExp hmValid hmGt false,
+    eval_bb1ZeroQueryDLogAdversary P gen hMPK n hExp hmValid hmGt true]
   simp [Game.succProbability]
 
 /-- Any concrete resource predicate `Within` admitting `bb1ZeroQueryDLogAdversary` at `(n, r)`
@@ -589,12 +495,12 @@ theorem not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog
     (hMPK : ∀ d u₁ h₁ T, decodeMPK (encBB1MPK P (d, u₁, h₁, T)) = (d, u₁, h₁, T))
     {m₀ m₁ : P.G₀.Desc → List Bool}
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
-      (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     {Resource : Type*}
     {Within : ℕ → Resource → Encryption.SelectiveIBEAdversaryOf (List Bool) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hW : Within n r (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp))
+    (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
+      (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
       isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
@@ -608,7 +514,7 @@ theorem not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog
       Within ε :=
   Game.IndistinguishableWithin.not_of_lt n r
     (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp) hW (by
-      rwa [advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK hExp n hmValid hmGt])
+      rwa [advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK n hExp hmValid hmGt])
 
 /-- Asymptotic selective-ID refutation via `advantage_bb1ZeroQueryDLogAdversary_eq_one`: any
 efficient `G₁` exponent decoder refutes `Encryption.IBESelectiveOn` for `bb1WordIBE`. -/
@@ -624,7 +530,7 @@ theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
     (hm₁poly : ComputableInPolyTime m₁ P.G₀.encDesc encBits)
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
+    (hExp : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     (hmValid : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
       isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
@@ -635,6 +541,6 @@ theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
   have hAdvPPT := isPPT_bb1ZeroQueryDLogAdversary P hMPKpoly hm₀poly hm₁poly hExpPoly
   refine not_negligible_const (c := 1) one_ne_zero ?_
   refine (hSel _ hAdvPPT).congr fun n => ?_
-  exact advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK hExp n (hmValid n) (hmGt n)
+  exact advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK n (hExp n) (hmValid n) (hmGt n)
 
 end Cslib.Crypto.BonehBoyenIBE

@@ -16,8 +16,8 @@ public import CslibFrontier.Crypto.Game.Concrete
 
 Provides `WithinDBDHControl` for `PairingGroupFamily.DBDHDistinguisher` over fixed finite
 work-tape, control-state, and encoded-input-length step schedules (`ControlProfile`, `#4088`,
-`#5285`), together with asymptotic `PairingGroupFamily.DecisionBDH` recovery
-(`dbdh_of_controlWithin`, matching [BonehShoup2023], Section 15.6.3.2, Attack Game 15.8 and
+`#5285`), together with asymptotic recovery (`dbdh_of_controlWithin`) of
+`PairingGroupFamily.DecisionBDH` ([BonehShoup2023], Section 15.6.3.2, Attack Game 15.8 and
 Definition 15.12, pp. 649–650).
 
 ## Main definitions
