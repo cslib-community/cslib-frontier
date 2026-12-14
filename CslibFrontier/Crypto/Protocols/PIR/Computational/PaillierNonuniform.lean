@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Nonuniform
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.PaillierFamily
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Nonuniform
 import CslibFrontier.Crypto.Computational.Paillier.Nonuniform
 
@@ -68,8 +67,11 @@ theorem nonuniformINDCPA_paillierBit {gen : ℕ → ProbComp BalancedModulus.Des
   have hAdv : (advisedBitToNat A).withAdvice advice =
       bitToNatAdversary (A.withAdvice advice) := rfl
   refine hred.congr fun n => ?_
-  simp only [hAdv, ← eval_game_bitToNatAdversary gen Paillier.validMessages n
-    fun _ _ _ hpk h₀ h₁ => by simp only [Paillier.validMessages, decide_eq_true_eq]; omega]
+  have hgame := eval_game_bitToNatAdversary gen Paillier.validMessages n
+    fun _ _ _ hpk h₀ h₁ => by
+      simp only [Paillier.validMessages, decide_eq_true_eq]
+      omega
+  simp only [hAdv, ← hgame]
 
 /-- Length-bounded bitwise `NonuniformINDCPAOn` for `(Paillier.keyGen gen, paillierEncryptWord)`
 for any `PolynomiallyBounded` length cap `maxLen` (computable or not), from `NonuniformDCR`

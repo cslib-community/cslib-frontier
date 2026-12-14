@@ -181,7 +181,9 @@ theorem indcpa_paillierBit {gen : ℕ → ProbComp BalancedModulus.Desc}
   intro A hA
   have hred := hind (bitToNatAdversary A) (isPPT_bitToNatAdversary hA)
   have hgame (n : ℕ) := eval_game_bitToNatAdversary gen Paillier.validMessages n
-    fun _ _ _ hpk h₀ h₁ => by simp only [Paillier.validMessages, decide_eq_true_eq]; omega
+    fun _ _ _ hpk h₀ h₁ => by
+      simp only [Paillier.validMessages, decide_eq_true_eq]
+      omega
   simpa only [← hgame] using hred
 
 private theorem modulus_lt_two_pow {d : BalancedModulus.Desc} {K : ℕ}
