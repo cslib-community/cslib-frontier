@@ -280,23 +280,35 @@ example {ε_DL : ℕ → ControlTime.ControlProfile → ℝ≥0}
     two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
 
 -- Concrete `0`-query `2 ^ -width` floor on `d23` (`width = 3`, `msgWidth = 2`, exact `1 / 8`).
-example (n : ℕ) :
-    Game.succProbability (wordEufCmaGame (encBitString 3)
+example (n : ℕ) (pk : List Bool) :
+    (nrZeroQueryForger 2 pk).IsQueryBounded 0 ∧
+      IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
+        (fun p : ℕ × List Bool => nrZeroQueryForger 2 p.2) ∧
+      Game.succProbability (wordEufCmaGame (encBitString 3)
         (schnorrGroups.nrNativeROMScheme n d23 3 2) (nrZeroQueryForger 2)) =
       (1 : ℝ≥0) / 8 := by
+  refine ⟨isQueryBounded_nrZeroQueryForger 2 pk,
+    isOraclePPTOn_nrZeroQueryForger (msgWidth := fun _ => 2) (ComputableInPolyTime.const 2), ?_⟩
   rw [schnorrGroups.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger
     n 3 2 d23 (by decide)]
   norm_num
 
 -- Concrete `1`-query zero-redundancy break on `𝔽₅` (`width = 2`, `msgWidth = 2`, exact `3 / 4`).
-example (n : ℕ) :
-    Game.succProbability (wordEufCmaGame (encBitString 2)
+example (n : ℕ) (pk : List Bool) :
+    (primeFields.nrZeroPointRecoveryForger 2 2 d5 pk).IsQueryBounded 1 ∧
+      IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
+        (fun p : ℕ × List Bool => primeFields.nrZeroPointRecoveryForger 2 2 d5 p.2) ∧
+      Game.succProbability (wordEufCmaGame (encBitString 2)
         (primeFields.nrNativeROMScheme n d5 2 2) (primeFields.nrZeroPointRecoveryForger 2 2 d5)) =
         (3 : ℝ≥0) / 4 ∧
       (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
         (primeFields.nrNativeROMScheme n d5 2 2)
         (primeFields.nrZeroPointRecoveryForger 2 2 d5)) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨primeFields.isQueryBounded_nrZeroPointRecoveryForger 2 2 d5 pk,
+    primeFields.isOraclePPTOn_nrZeroPointRecoveryForger
+      (description := fun _ => d5) (width := fun _ => 2) (msgWidth := fun _ => 2)
+      (ComputableInPolyTime.const d5) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const 2), ?_, ?_⟩
   · rw [primeFields.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForger
       n 2 2 d5 (by decide) (by decide) (by decide)]
     norm_num [d5, primeFields]
