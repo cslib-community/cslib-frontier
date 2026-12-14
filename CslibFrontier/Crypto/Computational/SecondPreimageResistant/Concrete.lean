@@ -103,15 +103,15 @@ open scoped NNReal ENNReal
 
 /-- A `SecondPreimageFinder` runs within finite-control profile `B` (`B.tapes`, `B.states`,
 `B.profile`) on `encProd encUnary encBits (n, word)`. -/
-abbrev WithinSecondPreimageControl (_n : ℕ) (B : ControlProfile)
+abbrev WithinSecondPreimageControl (n : ℕ) (B : ControlProfile)
     (finder : SecondPreimageFinder) : Prop :=
-  WithinControlProfile (encProd encUnary encBits) encBits _n B fun p => finder p.1 p.2
+  WithinControlProfile (encProd encUnary encBits) encBits n B fun p => finder p.1 p.2
 
 /-- An `Inverter` runs within finite-control profile `B` (`B.tapes`, `B.states`, `B.profile`) on
 `encProd encUnary encBits (n, digest)`. -/
-abbrev WithinInversionControl (_n : ℕ) (B : ControlProfile)
+abbrev WithinInversionControl (n : ℕ) (B : ControlProfile)
     (adversary : Inverter) : Prop :=
-  WithinControlProfile (encProd encUnary encBits) encBits _n B fun p => adversary p.1 p.2
+  WithinControlProfile (encProd encUnary encBits) encBits n B fun p => adversary p.1 p.2
 
 /-- A two-stage `TargetCollisionFinder` runs within `(B.1, B.2)` when stage `choose` satisfies
 `WithinControlProfile` at `B.1` on `encUnary` and stage `find` satisfies `WithinControlProfile` at
@@ -256,14 +256,16 @@ theorem two_pow_div_two_pow_eq_half_pow {d n : ℕ} (hle : d ≤ n) :
   rw [hpow, div_mul_cancel_left₀ (pow_ne_zero d two_ne_zero), one_div, inv_pow]
 
 /-- **Conditional `< 1` compression-regime transfer step (`#4088`, `#5285`)**: whenever `f` strictly
-compresses `n`-bit inputs to `outLen n < n` bits (`(2 : ℝ≥0) ^ outLen n / (2 : ℝ≥0) ^ n ≤ 1 / 2`)
-and `ε n (mapRes n r) + (1 / 2 : ℝ≥0) ^ (n - outLen n) ≤ B n r`, `inversionGameOn f valid` is
-bounded by `B` (strictly `< 1` whenever `B n r < 1`). -/
+compresses `(n + 1)`-bit inputs to `outLen (n + 1) < n + 1` bits
+(`(2 : ℝ≥0) ^ outLen (n + 1) / (2 : ℝ≥0) ^ (n + 1) ≤ 1 / 2`) and
+`ε (n + 1) (mapRes (n + 1) r) + (1 / 2 : ℝ≥0) ^ ((n + 1) - outLen (n + 1)) ≤ B n r`,
+`inversionGameOn f valid` at input length `n + 1` is bounded by `B` (strictly `< 1` whenever
+`B n r < 1`). -/
 theorem succWithin_inversionGameOn_of_secondPreimage_lt_one_of_reduction
     {SPRResource InvResource : Type*} {f : List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
     (hlen : ∀ n, ∀ w : List Bool, w.length = n → (f w).length = outLen n)
-    (hlt : ∀ n, outLen n < n)
+    (hlt : ∀ n, outLen (n + 1) < n + 1)
     {SPRWithin : ℕ → SPRResource → SecondPreimageFinder → Prop}
     {InvWithin : ℕ → InvResource → Inverter → Prop}
     {ε : ℕ → SPRResource → ℝ≥0} {B : ℕ → InvResource → ℝ≥0}
@@ -272,10 +274,14 @@ theorem succWithin_inversionGameOn_of_secondPreimage_lt_one_of_reduction
     (mapRes : ℕ → InvResource → SPRResource)
     (hwithin : ∀ n r A, InvWithin n r A →
       SPRWithin n (mapRes n r) (inverterToSecondPreimage f A))
-    (hB : ∀ n r, ε n (mapRes n r) + (1 / 2 : ℝ≥0) ^ (n - outLen n) ≤ B n r) :
-    Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n)) InvWithin B := by
-  refine (succWithin_inversionGameOn_of_secondPreimage_of_reduction hlen hSPR mapRes hwithin).mono
-    fun n r => ?_
+    (hB : ∀ n r, ε (n + 1) (mapRes (n + 1) r) +
+      (1 / 2 : ℝ≥0) ^ ((n + 1) - outLen (n + 1)) ≤ B n r) :
+    Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A (n + 1)))
+      (fun n r A => InvWithin (n + 1) r A) B := by
+  intro n r A hw
+  refine (succWithin_inversionGameOn_of_secondPreimage_of_reduction hlen hSPR mapRes hwithin
+    (n + 1) r A hw).trans ?_
+  dsimp only
   rw [two_pow_div_two_pow_eq_half_pow (hlt n).le]
   exact hB n r
 

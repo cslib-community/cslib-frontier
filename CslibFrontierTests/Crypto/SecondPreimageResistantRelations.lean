@@ -440,17 +440,16 @@ example {SPRResource InvResource : Type*} {f : List Bool → List Bool}
     {InvWithin : ℕ → InvResource → Inverter → Prop}
     {ε : ℕ → SPRResource → ℝ≥0}
     (hlen : ∀ n, ∀ w : List Bool, w.length = n → (f w).length = n - 1)
-    (hpos : ∀ n, 1 ≤ n)
     (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn f valid B n))
       SPRWithin ε)
     (mapRes : ℕ → InvResource → SPRResource)
     (hwithin : ∀ n r A, InvWithin n r A →
       SPRWithin n (mapRes n r) (inverterToSecondPreimage f A)) :
-    Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n))
-      InvWithin (fun n r => ε n (mapRes n r) + 1 / 2) := by
+    Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A (n + 1)))
+      (fun n r A => InvWithin (n + 1) r A) (fun n r => ε (n + 1) (mapRes (n + 1) r) + 1 / 2) := by
   refine succWithin_inversionGameOn_of_secondPreimage_lt_one_of_reduction hlen
-    (fun n => by have := hpos n; omega) hSPR mapRes hwithin fun n r => ?_
-  have h1 : n - (n - 1) = 1 := by have := hpos n; omega
+    (fun n => by omega) hSPR mapRes hwithin fun n r => ?_
+  have h1 : (n + 1) - ((n + 1) - 1) = 1 := by omega
   rw [h1, pow_one]
 
 example {Resource : Type*} (k : ℕ) (H : List Bool → List Bool)
