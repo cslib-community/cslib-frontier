@@ -21,40 +21,35 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Concrete security bounds, finite-control transfers, and separations for second-preimage resistance
 
-Provides concrete `Game.SuccWithin` transfer steps, explicit finite-control (`ControlProfile`)
-transfers with asymptotic recovery, `< 1` compression and error regimes, and quantitative
-break/sharpness witnesses over `CslibFrontier.Crypto.Computational.SecondPreimageResistant`,
+Provides explicit finite-control (`ControlProfile`) security transfers with asymptotic recovery,
+Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witnesses, and Exercise
+8.23(a) exhaustive compression search over
+`CslibFrontier.Crypto.Computational.SecondPreimageResistant`,
 `SecondPreimageResistant.Relations`, and `SecondPreimageResistant.XorTarget`.
 
 ## Cost models and scope
 
-* **Conditional transfer steps (`..._of_reduction`, `#4088`, `#5285`):** Theorems named
-  `..._of_reduction` in Section 2 are **conditional concrete transfer steps**, not self-contained
-  concrete security reductions: each takes a caller-supplied resource map `mapRes` and
-  admissibility premise `hwithin` rather than deriving concrete machine dimensions and step
-  bounds. Computational callers must instantiate `Within` with predicates bounding encoded machine
-  descriptions rather than unbounded-control step predicates (`ComputesInTime`) or asymptotic
-  `IsPPT`.
-* **Explicit finite-control transfers (`..._controlWithin`, `#5285`, `#11120`):** Section 3
-  constructs explicit polynomial `ControlProfile` transformations (`prepareControlProfile`,
-  `preparePostControlProfile`, `twoStageControlProfile`, `xorTargetControlProfile`) bounding
-  work-tape count, control-state cardinality, and halting steps for `inverterToSecondPreimage`,
-  `ignoreHeadBitInverter`, `secondPreimageToCollisionFinder` (uniformly across `r < 3`), and
-  `xorTargetToSecondPreimage`.
-* **Negated refutations (`< 1` and `< 2⁻ᵏ` regimes):** Section 4 establishes unconditional `0`-error
-  injective SPR, sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest` at
-  `N < 3`, `ignoreHeadBit`, constant functions, Exercise 8.23(c) (`plantEasyBranch`, `< 2⁻ᵏ`),
-  Exercise 8.23(a) exhaustive compression search (`< 1 - 2 ^ d / 2 ^ n`), and Theorem 8.12
-  (`xorTargetHash`) domain/validity boundaries.
+* **Explicit finite-control transfers (`..._controlWithin`, `#5285`, `#11120`):** Section 2 reuses
+  `ControlTime.prepareControlProfile` and constructs explicit polynomial `ControlProfile`
+  transformations (`preparePostControlProfile`, `twoStageControlProfile`, `xorTargetControlProfile`)
+  bounding work-tape count, control-state cardinality, and halting steps for
+  `inverterToSecondPreimage`, `ignoreHeadBitInverter`, `secondPreimageToCollisionFinder` (uniformly
+  across `r < 3`), and `xorTargetToSecondPreimage`.
+* **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ` regimes):** Section 3 establishes
+  unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranch`) SPR preservation,
+  sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest` at `N < 3`,
+  `ignoreHeadBit`, Exercise 8.23(c) (`plantEasyBranch`, `< 2⁻ᵏ`), Exercise 8.23(a) exhaustive
+  compression search (`< 1 - 2 ^ d / 2 ^ n`), and Theorem 8.12 (`xorTargetHash`) domain/validity
+  boundaries.
 
 ## Main definitions
 
 * `Cslib.Crypto.WithinSecondPreimageControl`, `Cslib.Crypto.WithinInversionControl`,
   `Cslib.Crypto.WithinTargetCollisionControl`: finite-control `ControlProfile` predicates for
   second-preimage finders, inverters, and two-stage target-collision finders.
-* `Cslib.Crypto.prepareControlProfile`, `Cslib.Crypto.preparePostControlProfile`,
-  `Cslib.Crypto.twoStageControlProfile`, `Cslib.Crypto.xorTargetControlProfile`: explicit
-  finite-control resource transformations for preprocessing and two-stage reduction wrappers.
+* `Cslib.Crypto.preparePostControlProfile`, `Cslib.Crypto.twoStageControlProfile`,
+  `Cslib.Crypto.xorTargetControlProfile`: explicit finite-control resource transformations for
+  preprocessing, postprocessing, and two-stage reduction wrappers.
 * `Cslib.Crypto.flipHeadBitFinder`: uniform strict-PPT second-preimage finder outputting
   `flipHeadBit x`.
 * `Cslib.Crypto.bruteForceSecondPreimageFinder`: exhaustive candidate-list second-preimage search.
@@ -68,15 +63,13 @@ break/sharpness witnesses over `CslibFrontier.Crypto.Computational.SecondPreimag
   `Cslib.Crypto.oneWayOn_of_controlWithin`,
   `Cslib.Crypto.targetCollisionResistantOn_of_controlWithin`: recover asymptotic uniform strict-PPT
   assumptions from negligible finite-control bounds.
-* `Cslib.Crypto.succWithin_secondPreimageGame_keyDigest_of_reduction`,
-  `Cslib.Crypto.succWithin_inversionGameOn_of_secondPreimage_of_reduction`,
-  `Cslib.Crypto.succWithin_inversionGameOn_of_secondPreimage_lt_one_of_reduction`,
-  `Cslib.Crypto.succWithin_targetCollisionGame_xorTargetHash_of_reduction`: conditional
-  `Game.SuccWithin` transfer steps for (8.17), Exercise 8.23(b)/(d), and Theorem 8.12.
 * `Cslib.Crypto.secondPreimage_keyDigest_controlWithin`,
   `Cslib.Crypto.oneWayOn_controlWithin_of_secondPreimage`,
   `Cslib.Crypto.targetCollision_xorTargetHash_controlWithin`,
   `Cslib.Crypto.oneWayOn_ignoreHeadBit_controlWithin`: explicit finite-control concrete transfers.
+* `Cslib.Crypto.succWithin_secondPreimageGameOn_of_injective`,
+  `Cslib.Crypto.succWithin_secondPreimageGameOn_plantEasyBranch`: unconditional `0`-error
+  injective SPR and Exercise 8.23(c) SPR preservation.
 * `Cslib.Crypto.not_succWithin_inversionGameOn_id`,
   `Cslib.Crypto.not_succWithin_secondPreimageGameOn_ignoreHeadBit`,
   `Cslib.Crypto.not_succWithin_secondPreimageGame_keyDigest_lt_three`,
@@ -165,211 +158,9 @@ theorem targetCollisionResistantOn_of_controlWithin
   obtain ⟨B₂, hb₂, hw₂⟩ := exists_withinControlProfile_of_isPPTOn hA.find
   exact negligible_of_le (hneg (B₁, B₂) hb₁ hb₂) fun n => hTCR n (B₁, B₂) adversary ⟨hw₁ n, hw₂ n⟩
 
-/-! ## 2. Conditional concrete `Game.SuccWithin` transfers (`..._of_reduction`) -/
-
-/-- Conditional concrete comparison for `secondPreimageGameOn`: if every winning `(x, x')` pair
-under `(f₁, valid₁)` at length `n` satisfies `valid₂ n x' = true` and `f₂ x' = f₂ x`, then any
-`Game.SuccWithin` bound transfers from `(f₂, valid₂)` to `(f₁, valid₁)`. -/
-theorem succWithin_secondPreimageGameOn_of_imp {Resource₁ Resource₂ : Type*}
-    {f₁ f₂ : List Bool → List Bool} {valid₁ valid₂ : ℕ → List Bool → Bool}
-    {Within₁ : ℕ → Resource₁ → SecondPreimageFinder → Prop}
-    {Within₂ : ℕ → Resource₂ → SecondPreimageFinder → Prop}
-    {ε : ℕ → Resource₁ → ℝ≥0}
-    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn f₂ valid₂ A n))
-      Within₁ ε)
-    (mapRes : ℕ → Resource₂ → Resource₁)
-    (hwithin : ∀ n r A, Within₂ n r A → Within₁ n (mapRes n r) A)
-    (himp : ∀ n x x', x.length = n → valid₁ n x' = true → x' ≠ x → f₁ x' = f₁ x →
-      valid₂ n x' = true ∧ f₂ x' = f₂ x) :
-    Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn f₁ valid₁ A n))
-      Within₂ (fun n r => ε n (mapRes n r)) := by
-  intro n r A hw
-  exact (succProbability_secondPreimageGameOn_le_of_imp (himp n) A).trans
-    (hSPR n (mapRes n r) A (hwithin n r A hw))
-
-/-- Concrete domain monotonicity for `secondPreimageGameOn`: shrinking `valid₁` inside `valid₂`
-preserves any `Game.SuccWithin` bound. -/
-theorem succWithin_secondPreimageGameOn_mono {Resource : Type*}
-    {f : List Bool → List Bool} {valid₁ valid₂ : ℕ → List Bool → Bool}
-    {Within : ℕ → Resource → SecondPreimageFinder → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn f valid₂ A n))
-      Within ε)
-    (hsub : ∀ n w, valid₁ n w = true → valid₂ n w = true) :
-    Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn f valid₁ A n))
-      Within ε :=
-  succWithin_secondPreimageGameOn_of_imp hSPR (fun _ r => r) (fun _ _ _ h => h)
-    fun n _ x' _ hv₁ _ hf => ⟨hsub n x' hv₁, hf⟩
-
-/-- **Conditional concrete transfer step (not a self-contained concrete reduction; `#4088`,
-`#5285`)**: transfers a `Game.SuccWithin` bound on `collisionGame H (fun _ _ => true)` at key
-length `N / 3` to `secondPreimageGame (CollisionResistantToOneWay.keyDigest H)` at input length
-`N`, with loss `1` and error `0`, assuming caller-supplied `(mapRes, hwithin)`. -/
-theorem succWithin_secondPreimageGame_keyDigest_of_reduction {CRResource SPRResource : Type*}
-    {H : List Bool → List Bool → List Bool}
-    (hlen : ∀ key message, (H key message).length = key.length)
-    {CRWithin : ℕ → CRResource → CollisionFinder → Prop}
-    {SPRWithin : ℕ → SPRResource → SecondPreimageFinder → Prop}
-    {ε : ℕ → CRResource → ℝ≥0}
-    (hCR : Game.SuccWithin (fun C n => ProbComp.eval (collisionGame H (fun _ _ => true) C n))
-      CRWithin ε)
-    (mapRes : ℕ → SPRResource → CRResource)
-    (hwithin : ∀ N r A, SPRWithin N r A →
-      CRWithin (N / 3) (mapRes N r) (secondPreimageToCollisionFinder A (N % 3))) :
-    Game.SuccWithin
-      (fun A N => ProbComp.eval (secondPreimageGame (CollisionResistantToOneWay.keyDigest H) A N))
-      SPRWithin (fun N r => ε (N / 3) (mapRes N r)) := by
-  intro N r A hw
-  have hN : N = 3 * (N / 3) + N % 3 := (Nat.div_add_mod N 3).symm
-  have hmod : N % 3 < 3 := Nat.mod_lt N (by decide)
-  have hred := succProbability_secondPreimageGame_keyDigest_le hlen A (N / 3) (N % 3) hmod
-  rw [← hN] at hred
-  exact hred.trans (hCR (N / 3) (mapRes N r) _ (hwithin N r A hw))
-
-/-- **Conditional concrete transfer step (not a self-contained concrete reduction; `#4088`,
-`#5285`)**: transfers a `Game.SuccWithin` bound on `secondPreimageGameOn f valid` to
-`inversionGameOn f valid` with additive guessing term `(2 : ℝ≥0) ^ outLen n / (2 : ℝ≥0) ^ n`,
-assuming `f` maps `n`-bit inputs to `outLen n`-bit digests and caller-supplied `(mapRes, hwithin)`.
--/
-theorem succWithin_inversionGameOn_of_secondPreimage_of_reduction {SPRResource InvResource : Type*}
-    {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
-    (hlen : ∀ n, ∀ w : List Bool, w.length = n → (f w).length = outLen n)
-    {SPRWithin : ℕ → SPRResource → SecondPreimageFinder → Prop}
-    {InvWithin : ℕ → InvResource → Inverter → Prop}
-    {ε : ℕ → SPRResource → ℝ≥0}
-    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn f valid B n))
-      SPRWithin ε)
-    (mapRes : ℕ → InvResource → SPRResource)
-    (hwithin : ∀ n r A, InvWithin n r A →
-      SPRWithin n (mapRes n r) (inverterToSecondPreimage f A)) :
-    Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n))
-      InvWithin (fun n r => ε n (mapRes n r) + (2 : ℝ≥0) ^ outLen n / (2 : ℝ≥0) ^ n) := by
-  intro n r A hw
-  exact (succProbability_inversionGameOn_le_secondPreimageGameOn_add (hlen n) A).trans
-    (add_le_add (hSPR n (mapRes n r) (inverterToSecondPreimage f A) (hwithin n r A hw)) le_rfl)
-
-/-- In the compression regime `d ≤ n`, `(2 : ℝ≥0) ^ d / (2 : ℝ≥0) ^ n` equals
-`(1 / 2 : ℝ≥0) ^ (n - d)`. -/
-theorem two_pow_div_two_pow_eq_half_pow {d n : ℕ} (hle : d ≤ n) :
-    (2 : ℝ≥0) ^ d / (2 : ℝ≥0) ^ n = (1 / 2 : ℝ≥0) ^ (n - d) := by
-  have hpow : (2 : ℝ≥0) ^ n = (2 : ℝ≥0) ^ d * (2 : ℝ≥0) ^ (n - d) := by
-    rw [← pow_add, Nat.add_sub_cancel' hle]
-  rw [hpow, div_mul_cancel_left₀ (pow_ne_zero d two_ne_zero), one_div, inv_pow]
-
-/-- **Conditional `< 1` compression-regime transfer step (`#4088`, `#5285`)**: whenever `f` strictly
-compresses `(n + 1)`-bit inputs to `outLen (n + 1) < n + 1` bits
-(`(2 : ℝ≥0) ^ outLen (n + 1) / (2 : ℝ≥0) ^ (n + 1) ≤ 1 / 2`) and
-`ε (n + 1) (mapRes (n + 1) r) + (1 / 2 : ℝ≥0) ^ ((n + 1) - outLen (n + 1)) ≤ B n r`,
-`inversionGameOn f valid` at input length `n + 1` is bounded by `B` (strictly `< 1` whenever
-`B n r < 1`). -/
-theorem succWithin_inversionGameOn_of_secondPreimage_lt_one_of_reduction
-    {SPRResource InvResource : Type*} {f : List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
-    (hlen : ∀ n, ∀ w : List Bool, w.length = n → (f w).length = outLen n)
-    (hlt : ∀ n, outLen (n + 1) < n + 1)
-    {SPRWithin : ℕ → SPRResource → SecondPreimageFinder → Prop}
-    {InvWithin : ℕ → InvResource → Inverter → Prop}
-    {ε : ℕ → SPRResource → ℝ≥0} {B : ℕ → InvResource → ℝ≥0}
-    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn f valid B n))
-      SPRWithin ε)
-    (mapRes : ℕ → InvResource → SPRResource)
-    (hwithin : ∀ n r A, InvWithin n r A →
-      SPRWithin n (mapRes n r) (inverterToSecondPreimage f A))
-    (hB : ∀ n r, ε (n + 1) (mapRes (n + 1) r) +
-      (1 / 2 : ℝ≥0) ^ ((n + 1) - outLen (n + 1)) ≤ B n r) :
-    Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A (n + 1)))
-      (fun n r A => InvWithin (n + 1) r A) B := by
-  intro n r A hw
-  refine (succWithin_inversionGameOn_of_secondPreimage_of_reduction hlen hSPR mapRes hwithin
-    (n + 1) r A hw).trans ?_
-  dsimp only
-  rw [two_pow_div_two_pow_eq_half_pow (hlt n).le]
-  exact hB n r
-
-/-- **Conditional concrete transfer step (not a self-contained concrete reduction; `#4088`,
-`#5285`)**: transfers a `Game.SuccWithin` bound on `secondPreimageGameOn H valid` to
-`targetCollisionGame id (xorTargetHash H) validFixedLengthInput` ([BonehShoup2023], Theorem 8.12)
-with loss `1` and error `0`, assuming `valid n` accepts all `n`-bit words and caller-supplied
-`(mapRes, hwithin)`. -/
-theorem succWithin_targetCollisionGame_xorTargetHash_of_reduction
-    {SPRResource TCRResource : Type*} {H : List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool}
-    (hvalid : ∀ n, ∀ w : List Bool, w.length = n → valid n w = true)
-    {SPRWithin : ℕ → SPRResource → SecondPreimageFinder → Prop}
-    {TCRWithin : ℕ → TCRResource → TargetCollisionFinder → Prop}
-    {ε : ℕ → SPRResource → ℝ≥0}
-    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn H valid B n))
-      SPRWithin ε)
-    (mapRes : ℕ → TCRResource → SPRResource)
-    (hwithin : ∀ n r A, TCRWithin n r A →
-      SPRWithin n (mapRes n r) (xorTargetToSecondPreimage A)) :
-    Game.SuccWithin
-      (fun A n =>
-        ProbComp.eval (targetCollisionGame id (xorTargetHash H) validFixedLengthInput A n))
-      TCRWithin (fun n r => ε n (mapRes n r)) := by
-  intro n r A hw
-  exact (succProbability_targetCollisionGame_xorTargetHash_le H (hvalid n) A).trans
-    (hSPR n (mapRes n r) (xorTargetToSecondPreimage A) (hwithin n r A hw))
-
-/-- **Concrete Exercise 8.23(c) SPR preservation (`loss = 1`, `err = 0`)**: `plantEasyBranch k H`
-inherits every `Game.SuccWithin` second-preimage bound of `H` against any resource predicate
-`Within`. -/
-theorem succWithin_secondPreimageGameOn_plantEasyBranch {Resource : Type*} (k : ℕ)
-    {H : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
-    {Within : ℕ → Resource → SecondPreimageFinder → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn H valid A n))
-      Within ε) :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranch k H) valid A n))
-      Within ε :=
-  fun n r A hw =>
-    (succProbability_secondPreimageGameOn_plantEasyBranch_le k H valid A n).trans (hSPR n r A hw)
-
-/-- **Conditional concrete Section 8.11.1 OWF transfer (`ignoreHeadBit`)**: transfers a
-`Game.SuccWithin` bound on `inversionGameOn f valid` at length `n` to
-`inversionGameOn (ignoreHeadBit f) valid` at length `n + 1` along caller-supplied
-`(mapRes, hwithin)`, whenever dropping the head of a `valid (n + 1)` answer leaves a `valid n`
-answer. -/
-theorem succWithin_inversionGameOn_ignoreHeadBit_of_reduction {SrcResource TgtResource : Type*}
-    {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
-    (hvalid : ∀ n w, valid (n + 1) w = true → valid n w.tail = true)
-    {SrcWithin : ℕ → SrcResource → Inverter → Prop}
-    {TgtWithin : ℕ → TgtResource → Inverter → Prop}
-    {ε : ℕ → SrcResource → ℝ≥0}
-    (hOWF : Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n))
-      SrcWithin ε)
-    (mapRes : ℕ → TgtResource → SrcResource)
-    (hwithin : ∀ n r A, TgtWithin n r A →
-      SrcWithin n (mapRes n r) (ignoreHeadBitInverter A)) :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval (inversionGameOn (ignoreHeadBit f) valid A (n + 1)))
-      TgtWithin (fun n r => ε n (mapRes n r)) := by
-  intro n r A hw
-  exact (succProbability_inversionGameOn_ignoreHeadBit_succ_le f (hvalid n) A).trans
-    (hOWF n (mapRes n r) (ignoreHeadBitInverter A) (hwithin n r A hw))
-
-/-! ## 3. Explicit finite-control concrete reductions (`ControlTime.ControlProfile`) -/
+/-! ## 2. Explicit finite-control concrete reductions (`ControlTime.ControlProfile`) -/
 
 section FiniteControl
-
-/-- Step schedule of preprocessing an input with `(c, d)` glue ahead of a subroutine having step
-schedule `t`. -/
-@[expose] def prepareSteps (c d : ℕ) (t : ℕ → ℕ) (m : ℕ) : ℕ :=
-  2 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
-
-/-- Finite-control profile lifted across deterministic input preprocessing `(kGlue, sGlue, c, d)`.
--/
-@[expose] def prepareControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := prepareSteps c d B.profile
-
-/-- Polynomial closure of `prepareSteps`. -/
-theorem polynomiallyBounded_prepareSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (prepareSteps c d t) :=
-  (((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d)).add
-    ((polynomiallyBounded_stepEnvelope ht).comp (polynomiallyBounded_gluePoly c d))).add
-    (.const 4)
 
 /-- Step schedule of retaining the input, preprocessing it, running a stage with step schedule `t`,
 and applying polynomial-time postprocessing. -/
@@ -534,25 +325,6 @@ private theorem exists_twoStage_controlTime {α β γ δ ω : Type}
   · omega
   simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
 
-/-- Explicit finite-control bound for `inverterToSecondPreimage f`: whenever `f` is polynomial-time
-computable, fixed overheads `(kGlue, sGlue, c, d)` lift `WithinInversionControl` to
-`WithinSecondPreimageControl` at `prepareControlProfile kGlue sGlue c d B`. -/
-theorem exists_withinControlProfile_inverterToSecondPreimage {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlProfile) (adversary : Inverter),
-        WithinInversionControl n B adversary →
-        WithinSecondPreimageControl n (prepareControlProfile kGlue sGlue c d B)
-          (inverterToSecondPreimage f adversary) := by
-  have hprep : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, f p.2))
-      (encProd encUnary encBits) (encProd encUnary encBits) := by
-    realize_ppt
-  obtain ⟨t₀, s₀, c, d, hc, hd, hp⟩ := exists_prepare_controlTime hprep
-  exact ⟨t₀ + 2, s₀ + compOverheadStates, c, d, hc, hd, fun n B adversary hA => by
-    refine (hp hA).mono ?_ ?_ fun _ => le_rfl
-    · dsimp only [prepareControlProfile]; omega
-    · dsimp only [prepareControlProfile]; omega⟩
-
 /-- **Explicit finite-control SPR → OWF transfer (`ControlProfile`, Exercise 8.23(b))**:
 given a polynomial-time `f` mapping `n`-bit words to `outLen n`-bit digests and finite-control
 second-preimage resistance `ε`, every `WithinInversionControl n B` inverter succeeds with
@@ -570,11 +342,16 @@ theorem oneWayOn_controlWithin_of_secondPreimage {f : List Bool → List Bool}
         fun n B =>
           ε n (prepareControlProfile kGlue sGlue c d B) +
             (2 : ℝ≥0) ^ outLen n / (2 : ℝ≥0) ^ n := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
-    exists_withinControlProfile_inverterToSecondPreimage hf
-  exact ⟨kGlue, sGlue, c, d, hc, hd,
-    succWithin_inversionGameOn_of_secondPreimage_of_reduction hlen hSPR
-      (fun _ B => prepareControlProfile kGlue sGlue c d B) hmap⟩
+  have hprep : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, f p.2))
+      (encProd encUnary encBits) (encProd encUnary encBits) := by
+    realize_ppt
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ := exists_withinControlProfile_prepare hprep
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hw =>
+    (succProbability_inversionGameOn_le_secondPreimageGameOn_add (hlen n) adversary).trans
+      (add_le_add
+        (hSPR n (prepareControlProfile kGlue sGlue c d B) (inverterToSecondPreimage f adversary)
+          (hmap n B (fun p => adversary p.1 p.2) hw))
+        le_rfl)⟩
 
 /-- Explicit finite-control bound for `ignoreHeadBitInverter`: fixed overheads
 `(kGlue, sGlue, c, d)` lift `WithinInversionControl` to `WithinInversionControl` at
@@ -610,9 +387,10 @@ theorem oneWayOn_ignoreHeadBit_controlWithin {f : List Bool → List Bool}
       Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn (ignoreHeadBit f) valid A (n + 1)))
         WithinInversionControl fun n B => ε n (preparePostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ := exists_withinControlProfile_ignoreHeadBitInverter
-  exact ⟨kGlue, sGlue, c, d, hc, hd,
-    succWithin_inversionGameOn_ignoreHeadBit_of_reduction hvalid hOWF
-      (fun _ B => preparePostControlProfile kGlue sGlue c d B) hmap⟩
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hw =>
+    (succProbability_inversionGameOn_ignoreHeadBit_succ_le f (hvalid n) adversary).trans
+      (hOWF n (preparePostControlProfile kGlue sGlue c d B) (ignoreHeadBitInverter adversary)
+        (hmap n B adversary hw))⟩
 
 private theorem exists_withinControlProfile_secondPreimageToCollisionFinder_at (r : ℕ) :
     ∃ kGlue sGlue c₁ d₁ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
@@ -701,10 +479,14 @@ theorem secondPreimage_keyDigest_controlWithin {H : List Bool → List Bool → 
         fun N B => ε (N / 3) (twoStageControlProfile kGlue sGlue c d ⟨0, 0, gluePoly c d⟩ B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinControlProfile_secondPreimageToCollisionFinder
-  refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
-  exact succWithin_secondPreimageGame_keyDigest_of_reduction hlen hCR
-    (fun _ B => twoStageControlProfile kGlue sGlue c d ⟨0, 0, gluePoly c d⟩ B)
-    fun N B A hA => hmap (N % 3) (Nat.mod_lt N (by decide)) (N / 3) B A hA
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun N B adversary hw => ?_⟩
+  have hN : N = 3 * (N / 3) + N % 3 := (Nat.div_add_mod N 3).symm
+  have hmod : N % 3 < 3 := Nat.mod_lt N (by decide)
+  have hred := succProbability_secondPreimageGame_keyDigest_le hlen adversary (N / 3) (N % 3) hmod
+  rw [← hN] at hred
+  exact hred.trans
+    (hCR (N / 3) (twoStageControlProfile kGlue sGlue c d ⟨0, 0, gluePoly c d⟩ B) _
+      (hmap (N % 3) hmod (N / 3) B adversary hw))
 
 /-- Explicit finite-control bound for `xorTargetToSecondPreimage`: fixed overheads
 `(kGlue, sGlue, c, d)` lift `WithinTargetCollisionControl n B` to
@@ -774,15 +556,28 @@ theorem targetCollision_xorTargetHash_controlWithin {H : List Bool → List Bool
         fun n B => ε n (xorTargetControlProfile kGlue sGlue c d B.1 B.2) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinControlProfile_xorTargetToSecondPreimage
-  exact ⟨kGlue, sGlue, c, d, hc, hd,
-    succWithin_targetCollisionGame_xorTargetHash_of_reduction hvalid hSPR
-      (fun _ (B : ControlProfile × ControlProfile) =>
-        xorTargetControlProfile kGlue sGlue c d B.1 B.2)
-      hmap⟩
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hw =>
+    (succProbability_targetCollisionGame_xorTargetHash_le H (hvalid n) adversary).trans
+      (hSPR n (xorTargetControlProfile kGlue sGlue c d B.1 B.2)
+        (xorTargetToSecondPreimage adversary) (hmap n B adversary hw))⟩
 
 end FiniteControl
 
-/-! ## 4. `< 1` regimes, injective baseline, and concrete break/sharpness witnesses -/
+/-! ## 3. Concrete baselines, `< 1` regimes, and break/sharpness witnesses -/
+
+/-- **Concrete Exercise 8.23(c) SPR preservation (`loss = 1`, `err = 0`)**: `plantEasyBranch k H`
+inherits every `Game.SuccWithin` second-preimage bound of `H` against any resource predicate
+`Within`. -/
+theorem succWithin_secondPreimageGameOn_plantEasyBranch {Resource : Type*} (k : ℕ)
+    {H : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    {Within : ℕ → Resource → SecondPreimageFinder → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn H valid A n))
+      Within ε) :
+    Game.SuccWithin
+      (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranch k H) valid A n))
+      Within ε :=
+  fun n r A hw =>
+    (succProbability_secondPreimageGameOn_plantEasyBranch_le k H valid A n).trans (hSPR n r A hw)
 
 /-- **Unconditional `0`-error SPR for injective functions**: whenever `f` has no valid second
 preimages colliding with `n`-bit inputs, `secondPreimageGameOn f valid` has success `0`
@@ -838,28 +633,6 @@ theorem not_succWithin_inversionGameOn_id {Resource : Type*}
 @[program_certificate]
 theorem isPPT_flipHeadBitFinder : IsPPT encBits flipHeadBitFinder := by
   realize_ppt [flipHeadBitFinder]
-
-/-- `flipHeadBitFinder` wins `secondPreimageGameOn (fun _ => c) valid` with probability `1`
-whenever `valid n` accepts `flipHeadBit x` on `n`-bit inputs. -/
-theorem succProbability_secondPreimageGameOn_const_eq_one (c : List Bool)
-    {valid : ℕ → List Bool → Bool} {n : ℕ}
-    (hvalid : ∀ x : List Bool, x.length = n → valid n (flipHeadBit x) = true) :
-    Game.succProbability
-      (ProbComp.eval (secondPreimageGameOn (fun _ => c) valid flipHeadBitFinder n)) = 1 :=
-  succProbability_secondPreimageGameOn_pure_eq_one fun x hx =>
-    ⟨hvalid x hx, flipHeadBit_ne_self x, rfl⟩
-
-/-- Concrete `< 1` refutation for constant functions: no `Game.SuccWithin` bound `ε n r < 1` can
-hold when `(Within, r)` admits `flipHeadBitFinder` and `valid n` accepts `flipHeadBit x`. -/
-theorem not_succWithin_secondPreimageGameOn_const {Resource : Type*} (c : List Bool)
-    {valid : ℕ → List Bool → Bool} {Within : ℕ → Resource → SecondPreimageFinder → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hvalid : ∀ x : List Bool, x.length = n → valid n (flipHeadBit x) = true)
-    (hadmit : Within n r flipHeadBitFinder) (hlt1 : ε n r < 1) :
-    ¬ Game.SuccWithin (fun A m => ProbComp.eval (secondPreimageGameOn (fun _ => c) valid A m))
-      Within ε :=
-  Game.SuccWithin.not_of_lt n r flipHeadBitFinder hadmit
-    (by rwa [succProbability_secondPreimageGameOn_const_eq_one c hvalid])
 
 /-- `flipHeadBitFinder` wins `secondPreimageGameOn (ignoreHeadBit f) valid` with probability `1`
 whenever `valid n` accepts `flipHeadBit x` on `n`-bit inputs. -/

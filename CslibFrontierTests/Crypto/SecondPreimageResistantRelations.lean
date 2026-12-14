@@ -379,8 +379,8 @@ example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool} {outL
   obtain ⟨kGlue, sGlue, c, d, _, _, hOWF⟩ :=
     oneWayOn_controlWithin_of_secondPreimage hf hlen hSPR
   refine oneWayOn_of_controlWithin hf hOWF fun B hB => ?_
-  have hprep := hneg (prepareControlProfile kGlue sGlue c d B)
-    (polynomiallyBounded_prepareSteps hB)
+  have hprep := hneg (Probability.ControlTime.prepareControlProfile kGlue sGlue c d B)
+    (Probability.ControlTime.polynomiallyBounded_prepareSteps hB)
   exact hprep.add hcomp
 
 example {H : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
@@ -432,26 +432,7 @@ example :
     isPPT_xorTargetPaddingFinder.find
   exact ⟨⟨B1, hb1, hw1⟩, ⟨B2, hb2, hw2⟩, ⟨(B3, B4), hb3, hb4, fun n => ⟨hw3 n, hw4 n⟩⟩⟩
 
--- `< 1` compression-regime transfer, conditional transfer steps, and injective non-compression
--- sharpness (`id`):
-example {SPRResource InvResource : Type*} {f : List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool}
-    {SPRWithin : ℕ → SPRResource → SecondPreimageFinder → Prop}
-    {InvWithin : ℕ → InvResource → Inverter → Prop}
-    {ε : ℕ → SPRResource → ℝ≥0}
-    (hlen : ∀ n, ∀ w : List Bool, w.length = n → (f w).length = n - 1)
-    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn f valid B n))
-      SPRWithin ε)
-    (mapRes : ℕ → InvResource → SPRResource)
-    (hwithin : ∀ n r A, InvWithin n r A →
-      SPRWithin n (mapRes n r) (inverterToSecondPreimage f A)) :
-    Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A (n + 1)))
-      (fun n r A => InvWithin (n + 1) r A) (fun n r => ε (n + 1) (mapRes (n + 1) r) + 1 / 2) := by
-  refine succWithin_inversionGameOn_of_secondPreimage_lt_one_of_reduction hlen
-    (fun n => by omega) hSPR mapRes hwithin fun n r => ?_
-  have h1 : (n + 1) - ((n + 1) - 1) = 1 := by omega
-  rw [h1, pow_one]
-
+-- Concrete baseline (`plantEasyBranch`) and injective non-compression sharpness (`id`):
 example {Resource : Type*} (k : ℕ) (H : List Bool → List Bool)
     {valid : ℕ → List Bool → Bool} {Within : ℕ → Resource → SecondPreimageFinder → Prop}
     {ε : ℕ → Resource → ℝ≥0}
@@ -523,7 +504,6 @@ example {Resource : Type*} (Within : ℕ → Resource → SecondPreimageFinder �
   refine not_succWithin_secondPreimageGameOn_bruteForce_of_lt (List.take 1) cand (n := 2) (d := 1)
     (fun w hw => by simp [hw]) (fun _ _ => rfl) hcov hadmit ?_
   have hsub : (1 : ℝ≥0) - (2 : ℝ≥0) ^ 1 / (2 : ℝ≥0) ^ 2 = 1 / 2 := by
-    rw [two_pow_div_two_pow_eq_half_pow (by decide)]
     apply NNReal.coe_injective
     rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
     norm_num
