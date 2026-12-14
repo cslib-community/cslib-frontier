@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PowerSubstitution
+public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -181,28 +182,34 @@ universe uType
 open scoped Classical in
 /-- A realization of a small power gives a realization of a prescribed power. Repeat the
 network until there are enough copies and pin the surplus copies at an input of weight one.
-Every original vertex table has a port bijection, and the added vertices are unary. -/
+The vertex equivalence separates all the repeated original vertices from the added pins.
+Each repeated vertex keeps its whole local table under a port bijection. Each pin has one port. -/
 theorem exists_repeatAndTrim {R : Type*} {I V E : Type uType} [CommSemiring R] [Finite I]
     [Fintype V] [Fintype E] [DecidableEq E] {d e u C W : ℕ}
     (N : OpenBitNetwork R (Fin d × I) V E) (hN : N.ArityLE u)
     (hd : 0 < d) (he : d ≤ 2 * e) (hI : Nat.card I ≤ W) (hsize : N.volume ≤ C * W * d)
     (f : (I → Bool) → R) (pad : I → Bool) (hpad : f pad = 1)
     (hval : ∀ x, N.contraction x = ∏ i : Fin d, f (fun j => x (i, j))) :
+    let r := e ⌈/⌉ d
     ∃ (V' E' : Type uType) (_ : Fintype V') (_ : Fintype E') (_ : DecidableEq E')
-      (M : OpenBitNetwork R (Fin e × I) V' E'), M.ArityLE (max u 1) ∧
-        M.volume ≤ (3 * C + 3) * W * e ∧
-        (∀ v', Nat.card (M.Port v') ≤ 1 ∨
-          ∃ (v : V) (ports : N.Port v ≃ M.Port v'),
-            ∀ z, M.portTable v' z = N.portTable v (z ∘ ports)) ∧
+      (M : OpenBitNetwork R (Fin e × I) V' E')
+      (vertices : (Fin r × V) ⊕ (Fin (r * d - e) × I) ≃ V'),
+      M.ArityLE (max u 1) ∧ M.volume ≤ (3 * C + 3) * W * e ∧
+        (∀ t v, ∃ ports : N.Port v ≃ M.Port (vertices (.inl (t, v))),
+          ∀ z, M.portTable (vertices (.inl (t, v))) z = N.portTable v (z ∘ ports)) ∧
+        (∀ p, ∃ port : M.Port (vertices (.inr p)),
+          Nat.card (M.Port (vertices (.inr p))) = 1 ∧
+            ∀ z, M.portTable (vertices (.inr p)) z = if z port = pad p.2 then 1 else 0) ∧
         ∀ x, M.contraction x = ∏ i : Fin e, f (fun j => x (i, j)) := by
   classical
   let : Fintype I := Fintype.ofFinite I
-  let r := e ⌈/⌉ d
+  intro r
   let k := r * d
-  have hr : e ≤ k ∧ k ≤ 3 * e :=
-    ⟨Nat.le_ceilDiv_mul hd, (Nat.ceilDiv_mul_lt hd).le.trans (by omega)⟩
+  have coverage : e ≤ k := Nat.le_ceilDiv_mul hd
+  have overshoot : k < e + d := Nat.ceilDiv_mul_lt hd
+  have hcapacity : k ≤ 3 * e := by omega
   let lanes : Fin e ⊕ Fin (k - e) ≃ Fin r × Fin d :=
-    finSumFinEquiv.trans ((finCongr (Nat.add_sub_of_le hr.1)).trans finProdFinEquiv.symm)
+    finSumFinEquiv.trans ((finCongr (Nat.add_sub_of_le coverage)).trans finProdFinEquiv.symm)
   let legs : (Fin e × I) ⊕ (Fin (k - e) × I) ≃ Fin r × (Fin d × I) :=
     (Equiv.sumProdDistrib (Fin e) (Fin (k - e)) I).symm.trans
       ((lanes.prodCongr (Equiv.refl I)).trans (Equiv.prodAssoc (Fin r) (Fin d) I))
@@ -213,7 +220,8 @@ theorem exists_repeatAndTrim {R : Type*} {I V E : Type uType} [CommSemiring R] [
   have hB : B.ArityLE u := ArityLE.relabelExterior A legs (hN.power (T := Fin r))
   have ha : M.ArityLE (max u 1) :=
     ArityLE.attachPins B pin (fun v => (hB v).trans (le_max_left u 1)) (le_max_right u 1)
-  refine ⟨_, _, inferInstance, inferInstance, inferInstance, M, ha, ?_, ?_, fun x => ?_⟩
+  refine ⟨_, _, inferInstance, inferInstance, inferInstance, M, Equiv.refl _, ha,
+    ?_, ?_, ?_, fun x => ?_⟩
   · have hm : M.volume = r * N.volume + (k - e) * Nat.card I := by
       simp only [M, B, A, volume_attachPins, volume_relabelExterior, volume_power, Nat.card_fin,
         Nat.card_prod]
@@ -223,23 +231,29 @@ theorem exists_repeatAndTrim {R : Type*} {I V E : Type uType} [CommSemiring R] [
         Nat.add_le_add (Nat.mul_le_mul_left _ hsize)
           (Nat.mul_le_mul (Nat.sub_le _ _) hI)
       _ = (C + 1) * W * k := by dsimp [k]; ring
-      _ ≤ (C + 1) * W * (3 * e) := Nat.mul_le_mul_left _ hr.2
+      _ ≤ (C + 1) * W * (3 * e) := Nat.mul_le_mul_left _ hcapacity
       _ = _ := by ring
-  · rintro (⟨t, v⟩ | b)
-    · right
-      let p₁ := A.relabelExteriorPortEquiv legs (t, v)
-      let p₂ := B.attachPinsPortEquiv pin (t, v)
-      refine ⟨v, (N.powerPortEquiv t v).trans (p₁.symm.trans p₂), fun z => ?_⟩
-      let zA := z ∘ p₂ ∘ p₁.symm
-      calc
-        _ = B.portTable (t, v) (z ∘ p₂) := B.portTable_attachPins pin (t, v) z
-        _ = A.portTable (t, v) zA := by
-          simpa only [zA, p₁, Function.comp_def, Equiv.symm_apply_apply] using
-            A.portTable_relabelExterior legs (t, v) zA
-        _ = N.portTable v (zA ∘ N.powerPortEquiv t v) := N.portTable_power t v zA
-        _ = _ := rfl
-    · left
-      rw [Nat.card_congr (B.pinPortEquiv pin b), Nat.card_unique]
+  · intro t v
+    let p₁ := A.relabelExteriorPortEquiv legs (t, v)
+    let p₂ := B.attachPinsPortEquiv pin (t, v)
+    refine ⟨(N.powerPortEquiv t v).trans (p₁.symm.trans p₂), fun z => ?_⟩
+    let zA := z ∘ p₂ ∘ p₁.symm
+    have hz : zA ∘ p₁ = z ∘ p₂ := by
+      funext a
+      exact congrArg (z ∘ p₂) (p₁.symm_apply_apply a)
+    calc
+      _ = B.portTable (t, v) (z ∘ p₂) := B.portTable_attachPins pin (t, v) z
+      _ = A.portTable (t, v) zA := by
+        rw [← hz]
+        exact A.portTable_relabelExterior legs (t, v) zA
+      _ = N.portTable v (zA ∘ N.powerPortEquiv t v) := N.portTable_power t v zA
+      _ = _ := rfl
+  · intro p
+    refine ⟨⟨.inl (.inr (.inr p)), rfl⟩,
+      (Nat.card_congr (B.pinPortEquiv pin p)).trans Nat.card_unique, fun z => ?_⟩
+    simp only [portTable, attachPins, Equiv.refl_apply, reduceCtorEq, ↓reduceDIte,
+      Sum.elim_inr, Sum.inr.injEq, M, pin]
+    rfl
   · have hM : M.contraction x = A.contraction (Sum.elim x pin ∘ legs.symm) :=
       (B.contraction_attachPins pin x).trans (A.contraction_relabelExterior legs _)
     rw [hM, show A = N.power (Fin r) from rfl, contraction_power]
