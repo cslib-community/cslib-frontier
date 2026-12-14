@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.CAT0.GridLawProfile
-
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -44,25 +44,29 @@ variable {M : HadamardClass} {ι A : Type*} [Fintype ι] [DecidableEq ι] [Finty
 private theorem le_card_pow_mul_expect (W : Finset ι) (G : (ι → A) → ℝ) (hG0 : ∀ x, 0 ≤ G x)
     (hW : ∀ x x', (∀ i ∈ W, x i = x' i) → G x = G x') (x₀ : ι → A) :
     G x₀ ≤ (Fintype.card A : ℝ) ^ W.card * 𝔼 x, G x := by
-  set e := Equiv.piEquivPiSubtypeProd (· ∈ W) (fun _ : ι => A)
-  have h1 : 𝔼 x, G x = 𝔼 q, G (e.symm q) :=
-    Fintype.expect_equiv e G (fun q => G (e.symm q)) fun x => by simp
-  rw [h1, show (univ : Finset (((i : {i // i ∈ W}) → A) × ((i : {i // i ∉ W}) → A))) =
-    univ ×ˢ univ from rfl, Finset.expect_product]
-  set b₀ := (e x₀).2
-  set H : ({i // i ∈ W} → A) → ℝ := fun a => G (e.symm (a, b₀))
-  have h2 : ∀ a, 𝔼 b, G (e.symm (a, b)) = H a := fun a => by
-    rw [Finset.expect_congr rfl fun b _ => hW (e.symm (a, b)) (e.symm (a, b₀)) fun i hi => by
-      simp [e, Equiv.piEquivPiSubtypeProd_symm_apply, hi]]
-    exact Finset.expect_const Finset.univ_nonempty _
-  rw [Finset.expect_congr rfl fun a _ => h2 a]
-  have hx₀ : G x₀ = H (e x₀).1 := by
-    simp only [H, b₀, Prod.mk.eta, Equiv.symm_apply_apply]
-  have hsum : H (e x₀).1 ≤ ∑ a, H a :=
-    Finset.single_le_sum (f := H) (fun a _ => hG0 _) (Finset.mem_univ _)
+  let H (a : W → A) := G (fun i => if h : i ∈ W then a ⟨i, h⟩ else x₀ i)
+  have he (x : ι → A) : G x = H (fun i => x i) := hW _ _ fun i hi => by simp [hi]
+  have hsum := Finset.single_le_sum (f := H) (fun a _ => hG0 _)
+    (Finset.mem_univ (fun i : W => x₀ i))
   rw [← Finset.card_smul_expect, nsmul_eq_mul, Finset.card_univ,
     Fintype.card_fun, Fintype.card_coe, Nat.cast_pow] at hsum
-  exact hx₀.trans_le hsum
+  simp_rw [he, Fintype.expect_restrict_coordinates]
+  -- Restriction uses the predicate instance and the sum uses the finset instance.
+  rw [Subsingleton.elim (Subtype.fintype (· ∈ W)) (Finset.Subtype.fintype W)]
+  exact hsum
+
+/-- Charge two words to the mean over all pairs, counting only their active letters. -/
+private theorem le_pair_mean (W : Finset ι) (G : (ι → A) → (ι → A) → ℝ)
+    (hn : ∀ x y, 0 ≤ G x y)
+    (hW : ∀ {x x' y y'}, (∀ i ∈ W, x i = x' i) → (∀ i ∈ W, y i = y' i) → G x y = G x' y')
+    (x₀ y₀ : ι → A) :
+    G x₀ y₀ ≤ (Fintype.card A : ℝ) ^ (2 * W.card) * 𝔼 x, 𝔼 y, G x y := by
+  rw [two_mul, pow_add, mul_assoc, Finset.mul_expect]
+  refine (le_card_pow_mul_expect W (fun x => G x y₀) (fun x => hn x y₀)
+    (fun _ _ h => hW h (fun _ _ => rfl)) x₀).trans ?_
+  exact mul_le_mul_of_nonneg_left (expect_le_expect fun x _ =>
+    le_card_pow_mul_expect W (G x) (hn x) (fun _ _ h => hW (fun _ _ => rfl) h) y₀)
+    (by positivity)
 
 omit [Fintype ι] [Fintype A] [Nonempty A] in
 private theorem piecewise_agree {T J : Finset ι} {u u' x x' : ι → A} (hu : ∀ i ∈ T, u i = u' i)
@@ -89,50 +93,25 @@ private theorem sqDefect_nonneg (L : GridLaw M ι A) (ω : L.Ω) (J S : Finset �
 private theorem sqDefect_le (L : GridLaw M ι A) (ω : L.Ω) (J S : Finset ι) (u₀ v₀ x₀ y₀ : ι → A) :
     sqDefect (L.g ω) J S u₀ v₀ x₀ y₀ ≤ (Fintype.card A : ℝ) ^ (4 * (L.act ω).card) *
       𝔼 u, 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y := by
-  set T := L.act ω
-  set c := (Fintype.card A : ℝ) ^ T.card
-  have hc : 0 ≤ c := by positivity
-  -- the defect depends only on the active coordinates of each word
-  have hdep : ∀ u u' v v' x x' y y' : ι → A, (∀ i ∈ T, u i = u' i) → (∀ i ∈ T, v i = v' i) →
-      (∀ i ∈ T, x i = x' i) → (∀ i ∈ T, y i = y' i) →
-      sqDefect (L.g ω) J S u v x y = sqDefect (L.g ω) J S u' v' x' y' := by
-    intro u u' v v' x x' y y' hu hv hx hy
-    have hSx := piecewise_agree (J := S) hy hx
-    simp only [sqDefect]
-    rw [L.dummy ω _ _ (piecewise_agree hu hx), L.dummy ω _ _ (piecewise_agree hu hSx),
-      L.dummy ω _ _ (piecewise_agree hv hSx), L.dummy ω _ _ (piecewise_agree hv hx)]
+  let T := L.act ω
+  let Q := sqDefect (L.g ω) J S
+  have hdep {u u' v v' x x' y y' : ι → A} (hu : ∀ i ∈ T, u i = u' i)
+      (hv : ∀ i ∈ T, v i = v' i) (hx : ∀ i ∈ T, x i = x' i) (hy : ∀ i ∈ T, y i = y' i) :
+      Q u v x y = Q u' v' x' y' := by
+    have hS := piecewise_agree (J := S) hy hx
+    unfold Q sqDefect
+    rw [L.dummy ω _ _ (piecewise_agree hu hx), L.dummy ω _ _ (piecewise_agree hu hS),
+      L.dummy ω _ _ (piecewise_agree hv hS), L.dummy ω _ _ (piecewise_agree hv hx)]
+  have self (z : ι → A) : ∀ i ∈ T, z i = z i := fun _ _ => rfl
   have hn := L.sqDefect_nonneg ω J S
-  have h₁ (u v x : ι → A) :
-      sqDefect (L.g ω) J S u v x y₀ ≤ c * 𝔼 y, sqDefect (L.g ω) J S u v x y :=
-    le_card_pow_mul_expect T _ (hn u v x)
-      (fun _ _ h => hdep _ _ _ _ _ _ _ _ (fun _ _ => rfl) (fun _ _ => rfl)
-        (fun _ _ => rfl) h) y₀
-  have h₂ (u v : ι → A) : sqDefect (L.g ω) J S u v x₀ y₀ ≤
-      c * (c * 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y) := by
-    refine (le_card_pow_mul_expect T (fun x => sqDefect (L.g ω) J S u v x y₀)
-      (fun x => hn u v x y₀) (fun _ _ h => hdep _ _ _ _ _ _ _ _ (fun _ _ => rfl)
-        (fun _ _ => rfl) h (fun _ _ => rfl)) x₀).trans ?_
-    apply mul_le_mul_of_nonneg_left _ hc
-    rw [Finset.mul_expect]
-    exact Finset.expect_le_expect fun x _ => h₁ u v x
-  have h₃ (u : ι → A) : sqDefect (L.g ω) J S u v₀ x₀ y₀ ≤
-      c * (c * (c * 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y)) := by
-    refine (le_card_pow_mul_expect T (fun v => sqDefect (L.g ω) J S u v x₀ y₀)
-      (fun v => hn u v x₀ y₀) (fun _ _ h => hdep _ _ _ _ _ _ _ _ (fun _ _ => rfl)
-        h (fun _ _ => rfl) (fun _ _ => rfl)) v₀).trans ?_
-    apply mul_le_mul_of_nonneg_left _ hc
-    simp only [Finset.mul_expect]
-    refine Finset.expect_le_expect fun v _ => ?_
-    simpa only [Finset.mul_expect] using h₂ u v
-  rw [Nat.mul_comm 4, pow_mul]
-  simp only [show (4 : ℕ) = 1 + 1 + 1 + 1 from rfl, pow_add, pow_one, mul_assoc]
-  refine (le_card_pow_mul_expect T (fun u => sqDefect (L.g ω) J S u v₀ x₀ y₀)
-    (fun u => hn u v₀ x₀ y₀) (fun _ _ h => hdep _ _ _ _ _ _ _ _ h
-      (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)) u₀).trans ?_
-  apply mul_le_mul_of_nonneg_left _ hc
-  simp only [Finset.mul_expect]
-  refine Finset.expect_le_expect fun u _ => ?_
-  simpa only [Finset.mul_expect] using h₃ u
+  rw [show 4 * T.card = 2 * T.card + 2 * T.card by omega, pow_add, mul_assoc,
+    Finset.mul_expect]
+  refine (le_pair_mean T (fun u v => Q u v x₀ y₀) (fun u v => hn u v _ _)
+    (fun hu hv => hdep hu hv (self _) (self _)) u₀ v₀).trans
+    (mul_le_mul_of_nonneg_left (expect_le_expect fun u _ => ?_) (by positivity))
+  rw [Finset.mul_expect]
+  exact expect_le_expect fun v _ => le_pair_mean T (Q u v) (hn u v)
+    (hdep (self u) (self v)) x₀ y₀
 
 /-! ### Markov bounds -/
 
@@ -156,17 +135,21 @@ private theorem E_defSum (L : GridLaw M ι A) (m : ℕ) :
   exact Finset.sum_congr rfl fun j _ => Finset.sum_comm
 
 omit [Fintype ι] [DecidableEq ι] [Fintype A] [Nonempty A] in
-private theorem le_block_mean {T S : Finset ι} {m : ℕ} (hT : T.card ≤ m) (hS : S ⊆ T)
+/-- Bound any one block by the sum of the uniform averages over all block sizes. -/
+private theorem le_sum_block_means {T S : Finset ι} {m : ℕ} (hT : T.card ≤ m) (hS : S ⊆ T)
     (f : Finset ι → ℝ) (hf : ∀ J, 0 ≤ f J) :
-    f S ≤ 2 ^ m * 𝔼 J ∈ T.powersetCard S.card, f J := by
+    f S ≤ 2 ^ m * ∑ k ∈ range (m + 1), 𝔼 J ∈ T.powersetCard k, f J := by
   have hmem : S ∈ T.powersetCard S.card := mem_powersetCard.2 ⟨hS, rfl⟩
   have hc : (T.powersetCard S.card).card ≤ 2 ^ m := by
     rw [card_powersetCard]
     exact (Nat.choose_le_two_pow _ _).trans (Nat.pow_le_pow_right (by decide) hT)
   have h := single_le_sum (f := f) (fun J _ => hf J) hmem
   rw [← card_smul_expect, nsmul_eq_mul] at h
-  exact h.trans (mul_le_mul_of_nonneg_right (by exact_mod_cast hc)
-    (expect_nonneg fun J _ => hf J))
+  have hk := mem_range.mpr (Nat.lt_succ_of_le ((card_le_card hS).trans hT))
+  have hn k : 0 ≤ 𝔼 J ∈ T.powersetCard k, f J := expect_nonneg fun J _ => hf J
+  exact h.trans (mul_le_mul (by exact_mod_cast hc)
+    (single_le_sum (f := fun k => 𝔼 J ∈ T.powersetCard k, f J) (fun k _ => hn k) hk)
+    (hn _) (by positivity))
 
 /-- **Markov's inequality for flatness**: a grid with `m` active coordinates that is not `ε`-flat
 has `ε < |A|^{4m} 4^m ∑_{j,k ≤ m} 𝔼 (defects)`. -/
@@ -180,39 +163,16 @@ private theorem lt_of_not_isFlat (L : GridLaw M ι A) {m : ℕ} {ω : L.Ω} (hm 
   let Q := fun J S => 𝔼 u, 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y
   have h1 := L.sqDefect_le ω J S u v x y
   rw [hm] at h1
-  have hJm : J.card ≤ m := hm ▸ Finset.card_le_card hJ
-  have hSm : S.card ≤ m := (card_le_card (hS.trans sdiff_subset)).trans hm.le
-  -- the square is one term of the sum with block sizes `|J|`, `|S|`
-  have h2 : Q J S ≤ 4 ^ m * 𝔼 J' ∈ (L.act ω).powersetCard J.card,
-      𝔼 S' ∈ (L.act ω \ J').powersetCard S.card, Q J' S' := by
-    have hcard : (L.act ω \ J).card ≤ m :=
-      (card_le_card sdiff_subset).trans hm.le
-    rw [show (4 : ℝ) = 2 * 2 by norm_num, mul_pow, mul_assoc]
-    exact (le_block_mean hcard hS (Q J) (hnn J)).trans
-      (mul_le_mul_of_nonneg_left (le_block_mean hm.le hJ
-        (fun J' => 𝔼 S' ∈ (L.act ω \ J').powersetCard S.card, Q J' S')
-        (fun _ => expect_nonneg fun _ _ => hnn _ _)) (by positivity))
-  have h3 : 𝔼 J' ∈ (L.act ω).powersetCard J.card,
-      𝔼 S' ∈ (L.act ω \ J').powersetCard S.card, Q J' S' ≤ L.defSum m ω := by
-    unfold defSum
-    have hj : J.card ∈ range (m + 1) := Finset.mem_range.2 (by omega)
-    have hk : S.card ∈ range (m + 1) := Finset.mem_range.2 (by omega)
-    have hnn' : ∀ j k, 0 ≤ 𝔼 J' ∈ (L.act ω).powersetCard j,
-        𝔼 S' ∈ (L.act ω \ J').powersetCard k, Q J' S' := fun j k =>
-      Finset.expect_nonneg fun J' _ => Finset.expect_nonneg fun S' _ => hnn J' S'
-    calc _ ≤ ∑ k ∈ range (m + 1), 𝔼 J' ∈ (L.act ω).powersetCard J.card,
-          𝔼 S' ∈ (L.act ω \ J').powersetCard k, Q J' S' :=
-          Finset.single_le_sum (f := fun k => 𝔼 J' ∈ (L.act ω).powersetCard J.card,
-            𝔼 S' ∈ (L.act ω \ J').powersetCard k, Q J' S') (fun k _ => hnn' _ k) hk
-      _ ≤ _ := Finset.single_le_sum (f := fun j => ∑ k ∈ range (m + 1),
-            𝔼 J' ∈ (L.act ω).powersetCard j, 𝔼 S' ∈ (L.act ω \ J').powersetCard k, Q J' S')
-          (fun j _ => Finset.sum_nonneg fun k _ => hnn' j k) hj
-  have hc : (0 : ℝ) ≤ (Fintype.card A : ℝ) ^ (4 * m) := by positivity
-  calc ε < sqDefect (L.g ω) J S u v x y := hlt
-    _ ≤ (Fintype.card A : ℝ) ^ (4 * m) * Q J S := h1
-    _ ≤ (Fintype.card A : ℝ) ^ (4 * m) * (4 ^ m * L.defSum m ω) :=
-        mul_le_mul_of_nonneg_left (h2.trans (mul_le_mul_of_nonneg_left h3 (by positivity))) hc
-    _ = _ := by ring
+  -- Sum the second block's mean defect over its possible sizes before bounding the first.
+  let B J' := ∑ k ∈ range (m + 1), 𝔼 S' ∈ (L.act ω \ J').powersetCard k, Q J' S'
+  have hB J' : 0 ≤ B J' := sum_nonneg fun _ _ => expect_nonneg fun _ _ => hnn _ _
+  have hcard : (L.act ω \ J).card ≤ m := (card_le_card sdiff_subset).trans hm.le
+  have h2 : B J ≤ 2 ^ m * L.defSum m ω := by
+    simpa only [B, Q, defSum, expect_sum_comm] using le_sum_block_means hm.le hJ B hB
+  rw [mul_assoc, show (4 : ℝ) = 2 * 2 by norm_num, mul_pow, mul_assoc]
+  exact (hlt.trans_le h1).trans_le (mul_le_mul_of_nonneg_left
+    ((le_sum_block_means hcard hS (Q J) (hnn J)).trans
+      (mul_le_mul_of_nonneg_left h2 (by positivity))) (by positivity))
 
 omit [Nonempty A] in
 /-- The pair variance of all active coordinates is the mean squared distance of two uniform
@@ -228,21 +188,11 @@ are more than `R` apart, then `R² < |A|^{2m} PV_{act}`. -/
 private theorem sq_lt_of_dist_lt (L : GridLaw M ι A) {m : ℕ} {ω : L.Ω} (hm : (L.act ω).card = m)
     {R : ℝ} (hR : 0 ≤ R) {x₀ y₀ : ι → A} (h : R < dist (L.g ω x₀) (L.g ω y₀)) :
     R ^ 2 < (Fintype.card A : ℝ) ^ (2 * m) * pv (L.g ω) (L.act ω) := by
-  have hc : (0 : ℝ) ≤ (Fintype.card A : ℝ) ^ m := by positivity
-  have h1 : dist (L.g ω x₀) (L.g ω y₀) ^ 2 ≤
-      (Fintype.card A : ℝ) ^ m * 𝔼 x, dist (L.g ω x) (L.g ω y₀) ^ 2 := by
-    have := le_card_pow_mul_expect (L.act ω) (fun x => dist (L.g ω x) (L.g ω y₀) ^ 2)
-      (fun _ => sq_nonneg _) (fun x x' hx => by rw [L.dummy ω x x' hx]) x₀
-    rwa [hm] at this
-  have h2 : 𝔼 x, dist (L.g ω x) (L.g ω y₀) ^ 2 ≤
-      (Fintype.card A : ℝ) ^ m * 𝔼 y, 𝔼 x, dist (L.g ω x) (L.g ω y) ^ 2 := by
-    have := le_card_pow_mul_expect (L.act ω) (fun y => 𝔼 x, dist (L.g ω x) (L.g ω y) ^ 2)
-      (fun _ => Finset.expect_nonneg fun _ _ => sq_nonneg _)
-      (fun y y' hy => by rw [L.dummy ω y y' hy]) y₀
-    rwa [hm] at this
-  rw [pv_act, Finset.expect_comm, two_mul, pow_add, mul_assoc]
-  calc R ^ 2 < dist (L.g ω x₀) (L.g ω y₀) ^ 2 := pow_lt_pow_left₀ h hR two_ne_zero
-    _ ≤ _ := h1.trans (mul_le_mul_of_nonneg_left h2 hc)
+  rw [pv_act, ← hm]
+  refine (pow_lt_pow_left₀ h hR two_ne_zero).trans_le (le_pair_mean (L.act ω)
+    (fun x y => dist (L.g ω x) (L.g ω y) ^ 2) (fun _ _ => sq_nonneg _) ?_ x₀ y₀)
+  intro x x' y y' hx hy
+  rw [L.dummy ω x x' hx, L.dummy ω y y' hy]
 
 omit [Nonempty A] in
 /-- With `m` active coordinates on the support, `V_m` is the mean pair variance of all of them. -/
@@ -268,7 +218,7 @@ theorem exists_good_grid (L : GridLaw M ι A) {m : ℕ} (hm1 : 1 ≤ m)
         (∑ j ∈ range (m + 1), ∑ k ∈ range (m + 1), L.defect j k) +
       (Fintype.card A : ℝ) ^ (2 * m) / R ^ 2 * L.V m <
         L.profE (fun d => if K d then 1 else 0) / 2) :
-    ∃ ω, 0 < L.p ω ∧ ∃ x, L.IsFlat ε ω ∧ (∀ x y, dist (L.g ω x) (L.g ω y) ≤ R) ∧
+    ∃ ω, 0 < L.p ω ∧ ∃ x, L.IsFlat ε ω ∧ (∀ u v, dist (L.g ω u) (L.g ω v) ≤ R) ∧
       (m : ℝ) * L.profE (fun d => if K d then 1 else 0) / 2 ≤
         ((L.act ω).filter fun i => K (prof (L.g ω) i x)).card := by
   set P := L.profE fun d => if K d then 1 else 0
@@ -282,11 +232,13 @@ theorem exists_good_grid (L : GridLaw M ι A) {m : ℕ} (hm1 : 1 ≤ m)
   push Not at hne
   let F ω := c₁ / ε * L.defSum m ω
   let B ω := c₂ / R ^ 2 * pv (L.g ω) (L.act ω)
-  have hN (ω : L.Ω) (x : ι → A) :
-      L.p ω * (𝔼 i ∈ L.act ω, if K (prof (L.g ω) i x) then (1 : ℝ) else 0) ≤
-        L.p ω * (P / 2 + F ω + B ω) := by
+  have hmean : P ≤ ∑ ω, L.p ω * (P / 2 + F ω + B ω) := by
+    refine sum_le_sum fun ω _ => ?_
     rcases (L.p_nonneg ω).lt_or_eq with hp | hp
     · refine mul_le_mul_of_nonneg_left ?_ hp.le
+      beta_reduce
+      rw [expect_comm]
+      refine expect_le univ_nonempty fun x _ => ?_
       rw [Finset.expect_eq_sum_div_card, Finset.sum_boole, hm ω hp]
       have hmax : (((L.act ω).filter fun i => K (prof (L.g ω) i x)).card : ℝ) / m ≤ 1 := by
         rw [div_le_iff₀ hm0, one_mul, ← hm ω hp]
@@ -298,7 +250,7 @@ theorem exists_good_grid (L : GridLaw M ι A) {m : ℕ} (hm1 : 1 ≤ m)
       have hb : 0 ≤ B ω := mul_nonneg (div_nonneg (by positivity) (sq_nonneg _))
         (Finset.expect_nonneg fun _ _ => Finset.expect_nonneg fun _ _ => sq_nonneg _)
       by_cases hflat : L.IsFlat ε ω
-      · by_cases hbdd : ∀ x y, dist (L.g ω x) (L.g ω y) ≤ R
+      · by_cases hbdd : ∀ u v, dist (L.g ω u) (L.g ω v) ≤ R
         · refine (div_le_iff₀ hm0).2 ?_
           nlinarith [hne ω hp x hflat hbdd]
         push Not at hbdd
@@ -314,18 +266,11 @@ theorem exists_good_grid (L : GridLaw M ι A) {m : ℕ} (hm1 : 1 ≤ m)
         exact L.lt_of_not_isFlat (hm ω hp) hflat
       linarith
     · rw [← hp, zero_mul, zero_mul]
-  have hmean : P ≤ P / 2 + c₁ / ε * L.E (L.defSum m) +
-      c₂ / R ^ 2 * L.E (fun ω => pv (L.g ω) (L.act ω)) := by
-    calc P ≤ ∑ ω, L.p ω * (P / 2 + F ω + B ω) := by
-          refine Finset.sum_le_sum fun ω _ => ?_
-          beta_reduce
-          rw [Finset.expect_comm, Finset.mul_expect]
-          exact (Finset.expect_le_expect fun x _ => hN ω x).trans_eq
-            (Finset.expect_const Finset.univ_nonempty _)
-      _ = _ := by
-        simp only [E, F, B, mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, L.p_sum,
-          one_mul, Finset.mul_sum, mul_left_comm (L.p _) (c₁ / ε),
-          mul_left_comm (L.p _) (c₂ / R ^ 2)]
+  simp only [F, B, mul_add, sum_add_distrib, ← sum_mul, L.p_sum,
+    one_mul, ← Finset.mul_sum, mul_left_comm (L.p _) (c₁ / ε),
+    mul_left_comm (L.p _) (c₂ / R ^ 2)] at hmean
+  change P ≤ P / 2 + c₁ / ε * L.E (L.defSum m) +
+    c₂ / R ^ 2 * L.E (fun ω => pv (L.g ω) (L.act ω)) at hmean
   rw [E_defSum, ← V_eq_E_pv_act L hm] at hmean
   change c₁ / ε * _ + c₂ / R ^ 2 * _ < P / 2 at hsmall
   linarith
