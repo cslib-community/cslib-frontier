@@ -31,9 +31,7 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Word-Level ROM Games and Signer Anonymity of CDS-Style and AOS Ring Signatures

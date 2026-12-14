@@ -5,6 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.Security
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.Anonymity
