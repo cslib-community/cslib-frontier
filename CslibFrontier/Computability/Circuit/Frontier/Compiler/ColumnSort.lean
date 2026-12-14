@@ -90,10 +90,10 @@ public theorem HasGraphNetwork.columnSort_lift_pow {R : Type*} [CommSemiring R]
   exact hp.columnSort_lift hc hn
 
 /-- Two joint column lifts suffice for a batch blowup of `2^v` with `v ≤ w + 1` when the
-short lists have length `2^w` and `w ≥ 12`. The two lifts multiply the budget by sixteen. -/
+short lists have length `2^w` and `w ≥ 11`. The two lifts multiply the budget by sixteen. -/
 public theorem HasGraphNetwork.columnSort_lift_pow_two {R : Type*} [CommSemiring R]
     {B : Type} [Finite B] {v w k s : ℕ} [LinearOrder (Cslib.BitString k)]
-    (hw : 12 ≤ w) (hv : v ≤ w + 1)
+    (hw : 11 ≤ w) (hv : v ≤ w + 1)
     (hs : HasGraphNetwork R (batchSortRecordBits (B := B × Fin (2 ^ v)) (n := 2 ^ w) (k := k)) s) :
     HasGraphNetwork R (batchSortRecordBits (B := B) (n := 2 ^ (w + v)) (k := k)) (16 * s) := by
   -- The largest feasible first lift leaves the fewest columns for the second lift.
