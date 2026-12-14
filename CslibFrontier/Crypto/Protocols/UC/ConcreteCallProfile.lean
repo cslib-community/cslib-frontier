@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-import CslibFrontier.Crypto.Game.Mixture
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 
@@ -35,25 +34,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability
-open scoped NNReal ENNReal
-
-private theorem sampled_advantage_le_of_pointwise {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
-    {π : Protocol n I O N₁ R₁} {φ : Protocol n I O N₂ R₂}
-    {A : ExecAdversary n I O N₁ R₁ Q R} {S : ExecAdversary n I O N₂ R₂ Q R}
-    {C : Finset (Fin n)} {Z : Environment n I O Q R} {draw : Computational.Sampler} {κ : ℕ}
-    {b : ℝ≥0}
-    (hpt : ∀ z, Game.advantage (exec π A C Z κ z).eval (exec φ S C Z κ z).eval ≤ b) :
-    Game.advantage (Computational.sampled (exec π A C Z) draw κ)
-      (Computational.sampled (exec φ S C Z) draw κ) ≤ b := by
-  rw [← ENNReal.coe_le_coe]
-  refine (Game.coe_advantage_bind_le_tsum (draw κ).eval
-    (fun z => (exec π A C Z κ z).eval) (fun z => (exec φ S C Z κ z).eval)).trans ?_
-  have hterm : ∀ z, (draw κ).eval z *
-      (Game.advantage (exec π A C Z κ z).eval (exec φ S C Z κ z).eval : ℝ≥0∞) ≤
-      (draw κ).eval z * (b : ℝ≥0∞) := fun z =>
-    mul_le_mul' le_rfl (ENNReal.coe_le_coe.mpr (hpt z))
-  refine (tsum_le_tsum hterm).trans ?_
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+open scoped NNReal
 
 /-- Concrete UC call-budget profile parameterized by an adversary per-activation call budget
 `qA : ℕ → ℕ`, admitting environments `Z` whose queries at `(κ, z)` are bounded by `qZ : ℕ`. -/
@@ -75,7 +56,7 @@ theorem concreteWitness_of_indistinguishableWithin {n : ℕ} {I O N₁ R₁ N₂
       (ucCallProfile n I O N₂ R₂ Q R qS)
       π φ A S (fun _ qZ => qZ) ε := by
   refine ⟨hS, fun _ _ _ _ _ hz => hz, fun κ qZ C Z draw hZ => ?_⟩
-  exact sampled_advantage_le_of_pointwise fun z => hInd κ qZ ⟨C, Z, z⟩ (hZ z)
+  exact Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z => hInd κ qZ ⟨C, Z, z⟩ (hZ z)
 
 /-- Black-box lifting of a dummy-adversary `Game.IndistinguishableWithin` bound to a
 `ConcreteEmulates` relation against any `qA`-bounded adversary `A`. -/
@@ -121,7 +102,7 @@ theorem concreteEmulates_fixedC_of_dummy_bound {n : ℕ} {I O N₁ R₁ N₂ R�
   refine ⟨compSim S_D A, fun κ C' => (hA κ C').comp (hS κ C'), fun _ _ _ _ _ h => h, ?_⟩
   intro κ qZ C' Z draw ⟨hC, hZ⟩
   rcases hC with rfl
-  refine sampled_advantage_le_of_pointwise fun z => ?_
+  refine Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z => ?_
   change advantage π φ A (compSim S_D A) C' Z κ z ≤ ε κ (ucAbsorbBound qZ (qA κ))
   rw [advantage_compSim]
   exact hbound κ (ucAbsorbBound qZ (qA κ)) (absorbAdversary C' A Z) z

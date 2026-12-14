@@ -380,9 +380,7 @@ private theorem stringOT_dummy_advantage_le (len : ℕ → ℕ) (C : Finset (Fin
     unfold advantage
     rw [eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len hnot Z κ z, Game.advantage_self]
 
-/-- Concrete dummy-adversary advantage bound of `hComProtocol0 cap` matching `hComFixedLenError 0`
-(`0` on `∅`, `{1}`, `Finset.univ`). -/
-theorem hCom0_dummy_advantage_le (cap : ℕ → ℕ) (C : Finset (Fin 2))
+private theorem hCom0_dummy_advantage_le (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 HComInput HComOutput (RoutedNetQ 2 HComInput HComCompNetQ)
       (RoutedNetR HComOutput HComCompNetR))
     (κ : ℕ) (z : List Bool) :
@@ -1293,6 +1291,34 @@ theorem not_indistinguishableWithin_comAndCheatEnv
     (dummyAdversary 2 _ _) S {0} comAndCheatEnv 0 []
   rwa [advantage_comAndCheatEnv_eq_one S []]
 
+private theorem not_lt_of_comAndCheatEnv_bound
+    {A₀ : ExecAdversary 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR)}
+    (hA0 : A₀ 0 {0} = dummyAdversary 2 _ _ 0 {0})
+    (S₀ : ExecAdversary 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR))
+    {ε : ℝ≥0}
+    (hbd : Game.advantage
+      (Computational.sampled (exec (comAndProtocol (fun _ => 3)) A₀ {0} comAndCheatEnv)
+        (fun _ => pure []) 0)
+      (Computational.sampled (exec (fHComAnd (fun _ => 3)).toProtocol S₀ {0} comAndCheatEnv)
+        (fun _ => pure []) 0) ≤ ε)
+    (hlt : ε < 1) : False := by
+  have hadv : Game.advantage
+      (Computational.sampled (exec (comAndProtocol (fun _ => 3)) A₀ {0} comAndCheatEnv)
+        (fun _ => pure []) 0)
+      (Computational.sampled (exec (fHComAnd (fun _ => 3)).toProtocol S₀ {0} comAndCheatEnv)
+        (fun _ => pure []) 0) = 1 := by
+    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+    have hex : exec (comAndProtocol (fun _ => 3)) A₀ {0} comAndCheatEnv 0 [] =
+        exec (comAndProtocol (fun _ => 3)) (dummyAdversary 2 _ _) {0} comAndCheatEnv 0 [] := by
+      unfold exec execMachine
+      rw [hA0]
+    rw [hex]
+    exact advantage_comAndCheatEnv_eq_one S₀ []
+  rw [hadv] at hbd
+  exact not_lt_of_ge hbd hlt
+
 /-- **Concrete `ConcreteWitness` refutation (`κ = 0`, `C = {0}`):** no simulator `S₀`
 witnesses `ConcreteWitness` against `comAndCheatEnv` whenever `ε 0 q < 1` and `18 ≤ q`. -/
 theorem not_concreteWitness_comAndCheatEnv {qA qS : ℕ → ℕ} {Φ : ℕ → ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
@@ -1303,27 +1329,16 @@ theorem not_concreteWitness_comAndCheatEnv {qA qS : ℕ → ℕ} {Φ : ℕ → �
       (ucCallProfile 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR _ _ qA)
       (ucCallProfile 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput) _ _ qS)
       (comAndProtocol (fun _ => 3)) (fHComAnd (fun _ => 3)).toProtocol
-      (dummyAdversary 2 _ _) S₀ Φ ε := by
-  intro hw
-  have hbd := hw.bound 0 q {0} comAndCheatEnv (fun _ => pure []) fun z =>
-    (comAndCheatEnv_isQueryBounded 0 z).mono hq
-  have hadv : Game.advantage
-      (Computational.sampled
-        (exec (comAndProtocol (fun _ => 3)) (dummyAdversary 2 _ _) {0} comAndCheatEnv)
-        (fun _ => pure []) 0)
-      (Computational.sampled
-        (exec (fHComAnd (fun _ => 3)).toProtocol S₀ {0} comAndCheatEnv)
-        (fun _ => pure []) 0) = 1 := by
-    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
-    exact advantage_comAndCheatEnv_eq_one S₀ []
-  rw [hadv] at hbd
-  exact not_lt_of_ge hbd hlt
+      (dummyAdversary 2 _ _) S₀ Φ ε := fun hw =>
+  not_lt_of_comAndCheatEnv_bound (A₀ := dummyAdversary 2 _ _) rfl S₀
+    (hw.bound 0 q {0} comAndCheatEnv (fun _ => pure []) fun z =>
+      (comAndCheatEnv_isQueryBounded 0 z).mono hq) hlt
 
 /-- **Concrete `ConcreteEmulates` refutation (`κ = 0`):** no simulator achieves
 `ConcreteEmulates` between `comAndProtocol (fun _ => 3)` and `(fHComAnd (fun _ => 3)).toProtocol`
-with `ε 0 q < 1` and `∀ κ, 1 ≤ qA κ` for `q ≥ 18`. -/
+with `ε 0 q < 1` and `1 ≤ qA 0` for `q ≥ 18`. -/
 theorem not_concreteEmulates_comAndCheatEnv {qA qS : ℕ → ℕ} {Φ : ℕ → ℕ → ℕ}
-    {ε : ℕ → ℕ → ℝ≥0} (hqA : ∀ κ, 1 ≤ qA κ) {q : ℕ} (hq : 18 ≤ q) (hlt : ε 0 q < 1) :
+    {ε : ℕ → ℕ → ℝ≥0} (hqA : 1 ≤ qA 0) {q : ℕ} (hq : 18 ≤ q) (hlt : ε 0 q < 1) :
     ¬ Computational.ConcreteEmulates
       (ucCallProfile 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR
         (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR) qA)
@@ -1331,9 +1346,25 @@ theorem not_concreteEmulates_comAndCheatEnv {qA qS : ℕ → ℕ} {Φ : ℕ → 
         (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR) qS)
       (comAndProtocol (fun _ => 3)) (fHComAnd (fun _ => 3)).toProtocol Φ ε := by
   intro hem
-  obtain ⟨S₀, hw⟩ := hem (dummyAdversary 2 _ _) fun κ C =>
-    (dummyAdversary_polyBounded 2 _ _ κ C).mono (by simp [hqA κ])
-  exact not_concreteWitness_comAndCheatEnv S₀ hq hlt hw
+  let A₀ : ExecAdversary 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR) :=
+    fun κ C => match κ with
+      | 0 => dummyAdversary 2 _ _ 0 C
+      | _ + 1 =>
+        { State := Unit
+          init := pure ()
+          handle := fun _ => pure (Sum.inl none) }
+  have hA₀ : ∀ κ C, (A₀ κ C).IsBounded (qA κ) := by
+    rintro (_ | κ) C
+    · exact (dummyAdversary_polyBounded 2 _ _ 0 C).mono (by simp [hqA])
+    · refine ⟨OracleComp.IsCostBounded.pure () (qA (κ + 1)), fun _ s => ?_⟩
+      dsimp only [A₀]
+      rw [StateT.run_pure]
+      exact OracleComp.IsCostBounded.pure (Sum.inl none, s) (qA (κ + 1))
+  obtain ⟨S₀, hw⟩ := hem A₀ hA₀
+  exact not_lt_of_comAndCheatEnv_bound (A₀ := A₀) rfl S₀
+    (hw.bound 0 q {0} comAndCheatEnv (fun _ => pure []) fun z =>
+      (comAndCheatEnv_isQueryBounded 0 z).mono hq) hlt
 
 end NonVacuityAndSharpness
 
