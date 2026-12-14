@@ -125,7 +125,7 @@ private def sliceLinearAtMode {F : Type*} [Field F] {d : ℕ} {V : Fin d → Typ
         rw [← piSplitAt_symm_update k y 0 (u + v), hL_add I (hF1 I hI),
           piSplitAt_symm_update, piSplitAt_symm_update]
       map_smul' := fun c u => by
-        rw [Finset.mul_sum]
+        rw [RingHom.id_apply, smul_eq_mul, Finset.mul_sum]
         refine Finset.sum_congr rfl fun I hI => ?_
         rw [← piSplitAt_symm_update k y 0 (c • u), hL_smul I (hF1 I hI), piSplitAt_symm_update] }
   ℓ + Lsum

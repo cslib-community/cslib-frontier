@@ -517,6 +517,7 @@ import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
+import CslibFrontierResults.Entries.PartitionRank
 import CslibFrontierResults.Entries.RegularFactors
 import CslibFrontierResults.Entries.ControlledGrammars
 import CslibFrontierResults.Entries.BlackWhitePebbling
@@ -571,4 +572,3 @@ import CslibFrontierResults.Entries.MajorityMultiplicativeComplexity
 import CslibFrontierResults.Entries.BimatrixNashHardness
 import CslibFrontierResults.Entries.MarkovFischerInverter
 import CslibFrontierResults.Entries.SatisfiabilityHypothesis
-import CslibFrontierResults.Entries.PartitionRank
