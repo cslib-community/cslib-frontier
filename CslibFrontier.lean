@@ -6142,6 +6142,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
 public import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
 public import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsUpper
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialSliceCommutativity
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EncodedProcessorReplay
 public import CslibFrontier.Computability.Circuit.Arithmetic.KalorkotiFormulaLowerBound
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.WordROM
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Layered
