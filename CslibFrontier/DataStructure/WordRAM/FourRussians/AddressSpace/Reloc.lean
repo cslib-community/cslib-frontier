@@ -32,7 +32,7 @@ extended ALU operation and clears the touched auxiliary registers before returni
 `relocEmb` maps `Data.init s` directly to `Data.init (relocStore ... s)` with no per-call prologue
 and strictly multiplicative step dilation `relocStepFactor qTab nScr K₀`. An optional trailing
 `inPad` suffix on read-only `.input` is hidden from `Op.addressSpaceLen` when `inPadLen > 0`, while
-`inPadLen = 0` passes `.input` length queries through unchanged without extra width-fit premises.
+`inPadLen = 0` passes `.input` length queries through unchanged.
 
 For initialization, `loadInitParamsCode` reads a trailing `[Lc, Lf, w]` triple from `.input` into
 `subLcReg`, `subLfReg`, and `subWReg` without reading the CPU word width, and `wrapInitPrefixBody`
@@ -47,10 +47,6 @@ This module is original library infrastructure; it does not formalize a cited th
 * `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.hdrW`,
   `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.prefixLen`: header word count and total
   `.state` prefix length for each `ResizeMode`.
-* `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.relocBank`: `.state` prefix insertion
-  wrapping `Cslib.WordRAM.FourRussians.memInsert 0 len` over `ℕ → ℕ` (paired with
-  `Cslib.WordRAM.AddressSpace.dropBank` for prefix removal and
-  `Cslib.WordRAM.AddressSpace.appendWords` for `.input` suffix appending).
 * `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.TabPrefixRep`: invariant asserting that
   `[0, len)` holds a valid header and an admissible, represented, `w`-fitting `TableBank`.
 * `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.relocStore`,
@@ -69,12 +65,9 @@ This module is original library infrastructure; it does not formalize a cited th
 
 ## Main results
 
-* `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.dropBank_relocBank`,
-  `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.relocBank_dropBank`,
-  `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.relocBank_bounded`,
-  `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.TabPrefixRep.relocBank`,
-  `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.relocEmb_init`: retraction, boundedness,
-  prefix-invariant preservation, and zero-register initialization laws.
+* `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.TabPrefixRep.prependBank`,
+  `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.relocEmb_init`: prefix-invariant
+  preservation under `Cslib.WordRAM.AddressSpace.prependBank` and zero-register initialization.
 * `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.compileMixedCodeReloc_not_readsWidth`,
   `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.loadInitParamsCode_not_readsWidth`,
   `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.wrapInitPrefixBody_not_readsWidth`:
@@ -96,10 +89,9 @@ namespace Cslib.DataStructure.WordRAM.FourRussians.AddressSpace
 open Cslib.WordRAM (Basis BinOp Fits fits_zero Cond ResizeMode AddressSpaceSig AddressSpaceStore
   clear)
 open Cslib.WordRAM.FourRussians (BankSpec MixedOpFamily TableBank StorageBackend LookupEmitter
-  memInsert memInsert_shiftAddr memInsert_update_shiftAddr memInsert_tab shiftAddr_ge embedData_set
-  prefixIndex prefixIndex_lt extendBitOps tableLayoutWords clearRangeCode
+  embedData_set prefixIndex prefixIndex_lt extendBitOps tableLayoutWords clearRangeCode
   clearRangeCode_not_readsWidth clearRangeCode_isRegOnly clearRangeCode_execBounded buildBankCode
-  buildBankCode_not_readsWidth buildBankCode_execBounded bank_rep_preserves_outside)
+  buildBankCode_not_readsWidth bank_rep_preserves_outside)
 open Cslib.WordRAM.AddressSpace
 open Cslib.DataStructure.WordRAM.AddressSpace
 open scoped ENNReal
@@ -132,54 +124,6 @@ prefix so logical `.state` length stays unchanged. -/
   | .full => hdrW qTab + B.tableWords Lc Lf
   | .fixed => hdrW qTab + B.extraWords Lc Lf
 
-/-- Insert `tabMem` as a `len`-word prefix `[0, len)` of `b`, shifting `b`'s cells upward by `len`.
-Wraps `FourRussians.memInsert 0 len` over an unbounded backing map `ℕ → ℕ` (unlike
-`RegisterReduce.prependBank`, which prepends a `Fin r → ℕ` register file). -/
-@[expose] def relocBank (len : ℕ) (tabMem : ℕ → ℕ) (b : WordRAM.AddressSpace) :
-    WordRAM.AddressSpace :=
-  ⟨b.width, b.frontier + len, memInsert 0 len tabMem b.mem⟩
-
-private theorem memInsert_zero_lt (len : ℕ) (tabMem mem : ℕ → ℕ) {a : ℕ} (ha : a < len) :
-    memInsert 0 len tabMem mem a = tabMem a :=
-  memInsert_tab tabMem mem (Nat.zero_le a) (by omega)
-
-private theorem memInsert_zero_add (len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) :
-    memInsert 0 len tabMem mem (a + len) = mem a := by
-  simpa only [shiftAddr_ge (Nat.zero_le a)] using memInsert_shiftAddr 0 len tabMem mem a
-
-private theorem memInsert_zero_update (len : ℕ) (tabMem mem : ℕ → ℕ) (a v : ℕ) :
-    Function.update (memInsert 0 len tabMem mem) (a + len) v =
-      memInsert 0 len tabMem (Function.update mem a v) := by
-  simpa only [shiftAddr_ge (Nat.zero_le a)] using memInsert_update_shiftAddr 0 len tabMem mem a v
-
-/-- Dropping the inserted `len`-word prefix recovers the original address space. -/
-theorem dropBank_relocBank (len : ℕ) (tabMem : ℕ → ℕ) (b : WordRAM.AddressSpace) :
-    dropBank len (relocBank len tabMem b) = b :=
-  WordRAM.AddressSpace.ext rfl (Nat.add_sub_cancel _ _)
-    (funext (memInsert_zero_add len tabMem b.mem))
-
-/-- Re-inserting `b.mem` ahead of `dropBank len b` recovers `b` when `len ≤ b.frontier`. -/
-theorem relocBank_dropBank {len : ℕ} {b : WordRAM.AddressSpace} (hfr : len ≤ b.frontier) :
-    relocBank len b.mem (dropBank len b) = b := by
-  refine WordRAM.AddressSpace.ext rfl (Nat.sub_add_cancel hfr) (funext fun a => ?_)
-  simp only [relocBank, dropBank, memInsert, Nat.not_lt_zero, ↓reduceIte, Nat.zero_add]
-  split_ifs with ha
-  · rfl
-  · exact congrArg b.mem (Nat.sub_add_cancel (Nat.not_lt.mp ha))
-
-/-- `relocBank` preserves `AddressSpace.Bounded` when every prefix word fits in `b.width` bits. -/
-theorem relocBank_bounded {len : ℕ} {tabMem : ℕ → ℕ} {b : WordRAM.AddressSpace}
-    (htab : ∀ a < len, Fits b.width (tabMem a)) (hb : b.Bounded) :
-    (relocBank len tabMem b).Bounded := by
-  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
-  · simp only [relocBank, memInsert, Nat.not_lt_zero, ↓reduceIte, Nat.zero_add] at ha ⊢
-    split_ifs with hl
-    · exact htab a hl
-    · exact hb.1 (a - len) (by omega)
-  · simp only [relocBank, memInsert, Nat.not_lt_zero, ↓reduceIte, Nat.zero_add] at ha ⊢
-    rw [ite_eq_right (by omega)]
-    exact hb.2 (a - len) (by omega)
-
 /-- Representation invariant for a `len`-word `.state` prefix holding `len` at cell `0`, `bank.env`
 at cells `1 .. 4 * qTab + 1`, and an admissible word-aligned lookup-table bank `bank` below `len`.
 -/
@@ -205,13 +149,14 @@ private theorem TabPrefixRep.zero_lt_len {qTab w len : ℕ}
     (h : TabPrefixRep w len bank tabMem) : 0 < len :=
   lt_of_lt_of_le (Nat.succ_pos _) h.hdr_le
 
-/-- Inserting a valid table prefix ahead of any logical bank `b` preserves `TabPrefixRep`. -/
-theorem TabPrefixRep.relocBank {qTab w len : ℕ}
+/-- Prepending a valid table prefix ahead of any logical bank `b` preserves `TabPrefixRep`. -/
+theorem TabPrefixRep.prependBank {qTab w len : ℕ}
     {bank : TableBank StorageBackend.wordAligned qTab} {tabMem : ℕ → ℕ}
     (h : TabPrefixRep w len bank tabMem) (b : WordRAM.AddressSpace) :
-    TabPrefixRep w len bank (relocBank len tabMem b).mem := by
-  have htab : ∀ a < len, (AddressSpace.relocBank len tabMem b).mem a = tabMem a := fun _ ha =>
-    memInsert_zero_lt len tabMem b.mem ha
+    TabPrefixRep w len bank (prependBank (fun j : Fin len => tabMem j.val) b).mem := by
+  have htab : ∀ a < len,
+      (WordRAM.AddressSpace.prependBank (fun j : Fin len => tabMem j.val) b).mem a = tabMem a :=
+    fun a ha => prependMem_lt (fun j : Fin len => tabMem j.val) b.mem ⟨a, ha⟩
   have hhdr : 4 * qTab + 2 ≤ len := h.hdr_le
   refine ⟨h.hdr_le, h.tableEnd_le, h.bank_ok, (htab 0 h.zero_lt_len).trans h.mem_len,
     fun u => (htab (1 + u.val) (by omega)).trans (h.mem_env u),
@@ -228,7 +173,7 @@ theorem TabPrefixRep.relocBank {qTab w len : ℕ}
 `.input`, and leaving `.output` untouched. -/
 @[expose] def relocStore (len : ℕ) (tabMem : ℕ → ℕ) (inPad : List ℕ)
     (s : AddressSpaceStore ThreeAddressSpacePort) : AddressSpaceStore ThreeAddressSpacePort :=
-  threeAddressSpaceStore (relocBank len tabMem (s .state))
+  threeAddressSpaceStore (prependBank (fun j : Fin len => tabMem j.val) (s .state))
     (appendWords (s .input) inPad) (s .output)
 
 /-- Embed logical machine data into `r_ds + subAuxCount qTab mScr` registers with all auxiliary
@@ -256,7 +201,7 @@ variable {r_ds qTab mScr len : ℕ} {tabMem : ℕ → ℕ} {inPad : List ℕ}
 
 @[local simp] private theorem relocEmb_state (x : Data Port r_ds) :
     (relocEmb qTab mScr len tabMem inPad x).addressSpaces pState =
-      relocBank len tabMem (x.addressSpaces pState) := rfl
+      prependBank (fun j : Fin len => tabMem j.val) (x.addressSpaces pState) := rfl
 
 @[local simp] private theorem relocEmb_input (x : Data Port r_ds) :
     (relocEmb qTab mScr len tabMem inPad x).addressSpaces pIn =
@@ -280,7 +225,8 @@ private theorem relocEmb_regs_aux (x : Data Port r_ds)
   exact Fin.append_right x.regs (fun _ => 0) _
 
 private theorem relocEmb_setState (x : Data Port r_ds) (b : WordRAM.AddressSpace) :
-    (relocEmb qTab mScr len tabMem inPad x).setAddressSpace pState (relocBank len tabMem b) =
+    (relocEmb qTab mScr len tabMem inPad x).setAddressSpace pState
+        (prependBank (fun j : Fin len => tabMem j.val) b) =
       relocEmb qTab mScr len tabMem inPad (x.setAddressSpace pState b) :=
   Data.ext rfl (funext fun p => by
     rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> simp [Data.setAddressSpace])
@@ -296,24 +242,17 @@ private theorem relocEmb_frontier (x : Data Port r_ds) (p : Port) :
       (x.addressSpaces p).frontier + threeAddressSpacePeak len inPad.length 0 p := by
   rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> rfl
 
-private theorem relocEmb_injOn {w : ℕ} :
+private theorem relocEmb_injOn {inp : WordRAM.AddressSpace} :
     Set.InjOn (relocEmb (r_ds := r_ds) qTab mScr len tabMem inPad)
-      {z : Data Port r_ds | z.Bounded w} := by
+      {z : Data Port r_ds | z.addressSpaces pIn = inp} := by
   intro x hx y hy hxy
   have hregs : x.regs = y.regs := funext fun i => by
     simpa using congrFun (congrArg Data.regs hxy) (Fin.castAdd (subAuxCount qTab mScr) i)
   have hst := congrArg Data.addressSpaces hxy
   refine Data.ext hregs (funext fun p => ?_)
   rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · simpa [dropBank_relocBank] using congrArg (dropBank len) (congrFun hst pState)
-  · have hi : appendWords (x.addressSpaces pIn) inPad =
-        appendWords (y.addressSpaces pIn) inPad := congrFun hst pIn
-    have hw := congrArg WordRAM.AddressSpace.width hi
-    have hf : (x.addressSpaces pIn).frontier = (y.addressSpaces pIn).frontier :=
-      Nat.add_right_cancel (congrArg WordRAM.AddressSpace.frontier hi)
-    refine WordRAM.AddressSpace.ext_of_zero_above (hx.2 pIn).2 (hy.2 pIn).2 hw hf fun a ha => ?_
-    simpa only [appendWords, ha, hf ▸ ha, ↓reduceIte] using
-      congrFun (congrArg WordRAM.AddressSpace.mem hi) a
+  · simpa using congrArg (dropBank len) (congrFun hst pState)
+  · exact hx.trans hy.symm
   · exact congrFun hst pOut
 
 end RelocEmbSimp
@@ -386,10 +325,6 @@ private theorem execPeak_clearRange {rm : ResizeMode} {N w : ℕ} (base k : ℕ)
 private theorem castAdd_ne_subFr {r_ds qTab mScr : ℕ} (k : Fin r_ds) :
     Fin.castAdd (subAuxCount qTab mScr) k ≠ subFrontierReg r_ds qTab mScr :=
   Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_add_right 4 k.isLt))
-
-private theorem subEnvReg_inj {r_ds qTab mScr : ℕ} :
-    Function.Injective (subEnvReg r_ds qTab mScr) :=
-  fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
 
 private theorem subEnvScr_le {r_ds qTab nScr mScr : ℕ} (hm : nScr ≤ mScr) :
     r_ds + 5 + (4 * qTab + 1 + nScr) ≤ r_ds + subAuxCount qTab mScr := by
@@ -483,7 +418,7 @@ private theorem addrBracket_exec {rm : ResizeMode} {r_ds qTab mScr w len S_peak 
     by rw [relocEmb_frontier, relocEmb_frontier, hfr p]
   have e1 := execPeak_loadLen (rm := rm) (w := w) hs0x
     (lt_of_lt_of_le htab.zero_lt_len (Nat.le_add_left len _))
-    (htab.relocBank (x.addressSpaces pState)).mem_len (by fits)
+    (htab.prependBank (x.addressSpaces pState)).mem_len (by fits)
   have e2 := execPeak_stdBin (rm := rm) (w := w) (x := (emb x).set s0 len) (f := .add) (d := s0)
     (i := Fin.castAdd _ a) (j := s0) (v := x.regs a + len)
     (by simp [Data.set, s0, emb, Function.update_of_ne (castAdd_ne_subFr a)]) (by fits)
@@ -634,21 +569,23 @@ theorem compileMixedCodeReloc_not_readsWidth {rm : ResizeMode} {F : MixedOpFamil
     · exact nomatch hg
     · exact nomatch hg
 
-private structure RelocInv {r_ds : ℕ} (w inPadLen : ℕ) (x : Data Port r_ds) : Prop where
-  bounded : x.Bounded w
+private structure RelocInv {r_ds : ℕ} (w : ℕ) (inp : WordRAM.AddressSpace)
+    (x : Data Port r_ds) : Prop where
+  regs_fit : ∀ i, Fits w (x.regs i)
   state_width : w ≤ (x.addressSpaces pState).width
-  in_fit : 0 < inPadLen → Fits w ((x.addressSpaces pIn).frontier + inPadLen)
+  input_eq : x.addressSpaces pIn = inp
 
 section RelocExec
 
 variable {rm : ResizeMode} {F : MixedOpFamily}
   {qTab nScr K₀ aMax w₀ r_ds mScr w Lc Lf len S_peak : ℕ}
   {bank : TableBank StorageBackend.wordAligned qTab} {tabMem : ℕ → ℕ} {inPad : List ℕ}
+  {inp : WordRAM.AddressSpace}
 
 private theorem relocAluInr_exec (L : MixedSubLower F qTab nScr K₀ aMax w₀) (hm : nScr ≤ mScr)
     (hops : bank.ops = L.B.subOps) (hcaps : bank.caps = L.B.cap Lc Lf)
     (haw : max (aMax * Lf) w₀ ≤ w) (htab : TabPrefixRep w len bank tabMem)
-    (hfit_len : Fits w len) {x : Data Port r_ds} (hx : RelocInv w inPad.length x)
+    (hfit_len : Fits w len) {x : Data Port r_ds} (hx : RelocInv w inp x)
     (i : Fin (F.qCompat + F.qFriendly)) (d : Fin r_ds)
     (args : Fin ((F.toBasis .standard (some Lc) (some Lf)).Arity (.inr i)) → Fin r_ds) {v : ℕ}
     (hfv : (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) (x.regs ∘ args) = some v) :
@@ -659,7 +596,7 @@ private theorem relocAluInr_exec (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
       (relocStepFactor qTab nScr K₀) := by
   let emb := relocEmb (r_ds := r_ds) qTab mScr len tabMem inPad
   let lift : Fin r_ds → Fin (r_ds + subAuxCount qTab mScr) := Fin.castAdd _
-  have htab' := htab.relocBank (x.addressSpaces pState)
+  have htab' := htab.prependBank (x.addressSpaces pState)
   have hhdr : 1 + (4 * qTab + 1) ≤ len := (Nat.add_comm _ _).le.trans htab.hdr_le
   obtain ⟨y₁, hy₁, has₁, hgot₁, hpres₁⟩ := loadEnvCode_exec (rm := rm) (w := w) (emb x) _ le_rfl
     (hhdr.trans (Nat.le_add_left len _)) (by fits) (fun j hj => htab'.mem_fits (1 + j) (by omega))
@@ -668,9 +605,9 @@ private theorem relocAluInr_exec (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
     by_cases he : ∃ u, reg = subEnvReg r_ds qTab mScr u
     · exact he.elim fun u hu => hu ▸ (henv₁ u).symm ▸ bank.env_bounded htab.bank_ok u
     · rw [hpres₁ reg fun j hj h => he ⟨⟨j, hj⟩, h⟩]
-      exact Fin.addCases (fun k => by simpa [emb] using hx.bounded.1 k)
+      exact Fin.addCases (fun k => by simpa [emb] using hx.regs_fit k)
         (fun _ => by simp [emb, relocEmb]) reg
-  let d₀ : WordRAM.Data _ := ⟨y₁.regs, (relocBank len tabMem (zeroAddressSpace w 0)).mem⟩
+  let d₀ : WordRAM.Data _ := ⟨y₁.regs, prependMem (fun j : Fin len => tabMem j.val) fun _ => 0⟩
   have harg : ![d₀.regs (lift (args ⟨0, Nat.zero_lt_two⟩)),
       d₀.regs (lift (args ⟨1, Nat.one_lt_two⟩))] = x.regs ∘ args := funext fun j => by
     fin_cases j <;> exact (hpres₁ _ fun u hu => sub_lt5_ne_env (Nat.lt_add_right 5 (args _).isLt)
@@ -678,19 +615,18 @@ private theorem relocAluInr_exec (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
   obtain ⟨y₂₀, ⟨n₂, hn₂, hy₂₀⟩, hy₂₀m, hy₂₀d, hy₂₀r⟩ := L.hstep bank (subEnvReg r_ds qTab mScr) i
     (lift (args ⟨0, Nat.zero_lt_two⟩)) (lift (args ⟨1, Nat.one_lt_two⟩)) (lift d)
     (subScrReg r_ds qTab mScr hm) d₀ v hops hcaps htab.bank_ok
-    (htab.relocBank (zeroAddressSpace w 0)).bank_rep haw (subScrReg_inj hm)
+    (htab.prependBank (zeroAddressSpace w 0)).bank_rep haw (subScrReg_inj hm)
     (fun j => ⟨subScr_ne_left hm j _, subScr_ne_left hm j _, subScr_ne_left hm j _,
-      subScr_ne_env hm j⟩) ⟨hy₁_regs, (relocBank_bounded htab.mem_fits
-        (bounded_zeroAddressSpace w 0)).mem_fits⟩ (funext henv₁) (harg ▸ hfv)
+      subScr_ne_env hm j⟩) ⟨hy₁_regs, ((bounded_zeroAddressSpace w 0).prependBank
+        fun j => htab.mem_fits j.val j.isLt).mem_fits⟩ (funext henv₁) (harg ▸ hfv)
   have hlo (a : ℕ) (ha : a < bank.tableEnd) : (y₁.toWordRAMData pState).mem a = d₀.mem a := by
-    simp [Data.toWordRAMData, has₁, emb, d₀, relocBank,
-      memInsert_zero_lt _ _ _ (ha.trans_le htab.tableEnd_le)]
+    simp [Data.toWordRAMData, has₁, emb, d₀, prependBank, prependMem, ha.trans_le htab.tableEnd_le]
   obtain ⟨y₂, hy₂, hy₂regs, hy₂lo⟩ := hy₂₀.replay (u := y₁.toWordRAMData pState) rfl hlo
   have hy₂m : y₂.mem = (y₁.addressSpaces pState).mem := funext fun a =>
     if ha : a < bank.tableEnd then (hy₂lo a ha).trans ((congrFun hy₂₀m a).trans (hlo a ha).symm)
     else hy₂.mem_eq_of_ge (Nat.not_lt.mp ha)
   have e2 := CodeExecPeak.of_execBounded (σ := Sig rm) (t := pState) rfl
-    (fun _ => by simp [has₁, emb, relocBank, hx.state_width])
+    (fun _ => by simp [has₁, emb, prependBank, hx.state_width])
     (has₁ ▸ htab.tableEnd_le.trans (Nat.le_add_left len _)) (fun _ => hy₁_regs)
     (fun a ha => by simpa [has₁, emb] using htab'.mem_fits a (ha.trans_le htab.tableEnd_le))
     ⟨n₂, hn₂, hy₂⟩
@@ -731,7 +667,7 @@ private theorem relocSubLen_exec (htab : TabPrefixRep w len bank tabMem) (hfit_l
     execPeak_loadLen (rm := rm) (w := w) (x := emb.set (lift d) (val + len)) (s0 := s0)
       (by simp [Data.set, lift, s0, Function.update_of_ne (castAdd_ne_subFr d).symm, hs0])
       (lt_of_lt_of_le htab.zero_lt_len (Nat.le_add_left len _))
-      (htab.relocBank (x.addressSpaces pState)).mem_len hfit_len
+      (htab.prependBank (x.addressSpaces pState)).mem_len hfit_len
 
 private theorem relocLoad_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr)
     (htab : TabPrefixRep w len bank tabMem) (hfit_pk : Fits w (S_peak + len))
@@ -745,16 +681,15 @@ private theorem relocLoad_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr
   let emb := relocEmb (r_ds := r_ds) qTab mScr len tabMem inPad
   rcases t with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
   · let s0 := subFrontierReg r_ds qTab mScr
-    have hmem := memInsert_zero_add len tabMem (x.addressSpaces pState).mem (x.regs a)
     refine addrBracket_exec htab hfit_pk hfr ha (fun _ => rfl) ?_
     refine (CodeExecPeak.load (σ := Sig rm) (B := .standard) (x := (emb x).set s0 (x.regs a + len))
       (d := Fin.castAdd _ d) (a := s0) (t := pState)
-      (by simpa [Data.set, emb, relocBank] using Nat.add_lt_add_right ha len)
-      (by simpa [Data.set, emb, relocBank, hmem] using hv)).mono (fun _ _ ⟨hz, hpk⟩ => ⟨?_, hpk⟩)
+      (by simpa [Data.set, emb, prependBank] using Nat.add_lt_add_right ha len)
+      (by simpa [Data.set, emb, prependBank] using hv)).mono (fun _ _ ⟨hz, hpk⟩ => ⟨?_, hpk⟩)
       le_rfl
     rw [hz, relocEmb_set]
     exact Data.ext (by
-      simpa [Data.set, emb, s0, relocBank, hmem] using
+      simpa [Data.set, emb, s0, prependBank] using
         Function.update_comm (castAdd_ne_subFr d).symm _ _ (emb x).regs) rfl
   · exact (CodeExecPeak.load (σ := Sig rm) (B := .standard) (x := emb x) (d := Fin.castAdd _ d)
       (a := Fin.castAdd _ a) (t := pIn)
@@ -783,13 +718,13 @@ private theorem relocStore_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nSc
     refine addrBracket_exec htab hfit_pk hfr ha (fun _ => Data.write_frontier ..) ?_
     refine (CodeExecPeak.store (σ := Sig rm) (B := .standard) (x := (emb x).set s0 (x.regs a + len))
       (t := pState) (ht := ht) (a := s0) (s := Fin.castAdd _ s)
-      (by simpa [Data.set, emb, relocBank] using Nat.add_lt_add_right ha len)
-      (by simpa [Data.set, s0, emb, relocBank, Function.update_of_ne (castAdd_ne_subFr s)]
+      (by simpa [Data.set, emb, prependBank] using Nat.add_lt_add_right ha len)
+      (by simpa [Data.set, s0, emb, prependBank, Function.update_of_ne (castAdd_ne_subFr s)]
         using hv)).mono (fun _ _ ⟨hz, hpk⟩ => ⟨?_, hpk⟩) le_rfl
     rw [hz]
     exact Data.ext rfl (by
-      simpa [Data.write, Data.set, Data.setAddressSpace, s0, emb, relocBank, memInsert_zero_update,
-        Function.update_of_ne (castAdd_ne_subFr s)] using
+      simpa [Data.write, Data.set, Data.setAddressSpace, s0, emb, prependBank,
+        update_prependMem_add, Function.update_of_ne (castAdd_ne_subFr s)] using
         congrArg Data.addressSpaces (relocEmb_setState (qTab := qTab) (mScr := mScr) (len := len)
           (tabMem := tabMem) (inPad := inPad) x ⟨(x.addressSpaces pState).width,
             (x.addressSpaces pState).frontier,
@@ -805,7 +740,8 @@ private theorem relocStore_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nSc
 
 private theorem relocLen_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr)
     (htab : TabPrefixRep w len bank tabMem) (hfit_pk : Fits w (S_peak + len))
-    {x : Data Port r_ds} (hx : RelocInv w inPad.length x)
+    {x : Data Port r_ds}
+    (hfit_in : 0 < inPad.length → Fits w ((x.addressSpaces pIn).frontier + inPad.length))
     (hfr : (x.addressSpaces pState).frontier ≤ S_peak) (d : Fin r_ds) (t : Port)
     (hv : Fits w (x.addressSpaces t).frontier) :
     ExecSame (rm := rm) w
@@ -818,7 +754,7 @@ private theorem relocLen_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr)
   rw [relocEmb_set]
   rcases t with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
   · exact CodeExecPeak.seq_eq_same (CodeExecPeak.addressSpaceLen (x := emb x) (d := lift d)
-      (t := pState) (by simpa [emb, relocBank] using
+      (t := pState) (by simpa [emb, prependBank] using
         (by fits : Fits w ((x.addressSpaces pState).frontier + len)))) (fun _ => le_rfl)
       (relocSubLen_exec htab (hfit_pk.of_le (Nat.le_add_left _ _)) x d hv)
   · dsimp only [compileMixedOpReloc]
@@ -826,7 +762,7 @@ private theorem relocLen_exec (hm : nScr ≤ mScr) (emitOp : EmitOp F qTab nScr)
     · exact (CodeExecPeak.addressSpaceLen (x := emb x) (d := lift d) (t := pIn)
         (by simpa [emb, appendWords, hpad] using hv)).mono
         (fun _ _ ⟨hz, hpk⟩ => ⟨by simpa [emb, lift, appendWords, hpad] using hz, hpk⟩) (by decide)
-    · have hfi := hx.in_fit (Nat.pos_of_ne_zero hpad)
+    · have hfi := hfit_in (Nat.pos_of_ne_zero hpad)
       exact CodeExecPeak.seq_eq_same (CodeExecPeak.addressSpaceLen (x := emb x) (d := lift d)
         (t := pIn) hfi) (fun _ => le_rfl)
         (subViaScratch_exec (castAdd_ne_subFr d) (relocEmb_regs_aux x (Nat.le_add_right _ _)) hv
@@ -840,10 +776,11 @@ private theorem relocOp_execPeak (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
     (hops : bank.ops = L.B.subOps) (hcaps : bank.caps = L.B.cap Lc Lf)
     (haw : max (aMax * Lf) w₀ ≤ w) (htab : TabPrefixRep w len bank tabMem)
     (hfit_pk : Fits w (S_peak + len))
+    (hfit_in : 0 < inPad.length → Fits w (inp.frontier + inPad.length))
     (o : Op (Sig rm) (F.toBasis .standard (some Lc) (some Lf)) r_ds)
-    (x y : Data Port r_ds) (hx : RelocInv w inPad.length x)
+    (x y : Data Port r_ds) (hx : RelocInv w inp x)
     (hfr : (x.addressSpaces pState).frontier ≤ S_peak) (ho : o.eval w x = some y) :
-    RelocInv w inPad.length y ∧
+    RelocInv w inp y ∧
       CodeExecPeak (σ := Sig rm) w
         (compileMixedOpReloc (lc := some Lc) (lf := some Lf) hm L.emitOp inPad.length o)
         (relocEmb qTab mScr len tabMem inPad x)
@@ -853,9 +790,9 @@ private theorem relocOp_execPeak (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
         (relocStepFactor qTab nScr K₀) := by
   let emb := relocEmb (r_ds := r_ds) qTab mScr len tabMem inPad
   have hK4 : 4 ≤ relocStepFactor qTab nScr K₀ := Nat.le_max_left _ _
-  refine ⟨⟨Op.eval_bounded hx.bounded ho,
+  refine ⟨⟨Op.eval_regs_fits hx.regs_fit ho,
       hx.state_width.trans_eq (Op.eval_width_eq ho pState).symm,
-    fun h => (Op.eval_readOnly_eq ho (t := pIn) rfl).symm ▸ hx.in_fit h⟩, ?_⟩
+      (Op.eval_readOnly_eq ho (t := pIn) rfl).trans hx.input_eq⟩, ?_⟩
   suffices h : ExecSame (rm := rm) w
       (compileMixedOpReloc (lc := some Lc) (lf := some Lf) hm L.emitOp inPad.length o)
       (emb x) (emb y) (relocStepFactor qTab nScr K₀) from
@@ -898,14 +835,14 @@ private theorem relocOp_execPeak (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
         ⟨Nat.le_add_right_of_le h1, rfl⟩, ?_⟩)
       refine (congrArg ((emb x).setAddressSpace pState) ?_).trans (relocEmb_setState x _)
       exact WordRAM.AddressSpace.ext rfl (Nat.sub_add_comm h1) (by
-        simpa [emb, relocBank, Nat.sub_add_comm h1] using
-          memInsert_zero_update len tabMem (x.addressSpaces pState).mem
-            ((x.addressSpaces pState).frontier - 1) 0)
+        simpa [emb, prependBank, Nat.sub_add_comm h1] using
+          update_prependMem_add (fun j : Fin len => tabMem j.val) _ _ 0)
     · exact nomatch hs
     · exact nomatch hs
   | addressSpaceLen d t =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp ho
-    exact (relocLen_exec hm L.emitOp htab hfit_pk hx hfr d t hv).mono_bound hK4
+    exact (relocLen_exec hm L.emitOp htab hfit_pk (hx.input_eq.symm ▸ hfit_in)
+      hfr d t hv).mono_bound hK4
   | addressSpaceWidth _ t =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp ho
     have hwt : ((emb x).addressSpaces t).width = (x.addressSpaces t).width := by
@@ -914,7 +851,7 @@ private theorem relocOp_execPeak (L : MixedSubLower F qTab nScr K₀ aMax w₀) 
 
 private theorem relocGrow_execPeak (htab : TabPrefixRep w len bank tabMem)
     (hfit_pk : Fits w (S_peak + len)) (d : Fin r_ds) (t : Port) (hg : (Sig rm t).canGrow = true)
-    (x : Data Port r_ds) (hx : RelocInv w inPad.length x)
+    (x : Data Port r_ds) (hx : RelocInv w inp x)
     (hfr : Function.update (fun p => (x.addressSpaces p).frontier) t
       ((x.addressSpaces t).frontier + 1) pState ≤ S_peak)
     (hfit : Fits w ((x.addressSpaces t).frontier + 1)) :
@@ -922,13 +859,12 @@ private theorem relocGrow_execPeak (htab : TabPrefixRep w len bank tabMem)
       (relocEmb qTab mScr len tabMem inPad x)
       (fun z' pk' => ∃ v t', (x.addressSpaces t).push? v = some t' ∧
         let y := (x.setAddressSpace t t').set d (x.addressSpaces t).frontier
-        z' = relocEmb qTab mScr len tabMem inPad y ∧ RelocInv w inPad.length y ∧
+        z' = relocEmb qTab mScr len tabMem inPad y ∧ RelocInv w inp y ∧
         ∀ p, pk' p ≤ (y.addressSpaces p).frontier +
           threeAddressSpacePeak len inPad.length 0 p)
       (relocStepFactor qTab nScr K₀) := by
   rcases t with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
   · let emb := relocEmb (r_ds := r_ds) qTab mScr len tabMem inPad
-    let lift : Fin r_ds → Fin (r_ds + subAuxCount qTab mScr) := Fin.castAdd _
     have hfr' : (x.addressSpaces pState).frontier + 1 ≤ S_peak := by simpa using hfr
     have hfit' : Fits w (((emb x).addressSpaces pState).frontier + 1) := by
       change Fits w ((x.addressSpaces pState).frontier + len + 1)
@@ -943,18 +879,22 @@ private theorem relocGrow_execPeak (htab : TabPrefixRep w len bank tabMem)
         ((emb x).addressSpaces pState).frontier + 1,
         Function.update ((emb x).addressSpaces pState).mem
           ((emb x).addressSpaces pState).frontier v⟩ : WordRAM.AddressSpace) =
-        relocBank len tabMem t' :=
-      WordRAM.AddressSpace.ext rfl (Nat.add_right_comm _ len 1) (memInsert_zero_update ..)
+        prependBank (fun j : Fin len => tabMem j.val) t' :=
+      WordRAM.AddressSpace.ext rfl (Nat.add_right_comm _ len 1)
+        (update_prependMem_add (fun j : Fin len => tabMem j.val)
+          (x.addressSpaces pState).mem (x.addressSpaces pState).frontier v)
     let x' := x.setAddressSpace pState t'
+    have hfr_fit : Fits w (x.addressSpaces pState).frontier := hfit.of_le (Nat.le_succ _)
     have hsub := relocSubLen_exec (rm := rm) (qTab := qTab) (mScr := mScr) (inPad := inPad)
-      htab (hfit_pk.of_le (Nat.le_add_left _ _)) x' d (hfit.of_le (Nat.le_succ _))
+      htab (hfit_pk.of_le (Nat.le_add_left _ _)) x' d hfr_fit
     have hpush : (x.addressSpaces pState).push? v = some t' :=
       WordRAM.AddressSpace.push?_eq_some.mpr ⟨hv, rfl⟩
-    have hIy : RelocInv w inPad.length (x'.set d (x.addressSpaces pState).frontier) :=
-      ⟨(hx.bounded.setAddressSpace ((hx.bounded.2 pState).push? hpush)).set
-          (hfit.of_le (Nat.le_succ _)),
+    have hIy : RelocInv w inp (x'.set d (x.addressSpaces pState).frontier) :=
+      ⟨fun i => by
+          by_cases hi : i = d <;>
+            simp [x', Data.set, Data.setAddressSpace, hi, hfr_fit, hx.regs_fit i],
         by simp [x', t', Data.set, Data.setAddressSpace, hx.state_width],
-        fun h => by simpa [x', Data.set, Data.setAddressSpace] using hx.in_fit h⟩
+        by simpa [x', Data.set, Data.setAddressSpace] using hx.input_eq⟩
     dsimp only [emb] at ht'' ⊢
     rw [ht'', relocEmb_setState]
     exact hsub.mono (fun _ _ ⟨hz, hpk⟩ => ⟨v, t', hpush,
@@ -978,7 +918,7 @@ theorem compileMixedCodeReloc_execPeak {rm : ResizeMode} {F : MixedOpFamily}
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (F.toBasis .standard none none) r_ds}
     {x : Data ThreeAddressSpacePort r_ds}
     {post : Data ThreeAddressSpacePort r_ds → (ThreeAddressSpacePort → ℕ) → Prop}
-    (hx : x.Bounded w) (hwid : w ≤ (x.addressSpaces .state).width)
+    (hregs : ∀ i, Fits w (x.regs i)) (hwid : w ≤ (x.addressSpaces .state).width)
     (hfit_in : 0 < inPad.length → Fits w ((x.addressSpaces .input).frontier + inPad.length))
     (hc : CodeExecPeak w (capMixedCode Lc Lf c) x post T)
     (hpeak : ∀ y pk, post y pk → pk .state ≤ S_peak) :
@@ -988,13 +928,14 @@ theorem compileMixedCodeReloc_execPeak {rm : ResizeMode} {F : MixedOpFamily}
         ∀ p, pk' p ≤ pk p + threeAddressSpacePeak len inPad.length 0 p)
       (relocStepFactor qTab nScr K₀ * T) := by
   rw [← compileMixedCodeReloc_cap_eq (Lc := Lc) (Lf := Lf) hm L.emitOp inPad.length c]
-  exact (expandCode_execPeak (relocEmb qTab mScr len tabMem inPad) (RelocInv w inPad.length)
+  exact (expandCode_execPeak (relocEmb qTab mScr len tabMem inPad)
+    (RelocInv w (x.addressSpaces pIn))
     (threeAddressSpacePeak len inPad.length 0) (fun pk => pk .state ≤ S_peak)
     (fun hle hp => (hle .state).trans hp) (le_trans (by decide : 1 ≤ 4) (Nat.le_max_left _ _))
     (fun z _ p => (relocEmb_frontier z p).le)
     (fun cond _ _ => by cases cond <;> simp [Cond.rename, Cond.Holds])
-    (relocOp_execPeak L hm hops hcaps haw htab hfit_pk) (relocGrow_execPeak htab hfit_pk)
-    ⟨hx, hwid, hfit_in⟩ hc hpeak).mono
+    (relocOp_execPeak L hm hops hcaps haw htab hfit_pk hfit_in) (relocGrow_execPeak htab hfit_pk)
+    ⟨hregs, hwid, rfl⟩ hc hpeak).mono
     (fun _ _ ⟨y, pk, hz, hp, _, hpk⟩ => ⟨y, pk, hz, hp, hpk⟩) le_rfl
 
 /-- Distributional lowering of capped `MixedOpFamily` code under `compileMixedCodeReloc`, mapping
@@ -1009,7 +950,7 @@ theorem compileMixedCodeReloc_execDist {rm : ResizeMode} {F : MixedOpFamily}
     {peakBound : ThreeAddressSpacePort → ℕ} (hfit_pk : Fits w (peakBound .state + len))
     {c : Code (ThreeAddressSpaceSig (.readWrite rm)) (F.toBasis .standard none none) r_ds}
     {x : Data ThreeAddressSpacePort r_ds} {T : ℝ≥0∞} {μ : PMF (Data ThreeAddressSpacePort r_ds)}
-    (hx : x.Bounded w) (hwid : w ≤ (x.addressSpaces .state).width)
+    (hregs : ∀ i, Fits w (x.regs i)) (hwid : w ≤ (x.addressSpaces .state).width)
     (hfit_in : 0 < inPad.length → Fits w ((x.addressSpaces .input).frontier + inPad.length))
     (hc : CodeExecDist w (capMixedCode Lc Lf c) x peakBound T μ) :
     CodeExecDist w (compileMixedCodeReloc hm L.emitOp inPad.length c)
@@ -1018,17 +959,19 @@ theorem compileMixedCodeReloc_execDist {rm : ResizeMode} {F : MixedOpFamily}
       ((relocStepFactor qTab nScr K₀ : ℝ≥0∞) * T)
       (μ.map (relocEmb qTab mScr len tabMem inPad)) := by
   rw [← compileMixedCodeReloc_cap_eq (Lc := Lc) (Lf := Lf) hm L.emitOp inPad.length c]
-  exact (expandCode_execDist (relocEmb qTab mScr len tabMem inPad) (RelocInv w inPad.length)
-    (threeAddressSpacePeak len inPad.length 0) (relocEmb_injOn.mono fun _ hz => hz.bounded)
+  exact (expandCode_execDist (relocEmb qTab mScr len tabMem inPad)
+    (RelocInv w (x.addressSpaces pIn))
+    (threeAddressSpacePeak len inPad.length 0) (relocEmb_injOn.mono fun _ hz => hz.input_eq)
     (le_trans (by decide : 1 ≤ 4) (Nat.le_max_left _ _))
     (fun z _ p => (relocEmb_frontier z p).le) (fun z d v _ => relocEmb_set z d v)
-    (fun _ _ src _ hz hv => ⟨hz.bounded.set ((hz.bounded.1 src).of_le hv),
-      hz.state_width, hz.in_fit⟩)
+    (fun _ d src _ hz hv => ⟨fun i => by
+        by_cases hi : i = d <;> simp [Data.set, hi, (hz.regs_fit src).of_le hv, hz.regs_fit i],
+      hz.state_width, hz.input_eq⟩)
     (fun o z y hz hfr ho =>
-      relocOp_execPeak L hm hops hcaps haw htab hfit_pk o z y hz (hfr .state) ho)
+      relocOp_execPeak L hm hops hcaps haw htab hfit_pk hfit_in o z y hz (hfr .state) ho)
     (fun d t hg z hz hfr hfit =>
       relocGrow_execPeak htab hfit_pk d t hg z hz (hfr .state) hfit)
-    ⟨hx, hwid, hfit_in⟩ hc).1
+    ⟨hregs, hwid, rfl⟩ hc).1
 
 /-! ## Parameter loading and table-building initialization prefix -/
 
@@ -1395,20 +1338,9 @@ private theorem initBuild_exec (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
       (∀ a, hdrW qTab + B.tableWords Lc Lf ≤ a → (y.addressSpaces pState).mem a = 0) ∧
       y.regs (subFrontierReg r_ds qTab mScr) = B.scrWords Lc Lf ∧
       ∀ i : Fin r_ds, y.regs (Fin.castAdd (subAuxCount qTab mScr) i) = 0 := by
-  have hlt (k : ℕ) (hk : k < 5) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
   obtain ⟨yb, hyb, henv, hrep, hzb, houtb, _, _, _, _, hpresb⟩ :=
-    buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
-      (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
-      (subScrReg r_ds qTab mScr hmB) hw0 hfit_ext hprog subEnvReg_inj (subScrReg_inj hmB)
-      (fun u j => (subScr_ne_env hmB j u).symm)
-      (fun u => ⟨(sub_lt5_ne_env (hlt 2 (by decide)) u).symm,
-        (sub_lt5_ne_env (hlt 0 (by decide)) u).symm, (sub_lt5_ne_env (hlt 1 (by decide)) u).symm,
-        (sub_lt5_ne_env (hlt 3 (by decide)) u).symm⟩)
-      (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2 (by decide)) j).symm,
-        (sub_lt5_ne_scr hmB (hlt 0 (by decide)) j).symm,
-        (sub_lt5_ne_scr hmB (hlt 1 (by decide)) j).symm,
-        (sub_lt5_ne_scr hmB (hlt 3 (by decide)) j).symm⟩)
-      (x := x.toWordRAMData pState) hfr.base_eq hfr.lc_eq hfr.lf_eq hfr.w_eq
+    buildBankCode_sub_execBounded B hmB (x := x.toWordRAMData pState) hw0 hfit_ext hprog
+      hfr.base_eq hfr.lc_eq hfr.lf_eq hfr.w_eq
       (fun _ _ _ => by simp [Data.toWordRAMData, hstate, zeroAddressSpace])
   have hyb_bd := hyb.bounded ⟨hfr.regs_fit,
     fun _ => by simp [Data.toWordRAMData, hstate, zeroAddressSpace]⟩
@@ -1422,7 +1354,7 @@ private theorem initBuild_exec (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
     fun p hne => Data.embedWordRAM_addressSpaces_ne hne x yb,
     by simp [hstate, zeroAddressSpace], by simp [hstate, zeroAddressSpace], henv,
     by simpa using hrep, fun a => by simpa using hyb_bd.2 a, fun a ha => ?_,
-    (hp (hlt 4 (by decide))).trans hrFr,
+    (hp (Nat.add_lt_add_left (by decide) r_ds)).trans hrFr,
     fun i => (hp (Nat.lt_add_right 5 i.isLt)).trans (hfr.left_eq i)⟩
   simp only [Data.embedWordRAM_addressSpaces_self]
   by_cases hlt' : a < hdrW qTab + B.extraWords Lc Lf
@@ -1520,14 +1452,14 @@ private theorem initShrinkStep_exec (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
     ∃ y, ExecSame (rm := rm) w (initShrinkStep rm r_ds qTab mScr hm7) x y
         (match rm with | .full => 4 * B.scrWords Lc Lf + 4 | .fixed => 0) ∧
       y.addressSpaces = Function.update st₀ pState
-        (relocBank (prefixLen rm B Lc Lf) (x.addressSpaces pState).mem
+        (prependBank (fun j : Fin (prefixLen rm B Lc Lf) => (x.addressSpaces pState).mem j.val)
           (zeroAddressSpace stateWidth initFr)) ∧
       ∀ i : Fin r_ds, y.regs (Fin.castAdd (subAuxCount qTab mScr) i) = 0 := by
   have hmem_ins (len : ℕ) (hlen : hdrW qTab + B.tableWords Lc Lf ≤ len) :
       (x.addressSpaces pState).mem =
-        memInsert 0 len (x.addressSpaces pState).mem (fun _ => 0) := by
+        prependMem (fun j : Fin len => (x.addressSpaces pState).mem j.val) (fun _ => 0) := by
     funext a
-    simp only [memInsert, Nat.not_lt_zero, ↓reduceIte, Nat.zero_add]
+    dsimp only [prependMem]
     split_ifs with ha
     · rfl
     · exact hzero a (hlen.trans (Nat.not_lt.mp ha))
@@ -1565,7 +1497,7 @@ private theorem initShrinkStep_exec (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
           initFr + (hdrW qTab + B.tableWords Lc Lf) := by
         dsimp only [BankSpec.extraWords]
         omega
-      simp only [shrinkPost, Function.update_self, relocBank, zeroAddressSpace, prefixLen, rFr,
+      simp only [shrinkPost, Function.update_self, prependBank, zeroAddressSpace, prefixLen, rFr,
         hwid, hfr, hrFr, hfr']
       refine WordRAM.AddressSpace.ext rfl rfl (funext fun a => ?_)
       refine Eq.trans ?_ (congrFun (hmem_ins _ le_rfl) a)
@@ -1604,7 +1536,8 @@ theorem wrapInitPrefixBody_execPeak {rm : ResizeMode}
       CodeExecPeak w (wrapInitPrefixBody rm r_ds B mScr hmB) x₀
         (fun z pk =>
           z = Data.init (Function.update x₀.addressSpaces .state
-            (relocBank (prefixLen rm B Lc Lf) tabMem (zeroAddressSpace stateWidth initFr))) ∧
+            (prependBank (fun j : Fin (prefixLen rm B Lc Lf) => tabMem j.val)
+              (zeroAddressSpace stateWidth initFr))) ∧
           ∀ p, pk p = threeAddressSpacePeak
             (initFr + (hdrW qTab + B.extraWords Lc Lf))
             (x₀.addressSpaces .input).frontier
@@ -1665,7 +1598,7 @@ theorem wrapInitPrefixBody_execPeak {rm : ResizeMode}
         eclr.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz.trans hx7, fun p => by
           simp only [hp p]
           rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-          · cases rm <;> simp [hf5, hf4, has6, relocBank, zeroAddressSpace, prefixLen,
+          · cases rm <;> simp [hf5, hf4, has6, prependBank, zeroAddressSpace, prefixLen,
               threeAddressSpacePeak, BankSpec.extraWords]
           · simp [hne5' pIn (fun h => nomatch h), has6, threeAddressSpacePeak]
           · simp [hne5' pOut (fun h => nomatch h), has6, threeAddressSpacePeak]⟩) le_rfl) ?_⟩
@@ -1756,7 +1689,6 @@ private example :
           relocStepFactor 1 LookupEmitter.wordAligned.nScr
             LookupEmitter.wordAligned.cost * 3)) := by
   intro mScr len inp st₀ c prog
-  have hinp : inp.Bounded := by simp [inp, Fits]
   obtain ⟨y, hy, has, hregs, hLc, hLf, hW, hleft⟩ :=
     loadInitParamsCode_execPeak (rm := .full) (r_ds := 2) (qTab := 1) (mScr := mScr)
       (st := st₀) (inp := inp) rfl (by decide) (by decide) (by decide)
@@ -1782,10 +1714,11 @@ private example :
   have hcomp := compileMixedCodeReloc_execPeak (rm := .full) exLower
     (le_max_right exBank.buildScr _) [1, 0, 8]
     rfl rfl (by decide) htab (S_peak := 2) (by decide)
-    (Data.bounded_init 8 (bounded_callStore (bounded_zeroAddressSpace 8 2) hinp)) le_rfl
+    (fun _ => fits_zero 8) le_rfl
     (fun _ => by decide) hc (fun _ _ h => (h.2 .state).le)
   have hmid : Function.update y.addressSpaces pState
-      (relocBank len tabMem (zeroAddressSpace 8 2)) = relocStore len tabMem [1, 0, 8] s := by
+      (prependBank (fun j : Fin len => tabMem j.val) (zeroAddressSpace 8 2)) =
+        relocStore len tabMem [1, 0, 8] s := by
     rw [has]
     funext p
     rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
@@ -1799,8 +1732,7 @@ private example :
       compileMixedCodeReloc_not_readsWidth _ exLower.hnw 3 (by
         simp [c, Op.ReadsWidth, MixedOpFamily.toBasis, extendBitOps])⟩
   · rintro _ pk₂ ⟨_, pk, rfl, ⟨rfl, hpk⟩, hpk₂⟩
-    refine ⟨by simp [len, dropBank_relocBank, u3, u2, u1, Data.write, Data.set,
-        Data.setAddressSpace], fun p => ?_⟩
+    refine ⟨by simp [len, u3, u2, u1, Data.write, Data.set, Data.setAddressSpace], fun p => ?_⟩
     have h2 := hpk₂ p
     rw [hpk p] at h2
     rcases p with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
@@ -1822,14 +1754,15 @@ private example :
       CodeExecPeak 8 initProg (Data.init st₀)
         (fun z pk =>
           z = Data.init (Function.update st₀ .state
-            (relocBank len tabMem (zeroAddressSpace 10 1))) ∧
+            (prependBank (fun j : Fin len => tabMem j.val) (zeroAddressSpace 10 1))) ∧
           ∀ p, pk p = threeAddressSpacePeak (1 + (hdrW 1 + exBank.extraWords 0 0)) 4 0 p)
         (8 + initPrefixTime .fixed exBank mScr 0 0) ∧
       TabPrefixRep 8 len (exBank.bank (hdrW 1) 8 0 0) tabMem ∧
       let y0 := (Data.init (r := 2) s).set 0 1
       let μ := (Cslib.ProbComp.unifFin 1).eval.map fun k => y0.set 1 k.val
       CodeExecDist 8 (compileMixedCodeReloc (le_max_right _ _) exLower.emitOp 0 c)
-        (Data.init (callStore (relocBank len tabMem (zeroAddressSpace 10 1)) inp 8 0))
+        (Data.init (callStore
+          (prependBank (fun j : Fin len => tabMem j.val) (zeroAddressSpace 10 1)) inp 8 0))
         (fun p => threeAddressSpacePeak 1 1 0 p + threeAddressSpacePeak len 0 0 p)
         ((relocStepFactor 1 LookupEmitter.wordAligned.nScr LookupEmitter.wordAligned.cost : ℝ≥0∞) *
           ((1 : ℕ) + 1))
@@ -1858,12 +1791,12 @@ private example :
   have hdist := compileMixedCodeReloc_execDist (rm := .fixed) (Lc := 0) (Lf := 0) (c := c)
     (x := Data.init s) exLower (le_max_right exBank.buildScr _) []
     rfl rfl (by decide) htab (by decide : Fits 8 (threeAddressSpacePeak 1 1 0 .state + len))
-    (Data.bounded_init 8 (bounded_callStore (bounded_zeroAddressSpace 10 1) hinp)) (by decide)
+    (fun _ => fits_zero 8) (by decide)
     (fun h => by simp at h) ((CodeExecDist.of_codeExecPeak halu).seq_pure hrand)
   rw [relocEmb_init] at hdist
   have hst_eq : relocStore len tabMem [] s =
-      callStore (relocBank len tabMem (zeroAddressSpace 10 1)) inp 8 0 := by
-    simp [relocStore, s, callStore, threeAddressSpaceStore, packDSStore, appendWords_nil hinp.2]
+      callStore (prependBank (fun j : Fin len => tabMem j.val) (zeroAddressSpace 10 1)) inp 8 0 :=
+    by simp [relocStore, s, callStore, threeAddressSpaceStore, packDSStore, appendWords_nil hinp.2]
   exact ⟨tabMem, hinit, htab, hst_eq ▸ hdist⟩
 
 end Examples

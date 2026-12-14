@@ -49,7 +49,7 @@ variable {ι : Type*} {σ : AddressSpaceSig ι}
 
 /-- Replace every `.op o` by `fOp o` and every `.grow d t ht` by `fGrow d t ht`, renaming
 registers in `.rand` atoms and branch/loop conditions along `lift`. -/
-def expandCode {B₁ B₂ : Basis} {r r' : ℕ}
+@[expose] def expandCode {B₁ B₂ : Basis} {r r' : ℕ}
     (fOp : AddressSpace.Op σ B₁ r → AddressSpace.Code σ B₂ r')
     (fGrow : Fin r → (t : ι) → (σ t).canGrow = true → AddressSpace.Code σ B₂ r')
     (lift : Fin r → Fin r') : AddressSpace.Code σ B₁ r → AddressSpace.Code σ B₂ r'

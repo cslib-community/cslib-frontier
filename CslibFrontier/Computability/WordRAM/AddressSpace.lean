@@ -45,9 +45,10 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   constructors, list projection, and allocated bit space.
 * `Cslib.WordRAM.AddressSpace.read?`, `Cslib.WordRAM.AddressSpace.write?`,
   `Cslib.WordRAM.AddressSpace.push?`, `Cslib.WordRAM.AddressSpace.pop?`,
-  `Cslib.WordRAM.AddressSpace.slice`, `Cslib.WordRAM.AddressSpace.dropBank`,
+  `Cslib.WordRAM.AddressSpace.slice`, `Cslib.WordRAM.AddressSpace.prependMem`,
+  `Cslib.WordRAM.AddressSpace.prependBank`, `Cslib.WordRAM.AddressSpace.dropBank`,
   `Cslib.WordRAM.AddressSpace.appendWords`: pure bounds- and width-checked address space operations,
-  contiguous slice extraction, prefix dropping, and suffix appending.
+  contiguous slice extraction, prefix prepending and dropping, and suffix appending.
 * `Cslib.WordRAM.AddressSpaceSig`, `Cslib.WordRAM.AddressSpaceStore`,
   `Cslib.WordRAM.AddressSpaceStore.Bounded`: indexed families of address space capabilities and
   address spaces.
@@ -62,9 +63,15 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   width.
 * `Cslib.WordRAM.AddressSpace.Bounded.write?`, `Cslib.WordRAM.AddressSpace.Bounded.push?`,
   `Cslib.WordRAM.AddressSpace.Bounded.pop?`, `Cslib.WordRAM.AddressSpace.Bounded.slice`,
-  `Cslib.WordRAM.AddressSpace.appendWords_nil`, `Cslib.WordRAM.AddressSpace.appendWords_bounded`:
-  preservation of `AddressSpace.Bounded` across writes, single-cell pushes, pops, slices, and
-  suffix appends, plus the empty-suffix identity for zero-above-frontier address spaces.
+  `Cslib.WordRAM.AddressSpace.Bounded.prependBank`,
+  `Cslib.WordRAM.AddressSpace.Bounded.appendWords`: preservation of `AddressSpace.Bounded` across
+  writes, single-cell pushes, pops, slices, prefix prepends, and suffix appends.
+* `Cslib.WordRAM.AddressSpace.prependMem_lt`, `Cslib.WordRAM.AddressSpace.prependMem_add`,
+  `Cslib.WordRAM.AddressSpace.update_prependMem_add`,
+  `Cslib.WordRAM.AddressSpace.dropBank_prependBank`,
+  `Cslib.WordRAM.AddressSpace.prependBank_dropBank`, `Cslib.WordRAM.AddressSpace.appendWords_nil`:
+  prefix lookup, shifted update, prepend/drop round-trip identities, and the empty-suffix identity
+  for zero-above-frontier address spaces.
 * `Cslib.WordRAM.AddressSpace.read?_write?_self`, `Cslib.WordRAM.AddressSpace.read?_write?_ne`,
   `Cslib.WordRAM.AddressSpace.read?_push?_ne`, `Cslib.WordRAM.AddressSpace.read?_push?_self`,
   `Cslib.WordRAM.AddressSpace.pop?_push?`, `Cslib.WordRAM.AddressSpace.read?_slice`:
@@ -248,16 +255,23 @@ at or above `t.frontier` are neither materialized as live entries nor read from 
   ⟨t.width, min len (t.frontier - base),
     fun i => if i < len ∧ base + i < t.frontier then t.mem (base + i) else 0⟩
 
+/-- Prepend `r` prefix cells below `mem`, shifting `mem` indices upward by `r`. -/
+@[expose] def prependMem {r : ℕ} (pre : Fin r → ℕ) (mem : ℕ → ℕ) (a : ℕ) : ℕ :=
+  if h : a < r then pre ⟨a, h⟩ else mem (a - r)
+
+/-- Prepend `pre` as an `r`-cell prefix of `b`, enlarging `frontier` by `r` and preserving
+`b.width`. -/
+@[expose] def prependBank {r : ℕ} (pre : Fin r → ℕ) (b : AddressSpace) : AddressSpace :=
+  ⟨b.width, b.frontier + r, prependMem pre b.mem⟩
+
 /-- Drop an `r`-cell prefix from `b`, shifting cells at `a + r` back to `a` and preserving
 `b.width`. -/
 @[expose] def dropBank (r : ℕ) (b : AddressSpace) : AddressSpace :=
   ⟨b.width, b.frontier - r, fun a => b.mem (a + r)⟩
 
-/-- Append `xs` immediately after `b.frontier`, preserving `b.width` and zero-filling beyond
-`b.frontier + xs.length`. Unlike `ofList b.width (b.toList ++ xs)`, this gives definitional
-`frontier = b.frontier + xs.length` and `O(1)` lookup on `b`'s cells; unlike
-`RegisterReduce.appendZeros`, it accepts arbitrary suffix words and zero-fills above
-`b.frontier + xs.length` rather than keeping `b.mem`. -/
+/-- Append `xs` immediately after `b.frontier`, preserving `b.width`, setting `frontier` to
+`b.frontier + xs.length`, reading `b.mem` directly below `b.frontier`, and zero-filling at and above
+`b.frontier + xs.length`. -/
 @[expose] def appendWords (b : AddressSpace) (xs : List ℕ) : AddressSpace :=
   ⟨b.width, b.frontier + xs.length,
     fun a => if a < b.frontier then b.mem a else xs.getD (a - b.frontier) 0⟩
@@ -393,6 +407,57 @@ theorem Bounded.slice {t : AddressSpace} (ht : t.Bounded) (base len : ℕ) :
   · dsimp only [AddressSpace.slice] at hi ⊢
     simp [show ¬ (i < len ∧ base + i < t.frontier) by omega]
 
+/-- Reading a prefix cell in `prependMem` returns the corresponding entry of `pre`. -/
+@[simp] theorem prependMem_lt {r : ℕ} (pre : Fin r → ℕ) (mem : ℕ → ℕ) (j : Fin r) :
+    prependMem pre mem j.val = pre j := by
+  simp [prependMem, j.isLt]
+
+/-- Reading at `a + r` in `prependMem` accesses cell `a` of the shifted backing memory. -/
+@[simp] theorem prependMem_add {r : ℕ} (pre : Fin r → ℕ) (mem : ℕ → ℕ) (a : ℕ) :
+    prependMem pre mem (a + r) = mem a := by
+  simp [prependMem]
+
+/-- Updating `prependMem` at `a + r` updates cell `a` of the shifted backing memory. -/
+theorem update_prependMem_add {r : ℕ} (pre : Fin r → ℕ) (mem : ℕ → ℕ) (a v : ℕ) :
+    Function.update (prependMem pre mem) (a + r) v =
+      prependMem pre (Function.update mem a v) := by
+  funext b
+  by_cases hb : b = a + r
+  · subst hb
+    simp [prependMem_add]
+  · rw [Function.update_of_ne hb]
+    unfold prependMem
+    split_ifs with h
+    · rfl
+    · rw [Function.update_of_ne (by omega)]
+
+/-- Dropping the `r`-cell prefix inverts `prependBank`. -/
+@[simp] theorem dropBank_prependBank {r : ℕ} (pre : Fin r → ℕ) (b : AddressSpace) :
+    dropBank r (prependBank pre b) = b := by
+  ext a <;> simp [dropBank, prependBank]
+
+/-- Prepending the first `r` cells of `b` to `dropBank r b` recovers `b` when `r ≤ b.frontier`. -/
+theorem prependBank_dropBank {r : ℕ} {b : AddressSpace} (hfr : r ≤ b.frontier) :
+    prependBank (fun j : Fin r => b.mem j.val) (dropBank r b) = b := by
+  refine AddressSpace.ext rfl (Nat.sub_add_cancel hfr) (funext fun a => ?_)
+  dsimp only [prependBank, prependMem, dropBank]
+  split_ifs with ha
+  · rfl
+  · exact congrArg b.mem (Nat.sub_add_cancel (Nat.le_of_not_lt ha))
+
+/-- `prependBank` preserves `AddressSpace.Bounded` when every prefix word fits in `b.width` bits. -/
+theorem Bounded.prependBank {r : ℕ} {pre : Fin r → ℕ} {b : AddressSpace}
+    (hb : b.Bounded) (hpre : ∀ j, Fits b.width (pre j)) :
+    (prependBank pre b).Bounded := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · dsimp only [AddressSpace.prependBank, prependMem] at ha ⊢
+    split_ifs with h
+    · exact hpre ⟨a, h⟩
+    · exact hb.1 (a - r) (by omega)
+  · dsimp only [AddressSpace.prependBank, prependMem] at ha ⊢
+    rw [dite_eq_right_iff.mpr (fun ha' => absurd ha' (by omega))]
+    exact hb.2 (a - r) (by omega)
+
 /-- Appending the empty list leaves an address space that is zero at and above its frontier
 unchanged. -/
 theorem appendWords_nil {b : AddressSpace} (hzero : ∀ a, b.frontier ≤ a → b.mem a = 0) :
@@ -403,16 +468,16 @@ theorem appendWords_nil {b : AddressSpace} (hzero : ∀ a, b.frontier ≤ a → 
 
 /-- `appendWords` preserves `AddressSpace.Bounded` when every appended word fits in `b.width` bits.
 -/
-theorem appendWords_bounded {b : AddressSpace} {xs : List ℕ}
+theorem Bounded.appendWords {b : AddressSpace} {xs : List ℕ}
     (hb : b.Bounded) (hxs : ∀ v ∈ xs, Fits b.width v) :
     (appendWords b xs).Bounded := by
   refine ⟨fun a ha => ?_, fun a ha => ?_⟩
-  · dsimp only [appendWords] at ha ⊢
+  · dsimp only [AddressSpace.appendWords] at ha ⊢
     split_ifs with hlt
     · exact hb.1 a hlt
     · have hi : a - b.frontier < xs.length := by omega
       simpa [List.getElem?_eq_getElem hi] using hxs xs[a - b.frontier] (List.getElem_mem hi)
-  · dsimp only [appendWords] at ha ⊢
+  · dsimp only [AddressSpace.appendWords] at ha ⊢
     simp [show ¬a < b.frontier by omega, List.getElem?_eq_none (show xs.length ≤ a - b.frontier
       by omega)]
 
