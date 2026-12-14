@@ -283,7 +283,8 @@ def rabinFactorPair (u N : ℕ) : ℕ × ℕ :=
 /-- Explicit PPT reduction from factoring to Rabin inversion: sample `x` uniformly, check
 `gcd x N`, and otherwise query the Rabin inverter `A` on `(N, x^2 mod N)` to recover
 `gcd (x + x') N`. -/
-noncomputable def rabinToFactor (A : ℕ → ℕ × ℕ → ProbComp ℕ) (n N : ℕ) : ProbComp (ℕ × ℕ) := do
+@[expose] noncomputable def rabinToFactor (A : ℕ → ℕ × ℕ → ProbComp ℕ) (n N : ℕ) :
+    ProbComp (ℕ × ℕ) := do
   let r ← BitString.sampleList (2 * N.bits.length)
   let x := ofBits r
   let g0 := Nat.gcd x N
@@ -308,7 +309,7 @@ def crtSqrt (y a b : ℕ) : ℕ :=
 factoring algorithm `F n N`; if it returns `(a, b)` with `1 < a`, `1 < b`, `a * b = N`, extract
 square roots modulo `a` and `b` via `y ^ ((p + 1) / 4) % p` and combine them via Fermat's little
 theorem CRT. -/
-def factorToRabin (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp ℕ := do
+@[expose] def factorToRabin (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp ℕ := do
   let N := Ny.1
   let y := Ny.2
   let ab ← F n N
