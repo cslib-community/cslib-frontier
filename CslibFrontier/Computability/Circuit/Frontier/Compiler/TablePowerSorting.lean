@@ -8,33 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Circuit.MapLines
-import CslibFrontier.Computability.Circuit.Boolean.Equality
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import Mathlib.Data.List.FinRange
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
 public import Mathlib.Order.PiLex
-import CslibFrontier.Foundations.Data.BitString.BinaryOrder
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.GraphBudget
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
+import Cslib.Computability.Circuit.Full
+import CslibFrontier.Computability.Circuit.Boolean.Equality
+import CslibFrontier.Computability.Circuit.Boolean.RippleCarry
 import CslibFrontier.Computability.Circuit.FanIn
-import Mathlib.Logic.Equiv.Fin.Basic
-import CslibFrontier.Computability.Circuit.Formula
-import CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCircuit
-import CslibFrontier.Computability.Circuit.Pi
-import CslibFrontier.Foundations.Data.BitString.Basic
-import Mathlib.Data.Fintype.Fin
-import Mathlib.SetTheory.Cardinal.Finite
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Data.List.Sort
-import Mathlib.Data.List.Perm.Lattice
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.List.Count
-import Mathlib.Data.List.TakeDrop
-import Mathlib.Order.Prod.Lex.Basic
-import Mathlib.Order.WithBot
-import Mathlib.Data.List.OfFn
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.GraphSubstitution
+import CslibFrontier.Foundations.Data.BitString.BinaryOrder
+import Mathlib.Tactic.Linarith
 
 /-!
 # Weighted table powers from sorting graphs
@@ -46,6 +28,12 @@ of the table entries for the original queries.
 
 The product is symmetric in the query rows, so the construction needs only their key
 multiplicities.
+
+This is the local weighted lookup step of [OpenAI2026MatrixExponentNineFourths], following
+[`Lookup.Single.batch`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Lookup/Single.lean#L125-L156).
+Their field-valued tree network assumes that sorting groups the prepared records. Here an exact
+lexicographic sorting graph supplies that invariant by preserving the row multiset. The result
+uses native port labels, measures volume, and works over a commutative semiring.
 -/
 
 noncomputable section
@@ -54,8 +42,6 @@ local notation "recordLexOrder" k =>
   LinearOrder.lift' (toLex : Cslib.BitString k ≃ Lex (Cslib.BitString k)) toLex.injective
 
 namespace Cslib.Circuits.Boolean
-
-open Cslib.Crypto.Protocols.MPC.ABY
 
 private abbrev B2 := fullSignature 2 Bool
 private abbrev FormulaB2 (n : ℕ) := Formula B2 n
@@ -82,33 +68,18 @@ private theorem size_constBit {n : ℕ} (b : Bool) : (constBit (n := n) b).size 
   change 1 + (∑ i : Fin 0, (Fin.elim0 i : FormulaB2 n).size) = 1
   simp
 
--- Interpret a De Morgan line in the full binary signature so the shared
--- equality formula can be combined with the ripple adder.
-private def fullLine {n g : ℕ} : Line signature n g → Line B2 n g
-  | ⟨.const b, _⟩ => ⟨.con b, Fin.elim0⟩
-  | ⟨.not, w⟩ => ⟨.fn (fun x => !x 0), fun _ => w 0⟩
-  | ⟨.and, w⟩ => ⟨.fn (fun x => x 0 && x 1), w⟩
-  | ⟨.or, w⟩ => ⟨.fn (fun x => x 0 || x 1), w⟩
-
-private theorem eval_fullLine {n g : ℕ} (line : Line signature n g)
-    (x : Fin n → Bool) (gates : Fin g → Bool) :
-    (fullLine line).eval fullInterpretation x gates = line.eval interpretation x gates := by
-  obtain ⟨op, w⟩ := line
-  cases op <;> rfl
-
-private def wordEq {n b : ℕ} (left right : Fin b → Fin n) : CircuitB2 n 1 :=
-  (Formula.equalBits left right).toCircuit.mapLines fullLine
-
-private theorem eval_wordEq {n b : ℕ} (left right : Fin b → Fin n) (x : BitString n) :
-    (wordEq left right).eval fullInterpretation x 0 = decide (x ∘ left = x ∘ right) := by
-  rw [wordEq, Circuit.eval_mapLines_at x (fun line gates => eval_fullLine line x gates),
-    Formula.eval_toCircuit]
-  exact Bool.eq_iff_iff.mpr
-    ((Formula.eval_equalBits_iff left right x).trans decide_eq_true_iff.symm)
-
-private theorem size_wordEq {n b : ℕ} (left right : Fin b → Fin n) :
-    (wordEq left right).size = 6 * b + 1 := by
-  rw [wordEq, Circuit.size_mapLines, Formula.size_toCircuit, Formula.size_equalBits]
+private theorem exists_wordEq {n b : ℕ} (left right : Fin b → Fin n) :
+    ∃ c : CircuitB2 n 1,
+      (∀ x, c.eval fullInterpretation x 0 = decide (x ∘ left = x ∘ right)) ∧
+        c.size ≤ 6 * b + 1 := by
+  let src := (Formula.equalBits left right).toCircuit
+  obtain ⟨c, he, hs⟩ := src.exists_simulation_le
+    (fullInterpretation_simulatesWithCost interpretation arity_le_two)
+  refine ⟨c, fun x => ?_, ?_⟩
+  · rw [congrFun he x, Formula.eval_toCircuit]
+    exact Bool.eq_iff_iff.mpr
+      ((Formula.eval_equalBits_iff left right x).trans decide_eq_true_iff.symm)
+  · simpa only [one_mul, src, Formula.size_toCircuit, Formula.size_equalBits] using hs
 
 private def increment {n b : ℕ} (counter : Fin b → Fin n) : CircuitB2 n b :=
   (rippleAddCircuit b).comp (Circuit.pi fun i : Fin (b + b) =>
@@ -148,8 +119,8 @@ private theorem eval_increment {n b : ℕ} (counter : Fin b → Fin n) (x : BitS
 -- Input slots are selected by the caller so the same transition handles
 -- explicit dictionary records, padded records, or records carrying other fields.
 private def countStepCircuit {n b : ℕ} (ok isDict : Fin n)
-    (counter claim : Fin b → Fin n) : CircuitB2 n (1 + b) :=
-  let flags := (Circuit.wiring B2 ![ok, isDict]).append (wordEq counter claim)
+    (counter : Fin b → Fin n) (eq : CircuitB2 n 1) : CircuitB2 n (1 + b) :=
+  let flags := (Circuit.wiring B2 ![ok, isDict]).append eq
   let valid : FormulaB2 3 := gate2 (· && ·) (.input 0)
     (gate2 (fun flag equal => !flag || equal) (.input 1) (.input 2))
   let incremented := (Circuit.wiring B2 (fun _ : Fin 1 => isDict)).append (increment counter)
@@ -158,17 +129,19 @@ private def countStepCircuit {n b : ℕ} (ok isDict : Fin n)
   (valid.toCircuit.comp flags).append (reset.comp incremented)
 
 private theorem size_countStepCircuit {n b : ℕ} (ok isDict : Fin n)
-    (counter claim : Fin b → Fin n) :
-    (countStepCircuit ok isDict counter claim).size ≤ 14 * b + 4 := by
+    (counter : Fin b → Fin n) (eq : CircuitB2 n 1) (hs : eq.size ≤ 6 * b + 1) :
+    (countStepCircuit ok isDict counter eq).size ≤ 14 * b + 4 := by
   simp only [countStepCircuit, Circuit.size_append, Circuit.size_comp, Circuit.size_wiring,
-    zero_add, Formula.size_toCircuit, size_gate2, Formula.size_input, size_wordEq, Circuit.size_pi,
+    zero_add, Formula.size_toCircuit, size_gate2, Formula.size_input, Circuit.size_pi,
     Finset.sum_const, nsmul_eq_mul, Finset.card_univ, Fintype.card_fin, Nat.mul_one, Nat.cast_id]
   have := size_increment counter
   omega
 
 private theorem eval_countStepCircuit {n b : ℕ} (ok isDict : Fin n)
-    (counter claim : Fin b → Fin n) (x : BitString n) :
-    (countStepCircuit ok isDict counter claim).eval fullInterpretation x =
+    (counter claim : Fin b → Fin n) (eq : CircuitB2 n 1)
+    (he : ∀ x, eq.eval fullInterpretation x 0 = decide (x ∘ counter = x ∘ claim))
+    (x : BitString n) :
+    (countStepCircuit ok isDict counter eq).eval fullInterpretation x =
       Fin.append (fun (_ : Fin 1) => x ok && (!x isDict || decide (x ∘ counter = x ∘ claim)))
         (if x isDict then fun _ => false else (increment counter).eval fullInterpretation x) := by
   funext i
@@ -179,7 +152,7 @@ private theorem eval_countStepCircuit {n b : ℕ} (ok isDict : Fin n)
     have htwo : (2 : Fin 3) = Fin.natAdd 2 (0 : Fin 1) := rfl
     simp only [countStepCircuit, Circuit.eval_append, Fin.append_left, Formula.eval_toCircuit,
       eval_gate2, Formula.eval_input, Circuit.eval_comp, Circuit.eval_wiring, hzero, hone, htwo,
-      Fin.append_right, Function.comp_apply, Matrix.cons_val_zero, Matrix.cons_val_one, eval_wordEq]
+      Fin.append_right, Function.comp_apply, Matrix.cons_val_zero, Matrix.cons_val_one, he]
   | right i =>
     simp only [countStepCircuit, Circuit.eval_append, Fin.append_right, Circuit.eval_comp,
       Circuit.eval_pi, Formula.eval_toCircuit, eval_gate2, Formula.eval_input, Fin.append_left,
@@ -204,8 +177,10 @@ private theorem countStep_hasGraphNetwork {R : Type*} [CommSemiring R] (b : ℕ)
   let e : S ⊕ S ≃ Fin ((1 + b) + (1 + b)) := finSumFinEquiv
   let ok : S := Fin.castAdd b 0
   let bits : Fin b → S := fun j => Fin.natAdd 1 j
+  obtain ⟨check, hcheck, hcheckSize⟩ :=
+    exists_wordEq (Fin.castAdd (1 + b) ∘ bits) (Fin.natAdd (1 + b) ∘ bits)
   let c := countStepCircuit (Fin.castAdd (1 + b) ok) (Fin.natAdd (1 + b) ok)
-    (Fin.castAdd (1 + b) ∘ bits) (Fin.natAdd (1 + b) ∘ bits)
+    (Fin.castAdd (1 + b) ∘ bits) check
   have hfan : c.FanInAtMost 2 := Circuit.fanInAtMost_of_arity_le (by
     intro op
     cases op with
@@ -213,7 +188,7 @@ private theorem countStep_hasGraphNetwork {R : Type*} [CommSemiring R] (b : ℕ)
     | con _ => exact Nat.zero_le _) c
   have hc := (HasGraphNetwork.of_circuit (R := R) c fullInterpretation
     hfan).reindex e (Equiv.refl S)
-  have hsize : c.size ≤ 14 * b + 4 := size_countStepCircuit _ _ _ _
+  have hsize : c.size ≤ 14 * b + 4 := size_countStepCircuit _ _ _ _ hcheckSize
   have hb := hc.mono (show 2 * ((1 + b) + (1 + b)) + 4 * c.size + 4 * (1 + b) ≤
       64 * b + 24 by omega)
   convert hb using 1
@@ -225,7 +200,7 @@ private theorem countStep_hasGraphNetwork {R : Type*} [CommSemiring R] (b : ℕ)
     exact (Equiv.eq_symm_apply _).mpr (eval_increment _ _)
   change countStep b (x ∘ Sum.inl) (x ∘ Sum.inr) = c.eval fullInterpretation (x ∘ e.symm)
   unfold c
-  rw [eval_countStepCircuit, hf]
+  rw [eval_countStepCircuit _ _ _ _ _ hcheck, hf]
   have hl (i : S) : e.symm (Fin.castAdd (1 + b) i) = .inl i :=
     finSumFinEquiv_symm_apply_castAdd i
   have hr (i : S) : e.symm (Fin.natAdd (1 + b) i) = .inr i :=
@@ -236,13 +211,26 @@ end Cslib.Circuits.Boolean
 
 namespace Cslib.Circuits.Boolean
 
-private def queryRow {A : Type*} (a : A) : A × Option ℕ := (a, none)
+private structure LookupRow (A : Type*) where
+  key : A
+  claim : Option ℕ
 
-private def dictionaryRow {A : Type*} (counts : A → ℕ) (a : A) : A × Option ℕ :=
-  (a, some (counts a))
+private def LookupRow.orderKey {A : Type*} (row : LookupRow A) : Lex (A × WithBot ℕ) :=
+  toLex (row.key, row.claim)
+
+private theorem LookupRow.orderKey_injective {A : Type*} :
+    Function.Injective (LookupRow.orderKey (A := A)) := by
+  rintro ⟨_, _⟩ ⟨_, _⟩ h
+  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp (toLex.injective h)
+  rfl
+
+private def queryRow {A : Type*} (a : A) : LookupRow A := ⟨a, none⟩
+
+private def dictionaryRow {A : Type*} (counts : A → ℕ) (a : A) : LookupRow A :=
+  ⟨a, some (counts a)⟩
 
 private def groupedRows {A : Type*} [DecidableEq A] (queries dict : List A) (counts : A → ℕ) :
-    List (A × Option ℕ) :=
+    List (LookupRow A) :=
   dict.flatMap fun a => List.replicate (queries.count a) (queryRow a) ++ [dictionaryRow counts a]
 
 private theorem groupedRows_perm {A : Type*} [DecidableEq A] (queries dict : List A)
@@ -262,10 +250,10 @@ private theorem groupedRows_perm {A : Type*} [DecidableEq A] (queries dict : Lis
 
 private theorem groupedRows_sorted {A : Type*} [DecidableEq A] [LT A] (queries dict : List A)
     (counts : A → ℕ) (hs : dict.Pairwise (· < ·))
-    (r : (A × Option ℕ) → (A × Option ℕ) → Prop)
+    (r : LookupRow A → LookupRow A → Prop)
     (hr : ∀ a, r (queryRow a) (queryRow a))
     (hd : ∀ a, r (queryRow a) (dictionaryRow counts a))
-    (hk : ∀ x y, x.1 < y.1 → r x y) :
+    (hk : ∀ x y, x.key < y.key → r x y) :
     (groupedRows queries dict counts).Pairwise r := by
   refine List.pairwise_flatMap.mpr ⟨?_, ?_⟩
   · intro a _
@@ -274,25 +262,28 @@ private theorem groupedRows_sorted {A : Type*} [DecidableEq A] [LT A] (queries d
     rw [List.eq_of_mem_replicate hq, List.mem_singleton.mp hd']
     exact hd a
   · refine hs.imp (fun h x hx y hy => hk x y ?_)
-    have key {a q : A × Option ℕ}
-        (hq : q ∈ List.replicate (queries.count a.1) (queryRow a.1) ++
-          [dictionaryRow counts a.1]) : q.1 = a.1 := by
+    have key {a : A} {q : LookupRow A}
+        (hq : q ∈ List.replicate (queries.count a) (queryRow a) ++
+          [dictionaryRow counts a]) : q.key = a := by
       rcases List.mem_append.mp hq with hq | hq
       · rw [List.eq_of_mem_replicate hq]
         rfl
       · rw [List.mem_singleton.mp hq]
         rfl
-    rw [key (a := (_, none)) hx, key (a := (_, none)) hy]
-    exact h
+    rwa [key hx, key hy]
 
 -- The scanner uses a bounded counter and a sticky validity bit. Each dictionary row
 -- checks the count and resets it. Query rows leave the validity bit alone.
-private def countRow (m : ℕ) (s : Bool × ℕ) : Option ℕ → Bool × ℕ
-  | none => (s.1, (s.2 + 1) % m)
-  | some expected => (s.1 && decide (s.2 = expected), 0)
+private structure ScanState where
+  valid : Bool
+  count : ℕ
+
+private def countRow (m : ℕ) (s : ScanState) : Option ℕ → ScanState
+  | none => ⟨s.valid, (s.count + 1) % m⟩
+  | some expected => ⟨s.valid && decide (s.count = expected), 0⟩
 
 private theorem countQueries (m q : ℕ) (ok : Bool) :
-    (List.replicate q none).foldl (countRow m) (ok, 0) = (ok, q % m) := by
+    (List.replicate q none).foldl (countRow m) ⟨ok, 0⟩ = ⟨ok, q % m⟩ := by
   induction q with
   | zero => simp
   | succ q ih =>
@@ -305,7 +296,7 @@ private def countGroup (actual expected : ℕ) : List (Option ℕ) :=
 private theorem countGroups {A : Type*} [DecidableEq A] (m : ℕ)
     (queries dict : List A) (he : queries.length < m) (claimed : A → ℕ) (ok : Bool) :
     ((dict.flatMap fun a => countGroup (queries.count a) (claimed a)).foldl (countRow m)
-        (ok, 0)) = (ok && decide (∀ a ∈ dict, queries.count a = claimed a), 0) := by
+        ⟨ok, 0⟩) = ⟨ok && decide (∀ a ∈ dict, queries.count a = claimed a), 0⟩ := by
   classical
   induction dict generalizing ok with
   | nil => simp
@@ -319,27 +310,24 @@ private theorem countGroups {A : Type*} [DecidableEq A] (m : ℕ)
 private theorem scan_sortedRows {A : Type*} [LinearOrder A] (m : ℕ)
     (queries dict : List A) (hn : dict.Nodup) (hall : ∀ a, a ∈ dict)
     (hs : dict.Pairwise (· < ·)) (hfit : queries.length < m)
-    (claimed : A → ℕ) (rows : List (A × Option ℕ))
+    (claimed : A → ℕ) (rows : List (LookupRow A))
     (hperm : rows.Perm (queries.map queryRow ++ dict.map (dictionaryRow claimed)))
-    (hsort : rows.Pairwise (fun a z =>
-      (toLex a : Lex (A × WithBot ℕ)) ≤ (toLex z : Lex (A × WithBot ℕ)))) :
-    ((rows.map Prod.snd).foldl (countRow m) (true, 0)).1 = true ↔
+    (hsort : rows.Pairwise (fun a z => a.orderKey ≤ z.orderKey)) :
+    ((rows.map LookupRow.claim).foldl (countRow m) ⟨true, 0⟩).valid = true ↔
       ∀ a, queries.count a = claimed a := by
   classical
-  let encode : A × Option ℕ → Lex (A × WithBot ℕ) := toLex
-  have he : Function.Injective encode := toLex.injective
   have hgroup : (groupedRows queries dict claimed).Pairwise
-      (fun a z => encode a ≤ encode z) :=
+      (fun a z => a.orderKey ≤ z.orderKey) :=
     groupedRows_sorted queries dict claimed hs _ (fun _ => le_rfl)
       (fun a => (@Prod.Lex.toLex_le_toLex A (WithBot ℕ) _ _ _ _).mpr
         (.inr ⟨rfl, bot_le⟩))
       (fun _ _ h => (@Prod.Lex.toLex_le_toLex A (WithBot ℕ) _ _ _ _).mpr (.inl h))
   have hr : rows = groupedRows queries dict claimed := by
-    apply List.map_injective_iff.mpr he
+    apply List.map_injective_iff.mpr LookupRow.orderKey_injective
     exact List.Perm.eq_of_pairwise' (List.pairwise_map.mpr hsort) (List.pairwise_map.mpr hgroup)
-      ((hperm.trans (groupedRows_perm queries dict claimed hn hall).symm).map encode)
+      ((hperm.trans (groupedRows_perm queries dict claimed hn hall).symm).map LookupRow.orderKey)
   rw [hr]
-  have hm : (groupedRows queries dict claimed).map Prod.snd =
+  have hm : (groupedRows queries dict claimed).map LookupRow.claim =
       dict.flatMap (fun a => countGroup (queries.count a) (claimed a)) := by
     simp [groupedRows, List.map_flatMap, countGroup, queryRow, dictionaryRow]
   rw [hm, countGroups m queries dict hfit claimed true]
@@ -358,12 +346,11 @@ private noncomputable def encodedCounts {A : Type*} [DecidableEq A] {q b : ℕ}
 private theorem scan_sortedRows_count_bits {A : Type*} [LinearOrder A] {q b : ℕ}
     (address : Fin q → A) (dict : List A) (hn : dict.Nodup) (hall : ∀ a, a ∈ dict)
     (hs : dict.Pairwise (· < ·)) (hfit : q < 2 ^ b)
-    (claim : A → BitString b) (rows : List (A × Option ℕ))
+    (claim : A → BitString b) (rows : List (LookupRow A))
     (hperm : rows.Perm ((List.ofFn address).map queryRow ++
       dict.map (dictionaryRow (fun a => (BitString.equivFin b (claim a) : ℕ)))))
-    (hsort : rows.Pairwise (fun a z =>
-      (toLex a : Lex (A × WithBot ℕ)) ≤ (toLex z : Lex (A × WithBot ℕ)))) :
-    ((rows.map Prod.snd).foldl (countRow (2 ^ b)) (true, 0)).1 = true ↔
+    (hsort : rows.Pairwise (fun a z => a.orderKey ≤ z.orderKey)) :
+    ((rows.map LookupRow.claim).foldl (countRow (2 ^ b)) ⟨true, 0⟩).valid = true ↔
       encodedCounts address hfit = claim := by
   rw [scan_sortedRows (2 ^ b) (List.ofFn address) dict hn hall hs
     (by simpa only [List.length_ofFn] using hfit) _ _ hperm hsort]
@@ -374,67 +361,15 @@ private theorem scan_sortedRows_count_bits {A : Type*} [LinearOrder A] {q b : �
 
 end Cslib.Circuits.Boolean
 
-namespace Cslib.Circuits.Frontier.Compiler
-
-open OpenBitNetwork
-
-open scoped Classical in
-private theorem HasGraphNetwork.exists_scan {R S I W F : Type} [CommSemiring R]
-    [Finite S] [Finite I]
-    [Fintype W] [Fintype F] [DecidableEq F]
-    (step : (S → Bool) → (I → Bool) → (S → Bool)) {s : ℕ}
-    (hs : HasGraphNetwork R (fun x => step (x ∘ Sum.inl) (x ∘ Sum.inr)) s)
-    (B : OpenBitNetwork R S W F) (hB : B.Trivalent)
-    (initial : S → Bool) (t : ℕ) :
-    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
-      (N : OpenBitNetwork R (Fin t × I) U G), N.Trivalent ∧
-        N.volume + (t + 1) * Nat.card S ≤ 3 * t * s + B.volume ∧
-        ∀ x, N.contraction x =
-          B.contraction ((List.ofFn fun i : Fin t => fun j => x (i, j)).foldl step initial) := by
-  classical
-  let := Fintype.ofFinite S
-  obtain ⟨V, E, _, _, _, A, hA, hAs, hAc⟩ := hs
-  obtain ⟨A', hA', hA'v, hA'c⟩ := A.exists_reindex hA (Equiv.sumComm S (S ⊕ I))
-  have hav (x : I → Bool) (z y : S → Bool) :
-      A'.contraction (Sum.elim y (Sum.elim z x)) = if step z x = y then 1 else 0 := by
-    rw [hA'c, show Sum.elim y (Sum.elim z x) ∘ (Equiv.sumComm S (S ⊕ I)).symm =
-      Sum.elim (Sum.elim z x) y by
-        funext q
-        cases q <;> rfl, hAc]
-    by_cases h : step z x = y
-    · have h' : (fun a => step (a ∘ Sum.inl) (a ∘ Sum.inr)) (Sum.elim z x) = y := h
-      rw [ite_eq_left h', ite_eq_left h]
-    · have h' : (fun a => step (a ∘ Sum.inl) (a ∘ Sum.inr)) (Sum.elim z x) ≠ y := h
-      rw [ite_eq_right h', ite_eq_right h]
-  have hscan (n : ℕ) (z : S → Bool) (x : Fin n → I → Bool) :
-      chainValue A' B n z x = B.contraction ((List.ofFn x).foldl step z) := by
-    induction n generalizing z with
-    | zero => simp [chainValue]
-    | succ n ih =>
-      rw [chainValue, Finset.sum_eq_single (step z (x 0))]
-      · rw [hav, ite_eq_left rfl, one_mul, ih, List.ofFn_succ, List.foldl_cons]
-      · intro y _ hne
-        simp [hav, Ne.symm hne]
-      · simp
-  obtain ⟨U, G, _, _, _, N, hN, hNv, hNx⟩ := exists_chainValue A' B hA' hB initial t
-  refine ⟨U, G, inferInstance, inferInstance, inferInstance, N, hN, ?_, fun x => ?_⟩
-  · rw [hNv, hA'v]
-    have hvol := hA.volume_le_three_mul_size.trans (Nat.mul_le_mul_left 3 hAs)
-    calc
-      _ ≤ t * (3 * s) + B.volume := Nat.add_le_add_right (Nat.mul_le_mul_left t hvol) _
-      _ = _ := by rw [← Nat.mul_assoc, Nat.mul_comm t 3]
-  · rw [hNx, hscan]
-
-end Cslib.Circuits.Frontier.Compiler
 namespace Cslib.Circuits.Boolean
 
 open Frontier Frontier.Compiler Frontier.OpenBitNetwork
 
-private def countState (b : ℕ) (s : BitString (1 + b)) : Bool × ℕ :=
-  (s (Fin.castAdd b 0), (BitString.equivZModPow2 b (s ∘ Fin.natAdd 1)).val)
+private def countState (b : ℕ) (s : BitString (1 + b)) : ScanState :=
+  ⟨s (Fin.castAdd b 0), (BitString.equivZModPow2 b (s ∘ Fin.natAdd 1)).val⟩
 
 private def countInput (b : ℕ) (row : BitString (1 + b)) : Option ℕ :=
-  if (countState b row).1 then some (countState b row).2 else none
+  if (countState b row).valid then some (countState b row).count else none
 
 private theorem count_zero (b : ℕ) :
     BitString.equivZModPow2 b (fun _ => false) = 0 := by
@@ -468,7 +403,7 @@ private theorem countScan_exists {R : Type} [CommSemiring R] (b t : ℕ) :
         N.volume ≤ 3 * t * (64 * b + 24) + 3 * (2 * (1 + b) + 4) ∧
         ∀ x, N.contraction x = if
           ((List.ofFn fun i : Fin t => countInput b (fun j => x (i, j))).foldl
-            (countRow (2 ^ b)) (true, 0)).1 then 1 else 0 := by
+            (countRow (2 ^ b)) ⟨true, 0⟩).valid then 1 else 0 := by
   classical
   let S := Fin (1 + b)
   let valid : S := Fin.castAdd b 0
@@ -498,10 +433,10 @@ private theorem countScan_exists {R : Type} [CommSemiring R] (b t : ℕ) :
   refine ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, ?_, ?_⟩
   · exact (Nat.le_add_right ..).trans (hNv.trans (Nat.add_le_add_left hv _))
   · intro x
-    have hinit : countState b init = (true, 0) := by
+    have hinit : countState b init = ⟨true, 0⟩ := by
       simp [countState, init, Function.comp_def, count_zero]
     rw [hNx, hb]
-    change (if (countState b (_ : S → Bool)).1 then 1 else 0) = _
+    change (if (countState b (_ : S → Bool)).valid then 1 else 0) = _
     rw [countState_fold, hinit, List.map_ofFn]
     rfl
 
@@ -518,12 +453,11 @@ private theorem countGraph_of_sortedRows {R A I : Type} [CommSemiring R] [Linear
     (hall : ∀ a, a ∈ dict) (hs : dict.Pairwise (· < ·))
     (scan : ((I ⊕ (A × Fin b)) → Bool) → (Fin t × Fin (1 + b)) → Bool)
     (hscan : HasGraphNetwork R scan s)
-    (hrows : ∀ x y, ∃ rows : List (A × Option ℕ),
+    (hrows : ∀ x y, ∃ rows : List (LookupRow A),
       rows.Perm ((List.ofFn (addresses x)).map queryRow ++
         dict.map (dictionaryRow (fun a => (BitString.equivFin b (fun j => y (a, j)) : ℕ)))) ∧
-      rows.Pairwise (fun a z =>
-        (toLex a : Lex (A × WithBot ℕ)) ≤ (toLex z : Lex (A × WithBot ℕ))) ∧
-      rows.map Prod.snd = List.ofFn (fun i : Fin t =>
+      rows.Pairwise (fun a z => a.orderKey ≤ z.orderKey) ∧
+      rows.map LookupRow.claim = List.ofFn (fun i : Fin t =>
         countInput b (fun j => scan (Sum.elim x y) (i, j)))) :
     HasGraphNetwork R (fun x (p : A × Fin b) => encodedCounts (addresses x) hfit p.1 p.2)
       (3 * s + (3 * t * (64 * b + 24) + 3 * (2 * (1 + b) + 4))) := by
@@ -606,17 +540,42 @@ private theorem lex_append_le_iff {a b : ℕ} {x y : BitString a} {u v : BitStri
 private def lookupKey {a b : ℕ} (row : BitString (a + (1 + b))) : Lex (BitString a) :=
   toLex (row ∘ Fin.castAdd (1 + b))
 
+-- The record stores the flag first and the count most-significant bit first.
+-- The counter reads the flag first and the count least-significant bit first.
+private def lookupTailIndex (a b : ℕ) : Fin (1 + b) → Fin (a + (1 + b)) :=
+  Fin.append (fun (_ : Fin 1) => Fin.natAdd a (Fin.castAdd b 0))
+    (fun j => Fin.natAdd a (Fin.natAdd 1 j.rev))
+
 private def lookupTail {a b : ℕ} (row : BitString (a + (1 + b))) : BitString (1 + b) :=
-  Fin.append (fun (_ : Fin 1) => row (Fin.natAdd a (Fin.castAdd b 0)))
-    (fun j => row (Fin.natAdd a (Fin.natAdd 1 j.rev)))
+  row ∘ lookupTailIndex a b
+
+private theorem lookupTail_eq_append {a b : ℕ} (row : BitString (a + (1 + b))) :
+    lookupTail row =
+      Fin.append (fun (_ : Fin 1) => row (Fin.natAdd a (Fin.castAdd b 0)))
+        (fun j => row (Fin.natAdd a (Fin.natAdd 1 j.rev))) := by
+  funext j
+  induction j using Fin.addCases <;>
+    simp only [lookupTail, lookupTailIndex, comp_apply, Fin.append_left, Fin.append_right]
+
+-- Two queries for key zero read the high count bit in its dictionary row.
+-- Checking the adjacent absent key exercises the zero count after reset.
+private example :
+    let query : BitString (1 + (1 + 2)) := ![false, false, false, false]
+    let correct : BitString (1 + (1 + 2)) := ![false, true, true, false]
+    let wrong : BitString (1 + (1 + 2)) := ![false, true, false, true]
+    let absent : BitString (1 + (1 + 2)) := ![true, true, false, false]
+    let run : List (BitString (1 + (1 + 2))) → ScanState := fun rows =>
+      countState 2 ((rows.map lookupTail).foldl (countStep 2) ![true, false, false])
+    run [query, query, correct, absent] = ⟨true, 0⟩ ∧
+      run [query, query, wrong, absent] = ⟨false, 0⟩ := by
+  exact ⟨rfl, rfl⟩
 
 private def lookupRow {a b : ℕ} (row : BitString (a + (1 + b))) :
-    Lex (BitString a) × Option ℕ :=
-  (lookupKey row, countInput b (lookupTail row))
+    LookupRow (Lex (BitString a)) :=
+  ⟨lookupKey row, countInput b (lookupTail row)⟩
 
 private theorem lookupRow_monotone (a b : ℕ) :
-    Monotone (fun row : Lex (BitString (a + (1 + b))) =>
-      (toLex (lookupRow (ofLex row)) : Lex (_ × WithBot ℕ))) := by
+    Monotone (fun row : Lex (BitString (a + (1 + b))) => (lookupRow (ofLex row)).orderKey) := by
   intro x y hxy
   let tx := ofLex x ∘ Fin.natAdd a
   let ty := ofLex y ∘ Fin.natAdd a
@@ -647,6 +606,9 @@ private theorem lookupRow_monotone (a b : ℕ) :
       exact ht
     let ix := ux ∘ Fin.rev
     let iy := uy ∘ Fin.rev
+    change @LE.le (WithBot ℕ) _
+      (countInput b (lookupTail (ofLex x))) (countInput b (lookupTail (ofLex y)))
+    rw [lookupTail_eq_append, lookupTail_eq_append]
     change @LE.le (WithBot ℕ) _ (countInput b (Fin.append (fun (_ : Fin 1) => bx) ix))
       (countInput b (Fin.append (fun (_ : Fin 1) => byy) iy))
     have hdecode (z : BitString b) :
@@ -670,10 +632,8 @@ private theorem lookupRow_monotone (a b : ℕ) :
       by_contra! h
       have hrew (z : BitString b) :
           BitString.highBits b (BitString.equivFin b (z ∘ Fin.rev)) = z := by
-        funext j
-        rw [BitString.highBits_apply_testBit (BitString.equivFin b (z ∘ Fin.rev)).isLt,
-          ← BitString.equivFin_symm_apply, Equiv.symm_apply_apply]
-        simp only [Function.comp_apply, Fin.rev_rev]
+        simpa only [Function.comp_def, Fin.rev_rev] using
+          BitString.highBits_equivFin (z ∘ Fin.rev)
       have hword := BitString.strictMono_highBits b
         (show BitString.equivFin b iy < BitString.equivFin b ix from h)
       change toLex (BitString.highBits b (BitString.equivFin b (uy ∘ Fin.rev))) <
@@ -682,32 +642,6 @@ private theorem lookupRow_monotone (a b : ℕ) :
       exact hwords.not_gt hword
 
 end Cslib.Circuits.Boolean
-
-namespace Cslib.Circuits.Frontier.Compiler
-
-open Boolean Function
-
-private theorem HasGraphNetwork.substitution {R : Type*} [CommSemiring R] {I J : Type}
-    [Finite I] [Finite J] (wire : J → I ⊕ Bool) :
-    HasGraphNetwork R (fun x => Sum.elim x id ∘ wire)
-      (2 * Nat.card I + 8 + 4 * Nat.card J) := by
-  classical
-  let := Fintype.ofFinite I
-  let := Fintype.ofFinite J
-  let e := Fintype.equivFin I
-  let d := Fintype.equivFin J
-  let select := Sum.map e id ∘ wire ∘ d.symm
-  let c := substituteCircuit select
-  have h := (HasGraphNetwork.of_circuit (R := R) c interpretation
-    (Circuit.fanInAtMost_of_arity_le arity_le_two _)).reindex e d
-  have hf (x : I → Bool) :
-      c.eval interpretation (x ∘ e.symm) ∘ d = Sum.elim x id ∘ wire := by
-    funext j
-    simp only [c, eval_substituteCircuit, substitute, select, comp_apply, Equiv.symm_apply_apply]
-    cases wire j <;> simp
-  simpa only [hf, c, size_substituteCircuit, Nat.card_eq_fintype_card] using h
-
-end Cslib.Circuits.Frontier.Compiler
 
 namespace Cslib.Circuits.Boolean
 
@@ -725,17 +659,7 @@ private def lookupRecordWire {q a b m : ℕ} (keys : Fin m → Lex (BitString a)
 
 private def countPort {q a b m : ℕ} (p : Fin (q + m) × Fin (1 + b)) :
     Fin (q + m) × Fin (a + (1 + b)) :=
-  (p.1, Fin.natAdd a (Fin.addCases (Fin.castAdd b) (Fin.natAdd 1 ∘ Fin.rev) p.2))
-
-private theorem lookupTail_eq_countPort {q a b m : ℕ}
-    (z : Fin (q + m) × Fin (a + (1 + b)) → Bool)
-    (i : Fin (q + m)) : lookupTail (fun j => z (i, j)) =
-      (fun j => z (countPort (q := q) (m := m) (i, j))) := by
-  funext j
-  induction j using Fin.addCases with
-  | left j => simp only [lookupTail, countPort, Fin.append_left, Fin.addCases_left,
-      Subsingleton.elim j 0]
-  | right j => simp only [lookupTail, countPort, Fin.append_right, Fin.addCases_right, comp_apply]
+  (p.1, lookupTailIndex a b p.2)
 
 open scoped Classical in
 private theorem countGraph_of_sorter {R : Type} [CommSemiring R] {q a b m s : ℕ}
@@ -787,13 +711,14 @@ private theorem countGraph_of_sorter {R : Type} [CommSemiring R] {q a b m s : �
       induction i using Fin.addCases with
       | left i =>
         simp only [Function.comp_def, Fin.append_left, rows, z, build, lookupRow, lookupKey,
-          lookupTail, lookupRecordWire, Fin.addCases_left, Fin.addCases_right, Sum.elim_inl,
-          Sum.elim_inr, id_eq, countInput, countState, Bool.false_eq_true, ite_false, queryRow]
+          lookupTail_eq_append, lookupRecordWire, Fin.addCases_left, Fin.addCases_right,
+          Sum.elim_inl, Sum.elim_inr, id_eq, countInput, countState, Bool.false_eq_true, ite_false,
+          queryRow]
       | right i =>
         simp only [Function.comp_def, Fin.append_right, rows, z, build, lookupRow, lookupKey,
-          lookupTail, lookupRecordWire, Fin.addCases_left, Fin.addCases_right, Sum.elim_inl,
-          Sum.elim_inr, id_eq, countInput, countState, Fin.append_left,
-          Fin.rev_rev, ite_true, dictionaryRow, toLex_ofLex, Prod.mk.injEq, true_and,
+          lookupTail_eq_append, lookupRecordWire, Fin.addCases_left, Fin.addCases_right,
+          Sum.elim_inl, Sum.elim_inr, id_eq, countInput, countState, Fin.append_left,
+          Fin.rev_rev, ite_true, dictionaryRow, toLex_ofLex, LookupRow.mk.injEq, true_and,
           Option.some.injEq]
         exact ZMod.val_natCast_of_lt (BitString.equivFin b (fun j => y (keys i, j))).isLt
     rw [hrow, List.ofFn_fin_append]
@@ -802,10 +727,6 @@ private theorem countGraph_of_sorter {R : Type} [CommSemiring R] {q a b m s : �
     exact List.pairwise_ofFn.mpr fun _ _ hij => lookupRow_monotone a b (hm hij.le)
   · rw [List.map_ofFn]
     congr 1
-    funext i
-    change countInput b (lookupTail (sorted i)) = countInput b (fun j =>
-      sort z (countPort (q := q) (m := m) (i, j)))
-    exact congrArg (countInput b) (lookupTail_eq_countPort (sort z) i)
 
 end Cslib.Circuits.Boolean
 
@@ -881,9 +802,8 @@ private theorem highBits_surjective (a : ℕ) :
   let i := BitString.equivFin a (ofLex x ∘ Fin.rev)
   refine ⟨i, ?_⟩
   change BitString.highBits a i = ofLex x
-  funext j
-  rw [BitString.highBits_apply_testBit i.isLt, ← BitString.equivFin_symm_apply]
-  simp only [i, Equiv.symm_apply_apply, Function.comp_apply, Fin.rev_rev]
+  simpa only [i, Function.comp_def, Fin.rev_rev] using
+    BitString.highBits_equivFin (ofLex x ∘ Fin.rev)
 
 open scoped Classical in
 /-- An exact bounded sorting graph yields the product of a weight table on a batch of
