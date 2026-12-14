@@ -169,12 +169,13 @@ theorem kthLargest_preimage {β : Type*} (e : β ↪ α) (hk : 0 < k) (s : Finse
     obtain ⟨hxs, hxt⟩ := mem_filter.mp hx
     exact hxt.not_ge ((h x hxs hn).trans ht)
 
-/-- **Comparing ranks through a threshold.** If every value of `f` above `t ≥ 0` has the value of
+/-- **Comparing ranks through a threshold.** If every value of `f` above `t` has the value of
 `g` above `t` too, a bound `t` on the `k`-th largest value of `g` bounds the `m`-th largest value
 of `f` for every `m ≥ k > 0`. -/
-theorem kthLargest_le_of_lt_imp {f g : α → R} {m : ℕ} (hk : 0 < k) (hkm : k ≤ m) (ht : 0 ≤ t)
+theorem kthLargest_le_of_lt_imp {f g : α → R} {m : ℕ} (hk : 0 < k) (hkm : k ≤ m)
     (hfg : ∀ x ∈ s, t < f x → t < g x) (hg : kthLargest k s g ≤ t) :
     kthLargest m s f ≤ t := by
+  have ht : 0 ≤ t := kthLargest_nonneg.trans hg
   refine not_lt.mp fun hlt => not_lt_of_ge hg ((lt_kthLargest_iff hk ht).mpr ?_)
   refine hkm.trans (((lt_kthLargest_iff (hk.trans_le hkm) ht).mp hlt).trans
     (card_le_card fun x hx => ?_))
@@ -190,12 +191,11 @@ theorem kthLargest_eq_of_eq_or_gt {f g : α → R}
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · refine kthLargest_congr fun x hx => (h x hx).resolve_right fun hx' => ?_
     exact (hx'.2.trans_le (le_kthLargest_of_le_card hx (Nat.zero_le _))).not_ge hg
-  have ht : 0 ≤ t := kthLargest_nonneg.trans hg
   have hfilter (a : R) (ha : a ≤ t) :
       ({x ∈ s | a < f x} : Finset α) = {x ∈ s | a < g x} :=
     filter_congr fun x hx => (h x hx).elim (fun heq => by rw [heq])
       fun ⟨hf, hg⟩ => iff_of_true (ha.trans_lt hf) (ha.trans_lt hg)
-  have hf : kthLargest k s f ≤ t := kthLargest_le_of_lt_imp hk le_rfl ht
+  have hf : kthLargest k s f ≤ t := kthLargest_le_of_lt_imp hk le_rfl
     (fun x hx hfx => (h x hx).elim (fun he => he ▸ hfx) And.right) hg
   have hle {u v : α → R} (huv : ({x ∈ s | kthLargest k s v < u x} : Finset α) =
       {x ∈ s | kthLargest k s v < v x}) : kthLargest k s u ≤ kthLargest k s v :=

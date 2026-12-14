@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionMachine
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildBounds
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduleCount
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduleCount
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
@@ -38,7 +38,7 @@ small or active in the schedule. It passes from an active call to its native chi
 `leafSize m` edges (`FastContraction.OnSchedule.edges_le_leafSize`), an active one lies above
 depth `⌊log₂ m⌋ - 2` (`FastContraction.OnSchedule.depth_add_two_le`) and has at most
 `2 ^ (2 ⌊log₂ m⌋ + e_d)` children (`FastContraction.OnSchedule.length_children_le`), by the mode
-count (D.15). So the root has a derivation with at most `2 ^ ((245760 C + 37) m / √⌊log₂ m⌋)` nodes
+count (D.15). So the root has a derivation with at most `2 ^ ((70218 C + 37) m / √⌊log₂ m⌋)` nodes
 (`FastContraction.exists_eval_onSchedule`, by
 `ContractionSchedule.recursionBound_le_two_pow_div_sqrt_log_two`).
 
@@ -224,11 +224,19 @@ theorem length_budgetTuples_modeWeights (P T p : ℕ) :
     (BudgetTuples.budgetTuples (modeWeights P T p) p).length =
       Finset.card (TensorNetwork.modeBudget (modeWeight (Fin P) (Fin T) p) p) := by
   have h := BudgetTuples.sum_filter_weight_lt_eq (nodup_modeList P T p) mem_modeList
-    (w := modeWeight (Fin P) (Fin T) p) (fun _ => Nat.succ_pos _) p
-    (S := ℕ) (fun _ => 1)
+    (w := fun Z : TensorNetwork.CauchyMode (Fin P) T p => (Z.deg : ℕ) + 1)
+    (fun _ => Nat.succ_pos _) p (S := ℕ) (fun _ => 1)
   rw [map_modeList_weight] at h
   simp only [Finset.sum_const, smul_eq_mul, mul_one, List.map_const', List.sum_replicate] at h
-  rw [TensorNetwork.modeBudget, h]
+  rw [← h]
+  let e : TensorNetwork.CauchyMode (Fin P) T p ≃ Fin P × Fin T × Fin p :=
+    ⟨fun Z => (Z.packet, Z.tile, Z.deg), fun ⟨q, y, b⟩ => ⟨q, y, b⟩, fun _ => rfl,
+      fun ⟨_, _, _⟩ => rfl⟩
+  refine Finset.card_equiv (e.arrowCongr (Equiv.refl ℕ)) fun β => ?_
+  simp only [TensorNetwork.modeBudget, Finset.mem_filter, Fintype.mem_piFinset, Finset.mem_range,
+    Equiv.arrowCongr_apply, Equiv.coe_refl, Function.comp_apply, id_eq]
+  exact and_congr ⟨fun h Z => h (e.symm Z), fun h Z => h (e Z)⟩
+    (iff_of_eq (congrArg (· < p) (Fintype.sum_equiv e _ _ fun _ => rfl)))
 
 /-- **The length of the cursor's list**: at most `T n B r` for `T` nodes, `n` points, at most `B`
 tuples at each node and `r` groups. -/
@@ -297,13 +305,13 @@ end OnSchedule
 
 /-- **The derivation of a root on the schedule, with its node count** (§D.4.7, p. 64): once the
 schedule's certificate holds at scale `m ≥ 2`, a root on the schedule at depth `0` has a derivation
-of its tagged value over the reached calls with at most `2 ^ ((245760 C + 37) m / √⌊log₂ m⌋)` nodes
+of its tagged value over the reached calls with at most `2 ^ ((70218 C + 37) m / √⌊log₂ m⌋)` nodes
 and `⌊log₂ m⌋` stack levels. -/
 theorem exists_eval_onSchedule (ev : T → List Bool → List ℕ)
     (hB : ∀ d M p, Active C m d M p → ActiveBounds C m d M p)
     {x₀ : Call T} (h₀ : OnSchedule C m x₀) (hd : x₀.depth = 0) (hm : 2 ≤ m) :
     ∃ N H, (scheme ev nativeMk).Eval (reachInv ev nativeMk x₀) x₀ (0, value ev nativeMk x₀) N H ∧
-      N ≤ 2 ^ ((245760 * C + 37) * m / Nat.sqrt (Nat.log 2 m)) ∧ H ≤ Nat.log 2 m := by
+      N ≤ 2 ^ ((70218 * C + 37) * m / Nat.sqrt (Nat.log 2 m)) ∧ H ≤ Nat.log 2 m := by
   obtain ⟨N, H, he, hN, hH⟩ := exists_eval_reachInv_count hd (Nat.log 2 m)
     (fun d => 2 ^ (2 * Nat.log 2 m + branchExponent C m d)) fun x hx ha => by
       have h := hx.onSchedule hB h₀

@@ -320,7 +320,9 @@ theorem sum_choose_le_countingThresholdBase {k B : ℕ} (hk : 2 ≤ k) (hB : 1 �
       (countingDepthCoeff k (countingThresholdBase k B) * N).choose j ≤ 2 ^ (N / B + 1) := by
   obtain ⟨hM, hbudget⟩ := countingThresholdBase_spec hk hB
   exact Cslib.sum_choose_le_two_pow_div_add_one (four_le_countingDepthCoeff hk)
-    (four_le_countingBChoiceCoeff hk) hM hB hbudget N
+    (four_le_countingBChoiceCoeff hk)
+    (((by decide : 0 < 4).trans_le (four_le_countingBChoiceCoeff hk)).trans_le hM)
+    hB hbudget N
 
 /-- Every selected base, including the total defaults, is at least two. -/
 theorem two_le_countingThresholdBase (k B : ℕ) : 2 ≤ countingThresholdBase k B := by

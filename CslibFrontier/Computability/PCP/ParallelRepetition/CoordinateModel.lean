@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.ProductConditioning.SideInformation
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Split
@@ -86,7 +85,7 @@ otherwise. This file builds that model on one finite sample space and identifies
 * [T. Holenstein, *Parallel repetition: simplifications and the no-signaling case*][Holenstein2009]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.ParallelRepetition
 
@@ -100,7 +99,7 @@ variable {X Y A B : Type*}
 
 /-- The half of a question pair `(x, y)` revealed by the bit `d`: Alice's question `inl x` when
 `d` is `true`, Bob's question `inr y` when `d` is `false`. -/
-def reveal (d : Bool) (q : X × Y) : X ⊕ Y :=
+@[expose] def reveal (d : Bool) (q : X × Y) : X ⊕ Y :=
   bif d then .inl q.1 else .inr q.2
 
 @[simp] theorem reveal_true (q : X × Y) : reveal true q = .inl q.1 := rfl
@@ -117,12 +116,24 @@ variable (G : TwoProverGame X Y A B)
 noncomputable def revealLaw : PMF (X ⊕ Y) :=
   (uniformOfFintype Bool).bind fun d => G.questions.map (reveal d)
 
+theorem revealLaw_eq :
+    revealLaw G = (uniformOfFintype Bool).bind fun d => G.questions.map (reveal d) := by
+  rw [revealLaw]
+
 /-- The law of the question pair of `G` given its revealed half: given Alice's question `x`, Bob's
 question is drawn from `P_{Y | X = x}`; given Bob's question `y`, Alice's is drawn from
 `P_{X | Y = y}`. -/
 noncomputable def pairGiven : X ⊕ Y → PMF (X × Y)
   | .inl x => (conditionalSnd G.questions x).map (x, ·)
   | .inr y => (conditionalSnd (G.questions.map Prod.swap) y).map (·, y)
+
+@[simp] theorem pairGiven_inl (x : X) :
+    pairGiven G (.inl x) = (conditionalSnd G.questions x).map (x, ·) := by
+  rw [pairGiven]
+
+@[simp] theorem pairGiven_inr (y : Y) :
+    pairGiven G (.inr y) = (conditionalSnd (G.questions.map Prod.swap) y).map (·, y) := by
+  rw [pairGiven]
 
 /-- Drawing Alice's question and then the pair given it is drawing the pair:
 `P_X P_{Y | X} = P_{XY}`. -/
@@ -199,34 +210,34 @@ section Model
 variable {n : ℕ} {C : Finset (Fin n)}
 
 /-- The bit `D_j` recorded in the tag of the revealed half at a free coordinate `j`. -/
-def Revealed.bit (t : Revealed X Y C) (j : {i // i ∉ C}) : Bool :=
+@[expose] def Revealed.bit (t : Revealed X Y C) (j : {i // i ∉ C}) : Bool :=
   (t.halves j).isLeft
 
 /-- The question pairs with those of `t` on `C` and `u` on the free coordinates. -/
-def Revealed.combine (t : Revealed X Y C) (u : {i // i ∉ C} → X × Y) : Fin n → X × Y :=
+@[expose] def Revealed.combine (t : Revealed X Y C) (u : {i // i ∉ C} → X × Y) : Fin n → X × Y :=
   (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => X × Y).symm (t.questions, u)
 
 /-- Forget the revealed half at `j`, and add the answers. -/
-def Shared.ofRevealed (j : {i // i ∉ C}) (t : Revealed X Y C) (v : C → A × B) :
+@[expose] def Shared.ofRevealed (j : {i // i ∉ C}) (t : Revealed X Y C) (v : C → A × B) :
     Shared X Y A B C j :=
   ⟨t.questions, fun i => t.halves i, v⟩
 
 variable (C) in
 /-- The variable `T` of [Holenstein, (6.3)][Holenstein2009] on the sample space. -/
-def revealed : Sample X Y C → Revealed X Y C :=
+@[expose] def revealed : Sample X Y C → Revealed X Y C :=
   fun (d, q) => ⟨fun i => q i, fun i => reveal (d i) (q i)⟩
 
 variable (C) in
 /-- The answers on `C` of the strategies `ha` and `hb` to a tuple of question pairs: the variable
 `V` of [Holenstein, (6.4)][Holenstein2009]. -/
-def answers (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B)
+@[expose] def answers (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B)
     (q : Fin n → X × Y) : C → A × B :=
   fun i => (ha (Prod.fst ∘ q) i, hb (Prod.snd ∘ q) i)
 
 /-- The variable `S = (T^{(\j)}, V)` of [Holenstein, (6.11)][Holenstein2009] on the sample
 space. -/
-def shared (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B) (j : {i // i ∉ C})
-    (ω : Sample X Y C) : Shared X Y A B C j :=
+@[expose] def shared (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B)
+    (j : {i // i ∉ C}) (ω : Sample X Y C) : Shared X Y A B C j :=
   .ofRevealed j (revealed C ω) (answers C ha hb ω.2)
 
 /-- The bit of the revealed half is the bit of the sample. -/
@@ -262,9 +273,18 @@ strategies `ha` and `hb` win every coordinate in `C`. -/
 def winsOnPairs : Set (Fin n → X × Y) :=
   (fun q => (Prod.fst ∘ q, Prod.snd ∘ q)) ⁻¹' G.winsOn ha hb C
 
+@[simp] theorem mem_winsOnPairs (q : Fin n → X × Y) :
+    q ∈ winsOnPairs G C ha hb ↔
+      ∀ i ∈ C, G.accepts (q i).1 (q i).2 (ha (Prod.fst ∘ q) i) (hb (Prod.snd ∘ q) i) := by
+  rfl
+
 /-- The event `W_C` on the sample space. -/
 def winsOnSample : Set (Sample X Y C) :=
   Prod.snd ⁻¹' winsOnPairs G C ha hb
+
+@[simp] theorem mem_winsOnSample (ω : Sample X Y C) :
+    ω ∈ winsOnSample G C ha hb ↔ ω.2 ∈ winsOnPairs G C ha hb := by
+  rfl
 
 variable [Finite X] [Finite Y]
 
@@ -454,6 +474,19 @@ of the model. -/
 noncomputable def condLaw (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support) :
     PMF (Sample X Y C) :=
   (sampleLaw G C).filter (winsOnSample G C ha hb) (exists_mem_winsOnSample_support hC)
+
+/-- Pointwise mass of `condLaw` as the normalized indicator of `winsOnSample` under `sampleLaw`. -/
+theorem condLaw_apply (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
+    (ω : Sample X Y C) :
+    condLaw G C ha hb hC ω =
+      (winsOnSample G C ha hb).indicator (sampleLaw G C) ω *
+        (∑' ω', (winsOnSample G C ha hb).indicator (sampleLaw G C) ω')⁻¹ := by
+  rw [condLaw, PMF.filter_apply]
+
+/-- Support of `condLaw`: samples in `winsOnSample` that have positive mass under `sampleLaw`. -/
+theorem support_condLaw (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support) :
+    (condLaw G C ha hb hC).support = winsOnSample G C ha hb ∩ (sampleLaw G C).support := by
+  rw [condLaw, PMF.support_filter]
 
 variable {G C ha hb}
 

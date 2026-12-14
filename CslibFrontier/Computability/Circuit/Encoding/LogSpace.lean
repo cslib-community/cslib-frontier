@@ -11,13 +11,15 @@ public import CslibFrontier.Computability.Circuit.Balanced
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 public import CslibFrontier.Foundations.Data.BitString.Block
-import CslibFrontier.Computability.Circuit.Encoding.Combinators
+import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.GetD
@@ -75,8 +77,13 @@ polynomially bounded size is logspace-uniform (`LinearSpaceCode.computableInLogS
   `Cslib.Circuits.Circuit.LinearSpaceCodeOn.stepChain`,
   `Cslib.Circuits.Circuit.LinearSpaceCodeOn.balanced`: compositional linear-space certificates.
 * `Cslib.Circuits.Circuit.LinearSpaceCode.computableInLogSpace`,
-  `Cslib.Circuits.Circuit.computableInLogSpace_encCircuit_of_chunks`: logspace uniformity bridges
-  to `Circuit.encCircuit`.
+  `Cslib.Circuits.Circuit.computableInLogSpace_encCircuit_of_chunks`,
+  `Cslib.Circuits.Circuit.unaryOpSlotChunk`,
+  `Cslib.Circuits.Circuit.unaryOpSlotChunk_inSpace`,
+  `Cslib.Circuits.Circuit.flatten_unaryOpSlotChunk`,
+  `Cslib.Circuits.Circuit.flatten_unaryOpSlotChunks`,
+  `Cslib.Circuits.Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots`: logspace uniformity
+  bridges to `Circuit.encCircuit`.
 -/
 
 public section
@@ -374,115 +381,32 @@ private theorem shiftCodeWire_shiftCodeWire (n a b w : ℕ) :
     shiftCodeWire n a (shiftCodeWire n b w) = shiftCodeWire n (a + b) w := by
   simp only [shiftCodeWire]; split_ifs <;> omega
 
-private theorem pref_step_prefix {Op : Type*} {cs : List (List (Op × List ℕ) × List ℕ)}
-    {c : List (Op × List ℕ) × List ℕ} {pref : ℕ → ℕ}
-    (hstep : ∀ j (hj : j < (cs ++ [c]).length), pref (j + 1) = pref j + (cs ++ [c])[j].1.length)
-    (j : ℕ) (hj : j < cs.length) : pref (j + 1) = pref j + cs[j].1.length := by
-  have h := hstep j (by simp; omega)
-  rwa [List.getElem_append_left hj] at h
-
-private theorem length_appendCodes_eq_pref {Op : Type*} (n : ℕ)
-    (codes : List (List (Op × List ℕ) × List ℕ)) (pref : ℕ → ℕ)
-    (h0 : pref 0 = 0)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length) :
-    (appendCodes n codes).1.length = pref codes.length := by
-  induction codes using List.reverseRecOn with
-  | nil => simp [h0]
-  | append_singleton cs c ih =>
-    rw [appendCodes_append_singleton, length_appendCode, ih (pref_step_prefix hstep),
-      List.length_append, List.length_singleton]
-    simpa using (hstep cs.length (by simp)).symm
-
-private theorem pref_mono {Op : Type*} (codes : List (List (Op × List ℕ) × List ℕ))
-    (pref : ℕ → ℕ)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length)
-    {a b : ℕ} (hab : a ≤ b) (hb : b ≤ codes.length) : pref a ≤ pref b := by
-  induction b with
-  | zero =>
-    obtain rfl : a = 0 := by omega
-    exact le_rfl
-  | succ b ih =>
-    rcases eq_or_lt_of_le hab with rfl | hlt
-    · exact le_rfl
-    · have := hstep b (by omega); have := ih (by omega) (by omega); omega
-
-private theorem getElem?_appendCodes_fst {Op : Type*} (n : ℕ)
-    (codes : List (List (Op × List ℕ) × List ℕ)) (pref : ℕ → ℕ)
-    (h0 : pref 0 = 0)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length)
-    (i : ℕ) :
-    (∀ j (hj : j < codes.length), pref j ≤ i → i < pref (j + 1) →
-      (appendCodes n codes).1[i]? =
-        codes[j].1[i - pref j]?.map fun g => (g.1, g.2.map (shiftCodeWire n (pref j)))) ∧
-    (pref codes.length ≤ i → (appendCodes n codes).1[i]? = none) := by
-  induction codes using List.reverseRecOn with
-  | nil => exact ⟨fun _ hj => by simp at hj, fun _ => by simp⟩
-  | append_singleton codes code ih =>
-    have hstep' := pref_step_prefix hstep
-    have hlen_eq := length_appendCodes_eq_pref n codes pref h0 hstep'
-    have hlast : pref (codes.length + 1) = pref codes.length + code.1.length := by
-      simpa using hstep codes.length (by simp)
-    refine ⟨fun j hj hlo hhi => ?_, fun hi => ?_⟩
-    · rw [appendCodes_append_singleton, appendCode]
-      simp only [List.length_append, List.length_singleton] at hj
-      by_cases hlt : j < codes.length
-      · rw [List.getElem?_append_left (by
-            rw [hlen_eq]; exact hhi.trans_le (pref_mono codes pref hstep' (by omega) le_rfl)),
-          (ih hstep').1 j hlt hlo hhi, List.getElem_append_left hlt]
-      · obtain rfl : j = codes.length := by omega
-        rw [List.getElem?_append_right (by omega), List.getElem?_map, hlen_eq]; simp
-    · rw [appendCodes_append_singleton, appendCode]
-      simp only [List.length_append, List.length_singleton] at hi
-      exact List.getElem?_eq_none (by simp [hlen_eq]; omega)
-
 private theorem getD_appendCodes_snd {Op : Type*} (n m : ℕ)
-    (codes : List (List (Op × List ℕ) × List ℕ)) (pref : ℕ → ℕ)
-    (h0 : pref 0 = 0)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length)
+    {codes : List (List (Op × List ℕ) × List ℕ)} {pref : ℕ → ℕ}
+    (hg : IsCodePrefix codes Prod.fst pref)
     (hout : ∀ c ∈ codes, c.2.length = m) (i : ℕ) :
     (appendCodes n codes).2.getD i 0 =
       if h : 0 < m ∧ i / m < codes.length then
         shiftCodeWire n (pref (i / m)) (codes[i / m].2.getD (i % m) 0)
       else 0 := by
-  induction codes using List.reverseRecOn with
-  | nil => simp
-  | append_singleton codes code ih =>
-    have hstep' := pref_step_prefix hstep
-    have hout' : ∀ c ∈ codes, c.2.length = m := fun c hc => hout c (List.mem_append_left _ hc)
-    have hcode_out : code.2.length = m := hout code (by simp)
-    have hlen_fst := length_appendCodes_eq_pref n codes pref h0 hstep'
-    have hlen_snd : (appendCodes n codes).2.length = codes.length * m := by
-      rw [length_appendCodes_outputs, List.length_flatMap,
-        show codes.map (fun x => x.2.length) = List.replicate codes.length m from
-          List.ext_getElem (by simp) fun j hj _ => by
-            have hj' : j < codes.length := by simpa using hj
-            simpa using hout' codes[j] (List.getElem_mem hj'),
-        List.sum_replicate, smul_eq_mul]
-    rw [appendCodes_append_singleton, appendCode]
-    simp only [List.getD_eq_getElem?_getD, List.length_append, List.length_singleton]
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · rw [List.getElem?_eq_none (by simp [hlen_snd, hcode_out])]; simp
-    · by_cases hlt : i < codes.length * m
-      · have hq : i / m < codes.length := (Nat.div_lt_iff_lt_mul hm).mpr hlt
-        rw [List.getElem?_append_left (by omega)]
-        have hih := ih hstep' hout'
-        simp only [List.getD_eq_getElem?_getD, hm, hq, and_self, ↓reduceDIte] at hih
-        rw [hih, dite_eq_left ⟨hm, Nat.lt_succ_of_lt hq⟩, List.getElem_append_left hq]
-      · rw [List.getElem?_append_right (by omega), hlen_snd]
-        by_cases hlt2 : i < (codes.length + 1) * m
-        · have hq : i / m = codes.length := Nat.le_antisymm
-            (Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hm).mpr hlt2))
-            ((Nat.le_div_iff_mul_le hm).mpr (by omega))
-          have hr : i - codes.length * m = i % m := by
-            have := Nat.div_add_mod i m; rw [hq, Nat.mul_comm] at this; omega
-          have hrlt : i % m < code.2.length := by rw [hcode_out]; exact Nat.mod_lt i hm
-          rw [List.getElem?_map, hr, hlen_fst]
-          simp only [hm, hq, Nat.lt_succ_self, and_self, ↓reduceDIte,
-            List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton,
-            List.getElem?_eq_getElem hrlt, Option.map_some, Option.getD_some]
-        · have hq : ¬ i / m < codes.length + 1 := fun h => hlt2 ((Nat.div_lt_iff_lt_mul hm).mp h)
-          rw [List.getElem?_eq_none (by simp [hcode_out]; rw [Nat.succ_mul] at hlt2; omega)]
-          simp [hq]
+  have hp : IsCodePrefix codes Prod.snd (fun j => j * m) := by
+    refine ⟨Nat.zero_mul _, fun j hj => ?_⟩
+    rw [Nat.succ_mul, hout _ (List.getElem_mem hj)]
+  obtain ⟨he, ho⟩ := getElem?_appendCodes_snd n hg hp i
+  rw [List.getD_eq_getElem?_getD]
+  split_ifs with h
+  · have hmod : i % m < codes[i / m].2.length := by
+      rw [hout _ (List.getElem_mem h.2)]
+      exact Nat.mod_lt i h.1
+    rw [he _ h.2 (Nat.div_mul_le_self i m) (by rw [Nat.succ_mul]; exact Nat.lt_div_mul_add h.1),
+      ← Nat.mod_eq_sub_div_mul, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmod]
+    rfl
+  · have hle : codes.length * m ≤ i := by
+      rcases Nat.eq_zero_or_pos m with rfl | hm
+      · simp
+      · exact le_of_not_gt fun hi => h ⟨hm, (Nat.div_lt_iff_lt_mul hm).mpr hi⟩
+    rw [ho hle]
+    rfl
 
 end Helpers
 
@@ -773,18 +697,18 @@ private theorem appendFamily_of_prefix {K : ℕ} (hArity : ∀ op : σ.Op, σ.Ar
         else 0)
       (encProd enc encNat) encNat (fun q => (encProd enc encNat q).length) := by
     space [shiftCodeWire]
-  have hstep_ofFn (a : α) (h : P a) j (hj : j < (List.ofFn fun j => (cs a h j).code).length) :
-      pref (a, j + 1) = pref (a, j) + (List.ofFn fun j => (cs a h j).code)[j].1.length := by
-    simp only [List.length_ofFn] at hj; simpa [hj] using hpref_step a h j hj
+  have hgate_pref (a : α) (h : P a) :
+      IsCodePrefix (List.ofFn fun j => (cs a h j).code) Prod.fst (fun j => pref (a, j)) := by
+    refine ⟨hpref0 a h, fun j hj => ?_⟩
+    simp only [List.length_ofFn] at hj
+    simpa [hj] using hpref_step a h j hj
   refine ⟨hn, budget_natMul hk hm,
     ⟨fun a => pref (a, k a), htot, fun a h => by
       rw [← length_code_fst, code_appendFamily,
-        length_appendCodes_eq_pref (n a) (List.ofFn fun j => (cs a h j).code)
-          (fun j => pref (a, j)) (hpref0 a h) (hstep_ofFn a h),
+        length_appendCodes_eq_pref (n a) (hgate_pref a h),
         List.length_ofFn]⟩,
     ⟨_, hgate, fun a h i => ?_⟩, ⟨_, hout, fun a h i => ?_⟩⟩
-  · have hcodes := getElem?_appendCodes_fst (n a) (List.ofFn fun j => (cs a h j).code)
-      (fun j => pref (a, j)) (hpref0 a h) (hstep_ofFn a h) i
+  · have hcodes := getElem?_appendCodes_fst (n a) (hgate_pref a h) i
     rw [code_appendFamily]
     by_cases hi : i < pref (a, k a)
     · obtain ⟨hj, hlo, hhi⟩ := hloc_spec a h i hi
@@ -792,8 +716,7 @@ private theorem appendFamily_of_prefix {K : ℕ} (hArity : ∀ op : σ.Op, σ.Ar
       rw [hcodes.1 (locate (a, i)) (by simpa using hj) hlo hhi, List.getElem_ofFn,
         hgceq (a, locate (a, i)) ⟨h, hj⟩ (i - pref (a, locate (a, i))), map_mapTake_gate hArity]
     · simp only [hi, ↓reduceIte]; exact (hcodes.2 (by simpa using Nat.le_of_not_lt hi)).symm
-  · rw [code_appendFamily, getD_appendCodes_snd (n a) (m a) (List.ofFn fun j => (cs a h j).code)
-      (fun j => pref (a, j)) (hpref0 a h) (hstep_ofFn a h)
+  · rw [code_appendFamily, getD_appendCodes_snd (n a) (m a) (hgate_pref a h)
       (fun c hc => by obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hc; exact length_code_snd _) i]
     simp only [List.length_ofFn]
     split_ifs with hc
@@ -1683,6 +1606,206 @@ theorem LinearSpaceCode.computableInLogSpace {σ : Signature} {encOp : σ.Op ↪
     (fun n => o (n, 0)) hcode hchunks
     (hpoly.mono_of_le fun n => le_of_eq (hseq n trivial))
     hs hchunk (LinearSpaceCodeOn.comp_pair_zero ho)
+
+private theorem flatten_map_range_mul {α : Type*} (N M : ℕ) (f : ℕ → List α) :
+    ((List.range (N * M)).map f).flatten =
+      ((List.range N).map fun i =>
+        ((List.range M).map fun s => f (i * M + s)).flatten).flatten := by
+  simp only [← List.flatMap_def, ← List.flatMap_range_mul, List.flatMap_assoc, List.flatMap_map]
+
+private theorem flatten_map_range_add {α : Type*} (a b : ℕ) (f : ℕ → List α) :
+    ((List.range (a + b)).map f).flatten =
+      ((List.range a).map f).flatten ++ ((List.range b).map fun j => f (a + j)).flatten := by
+  rw [List.range_add, List.map_append, List.flatten_append, List.map_map]
+  rfl
+
+/-- Single slot chunk for serializing a gate whose operation is encoded in unary as
+`encUnary opNum`, followed by `arity` binary wire indices `wireAt 0, …, wireAt (arity - 1)`,
+inside `doubled (Cslib.Encoding.delimit (encGate encOp _))`. -/
+@[expose] def unaryOpSlotChunk (opNum arity : ℕ) (wireAt : ℕ → ℕ) (slot : ℕ) : List Bool :=
+  if slot < opNum then doubled (doubled [true, true])
+  else if slot = opNum then doubled (doubled [false])
+  else if slot < opNum + 1 + arity then
+    doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt (slot - (opNum + 1))))))
+  else if slot = opNum + 1 + arity then doubled [false]
+  else []
+
+/-- Computing `unaryOpSlotChunk` stays in any workspace budget `Bs` given certificates for the
+operation code, arity, slot index, and the evaluated wire index at `slot - (opNum + 1)`. -/
+theorem unaryOpSlotChunk_inSpace {α : Type} {enc : α ↪ List Bool} {Bs : α → ℕ}
+    {opNum arity slot : α → ℕ} {wireAt : α → ℕ → ℕ}
+    (hopNum : ComputableInSpace opNum enc encNat Bs)
+    (harity : ComputableInSpace arity enc encNat Bs)
+    (hslot : ComputableInSpace slot enc encNat Bs)
+    (hwire : ComputableInSpace (fun a => wireAt a (slot a - (opNum a + 1))) enc encNat Bs) :
+    ComputableInSpace (fun a => unaryOpSlotChunk (opNum a) (arity a) (wireAt a) (slot a))
+      enc encBits Bs := by
+  have hwireBits : ComputableInSpace
+      (fun a =>
+        doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt a (slot a - (opNum a + 1)))))))
+      enc encBits Bs :=
+    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+      (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+        (budget_comp_linear (ComputableInSpace.delimit encNat) hwire))).of_enc_eq fun _ => rfl
+  space [unaryOpSlotChunk]
+
+/-- Concatenating `maxSlot` chunks of `unaryOpSlotChunk` reproduces the doubly-framed encoding
+of a gate with unary operation code `opNum` and binary wire list `(List.range arity).map wireAt`. -/
+theorem flatten_unaryOpSlotChunk {σ : Signature} (encOp : σ.Op ↪ List Bool)
+    (op : σ.Op) (opNum arity maxSlot : ℕ) (wireAt : ℕ → ℕ)
+    (hop : encOp op = encUnary opNum) (hslot : opNum + arity + 2 ≤ maxSlot) :
+    ((List.range maxSlot).map (unaryOpSlotChunk opNum arity wireAt)).flatten =
+      doubled (Cslib.Encoding.delimit (encGate encOp (op, (List.range arity).map wireAt))) := by
+  have hmax : maxSlot = opNum + 1 + arity + 1 + (maxSlot - (opNum + arity + 2)) := by omega
+  rw [hmax, flatten_map_range_add, flatten_map_range_add, flatten_map_range_add,
+    flatten_map_range_add]
+  have h1 : ((List.range opNum).map (unaryOpSlotChunk opNum arity wireAt)).flatten =
+      doubled^[3] (List.replicate opNum true) := by
+    rw [doubled_iter_replicate 3 opNum true]
+    congr 1
+    exact List.ext_getElem (by simp) fun j hj _ => by
+      simp only [List.length_map, List.length_range] at hj
+      simp [unaryOpSlotChunk, hj, Function.iterate_succ_apply']
+  have h2 : ((List.range 1).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + j)).flatten =
+      doubled (doubled [false]) := by
+    simp [unaryOpSlotChunk]
+  have h3 : ((List.range arity).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + 1 + j)).flatten =
+      doubled (doubled (encList encNat ((List.range arity).map wireAt))) := by
+    rw [show encList encNat ((List.range arity).map wireAt) =
+        (((List.range arity).map wireAt).map fun w => Cslib.Encoding.delimit (encNat w)).flatten
+        from List.flatMap_def .., doubled_flatten, doubled_flatten, List.map_map,
+      List.map_map, List.map_map]
+    congr 1
+    refine List.map_congr_left fun j hj => ?_
+    have hj_lt : j < arity := List.mem_range.mp hj
+    dsimp only [Function.comp_def, unaryOpSlotChunk]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+      Nat.add_sub_cancel_left]
+  have h4 : ((List.range 1).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + 1 + arity + j)).flatten =
+      doubled [false] := by
+    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
+      unaryOpSlotChunk]
+    split_ifs <;> first | omega | rfl
+  have h5 : ((List.range (maxSlot - (opNum + arity + 2))).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + 1 + arity + 1 + j)).flatten = [] := by
+    rw [List.flatten_eq_nil_iff]
+    intro l hl
+    rcases List.mem_map.mp hl with ⟨j, _, rfl⟩
+    dsimp only [unaryOpSlotChunk]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (by omega)]
+  rw [h1, h2, h3, h4, h5, List.append_nil]
+  simp only [encGate, encProd_apply, hop, encUnary_apply, delimit_eq_doubled,
+    Function.iterate_succ_apply', Function.iterate_zero, id_eq, doubled_append,
+    List.append_assoc]
+
+/-- Concatenating all `gs.length * maxSlot` slot chunks reproduces the doubly-framed
+gate-list encoding for any gate list whose operations are encoded in unary. -/
+theorem flatten_unaryOpSlotChunks {σ : Signature} (encOp : σ.Op ↪ List Bool)
+    (gs : List (σ.Op × List ℕ)) (maxSlot : ℕ)
+    (opNum arity : ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ)
+    (hgate : ∀ (i : ℕ) (hi : i < gs.length),
+      encOp gs[i].1 = encUnary (opNum i) ∧
+      gs[i].2 = (List.range (arity i)).map (wireAt i) ∧
+      opNum i + arity i + 2 ≤ maxSlot) :
+    ((List.range (gs.length * maxSlot)).map fun idx =>
+        unaryOpSlotChunk (opNum (idx / maxSlot)) (arity (idx / maxSlot))
+          (wireAt (idx / maxSlot)) (idx % maxSlot)).flatten =
+      (gs.map fun g => doubled (Cslib.Encoding.delimit (encGate encOp g))).flatten := by
+  rw [flatten_map_range_mul]
+  congr 1
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  have hi' : i < gs.length := by simpa using hi
+  obtain ⟨hop, hwires, hslot⟩ := hgate i hi'
+  simp only [List.getElem_map, List.getElem_range]
+  have hinner : ((List.range maxSlot).map fun s =>
+      unaryOpSlotChunk (opNum ((i * maxSlot + s) / maxSlot))
+        (arity ((i * maxSlot + s) / maxSlot))
+        (wireAt ((i * maxSlot + s) / maxSlot))
+        ((i * maxSlot + s) % maxSlot)) =
+      (List.range maxSlot).map (unaryOpSlotChunk (opNum i) (arity i) (wireAt i)) := by
+    refine List.map_congr_left fun s hs => ?_
+    have hs_lt : s < maxSlot := List.mem_range.mp hs
+    have hdiv : (i * maxSlot + s) / maxSlot = i := by
+      rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt hs_lt, Nat.zero_add]
+    have hmod : (i * maxSlot + s) % maxSlot = s := by
+      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
+    rw [hdiv, hmod]
+  rw [hinner, flatten_unaryOpSlotChunk encOp gs[i].1 _ _ _ _ hop hslot, ← hwires]
+
+/-- **Signature-polymorphic logspace uniformity from unary-op slot accessors**: if every gate
+of `C n` has unary operation encoding `encOp op = encUnary (opNum n g)`, arity `arity n g`,
+and indexed wires `wireAt n g j`, all computable in linear binary space alongside `numG n`,
+`maxSlot n ≥ opNum n g + arity n g + 2`, and `outW n`, then `1^n ↦ ⟨n, C n⟩` is computable
+in deterministic logarithmic space (`encUnary → Circuit.encCircuit encOp 1`). -/
+theorem computableInLogSpace_encCircuit_of_unaryOp_slots {σ : Signature}
+    (encOp : σ.Op ↪ List Bool) (C : ∀ n, Circuit σ n 1)
+    (numG maxSlot outW : ℕ → ℕ)
+    (opNum arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
+    (hpolyG : PolynomiallyBounded numG) (hpolyS : PolynomiallyBounded maxSlot)
+    (hsize : ∀ n, (C n).size = numG n)
+    (hout : ∀ n, ((C n).outputs 0).toNat = outW n)
+    (hop : ∀ n (g : Fin (C n).size),
+      encOp ((C n).program.lines g).op = encUnary (opNum n g.val))
+    (har : ∀ n (g : Fin (C n).size),
+      σ.Arity ((C n).program.lines g).op = arity n g.val)
+    (hwire : ∀ n (g : Fin (C n).size) (j : Fin (σ.Arity ((C n).program.lines g).op)),
+      (((C n).program.lines g).wires j).toNat = wireAt n g.val j.val)
+    (hslot : ∀ n, ∀ g < numG n, opNum n g + arity n g + 2 ≤ maxSlot n)
+    (hnumG : ComputableInSpace numG encNat encNat fun n => (encNat n).length)
+    (hmaxSlot : ComputableInSpace maxSlot encNat encNat fun n => (encNat n).length)
+    (houtW : ComputableInSpace outW encNat encNat fun n => (encNat n).length)
+    (hopNum : ComputableInSpace (fun p : ℕ × ℕ => opNum p.1 p.2) (encProd encNat encNat) encNat
+      fun p => (encProd encNat encNat p).length)
+    (harity : ComputableInSpace (fun p : ℕ × ℕ => arity p.1 p.2) (encProd encNat encNat) encNat
+      fun p => (encProd encNat encNat p).length)
+    (hwireAt : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => wireAt p.1.1 p.1.2 p.2)
+      (encProd (encProd encNat encNat) encNat) encNat
+      fun p => (encProd (encProd encNat encNat) encNat p).length) :
+    ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit σ n 1))
+      encUnary (encCircuit encOp 1) := by
+  have hcode (n : ℕ) : (C n).code = ((C n).code.1, [outW n]) := by
+    refine Prod.ext rfl ?_
+    simp [Circuit.code, List.ofFn_succ, List.ofFn_zero, hout n]
+  have hchunks (n : ℕ) :
+      ((List.range (numG n * maxSlot n)).map fun idx =>
+        unaryOpSlotChunk (opNum n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+          (wireAt n (idx / maxSlot n)) (idx % maxSlot n)).flatten ++ [false] =
+      Cslib.Encoding.delimit (encList (encGate encOp) (C n).code.1) := by
+    have hlen : (C n).code.1.length = numG n := (Program.length_code _).trans (hsize n)
+    rw [← hlen, flatten_unaryOpSlotChunks encOp (C n).code.1 (maxSlot n) (opNum n) (arity n)
+        (wireAt n) fun i hi => ?_]
+    · rw [delimit_eq_doubled, show encList (encGate encOp) (C n).code.1 =
+          ((C n).code.1.map fun g => Cslib.Encoding.delimit (encGate encOp g)).flatten from
+          List.flatMap_def .., doubled_flatten, List.map_map]
+      rfl
+    · have hi' : i < (C n).size := by simpa [Circuit.code, Program.length_code] using hi
+      have hget : (C n).code.1[i] = ((C n).program.lines ⟨i, hi'⟩).code := by
+        simp [Circuit.code, Program.code_eq_ofFn_lines]
+      refine ⟨by simpa [hget, Line.code] using hop n ⟨i, hi'⟩, ?_, hslot n i (hsize n ▸ hi')⟩
+      rw [hget]
+      refine List.ext_getElem (by simp [Line.code, har n ⟨i, hi'⟩]) fun j hj _ => ?_
+      have hj' : j < σ.Arity ((C n).program.lines ⟨i, hi'⟩).op := by simpa [Line.code] using hj
+      simpa [Line.code] using hwire n ⟨i, hi'⟩ ⟨j, hj'⟩
+  have hchunk : ComputableInSpace
+      (fun p : ℕ × ℕ =>
+        unaryOpSlotChunk (opNum p.1 (p.2 / maxSlot p.1)) (arity p.1 (p.2 / maxSlot p.1))
+          (wireAt p.1 (p.2 / maxSlot p.1)) (p.2 % maxSlot p.1))
+      (encProd encNat encNat) encBits fun p => (encProd encNat encNat p).length :=
+    unaryOpSlotChunk_inSpace (by space) (by space) (by space)
+      (budget_comp_linear hwireAt (by space : ComputableInSpace
+        (fun p : ℕ × ℕ => ((p.1, p.2 / maxSlot p.1),
+          p.2 % maxSlot p.1 - (opNum p.1 (p.2 / maxSlot p.1) + 1)))
+        (encProd encNat encNat) (encProd (encProd encNat encNat) encNat)
+        fun p => (encProd encNat encNat p).length))
+  exact computableInLogSpace_encCircuit_of_chunks encOp C (fun n => (C n).code.1)
+    (fun n => numG n * maxSlot n)
+    (fun n idx => unaryOpSlotChunk (opNum n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+      (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
+    outW hcode hchunks (hpolyG.mul hpolyS) (by space) hchunk houtW
 
 end WriterBridge
 

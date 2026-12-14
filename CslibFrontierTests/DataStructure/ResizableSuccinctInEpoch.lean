@@ -26,7 +26,7 @@ import CslibFrontier.Tactic.StrideOmega
 public section
 
 open Cslib
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -92,14 +92,14 @@ def testEmptyMem (a : ℕ) : ℕ :=
   else 0
 
 /-- Concrete 0-register machine state with frontier 8 and `testEmptyMem`. -/
-def testXEmpty : RData 0 := ⟨fun _ => 0, testEmptyMem, 8⟩
+def testXEmpty : SData 0 := .init (fun () => ⟨64, 8, testEmptyMem⟩)
 
 /-- Test 3 (Concrete witness): Verify `CompactedRep` empty initial state at `V = 2 ^ w`. -/
 theorem test_compactedRep_empty_witness :
     CompactedRep 64 (2 ^ 64) 64 0 0 0 0 (empty 64) testXEmpty := by
-  have hx : testXEmpty.Bounded 64 := by
-    refine ⟨⟨fun i => Fin.elim0 i, ?_⟩, by decide, ?_⟩
-    · intro a
+  have hx : SingleBounded 64 testXEmpty := by
+    refine ⟨⟨fun i => Fin.elim0 i, fun () => ⟨?_, ?_⟩⟩, rfl, by decide⟩
+    · intro a _
       change testEmptyMem a < 2 ^ 64
       unfold testEmptyMem
       split_ifs <;> decide
@@ -121,8 +121,8 @@ theorem test_compactedRep_empty_witness :
 /-- Test 4 (Symbolic constructor specification): Non-empty `CompactedRep` constructed via
 `compactedRep_of_split`. -/
 theorem test_compactedRep_of_split_witness {r : ℕ} {U V w N n n_init base : ℕ}
-    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : RData r}
-    (hx : x.Bounded w)
+    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : SData r}
+    (hx : SingleBounded w x)
     (hfr : x.frontier = base + compactedEpochWords U V w N n)
     (hepoch : EpochValid U n N)
     (hsplit : CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs
@@ -132,7 +132,7 @@ theorem test_compactedRep_of_split_witness {r : ℕ} {U V w N n n_init base : �
 
 /-- Test 5 (Symbolic specification): Key reconstruction on live slots in `CompactedRep`. -/
 theorem test_reconstructKeyAt_spec_eval {U V w N n n_init base : ℕ}
-    {s_abs : Dictionary.State U} {r : ℕ} {x : RData r}
+    {s_abs : Dictionary.State U} {r : ℕ} {x : SData r}
     (hrep : CompactedRep U V w N n n_init base s_abs x)
     (hNU : N ≤ U) (hn : 0 < n) {d : ℕ} (hd : d < n) :
     ∃ θ : QuotHashSeed U N,
@@ -262,7 +262,7 @@ def testOneMem (a : ℕ) : ℕ :=
   else 0
 
 /-- Concrete 0-register machine state with frontier 270 and `testOneMem`. -/
-def testXOne : RData 0 := ⟨fun _ => 0, testOneMem, 270⟩
+def testXOne : SData 0 := .init (fun () => ⟨64, 270, testOneMem⟩)
 
 /-- Abstract dictionary state with key 0 mapped to value 0. -/
 def s_abs_one : Dictionary.State 2 :=
@@ -270,7 +270,7 @@ def s_abs_one : Dictionary.State 2 :=
 
 /-- Quotient hash seed for `U = 2, N = 1`. -/
 def θ_one : QuotHashSeed 2 1 :=
-  (⟨0, by decide⟩, fun _ => ⟨0, Nat.two_pow_pos _⟩)
+  ⟨⟨0, by decide⟩, fun _ => ⟨0, Nat.two_pow_pos _⟩⟩
 
 /-- Reference fixed-capacity memory state for `n = 1`. -/
 def testFixMem (a : ℕ) : ℕ :=
@@ -763,9 +763,9 @@ theorem test_compactedSplitRep_one :
 witness for $n = 1$ with zero uninstantiated hypotheses. -/
 theorem test_compactedRep_one_witness :
     CompactedRep 2 2 64 1 1 0 0 s_abs_one testXOne := by
-  have hx : testXOne.Bounded 64 := by
-    refine ⟨⟨fun i => Fin.elim0 i, ?_⟩, by decide, ?_⟩
-    · intro a
+  have hx : SingleBounded 64 testXOne := by
+    refine ⟨⟨fun i => Fin.elim0 i, fun () => ⟨?_, ?_⟩⟩, rfl, by decide⟩
+    · intro a _
       change testOneMem a < 2 ^ 64
       unfold testOneMem
       split_ifs with h1 h2 h3 h4 h5 h6
@@ -829,4 +829,53 @@ example (U V N n : ℕ) :
 example (U V w N n : ℕ) :
     compactedItemWords U V w N n = packedWords n (quotientBits U N + valBits V) w := by
   rfl
+
+/-- Cross-module `@[expose]` and `Memory.RWConfined` regression test for `Accessors`:
+`compQOffsetProg`/`advanceBitOffsetProg`/`packedOffsetProg` reduce purely across module imports,
+and at `cpValBits (mkCompParams 8 1 64 4) = 0` (`V = 1`) with `itemBase = 10`, all four leaf
+accessors are confined to `Set.Ico 10 (10 + compactedItemWords 8 1 64 4 1)` excluding `0`. -/
+private example (s : Memory.State) (q v : ℕ) :
+    let cp := mkCompParams 8 1 64 4
+    let frame := Set.Ico 10 (10 + compactedItemWords 8 1 64 4 1)
+    compQOffsetProg (((4, 0), 64), 0) = pure (0, 0) ∧
+    advanceBitOffsetProg ((0, 0), (4, 64)) = pure (0, 4) ∧
+    cpValBits cp = 0 ∧
+    0 ∉ frame ∧
+    Memory.RWConfined frame ∅ s (readCompQuotGenProg ((cp, 10), 0)) ∧
+    Memory.RWConfined frame frame s (writeCompQuotGenProg (((cp, 10), 0), q)) ∧
+    Memory.RWConfined frame ∅ s (readCompValGenProg ((cp, 10), 0)) ∧
+    Memory.RWConfined frame frame s (writeCompValGenProg (((cp, 10), 0), v)) := by
+  intro cp frame
+  refine ⟨?_, ?_, rfl, by simp [frame],
+    rwConfined_readCompQuotGenProg (by decide) (by decide) Set.Subset.rfl,
+    rwConfined_writeCompQuotGenProg (by decide) (by decide) Set.Subset.rfl Set.Subset.rfl,
+    rwConfined_readCompValGenProg (by decide) (by decide) Set.Subset.rfl,
+    rwConfined_writeCompValGenProg (by decide) (by decide) Set.Subset.rfl Set.Subset.rfl⟩
+  · simp [compQOffsetProg_eq_pure, wOffQ, bOffQ, wordOffset, bitOffset]
+  · rfl
+
+-- `ReducedPolySeed` executable `DecidableEq` and `Fintype.card` checks.
+private def sampleReducedPolySeed : ReducedPolySeed 2 1 1 1 :=
+  { top := ⟨0, by decide⟩, bot := fun _ => ⟨0, Nat.two_pow_pos _⟩ }
+
+example : sampleReducedPolySeed = ⟨⟨0, by decide⟩, fun _ => ⟨0, Nat.two_pow_pos _⟩⟩ := by decide
+
+example : sampleReducedPolySeed ≠ { sampleReducedPolySeed with top := ⟨1, by decide⟩ } := by
+  decide
+
+example :
+    sampleReducedPolySeed ≠
+      { sampleReducedPolySeed with
+        bot := fun _ =>
+          ⟨1, Nat.one_lt_two_pow
+            (Nat.mul_pos Nat.zero_lt_two (Nat.pow_pos (by decide))).ne'⟩ } := by
+  decide
+
+example : Fintype.card (ReducedPolySeed 2 1 1 0) = 2 := by decide
+
+example : Fintype.card (ReducedPolySeed 2 1 1 1) = 8 := by
+  rw [Fintype.card_congr ReducedPolySeed.equivProd, Fintype.card_prod, Fintype.card_fun,
+    Fintype.card_fin, Fintype.card_fin, Fintype.card_fin]
+  unfold reducedTrinomialDeg reducedTrinomialStep reducedTargetBits trinomialStepAux
+  decide
 

@@ -56,10 +56,10 @@ def reader : MultiTapeTM 1 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ input _ =>
 noncomputable def gate := Gate.machine reader NativeBlockCodec.code
 
 def start (expected : Option (Fin 1) → SignType) : Gate.State 1 (Fin 1) :=
-  (⟨0, 0, expected⟩, Load.load (1, 1, (0, 0), raw))
+  ⟨⟨0, 0, expected⟩, Load.load ⟨1, 1, ⟨0, 0⟩, raw⟩⟩
 
 def done (expected : Option (Fin 1) → SignType) : Gate.State 1 (Fin 1) :=
-  (⟨0, 0, expected⟩, ⟨1, 1, 0, 2, none, fun _ => 0, fun _ => [0, 2, 2], .accept⟩)
+  ⟨⟨0, 0, expected⟩, ⟨1, 1, 0, 2, none, fun _ => 0, fun _ => [0, 2, 2], .accept⟩⟩
 
 private theorem run_one (expected : Option (Fin 1) → SignType) :
     gate.runFrom [true] (start expected) 1 = done expected := by
@@ -69,11 +69,11 @@ private theorem run_one (expected : Option (Fin 1) → SignType) :
     QueryReplay.machine, QueryMachine.read, tick, reader, MultiTapeTM.tr_ofTr]
   rfl
 
-example : Motion.valid ⟨0, 0, row .pos .neg, (done (row .pos .neg)).2⟩ = true := rfl
-example : Motion.valid ⟨0, 0, row .zero .neg, (done (row .zero .neg)).2⟩ = false := rfl
-example : Motion.valid ⟨0, 0, row .pos .zero, (done (row .pos .zero)).2⟩ = false := rfl
+example : Motion.valid ⟨0, 0, row .pos .neg, (done (row .pos .neg)).config⟩ = true := rfl
+example : Motion.valid ⟨0, 0, row .zero .neg, (done (row .zero .neg)).config⟩ = false := rfl
+example : Motion.valid ⟨0, 0, row .pos .zero, (done (row .pos .zero)).config⟩ = false := rfl
 example : Motion.valid ⟨0, 0, row .zero .zero,
-    { (done (row .zero .zero)).2 with width := 0 }⟩ = false := rfl
+    { (done (row .zero .zero)).config with width := 0 }⟩ = false := rfl
 
 example : Encoding.NativeDecode.parse (k := 1) NativeBlockCodec.code
     (1, gate.finish (gate.runFrom [true] (start (row .pos .neg)) 1)) =

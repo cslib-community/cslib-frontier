@@ -21,8 +21,8 @@ import Mathlib.Tactic.Ring
 
 Concrete finite rotation-map expanders (including a non-complete 3-regular expander on
 `Bool × Bool` with `λ ≤ 1 / 3` giving genuine pseudorandom stretch `log₂ 12 < 4` bits), 2-level
-INW tower evaluation, `k = 0`, `w = 0`, and empty-alphabet boundary cases, and concrete parity
-`ReadOnceProgram` instantiations of the uniform `AllSpectralLe` INW bound.
+INW tower evaluation, `k = 0`, `w = 0`, and singleton/empty-alphabet boundary cases, and concrete
+parity `ReadOnceProgram` instantiations of the uniform `AllSpectralLe` INW bound.
 -/
 
 set_option linter.privateModule false
@@ -152,7 +152,7 @@ example : |(Finset.dens {v | parity4.eval (stretchTower.blocks v) = true} : ℝ)
   simpa using abs_dens_eval_blocks_sub_le_of_allSpectralLe stretchTower
     stretchTower_allSpectralLe parity4
 
-/-- Edge-case witnesses: `k = 0` (`Tower.base`), `w = 0`, and empty alphabet. -/
+/-- Edge-case witnesses: `k = 0` (`Tower.base`), `w = 0`, and singleton/empty alphabet. -/
 example : (Tower.base : Tower Bool 0 Bool).errSum = 0 ∧
     (Tower.base : Tower Bool 0 Bool).AllSpectralLe (1 / 3) ∧
     (Tower.base : Tower Bool 0 Bool).seedBits = Real.logb 2 2 := by
@@ -163,10 +163,29 @@ example : stretchTower.generator.Secure (IsReadOnceTest 0)
     (NNReal.sqrt 0 * Real.toNNReal stretchTower.errSum / 2) := by
   simpa using secure_generator stretchTower 0
 
-example (P : ReadOnceProgram (2 ^ 0) (Fin 2) Empty) :
-    |(Finset.dens {v : Empty | P.eval ((Tower.base : Tower Empty 0 Empty).blocks v) = true} : ℝ) -
-        Finset.dens {u : Fin (2 ^ 0) → Empty | P.eval u = true}| ≤
-      Real.sqrt (Fintype.card (Fin 2)) * (Tower.base : Tower Empty 0 Empty).errSum / 2 :=
-  abs_dens_eval_blocks_sub_le Tower.base P
+/-- Singleton-alphabet boundary witness: `Unit` has `seedBits = log₂ 1 = 0` and satisfies
+`abs_dens_eval_blocks_sub_le`. -/
+example (P : ReadOnceProgram (2 ^ 0) (Fin 2) Unit) :
+    (Tower.base : Tower Unit 0 Unit).seedBits = 0 ∧
+      |(Finset.dens {v : Unit | P.eval ((Tower.base : Tower Unit 0 Unit).blocks v) = true} : ℝ) -
+          Finset.dens {u : Fin (2 ^ 0) → Unit | P.eval u = true}| ≤
+        Real.sqrt (Fintype.card (Fin 2)) * (Tower.base : Tower Unit 0 Unit).errSum / 2 :=
+  ⟨by simp [Tower.seedBits_base], abs_dens_eval_blocks_sub_le Tower.base P⟩
+
+/-- Empty-alphabet negative boundary witness: `Tower.seedBits` and the four fooling theorems
+require `[Nonempty X]` and reject `X = Empty`. -/
+example (_P : ReadOnceProgram (2 ^ 0) (Fin 2) Empty) : True := by
+  let _T : Tower Empty 0 Empty := Tower.base
+  fail_if_success
+    have _ := _T.seedBits
+  fail_if_success
+    have _ := l1_foldlIdx_blocks_sub_le _T _P.stepAt
+  fail_if_success
+    have _ := abs_dens_foldlIdx_blocks_sub_le _T _P.stepAt _P.start _P.accept
+  fail_if_success
+    have _ := abs_dens_eval_blocks_sub_le _T _P
+  fail_if_success
+    have _ := abs_dens_eval_blocks_sub_le_of_allSpectralLe _T (Tower.allSpectralLe_base 0) _P
+  trivial
 
 end CslibFrontierTests.INWPRG

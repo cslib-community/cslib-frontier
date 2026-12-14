@@ -79,12 +79,6 @@ matches Alice and Bob.
   `Cslib.Crypto.Protocols.TripartiteDH.map_carolView_jouxMitmExecution`: an active adversary learns
   both session keys while every party's marginal view matches an honest execution.
 
-## Ideal-sampling steps
-
-* `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchange_eavSecure_ideal`: `DecisionBDH` implies
-  `KeyExchange.EavSecure` for the ideal-exponent execution `jouxKeyExchange setup`, consumed by
-  `jouxKeyExchangeProb_eavSecure`.
-
 ## Scope
 
 Security is established against passive eavesdroppers (`KeyExchange.EavSecure`) under
@@ -318,7 +312,8 @@ theorem isPPT_jouxEavToDBDH {adversary : Eavesdropper (JouxTranscript P) (JouxKe
 /-- Ideal-sampling step toward `jouxKeyExchangeProb_eavSecure`: under `DecisionBDH`, no PPT
 eavesdropper distinguishes the transcript and shared key of `jouxKeyExchange` from a uniform
 target-group element. -/
-theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
+private theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc}
+    (hDBDH : P.DecisionBDH setup) :
     (jouxKeyExchange P setup).EavSecure (encJouxTranscript P) (encJouxKey P)
       fun _ => jouxIdealKey P := by
   intro adversary hA

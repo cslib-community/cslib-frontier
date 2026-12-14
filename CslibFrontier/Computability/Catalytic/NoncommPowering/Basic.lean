@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.FreeMonoid.Basic
 public import Mathlib.Algebra.MonoidAlgebra.Basic
-public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Matrix.Block
 
 /-!

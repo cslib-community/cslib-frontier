@@ -38,6 +38,7 @@ vectors (`PartyTensor.le_unit_iff`), if there is a party.
 
 * `Cslib.PartyTensor.UpperFunctional`: upper functionals.
 * `Cslib.PartyTensor.SpectralPoint`: spectral points, multiplicative upper functionals.
+* `Cslib.PartyTensor.SpectralPoint.comapScalars`: pull-back along a coefficient homomorphism.
 * `Cslib.PartyTensor.SpectralPoint.pull`: the pull-back along a map of parties.
 * `Cslib.PartyTensor.SpectralPoint.support`: the support point.
 
@@ -207,6 +208,20 @@ theorem le_prod {κ : Type} [Fintype κ] [DecidableEq κ] {s : PartyTensor K I}
     {b : κ → PartyTensor K I} (h : s ≤ prod b) : F s ≤ ∏ k, F (b k) :=
   F.map_prod b ▸ F.monotone h
 
+/-- Restrict a spectral point to tensors with coefficients from the source semiring.
+The cover inequality needs only preservation of finite sums and products. -/
+@[expose] def comapScalars {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) : SpectralPoint K I where
+  toFun t := G (mapEntries φ t)
+  nonneg _ := G.nonneg _
+  map_one := by rw [mapEntries_one, G.map_one]
+  map_mul s t := by rw [mapEntries_mul, G.map_mul]
+  le_sum _ _ h := G.le_sum _ _ (h.mapEntries φ)
+
+@[simp] theorem comapScalars_apply {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) (t : PartyTensor K I) :
+    G.comapScalars φ t = G (mapEntries φ t) := rfl
+
 /-- The pull-back of a spectral point along a map `π` of parties: a tensor over `J` has the
 value of its push-forward, in which the leg `j` is held by `π j`. -/
 @[expose] def pull (π : J → I) : SpectralPoint K J where
@@ -217,6 +232,22 @@ value of its push-forward, in which the leg `j` is held by `π j`. -/
   le_sum s b h := F.le_sum _ _ (h.push π)
 
 @[simp] theorem pull_apply (π : J → I) (t : PartyTensor K J) : F.pull π t = F (push π t) := rfl
+
+@[ext] theorem ext {F G : SpectralPoint K I} (h : ∀ t, F t = G t) : F = G := by
+  obtain ⟨⟨f, _⟩, _⟩ := F
+  obtain ⟨⟨g, _⟩, _⟩ := G
+  obtain rfl : f = g := funext h
+  rfl
+
+/-- Pulling a spectral point back along two placements agrees with pulling it back along
+their composite. -/
+theorem pull_comp {L : Type} [Fintype L] [DecidableEq L] (f : J → I) (g : L → J) :
+    (F.pull f).pull g = F.pull (f ∘ g) :=
+  ext fun T => F.congr (antisymmRel_push_push f g T)
+
+/-- The identity placement leaves a spectral point unchanged. -/
+@[simp] theorem pull_id : F.pull id = F :=
+  ext (fun T => F.congr (antisymmRel_push_id T))
 
 open Classical in
 /-- The *support point*: `1` at every tensor with a nonzero entry and `0` at the zero tensor (the

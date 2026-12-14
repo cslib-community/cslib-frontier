@@ -9,14 +9,16 @@ module
 
 import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
 
-/-! Boundary witnesses for `CslibFrontier.Computability.WordRAM.AddressSpace.Bridge`. -/
+/-! Boundary witnesses for the flat single-memory bridge in
+`CslibFrontier.Computability.WordRAM.AddressSpace.Bridge`: canonical `flatStore` boundedness,
+forward `executes_to_demonicHalts` with exact `2 * n` budget and a non-fitting `outVal`, and reverse
+`demonicHalts_to_executes` on a state with a non-fitting idle register. -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.WordRAMAddressSpaceBridge
 
 open Cslib.WordRAM (Fits AddressSpace)
-open Cslib.WordRAM.Resizable (DemonicGrow RCode RData RDemonicExec)
 open Cslib.WordRAM.AddressSpace
 open Cslib
 
@@ -66,71 +68,5 @@ example :
             AddressSpace.write?, Data.set, Data.setAddressSpace, hlast, Fits])
           (.halt rfl (by simp [x₂, Data.setAddressSpace, AddressSpace.read?]))))
   exact demonicHalts_to_executes hd
-
-private def dirtyAboveAddressSpace : AddressSpace :=
-  ⟨4, 1, fun a => if a = 2 then 1 else 0⟩
-
-example :
-    ∃ t', dirtyAboveAddressSpace.push? 0 = some t' ∧
-      ¬DemonicGrow 4 1 1 dirtyAboveAddressSpace.mem t'.mem := by
-  refine ⟨⟨4, 2, Function.update dirtyAboveAddressSpace.mem 1 0⟩, by simp [AddressSpace.push?,
-    dirtyAboveAddressSpace, Fits], fun hdg => ?_⟩
-  have h2 := hdg.2.2 2 le_rfl
-  simp [dirtyAboveAddressSpace] at h2
-
-private def resizeRoundTrip : RCode .standard 2 :=
-  .seq (.grow 0) <|
-  .seq (.op (.const 1 7)) <|
-  .seq (.op (.store 0 1)) <|
-  .seq (.op (.const 1 0)) <|
-  .seq (.op (.load 1 0)) <|
-  .shrink
-
-private def resizeInit : RData 2 :=
-  ⟨fun _ => 0, fun _ => 0, 0⟩
-
-private theorem resizeRoundTrip_exec :
-    RDemonicExec 4 1 resizeRoundTrip resizeInit 6 fun y => y.regs 1 = 7 ∧ y.frontier = 0 := by
-  dsimp only [resizeRoundTrip]
-  refine RDemonicExec.grow_seq (w := 4) (L_peak := 1) (T := 5) le_rfl (by decide) fun mem' _ => ?_
-  refine RDemonicExec.seq_eq (T₂ := 4) (RDemonicExec.const le_rfl (by decide)) ?_
-  refine RDemonicExec.seq_eq (T₂ := 3) (RDemonicExec.store le_rfl (by simp)) ?_
-  refine RDemonicExec.seq_eq (T₂ := 2) (RDemonicExec.const le_rfl (by decide)) ?_
-  refine RDemonicExec.seq_eq (T₂ := 1) (RDemonicExec.load le_rfl (by simp)) ?_
-  exact .shrink le_rfl le_rfl ⟨by simp, rfl⟩
-
-example :
-    DemonicHaltsPeak 4 (liftRCode resizeRoundTrip).program ⟨0, ofRData 4 resizeInit⟩
-      (fun fin peak => (fin ()).frontier = 0 ∧ (fin ()).width = 4 ∧ peak () ≤ 1) 7 := by
-  have hx : (ofRData 4 resizeInit).Bounded 4 :=
-    ⟨fun _ => WordRAM.fits_zero 4, fun () => AddressSpace.bounded_empty 4⟩
-  have hc := rDemonicExec_to_codeExecPeak (by decide) hx resizeRoundTrip_exec
-  exact hc.program_halts.mono
-    (fun _ _ ⟨_, hfin, ⟨_, hf⟩, hw, hpk, _⟩ => ⟨hfin ▸ hf, hfin ▸ hw, hpk⟩) le_rfl
-
-private def growShrink : RCode .standard 1 :=
-  .seq (.grow 0) .shrink
-
-example :
-    RDemonicExec 4 1 growShrink ⟨fun _ => 99, fun _ => 0, 0⟩ 2 fun y =>
-      y.frontier = 0 ∧ ∀ a, y.frontier ≤ a → y.mem a = 0 := by
-  let x : Data Unit 1 := ⟨fun _ => 99, fun _ => AddressSpace.empty 4⟩
-  have hc : CodeExecPeak 4 (liftRCode growShrink) x
-      (fun y peak => (y.addressSpaces ()).frontier = 0 ∧ peak () ≤ 1) 2 := by
-    dsimp only [growShrink, liftRCode]
-    refine CodeExecPeak.seq (n₂ := 1)
-      (CodeExecPeak.grow (show Fits 4 1 by decide)
-        (post := fun y peak => (y.addressSpaces ()).frontier = 1 ∧ peak () = 1)
-        fun v t' hpush => ?_)
-      fun y peak₁ ⟨hf, hp₁⟩ => ?_
-    · obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
-      exact ⟨by simp [Data.set, Data.setAddressSpace, x, AddressSpace.empty],
-        by simp [Data.set, Data.setAddressSpace, x, AddressSpace.empty]⟩
-    · refine .op (o := .shrink () rfl) (y := y.setAddressSpace ()
-        ⟨(y.addressSpaces ()).width, 0, Function.update (y.addressSpaces ()).mem 0 0⟩) ?_ ?_
-      · simp [Op.eval, AddressSpace.pop?, hf]
-      · simp [Data.setAddressSpace, hf, hp₁]
-  exact (codeExecPeak_to_rDemonicExec (w := 4) (L_peak := 1) rfl (fun _ _ => rfl) hc
-    fun _ _ h _ _ => h.2).mono le_rfl fun _ ⟨⟨_, hf, _⟩, hz⟩ => ⟨hf, hz⟩
 
 end CslibFrontierTests.WordRAMAddressSpaceBridge

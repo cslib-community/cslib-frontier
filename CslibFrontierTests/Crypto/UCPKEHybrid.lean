@@ -7,16 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 import CslibFrontier.Tactic.PolyTime
 
@@ -99,8 +91,8 @@ private theorem probeEnv_isPPT : probeEnv.IsPPT pkePartyPort pkeRealNetPort := b
     pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
       (limit := EnvParam.replyBound) (.const _) (.const _) hb
   have seq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
-      {f : EnvParam → WordOracleComp pkeExecWire.Channel α}
-      {g : EnvParam → WordOracleComp pkeExecWire.Channel β}
+      {f : EnvParam → FunctionOracleComp pkeExecWire.Channel α}
+      {g : EnvParam → FunctionOracleComp pkeExecWire.Channel β}
       (hf : IsOraclePPTOn encEnvParam eA f) (hg : IsOraclePPTOn encEnvParam eB g) :
       IsOraclePPTOn encEnvParam eB (fun e => f e >>= fun _ => g e) :=
     hf.bind_with (hg.preprocess (ComputableInPolyTime.fst encEnvParam eA))
@@ -273,7 +265,7 @@ private theorem idPKE_leakagePPT : idPKE.LeakagePPT :=
 
 private noncomputable def qStep (lim : ℕ)
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) :
-    WordOracleComp pkeExecWire.Channel
+    FunctionOracleComp pkeExecWire.Channel
       (execSpec 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ)
         (RoutedNetR PKEOutput Unit) q) :=
   ProbOracleComp.lowerWith pkeExecWire lim
@@ -287,8 +279,8 @@ private theorem isOraclePPTOn_qStep (lim : ℕ)
     (limit := fun _ => lim) (.const _) (.const _) (.const lim)
 
 private theorem isOraclePPTOn_seq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
-    {f : ℕ × List Bool → WordOracleComp pkeExecWire.Channel α}
-    {g : ℕ × List Bool → WordOracleComp pkeExecWire.Channel β}
+    {f : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel α}
+    {g : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel β}
     (hf : IsOraclePPTOn (encProd encUnary encBits) eA f)
     (hg : IsOraclePPTOn (encProd encUnary encBits) eB g) :
     IsOraclePPTOn (encProd encUnary encBits) eB (fun p => f p >>= fun _ => g p) :=
@@ -297,7 +289,7 @@ private theorem isOraclePPTOn_seq {α β : Type} {eA : α ↪ List Bool} {eB : �
 private theorem runWith_qStep_bind {κ sp lim : ℕ}
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ)
     (s : HybridPKEState) {r} (s' : HybridPKEState)
-    {cont : _ → WordOracleComp pkeExecWire.Channel Bool}
+    {cont : _ → FunctionOracleComp pkeExecWire.Channel Bool}
     (hq : hybridOracle idPKE sp κ ∅ q s = PMF.pure (r, s'))
     (hlen : (pkeExecWire.reply q r).length ≤ lim) :
     ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE sp κ ∅))
@@ -378,7 +370,7 @@ example (κ : ℕ) :
           idPKE.encrypt idPKE.decrypt
           (pkeCCA2Adversary idPKE ∅ draw clk decBound machine hops) true κ).eval = 1 / 2 := by
   intro draw decBound hops
-  let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool := fun _ => do
+  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool := fun _ => do
     let _ ← qStep 12 (.inl (0, .keyGen))
     let _ ← qStep 12 (.inr (.inr .deliver0))
     let _ ← qStep 12 (.inl (0, .poll))
@@ -418,7 +410,7 @@ example (κ : ℕ) :
               table := [([false], [true, false])], encCount := 1 }
   have hhyb0 : hybridWordGame idPKE ∅ draw clk machine 0 κ = PMF.pure true := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 0 κ]
+      0 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 0 κ ∅))
         (prog (κ, [])) {} = PMF.pure (true, s4_0) := by
@@ -431,7 +423,7 @@ example (κ : ℕ) :
     rw [hr, PMF.pure_map]
   have hhyb1 : hybridWordGame idPKE ∅ draw clk machine 1 κ = PMF.pure false := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 1 κ]
+      1 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 1 κ ∅))
         (prog (κ, [])) {} = PMF.pure (false, s4_1) := by
@@ -442,8 +434,9 @@ example (κ : ℕ) :
         runWith_qStep_bind _ _ s4_1 (r := some (.ciphertext [false])) rfl (by decide)]
       exact ProbOracleComp.runWith_pure _ false s4_1
     rw [hr, PMF.pure_map]
-  have hgap := (succProbability_hybridWordGame_sub_eq idPKE_leakagePPT ∅ draw clk decBound machine
-    (fun _ _ _ ct => by simp [idPKE, decBound]) 0 κ).symm
+  have hgap := (succProbability_hybridWordGame_sub_eq idPKE ∅ draw clk decBound machine 0 κ
+    (idPKE_leakagePPT.dummy_valid κ) (idPKE_leakagePPT.dummy_idem κ)
+    (fun _ _ ct => by simp [idPKE, decBound])).symm
   rw [hhyb0, hhyb1] at hgap
   simp only [Game.coe_succProbability, PMF.pure_apply, ↓reduceIte, Bool.true_eq_false,
     ENNReal.toReal_one, ENNReal.toReal_zero, sub_zero] at hgap
@@ -495,7 +488,7 @@ example (κ : ℕ) :
           idPKE.encrypt idPKE.decrypt
           (pkeCCA2AdversaryAt idPKE ∅ draw clk decBound machine 0) true κ).eval = 1 := by
   intro draw decBound
-  let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool := fun _ => do
+  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool := fun _ => do
     let _ ← qStep 20 (.inl (0, .keyGen))
     let _ ← qStep 20 (.inr (.inr .deliver0))
     let _ ← qStep 20 (.inl (1, .encrypt [true] [true, false]))
@@ -532,7 +525,7 @@ example (κ : ℕ) :
   let s6_1 : HybridPKEState := { s4_1 with ready0 := some (.decryptTable [false]) }
   have hhyb0 : hybridWordGame idPKE ∅ draw clk machine 0 κ = PMF.pure true := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 0 κ]
+      0 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 0 κ ∅))
         (prog (κ, [])) {} = PMF.pure (true, s6_0) := by
@@ -545,7 +538,7 @@ example (κ : ℕ) :
     rw [hr, PMF.pure_map]
   have hhyb1 : hybridWordGame idPKE ∅ draw clk machine 1 κ = PMF.pure false := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 1 κ]
+      1 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 1 κ ∅))
         (prog (κ, [])) {} = PMF.pure (false, s6_1) := by
@@ -556,8 +549,9 @@ example (κ : ℕ) :
         runWith_qStep_bind _ _ s6_1 (r := some (.plaintext (some [true, false]))) rfl (by decide)]
       exact ProbOracleComp.runWith_pure _ false s6_1
     rw [hr, PMF.pure_map]
-  have hgap := (succProbability_hybridWordGame_sub_eq idPKE_leakagePPT ∅ draw clk decBound machine
-    (fun _ _ _ ct => by simp [idPKE, decBound]) 0 κ).symm
+  have hgap := (succProbability_hybridWordGame_sub_eq idPKE ∅ draw clk decBound machine 0 κ
+    (idPKE_leakagePPT.dummy_valid κ) (idPKE_leakagePPT.dummy_idem κ)
+    (fun _ _ ct => by simp [idPKE, decBound])).symm
   rw [hhyb0, hhyb1] at hgap
   simp only [Game.coe_succProbability, PMF.pure_apply, ↓reduceIte, Bool.true_eq_false,
     ENNReal.toReal_one, ENNReal.toReal_zero, sub_zero] at hgap

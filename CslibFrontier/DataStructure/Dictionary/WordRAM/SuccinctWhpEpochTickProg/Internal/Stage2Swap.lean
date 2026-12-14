@@ -49,34 +49,6 @@ private theorem readHdr_large_spec {c U V w n_max base hdrOff val : ℕ} {s : Me
     (hdrOff := hdrOff) (by dsimp only [largeSpaceWhp]; omega) (s := s)
   exact ⟨h.1, h.2.1.trans hval, h.2.2⟩
 
-private theorem bindRead_fastStep {α : Type} {c U V w n_max base c₁ c₂ : ℕ} {v : α}
-    {θ : SeedWhp c U n_max} {fs' : FastState} {s : Memory.State}
-    {p : Memory.Prog α} {k : α → Memory.Prog Unit}
-    (hst : (Memory.spec 0).clientState s p = s)
-    (hres : (Memory.spec 0).clientResult s p = v)
-    (hmc : memoryCost p s ≤ c₁)
-    (hvp : ValidProg w (base + largeSpaceWhp c U V w n_max) s p)
-    (hk : memoryCost (k v) s ≤ c₂ ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s (k v) ∧
-      FastStateStep base c U V w n_max θ fs' s ((Memory.spec 0).clientState s (k v))) :
-    memoryCost (p >>= k) s ≤ c₁ + c₂ ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s (p >>= k) ∧
-    FastStateStep base c U V w n_max θ fs' s ((Memory.spec 0).clientState s (p >>= k)) := by
-  obtain ⟨hk_mc, hk_vp, hk_st⟩ := hk
-  refine ⟨by prog_cost [hst, hres], validProg_bind hvp (by rwa [hst, hres]),
-    by rwa [clientState_bind, hst, hres]⟩
-
-private theorem weakenCost {c U V w n_max base c₁ c₂ : ℕ}
-    {θ : SeedWhp c U n_max} {fs' : FastState} {s : Memory.State} {p : Memory.Prog Unit}
-    (h : memoryCost p s ≤ c₁ ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s p ∧
-      FastStateStep base c U V w n_max θ fs' s ((Memory.spec 0).clientState s p))
-    (hc : c₁ ≤ c₂ := by omega) :
-    memoryCost p s ≤ c₂ ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s p ∧
-    FastStateStep base c U V w n_max θ fs' s ((Memory.spec 0).clientState s p) :=
-  ⟨le_trans h.1 hc, h.2⟩
-
 /-- Stage 2 collision recovery: reset `rebSlice[b]` and advance `rebCandSalt := cand + 1`
 (`d = ((cp, base), b)`). -/
 @[irreducible] private def stage2CollisionResetProg :
@@ -109,26 +81,32 @@ private theorem realizes_stage2CollisionReset :
     rcases d with ⟨⟨cp, base⟩, b⟩
     dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hrIdx, hcand_lt⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-    have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
-    have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-    obtain ⟨hrs_st, hrs_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
-    obtain ⟨_, _, hrb_step⟩ := resetBTreeSliceGenProg_fastStep henv hrIdx hseed hrep (s := s)
-    obtain ⟨hcd_st, hcd_res, _, _⟩ :=
-      readHdr_large_spec henv (by decide) (fastMemHdrs hrb_step.2.2.1).rebCandSalt
-    dsimp only at hcd_res
-    simp only [hrs_st, hrs_res, hcd_st, hcd_res] at *
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
     | exact henv.2.1
     | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by dsimp [hdrRebCandSalt]; omega)
-    | exact henv.fits_largeSpace.of_le (by omega)
-    | exact henv.fits_of_le_n_max (by omega)
+    | exact henv.fits_hdr_addr (by
+        dsimp [hdrRebCandSalt]
+        omega)
+    | exact henv.fits_largeSpace.of_le (by
+        have := headerWords_le_largeSpaceWhp c U V w n_max
+        omega)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [wp_large_M hth]; exact hb)
-    | (rw [wp_large_M hth]; exact hrIdx)
+    | (rw [wp_large_M hth]
+       exact hb)
+    | (obtain ⟨hrs_st, hrs_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
+       simp only [hrs_st, hrs_res] at *
+       first
+       | (rw [wp_large_M hth]
+          exact hrIdx)
+       | (obtain ⟨_, _, hrb_step⟩ := resetBTreeSliceGenProg_fastStep henv hrIdx hseed hrep (s := s)
+          obtain ⟨hcd_st, hcd_res, _, _⟩ :=
+            readHdr_large_spec henv (by decide) (fastMemHdrs hrb_step.2.2.1).rebCandSalt
+          dsimp only at hcd_res
+          simp only [hcd_st, hcd_res] at *
+          have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
+          have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
+          exact henv.fits_of_le_n_max (by omega)))
   )
 
 private theorem stage2CollisionResetProg_fastStep {c U V w n_max base b : ℕ}
@@ -155,215 +133,40 @@ private theorem stage2CollisionResetProg_fastStep {c U V w n_max base b : ℕ}
   have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
   have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
   obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
-  have hrb := resetBTreeSliceGenProg_fastStep henv hrIdx hseed hrep (s := s)
+  obtain ⟨hrb_mc, hrb_vp, hrb_step⟩ :=
+    resetBTreeSliceGenProg_fastStep henv hrIdx hseed hrep (s := s)
   obtain ⟨hcd_st, hcd_res, hcd_mc, hcd_vp⟩ :=
-    readHdr_large_spec henv (by decide) (fastMemHdrs hrb.2.2.2.2.1).rebCandSalt
+    readHdr_large_spec henv (by decide) (fastMemHdrs hrb_step.2.2.1).rebCandSalt
   dsimp only at hcd_res
-  have hzh := resetRebScanHdrsProg_fastStep henv (henv.fits_of_le_n_max (by omega))
-    hrb.2.2.2.1 hrb.2.2.2.2.1 (cand := fs.rebCandSalt + 1)
+  obtain ⟨hzh_mc, hzh_vp, hzh_step⟩ := resetRebScanHdrsProg_fastStep henv
+    (henv.fits_of_le_n_max (by omega)) hrb_step.2.1 hrb_step.2.2.1 (cand := fs.rebCandSalt + 1)
   unfold stage2CollisionResetProg
   simp only [pure_bind]
-  exact weakenCost (bindRead_fastStep hrs_st hrs_res hrs_mc.le hrs_vp
-    (seqUnitProg_fastStep ⟨hrb.1.le, hrb.2⟩
-      (bindRead_fastStep hcd_st hcd_res hcd_mc.le hcd_vp hzh)))
+  refine ⟨by prog_cost [hrs_st, hrs_res, hrs_mc, hrb_mc, hcd_st, hcd_res, hcd_mc],
+    by valid_prog [hrs_vp, hrb_vp, hcd_vp, hzh_vp] with [hrs_st, hrs_res, hcd_st, hcd_res], ?_⟩
+  rw [clientState_bind, hrs_st, hrs_res, clientState_bind, clientState_bind, hcd_st, hcd_res]
+  exact hrb_step.trans hzh_step
 
-@[irreducible] private def stage2SwapRolesProg :
+/-- Stage 2 bucket-swap scalar metadata updates (`d = ((cp, base), b)`), returning `omRole`. -/
+@[irreducible] private def stage2SwapScalarsProg :
     (WhpCoreParams × ℕ) × ℕ → Memory.Prog ℕ
   | ((cp, base), b) => do
     let ro ← readRebAndOmRoleGenProg ((cp, base), b)
     let f2 ← pure 2
     writeBktFieldGenProg ((((cp, base), b), f2), ro.1)
-    pure ro.2
-
-private theorem realizes_stage2SwapRoles :
-    Realizes .exact stage2SwapRolesProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w ((cp, base), b) _ => WhpLargeEnvGen w cp base ∧ b < wpM cp)
-      (fun _ _ => 0) := by
-  unfold stage2SwapRolesProg
-  realize [realizes_readRebAndOmRoleGen, realizes_writeBktFieldGen]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, b⟩
-    dsimp only at *
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hb⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    simp only [wp_large_M henv.2.2.2.1] at *
-    first
-    | decide
-    | exact hb
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-  )
-
-private theorem stage2SwapRolesProg_fastStep {c U V w n_max base b : ℕ}
-    {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hb : b < numBucketsWhp n_max)
-    (hrv : fs.liveRole b < 3 ∧ fs.overmarsRole b < 3 ∧ fs.liveRole b ≠ fs.overmarsRole b)
-    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
-    (hrep : FastMemRep base c U V w n_max fs s.mem) :
-    let prog := stage2SwapRolesProg ((mkWhpCoreParams c U V w n_max, base), b)
-    let s' := (Memory.spec 0).clientState s prog
-    (Memory.spec 0).clientResult s prog = fs.overmarsRole b ∧
-    memoryCost prog s ≤ 10 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    FastStateStep base c U V w n_max θ
-      { fs with liveRole := Function.update fs.liveRole b (fs.rebRole b) } s s' := by
-  have h3_le : 3 ≤ n_max :=
-    (by decide : 3 ≤ 1024).trans
-      ((large_bounds_lt_n_max henv.2.2.2.1).1.trans henv.numBuckets_le_n_max)
-  obtain ⟨hro_st, hro_res, hro_mc, hro_vp⟩ := readRebAndOmRoleGenProg_spec henv hb hrep (s := s)
-  rw [ite_eq_left ⟨by omega, by omega⟩] at hro_res
-  obtain ⟨hw1_mc, hw1_vp, hw1_step⟩ :=
-    writeBktFieldGenProg_fastStep henv hb (by decide : 2 < 10)
-      (by dsimp [FastState.rebRole]; omega) hseed hrep (val := fs.rebRole b) (s := s)
-  simp only [setBktField] at hw1_step
-  unfold stage2SwapRolesProg
-  simp only [pure_bind]
-  refine ⟨by simp only [clientResult_bind, hro_st, hro_res, clientResult_pure_whp],
-    by prog_cost [hro_st, hro_res, hro_mc],
-    by valid_prog [hro_vp, hw1_vp] with [hro_st, hro_res],
-    by rwa [clientState_bind, hro_st, hro_res, clientState_bind, clientState_pure_whp]⟩
-
-@[irreducible] private def stage2SwapCountsProg :
-    (WhpCoreParams × ℕ) × ℕ → Memory.Prog Unit
-  | ((cp, base), b) => do
     let f1 ← pure 1
     let f3 ← pure 3
     let cand ← readHdrProg (base, hdrRebCandSalt)
     let ins ← readHdrProg (base, hdrRebInsCount)
     writeBktFieldGenProg ((((cp, base), b), f1), cand)
     writeBktFieldGenProg ((((cp, base), b), f3), ins)
-
-private theorem realizes_stage2SwapCounts :
-    Realizes .exact stage2SwapCountsProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((cp, base), b) _ => WhpLargeEnvGen w cp base ∧ b < wpM cp)
-      (fun _ _ => 0) := by
-  unfold stage2SwapCountsProg
-  realize [realizes_readHdr, realizes_writeBktFieldGen]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, b⟩
-    dsimp only at *
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hb⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    rw [wp_large_M hth] at hb
-    first
-    | decide
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by dsimp [hdrRebCandSalt, hdrRebInsCount]; omega)
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [wp_large_M hth]; exact hb)
-  )
-
-private theorem stage2SwapCountsProg_fastStep {c U V w n_max base b : ℕ}
-    {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hb : b < numBucketsWhp n_max)
-    (hcand_le : fs.rebCandSalt ≤ n_max)
-    (hins_le : fs.rebInsCount ≤ n_max)
-    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
-    (hrep : FastMemRep base c U V w n_max fs s.mem) :
-    let prog := stage2SwapCountsProg ((mkWhpCoreParams c U V w n_max, base), b)
-    let s' := (Memory.spec 0).clientState s prog
-    memoryCost prog s ≤ 14 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    FastStateStep base c U V w n_max θ
-      { fs with
-        bktSalt := Function.update fs.bktSalt b fs.rebCandSalt
-        liveInsCount := Function.update fs.liveInsCount b fs.rebInsCount } s s' := by
-  have hh := fastMemHdrs hrep
-  obtain ⟨hcd_st, hcd_res, hcd_mc, hcd_vp⟩ := readHdr_large_spec henv (by decide) hh.rebCandSalt
-  obtain ⟨hin_st, hin_res, hin_mc, hin_vp⟩ := readHdr_large_spec henv (by decide) hh.rebInsCount
-  have hw1 := writeBktFieldGenProg_fastStep henv hb (by decide : 1 < 10) hcand_le hseed hrep
-    (val := fs.rebCandSalt) (s := s)
-  simp only [setBktField] at hw1
-  have hw2 := writeBktFieldGenProg_fastStep henv hb (by decide : 3 < 10) hins_le
-    hw1.2.2.2.1 hw1.2.2.2.2.1 (val := fs.rebInsCount)
-  simp only [setBktField] at hw2
-  unfold stage2SwapCountsProg
-  simp only [pure_bind]
-  exact weakenCost (bindRead_fastStep hcd_st hcd_res hcd_mc.le hcd_vp
-    (bindRead_fastStep hin_st hin_res hin_mc.le hin_vp
-      (seqUnitProg_fastStep ⟨hw1.1.le, hw1.2⟩ ⟨hw2.1.le, hw2.2⟩)))
-
-@[irreducible] private def stage2SwapClearOmProg :
-    (WhpCoreParams × ℕ) × ℕ → Memory.Prog Unit
-  | ((cp, base), b) => do
     let z0 ← pure 0
     let z1 ← pure 1
     let f8 ← pure 8
     let bm ← mkBktMetaRtProg (cp, base)
     setOvermarsActRtProg ((bm, b), z0)
     writeBktFieldGenProg ((((cp, base), b), f8), z1)
-
-private theorem realizes_stage2SwapClearOm :
-    Realizes .exact stage2SwapClearOmProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((cp, base), b) _ => WhpLargeEnvGen w cp base ∧ b < wpM cp)
-      (fun _ _ => 0) := by
-  unfold stage2SwapClearOmProg
-  realize [realizes_mkBktMetaRt, realizes_setOvermarsActRt, realizes_writeBktFieldGen]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, b⟩
-    dsimp only at *
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hb⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    rw [wp_large_M hth] at hb
-    obtain ⟨hmb_st, hmb_res, _, _⟩ :=
-      mkBktMetaRtProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max) (base := base) hth s
-    simp only [hmb_st, hmb_res] at *
-    first
-    | decide
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [wp_large_M hth]; exact hb)
-    | exact ⟨c, U, V, w, n_max, base, henv, rfl, hb⟩
-  )
-
-private theorem stage2SwapClearOmProg_fastStep {c U V w n_max base b : ℕ}
-    {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hb : b < numBucketsWhp n_max)
-    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
-    (hrep : FastMemRep base c U V w n_max fs s.mem) :
-    let prog := stage2SwapClearOmProg ((mkWhpCoreParams c U V w n_max, base), b)
-    let s' := (Memory.spec 0).clientState s prog
-    memoryCost prog s ≤ 16 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    FastStateStep base c U V w n_max θ
-      { fs with
-        overmarsActive := Function.update fs.overmarsActive b 0
-        overmarsCursor := Function.update fs.overmarsCursor b 0
-        overmarsInsCount := Function.update fs.overmarsInsCount b 0
-        rebDoneFlag := Function.update fs.rebDoneFlag b 1 } s s' := by
-  have hth := henv.2.2.2.1
-  have h1_le : 1 ≤ n_max := by have := (large_bounds_lt_n_max hth).2.1; omega
-  obtain ⟨hmb_st, hmb_res, hmb_mc, hmb_vp⟩ :=
-    mkBktMetaRtProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max) (base := base) hth s
-  have hsa :=
-    setOvermarsActRtProg_fastStep henv hb (Nat.zero_le _) hseed hrep (actVal := 0) (s := s)
-  have hw8 := writeBktFieldGenProg_fastStep henv hb (by decide : 8 < 10) h1_le
-    hsa.2.2.2.1 hsa.2.2.2.2.1 (val := 1)
-  simp only [setBktField] at hw8
-  unfold stage2SwapClearOmProg
-  simp only [pure_bind]
-  exact weakenCost (bindRead_fastStep hmb_st hmb_res (le_of_eq hmb_mc) hmb_vp
-    (seqUnitProg_fastStep ⟨hsa.1.le, hsa.2⟩ ⟨hw8.1.le, hw8.2⟩))
-
-/-- Stage 2 bucket-swap scalar metadata updates (`d = ((cp, base), b)`), returning `omRole`. -/
-@[irreducible] private def stage2SwapScalarsProg :
-    (WhpCoreParams × ℕ) × ℕ → Memory.Prog ℕ
-  | d => do
-    let omRole ← stage2SwapRolesProg d
-    stage2SwapCountsProg d
-    stage2SwapClearOmProg d
-    pure omRole
+    pure ro.2
 
 private theorem realizes_stage2SwapScalars :
     Realizes .exact stage2SwapScalarsProg
@@ -372,11 +175,27 @@ private theorem realizes_stage2SwapScalars :
       (fun w ((cp, base), b) _ => WhpLargeEnvGen w cp base ∧ b < wpM cp)
       (fun _ _ => 0) := by
   unfold stage2SwapScalarsProg
-  realize [realizes_stage2SwapRoles, realizes_stage2SwapCounts, realizes_stage2SwapClearOm]
+  realize [realizes_readRebAndOmRoleGen, realizes_writeBktFieldGen, realizes_readHdr,
+    realizes_mkBktMetaRt, realizes_setOvermarsActRt]
   all_goals (
-    rcases d with ⟨⟨cp, base⟩, b⟩
-    dsimp only at *
-    first | exact h.1 | exact h.2)
+    first
+    | decide
+    | exact h.1
+    | exact h.2
+    | (rcases d with ⟨⟨cp, base⟩, b⟩
+       dsimp only at *
+       obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hb⟩ := h
+       rcases henv.2.2 with ⟨rfl, hth, -⟩
+       first
+       | exact henv.fits_const (by decide)
+       | exact henv.fits_hdr_addr (by
+           dsimp [hdrRebCandSalt, hdrRebInsCount]
+           omega)
+       | (rw [wp_large_M hth] at hb
+          exact ⟨c, U, V, w, n_max, base, henv,
+            (mkBktMetaRtProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max)
+              (base := base) hth _).2.1, hb⟩))
+  )
 
 private theorem stage2SwapScalarsProg_fastStep {c U V w n_max base b : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
@@ -401,19 +220,43 @@ private theorem stage2SwapScalarsProg_fastStep {c U V w n_max base b : ℕ}
         overmarsCursor := Function.update fs.overmarsCursor b 0
         overmarsInsCount := Function.update fs.overmarsInsCount b 0
         rebDoneFlag := Function.update fs.rebDoneFlag b 1 } s s' := by
-  obtain ⟨h1_res, h1_mc, h1_vp, h1_step⟩ :=
-    stage2SwapRolesProg_fastStep henv hb hrv hseed hrep (s := s)
-  obtain ⟨h2_mc, h2_vp, h2_step⟩ :=
-    stage2SwapCountsProg_fastStep henv hb (by exact hcand_le) (by exact hins_le)
-      h1_step.2.1 h1_step.2.2.1
-  obtain ⟨h3_mc, h3_vp, h3_step⟩ :=
-    stage2SwapClearOmProg_fastStep henv hb h2_step.2.1 h2_step.2.2.1
-  dsimp only
+  have hth := henv.2.2.2.1
+  have h3_le : 3 ≤ n_max :=
+    (by decide : 3 ≤ 1024).trans ((large_bounds_lt_n_max hth).1.trans henv.numBuckets_le_n_max)
+  obtain ⟨hro_st, hro_res, hro_mc, hro_vp⟩ := readRebAndOmRoleGenProg_spec henv hb hrep (s := s)
+  rw [ite_eq_left ⟨by omega, by omega⟩] at hro_res
+  obtain ⟨hw2_mc, hw2_vp, hw2_step⟩ :=
+    writeBktFieldGenProg_fastStep henv hb (by decide : 2 < 10)
+      (by dsimp [FastState.rebRole]; omega) hseed hrep (val := fs.rebRole b) (s := s)
+  simp only [setBktField] at hw2_step
+  have hh := fastMemHdrs hw2_step.2.2.1
+  obtain ⟨hcd_st, hcd_res, hcd_mc, hcd_vp⟩ := readHdr_large_spec henv (by decide) hh.rebCandSalt
+  obtain ⟨hin_st, hin_res, hin_mc, hin_vp⟩ := readHdr_large_spec henv (by decide) hh.rebInsCount
+  obtain ⟨hw1_mc, hw1_vp, hw1_step⟩ := writeBktFieldGenProg_fastStep henv hb (by decide : 1 < 10)
+    hcand_le hw2_step.2.1 hw2_step.2.2.1 (val := fs.rebCandSalt)
+  simp only [setBktField] at hw1_step
+  obtain ⟨hw3_mc, hw3_vp, hw3_step⟩ := writeBktFieldGenProg_fastStep henv hb (by decide : 3 < 10)
+    hins_le hw1_step.2.1 hw1_step.2.2.1 (val := fs.rebInsCount)
+  simp only [setBktField] at hw3_step
+  obtain ⟨hmb_st, hmb_res, hmb_mc, hmb_vp⟩ :=
+    mkBktMetaRtProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max) (base := base) hth _
+  obtain ⟨hsa_mc, hsa_vp, hsa_step⟩ :=
+    setOvermarsActRtProg_fastStep henv hb (Nat.zero_le _) hw3_step.2.1 hw3_step.2.2.1 (actVal := 0)
+  obtain ⟨hw8_mc, hw8_vp, hw8_step⟩ := writeBktFieldGenProg_fastStep henv hb (by decide : 8 < 10)
+    (by omega : 1 ≤ n_max) hsa_step.2.1 hsa_step.2.2.1 (val := 1)
+  simp only [setBktField] at hw8_step
   unfold stage2SwapScalarsProg
-  refine ⟨by simp only [clientResult_bind, h1_res, clientResult_pure_whp],
-    by prog_cost, by valid_prog [h1_vp, h2_vp, h3_vp], ?_⟩
-  rw [clientState_bind, clientState_bind, clientState_bind, clientState_pure_whp]
-  exact (h1_step.trans h2_step).trans h3_step
+  simp only [pure_bind]
+  refine ⟨by simp only [clientResult_bind, hro_st, hro_res, hcd_st, hcd_res, hin_st, hin_res,
+      clientResult_pure_whp],
+    by prog_cost [hro_st, hro_res, hro_mc, hw2_mc, hcd_st, hcd_res, hcd_mc, hin_st, hin_res,
+      hin_mc, hw1_mc, hw3_mc, hmb_st, hmb_res, hmb_mc, hsa_mc, hw8_mc],
+    by valid_prog [hro_vp, hw2_vp, hcd_vp, hin_vp, hw1_vp, hw3_vp, hmb_vp, hsa_vp, hw8_vp] with
+      [hro_st, hro_res, hcd_st, hcd_res, hin_st, hin_res, hmb_st, hmb_res], ?_⟩
+  rw [clientState_bind, hro_st, hro_res, clientState_bind, clientState_bind, hcd_st, hcd_res,
+    clientState_bind, hin_st, hin_res, clientState_bind, clientState_bind,
+    clientState_bind, hmb_st, hmb_res, clientState_bind, clientState_bind, clientState_pure_whp]
+  exact (((hw2_step.trans hw1_step).trans hw3_step).trans hsa_step).trans hw8_step
 
 @[irreducible] private def stage2SwapPreAdvanceProg :
     (WhpCoreParams × ℕ) × (ℕ × ℕ) → Memory.Prog ℕ
@@ -449,26 +292,31 @@ private theorem realizes_stage2SwapPreAdvance :
     rcases d with ⟨⟨cp, base⟩, ⟨b, omRole⟩⟩
     dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hom_lt, hdi_lt⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-    have h3M_le := (large_index_bounds hth).2.2.2.2.1
-    have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-    have hdc_le := hrep.1
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     have homIdx_lt : 3 * b + omRole < 3 * numBucketsWhp n_max := by omega
-    obtain ⟨_, _, hrs1_step⟩ := resetBTreeSliceGenProg_fastStep henv homIdx_lt hseed hrep (s := s)
-    obtain ⟨hdi_st, hdi_res, _, _⟩ :=
-      readHdr_large_spec henv (by decide) (fastMemHdrs hrs1_step.2.2.1).dirtyIdx
-    dsimp only at hdi_res
-    simp only [hdi_st, hdi_res] at *
     first
     | exact henv.2.1
     | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by dsimp [hdrDirtyIdx]; omega)
-    | exact henv.fits_largeSpace.of_le (by omega)
-    | exact henv.fits_of_le_n_max (by omega)
+    | exact henv.fits_hdr_addr (by
+        dsimp [hdrDirtyIdx]
+        omega)
+    | exact henv.fits_largeSpace.of_le (by
+        have := headerWords_le_largeSpaceWhp c U V w n_max
+        omega)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [wp_large_M hth]; exact homIdx_lt)
+    | (rw [wp_large_M hth]
+       exact homIdx_lt)
+    | (have h3M_le := (large_index_bounds hth).2.2.2.2.1
+       exact henv.fits_of_le_n_max (by omega))
+    | (obtain ⟨_, _, hrs1_step⟩ :=
+         resetBTreeSliceGenProg_fastStep henv homIdx_lt hseed hrep (s := s)
+       obtain ⟨hdi_st, hdi_res, _, _⟩ :=
+         readHdr_large_spec henv (by decide) (fastMemHdrs hrs1_step.2.2.1).dirtyIdx
+       dsimp only at hdi_res
+       simp only [hdi_st, hdi_res] at *
+       have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
+       have hdc_le := hrep.1
+       exact henv.fits_of_le_n_max (by omega))
   )
 
 private theorem stage2SwapPreAdvanceProg_fastStep {c U V w n_max base b omRole : ℕ}
@@ -549,28 +397,37 @@ private theorem realizes_stage2SwapAdvanceNext :
     rcases d with ⟨⟨cp, base⟩, nextIdx⟩
     dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, fsSw, henv, rfl, hrep, hnxt_fn⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-    have hdc_le := hrep.1
-    obtain ⟨hdc_st, hdc_res, _, _⟩ :=
-      readHdr_large_spec henv (by decide) (fastMemHdrs hrep).dirtyCount
-    simp only [hdc_st, hdc_res] at *
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
     | exact henv.two_le_w
-    | exact henv.fits_const (by dsimp [hdrDirtyCount]; omega)
-    | exact henv.fits_hdr_addr (by dsimp [hdrDirtyCount]; omega)
-    | exact henv.fits_largeSpace.of_le (by omega)
-    | (have hlt_nxt : nextIdx < fsSw.dirtyCount := by omega
-       obtain ⟨hbN, hrN⟩ := hnxt_fn hlt_nxt
-       obtain ⟨hrd_st, hrd_res, _, _⟩ := readDirtyBucketGenProg_spec henv hlt_nxt hrep (s := s)
-       obtain ⟨hrs_st, hrs_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hbN hrep (s := s)
-       simp only [hrd_st, hrd_res, hrs_st, hrs_res] at *
+    | exact henv.fits_const (by
+        dsimp [hdrDirtyCount]
+        omega)
+    | exact henv.fits_hdr_addr (by
+        dsimp [hdrDirtyCount]
+        omega)
+    | exact henv.fits_largeSpace.of_le (by
+        have := headerWords_le_largeSpaceWhp c U V w n_max
+        omega)
+    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+    | (obtain ⟨hdc_st, hdc_res, _, _⟩ :=
+         readHdr_large_spec henv (by decide) (fastMemHdrs hrep).dirtyCount
+       simp only [hdc_st, hdc_res] at *
+       have hlt_nxt : nextIdx < fsSw.dirtyCount := by omega
        first
-       | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-       | (rw [wp_large_qEpoch hth]; omega)
-       | (rw [wp_large_M hth]; exact hbN)
-       | (rw [wp_large_M hth]; exact hrN))
+       | (have hdc_le := hrep.1
+          rw [wp_large_qEpoch hth]
+          omega)
+       | (obtain ⟨hbN, hrN⟩ := hnxt_fn hlt_nxt
+          obtain ⟨hrd_st, hrd_res, _, _⟩ := readDirtyBucketGenProg_spec henv hlt_nxt hrep (s := s)
+          simp only [hrd_st, hrd_res] at *
+          first
+          | (rw [wp_large_M hth]
+             exact hbN)
+          | (obtain ⟨hrs_st, hrs_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hbN hrep (s := s)
+             simp only [hrs_st, hrs_res] at *
+             rw [wp_large_M hth]
+             exact hrN)))
   )
 
 private theorem stage2SwapAdvanceNextProg_fastStep {c U V w n_max base nextIdx : ℕ}
@@ -601,9 +458,11 @@ private theorem stage2SwapAdvanceNextProg_fastStep {c U V w n_max base nextIdx :
   unfold stage2SwapAdvanceNextProg
   by_cases hall : fsSw.dirtyCount ≤ nextIdx
   · rw [ite_eq_left hall]
-    exact weakenCost (bindRead_fastStep hdc_st hdc_res hdc_mc.le hdc_vp (by
-      rw [ite_eq_left hall]
-      exact tickToStage3Prog_fastStep henv hseed hrep (s := s)))
+    obtain ⟨ht3_mc, ht3_vp, ht3_step⟩ := tickToStage3Prog_fastStep henv hseed hrep (s := s)
+    refine ⟨by prog_cost [hdc_st, hdc_res, hdc_mc, ite_eq_left hall],
+      by valid_prog [hdc_vp, ht3_vp] with [hdc_st, hdc_res, ite_eq_left hall], ?_⟩
+    rw [clientState_bind, hdc_st, hdc_res, ite_eq_left hall]
+    exact ht3_step
   · rw [ite_eq_right hall]
     have hlt_nxt : nextIdx < fsSw.dirtyCount := Nat.lt_of_not_le hall
     obtain ⟨hbN, hrN⟩ := hnxt_fn hlt_nxt
@@ -611,95 +470,15 @@ private theorem stage2SwapAdvanceNextProg_fastStep {c U V w n_max base nextIdx :
       readDirtyBucketGenProg_spec henv hlt_nxt hrep (s := s)
     obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ :=
       readRebSliceIdxGenProg_spec henv hbN hrep (s := s)
-    have hrb := resetBTreeSliceGenProg_fastStep henv hrN hseed hrep (s := s)
-    exact weakenCost (bindRead_fastStep hdc_st hdc_res hdc_mc.le hdc_vp (by
-      rw [ite_eq_right hall]
-      exact bindRead_fastStep hrd_st hrd_res hrd_mc.le hrd_vp
-        (bindRead_fastStep hrs_st hrs_res hrs_mc.le hrs_vp ⟨hrb.1.le, hrb.2⟩)))
-
-/-- Stage 2 post-swap slice reset and dirty-bucket advance (`d = ((cp, base), (b, omRole))`). -/
-@[irreducible] private def stage2SwapFinishProg :
-    (WhpCoreParams × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
-  | (cp_base, b_om) => do
-    let nextIdx ← stage2SwapPreAdvanceProg (cp_base, b_om)
-    stage2SwapAdvanceNextProg (cp_base, nextIdx)
-
-private theorem realizes_stage2SwapFinish :
-    Realizes .exact stage2SwapFinishProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((cp, base), (b, omRole)) s =>
-        ∃ (c U V w₀ n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState),
-          WhpLargeEnv c U V w₀ n_max w base ∧
-          cp = mkWhpCoreParams c U V w₀ n_max ∧
-          SeedWhpMemRep base c U w₀ n_max θ s.mem ∧
-          FastMemRep base c U V w₀ n_max fs s.mem ∧
-          b < numBucketsWhp n_max ∧
-          omRole < 3 ∧
-          fs.dirtyIdx < fs.dirtyCount ∧
-          (fs.dirtyIdx + 1 < fs.dirtyCount →
-            fs.dirtyBuckets (fs.dirtyIdx + 1) < numBucketsWhp n_max ∧
-            fs.rebSliceIdx (fs.dirtyBuckets (fs.dirtyIdx + 1)) < 3 * numBucketsWhp n_max))
-      (fun _ _ => 0) := by
-  unfold stage2SwapFinishProg
-  realize [realizes_stage2SwapPreAdvance, realizes_stage2SwapAdvanceNext]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, ⟨b, omRole⟩⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hom_lt, hdi_lt, hnxt_fn⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    obtain ⟨hpa_res, _, _, hpa_step⟩ :=
-      stage2SwapPreAdvanceProg_fastStep henv hb hom_lt hdi_lt hseed hrep (s := s)
-    simp only [hpa_res] at *
-    first
-    | exact ⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hom_lt, hdi_lt⟩
-    | exact ⟨c, U, V, w, n_max, _, henv, rfl, hpa_step.2.2.1, hnxt_fn⟩
-  )
-
-private theorem stage2SwapFinishProg_fastStep {c U V w n_max base b : ℕ}
-    {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hb : b < numBucketsWhp n_max)
-    (hom_lt : fs.overmarsRole b < 3)
-    (hdi_lt : fs.dirtyIdx < fs.dirtyCount)
-    (hnxt_fn : fs.dirtyIdx + 1 < fs.dirtyCount →
-      fs.dirtyBuckets (fs.dirtyIdx + 1) < numBucketsWhp n_max ∧
-      fs.rebSliceIdx (fs.dirtyBuckets (fs.dirtyIdx + 1)) < 3 * numBucketsWhp n_max)
-    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
-    (hrep : FastMemRep base c U V w n_max fs s.mem) :
-    let prog := stage2SwapFinishProg ((mkWhpCoreParams c U V w n_max, base), (b, fs.overmarsRole b))
-    let s' := (Memory.spec 0).clientState s prog
-    let omIdx := fs.overmarsSliceIdx b
-    let nextIdx := fs.dirtyIdx + 1
-    let fsSwapped : FastState :=
-      { fs with
-        slices := Function.update fs.slices omIdx (resetBTreeSlice (fs.slices omIdx))
-        dirtyIdx := nextIdx
-        rebCandSalt := 0
-        rebScanCursor := 0
-        rebInsCount := 0
-        rebCollision := 0 }
-    let fsOut : FastState :=
-      if fsSwapped.dirtyCount ≤ nextIdx then
-        { fsSwapped with rebStage := 3, stageCursor := 0 }
-      else
-        let bNext := fsSwapped.dirtyBuckets nextIdx
-        let rIdxNext := fsSwapped.rebSliceIdx bNext
-        { fsSwapped with
-          slices := Function.update fsSwapped.slices rIdxNext
-            (resetBTreeSlice (fsSwapped.slices rIdxNext)) }
-    memoryCost prog s ≤ 32 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    FastStateStep base c U V w n_max θ fsOut s s' := by
-  obtain ⟨hpa_res, hpa_mc, hpa_vp, hpa_step⟩ :=
-    stage2SwapPreAdvanceProg_fastStep henv hb hom_lt hdi_lt hseed hrep (s := s)
-  obtain ⟨han_mc, han_vp, han_step⟩ :=
-    stage2SwapAdvanceNextProg_fastStep henv (by exact hnxt_fn) hpa_step.2.1 hpa_step.2.2.1
-  dsimp only
-  unfold stage2SwapFinishProg
-  refine ⟨by prog_cost [hpa_res], validProg_bind hpa_vp (by rwa [hpa_res]), ?_⟩
-  rw [clientState_bind, hpa_res]
-  exact hpa_step.trans han_step
+    obtain ⟨hrb_mc, hrb_vp, hrb_step⟩ :=
+      resetBTreeSliceGenProg_fastStep henv hrN hseed hrep (s := s)
+    refine ⟨by prog_cost [hdc_st, hdc_res, hdc_mc, ite_eq_right hall,
+          hrd_st, hrd_res, hrd_mc, hrs_st, hrs_res, hrs_mc, hrb_mc],
+      by valid_prog [hdc_vp, hrd_vp, hrs_vp, hrb_vp] with
+          [hdc_st, hdc_res, ite_eq_right hall, hrd_st, hrd_res, hrs_st, hrs_res], ?_⟩
+    rw [clientState_bind, hdc_st, hdc_res, ite_eq_right hall,
+      clientState_bind, hrd_st, hrd_res, clientState_bind, hrs_st, hrs_res]
+    exact hrb_step
 
 /-- Post-scan phase of Stage 2 (`d = ((cp, base), b)`). -/
 @[irreducible] def stage2PostScanGenProg :
@@ -712,7 +491,8 @@ private theorem stage2SwapFinishProg_fastStep {c U V w n_max base b : ℕ}
       let cur ← readHdrProg (base, hdrRebScanCursor)
       if cnt ≤ cur then
         let omRole ← stage2SwapScalarsProg ((cp, base), b)
-        stage2SwapFinishProg ((cp, base), (b, omRole))
+        let nextIdx ← stage2SwapPreAdvanceProg ((cp, base), (b, omRole))
+        stage2SwapAdvanceNextProg ((cp, base), nextIdx)
       else
         pure ()
     else
@@ -746,36 +526,46 @@ theorem realizes_stage2PostScanGen :
       (fun _ _ => 0) := by
   unfold stage2PostScanGenProg
   realize [realizes_readHdr, realizes_readBktFieldGen, realizes_stage2SwapScalars,
-    realizes_stage2SwapFinish, realizes_stage2CollisionReset]
+    realizes_stage2SwapPreAdvance, realizes_stage2SwapAdvanceNext, realizes_stage2CollisionReset]
   all_goals (
-    rcases d with ⟨⟨cp, base⟩, b⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fsScan, henv, rfl, hseed, hrep, hb, hlr_lt, hom_lt, hne_lr,
-      hrIdx, hcand_lt, hins_le, hdi_lt, hnxt_fn⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have hh := fastMemHdrs hrep
-    have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-    have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
-    have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-    obtain ⟨hcl_st, hcl_res, _, _⟩ := readHdr_large_spec henv (by decide) hh.rebCollision
-    obtain ⟨h0_st, h0_res, _, _⟩ :=
-      readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep (s := s)
-    simp only [getBktField] at h0_res
-    obtain ⟨hcr_st, hcr_res, _, _⟩ := readHdr_large_spec henv (by decide) hh.rebScanCursor
-    obtain ⟨hss_res, _, _, hss_step⟩ :=
-      stage2SwapScalarsProg_fastStep henv hb ⟨hlr_lt, hom_lt, hne_lr⟩ (by omega) hins_le
-        hseed hrep (s := s)
-    simp only [hcl_st, hcl_res, h0_st, h0_res, hcr_st, hcr_res, hss_res] at *
     first
-    | exact (by decide : 0 < 10)
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by dsimp [hdrRebCollision, hdrRebScanCursor]; omega)
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [wp_large_M hth]; exact hb)
-    | exact ⟨c, U, V, w, n_max, θ, fsScan, henv, rfl, hseed, hrep, hb, hrIdx, hcand_lt⟩
-    | exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hss_step.2.1, hss_step.2.2.1,
-        hb, hom_lt, hdi_lt, hnxt_fn⟩
+    | decide
+    | (rcases d with ⟨⟨cp, base⟩, b⟩
+       dsimp only at *
+       obtain ⟨c, U, V, w₀, n_max, θ, fsScan, henv, rfl, hseed, hrep, hb, hlr_lt, hom_lt, hne_lr,
+         hrIdx, hcand_lt, hins_le, hdi_lt, hnxt_fn⟩ := h
+       rcases henv.2.2 with ⟨rfl, hth, -⟩
+       first
+       | exact henv.fits_const (by decide)
+       | exact henv.fits_hdr_addr (by
+           dsimp [hdrRebCollision, hdrRebScanCursor]
+           omega)
+       | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+       | (rw [wp_large_M hth]
+          exact hb)
+       | (have hh := fastMemHdrs hrep
+          obtain ⟨hcl_st, hcl_res, _, _⟩ := readHdr_large_spec henv (by decide) hh.rebCollision
+          simp only [hcl_st, hcl_res] at *
+          first
+          | exact ⟨c, U, V, w, n_max, θ, fsScan, henv, rfl, hseed, hrep, hb, hrIdx, hcand_lt⟩
+          | (obtain ⟨h0_st, h0_res, _, _⟩ :=
+               readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep (s := s)
+             obtain ⟨hcr_st, hcr_res, _, _⟩ :=
+               readHdr_large_spec henv (by decide) hh.rebScanCursor
+             have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
+             have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
+             obtain ⟨hss_res, _, _, hss_step⟩ :=
+               stage2SwapScalarsProg_fastStep henv hb ⟨hlr_lt, hom_lt, hne_lr⟩ (by omega) hins_le
+                 hseed hrep (s := s)
+             simp only [h0_st, h0_res, hcr_st, hcr_res, hss_res] at *
+             first
+             | exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hss_step.2.1, hss_step.2.2.1,
+                 hb, hom_lt, hdi_lt⟩
+             | (obtain ⟨hpa_res, _, _, hpa_step⟩ :=
+                  stage2SwapPreAdvanceProg_fastStep henv hb hom_lt (by exact hdi_lt)
+                    hss_step.2.1 hss_step.2.2.1
+                simp only [hpa_res] at *
+                exact ⟨c, U, V, w, n_max, _, henv, rfl, hpa_step.2.2.1, by exact hnxt_fn⟩))))
   )
 
 /-- `FastStateStep` specification for `stage2PostScanGenProg`. -/
@@ -812,9 +602,12 @@ theorem stage2PostScanGenProg_fastStep {c U V w n_max base b : ℕ}
   unfold epochTickStage2PostScan epochTickStage2AfterSwap epochTickStage2Swap; dsimp only
   by_cases hcnz : fsScan.rebCollision ≠ 0
   · rw [ite_eq_left hcnz]
-    exact weakenCost (bindRead_fastStep hcl_st hcl_res hcl_mc.le hcl_vp (by
-      rw [ite_eq_right hcnz]
-      exact stage2CollisionResetProg_fastStep henv hb hrIdx hcand_lt hseed hrep (s := s)))
+    obtain ⟨hcr_mc, hcr_vp, hcr_step⟩ :=
+      stage2CollisionResetProg_fastStep henv hb hrIdx hcand_lt hseed hrep (s := s)
+    refine ⟨by prog_cost [hcl_st, hcl_res, hcl_mc, ite_eq_right hcnz],
+      by valid_prog [hcl_vp, hcr_vp] with [hcl_st, hcl_res, ite_eq_right hcnz], ?_⟩
+    rw [clientState_bind, hcl_st, hcl_res, ite_eq_right hcnz]
+    exact hcr_step
   · rw [ite_eq_right hcnz]
     have hc0 : fsScan.rebCollision = 0 := Classical.not_not.mp hcnz
     obtain ⟨h0_st, h0_res, h0_mc, h0_vp⟩ :=
@@ -826,25 +619,29 @@ theorem stage2PostScanGenProg_fastStep {c U V w n_max base b : ℕ}
     · rw [ite_eq_left hdone_b]
       obtain ⟨hss_res, hss_mc, hss_vp, hss_step⟩ :=
         stage2SwapScalarsProg_fastStep henv hb hrv (by omega) hins_le hseed hrep (s := s)
-      obtain ⟨hsf_mc, hsf_vp, hsf_step⟩ :=
-        stage2SwapFinishProg_fastStep henv hb (by exact hrv.2.1) (by exact hdi_lt)
-          (by exact hnxt_fn) hss_step.2.1 hss_step.2.2.1
-      dsimp only at hss_mc hsf_mc
-      exact weakenCost (bindRead_fastStep hcl_st hcl_res hcl_mc.le hcl_vp (by
-        rw [ite_eq_left hc0]
-        exact bindRead_fastStep h0_st h0_res h0_mc.le h0_vp
-          (bindRead_fastStep (c₂ := 72) hcr_st hcr_res hcr_mc.le hcr_vp (by
-            rw [ite_eq_left hdone_b]
-            refine ⟨by prog_cost [hss_res], validProg_bind hss_vp (by rwa [hss_res]), ?_⟩
-            rw [clientState_bind, hss_res]
-            exact hss_step.trans hsf_step))))
+      obtain ⟨hpa_res, hpa_mc, hpa_vp, hpa_step⟩ :=
+        stage2SwapPreAdvanceProg_fastStep henv hb hrv.2.1 (by exact hdi_lt)
+          hss_step.2.1 hss_step.2.2.1
+      obtain ⟨han_mc, han_vp, han_step⟩ :=
+        stage2SwapAdvanceNextProg_fastStep henv (by exact hnxt_fn) hpa_step.2.1 hpa_step.2.2.1
+      refine ⟨by prog_cost [hcl_st, hcl_res, hcl_mc, ite_eq_left hc0, h0_st, h0_res, h0_mc,
+            hcr_st, hcr_res, hcr_mc, ite_eq_left hdone_b, hss_res, hpa_res],
+        by valid_prog [hcl_vp, h0_vp, hcr_vp, hss_vp, hpa_vp, han_vp] with
+            [hcl_st, hcl_res, ite_eq_left hc0, h0_st, h0_res, hcr_st, hcr_res,
+             ite_eq_left hdone_b, hss_res, hpa_res], ?_⟩
+      rw [clientState_bind, hcl_st, hcl_res, ite_eq_left hc0, clientState_bind, h0_st, h0_res,
+        clientState_bind, hcr_st, hcr_res, ite_eq_left hdone_b, clientState_bind, hss_res,
+        clientState_bind, hpa_res]
+      exact (hss_step.trans hpa_step).trans han_step
     · rw [ite_eq_right hdone_b]
-      exact weakenCost (bindRead_fastStep hcl_st hcl_res hcl_mc.le hcl_vp (by
-        rw [ite_eq_left hc0]
-        exact bindRead_fastStep h0_st h0_res h0_mc.le h0_vp
-          (bindRead_fastStep (c₂ := 0) hcr_st hcr_res hcr_mc.le hcr_vp (by
-            rw [ite_eq_right hdone_b]
-            exact ⟨by simp [memoryCost_pure], validProg_pure _, FastStateStep.refl hseed hrep⟩))))
+      refine ⟨by prog_cost [hcl_st, hcl_res, hcl_mc, ite_eq_left hc0, h0_st, h0_res, h0_mc,
+            hcr_st, hcr_res, hcr_mc, ite_eq_right hdone_b, memoryCost_pure],
+        by valid_prog [hcl_vp, h0_vp, hcr_vp] with
+            [hcl_st, hcl_res, ite_eq_left hc0, h0_st, h0_res, hcr_st, hcr_res,
+             ite_eq_right hdone_b], ?_⟩
+      rw [clientState_bind, hcl_st, hcl_res, ite_eq_left hc0, clientState_bind, h0_st, h0_res,
+        clientState_bind, hcr_st, hcr_res, ite_eq_right hdone_b, clientState_pure_whp]
+      exact FastStateStep.refl hseed hrep
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.EpochTickInternal
 

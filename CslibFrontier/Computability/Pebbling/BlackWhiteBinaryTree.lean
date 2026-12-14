@@ -712,7 +712,7 @@ theorem persistentBlackWhitePebblingPrice_completeBinaryTree_leaf {h : ℕ} (v :
 `d < h` has visiting black-white pebbling price `(h - d + 1) / 2 + 2`. -/
 theorem blackWhitePebblingPrice_completeBinaryTree {h : ℕ} (v : BinaryTreeVertex h)
     (hv : v.path.length < h) :
-    blackWhitePebblingPrice (completeBinaryTree h) v = (h - v.path.length + 1) / 2 + 2 :=
+    blackWhitePebblingPrice (completeBinaryTree h) v = ↑((h - v.path.length + 1) / 2 + 2) :=
   blackWhitePebblingPrice_eq (blackWhitePebblable_completeBinaryTree v hv)
     fun _ => BinaryTreeVertex.le_of_blackWhitePebblable hv
 
@@ -720,14 +720,15 @@ theorem blackWhitePebblingPrice_completeBinaryTree {h : ℕ} (v : BinaryTreeVert
 depth `d < h` has persistent black-white pebbling price `(h - d) / 2 + 3`. -/
 theorem persistentBlackWhitePebblingPrice_completeBinaryTree {h : ℕ} (v : BinaryTreeVertex h)
     (hv : v.path.length < h) :
-    persistentBlackWhitePebblingPrice (completeBinaryTree h) v = (h - v.path.length) / 2 + 3 :=
+    persistentBlackWhitePebblingPrice (completeBinaryTree h) v = ↑((h - v.path.length) / 2 + 3) :=
   persistentBlackWhitePebblingPrice_eq (persistentBlackWhitePebblable_completeBinaryTree v hv)
     fun _ => BinaryTreeVertex.le_of_persistentBlackWhitePebblable hv
 
 /-- The complete binary tree of height `h ≥ 1` has visiting black-white pebbling price
 `(h + 1) / 2 + 2`. -/
 theorem blackWhitePebblingPrice_completeBinaryTree_root {h : ℕ} (hh : h ≠ 0) :
-    blackWhitePebblingPrice (completeBinaryTree h) (BinaryTreeVertex.root h) = (h + 1) / 2 + 2 := by
+    blackWhitePebblingPrice (completeBinaryTree h) (BinaryTreeVertex.root h) =
+      ↑((h + 1) / 2 + 2) := by
   rw [blackWhitePebblingPrice_completeBinaryTree _ (by simpa using Nat.pos_of_ne_zero hh),
     BinaryTreeVertex.root_path, List.length_nil, Nat.sub_zero]
 
@@ -735,7 +736,7 @@ theorem blackWhitePebblingPrice_completeBinaryTree_root {h : ℕ} (hh : h ≠ 0)
 `h / 2 + 3`. -/
 theorem persistentBlackWhitePebblingPrice_completeBinaryTree_root {h : ℕ} (hh : h ≠ 0) :
     persistentBlackWhitePebblingPrice (completeBinaryTree h) (BinaryTreeVertex.root h) =
-      h / 2 + 3 := by
+      ↑(h / 2 + 3) := by
   rw [persistentBlackWhitePebblingPrice_completeBinaryTree _ (by simpa using Nat.pos_of_ne_zero hh),
     BinaryTreeVertex.root_path, List.length_nil, Nat.sub_zero]
 
@@ -748,6 +749,7 @@ theorem persistentBlackWhitePebblingPrice_completeBinaryTree_root_eq_add_one (m 
         (BinaryTreeVertex.root (2 * (m + 1))) + 1 := by
   rw [persistentBlackWhitePebblingPrice_completeBinaryTree_root (by omega),
     blackWhitePebblingPrice_completeBinaryTree_root (by omega)]
+  norm_cast
   omega
 
 /-- **Black vs. black-white separation on complete binary trees.** For every `h ≥ 1`, twice the
@@ -758,6 +760,7 @@ theorem two_mul_blackWhitePebblingPrice_completeBinaryTree_root_le {h : ℕ} (hh
       blackPebblingPrice (completeBinaryTree h) (BinaryTreeVertex.root h) + 3 := by
   rw [blackWhitePebblingPrice_completeBinaryTree_root hh,
     blackPebblingPrice_completeBinaryTree_root hh]
+  norm_cast
   omega
 
 /-- Persistent form of the factor-2 black vs. black-white separation on `T_h`. -/
@@ -766,6 +769,7 @@ theorem two_mul_persistentBlackWhitePebblingPrice_completeBinaryTree_root_le {h 
       blackPebblingPrice (completeBinaryTree h) (BinaryTreeVertex.root h) + 4 := by
   rw [persistentBlackWhitePebblingPrice_completeBinaryTree_root hh,
     blackPebblingPrice_completeBinaryTree_root hh]
+  norm_cast
   omega
 
 end Cslib.Pebbling

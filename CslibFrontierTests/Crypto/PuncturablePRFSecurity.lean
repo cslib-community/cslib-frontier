@@ -30,14 +30,21 @@ Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `Punct
 2. **Encoding separation & out-of-domain stage-1 guard:** concrete `encPuncturedKeyWord` /
    `encPuncturedChallenge` separation checks, and `badLenAdversary` choosing `x*` of length
    `≠ inLen n` yielding `0` advantage in `pprfSelectiveRealGame` vs. `pprfSelectiveIdealGame`.
-3. **Negative non-vacuity (`zeroDoubler`):** the constant-zero doubler
+3. **Negative non-vacuity (`zeroDoubler`, `zeroStretcher`):** the constant-zero doubler
    `seed ↦ replicate (2 * seed.length) false` achieves advantage `≥ 1 / 2` for all `n ≥ 1`
-   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id`,
-   `ComputationallyIndistinguishable`, and `PseudorandomGenerator zeroDoubler (2 * ·)`, and
-   witnessing nonzero `pprfHopDistinguisher` advantage.
-4. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
-   Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
-   would accept.
+   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id` and
+   `ComputationallyIndistinguishable`, and witnessing nonzero `pprfHopDistinguisher` advantage.
+   The strict-stretch constant-zero generator `zeroStretcher`
+   (`seed ↦ replicate (2 * seed.length + 1) false`) satisfies all structural fields of
+   `PseudorandomGenerator` (`polyTime`, `length_eq`, and `stretch` including `0 < 2 * 0 + 1`)
+   and truncates to `zeroDoubler`, genuinely refuting
+   `PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1)` via
+   `PseudorandomGenerator.ggmSelectivePuncturedSecure`.
+4. **Co-path boundary and negative non-vacuity:** `pprfCopathRealGame` and `pprfCopathIdealGame`
+   (Claim B.2 of Ghoshal, Zhou, Shi and Peng) both output `false` at a point of the wrong length,
+   even when the second stage would accept; and `zeroCopathAdversary` distinguishes
+   `ggmPunctureWord zeroDoubler` from uniform co-path seeds with advantage `≥ 1 / 2` for all
+   `n ≥ 1`, refuting `GGM.CopathSecure zeroDoubler id`.
 -/
 
 namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
@@ -131,7 +138,7 @@ private theorem advantage_badLenAdversary_eq_zero (generator : List Bool → Lis
     simp [pprfSelectiveIdealGame, badLenAdversary]
   simp [hreal, hideal, Game.advantage]
 
-/-! ### 3. Negative non-vacuity check: constant zero doubler -/
+/-! ### 3. Negative non-vacuity check: constant-zero doubler and stretcher -/
 
 private def zeroDoubler (seed : List Bool) : List Bool :=
   List.replicate (2 * seed.length) false
@@ -273,16 +280,41 @@ private theorem not_selectivePuncturedSecure_zeroDoubler :
       ((Filter.eventually_ge_atTop 1).mono fun _ hn => advantage_pprfSelective_zeroDoubler_ge hn)
   exact hhalf hneg
 
-private theorem not_pseudorandomGenerator_zeroDoubler :
+/-- `zeroDoubler` is not computationally indistinguishable from uniform `2 * n`-bit words,
+exercising `GGM.selectivePuncturedSecure_of_indistinguishable` against `zeroTargetAdversary`. -/
+private theorem not_indistinguishable_zeroDoubler :
     ¬ ComputationallyIndistinguishable (generatorEnsemble zeroDoubler)
-        (fun n => BitString.uniformList (2 * n)) ∧
-      ¬ PseudorandomGenerator zeroDoubler (fun n => 2 * n) := by
-  refine ⟨fun hind => ?_, fun hprg => ?_⟩
-  · exact not_selectivePuncturedSecure_zeroDoubler
-      (GGM.selectivePuncturedSecure_of_indistinguishable
-        computableInPolyTime_zeroDoubler hind ComputableInPolyTime.id')
-  · exact not_selectivePuncturedSecure_zeroDoubler
-      (hprg.ggmSelectivePuncturedSecure (fun _ => le_rfl) ComputableInPolyTime.id')
+        (fun n => BitString.uniformList (2 * n)) := fun hind =>
+  not_selectivePuncturedSecure_zeroDoubler
+    (GGM.selectivePuncturedSecure_of_indistinguishable
+      computableInPolyTime_zeroDoubler hind ComputableInPolyTime.id')
+
+/-- Constant-zero generator with strict expansion `2 * n + 1` at every seed length (including
+`n = 0`), matching `PseudorandomGenerator.exists_pseudorandomFunction`'s `2 * n + 1` convention. -/
+private def zeroStretcher (seed : List Bool) : List Bool :=
+  List.replicate (2 * seed.length + 1) false
+
+/-- `zeroStretcher` satisfies all structural fields of `PseudorandomGenerator` (`polyTime`,
+`length_eq`, and strict `stretch` at every `n`, including `0 < 2 * 0 + 1`), yet refutes
+`PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1)` via `ggmSelectivePuncturedSecure`
+because truncating to `2 * n` bits recovers `zeroDoubler`. -/
+private theorem not_pseudorandomGenerator_zeroStretcher :
+    ComputableInPolyTime zeroStretcher encBits encBits ∧
+      (∀ word, (zeroStretcher word).length = 2 * word.length + 1) ∧
+      (∀ n, n < 2 * n + 1) ∧
+      ¬ PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1) := by
+  refine ⟨?_, fun _ => List.length_replicate, fun _ => by omega, fun hprg => ?_⟩
+  · change ComputableInPolyTime
+      (fun seed : List Bool => List.replicate (2 * seed.length + 1) false) encBits encBits
+    fun_prop
+  · have htrunc : (fun seed => (zeroStretcher seed).take (2 * seed.length)) = zeroDoubler := by
+      funext seed
+      simp [zeroStretcher, zeroDoubler]
+    have hsec : GGM.SelectivePuncturedSecure zeroStretcher id :=
+      hprg.ggmSelectivePuncturedSecure (fun _ => by omega) ComputableInPolyTime.id'
+    exact not_selectivePuncturedSecure_zeroDoubler fun encσ adversary hA => by
+      simpa only [← htrunc, GGM.pprfSelectiveRealGame_truncate,
+        GGM.pprfSelectiveIdealGame_truncate] using hsec encσ adversary hA
 
 private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n) :
     ¬ (Game.advantage
@@ -302,7 +334,7 @@ private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n
   have hpos : (1 / 2 : ℝ≥0) ≤ 0 := hge.trans hle
   norm_num at hpos
 
-/-! ### 4. Co-path experiments reject a wrong-length point -/
+/-! ### 4. Co-path experiments: wrong-length guard and negative non-vacuity -/
 
 /-- An adversary that chooses the empty point and always accepts. -/
 private noncomputable def badLenCopathAdversary :
@@ -317,5 +349,97 @@ example (generator : List Bool → List Bool) (n : ℕ) :
       ProbComp.eval (pprfCopathIdealGame (fun m => m + 1) badLenCopathAdversary n) =
         PMF.pure false := by
   constructor <;> simp [pprfCopathRealGame, pprfCopathIdealGame, badLenCopathAdversary]
+
+/-- Two-stage PPT co-path adversary targeting `List.replicate n false` and checking whether the
+first co-path sibling seed is all-`false`. -/
+private noncomputable def zeroCopathAdversary :
+    ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool Unit := fun n =>
+  ⟨fun _ => pure (List.replicate n false, ()),
+   fun _ pk => pure (decide (pk.copath.headD [] = List.replicate n false))⟩
+
+private theorem twoStageIsPPT_zeroCopathAdversary :
+    TwoStage.IsPPT encUnit encBits encPuncturedKeyWord encBool encUnit zeroCopathAdversary := by
+  refine ⟨?_, ?_⟩
+  · change IsPPTOn (encProd encUnary encUnit) (encProd encBits encUnit)
+      (fun p => pure (List.replicate p.1 false, ()))
+    exact (by fun_prop : ComputableInPolyTime (fun p : ℕ × Unit => (List.replicate p.1 false, ()))
+      (encProd encUnary encUnit) (encProd encBits encUnit)).isPPTOn
+  · change IsPPTOn (encProd encUnary (encProd encUnit encPuncturedKeyWord)) encBool
+      (fun p => pure (decide (p.2.2.copath.headD [] = List.replicate p.1 false)))
+    exact (by fun_prop :
+      ComputableInPolyTime (fun p : ℕ × Unit × PuncturedKeyWord =>
+          decide (p.2.2.copath.headD [] = List.replicate p.1 false))
+        (encProd encUnary (encProd encUnit encPuncturedKeyWord)) encBool).isPPTOn
+
+private theorem advantage_pprfCopath_zeroDoubler_ge {n : ℕ} (hn : 1 ≤ n) :
+    (1 / 2 : ℝ≥0) ≤
+      Game.advantage
+        (ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary n))
+        (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary n)) := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+  have hreal :
+      ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary (m + 1)) true = 1 := by
+    simp only [pprfCopathRealGame, zeroCopathAdversary, id_eq, List.length_replicate, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, pure_bind, BitString.eval_sampleList, PMF.bind_apply]
+    have hterm (key : List Bool) :
+        (BitString.uniformList (m + 1)) key *
+            (PMF.pure (decide
+              ((ggmPunctureWord zeroDoubler key (List.replicate (m + 1) false)).copath.headD [] =
+                List.replicate (m + 1) false))) true =
+          (BitString.uniformList (m + 1)) key := by
+      by_cases hk : (BitString.uniformList (m + 1)) key = 0
+      · simp [hk]
+      · have hlen := BitString.length_of_mem_support_uniformList (by simpa using hk)
+        have hhead :
+            (ggmPunctureWord zeroDoubler key (List.replicate (m + 1) false)).copath.headD [] =
+              List.replicate (m + 1) false := by
+          have hcop :
+              (ggmPunctureWord zeroDoubler key (List.replicate (m + 1) false)).copath =
+                GGM.child zeroDoubler key true ::
+                  (ggmPunctureWord zeroDoubler (GGM.child zeroDoubler key false)
+                    (List.replicate m false)).copath := by
+            simpa only [List.replicate_succ, Bool.not_false] using
+              ggmPunctureWord_cons zeroDoubler key false (List.replicate m false)
+          rw [hcop, List.headD_cons]
+          simp only [GGM.child, GGM.selectChild, zeroDoubler, ↓reduceIte,
+            List.drop_replicate, List.take_replicate, hlen,
+            show 2 * (m + 1) - (m + 1) = m + 1 by omega, min_self]
+        rw [hhead]
+        simp
+    rw [tsum_congr hterm]
+    exact PMF.tsum_coe _
+  have hideal :
+      ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary (m + 1)) =
+        PMF.bind (BitString.uniformList (m + 1))
+          (fun y => PMF.pure (decide (y = List.replicate (m + 1) false))) := by
+    simp only [pprfCopathIdealGame, zeroCopathAdversary, id_eq, List.length_replicate, ↓reduceIte,
+      OracleComp.replicate_succ, bind_assoc, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_pure, pure_bind, BitString.eval_sampleList, PMF.bind_map, Function.comp_def]
+    congr 1
+    funext y
+    trans (ProbComp.eval (OracleComp.replicate m (BitString.sampleList (m + 1)))).bind
+        (fun _ => PMF.pure (decide (y = List.replicate (m + 1) false)))
+    · congr 1
+    · exact PMF.bind_const _ _
+  rw [← NNReal.coe_le_coe]
+  simp only [Game.coe_advantage, Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, hreal,
+    ENNReal.toReal_one, hideal]
+  have hle := uniformList_replicate_false_le_half hn
+  rw [abs_of_nonneg (by linarith)]
+  push_cast
+  linarith
+
+/-- Negative non-vacuity for `GGM.CopathSecure`: the constant-zero doubler fails co-path
+pseudorandomness against `zeroCopathAdversary`. -/
+private theorem not_copathSecure_zeroDoubler :
+    ¬ GGM.CopathSecure zeroDoubler id := by
+  intro hsec
+  have hneg := hsec encUnit zeroCopathAdversary twoStageIsPPT_zeroCopathAdversary
+  have hhalf : ¬ Negligible fun n => Game.advantage
+      (ProbComp.eval (pprfCopathRealGame zeroDoubler id zeroCopathAdversary n))
+      (ProbComp.eval (pprfCopathIdealGame id zeroCopathAdversary n)) :=
+    not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+      ((Filter.eventually_ge_atTop 1).mono fun _ hn => advantage_pprfCopath_zeroDoubler_ge hn)
+  exact hhalf hneg
 
 end CslibFrontierTests.Crypto.PuncturablePRFSecurity

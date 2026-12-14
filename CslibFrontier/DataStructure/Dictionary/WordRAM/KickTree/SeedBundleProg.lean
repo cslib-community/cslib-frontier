@@ -494,13 +494,13 @@ theorem resampleWindowCode_execRand {c U w n_max base k : ℕ}
   exact fun hbdd => ⟨le_rfl, ⟨by wram_simp [hy12], hbdd, hrep_y,
     fun a ha => (hframe_y a ha).trans (congrFun hx_mem a)⟩, rfl⟩
 
-/-- Above `kickThreshold c`, resampling any prefix of `k ≤ numHashSeeds c` seeds executes at most
-`5 * (n_max / w) + 43 * k + 9` instructions (the corresponding `k * seedSpace c w n_max` `rand`
-query bound is given directly by `mul_seedSpace_le`). -/
-theorem resampleWindow_cost_le {c w n_max k : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- Above `kickThreshold c` and for `0 < w`, resampling any prefix of `k ≤ numHashSeeds c` seeds
+executes at most `5 * (n_max / w) + 43 * k + 9` instructions (the corresponding
+`k * seedSpace c w n_max` `rand` query bound is given directly by `mul_seedSpace_le`). -/
+theorem resampleWindow_cost_le {c w n_max k : ℕ} (hw : 0 < w) (hth : kickThreshold c ≤ n_max)
     (hk : k ≤ numHashSeeds c) :
     resampleWindowSteps c w n_max k ≤ 5 * (n_max / w) + 43 * k + 9 := by
-  have hk_sp : k * seedSpace c w n_max ≤ n_max / w + 7 * k := mul_seedSpace_le hth hk
+  have hk_sp : k * seedSpace c w n_max ≤ n_max / w + 7 * k := mul_seedSpace_le hw hth hk
   have hstep_eq : resampleLoopStepSteps c w n_max = 5 * seedSpace c w n_max + 8 := by
     unfold resampleLoopStepSteps seedSpace BitPackedDoubleTabulation.resampleSteps
       BitPackedDoubleTabulation.space

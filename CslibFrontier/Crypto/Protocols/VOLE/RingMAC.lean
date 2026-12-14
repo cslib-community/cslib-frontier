@@ -29,14 +29,15 @@ only up to the smallest prime factor of the modulus.
 
 This module covers three layers for ring VOLE IT-MACs:
 
-1. **Root bounds and statistical binding** ([HazayYang2024], §5.1, Lemmas 3 and 4): for every
-   modulus `n`, a forged opening `x' ≠ x` passes for at most `n / n.minFac` keys (probability
-   `≤ 1 / n.minFac`) and a quadratic with nonzero leading coefficient has at most
+1. **Root bounds and statistical binding** ([HazayYang2024], §5.1, Lemmas 3 and 4; locator not
+   verified): for every modulus `n`, a forged opening `x' ≠ x` passes for at most `n / n.minFac`
+   keys (probability `≤ 1 / n.minFac`) and a quadratic with nonzero leading coefficient has at most
    `2 * (n / n.minFac)` roots. Both bounds are attained by `ringMacGap n` for every `n > 1`, and
    specialize to `1 / p` and `2 * p ^ (ζ - 1) * q ^ ζ` for `n = (p * q) ^ ζ` with primes `p < q`.
-2. **Masked multiplication check** ([HazayYang2024], §5.1, Equation (1)): checking `z = x * y`
-   with one extra authenticated random value `r` gives completeness over every commutative ring
-   (`ringMulCheck_complete`), exact view simulation over every finite commutative ring
+2. **Masked multiplication check** ([HazayYang2024], §5.1, Equation (1); locator not verified):
+   checking `z = x * y` with one extra authenticated random value `r` gives completeness over every
+   commutative ring (`ringMulCheck_complete`), exact view simulation over every finite commutative
+   ring
    (`ringMulCheckView_eq_simulate`), and `2 / n.minFac` soundness over `ZMod n`
    (`toOuterMeasure_ringMulCheck_le`, `toOuterMeasure_ringMulCheck_bind_le`).
 3. **Concrete-security game lifting and tightness:** lifts the opening and masked-multiplication
@@ -96,7 +97,7 @@ adaptive setup corruption, PPT simulator bounds, or full security of the protoco
 ## References
 
 * [C. Hazay, Y. Yang, *Toward Malicious Constant-Rate 2PC via Arithmetic
-  Garbling*][HazayYang2024]
+  Garbling*][HazayYang2024] (locator not verified)
 -/
 
 public section
@@ -110,9 +111,9 @@ open scoped ENNReal
 
 /-! ### IT-MAC binding over `ZMod n` -/
 
-/-- **IT-MAC binding over `ZMod n`, counting form** ([HazayYang2024], §5.1, Lemma 3). If the
-honest IT-MAC relation is `x * Δ + m` and a forger opens a different value `x' ≠ x` with any
-tag `m'`, at most `n / n.minFac` global keys `Δ` accept the forgery. -/
+/-- **IT-MAC binding over `ZMod n`, counting form** ([HazayYang2024], §5.1, Lemma 3; locator not
+verified). If the honest IT-MAC relation is `x * Δ + m` and a forger opens a different value
+`x' ≠ x` with any tag `m'`, at most `n / n.minFac` global keys `Δ` accept the forgery. -/
 theorem card_filter_mac_eq_le {n : ℕ} [NeZero n] {x x' : ZMod n} (m m' : ZMod n)
     (hne : x' ≠ x) :
     (Finset.univ.filter fun delta : ZMod n => x * delta + m = x' * delta + m').card ≤
@@ -131,9 +132,9 @@ theorem card_filter_mac_eq_le {n : ℕ} [NeZero n] {x x' : ZMod n} (m m' : ZMod 
     _ ≤ 1 * (n / n.minFac) := Nat.mul_le_mul_right _ natDegree_linear_le
     _ = n / n.minFac := one_mul _
 
-/-- **IT-MAC binding over `ZMod n`** ([HazayYang2024], §5.1, Lemma 3). For opened value vectors
-`x' ≠ x`, a forged opening passes verification under a uniform global key with probability at
-most `1 / n.minFac`. For the Damgård–Jurik modulus `(p * q) ^ ζ` this is `1 / p`
+/-- **IT-MAC binding over `ZMod n`** ([HazayYang2024], §5.1, Lemma 3; locator not verified). For
+opened value vectors `x' ≠ x`, a forged opening passes verification under a uniform global key with
+probability at most `1 / n.minFac`. For the Damgård–Jurik modulus `(p * q) ^ ζ` this is `1 / p`
 (`toOuterMeasure_voleVerifyOpening_le_inv_prime`). This is the ring counterpart of
 `toOuterMeasure_voleVerifyOpening_le`. -/
 theorem toOuterMeasure_voleVerifyOpening_le_minFac {n k : ℕ} [NeZero n]
@@ -156,8 +157,9 @@ theorem toOuterMeasure_voleVerifyOpening_le_minFac {n k : ℕ} [NeZero n]
 
 /-! ### Quadratic root bound -/
 
-/-- **Quadratic root bound over `ZMod n`** ([HazayYang2024], §5.1, Lemma 4). A quadratic
-`a * χ ^ 2 + b * χ + c` with `a ≠ 0` has at most `2 * (n / n.minFac)` roots in `ZMod n`. -/
+/-- **Quadratic root bound over `ZMod n`** ([HazayYang2024], §5.1, Lemma 4; locator not
+verified). A quadratic `a * χ ^ 2 + b * χ + c` with `a ≠ 0` has at most `2 * (n / n.minFac)` roots
+in `ZMod n`. -/
 theorem card_filter_quadratic_eq_zero_le {n : ℕ} [NeZero n] {a : ZMod n} (b c : ZMod n)
     (ha : a ≠ 0) :
     (Finset.univ.filter fun χ : ZMod n => a * χ ^ 2 + b * χ + c = 0).card ≤
@@ -237,8 +239,8 @@ theorem mul_pow_div_minFac {p q ζ : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p
   rw [pow_succ' p k, Nat.succ_sub_one, mul_assoc, Nat.mul_div_cancel_left _ hp.pos]
 
 /-- **IT-MAC binding for Damgård–Jurik moduli** ([HazayYang2024], §5.1, Lemma 3, in the paper's
-form). Over `ZMod ((p * q) ^ ζ)` with primes `p < q`, a forged opening `x' ≠ x` passes under a
-uniform key with probability at most `1 / p`. -/
+form; locator not verified). Over `ZMod ((p * q) ^ ζ)` with primes `p < q`, a forged opening
+`x' ≠ x` passes under a uniform key with probability at most `1 / p`. -/
 theorem toOuterMeasure_voleVerifyOpening_le_inv_prime {p q ζ k : ℕ} (hp : p.Prime) (hq : q.Prime)
     (hpq : p < q) (hζ : ζ ≠ 0) [NeZero ((p * q) ^ ζ)] {x v x' v' : Fin k → ZMod ((p * q) ^ ζ)}
     (hne : x' ≠ x) :
@@ -248,8 +250,8 @@ theorem toOuterMeasure_voleVerifyOpening_le_inv_prime {p q ζ k : ℕ} (hp : p.P
   rwa [Nat.minFac_mul_pow hp hq hpq hζ] at h
 
 /-- **Quadratic root bound for Damgård–Jurik moduli** ([HazayYang2024], §5.1, Lemma 4, in the
-paper's form). Over `ZMod ((p * q) ^ ζ)` with primes `p < q`, a quadratic with nonzero leading
-coefficient has at most `2 * p ^ (ζ - 1) * q ^ ζ` roots. -/
+paper's form; locator not verified). Over `ZMod ((p * q) ^ ζ)` with primes `p < q`, a quadratic
+with nonzero leading coefficient has at most `2 * p ^ (ζ - 1) * q ^ ζ` roots. -/
 theorem card_filter_quadratic_eq_zero_le_mul_pow {p q ζ : ℕ} (hp : p.Prime) (hq : q.Prime)
     (hpq : p < q) (hζ : ζ ≠ 0) [NeZero ((p * q) ^ ζ)] {a : ZMod ((p * q) ^ ζ)}
     (b c : ZMod ((p * q) ^ ζ)) (ha : a ≠ 0) :
@@ -268,9 +270,9 @@ section CommRing
 
 variable {R : Type*} [CommRing R]
 
-/-- The honest masked coefficients `(c₁, c₀)` of [HazayYang2024], §5.1, Equation (1), for
-authenticated values `x`, `y`, `z` with MAC masks `m_x`, `m_y`, `m_z` and an extra authenticated
-random value `r` with mask `m_r`. -/
+/-- The honest masked coefficients `(c₁, c₀)` of [HazayYang2024], §5.1, Equation (1) (locator not
+verified), for authenticated values `x`, `y`, `z` with MAC masks `m_x`, `m_y`, `m_z` and an extra
+authenticated random value `r` with mask `m_r`. -/
 @[expose] def ringMulCheckReply (x m_x y m_y m_z r m_r : R) : R × R :=
   (voleMulCrossTerm x m_x y m_y m_z + r, voleMulConstTerm m_x m_y + m_r)
 
@@ -454,7 +456,7 @@ theorem succProbability_ringVerifyOpeningGame_le {n k : ℕ} [NeZero n]
     exact zero_le
 
 /-- **Concrete `1 / (n κ).minFac` `Game.SuccWithin` bound for IT-MAC opening over `ZMod (n κ)`**
-(`[HazayYang2024]`, §5.1, Lemma 3). -/
+(`[HazayYang2024]`, §5.1, Lemma 3; locator not verified). -/
 theorem ringVerifyOpening_succWithin {Adversary Resource : Type*}
     {n k : ℕ → ℕ} [∀ κ, NeZero (n κ)]
     (forger : Adversary → ∀ κ, RingOpeningForger (n κ) (k κ))
@@ -465,7 +467,8 @@ theorem ringVerifyOpening_succWithin {Adversary Resource : Type*}
   fun κ _ A _ => succProbability_ringVerifyOpeningGame_le (forger A κ)
 
 /-- **Damgård–Jurik `1 / p κ` `Game.SuccWithin` specialization** (`[HazayYang2024]`, §5.1,
-Lemma 3) for modulus family `(p κ * q κ) ^ ζ κ` with primes `p κ < q κ` and `ζ κ ≠ 0`. -/
+Lemma 3; locator not verified) for modulus family `(p κ * q κ) ^ ζ κ` with primes `p κ < q κ` and
+`ζ κ ≠ 0`. -/
 theorem ringVerifyOpening_inv_prime_succWithin {Adversary Resource : Type*}
     {p q ζ k : ℕ → ℕ} (hp : ∀ κ, (p κ).Prime) (hq : ∀ κ, (q κ).Prime)
     (hpq : ∀ κ, p κ < q κ) (hζ : ∀ κ, ζ κ ≠ 0)
@@ -532,7 +535,7 @@ theorem succProbability_ringMulCheckGame_le {n : ℕ} [NeZero n] {S : Type}
     toOuterMeasure_ringMulCheck_bind_le c.prover c.x c.y c.z c.mX c.mY c.mZ c.r c.mR c.reply
 
 /-- **Concrete `2 / (n κ).minFac` `Game.SuccWithin` bound for `ringMulCheckGame`**
-(`[HazayYang2024]`, §5.1, Lemma 4). -/
+(`[HazayYang2024]`, §5.1, Lemma 4; locator not verified). -/
 theorem ringMulCheck_succWithin {Adversary Resource : Type*}
     {n : ℕ → ℕ} [∀ κ, NeZero (n κ)] {S : ℕ → Type}
     (strategy : Adversary → ∀ κ, RingMulAdv (n κ) (S κ))
@@ -543,7 +546,7 @@ theorem ringMulCheck_succWithin {Adversary Resource : Type*}
   fun κ _ A _ => succProbability_ringMulCheckGame_le (strategy A κ)
 
 /-- **Damgård–Jurik `2 / p κ` `Game.SuccWithin` specialization** (`[HazayYang2024]`, §5.1,
-Lemma 4) for `ringMulCheckGame` over `ZMod ((p κ * q κ) ^ ζ κ)`. -/
+Lemma 4; locator not verified) for `ringMulCheckGame` over `ZMod ((p κ * q κ) ^ ζ κ)`. -/
 theorem ringMulCheck_inv_prime_succWithin {Adversary Resource : Type*}
     {p q ζ : ℕ → ℕ} (hp : ∀ κ, (p κ).Prime) (hq : ∀ κ, (q κ).Prime)
     (hpq : ∀ κ, p κ < q κ) (hζ : ∀ κ, ζ κ ≠ 0)

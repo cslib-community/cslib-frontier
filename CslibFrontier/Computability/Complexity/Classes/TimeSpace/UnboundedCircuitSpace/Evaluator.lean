@@ -79,6 +79,12 @@ unbounded-fan-in `{NOT, AND, OR, XOR}` circuit (`Unbounded.extSignature`,
   handles `{NOT, AND, OR, XOR}` and De Morgan circuits (not arbitrary non-commutative unbounded
   gates or general RAM models).
 
+## Main definitions
+
+* `Cslib.Complexity.UnboundedCircuitSpace.embedDeMorganInstance`: embeds a fan-in-2 De Morgan
+  `CircuitValueInstance` into `UnboundedXorCircuitValueInstance` while preserving gate count and
+  output.
+
 ## Main results
 
 * `Cslib.Complexity.UnboundedCircuitSpace.computableInSpace_eval_unboundedXorCircuit`:
@@ -105,6 +111,7 @@ namespace Cslib.Complexity.UnboundedCircuitSpace
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString Cslib.Complexity
 open Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed
+open scoped RawController RawController.Query
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
 open _root_.Turing.MultiTapePTM.BlockComputation
 
@@ -243,7 +250,7 @@ private def leafQM : QueryMachine LeafState where
   halted s := decide (s.phase ≠ 0 ∧ s.r ≤ s.idx)
   finish _ := []
 
-private def leafAnswer (s : LeafState) : RawController.Reply := (1, s.chunks)
+private def leafAnswer (s : LeafState) : RawController.Reply := ⟨1, s.chunks⟩
 
 attribute [local fun_prop] blockEvalInit_inSpace blockEvalQM_query_inSpace
   blockEvalQM_next_inSpace blockEvalQM_halted_inSpace
@@ -690,7 +697,7 @@ private def gateVecQM : QueryMachine GateVecState :=
 private def gateVecInitial (params : GateVecParams) : GateVecState := .inl (params, 0, [])
 
 private def gateVecAnswer : GateVecState → RawController.Reply :=
-  Sum.elim (fun s => (0, s.2.2)) (fun _ => (0, []))
+  Sum.elim (fun s => ⟨0, s.2.2⟩) (fun _ => ⟨0, []⟩)
 
 attribute [local fun_prop] interpInitial_inSpace interpAnswer_inSpace
 
@@ -797,7 +804,7 @@ private theorem gateVecQM_runs_bounded {n p r m b j i : ℕ} [Fact p.Prime]
     ∃ T values,
       (∀ t < T, gateVecQM.halted (gateVecQM.runFrom w (gateVecInitial params) t) = false) ∧
       gateVecQM.halted (gateVecQM.runFrom w (gateVecInitial params) T) = true ∧
-      gateVecAnswer (gateVecQM.runFrom w (gateVecInitial params) T) = (0, values) ∧
+      gateVecAnswer (gateVecQM.runFrom w (gateVecInitial params) T) = ⟨0, values⟩ ∧
       (∀ ch : Fin r, (values.getD ch.val 0 : ZMod p) =
         Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
           (circuitGate n c.code.1 (List.ofFn x) b j i) xv ch) ∧
@@ -901,26 +908,29 @@ private abbrev encSupplierState : SupplierState ↪ List Bool :=
   encSum RawController.encReply (encSum encLeafState encGateVecState)
 
 private def supplierStart (args : RawController.Query.RequestArgs EvalContext) : SupplierState :=
-  let (ctx, (p, d, r), (tag, path, point, _)) := args
-  if tag = 0 then
-    if path.length < ctx.jOut then .inl (2, [])
-    else if path.length = ctx.jOut then
-      let ji := nodeCoords ctx.jOut path
+  let ctx := args.reader
+  let p := args.params.modulus
+  let d := args.params.fanIn
+  let r := args.params.width
+  if args.need.tag = 0 then
+    if args.need.path.length < ctx.jOut then .inl ⟨2, []⟩
+    else if args.need.path.length = ctx.jOut then
+      let ji := nodeCoords ctx.jOut args.need.path
       .inr (.inl (leafInit ⟨ctx.n, ctx.g, ctx.circLen, ctx.b, ctx.m, r, ji.1, 0, 0⟩
         ctx.alphabet r))
-    else .inl (0, [])
-  else if tag = 1 then
-    if path.length < ctx.jOut then
-      let ji := nodeCoords ctx.jOut path
+    else .inl ⟨0, []⟩
+  else if args.need.tag = 1 then
+    if args.need.path.length < ctx.jOut then
+      let ji := nodeCoords ctx.jOut args.need.path
       let q : QueryGate.Params InterpCtx :=
         ⟨⟨ctx.n, ctx.g, ctx.circLen, ctx.b, ctx.m, r, ji.1, ji.2, 0⟩,
-          ⟨p, ctx.alphabet, d * r⟩, NormalizePoint.normalize p point, ctx.limit⟩
+          ⟨p, ctx.alphabet, d * r⟩, NormalizePoint.normalize p args.need.point, ctx.limit⟩
       .inr (.inr (gateVecInitial (q, r)))
-    else .inl (0, [])
-  else .inl (0, [])
+    else .inl ⟨0, []⟩
+  else .inl ⟨0, []⟩
 
 private def supplierQM : QueryMachine SupplierState where
-  init := .inl (0, [])
+  init := .inl ⟨0, []⟩
   query := Sum.elim (fun _ => 0) (Sum.elim leafQM.query gateVecQM.query)
   next p := p.1.elim
     (fun rep => .inl rep)
@@ -963,16 +973,17 @@ private theorem supplierStart_inSpace :
   let encA := RawController.Query.encRequestArgs encEvalContext
   have hnorm : ComputableInSpace
       (fun a : RawController.Query.RequestArgs EvalContext =>
-        NormalizePoint.normalize a.2.1.1 a.2.2.2.2.1)
+        NormalizePoint.normalize a.params.modulus a.need.point)
       encA (encList encNat) fun a => (encA a).length :=
     budget_comp_linear NormalizePoint.normalize_inSpace
       (NormalizePoint.encArgs_mk_budget (by space) (by space))
   have hq : ComputableInSpace
       (fun a : RawController.Query.RequestArgs EvalContext =>
-        let ctx := a.1; let p := a.2.1.1; let d := a.2.1.2.1; let r := a.2.1.2.2
-        let ji := nodeCoords ctx.jOut a.2.2.2.1
+        let ctx := a.reader; let p := a.params.modulus; let d := a.params.fanIn
+        let r := a.params.width
+        let ji := nodeCoords ctx.jOut a.need.path
         (QueryGate.Params.mk ⟨ctx.n, ctx.g, ctx.circLen, ctx.b, ctx.m, r, ji.1, ji.2, 0⟩
-          ⟨p, ctx.alphabet, d * r⟩ (NormalizePoint.normalize p a.2.2.2.2.1) ctx.limit, r))
+          ⟨p, ctx.alphabet, d * r⟩ (NormalizePoint.normalize p a.need.point) ctx.limit, r))
       encA encGateVecParams fun a => (encA a).length :=
     budget_prod
       (QueryGate.encParams_mk_budget encInterpCtx (by space)
@@ -1003,7 +1014,7 @@ private theorem supplierAnswer_inSpace :
     (sumElim leafAnswer_inSpace gateVecAnswer_inSpace)
 
 private def rawTemplate : RawController.Query.Context EvalContext :=
-  (⟨0, 0, 0, 0, 0, 0, 0, 0, 0⟩, (0, 0, 0), [], [], none)
+  ⟨⟨0, 0, 0, 0, 0, 0, 0, 0, 0⟩, ⟨0, 0, 0⟩, ⟨[], [], none⟩⟩
 
 private abbrev RawEvalState :=
   RawController.Query.Context EvalContext ⊕
@@ -1033,8 +1044,9 @@ private def topQM : QueryMachine TopState where
   halted := Sum.elim (fun s => s.2.1) rawEvalQM.halted
   finish := Sum.elim (fun s => [s.2.2])
     (Sum.elim
-      (fun q => [RawController.Output.bit ⟨⟨q.1.b, q.1.m, q.2.1.1, q.2.1.2.2, 0⟩, q.2.2.1⟩
-        q.1.outBitIdx])
+      (fun q => [RawController.Output.bit
+        ⟨⟨q.reader.b, q.reader.m, q.params.modulus, q.params.width, 0⟩, q.state.bank⟩
+        q.reader.outBitIdx])
       (fun _ => [false]))
 
 private theorem topQM_query_inSpace :
@@ -1072,18 +1084,13 @@ private theorem topQM_finish_inSpace :
     (snd' (snd encNat (encProd encBool encBool))).of_enc_eq fun _ => rfl
   have hbit : ComputableInSpace
       (fun q : RawController.Query.Context EvalContext =>
-        RawController.Output.bit ⟨⟨q.1.b, q.1.m, q.2.1.1, q.2.1.2.2, 0⟩, q.2.2.1⟩ q.1.outBitIdx)
+        RawController.Output.bit
+          ⟨⟨q.reader.b, q.reader.m, q.params.modulus, q.params.width, 0⟩, q.state.bank⟩
+          q.reader.outBitIdx)
       (RawController.Query.encContext encEvalContext) encBool
       fun q => (RawController.Query.encContext encEvalContext q).length := by
     space [RawController.Output.bit]
-  have hraw : ComputableInSpace
-      (Sum.elim
-        (fun q : RawController.Query.Context EvalContext =>
-          [RawController.Output.bit ⟨⟨q.1.b, q.1.m, q.2.1.1, q.2.1.2.2, 0⟩, q.2.2.1⟩ q.1.outBitIdx])
-        (fun _ : RawController.Query.Context EvalContext × SupplierState => [false]))
-      encRawEvalState encBits fun s => (encRawEvalState s).length :=
-    sumElim (hbit.of_enc_eq fun _ => rfl) (budget_const [false])
-  exact sumElim hdir hraw
+  exact sumElim hdir (sumElim (hbit.of_enc_eq fun _ => rfl) (budget_const [false]))
 
 /-! ### 7. Native initializer (`startStateOfHeader`) -/
 
@@ -1100,7 +1107,7 @@ private def startStateOfHeader (h : HeaderInfo) : TopState :=
     let ctx : EvalContext :=
       ⟨h.numInputs, h.numGates, h.circLen, jOut, outBitIdx, b, m, alphabet, limit⟩
     let bank := List.replicate (3 * r) p
-    .inr (.inl (ctx, (p, 2, r), (bank, [], some (1, 0))))
+    .inr (.inl ⟨ctx, ⟨p, 2, r⟩, ⟨bank, [], some (1, 0)⟩⟩)
 
 private theorem startStateOfHeader_inSpace :
     ComputableInSpace startStateOfHeader encHeaderInfo encTopState
@@ -1178,11 +1185,11 @@ private theorem startStateOfHeader_inSpace :
           (alphabet ^ (2 * r)))
       encHeaderInfo encEvalContext B :=
     encEvalContext_mk_budget hn hg hcl (by space) (by space) hb hm halph hlimit
-  have hrawState := budget_prod hbank
-    (budget_prod (budget_const (encB := encList RawController.encFrame) [])
-      (budget_const (encB := encOption (encProd encNat encNat)) (some (1, 0))))
-  have hrawCtx := budget_prod hctx
-    (budget_prod (budget_prod hp (budget_prod (budget_const (encB := encNat) 2) hr)) hrawState)
+  have hrawState := RawController.encState_mk_budget hbank
+    (budget_const (encB := encList RawController.encFrame) [])
+    (budget_const (encB := encOption (encProd encNat encNat)) (some (1, 0)))
+  have hrawCtx := RawController.Query.encContext_mk_budget encEvalContext hctx
+    (RawController.encParams_mk_budget hp (budget_const (encB := encNat) 2) hr) hrawState
   have htree := budget_comp_linear
     (of_inO (ComputableInO.inr encDirectState encRawEvalState))
     (budget_comp_linear
@@ -1396,14 +1403,14 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
       (coeff : ZMod p) (target : Fin 3),
       ∃ U,
         (∀ t < U, supplierQM.halted (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), (0, (Iter.path stack).map Fin.val, [], 0))) t) = false) ∧
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, ⟨0, (Iter.path stack).map Fin.val, [], 0⟩⟩) t) = false) ∧
         supplierQM.halted (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), (0, (Iter.path stack).map Fin.val, [], 0))) U) = true ∧
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, ⟨0, (Iter.path stack).map Fin.val, [], 0⟩⟩) U) = true ∧
         RawController.ReplyCorrect encFn extFn Ttree.nodeAt ⟨regs, stack, .call coeff target⟩
           (supplierAnswer (supplierQM.runFrom w
-            (supplierStart (ctx, (p, 2, r), (0, (Iter.path stack).map Fin.val, [], 0))) U)) ∧
+            (supplierStart ⟨ctx, ⟨p, 2, r⟩, ⟨0, (Iter.path stack).map Fin.val, [], 0⟩⟩) U)) ∧
         ∀ t ≤ U, (encSupplierState (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), (0, (Iter.path stack).map Fin.val, [], 0))) t)).length ≤
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, ⟨0, (Iter.path stack).map Fin.val, [], 0⟩⟩) t)).length ≤
             200000 * S := by
   intro w b m r p _ ctx Ttree hb_pos hb_rm encFn extFn S regs stack coeff target
   obtain ⟨hcirc_le, -, hg_le, hn_le⟩ := inst_length_bounds c x
@@ -1414,7 +1421,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
   set path := Iter.path stack
   have hnode := nodeAt_circuitSubtree n c.code.1 (List.ofFn x) b jOut path
   by_cases hlt_p : path.length < jOut
-  · have hst : supplierStart (ctx, (p, 2, r), (0, path.map Fin.val, [], 0)) = .inl (2, []) := by
+  · have hst : supplierStart ⟨ctx, ⟨p, 2, r⟩, ⟨0, path.map Fin.val, [], 0⟩⟩ = .inl ⟨2, []⟩ := by
       simp only [supplierStart, ctx, List.length_map, hlt_p, ↓reduceIte]
     refine ⟨0, (fun _ h => nomatch h), hst ▸ rfl, ?_, fun t ht => ?_⟩
     · rw [QueryMachine.runFrom_zero, hst]
@@ -1425,7 +1432,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
       rfl
     · obtain rfl : t = 0 := by omega
       rw [QueryMachine.runFrom_zero, hst]
-      have : (encSupplierState (.inl (2, []))).length ≤ 10 := by decide
+      have : (encSupplierState (.inl ⟨2, []⟩)).length ≤ 10 := by decide
       dsimp only [S]
       omega
   · by_cases heq_p : path.length = jOut
@@ -1433,7 +1440,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
       have hji_le : ji.1 ≤ jOut := (nodeCoords_bounds jOut (path.map Fin.val)).2.2
       set bp : BlockEvalParams :=
         ⟨n, c.size, (Unbounded.encExtCircuit 1 ⟨n, c⟩).length, b, m, r, ji.1, 0, 0⟩
-      have hst : supplierStart (ctx, (p, 2, r), (0, path.map Fin.val, [], 0)) =
+      have hst : supplierStart ⟨ctx, ⟨p, 2, r⟩, ⟨0, path.map Fin.val, [], 0⟩⟩ =
           .inr (.inl (leafInit bp (2 ^ m) r)) := by
         simp only [supplierStart, ctx, List.length_map, heq_p, lt_irrefl, ↓reduceIte, bp, ji]
       obtain ⟨U, lsEnd, hUrun, hUpre, hUhalt, hUbd, mask, hmask_lt, hmask_tb, hchunks⟩ :=
@@ -1469,7 +1476,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
         change (encLeafState (leafQM.runFrom w (leafInit bp (2 ^ m) r) t)).length + 2 ≤ 200000 * S
         dsimp only [leafSpaceBound, blockEvalSpaceBound, bp, w, S] at hloc hbp_len ⊢
         omega
-    · have hst : supplierStart (ctx, (p, 2, r), (0, path.map Fin.val, [], 0)) = .inl (0, []) := by
+    · have hst : supplierStart ⟨ctx, ⟨p, 2, r⟩, ⟨0, path.map Fin.val, [], 0⟩⟩ = .inl ⟨0, []⟩ := by
         simp only [supplierStart, ctx, List.length_map, hlt_p, heq_p, ↓reduceIte]
       refine ⟨0, (fun _ h => nomatch h), hst ▸ rfl, ?_, fun t ht => ?_⟩
       · rw [QueryMachine.runFrom_zero, hst]
@@ -1480,7 +1487,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
         rfl
       · obtain rfl : t = 0 := by omega
         rw [QueryMachine.runFrom_zero, hst]
-        have : (encSupplierState (.inl (0, []))).length = 2 := rfl
+        have : (encSupplierState (.inl ⟨0, []⟩)).length = 2 := rfl
         dsimp only [S]
         omega
 
@@ -1509,18 +1516,18 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
       (stack : List (Iter.Frame (ZMod p) 2)),
       fr.undo = false ∧ ¬fr.child.val + 1 < 2 →
       let req : RawController.Need :=
-        (1, (Iter.path stack).map Fin.val, RawController.point 2 r fr.target.val
-          (RawController.ofRegs regs), 0)
+        ⟨1, (Iter.path stack).map Fin.val, RawController.point 2 r fr.target.val
+          (RawController.ofRegs regs), 0⟩
       ∃ U,
         (∀ t < U, supplierQM.halted (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), req)) t) = false) ∧
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) t) = false) ∧
         supplierQM.halted (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), req)) U) = true ∧
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) U) = true ∧
         RawController.ReplyCorrect encFn extFn Ttree.nodeAt ⟨regs, fr :: stack, .ret⟩
           (supplierAnswer (supplierQM.runFrom w
-            (supplierStart (ctx, (p, 2, r), req)) U)) ∧
+            (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) U)) ∧
         ∀ t ≤ U, (encSupplierState (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), req)) t)).length ≤ 200000 * S := by
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) t)).length ≤ 200000 * S := by
   intro w b m r p _ ctx Ttree hb_pos hb_rm encFn extFn S regs fr stack hguard req
   obtain ⟨hcirc_le, -, hg_le, hn_le⟩ := inst_length_bounds c x
   change (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length at hcirc_le
@@ -1541,7 +1548,7 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
     let ctx0 : InterpCtx :=
       ⟨n, c.size, (Unbounded.encExtCircuit 1 ⟨n, c⟩).length, b, m, r, ji.1, ji.2, 0⟩
     let gpar : GateVecParams := (QueryGate.gateParams (s := 2 ^ m) ctx0 xv, r)
-    have hst : supplierStart (ctx, (p, 2, r), req) = .inr (.inr (gateVecInitial gpar)) := by
+    have hst : supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩ = .inr (.inr (gateVecInitial gpar)) := by
       have hst_len : stack.length < jOut := by simpa [path] using hlt_p
       simp [supplierStart, req, ctx, path, one_ne_zero, List.length_map, hst_len, hnorm_pt, gpar,
         QueryGate.gateParams, ctx0, ji]
@@ -1553,7 +1560,8 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
     · rw [hst, supplierQM_runFrom_gate]
       change if fr.undo = false ∧ ¬fr.child.val + 1 < 2 then
         ∀ ch : Fin r,
-          ((gateVecAnswer (gateVecQM.runFrom w (gateVecInitial gpar) U)).2.getD ch 0 : ZMod p) =
+          ((gateVecAnswer (gateVecQM.runFrom w (gateVecInitial gpar) U)).values.getD ch 0 :
+            ZMod p) =
           RawController.expectedGate extFn Ttree.nodeAt regs stack fr.target ch
         else True
       simp only [hguard, RawController.expectedGate]
@@ -1580,12 +1588,12 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
         200000 * S
       dsimp only [gpar, ctx0, w, p, r, m] at hloc hsp_g ⊢
       omega
-  · have hst : supplierStart (ctx, (p, 2, r), req) = .inl (0, []) := by
+  · have hst : supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩ = .inl ⟨0, []⟩ := by
       simp only [supplierStart, req, ctx, path, one_ne_zero, List.length_map, hlt_p, ↓reduceIte]
     refine ⟨0, (fun _ h => nomatch h), hst ▸ rfl, ?_, fun t ht => ?_⟩
     · rw [QueryMachine.runFrom_zero, hst]
       change if fr.undo = false ∧ ¬fr.child.val + 1 < 2 then
-        ∀ ch : Fin r, (((0, []).2 : List ℕ).getD ch 0 : ZMod p) =
+        ∀ ch : Fin r, (((⟨0, []⟩ : RawController.Reply).values).getD ch 0 : ZMod p) =
           RawController.expectedGate extFn Ttree.nodeAt regs stack fr.target ch
         else True
       simp only [hguard, RawController.expectedGate]
@@ -1596,7 +1604,7 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
       split_ifs <;> simp
     · obtain rfl : t = 0 := by omega
       rw [QueryMachine.runFrom_zero, hst]
-      have : (encSupplierState (.inl (0, []))).length = 2 := rfl
+      have : (encSupplierState (.inl ⟨0, []⟩)).length = 2 := rfl
       dsimp only [S]
       omega
 
@@ -1653,16 +1661,16 @@ private theorem supplierQM_all_correct {n jOut outBitIdx : ℕ}
           (Iter.initialCfg 0 1 0) stepIdx)) = some req →
       ∃ U,
         (∀ t < U, supplierQM.halted (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), req)) t) = false) ∧
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) t) = false) ∧
         supplierQM.halted (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), req)) U) = true ∧
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) U) = true ∧
         RawController.ReplyCorrect encFn extFn Ttree.nodeAt
           (Iter.runFrom (by decide) encFn extFn (RawController.units p) Ttree.nodeAt
             (Iter.initialCfg 0 1 0) stepIdx)
           (supplierAnswer (supplierQM.runFrom w
-            (supplierStart (ctx, (p, 2, r), req)) U)) ∧
+            (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) U)) ∧
         ∀ t ≤ U, (encSupplierState (supplierQM.runFrom w
-          (supplierStart (ctx, (p, 2, r), req)) t)).length ≤ 200000 * S := by
+          (supplierStart ⟨ctx, ⟨p, 2, r⟩, req⟩) t)).length ≤ 200000 * S := by
   intro w b m r p _ ctx Ttree hb_pos hb_rm encFn extFn S stepIdx req hneed
   rcases hcfg : Iter.runFrom (by decide) encFn extFn (RawController.units p) Ttree.nodeAt
     (Iter.initialCfg 0 1 0) stepIdx with ⟨regs, stack, mode⟩
@@ -1689,13 +1697,13 @@ private theorem supplierQM_all_correct {n jOut outBitIdx : ℕ}
           RawController.needCore, RawController.ofFrame]
 
 /-- Quantitative space bound on every state reached by `topQM` on `encUnboundedXorCircuitValue`. -/
-private theorem topQM_runs_bounded (inst : Σ n, Circuit Unbounded.extSignature n 1 × BitString n) :
+private theorem topQM_runs_bounded (inst : UnboundedXorCircuitValueInstance) :
     let w := encUnboundedXorCircuitValue inst
-    let S := BalancedParameters.blockWidth inst.2.1.size + Nat.log2 w.length + 1
+    let S := BalancedParameters.blockWidth inst.circuit.size + Nat.log2 w.length + 1
     ∃ T,
       topQM.halted (topQM.runFrom w (startStateOfHeader (headerInfoOf inst)) T) = true ∧
       (∀ t < T, topQM.halted (topQM.runFrom w (startStateOfHeader (headerInfoOf inst)) t) = false) ∧
-      encBool (inst.2.1.eval (Unbounded.extInterpretation (modGate 2)) inst.2.2 0) =
+      encBool (inst.circuit.eval (Unbounded.extInterpretation (modGate 2)) inst.input 0) =
         topQM.outputFrom w (startStateOfHeader (headerInfoOf inst)) T ∧
       ∀ t ≤ T, (encTopState (topQM.runFrom w (startStateOfHeader (headerInfoOf inst)) t)).length ≤
         500000 * S := by
@@ -1742,8 +1750,8 @@ private theorem topQM_runs_bounded (inst : Σ n, Circuit Unbounded.extSignature 
       w ctx (by decide) encFn extFn Ttree 0 1 0 Bsup
       (supplierQM_all_correct (outBitIdx := outBitIdx) c x hjOut_le_L)
     have hstart_eq : startStateOfHeader h =
-        .inr (.inl (ctx, (p, 2, r), RawController.ofCfg
-          (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) 2 r) 1 (0 : Fin 3)))) := by
+        .inr (.inl ⟨ctx, ⟨p, 2, r⟩, RawController.ofCfg
+          (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) 2 r) 1 (0 : Fin 3))⟩) := by
       simp only [startStateOfHeader, h, headerInfoOf, hlt_n, ↓reduceIte, Packed.parameters,
         RawController.ofCfg_initial_zero, ctx, gOut, b, m, r, p, jOut, outBitIdx]
       rfl
@@ -1812,14 +1820,14 @@ unbounded-fan-in `{NOT, AND, OR, XOR}` circuit can be evaluated deterministicall
 gate fan-ins or total wire count. -/
 theorem computableInSpace_eval_unboundedXorCircuit :
     ∃ time c, ComputableInTimeAndSpace
-      (fun x : Σ n, Circuit Unbounded.extSignature n 1 × BitString n =>
-        x.2.1.eval (Unbounded.extInterpretation (modGate 2)) x.2.2 0)
+      (fun x : UnboundedXorCircuitValueInstance =>
+        x.circuit.eval (Unbounded.extInterpretation (modGate 2)) x.input 0)
       encUnboundedXorCircuitValue encBool time
-      (fun x => c * (Nat.sqrt (x.2.1.size * (Nat.log2 x.2.1.size + 1)) +
+      (fun x => c * (Nat.sqrt (x.circuit.size * (Nat.log2 x.circuit.size + 1)) +
         Nat.log2 (encUnboundedXorCircuitValue x).length + 1)) := by
   classical
-  let S (x : Σ n, Circuit Unbounded.extSignature n 1 × BitString n) : ℕ :=
-    BalancedParameters.blockWidth x.2.1.size +
+  let S (x : UnboundedXorCircuitValueInstance) : ℕ :=
+    BalancedParameters.blockWidth x.circuit.size +
       Nat.log2 (encUnboundedXorCircuitValue x).length + 1
   have hinit : ComputableInSpace (fun x => startStateOfHeader (headerInfoOf x))
       encUnboundedXorCircuitValue encTopState S := by
@@ -1827,21 +1835,22 @@ theorem computableInSpace_eval_unboundedXorCircuit :
       (computableInSpace_headerInfo.weaken (.of_le fun x => by dsimp only [S]; omega))
       (.of_le_linear 40 40 fun x => ?_)
     have hlen := length_encHeaderInfo_le x
-    change BalancedParameters.blockWidth x.2.1.size + (encHeaderInfo (headerInfoOf x)).length + 1 ≤
-      40 * (BalancedParameters.blockWidth x.2.1.size +
+    change BalancedParameters.blockWidth x.circuit.size +
+        (encHeaderInfo (headerInfoOf x)).length + 1 ≤
+      40 * (BalancedParameters.blockWidth x.circuit.size +
         Nat.log2 (encUnboundedXorCircuitValue x).length + 1) + 40
     omega
-  choose T hhalt hpre hout hsize using topQM_runs_bounded
+  choose T hhalt _ hout hsize using topQM_runs_bounded
   obtain ⟨time, c, hcomp⟩ := QueryMachine.computableInSpaceFrom topQM
     topQM_query_inSpace topQM_next_inSpace (budget_const []) topQM_halted_inSpace
-    topQM_finish_inSpace T S hinit hhalt hpre hout
+    topQM_finish_inSpace T S hinit hhalt hout
     (fun x => by dsimp only [S]; omega) ⟨500000, hsize⟩
   refine ⟨time, 6 * c, hcomp.mono (fun _ => le_rfl) fun x => ?_⟩
-  have hbw := blockWidth_le_sqrt_log2 x.2.1.size
+  have hbw := blockWidth_le_sqrt_log2 x.circuit.size
   dsimp only [S]
-  have : 6 * c * (Nat.sqrt (x.2.1.size * (Nat.log2 x.2.1.size + 1)) +
+  have : 6 * c * (Nat.sqrt (x.circuit.size * (Nat.log2 x.circuit.size + 1)) +
       Nat.log2 (encUnboundedXorCircuitValue x).length + 1) =
-      c * (6 * (Nat.sqrt (x.2.1.size * (Nat.log2 x.2.1.size + 1)) +
+      c * (6 * (Nat.sqrt (x.circuit.size * (Nat.log2 x.circuit.size + 1)) +
       Nat.log2 (encUnboundedXorCircuitValue x).length + 1)) := by ring
   rw [this]
   exact Nat.mul_le_mul_left c (by omega)
@@ -1870,23 +1879,22 @@ theorem unboundedXorCircuitValue_mem_DSPACE_sqrt :
     UnboundedXorCircuitValue ∈
       DSPACE encUnboundedXorCircuitValue (fun L => Nat.sqrt (L * (Nat.log2 L + 1))) := by
   obtain ⟨time, c, k, Q, hfin, tm, htm⟩ := computableInSpace_eval_unboundedXorCircuit
-  refine mem_DSPACE_iff.mpr ⟨3 * c, 3 * c, time, k, Q, hfin, tm, fun ⟨n, circ, x⟩ => ?_⟩
-  have hx := htm ⟨n, circ, x⟩
-  have hout : indicator UnboundedXorCircuitValue ⟨n, circ, x⟩ =
-      circ.eval (Unbounded.extInterpretation (modGate 2)) x 0 := by
-    by_cases h : (⟨n, circ, x⟩ :
-        Σ n, Circuit Unbounded.extSignature n 1 × BitString n) ∈ UnboundedXorCircuitValue
-    · have hv : circ.eval (Unbounded.extInterpretation (modGate 2)) x 0 = true := h
+  refine mem_DSPACE_iff.mpr ⟨3 * c, 3 * c, time, k, Q, hfin, tm, fun x => ?_⟩
+  have hx := htm x
+  have hout : indicator UnboundedXorCircuitValue x =
+      x.circuit.eval (Unbounded.extInterpretation (modGate 2)) x.input 0 := by
+    by_cases h : x ∈ UnboundedXorCircuitValue
+    · have hv : x.circuit.eval (Unbounded.extInterpretation (modGate 2)) x.input 0 = true := h
       simp [indicator, h, hv]
     · simp only [indicator, h]
-      cases hv : circ.eval (Unbounded.extInterpretation (modGate 2)) x 0
+      cases hv : x.circuit.eval (Unbounded.extInterpretation (modGate 2)) x.input 0
       · rfl
       · exact absurd hv h
   refine ⟨by rw [hout]; exact hx.1, hx.2.1, hx.2.2.mono ?_⟩
-  set L := (encUnboundedXorCircuitValue ⟨n, circ, x⟩).length
-  have hg_le : circ.size ≤ L := by
+  set L := (encUnboundedXorCircuitValue x).length
+  have hg_le : x.circuit.size ≤ L := by
     have h1 := Circuit.size_le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, circ⟩
+      Unbounded.encExtOp ⟨x.arity, x.circuit⟩
     dsimp only [L]
     rw [encUnboundedXorCircuitValue_apply, length_encProd]
     dsimp only [Unbounded.encExtCircuit] at h1 ⊢
@@ -2123,11 +2131,27 @@ private theorem computableInLogSpace_mapDeMorganGates :
     t4.run 0 (t3.run 0 (decodeOpT.run 0 (parseOpT.run (.expectT 0) (encList Boolean.encGate gs))))
   rw [hrun1, hrun2, hrun3, hrun4]
 
+/-- Mapping a De Morgan circuit instance into `UnboundedXorCircuitValueInstance` preserves output
+and exact gate count. -/
+@[expose] def embedDeMorganInstance (x : CircuitValueInstance) :
+    UnboundedXorCircuitValueInstance where
+  arity := x.arity
+  circuit := x.circuit.mapOp deMorganToUnboundedXor
+  input := x.input
+
+private theorem embedDeMorganInstance_eval (x : CircuitValueInstance) :
+    (x.circuit.mapOp deMorganToUnboundedXor).eval (Unbounded.extInterpretation (modGate 2))
+        x.input 0 =
+      x.circuit.eval Boolean.interpretation x.input 0 :=
+  congrFun (Circuit.eval_mapOp (φ := deMorganToUnboundedXor)
+    (I := Boolean.interpretation) (J := Unbounded.extInterpretation (modGate 2))
+    x.circuit x.input) 0
+
 private theorem computableInLogSpace_embedDeMorganInstance :
     ComputableInLogSpace embedDeMorganInstance encCircuitValue encUnboundedXorCircuitValue := by
   have hunpack : ComputableInLogSpace
-      (fun x : Σ n, Circuit Boolean.signature n 1 × BitString n =>
-        ((x.1, (x.2.1.code.1, x.2.1.code.2)), List.ofFn x.2.2))
+      (fun x : CircuitValueInstance =>
+        ((x.arity, (x.circuit.code.1, x.circuit.code.2)), List.ofFn x.input))
       encCircuitValue
       (encProd (encProd encUnary (encProd (encList Boolean.encGate) (encList encNat))) encBits) :=
     ComputableInLogSpace.of_eq fun _ => rfl
@@ -2140,12 +2164,11 @@ private theorem computableInLogSpace_embedDeMorganInstance :
     logspace
   refine (hinner.comp hunpack).congr fun x => ?_
   change encProd (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) encBits
-    ((x.1, (x.2.1.mapOp deMorganToUnboundedXor).code), List.ofFn x.2.2) = _
+    ((x.arity, (x.circuit.mapOp deMorganToUnboundedXor).code), List.ofFn x.input) = _
   rw [Circuit.code_mapOp]
   rfl
 
-private theorem length_embedDeMorganInstance_le
-    (x : Σ n, Circuit Boolean.signature n 1 × BitString n) :
+private theorem length_embedDeMorganInstance_le (x : CircuitValueInstance) :
     (encUnboundedXorCircuitValue (embedDeMorganInstance x)).length ≤
       12 * (encCircuitValue x).length + 12 := by
   have hgate : ∀ g : Boolean.Op × List ℕ,
@@ -2191,20 +2214,20 @@ private theorem length_embedDeMorganInstance_le
 space `O(√(g · (⌊log₂ g⌋ + 1)) + ⌊log₂ |enc(c, x)|⌋ + 1)`. -/
 theorem computableInSpace_eval_circuitValue :
     ∃ time c, ComputableInTimeAndSpace
-      (fun x : Σ n, Circuit Boolean.signature n 1 × BitString n =>
-        x.2.1.eval Boolean.interpretation x.2.2 0)
+      (fun x : CircuitValueInstance =>
+        x.circuit.eval Boolean.interpretation x.input 0)
       encCircuitValue encBool time
-      (fun x => c * (Nat.sqrt (x.2.1.size * (Nat.log2 x.2.1.size + 1)) +
+      (fun x => c * (Nat.sqrt (x.circuit.size * (Nat.log2 x.circuit.size + 1)) +
         Nat.log2 (encCircuitValue x).length + 1)) := by
   obtain ⟨tf, cf, hf⟩ := computableInLogSpace_embedDeMorganInstance
   obtain ⟨tg, cg, hg⟩ := computableInSpace_eval_unboundedXorCircuit
   obtain ⟨cc, hcomp⟩ := hf.comp_space hg
-  have hfn : (fun x : Σ n, Circuit Boolean.signature n 1 × BitString n =>
-        x.2.1.eval Boolean.interpretation x.2.2 0) =
-      (fun x : Σ n, Circuit Unbounded.extSignature n 1 × BitString n =>
-        x.2.1.eval (Unbounded.extInterpretation (modGate 2)) x.2.2 0) ∘
+  have hfn : (fun x : CircuitValueInstance =>
+        x.circuit.eval Boolean.interpretation x.input 0) =
+      (fun x : UnboundedXorCircuitValueInstance =>
+        x.circuit.eval (Unbounded.extInterpretation (modGate 2)) x.input 0) ∘
         embedDeMorganInstance :=
-    funext fun ⟨_, c, x⟩ => (embedDeMorganInstance_eval c x).symm
+    funext fun x => (embedDeMorganInstance_eval x).symm
   rw [hfn]
   refine ⟨_, cc * (cf + 7 * cg + 20), hcomp.mono (fun _ => le_rfl) fun x => ?_⟩
   have hlen := length_embedDeMorganInstance_le x
@@ -2223,10 +2246,10 @@ theorem computableInSpace_eval_circuitValue :
     length_encNat_le_log2_add_two le_rfl
   have hencM : (encNat (M + 1)).length ≤ Nat.log2 L + 8 :=
     (length_encNat_le_log2_add_two le_rfl).trans (by omega)
-  have hsz : (embedDeMorganInstance x).2.1.size = x.2.1.size := rfl
+  have hsz : (embedDeMorganInstance x).circuit.size = x.circuit.size := rfl
   rw [hsz, Nat.mul_assoc]
   refine Nat.mul_le_mul_left cc ?_
-  set R := Nat.sqrt (x.2.1.size * (Nat.log2 x.2.1.size + 1))
+  set R := Nat.sqrt (x.circuit.size * (Nat.log2 x.circuit.size + 1))
   nlinarith
 
 /-- **Class-level `DSPACE(√(L log L))` upper bound on canonical De Morgan `CircuitValue`**
@@ -2235,21 +2258,23 @@ theorem computableInSpace_eval_circuitValue :
 theorem circuitValue_mem_DSPACE_sqrt :
     CircuitValue ∈ DSPACE encCircuitValue (fun L => Nat.sqrt (L * (Nat.log2 L + 1))) := by
   obtain ⟨time, c, k, Q, hfin, tm, htm⟩ := computableInSpace_eval_circuitValue
-  refine mem_DSPACE_iff.mpr ⟨3 * c, 3 * c, time, k, Q, hfin, tm, fun ⟨n, circ, x⟩ => ?_⟩
-  have hx := htm ⟨n, circ, x⟩
-  have hout : indicator CircuitValue ⟨n, circ, x⟩ = circ.eval Boolean.interpretation x 0 := by
-    by_cases h : (⟨n, circ, x⟩ :
-        Σ n, Circuit Boolean.signature n 1 × BitString n) ∈ CircuitValue
-    · simp [indicator, h, mem_CircuitValue.mp h]
-    · simp only [indicator, h]
-      cases hv : circ.eval Boolean.interpretation x 0
+  refine mem_DSPACE_iff.mpr ⟨3 * c, 3 * c, time, k, Q, hfin, tm, fun x => ?_⟩
+  have hx := htm x
+  have hout : indicator CircuitValue x = x.circuit.eval Boolean.interpretation x.input 0 := by
+    by_cases h : x ∈ CircuitValue
+    · simp only [indicator, h, ↓reduceIte]
+      exact (mem_CircuitValue.mp h).symm
+    · simp only [indicator, h, ↓reduceIte]
+      cases hv : x.circuit.eval Boolean.interpretation x.input 0
       · rfl
       · exact absurd (mem_CircuitValue.mpr hv) h
   refine ⟨by rw [hout]; exact hx.1, hx.2.1, hx.2.2.mono ?_⟩
-  set L := (encCircuitValue ⟨n, circ, x⟩).length
-  have hg_le : circ.size ≤ L := by
-    have h1 : circ.size ≤ (encProd encUnary Boolean.encCode (n, circ.code)).length :=
-      Circuit.size_le_length_encCircuit (σ := Boolean.signature) (m := 1) Boolean.encOp ⟨n, circ⟩
+  set L := (encCircuitValue x).length
+  have hg_le : x.circuit.size ≤ L := by
+    have h1 :
+        x.circuit.size ≤ (encProd encUnary Boolean.encCode (x.arity, x.circuit.code)).length :=
+      Circuit.size_le_length_encCircuit (σ := Boolean.signature) (m := 1) Boolean.encOp
+        ⟨x.arity, x.circuit⟩
     dsimp only [L]
     rw [encCircuitValue_apply, length_encProd]
     dsimp only

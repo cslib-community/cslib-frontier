@@ -54,10 +54,29 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 `prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
 `source-checks` always runs the non-Lean Python unit tests). Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
-`source-checks` (and local `scripts/check.sh`) runs
+`source-checks` (and local `scripts/check.sh`) runs these source-only ratchets against the base
+(in addition to `scripts/check_encoding_readability.py --base REF`):
 `scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
 `locator not verified` entries in `scripts/hardness_assumptions_baseline.json` and
-`manual/programs-crypto-and-probability/assumptions.md`. Also on `pull_request` runs,
+`manual/programs-crypto-and-probability/assumptions.md`;
+`scripts/check_reduction_witnesses.py --check-gap-ratchet --base REF` to block net-new or
+downgraded `gap` entries (by exact declaration name) in `scripts/reduction_witnesses_baseline.json`
+(new reductions ship with a direct efficiency witness, a verified `via_certified_program` entry,
+or a justified `exempt` entry; multi-headline generic reductions beyond the single-headline
+`scope: "instance"` schema should be certified directly or extend that schema rather than adding a
+new `gap`);
+`scripts/check_foundations_layering.py --base REF` to block new imports from
+`CslibFrontier/Foundations/` into any `CslibFrontier.*` top-level prefix outside `Foundations`,
+`Init`, and `Tactic` (preserving pre-existing edges, renames within `Foundations/`, and renames of
+downstream modules already imported by that file; when splitting or narrowing a downstream module
+used by `Foundations/`, hoist the shared dependency into `Foundations/`—or import upstream `Cslib.*`
+directly—or move the consumer into the downstream domain, since submodule prefixes are not
+assumed narrower); and
+`scripts/check_hygiene.py --added-only --base REF --max-lines 2000 --lines-only` to cap newly added
+`.lean` files under `CslibFrontier/` and `CslibFrontierTests/` at 2,000 lines, excluding renames
+(split larger new modules into focused submodules; `Source hygiene` also rejects top-level `opaque`
+declarations in `CslibFrontier/`, while `CslibFrontierTests/` may still use `opaque` for
+stuck-reduction tactic tests). Also on `pull_request` runs,
 `lean-checks` (and local `scripts/check.sh` / `--quick` after building) runs
 `scripts/frontier_lint.py dead-code --base REF` against compiled `.olean`/`.ilean` outputs to catch
 newly introduced or refactor-orphaned unattributed `private` declarations under `CslibFrontier/`
@@ -70,7 +89,13 @@ modules (excluding `public`, `meta`, `import all` and unlisted modules; honoring
 and `-- shake: keep-all`), and exact or same-phase subsumed duplicate imports (preserving valid
 `public import` + `import all` and cross-phase `import` + `meta import` pairs; pre-existing
 findings in modified or renamed files and `scripts/dead_code_baseline.json`, which may only
-shrink, are noted without blocking; `--report` audits built modules). On `pull_request` runs,
+shrink, are noted without blocking; `--report` audits built modules), and
+`scripts/frontier_lint.py projections --base REF` against compiled `.olean` outputs to block
+newly introduced or unbaselined depth-≥2 `Prod`/`PProd`/`Sigma`/`PSigma` positional projection
+chains (including `let`-bound projection aliases) against `scripts/projection_chains_baseline.json`
+(per-finding multiset baseline ratcheting strictly downward relative to `$BASE`, honoring renames,
+with stale baseline entries guarded against `$BASE`; pushes and merge groups run `--report`). On
+`pull_request` runs,
 `lean-checks` also runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` (including `scripts/parallel_defs.py`,
@@ -116,8 +141,10 @@ global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferr
 modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
-`CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
+`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. Lake builds `CslibFrontierTests/`
+from a glob, so there is no aggregator to update; see
+[What belongs in CslibFrontierTests](#what-belongs-in-cslibfrontiertests) for which tests belong
+there.
 Newly added test files under `CslibFrontierTests/` must use
 `module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
 metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
@@ -126,6 +153,40 @@ Any test that reads a committed file with `include_str` records the committed fi
 hash in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`), rather than adding
 library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test
 module's cache trace), so regenerating a fixture updates and rebuilds the test module.
+
+### What belongs in CslibFrontierTests
+
+Keep `CslibFrontierTests/` for tests that add independent value beyond library compilation:
+
+- **Permanent regression and CI-linked tests (keep in `CslibFrontierTests/`):**
+  - *Metaprogramming and automation:* tactics, macros, elaborators, custom commands
+    (`enc_structure`/`dec_structure`), and linters (`#guard_msgs`).
+  - *Executable semantics, encodings, and axioms:* concrete `decide` evaluations of executable
+    models (machines, circuits, netlists/KiCad), encoding-layout preservation equalities ("encoded
+    words unchanged"), [`CslibFrontierTests/Axioms.lean`](../CslibFrontierTests/Axioms.lean), and
+    reduced-axiom `#print axioms` guards.
+  - *Assumptions, manual examples, and temporary API clients:* assumption nonvacuity and
+    falsifiability tests linked from
+    [`manual/programs-crypto-and-probability/assumptions.md`](../manual/programs-crypto-and-probability/assumptions.md)
+    (`scripts/check_hardness_assumptions.py`), complete checked example clients referenced by the
+    Operator's Manual (`scripts/check_operator_manual.py`), and temporary `module` usability clients
+    where no library client exists yet
+    ([public surface](../CONTRIBUTING.md#public-surface-under-the-module-system)).
+- **Boundary and non-vacuity witnesses (not one file per PR):** Do not create a new per-module
+  `CslibFrontierTests/<Module>.lean` for ordinary mathematics or CS formalizations. Discharge
+  non-vacuity through downstream library theorems or constructions, an inline `private example` in
+  the defining library module (avoid `private instance`, which fails on non-classes and stays
+  local under `module`, and avoid unreferenced `private def`/`theorem`, which
+  `scripts/frontier_lint.py dead-code` rejects), or—when a standalone test is genuinely needed for
+  a leaf definition's subtle boundary—an entry in an existing subsystem test file.
+- **Retiring subsumed witnesses:** A standalone witness-only example may be deleted only when
+  downstream library theorems (such as constructions/upper bounds, separations/lower bounds, or
+  clients exhibiting concrete qualifying members) establish the *specific property* it checks: a
+  positive construction or upper bound does not subsume a negative/failing instance, boundary-guard
+  check (#11154, #12128, #12136), or assumption falsification test, and files linked by
+  `assumptions.md` or the Operator's Manual must not be deleted without updating those references.
+  Keep tactic/macro tests, bit-level encoding checks, and executable `decide` evaluations.
+- **Never add:** `#check`-only tests, bare `rfl` restatements, or 1-to-1 theorem-mirror test files.
 
 ## File rules
 
@@ -274,14 +335,35 @@ repairs that needs. A daily job (`.github/workflows/bump-next.yml`, logic in
 `scripts/bump_next.py`) merges `main` into it, advances the pins in a commit of their own and
 starts Lean CI on the branch, so upstream breakage shows up within a day and the next bump stays
 small. What needs a person (a merge conflict, a failing build, a missing or rejected push
-credential, pins that could not be regenerated) is in the open issue titled "ci: bump/next needs attention"; the job closes
-it when the branch is current and green.
+credential, pins that could not be regenerated, or pending documentation-generator tags) is in the
+open issue titled "ci: bump/next needs attention"; the job closes it when the branch is current
+and green. On a failed Lean CI run, `scripts/bump_next.py` fetches the failed job's log (bounded
+and secret-redacted), extracts the failing module count and up to 20 failing modules with their
+first error lines, and embeds a fingerprint of the failing module set in its issue marker so
+changes in breakage always update the issue while identical failures stay quiet.
 
 - **Only the job moves the pins**, and only to an upstream `main` commit: `scripts/check_pin.py`
   checks, on every pull request that changes a pin file, that cslib comes from its canonical
   repository at a commit on upstream `main`, that every other package is the one cslib's own
   lockfile names, and that the toolchain is cslib's. Run the job by hand
   (`gh workflow run bump-next.yml`) instead of bumping the branch yourself.
+- **Release-day documentation tag lag (`docs-tag-pending`).** On the day a new Lean toolchain is
+  released, `doc-gen4` or `verso` may not yet have published the matching tag. When updating
+  `docbuild/` or `guide/` fails because the new toolchain tag is missing, `scripts/bump_next.py`
+  resets only `docbuild/` and `guide/` to `HEAD`, still commits the root `lakefile.toml`,
+  `lake-manifest.json`, and `lean-toolchain` advance (verified by `scripts/check_pin.py`), starts
+  Lean CI, and reports `docs-tag-pending` in the tracking issue. On `bump/next` dispatches and
+  repair pull requests, `source-checks` runs `scripts/check_docs.py --config-only
+  --allow-toolchain-lag`, which emits a warning instead of failing when only the documentation
+  toolchains lag so `lean-checks` and `publish-bump-cache` run immediately; `main`,
+  `merge_group`, and all pull requests into `main` keep `scripts/check_docs.py --config-only`
+  strictly required. Once the missing tags appear, the next `bump/next` run syncs `docbuild/` and
+  `guide/` automatically.
+- **Weekly drain cadence and tender visibility.** Drain `bump/next` into `main` on a weekly
+  cadence (and promptly after each Lean toolchain release once `docs-tag-pending` clears and CI is
+  green) so bump PRs stay small and the bump cache stays warm. `python3 scripts/tender_report.py`
+  prints a `bump/next health` summary at the top of every full report (tracking issue age, latest
+  `lean_action_ci.yml` status, and failing module count).
 - **Maintainers repair the branch by pushing to it.** A ruleset on `bump/*` lets only accounts
   with the admin or maintain role update the branch, which includes agents working under those
   accounts. A repair needs no pull request and no review there: push the fix, and the review
@@ -309,6 +391,23 @@ change reaches it only from the daily job (the pins and merges of `main`) or fro
 with the admin or maintain role, by its own push or by merging a pull request it has read. The
 `bump/*` ruleset enforces this. Read a contributor's pull request before merging it there, since
 merging is what lets its code run in the build that `main` will trust.
+
+### Mathlib tip canary and direct-import hygiene
+
+A separate daily read-only canary (`.github/workflows/mathlib-canary.yml`, logic in
+`scripts/mathlib_canary.py`) tests `bump/next` (falling back to `main`) against upstream
+`leanprover-community/mathlib4` `master` on the standard unbilled `ubuntu-24.04` runner (isolated
+from the `main` and merge-group runner pool). It runs in a temporary detached worktree with
+GitHub tokens scrubbed from Lake's environment, restores Mathlib's build cache, builds
+`@cslib-frontier`, and never commits or pushes. Results are tracked in one issue titled
+"ci: mathlib tip canary" (reporting the failing module count and top failing modules with first
+errors, deduplicated by failure fingerprint and closed automatically when green), giving advance
+notice of Mathlib breaking changes before they reach `cslib`.
+
+Separately, `.github/workflows/daily-lint.yml` runs a report-only `lake shake` pass
+(`scripts/shake_report.py --github` targeting `CslibFrontier`) after the daily build and prints
+missing direct `Cslib.*` and `Mathlib.*` imports to the job summary without blocking or opening
+issues, so transitive-import fragility stays visible ahead of upstream import shakes.
 
 ### Upstream changes labelled for adaptation
 
@@ -386,3 +485,7 @@ restarts its PR check, and `main` keeps moving under it. Land it in one sitting 
 6. **After landing,** the freeze ends with the merged PR. `main` builds the first cache on the new
    pins and CI holds other Lean builds until it is saved; a tender queues held heads with
    [`queue_status.py cache-ready`](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval).
+7. **Tag Lean toolchain releases (`release.yml`).** After a Lean toolchain bump lands on `main`
+   and its `main` build passes, a maintainer tags the commit with the Lean version (`v4.X.0` or
+   `v4.X.0-rcN`). `.github/workflows/release.yml` automatically publishes the corresponding GitHub
+   Release (marking `-rc` tags as prereleases and stable tags as latest).

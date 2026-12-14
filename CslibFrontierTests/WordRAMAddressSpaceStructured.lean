@@ -7,11 +7,17 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.AddressSpace.Randomized
-import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
+import CslibFrontier.Computability.WordRAM.AddressSpace.DataStructure
+import CslibFrontier.Computability.WordRAM.AddressSpace.LiftRand
+import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
+import CslibFrontier.Computability.WordRAM.AddressSpace.RandomizedRename
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
-/-! Boundary witnesses for `Cslib.WordRAM.AddressSpace.Structured` and
-`Cslib.WordRAM.AddressSpace.Randomized`. -/
+/-! Boundary and integration witnesses for `Cslib.WordRAM.AddressSpace.Structured`,
+`Cslib.WordRAM.AddressSpace.Randomized`, `Cslib.WordRAM.AddressSpace.Rename`,
+`Cslib.WordRAM.AddressSpace.ClockedDist`, `Cslib.WordRAM.AddressSpace.CodeDist`,
+`Cslib.WordRAM.AddressSpace.MapPort`, `Cslib.WordRAM.AddressSpace.Lift`,
+`Cslib.WordRAM.AddressSpace.LiftRand`, and `Cslib.WordRAM.AddressSpace.RandomizedRename`. -/
 
 set_option linter.privateModule false
 
@@ -183,7 +189,7 @@ private theorem copyGrow_uniform :
 
 example :
     UniformSolves .standard 5 copyAllowed copySpec (fun _ s => 6 * (s .inp).frontier + 5) :=
-  copyGrow_uniform.mapOp Basis.additiveHomStandard
+  copyGrow_uniform.mapSimulates (.ofHom Basis.additiveHomStandard)
 
 example (w : ℕ) (n : ℕ) (hw : Fits w (n + 1)) :
     copyGrowCode.program.SolvesRandAt w
@@ -313,5 +319,568 @@ example {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     fun _ => ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
   obtain ⟨_, h⟩ := hadm _ hb trivial
   exact h
+
+private def exactSubCode : Code bitSig .exact 2 :=
+  .seq (.op (.const 0 3)) <|
+  .seq (.op (.const 1 1)) <|
+  .op (.alu (.bin .sub) 0 ![0, 1])
+
+example (s : AddressSpaceStore Unit) :
+    CodeExecPeak 4 (exactSubCode.mapSimulates Basis.Simulates.exactStandard) (.init s)
+      (fun y _ => y.regs 0 = 2) 3 := by
+  let x1 : Data Unit 2 := (Data.init s).set 0 3
+  let x2 : Data Unit 2 := x1.set 1 1
+  let x3 : Data Unit 2 := x2.set 0 2
+  have hex : CodeExecPeak 4 exactSubCode (.init s) (fun y _ => y.regs 0 = 2) 3 := by
+    refine .seq (n₂ := 2) (mid := fun y _ => y = x1)
+      (.op (y := x1) (by simp [Op.eval, Data.init, x1, Data.put, Fits]) rfl) ?_
+    rintro _ _ rfl
+    refine .seq (n₂ := 1) (mid := fun y _ => y = x2)
+      (.op (y := x2) (by simp [Op.eval, x1, x2, Data.put, Fits]) rfl) ?_
+    rintro _ _ rfl
+    exact .op (y := x3)
+      (by simp [Op.eval, Cslib.WordRAM.StandardOp.evalExact, x1, x2, x3, Data.set, Data.put, Fits])
+      (by simp [x3, Data.set])
+  exact hex.mapSimulates Basis.Simulates.exactStandard
+
+example : ¬ exactSubCode.ReadsWidth ∧ ¬ exactSubCode.program.ReadsWidth ∧
+    ¬ (exactSubCode.mapSimulates Basis.Simulates.exactStandard).ReadsWidth ∧
+    (Code.op (σ := bitSig) (B := .exact) (r := 1) (.alu .width 0 Fin.elim0)).ReadsWidth ∧
+    ((Code.op (σ := bitSig) (B := .exact) (r := 1) (.alu .width 0 Fin.elim0)).assemble 0).ReadsWidth
+      :=
+  ⟨by decide, (Code.readsWidth_program _).not.mpr (by decide),
+    fun h => absurd (Code.readsWidth_of_mapSimulates .exactStandard h) (by decide),
+    by decide, (Code.readsWidth_assemble _ 0).mpr (by decide)⟩
+
+private def exactRandULiftProg : Program (ι := ULift.{1} Unit) (fun _ => .readOnly) .exact 2 :=
+  [ .op (.const 0 1)
+  , .rand 1 0
+  , .op (.alu (.bin .sub) 1 ![0, 1])
+  , .halt
+  ]
+
+private theorem exactRandULift_solves (w : ℕ) (hw : 1 ≤ w) :
+    exactRandULiftProg.SolvesRandAt w ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ => 4) :=
+  Program.SolvesRandAt.of_haltedWithin fun s _ _ adv cfg hcfg => by
+    have hfit : Fits w 1 := fits_one (by omega)
+    have hfit0 : Fits w 0 := Fits.of_le hfit (Nat.zero_le 1)
+    simp only [evalRand, exactRandULiftProg, runRand, stepRand, stepWith, State.init,
+      List.getElem?_cons_zero, List.getElem?_cons_succ, hfit, ↓reduceIte, pure_bind,
+      ← PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.bind_assoc, PFunctor.FreeM.pure_bind,
+      ProbComp.support_eval, Cslib.OracleComp.mem_supportWith_freeMBind_iff, Op.eval, Data.init,
+      Data.put, Data.set, Function.update_self] at hcfg
+    obtain ⟨k, -, hk⟩ := hcfg
+    fin_cases k <;>
+      exact ⟨s, by simpa [Cslib.WordRAM.StandardOp.evalExact, hfit, hfit0, Data.set,
+        Data.put] using hk, rfl⟩
+
+example :
+    (exactRandULiftProg.mapSimulates Basis.Simulates.exactStandard).SolvesRandAt 1
+      ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ => 4) ∧
+    UniformSolvesRand (ι := ULift.{1} Unit) (σ := fun _ => .readOnly) .standard 2
+      (fun w _ => 1 ≤ w) ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ _ => 4) := by
+  have hunif : UniformSolvesRand (ι := ULift.{1} Unit) (σ := fun _ => .readOnly) .exact 2
+      (fun w _ => 1 ≤ w) ⟨fun _ => True, fun s fin => fin = s⟩ (fun _ _ => 4) :=
+    ⟨fun _ _ _ => ⟨1, le_rfl⟩, exactRandULiftProg, fun w s hb ⟨hw, _⟩ =>
+      exactRandULift_solves w hw s hb trivial⟩
+  exact ⟨(exactRandULift_solves 1 le_rfl).mapSimulates .exactStandard,
+    hunif.mapSimulates .exactStandard⟩
+
+example (s : AddressSpaceStore (ULift.{1} Unit)) (hb : s.Bounded) :
+    expectedTime 1 exactRandULiftProg (.init s) =
+      ⨆ adv : Adv (ULift.{1} Unit) 2, ∑' t : ℕ,
+        (evalRand 1 adv exactRandULiftProg t (.init s)).toOuterMeasure
+          {cfg | ∃ u, cfg = .next u} :=
+  ((exactRandULift_solves 1 le_rfl).faultFree hb trivial).expectedTime_eq_tsum_next
+
+namespace Rename
+
+private def fullSig (ι : Type*) : AddressSpaceSig ι :=
+  fun _ => .readWrite .full
+
+private def emb : Fin 2 → Fin 4 :=
+  ![1, 3]
+
+private theorem emb_inj : Function.Injective emb := by
+  decide
+
+private def growAndTag {ι : Type*} (t : ι) : Code (fullSig ι) .standard 2 :=
+  .seq (.grow 1 t rfl) (.op (.const 0 5))
+
+private def tagOnly {ι : Type*} : Code (fullSig ι) .standard 2 :=
+  .op (.const 0 5)
+
+example (s : AddressSpaceStore Unit) (hs : s.Bounded) :
+    let x : Data Unit 4 := ⟨![7, 1, 11, 2], s⟩
+    let u : Data Unit 2 := ⟨![5, 0], s⟩
+    (u.extend emb x).comap emb = u ∧
+    (u.extend emb x).regs 1 = 5 ∧
+    (u.extend emb x).regs 0 = 7 ∧
+    (u.extend emb x).regs 2 = 11 ∧
+    (x.comap emb).Bounded 4 ∧
+    (u.extend emb x).Bounded 4 := by
+  intro x u
+  have hx : x.Bounded 4 := ⟨fun i => by fin_cases i <;> simp [x, Fits], hs⟩
+  have hu : u.Bounded 4 := ⟨fun i => by fin_cases i <;> simp [u, Fits], hs⟩
+  exact ⟨Data.comap_extend emb_inj u x, Data.extend_regs_apply emb_inj u x 0,
+    Data.extend_regs_of_notMem u x (by simp [emb]),
+    Data.extend_regs_of_notMem u x (by simp [emb]),
+    hx.comap emb, hu.extend fun j _ => hx.1 j⟩
+
+example :
+    ¬ ((growAndTag ()).rename emb).ReadsWidth ∧
+    ¬ ((growAndTag ()).program.rename emb).ReadsWidth ∧
+    ((Code.op (σ := fullSig Unit) (B := .standard) (r := 2) (.alu .width 0 Fin.elim0)).rename
+      emb).ReadsWidth :=
+  ⟨(Code.readsWidth_rename emb _).not.mpr (by decide),
+    (Program.readsWidth_rename emb _).not.mpr ((Code.readsWidth_program _).not.mpr (by decide)),
+    (Code.readsWidth_rename emb _).mpr (by decide)⟩
+
+private theorem growAndTag_rename_spec {ι : Type*} [DecidableEq ι] (t : ι)
+    (x : Data ι 4) (h0 : (x.addressSpaces t).frontier = 0)
+    (hr0 : x.regs 0 = 7) (hr2 : x.regs 2 = 11) :
+    CodeExecPeak 4 ((growAndTag t).rename emb) x
+      (fun z peak => z.regs 1 = 5 ∧ z.regs 3 = 0 ∧ z.regs 0 = 7 ∧ z.regs 2 = 11 ∧ peak t = 1)
+      2 := by
+  have hbase : CodeExecPeak 4 (growAndTag t) (x.comap emb)
+      (fun u peak => u.regs 0 = 5 ∧ u.regs 1 = 0 ∧ peak t = 1) 2 := by
+    refine .seq (n₂ := 1)
+      (mid := fun u peak => u.regs 1 = 0 ∧ peak t = 1 ∧ (u.addressSpaces t).frontier = 1)
+      (.grow (by simp [h0, Fits]) fun v bank hpush => by
+        obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+        simp [Data.set, Data.setAddressSpace, h0])
+      fun u peak₁ ⟨hu1, hpk1, hfr1⟩ =>
+        .op (y := u.set 0 5) (by simp [Op.eval, Data.put, Fits])
+          ⟨by simp [Data.set], by simp [Data.set, hu1], by simp [hpk1, hfr1]⟩
+  refine (hbase.rename emb_inj).mono ?_ le_rfl
+  rintro _ peak ⟨u, ⟨hu0, hu1, hpk⟩, rfl⟩
+  exact ⟨(Data.extend_regs_apply emb_inj u x 0).trans hu0,
+    (Data.extend_regs_apply emb_inj u x 1).trans hu1,
+    (Data.extend_regs_of_notMem u x (by simp [emb])).trans hr0,
+    (Data.extend_regs_of_notMem u x (by simp [emb])).trans hr2, hpk⟩
+
+example (s : AddressSpaceStore (ULift.{1} Unit)) (h0 : (s (ULift.up ())).frontier = 0) :
+    let x : Data (ULift.{1} Unit) 4 := ⟨![7, 0, 11, 0], s⟩
+    CodeExecPeak 4 ((growAndTag (ULift.up ())).rename emb) x
+      (fun z peak => z.regs 1 = 5 ∧ z.regs 3 = 0 ∧ z.regs 0 = 7 ∧ z.regs 2 = 11 ∧
+        peak (ULift.up ()) = 1) 2 ∧
+    CodeExecPeak 4 ((tagOnly (ι := ULift.{1} Unit)).rename emb) x
+      (fun z peak => z = ((x.comap emb).set 0 5).extend emb x ∧
+        peak = fun i => (s i).frontier) 1 ∧
+    DemonicHaltsPeak 4 ((tagOnly (ι := ULift.{1} Unit)).program.rename emb) ⟨0, x⟩
+      (fun fin peak => fin = s ∧ peak = fun i => (s i).frontier) 2 := by
+  intro x
+  have htag : CodeExecPeak 4 (tagOnly (ι := ULift.{1} Unit)) (x.comap emb)
+      (fun u peak => u = (x.comap emb).set 0 5 ∧ peak = fun i => (s i).frontier) 1 :=
+    .op (by simp [Op.eval, Data.put, Fits]) ⟨rfl, rfl⟩
+  have hhalts : DemonicHaltsPeak 4 (tagOnly (ι := ULift.{1} Unit)).program ⟨0, x.comap emb⟩
+      (fun fin peak => fin = s ∧ peak = fun i => (s i).frontier) 2 :=
+    htag.program_halts.mono (fun _ _ ⟨_, hfin, hEq, hpk⟩ => ⟨hfin ▸ hEq ▸ rfl, hpk⟩) le_rfl
+  exact ⟨growAndTag_rename_spec (ULift.up ()) x h0 rfl rfl,
+    htag.rename_eq emb_inj, hhalts.rename emb_inj⟩
+
+end Rename
+
+namespace CodeDist
+
+open scoped ENNReal
+open Cslib.Probability.PMF (LoopStateInv loopExit)
+open Cslib.WordRAM (Cond fits_zero)
+
+private def rwSig (ι : Type*) : AddressSpaceSig ι := fun _ => .readWrite .fixed
+
+/-- Sample a fair bit in register `0` until it becomes `1`, then write that bit to cell `0` of
+address space `slot`. -/
+private def setOneThenSample {ι : Type*} (slot : ι) : Code (rwSig ι) .exact 2 :=
+  .seq (.op (.const 1 1)) <|
+  .seq (.loop (.lt 0 1) (.rand 0 1)) <|
+  .seq (.op (.const 1 0)) <|
+  .op (.store slot rfl 1 0)
+
+private noncomputable def flipBitPMF {ι : Type*} (x : Data ι 2) : PMF (Data ι 2) :=
+  (ProbComp.unifFin 1).eval.map fun k => x.set 0 k.val
+
+private theorem flipBitPMF_eq_one_ge_half {ι : Type*} {x : Data ι 2} (hx : x.regs 1 = 1) :
+    (1 / 2 : ℝ≥0∞) ≤
+      (flipBitPMF x).toOuterMeasure {y : Data ι 2 | ¬(Cond.lt 0 1).Holds ⟨y.regs, fun _ => 0⟩} := by
+  classical
+  have hx1 : x.set 0 1 ∈ {y : Data ι 2 | ¬(Cond.lt 0 1).Holds ⟨y.regs, fun _ => 0⟩} := by
+    simp [Cond.Holds, Data.set, hx]
+  have h1 : (1 / 2 : ℝ≥0∞) ≤ flipBitPMF x (x.set 0 1) := by
+    rw [flipBitPMF, PMF.map_apply]
+    refine le_trans ?_ (le_tsum (f := fun k : Fin 2 =>
+      if x.set 0 1 = x.set 0 k.val then (ProbComp.unifFin 1).eval k else 0) 1)
+    simp [ProbComp.eval_unifFin, Cslib.Probability.PMF.uniformOfFintype_apply, one_div]
+  rw [PMF.toOuterMeasure_apply]
+  exact h1.trans <| (Set.indicator_of_mem hx1 _).symm.trans_le <|
+    le_tsum (f := Set.indicator _ (flipBitPMF x)) (x.set 0 1)
+
+private theorem setOneThenSample_codeExecDist {ι : Type*} [DecidableEq ι] (slot : ι) {w : ℕ}
+    (hw : 1 ≤ w) (initStores : AddressSpaceStore ι) (hfront : 1 ≤ (initStores slot).frontier)
+    (hwidth : 1 ≤ (initStores slot).width) :
+    let peakBound := fun t => (initStores t).frontier
+    ∃ μ, CodeExecDist (σ := rwSig ι) (B := .exact) w (setOneThenSample slot)
+        (.init initStores) peakBound 11 μ ∧
+      ∀ z ∈ μ.support, (z.addressSpaces slot).read? 0 = some 1 := by
+  intro peakBound
+  have hfit1 : Fits w 1 := fits_one (by omega)
+  let x₁ : Data ι 2 := (Data.init initStores).set 1 1
+  let g : Data ι 2 → Prop := fun u => (Cond.lt 0 1).Holds ⟨u.regs, fun _ => 0⟩
+  let I : Data ι 2 → Prop := fun u => u.regs 0 = 0 ∧ u.regs 1 = 1 ∧ u.addressSpaces = initStores
+  let Q : Data ι 2 → Prop := fun u => u.regs 0 = 1 ∧ u.regs 1 = 1 ∧ u.addressSpaces = initStores
+  have hx₁ : LoopStateInv g I Q x₁ :=
+    Or.inl ⟨by simp [g, Cond.Holds, x₁, Data.set, Data.init], by simp [I, x₁, Data.set, Data.init]⟩
+  have hinv : ∀ z, I z → g z → ∀ y ∈ (flipBitPMF z).support, LoopStateInv g I Q y := by
+    rintro z ⟨_, hz1, hzs⟩ _ y hy
+    obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+    fin_cases k
+    · exact Or.inl ⟨by simp [g, Cond.Holds, Data.set, hz1], by simp [I, Data.set, hz1, hzs]⟩
+    · exact Or.inr ⟨by simp [g, Cond.Holds, Data.set, hz1], by simp [Q, Data.set, hz1, hzs]⟩
+  have hstep1 : CodeExecDist (σ := rwSig ι) (B := .exact) w (.op (.const 1 1))
+      (.init initStores) peakBound (1 : ℕ) (PMF.pure x₁) :=
+    .of_codeExecPeak (.op (by simp [Op.eval, Data.put, hfit1, x₁]) ⟨rfl, fun _ => le_rfl⟩)
+  have hloop : CodeExecDist (σ := rwSig ι) (B := .exact) w (.loop (.lt 0 1) (.rand 0 1))
+      x₁ peakBound ((1 + 2) / (1 / 2 : ℝ≥0∞) + 2) (loopExit g flipBitPMF x₁) :=
+    .loop_geometric I Q (by simp)
+      (fun z ⟨_, hz1, hzs⟩ _ => by
+        have hmap (n : ℕ) (hn : n = 1) :
+            ((ProbComp.unifFin n).eval.map fun k => z.set 0 k.val) = flipBitPMF z := by
+          subst hn
+          rfl
+        exact (CodeExecDist.rand (w := w) (dst := 0) (src := 1) (x := z) (peakBound := peakBound)
+          (fun t => by simp [hzs, peakBound])
+          (show Fits w (z.regs 1) from hz1.symm ▸ hfit1)).congr_dist (hmap _ hz1) le_rfl)
+      (fun _ _ _ => le_rfl) hinv (fun _ ⟨_, hz1, _⟩ _ => flipBitPMF_eq_one_ge_half hz1)
+      (fun _ t => by simp [x₁, Data.set, Data.init, peakBound]) hx₁
+  let bank' : AddressSpace :=
+    ⟨(initStores slot).width, (initStores slot).frontier, Function.update (initStores slot).mem 0 1⟩
+  have hw0 : (initStores slot).write? 0 1 = some bank' :=
+    AddressSpace.write?_eq_some.mpr ⟨by omega, fits_one (by omega), rfl⟩
+  have htail (z : Data ι 2) (hz : z ∈ (loopExit g flipBitPMF x₁).support) :
+      CodeExecDist (σ := rwSig ι) (B := .exact) w
+        (.seq (.op (.const 1 0)) (.op (.store slot rfl 1 0))) z peakBound ((1 : ℕ) + (1 : ℕ))
+        (PMF.pure ((z.set 1 0).setAddressSpace slot bank')) := by
+    obtain ⟨⟨_, hz0, _, hzs⟩, _⟩ := Cslib.Probability.PMF.mem_support_loopExit
+      (by simp) hinv (fun _ ⟨_, hu1, _⟩ _ => flipBitPMF_eq_one_ge_half hu1) hx₁ hz
+    exact CodeExecDist.seq_pure (y := z.set 1 0)
+      (CodeExecDist.of_codeExecPeak (n := 1)
+        (.op (by simp [Op.eval, Data.put, fits_zero w]) ⟨rfl, fun t => by simp [hzs, peakBound]⟩))
+      (CodeExecDist.of_codeExecPeak (n := 1)
+        (.op (by simp [Op.eval, Data.set, hz0, hzs, hw0])
+          ⟨rfl, fun t => by simp [Data.set, hzs, peakBound]⟩))
+  have htime : ((1 : ℕ) : ℝ≥0∞) + (((1 + 2) / (1 / 2 : ℝ≥0∞) + 2) + ((1 : ℕ) + (1 : ℕ))) ≤ 11 := by
+    rw [div_eq_mul_inv, one_div, inv_inv]
+    norm_num
+  refine ⟨_, (hstep1.seq_pure (hloop.seq_const htail fun _ _ => le_rfl)).mono htime, fun z hz => ?_⟩
+  obtain ⟨_, _, hzu⟩ := (PMF.mem_support_bind_iff _ _ _).mp hz
+  cases (PMF.mem_support_pure_iff _ _).mp hzu
+  simpa [Data.setAddressSpace] using AddressSpace.read?_write?_self hw0
+
+private def writeOneSpec (ι : Type*) (slot : ι) : ProblemSpec (rwSig ι) where
+  pre s := 1 ≤ (s slot).frontier ∧ 1 ≤ (s slot).width
+  post _ fin := (fin slot).read? 0 = some 1
+
+example {w : ℕ} (hw : 1 ≤ w) :
+    ((setOneThenSample ()).mapSimulates Basis.Simulates.exactStandard).program.SolvesRandAt w
+      (writeOneSpec Unit ()) (fun _ => 11 + 1) :=
+  CodeExecDist.toSolvesRandAt fun s _ ⟨hf, hw'⟩ =>
+    let ⟨μ, hμ, hpost⟩ := setOneThenSample_codeExecDist () hw s hf hw'
+    ⟨fun t => (s t).frontier, μ, hμ.mapSimulates Basis.Simulates.exactStandard, hpost⟩
+
+example {w : ℕ} (hw : 1 ≤ w) :
+    let initStores : AddressSpaceStore (ULift.{1} Unit) := fun _ => AddressSpace.ofList 1 [0]
+    ∃ μ, ExecProgramDist (σ := rwSig (ULift.{1} Unit)) (B := .exact) w
+        (setOneThenSample (ULift.up ())).program (.init initStores) (fun _ => 1) 12 μ := by
+  intro initStores
+  obtain ⟨μ, hμ, _⟩ := setOneThenSample_codeExecDist (ULift.up ()) hw initStores
+    (by simp [initStores, AddressSpace.ofList]) (by simp [initStores, AddressSpace.ofList])
+  exact ⟨μ.map Data.addressSpaces,
+    (hμ.toExecProgramDist.mono_peak (fun _ => by simp [initStores, AddressSpace.ofList])).mono
+      (by norm_num)⟩
+
+example :
+    let s₀ : AddressSpaceStore (ULift.{1} Unit) := fun _ => AddressSpace.ofList 1 [0]
+    let s₁ : AddressSpaceStore (ULift.{1} Unit) := fun _ => AddressSpace.ofList 1 [1]
+    ¬ExecProgramDist (σ := rwSig (ULift.{1} Unit)) (B := .exact) (r := 1) 1 [.halt]
+      (.init s₀) (fun _ => 1) 1 (PMF.pure s₁) := by
+  intro s₀ s₁
+  refine not_execProgramDist_halt (store := s₁) (by simp) fun heq => ?_
+  have hcell := congrArg (fun st : AddressSpaceStore (ULift.{1} Unit) => (st (ULift.up ())).read? 0)
+    heq
+  simp [s₀, s₁, AddressSpace.read?, AddressSpace.ofList, Data.init, State.init] at hcell
+
+end CodeDist
+
+namespace MapPort
+
+universe u v
+
+private def portEmb : ULift.{u} Unit → ULift.{v} Bool :=
+  fun _ => .up true
+
+private theorem portEmb_inj : Function.Injective portEmb.{u, v} :=
+  fun ⟨()⟩ ⟨()⟩ _ => rfl
+
+private theorem not_mem_portEmb_false :
+    ULift.up.{v} false ∉ Set.range portEmb.{u, v} :=
+  fun ⟨_, h⟩ => Bool.noConfusion (congrArg ULift.down h)
+
+private def srcSig : AddressSpaceSig (ULift.{u} Unit) :=
+  fun _ => .readWrite .full
+
+private def dstSig : AddressSpaceSig (ULift.{v} Bool)
+  | .up true => .readWrite .full
+  | .up false => .readOnly
+
+private theorem sig_le (i : ULift.{u} Unit) : srcSig.{u} i ≤ dstSig.{v} (portEmb.{u, v} i) :=
+  le_rfl
+
+private def storeOp : Op srcSig.{u} .exact 2 :=
+  .store (.up ()) rfl 0 1
+
+private def randStoreCode : Code srcSig.{u} .exact 2 :=
+  .seq (.rand 1 1) (.op storeOp.{u})
+
+private def baseStore (untouched : AddressSpace) : AddressSpaceStore (ULift.{v} Bool)
+  | .up true => AddressSpace.empty 4
+  | .up false => untouched
+
+private def initRegs (val : ℕ) : Fin 2 → ℕ :=
+  Function.update (fun _ => 0) 1 val
+
+private def initData : Data (ULift.{u} Unit) 2 :=
+  ⟨initRegs 1, fun _ => AddressSpace.ofList 4 [0]⟩
+
+private def afterStore (val : ℕ) : Data (ULift.{u} Unit) 2 :=
+  ⟨initRegs val, fun _ => ⟨4, 1, Function.update (AddressSpace.ofList 4 [0]).mem 0 val⟩⟩
+
+private theorem storeOp_eval (val : ℕ) (hv : Fits 4 val) :
+    storeOp.{u}.eval 4 ⟨initRegs val, fun _ => AddressSpace.ofList 4 [0]⟩ =
+      some (afterStore.{u} val) := by
+  simp only [storeOp, Op.eval, Data.setAddressSpace, initRegs, AddressSpace.ofList,
+    AddressSpace.write?, hv, afterStore, Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1),
+    Function.update_self, List.length_singleton, Nat.zero_lt_one, and_self, ↓reduceIte,
+    Option.map_some, Option.some.injEq, Data.mk.injEq, true_and]
+  funext ⟨()⟩
+  simp only [Function.update_self]
+
+example (untouched : AddressSpace) :
+    (storeOp.{u}.mapPort portEmb.{u, v} sig_le.{u, v}).eval 4
+        (initData.{u}.embedPort portEmb.{u, v} (baseStore.{v} untouched)) =
+      some ((afterStore.{u} 1).embedPort portEmb.{u, v} (baseStore.{v} untouched)) ∧
+    ((afterStore.{u} 1).embedPort portEmb.{u, v} (baseStore.{v} untouched)).addressSpaces
+        (.up false) = untouched :=
+  ⟨(Op.eval_mapPort portEmb.{u, v} portEmb_inj.{u, v} sig_le.{u, v} (baseStore.{v} untouched) 4
+      storeOp.{u} initData.{u}).trans (congrArg (Option.map _) (storeOp_eval 1 (by decide))),
+   Function.extend_apply' _ _ _ not_mem_portEmb_false.{u, v}⟩
+
+example (untouched : AddressSpace) :
+    CodeExecPeak 4 ((Code.op storeOp.{u}).mapPort portEmb.{u, v} sig_le.{u, v})
+      (initData.{u}.embedPort portEmb.{u, v} (baseStore.{v} untouched))
+      (fun y peak =>
+        y.addressSpaces (.up false) = untouched ∧
+        (y.addressSpaces (.up true)).read? 0 = some 1 ∧
+        peak (.up true) = 1 ∧
+        peak (.up false) = untouched.frontier) 1 := by
+  have hsrc : CodeExecPeak 4 (.op storeOp.{u}) initData.{u}
+      (fun y peak => y = afterStore.{u} 1 ∧ peak (.up ()) = 1) 1 :=
+    .op (storeOp_eval 1 (by decide)) ⟨rfl, rfl⟩
+  refine (hsrc.mapPort portEmb.{u, v} portEmb_inj.{u, v} sig_le.{u, v}
+    (baseStore.{v} untouched)).mono ?_ le_rfl
+  rintro _ _ ⟨_, _, ⟨rfl, hpk⟩, rfl, rfl⟩
+  refine ⟨Function.extend_apply' _ _ _ not_mem_portEmb_false.{u, v}, ?_, ?_,
+    embedPeak_apply_notMem _ _ _ not_mem_portEmb_false.{u, v}⟩
+  · rw [show ULift.up.{v} true = portEmb.{u, v} (.up ()) from rfl, Data.embedPort]
+    dsimp only
+    rw [portEmb_inj.extend_apply]
+    simp [afterStore, AddressSpace.read?]
+  · rw [show ULift.up.{v} true = portEmb.{u, v} (.up ()) from rfl,
+      embedPeak_apply_self portEmb_inj]
+    exact hpk
+
+example (untouched : AddressSpace) :
+    ¬(randStoreCode.{u}.mapPort portEmb.{u, v} sig_le.{u, v}).ReadsWidth ∧
+    CodeExecDist 4 (randStoreCode.{u}.mapPort portEmb.{u, v} sig_le.{u, v})
+      (initData.{u}.embedPort portEmb.{u, v} (baseStore.{v} untouched))
+      (embedPeak portEmb.{u, v} (baseStore.{v} untouched) (fun _ => 1)) 2
+      (((ProbComp.unifFin 1).eval.map fun k => afterStore.{u} k.val).map
+        (Data.embedPort portEmb.{u, v} (baseStore.{v} untouched))) := by
+  have hnrw : ¬(randStoreCode.{u}.mapPort portEmb.{u, v} sig_le.{u, v}).ReadsWidth := by
+    rw [Code.readsWidth_mapPort]
+    simp [randStoreCode, storeOp, Code.ReadsWidth, Atom.ReadsWidth, Op.ReadsWidth]
+  have hr : CodeExecDist 4 (.rand (σ := srcSig.{u}) (B := .exact) (r := 2) 1 1)
+      initData.{u} (fun _ => 1) 1
+      ((ProbComp.unifFin 1).eval.map fun k => initData.{u}.set 1 k.val) :=
+    .rand (fun _ => le_rfl) (by decide)
+  have hstep : ∀ y ∈ ((ProbComp.unifFin 1).eval.map fun k => initData.{u}.set 1 k.val).support,
+      CodeExecDist 4 (.op storeOp.{u}) y (fun _ => 1) 1 (PMF.pure (afterStore.{u} (y.regs 1))) := by
+    intro y hy
+    obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hy
+    have hk : Fits 4 k.val := Nat.lt_trans k.isLt (by decide)
+    have hset : initData.{u}.set 1 k.val =
+        ⟨initRegs k.val, fun _ => AddressSpace.ofList 4 [0]⟩ :=
+      Data.ext (Function.update_idem ..) rfl
+    have hreg : (initData.{u}.set 1 k.val).regs 1 = k.val := by simp [Data.set]
+    exact (CodeExecDist.of_codeExecPeak (n := 1) (peakBound := fun _ => 1)
+      (.op (hset ▸ storeOp_eval k.val hk) ⟨congrArg afterStore hreg.symm, fun _ => le_rfl⟩)).mono
+      Nat.cast_one.le
+  have hsrc : CodeExecDist 4 randStoreCode.{u} initData.{u} (fun _ => 1) 2
+      ((ProbComp.unifFin 1).eval.map fun k => afterStore.{u} k.val) :=
+    (hr.seq hstep).congr_dist (by
+      rw [PMF.bind_map]
+      exact congrArg ((ProbComp.unifFin 1).eval.bind ·) (funext fun k => by
+        simp [initData, Data.set])) (by
+      simp only [mul_one, PMF.tsum_coe, one_add_one_eq_two, le_rfl])
+  exact ⟨hnrw, hsrc.mapPort portEmb.{u, v} portEmb_inj.{u, v} sig_le.{u, v}
+    (baseStore.{v} untouched)⟩
+
+end MapPort
+
+section Lift
+
+open scoped ENNReal Cslib.WordRAM
+open Cslib.DataStructure
+open Cslib.WordRAM (ExecBounded ExecCodeDistBounded ExecRandBounded)
+
+private abbrev sig3 : AddressSpaceSig ThreeAddressSpacePort :=
+  ThreeAddressSpaceSig (.readWrite .full) .fixed
+
+example {w : ℕ} {x : Data ThreeAddressSpacePort 2}
+    (hw : w ≤ (x.addressSpaces .state).width)
+    (h1 : 1 ≤ (x.addressSpaces .state).frontier)
+    (hregs : ∀ i, Fits w (x.regs i))
+    (hm0 : Fits w ((x.addressSpaces .state).mem 0))
+    (ha : x.regs 0 = 0) :
+    CodeExecPeak (σ := sig3) (B := .exact) w
+      (Code.ofCode ThreeAddressSpacePort.state rfl (.op (.store 0 1))) x
+      (fun z peak =>
+        (z.addressSpaces .state).mem 0 = x.regs 1 ∧
+        z.addressSpaces .input = x.addressSpaces .input ∧
+        z.addressSpaces .output = x.addressSpaces .output ∧
+        ∀ i, peak i = (x.addressSpaces i).frontier) 1 := by
+  have hb := ExecBounded.store (B := .exact) (w := w) (L := 1) (a := 0) (s := 1)
+    (x := x.toWordRAMData .state) (by simp [Data.toWordRAMData, ha])
+  refine (CodeExecPeak.of_execBounded (σ := sig3) (t := ThreeAddressSpacePort.state) rfl
+    (fun _ => hw) h1 (fun _ => hregs) (fun a ha1 => Nat.lt_one_iff.mp ha1 ▸ hm0) hb).mono ?_
+    le_rfl
+  rintro _ peak ⟨rfl, hpk⟩
+  refine ⟨by simp [Data.toWordRAMData, ha], ?_, ?_, hpk⟩
+  · exact Data.embedWordRAM_addressSpaces_ne (by simp) _ _
+  · exact Data.embedWordRAM_addressSpaces_ne (by simp) _ _
+
+private theorem realizesBounded_read :
+    Cslib.WordRAM.Realization.RealizesBounded .exact
+      (fun a : ℕ => Memory.read a)
+      (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+      (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+      (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize
+
+example :
+    ∃ (n C : ℕ) (emit : ∀ {r : ℕ}, Fin r → (Fin 1 → Fin r) → (Fin (1 + n + 1) → Fin r) →
+        Cslib.WordRAM.Code .exact r),
+      Cslib.WordRAM.Realization.Realizes.SpecBounded .exact (fun a : ℕ => Memory.read a)
+        (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+        (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+        (fun _ _ _ => True) (fun _ _ => 0) n C emit ∧
+      let r := 1 + n + 1 + 2
+      let tmp : Fin (1 + n + 1) → Fin r := Fin.castAdd 2
+      let src : Fin 1 → Fin r := fun _ => ⟨1 + n + 1, by omega⟩
+      let fReg : Fin r := ⟨1 + n + 2, by omega⟩
+      ∀ {w : ℕ} (store : AddressSpaceStore ThreeAddressSpacePort),
+        store.Bounded → (store .state).width = w → 1 ≤ (store .state).frontier → Fits w 1 →
+        ∃ bound, CodeExecPeak (σ := sig3) w
+          (Code.ofCode ThreeAddressSpacePort.state rfl (emit fReg src tmp))
+          ⟨fun i => if i = fReg then 1 else 0, store⟩
+          (fun z peak =>
+            z.regs (tmp (Fin.castAdd (n + 1) 0)) = (store .state).mem 0 ∧
+            z.regs (src 0) = 0 ∧ z.regs fReg = 1 ∧
+            z.addressSpaces = store ∧ ∀ i, peak i = (store i).frontier) bound := by
+  obtain ⟨n, C, emit, hspec₀⟩ := realizesBounded_read
+  refine ⟨n, C, emit, hspec₀, ?_⟩
+  intro r tmp src fReg w store hs hw hfr h1w
+  let x : Data ThreeAddressSpacePort r := ⟨fun i => if i = fReg then 1 else 0, store⟩
+  have hxb : x.Bounded w := ⟨fun i => by by_cases hi : i = fReg <;> simp [x, hi, h1w], hs⟩
+  have hd (i : Fin 1) (j : Fin (1 + n + 1)) : src i ≠ tmp j := fun hij => by
+    have := congrArg Fin.val hij
+    dsimp [src, tmp] at this
+    omega
+  have hf (j : Fin (1 + n + 1)) : tmp j ≠ fReg := fun hj => by
+    have := congrArg Fin.val hj
+    dsimp [fReg, tmp] at this
+    omega
+  have hsf (i : Fin 1) : src i ≠ fReg := fun h => by
+    have := congrArg Fin.val h
+    dsimp [src, fReg] at this
+    omega
+  have hxF : x.regs fReg = 1 := ite_eq_left rfl
+  have hin : x.regs ∘ src = (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding 0 :=
+    funext fun i => ite_eq_right (hsf i)
+  have hv : (Memory.spec w).ValidHistory
+      (Cslib.WordRAM.Realization.memoryState fReg (x.toWordRAMData .state))
+      ((Memory.spec w).clientHistory
+        (Cslib.WordRAM.Realization.memoryState fReg (x.toWordRAMData .state))
+        (Memory.read 0)) :=
+    ⟨show 0 < x.regs fReg from hxF ▸ Nat.one_pos, trivial⟩
+  have hnoalloc : ((Memory.spec w).clientState
+      (Cslib.WordRAM.Realization.memoryState fReg (x.toWordRAMData .state))
+      (Memory.read 0)).frontier ≤ (x.addressSpaces .state).frontier :=
+    show x.regs fReg ≤ (store .state).frontier from hxF ▸ hfr
+  have hspec : Cslib.WordRAM.Realization.Realizes.SpecBounded .exact
+      (fun a : ℕ => Memory.read a) _ _ (fun _ _ _ => True) (fun _ _ => 0) n C emit := hspec₀
+  obtain ⟨y, hexec, hm, hout, hframe⟩ :=
+    CodeExecPeak.of_realizesBounded (σ := sig3) (t := ThreeAddressSpacePort.state) rfl @hspec
+      fReg src tmp (Fin.castAdd_injective _ _) hd hf hsf
+      0 hw.ge (hxb.toWordRAMData hw.le) hin trivial hv hnoalloc
+  have hymem : y.mem = (store .state).mem := congrArg Memory.State.mem hm
+  have hyfr : y.regs fReg = 1 := (congrArg Memory.State.frontier hm).trans hxF
+  have hysrc : y.regs (src 0) = 0 :=
+    (hframe _ (hsf 0) fun j => (hd 0 j).symm).trans (ite_eq_right (hsf 0))
+  refine ⟨_, hexec.mono ?_ le_rfl⟩
+  rintro _ peak ⟨rfl, hpk⟩
+  refine ⟨hout 0, hysrc, hyfr, funext fun i => ?_, hpk⟩
+  rcases eq_or_ne i ThreeAddressSpacePort.state with rfl | hne
+  · cases hst : store .state
+    simp [x, hymem, hst]
+  · exact Data.embedWordRAM_addressSpaces_ne hne x y
+
+example {w : ℕ} {x : Data ThreeAddressSpacePort 3} (hx : x.Bounded w)
+    (hw : (x.addressSpaces .state).width = w)
+    (h1 : 1 ≤ (x.addressSpaces .state).frontier)
+    (ha : x.regs 0 = 0) :
+    let emb : Fin 2 → Fin 3 := Fin.castSucc
+    let c : Cslib.WordRAM.Code .exact 2 := .seq (.rand 1 1) (.op (.store 0 1))
+    ∃ μ, CodeExecDist (σ := sig3) w
+      ((Code.ofCode ThreeAddressSpacePort.state rfl c).rename emb) x
+      (fun i => (x.addressSpaces i).frontier) 2 μ ∧
+      ∀ z ∈ μ.support, z.regs 2 = x.regs 2 ∧
+        z.addressSpaces .input = x.addressSpaces .input := by
+  intro emb c
+  let u := (x.comap emb).toWordRAMData .state
+  have hrb : ExecRandBounded (B := .exact) w 1 c u (do
+      let k ← ProbComp.unifFin (u.regs 1)
+      pure ((u.set 1 k.val).write 0 k.val, 1 + 1)) := by
+    refine ExecRandBounded.rand_seq_det rfl (hx.1 (emb 1)) fun k => ?_
+    have hk0 : (u.set 1 k.val).regs 0 = 0 := ha
+    have hk1 : (u.set 1 k.val).regs 1 = k.val := by simp
+    simpa [hk0, hk1] using Cslib.WordRAM.ExecBoundedExact.op (B := .exact) (w := w) (L := 1)
+      (o := .store 0 1) (x := u.set 1 k.val)
+      (show (u.set 1 k.val).regs 0 < 1 by simp [hk0]) rfl
+  have hd : ExecCodeDistBounded w 1 c u _ 2 :=
+    (ExecCodeDistBounded.of_execRandBounded hrb).mono <| by
+      rw [ProbComp.expect_bind]
+      simp [ProbComp.expect_pure, ProbComp.expect_const]
+  have hlift := CodeExecDist.of_execCodeDistBounded (σ := sig3)
+    (t := ThreeAddressSpacePort.state) (x := x.comap emb)
+    (peakBound := fun i => (x.addressSpaces i).frontier) rfl
+    (fun _ => le_rfl) (fun _ => hw.ge) h1 (fun _ i => hx.1 (emb i))
+    (fun a _ => (hx.toWordRAMData hw.le).2 a) hd
+  refine ⟨_, hlift.rename (Fin.castSucc_injective 2), fun z hz => ?_⟩
+  obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
+  obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  refine ⟨Data.extend_regs_of_notMem _ _ (by decide), ?_⟩
+  exact Data.embedWordRAM_addressSpaces_ne (by simp) _ _
+
+end Lift
 
 end CslibFrontierTests.WordRAMAddressSpaceStructured

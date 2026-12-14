@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
+public import CslibFrontier.Computability.WordRAM.ExpandCode
+public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Trace
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -22,9 +21,8 @@ import CslibFrontier.Tactic.SuppCases
 
 Provides computable register/memory embeddings (`embedData`, `shiftAddr`, `memInsert`),
 trailing range and scratch register zeroing (`clearRangeCode`, `clearScratchCode`), generic
-macro-expansion (`expandCode`, `expandRCodeWithGrow`, `expandRCode`) across deterministic,
-bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-structured dispatch
-(`ofProgramCode`).
+macro-expansion (`expandCode`) across deterministic, bounded, trace, and randomized Word-RAM
+judgments, and flat-to-structured dispatch (`ofProgramCode`).
 
 ## Main definitions
 
@@ -33,29 +31,24 @@ bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-struct
   table insertion.
 * `Cslib.WordRAM.FourRussians.clearRangeCode`, `Cslib.WordRAM.FourRussians.clearScratchCode`:
   zeroing consecutive registers or trailing scratch registers.
-* `Cslib.WordRAM.FourRussians.expandCode`, `Cslib.WordRAM.FourRussians.expandRCodeWithGrow`,
-  `Cslib.WordRAM.FourRussians.expandRCode`, `Cslib.WordRAM.FourRussians.Code.AllOps`,
-  `Cslib.WordRAM.FourRussians.RCode.AllOps`, `Cslib.WordRAM.FourRussians.RCode.IsShrinkFree`:
-  basis-polymorphic macro-expansion and static code predicates.
+* `Cslib.WordRAM.expandCode`, `Cslib.WordRAM.FourRussians.Code.AllOps`:
+  basis-polymorphic macro-expansion and static operation predicate.
 * `Cslib.WordRAM.FourRussians.ofProgramCode`: fixed-`p` PC-dispatch interpreter for flat programs.
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.memInsert_clear_top`,
-  `Cslib.WordRAM.FourRussians.demonicGrow_memInsert`: table insertion and demonic-growth lifting.
+* `Cslib.WordRAM.FourRussians.memInsert_clear_top`: clearing the top virtual cell commutes with
+  `memInsert` above the inserted region.
 * `Cslib.WordRAM.FourRussians.clearRangeCode_execBounded`,
   `Cslib.WordRAM.FourRussians.clearScratchCode_execWithin`: scratch-clearing specifications.
-* `Cslib.WordRAM.FourRussians.Code.allOps_true`, `Cslib.WordRAM.FourRussians.RCode.allOps_true`,
-  `Cslib.WordRAM.FourRussians.expandCode_not_readsWidth`,
-  `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_not_readsWidth`: universal `AllOps` witnesses
-  and width-blindness preservation under macro expansion.
+* `Cslib.WordRAM.FourRussians.Code.allOps_true`,
+  `Cslib.WordRAM.FourRussians.expandCode_not_readsWidth`: universal `AllOps` witness and
+  width-blindness preservation under macro expansion.
 * `Cslib.WordRAM.FourRussians.expandCode_traceExec`,
   `Cslib.WordRAM.FourRussians.expandCode_execBounded`,
   `Cslib.WordRAM.FourRussians.expandCode_execRandBounded_inv`,
-  `Cslib.WordRAM.FourRussians.expandCode_execCodeDist_inv`,
-  `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_demonicExec_if`,
-  `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_execRCodeDist_if`: dilated semantic lifting
-  across trace, bounded, randomized, and resizable Word-RAM executions.
+  `Cslib.WordRAM.FourRussians.expandCode_execCodeDist_inv`: dilated semantic lifting across trace,
+  bounded, and randomized Word-RAM executions.
 * `Cslib.WordRAM.FourRussians.ofProgramCode_execBounded`,
   `Cslib.WordRAM.FourRussians.pc_lt_of_exec`: flat-to-structured dispatch correctness and PC
   bounds.
@@ -66,7 +59,6 @@ public section
 namespace Cslib.WordRAM.FourRussians
 
 open Cslib.WordRAM
-open Cslib.WordRAM.Resizable
 open Cslib.Probability
 open scoped ENNReal
 
@@ -111,6 +103,15 @@ theorem embedData_bounded {r s w : ℕ} {extra : Fin s → ℕ} {x : Data r}
     (he : ∀ j, Fits w (extra j)) (hx : x.Bounded w) : (embedData extra x).Bounded w :=
   ⟨Fin.addCases (fun i => by simpa [embedData] using hx.1 i)
     (fun j => by simpa [embedData] using he j), hx.2⟩
+
+/-- Reconstruct `d` as `embedData aux (d.comap _)` when its auxiliary register tail equals
+`aux`. -/
+theorem embedData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : Data (r + nAux)}
+    (h : ∀ j, d.regs (Fin.natAdd r j) = aux j) :
+    d = embedData aux (d.comap (Fin.castAdd nAux)) :=
+  Data.ext (funext fun reg => Fin.addCases
+    (fun _ => by simp only [embedData, Fin.append_left, Data.comap, Function.comp_apply])
+    (fun j => by simp only [embedData, Fin.append_right, h j]) reg) rfl
 
 /-- Open a gap `[base, base + len)` in addresses while keeping `[0, base)` unchanged. -/
 @[expose] def shiftAddr (base len a : ℕ) : ℕ :=
@@ -170,29 +171,6 @@ theorem memInsert_clear_top {base len fr : ℕ} (tabMem mem : ℕ → ℕ) (hfr 
   rw [shiftAddr_ge hfr.le]
   simp only [clear, memInsert]
   split_ifs <;> first | rfl | omega
-
-theorem demonicGrow_memInsert {w base len fr : ℕ} {tabMem mem mem'' : ℕ → ℕ} (hbase : base ≤ fr)
-    (h : DemonicGrow w (shiftAddr base len fr) 1 (memInsert base len tabMem mem) mem'') :
-    ∃ mem', DemonicGrow w fr 1 mem mem' ∧ memInsert base len tabMem mem' = mem'' := by
-  rw [shiftAddr_ge hbase] at h
-  let mem' : ℕ → ℕ := fun a => if a < fr then mem a else if a = fr then mem'' (fr + len) else 0
-  refine ⟨mem', ⟨fun a ha => by simp [mem', ha], fun a hlo hhi => ?_, fun a ha => ?_⟩, ?_⟩
-  · have haf : a = fr := by omega
-    rw [haf]
-    simpa [mem', haf] using h.2.1 (fr + len) le_rfl (by omega)
-  · simp [mem', show ¬a < fr by omega, show a ≠ fr by omega]
-  · ext a
-    by_cases ha1 : a < base
-    · simpa [memInsert, ha1, mem', show a < fr by omega] using (h.1 a (by omega)).symm
-    · by_cases ha2 : a < base + len
-      · simpa [memInsert, ha1, ha2] using (h.1 a (by omega)).symm
-      · by_cases ha3 : a < fr + len
-        · simpa [memInsert, ha1, ha2, mem', show a - len < fr by omega] using (h.1 a ha3).symm
-        · by_cases ha4 : a = fr + len
-          · subst ha4
-            simp [memInsert, ha1, ha2, mem']
-          · simp [memInsert, ha1, ha2, mem', show ¬a - len < fr by omega,
-              show a - len ≠ fr by omega, h.2.2 a (by omega)]
 
 /-- Zero `k` consecutive registers starting at `base`. -/
 def clearRangeCode {B : Basis} {N : ℕ} (base : ℕ) : (k : ℕ) → base + k ≤ N → Code B N
@@ -264,48 +242,7 @@ theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
       simpa [embedData, Fin.append_right] using hzero _ (by simp) hhi
   exact heq ▸ hy.toExecWithin
 
-/-! ## §2. Generic Macro-Expansion (`expandCode` / `expandRCode`) -/
-
-/-- Replace every `.op o` in `Code B r` by `compileOp o` and rename conditions and `rand`
-registers along `liftReg`. -/
-@[expose] def expandCode {B B' : Basis} {r r' : ℕ}
-    (compileOp : Op B r → Code B' r') (liftReg : Fin r → Fin r') : Code B r → Code B' r'
-  | .skip => .skip
-  | .op o => compileOp o
-  | .rand dst src => .rand (liftReg dst) (liftReg src)
-  | .seq c₁ c₂ => .seq (expandCode compileOp liftReg c₁) (expandCode compileOp liftReg c₂)
-  | .branch t pos neg =>
-    .branch (t.rename liftReg) (expandCode compileOp liftReg pos)
-      (expandCode compileOp liftReg neg)
-  | .loop t body => .loop (t.rename liftReg) (expandCode compileOp liftReg body)
-  | .loopUntil t body => .loopUntil (t.rename liftReg) (expandCode compileOp liftReg body)
-
-/-- General resizable code expansion replacing `.op o` by `compileOp o` and `.grow dst` by
-`compileGrow dst`, and renaming conditions and `rand` registers along `liftReg`. -/
-@[expose] def expandRCodeWithGrow {B B' : Basis} {r r' : ℕ}
-    (compileOp : Op B r → RCode B' r') (compileGrow : Fin r → RCode B' r')
-    (liftReg : Fin r → Fin r') : RCode B r → RCode B' r'
-  | .skip => .skip
-  | .op o => compileOp o
-  | .grow dst => compileGrow dst
-  | .shrink => .shrink
-  | .rand dst src => .rand (liftReg dst) (liftReg src)
-  | .seq c₁ c₂ =>
-    .seq (expandRCodeWithGrow compileOp compileGrow liftReg c₁)
-      (expandRCodeWithGrow compileOp compileGrow liftReg c₂)
-  | .branch t pos neg =>
-    .branch (t.rename liftReg) (expandRCodeWithGrow compileOp compileGrow liftReg pos)
-      (expandRCodeWithGrow compileOp compileGrow liftReg neg)
-  | .loop t body =>
-    .loop (t.rename liftReg) (expandRCodeWithGrow compileOp compileGrow liftReg body)
-  | .loopUntil t body =>
-    .loopUntil (t.rename liftReg) (expandRCodeWithGrow compileOp compileGrow liftReg body)
-
-/-- Resizable counterpart to `expandCode`: replace `.op o` by `compileOp o` and rename
-conditions, `rand`, and `grow` registers along `liftReg`. -/
-abbrev expandRCode {B B' : Basis} {r r' : ℕ}
-    (compileOp : Op B r → RCode B' r') (liftReg : Fin r → Fin r') : RCode B r → RCode B' r' :=
-  expandRCodeWithGrow compileOp (fun dst => .grow (liftReg dst)) liftReg
+/-! ## §2. Generic Macro-Expansion (`expandCode`) -/
 
 /-- Predicate requiring every operation node inside `c` to satisfy `P`. -/
 @[expose] def Code.AllOps {B : Basis} {r : ℕ} (P : Op B r → Prop) : Code B r → Prop
@@ -318,40 +255,12 @@ abbrev expandRCode {B B' : Basis} {r r' : ℕ}
 theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
     Code.AllOps (fun _ => True) c := by induction c <;> simp_all [Code.AllOps]
 
-/-- Predicate requiring every operation node inside `c` to satisfy `P`. -/
-@[expose] def RCode.AllOps {B : Basis} {r : ℕ} (P : Op B r → Prop) : RCode B r → Prop
-  | .skip | .grow _ | .shrink | .rand _ _ => True
-  | .op o => P o
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => RCode.AllOps P c₁ ∧ RCode.AllOps P c₂
-  | .loop _ body | .loopUntil _ body => RCode.AllOps P body
-
-/-- Every `RCode` satisfies the trivial all-true `RCode.AllOps` predicate. -/
-theorem RCode.allOps_true {B : Basis} {r : ℕ} (c : RCode B r) :
-    RCode.AllOps (fun _ => True) c := by induction c <;> simp_all [RCode.AllOps]
-
 /-- `expandCode` preserves width-blindness (`¬ReadsWidth`) when `compileOp` does on every op. -/
 theorem expandCode_not_readsWidth {B B' : Basis} {r r' : ℕ}
     {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} {c : Code B r}
     (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth) (hc : ¬c.ReadsWidth) :
     ¬(expandCode compileOp liftReg c).ReadsWidth := by
   induction c <;> simp_all [expandCode, Code.ReadsWidth]
-
-/-- `expandRCodeWithGrow` preserves width-blindness (`¬ReadsWidth`) when `compileOp` and
-`compileGrow` do. -/
-theorem expandRCodeWithGrow_not_readsWidth {B B' : Basis} {r r' : ℕ}
-    {compileOp : Op B r → RCode B' r'} {compileGrow : Fin r → RCode B' r'}
-    {liftReg : Fin r → Fin r'} {c : RCode B r}
-    (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth)
-    (hGrow : ∀ dst, ¬(compileGrow dst).ReadsWidth) (hc : ¬c.ReadsWidth) :
-    ¬(expandRCodeWithGrow compileOp compileGrow liftReg c).ReadsWidth := by
-  induction c <;> simp_all [expandRCodeWithGrow, RCode.ReadsWidth]
-
-/-- Predicate stating that `c` contains no `RCode.shrink` nodes. -/
-@[expose] def RCode.IsShrinkFree {B : Basis} {r : ℕ} : RCode B r → Prop
-  | .skip | .op _ | .grow _ | .rand _ _ => True
-  | .shrink => False
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => RCode.IsShrinkFree c₁ ∧ RCode.IsShrinkFree c₂
-  | .loop _ body | .loopUntil _ body => RCode.IsShrinkFree body
 
 private theorem expandCode_traceExec_aux {B B' : Basis} {r r' w K : ℕ}
     {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
@@ -700,18 +609,6 @@ private theorem cond_of_reg_eq {r r' : ℕ} {liftReg : Fin r → Fin r'} {emb : 
     (t : Cond r) (d : Data r) : (t.rename liftReg).Holds (emb d) ↔ t.Holds d := by
   cases t <;> simp [Cond.rename, Cond.Holds, hreg]
 
-private theorem rreg_of_set_eq {r r' : ℕ} {liftReg : Fin r → Fin r'} {embR : RData r → RData r'}
-    (hset : ∀ x (i : Fin r) v, embR (x.set i v) = (embR x).set (liftReg i) v)
-    (x : RData r) (i : Fin r) : (embR x).regs (liftReg i) = x.regs i := by
-  have h := congrArg (fun z => z.regs (liftReg i)) (hset x i (x.regs i))
-  have hself : x.set i (x.regs i) = x := RData.ext (Function.update_eq_self i x.regs) rfl rfl
-  simpa [hself] using h
-
-private theorem rcond_of_reg_eq {r r' : ℕ} {liftReg : Fin r → Fin r'}
-    {embR : RData r → RData r'} (hreg : ∀ x (i : Fin r), (embR x).regs (liftReg i) = x.regs i)
-    (t : Cond r) (x : RData r) : (t.rename liftReg).Holds (embR x).toData ↔ t.Holds x.toData := by
-  cases t <;> simp [Cond.rename, Cond.Holds, hreg]
-
 theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
     {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
     (Inv : Data r → Prop) (OpOk : Op B r → Prop) (hK : 1 ≤ K)
@@ -742,150 +639,61 @@ theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
     hCode hinv h
   exact ⟨m', hm', hrm.1, hrm.2.1, hrm.2.2.1⟩
 
-private theorem expandCode_execRand_inv {B B' : Basis} {r r' w K : ℕ}
-    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
-    (Inv : Data r → Prop) (OpOk : Op B r → Prop) (hK : 1 ≤ K)
-    (hcond : ∀ (t : Cond r) x, (t.rename liftReg).Holds (emb x) ↔ t.Holds x)
-    (hreg : ∀ d (i : Fin r), (emb d).regs (liftReg i) = d.regs i)
-    (hset : ∀ d (i : Fin r) v, emb (d.set i v) = (emb d).set (liftReg i) v)
-    (hInv_set : ∀ d (dst src : Fin r) v, Inv d → v ≤ d.regs src → Inv (d.set dst v))
-    (hOp : ∀ o x y, OpOk o → Inv x → o.eval w x = some y →
-      ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
-    {c : Code B r} (hCode : Code.AllOps OpOk c) {x : Data r} (hinv : Inv x)
-    {m : ProbComp (Data r × ℕ)} (h : ExecRand w c x m) : ∃ m',
-      ExecRand w (expandCode compileOp liftReg c) (emb x) m' ∧ RandMatch emb Inv K m m' :=
-  expandCode_execRand_gen (instructionSet w B r).eval (instructionSet w B' r').eval
-    (evalGenericOp w) (evalGenericOp w) emb Inv OpOk hK hcond hreg hset hInv_set
-    (fun o x _ hok hinv hro => by
-      simp only [evalGenericOp, Option.map_eq_some_iff] at hro
-      obtain ⟨y, ho, rfl⟩ := hro
-      obtain ⟨⟨n, hn, hex⟩, hy'⟩ := hOp o x y hok hinv ho
-      exact ⟨y, n, rfl, hn, hy', hex.execRand⟩)
-    (fun dst src x _ hro => let ⟨hf, hm⟩ := evalGenericOp_rand (B := B) hro
-      ⟨hf, hm, by simp [evalGenericOp, hreg, hf]⟩) hCode hinv h
-
-private theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
+/-- Simple linear scaling inequality `K * a + 2 ≤ K * (a + 2)` in `ℝ≥0∞` for `1 ≤ K`. -/
+theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
     (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
   rw [mul_add]
   exact add_le_add le_rfl (nat_le_mul_of_one_le (c := 2) hK)
 
-private theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
+/-- Linear scaling inequality for geometric-exit loop bounds in `ℝ≥0∞` for `1 ≤ K`. -/
+theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
     ((K : ℝ≥0∞) * B + 2) / p + 2 ≤ (K : ℝ≥0∞) * ((B + 2) / p + 2) := by
   rw [div_eq_mul_inv, div_eq_mul_inv, mul_add, ← mul_assoc (K : ℝ≥0∞) (B + 2)]
   exact add_le_add (mul_le_mul_left (mul_add_two_le hK B) p⁻¹) (nat_le_mul_of_one_le (c := 2) hK)
 
-private structure LoopSpec {α : Type} (holds : α → Prop)
-    (stateInv : (α → Prop) → (α → Prop) → α → Prop) (iter : (α → PMF α) → ℕ → α → PMF α)
-    (exit : (α → PMF α) → α → PMF α) : Prop where
-  stateInv_iff : ∀ {I Q x}, stateInv I Q x ↔ (holds x ∧ I x) ∨ (¬holds x ∧ Q x)
-  iter_zero : ∀ μ x, iter μ 0 x = PMF.pure x
-  iter_succ_holds : ∀ {μ k x}, holds x → iter μ (k + 1) x = (μ x).bind (iter μ k)
-  iter_succ_not_holds : ∀ {μ k x}, ¬holds x → iter μ (k + 1) x = iter μ k x
-  exit_apply : ∀ {I Q μ p x y}, 0 < p → p ≠ ⊤ →
-    (∀ z, I z → holds z → ∀ w ∈ (μ z).support, stateInv I Q w) →
-    (∀ z, I z → holds z → p ≤ (μ z).toOuterMeasure {w | ¬holds w}) →
-    stateInv I Q x → exit μ x y = ⨆ k, ({w | ¬holds w}).indicator (iter μ k x) y
-  mem_support_exit : ∀ {I Q μ p x y}, 0 < p → p ≠ ⊤ →
-    (∀ z, I z → holds z → ∀ w ∈ (μ z).support, stateInv I Q w) →
-    (∀ z, I z → holds z → p ≤ (μ z).toOuterMeasure {w | ¬holds w}) →
-    stateInv I Q x → y ∈ (exit μ x).support → ∃ k, y ∈ (iter μ k x).support
-
-private theorem loopSpec_data {r : ℕ} (cond : Cond r) :
-    LoopSpec cond.Holds (LoopStateInv cond) (loopIterPMF cond) (loopExitPMF cond) where
-  stateInv_iff := Iff.rfl
-  iter_zero _ _ := loopIterPMF_zero cond _ _
-  iter_succ_holds hc := by simp [loopIterPMF_succ, loopStepPMF_of_holds hc]
-  iter_succ_not_holds hc := by simp [loopIterPMF_succ, loopStepPMF_of_not_holds hc]
-  exit_apply hp hpt hi hpx hx := loopExitPMF_apply_of_hasSum
-    (hasSum_loopExitDensity hp hpt hi hpx hx) _
-  mem_support_exit hp hpt hi hpx hx hy := (mem_support_loopExitPMF hp hpt hi hpx hx hy).2
-
-private theorem loopSpec_rdata {r : ℕ} (cond : Cond r) :
-    LoopSpec (fun z => cond.Holds z.toData) (RLoopStateInv cond) (loopIterRPMF cond)
-      (loopExitRPMF cond) where
-  stateInv_iff := Iff.rfl
-  iter_zero _ _ := loopIterRPMF_zero cond _ _
-  iter_succ_holds hc := by simp [loopIterRPMF_succ, loopStepRPMF_of_holds hc]
-  iter_succ_not_holds hc := by simp [loopIterRPMF_succ, loopStepRPMF_of_not_holds hc]
-  exit_apply hp hpt hi hpx hx := loopExitRPMF_apply_of_hasSum
-    (hasSum_loopExitRDensity hp hpt hi hpx hx) _
-  mem_support_exit hp hpt hi hpx hx hy := (mem_support_loopExitRPMF hp hpt hi hpx hx hy).2
-
-private theorem loopIter_map_gen {α β : Type} {hA sA itA exA hB sB itB exB}
-    (L : LoopSpec (α := α) hA sA itA exA) (L' : LoopSpec (α := β) hB sB itB exB) (emb : α → β)
-    (hcond : ∀ z, hB (emb z) ↔ hA z) (μ : α → PMF α) (μ' : β → PMF β)
-    (hμ : ∀ z, μ' (emb z) = (μ z).map emb) (k : ℕ) (z : α) :
-    itB μ' k (emb z) = (itA μ k z).map emb := by
-  induction k generalizing z with
-  | zero => simp [L.iter_zero, L'.iter_zero, PMF.pure_map]
-  | succ k ih =>
-    by_cases hc : hA z
-    · simp only [L'.iter_succ_holds ((hcond z).mpr hc), L.iter_succ_holds hc, hμ z, PMF.map_bind,
-        PMF.bind_map]
-      exact PMF.bind_congr_on_support _ _ _ fun y _ => ih y
-    · simp only [L'.iter_succ_not_holds (mt (hcond z).mp hc), L.iter_succ_not_holds hc, ih z]
-
-private theorem loopIter_support_gen {α : Type} {hA sA itA exA}
-    (L : LoopSpec (α := α) hA sA itA exA) (Inv : α → Prop) {I Q : α → Prop} {μ : α → PMF α}
-    (hinv : ∀ z, I z → hA z → ∀ y ∈ (μ z).support, sA I Q y)
-    (hinv_I : ∀ z, I z → hA z → Inv z → ∀ y ∈ (μ z).support, Inv y) :
-    ∀ k z, sA I Q z → Inv z → ∀ w ∈ (itA μ k z).support, Inv w
-  | 0, _, _, hIz, _, hw => (PMF.mem_support_pure_iff _ _).1 (L.iter_zero _ _ ▸ hw) ▸ hIz
-  | k + 1, z, hst, hIz, w, hw => by
-    by_cases hc : hA z
-    · rw [L.iter_succ_holds hc, PMF.mem_support_bind_iff] at hw
-      rcases hw with ⟨u, hu, hwu⟩
-      rcases L.stateInv_iff.mp hst with ⟨_, hI⟩ | ⟨hc0, _⟩
-      · exact loopIter_support_gen L Inv hinv hinv_I k u (hinv z hI hc u hu)
-          (hinv_I z hI hc hIz u hu) w hwu
-      · exact absurd hc hc0
-    · rw [L.iter_succ_not_holds hc] at hw
-      exact loopIter_support_gen L Inv hinv hinv_I k z hst hIz w hw
-
-private theorem loopExit_geom_lift {α β : Type} {hA sA itA exA hB' sB itB exB}
-    (L : LoopSpec (α := α) hA sA itA exA) (L' : LoopSpec (α := β) hB' sB itB exB) (emb : α → β)
+private theorem loopExit_geom_lift {α β : Type} (hA : α → Prop) (hB' : β → Prop) (emb : α → β)
     (emb_inj : Function.Injective emb) (Inv : α → Prop) {I Q : α → Prop} {μ_body : α → PMF α}
     {T_body : α → ℝ≥0∞} {B_body p_exit : ℝ≥0∞} {K : ℕ} {x : α} {G_body : β → PMF β → ℝ≥0∞ → Prop}
-    (hcond : ∀ z, hB' (emb z) ↔ hA z) (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (hcond : ∀ z, hB' (emb z) ↔ hA z) (hp_pos : 0 < p_exit)
     (ih_body : ∀ z, I z → hA z → Inv z →
       G_body (emb z) ((μ_body z).map emb) ((K : ℝ≥0∞) * T_body z) ∧ ∀ y ∈ (μ_body z).support, Inv y)
     (hB : ∀ z, I z → hA z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → hA z → ∀ y ∈ (μ_body z).support, sA I Q y)
+    (hinv : ∀ z, I z → hA z → ∀ y ∈ (μ_body z).support, PMF.LoopStateInv hA I Q y)
     (hp_exit : ∀ z, I z → hA z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬hA y})
-    (hx : sA I Q x) (hinv_x : Inv x) :
+    (hx : PMF.LoopStateInv hA I Q x) (hinv_x : Inv x) :
     let I' : β → Prop := fun z' => ∃ z, z' = emb z ∧ I z ∧ Inv z
     let Q' : β → Prop := fun z' => ∃ z, z' = emb z ∧ Q z ∧ Inv z
     let μ' : β → PMF β := Function.extend emb (fun z => (μ_body z).map emb) PMF.pure
     let T' : β → ℝ≥0∞ := Function.extend emb (fun z => (K : ℝ≥0∞) * T_body z) (fun _ => 0)
     (∀ z', I' z' → hB' z' → G_body z' (μ' z') (T' z')) ∧
     (∀ z', I' z' → hB' z' → T' z' ≤ K * B_body) ∧
-    (∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, sB I' Q' y') ∧
+    (∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, PMF.LoopStateInv hB' I' Q' y') ∧
     (∀ z', I' z' → hB' z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬hB' y'}) ∧
-    sB I' Q' (emb x) ∧ exB μ' (emb x) = (exA μ_body x).map emb ∧
-    ∀ y ∈ (exA μ_body x).support, Inv y := by
+    PMF.LoopStateInv hB' I' Q' (emb x) ∧
+    PMF.loopExit hB' μ' (emb x) = (PMF.loopExit hA μ_body x).map emb ∧
+    ∀ y ∈ (PMF.loopExit hA μ_body x).support, Inv y := by
   classical
   intro I' Q' μ' T'
   have hμ : ∀ z, μ' (emb z) = (μ_body z).map emb := fun z => emb_inj.extend_apply _ _ z
   have hinv_I : ∀ z, I z → hA z → Inv z → ∀ y ∈ (μ_body z).support, Inv y :=
     fun z hI hc hIz => (ih_body z hI hc hIz).2
-  have hinv' : ∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, sB I' Q' y' := by
+  have hinv' : ∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, PMF.LoopStateInv hB' I' Q' y' := by
     rintro z' ⟨z, rfl, hI, hIz⟩ hc y' hy'
     rw [hμ z, PMF.mem_support_map_iff] at hy'
     rcases hy' with ⟨y, hy, rfl⟩
     have hyI := hinv_I z hI ((hcond z).mp hc) hIz y hy
-    rcases L.stateInv_iff.mp (hinv z hI ((hcond z).mp hc) y hy) with ⟨hyc, hyI'⟩ | ⟨hyc, hyQ⟩
-    · exact L'.stateInv_iff.mpr (Or.inl ⟨(hcond y).mpr hyc, y, rfl, hyI', hyI⟩)
-    · exact L'.stateInv_iff.mpr (Or.inr ⟨mt (hcond y).mp hyc, y, rfl, hyQ, hyI⟩)
+    rcases hinv z hI ((hcond z).mp hc) y hy with ⟨hyc, hyI'⟩ | ⟨hyc, hyQ⟩
+    · exact Or.inl ⟨(hcond y).mpr hyc, y, rfl, hyI', hyI⟩
+    · exact Or.inr ⟨mt (hcond y).mp hyc, y, rfl, hyQ, hyI⟩
   have hpx' : ∀ z', I' z' → hB' z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬hB' y'} := by
     rintro z' ⟨z, rfl, hI, _⟩ hc
     rw [hμ z, PMF.toOuterMeasure_map_apply]
     simpa only [Set.preimage_ofPred_eq, hcond] using hp_exit z hI ((hcond z).mp hc)
-  have hst' : sB I' Q' (emb x) := by
-    rcases L.stateInv_iff.mp hx with ⟨hc, hI⟩ | ⟨hc, hQ⟩
-    · exact L'.stateInv_iff.mpr (Or.inl ⟨(hcond x).mpr hc, x, rfl, hI, hinv_x⟩)
-    · exact L'.stateInv_iff.mpr (Or.inr ⟨mt (hcond x).mp hc, x, rfl, hQ, hinv_x⟩)
+  have hst' : PMF.LoopStateInv hB' I' Q' (emb x) :=
+    hx.imp (fun ⟨hc, hI⟩ => ⟨(hcond x).mpr hc, x, rfl, hI, hinv_x⟩)
+      (fun ⟨hc, hQ⟩ => ⟨mt (hcond x).mp hc, x, rfl, hQ, hinv_x⟩)
   refine ⟨fun z' ⟨z, hzeq, hI, hIz⟩ hc => ?_, fun z' ⟨z, hzeq, hI, _⟩ hc => ?_, hinv', hpx',
-      hst', ?_, fun y hy => ?_⟩
+    hst', PMF.loopExit_map (cond := hA) (cond' := hB') hcond (fun z _ => hμ z) x, fun y hy => ?_⟩
   · subst hzeq
     dsimp only [T']
     rw [emb_inj.extend_apply _ _ z, hμ]
@@ -894,25 +702,8 @@ private theorem loopExit_geom_lift {α β : Type} {hA sA itA exA hB' sB itB exB}
     dsimp only [T']
     rw [emb_inj.extend_apply _ _ z]
     exact mul_le_mul_of_nonneg_left (hB z hI ((hcond z).mp hc)) (by positivity)
-  · ext y'
-    rw [L'.exit_apply hp_pos hp_top hinv' hpx' hst']
-    by_cases hy' : ∃ y, emb y = y'
-    · obtain ⟨y, rfl⟩ := hy'
-      rw [PMF.map_apply_of_injective _ emb_inj, L.exit_apply hp_pos hp_top hinv hp_exit hx]
-      refine iSup_congr fun k => ?_
-      rw [loopIter_map_gen L L' emb hcond μ_body μ' hμ k x, Set.indicator_apply,
-        Set.indicator_apply]
-      simp only [Set.mem_ofPred_eq, hcond y, PMF.map_apply_of_injective _ emb_inj]
-    · have hz : ∀ p : PMF α, (p.map emb) y' = 0 := fun p =>
-        (PMF.apply_eq_zero_iff _ _).mpr fun h => by
-          rcases (PMF.mem_support_map_iff _ _ _).1 h with ⟨y, _, rfl⟩
-          exact hy' ⟨y, rfl⟩
-      rw [hz, ← nonpos_iff_eq_zero, iSup_le_iff]
-      intro k
-      rw [loopIter_map_gen L L' emb hcond μ_body μ' hμ k x, Set.indicator_apply]
-      split_ifs <;> simp [hz]
-  · obtain ⟨k, hk⟩ := L.mem_support_exit hp_pos hp_top hinv hp_exit hx hy
-    exact loopIter_support_gen L Inv hinv hinv_I k x hx hinv_x y hk
+  · obtain ⟨_, k, hk⟩ := PMF.mem_support_loopExit hp_pos hinv hp_exit hx hy
+    exact PMF.loopIter_support_of_preserves hinv hinv_I k hx hinv_x y hk
 
 private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {cond : Cond r}
     {body' : Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
@@ -924,20 +715,22 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
       ExecCodeDist w body' (emb z) ((μ_body z).map emb) ((K : ℝ≥0∞) * T_body z) ∧
         ∀ y ∈ (μ_body z).support, Inv y)
     (hB : ∀ z, I z → cond.Holds z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z →
+      ∀ y ∈ (μ_body z).support, PMF.LoopStateInv cond.Holds I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z →
       p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
-    (hx : LoopStateInv cond I Q x) (hinv_x : Inv x) :
+    (hx : PMF.LoopStateInv cond.Holds I Q x) (hinv_x : Inv x) :
     ExecCodeDist w (.loop (cond.rename liftReg) body') (emb x)
-      ((loopExitPMF cond μ_body x).map emb) ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) ∧
-      ∀ y ∈ (loopExitPMF cond μ_body x).support, Inv y := by
-  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift (loopSpec_data cond)
-    (loopSpec_data (cond.rename liftReg)) emb emb_inj Inv (G_body := ExecCodeDist w body')
-    (hcond cond) hp_pos hp_top ih_body hB hinv hp_exit hx hinv_x
+      ((PMF.loopExit cond.Holds μ_body x).map emb) ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) ∧
+      ∀ y ∈ (PMF.loopExit cond.Holds μ_body x).support, Inv y := by
+  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift cond.Holds
+    (cond.rename liftReg).Holds emb emb_inj Inv (G_body := ExecCodeDist w body')
+    (hcond cond) hp_pos ih_body hB hinv hp_exit hx hinv_x
   exact ⟨(ExecCodeDist.loop_geometric _ _ hp_pos hp_top hbody' hB' hinv' hpx' hx').congr_dist
     heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
 
-private theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
+/-- Lift sequential PMF composition through an injective state embedding `emb`. -/
+theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
     {R : PMF β → ℝ≥0∞ → Prop} (emb : α → β) (emb_inj : Function.Injective emb) (Inv : α → Prop)
     (K : ℕ) {μ₁ : PMF α} {μ₂ : α → PMF α} {T₂ : α → ℝ≥0∞} {T₀ T₀' : ℝ≥0∞}
     (hle : T₀ ≤ (K : ℝ≥0∞) * T₀') (hcongr : ∀ {μ₁' μ₂' T₁' T₂'}, μ₁' = μ₂' → T₁' ≤ T₂' →
@@ -975,26 +768,44 @@ private theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ 
     rcases hz with ⟨y, hy, hzy⟩
     exact (ih₂ y hy (hInv₁ y hy)).2 z hzy
 
-theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
-    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
-    (emb_inj : Function.Injective emb) (Inv : Data r → Prop) (OpOk : Op B r → Prop) (hK : 1 ≤ K)
+/-- Parametric distributional macro-expansion simulation lowering `ExecCodeDistBy` over a custom
+source evaluator (`evSrc`/`evRandSrc`, matching `evalGenericOp` on `.inr`) into `ExecCodeDist w`
+on `expandCode compileOp liftReg c`. -/
+theorem expandCode_execCodeDistBy_inv {B B' : Basis} {r r' w K : ℕ}
+    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'}
+    (evSrc : GenericOp B r → Data r → Option (Data r))
+    (evRandSrc : GenericOp B r → Data r → Option (ProbComp (Data r)))
+    (emb : Data r → Data r') (emb_inj : Function.Injective emb) (Inv : Data r → Prop)
+    (OpOk : Op B r → Prop) (hK : 1 ≤ K)
     (hset : ∀ d (i : Fin r) v, emb (d.set i v) = (emb d).set (liftReg i) v)
     (hInv_set : ∀ d (dst src : Fin r) v, Inv d → v ≤ d.regs src → Inv (d.set dst v))
-    (hOp : ∀ o x y, OpOk o → Inv x → o.eval w x = some y →
-      ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
+    (hOp : ∀ o x m₀, OpOk o → Inv x → evRandSrc (.inl o) x = some m₀ →
+      ∃ y, m₀ = pure y ∧ ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
+    (hRand : ∀ (dst src : Fin r) x m₀, evRandSrc (.inr (dst, src)) x = some m₀ →
+      evalGenericOp (B := B) w (.inr (dst, src)) x = some m₀)
     {c : Code B r} (hCode : Code.AllOps OpOk c) {x : Data r} (hinv : Inv x) {μ : PMF (Data r)}
-    {T : ℝ≥0∞} (h : ExecCodeDist w c x μ T) : ExecCodeDist w (expandCode compileOp liftReg c)
-      (emb x) (μ.map emb) ((K : ℝ≥0∞) * T) ∧ ∀ y ∈ μ.support, Inv y := by
+    {T : ℝ≥0∞}
+    (h : ExecCodeDistBy (Cslib.Program.ExecRand
+      (I := { instructionSet w B r with eval := evSrc }) evRandSrc) c x μ T) :
+    ExecCodeDist w (expandCode compileOp liftReg c) (emb x) (μ.map emb) ((K : ℝ≥0∞) * T) ∧
+      ∀ y ∈ μ.support, Inv y := by
   have hreg := reg_of_set_eq hset
   have hcond := cond_of_reg_eq hreg
   induction h with
   | @of_execRand _ _ m hm =>
-    obtain ⟨m', hm', hrm⟩ :=
-      expandCode_execRand_inv emb Inv OpOk hK hcond hreg hset hInv_set hOp hCode hinv hm
-    refine ⟨(ExecCodeDist.of_execRand hm').congr_dist hrm.1 hrm.2.1, fun y hy => ?_⟩
+    obtain ⟨m', hm', heval, hexp, _, hsup⟩ := expandCode_execRand_gen evSrc
+      (instructionSet w B' r').eval evRandSrc (evalGenericOp w) emb Inv OpOk hK hcond hreg hset
+      hInv_set
+      (fun o x₁ m₁ hok hx₁ hro => by
+        obtain ⟨y, rfl, ⟨n, hn, hex⟩, hy'⟩ := hOp o x₁ m₁ hok hx₁ hro
+        exact ⟨y, n, rfl, hn, hy', hex.execRand⟩)
+      (fun dst src x₁ m₁ hro =>
+        let ⟨hf, hr⟩ := evalGenericOp_rand (B := B) (hRand dst src x₁ m₁ hro)
+        ⟨hf, hr, by simp only [evalGenericOp, hreg, hf, ↓reduceIte]⟩) hCode hinv hm
+    refine ⟨(ExecCodeDist.of_execRand hm').congr_dist heval hexp, fun y hy => ?_⟩
     rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
     obtain ⟨z, hz, rfl⟩ := hy
-    exact hrm.2.2.2 z (ProbComp.support_eval m ▸ hz)
+    exact hsup z (ProbComp.support_eval m ▸ hz)
   | mono _ hT ih =>
     exact (ih hCode hinv).imp (·.mono (mul_le_mul_of_nonneg_left hT (by positivity))) id
   | @seq _ _ _ μ₁ μ₂ _ T₂ _ _ ih₁ ih₂ =>
@@ -1004,7 +815,8 @@ theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
   | branch_pos hc _ ih =>
     obtain ⟨hb, hi⟩ := ih hCode.1 hinv
     exact ⟨(ExecCodeDist.branch_pos ((hcond _ _).mpr hc) hb).mono
-      (by simpa [mul_add] using add_le_add le_rfl (nat_le_mul_of_one_le (c := 1) hK)), hi⟩
+      (by simpa only [mul_add, Nat.cast_one] using
+        add_le_add le_rfl (nat_le_mul_of_one_le (c := 1) hK)), hi⟩
   | branch_neg hc _ ih =>
     obtain ⟨hb, hi⟩ := ih hCode.2 hinv
     exact ⟨(ExecCodeDist.branch_neg (mt (hcond _ _).mp hc) hb).mono (mul_add_two_le hK _), hi⟩
@@ -1013,187 +825,32 @@ theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
     exact bind_dist_step emb emb_inj Inv K (mul_add_two_le hK _) (fun h1 h2 hc' =>
       hc'.congr_dist h1 h2) (fun _ _ hb => .loop_iter ((hcond _ _).mpr hc) hc₁ hb) hInv₁
       fun y hy => ih₂ y hy hCode
+  | @loopUntil_iter _ _ _ μ₁ μ₂ _ T₂ hc _ _ ih₁ ih₂ =>
+    obtain ⟨hc₁, hInv₁⟩ := ih₁ hCode hinv
+    exact bind_dist_step emb emb_inj Inv K (mul_add_two_le hK _) (fun h1 h2 hc' =>
+      hc'.congr_dist h1 h2) (fun _ _ hb => .loopUntil_iter (mt (hcond _ _).mp hc) hc₁ hb) hInv₁
+      fun y hy => ih₂ y hy hCode
   | loop_geometric I Q hp_pos hp_top _ hB hinv_l hp_exit hx ih_body =>
     exact expandCode_loop_geometric_inv emb emb_inj Inv hK hcond hp_pos hp_top
       (fun z hz hc hiz => ih_body z hz hc hCode hiz) hB hinv_l hp_exit hx hinv
 
-theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak' K : ℕ}
-    {compileOp : Op B r → RCode B' r'} {compileGrow : Fin r → RCode B' r'}
-    {liftReg : Fin r → Fin r'} (embR : RData r → RData r') (Inv : RData r → Prop)
-    (OpOk : Op B r → Prop) (AllowShrink : Prop) (hK : 1 ≤ K)
-    (hfr : ∀ x, x.frontier ≤ L_peak → (embR x).frontier ≤ L_peak')
-    (hset : ∀ x (i : Fin r) v, embR (x.set i v) = (embR x).set (liftReg i) v)
-    (hInv_set : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
-    (hOp : ∀ o x y, OpOk o → x.frontier ≤ L_peak → Inv x → evalResizable w o x = some y →
-      Inv y ∧ RDemonicExec w L_peak' (compileOp o) (embR x) K (· = embR y))
-    (hGrow : ∀ dst x, x.frontier + 1 ≤ L_peak → Fits w (x.frontier + 1) → Inv x →
-      RDemonicExec w L_peak' (compileGrow dst) (embR x) K fun y' => ∃ mem₀,
-        DemonicGrow w x.frontier 1 x.mem mem₀ ∧
-        y' = embR ⟨Function.update x.regs dst x.frontier, mem₀, x.frontier + 1⟩ ∧
-        Inv ⟨Function.update x.regs dst x.frontier, mem₀, x.frontier + 1⟩)
-    (hShrink : AllowShrink → ∀ x, x.frontier ≤ L_peak → 1 ≤ x.frontier → Inv x →
-      1 ≤ (embR x).frontier ∧ ⟨(embR x).regs, clear (embR x).mem ((embR x).frontier - 1) 1,
-        (embR x).frontier - 1⟩ = embR ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩ ∧
-      Inv ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩)
-    {c : RCode B r} (hCode : RCode.AllOps OpOk c)
-    (hShrinkOk : AllowShrink ∨ RCode.IsShrinkFree c) {x : RData r} {T : ℕ} {P : RData r → Prop}
-    (h : RDemonicExec w L_peak c x T P) (hinv : Inv x) : RDemonicExec w L_peak'
-      (expandRCodeWithGrow compileOp compileGrow liftReg c) (embR x) (K * T)
-      (fun y' => ∃ y, y' = embR y ∧ P y ∧ Inv y) := by
-  have hreg := rreg_of_set_eq hset
-  have hcond := rcond_of_reg_eq hreg
-  induction h with
-  | skip hf hp => exact .skip (hfr _ hf) ⟨_, rfl, hp, hinv⟩
-  | op hf ho hp =>
-    obtain ⟨hy, hrun⟩ := hOp _ _ _ hCode hf hinv ho
-    exact hrun.mono (by simp) fun _ heq => heq ▸ ⟨_, rfl, hp, hy⟩
-  | @grow dst xg _ hf hfit hp =>
-    exact (hGrow dst xg hf hfit hinv).mono (by simp) fun _ ⟨mem₀, hm₀, heq, hy⟩ =>
-      heq ▸ ⟨_, rfl, hp mem₀ hm₀, hy⟩
-  | shrink hf h1 hp =>
-    obtain ⟨h1', heq, hy⟩ := hShrink (hShrinkOk.resolve_right id) _ hf h1 hinv
-    exact .mono (.shrink (hfr _ hf) h1' (heq ▸ ⟨_, rfl, hp, hy⟩)) (by simpa using hK) fun _ => id
-  | @rand dst src x_r _ hf hfit hp =>
-    exact .mono (.rand (hfr _ hf) (hreg x_r src ▸ hfit) fun v hv => ⟨_, (hset _ dst v).symm,
-      hp v (hreg x_r src ▸ hv), hInv_set _ dst src v hinv (hreg x_r src ▸ hv)⟩)
-      (by simpa using hK) fun _ => id
-  | seq _ _ ih₁ ih₂ =>
-    exact ((ih₁ hCode.1 (hShrinkOk.imp id And.left) hinv).seq fun _ ⟨y, hy_eq, hq, hy⟩ =>
-      hy_eq ▸ ih₂ y hq hCode.2 (hShrinkOk.imp id And.right) hy).mono (Nat.mul_add K _ _).ge
-      fun _ => id
-  | branch_pos hc _ ih =>
-    exact .mono (.branch_pos ((hcond _ _).mpr hc) (ih hCode.1 (hShrinkOk.imp id And.left) hinv))
-      (by nlinarith) fun _ => id
-  | branch_neg hc _ ih =>
-    exact .mono (.branch_neg (mt (hcond _ _).mp hc)
-      (ih hCode.2 (hShrinkOk.imp id And.right) hinv)) (by nlinarith) fun _ => id
-  | loop_exit hf hc hp =>
-    exact .mono (.loop_exit (hfr _ hf) (mt (hcond _ _).mp hc) ⟨_, rfl, hp, hinv⟩)
-      (by nlinarith) fun _ => id
-  | loop_iter hc _ _ ihb ihl =>
-    exact .mono (.loop_iter ((hcond _ _).mpr hc) (ihb hCode hShrinkOk hinv)
-      fun _ ⟨y, hy_eq, hq, hy⟩ => hy_eq ▸ ihl y hq hCode hShrinkOk hy) (by nlinarith) fun _ => id
-  | loopUntil_exit hf hc hp =>
-    exact .mono (.loopUntil_exit (hfr _ hf) ((hcond _ _).mpr hc) ⟨_, rfl, hp, hinv⟩)
-      (by nlinarith) fun _ => id
-  | loopUntil_iter hc _ _ ihb ihl =>
-    exact .mono (.loopUntil_iter (mt (hcond _ _).mp hc) (ihb hCode hShrinkOk hinv)
-      fun _ ⟨y, hy_eq, hq, hy⟩ => hy_eq ▸ ihl y hq hCode hShrinkOk hy) (by nlinarith) fun _ => id
-  | mono _ hT hPQ ih =>
-    exact .mono (ih hCode hShrinkOk hinv) (Nat.mul_le_mul_left K hT) fun _ ⟨y, heq, hp, hy⟩ =>
-      ⟨y, heq, hPQ y hp, hy⟩
-
-private theorem expandRCode_loop_geometric {B' : Basis} {r r' w L_peak L_peak' K : ℕ}
-    {cond : Cond r} {body' : RCode B' r'} {liftReg : Fin r → Fin r'}
-    (embR : RData r → RData r') (embR_inj : Function.Injective embR) (Inv : RData r → Prop)
-    (hK : 1 ≤ K) (hfr : ∀ z, z.frontier ≤ L_peak → (embR z).frontier ≤ L_peak')
-    (hcond : ∀ (t : Cond r) z, (t.rename liftReg).Holds (embR z).toData ↔ t.Holds z.toData)
-    {I Q : RData r → Prop} {μ_body : RData r → PMF (RData r)} {T_body : RData r → ℝ≥0∞}
-    {B_body p_exit : ℝ≥0∞} {x : RData r} (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
-    (ih_body : ∀ z, I z → cond.Holds z.toData → Inv z → ExecRCodeDist w body' (embR z)
-      ((μ_body z).map embR) ((K : ℝ≥0∞) * T_body z) L_peak' ∧ ∀ y ∈ (μ_body z).support, Inv y)
-    (hB : ∀ z, I z → cond.Holds z.toData → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y)
-    (hp_exit : ∀ z, I z → cond.Holds z.toData →
-      p_exit ≤ (μ_body z).toOuterMeasure {y : RData r | ¬cond.Holds y.toData})
-    (hQ_fr : ∀ z, ¬cond.Holds z.toData → Q z → z.frontier ≤ L_peak)
-    (hx : RLoopStateInv cond I Q x) (hinv_x : Inv x) : ExecRCodeDist w
-      (.loop (cond.rename liftReg) body') (embR x) ((loopExitRPMF cond μ_body x).map embR)
-      ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) L_peak' ∧
-      ∀ y ∈ (loopExitRPMF cond μ_body x).support, Inv y := by
-  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift (loopSpec_rdata cond)
-    (loopSpec_rdata (cond.rename liftReg)) embR embR_inj Inv
-    (G_body := fun z' μ' T' => ExecRCodeDist w body' z' μ' T' L_peak')
-    (hcond cond) hp_pos hp_top ih_body hB hinv hp_exit hx hinv_x
-  have hQ_fr' : ∀ z', ¬(cond.rename liftReg).Holds z'.toData → (∃ z, z' = embR z ∧ Q z ∧ Inv z) →
-      z'.frontier ≤ L_peak' := fun z' hc ⟨z, hzeq, hQ, _⟩ => by
-    subst hzeq
-    exact hfr z (hQ_fr z (mt (hcond _ _).mpr hc) hQ)
-  exact ⟨(ExecRCodeDist.loop_geometric _ _ hp_pos hp_top hbody' hB' hinv' hpx' hQ_fr'
-    hx').congr_dist heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
-
-theorem expandRCodeWithGrow_execRCodeDist_if {B B' : Basis} {r r' w L_peak L_peak' K : ℕ}
-    {compileOp : Op B r → RCode B' r'} {compileGrow : Fin r → RCode B' r'}
-    {liftReg : Fin r → Fin r'} (embR : RData r → RData r') (embR_inj : Function.Injective embR)
-    (Inv : RData r → Prop) (OpOk : Op B r → Prop) (AllowShrink : Prop) (hK : 1 ≤ K)
-    (hfr : ∀ z, z.frontier ≤ L_peak → (embR z).frontier ≤ L_peak')
-    (hset : ∀ z (i : Fin r) v, embR (z.set i v) = (embR z).set (liftReg i) v)
-    (hInv_set : ∀ z (dst src : Fin r) v, Inv z → v ≤ z.regs src → Inv (z.set dst v))
-    (hOp : ∀ o z y, OpOk o → z.frontier ≤ L_peak → Inv z → evalResizable w o z = some y →
-      Inv y ∧ RDemonicExec w L_peak' (compileOp o) (embR z) K (· = embR y))
-    (hGrow : ∀ dst z, z.frontier + 1 ≤ L_peak → Fits w (z.frontier + 1) → Inv z →
-      RDemonicExec w L_peak' (compileGrow dst) (embR z) K fun y' => ∃ mem₀,
-        DemonicGrow w z.frontier 1 z.mem mem₀ ∧
-        y' = embR ⟨Function.update z.regs dst z.frontier, mem₀, z.frontier + 1⟩ ∧
-        Inv ⟨Function.update z.regs dst z.frontier, mem₀, z.frontier + 1⟩)
-    (hShrink : AllowShrink → ∀ z, z.frontier ≤ L_peak → 1 ≤ z.frontier → Inv z →
-      1 ≤ (embR z).frontier ∧ ⟨(embR z).regs, clear (embR z).mem ((embR z).frontier - 1) 1,
-        (embR z).frontier - 1⟩ = embR ⟨z.regs, clear z.mem (z.frontier - 1) 1, z.frontier - 1⟩ ∧
-      Inv ⟨z.regs, clear z.mem (z.frontier - 1) 1, z.frontier - 1⟩)
-    {c : RCode B r} (hCode : RCode.AllOps OpOk c)
-    (hShrinkOk : AllowShrink ∨ RCode.IsShrinkFree c) {x : RData r} {μ : PMF (RData r)}
-    {T : ℝ≥0∞} (h : ExecRCodeDist w c x μ T L_peak) (hinv : Inv x) : ExecRCodeDist w
-      (expandRCodeWithGrow compileOp compileGrow liftReg c) (embR x) (μ.map embR)
-      ((K : ℝ≥0∞) * T) L_peak' ∧ ∀ y ∈ μ.support, Inv y := by
-  have hreg := rreg_of_set_eq hset
-  have hcond := rcond_of_reg_eq hreg
-  suffices gen : ∀ {L_p} (hL_bound : L_p ≤ L_peak) {x μ T},
-      ExecRCodeDist w c x μ T L_p → Inv x → ExecRCodeDist w
-        (expandRCodeWithGrow compileOp compileGrow liftReg c) (embR x) (μ.map embR)
-        ((K : ℝ≥0∞) * T) L_peak' ∧ ∀ y ∈ μ.support, Inv y from gen le_rfl h hinv
-  intro L_p hL_bound x₀ μ₀ T₀ h₀ hinv₀
-  clear h hinv
-  induction h₀ with
-  | @of_demonicExec L_p n c₀ x₀ y₀ hd =>
-    have hd' := expandRCodeWithGrow_demonicExec_if embR Inv OpOk AllowShrink hK hfr hset
-      hInv_set hOp hGrow hShrink hCode hShrinkOk (hd.mono_peak hL_bound) hinv₀
-    obtain ⟨_, ⟨z, _, hz_eq, hinvz⟩, _⟩ := hd'.exists_post_frontier_le
-    refine ⟨(ExecRCodeDist.of_demonicExec (hd'.mono le_rfl fun _ ⟨_, hy1, hy2, _⟩ =>
-      hy1.trans (congrArg embR hy2))).congr_dist (by simp [PMF.pure_map]) (by simp),
-      fun u hu => (Set.mem_singleton_iff.mp (PMF.support_pure y₀ ▸ hu)) ▸ hz_eq ▸ hinvz⟩
-  | @rand L_p dst src x₀ hf hfit =>
-    refine ⟨(ExecRCodeDist.rand (hfr x₀ (hf.trans hL_bound)) (hreg x₀ src ▸ hfit)).congr_dist ?_
-        (by simpa [mul_one] using nat_le_mul_of_one_le (c := 1) hK), fun y hy => ?_⟩
-    · simpa only [PMF.map_comp, Function.comp_def, hset] using congrArg
-        (fun n => PMF.map (fun k : Fin (n + 1) => (embR x₀).set (liftReg dst) k.val)
-          (ProbComp.unifFin n).eval) (hreg x₀ src)
-    · rcases (PMF.mem_support_map_iff _ _ _).1 hy with ⟨k, _, rfl⟩
-      exact hInv_set x₀ dst src k.val hinv₀ (Nat.lt_succ_iff.mp k.isLt)
-  | mono _ hT ih =>
-    exact (ih hCode hShrinkOk hL_bound hinv₀).imp
-      (fun hc => hc.mono (mul_le_mul_of_nonneg_left hT (by positivity))) id
-  | mono_peak hL _ ih => exact ih hCode hShrinkOk (hL.trans hL_bound) hinv₀
-  | @seq L_p c₁ c₂ x₀ μ₁ μ₂ T₁ T₂ _ _ ih₁ ih₂ =>
-    obtain ⟨hc₁, hInv₁⟩ := ih₁ hCode.1 (hShrinkOk.imp id And.left) hL_bound hinv₀
-    exact bind_dist_step (G := fun z' μ' T' => ExecRCodeDist w (expandRCodeWithGrow compileOp
-        compileGrow liftReg c₂) z' μ' T' L_peak') embR embR_inj Inv K le_rfl
-      (fun h1 h2 hc => ExecRCodeDist.congr_dist hc h1 h2) (fun _ _ hb => ExecRCodeDist.seq hc₁ hb)
-      hInv₁ fun y hy => ih₂ y hy hCode.2 (hShrinkOk.imp id And.right) hL_bound
-  | branch_pos hc _ ih =>
-    obtain ⟨hc', hi'⟩ := ih hCode.1 (hShrinkOk.imp id And.left) hL_bound hinv₀
-    exact ⟨(ExecRCodeDist.branch_pos ((hcond _ _).mpr hc) hc').mono
-      (by simpa [mul_add] using add_le_add le_rfl (nat_le_mul_of_one_le (c := 1) hK)), hi'⟩
-  | branch_neg hc _ ih =>
-    obtain ⟨hc', hi'⟩ := ih hCode.2 (hShrinkOk.imp id And.right) hL_bound hinv₀
-    exact ⟨(ExecRCodeDist.branch_neg (mt (hcond _ _).mp hc) hc').mono (mul_add_two_le hK _), hi'⟩
-  | @loop_iter L_p cond body x₀ μ₁ μ₂ T₁ T₂ hc _ _ ih₁ ih₂ =>
-    obtain ⟨hc₁, hInv₁⟩ := ih₁ hCode hShrinkOk hL_bound hinv₀
-    exact bind_dist_step (G := fun z' μ' T' => ExecRCodeDist w (expandRCodeWithGrow compileOp
-        compileGrow liftReg (.loop cond body)) z' μ' T' L_peak') embR embR_inj Inv K
-      (mul_add_two_le hK _) (fun h1 h2 hc' => ExecRCodeDist.congr_dist hc' h1 h2)
-      (fun _ _ hb => ExecRCodeDist.loop_iter ((hcond _ _).mpr hc) hc₁ hb) hInv₁
-      fun y hy => ih₂ y hy hCode hShrinkOk hL_bound
-  | @loopUntil_iter L_p cond body x₀ μ₁ μ₂ T₁ T₂ hc _ _ ih₁ ih₂ =>
-    obtain ⟨hc₁, hInv₁⟩ := ih₁ hCode hShrinkOk hL_bound hinv₀
-    exact bind_dist_step (G := fun z' μ' T' => ExecRCodeDist w (expandRCodeWithGrow compileOp
-        compileGrow liftReg (.loopUntil cond body)) z' μ' T' L_peak') embR embR_inj Inv K
-      (mul_add_two_le hK _) (fun h1 h2 hc' => ExecRCodeDist.congr_dist hc' h1 h2) (fun _ _ hb =>
-        ExecRCodeDist.loopUntil_iter (mt (hcond _ _).mp hc) hc₁ hb)
-      hInv₁ fun y hy => ih₂ y hy hCode hShrinkOk hL_bound
-  | @loop_geometric L_p _ _ _ _ _ _ _ _ _ hp_pos hp_top _ hB hinv_loop hp_exit hQ_fr hx ih_b =>
-    exact expandRCode_loop_geometric embR embR_inj Inv hK (fun z hz => hfr z (hz.trans hL_bound))
-      hcond hp_pos hp_top (fun z hI hc => ih_b z hI hc hCode hShrinkOk hL_bound) hB hinv_loop
-      hp_exit hQ_fr hx hinv₀
+theorem expandCode_execCodeDist_inv {B B' : Basis} {r r' w K : ℕ}
+    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
+    (emb_inj : Function.Injective emb) (Inv : Data r → Prop) (OpOk : Op B r → Prop) (hK : 1 ≤ K)
+    (hset : ∀ d (i : Fin r) v, emb (d.set i v) = (emb d).set (liftReg i) v)
+    (hInv_set : ∀ d (dst src : Fin r) v, Inv d → v ≤ d.regs src → Inv (d.set dst v))
+    (hOp : ∀ o x y, OpOk o → Inv x → o.eval w x = some y →
+      ExecWithin w (compileOp o) (emb x) (emb y) K ∧ Inv y)
+    {c : Code B r} (hCode : Code.AllOps OpOk c) {x : Data r} (hinv : Inv x) {μ : PMF (Data r)}
+    {T : ℝ≥0∞} (h : ExecCodeDist w c x μ T) : ExecCodeDist w (expandCode compileOp liftReg c)
+      (emb x) (μ.map emb) ((K : ℝ≥0∞) * T) ∧ ∀ y ∈ μ.support, Inv y :=
+  expandCode_execCodeDistBy_inv (instructionSet w B r).eval (evalGenericOp w) emb emb_inj Inv OpOk
+    hK hset hInv_set
+    (fun o x₀ _ hok hx₀ hro => by
+      simp only [evalGenericOp, Option.map_eq_some_iff] at hro
+      obtain ⟨y, ho, rfl⟩ := hro
+      exact ⟨y, rfl, hOp o x₀ y hok hx₀ ho⟩)
+    (fun _ _ _ _ hro => hro) hCode hinv h
 
 /-! ## §3. Fixed-`p` PC-Dispatch Interpreter (`ofProgramCode`) -/
 
@@ -1217,7 +874,7 @@ private def dispatchInstr {r_p : ℕ} (i : Instr .standard r_p) : Code .standard
 
 /-- Dispatch on `rPc` across `p.drop k` (`k ≤ pc < p.length`), costing `2 * (pc - k)` skipped
 instructions before entering the matching `dispatchInstr`. -/
-private def dispatchList {r_p : ℕ} (k : ℕ) : List (Instr .standard r_p) → Code .standard (r_p + 3)
+def dispatchList {r_p : ℕ} (k : ℕ) : List (Instr .standard r_p) → Code .standard (r_p + 3)
   | [] => .skip
   | [i] => dispatchInstr i
   | i :: rest =>
@@ -1250,6 +907,11 @@ theorem ofProgramCode_not_readsWidth {r_p : ℕ} {p : Program .standard r_p} (h 
   | op o => exact h ⟨.op o, hi, by cases o <;> simp_all [dispatchInstr, Code.ReadsWidth,
       Instr.ReadsWidth, Op.ReadsWidth, Op.rename, Op.bin]⟩
   | _ => simp [dispatchInstr, Code.ReadsWidth, Op.ReadsWidth, Op.bin] at hrw
+
+/-- `dispatchList 0 p` does not read the machine word width when `p` does not. -/
+theorem dispatchList_not_readsWidth {r_p : ℕ} {p : Program .standard r_p} (h : ¬p.ReadsWidth) :
+    ¬(dispatchList 0 p).ReadsWidth :=
+  ofProgramCode_not_readsWidth h
 
 private theorem embedData_set_slot {r_p : ℕ} (a b c a' b' c' : ℕ) (d : Data r_p) :
     (embedData ![a, b, c] d).set (Fin.natAdd r_p 0) a' = embedData ![a', b, c] d ∧
@@ -1294,14 +956,12 @@ private theorem step_pc_add_one {r_p w L pc out : ℕ} (d : Data r_p) (h1 : Fits
     (embedData_set_slot pc 0 1 (pc + 1) 0 1 d).1] at h2s
   exact h1s.seq h2s
 
-private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standard r_p} (hw : 1 ≤ w)
-    (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w) {pc out : ℕ} {d : Data r_p} {s' : State r_p}
+private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standard r_p}
+    (hw0 : w₀ ≤ w) {pc out : ℕ} {d : Data r_p} {s' : State r_p}
     {i : Instr .standard r_p} (hd : d.Bounded w₀) (hp : p[pc]? = some i)
-    (hi_nw : ¬i.ReadsWidth) (hs' : step w₀ p ⟨pc, d⟩ = .next s') (hpc' : s'.pc < p.length) :
+    (hi_nw : ¬i.ReadsWidth) (hs' : step w₀ p ⟨pc, d⟩ = .next s') (htfit : Fits w s'.pc) :
     ∃ out', ExecBounded w (2 ^ w₀) (dispatchInstr i) (embedData ![pc, 0, out] d)
       (embedData ![s'.pc, 0, out'] s'.data) 4 ∧ s'.data.Bounded w₀ := by
-  have h1fit : Fits w (1 : ℕ) := fits_one (by omega)
-  have htfit : Fits w s'.pc := hpc'.trans_le hlen
   cases i with
   | op o =>
     simp only [step, hp] at hs'
@@ -1317,6 +977,7 @@ private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standar
       Data.extend_embedData ![pc, 0, out] d d' ▸ ExecBounded.rename (Fin.castAdd_injective r_p 3)
         (x' := embedData ![pc, 0, out] d)
         (by simpa [comap_embedData] using ExecBounded.op hb hoW)
+    have h1fit : Fits w (1 : ℕ) := (Nat.succ_le_succ (Nat.zero_le pc)).trans_lt htfit
     exact ⟨1, .mono (hren.seq (step_pc_add_one d' h1fit htfit)) (by omega),
       (Exec.op ho).bounded hd⟩
   | jump t =>
@@ -1330,6 +991,7 @@ private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standar
     · simp only [hc, ↓reduceIte] at htfit ⊢
       exact ⟨out, .mono (.branch_pos (hcond.mpr hc) (const_pc_step d htfit)) (by omega), hd⟩
     · simp only [hc, ↓reduceIte] at htfit ⊢
+      have h1fit : Fits w (1 : ℕ) := (Nat.succ_le_succ (Nat.zero_le pc)).trans_lt htfit
       exact ⟨1, .mono (.branch_neg (mt hcond.mp hc) (step_pc_add_one d h1fit htfit)) (by omega),
         hd⟩
   | halt _ | rand _ _ => simp [step, hp] at hs'
@@ -1406,6 +1068,50 @@ private theorem dispatchList_exec {r_p w L : ℕ} {p : Program .standard r_p}
           simp only [List.length_cons]
           omega)⟩
 
+/-- Execute one non-halting step of `p` via `dispatchList 0 p` within `2 * p.length + 3`
+instructions. -/
+theorem dispatchList_exec_next {r_p w₀ w pc out : ℕ} {p : Program .standard r_p} {d : Data r_p}
+    {i : Instr .standard r_p} {s' : State r_p} (hw0 : w₀ ≤ w)
+    (hlen : p.length ≤ 2 ^ w) (hd : d.Bounded w₀) (hp : p[pc]? = some i) (hi_nw : ¬i.ReadsWidth)
+    (hs' : step w₀ p ⟨pc, d⟩ = .next s') (htfit : Fits w s'.pc) :
+    ∃ out', ExecBounded w (2 ^ w₀) (dispatchList 0 p) (embedData ![pc, 0, out] d)
+        (embedData ![s'.pc, 0, out'] s'.data) (2 * p.length + 3) ∧
+      s'.data.Bounded w₀ := by
+  have hpc : pc < p.length := (List.getElem?_eq_some_iff.mp hp).1
+  obtain ⟨out', hbd', hbody⟩ := dispatchList_exec hlen 0 p (Nat.zero_add p.length).le
+    (pc := pc) (out := out) (pc' := s'.pc) (halt' := 0) (d := d) (d' := s'.data)
+    (P := fun _ => s'.data.Bounded w₀) (Nat.zero_le _) ((Nat.zero_add _).symm ▸ hpc)
+    fun _ x hx => by
+      obtain rfl : i = x := Option.some.inj (hp.symm.trans (Nat.sub_zero pc ▸ hx))
+      obtain ⟨o', ex', hb'⟩ := dispatchInstr_exec_next hw0 hd hp hi_nw hs' htfit
+      exact ⟨o', hb', ex'⟩
+  exact ⟨out', hbody, hbd'⟩
+
+/-- Execute one halting step of `p` via `dispatchList 0 p` within `2 * p.length + 3`
+instructions, establishing `Fits w v`. -/
+theorem dispatchList_exec_halt {r_p w₀ w L pc out v : ℕ} {p : Program .standard r_p} {d : Data r_p}
+    (hw : 1 ≤ w) (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w)
+    (hd : d.Bounded w₀) (hhalt : step w₀ p ⟨pc, d⟩ = .halt v) :
+    ExecBounded w L (dispatchList 0 p) (embedData ![pc, 0, out] d)
+        (embedData ![0, 1, v] d) (2 * p.length + 3) ∧
+      Fits w v := by
+  have hpc_ex : ∃ i, p[pc]? = some i := by
+    cases hp : p[pc]? with
+    | none =>
+      simp only [step, hp] at hhalt
+      cases hhalt
+    | some i => exact ⟨i, rfl⟩
+  obtain ⟨i, hp⟩ := hpc_ex
+  have hpc : pc < p.length := (List.getElem?_eq_some_iff.mp hp).1
+  obtain ⟨_, ⟨rfl, hfv⟩, hbody⟩ := dispatchList_exec (L := L) hlen 0 p (Nat.zero_add p.length).le
+    (pc := pc) (out := out) (pc' := 0) (halt' := 1) (d := d) (d' := d)
+    (P := fun o => o = v ∧ Fits w v) (Nat.zero_le _) ((Nat.zero_add _).symm ▸ hpc)
+    fun _ x hx => by
+      obtain rfl : i = x := Option.some.inj (hp.symm.trans (Nat.sub_zero pc ▸ hx))
+      obtain ⟨ex', hfv⟩ := dispatchInstr_exec_halt (L := L) hw hw0 hd hp hhalt
+      exact ⟨v, ⟨rfl, hfv⟩, ex'⟩
+  exact ⟨hbody, hfv⟩
+
 /-- Any execution state along a bounded run halting with `.halt v` satisfies `s.pc < p.length`. -/
 theorem pc_lt_of_exec {B : Basis} {r_p w v : ℕ} {p : Program B r_p} :
     ∀ {m : ℕ} {s u : State r_p}, Runs w p s u m → step w p u = .halt v → s.pc < p.length
@@ -1431,38 +1137,26 @@ private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standa
   | m, s, u, out, hd, hpc, hr, hhalt => by
     have hnot : ¬(Cond.lt (Fin.natAdd r_p 0) (Fin.natAdd r_p 1)).Holds
         (embedData ![s.pc, 0, out] s.data) := by simp [Cond.Holds, embedData]
-    have hp : p[s.pc]? = some p[s.pc] := List.getElem?_eq_getElem hpc
-    have hpc' : s.pc < 0 + p.length := by simpa using hpc
     cases m with
     | zero =>
       cases hr
-      obtain ⟨out'', hv_eq, hbody⟩ := dispatchList_exec hlen 0 p (by simp) (pc := s.pc) (out := out)
-        (pc' := 0) (halt' := 1) (d := s.data) (d' := s.data) (P := (· = v)) (Nat.zero_le _) hpc'
-        fun _ x hx => by
-          have hx' : x = p[s.pc] := by simpa [hp] using hx.symm
-          subst hx'
-          exact ⟨v, rfl, (dispatchInstr_exec_halt (L := 2 ^ w₀) hw hw0 hd hp hhalt).1⟩
-      rw [hv_eq] at hbody
+      obtain ⟨hbody, hfv⟩ := dispatchList_exec_halt (L := 2 ^ w₀) (out := out) hw hw0 hlen hd
+        hhalt
       refine ⟨embedData ![0, 1, v] s.data, .mono (Cslib.Program.ExecWithin.loopUntil_iter hnot
           hbody (Cslib.Program.ExecWithin.loopUntil_exit (by simp [Cond.Holds, embedData])))
           (by omega), embedData_regs_natAdd ![0, 1, v] s.data 2, fun j => ?_⟩
       change Fits w ((embedData ![0, 1, v] s.data).regs (Fin.natAdd r_p j))
       fin_cases j
-      · simp [embedData]
-      · simpa [embedData] using fits_one (w := w) (by omega)
-      · simpa [embedData] using
-          (dispatchInstr_exec_halt (L := 2 ^ w₀) (out := out) hw hw0 hd hp hhalt).2
+      · exact (embedData_regs_natAdd ![0, 1, v] s.data 0).symm ▸ fits_zero w
+      · exact (embedData_regs_natAdd ![0, 1, v] s.data 1).symm ▸ fits_one (w := w) (by omega)
+      · exact (embedData_regs_natAdd ![0, 1, v] s.data 2).symm ▸ hfv
     | succ m =>
       obtain ⟨s', hstep, hrest⟩ := hr.succ'
+      have hp : p[s.pc]? = some p[s.pc] := List.getElem?_eq_getElem hpc
       have hs'_pc : s'.pc < p.length := pc_lt_of_exec hrest hhalt
       have hi_nw : ¬p[s.pc].ReadsWidth := fun hrw => hnw ⟨p[s.pc], List.mem_of_getElem? hp, hrw⟩
-      obtain ⟨out'', hbd', hbody⟩ := dispatchList_exec hlen 0 p (by simp) (pc := s.pc) (out := out)
-        (pc' := s'.pc) (halt' := 0) (d := s.data) (d' := s'.data)
-        (P := fun _ => s'.data.Bounded w₀) (Nat.zero_le _) hpc' fun _ x hx => by
-          have hx' : x = p[s.pc] := by simpa [hp] using hx.symm
-          subst hx'
-          obtain ⟨_, hex, hbd'⟩ := dispatchInstr_exec_next hw hw0 hlen hd hp hi_nw hstep hs'_pc
-          exact ⟨_, hbd', hex⟩
+      obtain ⟨out'', hbody, hbd'⟩ := dispatchList_exec_next (out := out) hw0 hlen hd hp hi_nw
+        hstep (hs'_pc.trans_le hlen)
       obtain ⟨y, hy, hv, hfy⟩ := ofProgramCode_loop_aux hnw hw hw0 hlen m s' u out'' hbd'
         hs'_pc hrest hhalt
       exact ⟨y, .mono (Cslib.Program.ExecWithin.loopUntil_iter hnot hbody hy) (by nlinarith),

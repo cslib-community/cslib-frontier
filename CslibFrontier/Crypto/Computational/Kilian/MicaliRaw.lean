@@ -12,17 +12,9 @@ public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
@@ -57,7 +49,7 @@ This module completes that verification-complexity and raw-proof layer cleanly o
 * **Native ROM verifier machine (`micaliVerifyRawBounded`, `micaliVerifyRawWord`):** verifies proofs
   against Micali's random oracle with at most `1` Fiat–Shamir query and at most
   `m * d * (kilianDepth V x + 1)` Merkle queries (`IsCostBounded`), bisimulates cleanly with the
-  word-oracle interface `MicaliWordOp` (`micaliWordCodec`), and runs on one fixed halting oracle
+  function-oracle interface `MicaliWordOp` (`micaliWordCodec`), and runs on one fixed halting oracle
   `MultiTapePTM` in worst-case step count polynomial in `σ + m + |enc x|` uniformly over **all**
   arbitrary unbounded `rawProof : List Bool`, all `(σ, m, x) : MicaliRawInput α`, and all
   stateful word handlers (`computesOracleInTimeAndQueriesOn_micaliVerifyRawWord`).
@@ -89,7 +81,7 @@ Locators in [Micali2000] and [ChiesaYogev2024] are carried from `Kilian.MicaliSo
 * `Cslib.Crypto.evalPure_micaliVerifyRawBounded`,
   `Cslib.Crypto.isCostBounded_micaliFSCost_micaliVerifyRawBounded`,
   `Cslib.Crypto.isCostBounded_micaliMTCost_micaliVerifyRawBounded`.
-* `Cslib.Crypto.runWith_wordOracle_micaliVerifyRawWord`,
+* `Cslib.Crypto.runWith_functionOracle_micaliVerifyRawWord`,
   `Cslib.Crypto.computesOracleInTimeAndQueriesOn_micaliVerifyRawWord`.
 * `Cslib.Crypto.micaliRawSoundness_bound`,
   `Cslib.Crypto.exists_micaliRawCSProof_of_npRelation`.
@@ -589,13 +581,12 @@ private theorem isQueryBounded_kilianVerifyProg_of_structValid {V : PCPVerifier 
   simp only [kilianStructValid, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hvalid
   refine isCostBounded_mapM_zip_bind_pure (by rw [List.length_zip, hvalid.1, min_self])
     fun ⟨ρ, answers⟩ hmem => ?_
-  obtain ⟨hlenA, hallO⟩ := hvalid.2 (ρ, answers) hmem
+  obtain ⟨hlenA, -⟩ := hvalid.2 (ρ, answers) hmem
   refine isCostBounded_mapM_zip_bind_pure (by
       rw [List.length_zip, hlenA, min_self]
       exact hq ρ (List.of_mem_zip hmem).1)
-    fun ⟨a, o⟩ ho => ?_
-  simpa only [(hallO o (List.of_mem_zip ho).2).1] using
-    isQueryBounded_merkleVerifyProg (kilianDepth V x) root (kilianPosition V x a) [o.leaf] o.path
+    fun ⟨a, o⟩ _ =>
+      isQueryBounded_merkleVerifyProg (kilianDepth V x) root (kilianPosition V x a) [o.leaf] o.path
 
 /-- `micaliVerifyRawBounded` issues at most `m * d * (kilianDepth V x + 1)` Merkle hash queries on
 every raw input `rawProof` (even arbitrarily oversized or malformed inputs). -/
@@ -620,9 +611,9 @@ theorem isCostBounded_micaliMTCost_micaliVerifyRawBounded {V : PCPVerifier α} {
 
 end NativeROMVerifier
 
-section WordOracleVerifier
+section FunctionOracleVerifier
 
-/-- Finite operation tag for the native two-channel word-oracle Micali verifier. -/
+/-- Finite operation tag for the native two-channel function-oracle Micali verifier. -/
 inductive MicaliWordOp where
   | merkle : MicaliWordOp
   | fs : MicaliWordOp
@@ -639,11 +630,11 @@ section WordPrograms
 
 variable {α : Type}
 
-/-- Word-oracle step matching `merkleInputsStepProg`: maintains `(remainingPath, curIn, pos)` so
+/-- Function-oracle step matching `merkleInputsStepProg`: maintains `(remainingPath, curIn, pos)` so
 every intermediate state fits within polynomial space and `IsOraclePPTOn.iterateWith_spec`
 applies. -/
 def merkleWordStep (σ : ℕ) (state : List (List Bool) × List Bool × ℕ) :
-    WordOracleComp MicaliWordOp (List (List Bool) × List Bool × ℕ) := do
+    FunctionOracleComp MicaliWordOp (List (List Bool) × List Bool × ℕ) := do
   let (rem, curIn, pos) := state
   let node ← List.take σ <$> ProbOracleComp.query
     (spec := fun _ : MicaliWordOp × List Bool => List Bool) (.merkle, curIn)
@@ -652,18 +643,21 @@ def merkleWordStep (σ : ℕ) (state : List (List Bool) × List Bool × ℕ) :
     else encProd encBits encBits (sib, node)
   return (rem.tail, nextIn, pos / 2)
 
-/-- Word-oracle Merkle verification matching `merkleVerifyProg` with digest length cap `σ`. -/
+/-- Function-oracle Merkle verification matching `merkleVerifyProg` with digest length cap `σ`,
+guarding `path.length = depth ∧ i < 2 ^ depth` before issuing any oracle queries. -/
 def merkleVerifyWord (σ depth : ℕ) (root : List Bool) (i : ℕ) (leaf : List Bool)
-    (path : List (List Bool)) : WordOracleComp MicaliWordOp Bool := do
-  let (_, finalIn, _) ← OracleComp.iterate path.length (merkleWordStep σ) (path, leaf, i)
-  let cand ← List.take σ <$> ProbOracleComp.query
-    (spec := fun _ : MicaliWordOp × List Bool => List Bool) (.merkle, finalIn)
-  return path.length == depth && decide (i < 2 ^ depth) &&
-    path.all (fun s => s.length == root.length) && cand == root
+    (path : List (List Bool)) : FunctionOracleComp MicaliWordOp Bool :=
+  if path.length = depth ∧ i < 2 ^ depth then do
+    let (_, finalIn, _) ← OracleComp.iterate path.length (merkleWordStep σ) (path, leaf, i)
+    let cand ← List.take σ <$> ProbOracleComp.query
+      (spec := fun _ : MicaliWordOp × List Bool => List Bool) (.merkle, finalIn)
+    return path.all (fun s => s.length == root.length) && cand == root
+  else
+    return false
 
-/-- Word-oracle Kilian single-repetition verification. -/
+/-- Function-oracle Kilian single-repetition verification. -/
 def kilianCheckWord (V : PCPVerifier α) (σ : ℕ) (x : α) (root ρ : List Bool)
-    (answers : List (MerkleOpening Bool)) : WordOracleComp MicaliWordOp Bool := do
+    (answers : List (MerkleOpening Bool)) : FunctionOracleComp MicaliWordOp Bool := do
   let queries := V.queries (x, ρ)
   let depth := kilianDepth V x
   let checks ← (queries.zip answers).mapM fun (a, o) =>
@@ -672,19 +666,19 @@ def kilianCheckWord (V : PCPVerifier α) (σ : ℕ) (x : α) (root ρ : List Boo
     checks.all id &&
     V.verdict ((x, ρ), answers.map MerkleOpening.leaf)
 
-/-- Word-oracle Kilian multi-repetition verification. -/
+/-- Function-oracle Kilian multi-repetition verification. -/
 def kilianVerifyWord (V : PCPVerifier α) (σ : ℕ) (x : α) (root : List Bool)
-    (ρs : List (List Bool)) (resp : KilianResponse) : WordOracleComp MicaliWordOp Bool := do
+    (ρs : List (List Bool)) (resp : KilianResponse) : FunctionOracleComp MicaliWordOp Bool := do
   let checks ← (ρs.zip resp).mapM fun (ρ, answers) =>
     kilianCheckWord V σ x root ρ answers
   return resp.length == ρs.length && checks.all id
 
-/-- Core native word-oracle Micali verifier taking explicit `((σ, m, x), rawProof)` and capping
+/-- Core native function-oracle Micali verifier taking explicit `((σ, m, x), rawProof)` and capping
 both the `.fs` challenge reply at `micaliFSReplyCap enc c m x + 1` and every `.merkle` digest
 reply at `σ`. Rejecting whenever `fsWord.length > micaliFSReplyCap enc c m x` guarantees no
 malformed Fiat–Shamir reply is silently corrupted by prefix truncation. -/
 def micaliVerifyRawWordCore (V : PCPVerifier α) (enc : α ↪ List Bool) (c : ℕ)
-    (input : MicaliRawInput α × List Bool) : WordOracleComp MicaliWordOp Bool := do
+    (input : MicaliRawInput α × List Bool) : FunctionOracleComp MicaliWordOp Bool := do
   let (inp, rawProof) := input
   if !micaliHasRootPrefix inp.sigma rawProof then
     return false
@@ -710,7 +704,7 @@ def micaliVerifyRawWordCore (V : PCPVerifier α) (enc : α ↪ List Bool) (c : �
 oracle runtime polynomial in `σ + m + |enc x|` uniformly over **all** arbitrary unbounded
 `rawProof`. -/
 def micaliVerifyRawWord (V : PCPVerifier α) (enc : α ↪ List Bool) (c d : ℕ)
-    (input : MicaliRawInput α × List Bool) : WordOracleComp MicaliWordOp Bool :=
+    (input : MicaliRawInput α × List Bool) : FunctionOracleComp MicaliWordOp Bool :=
   let (inp, rawProof) := input
   micaliVerifyRawWordCore V enc c
     (inp, rawProof.take (micaliMaxProofCap V inp.sigma inp.reps d inp.stmt + 1))
@@ -765,26 +759,26 @@ noncomputable def micaliWordCodec (enc : α ↪ List Bool) :
     | .inl _ => encBits
     | .inr _ => encList encBits
 
-private theorem runWith_wordOracle_merkle_take {State : Type}
+private theorem runWith_functionOracle_merkle_take {State : Type}
     (oracle : (q : List Bool ⊕ (α × List Bool)) → StateT State PMF (MicaliSpec α q))
     {enc : α ↪ List Bool} {σ : ℕ}
     (hMT : ∀ w s d s', (d, s') ∈ (oracle (.inl w) s).support → d.length ≤ σ)
     (w : List Bool) (s : State) :
-    ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+    ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
         (List.take σ <$> ProbOracleComp.query
           (spec := fun _ : MicaliWordOp × List Bool => List Bool) (.merkle, w)) s =
       OracleComp.runWith oracle (OracleComp.liftLeft (spec₂ := MicaliFSSpec α)
         (OracleComp.query (spec := MerkleHashSpec) w)) s := by
   simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
     OracleComp.liftLeft_query, OracleComp.runWith_query]
-  erw [congrFun ((micaliWordCodec enc).wordOracle_encodeQuery oracle (.inl w)) s, PMF.map_comp]
+  erw [congrFun ((micaliWordCodec enc).functionOracle_encodeQuery oracle (.inl w)) s, PMF.map_comp]
   refine (PMF.map_congr_on_support _ _ _root_.id fun ⟨d, s'⟩ hmem => ?_).trans (PMF.map_id _)
   exact Prod.ext (List.take_of_length_le (hMT w s d s' hmem)) rfl
 
-private theorem runWith_wordOracle_mapM_liftLeft {β State γ : Type}
+private theorem runWith_functionOracle_mapM_liftLeft {β State γ : Type}
     (woracle : MicaliWordOp × List Bool → StateT State PMF (List Bool))
     (oracle : (q : List Bool ⊕ (α × List Bool)) → StateT State PMF (MicaliSpec α q))
-    (fW : β → WordOracleComp MicaliWordOp γ) (fO : β → OracleComp MerkleHashSpec γ)
+    (fW : β → FunctionOracleComp MicaliWordOp γ) (fO : β → OracleComp MerkleHashSpec γ)
     (hstep : ∀ b s, ProbOracleComp.runWith woracle (fW b) s =
       OracleComp.runWith oracle (OracleComp.liftLeft (spec₂ := MicaliFSSpec α) (fO b)) s)
     (xs : List β) (s : State) :
@@ -805,13 +799,13 @@ private theorem runWith_merkleVerifyWord_eq {State : Type}
     (hMT : ∀ w s d s', (d, s') ∈ (oracle (.inl w) s).support → d.length ≤ σ)
     (depth : ℕ) (root : List Bool) (i : ℕ) (leaf : List Bool) (path : List (List Bool))
     (s : State) :
-    ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+    ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
         (merkleVerifyWord σ depth root i leaf path) s =
       OracleComp.runWith oracle
         (OracleComp.liftLeft (spec₂ := MicaliFSSpec α)
           (merkleVerifyProg depth root i leaf path)) s := by
   have hind (rem : List (List Bool)) : ∀ (hist : List (List Bool)) (pos : ℕ) (st : State),
-      ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+      ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
           ((fun stp => stp.2.1) <$>
             OracleComp.iterate rem.length (merkleWordStep σ) (rem, hist.headD [], pos)) st =
         OracleComp.runWith oracle
@@ -822,7 +816,7 @@ private theorem runWith_merkleVerifyWord_eq {State : Type}
     | nil => simp
     | cons sib rem' ih =>
       intro hist pos st
-      have htake := runWith_wordOracle_merkle_take oracle (enc := enc) hMT (hist.headD []) st
+      have htake := runWith_functionOracle_merkle_take oracle (enc := enc) hMT (hist.headD []) st
       simp only [OracleComp.liftLeft_query, OracleComp.runWith_query] at htake
       rw [List.length_cons, OracleComp.iterate_succ_bind, List.foldlM_cons, map_bind, map_bind]
       simp only [merkleWordStep, merkleInputsStepProg, ProbOracleComp.runWith_bind,
@@ -839,17 +833,19 @@ private theorem runWith_merkleVerifyWord_eq {State : Type}
         path.foldlM merkleInputsStepProg ([leaf], i)) >>= OracleComp.query := by
     simp only [merkleRootOfPathProg, merkleInputsProg, bind_assoc, pure_bind, bind_map_left]
   unfold merkleVerifyWord merkleVerifyProg
-  rw [← bind_assoc,
-    ← bind_map_left (fun stp : List (List Bool) × List Bool × ℕ => stp.2.1)
-      (OracleComp.iterate path.length (merkleWordStep σ) (path, leaf, i))
-      (fun finalIn => List.take σ <$> ProbOracleComp.query
-        (spec := fun _ : MicaliWordOp × List Bool => List Bool) (.merkle, finalIn)),
-    hrhs, bind_assoc, bind_assoc, ProbOracleComp.runWith_bind, OracleComp.liftLeft_bind,
-    OracleComp.runWith_bind, hfold]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨finalIn, s₁⟩ _ => ?_
-  rw [ProbOracleComp.runWith_bind, runWith_wordOracle_merkle_take oracle hMT finalIn s₁,
-    OracleComp.liftLeft_bind, OracleComp.runWith_bind]
-  exact PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ => by simp
+  split_ifs
+  · rw [← bind_assoc,
+      ← bind_map_left (fun stp : List (List Bool) × List Bool × ℕ => stp.2.1)
+        (OracleComp.iterate path.length (merkleWordStep σ) (path, leaf, i))
+        (fun finalIn => List.take σ <$> ProbOracleComp.query
+          (spec := fun _ : MicaliWordOp × List Bool => List Bool) (.merkle, finalIn)),
+      hrhs, bind_assoc, bind_assoc, ProbOracleComp.runWith_bind, OracleComp.liftLeft_bind,
+      OracleComp.runWith_bind, hfold]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨finalIn, s₁⟩ _ => ?_
+    rw [ProbOracleComp.runWith_bind, runWith_functionOracle_merkle_take oracle hMT finalIn s₁,
+      OracleComp.liftLeft_bind, OracleComp.runWith_bind]
+    exact PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ => by simp
+  · simp
 
 private theorem runWith_kilianCheckWord_eq {State : Type}
     (oracle : (q : List Bool ⊕ (α × List Bool)) → StateT State PMF (MicaliSpec α q))
@@ -857,14 +853,14 @@ private theorem runWith_kilianCheckWord_eq {State : Type}
     (hMT : ∀ w s d s', (d, s') ∈ (oracle (.inl w) s).support → d.length ≤ σ)
     (V : PCPVerifier α) (x : α) (root ρ : List Bool) (answers : List (MerkleOpening Bool))
     (s : State) :
-    ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+    ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
         (kilianCheckWord V σ x root ρ answers) s =
       OracleComp.runWith oracle
         (OracleComp.liftLeft (spec₂ := MicaliFSSpec α)
           (kilianCheckProg V x root ρ answers)) s := by
   unfold kilianCheckWord kilianCheckProg
   rw [ProbOracleComp.runWith_bind, OracleComp.liftLeft_bind, OracleComp.runWith_bind,
-    runWith_wordOracle_mapM_liftLeft _ oracle _
+    runWith_functionOracle_mapM_liftLeft _ oracle _
       (fun (a, o) => merkleVerifyProg (kilianDepth V x) root (kilianPosition V x a) [o.leaf] o.path)
       (fun (a, o) st => runWith_merkleVerifyWord_eq oracle (enc := enc) hMT (kilianDepth V x) root
         (kilianPosition V x a) [o.leaf] o.path st)]
@@ -876,31 +872,31 @@ private theorem runWith_kilianVerifyWord_eq {State : Type}
     (hMT : ∀ w s d s', (d, s') ∈ (oracle (.inl w) s).support → d.length ≤ σ)
     (V : PCPVerifier α) (x : α) (root : List Bool) (ρs : List (List Bool))
     (resp : KilianResponse) (s : State) :
-    ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+    ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
         (kilianVerifyWord V σ x root ρs resp) s =
       OracleComp.runWith oracle
         (OracleComp.liftLeft (spec₂ := MicaliFSSpec α)
           (kilianVerifyProg V x root ρs resp)) s := by
   unfold kilianVerifyWord kilianVerifyProg
   rw [ProbOracleComp.runWith_bind, OracleComp.liftLeft_bind, OracleComp.runWith_bind,
-    runWith_wordOracle_mapM_liftLeft _ oracle _
+    runWith_functionOracle_mapM_liftLeft _ oracle _
       (fun (ρ, answers) => kilianCheckProg V x root ρ answers)
       (fun (ρ, answers) st => runWith_kilianCheckWord_eq oracle (enc := enc) hMT V x root ρ
         answers st)]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ => by simp
 
-/-- **Stateful ROM bisimulation for the native word-oracle Micali verifier**: under the word oracle
-`((micaliWordCodec enc).wordOracle oracle)` of ANY stateful `(MicaliSpec α)` handler whose `.inl`
-Merkle digests have length at most `σ` (with NO condition on its `.inr` Fiat–Shamir handler), both
-`micaliVerifyRawWordCore` and `micaliVerifyRawWord` produce the exact same joint output and final
-oracle state distribution as `micaliVerifyRawBounded`. -/
-theorem runWith_wordOracle_micaliVerifyRawWordCore {State : Type}
+/-- **Stateful ROM bisimulation for the native function-oracle Micali verifier**: under the function
+oracle `((micaliWordCodec enc).functionOracle oracle)` of ANY stateful `(MicaliSpec α)` handler
+whose `.inl` Merkle digests have length at most `σ` (with NO condition on its `.inr` Fiat–Shamir
+handler), both `micaliVerifyRawWordCore` and `micaliVerifyRawWord` produce the exact same joint
+output and final oracle state distribution as `micaliVerifyRawBounded`. -/
+theorem runWith_functionOracle_micaliVerifyRawWordCore {State : Type}
     (oracle : (q : List Bool ⊕ (α × List Bool)) → StateT State PMF (MicaliSpec α q))
     {V : PCPVerifier α} {enc : α ↪ List Bool} {c σ m : ℕ}
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (hMT : ∀ w s d s', (d, s') ∈ (oracle (.inl w) s).support → d.length ≤ σ)
     (x : α) (rawProof : List Bool) (s : State) :
-    ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+    ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
         (micaliVerifyRawWordCore V enc c (⟨σ, m, x⟩, rawProof)) s =
       OracleComp.runWith oracle (micaliVerifyRawBounded V σ m x rawProof) s := by
   unfold micaliVerifyRawWordCore micaliVerifyRawBounded
@@ -909,14 +905,14 @@ theorem runWith_wordOracle_micaliVerifyRawWordCore {State : Type}
   · simp only [hhas, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     set root := undelimit (rawProof.take (2 * σ + 1))
     set fsCap := micaliFSReplyCap enc c m x
-    have hqfs : ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+    have hqfs : ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
           (List.take (fsCap + 1) <$> ProbOracleComp.query
             (spec := fun _ : MicaliWordOp × List Bool => List Bool)
             (.fs, encProd enc encBits (x, root))) s =
         PMF.map (Prod.map (fun ρs => (encList encBits ρs).take (fsCap + 1)) id)
           (oracle (.inr (x, root)) s) := by
       simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-      erw [congrFun ((micaliWordCodec enc).wordOracle_encodeQuery oracle (.inr (x, root))) s,
+      erw [congrFun ((micaliWordCodec enc).functionOracle_encodeQuery oracle (.inr (x, root))) s,
         PMF.map_comp]
       rfl
     rw [ProbOracleComp.runWith_bind, hqfs, PMF.bind_map, OracleComp.runWith_bind,
@@ -940,19 +936,19 @@ theorem runWith_wordOracle_micaliVerifyRawWordCore {State : Type}
         OracleComp.runWith_pure]
   · simp [hhas]
 
-theorem runWith_wordOracle_micaliVerifyRawWord {State : Type}
+theorem runWith_functionOracle_micaliVerifyRawWord {State : Type}
     (oracle : (q : List Bool ⊕ (α × List Bool)) → StateT State PMF (MicaliSpec α q))
     {V : PCPVerifier α} {enc : α ↪ List Bool} {c d σ m : ℕ}
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d)
     (hMT : ∀ w s d' s', (d', s') ∈ (oracle (.inl w) s).support → d'.length ≤ σ)
     (x : α) (rawProof : List Bool) (s : State) :
-    ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
+    ProbOracleComp.runWith ((micaliWordCodec enc).functionOracle oracle)
         (micaliVerifyRawWord V enc c d (⟨σ, m, x⟩, rawProof)) s =
       OracleComp.runWith oracle (micaliVerifyRawBounded V σ m x rawProof) s := by
   unfold micaliVerifyRawWord
   dsimp only
-  rw [runWith_wordOracle_micaliVerifyRawWordCore oracle hcoins hMT]
+  rw [runWith_functionOracle_micaliVerifyRawWordCore oracle hcoins hMT]
   set maxCap := micaliMaxProofCap V σ m d x
   by_cases hle : rawProof.length ≤ maxCap
   · rw [List.take_of_length_le (hle.trans (Nat.le_succ maxCap))]
@@ -986,7 +982,7 @@ theorem runWith_wordOracle_micaliVerifyRawWord {State : Type}
 
 end WordBisimulation
 
-section WordOracleComplexity
+section FunctionOracleComplexity
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -1058,37 +1054,25 @@ private theorem isOraclePPTOn_merkleWordLoop :
     (PolyBounded.of_forall_le 14 1 fun _ => by rw [Nat.pow_one]; omega)
     merkleWordLoop_bound).1
 
-private theorem isOraclePPTOn_merkleWordCand :
-    IsOraclePPTOn merkleWordEnc encBits
-      (fun w => do
-        let stp ← OracleComp.iterate w.2.2.2.length (merkleWordStep w.1.1)
-          (w.2.2.2, w.2.2.1, w.2.1)
-        List.take w.1.1 <$> ProbOracleComp.query
-          (spec := fun _ : MicaliWordOp × List Bool => List Bool)
-          (MicaliWordOp.merkle, stp.2.1)) := by
-  have hloop := isOraclePPTOn_merkleWordLoop
-  realize_ppt
+private def merkleWordGuard
+    (w : (ℕ × ℕ × List Bool) × (ℕ × List Bool × List (List Bool))) : Bool :=
+  w.2.2.2.length == w.1.2.1 && decide (Nat.clog 2 (w.2.1 + 1) ≤ w.1.2.1)
 
-private def merkleWordPost
-    (w : (ℕ × ℕ × List Bool) × (ℕ × List Bool × List (List Bool))) (cand : List Bool) : Bool :=
-  w.2.2.2.length == w.1.2.1 &&
-    decide (Nat.clog 2 (w.2.1 + 1) ≤ w.1.2.1) &&
-    w.2.2.2.all (fun s => s.length == w.1.2.2.length) &&
-    cand == w.1.2.2
-
-private theorem computableInPolyTime_merkleWordPost :
-    ComputableInPolyTime (fun p => merkleWordPost p.1 p.2)
-      (encProd merkleWordEnc encBits) encBool := by
-  realize_ppt [merkleWordPost]
+private theorem computableInPolyTime_merkleWordGuard :
+    ComputableInPolyTime merkleWordGuard merkleWordEnc encBool := by
+  realize_ppt [merkleWordGuard]
 
 private theorem isOraclePPTOn_merkleVerifyWord :
     IsOraclePPTOn merkleWordEnc encBool
       (fun w : (ℕ × ℕ × List Bool) × (ℕ × List Bool × List (List Bool)) =>
         merkleVerifyWord w.1.1 w.1.2.1 w.1.2.2 w.2.1 w.2.2.1 w.2.2.2) := by
-  have hdec (i d : ℕ) : decide (i < 2 ^ d) = decide (Nat.clog 2 (i + 1) ≤ d) :=
-    decide_eq_decide.mpr (by rw [Nat.clog_le_iff_le_pow Nat.one_lt_two, Nat.succ_le_iff])
-  simpa only [merkleVerifyWord, merkleWordPost, bind_assoc, map_eq_pure_bind, pure_bind, hdec] using
-    isOraclePPTOn_merkleWordCand.map_with computableInPolyTime_merkleWordPost
+  have hiff (w : (ℕ × ℕ × List Bool) × (ℕ × List Bool × List (List Bool))) :
+      (w.2.2.2.length = w.1.2.1 ∧ w.2.1 < 2 ^ w.1.2.1) ↔ merkleWordGuard w = true := by
+    simp [merkleWordGuard, Nat.clog_le_iff_le_pow Nat.one_lt_two]
+  have hloop := isOraclePPTOn_merkleWordLoop
+  have hguard := computableInPolyTime_merkleWordGuard
+  simp only [merkleVerifyWord, hiff]
+  realize_ppt
 
 private theorem isOraclePPTOn_kilianCheckWord
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
@@ -1208,9 +1192,13 @@ private theorem isQueryBounded_iterate_merkleWordStep (σ n : ℕ)
 private theorem isQueryBounded_merkleVerifyWord (σ depth : ℕ) (root : List Bool) (i : ℕ)
     (leaf : List Bool) (path : List (List Bool)) :
     ProbOracleComp.IsQueryBounded (merkleVerifyWord σ depth root i leaf path)
-      (path.length + 1) :=
-  (isQueryBounded_iterate_merkleWordStep σ path.length (path, leaf, i)).bind fun (_, _, _) =>
-    ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+      (depth + 1) := by
+  unfold merkleVerifyWord
+  split_ifs with hg
+  · rw [← hg.1]
+    exact (isQueryBounded_iterate_merkleWordStep σ path.length (path, leaf, i)).bind
+      fun (_, _, _) => ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+  · exact .pure false (depth + 1)
 
 private theorem isQueryBounded_kilianVerifyWord_of_structValid {V : PCPVerifier α} {σ d : ℕ}
     {x : α} {root : List Bool} {ρs : List (List Bool)} {resp : KilianResponse}
@@ -1221,16 +1209,16 @@ private theorem isQueryBounded_kilianVerifyWord_of_structValid {V : PCPVerifier 
   simp only [kilianStructValid, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hvalid
   refine isCostBounded_mapM_zip_bind_pure (by rw [List.length_zip, hvalid.1, min_self])
     fun ⟨ρ, answers⟩ hmem => ?_
-  obtain ⟨hlenA, hallO⟩ := hvalid.2 (ρ, answers) hmem
+  obtain ⟨hlenA, -⟩ := hvalid.2 (ρ, answers) hmem
   refine isCostBounded_mapM_zip_bind_pure (by
       rw [List.length_zip, hlenA, min_self]
       exact hq ρ (List.of_mem_zip hmem).1)
-    fun ⟨a, o⟩ ho => ?_
-  simpa only [(hallO o (List.of_mem_zip ho).2).1] using
-    isQueryBounded_merkleVerifyWord σ (kilianDepth V x) root (kilianPosition V x a) [o.leaf] o.path
+    fun ⟨a, o⟩ _ =>
+      isQueryBounded_merkleVerifyWord σ (kilianDepth V x) root
+        (kilianPosition V x a) [o.leaf] o.path
 
 /-- `micaliVerifyRawWord` and `micaliVerifyRawWordCore` issue at most
-`1 + m * d * (kilianDepth V x + 1)` word-oracle queries on every raw input `rawProof`. -/
+`1 + m * d * (kilianDepth V x + 1)` function-oracle queries on every raw input `rawProof`. -/
 theorem isQueryBounded_micaliVerifyRawWordCore {V : PCPVerifier α} {enc : α ↪ List Bool}
     {c d : ℕ} (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d)
     (inp : MicaliRawInput α) (rawProof : List Bool) :
@@ -1259,10 +1247,11 @@ theorem isQueryBounded_micaliVerifyRawWord {V : PCPVerifier α} {enc : α ↪ Li
 
 /-- **Uniform worst-case native ROM verifier halting time and query complexity**: there is one
 fixed halting oracle machine `MultiTapePTM` computing `micaliVerifyRawWord` (hence matching
-`micaliVerifyRawBounded` under `(micaliWordCodec enc).wordOracle` on every stateful handler) whose
-halting step count is bounded polynomially in `inp.sigma + inp.reps + |enc inp.stmt|` uniformly over
-**all** `(inp, rawProof)` and **all** stateful word handlers (independent of `rawProof.length`),
-and whose query count is at most `1 + inp.reps * d * (kilianDepth V inp.stmt + 1)`. -/
+`micaliVerifyRawBounded` under `(micaliWordCodec enc).functionOracle` on every stateful handler)
+whose halting step count is bounded polynomially in `inp.sigma + inp.reps + |enc inp.stmt|`
+uniformly over **all** `(inp, rawProof)` and **all** stateful word handlers (independent of
+`rawProof.length`), and whose query count is at most
+`1 + inp.reps * d * (kilianDepth V inp.stmt + 1)`. -/
 theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c d : ℕ}
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
@@ -1316,7 +1305,7 @@ theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
   dsimp only [tBound]
   omega
 
-end WordOracleComplexity
+end FunctionOracleComplexity
 
 section RawSoundness
 
@@ -1403,11 +1392,10 @@ private theorem isCostBounded_micaliMTCost_micaliVerify_sanitizeRaw (V : PCPVeri
           have hansProps := hsan.2.2.2 answers (List.of_mem_zip hmem).2
           refine isCostBounded_mapM_zip_bind_pure
             ((List.length_zip ▸ Nat.min_le_right _ _).trans hansProps.1)
-            fun ⟨a, o⟩ ho => ?_
-          simpa only [hansProps.2 o (List.of_mem_zip ho).2] using
-            isQueryBounded_merkleVerifyProg (kilianDepth V x)
-              (micaliProofDecoder.decode rawProof).root (kilianPosition V x a)
-              [o.leaf] o.path
+            fun ⟨a, o⟩ _ =>
+              isQueryBounded_merkleVerifyProg (kilianDepth V x)
+                (micaliProofDecoder.decode rawProof).root (kilianPosition V x a)
+                [o.leaf] o.path
     exact (Nat.mul_assoc m d _ ▸ hkv).liftLeft fun _ => le_rfl
   · simp only [kilianVerifyProg, List.zip_nil_right, List.mapM_nil, pure_bind]
     exact ((OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)).liftLeft fun _ => le_rfl
@@ -1524,12 +1512,12 @@ random coins, `≤ d` queries) and a polynomial-time witness compiler
 4. honest proof payload bits `micaliProofBits (micaliProvePure hTree hFS V x table)` fit within
    `C * (σ + m + 1)^2 * (Nat.log 2 |enc x| + 1)`.
 
-As immediate corollaries of applying `runWith_wordOracle_micaliVerifyRawWord` and
+As immediate corollaries of applying `runWith_functionOracle_micaliVerifyRawWord` and
 `computableInTimeAndSpace_micaliVerifyRawBoundedPure_of_params` to the returned `V`, `coins_le`,
 and `queries_le`, `micaliVerifyRawWord` bisimulates `micaliVerifyRawBounded` on every stateful
-handler via `(micaliWordCodec enc).wordOracle`, and any fixed digest-width polynomial-time `hTree`
-and `hFS` yield one fixed halting binary `MultiTapeTM` for `micaliVerifyRawBoundedPure` running in
-time and space polynomial in `m + |enc x|` for **all** `rawProof : List Bool`. -/
+handler via `(micaliWordCodec enc).functionOracle`, and any fixed digest-width polynomial-time
+`hTree` and `hFS` yield one fixed halting binary `MultiTapeTM` for `micaliVerifyRawBoundedPure`
+running in time and space polynomial in `m + |enc x|` for **all** `rawProof : List Bool`. -/
 theorem exists_micaliRawCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List Bool}
     (R : NPRelation enc) :
     ∃ (V : PCPVerifier α) (compile : α × List Bool → List Bool) (c d : ℕ)
@@ -1579,6 +1567,6 @@ theorem exists_micaliRawCSProof_of_npRelation [DecidableEq α] {enc : α ↪ Lis
 
 end RawSoundness
 
-end WordOracleVerifier
+end FunctionOracleVerifier
 
 end Cslib.Crypto

@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.Diameter
 import CslibFrontier.Computability.Complexity.FineGrained.GraphProblems
+import CslibFrontier.Computability.Complexity.FineGrained.KarpGraphSH
 import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -77,22 +78,28 @@ example : φ₂ ∉ SAT := fun h => absurd ((BruteForce.search_eq_true_iff φ₂
 
 /-! ### Orthogonal vectors -/
 
-example : ([[true, false]], [[false, true]]) ∈ OV := by decide
+example : (⟨[[true, false]], [[false, true]]⟩ : OVInstance) ∈ OV := by decide
 
-example : ([[true, true]], [[true, false], [false, true]]) ∉ OV := by decide
+example : (⟨[[true, true]], [[true, false], [false, true]]⟩ : OVInstance) ∉ OV := by decide
 
 /-- Missing coordinates count as `false`. -/
-example : ([[true]], [[false, true]]) ∈ OV := by decide
+example : (⟨[[true]], [[false, true]]⟩ : OVInstance) ∈ OV := by decide
 
 /-- An empty side has no orthogonal pair. -/
-example : (([], [[false]]) : List (List Bool) × List (List Bool)) ∉ OV := by decide
+example : (⟨[], [[false]]⟩ : OVInstance) ∉ OV := by decide
 
-example : OV.dim ([[true, false, true]], [[false]]) = 3 := rfl
+example : OV.dim ⟨[[true, false, true]], [[false]]⟩ = 3 := rfl
+
+/-- `encOV` preserves the exact encoded words of the former pair encoding
+`encProd (encList encBits) (encList encBits)`. -/
+example (p : OVInstance) :
+    encOV p = encProd (encList encBits) (encList encBits) (p.left, p.right) :=
+  rfl
 
 /-! ### The split-and-list reduction -/
 
 /-- `x₀`: no variable in the first half, one in the second. -/
-example : toOV [[(0, true)]] = ([[true]], [[true], [false]]) := by decide
+example : toOV [[(0, true)]] = ⟨[[true]], [[true], [false]]⟩ := by decide
 
 example : toOV [[(0, true)]] ∈ OV := by decide
 
@@ -100,7 +107,7 @@ example : toOV φ₁ ∈ OV := by decide
 
 example : toOV φ₂ ∉ OV := by decide
 
-example : (toOV φ₁).1.length = 2 ∧ (toOV φ₁).2.length = 4 := by decide
+example : (toOV φ₁).left.length = 2 ∧ (toOV φ₁).right.length = 4 := by decide
 
 /-- The reduction agrees with satisfiability. -/
 example : φ₁ ∈ SAT := (toOV_mem_OV_iff φ₁).mp (by decide)
@@ -220,10 +227,10 @@ namespace CslibFrontierTests.FineGrained.Diameter
 open Cslib.Complexity Cslib.Complexity.OV
 
 /-- One vector per list, `[true, false]` and `[false, true]`, an orthogonal pair. -/
-private def p₁ : List (List Bool) × List (List Bool) := ([[true, false]], [[false, true]])
+private def p₁ : OVInstance := ⟨[[true, false]], [[false, true]]⟩
 
 /-- One vector per list, `[true, true]` and `[false, true]`, sharing the coordinate `1`. -/
-private def p₂ : List (List Bool) × List (List Bool) := ([[true, true]], [[false, true]])
+private def p₂ : OVInstance := ⟨[[true, true]], [[false, true]]⟩
 
 /-! ### The graph -/
 
@@ -235,7 +242,7 @@ example : toDiameter p₁ =
         (0, 1), (0, 2), (0, 3), (1, 2), (1, 3)]⟩ := rfl
 
 /-- The instance with no vectors: the hubs and the padding vertices. -/
-example : toDiameter ([], []) =
+example : toDiameter ⟨[], []⟩ =
     ⟨[0, 1, 2, 3], [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3)]⟩ := rfl
 
 /-- The parser emits the same vertices on the encoded instance. -/
@@ -275,16 +282,16 @@ example : (toDiameter p₂).induced.ediam = 2 := by
   simp only [ediam_toDiameter, h, ↓reduceIte]
 
 /-- The instance with no vectors has diameter two, thanks to the padding vertices. -/
-example : (toDiameter ([], [])).induced.ediam = 2 := by
-  have h : (([], []) : List (List Bool) × List (List Bool)) ∉ OV := by
+example : (toDiameter ⟨[], []⟩).induced.ediam = 2 := by
+  have h : (⟨[], []⟩ : OVInstance) ∉ OV := by
     rintro ⟨a, ha, -⟩
     simp at ha
   simp only [ediam_toDiameter, h, ↓reduceIte]
 
 /-- Vectors of different lengths are padded with `false`: `[true]` and `[false, true]` are
 orthogonal, so the diameter is three. -/
-example : (toDiameter ([[true]], [[false, true]])).induced.ediam = 3 := by
-  have h : (([[true]], [[false, true]]) : List (List Bool) × List (List Bool)) ∈ OV :=
+example : (toDiameter ⟨[[true]], [[false, true]]⟩).induced.ediam = 3 := by
+  have h : (⟨[[true]], [[false, true]]⟩ : OVInstance) ∈ OV :=
     ⟨[true], List.mem_singleton_self _, [false, true], List.mem_singleton_self _, fun i => by
       rcases i with _ | _ | i <;> simp⟩
   simp only [ediam_toDiameter, h, ↓reduceIte]
@@ -557,3 +564,31 @@ example (h : ¬DecidableInSubexpTime ThreeSAT encCNF List.length) : 0 < satExpon
 
 end CslibFrontierTests.FineGrained.Sparsification
 end Section_Sparsification
+
+/-! ## Tests: Karp graph, set, and TSP lower bounds under SH and rSH -/
+namespace Section_KarpGraphSH
+namespace CslibFrontierTests.FineGrained.KarpGraphSH
+
+open Cslib.Complexity Cslib.Complexity.PromiseProblem Turing.MultiTapeTM
+
+/-! ### Non-vacuity of refuted power-exponential predicates -/
+
+/-- The empty `TSP` language is decidable in power-exponential time at `p = 1 / 2`. -/
+private theorem empty_TSP_decidableInPowerExpTime :
+    DecidableInPowerExpTime (∅ : Set TSPInstance) encTSP (fun x => x.dist.length) (1 / 2) := by
+  refine ⟨1, 1, DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp) fun x => ?_⟩
+  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 : ℕ) * (x.dist.length + 1 : ℝ) ^ (1 / 2 : ℝ)) :=
+    Real.one_le_rpow (by norm_num) (by positivity)
+  have h2 : ((encTSP x).length : ℝ) ≤ ((encTSP x).length + 1 : ℝ) ^ (1 : ℕ) := by
+    simp only [pow_one, le_add_iff_nonneg_right, zero_le_one]
+  exact h2.trans (le_mul_of_one_le_left (by positivity) h1)
+
+/-- The empty `TSP` language also admits a bounded-error solver at `p = 1 / 2`. -/
+example :
+    SolvesWithErrorInPowerExpTime (ofSet (∅ : Set TSPInstance)) encTSP ErrorModel.bounded
+      (fun x => x.dist.length) (1 / 2) :=
+  (solvesWithErrorInPowerExpTime_deterministic_iff.mpr empty_TSP_decidableInPowerExpTime).mono_error
+    (ErrorModel.deterministic_le ErrorModel.bounded)
+
+end CslibFrontierTests.FineGrained.KarpGraphSH
+end Section_KarpGraphSH
