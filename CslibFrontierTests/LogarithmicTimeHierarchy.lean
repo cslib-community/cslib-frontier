@@ -77,18 +77,14 @@ example : ([false] ∉ ({[true]} : Set (List Bool)) ∧ [true] ∈ ({[true]} : S
     exact iff_of_false hne Formula.realize_bot.mp
   exact ⟨by simp, LH_subset_L hmem, LH_subset_AC0 hmem⟩
 
-/-- Regression check for Issue #15177 (`DLOGTIMEUniformAC0 = LH encBits`):
-an input-dependent language transfers through `DLOGTIMEUniformAC0` into `LH encBits`,
-`Language.ofSlices Cslib.majority` witnesses the strict separation from uniform `TC⁰`
-(`LH encBits ⊂ DLOGTIMEUniformTC0`), and `LH encBits ⊂ AC0` also holds strictly. -/
+/-- Witness check exercising `LH_subset_DLOGTIMEUniformAC0`, `DLOGTIMEUniformAC0_subset_LH`, and
+the promoted separation `majority_notMem_LH` (with `Cslib.majority` separating `LH` from uniform
+`TC⁰`). -/
 example :
     let A : Set (List Bool) := {w | w[0]? = some true}
-    DLOGTIMEUniformAC0 = LH encBits ∧
     A ∈ DLOGTIMEUniformAC0 ∧
     A ∈ LH encBits ∧
-    Language.ofSlices Cslib.majority ∉ LH encBits ∧
-    LH encBits ⊂ DLOGTIMEUniformTC0 ∧
-    LH encBits ⊂ AC0 := by
+    Language.ofSlices Cslib.majority ∉ LH encBits := by
   intro A
   have hA_LH : A ∈ LH encBits := by
     let L := wordLanguage Bool
@@ -104,9 +100,6 @@ example :
       List.getElem?_eq_getElem (show 0 < w.length by omega)]
     simp [hZero, wordStructure.relMap_letterSymb]
   have hA_AC0 : A ∈ DLOGTIMEUniformAC0 := LH_subset_DLOGTIMEUniformAC0 hA_LH
-  exact ⟨DLOGTIMEUniformAC0_eq_LH, hA_AC0, DLOGTIMEUniformAC0_subset_LH hA_AC0,
-    fun h => majority_notMem_AC0 (DLOGTIMEUniformAC0_subset_AC0 (DLOGTIMEUniformAC0_eq_LH ▸ h)),
-    DLOGTIMEUniformAC0_eq_LH ▸ DLOGTIMEUniformAC0_ssubset_DLOGTIMEUniformTC0,
-    DLOGTIMEUniformAC0_eq_LH ▸ DLOGTIMEUniformAC0_ssubset_AC0⟩
+  exact ⟨hA_AC0, DLOGTIMEUniformAC0_subset_LH hA_AC0, majority_notMem_LH⟩
 
 end CslibFrontierTests.LogarithmicTimeHierarchy

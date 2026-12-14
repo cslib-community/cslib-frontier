@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Nick L. Leppelmeier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Nick L. Leppelmeier
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
@@ -17,32 +17,34 @@ import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.Setup
 import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.DCL
 import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# `DLOGTIME`-uniform `AC⁰ = LH`: converse inclusion
+# `DLOGTIME`-uniform `AC⁰ = LH`: converse inclusion and corollaries
 
 This module proves the converse inclusion `DLOGTIMEUniformAC0 ⊆ Complexity.LH encBits`
 (`Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_subset_LH`) of the Barrington–Immerman–Straubing
-characterization and concludes `DLOGTIMEUniformAC0 = Complexity.LH encBits`
-(`Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_eq_LH`), completing Issue #15177 alongside
-`Cslib.Circuits.Boolean.LH_subset_DLOGTIMEUniformAC0` in
-`CslibFrontier.Computability.Circuit.Boolean.UniformAC0`.
+characterization, concludes `DLOGTIMEUniformAC0 = Complexity.LH encBits`
+(`Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_eq_LH`), and exports the resulting separations
+(`LH_subset_AC0_strict`, `LH_subset_DLOGTIMEUniformTC0`, `majority_notMem_LH`) directly under
+`Cslib.Circuits.Boolean`.
 
 ## Module organization
 
-The construction and verification of `ac0Machine` are split across three helper modules imported
-privately so that only `DLOGTIMEUniformAC0_subset_LH` and `DLOGTIMEUniformAC0_eq_LH` are
-re-exported:
+Internal machine definitions, phase specifications, and helpers live in the isolated
+`Cslib.Circuits.Boolean.UniformAC0Converse` namespace across four private-imported helper modules,
+so only the theorem endpoints (`DLOGTIMEUniformAC0_subset_LH`, `DLOGTIMEUniformAC0_eq_LH`,
+`LH_subset_AC0_strict`, `LH_subset_DLOGTIMEUniformTC0`, `majority_notMem_LH`) sit directly in
+`Cslib.Circuits.Boolean`:
 
 * `CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.Machine`: `9 + 2 * kTM`-tape
   `RandomAccessAltMachine` (`ac0Machine`), binary accumulators, and single-step equations.
-* `CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.Setup`: Phases 1–3
-  (`ac0Machine_short`, `FindMax` length discovery, width/length initialization, and register
-  primitives).
-* `CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.DCL`: Phase 4 binary DCL
-  query serialization, linear-time TM simulation, and origin-bracketed tape cleanup.
+* `CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.Setup`: Phases 1–3 (`FindMax`
+  via `AlternatingLogTime.findMax_prefix`, `tW`/`tN` initialization, and register primitives).
+* `CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.DCLSerialize`: Phase 4a binary
+  DCL query serialization onto `tIn` and boundary setup on `tBnd`.
+* `CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse.DCL`: Phase 4b linear-time TM
+  simulation and origin-bracketed tape cleanup.
 
 ## References
 
@@ -54,8 +56,9 @@ re-exported:
 
 public section
 
-open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
-open Cslib.Complexity.RandomAccessAltMachine _root_.Turing _root_.Turing.MultiTapeTM
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.UniformAC0Converse
+open Cslib.Complexity Cslib.Complexity.RandomAccessAltMachine
+open _root_.Turing _root_.Turing.MultiTapeTM
 
 namespace Cslib.Circuits.Boolean
 
@@ -129,14 +132,12 @@ private theorem eval_edge_none {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
   have hf := DetRun.finish_halt (T := T) (P := isUniv = true) hdr hST
     (by
       cases isUniv
-      · exact Or.inr (by dsimp only [M, ac0Machine, ac0Kind, ac0ReturnCont]; rfl)
-      · exact Or.inl (by dsimp only [M, ac0Machine, ac0Kind, ac0ReturnCont]; rfl))
+      · exact Or.inr rfl
+      · exact Or.inl rfl)
     (by
       cases isUniv
-      · dsimp only [M, ac0Machine, ac0Kind, ac0ReturnCont]
-        exact ⟨(fun h => by cases h), fun h => by cases h⟩
-      · dsimp only [M, ac0Machine, ac0Kind, ac0ReturnCont]
-        exact ⟨fun _ => rfl, fun _ => rfl⟩)
+      · exact ⟨fun h => by cases h, fun h => by cases h⟩
+      · exact ⟨fun _ => rfl, fun _ => rfl⟩)
   exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, le_trans (hf.1 coins hc).2 (Nat.zero_le _)⟩, hf.2⟩
 
 private theorem eval_edge_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
@@ -190,7 +191,7 @@ private theorem eval_edge_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
   obtain ⟨S, hS, hdr⟩ := dcl_run_bnd tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
     (st0 := st0) hW hn hu hgW hj0 hu' call ts rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) rfl rfl ⟨rfl, rfl⟩
-    (by dsimp only [call]; exact hargJ.2) ⟨rfl, rfl⟩
+    hargJ.2 ⟨rfl, rfl⟩
   dsimp only [call] at hdr
   rw [hargJ.1] at hdr
   simp only [Fin.val_two] at hdr
@@ -280,7 +281,7 @@ private theorem eval_not_guess {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
       (((C w.length).program.lines g).wires ⟨0, by simp [hop]⟩).toNat = u' ∧
       (C w.length).program.trace Unbounded.interpretation (fun i => w[i.val])
         (((C w.length).program.lines g).wires ⟨0, by simp [hop]⟩) = neg)
-    hguess.1 hguess.2 hrem fun u' hu' => by
+    hguess hrem fun u' hu' => by
     have hedge := eval_edge_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
       (w := w) (W := W) (st0 := st1 + (2 * W + 2)) (u := w.length + g.val) (j0 := 0)
       (u' := u') (Tchild := Tchild) hW hn (by omega) (Nat.two_pow_pos W) hu' r' (!neg) false
@@ -353,8 +354,12 @@ private theorem eval_not_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
   rw [hk_true] at hdr
   have hgs := eval_not_guess tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
     (w := w) (W := W) (st1 := st0 + S) (Tchild := Tchild) (Trem := T - S)
-    hW hn hsz r' neg g hop ih hdep (by dsimp only [T, Ddcl]; omega)
-  have hseq := DetRun.seq_spec hdr (by dsimp only [T]; omega : S + (T - S) ≤ T) hgs
+    hW hn hsz r' neg g hop ih hdep (by
+      dsimp only [T, Ddcl]
+      omega)
+  have hseq := DetRun.seq_spec hdr (by
+    dsimp only [T]
+    omega : S + (T - S) ≤ T) hgs
   refine ⟨fun coins hc => ⟨(hseq.1 coins hc).1, ?_⟩, ?_⟩
   · have ha := (hseq.1 coins hc).2
     dsimp only [M, ts, call, ac0Machine, TapeState.toCfg] at ha ⊢
@@ -426,7 +431,7 @@ private theorem eval_branch_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
     ({ tN := tapeBits W w.length, tW := tapeBits W 0, tU := tapeBits W (w.length + g.val),
        tG := tapeBits W g.val, tJ := tapeBits W j })
     rfl rfl rfl rfl
-  exact GuessRun.seq_spec hgu.1 hgu.2 le_rfl fun u' hu'W =>
+  exact GuessRun.seq_spec hgu le_rfl fun u' hu'W =>
     eval_edge_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
       (w := w) (W := W) (st0 := st0 + (2 * W + 2) + (2 * W + 2)) (u := w.length + g.val)
       (j0 := j) (u' := u') (Tchild := Tchild) hW hn huW hjW hu'W r' neg isUniv .tapeJ g hgW
@@ -481,7 +486,7 @@ private theorem eval_branch_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
   intro M Ddcl ts T
   have hgj := eval_guessJ_spec tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) (W := W) (st0 := st0)
     isUniv r' neg ts rfl rfl rfl rfl
-  have hgs := GuessRun.seq_spec hgj.1 hgj.2
+  have hgs := GuessRun.seq_spec hgj
     (by omega : (2 * W + 2) + ((2 * W + 2) + (Ddcl + (6 * W + 6) + Tchild)) ≤ T)
     (fun j hjW => eval_branch_post tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
       (st0 := st0) hW hn hsz isUniv r' neg g ih hdep j hjW)
@@ -565,211 +570,46 @@ private theorem eval_kind_dcl {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
   · exact haux .const1 1 (by omega) rfl trivial
   · exact haux .const2 2 h2lt rfl trivial
 
-private theorem eval_and_neg_iff {n s m : ℕ} (l : Line Unbounded.signature n s)
-    (hop : l.op = .and m) (v : Wire n s → Bool) (neg : Bool) :
-    (if (!neg) = true then ∀ a, v (l.wires a) = !neg else ∃ a, v (l.wires a) = !neg) ↔
+private theorem eval_andOr_neg_iff {n s m : ℕ} (isOr : Bool) (l : Line Unbounded.signature n s)
+    (hop : l.op = if isOr then .or m else .and m) (v : Wire n s → Bool) (neg : Bool) :
+    (if (neg != isOr) = true then ∀ a, v (l.wires a) = !neg
+      else ∃ a, v (l.wires a) = !neg) ↔
       Unbounded.interpretation l.op (fun a => v (l.wires a)) = !neg := by
-  have hint := Unbounded.interpretation_of_op_eq_and hop v
-  cases neg
-  · simp only [Bool.not_false, ↓reduceIte, hint]
-  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨fun ⟨a, ha⟩ => ?_, fun hfalse => ?_⟩
-    · cases htr : Unbounded.interpretation l.op (fun a => v (l.wires a))
-      · rfl
-      · have hall := hint.mp htr a
-        rw [ha] at hall
-        cases hall
-    · by_contra hnone
-      have hall : ∀ a, v (l.wires a) = true := fun a => by
-        cases htr : v (l.wires a)
-        · exact False.elim (hnone ⟨a, htr⟩)
+  cases isOr
+  · have hint := Unbounded.interpretation_of_op_eq_and hop v
+    cases neg
+    · simp only [bne, Bool.false_eq_true, ↓reduceIte, Bool.not_false, hint]
+    · simp only [bne, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨fun ⟨a, ha⟩ => ?_, fun hfalse => ?_⟩
+      · cases htr : Unbounded.interpretation l.op (fun a => v (l.wires a))
         · rfl
-      rw [hint.mpr hall] at hfalse
-      cases hfalse
-
-private theorem eval_or_neg_iff {n s m : ℕ} (l : Line Unbounded.signature n s)
-    (hop : l.op = .or m) (v : Wire n s → Bool) (neg : Bool) :
-    (if neg = true then ∀ a, v (l.wires a) = !neg else ∃ a, v (l.wires a) = !neg) ↔
-      Unbounded.interpretation l.op (fun a => v (l.wires a)) = !neg := by
-  have hint := Unbounded.interpretation_of_op_eq_or hop v
-  cases neg
-  · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, hint]
-  · simp only [Bool.not_true, ↓reduceIte]
-    refine ⟨fun hall => ?_, fun hfalse a => ?_⟩
-    · cases htr : Unbounded.interpretation l.op (fun a => v (l.wires a))
-      · rfl
-      · obtain ⟨a, ha⟩ := hint.mp htr
-        rw [hall a] at ha
-        cases ha
-    · cases htr : v (l.wires a)
-      · rfl
-      · have htrue : Unbounded.interpretation l.op (fun a => v (l.wires a)) = true :=
-          hint.mpr ⟨a, htr⟩
-        rw [hfalse] at htrue
-        cases htrue
-
-private theorem eval_and_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
-    (b0 b10 b11 : Bool) (Kw Cw d c₁ c₂ : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
-    (C : ∀ n, Circuit Unbounded.signature n 1) (sTM : ℕ → ℕ)
-    (htm : ∀ q, tm.ComputesInTimeAndSpace (encTC0DCLQuery q)
-      [MultiTapeTM.indicator (ac0DirectConnectionLanguage C) q]
-      (c₁ * (encTC0DCLQuery q).length + c₂) (sTM (encTC0DCLQuery q).length))
-    {w : List Bool} {W st0 S0 S1 Tchild m : ℕ} (hW : 2 ≤ W)
-    (hn : w.length < 2 ^ W) (hsz : w.length + (C w.length).size < 2 ^ W)
-    (g : Fin (C w.length).size) (harW : ((C w.length).program.lines g).op.arity < 2 ^ W)
-    (r' : Fin d) (neg : Bool) (hop : ((C w.length).program.lines g).op = .and m)
-    (ih : ∀ (w' : Wire w.length (C w.length).size) (neg' : Bool) (st1 : ℕ),
-      (C w.length).program.wireDepths w' ≤ r'.val →
-      let M := ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos
-      let ts1 : TapeState kTM :=
-        { tN := tapeBits W w.length, tW := tapeBits W 0, tU := tapeBits W w'.toNat }
-      (∀ coins : List Bool, coins.length = Tchild →
-        M.IsHalted (M.stepCoins w coins
-          (ts1.toCfg (.inr (.inr (.inl (.checkInput r'.castSucc neg')))) st1)).state ∧
-        M.altCount w coins
-          (ts1.toCfg (.inr (.inr (.inl (.checkInput r'.castSucc neg')))) st1) ≤ 2 * r'.val) ∧
-      (M.AcceptsWithin w Tchild
-          (ts1.toCfg (.inr (.inr (.inl (.checkInput r'.castSucc neg')))) st1) ↔
-        (C w.length).program.trace Unbounded.interpretation (fun i => w[i.val]) w' = !neg'))
-    (hdep : ∀ j : Fin ((C w.length).program.lines g).op.arity,
-      (C w.length).program.wireDepths (((C w.length).program.lines g).wires j) ≤ r'.val)
-    (hS0 : S0 ≤ (46 + 7 * c₁ + kTM * (35 * c₁)) * W +
-      (62 + 8 * c₁ + c₂ + kTM * (40 * c₁ + 5 * c₂ + 10)))
-    (hS1 : S1 ≤ (46 + 7 * c₁ + kTM * (35 * c₁)) * W +
-      (62 + 8 * c₁ + c₂ + kTM * (40 * c₁ + 5 * c₂ + 10)))
-    (hdr0 : DetExRun (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) w S0
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (.inr (.inr (.inr (⟨false, 1, .tapeG, .const0, .const0, .afterKind r' neg 0⟩, .initBnd))))
-        st0)
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (ac0ReturnCont false (.afterKind r' neg 0)) (st0 + S0)))
-    (hdr1 : DetExRun (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) w S1
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (.inr (.inr (.inr (⟨false, 1, .tapeG, .const1, .const0, .afterKind r' neg 1⟩, .initBnd))))
-        (st0 + S0))
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (ac0ReturnCont (MultiTapeTM.indicator (ac0DirectConnectionLanguage C)
-          ⟨1, w.length, g.val, 1, 0⟩) (.afterKind r' neg 1)) (st0 + S0 + S1))) :
-    let M := ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos
-    let Ddcl := (46 + 7 * c₁ + kTM * (35 * c₁)) * W +
-      (62 + 8 * c₁ + c₂ + kTM * (40 * c₁ + 5 * c₂ + 10))
-    let call : DCLCall d := ⟨false, 1, .tapeG, .const0, .const0, .afterKind r' neg 0⟩
-    let ts : TapeState kTM :=
-      { tN := tapeBits W w.length, tW := tapeBits W 0,
-        tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val }
-    let T := 4 * Ddcl + (10 * W + 10) + Tchild
-    (∀ coins : List Bool, coins.length = T →
-      M.IsHalted (M.stepCoins w coins (ts.toCfg (.inr (.inr (.inr (call, .initBnd)))) st0)).state ∧
-      M.altCount w coins (ts.toCfg (.inr (.inr (.inr (call, .initBnd)))) st0) ≤ 2 * (r'.val + 1)) ∧
-    (M.AcceptsWithin w T (ts.toCfg (.inr (.inr (.inr (call, .initBnd)))) st0) ↔
-      (C w.length).program.trace Unbounded.interpretation
-        (fun i => w[i.val]) (.gate g) = !neg) := by
-  intro M Ddcl call ts T
-  rw [indicator_kind_eq_true g 1 (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat])] at hdr1
-  have hbr := eval_branch_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
-    (w := w) (W := W) (st0 := st0 + S0 + S1) (Tchild := Tchild)
-    hW hn hsz g harW (!neg) r' neg ih hdep
-  have hrem1 : S1 + (Ddcl + (10 * W + 10) + Tchild) ≤ T - S0 := by dsimp only [T]; omega
-  have hrem0 : S0 + (T - S0) ≤ T := by dsimp only [T]; omega
-  have hseq0 := DetRun.seq_spec hdr0 hrem0 (DetRun.seq_spec hdr1 hrem1 hbr)
-  refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, ?_⟩, ?_⟩
-  · have ha := (hseq0.1 coins hc).2
-    dsimp only [M, ts, call, ac0Machine, TapeState.toCfg] at ha ⊢
-    dsimp only [ac0Kind, ac0ReturnCont] at ha
-    cases neg <;> simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, reduceCtorEq,
-      ↓reduceIte] at ha <;> omega
-  · rw [hseq0.2]
-    change _ ↔ (C w.length).program.eval Unbounded.interpretation (fun i => w[i.val]) g = !neg
-    rw [← Program.lines_eval]
-    exact eval_and_neg_iff _ hop _ neg
-
-private theorem eval_or_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
-    (b0 b10 b11 : Bool) (Kw Cw d c₁ c₂ : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
-    (C : ∀ n, Circuit Unbounded.signature n 1) (sTM : ℕ → ℕ)
-    (htm : ∀ q, tm.ComputesInTimeAndSpace (encTC0DCLQuery q)
-      [MultiTapeTM.indicator (ac0DirectConnectionLanguage C) q]
-      (c₁ * (encTC0DCLQuery q).length + c₂) (sTM (encTC0DCLQuery q).length))
-    {w : List Bool} {W st0 S0 S1 Tchild m : ℕ} (hW : 2 ≤ W)
-    (hn : w.length < 2 ^ W) (hsz : w.length + (C w.length).size < 2 ^ W)
-    (g : Fin (C w.length).size) (harW : ((C w.length).program.lines g).op.arity < 2 ^ W)
-    (r' : Fin d) (neg : Bool) (hop : ((C w.length).program.lines g).op = .or m)
-    (ih : ∀ (w' : Wire w.length (C w.length).size) (neg' : Bool) (st1 : ℕ),
-      (C w.length).program.wireDepths w' ≤ r'.val →
-      let M := ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos
-      let ts1 : TapeState kTM :=
-        { tN := tapeBits W w.length, tW := tapeBits W 0, tU := tapeBits W w'.toNat }
-      (∀ coins : List Bool, coins.length = Tchild →
-        M.IsHalted (M.stepCoins w coins
-          (ts1.toCfg (.inr (.inr (.inl (.checkInput r'.castSucc neg')))) st1)).state ∧
-        M.altCount w coins
-          (ts1.toCfg (.inr (.inr (.inl (.checkInput r'.castSucc neg')))) st1) ≤ 2 * r'.val) ∧
-      (M.AcceptsWithin w Tchild
-          (ts1.toCfg (.inr (.inr (.inl (.checkInput r'.castSucc neg')))) st1) ↔
-        (C w.length).program.trace Unbounded.interpretation (fun i => w[i.val]) w' = !neg'))
-    (hdep : ∀ j : Fin ((C w.length).program.lines g).op.arity,
-      (C w.length).program.wireDepths (((C w.length).program.lines g).wires j) ≤ r'.val)
-    (hS0 : S0 ≤ (46 + 7 * c₁ + kTM * (35 * c₁)) * W +
-      (62 + 8 * c₁ + c₂ + kTM * (40 * c₁ + 5 * c₂ + 10)))
-    (hS1 : S1 ≤ (46 + 7 * c₁ + kTM * (35 * c₁)) * W +
-      (62 + 8 * c₁ + c₂ + kTM * (40 * c₁ + 5 * c₂ + 10)))
-    (hdr0 : DetExRun (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) w S0
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (.inr (.inr (.inr (⟨false, 1, .tapeG, .const0, .const0, .afterKind r' neg 0⟩, .initBnd))))
-        st0)
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (ac0ReturnCont false (.afterKind r' neg 0)) (st0 + S0)))
-    (hdr1 : DetExRun (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) w S1
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (.inr (.inr (.inr (⟨false, 1, .tapeG, .const1, .const0, .afterKind r' neg 1⟩, .initBnd))))
-        (st0 + S0))
-      (({ tN := tapeBits W w.length, tW := tapeBits W 0,
-          tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val } : TapeState kTM).toCfg
-        (ac0ReturnCont (MultiTapeTM.indicator (ac0DirectConnectionLanguage C)
-          ⟨1, w.length, g.val, 1, 0⟩) (.afterKind r' neg 1)) (st0 + S0 + S1))) :
-    let M := ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos
-    let Ddcl := (46 + 7 * c₁ + kTM * (35 * c₁)) * W +
-      (62 + 8 * c₁ + c₂ + kTM * (40 * c₁ + 5 * c₂ + 10))
-    let call : DCLCall d := ⟨false, 1, .tapeG, .const0, .const0, .afterKind r' neg 0⟩
-    let ts : TapeState kTM :=
-      { tN := tapeBits W w.length, tW := tapeBits W 0,
-        tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val }
-    let T := 4 * Ddcl + (10 * W + 10) + Tchild
-    (∀ coins : List Bool, coins.length = T →
-      M.IsHalted (M.stepCoins w coins (ts.toCfg (.inr (.inr (.inr (call, .initBnd)))) st0)).state ∧
-      M.altCount w coins (ts.toCfg (.inr (.inr (.inr (call, .initBnd)))) st0) ≤ 2 * (r'.val + 1)) ∧
-    (M.AcceptsWithin w T (ts.toCfg (.inr (.inr (.inr (call, .initBnd)))) st0) ↔
-      (C w.length).program.trace Unbounded.interpretation
-        (fun i => w[i.val]) (.gate g) = !neg) := by
-  intro M Ddcl call ts T
-  rw [indicator_kind_eq_false g 1 (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat])] at hdr1
-  obtain ⟨S2, hS2, hdr2⟩ := eval_kind_dcl tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
-    (w := w) (st := st0 + S0 + S1) hW hn hsz g 2 (.afterKind r' neg 2)
-  simp only [Fin.val_two] at hdr2
-  rw [indicator_kind_eq_true g 2 (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat])] at hdr2
-  have hbr := eval_branch_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
-    (w := w) (W := W) (st0 := st0 + S0 + S1 + S2) (Tchild := Tchild)
-    hW hn hsz g harW neg r' neg ih hdep
-  have hrem2 : S2 + (Ddcl + (10 * W + 10) + Tchild) ≤ T - S0 - S1 := by dsimp only [T]; omega
-  have hrem1 : S1 + (T - S0 - S1) ≤ T - S0 := by dsimp only [T]; omega
-  have hrem0 : S0 + (T - S0) ≤ T := by dsimp only [T]; omega
-  have hseq0 := DetRun.seq_spec hdr0 hrem0 (DetRun.seq_spec hdr1 hrem1
-    (DetRun.seq_spec hdr2 hrem2 hbr))
-  refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, ?_⟩, ?_⟩
-  · have ha := (hseq0.1 coins hc).2
-    dsimp only [M, ts, call, ac0Machine, TapeState.toCfg] at ha ⊢
-    dsimp only [ac0Kind, ac0ReturnCont] at ha
-    cases neg <;> simp only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte] at ha <;> omega
-  · rw [hseq0.2]
-    change _ ↔ (C w.length).program.eval Unbounded.interpretation (fun i => w[i.val]) g = !neg
-    rw [← Program.lines_eval]
-    exact eval_or_neg_iff _ hop _ neg
+        · exfalso
+          have hall := hint.mp htr a
+          rw [ha] at hall
+          cases hall
+      · by_contra hnone
+        have hall : ∀ a, v (l.wires a) = true := fun a => by
+          cases htr : v (l.wires a)
+          · exact False.elim (hnone ⟨a, htr⟩)
+          · rfl
+        rw [hint.mpr hall] at hfalse
+        cases hfalse
+  · have hint := Unbounded.interpretation_of_op_eq_or hop v
+    cases neg
+    · simp only [bne, Bool.false_eq_true, ↓reduceIte, Bool.not_false, hint]
+    · simp only [bne, Bool.not_true, ↓reduceIte]
+      refine ⟨fun hall => ?_, fun hfalse a => ?_⟩
+      · cases htr : Unbounded.interpretation l.op (fun a => v (l.wires a))
+        · rfl
+        · obtain ⟨a, ha⟩ := hint.mp htr
+          rw [hall a] at ha
+          cases ha
+      · cases htr : v (l.wires a)
+        · rfl
+        · have htrue : Unbounded.interpretation l.op (fun a => v (l.wires a)) = true :=
+            hint.mpr ⟨a, htr⟩
+          rw [hfalse] at htrue
+          cases htrue
 
 private theorem eval_andOr_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
     (b0 b10 b11 : Bool) (Kw Cw d c₁ c₂ : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
@@ -824,17 +664,51 @@ private theorem eval_andOr_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
   obtain ⟨S1, hS1, hdr1⟩ := eval_kind_dcl tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
     (w := w) (st := st0 + S0) hW hn hsz g 1 (.afterKind r' neg 1)
   simp only [Fin.val_one] at hdr1
-  have hdisj : (∃ m, ((C w.length).program.lines g).op = .and m) ∨
-      (∃ m, ((C w.length).program.lines g).op = .or m) := by
-    cases h' : ((C w.length).program.lines g).op with
-    | not => exact absurd (by simp [h', AC0GateKind.ofOp]) hnot
-    | and m => exact Or.inl ⟨m, rfl⟩
-    | or m => exact Or.inr ⟨m, rfl⟩
-  rcases hdisj with ⟨m, hop⟩ | ⟨m, hop⟩
-  · exact eval_and_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm hW hn hsz g harW r' neg
-      hop ih hdep hS0 hS1 hdr0 hdr1
-  · exact eval_or_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm hW hn hsz g harW r' neg
-      hop ih hdep hS0 hS1 hdr0 hdr1
+  cases hop : ((C w.length).program.lines g).op with
+  | not => exact absurd (by simp [hop, AC0GateKind.ofOp]) hnot
+  | and m =>
+    rw [indicator_kind_eq_true g 1 (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat])] at hdr1
+    have hbr := eval_branch_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
+      (w := w) (W := W) (st0 := st0 + S0 + S1) (Tchild := Tchild)
+      hW hn hsz g harW (!neg) r' neg ih hdep
+    have hseq := DetRun.seq_spec hdr0 (by
+      dsimp only [T]
+      omega : S0 + (T - S0) ≤ T) (DetRun.seq_spec hdr1 (by
+      dsimp only [T]
+      omega : S1 + (Ddcl + (10 * W + 10) + Tchild) ≤ T - S0) hbr)
+    refine ⟨fun coins hc => ⟨(hseq.1 coins hc).1, ?_⟩, ?_⟩
+    · have ha := (hseq.1 coins hc).2
+      dsimp only [M, ts, call, ac0Machine, TapeState.toCfg, ac0Kind, ac0ReturnCont] at ha ⊢
+      cases neg <;> simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, reduceCtorEq,
+        ↓reduceIte] at ha <;> omega
+    · rw [hseq.2]
+      change _ ↔ (C w.length).program.eval Unbounded.interpretation (fun i => w[i.val]) g = !neg
+      rw [← Program.lines_eval]
+      exact eval_andOr_neg_iff false _ hop _ neg
+  | or m =>
+    rw [indicator_kind_eq_false g 1 (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat])] at hdr1
+    obtain ⟨S2, hS2, hdr2⟩ := eval_kind_dcl tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
+      (w := w) (st := st0 + S0 + S1) hW hn hsz g 2 (.afterKind r' neg 2)
+    simp only [Fin.val_two] at hdr2
+    rw [indicator_kind_eq_true g 2 (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat])] at hdr2
+    have hbr := eval_branch_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
+      (w := w) (W := W) (st0 := st0 + S0 + S1 + S2) (Tchild := Tchild)
+      hW hn hsz g harW neg r' neg ih hdep
+    have hseq := DetRun.seq_spec hdr0 (by
+      dsimp only [T]
+      omega : S0 + (T - S0) ≤ T) (DetRun.seq_spec hdr1 (by
+      dsimp only [T]
+      omega : S1 + (T - S0 - S1) ≤ T - S0) (DetRun.seq_spec hdr2 (by
+      dsimp only [T]
+      omega : S2 + (Ddcl + (10 * W + 10) + Tchild) ≤ T - S0 - S1) hbr))
+    refine ⟨fun coins hc => ⟨(hseq.1 coins hc).1, ?_⟩, ?_⟩
+    · have ha := (hseq.1 coins hc).2
+      dsimp only [M, ts, call, ac0Machine, TapeState.toCfg, ac0Kind, ac0ReturnCont] at ha ⊢
+      cases neg <;> simp only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte] at ha <;> omega
+    · rw [hseq.2]
+      change _ ↔ (C w.length).program.eval Unbounded.interpretation (fun i => w[i.val]) g = !neg
+      rw [← Program.lines_eval]
+      exact eval_andOr_neg_iff true _ hop _ neg
 
 private theorem eval_input_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
     (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
@@ -884,7 +758,9 @@ private theorem eval_input_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
     simp only [Program.trace_input, heq]
 
 private theorem le_Tlevel (W D r : ℕ) : 3 * W + 5 ≤ (r + 1) * (14 * W + 17 + 4 * D) := by
-  nlinarith
+  have h1 : 14 * W + 17 + 4 * D ≤ (r + 1) * (14 * W + 17 + 4 * D) :=
+    Nat.le_mul_of_pos_left _ (Nat.succ_pos r)
+  omega
 
 private theorem eval_circuit_level_gate_step {kTM : ℕ} {StateTM : Type}
     (tm : MultiTapeTM kTM Bool StateTM)
@@ -952,41 +828,49 @@ private theorem eval_circuit_level_gate_step {kTM : ℕ} {StateTM : Type}
   have hT_eq : T = (14 * W + 17 + 4 * Ddcl) + (r + 1) * (14 * W + 17 + 4 * Ddcl) := by
     dsimp only [T]
     ring
-  have hop_cases : ((C w.length).program.lines g).op = .not ∨
-      AC0GateKind.ofOp ((C w.length).program.lines g).op ≠ .not := by
-    cases h' : ((C w.length).program.lines g).op <;> simp [AC0GateKind.ofOp]
-  rcases hop_cases with hop | hnot_kind
-  · have hrem_not : (1 + W + 1 + W + 1 + (W + 1 + W + 1)) +
-        (2 * Ddcl + (8 * W + 8) + (r + 1) * (14 * W + 17 + 4 * Ddcl)) ≤ T := by
-      rw [hT_eq]
-      omega
-    have hseq := DetRun.seq_spec hdr hrem_not
-      (eval_not_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm (w := w) (W := W)
-        (st0 := st0 + (1 + W + 1 + W + 1) + (W + 1 + W + 1))
-        (Tchild := (r + 1) * (14 * W + 17 + 4 * Ddcl))
-        hW hn hsz ⟨r, hr⟩ neg g hop ih (hdep_child ⟨0, by simp [hop]⟩))
-    exact ⟨fun coins hc => ⟨(hseq.1 coins hc).1, by
-      have ha := (hseq.1 coins hc).2
-      dsimp only [ac0Machine, ac0Kind, TapeState.toCfg] at ha
-      dsimp only [M] at ha ⊢
-      simp only [reduceCtorEq, ↓reduceIte, zero_add] at ha
-      exact ha⟩, hseq.2⟩
-  · have hrem_andOr : (1 + W + 1 + W + 1 + (W + 1 + W + 1)) +
-        (4 * Ddcl + (10 * W + 10) + (r + 1) * (14 * W + 17 + 4 * Ddcl)) ≤ T := by
-      rw [hT_eq]
-      omega
-    have hseq := DetRun.seq_spec hdr hrem_andOr
-      (eval_andOr_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm (w := w) (W := W)
-        (st0 := st0 + (1 + W + 1 + W + 1) + (W + 1 + W + 1))
-        (Tchild := (r + 1) * (14 * W + 17 + 4 * Ddcl))
-        hW hn hsz g (lt_of_le_of_lt (Program.fanInAtMost_iff.mp hFan g) hsW)
-        ⟨r, hr⟩ neg hnot_kind ih hdep_child)
-    exact ⟨fun coins hc => ⟨(hseq.1 coins hc).1, by
-      have ha := (hseq.1 coins hc).2
-      dsimp only [ac0Machine, ac0Kind, TapeState.toCfg] at ha
-      dsimp only [M] at ha ⊢
-      simp only [reduceCtorEq, ↓reduceIte, zero_add] at ha
-      exact ha⟩, hseq.2⟩
+  have hrem_not : (1 + W + 1 + W + 1 + (W + 1 + W + 1)) +
+      (2 * Ddcl + (8 * W + 8) + (r + 1) * (14 * W + 17 + 4 * Ddcl)) ≤ T := by
+    rw [hT_eq]
+    omega
+  have hrem_andOr : (1 + W + 1 + W + 1 + (W + 1 + W + 1)) +
+      (4 * Ddcl + (10 * W + 10) + (r + 1) * (14 * W + 17 + 4 * Ddcl)) ≤ T := by
+    rw [hT_eq]
+    omega
+  have hseq :
+      (∀ coins : List Bool, coins.length = T →
+        M.IsHalted (M.stepCoins w coins
+          (ts.toCfg (.inr (.inr (.inl (.checkInput ⟨r + 1, Nat.lt_succ_of_le hr⟩ neg))))
+            st0)).state ∧
+        M.altCount w coins
+          (ts.toCfg (.inr (.inr (.inl (.checkInput ⟨r + 1, Nat.lt_succ_of_le hr⟩ neg))))
+            st0) ≤ (if M.kind (.inr (.inr (.inr
+              (⟨false, 1, .tapeG, .const0, .const0, .afterKind ⟨r, hr⟩ neg 0⟩, .initBnd)))) =
+                (if false then .existential else .universal) then 1 else 0) +
+              2 * (r + 1)) ∧
+      (M.AcceptsWithin w T
+          (ts.toCfg (.inr (.inr (.inl (.checkInput ⟨r + 1, Nat.lt_succ_of_le hr⟩ neg)))) st0) ↔
+        (C w.length).program.trace Unbounded.interpretation (fun i => w[i.val])
+          (.gate g) = !neg) := by
+    cases hop : ((C w.length).program.lines g).op with
+    | not =>
+      exact DetRun.seq_spec hdr hrem_not
+        (eval_not_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm (w := w) (W := W)
+          (st0 := st0 + (1 + W + 1 + W + 1) + (W + 1 + W + 1))
+          (Tchild := (r + 1) * (14 * W + 17 + 4 * Ddcl))
+          hW hn hsz ⟨r, hr⟩ neg g hop ih (hdep_child ⟨0, by simp [hop]⟩))
+    | and m | or m =>
+      exact DetRun.seq_spec hdr hrem_andOr
+        (eval_andOr_spec tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm (w := w) (W := W)
+          (st0 := st0 + (1 + W + 1 + W + 1) + (W + 1 + W + 1))
+          (Tchild := (r + 1) * (14 * W + 17 + 4 * Ddcl))
+          hW hn hsz g (lt_of_le_of_lt (Program.fanInAtMost_iff.mp hFan g) hsW)
+          ⟨r, hr⟩ neg (by simp [hop, AC0GateKind.ofOp]) ih hdep_child)
+  exact ⟨fun coins hc => ⟨(hseq.1 coins hc).1, by
+    have ha := (hseq.1 coins hc).2
+    dsimp only [ac0Machine, ac0Kind, TapeState.toCfg] at ha
+    dsimp only [M] at ha ⊢
+    simp only [reduceCtorEq, ↓reduceIte, zero_add] at ha
+    exact ha⟩, hseq.2⟩
 
 private theorem eval_circuit_level_spec {kTM : ℕ} {StateTM : Type}
     (tm : MultiTapeTM kTM Bool StateTM)
@@ -1091,13 +975,10 @@ private theorem eval_root_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
       rw [hout] at ht
       cases ht
     have hf := DetRun.finish_halt (T := Ddcl + (2 * W + 2) + (d + 1) * (14 * W + 17 + 4 * Ddcl)) hdr
-      (le_trans hS (le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)))
-      (Or.inr (by dsimp only [M, ac0Machine, ac0Kind, ac0ReturnCont]; rfl))
-      (by
-        dsimp only [M, ac0Machine, ac0Kind, ac0ReturnCont]
-        exact ⟨(fun h => by cases h), False.elim⟩)
+      (le_trans hS (le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))) (Or.inr rfl)
+      ⟨fun h => by cases h, False.elim⟩
     exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, Nat.le_trans (hf.1 coins hc).2 (Nat.zero_le _)⟩,
-      by dsimp only [M]; exact ⟨fun h => False.elim (hf.2.mp h), fun ⟨h, _⟩ => False.elim (hne h)⟩⟩
+      ⟨fun h => False.elim (hf.2.mp h), fun ⟨h, _⟩ => False.elim (hne h)⟩⟩
   · simp only [Fin.val_zero, hout] at hdr
     have heq : u' = ((C w.length).outputs 0).toNat := by
       rw [MultiTapeTM.indicator] at hout
@@ -1118,8 +999,7 @@ private theorem eval_root_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
     have hseq0 := DetRun.seq_spec hdr hrem0 (DetRun.seq_spec hmove hrem1 hev)
     refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, ?_⟩, ?_⟩
     · have ha := (hseq0.1 coins hc).2
-      dsimp only [M, ac0Machine, TapeState.toCfg] at ha ⊢
-      dsimp only [ac0Kind, ac0ReturnCont] at ha
+      dsimp only [M, ac0Machine, TapeState.toCfg, ac0Kind, ac0ReturnCont] at ha ⊢
       simpa only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte, zero_add] using ha
     · simpa only [eq_self_iff_true, true_and, Bool.not_false] using hseq0.2
 
@@ -1153,7 +1033,7 @@ private theorem eval_root_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
       Troot := by
     dsimp only [Troot]
     omega
-  have hgs := GuessRun.seq_spec (isUniv := false) hg.1 hg.2 hrem hpost
+  have hgs := GuessRun.seq_spec (isUniv := false) hg hrem hpost
   refine ⟨hgs.1, ?_⟩
   rw [hgs.2]
   simp only [Bool.false_eq_true, ↓reduceIte]
@@ -1289,8 +1169,7 @@ private theorem ac0Machine_decides_word {L : Set (List Bool)} [DecidablePred (·
   have hseq := DetRun.seq_spec hinit hT_bnd hroot
   refine ⟨fun coins hc => ⟨(hseq.1 coins hc).1, ?_⟩, ?_⟩
   · have ha := (hseq.1 coins hc).2
-    dsimp only [M, ac0Machine, TapeState.toCfg] at ha ⊢
-    dsimp only [ac0Kind] at ha
+    dsimp only [M, ac0Machine, TapeState.toCfg, ac0Kind] at ha ⊢
     simpa only [reduceCtorEq, ↓reduceIte, zero_add] using ha
   · rw [hseq.2]
     have hof : List.ofFn (fun i : Fin w.length => w[i.val]) = w :=
@@ -1342,8 +1221,8 @@ private theorem ac0Machine_decides {L : Set (List Bool)} (hL : L ∈ DLOGTIMEUni
       M.altCount w coins M.initCfg ≤ 2 * d) ∧
     (w ∈ L ↔ M.AcceptsWithin w Ttot M.initCfg)
   by_cases hw : w.length < 2
-  · have hsh := ac0Machine_short tm (decide ([] ∈ L)) (decide ([false] ∈ L)) (decide ([true] ∈ L))
-      Kw Cw d Ttot (Nat.succ_pos ds) (Nat.succ_pos _) hT2 hw
+  · have hsh := findMax_short (ac0Machine_findMaxSpec tm (decide ([] ∈ L)) (decide ([false] ∈ L))
+      (decide ([true] ∈ L)) Kw Cw d (Nat.succ_pos ds) (Nat.succ_pos _)) hT2 hw
     refine ⟨fun coins hc => ⟨(hsh.1 coins hc).1, le_trans (hsh.1 coins hc).2 (Nat.zero_le _)⟩, ?_⟩
     rw [hsh.2]
     rcases w with _ | ⟨b, _ | ⟨c, t⟩⟩
@@ -1356,12 +1235,13 @@ private theorem ac0Machine_decides {L : Set (List Bool)} (hL : L ∈ DLOGTIMEUni
 /-- **`DLOGTIME`-uniform `AC⁰ ⊆ LH`**: every language decided by a `DLOGTIME`-uniform
 constant-depth polynomial-size Boolean circuit family lies in `Complexity.LH encBits`.
 
-Matches the binary input-length DCL variant of [BarringtonImmermanStraubing1990] (author copy,
-p. 7; circuit-to-FO/LH simulation on pp. 19–20) alongside [Immerman1999, Theorem 5.30]
-(identifying `LH` with first-order expressibility): `DLOGTIMEUniformAC0` encodes every
-`TC0DCLQuery` field—including `inputLen`—in binary via `encTC0DCLQuery` with tags `0` (output
-wire), `1` (gate kind), and `2` (indexed child wire), and requires `DTIME encTC0DCLQuery id`,
-whose linear bound in `|encTC0DCLQuery q|` is `O(log n)` for polynomial-size circuits. -/
+Unregistered literature correspondence (pending independent primary-source registration check):
+matches the binary input-length DCL variant of [BarringtonImmermanStraubing1990] (pp. 7, 19–20)
+alongside [Immerman1999, Theorem 5.30] identifying `LH` with first-order expressibility. Here
+`DLOGTIMEUniformAC0` encodes every `TC0DCLQuery` tuple—including `inputLen`—in binary via
+`encTC0DCLQuery` with tags `0` (output wire), `1` (gate kind), and `2` (indexed child wire), and
+requires `DTIME encTC0DCLQuery id`, whose linear bound in `|encTC0DCLQuery q|` matches the page-7
+binary input-length `O(log n)` DCL formulation for polynomial-size circuits. -/
 theorem DLOGTIMEUniformAC0_subset_LH :
     DLOGTIMEUniformAC0 ⊆ Complexity.LH Encoding.encBits := by
   intro L hL
@@ -1369,12 +1249,29 @@ theorem DLOGTIMEUniformAC0_subset_LH :
   exact ac0Machine_decides hL
 
 /-- **Barrington–Immerman–Straubing characterization (`DLOGTIME`-uniform `AC⁰ = LH`)**
-([BarringtonImmermanStraubing1990], author copy pp. 7, 19–20; [Immerman1999, Theorem 5.30]):
-a binary language is decided by a `DLOGTIME`-uniform constant-depth polynomial-size unbounded-fan-in
-Boolean circuit family (under the binary-`inputLen` 5-tuple query encoding `encTC0DCLQuery` with
-tags `0..2` and `DTIME encTC0DCLQuery id` uniformity, i.e., `O(log n)` DCL time) if and only if
-it lies in the logarithmic-time hierarchy `Complexity.LH encBits`. -/
+([BarringtonImmermanStraubing1990], pp. 7, 19–20; [Immerman1999, Theorem 5.30]; unregistered
+primary-source mapping pending independent verification): a binary language is decided by a
+`DLOGTIME`-uniform constant-depth polynomial-size unbounded-fan-in Boolean circuit family (under
+the binary-`inputLen` 5-tuple query encoding `encTC0DCLQuery` with tags `0..2` and
+`DTIME encTC0DCLQuery id` uniformity, i.e., `O(log n)` DCL time) if and only if it lies in the
+logarithmic-time hierarchy `Complexity.LH encBits`. -/
 theorem DLOGTIMEUniformAC0_eq_LH : DLOGTIMEUniformAC0 = Complexity.LH Encoding.encBits :=
   Set.Subset.antisymm DLOGTIMEUniformAC0_subset_LH LH_subset_DLOGTIMEUniformAC0
+
+/-- **Strict inclusion `LH ⊂ AC⁰`** (via `DLOGTIMEUniformAC0 = LH encBits` and
+`DLOGTIMEUniformAC0_ssubset_AC0`). -/
+theorem LH_subset_AC0_strict : Complexity.LH Encoding.encBits ⊂ AC0 :=
+  DLOGTIMEUniformAC0_eq_LH ▸ DLOGTIMEUniformAC0_ssubset_AC0
+
+/-- **Strict inclusion `LH ⊂ DLOGTIME`-uniform `TC⁰`** (via `DLOGTIMEUniformAC0 = LH encBits` and
+`DLOGTIMEUniformAC0_ssubset_DLOGTIMEUniformTC0`). -/
+theorem LH_subset_DLOGTIMEUniformTC0 :
+    Complexity.LH Encoding.encBits ⊂ DLOGTIMEUniformTC0 :=
+  DLOGTIMEUniformAC0_eq_LH ▸ DLOGTIMEUniformAC0_ssubset_DLOGTIMEUniformTC0
+
+/-- **`MAJORITY ∉ LH`** (via `DLOGTIMEUniformAC0 = LH encBits`, `DLOGTIMEUniformAC0_subset_AC0`,
+and `majority_notMem_AC0`). -/
+theorem majority_notMem_LH : Language.ofSlices Cslib.majority ∉ Complexity.LH Encoding.encBits :=
+  fun h => majority_notMem_AC0 (DLOGTIMEUniformAC0_subset_AC0 (DLOGTIMEUniformAC0_eq_LH ▸ h))
 
 end Cslib.Circuits.Boolean

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Nick L. Leppelmeier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Nick L. Leppelmeier. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Nick L. Leppelmeier
+Authors: Samuel Schlesinger, Nick L. Leppelmeier
 -/
 
 module
@@ -10,19 +10,18 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime
-
-import CslibFrontier.Foundations.Data.BitString.Binary
-import Mathlib.Tactic.Linarith
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.WordTape
 
 /-!
 # Alternating `AC⁰` simulation machine and tape-bank infrastructure
 
 This module defines the `9 + 2 * kTM` work-tape `RandomAccessAltMachine` (`ac0Machine`) used in
 the converse `DLOGTIMEUniformAC0 ⊆ Complexity.LH encBits` (`UniformAC0Converse`), together with its
-named tape-bank accessors (`TapeState`, `TapeAct`), binary subtraction/increment accumulators
-(`subAcc`, `incAcc`), machine state types (`AC0State` and `Finite` instances), and single-step
-equation lemmas (`dclFieldAct_*`); `tapeBits` and `foldCmp` are shared from
-`CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime`.
+named tape-bank accessors (`TapeState`, `TapeAct`), machine state types (`AC0State` and `Finite`
+instances), `FindMaxSpec` bridge (`ac0Machine_findMaxSpec`), and single-step equation lemmas
+(`dclFieldAct_*`) inside `Cslib.Circuits.Boolean.UniformAC0Converse`. `Turing.wordTape`,
+`FindMaxSt`, `findMaxAction`, `tapeBits`, `foldCmp`, `subAcc`, `incAcc`, `DetRun`, and `GuessRun`
+are shared from `WordTape` and `AlternatingLogTime`.
 -/
 
 public section
@@ -30,178 +29,35 @@ public section
 open Cslib Cslib.BitString Cslib.Complexity Cslib.Complexity.RandomAccessAltMachine
 open _root_.Turing _root_.Turing.MultiTapeTM
 
-namespace Cslib.Circuits.Boolean
-
-/-! ### Guessing and phase-composition helpers -/
-private theorem guess_run_coins {k : ℕ} {State : Type} (isUniv : Bool)
-    (M : RandomAccessAltMachine k State) (w : List Bool) (W : ℕ)
-    (cfgFwd : List Bool → RandomAccessAltCfg k State)
-    (hk : ∀ bs, bs.length ≤ W →
-      M.kind (cfgFwd bs).state = if isUniv then .universal else .existential)
-    (hstep : ∀ bs b, bs.length < W → M.next w b (cfgFwd bs) = cfgFwd (bs ++ [b])) :
-    ∀ r bs0, bs0.length + r = W →
-      ∀ s, s.length = r → M.stepCoins w s (cfgFwd bs0) = cfgFwd (bs0 ++ s) ∧
-        M.altCount w s (cfgFwd bs0) = 0 := by
-  intro r
-  induction r with
-  | zero =>
-    intro bs0 _ s hs
-    rw [List.length_eq_zero_iff.mp hs, RandomAccessAltMachine.stepCoins,
-      RandomAccessAltMachine.altCount, List.append_nil]
-    exact ⟨_root_.rfl, rfl⟩
-  | succ r ih =>
-    intro bs0 hlen s hs
-    rcases s with _ | ⟨b, t⟩
-    · simp only [List.length_nil] at hs
-      omega
-    · have hltW : bs0.length < W := by omega
-      obtain ⟨hs', ha'⟩ := ih (bs0 ++ [b])
-        (by
-          rw [List.length_append, List.length_singleton]
-          omega) t
-        (by
-          simp only [List.length_cons] at hs
-          omega)
-      have ha0 : M.altStep (cfgFwd bs0).state (cfgFwd (bs0 ++ [b])).state = 0 := by
-        have hk0 := hk bs0 (Nat.le_of_lt hltW)
-        have hk1 := hk (bs0 ++ [b])
-          (by
-            rw [List.length_append, List.length_singleton]
-            omega)
-        cases isUniv <;>
-          simp only [RandomAccessAltMachine.altStep, hk0, hk1, Bool.false_eq_true, ↓reduceIte]
-      rw [RandomAccessAltMachine.stepCoins, hstep bs0 b hltW, hs', RandomAccessAltMachine.altCount,
-        hstep bs0 b hltW, ha0, ha', List.append_assoc, List.singleton_append]
-      exact ⟨_root_.rfl, rfl⟩
-
-private theorem guess_run_accepts {k : ℕ} {State : Type} (isUniv : Bool)
-    (M : RandomAccessAltMachine k State) (w : List Bool) (W : ℕ)
-    (cfgFwd : List Bool → RandomAccessAltCfg k State)
-    (hk : ∀ bs, bs.length ≤ W →
-      M.kind (cfgFwd bs).state = if isUniv then .universal else .existential)
-    (hstep : ∀ bs b, bs.length < W → M.next w b (cfgFwd bs) = cfgFwd (bs ++ [b])) :
-    ∀ r bs0, bs0.length + r = W → ∀ rem,
-      M.AcceptsWithin w (r + rem) (cfgFwd bs0) ↔
-        if isUniv then ∀ s : List Bool, s.length = r → M.AcceptsWithin w rem (cfgFwd (bs0 ++ s))
-        else ∃ s : List Bool, s.length = r ∧ M.AcceptsWithin w rem (cfgFwd (bs0 ++ s)) := by
-  intro r
-  induction r with
-  | zero =>
-    intro bs0 _ rem
-    rw [Nat.zero_add]
-    cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    · exact ⟨fun h => ⟨[], rfl, by simpa only [List.append_nil] using h⟩, fun ⟨s, hs, hacc⟩ => by
-        rw [List.length_eq_zero_iff.mp hs, List.append_nil] at hacc
-        exact hacc⟩
-    · exact ⟨fun h s hs => by
-        rw [List.length_eq_zero_iff.mp hs, List.append_nil]
-        exact h, fun h => by simpa only [List.append_nil] using h [] rfl⟩
-  | succ r ih =>
-    intro bs0 hlen rem
-    have hltW : bs0.length < W := by omega
-    have ihb (b : Bool) := ih (bs0 ++ [b])
-      (by
-        rw [List.length_append, List.length_singleton]
-        omega) rem
-    rw [Nat.add_right_comm, RandomAccessAltMachine.AcceptsWithin, hk bs0 (Nat.le_of_lt hltW)]
-    cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte, hstep bs0 _ hltW]
-    · refine ⟨fun ⟨b, hb⟩ => ?_, fun ⟨s, hs, hacc⟩ => ?_⟩
-      · obtain ⟨t, ht, hacc⟩ := (ihb b).mp hb
-        exact ⟨b :: t, by simp only [List.length_cons, ht],
-          by simpa only [List.append_assoc, List.singleton_append] using hacc⟩
-      · rcases s with _ | ⟨b, t⟩
-        · simp only [List.length_nil] at hs
-          omega
-        · exact ⟨b, (ihb b).mpr ⟨t, by
-            simp only [List.length_cons] at hs
-            omega,
-            by simpa only [List.append_assoc, List.singleton_append] using hacc⟩⟩
-    · refine ⟨fun h s hs => ?_, fun h b => ?_⟩
-      · rcases s with _ | ⟨b, t⟩
-        · simp only [List.length_nil] at hs
-          omega
-        · simpa only [List.append_assoc, List.singleton_append] using
-            (ihb b).mp (h b) t (by
-              simp only [List.length_cons] at hs
-              omega)
-      · exact (ihb b).mpr fun t ht => by
-          simpa only [List.append_assoc, List.singleton_append] using h (b :: t)
-            (by simp only [List.length_cons, ht])
-
-/-- Combined coin-execution and acceptance specification for a `W`-bit coin-guessing block. -/
-theorem guess_run_spec {k : ℕ} {State : Type} (isUniv : Bool)
-    (M : RandomAccessAltMachine k State) (w : List Bool) (W D : ℕ)
-    (cfgFwd : List Bool → RandomAccessAltCfg k State) (cfgEnd : ℕ → RandomAccessAltCfg k State)
-    (hk : ∀ bs, bs.length ≤ W →
-      M.kind (cfgFwd bs).state = if isUniv then .universal else .existential)
-    (hstep : ∀ bs b, bs.length < W → M.next w b (cfgFwd bs) = cfgFwd (bs ++ [b]))
-    (hpost : ∀ bs, bs.length = W → DetRun isUniv M w D (cfgFwd bs) (cfgEnd (lsbValue bs))) :
-    (∀ coins, coins.length = W + D → ∃ v < 2 ^ W,
-      M.stepCoins w coins (cfgFwd []) = cfgEnd v ∧
-      M.altCount w coins (cfgFwd []) ≤
-        if M.kind (cfgEnd v).state = (if isUniv then .existential else .universal) then 1 else 0) ∧
-    (∀ rem, M.AcceptsWithin w (W + D + rem) (cfgFwd []) ↔
-      if isUniv then ∀ v < 2 ^ W, M.AcceptsWithin w rem (cfgEnd v)
-      else ∃ v < 2 ^ W, M.AcceptsWithin w rem (cfgEnd v)) := by
-  have hcoins_pre := guess_run_coins isUniv M w W cfgFwd hk hstep W [] (by simp)
-  have hacc_pre := guess_run_accepts isUniv M w W cfgFwd hk hstep W [] (by simp)
-  refine ⟨fun coins hcoins => ?_, fun rem => ?_⟩
-  · have hsp : coins = coins.take W ++ coins.drop W := (List.take_append_drop W coins).symm
-    have hc₁ : (coins.take W).length = W := by
-      rw [List.length_take]
-      omega
-    have hc₂ : (coins.drop W).length = D := by
-      rw [List.length_drop]
-      omega
-    obtain ⟨hs₁, ha₁⟩ := hcoins_pre (coins.take W) hc₁
-    obtain ⟨hs₂, ha₂⟩ := (hpost (coins.take W) hc₁).1 (coins.drop W) hc₂
-    refine ⟨lsbValue (coins.take W), lt_of_lt_of_eq (lsbValue_lt _) (by rw [hc₁]), ?_, ?_⟩
-    · conv_lhs => rw [hsp, stepCoins_append, hs₁, List.nil_append, hs₂]
-    · conv_lhs => rw [hsp, altCount_append, hs₁, List.nil_append, ha₁, zero_add]
-      exact ha₂
-  · rw [Nat.add_assoc, hacc_pre (D + rem)]
-    cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    · exact ⟨fun ⟨s, hs, hacc⟩ => ⟨lsbValue s, hs ▸ lsbValue_lt s,
-          ((hpost s hs).2 rem).mp (by simpa only [List.nil_append] using hacc)⟩,
-        fun ⟨v, hv, hacc⟩ => ⟨lowBits W v, length_lowBits W v, by
-          simpa only [List.nil_append] using
-            ((hpost _ (length_lowBits W v)).2 rem).mpr (by
-              simpa only [lsbValue_lowBits hv] using hacc)⟩⟩
-    · exact ⟨fun h v hv => by
-          have hacc := ((hpost _ (length_lowBits W v)).2 rem).mp
-            (by simpa only [List.nil_append] using h (lowBits W v) (length_lowBits W v))
-          simpa only [lsbValue_lowBits hv] using hacc,
-        fun h s hs => by
-          simpa only [List.nil_append] using
-            ((hpost s hs).2 rem).mpr (h (lsbValue s) (hs ▸ lsbValue_lt s))⟩
+namespace Cslib.Circuits.Boolean.UniformAC0Converse
 
 /-! ### Named tape-bank infrastructure -/
 
 /-- Work-tape index holding the input length `n` in little-endian binary. -/
-abbrev tN (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨0, by omega⟩
+@[expose] def tN (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨0, by omega⟩
 /-- Work-tape index holding the `W`-bit all-zero ruler. -/
-abbrev tW (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨1, by omega⟩
+@[expose] def tW (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨1, by omega⟩
 /-- Work-tape index holding the current wire index `u`. -/
-abbrev tU (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨2, by omega⟩
+@[expose] def tU (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨2, by omega⟩
 /-- Work-tape index holding the current gate index `g = u - n`. -/
-abbrev tG (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨3, by omega⟩
+@[expose] def tG (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨3, by omega⟩
 /-- Work-tape index holding the guessed child edge index `j`. -/
-abbrev tJ (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨4, by omega⟩
+@[expose] def tJ (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨4, by omega⟩
 /-- Work-tape index holding the guessed child wire `u'`. -/
-abbrev tU' (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨5, by omega⟩
+@[expose] def tU' (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨5, by omega⟩
 /-- Work-tape index holding the scratch tape. -/
-abbrev tSc (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨6, by omega⟩
+@[expose] def tSc (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨6, by omega⟩
 /-- Work-tape index holding the serialized DCL query input tape. -/
-abbrev tIn (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨7, by omega⟩
+@[expose] def tIn (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨7, by omega⟩
 /-- Work-tape index holding the end-marker boundary tape for the DCL simulation. -/
-abbrev tBnd (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨8, by omega⟩
+@[expose] def tBnd (kTM : ℕ) : Fin (9 + 2 * kTM) := ⟨8, by omega⟩
 /-- Work-tape index for simulated multi-tape TM work tape `i`. -/
-abbrev tWork {kTM : ℕ} (i : Fin kTM) : Fin (9 + 2 * kTM) := ⟨i.val + 9, by omega⟩
+@[expose] def tWork {kTM : ℕ} (i : Fin kTM) : Fin (9 + 2 * kTM) := ⟨i.val + 9, by omega⟩
 /-- Work-tape index for the origin-bracketed visited-cell marker tape `i`. -/
-abbrev tVis {kTM : ℕ} (i : Fin kTM) : Fin (9 + 2 * kTM) := ⟨(kTM + i.val) + 9, by omega⟩
+@[expose] def tVis {kTM : ℕ} (i : Fin kTM) : Fin (9 + 2 * kTM) := ⟨(kTM + i.val) + 9, by omega⟩
 
 /-- Construct a `9 + 2 * kTM`-indexed tape function from named components. -/
-abbrev mkWork {kTM : ℕ} {α : Type*} (xN xW xU xG xJ xU' xSc xIn xBnd : α)
+@[expose] def mkWork {kTM : ℕ} {α : Type*} (xN xW xU xG xJ xU' xSc xIn xBnd : α)
     (xWork xVis : Fin kTM → α) (j : Fin (9 + 2 * kTM)) : α :=
   match hj : j.val with
   | 0 => xN
@@ -220,7 +76,7 @@ abbrev mkWork {kTM : ℕ} {α : Type*} (xN xW xU xG xJ xU' xSc xIn xBnd : α)
       omega⟩
 
 /-- Projection of `mkWork` at `tN`. -/
-theorem mkWork_tN {kTM : ℕ} {α : Type*}
+@[simp] theorem mkWork_tN {kTM : ℕ} {α : Type*}
     (xN xW xU xG xJ xU' xSc xIn xBnd : α) (xWork xVis : Fin kTM → α) :
     mkWork xN xW xU xG xJ xU' xSc xIn xBnd xWork xVis (tN kTM) = xN := rfl
 
@@ -313,6 +169,7 @@ private theorem mkWork_comp₃ {kTM : ℕ} {α β γ δ : Type*} (F : α → β 
   by_cases h : v < kTM <;> simp only [h, ↓reduceDIte]
 
 /-- Structured view of the `1 + 9 + 2 * kTM` tapes and head positions of `ac0Machine`. -/
+@[ext]
 structure TapeState (kTM : ℕ) where
   /-- Random-access index tape contents. -/
   idxT : ℤ → Option Bool := fun _ => none
@@ -364,7 +221,7 @@ structure TapeState (kTM : ℕ) where
   pVis : Fin kTM → ℤ := fun _ => 0
 
 /-- Embed a `TapeState` into a `RandomAccessAltCfg (9 + 2 * kTM) State`. -/
-abbrev TapeState.toCfg {kTM : ℕ} {State : Type} (ts : TapeState kTM) (q : State)
+@[expose] def TapeState.toCfg {kTM : ℕ} {State : Type} (ts : TapeState kTM) (q : State)
     (st : ℕ) : RandomAccessAltCfg (9 + 2 * kTM) State where
   state := q
   indexTape := ts.idxT
@@ -427,7 +284,7 @@ structure TapeAct (kTM : ℕ) (State : Type) where
   dVis : Fin kTM → SignType := fun _ => 0
 
 /-- Convert a `TapeAct` into a `RandomAccessAltAction`. -/
-abbrev TapeAct.toAction {kTM : ℕ} {State : Type} (a : TapeAct kTM State)
+@[expose] def TapeAct.toAction {kTM : ℕ} {State : Type} (a : TapeAct kTM State)
     (is : Option Bool) (ws : Fin (9 + 2 * kTM) → Option Bool) :
     RandomAccessAltAction (9 + 2 * kTM) State where
   nextState := a.next
@@ -439,7 +296,7 @@ abbrev TapeAct.toAction {kTM : ℕ} {State : Type} (a : TapeAct kTM State)
   workDir := mkWork a.dN a.dW a.dU a.dG a.dJ a.dU' a.dSc a.dIn a.dBnd a.dWork a.dVis
 
 /-- Optional tape cell update at head position `p`. -/
-abbrev updTape (t : ℤ → Option Bool) (p : ℤ) (w : Option (Option Bool)) :
+@[expose] def updTape (t : ℤ → Option Bool) (p : ℤ) (w : Option (Option Bool)) :
     ℤ → Option Bool :=
   match w with
   | none => t
@@ -452,7 +309,7 @@ private theorem updTape_eq_update {t : ℤ → Option Bool} {p : ℤ} (w : Optio
   | some v => rfl
 
 /-- Apply a `TapeAct` functionally to a `TapeState`. -/
-abbrev TapeState.applyAct {kTM : ℕ} {State : Type} (ts : TapeState kTM)
+@[expose] def TapeState.applyAct {kTM : ℕ} {State : Type} (ts : TapeState kTM)
     (a : TapeAct kTM State) : TapeState kTM where
   idxT := updTape ts.idxT ts.idxP a.iWrite
   idxP := ts.idxP + (a.iDir : ℤ)
@@ -515,7 +372,7 @@ theorem next_toCfg_of_action {kTM : ℕ} {State : Type}
           _ _ _ _ _ _ _ _ _ _ _
 
 /-- Forward `K + 1`-step sweep from head `0` to `K` followed by turnaround. -/
-theorem DetRun.fwd_up {kTM : ℕ} {State : Type} (isUniv : Bool)
+theorem detRun_fwd_up {kTM : ℕ} {State : Type} (isUniv : Bool)
     (M : RandomAccessAltMachine (9 + 2 * kTM) State) (w : List Bool)
     (q qNext : State) (tsOf : ℕ → TapeState kTM) (qAt : ℕ → State)
     (tsMid : TapeState kTM) (K st0 : ℕ)
@@ -536,7 +393,7 @@ theorem DetRun.fwd_up {kTM : ℕ} {State : Type} (isUniv : Bool)
   exact hfwd'.trans (DetRun.single isUniv M w (hkq K le_rfl) hsw) (hkq K le_rfl)
 
 /-- Backward `K + 1`-step rewind sweep from head `K - 1` down to `-1` and turnaround. -/
-theorem DetRun.rew_down {kTM : ℕ} {State : Type} (isUniv : Bool)
+theorem detRun_rew_down {kTM : ℕ} {State : Type} (isUniv : Bool)
     (M : RandomAccessAltMachine (9 + 2 * kTM) State) (w : List Bool)
     (q qNext : State) (tsOf : ℤ → TapeState kTM) (tsEnd : TapeState kTM)
     (K st0 : ℕ)
@@ -561,209 +418,14 @@ theorem DetRun.rew_down {kTM : ℕ} {State : Type} (isUniv : Bool)
       using hrew
   exact hrew'.trans (DetRun.single isUniv M w hkq hend) hkq
 
-/-! ### Binary arithmetic lemmas -/
-
-/-- Difference bit for binary subtraction with borrow. -/
-abbrev subBit (bu bn borrow : Bool) : Bool := bu ^^ bn ^^ borrow
-
-/-- Output borrow bit for binary subtraction. -/
-abbrev subBorrow (bu bn borrow : Bool) : Bool :=
-  (!bu && bn) || (!(bu ^^ bn) && borrow)
-
-/-- `k`-bit ripple-borrow subtraction accumulator `(value, borrow)`. -/
-def subAcc (u n : ℕ) : ℕ → ℕ × Bool
-  | 0 => (0, false)
-  | k + 1 =>
-    let (val, bw) := subAcc u n k
-    (val + (subBit (u.testBit k) (n.testBit k) bw).toNat * 2 ^ k,
-      subBorrow (u.testBit k) (n.testBit k) bw)
-
-/-- Invariant for the `k`-bit ripple-borrow subtraction accumulator `subAcc`. -/
-theorem subAcc_spec (u n k : ℕ) :
-    (subAcc u n k).1 < 2 ^ k ∧
-    (subAcc u n k).1 + n % 2 ^ k = u % 2 ^ k + (subAcc u n k).2.toNat * 2 ^ k ∧
-    ∀ i < k, (subAcc u n k).1.testBit i =
-      subBit (u.testBit i) (n.testBit i) (subAcc u n i).2 := by
-  induction k with
-  | zero =>
-    refine ⟨by simp only [subAcc, pow_zero, Nat.zero_lt_one], ?_,
-      fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    simp only [subAcc, pow_zero, Nat.mod_one, Bool.toNat_false, zero_mul, add_zero]
-  | succ k ih =>
-    obtain ⟨hlt, heq, hbit⟩ := ih
-    dsimp only [subAcc]
-    have hstep : ∀ bu bn bw : Bool,
-        (subBit bu bn bw).toNat + bn.toNat + bw.toNat =
-          bu.toNat + 2 * (subBorrow bu bn bw).toNat := by
-      intro bu bn bw
-      cases bu <;> cases bn <;> cases bw <;> rfl
-    have hbit_k : ∀ (x : ℕ) (b : Bool), x < 2 ^ k →
-        (x + b.toNat * 2 ^ k).testBit k = b ∧
-        ∀ i < k, (x + b.toNat * 2 ^ k).testBit i = x.testBit i := by
-      intro x b hx
-      refine ⟨?_, fun i hi => ?_⟩
-      · rw [Nat.add_comm, Nat.mul_comm _ (2 ^ k), Nat.testBit_two_pow_mul_add _ hx]
-        simp only [lt_irrefl, ↓reduceIte, Nat.sub_self]
-        cases b <;> rfl
-      · rw [Nat.add_comm, Nat.mul_comm _ (2 ^ k), Nat.testBit_two_pow_mul_add _ hx]
-        simp only [hi, ↓reduceIte]
-    refine ⟨?_, ?_, fun i hi => ?_⟩
-    · have h2 := (subBit (u.testBit k) (n.testBit k) (subAcc u n k).2).toNat_le
-      rw [Nat.pow_succ']
-      nlinarith
-    · rw [@Nat.mod_pow_succ u 2 k, @Nat.mod_pow_succ n 2 k, Nat.pow_succ']
-      simp only [← Nat.toNat_testBit]
-      have hs := hstep (u.testBit k) (n.testBit k) (subAcc u n k).2
-      nlinarith
-    · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hik | rfl
-      · rw [(hbit_k _ _ hlt).2 i hik, hbit i hik]
-      · exact (hbit_k _ _ hlt).1
-
-/-- `subAcc u n W` equals `u - n` when `n ≤ u < 2 ^ W`. -/
-theorem subAcc_eq_sub {u n W : ℕ} (hu : u < 2 ^ W) (hn : n ≤ u) :
-    (subAcc u n W).1 = u - n := by
-  obtain ⟨hlt, heq, _⟩ := subAcc_spec u n W
-  rw [Nat.mod_eq_of_lt hu, Nat.mod_eq_of_lt (lt_of_le_of_lt hn hu)] at heq
-  have hbw : (subAcc u n W).2 = false := by
-    by_contra h
-    have ht : (subAcc u n W).2 = true := Bool.eq_true_of_not_eq_false h
-    rw [ht, Bool.toNat_true, one_mul] at heq
-    omega
-  rw [hbw, Bool.toNat_false, zero_mul, add_zero] at heq
-  omega
-
-/-- Bit `i < k` of `(subAcc u n k).1` agrees with step `i + 1`. -/
-theorem subAcc_testBit_lt {u n k i : ℕ} (hi : i < k) :
-    (subAcc u n k).1.testBit i = (subAcc u n (i + 1)).1.testBit i := by
-  rw [(subAcc_spec u n k).2.2 i hi, (subAcc_spec u n (i + 1)).2.2 i (Nat.lt_succ_self i)]
-
-/-- `k`-bit ripple-carry increment accumulator `(value, carry)`. -/
-def incAcc (v : ℕ) : ℕ → ℕ × Bool
-  | 0 => (0, true)
-  | k + 1 =>
-    let (val, c) := incAcc v k
-    (val + (v.testBit k ^^ c).toNat * 2 ^ k, v.testBit k && c)
-
-/-- Base equation for `subAcc`. -/
-theorem subAcc_zero (u n : ℕ) : subAcc u n 0 = (0, false) := by
-  dsimp only [subAcc]
-
-/-- Step equation for `subAcc`. -/
-theorem subAcc_succ (u n k : ℕ) :
-    subAcc u n (k + 1) =
-      let (val, bw) := subAcc u n k
-      (val + (subBit (u.testBit k) (n.testBit k) bw).toNat * 2 ^ k,
-        subBorrow (u.testBit k) (n.testBit k) bw) := by
-  dsimp only [subAcc]
-
-/-- Base equation for `incAcc`. -/
-theorem incAcc_zero (v : ℕ) : incAcc v 0 = (0, true) := by
-  dsimp only [incAcc]
-
-/-- Step equation for `incAcc`. -/
-theorem incAcc_succ (v k : ℕ) :
-    incAcc v (k + 1) =
-      let (val, c) := incAcc v k
-      (val + (v.testBit k ^^ c).toNat * 2 ^ k, v.testBit k && c) := by
-  dsimp only [incAcc]
-
-private theorem incAcc_spec (v k : ℕ) :
-    (incAcc v k).1 < 2 ^ k ∧
-    (incAcc v k).1 + (incAcc v k).2.toNat * 2 ^ k = v % 2 ^ k + 1 := by
-  induction k with
-  | zero => simp only [incAcc, pow_zero, Nat.zero_lt_one, Bool.toNat_true, one_mul,
-      Nat.mod_one, zero_add, and_self]
-  | succ k ih =>
-    obtain ⟨hlt, heq⟩ := ih
-    dsimp only [incAcc]
-    have hstep : ∀ b c : Bool, (b ^^ c).toNat + 2 * (b && c).toNat = b.toNat + c.toNat := by
-      intro b c
-      cases b <;> cases c <;> rfl
-    have hb2 := (v.testBit k ^^ (incAcc v k).2).toNat_le
-    refine ⟨?_, ?_⟩
-    · rw [Nat.pow_succ']
-      nlinarith
-    · rw [@Nat.mod_pow_succ v 2 k, Nat.pow_succ']
-      simp only [← Nat.toNat_testBit]
-      have hs := hstep (v.testBit k) (incAcc v k).2
-      nlinarith
-
-/-- Bit `i < k` of `(incAcc v k).1` equals `v.testBit i ^^ (incAcc v i).2`. -/
-theorem incAcc_testBit {v k i : ℕ} (hi : i < k) :
-    (incAcc v k).1.testBit i = (v.testBit i ^^ (incAcc v i).2) := by
-  induction k generalizing i with
-  | zero => omega
-  | succ k ih =>
-    dsimp only [incAcc]
-    have hlt := (incAcc_spec v k).1
-    rw [Nat.add_comm, Nat.mul_comm _ (2 ^ k), Nat.testBit_two_pow_mul_add _ hlt]
-    split_ifs with hik
-    · exact ih hik
-    · obtain rfl : i = k := by omega
-      simp only [Nat.sub_self]
-      cases (v.testBit i ^^ (incAcc v i).2) <;> rfl
-
-/-- `incAcc v W` equals `v + 1` when `v + 1 < 2 ^ W`. -/
-theorem incAcc_eq_succ {v W : ℕ} (hv : v + 1 < 2 ^ W) :
-    (incAcc v W).1 = v + 1 := by
-  obtain ⟨hlt, heq⟩ := incAcc_spec v W
-  rw [Nat.mod_eq_of_lt (by omega)] at heq
-  have hc : (incAcc v W).2 = false := by
-    by_contra h
-    have ht : (incAcc v W).2 = true := Bool.eq_true_of_not_eq_false h
-    rw [ht, Bool.toNat_true, one_mul] at heq
-    omega
-  rw [hc, Bool.toNat_false, zero_mul, add_zero] at heq
-  exact heq
-
-/-- Representation of a binary list `w` on 1-indexed cells `[1, w.length]` (`none` elsewhere). -/
-abbrev wordTape (w : List Bool) (z : ℤ) : Option Bool :=
-  if 1 ≤ z ∧ z ≤ w.length then w[(z - 1).toNat]? else none
-
-/-- `wordTape []` is blank everywhere. -/
-theorem wordTape_nil : wordTape [] = fun _ => none := by
-  funext z
-  simp only [wordTape, List.length_nil, Nat.cast_zero]
-  rw [ite_eq_right_iff]
-  intro h
-  omega
-
-/-- Reading `wordTape w` at 1-indexed position `1 + i` (`i < w.length`) returns `some w[i]`. -/
-theorem wordTape_at {w : List Bool} {i : ℕ} (hi : i < w.length) :
-    wordTape w (1 + i : ℤ) = some w[i] := by
-  have h1 : 1 ≤ (1 + (i : ℤ)) ∧ (1 + (i : ℤ)) ≤ (w.length : ℤ) := by omega
-  have h2 : (1 + (i : ℤ) - 1).toNat = i := by omega
-  simp only [wordTape, h1, h2, and_self, ↓reduceIte, List.getElem?_eq_getElem hi]
-
-/-- Reading `wordTape w` outside `[1, w.length]` returns `none`. -/
-theorem wordTape_none {w : List Bool} {z : ℤ} (hz : ¬ (1 ≤ z ∧ z ≤ w.length)) :
-    wordTape w z = none :=
-  ite_eq_right_iff.mpr fun h => absurd h hz
-
-/-- Appending `b` at position `1 + w.length` extends `wordTape w` to `wordTape (w ++ [b])`. -/
-theorem wordTape_update_append (w : List Bool) (b : Bool) :
-    Function.update (wordTape w) (1 + (w.length : ℤ)) (some b) = wordTape (w ++ [b]) := by
-  funext z
-  by_cases hz : z = 1 + (w.length : ℤ)
-  · subst hz
-    rw [Function.update_self, wordTape_at (w := w ++ [b]) (i := w.length) (by simp),
-      List.getElem_append_right le_rfl]
-    simp only [Nat.sub_self, List.getElem_singleton]
-  · rw [Function.update_of_ne hz, wordTape, wordTape]
-    simp only [List.length_append, List.length_singleton, Nat.cast_add, Nat.cast_one]
-    by_cases h1 : 1 ≤ z ∧ z ≤ (w.length : ℤ)
-    · have h2 : 1 ≤ z ∧ z ≤ (w.length : ℤ) + 1 := ⟨h1.1, by omega⟩
-      have hidx : (z - 1).toNat < w.length := by omega
-      simp only [h1, h2, and_self, ↓reduceIte, List.getElem?_append_left hidx]
-    · have h2 : ¬ (1 ≤ z ∧ z ≤ (w.length : ℤ) + 1) := by omega
-      simp only [h1, h2, ↓reduceIte]
+/-! ### Boundary tape helpers -/
 
 /-- Left-end boundary marker at `z = 0` during DCL serialization. -/
-abbrev bndTape (z : ℤ) : Option Bool :=
+@[expose] def bndTape (z : ℤ) : Option Bool :=
   if z = 0 then some false else none
 
 /-- Both-end boundary markers (`z = 0` and `z = len + 1`) during TM simulation. -/
-abbrev simTapeBnd (len : ℕ) (z : ℤ) : Option Bool :=
+@[expose] def simTapeBnd (len : ℕ) (z : ℤ) : Option Bool :=
   if z = 0 then some false else if z = (len + 1 : ℤ) then some true else none
 
 /-- `simTapeBnd len` holds `some false` at `0`. -/
@@ -808,6 +470,34 @@ instance : Finite ArgSrc :=
         intro x
         cases x <;> rfl }
 
+/-- Evaluate an `ArgSrc` selector against concrete register values `n`, `u`, `g`, `j`, `u'`. -/
+@[expose] def ArgSrc.eval : ArgSrc → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+  | .const0, _, _, _, _, _ => 0
+  | .const1, _, _, _, _, _ => 1
+  | .const2, _, _, _, _, _ => 2
+  | .tapeN, n, _, _, _, _ => n
+  | .tapeU, _, u, _, _, _ => u
+  | .tapeG, _, _, g, _, _ => g
+  | .tapeJ, _, _, _, j, _ => j
+  | .tapeU', _, _, _, _, u' => u'
+
+/-- Extract small constant `0..2` from an `ArgSrc`, or `none` for register sources. -/
+@[expose] def ArgSrc.constFin : ArgSrc → Option (Fin 3)
+  | .const0 => some 0
+  | .const1 => some 1
+  | .const2 => some 2
+  | _ => none
+
+/-- Tape agreement invariant: the backing tape of `src` holds `tapeBits W v` at head `0`. -/
+@[expose] def TapeState.HasSrc {kTM : ℕ} (ts : TapeState kTM) (src : ArgSrc) (W v : ℕ) : Prop :=
+  match src with
+  | .tapeN => ts.tN = tapeBits W v ∧ ts.pN = 0
+  | .tapeU => ts.tU = tapeBits W v ∧ ts.pU = 0
+  | .tapeG => ts.tG = tapeBits W v ∧ ts.pG = 0
+  | .tapeJ => ts.tJ = tapeBits W v ∧ ts.pJ = 0
+  | .tapeU' => ts.tU' = tapeBits W v ∧ ts.pU' = 0
+  | _ => True
+
 /-- Continuation tag specifying where control resumes after a DCL query. -/
 inductive DCLCont (d : ℕ) where
   | afterOutput
@@ -850,48 +540,6 @@ instance (d : ℕ) : Finite (DCLCall d) :=
       invFun := fun ⟨u, t, a0, a1, a2, c⟩ => ⟨u, t, a0, a1, a2, c⟩
       left_inv := fun ⟨_, _, _, _, _, _⟩ => rfl
       right_inv := fun ⟨_, _, _, _, _, _⟩ => rfl }
-
-/-- Control states for Phase 1 input-length discovery (`|w| - 1` in binary). -/
-inductive FindMaxSt where
-  | checkZero
-  | checkOne (bFirst : Bool)
-  | dblWrite
-  | dblCheck
-  | bsInit
-  | bsSet
-  | bsTest
-  | copyOut
-  | eraseBack
-
-instance : Finite FindMaxSt :=
-  Finite.of_equiv (Bool ⊕ Fin 8)
-    { toFun
-        | .inl b => .checkOne b
-        | .inr 0 => .checkZero
-        | .inr 1 => .dblWrite
-        | .inr 2 => .dblCheck
-        | .inr 3 => .bsInit
-        | .inr 4 => .bsSet
-        | .inr 5 => .bsTest
-        | .inr 6 => .copyOut
-        | .inr 7 => .eraseBack
-      invFun
-        | .checkOne b => .inl b
-        | .checkZero => .inr 0
-        | .dblWrite => .inr 1
-        | .dblCheck => .inr 2
-        | .bsInit => .inr 3
-        | .bsSet => .inr 4
-        | .bsTest => .inr 5
-        | .copyOut => .inr 6
-        | .eraseBack => .inr 7
-      left_inv := by
-        rintro (_ | x)
-        · rfl
-        · fin_cases x <;> rfl
-      right_inv := by
-        intro x
-        cases x <;> rfl }
 
 /-- Control states for Phase 2 width-ruler and `tN` construction. -/
 inductive InitWNSt (Kw Cw : ℕ) where
@@ -1058,7 +706,7 @@ abbrev AC0State (Kw Cw d kTM : ℕ) (StateTM : Type) : Type :=
   FindMaxSt ⊕ InitWNSt Kw Cw ⊕ EvalSt d ⊕ (DCLCall d × DCLPhase kTM StateTM)
 
 /-- Bit emission table for small constants `0..2` (optionally delimited). -/
-abbrev constEmitList (delim : Bool) (v : Fin 3) : List Bool :=
+@[expose] def constEmitList (delim : Bool) (v : Fin 3) : List Bool :=
   match delim, v with
   | false, 0 => []
   | false, 1 => [true]
@@ -1067,14 +715,13 @@ abbrev constEmitList (delim : Bool) (v : Fin 3) : List Bool :=
   | true, 1 => [true, true, false]
   | true, 2 => [true, false, true, true, false]
 
-
 /-- `constEmitList delim v` has length at most `5`. -/
 theorem length_constEmitList_le (delim : Bool) (v : Fin 3) :
     (constEmitList delim v).length ≤ 5 := by
   fin_cases v <;> cases delim <;> decide
 
 /-- Select the `idx`-th field source of a `DCLCall`. -/
-abbrev callFieldSrc {d : ℕ} (call : DCLCall d) (idx : Fin 5) : ArgSrc :=
+@[expose] def callFieldSrc {d : ℕ} (call : DCLCall d) (idx : Fin 5) : ArgSrc :=
   match idx with
   | 0 => match call.tag with | 0 => .const0 | 1 => .const1 | 2 => .const2
   | 1 => .tapeN
@@ -1083,7 +730,7 @@ abbrev callFieldSrc {d : ℕ} (call : DCLCall d) (idx : Fin 5) : ArgSrc :=
   | 4 => call.a2
 
 /-- Alternation state kind assignment for `AC0State`. -/
-abbrev ac0Kind {Kw Cw d kTM : ℕ} {StateTM : Type} :
+@[expose] def ac0Kind {Kw Cw d kTM : ℕ} {StateTM : Type} :
     AC0State Kw Cw d kTM StateTM → AltStateKind
   | .inl _ => .existential
   | .inr (.inl _) => .existential
@@ -1097,7 +744,7 @@ abbrev ac0Kind {Kw Cw d kTM : ℕ} {StateTM : Type} :
   | .inr (.inr (.inr (call, _))) => if call.isUniv then .universal else .existential
 
 /-- Dispatch the next `AC0State` from a `DCLCont` and Boolean TM output `out`. -/
-abbrev ac0ReturnCont {Kw Cw d kTM : ℕ} {StateTM : Type} (out : Bool) :
+@[expose] def ac0ReturnCont {Kw Cw d kTM : ℕ} {StateTM : Type} (out : Bool) :
     DCLCont d → AC0State Kw Cw d kTM StateTM
   | .afterOutput =>
     if out then .inr (.inr (.inl (.moveU'ToUFwd ⟨d, Nat.lt_succ_self d⟩ false)))
@@ -1115,42 +762,8 @@ abbrev ac0ReturnCont {Kw Cw d kTM : ℕ} {StateTM : Type} (out : Bool) :
     if out then .inr (.inr (.inl (.eraseGJ1Fwd r' neg)))
     else if isUniv then .inr (.inr (.inl .acc)) else .inr (.inr (.inl .rej))
 
-/-- Phase 1 single-step `TapeAct` transition table. -/
-abbrev findMaxAct {Kw Cw d kTM : ℕ} {StateTM : Type} (b0 b10 b11 : Bool) (Kwpos : 0 < Kw)
-    (q : FindMaxSt) (ib is sc : Option Bool) :
-    TapeAct kTM (AC0State Kw Cw d kTM StateTM) :=
-  match q with
-  | .checkZero =>
-    match ib with
-    | none => { next := .inr (.inr (.inl (if b0 then .acc else .rej))) }
-    | some bFirst => { next := .inl (.checkOne bFirst), iWrite := some (some true) }
-  | .checkOne bFirst =>
-    match ib with
-    | none =>
-      { next := .inr (.inr (.inl (if (if bFirst then b11 else b10) then .acc else .rej))) }
-    | some _ => { next := .inl .dblWrite, iWrite := some (some false), iDir := 1 }
-  | .dblWrite => { next := .inl .dblCheck, iWrite := some (some true) }
-  | .dblCheck =>
-    match ib with
-    | some _ => { next := .inl .dblWrite, iWrite := some (some false), iDir := 1 }
-    | none => { next := .inl .bsInit, iWrite := some none, iDir := -1 }
-  | .bsInit => { next := .inl .bsSet, iWrite := some (some true), iDir := -1 }
-  | .bsSet =>
-    match is with
-    | some _ => { next := .inl .bsTest, iWrite := some (some true) }
-    | none => { next := .inl .copyOut, iDir := 1 }
-  | .bsTest => { next := .inl .bsSet, iWrite := some (some ib.isSome), iDir := -1 }
-  | .copyOut =>
-    match is with
-    | some bit => { next := .inl .copyOut, iDir := 1, wSc := some (some bit), dSc := 1 }
-    | none => { next := .inl .eraseBack, iDir := -1, dSc := -1 }
-  | .eraseBack =>
-    match sc with
-    | some _ => { next := .inl .eraseBack, iWrite := some none, iDir := -1, dSc := -1 }
-    | none => { next := .inr (.inl (.mul ⟨0, Kwpos⟩)), iDir := 1, dSc := 1 }
-
 /-- Phase 2 single-step `TapeAct` transition table. -/
-abbrev initWNAct {Kw Cw d kTM : ℕ} {StateTM : Type} (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
+@[expose] def initWNAct {Kw Cw d kTM : ℕ} {StateTM : Type} (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
     (q : InitWNSt Kw Cw) (wW wN wSc : Option Bool) :
     TapeAct kTM (AC0State Kw Cw d kTM StateTM) :=
   match q with
@@ -1207,7 +820,7 @@ abbrev initWNAct {Kw Cw d kTM : ℕ} {StateTM : Type} (Kwpos : 0 < Kw) (Cwpos : 
     | none => { next := .inr (.inr (.inl .guessOutFwd)), dN := 1, dW := 1 }
 
 /-- Phase 5 single-step `TapeAct` transition table. -/
-abbrev evalAct {Kw Cw d kTM : ℕ} {StateTM : Type} (q : EvalSt d) (ib : Option Bool)
+@[expose] def evalAct {Kw Cw d kTM : ℕ} {StateTM : Type} (q : EvalSt d) (ib : Option Bool)
     (wN wW wU wU' : Option Bool) (b : Bool) : TapeAct kTM (AC0State Kw Cw d kTM StateTM) :=
   match q with
   | .guessOutFwd =>
@@ -1333,7 +946,7 @@ abbrev evalAct {Kw Cw d kTM : ℕ} {StateTM : Type} (q : EvalSt d) (ib : Option 
   | .rej => { next := .inr (.inr (.inl .rej)) }
 
 /-- Read the current bit of work-tape source `src`. -/
-abbrev readArgSrc {kTM : ℕ} (ws : Fin (9 + 2 * kTM) → Option Bool) : ArgSrc → Option Bool
+@[expose] def readArgSrc {kTM : ℕ} (ws : Fin (9 + 2 * kTM) → Option Bool) : ArgSrc → Option Bool
   | .tapeN => ws (tN kTM)
   | .tapeU => ws (tU kTM)
   | .tapeG => ws (tG kTM)
@@ -1342,7 +955,7 @@ abbrev readArgSrc {kTM : ℕ} (ws : Fin (9 + 2 * kTM) → Option Bool) : ArgSrc 
   | _ => none
 
 /-- Override the head-direction field of `a` corresponding to `src`. -/
-abbrev dirArgSrc {kTM : ℕ} {State : Type} (src : ArgSrc) (d : SignType)
+@[expose] def dirArgSrc {kTM : ℕ} {State : Type} (src : ArgSrc) (d : SignType)
     (a : TapeAct kTM State) : TapeAct kTM State :=
   match src with
   | .tapeN => { a with dN := d }
@@ -1369,7 +982,7 @@ private theorem constEmitList_lt_of_getElem?_eq_some (delim : Bool) (val : Fin 3
   omega
 
 /-- Advance to the next DCL query field or `finishIn`. -/
-abbrev dclNextField {Kw Cw d kTM : ℕ} {StateTM : Type} (call : DCLCall d) (idx : Fin 5) :
+@[expose] def dclNextField {Kw Cw d kTM : ℕ} {StateTM : Type} (call : DCLCall d) (idx : Fin 5) :
     AC0State Kw Cw d kTM StateTM :=
   if h : idx.val + 1 < 5 then .inr (.inr (.inr (call, .fieldStart ⟨idx.val + 1, h⟩)))
   else .inr (.inr (.inr (call, .finishIn)))
@@ -1557,20 +1170,108 @@ noncomputable def dclFieldAct {Kw Cw d kTM : ℕ} {StateTM : Type}
           wVis := Function.update (fun _ => none) i (some none) }
 
 /-- The alternating random-access Turing machine simulating a `DLOGTIME`-uniform `AC⁰` circuit. -/
-noncomputable abbrev ac0Machine {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
-    (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw) :
+@[expose] noncomputable def ac0Machine {kTM : ℕ} {StateTM : Type}
+    (tm : MultiTapeTM kTM Bool StateTM) (b0 b10 b11 : Bool) (Kw Cw d : ℕ)
+    (Kwpos : 0 < Kw) (Cwpos : 0 < Cw) :
     RandomAccessAltMachine (9 + 2 * kTM) (AC0State Kw Cw d kTM StateTM) where
   q₀ := .inl .checkZero
   kind := ac0Kind
   tr q ib is ws b :=
-    let act : TapeAct kTM (AC0State Kw Cw d kTM StateTM) :=
-      match q with
-      | .inl q' => findMaxAct b0 b10 b11 Kwpos q' ib is (ws (tSc kTM))
-      | .inr (.inl q') => initWNAct Kwpos Cwpos q' (ws (tW kTM)) (ws (tN kTM)) (ws (tSc kTM))
-      | .inr (.inr (.inl q')) =>
-        evalAct q' ib (ws (tN kTM)) (ws (tW kTM)) (ws (tU kTM)) (ws (tU' kTM)) b
-      | .inr (.inr (.inr (call, ph))) => dclFieldAct tm call ph ws
-    act.toAction is ws
+    match q with
+    | .inl q' =>
+      findMaxAction b0 b10 b11 (tSc kTM) Sum.inl (.inr (.inr (.inl .acc)))
+        (.inr (.inr (.inl .rej))) (.inr (.inl (.mul ⟨0, Kwpos⟩))) q' ib is ws
+    | .inr (.inl q') =>
+      (initWNAct Kwpos Cwpos q' (ws (tW kTM)) (ws (tN kTM)) (ws (tSc kTM))).toAction is ws
+    | .inr (.inr (.inl q')) =>
+      (evalAct q' ib (ws (tN kTM)) (ws (tW kTM)) (ws (tU kTM)) (ws (tU' kTM)) b).toAction is ws
+    | .inr (.inr (.inr (call, ph))) => (dclFieldAct tm call ph ws).toAction is ws
+
+/-- `FindMaxSpec` witness for `ac0Machine`, discharging the `FindMax` length-discovery phase
+via the shared `AlternatingLogTime` prefix. -/
+theorem ac0Machine_findMaxSpec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
+    (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw) :
+    FindMaxSpec (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) b0 b10 b11 (tSc kTM)
+      Sum.inl (.inr (.inr (.inl .acc))) (.inr (.inr (.inl .rej)))
+      (.inr (.inl (.mul ⟨0, Kwpos⟩))) where
+  q₀_eq := rfl
+  kind_embed _ := rfl
+  kind_acc := rfl
+  kind_rej := rfl
+  tr_embed _ _ _ _ _ := rfl
+
+/-- Identify `findMaxExitCfg` targeting `tSc kTM` with its `TapeState.toCfg` image. -/
+theorem findMaxExitCfg_eq_tapeState {kTM Kw Cw d : ℕ} {StateTM : Type}
+    (Kwpos : 0 < Kw) (L n st : ℕ) :
+    findMaxExitCfg (k := 9 + 2 * kTM)
+      (.inr (.inl (.mul ⟨0, Kwpos⟩)) : AC0State Kw Cw d kTM StateTM) (tSc kTM) L n st =
+    ({ tSc := tapeBits L (n - 1) } : TapeState kTM).toCfg (.inr (.inl (.mul ⟨0, Kwpos⟩))) st := by
+  dsimp only [findMaxExitCfg, TapeState.toCfg]
+  congr 1
+  · funext j
+    rcases j with ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | v, hv⟩ <;>
+      simp only [mkWork, tSc, Fin.ext_iff, Fin.val_mk, Nat.reduceEqDiff, ↓reduceIte]
+    split_ifs <;> rfl
+  · exact (mkWork_const 0).symm
+
+/-- State kind of any `DCLPhase` state in `ac0Machine`. -/
+theorem dcl_kind_eq {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
+    (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
+    (call : DCLCall d) (ph : DCLPhase kTM StateTM) :
+    (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos).kind (.inr (.inr (.inr (call, ph)))) =
+      if call.isUniv then .universal else .existential := rfl
+
+/-- Single-step `next` evaluation on a `DCLPhase` state via `dclFieldAct`. -/
+theorem dcl_next_step {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
+    (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
+    (w : List Bool) (b : Bool) (ts : TapeState kTM) (call : DCLCall d)
+    (ph : DCLPhase kTM StateTM) (st : ℕ) (a : TapeAct kTM (AC0State Kw Cw d kTM StateTM))
+    (htr : dclFieldAct tm call ph (mkWork (ts.tN ts.pN) (ts.tW ts.pW) (ts.tU ts.pU)
+      (ts.tG ts.pG) (ts.tJ ts.pJ) (ts.tU' ts.pU') (ts.tSc ts.pSc) (ts.tIn ts.pIn)
+      (ts.tBnd ts.pBnd) (fun i => ts.tWork i (ts.pWork i))
+      (fun i => ts.tVis i (ts.pVis i))) = a) :
+    (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos).next w b
+      (ts.toCfg (.inr (.inr (.inr (call, ph)))) st) = (ts.applyAct a).toCfg a.next (st + 1) :=
+  next_toCfg_of_action (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) w b ts _ st a
+    (alt_or_of_eq (dcl_kind_eq tm b0 b10 b11 Kw Cw d Kwpos Cwpos call ph)) (by
+      change (dclFieldAct tm call ph _).toAction _ _ = _
+      rw [htr])
+
+/-- Forward `K + 1`-step sweep inside a `DCLCall`. -/
+theorem dcl_fwd_up {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
+    (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw) (w : List Bool)
+    (call : DCLCall d) (ph : DCLPhase kTM StateTM) (qNext : AC0State Kw Cw d kTM StateTM)
+    (tsOf : ℕ → TapeState kTM) (phAt : ℕ → DCLPhase kTM StateTM) (tsMid : TapeState kTM)
+    (K st0 : ℕ) (hq0 : phAt 0 = ph)
+    (hstep : ∀ k < K, ∀ b, (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos).next w b
+        ((tsOf k).toCfg (.inr (.inr (.inr (call, phAt k)))) (st0 + k)) =
+      (tsOf (k + 1)).toCfg (.inr (.inr (.inr (call, phAt (k + 1))))) (st0 + (k + 1)))
+    (hsw : ∀ b, (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos).next w b
+        ((tsOf K).toCfg (.inr (.inr (.inr (call, phAt K)))) (st0 + K)) =
+      tsMid.toCfg qNext (st0 + (K + 1))) :
+    DetRun call.isUniv (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) w (K + 1)
+      ((tsOf 0).toCfg (.inr (.inr (.inr (call, ph)))) st0)
+      (tsMid.toCfg qNext (st0 + (K + 1))) :=
+  detRun_fwd_up call.isUniv _ w (.inr (.inr (.inr (call, ph)))) qNext tsOf
+    (fun k => .inr (.inr (.inr (call, phAt k)))) tsMid K st0 (congrArg _ hq0)
+    (fun _ _ => rfl) hstep hsw
+
+/-- Backward `K + 1`-step rewind sweep inside a `DCLCall`. -/
+theorem dcl_rew_down {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
+    (b0 b10 b11 : Bool) (Kw Cw d : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw) (w : List Bool)
+    (call : DCLCall d) (ph : DCLPhase kTM StateTM) (qNext : AC0State Kw Cw d kTM StateTM)
+    (tsOf : ℤ → TapeState kTM) (tsEnd : TapeState kTM) (K st0 : ℕ)
+    (hstep : ∀ k < K, ∀ b, (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos).next w b
+        ((tsOf (k : ℤ)).toCfg (.inr (.inr (.inr (call, ph)))) (st0 + (K - (k + 1)))) =
+      (tsOf ((k : ℤ) - 1)).toCfg (.inr (.inr (.inr (call, ph)))) (st0 + (K - k)))
+    (hend : ∀ b, (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos).next w b
+        ((tsOf (-1)).toCfg (.inr (.inr (.inr (call, ph)))) (st0 + K)) =
+      tsEnd.toCfg qNext (st0 + (K + 1))) :
+    DetRun call.isUniv (ac0Machine tm b0 b10 b11 Kw Cw d Kwpos Cwpos) w (K + 1)
+      ((tsOf ((K : ℤ) - 1)).toCfg (.inr (.inr (.inr (call, ph)))) st0)
+      (tsEnd.toCfg qNext (st0 + (K + 1))) :=
+  detRun_rew_down call.isUniv _ w (.inr (.inr (.inr (call, ph)))) qNext tsOf tsEnd K st0 rfl
+    hstep hend
 
 /-- Unfold `ac0Machine.tr` on any `DCLPhase` state via `dclFieldAct`. -/
 theorem ac0Machine_tr_dcl {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
@@ -1876,105 +1577,4 @@ theorem dclFieldAct_cleanW4 {Kw Cw d kTM : ℕ} {StateTM : Type}
   dsimp only [dclFieldAct]
   rfl
 
-
-/-- Alternation-mode disjunction helper for single-mode phase transitions. -/
-theorem alt_or_of_eq {k : ℕ} {State : Type} {M : RandomAccessAltMachine k State}
-    {q : State} {b : Bool} (h : M.kind q = if b then .universal else .existential) :
-    M.kind q = .existential ∨ M.kind q = .universal := by
-  cases b <;> simp only [h, Bool.false_eq_true, ↓reduceIte, or_true, true_or]
-
-/-- Halted deterministic run deciding `P` within `T` steps. -/
-theorem DetRun.finish_halt {k : ℕ} {State : Type} {isUniv : Bool}
-    {M : RandomAccessAltMachine k State} {w : List Bool} {S T : ℕ}
-    {c₁ c₂ : RandomAccessAltCfg k State} {P : Prop}
-    (hdr : DetRun isUniv M w S c₁ c₂) (hST : S ≤ T)
-    (hhalt : M.IsHalted c₂.state) (hk : M.kind c₂.state = .accept ↔ P) :
-    (∀ coins : List Bool, coins.length = T →
-      M.IsHalted (M.stepCoins w coins c₁).state ∧ M.altCount w coins c₁ ≤ 0) ∧
-    (M.AcceptsWithin w T c₁ ↔ P) := by
-  refine ⟨stepCoins_altCount_extend M w hST fun coins hlen => ?_, ?_⟩
-  · obtain ⟨hs, ha⟩ := hdr.1 coins hlen
-    rw [hs]
-    cases isUniv <;> rcases hhalt with h | h <;>
-      simp only [h, Bool.false_eq_true, ↓reduceIte] at ha ⊢ <;>
-      exact ⟨by first | exact Or.inl h | exact Or.inr h, ha⟩
-  · rw [show T = S + (T - S) by omega, hdr.2]
-    rcases hhalt with h | h
-    · exact ⟨fun _ => hk.mp h, fun _ => acceptsWithin_of_accept M w _ h⟩
-    · refine ⟨fun ha => absurd ha (not_acceptsWithin_of_reject M w _ h), fun hp => ?_⟩
-      have ha := hk.mpr hp
-      rw [h] at ha
-      cases ha
-
-/-- Compose a deterministic prefix run with a post-phase specification. -/
-theorem DetRun.seq_spec {k : ℕ} {State : Type} {isUniv : Bool}
-    {M : RandomAccessAltMachine k State} {w : List Bool} {S rem T alt : ℕ}
-    {c₁ c₂ : RandomAccessAltCfg k State} {P : Prop}
-    (hdr : DetRun isUniv M w S c₁ c₂) (hrem : S + rem ≤ T)
-    (hpost : (∀ coins : List Bool, coins.length = rem →
-      M.IsHalted (M.stepCoins w coins c₂).state ∧ M.altCount w coins c₂ ≤ alt) ∧
-      (M.AcceptsWithin w rem c₂ ↔ P)) :
-    (∀ coins : List Bool, coins.length = T →
-      M.IsHalted (M.stepCoins w coins c₁).state ∧
-      M.altCount w coins c₁ ≤
-        (if M.kind c₂.state = (if isUniv then .existential else .universal) then 1 else 0) + alt) ∧
-    (M.AcceptsWithin w T c₁ ↔ P) := by
-  refine ⟨fun coins hlen => ?_, ?_⟩
-  · have hsp : coins = coins.take S ++ coins.drop S := (List.take_append_drop S coins).symm
-    have hb₁ : (coins.take S).length = S := by
-      rw [List.length_take]
-      omega
-    have hb₂ : (coins.drop S).length = T - S := by
-      rw [List.length_drop]
-      omega
-    obtain ⟨hs₁, ha₁⟩ := hdr.1 (coins.take S) hb₁
-    obtain ⟨hs₂, ha₂⟩ :=
-      stepCoins_altCount_extend M w (by omega : rem ≤ T - S) hpost.1 (coins.drop S) hb₂
-    rw [hsp, stepCoins_append, hs₁, altCount_append, hs₁]
-    exact ⟨hs₂, Nat.add_le_add ha₁ ha₂⟩
-  · rw [show T = S + (T - S) by omega, hdr.2]
-    exact ⟨fun h => hpost.2.mp
-        (acceptsWithin_of_halted_stepCoins M w (fun bs hbs => (hpost.1 bs hbs).1) h),
-      fun h => acceptsWithin_mono M w (by omega) (hpost.2.mpr h)⟩
-
-/-- Compose a `W`-bit coin-guessing block with a family of post-phase specifications. -/
-theorem GuessRun.seq_spec {k : ℕ} {State : Type} {isUniv : Bool}
-    {M : RandomAccessAltMachine k State} {w : List Bool} {W S rem T alt : ℕ}
-    {c₁ : RandomAccessAltCfg k State} {cEnd : ℕ → RandomAccessAltCfg k State} {P : ℕ → Prop}
-    (hg1 : ∀ coins, coins.length = S →
-      ∃ v < 2 ^ W, M.stepCoins w coins c₁ = cEnd v ∧ M.altCount w coins c₁ = 0)
-    (hg2 : ∀ r, M.AcceptsWithin w (S + r) c₁ ↔
-      if isUniv then ∀ v < 2 ^ W, M.AcceptsWithin w r (cEnd v)
-      else ∃ v < 2 ^ W, M.AcceptsWithin w r (cEnd v))
-    (hrem : S + rem ≤ T)
-    (hpost : ∀ v < 2 ^ W,
-      (∀ coins : List Bool, coins.length = rem →
-        M.IsHalted (M.stepCoins w coins (cEnd v)).state ∧ M.altCount w coins (cEnd v) ≤ alt) ∧
-      (M.AcceptsWithin w rem (cEnd v) ↔ P v)) :
-    (∀ coins : List Bool, coins.length = T →
-      M.IsHalted (M.stepCoins w coins c₁).state ∧ M.altCount w coins c₁ ≤ alt) ∧
-    (M.AcceptsWithin w T c₁ ↔
-      if isUniv then ∀ v < 2 ^ W, P v else ∃ v < 2 ^ W, P v) := by
-  refine ⟨fun coins hlen => ?_, ?_⟩
-  · have hsp : coins = coins.take S ++ coins.drop S := (List.take_append_drop S coins).symm
-    have hb₁ : (coins.take S).length = S := by
-      rw [List.length_take]
-      omega
-    have hb₂ : (coins.drop S).length = T - S := by
-      rw [List.length_drop]
-      omega
-    obtain ⟨v, hv, hs₁, ha₁⟩ := hg1 (coins.take S) hb₁
-    obtain ⟨hs₂, ha₂⟩ :=
-      stepCoins_altCount_extend M w (by omega : rem ≤ T - S) (hpost v hv).1 (coins.drop S) hb₂
-    rw [hsp, stepCoins_append, hs₁, altCount_append, hs₁, ha₁, zero_add]
-    exact ⟨hs₂, ha₂⟩
-  · rw [show T = S + (T - S) by omega, hg2]
-    have hiff : ∀ v < 2 ^ W, M.AcceptsWithin w (T - S) (cEnd v) ↔ P v := fun v hv =>
-      ⟨fun h => (hpost v hv).2.mp
-        (acceptsWithin_of_halted_stepCoins M w (fun bs hbs => ((hpost v hv).1 bs hbs).1) h),
-        fun h => acceptsWithin_mono M w (by omega) ((hpost v hv).2.mpr h)⟩
-    cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    · exact exists_congr fun v => and_congr_right (hiff v)
-    · exact forall_congr' fun v => imp_congr_right (hiff v)
-
-end Cslib.Circuits.Boolean
+end Cslib.Circuits.Boolean.UniformAC0Converse

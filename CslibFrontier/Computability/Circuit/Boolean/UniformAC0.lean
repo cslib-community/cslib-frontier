@@ -33,8 +33,9 @@ connection language encoding `encTC0DCLQuery` (following [BarringtonImmermanStra
 `LH = DLOGTIME-uniform AC⁰` (following [BarringtonImmermanStraubing1990] and [Vollmer1999,
 Definition 4.28] for binary-DCL `DLOGTIME`-uniformity; cf. [Immerman1999, Theorems 5.22 and 5.30,
 Corollary 5.32], which states `AC⁰` with FO-uniformity as in Definitions 5.16–5.17; the converse
-`DLOGTIMEUniformAC0 ⊆ LH` remains open, tracked in #15177), and derives the strict separations
-`DLOGTIMEUniformAC0 ⊂ DLOGTIMEUniformTC0` and `DLOGTIMEUniformAC0 ⊂ AC0`.
+`DLOGTIMEUniformAC0 ⊆ LH` is established in
+`CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse`), and derives the strict
+separations `DLOGTIMEUniformAC0 ⊂ DLOGTIMEUniformTC0` and `DLOGTIMEUniformAC0 ⊂ AC0`.
 
 ## Proof outline
 
@@ -73,7 +74,8 @@ Corollary 5.32], which states `AC⁰` with FO-uniformity as in Definitions 5.16�
 * `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_subset_AC0`,
   `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_subset_DLOGTIMEUniformTC0`: structural inclusions.
 * `Cslib.Circuits.Boolean.LH_subset_DLOGTIMEUniformAC0`: forward compilation step
-  `LH ⊆ DLOGTIMEUniformAC0` of `LH = DLOGTIME-uniform AC⁰` (converse tracked in #15177).
+  `LH ⊆ DLOGTIMEUniformAC0` of `LH = DLOGTIME-uniform AC⁰` (converse proved in
+  `CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse`).
 * `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_ssubset_DLOGTIMEUniformTC0`,
   `Cslib.Circuits.Boolean.DLOGTIMEUniformAC0_ssubset_AC0`: strict separations.
 
