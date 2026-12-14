@@ -139,7 +139,7 @@ distinguisher advantage cap `ε`. -/
 @[expose] noncomputable def watersWordConcreteBound (len maxL mB q₁ q₂ n : ℕ) (ε : ℝ≥0) : ℝ≥0 :=
   (dyadicSize maxL : ℝ≥0) * watersEncodedConcreteBound len mB q₁ q₂ n ε
 
-private theorem watersEncodedConcreteError_mul_lt (factor len mB q₁ q₂ n : ℕ) (hfactor : 0 < factor)
+private theorem watersEncodedConcreteError_mul_lt (factor len mB q₁ q₂ n : ℕ)
     (hqm : 4 * factor * (q₁ + q₂) ≤ dyadicSize mB)
     (hn : 4 * factor * (dyadicSize len * dyadicSize mB * (1 + len + q₁ + q₂) +
       (4 + len + q₁ + q₂)) < 2 ^ n) :
@@ -180,7 +180,6 @@ private theorem watersEncodedConcreteError_mul_lt (factor len mB q₁ q₂ n : �
     dsimp only [watersEncodedConcreteError]
     ring
   rw [hsplit]
-  have _ := hfactor
   exact (add_lt_add_of_le_of_lt h1 h2).trans_eq (by norm_num)
 
 /-- Non-vacuous `< 1` regime criterion for `watersEncodedConcreteError`. -/
@@ -189,7 +188,7 @@ theorem watersEncodedConcreteError_lt_one {len mB q₁ q₂ n : ℕ}
     (hn : 4 * (dyadicSize len * dyadicSize mB * (1 + len + q₁ + q₂) +
       (4 + len + q₁ + q₂)) < 2 ^ n) :
     watersEncodedConcreteError len mB q₁ q₂ n < 1 := by
-  have h := watersEncodedConcreteError_mul_lt 1 len mB q₁ q₂ n Nat.one_pos
+  have h := watersEncodedConcreteError_mul_lt 1 len mB q₁ q₂ n
     (by simpa using hqm) (by simpa using hn)
   simp only [Nat.cast_one, one_mul] at h
   exact h.trans (by norm_num)
@@ -201,7 +200,7 @@ theorem watersEncodedConcreteBound_lt_one {len mB q₁ q₂ n : ℕ} {ε : ℝ�
     (hn : 4 * (dyadicSize len * dyadicSize mB * (1 + len + q₁ + q₂) +
       (4 + len + q₁ + q₂)) < 2 ^ n) :
     watersEncodedConcreteBound len mB q₁ q₂ n ε < 1 := by
-  have herr := watersEncodedConcreteError_mul_lt 1 len mB q₁ q₂ n Nat.one_pos
+  have herr := watersEncodedConcreteError_mul_lt 1 len mB q₁ q₂ n
     (by simpa using hqm) (by simpa using hn)
   simp only [Nat.cast_one, one_mul] at herr
   have hterm : ((dyadicSize len * dyadicSize mB : ℕ) : ℝ≥0) * (2 * ε) ≤ 1 / 4 := by
@@ -219,8 +218,7 @@ theorem watersWordConcreteBound_lt_one {len maxL mB q₁ q₂ n : ℕ} {ε : ℝ
     (hn : 4 * dyadicSize maxL *
       (dyadicSize len * dyadicSize mB * (1 + len + q₁ + q₂) + (4 + len + q₁ + q₂)) < 2 ^ n) :
     watersWordConcreteBound len maxL mB q₁ q₂ n ε < 1 := by
-  have herr := watersEncodedConcreteError_mul_lt (dyadicSize maxL) len mB q₁ q₂ n
-    (dyadicSize_pos maxL) hqm hn
+  have herr := watersEncodedConcreteError_mul_lt (dyadicSize maxL) len mB q₁ q₂ n hqm hn
   have hterm : (dyadicSize maxL : ℝ≥0) * ((dyadicSize len * dyadicSize mB : ℕ) * (2 * ε)) ≤
       1 / 4 := by
     have hmul : (dyadicSize maxL : ℝ≥0) * ((dyadicSize len * dyadicSize mB : ℕ) * (2 * ε)) =
@@ -475,7 +473,7 @@ theorem advantage_watersEncodedIBE_le_of_computesOracleInTimeAndQueriesOn (P : P
       (fun x => t₁ (encProd encUnary encBits x).length)
       (fun x => q₁ (encProd encUnary encBits x).length)
       (fun ⟨n, mpk⟩ => adv.choose n mpk))
-    (hGuess : ∀ n state ct,
+    (hGuess : ∀ state ct,
       (adv.guess n state ct).IsQueryBounded (q₂ (encGuessInput (n, state, ct)).length))
     (hq : (dyadicSize (ℓ n) + ℓ n + 1) * dyadicSize (M_bound n) < P.G₀.order (d n))
     (hqm : let I₁ := watersEncodedChooseInputLen n (watersMPKLenOf cap (ℓ n))
@@ -525,7 +523,7 @@ theorem advantage_watersEncodedIBE_le_of_computesOracleInTimeAndQueriesOn (P : P
         watersEncodedGuessInputLen n LO (watersCTLenOf cap) := by
       dsimp only [watersEncodedGuessInputLen, encGuessInput]
       enc_len
-    exact (hGuess n state ct).mono (le_stepEnvelope q₂ hlen)
+    exact (hGuess state ct).mono (le_stepEnvelope q₂ hlen)
 
 /-- Concrete `(t, ε)` reduction bound for `watersEncodedIBE` from native `ComputesOracleInTimeOn`
 clocks alone. -/
@@ -571,7 +569,7 @@ theorem advantage_watersEncodedIBE_le_of_computesOracleInTimeOn (P : PairingGrou
         watersEncodedConcreteError (ℓ n) (M_bound n) Q₁ Q₂ n :=
   advantage_watersEncodedIBE_le_of_computesOracleInTimeAndQueriesOn P M_bound hisElem_sound adv
     n cap hG₀ hG₁ hGT ⟨hChoose, fun _ => hChoose.isQueryBounded _⟩
-    (fun n state ct => hGuess.isQueryBounded (n, state, ct)) hq hqm
+    (fun state ct => hGuess.isQueryBounded (n, state, ct)) hq hqm
 
 /-- Concrete `(q₁, q₂, stateLen)` reduction bound for single-bit `watersBitIBE`, derived directly
 via `eval_privateIBEGameOn_watersBitIBE_eq`. -/
@@ -641,7 +639,7 @@ theorem advantage_watersBitIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairi
       (fun x => t₁ (encProd encUnary encBits x).length)
       (fun x => q₁ (encProd encUnary encBits x).length)
       (fun ⟨n, mpk⟩ => adv.choose n mpk))
-    (hGuess : ∀ n state ct,
+    (hGuess : ∀ state ct,
       (adv.guess n state ct).IsQueryBounded (q₂ (encGuessInput (n, state, ct)).length))
     (hq : (dyadicSize (ℓ n) + ℓ n + 1) * dyadicSize (M_bound n) < P.G₀.order (d n))
     (hqm : let I₁ := watersEncodedChooseInputLen n (watersMPKLenOf cap (ℓ n))
@@ -679,11 +677,13 @@ theorem advantage_watersBitIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairi
     ?_ ?_ ?_ hq hqm
   · intro mpk hmpk
     have hlen : (encProd encUnary encBits (n, mpk)).length ≤ I₁ := by
-      dsimp only [I₁, watersEncodedChooseInputLen]; enc_len
+      dsimp only [I₁, watersEncodedChooseInputLen]
+      enc_len
     exact (hChoose.2 (n, mpk)).mono (le_stepEnvelope q₁ hlen)
   · intro mpk State oracle s s' res hmpk hmem
     have hlen : (encProd encUnary encBits (n, mpk)).length ≤ I₁ := by
-      dsimp only [I₁, watersEncodedChooseInputLen]; enc_len
+      dsimp only [I₁, watersEncodedChooseInputLen]
+      enc_len
     have hres := hChoose.1.length_le (n, mpk) oracle s s' hmem
     have hst : res.2.length ≤ (encIBEChoice encBool res).length := by
       enc_len [encIBEChoice]
@@ -691,8 +691,9 @@ theorem advantage_watersBitIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairi
   · intro state ct hst hct
     have hlen : (encGuessInput (n, state, ct)).length ≤
         watersEncodedGuessInputLen n LO (watersCTLenOf cap) := by
-      dsimp only [watersEncodedGuessInputLen, encGuessInput]; enc_len
-    exact (hGuess n state ct).mono (le_stepEnvelope q₂ hlen)
+      dsimp only [watersEncodedGuessInputLen, encGuessInput]
+      enc_len
+    exact (hGuess state ct).mono (le_stepEnvelope q₂ hlen)
 
 /-- Concrete `(t, ε)` reduction bound for `watersBitIBE` from native `ComputesOracleInTimeOn`
 clocks alone. -/
@@ -739,7 +740,7 @@ theorem advantage_watersBitIBE_le_of_computesOracleInTimeOn (P : PairingGroupFam
         watersEncodedConcreteError (ℓ n) (M_bound n) Q₁ Q₂ n :=
   advantage_watersBitIBE_le_of_computesOracleInTimeAndQueriesOn P M_bound adv n cap hG₀ hG₁ hGT
     ⟨hChoose, fun _ => hChoose.isQueryBounded _⟩
-    (fun n state ct => hGuess.isQueryBounded (n, state, ct)) hq hqm
+    (fun state ct => hGuess.isQueryBounded (n, state, ct)) hq hqm
 
 private theorem advantage_watersWordIBE_le_of_advBoundsAt_helper (P : PairingGroupFamily)
     {d : ℕ → P.G₀.Desc} {ℓ maxLen M_bound : ℕ → ℕ}
@@ -899,7 +900,7 @@ theorem advantage_watersWordIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pair
       (fun x => t₁ (encProd encUnary encBits x).length)
       (fun x => q₁ (encProd encUnary encBits x).length)
       (fun ⟨n, mpk⟩ => adv.choose n mpk))
-    (hGuess : ∀ n state ct,
+    (hGuess : ∀ state ct,
       (adv.guess n state ct).IsQueryBounded (q₂ (encGuessInput (n, state, ct)).length))
     (hq : (dyadicSize (ℓ n) + ℓ n + 1) * dyadicSize (M_bound n) < P.G₀.order (d n))
     (hqm : let I₁ := watersEncodedChooseInputLen n (watersMPKLenOf cap (ℓ n))
@@ -972,7 +973,7 @@ theorem advantage_watersWordIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pair
       simp only [watersEncodedGuessInputLen, encGuessInput, length_encProd, encUnary_apply,
         List.length_replicate, encBits_apply]
       omega
-    exact (hGuess n state ct).mono (le_stepEnvelope q₂ hlen)
+    exact (hGuess state ct).mono (le_stepEnvelope q₂ hlen)
 
 /-- Concrete `(t, ε)` reduction bound for `watersWordIBE` from native `ComputesOracleInTimeOn`
 clocks alone. -/
@@ -1024,7 +1025,7 @@ theorem advantage_watersWordIBE_le_of_computesOracleInTimeOn (P : PairingGroupFa
           watersEncodedConcreteError (ℓ n) (M_bound n) Q₁ Q₂ n) :=
   advantage_watersWordIBE_le_of_computesOracleInTimeAndQueriesOn P M_bound adv n cap hG₀ hG₁ hGT
     ⟨hChoose, fun _ => hChoose.isQueryBounded _⟩
-    (fun n state ct => hGuess.isQueryBounded (n, state, ct)) hq hqm
+    (fun state ct => hGuess.isQueryBounded (n, state, ct)) hq hqm
 
 /-! ### Finite-Control DBDH Transfer, Conditional Helper Steps, and Asymptotic Recovery -/
 
@@ -1200,7 +1201,6 @@ theorem watersBitIBE_indistinguishableWithin_of_reduction_within
       Within (fun n r =>
         watersEncodedConcreteBound (ℓ n) (mB n r) (q₁ n r) (q₂ n r) n (εDBDH n (mapRes n r))) := by
   intro n r adv hadv
-  obtain ⟨hq₁, hst, hq₂⟩ := hqueries n r adv hadv
   have hEnc := watersEncodedIBE_indistinguishableWithin_of_reduction_within P
     (watersBitIsElem_sound P) hDBDH (Within := fun k r' advEnc =>
       ∃ advB, Within k r' advB ∧ advEnc = watersBitToEncodedAdv P d advB)

@@ -82,7 +82,8 @@ open scoped ENNReal NNReal PairingGroupFamily
 
 /-! ### Adversary Query and Encoding-Length Bounds -/
 
-private theorem length_encList_bits_le (xs : List (List Bool)) (B : ℕ)
+/-- Encoding-length upper bound for `encList encBits xs` given per-element length cap `B`. -/
+theorem length_encList_bits_le (xs : List (List Bool)) (B : ℕ)
     (hB : ∀ x ∈ xs, x.length ≤ B) :
     (encList encBits xs).length ≤ xs.length * (2 * B + 3) := by
   induction xs with
@@ -497,17 +498,25 @@ private theorem isCanonicalWatersMPK_watersSetupDet (P : PairingGroupFamily)
       simp only [watersSetupDet, List.map_cons, List.map_ofFn, Function.comp_def],
     by simp, by simp⟩
 
+private theorem IsCanonicalWatersMPK.length_le {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
+    {ℓ : ℕ → ℕ} {adv : IBEAdversaryOf (List Bool)} {n : ℕ}
+    (B : WatersAdvBoundsAt P d ℓ adv n) {mpk : List Bool}
+    (hcanon : IsCanonicalWatersMPK P (d n) (ℓ n) mpk) :
+    mpk.length ≤ B.mpkLen := by
+  rcases hcanon with ⟨g1, g2, u0, u1, rfl, hu0, hu1⟩
+  refine B.mpk_bound (B.cap_g1 g1) (B.cap_g0 g2) (by simp [hu0]) (by simp [hu1]) ?_ ?_
+  · rintro _ hx
+    rcases List.mem_map.mp hx with ⟨x, _, rfl⟩
+    exact B.cap_g0 x
+  · rintro _ hx
+    rcases List.mem_map.mp hx with ⟨x, _, rfl⟩
+    exact B.cap_g1 x
+
 private theorem watersSetupDet_mpk_len (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ}
     {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n)
     (a b zH : ZMod (P.G₀.order (d n))) (zT : Fin (ℓ n) → ZMod (P.G₀.order (d n))) :
-    (watersSetupDet P (d n) (ℓ n) a b zH zT).1.length ≤ B.mpkLen := by
-  refine B.mpk_bound (B.cap_g1 _) (B.cap_g0 _) (by simp) (by simp) ?_ ?_
-  · intro x hx
-    simp only [List.mem_cons, List.mem_ofFn] at hx
-    rcases hx with rfl | ⟨_, rfl⟩ <;> exact B.cap_g0 _
-  · intro x hx
-    simp only [List.mem_cons, List.mem_ofFn] at hx
-    rcases hx with rfl | ⟨_, rfl⟩ <;> exact B.cap_g1 _
+    (watersSetupDet P (d n) (ℓ n) a b zH zT).1.length ≤ B.mpkLen :=
+  (isCanonicalWatersMPK_watersSetupDet P (d n) (ℓ n) a b zH zT).length_le B
 
 private theorem watersEncryptDet_ct_len (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ}
     {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n)
@@ -829,23 +838,35 @@ private theorem watersSimCallerNat_equiv (P : PairingGroupFamily) (dn : P.G₀.D
   dsimp only [cNat, cUnif, m, watersSimBuild, watersSimCallerUnifM]
   simp only [P.G₀.smul_encode, ZMod.natCast_zmod_val]
 
+private theorem isCanonicalWatersMPK_watersSimCallerUnifM (P : PairingGroupFamily)
+    (dn : P.G₀.Desc) (len n m : ℕ) (a b : ZMod (P.G₀.order dn)) (kIdx xH : ℕ)
+    {xT : List ℕ} (hxT : xT.length = len)
+    (yH : ZMod (P.G₀.order dn)) (yT : Fin len → ZMod (P.G₀.order dn)) :
+    IsCanonicalWatersMPK P dn len
+      (watersSimCallerUnifM P dn len n m a b kIdx xH xT yH yT).mpk := by
+  let q := P.G₀.order dn
+  let fH := (xH + (q - (kIdx * m) % q)) % q
+  let yTList := List.ofFn fun i => (yT i).val
+  refine ⟨a • P.G₁.generator dn, b • P.G₀.generator dn,
+    ((fH : ZMod q) • (a • P.G₀.generator dn) + (yH.val : ZMod q) • P.G₀.generator dn) ::
+      (xT.zip yTList).map (fun p =>
+        (p.1 : ZMod q) • (a • P.G₀.generator dn) + (p.2 : ZMod q) • P.G₀.generator dn),
+    ((fH : ZMod q) • (a • P.G₁.generator dn) + (yH.val : ZMod q) • P.G₁.generator dn) ::
+      (xT.zip yTList).map (fun p =>
+        (p.1 : ZMod q) • (a • P.G₁.generator dn) + (p.2 : ZMod q) • P.G₁.generator dn),
+    ?_, ?_, ?_⟩
+  · simp only [watersSimCallerUnifM, List.map_cons, List.map_map, Function.comp_def,
+      P.G₀.smul_encode, P.G₀.add_encode, P.G₁.smul_encode, P.G₁.add_encode, q, fH, yTList]
+  · simp [yTList, hxT]
+  · simp [yTList, hxT]
+
 private theorem watersSimCallerUnifM_mpk_len (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
     {ℓ : ℕ → ℕ} {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n)
-    (m : ℕ) (a b : ZMod (P.G₀.order (d n))) (kIdx xH : ℕ) (xT : List ℕ)
+    (m : ℕ) (a b : ZMod (P.G₀.order (d n))) (kIdx xH : ℕ)
+    {xT : List ℕ} (hxT : xT.length = ℓ n)
     (yH : ZMod (P.G₀.order (d n))) (yT : Fin (ℓ n) → ZMod (P.G₀.order (d n))) :
-    (watersSimCallerUnifM P (d n) (ℓ n) n m a b kIdx xH xT yH yT).mpk.length ≤ B.mpkLen := by
-  dsimp only [watersSimCallerUnifM]
-  refine B.mpk_bound (B.cap_g1 _) (B.cap_g0 _) (by simp) (by simp) ?_ ?_
-  · intro x hx
-    simp only [List.mem_cons, List.mem_map] at hx
-    rcases hx with rfl | ⟨p, _, rfl⟩ <;>
-      · rw [P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.add_encode]
-        exact B.cap_g0 _
-  · intro x hx
-    simp only [List.mem_cons, List.mem_map] at hx
-    rcases hx with rfl | ⟨p, _, rfl⟩ <;>
-      · rw [P.G₁.smul_encode, P.G₁.smul_encode, P.G₁.add_encode]
-        exact B.cap_g1 _
+    (watersSimCallerUnifM P (d n) (ℓ n) n m a b kIdx xH xT yH yT).mpk.length ≤ B.mpkLen :=
+  (isCanonicalWatersMPK_watersSimCallerUnifM P (d n) (ℓ n) n m a b kIdx xH hxT yH yT).length_le B
 
 private theorem closeTo_watersDBDHDistinguisher_caller (P : PairingGroupFamily)
     {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} (M_bound : ℕ → ℕ)
@@ -882,35 +903,10 @@ private theorem closeTo_watersDBDHDistinguisher_caller (P : PairingGroupFamily)
     (List.ofFn fun i => (xT i).val) yH (fun i => yT i)
   have heq := watersSimCallerNat_equiv P dn ℓ M_bound n a b kIdx.val xH.val
     (List.ofFn fun i => (xT i).val) yH yT
-  have hcanon : IsCanonicalWatersMPK P (d n) (ℓ n) cUnif.mpk := by
-    let q' := P.G₀.order dn
-    have _ : NeZero q' := ⟨(P.G₀.prime_order dn).ne_zero⟩
-    let mMod := m
-    let fH := (xH.val + (q' - (kIdx.val * mMod) % q')) % q'
-    let xTList := List.ofFn fun i : Fin (ℓ n) => (xT i).val
-    let yTList := List.ofFn yT
-    refine ⟨a • P.G₁.generator dn, b • P.G₀.generator dn,
-      ((fH : ZMod q') • (a • P.G₀.generator dn) + (yH : ZMod q') • P.G₀.generator dn) ::
-        (xTList.zip yTList).map (fun p =>
-          (p.1 : ZMod q') • (a • P.G₀.generator dn) + (p.2 : ZMod q') • P.G₀.generator dn),
-      ((fH : ZMod q') • (a • P.G₁.generator dn) + (yH : ZMod q') • P.G₁.generator dn) ::
-        (xTList.zip yTList).map (fun p =>
-          (p.1 : ZMod q') • (a • P.G₁.generator dn) + (p.2 : ZMod q') • P.G₁.generator dn),
-      ?_, ?_, ?_⟩
-    · dsimp only [cUnif, watersSimCallerUnifM, List.map_cons, List.map_map, Function.comp_def]
-      congr 2
-      · simp [P.G₀.smul_encode, P.G₀.add_encode, q', mMod, fH]; rfl
-      · refine List.ext_getElem (by simp [xTList, yTList]) fun i hi _ => ?_
-        simp only [List.getElem_map, List.getElem_zip, P.G₀.smul_encode, P.G₀.add_encode,
-          ZMod.natCast_zmod_val, xTList, yTList, List.getElem_ofFn]; rfl
-      · simp [P.G₁.smul_encode, P.G₁.add_encode, q', mMod, fH]; rfl
-      · refine List.ext_getElem (by simp [xTList, yTList]) fun i hi _ => ?_
-        simp only [List.getElem_map, List.getElem_zip, P.G₁.smul_encode, P.G₁.add_encode,
-          ZMod.natCast_zmod_val, xTList, yTList, List.getElem_ofFn]; rfl
-    · simp [xTList, yTList]
-    · simp [xTList, yTList]
+  have hcanon : IsCanonicalWatersMPK P (d n) (ℓ n) cUnif.mpk :=
+    isCanonicalWatersMPK_watersSimCallerUnifM P dn (ℓ n) n m a b kIdx.val xH.val (by simp) _ _
   have hmpk : cUnif.mpk.length ≤ B.mpkLen :=
-    watersSimCallerUnifM_mpk_len P B m a b kIdx.val xH.val _ _ _
+    watersSimCallerUnifM_mpk_len P B m a b kIdx.val xH.val (by simp) _ _
   have hstep : ∀ req st, CloseTo (ProbComp.eval (watersSimKeyHandler P ℓ cNat req st))
       (watersSimKeyHandlerUnif P (ℓ n) cUnif req st) ((((1 : ℝ≥0) / 2 ^ n : ℝ≥0)) : ℝ≥0∞) := by
     intro req st

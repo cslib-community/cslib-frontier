@@ -851,91 +851,57 @@ theorem choose_state_watersWordToBit (P : PairingGroupFamily) (d : ℕ → P.G�
       ∀ ct ∈ (ProbComp.eval ((watersBitIBE P d ℓ n).encrypt mpk ident b)).support,
         ct.length ≤ bitCTLen) :
     res.2.length ≤ watersWordStateLen (maxLen n) bitCTLen stateLenA := by
-  dsimp only [watersWordToBit] at hmem
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample] at hmem
-  supp_cases hmem with ⟨⟨split, s0⟩, hs0, hmem1⟩
-  have hs0' : s0 = s := by
-    rcases hs0 with ⟨_, -, hsp⟩
-    exact (congrArg Prod.snd hsp).symm
-  subst hs0'
-  rw [ProbOracleComp.runWith_bind] at hmem1
-  supp_cases hmem1 with ⟨⟨out, st1⟩, hout, hmem2⟩
-  have hlenA : out.2.length ≤ stateLenA := hStateA out st1 hout
-  have hMapM_len : ∀ (bs : List Bool) (cts : List (List Bool)),
-      out.1.1.length = ℓ n →
-      cts ∈ (ProbComp.eval (bs.mapM fun b =>
-        (watersBitIBE P d ℓ n).encrypt mpk out.1.1 b)).support →
-      cts.length = bs.length ∧ ∀ c ∈ cts, c.length ≤ bitCTLen := by
-    intro bs cts hid hcts
-    induction bs generalizing cts with
-    | nil =>
-      rw [List.mapM_nil] at hcts
-      supp_cases hcts with ⟨rfl⟩
-      exact ⟨rfl, fun _ h => by cases h⟩
-    | cons b bs ih =>
-      rw [List.mapM_cons] at hcts
-      supp_cases hcts with ⟨c, hc, cts', hcts', rfl⟩
-      have hct0 := hBitCT out.1.1 b hid c hc
-      obtain ⟨hl', hm'⟩ := ih cts' hcts'
-      exact ⟨by simp [hl'], fun x hx => by
-        rcases List.mem_cons.mp hx with rfl | hx'
-        · exact hct0
-        · exact hm' x hx'⟩
-  have hencBits_le : ∀ (cts : List (List Bool)), cts.length ≤ maxLen n →
-      (∀ c ∈ cts, c.length ≤ bitCTLen) →
-      (Encoding.encList encBits cts).length ≤ maxLen n * (2 * bitCTLen + 3) := by
-    have hencExact : ∀ (cts : List (List Bool)),
-        (∀ c ∈ cts, c.length ≤ bitCTLen) →
-        (Encoding.encList encBits cts).length ≤ cts.length * (2 * bitCTLen + 3) := by
-      intro cts hc
-      induction cts with
-      | nil => simp
-      | cons c cs ih =>
-        have hl1 : c.length ≤ bitCTLen := hc c List.mem_cons_self
-        have hrest := ih fun x hx => hc x (List.mem_cons_of_mem _ hx)
-        simp only [Encoding.encList_cons, List.length_append, length_delimit, encBits_apply,
-          List.length_cons]
-        nlinarith
-    intro cts hlen hc
-    exact (hencExact cts hc).trans (Nat.mul_le_mul_right _ hlen)
-  by_cases hact : ((out.1.1.length == ℓ n) && (out.1.2.1.length == out.1.2.2.length) &&
-      decide (out.1.2.1.length ≤ maxLen n) && decide (split < out.1.2.1.length)) = true
+  simp only [watersWordToBit, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample] at hmem
+  supp_cases hmem with ⟨⟨split, _⟩, ⟨_, -, hs0⟩, ⟨⟨⟨ident, m₀, m₁⟩, stateA⟩, st1⟩, hout, hmem2⟩
+  cases congrArg Prod.snd hs0
+  have hlenA : stateA.length ≤ stateLenA := hStateA _ st1 hout
+  by_cases hact : ((ident.length == ℓ n) && (m₀.length == m₁.length) &&
+      decide (m₀.length ≤ maxLen n) && decide (split < m₀.length)) = true
   · simp only [hact, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure, ProbComp.eval_map, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hmem2
-    rcases hmem2 with ⟨⟨frontBits, stF⟩, ⟨_, ⟨ctsF, hctsF, rfl⟩, hFrEq⟩,
-      ⟨backBits, stB⟩, ⟨_, ⟨ctsB, hctsB, rfl⟩, hBkEq⟩, hmk⟩
-    have hfrontEq : frontBits = Encoding.encList encBits ctsF := (congrArg Prod.fst hFrEq).symm
-    have hbackEq : backBits = Encoding.encList encBits ctsB := (congrArg Prod.fst hBkEq).symm
-    subst hfrontEq
-    subst hbackEq
-    have hact' := hact
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hact'
-    rcases hact' with ⟨⟨⟨hid, hmlen⟩, hmle⟩, _⟩
-    obtain ⟨hlF, hmF⟩ := hMapM_len (out.1.2.2.take split) ctsF hid hctsF
-    obtain ⟨hlB, hmB⟩ := hMapM_len (out.1.2.1.drop (split + 1)) ctsB hid hctsB
-    have hfrontLe : (Encoding.encList encBits ctsF).length ≤ maxLen n * (2 * bitCTLen + 3) :=
-      hencBits_le ctsF (by rw [hlF, List.length_take, ← hmlen]; omega) hmF
-    have hbackLe : (Encoding.encList encBits ctsB).length ≤ maxLen n * (2 * bitCTLen + 3) :=
-      hencBits_le ctsB (by rw [hlB, List.length_drop]; omega) hmB
-    have hstEq : res.2 = encWatersWordState
-        ⟨true, Encoding.encList encBits ctsF, Encoding.encList encBits ctsB, out.2⟩ :=
-      congrArg (fun p => p.1.2) hmk
+      ProbOracleComp.runWith_pure] at hmem2
+    supp_cases hmem2 with
+      ⟨⟨_, _⟩, ⟨_, ⟨ctsF, hctsF, rfl⟩, hFrEq⟩, ⟨_, _⟩, ⟨_, ⟨ctsB, hctsB, rfl⟩, hBkEq⟩, hmk, _⟩
+    cases congrArg Prod.fst hFrEq
+    cases congrArg Prod.fst hBkEq
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hact
+    rcases hact with ⟨⟨⟨hid, hmlen⟩, hmle⟩, _⟩
+    have hMapEnc : ∀ (bs : List Bool) (cts : List (List Bool)), bs.length ≤ maxLen n →
+        cts ∈ (ProbComp.eval (bs.mapM fun b =>
+          (watersBitIBE P d ℓ n).encrypt mpk ident b)).support →
+        (Encoding.encList encBits cts).length ≤ maxLen n * (2 * bitCTLen + 3) := by
+      intro bs cts hbs hcts
+      have hlen : cts.length = bs.length ∧ ∀ c ∈ cts, c.length ≤ bitCTLen := by
+        induction bs generalizing cts with
+        | nil =>
+          rw [List.mapM_nil] at hcts
+          supp_cases hcts with ⟨rfl⟩
+          exact ⟨rfl, fun _ h => by cases h⟩
+        | cons b bs ih =>
+          rw [List.mapM_cons] at hcts
+          supp_cases hcts with ⟨c, hc, cts', hcts', rfl⟩
+          obtain ⟨hl', hm'⟩ := ih cts' (Nat.le_of_succ_le hbs) hcts'
+          exact ⟨by simp [hl'], fun x hx =>
+            (List.mem_cons.mp hx).elim (· ▸ hBitCT ident b hid c hc) (hm' x)⟩
+      exact (WatersIBE.length_encList_bits_le cts bitCTLen hlen.2).trans
+        (Nat.mul_le_mul_right _ (hlen.1.le.trans hbs))
+    have hfrontLe := hMapEnc (m₁.take split) ctsF
+      (List.length_take.le.trans ((Nat.min_le_right _ _).trans (hmlen ▸ hmle))) hctsF
+    have hbackLe := hMapEnc (m₀.drop (split + 1)) ctsB
+      (List.length_drop.le.trans ((Nat.sub_le _ _).trans hmle)) hctsB
+    have hstEq : res.2 = encProd encBool (encProd encBits (encProd encBits encBits))
+        (true, Encoding.encList encBits ctsF, Encoding.encList encBits ctsB, stateA) :=
+      congrArg Prod.snd hmk
     rw [hstEq]
-    have hbool1 : (encBool true).length = 1 := rfl
-    have hlenEnc : (encWatersWordState
-        ⟨true, Encoding.encList encBits ctsF, Encoding.encList encBits ctsB, out.2⟩).length =
-        2 * 1 + 1 + (2 * (Encoding.encList encBits ctsF).length + 1 +
-          (2 * (Encoding.encList encBits ctsB).length + 1 + out.2.length)) := by
-      change (encProd encBool (encProd encBits (encProd encBits encBits))
-        (true, Encoding.encList encBits ctsF, Encoding.encList encBits ctsB, out.2)).length = _
-      enc_len [hbool1]
     dsimp only [watersWordStateLen]
+    have hlenEnc : (encProd encBool (encProd encBits (encProd encBits encBits))
+        (true, Encoding.encList encBits ctsF, Encoding.encList encBits ctsB, stateA)).length =
+        2 * 1 + 1 + (2 * (Encoding.encList encBits ctsF).length + 1 +
+          (2 * (Encoding.encList encBits ctsB).length + 1 + stateA.length)) := by
+      enc_len
     nlinarith
   · simp only [hact, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure] at hmem2
     supp_cases hmem2 with ⟨hmk, _⟩
-    have hstEq : res.2 = encWatersWordState ⟨false, [], [], []⟩ := congrArg Prod.snd hmk
-    rw [hstEq]
+    rw [congrArg Prod.snd hmk]
     have hlenEnc : (encWatersWordState ⟨false, [], [], []⟩).length ≤ 5 := by decide
     dsimp only [watersWordStateLen]
     omega
