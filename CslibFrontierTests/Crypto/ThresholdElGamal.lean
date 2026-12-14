@@ -207,7 +207,6 @@ example :
   have hord : schnorrGroups.order d23 = 11 := by decide
   obtain ⟨B, _, _, adv, hBA, hadv⟩ :=
     ThresholdElGamal.exists_withinStageControl_const_advantage_ge schnorrGroups d23 ⟨2, 3⟩ []
-      (by decide)
   refine Game.IndistinguishableWithin.not_of_lt 6 B adv (hBA 6) ?_
   have h6 := hadv 6
   rw [hord, ← NNReal.coe_le_coe] at h6

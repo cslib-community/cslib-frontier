@@ -157,72 +157,6 @@ theorem polynomiallyBounded_thresholdControlProfile {k₁ s₁ c₁ d₁ k₂ s�
   polynomiallyBounded_samplePrepareSteps
     (polynomiallyBounded_twoStageWrapperSteps hChoose hGuess)
 
-private theorem exists_twoStageWrapper_for_thresholdElGamal {F : PrimeOrderGroupFamily}
-    {params : ℕ → ThresholdParams} {corrupt : ℕ → List ℕ}
-    {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {valid : ℕ → List Bool → Msg → Msg → Bool} {encodeMsg : F.Desc → Msg → List Bool}
-    (hp : ComputableInPolyTime params encUnary encThresholdParams)
-    (hc : ComputableInPolyTime corrupt encUnary (encList encUnary))
-    (hvalid : ComputableInPolyTime (fun ⟨n, vk, m₀, m₁⟩ => valid n vk m₀ m₁)
-      (encChallengePairInput encMsg) encBool)
-    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encProd F.encDesc encMsg) encBits) (bit : Bool) :
-    ∃ kWrap sWrap cWrap dWrap : ℕ, 1 ≤ cWrap ∧ 1 ≤ dWrap ∧
-      ∀ (n : ℕ) (adversary : AdversaryOf Msg) (B : StageControlProfile),
-        WithinStageControl encMsg n B adversary →
-        WithinControlProfile (encProd F.encDDHInput (encList encNat)) encBool n
-          (twoStageWrapperControlProfile kWrap sWrap cWrap dWrap B)
-          (fun q => do
-            let viewWord := encAdversaryView F.Desc F.encDesc
-              (simulateViewFromExps F q.1.groupParameters (params q.1.secParam)
-                (corrupt q.1.secParam) q.1.leftPublic q.2)
-            let choice ← adversary.choose q.1.secParam viewWord
-            if valid q.1.secParam viewWord choice.msg₀ choice.msg₁ then
-              let m := if bit then choice.msg₁ else choice.msg₀
-              let ct : Ciphertext := ⟨F.encode q.1.groupParameters q.1.rightPublic,
-                F.add (q.1.groupParameters, F.encode q.1.groupParameters q.1.candidateShared,
-                  encodeMsg q.1.groupParameters m)⟩
-              adversary.guess q.1.secParam choice.state (encCiphertext ct)
-            else
-              pure false) := by
-  let viewFn (q : F.DDHInput × List ℕ) : List Bool :=
-    encAdversaryView F.Desc F.encDesc
-      (simulateViewFromExps F q.1.groupParameters (params q.1.secParam)
-        (corrupt q.1.secParam) q.1.leftPublic q.2)
-  have _ := @F.encDDHInput_secParam_polyTime
-  have _ := @F.encDDHInput_groupParameters_polyTime
-  have _ := @F.encDDHInput_leftPublic_polyTime
-  have _ := @F.encDDHInput_rightPublic_polyTime
-  have _ := @F.encDDHInput_candidateShared_polyTime
-  have hview : ComputableInPolyTime viewFn (encProd F.encDDHInput (encList encNat)) encBits :=
-    (computableInPolyTime_simulateViewFromExps F (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)).encoding_comp
-  let prepChoose : F.DDHInput × List ℕ → ℕ × List Bool := fun q => (q.1.secParam, viewFn q)
-  let glue : (F.DDHInput × List ℕ) × ChoiceOut Msg → ProbComp Unit := fun _ => pure ()
-  let prepGuess : ((F.DDHInput × List ℕ) × ChoiceOut Msg) × Unit →
-      ℕ × List Bool × List Bool := fun ⟨⟨q, choice⟩, _⟩ =>
-    let m := if bit then choice.msg₁ else choice.msg₀
-    let ct : Ciphertext := ⟨F.encode q.1.groupParameters q.1.rightPublic,
-      F.add (q.1.groupParameters, F.encode q.1.groupParameters q.1.candidateShared,
-        encodeMsg q.1.groupParameters m)⟩
-    (q.1.secParam, choice.state, encCiphertext ct)
-  let post : (((F.DDHInput × List ℕ) × ChoiceOut Msg) × Unit) × Bool → Bool :=
-    fun ⟨⟨⟨q, choice⟩, _⟩, b⟩ =>
-      if valid q.1.secParam (viewFn q) choice.msg₀ choice.msg₁ then b else false
-  obtain ⟨kW, sW, cW, dW, hcW, hdW, hwrap⟩ :=
-    exists_twoStageWrapper_controlTime (encX := encProd F.encDDHInput (encList encNat))
-      (encΓ := encUnit) (encOut := encBool) (encMsg := encMsg)
-      (prepChoose := prepChoose) (glue := glue) (prepGuess := prepGuess) (post := post)
-      (by realize_ppt [prepChoose]) (by realize_ppt [glue])
-      (by realize_ppt [prepGuess]) (by realize_ppt [post])
-  refine ⟨kW, sW, cW, dW, hcW, hdW, fun n adversary B hB => ?_⟩
-  refine ComputesInControlTimeOn.congr (hwrap n adversary B hB) fun q => ?_
-  simp only [prepChoose, glue, prepGuess, post, viewFn, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.pure_bind]
-  congr 1
-  funext choice
-  split_ifs <;> simp [ProbComp.eval_pure, PMF.bind_const]
-
 /-- **Uniform finite-control timing of `thresholdToDDHDistinguisher`.** Fixed reduction overhead
 constants `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` lift every `WithinStageControl` threshold ElGamal
 adversary (for both challenge bits `false` and `true`) into `F.WithinDDHControl` under
@@ -242,54 +176,50 @@ theorem exists_withinControlProfile_thresholdToDDHDistinguisher {F : PrimeOrderG
         WithinStageControl encMsg n B adversary →
         F.WithinDDHControl n (thresholdControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B)
           (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary bit) := by
-  obtain ⟨kF, sF, cF, dF, hcF, hdF, hWF⟩ :=
-    exists_twoStageWrapper_for_thresholdElGamal (F := F) hp hc hvalid hencMsg false
-  obtain ⟨kT, sT, cT, dT, hcT, hdT, hWT⟩ :=
-    exists_twoStageWrapper_for_thresholdElGamal (F := F) hp hc hvalid hencMsg true
-  let k₂ := max kF kT
-  let s₂ := max sF sT
-  let c₂ := max cF cT
-  let d₂ := max dF dT
+  let viewFn (q : F.DDHInput × List ℕ) : List Bool :=
+    encAdversaryView F.Desc F.encDesc
+      (simulateViewFromExps F q.1.groupParameters (params q.1.secParam)
+        (corrupt q.1.secParam) q.1.leftPublic q.2)
   have _ := @F.encDDHInput_secParam_polyTime
   have _ := @F.encDDHInput_groupParameters_polyTime
+  have _ := @F.encDDHInput_leftPublic_polyTime
+  have _ := @F.encDDHInput_rightPublic_polyTime
+  have _ := @F.encDDHInput_candidateShared_polyTime
   have _ := encThresholdParams_threshold_polyTime hp
+  have hview : ComputableInPolyTime viewFn (encProd F.encDDHInput (encList encNat)) encBits :=
+    (computableInPolyTime_simulateViewFromExps F (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)).encoding_comp
+  let prepChoose : F.DDHInput × List ℕ → ℕ × List Bool := fun q => (q.1.secParam, viewFn q)
+  let glue : Bool → (F.DDHInput × List ℕ) × ChoiceOut Msg → ProbComp Unit := fun _ _ => pure ()
+  let prepGuess : Bool → ((F.DDHInput × List ℕ) × ChoiceOut Msg) × Unit →
+      ℕ × List Bool × List Bool := fun bit ⟨⟨q, choice⟩, _⟩ =>
+    let m := if bit then choice.msg₁ else choice.msg₀
+    let ct : Ciphertext := ⟨F.encode q.1.groupParameters q.1.rightPublic,
+      F.add (q.1.groupParameters, F.encode q.1.groupParameters q.1.candidateShared,
+        encodeMsg q.1.groupParameters m)⟩
+    (q.1.secParam, choice.state, encCiphertext ct)
+  let post : (((F.DDHInput × List ℕ) × ChoiceOut Msg) × Unit) × Bool → Bool :=
+    fun ⟨⟨⟨q, choice⟩, _⟩, b⟩ =>
+      if valid q.1.secParam (viewFn q) choice.msg₀ choice.msg₁ then b else false
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hwrap⟩ :=
+    exists_twoStageWrapper_bool_controlTime (encX := encProd F.encDDHInput (encList encNat))
+      (encΓ := encUnit) (encOut := encBool) (encMsg := encMsg)
+      (prepChoose := prepChoose) (glue := glue) (prepGuess := prepGuess) (post := post)
+      (by realize_ppt [prepChoose]) (fun _ => by realize_ppt [glue])
+      (fun bit => by cases bit <;> realize_ppt [prepGuess]) (by realize_ppt [post])
   let samp : F.DDHInput → ProbComp (List ℕ) := fun x =>
     OracleComp.replicate ((params x.secParam).threshold - 1)
       (F.sampleExp x.secParam x.groupParameters)
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hSP⟩ :=
     exists_withinControlProfile_samplePrepare (samp := samp) (prep := id)
       (by realize_ppt) (ComputableInPolyTime.of_eq (f := id) (encIn := _) fun _ => rfl)
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, le_trans hcF (le_max_left cF cT),
-    le_trans hdF (le_max_left dF dT), fun n adversary B bit hB => ?_⟩
-  have hinner :
-      WithinControlProfile (encProd F.encDDHInput (encList encNat)) encBool n
-        (twoStageWrapperControlProfile k₂ s₂ c₂ d₂ B)
-        (fun q => do
-          let viewWord := encAdversaryView F.Desc F.encDesc
-            (simulateViewFromExps F q.1.groupParameters (params q.1.secParam)
-              (corrupt q.1.secParam) q.1.leftPublic q.2)
-          let choice ← adversary.choose q.1.secParam viewWord
-          if valid q.1.secParam viewWord choice.msg₀ choice.msg₁ then
-            let m := if bit then choice.msg₁ else choice.msg₀
-            let ct : Ciphertext := ⟨F.encode q.1.groupParameters q.1.rightPublic,
-              F.add (q.1.groupParameters, F.encode q.1.groupParameters q.1.candidateShared,
-                encodeMsg q.1.groupParameters m)⟩
-            adversary.guess q.1.secParam choice.state (encCiphertext ct)
-          else
-            pure false) := by
-    cases bit
-    · exact (hWF n adversary B hB).mono
-        (by dsimp [twoStageWrapperControlProfile, k₂]; omega)
-        (by dsimp [twoStageWrapperControlProfile, s₂]; omega)
-        fun _ => twoStageWrapperSteps_le (le_max_left cF cT) (le_max_left dF dT)
-          (fun _ => le_rfl) (fun _ => le_rfl) _
-    · exact (hWT n adversary B hB).mono
-        (by dsimp [twoStageWrapperControlProfile, k₂]; omega)
-        (by dsimp [twoStageWrapperControlProfile, s₂]; omega)
-        fun _ => twoStageWrapperSteps_le (le_max_right cF cT) (le_max_right dF dT)
-          (fun _ => le_rfl) (fun _ => le_rfl) _
-  exact (hSP n (twoStageWrapperControlProfile k₂ s₂ c₂ d₂ B) _ hinner).congr fun x => by
-    simp only [samp, id_eq, ProbComp.eval_bind, thresholdToDDHDistinguisher]
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n adversary B bit hB => ?_⟩
+  refine (hSP n (twoStageWrapperControlProfile k₂ s₂ c₂ d₂ B) _ (hwrap n adversary B bit hB)).congr
+    fun x => ?_
+  simp only [samp, id_eq, prepChoose, glue, prepGuess, post, viewFn, thresholdToDDHDistinguisher,
+    ProbComp.eval_bind, ProbComp.eval_pure]
+  refine congrArg _ (funext fun exps => congrArg _ (funext fun choice => ?_))
+  split_ifs <;> simp [ProbComp.eval_pure, PMF.bind_const]
 
 end Cslib.Crypto.ThresholdElGamal
 
@@ -458,11 +388,8 @@ theorem indcpaOn_thresholdElGamal_of_controlWithin {F : PrimeOrderGroupFamily}
       PolynomiallyBounded.negligible_div_two_pow hpb
   intro adversary hA
   obtain ⟨B, hBc, hBg, hBA⟩ := hA.exists_withinStageControl
-  have hDDHNeg : Negligible fun n => ε n (thresholdControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) :=
+  have _ : Negligible fun n => ε n (thresholdControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) :=
     hneg _ (polynomiallyBounded_thresholdControlProfile hBc hBg)
-  have hMainNeg :
-      Negligible fun n => 2 * ε n (thresholdControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) :=
-    hDDHNeg.const_mul 2
   negligible using fun n => by
     simpa [thresholdElGamalConcreteError] using hctrl n B adversary (hBA n)
 
@@ -528,13 +455,12 @@ theorem exists_withinStageControl_corruptThreshold_advantage_eq_one
       advantage_corruptCoalitionBitAdversary_eq_one F d params corrupt n
         hvalid hnodup hbound hsize⟩
 
-/-- **Concrete fixed-group sharpness**: for every fixed `d₀` and constant `params₀` with
-`1 ≤ params₀.threshold`, there is a uniform polynomially bounded `StageControlProfile` `B` and
-uniform `WithinStageControl` adversary (witnessed by `zeroSecretBitAdversary`) with advantage at
-least `(F.order d₀ : ℝ≥0)⁻¹ - 1 / 2 ^ n`. -/
+/-- **Concrete fixed-group sharpness**: for every fixed `d₀` and constant `(params₀, corrupt₀)`,
+there is a uniform polynomially bounded `StageControlProfile` `B` and uniform `WithinStageControl`
+adversary (witnessed by `zeroSecretBitAdversary`) with advantage at least
+`(F.order d₀ : ℝ≥0)⁻¹ - 1 / 2 ^ n`. -/
 theorem exists_withinStageControl_const_advantage_ge (F : PrimeOrderGroupFamily)
-    (d₀ : F.Desc) (params₀ : ThresholdParams) (corrupt₀ : List ℕ)
-    (ht1 : 1 ≤ params₀.threshold) :
+    (d₀ : F.Desc) (params₀ : ThresholdParams) (corrupt₀ : List ℕ) :
     ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
       PolynomiallyBounded B.guess.profile ∧
       ∃ adversary : Adversary, (∀ n, WithinStageControl encBool n B adversary) ∧
@@ -549,6 +475,6 @@ theorem exists_withinStageControl_const_advantage_ge (F : PrimeOrderGroupFamily)
           (1 : ℝ≥0) / 2 ^ n := by
   obtain ⟨B, hBc, hBg, hBA⟩ := (isPPT_zeroSecretBitAdversary F d₀).exists_withinStageControl
   exact ⟨B, hBc, hBg, zeroSecretBitAdversary F d₀, hBA,
-    fun n => inv_order_le_advantage_zeroSecret_add F d₀ params₀ corrupt₀ ht1 n⟩
+    fun n => inv_order_le_advantage_zeroSecret_add F d₀ params₀ corrupt₀ n⟩
 
 end Cslib.Crypto.ThresholdElGamal

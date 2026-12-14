@@ -1332,10 +1332,11 @@ private theorem advantage_zeroSecret_threshold_zero_eq_one (F : PrimeOrderGroupF
   rw [hgf, ht, Game.advantage_comm, Game.advantage_pure_false]
   simp [Game.succProbability]
 
-/-- When `1 ≤ params₀.threshold`, `zeroSecretBitAdversary` detects a vanishing secret scalar with
-advantage at least `(F.order d₀ : ℝ≥0)⁻¹ - 1 / 2 ^ n`. -/
+/-- `zeroSecretBitAdversary` detects a vanishing secret scalar with advantage at least
+`(F.order d₀ : ℝ≥0)⁻¹ - 1 / 2 ^ n` for every `params₀` (achieving advantage `1` when
+`params₀.threshold = 0`). -/
 theorem inv_order_le_advantage_zeroSecret_add (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
-    (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (ht1 : 1 ≤ params₀.threshold) (n : ℕ) :
+    (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (n : ℕ) :
     (F.order d₀ : ℝ≥0)⁻¹ ≤
       Game.advantage
         (ProbComp.eval (gameOn (fun _ _ _ _ => true)
@@ -1346,21 +1347,25 @@ theorem inv_order_le_advantage_zeroSecret_add (F : PrimeOrderGroupFamily) (d₀ 
           (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
           (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
           (zeroSecretBitAdversary F d₀) true n)) + (1 : ℝ≥0) / 2 ^ n := by
-  let idealZ : Game := (PMF.uniformOfFintype (ZMod (F.order d₀))).bind fun a =>
-    PMF.pure (decide (a = 0))
-  have hideal : Game.advantage (PMF.pure false) idealZ = (F.order d₀ : ℝ≥0)⁻¹ := by
-    have h0 := PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (F.order d₀))
-    rw [ZMod.card] at h0
-    rw [Game.advantage_comm, Game.advantage_pure_false, Game.succProbability, ← ENNReal.coe_inj,
-      ENNReal.coe_toNNReal (idealZ.apply_ne_top _),
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero),
-      ENNReal.coe_natCast, ← h0]
-    exact congrArg (fun f => (PMF.uniformOfFintype (ZMod (F.order d₀))).bind f true)
-      (funext fun x => by simp [eq_comm])
-  rw [← hideal, ← eval_game_zeroSecret_false F d₀ params₀ corrupt₀ n]
-  refine (Game.advantage_triangle _ _ idealZ).trans (add_le_add le_rfl ?_)
-  rw [eval_game_zeroSecret_true F d₀ params₀ corrupt₀ ht1 n]
-  exact F.advantage_bind_sampleExp_le n d₀ fun a => PMF.pure (decide (a = 0))
+  rcases Nat.eq_zero_or_pos params₀.threshold with ht0 | ht1
+  · rw [advantage_zeroSecret_threshold_zero_eq_one F d₀ params₀ corrupt₀ ht0 n]
+    have h1 : (1 : ℝ≥0) ≤ F.order d₀ := by exact_mod_cast (F.prime_order d₀).one_lt.le
+    exact (inv_le_one_of_one_le₀ h1).trans le_self_add
+  · let idealZ : Game := (PMF.uniformOfFintype (ZMod (F.order d₀))).bind fun a =>
+      PMF.pure (decide (a = 0))
+    have hideal : Game.advantage (PMF.pure false) idealZ = (F.order d₀ : ℝ≥0)⁻¹ := by
+      have h0 := PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (F.order d₀))
+      rw [ZMod.card] at h0
+      rw [Game.advantage_comm, Game.advantage_pure_false, Game.succProbability, ← ENNReal.coe_inj,
+        ENNReal.coe_toNNReal (idealZ.apply_ne_top _),
+        ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero),
+        ENNReal.coe_natCast, ← h0]
+      exact congrArg (fun f => (PMF.uniformOfFintype (ZMod (F.order d₀))).bind f true)
+        (funext fun x => by simp [eq_comm])
+    rw [← hideal, ← eval_game_zeroSecret_false F d₀ params₀ corrupt₀ n]
+    refine (Game.advantage_triangle _ _ idealZ).trans (add_le_add le_rfl ?_)
+    rw [eval_game_zeroSecret_true F d₀ params₀ corrupt₀ ht1 n]
+    exact F.advantage_bind_sampleExp_le n d₀ fun a => PMF.pure (decide (a = 0))
 
 /-- **Unconditional fixed-group non-vacuity**: for every prime-order group family `F`, every fixed
 group description `d₀`, and any constant `(params₀, corrupt₀)` (even `corrupt₀ = []` or
@@ -1374,16 +1379,11 @@ theorem not_thresholdINDCPA_const (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
       (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀)) := by
   intro hsec
   have hneg := hsec (zeroSecretBitAdversary F d₀) (isPPT_zeroSecretBitAdversary F d₀)
-  rcases Nat.eq_zero_or_pos params₀.threshold with ht0 | ht1
-  · have hadv (n : ℕ) : _ = (1 : ℝ≥0) :=
-      advantage_zeroSecret_threshold_zero_eq_one F d₀ params₀ corrupt₀ ht0 n
-    simp only [hadv] at hneg
-    exact not_negligible_const one_ne_zero hneg
-  · have hpow : Negligible fun n => (1 : ℝ≥0) / 2 ^ n := by simpa using negligible_inv_two_pow
-    have hconst : Negligible fun _ : ℕ => (F.order d₀ : ℝ≥0)⁻¹ := by
-      negligible using fun n =>
-        inv_order_le_advantage_zeroSecret_add F d₀ params₀ corrupt₀ ht1 n
-    exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero))
-      hconst
+  have hpow : Negligible fun n => (1 : ℝ≥0) / 2 ^ n := by simpa using negligible_inv_two_pow
+  have hconst : Negligible fun _ : ℕ => (F.order d₀ : ℝ≥0)⁻¹ := by
+    negligible using fun n =>
+      inv_order_le_advantage_zeroSecret_add F d₀ params₀ corrupt₀ n
+  exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero))
+    hconst
 
 end Cslib.Crypto.ThresholdElGamal
