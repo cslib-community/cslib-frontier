@@ -23,8 +23,8 @@ import CslibFrontier.Tactic.RealizePPT
 This module equips the nonuniform primitives in `CslibFrontier/Crypto/Computational/Nonuniform/`
 (`Advice.lean`, `Basic.lean`, `Map.lean`, `RandomToRandom.lean`, and `ZeroKnowledge.lean`) with
 finite-control concrete `ControlProfile` and `TwoStageControlWithin` security definitions, explicit
-preprocessing overhead lifts, non-vacuous `< 1` regime criteria, concrete-to-asymptotic recovery
-theorems, and concrete separation/sharpness witnesses:
+preprocessing overhead lifts, concrete-to-asymptotic recovery theorems, and concrete
+separation/sharpness witnesses:
 
 * **Advice & uniform bridges (`WithinAdviceControl`, `IndistinguishableWithAdviceWithin`,
   `NonuniformlyIndistinguishableWithin`):** fixed-overhead finite-control lifts for empty
@@ -38,14 +38,12 @@ theorems, and concrete separation/sharpness witnesses:
 * **Random-to-random reductions (`NonuniformRandomToRandomWithin`,
   `NonuniformRandomToRandomTypedWithin`):** concrete finite-control transfers from per-member
   advised random-to-random security to two-stage `TwoStageControlWithin` distinguishers
-  (`twoStage_randomToRandom_word_succWithin`, `twoStage_randomToRandom_typed_succWithin`), a `< 1`
-  error surface criterion (`randomToRandomConcreteError_lt_one`), and full asymptotic recovery of
-  `FunctionFamily.NonuniformRandomToRandom.randomToRandom`.
+  (`twoStage_randomToRandom_word_succWithin`, `twoStage_randomToRandom_typed_succWithin`), and full
+  asymptotic recovery of `FunctionFamily.NonuniformRandomToRandom.randomToRandom`.
 * **Auxiliary-input GMW (`AdvicePRGWithin`):** finite-control transfer from concrete nonuniform PRG
   bounds to `AdvicePRGWithin` (`advicePRGWithin_encBits_of_nonuniformPRGWithin`,
-  `advicePRGWithin_of_nonuniformPRGWithWithin`), recovery of `GMW.AdvicePRG` and
-  `ZKProof.AuxiliaryInputZeroKnowledge` for `PseudorandomGenerator.zkProofThreeSAT`, and `< 1`
-  amplified soundness bounds (`zkAmplifiedSoundness_lt_one`).
+  `advicePRGWithin_of_nonuniformPRGWithWithin`) and recovery of `GMW.AdvicePRG` and
+  `ZKProof.AuxiliaryInputZeroKnowledge` for `PseudorandomGenerator.zkProofThreeSAT`.
 * **Concrete separations & sharpness witnesses:** constant-overhead word distinguishers achieving
   `1 / 2` (`fixedHeadDistinguisher`) and `1 - 2 ^ (-m)` (`adviceEqDistinguisher`) advantage,
   `xorFamily` exact `0`-error random-to-random witness, `flagBadMemberFamily` separating
@@ -79,9 +77,8 @@ theorems, and concrete separation/sharpness witnesses:
   `Cslib.Crypto.nonuniformOneWay_of_controlWithin`,
   `Cslib.Crypto.nonuniformPRG_of_controlWithin`: concrete-to-asymptotic recovery.
 * `Cslib.Crypto.FunctionFamily.twoStage_randomToRandom_word_succWithin`,
-  `Cslib.Crypto.FunctionFamily.randomToRandomConcreteError_lt_one`,
   `Cslib.Crypto.FunctionFamily.randomToRandom_of_nonuniformWithin`: concrete `RandomToRandom`
-  transfers, `< 1` regime, and asymptotic recovery.
+  transfers and asymptotic recovery.
 * `Cslib.Crypto.advicePRGWithin_encBits_of_nonuniformPRGWithin`,
   `Cslib.Crypto.advicePRG_of_within`,
   `Cslib.Crypto.auxiliaryInputZK_zkProofThreeSAT_of_advicePRGWithin`: concrete GMW `AdvicePRG`
@@ -556,18 +553,6 @@ theorem nonuniformPRG_of_controlWithin {generator : List Bool → List Bool} {le
     NonuniformPRG generator length :=
   ⟨h.1, h.2.1, h.2.2.1, nonuniformlyIndistinguishable_of_within h.2.2.2 hneg⟩
 
-/-- Explicit hybrid concrete error surface combining `numSteps` hops of `err` with `base`. -/
-@[expose] def nonuniformHybError (numSteps : ℕ) (base err : ℝ≥0) : ℝ≥0 :=
-  numSteps * err + base
-
-/-- Non-vacuous `< 1` regime criterion for `nonuniformHybError`. -/
-theorem nonuniformHybError_lt_one {numSteps : ℕ} {base err : ℝ≥0}
-    (hsteps : (numSteps : ℝ≥0) * err < 1 / 2) (hbase : base < 1 / 2) :
-    nonuniformHybError numSteps base err < 1 := by
-  unfold nonuniformHybError
-  have h : (1 / 2 : ℝ≥0) + 1 / 2 = 1 := by norm_num
-  exact (add_lt_add hsteps hbase).trans_eq h
-
 /-! ### 3. Concrete `RandomToRandom` bounds, `< 1` regime, and asymptotic recovery -/
 
 namespace FunctionFamily
@@ -615,25 +600,6 @@ budget `twoStageChooseLenBound` / `polyPrepControlProfile`, and the mixing slack
     (budget : TwoStageControlBudget) : ℝ≥0 :=
   δ n + err n (twoStageChooseLenBound budget.choose) (twoStageChooseLenBound budget.choose)
     (polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess) + ((2 : ℝ≥0) ^ n)⁻¹
-
-/-- Non-vacuous `< 1` regime criterion for `randomToRandomConcreteError`. -/
-theorem randomToRandomConcreteError_lt_one {δ : ℕ → ℝ≥0}
-    {err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0} {t₀ s₀ c₀ d₀ n : ℕ}
-    {budget : TwoStageControlBudget} (hδ : δ n < 1 / 3)
-    (herr : err n (twoStageChooseLenBound budget.choose) (twoStageChooseLenBound budget.choose)
-      (polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess) < 1 / 3)
-    (hn : 2 ≤ n) :
-    randomToRandomConcreteError δ err t₀ s₀ c₀ d₀ n budget < 1 := by
-  unfold randomToRandomConcreteError
-  have hpow : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 / 4 := by
-    have h4 : (4 : ℝ≥0) ≤ (2 : ℝ≥0) ^ n := by
-      have : 4 ≤ 2 ^ n := calc
-        4 = 2 ^ 2 := by norm_num
-        _ ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) hn
-      exact_mod_cast this
-    simpa only [one_div] using inv_anti₀ (by norm_num) h4
-  have h1 : (1 / 3 : ℝ≥0) + 1 / 3 + 1 / 4 < 1 := by norm_num
-  exact (add_lt_add_of_lt_of_le (add_lt_add hδ herr) hpow).trans h1
 
 private theorem twoStage_choose_support_lengths {σ : Type} {encIndex : Index ↪ List Bool}
     {encσ : σ ↪ List Bool} {A : ℕ → TwoStage Unit Index (List Bool) Bool σ}
@@ -881,19 +847,6 @@ theorem auxiliaryInputZK_zkProofThreeSAT_of_advicePRGWithin
   ⟨hG.negligibleSoundness_zkProofThreeSAT hstretch,
    hG.auxiliaryInputZeroKnowledge_zkProofThreeSAT_of_advicePRG hstretch
      (advicePRG_of_within hAdv hneg)⟩
-
-/-- Amplified sequential GMW soundness `(1 / 3) ^ (n + 1)` is strictly `< 1` at every `n`. -/
-theorem zkAmplifiedSoundness_lt_one (n : ℕ) : ((1 / 3 : ℝ≥0) ^ (n + 1)) < 1 :=
-  pow_lt_one₀ (by positivity) (by norm_num) (Nat.succ_ne_zero n)
-
-/-- Explicit round threshold for concrete soundness `(1 / 3) ^ k ≤ ε`: whenever
-`1 ≤ (3 ^ k : ℝ≥0) * ε`. -/
-theorem zkAmplifiedSoundness_le_of_mul {k : ℕ} {ε : ℝ≥0} (hk : 1 ≤ (3 : ℝ≥0) ^ k * ε) :
-    (1 / 3 : ℝ≥0) ^ k ≤ ε := by
-  have hpow : (1 / 3 : ℝ≥0) ^ k = ((3 : ℝ≥0) ^ k)⁻¹ := by
-    rw [one_div, inv_pow]
-  rw [hpow, inv_le_iff_one_le_mul₀ (by positivity)]
-  exact hk.trans_eq (mul_comm _ _)
 
 /-! ### 5. Concrete separation, sharpness, and refutation witnesses -/
 

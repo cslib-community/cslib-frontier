@@ -560,8 +560,7 @@ example {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBi
     OneWay f :=
   oneWay_of_inversionHardWithAdviceWithin_nil hf h hneg
 
-example : nonuniformHybError 4 (1 / 4) (1 / 10) < 1 :=
-  nonuniformHybError_lt_one (by norm_num) (by norm_num)
+example : (4 : ℝ≥0) * (1 / 10) + 1 / 4 < 1 := by norm_num
 
 example {Index : Type} {encIndex : Index ↪ List Bool} {F : FunctionFamily Index}
     {outLen : ℕ → ℕ} {δ : ℕ → ℝ≥0} {err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
@@ -574,14 +573,11 @@ example {Index : Type} {encIndex : Index ↪ List Bool} {F : FunctionFamily Inde
         (FunctionFamily.randomToRandomConcreteError δ err t₀ s₀ c₀ d₀) :=
   FunctionFamily.twoStage_randomToRandom_word_succWithin h
 
-example {δ : ℕ → ℝ≥0} {err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
-    {t₀ s₀ c₀ d₀ : ℕ} {budget : TwoStageControlBudget}
-    (hδ : δ 2 < 1 / 3)
-    (herr : err 2 (FunctionFamily.twoStageChooseLenBound budget.choose)
-      (FunctionFamily.twoStageChooseLenBound budget.choose)
-      (FunctionFamily.polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess) < 1 / 3) :
-    FunctionFamily.randomToRandomConcreteError δ err t₀ s₀ c₀ d₀ 2 budget < 1 :=
-  FunctionFamily.randomToRandomConcreteError_lt_one hδ herr le_rfl
+example (budget : TwoStageControlBudget) :
+    FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) (fun _ _ _ _ => 1 / 4)
+      1 1 1 1 2 budget < 1 := by
+  unfold FunctionFamily.randomToRandomConcreteError
+  norm_num
 
 example {generator : List Bool → List Bool} {length : ℕ → ℕ}
     {ε : ℕ → ℕ → ControlProfile → ℝ≥0}
@@ -605,10 +601,9 @@ example {generator : List Bool → List Bool} {length : ℕ → ℕ}
       (hG.zkProofThreeSAT hstretch).AuxiliaryInputZeroKnowledge :=
   auxiliaryInputZK_zkProofThreeSAT_of_advicePRGWithin hG hstretch hAdv hneg
 
-example : ((1 / 3 : ℝ≥0) ^ (0 + 1)) < 1 := zkAmplifiedSoundness_lt_one 0
+example : ((1 / 3 : ℝ≥0) ^ (0 + 1)) < 1 := by norm_num
 
-example : (1 / 3 : ℝ≥0) ^ 2 ≤ (1 / 9 : ℝ≥0) :=
-  zkAmplifiedSoundness_le_of_mul (by norm_num)
+example : (1 / 3 : ℝ≥0) ^ 2 ≤ (1 / 9 : ℝ≥0) := by norm_num
 
 example (n : ℕ) :
     Game.advantage
