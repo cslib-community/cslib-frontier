@@ -7,8 +7,6 @@ Authors: Johannes Bausch
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Quantum.HadamardTransform
-import CslibFrontier.Foundations.Quantum.StabilizerNullity
 import CslibFrontier.Foundations.Quantum.SymplecticCliffordConsumers
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
