@@ -101,6 +101,7 @@ private theorem eval_edge_argJ {kTM : ℕ} {W n u g j0 u' : ℕ} (argJ : ArgSrc)
   cases hcf : argJ.constFin with
   | some c =>
     rw [hcf] at ha1
+    dsimp only at ha1
     refine ⟨?_, trivial⟩
     cases argJ <;> first
       | cases hcf
@@ -135,7 +136,7 @@ private theorem eval_edge_none {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
       · exact Or.inl rfl)
     (by
       cases isUniv
-      · exact ⟨fun h => by cases h, fun h => by cases h⟩
+      · exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
       · exact ⟨fun _ => rfl, fun _ => rfl⟩)
   exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, le_trans (hf.1 coins hc).2 (Nat.zero_le _)⟩, hf.2⟩
 
@@ -188,12 +189,12 @@ private theorem eval_edge_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
   have hargJ := eval_edge_argJ (W := W) (n := w.length) (u := u) (g := g.val) (j0 := j0) (u' := u')
     argJ ts tJ rfl rfl ha1
   obtain ⟨S, hS, hdr⟩ := dcl_run_bnd tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
-    (st0 := st0) hW hn hu hgW hj0 hu' call ts rfl rfl rfl rfl rfl rfl rfl rfl
+    (w := w) (st0 := st0) hW hn hu hgW hj0 hu' call ts rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) rfl rfl ⟨rfl, rfl⟩
     hargJ.2 ⟨rfl, rfl⟩
   dsimp only [call] at hdr
   rw [hargJ.1] at hdr
-  simp only [Fin.val_two] at hdr
+  simp only [ArgSrc.eval, Fin.val_two] at hdr
   cases hout : MultiTapeTM.indicator (ac0DirectConnectionLanguage C) ⟨2, w.length, g.val, j0, u'⟩
   · rw [hout] at hdr
     exact eval_edge_none tm b0 b10 b11 Kw Cw d Kwpos Cwpos r' neg' isUniv argJ ts hdr (by omega)
@@ -349,7 +350,7 @@ private theorem eval_not_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
     (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat] :
       (AC0GateKind.ofOp ((C w.length).program.lines g).op).toNat = 0)
   dsimp only [call] at hdr
-  simp only [Fin.val_one] at hdr
+  simp only [ArgSrc.eval, Fin.val_one] at hdr
   rw [hk_true] at hdr
   have hgs := eval_not_guess tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
     (w := w) (W := W) (st1 := st0 + S) (Tchild := Tchild) (Trem := T - S)
@@ -573,14 +574,14 @@ private theorem eval_kind_dcl {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
 
 private theorem eval_andOr_neg_iff {n s m : ℕ} (isOr : Bool) (l : Line Unbounded.signature n s)
     (hop : l.op = if isOr then .or m else .and m) (v : Wire n s → Bool) (neg : Bool) :
-    (if (neg != isOr) = true then ∀ a, v (l.wires a) = !neg
+    (if (if isOr then neg else !neg) = true then ∀ a, v (l.wires a) = !neg
       else ∃ a, v (l.wires a) = !neg) ↔
       Unbounded.interpretation l.op (fun a => v (l.wires a)) = !neg := by
   cases isOr
   · have hint := Unbounded.interpretation_of_op_eq_and hop v
     cases neg
-    · simp only [bne, Bool.false_eq_true, ↓reduceIte, Bool.not_false, hint]
-    · simp only [bne, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, hint]
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true]
       refine ⟨fun ⟨a, ha⟩ => ?_, fun hfalse => ?_⟩
       · cases htr : Unbounded.interpretation l.op (fun a => v (l.wires a))
         · rfl
@@ -597,8 +598,8 @@ private theorem eval_andOr_neg_iff {n s m : ℕ} (isOr : Bool) (l : Line Unbound
         cases hfalse
   · have hint := Unbounded.interpretation_of_op_eq_or hop v
     cases neg
-    · simp only [bne, Bool.false_eq_true, ↓reduceIte, Bool.not_false, hint]
-    · simp only [bne, Bool.not_true, ↓reduceIte]
+    · simp only [↓reduceIte, Bool.not_false, Bool.false_eq_true, hint]
+    · simp only [↓reduceIte, Bool.not_true]
       refine ⟨fun hall => ?_, fun hfalse a => ?_⟩
       · cases htr : Unbounded.interpretation l.op (fun a => v (l.wires a))
         · rfl
@@ -875,9 +876,8 @@ private theorem eval_circuit_level_gate_step {kTM : ℕ} {StateTM : Type}
           ⟨r, hr⟩ neg (by simp [hop, AC0GateKind.ofOp]) ih hdep_child)
   exact ⟨fun coins hc => ⟨(hseq.1 coins hc).1, by
     have ha := (hseq.1 coins hc).2
-    dsimp only [ac0Machine, ac0Kind, TapeState.toCfg] at ha
-    dsimp only [M] at ha ⊢
-    simp only [reduceCtorEq, ↓reduceIte, zero_add] at ha
+    dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg] at ha
+    simp only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte, zero_add] at ha
     exact ha⟩, hseq.2⟩
 
 private theorem eval_circuit_level_spec {kTM : ℕ} {StateTM : Type}
@@ -972,7 +972,7 @@ private theorem eval_root_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
     rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     rfl rfl ⟨rfl, rfl⟩ trivial trivial
   cases hout : MultiTapeTM.indicator (ac0DirectConnectionLanguage C) ⟨0, w.length, u', 0, 0⟩
-  · simp only [Fin.val_zero, hout] at hdr
+  · simp only [ArgSrc.eval, Fin.val_zero, hout] at hdr
     have hne : u' ≠ ((C w.length).outputs 0).toNat := fun heq => by
       have ht : MultiTapeTM.indicator (ac0DirectConnectionLanguage C)
           ⟨0, w.length, u', 0, 0⟩ = true := by
@@ -984,10 +984,10 @@ private theorem eval_root_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
       cases ht
     have hf := DetRun.finish_halt (T := Ddcl + (2 * W + 2) + (d + 1) * (14 * W + 17 + 4 * Ddcl)) hdr
       (le_trans hS (le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))) (Or.inr rfl)
-      ⟨fun h => by cases h, False.elim⟩
+      ⟨(fun h => by cases h), False.elim⟩
     exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, Nat.le_trans (hf.1 coins hc).2 (Nat.zero_le _)⟩,
       ⟨fun h => False.elim (hf.2.mp h), fun ⟨h, _⟩ => False.elim (hne h)⟩⟩
-  · simp only [Fin.val_zero, hout] at hdr
+  · simp only [ArgSrc.eval, Fin.val_zero, hout] at hdr
     have heq : u' = ((C w.length).outputs 0).toNat := by
       rw [MultiTapeTM.indicator] at hout
       split_ifs at hout with h
@@ -1008,7 +1008,7 @@ private theorem eval_root_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
     refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, ?_⟩, ?_⟩
     · have ha := (hseq0.1 coins hc).2
       dsimp only [M, ac0Machine, TapeState.toCfg, ac0Kind, ac0ReturnCont] at ha ⊢
-      simpa only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte, zero_add] using ha
+      simpa only [reduceCtorEq, ↓reduceIte, zero_add] using ha
     · simpa only [eq_self_iff_true, true_and, Bool.not_false] using hseq0.2
 
 private theorem eval_root_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
