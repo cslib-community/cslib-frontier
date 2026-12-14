@@ -42,14 +42,16 @@ For any `θ > 0` and any acceptance function `a` with advantage at least `δ` at
   (`entropy_regularization_max`, Proposition 13.3(b)).
 * Choosing `θ = δ / (2 * log ρ_{1/τ}(L*))` yields advantage at least `δ / 2` and strict decrease of
   `∫ a ∂(μ.map (· + y))` whenever `y` does not stabilize `μ` (`entropy_regularization_strict`),
-  inducing a strict unique maximum at `0` on the quotient `(E ⧸ L) ⧸ H` by the stabilizer `H`
-  (`entropy_regularization_unique_max_quotient`) and yielding the two-sided Section 5.2 corollary
-  `exists_smoothed_half_advantage`.
+  yielding the two-sided Section 5.2 corollary `exists_smoothed_half_advantage`. More generally,
+  for any `θ > 0` maximizer `μ`, the translated acceptance mean induces a strict unique maximum at
+  `0` on the quotient `(E ⧸ L) ⧸ H` by the stabilizer `H`
+  (`entropy_regularization_unique_max_quotient`).
 * Finally, `exists_entropy_max_not_gaussian` shows that for every full-rank lattice `L` in a
-  nontrivial space, an entropy-regularized maximizer need not be the projection of any ambient
-  Gaussian measure on `E`: for `a = dualTestMod L (d + d)`, any maximizer is fixed by a half-period
-  translation at which the `d`-character equals `-1`, forcing its `d`-th Fourier coefficient to
-  vanish whereas every ambient Gaussian has nowhere-vanishing characteristic function.
+  nontrivial space and every `θ > 0`, an entropy-regularized maximizer need not be the projection of
+  any ambient Gaussian measure on `E`: for `a = dualTestMod L (d + d)`, any maximizer is fixed by a
+  half-period translation at which the `d`-character equals `-1`, forcing its `d`-th Fourier
+  coefficient to vanish whereas every ambient Gaussian has nowhere-vanishing characteristic
+  function.
 
 ## Main definitions
 
@@ -658,6 +660,24 @@ private theorem one_lt_gaussianMass_of_adv (hτ : 0 < τ) (ha : Measurable a)
   rw [he, integral_ofDens hw] at hadv
   linarith
 
+private theorem integral_map_add_lt_of_isMaxOn (hτ : 0 < τ) (ha : Measurable a)
+    (ha01 : ∀ z, a z ∈ Set.Icc (0 : ℝ) 1) (hθ : 0 < θ) (hμ : μ ∈ smoothedTorus L τ)
+    (hmax : IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ)
+    {y : E ⧸ L.toAddSubgroup} (hne : μ.map (· + y) ≠ μ) :
+    ∫ z, a z ∂μ.map (· + y) < ∫ z, a z ∂μ := by
+  have hmem : μ.map (· + y) ∈ smoothedTorus L τ := by
+    have _ := isProbabilityMeasure_torusGaussian L hτ
+    have ⟨Q, _, hQ⟩ := hμ
+    simpa [hQ, Measure.conv_dirac] using (ent_le_conv_smoothed hτ hμ (.dirac y) inferInstance).1
+  have hle : torusEnt L μ ≤ torusEnt L (μ.map (· + y)) := (ent_map_add_smoothed hτ hμ y).ge
+  have hkl : 0 < torusKL L (μ.map (· + y)) μ := by
+    obtain ⟨u, hu, hmass, eu⟩ := exists_smoothed_ofDens hτ hμ
+    obtain ⟨v, hv, hmass', ev⟩ := exists_smoothed_ofDens hτ hmem
+    obtain ⟨hnn, hstrict⟩ := gibbs_ofDens hv hu (hmass'.trans hmass.symm)
+    rw [← torusKL_ofDens hv hu, ← eu, ← ev] at hnn hstrict
+    exact hnn.lt_of_ne' fun hzero => hne (hstrict hzero)
+  linarith [mul_kl_le_of_isMaxOn hτ ha ha01 hθ hμ hmax hmem hle, mul_pos hθ hkl]
+
 /-- Paper 3 Section 13.3: at `θ = δ / (2 * log ρ_{1/τ}(L*))`, every maximizer preserves advantage at
 least `δ / 2` and strictly beats every non-stabilizing translate. -/
 theorem entropy_regularization_strict (hτ : 0 < τ) (ha : Measurable a)
@@ -677,25 +697,15 @@ theorem entropy_regularization_strict (hτ : 0 < τ) (ha : Measurable a)
     rw [hθ]
     field_simp
     ring
-  obtain ⟨hkeep, hwell, hshift, -⟩ := (entropy_regularization_max hτ ha ha01 hadv hpos).2 μ hμ hmax
-  refine ⟨hhalf ▸ hkeep, fun y hne => ?_⟩
-  obtain ⟨hmem, hle⟩ := hshift y
-  have hkl : 0 < torusKL L (μ.map (· + y)) μ := by
-    obtain ⟨u, hu, hmass, eu⟩ := exists_smoothed_ofDens hτ hμ
-    obtain ⟨v, hv, hmass', ev⟩ := exists_smoothed_ofDens hτ hmem
-    obtain ⟨hnn, hstrict⟩ := gibbs_ofDens hv hu (hmass'.trans hmass.symm)
-    rw [← torusKL_ofDens hv hu, ← eu, ← ev] at hnn hstrict
-    exact hnn.lt_of_ne' fun hzero => hne (hstrict hzero)
-  linarith [hwell _ hmem hle, mul_pos hpos hkl]
+  obtain ⟨hkeep, -, -, -⟩ := (entropy_regularization_max hτ ha ha01 hadv hpos).2 μ hμ hmax
+  exact ⟨hhalf ▸ hkeep, fun _ => integral_map_add_lt_of_isMaxOn hτ ha ha01 hpos hμ hmax⟩
 
-/-- Paper 3 Section 13.3: modulo the stabilizer subgroup `H` of a maximizer `μ`, the translated
-acceptance mean `m(y + H) = ∫ a ∂(μ.map (· + y))` has a strict unique maximum at `0`. -/
+/-- Paper 3 Section 13.3: for any `θ > 0`, modulo the stabilizer subgroup `H` of a maximizer `μ`,
+the translated acceptance mean `m(y + H) = ∫ a ∂(μ.map (· + y))` has a strict unique maximum at
+`0`. -/
 theorem entropy_regularization_unique_max_quotient (hτ : 0 < τ) (ha : Measurable a)
-    (ha01 : ∀ z, a z ∈ Set.Icc (0 : ℝ) 1)
-    (hadv : δ ≤ ∫ z, a z ∂torusGaussian L τ - ∫ z, a z ∂torusHaar L) (hδ : 0 < δ)
-    (hθ : θ = δ / (2 * log (ZLattice.gaussianMass
-      (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0)))
-    (hμ : μ ∈ smoothedTorus L τ) (hmax : IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ) :
+    (ha01 : ∀ z, a z ∈ Set.Icc (0 : ℝ) 1) (hθ : 0 < θ) (hμ : μ ∈ smoothedTorus L τ)
+    (hmax : IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ) :
     ∃ H : AddSubgroup (E ⧸ L.toAddSubgroup), (∀ y, y ∈ H ↔ μ.map (· + y) = μ) ∧
       ∃ m : (E ⧸ L.toAddSubgroup) ⧸ H → ℝ,
         (∀ y : E ⧸ L.toAddSubgroup, m y = ∫ z, a z ∂μ.map (· + y)) ∧ ∀ c ≠ 0, m c < m 0 := by
@@ -707,7 +717,7 @@ theorem entropy_regularization_unique_max_quotient (hτ : 0 < τ) (ha : Measurab
       fun y y' h => by rw [hsame y y' (QuotientAddGroup.leftRel_apply.1 h)],
     fun _ => rfl, fun c hne => ?_⟩
   obtain ⟨y, rfl⟩ := QuotientAddGroup.mk_surjective c
-  have hlt := (entropy_regularization_strict hτ ha ha01 hadv hδ hθ hμ hmax).2 y fun hfix =>
+  have hlt := integral_map_add_lt_of_isMaxOn hτ ha ha01 hθ hμ hmax fun hfix =>
     hne ((QuotientAddGroup.eq_zero_iff y).2 hfix)
   exact hlt.trans_eq (congrArg (∫ z, a z ∂·) (stabilizer μ).zero_mem.symm)
 
@@ -783,16 +793,15 @@ private theorem continuous_torusChar (d : LinearMap.BilinForm.dualSubmodule (inn
     change Continuous fun x : E => Complex.exp (2 * Real.pi * Complex.I * ⟪(d : E), x⟫)
     fun_prop)
 
-/-- Paper 3 Section 13.3: an entropy-regularized maximizer on `E ⧸ L` need not be the projection of
-any ambient Gaussian measure on `E`. Taking `a = dualTestMod L (d + d)` for a nonzero `d ∈ L*`,
-every maximizer is invariant under a half-period shift where `torusChar d y = -1`, so its `d`-th
-Fourier coefficient vanishes, whereas every ambient Gaussian has nonzero characteristic function. -/
+/-- Paper 3 Section 13.3: for any `θ > 0`, an entropy-regularized maximizer on `E ⧸ L` need not be
+the projection of any ambient Gaussian measure on `E`. Taking `a = dualTestMod L (d + d)` for a
+nonzero `d ∈ L*`, every maximizer is invariant under a half-period shift where `torusChar d y = -1`,
+so its `d`-th Fourier coefficient vanishes, whereas every ambient Gaussian has nonzero
+characteristic function. -/
 theorem exists_entropy_max_not_gaussian [Nontrivial E] (hτ : 0 < τ) :
     ∃ (a : E ⧸ L.toAddSubgroup → ℝ) (δ : ℝ), Measurable a ∧ (∀ z, a z ∈ Set.Icc (0 : ℝ) 1) ∧
       0 < δ ∧ δ ≤ ∫ z, a z ∂torusGaussian L τ - ∫ z, a z ∂torusHaar L ∧
-      let θ := δ / (2 * log (ZLattice.gaussianMass
-        (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0))
-      (∃ μ ∈ smoothedTorus L τ, IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ) ∧
+      ∀ θ > 0, (∃ μ ∈ smoothedTorus L τ, IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ) ∧
         ∀ μ ∈ smoothedTorus L τ, IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ →
           ∀ γ : Measure E, IsGaussian γ →
             μ ≠ γ.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) := by
@@ -812,8 +821,8 @@ theorem exists_entropy_max_not_gaussian [Nontrivial E] (hτ : 0 < τ) :
   have hadv : δ ≤ ∫ z, a z ∂torusGaussian L τ - ∫ z, a z ∂torusHaar L :=
     (Cslib.Crypto.dualTestMod_advantage L (d + d) h2d_ne
       (isAddFundamentalDomain_chooseBasis L) τ hτ).ge
-  refine ⟨a, δ, ha, ha01, by positivity, hadv, exists_isMaxOn_torusGain hτ ha ha01,
-    fun μ hμ hmax γ _ hEq => ?_⟩
+  refine ⟨a, δ, ha, ha01, by positivity, hadv, fun θ hθ =>
+    ⟨exists_isMaxOn_torusGain hτ ha ha01, fun μ hμ hmax γ _ hEq => ?_⟩⟩
   let y₀ : E := (2 * ‖d₀‖ ^ 2)⁻¹ • d₀
   let y : E ⧸ L.toAddSubgroup := QuotientAddGroup.mk y₀
   have hdy : ⟪d₀, y₀⟫ = 1 / 2 := by
@@ -831,7 +840,7 @@ theorem exists_entropy_max_not_gaussian [Nontrivial E] (hτ : 0 < τ) :
       show 2 * Real.pi * (⟪d₀, x⟫ + ⟪d₀, x⟫ + (1 / 2 + 1 / 2)) =
         2 * Real.pi * (⟪d₀, x⟫ + ⟪d₀, x⟫) + 2 * Real.pi by ring, cos_add_two_pi]
   have hfix : μ.map (· + y) = μ := by_contra fun hmoved =>
-    ((entropy_regularization_strict hτ ha ha01 hadv (by positivity) rfl hμ hmax).2 y hmoved).ne
+    (integral_map_add_lt_of_isMaxOn hτ ha ha01 hθ hμ hmax hmoved).ne
       ((integral_map (by fun_prop) ha.aestronglyMeasurable).trans (by simp only [hshift]))
   have hhalf : torusChar d y = -1 := by
     change Complex.exp (2 * Real.pi * Complex.I * ⟪d₀, y₀⟫) = -1
@@ -880,13 +889,16 @@ private example :
     (∃ μ ∈ smoothedTorus lineLattice 1,
       IsMaxOn (torusGain lineLattice a θ) (smoothedTorus lineLattice 1) μ ∧
       δ / 2 ≤ ∫ z, a z ∂μ - ∫ z, a z ∂torusHaar lineLattice ∧
-      ∀ y, μ.map (· + y) ≠ μ → ∫ z, a z ∂μ.map (· + y) < ∫ z, a z ∂μ) ∧
+      (∀ y, μ.map (· + y) ≠ μ → ∫ z, a z ∂μ.map (· + y) < ∫ z, a z ∂μ) ∧
+      ∃ H : AddSubgroup (ℝ ⧸ lineLattice.toAddSubgroup),
+        (∀ y, y ∈ H ↔ μ.map (· + y) = μ) ∧
+        ∃ m : (ℝ ⧸ lineLattice.toAddSubgroup) ⧸ H → ℝ,
+          (∀ y : ℝ ⧸ lineLattice.toAddSubgroup, m y = ∫ z, a z ∂μ.map (· + y)) ∧
+          ∀ c ≠ 0, m c < m 0) ∧
     ∃ (a' : ℝ ⧸ lineLattice.toAddSubgroup → ℝ) (δ' : ℝ),
       Measurable a' ∧ (∀ z, a' z ∈ Set.Icc (0 : ℝ) 1) ∧ 0 < δ' ∧
-      ∀ μ ∈ smoothedTorus lineLattice 1,
-        IsMaxOn (torusGain lineLattice a' (δ' / (2 * log (ZLattice.gaussianMass
-          (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) lineLattice) (1 / 1) 0))))
-          (smoothedTorus lineLattice 1) μ →
+      ∀ θ' > 0, ∀ μ ∈ smoothedTorus lineLattice 1,
+        IsMaxOn (torusGain lineLattice a' θ') (smoothedTorus lineLattice 1) μ →
         ∀ γ : Measure ℝ, IsGaussian γ →
           μ ≠ γ.map (QuotientAddGroup.mk : ℝ → ℝ ⧸ lineLattice.toAddSubgroup) := by
   intro a δ θ
@@ -901,12 +913,14 @@ private example :
   have hρ : 0 < log (ZLattice.gaussianMass
       (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) lineLattice) (1 / 1) 0) :=
     log_pos (one_lt_gaussianMass_of_adv one_pos ha ha01 (by positivity) hadv)
-  obtain ⟨⟨μ, hμ, hmax⟩, -⟩ :=
-    entropy_regularization_max one_pos ha ha01 hadv (show 0 < θ by positivity)
+  have hθ : 0 < θ := by positivity
+  obtain ⟨⟨μ, hμ, hmax⟩, -⟩ := entropy_regularization_max one_pos ha ha01 hadv hθ
   obtain ⟨hkeep, hstrict⟩ :=
     entropy_regularization_strict one_pos ha ha01 hadv (by positivity) rfl hμ hmax
-  obtain ⟨a', δ', ha', ha01', hδ', -, -, hng⟩ :=
+  have hquot := entropy_regularization_unique_max_quotient one_pos ha ha01 hθ hμ hmax
+  obtain ⟨a', δ', ha', ha01', hδ', -, hng⟩ :=
     exists_entropy_max_not_gaussian (L := lineLattice) one_pos
-  exact ⟨⟨μ, hμ, hmax, hkeep, hstrict⟩, a', δ', ha', ha01', hδ', hng⟩
+  exact ⟨⟨μ, hμ, hmax, hkeep, hstrict, hquot⟩, a', δ', ha', ha01', hδ',
+    fun θ' hθ' => (hng θ' hθ').2⟩
 
 end Cslib.Crypto.TorusEntropy
