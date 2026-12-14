@@ -382,7 +382,7 @@ local instance : Fact (Nat.Prime 101) := ⟨nat_prime_101⟩
 example :
     Game.succProbability (fsGrandProdROMGame (fun _ => 101) (fun _ => 1)
         (fun _ => fsGrandProdGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
-  have h := succProbability_fsGrandProdROMGame_grind 101 1 0 (by decide) (by decide) (by decide)
+  have h := succProbability_fsGrandProdROMGame_grind 101 1 0 (by decide) (by decide)
   rw [h, pow_one]
   exact tsub_tsub_cancel_of_le (div_le_self zero_le (by norm_num))
 
@@ -390,7 +390,7 @@ example :
     ¬ Game.SuccWithin (fsGrandProdROMGame (fun _ => 101) (fun _ => 2))
         (fun n K P => (P n).IsQueryBounded K) (fun _ _ => 1 / (101 : ℝ≥0)) := by
   refine not_succWithin_fsGrandProdROMGame_of_lt (q := 101) (D := 2) (Q := 3)
-    _ (by decide) (by decide) (by decide) ?_
+    _ (by decide) (by decide) ?_
   have hlt : (1 : ℝ) / 101 < 1 - (1 - 1 / 101) ^ 4 := by norm_num
   have h1 : (1 : ℝ≥0) / (101 : ℕ) ≤ 1 := div_le_self zero_le (by norm_num)
   have h4 : (1 - (1 : ℝ≥0) / (101 : ℕ)) ^ (3 + 1) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self

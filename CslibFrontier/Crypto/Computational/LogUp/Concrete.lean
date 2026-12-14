@@ -225,7 +225,6 @@ whenever `0 < q`, `D < q`, and `q ^ 2 < 2 ^ coinWidth`, `(D : ℝ≥0) / q + q /
 theorem wordError_lt_one {D q coinWidth : ℕ} (hq : 0 < q) (hD : D < q)
     (hwidth : q ^ 2 < 2 ^ coinWidth) :
     (D : ℝ≥0) / (q : ℝ≥0) + (q : ℝ≥0) / 2 ^ coinWidth < 1 := by
-  have hq0 : (0 : ℝ≥0) < q := Nat.cast_pos.mpr hq
   have hlt_real : ((D : ℝ) / q + q / 2 ^ coinWidth) < 1 := by
     have h1 : (D : ℝ) / q ≤ ((q - 1 : ℕ) : ℝ) / q := by
       gcongr
@@ -446,7 +445,7 @@ private theorem runWith_fsGrindLoop_apply_false {Query : Type} [BEq Query] [Lawf
       rw [hconst, toOuterMeasure_uniform_ne, ← pow_succ']
 
 private theorem succProbability_runWith_fsGrindLoop {Query : Type} [BEq Query] [LawfulBEq Query]
-    (q Q : ℕ) [NeZero q] (hq : 0 < q) (keyFn : ℕ → Query) (hit : ℕ → ZMod q)
+    (q Q : ℕ) [NeZero q] (keyFn : ℕ → Query) (hit : ℕ → ZMod q)
     (condb : Query → Bool) (check : Query → ZMod q → Bool)
     (hcond : ∀ idx, condb (keyFn idx) = true)
     (hcheck : ∀ idx v, check (keyFn idx) v = true ↔ v = hit idx)
@@ -475,6 +474,7 @@ private theorem succProbability_runWith_fsGrindLoop {Query : Type} [BEq Query] [
     rw [← hfalse]
     exact (ENNReal.add_sub_cancel_right (_root_.PMF.apply_ne_top _ false)).symm.trans
       (congrArg (· - _) hsum)
+  have hq : 0 < q := NeZero.pos q
   have hqsub : ((q - 1 : ℕ) : ℝ≥0) / (q : ℝ≥0) = 1 - 1 / (q : ℝ≥0) := by
     have h1 : (1 : ℝ≥0) / (q : ℝ≥0) ≤ 1 := div_le_self zero_le (by exact_mod_cast hq)
     rw [← NNReal.coe_inj, NNReal.coe_sub h1, NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast,
@@ -483,7 +483,6 @@ private theorem succProbability_runWith_fsGrindLoop {Query : Type} [BEq Query] [
     simp
   have hcoe : 1 - (((q - 1 : ℕ) : ℝ≥0∞) / q) ^ (Q + 1) =
       ((1 - (1 - 1 / (q : ℝ≥0)) ^ (Q + 1) : ℝ≥0) : ℝ≥0∞) := by
-    have hpow_le : (1 - 1 / (q : ℝ≥0)) ^ (Q + 1) ≤ 1 := pow_le_one₀ zero_le tsub_le_self
     rw [← hqsub, ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_pow,
       ENNReal.coe_div (Nat.cast_ne_zero.mpr hq.ne')]
     simp
@@ -503,7 +502,7 @@ theorem isQueryBounded_fsGrandProdGrindAdv (q Q : ℕ) :
 /-- **Exact adaptive multi-query sharpness for `fsGrandProdROMGame`:** when `1 ≤ D` and
 `Q + 1 ≤ q`, `fsGrandProdGrindAdv q Q` wins with probability `1 - (1 - 1 / q) ^ (Q + 1)`
 (matching `1 / q` with equality at `Q = 0, D = 1`). -/
-theorem succProbability_fsGrandProdROMGame_grind (q D Q : ℕ) [NeZero q] (hq : 2 ≤ q) (hD : 1 ≤ D)
+theorem succProbability_fsGrandProdROMGame_grind (q D Q : ℕ) [NeZero q] (hD : 1 ≤ D)
     (hQ : Q + 1 ≤ q) :
     Game.succProbability (fsGrandProdROMGame (fun _ => q) (fun _ => D)
         (fun _ => fsGrandProdGrindAdv q Q) 0) =
@@ -523,7 +522,7 @@ theorem succProbability_fsGrandProdROMGame_grind (q D Q : ℕ) [NeZero q] (hq : 
       bind_assoc, pure_bind]
     rfl
   rw [fsGrandProdROMGame, heq]
-  refine succProbability_runWith_fsGrindLoop q Q (by omega) keyFn hit condb check ?_ ?_ ?_
+  refine succProbability_runWith_fsGrindLoop q Q keyFn hit condb check ?_ ?_ ?_
   · intro idx
     refine decide_eq_true ⟨?_, by simp [keyFn, hD]⟩
     intro hmult
@@ -542,13 +541,13 @@ theorem succProbability_fsGrandProdROMGame_grind (q D Q : ℕ) [NeZero q] (hq : 
 /-- Concrete `Q`-query sharpness refutation for `fsGrandProdROMGame`: no `Game.SuccWithin` bound
 strictly below `1 - (1 - 1 / q) ^ (Q + 1)` can hold when `1 ≤ D` and `Q + 1 ≤ q`. -/
 theorem not_succWithin_fsGrandProdROMGame_of_lt {q D Q : ℕ} [NeZero q]
-    (ε : ℕ → ℕ → ℝ≥0) (hq : 2 ≤ q) (hD : 1 ≤ D) (hQ : Q + 1 ≤ q)
+    (ε : ℕ → ℕ → ℝ≥0) (hD : 1 ≤ D) (hQ : Q + 1 ≤ q)
     (hε : ε 0 Q < 1 - (1 - 1 / (q : ℝ≥0)) ^ (Q + 1)) :
     ¬ Game.SuccWithin (fsGrandProdROMGame (fun _ => q) (fun _ => D))
         (fun n K P => (P n).IsQueryBounded K) ε := by
   refine Game.SuccWithin.not_of_lt 0 Q (fun _ => fsGrandProdGrindAdv q Q)
     (isQueryBounded_fsGrandProdGrindAdv q Q) ?_
-  simpa only [succProbability_fsGrandProdROMGame_grind q D Q hq hD hQ] using hε
+  simpa only [succProbability_fsGrandProdROMGame_grind q D Q hD hQ] using hε
 
 /-- Explicit `Q`-query adaptive grinding adversary against `fsLogUpGame`: tries
 `(([idx + 1, idx + 1], [idx]), [1])` for `idx = 0, …, Q - 1` and stops as soon as `γ = 1 - idx`.
@@ -567,7 +566,6 @@ private theorem logUpVerifyCond_grind_iff (q idx : ℕ) [Fact (Nat.Prime q)] (hq
     (γ : ZMod q) :
     logUpVerifyCond q [(idx + 1 : ZMod q), (idx + 1 : ZMod q)] [(idx : ZMod q)] [1] γ ↔
       γ = 1 - (idx : ZMod q) := by
-  have hp : Nat.Prime q := Fact.out
   have h2lt : 2 < q := by omega
   have h2ne : (2 : ZMod q) ≠ 0 := fun h => by
     have hv := congrArg ZMod.val (show ((2 : ℕ) : ZMod q) = 0 by simpa using h)
@@ -625,7 +623,7 @@ theorem succProbability_fsLogUpROMGame_grind (q S Q : ℕ) [Fact (Nat.Prime q)]
     simp only [fsLogUpGame, fsLogUpVerifyROM, fsLogUpGrindAdv, condb, check, bind_assoc, pure_bind]
     rfl
   rw [fsLogUpROMGame, heq]
-  refine succProbability_runWith_fsGrindLoop q Q (by omega) keyFn hit condb check ?_ ?_ ?_
+  refine succProbability_runWith_fsGrindLoop q Q keyFn hit condb check ?_ ?_ ?_
   · intro idx
     refine decide_eq_true ⟨fun h => ?_, ?_⟩
     · have hmem := h.2.2 (idx + 1 : ZMod q) (by simp [keyFn])
