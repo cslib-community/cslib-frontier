@@ -1063,24 +1063,29 @@ open Cslib.Crypto
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.GlobalPort
 
--- Sharp `1 / 2` non-programmability separation against `stampedCoinSetup` at `qZ = 2`.
+-- Sharp `1 / 2` non-programmability separation against `ignoreStamp Unit coinSetup` at `qZ = 2`.
 example (S : _) (κ : ℕ) :
     ¬ Game.IndistinguishableWithin
-        (authDummyGame (fun _ => none) (stampedCoinSetup Unit)
-          (stampedCoinReaderProto (⟨(), trivial⟩ : (Set.univ : Set Unit))))
-        (authGame (fun _ => none) (stampedCoinSetup Unit)
-          (stampedIndepCoinProto (Set.univ : Set Unit)) S)
+        (authDummyGame (fun _ => none) (ignoreStamp Unit coinSetup)
+          (atPosition (D := (Set.univ : Set Unit)) ⟨(), trivial⟩ coinReaderProto))
+        (authGame (fun _ => none) (ignoreStamp Unit coinSetup) indepCoinFunc.toGlobalProtocol S)
         (authWithinCalls (fun _ => none)) (fun _ _ => (1 / 3 : NNReal)) :=
   not_authIndistinguishableWithin_stampedCoinSetup
-    ⟨(), trivial⟩ (fun _ => none) S κ (by norm_num)
+    (D := (Set.univ : Set Unit)) ⟨(), trivial⟩ (fun _ => none) S κ (by norm_num)
 
--- Zero-error dummy emulation of `tagWriteProto` by `tagIdleProto` on `{false}`, and disjoint
--- concrete composition with `tagReadHybrid` on `{true}`.
-example (qρ : ℕ → ℕ)
-    (hρ : ∀ κ C, (tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩ κ C).IsBounded (qρ κ)) :
+-- Zero-error dummy emulation of `tagWriteProto` by `tagIdleProto` on `{false}`, application
+-- specialization directly on `gDummyAdversary` (not `routeAccess`), and disjoint concrete
+-- composition with `tagReadHybrid` on `{true}` (discharging `IsBounded 2` directly).
+example :
     ∃ S_D : ScopedAdv ({false} : Set Bool) (fun _ => none)
         (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
         (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (fun _ : Bool => Bool),
+      Game.IndistinguishableWithin
+        (fun test κ => gGame tagFlagSetup (bindTarget (inside ({false} : Set Bool)) tagWriteProto)
+          (gDummyAdversary 1 _ _ _) (appTest test) κ)
+        (fun test κ => gGame tagFlagSetup (bindTarget (inside ({false} : Set Bool)) tagIdleProto)
+          (routeAccess S_D) (appTest test) κ)
+        gWithinCalls (fun _ _ => 0) ∧
       Game.IndistinguishableWithin
         (authDummyGame (fun _ => none) tagFlagSetup
           (GlobalPort.compose (tagReadHybrid ({true} : Set Bool) ⟨true, rfl⟩) tagWriteProto))
@@ -1091,47 +1096,24 @@ example (qρ : ℕ → ℕ)
         (authWithinCalls (fun _ => none)) (fun _ _ => 0) := by
   obtain ⟨S_D, hSD, hInd⟩ :=
     authEmulatesDummyWithin_to_game authEmulatesDummyWithin_tagWrite_tagIdle
+  have hApp := authApplication_indistinguishableWithin hInd
   have hdisj : Disjoint ({false} : Set Bool) ({true} : Set Bool) := by simp
-  have ⟨_, hComp⟩ :=
-    authCompose_dummy_indistinguishableWithin hρ hdisj (fun κ => hSD κ) hInd
-  refine ⟨S_D, ?_⟩
-  simpa using hComp
+  have ⟨_, hComp⟩ := authCompose_dummy_indistinguishableWithin
+    (tagReadHybrid_isBounded ({true} : Set Bool) ⟨true, rfl⟩) hdisj (fun κ => hSD κ) hInd
+  exact ⟨S_D, by simpa using hApp, by simpa using hComp⟩
 
--- Overlapping setup region `E = {false}` breaks composition with concrete advantage `1`.
+-- Overlapping setup region `E = {false}` breaks composition with concrete advantage `1` even
+-- though `tagReadHybrid {false} ⟨false, rfl⟩` satisfies the outer `IsBounded 2` call budget.
 example (S : _) (κ : ℕ) :
+    (∀ C, (tagReadHybrid ({false} : Set Bool) ⟨false, rfl⟩ κ C).IsBounded 2) ∧
     ¬ Game.IndistinguishableWithin
         (authDummyGame (fun _ => none) tagFlagSetup
           (GlobalPort.compose (tagReadHybrid ({false} : Set Bool) ⟨false, rfl⟩) tagWriteProto))
         (authGame (fun _ => none) tagFlagSetup
           (GlobalPort.compose (tagReadHybrid ({false} : Set Bool) ⟨false, rfl⟩) tagIdleProto) S)
         (authWithinCalls (fun _ => none)) (fun _ _ => (1 / 2 : NNReal)) :=
-  not_authCompose_indistinguishableWithin_overlap S κ (by norm_num)
-
--- Definitional checks for `appTest` projections and concrete `authTrans_indistinguishableWithin`.
-example (test : GlobalTest 1 Unit Bool Unit Unit (fun _ : Bool => Unit)) :
-    (appTest (I := Bool) test).corrupted = test.corrupted ∧
-      (appTest (I := Bool) test).aux = test.aux :=
-  ⟨rfl, rfl⟩
-
-example (κ qZ : ℕ)
-    (test : AuthTest 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-      (fun _ : Bool => Bool) ({false} : Set Bool) (fun _ => none))
-    (htest : authWithinCalls (fun _ => none) κ qZ test) :
-    ∃ S_D : ScopedAdv ({false} : Set Bool) (fun _ => none)
-        (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-        (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (fun _ : Bool => Bool),
-      Cslib.Crypto.Game.advantage
-        (authDummyGame (fun _ => none) tagFlagSetup tagWriteProto test κ)
-        (authGame (fun _ => none) tagFlagSetup tagIdleProto (routeAccess S_D) test κ) ≤ 0 := by
-  obtain ⟨S_D, _, hInd⟩ :=
-    authEmulatesDummyWithin_to_game authEmulatesDummyWithin_tagWrite_tagIdle
-  have hRefl : Game.IndistinguishableWithin
-      (authGame (fun _ => none) tagFlagSetup tagIdleProto (routeAccess S_D))
-      (authGame (fun _ => none) tagFlagSetup tagIdleProto (routeAccess S_D))
-      (authWithinCalls (fun _ => none)) (fun _ _ => 0) :=
-    fun _ _ _ _ => le_of_eq (Game.advantage_self _)
-  have hTrans := authTrans_indistinguishableWithin hInd hRefl κ qZ test htest
-  exact ⟨S_D, by simpa [authDummyGame] using hTrans⟩
+  ⟨tagReadHybrid_isBounded ({false} : Set Bool) ⟨false, rfl⟩ κ,
+    not_authCompose_indistinguishableWithin_overlap S κ (by norm_num)⟩
 
 end ConcreteTransfers
 
@@ -1531,16 +1513,6 @@ example (C : Finset (Fin 1)) :
       (GlobalAdversary.isPPT_gDummyAdversary 1 _ coinSetupInterface)
       (Machine.isReplyBounded_gDummyAdversary 1 _ coinSetupInterface)
       (auxXorCoinEnv_isPPT _) C
-
-example :
-    (GlobalPort.bindEnv (B := netSpec Unit Bool) _root_.id
-      (auxXorCoinEnv (AdvQ := Unit) (AdvR := Unit))).IsPPT
-      coinPartyPort unitPort coinSetupInterface :=
-  GlobalPort.isPPT_bindEnv
-    ⟨_root_.id, fun _ r => r, _root_.id, fun _ w => w, fun _ w => w,
-      fun _ => rfl, fun _ => rfl, fun _ _ => rfl, by realize_ppt, by realize_ppt⟩
-    rfl (fun _ _ => HEq.rfl) (by realize_ppt) (fun _ _ _ => List.length_take_le _ _)
-    (auxXorCoinEnv_isPPT unitPort)
 
 end StrictPPTGlobalSetup
 
