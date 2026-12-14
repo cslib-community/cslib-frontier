@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSimulatio
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.BitString.Parity
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
@@ -415,9 +414,7 @@ private theorem isPPTOn_runWithEncryption_runOracle
       runWithEncryption encrypt (param a) (pk a) (machine.runOracle (count a) (word a))) := by
   obtain ⟨tE, htE, hcompE⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hencrypt
   obtain ⟨cE, dE, hcE⟩ := htE.exists_le
-  have henc_in : ComputableInPolyTime (fun a => (param a, pk a)) input
-      (encProd encUnary encBits) := hparam.prod hpk
-  obtain ⟨cP, dP, hcP⟩ := henc_in.polyBounded_length.exists_le
+  obtain ⟨cP, dP, hcP⟩ := (hparam.prod hpk).polyBounded_length.exists_le
   let resPoly (L : ℕ) : ℕ := cE * (2 * (cP + 1) * (L + 1) ^ (max 1 dP) + L + 5) ^ dE
   have hresPoly : PolynomiallyBounded resPoly := by dsimp only [resPoly]; fun_prop
   have hhandler : IsOraclePPTOn (Operation := Empty)
@@ -448,30 +445,24 @@ private theorem isPPTOn_runWithEncryption_runOracle
     obtain ⟨ct', hct', rfl, _⟩ := hres
     have hct_len : ct.length ≤ cE * ((encEncryptInput (param a, pk a, req.2)).length + 1) ^ dE :=
       (hcompE.length_le (param a, pk a, req.2) hct').trans (hcE _)
-    have hp_len : (encProd encUnary encBits (param a, pk a)).length ≤
-        cP * ((input a).length + 1) ^ dP := hcP a
+    have hp_len : (encUnary (param a)).length + (pk a).length ≤
+        cP * ((input a).length + 1) ^ dP :=
+      (by enc_len : (encUnary (param a)).length + (pk a).length ≤
+        (encProd encUnary encBits (param a, pk a)).length).trans (hcP a)
     have h1 : (encUnary (param a)).length + (pk a).length ≤
-        (cP + 1) * ((input a).length + req.2.length + 1) ^ (max 1 dP) := by
-      have hlen_p : (encUnary (param a)).length + (pk a).length ≤
-          (encProd encUnary encBits (param a, pk a)).length := by enc_len
-      calc
-        (encUnary (param a)).length + (pk a).length
-            ≤ cP * ((input a).length + 1) ^ dP := hlen_p.trans hp_len
-        _ ≤ (cP + 1) * ((input a).length + req.2.length + 1) ^ (max 1 dP) :=
-          Nat.mul_le_mul (Nat.le_succ cP)
-            ((Nat.pow_le_pow_left (by omega) dP).trans
-              (Nat.pow_le_pow_right (by omega) (le_max_right 1 dP)))
+        (cP + 1) * ((input a).length + req.2.length + 1) ^ (max 1 dP) :=
+      hp_len.trans (Nat.mul_le_mul (Nat.le_succ cP)
+        ((Nat.pow_le_pow_left (by omega) dP).trans
+          (Nat.pow_le_pow_right (by omega) (le_max_right 1 dP))))
     have hin_le : (encEncryptInput (param a, pk a, req.2)).length + 1 ≤
         2 * (cP + 1) * ((input a).length + req.2.length + 1) ^ (max 1 dP) +
           ((input a).length + req.2.length) + 5 := by
       have hlen_in : (encEncryptInput (param a, pk a, req.2)).length ≤
           2 * (encUnary (param a)).length + 2 * (pk a).length + req.2.length + 4 := by
-        dsimp only [encEncryptInput]
-        enc_len
+        dsimp only [encEncryptInput]; enc_len
       nlinarith
-    have hfin : ct.length ≤ resPoly ((input a).length + req.2.length) :=
-      hct_len.trans (Nat.mul_le_mul_left cE (Nat.pow_le_pow_left hin_le dE))
-    exact ⟨trivial, hfin, Nat.le_add_right _ _⟩
+    exact ⟨trivial, hct_len.trans (Nat.mul_le_mul_left cE (Nat.pow_le_pow_left hin_le dE)),
+      Nat.le_add_right _ _⟩
   have hloop := ((OpenOracleSimulation.isOraclePPTOn_run (External := Empty)
     (handler := fun a req s =>
       ProbOracleComp.sample (encryptionOracle encrypt (param a) (pk a) req s))
@@ -709,14 +700,13 @@ theorem exists_uniform_wordAdversary_of_computesOracleInTime
     {clockChoose : ℕ → List Bool → ℕ} {clockGuess : ℕ → List Bool → List Bool → ℕ}
     {adversary : WordCPAAdversary}
     (hchoose : ComputesOracleInTimeOn (encProd encUnary encBits) (encChoiceOut encBits) tChoose
-      (fun p => adversary.choose p.1 p.2))
+      (fun ⟨n, pk⟩ => adversary.choose n pk))
     (hguess : ComputesOracleInTimeOn encGuessInput encBool tGuess
-      (fun p => adversary.guess p.1 p.2.1 p.2.2))
-    (hclockC : ComputableInPolyTime (fun p : ℕ × List Bool => clockChoose p.1 p.2)
+      (fun ⟨n, st, ct⟩ => adversary.guess n st ct))
+    (hclockC : ComputableInPolyTime (fun ⟨n, pk⟩ => clockChoose n pk)
       (encProd encUnary encBits) encUnary)
     (hleC : ∀ n pk, tChoose (n, pk) ≤ clockChoose n pk)
-    (hclockG : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => clockGuess p.1 p.2.1 p.2.2)
+    (hclockG : ComputableInPolyTime (fun ⟨n, st, ct⟩ => clockGuess n st ct)
       encGuessInput encUnary)
     (hleG : ∀ n st ct, tGuess (n, st, ct) ≤ clockGuess n st ct) :
     ∃ (A : WordAdversary) (B : StageControlProfile),
@@ -1303,63 +1293,45 @@ private theorem runOracleConfigFrom_constWordPTM (w x : List Bool) {OracleState 
   intro k
   induction k with
   | zero =>
-    intro j hj cfg hkj _ _
+    intro j _ cfg hkj _ _
     omega
   | succ k ih =>
     intro j hj cfg hkj hst hout
     simp only [MultiTapePTM.runOracleConfigFrom, MultiTapePTM.runConfigFrom,
       MultiTapeMachine.runConfigFrom, hst, bind_map_left, ProbOracleComp.runWith_bind]
-    have hcoin : ProbOracleComp.runWith oracle
-        (ProbOracleComp.sample (ProbComp.uniform Bool)) s =
-        (ProbComp.eval (ProbComp.uniform Bool)).map (·, s) := by
-      rw [ProbOracleComp.runWith_sample]
-    rw [hcoin, PMF.bind_map]
+    rw [ProbOracleComp.runWith_sample, PMF.bind_map]
     by_cases hlt : j < w.length
-    · have htr (b : Bool) : (constWordPTM w).tr ⟨j, by omega⟩ cfg.tapes.inputSymbol
-          cfg.tapes.workTapeSymbols cfg.answerSymbols b = .step
-            { inputTape := 0, workTapes := Fin.elim0, output := some w[j],
-              state := some ⟨j + 1, by omega⟩ }
-            (fun _ => none) (fun _ => 0) := by
-        simp [constWordPTM, hlt]
-      let cfg' := cfg.step
+    · let tapeAct : Turing.Action 0 Bool (Fin (w.length + 1)) :=
         { inputTape := 0, workTapes := Fin.elim0, output := some w[j],
           state := some ⟨j + 1, by omega⟩ }
-        (fun _ => none) (fun _ => 0)
-      have hconst (b : Bool) :
-          ProbOracleComp.runWith oracle
-              (MultiTapeMachine.runConfigFrom (constWordPTM w)
-                (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-                (fun op word => ProbOracleComp.query (op, word)) k cfg') s =
-            PMF.pure ({ cfg with tapes := { cfg.tapes with state := none, output := w } }, s) := by
+      let cfg' := cfg.step tapeAct (fun _ => none) (fun _ => 0)
+      let stepComp := MultiTapeMachine.runConfigFrom (constWordPTM w)
+        (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
+        (fun op word => ProbOracleComp.query (op, word)) k cfg'
+      have htr (b : Bool) : (constWordPTM w).tr ⟨j, by omega⟩ cfg.tapes.inputSymbol
+          cfg.tapes.workTapeSymbols cfg.answerSymbols b =
+          .step tapeAct (fun _ => none) (fun _ => 0) := by
+        simp [constWordPTM, hlt, tapeAct]
+      have hconst (b : Bool) : ProbOracleComp.runWith oracle stepComp s =
+          PMF.pure ({ cfg with tapes := { cfg.tapes with state := none, output := w } }, s) := by
         have hout' : cfg'.tapes.output = w.take (j + 1) := by
           dsimp only [cfg', MultiTapeMachine.Config.step]
           rw [Turing.Action.apply_output, hout, List.take_succ_eq_append_getElem hlt]
           rfl
         have hstep := ih (j + 1) (by omega) cfg' (by omega) rfl hout'
         simp only [MultiTapePTM.runOracleConfigFrom, MultiTapePTM.runConfigFrom] at hstep
-        have hcfgEq :
-            ({ cfg' with tapes := { cfg'.tapes with state := none, output := w } } :
-              MultiTapeMachine.Config 0 Bool (Fin (w.length + 1)) Unit x) =
+        have hcfgEq : ({ cfg' with tapes := { cfg'.tapes with state := none, output := w } } :
+            MultiTapeMachine.Config 0 Bool (Fin (w.length + 1)) Unit x) =
             { cfg with tapes := { cfg.tapes with state := none, output := w } } := by
-          refine MultiTapeMachine.Config.ext ?_ ?_
-          · refine Turing.Cfg.ext rfl ?_
-              (funext fun i => i.elim0) (funext fun i => i.elim0) rfl
-            dsimp only [cfg', MultiTapeMachine.Config.step]
-            simp [Turing.Action.apply_inputPos]
-          · funext u
+          refine MultiTapeMachine.Config.ext (Turing.Cfg.ext rfl ?_
+              (funext fun i => i.elim0) (funext fun i => i.elim0) rfl) ?_
+          · dsimp only [cfg', MultiTapeMachine.Config.step]
+            simp [Turing.Action.apply_inputPos, tapeAct]
+          · funext _
             dsimp only [cfg', MultiTapeMachine.Config.step]
             simp
         simpa only [hcfgEq] using hstep
-      simp only [htr, Function.comp_def]
-      have hbody : (fun b : Bool =>
-          ProbOracleComp.runWith oracle
-            (MultiTapeMachine.runConfigFrom (constWordPTM w)
-              (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-              (fun op word => ProbOracleComp.query (op, word)) k cfg') s) =
-          fun _ => PMF.pure
-            ({ cfg with tapes := { cfg.tapes with state := none, output := w } }, s) :=
-        funext hconst
-      rw [hbody]
+      simp only [htr, Function.comp_def, hconst]
       exact PMF.bind_const _ _
     · have hjw : j = w.length := by omega
       have hhk : k = 0 := by omega
