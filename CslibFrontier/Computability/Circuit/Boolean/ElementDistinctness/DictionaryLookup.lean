@@ -7,11 +7,12 @@ Authors: OpenAI, Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.ManyListTransfer
-public import CslibFrontier.Computability.Circuit.Frontier.Compiler.TablePowerSorting
+public import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedVolume
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SortForward
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.GraphBudget
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.TablePowerSorting
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import Mathlib.Tactic.GCongr

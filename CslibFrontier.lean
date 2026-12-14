@@ -1386,6 +1386,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABPGenerator
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Generate
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedVolume
 public import CslibFrontier.Logics.FirstOrder.Ordered.Division
 public import CslibFrontier.Computability.PCP.Approximation.BinPacking
 public import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
