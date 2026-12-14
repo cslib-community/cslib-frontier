@@ -105,7 +105,7 @@ private theorem eval_edge_argJ {kTM : ℕ} {W n u g j0 u' : ℕ} (argJ : ArgSrc)
     refine ⟨?_, trivial⟩
     cases argJ <;> first
       | cases hcf
-      | exact (congrArg Fin.val (Option.some.inj hcf)).trans ha1.symm
+      | (simp only [ArgSrc.eval, ha1]; decide)
   | none =>
     rw [hcf] at ha1
     rcases ha1 with ⟨rfl, rfl⟩
