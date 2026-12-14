@@ -125,15 +125,6 @@ variable [Algebra (ZMod p) κ] [ExpChar κ p] [PerfectRing κ p]
     (j : Index ι β H) : ZMod p :=
   LaurentSeries.tracedResidue p (ev (testMonomial B j) * η₀)
 
-omit [Fintype ι] [DecidableEq ι] [ExpChar k p] [PerfectRing k p] [ExpChar κ p] [PerfectRing κ p] in
-/-- Evaluation followed by multiplication by a fixed local differential respects the
-coefficientwise prime-field action on Laurent series. -/
-theorem eval_smul_mul (ev : AddMonoidAlgebra k (Option ι → ℤ) →+ κ⸨X⸩)
-    (η₀ : κ⸨X⸩) (v : ZMod p) (P : AddMonoidAlgebra k (Option ι → ℤ)) :
-    v • (ev P * η₀) = ev (v • P) * η₀ := by
-  obtain ⟨n, rfl⟩ := ZMod.intCast_surjective v
-  rw [Int.cast_smul_eq_zsmul, Int.cast_smul_eq_zsmul, map_zsmul, smul_mul_assoc]
-
 /-- Assuming the branch adjunction formula and its pole bound, the constructed ambient
 matrices act on the evaluated residue vector by the boundary value of the total sum. -/
 theorem sum_transition_mulVec_of_adjunction {α : Type*} (s : Finset α)
@@ -161,7 +152,8 @@ theorem sum_transition_mulVec_of_adjunction {α : Type*} (s : Finset α)
       rw [map_sum, Finset.sum_mul]
       apply Finset.sum_congr rfl
       intro j _
-      exact eval_smul_mul e.evaluate η₀ _ _
+      obtain ⟨n, hn⟩ := ZMod.intCast_surjective (transition B u _ (a c) (μ c) G i j)
+      rw [← hn, Int.cast_smul_eq_zsmul, Int.cast_smul_eq_zsmul, map_zsmul, smul_mul_assoc]
     _ = e.evaluate (row p u (a c) (B i.2) (μ c) i.1.val G) * η₀ := by
       rw [sum_transition_testMonomial B u _ _ _ S L hq hG (hμ c hc)]
     _ = _ := by
@@ -171,7 +163,7 @@ theorem sum_transition_mulVec_of_adjunction {α : Type*} (s : Finset α)
         ((ht.mul (ho.pow _)).extract u), mul_assoc, hadj _ ht]
       rfl
 
-omit [Fintype β] [DecidableEq ι] [Algebra (ZMod p) k] [Algebra (ZMod p) κ] in
+omit [DecidableEq ι] [Algebra (ZMod p) k] [Algebra (ZMod p) κ] in
 /-- One-step branch adjunction for ordinary polynomials implies the entire family of
 Frobenius-power identities used by the transition matrices. -/
 theorem BranchEvaluation.adjunction_iterate (e : BranchEvaluation k κ⸨X⸩ ι)
