@@ -1257,8 +1257,10 @@ theorem characteristicTime_maxRefJacobian :
         (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))
       (by omega) = 1 :=
   characteristicTime_maxJacobian_two (maxParams maxRefInstance)
-    (by simp [maxParams, maxRefInstance]; norm_num)
-    (by simp [maxParams, maxRefInstance]; norm_num)
+    (by
+      simp [maxParams, maxRefInstance]
+      norm_num)
+    (by simp [maxParams, maxRefInstance])
 
 /-- The reference characteristic time of the `{2, 3}`-indicator `MAX` flow at `[1, 2]` is `1`. -/
 theorem characteristicTime_maxRefIndicatorJacobian :
@@ -1267,8 +1269,10 @@ theorem characteristicTime_maxRefIndicatorJacobian :
         (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))
       (by omega) = 1 :=
   characteristicTime_maxJacobian_two (maxIndicatorParams maxRefInstance)
-    (by simp [maxIndicatorParams, maxRefInstance]; norm_num)
-    (by simp [maxIndicatorParams, maxRefInstance]; norm_num)
+    (by
+      simp [maxIndicatorParams, maxRefInstance]
+      norm_num)
+    (by simp [maxIndicatorParams, maxRefInstance])
 
 /-! #### Threshold readout and unconditional `MAX` in `FCLOG` and `CLOG` -/
 
@@ -1535,7 +1539,7 @@ private noncomputable def mkMaxSystem {α β : Type} {encIn : α ↪ List Bool}
       (hcB a) (fun j => by
         by_cases h : j = (toMax a).maxIdx
         · simp [h]
-        · exact (hcGap a j h).le.trans (by linarith))
+        · linarith [hcGap a j h])
       (max_length_eq (toMax a)) hμ⟩
   decode := decode
   decode_uniform := hdec
