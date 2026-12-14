@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NoiseAdjustment
-public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -29,10 +27,11 @@ pp. 17–18, 20–23, 27–28):
 
 1. **Approximate matrix square roots (§4 Definition 4.1 and p. 18):** `Matrix.IsApproxSqrt α N Φ`
    records `α • N ≤ Φ * Φᵀ ≤ N`. Every positive-definite `N` admits `CFC.sqrt N` as an exact
-   invertible witness (`Matrix.PosDef.isApproxSqrt_sqrt`), and for `0 < α` any approximate square
-   root is automatically invertible (`Matrix.IsApproxSqrt.isUnit_det`) and satisfies
-   `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` (`Matrix.IsApproxSqrt.inv_conj_bounds`), discharging the conditioning
-   hypothesis of `Matrix.PosDef.log_det_rankOne_gain_linear`.
+   invertible witness (`Matrix.PosDef.isApproxSqrt_sqrt`), any approximate square root with `0 < α`
+   is automatically invertible (`Matrix.IsApproxSqrt.isUnit_det`), and for arbitrary `α : ℝ` every
+   approximate square root of a positive-definite matrix satisfies `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1`
+   (`Matrix.IsApproxSqrt.inv_conj_bounds`), discharging the conditioning hypothesis of
+   `Matrix.PosDef.log_det_rankOne_gain_linear`.
 2. **Definite-operator obstruction to still directions (§7.1 Lemma 7.1, p. 27):** when `B` admits a
    first-order PSD expansion `Matrix.HasFirstOrderExpansion B Θ C` (`0 < C`) and `Θ` is
    `±γ`-definite, every unit vector `z` exhibits variation at least `γ² / (4 C)` at step size
@@ -40,44 +39,52 @@ pp. 17–18, 20–23, 27–28):
    unit directions whenever `γ = 3 / 4 * τ` and `ε ≤ τ² / (32 C)`
    (`Matrix.HasFirstOrderExpansion.not_still_of_definite`).
 3. **Dyadic step sizing and single-step synthesis (§5.2 Algorithm 5.5 Steps 3–4, pp. 22–23):**
-   `Matrix.dyadicStepBelow` selects a power of two `c ∈ (x / 2, x]` (`Matrix.dyadicStepBelow_pos`,
-   `Matrix.dyadicStepBelow_bounds`). Combining finite-difference operator recovery with spectral
-   stability yields `(3 / 4) τ`-definiteness of `Θ` from `τ`-definiteness of the polarization
-   estimator (`Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`), while a flat-step
-   dyadic update simultaneously bounds function drift by `2.35 ω τ` and increases `log det N` by at
-   least `0.4 ω` (`Matrix.HasFirstOrderExpansion.flatStep_bounds`).
-4. **Multi-epoch exploration traces and Paper 4 parameter budget (§5.2 Proposition 5.6(b),
-   pp. 22–23):** `Matrix.ExplorationTrace` tracks rank drops (basis trims), flat-direction noise
-   additions inside a potential window `W`, and general PSD updates across epochs, proving the
-   global round bound `n * (1 + W / g)`, cumulative drift bound `δStep * c + (n - f) * ε`, and
-   advantage preservation (`Matrix.ExplorationTrace.count_and_drift_le`,
-   `Matrix.ExplorationTrace.adv_gt_of_budget`). `Matrix.paper4_operator_and_step_calibration` and
-   `Matrix.paper4_round_and_drift_budget` verify all seven concrete parameter inequalities of
-   Algorithm 5.5 and Proposition 5.6(b).
+   `Cslib.CoarseExploration.dyadicStepBelow` selects `2 ^ ⌊log₂ x⌋`, which lies in `(x / 2, x]` for
+   `x > 0` (`Cslib.CoarseExploration.dyadicStepBelow_bounds`). Combining finite-difference operator
+   recovery with spectral stability yields `(3 / 4) τ`-definiteness of `Θ` from `τ`-definiteness of
+   the polarization estimator (`Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`),
+   while a flat-step dyadic update simultaneously bounds function drift by `2.35 ω τ` and increases
+   `log det N` by at least `0.4 ω` (`Matrix.HasFirstOrderExpansion.flatStep_bounds`).
+4. **Multi-epoch exploration traces and concrete parameter calibration (§5.2 Proposition 5.6(b),
+   pp. 22–23):** `Cslib.CoarseExploration.ExplorationTrace` tracks rank drops (basis trims),
+   flat-direction noise additions inside a potential window `W`, and general PSD updates across
+   epochs, proving the global `flatStep`-count bound `c ≤ n * (1 + W / g)`, cumulative drift bound
+   `δStep * c + (n - f) * ε`, and advantage preservation
+   (`Cslib.CoarseExploration.ExplorationTrace.count_and_drift_le`,
+   `Cslib.CoarseExploration.ExplorationTrace.adv_gt_of_budget`).
+   `Cslib.CoarseExploration.operator_and_step_calibration` and
+   `Cslib.CoarseExploration.round_and_drift_budget` verify all seven concrete parameter inequalities
+   of Algorithm 5.5 and Proposition 5.6(b).
 
 ## Main definitions
 
 * `Matrix.IsApproxSqrt`: approximate square-root predicate `α • N ≤ Φ * Φᵀ ∧ Φ * Φᵀ ≤ N`.
-* `Matrix.dyadicStepBelow`: largest power of two `2 ^ ⌊log₂ x⌋` not exceeding `x`.
-* `Matrix.ExplorationState`: abstract round state `(rank, pot, potLower, baseVal)`.
-* `Matrix.ExplorationTrace`: multi-epoch inductive trace of flat steps, rank trims, and PSD noise.
+* `Cslib.CoarseExploration.dyadicStepBelow`: power of two `2 ^ ⌊log₂ x⌋` (for `x > 0`, the largest
+  power of two not exceeding `x`).
+* `Cslib.CoarseExploration.ExplorationState`: abstract round state
+  `(rank, pot, potLower, baseVal)`.
+* `Cslib.CoarseExploration.ExplorationTrace`: multi-epoch inductive trace of flat steps, rank trims,
+  and PSD noise.
 
 ## Main results
 
-* `Matrix.PosDef.isApproxSqrt_sqrt`, `Matrix.IsApproxSqrt.isUnit_det`,
-  `Matrix.IsApproxSqrt.inv_conj_bounds`: existence, automatic invertibility, and inverse
-  conjugation bounds `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` for approximate square roots.
+* `Matrix.PosDef.isApproxSqrt_sqrt`, `Matrix.PosDef.transpose_mul_inv_mul_le_one`,
+  `Matrix.IsApproxSqrt.isUnit_det`, `Matrix.IsApproxSqrt.inv_conj_bounds`: existence, upper
+  inverse-conjugation bound, invertibility for `0 < α`, and two-sided inverse conjugation bounds
+  `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` for approximate square roots.
 * `Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`,
   `Matrix.HasFirstOrderExpansion.not_still_of_definite`: lower bound on rank-one variation under
   definiteness and obstruction to `2ε`-still unit directions (Lemma 7.1 core).
-* `Matrix.dyadicStepBelow_pos`, `Matrix.dyadicStepBelow_bounds`,
+* `Cslib.CoarseExploration.dyadicStepBelow_bounds`,
   `Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`,
   `Matrix.HasFirstOrderExpansion.flatStep_bounds`: dyadic step sizing, definite-termination
   transfer (Proposition 5.6(a)), and single-step drift + determinant gain.
-* `Matrix.ExplorationTrace.abs_baseVal_sub_le`, `Matrix.ExplorationTrace.count_and_drift_le`,
-  `Matrix.ExplorationTrace.adv_gt_of_budget`, `Matrix.paper4_operator_and_step_calibration`,
-  `Matrix.paper4_round_and_drift_budget`: multi-epoch round/drift bounds, advantage preservation,
-  and concrete Paper 4 §5.2 parameter calibration (Proposition 5.6(b)).
+* `Cslib.CoarseExploration.ExplorationTrace.abs_baseVal_sub_le`,
+  `Cslib.CoarseExploration.ExplorationTrace.count_and_drift_le`,
+  `Cslib.CoarseExploration.ExplorationTrace.adv_gt_of_budget`,
+  `Cslib.CoarseExploration.operator_and_step_calibration`,
+  `Cslib.CoarseExploration.round_and_drift_budget`: multi-epoch `flatStep`-count/drift bounds,
+  advantage preservation, and concrete §5.2 parameter calibration (Proposition 5.6(b)).
 
 ## References
 
@@ -91,9 +98,41 @@ public section
 
 open scoped MatrixOrder
 
-namespace Matrix
+/-! ### 1. Dyadic Step Sizing -/
 
-/-! ### 1. Approximate Matrix Square Roots and Inverse Conjugation Bounds -/
+namespace Cslib.CoarseExploration
+
+/-- Power of two `2 ^ ⌊log₂ x⌋`: for `x > 0`, the largest power of two not exceeding `x` (used in
+[AnthropicLattices2026P04], Algorithm 5.5 Step 4, p. 22, to select
+`c ∈ (ω / (2 ‖z‖²), ω / ‖z‖²]`). -/
+@[expose] noncomputable def dyadicStepBelow (x : ℝ) : ℝ :=
+  (2 : ℝ) ^ ⌊Real.logb 2 x⌋
+
+/-- `dyadicStepBelow x` is strictly positive for all `x`. -/
+theorem dyadicStepBelow_pos (x : ℝ) : 0 < dyadicStepBelow x :=
+  zpow_pos two_pos _
+
+/-- For every `x > 0`, `dyadicStepBelow x` lies in `(x / 2, x]`. -/
+theorem dyadicStepBelow_bounds {x : ℝ} (hx : 0 < x) :
+    x / 2 < dyadicStepBelow x ∧ dyadicStepBelow x ≤ x := by
+  have h2 : (1 : ℝ) < 2 := one_lt_two
+  have hlog : (2 : ℝ) ^ Real.logb 2 x = x := Real.rpow_logb two_pos h2.ne' hx
+  constructor
+  · calc x / 2 = (2 : ℝ) ^ (Real.logb 2 x - 1) := by
+          rw [Real.rpow_sub two_pos, hlog, Real.rpow_one]
+      _ < (2 : ℝ) ^ (⌊Real.logb 2 x⌋ : ℝ) :=
+          Real.rpow_lt_rpow_of_exponent_lt h2 (by linarith [Int.lt_floor_add_one (Real.logb 2 x)])
+      _ = dyadicStepBelow x := Real.rpow_intCast 2 _
+  · calc dyadicStepBelow x = (2 : ℝ) ^ (⌊Real.logb 2 x⌋ : ℝ) := (Real.rpow_intCast 2 _).symm
+      _ ≤ (2 : ℝ) ^ Real.logb 2 x :=
+          Real.rpow_le_rpow_of_exponent_le h2.le (Int.floor_le _)
+      _ = x := hlog
+
+end Cslib.CoarseExploration
+
+/-! ### 2. Approximate Matrix Square Roots and Inverse Conjugation Bounds -/
+
+namespace Matrix
 
 section ApproxSqrt
 
@@ -119,14 +158,6 @@ theorem PosDef.isApproxSqrt_sqrt {ι : Type*} [Fintype ι] [DecidableEq ι] {N :
   rw [hsub]
   exact hN.posSemidef.smul (sub_nonneg.mpr hα)
 
-private theorem isHermitian_le_eigenvalues_of_smul_one_le {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {A : Matrix ι ι ℝ} (hA : A.IsHermitian) {τ : ℝ}
-    (h : τ • (1 : Matrix ι ι ℝ) ≤ A) (i : ι) : τ ≤ hA.eigenvalues i := by
-  rw [← Algebra.algebraMap_eq_smul_one,
-    algebraMap_le_iff_le_spectrum (ha := hA.isSelfAdjoint),
-    hA.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range] at h
-  exact h i
-
 /-- Every `α`-approximate square root (`0 < α`) of a positive-definite matrix is invertible. -/
 theorem IsApproxSqrt.isUnit_det {ι : Type*} [Fintype ι] [DecidableEq ι] {α : ℝ}
     {N Φ : Matrix ι ι ℝ} (hN : N.PosDef) (hα : 0 < α) (h : IsApproxSqrt α N Φ) :
@@ -139,72 +170,106 @@ theorem IsApproxSqrt.isUnit_det {ι : Type*} [Fintype ι] [DecidableEq ι] {α :
     simpa only [det_mul, det_transpose] using hprod.det_pos
   exact isUnit_iff_ne_zero.mpr fun h0 => by simp [h0] at hdet
 
-/-- Inverse-conjugation bounds for an approximate square root: if `N.PosDef`, `0 < α`, and
-`α • N ≤ Φ * Φᵀ ≤ N`, then `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1`. -/
+/-- If `N.PosDef` and `Φ * Φᵀ ≤ N`, then `Φᵀ * N⁻¹ * Φ ≤ 1`. -/
+theorem PosDef.transpose_mul_inv_mul_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {N Φ : Matrix ι ι ℝ} (hN : N.PosDef) (h : Φ * Φᵀ ≤ N) :
+    Φᵀ * N⁻¹ * Φ ≤ 1 := by
+  rcases isEmpty_or_nonempty ι with hEmpty | hNe
+  · exact le_of_eq (Subsingleton.elim _ _)
+  · let S : Matrix ι ι ℝ := CFC.sqrt N⁻¹
+    have hSpd : S.PosDef := IsStrictlyPositive.posDef hN.inv.isStrictlyPositive.sqrt
+    have hSsq : S * S = N⁻¹ := CFC.sqrt_mul_sqrt_self N⁻¹ hN.inv.posSemidef.nonneg
+    have hSsymm : Sᵀ = S := by
+      simpa only [conjTranspose_eq_transpose_of_trivial] using hSpd.isHermitian.eq
+    have hSNS : S * N * S = 1 := by
+      have hstep : (S * N * S) * S = S := by
+        calc (S * N * S) * S = S * (N * (S * S)) := by simp only [Matrix.mul_assoc]
+          _ = S * (N * N⁻¹) := by rw [hSsq]
+          _ = S := by rw [mul_nonsing_inv _ hN.det_pos.ne'.isUnit, Matrix.mul_one]
+      calc S * N * S = (S * N * S) * (S * S⁻¹) := by
+            rw [mul_nonsing_inv _ hSpd.det_pos.ne'.isUnit, Matrix.mul_one]
+        _ = ((S * N * S) * S) * S⁻¹ := by simp only [Matrix.mul_assoc]
+        _ = 1 := by rw [hstep, mul_nonsing_inv _ hSpd.det_pos.ne'.isUnit]
+    let A : Matrix ι ι ℝ := S * Φ
+    have hAA_le : A * Aᴴ ≤ (1 : ℝ) • (1 : Matrix ι ι ℝ) := by
+      rw [one_smul, Matrix.le_iff]
+      have hsub : 1 - A * Aᴴ = S * (N - Φ * Φᵀ) * Sᴴ := by
+        simp only [A, Matrix.mul_sub, Matrix.sub_mul, conjTranspose_eq_transpose_of_trivial,
+          Matrix.transpose_mul, hSsymm, hSNS, Matrix.mul_assoc]
+      rw [hsub]
+      exact (Matrix.le_iff.mp h).mul_mul_conjTranspose_same S
+    have hAA_eig :=
+      (Matrix.isHermitian_mul_conjTranspose_self A).le_smul_one_iff_eigenvalues_le.mp hAA_le
+    have hsup_le : Finset.univ.sup' Finset.univ_nonempty
+        (Matrix.isHermitian_conjTranspose_mul_self A).eigenvalues ≤ 1 := by
+      rw [← Matrix.sup_eigenvalues_mul_conjTranspose_eq A]
+      exact Finset.sup'_le _ _ fun i _ => hAA_eig i
+    have hAtA_le : Aᴴ * A ≤ (1 : ℝ) • (1 : Matrix ι ι ℝ) :=
+      (Matrix.isHermitian_conjTranspose_mul_self A).le_smul_one_iff_eigenvalues_le.mpr fun i =>
+        (Finset.le_sup' _ (Finset.mem_univ i)).trans hsup_le
+    have hAtA_eq : Aᴴ * A = Φᵀ * N⁻¹ * Φ := by
+      calc Aᴴ * A = Φᵀ * (S * S) * Φ := by
+            simp only [A, conjTranspose_eq_transpose_of_trivial, Matrix.transpose_mul,
+              hSsymm, Matrix.mul_assoc]
+        _ = Φᵀ * N⁻¹ * Φ := by rw [hSsq]
+    simpa only [hAtA_eq, one_smul] using hAtA_le
+
+/-- Inverse-conjugation bounds for an approximate square root: if `N.PosDef` and
+`α • N ≤ Φ * Φᵀ ≤ N` (for any real `α`), then `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1`. -/
 theorem IsApproxSqrt.inv_conj_bounds {ι : Type*} [Fintype ι] [DecidableEq ι] {α : ℝ}
-    {N Φ : Matrix ι ι ℝ} (hN : N.PosDef) (hα : 0 < α) (h : IsApproxSqrt α N Φ) :
+    {N Φ : Matrix ι ι ℝ} (hN : N.PosDef) (h : IsApproxSqrt α N Φ) :
     α • (1 : Matrix ι ι ℝ) ≤ Φᵀ * N⁻¹ * Φ ∧ Φᵀ * N⁻¹ * Φ ≤ 1 := by
-  have hΦ : IsUnit Φ.det := h.isUnit_det hN hα
-  have hΦinv_det : IsUnit Φ⁻¹.det := by
-    rw [det_nonsing_inv]
-    exact hΦ.ringInverse
-  let M : Matrix ι ι ℝ := Φ⁻¹ * N * Φ⁻¹ᵀ
-  have hM : M.PosDef := by
-    have hΦinv_unit : IsUnit Φ⁻¹ := (Matrix.isUnit_iff_isUnit_det Φ⁻¹).mpr hΦinv_det
-    simpa only [M, ← conjTranspose_eq_transpose_of_trivial, ← star_eq_conjTranspose] using
-      (IsUnit.posDef_star_right_conjugate_iff hΦinv_unit).mpr hN
-  have hMinv : M⁻¹ = Φᵀ * N⁻¹ * Φ := by
-    refine Matrix.inv_eq_right_inv ?_
-    have h1 : Φ⁻¹ᵀ * Φᵀ = 1 := by
-      rw [← transpose_mul, mul_nonsing_inv _ hΦ, transpose_one]
-    calc M * (Φᵀ * N⁻¹ * Φ)
-        = Φ⁻¹ * N * (Φ⁻¹ᵀ * Φᵀ) * N⁻¹ * Φ := by simp only [M, Matrix.mul_assoc]
-      _ = Φ⁻¹ * (N * N⁻¹) * Φ := by
-            rw [h1, Matrix.mul_one]
-            simp only [Matrix.mul_assoc]
-      _ = 1 := by
-            rw [mul_nonsing_inv _ hN.det_pos.ne'.isUnit, Matrix.mul_one, nonsing_inv_mul _ hΦ]
-  have hΦmul : Φ⁻¹ * (Φ * Φᵀ) * Φ⁻¹ᵀ = 1 := by
-    rw [← Matrix.mul_assoc, nonsing_inv_mul _ hΦ, Matrix.one_mul, ← transpose_mul,
-      nonsing_inv_mul _ hΦ, transpose_one]
-  have h1le : (1 : ℝ) • (1 : Matrix ι ι ℝ) ≤ M := by
-    rw [one_smul, ← hΦmul, Matrix.le_iff]
-    have hsub : M - Φ⁻¹ * (Φ * Φᵀ) * Φ⁻¹ᵀ = Φ⁻¹ * (N - Φ * Φᵀ) * Φ⁻¹ᴴ := by
-      simp only [M, Matrix.mul_sub, Matrix.sub_mul, conjTranspose_eq_transpose_of_trivial]
-    rw [hsub]
-    exact (Matrix.le_iff.mp h.2).mul_mul_conjTranspose_same Φ⁻¹
-  have hMle : M ≤ α⁻¹ • (1 : Matrix ι ι ℝ) := by
-    rw [Matrix.le_iff]
-    have hsub : α⁻¹ • (1 : Matrix ι ι ℝ) - M = α⁻¹ • (Φ⁻¹ * (Φ * Φᵀ - α • N) * Φ⁻¹ᴴ) := by
-      rw [← hΦmul]
-      simp only [M, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, smul_sub,
-        smul_smul, inv_mul_cancel₀ hα.ne', one_smul, conjTranspose_eq_transpose_of_trivial]
-    rw [hsub]
-    exact ((Matrix.le_iff.mp h.1).mul_mul_conjTranspose_same Φ⁻¹).smul (inv_pos.mpr hα).le
-  have hMeig_ge : ∀ i, 1 ≤ hM.isHermitian.eigenvalues i :=
-    isHermitian_le_eigenvalues_of_smul_one_le hM.isHermitian h1le
-  have hMeig_le : ∀ i, hM.isHermitian.eigenvalues i ≤ α⁻¹ :=
-    hM.isHermitian.le_smul_one_iff_eigenvalues_le.mp hMle
-  have hMc : M⁻¹ = cfc (fun x : ℝ => x⁻¹) M := by
-    have hid : cfc (fun x : ℝ => x) M = M := cfc_id' ℝ M (ha := hM.isHermitian.isSelfAdjoint)
-    simpa only [hid] using hM.isHermitian.inv_cfc (f := fun x : ℝ => x)
-      fun i => (hM.eigenvalues_pos i).ne'
-  have h1c : (1 : Matrix ι ι ℝ) = cfc (fun _ : ℝ => (1 : ℝ)) M :=
-    (cfc_const_one ℝ M (ha := hM.isHermitian.isSelfAdjoint)).symm
-  have hαc : α • (1 : Matrix ι ι ℝ) = cfc (fun _ : ℝ => α) M := by
-    rw [← Algebra.algebraMap_eq_smul_one, cfc_const α M (ha := hM.isHermitian.isSelfAdjoint)]
-  rw [← hMinv, hMc]
-  refine ⟨?_, ?_⟩
-  · rw [hαc, hM.isHermitian.cfc_le_cfc_iff]
-    intro i
-    exact (le_inv_comm₀ hα (hM.eigenvalues_pos i)).mpr (hMeig_le i)
-  · rw [h1c, hM.isHermitian.cfc_le_cfc_iff]
-    intro i
-    exact inv_le_one_of_one_le₀ (hMeig_ge i)
+  refine ⟨?_, hN.transpose_mul_inv_mul_le_one h.2⟩
+  rcases le_or_gt α 0 with hα0 | hα
+  · have hneg : α • (1 : Matrix ι ι ℝ) ≤ 0 := by
+      rw [Matrix.le_iff, zero_sub, ← neg_smul]
+      exact PosSemidef.one.smul (neg_nonneg.mpr hα0)
+    have hpsd : (0 : Matrix ι ι ℝ) ≤ Φᵀ * N⁻¹ * Φ := by
+      rw [Matrix.le_iff, sub_zero, ← conjTranspose_eq_transpose_of_trivial]
+      exact hN.inv.posSemidef.conjTranspose_mul_mul_same Φ
+    exact hneg.trans hpsd
+  · have hΦ : IsUnit Φ.det := h.isUnit_det hN hα
+    let M : Matrix ι ι ℝ := Φ⁻¹ * N * Φ⁻¹ᵀ
+    have hM : M.PosDef := by
+      have hΦinv_unit : IsUnit Φ⁻¹ :=
+        (Matrix.isUnit_iff_isUnit_det Φ⁻¹).mpr (det_nonsing_inv Φ ▸ hΦ.ringInverse)
+      simpa only [M, ← conjTranspose_eq_transpose_of_trivial, ← star_eq_conjTranspose] using
+        (IsUnit.posDef_star_right_conjugate_iff hΦinv_unit).mpr hN
+    have hMinv : M⁻¹ = Φᵀ * N⁻¹ * Φ := by
+      refine Matrix.inv_eq_right_inv ?_
+      have h1 : Φ⁻¹ᵀ * Φᵀ = 1 := by
+        rw [← transpose_mul, mul_nonsing_inv _ hΦ, transpose_one]
+      calc M * (Φᵀ * N⁻¹ * Φ)
+          = Φ⁻¹ * N * (Φ⁻¹ᵀ * Φᵀ) * N⁻¹ * Φ := by simp only [M, Matrix.mul_assoc]
+        _ = Φ⁻¹ * (N * N⁻¹) * Φ := by
+              rw [h1, Matrix.mul_one]
+              simp only [Matrix.mul_assoc]
+        _ = 1 := by
+              rw [mul_nonsing_inv _ hN.det_pos.ne'.isUnit, Matrix.mul_one, nonsing_inv_mul _ hΦ]
+    have hMle : M ≤ α⁻¹ • (1 : Matrix ι ι ℝ) := by
+      have hΦmul : Φ⁻¹ * (Φ * Φᵀ) * Φ⁻¹ᵀ = 1 := by
+        rw [← Matrix.mul_assoc, nonsing_inv_mul _ hΦ, Matrix.one_mul, ← transpose_mul,
+          nonsing_inv_mul _ hΦ, transpose_one]
+      rw [Matrix.le_iff]
+      have hsub : α⁻¹ • (1 : Matrix ι ι ℝ) - M = α⁻¹ • (Φ⁻¹ * (Φ * Φᵀ - α • N) * Φ⁻¹ᴴ) := by
+        rw [← hΦmul]
+        simp only [M, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, smul_sub,
+          smul_smul, inv_mul_cancel₀ hα.ne', one_smul, conjTranspose_eq_transpose_of_trivial]
+      rw [hsub]
+      exact ((Matrix.le_iff.mp h.1).mul_mul_conjTranspose_same Φ⁻¹).smul (inv_pos.mpr hα).le
+    have hMeig_le := hM.isHermitian.le_smul_one_iff_eigenvalues_le.mp hMle
+    have hMc : M⁻¹ = cfc (fun x : ℝ => x⁻¹) M := by
+      have hid : cfc (fun x : ℝ => x) M = M := cfc_id' ℝ M (ha := hM.isHermitian.isSelfAdjoint)
+      simpa only [hid] using hM.isHermitian.inv_cfc (f := fun x : ℝ => x)
+        fun i => (hM.eigenvalues_pos i).ne'
+    have hαc : α • (1 : Matrix ι ι ℝ) = cfc (fun _ : ℝ => α) M := by
+      rw [← Algebra.algebraMap_eq_smul_one, cfc_const α M (ha := hM.isHermitian.isSelfAdjoint)]
+    rw [← hMinv, hMc, hαc, hM.isHermitian.cfc_le_cfc_iff]
+    exact fun i => (le_inv_comm₀ hα (hM.eigenvalues_pos i)).mpr (hMeig_le i)
 
 end ApproxSqrt
 
-/-! ### 2. Definite-Operator Variation Bound and Obstruction to Still Directions -/
+/-! ### 3. Definite-Operator Variation Bound and Obstruction to Still Directions -/
 
 section DefiniteObstruction
 
@@ -272,41 +337,16 @@ theorem HasFirstOrderExpansion.not_still_of_definite {ι : Type*} [Fintype ι] [
 
 end DefiniteObstruction
 
-/-! ### 3. Dyadic Step Sizing and Single-Step Noise-Adjustment Synthesis -/
+/-! ### 4. Single-Step Noise-Adjustment Synthesis -/
 
 section SingleStep
-
-/-- Largest power of two `2 ^ ⌊log₂ x⌋` not exceeding `x` (used in [AnthropicLattices2026P04],
-Algorithm 5.5 Step 4, p. 22, to select `c ∈ (ω / (2 ‖z‖²), ω / ‖z‖²]`). -/
-@[expose] noncomputable def dyadicStepBelow (x : ℝ) : ℝ :=
-  (2 : ℝ) ^ ⌊Real.logb 2 x⌋
-
-/-- `dyadicStepBelow x` is strictly positive for all `x`. -/
-theorem dyadicStepBelow_pos (x : ℝ) : 0 < dyadicStepBelow x :=
-  zpow_pos two_pos _
-
-/-- For every `x > 0`, `dyadicStepBelow x` lies in `(x / 2, x]`. -/
-theorem dyadicStepBelow_bounds {x : ℝ} (hx : 0 < x) :
-    x / 2 < dyadicStepBelow x ∧ dyadicStepBelow x ≤ x := by
-  have h2 : (1 : ℝ) < 2 := one_lt_two
-  have hlog : (2 : ℝ) ^ Real.logb 2 x = x := Real.rpow_logb two_pos h2.ne' hx
-  constructor
-  · calc x / 2 = (2 : ℝ) ^ (Real.logb 2 x - 1) := by
-          rw [Real.rpow_sub two_pos, hlog, Real.rpow_one]
-      _ < (2 : ℝ) ^ (⌊Real.logb 2 x⌋ : ℝ) :=
-          Real.rpow_lt_rpow_of_exponent_lt h2 (by linarith [Int.lt_floor_add_one (Real.logb 2 x)])
-      _ = dyadicStepBelow x := Real.rpow_intCast 2 _
-  · calc dyadicStepBelow x = (2 : ℝ) ^ (⌊Real.logb 2 x⌋ : ℝ) := (Real.rpow_intCast 2 _).symm
-      _ ≤ (2 : ℝ) ^ Real.logb 2 x :=
-          Real.rpow_le_rpow_of_exponent_le h2.le (Int.floor_le _)
-      _ = x := hlog
 
 /-- Definite-termination transfer ([AnthropicLattices2026P04], Proposition 5.6(a), p. 22): when the
 finite-difference error bound `|ι| * (6 C δ + 6 ε / δ)` is at most `τ / 4` and the polarization
 estimator `Θ̂` is `±τ`-definite, the true symmetric operator `Θ` is `±(3 / 4) τ`-definite. -/
 theorem HasFirstOrderExpansion.definite_of_estimator_definite {ι : Type*} [Fintype ι]
     [LinearOrder ι] {B : Matrix ι ι ℝ → ℝ} {Θ : Matrix ι ι ℝ} {C δ ε b₀ τ : ℝ}
-    (hB : HasFirstOrderExpansion B Θ C) (hC : 0 ≤ C) (hδ : 0 < δ)
+    (hB : HasFirstOrderExpansion B Θ C) (hδ : 0 < δ)
     (hb₀ : |b₀ - B 0| ≤ 2 * ε) {b : ι → ι → ℝ}
     (hb : ∀ i j : ι, i ≤ j →
       |b i j - B (δ • vecMulVec (unitSum i j) (unitSum i j))| ≤ 2 * ε)
@@ -314,7 +354,7 @@ theorem HasFirstOrderExpansion.definite_of_estimator_definite {ι : Type*} [Fint
     (hdef : let Θhat := symmEstimator fun i j => (b i j - b₀) / δ
       τ • (1 : Matrix ι ι ℝ) ≤ Θhat ∨ Θhat ≤ -(τ • (1 : Matrix ι ι ℝ))) :
     (3 / 4 * τ) • (1 : Matrix ι ι ℝ) ≤ Θ ∨ Θ ≤ -((3 / 4 * τ) • (1 : Matrix ι ι ℝ)) := by
-  have hop := (hB.opNorm_symmEstimator_sub_le hC hδ hb₀ hb).2.trans herr
+  have hop := (hB.opNorm_symmEstimator_sub_le hδ hb₀ hb).2.trans herr
   have hcoef : τ - τ / 4 = 3 / 4 * τ := by ring
   rcases hdef with hpos | hneg
   · left
@@ -322,34 +362,31 @@ theorem HasFirstOrderExpansion.definite_of_estimator_definite {ι : Type*} [Fint
   · right
     simpa only [hcoef] using hB.1.le_neg_smul_one_of_opNorm_sub_le hop hneg
 
-/-- Complete single-step noise adjustment ([AnthropicLattices2026P04], Algorithm 5.5 Step 4 &
-Proposition 5.6 Steps 1 and 3, pp. 22–23): given a `0.99`-approximate square root `Φ` of `N`, an
-estimate `Θ̂` within `τ / 4` of `Θ`, a flat direction `z ≠ 0` with `|zᵀ Θ̂ z| ≤ 1.1 τ ‖z‖²`, and
-`0 < ω ≤ 1 / 10` with `C ω ≤ τ`, the dyadic step `c = dyadicStepBelow (ω / ‖z‖²)` satisfies
-`ω / 2 < c ‖z‖² ≤ ω`, drifts `B` by at most `2.35 ω τ`, and increases `log det N` by at least
-`0.4 ω`. -/
+/-- Single-step noise-adjustment bounds ([AnthropicLattices2026P04], Algorithm 5.5 Step 4 &
+Proposition 5.6 Steps 1 and 3, pp. 22–23): given `N.PosDef`, a `0.99`-approximate square root `Φ`
+of `N`, an estimate `Θ̂` within `τ / 4` of `Θ`, a flat direction `z ≠ 0` with
+`|zᵀ Θ̂ z| ≤ 1.1 τ ‖z‖²`, and `0 < ω ≤ 1 / 10` with `C ω ≤ τ`, the dyadic step
+`c = Cslib.CoarseExploration.dyadicStepBelow (ω / ‖z‖²)` satisfies `ω / 2 < c ‖z‖² ≤ ω`, drifts `B`
+by at most `2.35 ω τ`, and increases `log det N` by at least `0.4 ω`. -/
 theorem HasFirstOrderExpansion.flatStep_bounds {ι : Type*} [Fintype ι] [DecidableEq ι]
     {B : Matrix ι ι ℝ → ℝ} {Θ Θhat N Φ : Matrix ι ι ℝ} {C τ ω : ℝ}
-    (hB : HasFirstOrderExpansion B Θ C) (hC : 0 ≤ C) (hN : N.PosDef)
+    (hB : HasFirstOrderExpansion B Θ C) (hN : N.PosDef)
     (hΦ : IsApproxSqrt 0.99 N Φ) (herr : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (Θhat - Θ)‖ ≤ τ / 4)
     (hω0 : 0 < ω) (hω1 : ω ≤ 1 / 10) (hCω : C * ω ≤ τ)
     {z : ι → ℝ} (hz0 : z ≠ 0) (hflat : |z ⬝ᵥ (Θhat *ᵥ z)| ≤ 1.1 * τ * (z ⬝ᵥ z)) :
-    let c := dyadicStepBelow (ω / (z ⬝ᵥ z))
+    let c := Cslib.CoarseExploration.dyadicStepBelow (ω / (z ⬝ᵥ z))
     0 < c ∧ ω / 2 < c * (z ⬝ᵥ z) ∧ c * (z ⬝ᵥ z) ≤ ω ∧
       |B (c • vecMulVec z z) - B 0| ≤ 2.35 * ω * τ ∧
       Real.log N.det + 0.4 * ω ≤ Real.log (N + Φ * (c • vecMulVec z z) * Φᵀ).det := by
   intro c
+  obtain ⟨i₀, _⟩ := Function.ne_iff.mp hz0
+  have hC : 0 ≤ C := @HasFirstOrderExpansion.nonneg_const _ _ ⟨i₀⟩ _ _ _ hB
   have hτ : 0 ≤ τ := (mul_nonneg hC hω0.le).trans hCω
-  have hzz_pos : 0 < z ⬝ᵥ z := by
-    have hnn : 0 ≤ z ⬝ᵥ z := Finset.sum_nonneg fun i _ => mul_self_nonneg _
-    refine lt_of_le_of_ne hnn (Ne.symm fun h0 => hz0 ?_)
-    funext i
-    have hi : z i * z i = 0 :=
-      (Finset.sum_eq_zero_iff_of_nonneg fun k _ => mul_self_nonneg (z k)).mp h0 i
-        (Finset.mem_univ i)
-    exact mul_self_eq_zero.mp hi
-  have hc_pos : 0 < c := dyadicStepBelow_pos _
-  obtain ⟨hc_lo, hc_hi⟩ := dyadicStepBelow_bounds (div_pos hω0 hzz_pos)
+  have hzz_pos : 0 < z ⬝ᵥ z :=
+    lt_of_le_of_ne (Finset.sum_nonneg fun _ _ => mul_self_nonneg _)
+      (Ne.symm (mt dotProduct_self_eq_zero.mp hz0))
+  have hc_pos : 0 < c := Cslib.CoarseExploration.dyadicStepBelow_pos _
+  obtain ⟨hc_lo, hc_hi⟩ := Cslib.CoarseExploration.dyadicStepBelow_bounds (div_pos hω0 hzz_pos)
   have hcz_lo : ω / 2 < c * (z ⬝ᵥ z) := by
     rw [div_div, div_lt_iff₀ (by positivity)] at hc_lo
     linarith
@@ -362,13 +399,17 @@ theorem HasFirstOrderExpansion.flatStep_bounds {ι : Type*} [Fintype ι] [Decida
       _ ≤ 1.35 * ω * τ + ω * τ := by
             gcongr
       _ = 2.35 * ω * τ := by ring
-  have hinv := (hΦ.inv_conj_bounds hN (by norm_num)).1
+  have hinv := (hΦ.inv_conj_bounds hN).1
   have hgain := hN.log_det_rankOne_gain_linear hinv hc_pos.le hω0.le hω1 hcz_lo.le
   exact ⟨hc_pos, hcz_lo, hcz_hi, hdrift, hgain⟩
 
 end SingleStep
 
-/-! ### 4. Multi-Epoch Exploration Trace and Paper 4 Parameter Calibration -/
+end Matrix
+
+/-! ### 5. Multi-Epoch Exploration Trace and Parameter Calibration -/
+
+namespace Cslib.CoarseExploration
 
 section ExplorationTrace
 
@@ -457,7 +498,7 @@ private theorem ExplorationTrace.exists_epoch_inv {n : ℕ} {W g δStep ε : ℝ
     obtain ⟨c₁, hr1, hr2, hc1, hpot, hcnt, hchg⟩ := ih
     exact ⟨c₁, hrank ▸ hr1, hrank ▸ hr2, hc1, by linarith, hrank ▸ hcnt, hrank ▸ hchg⟩
 
-/-- Global round and drift bounds along any multi-epoch exploration trace
+/-- Global `flatStep`-count and drift bounds along any multi-epoch exploration trace
 ([AnthropicLattices2026P04], Proposition 5.6(b), Steps 3–4, p. 23): total flat-direction noise
 additions satisfy `c ≤ n * (1 + W / g)` and total baseline drift satisfies
 `|s.baseVal - s₀.baseVal| ≤ d ≤ δStep * c + (n - s.rank) * ε`. -/
@@ -473,11 +514,11 @@ theorem ExplorationTrace.count_and_drift_le {n : ℕ} {W g δStep ε : ℝ}
 
 /-- Advantage preservation along an exploration trace ([AnthropicLattices2026P04],
 Proposition 5.6(b), p. 23): if the initial advantage is at least `(3 / 4) θ`, cumulative drift
-satisfies `d < θ / 4`, and `ε < θ / 2`, then every reachable state retains advantage strictly
+satisfies `d < θ / 4`, and `ε ≤ θ / 2`, then every reachable state retains advantage strictly
 greater than `ε`. -/
 theorem ExplorationTrace.adv_gt_of_budget {n : ℕ} {W g δStep ε θ bInf : ℝ}
     {s₀ s : ExplorationState} {c : ℕ} {d : ℝ} (ht : ExplorationTrace n W g δStep ε s₀ s c d)
-    (hadv₀ : 3 / 4 * θ ≤ |s₀.baseVal - bInf|) (hdrift : d < θ / 4) (hεθ : ε < θ / 2) :
+    (hadv₀ : 3 / 4 * θ ≤ |s₀.baseVal - bInf|) (hdrift : d < θ / 4) (hεθ : ε ≤ θ / 2) :
     ε < |s.baseVal - bInf| := by
   have hbase := ht.abs_baseVal_sub_le
   have htri : |s₀.baseVal - bInf| ≤ |s.baseVal - s₀.baseVal| + |s.baseVal - bInf| := by
@@ -507,7 +548,9 @@ private theorem log_ratio_le_M {k n : ℕ} {α M : ℝ} (hkn : 1 ≤ k * n) (hα
   have hlog_le_logb : Real.log (4 / α) ≤ Real.logb 2 (4 / α) := by
     rw [Real.logb, le_div_iff₀ (Real.log_pos one_lt_two)]
     have hlog_nn : 0 ≤ Real.log (4 / α) := Real.log_nonneg (by linarith)
-    have hlog2_lt : Real.log 2 < 1 := Real.log_two_lt_d9.trans (by norm_num)
+    have hlog2_lt : Real.log 2 < 1 := by
+      have := Real.log_lt_sub_one_of_pos two_pos one_lt_two.ne'
+      linarith
     nlinarith
   have hsqrt_le : Real.sqrt ((k : ℝ) * n) ≤ (k : ℝ) * n :=
     Real.sqrt_le_self_iff.mpr (Or.inr hkn_real)
@@ -526,12 +569,12 @@ private theorem log_ratio_le_M {k n : ℕ} {α M : ℝ} (hkn : 1 ≤ k * n) (hα
       _ ≤ M := hM
   exact ⟨by nlinarith [Nat.cast_nonneg (α := ℝ) n], by nlinarith, hlog_bound⟩
 
-/-- Concrete Paper 4 §5.2 operator-recovery and single-step calibration
+/-- Concrete §5.2 operator-recovery and single-step parameter calibration
 ([AnthropicLattices2026P04], Proposition 5.6 Step 1 and Step 3, pp. 22–23): under `1 ≤ k * n`,
 `0 < α < 1`, `0 < θ ≤ 1 / 2`, `2^30 * k * n * log₂(4 / α) ≤ M`, and `ε ≤ θ² / M^14`, setting
 `ω = θ / M^6`, `τ = θ / M^4`, and `δ = θ / M^8` yields `0 < ω ≤ 1 / 10`,
 `n * (6 M² δ + 6 ε / δ) ≤ τ / 4`, and `M² ω ≤ τ`. -/
-theorem paper4_operator_and_step_calibration {k n : ℕ} {α θ M ε : ℝ}
+theorem operator_and_step_calibration {k n : ℕ} {α θ M ε : ℝ}
     (hkn : 1 ≤ k * n) (hα0 : 0 < α) (hα1 : α < 1) (hθ0 : 0 < θ) (hθ1 : θ ≤ 1 / 2)
     (hM : 2 ^ 30 * ((k : ℝ) * n * Real.logb 2 (4 / α)) ≤ M) (hε : ε ≤ θ ^ 2 / M ^ 14) :
     let ω := θ / M ^ 6
@@ -575,12 +618,12 @@ theorem paper4_operator_and_step_calibration {k n : ℕ} {α θ M ε : ℝ}
     rfl
   exact ⟨hω0, hω1, hrec, hCω⟩
 
-/-- Concrete Paper 4 §5.2 round-count and cumulative drift budget ([AnthropicLattices2026P04],
+/-- Concrete §5.2 `flatStep`-count and cumulative drift budget ([AnthropicLattices2026P04],
 Proposition 5.6 Steps 3–4, p. 23): under the same parameter assumptions as
-`paper4_operator_and_step_calibration`, the multi-epoch round bound `n * (1 + W / (0.4 ω))` is
+`operator_and_step_calibration`, the multi-epoch `flatStep`-count bound `n * (1 + W / (0.4 ω))` is
 strictly below `M⁹ / θ`, the cumulative drift `2.35 ω τ * (M⁹ / θ) + n ε` is strictly below
 `θ / 4`, and `ε < θ / 2`. -/
-theorem paper4_round_and_drift_budget {k n : ℕ} {α θ M ε : ℝ}
+theorem round_and_drift_budget {k n : ℕ} {α θ M ε : ℝ}
     (hkn : 1 ≤ k * n) (hα0 : 0 < α) (hα1 : α < 1) (hθ0 : 0 < θ) (hθ1 : θ ≤ 1 / 2)
     (hM : 2 ^ 30 * ((k : ℝ) * n * Real.logb 2 (4 / α)) ≤ M) (hε : ε ≤ θ ^ 2 / M ^ 14) :
     let ω := θ / M ^ 6
@@ -640,24 +683,27 @@ theorem paper4_round_and_drift_budget {k n : ℕ} {α θ M ε : ℝ}
 
 end ExplorationTrace
 
-/-! ### 5. Concrete Non-Vacuity Witnesses -/
+/-! ### 6. Concrete Non-Vacuity Witnesses -/
 
 /-- Non-vacuity witness on `Fin 2`:
 1. `CFC.sqrt (1 : Matrix (Fin 2) (Fin 2) ℝ)` is an invertible `0.99`-approximate square root whose
-   inverse conjugation lies in `[0.99 • 1, 1]`.
-2. For `B Δ = tr (2 • 1 * Δ)` (`HasFirstOrderExpansion B (2 • 1) 1`), `2 • 1` is `±2`-definite and
-   achieves variation `≥ 1` at step size `1` (`le_abs_rankOne_of_definite`), ruling out
-   `2 * (1 / 100)`-still unit directions.
-3. A two-step `ExplorationTrace` (one `flatStep` + one `trim`) satisfies `count_and_drift_le` and
-   preserves advantage above `ε = 1 / 10`. -/
+   inverse conjugation satisfies `0.99 • 1 ≤ (CFC.sqrt 1)ᵀ * 1⁻¹ * CFC.sqrt 1`
+   (`Matrix.PosDef.isApproxSqrt_sqrt`, `Matrix.IsApproxSqrt.inv_conj_bounds`).
+2. For `B Δ = tr (2 • 1 * Δ)` (`Matrix.HasFirstOrderExpansion B (2 • 1) 1`), `2 • 1` is
+   `(3 / 4) * 2`-definite and rules out `2 * (1 / 100)`-still unit directions
+   (`Matrix.HasFirstOrderExpansion.not_still_of_definite`).
+3. `dyadicStepBelow 1` lies in `(1 / 2, 1]` (`dyadicStepBelow_bounds`).
+4. A two-step `ExplorationTrace` (one `flatStep` + one `trim`) retains advantage strictly above
+   `ε = 1 / 10` (`ExplorationTrace.adv_gt_of_budget`). -/
 private example :
     (IsUnit (CFC.sqrt (1 : Matrix (Fin 2) (Fin 2) ℝ)).det ∧
-      IsApproxSqrt 0.99 (1 : Matrix (Fin 2) (Fin 2) ℝ) (CFC.sqrt 1) ∧
+      Matrix.IsApproxSqrt 0.99 (1 : Matrix (Fin 2) (Fin 2) ℝ) (CFC.sqrt 1) ∧
       (0.99 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ) ≤
-        (CFC.sqrt 1)ᵀ * (1 : Matrix (Fin 2) (Fin 2) ℝ)⁻¹ * CFC.sqrt 1) ∧
+        (CFC.sqrt (1 : Matrix (Fin 2) (Fin 2) ℝ)).transpose *
+          (1 : Matrix (Fin 2) (Fin 2) ℝ)⁻¹ * CFC.sqrt 1) ∧
     (¬∃ z : Fin 2 → ℝ, z ⬝ᵥ z = 1 ∧
       ∀ ξ : ℝ, 0 ≤ ξ →
-        |(((2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) * (ξ • vecMulVec z z)).trace -
+        |(((2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) * (ξ • Matrix.vecMulVec z z)).trace -
           (((2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) * 0).trace| ≤ 2 * (1 / 100)) ∧
     (1 / 2 < dyadicStepBelow (1 : ℝ) ∧ dyadicStepBelow (1 : ℝ) ≤ 1) ∧
     (let s₀ : ExplorationState := ⟨2, 0, 0, 1⟩
@@ -665,18 +711,19 @@ private example :
      ExplorationTrace 2 1 0.4 0.1 0.1 s₀ s₂ 1 (0 + |0.95 - 1| + |0.9 - 0.95|) ∧
        (0.1 : ℝ) < |s₂.baseVal - 0|) := by
   refine ⟨?_, ?_, dyadicStepBelow_bounds one_pos, ?_⟩
-  · obtain ⟨hdet, happrox⟩ := PosDef.one.isApproxSqrt_sqrt (ι := Fin 2) (α := 0.99) (by norm_num)
-    exact ⟨hdet, happrox, (happrox.inv_conj_bounds PosDef.one (by norm_num)).1⟩
-  · have hB : HasFirstOrderExpansion
+  · obtain ⟨hdet, happrox⟩ :=
+      Matrix.PosDef.one.isApproxSqrt_sqrt (ι := Fin 2) (α := 0.99) (by norm_num)
+    exact ⟨hdet, happrox, (happrox.inv_conj_bounds Matrix.PosDef.one).1⟩
+  · have hB : Matrix.HasFirstOrderExpansion
         (fun Δ : Matrix (Fin 2) (Fin 2) ℝ => (((2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) * Δ).trace)
         ((2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) 1 := by
-      refine ⟨isSymm_one.smul 2, fun Δ _ => ?_⟩
-      simp only [Matrix.mul_zero, trace_zero, sub_zero, sub_self, abs_zero]
+      refine ⟨Matrix.isSymm_one.smul 2, fun Δ _ => ?_⟩
+      simp only [Matrix.mul_zero, Matrix.trace_zero, sub_zero, sub_self, abs_zero]
       positivity
     have hdef : (3 / 4 * (2 : ℝ)) • (1 : Matrix (Fin 2) (Fin 2) ℝ) ≤
         (2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
       rw [Matrix.le_iff, ← sub_smul]
-      exact PosSemidef.one.smul (by norm_num)
+      exact Matrix.PosSemidef.one.smul (by norm_num)
     exact hB.not_still_of_definite one_pos two_pos (by norm_num) (Or.inl hdef)
   · dsimp only
     let s₀ : ExplorationState := ⟨2, 0, 0, 1⟩
@@ -691,4 +738,4 @@ private example :
     refine ⟨h2, h2.adv_gt_of_budget (θ := 1) (bInf := 0) (by norm_num [s₀]) (by norm_num)
       (by norm_num)⟩
 
-end Matrix
+end Cslib.CoarseExploration
