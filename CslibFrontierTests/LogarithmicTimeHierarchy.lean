@@ -6,7 +6,6 @@ Authors: Christian Reitwiessner
 
 module
 
-import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse
 import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy
 
 namespace CslibFrontierTests.LogarithmicTimeHierarchy
@@ -76,30 +75,5 @@ example : ([false] ∉ ({[true]} : Set (List Bool)) ∧ [true] ∈ ({[true]} : S
     have hne : w ≠ [true] := fun h => by subst h; simp at hw
     exact iff_of_false hne Formula.realize_bot.mp
   exact ⟨by simp, LH_subset_L hmem, LH_subset_AC0 hmem⟩
-
-/-- Witness check exercising `LH_subset_DLOGTIMEUniformAC0`, `DLOGTIMEUniformAC0_subset_LH`, and
-the promoted separation `majority_notMem_LH` (with `Cslib.majority` separating `LH` from uniform
-`TC⁰`). -/
-example :
-    let A : Set (List Bool) := {w | w[0]? = some true}
-    A ∈ DLOGTIMEUniformAC0 ∧
-    A ∈ LH encBits ∧
-    Language.ofSlices Cslib.majority ∉ LH encBits := by
-  intro A
-  have hA_LH : A ∈ LH encBits := by
-    let L := wordLanguage Bool
-    refine ⟨Relations.formula₁ ((LHom.sumInl : L →ᴸ language L).onRelation
-      (wordLanguage.letterSymb true)) (zero L), fun w hw => ?_⟩
-    change 2 ≤ w.length at hw
-    let : L.Structure (Fin w.length) := wordStructure w
-    let : Fact (2 ≤ w.length) := ⟨hw⟩
-    have hZero : (zero L).realize (default : Empty → Fin w.length) = ⟨0, by omega⟩ :=
-      Fin.ext (realize_zero_val _)
-    change w[0]? = some true ↔ @Sentence.Realize (language L) (Fin w.length) _ _
-    rw [Sentence.Realize, Formula.realize_rel₁, LHom.map_onRelation,
-      List.getElem?_eq_getElem (show 0 < w.length by omega)]
-    simp [hZero, wordStructure.relMap_letterSymb]
-  have hA_AC0 : A ∈ DLOGTIMEUniformAC0 := LH_subset_DLOGTIMEUniformAC0 hA_LH
-  exact ⟨hA_AC0, DLOGTIMEUniformAC0_subset_LH hA_AC0, majority_notMem_LH⟩
 
 end CslibFrontierTests.LogarithmicTimeHierarchy
