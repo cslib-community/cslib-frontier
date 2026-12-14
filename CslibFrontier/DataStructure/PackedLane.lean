@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Fixed-width packed `W`-bit word lanes
