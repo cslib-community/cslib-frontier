@@ -13,8 +13,6 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Simplex
-import Mathlib.Probability.Distributions.Uniform
-import Mathlib.Algebra.BigOperators.Field
 
 /-!
 # A symmetric pair law from weighted edges
