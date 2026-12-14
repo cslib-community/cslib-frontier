@@ -17,10 +17,11 @@ This module defines computable canonical target `AddressSpace` and `AddressSpace
 for the growing (`WordSize.AddressSpace.Single`) and multi-limb (`WordSize.AddressSpace.Multi`)
 address-space word-size compilers, together with unpacking and uniqueness theorems.
 
-A bounded target bank tightly packing `src` above `base` with a prescribed header on `[0, base)` is
-uniquely equal to `packAddressSpace base w₁ w₂ hdr src`, because `PackedMem.unique` pins the active
-region `[base, base + packedWords src.frontier w₁ w₂)` (including zero trailing bits) and
-`AddressSpace.Bounded` zeroes every cell at or above the frontier. Combined with canonical
+A target bank zeroed at and above its frontier and tightly packing `src` above `base` with a
+prescribed header on `[0, base)` is uniquely equal to `packAddressSpace base w₁ w₂ hdr src`, because
+`PackedMem.unique` pins the active region `[base, base + packedWords src.frontier w₁ w₂)`
+(including zero trailing bits) and `AddressSpace.ext_of_zero_above` handles cells at or above the
+frontier. Combined with canonical
 scratch-zero predicates (`ASSingleScratchZero` and `ASMultiScratchZero`), a partial inverse
 `portOf : Fin k → Option ι` of `portIdx`, and zeroed unused size slots, every related target
 `AddressSpace.Data` state equals `encodeSingleData` or `encodeMultiData`. This uniqueness holds
@@ -43,10 +44,11 @@ non-surjective `portIdx` and arbitrary universe-polymorphic port index types `ι
   `Cslib.WordRAM.WordSize.AddressSpace.packAddressSpace_bounded`,
   `Cslib.WordRAM.WordSize.AddressSpace.packAddressSpace_mem_lt`: packing, boundedness, and
   below-`base` header preservation for `packAddressSpace`.
-* `Cslib.WordRAM.WordSize.AddressSpace.eq_packAddressSpace_of_packed`: uniqueness of a bounded
-  packed target address space given its width, frontier, and header below `base`.
-* `Cslib.WordRAM.WordSize.AddressSpace.unpackAddressSpace_of_packed`: exact recovery of a bounded
-  `w₁`-wide source address space from any `PackedMem` image.
+* `Cslib.WordRAM.WordSize.AddressSpace.eq_packAddressSpace_of_packed`: uniqueness of a packed target
+  address space (zeroed at and above its frontier) given its width, frontier, and header below
+  `base`.
+* `Cslib.WordRAM.WordSize.AddressSpace.unpackAddressSpace_of_packed`: exact recovery of a `w₁`-wide
+  source address space (zeroed at and above its frontier) from any `PackedMem` image.
 * `Cslib.WordRAM.WordSize.AddressSpace.eq_encodeSingleData`,
   `Cslib.WordRAM.WordSize.AddressSpace.eq_encodeMultiData`: uniqueness of zero-scratch target
   machine states satisfying `ASSingleRel` or `ASMultiRel`.
@@ -130,31 +132,32 @@ theorem packAddressSpace_mem_lt {base w₁ w₂ : ℕ} (hdr : ℕ → ℕ) {b : 
     (packAddressSpace base w₁ w₂ hdr b).mem a = hdr a :=
   (packAddressSpace_spec hw₂).2.2 a ha
 
-/-- A bounded `w₂`-wide address space of frontier `base + packedWords src.frontier w₁ w₂` that
-tightly packs `src` above `base` and matches `hdr` below `base` equals
+/-- A `w₂`-wide address space of frontier `base + packedWords src.frontier w₁ w₂`, zeroed at and
+above its frontier, that tightly packs `src` above `base` and matches `hdr` below `base` equals
 `packAddressSpace base w₁ w₂ hdr src`. -/
 theorem eq_packAddressSpace_of_packed {base w₁ w₂ : ℕ} {hdr : ℕ → ℕ}
-    {src tgt : WordRAM.AddressSpace} (hw₂ : 0 < w₂) (htb : tgt.Bounded)
+    {src tgt : WordRAM.AddressSpace} (hw₂ : 0 < w₂)
+    (htz : ∀ a, tgt.frontier ≤ a → tgt.mem a = 0)
     (htw : tgt.width = w₂) (htf : tgt.frontier = base + packedWords src.frontier w₁ w₂)
     (hpack : PackedMem base src.frontier w₁ w₂ src.mem tgt.mem)
     (hhdr : ∀ a < base, tgt.mem a = hdr a) :
     tgt = packAddressSpace base w₁ w₂ hdr src := by
   have hsrc : ∀ i < src.frontier, Fits w₁ (src.mem i) := fun i hi =>
     hpack.read_eq i hi ▸ readWord_lt base w₁ w₂ tgt.mem i
-  refine WordRAM.AddressSpace.ext_of_zero_above htb.2
+  refine WordRAM.AddressSpace.ext_of_zero_above htz
     (fun _ ha => ite_eq_right (Nat.not_lt.mpr ha)) htw htf fun a ha => ?_
   by_cases hlt : a < base
   · exact (hhdr a hlt).trans (packAddressSpace_mem_lt hdr hw₂ hlt).symm
   · exact hpack.unique (packAddressSpace_packed hdr hw₂ hsrc) (Nat.not_lt.mp hlt) (htf ▸ ha)
 
-/-- Unpacking `src.frontier` words from any `PackedMem` image of a bounded `w₁`-wide `src` recovers
-`src` exactly. -/
+/-- Unpacking `src.frontier` words from any `PackedMem` image of a `w₁`-wide `src` zeroed at and
+above its frontier recovers `src` exactly. -/
 theorem unpackAddressSpace_of_packed {base w₁ w₂ : ℕ} {src tgt : WordRAM.AddressSpace}
-    (hsb : src.Bounded) (hsw : src.width = w₁)
+    (hsz : ∀ a, src.frontier ≤ a → src.mem a = 0) (hsw : src.width = w₁)
     (hpack : PackedMem base src.frontier w₁ w₂ src.mem tgt.mem) :
     unpackAddressSpace base w₁ w₂ src.frontier tgt = src :=
   WordRAM.AddressSpace.ext_of_zero_above
-    (fun _ ha => ite_eq_right (Nat.not_lt.mpr ha)) hsb.2 hsw.symm rfl
+    (fun _ ha => ite_eq_right (Nat.not_lt.mpr ha)) hsz hsw.symm rfl
     fun i hi => (ite_eq_left hi).trans (hpack.read_eq i hi)
 
 /-! ## Canonical target machine-data encodings -/
@@ -218,7 +221,7 @@ theorem eq_encodeSingleData {ι : Type*} {r k w₁ w₂ : ℕ} {portIdx : ι →
     (hhdr : ∀ p a, a < baseOf p → (tgt.addressSpaces p).mem a = hdrOf p a) :
     tgt = encodeSingleData w₁ w₂ portOf baseOf hdrOf src := by
   refine AddressSpace.Data.ext (funext fun j => ?_) (funext fun p =>
-    eq_packAddressSpace_of_packed hw₂ (hrel.tgt_bounded.2 p) (hrel.tgt_width p)
+    eq_packAddressSpace_of_packed hw₂ (hrel.tgt_bounded.2 p).2 (hrel.tgt_width p)
       (hrel.frontier_eq p) (hrel.packed p) (hhdr p))
   dsimp only [encodeSingleData]
   split_ifs with h1 h2 h3
@@ -261,7 +264,7 @@ theorem eq_encodeMultiData {ι : Type*} {r d k w₁ w₂ : ℕ} {portIdx : ι �
     (hhdr : ∀ p a, a < baseOf p → (tgt.addressSpaces p).mem a = hdrOf p a) :
     tgt = encodeMultiData d w₁ w₂ portOf baseOf hdrOf src := by
   refine AddressSpace.Data.ext (funext fun j => ?_) (funext fun p =>
-    eq_packAddressSpace_of_packed hw₂ (hrel.tgt_bounded.2 p) (hrel.tgt_width p)
+    eq_packAddressSpace_of_packed hw₂ (hrel.tgt_bounded.2 p).2 (hrel.tgt_width p)
       (hrel.frontier_eq p) (hrel.packed p) (hhdr p))
   dsimp only [encodeMultiData, multiEncodeRegs]
   split_ifs with h3 h1 hb h2

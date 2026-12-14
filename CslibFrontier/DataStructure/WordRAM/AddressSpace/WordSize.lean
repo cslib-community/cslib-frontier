@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Deterministic word-size adjustment for three-address-space data structures
@@ -38,7 +39,11 @@ parameter registers are needed.
 
 * `.state` is packed above `stateBase rm`: `0` for `.fixed` (zero header slack) and `1` for `.full`
   (slot `0` persists the logical source `.state` frontier across calls because registers reset to
-  `0` and `packedWords · w₁ w₂` is not injective when `w₁ < w₂`).
+  `0` and `packedWords · w₁ w₂` is not injective when `w₁ < w₂`). In both modes the adjusted
+  `initFrontier` is `packedWords cert.initFrontier w₁ w₂` (preserving `initFrontier = 0` for
+  empty-start `.full` certificates): when `rm = .full`, `initCode` first grows and zeroes one
+  `.state` cell and clears register `0` (`3` steps) before dispatching, while `initPeak`,
+  `spaceBound`, and `peakSpaceBound` include `stateBase rm`.
 * `.input` carries a `3`- or `4`-word header (`inputBase readState`) holding
   `[w₁, inLen, outLen]`, plus `stLen` at slot `3` when `readState = true` (always for `initCode`,
   and for `opCode` when `rm = .fixed`, so arbitrary `cert.initFrontier` works without restricting
@@ -184,12 +189,6 @@ private theorem fits_src_and_tgt {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂)
   have ht : Fits w₂ S := fits_len_of_packedPortFits hw₂ ⟨hfit, fun h => (hg h).mono h.le⟩
   exact ⟨(lt_or_ge w₁ w₂).elim hg ht.mono, ht⟩
 
-private theorem three_le_of_fits_four_add {w₂ m : ℕ} (h : Fits w₂ (4 + m)) : 3 ≤ w₂ := by
-  by_contra hlt
-  have hpow : 2 ^ w₂ ≤ 2 ^ 2 := Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have h4 : 4 + m < 2 ^ w₂ := h
-  omega
-
 private theorem min_mask_eq {w₂ v : ℕ} (hv : Fits w₂ v) : min v (2 ^ w₂ - 1) = v :=
   Nat.min_eq_left (Nat.le_sub_one_of_lt hv)
 
@@ -204,7 +203,7 @@ private theorem unpackState_packState {rm : ResizeMode} {w₁ w₂ initFr : ℕ}
     (hfix : rm = .fixed → st.frontier = initFr) :
     unpackState rm w₁ w₂ initFr (packState rm w₁ w₂ st) = st := by
   have hpk : unpackAddressSpace (stateBase rm) w₁ w₂ st.frontier (packState rm w₁ w₂ st) = st :=
-    unpackAddressSpace_of_packed hb hw (packAddressSpace_packed _ hw₂ (live_fits hb hw))
+    unpackAddressSpace_of_packed hb.2 hw (packAddressSpace_packed _ hw₂ (live_fits hb hw))
   cases rm <;> dsimp only [unpackState]
   · rwa [← hfix rfl]
   · rwa [show (packState .full w₁ w₂ st).mem 0 = st.frontier from
@@ -224,9 +223,11 @@ abbrev adjustStepFactor (C w₁ w₂ maxBits : ℕ) : ℕ :=
 
 /-- Additive per-call instruction overhead of `adjustDSCode`, independent of `r`, `C`, `w₁`, and
 `w₂`: `2` dispatch reads, up to `2` branch steps, `2` dispatch-register clears, `8` (or `7` when
-`readState = false`) header-load steps, and `stateBase rm` trailing state-frontier store steps. -/
+`readState = false`) header-load steps, `stateBase rm` trailing state-frontier store steps, and
+(when `readState = true` and `rm = .full`, i.e. `.full` initialization) `3` leading steps to grow
+and zero the `1`-word `.state` header cell and clear the scratch register. -/
 @[expose] def adjustCallOverhead (rm : ResizeMode) (readState : Bool) : ℕ :=
-  (if readState then 14 else 13) + stateBase rm
+  (if readState then 14 + 3 * stateBase rm else 13) + stateBase rm
 
 private structure HeaderLayout (R : ℕ) where
   addr : Fin R
@@ -278,6 +279,15 @@ private def loadHeaderCode {rm : ResizeMode} {R : ℕ} (readState : Bool) (L : H
   else
     loadAt L.addr L.stReg .state 0
 
+private def initStateHeaderCode {B : Basis} {R : ℕ} (rm : ResizeMode) (addr zero : Fin R) :
+    Code (ThreeAddressSpaceSig (.readWrite rm)) B R :=
+  match rm with
+  | .fixed => .skip
+  | .full =>
+    .seq (.grow addr .state rfl) <|
+    .seq (.op (.store .state rfl addr zero)) <|
+    .op (.const addr 0)
+
 private def storeStateLenCode {R : ℕ} (rm : ResizeMode) (addr stReg : Fin R) :
     Code (ThreeAddressSpaceSig (.readWrite rm)) .exact R :=
   match rm with
@@ -314,12 +324,16 @@ private def wrapFromInit {r cap : ℕ} (rm : ResizeMode) (readState : Bool)
 
 /-- Compile a `DSCode` over `wordBasis isExact` into a uniform exact-basis `DSCode` dispatching at
 runtime on `w₂ < w₁` between `compileMulti` (with `3 * C` limbs per register) and `compileSingle`.
-Independent of `w₁`, `w₂`, and any `StateTransitionImpl` certificate. -/
+When `rm = .full`, `initCode` first grows and zeroes the `1`-word `.state` header cell so callers
+start with `packedWords initFrontier w₁ w₂` cells. Independent of `w₁`, `w₂`, and any
+`StateTransitionImpl` certificate. -/
 def adjustDSCode (isExact : Bool) (C : ℕ) {rm : ResizeMode} {r : ℕ}
     (P : DSCode rm (wordBasis isExact) r) : DSCode rm .exact (adjustRegs r C) where
-  initCode := wrapFromInit rm true
-    (compileSingle isExact portIdx (callBase rm true) P.initCode)
-    (compileMulti isExact C portIdx (callBase rm true) P.initCode)
+  initCode :=
+    .seq (initStateHeaderCode rm (dispReg0 r C) (dispReg1 r C)) <|
+      wrapFromInit rm true
+        (compileSingle isExact portIdx (callBase rm true) P.initCode)
+        (compileMulti isExact C portIdx (callBase rm true) P.initCode)
   opCode := wrapFromInit rm (opReadState rm)
     (compileSingle isExact portIdx (callBase rm (opReadState rm)) P.opCode)
     (compileMulti isExact C portIdx (callBase rm (opReadState rm)) P.opCode)
@@ -418,6 +432,55 @@ private theorem loadHeaderCode_exec {rm : ResizeMode} {R w₂ : ℕ} (readState 
     · update_simp [u, Data.set]
     · update_simp [u, x3, x2, x1, x0, Data.set, Data.init]
 
+private theorem initStateHeaderCode_exec {B : Basis} {R w m : ℕ} (rm : ResizeMode)
+    {addr zero : Fin R} (hne : addr ≠ zero) (inp : Cslib.WordRAM.AddressSpace) (outLen : ℕ)
+    (hfit : Fits w (stateBase rm + m)) :
+    let dst : Data ThreeAddressSpacePort R :=
+      .init (callStore (zeroAddressSpace w (stateBase rm + m)) inp w outLen)
+    CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite rm)) (B := B) w
+      (initStateHeaderCode rm addr zero)
+      (.init (callStore (zeroAddressSpace w m) inp w outLen))
+      (fun z pk => z = dst ∧ ∀ p, pk p = (dst.addressSpaces p).frontier)
+      (3 * stateBase rm) := by
+  cases rm with
+  | fixed =>
+    dsimp only [initStateHeaderCode, stateBase]
+    rw [Nat.zero_add]
+    exact .skip ⟨rfl, fun _ => rfl⟩
+  | full =>
+    dsimp only [initStateHeaderCode, stateBase] at hfit ⊢
+    refine CodeExecPeak.grow_seq (n := 2)
+      (show Fits w (m + 1) from Nat.add_comm 1 m ▸ hfit) fun v t' hpush => ?_
+    obtain ⟨-, rfl⟩ := Cslib.WordRAM.AddressSpace.push?_eq_some.mp hpush
+    let x1 : Data ThreeAddressSpacePort R :=
+      ((Data.init (callStore (zeroAddressSpace w m) inp w outLen)).setAddressSpace .state
+        ⟨w, m + 1, Function.update (fun _ => 0) m v⟩).set addr m
+    have hstore : CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := B) w
+        (.op (.store .state rfl addr zero)) x1
+        (fun z pk => z = x1.write .state m 0 ∧ ∀ p, pk p = (x1.addressSpaces p).frontier) 1 := by
+      simpa [x1, Data.set, Data.setAddressSpace, Data.init, hne.symm] using
+        CodeExecPeak.store (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := B) (w := w)
+          (x := x1) (t := .state) (ht := rfl) (a := addr) (s := zero)
+          (by simp [x1, Data.set, Data.setAddressSpace])
+          (by simp [x1, Data.set, Data.setAddressSpace, Data.init, hne.symm, fits_zero])
+    refine (CodeExecPeak.seq_eq_same hstore (fun p => by rw [Data.write_frontier])
+      (CodeExecPeak.const (fits_zero w))).mono (fun _ pk ⟨hz, hpk⟩ => ⟨?_, fun p => ?_⟩) le_rfl
+    · subst hz
+      refine Data.ext (funext fun j => ?_) (funext fun p => ?_)
+      · by_cases hj : j = addr <;>
+          simp [x1, Data.set, Data.write, Data.setAddressSpace, Data.init, hj]
+      · cases p with
+        | state =>
+          simp [x1, Data.set, Data.write, Data.setAddressSpace, Data.init, callStore,
+            threeAddressSpaceStore, packDSStore, zeroAddressSpace, Function.update_idem,
+            Nat.add_comm]
+        | input | output =>
+          simp [x1, Data.set, Data.write, Data.setAddressSpace, Data.init, callStore,
+            threeAddressSpaceStore, packDSStore]
+    · rw [hpk p]
+      cases p <;> simp [x1, Data.set, Data.setAddressSpace, Data.init, callStore,
+        threeAddressSpaceStore, packDSStore, zeroAddressSpace, Nat.add_comm]
+
 private theorem storeStateLenCode_exec {R w₁ w₂ : ℕ} (rm : ResizeMode)
     {addr stReg : Fin R} {hdr : ℕ → ℕ} {yst : Cslib.WordRAM.AddressSpace}
     {z : Data ThreeAddressSpacePort R} (hw₂ : 0 < w₂) (hzb : z.Bounded w₂)
@@ -434,7 +497,7 @@ private theorem storeStateLenCode_exec {R w₁ w₂ : ℕ} (rm : ResizeMode)
   cases rm with
   | fixed =>
     refine ⟨z, .skip ⟨rfl, fun _ => rfl⟩, ?_, rfl⟩
-    exact eq_packAddressSpace_of_packed hw₂ (hzb.2 .state)
+    exact eq_packAddressSpace_of_packed hw₂ (hzb.2 .state).2
       (congrArg Cslib.WordRAM.AddressSpace.width hzst)
       (congrArg Cslib.WordRAM.AddressSpace.frontier hzst) (hzst ▸ hpk) (fun _ ha => nomatch ha)
   | full =>
@@ -450,7 +513,7 @@ private theorem storeStateLenCode_exec {R w₁ w₂ : ℕ} (rm : ResizeMode)
     have hwb := hzb.write hlt hv
     refine ⟨z.write .state (z.regs addr) (z.regs stReg), he, ?_,
       Data.write_addressSpaces_ne z (t := .state) (i := .output) (fun h => nomatch h) _ _⟩
-    refine eq_packAddressSpace_of_packed hw₂ (hwb.2 .state)
+    refine eq_packAddressSpace_of_packed hw₂ (hwb.2 .state).2
       ((Data.write_width ..).trans (congrArg Cslib.WordRAM.AddressSpace.width hzst))
       ((Data.write_frontier ..).trans (congrArg Cslib.WordRAM.AddressSpace.frontier hzst)) ?_ ?_
     · refine (hzst ▸ hpk).congr hw₂ fun a hlo _ => ?_
@@ -593,7 +656,8 @@ private theorem wrapFromInit_execPeak {isExact : Bool} {rm : ResizeMode} {readSt
         (.init tgt)
         (fun z pk => z = y' ∧
           ∀ p, pk p ≤ callBase rm readState p + packedWords (S_peak p) w₁ w₂)
-        (adjustStepFactor C w₁ w₂ (asMaxConstBits c) * T + adjustCallOverhead rm readState) ∧
+        (adjustStepFactor C w₁ w₂ (asMaxConstBits c) * T +
+          ((if readState then 14 else 13) + stateBase rm)) ∧
       CallPost rm w₁ w₂ y y' := by
   have hw₂_pos : 0 < w₂ := by omega
   have hinFr : inputBase readState ≤ (tgt .input).frontier :=
@@ -620,8 +684,8 @@ private theorem wrapFromInit_execPeak {isExact : Bool} {rm : ResizeMode} {readSt
     simp [Cond.Holds, x1, Data.set,
       show dispReg0 r C ≠ dispReg1 r C from Fin.ne_of_val_ne Nat.zero_ne_one]
   have hstep {Tb : ℕ} : 1 + (1 + (1 + (1 + ((if readState then 8 else 7) +
-      (Tb + stateBase rm))) + 2)) ≤ Tb + adjustCallOverhead rm readState := by
-    cases readState <;> simp only [adjustCallOverhead, Bool.false_eq_true, ↓reduceIte] <;> omega
+      (Tb + stateBase rm))) + 2)) ≤ Tb + ((if readState then 14 else 13) + stateBase rm) := by
+    cases readState <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
   by_cases hlt : w₂ < w₁
   · obtain ⟨u, hload, hu⟩ := loadHeaderCode_exec (rm := rm) readState (multiLayout r (3 * C))
       hw₂ hp.tgt_bounded hp.tgt_width hinFr hstFr
@@ -746,7 +810,7 @@ private theorem adjust_init_exec {isExact : Bool} {rm : ResizeMode} {C r w₁ w�
     let inp' := packInput true w₁ w₂ cert.initOutLen cert.initFrontier cert.initInput
     ∃ y' : Data ThreeAddressSpacePort (adjustRegs r C),
       CodeExecPeak w₂ (adjustDSCode isExact C P).initCode
-        (.init (callStore (zeroAddressSpace w₂ (stateBase rm + packedWords cert.initFrontier w₁ w₂))
+        (.init (callStore (zeroAddressSpace w₂ (packedWords cert.initFrontier w₁ w₂))
           inp' w₂ (packedWords cert.initOutLen w₁ w₂)))
         (fun z pk => z = y' ∧ ∀ p, pk p ≤
           threeAddressSpacePeak (stateBase rm + packedWords cert.initPeak w₁ w₂)
@@ -757,7 +821,7 @@ private theorem adjust_init_exec {isExact : Bool} {rm : ResizeMode} {C r w₁ w�
       adjustStepFactor C w₁ w₂ (asMaxConstBits P.opCode) *
           cert.potential (unpackState rm w₁ w₂ cert.initFrontier (y'.addressSpaces .state)) ≤
         adjustStepFactor C w₁ w₂ (asMaxConstBits P.opCode) * cert.initPotential := by
-  have hw₂ := three_le_of_fits_four_add hinitIn_fit.1
+  have hw₂ : 3 ≤ w₂ := hinitIn_fit.1.lt_of_pow_le (k := 2) (Nat.le_add_right 4 _)
   obtain ⟨hfit₀_src, hfit₀_tgt⟩ := fits_src_and_tgt (by omega) hfit₀ hfit₀_w₁
   obtain ⟨y, hc, hrep, hpot⟩ := cert.init_exec hfit₀_src
   rw [hout_width] at hc
@@ -774,7 +838,18 @@ private theorem adjust_init_exec {isExact : Bool} {rm : ResizeMode} {C r w₁ w�
     rintro rfl
     exact codeExecPeak_frontier_eq hc (fun _ _ h => h.1) rfl rfl
   obtain ⟨hyb, hyw⟩ := cert.bounded hrep
-  refine ⟨y', he.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, packed_peak_le hp⟩) le_rfl,
+  have hpw_le : packedWords cert.initFrontier w₁ w₂ ≤ packedWords cert.initPeak w₁ w₂ :=
+    packedWords_mono hfr_le le_rfl
+  have hpre := initStateHeaderCode_exec (B := .exact) (w := w₂)
+    (m := packedWords cert.initFrontier w₁ w₂) rm
+    (show dispReg0 r C ≠ dispReg1 r C from Fin.ne_of_val_ne Nat.zero_ne_one)
+    (packInput true w₁ w₂ cert.initOutLen cert.initFrontier cert.initInput)
+    (packedWords cert.initOutLen w₁ w₂) (by fits)
+  have hseq := CodeExecPeak.seq_eq_le
+    (hpre.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => (hp p).le⟩) le_rfl) he
+  refine ⟨y', hseq.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, packed_peak_le hp⟩) (by
+      simp only [adjustCallOverhead, ↓reduceIte]
+      omega),
     ⟨_, hrep, hfix, hst_fit, hyst⟩, ?_⟩
   rw [hyst, unpackState_packState (by omega) hyb hyw hfix]
   exact Nat.mul_le_mul_left _ hpot
@@ -830,9 +905,13 @@ private theorem adjust_step_exec {isExact : Bool} {rm : ResizeMode} {C r w₁ w�
     codeExecPeak_frontier_eq hc (fun _ _ h => h.1) rfl rfl
   have hout_eq : unpackAddressSpace 0 w₁ w₂ (cert.outLen o) (y'.addressSpaces .output) =
       y.addressSpaces .output :=
-    houtFr ▸ unpackAddressSpace_of_packed (hyb.2 .output) hyoutw hyout
+    houtFr ▸ unpackAddressSpace_of_packed (hyb.2 .output).2 hyoutw hyout
   obtain ⟨hystb, hystw⟩ := cert.bounded hrep'
-  refine ⟨y', s', a, _, he.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, packed_peak_le hp⟩) le_rfl,
+  refine ⟨y', s', a,
+    adjustStepFactor C w₁ w₂ (asMaxConstBits P.opCode) * n +
+      adjustCallOverhead rm (opReadState rm),
+    he.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, packed_peak_le hp⟩)
+      (Nat.add_le_add_left (by cases rm <;> exact le_rfl) _),
     hstep, by rw [hout_eq, hdec], ⟨_, hrep', hfix', hst'_fit, hyst⟩, ?_⟩
   rw [hyst, unpackState_packState hw₂_pos hystb hystw hfix',
     unpackState_packState hw₂_pos hstb hstw hfix]
@@ -847,7 +926,11 @@ private theorem adjust_step_exec {isExact : Bool} {rm : ResizeMode} {C r w₁ w�
 
 The `4`-word initialization header requirement `hinitIn_fit` entails `3 ≤ w₂`, so no separate
 lower bound on `w₂` is needed and arbitrary `cert.initFrontier` values are supported without
-requiring `cert.initFrontier = 0`. Both `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂` (when
+requiring `cert.initFrontier = 0`. In both modes `initFrontier` is
+`packedWords cert.initFrontier w₁ w₂` (preserving `initFrontier = 0` when `cert.initFrontier = 0`):
+on `.full`, `initCode` grows and zeroes the `1`-word `.state[0]` header cell (accounted for in
+`adjustCallOverhead .full true`), while `initPeak`, `spaceBound`, and `peakSpaceBound` include
+`stateBase rm`. Both `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂` (when
 `w₂ ≤ w₁`, the source fit follows from the packed target peak fit via `le_packedWords_of_le`), and
 both `hC` and `hw₁_fit` are guarded by `w₂ < w₁` (when `w₁ ≤ w₂`, the single-word branch runs and
 `Fits w₂ w₁` follows from `fits_self w₂`). -/
@@ -877,7 +960,7 @@ both `hC` and `hw₁_fit` are guarded by `w₂ < w₁` (when `w₁ ≤ w₂`, th
     StateTransitionImpl (adjustDSCode isExact C P) D w₂ w₂ s₀ where
   spaceBound s := stateBase rm + packedWords (cert.spaceBound s) w₁ w₂
   peakSpaceBound s o := stateBase rm + packedWords (cert.peakSpaceBound s o) w₁ w₂
-  initFrontier := stateBase rm + packedWords cert.initFrontier w₁ w₂
+  initFrontier := packedWords cert.initFrontier w₁ w₂
   initPeak := stateBase rm + packedWords cert.initPeak w₁ w₂
   initTime :=
     adjustStepFactor C w₁ w₂ (asMaxConstBits P.initCode) * cert.initTime +
@@ -899,15 +982,16 @@ both `hC` and `hw₁_fit` are guarded by `w₂ < w₁` (when `w₁ ≤ w₂`, th
   outLen o := packedWords (cert.outLen o) w₁ w₂
   decodeOp o out' := cert.decodeOp o (unpackAddressSpace 0 w₁ w₂ (cert.outLen o) out')
   initInput_bounded := by
-    have hw₂ := three_le_of_fits_four_add hinitIn_fit.1
-    exact packInput_bounded (by omega)
+    exact packInput_bounded
+      (hinitIn_fit.1.lt_of_pow_le (k := 0) (Nat.le_add_right_of_le (by decide : 2 ^ 0 ≤ 4)))
   encodeOp_bounded _ _ := by
-    have hw₂ := three_le_of_fits_four_add hinitIn_fit.1
-    exact packInput_bounded (by omega)
+    exact packInput_bounded
+      (hinitIn_fit.1.lt_of_pow_le (k := 0) (Nat.le_add_right_of_le (by decide : 2 ^ 0 ≤ 4)))
   bounded := by
     rintro _ _ ⟨_, _, _, hstf, rfl⟩
-    have hw₂ := three_le_of_fits_four_add hinitIn_fit.1
-    exact ⟨packAddressSpace_bounded (by omega) (fun _ _ => hstf), rfl⟩
+    exact ⟨packAddressSpace_bounded
+      (hinitIn_fit.1.lt_of_pow_le (k := 0) (Nat.le_add_right_of_le (by decide : 2 ^ 0 ≤ 4)))
+      (fun _ _ => hstf), rfl⟩
   frontier_le := by
     rintro s _ ⟨st, hrep, _, _, rfl⟩
     exact Nat.add_le_add_left (packedWords_mono (cert.frontier_le hrep) le_rfl) _
@@ -915,7 +999,8 @@ both `hC` and `hw₁_fit` are guarded by `w₂ < w₁` (when `w₁ ≤ w₂`, th
     exact adjust_init_exec cert hC hw₁_fit hinitIn_width hout_width hinitIn_fit
       (hinitOut_fit hfit₀) (fun hlt => hfit₀_w₁ hlt hfit₀) hfit₀
   step_exec o hr hv hfit := by
-    exact adjust_step_exec cert o (three_le_of_fits_four_add hinitIn_fit.1) hC hw₁_fit
+    exact adjust_step_exec cert o (hinitIn_fit.1.lt_of_pow_le (k := 2) (Nat.le_add_right 4 _))
+      hC hw₁_fit
       hout_width (henc_width o hv) (hopIn_fit o hv hfit) (hopOut_fit o hv hfit)
       (fun hlt {_} hrep => hpeak_w₁ hlt o hrep hv hfit) hr hv hfit
 
@@ -931,10 +1016,7 @@ private abbrev exCellSpec (w : ℕ) : StateTransitionSpec where
   step _ o s' a := s' = o ∧ a = o
 
 private def exCellCode (rm : ResizeMode) (isExact : Bool) : DSCode rm (wordBasis isExact) 2 where
-  initCode :=
-    match rm with
-    | .fixed => .skip
-    | .full => .seq (.grow 0 .state rfl) (.op (.store .state rfl 0 1))
+  initCode := initStateHeaderCode rm 0 1
   opCode :=
     .seq (.op (.load 1 .input 0)) <|
     .seq (.op (.store .state rfl 0 1)) <|
@@ -943,42 +1025,21 @@ private def exCellCode (rm : ResizeMode) (isExact : Bool) : DSCode rm (wordBasis
 private theorem exCell_init_exec (rm : ResizeMode) (isExact : Bool) (w : ℕ) (hfit : Fits w 1) :
     ∃ y : Data ThreeAddressSpacePort 2,
       CodeExecPeak w (exCellCode rm isExact).initCode
-        (.init (callStore (zeroAddressSpace w (match rm with | .fixed => 1 | .full => 0))
-          (.empty w) w 0))
+        (.init (callStore (zeroAddressSpace w (1 - stateBase rm)) (.empty w) w 0))
         (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 1 0 0 p)
-        (match rm with | .fixed => 0 | .full => 2) ∧
+        (3 * stateBase rm) ∧
       ((y.addressSpaces .state).Bounded ∧ (y.addressSpaces .state).width = w ∧
         (y.addressSpaces .state).frontier = 1 ∧ (y.addressSpaces .state).mem 0 = 0) ∧
       0 ≤ 0 := by
-  cases rm with
-  | fixed =>
-    exact ⟨_, .skip ⟨rfl, fun p => by cases p <;> exact le_rfl⟩,
-      ⟨bounded_zeroAddressSpace w 1, rfl, rfl, rfl⟩, le_rfl⟩
-  | full =>
-    dsimp only [exCellCode]
-    let y : Data ThreeAddressSpacePort 2 :=
-      .init (callStore (zeroAddressSpace w 1) (.empty w) w 0)
-    refine ⟨y, CodeExecPeak.grow_seq (n := 1) hfit fun v t' hpush => ?_,
-      ⟨bounded_zeroAddressSpace w 1, rfl, rfl, rfl⟩, le_rfl⟩
-    obtain ⟨-, rfl⟩ := Cslib.WordRAM.AddressSpace.push?_eq_some.mp hpush
-    refine (CodeExecPeak.store (ht := rfl) (a := 0) (s := 1)
-      (by simp [Data.set, Data.setAddressSpace, callStore, threeAddressSpaceStore,
-        zeroAddressSpace])
-      (by simp [Data.set, Data.setAddressSpace, Data.init, fits_zero])).mono
-      (fun _ pk ⟨hz, hpk⟩ => ⟨?_, fun p => ?_⟩) le_rfl
-    · subst hz
-      refine Data.ext (funext fun j => by fin_cases j <;> rfl) (funext fun p => ?_)
-      cases p with
-      | state =>
-        simp [y, Data.write, Data.set, Data.setAddressSpace, Data.init, callStore,
-          threeAddressSpaceStore, packDSStore, zeroAddressSpace, Function.update_idem]
-      | input | output =>
-        simp [y, Data.write, Data.set, Data.setAddressSpace, Data.init, callStore,
-          threeAddressSpaceStore, packDSStore]
-    · rw [hpk p]
-      cases p <;> simp [Data.set, Data.setAddressSpace, Data.init, callStore,
-        threeAddressSpaceStore, packDSStore, zeroAddressSpace, threeAddressSpacePeak,
-        Cslib.WordRAM.AddressSpace.empty]
+  have hsum : stateBase rm + (1 - stateBase rm) = 1 := by cases rm <;> rfl
+  have he := initStateHeaderCode_exec (B := wordBasis isExact) (m := 1 - stateBase rm) rm
+    (addr := (0 : Fin 2)) (zero := 1) (by decide) (.empty w) 0 (hsum.symm ▸ hfit)
+  dsimp only at he
+  rw [hsum] at he
+  refine ⟨_, he.mono (fun _ pk ⟨hz, hpk⟩ => ⟨hz, fun p => ?_⟩) le_rfl,
+    ⟨bounded_zeroAddressSpace w 1, rfl, rfl, rfl⟩, le_rfl⟩
+  rw [hpk p]
+  cases p <;> exact le_rfl
 
 private theorem exCell_step_exec (rm : ResizeMode) (isExact : Bool) (w : ℕ)
     {s : ℕ} {st : Cslib.WordRAM.AddressSpace} (o : ℕ)
@@ -1032,9 +1093,9 @@ private abbrev exCellCert (rm : ResizeMode) (isExact : Bool) (w : ℕ) :
     StateTransitionImpl (exCellCode rm isExact) (exCellSpec w) w w 0 where
   spaceBound _ := 1
   peakSpaceBound _ _ := 1
-  initFrontier := match rm with | .fixed => 1 | .full => 0
+  initFrontier := 1 - stateBase rm
   initPeak := 1
-  initTime := match rm with | .fixed => 0 | .full => 2
+  initTime := 3 * stateBase rm
   charge _ _ := 3
   rep s st := st.Bounded ∧ st.width = w ∧ st.frontier = 1 ∧ st.mem 0 = s
   initInput := .empty w
@@ -1076,13 +1137,13 @@ private example (isExact : Bool) :
           show PackedPortFits (inputBase false) 5 3 1 from ⟨by decide, fun h => by omega⟩)
         (fun _ _ _ => show PackedPortFits 0 5 3 1 from ⟨by decide, fun h => by omega⟩)
         (fun h => by omega)).toStandard
-    (C₁.spaceBound 0 = 2 ∧ C₁.peakSpaceBound 0 3 = 2 ∧
+    (C₁.initFrontier = 0 ∧ C₁.spaceBound 0 = 2 ∧ C₁.peakSpaceBound 0 3 = 2 ∧
       ∃ fin₀ tr s_fin st_fin t,
         DemonicHaltsPeak 4 P.initProg (.init C₁.initStore)
           (fun s pk => s = fin₀ ∧ ∀ p, pk p ≤ C₁.initPeakBound p) (C₁.initTime + 1) ∧
         C₁.ExecProgramSteps P.opProg 0 (fin₀ .state) [3] tr s_fin st_fin t ∧
         tr = [⟨3, 3, 3⟩]) ∧
-    (C₂.spaceBound 0 = 3 ∧ C₂.peakSpaceBound 0 21 = 3 ∧
+    (C₂.initFrontier = 0 ∧ C₂.spaceBound 0 = 3 ∧ C₂.peakSpaceBound 0 21 = 3 ∧
       ∃ fin₀ tr s_fin st_fin t,
         DemonicHaltsPeak 3 P.initProg (.init C₂.initStore)
           (fun s pk => s = fin₀ ∧ ∀ p, pk p ≤ C₂.initPeakBound p) (C₂.initTime + 1) ∧
@@ -1099,8 +1160,8 @@ private example (isExact : Bool) :
       ⟨hf2, fun _ _ _ => trivial⟩
   have hb1 : stateBase .full + packedWords 1 2 4 = 2 := by decide
   have hb2 : stateBase .full + packedWords 1 5 3 = 3 := by decide
-  refine ⟨⟨hb1, hb1, f₁, tr₁, s₁, st₁, t₁, hi₁, hs₁, ?_⟩,
-    ⟨hb2, hb2, f₂, tr₂, s₂, st₂, t₂, hi₂, hs₂, ?_⟩⟩
+  refine ⟨⟨show packedWords 0 2 4 = 0 by decide, hb1, hb1, f₁, tr₁, s₁, st₁, t₁, hi₁, hs₁, ?_⟩,
+    ⟨show packedWords 0 5 3 = 0 by decide, hb2, hb2, f₂, tr₂, s₂, st₂, t₂, hi₂, hs₂, ?_⟩⟩
   · cases hs₁ with
     | cons _ hstep _ _ hrest =>
       cases hrest
@@ -1117,7 +1178,7 @@ private example (isExact : Bool) :
 private example (isExact : Bool) :
     let P := adjustDSCode isExact 0 (exCellCode .full isExact)
     let C : StateTransitionImpl P (exCellSpec 2) 4 4 0 := exCellGrowCert 0 isExact
-    Fits 4 C.initPeak ∧
+    C.initFrontier = 0 ∧ Fits 4 C.initPeak ∧
       ∃ y₀ : Data ThreeAddressSpacePort (adjustRegs 2 0),
         CodeExecPeak 4 P.initCode (.init C.initStore)
           (fun z pk => z = y₀ ∧ ∀ p, pk p ≤ C.initPeakBound p) C.initTime ∧
@@ -1125,7 +1186,7 @@ private example (isExact : Bool) :
   intro P C
   have hfit : Fits 4 C.initPeak := show Fits 4 (stateBase .full + packedWords 1 2 4) by decide
   obtain ⟨y₀, he₀, hr₀, _⟩ := C.init_exec hfit
-  exact ⟨hfit, y₀, he₀, hr₀⟩
+  exact ⟨show packedWords 0 2 4 = 0 by decide, hfit, y₀, he₀, hr₀⟩
 
 -- `.fixed` witness with `initFrontier = 1` (`5 -> 3`): zero header slack on `.state` and recovery
 -- of `initFrontier` from `.input[3]` across `init_exec` and `step_exec`.
@@ -1155,7 +1216,7 @@ private example (isExact : Bool) :
   obtain ⟨y₀, he₀, hr₀, _⟩ := C.init_exec hf
   obtain ⟨y₁, _, a, n, he₁, ⟨_, rfl⟩, hdec, ⟨st, hst, _, _, hsteq⟩, _⟩ :=
     C.step_exec 21 hr₀ (show Fits 5 21 by decide) hf
-  exact ⟨rfl, hb, hb, hf, y₀, y₁, n, he₀, he₁, hdec,
+  exact ⟨rfl, show packedWords 1 5 3 = 2 by decide, hb, hf, y₀, y₁, n, he₀, he₁, hdec,
     by simp [hsteq, packState, packAddressSpace, stateBase, hst.2.2.1, packedWords]⟩
 
 private abbrev exZeroSpec : StateTransitionSpec where
@@ -1202,7 +1263,7 @@ private example (isExact : Bool) :
           show PackedPortFits (inputBase true) 0 3 0 from ⟨by decide, fun _ => by decide⟩)
         (fun _ _ _ => show PackedPortFits 0 0 3 0 from ⟨by decide, fun _ => by decide⟩)
         (fun _ {_ _} _ _ _ _ => show Fits 0 0 by decide)
-    C.spaceBound () = 0 ∧ Fits 3 C.initPeak ∧
+    C.initFrontier = 0 ∧ C.spaceBound () = 0 ∧ Fits 3 C.initPeak ∧
       ∃ y₀ : Data ThreeAddressSpacePort (adjustRegs 0 0),
         CodeExecPeak 3 P.initCode (.init C.initStore)
           (fun z pk => z = y₀ ∧ ∀ p, pk p ≤ C.initPeakBound p) C.initTime ∧
@@ -1210,7 +1271,8 @@ private example (isExact : Bool) :
   intro P C
   have hfit : Fits 3 C.initPeak := show Fits 3 (stateBase .fixed + packedWords 0 0 3) by decide
   obtain ⟨y₀, he₀, hr₀, _⟩ := C.init_exec hfit
-  exact ⟨show stateBase .fixed + packedWords 0 0 3 = 0 by decide, hfit, y₀, he₀, hr₀⟩
+  exact ⟨show packedWords 0 0 3 = 0 by decide,
+    show stateBase .fixed + packedWords 0 0 3 = 0 by decide, hfit, y₀, he₀, hr₀⟩
 
 end Examples
 
