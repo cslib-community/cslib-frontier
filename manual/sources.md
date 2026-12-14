@@ -1888,7 +1888,7 @@ Cited in [BonehBoyenIBE.lean](../CslibFrontier/Crypto/Computational/BonehBoyenIB
 Dan Boneh, Xavier Boyen, and Eu-Jin Goh.
 "Hierarchical Identity Based Encryption with Constant Size Ciphertext."
 *Advances in Cryptology – EUROCRYPT 2005*, LNCS 3494, Springer, 2005, pp. 440–456 (bibliography key `BonehBoyenGoh2005`). https://doi.org/10.1007/11426639_27 . Bibliographic metadata checked via web/DOI summaries on 2026-12-09 UTC; full proceedings PDF not inspected firsthand on disk, so no internal section, theorem, or page locators are asserted.
-Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean) and [BBGHIBE/Concrete.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Concrete.lean) for the constant-size-ciphertext HIBE construction and fixed-group selective-ID reduction step.
+Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean), [BBGHIBE/Scheme.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Scheme.lean), and [BBGHIBE/Security.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Security.lean) for the constant-size-ciphertext HIBE construction, word-level scheme, and certified selective-ID reduction step to `BGWBroadcastEnc.DecisionBDHEHard`.
 
 <a id="bonehboyenshacham2004"></a>
 ## bonehboyenshacham2004
@@ -7333,6 +7333,14 @@ Texts in Theoretical Computer Science, An EATCS Series, Springer, 2004 (bibliogr
 Author's complete PDF dated February 7, 2012: https://homepages.inf.ed.ac.uk/libkin/fmt/fmt.pdf (326 PDF pages; printed page equals PDF page minus 12 across Chapters 1–14; SHA-256 `dac2cdd4073f02322abea44e9ccbbb1a5afec576e99edb2483ac138d10853921`).
 Checked firsthand on 2026-11-29 UTC across all 14 chapters (278 numbered definitions, theorems, propositions, lemmas, corollaries, and claims plus 208 end-of-chapter exercises including all 10 starred open problems).
 Statement-level coverage audit: [results/libkin-2004.md](../results/libkin-2004.md).
+
+<a id="lidengwang1994"></a>
+## lidengwang1994
+
+Yuan-Xing Li, Robert H. Deng, and Xin-Mei Wang.
+"On the Equivalence of McEliece's and Niederreiter's Public-Key Cryptosystems."
+*IEEE Transactions on Information Theory* 40(1), 271–273, 1994 (bibliography key `LiDengWang1994`). https://doi.org/10.1109/18.272496 . Bibliographic metadata checked via search records only; the paywalled IEEE full text was not inspected locally, so internal section and theorem locators are not claimed.
+Cited in [WordEquivalence.lean](../CslibFrontier/Crypto/Protocols/McEliece/WordEquivalence.lean) and registered in [McElieceNiederreiterEquivalence.lean](../CslibFrontierResults/Entries/McElieceNiederreiterEquivalence.lean) for `wordMcElieceOWCPA_iff_wordNiederreiterOWCPA`.
 
 <a id="liebrobinson1972"></a>
 ## liebrobinson1972
