@@ -3482,10 +3482,10 @@ private theorem verifierWithLineCheck_prefixed_eq_map_finalInputClaim (C : ℕ �
   · simp only [map_bind, Functor.map_map]
   · simp [InputTableClaim.accepts]
 
-/-- Given an oracle-PPT opening phase `openInst` producing `Instance ℕ` (with `input := []` and
-`claimedOutput := [1]`) from `n = w.length` and a poly-time `p`-dependent input prefix
-`prefixInput`, running `verifierWithLineCheck` on `prefixInput inst.modulus ++ w.map Bool.toNat`
-has a single halting oracle clock `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`. -/
+/-- Given an oracle-PPT opening phase `openInst` producing `Instance ℕ` (with `input := []`) from
+`n = w.length` and a poly-time `p`-dependent input prefix `prefixInput`, running
+`verifierWithLineCheck` on `prefixInput inst.modulus ++ w.map Bool.toNat` has a single halting
+oracle clock `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`. -/
 theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
@@ -3500,7 +3500,7 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
     (hopen_idx : ∀ n (State : Type)
       (oracle : Unit × List Bool → StateT State PMF (List Bool)) s z,
       z ∈ (ProbOracleComp.runWith oracle (openInst n) s).support →
-        z.1.index = n ∧ z.1.input = [] ∧ z.1.claimedOutput = [1])
+        z.1.index = n ∧ z.1.input = [])
     (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hwidth : ∀ n, 2 ^ (C n).width 0 ≤ S n)
     (hopen_mod : ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧
       ∀ n (State : Type) (oracle : Unit × List Bool → StateT State PMF (List Bool)) s z,
@@ -3563,7 +3563,7 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
         simp only [map_bind, ProbOracleComp.runWith_bind]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨inst, s₁⟩ hinst => ?_
         rw [verifierWithLineCheck_prefixed_eq_map_finalInputClaim C check prefixInput inst
-          (hopen_idx w.length State oracle s (inst, s₁) hinst).2.1 w, ProbOracleComp.runWith_map]),
+          (hopen_idx w.length State oracle s (inst, s₁) hinst).2 w, ProbOracleComp.runWith_map]),
     hQ, fun w => ?_⟩
   have hle := hQle w.length
   dsimp only [finish] at hle ⊢

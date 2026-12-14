@@ -317,7 +317,7 @@ theorem exists_time_primeGKRVerifier (C : ℕ → LayeredCircuit)
     (isOraclePPTOn_primeOpenInst C hd hw hpad)
     (fun n State oracle s z hz =>
       let h := primeOpenInst_support C n oracle s z hz
-      ⟨h.1, h.2.1, h.2.2.1⟩)
+      ⟨h.1, h.2.1⟩)
     S hn (fun n => hwidth n 0 (Nat.zero_le _))
     ⟨fun s => 8 * (1 + s + 5 * s * s), by fun_prop, fun n State oracle s z hz =>
       (primeOpenInst_support C n oracle s z hz).2.2.2.1.trans
