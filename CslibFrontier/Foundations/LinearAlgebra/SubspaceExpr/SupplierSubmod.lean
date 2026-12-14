@@ -16,15 +16,15 @@ import Mathlib.Topology.Algebra.Module.Cardinality
 /-!
 # Diminishing increments of the threshold rank
 
-The threshold rank of a supplier value has *diminishing increments*: adjoining a supplier `u`
-gains less rank to a larger list, `r(L' ∪ u) - r(L') ≤ r(L ∪ u) - r(L)` for `L ⊆ L'`
+Adjoining a supplier `u` gains at most as much rank on the larger list as on the smaller
+one. For `L ⊆ L'` this gives `r(L' ∪ u) - r(L') ≤ r(L ∪ u) - r(L)`
 (`Cslib.SubspaceExpr.SupplierValue.rank_submod_one`) [OpenAI2026HamiltonianPermanent,
 Lemma 9.1].
 
-The proof follows the paper. Shorten `u` towards the root: the added rank stays constant by
-dilation invariance. Lowering all ordinary biases by `x` and the bias of `u` by `z` gives a convex
-function `F(x, z)` of the rooted value whose diagonal derivative is the negated rank; the
-sublinearity of one-sided directional derivatives bounds the rank between the bias derivatives
+Shortening `u` towards the root preserves the added rank by dilation invariance.
+Lowering the ordinary biases by `x` and the bias of `u` by `z` gives a convex function
+`F(x, z)` whose diagonal derivative is the negated rank. Sublinearity of one-sided
+directional derivatives bounds the rank between the bias derivatives
 of `u` and the derivative in the other biases. As the shortened supplier approaches the root it
 becomes redundant, so the latter derivatives converge to the negated rank of the list without
 `u`, at biases where the rooted value is differentiable. Raising the bias of `u` amounts to adding
@@ -60,44 +60,6 @@ variable {Y : Type*} [TopologicalSpace Y] {C : SiteCone Y}
 variable {E : Type u} [AddCommGroup E] [Module K E] [FiniteDimensional K E]
 variable {σ : Type v} [Fintype σ]
 
-/-! ### Convexity in affine families of biases -/
-
-/-- The value is convex along affine families of biases with fixed sites. -/
-private theorem convexOn_val_affine {τ : Type v} [Fintype τ]
-    (A : τ → Submodule K E) (hA : ⨆ s, A s = ⊤)
-    (labf : ℝ → τ → Y × ℝ) (ys : τ → Y) (b v : τ → ℝ)
-    (h : ∀ x s, labf x s = (ys s, b s + x * v s)) :
-    ConvexOn ℝ univ fun x => V.val A (labf x) := by
-  refine ⟨convex_univ, fun x _ x' _ a a' ha ha' haa' => ?_⟩
-  have hc := V.val_convex A (labf x) (labf x') hA a' ha' (by linarith)
-  have hlab : (fun s => (C.geo (labf x s).1 (labf x' s).1 a', (1 - a') * (labf x s).2 +
-      a' * (labf x' s).2)) = labf (a • x + a' • x') := by
-    funext s
-    rw [h, h, h]
-    simp only [C.geo_self, smul_eq_mul]
-    ext <;> simp only
-    rw [show a = 1 - a' by linarith]
-    ring
-  rw [hlab, show 1 - a' = a by linarith] at hc
-  simpa [smul_eq_mul] using hc
-
-/-- The value at the midpoint of two bias vectors with fixed sites. -/
-private theorem val_mid {τ : Type v} [Fintype τ] (A : τ → Submodule K E) (hA : ⨆ s, A s = ⊤)
-    (l₀ l₁ lm : τ → Y × ℝ) (hs : ∀ s, (l₀ s).1 = (lm s).1 ∧ (l₁ s).1 = (lm s).1)
-    (hb : ∀ s, (lm s).2 = ((l₀ s).2 + (l₁ s).2) / 2) :
-    V.val A lm ≤ (V.val A l₀ + V.val A l₁) / 2 := by
-  have hc := V.val_convex A l₀ l₁ hA (1 / 2) (by norm_num) (by norm_num)
-  have hlab : (fun s => (C.geo (l₀ s).1 (l₁ s).1 (1 / 2), (1 - 1 / 2) * (l₀ s).2 +
-      1 / 2 * (l₁ s).2)) = lm := by
-    funext s
-    rw [(hs s).1, (hs s).2, C.geo_self]
-    ext
-    · rfl
-    · simp only [hb s]
-      ring
-  rw [hlab] at hc
-  linarith
-
 /-! ### One-sided derivatives along shifted arguments -/
 
 open scoped Pointwise
@@ -109,18 +71,6 @@ private theorem translate_Ioi (x : ℝ) : x +ᵥ Ioi (0 : ℝ) = Ioi x := by
 private theorem translate_Iio (x : ℝ) : x +ᵥ Iio (0 : ℝ) = Iio x := by
   change (fun y => x + y) '' Iio 0 = _
   simp
-
-omit [Fintype σ] in
-/-- Comparing right derivatives through slopes, at any point. -/
-private theorem rightDeriv_le_of_slope_le_at {f g : ℝ → ℝ} (hf : ConvexOn ℝ univ f)
-    (hg : ConvexOn ℝ univ g) (τ : ℝ) (h : ∀ t > 0, f (τ + t) - f τ ≤ g (τ + t) - g τ) :
-    derivWithin f (Ioi τ) τ ≤ derivWithin g (Ioi τ) τ := by
-  refine le_of_tendsto_of_tendsto (hf.tendsto_slope_right τ) (hg.tendsto_slope_right τ) ?_
-  filter_upwards [self_mem_nhdsWithin] with t ht
-  have hpos : 0 < t - τ := sub_pos.mpr ht
-  simp only [slope_def_field]
-  apply div_le_div_of_nonneg_right _ hpos.le
-  simpa using h _ hpos
 
 /-! ### Lowered values -/
 
@@ -164,6 +114,8 @@ private theorem lowVal_diff (h : derivWithin (V.rootVal A lab) (Iio 0) 0 =
 
 /-! ### Two lowered biases -/
 
+section
+
 variable (W : Submodule K E) (y' : Y) (τ₀ : ℝ)
 
 /-- `F(x, z)`: the rooted value of `L ∪ (W, y', τ₀)` at root bias `0` after lowering the ordinary
@@ -174,19 +126,6 @@ private noncomputable def twoVal (x z : ℝ) : ℝ :=
 /-- The rooted value of `L ∪ (W, y', τ)` as a function of the bias `τ`. -/
 private noncomputable def psi (τ : ℝ) : ℝ :=
   V.rootVal (Sum.elim A fun _ : PUnit.{v+1} => W) (Sum.elim lab fun _ => (y', τ)) 0
-
-private theorem twoVal_mid {x z x₁ z₁ x₂ z₂ : ℝ} (hx : x = (x₁ + x₂) / 2) (hz : z = (z₁ + z₂) / 2) :
-    V.twoVal A lab W y' τ₀ x z ≤
-      (V.twoVal A lab W y' τ₀ x₁ z₁ + V.twoVal A lab W y' τ₀ x₂ z₂) / 2 := by
-  refine V.val_mid _ (iSup_root _) _ _ _ (fun i => ⟨?_, ?_⟩) fun i => ?_
-  · rcases i with (i | i) | i <;> rfl
-  · rcases i with (i | i) | i <;> rfl
-  · rcases i with (i | i) | i
-    · simp only [Sum.elim_inl, lower, hx]
-      ring
-    · simp only [Sum.elim_inl, Sum.elim_inr, hz]
-      ring
-    · simp
 
 private theorem convexOn_twoVal_line (x₀ z₀ a b : ℝ) :
     ConvexOn ℝ univ fun t => V.twoVal A lab W y' τ₀ (x₀ + t * a) (z₀ + t * b) :=
@@ -202,6 +141,18 @@ private theorem convexOn_twoVal_line (x₀ z₀ a b : ℝ) :
         ext <;> simp only
         ring
       · simp
+
+private theorem twoVal_mid {x z x₁ z₁ x₂ z₂ : ℝ} (hx : x = (x₁ + x₂) / 2) (hz : z = (z₁ + z₂) / 2) :
+    V.twoVal A lab W y' τ₀ x z ≤
+      (V.twoVal A lab W y' τ₀ x₁ z₁ + V.twoVal A lab W y' τ₀ x₂ z₂) / 2 := by
+  have h := (V.convexOn_twoVal_line A lab W y' τ₀ x₁ z₁ (x₂ - x₁) (z₂ - z₁)).2
+    (mem_univ 0) (mem_univ 1) (half_pos zero_lt_one).le (half_pos zero_lt_one).le
+    (add_halves _)
+  simp only [smul_eq_mul, mul_zero, mul_one, zero_add, zero_mul, add_zero, one_mul,
+    add_sub_cancel] at h
+  rw [show x₁ + 1 / 2 * (x₂ - x₁) = x by linarith,
+    show z₁ + 1 / 2 * (z₂ - z₁) = z by linarith] at h
+  linarith
 
 private theorem convexOn_psi : ConvexOn ℝ univ (V.psi A lab W y') :=
   V.convexOn_val_affine _ (iSup_root _) _
@@ -288,7 +239,7 @@ the diminishing increments of the value. -/
 private theorem rightDeriv_psi_le {σ' : Type v} [Fintype σ'] (A' : σ' → Submodule K E)
     (lab' : σ' → Y × ℝ) (hLL' : ∀ ℓ, labSum A lab ℓ ≤ labSum A' lab' ℓ) (τ : ℝ) :
     derivWithin (V.psi A' lab' W y') (Ioi τ) τ ≤ derivWithin (V.psi A lab W y') (Ioi τ) τ := by
-  refine rightDeriv_le_of_slope_le_at (V.convexOn_psi A' lab' W y') (V.convexOn_psi A lab W y') τ
+  refine (V.convexOn_psi A' lab' W y').rightDeriv_le_of_slope_le (V.convexOn_psi A lab W y') τ
     fun t ht => ?_
   rw [← V.val_psi_add A lab W y' τ ht.le, ← V.val_psi_add A' lab' W y' τ ht.le, psi, psi,
     rootVal, rootVal]
@@ -379,18 +330,14 @@ private theorem rank_submod_good {σ' : Type v} [Fintype σ']
   have := ge_of_tendsto' hlim hk
   linarith
 
+end
+
 omit [Fintype σ] [TopologicalSpace Y] [FiniteDimensional K E] in
 private theorem labSum_lower (c : ℝ) (y₀ : Y) (b : ℝ) :
     labSum A (lower lab c) (y₀, b) = labSum A lab (y₀, b + c) := by
   simp only [labSum, lower]
   refine iSup_congr fun s => iSup_congr_Prop ?_ fun _ => rfl
-  constructor
-  · intro h
-    rw [Prod.mk.injEq] at h ⊢
-    exact ⟨h.1, by linarith [h.2]⟩
-  · intro h
-    rw [Prod.mk.injEq] at h ⊢
-    exact ⟨h.1, by linarith [h.2]⟩
+  simp only [Prod.ext_iff, sub_eq_iff_eq_add]
 
 private theorem rootVal_lower_fun (c : ℝ) :
     V.rootVal A (lower lab c) = fun s => V.rootVal A lab (s + c) - c * finrank K E :=
@@ -413,10 +360,10 @@ private theorem exists_rank_lower {ε : ℝ} (hε : 0 < ε) :
     (ht (Ioi_mem_nhds (sub_lt_self _ hε)))
   exact ⟨δ, hδ, fun c hc hcd => hh ⟨hc, hcd⟩⟩
 
-/-- **Diminishing increments of the threshold rank** [OpenAI2026HamiltonianPermanent,
-Lemma 9.1]: adjoining a supplier `u = (W, y, θ)` gains less rank to a larger list. -/
+/-- Adjoining a supplier `(W, y, θ)` gains at most as much threshold rank on the larger
+list as on the smaller one [OpenAI2026HamiltonianPermanent, Lemma 9.1]. -/
 theorem rank_submod_one {σ' : Type v} [Fintype σ'] (A' : σ' → Submodule K E) (lab' : σ' → Y × ℝ)
-    (hLL' : ∀ ℓ, labSum A lab ℓ ≤ labSum A' lab' ℓ) (y : Y) (θ : ℝ) :
+    (hLL' : ∀ ℓ, labSum A lab ℓ ≤ labSum A' lab' ℓ) (W : Submodule K E) (y : Y) (θ : ℝ) :
     V.rank (Sum.elim A' fun _ : PUnit.{v+1} => W) (Sum.elim lab' fun _ => (y, θ)) - V.rank A' lab' ≤
       V.rank (Sum.elim A fun _ : PUnit.{v+1} => W) (Sum.elim lab fun _ => (y, θ)) -
         V.rank A lab := by
