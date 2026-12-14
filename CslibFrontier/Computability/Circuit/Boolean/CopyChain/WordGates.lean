@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.GateRows
+public import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 import CslibFrontier.Computability.Circuit.Program
@@ -209,14 +210,6 @@ end Cslib.Circuits.Boolean
 namespace Cslib.Circuits
 
 open Boolean
-
-/-- Every argument number in the program's code names an input or gate. -/
-theorem Program.code_arguments_lt {σ : Signature} {n k : ℕ} (p : Program σ n k) :
-    ∀ gate ∈ p.code, ∀ j ∈ gate.2, j < n + p.code.length := by
-  rw [p.length_code, p.code_eq_ofFn_lines, List.forall_mem_ofFn_iff]
-  intro i
-  have hl : (Line.ofCode n k (p.lines i).code).isSome := by simp
-  exact (Line.isSome_ofCode_iff.mp hl).2
 
 /-- A width that fits the copy-chain budget also fits the original program wires. -/
 theorem Program.copyChainWordRoom {σ : Signature} {n k w : ℕ} (p : Program σ n k)
