@@ -114,12 +114,12 @@ instances `0, 1, 2` at the start of `SlotMeta`. -/
 @[expose] def vbaSlice012Words (p : KickTreeParams) (ell : ℕ) : ℕ :=
   ((3 * vbaSlicePages p ell) * vbaPageBits ell) / p.w + 2
 
-/-- Total word count `64 + 32 * auxRegionWords w n_max + occWords p + vbaSlice012Words p ell`
+/-- Total word count `headerWords + auxTotalWords w n_max + occWords p + vbaSlice012Words p ell`
 of the word-aligned frozen metadata snapshot saved before an in-place rehash attempt. -/
 @[expose] def rehashSnapWords (c U V w k n_max : ℕ) : ℕ :=
   let p := largeParams c U V w k n_max
   let ell := Dynamic.logLogFactor n_max
-  64 + 32 * auxRegionWords w n_max + occWords p + vbaSlice012Words p ell
+  headerWords + auxTotalWords w n_max + occWords p + vbaSlice012Words p ell
 
 /-- Word offset of the frozen metadata snapshot during an in-place rehash attempt: placed in the
 unused tail of `SlotMeta` after `vbaSlice012Words` whenever `metaWords` has room, and otherwise
@@ -151,10 +151,10 @@ theorem ptrBits_le_w {w n_max : ℕ} (hw : 0 < w) (hn : n_max < 2 ^ w) :
   unfold ptrBits
   omega
 
-/-- Above `kickThreshold c`, `ptrBits n_max ≤ 2 * slabScale n_max`. -/
-theorem ptrBits_le_two_mul_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Unconditional bound `ptrBits n_max ≤ 2 * slabScale n_max` for all `n_max : ℕ`. -/
+theorem ptrBits_le_two_mul_slabScale (n_max : ℕ) :
     ptrBits n_max ≤ 2 * slabScale n_max := by
-  have hm := log_ge_of_kickThreshold hth
+  have hpos : 0 < slabScale n_max := Nat.two_pow_pos _
   have hle := SuccinctWhp.log_le_scaleWhp n_max
   unfold ptrBits
   omega
@@ -233,24 +233,14 @@ theorem z2Buckets_mul_ptrBits_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_ma
     (4 * numZ2Buckets n_max) * ptrBits n_max ≤ n_max := by
   have hell := sixtyFive_le_logLogFactor hth
   have hL_ge := sixtyFour_le_slabScale hth
-  have hpB_L := ptrBits_le_two_mul_slabScale hth
+  have hpB_L := ptrBits_le_two_mul_slabScale n_max
   set ell := Dynamic.logLogFactor n_max
   set L := slabScale n_max
-  have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
   have h640 := bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
   have h2ell_le : 2 * ell ≤ Nat.log 2 n_max := by omega
-  have hz2B_L2 : numZ2Buckets n_max * L ^ 2 ≤ 4 * n_max := by
-    have hpow : numZ2Buckets n_max * L ^ 2 = 4 * 2 ^ Nat.log 2 n_max := by
-      unfold numZ2Buckets z2BucketBits
-      dsimp only [L]
-      unfold slabScale
-      rw [← Nat.pow_mul, ← Nat.pow_add]
-      have hexp : Nat.log 2 n_max - 2 * ell + 2 + ell * 2 = Nat.log 2 n_max + 2 := by omega
-      rw [hexp, Nat.pow_add]
-      ring
-    rw [hpow]
-    exact Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 hn0)
+  have hz2B_L2 : numZ2Buckets n_max * L ^ 2 ≤ 4 * n_max :=
+    numZ2Buckets_mul_slabScale_sq_le h2ell_le
   have h32_L : 32 * ptrBits n_max ≤ L ^ 2 :=
     calc 32 * ptrBits n_max ≤ 32 * (2 * L) := Nat.mul_le_mul_left 32 hpB_L
       _ = 64 * L := by ring
@@ -276,13 +266,25 @@ theorem maxZ2Pages_mul_cells_le (n_max : ℕ) :
           (2 * z2PageCells n_max * ptrBits n_max) := by ring
     _ ≤ n_max := h1
 
+private theorem eight_mul_logLogFactor_lt_slabScale {n_max : ℕ}
+    (hell : 6 ≤ Dynamic.logLogFactor n_max) :
+    8 * Dynamic.logLogFactor n_max < slabScale n_max := by
+  have h : ∀ m : ℕ, 6 ≤ m → 8 * m < 2 ^ m := fun m hm => by
+    induction m, hm using Nat.le_induction with
+    | base => decide
+    | succ k hk ih =>
+      have h8 : 8 ≤ 2 ^ k := (by decide : 8 ≤ 2 ^ 6).trans (Nat.pow_le_pow_right two_pos hk)
+      rw [Nat.pow_succ]
+      omega
+  exact h (Dynamic.logLogFactor n_max) hell
+
 /-- Above `kickThreshold c`, Zone-2 per-class page headers
 `((2 * logLogFactor n_max + 1) * (maxZ2Pages n_max + 1)) * ptrBits n_max` fit in `n_max` bits. -/
 theorem z2MetaClasses_mul_ptrBits_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     ((2 * Dynamic.logLogFactor n_max + 1) * (maxZ2Pages n_max + 1)) * ptrBits n_max ≤ n_max := by
   have hell := sixtyFive_le_logLogFactor hth
   have hL_ge := sixtyFour_le_slabScale hth
-  have hpB_L := ptrBits_le_two_mul_slabScale hth
+  have hpB_L := ptrBits_le_two_mul_slabScale n_max
   set ell := Dynamic.logLogFactor n_max
   set L := slabScale n_max
   have hP_eq : z2PageCells n_max = 4 * L ^ 6 := z2PageCells_eq n_max
@@ -295,14 +297,8 @@ theorem z2MetaClasses_mul_ptrBits_le {c n_max : ℕ} (hth : kickThreshold c ≤ 
         = (n_max / (2 * (4 * L ^ 6) * ptrBits n_max)) * (2 * (4 * L ^ 6) * ptrBits n_max) := by
             ring
       _ ≤ n_max := h1
-  have h2e_L : 2 * ell + 1 ≤ L := by
-    have h2e : 2 * ell + 1 ≤ 2 ^ ell := by
-      induction ell, (by omega : 6 ≤ ell) using Nat.le_induction with
-      | base => decide
-      | succ k _ ih =>
-        rw [Nat.pow_succ]
-        omega
-    exact h2e
+  have h8e_L : 8 * ell < L := eight_mul_logLogFactor_lt_slabScale (by omega)
+  have h2e_L : 2 * ell + 1 ≤ L := by omega
   have hterm1 : (2 * ell + 1) * (maxZ2Pages n_max * ptrBits n_max) ≤ n_max / 2 := by
     refine (Nat.le_div_iff_mul_le two_pos).mpr ?_
     have h8 := Nat.div_mul_le_self n_max (8 * L ^ 6)
@@ -345,16 +341,9 @@ theorem routerAuxBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) 
   intro ell pB
   have hell := sixtyFive_le_logLogFactor hth
   have hL_ge := sixtyFour_le_slabScale hth
-  have hpB_L := ptrBits_le_two_mul_slabScale hth
+  have hpB_L := ptrBits_le_two_mul_slabScale n_max
   set L := slabScale n_max
-  have h8e_L : 8 * ell < L := by
-    change 8 * ell < 2 ^ ell
-    induction ell, (by omega : 6 ≤ ell) using Nat.le_induction with
-    | base => decide
-    | succ k hk ih =>
-      have h8 : 8 ≤ 2 ^ k := (by decide : 8 ≤ 2 ^ 6).trans (Nat.pow_le_pow_right two_pos hk)
-      rw [Nat.pow_succ]
-      omega
+  have h8e_L : 8 * ell < L := eight_mul_logLogFactor_lt_slabScale (by omega)
   have hcub_K : totalCubbies n_max * L ^ 6 ≤ n_max := by
     rw [← cubbySize_eq_slabScale_pow]
     exact numFac_mul_cubbies_mul_cubbySize_le n_max
@@ -394,7 +383,7 @@ theorem routerAuxBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) 
   exact ⟨hcub_8e, hcub_pB, hz2_pB, hz2_6e, hfac_pB, hscr⟩
 
 /-- Slicing `SlotMeta` across `instIdx ∈ {0, 1, 2}` fits within `metaWords p`, and in `largeParams`
-each slice provides at least `2730 * ((n_max * metaBits p) / vbaPageBits ell)` pages. -/
+each slice provides at least `8192 * ((n_max * metaBits p) / vbaPageBits ell)` pages. -/
 theorem vbaSlicePages_bounds {c U V w k n_max : ℕ} :
     let p := largeParams c U V w k n_max
     let ell := Dynamic.logLogFactor n_max
@@ -402,7 +391,7 @@ theorem vbaSlicePages_bounds {c U V w k n_max : ℕ} :
       ((instIdx + 1) * vbaSlicePages p ell) * vbaPageBits ell ≤ metaLen p * metaBits p) ∧
     (0 < w → ∀ instIdx < 3,
       (((instIdx + 1) * vbaSlicePages p ell) * vbaPageBits ell) / w + 2 ≤ metaWords p) ∧
-    2730 * ((n_max * metaBits p) / vbaPageBits ell) ≤ vbaSlicePages p ell := by
+    8192 * ((n_max * metaBits p) / vbaPageBits ell) ≤ vbaSlicePages p ell := by
   intro p ell
   have hbits : ∀ instIdx < 3,
       ((instIdx + 1) * vbaSlicePages p ell) * vbaPageBits ell ≤ metaLen p * metaBits p := by
@@ -430,10 +419,9 @@ theorem vbaSlicePages_bounds {c U V w k n_max : ℕ} :
       positivity
     refine (Nat.le_div_iff_mul_le (Nat.mul_pos (by decide) hsP_pos)).mpr ?_
     have h1 := Nat.div_mul_le_self (n_max * metaBits p) sP
-    calc 2730 * ((n_max * metaBits p) / sP) * (8 * sP)
-        = 21840 * (((n_max * metaBits p) / sP) * sP) := by ring
-      _ ≤ 21840 * (n_max * metaBits p) := Nat.mul_le_mul_left 21840 h1
-      _ ≤ 65536 * (n_max * metaBits p) := Nat.mul_le_mul_right _ (by decide)
+    calc 8192 * ((n_max * metaBits p) / sP) * (8 * sP)
+        = 65536 * (((n_max * metaBits p) / sP) * sP) := by ring
+      _ ≤ 65536 * (n_max * metaBits p) := Nat.mul_le_mul_left 65536 h1
       _ = 65536 * n_max * metaBits p := by ring
 
 /-- Word-span bound `vbaSlice012Words p ell ≤ 3 * ((metaLen p * metaBits p) / (8 * p.w)) + 4`. -/
@@ -613,12 +601,12 @@ theorem vbaSlicePages_lt_two_pow_bfr {c U V w k n_max : ℕ} (hth : kickThreshol
     omega
   exact (Nat.succ_le_of_lt hdiv_lt).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hm_bfr)
 
-/-- Every priority depth `d` of `P = cubbyKickParams k n_max` (`kickThreshold c ≤ n_max`) satisfies
-`6 ≤ P.binExp d` and `6 ∣ P.binExp d`. -/
-theorem binExp_cubbyKickParams_ge_six {c k n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- Every priority depth `d` of `P = cubbyKickParams k n_max` satisfies `6 ≤ P.binExp d` and
+`6 ∣ P.binExp d`. -/
+theorem binExp_cubbyKickParams_ge_six {k n_max : ℕ}
     (d : Fin ((cubbyKickParams k n_max).depth + 1)) :
     6 ≤ (cubbyKickParams k n_max).binExp d ∧ 6 ∣ (cubbyKickParams k n_max).binExp d := by
-  have hell := sixtyFive_le_logLogFactor hth
+  have hell := Dynamic.one_le_logLogFactor n_max
   set ell := Dynamic.logLogFactor n_max
   change 6 ≤ (BallsToSlots.KickTree.standardParams (6 * ell) (cubbyKickDepth k)).binExp d ∧
     6 ∣ (BallsToSlots.KickTree.standardParams (6 * ell) (cubbyKickDepth k)).binExp d
@@ -626,14 +614,14 @@ theorem binExp_cubbyKickParams_ge_six {c k n_max : ℕ} (hth : kickThreshold c �
   split_ifs with hd0
   · exact ⟨by omega, ⟨ell, rfl⟩⟩
   · refine ⟨?_, ⟨_, rfl⟩⟩
-    have hnlt : ¬(6 * ell < 32) := by omega
     have hlt_star : d.val < Nat.floorLogStar (2 ^ (6 * ell)) := by
       have hd_lt :
           d.val < BallsToSlots.KickTree.effectiveDepth (6 * ell) (cubbyKickDepth k) + 1 :=
         d.isLt
       unfold BallsToSlots.KickTree.effectiveDepth at hd_lt
-      simp only [hnlt, ↓reduceIte] at hd_lt
-      omega
+      split_ifs at hd_lt with hlt32
+      · omega
+      · omega
     have hgt1 : 1 < Nat.iterLog d.val (2 ^ (6 * ell)) := Nat.lt_floorLogStar_iff.mp hlt_star
     have hlg1 : 1 ≤ Nat.log 2 (Nat.iterLog d.val (2 ^ (6 * ell))) :=
       Nat.le_log_of_pow_le Nat.one_lt_two hgt1
@@ -670,21 +658,5 @@ theorem thirteen_mul_five_nibbleSize_singleton_le {v E : ℕ}
   rcases eq_or_lt_of_le hr1 with rfl | hr2
   · omega
   · omega
-
-private example :
-    let p := largeParams 1 1 1 64 1 1
-    let ell := Dynamic.logLogFactor 1
-    (∀ instIdx < 3,
-      ((instIdx + 1) * vbaSlicePages p ell) * vbaPageBits ell ≤ metaLen p * metaBits p) ∧
-    (vbaSlice012Words p ell ≤ 3 * ((metaLen p * metaBits p) / (8 * p.w)) + 4) ∧
-    (rehashSnapOff 1 1 1 64 1 1 + rehashSnapWords 1 1 1 64 1 1 ≤ totalSpace p) ∧
-    (2 * (5 * nibbleSize 17) ≤ 3 * (1 + 6)) ∧
-    (13 * (5 * nibbleSize (1 + 2 * 17)) ≤ 20 * (1 + 6)) :=
-  ⟨(vbaSlicePages_bounds (c := 1) (U := 1) (V := 1) (w := 64) (k := 1) (n_max := 1)).1,
-   vbaSlice012Words_le (by decide : 0 < 64),
-   (rehashSnap_bounds (c := 1) (U := 1) (V := 1) (w := 64) (k := 1) (n_max := 1)
-     (by decide : 0 < 64)).1,
-   two_mul_five_nibbleSize_le (by decide) (by decide : 17 < 2 ^ 6),
-   thirteen_mul_five_nibbleSize_singleton_le (by decide) ⟨1, rfl⟩ (by decide : 17 < 2 ^ 6)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
