@@ -308,50 +308,8 @@ private theorem patch_port_map {V W : Type} (op : Patch V) (f : V → W) (i : Fi
     rfl
   all_goals cases op <;> rfl
 
-/-- If a routed patch is the last to replace a slot, that slot's exact numbered
-destination is the patch's entry, using the block offset from its prefix. -/
-theorem routedProgram_port_destination_of_last (F : Formula n)
-    (before after : List (Patch (Name F))) (op : Patch (Name F))
-    (hop : op ∈ routedProgram F) (i : Fin op.portCount)
-    (last : ∀ q ∈ after, op.port i ∉ q.ports) :
-    let g := Base.base F.length (relayNames F).length n
-    let a := Numbering.baseNumbering F.length (relayNames F).length n
-    let ops := before ++ op :: after
-    let out := patchProgram g Base.vertex ops
-    let num := Numbering.program g Base.vertex a ops
-    let t := op.port i
-    (num.encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val =
-      a.size + (before.map Numbering.added).sum + (op.entryOffset i).val := by
-  let g := Base.base F.length (relayNames F).length n
-  let a := Numbering.baseNumbering F.length (relayNames F).length n
-  let first := patchProgram g Base.vertex before
-  let num := Numbering.program g Base.vertex a before
-  let _ := first.decEq
-  let loc := first.original ∘ Base.vertex
-  let j := mappedPortIndex op loc i
-  have loc_inj : Function.Injective loc := fun _ _ e => Base.vertex_inj (first.injective e)
-  obtain ⟨tag, entry, _⟩ := patch_port_map op loc i
-  change (op.map loc).port j = (loc (op.port i).1, (op.port i).2) at tag
-  change ((op.map loc).entryOffset j).val = (op.entryOffset i).val at entry
-  have keep (q : Patch (Name F)) (hq : q ∈ after) : (op.map loc).port j ∉ (q.map loc).ports := by
-    rw [tag, Patch.mem_ports_map_iff loc_inj]
-    exact last q hq
-  have ⟨unique, live⟩ := routedProgram_relocated_ports F before hop
-  have dst := program_head_port_destination first.graph num loc op after unique live j keep
-  have size : num.size = a.size + (before.map Numbering.added).sum :=
-    Numbering.program_size g Base.vertex a before
-  have split := program_append_old_destination g Base.vertex a before (op :: after)
-    (Base.vertex (op.port i).1, (op.port i).2)
-  dsimp only
-  refine split.trans ?_
-  let later := patchProgram first.graph loc (op :: after)
-  let laterNum := Numbering.program first.graph loc num (op :: after)
-  change (laterNum.encode (later.graph.dest
-    (later.original (loc (op.port i).1)) (op.port i).2)).val =
-      a.size + (before.map Numbering.added).sum + (op.entryOffset i).val
-  simpa only [tag, entry, size] using dst
-
-private theorem mem_routedProgram_port_exit (F : Formula n)
+-- Both boundary facts use the same relocated port and numbering of the prefix.
+private theorem routedProgram_port_arcs (F : Formula n)
     (before after : List (Patch (Name F))) (op : Patch (Name F))
     (hop : op ∈ routedProgram F) (i : Fin op.portCount) :
     let g := Base.base F.length (relayNames F).length n
@@ -359,12 +317,16 @@ private theorem mem_routedProgram_port_exit (F : Formula n)
     let first := patchProgram g Base.vertex before
     let firstNum := Numbering.program g Base.vertex a before
     let t := op.port i
-    let dest := first.graph.dest (first.original (Base.vertex t.1)) t.2
     let ops := before ++ op :: after
     let out := patchProgram g Base.vertex ops
     let num := Numbering.program g Base.vertex a ops
-    (a.size + (before.map Numbering.added).sum + (op.exitOffset i).val,
-      (firstNum.encode dest).val) ∈ (listed (num.renumber out.graph)).edges := by
+    let offset := a.size + (before.map Numbering.added).sum
+    ((∀ q ∈ after, t ∉ q.ports) →
+      (num.encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val =
+        offset + (op.entryOffset i).val) ∧
+    (offset + (op.exitOffset i).val,
+      (firstNum.encode (first.graph.dest (first.original (Base.vertex t.1)) t.2)).val) ∈
+        (listed (num.renumber out.graph)).edges := by
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
   let first := patchProgram g Base.vertex before
@@ -372,21 +334,35 @@ private theorem mem_routedProgram_port_exit (F : Formula n)
   let _ := first.decEq
   let loc := first.original ∘ Base.vertex
   let j := mappedPortIndex op loc i
-  obtain ⟨tag, _, exit⟩ := patch_port_map op loc i
+  obtain ⟨tag, entry, exit⟩ := patch_port_map op loc i
   change (op.map loc).port j = (loc (op.port i).1, (op.port i).2) at tag
+  change ((op.map loc).entryOffset j).val = (op.entryOffset i).val at entry
   change ((op.map loc).exitOffset j).val = (op.exitOffset i).val at exit
   have ⟨unique, live⟩ := routedProgram_relocated_ports F before hop
-  have edge := mem_listed_program_head_port_exit first.graph num loc op after unique live j
   have size : num.size = a.size + (before.map Numbering.added).sum :=
     Numbering.program_size g Base.vertex a before
-  dsimp only
-  rw [listed_program_append]
   let later := patchProgram first.graph loc (op :: after)
   let laterNum := Numbering.program first.graph loc num (op :: after)
-  change (a.size + (before.map Numbering.added).sum + (op.exitOffset i).val,
-    (num.encode (first.graph.dest (loc (op.port i).1) (op.port i).2)).val) ∈
-      (listed (laterNum.renumber later.graph)).edges
-  simpa only [tag, exit, size] using edge
+  dsimp only
+  constructor
+  · intro last
+    have loc_inj : Function.Injective loc := fun _ _ e => Base.vertex_inj (first.injective e)
+    have keep (q : Patch (Name F)) (hq : q ∈ after) :
+        (op.map loc).port j ∉ (q.map loc).ports := by
+      rw [tag, Patch.mem_ports_map_iff loc_inj]
+      exact last q hq
+    have dst := program_head_port_destination first.graph num loc op after unique live j keep
+    refine (program_append_old_destination g Base.vertex a before (op :: after)
+      (Base.vertex (op.port i).1, (op.port i).2)).trans ?_
+    change (laterNum.encode (later.graph.dest (later.original (loc (op.port i).1))
+      (op.port i).2)).val = a.size + (before.map Numbering.added).sum + (op.entryOffset i).val
+    simpa only [tag, entry, size] using dst
+  · have edge := mem_listed_program_head_port_exit first.graph num loc op after unique live j
+    rw [listed_program_append]
+    change (a.size + (before.map Numbering.added).sum + (op.exitOffset i).val,
+      (num.encode (first.graph.dest (loc (op.port i).1) (op.port i).2)).val) ∈
+        (listed (laterNum.renumber later.graph)).edges
+    simpa only [tag, exit, size] using edge
 
 /-- Two consecutive patches on a slot are joined by the arc from the newer tile's
 exit to the older tile's entry. Instructions between them can replace other slots. -/
@@ -401,9 +377,8 @@ theorem mem_directedGraph_tile_exit_to_entry (F : Formula n)
         (directedGraph F).edges := by
   have ho : older ∈ routedProgram F := by simp [plan]
   have hn : newer ∈ routedProgram F := by simp [plan]
-  have edge := mem_routedProgram_port_exit F (before ++ older :: between) after newer hn j
-  have dest := routedProgram_port_destination_of_last F before between older ho i adjacent
-  dsimp only at edge dest
+  have edge := (routedProgram_port_arcs F (before ++ older :: between) after newer hn j).2
+  have dest := (routedProgram_port_arcs F before between older ho i).1 adjacent
   rw [same, dest] at edge
   let g := Base.base F.length (relayNames F).length n
   let a := Numbering.baseNumbering F.length (relayNames F).length n
@@ -431,12 +406,11 @@ theorem mem_directedGraph_tile_exit_to_base (F : Formula n)
     fun h => first q hq ((q.mem_ports_map_iff (fun _ _ e => Base.vertex_inj e) t).mp h)
   have dest := Numbering.program_old_dest_of_not_replaced g Base.vertex a before v keep
   have hop : op ∈ routedProgram F := by simp [plan]
-  have edge := mem_routedProgram_port_exit F before after op hop i
+  have edge := (routedProgram_port_arcs F before after op hop i).2
   let out := patchProgram g Base.vertex before
   let num := Numbering.program g Base.vertex a before
   change ((num.renumber out.graph).dest (num.encode (out.original v.1)) v.2).val = _ at dest
   simp only [Numbering.renumber, num.left] at dest
-  dsimp only at edge
   rw [dest] at edge
   change _ ∈ (listed ((Numbering.program g Base.vertex a (routedProgram F)).renumber
     (patchProgram g Base.vertex (routedProgram F)).graph)).edges
@@ -458,7 +432,7 @@ theorem mem_directedGraph_base_to_tile_entry (F : Formula n)
   have hop : op ∈ routedProgram F := by simp [plan]
   have edge := mem_listed_program_old_slot g a Base.vertex (before ++ op :: after)
     (Base.vertex t.1, t.2) (Base.branch_enabled t.1 t.2)
-  have dest := routedProgram_port_destination_of_last F before after op hop i last
+  have dest := (routedProgram_port_arcs F before after op hop i).1 last
   dsimp only at edge dest
   rw [dest] at edge
   change _ ∈ (listed ((Numbering.program g Base.vertex a (routedProgram F)).renumber
