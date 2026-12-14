@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK
 import CslibFrontier.Crypto.Computational.SchnorrNIZK.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
