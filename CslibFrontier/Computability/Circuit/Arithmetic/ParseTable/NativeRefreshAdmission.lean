@@ -19,7 +19,7 @@ selector buffer is retained for extracting the admitted base-table entries.
 
 ## Main definitions
 
-* `Layout.Valid` separates the selector buffer from the incident headers and width table.
+* `SelectorAdmission.Layout.Valid` separates the selector buffer from the headers and table.
 * `code` runs the comparisons, packs the anchor and scans each declared width column.
 
 ## Main results
@@ -33,18 +33,8 @@ namespace Cslib.RotationMap.NativeRefreshAdmission
 
 open Cslib.WordRAM Cslib.Circuits.Frontier.SixPartyLayout
 
-/-- Physical input and selector addresses for a refresh port. -/
-abbrev Layout (E : Type*) := SelectorAdmission.Layout E
-
-/-- The shared layout conditions for the announced arc table. -/
-abbrev Layout.Valid {E : Type*} (L : Layout E) (columns w N u s : ℕ) :=
-  SelectorAdmission.Layout.Valid L columns w N u s
-
 /-- Register count of the incident-header checks. -/
 abbrev headerRegs (probes : ℕ) := probes * 8 + 1
-
-/-- Register count of the numeric all-arc width checks. -/
-abbrev widthRegs (columns : ℕ) := SelectorAdmission.widthRegs columns
 
 /-- The register count depends only on the incident and global arc counts. -/
 abbrev registers (probes columns : ℕ) := SelectorAdmission.registers (headerRegs probes) columns
@@ -62,7 +52,8 @@ def code (probes columns : ℕ) : Code .exact (registers probes columns) :=
   SelectorAdmission.ticks ((10 * (u * s) + 3) * probes + 1) columns u s
 
 variable {V D : Type*} (G : RotationMap V D) (v : V) (i₀ : D) {probes columns : ℕ}
-  (ports : Fin probes → G.PortArcs v) (arcs : Fin columns → V × D) (L : Layout (G.PortArcs v))
+  (ports : Fin probes → G.PortArcs v) (arcs : Fin columns → V × D)
+  (L : SelectorAdmission.Layout (G.PortArcs v))
 
 /-- Supply the three scratch-separated register banks on the same physical memory. -/
 @[expose] def initial (N u s : ℕ) (payload : V × D → ℕ) (mem : ℕ → ℕ) :
