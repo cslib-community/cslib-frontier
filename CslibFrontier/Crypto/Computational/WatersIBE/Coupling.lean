@@ -17,8 +17,10 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -35,8 +37,12 @@ verification and registration tracked in `#5293`).
 
 ## Main definitions
 
-* `Cslib.Crypto.WatersIBE.WatersAdvBounds`: polynomial query and bit-length bounds for an adaptive
-  encoded-message IBE adversary.
+* `Cslib.Crypto.WatersIBE.watersElemCapLen`, `Cslib.Crypto.WatersIBE.watersMPKLen`,
+  `Cslib.Crypto.WatersIBE.watersCTLen`: canonical group-element, master-public-key, and
+  encoded-ciphertext length bounds.
+* `Cslib.Crypto.WatersIBE.WatersAdvBounds`, `Cslib.Crypto.WatersIBE.WatersAdvBoundsAt`:
+  polynomial family-wide and fixed-`n` query and bit-length bounds for an adaptive encoded-message
+  IBE adversary.
 * `Cslib.Crypto.WatersIBE.watersIBEUnifGame`,
   `Cslib.Crypto.WatersIBE.watersDBDHDistinguisherUnifGame`: exact-uniform-exponent versions of the
   real IND-ID-CPA game and the real Decision BDH distinguisher game.
@@ -54,6 +60,9 @@ verification and registration tracked in `#5293`).
   `Cslib.Crypto.WatersIBE.watersDBDHDistinguisherUnifGame_eq_watersOutcome`,
   `Cslib.Crypto.WatersIBE.watersOutcomePMF_support_spec`: decoupled characterization of the real
   and simulated uniform games over `watersOutcomePMF` and an independent partition seed.
+* `Cslib.Crypto.WatersIBE.waters_decouple_window`,
+  `Cslib.Crypto.WatersIBE.waters_dbdh_adv_sum_hi`: Bellare–Ristenpart concrete advantage
+  decoupling and triangle-inequality aggregation into the two Decision BDH worlds.
 
 ## References
 
@@ -99,6 +108,92 @@ private theorem length_packMPK_le_of_caps {g1 g2 : List Bool} {u0 u1 : List (Lis
       ≤ 4 * B + 3 * (L * (2 * B + 3)) + 12 := by
         simpa only [packMPK, length_encProd, encBits_apply] using hl2
     _ = 4 * B + 3 * L * (2 * B + 3) + 12 := by ring
+
+/-- Common group-element encoding bit-length bound across `G₀`, `G₁`, and `G_T` at `d n`. -/
+noncomputable def watersElemCapLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (n : ℕ) : ℕ :=
+  P.G₀.elemLenBound (d n) + P.G₁.toFamily.elemLenBound (d n) + P.GT.toFamily.elemLenBound (d n)
+
+/-- Canonical bit-length bound on `packMPK` outputs at parameters `(P, d, ℓ, n)`. -/
+noncomputable def watersMPKLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ)
+    (n : ℕ) : ℕ :=
+  4 * watersElemCapLen P d n + 3 * (ℓ n + 1) * (2 * watersElemCapLen P d n + 3) + 12
+
+/-- Canonical bit-length bound on `packCT` outputs at parameters `(P, d, n)`. -/
+noncomputable def watersCTLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (n : ℕ) : ℕ :=
+  6 * watersElemCapLen P d n + 8
+
+/-- Arithmetic expansion of `watersMPKLen` in terms of `watersElemCapLen`. -/
+theorem watersMPKLen_eq (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ) (n : ℕ) :
+    watersMPKLen P d ℓ n =
+      4 * watersElemCapLen P d n + 3 * (ℓ n + 1) * (2 * watersElemCapLen P d n + 3) + 12 := by
+  rfl
+
+/-- Arithmetic expansion of `watersCTLen` in terms of `watersElemCapLen`. -/
+theorem watersCTLen_eq (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (n : ℕ) :
+    watersCTLen P d n = 6 * watersElemCapLen P d n + 8 := by
+  rfl
+
+/-- Every encoded `G₀` element fits within `watersElemCapLen`. -/
+theorem length_encode_g0_le_watersElemCapLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (n : ℕ) (x : P.G₀.Carrier (d n)) :
+    (P.G₀.encode (d n) x).length ≤ watersElemCapLen P d n :=
+  (P.G₀.length_encode_le_elemLenBound (d n) x).trans (by dsimp only [watersElemCapLen]; omega)
+
+/-- Every encoded `G₁` element fits within `watersElemCapLen`. -/
+theorem length_encode_g1_le_watersElemCapLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (n : ℕ) (x : P.G₁.Carrier (d n)) :
+    (P.G₁.encode (d n) x).length ≤ watersElemCapLen P d n :=
+  (P.G₁.toFamily.length_encode_le_elemLenBound (d n) x).trans
+    (by dsimp only [watersElemCapLen]; omega)
+
+/-- Every encoded `G_T` element fits within `watersElemCapLen`. -/
+theorem length_encode_gt_le_watersElemCapLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (n : ℕ) (x : P.GT.Carrier (d n)) :
+    (P.GT.encode (d n) x).length ≤ watersElemCapLen P d n :=
+  (P.GT.toFamily.length_encode_le_elemLenBound (d n) x).trans
+    (by dsimp only [watersElemCapLen]; omega)
+
+/-- Any `packMPK` built from `watersElemCapLen`-bounded words of vector length at most `ℓ n + 1`
+fits within `watersMPKLen`. -/
+theorem length_packMPK_le_watersMPKLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (ℓ : ℕ → ℕ) (n : ℕ) {g1 g2 : List Bool} {u0 u1 : List (List Bool)}
+    (hg1 : g1.length ≤ watersElemCapLen P d n) (hg2 : g2.length ≤ watersElemCapLen P d n)
+    (hu0len : u0.length ≤ ℓ n + 1) (hu1len : u1.length ≤ ℓ n + 1)
+    (hu0 : ∀ x ∈ u0, x.length ≤ watersElemCapLen P d n)
+    (hu1 : ∀ x ∈ u1, x.length ≤ watersElemCapLen P d n) :
+    (packMPK g1 g2 u0 u1).length ≤ watersMPKLen P d ℓ n :=
+  length_packMPK_le_of_caps hg1 hg2 hu0len hu1len hu0 hu1
+
+/-- Any `packCT` built from `watersElemCapLen`-bounded words fits within `watersCTLen`. -/
+theorem length_packCT_le_watersCTLen (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (n : ℕ)
+    {c0 c1 c2 : List Bool} (hc0 : c0.length ≤ watersElemCapLen P d n)
+    (hc1 : c1.length ≤ watersElemCapLen P d n) (hc2 : c2.length ≤ watersElemCapLen P d n) :
+    (packCT c0 c1 c2).length ≤ watersCTLen P d n := by
+  enc_len [packCT, watersCTLen]
+
+/-- `watersElemCapLen` is unary-polynomial-time computable whenever `d` is. -/
+theorem computableInPolyTime_watersElemCapLen (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
+    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
+    ComputableInPolyTime (watersElemCapLen P d) encUnary encUnary := by
+  have _ := P.G₀.computableInPolyTime_elemLenBound hd
+  have _ := P.G₁.toFamily.computableInPolyTime_elemLenBound hd
+  have _ := P.GT.toFamily.computableInPolyTime_elemLenBound hd
+  realize_ppt [watersElemCapLen]
+
+/-- `watersMPKLen` is unary-polynomial-time computable whenever `d` and `ℓ` are. -/
+theorem computableInPolyTime_watersMPKLen (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
+    {ℓ : ℕ → ℕ} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
+    ComputableInPolyTime (watersMPKLen P d ℓ) encUnary encUnary := by
+  have _ := computableInPolyTime_watersElemCapLen P hd
+  realize_ppt [watersMPKLen]
+
+/-- `watersCTLen` is unary-polynomial-time computable whenever `d` is. -/
+theorem computableInPolyTime_watersCTLen (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
+    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
+    ComputableInPolyTime (watersCTLen P d) encUnary encUnary := by
+  have _ := computableInPolyTime_watersElemCapLen P hd
+  realize_ppt [watersCTLen]
 
 /-- Polynomial encoding-length and oracle query-count bounds for an adaptive Waters IBE
 adversary. -/
@@ -150,51 +245,117 @@ structure WatersAdvBounds (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
   guess_q : ∀ n state ct, state.length ≤ stateLen n → ct.length ≤ ctLen n →
     ProbOracleComp.IsQueryBounded (adv.guess n state ct) (qGuess n)
 
+/-- A packed master public key has canonical Waters format when all embedded group elements are
+valid encodings over `P` at description `dn` and both hash vectors have length `len + 1`. -/
+@[expose] def IsCanonicalWatersMPK (P : PairingGroupFamily) (dn : P.G₀.Desc) (len : ℕ)
+    (mpk : List Bool) : Prop :=
+  ∃ (g1 : P.G₁.Carrier dn) (g2 : P.G₀.Carrier dn)
+    (u0 : List (P.G₀.Carrier dn)) (u1 : List (P.G₁.Carrier dn)),
+    mpk = packMPK (P.G₁.encode dn g1) (P.G₀.encode dn g2)
+      (u0.map (P.G₀.encode dn)) (u1.map (P.G₁.encode dn)) ∧
+    u0.length = len + 1 ∧ u1.length = len + 1
+
+/-- Fixed-`n` encoding-length and oracle query-count bounds for an adaptive Waters IBE
+adversary. -/
+structure WatersAdvBoundsAt (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (ℓ : ℕ → ℕ) (adv : IBEAdversaryOf (List Bool)) (n : ℕ) where
+  /-- Common group-element encoding bound across `G₀`, `G₁`, and `G_T` at `n`. -/
+  capLen : ℕ
+  /-- Upper bound on packed master public key length at `n`. -/
+  mpkLen : ℕ
+  /-- Upper bound on packed ciphertext length at `n`. -/
+  ctLen : ℕ
+  /-- Upper bound on carried stage-1 adversary state length at `n`. -/
+  stateLen : ℕ
+  /-- Stage-1 key-extraction query bound at `n`. -/
+  qChoose : ℕ
+  /-- Stage-2 key-extraction query bound at `n`. -/
+  qGuess : ℕ
+  /-- `capLen` dominates every encoded `G₀` element at `n`. -/
+  cap_g0 : ∀ x : P.G₀.Carrier (d n), (P.G₀.encode (d n) x).length ≤ capLen
+  /-- `capLen` dominates every encoded `G₁` element at `n`. -/
+  cap_g1 : ∀ x : P.G₁.Carrier (d n), (P.G₁.encode (d n) x).length ≤ capLen
+  /-- `capLen` dominates every encoded `G_T` element at `n`. -/
+  cap_gt : ∀ x : P.GT.Carrier (d n), (P.GT.encode (d n) x).length ≤ capLen
+  /-- `mpkLen` dominates any canonically bounded `packMPK` at `n`. -/
+  mpk_bound : ∀ {g1 g2 u0 u1},
+    g1.length ≤ capLen → g2.length ≤ capLen →
+    u0.length ≤ ℓ n + 1 → u1.length ≤ ℓ n + 1 →
+    (∀ x ∈ u0, x.length ≤ capLen) → (∀ x ∈ u1, x.length ≤ capLen) →
+    (packMPK g1 g2 u0 u1).length ≤ mpkLen
+  /-- `ctLen` dominates any canonically bounded `packCT` at `n`. -/
+  ct_bound : ∀ {c0 c1 c2},
+    c0.length ≤ capLen → c1.length ≤ capLen → c2.length ≤ capLen →
+    (packCT c0 c1 c2).length ≤ ctLen
+  /-- Stage-1 query bound on canonical length-bounded `mpk` at `n`. -/
+  choose_q : ∀ mpk, IsCanonicalWatersMPK P (d n) (ℓ n) mpk → mpk.length ≤ mpkLen →
+    ProbOracleComp.IsQueryBounded (adv.choose n mpk) qChoose
+  /-- Stage-1 carried-state length bound on canonical length-bounded `mpk` at `n`. -/
+  choose_state : ∀ mpk (State : Type)
+      (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s s' : State)
+      (res : (List Bool × List Bool × List Bool) × List Bool),
+    IsCanonicalWatersMPK P (d n) (ℓ n) mpk → mpk.length ≤ mpkLen →
+    (res, s') ∈ (ProbOracleComp.runWith oracle (adv.choose n mpk) s).support →
+    res.2.length ≤ stateLen
+  /-- Stage-2 query bound on length-bounded `(state, ct)` at `n`. -/
+  guess_q : ∀ state ct, state.length ≤ stateLen → ct.length ≤ ctLen →
+    ProbOracleComp.IsQueryBounded (adv.guess n state ct) qGuess
+
+/-- Project a family-wide `WatersAdvBounds` certificate to a fixed security parameter `n`. -/
+@[expose] def WatersAdvBounds.at {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ}
+    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (n : ℕ) :
+    WatersAdvBoundsAt P d ℓ adv n where
+  capLen := B.capLen n
+  mpkLen := B.mpkLen n
+  ctLen := B.ctLen n
+  stateLen := B.stateLen n
+  qChoose := B.qChoose n
+  qGuess := B.qGuess n
+  cap_g0 := B.cap_g0 n
+  cap_g1 := B.cap_g1 n
+  cap_gt := B.cap_gt n
+  mpk_bound := B.mpk_bound n
+  ct_bound := B.ct_bound n
+  choose_q mpk _ hmpk := B.choose_q n mpk hmpk
+  choose_state mpk State oracle s s' res _ hmpk hmem :=
+    B.choose_state n mpk State oracle s s' res hmpk hmem
+  guess_q := B.guess_q n
+
 /-- Every uniform strict-PPT adaptive encoded-message IBE adversary satisfies `WatersAdvBounds`. -/
 theorem watersAdvBounds_exists (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     {adv : IBEAdversaryOf (List Bool)} (hadv : adv.IsPPT encBits) :
     Nonempty (WatersAdvBounds P d ℓ adv) := by
-  let capLen (n : ℕ) : ℕ :=
-    P.G₀.elemLenBound (d n) + P.G₁.toFamily.elemLenBound (d n) + P.GT.toFamily.elemLenBound (d n)
-  let mpkLen (n : ℕ) : ℕ := 4 * capLen n + 3 * (ℓ n + 1) * (2 * capLen n + 3) + 12
-  let ctLen (n : ℕ) : ℕ := 6 * capLen n + 8
   obtain ⟨cq1, dq1, hq1⟩ := hadv.choose.query_bounds
   obtain ⟨cs1, ds1, hs1⟩ := hadv.choose.length_le
   obtain ⟨cq2, dq2, hq2⟩ := hadv.guess.query_bounds
-  let stateLen (n : ℕ) : ℕ := cs1 * (2 * n + mpkLen n + 4) ^ ds1
-  let qChoose (n : ℕ) : ℕ := cq1 * (2 * n + mpkLen n + 4) ^ dq1
-  let qGuess (n : ℕ) : ℕ := cq2 * (2 * n + 2 * stateLen n + ctLen n + 8) ^ dq2
-  have hBcap : ComputableInPolyTime capLen encUnary encUnary := by
-    have _ := P.G₀.computableInPolyTime_elemLenBound hd
-    have _ := P.G₁.toFamily.computableInPolyTime_elemLenBound hd
-    have _ := P.GT.toFamily.computableInPolyTime_elemLenBound hd
-    realize_ppt [capLen]
-  have hBmpk : ComputableInPolyTime mpkLen encUnary encUnary := by realize_ppt [mpkLen]
-  have hBct : ComputableInPolyTime ctLen encUnary encUnary := by realize_ppt [ctLen]
-  have hLstate : ComputableInPolyTime stateLen encUnary encUnary := by realize_ppt [stateLen]
-  refine ⟨⟨capLen, mpkLen, ctLen, stateLen, qChoose, qGuess,
+  let stateLen (n : ℕ) : ℕ := cs1 * (2 * n + watersMPKLen P d ℓ n + 4) ^ ds1
+  let qChoose (n : ℕ) : ℕ := cq1 * (2 * n + watersMPKLen P d ℓ n + 4) ^ dq1
+  let qGuess (n : ℕ) : ℕ := cq2 * (2 * n + 2 * stateLen n + watersCTLen P d n + 8) ^ dq2
+  have _ := computableInPolyTime_watersMPKLen P hd hℓ
+  have _ := computableInPolyTime_watersCTLen P hd
+  have _ : ComputableInPolyTime stateLen encUnary encUnary := by realize_ppt [stateLen]
+  refine ⟨⟨watersElemCapLen P d, watersMPKLen P d ℓ, watersCTLen P d, stateLen, qChoose, qGuess,
     by realize_ppt [qChoose], by realize_ppt [qGuess],
-    fun n x => (P.G₀.length_encode_le_elemLenBound (d n) x).trans (by dsimp only [capLen]; omega),
-    fun n x => (P.G₁.toFamily.length_encode_le_elemLenBound (d n) x).trans
-      (by dsimp only [capLen]; omega),
-    fun n x => (P.GT.toFamily.length_encode_le_elemLenBound (d n) x).trans
-      (by dsimp only [capLen]; omega),
-    fun _ _ _ _ _ => length_packMPK_le_of_caps,
-    fun _ _ _ _ hc0 hc1 hc2 => by enc_len [packCT, ctLen], ?_, ?_, ?_⟩⟩
+    length_encode_g0_le_watersElemCapLen P d,
+    length_encode_g1_le_watersElemCapLen P d,
+    length_encode_gt_le_watersElemCapLen P d,
+    length_packMPK_le_watersMPKLen P d ℓ,
+    length_packCT_le_watersCTLen P d, ?_, ?_, ?_⟩⟩
   · intro n mpk hm
     exact (hq1 n mpk).1.mono (Nat.mul_le_mul_left cq1 (Nat.pow_le_pow_left (by omega) dq1))
   · intro n mpk State oracle s s' res hm hmem
     have hres := hs1 (n, mpk) State oracle s s' res hmem
     have hlen : res.2.length ≤ (encIBEChoice encBits res).length := by
       enc_len [encIBEChoice]
-    have hin : (encProd encUnary encBits (n, mpk)).length + 1 ≤ 2 * n + mpkLen n + 4 := by
+    have hin : (encProd encUnary encBits (n, mpk)).length + 1 ≤
+        2 * n + watersMPKLen P d ℓ n + 4 := by
       enc_len
     exact hlen.trans (hres.trans (Nat.mul_le_mul_left cs1 (Nat.pow_le_pow_left hin ds1)))
   · intro n state ct hs hct
     have hin : (encGuessInput (n, state, ct)).length + 1 ≤
-        2 * n + 2 * stateLen n + ctLen n + 8 := by
+        2 * n + 2 * stateLen n + watersCTLen P d n + 8 := by
       enc_len [encGuessInput]
     exact (hq2 (n, state, ct)).1.mono (Nat.mul_le_mul_left cq2 (Nat.pow_le_pow_left hin dq2))
 
@@ -325,32 +486,42 @@ noncomputable def watersIBEUnifGame (P : PairingGroupFamily) (d : ℕ → P.G₀
         out2.1 && !(out2.2.contains (choiceId out1))
     else PMF.pure false
 
+private theorem isCanonicalWatersMPK_watersSetupDet (P : PairingGroupFamily)
+    (dn : P.G₀.Desc) (len : ℕ) (a b zH : ZMod (P.G₀.order dn))
+    (zT : Fin len → ZMod (P.G₀.order dn)) :
+    IsCanonicalWatersMPK P dn len (watersSetupDet P dn len a b zH zT).1 :=
+  ⟨a • P.G₁.generator dn, b • P.G₀.generator dn,
+    zH • P.G₀.generator dn :: List.ofFn fun i => zT i • P.G₀.generator dn,
+    zH • P.G₁.generator dn :: List.ofFn fun i => zT i • P.G₁.generator dn, by
+      simp only [watersSetupDet, List.map_cons, List.map_ofFn, Function.comp_def],
+    by simp, by simp⟩
+
 private theorem watersSetupDet_mpk_len (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ}
-    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (n : ℕ)
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n)
     (a b zH : ZMod (P.G₀.order (d n))) (zT : Fin (ℓ n) → ZMod (P.G₀.order (d n))) :
-    (watersSetupDet P (d n) (ℓ n) a b zH zT).1.length ≤ B.mpkLen n := by
-  refine B.mpk_bound n (B.cap_g1 n _) (B.cap_g0 n _) (by simp) (by simp) ?_ ?_
+    (watersSetupDet P (d n) (ℓ n) a b zH zT).1.length ≤ B.mpkLen := by
+  refine B.mpk_bound (B.cap_g1 _) (B.cap_g0 _) (by simp) (by simp) ?_ ?_
   · intro x hx
     simp only [List.mem_cons, List.mem_ofFn] at hx
-    rcases hx with rfl | ⟨_, rfl⟩ <;> exact B.cap_g0 n _
+    rcases hx with rfl | ⟨_, rfl⟩ <;> exact B.cap_g0 _
   · intro x hx
     simp only [List.mem_cons, List.mem_ofFn] at hx
-    rcases hx with rfl | ⟨_, rfl⟩ <;> exact B.cap_g1 n _
+    rcases hx with rfl | ⟨_, rfl⟩ <;> exact B.cap_g1 _
 
 private theorem watersEncryptDet_ct_len (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ}
-    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (n : ℕ)
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n)
     (a b zH : ZMod (P.G₀.order (d n))) (zT : Fin (ℓ n) → ZMod (P.G₀.order (d n)))
     (ident : List Bool) {mWord : List Bool} (mLog : P.GT.Carrier (d n))
     (hm : mWord = P.GT.encode (d n) mLog) (t : ZMod (P.G₀.order (d n))) :
     (watersEncryptDet P (d n) (ℓ n) (watersSetupDet P (d n) (ℓ n) a b zH zT).1
-      ident mWord t).length ≤ B.ctLen n := by
+      ident mWord t).length ≤ B.ctLen := by
   dsimp only [watersEncryptDet, watersSetupDet]
   by_cases hc : ident.length = ℓ n
   · simp only [hc, beq_self_eq_true, ↓reduceIte, mpkG2Zero_packMPK, mpkG1One_packMPK,
       mpkUOne_packMPK, P.pairEncoded_encode, hm]
     rw [watersHashWord_ofFn_smul P.G₁.toFamily (d n) zH zT ident]
     simp only [P.GT.smul_encode, P.GT.add_encode, P.G₁.smul_encode]
-    exact B.ct_bound n (B.cap_gt n _) (B.cap_g1 n _) (B.cap_g1 n _)
+    exact B.ct_bound (B.cap_gt _) (B.cap_g1 _) (B.cap_g1 _)
   · simp [hc]
 
 private theorem closeTo_iid_sampleExp_fin (P : PairingGroupFamily) (dn : P.G₀.Desc) (n len : ℕ) :
@@ -452,29 +623,32 @@ private theorem closeTo_watersEncrypt_unif (P : PairingGroupFamily) (d : ℕ →
   · simp only [hc, beq_iff_eq, ↓reduceIte, ProbComp.eval_pure]
     exact (CloseTo.refl _).mono bot_le
 
-/-- Replacing approximate `sampleExp` exponents by exact uniform `ZMod q` exponents in the real
-Waters IND-ID-CPA game changes distinguishing advantage by at most `(4 + ℓ + Q₁ + Q₂) / 2^n`. -/
-theorem advantage_privateIBEGameOn_watersIBEUnifGame_le (P : PairingGroupFamily)
+/-- Fixed-`n` version of `advantage_privateIBEGameOn_watersIBEUnifGame_le` taking
+`WatersAdvBoundsAt`. -/
+theorem advantage_privateIBEGameOn_watersIBEUnifGame_le_at (P : PairingGroupFamily)
     {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
     (hisElem_sound : ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
-    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (bit : Bool) (n : ℕ) :
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n) (bit : Bool) :
     Game.advantage (privateIBEGameOn (watersValidEncoded P d ℓ isElemT) (watersEncodedIBE P d ℓ)
         adv.toPrivate bit n).eval
       (watersIBEUnifGame P d ℓ isElemT adv bit n) ≤
-      ((4 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n := by
+      ((4 + ℓ n + B.qChoose + B.qGuess : ℕ) : ℝ≥0) / 2 ^ n := by
   refine Game.closeTo_iff_advantage_le.mp ?_
   rw [privateIBEGameOn_toPrivate]
   dsimp only [watersIBEUnifGame]
   simp only [ProbComp.eval_bind, watersEncodedIBE, ProbOracleComp.eval_run_interpret_eq_runWith]
   refine ((closeTo_watersSetup_unif P d ℓ n).bind
-    (δ := ((((B.qChoose n + (1 + B.qGuess n) : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
+    (δ := ((((B.qChoose + (1 + B.qGuess) : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
     fun keys hk => ?_).mono (le_of_eq ?_)
   · supp_cases hk [watersSetupUnif] with ⟨a, b, zH, zT, rfl⟩
     let keys := watersSetupDet P (d n) (ℓ n) a b zH zT
-    have hmpk : keys.1.length ≤ B.mpkLen n := watersSetupDet_mpk_len P B n a b zH zT
+    have hcanon : IsCanonicalWatersMPK P (d n) (ℓ n) keys.1 :=
+      isCanonicalWatersMPK_watersSetupDet P (d n) (ℓ n) a b zH zT
+    have hmpk : keys.1.length ≤ B.mpkLen := watersSetupDet_mpk_len P B a b zH zT
     have hstep := closeTo_ibeKeyOracle_unif P n a b zH zT
-    have hch := ProbOracleComp.closeTo_runWith_of_isQueryBounded hstep (B.choose_q n keys.1 hmpk) []
-    refine (hch.bind (δ := ((((1 + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
+    have hch := ProbOracleComp.closeTo_runWith_of_isQueryBounded hstep
+      (B.choose_q keys.1 hcanon hmpk) []
+    refine (hch.bind (δ := ((((1 + B.qGuess : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
       fun out1 hout1 => ?_).mono (le_of_eq ?_)
     · rcases out1 with ⟨⟨⟨ident, m0, m1⟩, state1⟩, st1⟩
       dsimp only [choiceId, choiceMsg₀, choiceMsg₁, choiceState]
@@ -489,24 +663,24 @@ theorem advantage_privateIBEGameOn_watersIBEUnifGame_le (P : PairingGroupFamily)
           cases bit
           · exact hisElem_sound (d n) m0 hv'.1.2
           · exact hisElem_sound (d n) m1 hv'.2
-        have hstate : state1.length ≤ B.stateLen n :=
-          B.choose_state n keys.1 _ (ibeKeyOracleUnif P (d n) (ℓ n) keys.2)
-            [] st1 ((ident, m0, m1), state1) hmpk hout1
+        have hstate : state1.length ≤ B.stateLen :=
+          B.choose_state keys.1 _ (ibeKeyOracleUnif P (d n) (ℓ n) keys.2)
+            [] st1 ((ident, m0, m1), state1) hcanon hmpk hout1
         refine ((closeTo_watersEncrypt_unif P d ℓ n a b zH zT ident
             (if bit then m1 else m0)).bind
-            (δ := (B.qGuess n : ℝ≥0∞) * (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
+            (δ := (B.qGuess : ℝ≥0∞) * (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
             fun ct hct => ?_).mono (le_of_eq ?_)
-        · have hctLen : ct.length ≤ B.ctLen n := by
+        · have hctLen : ct.length ≤ B.ctLen := by
             dsimp only [watersEncryptUnif] at hct
             by_cases hc : ident.length = ℓ n
             · simp only [hc, beq_self_eq_true, ↓reduceIte] at hct
               supp_cases hct with ⟨t, _, rfl⟩
-              exact watersEncryptDet_ct_len P B n a b zH zT ident mLog hmW t
+              exact watersEncryptDet_ct_len P B a b zH zT ident mLog hmW t
             · simp only [hc, beq_iff_eq, ↓reduceIte] at hct
               supp_cases hct with ⟨rfl⟩
               exact Nat.zero_le _
           exact (ProbOracleComp.closeTo_runWith_of_isQueryBounded hstep
-            (B.guess_q n state1 ct hstate hctLen) st1).map _
+            (B.guess_q state1 ct hstate hctLen) st1).map _
         · rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add]
           exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
       · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
@@ -515,6 +689,18 @@ theorem advantage_privateIBEGameOn_watersIBEUnifGame_le (P : PairingGroupFamily)
       exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
   · rw [← ENNReal.coe_add]
     exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
+
+/-- Replacing approximate `sampleExp` exponents by exact uniform `ZMod q` exponents in the real
+Waters IND-ID-CPA game changes distinguishing advantage by at most `(4 + ℓ + Q₁ + Q₂) / 2^n`. -/
+theorem advantage_privateIBEGameOn_watersIBEUnifGame_le (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound : ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (bit : Bool) (n : ℕ) :
+    Game.advantage (privateIBEGameOn (watersValidEncoded P d ℓ isElemT) (watersEncodedIBE P d ℓ)
+        adv.toPrivate bit n).eval
+      (watersIBEUnifGame P d ℓ isElemT adv bit n) ≤
+      ((4 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n :=
+  advantage_privateIBEGameOn_watersIBEUnifGame_le_at P hisElem_sound (B.at n) bit
 
 /-! ### Uniform-Exponent DBDH Distinguisher Game and Closeness Bound -/
 
@@ -643,28 +829,28 @@ private theorem watersSimCallerNat_equiv (P : PairingGroupFamily) (dn : P.G₀.D
   simp only [P.G₀.smul_encode, ZMod.natCast_zmod_val]
 
 private theorem watersSimCallerUnifM_mpk_len (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
-    {ℓ : ℕ → ℕ} {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (n m : ℕ)
-    (a b : ZMod (P.G₀.order (d n))) (kIdx xH : ℕ) (xT : List ℕ)
+    {ℓ : ℕ → ℕ} {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n)
+    (m : ℕ) (a b : ZMod (P.G₀.order (d n))) (kIdx xH : ℕ) (xT : List ℕ)
     (yH : ZMod (P.G₀.order (d n))) (yT : Fin (ℓ n) → ZMod (P.G₀.order (d n))) :
-    (watersSimCallerUnifM P (d n) (ℓ n) n m a b kIdx xH xT yH yT).mpk.length ≤ B.mpkLen n := by
+    (watersSimCallerUnifM P (d n) (ℓ n) n m a b kIdx xH xT yH yT).mpk.length ≤ B.mpkLen := by
   dsimp only [watersSimCallerUnifM]
-  refine B.mpk_bound n (B.cap_g1 n _) (B.cap_g0 n _) (by simp) (by simp) ?_ ?_
+  refine B.mpk_bound (B.cap_g1 _) (B.cap_g0 _) (by simp) (by simp) ?_ ?_
   · intro x hx
     simp only [List.mem_cons, List.mem_map] at hx
     rcases hx with rfl | ⟨p, _, rfl⟩ <;>
       · rw [P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.add_encode]
-        exact B.cap_g0 n _
+        exact B.cap_g0 _
   · intro x hx
     simp only [List.mem_cons, List.mem_map] at hx
     rcases hx with rfl | ⟨p, _, rfl⟩ <;>
       · rw [P.G₁.smul_encode, P.G₁.smul_encode, P.G₁.add_encode]
-        exact B.cap_g1 n _
+        exact B.cap_g1 _
 
 private theorem closeTo_watersDBDHDistinguisher_caller (P : PairingGroupFamily)
     {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} (M_bound : ℕ → ℕ)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hisElem_sound : ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
-    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (bit : Bool) (n : ℕ)
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n) (bit : Bool)
     (a b c : ZMod (P.G₀.order (d n))) (kIdx : Fin (Cslib.Probability.dyadicSize (ℓ n)))
     (xH : Fin (Cslib.Probability.dyadicSize (M_bound n)))
     (xT : Fin (ℓ n) → Fin (Cslib.Probability.dyadicSize (M_bound n)))
@@ -688,15 +874,42 @@ private theorem closeTo_watersDBDHDistinguisher_caller (P : PairingGroupFamily)
             !(out2.2.queried.contains (choiceId out1)) &&
             (watersSimFMod q cNat.kIdx cNat.mMod cNat.xH cNat.xT (choiceId out1) == 0) && out2.1)
       (watersSimBody P d ℓ M_bound isElemT adv bit n a b c kIdx xH xT yH (fun i => yT i))
-      ((((B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      ((((B.qChoose + B.qGuess : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   intro dn q cNat
   let m := Cslib.Probability.dyadicSize (M_bound n)
   let cUnif := watersSimCallerUnifM P dn (ℓ n) n m a b kIdx.val xH.val
     (List.ofFn fun i => (xT i).val) yH (fun i => yT i)
   have heq := watersSimCallerNat_equiv P dn ℓ M_bound n a b kIdx.val xH.val
     (List.ofFn fun i => (xT i).val) yH yT
-  have hmpk : cUnif.mpk.length ≤ B.mpkLen n :=
-    watersSimCallerUnifM_mpk_len P B n m a b kIdx.val xH.val _ _ _
+  have hcanon : IsCanonicalWatersMPK P (d n) (ℓ n) cUnif.mpk := by
+    let q' := P.G₀.order dn
+    have _ : NeZero q' := ⟨(P.G₀.prime_order dn).ne_zero⟩
+    let mMod := m
+    let fH := (xH.val + (q' - (kIdx.val * mMod) % q')) % q'
+    let xTList := List.ofFn fun i : Fin (ℓ n) => (xT i).val
+    let yTList := List.ofFn yT
+    refine ⟨a • P.G₁.generator dn, b • P.G₀.generator dn,
+      ((fH : ZMod q') • (a • P.G₀.generator dn) + (yH : ZMod q') • P.G₀.generator dn) ::
+        (xTList.zip yTList).map (fun p =>
+          (p.1 : ZMod q') • (a • P.G₀.generator dn) + (p.2 : ZMod q') • P.G₀.generator dn),
+      ((fH : ZMod q') • (a • P.G₁.generator dn) + (yH : ZMod q') • P.G₁.generator dn) ::
+        (xTList.zip yTList).map (fun p =>
+          (p.1 : ZMod q') • (a • P.G₁.generator dn) + (p.2 : ZMod q') • P.G₁.generator dn),
+      ?_, ?_, ?_⟩
+    · dsimp only [cUnif, watersSimCallerUnifM, List.map_cons, List.map_map, Function.comp_def]
+      congr 2
+      · simp [P.G₀.smul_encode, P.G₀.add_encode, q', mMod, fH]; rfl
+      · refine List.ext_getElem (by simp [xTList, yTList]) fun i hi _ => ?_
+        simp only [List.getElem_map, List.getElem_zip, P.G₀.smul_encode, P.G₀.add_encode,
+          ZMod.natCast_zmod_val, xTList, yTList, List.getElem_ofFn]; rfl
+      · simp [P.G₁.smul_encode, P.G₁.add_encode, q', mMod, fH]; rfl
+      · refine List.ext_getElem (by simp [xTList, yTList]) fun i hi _ => ?_
+        simp only [List.getElem_map, List.getElem_zip, P.G₁.smul_encode, P.G₁.add_encode,
+          ZMod.natCast_zmod_val, xTList, yTList, List.getElem_ofFn]; rfl
+    · simp [xTList, yTList]
+    · simp [xTList, yTList]
+  have hmpk : cUnif.mpk.length ≤ B.mpkLen :=
+    watersSimCallerUnifM_mpk_len P B m a b kIdx.val xH.val _ _ _
   have hstep : ∀ req st, CloseTo (ProbComp.eval (watersSimKeyHandler P ℓ cNat req st))
       (watersSimKeyHandlerUnif P (ℓ n) cUnif req st) ((((1 : ℝ≥0) / 2 ^ n : ℝ≥0)) : ℝ≥0∞) := by
     intro req st
@@ -715,10 +928,10 @@ private theorem closeTo_watersDBDHDistinguisher_caller (P : PairingGroupFamily)
     · simp only [hc, beq_iff_eq, ↓reduceIte, ProbComp.eval_pure]
       exact (CloseTo.refl _).mono bot_le
   have hch := ProbOracleComp.closeTo_runWith_of_isQueryBounded hstep
-    (B.choose_q n cUnif.mpk hmpk) ⟨false, []⟩
+    (B.choose_q cUnif.mpk hcanon hmpk) ⟨false, []⟩
   dsimp only [watersSimBody]
   rw [heq.1]
-  refine (hch.bind (δ := ((((B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
+  refine (hch.bind (δ := ((((B.qGuess : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
     fun ⟨⟨⟨ident, m0, m1⟩, state1⟩, st1⟩ hout1 => ?_).mono (le_of_eq ?_)
   · dsimp only [choiceId, choiceMsg₀, choiceMsg₁, choiceState]
     rw [heq.2.2]
@@ -727,15 +940,16 @@ private theorem closeTo_watersDBDHDistinguisher_caller (P : PairingGroupFamily)
           (if bit then m1 else m0) = P.GT.encode dn mLog := by
         simp only [watersValidEncoded, Bool.and_eq_true] at hv
         cases bit <;> [exact hisElem_sound dn m0 hv.1.2; exact hisElem_sound dn m1 hv.2]
-      have hstate : state1.length ≤ B.stateLen n := B.choose_state n cUnif.mpk _
-        (watersSimKeyHandlerUnif P (ℓ n) cUnif) ⟨false, []⟩ st1 ((ident, m0, m1), state1) hmpk hout1
+      have hstate : state1.length ≤ B.stateLen := B.choose_state cUnif.mpk _
+        (watersSimKeyHandlerUnif P (ℓ n) cUnif) ⟨false, []⟩ st1 ((ident, m0, m1), state1)
+        hcanon hmpk hout1
       have hctLen : (watersSimChallengeCT P dn (P.G₁.encode dn (c • P.G₁.generator dn))
           (P.GT.encode dn ((a * b * c) • P.GT.generator dn))
-          (if bit then m1 else m0) cUnif.yH cUnif.yT ident).length ≤ B.ctLen n := by
+          (if bit then m1 else m0) cUnif.yH cUnif.yT ident).length ≤ B.ctLen := by
         dsimp only [watersSimChallengeCT]; rw [hmLog, P.GT.add_encode, P.G₁.smul_encode]
-        exact B.ct_bound n (B.cap_gt n _) (B.cap_g1 n _) (B.cap_g1 n _)
+        exact B.ct_bound (B.cap_gt _) (B.cap_g1 _) (B.cap_g1 _)
       refine ((ProbOracleComp.closeTo_runWith_of_isQueryBounded hstep
-        (B.guess_q n state1 _ hstate hctLen) st1).map _).mono (le_of_eq ?_)
+        (B.guess_q state1 _ hstate hctLen) st1).map _).mono (le_of_eq ?_)
       rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]
       exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by rw [mul_one_div])
     · have hvf := Bool.eq_false_iff.mpr hv
@@ -745,17 +959,17 @@ private theorem closeTo_watersDBDHDistinguisher_caller (P : PairingGroupFamily)
   · rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add]
     exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
 
-/-- Replacing approximate `sampleExp` exponents by exact uniform `ZMod q` exponents in the real
-DBDH distinguisher game shifts distinguishing advantage by at most `(1 + ℓ + Q₁ + Q₂) / 2^n`. -/
-theorem advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le (P : PairingGroupFamily)
+/-- Fixed-`n` version of `advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le` taking
+`WatersAdvBoundsAt`. -/
+theorem advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le_at (P : PairingGroupFamily)
     {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} (M_bound : ℕ → ℕ)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hisElem_sound : ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
-    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (bit : Bool) (n : ℕ) :
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n) (bit : Bool) :
     Game.advantage (P.dbdhRealGame (fun k => PMF.pure (d k))
         (watersDBDHDistinguisher P d ℓ M_bound isElemT adv bit) n)
       (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv bit n) ≤
-      ((1 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n := by
+      ((1 + ℓ n + B.qChoose + B.qGuess : ℕ) : ℝ≥0) / 2 ^ n := by
   refine Game.closeTo_iff_advantage_le.mp ?_
   let dn := d n
   let q := P.G₀.order dn
@@ -779,14 +993,27 @@ theorem advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le (P : PairingGr
     (ν := ((P.G₀.sampleExp n dn).eval.bind fun yH =>
       (PMF.iid (P.G₀.sampleExp n dn).eval (ℓ n)).bind fun yT =>
         watersSimBody P d ℓ M_bound isElemT adv bit n a b c kIdx xH xT yH (fun i => yT i)))
-    (ε := ((((B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
+    (ε := ((((B.qChoose + B.qGuess : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
     ?_ (by rw [h2]; exact ha.bind fun yH' _ => hb.bind fun yT' _ => CloseTo.refl _)).mono
     (le_of_eq ?_)
   · peel_binds yH yT
     simpa only [PMF.map, Function.comp_def] using
-      closeTo_watersDBDHDistinguisher_caller P M_bound hisElem_sound B bit n a b c kIdx xH xT yH yT
+      closeTo_watersDBDHDistinguisher_caller P M_bound hisElem_sound B bit a b c kIdx xH xT yH yT
   · rw [add_zero, ← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add, ← ENNReal.coe_add]
     exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by push_cast; ring)
+
+/-- Replacing approximate `sampleExp` exponents by exact uniform `ZMod q` exponents in the real
+DBDH distinguisher game shifts distinguishing advantage by at most `(1 + ℓ + Q₁ + Q₂) / 2^n`. -/
+theorem advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} (M_bound : ℕ → ℕ)
+    {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound : ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (bit : Bool) (n : ℕ) :
+    Game.advantage (P.dbdhRealGame (fun k => PMF.pure (d k))
+        (watersDBDHDistinguisher P d ℓ M_bound isElemT adv bit) n)
+      (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv bit n) ≤
+      ((1 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n :=
+  advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le_at P M_bound hisElem_sound (B.at n) bit
 
 /-! ### Exact Algebraic Coupling and Identical-Until-Bad Trace Equivalence -/
 
@@ -1343,6 +1570,46 @@ private theorem queried_len_le_of_isQueryBounded (P : PairingGroupFamily) (dn : 
   dsimp only at hlen ⊢
   omega
 
+private theorem watersOutcomePMF_support_spec_at (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound :
+      ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n) (bit : Bool)
+    {r : WatersOutcome}
+    (hr : r ∈ (watersOutcomePMF P d ℓ isElemT adv bit n).support) (hr1 : r.win = true) :
+    r.challengeId.length = ℓ n ∧ ¬r.queried.contains r.challengeId ∧
+      r.queried.length ≤ B.qChoose + B.qGuess := by
+  supp_cases hr [watersOutcomePMF, watersOutcomeStep] with
+    ⟨a, b, c, zH, zT, out1, ho1, hr'⟩
+  rcases out1 with ⟨⟨⟨ident, m0, m1⟩, state1⟩, st1⟩
+  dsimp only [choiceId, choiceMsg₀, choiceMsg₁, choiceState] at hr'
+  let keys := watersSetupDet P (d n) (ℓ n) a b zH zT
+  rcases hr' with ⟨hv, out2, ho2, rfl⟩ | ⟨_, rfl⟩
+  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hr1
+    have hv' := hv
+    simp only [watersValidEncoded, Bool.and_eq_true, beq_iff_eq] at hv'
+    have hcanon : IsCanonicalWatersMPK P (d n) (ℓ n) keys.1 :=
+      isCanonicalWatersMPK_watersSetupDet P (d n) (ℓ n) a b zH zT
+    have hmpk : keys.1.length ≤ B.mpkLen := watersSetupDet_mpk_len P B a b zH zT
+    have hq1 : st1.length ≤ B.qChoose := by
+      simpa only [List.length_nil, zero_add] using
+        queried_len_le_of_isQueryBounded P (d n) (ℓ n) keys.2 (B.choose_q keys.1 hcanon hmpk) []
+          (((ident, m0, m1), state1), st1) ho1
+    have hstate : state1.length ≤ B.stateLen :=
+      B.choose_state keys.1 _ (ibeKeyOracleUnif P (d n) (ℓ n) keys.2)
+        [] st1 ((ident, m0, m1), state1) hcanon hmpk ho1
+    obtain ⟨mLog, hm⟩ : ∃ mLog : P.GT.Carrier (d n),
+        (if bit then m1 else m0) = P.GT.encode (d n) mLog := by
+      cases bit
+      · exact hisElem_sound (d n) m0 hv'.1.2
+      · exact hisElem_sound (d n) m1 hv'.2
+    have hctLen := watersEncryptDet_ct_len P B a b zH zT ident mLog hm c
+    have hq2 := queried_len_le_of_isQueryBounded P (d n) (ℓ n) keys.2
+      (B.guess_q state1 _ hstate hctLen) st1 out2 ho2
+    dsimp only
+    exact ⟨hv'.1.1.1, Bool.eq_false_iff.mp hr1.2, by omega⟩
+  · exact absurd hr1 Bool.false_ne_true
+
 /-- Every winning outcome in `watersOutcomePMF.support` has a valid-length unqueried challenge
 identity and at most `B.qChoose n + B.qGuess n` total key queries. -/
 theorem watersOutcomePMF_support_spec (P : PairingGroupFamily)
@@ -1353,34 +1620,207 @@ theorem watersOutcomePMF_support_spec (P : PairingGroupFamily)
     {r : WatersOutcome}
     (hr : r ∈ (watersOutcomePMF P d ℓ isElemT adv bit n).support) (hr1 : r.win = true) :
     r.challengeId.length = ℓ n ∧ ¬r.queried.contains r.challengeId ∧
-      r.queried.length ≤ B.qChoose n + B.qGuess n := by
-  supp_cases hr [watersOutcomePMF, watersOutcomeStep] with
-    ⟨a, b, c, zH, zT, out1, ho1, hr'⟩
-  rcases out1 with ⟨⟨⟨ident, m0, m1⟩, state1⟩, st1⟩
-  dsimp only [choiceId, choiceMsg₀, choiceMsg₁, choiceState] at hr'
-  let keys := watersSetupDet P (d n) (ℓ n) a b zH zT
-  rcases hr' with ⟨hv, out2, ho2, rfl⟩ | ⟨_, rfl⟩
-  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hr1
-    have hv' := hv
-    simp only [watersValidEncoded, Bool.and_eq_true, beq_iff_eq] at hv'
-    have hmpk : keys.1.length ≤ B.mpkLen n := watersSetupDet_mpk_len P B n a b zH zT
-    have hq1 : st1.length ≤ B.qChoose n := by
-      simpa only [List.length_nil, zero_add] using
-        queried_len_le_of_isQueryBounded P (d n) (ℓ n) keys.2 (B.choose_q n keys.1 hmpk) []
-          (((ident, m0, m1), state1), st1) ho1
-    have hstate : state1.length ≤ B.stateLen n :=
-      B.choose_state n keys.1 _ (ibeKeyOracleUnif P (d n) (ℓ n) keys.2)
-        [] st1 ((ident, m0, m1), state1) hmpk ho1
-    obtain ⟨mLog, hm⟩ : ∃ mLog : P.GT.Carrier (d n),
-        (if bit then m1 else m0) = P.GT.encode (d n) mLog := by
-      cases bit
-      · exact hisElem_sound (d n) m0 hv'.1.2
-      · exact hisElem_sound (d n) m1 hv'.2
-    have hctLen := watersEncryptDet_ct_len P B n a b zH zT ident mLog hm c
-    have hq2 := queried_len_le_of_isQueryBounded P (d n) (ℓ n) keys.2
-      (B.guess_q n state1 _ hstate hctLen) st1 out2 ho2
-    dsimp only
-    exact ⟨hv'.1.1.1, Bool.eq_false_iff.mp hr1.2, by omega⟩
-  · exact absurd hr1 Bool.false_ne_true
+      r.queried.length ≤ B.qChoose n + B.qGuess n :=
+  watersOutcomePMF_support_spec_at P hisElem_sound (B.at n) bit hr hr1
+
+/-! ### Bellare–Ristenpart Advantage Decoupling and DBDH Sum Bounds -/
+
+private theorem waters_decouple_bit_bound (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ M_bound : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound :
+      ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n) (b : Bool)
+    (hq : (Cslib.Probability.dyadicSize (ℓ n) + ℓ n + 1) *
+      Cslib.Probability.dyadicSize (M_bound n) < P.G₀.order (d n))
+    (hqm : B.qChoose + B.qGuess ≤ Cslib.Probability.dyadicSize (M_bound n)) :
+    let L := Cslib.Probability.dyadicSize (ℓ n)
+    let m := Cslib.Probability.dyadicSize (M_bound n)
+    let γ : ℝ≥0 := ((L * m : ℕ) : ℝ≥0)⁻¹
+    let δ : ℝ≥0 := ((B.qChoose + B.qGuess : ℕ) : ℝ≥0) / ((L * m * m : ℕ) : ℝ≥0)
+    ((γ : ℝ) - (δ : ℝ)) * ((watersIBEUnifGame P d ℓ isElemT adv b n) true).toReal ≤
+      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b n) true).toReal ∧
+    ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b n) true).toReal ≤
+      (γ : ℝ) * ((watersIBEUnifGame P d ℓ isElemT adv b n) true).toReal := by
+  intro L m γ δ
+  have hm : 0 < m := Cslib.Probability.dyadicSize_pos _
+  have hL : ℓ n < L := Cslib.Probability.lt_dyadicSize _
+  have hδγ : δ ≤ γ := waters_delta_le_gamma (lt_of_le_of_lt (Nat.zero_le _) hL) hm hqm
+  have hbit :
+      ((γ - δ : ℝ≥0) : ℝ≥0∞) * (watersIBEUnifGame P d ℓ isElemT adv b n) true ≤
+        (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b n) true ∧
+      (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b n) true ≤
+        (γ : ℝ≥0∞) * (watersIBEUnifGame P d ℓ isElemT adv b n) true := by
+    rw [watersIBEUnifGame_eq_watersOutcome, watersDBDHDistinguisherUnifGame_eq_watersOutcome]
+    dsimp only [PMF.map]
+    simp only [PMF.bind_apply, PMF.pure_apply, Function.comp_def, ← ENNReal.tsum_mul_left]
+    refine (fun h : ∀ r, _ ∧ _ =>
+      ⟨tsum_le_tsum fun r => (h r).1, tsum_le_tsum fun r => (h r).2⟩) fun r => ?_
+    by_cases hsupp : r ∈ (watersOutcomePMF P d ℓ isElemT adv b n).support
+    · by_cases hr1 : r.win = true
+      · obtain ⟨hident, hnq, hqlen⟩ :=
+          watersOutcomePMF_support_spec_at P hisElem_sound B b hsupp hr1
+        have : NeZero L := ⟨(lt_of_le_of_lt (Nat.zero_le _) hL).ne'⟩
+        have : NeZero m := ⟨hm.ne'⟩
+        have hw := goodWatersSeed_prob_window hq hL hqm hident hnq hqlen
+        simp only [hr1, ↓reduceIte, mul_one]
+        rw [mul_comm ((γ - δ : ℝ≥0) : ℝ≥0∞), mul_comm (γ : ℝ≥0∞)]
+        exact ⟨by gcongr; exact hw.1, by gcongr; exact hw.2⟩
+      · have hrf : r.win = false := Bool.eq_false_iff.mpr hr1
+        simp only [hrf, Bool.false_eq_true, eq_comm (a := true), ↓reduceIte, PMF.pure_apply,
+          mul_zero, le_refl, and_self]
+    · have hz : watersOutcomePMF P d ℓ isElemT adv b n r = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr hsupp
+      simp only [hz, zero_mul, mul_zero, le_refl, and_self]
+  constructor
+  · have ht1 := hbit.1
+    ennreal_to_real at ht1
+    rwa [NNReal.coe_sub hδγ] at ht1
+  · have ht2 := hbit.2
+    ennreal_to_real at ht2
+    exact ht2
+
+/-- Fixed-`n` version of `waters_decouple_window` taking `WatersAdvBoundsAt`. -/
+theorem waters_decouple_window_at (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ M_bound : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound :
+      ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n)
+    (hq : (Cslib.Probability.dyadicSize (ℓ n) + ℓ n + 1) *
+      Cslib.Probability.dyadicSize (M_bound n) < P.G₀.order (d n))
+    (hqm : B.qChoose + B.qGuess ≤ Cslib.Probability.dyadicSize (M_bound n)) :
+    let L := Cslib.Probability.dyadicSize (ℓ n)
+    let m := Cslib.Probability.dyadicSize (M_bound n)
+    let γ : ℝ≥0 := ((L * m : ℕ) : ℝ≥0)⁻¹
+    let δ : ℝ≥0 := ((B.qChoose + B.qGuess : ℕ) : ℝ≥0) / ((L * m * m : ℕ) : ℝ≥0)
+    (γ : ℝ) * (Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
+        (watersIBEUnifGame P d ℓ isElemT adv true n) : ℝ) ≤
+      (Game.advantage (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
+        (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) : ℝ) + (δ : ℝ) := by
+  intro L m γ δ
+  have hreal (b : Bool) :=
+    waters_decouple_bit_bound P hisElem_sound (M_bound := M_bound) B b hq hqm
+  have hδS (b : Bool) : (δ : ℝ) * ((watersIBEUnifGame P d ℓ isElemT adv b n) true).toReal ≤ δ :=
+    mul_le_of_le_one_right (NNReal.coe_nonneg δ) (by
+      have h1 : (watersIBEUnifGame P d ℓ isElemT adv b n) true ≤ 1 := PMF.coe_le_one _ _
+      ennreal_to_real at h1
+      exact h1)
+  dsimp only [L, m, γ, δ] at hreal hδS ⊢
+  rw [Game.coe_advantage, Game.coe_advantage]
+  change (γ : ℝ) * |((watersIBEUnifGame P d ℓ isElemT adv false n) true).toReal -
+      ((watersIBEUnifGame P d ℓ isElemT adv true n) true).toReal| ≤
+    |((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n) true).toReal -
+      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) true).toReal| + (δ : ℝ)
+  have hb (b₁ b₂ : Bool) :
+      (γ : ℝ) * (((watersIBEUnifGame P d ℓ isElemT adv b₁ n) true).toReal -
+        ((watersIBEUnifGame P d ℓ isElemT adv b₂ n) true).toReal) ≤
+      ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b₁ n) true).toReal -
+        ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv b₂ n) true).toReal +
+          (δ : ℝ) := by
+    have ha := (hreal b₂).2
+    have hb' := (hreal b₁).1
+    have hs := hδS b₁
+    dsimp only [L, m, γ, δ] at ha hb' hs ⊢
+    rw [sub_mul] at hb'
+    rw [mul_sub]
+    linarith
+  rcases le_total ((watersIBEUnifGame P d ℓ isElemT adv false n) true).toReal
+      ((watersIBEUnifGame P d ℓ isElemT adv true n) true).toReal with hle | hle
+  · rw [abs_of_nonpos (sub_nonpos.mpr hle), neg_sub]
+    linarith [hb true false, neg_le_abs (((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT
+      adv false n) true).toReal - ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT
+      adv true n) true).toReal)]
+  · rw [abs_of_nonneg (sub_nonneg.mpr hle)]
+    linarith [hb false true, le_abs_self (((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT
+      adv false n) true).toReal - ((watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT
+      adv true n) true).toReal)]
+
+/-- Bellare–Ristenpart concrete advantage decoupling between the uniform-exponent real Waters
+IBE game and the uniform-exponent DBDH distinguisher game. -/
+theorem waters_decouple_window (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ M_bound : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound :
+      ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (n : ℕ)
+    (hq : (Cslib.Probability.dyadicSize (ℓ n) + ℓ n + 1) *
+      Cslib.Probability.dyadicSize (M_bound n) < P.G₀.order (d n))
+    (hqm : B.qChoose n + B.qGuess n ≤ Cslib.Probability.dyadicSize (M_bound n)) :
+    let L := Cslib.Probability.dyadicSize (ℓ n)
+    let m := Cslib.Probability.dyadicSize (M_bound n)
+    let γ : ℝ≥0 := ((L * m : ℕ) : ℝ≥0)⁻¹
+    let δ : ℝ≥0 := ((B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / ((L * m * m : ℕ) : ℝ≥0)
+    (γ : ℝ) * (Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
+        (watersIBEUnifGame P d ℓ isElemT adv true n) : ℝ) ≤
+      (Game.advantage (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
+        (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) : ℝ) + (δ : ℝ) :=
+  waters_decouple_window_at P hisElem_sound (B.at n) hq hqm
+
+/-- Fixed-`n` version of `waters_dbdh_adv_sum_hi` taking `WatersAdvBoundsAt`. -/
+theorem waters_dbdh_adv_sum_hi_at (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} (M_bound : ℕ → ℕ)
+    {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound :
+      ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} {n : ℕ} (B : WatersAdvBoundsAt P d ℓ adv n) :
+    (Game.advantage (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
+        (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) : ℝ) ≤
+      ((Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n)
+        (P.dbdhRandomGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n) : ℝ) +
+      (Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n)
+        (P.dbdhRandomGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n) : ℝ)) +
+      2 * (((1 + ℓ n + B.qChoose + B.qGuess : ℕ) : ℝ) / 2 ^ n) := by
+  have htri : Game.advantage (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
+      (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) ≤
+      ((1 + ℓ n + B.qChoose + B.qGuess : ℕ) : ℝ≥0) / 2 ^ n +
+        Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
+            (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n)
+          (P.dbdhRandomGame (fun j => PMF.pure (d j))
+            (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n) +
+        Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
+            (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n)
+          (P.dbdhRandomGame (fun j => PMF.pure (d j))
+            (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n) +
+        ((1 + ℓ n + B.qChoose + B.qGuess : ℕ) : ℝ≥0) / 2 ^ n := by
+    game_trans [P.dbdhRealGame (fun j => PMF.pure (d j))
+        (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n,
+      P.dbdhRandomGame (fun j => PMF.pure (d j))
+        (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n,
+      P.dbdhRealGame (fun j => PMF.pure (d j))
+        (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n]
+    · exact (Game.advantage_comm _ _).trans_le
+        (advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le_at P M_bound hisElem_sound B
+          false)
+    · exact le_rfl
+    · exact le_of_eq (by
+        rw [dbdhRandomGame_watersDBDHDistinguisher_eq P d ℓ M_bound isElemT hisElem_sound adv n,
+          Game.advantage_comm])
+    · exact advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le_at P M_bound hisElem_sound B
+        true
+    · exact le_rfl
+  cast_linarith [htri]
+
+/-- Triangle inequality bounding the uniform-exponent DBDH distinguisher advantage by the two real
+Decision BDH distinguisher advantages plus `2 * (1 + ℓ n + Q) / 2 ^ n` exponent slack. -/
+theorem waters_dbdh_adv_sum_hi (P : PairingGroupFamily)
+    {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} (M_bound : ℕ → ℕ)
+    {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hisElem_sound :
+      ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m)
+    {adv : IBEAdversaryOf (List Bool)} (B : WatersAdvBounds P d ℓ adv) (n : ℕ) :
+    (Game.advantage (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
+        (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) : ℝ) ≤
+      ((Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n)
+        (P.dbdhRandomGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n) : ℝ) +
+      (Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n)
+        (P.dbdhRandomGame (fun j => PMF.pure (d j))
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n) : ℝ)) +
+      2 * (((1 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ) / 2 ^ n) :=
+  waters_dbdh_adv_sum_hi_at P M_bound hisElem_sound (B.at n)
 
 end Cslib.Crypto.WatersIBE
