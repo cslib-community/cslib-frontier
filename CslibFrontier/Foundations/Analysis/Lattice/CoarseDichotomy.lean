@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.Lattice.NormalizedDet
+public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import Mathlib.Analysis.CStarAlgebra.Matrix
-public import Mathlib.Analysis.Matrix.Order
-public import Mathlib.LinearAlgebra.Matrix.Kronecker
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -35,12 +35,12 @@ establishes that either:
 In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch operator
 `P = I + (I - b_*⁻¹ Υ)₊` (`stretch`) yields:
 
-* **Lemma 7.5(a)** (`lo_dim`, `finrank_aboveEigenspace_eq`): the high-eigenvalue subspace
-  `𝒜 = span{v | Υ v = μ v, μ > b_*/2}` has dimension at most `f / (50 h)` (equal to the number of
-  eigenvalues of `P` below `3/2`), `P ⪰ I`, and `‖P w‖ ≥ (3/2) ‖w‖` on `𝒜ᗮ`.
-* **Lemma 7.5(b)** (`Dual.exists_small_orthonormal`, `Dual.dot_le_of_ups_quad_le`, `lo_short`): if
-  `Q` is at most `1 / (2 t²)` on rank-one tensors `u ⊗ z` over a subspace `𝓕 ⊆ ℝᶠ` of dimension at
-  least `d₁ = ⌈f / h⌉`, then `‖Υ‖ ≥ b_*` and `‖P u‖² ≤ (1 + 12 / t²) ‖u‖²`.
+* **Lemma 7.5(a)** (`lo_dim`, `aboveEigenspace_eq`): the high-eigenvalue subspace
+  `𝒜 = span{v | Υ v = μ v, μ > b_*/2}` has dimension at most `f / (50 h)` (and equals the span of
+  eigenvectors of `P` with eigenvalue below `3/2`), `P ⪰ I`, and `‖P w‖ ≥ (3/2) ‖w‖` on `𝒜ᗮ`.
+* **Lemma 7.5(b)** (`lo_short`): for a unit vector `u` and a subspace `𝓕 ⊆ ℝᶠ` of dimension at
+  least `d₁ = ⌈f / h⌉`, if `Q` is at most `1 / (2 t²)` on rank-one tensors `u ⊗ z` for every unit
+  vector `z ∈ 𝓕`, then `‖Υ‖ ≥ b_*` and `‖P u‖² ≤ 1 + 12 / t²`.
 * **Approximate restarts and lattice bridge** (`DualStep.restart`,
   `minNormalizedDet_le_rowLattice_mul_transpose`, `dualStep_restart_short_vector`): any restart
   `P' ⪰ P` within operator-norm error `ς` preserves `P' ⪰ I`, expands `𝒜ᗮ`, cannot decrease
@@ -49,8 +49,6 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 
 ## Main definitions
 
-* `ZLattice.CoarseDichotomy.partialTrace₁`, `ZLattice.CoarseDichotomy.partialTrace₂`: partial traces
-  on bipartite matrices `Matrix (α × β) (α × β) R`.
 * `ZLattice.CoarseDichotomy.slack`: the tensor-space slack operator `I - Q - I ⊗ Z`.
 * `ZLattice.CoarseDichotomy.Primal`, `ZLattice.CoarseDichotomy.Dual`: primal and dual certificates
   of Proposition 7.3.
@@ -65,14 +63,12 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 
 * `ZLattice.CoarseDichotomy.projZ_spec`, `ZLattice.CoarseDichotomy.projZ_closest`: optimality and
   non-expansiveness of the Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`.
-* `ZLattice.CoarseDichotomy.regret_le`, `ZLattice.CoarseDichotomy.primal_of_forall`,
-  `ZLattice.CoarseDichotomy.primal_of_regret`, `ZLattice.CoarseDichotomy.subgradient_method`,
-  `ZLattice.CoarseDichotomy.prop_dichotomy`: projected subgradient regret bound and Proposition 7.3.
-* `ZLattice.CoarseDichotomy.lo_dim`, `ZLattice.CoarseDichotomy.finrank_aboveEigenspace_eq`:
+* `ZLattice.CoarseDichotomy.regret_le`, `ZLattice.CoarseDichotomy.primal_of_regret`,
+  `ZLattice.CoarseDichotomy.subgradient_method`, `ZLattice.CoarseDichotomy.prop_dichotomy`:
+  projected subgradient regret bound and Proposition 7.3.
+* `ZLattice.CoarseDichotomy.lo_dim`, `ZLattice.CoarseDichotomy.aboveEigenspace_eq`:
   Lemma 7.5(a).
-* `ZLattice.CoarseDichotomy.Dual.exists_small_orthonormal`,
-  `ZLattice.CoarseDichotomy.Dual.dot_le_of_ups_quad_le`, `ZLattice.CoarseDichotomy.lo_short`:
-  Lemma 7.5(b).
+* `ZLattice.CoarseDichotomy.lo_short`: Lemma 7.5(b).
 * `ZLattice.CoarseDichotomy.DualStep.restart`: approximate restart guarantees for `P'`.
 * `ZLattice.CoarseDichotomy.minNormalizedDet_le_rowLattice_mul_transpose`,
   `ZLattice.CoarseDichotomy.minNormalizedDet_le_dualStep_restart`,
@@ -91,7 +87,7 @@ public section
 
 namespace ZLattice.CoarseDichotomy
 
-open Matrix Finset Real
+open Matrix Finset Real Cslib.Quantum
 open scoped MatrixOrder Kronecker InnerProductSpace
 
 /-! ### Parameters and partial traces -/
@@ -141,70 +137,29 @@ theorem dichotomyGap_pos {f h : ℕ} (hf : 0 < f) (hh : 0 < h) : (0 : ℝ) < dic
   have ht : (0 : ℝ) < tt h := tt_pos hh
   simpa [dichotomyGap] using div_pos (mul_pos hf' hd1) (by positivity)
 
-/-- Partial trace over the first factor `α` of a bipartite matrix on `α × β`. -/
-@[expose] def partialTrace₁ {α β R : Type*} [Fintype α] [AddCommMonoid R]
-    (S : Matrix (α × β) (α × β) R) : Matrix β β R :=
-  Matrix.of fun a b => ∑ i : α, S (i, a) (i, b)
-
-/-- Partial trace over the second factor `β` of a bipartite matrix on `α × β`. -/
-@[expose] def partialTrace₂ {α β R : Type*} [Fintype β] [AddCommMonoid R]
-    (S : Matrix (α × β) (α × β) R) : Matrix α α R :=
-  Matrix.of fun i j => ∑ a : β, S (i, a) (j, a)
-
 /-- The tensor-space slack operator `I - Q - I ⊗ Z` of Section 7.2. -/
 @[expose] def slack {α β R : Type*} [DecidableEq α] [DecidableEq β] [CommRing R]
     (Q : Matrix (α × β) (α × β) R) (Z : Matrix β β R) : Matrix (α × β) (α × β) R :=
   1 - Q - (1 : Matrix α α R) ⊗ₖ Z
 
-theorem posSemidef_partialTrace₁ {α β : Type*} [Fintype α]
-    {S : Matrix (α × β) (α × β) ℝ} (hS : S.PosSemidef) : (partialTrace₁ S).PosSemidef := by
-  have hsum : partialTrace₁ S = ∑ i : α, S.submatrix (i, ·) (i, ·) := by
-    ext a b
-    simp [partialTrace₁, Matrix.sum_apply]
-  rw [hsum]
-  exact Matrix.posSemidef_sum _ fun i _ => hS.submatrix _
+private theorem posSemidef_partialTraceLeft_real {α β : Type*} [Fintype α]
+    {S : Matrix (α × β) (α × β) ℝ} (hS : S.PosSemidef) : (partialTraceLeft S).PosSemidef :=
+  partialTraceLeft_eq_sum_submatrix S ▸ Matrix.posSemidef_sum _ fun _ _ => hS.submatrix _
 
-theorem posSemidef_partialTrace₂ {α β : Type*} [Fintype β]
-    {S : Matrix (α × β) (α × β) ℝ} (hS : S.PosSemidef) : (partialTrace₂ S).PosSemidef := by
-  have hsum : partialTrace₂ S = ∑ a : β, S.submatrix (·, a) (·, a) := by
-    ext i j
-    simp [partialTrace₂, Matrix.sum_apply]
-  rw [hsum]
-  exact Matrix.posSemidef_sum _ fun a _ => hS.submatrix _
-
-theorem partialTrace₁_le {α β : Type*} [Fintype α] [DecidableEq α] [DecidableEq β]
+private theorem partialTraceLeft_le {α β : Type*} [Fintype α] [DecidableEq α] [DecidableEq β]
     {S : Matrix (α × β) (α × β) ℝ} (hS : S ≤ 1) :
-    partialTrace₁ S ≤ (Fintype.card α : ℝ) • (1 : Matrix β β ℝ) := by
+    partialTraceLeft S ≤ (Fintype.card α : ℝ) • (1 : Matrix β β ℝ) := by
   rw [Matrix.le_iff] at hS ⊢
-  convert posSemidef_partialTrace₁ hS using 1
+  convert posSemidef_partialTraceLeft_real hS using 1
   ext a b
-  by_cases hab : a = b <;> simp [partialTrace₁, Matrix.one_apply, hab]
+  by_cases hab : a = b <;> simp [partialTraceLeft_apply, hab]
 
-theorem trace_partialTrace₂ {α β R : Type*} [Fintype α] [Fintype β] [AddCommMonoid R]
-    (S : Matrix (α × β) (α × β) R) : (partialTrace₂ S).trace = S.trace := by
-  simp [partialTrace₂, Matrix.trace, Fintype.sum_prod_type]
-
-theorem trace_mul_partialTrace₁ {α β R : Type*} [Fintype α] [Fintype β] [DecidableEq α]
-    [CommSemiring R] (Z : Matrix β β R) (S : Matrix (α × β) (α × β) R) :
-    (Z * partialTrace₁ S).trace = ((1 : Matrix α α R) ⊗ₖ Z * S).trace := by
-  calc (Z * partialTrace₁ S).trace
-      = ∑ a : β, ∑ b : β, ∑ i : α, Z a b * S (i, b) (i, a) := by
-          simp [partialTrace₁, Matrix.trace, Matrix.mul_apply, Finset.mul_sum]
-    _ = ∑ a : β, ∑ i : α, ∑ b : β, Z a b * S (i, b) (i, a) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-    _ = ∑ i : α, ∑ a : β, ∑ b : β, Z a b * S (i, b) (i, a) := Finset.sum_comm
-    _ = ((1 : Matrix α α R) ⊗ₖ Z * S).trace := by
-          simp [Matrix.trace, Matrix.mul_apply, Fintype.sum_prod_type, Matrix.one_apply]
-
+/-- The slack operator `I - Q - I ⊗ Z` is Hermitian whenever `Q` and `Z` are Hermitian. -/
 theorem isHermitian_slack {α β : Type*} [DecidableEq α] [DecidableEq β]
     {Q : Matrix (α × β) (α × β) ℝ} {Z : Matrix β β ℝ} (hQ : Q.IsHermitian) (hZ : Z.IsHermitian) :
-    (slack Q Z).IsHermitian := by
-  have hZt : Zᵀ = Z := by
-    simpa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial] using hZ
-  have hK : ((1 : Matrix α α ℝ) ⊗ₖ Z).IsHermitian := by
-    rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial,
-      ← Matrix.kroneckerMap_transpose, Matrix.transpose_one, hZt]
-  exact (Matrix.isHermitian_one.sub hQ).sub hK
+    (slack Q Z).IsHermitian :=
+  (Matrix.isHermitian_one.sub hQ).sub <| by
+    rw [Matrix.IsHermitian, Matrix.conjTranspose_kronecker, Matrix.conjTranspose_one, hZ.eq]
 
 /-! ### Private spectral and Frobenius helpers -/
 
@@ -427,17 +382,27 @@ section Dichotomy
 variable {n f h : ℕ} {Q S P : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ}
 variable {X Z : Matrix (Fin f) (Fin f) ℝ}
 
-/-- Primal certificate of Proposition 7.3. -/
+/-- Primal certificate of Proposition 7.3: an operator `0 ⪯ S ⪯ I` on `ℝⁿ ⊗ ℝᶠ` with bounded
+first-system partial trace `tr₁ S ⪯ 2 f I` and pairing `tr((I - Q) S) ≥ Ψ / 2`. -/
 structure Primal (h : ℕ) (Q S : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ) : Prop where
+  /-- `S` is positive semidefinite. -/
   psd : S.PosSemidef
+  /-- `S ≤ I` in the Loewner order. -/
   le_one : S ≤ 1
-  tr_le : partialTrace₁ S ≤ (2 * f : ℝ) • (1 : Matrix (Fin f) (Fin f) ℝ)
+  /-- The partial trace of `S` over the first factor is bounded by `2 f I`. -/
+  tr_le : partialTraceLeft S ≤ (2 * f : ℝ) • (1 : Matrix (Fin f) (Fin f) ℝ)
+  /-- `S` achieves at least half the dichotomy gap against `I - Q`. -/
   big : (dichotomyGap f h : ℝ) / 2 ≤ ((1 - Q) * S).trace
 
-/-- Dual certificate of Proposition 7.3. -/
+/-- Dual certificate of Proposition 7.3: an operator `Z ⪰ 0` on `ℝᶠ` with
+`f tr Z + tr((I - Q - I ⊗ Z)₊) ≤ Ψ`. Note that `(slack Q Z)⁺` is `CFC.posPart`, which evaluates to
+`0` on non-Hermitian inputs; theorems consuming `Dual` assume `Q.PosSemidef` (so `slack Q Z` is
+Hermitian). -/
 structure Dual (h : ℕ) (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ)
     (Z : Matrix (Fin f) (Fin f) ℝ) : Prop where
+  /-- `Z` is positive semidefinite. -/
   psd : Z.PosSemidef
+  /-- The dual objective `f tr Z + tr((I - Q - I ⊗ Z)₊)` is at most the dichotomy gap `Ψ`. -/
   small : (f : ℝ) * Z.trace + (slack Q Z)⁺.trace ≤ dichotomyGap f h
 
 /-- The Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`. -/
@@ -529,21 +494,21 @@ theorem projZ_closest (hn : 0 < n) (hX : X.IsHermitian) (hZ : Z.PosSemidef)
 /-- The subgradient `Δ(P) = f I - tr₁ P` of the dual objective. -/
 @[expose] def subgrad (P : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ) :
     Matrix (Fin f) (Fin f) ℝ :=
-  (f : ℝ) • (1 : Matrix (Fin f) (Fin f) ℝ) - partialTrace₁ P
+  (f : ℝ) • (1 : Matrix (Fin f) (Fin f) ℝ) - partialTraceLeft P
 
 private theorem isHermitian_subgrad (hP : P.PosSemidef) : (subgrad P).IsHermitian :=
-  (isHermitian_smul Matrix.isHermitian_one _).sub (posSemidef_partialTrace₁ hP).isHermitian
+  (isHermitian_smul Matrix.isHermitian_one _).sub (posSemidef_partialTraceLeft_real hP).isHermitian
 
 /-- Frobenius bound `‖Δ(P)‖_F² ≤ f n²` for `0 ⪯ P ⪯ I` with `f ≤ n`. -/
 theorem frobSq_subgrad_le (hf : f ≤ n) (hP : P.PosSemidef) (hP1 : P ≤ 1) :
     ((subgrad P)ᵀ * subgrad P).trace ≤ f * n ^ 2 := by
   have hH := isHermitian_subgrad hP
   have hupper : subgrad P ≤ (n : ℝ) • (1 : Matrix (Fin f) (Fin f) ℝ) :=
-    (sub_le_self _ (Matrix.nonneg_iff_posSemidef.mpr (posSemidef_partialTrace₁ hP))).trans
+    (sub_le_self _ (Matrix.nonneg_iff_posSemidef.mpr (posSemidef_partialTraceLeft_real hP))).trans
       (smul_le_smul_of_nonneg_right (by exact_mod_cast hf)
         (Matrix.nonneg_iff_posSemidef.mpr Matrix.PosSemidef.one))
   have hlower : -subgrad P ≤ (n : ℝ) • (1 : Matrix (Fin f) (Fin f) ℝ) := by
-    have htr := partialTrace₁_le hP1
+    have htr := partialTraceLeft_le hP1
     rw [Fintype.card_fin] at htr
     rw [subgrad, neg_sub]
     exact (sub_le_self _ (Matrix.nonneg_iff_posSemidef.mpr
@@ -597,13 +562,13 @@ theorem regret_le (hf : f ≤ n) {Zs : ℕ → Matrix (Fin f) (Fin f) ℝ}
 
 /-- Minimax criterion for `Primal`: `0 ⪯ S ⪯ I` is primal whenever
 `Ψ / 2 ≤ tr((I - Q) S) + tr(Z Δ(S))` for all `Z ⪰ 0` with `‖Z‖_F ≤ 2 n`. -/
-theorem primal_of_forall (hn : 0 < n) (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef)
+private theorem primal_of_forall (hn : 0 < n) (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef)
     (hS : S.PosSemidef) (hS1 : S ≤ 1)
     (hlarge : ∀ Z : Matrix (Fin f) (Fin f) ℝ, Z.PosSemidef → √(Zᵀ * Z).trace ≤ 2 * n →
       (dichotomyGap f h : ℝ) / 2 ≤ ((1 - Q) * S).trace + (Z * subgrad S).trace) :
     Primal h Q S := by
   refine ⟨hS, hS1, ?_, by simpa using hlarge 0 Matrix.PosSemidef.zero (by simp)⟩
-  have hT := (posSemidef_partialTrace₁ hS).isHermitian
+  have hT := (posSemidef_partialTraceLeft_real hS).isHermitian
   rw [hT.le_smul_one_iff_eigenvalues_le]
   intro i
   by_contra hlt
@@ -612,16 +577,10 @@ theorem primal_of_forall (hn : 0 < n) (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemid
   have hz1 : z ⬝ᵥ z = 1 := orthonormal_dotProduct_self hT.eigenvectorBasis.orthonormal i
   let Z : Matrix (Fin f) (Fin f) ℝ := (2 * n : ℝ) • Matrix.vecMulVec z z
   have hZfrob : √(Zᵀ * Z).trace ≤ 2 * n := by
-    have hvv : (Matrix.vecMulVec z z * Matrix.vecMulVec z z).trace = (z ⬝ᵥ z) ^ 2 := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.vecMulVec_apply,
-        dotProduct, sq, Finset.mul_sum, Finset.sum_mul]
-      exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by ring
-    have hvt : (Matrix.vecMulVec z z)ᵀ = Matrix.vecMulVec z z := by
-      ext a b
-      simp [Matrix.vecMulVec_apply, mul_comm]
     have htr : (Zᵀ * Z).trace = (2 * n : ℝ) ^ 2 := by
-      simp only [Z, Matrix.transpose_smul, hvt, Matrix.smul_mul, Matrix.mul_smul,
-        Matrix.trace_smul, smul_eq_mul, hvv, hz1, mul_one, sq]
+      simp only [Z, Matrix.transpose_smul, Matrix.transpose_vecMulVec, Matrix.smul_mul,
+        Matrix.mul_smul, Matrix.trace_smul, Matrix.vecMulVec_mul_vecMulVec, Matrix.trace_vecMulVec,
+        dotProduct_smul, smul_eq_mul, hz1, mul_one, sq]
     rw [htr, Real.sqrt_sq (by positivity)]
   have hfirst : ((1 - Q) * S).trace ≤ n * f := by
     have h1 : ((1 - Q) * S).trace ≤ S.trace := by
@@ -631,15 +590,8 @@ theorem primal_of_forall (hn : 0 < n) (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemid
       simpa [Matrix.mul_one] using trace_mul_le_of_le hS1 Matrix.PosSemidef.one
     simpa [Fintype.card_prod] using h1.trans h2
   have hsecond : (Z * subgrad S).trace = 2 * n * (f - hT.eigenvalues i) := by
-    have htr : (Matrix.vecMulVec z z * subgrad S).trace = z ⬝ᵥ (subgrad S *ᵥ z) := by
-      have hsym (a b : Fin f) : subgrad S b a = subgrad S a b := by
-        simpa [star_trivial] using (isHermitian_subgrad hS).apply a b
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.vecMulVec_apply,
-        Matrix.mulVec, dotProduct, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by
-        rw [hsym a b]
-        ring
-    rw [Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, htr, subgrad, Matrix.sub_mulVec,
+    rw [Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, Matrix.trace_mul_comm,
+      Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm, subgrad, Matrix.sub_mulVec,
       Matrix.smul_mulVec, Matrix.one_mulVec, hT.mulVec_eigenvectorBasis i, dotProduct_sub,
       dotProduct_smul, dotProduct_smul, smul_eq_mul, smul_eq_mul, hz1, mul_one, mul_one]
   have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn
@@ -674,21 +626,16 @@ theorem primal_of_regret (hn : 0 < n) (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemid
       (a - 1 / 4) * dichotomyGap f h ≤ ((1 - Q) * Ps i).trace + (Zs i * subgrad (Ps i)).trace := by
     have hsplit : (slack Q (Zs i) * Ps i).trace + f * (Zs i).trace =
         ((1 - Q) * Ps i).trace + (Zs i * subgrad (Ps i)).trace := by
-      rw [slack, Matrix.sub_mul _ (_ ⊗ₖ _), Matrix.trace_sub, ← trace_mul_partialTrace₁, subgrad,
+      rw [slack, Matrix.sub_mul _ (_ ⊗ₖ _), Matrix.trace_sub, trace_one_kronecker_mul, subgrad,
         Matrix.mul_sub, Matrix.mul_smul, Matrix.mul_one, Matrix.trace_sub, Matrix.trace_smul,
         smul_eq_mul]
       ring
     linarith [eqP i, notDual i]
   have hmean : (Y * subgrad ((l : ℝ)⁻¹ • ∑ i, Ps i)).trace =
       (1 : ℝ) / l * ∑ i, (Y * subgrad (Ps i)).trace := by
-    have hpt : partialTrace₁ ((l : ℝ)⁻¹ • ∑ i, Ps i) = (l : ℝ)⁻¹ • ∑ i, partialTrace₁ (Ps i) := by
-      ext p q
-      simp only [partialTrace₁, Matrix.of_apply, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul,
-        Finset.mul_sum]
-      exact Finset.sum_comm
-    rw [subgrad, hpt, Matrix.mul_sub, Matrix.trace_sub, Matrix.mul_smul, Matrix.trace_smul,
-      Matrix.mul_smul, Matrix.mul_one, Matrix.trace_smul, Matrix.mul_sum, Matrix.trace_sum,
-      smul_eq_mul, smul_eq_mul]
+    rw [subgrad, partialTraceLeft_smul, partialTraceLeft_sum, Matrix.mul_sub, Matrix.trace_sub,
+      Matrix.mul_smul, Matrix.trace_smul, Matrix.mul_smul, Matrix.mul_one, Matrix.trace_smul,
+      Matrix.mul_sum, Matrix.trace_sum, smul_eq_mul, smul_eq_mul]
     simp only [subgrad, Matrix.mul_sub, Matrix.mul_smul, Matrix.mul_one, Matrix.trace_sub,
       Matrix.trace_smul, smul_eq_mul, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
       Fintype.card_fin, nsmul_eq_mul, one_div]
@@ -829,22 +776,35 @@ theorem subgradient_method (hf : 0 < f) (hfn : f ≤ n) (hh : 0 < h) (hQ : Q.Pos
       linarith
     exact hmean.trans hbound
 
-/-- Proposition 7.3 of Paper 4: every positive semidefinite operator `Q` on `ℝⁿ ⊗ ℝᶠ` admits either
-a `Primal` certificate `S` or a `Dual` certificate `Z`. -/
-theorem prop_dichotomy (hf : 0 < f) (hfn : f ≤ n) (hh : 0 < h) (hQ : Q.PosSemidef) :
+/-- Proposition 7.3: every positive semidefinite operator `Q` on `ℝⁿ ⊗ ℝᶠ` admits either a
+`Primal` certificate `S` or a `Dual` certificate `Z`. -/
+theorem prop_dichotomy (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef) :
     (∃ S, Primal h Q S) ∨ ∃ Z, Dual h Q Z := by
-  obtain ⟨l, hl⟩ := exists_nat_ge ((8 * (n : ℝ) ^ 2 * √f / dichotomyGap f h) ^ 2)
-  set Zs := subgradIter Q (2 / √(f * l))
-  have hspec (i) := posProj_spec hQ.isHermitian
-    (posSemidef_subgradIter (Zs := Zs) rfl (fun _ => rfl) i).isHermitian
-  have heqP (i : Fin l) : (slack Q (Zs i))⁺.trace - (dichotomyGap f h : ℝ) / 4 ≤
-      (slack Q (Zs i) * posProj Q (Zs i)).trace := by
-    rw [(hspec i).2]
-    linarith [dichotomyGap_pos hf hh]
-  rcases subgradient_method hf hfn hh hQ hl (Zs := Zs) rfl (fun _ => rfl)
-      (fun i => (hspec i).1) heqP with ⟨i, -, hdual⟩ | hprimal
-  · exact Or.inr ⟨Zs i, hdual⟩
-  · exact Or.inl ⟨_, hprimal⟩
+  by_cases hfn : f ≤ n
+  · obtain ⟨l, hl⟩ := exists_nat_ge ((8 * (n : ℝ) ^ 2 * √f / dichotomyGap f h) ^ 2)
+    set Zs := subgradIter Q (2 / √(f * l))
+    have hspec (i) := posProj_spec hQ.isHermitian
+      (posSemidef_subgradIter (Zs := Zs) rfl (fun _ => rfl) i).isHermitian
+    have heqP (i : Fin l) : (slack Q (Zs i))⁺.trace - (dichotomyGap f h : ℝ) / 4 ≤
+        (slack Q (Zs i) * posProj Q (Zs i)).trace := by
+      rw [(hspec i).2]
+      linarith [dichotomyGap_pos hf hh]
+    rcases subgradient_method hf hfn hh hQ hl (Zs := Zs) rfl (fun _ => rfl)
+        (fun i => (hspec i).1) heqP with ⟨i, -, hdual⟩ | hprimal
+    · exact Or.inr ⟨Zs i, hdual⟩
+    · exact Or.inl ⟨_, hprimal⟩
+  · have hspec := posProj_spec hQ.isHermitian Matrix.isHermitian_zero
+    have hslack0 : slack Q 0 = 1 - Q := by simp [slack]
+    rcases le_or_gt (slack Q 0)⁺.trace (dichotomyGap f h) with hle | hgt
+    · exact Or.inr ⟨0, Matrix.PosSemidef.zero, by simpa using hle⟩
+    · refine Or.inl ⟨posProj Q 0, hspec.1.1, hspec.1.2, ?_, ?_⟩
+      · have htr := partialTraceLeft_le hspec.1.2
+        rw [Fintype.card_fin] at htr
+        exact htr.trans (smul_le_smul_of_nonneg_right (by cast_linarith)
+          (Matrix.nonneg_iff_posSemidef.mpr Matrix.PosSemidef.one))
+      · have hmul : ((1 - Q) * posProj Q 0).trace = (slack Q 0)⁺.trace := by
+          rw [← hslack0, hspec.2]
+        linarith [dichotomyGap_pos hf hh]
 
 end Dichotomy
 
@@ -858,7 +818,7 @@ variable {Z : Matrix (Fin f) (Fin f) ℝ}
 /-- The partial trace `Υ = tr₂((I - Q - I ⊗ Z)₊)` of Section 7.2. -/
 @[expose] noncomputable def ups (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ)
     (Z : Matrix (Fin f) (Fin f) ℝ) : Matrix (Fin n) (Fin n) ℝ :=
-  partialTrace₂ (slack Q Z)⁺
+  partialTraceRight (slack Q Z)⁺
 
 /-- The stretch matrix `P = I + (I - b_*⁻¹ Υ)₊` of Lemma 7.5. -/
 @[expose] noncomputable def stretch (h : ℕ) (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ)
@@ -882,12 +842,15 @@ variable {Z : Matrix (Fin f) (Fin f) ℝ}
   | none => ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ < upsThreshold f h
   | some P' =>
       c * upsThreshold f h ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ ∧
-        P'.IsHermitian ∧ stretch h Q Z ≤ P' ∧
+        stretch h Q Z ≤ P' ∧
         ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (P' - stretch h Q Z)‖ ≤ ς
 
+/-- The partial trace `Υ = tr₂((I - Q - I ⊗ Z)₊)` is positive semidefinite. -/
 theorem posSemidef_ups (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ)
-    (Z : Matrix (Fin f) (Fin f) ℝ) : (ups Q Z).PosSemidef :=
-  posSemidef_partialTrace₂ (Matrix.nonneg_iff_posSemidef.mp (CFC.posPart_nonneg _))
+    (Z : Matrix (Fin f) (Fin f) ℝ) : (ups Q Z).PosSemidef := by
+  rw [ups, partialTraceRight_eq_sum_submatrix]
+  exact Matrix.posSemidef_sum _ fun _ _ =>
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.posPart_nonneg _)).submatrix _
 
 private theorem stretch_eq_cfc (h : ℕ) (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ)
     (Z : Matrix (Fin f) (Fin f) ℝ) :
@@ -969,7 +932,7 @@ private theorem expandsOn_of_le (hf : 0 < f) (hh : 0 < h) {P' : Matrix (Fin n) (
       (by linarith [le_max_left (1 - (upsThreshold f h : ℝ)⁻¹ * hU.eigenvalues i) 0])
       (sq_nonneg _)
 
-/-- Lemma 7.5(a) of Paper 4: the high-eigenvalue subspace of `Υ` has dimension at most `f / (50 h)`,
+/-- Lemma 7.5(a): the high-eigenvalue subspace of `Υ` has dimension at most `f / (50 h)`,
 `stretch` is Hermitian and `≥ 1`, and `stretch` expands the orthogonal complement by `3 / 2`. -/
 theorem lo_dim (hf : 0 < f) (hh : 0 < h) (hZ : Dual h Q Z) :
     (Module.finrank ℝ (aboveEigenspace (ups Q Z) (upsThreshold f h / 2)) : ℝ) ≤ f / (50 * h) ∧
@@ -994,11 +957,8 @@ theorem lo_dim (hf : 0 < f) (hh : 0 < h) (hZ : Dual h Q Z) :
             hU.eigenvalues i := Finset.sum_le_sum fun i hi => (Finset.mem_filter.mp hi).2.le
       _ ≤ ∑ i : Fin n, hU.eigenvalues i :=
           Finset.sum_le_univ_sum_of_nonneg fun i => hU_psd.eigenvalues_nonneg i
-      _ = (ups Q Z).trace := by
-          have h1 := hU.re_trace_cfc id
-          rw [cfc_id ℝ _ hU.isSelfAdjoint] at h1
-          simpa [RCLike.re_to_real] using h1.symm
-      _ = (slack Q Z)⁺.trace := trace_partialTrace₂ _
+      _ = (ups Q Z).trace := by simpa using hU.trace_eq_sum_eigenvalues.symm
+      _ = (slack Q Z)⁺.trace := trace_partialTraceRight _
       _ ≤ dichotomyGap f h :=
           (le_add_of_nonneg_left (mul_nonneg (Nat.cast_nonneg f) hZ.psd.trace_nonneg)).trans
             hZ.small
@@ -1021,13 +981,12 @@ theorem lo_dim (hf : 0 < f) (hh : 0 < h) (hZ : Dual h Q Z) :
         field_simp [hh_pos.ne', hd2_pos.ne']
         ring
 
-/-- The dimension of `𝒜` equals the number of eigenvalues of `stretch h Q Z` strictly below
-`3 / 2`. -/
-theorem finrank_aboveEigenspace_eq (hf : 0 < f) (hh : 0 < h)
+/-- The high-eigenvalue subspace `𝒜` of `ups Q Z` (eigenvalues strictly above `b_* / 2`) equals the
+span of eigenvectors of `stretch h Q Z` with eigenvalues strictly below `3 / 2`. -/
+theorem aboveEigenspace_eq (hf : 0 < f) (hh : 0 < h)
     (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ) (Z : Matrix (Fin f) (Fin f) ℝ) :
-    Module.finrank ℝ (aboveEigenspace (ups Q Z) (upsThreshold f h / 2)) =
-      Module.finrank ℝ
-        (Submodule.span ℝ {v : Fin n → ℝ | ∃ μ : ℝ, μ < 3 / 2 ∧ stretch h Q Z *ᵥ v = μ • v}) := by
+    aboveEigenspace (ups Q Z) (upsThreshold f h / 2) =
+      Submodule.span ℝ {v : Fin n → ℝ | ∃ μ : ℝ, μ < 3 / 2 ∧ stretch h Q Z *ᵥ v = μ • v} := by
   have hU := (posSemidef_ups Q Z).isHermitian
   let d' : Fin n → ℝ := fun k => 1 + max (1 - (upsThreshold f h : ℝ)⁻¹ * hU.eigenvalues k) 0
   have hU_eig (i : Fin n) :
@@ -1052,13 +1011,10 @@ theorem finrank_aboveEigenspace_eq (hf : 0 < f) (hh : 0 < h)
     simp only [Set.mem_ofPred_eq, Set.mem_Ioi, Set.mem_Iio, d', ← lt_sub_iff_add_lt', max_lt_iff,
       sub_lt_comm, lt_inv_mul_iff₀ (upsThreshold_pos hf hh)]
     exact ⟨fun hlt => ⟨by linarith, by norm_num⟩, fun hlt => by linarith [hlt.1]⟩
-  have hsub_eq : aboveEigenspace (ups Q Z) (upsThreshold f h / 2) =
-      Submodule.span ℝ {v : Fin n → ℝ | ∃ μ : ℝ, μ < 3 / 2 ∧ stretch h Q Z *ᵥ v = μ • v} := by
-    change Submodule.span ℝ {v : Fin n → ℝ | ∃ μ ∈ Set.Ioi ((upsThreshold f h : ℝ) / 2),
-        ups Q Z *ᵥ v = μ • v} =
-      Submodule.span ℝ {v : Fin n → ℝ | ∃ μ ∈ Set.Iio (3 / 2), stretch h Q Z *ᵥ v = μ • v}
-    rw [hspan_U, hspan_S, hset]
-  exact congrArg (fun M : Submodule ℝ (Fin n → ℝ) => Module.finrank ℝ M) hsub_eq
+  change Submodule.span ℝ {v : Fin n → ℝ | ∃ μ ∈ Set.Ioi ((upsThreshold f h : ℝ) / 2),
+      ups Q Z *ᵥ v = μ • v} =
+    Submodule.span ℝ {v : Fin n → ℝ | ∃ μ ∈ Set.Iio (3 / 2), stretch h Q Z *ᵥ v = μ • v}
+  rw [hspan_U, hspan_S, hset]
 
 private theorem sum_quad_orthonormal_le_trace {ι : Type*} [Fintype ι]
     {A : Matrix ι ι ℝ} (hA : A.PosSemidef) {k : ℕ} {w : Fin k → EuclideanSpace ℝ ι}
@@ -1076,10 +1032,7 @@ private theorem sum_quad_orthonormal_le_trace {ι : Type*} [Fintype ι]
     congr 2
     simp [Matrix.mulVec, dotProduct, Matrix.conjTranspose_apply,
       Matrix.IsHermitian.eigenvectorUnitary_apply, PiLp.inner_apply, mul_comm]
-  have htr : A.trace = ∑ i : ι, hH.eigenvalues i := by
-    have h1 := hH.re_trace_cfc id
-    rw [cfc_id ℝ _ hH.isSelfAdjoint] at h1
-    simpa [RCLike.re_to_real] using h1
+  have htr : A.trace = ∑ i : ι, hH.eigenvalues i := by simpa using hH.trace_eq_sum_eigenvalues
   rw [Finset.sum_congr rfl fun j _ => hquad j, Finset.sum_comm, htr]
   refine Finset.sum_le_sum fun i _ => ?_
   rw [← Finset.mul_sum]
@@ -1093,7 +1046,7 @@ private theorem sum_quad_tensor_le {Y : Matrix (Fin n × Fin f) (Fin n × Fin f)
     (hY : Y.PosSemidef) (a : Fin n → ℝ) {k : ℕ} {w : Fin k → EuclideanSpace ℝ (Fin f)}
     (hw : Orthonormal ℝ w) :
     ∑ j : Fin k, (fun p : Fin n × Fin f => a p.1 * (w j).ofLp p.2) ⬝ᵥ
-      (Y *ᵥ fun p => a p.1 * (w j).ofLp p.2) ≤ a ⬝ᵥ (partialTrace₂ Y *ᵥ a) := by
+      (Y *ᵥ fun p => a p.1 * (w j).ofLp p.2) ≤ a ⬝ᵥ (partialTraceRight Y *ᵥ a) := by
   let E : Matrix (Fin f) (Fin n × Fin f) ℝ := Matrix.of fun b p => if p.2 = b then a p.1 else 0
   have hslice (j : Fin k) : (fun p : Fin n × Fin f => a p.1 * (w j).ofLp p.2) ⬝ᵥ
       (Y *ᵥ fun p => a p.1 * (w j).ofLp p.2) = (w j).ofLp ⬝ᵥ ((E * Y * Eᵀ) *ᵥ (w j).ofLp) := by
@@ -1102,10 +1055,10 @@ private theorem sum_quad_tensor_le {Y : Matrix (Fin n × Fin f) (Fin n × Fin f)
         (Matrix.mulVec_transpose E _).symm,
         show Eᵀ *ᵥ (w j).ofLp = fun p => a p.1 * (w j).ofLp p.2 from
           funext fun ⟨_, _⟩ => by simp [E, Matrix.mulVec, dotProduct]]
-  have htr : (E * Y * Eᵀ).trace = a ⬝ᵥ (partialTrace₂ Y *ᵥ a) := by
+  have htr : (E * Y * Eᵀ).trace = a ⬝ᵥ (partialTraceRight Y *ᵥ a) := by
     simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.transpose_apply, E,
       Matrix.of_apply, Fintype.sum_prod_type, mul_ite, mul_zero, ite_mul, zero_mul, dotProduct,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Matrix.mulVec, partialTrace₂,
+      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Matrix.mulVec, partialTraceRight_apply,
       Finset.mul_sum, Finset.sum_mul, mul_assoc]
     rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
     exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
@@ -1114,44 +1067,25 @@ private theorem sum_quad_tensor_le {Y : Matrix (Fin n × Fin f) (Fin n × Fin f)
 
 /-- First half of Lemma 7.5(b): given a `Dual` certificate `Z` and a subspace `𝓕` of dimension at
 least `d₁`, there exist `k ≥ d₂` orthonormal vectors in `𝓕` with `zⱼᵀ Z zⱼ ≤ 1 / (2 t²)`. -/
-theorem Dual.exists_small_orthonormal (hZ : Dual h Q Z) (hf : 0 < f) (hh : 0 < h)
+private theorem Dual.exists_small_orthonormal (hZ : Dual h Q Z) (hf : 0 < f) (hh : 0 < h)
     (𝓕 : Submodule ℝ (EuclideanSpace ℝ (Fin f))) (h𝓕 : flatDim f h ≤ Module.finrank ℝ 𝓕) :
     ∃ (k : ℕ) (w : Fin k → EuclideanSpace ℝ (Fin f)),
       halfFlatDim f h ≤ k ∧ Orthonormal ℝ w ∧
       ∀ j, w j ∈ 𝓕 ∧ (w j).ofLp ⬝ᵥ (Z *ᵥ (w j).ofLp) ≤ 1 / (2 * (tt h : ℝ) ^ 2) := by
-  let T : Module.End ℝ 𝓕 := 𝓕.orthogonalProjectionOnto.toLinearMap.comp
-    ((Matrix.toEuclideanCLM (𝕜 := ℝ) Z).toLinearMap.comp 𝓕.subtype)
-  have hTsym : T.IsSymmetric := fun x y => by
-    dsimp only [T, LinearMap.comp_apply, Submodule.subtype_apply, ContinuousLinearMap.coe_coe]
-    rw [𝓕.inner_orthogonalProjectionOnto_eq_of_mem_right,
-      𝓕.inner_orthogonalProjectionOnto_eq_of_mem_left,
-      real_inner_comm (y : EuclideanSpace ℝ (Fin f)) (Matrix.toEuclideanCLM (𝕜 := ℝ) Z x),
-      Matrix.inner_toEuclideanCLM, Matrix.inner_toEuclideanCLM, dotProduct_mulVec,
-      ← Matrix.mulVec_transpose, ← Matrix.conjTranspose_eq_transpose_of_trivial,
-      hZ.psd.isHermitian.eq, dotProduct_comm]
-  let e := hTsym.eigenvectorBasis rfl
-  let lam := hTsym.eigenvalues rfl
+  let e := stdOrthonormalBasis ℝ 𝓕
+  let lam : Fin (Module.finrank ℝ 𝓕) → ℝ := fun j =>
+    (e j : EuclideanSpace ℝ (Fin f)).ofLp ⬝ᵥ (Z *ᵥ (e j : EuclideanSpace ℝ (Fin f)).ofLp)
   have he_orth : Orthonormal ℝ fun j => (e j : EuclideanSpace ℝ (Fin f)) :=
     orthonormal_iff_ite.mpr fun i j => by
       simpa [Submodule.coe_inner] using orthonormal_iff_ite.mp e.orthonormal i j
-  have he_quad (j) : (e j : EuclideanSpace ℝ (Fin f)).ofLp ⬝ᵥ
-      (Z *ᵥ (e j : EuclideanSpace ℝ (Fin f)).ofLp) = lam j := by
-    have h2 : ⟪e j, T (e j)⟫_ℝ = lam j := by
-      rw [hTsym.apply_eigenvectorBasis rfl j, inner_smul_right, real_inner_self_eq_norm_sq,
-        e.orthonormal.1 j, one_pow, mul_one]
-      rfl
-    have h3 := (𝓕.inner_orthogonalProjectionOnto_eq_of_mem_left (e j)
-      (Matrix.toEuclideanCLM (𝕜 := ℝ) Z (e j : EuclideanSpace ℝ (Fin f)))).symm.trans h2
-    simpa [Matrix.inner_toEuclideanCLM] using h3
   let large := univ.filter fun j : Fin (Module.finrank ℝ 𝓕) => 1 / (2 * (tt h : ℝ) ^ 2) < lam j
   have hmarkov : 1 / (2 * (tt h : ℝ) ^ 2) * (#large : ℝ) ≤ (dichotomyGap f h : ℝ) / f :=
     calc _ = ∑ _ ∈ large, (1 / (2 * (tt h : ℝ) ^ 2)) := by
           rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
       _ ≤ ∑ j ∈ large, lam j := Finset.sum_le_sum fun j hj => (Finset.mem_filter.mp hj).2.le
       _ ≤ ∑ j, lam j := Finset.sum_le_univ_sum_of_nonneg fun j => by
-          rw [← he_quad j]
-          simpa [star_trivial] using hZ.psd.dotProduct_mulVec_nonneg (e j).val.ofLp
-      _ ≤ Z.trace := by simpa [he_quad] using sum_quad_orthonormal_le_trace hZ.psd he_orth
+          simpa [lam, star_trivial] using hZ.psd.dotProduct_mulVec_nonneg (e j).val.ofLp
+      _ ≤ Z.trace := sum_quad_orthonormal_le_trace hZ.psd he_orth
       _ ≤ (dichotomyGap f h : ℝ) / f := (le_div_iff₀ (Nat.cast_pos.mpr hf)).mpr <| by
           have hnn : 0 ≤ (slack Q Z)⁺.trace :=
             (Matrix.nonneg_iff_posSemidef.mp (CFC.posPart_nonneg _)).trace_nonneg
@@ -1173,7 +1107,7 @@ theorem Dual.exists_small_orthonormal (hZ : Dual h Q Z) (hf : 0 < f) (hh : 0 < h
     Nat.ceil_le.mpr ((Rat.cast_le (K := ℝ)).mp (by
       simpa [halfFlatDim] using (show (flatDim f h : ℝ) / 2 ≤ #(largeᶜ) by
         linarith [show (flatDim f h : ℝ) ≤ Module.finrank ℝ 𝓕 by exact_mod_cast h𝓕]))),
-    he_orth.comp emb emb.injective, fun j => ⟨(e (emb j)).property, he_quad (emb j) ▸
+    he_orth.comp emb emb.injective, fun j => ⟨(e (emb j)).property,
       not_lt.mp fun hlt => Finset.mem_compl.mp ((largeᶜ).orderEmbOfFin_mem rfl j)
         (Finset.mem_filter.mpr ⟨mem_univ _, hlt⟩)⟩⟩
 
@@ -1187,12 +1121,8 @@ private theorem norm_sub_posPart_le (hQ : Q.IsHermitian) (hZ : Z.IsHermitian)
   let uz : Fin n × Fin f → ℝ := fun p => u p.1 * z p.2
   have huz1 : uz ⬝ᵥ uz = 1 := by rw [tensor_dotProduct, hu, hz, mul_one]
   have hkron : ((1 : Matrix (Fin n) (Fin n) ℝ) ⊗ₖ Z) *ᵥ uz = fun p => u p.1 * (Z *ᵥ z) p.2 := by
-    ext ⟨i, b⟩
-    simp only [uz, Matrix.mulVec, dotProduct, Matrix.kroneckerMap_apply, Matrix.one_apply,
-      Fintype.sum_prod_type, ite_mul, one_mul, zero_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    exact Finset.sum_congr rfl fun j _ => by ring
+    simpa [uz, Matrix.one_mulVec] using
+      Cslib.ForMathlib.Matrix.kronecker_mulVec_mul (1 : Matrix (Fin n) (Fin n) ℝ) Z u z
   have hquad_kron : uz ⬝ᵥ (((1 : Matrix (Fin n) (Fin n) ℝ) ⊗ₖ Z) *ᵥ uz) = z ⬝ᵥ (Z *ᵥ z) := by
     rw [hkron, ← one_mul (z ⬝ᵥ (Z *ᵥ z)), ← hu]
     simp only [uz, dotProduct, Fintype.sum_prod_type, Finset.sum_mul_sum]
@@ -1212,10 +1142,11 @@ private theorem norm_sub_posPart_le (hQ : Q.IsHermitian) (hZ : Z.IsHermitian)
   rw [Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub, huz1, div_pow, one_pow]
   linarith
 
-/-- Core projection bound of Lemma 7.5(b): if `aᵀ Υ a ≤ b_* ‖a‖²`, then `a ⬝ᵥ u ≤ (2 / t) ‖a‖`. -/
-theorem Dual.dot_le_of_ups_quad_le (hZ : Dual h Q Z) (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef)
-    {u : Fin n → ℝ} (hu : u ⬝ᵥ u = 1) (𝓕 : Submodule ℝ (EuclideanSpace ℝ (Fin f)))
-    (h𝓕 : flatDim f h ≤ Module.finrank ℝ 𝓕)
+/-- Core projection bound of Lemma 7.5(b): for a unit vector `u` flat on unit vectors `z ∈ 𝓕`,
+if `aᵀ Υ a ≤ b_* ‖a‖²`, then `a ⬝ᵥ u ≤ (2 / t) ‖a‖`. -/
+private theorem Dual.dot_le_of_ups_quad_le (hZ : Dual h Q Z) (hf : 0 < f) (hh : 0 < h)
+    (hQ : Q.PosSemidef) {u : Fin n → ℝ} (hu : u ⬝ᵥ u = 1)
+    (𝓕 : Submodule ℝ (EuclideanSpace ℝ (Fin f))) (h𝓕 : flatDim f h ≤ Module.finrank ℝ 𝓕)
     (hv : ∀ z ∈ 𝓕, ‖z‖ = 1 → (fun p : Fin n × Fin f => u p.1 * z.ofLp p.2) ⬝ᵥ
       (Q *ᵥ fun p => u p.1 * z.ofLp p.2) ≤ 1 / (2 * (tt h : ℝ) ^ 2))
     {a : Fin n → ℝ} (ha : a ⬝ᵥ (ups Q Z *ᵥ a) ≤ (upsThreshold f h : ℝ) * (a ⬝ᵥ a)) :
@@ -1276,8 +1207,9 @@ theorem Dual.dot_le_of_ups_quad_le (hZ : Dual h Q Z) (hf : 0 < f) (hh : 0 < h) (
   have htwo : 1 / (tt h : ℝ) + 1 / tt h = 2 / tt h := by ring
   nlinarith [norm_nonneg (WithLp.toLp 2 a)]
 
-/-- Lemma 7.5(b) of Paper 4: if `Q` is at most `1 / (2 t²)` on rank-one tensors `u ⊗ z` over a
-subspace `𝓕` of dimension at least `d₁`, then `‖Υ‖ ≥ b_*` and `‖P u‖² ≤ 1 + 12 / t²`. -/
+/-- Lemma 7.5(b): for a unit vector `u` and a subspace `𝓕` of dimension at least `d₁`, if `Q` is at
+most `1 / (2 t²)` on rank-one tensors `u ⊗ z` for every unit vector `z ∈ 𝓕`, then `‖Υ‖ ≥ b_*` and
+`‖P u‖² ≤ 1 + 12 / t²`. -/
 theorem lo_short (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef) (hZ : Dual h Q Z)
     {u : Fin n → ℝ} (hu : ‖WithLp.toLp 2 u‖ = 1)
     (𝓕 : Submodule ℝ (EuclideanSpace ℝ (Fin f))) (h𝓕 : flatDim f h ≤ Module.finrank ℝ 𝓕)
@@ -1381,7 +1313,7 @@ theorem DualStep.restart (hf : 0 < f) (hh : 0 < h) {c ς : ℝ} (hc : 1 / 2 < c)
       1 ≤ Module.finrank ℝ (aboveEigenspace (ups Q Z) (upsThreshold f h / 2)) ∧
       ∀ u : Fin n → ℝ,
         ‖WithLp.toLp 2 (P' *ᵥ u)‖ ≤ (1 + ς) * ‖WithLp.toLp 2 (stretch h Q Z *ᵥ u)‖ := by
-  obtain ⟨hnorm_ge, -, hle, hnear⟩ := hP
+  obtain ⟨hnorm_ge, hle, hnear⟩ := hP
   have hone_le : 1 ≤ stretch h Q Z := le_add_of_nonneg_right (CFC.posPart_nonneg _)
   refine ⟨hone_le.trans hle, expandsOn_of_le hf hh hle, ?_, norm_mulVec_le_of_near_stretch hnear⟩
   have hhalf_lt : (upsThreshold f h : ℝ) / 2 < ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (ups Q Z)‖ := by
@@ -1409,6 +1341,7 @@ section LatticeBridge
 @[expose] def rowLattice {ι κ : Type*} (B : Matrix ι κ ℝ) : Submodule ℤ (EuclideanSpace ℝ κ) :=
   Submodule.span ℤ (Set.range fun i => WithLp.toLp 2 (B i))
 
+/-- Right-multiplying `B` by `Pᵀ` maps `rowLattice B` by `P` on `EuclideanSpace ℝ κ`. -/
 theorem rowLattice_mul_transpose {ι κ : Type*} [Fintype κ] [DecidableEq κ]
     (B : Matrix ι κ ℝ) (P : Matrix κ κ ℝ) :
     rowLattice (B * Pᵀ) =
@@ -1426,78 +1359,14 @@ theorem rowLattice_mul_transpose {ι κ : Type*} [Fintype κ] [DecidableEq κ]
     exact Finset.sum_congr rfl fun k _ => mul_comm _ _
   exact ⟨fun h => h.symm.trans heq |>.symm, fun h => heq.trans h⟩
 
-theorem rowLattice_unimodular {ι κ : Type*} [Fintype ι] [DecidableEq ι] (B : Matrix ι κ ℝ)
-    {T : Matrix ι ι ℤ} (hT : IsUnit T.det) :
-    rowLattice (T.map (Int.cast : ℤ → ℝ) * B) = rowLattice B := by
-  have hsub (M : Matrix ι ι ℤ) (C : Matrix ι κ ℝ) :
-      rowLattice (M.map (Int.cast : ℤ → ℝ) * C) ≤ rowLattice C := by
-    refine Submodule.span_le.mpr ?_
-    rintro _ ⟨i, rfl⟩
-    have hrow : WithLp.toLp 2 ((M.map (Int.cast : ℤ → ℝ) * C) i) =
-        ∑ j : ι, M i j • WithLp.toLp 2 (C j) := by
-      ext k
-      simp [Matrix.mul_apply, zsmul_eq_mul]
-    dsimp only
-    rw [hrow]
-    exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
-  refine le_antisymm (hsub T B) ?_
-  have hinv := hsub T⁻¹ (T.map (Int.cast : ℤ → ℝ) * B)
-  have hmul : (T⁻¹).map (Int.cast : ℤ → ℝ) * (T.map (Int.cast : ℤ → ℝ) * B) = B := by
-    have hprod : (T⁻¹).map (Int.cast : ℤ → ℝ) * T.map (Int.cast : ℤ → ℝ) = 1 := by
-      change (Int.castRingHom ℝ).mapMatrix T⁻¹ * (Int.castRingHom ℝ).mapMatrix T = 1
-      rw [← map_mul, Matrix.nonsing_inv_mul T hT, map_one]
-    rw [← Matrix.mul_assoc, hprod, Matrix.one_mul]
-  rwa [hmul] at hinv
-
-private noncomputable def rowBasis {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {B : Matrix ι ι ℝ} (hB : IsUnit B.det) : Module.Basis ι ℝ (EuclideanSpace ℝ ι) :=
-  (Pi.basisFun ℝ ι).map
-    ((Matrix.mulVecLin Bᵀ).equivOfDetNeZero
-      (by
-        rw [Matrix.det_mulVecLin, Matrix.det_transpose]
-        exact hB.ne_zero)
-      |>.trans (WithLp.linearEquiv 2 ℝ (ι → ℝ)).symm)
-
-private theorem rowBasis_apply {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {B : Matrix ι ι ℝ} (hB : IsUnit B.det) (i : ι) :
-    rowBasis hB i = WithLp.toLp 2 (B i) := by
-  ext j
-  simp [rowBasis]
-
-theorem discreteTopology_rowLattice {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {B : Matrix ι ι ℝ} (hB : IsUnit B.det) : DiscreteTopology (rowLattice B) := by
-  have hspan : rowLattice B = Submodule.span ℤ (Set.range (rowBasis hB)) := by
-    rw [rowLattice]
-    congr 1
-    ext v
-    simp [rowBasis_apply]
-  rw [hspan]
-  infer_instance
-
-theorem isZLattice_rowLattice {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {B : Matrix ι ι ℝ} (hB : IsUnit B.det) :
-    letI : DiscreteTopology (rowLattice B) := discreteTopology_rowLattice hB
-    IsZLattice ℝ (rowLattice B) := by
-  have hspan : rowLattice B = Submodule.span ℤ (Set.range (rowBasis hB)) := by
-    rw [rowLattice]
-    congr 1
-    ext v
-    simp [rowBasis_apply]
-  have : DiscreteTopology (rowLattice B) := discreteTopology_rowLattice hB
-  refine ⟨?_⟩
-  rw [hspan, Submodule.span_span_of_tower ℤ ℝ, (rowBasis hB).span_eq]
-
-/-- Lemma 2.4(a) / Section 7.3 restart monotonicity: transforming a nonsingular row lattice by any
-matrix `P` with `1 ≤ Pᵀ * P` does not decrease `ZLattice.minNormalizedDet`. -/
-theorem minNormalizedDet_le_rowLattice_mul_transpose {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {B P : Matrix ι ι ℝ} (hB : IsUnit B.det) (hP : 1 ≤ Pᵀ * P) :
+/-- Lemma 2.4(a) / Section 7.3 restart monotonicity: transforming any row lattice `rowLattice B` by
+a matrix `P` with `1 ≤ Pᵀ * P` does not decrease `ZLattice.minNormalizedDet`. -/
+theorem minNormalizedDet_le_rowLattice_mul_transpose {ι κ : Type*} [Fintype κ] [DecidableEq κ]
+    {B : Matrix ι κ ℝ} {P : Matrix κ κ ℝ} (hP : 1 ≤ Pᵀ * P) :
     minNormalizedDet (rowLattice B) ≤ minNormalizedDet (rowLattice (B * Pᵀ)) := by
-  rcases isEmpty_or_nonempty ι with _ | _
-  · have hbot : rowLattice B = rowLattice (B * Pᵀ) := by simp [rowLattice, Set.range_eq_empty]
-    rw [hbot]
-  have : DiscreteTopology (rowLattice B) := discreteTopology_rowLattice hB
-  have : IsZLattice ℝ (rowLattice B) := isZLattice_rowLattice hB
-  have hnorm : ∀ x : EuclideanSpace ℝ ι, ‖x‖ ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) P x‖ := by
+  by_cases hbot : rowLattice B = ⊥
+  · rw [rowLattice_mul_transpose, hbot, Submodule.map_bot]
+  have hnorm : ∀ x : EuclideanSpace ℝ κ, ‖x‖ ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) P x‖ := by
     intro x
     have hnn := (Matrix.le_iff.mp hP).dotProduct_mulVec_nonneg x.ofLp
     simp only [Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub, star_trivial] at hnn
@@ -1509,7 +1378,7 @@ theorem minNormalizedDet_le_rowLattice_mul_transpose {ι : Type*} [Fintype ι] [
     have hrhs : ‖x‖ ^ 2 = x.ofLp ⬝ᵥ x.ofLp := (dotProduct_self_eq_norm_sq x.ofLp).symm
     exact le_of_sq_le_sq (by linarith) (norm_nonneg _)
   rw [rowLattice_mul_transpose]
-  exact minNormalizedDet_le_minNormalizedDet_map (ZLattice.ne_bot (rowLattice B))
+  exact minNormalizedDet_le_minNormalizedDet_map hbot
     (Matrix.toEuclideanCLM (𝕜 := ℝ) P).toLinearMap fun x _ => hnorm x
 
 private theorem one_le_transpose_mul_of_one_le {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -1532,24 +1401,24 @@ private theorem one_le_transpose_mul_of_one_le {ι : Type*} [Fintype ι] [Decida
   nlinarith
 
 /-- Any dual-step restart `P'` preserves lower bounds on `ZLattice.minNormalizedDet`. -/
-theorem minNormalizedDet_le_dualStep_restart {n f h : ℕ}
+theorem minNormalizedDet_le_dualStep_restart {ι : Type*} {n f h : ℕ}
     {Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ} {Z : Matrix (Fin f) (Fin f) ℝ}
-    {c ς : ℝ} {B P' : Matrix (Fin n) (Fin n) ℝ} (hB : IsUnit B.det)
+    {c ς : ℝ} {B : Matrix ι (Fin n) ℝ} {P' : Matrix (Fin n) (Fin n) ℝ}
     (hP : DualStep c ς h Q Z (some P')) :
     minNormalizedDet (rowLattice B) ≤ minNormalizedDet (rowLattice (B * P'ᵀ)) :=
-  minNormalizedDet_le_rowLattice_mul_transpose hB
+  minNormalizedDet_le_rowLattice_mul_transpose
     (one_le_transpose_mul_of_one_le
-      ((le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hP.2.2.1))
+      ((le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hP.2.1))
 
 /-- YES-instance bridge combining Lemma 7.5(b) (`lo_short`), approximate restarts
 (`DualStep.restart`), and `rowLattice`: if `u ∈ rowLattice B` is a nonzero vector whose unit
 direction is `1 / (2 t²)`-flat for `Q` on a subspace `𝓕` of dimension at least `d₁`, then step 2
 cannot return `none`, and any restart `P'` maps `u` to a nonzero vector in `rowLattice (B * P'ᵀ)`
 with squared norm at most `(1 + ς)² (1 + 12 / t²) ‖u‖²`. -/
-theorem dualStep_restart_short_vector {n f h : ℕ} (hf : 0 < f) (hh : 0 < h)
+theorem dualStep_restart_short_vector {ι : Type*} {n f h : ℕ} (hf : 0 < f) (hh : 0 < h)
     {Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ} (hQ : Q.PosSemidef)
     {Z : Matrix (Fin f) (Fin f) ℝ} (hZ : Dual h Q Z) {c ς : ℝ}
-    {B : Matrix (Fin n) (Fin n) ℝ} {u : EuclideanSpace ℝ (Fin n)} (huL : u ∈ rowLattice B)
+    {B : Matrix ι (Fin n) ℝ} {u : EuclideanSpace ℝ (Fin n)} (huL : u ∈ rowLattice B)
     (hu0 : u ≠ 0) (𝓕 : Submodule ℝ (EuclideanSpace ℝ (Fin f)))
     (h𝓕 : flatDim f h ≤ Module.finrank ℝ 𝓕)
     (hflat : ∀ z ∈ 𝓕, ‖z‖ = 1 →
@@ -1564,8 +1433,8 @@ theorem dualStep_restart_short_vector {n f h : ℕ} (hf : 0 < f) (hh : 0 < h)
   have hunorm : ‖‖u‖⁻¹ • u‖ = 1 := norm_smul_inv_norm hu0
   obtain ⟨hups_ge, hstretch_le⟩ := lo_short hf hh hQ hZ hunorm 𝓕 h𝓕 hflat
   refine ⟨not_lt.mpr hups_ge, fun P' hP => ?_⟩
-  have hone_le : 1 ≤ P' := (le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hP.2.2.1
-  have hnear := norm_mulVec_le_of_near_stretch hP.2.2.2
+  have hone_le : 1 ≤ P' := (le_add_of_nonneg_right (CFC.posPart_nonneg _)).trans hP.2.1
+  have hnear := norm_mulVec_le_of_near_stretch hP.2.2
   have hv_mem : WithLp.toLp 2 (P' *ᵥ u.ofLp) ∈ rowLattice (B * P'ᵀ) := by
     rw [rowLattice_mul_transpose]
     refine ⟨u, huL, ?_⟩
@@ -1579,7 +1448,7 @@ theorem dualStep_restart_short_vector {n f h : ℕ} (hf : 0 < f) (hh : 0 < h)
       star_trivial, neg_nonneg] at hnn
     rw [dotProduct_self_eq_norm_sq] at hnn
     exact hu0 (norm_eq_zero.mp (le_antisymm (by nlinarith [norm_nonneg u]) (norm_nonneg u)))
-  have hς : 0 ≤ ς := (norm_nonneg _).trans hP.2.2.2
+  have hς : 0 ≤ ς := (norm_nonneg _).trans hP.2.2
   have hu_pos : 0 < ‖u‖ := norm_pos_iff.mpr hu0
   have hscaled : ‖WithLp.toLp 2 (P' *ᵥ u.ofLp)‖ ^ 2 ≤
       (1 + ς) ^ 2 * (1 + 12 / (tt h : ℝ) ^ 2) * ‖u‖ ^ 2 := by
@@ -1617,13 +1486,12 @@ private example :
     rw [flatDim]
     exact Nat.ceil_eq_iff (by norm_num) |>.mpr ⟨by norm_num, by norm_num⟩
   refine ⟨⟨Matrix.PosSemidef.one, le_rfl, ?_, ?_⟩, ⟨Matrix.PosSemidef.zero, ?_⟩⟩
-  · have htr : partialTrace₁ (1 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ) =
+  · have htr : partialTraceLeft (1 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ) =
         (2 * (1 : ℕ) : ℝ) • (1 : Matrix (Fin 1) (Fin 1) ℝ) := by
       ext a b
       fin_cases a
       fin_cases b
-      simp [partialTrace₁, Fin.sum_univ_two]
-      norm_num
+      simp [partialTraceLeft_apply]
     exact htr.le
   · have htr : ((1 - (0 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ)) * 1).trace = 2 := by
       simp [Fintype.card_prod]
@@ -1660,7 +1528,7 @@ private example :
     rw [Matrix.le_iff, hdiag, Matrix.posSemidef_diagonal_iff]
     intro i
     fin_cases i <;> norm_num
-  refine ⟨minNormalizedDet_le_rowLattice_mul_transpose (by simp [B]) hP, ?_⟩
+  refine ⟨minNormalizedDet_le_rowLattice_mul_transpose hP, ?_⟩
   have hmem : WithLp.toLp 2 ((B * Pᵀ) 1) ∈ rowLattice (B * Pᵀ) := Submodule.subset_span ⟨1, rfl⟩
   have hnorm : ‖WithLp.toLp 2 ((B * Pᵀ) 1)‖ = 1 := by
     have hsq : ‖WithLp.toLp 2 ((B * Pᵀ) 1)‖ ^ 2 = 1 := by
