@@ -18,10 +18,11 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # One native pass of the DVS forking reduction
 
-This module realizes one native pass (`dvsForkPass`) of `ForkingReduction.program` for a native
+This module realizes one native pass (`dvsForkPass`) of `FiatShamir.forkingProgram` for a native
 DVS word forger (`savedWordReplay`), proves that the pass is uniform strict PPT in its full
 input, and establishes exact agreement (`eval_dvsForkPass`) with `OracleComp.forkingAlgorithm`
-over `ForkingReduction.program`.
+over `FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d m)` by reusing the shared
+`SchnorrForkState` machinery in `SchnorrSignature.ForkPass`.
 
 ## Main definitions
 
@@ -29,17 +30,15 @@ over `ForkingReduction.program`.
   `enc_structure`-encoded transcript, bank, and pass-input structures (reusing
   `SchnorrForkEntry` and `SchnorrForkState` from `SchnorrSignature.ForkPass`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsForkPass`: the combined native forking replay pass.
-* `Cslib.Crypto.PrimeOrderGroupFamily.DVSForkTranscript`, `dvsSigner`, `dvsCheck`,
-  `dvsDecodedForger`: typed `ForkingReduction` components matching `dvsForkPass`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dvsTranscriptToWord`: projection from typed
+  `DVSCommitWord × BitString m × List Bool` transcripts to `DVSWordTranscript`.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dvsForkPass`:
   uniform strict-PPT certificate for one native replay pass.
-* `Cslib.Crypto.PrimeOrderGroupFamily.dvsRejectsProgrammed`: programmed oracle queries are never
-  fresh once their message is logged.
 * `Cslib.Crypto.PrimeOrderGroupFamily.eval_dvsForkPass`: exact agreement between `dvsForkPass` and
-  `OracleComp.forkingAlgorithm` on `ForkingReduction.program`.
+  `OracleComp.forkingAlgorithm` on `FiatShamir.forkingProgram`.
 
 ## References
 
@@ -104,6 +103,11 @@ structure DVSForkPassInput where
 enc_structure encDVSForkPassInput : DVSForkPassInput where
   secParam : encUnary, publicKey : encBits, tape : encBits, banks : encDVSForkBanks
 
+/-- Project a typed `dvsWordSigma` conversation `(t, c, sigWord)` to `DVSWordTranscript`. -/
+@[expose] def dvsTranscriptToWord {m : ℕ} :
+    DVSCommitWord × BitString m × List Bool → DVSWordTranscript
+  | ((_, _, r1, r2), c, sigWord) => ⟨r1, r2, List.ofFn c, sigWord⟩
+
 /-! ### 2. Native step and strict-PPT run certificate -/
 
 /-- One raw step of the native DVS pass. Signing consumes `transcripts[used]` and programs
@@ -140,16 +144,13 @@ private noncomputable def dvsForkRun {k : ℕ} {Control : Type}
     (input : DVSForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (fun request state => pure (dvsForkStep input.banks request state)))
+      (forkNativeHandler (dvsForkStep input.banks)))
     (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD
       (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩
 
-private def DVSForkInvariant (banks : DVSForkBanks) (state : SchnorrForkState) : Prop :=
-  ∀ entry ∈ state.table, entry.challenge.length ≤ (encDVSForkBanks banks).length
-
 private theorem dvsForkStep_invariant_false (banks : DVSForkBanks) (word : List Bool)
-    (state : SchnorrForkState) (h : DVSForkInvariant banks state) :
-    DVSForkInvariant banks (dvsForkStep banks (false, word) state).2 ∧
+    (state : SchnorrForkState) (h : ForkTableBounded (encDVSForkBanks banks).length state) :
+    ForkTableBounded (encDVSForkBanks banks).length (dvsForkStep banks (false, word) state).2 ∧
       (dvsForkStep banks (false, word) state).1.length ≤ 128 * (encDVSForkBanks banks).length + 1 ∧
       (encSchnorrForkState (dvsForkStep banks (false, word) state).2).length ≤
         (encSchnorrForkState state).length +
@@ -171,45 +172,13 @@ private theorem dvsForkStep_invariant_false (banks : DVSForkBanks) (word : List 
   simp only [dvsForkStep, Bool.false_eq_true, ite_false]
   generalize trs.getD used ⟨[], [], [], []⟩ = tr at hmem ⊢
   obtain ⟨r1, r2, ch, sw⟩ := tr
-  refine ⟨?_, ?_, ?_⟩
-  · intro entry hentry
-    rcases List.mem_cons.mp hentry with rfl | hentry
-    · dsimp only; enc_len [encDVSWordTranscript_apply] at hmem hbanks ⊢
-    · exact h entry hentry
-  · enc_len [encDVSWordTranscript_apply] at hmem hbanks ⊢
-  · enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply, encDVSHashQuery_apply,
-      encDVSWordTranscript_apply] at hmem hbanks ⊢
-
-private theorem dvsForkStep_invariant_true (banks : DVSForkBanks) (word : List Bool)
-    (state : SchnorrForkState) (h : DVSForkInvariant banks state) :
-    DVSForkInvariant banks (dvsForkStep banks (true, word) state).2 ∧
-      (dvsForkStep banks (true, word) state).1.length ≤ 128 * (encDVSForkBanks banks).length + 1 ∧
-      (encSchnorrForkState (dvsForkStep banks (true, word) state).2).length ≤
-        (encSchnorrForkState state).length +
-          128 * ((encDVSForkBanks banks).length + word.length + 1) := by
-  obtain ⟨pkS, pkV, trs, ans⟩ := banks
-  obtain ⟨table, log, count, used⟩ := state
-  have hbanks : (encList encBits ans).length ≤
-      (encDVSForkBanks ⟨pkS, pkV, trs, ans⟩).length := by
-    enc_len [encDVSForkBanks_apply]
-  simp only [dvsForkStep, schnorrForkStep, ite_true]
-  split
-  · next entry hfind =>
-    have hch := h _ (List.mem_of_find?_eq_some hfind)
-    exact ⟨h, by dsimp only at hch ⊢; omega, by enc_len [encSchnorrForkState_apply]⟩
-  · next =>
-    split
-    · next ch hget =>
-      have hlen : ch.length ≤ (encList encBits ans).length := by
-        simpa [encBits_apply] using length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
-      have hcount : count ≤ (encList encBits ans).length :=
-        (List.getElem?_eq_some_iff.mp hget).1.le.trans (length_le_length_encList encBits ans)
-      refine ⟨fun entry hentry => ?_, by dsimp only; omega,
-        by enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hlen hcount ⊢⟩
-      rcases List.mem_cons.mp hentry with rfl | hentry
-      · exact hlen.trans hbanks
-      · exact h entry hentry
-    · exact ⟨h, by simp, by enc_len [encSchnorrForkState_apply]⟩
+  refine ⟨?_, by enc_len [encDVSWordTranscript_apply] at hmem hbanks ⊢,
+    by enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply, encDVSHashQuery_apply,
+      encDVSWordTranscript_apply] at hmem hbanks ⊢⟩
+  intro entry hentry
+  rcases List.mem_cons.mp hentry with rfl | hentry
+  · dsimp only; enc_len [encDVSWordTranscript_apply] at hmem hbanks ⊢
+  · exact h entry hentry
 
 /-- `dvsForkRun` is uniformly strict PPT in `encDVSForkPassInput`. -/
 private theorem isPPTOn_dvsForkRun {k : ℕ} {Control : Type} [Finite Control]
@@ -220,15 +189,15 @@ private theorem isPPTOn_dvsForkRun {k : ℕ} {Control : Type} [Finite Control]
   refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
     (input := encDVSForkPassInput) (operationEncoding := encBool)
     (stateEncoding := encSchnorrForkState)
-    (handler := fun caller request state => pure (dvsForkStep caller.banks request state))
+    (handler := fun caller => forkNativeHandler (dvsForkStep caller.banks))
     (prepare := fun caller : DVSForkPassInput =>
       (caller.secParam, caller.publicKey, caller.tape))
     (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
     (resources := fun caller word =>
       128 * ((encDVSForkPassInput caller).length + word.length + 1))
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun caller state => DVSForkInvariant caller.banks state) (fun _ _ => by simp)
-    (by fun_prop) ?_
+    (fun caller state => ForkTableBounded (encDVSForkBanks caller.banks).length state)
+    (fun _ _ => by simp) (by fun_prop) ?_
   intro caller request state hstate result hresult
   simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
   subst hresult
@@ -241,17 +210,18 @@ private theorem isPPTOn_dvsForkRun {k : ℕ} {Control : Type} [Finite Control]
     have hstep := dvsForkStep_invariant_false caller.banks w state hstate
     exact ⟨hstep.1, by dsimp only; omega, by dsimp only; omega⟩
   | true =>
-    have hstep := dvsForkStep_invariant_true caller.banks w state hstate
-    exact ⟨hstep.1, by dsimp only; omega, by dsimp only; omega⟩
+    have hans : (encList encBits caller.banks.answers).length ≤
+        (encDVSForkBanks caller.banks).length := by
+      cases caller.banks; enc_len [encDVSForkBanks_apply]
+    have hstep := forkTableBounded_schnorrForkStep_hash [] caller.banks.answers hans w state hstate
+    exact ⟨hstep.1, by simp only [dvsForkStep, ↓reduceIte]; omega,
+      by simp only [dvsForkStep, ↓reduceIte]; omega⟩
 
 /-! ### 3. Final check and native pass -/
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Final check of one native DVS pass: decodes `(pkWord, sigWord)`, recovers `(R₁, R₂)` via
-`dvsCommitWords`, looks up `encDVSHashQuery ⟨pkS, pkV, R₁, R₂, msg⟩` in `state.table` or reads
-`answers[state.count]?`, verifies `dvsVerifyBits`, checks freshness `!state.log.contains msg`,
-and returns `(tagOrZero, challenge, sigWord)`. -/
+/-- Final check of one native DVS pass via `forkResolve`. -/
 private def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (List Bool))
     (out : (List Bool × List Bool) × SchnorrForkState) : ℕ × List Bool × List Bool :=
   let ((msg, sigWord), state) := out
@@ -259,12 +229,7 @@ private def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (Lis
   let sw := dvsSigWordDecoder.decode sigWord
   let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord sw
   let pt := encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩
-  let (challenge, tag, queries) :=
-    (state.table.find? (fun entry => entry.point == pt)).elim
-      (answers.getD state.count [], state.count + 1, state.count + 1)
-      fun entry => (entry.challenge, entry.tag, state.count)
-  let won := F.dvsVerifyBits d sigWord challenge && !state.log.contains msg
-  (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, sigWord)
+  forkResolve answers pt sigWord (F.dvsVerifyBits d sigWord) (!state.log.contains msg) state
 
 /-- `dvsForkFinish` is computable in polynomial time. -/
 private theorem computableInPolyTime_dvsForkFinish :
@@ -272,7 +237,7 @@ private theorem computableInPolyTime_dvsForkFinish :
       (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
         (encProd (encProd encBits encBits) encSchnorrForkState))
       (encProd encUnary (encProd encBits encBits)) := by
-  unfold dvsForkFinish
+  unfold dvsForkFinish forkResolve
   realize_ppt
 
 /-- **One native pass of the DVS forking reduction**. -/
@@ -292,366 +257,140 @@ theorem isPPTOn_dvsForkPass {k : ℕ} {Control : Type} [Finite Control]
   unfold dvsForkPass
   realize_ppt
 
-/-! ### 4. Typed `ForkingReduction` components and agreement law -/
-
-/-- Typed presampled transcript carrying key words and `m`-bit challenge for
-`ForkingReduction`. -/
-structure DVSForkTranscript (m : ℕ) where
-  /-- Signer public-key word. -/
-  pkSWord : List Bool
-  /-- Designated-verifier public-key word. -/
-  pkVWord : List Bool
-  /-- Signer-branch commitment word `R₁`. -/
-  r1Word : List Bool
-  /-- Verifier-branch commitment word `R₂`. -/
-  r2Word : List Bool
-  /-- Simulated `m`-bit challenge. -/
-  challenge : BitString m
-  /-- Encoded DVS signature `encDVSSigWord`. -/
-  sigWord : List Bool
-
-/-- Project a typed `DVSForkTranscript` to the native `DVSWordTranscript`. -/
-@[expose] def DVSForkTranscript.toWord {m : ℕ} (tr : DVSForkTranscript m) : DVSWordTranscript :=
-  ⟨tr.r1Word, tr.r2Word, List.ofFn tr.challenge, tr.sigWord⟩
-
-/-- `ForkingReduction.Signer` for DVS simulated transcripts. -/
-@[expose] def dvsSigner (m : ℕ) :
-    ForkingReduction.Signer (List Bool) (List Bool) (List Bool) (BitString m) (List Bool)
-      (DVSForkTranscript m) where
-  fallback := ⟨[], [], [], [], fun _ => false, []⟩
-  step tr msg :=
-    (tr.sigWord,
-      some (encDVSHashQuery ⟨tr.pkSWord, tr.pkVWord, tr.r1Word, tr.r2Word, msg⟩,
-        tr.challenge, msg))
-
-/-- `ForkingReduction.Check` for a DVS public key `pkWord` and recovered commitment pair. -/
-@[expose] def dvsCheck (d : F.Desc) (m : ℕ) (pkWord : List Bool) :
-    ForkingReduction.Check (List Bool) (List Bool × List Bool) (BitString m) (List Bool)
-      (List Bool) (List Bool) where
-  point msg r :=
-    let pk := dvsPKDecoder.decode pkWord
-    encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩
-  accepts _ r c sigWord :=
-    let pk := dvsPKDecoder.decode pkWord
-    let sw := dvsSigWordDecoder.decode sigWord
-    (F.dvsCommitWords d pk.pkSWord pk.pkVWord sw == r) && F.dvsVerifyBits d sigWord (List.ofFn c)
-  fresh msg _ signed := !signed.contains msg
-
-/-- Any hash point programmed by `dvsSigner` embeds the signed message `msg`, so `dvsCheck`
-always rejects candidates on previously signed messages. -/
-theorem dvsRejectsProgrammed (d : F.Desc) (m : ℕ) (pkWord : List Bool) :
-    ForkingReduction.RejectsProgrammed (dvsSigner m) (F.dvsCheck d m pkWord) := by
-  intro tr q x c l hr msg r log hpt hl
-  simp only [dvsSigner, Option.some.injEq, Prod.mk.injEq] at hr
-  obtain ⟨rfl, -, rfl⟩ := hr
-  simp only [dvsCheck] at hpt ⊢
-  have hinj := encDVSHashQuery.injective hpt
-  have hmsg : msg = q := congrArg DVSHashQuery.message hinj
-  simp [hmsg ▸ hl]
-
-/-- Adapt a native DVS word forger to `ForkingReduction` by decoding its forged signature's
-commitment pair `(R₁, R₂)` via `F.dvsCommitWords`. -/
-@[expose] def dvsDecodedForger (d : F.Desc) {Digest : Type}
-    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest)
-    (pkWord : List Bool) (coins : A.Coins) :
-    OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) Digest)
-      (List Bool × ((List Bool × List Bool) × List Bool)) :=
-  let pk := dvsPKDecoder.decode pkWord
-  Prod.map id (fun sigWord =>
-    (F.dvsCommitWords d pk.pkSWord pk.pkVWord (dvsSigWordDecoder.decode sigWord), sigWord)) <$>
-    A.forge pkWord coins
-
-/-- Preserves both call budgets of `A`. -/
-theorem callBounded_dvsDecodedForger (d : F.Desc) {Digest : Type}
-    {A : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest} {Qs Qro : ℕ}
-    (hA : A.CallBounded Qs Qro) (pkWord : List Bool) (coins : A.Coins) :
-    OracleComp.IsCostBounded signingCost (F.dvsDecodedForger d A pkWord coins) Qs ∧
-      OracleComp.IsCostBounded hashCost (F.dvsDecodedForger d A pkWord coins) Qro :=
-  ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (hA pkWord coins).1,
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (hA pkWord coins).2⟩
+/-! ### 4. Agreement with `FiatShamir.forkingProgram` -/
 
 section Agreement
 
 open OracleComp
 
 private abbrev DVSTypedState (m : ℕ) :=
-  ForkingReduction.State (List Bool) (BitString m) (List Bool) (DVSForkTranscript m)
-
-private def dvsPosTag : Option ℕ → ℕ
-  | none => 0
-  | some i => i + 1
-
-private def dvsNativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → SchnorrForkEntry
-  | (x, c, position) => ⟨x, List.ofFn c, dvsPosTag position⟩
-
-private def dvsNativeState {m : ℕ} (st : DVSTypedState m) (used : ℕ) : SchnorrForkState :=
-  ⟨st.table.map dvsNativeEntry, st.log, st.count, used⟩
+  ForkingReduction.State (List Bool) (BitString m) (List Bool)
+    (DVSCommitWord × BitString m × List Bool)
 
 private noncomputable def dvsTypedRawStep {m : ℕ} (request : Bool × List Bool) :
     StateT (DVSTypedState m) (OracleComp (fun _ : List Bool => BitString m)) (List Bool) :=
-  interpret (ForkingReduction.handler (dvsSigner m))
-    (wordQuery (encBitString m) request.1 request.2)
-
-private theorem dvsTypedRawStep_false {m : ℕ} (word : List Bool) :
-    dvsTypedRawStep (m := m) (false, word) =
-      ForkingReduction.handler (dvsSigner m) (Sum.inl word) := by
-  simp only [dvsTypedRawStep, wordQuery, interp_norm]
-
-private theorem dvsTypedRawStep_true {m : ℕ} (word : List Bool) :
-    dvsTypedRawStep (m := m) (true, word) =
-      List.ofFn <$> ForkingReduction.handler (dvsSigner m) (Sum.inr word) := by
-  simp only [dvsTypedRawStep, wordQuery, interp_norm]; rfl
-
-private theorem find?_dvsNativeTable {m : ℕ} (table : List (List Bool × BitString m × Option ℕ))
-    (word : List Bool) :
-    (table.map dvsNativeEntry).find? (fun entry => entry.point == word) =
-      (@List.lookup _ _ instBEqOfDecidableEq word table).map
-        fun (c, position) => dvsNativeEntry (word, c, position) := by
-  induction table with
-  | nil => rfl
-  | cons entry table ih =>
-    obtain ⟨x, c, position⟩ := entry
-    by_cases hx : x = word
-    · subst hx; simp [dvsNativeEntry]
-    · have hx' : @BEq.beq _ instBEqOfDecidableEq word x = false := by simpa using Ne.symm hx
-      simp [dvsNativeEntry, List.lookup_cons, hx, hx', ih]
+  interpret (ForkingReduction.handler (FiatShamir.signer dvsHashPoint))
+    (interpret (sumHandler
+      (fun msg => Prod.snd <$>
+        OracleComp.query (spec := ForgerSpec (List Bool) (List Bool) (DVSCommitWord × List Bool)
+          (BitString m)) (Sum.inl msg))
+      (fun word => OracleComp.query (spec := ForgerSpec (List Bool) (List Bool)
+          (DVSCommitWord × List Bool) (BitString m)) (Sum.inr word)))
+      (wordQuery (encBitString m) request.1 request.2))
 
 private theorem dvsForkStep_nativeState {m : ℕ} (pkS pkV : List Bool)
-    (trs : List (DVSForkTranscript m))
-    (htrsPk : ∀ tr ∈ trs, tr.pkSWord = pkS ∧ tr.pkVWord = pkV)
+    (trs : List (DVSCommitWord × BitString m × List Bool))
+    (htrsPk : ∀ tPkS tPkV r1 r2 c sig, ((tPkS, tPkV, r1, r2), c, sig) ∈ trs →
+      tPkS = pkS ∧ tPkV = pkV)
     (answers : List (BitString m)) (default : BitString m) (st : DVSTypedState m) (used : ℕ)
     (hsamples : st.samples = trs.drop used) (hused : used < trs.length)
     (hcount : st.count < answers.length) (request : Bool × List Bool) :
-    let run := runWithAnswers default ((dvsTypedRawStep request).run st) (answers.drop st.count)
-    dvsForkStep ⟨pkS, pkV, trs.map DVSForkTranscript.toWord, answers.map List.ofFn⟩
-        request (dvsNativeState st used) =
-      (run.1.1, dvsNativeState run.1.2 (used + 1)) ∧ run.1.2.samples = trs.drop (used + 1) ∧
-      run.1.2.count = st.count + run.2.length ∧ run.2.length ≤ 1 := by
-  obtain ⟨tr, htr⟩ : ∃ tr, trs[used]? = some tr := ⟨trs[used], List.getElem?_eq_getElem hused⟩
-  obtain ⟨hpkS, hpkV⟩ := htrsPk tr (List.mem_of_getElem? htr)
-  have hhead : st.samples.headD (dvsSigner m).fallback = tr := by
-    simp only [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
-  have htail : st.samples.tail = trs.drop (used + 1) := by rw [hsamples, List.tail_drop]
-  obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
-    ⟨answers[st.count], List.getElem?_eq_getElem hcount⟩
-  have hnext : (answers.drop st.count).headD default = answer := by
-    simp only [List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
+    let ((reply, nextState), queries) :=
+      runWithAnswers default ((dvsTypedRawStep request).run st) (answers.drop st.count)
+    dvsForkStep ⟨pkS, pkV, trs.map dvsTranscriptToWord, answers.map List.ofFn⟩
+        request (forkNativeState st used) =
+      (reply, forkNativeState nextState (used + 1)) ∧ nextState.samples = trs.drop (used + 1) ∧
+      nextState.count = st.count + queries.length ∧ queries.length ≤ 1 := by
   obtain ⟨op, word⟩ := request
   cases op with
-  | false =>
-    have hget : (trs.map DVSForkTranscript.toWord).getD used ⟨[], [], [], []⟩ = tr.toWord := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, htr]; rfl
-    dsimp only [dvsSigner] at hhead
-    simp only [dvsTypedRawStep_false, ForkingReduction.handler, StateT.run, runWithAnswers_pure,
-      dvsSigner, hhead, ForkingReduction.State.record]
-    refine ⟨?_, htail, by simp, by simp⟩
-    simp only [dvsForkStep, Bool.false_eq_true, ite_false, dvsNativeState, hget,
-      DVSForkTranscript.toWord, hpkS, hpkV, List.map_cons, dvsNativeEntry, dvsPosTag]
   | true =>
-    simp only [dvsTypedRawStep_true, StateT.run_map, OracleComp.runWithAnswers_map]
-    have hfind := find?_dvsNativeTable st.table word
-    cases hlookup : @List.lookup _ _ instBEqOfDecidableEq word st.table with
-    | some entry =>
-      obtain ⟨c', position⟩ := entry
-      have hrun : (ForkingReduction.handler (dvsSigner m) (Sum.inr word)).run st =
-          pure (c', { st with samples := st.samples.tail }) := by
-        simp only [ForkingReduction.handler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_pure]
-      refine ⟨?_, htail, by simp, by simp⟩
-      rw [hlookup] at hfind
-      simp only [dvsForkStep, schnorrForkStep, ite_true, dvsNativeState, hfind, Option.map_some,
-        dvsNativeEntry]
-    | none =>
-      have hrun : (ForkingReduction.handler (dvsSigner m) (Sum.inr word)).run st =
-          (fun c => (c, ⟨(word, c, some st.count) :: st.table, st.log, st.count + 1,
-            st.samples.tail⟩)) <$> OracleComp.query word := by
-        simp only [ForkingReduction.handler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_map_query, hnext]
-      refine ⟨?_, htail, by simp, by simp⟩
-      rw [hlookup] at hfind
-      have hget : (answers.map List.ofFn)[st.count]? = some (List.ofFn answer) := by
-        rw [List.getElem?_map, hanswer]; rfl
-      simp only [dvsForkStep, schnorrForkStep, ite_true, dvsNativeState, hfind, Option.map_none,
-        hget, List.map_cons, dvsNativeEntry, dvsPosTag]
-
-private abbrev dvsNativeHandler (banks : DVSForkBanks) (request : Bool × List Bool) :
-    StateT SchnorrForkState ProbComp (List Bool) :=
-  fun state => pure (dvsForkStep banks request state)
-
-private theorem run_dvsNativeHandler {m : ℕ} (pkS pkV : List Bool)
-    (trs : List (DVSForkTranscript m))
-    (htrsPk : ∀ tr ∈ trs, tr.pkSWord = pkS ∧ tr.pkVWord = pkV)
-    (answers : List (BitString m)) (default : BitString m) {α : Type}
-    {program : OracleComp RawWordSpec α} {k : ℕ} (hk : IsQueryBounded program k)
-    (st : DVSTypedState m) (used : ℕ) (hsamples : st.samples = trs.drop used)
-    (hused : used + k ≤ trs.length) (hcount : st.count + k ≤ answers.length) :
-    let run := runWithAnswers default ((interpret dvsTypedRawStep program).run st)
-      (answers.drop st.count)
-    ∃ used', ProbComp.eval ((interpret (dvsNativeHandler
-        ⟨pkS, pkV, trs.map DVSForkTranscript.toWord, answers.map List.ofFn⟩) program).run
-        (dvsNativeState st used)) = PMF.pure (run.1.1, dvsNativeState run.1.2 used') ∧
-      run.1.2.samples = trs.drop used' ∧ run.1.2.count = st.count + run.2.length ∧
-      run.2.length ≤ k := by
-  induction hk generalizing st used with
-  | pure a n =>
-    exact ⟨used, by simp [ProbComp.eval_pure], hsamples, by simp, by simp⟩
-  | liftBind q cont n hcont ih =>
-    obtain ⟨hstep, hsamples₁, hcount₁, hlen₁⟩ := dvsForkStep_nativeState pkS pkV trs htrsPk
-      answers default st used hsamples (by omega) (by omega) q
-    generalize hrun₁ : runWithAnswers default ((dvsTypedRawStep q).run st)
-      (answers.drop st.count) = run₁ at hstep hsamples₁ hcount₁ hlen₁
-    obtain ⟨⟨reply, st₁⟩, queries₁⟩ := run₁
-    dsimp only at hstep hsamples₁ hcount₁ hlen₁
-    obtain ⟨used', heval, hsamples', hcount', hlen'⟩ := ih reply st₁ (used + 1) hsamples₁
-      (by omega) (by omega)
-    refine ⟨used', ?_, ?_, ?_, ?_⟩
-    · have hq : (dvsNativeHandler ⟨pkS, pkV, trs.map DVSForkTranscript.toWord,
-          answers.map List.ofFn⟩ q).run (dvsNativeState st used) =
-          pure (reply, dvsNativeState st₁ (used + 1)) := by
-        rw [← hstep]; rfl
-      simp only [interp_norm, pmf_norm, hq]; rw [heval]
-      simp only [runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁]
-    · simpa only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁,
-        Nat.add_comm] using hsamples'
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append]
-      rw [Nat.add_comm queries₁.length, ← hcount₁, hcount']; omega
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append]
-      rw [Nat.add_comm queries₁.length, ← hcount₁]; omega
-
-private abbrev dvsRawReplay {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (input : ℕ × List Bool × List Bool) : OracleComp RawWordSpec (List Bool × List Bool) :=
-  savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-    c e keyC keyD input
-
-private theorem run_interpret_dvsHandler_forge {m k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ)
-    (d : F.Desc) (pkWord : List Bool) (coins : List Bool) (st : DVSTypedState m) :
-    (interpret (ForkingReduction.handler (dvsSigner m))
-      (F.dvsDecodedForger d (savedCoinForger machine (encBitString m)
-        c e keyC keyD n) pkWord coins)).run st =
-      Prod.map (Prod.map id (fun sigWord =>
-        let pk := dvsPKDecoder.decode pkWord
-        (F.dvsCommitWords d pk.pkSWord pk.pkVWord (dvsSigWordDecoder.decode sigWord),
-          sigWord))) id <$>
-        (interpret dvsTypedRawStep
-          (dvsRawReplay machine c e keyC keyD (n, pkWord, coins))).run st := by
-  simp only [dvsDecodedForger, savedCoinForger, dvsRawReplay]
-  rw [savedWordReplay_eq_interpret, interpret_map, interpret_interpret, StateT.run_map]
-  rfl
-
-private theorem dvsForkFinish_nativeState {m : ℕ} (d : F.Desc) (pkWord : List Bool)
-    (answers : List (BitString m)) (default : BitString m)
-    (msg sig : List Bool) (st : DVSTypedState m) (used : ℕ) (queries : List (List Bool))
-    (hcount : st.count = queries.length) (hlt : st.count < answers.length) :
-    let pk := dvsPKDecoder.decode pkWord
-    let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord (dvsSigWordDecoder.decode sig)
-    let fin := OracleComp.runWithAnswers default
-      (ForkingReduction.finish (F.dvsCheck d m pkWord) ((msg, (r, sig)), st))
-      (answers.drop queries.length)
-    F.dvsForkFinish d pkWord (answers.map List.ofFn) ((msg, sig), dvsNativeState st used) =
-      (forkIndexCode (OracleComp.validIndex answers.length (queries ++ fin.2).length fin.1.1),
-        List.ofFn fin.1.2.challenge, fin.1.2.response) := by
-  dsimp only
-  let pk := dvsPKDecoder.decode pkWord
-  let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord (dvsSigWordDecoder.decode sig)
-  let pt := encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩
-  have hfind := find?_dvsNativeTable st.table pt
-  have hpt : (F.dvsCheck d m pkWord).point msg r = pt := rfl
-  dsimp only [dvsForkFinish, dvsNativeState]
-  dsimp only [pt, r, pk] at hfind ⊢
-  cases hlookup : @List.lookup _ _ instBEqOfDecidableEq pt st.table with
-  | some entry =>
-    obtain ⟨ch, position⟩ := entry
-    rw [hlookup] at hfind
-    have hrun : ForkingReduction.finish (F.dvsCheck d m pkWord) ((msg, (r, sig)), st) =
-        pure (ForkingReduction.verdict (F.dvsCheck d m pkWord) ((msg, (r, sig)), st)
-          ch position) := by
-      simp only [ForkingReduction.finish, hpt, hlookup]
-    dsimp only [r, pk] at hrun
-    rw [hfind, hrun]
-    simp only [Option.map_some, Option.elim_some, dvsNativeEntry,
-      OracleComp.runWithAnswers_pure, List.append_nil, ForkingReduction.verdict, dvsCheck,
-      beq_self_eq_true, Bool.true_and]
-    cases position with
-    | none => simp [dvsPosTag, forkIndexCode, OracleComp.validIndex]
-    | some j =>
-      simp only [List.length_map, ← hcount, dvsPosTag, forkIndexCode_validIndex]
-      rfl
-  | none =>
-    rw [hlookup] at hfind
-    obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
-      ⟨answers[st.count], List.getElem?_eq_getElem hlt⟩
-    have hnext : (answers.drop st.count).headD default = answer := by
-      rw [List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
-    have hget : (answers.map List.ofFn).getD st.count [] = List.ofFn answer := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, hanswer]; rfl
-    have hrun : ForkingReduction.finish (F.dvsCheck d m pkWord) ((msg, (r, sig)), st) =
-        (fun c => ForkingReduction.verdict (F.dvsCheck d m pkWord) ((msg, (r, sig)), st)
-          c (some st.count)) <$> OracleComp.query pt := by
-      simp only [ForkingReduction.finish, hpt, hlookup]
-    dsimp only [pt, r, pk] at hrun
-    rw [hfind, hrun, ← hcount]
-    simp only [Option.map_none, Option.elim_none, OracleComp.runWithAnswers_map_query,
-      hnext, hget, ForkingReduction.verdict, dvsCheck, beq_self_eq_true, Bool.true_and,
-      List.length_map, List.length_append, List.length_singleton, ← hcount,
-      forkIndexCode_validIndex]
+    have hraw : dvsTypedRawStep (m := m) (true, word) =
+        List.ofFn <$> ForkingReduction.handler (FiatShamir.signer dvsHashPoint) (Sum.inr word) := by
+      simp only [dvsTypedRawStep, wordQuery, interp_norm]; rfl
+    rw [hraw]
+    exact schnorrForkStep_hash_nativeState _ [] trs answers default st used hsamples hcount word
+  | false =>
+    obtain ⟨tr, htr⟩ : ∃ tr, trs[used]? = some tr := ⟨trs[used], List.getElem?_eq_getElem hused⟩
+    obtain ⟨⟨tPkS, tPkV, r1, r2⟩, c, sig⟩ := tr
+    obtain ⟨hpkS, hpkV⟩ := htrsPk tPkS tPkV r1 r2 c sig (List.mem_of_getElem? htr)
+    have hhead : st.samples.headD (Classical.arbitrary (DVSCommitWord × BitString m × List Bool)) =
+        ((tPkS, tPkV, r1, r2), c, sig) := by
+      rw [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
+    have htail : st.samples.tail = trs.drop (used + 1) := by rw [hsamples, List.tail_drop]
+    have hget : (trs.map dvsTranscriptToWord).getD used ⟨[], [], [], []⟩ =
+        ⟨r1, r2, List.ofFn c, sig⟩ := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_map, htr]; rfl
+    have hraw : dvsTypedRawStep (m := m) (false, word) =
+        Prod.snd <$> ForkingReduction.handler (FiatShamir.signer dvsHashPoint) (Sum.inl word) := by
+      simp only [dvsTypedRawStep, wordQuery, interp_norm]
+    rw [hraw]
+    dsimp only
+    rw [StateT.run_map, OracleComp.runWithAnswers_map]
+    simp only [ForkingReduction.handler, StateT.run, runWithAnswers_pure, FiatShamir.signer,
+      ForkingReduction.State.record]
+    refine ⟨?_, htail, by simp, by simp⟩
+    simp only [dvsForkStep, Bool.false_eq_true, ite_false, forkNativeState, hget, hhead,
+      hpkS, hpkV, List.map_cons, forkNativeEntry, forkPositionTag]
+    rfl
 
 /-- **One native DVS pass agrees with `OracleComp.forkingAlgorithm` over
-`ForkingReduction.program`**. -/
+`FiatShamir.forkingProgram`**. -/
 theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ)
-    (d : F.Desc) (pkWord : List Bool) (coins : List Bool)
-    (trs : List (DVSForkTranscript m))
-    (htrsPk : ∀ tr ∈ trs,
-      tr.pkSWord = (dvsPKDecoder.decode pkWord).pkSWord ∧
-      tr.pkVWord = (dvsPKDecoder.decode pkWord).pkVWord)
+    (d : F.Desc) (y : F.Carrier d × F.Carrier d) (coins : List Bool)
+    (trs : List (DVSCommitWord × BitString m × List Bool))
+    (htrsPk : ∀ tPkS tPkV r1 r2 c sig, ((tPkS, tPkV, r1, r2), c, sig) ∈ trs →
+      tPkS = F.encode d y.1 ∧ tPkV = F.encode d y.2)
     (htrsLen : savedCoinBudget c e keyC keyD n ≤ trs.length)
     (answers : Fin (savedCoinBudget c e keyC keyD n + 1) → BitString m) (default : BitString m) :
-    let pk := dvsPKDecoder.decode pkWord
+    let pkS := F.encode d y.1
+    let pkV := F.encode d y.2
+    let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
     ProbComp.eval (F.dvsForkPass machine c e keyC keyD d
-        ⟨n, pkWord, coins, ⟨pk.pkSWord, pk.pkVWord, trs.map DVSForkTranscript.toWord,
+        ⟨n, pkWord, coins, ⟨pkS, pkV, trs.map dvsTranscriptToWord,
           (List.ofFn answers).map List.ofFn⟩⟩) =
       PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default
         (savedCoinBudget c e keyC keyD n + 1)
-        (ForkingReduction.program (dvsSigner m) (F.dvsCheck d m pkWord)
-          (F.dvsDecodedForger d (savedCoinForger machine (encBitString m)
-            c e keyC keyD n) pkWord coins))
-        trs answers)) := by
+        (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d m)
+          (F.dvsDecodedForger d (savedCoinForger machine (encBitString m) c e keyC keyD n)))
+        (y, coins, trs) answers)) := by
   dsimp only
-  set pk := dvsPKDecoder.decode pkWord
+  let pkS := F.encode d y.1
+  let pkV := F.encode d y.2
+  let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
   have hR := isQueryBounded_savedWordReplay machine
     (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
     (fun _ _ => OracleComp.IsCostBounded.query _) c e keyC keyD n pkWord coins
-  let st₀ : DVSTypedState m := ⟨[], [], 0, trs⟩
-  obtain ⟨used, heval, -, hcount, hlen⟩ := run_dvsNativeHandler pk.pkSWord pk.pkVWord trs htrsPk
-    (List.ofFn answers) default hR st₀ 0 (by simp [st₀]) (by simpa using htrsLen) (by simp [st₀])
-  generalize hrun : OracleComp.runWithAnswers default
-    ((OracleComp.interpret dvsTypedRawStep
-      (dvsRawReplay machine c e keyC keyD (n, pkWord, coins))).run st₀)
-    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
-  obtain ⟨⟨⟨msg, sig⟩, st⟩, queries⟩ := run
-  dsimp only at heval hcount hlen
-  have hnative : ProbComp.eval (F.dvsForkPass machine c e keyC keyD d
-      ⟨n, pkWord, coins, ⟨pk.pkSWord, pk.pkVWord, trs.map DVSForkTranscript.toWord,
-        (List.ofFn answers).map List.ofFn⟩⟩) =
-      PMF.pure (F.dvsForkFinish d pkWord ((List.ofFn answers).map List.ofFn)
-        ((msg, sig), dvsNativeState st used)) := by
-    simp only [dvsForkPass, ProbComp.eval_map, dvsForkRun, interpret_sumHandler_savedWordReplay]
-    rw [show (⟨[], [], 0, 0⟩ : SchnorrForkState) = dvsNativeState st₀ 0 from rfl, heval,
-      PMF.pure_map]
-  rw [hnative]
-  simp only [OracleComp.forkingAlgorithm, ForkingReduction.program,
-    OracleComp.runWithAnswers_bind, run_interpret_dvsHandler_forge, OracleComp.runWithAnswers_map]
-  simp only [st₀, List.drop_zero] at hrun
-  rw [hrun]
-  simp only [st₀, Nat.zero_add] at hcount
-  have hfinish := dvsForkFinish_nativeState F d pkWord (List.ofFn answers) default msg sig st
-    used queries hcount (by rw [List.length_ofFn]; omega)
-  rw [List.length_ofFn] at hfinish
-  rw [hfinish]
-  simp only [Prod.map, id, OracleComp.forkNamedPosition, OracleComp.runWithAnswersOutput,
-    forkRunWords]
+  have hpass := eval_forkPass_of_raw
+    (FiatShamir.signer (Z := List Bool) dvsHashPoint)
+    (FiatShamir.check dvsHashPoint (F.dvsWordSigma d m) y)
+    (fun sigWord =>
+      let r := F.dvsCommitWords d pkS pkV (dvsSigWordDecoder.decode sigWord)
+      ((pkS, pkV, r.1, r.2), sigWord))
+    (dvsForkStep ⟨pkS, pkV, trs.map dvsTranscriptToWord, (List.ofFn answers).map List.ofFn⟩)
+    dvsTypedRawStep
+    (F.dvsForkFinish d pkWord ((List.ofFn answers).map List.ofFn))
+    trs htrsLen answers default
+    (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+      c e keyC keyD (n, pkWord, coins))
+    hR
+    (fun st used hsamples hused hcount req =>
+      dvsForkStep_nativeState pkS pkV trs htrsPk (List.ofFn answers) default st used hsamples
+        hused hcount req)
+    ((F.dvsDecodedForger d (savedCoinForger machine (encBitString m) c e keyC keyD n)).forge y
+      coins)
+    (fun st => by
+      simp only [dvsDecodedForger, savedCoinForger]
+      rw [savedWordReplay_eq_interpret, interpret_interpret, interpret_map, interpret_interpret,
+        StateT.run_map]; rfl)
+    fun msg sig st used queries hcount hlt => by
+      let r := F.dvsCommitWords d pkS pkV (dvsSigWordDecoder.decode sig)
+      have hfin := forkResolve_nativeState
+        (FiatShamir.check dvsHashPoint (F.dvsWordSigma d m) y)
+        (List.ofFn answers) default msg (pkS, pkV, r.1, r.2) sig
+        (F.dvsVerifyBits d sig) (!st.log.contains msg) st used
+        (fun c => by
+          simp only [FiatShamir.check, dvsWordSigma, pkS, pkV, r, beq_self_eq_true, Bool.true_and])
+        (by apply Bool.eq_iff_iff.mpr; simp [FiatShamir.check])
+        queries hcount hlt
+      have hdvs (m : List Bool) (t : DVSCommitWord) :
+          dvsHashPoint (m, t) = encDVSHashQuery ⟨t.1, t.2.1, t.2.2.1, t.2.2.2, m⟩ := rfl
+      rw [List.length_ofFn] at hfin
+      dsimp only [dvsForkFinish, pkWord, r]
+      rw [dvsPKDecoder.decode_enc]
+      simpa only [FiatShamir.check, hdvs, forkNativeState] using hfin
+  simpa only [dvsForkPass, dvsForkRun, interpret_sumHandler_savedWordReplay, pkS, pkV, pkWord,
+    OracleComp.forkingAlgorithm, FiatShamir.forkingProgram] using hpass
 
 end Agreement
 

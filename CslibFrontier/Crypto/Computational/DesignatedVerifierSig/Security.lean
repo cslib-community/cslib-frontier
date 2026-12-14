@@ -15,10 +15,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.ForkPass
 import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -42,21 +41,24 @@ theorem DiscreteLog.eufCma_dvsNativeROMScheme
 
 1. **Statistical key/signing transport (`closeTo_eufCmaGame_dvsNative_ideal`)**: moves the
    adaptive word EUF-CMA game from `dvsNativeROMScheme` (`dvsNativeKeyGen` and `dvsSampledRand`)
-   to ideal `dvsIdealKeyGen` and uniform `Rand q` within `(3 * Qs + 2) / 2 ^ n`.
-2. **Adaptive RO programming & witness-indistinguishable transcript simulation**: replaces the lazy
-   signing oracle by `overwriteProgramHandler` within `Qs * B / q` (for total query bound `B`,
-   specialized to `B * B / q` at `Qs = B` with `δ = 1 / q`), and matches `overwriteProgramHandler`
-   with the secret-free simulated transcript distribution.
-   `ForkingReduction.toReal_le_add_sqrt_fork_of_le` then bounds the forging probability via the
-   two-pass forking success probability.
+   to ideal `dvsIdealKeyGen` and uniform `Rand q` within `(3 * Qs + 2) / 2 ^ n`, then identifies
+   that game with `dvsWordROMScheme` via `eufCmaGame_dvsEncoded_eq_wordROMScheme`.
+2. **Generic Fiat–Shamir forking bound (`succProbability_eufCmaGame_dvsWordROMScheme_sampled_le`)**:
+   delegates adaptive RO programming, witness-indistinguishable transcript simulation, and the
+   Bellare–Neven forking lemma directly to `succProbability_eufCmaGame_le_fork_of_closeTo`
+   using `dvsWordSigma_specialHVZK`, `dvsWordSigma_commit_map_fst_le`, and
+   `closeTo_simulateConversation_dvsSampledSimulate`, moving the `3 * (Qs + Qro) / 2 ^ n` sampled
+   transcript error outside the square root without restricting challenge width to `2 ^ w ≤ q`.
 3. **Random-branch discrete-log reduction (`dvsForkingAdversary`)**: given a discrete-log
    challenge `(d, pkU)`, flips a uniform branch bit `side`, samples `otherSk ← F.sampleExp n d`,
    places `pkU` in `pkS` (`side = false`) or `pkV` (`side = true`), runs `dvsForkPass` twice on
-   secret-free simulated transcripts and spliced answer banks, and extracts from the branch
-   carrying `pkU` via `extractNat`. By `DesignatedVerifierSig.extract_eq_sk_of_fork`, any valid
-   fork extracts a discrete logarithm for either `pkS` or `pkV`, so the fair coin succeeds with
-   probability at least half the idealized fork probability (with `(1 + 3 * B) / 2 ^ n` sampling
-   error inside `2 * (Pr[DL] + (1 + 3 * B) / 2 ^ n)`).
+   `2 * B` strict-PPT simulated transcripts (`dvsSimulatedTranscript`) and spliced answer banks,
+   and extracts from the branch carrying `pkU` via `dvsForkOutput`. By
+   `ofBits_dvsForkOutput_extract` and `ForkingReduction.exists_of_mem_support_fork`, any valid fork
+   with distinct challenges modulo `F.order d` extracts a discrete logarithm for either `pkS` or
+   `pkV`, so the fair coin succeeds with probability at least half the fork probability minus
+   `1 / q + 1 / 2 ^ w` (with only `1 / 2 ^ n` key-sampling error inside
+   `2 * (Pr[DL] + 1 / 2 ^ n)`).
 
 ## Main definitions
 
@@ -69,6 +71,12 @@ theorem DiscreteLog.eufCma_dvsNativeROMScheme
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dvsForkingAdversary`: uniform strict-PPT
   certificate for the reduction.
+* `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_eufCmaGame_dvsNative_ideal`: statistical key and
+  signing-randomness transport for `dvsNativeROMScheme`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_eufCmaGame_dvsWordROMScheme_sampled_le`:
+  finite-query Fiat–Shamir forking bound targeting `dvsSampledSimulate`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.ofBits_dvsForkOutput_extract`: two-branch discrete-logarithm
+  extraction correctness for `dvsForkOutput`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.eufCma_dvsNative_pointwise_le`: concrete discrete-logarithm
   advantage bound for `dvsForkingAdversary` against `dvsNativeROMScheme`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.eufCma_dvsNativeROMScheme`: ROM EUF-CMA
@@ -103,48 +111,9 @@ open Probability Turing.MultiTapeTM Protocols Protocols.ROMSignature Protocols.S
   Protocols.DesignatedVerifierSig Interactive
 open scoped ENNReal NNReal
 
-/-! ### 1. Simulated transcript distributions and strict-PPT sampler -/
+/-! ### 1. Strict-PPT simulated transcript sampler -/
 
 variable (F : PrimeOrderGroupFamily)
-
-private noncomputable def uniformDVSTranscript (d : F.Desc) (m : ℕ) (pkSWord pkVWord : List Bool)
-    (cLaw : PMF (BitString m)) (scLaw : PMF (ZMod (F.order d))) : PMF (DVSForkTranscript m) :=
-  cLaw.bind fun c =>
-    scLaw.bind fun c1 =>
-      scLaw.bind fun s1 =>
-        scLaw.map fun s2 =>
-          let c1' := F.encScalar d c1
-          let s1' := F.encScalar d s1
-          let s2' := F.encScalar d s2
-          let c2 := (ofBits (List.ofFn c) : ZMod (F.order d)) - c1
-          let c2' := F.encScalar d c2
-          let r1 := F.schnorrRecoverCommitBits (d, pkSWord, c1', s1')
-          let r2 := F.schnorrRecoverCommitBits (d, pkVWord, c2', s2')
-          ⟨pkSWord, pkVWord, r1, r2, c, encDVSSigWord ⟨c1', s1', c2', s2'⟩⟩
-
-/-- Ideal secret-free DVS transcript distribution with uniform `m`-bit challenge and uniform
-scalars `c₁, s₁, s₂ : ZMod (F.order d)`. -/
-private noncomputable def dvsIdealTranscript (d : F.Desc) (m : ℕ) (pkSWord pkVWord : List Bool) :
-    PMF (DVSForkTranscript m) :=
-  uniformDVSTranscript F d m pkSWord pkVWord
-    (PMF.uniformOfFintype (BitString m)) (PMF.uniformOfFintype (ZMod (F.order d)))
-
-/-- Fair-coin typed DVS transcript distribution using `F.sampleExp n d` for `c₁, s₁, s₂`. -/
-private noncomputable def dvsSampledTranscript (n : ℕ) (d : F.Desc) (m : ℕ)
-    (pkSWord pkVWord : List Bool) : PMF (DVSForkTranscript m) :=
-  uniformDVSTranscript F d m pkSWord pkVWord
-    (PMF.uniformOfFintype (BitString m))
-    ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-
-/-- `dvsSampledTranscript` is within statistical distance `3 / 2 ^ n` of `dvsIdealTranscript`. -/
-private theorem closeTo_dvsSampledTranscript (n : ℕ) (d : F.Desc) (m : ℕ)
-    (pkSWord pkVWord : List Bool) :
-    CloseTo (dvsIdealTranscript F d m pkSWord pkVWord)
-      (dvsSampledTranscript F n d m pkSWord pkVWord) (3 / 2 ^ n : ℝ≥0) := by
-  unfold dvsIdealTranscript dvsSampledTranscript uniformDVSTranscript
-  have h1 := F.closeTo_uniform_sampleExp n d
-  simpa only [← ENNReal.coe_add, ← add_div, show (1 : ℝ≥0) + (1 + 1) = 3 by norm_num] using
-    CloseTo.bind_right _ fun _ _ => h1.bind fun _ _ => h1.bind fun _ _ => h1.map _
 
 /-- Finishes a simulated DVS transcript word record from sampled `cBits, c₁, s₁, s₂`. -/
 private noncomputable def dvsSimulatedTranscriptFinish (F : PrimeOrderGroupFamily)
@@ -190,509 +159,113 @@ private theorem isPPTOn_dvsSimulatedTranscript (F : PrimeOrderGroupFamily) :
   unfold dvsSimulatedTranscript
   ppt
 
-private theorem eval_dvsSimulatedTranscript (n : ℕ) (d : F.Desc) (pkSWord pkVWord : List Bool)
-    (w : ℕ) :
-    (dvsSimulatedTranscript F n d pkSWord pkVWord w).eval =
-      (dvsSampledTranscript F n d w pkSWord pkVWord).map DVSForkTranscript.toWord := by
+private theorem eval_replicate_dvsSimulatedTranscript (n : ℕ) (d : F.Desc)
+    (y : F.Carrier d × F.Carrier d) (w count : ℕ) :
+    ProbComp.eval (OracleComp.replicate count
+        (dvsSimulatedTranscript F n d (F.encode d y.1) (F.encode d y.2) w)) =
+      (PMF.iid (simulateConversation (F.dvsSampledSimulate n d w) y) count).map
+        fun trs => (List.ofFn trs).map dvsTranscriptToWord := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hbits (x : ℕ) : (x % F.order d).bits = F.encScalar d (x : ZMod (F.order d)) := by
-    simp [PrimeOrderGroupFamily.encScalar, ZMod.val_natCast]
-  have hc2 (c : BitString w) (c1 : ℕ) :
-      (subModNat (F.order d) (ofBits (List.ofFn c)) (c1 % F.order d)).bits =
-        F.encScalar d ((ofBits (List.ofFn c) : ZMod (F.order d)) - (c1 : ZMod (F.order d))) := by
-    rw [← ZMod.val_natCast (F.order d) c1, F.subModNat_bits_eq]
-  simp only [dvsSimulatedTranscript, dvsSimulatedTranscriptFinish, dvsSampledTranscript,
-    uniformDVSTranscript, BitString.eval_sampleList, BitString.uniformList,
-    DVSForkTranscript.toWord, hbits, hc2, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm,
-    Function.comp_def]
-  simp only [← PMF.bind_pure_comp]
-  rfl
+  have h1 : (dvsSimulatedTranscript F n d (F.encode d y.1) (F.encode d y.2) w).eval =
+      (simulateConversation (F.dvsSampledSimulate n d w) y).map dvsTranscriptToWord := by
+    have hbits (x : ℕ) : (x % F.order d).bits = F.encScalar d (x : ZMod (F.order d)) := by
+      simp [PrimeOrderGroupFamily.encScalar, ZMod.val_natCast]
+    have hc2 (c : BitString w) (c1 : ℕ) :
+        (subModNat (F.order d) (ofBits (List.ofFn c)) (c1 % F.order d)).bits =
+          F.encScalar d ((ofBits (List.ofFn c) : ZMod (F.order d)) - (c1 : ZMod (F.order d))) := by
+      rw [← ZMod.val_natCast (F.order d) c1, subModNat_natCast]; simp [encScalar]
+    simp only [dvsSimulatedTranscript, dvsSimulatedTranscriptFinish, simulateConversation,
+      dvsSampledSimulate, dvsSampledRand, dvsTranscriptToWord, BitString.eval_sampleList,
+      BitString.uniformList, hbits, hc2, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm,
+      Function.comp_def]
+  rw [ProbComp.eval_replicate_iid, h1, PMF.iid_map, PMF.map_comp]
+  congr 1 with v : 1
+  simp only [Function.comp_def, List.map_ofFn]
 
-private theorem closeTo_dvsSimulatedTranscript_replicate (n : ℕ) (d : F.Desc)
-    (pkSWord pkVWord : List Bool) (w B : ℕ) :
+/-! ### 2. Statistical transport and Fiat–Shamir forking bound -/
+
+/-- Moves `eufCmaGame` from `dvsNativeROMScheme` (`dvsNativeKeyGen` and `dvsSampledRand`) to ideal
+`dvsIdealKeyGen` and uniform `Rand (F.order d)` within `(3 * Qs + 2) / 2 ^ n`. -/
+theorem closeTo_eufCmaGame_dvsNative_ideal (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (n w Qs : ℕ)
+    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString w))
+    (hc : ∀ pk coins, OracleComp.IsCostBounded signingCost (A.forge pk coins) Qs) :
     CloseTo
-      ((PMF.iid (dvsIdealTranscript F d w pkSWord pkVWord) B).map
-        fun trs => List.map DVSForkTranscript.toWord (List.ofFn trs))
-      (ProbComp.eval (OracleComp.replicate B (dvsSimulatedTranscript F n d pkSWord pkVWord w)))
-      (3 * B / 2 ^ n : ℝ≥0) := by
-  have h1 := (closeTo_dvsSampledTranscript F n d w pkSWord pkVWord).map DVSForkTranscript.toWord
-  rw [← eval_dvsSimulatedTranscript F n d pkSWord pkVWord w] at h1
-  have hr := CloseTo.iid_replicate h1 B
-  have heq : (↑B : ℝ≥0∞) * ↑(3 / 2 ^ n : ℝ≥0) = ↑(3 * B / 2 ^ n : ℝ≥0) := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul]
-    congr 1
-    ring
-  rw [heq, PMF.iid_map, PMF.map_comp] at hr
-  simp only [List.map_ofFn]
-  simpa only [Function.comp_def] using hr
+      (eufCmaGame (F.dvsNativeROMScheme n d w) A)
+      (eufCmaGame (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)) A)
+      ↑((3 * Qs + 2) / 2 ^ n : ℝ≥0) := by
+  unfold eufCmaGame dvsNativeROMScheme
+  dsimp only [Bind.bind, Pure.pure]
+  have hMain : CloseTo
+      ((F.dvsNativeKeyGen n d).eval.bind fun keys => A.coins.bind fun coins =>
+        ((OracleComp.interpret (handler (F.dvsEncodedROMScheme d w (F.dvsNativeKeyGen n d).eval
+          (F.dvsSampledRand n d)) keys.2) (A.forge keys.1 coins)).run ([], [])).bind fun forged =>
+        ((OracleComp.interpret (oracle (BitString w)) ((F.dvsEncodedROMScheme d w
+          (F.dvsNativeKeyGen n d).eval (F.dvsSampledRand n d)).verify keys.1 forged.1.1
+            forged.1.2)).run forged.2.1).bind fun verified =>
+        PMF.pure (verified.1 &&
+          !@List.contains (List Bool) instBEqOfDecidableEq forged.2.2 forged.1.1))
+      ((F.dvsIdealKeyGen d).bind fun keys => A.coins.bind fun coins =>
+        ((OracleComp.interpret (handler (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d)
+          (PMF.uniformOfFintype _)) keys.2) (A.forge keys.1 coins)).run ([], [])).bind fun forged =>
+        ((OracleComp.interpret (oracle (BitString w)) ((F.dvsEncodedROMScheme d w
+          (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)).verify keys.1 forged.1.1
+            forged.1.2)).run forged.2.1).bind fun verified =>
+        PMF.pure (verified.1 &&
+          !@List.contains (List Bool) instBEqOfDecidableEq forged.2.2 forged.1.1))
+      (↑(2 / 2 ^ n : ℝ≥0) + ↑Qs * ↑(3 / 2 ^ n : ℝ≥0)) :=
+    (F.closeTo_dvsNativeKeyGen n d).symm.bind fun keys _ =>
+      CloseTo.bind_right _ fun coins _ => by
+        refine CloseTo.bind_left ?_ _
+        rw [← OracleComp.runWith_eq_run_interpret, ← OracleComp.runWith_eq_run_interpret]
+        refine (hc keys.1 coins).closeTo_runWith (fun q st => ?_) ([], [])
+        cases q with
+        | inl msg =>
+          simpa only [signingCost, Nat.cast_one, one_mul, handler, dvsEncodedROMScheme,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, OracleComp.runWith_eq_run_interpret]
+            using (F.closeTo_dvsSampledRand n d).symm.bind_left _
+        | inr pt => simpa only [signingCost, Nat.cast_zero, zero_mul, handler] using CloseTo.refl _
+  have hEq : (↑(2 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ↑Qs * ↑(3 / 2 ^ n : ℝ≥0) =
+      ↑((3 * Qs + 2) / 2 ^ n : ℝ≥0) := by
+    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add]; congr 1; ring
+  exact hEq ▸ hMain
 
-/-! ### 2. Adaptive RO programming and forking reduction -/
-
-private def dvsQueryPoint (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (pkSWord pkVWord msg : List Bool) (rand : Protocols.DesignatedVerifierSig.Rand (F.order d)) :
-    List Bool :=
-  let r1 := F.schnorrCommitBits (d, F.encScalar d rand.r)
-  let r2 :=
-    F.schnorrRecoverCommitBits (d, pkVWord, F.encScalar d rand.cSim, F.encScalar d rand.sSim)
-  encDVSHashQuery ⟨pkSWord, pkVWord, r1, r2, msg⟩
-
-private theorem prob_dvsQueryPoint_row_le (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (pkSWord pkVWord msg q : List Bool) (cSim sSim : ZMod (F.order d)) :
-    (PMF.map (fun r : ZMod (F.order d) => dvsQueryPoint F d pkSWord pkVWord msg ⟨r, cSim, sSim⟩)
-      (PMF.uniformOfFintype (ZMod (F.order d)))) q ≤ (1 / F.order d : ℝ≥0∞) := by
-  have hinj : Function.Injective (fun r : ZMod (F.order d) =>
-      dvsQueryPoint F d pkSWord pkVWord msg ⟨r, cSim, sSim⟩) := fun r₁ r₂ h => by
-    have h' := DVSHashQuery.mk.inj (encDVSHashQuery.injective h)
-    have hs : F.encode d (r₁ • F.generator d) = F.encode d (r₂ • F.generator d) := by
-      simpa only [F.schnorrCommitBits_encScalar] using h'.2.2.1
-    exact F.smul_generator_injective d (F.encode_injective d hs)
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  exact RandomOracle.map_comp_apply_le_of_injective (g := id) hinj
-    (fun r => by simp [PMF.uniformOfFintype_apply, ZMod.card]) q
-
-private theorem prob_dvsQueryPoint_le (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (pkSWord pkVWord msg q : List Bool) :
-    (PMF.map (dvsQueryPoint F d pkSWord pkVWord msg)
-      (PMF.uniformOfFintype (Protocols.DesignatedVerifierSig.Rand (F.order d)))) q ≤
-      (1 / F.order d : ℝ≥0∞) := by
-  have hlaw : PMF.map (dvsQueryPoint F d pkSWord pkVWord msg)
-      (PMF.uniformOfFintype (Protocols.DesignatedVerifierSig.Rand (F.order d))) =
-      (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun x =>
-        PMF.map (fun r => dvsQueryPoint F d pkSWord pkVWord msg ⟨r, x.1, x.2⟩)
-          (PMF.uniformOfFintype (ZMod (F.order d))) := by
-    let e : (ZMod (F.order d) × ZMod (F.order d)) × ZMod (F.order d) ≃
-        Protocols.DesignatedVerifierSig.Rand (F.order d) :=
-      { toFun := fun (x, r) => ⟨r, x.1, x.2⟩
-        invFun := fun r => ((r.cSim, r.sSim), r.r)
-        left_inv := fun ((_, _), _) => rfl
-        right_inv := fun ⟨_, _, _⟩ => rfl }
-    relabel_uniform e
-  rw [hlaw]
-  exact Probability.PMF.bind_apply_le_on_support _ fun x _ =>
-    prob_dvsQueryPoint_row_le F d pkSWord pkVWord msg q x.1 x.2
-
-private theorem handler_dvs_eq_lazy (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (skS : ZMod (F.order d)) (pkVWord : List Bool) (keyLaw : PMF (List Bool × List Bool)) :
-    let pkSWord := F.encode d (skS • F.generator d)
-    let sk : DVSSecretKey := ⟨F.encScalar d skS, pkSWord, pkVWord⟩
-    Protocols.ROMSignature.handler
-        (F.dvsEncodedROMScheme d w keyLaw (PMF.uniformOfFintype _)) (encDVSSecretKey sk) =
-      @Cslib.RandomOracle.lazyProgramHandler _ _ _ _ _ _
-        (@instBEqOfDecidableEq _ inferInstance)
-        (PMF.uniformOfFintype (BitString w)) (fun _ => true) (fun _ h => by simp at h)
-        (fun _ => PMF.uniformOfFintype _) (dvsQueryPoint F d pkSWord pkVWord)
-        (fun msg rand c log => (F.dvsSignWords d sk rand (List.ofFn c), msg :: log)) := by
-  intro pkSWord sk
-  funext q st
-  cases q with
-  | inl msg =>
-    rcases st with ⟨cache, log⟩
-    have hdec : dvsSKDecoder.decode (encDVSSecretKey sk) = sk := dvsSKDecoder.decode_enc sk
-    unfold PrimeOrderGroupFamily.dvsEncodedROMScheme
-    simp only [Protocols.ROMSignature.handler, hdec, Cslib.RandomOracle.lazyProgramHandler,
-      ↓reduceDIte, dvsQueryPoint]
-    congr 1; funext rand
-    simp only [OracleComp.run_interpret_map, OracleComp.run_interpret_query,
-      Protocols.ROMSignature.oracle]
-    dsimp only [Functor.map, Bind.bind, Pure.pure]
-    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    rfl
-  | inr pt =>
-    rcases st with ⟨cache, log⟩
-    rfl
-
-private theorem dvsSignWords_eq_ideal (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (skS : ZMod (F.order d)) (pkVWord msg : List Bool) (c : BitString w)
-    (c1 s1 s2 : ZMod (F.order d)) :
-    let pkSWord := F.encode d (skS • F.generator d)
-    let sk : DVSSecretKey := ⟨F.encScalar d skS, pkSWord, pkVWord⟩
-    let c2 := (ofBits (List.ofFn c) : ZMod (F.order d)) - c1
-    let rand : Protocols.DesignatedVerifierSig.Rand (F.order d) := ⟨s1 - c1 * skS, c2, s2⟩
-    dvsQueryPoint F d pkSWord pkVWord msg rand =
-      encDVSHashQuery ⟨pkSWord, pkVWord,
-        F.schnorrRecoverCommitBits (d, pkSWord, F.encScalar d c1, F.encScalar d s1),
-        F.schnorrRecoverCommitBits (d, pkVWord, F.encScalar d c2, F.encScalar d s2), msg⟩ ∧
-    F.dvsSignWords d sk rand (List.ofFn c) =
-      encDVSSigWord ⟨F.encScalar d c1, F.encScalar d s1, F.encScalar d c2, F.encScalar d s2⟩ := by
-  intro pkSWord sk c2 rand
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hval : ∀ a : ZMod (F.order d), (ofBits (F.encScalar d a) : ZMod (F.order d)) = a := by
-    intro a
-    change (ofBits a.val.bits : ZMod (F.order d)) = a
-    rw [ofBits_bits, ZMod.natCast_zmod_val]
-  have hr1 : F.schnorrCommitBits (d, F.encScalar d (s1 - c1 * skS)) =
-      F.schnorrRecoverCommitBits (d, pkSWord, F.encScalar d c1, F.encScalar d s1) := by
-    rw [F.schnorrCommitBits_encScalar, F.schnorrRecoverCommitBits_encode, hval s1, hval c1]
-    congr 1
-    rw [sub_smul, mul_smul]
-  have hc1 : (subModNat (F.order d) (ofBits (List.ofFn c)) c2.val).bits = F.encScalar d c1 := by
-    rw [F.subModNat_bits_eq]
-    congr 1
-    dsimp only [c2]
-    ring
-  have hs1 : F.schnorrRespondBits (d, sk.skSWord, F.encScalar d (s1 - c1 * skS),
-      F.encScalar d c1) = F.encScalar d s1 := by
-    change F.schnorrRespondBits (d, F.encScalar d skS, F.encScalar d (s1 - c1 * skS),
-      F.encScalar d c1) = F.encScalar d s1
-    rw [F.schnorrRespondBits_encScalar, hval c1]
-    congr 1; ring
-  refine ⟨?_, ?_⟩
-  · simp [dvsQueryPoint, rand, hr1]
-  · simp [PrimeOrderGroupFamily.dvsSignWords, rand, hc1, hs1]
-
-private noncomputable def dvsIdealSignStep (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (pkSWord pkVWord msg : List Bool) (st : List (List Bool × BitString w) × List (List Bool)) :
-    PMF (List Bool × List (List Bool × BitString w) × List (List Bool)) :=
-  (dvsIdealTranscript F d w pkSWord pkVWord).bind fun tr =>
-    PMF.pure (((dvsSigner w).step tr msg).1,
-      Protocols.SigmaProtocol.ForkingReduction.recordGame st ((dvsSigner w).step tr msg).2)
-
-private noncomputable def dvsOverwriteOracle (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (pkSWord pkVWord : List Bool) :
-    (q : List Bool ⊕ List Bool) →
-      StateT (List (List Bool × BitString w) × List (List Bool)) PMF
-        (Protocols.ROMSignature.ForgerSpec (List Bool) (List Bool) (List Bool) (BitString w) q)
-  | Sum.inl msg => dvsIdealSignStep F d w pkSWord pkVWord msg
-  | Sum.inr pt => Protocols.SigmaProtocol.ForkingReduction.gameHandler (dvsSigner w)
-      (dvsSigner w).fallback (Sum.inr pt)
-
-private def dvsOverwriteEquiv (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (skS : ZMod (F.order d)) :
-    (BitString w × ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)) ≃
-      (Protocols.DesignatedVerifierSig.Rand (F.order d) × BitString w) where
-  toFun x :=
-    (⟨x.2.2.1 - x.2.1 * skS, (ofBits (List.ofFn x.1) : ZMod (F.order d)) - x.2.1, x.2.2.2⟩, x.1)
-  invFun y :=
-    let c1 := (ofBits (List.ofFn y.2) : ZMod (F.order d)) - y.1.cSim
-    (y.2, c1, y.1.r + c1 * skS, y.1.sSim)
-  left_inv x := by
-    rcases x with ⟨c, c1, s1, s2⟩
-    exact Prod.ext rfl (Prod.ext (by ring) (Prod.ext (by ring) rfl))
-  right_inv y := by
-    rcases y with ⟨⟨r, cSim, sSim⟩, c⟩
-    refine Prod.ext ?_ rfl
-    simp only [Protocols.DesignatedVerifierSig.Rand.mk.injEq]
-    exact ⟨by ring, by ring, trivial⟩
-
-private theorem overwrite_dvs_left (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (skS : ZMod (F.order d)) (pkVWord msg : List Bool)
-    (cache : List (List Bool × BitString w)) (log : List (List Bool)) :
-    let pkSWord := F.encode d (skS • F.generator d)
-    let sk : DVSSecretKey := ⟨F.encScalar d skS, pkSWord, pkVWord⟩
-    ((PMF.uniformOfFintype (Protocols.DesignatedVerifierSig.Rand (F.order d))).bind fun rand =>
-        (PMF.uniformOfFintype (BitString w)).bind fun c =>
-          PMF.pure (F.dvsSignWords d sk rand (List.ofFn c),
-            (dvsQueryPoint F d pkSWord pkVWord msg rand, c) :: cache, msg :: log)) =
-      (PMF.uniformOfFintype
-          (BitString w × ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))).map
-        fun x =>
-          let y := dvsOverwriteEquiv F d w skS x
-          (F.dvsSignWords d sk y.1 (List.ofFn y.2),
-            (dvsQueryPoint F d pkSWord pkVWord msg y.1, y.2) :: cache, msg :: log) := by
-  intro pkSWord sk
-  let G : Protocols.DesignatedVerifierSig.Rand (F.order d) × BitString w →
-      List Bool × List (List Bool × BitString w) × List (List Bool) := fun y =>
-    (F.dvsSignWords d sk y.1 (List.ofFn y.2),
-      (dvsQueryPoint F d pkSWord pkVWord msg y.1, y.2) :: cache, msg :: log)
-  have hP := congrArg (PMF.map G)
-    (PMF.uniformOfFintype_prod (Protocols.DesignatedVerifierSig.Rand (F.order d)) (BitString w))
-  rw [← PMF.uniformOfFintype_map_equiv (dvsOverwriteEquiv F d w skS), PMF.map_comp] at hP
-  simp only [PMF.map_bind, PMF.map_comp] at hP
-  simpa only [G, ← PMF.bind_pure_comp, Function.comp_def] using hP
-
-private theorem overwrite_dvs_right (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (pkSWord pkVWord msg : List Bool)
-    (cache : List (List Bool × BitString w)) (log : List (List Bool)) :
-    dvsIdealSignStep F d w pkSWord pkVWord msg (cache, log) =
-      (PMF.uniformOfFintype
-          (BitString w × ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))).map
-        fun x =>
-          let c := x.1; let c1 := x.2.1; let s1 := x.2.2.1; let s2 := x.2.2.2
-          let c2 := (ofBits (List.ofFn c) : ZMod (F.order d)) - c1
-          let r1 := F.schnorrRecoverCommitBits (d, pkSWord, F.encScalar d c1, F.encScalar d s1)
-          let r2 := F.schnorrRecoverCommitBits (d, pkVWord, F.encScalar d c2, F.encScalar d s2)
-          let sw := encDVSSigWord
-            ⟨F.encScalar d c1, F.encScalar d s1, F.encScalar d c2, F.encScalar d s2⟩
-          (sw, (encDVSHashQuery ⟨pkSWord, pkVWord, r1, r2, msg⟩, c) :: cache, msg :: log) := by
-  unfold dvsIdealSignStep dvsIdealTranscript uniformDVSTranscript
-  relabel_uniform (Equiv.refl _)
-
-private theorem overwrite_dvs_eq_gameHandler (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (skS : ZMod (F.order d)) (pkVWord : List Bool) :
-    let pkSWord := F.encode d (skS • F.generator d)
-    let sk : DVSSecretKey := ⟨F.encScalar d skS, pkSWord, pkVWord⟩
-    ∀ q st,
-      @Cslib.RandomOracle.overwriteProgramHandler _ _ _ _ _ _
-          (PMF.uniformOfFintype (BitString w)) (fun _ => true) (fun _ h => by simp at h)
-          (fun _ => PMF.uniformOfFintype _) (dvsQueryPoint F d pkSWord pkVWord)
-          (fun msg rand c log => (F.dvsSignWords d sk rand (List.ofFn c), msg :: log))
-          (@instBEqOfDecidableEq _ inferInstance) q st =
-        dvsOverwriteOracle F d w pkSWord pkVWord q st := by
-  intro pkSWord sk q st
-  rcases st with ⟨cache, log⟩
-  cases q with
-  | inr pt => rfl
-  | inl msg =>
-    simp only [Cslib.RandomOracle.overwriteProgramHandler, ↓reduceDIte, dvsOverwriteOracle]
-    change ((PMF.uniformOfFintype _).bind fun rand =>
-        (PMF.uniformOfFintype (BitString w)).bind fun c =>
-          PMF.pure (F.dvsSignWords d sk rand (List.ofFn c),
-            (dvsQueryPoint F d pkSWord pkVWord msg rand, c) :: cache, msg :: log)) = _
-    rw [overwrite_dvs_left, overwrite_dvs_right]
-    congr 1; funext ⟨c, c1, s1, s2⟩
-    rcases dvsSignWords_eq_ideal F d w skS pkVWord msg c c1 s1 s2 with ⟨hq, hs⟩
-    simp only [dvsOverwriteEquiv, Equiv.coe_fn_mk]
-    rw [hq, hs]
-
-private noncomputable def dvsOverwriteGame (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (A : Protocols.ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString w)) : PMF Bool :=
-  (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skV =>
-      A.coins.bind fun coins =>
-        let pkSWord := F.encode d (skS • F.generator d)
-        let pkVWord := F.encode d (skV • F.generator d)
-        let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
-        ((OracleComp.interpret (dvsOverwriteOracle F d w pkSWord pkVWord)
-            (A.forge pkWord coins)).run ([], [])).bind fun forged => do
-          let verified ← (OracleComp.interpret (Protocols.ROMSignature.oracle (BitString w))
-            ((F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d)
-              (PMF.uniformOfFintype _)).verify pkWord forged.1.1 forged.1.2)).run forged.2.1
-          pure (verified.1 && !forged.2.2.contains forged.1.1)
-
-private noncomputable def dvsIdealForkFirst (F : PrimeOrderGroupFamily) (d : F.Desc) (w B : ℕ)
-    {Coins : Type} (coins : PMF Coins) :
-    PMF (List Bool × Coins × (Fin B → DVSForkTranscript w)) :=
-  (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skV =>
-      coins.bind fun c =>
-        let pkSWord := F.encode d (skS • F.generator d)
-        let pkVWord := F.encode d (skV • F.generator d)
-        (PMF.iid (dvsIdealTranscript F d w pkSWord pkVWord) B).map fun trs =>
-          (encDVSPublicKey ⟨pkSWord, pkVWord⟩, c, trs)
-
-private theorem closeTo_eufCma_idealKey_dvsOverwrite (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (w Qs B : ℕ)
-    (A : Protocols.ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString w))
-    (hc : A.CallBounded Qs B) (hq : ∀ pk coins, (A.forge pk coins).IsQueryBounded B) :
-    CloseTo
-      (Protocols.ROMSignature.eufCmaGame
-        (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)) A)
-      (dvsOverwriteGame F d w A) (↑(Qs * B) * (1 / F.order d : ℝ≥0∞)) := by
-  unfold Protocols.ROMSignature.eufCmaGame dvsOverwriteGame
-  dsimp only [Bind.bind]
-  have hkg : (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d)
-      (PMF.uniformOfFintype (Protocols.DesignatedVerifierSig.Rand (F.order d)))).keyGen =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).map fun skV =>
-          (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩,
-            encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
-              F.encode d (skV • F.generator d)⟩) := rfl
-  rw [hkg]
-  simp only [pmf_norm]
-  peel_binds skS skV coins
-  let pkSWord := F.encode d (skS • F.generator d)
-  let pkVWord := F.encode d (skV • F.generator d)
-  let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
-  have hcs : (Protocols.ROMSignature.signingCost (M := List Bool) (Query := List Bool)) =
-      Sum.elim (fun _ => 1) (fun _ => 0) := funext fun q => by cases q <;> rfl
-  have hcb := (hc pkWord coins).1
-  rw [hcs] at hcb
-  let ow := @Cslib.RandomOracle.overwriteProgramHandler _ _ _ _ _ _
-    (PMF.uniformOfFintype (BitString w)) (fun _ => true) (fun _ h => by simp at h)
-    (fun _ => PMF.uniformOfFintype _) (dvsQueryPoint F d pkSWord pkVWord)
-    (fun msg rand c log => (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩ rand
-      (List.ofFn c), msg :: log)) (@instBEqOfDecidableEq _ inferInstance)
-  have hProg :=
-    @Cslib.RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_of_isQueryBounded
-      _ _ _ _ _ _ _ (@instBEqOfDecidableEq _ inferInstance) inferInstance
-      (PMF.uniformOfFintype (BitString w)) (fun _ => true) (fun _ h => by simp at h)
-      (fun _ => PMF.uniformOfFintype _) (dvsQueryPoint F d pkSWord pkVWord)
-      (fun msg rand c log => (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩ rand
-        (List.ofFn c), msg :: log))
-      (1 / F.order d : ℝ≥0∞)
-      (fun msg _ q => prob_dvsQueryPoint_le F d pkSWord pkVWord msg q)
-      (A.forge pkWord coins) Qs B
-      hcb (hq pkWord coins) [] []
-  rw [← handler_dvs_eq_lazy F d w skS pkVWord (F.dvsIdealKeyGen d)] at hProg
-  have hOwFn : ow = dvsOverwriteOracle F d w pkSWord pkVWord :=
-    funext fun q => funext fun st => overwrite_dvs_eq_gameHandler F d w skS pkVWord q st
-  change CloseTo _ ((OracleComp.interpret ow (A.forge pkWord coins)).run ([], [])) _ at hProg
-  rw [hOwFn] at hProg
-  dsimp only [pkSWord, pkVWord, pkWord] at hProg
-  rw [List.length_nil, zero_add] at hProg
-  have hbeq : ∀ (l : List (List Bool)) (x : List Bool),
-      @List.contains (List Bool) (@instBEqOfDecidableEq _ inferInstance) l x =
-        l.contains x := fun _ _ => by simp
-  simp only [hbeq]
-  exact hProg.bind_left fun forged =>
-    ((OracleComp.interpret (Protocols.ROMSignature.oracle (BitString w))
-      ((F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d)
-        (PMF.uniformOfFintype _)).verify (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
-          F.encode d (skV • F.generator d)⟩) forged.1.1 forged.1.2)).run forged.2.1).bind
-      fun verified => pure (verified.1 && !forged.2.2.contains forged.1.1)
-
-private theorem finishGame_dvsCheck_eq_verify (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    (pkWord msg sigWord : List Bool) (cache : List (List Bool × BitString w))
-    (log : List (List Bool)) :
-    let pk := dvsPKDecoder.decode pkWord
-    let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord (dvsSigWordDecoder.decode sigWord)
-    Protocols.SigmaProtocol.ForkingReduction.finishGame (F.dvsCheck d w pkWord)
-        ((msg, r, sigWord), cache, log) =
-      ((OracleComp.interpret (Protocols.ROMSignature.oracle (BitString w))
-          ((F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d)
-            (PMF.uniformOfFintype _)).verify pkWord msg sigWord)).run cache).bind
-        fun verified => pure (verified.1 && !log.contains msg) := by
-  intro pk r
-  unfold Protocols.SigmaProtocol.ForkingReduction.finishGame PrimeOrderGroupFamily.dvsCheck
-    PrimeOrderGroupFamily.dvsEncodedROMScheme
-  simp only [OracleComp.run_interpret_map, OracleComp.run_interpret_query]
-  have hbeq : (F.dvsCommitWords d (dvsPKDecoder.decode pkWord).pkSWord
-      (dvsPKDecoder.decode pkWord).pkVWord (dvsSigWordDecoder.decode sigWord) == r) = true :=
-    beq_self_eq_true _
-  rw [hbeq]
-  change ((Protocols.ROMSignature.oracle (BitString w) _ cache).bind fun x =>
-      PMF.pure (true && F.dvsVerifyBits d sigWord (List.ofFn x.1) && !log.contains msg)) =
-    ((PMF.map (Prod.map (fun c => F.dvsVerifyBits d sigWord (List.ofFn c)) id)
-      (Protocols.ROMSignature.oracle (BitString w) _ cache)).bind
-        fun verified => pure (verified.1 && !log.contains msg))
-  rw [PMF.bind_map]
-  rfl
-
-private theorem dvsOverwriteGame_eq_program (F : PrimeOrderGroupFamily) (d : F.Desc) (w B : ℕ)
-    (A : Protocols.ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString w))
-    (hq : ∀ pk coins, (A.forge pk coins).IsQueryBounded B) :
-    dvsOverwriteGame F d w A =
-      (dvsIdealForkFirst F d w B A.coins).bind fun s =>
-        PMF.map (fun x => x.1.2.won)
-          ((OracleComp.interpret OracleComp.countingUniform
-            (Protocols.SigmaProtocol.ForkingReduction.program (dvsSigner w)
-              (F.dvsCheck d w s.1) (F.dvsDecodedForger d A s.1 s.2.1)
-              (List.ofFn s.2.2))).run 0) := by
-  unfold dvsOverwriteGame dvsIdealForkFirst
-  simp only [pmf_norm, Function.comp_def]
-  congr 1; funext skS
-  congr 1; funext skV
-  congr 1; funext coins
-  let pkSWord := F.encode d (skS • F.generator d)
-  let pkVWord := F.encode d (skV • F.generator d)
-  let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
-  have horacle : (fun q st => (dvsIdealTranscript F d w pkSWord pkVWord).bind fun value =>
-      Protocols.SigmaProtocol.ForkingReduction.gameHandler (dvsSigner w) value q st) =
-      dvsOverwriteOracle F d w pkSWord pkVWord := by
-    funext q st
-    cases q with
-    | inl msg => rfl
-    | inr pt =>
-      simp only [dvsOverwriteOracle, Protocols.SigmaProtocol.ForkingReduction.gameHandler]
-      exact PMF.bind_const _ _
-  have hrun := (hq pkWord coins).run_interpret_presample (dvsIdealTranscript F d w pkSWord pkVWord)
-    (dvsSigner w).fallback (Protocols.SigmaProtocol.ForkingReduction.gameHandler (dvsSigner w))
-    ([], [])
-  rw [horacle, PMF.bind_map] at hrun
-  simp only [Function.comp_def] at hrun
-  rw [← hrun, PMF.bind_bind]
-  conv_lhs =>
-    arg 2; ext trs
-    rw [PMF.bind_map]
-  conv_rhs =>
-    arg 2; ext trs
-    rw [Protocols.SigmaProtocol.ForkingReduction.map_run_program]
-    dsimp only [PrimeOrderGroupFamily.dvsDecodedForger]
-    rw [OracleComp.run_interpret_map]
-    dsimp only [Functor.map]
-    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map]
-  congr 1; funext trs
-  congr 1; funext r
-  exact (finishGame_dvsCheck_eq_verify F d w pkWord r.1.1 r.1.2 r.2.1.1 r.2.1.2).symm
-
-private theorem eufCma_idealKey_le_fork (F : PrimeOrderGroupFamily) (d : F.Desc) (w Qs B : ℕ)
-    (A : Protocols.ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString w))
-    (hc : A.CallBounded Qs B) (hq : ∀ pk coins, (A.forge pk coins).IsQueryBounded B)
-    (default : BitString w) :
-    (Protocols.ROMSignature.eufCmaGame
-        (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)) A true).toReal ≤
-      (B + 1 : ℝ) / 2 ^ w +
-        √((B + 1 : ℝ) *
-          ((PMF.map Option.isSome
-            (Cslib.Probability.Forking.fork (dvsIdealForkFirst F d w B A.coins)
-              (OracleComp.forkingAlgorithm default (B + 1) fun s =>
-                Protocols.SigmaProtocol.ForkingReduction.program (dvsSigner w)
-                  (F.dvsCheck d w s.1) (F.dvsDecodedForger d A s.1 s.2.1)
-                  (List.ofFn s.2.2)))) true).toReal) +
-        (Qs * B : ℝ) / F.order d := by
-  have hclose := closeTo_eufCma_idealKey_dvsOverwrite F d w Qs B A hc hq
-  rw [dvsOverwriteGame_eq_program F d w B A hq] at hclose
-  have hle : (Protocols.ROMSignature.eufCmaGame
-        (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)) A) true ≤
-      ((dvsIdealForkFirst F d w B A.coins).bind fun s =>
-        PMF.map (fun x => x.1.2.won)
-          ((OracleComp.interpret OracleComp.countingUniform
-            (Protocols.SigmaProtocol.ForkingReduction.program (dvsSigner w)
-              (F.dvsCheck d w s.1) (F.dvsDecodedForger d A s.1 s.2.1)
-              (List.ofFn s.2.2))).run 0)) true +
-        (↑(Qs * B) * (1 / F.order d : ℝ≥0∞)) := by
-    simpa only [PMF.toOuterMeasure_apply_singleton] using hclose {true}
-  have hne : (↑(Qs * B) * (1 / F.order d : ℝ≥0∞)) ≠ ⊤ := by
-    refine ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ?_
-    simp [(F.prime_order d).ne_zero]
-  have hfork_ne : (PMF.map Option.isSome
-      (Cslib.Probability.Forking.fork (dvsIdealForkFirst F d w B A.coins)
-        (OracleComp.forkingAlgorithm default (B + 1) fun s =>
-          Protocols.SigmaProtocol.ForkingReduction.program (dvsSigner w)
-            (F.dvsCheck d w s.1) (F.dvsDecodedForger d A s.1 s.2.1)
-            (List.ofFn s.2.2)))) true ≠ ⊤ := PMF.apply_ne_top _ _
-  have hfr := Protocols.SigmaProtocol.ForkingReduction.toReal_le_add_sqrt_fork_of_le
-    (dvsIdealForkFirst F d w B A.coins) (dvsSigner w) (fun s => F.dvsCheck d w s.1)
-    (fun s => F.dvsRejectsProgrammed d w s.1)
-    (fun s => F.dvsDecodedForger d A s.1 s.2.1) (fun s => List.ofFn s.2.2)
-    (fun s => (F.callBounded_dvsDecodedForger d hc s.1 s.2.1).2) hne hle le_rfl hfork_ne
+/-- Finite-query Fiat–Shamir forking bound for `dvsWordROMScheme` targeting `dvsSampledSimulate`,
+placing the `3 * (Qs + Qro) / 2 ^ n` transcript sampling error outside the square root and imposing
+no `2 ^ w ≤ F.order d` restriction on the challenge width. -/
+theorem succProbability_eufCmaGame_dvsWordROMScheme_sampled_le (n : ℕ) (d : F.Desc) (w : ℕ)
+    (A : Forger (F.Carrier d × F.Carrier d) (List Bool) (DVSCommitWord × List Bool)
+      (List Bool) (BitString w))
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) {succ : ℝ≥0∞} (hsucc : succ ≠ ⊤)
+    (hfork : (Forking.fork
+      ((F.dvsIdealWitnessKeyGen d).bind fun key =>
+        FiatShamir.coins (F.dvsSampledSimulate n d w) A (Qs + Qro) key.2)
+      (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString w)) (Qro + 1)
+        (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d w) A))).map
+      Option.isSome true ≤ succ) :
+    (Game.succProbability (eufCmaGame (F.dvsWordROMScheme d w) A) : ℝ) ≤
+      Qs * (Qs + Qro) / F.order d + 3 * (Qs + Qro) / 2 ^ n + (Qro + 1) / 2 ^ w +
+        √((Qro + 1) * succ.toReal) := by
+  have hq : (F.order d : ℝ≥0) ≠ 0 := by exact_mod_cast (F.prime_order d).ne_zero
+  have h := succProbability_eufCmaGame_le_fork_of_closeTo (P := F.dvsWordSigma d w)
+    (δ := (F.order d : ℝ≥0)⁻¹) (δsim := (3 / 2 ^ n : ℝ≥0)) dvsHashPoint
+    (fun key hkey => by
+      dsimp only [dvsIdealWitnessKeyGen] at hkey
+      supp_cases hkey
+      rfl)
+    (F.dvsWordSigma_specialHVZK d w)
+    (fun key _ => F.closeTo_simulateConversation_dvsSampledSimulate n d w key.2)
+    (fun key _ t => by
+      rw [ENNReal.coe_inv hq, ENNReal.coe_natCast]
+      exact F.dvsWordSigma_commit_map_fst_le d w key.1 key.2 t)
+    A hA hsucc hfork
   have hcard : (Fintype.card (BitString w) : ℝ) = 2 ^ w := by
     simp [BitString, Fintype.card_bool]
-  have heps : (↑(Qs * B) * (1 / F.order d : ℝ≥0∞)).toReal = (Qs * B : ℝ) / F.order d := by
-    simp [ENNReal.toReal_mul, div_eq_mul_inv]
-  simpa only [hcard, heps, Nat.cast_add, Nat.cast_one] using hfr
+  simpa only [dvsWordROMScheme, hcard, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_pow,
+    NNReal.coe_ofNat, NNReal.coe_natCast, ← div_eq_mul_inv, mul_div_assoc', mul_comm _ (3 : ℝ)]
+    using h
 
 /-! ### 3. Discrete-log forking reduction and EUF-CMA security -/
-
-private theorem bad_dvsChallenge_le (q w : ℕ) [NeZero q] (c : BitString w) :
-    (PMF.map (fun c' => decide ((ofBits (List.ofFn c) : ZMod q) =
-        (ofBits (List.ofFn c') : ZMod q)))
-      (PMF.uniformOfFintype (BitString w))) true ≤ (1 / q + 1 / 2 ^ w : ℝ≥0∞) := by
-  have : NeZero (2 ^ w) := ⟨pow_ne_zero w two_ne_zero⟩
-  let r : ZMod q := ofBits (List.ofFn c)
-  have hmap :
-      (PMF.uniformOfFintype (BitString w)).map (fun c' => (ofBits (List.ofFn c') : ZMod q)) =
-      (PMF.uniformOfFintype (Fin (2 ^ w))).map fun x => (x.val : ZMod q) := by
-    relabel_uniform (BitString.equivFin w) with c'
-    simp [ofBits_ofFn]
-  have heq :
-      (PMF.map (fun c' => decide (r = (ofBits (List.ofFn c') : ZMod q)))
-        (PMF.uniformOfFintype (BitString w))) true =
-      ((PMF.uniformOfFintype (BitString w)).map
-        fun c' => (ofBits (List.ofFn c') : ZMod q)) r := by
-    simp only [PMF.map_apply, eq_comm (a := true), decide_eq_true_eq]
-    exact tsum_congr fun a => by split_ifs <;> rfl
-  rw [heq, hmap]
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
-  have h2w0 : (2 ^ w : ℝ≥0∞) ≠ 0 := pow_ne_zero w two_ne_zero
-  ennreal_to_real
-  rw [Probability.PMF.toReal_map_natCast_apply (2 ^ w) q r]
-  have hqpos : (0 : ℝ) < q := by exact_mod_cast NeZero.pos q
-  have h2wpos : (0 : ℝ) < 2 ^ w := by positivity
-  have hdiv : ((2 ^ w / q : ℕ) : ℝ) ≤ (2 ^ w : ℝ) / q :=
-    (le_div_iff₀ hqpos).2 (by exact_mod_cast Nat.div_mul_le_self (2 ^ w) q)
-  have hite : (if r.val < 2 ^ w % q then (1 : ℝ) else 0) ≤ 1 := by split_ifs <;> norm_num
-  calc
-    ((2 ^ w / q + if r.val < 2 ^ w % q then 1 else 0 : ℕ) : ℝ) / (2 ^ w : ℕ)
-      ≤ ((2 ^ w : ℝ) / q + 1) / (2 ^ w : ℝ) := by
-        push_cast
-        gcongr
-    _ = 1 / (q : ℝ) + 1 / (2 ^ w : ℝ) := by
-        field_simp
 
 /-- Deterministic extraction function applied by `dvsForkingAdversary` after two `dvsForkPass` runs.
 Selects `(c₁, s₁)` when `side = false` (challenge placed in `pkS`) and `(c₂, s₂)` when
@@ -724,8 +297,8 @@ private theorem computableInPolyTime_dvsForkOutput (F : PrimeOrderGroupFamily) :
 
 /-- Probabilistic polynomial-time discrete-logarithm reduction from a saved-coin ROM DVS forger
 machine. Flips an internal branch bit `side` to embed the challenge key `pkU` randomly into `pkS`
-or `pkV`, replays two spliced runs via `dvsForkPass` on simulated transcripts, and extracts via
-`dvsForkOutput`. -/
+or `pkV`, replays two spliced runs via `dvsForkPass` on `2 * B` simulated transcripts, and extracts
+via `dvsForkOutput`. -/
 noncomputable def dvsForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (width : ℕ → ℕ) (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
@@ -741,7 +314,7 @@ noncomputable def dvsForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ} {Con
   let pkV := if side then pkU else otherPk
   let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
   let coins ← BitString.sampleList budget
-  let trs ← OracleComp.replicate budget (dvsSimulatedTranscript F n d pkS pkV w)
+  let trs ← OracleComp.replicate (budget + budget) (dvsSimulatedTranscript F n d pkS pkV w)
   let ans₁ ← OracleComp.replicate (budget + 1) (BitString.sampleList w)
   let ans₂ ← OracleComp.replicate (budget + 1) (BitString.sampleList w)
   let banks₁ : DVSForkBanks := ⟨pkS, pkV, trs, ans₁⟩
@@ -765,125 +338,157 @@ theorem isPPTOn_dvsForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ} {Contr
   unfold dvsForkingAdversary
   realize_ppt
 
-private theorem dvs_extract_either_branch (F : PrimeOrderGroupFamily) (d : F.Desc) (w B : ℕ)
-    (skS skV : ZMod (F.order d)) {j : Fin (B + 1)}
-    {r₁ r₂ : (Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-      (BitString w) (List Bool)) × List (List Bool)}
-    (hcomm : r₁.1.2.commitment = r₂.1.2.commitment)
-    (hacc₁ : (F.dvsCheck d w (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
-      F.encode d (skV • F.generator d)⟩)).accepts r₁.1.2.message r₁.1.2.commitment
-        r₁.1.2.challenge r₁.1.2.response = true)
-    (hacc₂ : (F.dvsCheck d w (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
-      F.encode d (skV • F.generator d)⟩)).accepts r₂.1.2.message r₂.1.2.commitment
-        r₂.1.2.challenge r₂.1.2.response = true)
-    (hne : (ofBits (List.ofFn r₁.1.2.challenge) : ZMod (F.order d)) ≠
-      (ofBits (List.ofFn r₂.1.2.challenge) : ZMod (F.order d))) :
-    (ofBits (F.dvsForkOutput d false (forkRunWords (some j, r₁))
-      (forkRunWords (some j, r₂))) : ZMod (F.order d)) = skS ∨
-    (ofBits (F.dvsForkOutput d true (forkRunWords (some j, r₁))
-      (forkRunWords (some j, r₂))) : ZMod (F.order d)) = skV := by
+/-- Any accepting fork of `dvsWordSigma` with identical commitments and distinct challenges modulo
+`F.order d` lets `dvsForkOutput` extract either the signer key `skS` (`side = false`) or the
+designated-verifier key `skV` (`side = true`). -/
+theorem ofBits_dvsForkOutput_extract (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
+    (skS skV : ZMod (F.order d)) {t : DVSCommitWord} {c₁ c₂ : BitString w}
+    {sig₁ sig₂ : List Bool} {i₁ i₂ : ℕ} {ch₁ ch₂ : List Bool}
+    (hacc₁ : (F.dvsWordSigma d w).verify (skS • F.generator d, skV • F.generator d) t c₁ sig₁ =
+      true)
+    (hacc₂ : (F.dvsWordSigma d w).verify (skS • F.generator d, skV • F.generator d) t c₂ sig₂ =
+      true)
+    (hne : (ofBits (List.ofFn c₁) : ZMod (F.order d)) ≠
+      (ofBits (List.ofFn c₂) : ZMod (F.order d))) :
+    (ofBits (F.dvsForkOutput d false (i₁, ch₁, sig₁) (i₂, ch₂, sig₂)) : ZMod (F.order d)) = skS ∨
+    (ofBits (F.dvsForkOutput d true (i₁, ch₁, sig₁) (i₂, ch₂, sig₂)) : ZMod (F.order d)) = skV := by
   have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   let g := F.generator d
-  let s₁ := dvsSigWordDecoder.decode r₁.1.2.response
-  let s₂ := dvsSigWordDecoder.decode r₂.1.2.response
-  let sig₁ := dvsSigOfWords (F.order d) s₁
-  let sig₂ := dvsSigOfWords (F.order d) s₂
-  simp only [PrimeOrderGroupFamily.dvsCheck, dvsPKDecoder.decode_enc, Bool.and_eq_true,
-    beq_iff_eq] at hacc₁ hacc₂
+  let s₁ := dvsSigWordDecoder.decode sig₁
+  let s₂ := dvsSigWordDecoder.decode sig₂
+  let dsig₁ := dvsSigOfWords (F.order d) s₁
+  let dsig₂ := dvsSigOfWords (F.order d) s₂
+  simp only [dvsWordSigma, Bool.and_eq_true, beq_iff_eq] at hacc₁ hacc₂
   have hcw : F.dvsCommitWords d (F.encode d (skS • g)) (F.encode d (skV • g)) s₁ =
       F.dvsCommitWords d (F.encode d (skS • g)) (F.encode d (skV • g)) s₂ :=
-    hacc₁.1.trans (hcomm.trans hacc₂.1.symm)
+    Prod.ext (hacc₁.1.1.2.trans hacc₂.1.1.2.symm) (hacc₁.1.2.trans hacc₂.1.2.symm)
   rw [F.dvsCommitWords_encode, F.dvsCommitWords_encode] at hcw
-  have hcom : commitOfSig g (skS • g) (skV • g) sig₁ =
-      commitOfSig g (skS • g) (skV • g) sig₂ := by
+  have hcom : commitOfSig g (skS • g) (skV • g) dsig₁ =
+      commitOfSig g (skS • g) (skV • g) dsig₂ := by
     ext
-    · exact F.encode_injective d (by simpa [g, sig₁, sig₂] using congrArg Prod.fst hcw)
-    · exact F.encode_injective d (by simpa [g, sig₁, sig₂] using congrArg Prod.snd hcw)
-  have hv₁ := hacc₁.2
-  have hv₂ := hacc₂.2
-  rw [F.dvsVerifyBits_eq_verify (pkS := skS • g) (pkV := skV • g) (msg := r₁.1.2.message)] at hv₁
-  rw [F.dvsVerifyBits_eq_verify (pkS := skS • g) (pkV := skV • g) (msg := r₂.1.2.message)] at hv₂
-  replace hv₁ := of_decide_eq_true hv₁
-  replace hv₂ := of_decide_eq_true hv₂
-  dsimp only [DesignatedVerifierSig.verify] at hv₁ hv₂
-  have hcsum : sig₁.c₁ + sig₁.c₂ ≠ sig₂.c₁ + sig₂.c₂ := by
-    rwa [hv₁, hv₂]
+    · exact F.encode_injective d (by simpa [g, dsig₁, dsig₂] using congrArg Prod.fst hcw)
+    · exact F.encode_injective d (by simpa [g, dsig₁, dsig₂] using congrArg Prod.snd hcw)
+  have hv₁ := hacc₁.2; have hv₂ := hacc₂.2
+  rw [F.dvsVerifyBits_eq_verify (pkS := skS • g) (pkV := skV • g) (msg := [])] at hv₁ hv₂
+  have hcsum : dsig₁.c₁ + dsig₁.c₂ ≠ dsig₂.c₁ + dsig₂.c₂ := by
+    rwa [of_decide_eq_true hv₁, of_decide_eq_true hv₂]
   rcases extract_eq_sk_of_fork (F.generator_ne_zero d) hcom hcsum with ⟨hc, hext⟩ | ⟨hc, hext⟩
   · left
-    simp only [dvsForkOutput, forkRunWords, Bool.false_eq_true, ↓reduceIte]
+    simp only [dvsForkOutput, Bool.false_eq_true, ↓reduceIte]
     rw [ofBits_bits, extractNat_cast (q := F.order d)
-      (by simpa [sig₁, sig₂, dvsSigOfWords] using hc)]
-    simpa [sig₁, sig₂, dvsSigOfWords, mul_comm] using hext
+      (by simpa [dsig₁, dsig₂, dvsSigOfWords] using hc)]
+    simpa [dsig₁, dsig₂, dvsSigOfWords, mul_comm] using hext
   · right
-    simp only [dvsForkOutput, forkRunWords, ↓reduceIte]
+    simp only [dvsForkOutput, ↓reduceIte]
     rw [ofBits_bits, extractNat_cast (q := F.order d)
-      (by simpa [sig₁, sig₂, dvsSigOfWords] using hc)]
-    simpa [sig₁, sig₂, dvsSigOfWords, mul_comm] using hext
+      (by simpa [dsig₁, dsig₂, dvsSigOfWords] using hc)]
+    simpa [dsig₁, dsig₂, dvsSigOfWords, mul_comm] using hext
 
-private noncomputable def dvsIdealBranchGame (F : PrimeOrderGroupFamily) (d : F.Desc) (w budget : ℕ)
+private theorem bad_dvsChallenge_le (q w : ℕ) [NeZero q] (c : BitString w) :
+    (PMF.map (fun c' => decide ((ofBits (List.ofFn c) : ZMod q) =
+        (ofBits (List.ofFn c') : ZMod q)))
+      (PMF.uniformOfFintype (BitString w))) true ≤ (1 / q + 1 / 2 ^ w : ℝ≥0∞) := by
+  have : NeZero (2 ^ w) := ⟨pow_ne_zero w two_ne_zero⟩
+  let r : ZMod q := ofBits (List.ofFn c)
+  have hmap :
+      (PMF.uniformOfFintype (BitString w)).map (fun c' => (ofBits (List.ofFn c') : ZMod q)) =
+      (PMF.uniformOfFintype (Fin (2 ^ w))).map fun x => (x.val : ZMod q) := by
+    relabel_uniform (BitString.equivFin w) with c'; simp [ofBits_ofFn]
+  have heq : (PMF.map (fun c' => decide (r = (ofBits (List.ofFn c') : ZMod q)))
+      (PMF.uniformOfFintype (BitString w))) true =
+      ((PMF.uniformOfFintype (BitString w)).map fun c' => (ofBits (List.ofFn c') : ZMod q)) r := by
+    simp only [PMF.map_apply, eq_comm (a := true), decide_eq_true_eq]
+    exact tsum_congr fun a => by split_ifs <;> rfl
+  rw [heq, hmap]
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
+  have h2w0 : (2 ^ w : ℝ≥0∞) ≠ 0 := pow_ne_zero w two_ne_zero
+  ennreal_to_real
+  rw [Probability.PMF.toReal_map_natCast_apply (2 ^ w) q r]
+  have hqpos : (0 : ℝ) < q := by exact_mod_cast NeZero.pos q
+  have hdiv : ((2 ^ w / q : ℕ) : ℝ) ≤ (2 ^ w : ℝ) / q :=
+    (le_div_iff₀ hqpos).2 (by exact_mod_cast Nat.div_mul_le_self (2 ^ w) q)
+  have hite : (if r.val < 2 ^ w % q then (1 : ℝ) else 0) ≤ 1 := by split_ifs <;> norm_num
+  calc ((2 ^ w / q + if r.val < 2 ^ w % q then 1 else 0 : ℕ) : ℝ) / (2 ^ w : ℕ)
+      ≤ ((2 ^ w : ℝ) / q + 1) / (2 ^ w : ℝ) := by push_cast; gcongr
+    _ = 1 / (q : ℝ) + 1 / (2 ^ w : ℝ) := by field_simp
+
+private noncomputable def dvsBranchGame (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
     (c e keyC keyD n : ℕ) : PMF Bool :=
+  let B := savedCoinBudget c e keyC keyD n
+  let forger := savedCoinForger machine (encBitString w) c e keyC keyD n
+  let alg := OracleComp.forkingAlgorithm (Classical.arbitrary (BitString w)) (B + 1)
+    (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d w) (F.dvsDecodedForger d forger))
   (PMF.uniformOfFintype Bool).bind fun side =>
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skV =>
-        (BitString.uniformList budget).bind fun coins =>
-          let pkSWord := F.encode d (skS • F.generator d)
-          let pkVWord := F.encode d (skV • F.generator d)
-          let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
-          (PMF.iid (F.dvsIdealTranscript d w pkSWord pkVWord) budget).bind fun trs =>
-            (PMF.uniformOfFintype (Fin (budget + 1) → BitString w)).bind fun h₁ =>
-              (PMF.uniformOfFintype (Fin (budget + 1) → BitString w)).bind fun h₂ =>
-                let ans₁ := List.map List.ofFn (List.ofFn h₁)
-                let ans₂ := List.map List.ofFn (List.ofFn h₂)
-                let pass := fun ans =>
-                  forkRunWords (OracleComp.forkingAlgorithm (fun _ => false) (budget + 1)
-                    (ForkingReduction.program (dvsSigner w) (F.dvsCheck d w pkWord)
-                      (F.dvsDecodedForger d (savedCoinForger machine (encBitString w) c e keyC
-                        keyD n) pkWord coins)) (List.ofFn trs) ans)
-                let res₁ := pass h₁
-                let split := res₁.1 - 1
-                let banks₂ : DVSForkBanks :=
-                  ⟨pkSWord, pkVWord, List.map DVSForkTranscript.toWord (List.ofFn trs),
-                    List.take split ans₁ ++ List.drop split ans₂⟩
-                (F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins, banks₂⟩).eval.bind
-                  fun res₂ => PMF.pure (decide ((ofBits (F.dvsForkOutput d side res₁ res₂) :
-                    ZMod (F.order d)) = if side then skV else skS))
+        (FiatShamir.coins (F.dvsSampledSimulate n d w) (F.dvsDecodedForger d forger) (B + B)
+            (skS • F.generator d, skV • F.generator d)).bind fun s =>
+          (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun h₁ =>
+            (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun h₂ =>
+              let r₁ := alg s h₁
+              let r₂ := alg s (Forking.splice (r₁.1.getD ⟨0, Nat.succ_pos _⟩) h₁ h₂)
+              PMF.pure (decide ((ofBits (F.dvsForkOutput d side (forkRunWords r₁)
+                (forkRunWords r₂)) : ZMod (F.order d)) = if side then skV else skS))
 
-private noncomputable def dvsSampledBranchGame (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD : ℕ) (width : ℕ → ℕ) (n : ℕ) : PMF Bool :=
-  (PMF.uniformOfFintype Bool).bind fun side =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skV =>
-        let pkS := F.encode d (skS • F.generator d)
-        let pkV := F.encode d (skV • F.generator d)
-        let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
-        let w := width n
-        let budget := savedCoinBudget c e keyC keyD n
-        (BitString.uniformList budget).bind fun coins =>
-          (ProbComp.eval (OracleComp.replicate budget
-            (dvsSimulatedTranscript F n d pkS pkV w))).bind fun trs =>
-              (ProbComp.eval (OracleComp.replicate (budget + 1)
-                (BitString.sampleList w))).bind fun ans₁ =>
-                  (ProbComp.eval (OracleComp.replicate (budget + 1)
-                    (BitString.sampleList w))).bind fun ans₂ =>
-                      ((F.dvsForkPass machine c e keyC keyD d
-                          ⟨n, pkWord, coins, ⟨pkS, pkV, trs, ans₁⟩⟩).eval).bind fun res₁ =>
-                        let split := res₁.1 - 1
-                        ((F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins,
-                          ⟨pkS, pkV, trs, List.take split ans₁ ++ List.drop split ans₂⟩⟩).eval).bind
-                            fun res₂ =>
-                              PMF.pure (decide ((ofBits (F.dvsForkOutput d side res₁ res₂) :
-                                ZMod (F.order d)) = if side then skV else skS))
-
-private theorem closeTo_dvsSampledBranch (F : PrimeOrderGroupFamily) (d : F.Desc)
+private theorem closeTo_dvsForkingAdversary_branch (F : PrimeOrderGroupFamily) (d : F.Desc)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
     (c e keyC keyD : ℕ) (width : ℕ → ℕ) (n : ℕ) :
     CloseTo (F.discreteLogGame (fun _ => PMF.pure d)
         (F.dvsForkingAdversary machine c e keyC keyD width) n)
-      (F.dvsSampledBranchGame d machine c e keyC keyD width n)
+      (F.dvsBranchGame d (width n) machine c e keyC keyD n)
       ↑(1 / 2 ^ n : ℝ≥0) := by
-  unfold discreteLogGame dvsForkingAdversary dvsSampledBranchGame
+  let B := savedCoinBudget c e keyC keyD n
+  let w := width n
+  let forger := savedCoinForger machine (encBitString w) c e keyC keyD n
+  let alg := OracleComp.forkingAlgorithm (Classical.arbitrary (BitString w)) (B + 1)
+    (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d w) (F.dvsDecodedForger d forger))
+  have hinner (side : Bool) (skS skV target : ZMod (F.order d)) :
+      let y := (skS • F.generator d, skV • F.generator d)
+      let pkS := F.encode d y.1; let pkV := F.encode d y.2
+      let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
+      ((BitString.sampleList B).eval.bind fun coins =>
+        (ProbComp.eval (OracleComp.replicate (B + B)
+          (dvsSimulatedTranscript F n d pkS pkV w))).bind fun trs =>
+        (ProbComp.eval (OracleComp.replicate (B + 1) (BitString.sampleList w))).bind fun ans₁ =>
+        (ProbComp.eval (OracleComp.replicate (B + 1) (BitString.sampleList w))).bind fun ans₂ =>
+        (F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins, ⟨pkS, pkV, trs, ans₁⟩⟩).eval.bind
+          fun res₁ =>
+        (F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins,
+          ⟨pkS, pkV, trs, ans₁.take (res₁.1 - 1) ++ ans₂.drop (res₁.1 - 1)⟩⟩).eval.bind fun res₂ =>
+        PMF.pure (decide ((ofBits (F.dvsForkOutput d side res₁ res₂) : ZMod (F.order d)) =
+          target))) =
+      (FiatShamir.coins (F.dvsSampledSimulate n d w) (F.dvsDecodedForger d forger) (B + B) y).bind
+        fun s => (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun h₁ =>
+        (PMF.uniformOfFintype (Fin (B + 1) → BitString w)).bind fun h₂ =>
+        PMF.pure (decide ((ofBits (F.dvsForkOutput d side (forkRunWords (alg s h₁))
+          (forkRunWords (alg s (Forking.splice ((alg s h₁).1.getD ⟨0, Nat.succ_pos _⟩) h₁ h₂)))) :
+          ZMod (F.order d)) = target)) := by
+    intro y pkS pkV pkWord
+    simp only [pkS, pkV, BitString.eval_sampleList, eval_replicate_dvsSimulatedTranscript,
+      ProbComp.eval_replicate_sampleList, FiatShamir.coins, dvsDecodedForger,
+      pmf_norm, Function.comp_def]
+    refine PMF.bind_congr_on_support _ _ _ fun coins _ =>
+      PMF.bind_congr_on_support _ _ _ fun trs htrs =>
+      PMF.bind_congr_on_support _ _ _ fun h₁ _ => PMF.bind_congr_on_support _ _ _ fun h₂ _ => ?_
+    have hpk : ∀ tPkS tPkV r1 r2 ch sig, ((tPkS, tPkV, r1, r2), ch, sig) ∈ List.ofFn trs →
+        tPkS = pkS ∧ tPkV = pkV := fun tPkS tPkV r1 r2 ch sig htr => by
+      obtain ⟨i, hiEq⟩ := List.mem_ofFn.1 htr
+      have hi := ((PMF.mem_support_iid_iff _ _).1 htrs) i
+      rw [hiEq] at hi
+      dsimp only [simulateConversation, dvsSampledSimulate, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure] at hi
+      supp_cases hi
+      exact ⟨rfl, rfl⟩
+    rw [F.eval_dvsForkPass machine c e keyC keyD n d y coins (List.ofFn trs) hpk (by simp [B]) h₁
+        (Classical.arbitrary (BitString w)),
+      PMF.pure_bind, take_append_drop_forkRunWords,
+      F.eval_dvsForkPass machine c e keyC keyD n d y coins (List.ofFn trs) hpk (by simp [B]) _
+        (Classical.arbitrary (BitString w)),
+      PMF.pure_bind]
+    rfl
+  dsimp only [B, w, forger, alg] at hinner
+  unfold discreteLogGame dvsForkingAdversary dvsBranchGame
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   dsimp only [Bind.bind, Pure.pure]
   simp only [PMF.pure_bind, PMF.bind_bind]
@@ -891,452 +496,141 @@ private theorem closeTo_dvsSampledBranch (F : PrimeOrderGroupFamily) (d : F.Desc
     BitString.eval_sampleList, BitString.uniformList_succ 0, BitString.uniformList_zero,
     PMF.bind_bind]
   simp only [PMF.bind_map, PMF.pure_bind, Function.comp_def, List.headD_cons]
-  refine CloseTo.bind_right _ fun hside _ => ?_
+  refine CloseTo.bind_right _ fun side _ => ?_
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hpk : ∀ k : ℕ, F.schnorrCommitBits (d, (k % F.order d).bits) =
+  have hpk (k : ℕ) : F.schnorrCommitBits (d, (k % F.order d).bits) =
       F.encode d ((k : ZMod (F.order d)) • F.generator d) := by
-    intro k
     rw [← F.schnorrCommitBits_encScalar]
     simp [PrimeOrderGroupFamily.encScalar, encNat_apply, ZMod.val_natCast]
-  have hExp := (F.closeTo_uniform_sampleExp n d).symm
   have hBind (f : ZMod (F.order d) → PMF Bool) :
       CloseTo ((F.sampleExp n d).eval.bind fun k => f k)
         ((PMF.uniformOfFintype (ZMod (F.order d))).bind f) ↑(1 / 2 ^ n : ℝ≥0) := by
-    simpa only [PMF.bind_map, Function.comp_def] using hExp.bind_left f
-  by_cases hside : hside
-  · simp only [hside, ↓reduceIte]
+    simpa only [PMF.bind_map, Function.comp_def] using
+      (F.closeTo_uniform_sampleExp n d).symm.bind_left f
+  cases side
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    peel_binds skS
+    convert hBind _ using 1
+    peel_binds otherSk
+    simp only [hpk]
+    exact hinner false skS (otherSk : ZMod (F.order d)) skS
+  · simp only [↓reduceIte]
     conv => arg 2; rw [PMF.bind_comm]
-    peel_binds α
+    peel_binds skV
     convert hBind _ using 1
     peel_binds otherSk
-    simp only [hpk, BitString.eval_sampleList]
-  · simp only [hside, Bool.false_eq_true, ↓reduceIte]
-    peel_binds α
-    convert hBind _ using 1
-    peel_binds otherSk
-    simp only [hpk, BitString.eval_sampleList]
+    simp only [hpk]
+    exact hinner true (otherSk : ZMod (F.order d)) skV skV
 
-private theorem dvsPK_of_mem_iid (F : PrimeOrderGroupFamily) (d : F.Desc) (w budget : ℕ)
-    (pkSWord pkVWord : List Bool) (trs : Fin budget → DVSForkTranscript w)
-    (htrs : trs ∈ (PMF.iid (F.dvsIdealTranscript d w pkSWord pkVWord) budget).support) :
-    ∀ tr ∈ List.ofFn trs, tr.pkSWord = pkSWord ∧ tr.pkVWord = pkVWord := by
-  rw [PMF.mem_support_iid_iff] at htrs
-  intro tr htr
-  obtain ⟨i, rfl⟩ := List.mem_ofFn.1 htr
-  have hi := htrs i
-  supp_cases hi [dvsIdealTranscript, uniformDVSTranscript]
-  rename_i heq
-  rw [← heq]
-  exact ⟨rfl, rfl⟩
-
-private theorem closeTo_dvsForkingAdversary_ideal (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD : ℕ) (width : ℕ → ℕ) (n : ℕ) :
-    let budget := savedCoinBudget c e keyC keyD n
-    CloseTo (F.discreteLogGame (fun _ => PMF.pure d)
-        (F.dvsForkingAdversary machine c e keyC keyD width) n)
-      (F.dvsIdealBranchGame d (width n) budget machine c e keyC keyD n)
-      ↑((1 + 3 * budget) / 2 ^ n : ℝ≥0) := by
-  intro budget
-  have h1 := closeTo_dvsSampledBranch F d machine c e keyC keyD width n
-  have h2 : CloseTo (F.dvsSampledBranchGame d machine c e keyC keyD width n)
-      (F.dvsIdealBranchGame d (width n) budget machine c e keyC keyD n)
-      ↑(3 * budget / 2 ^ n : ℝ≥0) := by
-    unfold dvsSampledBranchGame dvsIdealBranchGame
-    peel_binds side skS skV coins
-    let pkSWord := F.encode d (skS • F.generator d)
-    let pkVWord := F.encode d (skV • F.generator d)
-    let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
-    have hSim := (closeTo_dvsSimulatedTranscript_replicate F n d pkSWord pkVWord (width n)
-      budget).symm
-    let fSampled : List DVSWordTranscript → PMF Bool := fun trs =>
-      (ProbComp.eval (OracleComp.replicate (budget + 1) (BitString.sampleList (width n)))).bind
-        fun ans₁ => (ProbComp.eval (OracleComp.replicate (budget + 1)
-          (BitString.sampleList (width n)))).bind fun ans₂ =>
-        ((F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins,
-          ⟨pkSWord, pkVWord, trs, ans₁⟩⟩).eval).bind fun res₁ =>
-        ((F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins,
-          ⟨pkSWord, pkVWord, trs, List.take (res₁.1 - 1) ans₁ ++
-            List.drop (res₁.1 - 1) ans₂⟩⟩).eval).bind fun res₂ =>
-        PMF.pure (decide ((ofBits (F.dvsForkOutput d side res₁ res₂) :
-          ZMod (F.order d)) = if side then skV else skS))
-    have hB := hSim.bind_left fSampled
-    rw [PMF.bind_map] at hB
-    convert hB using 1
-    symm
-    peel_binds trs
-    have htrsPk : ∀ tr ∈ List.ofFn trs,
-        tr.pkSWord = (dvsPKDecoder.decode pkWord).pkSWord ∧
-        tr.pkVWord = (dvsPKDecoder.decode pkWord).pkVWord := by
-      rw [show dvsPKDecoder.decode pkWord = ⟨pkSWord, pkVWord⟩ from dvsPKDecoder.decode_enc _]
-      exact F.dvsPK_of_mem_iid d (width n) budget pkSWord pkVWord trs trs_mem
-    have htrsLen : budget ≤ (List.ofFn trs).length := by simp
-    dsimp only [fSampled, Function.comp_def]
-    simp only [ProbComp.eval_replicate_sampleList, PMF.bind_map, Function.comp_def]
-    peel_binds h₁ h₂
-    have heval := F.eval_dvsForkPass machine c e keyC keyD n d pkWord coins (List.ofFn trs)
-      htrsPk htrsLen h₁ (fun _ => false)
-    have hdec : dvsPKDecoder.decode pkWord = ⟨pkSWord, pkVWord⟩ := dvsPKDecoder.decode_enc _
-    rw [hdec] at heval
-    rw [heval, PMF.pure_bind]
-  have hsum : (↑(1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ↑(3 * budget / 2 ^ n : ℝ≥0) =
-      ↑((1 + 3 * budget) / 2 ^ n : ℝ≥0) := by
-    rw [← ENNReal.coe_add, ← add_div]
-  exact hsum ▸ h1.trans h2
-
-private theorem fork_bad_dvsChallenge_le (F : PrimeOrderGroupFamily) (d : F.Desc) (w budget : ℕ)
-    {Coins : Type} (coins : PMF Coins)
-    (forger : List Bool → Coins → OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool)
-      (BitString w)) (List Bool × List Bool)) :
-    let default : BitString w := fun _ => false
-    (PMF.map (fun r => Option.any (fun (_, a, b) =>
-        decide ((ofBits (List.ofFn a.1.2.challenge) : ZMod (F.order d)) =
-          (ofBits (List.ofFn b.1.2.challenge) : ZMod (F.order d)))) r)
-      (Forking.fork (dvsIdealForkFirst F d w budget coins)
-        (OracleComp.forkingAlgorithm default (budget + 1) fun s =>
-          ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-            (F.dvsDecodedForger d { Coins := Coins, coins := coins, forge := forger } s.1 s.2.1)
-            (List.ofFn s.2.2)))) true ≤
-      (1 / F.order d + 1 / 2 ^ w : ℝ≥0∞) := by
-  intro default
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  refine (Forking.bad_reply_le (dvsIdealForkFirst F d w budget coins)
-    (OracleComp.forkingAlgorithm default (budget + 1) fun s =>
-      ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-        (F.dvsDecodedForger d { Coins := Coins, coins := coins, forge := forger } s.1 s.2.1)
-        (List.ofFn s.2.2))
-    (fun r => r.1.2.challenge) ?_
-    (fun c c' => decide ((ofBits (List.ofFn c) : ZMod (F.order d)) =
-      (ofBits (List.ofFn c') : ZMod (F.order d))))).trans ?_
-  · intro s h j hj
-    dsimp only [OracleComp.forkingAlgorithm] at hj
-    cases hrun : OracleComp.runWithAnswers default (ForkingReduction.program (dvsSigner w)
-        (F.dvsCheck d w s.1)
-        (F.dvsDecodedForger d { Coins := Coins, coins := coins, forge := forger } s.1 s.2.1)
-        (List.ofFn s.2.2)) (List.ofFn h) with
-    | mk fst snd =>
-      rcases fst with ⟨pos, out⟩
-      rw [hrun] at hj
-      obtain ⟨hp, _⟩ := OracleComp.validIndex_eq_some hj
-      have hpj : pos = some j.val := hp
-      have hrwa := ForkingReduction.runWithAnswers_program default (dvsSigner w)
-        (F.dvsCheck d w s.1) (F.dvsRejectsProgrammed d w s.1)
-        (F.dvsDecodedForger d { Coins := Coins, coins := coins, forge := forger } s.1 s.2.1)
-        (List.ofFn s.2.2) (List.ofFn h) hrun
-      have hc := (hrwa.2 j.val hpj).2.1
-      rw [List.getD_ofFn] at hc
-      dsimp only [OracleComp.forkingAlgorithm]
-      rw [hrun]
-      exact hc.symm
-  · exact Finset.sup_le fun c _ => bad_dvsChallenge_le (F.order d) w c
-
-private theorem fork_pointwise_extract (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) (skS skV : ZMod (F.order d)) (coins : List Bool)
-    (trs : Fin (savedCoinBudget c e keyC keyD n) → DVSForkTranscript w)
-    (h₁ h₂ : Fin (savedCoinBudget c e keyC keyD n + 1) → BitString w)
-    {j : Fin (savedCoinBudget c e keyC keyD n + 1)}
-    {r₁ r₂ : (Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-      (BitString w) (List Bool)) × List (List Bool)}
-    (hA₁ : OracleComp.forkingAlgorithm (fun _ => false) (savedCoinBudget c e keyC keyD n + 1)
-      (fun s => ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-        (F.dvsDecodedForger d (savedCoinForger machine (encBitString w) c e keyC keyD n)
-          s.1 s.2.1) (List.ofFn s.2.2))
-      (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩,
-        coins, trs) h₁ = (some j, r₁))
-    (hA₂ : OracleComp.forkingAlgorithm (fun _ => false) (savedCoinBudget c e keyC keyD n + 1)
-      (fun s => ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-        (F.dvsDecodedForger d (savedCoinForger machine (encBitString w) c e keyC keyD n)
-          s.1 s.2.1) (List.ofFn s.2.2))
-      (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩,
-        coins, trs) (Forking.splice j h₁ h₂) = (some j, r₂))
-    (hne : (ofBits (List.ofFn r₁.1.2.challenge) : ZMod (F.order d)) ≠
-      (ofBits (List.ofFn r₂.1.2.challenge) : ZMod (F.order d))) :
-    (ofBits (F.dvsForkOutput d false (forkRunWords (some j, r₁))
-      (forkRunWords (some j, r₂))) : ZMod (F.order d)) = skS ∨
-    (ofBits (F.dvsForkOutput d true (forkRunWords (some j, r₁))
-      (forkRunWords (some j, r₂))) : ZMod (F.order d)) = skV := by
-  let default : BitString w := fun _ => false
-  let forger := savedCoinForger machine (encBitString w) c e keyC keyD n
-  let pkWord := encDVSPublicKey
-    ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩
-  let prog := ForkingReduction.program (dvsSigner w) (F.dvsCheck d w pkWord)
-    (F.dvsDecodedForger d forger pkWord coins) (List.ofFn trs)
-  dsimp only [OracleComp.forkingAlgorithm] at hA₁ hA₂
-  rw [Prod.mk.injEq] at hA₁ hA₂
-  obtain ⟨hidx₁, hrun₁⟩ := hA₁
-  obtain ⟨hidx₂, hrun₂⟩ := hA₂
-  obtain ⟨hpos₁, -⟩ := OracleComp.validIndex_eq_some hidx₁
-  obtain ⟨hpos₂, -⟩ := OracleComp.validIndex_eq_some hidx₂
-  have hp₁ : r₁.1.1 = some j.val := by
-    rw [hrun₁] at hpos₁; exact hpos₁
-  have hp₂ : r₂.1.1 = some j.val := by
-    rw [hrun₂] at hpos₂; exact hpos₂
-  have htakeAns : (List.ofFn h₁).take j.val =
-      (List.ofFn (Forking.splice j h₁ h₂)).take j.val := by
-    rw [Forking.ofFn_splice, List.take_append_of_le_length (by simp [j.isLt.le]),
-      List.take_take, min_self]
-  have htakeQ := OracleComp.take_runWithAnswers default prog htakeAns
-  dsimp only [default, forger, pkWord, prog] at htakeQ
-  rw [hrun₁, hrun₂] at htakeQ
-  have hqeq : r₁.2[j.val]? = r₂.2[j.val]? := by
-    simpa [List.getElem?_take, Nat.lt_succ_self] using congrArg (·[j.val]?) htakeQ
-  rcases r₁ with ⟨⟨pos₁, out₁⟩, qs₁⟩; rcases r₂ with ⟨⟨pos₂, out₂⟩, qs₂⟩
-  dsimp only at hp₁ hp₂ hrun₁ hrun₂ hqeq hne
-  subst hp₁ hp₂
-  have hrwa₁ := ForkingReduction.runWithAnswers_program default (dvsSigner w)
-    (F.dvsCheck d w pkWord) (F.dvsRejectsProgrammed d w pkWord)
-    (F.dvsDecodedForger d forger pkWord coins) (List.ofFn trs) (List.ofFn h₁) hrun₁
-  have hrwa₂ := ForkingReduction.runWithAnswers_program default (dvsSigner w)
-    (F.dvsCheck d w pkWord) (F.dvsRejectsProgrammed d w pkWord)
-    (F.dvsDecodedForger d forger pkWord coins) (List.ofFn trs)
-    (List.ofFn (Forking.splice j h₁ h₂)) hrun₂
-  obtain ⟨hq₁, -, hacc₁⟩ := hrwa₁.2 j.val rfl
-  obtain ⟨hq₂, -, hacc₂⟩ := hrwa₂.2 j.val rfl
-  have hpt : (F.dvsCheck d w pkWord).point out₁.message out₁.commitment =
-      (F.dvsCheck d w pkWord).point out₂.message out₂.commitment :=
-    Option.some.inj (hq₁.symm.trans (hqeq.trans hq₂))
-  have hcomm : out₁.commitment = out₂.commitment := by
-    simp only [PrimeOrderGroupFamily.dvsCheck] at hpt
-    have hinj := encDVSHashQuery.injective hpt
-    have hc1 := congrArg DVSHashQuery.r1Word hinj
-    have hc2 := congrArg DVSHashQuery.r2Word hinj
-    exact Prod.ext hc1 hc2
-  exact F.dvs_extract_either_branch d w (savedCoinBudget c e keyC keyD n) skS skV hcomm
-    hacc₁ hacc₂ hne
-
-private theorem fork_good_pointwise_le_dlog_ideal (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) (skS skV : ZMod (F.order d)) (coins : List Bool)
-    (trs : Fin (savedCoinBudget c e keyC keyD n) → DVSForkTranscript w)
-    (htrs : trs ∈ (PMF.iid (F.dvsIdealTranscript d w (F.encode d (skS • F.generator d))
-      (F.encode d (skV • F.generator d))) (savedCoinBudget c e keyC keyD n)).support)
-    (h₁ h₂ : Fin (savedCoinBudget c e keyC keyD n + 1) → BitString w) :
-    let default : BitString w := fun _ => false
-    let budget := savedCoinBudget c e keyC keyD n
-    let forger := savedCoinForger machine (encBitString w) c e keyC keyD n
-    let pkSWord := F.encode d (skS • F.generator d)
-    let pkVWord := F.encode d (skV • F.generator d)
-    let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
-    let bad : Option (Fin (budget + 1) ×
-        ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-          (BitString w) (List Bool)) × List (List Bool)) ×
-        ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-          (BitString w) (List Bool)) × List (List Bool))) → Bool :=
-      fun r => r.any fun (_, a, b) =>
-        decide ((ofBits (List.ofFn a.1.2.challenge) : ZMod (F.order d)) =
-          (ofBits (List.ofFn b.1.2.challenge) : ZMod (F.order d)))
-    let A : List Bool × List Bool × (Fin budget → DVSForkTranscript w) →
-        (Fin (budget + 1) → BitString w) →
-        Option (Fin (budget + 1)) ×
-          ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-            (BitString w) (List Bool)) × List (List Bool)) :=
-      OracleComp.forkingAlgorithm default (budget + 1) fun s =>
-        ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-          (F.dvsDecodedForger d forger s.1 s.2.1) (List.ofFn s.2.2)
-    (PMF.pure (let r := Forking.onTapes A (pkWord, coins, trs) h₁ h₂; r.isSome && !bad r))
-        true ≤
-      let res₁ := forkRunWords (A (pkWord, coins, trs) h₁)
-      ((F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins,
-          ⟨pkSWord, pkVWord, List.map DVSForkTranscript.toWord (List.ofFn trs),
-            List.take (res₁.1 - 1) (List.map List.ofFn (List.ofFn h₁)) ++
-              List.drop (res₁.1 - 1) (List.map List.ofFn (List.ofFn h₂))⟩⟩).eval.bind
-          fun res₂ => PMF.pure (decide ((ofBits (F.dvsForkOutput d false res₁ res₂) :
-            ZMod (F.order d)) = skS))) true +
-      ((F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins,
-          ⟨pkSWord, pkVWord, List.map DVSForkTranscript.toWord (List.ofFn trs),
-            List.take (res₁.1 - 1) (List.map List.ofFn (List.ofFn h₁)) ++
-              List.drop (res₁.1 - 1) (List.map List.ofFn (List.ofFn h₂))⟩⟩).eval.bind
-          fun res₂ => PMF.pure (decide ((ofBits (F.dvsForkOutput d true res₁ res₂) :
-            ZMod (F.order d)) = skV))) true := by
-  intro default budget forger pkSWord pkVWord pkWord bad A
-  cases hon : Forking.onTapes A (pkWord, coins, trs) h₁ h₂ with
-  | none => simp [PMF.pure_apply]
-  | some val =>
-    rcases val with ⟨j, r₁, r₂⟩
-    by_cases hbad : bad (some (j, r₁, r₂))
-    · simp [PMF.pure_apply, hbad]
-    · have hbadf : bad (some (j, r₁, r₂)) = false := Bool.eq_false_iff.2 hbad
-      simp only [hbadf, Bool.not_false, Option.isSome_some, Bool.and_self, PMF.pure_apply,
-        ↓reduceIte]
-      have hon' := hon
-      simp only [Forking.onTapes] at hon'
-      rcases hA₁ : A (pkWord, coins, trs) h₁ with ⟨idx₁, r₁'⟩
-      rw [hA₁] at hon'
-      rcases idx₁ with _ | j₀
-      · simp at hon'
-      · dsimp only at hon'
-        rcases hA₂ : A (pkWord, coins, trs) (Forking.splice j₀ h₁ h₂) with ⟨idx₂, r₂'⟩
-        rw [hA₂] at hon'
-        split_ifs at hon' with hcond
-        simp only [Option.some.injEq, Prod.mk.injEq] at hon'
-        obtain ⟨hj, hr₁, hr₂⟩ := hon'
-        have hne' : (ofBits (List.ofFn r₁'.1.2.challenge) : ZMod (F.order d)) ≠
-            (ofBits (List.ofFn r₂'.1.2.challenge) : ZMod (F.order d)) := by
-          simpa [bad, hr₁, hr₂] using hbad
-        have hA₁' : A (pkWord, coins, trs) h₁ = (some j₀, r₁') := hA₁
-        have hA₂' : A (pkWord, coins, trs) (Forking.splice j₀ h₁ h₂) = (some j₀, r₂') := by
-          rw [← show idx₂ = some j₀ from hcond.1]; exact hA₂
-        have hdec : dvsPKDecoder.decode pkWord = ⟨pkSWord, pkVWord⟩ := dvsPKDecoder.decode_enc _
-        have htrsPk : ∀ tr ∈ List.ofFn trs,
-            tr.pkSWord = (dvsPKDecoder.decode pkWord).pkSWord ∧
-            tr.pkVWord = (dvsPKDecoder.decode pkWord).pkVWord := by
-          rw [hdec]; exact F.dvsPK_of_mem_iid d w budget pkSWord pkVWord trs htrs
-        have heval := F.eval_dvsForkPass machine c e keyC keyD n d pkWord coins (List.ofFn trs)
-          htrsPk (by simp) (Forking.splice j₀ h₁ h₂) default
-        have hsplice := take_append_drop_forkRunWords (some j₀, r₁') h₁ h₂
-        rw [hdec] at heval
-        dsimp only [A] at hA₁' hA₂'
-        have heval' : (F.dvsForkPass machine c e keyC keyD d ⟨n, pkWord, coins,
-            ⟨pkSWord, pkVWord, List.map DVSForkTranscript.toWord (List.ofFn trs),
-              List.take ((forkRunWords (some j₀, r₁')).1 - 1)
-                (List.map List.ofFn (List.ofFn h₁)) ++
-              List.drop ((forkRunWords (some j₀, r₁')).1 - 1)
-                (List.map List.ofFn (List.ofFn h₂))⟩⟩).eval =
-            PMF.pure (forkRunWords (some j₀, r₂')) := by
-          rw [hsplice]
-          exact heval.trans (congrArg (fun x => PMF.pure (forkRunWords x)) hA₂')
-        have hdisj := F.fork_pointwise_extract d w machine c e keyC keyD n skS skV coins trs
-          h₁ h₂ hA₁' hA₂' hne'
-        rw [heval', PMF.pure_bind, PMF.pure_bind]
-        rcases hdisj with h | h <;> simp [h]
-
-private theorem fork_good_le_dlog_ideal (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
+private theorem fork_isSome_le_dvsBranchGame (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
     (c e keyC keyD n : ℕ) :
-    let default : BitString w := fun _ => false
-    let budget := savedCoinBudget c e keyC keyD n
+    let B := savedCoinBudget c e keyC keyD n
     let forger := savedCoinForger machine (encBitString w) c e keyC keyD n
-    let bad : Option (Fin (budget + 1) ×
-        ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-          (BitString w) (List Bool)) × List (List Bool)) ×
-        ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-          (BitString w) (List Bool)) × List (List Bool))) → Bool :=
-      fun r => r.any fun (_, a, b) =>
-        decide ((ofBits (List.ofFn a.1.2.challenge) : ZMod (F.order d)) =
-          (ofBits (List.ofFn b.1.2.challenge) : ZMod (F.order d)))
-    (PMF.map (fun r => r.isSome && !bad r) (Forking.fork (dvsIdealForkFirst F d w budget
-      forger.coins) (OracleComp.forkingAlgorithm default (budget + 1) fun s =>
-        ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-          (F.dvsDecodedForger d forger s.1 s.2.1) (List.ofFn s.2.2)))) true ≤
-      2 * (F.dvsIdealBranchGame d w budget machine c e keyC keyD n true) := by
-  intro default budget forger bad
-  have htwo : ∀ (P : Bool → PMF Bool),
-      2 * ((PMF.uniformOfFintype Bool).bind P) true = P false true + P true true := by
-    intro P
-    rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-    have h2 : (2 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ = 1 := ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
-    simp [mul_add, ← mul_assoc, h2, add_comm]
-  unfold dvsIdealBranchGame Forking.fork dvsIdealForkFirst
-  rw [htwo]
-  dsimp only [Bind.bind, Pure.pure]
-  simp only [forger, ROMSignature.savedCoinForger, PMF.map, Function.comp_def, PMF.bind_bind,
-    PMF.pure_bind, Bool.false_eq_true, ↓reduceIte]
-  refine Probability.PMF.bind_apply_le_add_on_support _ true fun skS _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun skV _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun coins _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun trs htrs =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun h₁ _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun h₂ _ =>
-      F.fork_good_pointwise_le_dlog_ideal d w machine c e keyC keyD n skS skV coins trs htrs h₁ h₂
-
-private theorem fork_isSome_le_dlog_ideal (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
-    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) :
-    let default : BitString w := fun _ => false
-    let budget := savedCoinBudget c e keyC keyD n
-    let forger := savedCoinForger machine (encBitString w) c e keyC keyD n
-    (PMF.map Option.isSome (Forking.fork (dvsIdealForkFirst F d w budget forger.coins)
-        (OracleComp.forkingAlgorithm default (budget + 1) fun s =>
-          ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-            (F.dvsDecodedForger d forger s.1 s.2.1) (List.ofFn s.2.2)))) true ≤
-      2 * (F.dvsIdealBranchGame d w budget machine c e keyC keyD n true) +
+    (PMF.map Option.isSome (Forking.fork
+        ((F.dvsIdealWitnessKeyGen d).bind fun key =>
+          FiatShamir.coins (F.dvsSampledSimulate n d w) (F.dvsDecodedForger d forger) (B + B) key.2)
+        (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString w)) (B + 1)
+          (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d w)
+            (F.dvsDecodedForger d forger))))) true ≤
+      2 * (F.dvsBranchGame d w machine c e keyC keyD n true) +
         (1 / F.order d + 1 / 2 ^ w : ℝ≥0∞) := by
-  intro default budget forger
-  let A : List Bool × List Bool × (Fin budget → DVSForkTranscript w) →
-      (Fin (budget + 1) → BitString w) →
-      Option (Fin (budget + 1)) ×
-        ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-          (BitString w) (List Bool)) × List (List Bool)) :=
-    OracleComp.forkingAlgorithm default (budget + 1) fun s =>
-      ForkingReduction.program (dvsSigner w) (F.dvsCheck d w s.1)
-        (F.dvsDecodedForger d forger s.1 s.2.1) (List.ofFn s.2.2)
-  let bad : Option (Fin (budget + 1) ×
-      ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-        (BitString w) (List Bool)) × List (List Bool)) ×
-      ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-        (BitString w) (List Bool)) × List (List Bool))) → Bool :=
-    fun r => r.any fun (_, a, b) =>
-      decide ((ofBits (List.ofFn a.1.2.challenge) : ZMod (F.order d)) =
-        (ofBits (List.ofFn b.1.2.challenge) : ZMod (F.order d)))
-  let fk := Forking.fork (dvsIdealForkFirst F d w budget forger.coins) A
-  have hsplit : (fk.map Option.isSome) true ≤
-      (fk.map (fun r => r.isSome && !bad r)) true + (fk.map bad) true := by
+  intro B forger
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  let first := (F.dvsIdealWitnessKeyGen d).bind fun key =>
+    FiatShamir.coins (F.dvsSampledSimulate n d w) (F.dvsDecodedForger d forger) (B + B) key.2
+  let alg := OracleComp.forkingAlgorithm (Classical.arbitrary (BitString w)) (B + 1)
+    (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d w) (F.dvsDecodedForger d forger))
+  let Res := (Option ℕ × ForkingReduction.Outcome (List Bool) DVSCommitWord (BitString w)
+    (List Bool)) × List (List Bool)
+  let bad : Option (Fin (B + 1) × Res × Res) → Bool := fun r => r.any fun (_, a, b) =>
+    decide ((ofBits (List.ofFn a.1.2.challenge) : ZMod (F.order d)) =
+      (ofBits (List.ofFn b.1.2.challenge) : ZMod (F.order d)))
+  have hsplit : ((Forking.fork first alg).map Option.isSome) true ≤
+      ((Forking.fork first alg).map fun r => r.isSome && !bad r) true +
+        ((Forking.fork first alg).map bad) true := by
     simp only [PMF.map_apply, ← tsum_add]
     refine tsum_le_tsum fun r => ?_
-    cases hb : r.isSome <;> cases hbd : bad r <;> simp
-  have hGood := F.fork_good_le_dlog_ideal d w machine c e keyC keyD n
-  have hBad := F.fork_bad_dvsChallenge_le d w budget forger.coins forger.forge
+    cases r.isSome <;> cases bad r <;> simp
+  have hBad : ((Forking.fork first alg).map bad) true ≤ (1 / F.order d + 1 / 2 ^ w : ℝ≥0∞) := by
+    refine (Forking.bad_reply_le first alg (fun r => r.1.2.challenge) (fun s h j hj => ?_)
+      (fun c c' => decide ((ofBits (List.ofFn c) : ZMod (F.order d)) =
+        (ofBits (List.ofFn c') : ZMod (F.order d))))).trans
+      (Finset.sup_le fun c _ => bad_dvsChallenge_le (F.order d) w c)
+    dsimp only [alg, OracleComp.forkingAlgorithm] at hj ⊢
+    rcases hrun : OracleComp.runWithAnswers (Classical.arbitrary (BitString w))
+        (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d w)
+          (F.dvsDecodedForger d forger) s) (List.ofFn h) with ⟨⟨pos, out⟩, qs⟩
+    rw [hrun] at hj
+    obtain ⟨rfl, -⟩ := OracleComp.validIndex_eq_some hj
+    have hc := ((ForkingReduction.runWithAnswers_program _ (FiatShamir.signer dvsHashPoint)
+      (FiatShamir.check dvsHashPoint (F.dvsWordSigma d w) s.1)
+      (FiatShamir.rejectsProgrammed dvsHashPoint (F.dvsWordSigma d w) s.1) _ _ _ hrun).2
+      j.val rfl).2.1
+    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left j.isLt, Option.getD_some] at hc
+    exact hc.symm
+  have hGood : ((Forking.fork first alg).map fun r => r.isSome && !bad r) true ≤
+      2 * (F.dvsBranchGame d w machine c e keyC keyD n true) := by
+    have htwo (P : Bool → PMF Bool) :
+        2 * ((PMF.uniformOfFintype Bool).bind P) true = P false true + P true true := by
+      rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+      have h2 : (2 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ = 1 := ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+      simp [mul_add, ← mul_assoc, h2, add_comm]
+    unfold dvsBranchGame
+    rw [htwo]
+    simp only [first, dvsIdealWitnessKeyGen, Forking.fork, PMF.map, Function.comp_def,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
+      Bool.false_eq_true, ↓reduceIte]
+    refine Probability.PMF.bind_apply_le_add_on_support _ true fun skS _ =>
+      Probability.PMF.bind_apply_le_add_on_support _ true fun skV _ =>
+      Probability.PMF.bind_apply_le_add_on_support _ true fun s hs =>
+      Probability.PMF.bind_apply_le_add_on_support _ true fun h₁ _ =>
+      Probability.PMF.bind_apply_le_add_on_support _ true fun h₂ _ => ?_
+    cases hon : Forking.onTapes alg s h₁ h₂ with
+    | none =>
+      simp only [Option.isSome_none, Bool.false_and, PMF.pure_apply, Bool.true_eq_false,
+        ↓reduceIte, zero_le]
+    | some val =>
+      rcases val with ⟨j, ⟨⟨pos₁, out₁⟩, qs₁⟩, ⟨⟨pos₂, out₂⟩, qs₂⟩⟩
+      by_cases hbad : bad (some (j, ((pos₁, out₁), qs₁), ((pos₂, out₂), qs₂)))
+      · simp only [hbad, Bool.not_true, Bool.and_false, PMF.pure_apply, Bool.true_eq_false,
+          ↓reduceIte, zero_le]
+      · rcases hA₁ : alg s h₁ with ⟨_ | j₀, r₁'⟩
+        · simp [Forking.onTapes, hA₁] at hon
+        · rcases hA₂ : alg s (Forking.splice j₀ h₁ h₂) with ⟨idx₂, r₂'⟩
+          have hon' := hon
+          simp only [Forking.onTapes, hA₁, hA₂] at hon'
+          split_ifs at hon' with hcond
+          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hon')
+          obtain ⟨s', hs', hpt, -, hacc₁, hacc₂⟩ := ForkingReduction.exists_of_mem_support_fork
+            (first := PMF.pure s) (FiatShamir.signer dvsHashPoint)
+            (fun x => FiatShamir.check dvsHashPoint (F.dvsWordSigma d w) x.1)
+            (fun x => FiatShamir.rejectsProgrammed dvsHashPoint (F.dvsWordSigma d w) x.1)
+            (fun x => (F.dvsDecodedForger d forger).forge x.1 x.2.1)
+            (fun x => x.2.2)
+            (by
+              simp only [Forking.fork, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+                PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
+                PMF.mem_support_uniformOfFintype]
+              exact ⟨s, rfl, h₁, trivial, h₂, trivial, hon.symm⟩)
+          rcases (PMF.mem_support_pure_iff _ _).1 hs' with rfl
+          dsimp only [FiatShamir.coins, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hs
+          supp_cases hs
+          rw [← (Prod.mk.inj (dvsHashPoint.injective hpt)).2] at hacc₂
+          have hdisj := F.ofBits_dvsForkOutput_extract d w skS skV
+            (i₁ := forkIndexCode (some j₀)) (i₂ := forkIndexCode (some j₀))
+            (ch₁ := List.ofFn out₁.challenge) (ch₂ := List.ofFn out₂.challenge)
+            hacc₁ hacc₂ (by simpa [bad] using hbad)
+          dsimp only [B, forger, alg] at hA₁ hA₂
+          rw [hA₁, Option.getD_some, hA₂, hcond.1]
+          rcases hdisj with h | h
+          · simp only [forkRunWords, Bool.eq_false_iff.2 hbad, Bool.not_false, Option.isSome_some,
+              Bool.and_self, h, decide_true, PMF.pure_apply, ↓reduceIte]
+            exact le_self_add
+          · simp only [forkRunWords, Bool.eq_false_iff.2 hbad, Bool.not_false, Option.isSome_some,
+              Bool.and_self, h, decide_true, PMF.pure_apply, ↓reduceIte]
+            exact le_add_self
   exact hsplit.trans (add_le_add hGood hBad)
-
-private theorem closeTo_run_interpret_dvsNative_ideal (F : PrimeOrderGroupFamily)
-    (d : F.Desc) (n w Qs : ℕ)
-    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString w))
-    (hc : ∀ pk coins, OracleComp.IsCostBounded signingCost (A.forge pk coins) Qs)
-    (keys : List Bool × List Bool) (coins : A.Coins) :
-    CloseTo
-      ((OracleComp.interpret
-          (handler (F.dvsEncodedROMScheme d w (F.dvsNativeKeyGen n d).eval
-            (F.dvsSampledRand n d)) keys.2)
-          (A.forge keys.1 coins)).run ([], []))
-      ((OracleComp.interpret
-          (handler (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d)
-            (PMF.uniformOfFintype _)) keys.2)
-          (A.forge keys.1 coins)).run ([], []))
-      (↑Qs * ↑(3 / 2 ^ n : ℝ≥0)) := by
-  rw [← OracleComp.runWith_eq_run_interpret, ← OracleComp.runWith_eq_run_interpret]
-  refine (hc keys.1 coins).closeTo_runWith (fun q st => ?_) ([], [])
-  cases q with
-  | inl msg =>
-    simpa only [signingCost, Nat.cast_one, one_mul, handler, dvsEncodedROMScheme,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, OracleComp.runWith_eq_run_interpret] using
-      (F.closeTo_dvsSampledRand n d).symm.bind_left _
-  | inr pt =>
-    simpa only [signingCost, Nat.cast_zero, zero_mul, handler] using CloseTo.refl _
-
-private theorem closeTo_eufCmaGame_dvsNative_ideal (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (n w Qs : ℕ)
-    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString w))
-    (hc : ∀ pk coins, OracleComp.IsCostBounded signingCost (A.forge pk coins) Qs) :
-    CloseTo
-      (eufCmaGame (F.dvsNativeROMScheme n d w) A)
-      (eufCmaGame (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)) A)
-      ↑((3 * Qs + 2) / 2 ^ n : ℝ≥0) := by
-  unfold eufCmaGame dvsNativeROMScheme
-  dsimp only [Bind.bind, Pure.pure]
-  let gameOf (kLaw : PMF (List Bool × List Bool))
-      (rLaw : PMF (DesignatedVerifierSig.Rand (F.order d))) : PMF Bool :=
-    kLaw.bind fun keys => A.coins.bind fun coins =>
-      ((OracleComp.interpret
-          (handler (F.dvsEncodedROMScheme d w kLaw rLaw) keys.2)
-          (A.forge keys.1 coins)).run ([], [])).bind fun forged =>
-        ((OracleComp.interpret (oracle (BitString w))
-          ((F.dvsEncodedROMScheme d w kLaw rLaw).verify keys.1 forged.1.1 forged.1.2)).run
-            forged.2.1).bind fun verified =>
-          PMF.pure (verified.1 &&
-            !@List.contains (List Bool) instBEqOfDecidableEq forged.2.2 forged.1.1)
-  have hMain : CloseTo
-      (gameOf (F.dvsNativeKeyGen n d).eval (F.dvsSampledRand n d))
-      (gameOf (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _))
-      (↑(2 / 2 ^ n : ℝ≥0) + ↑Qs * ↑(3 / 2 ^ n : ℝ≥0)) :=
-    (F.closeTo_dvsNativeKeyGen n d).symm.bind fun keys _ =>
-      CloseTo.bind_right _ fun coins _ =>
-        (F.closeTo_run_interpret_dvsNative_ideal d n w Qs A hc keys coins).bind_left _
-  have hEq : (↑(2 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ↑Qs * ↑(3 / 2 ^ n : ℝ≥0) =
-      ↑((3 * Qs + 2) / 2 ^ n : ℝ≥0) := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add]
-    congr 1; ring
-  exact hEq ▸ hMain
 
 private theorem negligible_inv_order_of_discreteLog (F : PrimeOrderGroupFamily)
     (description : ℕ → F.Desc) (hDL : F.DiscreteLog fun n => PMF.pure (description n)) :
@@ -1360,50 +654,6 @@ private theorem exists_dvsNativeKeyGen_length_bound (F : PrimeOrderGroupFamily)
     (length_le_encProd_left encBits encBits keys).trans
       ((hgenLength (n, description n) keys hkeys).trans (hinputBound n))⟩
 
-private theorem dvs_fork_isSome_toReal_le (F : PrimeOrderGroupFamily)
-    (description : ℕ → F.Desc) {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) (width : ℕ → ℕ)
-    (n : ℕ) :
-    let B := savedCoinBudget c e keyC keyD n
-    let forger := ROMSignature.savedCoinForger machine (encBitString (width n)) c e keyC keyD n
-    (PMF.map Option.isSome (Forking.fork
-        (F.dvsIdealForkFirst (description n) (width n) B forger.coins)
-        (OracleComp.forkingAlgorithm (fun _ => false) (B + 1) fun s =>
-          ForkingReduction.program (dvsSigner (width n))
-            (F.dvsCheck (description n) (width n) s.1)
-            (F.dvsDecodedForger (description n) forger s.1 s.2.1) (List.ofFn s.2.2))) true).toReal ≤
-      2 * ((Game.succProbability (F.discreteLogGame (fun m => PMF.pure (description m))
-        (F.dvsForkingAdversary machine c e keyC keyD width) n) : ℝ) +
-        (1 + 3 * B : ℝ) / 2 ^ n) +
-      (1 / (F.order (description n) : ℝ) + 1 / 2 ^ width n) := by
-  intro B forger
-  have hord0 : (F.order (description n) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.2 (F.prime_order _).ne_zero
-  have hdiv : (1 : ℝ≥0∞) / F.order (description n) ≠ ⊤ :=
-    ENNReal.div_ne_top ENNReal.one_ne_top hord0
-  have h2pow : (1 : ℝ≥0∞) / 2 ^ width n ≠ ⊤ := by simp
-  have hisSome := F.fork_isSome_le_dlog_ideal (description n) (width n) machine c e keyC keyD n
-  dsimp only at hisSome
-  ennreal_to_real at hisSome
-  have hdlog := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp
-      (F.closeTo_dvsForkingAdversary_ideal (description n) machine c e keyC keyD width n).symm))
-  have hdlog' : (F.dvsIdealBranchGame (description n) (width n) B machine c e keyC keyD n
-      true).toReal ≤
-      (Game.succProbability (F.discreteLogGame (fun m => PMF.pure (description m))
-        (F.dvsForkingAdversary machine c e keyC keyD width) n) : ℝ) +
-      (1 + 3 * B : ℝ) / 2 ^ n := by
-    have hsucc : (Game.succProbability
-        (F.dvsIdealBranchGame (description n) (width n) B machine c e keyC keyD n) : ℝ) =
-        (F.dvsIdealBranchGame (description n) (width n) B machine c e keyC keyD n
-          true).toReal := by
-      simp [Game.succProbability]
-    have hcoe : (((1 + 3 * (B : ℝ≥0)) / 2 ^ n : ℝ≥0) : ℝ) = (1 + 3 * B : ℝ) / 2 ^ n := by
-      push_cast; ring
-    rw [← hsucc, ← hcoe]
-    exact hdlog
-  linarith [hisSome, hdlog']
-
 /-- Concrete discrete-logarithm advantage bound for `dvsForkingAdversary` against
 `dvsNativeROMScheme` for an arbitrary saved-coin ROM DVS forger machine. -/
 theorem eufCma_dvsNative_pointwise_le (F : PrimeOrderGroupFamily)
@@ -1414,46 +664,57 @@ theorem eufCma_dvsNative_pointwise_le (F : PrimeOrderGroupFamily)
     let forger := ROMSignature.savedCoinForger machine (encBitString (width n)) c e keyC keyD n
     (Game.succProbability (Protocols.ROMSignature.eufCmaGame
         (F.dvsNativeROMScheme n (description n) (width n)) forger) : ℝ) ≤
-      ((3 * B + 2 : ℕ) : ℝ) / 2 ^ n + (B + 1 : ℝ) / 2 ^ width n +
+      ((9 * B + 2 : ℕ) : ℝ) / 2 ^ n + (B + 1 : ℝ) / 2 ^ width n +
         √((B + 1 : ℝ) *
           (2 * ((Game.succProbability (F.discreteLogGame (fun m => PMF.pure (description m))
               (F.dvsForkingAdversary machine c e keyC keyD width) n) : ℝ) +
-              (1 + 3 * B : ℝ) / 2 ^ n) +
+              (1 : ℝ) / 2 ^ n) +
             (1 / (F.order (description n) : ℝ) + 1 / 2 ^ width n))) +
-        (B * B : ℝ) / F.order (description n) := by
+        (2 * B * B : ℝ) / F.order (description n) := by
   intro B forger
   have hcall := ROMSignature.callBounded_savedCoinForger machine (encBitString (width n))
     c e keyC keyD n
-  have hclose := F.closeTo_eufCmaGame_dvsNative_ideal (description n) n (width n) B forger
-    (fun pk coins => (hcall pk coins).1)
-  have hworld := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
-  have hq : ∀ pk coins, (forger.forge pk coins).IsQueryBounded B := fun pk coins =>
-    ROMSignature.isQueryBounded_savedWordReplay machine _
-      (fun op word => ROMSignature.isQueryBounded_wordQuery _ op word) c e keyC keyD n pk coins
-  have hfork := F.eufCma_idealKey_le_fork (description n) (width n) B B forger hcall hq
-    (fun _ => false)
-  have hfork2 := F.dvs_fork_isSome_toReal_le description machine c e keyC keyD width n
+  have hworld := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
+    (Game.closeTo_iff_advantage_le.mp (F.closeTo_eufCmaGame_dvsNative_ideal (description n) n
+      (width n) B forger fun pk coins => (hcall pk coins).1)))
+  rw [F.eufCmaGame_dvsEncoded_eq_wordROMScheme] at hworld
+  have hord0 : (F.order (description n) : ℝ≥0∞) ≠ 0 :=
+    Nat.cast_ne_zero.2 (F.prime_order _).ne_zero
+  have hsucc : 2 * (F.dvsBranchGame (description n) (width n) machine c e keyC keyD n true) +
+      (1 / F.order (description n) + 1 / 2 ^ width n : ℝ≥0∞) ≠ ⊤ := by
+    refine ENNReal.add_ne_top.2 ⟨ENNReal.mul_ne_top (by norm_num) (PMF.apply_ne_top _ _),
+      ENNReal.add_ne_top.2 ⟨ENNReal.div_ne_top ENNReal.one_ne_top hord0, by simp⟩⟩
+  have hfs := F.succProbability_eufCmaGame_dvsWordROMScheme_sampled_le n (description n) (width n)
+    (F.dvsDecodedForger (description n) forger) (F.callBounded_dvsDecodedForger _ hcall) hsucc
+    (F.fork_isSome_le_dvsBranchGame (description n) (width n) machine c e keyC keyD n)
+  have hdlog := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
+    (Game.closeTo_iff_advantage_le.mp
+      (F.closeTo_dvsForkingAdversary_branch (description n) machine c e keyC keyD width n).symm))
+  have hdlEq : F.discreteLogGame (fun _ => PMF.pure (description n))
+      (F.dvsForkingAdversary machine c e keyC keyD width) n =
+      F.discreteLogGame (fun m => PMF.pure (description m))
+      (F.dvsForkingAdversary machine c e keyC keyD width) n := rfl
+  rw [hdlEq] at hdlog
+  have htoReal : (2 * (F.dvsBranchGame (description n) (width n) machine c e keyC keyD n true) +
+      (1 / F.order (description n) + 1 / 2 ^ width n : ℝ≥0∞)).toReal ≤
+      2 * ((Game.succProbability (F.discreteLogGame (fun m => PMF.pure (description m))
+        (F.dvsForkingAdversary machine c e keyC keyD width) n) : ℝ) + (1 : ℝ) / 2 ^ n) +
+      (1 / (F.order (description n) : ℝ) + 1 / 2 ^ width n) := by
+    have hdiv : (1 : ℝ≥0∞) / F.order (description n) ≠ ⊤ :=
+      ENNReal.div_ne_top ENNReal.one_ne_top hord0
+    have h2pow : (1 : ℝ≥0∞) / 2 ^ width n ≠ ⊤ := by simp
+    simp only [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
+      NNReal.coe_ofNat] at hdlog ⊢
+    ennreal_to_real; linarith
   have hsqrt :=
-    Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hfork2 (by positivity : (0 : ℝ) ≤ B + 1))
-  have h1 : (↑((3 * B + 2) / 2 ^ n : ℝ≥0) : ℝ) = ((3 * B + 2 : ℕ) : ℝ) / 2 ^ n := by
-    push_cast; ring
-  rw [h1] at hworld
-  calc
-    (Game.succProbability (Protocols.ROMSignature.eufCmaGame
-        (F.dvsNativeROMScheme n (description n) (width n)) forger) : ℝ) ≤
-        (Game.succProbability (Protocols.ROMSignature.eufCmaGame
-          (F.dvsEncodedROMScheme (description n) (width n) (F.dvsIdealKeyGen (description n))
-            (PMF.uniformOfFintype _)) forger) : ℝ) + ((3 * B + 2 : ℕ) : ℝ) / 2 ^ n := hworld
-    _ ≤ ((B + 1 : ℝ) / 2 ^ width n + √((B + 1 : ℝ) *
-          (2 * ((Game.succProbability (F.discreteLogGame (fun m => PMF.pure (description m))
-              (F.dvsForkingAdversary machine c e keyC keyD width) n) : ℝ) +
-              (1 + 3 * B : ℝ) / 2 ^ n) +
-            (1 / (F.order (description n) : ℝ) + 1 / 2 ^ width n))) +
-          (B : ℝ) * B / F.order (description n)) + ((3 * B + 2 : ℕ) : ℝ) / 2 ^ n := by
-        refine add_le_add ?_ le_rfl
-        exact hfork.trans (add_le_add (add_le_add le_rfl hsqrt) le_rfl)
-    _ = _ := by ring
+    Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left htoReal (by positivity : (0 : ℝ) ≤ B + 1))
+  simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat,
+    NNReal.coe_natCast] at hworld
+  have h1 : (B : ℝ) * (B + B) / F.order (description n) =
+      2 * B * B / F.order (description n) := by ring
+  have h2 : (3 * (B : ℝ) + 2) / 2 ^ n + 3 * (B + B) / 2 ^ n = (9 * B + 2) / 2 ^ n := by ring
+  dsimp only [B] at hworld hsqrt h1 h2 ⊢
+  cast_linarith
 
 /-- **EUF-CMA security of `dvsNativeROMScheme` under `DiscreteLog`.**
 Every uniform oracle-PPT word forger (without `skV`) against `dvsNativeROMScheme` succeeds with
@@ -1479,14 +740,14 @@ theorem DiscreteLog.eufCma_dvsNativeROMScheme {F : PrimeOrderGroupFamily}
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
   have hbound : ∀ n, (Game.succProbability (ROMSignature.wordEufCmaGame (encBitString (width n))
       (F.dvsNativeROMScheme n (description n) (width n)) (program n)) : ℝ) ≤
-      ((3 * savedCoinBudget c e keyC keyD n + 2 : ℕ) : ℝ) / 2 ^ n +
+      ((9 * savedCoinBudget c e keyC keyD n + 2 : ℕ) : ℝ) / 2 ^ n +
         (savedCoinBudget c e keyC keyD n + 1 : ℝ) / 2 ^ width n +
         √((savedCoinBudget c e keyC keyD n + 1 : ℝ) *
           (2 * ((Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
               (F.dvsForkingAdversary machine c e keyC keyD width) n) : ℝ) +
-              (1 + 3 * savedCoinBudget c e keyC keyD n : ℝ) / 2 ^ n) +
+              (1 : ℝ) / 2 ^ n) +
             (1 / (F.order (description n) : ℝ) + 1 / 2 ^ width n))) +
-        (savedCoinBudget c e keyC keyD n * savedCoinBudget c e keyC keyD n : ℝ) /
+        (2 * savedCoinBudget c e keyC keyD n * savedCoinBudget c e keyC keyD n : ℝ) /
           F.order (description n) := by
     intro n
     obtain ⟨-, hword⟩ := hgame n (BitString (width n)) (encBitString (width n))
