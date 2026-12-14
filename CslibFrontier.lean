@@ -4247,6 +4247,7 @@ public import CslibFrontier.Computability.Circuit.STConnectivity
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelPseudorandom
 public import CslibFrontier.Foundations.NumberTheory.DirichletLegendreThreeSquares.QuadOrderIdeals
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Separator
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.MarkedFiberSlice
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
 public import CslibFrontier.Crypto.Protocols.UC.PushPropertiesConcrete
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaBaseProg
