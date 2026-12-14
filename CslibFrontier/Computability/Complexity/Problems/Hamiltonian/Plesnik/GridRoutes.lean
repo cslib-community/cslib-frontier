@@ -527,17 +527,9 @@ private theorem stationFanConnector_disjoint_arc (F : Formula n)
     stationFanConnector_tile_contact F lane other exit extreme hr hp (sr ▸ hq)
   obtain ⟨hu, hv⟩ := away same
   subst other
-  have hm : 2 + exit.toNat ∈ (patchTemplateGraph (fanPatch F lane).instruction).vertices := by
-    change _ ∈ ExclusiveOr.slabGraph.vertices
-    rw [ExclusiveOr.slabGraph_vertices]
-    cases exit <;> decide
-  apply arc.avoids hm hu hv
-  change realPoint (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane)
-    (2 + exit.toNat)) ∈ _
-  rw [fanPatch_rail_position]
   rw [stationFanConnector_points] at point
   have h : p = realPoint (fanRailPoint F lane exit) := by cases exit <;> exact point
-  exact h ▸ hq
+  exact fanArc_avoids_rail F lane exit arc hu hv (h ▸ hq)
 
 /-- The two station joins are disjoint even when the same occurrence tile is both
 first and last for the signed variable. -/
