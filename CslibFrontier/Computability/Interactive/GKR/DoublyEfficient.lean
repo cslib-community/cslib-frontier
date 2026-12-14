@@ -7,14 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Interactive.GKR.CoreProver
+public import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
 public import CslibFrontier.Computability.Interactive.GKR.Verifier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Complexity.Problems.Primes
+import CslibFrontier.Computability.Interactive.GKR.CoreProver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -25,8 +25,8 @@ import CslibFrontier.Tactic.SuppCases
 # Doubly-efficient delegated GKR with internal AKS-verified prime selection
 
 Assembles a self-contained doubly-efficient interactive proof for padded uniform `LayeredCircuit`
-families with no external prime-modulus parameter, parameterized over an abstract `poly(S n)`-time
-delegated line-equation checker (`DelegatedLineProver`):
+families with no external prime-modulus parameter, parameterized over an abstract
+`poly(S n, p)`-time delegated line-equation checker (`DelegatedLineProver`):
 
 1. **Internal prime selection**: in one opening query, the honest prover sends
    `honestPrime C n = Cslib.bertrandPrime (4 * layerCost (C n))` (computed in `poly(S n)` time via
@@ -36,8 +36,8 @@ delegated line-equation checker (`DelegatedLineProver`):
 2. **Computable multiplexed honest prover**: `primeHistoryProver` (`Prover.ofHistoryFun` over
    `primeHistoryReply`) dispatches delegated `LineEquation` requests via
    `LineEquation.decodeRequestWord Decoder.nat` (answering endorsement requests in `O(1)` and
-   same-index subprotocol queries with `dl.answer`), while filtering delegated entries from the
-   history for `coreHistoryReply`.
+   same-index, same-modulus subprotocol queries with `dl.answer`), while filtering delegated
+   entries from the history for `coreHistoryReply`.
 3. **Headline doubly-efficient theorem**: `exists_doublyEfficientGKR_of_paddedWiring` delivers
    verifier time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`, deterministic
    honest prover per-round `ComputableInO` time `P_prov (S w.length + |encReplyInput|)` and total
@@ -48,7 +48,8 @@ delegated line-equation checker (`DelegatedLineProver`):
 ## Main definitions
 
 * `Cslib.Interactive.GKR.DelegatedLineProver`: abstract amplified stateless delegated line-equation
-  verifier paired with a `poly(S q.index, |request|)`-time deterministic honest responder.
+  verifier paired with a `poly(S q.index, q.modulus, |request|)`-time deterministic honest
+  responder.
 * `Cslib.Interactive.GKR.honestPrime`: canonical Bertrand prime in `[4 * layerCost, 8 * layerCost]`.
 * `Cslib.Interactive.GKR.primeOpenInst`: AKS-verified opening phase reading a valid prime modulus.
 * `Cslib.Interactive.GKR.primeGKRVerifier`: self-contained GKR verifier with internal prime
@@ -86,7 +87,8 @@ open scoped ENNReal
 /-! ### Abstract polynomial-time delegated line-equation checker -/
 
 /-- An amplified stateless delegated line-equation verifier together with a deterministic honest
-responder running in time and space polynomial in `S q.index` and the encoded request length. -/
+responder running in time and space polynomial in `S q.index`, the modulus `q.modulus`, and the
+encoded request length. -/
 structure DelegatedLineProver (C : ℕ → LayeredCircuit) (S : ℕ → ℕ) where
   /-- Amplified stateless oracle-PPT verifier checking a single `LineEquation ℕ`. -/
   verifier : LineEquation ℕ → FunctionOracleComp Unit Bool
@@ -104,8 +106,10 @@ structure DelegatedLineProver (C : ℕ → LayeredCircuit) (S : ℕ → ℕ) whe
   answer_time : ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
     ComputableInO (fun ⟨q, msg⟩ => answer q msg)
       (encProd (encLineEquation ℕ encNat) encBits) encBits
-      (fun x => P (S x.1.index + (encProd (encLineEquation ℕ encNat) encBits x).length))
-      (fun x => P (S x.1.index + (encProd (encLineEquation ℕ encNat) encBits x).length))
+      (fun x => P (S x.1.index + x.1.modulus +
+        (encProd (encLineEquation ℕ encNat) encBits x).length))
+      (fun x => P (S x.1.index + x.1.modulus +
+        (encProd (encLineEquation ℕ encNat) encBits x).length))
 
 /-! ### Canonical Bertrand prime selection and AKS-verified opening phase -/
 
@@ -131,30 +135,23 @@ theorem honestPrime_spec (C : ℕ → LayeredCircuit) (n : ℕ) :
 
 private theorem layerCost_le_of_sizeBound (C : LayeredCircuit) {S : ℕ}
     (hd : C.depth ≤ S) (hw : ∀ i ≤ C.depth, 2 ^ C.width i ≤ S) :
-    layerCost C ≤ 1 + S + 5 * S * S := by
+    layerCost C ≤ 5 * (S + 1) ^ 2 := by
   unfold layerCost
   have hwd : C.width C.depth ≤ S := Nat.lt_two_pow_self.le.trans (hw C.depth le_rfl)
-  have hsum : ((List.range C.depth).map fun i => 5 * C.width i).sum ≤ 5 * S * S := by
-    have hle : ∀ x ∈ (List.range C.depth).map (fun i => 5 * C.width i), x ≤ 5 * S := by
-      intro x hx
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
-      have hwi : C.width i ≤ S := Nat.lt_two_pow_self.le.trans (hw i (List.mem_range.mp hi).le)
-      omega
-    calc ((List.range C.depth).map fun i => 5 * C.width i).sum
-        ≤ ((List.range C.depth).map fun i => 5 * C.width i).length * (5 * S) :=
-          List.sum_le_length_nsmul _ _ hle
-      _ = C.depth * (5 * S) := by simp
-      _ ≤ S * (5 * S) := Nat.mul_le_mul_right _ hd
-      _ = 5 * S * S := by ring
-  omega
+  have hsum : ((List.range C.depth).map fun i => 5 * C.width i).sum ≤ C.depth * (5 * S) := by
+    simpa using List.sum_le_length_nsmul ((List.range C.depth).map fun i => 5 * C.width i) (5 * S)
+      fun x hx => by
+        obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+        have hwi : C.width i ≤ S := Nat.lt_two_pow_self.le.trans (hw i (List.mem_range.mp hi).le)
+        omega
+  nlinarith
 
 private theorem honestPrime_le_of_sizeBound (C : ℕ → LayeredCircuit) {n S : ℕ}
     (hd : (C n).depth ≤ S) (hw : ∀ i ≤ (C n).depth, 2 ^ (C n).width i ≤ S) :
-    honestPrime C n ≤ 8 * (1 + S + 5 * S * S) :=
-  (honestPrime_spec C n).2.2.1.trans (Nat.mul_le_mul_left 8 (layerCost_le_of_sizeBound (C n) hd hw))
-
-private theorem length_encNat_le_succ (n : ℕ) : (encNat n).length ≤ n + 1 := by
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using (Nat.size_le_self n).trans (Nat.le_succ n)
+    honestPrime C n ≤ 40 * (S + 1) ^ 2 := by
+  have := (honestPrime_spec C n).2.2.1
+  have := layerCost_le_of_sizeBound (C n) hd hw
+  omega
 
 /-- Opening phase of the prime-selecting GKR verifier: reads a candidate binary prime `p` of
 bit-length at most `(8 * layerCost (C n)).size` from the prover, verifies `p.Prime` and
@@ -319,7 +316,7 @@ theorem exists_time_primeGKRVerifier (C : ℕ → LayeredCircuit)
       let h := primeOpenInst_support C n oracle s z hz
       ⟨h.1, h.2.1⟩)
     S hn (fun n => hwidth n 0 (Nat.zero_le _))
-    ⟨fun s => 8 * (1 + s + 5 * s * s), by fun_prop, fun n State oracle s z hz =>
+    ⟨fun s => 8 * (5 * (s + 1) ^ 2), by fun_prop, fun n State oracle s z hz =>
       (primeOpenInst_support C n oracle s z hz).2.2.2.1.trans
         (Nat.mul_le_mul_left 8 (layerCost_le_of_sizeBound (C n) (hdepth n) (hwidth n)))⟩
 
@@ -359,7 +356,8 @@ def multiplexedHistoryReply (C : ℕ → LayeredCircuit) (wiring : WiringQuery �
     (h : Interaction.History) (msg : List Bool) : List Bool :=
   match LineEquation.decodeRequestWord Decoder.nat msg with
   | some (_, none) => [true]
-  | some (q, some subMsg) => if q.index = inst.index then dl.answer q subMsg else []
+  | some (q, some subMsg) =>
+    if q.index = inst.index ∧ q.modulus = inst.modulus then dl.answer q subMsg else []
   | none => coreHistoryReply C wiring inst (filterCoreHistory h) msg
 
 /-- History-based deterministic reply for `primeGKRVerifier`: sends `encNat (honestPrime C |w|)` on
@@ -396,24 +394,15 @@ private theorem acceptProb_verifierWithLineCheck_multiplexedHistoryProver
   let delReply (msg : List Bool) : List Bool :=
     match LineEquation.decodeRequestWord Decoder.nat msg with
     | some (_, none) => [true]
-    | some (q, some subMsg) => if q.index = inst.index then dl.answer q subMsg else []
+    | some (q, some subMsg) =>
+      if q.index = inst.index ∧ q.modulus = inst.modulus then dl.answer q subMsg else []
     | none => []
   have hreply : multiplexedHistoryReply C wiring dl inst = fun h msg =>
       if isCore msg then coreHistoryReply C wiring inst (h.filter fun e => isCore e.1) msg
       else delReply msg := by
     funext h msg
-    have haux : ∀ x : Option (LineEquation ℕ × Option (List Bool)),
-        (match x with
-          | some (_, none) => [true]
-          | some (q, some subMsg) => if q.index = inst.index then dl.answer q subMsg else []
-          | none => coreHistoryReply C wiring inst (filterCoreHistory h) msg) =
-        (if x.isNone then coreHistoryReply C wiring inst (filterCoreHistory h) msg
-          else match x with
-            | some (_, none) => [true]
-            | some (q, some subMsg) => if q.index = inst.index then dl.answer q subMsg else []
-            | none => []) := by
-      rintro (_ | ⟨_, _ | _⟩) <;> rfl
-    exact haux (LineEquation.decodeRequestWord Decoder.nat msg)
+    dsimp only [multiplexedHistoryReply, filterCoreHistory, isCore, delReply]
+    split <;> simp_all
   rw [hreply]
   refine acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck C wiring
     (LineEquation.withMessages encNat dl.verifier dl.limit) isCore delReply inst hp hmin hcorr hw
@@ -424,7 +413,7 @@ private theorem acceptProb_verifierWithLineCheck_multiplexedHistoryProver
         · exact LineEquation.decodeRequestWord_encNatList Decoder.nat ns
         · exact LineEquation.decodeRequestWord_encNatList Decoder.nat []
       simp [isCore, hnone])
-    fun q hidx hq State r hr s =>
+    fun q hidx hmod hq State r hr s =>
       LineEquation.runWith_withMessages_of_respond encNat C dl.verifier dl.answer dl.limit
         dl.answer_length_le dl.complete r q hq
         (fun s' => by
@@ -434,7 +423,7 @@ private theorem acceptProb_verifierWithLineCheck_multiplexedHistoryProver
         (fun m s' => by
           have h1 := hr (LineEquation.requestWord encNat q (some m)) s'
             (by simp [isCore, LineEquation.decodeRequestWord_requestWord])
-          simpa [delReply, LineEquation.decodeRequestWord_requestWord, hidx] using h1) s
+          simpa [delReply, LineEquation.decodeRequestWord_requestWord, hidx, hmod] using h1) s
 
 /-- **Perfect completeness of `primeHistoryProver`**: on every Boolean input `w` whose circuit
 instance with modulus `honestPrime C w.length` evaluates to `[1]`, `primeHistoryProver` is accepted
@@ -500,84 +489,85 @@ theorem acceptProb_primeGKRVerifier_primeHistoryProver
 
 /-! ### Native `ComputableInO` runtime certificates (per-round and total execution) -/
 
-private theorem exists_mono_poly_of_pb (P : ℕ → ℕ) (hP : Cslib.PolynomiallyBounded P) :
-    ∃ Q : ℕ → ℕ, Cslib.PolynomiallyBounded Q ∧ Monotone Q ∧ ∀ n, P n ≤ Q n := by
-  obtain ⟨c, d, hcd⟩ := (PolyBounded.of_polynomiallyBounded id hP).exists_le
-  exact ⟨fun n => c * (n + 1) ^ d, by fun_prop,
-    fun a b hab => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hab 1) d),
-    fun n => hcd n⟩
-
-private theorem computableInPolyTime_length_bits :
-    ComputableInPolyTime (List.length : List Bool → ℕ) encBits encNat :=
-  ComputableInO.lengthNat.computableInPolyTime PolyBounded.self PolyBounded.self
-
-private theorem computableInPolyTime_map_boolToNat :
-    ComputableInPolyTime (fun w : List Bool => w.map Bool.toNat) encBits encNatList :=
-  (Universal.computableInO_map_eBit.of_enc_eq fun w => by
-    induction w with
-    | nil => rfl
-    | cons b ws ih =>
-      cases b <;> (simp only [List.map_cons, encNatList, encList_cons, ih]; congr 1)
-  ).computableInPolyTime PolyBounded.self PolyBounded.self
-
 private theorem computableInPolyTime_filterCoreHistory :
     ComputableInPolyTime filterCoreHistory
-      (encList (encProd encBits encBits)) (encList (encProd encBits encBits)) := by
-  have hdec := (LineEquation.computableInPolyTime_decodeRequestWord Decoder.nat).comp
-    (ComputableInPolyTime.fst encBits encBits)
-  exact ComputableInPolyTime.filter (ComputableInPolyTime.optionIsNone hdec)
-
-private theorem exists_computableInO_honestPrime (C : ℕ → LayeredCircuit)
-    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
-    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
-      (encProd encNat encNat) encUnary)
-    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1) :
-    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO (honestPrime C) encNat encNat
-        (fun n => P (layerCost (C n) + (encNat n).length))
-        (fun n => P (layerCost (C n) + (encNat n).length)) := by
-  have hlc_pt := layerCost_pt_of_padded hd hw hpad
-  have hB_pt : ComputableInPolyTime (fun n => 4 * layerCost (C n)) encNat encNat := by
-    polytime
-  have hber_pt : ComputableInPolyTime Cslib.bertrandPrime encUnary encNat := by
-    polytime
-  obtain ⟨dB, _, hBDeg⟩ := hB_pt.exists_degree
-  obtain ⟨dP, _, hPDeg⟩ := hber_pt.exists_degree
-  have h2 := hPDeg.inO.comp (ComputableInO.natToUnary.comp hBDeg.inO)
-  let sz (n : ℕ) : ℕ := layerCost (C n) + (encNat n).length
-  let B (n : ℕ) : ℕ :=
-    ((encNat n).length + 1) ^ dB + 4 * layerCost (C n) + (4 * layerCost (C n) + 1) ^ dP
-  have hpb : PolyBounded sz B := by
-    have hlc : PolyBounded sz (fun n => layerCost (C n)) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_right _ _
-    have hln : PolyBounded sz (fun n => (encNat n).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    dsimp only [B]
-    growth_poly [hlc, hln]
-  obtain ⟨P, hP, hle⟩ := hpb
-  obtain ⟨P', hP', hmP', hP'le⟩ := exists_mono_poly_of_pb P hP
-  refine ⟨P', hP', hmP', h2.mono_le (fun n => ?_) (fun n => ?_)⟩
-  all_goals
-    have hlen : (encUnary (4 * layerCost (C n))).length = 4 * layerCost (C n) := by
-      simp [encUnary_apply]
-    dsimp only [Function.comp_apply]
-    rw [hlen]
-    exact (hle n).trans (hP'le _)
+      (encList (encProd encBits encBits)) (encList (encProd encBits encBits)) :=
+  ComputableInPolyTime.filter <| ComputableInPolyTime.optionIsNone <|
+    (LineEquation.computableInPolyTime_decodeRequestWord Decoder.nat).comp
+      (ComputableInPolyTime.fst encBits encBits)
 
 private theorem replyInput_decodeMsg_polyTime :
     ComputableInPolyTime
       (fun x : List Bool × (Interaction.History × List Bool) =>
         LineEquation.decodeRequestWord Decoder.nat x.2.2)
-      (Interaction.encReplyInput encBits) (LineEquation.encDecodedRequest ℕ encNat) := by
-  have _ := LineEquation.computableInPolyTime_decodeRequestWord Decoder.nat
-  polytime
+      (Interaction.encReplyInput encBits) (LineEquation.encDecodedRequest ℕ encNat) :=
+  (LineEquation.computableInPolyTime_decodeRequestWord Decoder.nat).comp
+    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
 
 private theorem replyInput_len_polyTime :
     ComputableInPolyTime
       (fun x : List Bool × (Interaction.History × List Bool) => x.1.length)
-      (Interaction.encReplyInput encBits) encNat := by
-  have _ := computableInPolyTime_length_bits
-  polytime
+      (Interaction.encReplyInput encBits) encNat :=
+  (ComputableInO.lengthNat.computableInPolyTime .self .self).comp (ComputableInPolyTime.fst _ _)
+
+private theorem length_encProd_honestPrime_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
+    (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
+    (x : List Bool × (Interaction.History × List Bool)) :
+    (encProd (Interaction.encReplyInput encBits) encNat (x, honestPrime C x.1.length)).length + 1 ≤
+      42 * (S x.1.length + (Interaction.encReplyInput encBits x).length + 1) ^ 2 := by
+  have hp := (length_encNat_le_self (honestPrime C x.1.length)).trans
+    (honestPrime_le_of_sizeBound C (hdepth x.1.length) (hwidth x.1.length))
+  have hpair :
+      (encProd (Interaction.encReplyInput encBits) encNat (x, honestPrime C x.1.length)).length =
+        2 * (Interaction.encReplyInput encBits x).length + 1 +
+          (encNat (honestPrime C x.1.length)).length := by enc_len
+  set s := S x.1.length
+  set l := (Interaction.encReplyInput encBits x).length
+  have hsq : (s + 1) ^ 2 ≤ (s + l + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+  have hl : s + l + 1 ≤ (s + l + 1) ^ 2 := Nat.le_self_pow (by omega) _
+  omega
+
+private theorem exists_computableInO_honestPrime_replyInput (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    (S : ℕ → ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
+    let encIn := Interaction.encReplyInput encBits
+    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+      ComputableInO
+        (fun x : List Bool × (Interaction.History × List Bool) => honestPrime C x.1.length)
+        encIn encNat
+        (fun x => P (S x.1.length + (encIn x).length))
+        (fun x => P (S x.1.length + (encIn x).length)) := by
+  intro encIn
+  have hB_pt := ComputableInPolyTime.binary_mul' (.const 4) (layerCost_pt_of_padded hd hw hpad)
+  have hber_pt : ComputableInPolyTime Cslib.bertrandPrime encUnary encNat := by polytime
+  obtain ⟨dB, _, hBDeg⟩ := hB_pt.exists_degree
+  obtain ⟨dP, _, hPDeg⟩ := hber_pt.exists_degree
+  have hcomp := (hPDeg.inO.comp (ComputableInO.natToUnary.comp hBDeg.inO)).comp
+    (ComputableInO.lengthNat.comp_linear
+      (ComputableInO.fst encBits (encProd (encList (encProd encBits encBits)) encBits)))
+  let P (m : ℕ) := m + (m + 1) ^ dB + 20 * (m + 1) ^ 2 + (20 * (m + 1) ^ 2 + 1) ^ dP
+  refine ⟨P, by dsimp only [P]; fun_prop, fun _ _ h => by dsimp only [P]; gcongr,
+    hcomp.mono_le (fun x => ?_) (fun x => ?_)⟩
+  all_goals
+    set m := S x.1.length + (encIn x).length
+    have hxl : x.1.length ≤ (encIn x).length := by
+      dsimp only [encIn, Interaction.encReplyInput]
+      enc_len
+    have hwx : (encNat x.1.length).length ≤ m := (length_encNat_le_self _).trans (by omega)
+    have h4lc : 4 * layerCost (C x.1.length) ≤ 20 * (m + 1) ^ 2 := by
+      have h1 := layerCost_le_of_sizeBound (C x.1.length) (hdepth x.1.length) (hwidth x.1.length)
+      have h2 : (S x.1.length + 1) ^ 2 ≤ (m + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+      omega
+    have hdB := Nat.pow_le_pow_left (Nat.add_le_add_right hwx 1) dB
+    have hdP := Nat.pow_le_pow_left (Nat.add_le_add_right h4lc 1) dP
+    dsimp only [Function.comp_apply, encIn, Interaction.encReplyInput, P, m] at h4lc hdB hdP ⊢
+    simp only [encUnary_apply, List.length_replicate]
+    omega
 
 private def delegatedNormReq (x : List Bool × (Interaction.History × List Bool)) :
     LineEquation ℕ × List Bool :=
@@ -591,32 +581,25 @@ private theorem delegatedNormReq_polyTime :
       (encProd (encLineEquation ℕ encNat) encBits) := by
   let encIn := Interaction.encReplyInput encBits
   let encReq := encProd (encLineEquation ℕ encNat) encBits
-  have hdec := replyInput_decodeMsg_polyTime
+  let encP := encProd encIn (LineEquation.encRequestPayload ℕ encNat)
   have hlen := replyInput_len_polyTime
   have hdef : ComputableInPolyTime (fun x : List Bool × (Interaction.History × List Bool) =>
-      (⟨x.1.length, 0, 0, [], [], [], 0, 0, 0⟩, ([] : List Bool))) encIn encReq := by
-    polytime
-  let encP := encProd encIn (LineEquation.encRequestPayload ℕ encNat)
+      (⟨x.1.length, 0, 0, [], [], [], 0, 0, 0⟩, ([] : List Bool))) encIn encReq := by polytime
   have hp1 := ComputableInPolyTime.fst encIn (LineEquation.encRequestPayload ℕ encNat)
   have hp2 := ComputableInPolyTime.snd encIn (LineEquation.encRequestPayload ℕ encNat)
   have hq' : ComputableInPolyTime (fun p : (List Bool × (Interaction.History × List Bool)) ×
         (LineEquation ℕ × Option (List Bool)) => { p.2.1 with index := p.1.1.length })
       encP (encLineEquation ℕ encNat) := by
-    have hq := (ComputableInPolyTime.fst (encLineEquation ℕ encNat)
+    have _ := (ComputableInPolyTime.fst (encLineEquation ℕ encNat)
       (encSilentOption encBits)).comp hp2
-    have hidx := hlen.comp hp1
+    have _ := hlen.comp hp1
     polytime
-  have hsome : ComputableInPolyTime
-      (fun p : (List Bool × (Interaction.History × List Bool)) ×
-          (LineEquation ℕ × Option (List Bool)) =>
-        p.2.2.elim (⟨p.1.1.length, 0, 0, [], [], [], 0, 0, 0⟩, ([] : List Bool))
-          fun subMsg => ({ p.2.1 with index := p.1.1.length }, subMsg)) encP encReq :=
+  exact ComputableInPolyTime.optionElimWithInput replyInput_decodeMsg_polyTime hdef <|
     ComputableInPolyTime.optionElimWithInput
       ((ComputableInPolyTime.snd (encLineEquation ℕ encNat) (encSilentOption encBits)).comp hp2)
       (hdef.comp hp1)
       ((hq'.comp (ComputableInPolyTime.fst encP encBits)).prod
         (ComputableInPolyTime.snd encP encBits))
-  exact ComputableInPolyTime.optionElimWithInput hdec hdef hsome
 
 private theorem delegatedFlags_polyTime :
     let encIn := Interaction.encReplyInput encBits
@@ -627,28 +610,29 @@ private theorem delegatedFlags_polyTime :
         (LineEquation.decodeRequestWord Decoder.nat x.2.2).elim false
           fun p => p.2.elim false fun _ => decide (p.1.index = x.1.length)) encIn encBool := by
   intro encIn
-  have hdec := replyInput_decodeMsg_polyTime
-  have hlen := replyInput_len_polyTime
   let encP := encProd encIn (LineEquation.encRequestPayload ℕ encNat)
-  have hp1 := ComputableInPolyTime.fst encIn (LineEquation.encRequestPayload ℕ encNat)
   have hp2 := ComputableInPolyTime.snd encIn (LineEquation.encRequestPayload ℕ encNat)
   have ho := (ComputableInPolyTime.snd (encLineEquation ℕ encNat)
     (encSilentOption encBits)).comp hp2
-  have heq : ComputableInPolyTime
-      (fun p : (List Bool × (Interaction.History × List Bool)) ×
-          (LineEquation ℕ × Option (List Bool)) => decide (p.2.1.index = p.1.1.length))
+  have heq : ComputableInPolyTime (fun p : (List Bool × (Interaction.History × List Bool)) ×
+        (LineEquation ℕ × Option (List Bool)) => decide (p.2.1.index = p.1.1.length))
       encP encBool := by
-    have hq := (ComputableInPolyTime.fst (encLineEquation ℕ encNat)
+    have _ := (ComputableInPolyTime.fst (encLineEquation ℕ encNat)
       (encSilentOption encBits)).comp hp2
-    have hidx := hlen.comp hp1
+    have _ := replyInput_len_polyTime.comp
+      (ComputableInPolyTime.fst encIn (LineEquation.encRequestPayload ℕ encNat))
     polytime
-  refine ⟨ComputableInPolyTime.optionElimWithInput hdec (.const false)
-      (ComputableInPolyTime.optionIsNone ho),
-    ComputableInPolyTime.optionElimWithInput hdec (.const false)
-      (ComputableInPolyTime.optionElimWithInput ho (.const false)
-        (heq.comp (ComputableInPolyTime.fst encP encBits)))⟩
+  exact ⟨.optionElimWithInput replyInput_decodeMsg_polyTime (.const false) (.optionIsNone ho),
+    .optionElimWithInput replyInput_decodeMsg_polyTime (.const false)
+      (.optionElimWithInput ho (.const false) (heq.comp (.fst encP encBits)))⟩
 
-private theorem exists_computableInO_delegatedBranch {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
+private theorem exists_computableInO_delegatedBranch (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    {S : ℕ → ℕ} (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
     (dl : DelegatedLineProver C S) :
     let encIn := Interaction.encReplyInput encBits
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
@@ -656,71 +640,71 @@ private theorem exists_computableInO_delegatedBranch {C : ℕ → LayeredCircuit
         (fun x : List Bool × (Interaction.History × List Bool) =>
           match LineEquation.decodeRequestWord Decoder.nat x.2.2 with
           | some (_, none) => [true]
-          | some (q, some subMsg) => if q.index = x.1.length then dl.answer q subMsg else []
+          | some (q, some subMsg) =>
+            if q.index = x.1.length ∧ q.modulus = honestPrime C x.1.length then
+              dl.answer q subMsg
+            else []
           | none => [])
         encIn encBits
         (fun x => P (S x.1.length + (encIn x).length))
         (fun x => P (S x.1.length + (encIn x).length)) := by
   intro encIn
-  have hnorm_idx (x : List Bool × (Interaction.History × List Bool)) :
-      (delegatedNormReq x).1.index = x.1.length := by
-    dsimp only [delegatedNormReq]
-    cases LineEquation.decodeRequestWord Decoder.nat x.2.2 with
-    | none => rfl
-    | some p =>
-      rcases p with ⟨q, o⟩
-      cases o <;> rfl
+  obtain ⟨Ph, hPh, hmPh, hprimeX⟩ :=
+    exists_computableInO_honestPrime_replyInput C hd hw hpad S hdepth hwidth
   obtain ⟨Pd, hPd, hmPd, hans⟩ := dl.answer_time
   obtain ⟨dn, _, hndeg⟩ := delegatedNormReq_polyTime.exists_degree
   obtain ⟨cn, dnl, hnl⟩ := delegatedNormReq_polyTime.polyBounded_length.exists_le
-  obtain ⟨hisEnd, hisSub⟩ := delegatedFlags_polyTime
-  obtain ⟨de, _, hedeg⟩ := hisEnd.exists_degree
-  obtain ⟨ds, _, hsdeg⟩ := hisSub.exists_degree
-  have hbr' := (hedeg.inO.ite (ComputableInO.const [true])
-    (hsdeg.inO.ite (hans.comp hndeg.inO) (ComputableInO.const []))).of_enc_eq (encC := encBits)
-    (g := fun x : List Bool × (Interaction.History × List Bool) =>
-      match LineEquation.decodeRequestWord Decoder.nat x.2.2 with
-      | some (_, none) => [true]
-      | some (q, some subMsg) => if q.index = x.1.length then dl.answer q subMsg else []
-      | none => []) fun x => congrArg encBits (by
-    cases h : LineEquation.decodeRequestWord Decoder.nat x.2.2 with
-    | none => simp [Option.elim_none]
-    | some p =>
-      rcases p with ⟨q, o⟩
-      cases o with
-      | none => simp [Option.elim_some, Option.isNone_none]
-      | some subMsg =>
-        by_cases hi : q.index = x.1.length
-        · simp only [delegatedNormReq, h, hi, decide_true, Option.elim_some, Option.isNone_some,
-            Bool.false_eq_true, ↓reduceIte, Function.comp_apply]
-          cases q
-          simp only at hi
-          subst hi
-          rfl
-        · simp [hi, Option.elim_some, Option.isNone_some])
-  obtain ⟨cP, dP, hPle⟩ := (PolyBounded.of_polynomiallyBounded id hPd).exists_le
-  let sz (x : List Bool × (Interaction.History × List Bool)) := S x.1.length + (encIn x).length
-  let B (x : List Bool × (Interaction.History × List Bool)) :=
-    ((encIn x).length + 1) ^ de + ((encIn x).length + 1) ^ ds + ((encIn x).length + 1) ^ dn +
-      (encIn x).length + cP * (S x.1.length + cn * ((encIn x).length + 1) ^ dnl + 1) ^ dP + 4
-  obtain ⟨P0, hP0, hP0le⟩ : PolyBounded sz B := by
-    have hS : PolyBounded sz (fun x => S x.1.length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_right _ _
-    have hL : PolyBounded sz (fun x => (encIn x).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    dsimp only [B]
-    growth_poly [hS, hL]
-  obtain ⟨P', hP', hmP', hP'le⟩ := exists_mono_poly_of_pb P0 hP0
-  refine ⟨P', hP', hmP', hbr'.mono_le (fun x => ?_) (fun x => ?_)⟩
+  obtain ⟨de, _, hedeg⟩ := delegatedFlags_polyTime.1.exists_degree
+  obtain ⟨ds, _, hsdeg⟩ := delegatedFlags_polyTime.2.exists_degree
+  have hmodPt : ComputableInPolyTime (fun u : (List Bool × (Interaction.History × List Bool)) × ℕ =>
+      decide ((delegatedNormReq u.1).1.modulus = u.2)) (encProd encIn encNat) encBool := by
+    have _ := delegatedNormReq_polyTime
+    polytime
+  obtain ⟨dm, _, hmdeg⟩ := hmodPt.exists_degree
+  have hmodChk := hmdeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod hprimeX)
+  have hbr := hedeg.inO.ite (.const [true])
+    (hsdeg.inO.ite (hmodChk.ite (hans.comp hndeg.inO) (.const [])) (.const []))
+  let P (m : ℕ) := (m + 1) ^ de + (m + 1) ^ ds + Ph m + (42 * (m + 1) ^ 2) ^ dm +
+    (m + 1) ^ dn + 2 * m + Pd (m + 40 * (m + 1) ^ 2 + cn * (m + 1) ^ dnl) + 4
+  have hPmono : Monotone P := fun _ _ h => by
+    dsimp only [P]
+    have := hmPh h
+    gcongr
+    exact hmPd (by gcongr)
+  refine ⟨P, by dsimp only [P]; fun_prop, hPmono,
+    (hbr.of_enc_eq fun x => congrArg encBits ?_).mono_le (fun x => ?_) (fun x => ?_)⟩
+  · dsimp only [Function.comp_apply]
+    rcases h : LineEquation.decodeRequestWord Decoder.nat x.2.2 with
+      _ | ⟨⟨idx, lay, mod, z, y, w, cl, a0, a1⟩, _ | subMsg⟩
+    · simp
+    · simp
+    · by_cases hi : idx = x.1.length <;> simp [delegatedNormReq, h, hi]
   all_goals
-    have h2 : Pd (S (delegatedNormReq x).1.index +
-        (encProd (encLineEquation ℕ encNat) encBits (delegatedNormReq x)).length) ≤
-        cP * (S x.1.length + cn * ((encIn x).length + 1) ^ dnl + 1) ^ dP := by
-      rw [hnorm_idx x]
-      exact (hmPd (Nat.add_le_add_left (hnl x) _)).trans (hPle _)
-    have h3 : B x ≤ P' (sz x) := (hP0le x).trans (hP'le _)
-    dsimp only [Function.comp_apply, id, encIn, B, sz] at h2 h3 ⊢
-    split_ifs <;> omega
+    set m := S x.1.length + (encIn x).length
+    have hL : (encIn x).length + 1 ≤ m + 1 := by omega
+    have hde := Nat.pow_le_pow_left hL de
+    have hds := Nat.pow_le_pow_left hL ds
+    have hdn := Nat.pow_le_pow_left hL dn
+    have hdm := Nat.pow_le_pow_left (length_encProd_honestPrime_le hdepth hwidth x) dm
+    dsimp only [Function.comp_apply, encIn, P, m] at hde hds hdn hdm ⊢
+    split_ifs with _ _ hmod
+    · omega
+    · have hidx : (delegatedNormReq x).1.index = x.1.length := by
+        rcases h : LineEquation.decodeRequestWord Decoder.nat x.2.2 with _ | ⟨_, _ | _⟩ <;>
+          simp [delegatedNormReq, h]
+      have hp_le : honestPrime C x.1.length ≤ 40 * (m + 1) ^ 2 :=
+        (honestPrime_le_of_sizeBound C (hdepth x.1.length) (hwidth x.1.length)).trans
+          (Nat.mul_le_mul_left 40 (Nat.pow_le_pow_left (by omega) 2))
+      have hnl' := (hnl x).trans (Nat.mul_le_mul_left cn (Nat.pow_le_pow_left hL dnl))
+      have h2 := hmPd (show S (delegatedNormReq x).1.index + (delegatedNormReq x).1.modulus +
+          (encProd (encLineEquation ℕ encNat) encBits (delegatedNormReq x)).length ≤
+          m + 40 * (m + 1) ^ 2 + cn * (m + 1) ^ dnl by
+        rw [hidx, decide_eq_true_eq.mp hmod]
+        omega)
+      dsimp only [m, encIn] at h2
+      omega
+    · omega
+    · omega
 
 private theorem coreBranchArg_polyTime {prefixInput : ℕ → List ℕ}
     (hpref : ComputableInPolyTime prefixInput encNat encNatList) :
@@ -733,35 +717,19 @@ private theorem coreBranchArg_polyTime {prefixInput : ℕ → List ℕ}
   let encIn := Interaction.encReplyInput encBits
   have hu1 := ComputableInPolyTime.fst encIn encNat
   have hp := ComputableInPolyTime.snd encIn encNat
-  have hw0 := (ComputableInPolyTime.fst _ _).comp hu1
-  have hh := (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hu1)
-  have hm := (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hu1)
-  have hidx := computableInPolyTime_length_bits.comp hw0
-  have hinp : ComputableInPolyTime
-      (fun u : (List Bool × (Interaction.History × List Bool)) × ℕ =>
-        prefixInput u.2 ++ u.1.1.map Bool.toNat)
-      (encProd encIn encNat) encNatList := by
-    have h1 := hpref.comp hp
-    have h2 := computableInPolyTime_map_boolToNat.comp hw0
-    polytime
+  have hidx := replyInput_len_polyTime.comp hu1
+  have hmap := (computableInO_map_boolToNat.computableInPolyTime .self .self).comp
+    ((ComputableInPolyTime.fst _ _).comp hu1)
+  have hpf := hpref.comp hp
   have hinst : ComputableInPolyTime
       (fun u : (List Bool × (Interaction.History × List Bool)) × ℕ =>
         (⟨u.1.1.length, u.2, prefixInput u.2 ++ u.1.1.map Bool.toNat, [1]⟩ : Instance ℕ))
-      (encProd encIn encNat) (encInstance ℕ encNat) := by
-    polytime
+      (encProd encIn encNat) (encInstance ℕ encNat) := by polytime
   have hflt := computableInPolyTime_filterCoreHistory.comp
-    ((ComputableInPolyTime.tail (encA := encProd encBits encBits)).comp hh)
-  exact hinst.prod (hflt.prod hm)
-
-private theorem length_encNat_fst_le_encReplyInput
-    (x : List Bool × (Interaction.History × List Bool)) :
-    (encNat x.1.length).length ≤ (Interaction.encReplyInput encBits x).length := by
-  have h1 : (encNat x.1.length).length ≤ x.1.length := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_self _
-  have h2 : x.1.length ≤ (Interaction.encReplyInput encBits x).length := by
-    dsimp only [Interaction.encReplyInput]
-    enc_len
-  omega
+    ((ComputableInPolyTime.tail (encA := encProd encBits encBits)).comp
+      ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hu1)))
+  exact hinst.prod (hflt.prod
+    ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hu1)))
 
 private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
@@ -787,55 +755,36 @@ private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
   intro encIn
   obtain ⟨Pc, hPc, hmPc, hcore⟩ :=
     exists_computableInO_coreHistoryReply_of_paddedWiring C hd hw hlookup
-  obtain ⟨Pp, hPp, hmPp, hprime⟩ := exists_computableInO_honestPrime C hd hw hpad
-  have hbp := coreBranchArg_polyTime hpref
-  obtain ⟨db, _, hbdeg⟩ := hbp.exists_degree
-  obtain ⟨cb, dbl, hbl⟩ := hbp.polyBounded_length.exists_le
-  let encHist := encList (encProd encBits encBits)
-  have hprimeX := hprime.comp
-    (ComputableInO.lengthNat.comp_linear (ComputableInO.fst encBits (encProd encHist encBits)))
+  obtain ⟨Ph, hPh, hmPh, hprimeX⟩ :=
+    exists_computableInO_honestPrime_replyInput C hd hw hpad S hdepth hwidth
+  obtain ⟨db, _, hbdeg⟩ := (coreBranchArg_polyTime hpref).exists_degree
+  obtain ⟨cb, dbl, hbl⟩ := (coreBranchArg_polyTime hpref).polyBounded_length.exists_le
   have hcomp := hcore.comp (hbdeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod hprimeX))
-  obtain ⟨cP, dP, hPle⟩ := (PolyBounded.of_polynomiallyBounded id hPp).exists_le
-  obtain ⟨cC, dC, hCle⟩ := (PolyBounded.of_polynomiallyBounded id hPc).exists_le
-  let sz (x : List Bool × (Interaction.History × List Bool)) := S x.1.length + (encIn x).length
-  let M (x : List Bool × (Interaction.History × List Bool)) :=
-    2 * (encIn x).length + 1 + 8 * (1 + S x.1.length + 5 * S x.1.length * S x.1.length) + 1
-  let B (x : List Bool × (Interaction.History × List Bool)) :=
-    2 * (encIn x).length +
-      cP * (1 + S x.1.length + 5 * S x.1.length * S x.1.length + (encIn x).length + 1) ^ dP +
-      (M x + 1) ^ db + M x + cC * (2 * S x.1.length + cb * (M x + 1) ^ dbl + 1) ^ dC + 8
-  obtain ⟨P0, hP0, hP0le⟩ : PolyBounded sz B := by
-    dsimp only [B, M]
-    growth_poly [PolyBounded.self.mono (fun x : List Bool × (Interaction.History × List Bool) =>
-      Nat.le_add_right (S x.1.length) (encIn x).length),
-      PolyBounded.self.mono (fun x : List Bool × (Interaction.History × List Bool) =>
-      Nat.le_add_left (encIn x).length (S x.1.length))]
-  obtain ⟨P', hP', hmP', hP'le⟩ := exists_mono_poly_of_pb P0 hP0
-  refine ⟨P', hP', hmP', hcomp.mono_le (fun x => ?_) (fun x => ?_)⟩
+  let P (m : ℕ) := m + Ph m + (42 * (m + 1) ^ 2) ^ db +
+    Pc (2 * m + cb * (42 * (m + 1) ^ 2) ^ dbl) + 4
+  have hPmono : Monotone P := fun _ _ h => by
+    dsimp only [P]
+    have := hmPh h
+    gcongr
+    exact hmPc (by gcongr)
+  refine ⟨P, by dsimp only [P]; fun_prop, hPmono, hcomp.mono_le (fun x => ?_) (fun x => ?_)⟩
   all_goals
-    have hlc := layerCost_le_of_sizeBound (C x.1.length) (hdepth x.1.length) (hwidth x.1.length)
-    have hp_le := honestPrime_le_of_sizeBound C (hdepth x.1.length) (hwidth x.1.length)
-    have hplen := length_encNat_le_succ (honestPrime C x.1.length)
-    have hwx : (encNat x.1.length).length ≤ (encIn x).length :=
-      length_encNat_fst_le_encReplyInput x
-    have hpair : (encProd encIn encNat (x, honestPrime C x.1.length)).length ≤ M x := by
-      dsimp only [M]
-      enc_len
+    set m := S x.1.length + (encIn x).length
+    have hpair := length_encProd_honestPrime_le hdepth hwidth x
+    have hdb := Nat.pow_le_pow_left hpair db
     have hblx := (hbl (x, honestPrime C x.1.length)).trans
-      (Nat.mul_le_mul_left cb (Nat.pow_le_pow_left (Nat.add_le_add_right hpair 1) dbl))
+      (Nat.mul_le_mul_left cb (Nat.pow_le_pow_left hpair dbl))
     have hsb := LayeredCircuit.sizeBound_le (C x.1.length) (hdepth x.1.length) (hwidth x.1.length)
     have hxn := hn x.1.length
-    have hp1 := (hmPp (show layerCost (C x.1.length) + (encNat x.1.length).length ≤
-      1 + S x.1.length + 5 * S x.1.length * S x.1.length + (encIn x).length by omega)).trans
-      (hPle _)
-    have hp2 := (hmPc ((Nat.add_le_add (Nat.add_le_add hxn hsb) hblx).trans
-      (by omega : S x.1.length + S x.1.length + cb * (M x + 1) ^ dbl ≤
-        2 * S x.1.length + cb * (M x + 1) ^ dbl))).trans (hCle _)
-    have hpair_pow : ((encProd encIn encNat (x, honestPrime C x.1.length)).length + 1) ^ db ≤
-        (M x + 1) ^ db := Nat.pow_le_pow_left (by omega) db
-    have h3 : B x ≤ P' (sz x) := (hP0le x).trans (hP'le _)
-    dsimp only [Function.comp_apply, id, encIn, encHist, Interaction.encReplyInput, B, sz]
-      at hp1 hp2 h3 hpair hpair_pow ⊢
+    have hc := hmPc (show x.1.length + (C x.1.length).sizeBound +
+        (Interaction.encReplyInput (encInstance ℕ encNat)
+          (⟨x.1.length, honestPrime C x.1.length,
+            prefixInput (honestPrime C x.1.length) ++ x.1.map Bool.toNat, [1]⟩,
+            (filterCoreHistory x.2.1.tail, x.2.2))).length ≤
+        2 * m + cb * (42 * (m + 1) ^ 2) ^ dbl by
+      dsimp only [m, encIn] at hblx ⊢
+      omega)
+    dsimp only [Function.comp_apply, encIn, P, m] at hdb hc ⊢
     omega
 
 /-- **Native per-round `ComputableInO` runtime certificate for `primeHistoryReply`**: computes every
@@ -861,64 +810,44 @@ theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
         encIn encBits pTime pTime ∧
       ∀ x, pTime x ≤ P (S x.1.length + (encIn x).length) := by
   intro encIn
-  obtain ⟨Pp, hPp, hmPp, hprime⟩ := exists_computableInO_honestPrime C hd hw hpad
-  obtain ⟨Pd, hPd, hmPd, hdel⟩ := exists_computableInO_delegatedBranch dl
+  obtain ⟨Ph, hPh, hmPh, hprimeX⟩ :=
+    exists_computableInO_honestPrime_replyInput C hd hw hpad S hdepth hwidth
+  obtain ⟨Pd, hPd, hmPd, hdel⟩ :=
+    exists_computableInO_delegatedBranch C hd hw hpad hdepth hwidth dl
   obtain ⟨Pc, hPc, hmPc, hcore⟩ :=
     exists_computableInO_coreBranch C hd hw hpad hlookup hpref S hn hdepth hwidth
-  let encHist := encList (encProd encBits encBits)
-  have hopen := (hprime.comp (ComputableInO.lengthNat.comp_linear
-    (ComputableInO.fst encBits (encProd encHist encBits)))).of_enc_eq
-    (g := fun x : List Bool × (Interaction.History × List Bool) =>
-      encNat (honestPrime C x.1.length)) (encC := encBits) fun _ => rfl
+  have hopen := hprimeX.of_enc_eq (g := fun x : List Bool × (Interaction.History × List Bool) =>
+    encNat (honestPrime C x.1.length)) (encC := encBits) fun _ => rfl
   have hnilPt : ComputableInPolyTime
       (fun x : List Bool × (Interaction.History × List Bool) => decide (x.2.1 = []))
-      encIn encBool := by
-    polytime
-  have hdecPt := replyInput_decodeMsg_polyTime
+      encIn encBool := by polytime
   have hsomePt : ComputableInPolyTime
       (fun x : List Bool × (Interaction.History × List Bool) =>
-        (LineEquation.decodeRequestWord Decoder.nat x.2.2).isSome)
-      encIn encBool := by
-    polytime
+        (LineEquation.decodeRequestWord Decoder.nat x.2.2).isSome) encIn encBool :=
+    ComputableInPolyTime.optionIsSome replyInput_decodeMsg_polyTime
   obtain ⟨dn, _, hndeg⟩ := hnilPt.exists_degree
   obtain ⟨dd, _, hddeg⟩ := hsomePt.exists_degree
   have hfin := (hndeg.inO.ite hopen (hddeg.inO.ite hdel hcore)).of_enc_eq (encC := encBits)
     (g := fun ⟨w, h, msg⟩ => primeHistoryReply C wiring dl prefixInput w h msg) fun x =>
     congrArg encBits (by
-      rcases x with ⟨w, h, m⟩
-      cases h with
-      | nil => simp [primeHistoryReply]
-      | cons e rest =>
-        cases hdec' : LineEquation.decodeRequestWord Decoder.nat m with
-        | none => simp [primeHistoryReply, multiplexedHistoryReply, hdec', Option.isSome_none]
+      rcases x with ⟨w, _ | ⟨e, rest⟩, m⟩
+      · simp [primeHistoryReply]
+      · cases hdec' : LineEquation.decodeRequestWord Decoder.nat m with
+        | none => simp [primeHistoryReply, multiplexedHistoryReply, hdec']
         | some p =>
-          rcases p with ⟨q, o⟩
-          cases o <;> simp [primeHistoryReply, multiplexedHistoryReply, hdec', Option.isSome_some])
-  obtain ⟨cP, dP, hP_le⟩ := (PolyBounded.of_polynomiallyBounded id hPp).exists_le
-  obtain ⟨cD, dD, hD_le⟩ := (PolyBounded.of_polynomiallyBounded id hPd).exists_le
-  obtain ⟨cC, dC, hC_le⟩ := (PolyBounded.of_polynomiallyBounded id hPc).exists_le
-  let sz (x : List Bool × (Interaction.History × List Bool)) := S x.1.length + (encIn x).length
-  let B (x : List Bool × (Interaction.History × List Bool)) :=
-    ((encIn x).length + 1) ^ dn + ((encIn x).length + 1) ^ dd + (encIn x).length +
-      cP * (1 + S x.1.length + 5 * S x.1.length * S x.1.length + (encIn x).length + 1) ^ dP +
-      cD * (sz x + 1) ^ dD + cC * (sz x + 1) ^ dC + 8
-  obtain ⟨P0, hP0, hP0le⟩ : PolyBounded sz B := by
-    dsimp only [B, sz]
-    growth_poly [PolyBounded.self.mono (fun x : List Bool × (Interaction.History × List Bool) =>
-      Nat.le_add_right (S x.1.length) (encIn x).length),
-      PolyBounded.self.mono (fun x : List Bool × (Interaction.History × List Bool) =>
-      Nat.le_add_left (encIn x).length (S x.1.length))]
-  obtain ⟨P', hP', hmP', hP'le⟩ := exists_mono_poly_of_pb P0 hP0
-  refine ⟨_, P', hP', hmP', hfin, fun x => ?_⟩
-  have hlc := layerCost_le_of_sizeBound (C x.1.length) (hdepth x.1.length) (hwidth x.1.length)
-  have hwx : (encNat x.1.length).length ≤ (encIn x).length := length_encNat_fst_le_encReplyInput x
-  have hp1 := (hmPp (show layerCost (C x.1.length) + (encNat x.1.length).length ≤
-    1 + S x.1.length + 5 * S x.1.length * S x.1.length + (encIn x).length by omega)).trans (hP_le _)
-  have hd1 := hD_le (sz x)
-  have hc1 := hC_le (sz x)
-  have hb1 := (hP0le x).trans (hP'le _)
-  dsimp only [Function.comp_apply, id, encIn, encHist, Interaction.encReplyInput, B, sz]
-    at hp1 hd1 hc1 hb1 ⊢
+          rcases p with ⟨q, _ | _⟩ <;> simp [primeHistoryReply, multiplexedHistoryReply, hdec'])
+  let P (m : ℕ) := (m + 1) ^ dn + (m + 1) ^ dd + Ph m + Pd m + Pc m
+  have hPmono : Monotone P := fun _ _ h => by
+    dsimp only [P]
+    have := hmPh h
+    have := hmPd h
+    have := hmPc h
+    gcongr
+  refine ⟨_, P, by dsimp only [P]; fun_prop, hPmono, hfin, fun x => ?_⟩
+  have hle : (encIn x).length + 1 ≤ S x.1.length + (encIn x).length + 1 := by omega
+  have hdn := Nat.pow_le_pow_left hle dn
+  have hdd := Nat.pow_le_pow_left hle dd
+  dsimp only [encIn, P] at hdn hdd ⊢
   split_ifs <;> omega
 
 /-- History-independent polynomial bit-length bound on every reply of `primeHistoryReply`. -/
@@ -930,31 +859,20 @@ theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
       ∀ w h msg, (primeHistoryReply C wiring dl prefixInput w h msg).length ≤
         R (S w.length + msg.length) := by
   obtain ⟨cL, dL, hL⟩ := dl.limit_polyTime.polyBounded_length.exists_le
-  let R (m : ℕ) : ℕ :=
-    (m + 4) * (8 * (1 + m + 5 * m * m) + 1) + cL * (m + 1) ^ dL + 1
-  have hRpb : Cslib.PolynomiallyBounded R := by
-    dsimp only [R]
-    fun_prop
-  have hRmono : Monotone R := fun a b hab => by
-    have h1 : 8 * (1 + a + 5 * a * a) + 1 ≤ 8 * (1 + b + 5 * b * b) + 1 := by nlinarith
-    have h2 := Nat.mul_le_mul (Nat.add_le_add_right hab 4) h1
-    have h3 := Nat.mul_le_mul_left cL (Nat.pow_le_pow_left (Nat.add_le_add_right hab 1) dL)
-    dsimp only [R]
-    omega
-  refine ⟨R, hRpb, hRmono, fun w h msg => ?_⟩
+  let R (m : ℕ) : ℕ := (m + 4) * (40 * (m + 1) ^ 2 + 1) + cL * (m + 1) ^ dL + 1
+  refine ⟨R, by dsimp only [R]; fun_prop, fun _ _ h => by dsimp only [R]; gcongr,
+    fun w h msg => ?_⟩
+  set m := S w.length + msg.length
   have hp_le := honestPrime_le_of_sizeBound C (hdepth w.length) (hwidth w.length)
   have hsb := LayeredCircuit.sizeBound_le (C w.length) (hdepth w.length) (hwidth w.length)
-  have hpq : honestPrime C w.length + 1 ≤
-      8 * (1 + (S w.length + msg.length) +
-        5 * (S w.length + msg.length) * (S w.length + msg.length)) + 1 := by nlinarith
+  have hpq : honestPrime C w.length + 1 ≤ 40 * (m + 1) ^ 2 + 1 :=
+    Nat.add_le_add_right (hp_le.trans
+      (Nat.mul_le_mul_left 40 (Nat.pow_le_pow_left (by omega) 2))) 1
   cases h with
   | nil =>
-    have h1 := length_encNat_le_succ (honestPrime C w.length)
-    have h2 := Nat.le_mul_of_pos_left
-      (8 * (1 + (S w.length + msg.length) +
-        5 * (S w.length + msg.length) * (S w.length + msg.length)) + 1)
-      (show 0 < S w.length + msg.length + 4 by omega)
-    dsimp only [primeHistoryReply, R]
+    have h1 := length_encNat_le_self (honestPrime C w.length)
+    have h2 := Nat.le_mul_of_pos_left (40 * (m + 1) ^ 2 + 1) (show 0 < m + 4 by omega)
+    dsimp only [primeHistoryReply, R, m] at h2 hpq ⊢
     omega
   | cons _ rest =>
     dsimp only [primeHistoryReply, multiplexedHistoryReply]
@@ -969,8 +887,8 @@ theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
         unfold elemWidth
         omega
       have hprod := Nat.mul_le_mul
-        (show (C w.length).sizeBound + 3 ≤ S w.length + msg.length + 4 by omega) (hew.trans hpq)
-      dsimp only [R] at hcore ⊢
+        (show (C w.length).sizeBound + 3 ≤ m + 4 by omega) (hew.trans hpq)
+      dsimp only [R, m] at hcore hprod ⊢
       omega
     | some (_, none) =>
       simp only [List.length_singleton, R]
@@ -981,82 +899,53 @@ theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
       · have hqlen : (encLineEquation ℕ encNat qEq).length ≤ msg.length :=
           ((LineEquation.decodeRequestWord_eq_some_iff Decoder.nat msg (qEq, some subMsg)).mp hdec)
             ▸ LineEquation.length_encLineEquation_le_requestWord encNat qEq (some subMsg)
-        have hlim : (dl.answer qEq subMsg).length ≤ cL * (S w.length + msg.length + 1) ^ dL :=
+        have hlim : (dl.answer qEq subMsg).length ≤ cL * (m + 1) ^ dL :=
           (dl.answer_length_le qEq subMsg).trans
             ((show dl.limit qEq ≤ cL * ((encLineEquation ℕ encNat qEq).length + 1) ^ dL by
               simpa only [encUnary_apply, List.length_replicate] using hL qEq).trans
               (Nat.mul_le_mul_left cL (Nat.pow_le_pow_left (by omega) dL)))
-        dsimp only [R]
+        dsimp only [R, m] at hlim ⊢
         omega
       · simp
 
-private theorem length_encHistory_le_of_forall {h : Interaction.History} {B : ℕ}
-    (hB : ∀ e ∈ h, e.1.length ≤ B ∧ e.2.length ≤ B) :
-    (encList (encProd encBits encBits) h).length ≤ h.length * (6 * B + 5) := by
-  induction h with
-  | nil => simp [encList_nil]
-  | cons e es ih =>
-    have he := hB e List.mem_cons_self
-    have hes := ih fun x hx => hB x (List.mem_cons_of_mem e hx)
-    have h1 : (encList (encProd encBits encBits) (e :: es)).length =
-        2 * (2 * e.1.length + 1 + e.2.length) + 1 +
-          (encList (encProd encBits encBits) es).length := by
-      enc_len
-    rw [h1, List.length_cons, Nat.add_mul, one_mul]
-    omega
-
-private theorem support_runWith_ofHistoryFun_of_query_bounds {α : Type}
-    (reply : Interaction.History → List Bool → List Bool)
+private theorem support_runWith_ofHistoryFun_bounds {α : Type}
+    (reply : Interaction.History → List Bool → List Bool) {B B' : ℕ}
+    (hrep : ∀ h m, m.length ≤ B → (reply h m).length ≤ B')
     (comp : FunctionOracleComp Unit α) :
-    ∀ {n B : ℕ}, comp.IsQueryBounded n →
+    ∀ {n : ℕ}, comp.IsQueryBounded n →
       (comp.QueriesSatisfy fun req => req.2.length ≤ B) →
-      ∀ (h : Interaction.History) {out : α × Interaction.History},
-        out ∈ (ProbOracleComp.runWith (Complexity.Prover.ofHistoryFun reply).respond
-          comp h).support →
-        h <+: out.2 ∧ out.2.length ≤ h.length + n ∧
-        (∀ e ∈ out.2.drop h.length, e.1.length ≤ B) ∧
-        ∀ k (hk : k < out.2.length), h.length ≤ k →
-          (out.2[k]).2 = reply (out.2.take k) (out.2[k]).1 := by
+      ∀ (h : Interaction.History), (∀ e ∈ h, e.1.length ≤ B ∧ e.2.length ≤ B') →
+        ∀ {out : α × Interaction.History},
+          out ∈ (ProbOracleComp.runWith (Complexity.Prover.ofHistoryFun reply).respond
+            comp h).support →
+          out.2.length ≤ h.length + n ∧ ∀ e ∈ out.2, e.1.length ≤ B ∧ e.2.length ≤ B' := by
   induction comp with
   | pure a =>
-    intro n B _ _ h out hout
+    intro n _ _ h hh out hout
     simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
       PMF.mem_support_pure_iff] at hout
     subst hout
-    exact ⟨List.prefix_rfl, Nat.le_add_right _ _, by simp, fun k hk hge => by
-      dsimp only at hk
-      omega⟩
+    exact ⟨Nat.le_add_right _ _, hh⟩
   | liftBind q next ih =>
-    intro n B hcnt hmsg h out hout
+    intro n hcnt hmsg h hh out hout
     rcases q with m | ⟨⟨⟩, m⟩
-    · have hcnt' := (OracleComp.IsCostBounded.liftBind_iff.mp hcnt).2
-      have hmsg' := (OracleComp.QueriesSatisfy.liftBind_iff.mp hmsg).2
-      simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+    · simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
         OracleComp.sumHandler, PMF.bind_map, Function.comp_def] at hout
       supp_cases hout with ⟨x, _, hout⟩
-      exact ih x (hcnt' x) (hmsg' x) h hout
+      exact ih x ((OracleComp.IsCostBounded.liftBind_iff.mp hcnt).2 x)
+        ((OracleComp.QueriesSatisfy.liftBind_iff.mp hmsg).2 x) h hh hout
     · obtain ⟨hn1, hcnt'⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hcnt
       obtain ⟨hmB, hmsg'⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hmsg
       dsimp only [Sum.elim] at hn1 hmB hcnt'
       simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
         OracleComp.sumHandler, Complexity.Prover.ofHistoryFun, PMF.pure_bind] at hout
-      obtain ⟨hpre, hlen, hdrop, hrep⟩ :=
-        ih (reply h m) (hcnt' (reply h m)) (hmsg' (reply h m)) (h ++ [(m, reply h m)]) hout
-      refine ⟨(List.prefix_append h [(m, reply h m)]).trans hpre, by simp at hlen; omega,
-        fun e he => ?_, fun k hk hge => ?_⟩
-      · obtain ⟨suf, hsuf⟩ := hpre
-        rw [← hsuf, List.append_assoc, List.drop_append_of_le_length le_rfl,
-          List.drop_length, List.nil_append, List.cons_append, List.mem_cons] at he
-        rcases he with rfl | he
-        · exact hmB
-        · exact hdrop e (by simpa [← hsuf] using he)
-      · by_cases hlt : h.length < k
-        · exact hrep k hk (by simp; omega)
-        · obtain rfl : k = h.length := by omega
-          obtain ⟨suf, hsuf⟩ := hpre
-          have helem : out.2[h.length] = (m, reply h m) := by simp [← hsuf]
-          have htake : out.2.take h.length = h := by simp [← hsuf]
-          simp [helem, htake]
+      obtain ⟨hlen, hall⟩ := ih (reply h m) (hcnt' _) (hmsg' _) (h ++ [(m, reply h m)])
+        (fun e he => by
+          rcases List.mem_append.mp he with he | he
+          · exact hh e he
+          · obtain rfl := List.mem_singleton.mp he
+            exact ⟨hmB, hrep h m hmB⟩) hout
+      exact ⟨by simp only [List.length_append, List.length_singleton] at hlen; omega, hall⟩
 
 private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
     {vTime : List Bool → ℕ} {Q : ℕ → ℕ}
@@ -1078,71 +967,47 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
         (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
           P_tot (S w.length) := by
   obtain ⟨cQ, dQ, hQle⟩ := (PolyBounded.of_polynomiallyBounded id hQ).exists_le
-  obtain ⟨cP, dP, hPle⟩ := (PolyBounded.of_polynomiallyBounded id hPprov).exists_le
-  obtain ⟨cR, dR, hRble⟩ := (PolyBounded.of_polynomiallyBounded id hR).exists_le
   let Vt (s : ℕ) : ℕ := (2 * s + 1) * (cQ * (s + 1) ^ dQ)
-  let Bmax (s : ℕ) : ℕ := Vt s + cR * (s + Vt s + 1) ^ dR
-  let EncMax (s : ℕ) : ℕ := 2 * s + 1 + (2 * (Vt s * (6 * Bmax s + 5)) + 1 + Vt s)
-  let P_tot (s : ℕ) : ℕ := Vt s * (cP * (s + EncMax s + 1) ^ dP)
-  refine ⟨P_tot, by dsimp only [P_tot, EncMax, Bmax, Vt]; fun_prop, fun w out hout => ?_⟩
+  let EntryMax (s : ℕ) : ℕ := 2 * Vt s + 1 + R (s + Vt s)
+  let EncMax (s : ℕ) : ℕ := 2 * s + 1 + (2 * (Vt s * (2 * EntryMax s + 1)) + 1 + Vt s)
+  let P_tot (s : ℕ) : ℕ := Vt s * P_prov (s + EncMax s)
+  refine ⟨P_tot, by dsimp only [P_tot, EncMax, EntryMax, Vt]; fun_prop, fun w out hout => ?_⟩
+  set s := S w.length
+  have hwn := hn w.length
+  have hdn := hdepth w.length
+  have hv_le : vTime w ≤ Vt s := (hvTime w).trans <| Nat.mul_le_mul (by omega) <|
+    (hQle s.log2).trans (Nat.mul_le_mul_left cQ
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.log2_le_self s) 1) dQ))
   obtain ⟨hcnt, hmsg⟩ := hV.query_bounds w
-  obtain ⟨_, hlen, hdrop, hrep⟩ :=
-    support_runWith_ofHistoryFun_of_query_bounds (reply w) (V w) hcnt hmsg [] hout
-  simp only [List.length_nil, zero_add, List.drop_zero] at hlen hdrop
-  have hv_le : vTime w ≤ Vt (S w.length) := by
-    have hlog : (S w.length).log2 ≤ S w.length := Nat.log2_le_self _
-    have h2 : w.length + (C w.length).depth + 1 ≤ 2 * S w.length + 1 := by
-      have := hn w.length
-      have := hdepth w.length
-      omega
-    have h3 : Q (S w.length).log2 ≤ cQ * (S w.length + 1) ^ dQ :=
-      (hQle (S w.length).log2).trans
-        (Nat.mul_le_mul_left cQ (Nat.pow_le_pow_left (Nat.add_le_add_right hlog 1) dQ))
-    exact (hvTime w).trans (Nat.mul_le_mul h2 h3)
-  have hB : ∀ e ∈ out.2, e.1.length ≤ Bmax (S w.length) ∧ e.2.length ≤ Bmax (S w.length) := by
-    intro e he
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp he
-    have he1 := hdrop _ (List.getElem_mem hj)
-    have hrepj : (out.2[j]).2.length ≤ cR * (S w.length + Vt (S w.length) + 1) ^ dR := by
-      rw [hrep j hj (Nat.zero_le j)]
-      have hstep : R (S w.length + (out.2[j]).1.length) ≤ R (S w.length + Vt (S w.length)) :=
-        hmR (by omega)
-      exact ((hRle w _ (out.2[j]).1).trans hstep).trans (hRble (S w.length + Vt (S w.length)))
-    exact ⟨by dsimp only [Bmax]; omega, by dsimp only [Bmax]; omega⟩
+  obtain ⟨hlen, hall⟩ := support_runWith_ofHistoryFun_bounds (reply w)
+    (fun h m hm => (hRle w h m).trans (hmR (Nat.add_le_add_left (hm.trans hv_le) s)))
+    (V w) hcnt hmsg [] (by simp) hout
+  rw [List.length_nil, zero_add] at hlen
   refine ⟨hlen, ?_⟩
   calc ∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)
-      ≤ ∑ _k : Fin out.2.length, cP * (S w.length + EncMax (S w.length) + 1) ^ dP := by
-        refine Finset.sum_le_sum fun k _ => ?_
-        have hB' : ∀ e ∈ out.2.take k.val,
-            e.1.length ≤ Bmax (S w.length) ∧ e.2.length ≤ Bmax (S w.length) :=
-          fun e he => hB e (List.mem_of_mem_take he)
-        have hhenc := (length_encHistory_le_of_forall hB').trans
-          (Nat.mul_le_mul_right _ (by simp; omega : (out.2.take k.val).length ≤ Vt (S w.length)))
-        have hmsgk := hdrop _ (List.getElem_mem k.isLt)
+      ≤ ∑ _k : Fin out.2.length, P_prov (s + EncMax s) := Finset.sum_le_sum fun k _ => by
+        have hhenc : (encList (encProd encBits encBits) (out.2.take k.val)).length ≤
+            Vt s * (2 * EntryMax s + 1) :=
+          length_encList_le_mul (encProd encBits encBits)
+            (by rw [List.length_take]; omega) fun e he => by
+              have ⟨he1, he2⟩ := hall e (List.mem_of_mem_take he)
+              dsimp only [EntryMax]
+              enc_len
+        have hmsgk := (hall _ (List.getElem_mem k.isLt)).1
         have henc : (Interaction.encReplyInput encBits
-            (w, out.2.take k.val, (out.2[k.val]).1)).length ≤ EncMax (S w.length) := by
-          have h1 : (Interaction.encReplyInput encBits
-              (w, out.2.take k.val, (out.2[k.val]).1)).length =
-              2 * w.length + 1 +
-                (2 * (encList (encProd encBits encBits) (out.2.take k.val)).length + 1 +
-                  (out.2[k.val]).1.length) := by
-            dsimp only [Interaction.encReplyInput]
-            enc_len
-          have hwn := hn w.length
-          rw [h1]
-          dsimp only [EncMax]
-          omega
-        exact (hpTime _).trans ((hmPprov (Nat.add_le_add_left henc _)).trans (hPle _))
-    _ = out.2.length * (cP * (S w.length + EncMax (S w.length) + 1) ^ dP) := by simp
-    _ ≤ Vt (S w.length) * (cP * (S w.length + EncMax (S w.length) + 1) ^ dP) :=
-        Nat.mul_le_mul_right _ (hlen.trans hv_le)
+            (w, out.2.take k.val, (out.2[k.val]).1)).length ≤ EncMax s := by
+          dsimp only [Interaction.encReplyInput, EncMax]
+          enc_len
+        exact (hpTime _).trans (hmPprov (Nat.add_le_add_left henc s))
+    _ = out.2.length * P_prov (s + EncMax s) := by simp
+    _ ≤ Vt s * P_prov (s + EncMax s) := Nat.mul_le_mul_right _ (hlen.trans hv_le)
 
 /-! ### Headline doubly-efficient GKR theorem -/
 
 /-- **Doubly-efficient delegated GKR with internal AKS-verified prime selection**:
 for any padded uniform `LayeredCircuit` family `C` with binary-layer / unary-index polynomial-time
 wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`, and
-`poly(S n)`-time delegated line-equation checker `dl`, `primeGKRVerifier` paired with
+`poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier` paired with
 `primeHistoryProver` achieves:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
 2. deterministic honest prover per-round `ComputableInO` time

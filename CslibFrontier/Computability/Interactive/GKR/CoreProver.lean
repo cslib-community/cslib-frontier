@@ -1430,7 +1430,8 @@ private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
           (C inst.index).isWiring g r a b c)
     (hcore : ∀ w, ((∃ n, w = encNat n) ∨ (∃ ns, w = encNatList ns) ∨ w = []) →
       isCore w = true)
-    (hcheck : ∀ q : LineEquation I, q.index = inst.index → q.Correct C →
+    (hcheck : ∀ q : LineEquation I, q.index = inst.index → q.modulus = inst.modulus →
+      q.Correct C →
       ∀ (State : Type) (r : Unit × List Bool → StateT State PMF (List Bool)),
         (∀ w s, isCore w = false → r ((), w) s = PMF.pure (delReply w, s)) →
         ∀ s, ProbOracleComp.runWith r (check q) s = PMF.pure (true, s)) :
@@ -1443,7 +1444,7 @@ private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
   have : Fact inst.modulus.Prime := ⟨hp⟩
   have hm : max inst.modulus 1 = inst.modulus := max_eq_left hp.pos
   refine acceptProb_verifierWithLineCheck_of_honestProver_withCheck C check inst hmin hcorr
-    P (fun q hidx hq s => hcheck q hidx hq CoreState P.respond
+    P (fun q hidx hmod hq s => hcheck q hidx hmod hq CoreState P.respond
       (fun w s' hw0 => by simp [P, hw0]) s)
     (fun rem pt ch wait => ⟨true, rem, pt, ch, wait⟩) ?_ ?_ ?_ ?_ ?_
   · intro r _ _
@@ -1491,7 +1492,7 @@ private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
 that answers core messages (`isCore msg = true`) with `coreHistoryReply` on the filtered core
 history and delegated messages (`isCore msg = false`) with a stateless responder `delReply`
 achieves acceptance probability `1` against `verifierWithLineCheck C check inst` whenever `check`
-accepts every correct line equation using `delReply`. -/
+accepts every correct same-index, same-modulus line equation using `delReply`. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
     (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (check : LineEquation I → FunctionOracleComp Unit Bool)
@@ -1505,7 +1506,8 @@ theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
           (C inst.index).isWiring g r a b c)
     (hcore : ∀ w, ((∃ n, w = encNat n) ∨ (∃ ns, w = encNatList ns) ∨ w = []) →
       isCore w = true)
-    (hcheck : ∀ q : LineEquation I, q.index = inst.index → q.Correct C →
+    (hcheck : ∀ q : LineEquation I, q.index = inst.index → q.modulus = inst.modulus →
+      q.Correct C →
       ∀ (State : Type) (r : Unit × List Bool → StateT State PMF (List Bool)),
         (∀ w s, isCore w = false → r ((), w) s = PMF.pure (delReply w, s)) →
         ∀ s, ProbOracleComp.runWith r (check q) s = PMF.pure (true, s)) :
@@ -1539,7 +1541,7 @@ theorem acceptProb_verifierWithLineCheck_coreHistoryProver {I : Type} (C : I →
   simpa only [coreHistoryProver, ↓reduceIte, List.filter_true] using
     acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck C wiring
       (fun q => pure (check q)) (fun _ => true) (fun _ => []) inst hp hmin hcorr hw
-      (fun _ _ => rfl) fun q _ hq _ _ _ s => by simp [ProbOracleComp.runWith_pure, hcheck q hq]
+      (fun _ _ => rfl) fun q _ _ hq _ _ _ s => by simp [ProbOracleComp.runWith_pure, hcheck q hq]
 
 /-! ### Native multi-tape runtime certificates via unary size padding -/
 
