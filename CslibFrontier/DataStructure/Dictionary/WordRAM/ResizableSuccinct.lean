@@ -70,8 +70,8 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
      `.state`, and finishes with a 4-instruction output epilogue (`resizableCharge + 9` expected
      amortized instructions per operation).
    * The operation sequence `ops : List (Dynamic.Op U)` is oblivious (fixed before initialization
-     randomness), while newly grown `.state` words are filled adversarially under `CodeExecDist`
-     and immediately zeroed by `growZeroCode`.
+     randomness). Single-cell `.grow` is zero-initialized, equivalent within a factor of 2 steps
+     per grown word to uninitialized single-cell `.grow`.
 4. **Program specialization**:
    * `(subroutineCode U V w).opCode = resizableAddressSpaceOpCode` does not depend on `(U, V, w)`.
      `initCode U V w` depends on `(U, V, w)` only through the five header constants written to

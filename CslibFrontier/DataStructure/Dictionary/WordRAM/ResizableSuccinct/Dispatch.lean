@@ -1294,9 +1294,9 @@ theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
     exact ⟨y, steps, hex, hdec, compactedRep_of_split hyb hyf hval.2 hsplit_y, hy_base, hbelow⟩
 
 /-- **In-Epoch Distributional Execution (`inEpochOpCode_codeExecDist`):**
-Lifts `inEpochOpCode_demonicExec` directly to `CodeExecDist`, certifying fault-freedom across all
-adaptive adversaries, exact `CompactedRep` preservation, and `1 · OPT` peak hardware frontier
-bounded by `base + Dynamic.succinctWords 1355 441 U V w (max n n')`. -/
+Lifts `inEpochOpCode_demonicExec` directly to `CodeExecDist`, certifying fault-freedom, exact
+`CompactedRep` preservation, and `1 · OPT` peak hardware frontier bounded by
+`base + Dynamic.succinctWords 1355 441 U V w (max n n')`. -/
 theorem inEpochOpCode_codeExecDist {U V w N n n_init base : ℕ}
     {s_abs : Dictionary.State U} (o : Dynamic.Op U) {x : SData rEpoch}
     (hrep : CompactedRep U V w N n n_init base s_abs x)

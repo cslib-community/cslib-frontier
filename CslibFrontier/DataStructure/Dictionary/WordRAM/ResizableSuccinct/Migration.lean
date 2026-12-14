@@ -1528,12 +1528,14 @@ private theorem peakSeq {w n₁ n₂ : ℕ}
 private theorem constThenOpPeak {w : ℕ} {x x' : AddressSpace.Data ThreeAddressSpacePort rResize}
     {peak : ThreeAddressSpacePort → ℕ} {idx : ℕ}
     {op₂ : AddressSpace.Op (ThreeAddressSpaceSig (.readWrite .full)) .exact rResize}
-    (hfr : ∀ p, (x.addressSpaces p).frontier ≤ peak p) (hidx : Fits w idx)
+    (hfr : ∀ p, (x.addressSpaces p).frontier ≤ peak p)
+    (hfr' : ∀ p, (x'.addressSpaces p).frontier ≤ peak p) (hidx : Fits w idx)
     (heval : op₂.eval w (x.set mCur idx) = some x') :
     CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) w
       (.seq (.op (.const mCur idx)) (.op op₂)) x (fun z pk => z = x' ∧ ∀ p, pk p ≤ peak p) 2 :=
-  peakSeq (.op (by simp only [AddressSpace.Op.eval, AddressSpace.Data.put, hidx, ↓reduceIte])
-    ⟨rfl, hfr⟩) (.op heval ⟨rfl, hfr⟩)
+  peakSeq (.op (y := x.set mCur idx)
+      (by simp only [AddressSpace.Op.eval, AddressSpace.Data.put, hidx, ↓reduceIte])
+    ⟨rfl, fun p => max_le (hfr p) (hfr p)⟩) (.op heval ⟨rfl, fun p => max_le (hfr p) (hfr' p)⟩)
 
 private theorem loadInputPeak {w : ℕ} {x : AddressSpace.Data ThreeAddressSpacePort rResize}
     {peak : ThreeAddressSpacePort → ℕ} {dst : Fin rResize} {idx val : ℕ}
@@ -1542,7 +1544,7 @@ private theorem loadInputPeak {w : ℕ} {x : AddressSpace.Data ThreeAddressSpace
     CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) w
       (.seq (.op (.const mCur idx)) (.op (.load dst .input mCur))) x
       (fun z pk => z = (x.set mCur idx).set dst val ∧ ∀ p, pk p ≤ peak p) 2 :=
-  constThenOpPeak hfr hidx (by
+  constThenOpPeak hfr hfr hidx (by
     simp only [AddressSpace.Op.eval, AddressSpace.Data.set, Function.update_self, hrd,
       Option.bind_some, AddressSpace.Data.put, hval, ↓reduceIte])
 
@@ -1571,7 +1573,10 @@ private theorem storeOutputPeak {w : ℕ} {regs : Fin rResize → ℕ}
       ⟨regs, threeAddressSpaceStore st inp out⟩
       (fun z pk => z = ⟨Function.update regs mCur idx, threeAddressSpaceStore st inp out'⟩ ∧
         ∀ p, pk p ≤ peak p) 2 :=
-  constThenOpPeak hfr hidx (by
+  constThenOpPeak hfr (by
+    obtain ⟨_, _, rfl⟩ := WordRAM.AddressSpace.write?_eq_some.mp hwr
+    rintro (⟨⟩ | ⟨⟩ | ⟨⟩)
+    exacts [hfr .state, hfr .input, hfr .output]) hidx (by
     simp only [AddressSpace.Op.eval, AddressSpace.Data.set, AddressSpace.Data.setAddressSpace,
       Function.update_self, Function.update_of_ne hsrc, threeAddressSpaceStore, packDSStore, hwr,
       Option.map_some]
@@ -1606,7 +1611,8 @@ private theorem resizableInputWrapper_exec {w L_peak : ℕ} {stBank : WordRAM.Ad
   exact .of_codeExecPeak ((peakSeq (.op (y := (AddressSpace.Data.init baseStore).set mTag
       (words.getD 0 0)) (by simp only [AddressSpace.Op.eval, AddressSpace.Data.init, baseStore,
         callStore, threeAddressSpaceStore, packDSStore, hrd 0 (by decide), Option.bind_some,
-        AddressSpace.Data.put, hget 0, ↓reduceIte, AddressSpace.Data.set]) ⟨rfl, hpk⟩)
+        AddressSpace.Data.put, hget 0, ↓reduceIte, AddressSpace.Data.set])
+      ⟨rfl, fun p => max_le (hpk p) (hpk p)⟩)
     (peakSeq (step _ mArgU 1 (by decide)) (step _ mArgV 2 (by decide)))).mono
     (fun _ _ ⟨hz, hp⟩ => ⟨hz.trans (AddressSpace.Data.ext rfl (embedStore_callStore ..).symm), hp⟩)
     le_rfl)

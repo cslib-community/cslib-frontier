@@ -220,7 +220,7 @@ theorem shrinkPost {count idx one : Fin r} (hx : SingleBounded w x) (h1 : Fits w
 
 end SingleBounded
 
-/-- Deterministic demonic `CodeExecPeak` on `SCode r` with uniform `Unit` peak bound `L`. -/
+/-- Deterministic `CodeExecPeak` on `SCode r` with uniform `Unit` peak bound `L`. -/
 abbrev SingleExec {r : ℕ} (w L : ℕ) (c : SCode r) (x : SData r) (T : ℕ)
     (P : SData r → Prop) : Prop :=
   CodeExecPeak w c x (fun z pk => P z ∧ ∀ u, pk u ≤ L) T

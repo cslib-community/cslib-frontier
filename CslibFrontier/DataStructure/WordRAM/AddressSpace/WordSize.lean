@@ -658,7 +658,7 @@ private theorem wrapFromInit_execPeak {isExact : Bool} {rm : ResizeMode} {readSt
       (fun z pk => z = x1.set (dispReg1 r C) w₂ ∧ ∀ p, pk p = (tgt p).frontier) 1 :=
     .op (Data.put_eq_some.mpr
       ⟨by simpa [x1, Data.set, Data.init, hp.tgt_width .input] using fits_self w₂,
-        by simp [x1, Data.set, Data.init, hp.tgt_width .input]⟩) ⟨rfl, fun _ => rfl⟩
+        by simp [x1, Data.set, Data.init, hp.tgt_width .input]⟩) ⟨rfl, fun _ => max_self _⟩
   have hcond : (Cond.lt (dispReg1 r C) (dispReg0 r C)).Holds
       ⟨(x1.set (dispReg1 r C) w₂).regs, fun _ => 0⟩ ↔ w₂ < w₁ := by
     simp [Cond.Holds, x1, Data.set,
@@ -1097,13 +1097,13 @@ private example (isExact : Bool) :
         (fun h => by omega)).toStandard
     (C₁.initFrontier = 0 ∧ C₁.spaceBound 0 = 2 ∧ C₁.peakSpaceBound 0 3 = 2 ∧
       ∃ fin₀ tr s_fin st_fin t,
-        DemonicHaltsPeak 4 P.initProg (.init C₁.initStore)
+        HaltsPeak 4 P.initProg (.init C₁.initStore)
           (fun s pk => s = fin₀ ∧ ∀ p, pk p ≤ C₁.initPeakBound p) (C₁.initTime + 1) ∧
         C₁.ExecProgramSteps P.opProg 0 (fin₀ .state) [3] tr s_fin st_fin t ∧
         tr = [⟨3, 3, 3⟩]) ∧
     (C₂.initFrontier = 0 ∧ C₂.spaceBound 0 = 3 ∧ C₂.peakSpaceBound 0 21 = 3 ∧
       ∃ fin₀ tr s_fin st_fin t,
-        DemonicHaltsPeak 3 P.initProg (.init C₂.initStore)
+        HaltsPeak 3 P.initProg (.init C₂.initStore)
           (fun s pk => s = fin₀ ∧ ∀ p, pk p ≤ C₂.initPeakBound p) (C₂.initTime + 1) ∧
         C₂.ExecProgramSteps P.opProg 0 (fin₀ .state) [21] tr s_fin st_fin t ∧
         tr = [⟨21, 21, 21⟩]) := by
