@@ -274,6 +274,19 @@ theorem ofFn_inputState {x : List Bool} (hx : x.length ≤ m) :
   · simp [List.getD_eq_getElem?_getD, h]
   · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]
 
+/-- Trailing `false` padding does not change `inputState`. -/
+@[simp] theorem inputState_append_replicate_false (m k : ℕ) (l : List Bool) :
+    inputState m (l ++ List.replicate k false) = inputState m l := by
+  funext p
+  simp only [inputState, List.getD_eq_getElem?_getD]
+  by_cases h : p.val < l.length
+  · rw [List.getElem?_append_left h]
+  · rw [List.getElem?_append_right (by omega), List.getElem?_eq_none (by omega),
+      List.getElem?_replicate]
+    split_ifs with h'
+    · rfl
+    · rfl
+
 /-! ### Relabelled and shifted classical runs and deferred-measurement decoherence -/
 
 /-- Relabelling a well-formed classical gate list along an embedding `e` yields a well-formed

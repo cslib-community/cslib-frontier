@@ -513,8 +513,7 @@ theorem one_sub_le_acceptProb_amplify_codes {n w r : ℕ} {gs : List GateCode}
     1 - (8 / 9) ^ r ≤
       acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x := by
   rw [acceptProb_threshold_codes hw hn hgs x hx]
-  exact one_sub_le_sum_bernoulli_majority (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x)
-    hacc r
+  exact one_sub_le_sum_bernoulli_majority (acceptProb_le_one w gs x) hacc r
 
 /-- **Amplifying rejection of a circuit**: a circuit accepting `x` with probability at most `1 / 3`
 gives an amplified circuit `Amplify.codes n w (2 * r) r gs` accepting `x` with probability at most
@@ -524,7 +523,7 @@ theorem acceptProb_amplify_codes_le {n w r : ℕ} {gs : List GateCode}
     {x : List Bool} (hx : x.length = n) (hacc : acceptProb w gs x ≤ 1 / 3) :
     acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x ≤ (8 / 9) ^ r := by
   rw [acceptProb_threshold_codes hw hn hgs x hx]
-  exact sum_bernoulli_majority_le (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x) hacc r
+  exact sum_bernoulli_majority_le (acceptProb_nonneg w gs x) hacc r
 
 namespace Amplify
 

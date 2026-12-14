@@ -359,24 +359,6 @@ private theorem description_appendNot (F : UniformOracleCircuitFamily) (n ℓ : 
         instructions := (F.description n ℓ).instructions ++ [.gate ⟨false, ⟨false, 0, []⟩⟩] } :=
   rfl
 
-private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ : ‖ψ‖ = 1) :
-    measureProb ((Circuit.ofCodes m [⟨false, 0, []⟩]).eval ψ) (accepting m) =
-      1 - measureProb ψ (accepting m) := by
-  have hnot : IsClassical m [⟨false, 0, []⟩] := by
-    intro g hg
-    rw [List.mem_singleton.mp hg]
-    exact ⟨rfl, by simp [GateCode.WellFormed, hm]⟩
-  rw [Circuit.measureProb_eval_ofCodes hnot]
-  have hcompl := measureProb_compl ψ (accepting m)
-  rw [hψ, one_pow] at hcompl
-  rw [← hcompl, measureProb, ← Finset.sum_filter]
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext y
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_compl,
-    mem_accepting hm, classicalRun_cons, classicalRun_nil]
-  rw [← readBit_fin (classicalStep ⟨false, 0, []⟩ y) ⟨0, hm⟩, readBit_classicalStep]
-  simp [hm, readBit_of_lt]
-
 /-- **A final `NOT` gate on qubit `0` complements the acceptance probability.** -/
 @[simp] theorem languageAcceptProb_appendNot (F : UniformOracleCircuitFamily)
     (A : Set (List Bool)) (x : List Bool) :
@@ -389,8 +371,8 @@ private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ
     OracleCircuit.toCircuit_map_gateCode _ [⟨false, 0, []⟩]
   rw [languageAcceptProb, languageAcceptProb, F.appendNot.languageRun_eq, F.languageRun_eq,
     description_appendNot, OracleCircuit.toCircuit_append, Circuit.eval_append, hto,
-    ← F.languageRun_eq,
-    measureProb_eval_not (F.width_zero_pos x.length) _ (F.norm_languageRun A x)]
+    ← F.languageRun_eq, Quantum.measureProb_eval_not (F.width_zero_pos x.length),
+    F.norm_languageRun A x, one_pow]
 
 private theorem ofBQP_computableInPolyTime_description (F : UniformCircuitFamily) :
     ComputableInPolyTime

@@ -34,7 +34,7 @@ quantum simulators over the native finite gate set `{H, NOT, CNOT, Toffoli}` (`G
    `Universal.eval_codes_ket_apply`, simulating any `W`-qubit circuit on an arbitrary quantum state
    `ψ : Qubits W`.
 3. **Uniform verifier and `BQP` / `PromiseBQP` simulators**:
-   * `Cslib.Quantum.UniformVerifierFamily.universalSim` and `.universalSimAmplify`;
+   * `Cslib.Quantum.UniformVerifierFamily.universalSim`;
    * `Cslib.Complexity.validCircuitSet_mem_P` via `Universal.computableInPolyTime_validCircuit`;
    * `Cslib.Complexity.boundedUniversalPromise_mem_PromiseBQP` for monotone polynomial circuit
      size and width bounds `(W, S)` (using `Cslib.Complexity.PromiseBQP` from
@@ -44,8 +44,8 @@ quantum simulators over the native finite gate set `{H, NOT, CNOT, Toffoli}` (`G
 
 * `Cslib.Quantum.UniversalSim.singleCodes`, `Cslib.Quantum.UniversalSim.thresholdCodes`,
   `Cslib.Quantum.UniversalSim.amplifyCodes`: universal simulator circuits with `Q`-copy support.
-* `Cslib.Quantum.UniformVerifierFamily.universalSim`, `.universalSimAmplify`: uniform quantum
-  verifiers simulating circuit encodings from their witness register.
+* `Cslib.Quantum.UniformVerifierFamily.universalSim`: uniform quantum verifier simulating circuit
+  encodings from its witness register.
 * `Cslib.Complexity.UniversalCircuitDesc`, `Cslib.Complexity.validCircuitSet`,
   `Cslib.Complexity.BoundedUniversalInput`, `Cslib.Complexity.boundedUniversalPromise`:
   described universal circuit inputs and promise problems for bounded-size universal quantum
@@ -279,23 +279,23 @@ private theorem readBit_classicalRun_copyInCodes {N n W S Q : ℕ} (hnW : n ≤ 
     · exact Bool.and_eq_false_iff.mpr
         (Or.inl (decide_eq_false fun ⟨i, hi, h⟩ => hp ⟨q, hq, i, hi, h⟩))
 
-private theorem classicalRun_copyInCodes_anc_props {N n W S Q : ℕ} (hnW : n ≤ W)
+private theorem classicalRun_copyInCodes_inputState_props {N n W S Q : ℕ} (hnW : n ≤ W)
     (hN : ctrBase n W S Q ≤ N) {x bits : List Bool} (hx : x.length = n)
     (hbits : bits.length ≤ S * Universal.slotWidth W) :
     let X := classicalRun (copyInCodes n W S Q) (inputState N (x ++ bits))
-    (∀ i < S * Universal.slotWidth W, readBit X (n + i) = bits.getD i false) ∧
+    (∀ q : Fin Q, X ∘ blockEmb (regOff n W S q.val)
+        ((parallelLayout hN).layout q).reg_end = inputState W x) ∧
+      (∀ i < S * Universal.slotWidth W, readBit X (n + i) = bits.getD i false) ∧
       (∀ q : Fin Q, ∀ j < S, readBit X (hAncOff n W S q.val + j) = false) ∧
       (∀ q : Fin Q, ∀ k < 5, readBit X (sc0 n W S q.val + k) = false) ∧
       (∀ p, ctrBase n W S Q ≤ p → readBit X p = false) := by
   intro X
   have hlen_xb : (x ++ bits).length ≤ N := by
-    simp only [List.length_append, hx]
-    have : copyBase n W S ≤ N := hN.trans' (Nat.le_add_right _ _)
-    dsimp only [copyBase] at this
+    have hcb : copyBase n W S ≤ N := hN.trans' (Nat.le_add_right _ _)
+    simp only [List.length_append, hx, copyBase] at hcb ⊢
     omega
   have hnotin (p : ℕ) (hp : ∀ q < Q, ∀ i < n, p ≠ regOff n W S q + i) :
       readBit X p = readBit (inputState N (x ++ bits)) p := by
-    dsimp only [X]
     rw [readBit_classicalRun_copyInCodes hnW hN, ite_eq_right]
     exact fun ⟨q, hq, i, hi, hpe⟩ => hp q hq i hi hpe
   have hnonreg (q : Fin Q) (a : ℕ) (ha_lo : W ≤ a) (ha_hi : a < W + S + 5) :
@@ -306,16 +306,35 @@ private theorem classicalRun_copyInCodes_anc_props {N n W S Q : ℕ} (hnW : n �
     · by_cases hqq : q.val = q'
       · subst hqq
         omega
-      · exact block_disj hqq (by
-            simp only [regOff] at h
-            simpa only [Nat.add_assoc] using h)
-          ha_hi (by omega)
-  refine ⟨fun i hi => ?_,
+      · exact block_disj hqq (by simpa only [regOff, Nat.add_assoc] using h) ha_hi (by omega)
+  refine ⟨fun q => funext fun i => ?_, fun i hi => ?_,
     fun q j hj => by
       simpa only [hAncOff, Nat.add_assoc] using hnonreg q (W + j) (by omega) (by omega),
     fun q k hk => by
       simpa only [sc0, hAncOff, Nat.add_assoc] using hnonreg q (W + S + k) (by omega) (by omega),
     fun p hp => ?_⟩
+  · rw [Function.comp_apply, ← readBit_fin X, blockEmb_apply_val, Nat.add_comm,
+      ← readBit_fin (inputState W x)]
+    by_cases hi_n : i.val < n
+    · dsimp only [X]
+      rw [readBit_classicalRun_copyInCodes hnW hN, ite_eq_left ⟨q.val, q.isLt, i.val, hi_n, rfl⟩]
+      have hsub : regOff n W S q.val + i.val - copyBase n W S = q.val * (W + S + 5) + i.val := by
+        simp only [regOff]
+        omega
+      rw [hsub, Nat.add_comm (q.val * (W + S + 5)) i.val, Nat.add_mul_mod_self_right,
+        Nat.mod_eq_of_lt (by omega : i.val < W + S + 5),
+        readBit_inputState_of_le (by
+          simp only [List.length_append, hx, regOff, copyBase]
+          omega),
+        Bool.false_xor]
+      exact readBit_inputState_append_left (by omega) (by omega) i.isLt
+    · rw [hnotin _ fun _ _ j hj h => by
+          have := (regOff_add_eq_inj i.isLt (hj.trans_le hnW) h).2
+          omega,
+        readBit_inputState_of_le (by
+          simp only [List.length_append, hx, regOff, copyBase]
+          omega),
+        readBit_inputState_of_le (by omega)]
   · rw [hnotin _ fun q _ j _ h => by
           simp only [regOff, copyBase] at h
           omega,
@@ -331,44 +350,6 @@ private theorem classicalRun_copyInCodes_anc_props {N n W S Q : ℕ} (hnW : n �
       rw [Nat.add_mul, one_mul] at this
       simp only [ctrBase, regOff] at hp h
       omega
-
-private theorem classicalRun_copyInCodes_inputState_props {N n W S Q : ℕ} (hnW : n ≤ W)
-    (hN : ctrBase n W S Q ≤ N) {x bits : List Bool} (hx : x.length = n)
-    (hbits : bits.length ≤ S * Universal.slotWidth W) :
-    let X := classicalRun (copyInCodes n W S Q) (inputState N (x ++ bits))
-    (∀ q : Fin Q, X ∘ blockEmb (regOff n W S q.val)
-        ((parallelLayout hN).layout q).reg_end = inputState W x) ∧
-      (∀ i < S * Universal.slotWidth W, readBit X (n + i) = bits.getD i false) ∧
-      (∀ q : Fin Q, ∀ j < S, readBit X (hAncOff n W S q.val + j) = false) ∧
-      (∀ q : Fin Q, ∀ k < 5, readBit X (sc0 n W S q.val + k) = false) ∧
-      (∀ p, ctrBase n W S Q ≤ p → readBit X p = false) := by
-  intro X
-  have hlen_xb : (x ++ bits).length ≤ N := by
-    simp only [List.length_append, hx]
-    have : copyBase n W S ≤ N := hN.trans' (Nat.le_add_right _ _)
-    dsimp only [copyBase] at this; omega
-  have hreg : ∀ q : Fin Q, X ∘ blockEmb (regOff n W S q.val)
-      ((parallelLayout hN).layout q).reg_end = inputState W x := fun q => funext fun i => by
-    rw [Function.comp_apply, ← readBit_fin X, blockEmb_apply_val, Nat.add_comm]
-    by_cases hi_n : i.val < n
-    · dsimp only [X]
-      rw [readBit_classicalRun_copyInCodes hnW hN, ite_eq_left ⟨q.val, q.isLt, i.val, hi_n, rfl⟩]
-      have hsub : regOff n W S q.val + i.val - copyBase n W S = q.val * (W + S + 5) + i.val := by
-        simp only [regOff]; omega
-      rw [hsub, Nat.add_comm (q.val * (W + S + 5)) i.val, Nat.add_mul_mod_self_right,
-        Nat.mod_eq_of_lt (by omega : i.val < W + S + 5),
-        readBit_inputState_of_le (by simp only [List.length_append, hx, regOff, copyBase]; omega),
-        readBit_inputState hlen_xb, Bool.false_xor,
-        ← readBit_fin (inputState W x), readBit_inputState (by omega),
-        List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_append_left (by omega)]
-    · dsimp only [X]
-      rw [readBit_classicalRun_copyInCodes hnW hN, ite_eq_right fun ⟨_, _, j, hj, h⟩ =>
-          by have := (regOff_add_eq_inj i.isLt (hj.trans_le hnW) h).2; omega,
-        readBit_inputState_of_le (by
-          simp only [List.length_append, hx, regOff, copyBase]; omega),
-        ← readBit_fin (inputState W x), readBit_inputState_of_le (by omega)]
-  exact ⟨hreg, classicalRun_copyInCodes_anc_props hnW hN hx hbits⟩
 
 private theorem wellFormed_parallelSimCodes {N n W S Q : ℕ} (hnW : n ≤ W)
     (hN : ctrBase n W S Q ≤ N) :
@@ -632,8 +613,7 @@ theorem one_sub_le_acceptProb_amplifyCodes {n W S r : ℕ} (hW : 0 < W) (hnW : n
     1 - (8 / 9) ^ r ≤
       Quantum.acceptProb (amplifyWidth n W S r) (amplifyCodes n W S r) (x ++ bits) := by
   rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hx]
-  exact one_sub_le_sum_bernoulli_majority (acceptProb_nonneg _ _ _) (acceptProb_le_one _ _ _)
-    hacc r
+  exact one_sub_le_sum_bernoulli_majority hacc r
 
 /-- **Universal majority soundness amplification**: if `decodeCircuit W S bits` accepts `x` with
 probability at most `1 / 3`, then `amplifyCodes n W S r` accepts `x ++ bits` with probability at
@@ -645,57 +625,9 @@ theorem acceptProb_amplifyCodes_le {n W S r : ℕ} (hW : 0 < W) (hnW : n ≤ W)
     Quantum.acceptProb (amplifyWidth n W S r) (amplifyCodes n W S r) (x ++ bits) ≤
       (8 / 9) ^ r := by
   rw [amplifyWidth, amplifyCodes, acceptProb_thresholdCodes hW hnW hv hx]
-  exact sum_bernoulli_majority_le (acceptProb_nonneg _ _ _) (acceptProb_le_one _ _ _) hacc r
+  exact sum_bernoulli_majority_le hacc r
 
 /-! ### 4. Exact quantum-input universal simulation via `eval_codes_ket_apply` -/
-
-private def singleDomEmb {N witOff regOff hAncOff sc0 W S : ℕ}
-    (L : Universal.Layout N witOff regOff hAncOff sc0 W S) (freeS : Finset (Fin S)) :
-    Fin W ⊕ {j : Fin S // j ∈ freeS} ↪ Fin N where
-  toFun
-    | .inl i => ⟨regOff + i.val, Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt regOff) L.reg_end⟩
-    | .inr j => ⟨hAncOff + j.val.val,
-        Nat.lt_of_lt_of_le (Nat.add_lt_add_left j.val.isLt hAncOff) L.hAnc_end⟩
-  inj' a b h := by
-    rcases a with i₁ | j₁ <;> rcases b with i₂ | j₂
-    · exact congrArg Sum.inl (Fin.ext (Nat.add_left_cancel (congrArg Fin.val h)))
-    · exact absurd (congrArg Fin.val h) (L.reg_disj_hAnc i₁.val i₁.isLt j₂.val.val j₂.val.isLt)
-    · exact absurd (congrArg Fin.val h).symm
-        (L.reg_disj_hAnc i₂.val i₂.isLt j₁.val.val j₁.val.isLt)
-    · exact congrArg Sum.inr
-        (Subtype.ext (Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))))
-
-private theorem agreeOff_singleDomEmb_iff {N witOff regOff hAncOff sc0 W S : ℕ}
-    (L : Universal.Layout N witOff regOff hAncOff sc0 W S)
-    (bits : List Bool) (X Y : Fin N → Bool)
-    (hXhAnc : ∀ j < S, readBit X (hAncOff + j) = false) :
-    ((∀ q : Fin N, (∀ i < W, q.val ≠ regOff + i) → (∀ j < S, q.val ≠ hAncOff + j) →
-        Y q = X q) ∧
-      (∀ j < S, Universal.isActiveH W bits j = true → readBit Y (hAncOff + j) = false)) ↔
-      AgreeOff (singleDomEmb L (Finset.univ.filter fun j : Fin S =>
-        !Universal.isActiveH W bits j.val)) Y X := by
-  constructor
-  · rintro ⟨hoff, hact⟩ q hq
-    by_cases hh : ∃ j < S, q.val = hAncOff + j
-    · obtain ⟨j, hj, hqj⟩ := hh
-      have hact_j : Universal.isActiveH W bits j = true := by
-        by_contra hf
-        exact hq (.inr ⟨⟨j, hj⟩, by simp [Bool.eq_false_iff.mpr hf]⟩) (Fin.ext hqj.symm)
-      rw [← readBit_fin Y, ← readBit_fin X, hqj, hact j hj hact_j, hXhAnc j hj]
-    · push Not at hh
-      exact hoff q (fun i hi h => hq (.inl ⟨i, hi⟩) (Fin.ext h.symm)) hh
-  · intro hA
-    refine ⟨fun q hr hh => hA q fun x hx => ?_, fun j hj ha => ?_⟩
-    · rcases x with i | j
-      · exact hr i.val i.isLt (congrArg Fin.val hx).symm
-      · exact hh j.val.val j.val.isLt (congrArg Fin.val hx).symm
-    · have hjN : hAncOff + j < N := Nat.lt_of_lt_of_le (Nat.add_lt_add_left hj hAncOff) L.hAnc_end
-      rw [readBit_of_lt Y hjN, hA ⟨hAncOff + j, hjN⟩ fun x hx => ?_, ← readBit_of_lt X hjN,
-        hXhAnc j hj]
-      rcases x with i | ⟨j', hj'⟩
-      · exact L.reg_disj_hAnc i.val i.isLt j hj (congrArg Fin.val hx)
-      · have hjj : j'.val = j := Nat.add_left_cancel (congrArg Fin.val hx)
-        simp [hjj, ha] at hj'
 
 /-- Exact amplitude action of `Universal.codes` when a `W`-qubit quantum state `ψ` is embedded at
 `regOff .. regOff + W - 1`. -/
@@ -791,7 +723,8 @@ theorem measureProb_codes_embedState_swap {N witOff regOff hAncOff sc0 W S : ℕ
         (accepting W) := by
   classical
   let freeS : Finset (Fin S) := Finset.univ.filter fun j => !Universal.isActiveH W bits j.val
-  let domEmb := singleDomEmb L freeS
+  let PL := L.toParallelLayout
+  let domEmb := PL.domEmb freeS
   have hfreeS_card : freeS.card = Universal.plusCount W bits S :=
     Universal.card_filter_not_isActiveH W bits S
   have hnorm_sC : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ Universal.plusCount W bits S‖ ^ 2 =
@@ -801,39 +734,52 @@ theorem measureProb_codes_embedState_swap {N witOff regOff hAncOff sc0 W S : ℕ
   have hsw_cl : IsClassical N (swapCodes regOff) := isClassical_swapCodes hreg0 hreg_lt
   rw [Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes hsw_cl]
   let C := Circuit.ofCodes W (Universal.decodeCircuit W S bits)
-  let F (z : Fin W ⊕ {j : Fin S // j ∈ freeS} → Bool) : ℝ :=
+  let F (z : (Fin 1 × Fin W) ⊕ (Fin 1 × {j : Fin S // j ∈ freeS}) → Bool) : ℝ :=
     ((2 : ℝ) ^ Universal.plusCount W bits S)⁻¹ *
-      cond (z (.inl ⟨0, hW⟩)) (‖(C.eval ψ).ofLp (fun i => z (.inl i))‖ ^ 2) 0
+      cond (z (.inl (0, ⟨0, hW⟩))) (‖(C.eval ψ).ofLp (fun i => z (.inl (0, i)))‖ ^ 2) 0
   have hterm_Y (Y : Fin N → Bool) :
       (if classicalRun (swapCodes regOff) Y ∈ accepting N then
         ‖(Circuit.eval (Circuit.ofCodes N (Universal.codes witOff regOff hAncOff sc0 W S))
           (embedState (blockEmb regOff L.reg_end) X0 ψ)).ofLp Y‖ ^ 2 else 0) =
       if AgreeOff domEmb Y X0 then F (Y ∘ domEmb) else 0 := by
-    have hcond := agreeOff_singleDomEmb_iff L bits X0 Y hXhAnc
+    have hcond :
+        ((∀ q : Fin N, (∀ i < W, q.val ≠ regOff + i) → (∀ j < S, q.val ≠ hAncOff + j) →
+            Y q = X0 q) ∧
+          (∀ j < S, Universal.isActiveH W bits j = true → readBit Y (hAncOff + j) = false)) ↔
+          AgreeOff domEmb Y X0 :=
+      Iff.trans
+        ⟨fun h => ⟨fun p hr hh => h.1 p (fun _ => hr) (fun _ => hh), fun _ => h.2⟩,
+          fun h => ⟨fun p hr hh => h.1 p (hr 0) (hh 0), h.2 0⟩⟩
+        (PL.agreeOff_domEmb_iff bits X0 Y fun _ => hXhAnc)
     rw [eval_codes_embedState_apply L hv X0 hXwit hXhAnc hXsc ψ Y]
     by_cases hA : AgreeOff domEmb Y X0
     · have h0N : 0 < N := by omega
       have hswap : classicalRun (swapCodes regOff) Y ∈ accepting N ↔
-          (Y ∘ domEmb) (.inl ⟨0, hW⟩) = true := by
+          (Y ∘ domEmb) (.inl (0, ⟨0, hW⟩)) = true := by
         rw [mem_accepting h0N, ← readBit_fin (classicalRun _ Y) ⟨0, h0N⟩,
           readBit_classicalRun_swapCodes hreg0 hreg_lt, readBit_of_lt Y hreg_lt]
         rfl
-      have hreg_eq : Y ∘ blockEmb regOff L.reg_end = fun i => (Y ∘ domEmb) (.inl i) :=
+      have hreg_eq : Y ∘ blockEmb regOff L.reg_end = fun i => (Y ∘ domEmb) (.inl (0, i)) :=
         funext fun i => congrArg Y (Fin.ext (Nat.add_comm i.val regOff))
       rw [ite_eq_left (hcond.2 hA), ite_eq_left hA, if_congr hswap rfl rfl, hreg_eq, norm_mul,
         mul_pow, hnorm_sC]
       dsimp only [F]
-      cases (Y ∘ domEmb) (.inl ⟨0, hW⟩) <;> simp [C]
+      cases (Y ∘ domEmb) (.inl (0, ⟨0, hW⟩)) <;> simp [C]
     · simp [ite_eq_right (mt hcond.1 hA), ite_eq_right hA]
-  rw [Finset.sum_congr rfl fun Y _ => hterm_Y Y, sum_agreeOff_comp domEmb X0 F]
-  rw [← (Equiv.sumArrowEquivProdArrow _ _ Bool).symm.sum_comp, Fintype.sum_prod_type]
-  have hcard_anc : (Fintype.card ({j : Fin S // j ∈ freeS} → Bool) : ℝ) =
+  rw [Finset.sum_congr rfl fun Y _ => hterm_Y Y, sum_agreeOff_comp domEmb X0 F,
+    ← (Equiv.sumArrowEquivProdArrow _ _ Bool).symm.sum_comp, Fintype.sum_prod_type]
+  have hcard_anc : (Fintype.card ((Fin 1 × {j : Fin S // j ∈ freeS}) → Bool) : ℝ) =
       (2 : ℝ) ^ Universal.plusCount W bits S := by
     simp [hfreeS_card]
   simp only [F, Equiv.sumArrowEquivProdArrow_symm_apply_inl, Finset.sum_const, Finset.card_univ,
     nsmul_eq_mul, hcard_anc, ← mul_assoc,
     mul_inv_cancel₀ (by positivity : (2 : ℝ) ^ Universal.plusCount W bits S ≠ 0), one_mul]
-  rw [measureProb, show accepting W = Finset.univ.filter (fun u : Fin W → Bool =>
+  let eW : (Fin 1 × Fin W → Bool) ≃ (Fin W → Bool) :=
+    Equiv.arrowCongr ⟨Prod.snd, fun i => (0, i), fun ⟨_, _⟩ => Prod.ext (Subsingleton.elim _ _) rfl,
+      fun _ => rfl⟩ (Equiv.refl Bool)
+  rw [Fintype.sum_equiv eW _ (fun u => cond (u ⟨0, hW⟩) (‖(C.eval ψ).ofLp u‖ ^ 2) 0)
+      (fun _ => rfl),
+    measureProb, show accepting W = Finset.univ.filter (fun u : Fin W → Bool =>
       u ⟨0, hW⟩ = true) from Finset.ext fun u => by simp [mem_accepting hW],
     Finset.sum_filter]
   refine Finset.sum_congr rfl fun u _ => ?_
@@ -888,23 +834,6 @@ open UniversalSim
   computableInPolyTime_witnessLength := V.computableInPolyTime_witnessLength
   add_witnessLength_le := V.add_witnessLength_le
 
-private theorem measureProb_append_not {m : ℕ} (hm : 0 < m) (C : Circuit m) (ψ₀ : Qubits m) :
-    measureProb (Circuit.eval (C ++ Circuit.ofCodes m [⟨false, 0, []⟩]) ψ₀) (accepting m) =
-      ‖ψ₀‖ ^ 2 - measureProb (Circuit.eval C ψ₀) (accepting m) := by
-  have hcl : GateCode.IsClassical m [⟨false, 0, []⟩] := fun g hg => by
-    rw [List.mem_singleton.mp hg]
-    exact ⟨rfl, by simp [WellFormed, hm]⟩
-  have hnorm : ‖Circuit.eval C ψ₀‖ = ‖ψ₀‖ := LinearIsometryEquiv.norm_map _ _
-  rw [Circuit.eval_append, Circuit.measureProb_eval_ofCodes hcl, ← hnorm,
-    ← measureProb_compl (Circuit.eval C ψ₀) (accepting m), measureProb,
-    ← Finset.univ_inter (accepting m)ᶜ, ← Finset.sum_ite_mem]
-  refine Finset.sum_congr rfl fun y _ => if_congr ?_ rfl rfl
-  rw [mem_accepting hm, Finset.mem_compl, mem_accepting hm,
-    ← readBit_fin (GateCode.classicalRun [⟨false, 0, []⟩] y) ⟨0, hm⟩,
-    GateCode.classicalRun_cons, GateCode.classicalRun_nil, GateCode.readBit_classicalStep,
-    readBit_fin y ⟨0, hm⟩]
-  cases y ⟨0, hm⟩ <;> simp [hm]
-
 /-- Appending a final NOT gate on qubit `0` complements the acceptance probability relative to
 `‖ψ‖ ^ 2`. -/
 theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
@@ -922,9 +851,10 @@ theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
     LinearIsometry.norm_map _ ψ
   have hgates : V.appendNot.gates x.length = V.gates x.length ++ [⟨false, 0, []⟩] := rfl
   unfold UniformVerifierFamily.acceptProb
-  rw [hgates, Circuit.ofCodes_append,
-    measureProb_append_not (V.appendNot.width_pos x.length)]
-  exact congrArg₂ (· - ·) (congrArg (· ^ 2) hnorm) hsame
+  rw [hgates, Circuit.ofCodes_append, Circuit.eval_append,
+    Quantum.measureProb_eval_not (V.appendNot.width_pos x.length),
+    LinearIsometryEquiv.norm_map, hnorm]
+  exact congrArg (‖ψ‖ ^ 2 - ·) hsame
 
 /-- **Uniform universal quantum verifier** for polynomial-time unary parameters `(W, S)`:
 on input `x` of length `n`, it expects `S n * slotWidth (W n)` witness bits encoding a `W n`-qubit
@@ -972,75 +902,6 @@ theorem acceptProb_universalSim_encodeCircuit (W S : ℕ → ℕ)
   dsimp only [universalSim]
   rw [ofFn_circuitWitness]
   exact acceptProb_singleCodes_encodeCircuit hW_pos (hW_le x.length) hlen hgs rfl
-
-/-- **Majority-amplified uniform universal quantum verifier**: runs `2 * r n` copies of
-`universalSim` side by side on the same encoded circuit witness. -/
-@[expose] def universalSimAmplify (W S r : ℕ → ℕ)
-    (hW_pt : ComputableInPolyTime W encUnary encUnary)
-    (hS_pt : ComputableInPolyTime S encUnary encUnary)
-    (hr_pt : ComputableInPolyTime r encUnary encUnary)
-    (hW_le : ∀ n, n ≤ W n) : UniformVerifierFamily where
-  width n := amplifyWidth n (W n) (S n) (r n)
-  gates n := amplifyCodes n (W n) (S n) (r n)
-  computableInPolyTime_width := by
-    simp only [amplifyWidth, thresholdWidth, ctrBase, copyBase, Universal.slotWidth]
-    fun_prop
-  computableInPolyTime_gates := computableInPolyTime_amplifyCodes
-    (by polytime) hW_pt hS_pt hr_pt
-  le_width n := by
-    simp only [amplifyWidth, thresholdWidth, ctrBase, copyBase]
-    omega
-  width_pos n := by
-    simp only [amplifyWidth, thresholdWidth, ctrBase, copyBase]
-    omega
-  wellFormed n := wellFormed_amplifyCodes (hW_le n)
-  witnessLength n := S n * Universal.slotWidth (W n)
-  computableInPolyTime_witnessLength := by
-    simp only [Universal.slotWidth]
-    fun_prop
-  add_witnessLength_le n := by
-    simp only [amplifyWidth, thresholdWidth, ctrBase, copyBase]
-    omega
-
-theorem one_sub_le_acceptProb_universalSimAmplify (W S r : ℕ → ℕ)
-    (hW_pt : ComputableInPolyTime W encUnary encUnary)
-    (hS_pt : ComputableInPolyTime S encUnary encUnary)
-    (hr_pt : ComputableInPolyTime r encUnary encUnary)
-    (hW_le : ∀ n, n ≤ W n)
-    {x : List Bool} (hW_pos : 0 < W x.length) {gs : List GateCode}
-    (hlen : gs.length ≤ S x.length) (hgs : ∀ g ∈ gs, g.WellFormed (W x.length))
-    (hacc : 2 / 3 ≤ Quantum.acceptProb (W x.length) gs x) :
-    1 - (8 / 9) ^ r x.length ≤
-      (universalSimAmplify W S r hW_pt hS_pt hr_pt hW_le).acceptProb x
-        (ket (circuitWitness (W x.length) (S x.length) gs)) := by
-  rw [@UniformVerifierFamily.acceptProb_ket
-    (universalSimAmplify W S r hW_pt hS_pt hr_pt hW_le)
-    x (circuitWitness (W x.length) (S x.length) gs)]
-  dsimp only [universalSimAmplify]
-  rw [ofFn_circuitWitness]
-  refine one_sub_le_acceptProb_amplifyCodes hW_pos (hW_le x.length)
-    (Universal.validCircuit_encodeCircuit hgs) rfl ?_
-  rwa [Universal.decodeCircuit_encodeCircuit hlen hgs]
-
-theorem acceptProb_universalSimAmplify_le (W S r : ℕ → ℕ)
-    (hW_pt : ComputableInPolyTime W encUnary encUnary)
-    (hS_pt : ComputableInPolyTime S encUnary encUnary)
-    (hr_pt : ComputableInPolyTime r encUnary encUnary)
-    (hW_le : ∀ n, n ≤ W n)
-    {x : List Bool} (hW_pos : 0 < W x.length) {gs : List GateCode}
-    (hlen : gs.length ≤ S x.length) (hgs : ∀ g ∈ gs, g.WellFormed (W x.length))
-    (hacc : Quantum.acceptProb (W x.length) gs x ≤ 1 / 3) :
-    (universalSimAmplify W S r hW_pt hS_pt hr_pt hW_le).acceptProb x
-        (ket (circuitWitness (W x.length) (S x.length) gs)) ≤
-      (8 / 9) ^ r x.length := by
-  rw [@UniformVerifierFamily.acceptProb_ket
-    (universalSimAmplify W S r hW_pt hS_pt hr_pt hW_le)
-    x (circuitWitness (W x.length) (S x.length) gs)]
-  dsimp only [universalSimAmplify]
-  rw [ofFn_circuitWitness]
-  refine acceptProb_amplifyCodes_le hW_pos (hW_le x.length)
-    (Universal.validCircuit_encodeCircuit hgs) rfl ?_
-  rwa [Universal.decodeCircuit_encodeCircuit hlen hgs]
 
 end UniformVerifierFamily
 

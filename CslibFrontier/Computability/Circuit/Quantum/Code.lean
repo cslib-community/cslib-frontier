@@ -52,8 +52,8 @@ acceptance and rejection (`Cslib.Quantum.acceptProb_append_not`).
 * `Cslib.Quantum.splitEquiv_symm_update`: placing a classical gate that changes one bit.
 * `Cslib.Quantum.GateCode.eval_toPlacedGate_ket`: a classical gate code updates its target bit.
 * `Cslib.Quantum.acceptProb_nonneg`, `Cslib.Quantum.acceptProb_le_one`.
-* `Cslib.Quantum.acceptProb_append_not`: a final NOT on qubit `0` complements the acceptance
-  probability.
+* `Cslib.Quantum.measureProb_eval_not`, `Cslib.Quantum.acceptProb_append_not`: a final NOT on
+  qubit `0` complements the acceptance probability.
 
 ## References
 
@@ -339,30 +339,22 @@ theorem mem_accepting (hm : 0 < m) {y : Fin m → Bool} :
     y ∈ accepting m ↔ y ⟨0, hm⟩ = true := by
   simp [accepting, onesAt, hm]
 
-/-- **A final NOT on qubit `0` exchanges acceptance and rejection.** -/
-theorem acceptProb_append_not (hm : 0 < m) (gs : List GateCode) (x : List Bool) :
-    acceptProb m (gs ++ [⟨false, 0, []⟩]) x = 1 - acceptProb m gs x := by
+/-- **A NOT gate on qubit `0` complements the acceptance probability relative to `‖ψ‖ ^ 2`.** -/
+theorem measureProb_eval_not (hm : 0 < m) (ψ : Qubits m) :
+    measureProb ((Circuit.ofCodes m [⟨false, 0, []⟩]).eval ψ) (accepting m) =
+      ‖ψ‖ ^ 2 - measureProb ψ (accepting m) := by
   obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? m ⟨false, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr
       (by simp [GateCode.WellFormed, hm]))
-  set ψ := Circuit.run (Circuit.ofCodes m gs) (inputState m x)
   let flip : (Fin m → Bool) → Fin m → Bool := fun y => Function.update y ⟨0, hm⟩ (!y ⟨0, hm⟩)
-  have hflip : Function.Involutive flip := by
-    intro y
-    funext j
+  have hflip : Function.Involutive flip := fun y => funext fun j => by
     by_cases hj : j = ⟨0, hm⟩ <;> simp [flip, hj]
   have hket (z : Fin m → Bool) : g.eval (ket z) = ket (flip z) := by
     simpa only [List.all_nil, Bool.xor_true] using GateCode.eval_toPlacedGate_ket hg hm z
-  -- the NOT gate reads the amplitude of the flipped outcome
   have happly := g.eval_apply_of_involutive hflip hket ψ
-  have hrun : Circuit.run (Circuit.ofCodes m (gs ++ [⟨false, 0, []⟩])) (inputState m x) =
-      g.eval ψ := by
-    simp [Circuit.run, Circuit.eval_append, Circuit.ofCodes, hg, ψ]
-  -- the rejecting outcomes have probability one minus the acceptance probability
   have hcompl := measureProb_compl ψ (accepting m)
-  have hnorm : ‖ψ‖ = 1 := Circuit.norm_run _ _
-  rw [hnorm, one_pow] at hcompl
-  rw [acceptProb, hrun, acceptProb, ← hcompl]
+  have hof : Circuit.ofCodes m [⟨false, 0, []⟩] = [g] := by simp [Circuit.ofCodes, hg]
+  rw [hof, Circuit.eval_cons, Circuit.eval_nil, ← hcompl]
   simp only [measureProb, happly]
   refine sum_nbij' flip flip (fun y hy => ?_) (fun y hy => ?_) (fun y _ => hflip y)
     (fun y _ => hflip y) (fun y _ => rfl)
@@ -370,5 +362,11 @@ theorem acceptProb_append_not (hm : 0 < m) (gs : List GateCode) (x : List Bool) 
     simp [mem_accepting hm, flip, hy]
   · rw [mem_compl, mem_accepting hm] at hy
     simpa [mem_accepting hm, flip] using hy
+
+/-- **A final NOT on qubit `0` exchanges acceptance and rejection.** -/
+theorem acceptProb_append_not (hm : 0 < m) (gs : List GateCode) (x : List Bool) :
+    acceptProb m (gs ++ [⟨false, 0, []⟩]) x = 1 - acceptProb m gs x := by
+  rw [acceptProb, Circuit.run, Circuit.ofCodes_append, Circuit.eval_append,
+    measureProb_eval_not hm, Circuit.norm_run, one_pow, acceptProb, Circuit.run]
 
 end Cslib.Quantum

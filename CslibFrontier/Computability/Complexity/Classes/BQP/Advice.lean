@@ -18,7 +18,12 @@ import Mathlib.Tactic.Linarith
 # Quantum and classical advice classes (`BQP/poly` and `BQP/qpoly`)
 
 This module formalizes non-uniform classical and quantum advice complexity classes for quantum
-computation, consuming `Cslib.Quantum.Universal` and `Cslib.Quantum.UniversalSim`:
+computation over the library's native finite gate set `Cslib.Quantum.GateCode` (`{H, NOT, CNOT,
+Toffoli}`), consuming `Cslib.Quantum.Universal` and `Cslib.Quantum.UniversalSim`. As milestone
+class definitions for `#15216` (with `[Aaronson, quant-ph/0510230v3, §2.1 Definition 1]` separate
+polynomial-time register schedules for `QMA/poly` and `QMA/qpoly`), Solovay–Kitaev gate-set
+universality and higher upper bounds (such as Theorem 3.5 / Theorem 11) remain outside this
+module:
 
 * **`Cslib.Complexity.BQPWithClassicalAdvice`** (`BQP/poly` via uniform verifiers): problems
   decided by a polynomial-time uniform quantum verifier `V : UniformVerifierFamily` supplied with
@@ -29,7 +34,7 @@ computation, consuming `Cslib.Quantum.Universal` and `Cslib.Quantum.UniversalSim
 * **`Cslib.Complexity.BQPQCircuitPoly`**: non-uniform polynomial-size, polynomial-width quantum
   circuits supplied with a polynomial-qubit unit quantum advice state.
 * **`Cslib.Complexity.QMAWithClassicalAdvice`**, **`Cslib.Complexity.QMAQPoly`**: quantum Merlin–
-  Arthur verification with classical or quantum advice.
+  Arthur verification with separate polynomial-time unary advice and witness schedules `a` and `m`.
 
 ## Main definitions
 
@@ -218,9 +223,8 @@ private theorem classicalRun_setupCodes_glue {n W S a : ℕ} (hna : n + a ≤ W)
         · have h1 := hcopy.1 (p.val - qRegOff n W S a) hpn
           rw [Nat.add_sub_of_le hp3.1] at h1
           rw [h1, hXz_off (by omega), readBit_inputState_of_le (by omega), Bool.false_xor,
-            hXz_off (by omega), readBit_inputState (by omega), readBit_inputState (by omega),
-            List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-            List.getElem?_append_left (by omega)]
+            hXz_off (by omega)]
+          exact readBit_inputState_append_left (by omega) (by omega) (by omega)
         · rw [hcopy.2 p.val (fun i hi h => hpn (by omega)), hXz_off (by omega),
             readBit_inputState_of_le (by omega), readBit_inputState_of_le (by dsimp only; omega)]
       · rw [dite_eq_right hp3, hcopy.2 p.val (fun i hi h => hp3 ⟨by omega, by omega⟩),
@@ -292,27 +296,13 @@ private theorem embedState_combinedQAdv {n W S a : ℕ}
     embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
       embedState (blockEmb (qAdvOff n W S) hqAdv) X0 φ := by
   intro N X0 hqAdv
-  have hlen : (x ++ Universal.encodeCircuit W S gs).length = n + S * Universal.slotWidth W := by
-    simp [Universal.length_encodeCircuit, hx]
-  have h' : n + (S * Universal.slotWidth W + a) ≤ N := h
-  have hL :
-      embedState (blockEmb n h) (inputState N x) (combinedQAdv W S a gs φ) =
-        embedState ((blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h'))
-          (glue (blockEmb n h')
-            (inputState (S * Universal.slotWidth W + a) (Universal.encodeCircuit W S gs))
-            (inputState N x)) φ :=
-    embedState_embedState _ _ _ _ φ
-  rw [hL,
-    show (blockEmb (S * Universal.slotWidth W) le_rfl).trans (blockEmb n h') =
-        blockEmb (qAdvOff n W S) hqAdv from DFunLike.ext _ _ fun i =>
-      Fin.ext ((Nat.add_assoc i.val _ _).trans (congrArg (i.val + ·) (Nat.add_comm _ _)))]
-  refine congrArg (fun s => embedState _ s φ) (funext fun p => ?_)
-  simp only [glue_blockEmb_apply, X0, inputState, List.getD_eq_getElem?_getD]
-  split_ifs
-  · rw [List.getElem?_append_right (by omega), hx]
-  · by_cases hpn : p.val < n
-    · rw [List.getElem?_append_left (by omega)]
-    · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+  have hcb : (Universal.encodeCircuit W S gs).length ≤ S * Universal.slotWidth W + a := by
+    simp [Universal.length_encodeCircuit]
+  have h1 : n + (S * Universal.slotWidth W + a) ≤ N := h
+  dsimp only [combinedQAdv, witLen]
+  rw [embedState_embedState, blockEmb_trans (S * Universal.slotWidth W) n le_rfl h1 hqAdv,
+    glue_blockEmb_inputState h1 x hx, ofFn_inputState hcb, ← List.append_assoc,
+    inputState_append_replicate_false]
 
 /-- Exact simulation of any non-uniform `W n`-qubit circuit `gs` on quantum advice `φ` by
 `universalQuantumVerifier`. -/
@@ -338,30 +328,23 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
   have hna_wit : x.length + witLen (W x.length) (S x.length) (a x.length) ≤ N := by
     simp only [N, qWidth, qSc0, qHAncOff, qRegOff, qAdvOff, witLen]
     omega
-  have hLHS : (universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna).acceptProb x
-        ((universalQuantumVerifier_witnessLength W S a hW_pt hS_pt ha_pt hna x.length).symm ▸
-          combinedQAdv (W x.length) (S x.length) (a x.length) gs φ) =
-      measureProb (Circuit.eval (Circuit.ofCodes N (qSimCodes x.length (W x.length) (S x.length)
-          (a x.length)))
-        (embedState (blockEmb x.length hna_wit) (inputState N x)
-          (combinedQAdv (W x.length) (S x.length) (a x.length) gs φ))) (accepting N) := by
-    unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
-    refine UniversalSim.measureProb_eval_eq_of_eq (by dsimp [universalQuantumVerifier])
-      (by dsimp [universalQuantumVerifier])
-      (universalQuantumVerifier_witnessLength W S a hW_pt hS_pt ha_pt hna x.length) _ _
-      (fun _ _ => rfl) x _ _ (by
+  unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
+  rw [UniversalSim.measureProb_eval_eq_of_eq (hm := by dsimp [universalQuantumVerifier])
+      (gs₂ := qSimCodes x.length (W x.length) (S x.length) (a x.length))
+      (hg := by dsimp [universalQuantumVerifier])
+      (hk := universalQuantumVerifier_witnessLength W S a hW_pt hS_pt ha_pt hna x.length)
+      (e₂ := blockEmb x.length hna_wit) (he := fun _ _ => rfl)
+      (ψ₂ := combinedQAdv (W x.length) (S x.length) (a x.length) gs φ)
+      (hψ := by
         dsimp only [universalQuantumVerifier]
-        exact HEq.rfl)
-  rw [hLHS, embedState_combinedQAdv hna_wit rfl gs φ, qSimCodes, List.append_assoc,
+        exact HEq.rfl),
+    embedState_combinedQAdv hna_wit rfl gs φ, qSimCodes, List.append_assoc,
     Circuit.ofCodes_append, Circuit.eval_append,
     Circuit.eval_ofCodes_embedState (isClassical_setupCodes (hna x.length)) _ _ _ _
       (classicalRun_setupCodes_glue (hna x.length) rfl
         (Universal.length_encodeCircuit _ _ _).le) φ,
-    show blockEmb (qRegOff x.length (W x.length) (S x.length) (a x.length) + x.length) _ =
-        (blockEmb x.length (hna x.length)).trans (blockEmb _
-          (qLayout x.length (W x.length) (S x.length) (a x.length)).reg_end) from
-      DFunLike.ext _ _ fun i => Fin.ext
-        ((congrArg (i.val + ·) (Nat.add_comm _ _)).trans (Nat.add_assoc i.val _ _).symm),
+    ← blockEmb_trans x.length (qRegOff x.length (W x.length) (S x.length) (a x.length))
+      (hna x.length) (qLayout x.length (W x.length) (S x.length) (a x.length)).reg_end _,
     ← embedState_embedState]
   refine UniversalSim.measureProb_codes_embedState_swap_encodeCircuit hW_pos
     (by simp [qRegOff, qAdvOff]) (qLayout x.length (W x.length) (S x.length) (a x.length))
@@ -420,10 +403,12 @@ unit quantum advice state `φ n : Qubits (q n)`. -/
 
 /-- **`QMA/poly` (quantum Merlin–Arthur with classical advice)**: problems verified with
 completeness `2 / 3` and soundness `1 / 3` by a polynomial-time uniform quantum verifier receiving
-`a n` classical advice qubits and `m n` quantum witness qubits (`V.witnessLength n = a n + m n`). -/
+`a n` classical advice qubits and `m n` quantum witness qubits (`V.witnessLength n = a n + m n`),
+with separate polynomial-time unary register schedules `a` and `m`. -/
 @[expose] def QMAWithClassicalAdvice (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (V : UniformVerifierFamily) (a m : ℕ → ℕ)
       (hw : ∀ n, V.witnessLength n = a n + m n) (adv : ∀ n, Fin (a n) → Bool),
+    ComputableInPolyTime a encUnary encUnary ∧ ComputableInPolyTime m encUnary encUnary ∧
     ∀ a',
       let n := (enc a').length
       (a' ∈ A → ∃ φ : Qubits (m n), ‖φ‖ = 1 ∧
@@ -433,10 +418,12 @@ completeness `2 / 3` and soundness `1 / 3` by a polynomial-time uniform quantum 
 
 /-- **`QMA/qpoly` (quantum Merlin–Arthur with quantum advice)**: problems verified with completeness
 `2 / 3` and soundness `1 / 3` by a polynomial-time uniform quantum verifier receiving an `a n`-qubit
-unit quantum advice state tensored with an `m n`-qubit unit quantum witness state. -/
+unit quantum advice state tensored with an `m n`-qubit unit quantum witness state, with separate
+polynomial-time unary register schedules `a` and `m`. -/
 @[expose] def QMAQPoly (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (V : UniformVerifierFamily) (a m : ℕ → ℕ)
       (hw : ∀ n, V.witnessLength n = a n + m n) (ψ : ∀ n, Qubits (a n)),
+    ComputableInPolyTime a encUnary encUnary ∧ ComputableInPolyTime m encUnary encUnary ∧
     (∀ n, ‖ψ n‖ = 1) ∧
     ∀ a',
       let n := (enc a').length
@@ -675,25 +662,6 @@ theorem BQPPolyOn_subset_BQPQPoly (enc : α ↪ List Bool) :
     BQPPolyOn enc ⊆ BQPQPoly enc :=
   (BQPPolyOn_subset_BQPWithClassicalAdvice enc).trans (BQPWithClassicalAdvice_subset_BQPQPoly enc)
 
-/-- **`BQP ⊆ BQP/qpoly`**: uniform `BQP` lies inside `BQP/qpoly`. -/
-theorem BQP_subset_BQPQPoly (enc : α ↪ List Bool) :
-    BQP enc ⊆ BQPQPoly enc :=
-  (BQP_subset_BQPWithClassicalAdvice enc).trans (BQPWithClassicalAdvice_subset_BQPQPoly enc)
-
-private theorem cast_qubits_eq {m n : ℕ} (h : m = n) (u : Qubits m) (v : Qubits n)
-    (happly : ∀ z : Fin n → Bool, u.ofLp (z ∘ Fin.cast h) = v.ofLp z) : h ▸ u = v := by
-  subst h
-  ext z
-  exact happly z
-
-private theorem tensorState_zero_right {k : ℕ} (ψ : Qubits k) (φ : Qubits 0) :
-    Nat.add_zero k ▸ tensorState ψ φ = φ.ofLp default • ψ := by
-  refine cast_qubits_eq (Nat.add_zero k) _ _ fun z => ?_
-  have hz : (z ∘ Fin.cast (Nat.add_zero k)) ∘ Fin.natAdd k = default := Subsingleton.elim _ _
-  simp only [tensorState_apply, hz, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-  rw [mul_comm _ (φ.ofLp default)]
-  exact congrArg (fun f => φ.ofLp default * ψ.ofLp f) (funext fun j => congrArg z (Fin.ext rfl))
-
 private theorem norm_qubits_zero_default {φ : Qubits 0} (hφ : ‖φ‖ = 1) : ‖φ.ofLp default‖ = 1 := by
   have hφ_eq : φ = φ.ofLp default • ket default := by
     ext z
@@ -711,10 +679,11 @@ private theorem zeroWitness_QMA_bounds {V : UniformVerifierFamily} {x : List Boo
       V.acceptProb x (Nat.add_zero (V.witnessLength x.length) ▸ tensorState ψ φ) ≤ 1 / 3) := by
   refine ⟨fun ha => ⟨ket default, norm_ket _, ?_⟩, fun ha φ hφ => ?_⟩
   · have h1 : (ket (default : Fin 0 → Bool)).ofLp default = 1 := by rw [ket_apply, ite_eq_left rfl]
-    have h0 := (tensorState_zero_right ψ (ket default)).trans (by rw [h1, one_smul])
+    have h0 :=
+      (tensorState_zero_right (Nat.add_zero _) ψ (ket default)).trans (by rw [h1, one_smul])
     exact (h.1 ha).trans_eq (congrArg (V.acceptProb x) h0).symm
-  · have hacc := (congrArg (V.acceptProb x) (tensorState_zero_right ψ φ)).trans
-      (V.acceptProb_smul x _ _)
+  · have hacc := (congrArg (V.acceptProb x)
+        (tensorState_zero_right (Nat.add_zero _) ψ φ)).trans (V.acceptProb_smul x _ _)
     rw [norm_qubits_zero_default hφ, one_pow, one_mul] at hacc
     exact hacc.trans_le (h.2 ha)
 
@@ -723,13 +692,14 @@ theorem BQPWithClassicalAdvice_subset_QMAWithClassicalAdvice (enc : α ↪ List 
     BQPWithClassicalAdvice enc ⊆ QMAWithClassicalAdvice enc := by
   rintro A ⟨V, adv, hV⟩
   exact ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, adv,
-    fun a => zeroWitness_QMA_bounds (hV a)⟩
+    V.computableInPolyTime_witnessLength, by polytime, fun a => zeroWitness_QMA_bounds (hV a)⟩
 
 /-- **`BQP/qpoly ⊆ QMA/qpoly`**: a `BQP/qpoly` verifier uses zero quantum witness qubits. -/
 theorem BQPQPoly_subset_QMAQPoly (enc : α ↪ List Bool) :
     BQPQPoly enc ⊆ QMAQPoly enc := by
   rintro A ⟨V, ψ, hψ, hV⟩
-  exact ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, ψ, hψ,
+  exact ⟨V, V.witnessLength, fun _ => 0, fun n => (Nat.add_zero _).symm, ψ,
+    V.computableInPolyTime_witnessLength, by polytime, hψ,
     fun a => zeroWitness_QMA_bounds (hV a)⟩
 
 /-- **`QMA ⊆ QMA/poly`**: ignoring zero-qubit classical advice embeds `QMA` into `QMA/poly`. -/
@@ -737,28 +707,15 @@ theorem QMA_subset_QMAWithClassicalAdvice (enc : α ↪ List Bool) :
     QMA enc ⊆ QMAWithClassicalAdvice enc := by
   rintro A ⟨V, hV⟩
   refine ⟨V, fun _ => 0, V.witnessLength, fun n => (Nat.zero_add _).symm, fun _ _ => false,
-    fun a => ?_⟩
-  have htens (n : ℕ) (φ : Qubits (V.witnessLength n)) :
-      (Nat.zero_add (V.witnessLength n) ▸
-        tensorState (ket (fun _ : Fin 0 => false)) φ) = φ := by
-    refine cast_qubits_eq _ _ _ fun z => ?_
-    have h0 : (z ∘ Fin.cast (Nat.zero_add (V.witnessLength n))) ∘
-          Fin.castAdd (V.witnessLength n) =
-        fun _ : Fin 0 => false := Subsingleton.elim _ _
-    simp only [tensorState_apply, h0, ket_apply, ↓reduceIte, one_mul]
-    exact congrArg φ.ofLp (funext fun j => congrArg z (Fin.ext (Nat.zero_add j.val)))
-  simpa [htens] using hV a
+    by polytime, V.computableInPolyTime_witnessLength, fun a => ?_⟩
+  have hket0 : (ket (fun _ : Fin 0 => false)).ofLp default = 1 := by rw [ket_apply, ite_eq_left rfl]
+  simpa only [tensorState_zero_left (Nat.zero_add _), hket0, one_smul] using hV a
 
 /-- **`QMA/poly ⊆ QMA/qpoly`**: classical advice embeds as basis states. -/
 theorem QMAWithClassicalAdvice_subset_QMAQPoly (enc : α ↪ List Bool) :
     QMAWithClassicalAdvice enc ⊆ QMAQPoly enc := by
-  rintro A ⟨V, a, m, hw, adv, hV⟩
-  exact ⟨V, a, m, hw, fun n => ket (adv n), fun n => norm_ket (adv n), hV⟩
-
-/-- **`QMA ⊆ QMA/qpoly`**. -/
-theorem QMA_subset_QMAQPoly (enc : α ↪ List Bool) :
-    QMA enc ⊆ QMAQPoly enc :=
-  (QMA_subset_QMAWithClassicalAdvice enc).trans (QMAWithClassicalAdvice_subset_QMAQPoly enc)
+  rintro A ⟨V, a, m, hw, adv, ha, hm, hV⟩
+  exact ⟨V, a, m, hw, fun n => ket (adv n), ha, hm, fun n => norm_ket (adv n), hV⟩
 
 /-! ### 8. Closure under complement -/
 

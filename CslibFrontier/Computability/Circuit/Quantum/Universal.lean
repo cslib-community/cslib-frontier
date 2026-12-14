@@ -1782,9 +1782,20 @@ theorem eval_parallel_codes_ket_apply {N witOff W S Q : ℕ}
     · rw [ih hnd_l Z, ite_eq_right hZl, zero_mul]
       split_ifs <;> first | rfl | exact absurd ((hiff Z).2 ⟨‹_›, ‹_›⟩).1 hZl
 
+/-- View a single `Layout` as a `1`-copy `ParallelLayout`. -/
+def Layout.toParallelLayout {N witOff regOff hAncOff sc0 W S : ℕ}
+    (L : Layout N witOff regOff hAncOff sc0 W S) :
+    ParallelLayout N witOff W S 1 (fun _ => regOff) (fun _ => hAncOff) (fun _ => sc0) where
+  layout _ := L
+  reg_disj_reg q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
+  reg_disj_hAnc_ne q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
+  reg_disj_sc_ne q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
+  hAnc_disj_hAnc q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
+  hAnc_disj_sc_ne q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
+
 /-- Wire embedding of all data registers and free (`|+⟩`) Hadamard ancillas for a parallel
 layout. -/
-private def ParallelLayout.domEmb {N witOff W S Q : ℕ} {regOff hAncOff sc0 : Fin Q → ℕ}
+@[expose] def ParallelLayout.domEmb {N witOff W S Q : ℕ} {regOff hAncOff sc0 : Fin Q → ℕ}
     (L : ParallelLayout N witOff W S Q regOff hAncOff sc0) (freeS : Finset (Fin S)) :
     (Fin Q × Fin W) ⊕ (Fin Q × {j : Fin S // j ∈ freeS}) ↪ Fin N :=
   ⟨fun x => match x with
@@ -1807,7 +1818,7 @@ private def ParallelLayout.domEmb {N witOff W S Q : ℕ} {regOff hAncOff sc0 : F
 
 /-- Equivalence between the support condition of `eval_parallel_codes_ket_apply` and `AgreeOff`
 outside `ParallelLayout.domEmb`. -/
-private theorem ParallelLayout.agreeOff_domEmb_iff {N witOff W S Q : ℕ}
+theorem ParallelLayout.agreeOff_domEmb_iff {N witOff W S Q : ℕ}
     {regOff hAncOff sc0 : Fin Q → ℕ}
     (L : ParallelLayout N witOff W S Q regOff hAncOff sc0)
     (bits : List Bool) (X Y : Fin N → Bool)

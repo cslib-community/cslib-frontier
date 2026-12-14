@@ -61,7 +61,6 @@ Taking `r = 6 q` gives the error `2^{-q}`.
 
 * `Cslib.Quantum.QMAAmplify.codes`: the gate codes of the amplified verifier.
 * `Cslib.Quantum.UniformVerifierFamily.amplify`: the amplified verifier family.
-* `Cslib.Quantum.tensorPowerQubits`: the `k`-fold tensor power of a qubit state.
 
 ## Main results
 
@@ -660,42 +659,6 @@ theorem acceptProb_amplify_le {r : ℕ → ℕ} (hr : ComputableInPolyTime r enc
   exact ⟨mem_univ _, hu.2.le⟩
 
 end UniformVerifierFamily
-
-/-- The `k`-fold tensor power `ψ^{⊗ k}` of an `m`-qubit state `ψ`. -/
-noncomputable def tensorPowerQubits (k m : ℕ) (ψ : Qubits m) : Qubits (k * m) :=
-  WithLp.toLp 2 fun Z => ∏ j : Fin k, ψ.ofLp (BitString.blocksEquiv Z j)
-
-/-- A tensor power of a unit state is a unit state. -/
-theorem norm_tensorPowerQubits {k m : ℕ} {ψ : Qubits m} (hψ : ‖ψ‖ = 1) :
-    ‖tensorPowerQubits k m ψ‖ = 1 := by
-  have hψsum : ∑ w, ‖ψ.ofLp w‖ ^ 2 = 1 := by
-    rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
-  have hsq : ‖tensorPowerQubits k m ψ‖ ^ 2 = 1 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    calc ∑ Z, ‖(tensorPowerQubits k m ψ).ofLp Z‖ ^ 2
-        = ∑ u : Fin k → Fin m → Bool, ∏ j, ‖ψ.ofLp (u j)‖ ^ 2 :=
-          Fintype.sum_equiv BitString.blocksEquiv _ _ fun Z => by
-            dsimp [tensorPowerQubits]
-            rw [prod_pow, ← norm_prod]
-      _ = 1 := by rw [← Fintype.sum_pow (fun w => ‖ψ.ofLp w‖ ^ 2), hψsum, one_pow]
-  exact (pow_eq_one_iff_of_nonneg (norm_nonneg _) two_ne_zero).mp hsq
-
-/-- The `k`-fold tensor power of a basis state `|z⟩` is the basis state with `z` in every block.
--/
-theorem tensorPowerQubits_ket {k m : ℕ} (z : Fin m → Bool) :
-    tensorPowerQubits k m (ket z) = ket (BitString.blocksEquiv.symm fun _ => z) := by
-  ext Z
-  rw [tensorPowerQubits, ket_apply]
-  by_cases hZ : Z = BitString.blocksEquiv.symm fun _ => z
-  · subst hZ
-    simp only [BitString.blocksEquiv.apply_symm_apply, ket_apply, ↓reduceIte, prod_const_one]
-  · have hne : ∃ j : Fin k, BitString.blocksEquiv Z j ≠ z := by
-      by_contra hall
-      push Not at hall
-      exact hZ (BitString.blocksEquiv.injective (by simpa [funext_iff] using hall))
-    obtain ⟨j, hj⟩ := hne
-    simp only [ket_apply, hZ, ↓reduceIte]
-    exact prod_eq_zero (mem_univ j) (by simp only [hj, ↓reduceIte])
 
 namespace UniformVerifierFamily
 
