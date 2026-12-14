@@ -278,8 +278,11 @@ noncomputable def combinedQAdv (W S a : ℕ) (gs : List GateCode) (φ : Qubits a
     (inputState (S * Universal.slotWidth W + a) (Universal.encodeCircuit W S gs)) φ
 
 theorem norm_combinedQAdv {W S a : ℕ} (gs : List GateCode) {φ : Qubits a} (hφ : ‖φ‖ = 1) :
-    ‖combinedQAdv W S a gs φ‖ = 1 := by
-  simpa only [combinedQAdv, witLen, LinearIsometry.norm_map] using hφ
+    ‖combinedQAdv W S a gs φ‖ = 1 :=
+  (LinearIsometry.norm_map
+    (embedState (blockEmb (S * Universal.slotWidth W) le_rfl)
+      (inputState (S * Universal.slotWidth W + a) (Universal.encodeCircuit W S gs)))
+    φ).trans hφ
 
 private theorem embedState_combinedQAdv {n W S a : ℕ}
     (h : n + witLen W S a ≤ qWidth n W S a)
