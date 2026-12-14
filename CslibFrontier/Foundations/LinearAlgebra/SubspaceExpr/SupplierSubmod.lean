@@ -12,7 +12,6 @@ import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
 import CslibFrontier.Foundations.Analysis.Convex.OneSidedDeriv
 import Mathlib.Analysis.Calculus.Deriv.Shift
 import Mathlib.Topology.Algebra.Module.Cardinality
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Diminishing increments of the threshold rank
