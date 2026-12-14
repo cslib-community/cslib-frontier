@@ -984,7 +984,8 @@ open scoped NNReal
 
 /-- Dual-mode DDH and messy CRS protocols instantiate cleanly over `schnorrGroups` on `UCCRS.d23`
 with exact sampler call budgets (`2 * (κ + |encNat 11|)` and `3 * (κ + |encNat 11|)`), strict-PPT
-certificates, polynomially bounded reply cap, and concrete `< 1` additive loss at `κ = 3`. -/
+certificates, polynomially bounded reply cap, and concrete `< 1` regime for
+`dualModeCRSConcreteBound` at `κ = 3, εDDH = 1 / 8`. -/
 example :
     (∀ κ C, (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1 κ C).IsBounded
       (2 * (κ + (encNat (schnorrGroups.order UCCRS.d23)).length))) ∧
@@ -995,12 +996,14 @@ example :
     ((fcrs 1 (dualModeMessySample schnorrGroups UCCRS.constD23)).IsPPT
       (crsPartyPort 1 crsTripleDecoder) (crsBackPort crsTripleDecoder)) ∧
     PolynomiallyBounded (fun κ => dualModeCRSReplyCap schnorrGroups (UCCRS.constD23 κ)) ∧
-    (5 / (2 : ℝ≥0) ^ 3 < 1) := by
+    (∀ B : ControlProfile, dualModeCRSConcreteBound (fun _ _ => (1 / 8 : ℝ≥0)) 3 B < 1) := by
   refine ⟨fun κ C => dualModeDDHCRSProtocol_isBounded schnorrGroups UCCRS.constD23 1 κ C,
     fun κ C => dualModeMessyCRSProtocol_isBounded schnorrGroups UCCRS.constD23 1 κ C,
     dualModeDDHFcrs_isPPT schnorrGroups (.const UCCRS.d23),
     dualModeMessyFcrs_isPPT schnorrGroups (.const UCCRS.d23),
-    polynomiallyBounded_dualModeCRSReplyCap schnorrGroups (.const UCCRS.d23), by norm_num⟩
+    polynomiallyBounded_dualModeCRSReplyCap schnorrGroups (.const UCCRS.d23), fun _ => by
+      dsimp only [dualModeCRSConcreteBound]
+      norm_num⟩
 
 /-- Concrete `1`-call (`ucWithinCalls ... 1`) separation on `UCCRS.d23` (`order = 11`): at `κ = 3`
 and `qZ = 1`, `1 - (11⁻¹ + 1 / 2 ^ 3) > 1 / 2`, so no unbounded simulator `S` achieves constant

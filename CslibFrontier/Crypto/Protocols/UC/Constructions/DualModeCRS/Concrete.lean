@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -39,8 +38,7 @@ separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `C
 * **Single-session local `fcrs` model**: static corruption `C : Finset (Fin n)`, eager single-shot
   CRS sampling in `init`, pullable party and backdoor ports, and approximate exponent sampling via
   `PrimeOrderGroupFamily.sampleExp` (`1 / 2 ^ κ` statistical error per draw).
-* **No constructed-reduction premises**: the finite-control DDH transfer
-  (`dualModeCRS_dummy_advantage_of_ddhControlWithin`, `dualModeCRS_advantage_of_ddhControlWithin`)
+* **No constructed-reduction premises**: `dualModeCRS_advantage_of_ddhControlWithin`
   takes only `PrimeOrderGroupFamily.WithinDDHControl` DDH security plus `Z.IsPPT` and
   `IsPPTOn encUnary encBits draw`, extracting a uniform `ControlProfile` `B` with
   `PolynomiallyBounded B.profile` directly from `isPPT_dualModeCRSDistinguisher`.
@@ -71,10 +69,10 @@ separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `C
   `Cslib.Crypto.Protocols.UC.dualModeCRSRuntimeSource`,
   `Cslib.Crypto.Protocols.UC.dualModeCRSRuntimeTarget`: asymptotic and `RuntimeBudget`-indexed UC
   profiles for dual-mode `fcrs`.
-* `Cslib.Crypto.Protocols.UC.fixedFcrsMachine`, `Cslib.Crypto.Protocols.UC.ddhCRS`,
+* `Cslib.Crypto.Protocols.UC.fixedFcrsMachine`,
   `Cslib.Crypto.Protocols.UC.dualModeCRSDistinguisher`,
   `Cslib.Crypto.Protocols.UC.dualModeCRSConcreteBound`: explicit fixed-CRS execution machine,
-  clamped DDH-to-CRS converter, DDH distinguisher, and concrete error surface
+  DDH distinguisher (over `DualModeCRS.ddhCRS`), and concrete error surface
   `εDDH κ B + 5 / 2 ^ κ`.
 * `Cslib.Crypto.Protocols.UC.dualModeCRSSepEnv`, `Cslib.Crypto.Protocols.UC.dualModeZeroEnv`:
   `1`-call statistical and uniform strict-PPT `RuntimeBudget` separation environments.
@@ -95,8 +93,7 @@ separation/sharpness witnesses for the shared dual-mode DDH CRS samplers over `C
   `Cslib.Crypto.Protocols.UC.advantage_dualModeCRS_le`,
   `Cslib.Crypto.Protocols.UC.isPPT_dualModeCRSDistinguisher`: pointwise DDH advantage reduction
   (`+ 5 / 2 ^ κ`) and uniform strict-PPT certificate for `dualModeCRSDistinguisher`.
-* `Cslib.Crypto.Protocols.UC.dualModeCRS_dummy_advantage_of_ddhControlWithin`,
-  `Cslib.Crypto.Protocols.UC.dualModeCRS_advantage_of_ddhControlWithin`,
+* `Cslib.Crypto.Protocols.UC.dualModeCRS_advantage_of_ddhControlWithin`,
   `Cslib.Crypto.Protocols.UC.dualModeCRS_emulatesOn_of_ddhControlWithin`,
   `Cslib.Crypto.Protocols.UC.dualModeMessy_emulatesOn_dualModeDDH_of_ddhControlWithin`:
   finite-control DDH transfer and bidirectional asymptotic `Computational.EmulatesOn` recovery.
@@ -180,19 +177,14 @@ private abbrev dualModeCRSWire (n : ℕ) [NeZero n] :
 @[expose] noncomputable def dualModeCRSReplyCap (F : PrimeOrderGroupFamily) (desc : F.Desc) : ℕ :=
   5 * F.elemLenBound desc + 4
 
-private theorem length_encCRSTriple_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
-    (encCRSTriple (clampCRS bound crs)).length ≤ 5 * bound + 2 := by
-  have hlen := length_clampCRS_le bound crs
-  rw [length_encCRSTriple]
+private theorem length_encCRSTriple_ddhCRS_le (F : PrimeOrderGroupFamily) (x : F.DDHInput) :
+    (encCRSTriple (ddhCRS F x)).length ≤ 5 * F.elemLenBound x.groupParameters + 2 := by
+  rw [ddhCRS, length_encCRSTriple]
+  have h1 := F.length_encode_le_elemLenBound x.groupParameters x.leftPublic
+  have h2 := F.length_encode_le_elemLenBound x.groupParameters x.rightPublic
+  have h3 := F.length_encode_le_elemLenBound x.groupParameters x.candidateShared
+  dsimp only
   omega
-
-/-- Every canonical exponent CRS triple `crsOfExponents F desc x s t` has encoded length at most
-`5 * F.elemLenBound desc + 2`. -/
-theorem length_encCRSTriple_crsOfExponents_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) :
-    (encCRSTriple (crsOfExponents F desc x s t)).length ≤ 5 * F.elemLenBound desc + 2 := by
-  simpa only [clampCRS_crsOfExponents] using
-    length_encCRSTriple_clampCRS_le (F.elemLenBound desc) (crsOfExponents F desc x s t)
 
 /-- When `d` is computable in polynomial time from the unary security parameter,
 `fun κ => dualModeCRSReplyCap F (d κ)` is polynomially bounded. -/
@@ -473,13 +465,6 @@ theorem advantage_dualModeMessy_uniform_le (F : PrimeOrderGroupFamily) (d : ℕ 
 
 /-! ### 3. Explicit finite-control DDH reduction and transfer (no constructed premises) -/
 
-/-- Clamped `CRSTriple` built from a DDH challenge `x : F.DDHInput`. -/
-@[expose] noncomputable def ddhCRS (F : PrimeOrderGroupFamily) (x : F.DDHInput) : CRSTriple :=
-  clampCRS (F.elemLenBound x.groupParameters)
-    { h := F.encode x.groupParameters x.leftPublic
-      u := F.encode x.groupParameters x.rightPublic
-      v := F.encode x.groupParameters x.candidateShared }
-
 /-- Explicit DDH distinguisher running `Z` against `fixedFcrsMachine` with `ddhCRS` and
 auxiliary-input sampler `draw`. -/
 @[expose] noncomputable def dualModeCRSDistinguisher (F : PrimeOrderGroupFamily) {n : ℕ}
@@ -494,7 +479,7 @@ private theorem ddhCRS_exponents (F : PrimeOrderGroupFamily) (κ : ℕ) (desc : 
     (a b c : ZMod (F.order desc)) :
     ddhCRS F ⟨⟨κ, desc, a • F.generator desc, b • F.generator desc⟩, c • F.generator desc⟩ =
       crsOfExponents F desc a b c :=
-  clampCRS_crsOfExponents F desc a b c
+  rfl
 
 private theorem eval_dualModeCRSDistinguisher_ddhReal (F : PrimeOrderGroupFamily) {n : ℕ}
     (d : ℕ → F.Desc) (C : Finset (Fin n))
@@ -628,7 +613,7 @@ private theorem length_dualModeCRSOracle_le (F : PrimeOrderGroupFamily) {n : ℕ
       dualModeCRSReplyCap F a.1.groupParameters := by
   have hcrs : (encCRSTriple (ddhCRS F a.1)).length ≤
       5 * F.elemLenBound a.1.groupParameters + 2 :=
-    length_encCRSTriple_clampCRS_le (F.elemLenBound a.1.groupParameters) _
+    length_encCRSTriple_ddhCRS_le F a.1
   rcases (dualModeCRSWire n).decodeQuery req.1 req.2 with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩
   · by_cases hi : i ∈ C <;>
       · simp only [hi, ↓reduceIte]
@@ -645,11 +630,7 @@ private theorem length_dualModeCRSOracle_le (F : PrimeOrderGroupFamily) {n : ℕ
     enc_len
 
 private theorem computableInPolyTime_dualModeCRSOracle_party (F : PrimeOrderGroupFamily)
-    {n : ℕ} [NeZero n] (C : Finset (Fin n))
-    (hcrs : ComputableInPolyTime (fun p : (F.DDHInput × List Bool) ×
-        ((dualModeCRSWire n).Channel × List Bool) × Unit => ddhCRS F p.1.1)
-      (encHandlerCall (encProd F.encDDHInput encBits) (encFinite (dualModeCRSWire n).Channel)
-        encUnit) encCRSTriple) :
+    {n : ℕ} [NeZero n] (C : Finset (Fin n)) :
     ComputableInPolyTime (fun p : (F.DDHInput × List Bool) ×
         ((dualModeCRSWire n).Channel × List Bool) × Unit =>
       (match (dualModeCRSWire n).decodeQuery (.inl ()) p.2.1.2 with
@@ -701,11 +682,7 @@ private theorem computableInPolyTime_dualModeCRSOracle_party (F : PrimeOrderGrou
       encProd_apply, encBits_apply, encUnit_apply, hdec]
 
 private theorem computableInPolyTime_dualModeCRSOracle_net (F : PrimeOrderGroupFamily)
-    {n : ℕ} [NeZero n] (C : Finset (Fin n))
-    (hcrs : ComputableInPolyTime (fun p : (F.DDHInput × List Bool) ×
-        ((dualModeCRSWire n).Channel × List Bool) × Unit => ddhCRS F p.1.1)
-      (encHandlerCall (encProd F.encDDHInput encBits) (encFinite (dualModeCRSWire n).Channel)
-        encUnit) encCRSTriple) :
+    {n : ℕ} [NeZero n] (C : Finset (Fin n)) :
     ComputableInPolyTime (fun p : (F.DDHInput × List Bool) ×
         ((dualModeCRSWire n).Channel × List Bool) × Unit =>
       (match (dualModeCRSWire n).decodeQuery (.inr ()) p.2.1.2 with
@@ -732,7 +709,8 @@ private theorem computableInPolyTime_dualModeCRSOracle_net (F : PrimeOrderGroupF
     (ComputableInPolyTime.of_finite (encOut := encBool) (fun i : Fin n => decide (i ∈ C))
       (encIn := encFinEnum (Fin n))).comp (by polytime)
   have hcrsL : ComputableInPolyTime (fun p : E × (Fin n × Unit) => ddhCRS F p.1.1.1)
-      (encProd eH (encProd (encFinEnum (Fin n)) encUnit)) encCRSTriple := hcrs.comp (by fun_prop)
+      (encProd eH (encProd (encFinEnum (Fin n)) encUnit)) encCRSTriple :=
+    computableInPolyTime_ddhCRS F (x := fun p : E × (Fin n × Unit) => p.1.1.1) (by polytime)
   have hoptL : ComputableInPolyTime
       (fun p : E × (Fin n × Unit) =>
         if decide (p.2.1 ∈ C) then some (ddhCRS F p.1.1.1) else (none : Option CRSTriple))
@@ -747,7 +725,8 @@ private theorem computableInPolyTime_dualModeCRSOracle_net (F : PrimeOrderGroupF
       hoptL).of_enc_eq fun p => by
         simp only [encOut, Function.comp_apply, decide_eq_true_eq]
   have hcrsR : ComputableInPolyTime (fun p : E × Unit => ddhCRS F p.1.1.1)
-      (encProd eH encUnit) encCRSTriple := hcrs.comp (by fun_prop)
+      (encProd eH encUnit) encCRSTriple :=
+    computableInPolyTime_ddhCRS F (x := fun p : E × Unit => p.1.1.1) (by polytime)
   have hright : ComputableInPolyTime
       (fun p : E × Unit => (Sum.inr (ddhCRS F p.1.1.1) : Option CRSTriple ⊕ CRSTriple))
       (encProd eH encUnit) encOut :=
@@ -786,14 +765,6 @@ private theorem isPPTOn_dualModeCRSOracle (F : PrimeOrderGroupFamily) {n : ℕ} 
         dualModeCRSOracle F C p.1 p.2.1 p.2.2) := by
   let eH := encHandlerCall (encProd F.encDDHInput encBits)
     (encFinite (dualModeCRSWire n).Channel) encUnit
-  have hx : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
-        p.1.1) eH F.encDDHInput := by polytime
-  have hcrs : ComputableInPolyTime (fun p => ddhCRS F p.1.1) eH encCRSTriple :=
-    computableInPolyTime_clampCRS
-      (F.computableInPolyTime_elemLenBound (F.encDDHInput_groupParameters_polyTime hx))
-      (encCRSTriple_mk_polyTime (F.encDDHInput_leftPublic_polyTime hx)
-        (F.encDDHInput_rightPublic_polyTime hx) (F.encDDHInput_candidateShared_polyTime hx))
   have htag : ComputableInPolyTime
       (fun p : (F.DDHInput × List Bool) × ((dualModeCRSWire n).Channel × List Bool) × Unit =>
         p.2.1.1) eH (encFinite (dualModeCRSWire n).Channel) := by polytime
@@ -811,8 +782,8 @@ private theorem isPPTOn_dualModeCRSOracle (F : PrimeOrderGroupFamily) {n : ℕ} 
           (dualModeCRSWire n).reply (.inr (.inr ())) (.inr (ddhCRS F p.1.1)), ()))
     htag fun c => ?_
   rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · exact computableInPolyTime_dualModeCRSOracle_party F C hcrs
-  · exact computableInPolyTime_dualModeCRSOracle_net F C hcrs
+  · exact computableInPolyTime_dualModeCRSOracle_party F C
+  · exact computableInPolyTime_dualModeCRSOracle_net F C
 
 private theorem runWith_dualModeCRSOracle_lowerQuery (F : PrimeOrderGroupFamily) {n : ℕ} [NeZero n]
     (C : Finset (Fin n)) (x : F.DDHInput) (z : List Bool)
@@ -894,37 +865,6 @@ approximation error `5 / 2 ^ κ`. -/
 @[expose] noncomputable def dualModeCRSConcreteBound (εDDH : ℕ → ControlProfile → ℝ≥0)
     (κ : ℕ) (B : ControlProfile) : ℝ≥0 :=
   εDDH κ B + 5 / (2 : ℝ≥0) ^ κ
-
-/-- **Finite-control DDH transfer (dummy adversary, no constructed-reduction premise)**:
-given any finite-control DDH bound `εDDH` over `PrimeOrderGroupFamily.WithinDDHControl F`, any
-strict-PPT environment `Z` (`hZ`), and any strict-PPT auxiliary-input sampler `draw` (`hdraw`),
-extracts a uniform `ControlProfile` `B` with `PolynomiallyBounded B.profile` such that the UC
-mode-switch advantage is at most `dualModeCRSConcreteBound εDDH κ B` for all `κ`. -/
-theorem dualModeCRS_dummy_advantage_of_ddhControlWithin (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {n : ℕ} [NeZero n] {εDDH : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin
-      (F.ddhRealGame (fun k => PMF.pure (d k)))
-      (F.ddhRandomGame (fun k => PMF.pure (d k)))
-      (PrimeOrderGroupFamily.WithinDDHControl F) εDDH)
-    (C : Finset (Fin n))
-    {Z : Environment n Unit CRSTriple (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple)}
-    {draw : ℕ → ProbComp (List Bool)}
-    (hZ : Z.IsPPT (crsPartyPort n crsTripleDecoder) (dualModeCRSRoutedNetPort n))
-    (hdraw : IsPPTOn encUnary encBits draw) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ κ, Game.advantage
-        (Computational.sampled (exec (dualModeDDHCRSProtocol F d n)
-          (dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
-          C Z) draw κ)
-        (Computational.sampled (exec (dualModeMessyCRSProtocol F d n)
-          (dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
-          C Z) draw κ) ≤
-        dualModeCRSConcreteBound εDDH κ B := by
-  obtain ⟨B, hB_poly, hB_ctrl⟩ :=
-    exists_withinControlProfile_of_isPPTOn (isPPT_dualModeCRSDistinguisher F C hZ hdraw)
-  refine ⟨B, hB_poly, fun κ => ?_⟩
-  exact (advantage_dualModeCRS_dummy_le F d C Z draw κ).trans
-    (add_le_add (hDDH κ B (dualModeCRSDistinguisher F C Z draw) (hB_ctrl κ)) le_rfl)
 
 /-- **Finite-control DDH transfer (arbitrary admissible adversary `A`, no constructed-reduction
 premise)**: transfers `PrimeOrderGroupFamily.WithinDDHControl F` directly to `S = A` for any `hA`
