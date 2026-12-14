@@ -83,10 +83,12 @@ variable {I_cur I_prev cap : ℕ}
 def dom (w : WaitingList I_cur I_prev cap) : Finset (Fin (2 ^ I_cur)) :=
   (w.entries.map Prod.fst).toFinset
 
+@[scoped grind =]
 theorem mem_dom_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     k ∈ w.dom ↔ k ∈ w.entries.map Prod.fst :=
   List.mem_toFinset
 
+@[scoped grind =]
 theorem card_dom (w : WaitingList I_cur I_prev cap) :
     w.dom.card = w.entries.length := by
   rw [dom, List.toFinset_card_of_nodup w.nodup_fst, List.length_map]
@@ -95,13 +97,15 @@ theorem card_dom_le (w : WaitingList I_cur I_prev cap) :
     w.dom.card ≤ cap :=
   w.card_dom ▸ w.len_le
 
+scoped grind_pattern card_dom_le => w.dom
+
 /-- Empty waiting list. -/
 def empty (I_cur I_prev cap : ℕ) : WaitingList I_cur I_prev cap where
   entries := []
   len_le := Nat.zero_le cap
   nodup_fst := List.nodup_nil
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_empty : (empty I_cur I_prev cap).dom = ∅ := by rfl
 
 /-- Look up the parent ID `x_id^[ℓ - 1]` associated with `k : Fin (2 ^ I_cur)`. -/
@@ -114,16 +118,18 @@ theorem lookup_eq_find? (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     w.lookup k = (w.entries.find? fun p => p.1 == k).map Prod.snd := by
   rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem lookup_empty (k : Fin (2 ^ I_cur)) :
     (empty I_cur I_prev cap).lookup k = none := by rfl
 
+@[scoped grind =]
 theorem lookup_eq_some_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (v : Fin (2 ^ I_prev)) :
     w.lookup k = some v ↔ (k, v) ∈ w.entries := by
   simp only [lookup, BEq.comm (b := k), ← List.lookup_eq_map_find?]
   exact List.lookup_eq_some_iff_mem w.nodup_fst
 
+@[scoped grind =]
 theorem isSome_lookup_iff (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (w.lookup k).isSome ↔ k ∈ w.dom := by
   simp only [mem_dom_iff, List.mem_map, Option.isSome_iff_exists, lookup_eq_some_iff, Prod.exists]
@@ -140,63 +146,50 @@ def push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) (prev : Fin (2
     exact ⟨mt (w.mem_dom_iff k).mpr hk, w.nodup_fst⟩
 
 /-- `WaitingList.push` prepends `(k, prev)` to `entries`. -/
+@[scoped grind =]
 theorem entries_push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (prev : Fin (2 ^ I_prev)) (hlen : w.entries.length + 1 ≤ cap) (hk : k ∉ w.dom) :
     (w.push k prev hlen hk).entries = (k, prev) :: w.entries := by
   rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (prev : Fin (2 ^ I_prev)) (hlen : w.entries.length + 1 ≤ cap) (hk : k ∉ w.dom) :
     (w.push k prev hlen hk).dom = insert k w.dom := by
   simp [dom, push]
 
-@[simp]
+@[simp, scoped grind =]
 theorem lookup_push (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur))
     (prev : Fin (2 ^ I_prev)) (hlen : w.entries.length + 1 ≤ cap) (hk : k ∉ w.dom)
     (k' : Fin (2 ^ I_cur)) :
     (w.push k prev hlen hk).lookup k' = Function.update w.lookup k (some prev) k' := by
-  by_cases hkk : k' = k
-  · subst k'
-    dsimp only [lookup, push]
-    simp [List.find?]
-  · rw [Function.update_of_ne hkk]
-    have hne : (k == k') = false := beq_eq_false_iff_ne.mpr (Ne.symm hkk)
-    dsimp only [lookup, push]
-    simp [List.find?, hne]
+  by_cases hkk : k' = k <;> simp [lookup, push, hkk, Ne.symm]
 
 /-- Remove `k` (if present) from `w` (`Algorithm 3`, Branch 1). -/
 def remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     WaitingList I_cur I_prev cap where
   entries := w.entries.filter fun p => p.1 != k
   len_le := (List.length_filter_le _ _).trans w.len_le
-  nodup_fst := by
-    have hsub : ((w.entries.filter fun p => p.1 != k).map Prod.fst).Sublist
-        (w.entries.map Prod.fst) :=
-      (List.filter_sublist).map Prod.fst
-    exact w.nodup_fst.sublist hsub
+  nodup_fst := w.nodup_fst.sublist (List.filter_sublist.map Prod.fst)
 
 /-- `WaitingList.remove` filters out entries with first component `k`. -/
+@[scoped grind =]
 theorem entries_remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (w.remove k).entries = w.entries.filter fun p => p.1 != k := by
   rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_remove (w : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     (w.remove k).dom = w.dom.erase k := by
   ext k'
   simp only [mem_dom_iff, remove, List.mem_map, List.mem_filter, bne_iff_ne, mem_erase]
-  exact ⟨fun ⟨p, ⟨hp, hne⟩, heq⟩ => ⟨heq ▸ hne, p, hp, heq⟩,
-    fun ⟨hne, p, hp, heq⟩ => ⟨p, ⟨hp, heq.symm ▸ hne⟩, heq⟩⟩
+  grind
 
-@[simp]
+@[simp, scoped grind =]
 theorem lookup_remove (w : WaitingList I_cur I_prev cap) (k k' : Fin (2 ^ I_cur)) :
     (w.remove k).lookup k' = Function.update w.lookup k none k' := by
   refine Option.ext fun v => ?_
-  by_cases hkk : k' = k
-  · subst k'
-    simp [lookup_eq_some_iff, remove]
-  · simp [lookup_eq_some_iff, remove, hkk]
+  by_cases hkk : k' = k <;> simp [lookup_eq_some_iff, remove, hkk]
 
 /-- Pop the head entry `(y_id^[ℓ], y_id^[ℓ - 1])` of a nonempty waiting list (`Algorithm 3`,
 Branch 2). -/
@@ -211,6 +204,7 @@ def pop (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
   (hd, w.remove hd.1)
 
 /-- A waiting list has empty `entries` iff its domain `dom` is empty. -/
+@[scoped grind =]
 theorem entries_eq_nil_iff_dom_empty (w : WaitingList I_cur I_prev cap) :
     w.entries = [] ↔ w.dom = ∅ := by
   rw [← Finset.card_eq_zero, w.card_dom, List.length_eq_zero_iff]
@@ -228,31 +222,23 @@ abbrev popEntry (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
   (w.pop hne).1
 
 theorem pop_fst_mem_dom (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
-    (w.popEntry hne).1 ∈ w.dom := by
-  dsimp only [popEntry, pop]
-  have hlen : w.entries ≠ [] := by
-    rintro hemp
-    rcases hne with ⟨x, hx⟩
-    rw [w.mem_dom_iff, hemp] at hx
-    cases hx
-  exact (w.mem_dom_iff _).mpr (List.mem_map_of_mem (List.head_mem hlen))
+    (w.popEntry hne).1 ∈ w.dom :=
+  (w.mem_dom_iff _).mpr
+    (List.mem_map_of_mem (List.head_mem (mt w.entries_eq_nil_iff_dom_empty.mp hne.ne_empty)))
 
 theorem lookup_pop_fst (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
-    w.lookup (w.popEntry hne).1 = some (w.popEntry hne).2 := by
-  dsimp only [popEntry, pop]
-  have hlen : w.entries ≠ [] := by
-    rintro hemp
-    rcases hne with ⟨x, hx⟩
-    rw [w.mem_dom_iff, hemp] at hx
-    cases hx
-  exact (w.lookup_eq_some_iff _ _).mpr (List.head_mem hlen)
+    w.lookup (w.popEntry hne).1 = some (w.popEntry hne).2 :=
+  (w.lookup_eq_some_iff _ _).mpr (List.head_mem (mt w.entries_eq_nil_iff_dom_empty.mp hne.ne_empty))
 
-@[simp]
+scoped grind_pattern pop_fst_mem_dom => w.popEntry hne
+scoped grind_pattern lookup_pop_fst => w.popEntry hne
+
+@[simp, scoped grind =]
 theorem dom_pop_snd (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
     (w.pop hne).2.dom = w.dom.erase (w.popEntry hne).1 :=
   w.dom_remove _
 
-@[simp]
+@[simp, scoped grind =]
 theorem lookup_pop_snd (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty)
     (k : Fin (2 ^ I_cur)) :
     (w.pop hne).2.lookup k = Function.update w.lookup (w.popEntry hne).1 none k :=
@@ -267,14 +253,14 @@ noncomputable def ofFinset (S : Finset (Fin (2 ^ I_cur))) (hS : S.card ≤ cap)
     rw [List.map_map, Function.comp_def]
     simpa only [List.map_id'] using S.sort_nodup (· ≤ ·)
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_ofFinset (S : Finset (Fin (2 ^ I_cur))) (hS : S.card ≤ cap)
     (f : Fin (2 ^ I_cur) → Fin (2 ^ I_prev)) :
     (ofFinset S hS f).dom = S := by
   ext k
   simp [dom, ofFinset]
 
-@[simp]
+@[simp, scoped grind =]
 theorem lookup_ofFinset (S : Finset (Fin (2 ^ I_cur))) (hS : S.card ≤ cap)
     (f : Fin (2 ^ I_cur) → Fin (2 ^ I_prev)) (k : Fin (2 ^ I_cur)) :
     (ofFinset S hS f).lookup k = if k ∈ S then some (f k) else none := by
@@ -303,6 +289,7 @@ without inspecting quotient or value payloads. -/
 def locateSlot (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) : Option (Fin m) :=
   Fin.find? fun i => tm.slots i == some k
 
+@[scoped grind =]
 theorem locateSlot_eq_some_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) (i : Fin m) :
     tm.locateSlot k = some i ↔ tm.slots i = some k := by
   dsimp only [locateSlot]
@@ -318,11 +305,13 @@ theorem locateSlot_eq_some_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) (i 
 def dom (tm : StorageTableMeta I m) : Finset (Fin (2 ^ I)) :=
   univ.filter fun k => (tm.locateSlot k).isSome
 
+@[scoped grind =]
 theorem mem_dom_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) :
     k ∈ tm.dom ↔ ∃ i : Fin m, tm.slots i = some k := by
   simp only [dom, mem_filter, mem_univ, true_and, Option.isSome_iff_exists,
     tm.locateSlot_eq_some_iff]
 
+@[scoped grind =]
 theorem isSome_locateSlot_iff (tm : StorageTableMeta I m) (k : Fin (2 ^ I)) :
     (tm.locateSlot k).isSome ↔ k ∈ tm.dom := by
   simp [dom]
@@ -334,6 +323,8 @@ theorem card_dom_le (tm : StorageTableMeta I m) : tm.dom.card ≤ m :=
       let ⟨i, hi⟩ := (tm.mem_dom_iff k).mp hk
       ⟨i, mem_univ i, Option.mem_toFinset.mpr hi⟩)
     fun i _ => by cases tm.slots i <;> simp).trans_eq (by simp)
+
+scoped grind_pattern card_dom_le => tm.dom
 
 theorem exists_free_slot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) :
     ∃ i : Fin m, tm.slots i = none := by
@@ -353,14 +344,14 @@ def empty (I m : ℕ) : StorageTableMeta I m where
   inj_slots := fun _ _ _ h => nomatch h
 
 /-- Every slot of `StorageTableMeta.empty` is `none`. -/
-@[simp]
+@[simp, scoped grind =]
 theorem slots_empty (i : Fin m) : (empty I m).slots i = none := by rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_empty : (empty I m).dom = ∅ := by
   ext k; simp [mem_dom_iff, empty]
 
-@[simp]
+@[simp, scoped grind =]
 theorem locateSlot_empty (k : Fin (2 ^ I)) : (empty I m).locateSlot k = none := by
   rcases h : (empty I m).locateSlot k with _ | i
   · rfl
@@ -391,6 +382,7 @@ theorem query_eq_map_payload (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) :
     tbl.query k = (tbl.tableMeta.locateSlot k).map tbl.payload := by
   rfl
 
+@[scoped grind =]
 theorem isSome_query_iff (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) :
     (tbl.query k).isSome ↔ k ∈ tbl.tableMeta.dom := by
   simp [query, tbl.tableMeta.isSome_locateSlot_iff]
@@ -400,12 +392,12 @@ def empty (I m : ℕ) {Q V : ℕ} (hQ : 1 ≤ Q) (hV : 1 ≤ V) : StorageTable I
   tableMeta := StorageTableMeta.empty I m
   payload := fun _ => (⟨0, hQ⟩, ⟨0, hV⟩)
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_empty {Q V : ℕ} (hQ : 1 ≤ Q) (hV : 1 ≤ V) :
     (empty I m hQ hV).tableMeta.dom = ∅ :=
   StorageTableMeta.dom_empty
 
-@[simp]
+@[simp, scoped grind =]
 theorem query_empty {Q V : ℕ} (hQ : 1 ≤ Q) (hV : 1 ≤ V) (k : Fin (2 ^ I)) :
     (empty I m hQ hV).query k = none := by
   simp [query, empty]
@@ -418,7 +410,7 @@ def overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) (qv : Fin Q × Fin 
   { tableMeta := tbl.tableMeta
     payload := Function.update tbl.payload i₀ qv }
 
-@[simp]
+@[simp, scoped grind =]
 theorem tableMeta_overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
     (qv : Fin Q × Fin V) (hk : k ∈ tbl.tableMeta.dom) :
     (tbl.overwrite k qv hk).tableMeta = tbl.tableMeta := by rfl
@@ -432,31 +424,52 @@ theorem payload_overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
         qv := by
   rfl
 
+@[local grind =]
 private theorem storageTable_query_eq_some_iff (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
     (qv : Fin Q × Fin V) :
     tbl.query k = some qv ↔ ∃ i : Fin m, tbl.tableMeta.slots i = some k ∧ tbl.payload i = qv := by
   simp [query, Option.map_eq_some_iff, tbl.tableMeta.locateSlot_eq_some_iff]
 
-@[simp]
+private theorem query_update_slot (tbl tbl' : StorageTable I m Q V) (i₀ : Fin m)
+    (k_new : Fin (2 ^ I)) (qv_new : Fin Q × Fin V)
+    (hslots : tbl'.tableMeta.slots = Function.update tbl.tableMeta.slots i₀ (some k_new))
+    (hpay : tbl'.payload = Function.update tbl.payload i₀ qv_new)
+    (k' : Fin (2 ^ I)) (hne : tbl.tableMeta.slots i₀ ≠ some k') :
+    tbl'.query k' = Function.update tbl.query k_new (some qv_new) k' := by
+  refine Option.ext fun qv' => ?_
+  have hinj' := tbl'.tableMeta.inj_slots
+  by_cases hkn : k' = k_new
+  · subst hkn
+    simp only [storageTable_query_eq_some_iff, hslots, hpay, Function.update_self,
+      Option.some.injEq]
+    refine ⟨fun ⟨j, hj, hp⟩ => ?_, fun h => ⟨i₀, by simp, by simp [h]⟩⟩
+    have hji : j = i₀ := hinj' j i₀ k' (by simpa [hslots] using hj) (by simp [hslots])
+    grind
+  · simp only [Function.update_of_ne hkn, storageTable_query_eq_some_iff, hslots, hpay]
+    refine exists_congr fun j => ?_
+    by_cases hji : j = i₀ <;> grind
+
+@[simp, scoped grind =]
 theorem query_overwrite (tbl : StorageTable I m Q V) (k : Fin (2 ^ I))
     (qv : Fin Q × Fin V) (hk : k ∈ tbl.tableMeta.dom) (k' : Fin (2 ^ I)) :
     (tbl.overwrite k qv hk).query k' = Function.update tbl.query k (some qv) k' := by
-  refine Option.ext fun qv' => ?_
   have hsome := (tbl.tableMeta.isSome_locateSlot_iff k).mpr hk
   let i₀ := (tbl.tableMeta.locateSlot k).get hsome
   have hsl₀ : tbl.tableMeta.slots i₀ = some k :=
     (tbl.tableMeta.locateSlot_eq_some_iff k i₀).mp (Option.some_get hsome).symm
+  have hinj := tbl.tableMeta.inj_slots
+  refine Option.ext fun qv' => ?_
   by_cases hkk : k' = k
-  · subst k'
+  · subst hkk
     simp only [storageTable_query_eq_some_iff, overwrite, Function.update_self, Option.some.injEq]
     exact ⟨fun ⟨j, hj, hp⟩ => by
-        rw [tbl.tableMeta.inj_slots j i₀ k hj hsl₀, Function.update_self] at hp
-        exact hp,
+        have := hinj j i₀ k' hj hsl₀
+        grind,
       fun h => ⟨i₀, hsl₀, by simp [i₀, h]⟩⟩
   · simp only [Function.update_of_ne hkk, storageTable_query_eq_some_iff, overwrite]
     refine exists_congr fun j => and_congr_right fun hj => ?_
-    have hji : j ≠ i₀ := fun h => hkk (Option.some.inj (hj.symm.trans (h ▸ hsl₀)))
-    rw [Function.update_of_ne hji]
+    have : j ≠ i₀ := fun h => hkk (Option.some.inj (hj.symm.trans (h ▸ hsl₀)))
+    simp [i₀, this]
 
 private def freeSlot (tm : StorageTableMeta I m) (hlt : tm.dom.card < m) : Fin m :=
   match h : Fin.find? (fun i => (tm.slots i).isNone) with
@@ -485,68 +498,29 @@ def insert (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) (qv : Fin Q × Fin V)
   { tableMeta :=
       { slots := Function.update tbl.tableMeta.slots i₀ (some k)
         inj_slots := fun i j k' hi hj => by
-          by_cases hii : i = i₀ <;> by_cases hjj : j = i₀
-          · exact hii.trans hjj.symm
-          · subst hii
-            rw [Function.update_self] at hi
-            rw [Function.update_of_ne hjj] at hj
-            have hmem : k' ∈ tbl.tableMeta.dom := (tbl.tableMeta.mem_dom_iff k').mpr ⟨j, hj⟩
-            exact False.elim (hk (Option.some.inj hi ▸ hmem))
-          · subst hjj
-            rw [Function.update_self] at hj
-            rw [Function.update_of_ne hii] at hi
-            have hmem : k' ∈ tbl.tableMeta.dom := (tbl.tableMeta.mem_dom_iff k').mpr ⟨i, hi⟩
-            exact False.elim (hk (Option.some.inj hj ▸ hmem))
-          · rw [Function.update_of_ne hii] at hi
-            rw [Function.update_of_ne hjj] at hj
-            exact tbl.tableMeta.inj_slots i j k' hi hj }
+          have := tbl.tableMeta.inj_slots
+          grind [StorageTableMeta.mem_dom_iff] }
     payload := Function.update tbl.payload i₀ qv }
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_insert (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) (qv : Fin Q × Fin V)
     (hlt : tbl.tableMeta.dom.card < m) (hk : k ∉ tbl.tableMeta.dom) :
     (tbl.insert k qv hlt hk).tableMeta.dom = Insert.insert k tbl.tableMeta.dom := by
-  let i₀ := freeSlot tbl.tableMeta hlt
-  have hi₀_none : tbl.tableMeta.slots i₀ = none := slots_freeSlot tbl.tableMeta hlt
+  have hi₀_none := slots_freeSlot tbl.tableMeta hlt
   ext k'
-  rw [StorageTableMeta.mem_dom_iff, mem_insert, StorageTableMeta.mem_dom_iff]
-  dsimp only [insert]
-  constructor
-  · rintro ⟨j, hj⟩
-    by_cases hji : j = i₀
-    · subst hji
-      rw [Function.update_self] at hj
-      exact .inl (Option.some.inj hj).symm
-    · rw [Function.update_of_ne hji] at hj
-      exact .inr ⟨j, hj⟩
-  · rintro (rfl | ⟨j, hj⟩)
-    · exact ⟨i₀, Function.update_self ..⟩
-    · have hji : j ≠ i₀ := fun h => by rw [h, hi₀_none] at hj; cases hj
-      exact ⟨j, by rw [Function.update_of_ne hji]; exact hj⟩
+  simp only [StorageTableMeta.mem_dom_iff, mem_insert, insert]
+  refine ⟨fun ⟨j, hj⟩ => ?_, fun h => ?_⟩
+  · by_cases hji : j = freeSlot tbl.tableMeta hlt <;> [left; right] <;> grind
+  · rcases h with rfl | ⟨j, hj⟩
+    · exact ⟨freeSlot tbl.tableMeta hlt, by simp⟩
+    · exact ⟨j, by grind⟩
 
-@[simp]
+@[simp, scoped grind =]
 theorem query_insert (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) (qv : Fin Q × Fin V)
     (hlt : tbl.tableMeta.dom.card < m) (hk : k ∉ tbl.tableMeta.dom) (k' : Fin (2 ^ I)) :
-    (tbl.insert k qv hlt hk).query k' = Function.update tbl.query k (some qv) k' := by
-  refine Option.ext fun qv' => ?_
-  let i₀ := freeSlot tbl.tableMeta hlt
-  have hi₀_none : tbl.tableMeta.slots i₀ = none := slots_freeSlot tbl.tableMeta hlt
-  let tbl' := tbl.insert k qv hlt hk
-  by_cases hkk : k' = k
-  · subst k'
-    simp only [Function.update_self, storageTable_query_eq_some_iff, Option.some.injEq]
-    refine ⟨fun ⟨j, hj, hp⟩ => ?_,
-      fun h => ⟨i₀, Function.update_self .., by simp [insert, i₀, h]⟩⟩
-    have hji : j = i₀ := tbl'.tableMeta.inj_slots j i₀ k hj (Function.update_self ..)
-    subst hji
-    simpa [insert, i₀] using hp
-  · simp only [Function.update_of_ne hkk, storageTable_query_eq_some_iff, insert]
-    refine exists_congr fun j => ?_
-    by_cases hji : j = i₀
-    · subst hji
-      simp [i₀, Ne.symm hkk, hi₀_none]
-    · dsimp only [i₀] at hji
-      simp only [Function.update_of_ne hji]
+    (tbl.insert k qv hlt hk).query k' = Function.update tbl.query k (some qv) k' :=
+  query_update_slot tbl (tbl.insert k qv hlt hk) (freeSlot tbl.tableMeta hlt) k qv rfl rfl k'
+    (by simp [slots_freeSlot])
 
 /-- Delete `k` from `tbl` (used at root nodes `ℓ = 1`). -/
 def delete (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) : StorageTable I m Q V where
@@ -558,28 +532,22 @@ def delete (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) : StorageTable I m Q V
         exact tbl.tableMeta.inj_slots i j k' hi hj }
   payload := tbl.payload
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_delete (tbl : StorageTable I m Q V) (k : Fin (2 ^ I)) :
     (tbl.delete k).tableMeta.dom = tbl.tableMeta.dom.erase k := by
   ext k'
   simp only [StorageTableMeta.mem_dom_iff, delete, mem_erase]
-  refine ⟨?_, fun ⟨hne, i, hi⟩ => ⟨i, by simp [hi, hne]⟩⟩
-  rintro ⟨i, hi⟩
-  split_ifs at hi with h
-  refine ⟨fun hkk => ?_, i, hi⟩
-  subst k'
-  simp [hi] at h
+  exact ⟨fun ⟨i, hi⟩ => by split_ifs at hi with h; exact ⟨by grind, i, hi⟩,
+    fun ⟨hne, i, hi⟩ => ⟨i, by simp [hi, hne]⟩⟩
 
-@[simp]
+@[simp, scoped grind =]
 theorem query_delete (tbl : StorageTable I m Q V) (k k' : Fin (2 ^ I)) :
     (tbl.delete k).query k' = Function.update tbl.query k none k' := by
   refine Option.ext fun qv' => ?_
   by_cases hkk : k' = k
-  · subst k'
-    simp [storageTable_query_eq_some_iff, delete]
+  · subst k'; simp [storageTable_query_eq_some_iff, delete]
   · simp only [Function.update_of_ne hkk, storageTable_query_eq_some_iff, delete]
-    exact exists_congr fun i => and_congr_left fun _ => by
-      split_ifs with h <;> simp_all [beq_iff_eq, Ne.symm hkk]
+    exact exists_congr fun i => and_congr_left fun _ => by split_ifs <;> grind
 
 /-- Replace an active key `k_old ∈ tbl.tableMeta.dom` with `(k_new, qv_new)` in the freed slot
 (`Algorithm 3`, Branch 2 at inner nodes `2 ≤ ℓ < depth`). -/
@@ -593,27 +561,8 @@ def replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I)) (qv_new : F
         inj_slots := fun i j k' hi hj => by
           have hsl₀ : tbl.tableMeta.slots i₀ = some k_old :=
             (tbl.tableMeta.locateSlot_eq_some_iff k_old i₀).mp (Option.some_get hsome).symm
-          by_cases hii : i = i₀ <;> by_cases hjj : j = i₀
-          · exact hii.trans hjj.symm
-          · subst hii
-            rw [Function.update_self] at hi
-            rw [Function.update_of_ne hjj] at hj
-            have hne_old : k' ≠ k_old := fun hk =>
-              hjj (tbl.tableMeta.inj_slots j i₀ k_old (hk ▸ hj) hsl₀)
-            have hmem : k' ∈ tbl.tableMeta.dom.erase k_old :=
-              mem_erase.mpr ⟨hne_old, (tbl.tableMeta.mem_dom_iff k').mpr ⟨j, hj⟩⟩
-            exact False.elim (hnew (Option.some.inj hi ▸ hmem))
-          · subst hjj
-            rw [Function.update_self] at hj
-            rw [Function.update_of_ne hii] at hi
-            have hne_old : k' ≠ k_old := fun hk =>
-              hii (tbl.tableMeta.inj_slots i i₀ k_old (hk ▸ hi) hsl₀)
-            have hmem : k' ∈ tbl.tableMeta.dom.erase k_old :=
-              mem_erase.mpr ⟨hne_old, (tbl.tableMeta.mem_dom_iff k').mpr ⟨i, hi⟩⟩
-            exact False.elim (hnew (Option.some.inj hj ▸ hmem))
-          · rw [Function.update_of_ne hii] at hi
-            rw [Function.update_of_ne hjj] at hj
-            exact tbl.tableMeta.inj_slots i j k' hi hj }
+          have := tbl.tableMeta.inj_slots
+          grind [StorageTableMeta.mem_dom_iff] }
     payload := Function.update tbl.payload i₀ qv_new }
 
 /-- `StorageTable.replace` updates `tableMeta.slots` only at `locateSlot k_old`. -/
@@ -638,7 +587,7 @@ theorem payload_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
         qv_new := by
   rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
     (qv_new : Fin Q × Fin V) (hold : k_old ∈ tbl.tableMeta.dom)
     (hnew : k_new ∉ tbl.tableMeta.dom.erase k_old) :
@@ -648,56 +597,47 @@ theorem dom_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
   let i₀ := (tbl.tableMeta.locateSlot k_old).get hsome
   have hsl₀ : tbl.tableMeta.slots i₀ = some k_old :=
     (tbl.tableMeta.locateSlot_eq_some_iff k_old i₀).mp (Option.some_get hsome).symm
+  have hinj := tbl.tableMeta.inj_slots
   ext k'
   simp only [StorageTableMeta.mem_dom_iff, replace, mem_insert, mem_erase]
-  constructor
-  · rintro ⟨j, hj⟩
-    by_cases hji : j = i₀
-    · subst hji
-      rw [Function.update_self] at hj
-      exact .inl (Option.some.inj hj).symm
-    · rw [Function.update_of_ne hji] at hj
-      right
-      exact ⟨fun hk => hji (tbl.tableMeta.inj_slots j i₀ k_old (hk ▸ hj) hsl₀), j, hj⟩
-  · rintro (rfl | ⟨hne, j, hj⟩)
-    · exact ⟨i₀, Function.update_self ..⟩
-    · have hji : j ≠ i₀ := fun h => hne (Option.some.inj (hj.symm.trans (h ▸ hsl₀)))
-      exact ⟨j, by rw [Function.update_of_ne hji]; exact hj⟩
+  refine ⟨fun ⟨j, hj⟩ => ?_, fun h => ?_⟩
+  · by_cases hji : j = i₀
+    · exact .inl (by grind)
+    · exact .inr ⟨fun hk => hji (hinj j i₀ k_old (by grind) hsl₀), j, by grind⟩
+  · rcases h with rfl | ⟨hne, j, hj⟩
+    · exact ⟨i₀, by simp [i₀]⟩
+    · exact ⟨j, by grind⟩
 
-@[simp]
+@[simp, scoped grind =]
 theorem query_replace (tbl : StorageTable I m Q V) (k_old k_new : Fin (2 ^ I))
     (qv_new : Fin Q × Fin V) (hold : k_old ∈ tbl.tableMeta.dom)
     (hnew : k_new ∉ tbl.tableMeta.dom.erase k_old) (k' : Fin (2 ^ I)) :
     (tbl.replace k_old k_new qv_new hold hnew).query k' =
       Function.update (Function.update tbl.query k_old none) k_new (some qv_new) k' := by
-  refine Option.ext fun qv' => ?_
   have hsome := (tbl.tableMeta.isSome_locateSlot_iff k_old).mpr hold
   let i₀ := (tbl.tableMeta.locateSlot k_old).get hsome
   have hsl₀ : tbl.tableMeta.slots i₀ = some k_old :=
     (tbl.tableMeta.locateSlot_eq_some_iff k_old i₀).mp (Option.some_get hsome).symm
-  let tbl' := tbl.replace k_old k_new qv_new hold hnew
-  by_cases hnew_eq : k' = k_new
+  by_cases hold_eq : k' = k_old
   · subst k'
-    simp only [Function.update_self, storageTable_query_eq_some_iff, Option.some.injEq]
-    refine ⟨fun ⟨j, hj, hp⟩ => ?_,
-      fun h => ⟨i₀, Function.update_self .., by simp [replace, i₀, h]⟩⟩
-    have hji : j = i₀ := tbl'.tableMeta.inj_slots j i₀ k_new hj (Function.update_self ..)
-    subst hji
-    simpa [replace, i₀] using hp
-  · rw [Function.update_of_ne hnew_eq]
-    by_cases hold_eq : k' = k_old
-    · subst k'
-      simp only [Function.update_self, reduceCtorEq, iff_false]
-      exact fun hq => by
-        have hk'' : k_old ∉ tbl'.tableMeta.dom := by simp [tbl', hnew_eq]
-        exact hk'' ((tbl'.isSome_query_iff k_old).mp (hq ▸ rfl))
-    · simp only [Function.update_of_ne hold_eq, storageTable_query_eq_some_iff, replace]
-      refine exists_congr fun j => ?_
-      by_cases hji : j = i₀
-      · subst hji
-        simp [i₀, Ne.symm hnew_eq, hsl₀, Ne.symm hold_eq]
-      · dsimp only [i₀] at hji
-        simp only [Function.update_of_ne hji]
+    by_cases hnew_eq : k_old = k_new
+    · subst hnew_eq
+      have hinj' := (tbl.replace k_old k_old qv_new hold hnew).tableMeta.inj_slots
+      refine Option.ext fun qv' => ?_
+      simp only [storageTable_query_eq_some_iff, replace, Function.update_self, Option.some.injEq]
+      refine ⟨fun ⟨j, hj, hp⟩ => ?_, fun h => ⟨i₀, by simp [i₀], by simp [i₀, h]⟩⟩
+      have hji : j = i₀ := hinj' j i₀ k_old hj (by simp [replace, i₀])
+      grind
+    · rw [Function.update_of_ne hnew_eq, Function.update_self]
+      have hk'' : k_old ∉ (tbl.replace k_old k_new qv_new hold hnew).tableMeta.dom := by
+        simp [hnew_eq]
+      exact Option.not_isSome_iff_eq_none.mp (mt ((tbl.replace ..).isSome_query_iff k_old).mp hk'')
+  · have hupd : Function.update (Function.update tbl.query k_old none) k_new (some qv_new) k' =
+        Function.update tbl.query k_new (some qv_new) k' := by
+      by_cases hkn : k' = k_new <;> simp [hkn, hold_eq]
+    rw [hupd]
+    exact query_update_slot tbl (tbl.replace k_old k_new qv_new hold hnew) i₀ k_new qv_new rfl rfl
+      k' (by simp [hsl₀, Ne.symm hold_eq])
 
 /-- Bulk-initialize a storage table from `S : Finset (Fin (2 ^ I))` and payload map `f` (used in
 tree construction and subtree reconstruction), materializing the first `min #S m` elements of `S`
@@ -716,39 +656,32 @@ noncomputable def ofFinset (S : Finset (Fin (2 ^ I)))
     payload := fun i =>
       if hi : i.val < S.card then f (iso ⟨i.val, hi⟩).val else (⟨0, hQ⟩, ⟨0, hV⟩) }
 
-@[simp]
+@[simp, scoped grind =]
 theorem dom_ofFinset (S : Finset (Fin (2 ^ I))) (hS : S.card ≤ m)
     (hQ : 1 ≤ Q) (hV : 1 ≤ V) (f : Fin (2 ^ I) → Fin Q × Fin V) :
     (ofFinset (m := m) S hQ hV f).tableMeta.dom = S := by
   ext k
   rw [StorageTableMeta.mem_dom_iff]
-  dsimp only [ofFinset]
-  constructor
-  · rintro ⟨i, hi⟩
+  refine ⟨fun ⟨i, hi⟩ => ?_, fun hk => ?_⟩
+  · dsimp only [ofFinset] at hi
     split_ifs at hi with hlt
     exact (Option.some.inj hi) ▸ ((S.orderIsoOfFin rfl) ⟨i.val, hlt⟩).property
-  · intro hk
-    let idx := (S.orderIsoOfFin rfl).symm ⟨k, hk⟩
-    refine ⟨⟨idx.val, idx.isLt.trans_le hS⟩, ?_⟩
-    simp [idx.isLt, idx]
+  · let idx := (S.orderIsoOfFin rfl).symm ⟨k, hk⟩
+    exact ⟨⟨idx.val, idx.isLt.trans_le hS⟩, by dsimp only [ofFinset]; simp [idx.isLt, idx]⟩
 
-@[simp]
+@[simp, scoped grind =]
 theorem query_ofFinset (S : Finset (Fin (2 ^ I))) (hS : S.card ≤ m)
     (hQ : 1 ≤ Q) (hV : 1 ≤ V) (f : Fin (2 ^ I) → Fin Q × Fin V) (k : Fin (2 ^ I)) :
     (ofFinset (m := m) S hQ hV f).query k = if k ∈ S then some (f k) else none := by
-  refine Option.ext fun qv' => ?_
   by_cases hk : k ∈ S
   · let idx := (S.orderIsoOfFin rfl).symm ⟨k, hk⟩
+    refine Option.ext fun qv' => ?_
     simp only [ite_eq_left hk, storageTable_query_eq_some_iff, ofFinset, Option.some.injEq]
-    refine ⟨fun ⟨j, hj, hp⟩ => ?_,
+    exact ⟨fun ⟨j, hj, hp⟩ => by split_ifs at hj hp; rw [← hp, Option.some.inj hj],
       fun h => ⟨⟨idx.val, idx.isLt.trans_le hS⟩, by simp [idx.isLt, idx],
         by simp [idx.isLt, idx, h]⟩⟩
-    split_ifs at hj hp with hlt
-    rw [← hp, Option.some.inj hj]
   · rw [ite_eq_right hk]
-    simp only [reduceCtorEq, iff_false]
-    exact fun hq => hk (dom_ofFinset S hS hQ hV f ▸
-      ((ofFinset (m := m) S hQ hV f).isSome_query_iff k).mp (hq ▸ rfl))
+    exact Option.not_isSome_iff_eq_none.mp (by simp [isSome_query_iff, dom_ofFinset, hS, hk])
 
 end StorageTable
 
