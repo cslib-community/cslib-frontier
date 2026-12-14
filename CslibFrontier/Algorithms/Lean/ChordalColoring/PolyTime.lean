@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.ChordalColoring.Basic
 import CslibFrontier.Algorithms.Lean.LexBFS.Basic
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Algorithms.Lean.LexBFS.Chordal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.AllDistinctPairs
 public import CslibFrontier.Computability.Complexity.Problems.ChromaticNumber
 public import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
@@ -191,11 +192,8 @@ theorem chordalColorsGraph_eq (G : Graph) :
 private def laterNeighbors (G : Graph) (σ : List ℕ) (p : ℕ × ℕ) : List ℕ :=
   (σ.drop (p.2 + 1)).filter (G.adjBool p.1)
 
-private def cliqueCheck (G : Graph) (vs : List ℕ) : Bool :=
-  vs.all fun a => vs.all fun b => a == b || G.adjBool a b
-
 private def peoCheck (G : Graph) (σ : List ℕ) : Bool :=
-  σ.zipIdx.all fun p => cliqueCheck G (laterNeighbors G σ p)
+  σ.zipIdx.all fun p => (laterNeighbors G σ p).allDistinctPairs G.adjBool
 
 private theorem mem_drop_succ {σ : List ℕ} {i : ℕ} {a : ℕ} :
     a ∈ σ.drop (i + 1) ↔ ∃ j, ∃ hj : j < σ.length, i < j ∧ σ[j] = a := by
@@ -210,8 +208,8 @@ private theorem mem_drop_succ {σ : List ℕ} {i : ℕ} {a : ℕ} :
 
 private theorem peoCheck_eq_true_iff (G : Graph) {σ : List ℕ} (hnd : σ.Nodup) :
     peoCheck G σ = true ↔ IsPerfectEliminationOrder G.toSimpleGraph σ := by
-  simp only [peoCheck, cliqueCheck, laterNeighbors, List.all_eq_true, List.mem_filter,
-    Bool.or_eq_true, beq_iff_eq, Graph.adjBool_eq_true_iff, and_imp, Prod.forall,
+  simp only [peoCheck, List.allDistinctPairs, laterNeighbors, List.all_eq_true, List.mem_filter,
+    Bool.or_eq_true, decide_eq_true_eq, Graph.adjBool_eq_true_iff, and_imp, Prod.forall,
     List.mem_zipIdx_iff_getElem?,
     List.getElem?_eq_some_iff]
   constructor
@@ -320,7 +318,7 @@ private theorem computableInPolyTime_pick :
   unfold pickStep
   split_ifs <;> omega
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_pick_comp {γ : Type} {enc : γ ↪ List Bool} {G : γ → Graph}
     {vis rem : γ → List ℕ} (hG : ComputableInPolyTime G enc encGraph)
     (hvis : ComputableInPolyTime vis enc (encList encNat))
@@ -381,7 +379,7 @@ theorem computableInPolyTime_lexBFSGraph :
       omega)
   exact encSearchState_visited_polyTime hloop
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_lexBFSGraph_comp {γ : Type} {enc : γ ↪ List Bool}
     {G : γ → Graph}
     (hG : ComputableInPolyTime G enc encGraph) :
@@ -404,7 +402,7 @@ private theorem computableInPolyTime_unusedColor :
   have hf := ComputableInPolyTime.findWithInput (test := fun l n => decide (n ∉ l)) hb ht
   exact ComputableInPolyTime.optionGetDWithInput hf (by fun_prop)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_unusedColor_comp {γ : Type} {enc : γ ↪ List Bool}
     {l : γ → List ℕ}
     (hl : ComputableInPolyTime l enc (encList encNat)) :
@@ -463,7 +461,7 @@ private theorem computableInPolyTime_colorsOfOrder :
       omega)
   exact hfold
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_colorsOfOrder_comp {γ : Type} {enc : γ ↪ List Bool}
     {G : γ → Graph} {order : γ → List ℕ} (hG : ComputableInPolyTime G enc encGraph)
     (horder : ComputableInPolyTime order enc (encList encNat)) :
@@ -483,24 +481,16 @@ private theorem computableInPolyTime_laterNeighbors :
   unfold laterNeighbors
   fun_prop
 
-private theorem computableInPolyTime_cliqueCheck :
-    ComputableInPolyTime (fun p : Graph × List ℕ => cliqueCheck p.1 p.2)
-      encGraphWithVertices encBool := by
-  unfold cliqueCheck
-  polytime
-
 private theorem computableInPolyTime_peoCheck :
     ComputableInPolyTime (fun p : Graph × List ℕ => peoCheck p.1 p.2)
       encGraphWithVertices encBool := by
   have hl : ComputableInPolyTime (fun p : Graph × List ℕ => p.2.zipIdx)
       encGraphWithVertices (encList (encProd encNat encUnary)) := by fun_prop
   apply ComputableInPolyTime.allWithInput hl
-  exact computableInPolyTime_cliqueCheck.comp
-    ((by fun_prop : ComputableInPolyTime (fun | ((G, _), _) => G)
-      (encProd encGraphWithVertices (encProd encNat encUnary)) encGraph).prod
-        computableInPolyTime_laterNeighbors)
+  exact ComputableInPolyTime.allDistinctPairsWithInput
+    computableInPolyTime_laterNeighbors (by fun_prop)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_peoCheck_comp {γ : Type} {enc : γ ↪ List Bool} {G : γ → Graph}
     {σ : γ → List ℕ} (hG : ComputableInPolyTime G enc encGraph)
     (hσ : ComputableInPolyTime σ enc (encList encNat)) :

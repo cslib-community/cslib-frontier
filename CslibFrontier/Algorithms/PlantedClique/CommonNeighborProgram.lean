@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.Program
 public import CslibFrontier.Algorithms.PlantedClique.Representation
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CommonNeighborhood
+public import CslibFrontier.Foundations.Data.List.AllDistinctPairs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.AllDistinctPairs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListsUpTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
@@ -64,7 +64,7 @@ and that each pair of distinct identifiers is adjacent. -/
 @[expose] def validatesClique (x : RecoveryInput) (candidate : List ℕ) : Bool :=
   decide (candidate.length = x.cliqueSize) && decide candidate.Nodup &&
     candidate.all (fun i => decide (i < x.vertexCount)) &&
-      candidate.all (fun i => candidate.all fun j => decide (i = j) || x.adjacent i j)
+      candidate.allDistinctPairs x.adjacent
 
 /-- Common-neighbor restriction computes only declared vertex identifiers. -/
 theorem mem_commonVertices_lt (x : RecoveryInput) (seed : List ℕ) {v : ℕ}
@@ -157,7 +157,7 @@ theorem validatesClique_eq_true_iff (x : RecoveryInput) (candidate : List ℕ) :
       candidate.length = x.cliqueSize ∧ candidate.Nodup ∧
         (∀ i ∈ candidate, i < x.vertexCount) ∧
         ∀ i ∈ candidate, ∀ j ∈ candidate, i = j ∨ x.adjacent i j = true := by
-    simp [validatesClique, List.all_eq_true, and_assoc]
+    simp [validatesClique, List.allDistinctPairs, List.all_eq_true, and_assoc]
   rw [hraw]
   constructor
   · rintro ⟨hlen, hnodup, hbound, hpairs⟩
