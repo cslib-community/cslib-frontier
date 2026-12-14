@@ -622,13 +622,8 @@ theorem runWith_deviceOracle_lowerOp (pos : WirePos V) (m : ℕ) (hm : ∀ v, po
   cases a with
   | unitary U =>
     have hU : Elementary U := hop
-    have hex : ∃ c : PhaseGateCode, CodeDenotes c (fun i => pos (w i)) U :=
-      hU.exists_codeDenotes (w.trans pos)
-    have hlow : lowerOp (Ch := Empty) pos ⟨k, w, .unitary U⟩ =
-        DeviceProgram.gate (Operation := Empty) (lowerCode pos w U) := by
-      simp only [lowerOp, hex, ↓reduceIte]
-    rw [hlow, runWith_deviceOracle_gate _ (w.trans (posFin pos m hm)) U
-      (codeDenotes_lowerCode pos w hex)]
+    rw [lowerOp_unitary pos w hU, runWith_deviceOracle_gate (gateCodeAt U (fun i => pos (w i)))
+      (w.trans (posFin pos m hm)) U (codeDenotes_gateCodeAt hU (w.trans pos))]
     rfl
   | measure =>
     exact runWith_deviceOracle_measureBits k (fun i => posFin pos m hm (w i)) s
@@ -772,7 +767,6 @@ theorem isOraclePPTOn_lowerOp_measure {α : Type} {input : α ↪ List Bool}
     IsOraclePPTOn input (encFinite (Fin k → Bool)) (fun a =>
       lowerOp (Ch := Ch) (pos a) ⟨k, w, .measure⟩) :=
   isOraclePPTOn_measureBits hpos
-
 
 /-- Library infrastructure (no cited result): one lowered call of an elementary unitary, on the
 register placed at the computed positions `pos a`, is uniform strict oracle PPT when the position
