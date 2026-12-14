@@ -374,7 +374,8 @@ end ScheduleFamily
   if h : ∃ s : Fin k, parties s = i then some ⟨Classical.choose h, Classical.choose_spec h⟩
   else none
 
-private theorem slotOf_eq_some {k m : ℕ} (parties : Fin k ↪ Fin m) {i : Fin m} {s : Fin k}
+/-- If `parties s = i`, then `slotOf parties i` returns `some ⟨s, hs⟩`. -/
+theorem slotOf_eq_some {k m : ℕ} (parties : Fin k ↪ Fin m) {i : Fin m} {s : Fin k}
     (hs : parties s = i) : slotOf parties i = some ⟨s, hs⟩ := by
   have hex : ∃ s' : Fin k, parties s' = i := ⟨s, hs⟩
   simp only [slotOf, hex, ↓reduceDIte, Option.some.injEq]
@@ -1109,41 +1110,62 @@ private theorem deliverOracleStateWord_eq {k m : ℕ} {Desc : Type}
   | none => rfl
   | some s => rcases s with ⟨s, hs⟩; rfl
 
-/-- Extract the word-level simulator program for `(op, J)` from `S₂`. -/
-private def subSimWord (E : S.Encoding) (I : Finset (Fin m))
-    (S₂ : S.SubSimulators) (_hS₂ : S.SubSimulatorsIsPPT E I S₂)
+/-- Extract the word-level simulator program for `(op, J)` from an optional subprotocol simulator
+collection `S₂`; returns `fun _ => pure []` when `S₂ op J = none` or when the supplied simulator is
+not uniform strict PPT for `E.subEncoding op`. -/
+private def subSimWord (E : S.Encoding)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
     (op : S.Op) (J : Finset (Fin (S.arity op))) : List Bool → ProbComp (List Bool) :=
-  open Classical in
-  if h : (S₂ op J).IsPPT (E.subEncoding op) then
-    pptWordExt (hf := (show IsPPTOn (encSimInput (E.subEncoding op)) encBits fun y =>
-      (E.subEncoding op).view.encCoalition y.secParam y.desc J <$>
-        S₂ op J y.secParam y.desc y.inputs y.outputs from
-        (isPPTOn_iff_encoded.mp h).congr fun y => by
-          simp only [ProbComp.eval_map, PMF.map_comp]; rfl))
-  else fun _ => pure []
+  match S₂ op J with
+  | none => fun _ => pure []
+  | some sim =>
+    open Classical in
+    if h : sim.IsPPT (E.subEncoding op) then
+      pptWordExt (hf := (show IsPPTOn (encSimInput (E.subEncoding op)) encBits fun y =>
+        (E.subEncoding op).view.encCoalition y.secParam y.desc J <$>
+          sim y.secParam y.desc y.inputs y.outputs from
+          (isPPTOn_iff_encoded.mp h).congr fun y => by
+            simp only [ProbComp.eval_map, PMF.map_comp]; rfl))
+    else fun _ => pure []
 
-private theorem isPPTOn_subSimWord (E : S.Encoding) (I : Finset (Fin m))
-    (S₂ : S.SubSimulators) (hS₂ : S.SubSimulatorsIsPPT E I S₂)
+private theorem isPPTOn_subSimWord (E : S.Encoding)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
     (op : S.Op) (J : Finset (Fin (S.arity op))) :
-    IsPPTOn encBits encBits (S.subSimWord E I S₂ hS₂ op J) := by
+    IsPPTOn encBits encBits (S.subSimWord E S₂ op J) := by
   classical
   dsimp only [subSimWord]
-  split_ifs with h
-  · exact isPPTOn_pptWordExt _
-  · exact (ComputableInPolyTime.const []).isPPTOn
+  cases hopt : S₂ op J with
+  | none => exact (ComputableInPolyTime.const []).isPPTOn
+  | some sim =>
+    dsimp only
+    split_ifs with h
+    · exact isPPTOn_pptWordExt _
+    · exact (ComputableInPolyTime.const []).isPPTOn
 
-private theorem eval_subSimWord_of_isPPT (E : S.Encoding) (I : Finset (Fin m))
-    (S₂ : S.SubSimulators) (hS₂ : S.SubSimulatorsIsPPT E I S₂)
-    (op : S.Op) (J : Finset (Fin (S.arity op))) (h : (S₂ op J).IsPPT (E.subEncoding op))
+private theorem option_get_eq {α : Type*} {o : Option α} {a : α} (h : o = some a)
+    (hs : o.isSome) : o.get hs = a := by
+  subst h; rfl
+
+private theorem eval_subSimWord_of_isPPT (E : S.Encoding)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (op : S.Op) (J : Finset (Fin (S.arity op))) (hsome : (S₂ op J).isSome)
+    (h : ((S₂ op J).get hsome).IsPPT (E.subEncoding op))
     (n : ℕ) (d : S.Desc) (qJ : (s : J) → S.Query n d op s) (aJ : (s : J) → S.Answer n d op s) :
-    ProbComp.eval (S.subSimWord E I S₂ hS₂ op J
+    ProbComp.eval (S.subSimWord E S₂ op J
         (encProd encUnary (encProd E.desc (encProd encBits encBits))
           (n, d, encPi encBits fun s => (E.query op).enc s.val ((E.query op).rep n d s.val (qJ s)),
             encPi encBits fun s => (E.answer op).enc s.val ((E.answer op).rep n d s.val (aJ s))))) =
-      (ProbComp.eval (S₂ op J n d qJ aJ)).map
+      (ProbComp.eval ((S₂ op J).get hsome n d qJ aJ)).map
         ((E.subEncoding op).view.encCoalition n d J) := by
   classical
+  obtain ⟨sim, hopt⟩ := Option.isSome_iff_exists.mp hsome
+  rw [option_get_eq hopt] at h ⊢
   dsimp only [subSimWord]
+  rw [hopt]
+  dsimp only
   rw [dite_eq_left h]
   have harg : encSimInput (E.subEncoding op) ⟨n, d, qJ, aJ⟩ =
       encProd encUnary (encProd E.desc (encProd encBits encBits))
@@ -1153,6 +1175,138 @@ private theorem eval_subSimWord_of_isPPT (E : S.Encoding) (I : Finset (Fin m))
       Function.Embedding.coeFn_mk, encDPi_apply]
   rw [← harg, eval_pptWordExt]
   exact ProbComp.eval_map _ _
+
+/-- Every `(op, J)` occurring along `sc` for outer coalition `I` is supplied by `S₂` with a uniform
+strict-PPT simulator for `E.subEncoding op`. -/
+private def PartialSubSimIsPPT (E : S.Encoding) (I : Finset (Fin m))
+    (sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J)) : Prop :=
+  ∀ (j : ℕ) (hj : j < sc.oracleRounds),
+    ∃ sim, S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj) = some sim ∧
+      sim.IsPPT (E.subEncoding (sc.nthOp j hj))
+
+private theorem PartialSubSimIsPPT.isSome {S : CompositionSystem m} {E : S.Encoding}
+    {I : Finset (Fin m)} {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
+    {S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J)}
+    (h : S.PartialSubSimIsPPT E I sc S₂) (j : ℕ) (hj : j < sc.oracleRounds) :
+    (S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).isSome := by
+  rcases h j hj with ⟨_, hsim, _⟩
+  simp only [hsim, Option.isSome_some]
+
+private theorem PartialSubSimIsPPT.get_isPPT {S : CompositionSystem m} {E : S.Encoding}
+    {I : Finset (Fin m)} {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
+    {S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J)}
+    (h : S.PartialSubSimIsPPT E I sc S₂) (j : ℕ) (hj : j < sc.oracleRounds) :
+    ((S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).get (h.isSome j hj)).IsPPT
+      (E.subEncoding (sc.nthOp j hj)) := by
+  rcases h j hj with ⟨_, hsim, hSim⟩
+  simpa only [hsim, Option.get_some] using hSim
+
+private theorem partialSubSimIsPPT_some (E : S.Encoding) (I : Finset (Fin m))
+    {S₂ : S.SubSimulators} (hS₂ : S.SubSimulatorsIsPPT E I S₂) :
+    S.PartialSubSimIsPPT E I S.sc₁ (fun op J => some (S₂ op J)) :=
+  fun j hj => ⟨S₂ _ _, rfl, hS₂ j hj⟩
+
+/-- Expand a simulated outer execution along `steps : Steps State (S.Out n d) (sc.atParam n d)`
+invoking optional subprotocol simulators `S₂` only on `(op, J)` pairs occurring in `sc`. -/
+private def expandSimStepsOpt (I : Finset (Fin m))
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (n : ℕ) (d : S.Desc) :
+    {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer} →
+    {State : Fin m → Type} →
+    (∀ (j : ℕ) (hj : j < sc.oracleRounds),
+      (S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).isSome) →
+    Steps State (S.Out n d) (sc.atParam n d) →
+    ((i : I) → State i.val) → ((i : I) → (sc.atParam n d).Received i.val) →
+    ProbComp ((i : I) → Schedule.SubCoins (fun op => S.Coins₂ op n d) (sc.atParam n d) i.val ×
+      Schedule.Received (Schedule.compose (fun op => S.sc₂ op n d) (sc.atParam n d)) i.val)
+  | .nil, _, _, .done _, _, _ => pure (fun _ => ((), ()))
+  | .message _ _ _ rest, _, hSome, .message _ next, stI, recvI => do
+    let tail ← expandSimStepsOpt I S₂ n d (sc := rest) hSome next
+      (fun i => (stI i, (recvI i).1)) (fun i => (recvI i).2)
+    return fun i => ((tail i).1, ((recvI i).1, (tail i).2))
+  | .oracle op parties rest, _, hSome, .oracle query next, stI, recvI => do
+    let J := subCoalition parties I
+    let qJ : (s : J) → S.Query n d op s.val :=
+      fun s => query s.val (stI ⟨parties s.val, mem_subCoalition.1 s.property⟩)
+    let aJ : (s : J) → S.Answer n d op s.val :=
+      fun s => (recvI ⟨parties s.val, mem_subCoalition.1 s.property⟩).1 s.val rfl
+    let v_sub ← (S₂ op J).get (hSome 0 (Nat.zero_lt_succ _)) n d qJ aJ
+    let tail ← expandSimStepsOpt I S₂ n d (sc := rest)
+      (fun j hj => hSome (j + 1) (Nat.succ_lt_succ hj)) next
+      (fun i => (stI i, (recvI i).1)) (fun i => (recvI i).2)
+    return fun i =>
+      ((pushTupleRestrict parties I (fun s => (v_sub s).coins) i, (tail i).1),
+        Schedule.Received.append
+          (pushScheduleReceivedRestrict parties I (S.sc₂ op n d) (fun s => (v_sub s).received) i)
+          (tail i).2)
+
+private theorem expandSimStepsOpt_some {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
+    {State : Fin m → Type} (I : Finset (Fin m)) (S₂ : S.SubSimulators)
+    (n : ℕ) (d : S.Desc) (steps : Steps State (S.Out n d) (sc.atParam n d))
+    (stI : (i : I) → State i.val) (recvI : (i : I) → (sc.atParam n d).Received i.val) :
+    S.expandSimStepsOpt I (fun op J => some (S₂ op J)) n d (fun _ _ => rfl) steps stI recvI =
+      expandSimSteps (fun op J => S₂ op J n d) I steps stI recvI := by
+  induction sc generalizing State with
+  | nil => cases steps; rfl
+  | message _ _ _ _ ih =>
+    cases steps with
+    | message _ next => simp only [expandSimStepsOpt, expandSimSteps, ih]
+  | oracle _ _ _ ih =>
+    cases steps with
+    | oracle _ next => simp only [expandSimStepsOpt, expandSimSteps, Option.get_some, ih]
+
+private theorem evalWith_bind_expandSimStepsOpt_eq_kernelRun
+    {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer} {State : Fin m → Type}
+    {n : ℕ} {d : S.Desc}
+    (W₁ : MultiOracleWorld (indexedOracleSpec S.Op S.arity S.Query S.Answer n d))
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m))
+    (hSome : ∀ (j : ℕ) (hj : j < sc.oracleRounds),
+      (S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).isSome)
+    (μ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      ((s : Fin (S.arity op)) → S.Query n d op s) →
+      PMF (((s : J) → PartyView (S.Query n d op) (S.Coins₂ op n d) (S.sc₂ op n d) s) ×
+        ((s : Fin (S.arity op)) → S.Answer n d op s)))
+    (hμ : ∀ (j : ℕ) (hj : j < sc.oracleRounds)
+        (q : (s : Fin (S.arity (sc.nthOp j hj))) → S.Query n d (sc.nthOp j hj) s),
+      μ (sc.nthOp j hj) (sc.nthSubCoalition I j hj) q =
+        ProbComp.eval (idealJoint (W₁ (sc.nthOp j hj)) (sc.nthSubCoalition I j hj)
+          ((S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).get (hSome j hj) n d) q))
+    (steps : Steps State (S.Out n d) (sc.atParam n d)) (st : (i : Fin m) → State i) :
+    ((steps.evalWith W₁ st).bind fun recv₁ =>
+      (ProbComp.eval (S.expandSimStepsOpt I S₂ n d hSome steps (I.restrict st)
+        (I.restrict recv₁))).map fun sub => (sub, fun i => steps.outputAt i (st i) (recv₁ i))) =
+    kernelRun μ I steps st := by
+  induction sc generalizing State with
+  | nil =>
+    cases steps with
+    | done =>
+      simp only [expandSimStepsOpt, Steps.evalWith_done, Steps.outputAt, kernelRun, pmf_norm]
+  | message _ _ _ _ ih =>
+    cases steps with
+    | message _ next =>
+      rw [kernelRun, ← ih hSome hμ]
+      simp only [expandSimStepsOpt, Steps.evalWith_message, Steps.outputAt, Finset.restrict_def,
+        pmf_norm]
+      rfl
+  | oracle op parties _ ih =>
+    cases steps with
+    | oracle query next =>
+      rw [kernelRun, hμ 0 (Nat.zero_lt_succ _)]
+      simp only [← ih (fun j hj => hSome (j + 1) (Nat.succ_lt_succ hj))
+        (fun j hj => hμ (j + 1) (Nat.succ_lt_succ hj)),
+        expandSimStepsOpt, Steps.evalWith_oracle, idealJoint, Finset.restrict_def,
+        Steps.outputAt, pmf_norm]
+      refine congrArg (ProbComp.eval (W₁ op fun s => query s (st (parties s)))).bind
+        (funext fun ans => ?_)
+      rw [PMF.bind_comm]
+      exact congrArg (ProbComp.eval _).bind (funext fun _ => rfl)
 
 /-- Word-level ideal sub-functionality program for `op`. -/
 private def idealFuncWord (E : S.Encoding)
@@ -1416,25 +1570,25 @@ private theorem deliverOracleStateWord_eq' (E : S.Encoding) (op : S.Op)
   funext fun i => deliverOracleStateWord_eq (E.answer op) n d parties _ ans i
 
 private theorem eval_expandSimWord_eq (E : S.Encoding) (I : Finset (Fin m))
-    (S₂ : S.SubSimulators) (hS₂ : S.SubSimulatorsIsPPT E I S₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
     {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
     {State : ℕ → S.Desc → Fin m → Type}
     {encState : (n : ℕ) → (d : S.Desc) → (i : Fin m) → State n d i ↪ List Bool}
     {steps : (n : ℕ) → (d : S.Desc) → Steps (State n d) (S.Out n d) (sc.atParam n d)}
     (w : OuterStepsPPT E.desc E.query E.answer E.output sc State encState steps)
-    (hSub : ∀ (j : ℕ) (hj : j < sc.oracleRounds),
-      (S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).IsPPT (E.subEncoding (sc.nthOp j hj)))
+    (hSub : S.PartialSubSimIsPPT E I sc S₂)
     (n : ℕ) (d : S.Desc) (stI : (i : I) → State n d i.val)
     (recvI : (i : I) → (sc.atParam n d).Received i.val) :
-    ProbComp.eval (expandSimWord I (S.subSimWord E I S₂ hS₂) w
+    ProbComp.eval (expandSimWord I (S.subSimWord E S₂) w
         ⟨n, d, fun i => encState n d i.val (stI i),
           fun i => w.encOuterReceived n d i.val (recvI i)⟩) =
-      (ProbComp.eval (expandSimSteps (fun op J => S₂ op J n d) I (steps n d) stI recvI)).map
+      (ProbComp.eval (S.expandSimStepsOpt I S₂ n d hSub.isSome (steps n d) stI recvI)).map
         (fun res i =>
           w.encComposedSubView S.sc₂ S.Coins₂ E.coins₂ E.received₂ n d i.val (res i)) := by
   induction w with
   | done _ _ =>
-    simp only [expandSimWord, expandSimSteps, OuterStepsPPT.encComposedSubView, pmf_norm]
+    simp only [expandSimWord, expandSimStepsOpt, OuterStepsPPT.encComposedSubView, pmf_norm]
   | @message s₀ r₀ Msg rest State encState encMsg send _ _ next ih =>
     have hdec (i : I) := decode_encProd_bits (encRoundMessageReceived (encMsg n d) i.val)
       (next.encOuterReceived n d i.val) (recvI i)
@@ -1442,7 +1596,8 @@ private theorem eval_expandSimWord_eq (E : S.Encoding) (I : Finset (Fin m))
         (encState n d i.val (stI i), encRoundMessageReceived (encMsg n d) i.val (recvI i).1)) =
         fun i : I => encProd (encState n d i.val) (encRoundMessageReceived (encMsg n d) i.val)
           (stI i, (recvI i).1) := rfl
-    simp only [expandSimWord, expandSimSteps, OuterStepsPPT.encOuterReceived, hdec, hst, pmf_norm]
+    simp only [expandSimWord, expandSimStepsOpt, OuterStepsPPT.encOuterReceived, hdec, hst,
+      pmf_norm]
     rw [ih hSub (fun i => (stI i, (recvI i).1)) (fun i => (recvI i).2)]
     simp only [pmf_norm]; rfl
   | @oracle op parties rest State encState query _ hquery next ih =>
@@ -1473,9 +1628,9 @@ private theorem eval_expandSimWord_eq (E : S.Encoding) (I : Finset (Fin m))
         fun i : I => encProd (encState n d i.val)
           (encSlotTuple parties (fun s => ((E.answer op).rep n d s).trans ((E.answer op).enc s))
             i.val) (stI i, (recvI i).1) := rfl
-    simp only [expandSimWord, expandSimSteps, OuterStepsPPT.encOuterReceived, hdec, hqJ, haJ, hst,
-      S.eval_subSimWord_of_isPPT E I S₂ hS₂ op (subCoalition parties I)
-        (hSub 0 (Nat.zero_lt_succ _)), pmf_norm]
+    simp only [expandSimWord, expandSimStepsOpt, OuterStepsPPT.encOuterReceived, hdec, hqJ, haJ,
+      hst, S.eval_subSimWord_of_isPPT E S₂ op (subCoalition parties I)
+        (hSub.isSome 0 (Nat.zero_lt_succ _)) (hSub.get_isPPT 0 (Nat.zero_lt_succ _)), pmf_norm]
     refine congrArg (PMF.bind _) (funext fun v_sub => ?_)
     rw [ih (fun j hj => hSub (j + 1) (Nat.succ_lt_succ hj))
       (fun i => (stI i, (recvI i).1)) (fun i => (recvI i).2)]
@@ -1622,32 +1777,41 @@ private theorem isPPTOn_kernelSuffixWord {Desc Op : Type} {arity : Op → ℕ}
 private theorem eval_kernelSuffixWord_eq (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
-    (S₂ : S.SubSimulators) (I : Finset (Fin m))
-    (hS₂ : S.SubSimulatorsIsPPT E I S₂) (hComp : S.ComponentsPPT E W₂ f₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m)) (hComp : S.ComponentsPPT E W₂ f₂)
     {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
     {State : ℕ → S.Desc → Fin m → Type}
     {encState : (n : ℕ) → (d : S.Desc) → (i : Fin m) → State n d i ↪ List Bool}
     {steps : (n : ℕ) → (d : S.Desc) → Steps (State n d) (S.Out n d) (sc.atParam n d)}
     (w : OuterStepsPPT E.desc E.query E.answer E.output sc State encState steps)
-    (hSub : ∀ (j : ℕ) (hj : j < sc.oracleRounds),
-      (S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).IsPPT (E.subEncoding (sc.nthOp j hj)))
-    (n : ℕ) (d : S.Desc) (st : (i : Fin m) → State n d i) :
+    (hSub : S.PartialSubSimIsPPT E I sc S₂) (n : ℕ) (d : S.Desc)
+    (μ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      ((s : Fin (S.arity op)) → S.Query n d op s) →
+      PMF (((s : J) → PartyView (S.Query n d op) (S.Coins₂ op n d) (S.sc₂ op n d) s) ×
+        ((s : Fin (S.arity op)) → S.Answer n d op s)))
+    (hμ : ∀ (j : ℕ) (hj : j < sc.oracleRounds)
+        (q : (s : Fin (S.arity (sc.nthOp j hj))) → S.Query n d (sc.nthOp j hj) s),
+      μ (sc.nthOp j hj) (sc.nthSubCoalition I j hj) q =
+        ProbComp.eval (idealJoint (f₂ (sc.nthOp j hj) n d) (sc.nthSubCoalition I j hj)
+          ((S₂ (sc.nthOp j hj) (sc.nthSubCoalition I j hj)).get (hSub.isSome j hj) n d) q))
+    (st : (i : Fin m) → State n d i) :
     ProbComp.eval (kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp)
-        (S.subSimWord E I S₂ hS₂) w ⟨n, d, fun i => encState n d i (st i)⟩) =
-      (ProbComp.eval (kernelProg (fun op J q => idealJoint (f₂ op n d) J (S₂ op J n d) q)
-        I (steps n d) st)).map (fun res =>
-          ⟨fun i => w.encComposedSubView S.sc₂ S.Coins₂ E.coins₂ E.received₂ n d i.val (res.1 i),
-           fun i => E.output.enc i (E.output.rep n d i (res.2 i))⟩) := by
+        (S.subSimWord E S₂) w ⟨n, d, fun i => encState n d i (st i)⟩) =
+      (kernelRun μ I (steps n d) st).map (fun res =>
+        ⟨fun i => w.encComposedSubView S.sc₂ S.Coins₂ E.coins₂ E.received₂ n d i.val (res.1 i),
+         fun i => E.output.enc i (E.output.rep n d i (res.2 i))⟩) := by
   induction w with
   | done _ houtput =>
-    simp only [kernelSuffixWord, kernelProg, OuterStepsPPT.encComposedSubView, pmf_norm]
+    simp only [kernelSuffixWord, kernelRun, OuterStepsPPT.encComposedSubView, pmf_norm]
     exact congrArg PMF.pure (congrArg (KernelSuffixResult.mk _)
       (funext fun i => detWordExt_apply (houtput i) ⟨n, d, st i⟩))
   | @message s₀ r₀ Msg rest State encState encMsg send _ hsend next ih =>
     have hst := deliverMsgStateWord_eq
       (spec := indexedOracleSpec S.Op S.arity S.Query S.Answer n d) (s₀ := s₀) (r₀ := r₀)
       (encState n d) (encMsg n d) st (send n d (st s₀))
-    simp only [kernelSuffixWord, kernelProg, detWordExt_param_apply hsend, hst, pmf_norm, ih hSub]
+    simp only [kernelSuffixWord, kernelRun, detWordExt_param_apply hsend, hst, pmf_norm,
+      ih hSub hμ]
     refine congrArg (PMF.bind _) (funext fun res => congrArg PMF.pure
       (congrArg (KernelSuffixResult.mk · _) (funext fun i => ?_)))
     rw [OuterStepsPPT.encComposedSubView_message]
@@ -1655,19 +1819,21 @@ private theorem eval_kernelSuffixWord_eq (E : S.Encoding)
   | @oracle op parties rest State encState query _ hquery next ih =>
     let q (s : Fin (S.arity op)) := query n d s (st (parties s))
     have hq (s : Fin (S.arity op)) := detWordExt_param_apply (hquery s) n d (st (parties s))
-    simp only [kernelSuffixWord, kernelProg, idealJoint, hq, pmf_norm]
+    simp only [kernelSuffixWord, kernelRun, hμ 0 (Nat.zero_lt_succ _), idealJoint, hq, pmf_norm]
     rw [S.eval_idealFuncWord E W₂ f₂ hComp op n d q]
     simp only [pmf_norm]
     refine congrArg (PMF.bind _) (funext fun ans => ?_)
     simp only [decodePiBits_encAll]
-    rw [S.eval_subSimWord_of_isPPT E I S₂ hS₂ op (subCoalition parties I)
-      (hSub 0 (Nat.zero_lt_succ _)) n d (fun s => q s.val) (fun s => ans s.val)]
+    rw [S.eval_subSimWord_of_isPPT E S₂ op (subCoalition parties I)
+      (hSub.isSome 0 (Nat.zero_lt_succ _)) (hSub.get_isPPT 0 (Nat.zero_lt_succ _))
+      n d (fun s => q s.val) (fun s => ans s.val)]
     simp only [pmf_norm]
     refine congrArg (PMF.bind _) (funext fun v_sub => ?_)
     rw [S.deliverOracleStateWord_eq' E op parties (encState n d) n d st ans,
-      ih (fun j hj => hSub (j + 1) (Nat.succ_lt_succ hj))]
+      ih (fun j hj => hSub (j + 1) (Nat.succ_lt_succ hj))
+        (fun j hj => hμ (j + 1) (Nat.succ_lt_succ hj))]
     simp only [pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun res => congrArg PMF.pure
+    exact congrArg (PMF.bind _) (funext fun res => congrArg PMF.pure
       (congrArg (KernelSuffixResult.mk · _)
         (S.prependSubViewWord_oracle_eq E op parties I next n d v_sub res.1)))
 
@@ -1752,12 +1918,34 @@ private theorem subViewCoins_polyTime (I : Finset (Fin m)) :
     have _ := ComputableInPolyTime.pi_apply (Index := I) encSubViewWords i
     polytime
 
-/-- **`composeSimFamily` is uniform strict PPT** whenever `S₁` is uniform strict PPT for
-`E.outerEncoding` and `S₂` is uniform strict PPT along `S.sc₁`. -/
-theorem isPPT_composeSimFamily (E : S.Encoding) (I : Finset (Fin m))
-    {S₁ : SimulatorFamily S.outerFamily I} {S₂ : S.SubSimulators}
-    (hS₁ : S₁.IsPPT E.outerEncoding) (hS₂ : S.SubSimulatorsIsPPT E I S₂) :
-    (S.composeSimFamily I S₁ S₂).IsPPT E.composedEncoding := by
+/-- Composed simulator family using optional subprotocol simulators `S₂` defined on occurring
+`(op, J)` pairs along `S.sc₁`. -/
+private def composeSimFamilyOpt (I : Finset (Fin m))
+    (S₁ : SimulatorFamily S.outerFamily I)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (hSome : ∀ (j : ℕ) (hj : j < S.sc₁.oracleRounds),
+      (S₂ (S.sc₁.nthOp j hj) (S.sc₁.nthSubCoalition I j hj)).isSome) :
+    SimulatorFamily S.composedFamily I :=
+  fun n d xI yI => do
+    let v₁ ← S₁ n d xI yI
+    let sub ← S.expandSimStepsOpt I S₂ n d hSome (S.outer n d).steps
+      (fun i => (xI i, (v₁ i).coins)) (fun i => (v₁ i).received)
+    return fun i => ⟨xI i, ((v₁ i).coins, (sub i).1), (sub i).2⟩
+
+private theorem composeSimFamilyOpt_some (I : Finset (Fin m))
+    (S₁ : SimulatorFamily S.outerFamily I) (S₂ : S.SubSimulators) :
+    S.composeSimFamilyOpt I S₁ (fun op J => some (S₂ op J)) (fun _ _ => rfl) =
+      S.composeSimFamily I S₁ S₂ := by
+  funext n d xI yI
+  simp only [composeSimFamilyOpt, composeSimFamily, composeSim, expandSimStepsOpt_some]
+
+private theorem isPPT_composeSimFamilyOpt (E : S.Encoding) (I : Finset (Fin m))
+    {S₁ : SimulatorFamily S.outerFamily I}
+    {S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J)}
+    (hS₁ : S₁.IsPPT E.outerEncoding) (hS₂ : S.PartialSubSimIsPPT E I S.sc₁ S₂) :
+    (S.composeSimFamilyOpt I S₁ S₂ hS₂.isSome).IsPPT E.composedEncoding := by
   have hS₁C : IsPPTOn (encSimInput E.composedEncoding) (encPi (Index := I) encSubViewWords)
       (fun y => (fun v i => E.outerEncoding.view.rep y.secParam y.desc i.val (v i)) <$>
         S₁ y.secParam y.desc y.inputs y.outputs) :=
@@ -1774,8 +1962,8 @@ theorem isPPT_composeSimFamily (E : S.Encoding) (I : Finset (Fin m))
     encSimInput_inputs_polyTime (I := I) E.composedEncoding ComputableInPolyTime.id'
   have hfst := ComputableInPolyTime.fst (encSimInput (I := I) E.composedEncoding)
     (encPi (Index := I) encSubViewWords)
-  have _ := (isPPTOn_expandSimWord I (S.subSimWord E I S₂ hS₂)
-    (S.isPPTOn_subSimWord E I S₂ hS₂) E.stepsPPT).preprocess
+  have _ := (isPPTOn_expandSimWord I (S.subSimWord E S₂)
+    (S.isPPTOn_subSimWord E S₂) E.stepsPPT).preprocess
     (mkExpandSimInput_polyTime I
       (encSimInput_secParam_polyTime (I := I) E.composedEncoding hfst)
       (encSimInput_desc_polyTime (I := I) E.composedEncoding hfst) (hSimIn.comp hfst)
@@ -1785,7 +1973,7 @@ theorem isPPT_composeSimFamily (E : S.Encoding) (I : Finset (Fin m))
   have hmain : IsPPTOn (encSimInput E.composedEncoding) encBits (fun y => do
       let v ← (fun v i => E.outerEncoding.view.rep y.secParam y.desc i.val (v i)) <$>
         S₁ y.secParam y.desc y.inputs y.outputs
-      let sub ← expandSimWord I (S.subSimWord E I S₂ hS₂) E.stepsPPT
+      let sub ← expandSimWord I (S.subSimWord E S₂) E.stepsPPT
         ⟨y.secParam, y.desc,
           fun i => encProd encBits encBits
             (decodePiBits I (E.input.encCoalition y.secParam y.desc I y.inputs) i, (v i).coins),
@@ -1794,7 +1982,7 @@ theorem isPPT_composeSimFamily (E : S.Encoding) (I : Finset (Fin m))
         (encPi (Index := I) encBits fun i : I => (v i).coins) sub) := by
     realize_ppt
   refine isPPTOn_iff_encoded.mpr (hmain.congr fun y => ?_)
-  simp only [composeSimFamily, composeSim, pmf_norm]
+  simp only [composeSimFamilyOpt, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun v₁ => ?_)
   have hin : (fun i : I => decodePiBits I (E.input.encCoalition y.secParam y.desc I y.inputs) i) =
       fun i : I => E.input.enc i.val (E.input.rep y.secParam y.desc i.val (y.inputs i)) := by
@@ -1808,12 +1996,21 @@ theorem isPPT_composeSimFamily (E : S.Encoding) (I : Finset (Fin m))
         (y.inputs i, (v₁ i).coins) := by simp only [hin]; rfl
   have hrv : (fun i : I => (E.outerEncoding.view.rep y.secParam y.desc i.val (v₁ i)).received) =
       fun i : I => E.stepsPPT.encOuterReceived y.secParam y.desc i.val (v₁ i).received := rfl
-  rw [hst, hrv, S.eval_expandSimWord_eq E I S₂ hS₂ E.stepsPPT hS₂ y.secParam y.desc
+  rw [hst, hrv, S.eval_expandSimWord_eq E I S₂ E.stepsPPT hS₂ y.secParam y.desc
     (fun i => (y.inputs i, (v₁ i).coins)) (fun i => (v₁ i).received)]
   simp only [pmf_norm, buildViewsWord, hin, decodePiBits_encPi]
   refine congrArg (PMF.bind _) (funext fun sub => congrArg PMF.pure ?_)
   simp only [encDPi_const_eq_encPi]
   rfl
+
+/-- **`composeSimFamily` is uniform strict PPT** whenever `S₁` is uniform strict PPT for
+`E.outerEncoding` and `S₂` is uniform strict PPT along `S.sc₁`. -/
+theorem isPPT_composeSimFamily (E : S.Encoding) (I : Finset (Fin m))
+    {S₁ : SimulatorFamily S.outerFamily I} {S₂ : S.SubSimulators}
+    (hS₁ : S₁.IsPPT E.outerEncoding) (hS₂ : S.SubSimulatorsIsPPT E I S₂) :
+    (S.composeSimFamily I S₁ S₂).IsPPT E.composedEncoding := by
+  rw [← S.composeSimFamilyOpt_some I S₁ S₂]
+  exact S.isPPT_composeSimFamilyOpt E I hS₁ (S.partialSubSimIsPPT_some E I hS₂)
 
 /-- Saved state carried from `composeEnvToOuterEnv.choose` to `composeEnvToOuterEnv.guess`. -/
 private structure OuterSavedState where
@@ -1824,11 +2021,14 @@ private dec_structure encOuterSavedState decOuterSavedState : OuterSavedState wh
   zState : Decoder.bits, inIWords : Decoder.bits
 
 /-- Build an environment against `S.outerFamily` from a PPT environment `Z` against
-`S.composedFamily`, matching `composeDistinguisher` in both the real and ideal outer games.
-Its efficiency and exact game equality are given by `isPPT_composeEnvToOuterEnv` and
-`eval_composeEnvToOuterEnv_eq`. -/
+`S.composedFamily` and an optional subprotocol simulator collection `S₂`. When every `(op, J)`
+occurring along `S.sc₁` is supplied by `S₂` with a uniform strict-PPT simulator, this matches
+`composeDistinguisher` in both the real and ideal outer games (`eval_composeEnvToOuterEnv_eq`);
+missing or non-PPT entries default to `fun _ => pure []`, so efficiency
+(`isPPT_composeEnvToOuterEnv`) holds unconditionally for every `S₂`. -/
 def composeEnvToOuterEnv (E : S.Encoding) (I : Finset (Fin m))
-    (S₂ : S.SubSimulators) (hS₂ : S.SubSimulatorsIsPPT E I S₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
     (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding) :
     Environment S.outerFamily I where
   choose n d := do
@@ -1841,7 +2041,7 @@ def composeEnvToOuterEnv (E : S.Encoding) (I : Finset (Fin m))
     let coinsI := fun i : I => E.coins₁.enc i.val (E.coins₁.rep n d i.val (r.1 i).coins)
     let stI := fun i : I => encProd encBits encBits (inI i, coinsI i)
     let recvI := fun i : I => E.stepsPPT.encOuterReceived n d i.val (r.1 i).received
-    let subWords ← expandSimWord I (S.subSimWord E I S₂ hS₂) E.stepsPPT ⟨n, d, stI, recvI⟩
+    let subWords ← expandSimWord I (S.subSimWord E S₂) E.stepsPPT ⟨n, d, stI, recvI⟩
     let viewsWord := buildViewsWord I saved.inIWords (encPi encBits coinsI) subWords
     pptBoolExt hZ.guess
       (encProd encUnary (encProd E.desc (encProd encBits (encProd encBits encBits)))
@@ -1849,9 +2049,10 @@ def composeEnvToOuterEnv (E : S.Encoding) (I : Finset (Fin m))
 
 /-- **`composeEnvToOuterEnv` is uniform strict PPT** for `E.outerEncoding`. -/
 theorem isPPT_composeEnvToOuterEnv (E : S.Encoding) (I : Finset (Fin m))
-    (S₂ : S.SubSimulators) (hS₂ : S.SubSimulatorsIsPPT E I S₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
     (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding) :
-    (S.composeEnvToOuterEnv E I S₂ hS₂ Z hZ).IsPPT E.outerEncoding where
+    (S.composeEnvToOuterEnv E I S₂ Z hZ).IsPPT E.outerEncoding where
   choose := by
     have hch := hZ.choose
     have hrestrict : ComputableInPolyTime
@@ -1882,14 +2083,14 @@ theorem isPPT_composeEnvToOuterEnv (E : S.Encoding) (I : Finset (Fin m))
     have hvw : ComputableInPolyTime vw (encGuessInput Eout) (encPi (Index := I) encSubViewWords) :=
       ComputableInPolyTime.pi fun i =>
         (decodeSubViewWords_polyTime I i).comp (encGuessInput_views_polyTime Eout .id')
-    have _ := (isPPTOn_expandSimWord I (S.subSimWord E I S₂ hS₂)
-      (S.isPPTOn_subSimWord E I S₂ hS₂) E.stepsPPT).preprocess
+    have _ := (isPPTOn_expandSimWord I (S.subSimWord E S₂)
+      (S.isPPTOn_subSimWord E S₂) E.stepsPPT).preprocess
       (mkExpandSimInput_polyTime I hsec hdesc
         (encOuterSavedState_inIWords_polyTime (hdecSt.comp hst)) hvw)
     have _ := ((subViewCoins_polyTime I).comp hvw).encoding_comp
     have _ := isPPTOn_pptBoolExt hZ.guess
     have hmain : IsPPTOn (encGuessInput Eout) encBool (fun y => do
-        let sub ← expandSimWord I (S.subSimWord E I S₂ hS₂) E.stepsPPT
+        let sub ← expandSimWord I (S.subSimWord E S₂) E.stepsPPT
           ⟨y.secParam, y.desc,
             fun i => encProd encBits encBits
               (decodePiBits I (decOuterSavedState.decode y.state).inIWords i, (vw y i).coins),
@@ -1929,25 +2130,26 @@ private theorem encGuessInput_composed_eq (E : S.Encoding) (I : Finset (Fin m)) 
   simp only [PartyEncoding.encCoalition, Function.Embedding.coeFn_mk, encDPi_const_eq_encPi]
   rfl
 
-/-- **Exact game equality for `composeEnvToOuterEnv`.** Against any outer joint distribution `μ`
-(in particular both `(S.outer n d).realJoint` and `idealJoint`), `composeEnvToOuterEnv` plays the
-exact distribution of `composeDistinguisher` on `Z`. -/
-theorem eval_composeEnvToOuterEnv_eq (E : S.Encoding) (I : Finset (Fin m))
-    (S₂ : S.SubSimulators) (hS₂ : S.SubSimulatorsIsPPT E I S₂)
+private theorem eval_composeEnvToOuterEnv_eq_opt (E : S.Encoding) (I : Finset (Fin m))
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (hS₂ : S.PartialSubSimIsPPT E I S.sc₁ S₂)
     (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding)
     (setup : ℕ → PMF S.Desc) (n : ℕ)
     (μ : (d : S.Desc) → ((i : Fin m) → S.In n d i) →
       PMF (((i : I) → PartyView (S.In n d) (S.Coins₁ n d) (S.sc₁.atParam n d) i) ×
         ((i : Fin m) → S.Out n d i))) :
     ((setup n).bind fun d =>
-        (ProbComp.eval ((S.composeEnvToOuterEnv E I S₂ hS₂ Z hZ).choose n d)).bind fun ch =>
+        (ProbComp.eval ((S.composeEnvToOuterEnv E I S₂ Z hZ).choose n d)).bind fun ch =>
           (μ d ch.inputs).bind fun r =>
-            ProbComp.eval ((S.composeEnvToOuterEnv E I S₂ hS₂ Z hZ).guess n d ch.state r)) =
+            ProbComp.eval ((S.composeEnvToOuterEnv E I S₂ Z hZ).guess n d ch.state r)) =
       (setup n).bind fun d =>
         (ProbComp.eval (Z.choose n d)).bind fun ch =>
           (μ d ch.inputs).bind fun r =>
-            ProbComp.eval (composeDistinguisher (S.outer n d) (fun op J => S₂ op J n d) I
-              ch.inputs (Z.guess n d ch.state) r) := by
+            (ProbComp.eval (S.expandSimStepsOpt I S₂ n d hS₂.isSome (S.outer n d).steps
+              (fun i => (ch.inputs i.val, (r.1 i).coins)) (fun i => (r.1 i).received))).bind
+              fun sub => ProbComp.eval (Z.guess n d ch.state
+                (fun i => ⟨ch.inputs i.val, ((r.1 i).coins, (sub i).1), (sub i).2⟩, r.2)) := by
   refine congrArg (PMF.bind _) (funext fun d => ?_)
   simp only [composeEnvToOuterEnv, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun ch => congrArg (PMF.bind _) (funext fun r => ?_))
@@ -1962,8 +2164,8 @@ theorem eval_composeEnvToOuterEnv_eq (E : S.Encoding) (I : Finset (Fin m))
       fun i : I => encProd ((E.input.rep n d i.val).trans (E.input.enc i.val))
         ((E.coins₁.rep n d i.val).trans (E.coins₁.enc i.val))
         (ch.inputs i.val, (r.1 i).coins) := rfl
-  simp only [hin, composeDistinguisher, hst, pmf_norm,
-    S.eval_expandSimWord_eq E I S₂ hS₂ E.stepsPPT hS₂ n d
+  simp only [hin, hst, pmf_norm,
+    S.eval_expandSimWord_eq E I S₂ E.stepsPPT hS₂ n d
       (fun i => (ch.inputs i.val, (r.1 i).coins)) (fun i => (r.1 i).received)]
   refine congrArg (PMF.bind _) (funext fun sub => ?_)
   have hc₁ : E.coins₁.encCoalition n d I (fun i => (r.1 i).coins) =
@@ -1971,6 +2173,30 @@ theorem eval_composeEnvToOuterEnv_eq (E : S.Encoding) (I : Finset (Fin m))
     simp only [PartyEncoding.encCoalition, Function.Embedding.coeFn_mk, encDPi_apply]
   rw [← hc₁, ← S.encGuessInput_composed_eq E I n d ch.state ch.inputs (fun i => (r.1 i).coins)
     sub r.2, eval_pptBoolExt hZ.guess]
+
+/-- **Exact game equality for `composeEnvToOuterEnv`.** Against any outer joint distribution `μ`
+(in particular both `(S.outer n d).realJoint` and `idealJoint`), `composeEnvToOuterEnv` on
+`fun op J => some (S₂ op J)` plays the exact distribution of `composeDistinguisher` on `Z`. -/
+theorem eval_composeEnvToOuterEnv_eq (E : S.Encoding) (I : Finset (Fin m))
+    (S₂ : S.SubSimulators) (hS₂ : S.SubSimulatorsIsPPT E I S₂)
+    (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding)
+    (setup : ℕ → PMF S.Desc) (n : ℕ)
+    (μ : (d : S.Desc) → ((i : Fin m) → S.In n d i) →
+      PMF (((i : I) → PartyView (S.In n d) (S.Coins₁ n d) (S.sc₁.atParam n d) i) ×
+        ((i : Fin m) → S.Out n d i))) :
+    ((setup n).bind fun d =>
+        (ProbComp.eval ((S.composeEnvToOuterEnv E I (fun op J => some (S₂ op J)) Z hZ).choose
+          n d)).bind fun ch => (μ d ch.inputs).bind fun r =>
+            ProbComp.eval ((S.composeEnvToOuterEnv E I (fun op J => some (S₂ op J)) Z hZ).guess
+              n d ch.state r)) =
+      (setup n).bind fun d =>
+        (ProbComp.eval (Z.choose n d)).bind fun ch =>
+          (μ d ch.inputs).bind fun r =>
+            ProbComp.eval (composeDistinguisher (S.outer n d) (fun op J => S₂ op J n d) I
+              ch.inputs (Z.guess n d ch.state) r) := by
+  rw [S.eval_composeEnvToOuterEnv_eq_opt E I (fun op J => some (S₂ op J))
+    (S.partialSubSimIsPPT_some E I hS₂) Z hZ setup n μ]
+  simp only [composeDistinguisher, expandSimStepsOpt_some, ProbComp.eval_bind]
 
 /-! ### Part 7: Certified `j`-th round hybrid environment (`composeRoundEnvToSubEnv`) -/
 
@@ -2196,7 +2422,100 @@ private theorem realJoint_univ_map_restrict {k : ℕ} {spec : MultiOracleSpec}
   simp only [Protocol.realJoint, PMF.map_comp]
   rfl
 
-private theorem roundEnv_bind_roundGame_congr_D {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+/-- Execute `steps` from `st` drawing oracle rounds `< j` from `ν`, oracle round `j` from `κ`,
+and oracle rounds `> j` from `μ`. -/
+private noncomputable def hybridKernelRunAt {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    (μ ν κ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      ((s : Fin (spec₁.arity op)) → spec₁.Query op s) →
+      PMF (((s : J) → PartyView (spec₁.Query op) (Coins₂ op) (sc₂ op) s) ×
+        ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
+    (I : Finset (Fin m)) {State Out : Fin m → Type} {sc₁ : Schedule m spec₁}
+    (steps : Steps State Out sc₁) (j : ℕ) (st : (i : Fin m) → State i) :
+    PMF (((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i)) :=
+  match steps, j with
+  | .done output, _ => PMF.pure (fun _ => ((), ()), fun i => output i (st i))
+  | .message (sender := s₀) (receiver := r₀) send next, j =>
+    (hybridKernelRunAt μ ν κ I next j (fun i => (st i, Round.deliverMessage (send (st s₀)) i))).map
+      fun res => (fun i : I => ((res.1 i).1,
+        (Round.deliverMessage (spec := spec₂) (sender := s₀) (receiver := r₀)
+          (send (st s₀)) i.val, (res.1 i).2)), res.2)
+  | .oracle (op := op) (parties := parties) query next, 0 =>
+    (κ op (subCoalition parties I) fun s => query s (st (parties s))).bind fun ⟨v_sub, ans⟩ =>
+      (kernelRun μ I next (fun i => (st i, Round.deliverOracle parties ans i))).map
+        fun ⟨sub_tail, y⟩ =>
+          (fun i : I =>
+            ((pushTupleRestrict parties I (fun s => (v_sub s).coins) i, (sub_tail i).1),
+              Schedule.Received.append
+                (pushScheduleReceivedRestrict parties I (sc₂ op)
+                  (fun s => (v_sub s).received) i)
+                (sub_tail i).2), y)
+  | .oracle (op := op) (parties := parties) query next, j + 1 =>
+    (ν op (subCoalition parties I) fun s => query s (st (parties s))).bind fun ⟨v_sub, ans⟩ =>
+      (hybridKernelRunAt μ ν κ I next j (fun i => (st i, Round.deliverOracle parties ans i))).map
+        fun ⟨sub_tail, y⟩ =>
+          (fun i : I =>
+            ((pushTupleRestrict parties I (fun s => (v_sub s).coins) i, (sub_tail i).1),
+              Schedule.Received.append
+                (pushScheduleReceivedRestrict parties I (sc₂ op)
+                  (fun s => (v_sub s).received) i)
+                (sub_tail i).2), y)
+
+private theorem hybridKernelRunAt_zero {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    (μ ν : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      ((s : Fin (spec₁.arity op)) → spec₁.Query op s) →
+      PMF (((s : J) → PartyView (spec₁.Query op) (Coins₂ op) (sc₂ op) s) ×
+        ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
+    (I : Finset (Fin m)) {State Out : Fin m → Type} {sc₁ : Schedule m spec₁}
+    (steps : Steps State Out sc₁) (st : (i : Fin m) → State i) :
+    hybridKernelRunAt μ ν μ I steps 0 st = kernelRun μ I steps st := by
+  induction steps with
+  | done => rfl
+  | message _ _ ih => simp only [hybridKernelRunAt, kernelRun, ih]
+  | oracle => rfl
+
+private theorem hybridKernelRunAt_succ {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    (μ ν : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      ((s : Fin (spec₁.arity op)) → spec₁.Query op s) →
+      PMF (((s : J) → PartyView (spec₁.Query op) (Coins₂ op) (sc₂ op) s) ×
+        ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
+    (I : Finset (Fin m)) {State Out : Fin m → Type} {sc₁ : Schedule m spec₁}
+    (steps : Steps State Out sc₁) (j : ℕ) (st : (i : Fin m) → State i) :
+    hybridKernelRunAt μ ν μ I steps (j + 1) st = hybridKernelRunAt μ ν ν I steps j st := by
+  induction steps generalizing j with
+  | done => rfl
+  | message _ _ ih => simp only [hybridKernelRunAt, ih]
+  | oracle _ _ ih =>
+    cases j with
+    | zero => simp only [hybridKernelRunAt, hybridKernelRunAt_zero]
+    | succ j => simp only [hybridKernelRunAt, ih]
+
+private theorem hybridKernelRunAt_of_oracleRounds_le {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    (μ ν κ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      ((s : Fin (spec₁.arity op)) → spec₁.Query op s) →
+      PMF (((s : J) → PartyView (spec₁.Query op) (Coins₂ op) (sc₂ op) s) ×
+        ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
+    (I : Finset (Fin m)) {State Out : Fin m → Type} {sc₁ : Schedule m spec₁}
+    (steps : Steps State Out sc₁) {j : ℕ} (hj : sc₁.oracleRounds ≤ j)
+    (st : (i : Fin m) → State i) :
+    hybridKernelRunAt μ ν κ I steps j st = kernelRun ν I steps st := by
+  induction steps generalizing j with
+  | done => rfl
+  | message _ _ ih => simp only [hybridKernelRunAt, kernelRun, ih hj]
+  | oracle _ _ ih =>
+    obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by rw [Schedule.oracleRounds] at hj; omega⟩
+    simp only [hybridKernelRunAt, kernelRun, ih (Nat.le_of_succ_le_succ hj)]
+
+private theorem roundEnv_bind_roundGame_eq_hybridKernelRunAt {m : ℕ}
+    {spec₁ spec₂ : MultiOracleSpec}
     {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
     {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
     (W₁ : MultiOracleWorld spec₁)
@@ -2208,46 +2527,51 @@ private theorem roundEnv_bind_roundGame_congr_D {m : ℕ} {spec₁ spec₂ : Mul
         ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
     (I : Finset (Fin m)) {State Out : Fin m → Type} {sc₁ : Schedule m spec₁}
     (steps : Steps State Out sc₁) (j : ℕ) (st : (i : Fin m) → State i)
-    {D₁ D₂ : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
-      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) → ProbComp Bool}
-    (hD : ∀ res, ProbComp.eval (D₁ res) = ProbComp.eval (D₂ res)) :
-    (roundEnv W₁ S₂ ν I steps j st D₁).bind (roundGame κ) =
-      (roundEnv W₁ S₂ ν I steps j st D₂).bind (roundGame κ) := by
+    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) → ProbComp Bool) :
+    (roundEnv W₁ S₂ ν I steps j st D).bind (roundGame κ) =
+      (hybridKernelRunAt (fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) ν κ I
+        steps j st).bind fun res => ProbComp.eval (D res) := by
   induction steps generalizing j with
-  | done _ => simp only [roundEnv, roundGame, pmf_norm, Sum.elim_inl, hD]
-  | message _ _ ih => exact ih j _ fun _ => hD _
+  | done => simp only [roundEnv, roundGame, hybridKernelRunAt, Sum.elim_inl, pmf_norm]
+  | message _ _ ih => rw [roundEnv, ih, hybridKernelRunAt, PMF.bind_map]; rfl
   | oracle _ _ ih =>
     cases j with
     | zero =>
-      simp only [roundEnv, roundGame, Sum.elim_inr, roundDistinguisher, pmf_norm]
-      exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ => hD _))
+      simp only [roundEnv, roundGame, Sum.elim_inr, roundDistinguisher, hybridKernelRunAt,
+        eval_kernelProg, pmf_norm]
     | succ j =>
-      simp only [roundEnv, pmf_norm]
-      exact congrArg (PMF.bind _) (funext fun _ => ih j _ fun _ => hD _)
+      rw [roundEnv, hybridKernelRunAt, PMF.bind_bind, PMF.bind_bind]
+      exact congrArg _ (funext fun _ => by rw [ih, PMF.bind_map]; rfl)
 
 private theorem eval_choosePrefix_eq (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
-    (S₂ : S.SubSimulators) (I : Finset (Fin m))
-    (hS₂ : S.SubSimulatorsIsPPT E I S₂) (hComp : S.ComponentsPPT E W₂ f₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m)) (hComp : S.ComponentsPPT E W₂ f₂)
     {sc : ScheduleFamily m S.Desc S.Op S.arity S.Query S.Answer}
     {State : ℕ → S.Desc → Fin m → Type}
     {encState : (n : ℕ) → (d : S.Desc) → (i : Fin m) → State n d i ↪ List Bool}
     {steps : (n : ℕ) → (d : S.Desc) → Steps (State n d) (S.Out n d) (sc.atParam n d)}
     (w : OuterStepsPPT E.desc E.query E.answer E.output sc State encState steps)
-    (hSub : ∀ (k : ℕ) (hk : k < sc.oracleRounds),
-      (S₂ (sc.nthOp k hk) (sc.nthSubCoalition I k hk)).IsPPT (E.subEncoding (sc.nthOp k hk)))
+    (hSub : S.PartialSubSimIsPPT E I sc S₂)
     (j : ℕ) (hj : j < sc.oracleRounds) (n : ℕ) (d : S.Desc)
-    (κ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+    (μ κ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
       ((s : Fin (S.arity op)) → S.Query n d op s) →
       PMF (((s : J) → PartyView (S.Query n d op) (S.Coins₂ op n d) (S.sc₂ op n d) s) ×
         ((s : Fin (S.arity op)) → S.Answer n d op s)))
+    (hμ : ∀ (k : ℕ) (hk : k < sc.oracleRounds)
+        (q : (s : Fin (S.arity (sc.nthOp k hk))) → S.Query n d (sc.nthOp k hk) s),
+      μ (sc.nthOp k hk) (sc.nthSubCoalition I k hk) q =
+        ProbComp.eval (idealJoint (f₂ (sc.nthOp k hk) n d) (sc.nthSubCoalition I k hk)
+          ((S₂ (sc.nthOp k hk) (sc.nthSubCoalition I k hk)).get (hSub.isSome k hk) n d) q))
     (st : (i : Fin m) → State n d i)
     (DW : ((i : I) → List Bool) × (Fin m → List Bool) → ProbComp Bool) :
     ((ProbComp.eval (S.choosePrefix E W₂ I w j hj n d st)).bind fun pref =>
       (κ (sc.nthOp j hj) (sc.nthSubCoalition I j hj) pref.query).bind fun r =>
         (ProbComp.eval (kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp)
-            (S.subSimWord E I S₂ hS₂) (w.nthSuffix j hj).witness
+            (S.subSimWord E S₂) (w.nthSuffix j hj).witness
             ⟨n, d, deliverOracleStateWord (sc.nthParties j hj) pref.stWords
               ((E.answer (sc.nthOp j hj)).encAll n d r.2)⟩)).bind fun res =>
           ProbComp.eval (DW (wrapPrefixWord I sc j hj pref.prefWord
@@ -2255,43 +2579,40 @@ private theorem eval_choosePrefix_eq (E : S.Encoding)
               ((E.subEncoding (sc.nthOp j hj)).view.encCoalition n d
                 (sc.nthSubCoalition I j hj) r.1)
               res.subViews), res.outputs))) =
-    (roundEnv (S.idealWorld f₂ n d) (fun op J => S₂ op J n d)
-      (fun op J q => (S.sub op n d).realJoint (W₂ n d) J q) I (steps n d) j st
-      (fun res => DW (fun i => w.encComposedSubView S.sc₂ S.Coins₂ E.coins₂ E.received₂ n d i.val
-        (res.1 i), fun i => E.output.enc i (E.output.rep n d i (res.2 i))))).bind
-      (roundGame κ) := by
+    (hybridKernelRunAt μ (fun op J q => (S.sub op n d).realJoint (W₂ n d) J q) κ I (steps n d) j
+      st).bind fun res => ProbComp.eval (DW (fun i =>
+        w.encComposedSubView S.sc₂ S.Coins₂ E.coins₂ E.received₂ n d i.val (res.1 i),
+        fun i => E.output.enc i (E.output.rep n d i (res.2 i)))) := by
   induction w generalizing j DW with
   | done _ _ => exact absurd hj (Nat.not_lt_zero _)
   | @message s₀ r₀ Msg rest State encState encMsg send _ hsend next ih =>
-    have hdec (w : List Bool) := (Decoder.pair Decoder.bits Decoder.bits).decode_enc
-      (encMsg n d (send n d (st s₀)), w)
-    simp only [choosePrefix, wrapPrefixWord, ScheduleFamily.nthOp,
-      ScheduleFamily.nthParties, ScheduleFamily.nthSubCoalition, roundEnv, pmf_norm, hdec]
-    refine (ih hSub j hj _ fun p =>
+    simp only [choosePrefix, wrapPrefixWord, ScheduleFamily.nthOp, ScheduleFamily.nthParties,
+      ScheduleFamily.nthSubCoalition, hybridKernelRunAt, pmf_norm,
+      (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+    refine (ih hSub j hj hμ _ fun p =>
       DW (prependMsgSubViewWord r₀ I (encMsg n d (send n d (st s₀))) p.1, p.2)).trans ?_
-    exact roundEnv_bind_roundGame_congr_D _ _ _ _ _ _ _ _ fun res =>
-      congrArg (ProbComp.eval ∘ DW) (Prod.ext (funext fun i =>
-        (prependMsgSubViewWord_eq (encMsg n d) I (send n d (st s₀)) _ i).trans
-          (OuterStepsPPT.encComposedSubView_message ..).symm) rfl)
+    exact congrArg (PMF.bind _) (funext fun res => congrArg (ProbComp.eval ∘ DW)
+      (Prod.ext (funext fun i => (prependMsgSubViewWord_eq (encMsg n d) I (send n d (st s₀)) _
+        i).trans (OuterStepsPPT.encComposedSubView_message ..).symm) rfl))
   | @oracle op parties rest State encState query _ hquery next ih =>
     cases j with
     | zero =>
       simp only [choosePrefix, wrapPrefixWord, ScheduleFamily.nthOp, ScheduleFamily.nthParties,
-        ScheduleFamily.nthSubCoalition, roundEnv, roundGame, Sum.elim_inr,
-        roundDistinguisher, pmf_norm]
+        ScheduleFamily.nthSubCoalition, hybridKernelRunAt, pmf_norm]
       refine congrArg (PMF.bind _) (funext fun r => ?_)
       have hker := (congrArg (fun x => ProbComp.eval (kernelSuffixWord I
-          (S.idealFuncWord E W₂ f₂ hComp) (S.subSimWord E I S₂ hS₂) next ⟨n, d, x⟩))
+          (S.idealFuncWord E W₂ f₂ hComp) (S.subSimWord E S₂) next ⟨n, d, x⟩))
           (S.deliverOracleStateWord_eq' E op parties (encState n d) n d st r.2)).trans
-        (S.eval_kernelSuffixWord_eq E W₂ f₂ S₂ I hS₂ hComp next
-          (fun k hk => hSub (k + 1) (Nat.succ_lt_succ hk)) n d _)
+        (S.eval_kernelSuffixWord_eq E W₂ f₂ S₂ I hComp next
+          (fun k hk => hSub (k + 1) (Nat.succ_lt_succ hk)) n d μ
+          (fun k hk => hμ (k + 1) (Nat.succ_lt_succ hk)) _)
       refine (congrArg (PMF.bind · _) hker).trans ?_
       rw [PMF.bind_map]
       exact congrArg (PMF.bind _) (funext fun res => congrArg (ProbComp.eval ∘ DW)
         (Prod.ext (S.prependSubViewWord_oracle_eq E op parties I next n d r.1 res.1) rfl))
     | succ j =>
       simp only [choosePrefix, wrapPrefixWord, ScheduleFamily.nthOp,
-        ScheduleFamily.nthParties, ScheduleFamily.nthSubCoalition, roundEnv, pmf_norm,
+        ScheduleFamily.nthParties, ScheduleFamily.nthSubCoalition, hybridKernelRunAt, pmf_norm,
         Protocol.eval_realJointProg]
       rw [← realJoint_univ_map_restrict (S.sub op n d) (W₂ n d) (subCoalition parties I)]
       simp only [pmf_norm]
@@ -2300,13 +2621,13 @@ private theorem eval_choosePrefix_eq (E : S.Encoding)
         ((E.subEncoding op).view.encCoalition n d (subCoalition parties I)
           (fun s => r.1 ⟨s.val, Finset.mem_univ _⟩), w)
       simp only [pmf_norm, hdec]
-      refine (ih (fun k hk => hSub (k + 1) (Nat.succ_lt_succ hk)) j (Nat.lt_of_succ_lt_succ hj) _
+      refine (ih (fun k hk => hSub (k + 1) (Nat.succ_lt_succ hk)) j (Nat.lt_of_succ_lt_succ hj)
+        (fun k hk => hμ (k + 1) (Nat.succ_lt_succ hk)) _
         fun p => DW (prependSubViewWord parties I ((E.subEncoding op).view.encCoalition n d
           (subCoalition parties I) (fun s => r.1 ⟨s.val, Finset.mem_univ _⟩)) p.1, p.2)).trans ?_
-      exact roundEnv_bind_roundGame_congr_D _ _ _ _ _ _ _ _ fun res =>
-        congrArg (ProbComp.eval ∘ DW) (Prod.ext
-          (S.prependSubViewWord_oracle_eq E op parties I next n d
-            (fun s => r.1 ⟨s.val, Finset.mem_univ _⟩) res.1) rfl)
+      exact congrArg (PMF.bind _) (funext fun res => congrArg (ProbComp.eval ∘ DW)
+        (Prod.ext (S.prependSubViewWord_oracle_eq E op parties I next n d
+          (fun s => r.1 ⟨s.val, Finset.mem_univ _⟩) res.1) rfl))
 
 /-- Saved state carried from `composeRoundEnvToSubEnv.choose` to `composeRoundEnvToSubEnv.guess`. -/
 private structure RoundSavedState where
@@ -2322,14 +2643,17 @@ private dec_structure encRoundSavedState decRoundSavedState : RoundSavedState wh
 
 /-- **Certified `j`-th round hybrid environment** for `S.subFamily (S.sc₁.nthOp j hj)` with
 coalition `S.sc₁.nthSubCoalition I j hj`, derived from a PPT environment `Z` against
-`S.composedFamily`. Its efficiency is `isPPT_composeRoundEnvToSubEnv`, and its exact distribution
-equality with `composeRoundEnv` across any subprotocol kernel (both real and ideal worlds) is
-`eval_composeRoundEnvToSubEnv_eq`. -/
+`S.composedFamily` and an optional subprotocol simulator collection `S₂`. Missing or non-PPT
+entries in `S₂` default to `fun _ => pure []`, so efficiency (`isPPT_composeRoundEnvToSubEnv`)
+holds unconditionally for every `S₂`; when `S₂` supplies PPT simulators on occurring `(op, J)`
+pairs, exact distribution equality with `composeRoundEnv` across any subprotocol kernel (both real
+and ideal worlds) is given by `eval_composeRoundEnvToSubEnv_eq`. -/
 def composeRoundEnvToSubEnv (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
-    (S₂ : S.SubSimulators) (I : Finset (Fin m))
-    (hS₂ : S.SubSimulatorsIsPPT E I S₂) (hComp : S.ComponentsPPT E W₂ f₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m)) (hComp : S.ComponentsPPT E W₂ f₂)
     (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding)
     (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
     Environment (S.subFamily (S.sc₁.nthOp j hj)) (S.sc₁.nthSubCoalition I j hj) where
@@ -2344,7 +2668,7 @@ def composeRoundEnvToSubEnv (E : S.Encoding)
     let saved := decRoundSavedState.decode state
     let stWords := deliverOracleStateWord (S.sc₁.nthParties j hj)
       (decodePiBits (Fin m) saved.stWords) ((E.answer (S.sc₁.nthOp j hj)).encAll n d r.2)
-    let res ← kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp) (S.subSimWord E I S₂ hS₂)
+    let res ← kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp) (S.subSimWord E S₂)
       (E.stepsPPT.nthSuffix j hj).witness ⟨n, d, stWords⟩
     let subViews := wrapPrefixWord I S.sc₁ j hj saved.prefWord
       (prependSubViewWord (S.sc₁.nthParties j hj) I
@@ -2358,15 +2682,16 @@ def composeRoundEnvToSubEnv (E : S.Encoding)
 private theorem isPPT_composeRoundEnvToSubEnv_choose (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
-    (S₂ : S.SubSimulators) (I : Finset (Fin m))
-    (hS₂ : S.SubSimulatorsIsPPT E I S₂) (hComp : S.ComponentsPPT E W₂ f₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m)) (hComp : S.ComponentsPPT E W₂ f₂)
     (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding)
     (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
     IsPPTOn (encProd encUnary E.desc)
       (encProd (encDPi (E.query (S.sc₁.nthOp j hj)).enc) encBits)
       (fun (n, d) => (fun c =>
         ((fun s => (E.query (S.sc₁.nthOp j hj)).rep n d s (c.inputs s)), c.state)) <$>
-        (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj).choose n d) := by
+        (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j hj).choose n d) := by
   have _ := hZ.choose
   have _ := isPPTOn_of_enc_eq (IsPPTOn.dpi hComp.outerCoins) (encDPi_const_eq_encPi encBits)
   have _ := isPPTOn_choosePrefixWord I (S.subRealWord E W₂ f₂ hComp)
@@ -2418,12 +2743,13 @@ private theorem isPPT_composeRoundEnvToSubEnv_choose (E : S.Encoding)
 private theorem isPPT_composeRoundEnvToSubEnv_guess (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
-    (S₂ : S.SubSimulators) (I : Finset (Fin m))
-    (hS₂ : S.SubSimulatorsIsPPT E I S₂) (hComp : S.ComponentsPPT E W₂ f₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m)) (hComp : S.ComponentsPPT E W₂ f₂)
     (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding)
     (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
     IsPPTOn (encGuessInput (E.subEncoding (S.sc₁.nthOp j hj))) encBool
-      (fun y => (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj).guess
+      (fun y => (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j hj).guess
         y.secParam y.desc y.state (y.views, y.outputs)) := by
   let J := S.sc₁.nthSubCoalition I j hj
   let Es := E.subEncoding (S.sc₁.nthOp j hj)
@@ -2438,11 +2764,11 @@ private theorem isPPT_composeRoundEnvToSubEnv_guess (E : S.Encoding)
   have _ := wrapPrefixWord_polyTime I S.sc₁ j hj
   have _ := prependSubViewWord_polyTime (S.sc₁.nthParties j hj) I
   have _ := isPPTOn_kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp)
-    (S.subSimWord E I S₂ hS₂) (S.isPPTOn_idealFuncWord E W₂ f₂ hComp)
-    (S.isPPTOn_subSimWord E I S₂ hS₂) (E.stepsPPT.nthSuffix j hj).witness
+    (S.subSimWord E S₂) (S.isPPTOn_idealFuncWord E W₂ f₂ hComp)
+    (S.isPPTOn_subSimWord E S₂) (E.stepsPPT.nthSuffix j hj).witness
   have _ := isPPTOn_pptBoolExt hZ.guess
   change IsPPTOn (encGuessInput Es) encBool fun _ => do
-    let _ ← kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp) (S.subSimWord E I S₂ hS₂)
+    let _ ← kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp) (S.subSimWord E S₂)
       (E.stepsPPT.nthSuffix j hj).witness _
     pptBoolExt hZ.guess _
   realize_ppt
@@ -2451,21 +2777,74 @@ private theorem isPPT_composeRoundEnvToSubEnv_guess (E : S.Encoding)
 theorem isPPT_composeRoundEnvToSubEnv (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
-    (S₂ : S.SubSimulators) (I : Finset (Fin m))
-    (hS₂ : S.SubSimulatorsIsPPT E I S₂) (hComp : S.ComponentsPPT E W₂ f₂)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m)) (hComp : S.ComponentsPPT E W₂ f₂)
     (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding)
     (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
-    (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj).IsPPT
+    (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j hj).IsPPT
       (E.subEncoding (S.sc₁.nthOp j hj)) where
-  choose := S.isPPT_composeRoundEnvToSubEnv_choose E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj
-  guess := S.isPPT_composeRoundEnvToSubEnv_guess E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj
+  choose := S.isPPT_composeRoundEnvToSubEnv_choose E W₂ f₂ S₂ I hComp Z hZ j hj
+  guess := S.isPPT_composeRoundEnvToSubEnv_guess E W₂ f₂ S₂ I hComp Z hZ j hj
+
+private theorem eval_composeRoundEnvToSubEnv_eq_hybrid (E : S.Encoding)
+    (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
+    (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (I : Finset (Fin m)) (hS₂ : S.PartialSubSimIsPPT E I S.sc₁ S₂)
+    (hComp : S.ComponentsPPT E W₂ f₂)
+    (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding)
+    (j : ℕ) (hj : j < S.sc₁.oracleRounds) (setup : ℕ → PMF S.Desc) (n : ℕ)
+    (μ κ : (d : S.Desc) → (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      ((s : Fin (S.arity op)) → S.Query n d op s) →
+      PMF (((s : J) → PartyView (S.Query n d op) (S.Coins₂ op n d) (S.sc₂ op n d) s) ×
+        ((s : Fin (S.arity op)) → S.Answer n d op s)))
+    (hμ : ∀ (d : S.Desc) (k : ℕ) (hk : k < S.sc₁.oracleRounds)
+        (q : (s : Fin (S.arity (S.sc₁.nthOp k hk))) → S.Query n d (S.sc₁.nthOp k hk) s),
+      μ d (S.sc₁.nthOp k hk) (S.sc₁.nthSubCoalition I k hk) q =
+        ProbComp.eval (idealJoint (f₂ (S.sc₁.nthOp k hk) n d) (S.sc₁.nthSubCoalition I k hk)
+          ((S₂ (S.sc₁.nthOp k hk) (S.sc₁.nthSubCoalition I k hk)).get (hS₂.isSome k hk) n d) q)) :
+    ((setup n).bind fun d =>
+        (ProbComp.eval
+          ((S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j hj).choose n d)).bind
+          fun ch => (κ d (S.sc₁.nthOp j hj) (S.sc₁.nthSubCoalition I j hj) ch.inputs).bind fun r =>
+            ProbComp.eval ((S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j hj).guess
+              n d ch.state r)) =
+      (setup n).bind fun d =>
+        (ProbComp.eval (Z.choose n d)).bind fun ch =>
+          (ProbComp.eval (OracleComp.pi (S.outer n d).sampleCoins)).bind fun c₁ =>
+            (hybridKernelRunAt (μ d) (fun op J q => (S.sub op n d).realJoint (W₂ n d) J q) (κ d)
+              I (S.outer n d).steps j (fun i => (ch.inputs i, c₁ i))).bind fun res =>
+              ProbComp.eval (Z.guess n d ch.state
+                (fun i : I => ⟨ch.inputs i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2)) := by
+  refine congrArg (PMF.bind _) (funext fun d => ?_)
+  simp only [composeRoundEnvToSubEnv, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun ch => congrArg (PMF.bind _) (funext fun c₁ => ?_))
+  have hdec (stW : Fin m → List Bool) (prefW : List Bool) := decRoundSavedState.decode_enc
+    ⟨ch.state, E.input.encCoalition n d I (I.restrict ch.inputs),
+     E.coins₁.encCoalition n d I (I.restrict c₁), encPi encBits stW, prefW⟩
+  simp only [hdec, decodePiBits_encPi]
+  let DW : ((i : I) → List Bool) × (Fin m → List Bool) → ProbComp Bool := fun p =>
+    pptBoolExt hZ.guess
+      (encProd encUnary (encProd E.desc (encProd encBits (encProd encBits encBits)))
+        (n, d, ch.state, buildViewsWord I (E.input.encCoalition n d I (I.restrict ch.inputs))
+          (E.coins₁.encCoalition n d I (I.restrict c₁)) p.1, encPi encBits p.2))
+  refine (S.eval_choosePrefix_eq E W₂ f₂ S₂ I hComp E.stepsPPT hS₂ j hj n d (μ d) (κ d) (hμ d)
+    (fun i => (ch.inputs i, c₁ i)) DW).trans ?_
+  refine congrArg (PMF.bind _) (funext fun res => ?_)
+  dsimp only [DW]
+  rw [← encAll_eq_encPi E.output,
+    ← S.encGuessInput_composed_eq E I n d ch.state ch.inputs (I.restrict c₁) res.1 res.2,
+    eval_pptBoolExt hZ.guess]
+  rfl
 
 /-- **Exact game equality linking `composeRoundEnvToSubEnv` to `composeRoundEnv`.**
 For every security parameter `n`, setup law `setup`, and subprotocol kernel family `κ` (covering
 both the real execution `(S.sub op n d).realJoint (W₂ n d)` and the ideal joint distribution
 `ProbComp.eval (idealJoint (f₂ op n d) J (S₂ op J n d) q)`), the game of
-`composeRoundEnvToSubEnv … j hj` on `κ` equals `composeRoundEnv … j` followed by
-`roundGame (κ d)`. -/
+`composeRoundEnvToSubEnv … (fun op J => some (S₂ op J)) … j hj` on `κ` equals
+`composeRoundEnv … j` followed by `roundGame (κ d)`. -/
 theorem eval_composeRoundEnvToSubEnv_eq (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
@@ -2479,39 +2858,117 @@ theorem eval_composeRoundEnvToSubEnv_eq (E : S.Encoding)
         ((s : Fin (S.arity op)) → S.Answer n d op s))) :
     ((setup n).bind fun d =>
         (ProbComp.eval
-          ((S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj).choose n d)).bind
+          ((S.composeRoundEnvToSubEnv E W₂ f₂ (fun op J => some (S₂ op J)) I hComp Z hZ j
+            hj).choose n d)).bind
           fun ch => (κ d (S.sc₁.nthOp j hj) (S.sc₁.nthSubCoalition I j hj) ch.inputs).bind fun r =>
-            ProbComp.eval ((S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj).guess
-              n d ch.state r)) =
+            ProbComp.eval ((S.composeRoundEnvToSubEnv E W₂ f₂ (fun op J => some (S₂ op J)) I
+              hComp Z hZ j hj).guess n d ch.state r)) =
       (setup n).bind fun d =>
         (ProbComp.eval (Z.choose n d)).bind fun ch =>
           (composeRoundEnv (S.outer n d) (S.idealWorld f₂ n d) (W₂ n d) (fun op => S.sub op n d)
             (fun op J => S₂ op J n d) I ch.inputs (Z.guess n d ch.state) j).bind
             (roundGame (κ d)) := by
-  refine congrArg (PMF.bind _) (funext fun d => ?_)
-  simp only [composeRoundEnvToSubEnv, composeRoundEnv, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun ch => congrArg (PMF.bind _) (funext fun c₁ => ?_))
-  have hdec (stW : Fin m → List Bool) (prefW : List Bool) := decRoundSavedState.decode_enc
-    ⟨ch.state, E.input.encCoalition n d I (I.restrict ch.inputs),
-     E.coins₁.encCoalition n d I (I.restrict c₁), encPi encBits stW, prefW⟩
-  simp only [hdec, decodePiBits_encPi]
-  let DW : ((i : I) → List Bool) × (Fin m → List Bool) → ProbComp Bool := fun p =>
-    pptBoolExt hZ.guess
-      (encProd encUnary (encProd E.desc (encProd encBits (encProd encBits encBits)))
-        (n, d, ch.state, buildViewsWord I (E.input.encCoalition n d I (I.restrict ch.inputs))
-          (E.coins₁.encCoalition n d I (I.restrict c₁)) p.1, encPi encBits p.2))
-  refine (S.eval_choosePrefix_eq E W₂ f₂ S₂ I hS₂ hComp E.stepsPPT hS₂ j hj n d (κ d)
-    (fun i => (ch.inputs i, c₁ i)) DW).trans ?_
-  refine roundEnv_bind_roundGame_congr_D _ _ _ _ _ _ _ _ fun res => ?_
-  dsimp only [DW]
-  rw [← encAll_eq_encPi E.output,
-    ← S.encGuessInput_composed_eq E I n d ch.state ch.inputs (I.restrict c₁) res.1 res.2,
-    eval_pptBoolExt hZ.guess]
-  rfl
+  refine (S.eval_composeRoundEnvToSubEnv_eq_hybrid E W₂ f₂ (fun op J => some (S₂ op J)) I
+    (S.partialSubSimIsPPT_some E I hS₂) hComp Z hZ j hj setup n
+    (fun d op J q => ProbComp.eval (idealJoint (f₂ op n d) J (S₂ op J n d) q)) κ
+    (fun _ _ _ _ => rfl)).trans ?_
+  refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch => ?_))
+  simp only [composeRoundEnv, PMF.bind_bind]
+  exact congrArg (PMF.bind _) (funext fun c₁ =>
+    (roundEnv_bind_roundGame_eq_hybridKernelRunAt (S.idealWorld f₂ n d) (fun op J => S₂ op J n d)
+      (fun op J q => (S.sub op n d).realJoint (W₂ n d) J q) (κ d) I (S.outer n d).steps j
+      (fun i => (ch.inputs i, c₁ i)) _).symm)
 
 end WordMachinery
 
 /-! ### Part 8: Asymptotic semi-honest composition theorem -/
+
+private theorem advantage_compose_opt (E : S.Encoding)
+    (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
+    (f : FunctionalityFamily S.outerFamily)
+    (f₂ : (op : S.Op) → FunctionalityFamily (S.subFamily op))
+    (setup : ℕ → PMF S.Desc) (I : Finset (Fin m))
+    (hComp : S.ComponentsPPT E W₂ f₂)
+    (S₁ : SimulatorFamily S.outerFamily I)
+    (S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J))
+    (hS₂ : S.PartialSubSimIsPPT E I S.sc₁ S₂)
+    (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding) (n : ℕ) :
+    Game.advantage (S.composedFamily.realGame W₂ setup I Z n)
+      (S.composedFamily.idealGame f setup I (S.composeSimFamilyOpt I S₁ S₂ hS₂.isSome) Z n) ≤
+    Game.advantage (S.outerFamily.realGame (S.idealWorld f₂) setup I
+        (S.composeEnvToOuterEnv E I S₂ Z hZ) n)
+      (S.outerFamily.idealGame f setup I S₁ (S.composeEnvToOuterEnv E I S₂ Z hZ) n) +
+    ∑ j : Fin S.sc₁.oracleRounds,
+      Game.advantage
+        ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).realGame W₂ setup
+          (S.sc₁.nthSubCoalition I j.val j.isLt)
+          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt) n)
+        ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).idealGame (f₂ (S.sc₁.nthOp j.val j.isLt)) setup
+          (S.sc₁.nthSubCoalition I j.val j.isLt)
+          ((S₂ (S.sc₁.nthOp j.val j.isLt) (S.sc₁.nthSubCoalition I j.val j.isLt)).get
+            (hS₂.isSome j.val j.isLt))
+          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt) n) := by
+  let μ_ideal (d : S.Desc) (op : S.Op) (J : Finset (Fin (S.arity op))) q :=
+    match S₂ op J with
+    | some sim => ProbComp.eval (idealJoint (f₂ op n d) J (sim n d) q)
+    | none => (S.sub op n d).realJoint (W₂ n d) J q
+  have hμ (d : S.Desc) (k : ℕ) (hk : k < S.sc₁.oracleRounds) q :
+      μ_ideal d (S.sc₁.nthOp k hk) (S.sc₁.nthSubCoalition I k hk) q =
+        ProbComp.eval (idealJoint (f₂ (S.sc₁.nthOp k hk) n d) (S.sc₁.nthSubCoalition I k hk)
+          ((S₂ (S.sc₁.nthOp k hk) (S.sc₁.nthSubCoalition I k hk)).get (hS₂.isSome k hk) n d)
+          q) := by
+    rcases hS₂ k hk with ⟨sim, hsim, _⟩
+    rw [option_get_eq hsim]
+    simp only [μ_ideal, hsim]
+  let hyb (j : ℕ) : Game := (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
+    (ProbComp.eval (OracleComp.pi (S.outer n d).sampleCoins)).bind fun c₁ =>
+      (hybridKernelRunAt (μ_ideal d) (fun op J q => (S.sub op n d).realJoint (W₂ n d) J q)
+        (μ_ideal d) I (S.outer n d).steps j (fun i => (ch.inputs i, c₁ i))).bind fun res =>
+        ProbComp.eval (Z.guess n d ch.state
+          (fun i : I => ⟨ch.inputs i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2))
+  have h0 : hyb 0 = S.outerFamily.realGame (S.idealWorld f₂) setup I
+      (S.composeEnvToOuterEnv E I S₂ Z hZ) n := by
+    simp only [ProtocolFamily.realGame, PMF.monad_bind_eq_bind]
+    rw [S.eval_composeEnvToOuterEnv_eq_opt E I S₂ hS₂ Z hZ setup n]
+    refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch => ?_))
+    simp only [hybridKernelRunAt_zero, Protocol.realJoint, Protocol.evalWith_eq,
+      Protocol.outputOfView, pmf_norm]
+    exact congrArg (PMF.bind _) (funext fun c₁ => by
+      rw [← S.evalWith_bind_expandSimStepsOpt_eq_kernelRun (S.idealWorld f₂ n d) S₂ I hS₂.isSome
+        (μ_ideal d) (hμ d) (S.outer n d).steps (fun i => (ch.inputs i, c₁ i))]
+      simp only [pmf_norm, Finset.restrict_def, Prod.map_apply, id_eq])
+  have hN : hyb S.sc₁.oracleRounds = S.composedFamily.realGame W₂ setup I Z n :=
+    congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch => by
+      simp only [PMF.monad_bind_eq_bind, composedFamily,
+        Protocol.realJoint_compose_eq_kernelRun, pmf_norm]
+      exact congrArg (PMF.bind _) (funext fun c₁ => by
+        rw [hybridKernelRunAt_of_oracleRounds_le _ _ _ _ _ (S.sc₁.oracleRounds_atParam n d).le])))
+  have hideal : S.composedFamily.idealGame f setup I
+        (S.composeSimFamilyOpt I S₁ S₂ hS₂.isSome) Z n =
+      S.outerFamily.idealGame f setup I S₁ (S.composeEnvToOuterEnv E I S₂ Z hZ) n := by
+    simp only [ProtocolFamily.idealGame, PMF.monad_bind_eq_bind]
+    rw [S.eval_composeEnvToOuterEnv_eq_opt E I S₂ hS₂ Z hZ setup n
+      (fun d x => ProbComp.eval (idealJoint (f n d) I (S₁ n d) x))]
+    exact congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch => by
+      simp only [composeSimFamilyOpt, idealJoint, pmf_norm, Finset.restrict_def]))
+  rw [hideal, ← hN, add_comm]
+  game_trans [hyb 0]
+  · exact (Game.advantage_comm _ _).trans_le (Game.advantage_hybrid_le_sum hyb S.sc₁.oracleRounds)
+  · exact le_of_eq (congrArg (Game.advantage · _) h0)
+  · refine add_le_add (le_of_eq ((Fin.sum_univ_eq_sum_range _ _).symm.trans
+      (Finset.sum_congr rfl fun j _ => ?_))) le_rfl
+    rw [Game.advantage_comm]
+    simp only [ProtocolFamily.idealGame, ProtocolFamily.realGame, PMF.monad_bind_eq_bind]
+    congr 1
+    · exact (congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch =>
+        congrArg (PMF.bind _) (funext fun c₁ => by rw [hybridKernelRunAt_succ])))).trans
+        (S.eval_composeRoundEnvToSubEnv_eq_hybrid E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt
+          setup n μ_ideal (fun d op J q => (S.sub op n d).realJoint (W₂ n d) J q) hμ).symm
+    · exact (S.eval_composeRoundEnvToSubEnv_eq_hybrid E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt
+        setup n μ_ideal μ_ideal hμ).symm.trans
+        (congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch => by
+          rw [hμ d j.val j.isLt ch.inputs])))
 
 /-- **Concrete per-security-parameter hybrid bound** for `S.composedFamily`: the advantage of `Z`
 between the real and ideal composed games at security parameter `n` is bounded by the advantage of
@@ -2529,68 +2986,23 @@ theorem advantage_compose_le_add_sum_subEnv (E : S.Encoding)
     Game.advantage (S.composedFamily.realGame W₂ setup I Z n)
       (S.composedFamily.idealGame f setup I (S.composeSimFamily I S₁ S₂) Z n) ≤
     Game.advantage (S.outerFamily.realGame (S.idealWorld f₂) setup I
-        (S.composeEnvToOuterEnv E I S₂ hS₂ Z hZ) n)
+        (S.composeEnvToOuterEnv E I (fun op J => some (S₂ op J)) Z hZ) n)
       (S.outerFamily.idealGame f setup I S₁
-        (S.composeEnvToOuterEnv E I S₂ hS₂ Z hZ) n) +
+        (S.composeEnvToOuterEnv E I (fun op J => some (S₂ op J)) Z hZ) n) +
     ∑ j : Fin S.sc₁.oracleRounds,
       Game.advantage
         ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).realGame W₂ setup
           (S.sc₁.nthSubCoalition I j.val j.isLt)
-          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt) n)
+          (S.composeRoundEnvToSubEnv E W₂ f₂ (fun op J => some (S₂ op J)) I hComp Z hZ j.val
+            j.isLt) n)
         ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).idealGame (f₂ (S.sc₁.nthOp j.val j.isLt)) setup
           (S.sc₁.nthSubCoalition I j.val j.isLt)
           (S₂ (S.sc₁.nthOp j.val j.isLt) (S.sc₁.nthSubCoalition I j.val j.isLt))
-          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt) n) := by
-  let hyb (j : ℕ) : Game := (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-    (composeRoundEnv (S.outer n d) (S.idealWorld f₂ n d) (W₂ n d) (fun op => S.sub op n d)
-      (fun op J => S₂ op J n d) I ch.inputs (Z.guess n d ch.state) j).bind
-      (roundGame fun op J q => ProbComp.eval (idealJoint (f₂ op n d) J (S₂ op J n d) q))
-  have h0 : hyb 0 = S.outerFamily.realGame (S.idealWorld f₂) setup I
-      (S.composeEnvToOuterEnv E I S₂ hS₂ Z hZ) n := by
-    simp only [ProtocolFamily.realGame, PMF.monad_bind_eq_bind]
-    rw [S.eval_composeEnvToOuterEnv_eq E I S₂ hS₂ Z hZ setup n]
-    exact congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch =>
-      composeRoundEnv_zero_bind_roundGame _ _ _ _ _ _ _ _))
-  have hN : hyb S.sc₁.oracleRounds = S.composedFamily.realGame W₂ setup I Z n :=
-    congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch =>
-      composeRoundEnv_bind_roundGame_of_oracleRounds_le _ _ _ _ _ _ _ _ _
-        (S.sc₁.oracleRounds_atParam n d).le))
-  have hideal : S.composedFamily.idealGame f setup I (S.composeSimFamily I S₁ S₂) Z n =
-      S.outerFamily.idealGame f setup I S₁ (S.composeEnvToOuterEnv E I S₂ hS₂ Z hZ) n := by
-    simp only [ProtocolFamily.idealGame, PMF.monad_bind_eq_bind]
-    rw [S.eval_composeEnvToOuterEnv_eq E I S₂ hS₂ Z hZ setup n
-      (fun d x => ProbComp.eval (idealJoint (f n d) I (S₁ n d) x))]
-    exact congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch => by
-      dsimp only [composeSimFamily]
-      rw [← ProbComp.eval_bind, ← ProbComp.eval_bind, eval_idealJoint_composeSim_bind]))
-  have h2 : Game.advantage (hyb 0) (hyb S.sc₁.oracleRounds) ≤
-      ∑ j : Fin S.sc₁.oracleRounds,
-        Game.advantage
-          ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).realGame W₂ setup
-            (S.sc₁.nthSubCoalition I j.val j.isLt)
-            (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt) n)
-          ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).idealGame (f₂ (S.sc₁.nthOp j.val j.isLt))
-            setup (S.sc₁.nthSubCoalition I j.val j.isLt)
-            (S₂ (S.sc₁.nthOp j.val j.isLt) (S.sc₁.nthSubCoalition I j.val j.isLt))
-            (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt) n) := by
-    refine (Game.advantage_hybrid_le_sum hyb S.sc₁.oracleRounds).trans_eq ?_
-    rw [← Fin.sum_univ_eq_sum_range]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have hsucc : hyb (j.val + 1) = (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind
-        fun ch => (composeRoundEnv (S.outer n d) (S.idealWorld f₂ n d) (W₂ n d)
-          (fun op => S.sub op n d) (fun op J => S₂ op J n d) I ch.inputs (Z.guess n d ch.state)
-          j.val).bind (roundGame fun op J q => (S.sub op n d).realJoint (W₂ n d) J q) :=
-      congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch =>
-        composeRoundEnv_succ_bind_roundGame _ _ _ _ _ _ _ _ j.val))
-    rw [hsucc, Game.advantage_comm]
-    simp only [ProtocolFamily.idealGame, ProtocolFamily.realGame, PMF.monad_bind_eq_bind]
-    congr 1
-    · exact (S.eval_composeRoundEnvToSubEnv_eq E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt setup n
-        (fun d op J q => (S.sub op n d).realJoint (W₂ n d) J q)).symm
-    · exact (S.eval_composeRoundEnvToSubEnv_eq E W₂ f₂ S₂ I hS₂ hComp Z hZ j.val j.isLt setup n
-        (fun d op J q => ProbComp.eval (idealJoint (f₂ op n d) J (S₂ op J n d) q))).symm
-  rw [hideal, ← hN]
-  game_trans [hyb 0] using [h2, by rw [h0]]
+          (S.composeRoundEnvToSubEnv E W₂ f₂ (fun op J => some (S₂ op J)) I hComp Z hZ j.val
+            j.isLt) n) := by
+  simpa only [composeSimFamilyOpt_some, Option.get_some] using
+    S.advantage_compose_opt E W₂ f f₂ setup I hComp S₁ (fun op J => some (S₂ op J))
+      (S.partialSubSimIsPPT_some E I hS₂) Z hZ n
 
 end CompositionSystem
 
@@ -2601,13 +3013,11 @@ fixes the outer round skeleton (`ScheduleFamily`), uses uniform strict-PPT two-s
 (`CompositionSystem.ComponentsPPT`).
 
 **Asymptotic semi-honest composition theorem for fixed-shape outer schedules.** If `S.outerFamily`
-is semi-honest secure in the ideal world of `f₂` realizing `f`, every subprotocol `S.subFamily op`
-is semi-honest secure in `W₂` realizing `f₂ op` for every coalition `J` (total quantification over
-`(op, J)` supplies the total simulator family required by `composeSim` without assuming
-nonemptiness of uninvoked query or transcript types, while `SubSimulatorsIsPPT` and
-`composeRoundEnvToSubEnv` require PPT witnesses only on occurring `(op, J)` along `S.sc₁`), and the
-honest components are uniform strict PPT, then `S.composedFamily` is semi-honest secure in `W₂`
-realizing `f` for `E.composedEncoding`. -/
+is semi-honest secure in the ideal world of `f₂` realizing `f`, every subprotocol invoked at an
+oracle round `j` of `S.sc₁` is semi-honest secure in `W₂` realizing `f₂ (S.sc₁.nthOp j hj)` for its
+induced corrupted sub-coalition `S.sc₁.nthSubCoalition I j hj`, and the honest components are
+uniform strict PPT, then `S.composedFamily` is semi-honest secure in `W₂` realizing `f` for
+`E.composedEncoding`. -/
 theorem ProtocolFamily.SemiHonestSecure.compose {m : ℕ} (S : CompositionSystem m)
     (E : S.Encoding) (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
     (f : FunctionalityFamily S.outerFamily)
@@ -2615,34 +3025,63 @@ theorem ProtocolFamily.SemiHonestSecure.compose {m : ℕ} (S : CompositionSystem
     (setup : ℕ → PMF S.Desc) (I : Finset (Fin m))
     (hComp : S.ComponentsPPT E W₂ f₂)
     (hOuter : S.outerFamily.SemiHonestSecure (S.idealWorld f₂) f setup I E.outerEncoding)
-    (hSub : ∀ (op : S.Op) (J : Finset (Fin (S.arity op))),
-      (S.subFamily op).SemiHonestSecure W₂ (f₂ op) setup J (E.subEncoding op)) :
+    (hSub : ∀ (j : ℕ) (hj : j < S.sc₁.oracleRounds),
+      (S.subFamily (S.sc₁.nthOp j hj)).SemiHonestSecure W₂ (f₂ (S.sc₁.nthOp j hj)) setup
+        (S.sc₁.nthSubCoalition I j hj) (E.subEncoding (S.sc₁.nthOp j hj))) :
     S.composedFamily.SemiHonestSecure W₂ f setup I E.composedEncoding := by
   obtain ⟨S₁, hS₁, hOuterInd⟩ := hOuter
-  let S₂ : S.SubSimulators := fun op J => Classical.choose (hSub op J)
-  have hS₂Spec (op : S.Op) (J : Finset (Fin (S.arity op))) := Classical.choose_spec (hSub op J)
-  have hS₂PPT : S.SubSimulatorsIsPPT E I S₂ :=
-    fun j hj => (hS₂Spec (S.sc₁.nthOp j hj) (S.sc₁.nthSubCoalition I j hj)).1
-  refine ⟨S.composeSimFamily I S₁ S₂, S.isPPT_composeSimFamily E I hS₁ hS₂PPT, ?_⟩
+  let Occ (op : S.Op) (J : Finset (Fin (S.arity op))) : Prop :=
+    ∃ (j : ℕ) (hj : j < S.sc₁.oracleRounds),
+      S.sc₁.nthOp j hj = op ∧ HEq (S.sc₁.nthSubCoalition I j hj) J
+  have hOccSec : ∀ (op : S.Op) (J : Finset (Fin (S.arity op))), Occ op J →
+      (S.subFamily op).SemiHonestSecure W₂ (f₂ op) setup J (E.subEncoding op) := by
+    rintro op J ⟨j, hj, rfl, hJ⟩
+    cases eq_of_heq hJ
+    exact hSub j hj
+  let S₂ : (op : S.Op) → (J : Finset (Fin (S.arity op))) →
+      Option (SimulatorFamily (S.subFamily op) J) :=
+    open Classical in
+    fun op J => if h : Occ op J then some (Classical.choose (hOccSec op J h)) else none
+  have hS₂At (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
+      S₂ (S.sc₁.nthOp j hj) (S.sc₁.nthSubCoalition I j hj) =
+        some (Classical.choose (hOccSec _ _ ⟨j, hj, rfl, HEq.rfl⟩)) := by
+    classical exact dite_eq_left ⟨j, hj, rfl, HEq.rfl⟩
+  have hS₂PPT : S.PartialSubSimIsPPT E I S.sc₁ S₂ := fun j hj =>
+    ⟨Classical.choose (hOccSec _ _ ⟨j, hj, rfl, HEq.rfl⟩), hS₂At j hj,
+      (Classical.choose_spec (hOccSec _ _ ⟨j, hj, rfl, HEq.rfl⟩)).1⟩
+  refine ⟨S.composeSimFamilyOpt I S₁ S₂ hS₂PPT.isSome,
+    S.isPPT_composeSimFamilyOpt E I hS₁ hS₂PPT, ?_⟩
   intro Z hZ
-  have _ := hOuterInd (S.composeEnvToOuterEnv E I S₂ hS₂PPT Z hZ)
-    (S.isPPT_composeEnvToOuterEnv E I S₂ hS₂PPT Z hZ)
+  have _ := hOuterInd (S.composeEnvToOuterEnv E I S₂ Z hZ)
+    (S.isPPT_composeEnvToOuterEnv E I S₂ Z hZ)
   have _ : Negligible fun n => ∑ j : Fin S.sc₁.oracleRounds,
       Game.advantage
         ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).realGame W₂ setup
           (S.sc₁.nthSubCoalition I j.val j.isLt)
-          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂PPT hComp Z hZ j.val j.isLt) n)
+          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt) n)
         ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).idealGame (f₂ (S.sc₁.nthOp j.val j.isLt)) setup
           (S.sc₁.nthSubCoalition I j.val j.isLt)
-          (S₂ (S.sc₁.nthOp j.val j.isLt) (S.sc₁.nthSubCoalition I j.val j.isLt))
-          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂PPT hComp Z hZ j.val j.isLt) n) := by
-    have h := Negligible.sum (Finset.univ : Finset (Fin S.sc₁.oracleRounds)) fun j _ =>
-      (hS₂Spec (S.sc₁.nthOp j.val j.isLt) (S.sc₁.nthSubCoalition I j.val j.isLt)).2
-        (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂PPT hComp Z hZ j.val j.isLt)
-        (S.isPPT_composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂PPT hComp Z hZ j.val j.isLt)
-    dsimp only [S₂]
+          ((S₂ (S.sc₁.nthOp j.val j.isLt) (S.sc₁.nthSubCoalition I j.val j.isLt)).get
+            (hS₂PPT.isSome j.val j.isLt))
+          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt) n) := by
+    have h := Negligible.sum (Finset.univ : Finset (Fin S.sc₁.oracleRounds))
+      (ε := fun (j : Fin S.sc₁.oracleRounds) (n : ℕ) =>
+        Game.advantage
+          ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).realGame W₂ setup
+            (S.sc₁.nthSubCoalition I j.val j.isLt)
+            (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt) n)
+          ((S.subFamily (S.sc₁.nthOp j.val j.isLt)).idealGame (f₂ (S.sc₁.nthOp j.val j.isLt))
+            setup (S.sc₁.nthSubCoalition I j.val j.isLt)
+            ((S₂ (S.sc₁.nthOp j.val j.isLt) (S.sc₁.nthSubCoalition I j.val j.isLt)).get
+              (hS₂PPT.isSome j.val j.isLt))
+            (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt) n))
+      fun j _ => by
+        rw [CompositionSystem.option_get_eq (hS₂At j.val j.isLt)]
+        exact (Classical.choose_spec (hOccSec _ _ ⟨j.val, j.isLt, rfl, HEq.rfl⟩)).2
+          (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt)
+          (S.isPPT_composeRoundEnvToSubEnv E W₂ f₂ S₂ I hComp Z hZ j.val j.isLt)
     exact h.congr' (Filter.Eventually.of_forall fun n => Finset.sum_apply n _ _)
   negligible using
-    S.advantage_compose_le_add_sum_subEnv E W₂ f f₂ setup I hComp S₁ S₂ hS₂PPT Z hZ
+    S.advantage_compose_opt E W₂ f f₂ setup I hComp S₁ S₂ hS₂PPT Z hZ
 
 end Cslib.Crypto.Protocols.MPC
