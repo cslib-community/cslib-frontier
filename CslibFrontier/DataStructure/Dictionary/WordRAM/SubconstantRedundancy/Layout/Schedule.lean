@@ -20,52 +20,45 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Bitstream Layout Schedule, Word-Fit Bounds, and `O(1)` Hash Costs
+# Pre-Forest Bitstream Schedule, Word-Fit Bounds, and Subtree Budgets
 
-Intermediate Word-RAM layout module toward `#5349` ([LiLiangYuZhou2024, Section 5]):
+Intermediate Word-RAM layout module toward `#5349` ([LiLiangYuZhou2024, Section 5]), consumed by
+`CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds`:
 
-1. **Unconditional word-fit and `O_{q_min, p_max}(1)` Four-Russians bounds**: proves
-   `validRegime_poly_mul_n_le_univ` (`16 * (p_max + 2) * n * (Nat.log 2 n) ^ 10 ≤ U`),
-   `validRegime_eight_mul_n_mul_w_lt_two_pow` (`U ≤ 2 ^ w → 8 * n * w < 2 ^ w`), and explicit
-   `O_{q_min, p_max}(1)` bounds on `effHalfLimbs`, `idCompressorCostBound`, and
-   `routerRoundCostBound`.
+1. **Unconditional universe-gap and width bounds**: proves `validRegime_poly_mul_n_le_univ`
+   (`16 * (p_max + 2) * n * (Nat.log 2 n) ^ 10 ≤ U`), `canonical_idBits_le_mul_log`, and
+   `routerRightUniv_le_paddedUniv`.
 2. **Contiguous pre-forest bitstream prefix (`forestBitOffOf`)**: aligns
    `canonicalMinimapEnv` (`LeafMinimap.MinimapEnv`), `canonicalMinimapReplaceLayout`
    (`LeafMinimapReplace.MinimapReplaceLayout`), and `canonicalMinimapBaseSubEnv`
    (`MinimapInit.BaseSubtables`) with per-level descriptors, hash seeds, waiting lists,
-   level-3 subtree metadata, leaf spillover headers, and `O(R)` rehashing workspace up to
-   `forestBitOffOf` and `canonicalLayoutOffsets` (excluding the root-forest and `V`-scaled
-   payload/leaf-slot arrays; `P.valBound` still enters `leafX` and the spillover/header widths).
-3. **Subtree and universe slack bounds**: proves
-   `canonical_sub3TotalBits_add_idBits3_le` (`sub3TotalBits + idBits 3 ≤ Nat.log 2 n / 4`) and
-   `two_mul_routerRightUniv_zero_lt_univ` / `two_mul_quotUniv_lt_univ`.
+   level-3 subtree metadata, leaf spillover headers, and pre-forest rehashing and path workspace up
+   to `forestBitOffOf` (bounded in `Layout.Bounds`, which also verifies that the duplicated
+   level-`3+` subtree hash-seed and inner-metadata allocations fit inside the `O(R)` budget;
+   excluding the root-forest and `V`-scaled payload/leaf-slot arrays, though `P.valBound` enters
+   `leafX` and spillover/header widths).
+3. **Leaf-scale and DFS subtree slack bounds**: proves `canonical_leaf_scale_bounds`,
+   `canonical_sub3TotalBits_add_idBits3_le` (`sub3TotalBits + idBits 3 ≤ Nat.log 2 n / 4`),
+   `sum_levelSeedSliceBits_eq`, and `sub3_region_decomp`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.maxIdCompCost`,
-  `maxRouterCost`, `maxLevelStepCost`: `O_{q_min, p_max}(1)` upper bounds on per-level
-  Four-Russians ID compression and router evaluation cost.
-* `scratchWords`, `clmulWords`, `canonicalMinimapEnv`, `canonicalMinimapReplaceLayout`,
-  `canonicalMinimapBaseSubEnv`, `descBaseOffOf`, `forestBitOffOf`, `cumPayloadQuotBitsOf`,
-  `cumPayloadSlotsOf`, `canonicalLayoutOffsets`: word-footprint and pre-forest metadata,
-  shared-table, and workspace bitstream schedule.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.canonicalMinimapEnv`,
+  `canonicalMinimapReplaceLayout`, `canonicalMinimapBaseSubEnv`, `descBaseOffOf`,
+  `forestBitOffOf`: pre-forest minimap, metadata, shared-table, and workspace bitstream schedule
+  (validity and `O(R)` / `< U` bounds proved in `Layout.Bounds`).
 
 ## Main results
 
-* `validRegime_poly_mul_n_le_univ`, `validRegime_eight_mul_n_mul_w_lt_two_pow`,
-  `effHalfLimbs_canonical_le`, `idCompressorCostBound_le`, `routerRoundCostBound_le`:
-  word-fit and `O_{q_min, p_max}(1)` evaluation bounds across `ValidRegime`.
-* `canonical_leaf_scale_bounds`, `canonical_sub3TotalBits_add_idBits3_le`,
-  `two_mul_routerRightUniv_zero_lt_univ`, `two_mul_quotUniv_lt_univ`: scale, bit-budget,
-  and universe-gap bounds.
+* `Layout.validRegime_poly_mul_n_le_univ`, `canonical_idBits_le_mul_log`,
+  `routerRightUniv_le_paddedUniv`: polynomial universe-gap and per-level width/universe bounds.
+* `canonical_leaf_scale_bounds`, `canonical_sub3TotalBits_add_idBits3_le`: leaf-scale and level-3
+  DFS bit-budget bounds.
 
 ## Implementation notes
 
-* `canonical_idBits_le_mul_log`, `canonical_branchBits_le_mul_log`,
-  `idCompRightUniv_le_paddedUniv`, and `routerRightUniv_le_paddedUniv`
-  provide auxiliary per-level width and universe bounds for downstream layout proofs.
-* `sum_levelSeedSliceBits_eq`, `sub3_region_decomp`, and `split_leaves_bits_le` provide
-  structural decompositions for downstream space-bound proofs.
+* `sum_levelSeedSliceBits_eq` and `sub3_region_decomp` provide structural region decompositions
+  consumed by `Layout.Bounds`.
 * `schemeElemBitsOf P` is set to `P.idBits P.depth + 1` to match `MinimapScanEnv.schemeEndBit`
   definitionally (`n_leaf ≤ 2 ^ idBits depth` ensures every permutation element `< U_leaf + n_leaf`
   fits in `idBits depth + 1` bits).
@@ -80,13 +73,9 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 
-open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
@@ -94,7 +83,7 @@ open Cslib.Probability
 open Finset
 open scoped BigOperators
 
-/-! ## Section 1: `ValidRegime` Word-Fit and `O_{q_min, p_max}(1)` Four-Russians Bounds -/
+/-! ## Section 1: `ValidRegime` Universe-Gap and Width Bounds -/
 
 /-- Across `ValidRegime`, the polynomial universe gap `n ^ (1 + p_min / q_min) ≤ U` dominates
 `16 * (p_max + 2) * n * (Nat.log 2 n) ^ 10`. -/
@@ -151,131 +140,6 @@ theorem validRegime_poly_mul_n_le_univ {U V n R p_min q_min p_max q_max : ℕ}
       _ ≤ U ^ q_min := h.n_pow_succ_le_univ_pow
   exact (Nat.pow_le_pow_iff_left (Nat.ne_of_gt h.q_min_pos)).mp hpow_q
 
-/-- Across `ValidRegime`, `U ≤ 2 ^ w` unconditionally implies `8 * n * w < 2 ^ w`. -/
-theorem validRegime_eight_mul_n_mul_w_lt_two_pow {U V n R p_min q_min p_max q_max w : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (hfitU : U ≤ 2 ^ w) :
-    8 * n * w < 2 ^ w := by
-  set L := Nat.log 2 n
-  have hL4 : 4 ≤ L := h.four_le_log
-  have hn2 := h.two_le_n
-  by_cases hw : w ≤ 2 * L ^ 10
-  · have hpoly := validRegime_poly_mul_n_le_univ h
-    have hpos : 0 < n * L ^ 10 := Nat.mul_pos (by omega) (Nat.pow_pos (by omega))
-    have h1 : 8 * n * w ≤ 16 * (n * L ^ 10) := by
-      calc 8 * n * w ≤ 8 * n * (2 * L ^ 10) := Nat.mul_le_mul_left _ hw
-        _ = 16 * (n * L ^ 10) := by ring
-    have hle : 8 * n * w < 16 * (p_max + 2) * n * L ^ 10 :=
-      (h1.trans_lt (Nat.mul_lt_mul_of_pos_right (by omega : 16 < 16 * (p_max + 2)) hpos)).trans_eq
-        (by ring)
-    exact (hle.trans_le hpoly).trans_le hfitU
-  · push Not at hw
-    set k := w / 2
-    have hL10_ge : 4 ^ 10 ≤ L ^ 10 := Nat.pow_le_pow_left hL4 10
-    have hwk_ge : L + 4 ≤ w - k := by
-      have h9 : 4 ^ 9 ≤ L ^ 9 := Nat.pow_le_pow_left hL4 9
-      have hL_lt : L + 4 ≤ L ^ 10 := by
-        have : 4 ^ 9 * L ≤ L ^ 10 := (Nat.mul_le_mul_right L h9).trans_eq (pow_succ L 9).symm
-        omega
-      omega
-    have hn_lt : 8 * n < 2 ^ (w - k) := by
-      have hn_pow : n < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-      calc 8 * n < 2 ^ 3 * 2 ^ (L + 1) := Nat.mul_lt_mul_of_pos_left hn_pow (by decide)
-        _ = 2 ^ (L + 4) := (Nat.pow_add 2 3 (L + 1)).symm.trans (congrArg (2 ^ ·) (by omega))
-        _ ≤ 2 ^ (w - k) := Nat.pow_le_pow_right Nat.two_pos hwk_ge
-    have hw_lt : w < 2 ^ k := by
-      have hsq : k ^ 2 ≤ 2 ^ k := Nat.sq_le_two_pow (by omega)
-      have hw_k2 : w < k ^ 2 := by
-        have hk4 : 4 * k ≤ k * k := Nat.mul_le_mul_right k (by omega)
-        rw [← sq] at hk4
-        omega
-      exact hw_k2.trans_le hsq
-    calc 8 * n * w < 2 ^ (w - k) * 2 ^ k := Nat.mul_lt_mul'' hn_lt hw_lt
-      _ = 2 ^ w := by rw [← Nat.pow_add, Nat.sub_add_cancel (Nat.div_le_self w 2)]
-
-private theorem log_le_twelve_mul_clmulChunkBits (n : ℕ) :
-    Nat.log 2 n ≤ 12 * clmulChunkBits n := by
-  by_cases h3 : Nat.log 2 n < 3
-  · have := clmulChunkBits_pos n
-    omega
-  · push Not at h3
-    have hn2 : 2 ≤ n := by
-      rcases lt_or_ge n 2 with hn | hn
-      · have : Nat.log 2 n = 0 := Nat.log_eq_zero_iff.mpr (by omega)
-        omega
-      · exact hn
-    set q := Nat.log 2 n / 3
-    have hmax_q : max 1 (Nat.log 2 (max n 2) / 3) = q := by
-      rw [max_eq_left hn2]
-      exact max_eq_right (by omega : 1 ≤ q)
-    have hlt : q < 3 ^ (clmulChunkExp n + 1) := by
-      dsimp only [clmulChunkExp]
-      rw [hmax_q]
-      exact Nat.lt_pow_succ_log_self (by decide) q
-    rw [pow_succ' 3 _] at hlt
-    dsimp only [clmulChunkBits]
-    omega
-
-/-- Explicit `O_{p_max}(1)` Four-Russians half-limb bound `effHalfLimbs n t ≤ 72 * (p_max + 2)`
-for every trinomial step `t = trinomialStep T s` with `T ≤ P.paddedUniv` and
-`s ≤ 4 * (p_max + 2) * Nat.log 2 n`. -/
-theorem effHalfLimbs_canonical_le {U V n R p_min q_min p_max q_max T s : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (hT : T ≤ (canonicalSchedule h).paddedUniv)
-    (hs : s ≤ 4 * (p_max + 2) * Nat.log 2 n) :
-    effHalfLimbs n (trinomialStep T s) ≤ 72 * (p_max + 2) := by
-  set t := trinomialStep T s
-  by_cases hle : t ≤ clmulChunkExp n
-  · dsimp only [effHalfLimbs, effLimbExp]
-    rw [min_eq_right hle, Nat.sub_self, pow_zero]
-    omega
-  · push Not at hle
-    have heff : effHalfLimbs n t * clmulChunkBits n = 3 ^ t := by
-      have hmul := effHalfLimbs_mul_effChunkBits n t
-      dsimp only [effChunkBits, effLimbExp] at hmul
-      rwa [min_eq_left hle.le] at hmul
-    set L := Nat.log 2 n
-    have hL4 : 4 ≤ L := h.four_le_log
-    have hL_cl : L ≤ 12 * clmulChunkBits n := log_le_twelve_mul_clmulChunkBits n
-    have hpad := paddedUniv_le_two_pow_mul_log h
-    have h4pL_pos : 1 ≤ 4 * (p_max + 2) * L := Nat.mul_pos (by omega) (by omega)
-    have hcl_T : Nat.clog 2 (max T 2) ≤ 4 * (p_max + 2) * L := by
-      refine Nat.clog_le_of_le_pow (max_le ?_ ?_)
-      · exact hT.trans (hpad.trans (Nat.pow_le_pow_right Nat.two_pos
-          (Nat.mul_le_mul_right L (by omega))))
-      · exact (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos h4pL_pos
-    have hdeg := trinomialDeg_le_three_mul T s
-    dsimp only [trinomialDeg] at hdeg
-    have h3t : 3 ^ t ≤ 6 * (p_max + 2) * L := by
-      have hmul2 : 2 * 3 ^ t ≤ 2 * (6 * (p_max + 2) * L) :=
-        (hdeg.trans (Nat.mul_le_mul_left 3 (max_le hcl_T (max_le hs h4pL_pos)))).trans_eq
-          (by ring)
-      exact Nat.le_of_mul_le_mul_left hmul2 Nat.two_pos
-    have hprod : effHalfLimbs n t * clmulChunkBits n ≤ (72 * (p_max + 2)) * clmulChunkBits n := by
-      rw [heff]
-      exact (h3t.trans (Nat.mul_le_mul_left _ hL_cl)).trans_eq (by ring)
-    exact Nat.le_of_mul_le_mul_right hprod (clmulChunkBits_pos n)
-
-/-- Parameter-only `O_{p_max}(1)` upper bound on `idCompressorCostBound`. -/
-@[expose] def maxIdCompCost (p_max : ℕ) : ℕ :=
-  let L₂ := 144 * (p_max + 2)
-  6 * L₂ + (2 + 30 * L₂ + 14 * L₂ ^ 2) * 2
-
-/-- Parameter-only `O_{q_min, p_max}(1)` upper bound on `routerRoundCostBound`. -/
-@[expose] def maxRouterCost (q_min p_max : ℕ) : ℕ :=
-  let epsInv := routerEpsInv p_max
-  let alphaInv := routerAlphaInv q_min
-  let c := FeistelPerm.childRouterChars epsInv
-  let q := FeistelPerm.childRouterRep epsInv alphaInv
-  let dtCost := (2 * c + 2) * (2 * q * c)
-  let L₂ := 144 * (p_max + 2)
-  let kMax := smallRouterMaxDegree epsInv alphaInv
-  let triCost := 6 * L₂ + (2 + 30 * L₂ + 14 * L₂ ^ 2) * kMax
-  max dtCost triCost
-
-/-- Combined `O_{q_min, p_max}(1)` single-level routing step cost bound. -/
-@[expose] def maxLevelStepCost (q_min p_max : ℕ) : ℕ :=
-  maxRouterCost q_min p_max + maxIdCompCost p_max
-
 /-- Level-`ℓ` ID bit width is at most `8 * Nat.log 2 n` (`O(log n)`) across `ValidRegime`. -/
 theorem canonical_idBits_le_mul_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -302,51 +166,6 @@ theorem canonical_idBits_le_mul_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
   calc 4 * Nat.clog 2 (2 * P.nFloor ℓ) ≤ 4 * (L + 2) := Nat.mul_le_mul_left 4 hcl
     _ ≤ 8 * L := by omega
 
-/-- Level-`ℓ` router output bit width is `O_{p_max}(log n)` across `ValidRegime`. -/
-theorem canonical_branchBits_le_mul_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (hℓ : ℓ < (canonicalSchedule h).depth) :
-    (canonicalSchedule h).branchBits ℓ ≤ 2 * (p_max + 2) * Nat.log 2 n := by
-  let P := canonicalSchedule h
-  have hpad := paddedUniv_le_two_pow_mul_log h
-  have hcbb : P.branchBits ℓ ≤ P.cumBranchBits P.depth := by
-    have h1 : P.cumBranchBits ℓ + P.branchBits ℓ = P.cumBranchBits (ℓ + 1) := rfl
-    have h2 : P.cumBranchBits (ℓ + 1) ≤ P.cumBranchBits P.depth := cumBranchBits_mono P hℓ
-    omega
-  have h2pow : 2 ^ P.cumBranchBits P.depth ≤ P.paddedUniv := by
-    have heq := P.numNodes_mul_idUniv_mul_quotUniv (Nat.one_le_of_lt P.two_le_depth) le_rfl
-    dsimp only [TreeSchedule.numNodes] at heq
-    rw [Nat.mul_assoc] at heq
-    have hpos : 1 ≤ 2 ^ P.idBits P.depth * P.quotUniv P.depth :=
-      Nat.mul_pos (Nat.two_pow_pos _) (P.quotUniv_pos P.depth)
-    exact (Nat.le_mul_of_pos_right _ hpos).trans heq.le
-  exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
-    ((Nat.pow_le_pow_right Nat.two_pos hcbb).trans (h2pow.trans hpad))
-
-/-- ID-compressor right-hand universe fits inside `P.paddedUniv`. -/
-theorem idCompRightUniv_le_paddedUniv (P : TreeSchedule) {ℓ : ℕ}
-    (hℓ : ℓ ≤ P.depth) :
-    P.idCompRightUniv ℓ ≤ P.paddedUniv := by
-  dsimp only [TreeSchedule.idCompRightUniv]
-  by_cases h1le : ℓ ≤ 1
-  · rw [ite_eq_left h1le]
-    have heq := P.numNodes_mul_idUniv_mul_quotUniv le_rfl (Nat.one_le_of_lt P.two_le_depth)
-    dsimp only [TreeSchedule.quotUniv] at heq
-    exact (Nat.le_mul_of_pos_left _
-      (Nat.mul_pos (P.numNodes_pos 1) (Nat.two_pow_pos _))).trans heq.le
-  · rw [ite_eq_right h1le]
-    have heq := P.numNodes_mul_idUniv_mul_quotUniv (by omega : 1 ≤ ℓ - 1) (by omega)
-    have hrem : P.remBits (ℓ - 1) ≤ P.idBits (ℓ - 1) := by
-      dsimp only [TreeSchedule.remBits]
-      omega
-    have hpos : 1 ≤ P.numNodes (ℓ - 1) * P.quotUniv (ℓ - 1) :=
-      Nat.mul_pos (P.numNodes_pos _) (P.quotUniv_pos _)
-    calc 2 ^ P.remBits (ℓ - 1) ≤ 2 ^ P.idBits (ℓ - 1) := Nat.pow_le_pow_right Nat.two_pos hrem
-      _ ≤ (P.numNodes (ℓ - 1) * P.quotUniv (ℓ - 1)) * 2 ^ P.idBits (ℓ - 1) :=
-          Nat.le_mul_of_pos_left _ hpos
-      _ = P.numNodes (ℓ - 1) * 2 ^ P.idBits (ℓ - 1) * P.quotUniv (ℓ - 1) := by ring
-      _ = P.paddedUniv := heq
-
 /-- Router right-hand universe fits inside `P.paddedUniv`. -/
 theorem routerRightUniv_le_paddedUniv (P : TreeSchedule) {ℓ : ℕ}
     (hℓ : ℓ ≤ P.depth) :
@@ -371,63 +190,7 @@ theorem routerRightUniv_le_paddedUniv (P : TreeSchedule) {ℓ : ℕ}
       _ = P.numNodes ℓ * 2 ^ P.idBits ℓ * P.quotUniv ℓ := by ring
       _ = P.paddedUniv := heq
 
-/-- Uniform `O_{p_max}(1)` bound on `idCompressorCostBound` across `ValidRegime`. -/
-theorem idCompressorCostBound_le {U V n R p_min q_min p_max q_max ℓ : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
-    idCompressorCostBound (canonicalSchedule h) ℓ n ≤ maxIdCompCost p_max := by
-  let P := canonicalSchedule h
-  have hL₀ : effHalfLimbs n (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ)) ≤
-      72 * (p_max + 2) :=
-    effHalfLimbs_canonical_le h (idCompRightUniv_le_paddedUniv P hℓ)
-      ((canonical_idBits_le_mul_log h hℓ).trans
-        (Nat.mul_le_mul_right _ (by omega : 8 ≤ 4 * (p_max + 2))))
-  dsimp only [idCompressorCostBound, maxIdCompCost]
-  set L₂ := 2 * effHalfLimbs n (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ))
-  have hL₂ : L₂ ≤ 144 * (p_max + 2) := (Nat.mul_le_mul_left 2 hL₀).trans_eq (by ring)
-  have hsq : L₂ ^ 2 ≤ (144 * (p_max + 2)) ^ 2 := Nat.pow_le_pow_left hL₂ 2
-  nlinarith
-
-/-- Uniform `O_{q_min, p_max}(1)` bound on `routerRoundCostBound` across `ValidRegime`. -/
-theorem routerRoundCostBound_le {U V n R p_min q_min p_max q_max ℓ : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (hℓ : ℓ < (canonicalSchedule h).depth) :
-    routerRoundCostBound (canonicalSchedule h) ℓ n ≤ maxRouterCost q_min p_max := by
-  let P := canonicalSchedule h
-  have heps : P.epsInv = routerEpsInv p_max := canonicalSchedule_epsInv h
-  have halpha : P.alphaInv = routerAlphaInv q_min := canonicalSchedule_alphaInv h
-  dsimp only [routerRoundCostBound, maxRouterCost]
-  split_ifs with hdt
-  · rw [heps, halpha]
-    exact le_max_left _ _
-  · refine le_trans ?_ (le_max_right _ _)
-    have hk_le := P.smallRouterDegree_le (canonicalSchedule_concentrationReady h) hℓ hdt
-    rw [heps, halpha] at hk_le
-    have hL₀ : effHalfLimbs n (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤
-        72 * (p_max + 2) :=
-      effHalfLimbs_canonical_le h (routerRightUniv_le_paddedUniv P hℓ.le)
-        ((canonical_branchBits_le_mul_log h hℓ).trans (Nat.mul_le_mul_right _ (by omega)))
-    set L₂ := 2 * effHalfLimbs n (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
-    have hL₂ : L₂ ≤ 144 * (p_max + 2) := (Nat.mul_le_mul_left 2 hL₀).trans_eq (by ring)
-    have hsq : L₂ ^ 2 ≤ (144 * (p_max + 2)) ^ 2 := Nat.pow_le_pow_left hL₂ 2
-    have hmul : (2 + 30 * L₂ + 14 * L₂ ^ 2) * (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ≤
-        (2 + 30 * (144 * (p_max + 2)) + 14 * (144 * (p_max + 2)) ^ 2) *
-          smallRouterMaxDegree (routerEpsInv p_max) (routerAlphaInv q_min) :=
-      Nat.mul_le_mul (by nlinarith) hk_le
-    dsimp only [TrinomialEvalProg.trinomialEvalCost]
-    change 6 * L₂ + (2 + 30 * L₂ + 14 * L₂ ^ 2) *
-        (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ≤ _
-    linarith
-
-/-! ## Section 2: Unified Word and Bitstream Offset Schedule -/
-
-/-- Scratch word count at `base` covering all trinomial polynomial-evaluation limb buffers. -/
-@[expose] def scratchWords (P : TreeSchedule) (w : ℕ) : ℕ :=
-  packedWords (18 * Nat.clog 2 (max P.paddedUniv 2) + 18) 1 w
-
-/-- Word count of the Four-Russians carryless-multiplication table at `base + scratchWords P w`. -/
-@[expose] def clmulWords (P : TreeSchedule) (w : ℕ) : ℕ :=
-  packedWords (2 ^ (2 * clmulChunkBits P.cap)) (2 * clmulChunkBits P.cap) w
+/-! ## Section 2: Pre-Forest Bitstream Prefix Schedule -/
 
 /-- Bit width of every `LevelDesc` field (`⌈log₂ P.univ⌉`). -/
 @[expose] def descFieldBits (P : TreeSchedule) : ℕ :=
@@ -485,15 +248,10 @@ theorem routerRoundCostBound_le {U V n R p_min q_min p_max q_max ℓ : ℕ}
 @[expose] def sentCountBitsOf (P : TreeSchedule) : ℕ :=
   Nat.clog 2 (P.cap + 1)
 
-/-- Bit offset of the active-sentinel counter at the start of the bitstream. -/
-@[expose] def sentCountOff : ℕ := 0
-
-/-- Bit offset of the single pad-cardinality flag following `sentCountOff`. -/
-@[expose] def padCardOff (P : TreeSchedule) : ℕ := sentCountBitsOf P
-
-/-- Bit offset of the Fisher–Yates leaf permutation schemes following `padCardOff`. -/
+/-- Bit offset of the Fisher–Yates leaf permutation schemes following the sentinel counter
+and 1-bit pad-cardinality flag (`sentCountBitsOf P + 1`). -/
 @[expose] def schemeBitOffOf (P : TreeSchedule) : ℕ :=
-  padCardOff P + 1
+  sentCountBitsOf P + 1
 
 /-- Bit offset of the leaf `Minimap` lookup table following `schemeBitOffOf`. -/
 @[expose] def mmTabBitOffOf (P : TreeSchedule) : ℕ :=
@@ -519,13 +277,12 @@ theorem routerRoundCostBound_le {U V n R p_min q_min p_max q_max ℓ : ℕ}
   let sbb := leafSubBitsOf P
   let slb := leafSlotBits P
   let tso := mmLookupEndOff mm
-  let tmo := tso + leafChooseUn P * leafN P * leafU P * sbb
-  let ro := tmo + leafChooseUn P * leafN P * leafU P * (3 * slb)
+  let l₀ : MinimapReplaceLayout := ⟨sbb, slb, tso, 0, 0⟩
   { subBits := sbb
     slotBits := slb
     transSubOff := tso
-    transMetaOff := tmo
-    relocOff := ro }
+    transMetaOff := mmTransMetaOff mm l₀
+    relocOff := mmRelocOff mm l₀ }
 
 /-- Bit offset of the minimap subset-choice table `chooseTab`. -/
 @[expose] def chooseTabOffOf (P : TreeSchedule) : ℕ :=
@@ -589,17 +346,9 @@ and all shared minimap initialization offsets (`chooseOff`, `elemOff`, `schemeOf
 @[expose] def seedRegionOffOf (P : TreeSchedule) : ℕ :=
   dfsTabOffOf P + dfsTabBitsOf P
 
-/-- Starting bit offset of level `ℓ`'s primary hash-seed slice. -/
-@[expose] def seedBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
-  seedRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j
-
 /-- Base bit offset of the alternate (global-rehash) hash-seed region. -/
 @[expose] def altSeedRegionOffOf (P : TreeSchedule) : ℕ :=
   seedRegionOffOf P + ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j
-
-/-- Starting bit offset of level `ℓ`'s alternate hash-seed slice. -/
-@[expose] def altSeedBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
-  altSeedRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j
 
 /-- Per-node `WaitListEnv` slice bit width at level `2 ≤ ℓ ≤ depth`. -/
 @[expose] def nodeWaitSliceBits (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
@@ -615,10 +364,6 @@ and all shared minimap initialization offsets (`chooseOff`, `elemOff`, `schemeOf
 @[expose] def waitRegionOffOf (P : TreeSchedule) : ℕ :=
   altSeedRegionOffOf P + ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j
 
-/-- Starting bit offset of level `ℓ`'s waiting-list slice. -/
-@[expose] def waitBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
-  waitRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelWaitSliceBits P j
-
 /-- Per-node SWAR `metaWord` bit width `tableCap ℓ * (idBits ℓ + 4)` at `2 ≤ ℓ < depth`. -/
 @[expose] def nodeInnerMetaBits (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   P.tableCap ℓ * (P.idBits ℓ + 4)
@@ -630,10 +375,6 @@ and all shared minimap initialization offsets (`chooseOff`, `elemOff`, `schemeOf
 /-- Base bit offset of the inner-node metadata region. -/
 @[expose] def metaRegionOffOf (P : TreeSchedule) : ℕ :=
   waitRegionOffOf P + ∑ j ∈ Finset.range (P.depth + 1), levelWaitSliceBits P j
-
-/-- Starting bit offset of level `ℓ`'s inner-node metadata slice. -/
-@[expose] def metaBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
-  metaRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelInnerMetaSliceBits P j
 
 /-- Total bit width of the DFS-indexed level-3 subtree metadata region (when `3 ≤ depth`). -/
 @[expose] def sub3RegionBitsOf (P : TreeSchedule) : ℕ :=
@@ -655,7 +396,7 @@ and all shared minimap initialization offsets (`chooseOff`, `elemOff`, `schemeOf
 @[expose] def leafSpillHdrBaseOffOf (P : TreeSchedule) : ℕ :=
   leafSub2BaseOffOf P + leafSub2BitsOf P
 
-/-! ### `O(R)` pre-forest rehashing and path workspace -/
+/-! ### Pre-forest rehashing and path workspace (bounded in `Layout.Bounds`) -/
 
 /-- Maximum item count in any level-1 subtree during subtree/global rehashing. -/
 @[expose] def workMaxSubtreeItems (P : TreeSchedule) : ℕ :=
@@ -728,24 +469,7 @@ shared-table, and workspace prefix). -/
 @[expose] def forestBitOffOf (P : TreeSchedule) : ℕ :=
   workRKeysOffOf P + P.numNodes 1 * (2 * descFieldBits P + 1)
 
-/-- Cumulative inner-table quotient bits across levels `2 ≤ j < ℓ`. -/
-@[expose] def cumPayloadQuotBitsOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
-  ∑ j ∈ Finset.range ℓ,
-    if 2 ≤ j ∧ j < P.depth then P.numNodes j * P.tableCap j * Nat.clog 2 (P.quotUniv j) else 0
-
-/-- Cumulative inner-table payload slot count across levels `2 ≤ j < ℓ`. -/
-@[expose] def cumPayloadSlotsOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
-  ∑ j ∈ Finset.range ℓ,
-    if 2 ≤ j ∧ j < P.depth then P.numNodes j * P.tableCap j else 0
-
-/-- Canonical `LayoutOffsets` passed to `mkCanonicalLevelDesc`. -/
-@[expose] def canonicalLayoutOffsets (P : TreeSchedule) : LayoutOffsets where
-  seedBaseOff := seedBaseOffOf P
-  waitBaseOff := waitBaseOffOf P
-  metaBaseOff := metaBaseOffOf P
-  cumPayloadQuotBits := cumPayloadQuotBitsOf P
-  cumPayloadSlots := cumPayloadSlotsOf P
-  leafSubBits := leafSubBitsOf P
+/-! ## Section 3: Leaf-Scale and DFS Subtree Slack Bounds -/
 
 /-- Sum of `levelSeedSliceBits P j` over `0 ≤ j ≤ depth` equals `P.allHashSeedsBits`. -/
 theorem sum_levelSeedSliceBits_eq (P : TreeSchedule) :
@@ -781,7 +505,7 @@ theorem sub3_region_decomp (P : TreeSchedule) (h3 : 3 ≤ P.depth) :
           else P.numNodes P.depth * leafSubBitsOf P := by
     intro j hj
     obtain ⟨hj3, hjd⟩ := Finset.mem_Icc.mp hj
-    have hcbb : P.cumBranchBits 3 ≤ P.cumBranchBits j := cumBranchBits_mono P hj3
+    have hcbb : P.cumBranchBits 3 ≤ P.cumBranchBits j := DfsCoordSpec.cumBranchBits_mono P hj3
     have hdiv : P.numNodes 3 * (P.numNodes j / P.numNodes 3) = P.numNodes j := by
       dsimp only [TreeSchedule.numNodes]
       rw [Nat.mul_comm]
@@ -813,81 +537,22 @@ theorem sub3_region_decomp (P : TreeSchedule) (h3 : 3 ≤ P.depth) :
   rw [hsub]
   ring
 
-private theorem clog_add_clog_le_clog_mul_add_one {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b) :
-    Nat.clog 2 a + Nat.clog 2 b ≤ Nat.clog 2 (a * b) + 1 := by
-  by_cases ha1 : a ≤ 1
-  · obtain rfl : a = 1 := by omega
-    simp only [Nat.clog_one_right, zero_add, one_mul, Nat.le_add_right]
-  · by_cases hb1 : b ≤ 1
-    · obtain rfl : b = 1 := by omega
-      simp only [Nat.clog_one_right, add_zero, mul_one, Nat.le_add_right]
-    · push Not at ha1 hb1
-      have hca : 1 ≤ Nat.clog 2 a :=
-        (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by simpa only [pow_zero] using ha1)
-      have hcb : 1 ≤ Nat.clog 2 b :=
-        (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by simpa only [pow_zero] using hb1)
-      have hpa : 2 ^ (Nat.clog 2 a - 1) < a :=
-        (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp (by omega)
-      have hpb : 2 ^ (Nat.clog 2 b - 1) < b :=
-        (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp (by omega)
-      have hprod : 2 ^ (Nat.clog 2 a + Nat.clog 2 b - 2) < a * b := by
-        have heq : Nat.clog 2 a + Nat.clog 2 b - 2 = (Nat.clog 2 a - 1) + (Nat.clog 2 b - 1) := by
-          omega
-        rw [heq, Nat.pow_add]
-        exact Nat.mul_lt_mul'' hpa hpb
-      have hlt : Nat.clog 2 a + Nat.clog 2 b - 2 < Nat.clog 2 (a * b) :=
-        (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr hprod
-      omega
-
-/-- Split-leaf encoding (`leafSubBitsOf + leafSpillHdrBitsOf + n_leaf * mSp`) fits within
-`P.allLeavesBits + 3 * P.numNodes P.depth`. -/
-theorem split_leaves_bits_le (P : TreeSchedule) :
-    let mSp := Spillover.memBits (leafX P) (leafN P)
-    P.numNodes P.depth * (leafSubBitsOf P + leafSpillHdrBitsOf P + leafN P * mSp) ≤
-      P.allLeavesBits + 3 * P.numNodes P.depth := by
-  intro mSp
-  have hcu_pos : 1 ≤ leafChooseUn P :=
-    Nat.choose_pos (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).2
-  have h1 : leafSubBitsOf P ≤ Nat.clog 2 (leafChooseUn P) + 1 := Nat.clog_succ_le 2 _
-  have hsp : leafSpillHdrBitsOf P ≤ Nat.clog 2 ((leafSpillRadix P) ^ (leafN P)) + 1 := by
-    dsimp only [leafSpillHdrBitsOf]
-    omega
-  have hK_pos : 1 ≤ leafSpillRadix P :=
-    Spillover.spillUniv_pos (Nat.mul_pos (P.quotUniv_pos P.depth) P.val_pos) _
-  have h2 : Nat.clog 2 (leafChooseUn P) + Nat.clog 2 ((leafSpillRadix P) ^ (leafN P)) ≤
-      Minimap.headerBits (leafU P) (leafN P) (leafX P) (leafN P) + 1 := by
-    dsimp only [Minimap.headerBits, Minimap.headerUniv, leafChooseUn, leafSpillRadix]
-    exact clog_add_clog_le_clog_mul_add_one hcu_pos (Nat.one_le_pow _ _ hK_pos)
-  have hper : leafSubBitsOf P + leafSpillHdrBitsOf P + leafN P * mSp ≤
-      Minimap.bitWidth (leafU P) (leafN P) (leafX P) + 3 := by
-    dsimp only [Minimap.bitWidth, leafU, leafN, leafX, mSp] at h1 hsp h2 ⊢
-    omega
-  calc P.numNodes P.depth * (leafSubBitsOf P + leafSpillHdrBitsOf P + leafN P * mSp)
-      ≤ P.numNodes P.depth * (Minimap.bitWidth (leafU P) (leafN P) (leafX P) + 3) :=
-        Nat.mul_le_mul_left _ hper
-    _ = P.allLeavesBits + 3 * P.numNodes P.depth := by
-        dsimp only [TreeSchedule.allLeavesBits, leafU, leafN, leafX]
-        ring
-
-/-! ## Section 3: Subtree, Minimap-Prefix, and Universe Slack Bounds -/
-
 /-- Shared leaf-scale bounds across `ValidRegime` (`L = Nat.log 2 n`, `t = Nat.log 2 L`,
-`s = t / 10`): `30 ≤ s`, `r ≤ 2 ^ (s + 1)`, `P.nFloor P.depth ≤ 2 ^ (9 * s + 10)`,
-`P.idBits P.depth ≤ 36 * s + 44`, and `leafN P ≤ 2 ^ (9 * s + 10)`. -/
+`s = t / 10`): `r ≤ 2 ^ (s + 1)`, `P.nFloor P.depth ≤ 2 ^ (9 * s + 10)`, and
+`P.idBits P.depth ≤ 36 * s + 44`. -/
 theorem canonical_leaf_scale_bounds {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
     let r := redundancyRatio n R
     let s := Nat.log 2 (Nat.log 2 n) / 10
-    30 ≤ s ∧ r ≤ 2 ^ (s + 1) ∧ P.nFloor P.depth ≤ 2 ^ (9 * s + 10) ∧
-      P.idBits P.depth ≤ 36 * s + 44 ∧ leafN P ≤ 2 ^ (9 * s + 10) := by
+    r ≤ 2 ^ (s + 1) ∧ P.nFloor P.depth ≤ 2 ^ (9 * s + 10) ∧
+      P.idBits P.depth ≤ 36 * s + 44 := by
   let P := canonicalSchedule h
   let r := redundancyRatio n R
   set L := Nat.log 2 n
   set t := Nat.log 2 L
   set s := t / 10
   have ht_ge : 300 ≤ t := h.three_hundred_le_log_log
-  have hs_ge : 30 ≤ s := by omega
   have hL4 : 4 ≤ L := h.four_le_log
   have hL_lt : L < 2 ^ (t + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two L
   have hr10 := h.redundancyRatio_bounds.2.2
@@ -918,9 +583,7 @@ theorem canonical_leaf_scale_bounds {U V n R p_min q_min p_max q_max : ℕ}
     rw [← canonicalSchedule_nFloor_eq h P.depth]
     change 4 * Nat.clog 2 (2 * max (P.nFloor P.depth) 1) ≤ 36 * s + 44
     omega
-  have hn_leaf_le : leafN P ≤ 2 ^ (9 * s + 10) :=
-    (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).1.trans hnf_s
-  exact ⟨hs_ge, hr_2s, hnf_s, hid_k_le, hn_leaf_le⟩
+  exact ⟨hr_2s, hnf_s, hid_k_le⟩
 
 private theorem canonical_sub3NodeBits_le {U V n R p_min q_min p_max q_max j : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -1022,128 +685,6 @@ theorem canonical_sub3TotalBits_add_idBits3_le {U V n R p_min q_min p_max q_max 
       _ = t ^ 31 := (Nat.pow_add t 4 27).symm
   have hdiv : t ^ 31 * 4 ≤ L := by omega
   exact hsum_id.trans ((Nat.le_div_iff_mul_le (by decide)).mpr hdiv)
-
-/-- Twice `routerRightUniv 0` fits strictly inside `U` unconditionally across `ValidRegime`. -/
-theorem two_mul_routerRightUniv_zero_lt_univ {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    2 * (canonicalSchedule h).routerRightUniv 0 < U := by
-  let P := canonicalSchedule h
-  let r := redundancyRatio n R
-  let k := treeDepth U r
-  set L := Nat.log 2 n
-  have hn2 := h.two_le_n
-  have h2nU := h.two_mul_n_le_univ
-  obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
-  have hk2 : 2 ≤ treeDepth U (redundancyRatio n R) := two_le_treeDepth U (redundancyRatio n R)
-  have hB8 : 8 ≤ P.branchFactor 0 := by
-    have hS17 := canonical_cumBranchBits_add_seventeen_le h
-      (by omega : 0 < treeDepth U (redundancyRatio n R))
-    dsimp only [P]
-    rw [canonicalSchedule_branchFactor_eq h 0]
-    dsimp only [r, k, branchFactor, branchBits, cumBranchBits] at hS17 ⊢
-    exact (by decide : 8 = 2 ^ 3) ▸ Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have hid1_pow : 2 ^ P.idBits 1 ≤ 4096 * (Nat.log 2 U) ^ 36 := by
-    obtain ⟨hlo1, hhi1⟩ := targetSize_le_nFloor_and_lt (hT_pos 1 (by omega)) (hT_le 1 (by omega))
-    rw [targetSize_eq_levelScale_pow le_rfl] at hhi1
-    dsimp only [levelScale] at hhi1
-    rw [ite_eq_left (by omega)] at hhi1
-    change nFloor n U r k 1 < 2 * (Nat.log 2 U) ^ 9 at hhi1
-    have hy1 : 1 ≤ nFloor n U r k 1 := (hT_pos 1 (by omega)).trans hlo1
-    rw [canonicalSchedule_idBits_eq h 1, idBits, max_eq_left hy1, Nat.mul_comm 4, Nat.pow_mul]
-    have hcl : 2 ^ Nat.clog 2 (2 * nFloor n U r k 1) ≤ 8 * (Nat.log 2 U) ^ 9 :=
-      (Nat.pow_clog_le_mul Nat.one_lt_two (by omega)).trans (by omega)
-    exact (Nat.pow_le_pow_left hcl 4).trans_eq (by ring)
-  have h4I_le_U : 4 * 2 ^ P.idBits 1 ≤ U := by
-    have hA4 : 4 ≤ (max q_min 1 + p_max + 4) ^ 4 :=
-      (by omega : 4 ≤ max q_min 1 + p_max + 4).trans (Nat.le_self_pow (by decide : 4 ≠ 0) _)
-    have h2560000 : 2560000 ≤ L :=
-      (Nat.le_mul_of_pos_right 2560000 (by omega)).trans h.poly_le_log
-    have hs1_L2 : Nat.log 2 U ≤ L ^ 2 := h.log_univ_le_sq_log
-    calc 4 * 2 ^ P.idBits 1 ≤ 4 * (4096 * (Nat.log 2 U) ^ 36) := Nat.mul_le_mul_left 4 hid1_pow
-      _ = 16384 * (Nat.log 2 U) ^ 36 := by ring
-      _ ≤ L * (L ^ 2) ^ 36 := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hs1_L2 36)
-      _ = L ^ 73 := (congrArg (L * ·) (Nat.pow_mul L 2 36).symm).trans (pow_succ' L 72).symm
-      _ ≤ 2 ^ L := Nat.pow_le_two_pow (by decide) (by omega)
-      _ ≤ n := Nat.pow_log_le_self 2 (by omega)
-      _ ≤ U := by omega
-  have hBR_le :
-      P.branchFactor 0 * P.routerRightUniv 0 ≤ U + n + P.branchFactor 0 * 2 ^ P.idBits 1 := by
-    dsimp only [P, TreeSchedule.routerRightUniv, TreeSchedule.paddedUniv]
-    rw [ite_eq_left rfl, canonicalSchedule_branchFactor_eq,
-      canonicalSchedule_idBits_eq, canonicalSchedule_quotOne]
-    dsimp only [TreeSchedule.paddedUniv, quotUnivOne]
-    set st := branchFactor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 0 *
-      2 ^ idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1
-    have hdiv := Nat.mul_div_le (U + n + st - 1) st
-    rw [← Nat.mul_assoc]
-    change st * ((U + n + st - 1) / st) ≤ _
-    omega
-  have hU_pos : 0 < U := by omega
-  generalize P.branchFactor 0 = B at hB8 hBR_le
-  generalize P.routerRightUniv 0 = R0 at hBR_le ⊢
-  generalize 2 ^ P.idBits 1 = I at h4I_le_U hBR_le
-  have hBI : B * (4 * I) ≤ B * U := Nat.mul_le_mul_left B h4I_le_U
-  nlinarith
-
-/-- At every level `1 ≤ ℓ ≤ depth`, `2 * quotUniv ℓ < U` unconditionally across `ValidRegime`. -/
-theorem two_mul_quotUniv_lt_univ {U V n R p_min q_min p_max q_max ℓ : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
-    2 * (canonicalSchedule h).quotUniv ℓ < U := by
-  let P := canonicalSchedule h
-  have hq_le : P.quotUniv ℓ ≤ P.routerRightUniv 0 := by
-    have hcons := P.numNodes_mul_idUniv_mul_quotUniv h1 hℓ
-    have hB0_le : P.branchFactor 0 ≤ P.numNodes ℓ := by
-      have hn1 : P.numNodes 1 = P.branchFactor 0 := by
-        rw [P.numNodes_succ 0, P.numNodes_zero, one_mul]
-      rw [← hn1]
-      exact Nat.pow_le_pow_right Nat.two_pos (cumBranchBits_mono P h1)
-    have hmul_le : P.branchFactor 0 * P.quotUniv ℓ ≤ P.branchFactor 0 * P.routerRightUniv 0 := by
-      calc P.branchFactor 0 * P.quotUniv ℓ
-          ≤ (P.numNodes ℓ * 2 ^ P.idBits ℓ) * P.quotUniv ℓ :=
-            Nat.mul_le_mul_right _ (hB0_le.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)))
-        _ = P.paddedUniv := hcons
-        _ = P.branchFactor 0 * P.routerRightUniv 0 := by
-            dsimp only [TreeSchedule.routerRightUniv, TreeSchedule.paddedUniv]
-            rw [ite_eq_left rfl, Nat.mul_assoc]
-    exact Nat.le_of_mul_le_mul_left hmul_le (P.branchFactor_pos 0)
-  exact (Nat.mul_le_mul_left 2 hq_le).trans_lt (two_mul_routerRightUniv_zero_lt_univ h)
-
-/-! ## Section 4: Non-Vacuity Witness -/
-
-private example :
-    ∃ (U V n R : ℕ) (h : ValidRegime U V n R 1 1 1 1),
-      16 * (1 + 2) * n * (Nat.log 2 n) ^ 10 ≤ U ∧
-      2 * (canonicalSchedule h).routerRightUniv 0 < U ∧
-      idCompressorCostBound (canonicalSchedule h) 1 n ≤ maxLevelStepCost 1 1 := by
-  let L := thresholdLogN 1 1
-  let n := 2 ^ L
-  let U := 2 ^ (2 * L)
-  have hL4 : 4 ≤ L := ValidRegime.four_le_thresholdLogN 1 1
-  have hn_pos : 0 < n := Nat.two_pow_pos L
-  have hlog : Nat.log 2 n = L := Nat.log_pow Nat.one_lt_two L
-  have hU_eq : n ^ (1 + 1) = U ^ 1 := by
-    dsimp only [n, U]
-    rw [pow_one, ← Nat.pow_mul, Nat.mul_comm L 2]
-  have hR_low : n ^ 10 ≤ n ^ 10 * Nat.log 2 n := by
-    rw [hlog]
-    exact Nat.le_mul_of_pos_right _ (by omega)
-  let h : ValidRegime U 1 n n 1 1 1 1 :=
-    { p_min_pos := le_rfl
-      q_min_pos := le_rfl
-      q_max_pos := le_rfl
-      val_pos := le_rfl
-      n_ge_threshold := le_rfl
-      univ_lower := hU_eq.le
-      univ_upper := hU_eq.symm.le
-      redundancy_pos := hn_pos
-      redundancy_le := le_rfl
-      redundancy_lower := hR_low }
-  have hdepth : 1 ≤ (canonicalSchedule h).depth :=
-    le_trans (by decide : 1 ≤ 2) (canonicalSchedule h).two_le_depth
-  exact ⟨U, 1, n, n, h, validRegime_poly_mul_n_le_univ h,
-    two_mul_routerRightUniv_zero_lt_univ h,
-    (idCompressorCostBound_le h hdepth).trans (Nat.le_add_left _ _)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 end
