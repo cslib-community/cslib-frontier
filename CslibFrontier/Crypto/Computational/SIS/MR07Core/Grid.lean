@@ -49,8 +49,8 @@ Micciancio–Regev `IncGDD` to `ℓ₂`-SIS reduction ([MicciancioRegev2007], §
   `P(B)`.
 * `Cslib.Crypto.SIS.MR07.card_gridRep`: exact cardinality `Fintype.card (GridRep B q) =
   q ^ n * |det B|`.
-* `Cslib.Crypto.SIS.MR07.covolume_intLattice`: covolume formula
-  `ZLattice.covolume (intLattice B) = |det B|`.
+* `Cslib.Crypto.SIS.MR07.covolume_intLattice`, `finrank_dual_intLattice`: covolume formula
+  `ZLattice.covolume (intLattice B) = |det B|` and dual-lattice rank equality.
 
 ## Implementation notes
 
@@ -210,6 +210,20 @@ theorem finrank_intLattice {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     Module.finrank ℤ (intLattice B) = n := by
   have := isZLattice_intLattice hB
   rw [ZLattice.rank ℝ (intLattice B), finrank_euclideanSpace_fin]
+
+/-- Rank of the dual of a full-rank integer lattice equals the ambient dimension `n`. -/
+theorem finrank_dual_intLattice {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
+    Module.finrank ℤ
+      (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)) =
+      n := by
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  have : DiscreteTopology (LinearMap.BilinForm.dualSubmodule
+      (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)) :=
+    ZLattice.discreteTopology_dualSubmodule (intLattice B)
+  have : IsZLattice ℝ (LinearMap.BilinForm.dualSubmodule
+      (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)) :=
+    ZLattice.isZLattice_dualSubmodule (intLattice B)
+  rw [ZLattice.rank ℝ _, finrank_euclideanSpace_fin]
 
 /-- The covolume of a full-rank integer lattice equals `|det B|`. -/
 theorem covolume_intLattice {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :

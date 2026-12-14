@@ -32,19 +32,20 @@ Building on `RandomIntegerLattices.lean` and
 `CslibFrontier/Foundations/Probability/Gaussian/Transference.lean`, this file proves:
 
 * **Sharp normalization constant `c_𝒲` (Lemma 13.2(b), p. 60)**: `|c_𝒲 - ln 2| ≤ S^(-n/2)`
-  (hence `0.69 ≤ c_𝒲 ≤ 0.7`) for every `n ≥ 2` (strengthening the source's `n ≥ 1000` guard),
+  (hence `0.69 ≤ c_𝒲 ≤ 0.7`) for every `n ≥ 1` (strengthening the source's `n ≥ 1000` guard),
   proved via the tent-density integral `∫₀² (ω(τ) / τ) dτ = ln 2`, Riemann-sum approximation, and
   zeta-product tail bounds.
-* **Typical integer lattices (Definition 13.6 and Lemma 13.7, p. 62)**: the typicality predicate
-  `IsTypical H` (`IsColumnHNF H`, `S^n / 2 < det H < 2 S^n`, `λ₁(L) ≥ S √n / 10`,
-  `λ₁(L*) ≥ √n / (10 S)`), the root-determinant range `S / 2^(1/n) < det(L)^(1/n) < 2^(1/n) S`
+* **Typical integer lattices (Definition 13.6 and Lemma 13.7, p. 62)**: the root-determinant range
+  `S / 2^(1/n) < det(L)^(1/n) < 2^(1/n) S` for every matrix in the support of `randomLatticePMF n`
   (using `covolume_intLattice` from `CslibFrontier/Crypto/Computational/SIS/MR07Core/Grid.lean`),
-  and the Banaszczyk transference upper bounds `λ_n(L) ≤ 11 √n det(L)^(1/n)` and
-  `λ_n(L*) ≤ 11 √n / det(L)^(1/n)` for every `n ≥ 8` (strengthening the source's `n ≥ 1000` guard).
-* **Deterministic reductions from `SIVP` on typical lattices (pp. 56 and 72)**: on every typical
-  lattice of rank `n ≥ 8`, every vector of an `SIVP_γ` solution solves `HSVP_{11 √n γ}`, every
-  vector of an `SIVP_γ` solution of the dual `L*` solves `HSVP±_{11 √n γ}` (`inDual = true`), and
-  combining `SIVP_γ` on `L` with `SIVP_{γ'}` on `L*` produces a `(11 √n γ, 11 √n γ')`-bounded
+  the typicality predicate `IsTypical H` (`IsColumnHNF H`, `S^n / 2 < det H < 2 S^n`,
+  `λ₁(L) ≥ S √n / 10`, `λ₁(L*) ≥ √n / (10 S)`), and the Banaszczyk transference upper bounds
+  `λ_n(L) ≤ 11 √n det(L)^(1/n)` and `λ_n(L*) ≤ 11 √n / det(L)^(1/n)` for every `n ≥ 8`
+  (strengthening the source's `n ≥ 1000` guard).
+* **Deterministic reductions from `SIVP` on typical lattices (p. 56 and §17.2, p. 74)**: on every
+  typical lattice of rank `n ≥ 8`, every vector of an `SIVP_γ` solution solves `HSVP_{11 √n γ}`,
+  every vector of an `SIVP_γ` solution of the dual `L*` solves `HSVP±_{11 √n γ}` (`inDual = true`),
+  and combining `SIVP_γ` on `L` with `SIVP_{γ'}` on `L*` produces a `(11 √n γ, 11 √n γ')`-bounded
   primal–dual pair (`PrimalDualPair.IsSolution`).
 
 ## Main definitions
@@ -54,9 +55,10 @@ Building on `RandomIntegerLattices.lean` and
 ## Main results
 
 * `Cslib.Crypto.abs_normConst_sub_log_two_le`: Lemma 13.2(b), `|c_𝒲 - ln 2| ≤ S^(-n/2)` and
-  `0.69 ≤ c_𝒲 ≤ 0.7` for every `n ≥ 2`.
-* `Cslib.Crypto.IsTypical.mem_support`, `Cslib.Crypto.IsTypical.covolume_rpow_mem`: support
-  membership and root-covolume bounds for typical lattices.
+  `0.69 ≤ c_𝒲 ≤ 0.7` for every `n ≥ 1`.
+* `Cslib.Crypto.covolume_rpow_mem`: root-covolume bounds for every matrix in the support of
+  `randomLatticePMF n` (`n ≥ 1`).
+* `Cslib.Crypto.IsTypical.mem_support`: support membership for typical lattices.
 * `Cslib.Crypto.IsTypical.successiveMinimum_le`,
   `Cslib.Crypto.IsTypical.successiveMinimum_dual_le`: Lemma 13.7 deterministic upper bounds for
   all `n ≥ 8`.
@@ -66,9 +68,10 @@ Building on `RandomIntegerLattices.lean` and
 
 ## Scope and limitations
 
-* The Haar-measure comparison (`Proposition 13.5`) and the high-probability bound
-  `𝒲_n(𝒯_n) ≥ 1 - 2^(-1.2 n)` of Lemma 13.7, as well as the query procedure (Algorithm 14.1) and
-  Theorem 17.2 / Theorem B, are left for subsequent layers under `#16720`.
+* The Haar-measure comparison (`Proposition 13.5`), the eligibility (LLL Gram–Schmidt norm) clause
+  and high-probability bound `𝒲_n(𝒯_n) ≥ 1 - 2^(-1.2 n)` of Lemma 13.7, as well as the query
+  procedure (Algorithm 14.1) and Theorem 17.2 / Theorem B, are left for subsequent layers under
+  `#16720`.
 -/
 
 public section
@@ -186,15 +189,19 @@ private theorem monotone_sum_sub_integral_mem {u : ℝ → ℝ} (hmono : Monoton
     (Finset.sum_range_succ' (fun i : ℕ => u (i / x)) N).symm.trans (Finset.sum_range_succ _ _)
   exact ⟨by linarith, by linarith [hnn ((0 : ℕ) / x) (by positivity), hle1 (N / x) (by positivity)]⟩
 
+private theorem integrable_tentRise {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    IntervalIntegrable tentRise volume a b :=
+  MonotoneOn.intervalIntegrable (tentRise_mono.mono fun _ (hx : _ ∈ Set.uIcc a b) =>
+    (le_min ha hb).trans hx.1)
+
+private theorem integrable_tentFall {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    IntervalIntegrable tentFall volume a b :=
+  MonotoneOn.intervalIntegrable (tentFall_mono.mono fun _ (hx : _ ∈ Set.uIcc a b) =>
+    (le_min ha hb).trans hx.1)
+
 private theorem integrable_tentDens {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    IntervalIntegrable tentDens volume a b := by
-  have h1 : IntervalIntegrable tentRise volume a b :=
-    MonotoneOn.intervalIntegrable (tentRise_mono.mono fun _ (hx : _ ∈ Set.uIcc a b) =>
-      (le_min ha hb).trans hx.1)
-  have h2 : IntervalIntegrable tentFall volume a b :=
-    MonotoneOn.intervalIntegrable (tentFall_mono.mono fun _ (hx : _ ∈ Set.uIcc a b) =>
-      (le_min ha hb).trans hx.1)
-  exact tentDens_eq_sub ▸ h1.sub h2
+    IntervalIntegrable tentDens volume a b :=
+  tentDens_eq_sub ▸ (integrable_tentRise ha hb).sub (integrable_tentFall ha hb)
 
 private theorem integral_tentDens_of_eq {a b c : ℝ} (ha : 0 < a) (hab : a ≤ b)
     (h : ∀ τ ∈ Set.Icc a b, tentDens τ = (1 + c * Real.log τ) / τ) :
@@ -263,13 +270,8 @@ private theorem abs_tentRiemannSum_sub_le_inv {x : ℝ} (hx : 0 < x) :
   have hint : Real.log 2 =
       (∫ τ in (0 : ℝ)..N / x, tentRise τ) - ∫ τ in (0 : ℝ)..N / x, tentFall τ := by
     rw [← integral_tentDens ((le_div_iff₀ hx).mpr hN), tentDens_eq_sub]
-    have h1 : IntervalIntegrable tentRise volume 0 (N / x) :=
-      MonotoneOn.intervalIntegrable (tentRise_mono.mono fun _ (h : _ ∈ Set.uIcc 0 (N / x)) =>
-        (le_min le_rfl (by positivity)).trans h.1)
-    have h2 : IntervalIntegrable tentFall volume 0 (N / x) :=
-      MonotoneOn.intervalIntegrable (tentFall_mono.mono fun _ (h : _ ∈ Set.uIcc 0 (N / x)) =>
-        (le_min le_rfl (by positivity)).trans h.1)
-    exact intervalIntegral.integral_sub h1 h2
+    exact intervalIntegral.integral_sub
+      (integrable_tentRise le_rfl (by positivity)) (integrable_tentFall le_rfl (by positivity))
   have hr := monotone_sum_sub_integral_mem tentRise_mono
     (fun _ h => tentDens_nonneg (le_min h zero_le_one))
     (fun _ h => (tentDens_mono (le_min h zero_le_one) (min_le_right _ _) le_rfl).trans_eq
@@ -305,58 +307,26 @@ end TentRiemannSum
 
 section SharpNormConst
 
-private theorem hasSum_re_zeta' {k : ℕ} (hk : 2 ≤ k) :
-    HasSum (fun d : ℕ => 1 / (d : ℝ) ^ k) (riemannZeta k).re := by
-  convert (Real.summable_one_div_nat_pow.mpr (by omega : 1 < k)).hasSum
-  rw [zeta_nat_eq_tsum_of_gt_one (by omega : 1 < k), ← Complex.ofReal_re (∑' _, _),
-    Complex.ofReal_tsum]
-  simp
-
 private theorem one_le_ofReal_re_zeta {k : ℕ} (hk : 2 ≤ k) :
-    1 ≤ ENNReal.ofReal (riemannZeta k).re :=
-  ENNReal.one_le_ofReal.mpr <| by
-    simpa [show k ≠ 0 by omega] using le_hasSum (hasSum_re_zeta' hk) 1 fun _ _ => by positivity
+    1 ≤ ENNReal.ofReal (riemannZeta k).re := by
+  simpa [zetaPMF_apply hk] using (zetaPMF k hk).coe_le_one 1
 
 private theorem tsum_inv_sq_tail_le {m : ℕ} (hm : 1 ≤ m) :
     ∑' d : ℕ, (1 : ℝ) / ((m : ℝ) + d + 1) ^ 2 ≤ (m : ℝ)⁻¹ := by
   refine Real.tsum_le_of_sum_range_le (fun _ => by positivity) fun N => ?_
-  have htele (k : ℕ) :
-      ∑ i ∈ Finset.range k, (1 : ℝ) / ((m : ℝ) + i + 1) ^ 2 ≤
-        1 / (m : ℝ) - 1 / ((m : ℝ) + k) := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [Finset.sum_range_succ]
-      have hpos : (0 : ℝ) < (m : ℝ) + k := by positivity
-      have hstep : 1 / ((m : ℝ) + k + 1) ^ 2 ≤
-          1 / ((m : ℝ) + k) - 1 / ((m : ℝ) + (k + 1 : ℕ)) := by
-        rw [Nat.cast_add, Nat.cast_one, ← add_assoc]
-        have hdiff : 1 / ((m : ℝ) + k) - 1 / ((m : ℝ) + k + 1) =
-            1 / (((m : ℝ) + k) * ((m : ℝ) + k + 1)) := by
-          field_simp
-          ring
-        rw [hdiff]
+  calc ∑ i ∈ Finset.range N, (1 : ℝ) / ((m : ℝ) + i + 1) ^ 2
+      ≤ ∑ i ∈ Finset.range N, (1 / ((m : ℝ) + i) - 1 / ((m : ℝ) + (i + 1 : ℕ))) := by
+        refine Finset.sum_le_sum fun i _ => ?_
+        have hpos : (0 : ℝ) < (m : ℝ) + i := by positivity
+        rw [Nat.cast_add, Nat.cast_one, ← add_assoc, div_sub_div _ _ hpos.ne' (by positivity),
+          one_mul, mul_one, add_sub_cancel_left]
         gcongr
         nlinarith
-      linarith
-  calc ∑ i ∈ Finset.range N, (1 : ℝ) / ((m : ℝ) + i + 1) ^ 2
-      ≤ 1 / (m : ℝ) - 1 / ((m : ℝ) + N) := htele N
+    _ = 1 / (m : ℝ) - 1 / ((m : ℝ) + N) := by
+        simpa using Finset.sum_range_sub' (fun k : ℕ => (1 : ℝ) / ((m : ℝ) + k)) N
     _ ≤ (m : ℝ)⁻¹ := by
-      rw [one_div]
-      exact sub_le_self _ (by positivity)
-
-private theorem re_riemannZeta_two_le : (riemannZeta ((2 : ℕ) : ℂ)).re ≤ 2 := by
-  have hsum : HasSum (fun d : ℕ => (1 : ℝ) / ((d + 1 : ℕ) : ℝ) ^ 2)
-      (riemannZeta ((2 : ℕ) : ℂ)).re := by
-    simpa using (hasSum_nat_add_iff' 1).mpr (hasSum_re_zeta' le_rfl)
-  rw [← hsum.tsum_eq, ← hsum.summable.sum_add_tsum_nat_add 1, Finset.sum_range_one]
-  have hcongr : ∑' d : ℕ, (1 : ℝ) / ((d + 1 + 1 : ℕ) : ℝ) ^ 2 =
-      ∑' d : ℕ, (1 : ℝ) / ((1 : ℝ) + d + 1) ^ 2 :=
-    tsum_congr fun d => by
-      push_cast
-      ring_nf
-  linarith [hcongr, tsum_inv_sq_tail_le (m := 1) le_rfl,
-    show (1 : ℝ) / ((0 + 1 : ℕ) : ℝ) ^ 2 = 1 by norm_num]
+        rw [one_div]
+        exact sub_le_self _ (by positivity)
 
 /-- Tail bound for the parameter-2 zeta distribution: `Pr[d₂ > y] ≤ 2 / y`. -/
 private theorem tail_zetaPMF_two {y : ℝ} (hy : 0 < y) :
@@ -373,14 +343,10 @@ private theorem tail_zetaPMF_two {y : ℝ} (hy : 0 < y) :
       ∑' d : ℕ, zetaPMF 2 le_rfl (d + (⌊y⌋₊ + 1)) := by
     rw [← (add_left_injective (⌊y⌋₊ + 1)).tsum_eq]
     · refine tsum_congr fun d => ite_eq_left ?_
-      have h1 : (⌊y⌋₊ : ℝ) + 1 ≤ (d + (⌊y⌋₊ + 1) : ℕ) := by cast_linarith
-      linarith [Nat.lt_floor_add_one y]
+      cast_linarith [Nat.lt_floor_add_one y]
     · intro d hd
       rw [Function.mem_support, ne_eq, ite_eq_right_iff, not_forall] at hd
-      have hgt : ⌊y⌋₊ < d := (Nat.floor_lt hy.le).mpr hd.1
-      refine ⟨d - (⌊y⌋₊ + 1), ?_⟩
-      dsimp only
-      omega
+      exact ⟨d - (⌊y⌋₊ + 1), Nat.sub_add_cancel ((Nat.floor_lt hy.le).mpr hd.1)⟩
   have hser : ∑' d : ℕ, (1 : ℝ) / ((⌊y⌋₊ : ℝ) + d + 1) ^ 2 ≤ 2 / y :=
     (tsum_inv_sq_tail_le hfl).trans
       (by simpa [one_div] using (inv_anti₀ (by positivity) hhalf).trans_eq (inv_div y 2))
@@ -424,10 +390,10 @@ private theorem mean_zetaPMF {j : ℕ} (hj : 2 ≤ j) :
   · rw [pow_succ, mul_assoc _ _ (d : ℝ≥0∞),
       ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr h0) (ENNReal.natCast_ne_top _), mul_one]
 
-/-- Tail bound for the zeta tuple product `d_* = d₂ ⋯ d_n`: `Pr[d_* > y] ≤ 4 / y` for `n ≥ 2`. -/
+/-- Tail bound for the zeta tuple product `d_* = d₂ ⋯ d_n`: `Pr[d_* > y] ≤ 5 / y` for `n ≥ 2`. -/
 private theorem tail_zetaProdPMF {n : ℕ} (hn : 2 ≤ n) {y : ℝ} (hy : 0 < y) :
     ∑' z : Fin n → ℕ, zetaProdPMF n z * (if y < (∏ i, z i : ℕ) then 1 else 0) ≤
-      ENNReal.ofReal (4 / y) := by
+      ENNReal.ofReal (5 / y) := by
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by omega⟩
   let zf (k : ℕ) : ℝ≥0∞ := ENNReal.ofReal (riemannZeta ((k : ℕ) : ℂ)).re
   have hmean_eq (k : ℕ) : ∀ s (_ : 2 ≤ s),
@@ -453,11 +419,11 @@ private theorem tail_zetaProdPMF {n : ℕ} (hn : 2 ≤ n) {y : ℝ} (hy : 0 < y)
         (e : ℝ≥0∞) * ENNReal.ofReal (2 / y) := by
     rcases e.eq_zero_or_pos with rfl | hpos
     · simp [hy.not_gt]
-    have he : (0 : ℝ) < e := Nat.cast_pos.mpr hpos
-    simp_rw [Nat.cast_mul, ← div_lt_iff₀ he, mul_ite, mul_one, mul_zero]
-    rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul he.le]
-    exact (tail_zetaPMF_two (div_pos hy he)).trans_eq
-      (congrArg ENNReal.ofReal (by rw [div_div_eq_mul_div, mul_comm, mul_div_assoc]))
+    simp_rw [Nat.cast_mul, ← div_lt_iff₀ (Nat.cast_pos.mpr hpos : (0 : ℝ) < e),
+      mul_ite, mul_one, mul_zero]
+    rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg e),
+      show (e : ℝ) * (2 / y) = 2 / (y / e) by field_simp]
+    exact tail_zetaPMF_two (div_pos hy (Nat.cast_pos.mpr hpos))
   have hpeel : ∑' z : Fin (m + 2) → ℕ,
       zetaProdPMF (m + 2) z * (if y < (∏ i, z i : ℕ) then 1 else 0) =
       ∑' w : Fin (m + 1) → ℕ, (∏ i : Fin (m + 1), zetaPMF (i.val + 2) (by omega) (w i)) *
@@ -469,38 +435,23 @@ private theorem tail_zetaProdPMF {n : ℕ} (hn : 2 ≤ n) {y : ℝ} (hy : 0 < y)
         Fin.cons_succ, Fin.val_zero, Fin.val_succ, not_le.mpr zero_lt_one, ↓reduceDIte,
         PMF.pure_apply_self, one_mul, Nat.succ_le_succ_iff, Nat.zero_le, Nat.add_assoc]
   rw [hpeel, ← (Fin.consEquiv fun _ => ℕ).tsum_eq, tsum_prod', tsum_comm]
-  calc ∑' (z : Fin m → ℕ) (a : ℕ),
-        (∏ i : Fin (m + 1), zetaPMF (i.val + 2) (by omega) (Fin.cons (α := fun _ => ℕ) a z i)) *
-          (if y < (∏ i : Fin (m + 1), Fin.cons (α := fun _ => ℕ) a z i : ℕ) then 1 else 0)
+  calc _
       ≤ ∑' z : Fin m → ℕ,
         (∏ i : Fin m, zetaPMF (i.val + 3) (by omega) (z i)) *
           ((∏ i, z i : ℕ) * ENNReal.ofReal (2 / y)) := by
         refine tsum_le_tsum fun z => ?_
-        simp only [Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ,
-          zero_add, mul_comm (zetaPMF 2 le_rfl _) (Finset.prod _ _), mul_assoc,
-          ENNReal.tsum_mul_left]
+        simp only [Fin.consEquiv_apply, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
+          Fin.val_zero, Fin.val_succ, zero_add, mul_comm (zetaPMF 2 le_rfl _) (Finset.prod _ _),
+          mul_assoc, ENNReal.tsum_mul_left]
         exact mul_le_mul_right (hgiven _) _
     _ ≤ zf 2 * ENNReal.ofReal (2 / y) := by
         simp only [← mul_assoc, ENNReal.tsum_mul_right]
         exact mul_le_mul_left ((le_mul_of_one_le_right'
           (one_le_ofReal_re_zeta (k := 2 + m) (by omega))).trans_eq (hmean_eq m 2 le_rfl)) _
-    _ ≤ ENNReal.ofReal 2 * ENNReal.ofReal (2 / y) :=
-        mul_le_mul_left (ENNReal.ofReal_le_ofReal re_riemannZeta_two_le) _
-    _ = ENNReal.ofReal (4 / y) := by
-        rw [← ENNReal.ofReal_mul zero_le_two, show (2 : ℝ) * (2 / y) = 4 / y by ring]
-
-private theorem ofReal_min_one_eq_lintegral (t : ℝ) :
-    ENNReal.ofReal (min 1 t) = ∫⁻ u in Set.Ioc (0 : ℝ) 1, if u < t then 1 else 0 := by
-  have hind : (fun u : ℝ => if u < t then (1 : ℝ≥0∞) else 0) = (Set.Iio t).indicator 1 :=
-    funext fun u => by simp [Set.indicator_apply]
-  rw [hind, lintegral_indicator_one measurableSet_Iio, Measure.restrict_apply measurableSet_Iio]
-  rcases le_or_gt t 1 with hle | hgt
-  · have hinter : Set.Iio t ∩ Set.Ioc 0 1 = Set.Ioo 0 t :=
-      Set.ext fun u => ⟨fun h => ⟨h.2.1, h.1⟩, fun h => ⟨h.2, h.1, h.2.le.trans hle⟩⟩
-    rw [min_eq_right hle, hinter, Real.volume_Ioo, sub_zero]
-  · rw [min_eq_left hgt.le,
-      Set.inter_eq_right.mpr fun u (hu : u ∈ Set.Ioc 0 1) => hu.2.trans_lt hgt,
-      Real.volume_Ioc, sub_zero]
+    _ ≤ ENNReal.ofReal (5 / y) := by
+        rw [show (5 / y : ℝ) = 2.5 * (2 / y) by ring, ENNReal.ofReal_mul (by norm_num)]
+        exact mul_le_mul_left (ENNReal.ofReal_le_ofReal
+          ((by simpa [zetaProd] using (zetaProd_lt 2).le : _ ≤ (2.3 : ℝ)).trans (by norm_num))) _
 
 private theorem prod_pos_of_mem_support_zetaProdPMF {n : ℕ} {z : Fin n → ℕ}
     (hz : z ∈ (zetaProdPMF n).support) : (0 : ℝ) < (∏ i, z i : ℕ) := by
@@ -570,126 +521,114 @@ private theorem normConst_eq_expect {n : ℕ} (hn : 1 ≤ n) :
   ennreal_to_real at hmain
   exact hmain
 
-/-- Truncated expectation bound: `E[min(1, d_* / X)] ≤ X^(-1/2)` for `n ≥ 2` and `X ≥ 16^4`. -/
-private theorem tsum_zetaProdPMF_min_le {n : ℕ} (hn : 2 ≤ n) {X : ℝ} (hX : (16 : ℝ) ^ 4 ≤ X) :
-    ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal * min 1 ((∏ i, z i : ℕ) / X) ≤ (√X)⁻¹ := by
-  have hXpos : 0 < X := by linarith
-  have hsumm : Summable fun z : Fin n → ℕ =>
-      (zetaProdPMF n z).toReal * min 1 ((∏ i, z i : ℕ) / X) :=
-    summable_toReal_mul_of_abs_le (zetaProdPMF n) _ fun _ _ => by
-      rw [abs_of_nonneg (le_min zero_le_one (by positivity))]
-      exact min_le_left _ _
-  have hmeas (t : ℝ) : Measurable fun u : ℝ => if u < t then (1 : ℝ≥0∞) else 0 :=
-    Measurable.ite measurableSet_Iio measurable_const measurable_const
-  have hmin_rpow {u : ℝ} (hu : 0 < u) :
-      min 1 (4 / (u * X)) ≤ (4 / X) ^ (3 / 4 : ℝ) * u ^ (-(3 / 4) : ℝ) := by
-    rw [Real.rpow_neg hu.le, ← div_eq_mul_inv, ← Real.div_rpow (by positivity) hu.le, div_div,
-      mul_comm X]
-    rcases le_total 1 (4 / (u * X)) with hge | hle
-    · exact (min_le_left _ _).trans (Real.one_le_rpow hge (by norm_num))
-    · exact (min_le_right _ _).trans (Real.self_le_rpow_of_le_one (by positivity) hle (by norm_num))
-  have hfinal : (4 / X) ^ (3 / 4 : ℝ) * 4 ≤ (√X)⁻¹ := by
-    refine le_of_pow_le_pow_left₀ (by norm_num : 4 ≠ 0) (by positivity) ?_
-    rw [mul_pow, ← Real.rpow_natCast ((4 / X) ^ (3 / 4 : ℝ)), ← Real.rpow_mul (by positivity),
-      show (3 / 4 : ℝ) * (4 : ℕ) = (3 : ℕ) by norm_num, Real.rpow_natCast, inv_pow,
-      show √X ^ 4 = (√X ^ 2) ^ 2 by ring, Real.sq_sqrt hXpos.le, div_pow, div_mul_eq_mul_div,
-      div_le_iff₀ (pow_pos hXpos 3)]
-    have h4 : (4 : ℝ) ^ 3 * 4 ^ 4 ≤ X := by linarith
-    calc (4 : ℝ) ^ 3 * 4 ^ 4 ≤ X := h4
-      _ = (X ^ 2)⁻¹ * X ^ 3 := by field_simp
-  rw [← ENNReal.ofReal_le_ofReal_iff (by positivity),
+/-- Elementary two-threshold bound: `E[min(1, d_* / S^n)] ≤ S^(-n/2)` for `n ≥ 2`. -/
+private theorem tsum_zetaProdPMF_min_le {n : ℕ} (hn : 2 ≤ n) :
+    ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal *
+      min 1 ((∏ i, z i : ℕ) / (dilation n : ℝ) ^ n) ≤ (√((dilation n : ℝ) ^ n))⁻¹ := by
+  set t : ℝ := (2 : ℝ) ^ (n * n)
+  have ht : (16 : ℝ) ≤ t :=
+    (by norm_num : (16 : ℝ) ≤ 2 ^ 4).trans (pow_le_pow_right₀ one_le_two (by nlinarith))
+  have hXeq : (dilation n : ℝ) ^ n = t ^ 14 := by
+    simp only [t, dilation, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul,
+      show 14 * n * n = n * n * 14 by ring]
+  have hpt (z : Fin n → ℕ) :
+      ENNReal.ofReal ((zetaProdPMF n z).toReal * min 1 ((∏ i, z i : ℕ) / t ^ 14)) ≤
+        zetaProdPMF n z * ENNReal.ofReal (t ^ 5 / t ^ 14) +
+          ENNReal.ofReal (t ^ 10 / t ^ 14) *
+            (zetaProdPMF n z * if t ^ 5 < (∏ i, z i : ℕ) then 1 else 0) +
+          zetaProdPMF n z * if t ^ 10 < (∏ i, z i : ℕ) then 1 else 0 := by
+    rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+      ENNReal.ofReal_toReal ((zetaProdPMF n).apply_ne_top z),
+      mul_left_comm (ENNReal.ofReal (t ^ 10 / t ^ 14)), ← mul_add, ← mul_add]
+    refine mul_le_mul_right ?_ _
+    by_cases hb : t ^ 10 < (∏ i, z i : ℕ)
+    · simp only [hb, ↓reduceIte]
+      exact (ENNReal.ofReal_le_ofReal (min_le_left _ _)).trans (by simp)
+    · by_cases ha : t ^ 5 < (∏ i, z i : ℕ)
+      · simp only [ha, hb, ↓reduceIte, mul_one, add_zero]
+        exact (ENNReal.ofReal_le_ofReal ((min_le_right _ _).trans
+          (div_le_div_of_nonneg_right (not_lt.mp hb) (by positivity)))).trans le_add_self
+      · simp only [ha, hb, ↓reduceIte, mul_zero, add_zero]
+        exact ENNReal.ofReal_le_ofReal ((min_le_right _ _).trans
+          (div_le_div_of_nonneg_right (not_lt.mp ha) (by positivity)))
+  have hbound : t ^ 5 / t ^ 14 + t ^ 10 / t ^ 14 * (5 / t ^ 5) + 5 / t ^ 10 ≤ (√(t ^ 14))⁻¹ := by
+    have hsum : t ^ 5 / (t ^ 7) ^ 2 + t ^ 10 / (t ^ 7) ^ 2 * (5 / t ^ 5) + 5 / t ^ 10 =
+        (6 * t + 5) / t ^ 10 := by
+      field_simp
+      ring
+    rw [show t ^ 14 = (t ^ 7) ^ 2 by ring, Real.sqrt_sq (by positivity), hsum, ← one_div,
+      div_le_div_iff₀ (by positivity) (by positivity)]
+    have h65 : 6 * t + 5 ≤ t ^ 3 := by nlinarith [show t ^ 3 = t * t ^ 2 by ring]
+    calc (6 * t + 5) * t ^ 7 ≤ t ^ 3 * t ^ 7 := by gcongr
+      _ = 1 * t ^ 10 := by ring
+  rw [hXeq, ← ENNReal.ofReal_le_ofReal_iff (by positivity),
     ENNReal.ofReal_tsum_of_nonneg
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg (le_min zero_le_one (by positivity))) hsumm]
-  calc ∑' z : Fin n → ℕ, ENNReal.ofReal ((zetaProdPMF n z).toReal * min 1 ((∏ i, z i : ℕ) / X))
-      = ∫⁻ u in Set.Ioc (0 : ℝ) 1,
-          ∑' z : Fin n → ℕ, zetaProdPMF n z * if u < (∏ i, z i : ℕ) / X then 1 else 0 := by
-        rw [lintegral_tsum fun z => ((hmeas _).const_mul _).aemeasurable]
-        refine tsum_congr fun z => ?_
-        rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-          ENNReal.ofReal_toReal ((zetaProdPMF n).apply_ne_top z),
-          ofReal_min_one_eq_lintegral, lintegral_const_mul _ (hmeas _)]
-    _ ≤ ∫⁻ u in Set.Ioc (0 : ℝ) 1, ENNReal.ofReal (min 1 (4 / (u * X))) := by
-        refine setLIntegral_mono' measurableSet_Ioc fun u hu => ?_
-        rcases le_total 1 (4 / (u * X)) with h1 | h2
-        · rw [min_eq_left h1, ENNReal.ofReal_one]
-          exact (tsum_le_tsum fun z => by split_ifs <;> simp).trans (zetaProdPMF n).tsum_coe.le
-        · rw [min_eq_right h2]
-          simpa only [lt_div_iff₀ hXpos] using tail_zetaProdPMF hn (mul_pos hu.1 hXpos)
-    _ ≤ ∫⁻ u in Set.Ioc (0 : ℝ) 1,
-          ENNReal.ofReal ((4 / X) ^ (3 / 4 : ℝ) * u ^ (-(3 / 4) : ℝ)) :=
-        setLIntegral_mono' measurableSet_Ioc fun u hu => ENNReal.ofReal_le_ofReal (hmin_rpow hu.1)
-    _ = ENNReal.ofReal (∫ u in (0 : ℝ)..1, (4 / X) ^ (3 / 4 : ℝ) * u ^ (-(3 / 4) : ℝ)) := by
-        rw [intervalIntegral.integral_of_le zero_le_one,
-          ofReal_integral_eq_lintegral_ofReal
-            ((intervalIntegral.intervalIntegrable_rpow' (by norm_num)).1.const_mul _)]
-        exact ae_restrict_of_forall_mem measurableSet_Ioc fun u hu =>
-          mul_nonneg (by positivity) (Real.rpow_nonneg hu.1.le _)
-    _ ≤ ENNReal.ofReal (√X)⁻¹ := by
-        rw [intervalIntegral.integral_const_mul, integral_rpow (.inl (by norm_num))]
-        refine ENNReal.ofReal_le_ofReal ?_
-        convert hfinal using 1
-        norm_num
+      (fun _ => mul_nonneg ENNReal.toReal_nonneg (le_min zero_le_one (by positivity)))
+      (summable_toReal_mul_of_abs_le (zetaProdPMF n) _ fun _ _ =>
+        (abs_of_nonneg (le_min zero_le_one (by positivity))).trans_le (min_le_left _ _))]
+  refine (tsum_le_tsum hpt).trans ?_
+  rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, (zetaProdPMF n).tsum_coe, one_mul,
+    ENNReal.tsum_mul_left]
+  refine (add_le_add (add_le_add le_rfl (mul_le_mul_right (tail_zetaProdPMF hn (by positivity)) _))
+    (tail_zetaProdPMF hn (by positivity))).trans ?_
+  rw [← ENNReal.ofReal_mul (by positivity), ← ENNReal.ofReal_add (by positivity) (by positivity),
+    ← ENNReal.ofReal_add (by positivity) (by positivity)]
+  exact ENNReal.ofReal_le_ofReal hbound
 
-/-- Lemma 13.2(b): for every `n ≥ 2`, `|c_𝒲 - ln 2| ≤ S^(-n/2)`, and in particular
+/-- Lemma 13.2(b): for every `n ≥ 1`, `|c_𝒲 - ln 2| ≤ S^(-n/2)`, and in particular
 `0.69 ≤ c_𝒲 ≤ 0.7`. -/
-theorem abs_normConst_sub_log_two_le {n : ℕ} (hn : 2 ≤ n) :
+theorem abs_normConst_sub_log_two_le {n : ℕ} (hn : 1 ≤ n) :
     |normConst n - Real.log 2| ≤ (√((dilation n : ℝ) ^ n))⁻¹ ∧
       0.69 ≤ normConst n ∧ normConst n ≤ 0.7 := by
   have hS : (0 : ℝ) < (dilation n : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr (dilation_pos n)) n
-  have hSn_ge : (2 : ℝ) ^ 20 ≤ (dilation n : ℝ) ^ n := by
-    have h20 : 20 ≤ 14 * n * n := by nlinarith
-    have hpow : (2 : ℕ) ^ 20 ≤ dilation n ^ n := by
-      rw [dilation, ← pow_mul]
-      exact Nat.pow_le_pow_right (by decide) h20
-    exact_mod_cast hpow
-  have hdiff_bd : ∀ z ∈ (zetaProdPMF n).support,
-      |tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) - Real.log 2| ≤
-        min 1 ((∏ i, z i : ℕ) / (dilation n : ℝ) ^ n) := fun z hz =>
-    (abs_tentRiemannSum_sub_le (div_pos hS (prod_pos_of_mem_support_zetaProdPMF hz))).trans_eq
-      (by rw [inv_div])
-  have hsumm_min : Summable fun z : Fin n → ℕ =>
-      (zetaProdPMF n z).toReal * min 1 ((∏ i, z i : ℕ) / (dilation n : ℝ) ^ n) :=
-    summable_toReal_mul_of_abs_le (zetaProdPMF n) _ fun _ _ => by
-      rw [abs_of_nonneg (le_min zero_le_one (by positivity))]
-      exact min_le_left _ _
-  have hsumm_f : Summable fun z : Fin n → ℕ =>
-      (zetaProdPMF n z).toReal * tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) :=
-    summable_toReal_mul_of_abs_le (zetaProdPMF n) _ (C := 1 + Real.log 2) fun z hz => by
-      rw [abs_of_nonneg (tentRiemannSum_nonneg _)]
-      linarith [(abs_le.mp ((hdiff_bd z hz).trans (min_le_left _ _))).2]
-  have hlog2_eq : Real.log 2 = ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal * Real.log 2 := by
-    rw [tsum_mul_right, Cslib.Probability.PMF.tsum_toReal, one_mul]
-  have hsub_eq : normConst n - Real.log 2 = ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal *
-      (tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) - Real.log 2) := by
-    rw [normConst_eq_expect (by omega)]
-    conv_lhs => rw [hlog2_eq]
-    rw [← hsumm_f.tsum_sub ((summable_toReal (zetaProdPMF n)).mul_right _)]
-    exact tsum_congr fun z => by ring
-  have hsub_summ : Summable fun z : Fin n → ℕ =>
-      (zetaProdPMF n z).toReal *
-        (tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) - Real.log 2) :=
-    (hsumm_f.sub ((summable_toReal (zetaProdPMF n)).mul_right _)).congr fun z => by ring
-  have hclose : |normConst n - Real.log 2| ≤ (√((dilation n : ℝ) ^ n))⁻¹ := by
-    calc |normConst n - Real.log 2|
-        = |∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal *
-            (tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) - Real.log 2)| :=
-          congrArg abs hsub_eq
-      _ ≤ ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal *
-            |tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) - Real.log 2| := by
-          simpa only [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using
-            norm_tsum_le_tsum_norm hsub_summ.norm
-      _ ≤ ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal *
-            min 1 ((∏ i, z i : ℕ) / (dilation n : ℝ) ^ n) :=
-          tsum_toReal_mul_mono_support (zetaProdPMF n)
-            (summable_toReal_mul_of_abs_le (zetaProdPMF n) _ fun z hz => by
-              rw [abs_abs]
-              exact (hdiff_bd z hz).trans (min_le_left _ _))
-            hsumm_min hdiff_bd
-      _ ≤ (√((dilation n : ℝ) ^ n))⁻¹ := tsum_zetaProdPMF_min_le hn (by linarith)
-  have hsmall : (√((dilation n : ℝ) ^ n))⁻¹ ≤ (1024 : ℝ)⁻¹ :=
-    inv_anti₀ (by norm_num) (Real.le_sqrt_of_sq_le (by linarith))
-  obtain ⟨hlo, hhi⟩ := abs_le.mp (hclose.trans hsmall)
-  exact ⟨hclose, by linarith [Real.log_two_gt_d9], by linarith [Real.log_two_lt_d9]⟩
+  have hclose_and_small :
+      |normConst n - Real.log 2| ≤ (√((dilation n : ℝ) ^ n))⁻¹ ∧
+        |normConst n - Real.log 2| ≤ (1024 : ℝ)⁻¹ := by
+    rcases eq_or_lt_of_le hn with rfl | hn2
+    · have hnc1 : normConst 1 = tentRiemannSum (dilation 1 : ℝ) := by
+        rw [normConst_eq_expect le_rfl, tsum_eq_single (fun _ => 1)]
+        · simp [zetaProdPMF_apply]
+        · intro z hz
+          have h0 : z 0 ≠ 1 := fun h => hz (funext fun i => Subsingleton.elim i 0 ▸ h)
+          simp [zetaProdPMF_apply, PMF.pure_apply, h0]
+      have h1 : |normConst 1 - Real.log 2| ≤ (dilation 1 : ℝ)⁻¹ :=
+        hnc1 ▸ abs_tentRiemannSum_sub_le_inv (Nat.cast_pos.mpr (dilation_pos 1))
+      have hd1 : (dilation 1 : ℝ) = 128 ^ 2 := by norm_num [dilation]
+      rw [hd1] at h1 ⊢
+      rw [pow_one, Real.sqrt_sq (by norm_num)]
+      exact ⟨h1.trans (by norm_num), h1.trans (by norm_num)⟩
+    · have hdiff_bd : ∀ z ∈ (zetaProdPMF n).support,
+          |tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) - Real.log 2| ≤
+            min 1 ((∏ i, z i : ℕ) / (dilation n : ℝ) ^ n) := fun z hz =>
+        (abs_tentRiemannSum_sub_le (div_pos hS (prod_pos_of_mem_support_zetaProdPMF hz))).trans_eq
+          (by rw [inv_div])
+      have hclose : |normConst n - Real.log 2| ≤ (√((dilation n : ℝ) ^ n))⁻¹ := by
+        have hbd : ∀ z ∈ (zetaProdPMF n).support,
+            |tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ))| ≤ 1 + Real.log 2 :=
+          fun z hz => by
+            rw [abs_of_nonneg (tentRiemannSum_nonneg _)]
+            linarith [(abs_le.mp ((hdiff_bd z hz).trans (min_le_left _ _))).2]
+        calc |normConst n - Real.log 2|
+            ≤ ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal *
+                |tentRiemannSum ((dilation n : ℝ) ^ n / (∏ i, z i : ℕ)) - Real.log 2| := by
+              rw [normConst_eq_expect hn]
+              exact abs_tsum_toReal_mul_sub_le (zetaProdPMF n) hbd (Real.log 2)
+          _ ≤ ∑' z : Fin n → ℕ, (zetaProdPMF n z).toReal *
+                min 1 ((∏ i, z i : ℕ) / (dilation n : ℝ) ^ n) :=
+              tsum_toReal_mul_mono_support (zetaProdPMF n)
+                (summable_toReal_mul_of_abs_le (zetaProdPMF n) _ fun z hz =>
+                  (abs_abs _).trans_le ((hdiff_bd z hz).trans (min_le_left _ _)))
+                (summable_toReal_mul_of_abs_le (zetaProdPMF n) _ fun _ _ =>
+                  (abs_of_nonneg (le_min zero_le_one (by positivity))).trans_le (min_le_left _ _))
+                hdiff_bd
+          _ ≤ (√((dilation n : ℝ) ^ n))⁻¹ := tsum_zetaProdPMF_min_le hn2
+      have hSn_ge : (1024 : ℝ) ^ 2 ≤ (dilation n : ℝ) ^ n := by
+        rw [dilation, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul]
+        exact (by norm_num : (1024 : ℝ) ^ 2 = 2 ^ 20).trans_le
+          (pow_le_pow_right₀ one_le_two (by nlinarith))
+      exact ⟨hclose, hclose.trans (inv_anti₀ (by norm_num) (Real.le_sqrt_of_sq_le hSn_ge))⟩
+  obtain ⟨hlo, hhi⟩ := abs_le.mp hclose_and_small.2
+  exact ⟨hclose_and_small.1, by linarith [Real.log_two_gt_d9], by linarith [Real.log_two_lt_d9]⟩
 
 end SharpNormConst
 
@@ -698,6 +637,41 @@ end SharpNormConst
 section TypicalLattices
 
 variable {n : ℕ}
+
+/-- The support bounds `S^n / 2 < det H < 2 S^n` imply `S / 2^(1/n) < det(L)^(1/n) < 2^(1/n) · S`
+for every matrix in the support of `randomLatticePMF n`. -/
+theorem covolume_rpow_mem {H : Matrix (Fin n) (Fin n) ℤ} (hn : 1 ≤ n)
+    (h : H ∈ (randomLatticePMF n).support) :
+    (dilation n : ℝ) / (2 : ℝ) ^ (n : ℝ)⁻¹ <
+        ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹) ∧
+      ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹) <
+        (2 : ℝ) ^ (n : ℝ)⁻¹ * dilation n := by
+  obtain ⟨hhnf, hdet_gt, hdet_lt⟩ := (mem_support_randomLatticePMF H).mp h
+  have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hS : (0 : ℝ) < dilation n := Nat.cast_pos.mpr (dilation_pos n)
+  have hdet : (0 : ℝ) < (H.det : ℝ) := Int.cast_pos.mpr hhnf.det_pos
+  have hcov : ZLattice.covolume (intLattice H) = (H.det : ℝ) := by
+    rw [covolume_intLattice hhnf.det_ne_zero, abs_of_pos hdet]
+  have hgt : (dilation n : ℝ) ^ n / 2 < (H.det : ℝ) := by
+    have h1 : (((dilation n : ℤ) ^ n : ℤ) : ℝ) < ((2 * H.det : ℤ) : ℝ) := Int.cast_lt.mpr hdet_gt
+    rw [Int.cast_pow, Int.cast_natCast, Int.cast_mul, Int.cast_ofNat] at h1
+    linarith
+  have hlt : (H.det : ℝ) < 2 * (dilation n : ℝ) ^ n := by
+    have h2 : (H.det : ℝ) < ((2 * (dilation n : ℤ) ^ n : ℤ) : ℝ) := Int.cast_lt.mpr hdet_lt
+    rw [Int.cast_mul, Int.cast_ofNat, Int.cast_pow, Int.cast_natCast] at h2
+    exact h2
+  rw [hcov, Fintype.card_fin]
+  constructor
+  · have hpow : ((dilation n : ℝ) / (2 : ℝ) ^ (n : ℝ)⁻¹) ^ (n : ℝ) = (dilation n : ℝ) ^ n / 2 := by
+      rw [Real.div_rpow hS.le (by positivity), ← Real.rpow_mul zero_le_two,
+        inv_mul_cancel₀ hnR.ne', Real.rpow_one, Real.rpow_natCast]
+    have h1 := Real.rpow_lt_rpow (by positivity) hgt (inv_pos.mpr hnR)
+    rwa [← hpow, ← Real.rpow_mul (by positivity), mul_inv_cancel₀ hnR.ne', Real.rpow_one] at h1
+  · have hpow : ((2 : ℝ) ^ (n : ℝ)⁻¹ * dilation n) ^ (n : ℝ) = 2 * (dilation n : ℝ) ^ n := by
+      rw [Real.mul_rpow (by positivity) hS.le, ← Real.rpow_mul zero_le_two,
+        inv_mul_cancel₀ hnR.ne', Real.rpow_one, Real.rpow_natCast]
+    have h2 := Real.rpow_lt_rpow hdet.le hlt (inv_pos.mpr hnR)
+    rwa [← hpow, ← Real.rpow_mul (by positivity), mul_inv_cancel₀ hnR.ne', Real.rpow_one] at h2
 
 /-- Definition 13.6: a column-HNF integer matrix `H` of rank `n` is typical if `S^n / 2 < det H <
 2 S^n`, `λ₁(L) ≥ S √n / 10`, and `λ₁(L*) ≥ √n / (10 S)` for `L = intLattice H`. -/
@@ -723,39 +697,6 @@ variable {H : Matrix (Fin n) (Fin n) ℤ}
 theorem mem_support (h : IsTypical H) :
     H ∈ (randomLatticePMF n).support :=
   (mem_support_randomLatticePMF H).mpr ⟨h.hnf, h.det_gt, h.det_lt⟩
-
-/-- The support bounds `S^n / 2 < det H < 2 S^n` imply
-`S / 2^(1/n) < det(L)^(1/n) < 2^(1/n) · S`. -/
-theorem covolume_rpow_mem (hn : 1 ≤ n) (h : IsTypical H) :
-    (dilation n : ℝ) / (2 : ℝ) ^ (n : ℝ)⁻¹ <
-        ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹) ∧
-      ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹) <
-        (2 : ℝ) ^ (n : ℝ)⁻¹ * dilation n := by
-  have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have hS : (0 : ℝ) < dilation n := Nat.cast_pos.mpr (dilation_pos n)
-  have hdet : (0 : ℝ) < (H.det : ℝ) := Int.cast_pos.mpr h.hnf.det_pos
-  have hcov : ZLattice.covolume (intLattice H) = (H.det : ℝ) := by
-    rw [covolume_intLattice h.hnf.det_ne_zero, abs_of_pos hdet]
-  have hgt : (dilation n : ℝ) ^ n / 2 < (H.det : ℝ) := by
-    have h1 : (((dilation n : ℤ) ^ n : ℤ) : ℝ) < ((2 * H.det : ℤ) : ℝ) := Int.cast_lt.mpr h.det_gt
-    rw [Int.cast_pow, Int.cast_natCast, Int.cast_mul, Int.cast_ofNat] at h1
-    linarith
-  have hlt : (H.det : ℝ) < 2 * (dilation n : ℝ) ^ n := by
-    have h2 : (H.det : ℝ) < ((2 * (dilation n : ℤ) ^ n : ℤ) : ℝ) := Int.cast_lt.mpr h.det_lt
-    rw [Int.cast_mul, Int.cast_ofNat, Int.cast_pow, Int.cast_natCast] at h2
-    exact h2
-  rw [hcov, Fintype.card_fin]
-  constructor
-  · have hpow : ((dilation n : ℝ) / (2 : ℝ) ^ (n : ℝ)⁻¹) ^ (n : ℝ) = (dilation n : ℝ) ^ n / 2 := by
-      rw [Real.div_rpow hS.le (by positivity), ← Real.rpow_mul zero_le_two,
-        inv_mul_cancel₀ hnR.ne', Real.rpow_one, Real.rpow_natCast]
-    have h1 := Real.rpow_lt_rpow (by positivity) hgt (inv_pos.mpr hnR)
-    rwa [← hpow, ← Real.rpow_mul (by positivity), mul_inv_cancel₀ hnR.ne', Real.rpow_one] at h1
-  · have hpow : ((2 : ℝ) ^ (n : ℝ)⁻¹ * dilation n) ^ (n : ℝ) = 2 * (dilation n : ℝ) ^ n := by
-      rw [Real.mul_rpow (by positivity) hS.le, ← Real.rpow_mul zero_le_two,
-        inv_mul_cancel₀ hnR.ne', Real.rpow_one, Real.rpow_natCast]
-    have h2 := Real.rpow_lt_rpow hdet.le hlt (inv_pos.mpr hnR)
-    rwa [← hpow, ← Real.rpow_mul (by positivity), mul_inv_cancel₀ hnR.ne', Real.rpow_one] at h2
 
 private theorem two_rpow_inv_le (hn : 8 ≤ n) : (2 : ℝ) ^ (n : ℝ)⁻¹ ≤ 11 / 10 := by
   have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
@@ -787,7 +728,7 @@ theorem successiveMinimum_le (hn : 8 ≤ n) (h : IsTypical H) :
     have hle : √n * ZLattice.successiveMinimum (intLattice H) n ≤ √n * (10 * √n * dilation n) := by
       nlinarith
     exact le_of_mul_le_mul_left hle hsqn
-  have hlo := (h.covolume_rpow_mem (by omega)).1
+  have hlo := (covolume_rpow_mem (by omega) h.mem_support).1
   rw [div_lt_iff₀ (by positivity)] at hlo
   have h2 := two_rpow_inv_le hn
   set nd : ℝ := ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹)
@@ -824,7 +765,7 @@ theorem successiveMinimum_dual_le (hn : 8 ≤ n) (h : IsTypical H) :
         (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice H)) n *
           dilation n) ≤ √n * (10 * √n) := by nlinarith
     exact le_of_mul_le_mul_left hle hsqn
-  have hhi := (h.covolume_rpow_mem (by omega)).2
+  have hhi := (covolume_rpow_mem (by omega) h.mem_support).2
   have h2 := two_rpow_inv_le hn
   have hnd : ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹) ≤
       11 / 10 * dilation n := by nlinarith
@@ -838,19 +779,17 @@ theorem successiveMinimum_dual_le (hn : 8 ≤ n) (h : IsTypical H) :
         mul_le_mul hlam hnd hnd_pos.le (by positivity)
     _ = 11 * √n := by field_simp
 
-/-- Partial converse of Theorem B(a): on any typical lattice of rank `n ≥ 8`, every vector of an
-`SIVP_γ` solution solves `HSVP_{11 √n γ}`. -/
+/-- Deterministic typical-lattice half of the p. 56 partial converse of Theorem B(a): on any
+typical lattice of rank `n ≥ 8`, every vector of an `SIVP_γ` solution solves `HSVP_{11 √n γ}`. -/
 theorem hsvp_of_sivp (hn : 8 ≤ n) (h : IsTypical H) {γ : ℝ}
     {v : Fin (Module.finrank ℤ (intLattice H)) → EuclideanSpace ℝ (Fin n)}
     (hv : SIVP.IsSolution γ (intLattice H) v) (i : Fin (Module.finrank ℤ (intLattice H))) :
     HSVP.IsSolution (11 * √n * γ) (intLattice H) (v i) := by
+  have : IsZLattice ℝ (intLattice H) := isZLattice_intLattice h.hnf.det_ne_zero
+  have hγ : 0 ≤ γ := zero_le_one.trans (hv.one_le <| by
+    rw [finrank_euclideanSpace_fin]
+    omega)
   refine ⟨hv.mem i, hv.linearIndependent.ne_zero i, ?_⟩
-  have hγ : 0 ≤ γ := by
-    by_contra hneg
-    push Not at hneg
-    linarith [norm_pos_iff.mpr (hv.linearIndependent.ne_zero i), hv.norm_le i,
-      mul_nonpos_of_nonpos_of_nonneg hneg.le
-        (ZLattice.successiveMinimum_nonneg (intLattice H) (Module.finrank ℤ (intLattice H)))]
   have hrank : Module.finrank ℤ (intLattice H) = n := finrank_intLattice h.hnf.det_ne_zero
   set nd : ℝ := ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹)
   calc ‖v i‖ ≤ γ * ZLattice.successiveMinimum (intLattice H) (Module.finrank ℤ (intLattice H)) :=
@@ -874,23 +813,19 @@ theorem hsvpOrDual_of_sivp_dual (hn : 8 ≤ n) (h : IsTypical H) {γ : ℝ}
   have : IsZLattice ℝ (intLattice H) := isZLattice_intLattice h.hnf.det_ne_zero
   have : DiscreteTopology D := ZLattice.discreteTopology_dualSubmodule (intLattice H)
   have : IsZLattice ℝ D := ZLattice.isZLattice_dualSubmodule (intLattice H)
-  have hrank : Module.finrank ℤ D = n := by
-    rw [ZLattice.rank ℝ D, finrank_euclideanSpace_fin]
+  have hγ : 0 ≤ γ := zero_le_one.trans (hw.one_le <| by
+    rw [finrank_euclideanSpace_fin]
+    omega)
   refine ⟨hw.mem i, hw.linearIndependent.ne_zero i, ?_⟩
-  have hγ : 0 ≤ γ := by
-    by_contra hneg
-    push Not at hneg
-    linarith [norm_pos_iff.mpr (hw.linearIndependent.ne_zero i), hw.norm_le i,
-      mul_nonpos_of_nonpos_of_nonneg hneg.le
-        (ZLattice.successiveMinimum_nonneg D (Module.finrank ℤ D))]
   set nd : ℝ := ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹)
   calc ‖w i‖ ≤ γ * ZLattice.successiveMinimum D (Module.finrank ℤ D) := hw.norm_le i
-    _ = γ * ZLattice.successiveMinimum D n := by rw [hrank]
+    _ = γ * ZLattice.successiveMinimum D n := by rw [finrank_dual_intLattice h.hnf.det_ne_zero]
     _ ≤ γ * (11 * √n / nd) := mul_le_mul_of_nonneg_left (h.successiveMinimum_dual_le hn) hγ
     _ = 11 * √n * γ / nd := by ring
 
 /-- On any typical lattice of rank `n ≥ 8`, combining an `SIVP_γ` solution of `L` with an
-`SIVP_{γ'}` solution of `L*` produces a `(11 √n γ, 11 √n γ')`-bounded primal–dual pair for `L`. -/
+`SIVP_{γ'}` solution of `L*` produces a `(11 √n γ, 11 √n γ')`-bounded primal–dual pair for `L`
+(§17.2, p. 74). -/
 theorem primalDualPair_of_sivp (hn : 8 ≤ n) (h : IsTypical H) {γ γ' : ℝ}
     {u : Fin (Module.finrank ℤ (intLattice H)) → EuclideanSpace ℝ (Fin n)}
     (hu : SIVP.IsSolution γ (intLattice H) u)
@@ -899,17 +834,7 @@ theorem primalDualPair_of_sivp (hn : 8 ≤ n) (h : IsTypical H) {γ γ' : ℝ}
         EuclideanSpace ℝ (Fin n)}
     (hw : SIVP.IsSolution γ'
       (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice H)) w) :
-    let eD : Fin n ≃ Fin (Module.finrank ℤ
-      (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice H))) :=
-      finCongr (by
-        have : IsZLattice ℝ (intLattice H) := isZLattice_intLattice h.hnf.det_ne_zero
-        have : DiscreteTopology (LinearMap.BilinForm.dualSubmodule
-          (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice H)) :=
-          ZLattice.discreteTopology_dualSubmodule (intLattice H)
-        have : IsZLattice ℝ (LinearMap.BilinForm.dualSubmodule
-          (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice H)) :=
-          ZLattice.isZLattice_dualSubmodule (intLattice H)
-        rw [ZLattice.rank ℝ _, finrank_euclideanSpace_fin])
+    let eD := finCongr (finrank_dual_intLattice h.hnf.det_ne_zero).symm
     PrimalDualPair.IsSolution (11 * √n * γ) (11 * √n * γ') (intLattice H)
       (u (Fin.cast (finrank_intLattice h.hnf.det_ne_zero).symm ⟨0, by omega⟩)) (w ∘ eD) := by
   intro eD
@@ -922,14 +847,8 @@ end TypicalLattices
 
 /-! ### Concrete witnesses -/
 
-/-- Lemma 13.2(b) instantiated at `n = 2`: `|c_𝒲 - ln 2| ≤ S^(-1)` and `0.69 ≤ c_𝒲 ≤ 0.7`. -/
-private example :
-    |normConst 2 - Real.log 2| ≤ (√((dilation 2 : ℝ) ^ 2))⁻¹ ∧
-      0.69 ≤ normConst 2 ∧ normConst 2 ≤ 0.7 :=
-  abs_normConst_sub_log_two_le le_rfl
-
 /-- At the threshold rank `n = 8`, the scaled lattice `S · ℤ⁸` is typical (`IsTypical`),
-discharging Lemma 13.7 and `IsTypical.hsvp_of_sivp` non-vacuously. -/
+discharging Lemma 13.7's `IsTypical.successiveMinimum_le` non-vacuously. -/
 private example :
     let H : Matrix (Fin 8) (Fin 8) ℤ := Matrix.diagonal fun _ => (dilation 8 : ℤ)
     IsTypical H ∧
@@ -990,5 +909,16 @@ private example :
         _ = S⁻¹ * 1 * (10 * S) := by field_simp
         _ ≤ S⁻¹ * ZLattice.minimum Z * (10 * S) := by gcongr
   exact ⟨htyp, htyp.successiveMinimum_le le_rfl⟩
+
+/-- Failing witness: the identity matrix `1` is not typical at rank `n = 8` (`det 1 = 1` violates
+`S^8 < 2 · det H`). -/
+private example : ¬ IsTypical (1 : Matrix (Fin 8) (Fin 8) ℤ) := fun h => by
+  have hlt := h.det_gt
+  rw [Matrix.det_one, mul_one] at hlt
+  have h2 : (2 : ℤ) ≤ dilation 8 := by
+    have : 2 ^ 1 ≤ dilation 8 := Nat.pow_le_pow_right (by decide) (by omega)
+    exact_mod_cast this
+  have h8 : (2 : ℤ) ^ 8 ≤ (dilation 8 : ℤ) ^ 8 := pow_le_pow_left₀ (by norm_num) h2 8
+  linarith
 
 end Cslib.Crypto
