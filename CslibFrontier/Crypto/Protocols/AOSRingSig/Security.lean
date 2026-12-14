@@ -928,7 +928,7 @@ private lemma cdsEufStep_eq_lazy_active (n : ℕ) (d : F.Desc) (w : ℕ)
   split <;> simp [List.take_of_length_le]
 
 private lemma cdsEufStep_eq_lazy {α : Type} (n : ℕ) (d : F.Desc) (w : ℕ)
-    (ringW skWords : List (List Bool)) (prog : WordOracleComp Bool α)
+    (ringW skWords : List (List Bool)) (prog : FunctionOracleComp Bool α)
     (state : List (List Bool × BitString w) × List (List Bool)) :
     ProbOracleComp.runWith
         (ringEufCmaStep F (fun _ => cdsRingSignIdeal F) n d w ringW skWords) prog state =
@@ -1403,7 +1403,7 @@ private lemma cdsSimStepIdeal_closeTo_sampleExp (n : ℕ) (d : F.Desc) (w : ℕ)
 
 private lemma cdsEuf_lazy_closeTo_overwrite {d : F.Desc} (w : ℕ)
     (ringW skWords : List (List Bool)) {Q : ℕ}
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     CloseTo
       (ProbOracleComp.runWith
@@ -1578,7 +1578,7 @@ theorem isPPTOn_cdsForkingAdversary {k : ℕ} {Control : Type} [Finite Control]
 private lemma cdsEufStep_real_closeTo_ideal {n : ℕ} {d : F.Desc} {w m Q : ℕ}
     (ringW skWords : List (List Bool)) (hring : ∀ pk ∈ ringW, ∃ x : F.Carrier d, pk = F.encode d x)
     (hlen : ringW.length = m)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     CloseTo
       (ProbOracleComp.runWith (ringEufCmaStep F (cdsRingSign F) n d w ringW skWords) prog ([], []))
@@ -1594,7 +1594,7 @@ private lemma closeTo_runWith_map_state {σ₁ σ₂ α : Type}
     (step₂ : Bool × List Bool → σ₂ → PMF (List Bool × σ₂))
     (f : σ₁ → σ₂) (ε : ℝ≥0)
     (hstep : ∀ q s, CloseTo ((step₁ q s).map fun (r, s') => (r, f s')) (step₂ q (f s)) ε)
-    {Q : ℕ} (prog : WordOracleComp Bool α)
+    {Q : ℕ} (prog : FunctionOracleComp Bool α)
     (hQ : ProbOracleComp.IsQueryBounded prog Q) (s : σ₁) :
     CloseTo
       ((ProbOracleComp.runWith step₁ prog s).map fun (a, s') => (a, f s'))
@@ -1650,7 +1650,7 @@ private lemma closeTo_runWith_map_state {σ₁ σ₂ α : Type}
 private lemma cdsEuf_ideal_replay_closeTo {n : ℕ} {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
     (hkeys : ∀ i, ring i = sks i • F.generator d)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let ringW := List.ofFn fun i => F.encode d (ring i)
     let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -1707,7 +1707,7 @@ private lemma cdsEuf_ideal_replay_closeTo {n : ℕ} {d : F.Desc} {w m Q : ℕ} [
 private lemma cdsEuf_real_replay_le {n : ℕ} {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
     (hkeys : ∀ i, ring i = sks i • F.generator d)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let ringW := List.ofFn fun i => F.encode d (ring i)
     let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -1860,7 +1860,7 @@ private lemma cdsCheckFinish_online_le {k : ℕ} {Control : Type}
 private lemma cdsEuf_ideal_replay_bind_le {n : ℕ} {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
     (hkeys : ∀ i, ring i = sks i • F.generator d) (hwq : 2 ^ w ≤ F.order d)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let ringW := List.ofFn fun i => F.encode d (ring i)
     let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -3335,7 +3335,7 @@ private lemma aosEuf_finishTable_le_check {d : F.Desc} {w m : ℕ} [Fact (F.orde
 
 private lemma aosEufStep_real_closeTo_ideal {n : ℕ} {d : F.Desc} {w m Q : ℕ}
     (ringW skWords : List (List Bool)) (hlen : ringW.length = m)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     CloseTo
       (ProbOracleComp.runWith (ringEufCmaStep F (aosRingSign F) n d w ringW skWords) prog ([], []))
@@ -3791,7 +3791,7 @@ private lemma aosEufSimTbl_hgrow {d : F.Desc} {w m : ℕ} [NeZero m]
 
 private lemma aosEufSimTbl_bad_run_le {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     (ProbOracleComp.runWith
         (OracleComp.withBadFlag (aosEufSimTblKernel F d w ringW ringElems))
@@ -3811,7 +3811,7 @@ private lemma aosEufSimTbl_bad_run_le {d : F.Desc} {w m Q : ℕ} [NeZero m]
 private lemma aosEufIdeal_to_simTbl {n : ℕ} {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
     (hkeys : ∀ i, ring i = sks i • F.generator d)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let ringW := List.ofFn fun i => F.encode d (ring i)
     let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -4125,7 +4125,7 @@ private lemma runWith_query_inr {Query : Type} {spec : Query → Type} {σ : Typ
 
 private lemma aosEufSimCache_run_len_le {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ring : Fin m → F.Carrier d)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q)
     (st : List (List Bool × BitString w) × List (List Bool))
     {x : (List Bool × List Bool) × (List (List Bool × BitString w) × List (List Bool))}
@@ -4179,7 +4179,7 @@ private lemma aosEufSimCache_step_sum_le {d : F.Desc} {w m : ℕ} [NeZero m]
 
 private lemma aosEufSimCache_closeTo_simTbl_aux {d : F.Desc} {w m : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ring : Fin m → F.Carrier d)
-    {k : ℕ} (p : WordOracleComp Bool (List Bool × List Bool))
+    {k : ℕ} (p : FunctionOracleComp Bool (List Bool × List Bool))
     (hp : ProbOracleComp.IsQueryBounded p k)
     (st : List (List Bool × BitString w) × List (List Bool)) :
     let castT : List (List Bool × BitString w) × List (List Bool) →
@@ -4236,7 +4236,7 @@ private lemma aosEufSimCache_closeTo_simTbl_aux {d : F.Desc} {w m : ℕ} [NeZero
 
 private lemma aosEufSimCache_closeTo_simTbl {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ring : Fin m → F.Carrier d)
-    (prog : WordOracleComp Bool (List Bool × List Bool))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let castT : List (List Bool × BitString w) × List (List Bool) →
         AOSTblState w × List (List Bool) := fun s => (toAOSTbl w s.1, s.2)
@@ -4447,7 +4447,7 @@ private lemma aosEufSimCache_step_closeTo_forkSampleExp {n : ℕ} {d : F.Desc} {
       exact (CloseTo.refl _).mono bot_le
 
 private lemma aosEufSimCache_closeTo_forkSampleExp {n : ℕ} {d : F.Desc} {w m Q : ℕ} [NeZero m]
-    (ring : Fin m → F.Carrier d) (prog : WordOracleComp Bool (List Bool × List Bool))
+    (ring : Fin m → F.Carrier d) (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let ringW := List.ofFn fun i => F.encode d (ring i)
     let castSt : List (List Bool × BitString w) × List (List Bool) →
@@ -4581,7 +4581,7 @@ private lemma negligible_aosEufErr {w Q m : ℕ → ℕ} (hw : ∀ n, n ≤ w n)
 private lemma aosEuf_simCache_finish_le_check {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
     (hkeys : ∀ i, ring i = sks i • F.generator d) (hskNz : ∀ i, sks i ≠ 0)
-    (hwq : 2 ^ w ≤ F.order d) (prog : WordOracleComp Bool (List Bool × List Bool))
+    (hwq : 2 ^ w ≤ F.order d) (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let ringW := List.ofFn fun i => F.encode d (ring i)
     let castSt : List (List Bool × BitString w) × List (List Bool) →
@@ -4623,7 +4623,7 @@ private lemma aosEuf_simCache_finish_le_check {d : F.Desc} {w m Q : ℕ} [NeZero
 private lemma aosEuf_ideal_replay_bind_le {n : ℕ} {d : F.Desc} {w m Q : ℕ} [NeZero m]
     (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
     (hkeys : ∀ i, ring i = sks i • F.generator d) (hskNz : ∀ i, sks i ≠ 0)
-    (hwq : 2 ^ w ≤ F.order d) (prog : WordOracleComp Bool (List Bool × List Bool))
+    (hwq : 2 ^ w ≤ F.order d) (prog : FunctionOracleComp Bool (List Bool × List Bool))
     (hQ : ProbOracleComp.IsQueryBounded prog Q) :
     let ringW := List.ofFn fun i => F.encode d (ring i)
     let skWords := List.ofFn fun i => F.encScalar d (sks i)

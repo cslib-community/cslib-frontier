@@ -84,9 +84,9 @@ section WordGames
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Evaluate a `WordOracleComp Unit` algorithm inside a lazy `w`-bit oracle cache
+/-- Evaluate a `FunctionOracleComp Unit` algorithm inside a lazy `w`-bit oracle cache
 `List (List Bool × BitString w)`. -/
-noncomputable def wordCacheRunWith {α : Type} (w : ℕ) (prog : WordOracleComp Unit α)
+noncomputable def wordCacheRunWith {α : Type} (w : ℕ) (prog : FunctionOracleComp Unit α)
     (cache : List (List Bool × BitString w)) :
     PMF (α × List (List Bool × BitString w)) :=
   ProbOracleComp.runWith
@@ -100,7 +100,7 @@ oracle; `false` queries decode `RingSignQuery` and run `signAlg` for `signer < r
 logging `msg`. -/
 noncomputable def ringEufCmaStep
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (n : ℕ) (d : F.Desc) (w : ℕ) (ringW skWords : List (List Bool))
     (req : Bool × List Bool)
     (state : List (List Bool × BitString w) × List (List Bool)) :
@@ -122,11 +122,11 @@ and wins when `verifyAlg` accepts `(msg, sigWord)` and `msg` was never queried t
 oracle. -/
 noncomputable def ringEufCmaGame
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool →
-      WordOracleComp Unit Bool)
+      FunctionOracleComp Unit Bool)
     (setup : ℕ → ProbComp F.Desc) (w ringSize : ℕ → ℕ)
-    (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)) (n : ℕ) : Game := do
+    (forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) (n : ℕ) : Game := do
   let d ← ProbComp.eval (setup n)
   let (ringW, skWords) ← ProbComp.eval (ringKeyGen F n d (ringSize n))
   let inputWord := encProd F.encDesc (encList encBits) (d, ringW)
@@ -141,9 +141,9 @@ chosen-signer attack for `(signAlg, verifyAlg)` over an honestly sampled `ringKe
 (no corruption oracle or chosen subrings). -/
 def RingEUFCMA
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool →
-      WordOracleComp Unit Bool)
+      FunctionOracleComp Unit Bool)
     (setup : ℕ → ProbComp F.Desc) (w ringSize : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (ringEufCmaGame F signAlg verifyAlg setup w ringSize)
     (fun _ _ => PMF.pure false) (IsOraclePPT (encProd encBits encBits))
@@ -153,7 +153,7 @@ lazy `w`-bit RO; `false` queries decode `RingAnonQuery` (`i0, i1, msg`) and sign
 signer `if b then i1 else i0` when both indices lie in `Fin ringW.length`. -/
 noncomputable def ringAnonStep
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (n : ℕ) (d : F.Desc) (w : ℕ) (ringW skWords : List (List Bool)) (b : Bool)
     (req : Bool × List Bool) (cache : List (List Bool × BitString w)) :
     PMF (List Bool × List (List Bool × BitString w)) :=
@@ -173,9 +173,9 @@ secret keys `(d, ringW, skWords)` and adaptive access to `(ringAnonStep ... b, R
 uniform bit `b`, and wins when its guess `b'` equals `b`. -/
 noncomputable def ringAnonGame
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (setup : ℕ → ProbComp F.Desc) (w ringSize : ℕ → ℕ)
-    (distinguisher : ℕ → List Bool → WordOracleComp Bool Bool) (n : ℕ) : Game := do
+    (distinguisher : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) : Game := do
   let d ← ProbComp.eval (setup n)
   let (ringW, skWords) ← ProbComp.eval (ringKeyGen F n d (ringSize n))
   let b ← PMF.uniformOfFintype Bool
@@ -190,7 +190,7 @@ noncomputable def ringAnonGame
 honestly sampled `ringKeyGen` ring (challenge queries `RingAnonQuery` pick `(i0, i1, msg)`). -/
 def RingAnonymous
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (setup : ℕ → ProbComp F.Desc) (w ringSize : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (ringAnonGame F signAlg setup w ringSize)
     (fun _ _ => PMF.uniformOfFintype Bool) (IsOraclePPT encBool)
@@ -336,7 +336,7 @@ lemma closeTo_runWith_of_isQueryBounded {ι σ α : Type} {spec : ι → Type}
 /-- Ideal-nonce word-level CDS ring signing: identical to `cdsRingSign`, except every nonce
 is drawn uniformly in `ZMod (F.order d)` instead of `F.sampleExp n d`. -/
 noncomputable def cdsRingSignIdeal (d : F.Desc) (w : ℕ) (ring : List (List Bool)) (π : ℕ)
-    (sk msg : List Bool) : WordOracleComp Unit (List Bool) :=
+    (sk msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   if ring.length == 0 || !(π < ring.length) then pure []
   else do
     let r ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order d)))
@@ -354,7 +354,7 @@ noncomputable def cdsRingSignIdeal (d : F.Desc) (w : ℕ) (ring : List (List Boo
 /-- Ideal-nonce word-level AOS ring signing: identical to `aosRingSign`, except nonces are drawn
 uniformly in `ZMod (F.order d)`. -/
 noncomputable def aosRingSignIdeal (d : F.Desc) (w : ℕ) (ring : List (List Bool)) (π : ℕ)
-    (sk msg : List Bool) : WordOracleComp Unit (List Bool) :=
+    (sk msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   if ring.length == 0 || !(π < ring.length) then pure []
   else do
     let r ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order d)))
@@ -1004,7 +1004,7 @@ private lemma cdsAnonStep_eq_lazy_active (n : ℕ) (d : F.Desc) (w : ℕ)
   rfl
 
 private lemma cdsAnonStep_eq_lazy {α : Type} (n : ℕ) (d : F.Desc) (w : ℕ)
-    (ringW skWords : List (List Bool)) (b : Bool) (prog : WordOracleComp Bool α)
+    (ringW skWords : List (List Bool)) (b : Bool) (prog : FunctionOracleComp Bool α)
     (cache : List (List Bool × BitString w)) :
     (ProbOracleComp.runWith (ringAnonStep F (fun _ => cdsRingSignIdeal F) n d w ringW skWords b)
         prog cache).map (fun (a, c) => (a, (c, PUnit.unit))) =
@@ -1162,7 +1162,7 @@ private lemma cdsRingSignIdeal_step_closeTo {n : ℕ} {d : F.Desc} {w m : ℕ}
       exact (CloseTo.refl _).mono bot_le
 
 lemma isCostBounded_routeWord {Query α : Type} (emb : Query ↪ List Bool)
-    {prog : WordOracleComp Bool α} {B : ℕ} (hb : ProbOracleComp.IsQueryBounded prog B) :
+    {prog : FunctionOracleComp Bool α} {B : ℕ} (hb : ProbOracleComp.IsQueryBounded prog B) :
     (ROMSignature.routeWordProgram emb prog).IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) B ∧
       (ROMSignature.routeWordProgram emb prog).IsCostBounded
@@ -1194,7 +1194,7 @@ lemma isCostBounded_routeWord {Query α : Type} (emb : Query ↪ List Bool)
             ih _).mono (by simp [add_comm])
 
 private lemma cdsAnon_ideal_to_overwrite {n : ℕ} {d : F.Desc} {w m B : ℕ}
-    (dist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool)
+    (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool)
     (hb : ∀ keys, ProbOracleComp.IsQueryBounded (dist keys) B) :
     Game.advantage
       ((ringIdealKeyGen F d m).bind fun keys => (PMF.uniformOfFintype Bool).bind fun b =>
@@ -1255,7 +1255,7 @@ private lemma cdsAnon_ideal_to_overwrite {n : ℕ} {d : F.Desc} {w m B : ℕ}
   nlinarith
 
 private lemma cdsAnon_real_to_ideal {n : ℕ} {d : F.Desc} {w m B : ℕ}
-    (dist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool)
+    (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool)
     (hb : ∀ keys, ProbOracleComp.IsQueryBounded (dist keys) B) :
     Game.advantage
       ((ringIdealKeyGen F d m).bind fun keys => (PMF.uniformOfFintype Bool).bind fun b =>
@@ -1281,7 +1281,7 @@ private lemma cdsAnon_real_to_ideal {n : ℕ} {d : F.Desc} {w m B : ℕ}
   exact Game.advantage_bind_le_of_closeTo hstep _
 
 private lemma cdsAnon_overwrite_eq_uniform {d : F.Desc} {w m : ℕ} [NeZero m]
-    (dist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool) :
+    (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool) :
     ((ringIdealKeyGen F d m).bind fun keys => (PMF.uniformOfFintype Bool).bind fun b =>
       (ProbOracleComp.runWith
         (RandomOracle.overwriteProgramHandler (PMF.uniformOfFintype (BitString w))
@@ -1324,7 +1324,7 @@ private lemma cdsAnon_overwrite_eq_uniform {d : F.Desc} {w m : ℕ} [NeZero m]
   rw [hbind, PMF.bind_const]
 
 private lemma cdsAnonGame_bound_of_bounded {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZero m]
-    (dist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool)
+    (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool)
     (hb : ∀ keys, ProbOracleComp.IsQueryBounded (dist keys) B) :
     Game.advantage
       (do
@@ -1379,7 +1379,7 @@ private lemma cdsAnonGame_bound_of_bounded {n : ℕ} {d : F.Desc} {w m B : ℕ} 
 
 private lemma cdsRingAnon_replay {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    {dist : ℕ → List Bool → WordOracleComp Bool Bool}
+    {dist : ℕ → List Bool → FunctionOracleComp Bool Bool}
     (hreplay : ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
         ProbOracleComp.runWith oracle (encBool <$> dist n pk) s =
@@ -1389,7 +1389,7 @@ private lemma cdsRingAnon_replay {k : ℕ} {Control : Type}
                 (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
                 (encProd encUnary encBits (n, pk))) s)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (n : ℕ) (d : F.Desc) (w m : ℕ)
     (hlen : ∀ keys ∈ (ProbComp.eval (ringKeyGen F n d m)).support,
       (encProd F.encDesc (encProd (encList encBits) (encList encBits))
@@ -1512,8 +1512,8 @@ lemma isQueryBounded_runCoins {k : ℕ} {Control Operation : Type} [DecidableEq 
 private lemma ringAnon_replay_bound {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
-    {dist : ℕ → List Bool → WordOracleComp Bool Bool}
+      FunctionOracleComp Unit (List Bool))
+    {dist : ℕ → List Bool → FunctionOracleComp Bool Bool}
     (hclk : ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
       c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e ≤
         savedCoinBudget c e keyC keyD n)
@@ -1530,7 +1530,7 @@ private lemma ringAnon_replay_bound {k : ℕ} {Control : Type}
       (encProd F.encDesc (encProd (encList encBits) (encList encBits))
         (d, keys.1, keys.2)).length ≤ keyC * (n + 1) ^ keyD)
     (bound : ℝ≥0)
-    (hstep : ∀ rdist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool,
+    (hstep : ∀ rdist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool,
       (∀ keys, ProbOracleComp.IsQueryBounded (rdist keys) (savedCoinBudget c e keyC keyD n)) →
       Game.advantage (do
         let keys ← ProbComp.eval (ringKeyGen F n d m)
@@ -1547,7 +1547,7 @@ private lemma ringAnon_replay_bound {k : ℕ} {Control : Type}
           (d, keys.1, keys.2))) []
       return decide (g = b)) (PMF.uniformOfFintype Bool) ≤ bound := by
   let replayDist (coins : List Bool) (keys : List (List Bool) × List (List Bool)) :
-      WordOracleComp Bool Bool :=
+      FunctionOracleComp Bool Bool :=
     let pk := encProd F.encDesc (encProd (encList encBits) (encList encBits)) (d, keys.1, keys.2)
     if pk.length ≤ keyC * (n + 1) ^ keyD then
       Decoder.bool.decode <$> machine.runCoins (fun op word => ProbOracleComp.query (op, word))
@@ -1576,7 +1576,7 @@ private lemma ringAnon_replay_bound {k : ℕ} {Control : Type}
 
 private lemma cdsAnon_replay_bound {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    {dist : ℕ → List Bool → WordOracleComp Bool Bool}
+    {dist : ℕ → List Bool → FunctionOracleComp Bool Bool}
     (hclk : ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
       c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e ≤
         savedCoinBudget c e keyC keyD n)
@@ -3630,7 +3630,7 @@ lemma runWith_map_snd {Query : Type} {spec : Query → Type} {σ₁ σ₂ α : T
       exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2)
 
 private lemma aosAnon_real_to_ideal {n : ℕ} {d : F.Desc} {w m B : ℕ}
-    (dist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool)
+    (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool)
     (hb : ∀ keys, ProbOracleComp.IsQueryBounded (dist keys) B) :
     Game.advantage
       ((ringIdealKeyGen F d m).bind fun keys => (PMF.uniformOfFintype Bool).bind fun b =>
@@ -3665,7 +3665,7 @@ private lemma aosAnon_real_to_ideal {n : ℕ} {d : F.Desc} {w m B : ℕ}
 
 private lemma aosAnon_sim_eq_uniform {d : F.Desc} {w m : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
-    (prog : WordOracleComp Bool Bool) :
+    (prog : FunctionOracleComp Bool Bool) :
     ((PMF.uniformOfFintype Bool).bind fun b =>
       (ProbOracleComp.runWith
         (fun req st => (aosSimTblKernel F d w ringW ringElems req st).map (Prod.map id Prod.fst))
@@ -3686,7 +3686,7 @@ private lemma aosAnon_sim_eq_uniform {d : F.Desc} {w m : ℕ} [NeZero m]
 
 private lemma aosSimTbl_bad_run_le {d : F.Desc} {w m B : ℕ} [NeZero m]
     (ringW : List (List Bool)) (ringElems : Fin m → F.Carrier d)
-    (prog : WordOracleComp Bool Bool) (hb : ProbOracleComp.IsQueryBounded prog B) :
+    (prog : FunctionOracleComp Bool Bool) (hb : ProbOracleComp.IsQueryBounded prog B) :
     (ProbOracleComp.runWith
       (OracleComp.withBadFlag (aosSimTblKernel F d w ringW ringElems))
       prog (toAOSTbl w [], false)).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤
@@ -3754,7 +3754,7 @@ private lemma aosSimTbl_bad_run_le {d : F.Desc} {w m B : ℕ} [NeZero m]
 private lemma aosAnon_ideal_to_sim_key_bit {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZero m]
     (ringElems : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d))
     (hkeys : ∀ i, ringElems i = sks i • F.generator d)
-    (b : Bool) (prog : WordOracleComp Bool Bool) (hb : ProbOracleComp.IsQueryBounded prog B) :
+    (b : Bool) (prog : FunctionOracleComp Bool Bool) (hb : ProbOracleComp.IsQueryBounded prog B) :
     Game.advantage
       ((ProbOracleComp.runWith
         (ringAnonStep F (fun _ => aosRingSignIdeal F) n d w
@@ -3826,7 +3826,7 @@ private lemma aosAnon_ideal_to_sim_key {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZ
     (ringW skWords : List (List Bool))
     (hrW : ringW = List.ofFn fun i => F.encode d (ringElems i))
     (hskW : skWords = List.ofFn fun i => F.encScalar d (sks i))
-    (prog : WordOracleComp Bool Bool) (hb : ProbOracleComp.IsQueryBounded prog B) :
+    (prog : FunctionOracleComp Bool Bool) (hb : ProbOracleComp.IsQueryBounded prog B) :
     Game.advantage
       ((PMF.uniformOfFintype Bool).bind fun b =>
         (ProbOracleComp.runWith
@@ -3842,7 +3842,7 @@ private lemma aosAnon_ideal_to_sim_key {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZ
     aosAnon_ideal_to_sim_key_bit F ringElems sks hkeys b prog hb
 
 private lemma aosAnon_ideal_to_sim {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZero m]
-    (dist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool)
+    (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool)
     (hb : ∀ keys, ProbOracleComp.IsQueryBounded (dist keys) B) :
     Game.advantage
       ((ringIdealKeyGen F d m).bind fun keys => (PMF.uniformOfFintype Bool).bind fun b =>
@@ -3869,7 +3869,7 @@ private lemma aosAnon_ideal_to_sim {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZero 
     keys.1 keys.2 hrW hskW (dist keys) (hb keys)
 
 private lemma aosAnonGame_bound_of_bounded {n : ℕ} {d : F.Desc} {w m B : ℕ} [NeZero m]
-    (dist : (List (List Bool) × List (List Bool)) → WordOracleComp Bool Bool)
+    (dist : (List (List Bool) × List (List Bool)) → FunctionOracleComp Bool Bool)
     (hb : ∀ keys, ProbOracleComp.IsQueryBounded (dist keys) B) :
     Game.advantage
       (do
@@ -3909,7 +3909,7 @@ private lemma aosAnonGame_bound_of_bounded {n : ℕ} {d : F.Desc} {w m B : ℕ} 
 
 private lemma aosAnon_replay_bound {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    {dist : ℕ → List Bool → WordOracleComp Bool Bool}
+    {dist : ℕ → List Bool → FunctionOracleComp Bool Bool}
     (hclk : ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
       c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e ≤
         savedCoinBudget c e keyC keyD n)

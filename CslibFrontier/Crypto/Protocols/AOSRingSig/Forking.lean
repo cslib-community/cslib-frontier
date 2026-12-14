@@ -736,14 +736,12 @@ private lemma ringSimBuild_length_bound :
       (encProd (encList (encProd encBits encBits)) encBits
         (aosSimBuild F d ringW width signer msg raw)).length ≤
         C * ((encCDSSimInput F (d, ringW, width, signer, msg, raw)).length + 1) ^ D := by
-  obtain ⟨t1, _, ht1, _, hr1⟩ := computableInPolyTime_cdsSimBuild F
-  obtain ⟨C1, D1, hC1⟩ := polynomiallyBounded_iff_le.mp ht1
-  obtain ⟨t2, _, ht2, _, hr2⟩ := computableInPolyTime_aosSimBuild F
-  obtain ⟨C2, D2, hC2⟩ := polynomiallyBounded_iff_le.mp ht2
+  obtain ⟨C1, D1, hC1⟩ := (computableInPolyTime_cdsSimBuild F).polyBounded_length.exists_le
+  obtain ⟨C2, D2, hC2⟩ := (computableInPolyTime_aosSimBuild F).polyBounded_length.exists_le
   refine ⟨max C1 C2, max D1 D2, fun d ringW width signer msg raw => ?_⟩
   let x : CDSSimInput F := (d, ringW, width, signer, msg, raw)
-  have h1 := (hr1.length_le x).trans (hC1 (encCDSSimInput F x).length)
-  have h2 := (hr2.length_le x).trans (hC2 (encCDSSimInput F x).length)
+  have h1 := hC1 x
+  have h2 := hC2 x
   have hbase : 1 ≤ (encCDSSimInput F x).length + 1 := Nat.le_add_left 1 _
   exact ⟨h1.trans (Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_right hbase (le_max_left _ _))),
     h2.trans (Nat.mul_le_mul (le_max_right _ _) (Nat.pow_le_pow_right hbase (le_max_right _ _)))⟩
@@ -2214,10 +2212,10 @@ private lemma runWithAnswers_ringForkProgram_eq {k : ℕ} {Control : Type}
 private lemma ringEufCma_replay_eq {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool →
-      WordOracleComp Unit Bool)
-    {forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+      FunctionOracleComp Unit Bool)
+    {forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hreplay : ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
         ProbOracleComp.runWith oracle (encProd encBits encBits <$> forger n pk) s =
@@ -2258,7 +2256,8 @@ private lemma ringEufCma_replay_eq {k : ℕ} {Control : Type}
   rw [hdec, hreplay n inputWord hlen, PMF.map_bind, PMF.bind_bind]
   refine congrArg (PMF.bind _) (funext fun coins => ?_)
   rw [← ProbOracleComp.runWith_map]
-  simp only [ROMSignature.savedWordReplay, inputWord, hlen, ↓reduceIte]
+  simp only [ROMSignature.savedWordReplay, ROMSignature.savedRawWordReplay, inputWord, hlen,
+    ↓reduceIte]
 
 private lemma ringFork_banks_equiv_online_finish_inner {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -3198,13 +3197,10 @@ private lemma isQueryBounded_savedWordReplay_prob {k : ℕ} {Control : Type}
         (fun op word => ProbOracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
         c e keyC keyD (n, pk, coins))
       (savedCoinBudget c e keyC keyD n) := by
-  dsimp only [ROMSignature.savedWordReplay]
-  split_ifs with hpk
-  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((isQueryBounded_runCoins machine _ _).mono ?_)
-    simpa only [List.length_take] using
-      (Nat.min_le_left _ _).trans (clock_le_savedCoinBudget c e keyC keyD n hpk)
-  · exact .pure _ _
+  exact (ROMSignature.isQueryBounded_savedWordReplay machine
+    (fun op word => ProbOracleComp.query (spec := ROMSignature.RawWordSpec) (op, word))
+    (fun _ _ => OracleComp.IsCostBounded.query _) c e keyC keyD n pk coins).of_le
+    fun q => by cases q <;> simp
 
 lemma roKeys_reverse_eq_queries {α : Type} (d : F.Desc) (ringW : List (List Bool))
     (width : ℕ) (isAOS : Bool) (items : List RingSimRaw) (answers : List (BitString width))
@@ -3343,8 +3339,9 @@ lemma uniform_ofBits_mod_eq_le (q w : ℕ) (hwq : 2 ^ w ≤ q) (target : ℕ) :
 
 private lemma ringEuf_singleKey_coins_le (isAOS : Bool)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
-    (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool → WordOracleComp Unit Bool)
+      FunctionOracleComp Unit (List Bool))
+    (verifyAlg :
+      F.Desc → ℕ → List (List Bool) → List Bool → List Bool → FunctionOracleComp Unit Bool)
     (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
       ((List Bool × List Bool) × RingForkState) → Option ℕ)
     (checkFinish : F.Desc → List (List Bool) → ℕ →
@@ -3356,7 +3353,7 @@ private lemma ringEuf_singleKey_coins_le (isAOS : Bool)
     (hIdealReplay : ∀ {n : ℕ} {d : F.Desc} {w0 m Q : ℕ} [NeZero m]
       (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d)),
       (∀ i, ring i = sks i • F.generator d) → (∀ i, sks i ≠ 0) → 2 ^ w0 ≤ F.order d →
-      ∀ (prog : WordOracleComp Bool (List Bool × List Bool)),
+      ∀ (prog : FunctionOracleComp Bool (List Bool × List Bool)),
         ProbOracleComp.IsQueryBounded prog Q →
         let ringW := List.ofFn fun i => F.encode d (ring i)
         let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -3426,8 +3423,9 @@ private lemma ringEuf_singleKey_coins_le (isAOS : Bool)
 
 private lemma ringEuf_singleKey_bind_le (isAOS : Bool)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
-    (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool → WordOracleComp Unit Bool)
+      FunctionOracleComp Unit (List Bool))
+    (verifyAlg :
+      F.Desc → ℕ → List (List Bool) → List Bool → List Bool → FunctionOracleComp Unit Bool)
     (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
       ((List Bool × List Bool) × RingForkState) → Option ℕ)
     (checkFinish : F.Desc → List (List Bool) → ℕ →
@@ -3435,7 +3433,7 @@ private lemma ringEuf_singleKey_bind_le (isAOS : Bool)
     (err : ℕ → ℕ → ℕ → ℕ → ℝ≥0)
     {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (w : ℕ → ℕ) (adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (w : ℕ → ℕ) (adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hreplay : ∀ (n : ℕ) (pk : List Bool), pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
         ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv n pk) s =
@@ -3447,7 +3445,7 @@ private lemma ringEuf_singleKey_bind_le (isAOS : Bool)
     (hIdealReplay : ∀ {n : ℕ} {d : F.Desc} {w0 m Q : ℕ} [NeZero m]
       (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d)),
       (∀ i, ring i = sks i • F.generator d) → (∀ i, sks i ≠ 0) → 2 ^ w0 ≤ F.order d →
-      ∀ (prog : WordOracleComp Bool (List Bool × List Bool)),
+      ∀ (prog : FunctionOracleComp Bool (List Bool × List Bool)),
         ProbOracleComp.IsQueryBounded prog Q →
         let ringW := List.ofFn fun i => F.encode d (ring i)
         let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -3587,8 +3585,9 @@ private lemma ringIdealKeyGen_zero_sk_le (d : F.Desc) (m : ℕ) :
 
 private lemma ringEuf_idealKeyGen_bind_le (isAOS : Bool)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
-    (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool → WordOracleComp Unit Bool)
+      FunctionOracleComp Unit (List Bool))
+    (verifyAlg :
+      F.Desc → ℕ → List (List Bool) → List Bool → List Bool → FunctionOracleComp Unit Bool)
     (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
       ((List Bool × List Bool) × RingForkState) → Option ℕ)
     (checkFinish : F.Desc → List (List Bool) → ℕ →
@@ -3596,7 +3595,7 @@ private lemma ringEuf_idealKeyGen_bind_le (isAOS : Bool)
     (err : ℕ → ℕ → ℕ → ℕ → ℝ≥0)
     {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (w : ℕ → ℕ) (adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (w : ℕ → ℕ) (adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hreplay : ∀ (n : ℕ) (pk : List Bool), pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
         ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv n pk) s =
@@ -3608,7 +3607,7 @@ private lemma ringEuf_idealKeyGen_bind_le (isAOS : Bool)
     (hIdealReplay : ∀ {n : ℕ} {d : F.Desc} {w0 m Q : ℕ} [NeZero m]
       (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d)),
       (∀ i, ring i = sks i • F.generator d) → (∀ i, sks i ≠ 0) → 2 ^ w0 ≤ F.order d →
-      ∀ (prog : WordOracleComp Bool (List Bool × List Bool)),
+      ∀ (prog : FunctionOracleComp Bool (List Bool × List Bool)),
         ProbOracleComp.IsQueryBounded prog Q →
         let ringW := List.ofFn fun i => F.encode d (ring i)
         let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -3718,8 +3717,9 @@ private lemma ringEuf_idealKeyGen_bind_le (isAOS : Bool)
 
 private lemma ringEuf_fixedN_acc_le (isAOS : Bool)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
-    (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool → WordOracleComp Unit Bool)
+      FunctionOracleComp Unit (List Bool))
+    (verifyAlg :
+      F.Desc → ℕ → List (List Bool) → List Bool → List Bool → FunctionOracleComp Unit Bool)
     (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
       ((List Bool × List Bool) × RingForkState) → Option ℕ)
     (checkFinish : F.Desc → List (List Bool) → ℕ →
@@ -3728,7 +3728,7 @@ private lemma ringEuf_fixedN_acc_le (isAOS : Bool)
     {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (setup : ℕ → ProbComp F.Desc) (w ringSize : ℕ → ℕ)
-    (adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hreplay : ∀ (n : ℕ) (pk : List Bool), pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
         ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv n pk) s =
@@ -3740,7 +3740,7 @@ private lemma ringEuf_fixedN_acc_le (isAOS : Bool)
     (hIdealReplay : ∀ {n : ℕ} {d : F.Desc} {w0 m Q : ℕ} [NeZero m]
       (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d)),
       (∀ i, ring i = sks i • F.generator d) → (∀ i, sks i ≠ 0) → 2 ^ w0 ≤ F.order d →
-      ∀ (prog : WordOracleComp Bool (List Bool × List Bool)),
+      ∀ (prog : FunctionOracleComp Bool (List Bool × List Bool)),
         ProbOracleComp.IsQueryBounded prog Q →
         let ringW := List.ofFn fun i => F.encode d (ring i)
         let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -3847,8 +3847,9 @@ private lemma ringEuf_fixedN_acc_le (isAOS : Bool)
 
 private lemma ringEuf_fixedN_le (isAOS : Bool)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
-    (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool → WordOracleComp Unit Bool)
+      FunctionOracleComp Unit (List Bool))
+    (verifyAlg :
+      F.Desc → ℕ → List (List Bool) → List Bool → List Bool → FunctionOracleComp Unit Bool)
     (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
       ((List Bool × List Bool) × RingForkState) → Option ℕ)
     (extractFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
@@ -3863,7 +3864,7 @@ private lemma ringEuf_fixedN_le (isAOS : Bool)
     {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (setup : ℕ → ProbComp F.Desc) (w ringSize : ℕ → ℕ)
-    (adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hreplay : ∀ (n : ℕ) (pk : List Bool), pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
         ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv n pk) s =
@@ -3875,7 +3876,7 @@ private lemma ringEuf_fixedN_le (isAOS : Bool)
     (hIdealReplay : ∀ {n : ℕ} {d : F.Desc} {w0 m Q : ℕ} [NeZero m]
       (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d)),
       (∀ i, ring i = sks i • F.generator d) → (∀ i, sks i ≠ 0) → 2 ^ w0 ≤ F.order d →
-      ∀ (prog : WordOracleComp Bool (List Bool × List Bool)),
+      ∀ (prog : FunctionOracleComp Bool (List Bool × List Bool)),
         ProbOracleComp.IsQueryBounded prog Q →
         let ringW := List.ofFn fun i => F.encode d (ring i)
         let skWords := List.ofFn fun i => F.encScalar d (sks i)
@@ -4049,8 +4050,9 @@ lemma ringEufCma_of_discreteLog_bridge
     (hwq : ∀ n, ∀ d ∈ (setup n).eval.support, 2 ^ (w n) ≤ F.order d)
     (isAOS : Bool)
     (signAlg : ℕ → F.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
-    (verifyAlg : F.Desc → ℕ → List (List Bool) → List Bool → List Bool → WordOracleComp Unit Bool)
+      FunctionOracleComp Unit (List Bool))
+    (verifyAlg :
+      F.Desc → ℕ → List (List Bool) → List Bool → List Bool → FunctionOracleComp Unit Bool)
     (idxFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
       ((List Bool × List Bool) × RingForkState) → Option ℕ)
     (extractFn : F.Desc × List (List Bool) × ℕ × (ℕ × ℕ) ×
@@ -4073,7 +4075,7 @@ lemma ringEufCma_of_discreteLog_bridge
     (hIdealReplay : ∀ {n : ℕ} {d : F.Desc} {w0 m Q : ℕ} [NeZero m]
       (ring : Fin m → F.Carrier d) (sks : Fin m → ZMod (F.order d)),
       (∀ i, ring i = sks i • F.generator d) → (∀ i, sks i ≠ 0) → 2 ^ w0 ≤ F.order d →
-      ∀ (prog : WordOracleComp Bool (List Bool × List Bool)),
+      ∀ (prog : FunctionOracleComp Bool (List Bool × List Bool)),
         ProbOracleComp.IsQueryBounded prog Q →
         let ringW := List.ofFn fun i => F.encode d (ring i)
         let skWords := List.ofFn fun i => F.encScalar d (sks i)

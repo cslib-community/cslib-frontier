@@ -238,7 +238,7 @@ theorem aosRingEufCma_widthPlusTwo_ringTwo (F : PrimeOrderGroupFamily)
   · exact ComputableInPolyTime.const 2
 
 private noncomputable def constRingForger (pt : List Bool) (mkSig : List Bool → List Bool)
-    (_ : ℕ) (_ : List Bool) : WordOracleComp Bool (List Bool × List Bool) := do
+    (_ : ℕ) (_ : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let hBits ← List.take 2 <$>
     ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, pt)
   return ([], mkSig hBits)
@@ -263,9 +263,9 @@ private theorem ringKeyGen_one_eq_map (n : ℕ) :
 
 private theorem le_succProbability_ringEufCma_of_forger
     (signAlg : ℕ → primeFields.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (verifyAlg : primeFields.Desc → ℕ → List (List Bool) → List Bool → List Bool →
-      WordOracleComp Unit Bool)
+      FunctionOracleComp Unit Bool)
     (pt : List Bool) (mkSig : List Bool → List Bool)
     (hwin : ∀ wAns : BitString 2,
       wordCacheRunWith 2 (verifyAlg d7 2 [[true]] [] (mkSig (List.ofFn wAns)))
@@ -307,9 +307,9 @@ private theorem le_succProbability_ringEufCma_of_forger
 
 private theorem not_ringEufCma_const_of_forger
     (signAlg : ℕ → primeFields.Desc → ℕ → List (List Bool) → ℕ → List Bool → List Bool →
-      WordOracleComp Unit (List Bool))
+      FunctionOracleComp Unit (List Bool))
     (verifyAlg : primeFields.Desc → ℕ → List (List Bool) → List Bool → List Bool →
-      WordOracleComp Unit Bool)
+      FunctionOracleComp Unit Bool)
     (pt : List Bool) (mkSig : List Bool → List Bool)
     (hmk : ComputableInPolyTime mkSig encBits encBits)
     (hwin : ∀ wAns : BitString 2,

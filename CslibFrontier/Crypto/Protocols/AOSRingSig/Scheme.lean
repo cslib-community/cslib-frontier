@@ -635,7 +635,7 @@ private theorem computableInPolyTime_cdsFinishSig {γ : Type} {encIn : γ ↪ Li
 /-- Word-level CDS-style ring signing in the random-oracle model. Returns `[]` on invalid
 inputs (`ring = []` or `ring.length ≤ π`). -/
 noncomputable def cdsRingSign (n : ℕ) (d : F.Desc) (w : ℕ) (ring : List (List Bool))
-    (π : ℕ) (sk msg : List Bool) : WordOracleComp Unit (List Bool) :=
+    (π : ℕ) (sk msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   if ring.length == 0 || !(π < ring.length) then pure []
   else do
     let r ← ProbOracleComp.sample (F.sampleExp n d)
@@ -857,7 +857,7 @@ private theorem computableInPolyTime_cdsVerifyAll {γ : Type} {encIn : γ ↪ Li
 
 /-- Word-level CDS-style ring signature verification in the random-oracle model. -/
 def cdsRingVerify (d : F.Desc) (w : ℕ) (ring : List (List Bool)) (msg sigWord : List Bool) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   let (ok, commits, chals) := cdsVerifyPrecheck F d ring sigWord
   if !ok then pure false
   else do
@@ -930,7 +930,7 @@ variable (F : PrimeOrderGroupFamily)
 /-- One chain step in word-level AOS signing/verification: given `(idx, curChal)`, compute
 `R := s[idx] • g - curChal • ring[idx]` and query `H(ring, msg, R)`. -/
 def aosWalkStep (d : F.Desc) (w : ℕ) (ring : List (List Bool)) (msg : List Bool)
-    (resps : List (List Bool)) (st : ℕ × List Bool) : WordOracleComp Unit (ℕ × List Bool) := do
+    (resps : List (List Bool)) (st : ℕ × List Bool) : FunctionOracleComp Unit (ℕ × List Bool) := do
   let point := F.schnorrRecoverCommitBits
     (d, ring.getD st.1 [], st.2, resps.getD st.1 [])
   let nextChal ← List.take w <$> ProbOracleComp.query ((), encRingHashInput ⟨ring, msg, point⟩)
@@ -1032,7 +1032,7 @@ private theorem isOraclePPTOn_aosWalkLoop {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- Word-level homogeneous Schnorr AOS cyclic-chain signing in the random-oracle model. -/
 noncomputable def aosRingSign (n : ℕ) (d : F.Desc) (w : ℕ) (ring : List (List Bool))
-    (π : ℕ) (sk msg : List Bool) : WordOracleComp Unit (List Bool) :=
+    (π : ℕ) (sk msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   if ring.length == 0 || !(π < ring.length) then pure []
   else do
     let r ← ProbOracleComp.sample (F.sampleExp n d)
@@ -1164,7 +1164,7 @@ private lemma isOraclePPTOn_aosRingSignHead :
 
 private noncomputable def aosRingSignTail
     (x : ℕ × F.Desc × ℕ × List (List Bool) × ℕ × List Bool × List Bool) (r : ℕ) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let ss ← ProbOracleComp.sample
     (OracleComp.replicate x.2.2.2.1.length (F.sampleExp x.1 x.2.1))
   let resps0 := ss.map fun s => (s % F.order x.2.1).bits
@@ -1254,7 +1254,7 @@ private lemma isOraclePPTOn_aosRingSignTail :
 
 /-- Word-level homogeneous Schnorr AOS cyclic-chain verification in the random-oracle model. -/
 def aosRingVerify (d : F.Desc) (w : ℕ) (ring : List (List Bool)) (msg sigWord : List Bool) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   let sig := decoderAOSRingSigWord.decode sigWord
   let q := F.order d
   let ok := (encAOSRingSigWord sig == sigWord) && !ring.isEmpty &&
