@@ -345,11 +345,11 @@ theorem not_opeExpSenderPrivacy_const (F : PrimeOrderGroupFamily) (d : F.Desc) :
 
 /-! ### Concrete security, finite-control reduction, and sharpness checks (`Concrete.lean`) -/
 
-example : opeOTHybridConcreteError 2 3 < 1 := opeOTHybridConcreteError_lt_one (by norm_num)
-example : opeLocalReceiverConcreteError 1 3 < 1 :=
-  opeLocalReceiverConcreteError_lt_one (by norm_num)
-example : opeExpReceiverKeysConcreteError 3 3 < 1 :=
-  opeExpReceiverKeysConcreteError_lt_one (by norm_num)
+example : opeOTHybridConcreteError 2 3 < 1 := by norm_num [opeOTHybridConcreteError]
+example : opeLocalReceiverConcreteError 1 3 < 1 := by
+  norm_num [opeLocalReceiverConcreteError]
+example : opeExpReceiverKeysConcreteError 3 3 < 1 := by
+  norm_num [opeExpReceiverKeysConcreteError]
 example : opeExpOrderConcreteError (1 / 2) 11 1 2 7 < 1 :=
   opeExpOrderConcreteError_lt_one_of_bounds (by norm_num) le_rfl (by norm_num)
 

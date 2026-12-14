@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
+public import CslibFrontier.Crypto.Computational.Encryption.StageControl
+public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -28,13 +29,12 @@ concrete sharpness separations across all protocol layers of
 `CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security` (Naor–Pinkas, STOC 1999 / SICOMP
 2006; [BonehShoup2023]):
 
-1. **Unconditional statistical concrete bounds & `< 1` regimes:**
+1. **Unconditional statistical concrete bounds:**
    `opeOTHybridSenderPrivacy_indistinguishableWithin`,
    `opeLocalReceiverPrivacy_indistinguishableWithin`, and
    `opeExpReceiverKeysPrivacy_indistinguishableWithin` certify explicit `(2 * dR) / 2 ^ n`,
    `(4 * k) / 2 ^ n`, and `(2 * m) / 2 ^ n` concrete `Game.IndistinguishableWithin` bounds against
-   unbounded distinguishers together with `opeOTHybridConcreteError_lt_one`,
-   `opeLocalReceiverConcreteError_lt_one`, and `opeExpReceiverKeysConcreteError_lt_one`.
+   unbounded distinguishers.
 2. **Plain-model finite-control reduction overhead & `OPEExpSenderPrivacy`:**
    `OPEExpControlProfile` and `WithinOPEExpControl` assign separate finite-control resource
    profiles `(choose, guess)` to two-stage `OPEExpSenderAdversary` attackers.
@@ -84,14 +84,6 @@ public section
 @[expose] noncomputable def opeOTHybridConcreteError (dR n : ℕ) : ℝ≥0 :=
   ((2 * dR : ℕ) : ℝ≥0) / 2 ^ n
 
-/-- Parameter-regime condition guaranteeing `opeOTHybridConcreteError dR n < 1`:
-`2 * dR < 2 ^ n`. -/
-theorem opeOTHybridConcreteError_lt_one {dR n : ℕ} (h : 2 * dR < 2 ^ n) :
-    opeOTHybridConcreteError dR n < 1 := by
-  unfold opeOTHybridConcreteError
-  rw [div_lt_one (pow_pos (by norm_num) n)]
-  exact_mod_cast h
-
 /-- **Concrete unconditional OT-hybrid sender privacy:** against arbitrary (unbounded)
 distinguishers `D`, `opeOTHybridReceiverView` and `opeSimEvalView` are concretely
 indistinguishable within error `opeOTHybridConcreteError (dR n) n = (2 * dR n : ℝ≥0) / 2 ^ n`. -/
@@ -123,14 +115,6 @@ theorem opeOTHybridSenderPrivacy_indistinguishableWithin (F : PrimeOrderGroupFam
 /-- Explicit concrete local `≤ k`-row receiver-privacy error `(4 * k : ℝ≥0) / 2 ^ n`. -/
 @[expose] noncomputable def opeLocalReceiverConcreteError (k n : ℕ) : ℝ≥0 :=
   ((4 * k : ℕ) : ℝ≥0) / 2 ^ n
-
-/-- Parameter-regime condition guaranteeing `opeLocalReceiverConcreteError k n < 1`:
-`4 * k < 2 ^ n`. -/
-theorem opeLocalReceiverConcreteError_lt_one {k n : ℕ} (h : 4 * k < 2 ^ n) :
-    opeLocalReceiverConcreteError k n < 1 := by
-  unfold opeLocalReceiverConcreteError
-  rw [div_lt_one (pow_pos (by norm_num) n)]
-  exact_mod_cast h
 
 /-- **Concrete unconditional local `≤ k`-row receiver privacy:** against arbitrary (unbounded)
 distinguishers `D` inspecting at most `k n` distinct nonzero evaluation coordinates, secrets `α₀`
@@ -178,14 +162,6 @@ theorem opeLocalReceiverPrivacy_indistinguishableWithin (F : PrimeOrderGroupFami
 `opeExpReceiverKeys`. -/
 @[expose] noncomputable def opeExpReceiverKeysConcreteError (m n : ℕ) : ℝ≥0 :=
   ((2 * m : ℕ) : ℝ≥0) / 2 ^ n
-
-/-- Parameter-regime condition guaranteeing `opeExpReceiverKeysConcreteError m n < 1`:
-`2 * m < 2 ^ n`. -/
-theorem opeExpReceiverKeysConcreteError_lt_one {m n : ℕ} (h : 2 * m < 2 ^ n) :
-    opeExpReceiverKeysConcreteError m n < 1 := by
-  unfold opeExpReceiverKeysConcreteError
-  rw [div_lt_one (pow_pos (by norm_num) n)]
-  exact_mod_cast h
 
 private theorem closeTo_opeExpReceiverKeys_len (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (u : F.Carrier d) (bits : List Bool) {ℓ : ℕ} (hb : bits.length = ℓ) :
@@ -313,18 +289,13 @@ theorem opeExpOrderConcreteError_lt_one_of_bounds {εDDH : ℝ≥0} {qMin m dR n
 @[expose] def opeExpPreStep (c d len : ℕ) : ℕ :=
   2 * gluePoly c d len
 
-/-- Step charge of polynomial-time preprocessing plus an adversary stage with schedule `t` and
-polynomial-time retention (`keep`) at input length `len`. -/
-@[expose] def opeExpStageStep (c d : ℕ) (t : ℕ → ℕ) (len : ℕ) : ℕ :=
-  3 * gluePoly c d len + stepEnvelope t (gluePoly c d len) + 4
-
 /-- Explicit step schedule achieved by wrapping an `OPEExpSenderAdversary` inside
 `opeExpToDDHDistinguisher`. -/
 @[expose] def opeExpWrapperSteps (c d : ℕ) (tChoose tGuess : ℕ → ℕ) : ℕ → ℕ :=
   seqTime
     (seqTime
-      (seqTime (opeExpPreStep c d) (opeExpStageStep c d tChoose))
-      (opeExpStageStep c d tGuess))
+      (seqTime (opeExpPreStep c d) (Encryption.twoStageStep1 c d tChoose))
+      (Encryption.twoStageStep1 c d tGuess))
     (gluePoly c d)
 
 /-- Finite-control `DDHDistinguisher` resource profile achieved by `opeExpToDDHDistinguisher` for
@@ -335,38 +306,18 @@ reduction overheads `(kGlue, sGlue, c, d)` and two-stage adversary profile `B`. 
   states := B.choose.states + B.guess.states + sGlue
   profile := opeExpWrapperSteps c d B.choose.profile B.guess.profile
 
-private theorem opeExpStageStep_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (opeExpStageStep c d t) :=
-  fun _ _ h => by
-    have h₁ := gluePoly_mono_right c d h
-    have h₂ := stepEnvelope_mono t h₁
-    simp only [opeExpStageStep]
-    omega
-
-private theorem opeExpStageStep_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (len : ℕ) :
-    opeExpStageStep c d t len ≤ opeExpStageStep c' d' t' len := by
-  have h₁ := gluePoly_mono hc hd (le_refl len)
-  have h₂ : stepEnvelope t (gluePoly c d len) ≤ stepEnvelope t' (gluePoly c' d' len) :=
-    stepEnvelope_le fun k hk => (ht k).trans (le_stepEnvelope t' (hk.trans h₁))
-  simp only [opeExpStageStep]
-  omega
-
 /-- Polynomial closure of `opeExpWrapperSteps` whenever both adversary stage profiles are
 polynomially bounded. -/
 theorem polynomiallyBounded_opeExpWrapperSteps {c d : ℕ} {tChoose tGuess : ℕ → ℕ}
     (hChoose : PolynomiallyBounded tChoose) (hGuess : PolynomiallyBounded tGuess) :
     PolynomiallyBounded (opeExpWrapperSteps c d tChoose tGuess) := by
   have hg := polynomiallyBounded_gluePoly c d
-  have hstage (t : ℕ → ℕ) (ht : PolynomiallyBounded t) :
-      PolynomiallyBounded (opeExpStageStep c d t) :=
-    (((PolynomiallyBounded.const 3).mul hg).add
-      ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
   unfold opeExpWrapperSteps opeExpPreStep
   exact polynomiallyBounded_seqTime
     (polynomiallyBounded_seqTime
       (polynomiallyBounded_seqTime ((PolynomiallyBounded.const 2).mul hg)
-        (hstage tChoose hChoose))
-      (hstage tGuess hGuess))
+        (Encryption.polynomiallyBounded_twoStageStep1 hChoose))
+      (Encryption.polynomiallyBounded_twoStageStep1 hGuess))
     hg
 
 /-- Adversary-independent pre-sampled values drawn in the first stage of the finite-control
@@ -427,7 +378,7 @@ private theorem exists_keepWith_prep_controlTime {α β κ : Type} {input : α �
       {program : β → ProbComp γ} {tp sp : ℕ} {T : ℕ → ℕ},
       ComputesInControlTimeOn middle output tp sp (fun b => T (middle b).length) program →
       ComputesInControlTimeOn input (encProd keepEnc output) (tp + t₀) (sp + s₀)
-        (fun a => opeExpStageStep c d T (input a).length)
+        (fun a => Encryption.twoStageStep1 c d T (input a).length)
         (fun a => (fun b => (keep a, b)) <$> program (prepare a)) := by
   obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_prepare_controlTime hprep
   obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_controlTime hkeep
@@ -439,7 +390,7 @@ private theorem exists_keepWith_prep_controlTime {α β κ : Type} {input : α �
   have h₂_le := gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁)
     (le_refl (input a).length)
   have hstep := stepEnvelope_mono T h₁_le
-  simp only [opeExpStageStep]
+  simp only [Encryption.twoStageStep1]
   omega
 
 private theorem eval_opeExpToDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
@@ -483,13 +434,13 @@ private theorem opeExpControl_stage1_stage2_stage3 (F : PrimeOrderGroupFamily)
         ComputesInControlTimeOn (encProd F.encDDHInput encOPEExpPreData)
           (encProd (encProd F.encDDHInput encOPEExpPreData) encOPEExpSenderChoice)
           (B.choose.tapes + t₂) (B.choose.states + s₂)
-          (fun z => opeExpStageStep c d B.choose.profile
+          (fun z => Encryption.twoStageStep1 c d B.choose.profile
             ((encProd F.encDDHInput encOPEExpPreData) z).length)
           (fun z => (fun ch => (z, ch)) <$> A.choose z.1.secParam z.1.groupParameters) ∧
         ComputesInControlTimeOn
           (encProd (encProd F.encDDHInput encOPEExpPreData) encOPEExpSenderChoice)
           (encProd encBool encBool) (B.guess.tapes + t₃) (B.guess.states + s₃)
-          (fun w => opeExpStageStep c d B.guess.profile
+          (fun w => Encryption.twoStageStep1 c d B.guess.profile
             ((encProd (encProd F.encDDHInput encOPEExpPreData) encOPEExpSenderChoice) w).length)
           (fun w =>
             let valid := OPEExpValid (dP w.1.1.secParam) (k w.1.1.secParam) (m w.1.1.secParam) w.2
@@ -502,9 +453,9 @@ private theorem opeExpControl_stage1_stage2_stage3 (F : PrimeOrderGroupFamily)
         (fun vb : Bool × Bool => pure (vb.1 && vb.2)) := by
   obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
     exists_keep_ppt_controlTime (isPPTOn_opeExpSampPre F hdR hm)
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keepWith_prep_controlTime
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := Encryption.exists_keep_prep_controlTime
     (prepare := fun z : F.DDHInput × OPEExpPreData => (z.1.secParam, z.1.groupParameters))
-    (keep := id) (by realize_ppt) (ComputableInPolyTime.of_eq fun _ => rfl)
+    (by realize_ppt)
   obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keepWith_prep_controlTime
     (prepare := fun w : (F.DDHInput × OPEExpPreData) × OPEExpSenderChoice =>
       ({ secParam := w.1.1.secParam,
@@ -526,9 +477,9 @@ private theorem opeExpControl_stage1_stage2_stage3 (F : PrimeOrderGroupFamily)
     exact Nat.mul_le_mul_left 2 (gluePoly_mono (by omega) (by omega) le_rfl)
   · intro A B ⟨hchoose, hguess⟩
     exact ⟨(h2 hchoose).mono le_rfl le_rfl fun _ =>
-        opeExpStageStep_le (by omega) (by omega) (fun _ => le_rfl) _,
+        Encryption.twoStageStep1_le (by omega) (by omega) (fun _ => le_rfl) _,
       (h3 hguess).mono le_rfl le_rfl fun _ =>
-        opeExpStageStep_le (by omega) (by omega) (fun _ => le_rfl) _⟩
+        Encryption.twoStageStep1_le (by omega) (by omega) (fun _ => le_rfl) _⟩
   · exact h4.mono le_rfl le_rfl fun _ => gluePoly_mono (by omega) (by omega) le_rfl
 
 /-- **Finite-control reduction overhead for `opeExpToDDHDistinguisher`:** there exist fixed
@@ -553,8 +504,8 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
     s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
     c, d, hc, hd, fun n B A hB => ?_⟩
   obtain ⟨hs2, hs3⟩ := hs23 A B (by simpa [WithinOPEExpControl, WithinControlProfile] using hB)
-  have hs12 := hs1.bind_seqTime (opeExpStageStep_mono c d B.choose.profile) hs2
-  have hs123 := hs12.bind_seqTime (opeExpStageStep_mono c d B.guess.profile) hs3
+  have hs12 := hs1.bind_seqTime (Encryption.twoStageStep1_mono c d B.choose.profile) hs2
+  have hs123 := hs12.bind_seqTime (Encryption.twoStageStep1_mono c d B.guess.profile) hs3
   have hcomb := hs123.bind_seqTime (gluePoly_mono_right c d) hs4
   refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
   · dsimp only [opeExpWrapperControlProfile]
