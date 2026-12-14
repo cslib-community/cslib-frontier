@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.ChordalColoring.Basic
--- Refinement uses the private fuel recursion.
-import all CslibFrontier.Algorithms.Lean.LexBFS.Basic
+import CslibFrontier.Algorithms.Lean.LexBFS.Basic
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Algorithms.Lean.LexBFS.Chordal
 public import CslibFrontier.Computability.Complexity.Problems.ChromaticNumber
@@ -122,31 +121,14 @@ private def lexStep (G : Graph) (s : SearchState) : SearchState :=
 def lexBFSGraph (G : Graph) : List ℕ :=
   ((lexStep G)^[G.distinctVertices.length] ⟨[], G.distinctVertices⟩).visited
 
-private theorem iterate_lexStep_nil (G : Graph) (vis : List ℕ) (n : ℕ) :
-    (lexStep G)^[n] ⟨vis, []⟩ = ⟨vis, []⟩ := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [Function.iterate_succ_apply,
-      show lexStep G ⟨vis, []⟩ = ⟨vis, []⟩ from rfl, ih]
-
-private theorem iterate_lexStep (G : Graph) :
-    ∀ (fuel : ℕ) (vis rem : List ℕ), rem.Nodup →
-      ((lexStep G)^[fuel] ⟨vis, rem⟩).visited = lexBFSAux G.adjBool fuel vis rem
-  | 0, _, _, _ => rfl
-  | fuel + 1, vis, [], _ => by simp [iterate_lexStep_nil, lexBFSAux]
-  | fuel + 1, vis, r :: rs, hnd => by
-    rw [Function.iterate_succ_apply, lexBFSAux]
-    have hstep : lexStep G ⟨vis, r :: rs⟩ =
-        ⟨vis ++ [select G.adjBool vis r rs], (r :: rs).erase (select G.adjBool vis r rs)⟩ := by
-      rw [hnd.erase_eq_filter]
-      simp [lexStep, pick_cons]
-    rw [hstep]
-    exact iterate_lexStep G fuel _ _ (hnd.erase _)
-
 /-- Agreement with the existing LexBFS implementation. -/
 theorem lexBFSGraph_eq (G : Graph) :
-    lexBFSGraph G = lexBFS G.adjBool G.distinctVertices :=
-  iterate_lexStep G _ _ _ (Graph.nodup_distinctVertices G)
+    lexBFSGraph G = lexBFS G.adjBool G.distinctVertices := by
+  have h := iterate_eq_lexBFS G.adjBool SearchState.mk (lexStep G)
+    (fun vis r rs hnd => by
+      rw [hnd.erase_eq_filter]
+      simp [lexStep, pick_cons]) (Graph.nodup_distinctVertices G)
+  exact congrArg SearchState.visited h
 
 private def unusedColor (l : List ℕ) : ℕ :=
   Finset.firstMissing l.length l.toFinset
@@ -189,9 +171,12 @@ private theorem foldl_colorStep (G : Graph) {σ : List ℕ} (hnd : σ.Nodup) :
     intro w hw
     simp only [Function.update_of_ne (show w ≠ v from fun h => hv (h ▸ hw))]
 
+private def colorsOfOrder (G : Graph) (order : List ℕ) : List (ℕ × ℕ) :=
+  order.foldl (colorStep G) []
+
 /-- Vertex-color pairs in reverse LexBFS order, colored in visiting order. -/
 def chordalColorsGraph (G : Graph) : List (ℕ × ℕ) :=
-  (lexBFSGraph G).foldl (colorStep G) []
+  colorsOfOrder G (lexBFSGraph G)
 
 /-- Agreement with the existing chordal coloring. -/
 theorem chordalColorsGraph_eq (G : Graph) :
@@ -200,7 +185,7 @@ theorem chordalColorsGraph_eq (G : Graph) :
   have h := foldl_colorStep G (σ := (lexBFS G.adjBool G.distinctVertices).reverse)
     (List.nodup_reverse.mpr (nodup_lexBFS (Graph.nodup_distinctVertices G)))
   rw [List.reverse_reverse] at h
-  rw [chordalColorsGraph, lexBFSGraph_eq, h]
+  rw [chordalColorsGraph, colorsOfOrder, lexBFSGraph_eq, h]
   rfl
 
 private def laterNeighbors (G : Graph) (σ : List ℕ) (p : ℕ × ℕ) : List ℕ :=
@@ -255,7 +240,9 @@ def isChordalDecide (G : Graph) : Bool :=
 
 /-- Decide chordality and colorability within the given bound. -/
 def chordalKColoringDecide (x : ChromaticNumberInstance) : Bool :=
-  isChordalDecide x.graph && (chordalColorsGraph x.graph).all fun e => decide (e.2 < x.colors)
+  let order := lexBFSGraph x.graph
+  peoCheck x.graph order.reverse &&
+    (colorsOfOrder x.graph order).all fun e => decide (e.2 < x.colors)
 
 private theorem setOf_mem_distinctVertices (G : Graph) :
     {v | v ∈ G.distinctVertices} = {v | v ∈ G.vertices} :=
@@ -272,7 +259,9 @@ theorem mem_chordalGraphs_iff (G : Graph) : G ∈ ChordalGraphs ↔ isChordalDec
 theorem mem_chordalKColoring_iff (x : ChromaticNumberInstance) :
     x ∈ ChordalKColoring ↔ chordalKColoringDecide x = true := by
   obtain ⟨G, k⟩ := x
-  rw [chordalKColoringDecide, Bool.and_eq_true, ← mem_chordalGraphs_iff]
+  change _ ↔ (isChordalDecide G &&
+    (chordalColorsGraph G).all fun e => decide (e.2 < k)) = true
+  rw [Bool.and_eq_true, ← mem_chordalGraphs_iff]
   simp only [ChordalKColoring, Set.mem_ofPred_eq, mem_ChromaticNumber_iff]
   refine and_congr_right fun hG => ?_
   have hG' : IsChordal (G.toSimpleGraph.induce {v | v ∈ G.distinctVertices}) := by
@@ -430,60 +419,62 @@ private theorem computableInPolyTime_colorStep :
   unfold colorStep
   fun_prop
 
-private theorem mem_lexBFSGraph {G : Graph} {v : ℕ} :
-    v ∈ lexBFSGraph G ↔ v ∈ G.distinctVertices := by
-  rw [lexBFSGraph_eq, mem_lexBFS]
-
-/-- The greedy coloring is polynomial time. -/
-theorem computableInPolyTime_chordalColorsGraph :
-    ComputableInPolyTime chordalColorsGraph encGraph encVertexColors := by
-  unfold chordalColorsGraph
-  have hinit : ComputableInPolyTime (fun _ : Graph => ([] : List (ℕ × ℕ))) encGraph
-      encVertexColors := by fun_prop
-  have hE := ComputableInPolyTime.polyBounded_length Graph.computableInPolyTime_distinctVertices
-  obtain ⟨hfold, -⟩ := ComputableInPolyTime.foldlWith_spec (par := id) (step := colorStep)
-    ComputableInPolyTime.id' computableInPolyTime_lexBFSGraph hinit
+private theorem computableInPolyTime_colorsOfOrder :
+    ComputableInPolyTime (fun p : Graph × List ℕ => colorsOfOrder p.1 p.2)
+      encGraphWithVertices encVertexColors := by
+  unfold colorsOfOrder
+  have hinit : ComputableInPolyTime (fun _ : Graph × List ℕ => ([] : List (ℕ × ℕ)))
+      encGraphWithVertices encVertexColors := by fun_prop
+  have hE := ComputableInPolyTime.polyBounded_length
+    (ComputableInPolyTime.snd encGraph (encList encNat))
+  obtain ⟨hfold, -⟩ := ComputableInPolyTime.foldlWith_spec
+    (par := Prod.fst) (list := Prod.snd) (step := colorStep)
+    (by fun_prop) (by fun_prop) hinit
     computableInPolyTime_colorStep
     (fun _ consumed state => state.length = consumed.length ∧
       ∀ e ∈ state, e.1 ∈ consumed ∧ e.2 ≤ consumed.length)
     (fun _ => ⟨rfl, by simp⟩)
     (fun G consumed state v _ ⟨hlen, hst⟩ => by
       refine ⟨by simp [colorStep, hlen], fun e he => ?_⟩
-      simp only [colorStep, id, List.mem_cons] at he
+      simp only [colorStep, List.mem_cons] at he
       rcases he with rfl | he
       · refine ⟨by simp, ?_⟩
-        have := unusedColor_le_length ((state.filter fun e => G.adjBool v e.1).map Prod.snd)
-        have := List.length_filter_le (fun e => G.adjBool v e.1) state
+        have := unusedColor_le_length ((state.filter fun e => G.1.adjBool v e.1).map Prod.snd)
+        have := List.length_filter_le (fun e => G.1.adjBool v e.1) state
         simp only [List.length_map, List.length_append, List.length_singleton] at *
         omega
       · obtain ⟨h₁, h₂⟩ := hst e he
         exact ⟨List.mem_append_left _ h₁, by
           simp
           omega⟩)
-    (size := fun G => (encList encNat G.distinctVertices).length *
-      (2 * (3 * (encList encNat G.distinctVertices).length + 1) + 1))
+    (size := fun G => (encList encNat G.2).length *
+      (2 * (3 * (encList encNat G.2).length + 1) + 1))
     (by growth_poly)
     (fun G consumed state hpre ⟨hlen, hst⟩ => by
-      have hsub : consumed.length ≤ G.distinctVertices.length := by
-        have := hpre.length_le
-        rwa [lexBFSGraph_eq, length_lexBFS] at this
-      have hvs := length_le_length_encList encNat G.distinctVertices
-      refine (length_encList_le _ state (b := 3 * (encList encNat G.distinctVertices).length + 1)
+      have hsub : consumed.length ≤ G.2.length := hpre.length_le
+      have hvs := length_le_length_encList encNat G.2
+      refine (length_encList_le _ state (b := 3 * (encList encNat G.2).length + 1)
         fun e he => ?_).trans (Nat.mul_le_mul_right _ (by omega))
       obtain ⟨h₁, h₂⟩ := hst e he
       have h₁' := (SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat)
-        G.distinctVertices _ (mem_lexBFSGraph.mp (hpre.subset h₁)))
+        G.2 _ (hpre.subset h₁))
       have h₂' := length_encNat_le_self e.2
       rw [length_encProd]
       omega)
   exact hfold
 
 @[fun_prop]
-private theorem computableInPolyTime_chordalColorsGraph_comp {γ : Type} {enc : γ ↪ List Bool}
-    {G : γ → Graph} (hG : ComputableInPolyTime G enc encGraph) :
-    ComputableInPolyTime (fun x => chordalColorsGraph (G x)) enc
-      encVertexColors :=
-  computableInPolyTime_chordalColorsGraph.comp hG
+private theorem computableInPolyTime_colorsOfOrder_comp {γ : Type} {enc : γ ↪ List Bool}
+    {G : γ → Graph} {order : γ → List ℕ} (hG : ComputableInPolyTime G enc encGraph)
+    (horder : ComputableInPolyTime order enc (encList encNat)) :
+    ComputableInPolyTime (fun x => colorsOfOrder (G x) (order x)) enc encVertexColors :=
+  computableInPolyTime_colorsOfOrder.comp (g := fun x => (G x, order x)) (hG.prod horder)
+
+/-- The greedy coloring is polynomial time. -/
+theorem computableInPolyTime_chordalColorsGraph :
+    ComputableInPolyTime chordalColorsGraph encGraph encVertexColors := by
+  unfold chordalColorsGraph
+  fun_prop
 
 private theorem computableInPolyTime_laterNeighbors :
     ComputableInPolyTime
@@ -523,7 +514,6 @@ theorem computableInPolyTime_isChordalDecide :
 
 theorem computableInPolyTime_chordalKColoringDecide :
     ComputableInPolyTime chordalKColoringDecide encChromaticNumber encBool := by
-  have := computableInPolyTime_isChordalDecide
   unfold chordalKColoringDecide
   fun_prop
 
