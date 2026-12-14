@@ -1998,6 +1998,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Deg
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Formula
 public import CslibFrontier.Algorithms.Lean.CDCL.Watched
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLawDisplacement
 public import CslibFrontier.Computability.Interactive.Basic
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.ShirshovTokens
 public import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
@@ -16295,6 +16296,7 @@ public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Count
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverCounting
 public import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid
+public import CslibFrontier.Foundations.Analysis.PositiveLinearMap.RootMeanSquare
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL
 public import CslibFrontier.Computability.Complexity.Classes.Space.SubLogLog
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.QuerySeparations
