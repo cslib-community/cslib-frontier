@@ -312,6 +312,37 @@ theorem exists_color_wrappedDeBruijnCopyChainProgram_iff {n k m : ℕ}
     obtain ⟨color, hcolor, hvalid⟩ := (hc val).mpr hgates
     exact ⟨color, fun i => (hcolor (word i)).trans (hlabels i), hvalid⟩
 
+/-- With inputs `true` and `false`, the compiled AND circuit admits the false
+output and rejects the true output at the minimum routing clock. -/
+private example :
+    let p : Program signature 2 1 := Program.empty.gate ⟨.and, fun i => .input i⟩
+    let width := wrappedDeBruijnCopyChainWidth 2 p.code.length
+    let room := p.copyChainWordRoom (wrappedDeBruijnCopyChainWidth_spec 2 p.code.length).1
+    let word (i : Wire 2 1) :=
+      (BitString.zmodEquivFin width).symm ((Wire.equivFin 2 1 i).castLE room)
+    let input (i : Fin 2) := decide (i = 0)
+    let admits (out : Bool) := ∃ color : WrappedDeBruijnVertex (width + 1) 26 → Bool,
+      (∀ i, color ⟨wrappedDeBruijnGateWord width (word i), Fin.last 26⟩ =
+        Wire.elim input (fun _ => out) i) ∧
+      ∀ q, (wrappedDeBruijnCopyChainColoring 2 p.code 26).Valid color q
+    admits false ∧ ¬ admits true := by
+  intro p width room word input admits
+  have hclock : (wrappedDeBruijnCopyChainWidth 2 p.code.length + 2) ^ 2 + 1 ≤ 26 := by
+    rw [p.length_code]
+    decide
+  have he (out : Bool) : admits out ↔
+      (Wire.elim input (fun _ => out) : Wire 2 1 → Bool) = p.trace interpretation input :=
+    exists_color_wrappedDeBruijnCopyChainProgram_iff p hclock _
+  refine ⟨(he false).mpr ?_, fun h => Bool.false_ne_true
+    (congrFun ((he true).mp h) (.gate 0)).symm⟩
+  funext i
+  cases i with
+  | input j => rfl
+  | gate j =>
+    have hj := Fin.eq_zero j
+    subst j
+    rfl
+
 /-- A supplying port with the high bit set returns along edge one.
 The adjacent word is absent from the port table. -/
 private example :
