@@ -336,7 +336,19 @@ theorem ham7_cyclic_dual_and_idempotents :
 
 /-! ### 3. `[17, 9, 5]_2`, `[21, 7, 8]_2`, and direct BCH bound witness -/
 
-private theorem zmod2_eval₂_sq_test {E : Type} [Field E] (ι : ZMod 2 →+* E) (h2E : (2 : E) = 0)
+private theorem two_eq_zero_of_zmod2_hom_test {E : Type} [Ring E] (ι : ZMod 2 →+* E) :
+    (2 : E) = 0 := by
+  rw [← map_ofNat ι 2, show (2 : ZMod 2) = 0 by decide, map_zero]
+
+private theorem isPrimitiveRootOfOrder_of_pow_ne_one_dvd {E : Type*} [Monoid E] {α : E} {n : ℕ}
+    (hn : α ^ n = 1) (hd : ∀ d, d ∣ n → d < n → α ^ d ≠ 1) :
+    IsPrimitiveRootOfOrder α n :=
+  ⟨hn, fun k hk1 hkn hk =>
+    hd (Nat.gcd k n) (Nat.gcd_dvd_right k n) (lt_of_le_of_lt (Nat.gcd_le_left n hk1) hkn)
+      (orderOf_dvd_iff_pow_eq_one.mp
+        (Nat.dvd_gcd (orderOf_dvd_of_pow_eq_one hk) (orderOf_dvd_of_pow_eq_one hn)))⟩
+
+private theorem zmod2_eval₂_sq_test {E : Type} [CommRing E] (ι : ZMod 2 →+* E)
     (x : E) (p : Polynomial (ZMod 2)) :
     Polynomial.eval₂ ι (x ^ 2) p = (Polynomial.eval₂ ι x p) ^ 2 := by
   induction p using Polynomial.induction_on' with
@@ -346,17 +358,22 @@ private theorem zmod2_eval₂_sq_test {E : Type} [Field E] (ι : ZMod 2 →+* E)
           = (Polynomial.eval₂ ι x p₁ + Polynomial.eval₂ ι x p₂) ^ 2 -
               (2 : E) * (Polynomial.eval₂ ι x p₁ * Polynomial.eval₂ ι x p₂) := by ring
         _ = (Polynomial.eval₂ ι x p₁ + Polynomial.eval₂ ι x p₂) ^ 2 := by
-              rw [h2E, zero_mul, sub_zero]
+              rw [two_eq_zero_of_zmod2_hom_test ι, zero_mul, sub_zero]
   | monomial k c =>
       rw [Polynomial.eval₂_monomial, Polynomial.eval₂_monomial, mul_pow, ← pow_mul, mul_comm 2 k,
         pow_mul]
       have hc : ∀ u : ZMod 2, u ^ 2 = u := by decide
       rw [← map_pow, hc c]
 
+private theorem zmod2_eval₂_sq_eq_zero {E : Type} [CommRing E] (ι : ZMod 2 →+* E)
+    {x : E} {p : Polynomial (ZMod 2)} (hx : Polynomial.eval₂ ι x p = 0) :
+    Polynomial.eval₂ ι (x ^ 2) p = 0 := by
+  rw [zmod2_eval₂_sq_test ι, hx, zero_pow (by decide)]
+
 private theorem exists_bin_quot_root {p : Polynomial (ZMod 2)} {n : ℕ}
     (hcoeff : ∃ d : ℕ, 1 ≤ d ∧ p.coeff d ≠ 0) (hdvd : p ∣ Polynomial.X ^ n - 1) :
     ∃ (E : Type) (_ : Field E) (ι : ZMod 2 →+* E) (α : E),
-      (2 : E) = 0 ∧ Polynomial.eval₂ ι α p = 0 ∧ α ^ n = 1 := by
+      Polynomial.eval₂ ι α p = 0 ∧ α ^ n = 1 := by
   have hne_top : Ideal.span ({p} : Set (Polynomial (ZMod 2))) ≠ ⊤ := by
     intro htop
     obtain ⟨d, hd1, hcd⟩ := hcoeff
@@ -371,9 +388,6 @@ private theorem exists_bin_quot_root {p : Polynomial (ZMod 2)} {n : ℕ}
   let : Field E := Ideal.Quotient.field 𝔪
   let ι : ZMod 2 →+* E := (Ideal.Quotient.mk 𝔪).comp Polynomial.C
   let α : E := Ideal.Quotient.mk 𝔪 Polynomial.X
-  have h2E : (2 : E) = 0 := by
-    calc (2 : E) = ι 2 := by rw [map_ofNat]
-      _ = 0 := by rw [show (2 : ZMod 2) = 0 by decide, map_zero]
   have hp_mem : p ∈ 𝔪 := hle_𝔪 (Ideal.subset_span (Set.mem_singleton _))
   have hroot : Polynomial.eval₂ ι α p = 0 := by
     rw [← Polynomial.hom_eval₂ p Polynomial.C (Ideal.Quotient.mk 𝔪) Polynomial.X,
@@ -385,7 +399,7 @@ private theorem exists_bin_quot_root {p : Polynomial (ZMod 2)} {n : ℕ}
       Ideal.Quotient.eq_zero_iff_mem.mpr (hq ▸ 𝔪.mul_mem_right q hp_mem)
     rw [map_sub, map_pow, map_one] at h0
     exact sub_eq_zero.mp h0
-  exact ⟨E, inferInstance, ι, α, h2E, hroot, hαn⟩
+  exact ⟨E, inferInstance, ι, α, hroot, hαn⟩
 
 theorem gap_and_bch_witnesses :
     Module.finrank (ZMod 2) (cyclicCodeOfGen 17 qr17GenPoly) = 9 ∧
@@ -435,135 +449,30 @@ theorem qr17_extension_nonvacuity_and_sharpness :
       (∀ b c : ℕ, Nat.Coprime c 17 →
         ¬ (∀ i ∈ Finset.range 4, Polynomial.eval₂ ι (α ^ (b + i * c)) qr17GenPoly = 0)) := by
   have h17 := qr17CyclicCode_exact_params_and_bch_gap.{0}
-  have hcoeff8 : qr17GenPoly.coeff 8 ≠ 0 := by
-    simp only [qr17GenPoly, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_one]
-    decide
-  obtain ⟨E, _, ι, α, h2E, hroot, hα17⟩ := exists_bin_quot_root ⟨8, by decide, hcoeff8⟩ h17.2.1
-  have hα_ne1 : α ≠ 1 := fun h1 => by
-    have h0 := hroot
-    rw [h1] at h0
+  obtain ⟨E, _, ι, α, hroot, hα17⟩ := exists_bin_quot_root (p := qr17GenPoly)
+    ⟨8, by decide, by simp [qr17GenPoly, Polynomial.coeff_one]⟩ h17.2.1
+  have hα_ne1 : α ≠ 1 := fun h1 => one_ne_zero (by
+    rw [h1] at hroot
     have hev : Polynomial.eval₂ ι (1 : E) qr17GenPoly = 1 := by
-      have hs : Polynomial.eval₂ ι (1 : E) qr17GenPoly = 1 + 1 + 1 + 1 + 1 := by
-        simp [qr17GenPoly]
-      rw [hs]
-      calc (1 : E) + 1 + 1 + 1 + 1 = (2 : E) * 2 + 1 := by ring
-        _ = 1 := by rw [h2E, zero_mul, zero_add]
-    exact one_ne_zero (hev.symm.trans h0)
-  have hprim : IsPrimitiveRootOfOrder α 17 := by
-    refine ⟨hα17, fun k hk1 hk17 hkpow => ?_⟩
-    have hinv : ∀ r : Fin 17, r.val ≠ 0 → ∃ u : Fin 17, (r.val * u.val) % 17 = 1 := by decide
-    obtain ⟨u, hu⟩ := hinv ⟨k, hk17⟩ (by
-      dsimp only
-      omega)
-    have hpow1 : α ^ 1 = 1 := by
-      rw [← hu]
-      have hm : α ^ (k * u.val) = α ^ ((k * u.val) % 17) := by
-        conv_lhs => rw [← Nat.div_add_mod (k * u.val) 17, pow_add, pow_mul, hα17, one_pow, one_mul]
-      rw [← hm, pow_mul, hkpow, one_pow]
-    exact hα_ne1 (by simpa only [pow_one] using hpow1)
-  have hsq : ∀ {x : E}, Polynomial.eval₂ ι x qr17GenPoly = 0 →
-      Polynomial.eval₂ ι (x ^ 2) qr17GenPoly = 0 := fun hx => by
-    rw [zmod2_eval₂_sq_test ι h2E, hx, zero_pow (by decide)]
+      rw [show Polynomial.eval₂ ι (1 : E) qr17GenPoly = (2 : E) * 2 + 1 by
+        simp only [qr17GenPoly, Polynomial.eval₂_add, Polynomial.eval₂_X_pow, Polynomial.eval₂_one]
+        ring, two_eq_zero_of_zmod2_hom_test ι, zero_mul, zero_add]
+    exact hev.symm.trans hroot)
+  have hprim : IsPrimitiveRootOfOrder α 17 :=
+    isPrimitiveRootOfOrder_of_pow_ne_one_dvd hα17 fun d hd hlt => by
+      have hd1 : d = 1 := (by decide : ∀ d : Fin 17, d.val ∣ 17 → d.val = 1) ⟨d, hlt⟩ hd
+      simpa [hd1] using hα_ne1
   have h8 : Polynomial.eval₂ ι (α ^ 8) qr17GenPoly = 0 := by
-    simpa only [← pow_mul] using hsq (hsq (hsq hroot))
+    simpa only [← pow_mul] using
+      zmod2_eval₂_sq_eq_zero ι (zmod2_eval₂_sq_eq_zero ι (zmod2_eval₂_sq_eq_zero ι hroot))
   have h15 : Polynomial.eval₂ ι (α ^ 15) qr17GenPoly = 0 := by
-    have h32 : α ^ 32 = α ^ 15 := by rw [hprim.pow_mod 32, hprim.pow_mod 15]
-    rw [← h32]
-    simpa only [← pow_mul] using hsq (hsq h8)
+    rw [show α ^ 15 = α ^ 32 by rw [hprim.pow_mod 15, hprim.pow_mod 32]]
+    simpa only [← pow_mul] using zmod2_eval₂_sq_eq_zero ι (zmod2_eval₂_sq_eq_zero ι h8)
   refine ⟨E, inferInstance, ι, α, hprim, fun i hi => ?_, h17.2.2.2.2.2 ι hprim⟩
-  have hi3 : i = 0 ∨ i = 1 ∨ i = 2 := by omega
-  rcases hi3 with rfl | rfl | rfl
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
   · simpa only [zero_mul, add_zero, pow_one] using hroot
   · simpa only [one_mul] using h8
   · exact h15
-
-private theorem exists_roos21_prim_root_witness :
-    ∃ (E : Type) (_ : Field E) (ι : ZMod 2 →+* E) (α : E),
-      (2 : E) = 0 ∧
-      IsPrimitiveRootOfOrder α 21 ∧
-      (∀ e ∈ ({1, 3, 7, 9} : Finset ℕ), Polynomial.eval₂ ι (α ^ e) roos21GenPoly = 0) := by
-  have h21 := roos21CyclicCode_exact_params_and_ht_gap.{0}
-  have h2p : (2 : Polynomial (ZMod 2)) = 0 := by
-    rw [← Polynomial.C_ofNat, show (2 : ZMod 2) = 0 by decide, map_zero]
-  set X := (Polynomial.X : Polynomial (ZMod 2))
-  let M₁ : Polynomial (ZMod 2) := X ^ 6 + X ^ 4 + X ^ 2 + X + 1
-  let M₃ : Polynomial (ZMod 2) := X ^ 3 + X ^ 2 + 1
-  let M₇ : Polynomial (ZMod 2) := X ^ 2 + X + 1
-  let M₉ : Polynomial (ZMod 2) := X ^ 3 + X + 1
-  have hfac : roos21GenPoly = M₁ * M₃ * M₇ * M₉ := by
-    symm
-    apply sub_eq_zero.mp
-    calc M₁ * M₃ * M₇ * M₉ - roos21GenPoly
-        = (2 : Polynomial (ZMod 2)) *
-            (X ^ 13 + 2 * X ^ 12 + 3 * X ^ 11 + 4 * X ^ 10 + 6 * X ^ 9 + 7 * X ^ 8 +
-              8 * X ^ 7 + 8 * X ^ 6 + 8 * X ^ 5 + 7 * X ^ 4 + 5 * X ^ 3 + 3 * X ^ 2 + X) := by
-            dsimp only [M₁, M₃, M₇, M₉, roos21GenPoly, X]
-            ring
-      _ = 0 := by rw [h2p, zero_mul]
-  have hdvdM₁ : M₁ ∣ X ^ 21 - 1 :=
-    dvd_trans ⟨M₃ * M₇ * M₉, by
-      rw [hfac]
-      ring⟩ h21.2.1
-  have hcoeff6 : M₁.coeff 6 ≠ 0 := by
-    simp only [M₁, X, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_X,
-      Polynomial.coeff_one]
-    decide
-  obtain ⟨E, _, ι, α, h2E, hM₁_root, hα21⟩ := exists_bin_quot_root ⟨6, by decide, hcoeff6⟩ hdvdM₁
-  have hM₁_ev : α ^ 6 + α ^ 4 + α ^ 2 + α + 1 = 0 := by simpa [M₁, X] using hM₁_root
-  have h961 : α ^ 9 + α ^ 6 + 1 = 0 := by
-    calc α ^ 9 + α ^ 6 + 1
-        = (α ^ 6 + α ^ 4 + α ^ 2 + α + 1) * (α ^ 3 + α + 1) -
-            (2 : E) * (α ^ 7 + α ^ 5 + α ^ 4 + α ^ 3 + α ^ 2 + α) := by ring
-      _ = 0 := by rw [hM₁_ev, h2E, zero_mul, zero_mul, sub_self]
-  have hα3_ne : α ^ 3 ≠ 1 := fun h3 => by
-    have hα2 : α ^ 2 = 0 := by
-      calc α ^ 2 = (α ^ 6 + α ^ 4 + α ^ 2 + α + 1) - (α ^ 3 - 1) * (α ^ 3 + α + 1) -
-            (2 : E) * (α + 1) := by ring
-        _ = 0 := by rw [hM₁_ev, h3, h2E, sub_self, zero_mul, zero_mul, sub_zero, sub_zero]
-    rw [eq_zero_of_pow_eq_zero hα2, zero_pow (by decide)] at h3
-    exact zero_ne_one h3
-  have hα7_ne : α ^ 7 ≠ 1 := fun h7 => by
-    have hα0 : α ≠ 0 := fun h0 => by
-      rw [h0, zero_pow (by decide)] at h7
-      exact zero_ne_one h7
-    have h41 : α * (α ^ 3 - 1) = 0 := by
-      calc α * (α ^ 3 - 1)
-          = (α ^ 6 + α ^ 4 + α ^ 2 + α + 1) - (α ^ 9 + α ^ 6 + 1) +
-              α ^ 2 * (α ^ 7 - 1) - (2 : E) * α := by ring
-        _ = 0 := by rw [hM₁_ev, h961, h7, h2E, sub_self, sub_self, mul_zero, zero_mul,
-            add_zero, sub_zero]
-    exact hα3_ne (sub_eq_zero.mp ((mul_eq_zero.mp h41).resolve_left hα0))
-  have hprim : IsPrimitiveRootOfOrder α 21 := by
-    refine ⟨hα21, fun k hk1 hk21 hkpow => ?_⟩
-    have hgcd : ∀ d : Fin 21, 1 ≤ d.val →
-        (Nat.gcd d.val 21 = 1 ∨ Nat.gcd d.val 21 = 3 ∨ Nat.gcd d.val 21 = 7) ∧
-          ∃ u : Fin 21, (d.val * u.val) % 21 = Nat.gcd d.val 21 := by decide
-    obtain ⟨hcases, ⟨u, hu⟩⟩ := hgcd ⟨k, hk21⟩ hk1
-    have hpow_g : α ^ Nat.gcd k 21 = 1 := by
-      rw [← hu]
-      have hm : α ^ (k * u.val) = α ^ ((k * u.val) % 21) := by
-        conv_lhs => rw [← Nat.div_add_mod (k * u.val) 21, pow_add, pow_mul, hα21, one_pow, one_mul]
-      rw [← hm, pow_mul, hkpow, one_pow]
-    rcases hcases with hg1 | hg3 | hg7
-    · rw [hg1, pow_one] at hpow_g
-      exact hα3_ne (by rw [hpow_g, one_pow])
-    · exact hα3_ne (hg3 ▸ hpow_g)
-    · exact hα7_ne (hg7 ▸ hpow_g)
-  refine ⟨E, inferInstance, ι, α, h2E, hprim, fun e he => ?_⟩
-  rw [hfac]
-  simp only [Polynomial.eval₂_mul, Finset.mem_insert, Finset.mem_singleton] at he ⊢
-  rcases he with rfl | rfl | rfl | rfl
-  · rw [pow_one, hM₁_root, zero_mul, zero_mul, zero_mul]
-  · rw [show Polynomial.eval₂ ι (α ^ 3) M₃ = 0 by simpa [M₃, X, ← pow_mul] using h961,
-      mul_zero, zero_mul, zero_mul]
-  · have h14 : α ^ 14 + α ^ 7 + 1 = 0 := (mul_eq_zero.mp (by
-      calc (α ^ 7 - 1) * (α ^ 14 + α ^ 7 + 1) = α ^ 21 - 1 := by ring
-        _ = 0 := sub_eq_zero.mpr hα21)).resolve_left (sub_ne_zero.mpr hα7_ne)
-    rw [show Polynomial.eval₂ ι (α ^ 7) M₇ = 0 by simpa [M₇, X, ← pow_mul] using h14,
-      mul_zero, zero_mul]
-  · have h27 : α ^ 27 = α ^ 6 := by rw [hprim.pow_mod 27, hprim.pow_mod 6]
-    rw [show Polynomial.eval₂ ι (α ^ 9) M₉ = 0 by
-      simpa [M₉, X, ← pow_mul, h27, add_comm (α ^ 6)] using h961, mul_zero]
 
 /-- Non-vacuity and sharpness witness for `roos21CyclicCode_exact_params_and_ht_gap`: over a
 concrete characteristic-`2` extension field with a primitive `21`-st root of unity, `roos21GenPoly`
@@ -579,26 +488,65 @@ theorem roos21_extension_nonvacuity_and_sharpness :
         ¬ (∀ i ∈ Finset.range (δ - 1), ∀ j ∈ Finset.range (s + 1),
           Polynomial.eval₂ ι (α ^ (b + i * c₁ + j * c₂)) roos21GenPoly = 0)) := by
   have h21 := roos21CyclicCode_exact_params_and_ht_gap.{0}
-  obtain ⟨E, _, ι, α, h2E, hprim, hbase⟩ := exists_roos21_prim_root_witness
-  have hsq : ∀ {x : E}, Polynomial.eval₂ ι x roos21GenPoly = 0 →
-      Polynomial.eval₂ ι (x ^ 2) roos21GenPoly = 0 := fun hx => by
-    rw [zmod2_eval₂_sq_test ι h2E, hx, zero_pow (by decide)]
-  have h1 := hbase 1 (by decide)
-  have h3 := hbase 3 (by decide)
-  have h7 := hbase 7 (by decide)
-  have h9 := hbase 9 (by decide)
+  set X := (Polynomial.X : Polynomial (ZMod 2))
+  let M₁ : Polynomial (ZMod 2) := X ^ 6 + X ^ 4 + X ^ 2 + X + 1
+  have hfac : roos21GenPoly =
+      M₁ * (X ^ 3 + X ^ 2 + 1) * (X ^ 2 + X + 1) * (X ^ 3 + X + 1) := sub_eq_zero.mp (by
+    rw [show roos21GenPoly - M₁ * (X ^ 3 + X ^ 2 + 1) * (X ^ 2 + X + 1) * (X ^ 3 + X + 1) =
+        -(2 : Polynomial (ZMod 2)) * (X ^ 13 + 2 * X ^ 12 + 3 * X ^ 11 + 4 * X ^ 10 +
+          6 * X ^ 9 + 7 * X ^ 8 + 8 * X ^ 7 + 8 * X ^ 6 + 8 * X ^ 5 + 7 * X ^ 4 +
+          5 * X ^ 3 + 3 * X ^ 2 + X) by
+      dsimp only [M₁, roos21GenPoly, X]
+      ring, two_eq_zero_of_zmod2_hom_test Polynomial.C, neg_zero, zero_mul])
+  obtain ⟨E, _, ι, α, hM₁_root, hα21⟩ := exists_bin_quot_root (p := M₁)
+    ⟨6, by decide, by simp [M₁, X, Polynomial.coeff_X, Polynomial.coeff_one]⟩
+    (dvd_trans ⟨(X ^ 3 + X ^ 2 + 1) * ((X ^ 2 + X + 1) * (X ^ 3 + X + 1)),
+      by rw [hfac, mul_assoc, mul_assoc]⟩ h21.2.1)
+  have h2E : (2 : E) = 0 := two_eq_zero_of_zmod2_hom_test ι
+  have hM₁_ev : α ^ 6 + α ^ 4 + α ^ 2 + α + 1 = 0 := by simpa [M₁, X] using hM₁_root
+  have h961 : α ^ 9 + α ^ 6 + 1 = 0 := by
+    rw [show α ^ 9 + α ^ 6 + 1 = (α ^ 6 + α ^ 4 + α ^ 2 + α + 1) * (α ^ 3 + α + 1) -
+        (2 : E) * (α ^ 7 + α ^ 5 + α ^ 4 + α ^ 3 + α ^ 2 + α) by ring,
+      hM₁_ev, h2E, zero_mul, zero_mul, sub_self]
+  have hα3_ne : α ^ 3 ≠ 1 := fun h3 => by
+    have hα2 : α ^ 2 = 0 := by
+      rw [show α ^ 2 = (α ^ 6 + α ^ 4 + α ^ 2 + α + 1) - (α ^ 3 - 1) * (α ^ 3 + α + 1) -
+          (2 : E) * (α + 1) by ring,
+        hM₁_ev, h3, h2E, sub_self, zero_mul, zero_mul, sub_zero, sub_zero]
+    simp [eq_zero_of_pow_eq_zero hα2] at h3
+  have hα7_ne : α ^ 7 ≠ 1 := fun h7 => by
+    have h41 : α * (α ^ 3 - 1) = 0 := by
+      rw [show α * (α ^ 3 - 1) = (α ^ 6 + α ^ 4 + α ^ 2 + α + 1) - (α ^ 9 + α ^ 6 + 1) +
+          α ^ 2 * (α ^ 7 - 1) - (2 : E) * α by ring,
+        hM₁_ev, h961, h7, h2E, sub_self, sub_self, mul_zero, zero_mul, add_zero, sub_zero]
+    exact hα3_ne (sub_eq_zero.mp ((mul_eq_zero.mp h41).resolve_left fun h0 => by simp [h0] at h7))
+  have hprim : IsPrimitiveRootOfOrder α 21 :=
+    isPrimitiveRootOfOrder_of_pow_ne_one_dvd hα21 fun d hd hlt => by
+      rcases (show d = 1 ∨ d = 3 ∨ d = 7 from
+        (by decide : ∀ d : Fin 21, d.val ∣ 21 → d.val = 1 ∨ d.val = 3 ∨ d.val = 7) ⟨d, hlt⟩ hd)
+        with rfl | rfl | rfl
+      · exact fun h1 => hα3_ne ((congrArg (· ^ 3) (pow_one α ▸ h1)).trans (one_pow 3))
+      · exact hα3_ne
+      · exact hα7_ne
+  have h1 : Polynomial.eval₂ ι α roos21GenPoly = 0 := by simp [hfac, hM₁_root]
+  have h3 : Polynomial.eval₂ ι (α ^ 3) roos21GenPoly = 0 := by
+    simp [hfac, X, ← pow_mul, h961]
   refine ⟨E, inferInstance, ι, α, hprim, fun i hi j hj => ?_, h21.2.2.2.2.2 ι hprim⟩
-  have hi4 : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
-  have hj2 : j = 0 ∨ j = 1 := by omega
-  rcases hi4 with rfl | rfl | rfl | rfl <;> rcases hj2 with rfl | rfl
-  · exact h1
-  · simpa only [← pow_mul] using hsq h3
-  · simpa only [← pow_mul] using hsq h1
-  · exact h7
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;>
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl
+  · simpa only [zero_mul, add_zero, pow_one] using h1
+  · simpa only [← pow_mul] using zmod2_eval₂_sq_eq_zero ι h3
+  · simpa only [← pow_mul] using zmod2_eval₂_sq_eq_zero ι h1
+  · have h14 : α ^ 14 + α ^ 7 + 1 = 0 :=
+      (mul_eq_zero.mp (by rw [show (α ^ 7 - 1) * (α ^ 14 + α ^ 7 + 1) = α ^ 21 - 1 by ring,
+        hα21, sub_self])).resolve_left (sub_ne_zero.mpr hα7_ne)
+    simp [hfac, X, ← pow_mul, h14]
   · exact h3
-  · simpa only [← pow_mul] using hsq (hsq (hsq h1))
-  · simpa only [← pow_mul] using hsq (hsq h1)
-  · exact h9
+  · simpa only [← pow_mul] using
+      zmod2_eval₂_sq_eq_zero ι (zmod2_eval₂_sq_eq_zero ι (zmod2_eval₂_sq_eq_zero ι h1))
+  · simpa only [← pow_mul] using zmod2_eval₂_sq_eq_zero ι (zmod2_eval₂_sq_eq_zero ι h1)
+  · simp [hfac, X, ← pow_mul,
+      show α ^ 27 = α ^ 6 by rw [hprim.pow_mod 27, hprim.pow_mod 6], add_comm (α ^ 6), h961]
 
 /-! ### 4. Concrete `𝔽_8` (`CharP 2`), `ZMod 7`, and `ℚ` Sugiyama / BM–Forney decoding witnesses -/
 
@@ -613,86 +561,28 @@ public theorem gf8_char2_two_error_decode_witness :
       sugiyamaKeySolve 2 (bchSyndromePoly loc 1 2 (cw + err)) =
         (bchErrorLocator loc err, bchErrorEvaluator loc 1 err) := by
   have hham := ham7_cyclic_dual_and_idempotents
-  have hdeg3 : ham7GenPoly.natDegree = 3 := by
-    apply le_antisymm
-    · refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun k hk => ?_
-      simp only [ham7GenPoly, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_X,
-        Polynomial.coeff_one, ite_eq_right (by omega : k ≠ 3), ite_eq_right (by omega : 1 ≠ k),
-        ite_eq_right (by omega : k ≠ 0), add_zero]
-    · refine Polynomial.le_natDegree_of_ne_zero ?_
-      simp only [ham7GenPoly, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_X,
-        Polynomial.coeff_one]
-      decide
-  have hne_top : Ideal.span ({ham7GenPoly} : Set (Polynomial (ZMod 2))) ≠ ⊤ := by
-    intro htop
-    have hd1 : ham7GenPoly ∣ 1 := Ideal.mem_span_singleton.mp (htop ▸ Submodule.mem_top)
-    have hle := Polynomial.natDegree_le_of_dvd hd1 one_ne_zero
-    rw [hdeg3, Polynomial.natDegree_one] at hle
-    omega
-  obtain ⟨𝔪, h𝔪_max, hle_𝔪⟩ := Ideal.exists_le_maximal _ hne_top
-  have : 𝔪.IsMaximal := h𝔪_max
-  let E := Polynomial (ZMod 2) ⧸ 𝔪
-  let : Field E := Ideal.Quotient.field 𝔪
+  obtain ⟨E, _, ι, α, hroot, hα7⟩ := exists_bin_quot_root (p := ham7GenPoly)
+    ⟨3, by decide, by simp [ham7GenPoly, Polynomial.coeff_X, Polynomial.coeff_one]⟩ hham.2.1
   let : DecidableEq E := Classical.decEq E
-  let ι : ZMod 2 →+* E := (Ideal.Quotient.mk 𝔪).comp Polynomial.C
-  let α : E := Ideal.Quotient.mk 𝔪 Polynomial.X
-  have h2E : (2 : E) = 0 := by
-    have h2z : (2 : ZMod 2) = 0 := by decide
-    calc (2 : E) = ι 2 := by rw [map_ofNat]
-      _ = 0 := by rw [h2z, map_zero]
-  have hham_mem : ham7GenPoly ∈ 𝔪 := hle_𝔪 (Ideal.subset_span (Set.mem_singleton _))
-  have hα3 : α ^ 3 + α + 1 = 0 := by
-    have h0 : Ideal.Quotient.mk 𝔪 ham7GenPoly = 0 := Ideal.Quotient.eq_zero_iff_mem.mpr hham_mem
-    simpa only [ham7GenPoly, map_add, map_pow, map_one] using h0
-  have hα7 : α ^ 7 = 1 := by
-    rcases hham.right.left with ⟨q, hq⟩
-    have h0 : Ideal.Quotient.mk 𝔪 (Polynomial.X ^ 7 - 1 : Polynomial (ZMod 2)) = 0 :=
-      Ideal.Quotient.eq_zero_iff_mem.mpr (hq ▸ 𝔪.mul_mem_right q hham_mem)
-    rw [map_sub, map_pow, map_one] at h0
-    exact sub_eq_zero.mp h0
-  have hα_ne0 : α ≠ 0 := fun h0 => by
-    rw [h0, zero_pow (by decide), zero_add, zero_add] at hα3
-    exact one_ne_zero hα3
-  have hα_ne1 : α ≠ 1 := fun h1 => by
+  have h2E : (2 : E) = 0 := two_eq_zero_of_zmod2_hom_test ι
+  have hα3 : α ^ 3 + α + 1 = 0 := by simpa [ham7GenPoly] using hroot
+  have hα_ne1 : α ≠ 1 := fun h1 => one_ne_zero (by
     rw [h1, one_pow] at hα3
-    have h11 : (1 : E) + 1 + 1 = 1 := by
-      calc (1 : E) + 1 + 1 = 2 + 1 := by ring
-        _ = 1 := by rw [h2E, zero_add]
-    exact one_ne_zero (h11.symm.trans hα3)
-  have hα_pow_ne1 : ∀ k : ℕ, 1 ≤ k → k < 7 → α ^ k ≠ 1 := by
-    intro k hk1 hk7 hkpow
-    have hinv7 : ∀ r : Fin 7, r.val ≠ 0 → ∃ u : Fin 7, (r.val * u.val) % 7 = 1 := by decide
-    obtain ⟨u, hu⟩ := hinv7 ⟨k, hk7⟩ (by dsimp only; omega)
-    have h1 : α = 1 := by
-      calc α = α ^ 1 := (pow_one α).symm
-        _ = α ^ ((k * u.val) % 7) := by rw [hu]
-        _ = α ^ (k * u.val) := by
-            conv_rhs => rw [← Nat.div_add_mod (k * u.val) 7, pow_add, pow_mul, hα7, one_pow,
-              one_mul]
-        _ = (α ^ k) ^ u.val := pow_mul α k u.val
-        _ = 1 := by rw [hkpow, one_pow]
-    exact hα_ne1 h1
+    rw [show (1 : E) + 1 + 1 = (2 : E) + 1 by ring, h2E, zero_add] at hα3
+    exact hα3)
+  have hprim : IsPrimitiveRootOfOrder α 7 :=
+    isPrimitiveRootOfOrder_of_pow_ne_one_dvd hα7 fun d hd hlt => by
+      have hd1 : d = 1 := (by decide : ∀ d : Fin 7, d.val ∣ 7 → d.val = 1) ⟨d, hlt⟩ hd
+      simpa [hd1] using hα_ne1
+  have hα_ne0 : α ≠ 0 := hprim.ne_zero (by decide)
   let loc : Fin 7 → E := fun i => α ^ i.val
   let cw : Fin 7 → E := fun _ => 1
   let err : Fin 7 → E := fun i => if i = ⟨1, by decide⟩ then α else if i = ⟨5, by decide⟩ then
     α ^ 2 else 0
   have hloc_ne : ∀ i : Fin 7, loc i ≠ 0 := fun i => pow_ne_zero i.val hα_ne0
-  have hloc_inj : Function.Injective loc := by
-    intro i j hij
-    dsimp only [loc] at hij
-    apply Fin.ext
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have hpow : α ^ (j.val - i.val) = 1 := by
-        have hm : α ^ i.val * α ^ (j.val - i.val) = α ^ i.val * 1 := by
-          rw [← pow_add, Nat.add_sub_of_le (le_of_lt hlt), mul_one, hij]
-        exact mul_left_cancel₀ (pow_ne_zero _ hα_ne0) hm
-      exact hα_pow_ne1 (j.val - i.val) (by omega) (by have := j.isLt; omega) hpow
-    · have hpow : α ^ (i.val - j.val) = 1 := by
-        have hm : α ^ j.val * α ^ (i.val - j.val) = α ^ j.val * 1 := by
-          rw [← pow_add, Nat.add_sub_of_le (le_of_lt hgt), mul_one, hij]
-        exact mul_left_cancel₀ (pow_ne_zero _ hα_ne0) hm
-      exact hα_pow_ne1 (i.val - j.val) (by omega) (by have := i.isLt; omega) hpow
+  have hloc_inj : Function.Injective loc := fun i j hij => by
+    have hmod := (hprim.pow_eq_iff (by decide) i.val j.val).mp hij
+    exact Fin.ext (by rwa [Nat.mod_eq_of_lt i.isLt, Nat.mod_eq_of_lt j.isLt] at hmod)
   have hcw : IsAlternantBCHWord loc 1 2 cw := by
     intro j
     have hsum : (∑ i : Fin 7, cw i * loc i ^ (1 + j.val)) =
@@ -702,14 +592,13 @@ public theorem gf8_char2_two_error_decode_witness :
       dsimp only [cw, loc]
       rw [one_mul, ← pow_mul, mul_comm i.val, pow_mul]
     rw [hsum]
-    have hne1 : α ^ (1 + j.val) ≠ 1 := hα_pow_ne1 (1 + j.val) (by omega) (by have := j.isLt; omega)
+    have hne1 : α ^ (1 + j.val) ≠ 1 :=
+      hprim.pow_ne_one (1 + j.val) (by omega) (lt_trans (Nat.add_lt_add_left j.isLt 1) (by decide))
     have hprod : (∑ i ∈ Finset.range 7, (α ^ (1 + j.val)) ^ i) * (α ^ (1 + j.val) - 1) = 0 := by
-      have hgeom :
-          (∑ i ∈ Finset.range 7, (α ^ (1 + j.val)) ^ i) * (α ^ (1 + j.val) - 1) =
-            (α ^ (1 + j.val)) ^ 7 - 1 := by
-        simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty]
-        ring
-      rw [hgeom, ← pow_mul, mul_comm (1 + j.val) 7, pow_mul, hα7, one_pow, sub_self]
+      rw [show (∑ i ∈ Finset.range 7, (α ^ (1 + j.val)) ^ i) * (α ^ (1 + j.val) - 1) =
+            (α ^ (1 + j.val)) ^ 7 - 1 by
+          simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty]
+          ring, ← pow_mul, mul_comm (1 + j.val) 7, pow_mul, hα7, one_pow, sub_self]
     exact (mul_eq_zero.mp hprod).resolve_right (sub_ne_zero.mpr hne1)
   have hwt : cyclicWordWeight err = 2 := by
     unfold cyclicWordWeight

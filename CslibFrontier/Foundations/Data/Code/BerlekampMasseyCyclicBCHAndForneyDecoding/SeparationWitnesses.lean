@@ -451,25 +451,6 @@ private theorem qr17_eval₂_eq_zero_or_comp {E : Type v} [Field E] (ι : ZMod 2
     sub_ne_zero.mpr (by simpa only [pow_one] using hγ.pow_ne_one 1 (by decide) (by decide))
   exact (mul_eq_zero.mp h0).imp_left fun h => (mul_eq_zero.mp h).resolve_left hne1
 
-private theorem qr17_no_bch_ap4_poly {E : Type v} [Field E] (ι : ZMod 2 →+* E) {α : E}
-    (hα : IsPrimitiveRootOfOrder α 17) (b c : ℕ) (hcop : Nat.Coprime c 17) :
-    ¬ (∀ i ∈ Finset.range 4,
-      Polynomial.eval₂ ι (α ^ (b + i * c)) qr17GenPoly = 0) := by
-  obtain ⟨hmon1, hdeg1, hmon2, hdeg2, _, _⟩ := qr17_factor_X_pow_sub_one
-  intro hall
-  rcases qr17_eval₂_eq_zero_or_comp ι hα with h1 | h2
-  · exact qr17_no_bch_ap4 b c hcop fun i hi =>
-      qr17_eval₂_eq_zero_imp_mem_Z17 ι hα hmon1 hdeg1 h1 (hall i hi)
-  · have hβ : IsPrimitiveRootOfOrder (α ^ 3) 17 := hα.pow_of_coprime (by decide) (by decide)
-    have h1β : Polynomial.eval₂ ι (α ^ 3) qr17GenPoly = 0 :=
-      (qr17_eval₂_eq_zero_or_comp ι hβ).resolve_right fun h3 =>
-        (by decide : (3 % 17) ∉ ({1, 2, 4, 8, 9, 13, 15, 16} : Finset ℕ))
-          (qr17_eval₂_eq_zero_imp_mem_Z17 ι hα hmon2 hdeg2 h2 h3)
-    refine qr17_no_bch_ap4 (6 * b) (6 * c) ((by decide : Nat.Coprime 6 17).mul_left hcop)
-      fun i hi => qr17_eval₂_eq_zero_imp_mem_Z17 ι hβ hmon1 hdeg1 h1β ?_
-    rw [show 6 * b + i * (6 * c) = 6 * (b + i * c) by ring, primRoot_pow_mul_inv hα (by decide)]
-    exact hall i hi
-
 /-- Exact `[17, 9, 5]_2` theorem and strict Hartmann–Tzeng > coprime BCH separation:
 `qr17GenPoly` generates a `[17, 9, 5]_2` binary cyclic code (certified via Hartmann–Tzeng at
 `b = 1, c₁ = 1, c₂ = 7, δ = 3, s = 2`), whereas across every field extension `ι : ZMod 2 →+* E`
@@ -486,14 +467,26 @@ theorem qr17CyclicCode_exact_params_and_bch_gap :
         ∀ b c : ℕ, Nat.Coprime c 17 →
           ¬ (∀ i ∈ Finset.range 4,
             Polynomial.eval₂ ι (α ^ (b + i * c)) qr17GenPoly = 0) := by
-  obtain ⟨hmon, hdeg, _, _, hqr_sum, hfac⟩ := qr17_factor_X_pow_sub_one
+  obtain ⟨hmon1, hdeg1, hmon2, hdeg2, hqr_sum, hfac⟩ := qr17_factor_X_pow_sub_one
   have hdvd : qr17GenPoly ∣ (Polynomial.X ^ 17 - 1) :=
-    ⟨(Polynomial.X - 1) * qr17CompPoly, by rw [hfac]; ring⟩
-  exact ⟨hmon, hdvd, by rw [finrank_cyclicCodeOfGen (by decide) qr17GenPoly hmon hdvd, hdeg],
-    qr17_minWeight_lb hdeg hdvd,
+    ⟨(Polynomial.X - 1) * qr17CompPoly, by rw [hfac, mul_right_comm, mul_comm]⟩
+  refine ⟨hmon1, hdvd, by rw [finrank_cyclicCodeOfGen (by decide) qr17GenPoly hmon1 hdvd, hdeg1],
+    qr17_minWeight_lb hdeg1 hdvd,
     exists_cyclicCodeOfGen_word_of_sum_X_pow {8, 5, 4, 3, 0} (by decide) (by decide)
       (by rw [← hqr_sum]),
-    qr17_no_bch_ap4_poly⟩
+    fun {_} _ ι {α} hα b c hcop hall => ?_⟩
+  rcases qr17_eval₂_eq_zero_or_comp ι hα with h1 | h2
+  · exact qr17_no_bch_ap4 b c hcop fun i hi =>
+      qr17_eval₂_eq_zero_imp_mem_Z17 ι hα hmon1 hdeg1 h1 (hall i hi)
+  · have hβ : IsPrimitiveRootOfOrder (α ^ 3) 17 := hα.pow_of_coprime (by decide)
+    have h1β : Polynomial.eval₂ ι (α ^ 3) qr17GenPoly = 0 :=
+      (qr17_eval₂_eq_zero_or_comp ι hβ).resolve_right fun h3 =>
+        (by decide : (3 % 17) ∉ ({1, 2, 4, 8, 9, 13, 15, 16} : Finset ℕ))
+          (qr17_eval₂_eq_zero_imp_mem_Z17 ι hα hmon2 hdeg2 h2 h3)
+    refine qr17_no_bch_ap4 (6 * b) (6 * c) ((by decide : Nat.Coprime 6 17).mul_left hcop)
+      fun i hi => qr17_eval₂_eq_zero_imp_mem_Z17 ι hβ hmon1 hdeg1 h1β ?_
+    rw [show 6 * b + i * (6 * c) = 6 * (b + i * c) by ring, primRoot_pow_mul_inv hα (by decide)]
+    exact hall i hi
 
 /-! ### Binary `[21, 7, 8]_2` cyclic code (Roos > coprime Hartmann–Tzeng) -/
 
@@ -543,10 +536,54 @@ private theorem roos21_ht_impossible_of_check {r₁ r₂ b c₂ : ℕ}
   exact ⟨i, List.mem_range.mp hi, j, List.mem_range.mp hj,
     Bool.eq_false_iff.mpr (by simpa using h4)⟩
 
+private noncomputable def roos21M1Poly : Polynomial (ZMod 2) :=
+  Polynomial.X ^ 6 + Polynomial.X ^ 4 + Polynomial.X ^ 2 + Polynomial.X + 1
+
+private noncomputable def roos21M5Poly : Polynomial (ZMod 2) :=
+  Polynomial.X ^ 6 + Polynomial.X ^ 5 + Polynomial.X ^ 4 + Polynomial.X ^ 2 + 1
+
+private theorem roos21_factor_X_pow_sub_one :
+    roos21M5Poly.Monic ∧ roos21M5Poly.natDegree = 6 ∧
+      (Polynomial.X : Polynomial (ZMod 2)) ^ 21 - 1 =
+        (Polynomial.X - 1) * roos21GenPoly * roos21M5Poly ∧
+      (Polynomial.X : Polynomial (ZMod 2)) ^ 21 - 1 =
+        (Polynomial.X ^ 7 - 1) * (Polynomial.X ^ 2 + Polynomial.X + 1) *
+          roos21M1Poly * roos21M5Poly := by
+  have h2 := poly_zmod2_two_eq_zero
+  set X := (Polynomial.X : Polynomial (ZMod 2))
+  have hM5_sum : roos21M5Poly =
+      ∑ k ∈ ({6, 5, 4, 2, 0} : Finset ℕ), (Polynomial.X : Polynomial (ZMod 2)) ^ k := by
+    rw [Finset.sum_insert (by decide), Finset.sum_insert (by decide),
+      Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton,
+      pow_zero, roos21M5Poly]
+    simp only [add_assoc]
+  obtain ⟨hM5_mon, hM5_deg⟩ : roos21M5Poly.Monic ∧ roos21M5Poly.natDegree = 6 :=
+    hM5_sum ▸ monic_and_natDegree_sum_X_pow {6, 5, 4, 2, 0} 6 (by decide) (by decide)
+  have hfac1 : X ^ 21 - 1 = (X - 1) * roos21GenPoly * roos21M5Poly := by
+    apply sub_eq_zero.mp
+    calc X ^ 21 - 1 - (X - 1) * roos21GenPoly * roos21M5Poly
+        = (2 : Polynomial (ZMod 2)) * (-X ^ 17 - X ^ 12 + X ^ 11 + X ^ 9 - X ^ 8 + X ^ 5) := by
+            dsimp only [roos21GenPoly, roos21M5Poly, X]
+            ring
+      _ = 0 := by rw [h2, zero_mul]
+  have h14 : X ^ 14 + X ^ 7 + 1 = (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly := by
+    apply sub_eq_zero.mp
+    calc X ^ 14 + X ^ 7 + 1 - (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly
+        = (2 : Polynomial (ZMod 2)) *
+            (-(X ^ 13 + 2 * X ^ 12 + 2 * X ^ 11 + 3 * X ^ 10 + 3 * X ^ 9 + 5 * X ^ 8 +
+              4 * X ^ 7 + 5 * X ^ 6 + 3 * X ^ 5 + 3 * X ^ 4 + 2 * X ^ 3 + 2 * X ^ 2 + X)) := by
+            dsimp only [roos21M1Poly, roos21M5Poly, X]
+            ring
+      _ = 0 := by rw [h2, zero_mul]
+  have hfac2 : X ^ 21 - 1 = (X ^ 7 - 1) * (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly := by
+    calc X ^ 21 - 1 = (X ^ 7 - 1) * (X ^ 14 + X ^ 7 + 1) := by ring
+      _ = (X ^ 7 - 1) * ((X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly) := by rw [h14]
+      _ = (X ^ 7 - 1) * (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly := by ring
+  exact ⟨hM5_mon, hM5_deg, hfac1, hfac2⟩
+
 private theorem roos21_monic_and_dvd :
     roos21GenPoly.Monic ∧ roos21GenPoly.natDegree = 14 ∧
       roos21GenPoly ∣ (Polynomial.X ^ 21 - 1) := by
-  have h2 := poly_zmod2_two_eq_zero
   have hsum : roos21GenPoly =
       ∑ k ∈ ({14, 11, 10, 9, 7, 6, 5, 1, 0} : Finset ℕ),
         (Polynomial.X : Polynomial (ZMod 2)) ^ k := by
@@ -558,19 +595,8 @@ private theorem roos21_monic_and_dvd :
     simp only [add_assoc]
   obtain ⟨hmon, hdeg⟩ : roos21GenPoly.Monic ∧ roos21GenPoly.natDegree = 14 :=
     hsum ▸ monic_and_natDegree_sum_X_pow {14, 11, 10, 9, 7, 6, 5, 1, 0} 14 (by decide) (by decide)
-  have hdvd : roos21GenPoly ∣ (Polynomial.X ^ 21 - 1) := by
-    set X := (Polynomial.X : Polynomial (ZMod 2))
-    refine ⟨X ^ 7 + X ^ 4 + X ^ 3 + X ^ 2 + X + 1, ?_⟩
-    apply sub_eq_zero.mp
-    calc X ^ 21 - 1 - roos21GenPoly * (X ^ 7 + X ^ 4 + X ^ 3 + X ^ 2 + X + 1)
-        = (2 : Polynomial (ZMod 2)) *
-            (-(X ^ 18 + X ^ 17 + X ^ 16 + X ^ 15 + 2 * X ^ 14 + 2 * X ^ 13 + 2 * X ^ 12 +
-              2 * X ^ 11 + 2 * X ^ 10 + 2 * X ^ 9 + 2 * X ^ 8 + 2 * X ^ 7 +
-              X ^ 6 + X ^ 5 + X ^ 4 + X ^ 3 + X ^ 2 + X + 1)) := by
-            dsimp only [roos21GenPoly, X]
-            ring
-      _ = 0 := by rw [h2, zero_mul]
-  exact ⟨hmon, hdeg, hdvd⟩
+  obtain ⟨_, _, hfac1, _⟩ := roos21_factor_X_pow_sub_one
+  exact ⟨hmon, hdeg, ⟨(Polynomial.X - 1) * roos21M5Poly, by rw [hfac1, mul_right_comm, mul_comm]⟩⟩
 
 private theorem z21_gcd_mul_witness :
     ∀ d : Fin 21, 1 ≤ d.val →
@@ -824,85 +850,18 @@ private theorem roos21_ht_gap :
   rw [hgrid3 i hi j hj] at hfalse
   exact Bool.noConfusion hfalse
 
-private noncomputable def roos21M1Poly : Polynomial (ZMod 2) :=
-  Polynomial.X ^ 6 + Polynomial.X ^ 4 + Polynomial.X ^ 2 + Polynomial.X + 1
-
-private noncomputable def roos21M5Poly : Polynomial (ZMod 2) :=
-  Polynomial.X ^ 6 + Polynomial.X ^ 5 + Polynomial.X ^ 4 + Polynomial.X ^ 2 + 1
-
-private theorem roos21_factor_X_pow_sub_one :
-    roos21M5Poly.Monic ∧ roos21M5Poly.natDegree = 6 ∧
-      (Polynomial.X : Polynomial (ZMod 2)) ^ 21 - 1 =
-        (Polynomial.X - 1) * roos21GenPoly * roos21M5Poly ∧
-      (Polynomial.X : Polynomial (ZMod 2)) ^ 21 - 1 =
-        (Polynomial.X ^ 7 - 1) * (Polynomial.X ^ 2 + Polynomial.X + 1) *
-          roos21M1Poly * roos21M5Poly := by
-  have h2 := poly_zmod2_two_eq_zero
-  set X := (Polynomial.X : Polynomial (ZMod 2))
-  have hM5_sum : roos21M5Poly =
-      ∑ k ∈ ({6, 5, 4, 2, 0} : Finset ℕ), (Polynomial.X : Polynomial (ZMod 2)) ^ k := by
-    rw [Finset.sum_insert (by decide), Finset.sum_insert (by decide),
-      Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton,
-      pow_zero, roos21M5Poly]
-    simp only [add_assoc]
-  obtain ⟨hM5_mon, hM5_deg⟩ : roos21M5Poly.Monic ∧ roos21M5Poly.natDegree = 6 :=
-    hM5_sum ▸ monic_and_natDegree_sum_X_pow {6, 5, 4, 2, 0} 6 (by decide) (by decide)
-  have hfac1 : X ^ 21 - 1 = (X - 1) * roos21GenPoly * roos21M5Poly := by
-    apply sub_eq_zero.mp
-    calc X ^ 21 - 1 - (X - 1) * roos21GenPoly * roos21M5Poly
-        = (2 : Polynomial (ZMod 2)) * (-X ^ 17 - X ^ 12 + X ^ 11 + X ^ 9 - X ^ 8 + X ^ 5) := by
-            dsimp only [roos21GenPoly, roos21M5Poly, X]
-            ring
-      _ = 0 := by rw [h2, zero_mul]
-  have h14 : X ^ 14 + X ^ 7 + 1 = (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly := by
-    apply sub_eq_zero.mp
-    calc X ^ 14 + X ^ 7 + 1 - (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly
-        = (2 : Polynomial (ZMod 2)) *
-            (-(X ^ 13 + 2 * X ^ 12 + 2 * X ^ 11 + 3 * X ^ 10 + 3 * X ^ 9 + 5 * X ^ 8 +
-              4 * X ^ 7 + 5 * X ^ 6 + 3 * X ^ 5 + 3 * X ^ 4 + 2 * X ^ 3 + 2 * X ^ 2 + X)) := by
-            dsimp only [roos21M1Poly, roos21M5Poly, X]
-            ring
-      _ = 0 := by rw [h2, zero_mul]
-  have hfac2 : X ^ 21 - 1 = (X ^ 7 - 1) * (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly := by
-    calc X ^ 21 - 1 = (X ^ 7 - 1) * (X ^ 14 + X ^ 7 + 1) := by ring
-      _ = (X ^ 7 - 1) * ((X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly) := by rw [h14]
-      _ = (X ^ 7 - 1) * (X ^ 2 + X + 1) * roos21M1Poly * roos21M5Poly := by ring
-  exact ⟨hM5_mon, hM5_deg, hfac1, hfac2⟩
-
-private theorem roos21_eval₂_M5_of_M1 {E : Type v} [Field E] (ι : ZMod 2 →+* E) {α : E}
-    (hα : IsPrimitiveRootOfOrder α 21) (hM1 : Polynomial.eval₂ ι α roos21M1Poly = 0) :
-    Polynomial.eval₂ ι (α ^ 20) roos21M5Poly = 0 := by
-  have hprod : α ^ 6 * Polynomial.eval₂ ι (α ^ 20) roos21M5Poly = 0 := by
-    have hmul : α ^ 6 * Polynomial.eval₂ ι (α ^ 20) roos21M5Poly =
-        α ^ 126 + α ^ 106 + α ^ 86 + α ^ 46 + α ^ 6 := by
-      simp only [roos21M5Poly, Polynomial.eval₂_add, Polynomial.eval₂_X_pow, Polynomial.eval₂_one]
-      ring
-    rw [hmul, hα.pow_mod 126, hα.pow_mod 106, hα.pow_mod 86, hα.pow_mod 46]
-    have hM1' : α ^ 6 + α ^ 4 + α ^ 2 + α + 1 = 0 := by
-      simpa only [roos21M1Poly, Polynomial.eval₂_add, Polynomial.eval₂_X_pow,
-        Polynomial.eval₂_X, Polynomial.eval₂_one] using hM1
-    simpa only [show 126 % 21 = 0 by decide, show 106 % 21 = 1 by decide,
-      show 86 % 21 = 2 by decide, show 46 % 21 = 4 by decide, pow_zero, pow_one,
-      add_comm, add_left_comm, add_assoc] using hM1'
-  exact (mul_eq_zero.mp hprod).resolve_left (pow_ne_zero 6 (hα.ne_zero (by decide)))
-
-private theorem roos21_eval₂_M1_of_M5 {E : Type v} [Field E] (ι : ZMod 2 →+* E) {α : E}
-    (hα : IsPrimitiveRootOfOrder α 21) (hM5 : Polynomial.eval₂ ι α roos21M5Poly = 0) :
-    Polynomial.eval₂ ι (α ^ 20) roos21M1Poly = 0 := by
-  have hprod : α ^ 6 * Polynomial.eval₂ ι (α ^ 20) roos21M1Poly = 0 := by
-    have hmul : α ^ 6 * Polynomial.eval₂ ι (α ^ 20) roos21M1Poly =
-        α ^ 126 + α ^ 86 + α ^ 46 + α ^ 26 + α ^ 6 := by
-      simp only [roos21M1Poly, Polynomial.eval₂_add, Polynomial.eval₂_X_pow,
-        Polynomial.eval₂_X, Polynomial.eval₂_one]
-      ring
-    rw [hmul, hα.pow_mod 126, hα.pow_mod 86, hα.pow_mod 46, hα.pow_mod 26]
-    have hM5' : α ^ 6 + α ^ 5 + α ^ 4 + α ^ 2 + 1 = 0 := by
-      simpa only [roos21M5Poly, Polynomial.eval₂_add, Polynomial.eval₂_X_pow,
-        Polynomial.eval₂_one] using hM5
-    simpa only [show 126 % 21 = 0 by decide, show 86 % 21 = 2 by decide,
-      show 46 % 21 = 4 by decide, show 26 % 21 = 5 by decide, pow_zero,
-      add_comm, add_left_comm, add_assoc] using hM5'
-  exact (mul_eq_zero.mp hprod).resolve_left (pow_ne_zero 6 (hα.ne_zero (by decide)))
+private theorem roos21_eval₂_M1_eq_mul_M5 {E : Type v} [CommRing E] (ι : ZMod 2 →+* E) {α : E}
+    (hα : IsPrimitiveRootOfOrder α 21) :
+    Polynomial.eval₂ ι α roos21M1Poly = α ^ 6 * Polynomial.eval₂ ι (α ^ 20) roos21M5Poly := by
+  have hmul : α ^ 6 * Polynomial.eval₂ ι (α ^ 20) roos21M5Poly =
+      α ^ 126 + α ^ 106 + α ^ 86 + α ^ 46 + α ^ 6 := by
+    simp only [roos21M5Poly, Polynomial.eval₂_add, Polynomial.eval₂_X_pow, Polynomial.eval₂_one]
+    ring
+  rw [hmul, hα.pow_mod 126, hα.pow_mod 106, hα.pow_mod 86, hα.pow_mod 46]
+  simp only [roos21M1Poly, Polynomial.eval₂_add, Polynomial.eval₂_X_pow, Polynomial.eval₂_X,
+    Polynomial.eval₂_one, show 126 % 21 = 0 by decide, show 106 % 21 = 1 by decide,
+    show 86 % 21 = 2 by decide, show 46 % 21 = 4 by decide, pow_zero, pow_one]
+  ring
 
 private theorem roos21_eval₂_eq_zero_imp_mem_Z21 {E : Type v} [Field E] (ι : ZMod 2 →+* E)
     {α : E} (hα : IsPrimitiveRootOfOrder α 21) (hM1 : Polynomial.eval₂ ι α roos21M1Poly = 0)
@@ -910,7 +869,9 @@ private theorem roos21_eval₂_eq_zero_imp_mem_Z21 {E : Type v} [Field E] (ι : 
     k % 21 ∈ ({1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 14, 15, 16, 18} : Finset ℕ) := by
   obtain ⟨hmon, hdeg, _⟩ := roos21_monic_and_dvd
   obtain ⟨hM5_mon, hM5_deg, hfac1, _⟩ := roos21_factor_X_pow_sub_one
-  have hM5_20 : Polynomial.eval₂ ι (α ^ 20) roos21M5Poly = 0 := roos21_eval₂_M5_of_M1 ι hα hM1
+  have hM5_20 : Polynomial.eval₂ ι (α ^ 20) roos21M5Poly = 0 :=
+    (mul_eq_zero.mp ((roos21_eval₂_M1_eq_mul_M5 ι hα).symm.trans hM1)).resolve_left
+      (pow_ne_zero 6 (hα.ne_zero (by decide)))
   have hO5_frob : ∀ e ∈ ({5, 10, 13, 17, 19, 20} : Finset ℕ),
       ∃ r : Fin 6, (20 * 2 ^ r.val) % 21 = e % 21 := by decide
   have hM5_only : ∀ m : ℕ, Polynomial.eval₂ ι (α ^ m) roos21M5Poly = 0 →
@@ -933,40 +894,6 @@ private theorem roos21_eval₂_eq_zero_imp_mem_Z21 {E : Type v} [Field E] (ι : 
     fun h => he_bounds.2.2 (hM5_only e h)
   exact (mul_eq_zero.mp ((mul_eq_zero.mp h0).resolve_right hM5_ne)).resolve_left hne1
 
-private theorem roos21_ht_gap_poly {E : Type v} [Field E] (ι : ZMod 2 →+* E) {α : E}
-    (hα : IsPrimitiveRootOfOrder α 21) (b c₁ c₂ δ s : ℕ) (hδ : 2 ≤ δ) (hge : 7 ≤ δ + s)
-    (hc₁ : Nat.Coprime c₁ 21) (hc₂ : Nat.Coprime c₂ 21) :
-    ¬ (∀ i ∈ Finset.range (δ - 1), ∀ j ∈ Finset.range (s + 1),
-      Polynomial.eval₂ ι (α ^ (b + i * c₁ + j * c₂)) roos21GenPoly = 0) := by
-  obtain ⟨_, _, _, hcyclo⟩ := roos21_factor_X_pow_sub_one
-  have hM1_or_M5 :
-      Polynomial.eval₂ ι α roos21M1Poly = 0 ∨ Polynomial.eval₂ ι α roos21M5Poly = 0 := by
-    have h0 := eval₂_X_pow_sub_one_eq_zero ι hα.pow_eq_one
-    rw [hcyclo, Polynomial.eval₂_mul, Polynomial.eval₂_mul, Polynomial.eval₂_mul,
-      Polynomial.eval₂_sub, Polynomial.eval₂_X_pow, Polynomial.eval₂_one,
-      Polynomial.eval₂_add, Polynomial.eval₂_add, Polynomial.eval₂_X_pow,
-      Polynomial.eval₂_X, Polynomial.eval₂_one] at h0
-    have h7ne : α ^ 7 - 1 ≠ 0 := sub_ne_zero.mpr (hα.pow_ne_one 7 (by decide) (by decide))
-    have h3ne : α ^ 2 + α + 1 ≠ 0 := fun h => by
-      have h3 : α ^ 3 - 1 = (α - 1) * (α ^ 2 + α + 1) := by ring
-      rw [h, mul_zero] at h3
-      exact hα.pow_ne_one 3 (by decide) (by decide) (sub_eq_zero.mp h3)
-    exact (mul_eq_zero.mp h0).imp_left fun h =>
-      (mul_eq_zero.mp h).resolve_left (mul_ne_zero h7ne h3ne)
-  intro hall
-  rcases hM1_or_M5 with hM1 | hM5
-  · exact roos21_ht_gap b c₁ c₂ δ s hδ hge hc₁ hc₂ fun i hi j hj =>
-      roos21_eval₂_eq_zero_imp_mem_Z21 ι hα hM1 (hall i hi j hj)
-  · have hβ : IsPrimitiveRootOfOrder (α ^ 20) 21 := hα.pow_of_coprime (by decide) (by decide)
-    have hM1β := roos21_eval₂_M1_of_M5 ι hα hM5
-    refine roos21_ht_gap (20 * b) (20 * c₁) (20 * c₂) δ s hδ hge
-      ((by decide : Nat.Coprime 20 21).mul_left hc₁)
-      ((by decide : Nat.Coprime 20 21).mul_left hc₂) fun i hi j hj =>
-      roos21_eval₂_eq_zero_imp_mem_Z21 ι hβ hM1β ?_
-    have hmul : 20 * b + i * (20 * c₁) + j * (20 * c₂) = 20 * (b + i * c₁ + j * c₂) := by ring
-    rw [hmul, primRoot_pow_mul_inv hα (by decide)]
-    exact hall i hi j hj
-
 /-- Exact `[21, 7, 8]_2` theorem and strict Roos > coprime Hartmann–Tzeng gap: `roos21GenPoly`
 generates a `[21, 7, 8]_2` binary cyclic code (certified via Roos at `b = 3, c₁ = 1, c₂ = 4,
 δ = 3, s = 5, k = ![0, 1, 2, 3, 5, 6]` and achieved by `(X + 1) * roos21GenPoly`), whereas across
@@ -986,8 +913,39 @@ theorem roos21CyclicCode_exact_params_and_ht_gap :
           ¬ (∀ i ∈ Finset.range (δ - 1), ∀ j ∈ Finset.range (s + 1),
             Polynomial.eval₂ ι (α ^ (b + i * c₁ + j * c₂)) roos21GenPoly = 0) := by
   obtain ⟨hmon, hdeg, hdvd⟩ := roos21_monic_and_dvd
-  have hfin : Module.finrank (ZMod 2) (cyclicCodeOfGen 21 roos21GenPoly) = 7 := by
-    rw [finrank_cyclicCodeOfGen (by decide) roos21GenPoly hmon hdvd, hdeg]
-  exact ⟨hmon, hdvd, hfin, roos21_minWeight_lb, roos21_weight8_witness, roos21_ht_gap_poly⟩
+  obtain ⟨_, _, _, hcyclo⟩ := roos21_factor_X_pow_sub_one
+  refine ⟨hmon, hdvd, by rw [finrank_cyclicCodeOfGen (by decide) roos21GenPoly hmon hdvd, hdeg],
+    roos21_minWeight_lb, roos21_weight8_witness,
+    fun {_} _ ι {α} hα b c₁ c₂ δ s hδ hge hc₁ hc₂ hall => ?_⟩
+  have hM1_or_M5 :
+      Polynomial.eval₂ ι α roos21M1Poly = 0 ∨ Polynomial.eval₂ ι α roos21M5Poly = 0 := by
+    have h0 := eval₂_X_pow_sub_one_eq_zero ι hα.pow_eq_one
+    rw [hcyclo, Polynomial.eval₂_mul, Polynomial.eval₂_mul, Polynomial.eval₂_mul,
+      Polynomial.eval₂_sub, Polynomial.eval₂_X_pow, Polynomial.eval₂_one,
+      Polynomial.eval₂_add, Polynomial.eval₂_add, Polynomial.eval₂_X_pow,
+      Polynomial.eval₂_X, Polynomial.eval₂_one] at h0
+    have h7ne : α ^ 7 - 1 ≠ 0 := sub_ne_zero.mpr (hα.pow_ne_one 7 (by decide) (by decide))
+    have h3ne : α ^ 2 + α + 1 ≠ 0 := fun h => by
+      have h3 : α ^ 3 - 1 = (α - 1) * (α ^ 2 + α + 1) := by ring
+      rw [h, mul_zero] at h3
+      exact hα.pow_ne_one 3 (by decide) (by decide) (sub_eq_zero.mp h3)
+    exact (mul_eq_zero.mp h0).imp_left fun h =>
+      (mul_eq_zero.mp h).resolve_left (mul_ne_zero h7ne h3ne)
+  rcases hM1_or_M5 with hM1 | hM5
+  · exact roos21_ht_gap b c₁ c₂ δ s hδ hge hc₁ hc₂ fun i hi j hj =>
+      roos21_eval₂_eq_zero_imp_mem_Z21 ι hα hM1 (hall i hi j hj)
+  · have hβ : IsPrimitiveRootOfOrder (α ^ 20) 21 := hα.pow_of_coprime (by decide)
+    have hM1β : Polynomial.eval₂ ι (α ^ 20) roos21M1Poly = 0 := by
+      rw [roos21_eval₂_M1_eq_mul_M5 ι hβ,
+        show (α ^ 20) ^ 20 = α by
+          rw [← pow_mul, hα.pow_mod, show 20 * 20 % 21 = 1 by decide, pow_one],
+        hM5, mul_zero]
+    refine roos21_ht_gap (20 * b) (20 * c₁) (20 * c₂) δ s hδ hge
+      ((by decide : Nat.Coprime 20 21).mul_left hc₁)
+      ((by decide : Nat.Coprime 20 21).mul_left hc₂) fun i hi j hj =>
+      roos21_eval₂_eq_zero_imp_mem_Z21 ι hβ hM1β ?_
+    have hmul : 20 * b + i * (20 * c₁) + j * (20 * c₂) = 20 * (b + i * c₁ + j * c₂) := by ring
+    rw [hmul, primRoot_pow_mul_inv hα (by decide)]
+    exact hall i hi j hj
 
 end Cslib.Code.BerlekampMasseyBCHForney
