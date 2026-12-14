@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan and Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Aviv Bar Natan, Christian Reitwiessner
 -/
@@ -29,8 +29,8 @@ summing over the tape.
 
 This is the Boolean network replay step of the physical communication construction in
 [OpenAI][OpenAI2026MatrixExponentNineFourths], accompanying source
-`OAI.LinearAlgebra.MatrixExponent.Diagonal.Physical`, lines 20–45, 80–198,
-250–260, and 469–490 at commit `3344da59991ed94f9ba711217b29c1d760badfa6`.
+`OAI.LinearAlgebra.MatrixExponent.Diagonal.Physical`, lines 20–45, 80–204,
+250–262, and 458–490 at commit `3344da59991ed94f9ba711217b29c1d760badfa6`.
 The Lean construction uses arbitrary commutative semirings and retains exterior wires.
 Its view width is the number of processors times the number of slots per link, which
 fits within the source's `n / 4` tape width.
@@ -98,12 +98,8 @@ theorem view_address (u : Fin r) (bits : ProcessorLink r × Fin c → Bool)
 
 /-- The all-zero tape gives an all-zero view at each processor. -/
 theorem view_zero (u : Fin r) :
-    view (c := c) u (fun _ => false) = fun _ => false := by
-  funext a
-  by_cases ha : a ∈ Set.range (localAddress u)
-  · obtain ⟨s, rfl⟩ := ha
-    exact (localAddress u).injective.extend_apply _ _ s
-  · exact Function.extend_apply' _ _ _ ha
+    view (c := c) u (fun _ => false) = fun _ => false :=
+  Function.extend_const (localAddress u) false
 
 end ProcessorLink
 
