@@ -18,7 +18,8 @@ import Mathlib.Data.List.GetD
 
 Orient a tile's entry and exit arcs according to the directed patch template.
 On the variable fan, join consecutive tiles sharing a slot using the rail segment
-between their boundary terminals.
+between their boundary terminals. Distinct such links have disjoint supports, including
+when one tile supplies an exit for one link and an entry for the other.
 -/
 
 public section
@@ -91,6 +92,36 @@ def PlacedPatch.exitArc (tile : PlacedPatch V) (i : Fin tile.instruction.portCou
       (2 * i.val + 1) :=
   tile.orient _ (patchTemplate_port_edges _ i).2
 
+private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
+    (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
+    (hu : w ≠ u) (hv : w ≠ v) :
+    realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∉
+      support arc.route := by
+  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
+  rw [support_eq]
+  intro h
+  have ends := tile.planar.avoidsVertices i.val i.isLt w hw h
+  rw [edge] at ends
+  exact ends.elim hu hv
+
+private theorem PlacedPatch.Arc.disjoint_of_endpoints {tile : PlacedPatch V} {u v w z : ℕ}
+    (r : tile.Arc u v) (s : tile.Arc w z)
+    (apart : ∀ k, (k = u ∨ k = v) → (k = w ∨ k = z) → False) :
+    Disjoint (support r.route) (support s.route) := by
+  obtain ⟨i, ei, sri⟩ := r.listedSupport
+  obtain ⟨j, ej, ssj⟩ := s.listedSupport
+  have ne : i.val ≠ j.val := by
+    intro h
+    have eq : i = j := Fin.ext h
+    subst j
+    exact apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst (ei.symm.trans ej)))
+  rw [sri, ssj]
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨k, _, hr, hs, _⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt ne p hp hq
+  rw [ei] at hr
+  rw [ej] at hs
+  exact apart k hr hs
+
 private theorem fanPatch_rail_position (F : Formula n) (lane : Fin (grouped F).length)
     (upper : Bool) :
     Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane) (2 + upper.toNat) =
@@ -110,41 +141,49 @@ private def fanVariablePort (F : Formula n) (a : Fin (grouped F).length) :
     Fin (fanPatch F a).instruction.portCount :=
   ⟨1, by change 1 < 2; decide⟩
 
+/-- The tile arc entering from the lower terminal of the signed variable rail. -/
+def fanVariableEntryArc (F : Formula n) (a : Fin (grouped F).length) :
+    (fanPatch F a).Arc 2 11 :=
+  (fanPatch F a).entryArc (fanVariablePort F a)
+
+/-- The tile arc leaving through the upper terminal of the signed variable rail. -/
+def fanVariableExitArc (F : Formula n) (a : Fin (grouped F).length) :
+    (fanPatch F a).Arc 8 3 :=
+  (fanPatch F a).exitArc (fanVariablePort F a)
+
 private theorem fanExit_on_rail (F : Formula n) (a : Fin (grouped F).length) :
-    ((fanPatch F a).exitArc (fanVariablePort F a)).route.getLast? =
+    (fanVariableExitArc F a).route.getLast? =
       some (fanRailPoint F a true) :=
-  ((fanPatch F a).exitArc (fanVariablePort F a)).finish.trans
+  (fanVariableExitArc F a).finish.trans
     (congrArg some (fanPatch_rail_position F a true))
 
 private theorem fanEntry_on_rail (F : Formula n) (a : Fin (grouped F).length) :
-    ((fanPatch F a).entryArc (fanVariablePort F a)).route.head? =
+    (fanVariableEntryArc F a).route.head? =
       some (fanRailPoint F a false) :=
-  ((fanPatch F a).entryArc (fanVariablePort F a)).start.trans
+  (fanVariableEntryArc F a).start.trans
     (congrArg some (fanPatch_rail_position F a false))
 
 /-- The fan rail with its two tile arcs, oriented from the lower tile's exit to
 the higher tile's entry. -/
 def fanTileLinkRoute (F : Formula n) (a b : Fin (grouped F).length) : Route :=
-  ((fanPatch F a).exitArc (fanVariablePort F a)).route ++ (fanRail F a b).tail ++
-    ((fanPatch F b).entryArc (fanVariablePort F b)).route.tail
+  (fanVariableExitArc F a).route ++ (fanRail F a b).tail ++
+    (fanVariableEntryArc F b).route.tail
 
 /-- The joined route occupies exactly the rail segment and its two chosen tile routes. -/
 theorem fanTileLinkRoute_support (F : Formula n) (a b : Fin (grouped F).length) :
-    ∃ x ∈ (placedFanTile F a).routes, ∃ y ∈ (placedFanTile F b).routes,
-      support (fanTileLinkRoute F a b) = support x ∪ support (fanRail F a b) ∪ support y := by
-  let x := (fanPatch F a).exitArc (fanVariablePort F a)
-  let y := (fanPatch F b).entryArc (fanVariablePort F b)
+    support (fanTileLinkRoute F a b) =
+      support (fanVariableExitArc F a).route ∪ support (fanRail F a b) ∪
+        support (fanVariableEntryArc F b).route := by
+  let x := fanVariableExitArc F a
+  let y := fanVariableEntryArc F b
   let mid := fanRail F a b
   have hx : x.route.getLast? = some (fanRailPoint F a true) := fanExit_on_rail F a
   have hy : y.route.head? = some (fanRailPoint F b false) := fanEntry_on_rail F b
   have hm : mid.head? = some (fanRailPoint F a true) := rfl
   have endMid : (x.route ++ mid.tail).getLast? = some (fanRailPoint F b false) :=
     (last_join hx hm).trans rfl
-  obtain ⟨xr, hxr, sx⟩ := x.supporting_route
-  obtain ⟨yr, hyr, sy⟩ := y.supporting_route
-  refine ⟨xr, hxr, yr, hyr, ?_⟩
   change support (x.route ++ mid.tail ++ y.route.tail) = _
-  rw [support_join endMid hy, support_join hx hm, sx, sy]
+  rw [support_join endMid hy, support_join hx hm]
 
 /-- Joining consecutive fan tiles gives a simple orthogonal route with the two
 internal port vertices as its endpoints. -/
@@ -154,8 +193,8 @@ theorem fanTileLinkRoute_valid (F : Formula n) (a b : Fin (grouped F).length)
     r.head? = some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F a) 8) ∧
       r.getLast? = some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F b) 11) ∧
       IsOrthogonal r ∧ IsSimple r := by
-  let x := (fanPatch F a).exitArc (fanVariablePort F a)
-  let y := (fanPatch F b).entryArc (fanVariablePort F b)
+  let x := fanVariableExitArc F a
+  let y := fanVariableEntryArc F b
   let mid := fanRail F a b
   let first := x.route ++ mid.tail
   have hab : a < b := by change a.val < b.val; omega
@@ -190,6 +229,81 @@ theorem fanTileLinkRoute_valid (F : Formula n) (a b : Fin (grouped F).length)
   simp only [first, List.head?_append, x.start, Option.some_or]
   rfl
 
+private theorem fanArc_disjoint_of_lt (F : Formula n) {a b : Fin (grouped F).length}
+    (hab : a < b) {u v w z : ℕ} (r : (fanPatch F a).Arc u v) (s : (fanPatch F b).Arc w z) :
+    Disjoint (support r.route) (support s.route) := by
+  obtain ⟨rr, hr, sr⟩ := r.supporting_route
+  obtain ⟨rs, hs, ss⟩ := s.supporting_route
+  rw [sr, ss]
+  exact placedFanTile_disjoint F a b hab hr hs
+
+private theorem fanRail_disjoint_fanArc (F : Formula n) (a b c : Fin (grouped F).length)
+    (adjacent : a.val + 1 = b.val) {u v : ℕ} (arc : (fanPatch F c).Arc u v)
+    (avoidStart : c = a → 3 ≠ u ∧ 3 ≠ v) (avoidEnd : c = b → 2 ≠ u ∧ 2 ≠ v) :
+    Disjoint (support (fanRail F a b)) (support arc.route) := by
+  obtain ⟨r, hr, support_eq⟩ := arc.supporting_route
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  rcases fanRail_tile_contact F a b c adjacent hr hp (support_eq ▸ hq) with
+    ⟨ha, hpa⟩ | ⟨hb, hpb⟩
+  · have ⟨hu, hv⟩ := avoidStart ha
+    have hm : 3 ∈ (patchTemplateGraph (fanPatch F c).instruction).vertices := by
+      change 3 ∈ ExclusiveOr.slabGraph.vertices
+      rw [ExclusiveOr.slabGraph_vertices]
+      decide
+    apply arc.avoids hm hu hv
+    change p = realPoint (fanRailPoint F a true) at hpa
+    subst c
+    change realPoint (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F a) 3) ∈ _
+    rw [show Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F a) 3 =
+      fanRailPoint F a true from fanPatch_rail_position F a true]
+    exact hpa ▸ hq
+  · have ⟨hu, hv⟩ := avoidEnd hb
+    have hm : 2 ∈ (patchTemplateGraph (fanPatch F c).instruction).vertices := by
+      change 2 ∈ ExclusiveOr.slabGraph.vertices
+      rw [ExclusiveOr.slabGraph_vertices]
+      decide
+    apply arc.avoids hm hu hv
+    change p = realPoint (fanRailPoint F b false) at hpb
+    subst c
+    change realPoint (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F b) 2) ∈ _
+    rw [show Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F b) 2 =
+      fanRailPoint F b false from fanPatch_rail_position F b false]
+    exact hpb ▸ hq
+
+/-- Routes joining different consecutive fan lanes are disjoint. If two joins use
+the same middle tile, they use its disjoint entry and exit arcs. -/
+theorem fanTileLinkRoute_disjoint (F : Formula n) {a b c d : Fin (grouped F).length}
+    (first : a.val + 1 = b.val) (second : c.val + 1 = d.val) (order : a < c) :
+    Disjoint (support (fanTileLinkRoute F a b)) (support (fanTileLinkRoute F c d)) := by
+  have hab : a < b := by change a.val < b.val; omega
+  have hcd : c < d := by change c.val < d.val; omega
+  have hbc : b ≤ c := by
+    have h := order
+    change a.val < c.val at h
+    change b.val ≤ c.val
+    omega
+  have had := order.trans hcd
+  have hbd := hbc.trans_lt hcd
+  rw [fanTileLinkRoute_support, fanTileLinkRoute_support]
+  simp only [Set.disjoint_union_left, Set.disjoint_union_right, and_assoc]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact fanArc_disjoint_of_lt F order (fanVariableExitArc F a) (fanVariableExitArc F c)
+  · exact fanRail_disjoint_fanArc F a b c first (fanVariableExitArc F c)
+      (fun e => (order.ne e.symm).elim) (fun _ => by decide)
+  · rcases lt_or_eq_of_le hbc with h | rfl
+    · exact fanArc_disjoint_of_lt F h (fanVariableEntryArc F b) (fanVariableExitArc F c)
+    · apply (fanVariableEntryArc F b).disjoint_of_endpoints (fanVariableExitArc F b)
+      rintro _ (rfl | rfl) <;> decide
+  · exact (fanRail_disjoint_fanArc F c d a second (fanVariableExitArc F a)
+      (fun e => (order.ne e).elim) (fun e => (had.ne e).elim)).symm
+  · exact fanRail_disjoint F hab hbc hcd
+  · exact (fanRail_disjoint_fanArc F c d b second (fanVariableEntryArc F b)
+      (fun _ => by decide) (fun e => (hbd.ne e).elim)).symm
+  · exact fanArc_disjoint_of_lt F had (fanVariableExitArc F a) (fanVariableEntryArc F d)
+  · exact fanRail_disjoint_fanArc F a b d first (fanVariableEntryArc F d)
+      (fun e => (had.ne e.symm).elim) (fun e => (hbd.ne e.symm).elim)
+  · exact fanArc_disjoint_of_lt F hbd (fanVariableEntryArc F b) (fanVariableEntryArc F d)
+
 private theorem fanArc_point_bounds (F : Formula n) (a : Fin (grouped F).length)
     {u v : ℕ} (arc : (fanPatch F a).Arc u v) {p : Point} (hp : p ∈ arc.route) :
     0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
@@ -209,8 +323,8 @@ theorem fanTileLinkRoute_point_bounds (F : Formula n) (a b : Fin (grouped F).len
     {p : Point} (hp : p ∈ fanTileLinkRoute F a b) :
     0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
       0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n : ℕ) := by
-  let x := (fanPatch F a).exitArc (fanVariablePort F a)
-  let y := (fanPatch F b).entryArc (fanVariablePort F b)
+  let x := fanVariableExitArc F a
+  let y := fanVariableEntryArc F b
   change p ∈ x.route ++ [fanRailPoint F b false] ++ y.route.tail at hp
   simp only [List.mem_append, List.mem_singleton] at hp
   rcases hp with (hp | rfl) | hp
@@ -291,16 +405,18 @@ theorem fanTileLinkRoute_draws_arc (F : Formula n) (a b : Fin (grouped F).length
     rw [(fanTileLinkRoute_valid F a b adjacent).2.1]
     exact hp.trans (fanTile_drawingPosition F b false)
 
--- A repeated signed literal gives consecutive tiles on the same variable rail.
+-- The two joins for three copies of a literal use disjoint stubs in the middle tile.
 private example :
     let F : Formula 1 := [fun _ => (0, true)]
-    let a : Fin (grouped F).length := ⟨1, by decide⟩
-    let b : Fin (grouped F).length := ⟨2, by decide⟩
-    IsSimple (fanTileLinkRoute F a b) ∧
+    let a : Fin (grouped F).length := ⟨0, by decide⟩
+    let b : Fin (grouped F).length := ⟨1, by decide⟩
+    let c : Fin (grouped F).length := ⟨2, by decide⟩
+    let r := fanTileLinkRoute F b c
+    IsSimple r ∧ Disjoint (support (fanTileLinkRoute F a b)) (support r) ∧
       ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
-        (gridVertexPositions F)[u]? = (fanTileLinkRoute F a b).head? ∧
-        (gridVertexPositions F)[v]? = (fanTileLinkRoute F a b).getLast? := by
-  intro F a b
-  exact ⟨(fanTileLinkRoute_valid F a b rfl).2.2.2, fanTileLinkRoute_draws_arc F a b rfl rfl⟩
+        (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[v]? = r.getLast? := by
+  intro F a b c r
+  exact ⟨(fanTileLinkRoute_valid F b c rfl).2.2.2, fanTileLinkRoute_disjoint F rfl rfl (by decide),
+    fanTileLinkRoute_draws_arc F b c rfl rfl⟩
 
 end Cslib.Complexity.Plesnik.Layout
