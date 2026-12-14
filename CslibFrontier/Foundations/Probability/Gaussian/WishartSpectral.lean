@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 import CslibFrontier.Foundations.Probability.Gaussian.Gordon
 import CslibFrontier.Foundations.Probability.Gaussian.LipschitzConcentration
+import CslibFrontier.Foundations.Probability.Gaussian.Moments
+import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.MeasureTheory.Constructions.HaarToSphere
 import Mathlib.MeasureTheory.Integral.Gamma
 import Mathlib.Probability.Distributions.Gaussian.Fernique
@@ -30,8 +32,8 @@ The proof combines:
 2. Gordon's and Sudakov–Fernique's Gaussian comparison theorems
    (`ProbabilityTheory.gordon_comparison`) bounding the expected largest and negative-smallest
    singular values by `√R + √r` and `√r - √R`;
-3. Sharp `1`-Lipschitz Gaussian concentration
-   (`ProbabilityTheory.measureReal_stdGaussian_mean_add_lt`) yielding the exact `exp (-t² / 2)`
+3. Sharp `1`-Lipschitz Gaussian concentration (`ProbabilityTheory.hasSubgaussianMGF_stdGaussian`
+   and `ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`) yielding the exact `exp (-t² / 2)`
    tails.
 
 In Mathlib's standard covariance convention (`wishartLaw R S` for `Z ∼ gaussianRows (Fin R) S`),
@@ -48,7 +50,7 @@ Adapted natively to Mathlib's `ProbabilityTheory.stdGaussian`, `Matrix.PosSemide
   `ProbabilityTheory.sqrt_sub_integral_norm_stdGaussian_anti`: second moment, Cauchy–Schwarz
   upper bound, and dimension monotonicity of `√n - E ‖g‖` under `stdGaussian E`.
 * `ProbabilityTheory.gaussianMatrix_extremeSingular_tail`: Davidson–Szarek extreme singular value
-  tail bounds (`< exp (-t² / 2)` for `0 < t`, `r ≤ R`).
+  tail bounds (`< exp (-t² / 2)` for all `R, r : ℕ` and `0 < t`).
 * `ProbabilityTheory.wishartLaw_loewner_tail`: upper and lower Loewner-order tail bounds for
   `wishartLaw R S` (`S.PosSemidef`, Paper 4, §2.3, Lemma 2.8(c)).
 -/
@@ -69,42 +71,17 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDim
 theorem integral_norm_sq_stdGaussian :
     ∫ x, ‖x‖ ^ 2 ∂stdGaussian E = finrank ℝ E := by
   let b := stdOrthonormalBasis ℝ E
-  have hmp : MeasurePreserving b.repr.symm
-      (stdGaussian (EuclideanSpace ℝ (Fin (finrank ℝ E)))) (stdGaussian E) :=
-    ⟨b.repr.symm.continuous.measurable, stdGaussian_map b.repr.symm⟩
-  have hpi : MeasurePreserving (WithLp.toLp 2)
-      (Measure.pi fun _ : Fin (finrank ℝ E) => gaussianReal 0 1)
-      (stdGaussian (EuclideanSpace ℝ (Fin (finrank ℝ E)))) :=
-    ⟨by fun_prop, map_pi_eq_stdGaussian⟩
-  have hcomp := hmp.comp hpi
-  rw [← hcomp.map_eq, integral_map hcomp.measurable.aemeasurable (by fun_prop)]
-  have hnorm (z : Fin (finrank ℝ E) → ℝ) :
-      ‖b.repr.symm (WithLp.toLp 2 z)‖ ^ 2 = ∑ i, z i ^ 2 := by
-    rw [b.repr.symm.norm_map, EuclideanSpace.norm_sq_eq]
-    simp only [Real.norm_eq_abs, sq_abs]
-  simp_rw [Function.comp_apply, hnorm]
-  rw [integral_finsetSum _ fun i _ => ?_]
-  · have hcoord (i : Fin (finrank ℝ E)) :
-        ∫ z, z i ^ 2 ∂Measure.pi (fun _ : Fin (finrank ℝ E) => gaussianReal 0 1) = 1 := by
-      have heval : MeasurePreserving (Function.eval i)
-          (Measure.pi fun _ : Fin (finrank ℝ E) => gaussianReal 0 1) (gaussianReal 0 1) :=
-        measurePreserving_eval _ i
-      have hsq : ∫ z, z i ^ 2 ∂Measure.pi (fun _ : Fin (finrank ℝ E) => gaussianReal 0 1) =
-          ∫ t : ℝ, t ^ 2 ∂gaussianReal 0 1 := by
-        conv_rhs => rw [← heval.map_eq]
-        exact (integral_map heval.measurable.aemeasurable
-          (continuous_pow 2).aestronglyMeasurable).symm
-      rw [hsq]
-      have hvar := variance_id_gaussianReal (μ := (0 : ℝ)) (v := 1)
-      rw [variance_eq_integral measurable_id.aemeasurable] at hvar
-      simp only [id_eq, integral_id_gaussianReal, sub_zero, NNReal.coe_one] at hvar
-      exact hvar
-    simp [hcoord]
-  · have heval : MeasurePreserving (Function.eval i)
-        (Measure.pi fun _ : Fin (finrank ℝ E) => gaussianReal 0 1) (gaussianReal 0 1) :=
-      measurePreserving_eval _ i
-    exact heval.integrable_comp_of_integrable
-      (by simpa using (IsGaussian.memLp_two_id (μ := gaussianReal 0 1)).integrable_sq)
+  have hmp (i : Fin (finrank ℝ E)) :
+      MeasurePreserving (fun x : E => ⟪b i, x⟫) (stdGaussian E) (gaussianReal 0 1) :=
+    ⟨by fun_prop, stdGaussian_map_inner_unit (b.orthonormal.1 i)⟩
+  simp_rw [← b.sum_sq_inner_right]
+  rw [integral_finsetSum _ fun i _ => by
+    simpa [Function.comp_def] using (hmp i).integrable_comp_of_integrable
+      (by simpa using (IsGaussian.memLp_two_id (μ := gaussianReal 0 1)).integrable_sq)]
+  have hcoord (i : Fin (finrank ℝ E)) : ∫ x, ⟪b i, x⟫ ^ 2 ∂stdGaussian E = 1 := by
+    rw [← integral_sq_gaussianReal, ← (hmp i).map_eq,
+      integral_map (hmp i).measurable.aemeasurable (continuous_pow 2).aestronglyMeasurable]
+  simp [hcoord]
 
 /-- Cauchy–Schwarz bound on the expected Euclidean norm: `E[‖x‖] ≤ √(finrank ℝ E)`. -/
 theorem integral_norm_stdGaussian_le :
@@ -169,17 +146,18 @@ private theorem integral_norm_stdGaussian_eq {k : ℕ} (hk : finrank ℝ E = k +
   rw [gaussNormMean, eq_div_iff (gaussRadMom_pos k).ne', hmean, gaussRadMom, gaussRadMom]
   linear_combination (-∫ y in Ioi (0 : ℝ), y ^ (k + 1) * exp (-y ^ 2 / 2)) * hmass
 
+private theorem gaussNormMean_mul (m : ℕ) : gaussNormMean m * gaussNormMean (m + 1) = m + 1 := by
+  have h1 := (gaussRadMom_pos m).ne'
+  have h2 := (gaussRadMom_pos (m + 1)).ne'
+  rw [gaussNormMean, gaussNormMean, gaussRadMom_add_two]
+  field_simp
+
 private theorem gaussNormMean_sq_le_sharp (k : ℕ) :
     gaussNormMean k ^ 2 ≤ k + 1 / 2 + 0.15 / (k + 1) := by
   have hm_pos (m : ℕ) : 0 < gaussNormMean m := div_pos (gaussRadMom_pos _) (gaussRadMom_pos _)
-  have hm_mul (m : ℕ) : gaussNormMean m * gaussNormMean (m + 1) = m + 1 := by
-    have h1 := (gaussRadMom_pos m).ne'
-    have h2 := (gaussRadMom_pos (m + 1)).ne'
-    rw [gaussNormMean, gaussNormMean, gaussRadMom_add_two]
-    field_simp
   have hm_add2 (m : ℕ) : gaussNormMean (m + 2) = (m + 2) / (m + 1) * gaussNormMean m := by
     refine mul_left_cancel₀ (hm_pos (m + 1)).ne' ?_
-    rw [hm_mul (m + 1), mul_left_comm, mul_comm (gaussNormMean _), hm_mul m]
+    rw [gaussNormMean_mul (m + 1), mul_left_comm, mul_comm (gaussNormMean _), gaussNormMean_mul m]
     push_cast
     field_simp
     ring
@@ -226,11 +204,6 @@ private theorem gaussNormMean_step (k : ℕ) :
     √(k + 1 + 1 : ℝ) - gaussNormMean (k + 1) ≤ √(k + 1 : ℝ) - gaussNormMean k := by
   have hk := k.cast_nonneg (α := ℝ)
   have hm_pos : 0 < gaussNormMean k := div_pos (gaussRadMom_pos _) (gaussRadMom_pos _)
-  have hm_mul : gaussNormMean k * gaussNormMean (k + 1) = k + 1 := by
-    have h1 := (gaussRadMom_pos k).ne'
-    have h2 := (gaussRadMom_pos (k + 1)).ne'
-    rw [gaussNormMean, gaussNormMean, gaussRadMom_add_two]
-    field_simp
   set x := √(k + 1 : ℝ)
   set y := √(k + 1 + 1 : ℝ)
   set c := 0.15 / (k + 1 : ℝ)
@@ -241,9 +214,10 @@ private theorem gaussNormMean_step (k : ℕ) :
     exact le_sqrt_of_sq_le (by linarith)
   have hc_le : c ≤ 0.15 := div_le_self (by norm_num) (by linarith)
   have hc_mul : c * (k + 1) = 0.15 := div_mul_cancel₀ _ (by positivity)
+  have hsq : gaussNormMean k ^ 2 ≤ k + 1 / 2 + c := gaussNormMean_sq_le_sharp k
   have hmean_le : gaussNormMean k ≤ (1 / 2 - c) * (x + y) := by
     refine le_of_sq_le_sq ?_ (mul_nonneg (by linarith) (by positivity))
-    calc gaussNormMean k ^ 2 ≤ k + 1 / 2 + c := gaussNormMean_sq_le_sharp k
+    calc gaussNormMean k ^ 2 ≤ k + 1 / 2 + c := hsq
       _ ≤ (1 / 2 - c) ^ 2 * (4 * k + 17 / 3) := by nlinarith [mul_nonneg hk (sq_nonneg c)]
       _ ≤ (1 / 2 - c) ^ 2 * (x + y) ^ 2 := by
           have hxy : 4 * (k : ℝ) + 17 / 3 ≤ (x + y) ^ 2 := by linarith
@@ -252,9 +226,8 @@ private theorem gaussNormMean_step (k : ℕ) :
   have hgap : gaussNormMean k * (y - x) ≤ 1 / 2 - c := by
     refine le_of_mul_le_mul_right (le_of_eq_of_le ?_ hmean_le) (by positivity)
     linear_combination gaussNormMean k * (hy2 - hx2)
-  have hsq : gaussNormMean k ^ 2 ≤ k + 1 / 2 + c := gaussNormMean_sq_le_sharp k
   refine le_of_mul_le_mul_left ?_ hm_pos
-  nlinarith [hm_mul, hsq, hgap]
+  nlinarith [gaussNormMean_mul k, hsq, hgap]
 
 /-- The gap `√n - E[‖g‖]` for a standard Gaussian vector decreases with dimension `n ≥ 1`. -/
 theorem sqrt_sub_integral_norm_stdGaussian_anti {E' : Type*} [NormedAddCommGroup E']
@@ -324,19 +297,10 @@ private theorem iSup_add_inner_sphere {F : Type*} [NormedAddCommGroup F] [InnerP
       ⟨‖w‖⁻¹ • w, by simp [norm_smul, hw]⟩ ?_
     simp [real_inner_smul_left, sq, hw]
 
-private abbrev DSample (R r : ℕ) : Type :=
-  WithLp 2 (Euclid (Fin R × Fin r) × WithLp 2 (Euclid (Fin r) × Euclid (Fin R)))
-
-private noncomputable def matrixPt (u : Euclid (Fin r)) (v : Euclid (Fin R)) : DSample R r :=
-  WithLp.toLp 2 (outerVec u v, 0)
-
-private noncomputable def vectorPt (u : Euclid (Fin r)) (v : Euclid (Fin R)) : DSample R r :=
-  WithLp.toLp 2 (0, WithLp.toLp 2 (u, v))
-
-private theorem norm_vectorPt_sub_sq {u u' : Euclid (Fin r)} {v v' : Euclid (Fin R)}
+private theorem norm_pair_sub_sq {u u' : Euclid (Fin r)} {v v' : Euclid (Fin R)}
     (hu : ‖u‖ = 1) (hu' : ‖u'‖ = 1) (hv : ‖v‖ = 1) (hv' : ‖v'‖ = 1) :
-    ‖vectorPt u v - vectorPt u' v'‖ ^ 2 =
-      ‖matrixPt u v - matrixPt u' v'‖ ^ 2 + 2 * ((1 - ⟪u, u'⟫) * (1 - ⟪v, v'⟫)) := by
+    ‖WithLp.toLp 2 (u, v) - WithLp.toLp 2 (u', v')‖ ^ 2 =
+      ‖outerVec u v - outerVec u' v'‖ ^ 2 + 2 * ((1 - ⟪u, u'⟫) * (1 - ⟪v, v'⟫)) := by
   have houter (a b : Euclid (Fin r)) (c d : Euclid (Fin R)) :
       ⟪outerVec a c, outerVec b d⟫ = ⟪a, b⟫ * ⟪c, d⟫ := by
     rw [mul_comm ⟪a, b⟫]
@@ -344,8 +308,8 @@ private theorem norm_vectorPt_sub_sq {u u' : Euclid (Fin r)} {v v' : Euclid (Fin
       Fintype.sum_prod_type, Fintype.sum_mul_sum]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     ring
-  simp only [vectorPt, matrixPt, ← real_inner_self_eq_norm_sq, inner_sub_left, inner_sub_right,
-    WithLp.prod_inner_apply, houter, inner_zero_left, real_inner_comm u u', real_inner_comm v v']
+  simp only [← real_inner_self_eq_norm_sq, inner_sub_left, inner_sub_right,
+    WithLp.prod_inner_apply, houter, real_inner_comm u u', real_inner_comm v v']
   simp only [real_inner_self_eq_norm_sq, hu, hu', hv, hv']
   ring
 
@@ -381,35 +345,6 @@ private theorem lipschitz_extremeSing [NeZero r] {ε : ℝ} (hε : ε = 1 ∨ ε
         gcongr
         exact le_extremeSing hε G' (norm_eq_of_mem_sphere u)
 
-private theorem measurePreserving_ofLp_stdGaussian {F₁ F₂ : Type*}
-    [NormedAddCommGroup F₁] [InnerProductSpace ℝ F₁] [FiniteDimensional ℝ F₁]
-    [MeasurableSpace F₁] [BorelSpace F₁]
-    [NormedAddCommGroup F₂] [InnerProductSpace ℝ F₂] [FiniteDimensional ℝ F₂]
-    [MeasurableSpace F₂] [BorelSpace F₂] :
-    MeasurePreserving WithLp.ofLp (stdGaussian (WithLp 2 (F₁ × F₂)))
-      ((stdGaussian F₁).prod (stdGaussian F₂)) := by
-  have hto : MeasurePreserving (WithLp.toLp 2 : F₁ × F₂ → WithLp 2 (F₁ × F₂))
-      ((stdGaussian F₁).prod (stdGaussian F₂)) (stdGaussian (WithLp 2 (F₁ × F₂))) := by
-    have hvol : MeasurePreserving (WithLp.toLp 2 : F₁ × F₂ → WithLp 2 (F₁ × F₂))
-        (volume.prod volume) volume := by
-      simpa [Measure.volume_eq_prod] using WithLp.volume_preserving_toLp (U := F₁) (V := F₂)
-    refine ⟨by fun_prop, Measure.ext fun s hs => ?_⟩
-    rw [Measure.map_apply (by fun_prop) hs, stdGaussian_eq_withDensity, stdGaussian_eq_withDensity,
-      stdGaussian_eq_withDensity, prod_withDensity (by fun_prop) (by fun_prop),
-      withDensity_apply _ (hs.preimage (by fun_prop)), withDensity_apply _ hs,
-      ← hvol.setLIntegral_comp_preimage_emb (MeasurableEquiv.toLp 2 (F₁ × F₂)).measurableEmbedding]
-    congr 1
-    funext p
-    rw [← ENNReal.ofReal_mul (by positivity)]
-    congr 1
-    have hdim : finrank ℝ (WithLp 2 (F₁ × F₂)) = finrank ℝ F₁ + finrank ℝ F₂ := by
-      rw [(WithLp.linearEquiv 2 ℝ (F₁ × F₂)).finrank_eq, finrank_prod]
-    rw [hdim, pow_add, WithLp.prod_norm_sq_eq_of_L2, div_mul_div_comm, ← exp_add]
-    congr 2
-    change -‖p.1‖ ^ 2 / 2 + -‖p.2‖ ^ 2 / 2 = -(‖p.1‖ ^ 2 + ‖p.2‖ ^ 2) / 2
-    ring
-  exact hto.symm (MeasurableEquiv.toLp 2 (F₁ × F₂))
-
 private theorem integral_extremeSing_le [NeZero r] [NeZero R] {ε : ℝ} (hε : ε = 1 ∨ ε = -1) :
     ∫ G, extremeSing ε G ∂stdGaussian (Euclid (Fin R × Fin r)) ≤
       ∫ h, ‖h‖ ∂stdGaussian (Euclid (Fin r)) + ε * ∫ g, ‖g‖ ∂stdGaussian (Euclid (Fin R)) := by
@@ -421,58 +356,55 @@ private theorem integral_extremeSing_le [NeZero r] [NeZero R] {ε : ℝ} (hε : 
     ((finrank_euclideanSpace_fin (𝕜 := ℝ)).symm ▸ NeZero.pos R)
   have : Nonempty Sr := (NormedSpace.sphere_nonempty.2 zero_le_one).to_subtype
   have : Nonempty SR := (NormedSpace.sphere_nonempty.2 zero_le_one).to_subtype
-  have hmat : MeasurePreserving (fun ω : DSample R r => ω.fst) (stdGaussian _) (stdGaussian _) :=
-    measurePreserving_fst.comp measurePreserving_ofLp_stdGaussian
-  have hsnd : MeasurePreserving (fun ω : DSample R r => ω.snd) (stdGaussian _) (stdGaussian _) :=
-    measurePreserving_snd.comp measurePreserving_ofLp_stdGaussian
-  have hs := (measurePreserving_fst.comp measurePreserving_ofLp_stdGaussian).comp hsnd
-  have hl := (measurePreserving_snd.comp measurePreserving_ofLp_stdGaussian).comp hsnd
-  have hint_s := hs.integrable_comp_of_integrable IsGaussian.integrable_fun_id.norm
-  have hint_l := (hl.integrable_comp_of_integrable IsGaussian.integrable_fun_id.norm).const_mul ε
-  have hlip := lipschitz_extremeSing (R := R) (r := r) hε
-  have hmat_c : Continuous (Function.uncurry fun (u : Sr) (v : SR) => matrixPt u.val v.val) :=
-    (WithLp.prod_continuous_toLp 2 _ _).comp (((PiLp.continuous_toLp 2 _).comp
-      (continuous_pi fun p => ((continuous_apply p.1).comp ((PiLp.continuous_ofLp 2 _).comp
+  have hεabs : |ε| = 1 := by rcases hε with rfl | rfl <;> simp
+  have hx_c : Continuous (Function.uncurry fun (u : Sr) (v : SR) => outerVec u.val v.val) :=
+    (PiLp.continuous_toLp 2 _).comp (continuous_pi fun p =>
+      ((continuous_apply p.1).comp ((PiLp.continuous_ofLp 2 _).comp
         (continuous_subtypeVal.comp continuous_snd))).mul ((continuous_apply p.2).comp
-        ((PiLp.continuous_ofLp 2 _).comp (continuous_subtypeVal.comp continuous_fst))))).prodMk
-      continuous_const)
-  have hvec_c : Continuous (Function.uncurry fun (u : Sr) (v : SR) => vectorPt u.val v.val) :=
-    (WithLp.prod_continuous_toLp 2 _ _).comp (continuous_const.prodMk
-      ((WithLp.prod_continuous_toLp 2 _ _).comp ((continuous_subtypeVal.comp continuous_fst).prodMk
-        (continuous_subtypeVal.comp continuous_snd))))
-  rw [← hmat.map_eq, integral_map hmat.measurable.aemeasurable hlip.continuous.aestronglyMeasurable,
-    ← hs.map_eq, integral_map hs.measurable.aemeasurable continuous_norm.aestronglyMeasurable,
-    ← hl.map_eq, integral_map hl.measurable.aemeasurable continuous_norm.aestronglyMeasurable,
-    ← integral_const_mul]
-  refine le_of_le_of_eq ?_ (integral_add hint_s hint_l)
-  refine gordon_comparison (ε := ε) (x := fun (u : Sr) (v : SR) => matrixPt u.val v.val)
-    (y := fun (u : Sr) (v : SR) => vectorPt u.val v.val)
-    (by rcases hε with rfl | rfl <;> simp) hmat_c hvec_c
-    (by simp [matrixPt, vectorPt, WithLp.prod_inner_apply]) (fun u v v' => ?_) (fun u v u' v' => ?_)
-    (hmat.integrable_comp_of_integrable (integrable_of_lipschitz_stdGaussian hlip))
-    (hint_s.add hint_l) (fun ω => le_of_eq ?_) fun ω => ciSup_le fun u => ?_
-  · rw [← sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _), norm_vectorPt_sub_sq (norm_eq_of_mem_sphere u)
-      (norm_eq_of_mem_sphere u) (norm_eq_of_mem_sphere v) (norm_eq_of_mem_sphere v'),
-      real_inner_self_eq_norm_sq, norm_eq_of_mem_sphere]
-    ring
-  · have hu : ⟪u.val, u'.val⟫ ≤ 1 := by
-      simpa [norm_eq_of_mem_sphere] using real_inner_le_norm u.val u'.val
-    have hv : ⟪v.val, v'.val⟫ ≤ 1 := by
-      simpa [norm_eq_of_mem_sphere] using real_inner_le_norm v.val v'.val
-    rw [← sq_le_sq₀ (norm_nonneg _) (norm_nonneg _), norm_vectorPt_sub_sq (norm_eq_of_mem_sphere u)
-      (norm_eq_of_mem_sphere u') (norm_eq_of_mem_sphere v) (norm_eq_of_mem_sphere v')]
-    linarith [mul_nonneg (sub_nonneg.2 hu) (sub_nonneg.2 hv)]
-  · have hnorm (w : Euclid (Fin R)) : ⨆ v : SR, ⟪v.val, w⟫ = ‖w‖ := by
-      simpa using iSup_add_inner_sphere 0 w
-    simp only [matrixPt, WithLp.prod_inner_apply, inner_zero_left, add_zero, inner_outerVec,
-      hnorm, extremeSing]
-    rfl
-  · have hinner : |⟪u.val, ω.snd.fst⟫ - 0| ≤ ‖ω.snd.fst‖ := by
-      simpa [norm_eq_of_mem_sphere] using abs_real_inner_le_norm u.val ω.snd.fst
-    simp only [vectorPt, WithLp.prod_inner_apply, inner_zero_left, zero_add, SR,
-      iSup_add_inner_sphere]
-    change ε * (⟪u.val, ω.snd.fst⟫ + ‖ω.snd.snd‖) ≤ ‖ω.snd.fst‖ + ε * ‖ω.snd.snd‖
-    linarith [sign_mul_le hε hinner]
+        ((PiLp.continuous_ofLp 2 _).comp (continuous_subtypeVal.comp continuous_fst))))
+  have hcmp := gordon_comparison (ε := ε) (x := fun (u : Sr) (v : SR) => outerVec u.val v.val)
+    (y := fun (u : Sr) (v : SR) => WithLp.toLp 2 (u.val, v.val)) hεabs hx_c
+    ((WithLp.prod_continuous_toLp 2 _ _).comp ((continuous_subtypeVal.comp continuous_fst).prodMk
+      (continuous_subtypeVal.comp continuous_snd)))
+    (fun u v v' => le_of_eq <| congrArg (ε * ·) <| (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).1 <|
+      by
+        rw [norm_pair_sub_sq (norm_eq_of_mem_sphere u) (norm_eq_of_mem_sphere u)
+          (norm_eq_of_mem_sphere v) (norm_eq_of_mem_sphere v'), real_inner_self_eq_norm_sq,
+          norm_eq_of_mem_sphere]
+        ring)
+    (fun u v u' v' _ => (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).1 <| by
+      rw [norm_pair_sub_sq (norm_eq_of_mem_sphere u) (norm_eq_of_mem_sphere u')
+        (norm_eq_of_mem_sphere v) (norm_eq_of_mem_sphere v')]
+      have hsub {n : ℕ} (a b : Metric.sphere (0 : Euclid (Fin n)) 1) : 0 ≤ 1 - ⟪a.val, b.val⟫ :=
+        sub_nonneg.2 (by simpa [norm_eq_of_mem_sphere] using real_inner_le_norm a.val b.val)
+      linarith [mul_nonneg (hsub u u') (hsub v v')])
+  have hlhs (G) : (⨆ u : Sr, ε * ⨆ v : SR, ⟪outerVec u.val v.val, G⟫) = extremeSing ε G := by
+    simp only [extremeSing, Sr, inner_outerVec, show ∀ w : Euclid (Fin R),
+      (⨆ v : SR, ⟪v.val, w⟫) = ‖w‖ from fun w => by simpa using iSup_add_inner_sphere 0 w]
+  have hrhs (ω : WithLp 2 (Euclid (Fin r) × Euclid (Fin R))) :
+      (⨆ u : Sr, ε * ⨆ v : SR, ⟪WithLp.toLp 2 (u.val, v.val), ω⟫) = ‖ω.fst‖ + ε * ‖ω.snd‖ := by
+    simp_rw [show ∀ (u : Sr) (v : SR),
+        ⟪WithLp.toLp 2 (u.val, v.val), ω⟫ = ⟪u.val, ω.fst⟫ + ⟪v.val, ω.snd⟫ from
+        fun _ _ => by simp [WithLp.prod_inner_apply],
+      show ∀ u : Sr, (⨆ v : SR, ⟪u.val, ω.fst⟫ + ⟪v.val, ω.snd⟫) = ⟪u.val, ω.fst⟫ + ‖ω.snd‖ from
+        fun _ => iSup_add_inner_sphere _ _,
+      show ∀ u : Sr, ε * (⟪u.val, ω.fst⟫ + ‖ω.snd‖) = ε * ‖ω.snd‖ + ⟪u.val, ε • ω.fst⟫ from
+        fun u => by linarith [real_inner_smul_right u.val ω.fst ε]]
+    rw [iSup_add_inner_sphere (ε * ‖ω.snd‖) (ε • ω.fst), norm_smul, Real.norm_eq_abs, hεabs,
+      one_mul, add_comm]
+  have hmp := measurePreserving_ofLp_stdGaussian (F₁ := Euclid (Fin r)) (F₂ := Euclid (Fin R))
+  have hfst := measurePreserving_fst.comp hmp
+  have hsnd := measurePreserving_snd.comp hmp
+  simp_rw [hlhs, hrhs] at hcmp
+  rw [integral_add
+      (by simpa [Function.comp_def] using
+        hfst.integrable_comp_of_integrable IsGaussian.integrable_fun_id.norm)
+      (by simpa [Function.comp_def] using
+        (hsnd.integrable_comp_of_integrable IsGaussian.integrable_fun_id.norm).const_mul ε),
+    integral_const_mul] at hcmp
+  rwa [← hfst.map_eq, ← hsnd.map_eq,
+    integral_map hfst.measurable.aemeasurable continuous_norm.aestronglyMeasurable,
+    integral_map hsnd.measurable.aemeasurable continuous_norm.aestronglyMeasurable]
 
 private theorem extremeSing_tail [NeZero r] [NeZero R] {ε c t : ℝ} (hε : ε = 1 ∨ ε = -1)
     (ht : 0 < t)
@@ -480,12 +412,10 @@ private theorem extremeSing_tail [NeZero r] [NeZero R] {ε c t : ℝ} (hε : ε 
     (Measure.pi fun _ : Fin R × Fin r => gaussianReal 0 1).real
       {g | ∃ x : Fin r → ℝ, ∑ j, x j ^ 2 = 1 ∧
         c + t ≤ ε * √(∑ i, (∑ j, g (i, j) * x j) ^ 2)} < exp (-t ^ 2 / 2) := by
-  have hpi : MeasurePreserving (WithLp.toLp 2)
-      (Measure.pi fun _ : Fin R × Fin r => gaussianReal 0 1)
-      (stdGaussian (Euclid (Fin R × Fin r))) :=
-    ⟨by fun_prop, map_pi_eq_stdGaussian⟩
+  have hpi := measurePreserving_toLp_pi_gaussianReal (Fin R × Fin r)
   have hlip := lipschitz_extremeSing (R := R) (r := r) hε
-  refine lt_of_le_of_lt ?_ (by simpa using measureReal_stdGaussian_mean_add_lt one_pos hlip ht)
+  have htail := (hasSubgaussianMGF_stdGaussian hlip).measure_ge_lt (by norm_num) ht
+  refine lt_of_le_of_lt ?_ (by simpa [le_sub_iff_add_le', neg_div] using htail)
   have hclosed : MeasurableSet {G : Euclid (Fin R × Fin r) |
       ∫ G', extremeSing ε G' ∂stdGaussian (Euclid (Fin R × Fin r)) + t ≤ extremeSing ε G} :=
     (isClosed_le continuous_const hlip.continuous).measurableSet
@@ -502,10 +432,10 @@ private theorem extremeSing_tail [NeZero r] [NeZero R] {ε c t : ℝ} (hε : ε 
   linarith [hmean, hnorm ▸ hlarge, le_extremeSing hε (WithLp.toLp 2 g) hxnorm]
 
 /-- Davidson–Szarek extreme singular value tail bounds (Davidson–Szarek 2001, Theorem II.13): for
-an `R × r` matrix `g` with independent `N(0, 1)` entries (`r ≤ R`) and `t > 0`, both the upper
+any `R × r` matrix `g` with independent `N(0, 1)` entries and `t > 0`, both the upper
 singular-value deviation above `√R + √r + t` and the lower singular-value deviation below
 `√R - √r - t` have probability strictly less than `exp (-t² / 2)`. -/
-theorem gaussianMatrix_extremeSingular_tail (R r : ℕ) (hR : r ≤ R) {t : ℝ} (ht : 0 < t) :
+theorem gaussianMatrix_extremeSingular_tail (R r : ℕ) {t : ℝ} (ht : 0 < t) :
     (Measure.pi fun _ : Fin R × Fin r => gaussianReal 0 1).real
       {g | ∃ x : Fin r → ℝ, ∑ j, x j ^ 2 = 1 ∧
         √R + √r + t ≤ √(∑ i, (∑ j, g (i, j) * x j) ^ 2)} < exp (-t ^ 2 / 2) ∧
@@ -514,21 +444,33 @@ theorem gaussianMatrix_extremeSingular_tail (R r : ℕ) (hR : r ≤ R) {t : ℝ}
         √(∑ i, (∑ j, g (i, j) * x j) ^ 2) ≤ √R - √r - t} < exp (-t ^ 2 / 2) := by
   rcases Nat.eq_zero_or_pos r with rfl | hr
   · simp [exp_pos]
-  have : NeZero r := ⟨by omega⟩
-  have : NeZero R := ⟨by omega⟩
+  rcases Nat.eq_zero_or_pos R with rfl | hRpos
+  · have h1 : ¬ √(r : ℝ) + t ≤ 0 := by linarith [sqrt_nonneg (r : ℝ)]
+    have h2 : ¬ (0 : ℝ) ≤ -√(r : ℝ) - t := by linarith [sqrt_nonneg (r : ℝ)]
+    simp [h1, h2, exp_pos]
+  have : NeZero r := ⟨hr.ne'⟩
+  have : NeZero R := ⟨hRpos.ne'⟩
   have hmean (n : ℕ) : ∫ x, ‖x‖ ∂stdGaussian (Euclid (Fin n)) ≤ √n := by
     simpa [finrank_euclideanSpace_fin] using integral_norm_stdGaussian_le (E := Euclid (Fin n))
-  have hgap : √R - ∫ x, ‖x‖ ∂stdGaussian (Euclid (Fin R)) ≤
-      √r - ∫ x, ‖x‖ ∂stdGaussian (Euclid (Fin r)) := by
-    simpa only [finrank_euclideanSpace_fin] using
-      sqrt_sub_integral_norm_stdGaussian_anti (E := Euclid (Fin r)) (E' := Euclid (Fin R))
-        (by simpa [finrank_euclideanSpace_fin]) (by simpa [finrank_euclideanSpace_fin])
   refine ⟨?_, ?_⟩
   · simpa only [one_mul] using
       extremeSing_tail (R := R) (r := r) (c := √R + √r) (.inl rfl) ht
         (by linarith [hmean r, hmean R])
-  · convert extremeSing_tail (R := R) (r := r) (c := √r - √R) (.inr rfl) ht (by linarith) using 7
-    constructor <;> intro <;> linarith
+  · by_cases hR : r ≤ R
+    · have hgap : √R - ∫ x, ‖x‖ ∂stdGaussian (Euclid (Fin R)) ≤
+          √r - ∫ x, ‖x‖ ∂stdGaussian (Euclid (Fin r)) := by
+        simpa only [finrank_euclideanSpace_fin] using
+          sqrt_sub_integral_norm_stdGaussian_anti (E := Euclid (Fin r)) (E' := Euclid (Fin R))
+            (by simpa [finrank_euclideanSpace_fin]) (by simpa [finrank_euclideanSpace_fin])
+      convert extremeSing_tail (R := R) (r := r) (c := √r - √R) (.inr rfl) ht (by linarith) using 7
+      constructor <;> intro <;> linarith
+    · have hlt : √(R : ℝ) < √(r : ℝ) :=
+        Real.sqrt_lt_sqrt (Nat.cast_nonneg R) (Nat.cast_lt.mpr (Nat.lt_of_not_ge hR))
+      have hempty : {g : Fin R × Fin r → ℝ | ∃ x : Fin r → ℝ, ∑ j, x j ^ 2 = 1 ∧
+          √(∑ i, (∑ j, g (i, j) * x j) ^ 2) ≤ √R - √r - t} = ∅ :=
+        Set.eq_empty_of_forall_notMem fun g ⟨x, _, hle⟩ => by
+          linarith [sqrt_nonneg (∑ i : Fin R, (∑ j : Fin r, g (i, j) * x j) ^ 2)]
+      simp [hempty, exp_pos]
 
 end ExtremeSingularValues
 
@@ -543,10 +485,9 @@ private theorem posSemidef_of_unit_quad {ι : Type*} [Fintype ι] {A : Matrix ι
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hx
   have hxx : 0 < x ⬝ᵥ x := lt_of_lt_of_le (mul_self_pos.mpr hi)
     (Finset.single_le_sum (fun j _ => mul_self_nonneg (x j)) (Finset.mem_univ i))
-  have hunit : ((√(x ⬝ᵥ x))⁻¹ • x) ⬝ᵥ ((√(x ⬝ᵥ x))⁻¹ • x) = 1 := by
+  have hq := h ((√(x ⬝ᵥ x))⁻¹ • x) (by
     rw [dotProduct_smul, smul_dotProduct, smul_eq_mul, smul_eq_mul, ← mul_assoc, ← mul_inv,
-      mul_self_sqrt hxx.le, inv_mul_cancel₀ hxx.ne']
-  have hq := h _ hunit
+      mul_self_sqrt hxx.le, inv_mul_cancel₀ hxx.ne'])
   rw [mulVec_smul, dotProduct_smul, smul_dotProduct, smul_eq_mul, smul_eq_mul, ← mul_assoc] at hq
   exact nonneg_of_mul_nonneg_right hq (by positivity)
 
@@ -556,47 +497,41 @@ private theorem wishartLaw_eq_map_stdMat {ι : Type*} [Fintype ι] [DecidableEq 
       fun g => E * ((Matrix.of fun i j => g (i, j))ᵀ * Matrix.of fun i j => g (i, j)) * Eᵀ := by
   let unflat (g : Fin R × Fin (Fintype.card ι) → ℝ) : Matrix (Fin R) (Fin (Fintype.card ι)) ℝ :=
     Matrix.of fun i j => g (i, j)
+  let unc (f : Fin R → Fin (Fintype.card ι) → ℝ) (p : Fin R × Fin (Fintype.card ι)) := f p.1 p.2
   have hunflat : Measurable unflat :=
     (continuous_matrix fun i j => continuous_apply (i, j)).measurable
   have hgram : Measurable fun Z : Matrix (Fin R) (Fin (Fintype.card ι)) ℝ => Zᵀ * Z :=
     (continuous_id.matrix_transpose.matrix_mul continuous_id).measurable
-  have hconjM : Measurable fun Ω : Matrix (Fin (Fintype.card ι)) (Fin (Fintype.card ι)) ℝ =>
-      E * Ω * Eᵀ :=
-    ((continuous_const.matrix_mul continuous_id).matrix_mul continuous_const).measurable
-  let unc : (Fin R → Fin (Fintype.card ι) → ℝ) → Fin R × Fin (Fintype.card ι) → ℝ :=
-    fun f p => f p.1 p.2
   have hunc : Measurable unc :=
     Measurable.of_eval fun p => (measurable_pi_apply p.2).comp (measurable_pi_apply p.1)
   have hpi_eq : (Measure.pi fun _ : Fin R =>
       Measure.pi fun _ : Fin (Fintype.card ι) => gaussianReal 0 1).map unc =
-      Measure.pi fun _ : Fin R × Fin (Fintype.card ι) => gaussianReal 0 1 := by
-    refine (Measure.pi_eq fun s hs => ?_).symm
-    rw [Measure.map_apply hunc (.univ_pi hs)]
-    have hpre : unc ⁻¹' Set.univ.pi s =
-        Set.univ.pi fun i => Set.univ.pi fun j => s (i, j) := by
-      ext f
-      simp [unc]
-    rw [hpre, Measure.pi_pi, Fintype.prod_prod_type]
-    exact Finset.prod_congr rfl fun i _ => Measure.pi_pi _ _
-  have hrow1 : gaussianRows (Fin R) (1 : Matrix (Fin (Fintype.card ι)) (Fin (Fintype.card ι)) ℝ) =
-      (Measure.pi fun _ : Fin R × Fin (Fintype.card ι) => gaussianReal 0 1).map unflat := by
-    rw [← hpi_eq, Measure.map_map hunflat hunc]
-    simp only [gaussianRows, gaussianVec_one]
-    rfl
-  have hconj := wishartLaw_map_conj R
-    (PosSemidef.one (n := Fin (Fintype.card ι)) (R := ℝ)) E
+      Measure.pi fun _ : Fin R × Fin (Fintype.card ι) => gaussianReal 0 1 :=
+    (Measure.pi_eq fun s hs => by
+      rw [Measure.map_apply hunc (.univ_pi hs),
+        show unc ⁻¹' Set.univ.pi s = Set.univ.pi fun i => Set.univ.pi fun j => s (i, j) from
+          Set.ext fun f => by simp [unc],
+        Measure.pi_pi, Fintype.prod_prod_type]
+      exact Finset.prod_congr rfl fun i _ => Measure.pi_pi _ _).symm
+  have hconj := wishartLaw_map_conj R (PosSemidef.one (n := Fin (Fintype.card ι)) (R := ℝ)) E
   rw [Matrix.mul_one, hE] at hconj
-  rw [← hconj, wishartLaw, hrow1, Measure.map_map hgram hunflat,
-    Measure.map_map hconjM (hgram.comp hunflat)]
+  rw [← hconj, wishartLaw, show gaussianRows (Fin R) (1 : Matrix _ _ ℝ) =
+      (Measure.pi fun _ : Fin R × Fin (Fintype.card ι) => gaussianReal 0 1).map unflat by
+      rw [← hpi_eq, Measure.map_map hunflat hunc]
+      simp only [gaussianRows, gaussianVec_one]
+      rfl,
+    Measure.map_map hgram hunflat, Measure.map_map (g := fun Ω => E * Ω * Eᵀ)
+      (((continuous_const.matrix_mul continuous_id).matrix_mul continuous_const).measurable)
+      (hgram.comp hunflat)]
   rfl
 
-/-- Wishart Loewner-order tail bounds (Anthropic 2026, Paper 4, §2.3, Lemma 2.8(c)): for
-`card ι ≤ R`, `S.PosSemidef`, and `t ≥ 0`, the Wishart matrix `Ω ∼ wishartLaw R S` satisfies
+/-- Wishart Loewner-order tail bounds (Anthropic 2026, Paper 4, §2.3, Lemma 2.8(c)): for any
+`R : ℕ`, `S.PosSemidef`, and `t ≥ 0`, the Wishart matrix `Ω ∼ wishartLaw R S` satisfies
 `Ω ≤ (√R + √(card ι) + t)² • S` with failure probability at most `exp (-t² / 2)`, and when
 `√(card ι) + t ≤ √R`, `(√R - √(card ι) - t)² • S ≤ Ω` with failure probability at most
 `exp (-t² / 2)`. Rescaling `S = (2π)⁻¹ • H` yields Paper 4's Gaussian-width convention. -/
 theorem wishartLaw_loewner_tail {ι : Type*} [Fintype ι] [DecidableEq ι] {R : ℕ}
-    (hR : Fintype.card ι ≤ R) {S : Matrix ι ι ℝ} (hS : S.PosSemidef) {t : ℝ} (ht : 0 ≤ t) :
+    {S : Matrix ι ι ℝ} (hS : S.PosSemidef) {t : ℝ} (ht : 0 ≤ t) :
     (wishartLaw R S).real {Ω | ¬ Ω ≤ (√R + √(Fintype.card ι) + t) ^ 2 • S} ≤ exp (-t ^ 2 / 2) ∧
     (√(Fintype.card ι) + t ≤ √R →
       (wishartLaw R S).real {Ω | ¬ (√R - √(Fintype.card ι) - t) ^ 2 • S ≤ Ω} ≤
@@ -606,42 +541,39 @@ theorem wishartLaw_loewner_tail {ι : Type*} [Fintype ι] [DecidableEq ι] {R : 
   cases isEmpty_or_nonempty ι with
   | inl _ => simp [Subsingleton.elim _ (0 : Matrix ι ι ℝ), Real.exp_nonneg]
   | inr _ =>
-  obtain ⟨hlarge, hsmall⟩ := gaussianMatrix_extremeSingular_tail R (Fintype.card ι) hR ht
+  obtain ⟨hlarge, hsmall⟩ := gaussianMatrix_extremeSingular_tail R (Fintype.card ι) ht
   let E : Matrix ι (Fin (Fintype.card ι)) ℝ := (CFC.sqrt S).submatrix id (Fintype.equivFin ι).symm
   have hfactor : E * Eᵀ = S := by
     rw [transpose_submatrix, submatrix_mul_equiv,
       (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg S)).isHermitian.isSymm.eq,
       CFC.sqrt_mul_sqrt_self S hS.nonneg, submatrix_id_id]
-  let F : (Fin R × Fin (Fintype.card ι) → ℝ) → Matrix ι ι ℝ :=
-    fun g => E * ((Matrix.of fun i j => g (i, j))ᵀ * Matrix.of fun i j => g (i, j)) * Eᵀ
-  have hU : Continuous fun g : Fin R × Fin (Fintype.card ι) → ℝ =>
-      Matrix.of fun i j => g (i, j) := continuous_matrix fun i j => continuous_apply (i, j)
-  have hF : Measurable F :=
-    ((continuous_const.matrix_mul (hU.matrix_transpose.matrix_mul hU)).matrix_mul
+  let F (g : Fin R × Fin (Fintype.card ι) → ℝ) : Matrix ι ι ℝ :=
+    E * ((Matrix.of fun i j => g (i, j))ᵀ * Matrix.of fun i j => g (i, j)) * Eᵀ
+  have hF : Measurable F := by
+    have hU : Continuous fun g : Fin R × Fin (Fintype.card ι) → ℝ =>
+        Matrix.of fun i j => g (i, j) := continuous_matrix fun i j => continuous_apply (i, j)
+    exact ((continuous_const.matrix_mul (hU.matrix_transpose.matrix_mul hU)).matrix_mul
       continuous_const).measurable
   have hconj_psd (g) (c s : ℝ)
       (h : ∀ x : Fin (Fintype.card ι) → ℝ, x ⬝ᵥ x = 1 →
         0 ≤ s * (c - ∑ i, (∑ j, g (i, j) * x j) ^ 2)) : (s • (c • S - F g)).PosSemidef := by
     let U : Matrix (Fin R) (Fin (Fintype.card ι)) ℝ := Matrix.of fun i j => g (i, j)
-    have hcore : (s • (c • (1 : Matrix _ _ ℝ) - Uᵀ * U)).PosSemidef := by
-      refine posSemidef_of_unit_quad ?_ fun x hx => (h x hx).trans_eq ?_
-      · rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.transpose_smul,
-          Matrix.transpose_sub, Matrix.transpose_smul, Matrix.transpose_one, Matrix.transpose_mul,
-          Matrix.transpose_transpose]
-      · rw [smul_mulVec, dotProduct_smul, smul_eq_mul, sub_mulVec, dotProduct_sub, smul_mulVec,
-          one_mulVec, dotProduct_smul, smul_eq_mul, hx, mul_one, ← mulVec_mulVec,
-          dotProduct_mulVec, vecMul_transpose]
-        simp only [dotProduct, mulVec, U, Matrix.of_apply, sq]
+    have hcore : (s • (c • (1 : Matrix _ _ ℝ) - Uᵀ * U)).PosSemidef :=
+      posSemidef_of_unit_quad (by simp [Matrix.IsHermitian, conjTranspose_eq_transpose_of_trivial])
+        fun x hx => (h x hx).trans_eq <| by
+          rw [smul_mulVec, dotProduct_smul, smul_eq_mul, sub_mulVec, dotProduct_sub, smul_mulVec,
+            one_mulVec, dotProduct_smul, smul_eq_mul, hx, mul_one, ← mulVec_mulVec,
+            dotProduct_mulVec, vecMul_transpose]
+          simp only [dotProduct, mulVec, U, Matrix.of_apply, sq]
     simpa only [F, U, hfactor, conjTranspose_eq_transpose_of_trivial, Matrix.mul_smul,
       Matrix.smul_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, smul_sub] using
       hcore.mul_mul_conjTranspose_same E
   have hmeas_c (c : ℝ) : MeasurableSet {Ω : Matrix ι ι ℝ | ¬ Ω ≤ c • S} ∧
       MeasurableSet {Ω : Matrix ι ι ℝ | ¬ c • S ≤ Ω} := by
+    let hcl := isClosed_setOfPred_posSemidef (n := ι) (R := ℝ)
     simp_rw [Matrix.le_iff]
-    exact ⟨(isClosed_setOfPred_posSemidef.preimage
-        (continuous_const.sub continuous_id)).measurableSet.compl,
-      (isClosed_setOfPred_posSemidef.preimage
-        (continuous_id.sub continuous_const)).measurableSet.compl⟩
+    exact ⟨(hcl.preimage (continuous_const.sub continuous_id)).measurableSet.compl,
+      (hcl.preimage (continuous_id.sub continuous_const)).measurableSet.compl⟩
   rw [wishartLaw_eq_map_stdMat R E hfactor]
   change (Measure.map F _).real _ ≤ _ ∧ (_ → (Measure.map F _).real _ ≤ _)
   rw [map_measureReal_apply hF (hmeas_c _).1, map_measureReal_apply hF (hmeas_c _).2]
@@ -666,7 +598,7 @@ private example :
     (wishartLaw 4 (1 : Matrix Unit Unit ℝ)).real
         {Ω | ¬ (√(4 : ℕ) - √(Fintype.card Unit) - 1) ^ 2 • (1 : Matrix Unit Unit ℝ) ≤ Ω} ≤
       exp (-(1 : ℝ) ^ 2 / 2) := by
-  have h := wishartLaw_loewner_tail (ι := Unit) (R := 4) (by decide) PosSemidef.one zero_le_one
+  have h := wishartLaw_loewner_tail (ι := Unit) (R := 4) PosSemidef.one zero_le_one
   refine ⟨h.1, h.2 ?_⟩
   rw [show ((4 : ℕ) : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq zero_le_two]
   norm_num

@@ -19,11 +19,13 @@ import Mathlib.Probability.Distributions.Gaussian.Fernique
 /-!
 # Gordon and Sudakov–Fernique comparison theorems for Gaussian processes
 
-For two orthogonal Gaussian processes `⟪x u v, g⟫` and `⟪y u v, g⟫` indexed by pairs `(u, v)`
-with equal within-row distances `‖x u v - x u v'‖ = ‖y u v - y u v'‖` and smaller cross-row
-distances `‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖`, the minimax expectation satisfies
-`E[sup_u ε sup_v ⟪x u v, g⟫] ≤ E[sup_u ε sup_v ⟪y u v, g⟫]` for both `ε = 1` (Sudakov–Fernique)
-and `ε = -1` (Gordon).
+For two Gaussian processes `⟪x u v, g₁⟫` (`g₁ ∼ stdGaussian E₁`) and `⟪y u v, g₂⟫`
+(`g₂ ∼ stdGaussian E₂`) indexed by pairs `(u, v)` with `|ε| = 1`, within-row comparison
+`ε * ‖x u v - x u v'‖ ≤ ε * ‖y u v - y u v'‖`, and cross-row comparison
+`‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖` (`u ≠ u'`), the minimax expectation satisfies
+`E[sup_u ε sup_v ⟪x u v, g₁⟫] ≤ E[sup_u ε sup_v ⟪y u v, g₂⟫]`. This recovers both
+Sudakov–Fernique (`ε = 1`, `‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖` everywhere) and Gordon's
+comparison theorem (`ε = -1`, Davidson–Szarek 2001, Lemma II.9).
 
 Adapted natively to Mathlib's `ProbabilityTheory.stdGaussian` from `anthropics/formal-math`
 (commit `6bb031d7`, Davidson–Szarek 2001 Lemma II.9, used for Anthropic 2026 Paper 4, §2.3,
@@ -32,9 +34,9 @@ Lemma 2.8(c)).
 ## Main results
 
 * `ProbabilityTheory.gordon_comparison_finite`: finite-index Gordon (`ε = -1`) and
-  Sudakov–Fernique (`ε = 1`) comparison for `stdGaussian E`.
+  Sudakov–Fernique (`ε = 1`) comparison for `stdGaussian E₁` and `stdGaussian E₂`.
 * `ProbabilityTheory.gordon_comparison`: compact-metric-space Gordon (`ε = -1`) and
-  Sudakov–Fernique (`ε = 1`) comparison for `stdGaussian E`.
+  Sudakov–Fernique (`ε = 1`) comparison (Davidson–Szarek 2001, Lemma II.9).
 -/
 
 public section
@@ -42,7 +44,7 @@ public section
 namespace ProbabilityTheory
 
 open MeasureTheory Real Set Filter
-open scoped RealInnerProductSpace
+open scoped NNReal RealInnerProductSpace
 
 section SmoothMax
 
@@ -215,12 +217,55 @@ private theorem abs_smoothMax_sub_le (hε : |ε| = 1) (z : U → V → ℝ) {β 
   simpa using abs_lse_sub_le (f := fun v => β * z u v) (a := z u) (M := 0) hβ (by simp)
 
 private theorem gweightMean_glogSlope (z n : U → V → ℝ) {k : U → V → U → V → ℝ}
-    (hk : ∀ u v v', k u v u v' = 0) :
+    (hk : ∀ u v, k u v u v = 0) :
     gweightMean ε z (fun u v => glogSlope ε z (fun u' v' => n u v + n u' v' + k u v u' v') u v) =
-      -ε * gweightMean ε z fun u v => gweightMean ε z (k u v) := by
+      (ε - 1) * smean (innerMax ε z) (fun u => smean (z u) fun v => smean (z u) (k u v u)) -
+        ε * gweightMean ε z fun u v => gweightMean ε z (k u v) := by
   simp only [glogSlope, gweightMean, hk, ← smul_eq_mul, ← Pi.add_def, ← Pi.sub_def,
     ← Pi.smul_def, map_add, map_sub, map_smul, smean_const]
   module
+
+private theorem mul_gweightMean_glogSlope_nonpos (hε : |ε| = 1) (z n : U → V → ℝ)
+    {k : U → V → U → V → ℝ} (hk_diag : ∀ u v, k u v u v = 0)
+    (hk_row : ∀ u v v', 0 ≤ ε * k u v u v')
+    (hk_off : ∀ u v u' v', u ≠ u' → 0 ≤ k u v u' v') :
+    ε * gweightMean ε z
+        (fun u v => glogSlope ε z (fun u' v' => n u v + n u' v' + k u v u' v') u v) ≤ 0 := by
+  classical
+  rw [gweightMean_glogSlope ε z n hk_diag]
+  rcases abs_eq zero_le_one |>.1 hε with rfl | rfl
+  · simp only [one_mul, sub_self, zero_mul, zero_sub, neg_nonpos]
+    exact smean_nonneg fun u => smean_nonneg fun v => smean_nonneg fun u' => smean_nonneg fun v' =>
+      if hu : u = u' then hu ▸ by simpa using hk_row u v v' else hk_off u v u' v' hu
+  · let p := smax (innerMax (-1) z)
+    let O (u u' : U) : ℝ := smean (z u) fun v => smean (z u') (k u v u')
+    have hD (u : U) : O u u ≤ 0 :=
+      Finset.sum_nonpos fun v _ => mul_nonpos_of_nonneg_of_nonpos (smax_nonneg ..)
+        (Finset.sum_nonpos fun v' _ => mul_nonpos_of_nonneg_of_nonpos (smax_nonneg ..)
+          (by linarith [hk_row u v v']))
+    have hswap (u : U) :
+        smean (z u) (fun v => gweightMean (-1) z (k u v)) = ∑ u', p u' * O u u' := by
+      simp only [gweightMean, O, p, smean_apply (z u), smean_apply (innerMax (-1) z),
+        Finset.mul_sum]
+      rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun u' _ => Finset.sum_congr rfl fun v _ => by ring
+    have hrew : (-1 : ℝ) * (((-1 : ℝ) - 1) * (∑ u, p u * O u u) -
+        (-1) * (∑ u, p u * ∑ u', p u' * O u u')) =
+        ∑ u, p u * ((2 - p u) * O u u - ∑ u' ∈ Finset.univ.erase u, p u' * O u u') := by
+      rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun u _ => ?_
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ u)]
+      ring
+    rw [gweightMean]
+    simp_rw [hswap]
+    rw [smean_apply, smean_apply, hrew]
+    refine Finset.sum_nonpos fun u _ => mul_nonpos_of_nonneg_of_nonpos (smax_nonneg ..) ?_
+    have hrest : 0 ≤ ∑ u' ∈ Finset.univ.erase u, p u' * O u u' :=
+      Finset.sum_nonneg fun u' hu' => mul_nonneg (smax_nonneg ..)
+        (smean_nonneg fun v => smean_nonneg fun v' =>
+          hk_off u v u' v' (Finset.ne_of_mem_erase hu').symm)
+    have hp2 : 0 ≤ 2 - p u := by linarith [smax_le_one (innerMax (-1) z) u]
+    linarith [mul_nonpos_of_nonneg_of_nonpos hp2 (hD u)]
 
 private theorem hasDerivAt_smoothMax {γ : ℝ → U → V → ℝ} {d : U → V → ℝ} {s : ℝ}
     (h : ∀ u v, HasDerivAt (γ · u v) (d u v) s) :
@@ -387,10 +432,10 @@ private theorem abs_integral_smoothMax_sub_le (hε : |ε| = 1) (x : U → V → 
     exact abs_smoothMax_sub_le ε hε _ hβ
   simpa using norm_integral_le_of_norm_le_const (μ := stdGaussian E) (.of_forall hpt)
 
-private theorem integral_smoothMax_le {x y : U → V → E}
+private theorem integral_smoothMax_le (hε : |ε| = 1) {x y : U → V → E}
     (horth : ∀ u v u' v', ⟪x u v, y u' v'⟫ = 0)
-    (hrow : ∀ u v v', ‖x u v - x u v'‖ = ‖y u v - y u v'‖)
-    (hdist : ∀ u v u' v', ‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖) :
+    (hrow : ∀ u v v', ε * ‖x u v - x u v'‖ ≤ ε * ‖y u v - y u v'‖)
+    (hdist : ∀ u v u' v', u ≠ u' → ‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖) :
     ∫ g, smoothMax ε (gproc x g) ∂stdGaussian E ≤
       ∫ g, smoothMax ε (gproc y g) ∂stdGaussian E := by
   have hslope {a b : ℝ} (hab : 0 ≤ a * b) :
@@ -405,16 +450,22 @@ private theorem integral_smoothMax_le {x y : U → V → E}
         real_inner_smul_right, horth, real_inner_comm (x _ _) (y _ _), norm_sub_sq_real,
         real_inner_comm (x u v), real_inner_comm (y u v)]
       ring
-    have hk_nonneg (u v u' v') : 0 ≤ k u v u' v' :=
+    have hk_off (u v u' v') (hu : u ≠ u') : 0 ≤ k u v u' v' :=
       div_nonneg (mul_nonneg hab (sub_nonneg.2
-        (pow_le_pow_left₀ (norm_nonneg _) (hdist u v u' v') 2))) zero_le_two
-    have hk_row (u v v') : k u v u v' = 0 := by simp [k, hrow]
+        (pow_le_pow_left₀ (norm_nonneg _) (hdist u v u' v' hu) 2))) zero_le_two
+    have hk_row (u v v') : 0 ≤ ε * k u v u v' := by
+      rcases abs_eq zero_le_one |>.1 hε with rfl | rfl
+      · simpa only [one_mul] using div_nonneg (mul_nonneg hab (sub_nonneg.2
+          (pow_le_pow_left₀ (norm_nonneg _) (by simpa using hrow u v v') 2))) zero_le_two
+      · have hsq : ‖y u v - y u v'‖ ^ 2 ≤ ‖x u v - x u v'‖ ^ 2 :=
+          pow_le_pow_left₀ (norm_nonneg _) (by linarith [hrow u v v']) 2
+        have hk_le : k u v u v' ≤ 0 := div_nonpos_of_nonpos_of_nonneg
+          (mul_nonpos_of_nonneg_of_nonpos hab (sub_nonpos.2 hsq)) zero_le_two
+        linarith
     rw [integral_const_mul, integral_gweightMean_gproc, ← integral_const_mul]
     refine integral_nonpos fun g => ?_
-    simp only [hcov, gweightMean_glogSlope ε _ n hk_row, neg_mul, mul_neg, ← mul_assoc,
-      Pi.zero_apply, neg_nonpos]
-    exact mul_nonneg (mul_self_nonneg ε) <| smean_nonneg fun u => smean_nonneg fun v =>
-      smean_nonneg fun u' => smean_nonneg (hk_nonneg u v u')
+    simp only [hcov, Pi.zero_apply]
+    exact mul_gweightMean_glogSlope_nonpos ε hε _ n (fun _ _ => by simp [k]) hk_row hk_off
   have hder := hasDerivAt_integral_smoothMax ε x y
   have hanti : AntitoneOn
       (fun θ => ∫ g, smoothMax ε (gproc (sin θ • x + cos θ • y) g) ∂stdGaussian E)
@@ -430,13 +481,11 @@ private theorem integral_smoothMax_le {x y : U → V → E}
   simpa using hanti (left_mem_Icc.2 hpi2) (right_mem_Icc.2 hpi2) hpi2
 
 omit [Fintype U] [Fintype V] in
-/-- Finite-index Gordon and Sudakov–Fernique comparison: for `|ε| = 1` and orthogonal finite
-Gaussian processes with equal within-row distances and smaller cross-row distances,
-`E[sup_u ε sup_v ⟪x u v, g⟫] ≤ E[sup_u ε sup_v ⟪y u v, g⟫]`. -/
-theorem gordon_comparison_finite [Finite U] [Finite V] {ε : ℝ} (hε : |ε| = 1) (x y : U → V → E)
+private theorem gordon_comparison_finite_orth [Finite U] [Finite V] {ε : ℝ} (hε : |ε| = 1)
+    (x y : U → V → E)
     (horth : ∀ u v u' v', ⟪x u v, y u' v'⟫ = 0)
-    (hrow : ∀ u v v', ‖x u v - x u v'‖ = ‖y u v - y u v'‖)
-    (hdist : ∀ u v u' v', ‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖) :
+    (hrow : ∀ u v v', ε * ‖x u v - x u v'‖ ≤ ε * ‖y u v - y u v'‖)
+    (hdist : ∀ u v u' v', u ≠ u' → ‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖) :
     ∫ g, ⨆ u, ε * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian E ≤
       ∫ g, ⨆ u, ε * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian E := by
   have := Fintype.ofFinite U
@@ -454,10 +503,15 @@ theorem gordon_comparison_finite [Finite U] [Finite V] {ε : ℝ} (hε : |ε| = 
   have hβ : 0 < β := by positivity
   have hsmooth : ∫ g, smoothMax ε (gproc (β • x) g) ∂stdGaussian E ≤
       ∫ g, smoothMax ε (gproc (β • y) g) ∂stdGaussian E := by
-    refine integral_smoothMax_le ε ?_ ?_ ?_
+    refine integral_smoothMax_le ε hε ?_ ?_ ?_
     · simp [real_inner_smul_left, real_inner_smul_right, horth]
-    · simp [← smul_sub, norm_smul, hrow]
-    · simp [← smul_sub, norm_smul, hdist, hβ.ne']
+    · intro u v v'
+      simp only [Pi.smul_apply, ← smul_sub, norm_smul, Real.norm_eq_abs, abs_of_pos hβ]
+      have h := mul_le_mul_of_nonneg_left (hrow u v v') hβ.le
+      linarith
+    · intro u v u' v' hu
+      simp only [Pi.smul_apply, ← smul_sub, norm_smul, Real.norm_eq_abs, abs_of_pos hβ]
+      exact mul_le_mul_of_nonneg_left (hdist u v u' v' hu) hβ.le
   have hnx := abs_le.1 (abs_integral_smoothMax_sub_le ε hε x hβ.le)
   have hny := abs_le.1 (abs_integral_smoothMax_sub_le ε hε y hβ.le)
   have hle : β * ∫ g, ⨆ u, ε * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian E ≤
@@ -470,6 +524,52 @@ theorem gordon_comparison_finite [Finite U] [Finite V] {ε : ℝ} (hε : |ε| = 
   linarith
 
 end GordonFinite
+
+section GordonPublic
+
+/-- Finite-index Gordon (`ε = -1`) and Sudakov–Fernique (`ε = 1`) comparison: for `|ε| = 1` and
+finite Gaussian processes with `ε * ‖x u v - x u v'‖ ≤ ε * ‖y u v - y u v'‖` within each row and
+`‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖` across distinct rows `u ≠ u'`,
+`E[sup_u ε sup_v ⟪x u v, g₁⟫] ≤ E[sup_u ε sup_v ⟪y u v, g₂⟫]`. -/
+theorem gordon_comparison_finite {U V E₁ E₂ : Type*} [Finite U] [Finite V]
+    [Nonempty U] [Nonempty V]
+    [NormedAddCommGroup E₁] [InnerProductSpace ℝ E₁] [FiniteDimensional ℝ E₁]
+    [MeasurableSpace E₁] [BorelSpace E₁]
+    [NormedAddCommGroup E₂] [InnerProductSpace ℝ E₂] [FiniteDimensional ℝ E₂]
+    [MeasurableSpace E₂] [BorelSpace E₂]
+    {ε : ℝ} (hε : |ε| = 1) (x : U → V → E₁) (y : U → V → E₂)
+    (hrow : ∀ u v v', ε * ‖x u v - x u v'‖ ≤ ε * ‖y u v - y u v'‖)
+    (hdist : ∀ u v u' v', u ≠ u' → ‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖) :
+    ∫ g, ⨆ u, ε * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian E₁ ≤
+      ∫ g, ⨆ u, ε * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian E₂ := by
+  let x' : U → V → WithLp 2 (E₁ × E₂) := fun u v => WithLp.toLp 2 (x u v, 0)
+  let y' : U → V → WithLp 2 (E₁ × E₂) := fun u v => WithLp.toLp 2 (0, y u v)
+  have h1 := measurePreserving_fst.comp (measurePreserving_ofLp_stdGaussian (F₁ := E₁) (F₂ := E₂))
+  have h2 := measurePreserving_snd.comp (measurePreserving_ofLp_stdGaussian (F₁ := E₁) (F₂ := E₂))
+  rw [← h1.map_eq, integral_map h1.measurable.aemeasurable (h1.map_eq.symm ▸
+      (AEMeasurable.iSup fun u => (AEMeasurable.iSup fun v =>
+        (continuous_const.inner continuous_id).aemeasurable).const_mul ε).aestronglyMeasurable),
+    ← h2.map_eq, integral_map h2.measurable.aemeasurable (h2.map_eq.symm ▸
+      (AEMeasurable.iSup fun u => (AEMeasurable.iSup fun v =>
+        (continuous_const.inner continuous_id).aemeasurable).const_mul ε).aestronglyMeasurable)]
+  have hnx (a : E₁) : ‖WithLp.toLp 2 (a, (0 : E₂))‖ = ‖a‖ :=
+    (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp (by simp)
+  have hny (b : E₂) : ‖WithLp.toLp 2 ((0 : E₁), b)‖ = ‖b‖ :=
+    (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp (by simp)
+  have heq : (∀ p : WithLp 2 (E₁ × E₂),
+        (⨆ u, ε * ⨆ v, ⟪x u v, (Prod.fst ∘ WithLp.ofLp) p⟫) = ⨆ u, ε * ⨆ v, ⟪x' u v, p⟫) ∧
+      (∀ p : WithLp 2 (E₁ × E₂),
+        (⨆ u, ε * ⨆ v, ⟪y u v, (Prod.snd ∘ WithLp.ofLp) p⟫) = ⨆ u, ε * ⨆ v, ⟪y' u v, p⟫) :=
+    ⟨fun _ => by simp [x', WithLp.prod_inner_apply], fun _ => by simp [y', WithLp.prod_inner_apply]⟩
+  simp_rw [heq.1, heq.2]
+  refine gordon_comparison_finite_orth hε x' y' (by simp [x', y', WithLp.prod_inner_apply])
+    (fun u v v' => by
+      simpa only [x', y', ← WithLp.toLp_sub, Prod.mk_sub_mk, sub_self, hnx, hny] using hrow u v v')
+    (fun u v u' v' hu => by
+      simpa only [x', y', ← WithLp.toLp_sub, Prod.mk_sub_mk, sub_self, hnx, hny] using
+        hdist u v u' v' hu)
+
+end GordonPublic
 
 section GordonCompact
 
@@ -488,6 +588,42 @@ private theorem abs_iSup_sub_iSup_le {α β : Type*} [Nonempty α] [Nonempty β]
       obtain ⟨b, hb⟩ := h1 a
       linarith [(abs_le.1 hb).2, le_ciSup hg b]
     linarith
+
+private theorem lipschitz_iSup_compact {U V E : Type*} [PseudoMetricSpace U] [CompactSpace U]
+    [Nonempty U] [PseudoMetricSpace V] [CompactSpace V] [Nonempty V]
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E] {ε : ℝ} (hε : |ε| = 1) {z : U → V → E}
+    (hz : Continuous z.uncurry) :
+    ∃ K : ℝ≥0, LipschitzWith K (fun g : E => ⨆ u, ε * ⨆ v, ⟪z u v, g⟫) := by
+  obtain ⟨M, hM⟩ := (isCompact_univ.image hz.norm).bddAbove
+  let K : ℝ≥0 := ⟨max M 0, le_max_right _ _⟩
+  refine ⟨K, LipschitzWith.of_dist_le_mul fun g₁ g₂ => ?_⟩
+  rw [Real.dist_eq, dist_eq_norm]
+  have hbd (u : U) (v : V) (w : E) : |⟪z u v, w⟫| ≤ (K : ℝ) * ‖w‖ :=
+    (abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_right
+      ((hM ⟨(u, v), mem_univ _, rfl⟩).trans (le_max_left _ _)) (norm_nonneg _))
+  have hbddV (u : U) (g : E) : BddAbove (range fun v => ⟪z u v, g⟫) := by
+    have hc : Continuous fun v : V => ⟪z u v, g⟫ :=
+      (hz.comp (continuous_const.prodMk continuous_id)).inner continuous_const
+    simpa only [Set.image_univ] using (isCompact_univ.image hc).bddAbove
+  have hbddU (g : E) : BddAbove (range fun u => ε * ⨆ v, ⟪z u v, g⟫) := by
+    refine ⟨(K : ℝ) * ‖g‖, ?_⟩
+    rintro _ ⟨u, rfl⟩
+    have hsup : |⨆ v, ⟪z u v, g⟫| ≤ (K : ℝ) * ‖g‖ :=
+      abs_le.2 ⟨(abs_le.1 (hbd u (Classical.arbitrary V) g)).1.trans (le_ciSup (hbddV u g) _),
+        ciSup_le fun v => (abs_le.1 (hbd u v g)).2⟩
+    refine (le_abs_self _).trans ?_
+    rw [abs_mul, hε, one_mul]
+    exact hsup
+  have hrow_diff (u : U) :
+      |ε * (⨆ v, ⟪z u v, g₁⟫) - ε * ⨆ v, ⟪z u v, g₂⟫| ≤ (K : ℝ) * ‖g₁ - g₂‖ := by
+    rw [← mul_sub, abs_mul, hε, one_mul]
+    have hpair (v : V) : |⟪z u v, g₁⟫ - ⟪z u v, g₂⟫| ≤ (K : ℝ) * ‖g₁ - g₂‖ := by
+      rw [← inner_sub_right]
+      exact hbd u v (g₁ - g₂)
+    exact abs_iSup_sub_iSup_le (fun v => ⟨v, hpair v⟩) (fun v => ⟨v, hpair v⟩)
+      (hbddV u g₁) (hbddV u g₂)
+  exact abs_iSup_sub_iSup_le (fun u => ⟨u, hrow_diff u⟩) (fun u => ⟨u, hrow_diff u⟩)
+    (hbddU g₁) (hbddU g₂)
 
 private theorem abs_iSup_net_sub_le {U V E : Type*} [PseudoMetricSpace U] [CompactSpace U]
     [Nonempty U] [PseudoMetricSpace V] [CompactSpace V] [Nonempty V]
@@ -530,29 +666,31 @@ private theorem abs_iSup_net_sub_le {U V E : Type*} [PseudoMetricSpace U] [Compa
   exact abs_iSup_sub_iSup_le (fun u => (hU u).imp fun _ => hrow_net)
     (fun u => ⟨u, hrow_net (by simp [hδ])⟩) hbddU (Finite.bddAbove_range _)
 
-/-- Compact-index Gordon and Sudakov–Fernique comparison (Davidson–Szarek 2001, Lemma II.9):
-for compact metric spaces `U, V`, `|ε| = 1`, orthogonal continuous Gaussian processes with equal
-within-row distances and smaller cross-row distances, and integrable `F, G` sandwiching the two
-iterated suprema, `E[F] ≤ E[G]`. -/
-theorem gordon_comparison {U V E : Type*} [PseudoMetricSpace U] [CompactSpace U] [Nonempty U]
+/-- Compact-index Gordon (`ε = -1`) and Sudakov–Fernique (`ε = 1`) comparison (Davidson–Szarek
+2001, Lemma II.9): for compact metric spaces `U, V`, `|ε| = 1`, and continuous Gaussian processes
+with `ε * ‖x u v - x u v'‖ ≤ ε * ‖y u v - y u v'‖` within each row and
+`‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖` across distinct rows `u ≠ u'`,
+`E[sup_u ε sup_v ⟪x u v, g₁⟫] ≤ E[sup_u ε sup_v ⟪y u v, g₂⟫]`. -/
+theorem gordon_comparison {U V E₁ E₂ : Type*} [PseudoMetricSpace U] [CompactSpace U] [Nonempty U]
     [PseudoMetricSpace V] [CompactSpace V] [Nonempty V]
-    [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-    [MeasurableSpace E] [BorelSpace E]
-    {ε : ℝ} (hε : |ε| = 1) {x y : U → V → E}
+    [NormedAddCommGroup E₁] [InnerProductSpace ℝ E₁] [FiniteDimensional ℝ E₁]
+    [MeasurableSpace E₁] [BorelSpace E₁]
+    [NormedAddCommGroup E₂] [InnerProductSpace ℝ E₂] [FiniteDimensional ℝ E₂]
+    [MeasurableSpace E₂] [BorelSpace E₂]
+    {ε : ℝ} (hε : |ε| = 1) {x : U → V → E₁} {y : U → V → E₂}
     (hx : Continuous x.uncurry) (hy : Continuous y.uncurry)
-    (horth : ∀ u v u' v', ⟪x u v, y u' v'⟫ = 0)
-    (hrow : ∀ u v v', ‖x u v - x u v'‖ = ‖y u v - y u v'‖)
-    (hdist : ∀ u v u' v', ‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖)
-    {F G : E → ℝ} (hF : Integrable F (stdGaussian E)) (hG : Integrable G (stdGaussian E))
-    (hFle : ∀ g, F g ≤ ⨆ u, ε * ⨆ v, ⟪x u v, g⟫)
-    (hleG : ∀ g, ⨆ u, ε * ⨆ v, ⟪y u v, g⟫ ≤ G g) :
-    ∫ g, F g ∂stdGaussian E ≤ ∫ g, G g ∂stdGaussian E := by
+    (hrow : ∀ u v v', ε * ‖x u v - x u v'‖ ≤ ε * ‖y u v - y u v'‖)
+    (hdist : ∀ u v u' v', u ≠ u' → ‖x u v - x u' v'‖ ≤ ‖y u v - y u' v'‖) :
+    ∫ g, ⨆ u, ε * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian E₁ ≤
+      ∫ g, ⨆ u, ε * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian E₂ := by
+  have hFx := integrable_of_lipschitz_stdGaussian (lipschitz_iSup_compact hε hx).choose_spec
+  have hGy := integrable_of_lipschitz_stdGaussian (lipschitz_iSup_compact hε hy).choose_spec
+  let z := ∫ g, ‖g‖ ∂stdGaussian E₁ + ∫ g, ‖g‖ ∂stdGaussian E₂
   have hη_bound (η : ℝ) (hη : 0 < η) :
-      ∫ g, F g ∂stdGaussian E ≤
-        ∫ g, G g ∂stdGaussian E + (2 * ∫ g, ‖g‖ ∂stdGaussian E) * η := by
-    obtain ⟨δ, hδ, hclose⟩ :=
-      Metric.uniformContinuous_iff.1 (CompactSpace.uniformContinuous_of_continuous (hx.prodMk hy))
-        η hη
+      ∫ g, ⨆ u, ε * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian E₁ ≤
+        ∫ g, ⨆ u, ε * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian E₂ + z * η := by
+    obtain ⟨δ, hδ, hclose⟩ := Metric.uniformContinuous_iff.1
+      (CompactSpace.uniformContinuous_of_continuous (hx.prodMk hy)) η hη
     obtain ⟨U', -, hUfin, hUcov⟩ := finite_cover_balls_of_compact (isCompact_univ (X := U)) hδ
     obtain ⟨V', -, hVfin, hVcov⟩ := finite_cover_balls_of_compact (isCompact_univ (X := V)) hδ
     have := hUfin.fintype
@@ -561,51 +699,64 @@ theorem gordon_comparison {U V E : Type*} [PseudoMetricSpace U] [CompactSpace U]
     have hV (v : V) : ∃ v' : V', dist v v' < δ := by simpa using hVcov (mem_univ v)
     have : Nonempty U' := (hU (Classical.arbitrary U)).nonempty
     have : Nonempty V' := (hV (Classical.arbitrary V)).nonempty
-    have hint (z : U → V → E) :
-        Integrable (fun g => ⨆ u : U', ε * ⨆ v : V', ⟪z u v, g⟫) (stdGaussian E) :=
+    have hintx : Integrable (fun g : E₁ => ⨆ u : U', ε * ⨆ v : V', ⟪x u v, g⟫) (stdGaussian E₁) :=
       integrable_iSup_finite fun u =>
         (integrable_iSup_finite fun v => IsGaussian.integrable_id.const_inner _).const_mul ε
-    have hlow := integral_mono hF ((hint x).add (IsGaussian.integrable_fun_id.norm.const_mul η))
-      fun g => (hFle g).trans (sub_le_iff_le_add'.1 (abs_le.1 (abs_iSup_net_sub_le hε hδ hU hV hx
-        (fun _ _ h => (max_lt_iff.1 (hclose h)).1) g)).2)
-    have hup := integral_mono (hint y) (hG.add (IsGaussian.integrable_fun_id.norm.const_mul η))
+    have hinty : Integrable (fun g : E₂ => ⨆ u : U', ε * ⨆ v : V', ⟪y u v, g⟫) (stdGaussian E₂) :=
+      integrable_iSup_finite fun u =>
+        (integrable_iSup_finite fun v => IsGaussian.integrable_id.const_inner _).const_mul ε
+    have hlow := integral_mono hFx (hintx.add (IsGaussian.integrable_fun_id.norm.const_mul η))
+      fun g => by
+        have h2 := (abs_le.1 (abs_iSup_net_sub_le hε hδ hU hV hx
+          (fun _ _ h => (max_lt_iff.1 (hclose h)).1) g)).2
+        linarith [Pi.add_apply (fun g : E₁ => ⨆ u : U', ε * ⨆ v : V', ⟪x u v, g⟫) (η * ‖·‖) g]
+    have hup := integral_mono hinty (hGy.add (IsGaussian.integrable_fun_id.norm.const_mul η))
       fun g => by
         have h2 := (abs_le.1 (abs_iSup_net_sub_le hε hδ hU hV hy
           (fun _ _ h => (max_lt_iff.1 (hclose h)).2) g)).1
-        linarith [hleG g, Pi.add_apply G (η * ‖·‖) g]
-    rw [integral_add' (hint x) (IsGaussian.integrable_fun_id.norm.const_mul η),
+        linarith [Pi.add_apply (fun g : E₂ => ⨆ u, ε * ⨆ v, ⟪y u v, g⟫) (η * ‖·‖) g]
+    rw [integral_add' hintx (IsGaussian.integrable_fun_id.norm.const_mul η),
       integral_const_mul] at hlow
-    rw [integral_add' hG (IsGaussian.integrable_fun_id.norm.const_mul η),
+    rw [integral_add' hGy (IsGaussian.integrable_fun_id.norm.const_mul η),
       integral_const_mul] at hup
-    have hfin := gordon_comparison_finite hε (fun (u : U') (v : V') => x u v)
-      (fun u v => y u v) (fun _ _ _ _ => horth ..) (fun _ _ _ => hrow ..)
-      (fun _ _ _ _ => hdist ..)
+    have hfin := gordon_comparison_finite hε (fun (u : U') (v : V') => x u v) (fun u v => y u v)
+      (fun _ _ _ => hrow ..) (fun u v u' v' hu => hdist u v u' v' (Subtype.coe_ne_coe.mpr hu))
+    dsimp only [z]
     linarith
   by_contra hlt
   push Not at hlt
-  let z := 2 * ∫ g, ‖g‖ ∂stdGaussian E
-  have hz : 0 ≤ z := mul_nonneg zero_le_two (integral_nonneg fun _ => norm_nonneg _)
-  let η := (∫ g, F g ∂stdGaussian E - ∫ g, G g ∂stdGaussian E) / (2 * (z + 1))
+  have hz : 0 ≤ z :=
+    add_nonneg (integral_nonneg fun _ => norm_nonneg _) (integral_nonneg fun _ => norm_nonneg _)
+  let η := (∫ g, ⨆ u, ε * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian E₁ -
+    ∫ g, ⨆ u, ε * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian E₂) / (2 * (z + 1))
   have hη : 0 < η := div_pos (sub_pos.2 hlt) (by positivity)
   have hle := hη_bound η hη
-  have h2 : (z + 1) * η = (∫ g, F g ∂stdGaussian E - ∫ g, G g ∂stdGaussian E) / 2 := by
+  have h2 : (z + 1) * η = (∫ g, ⨆ u, ε * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian E₁ -
+      ∫ g, ⨆ u, ε * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian E₂) / 2 := by
     dsimp only [η]
     field_simp
   linarith [mul_lt_mul_of_pos_right (lt_add_one z) hη]
 
 private example :
-    let x : Fin 2 → Unit → EuclideanSpace ℝ (Fin 2) :=
-      fun u _ => if u = 0 then 0 else EuclideanSpace.single 0 1
-    let y : Fin 2 → Unit → EuclideanSpace ℝ (Fin 2) :=
-      fun u _ => if u = 0 then 0 else EuclideanSpace.single 1 2
-    ∫ g, ⨆ u, (1 : ℝ) * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian (EuclideanSpace ℝ (Fin 2)) ≤
-      ∫ g, ⨆ u, (1 : ℝ) * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian (EuclideanSpace ℝ (Fin 2)) := by
+    let x : Fin 2 → Unit → ℝ := fun u _ => if u = 0 then 0 else 1
+    let y : Fin 2 → Unit → ℝ := fun u _ => if u = 0 then 0 else 2
+    ∫ g, ⨆ u, (1 : ℝ) * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian ℝ ≤
+      ∫ g, ⨆ u, (1 : ℝ) * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian ℝ := by
   intro x y
-  refine gordon_comparison_finite abs_one x y ?_ (fun _ _ _ => by simp) ?_
-  · intro u _ u' _
-    fin_cases u <;> fin_cases u' <;> simp [x, y, EuclideanSpace.inner_single_left]
-  · intro u _ u' _
-    fin_cases u <;> fin_cases u' <;> norm_num [x, y]
+  refine gordon_comparison_finite abs_one x y (fun _ _ _ => by simp) ?_
+  intro u _ u' _ _
+  fin_cases u <;> fin_cases u' <;> norm_num [x, y]
+
+private example :
+    let x : Unit → Fin 2 → ℝ := fun _ v => if v = 0 then 0 else 2
+    let y : Unit → Fin 2 → ℝ := fun _ v => if v = 0 then 0 else 1
+    ∫ g, ⨆ u, (-1 : ℝ) * ⨆ v, ⟪x u v, g⟫ ∂stdGaussian ℝ ≤
+      ∫ g, ⨆ u, (-1 : ℝ) * ⨆ v, ⟪y u v, g⟫ ∂stdGaussian ℝ := by
+  intro x y
+  refine gordon_comparison_finite (by norm_num) x y ?_
+    (fun u _ u' _ hu => (hu (Subsingleton.elim u u')).elim)
+  intro _ v v'
+  fin_cases v <;> fin_cases v' <;> norm_num [x, y]
 
 end GordonCompact
 

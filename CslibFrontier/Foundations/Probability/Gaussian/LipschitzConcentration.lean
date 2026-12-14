@@ -22,11 +22,12 @@ import Mathlib.Probability.Distributions.Gaussian.Fernique
 
 This file proves the Prékopa–Leindler inequality on finite-dimensional real inner product spaces
 (`MeasureTheory.prekopa_leindler`), its Gaussian specialization
-(`ProbabilityTheory.prekopa_leindler_stdGaussian`), sharp sub-Gaussian concentration of Lipschitz
-functions under `stdGaussian E` (`ProbabilityTheory.hasSubgaussianMGF_stdGaussian`,
-`ProbabilityTheory.measureReal_stdGaussian_mean_add_le`,
-`ProbabilityTheory.measureReal_stdGaussian_mean_add_lt`), and directional Stein integration by
-parts (`ProbabilityTheory.integral_mul_inner_stdGaussian`).
+(`ProbabilityTheory.prekopa_leindler_stdGaussian`), the product factorization of `stdGaussian` on
+`WithLp 2 (F₁ × F₂)` (`ProbabilityTheory.measurePreserving_ofLp_stdGaussian`), sharp sub-Gaussian
+concentration of Lipschitz functions under `stdGaussian E`
+(`ProbabilityTheory.hasSubgaussianMGF_stdGaussian`), strict sub-Gaussian Chernoff tails
+(`ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`), and directional Stein integration by parts
+(`ProbabilityTheory.integral_mul_inner_stdGaussian`).
 
 Adapted natively to Mathlib's `ProbabilityTheory.stdGaussian`, `HasSubgaussianMGF`, and
 `HasLineDerivAt` from `anthropics/formal-math` (commit `6bb031d7`, used for Paper 4, §2.3,
@@ -37,15 +38,16 @@ Lemma 2.8(c)).
 * `MeasureTheory.prekopa_leindler`: the Prékopa–Leindler inequality on finite-dimensional real inner
   product spaces.
 * `ProbabilityTheory.stdGaussian_eq_withDensity`: canonical Lebesgue density of `stdGaussian E`.
+* `ProbabilityTheory.measurePreserving_ofLp_stdGaussian`: product factorization of `stdGaussian`
+  on `WithLp 2 (F₁ × F₂)`.
 * `ProbabilityTheory.prekopa_leindler_stdGaussian`: Prékopa–Leindler with quadratic transport for
   `stdGaussian E`.
-* `ProbabilityTheory.integrable_exp_mul_norm_stdGaussian`,
-  `ProbabilityTheory.integrable_of_lipschitz_stdGaussian`: exponential-norm and Lipschitz
-  integrability under `stdGaussian E`.
-* `ProbabilityTheory.hasSubgaussianMGF_stdGaussian`,
-  `ProbabilityTheory.measureReal_stdGaussian_mean_add_le`,
-  `ProbabilityTheory.measureReal_stdGaussian_mean_add_lt`: sharp Gaussian Lipschitz concentration
-  (variance proxy `K ^ 2`, tail `exp (-t ^ 2 / 2)`).
+* `ProbabilityTheory.integrable_of_lipschitz_stdGaussian`: every Lipschitz function is integrable
+  under `stdGaussian E`.
+* `ProbabilityTheory.hasSubgaussianMGF_stdGaussian`: sharp Gaussian Lipschitz concentration
+  (variance proxy `K ^ 2`).
+* `ProbabilityTheory.HasSubgaussianMGF.measure_ge_lt`: strict Chernoff upper tail bound
+  `< exp (-t ^ 2 / (2 * c))` for any sub-Gaussian random variable with `0 < c`, `0 < t`.
 * `ProbabilityTheory.integral_mul_inner_stdGaussian`: directional Stein integration by parts under
   `stdGaussian E`.
 -/
@@ -319,7 +321,7 @@ private theorem norm_sq_convex_combo (x y : E) {a b : ℝ} (hab : a + b = 1) :
 
 /-- Prékopa–Leindler inequality for `stdGaussian E` with quadratic transport cost
 `exp (a * b * ‖x - y‖ ^ 2 / 2)`. -/
-theorem prekopa_leindler_stdGaussian {f g h : E → ℝ≥0∞} (hf : AEMeasurable f) (hg : AEMeasurable g)
+theorem prekopa_leindler_stdGaussian {f g h : E → ℝ≥0∞}
     (hh : AEMeasurable h) {a b : ℝ} (ha : 0 < a) (hb : 0 < b) (hab : a + b = 1)
     (H : ∀ x y, f x ^ a * g y ^ b ≤
       ENNReal.ofReal (exp (a * b * ‖x - y‖ ^ 2 / 2)) * h (a • x + b • y)) :
@@ -330,12 +332,13 @@ theorem prekopa_leindler_stdGaussian {f g h : E → ℝ≥0∞} (hf : AEMeasurab
   let w (z : E) : ℝ := exp (-‖z‖ ^ 2 / 2) / c
   have hw_pos (z : E) : 0 < w z := div_pos (exp_pos _) hc
   have hw_meas : Measurable fun x : E => ENNReal.ofReal (w x) := by fun_prop
-  have hwd {u : E → ℝ≥0∞} (hu : AEMeasurable u) :
+  have hwd (u : E → ℝ≥0∞) :
       ∫⁻ x, u x ∂stdGaussian E = ∫⁻ x, ENNReal.ofReal (w x) * u x := by
     rw [stdGaussian_eq_withDensity,
-      lintegral_withDensity_eq_lintegral_mul₀ hw_meas.aemeasurable hu]
+      lintegral_withDensity_eq_lintegral_mul_non_measurable volume hw_meas
+        (.of_forall fun _ => ENNReal.ofReal_lt_top)]
     rfl
-  rw [hwd hf, hwd hg, hwd hh]
+  rw [hwd f, hwd g, hwd h]
   refine prekopa_leindler (hw_meas.aemeasurable.mul hh) ha hb hab fun x y => ?_
   have hdens : w x ^ a * w y ^ b * exp (a * b * ‖x - y‖ ^ 2 / 2) = w (a • x + b • y) := by
     simp only [w, div_rpow (exp_pos _).le hc.le, ← exp_mul]
@@ -350,9 +353,7 @@ theorem prekopa_leindler_stdGaussian {f g h : E → ℝ≥0∞} (hf : AEMeasurab
     mul_assoc _ _ (h _)]
   exact mul_le_mul_right (H x y) _
 
-/-- Exponential linear growth `exp (c * ‖x‖)` is integrable under `stdGaussian E` for all `c : ℝ`,
-as a corollary of Fernique's theorem. -/
-theorem integrable_exp_mul_norm_stdGaussian (c : ℝ) :
+private theorem integrable_exp_mul_norm_stdGaussian (c : ℝ) :
     Integrable (fun x : E => exp (c * ‖x‖)) (stdGaussian E) := by
   obtain ⟨a, ha, hint⟩ := IsGaussian.exists_integrable_exp_sq (stdGaussian E)
   refine (hint.const_mul (exp (c ^ 2 / (4 * a)))).mono' (by fun_prop) (.of_forall fun x => ?_)
@@ -375,32 +376,27 @@ theorem integrable_of_lipschitz_stdGaussian {F : E → ℝ} {K : ℝ≥0} (hF : 
 
 omit [BorelSpace E] in
 private theorem one_le_lintegral_exp_centered {F : E → ℝ} (hF : Integrable F (stdGaussian E))
-    (c : ℝ) :
+    {c : ℝ}
+    (hexp : Integrable (fun x => exp (c * (F x - ∫ y, F y ∂stdGaussian E))) (stdGaussian E)) :
     1 ≤ ∫⁻ x, ENNReal.ofReal (exp (c * (F x - ∫ y, F y ∂stdGaussian E))) ∂stdGaussian E := by
-  let g (x : E) : ℝ := c * (F x - ∫ y, F y ∂stdGaussian E)
-  have hg : Integrable g (stdGaussian E) := (hF.sub (integrable_const _)).const_mul c
-  have hg0 : ∫ x, g x ∂stdGaussian E = 0 := by
-    simp only [g, integral_const_mul, integral_sub hF (integrable_const _), integral_const,
-      probReal_univ, one_smul, sub_self, mul_zero]
-  have h1 : ENNReal.ofReal (∫ x, (g x + 1) ∂stdGaussian E) = 1 := by
-    rw [integral_add hg (integrable_const 1), hg0, zero_add, integral_const, probReal_univ,
-      one_smul, ENNReal.ofReal_one]
-  have hg1 : Integrable (fun x => g x + 1) (stdGaussian E) := hg.add (integrable_const 1)
-  calc (1 : ℝ≥0∞) = ENNReal.ofReal (∫ x, (g x + 1) ∂stdGaussian E) := h1.symm
-    _ ≤ ∫⁻ x, ENNReal.ofReal (g x + 1) ∂stdGaussian E := by
-        rw [integral_eq_lintegral_pos_part_sub_lintegral_neg_part hg1]
-        exact (ENNReal.ofReal_le_ofReal (sub_le_self _ ENNReal.toReal_nonneg)).trans
-          ENNReal.ofReal_toReal_le
-    _ ≤ _ := lintegral_mono fun x => ENNReal.ofReal_le_ofReal (add_one_le_exp _)
+  have hg : Integrable (fun x => c * (F x - ∫ y, F y ∂stdGaussian E)) (stdGaussian E) :=
+    (hF.sub (integrable_const _)).const_mul c
+  have h1 : (1 : ℝ) ≤ ∫ x, exp (c * (F x - ∫ y, F y ∂stdGaussian E)) ∂stdGaussian E := by
+    calc (1 : ℝ) = ∫ x, (c * (F x - ∫ y, F y ∂stdGaussian E) + 1) ∂stdGaussian E := by
+          simp [integral_add hg (integrable_const 1), integral_const_mul,
+            integral_sub hF (integrable_const _), probReal_univ]
+      _ ≤ _ := integral_mono (hg.add (integrable_const 1)) hexp fun _ => add_one_le_exp _
+  rw [← ofReal_integral_eq_lintegral_ofReal hexp (.of_forall fun _ => (exp_pos _).le)]
+  exact ENNReal.one_le_ofReal.mpr h1
 
 /-- Gaussian Lipschitz concentration (sharp sub-Gaussian MGF): if `F : E → ℝ` is `K`-Lipschitz,
 then `F - E[F]` has sub-Gaussian MGF with variance proxy `K ^ 2` under `stdGaussian E`. -/
 theorem hasSubgaussianMGF_stdGaussian {F : E → ℝ} {K : ℝ≥0} (hF : LipschitzWith K F) :
     HasSubgaussianMGF (fun x => F x - ∫ y, F y ∂stdGaussian E) (K ^ 2) (stdGaussian E) := by
   set m := ∫ y, F y ∂stdGaussian E
-  have hFm : Measurable F := hF.continuous.measurable
   have hFint := integrable_of_lipschitz_stdGaussian hF
   have hint (t : ℝ) : Integrable (fun x => exp (t * (F x - m))) (stdGaussian E) := by
+    have hFm : Measurable F := hF.continuous.measurable
     refine ((integrable_exp_mul_norm_stdGaussian (|t| * K)).const_mul
       (exp (|t| * |F 0 - m|))).mono' (by fun_prop) (.of_forall fun x => ?_)
     have hlip : |F x - F 0| ≤ K * ‖x‖ := by
@@ -423,7 +419,7 @@ theorem hasSubgaussianMGF_stdGaussian {F : E → ℝ} {K : ℝ≥0} (hF : Lipsch
       (f := fun x => ENNReal.ofReal (exp (t * (F x - m))))
       (g := fun y => ENNReal.ofReal (exp (-((1 - b) / b * t) * (F y - m))))
       (h := fun _ => ENNReal.ofReal (exp (K ^ 2 * t ^ 2 / 2 / b)) ^ (1 - b))
-      (by fun_prop) (by fun_prop) aemeasurable_const ha hbp (by ring) fun x y => by
+      aemeasurable_const ha hbp (by ring) fun x y => by
         simp only [ENNReal.ofReal_rpow_of_pos (exp_pos _), ← exp_mul,
           ← ENNReal.ofReal_mul (exp_pos _).le, ← exp_add]
         refine ENNReal.ofReal_le_ofReal (exp_le_exp.mpr ?_)
@@ -443,62 +439,13 @@ theorem hasSubgaussianMGF_stdGaussian {F : E → ℝ} {K : ℝ≥0} (hF : Lipsch
               mul_le_mul_of_nonneg_left (hlip.trans hamgm) ha.le
           _ = (1 - b) * b * ‖x - y‖ ^ 2 / 2 + K ^ 2 * t ^ 2 / 2 / b * (1 - b) := by ring
     rw [lintegral_const, measure_univ, mul_one] at hpl
-    have hcent := one_le_lintegral_exp_centered hFint (-((1 - b) / b * t))
+    have hcent := one_le_lintegral_exp_centered hFint (hint (-((1 - b) / b * t)))
     exact (ENNReal.rpow_le_rpow_iff ha).mp
       ((le_mul_of_one_le_right' (ENNReal.one_le_rpow hcent hbp)).trans hpl)
   have hlim : Tendsto (fun b : ℝ => exp (K ^ 2 * t ^ 2 / 2 / b)) (𝓝[<] 1)
       (𝓝 (exp (K ^ 2 * t ^ 2 / 2 / 1))) :=
     (ContinuousAt.tendsto (by fun_prop (disch := simp))).mono_left nhdsWithin_le_nhds
   simpa using ge_of_tendsto hlim (mem_of_superset (Ioo_mem_nhdsLT one_pos) hmgf)
-
-/-- Upper tail bound for a `K`-Lipschitz function of a standard Gaussian vector:
-`P[F x ≥ E F + t] ≤ exp (-t² / (2 * K²))` for `t ≥ 0`. -/
-theorem measureReal_stdGaussian_mean_add_le {F : E → ℝ} {K : ℝ≥0} (hF : LipschitzWith K F)
-    {t : ℝ} (ht : 0 ≤ t) :
-    (stdGaussian E).real {x | ∫ y, F y ∂stdGaussian E + t ≤ F x} ≤
-      exp (-t ^ 2 / (2 * (K : ℝ) ^ 2)) := by
-  simpa [le_sub_iff_add_le', neg_div] using (hasSubgaussianMGF_stdGaussian hF).measure_ge_le ht
-
-/-- Strict upper tail bound for a `K`-Lipschitz function (`0 < K`) of a standard Gaussian vector
-when `t > 0`: `P[F x ≥ E F + t] < exp (-t² / (2 * K²))`. -/
-theorem measureReal_stdGaussian_mean_add_lt {F : E → ℝ} {K : ℝ≥0} (hK : 0 < K)
-    (hF : LipschitzWith K F) {t : ℝ} (ht : 0 < t) :
-    (stdGaussian E).real {x | ∫ y, F y ∂stdGaussian E + t ≤ F x} <
-      exp (-t ^ 2 / (2 * (K : ℝ) ^ 2)) := by
-  let X (x : E) : ℝ := F x - ∫ y, F y ∂stdGaussian E
-  have hsub : HasSubgaussianMGF X (K ^ 2) (stdGaussian E) := hasSubgaussianMGF_stdGaussian hF
-  have hK' : (0 : ℝ) < K := hK
-  let s : ℝ := t / (K : ℝ) ^ 2
-  have hs : 0 < s := by positivity
-  have hA : MeasurableSet {x | t ≤ X x} :=
-    measurableSet_le measurable_const (hF.continuous.measurable.sub_const _)
-  have hint := hsub.integrable_exp_mul s
-  have hlt1 : (stdGaussian E).real {x | t ≤ X x} < 1 :=
-    (hsub.measure_ge_le ht.le).trans_lt (exp_lt_one_iff.2
-      (div_neg_of_neg_of_pos (neg_lt_zero.mpr (sq_pos_of_pos ht)) (by positivity)))
-  have hrest : 0 < ∫ x in {x | t ≤ X x}ᶜ, exp (s * X x) ∂stdGaussian E := by
-    have : NeZero ((stdGaussian E).restrict {x | t ≤ X x}ᶜ) := ⟨fun h0 => hlt1.ne <| by
-      rw [Measure.restrict_eq_zero, prob_compl_eq_zero_iff hA] at h0
-      simp [Measure.real, h0]⟩
-    exact integral_exp_pos hint.integrableOn
-  have hstrict : (stdGaussian E).real {x | t ≤ X x} < exp (-t ^ 2 / (2 * (K : ℝ) ^ 2)) := by
-    refine lt_of_mul_lt_mul_right ?_ (exp_pos (s * t)).le
-    calc (stdGaussian E).real {x | t ≤ X x} * exp (s * t)
-        = ∫ _ in {x | t ≤ X x}, exp (s * t) ∂stdGaussian E := by simp
-      _ ≤ ∫ x in {x | t ≤ X x}, exp (s * X x) ∂stdGaussian E :=
-          setIntegral_mono_on integrableOn_const hint.integrableOn hA
-            fun _ hx => exp_le_exp.mpr (mul_le_mul_of_nonneg_left hx hs.le)
-      _ < mgf X (stdGaussian E) s := by
-          rw [mgf, ← integral_add_compl hA hint]
-          linarith
-      _ ≤ exp ((K : ℝ) ^ 2 * s ^ 2 / 2) := by simpa using hsub.mgf_le s
-      _ = exp (-t ^ 2 / (2 * (K : ℝ) ^ 2)) * exp (s * t) := by
-          rw [← exp_add]
-          congr 1
-          dsimp only [s]
-          field_simp
-          ring
-  simpa [X, le_sub_iff_add_le'] using hstrict
 
 /-- Directional Stein integration by parts under `stdGaussian E`:
 `E[f(x) ⟪v, x⟫] = E[∂_v f(x)]`. -/
@@ -548,12 +495,90 @@ theorem integral_mul_inner_stdGaussian {f f' : E → ℝ} {v : E}
     mul_comm (⟪v, _⟫)] at hparts
   rw [hint_eq, hint_eq, ← hparts]
 
+end GaussianConcentration
+
+/-- Product factorization of the standard Gaussian measure on an `L²` direct sum
+`WithLp 2 (F₁ × F₂)`: `WithLp.ofLp` pushes `stdGaussian (WithLp 2 (F₁ × F₂))` to
+`(stdGaussian F₁).prod (stdGaussian F₂)`. -/
+theorem measurePreserving_ofLp_stdGaussian {F₁ F₂ : Type*}
+    [NormedAddCommGroup F₁] [InnerProductSpace ℝ F₁] [FiniteDimensional ℝ F₁]
+    [MeasurableSpace F₁] [BorelSpace F₁]
+    [NormedAddCommGroup F₂] [InnerProductSpace ℝ F₂] [FiniteDimensional ℝ F₂]
+    [MeasurableSpace F₂] [BorelSpace F₂] :
+    MeasurePreserving WithLp.ofLp (stdGaussian (WithLp 2 (F₁ × F₂)))
+      ((stdGaussian F₁).prod (stdGaussian F₂)) := by
+  have hto : MeasurePreserving (WithLp.toLp 2 : F₁ × F₂ → WithLp 2 (F₁ × F₂))
+      ((stdGaussian F₁).prod (stdGaussian F₂)) (stdGaussian (WithLp 2 (F₁ × F₂))) := by
+    have hvol : MeasurePreserving (WithLp.toLp 2 : F₁ × F₂ → WithLp 2 (F₁ × F₂))
+        (volume.prod volume) volume := by
+      simpa [Measure.volume_eq_prod] using WithLp.volume_preserving_toLp (U := F₁) (V := F₂)
+    refine ⟨by fun_prop, Measure.ext fun s hs => ?_⟩
+    rw [Measure.map_apply (by fun_prop) hs, stdGaussian_eq_withDensity, stdGaussian_eq_withDensity,
+      stdGaussian_eq_withDensity, prod_withDensity (by fun_prop) (by fun_prop),
+      withDensity_apply _ (hs.preimage (by fun_prop)), withDensity_apply _ hs,
+      ← hvol.setLIntegral_comp_preimage_emb (MeasurableEquiv.toLp 2 (F₁ × F₂)).measurableEmbedding]
+    congr 1
+    funext p
+    rw [← ENNReal.ofReal_mul (by positivity)]
+    congr 1
+    have hdim : Module.finrank ℝ (WithLp 2 (F₁ × F₂)) =
+        Module.finrank ℝ F₁ + Module.finrank ℝ F₂ := by
+      rw [(WithLp.linearEquiv 2 ℝ (F₁ × F₂)).finrank_eq, Module.finrank_prod]
+    rw [hdim, pow_add, WithLp.prod_norm_sq_eq_of_L2, div_mul_div_comm, ← exp_add]
+    congr 2
+    change -‖p.1‖ ^ 2 / 2 + -‖p.2‖ ^ 2 / 2 = -(‖p.1‖ ^ 2 + ‖p.2‖ ^ 2) / 2
+    ring
+  exact hto.symm (MeasurableEquiv.toLp 2 (F₁ × F₂))
+
+/-- Strict Chernoff upper tail bound for a sub-Gaussian random variable with positive variance
+proxy `c` and `t > 0`: `μ.real {ω | t ≤ X ω} < exp (-t ^ 2 / (2 * c))`. -/
+theorem HasSubgaussianMGF.measure_ge_lt {Ω : Type*} {mΩ : MeasurableSpace Ω} {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {X : Ω → ℝ} {c : ℝ≥0} (hX : HasSubgaussianMGF X c μ) (hc : 0 < c)
+    {t : ℝ} (ht : 0 < t) :
+    μ.real {ω | t ≤ X ω} < exp (-t ^ 2 / (2 * (c : ℝ))) := by
+  have hXm : AEMeasurable X μ :=
+    (Real.measurable_log.comp_aemeasurable
+      (hX.integrable_exp_mul 1).aemeasurable).congr (.of_forall fun ω => by simp)
+  have hA : NullMeasurableSet {ω | t ≤ X ω} μ :=
+    nullMeasurableSet_le aemeasurable_const hXm
+  have hc' : (0 : ℝ) < c := hc
+  let s : ℝ := t / (c : ℝ)
+  have hs : 0 < s := by positivity
+  have hint := hX.integrable_exp_mul s
+  have hlt1 : μ.real {ω | t ≤ X ω} < 1 :=
+    (hX.measure_ge_le ht.le).trans_lt (exp_lt_one_iff.2
+      (div_neg_of_neg_of_pos (neg_lt_zero.mpr (sq_pos_of_pos ht)) (by positivity)))
+  have hrest : 0 < ∫ ω in {ω | t ≤ X ω}ᶜ, exp (s * X ω) ∂μ := by
+    have : NeZero (μ.restrict {ω | t ≤ X ω}ᶜ) := ⟨fun h0 => hlt1.ne <| by
+      rw [Measure.restrict_eq_zero] at h0
+      have h1 : μ {ω | t ≤ X ω} = 1 := by
+        have hadd := measure_add_measure_compl₀ hA (μ := μ)
+        rw [h0, add_zero, measure_univ] at hadd
+        exact hadd
+      simp [Measure.real, h1]⟩
+    exact integral_exp_pos hint.integrableOn
+  refine lt_of_mul_lt_mul_right ?_ (exp_pos (s * t)).le
+  calc μ.real {ω | t ≤ X ω} * exp (s * t)
+      = ∫ _ in {ω | t ≤ X ω}, exp (s * t) ∂μ := by simp
+    _ ≤ ∫ ω in {ω | t ≤ X ω}, exp (s * X ω) ∂μ :=
+        setIntegral_mono_on₀ integrableOn_const hint.integrableOn hA
+          fun _ hω => exp_le_exp.mpr (mul_le_mul_of_nonneg_left hω hs.le)
+    _ < mgf X μ s := by
+        rw [mgf, ← integral_add_compl₀ hA hint]
+        linarith
+    _ ≤ exp ((c : ℝ) * s ^ 2 / 2) := by simpa using hX.mgf_le s
+    _ = exp (-t ^ 2 / (2 * (c : ℝ))) * exp (s * t) := by
+        rw [← exp_add]
+        congr 1
+        dsimp only [s]
+        field_simp
+        ring
+
 private example :
     HasSubgaussianMGF (fun x : ℝ => x - ∫ y : ℝ, y ∂stdGaussian ℝ) 1 (stdGaussian ℝ) ∧
-      (stdGaussian ℝ).real {x : ℝ | ∫ y : ℝ, y ∂stdGaussian ℝ + 1 ≤ x} < exp (-1 / 2) := by
-  refine ⟨by simpa using hasSubgaussianMGF_stdGaussian (E := ℝ) LipschitzWith.id, ?_⟩
-  simpa using measureReal_stdGaussian_mean_add_lt (E := ℝ) one_pos LipschitzWith.id zero_lt_one
-
-end GaussianConcentration
+      (stdGaussian ℝ).real {x : ℝ | 1 ≤ x - ∫ y : ℝ, y ∂stdGaussian ℝ} < exp (-1 / 2) := by
+  have h : HasSubgaussianMGF (fun x : ℝ => x - ∫ y : ℝ, y ∂stdGaussian ℝ) 1 (stdGaussian ℝ) := by
+    simpa using hasSubgaussianMGF_stdGaussian (E := ℝ) LipschitzWith.id
+  exact ⟨h, by simpa using h.measure_ge_lt one_pos zero_lt_one⟩
 
 end ProbabilityTheory
