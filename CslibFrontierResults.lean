@@ -123,6 +123,7 @@ import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
 import CslibFrontierResults.Entries.HasseBound
 import CslibFrontierResults.Entries.TopologicalDepthLB
+import CslibFrontierResults.Entries.MarkovChainHardCore
 import CslibFrontierResults.Entries.SardinasPatterson
 import CslibFrontierResults.Entries.ResKLowerBounds
 import CslibFrontierResults.Entries.ParityPCircuitLowerBound
@@ -247,6 +248,7 @@ import CslibFrontierResults.Entries.MarcusTardos
 import CslibFrontierResults.Entries.DFSWordRAM
 import CslibFrontierResults.Entries.CarterWegman
 import CslibFrontierResults.Entries.CircuitImbalance
+import CslibFrontierResults.Entries.ReverseReachability
 import CslibFrontierResults.Entries.WeightedProduct
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
@@ -465,6 +467,7 @@ import CslibFrontierResults.Entries.Algebrization
 import CslibFrontierResults.Entries.ParetoInefficiencyEFX
 import CslibFrontierResults.Entries.USTCONAdviceLogSpace
 import CslibFrontierResults.Entries.ODonnellCondorcet
+import CslibFrontierResults.Entries.BayesianPrivacy
 import CslibFrontierResults.Entries.InformationTransfer
 import CslibFrontierResults.Entries.LocalityBoundedDegree
 import CslibFrontierResults.Entries.ParallelPPRF
