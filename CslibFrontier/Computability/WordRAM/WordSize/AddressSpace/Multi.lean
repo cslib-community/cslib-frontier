@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
-public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Multi
+public import CslibFrontier.Computability.WordRAM.WordSize.Compile.MultiBase
+import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Computability.WordRAM.AddressSpace.LiftReadOnly
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Common
-import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.ResizeWord
+import CslibFrontier.Computability.WordRAM.WordSize.Compile.Multi
 import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.Linarith
 
@@ -37,8 +38,8 @@ zeroing working scratch and the base register at loop headers and clearing flags
 exits. Growth and shrink delegate to `WordSize.AddressSpace.growWordCode` and `shrinkWordCode`; the
 grown index together with `addressSpaceLen` and `addressSpaceWidth` are expanded into destination
 limbs by `splitWordCode` and `copyFromScratch`. A `compileRand` hook delegates `Atom.rand`
-translation and is irrelevant to `CodeExecPeak`; `compileMulti` installs a faulting placeholder
-`rand`.
+translation and is irrelevant to `CodeExecPeak`; `compileMulti` installs a placeholder `rand`
+(faulting under `CodeExecPeak`).
 
 ## Main definitions
 
@@ -71,7 +72,7 @@ namespace Cslib.WordRAM.WordSize.AddressSpace
 
 open Cslib.WordRAM.AddressSpace
 open Cslib.WordRAM.Multiword (radix value Bounded)
-open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode divModSteps)
+open Cslib.WordRAM.Multiword.Exact (divModSteps)
 
 variable {ι : Type*} {σ : AddressSpaceSig ι}
 
@@ -111,7 +112,7 @@ abbrev asMultiScratch (r d k : ℕ) (m : Fin (multiScratchCount d)) : Fin (asMul
 
 /-- Physical register holding the logical frontier of the `j`-th port slot. -/
 abbrev asMultiSizeReg (r d k : ℕ) (j : Fin k) : Fin (asMultiRegs r d k) :=
-  ⟨multiRegs r d + j.val, Nat.add_lt_add_left j.isLt _⟩
+  Fin.natAdd (multiRegs r d) j
 
 private abbrev asMultiResizeMap (r d k : ℕ) (i : Fin 12) : Fin (asMultiRegs r d k) :=
   asMultiEmbed r d k (scratchEmbed r d 12 (by omega) i)
@@ -190,19 +191,6 @@ private theorem not_isKept_resize (r d k : ℕ) (m : Fin 12) :
     dsimp only [multiScratchCount]
     omega⟩
 
-private theorem size_ne_embed {r d k : ℕ} (q : Fin k) (i : Fin (multiRegs r d)) :
-    asMultiSizeReg r d k q ≠ asMultiEmbed r d k i := fun h => by
-  have hv := congrArg Fin.val h
-  have hi := i.isLt
-  simp only [asMultiEmbed, Fin.val_castAdd] at hv
-  omega
-
-private theorem size_inj {r d k : ℕ} : Function.Injective (asMultiSizeReg r d k) := fun _ _ h =>
-  Fin.ext (by
-    have hv := congrArg Fin.val h
-    dsimp only [asMultiSizeReg] at hv
-    omega)
-
 private def asMultiWorkList (r d k : ℕ) : List (Fin (asMultiRegs r d k)) :=
   asMultiBaseReg r d k :: List.ofFn (asMultiScratch r d k)
 
@@ -221,10 +209,10 @@ private def asMultiWorkList (r d k : ℕ) : List (Fin (asMultiRegs r d k)) :=
 
 /-- Port-free code zeroing `asMultiCondReg` and `asMultiOneReg` (`2` steps). -/
 def clearASMultiFlags (r d k : ℕ) : AddressSpace.Code σ .exact (asMultiRegs r d k) :=
-  AddressSpace.Code.ofCodeRegOnly (clearCode [asMultiCondReg r d k, asMultiOneReg r d k])
+  clearListCode [asMultiCondReg r d k, asMultiOneReg r d k]
 
 private def clearASMultiScratch (r d k : ℕ) : AddressSpace.Code σ .exact (asMultiRegs r d k) :=
-  AddressSpace.Code.ofCodeRegOnly (clearCode (asMultiWorkList r d k))
+  clearListCode (asMultiWorkList r d k)
 
 /-- Port-free code zeroing both flags, `asMultiBaseReg`, and all working scratch registers
 (`7 * d + 17` steps). -/
@@ -242,7 +230,7 @@ def asMultiCondClean (r d k : ℕ) (cd : Cond r) :
 `w₂`-bounded, uniformly `w₂`-wide target data `tgt` with `d` bounded little-endian `radix w₂` limbs
 per source register, `w₁` in the width register, per-port logical frontiers in `sizeReg ∘ portIdx`,
 and per-port packed memory anchored at `baseOf`. Base, flag, and scratch registers are unconstrained
-beyond `tgt_bounded`. -/
+beyond `tgt_bounded`. Together, `tgt_bounded` and `width_eq` entail `Fits w₂ w₁` (`w₁ < 2 ^ w₂`). -/
 structure ASMultiRel {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k) (baseOf : ι → ℕ)
     (src : AddressSpace.Data ι r) (tgt : AddressSpace.Data ι (asMultiRegs r d k)) : Prop where
   /-- Source data is bounded at CPU width `w₁`. -/
@@ -270,99 +258,78 @@ structure ASMultiRel {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin 
   packed : ∀ t, PackedMem (baseOf t) (src.addressSpaces t).frontier w₁ w₂
     (src.addressSpaces t).mem (tgt.addressSpaces t).mem
 
-private theorem asMultiRel_of_kept {r d k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
-    {src : AddressSpace.Data ι r} {x y : AddressSpace.Data ι (asMultiRegs r d k)}
-    (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x) (hyb : y.Bounded w₂)
-    (has : y.addressSpaces = x.addressSpaces)
-    (hkept : ∀ j, IsKept r d k j → y.regs j = x.regs j) :
-    ASMultiRel r d k w₁ w₂ portIdx baseOf src y where
-  src_bounded := hrel.src_bounded
-  tgt_bounded := hyb
-  src_width := hrel.src_width
-  tgt_width t := has ▸ hrel.tgt_width t
-  width_eq := (hkept _ (isKept_width r d k)).trans hrel.width_eq
-  limbs_bounded i l := hkept _ (isKept_limb r d k i l) ▸ hrel.limbs_bounded i l
-  reg_eq i := by
-    simp only [hkept _ (isKept_limb r d k i _)]
-    exact hrel.reg_eq i
-  frontier_eq t := has ▸ hrel.frontier_eq t
-  size_eq t := (hkept _ (isKept_size r d k (portIdx t))).trans (hrel.size_eq t)
-  packed t := has ▸ hrel.packed t
+private def multiLayout (r d k : ℕ) : ASLayout (multiRegs r d) (asMultiRegs r d k) k where
+  embed := asMultiEmbed r d k
+  baseSlot := multiBaseReg r d
+  widthSlot := multiWidthReg r d
+  sizeReg := asMultiSizeReg r d k
+  rmap := asMultiResizeMap r d k
+  kept := IsKept r d k
+  embed_inj := asMultiEmbed_inj r d k
+  size_inj := Fin.natAdd_injective _ _
+  rmap_inj := asMultiResizeMap_inj r d k
+  width_kept := isKept_width r d k
+  size_kept := isKept_size r d k
+  base_not_kept := not_isKept_base r d k
+  rmap_not_kept := not_isKept_resize r d k
+  size_ne_embed q i := (Fin.castAdd_ne_natAdd i q).symm
 
-private theorem asMultiRel_set_scratch {r d k w₁ w₂ v : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
-    {src : AddressSpace.Data ι r} {x : AddressSpace.Data ι (asMultiRegs r d k)}
-    {j : Fin (asMultiRegs r d k)} (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x)
-    (hj : ¬IsKept r d k j) (hv : Fits w₂ v) :
-    ASMultiRel r d k w₁ w₂ portIdx baseOf src (x.set j v) :=
-  asMultiRel_of_kept hrel (hrel.tgt_bounded.set hv) rfl fun _ hk =>
-    Function.update_of_ne (ne_of_kept hk hj) _ _
+private def multiRegRel (r d w₂ : ℕ) (sr : Fin r → ℕ) (tr : Fin (multiRegs r d) → ℕ) : Prop :=
+  (∀ (i : Fin r) (l : Fin d), tr (multiLimb r d i l) < radix w₂) ∧
+    ∀ i : Fin r,
+      Nat.ofDigits (radix w₂) (List.ofFn fun l : Fin d => tr (multiLimb r d i l)) = sr i
 
-private theorem toMultiRel {r d k base S w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
-    {mem : ℕ → ℕ} {src : AddressSpace.Data ι r} {srcF : WordRAM.Data r}
-    {x : AddressSpace.Data ι (asMultiRegs r d k)}
-    (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x)
-    (hmemF : ∀ a, Fits w₂ (mem a)) (hsregs : srcF.regs = src.regs)
-    (hbase : x.regs (asMultiBaseReg r d k) = base)
-    (hpack : PackedMem base S w₁ w₂ srcF.mem mem) :
-    MultiRel r d base S w₁ w₂ srcF ⟨(x.comap (asMultiEmbed r d k)).regs, mem⟩ where
-  tgt_bounded := ⟨(hrel.tgt_bounded.comap _).1, hmemF⟩
-  src_regs_lt i := hsregs ▸ hrel.src_bounded.1 i
+private theorem multiRegRel_congr {r d k w₂ : ℕ} {sr : Fin r → ℕ}
+    {tr₁ tr₂ : Fin (multiRegs r d) → ℕ}
+    (h : ∀ i, (multiLayout r d k).kept ((multiLayout r d k).embed i) → tr₁ i = tr₂ i)
+    (hr : multiRegRel r d w₂ sr tr₁) : multiRegRel r d w₂ sr tr₂ :=
+  ⟨fun i l => h (multiLimb r d i l) (isKept_limb r d k i l) ▸ hr.1 i l,
+   fun i => by
+     simp only [← h (multiLimb r d i _) (isKept_limb r d k i _)]
+     exact hr.2 i⟩
+
+private theorem multiRel_iff {r d k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
+    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asMultiRegs r d k)} :
+    ASMultiRel r d k w₁ w₂ portIdx baseOf src tgt ↔
+      ASPortRel (multiLayout r d k) (multiRegRel r d w₂) w₁ w₂ portIdx baseOf src tgt :=
+  ⟨fun ⟨a, b, c, e, f, g, h, i, j, l⟩ => ⟨a, b, c, e, f, ⟨g, h⟩, i, j, l⟩,
+   fun ⟨a, b, c, e, f, ⟨g, h⟩, i, j, l⟩ => ⟨a, b, c, e, f, g, h, i, j, l⟩⟩
+
+private theorem mkMultiRel {r d base S w₁ w₂ : ℕ} {srcF : WordRAM.Data r}
+    {x : WordRAM.Data (multiRegs r d)} (hxb : x.Bounded w₂) (hsr : ∀ i, Fits w₁ (srcF.regs i))
+    (hbase : x.regs (multiBaseReg r d) = base) (hwidth : x.regs (multiWidthReg r d) = w₁)
+    (hreg : multiRegRel r d w₂ srcF.regs x.regs)
+    (hpack : PackedMem base S w₁ w₂ srcF.mem x.mem) :
+    MultiRel r d base S w₁ w₂ srcF x where
+  tgt_bounded := hxb
+  src_regs_lt := hsr
   base_eq := hbase
-  width_eq := hrel.width_eq
+  width_eq := hwidth
   limbs_bounded i _ ha := by
     obtain ⟨l, rfl⟩ := List.mem_ofFn.mp ha
-    exact hrel.limbs_bounded i l
+    exact hreg.1 i l
   reg_eq i := by
-    change Nat.ofDigits (radix w₂)
-      ((List.ofFn (multiLimb r d i)).map (x.comap (asMultiEmbed r d k)).regs) = srcF.regs i
+    change Nat.ofDigits (radix w₂) ((List.ofFn (multiLimb r d i)).map x.regs) = srcF.regs i
     rw [List.map_ofFn]
-    exact (hrel.reg_eq i).trans (congrFun hsregs.symm i)
+    exact hreg.2 i
   packed := hpack
 
-private theorem fromMultiRel_regs {r d k base S w₁ w₂ : ℕ} {srcF : WordRAM.Data r}
-    {yd : WordRAM.Data (multiRegs r d)} {y : AddressSpace.Data ι (asMultiRegs r d k)}
-    (hryd : MultiRel r d base S w₁ w₂ srcF yd)
-    (hin : ∀ i : Fin (multiRegs r d), y.regs (asMultiEmbed r d k i) = yd.regs i) :
-    y.regs (asMultiWidthReg r d k) = w₁ ∧
-    (∀ (i : Fin r) (l : Fin d), y.regs (asMultiLimb r d k i l) < radix w₂) ∧
-    ∀ i : Fin r,
-      Nat.ofDigits (radix w₂) (List.ofFn fun l : Fin d => y.regs (asMultiLimb r d k i l)) =
-        srcF.regs i := by
-  refine ⟨(hin _).trans hryd.width_eq,
-    fun i l => hin (multiLimb r d i l) ▸ hryd.limbs_bounded i _ (List.mem_ofFn.mpr ⟨l, rfl⟩),
-    fun i => ?_⟩
-  have hr := hryd.reg_eq i
-  simp only [value, multiLimbList, List.map_ofFn, Function.comp_def] at hr
-  simp only [asMultiLimb, hin]
-  exact hr
+private theorem toMultiRelZero {r d k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
+    {src : AddressSpace.Data ι r} {x : AddressSpace.Data ι (asMultiRegs r d k)}
+    (hw₂ : 0 < w₂) (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x) :
+    MultiRel r d (x.regs (asMultiBaseReg r d k)) 0 w₁ w₂ ⟨src.regs, fun _ => 0⟩
+      ⟨(x.comap (asMultiEmbed r d k)).regs, fun _ => 0⟩ :=
+  mkMultiRel ⟨(hrel.tgt_bounded.comap _).1, fun _ => fits_zero w₂⟩ hrel.src_bounded.1 rfl
+    hrel.width_eq ⟨hrel.limbs_bounded, hrel.reg_eq⟩ (packedMem_zero hw₂ fun _ _ _ => rfl)
+
+private theorem multiRegRel_of_multiRel {r d base S w₁ w₂ : ℕ} {srcF : WordRAM.Data r}
+    {yd : WordRAM.Data (multiRegs r d)} (hryd : MultiRel r d base S w₁ w₂ srcF yd) :
+    multiRegRel r d w₂ srcF.regs yd.regs :=
+  ⟨fun i l => hryd.limbs_bounded i _ (List.mem_ofFn.mpr ⟨l, rfl⟩),
+   fun i => by
+     simpa only [value, multiLimbList, List.map_ofFn, Function.comp_def] using hryd.reg_eq i⟩
 
 /-! ## Compiler definition -/
-
-private def withClear {r d k : ℕ}
-    (c : AddressSpace.Code σ .exact (asMultiRegs r d k)) :
-    AddressSpace.Code σ .exact (asMultiRegs r d k) :=
-  .seq c (clearASMultiAll r d k)
-
-private def liftFlatOp (isExact : Bool) (C : ℕ) {r k : ℕ} (t : ι) (ht : (σ t).canWrite = true)
-    (base : ℕ) (o : WordRAM.Op (wordBasis isExact) r) :
-    AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
-  .seq (.op (.const (asMultiBaseReg r (3 * C) k) base))
-    ((AddressSpace.Code.ofCode t ht (compileOpMulti isExact C o)).rename
-      (asMultiEmbed r (3 * C) k))
-
-private def liftFlatOpRO (isExact : Bool) (C : ℕ) {r k : ℕ} (t : ι)
-    (base : ℕ) (o : WordRAM.Op (wordBasis isExact) r) :
-    AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
-  .seq (.op (.const (asMultiBaseReg r (3 * C) k) base))
-    ((AddressSpace.Code.ofCodeReadOnly t (compileOpMulti isExact C o)).rename
-      (asMultiEmbed r (3 * C) k))
-
-private def liftFlatOpReg (isExact : Bool) (C : ℕ) {r k : ℕ}
-    (o : WordRAM.Op (wordBasis isExact) r) :
-    AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
-  .seq (.op (.const (asMultiBaseReg r (3 * C) k) 0))
-    ((AddressSpace.Code.ofCodeRegOnly (compileOpMulti isExact C o)).rename
-      (asMultiEmbed r (3 * C) k))
 
 private def storeWordToLimbs (r d : ℕ) (dst : Fin r) : WordRAM.Code .exact (multiRegs r d) :=
   .seq ((splitWordCode d).rename (scratchEmbed r d (d + 5) (by omega)))
@@ -373,42 +340,6 @@ private def storeKeptToLimbs {r d k : ℕ} (dst : Fin r) (s : Fin (asMultiRegs r
   .seq (.op (.copy (asMultiResizeMap r d k 4) s))
     ((AddressSpace.Code.ofCodeRegOnly (storeWordToLimbs r d dst)).rename (asMultiEmbed r d k))
 
-private def setupResize {r d k : ℕ} (portIdx : ι → Fin k) (baseOf : ι → ℕ) (t : ι) :
-    AddressSpace.Code σ .exact (asMultiRegs r d k) :=
-  setupResizeCode (asMultiResizeMap r d k) (asMultiWidthReg r d k)
-    (asMultiSizeReg r d k (portIdx t)) (baseOf t)
-
-private def bumpSize {r d k : ℕ} (op : BinOp) (q : Fin k) :
-    AddressSpace.Code σ .exact (asMultiRegs r d k) :=
-  bumpSizeCode op (asMultiSizeReg r d k q) (asMultiResizeMap r d k 0)
-
-private def compileOpMAS (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k)
-    (baseOf : ι → ℕ) :
-    AddressSpace.Op σ (wordBasis isExact) r →
-      AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k)
-  | .const dst v => withClear (liftFlatOpReg isExact C (.const dst v))
-  | .copy dst s => withClear (liftFlatOpReg isExact C (.copy dst s))
-  | .alu f dst args => withClear (liftFlatOpReg isExact C (.alu f dst args))
-  | .store t ht a s => withClear (liftFlatOp isExact C t ht (baseOf t) (.store a s))
-  | .load dst t a => withClear (liftFlatOpRO isExact C t (baseOf t) (.load dst a))
-  | .shrink t hs => withClear <|
-      .seq (setupResize portIdx baseOf t) <|
-      .seq ((shrinkWordCode t hs).rename (asMultiResizeMap r (3 * C) k)) <|
-      bumpSize .sub (portIdx t)
-  | .addressSpaceLen dst t =>
-    withClear (storeKeptToLimbs dst (asMultiSizeReg r (3 * C) k (portIdx t)))
-  | .addressSpaceWidth dst _ =>
-    withClear (storeKeptToLimbs dst (asMultiWidthReg r (3 * C) k))
-
-private def compileGrowMAS (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k) (baseOf : ι → ℕ)
-    (dst : Fin r) (t : ι) (hg : (σ t).canGrow = true) :
-    AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
-  withClear <|
-    .seq (storeKeptToLimbs dst (asMultiSizeReg r (3 * C) k (portIdx t))) <|
-    .seq (setupResize portIdx baseOf t) <|
-    .seq ((growWordCode t hg).rename (asMultiResizeMap r (3 * C) k)) <|
-    bumpSize .add (portIdx t)
-
 /-- Compile structured address-space code over `wordBasis isExact` onto the multi-limb exact-basis
 target (`3 * C` digits per source register, valid for `2 ≤ w₂` and `w₁ ≤ C * w₂`), clearing scratch
 and flags and threading `Atom.rand` through `compileRand`. -/
@@ -418,8 +349,15 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
     AddressSpace.Code σ (wordBasis isExact) r →
       AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k)
   | Cslib.Program.Code.skip => .skip
-  | Cslib.Program.Code.op (.op o) => compileOpMAS isExact C portIdx baseOf o
-  | Cslib.Program.Code.op (.grow dst t hg) => compileGrowMAS C portIdx baseOf dst t hg
+  | Cslib.Program.Code.op (.op o) =>
+    compilePortOp (multiLayout r (3 * C) k) (compileOpMulti isExact C)
+      (clearASMultiAll r (3 * C) k)
+      (fun dst s => .seq (storeKeptToLimbs dst s) (clearASMultiAll r (3 * C) k))
+      portIdx baseOf o
+  | Cslib.Program.Code.op (.grow dst t hg) =>
+    .seq (.seq (storeKeptToLimbs dst (asMultiSizeReg r (3 * C) k (portIdx t)))
+      (growPortCode (multiLayout r (3 * C) k) (portIdx t) (baseOf t) t hg))
+      (clearASMultiAll r (3 * C) k)
   | Cslib.Program.Code.op (.rand dst s) => compileRand dst s
   | Cslib.Program.Code.seq c₁ c₂ =>
     .seq (compileMultiWithRand isExact C portIdx baseOf compileRand c₁)
@@ -446,8 +384,8 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
             (asMultiCondClean r (3 * C) k cd))))
         (clearASMultiFlags r (3 * C) k))
 
-/-- Deterministic specialization of `compileMultiWithRand`, emitting a faulting target `rand`
-placeholder on `Atom.rand` as `compileCodeMulti` does. -/
+/-- Deterministic specialization of `compileMultiWithRand`, emitting a target `rand` placeholder on
+`Atom.rand` as `compileCodeMulti` does (faulting under `CodeExecPeak`). -/
 @[expose] def compileMulti (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k)
     (baseOf : ι → ℕ) (c : AddressSpace.Code σ (wordBasis isExact) r) :
     AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
@@ -522,39 +460,7 @@ placeholder on `Atom.rand` as `compileCodeMulti` does. -/
           (clearASMultiFlags r (3 * C) k)) := by
   rw [compileMultiWithRand]
 
-private theorem compileMultiWithRand_op (isExact : Bool) (C : ℕ) {r k : ℕ}
-    (portIdx : ι → Fin k) (baseOf : ι → ℕ)
-    (f : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k))
-    (o : AddressSpace.Op σ (wordBasis isExact) r) :
-    compileMultiWithRand isExact C portIdx baseOf f (.op o) =
-      compileOpMAS isExact C portIdx baseOf o := by
-  rw [compileMultiWithRand]
-
-private theorem compileMultiWithRand_grow (isExact : Bool) (C : ℕ) {r k : ℕ}
-    (portIdx : ι → Fin k) (baseOf : ι → ℕ)
-    (f : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k))
-    (dst : Fin r) (t : ι) (hg : (σ t).canGrow = true) :
-    compileMultiWithRand isExact C portIdx baseOf f (.grow dst t hg) =
-      compileGrowMAS C portIdx baseOf dst t hg := by
-  rw [compileMultiWithRand]
-
 /-! ## Clearing, condition cleaning, and lifting helpers -/
-
-private theorem clearList_exec [DecidableEq ι] {r d k w₂ : ℕ}
-    (ds : List (Fin (asMultiRegs r d k))) (hds : ∀ q ∈ ds, ¬IsKept r d k q)
-    {x : AddressSpace.Data ι (asMultiRegs r d k)} (hx : x.Bounded w₂) :
-    ∃ y : AddressSpace.Data ι (asMultiRegs r d k),
-      CodeExecPeak (σ := σ) w₂ (AddressSpace.Code.ofCodeRegOnly (clearCode ds)) x
-        (fun u pk => u = y ∧ ∀ p, pk p = (x.addressSpaces p).frontier) ds.length ∧
-      y.Bounded w₂ ∧ y.addressSpaces = x.addressSpaces ∧
-      (∀ q ∈ ds, y.regs q = 0) ∧ (∀ q ∉ ds, y.regs q = x.regs q) ∧
-      ∀ j, IsKept r d k j → y.regs j = x.regs j := by
-  obtain ⟨yd, hyd, hy0, _, hyf⟩ := exec_clearCode (w := w₂) ds ⟨x.regs, fun _ => 0⟩
-  have hrun := CodeExecPeak.of_execBounded_zero (σ := σ) (x := x)
-    (ExecBounded.of_execWithin_regOnly (isRegOnly_clearCode ds) hyd)
-  obtain ⟨_, _, ⟨rfl, _⟩, hyb⟩ := (hrun.post_bounded hx).exists_post
-  exact ⟨⟨yd.regs, x.addressSpaces⟩, hrun, hyb, rfl, hy0, hyf,
-    fun j hj => hyf j fun hm => hds j hm hj⟩
 
 /-- `clearASMultiFlags` zeroes both flag registers in `2` steps, preserving `ASMultiRel`, address
 spaces, all `sizeReg` slots, and upgrading `ASMultiWorkZero` to `ASMultiScratchZero`. -/
@@ -570,11 +476,13 @@ theorem clearASMultiFlags_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {por
       (ASMultiWorkZero r d k x → ASMultiScratchZero r d k y) ∧
       ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
   let ds : List (Fin (asMultiRegs r d k)) := [asMultiCondReg r d k, asMultiOneReg r d k]
-  obtain ⟨y, hy, hyb, has, hy0, hyf, hkept⟩ := clearList_exec (σ := σ) ds (fun q hq => by
-    simp only [ds, List.mem_cons, List.not_mem_nil, or_false] at hq
-    rcases hq with rfl | rfl
-    · exact not_isKept_cond r d k
-    · exact not_isKept_one r d k) hrel.tgt_bounded
+  obtain ⟨y, hy, hyb, has, hy0, hyf⟩ := clearList_exec (σ := σ) ds hrel.tgt_bounded
+  have hkept (j : Fin (asMultiRegs r d k)) (hj : IsKept r d k j) : y.regs j = x.regs j :=
+    hyf j fun hq => by
+      simp only [ds, List.mem_cons, List.not_mem_nil, or_false] at hq
+      rcases hq with rfl | rfl
+      · exact not_isKept_cond r d k hj
+      · exact not_isKept_one r d k hj
   have hc0 : y.regs (asMultiCondReg r d k) = 0 := hy0 _ (by simp [ds])
   have ho0 : y.regs (asMultiOneReg r d k) = 0 := hy0 _ (by simp [ds])
   have hout (q : Fin (asMultiRegs r d k)) (hqc : q.val ≠ r * d + 2) (hqo : q.val ≠ r * d + 3) :
@@ -582,7 +490,8 @@ theorem clearASMultiFlags_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {por
     hyf q fun hm => by
       simp only [ds, List.mem_cons, List.not_mem_nil, or_false] at hm
       rcases hm with rfl | rfl <;> first | exact hqc rfl | exact hqo rfl
-  refine ⟨y, hy, asMultiRel_of_kept hrel hyb has hkept, has, hc0, ho0,
+  refine ⟨y, hy, multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr hyb has hkept),
+    has, hc0, ho0,
     fun ⟨hwb, hws⟩ => ⟨hc0, ho0,
       (hout _ (by simp [asMultiBaseReg]) (by simp [asMultiBaseReg])).trans hwb,
       fun m => (hout _ (by
@@ -605,12 +514,14 @@ private theorem clearASMultiScratch_execPeak [DecidableEq ι] {r d k w₁ w₂ :
       y.regs (asMultiCondReg r d k) = x.regs (asMultiCondReg r d k) ∧
       y.regs (asMultiOneReg r d k) = x.regs (asMultiOneReg r d k) ∧
       ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
-  obtain ⟨y, hy, hyb, has, hy0, hyf, hkept⟩ :=
-    clearList_exec (σ := σ) (asMultiWorkList r d k) (fun q hq => by
+  obtain ⟨y, hy, hyb, has, hy0, hyf⟩ :=
+    clearList_exec (σ := σ) (asMultiWorkList r d k) hrel.tgt_bounded
+  have hkept (j : Fin (asMultiRegs r d k)) (hj : IsKept r d k j) : y.regs j = x.regs j :=
+    hyf j fun hq => by
       rcases List.mem_cons.mp hq with rfl | hq'
-      · exact not_isKept_base r d k
+      · exact not_isKept_base r d k hj
       · obtain ⟨m, rfl⟩ := List.mem_ofFn.mp hq'
-        exact not_isKept_scratch r d k m) hrel.tgt_bounded
+        exact not_isKept_scratch r d k m hj
   have hkeep (q : Fin (asMultiRegs r d k)) (h1 : r * d < q.val) (h2 : q.val < r * d + 4) :
       y.regs q = x.regs q :=
     hyf q fun hm => by
@@ -619,13 +530,13 @@ private theorem clearASMultiScratch_execPeak [DecidableEq ι] {r d k w₁ w₂ :
       · obtain ⟨m, rfl⟩ := List.mem_ofFn.mp hm'
         simp only [asMultiScratch, asMultiEmbed, Fin.val_castAdd, multiScratch] at h2
         omega
-  refine ⟨y, ?_, asMultiRel_of_kept hrel hyb has hkept, has,
+  refine ⟨y, ?_, multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr hyb has hkept),
+    has,
     ⟨hy0 _ (List.mem_cons_self ..), fun m => hy0 _ (List.mem_cons_of_mem _
       (List.mem_ofFn.mpr ⟨m, rfl⟩))⟩,
     hkeep _ (by simp [asMultiCondReg]) (by simp [asMultiCondReg]),
     hkeep _ (by simp [asMultiOneReg]) (by simp [asMultiOneReg]),
     fun q => hkept _ (isKept_size r d k q)⟩
-  change CodeExecPeak w₂ (AddressSpace.Code.ofCodeRegOnly (clearCode (asMultiWorkList r d k))) x _ _
   exact hy.mono_bound (by simp [asMultiWorkList, multiScratchCount])
 
 /-- `clearASMultiAll` zeroes both flags, `asMultiBaseReg`, and all working scratch registers in
@@ -667,7 +578,8 @@ private theorem liftRegZero_exec [DecidableEq ι] {r d k w₂ T : ℕ}
   obtain ⟨_, _, ⟨rfl, _⟩, hyb⟩ := (he.post_bounded hx).exists_post
   exact ⟨he, hyb, rfl,
     fun i => AddressSpace.Data.extend_regs_apply (asMultiEmbed_inj r d k) _ _ i,
-    fun q => AddressSpace.Data.extend_regs_of_notMem _ _ fun ⟨j, hj⟩ => size_ne_embed q j hj.symm⟩
+    fun q => AddressSpace.Data.extend_regs_of_notMem _ _ fun ⟨j, hj⟩ =>
+      Fin.castAdd_ne_natAdd j q hj⟩
 
 private theorem asMultiRel_of_regZero {r d k base S w₁ w₂ : ℕ} {portIdx : ι → Fin k}
     {baseOf : ι → ℕ} {src : AddressSpace.Data ι r} {srcF : WordRAM.Data r}
@@ -679,8 +591,10 @@ private theorem asMultiRel_of_regZero {r d k base S w₁ w₂ : ℕ} {portIdx : 
     (hin : ∀ i : Fin (multiRegs r d), y.regs (asMultiEmbed r d k i) = yd.regs i)
     (hsz : ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q)) :
     ASMultiRel r d k w₁ w₂ portIdx baseOf ⟨srcF.regs, src.addressSpaces⟩ y := by
-  obtain ⟨hweq, hlb, hre⟩ := fromMultiRel_regs hryd hin
-  exact ⟨hsrc', hyb, hrel.src_width, fun p => has ▸ hrel.tgt_width p, hweq, hlb, hre,
+  have ⟨hlb, hre⟩ := multiRegRel_of_multiRel hryd
+  exact ⟨hsrc', hyb, hrel.src_width, fun p => has ▸ hrel.tgt_width p,
+    (hin _).trans hryd.width_eq, fun i l => hin (multiLimb r d i l) ▸ hlb i l,
+    fun i => by simpa only [asMultiLimb, hin] using hre i,
     fun p => has ▸ hrel.frontier_eq p, fun p => (hsz _).trans (hrel.size_eq p),
     fun p => has ▸ hrel.packed p⟩
 
@@ -699,10 +613,9 @@ theorem asMultiCondClean_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {port
       v.regs (asMultiCondReg r d k) = (if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0) ∧
       ASMultiWorkZero r d k v ∧
       ∀ q : Fin k, v.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
-  have hmrel := toMultiRel (S := 0) (mem := fun _ => 0) (srcF := ⟨src.regs, fun _ => 0⟩) hrel
-    (fun _ => fits_zero w₂) rfl rfl (packedMem_zero (by omega) fun _ _ _ => rfl)
+  have hmrel := toMultiRelZero (by omega) hrel
   obtain ⟨yd, hyd, hryd, _, hy1, hyle, hyiff⟩ :=
-    compileCondMulti_execBounded_bool (L := 0) hw₂ cd hmrel
+    compileCondMulti_execBounded (L := 0) hw₂ cd hmrel
   obtain ⟨he1, hu₁b, hu₁as, hin, hu₁sz⟩ := liftRegZero_exec (σ := σ) hrel.tgt_bounded hyd
   have hru₁ := asMultiRel_of_regZero hrel hrel.src_bounded hryd hu₁b hu₁as hin hu₁sz
   have hc' : yd.regs (multiCondReg r d) =
@@ -727,209 +640,31 @@ private theorem flag_holds {r d k : ℕ} {u : AddressSpace.Data ι (asMultiRegs 
 
 /-! ## Per-atom correctness -/
 
-private abbrev MPreClearPost {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k)
-    (baseOf : ι → ℕ) :=
-  PreClearPost w₁ w₂ portIdx baseOf (asMultiSizeReg r d k) (ASMultiRel r d k w₁ w₂ portIdx baseOf)
-
 private abbrev MSimPost {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k) (baseOf : ι → ℕ) :=
   SimPost w₁ w₂ portIdx baseOf (asMultiSizeReg r d k) (ASMultiRel r d k w₁ w₂ portIdx baseOf)
     (ASMultiScratchZero r d k)
 
-private theorem withClearM_exec [DecidableEq ι] {r d k w₁ w₂ T : ℕ} {portIdx : ι → Fin k}
-    {baseOf : ι → ℕ} {c : AddressSpace.Code σ .exact (asMultiRegs r d k)}
-    {tgt : AddressSpace.Data ι (asMultiRegs r d k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (h : CodeExecPeak w₂ c tgt (MPreClearPost r d k w₁ w₂ portIdx baseOf tgt post) T) :
-    CodeExecPeak w₂ (withClear c) tgt
-      (MSimPost r d k w₁ w₂ portIdx baseOf tgt post) (T + (7 * d + 17)) :=
-  withClear_exec (fun hr => clearASMultiAll_execPeak (σ := σ) hr) h
+private theorem asMultiStep_ge (C maxBits : ℕ) :
+    4 * C + 13 * (3 * C) + 69 + (7 * (3 * C) + 18) ≤ asMultiStepFactor C maxBits := by
+  dsimp only [asMultiStepFactor, multiStepFactor, divModSteps]
+  nlinarith
 
-private theorem liftCompiled_exec [DecidableEq ι] {isExact : Bool}
-    {C r k base S w₁ w₂ maxBits : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ} {mem : ℕ → ℕ}
-    {lifted : AddressSpace.Code σ .exact (multiRegs r (3 * C))}
-    {Has : AddressSpaceStore ι → (ℕ → ℕ) → Prop}
-    {o : WordRAM.Op (wordBasis isExact) r} {src : AddressSpace.Data ι r}
-    {srcF srcF' : WordRAM.Data r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hbits : maxConstBits (.op o) ≤ maxBits)
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hfitB : Fits w₂ base) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    (hmemF : ∀ a, Fits w₂ (mem a)) (hsregs : srcF.regs = src.regs)
-    (hpack : PackedMem base S w₁ w₂ srcF.mem mem)
-    (hb : o.BoundedAccess S srcF) (he : o.eval w₁ srcF = some srcF')
-    (hlift : ∀ {x₁ : AddressSpace.Data ι (multiRegs r (3 * C))}
-        {yd : WordRAM.Data (multiRegs r (3 * C))},
-      x₁.Bounded w₂ → x₁.addressSpaces = tgt.addressSpaces →
-      ExecBounded w₂ (base + packedWords S w₁ w₂) (compileOpMulti isExact C o)
-        ⟨x₁.regs, mem⟩ yd (multiStepFactor C maxBits) →
-      ∃ y₁ : AddressSpace.Data ι (multiRegs r (3 * C)),
-        CodeExecPeak w₂ lifted x₁
-          (fun u pk => u = y₁ ∧ ∀ p, pk p = (x₁.addressSpaces p).frontier)
-          (multiStepFactor C maxBits) ∧
-        y₁.regs = yd.regs ∧ Has y₁.addressSpaces yd.mem) :
-    let d := 3 * C
-    ∃ (y : AddressSpace.Data ι (asMultiRegs r d k)) (ym : ℕ → ℕ),
-      CodeExecPeak w₂ (.seq (.op (.const (asMultiBaseReg r d k) base))
-          (lifted.rename (asMultiEmbed r d k))) tgt
-        (fun u pk => u = y ∧ ∀ p, pk p = (tgt.addressSpaces p).frontier)
-        (1 + multiStepFactor C maxBits) ∧
-      y.Bounded w₂ ∧ y.regs (asMultiWidthReg r d k) = w₁ ∧
-      (∀ (i : Fin r) (l : Fin d), y.regs (asMultiLimb r d k i l) < radix w₂) ∧
-      (∀ i : Fin r,
-        Nat.ofDigits (radix w₂) (List.ofFn fun l : Fin d => y.regs (asMultiLimb r d k i l)) =
-          srcF'.regs i) ∧
-      (∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = tgt.regs (asMultiSizeReg r d k q)) ∧
-      PackedMem base S w₁ w₂ srcF'.mem ym ∧
-      (∀ a < base, ym a = mem a) ∧ Has y.addressSpaces ym := by
-  let d := 3 * C
-  let tgt₁ := tgt.set (asMultiBaseReg r d k) base
-  have hrel₁ := asMultiRel_set_scratch hrel (not_isKept_base r d k) hfitB
-  have hmrel := toMultiRel hrel₁ hmemF hsregs (Function.update_self _ _ _) hpack
-  obtain ⟨yd, hyd, hryd, hym⟩ := compileOpMulti_execBounded hw₂ hC hfit hbits hmrel hb he
-  obtain ⟨y₁, hy₁, hy₁r, hhas⟩ := hlift (hrel₁.tgt_bounded.comap _) rfl hyd
-  have e2 := hy₁.rename_eq (asMultiEmbed_inj r d k)
-  obtain ⟨_, _, ⟨rfl, _⟩, hyb⟩ := (e2.post_bounded hrel₁.tgt_bounded).exists_post
-  have hin (i : Fin (multiRegs r d)) :
-      (y₁.extend (asMultiEmbed r d k) tgt₁).regs (asMultiEmbed r d k i) = yd.regs i :=
-    (AddressSpace.Data.extend_regs_apply (asMultiEmbed_inj r d k) _ _ i).trans (congrFun hy₁r i)
-  obtain ⟨hweq, hlb, hre⟩ := fromMultiRel_regs hryd hin
-  exact ⟨_, yd.mem, CodeExecPeak.seq_eq_same (CodeExecPeak.const hfitB) (fun _ => le_rfl) e2,
-    hyb, hweq, hlb, hre,
-    fun q => (AddressSpace.Data.extend_regs_of_notMem _ _ fun ⟨j, hj⟩ =>
-      size_ne_embed q j hj.symm).trans (Function.update_of_ne (size_ne_embed q _) _ _),
-    hryd.packed, hym, hhas⟩
-
-private theorem liftRO_sim [DecidableEq ι] {isExact : Bool} {C r k base S w₁ w₂ maxBits : ℕ}
-    {portIdx : ι → Fin k} {baseOf : ι → ℕ} {mem : ℕ → ℕ}
-    {lifted : AddressSpace.Code σ .exact (multiRegs r (3 * C))}
-    {o : WordRAM.Op (wordBasis isExact) r} {src : AddressSpace.Data ι r}
-    {srcF srcF' : WordRAM.Data r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hbits : maxConstBits (.op o) ≤ maxBits)
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hfitB : Fits w₂ base) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    (hmemF : ∀ a, Fits w₂ (mem a)) (hsregs : srcF.regs = src.regs)
-    (hpack : PackedMem base S w₁ w₂ srcF.mem mem)
-    (hb : o.BoundedAccess S srcF) (he : o.eval w₁ srcF = some srcF')
-    (hsrc' : (⟨srcF'.regs, src.addressSpaces⟩ : AddressSpace.Data ι r).Bounded w₁)
-    (hp : post ⟨srcF'.regs, src.addressSpaces⟩ (fun p => (src.addressSpaces p).frontier))
-    (hlift : ∀ {x₁ : AddressSpace.Data ι (multiRegs r (3 * C))}
-        {yd : WordRAM.Data (multiRegs r (3 * C))},
-      x₁.addressSpaces = tgt.addressSpaces →
-      ExecBounded w₂ (base + packedWords S w₁ w₂) (compileOpMulti isExact C o)
-        ⟨x₁.regs, mem⟩ yd (multiStepFactor C maxBits) →
-      CodeExecPeak w₂ lifted x₁ (fun u pk => u = ⟨yd.regs, x₁.addressSpaces⟩ ∧
-        ∀ p, pk p = (x₁.addressSpaces p).frontier) (multiStepFactor C maxBits)) :
-    CodeExecPeak (σ := σ) w₂ (withClear (.seq (.op (.const (asMultiBaseReg r (3 * C) k) base))
-        (lifted.rename (asMultiEmbed r (3 * C) k)))) tgt
-      (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
-  obtain ⟨y, _, hy, hyb, hweq, hlb, hre, hsz, _, _, has⟩ := liftCompiled_exec (σ := σ)
-    (Has := fun as _ => as = tgt.addressSpaces) hw₂ hC hbits hrel hfitB hfit hmemF hsregs hpack
-    hb he fun _ hx₁as hyd => ⟨_, hlift hx₁as hyd, rfl, hx₁as⟩
-  have hru : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf ⟨srcF'.regs, src.addressSpaces⟩ y :=
-    ⟨hsrc', hyb, hrel.src_width, fun p => has ▸ hrel.tgt_width p, hweq, hlb, hre,
-      fun p => has ▸ hrel.frontier_eq p, fun p => (hsz _).trans (hrel.size_eq p),
-      fun p => has ▸ hrel.packed p⟩
-  exact (withClearM_exec (hy.mono (fun _ pk ⟨hu, hpk⟩ =>
-    hu ▸ mk_preClear_same hrel.frontier_eq hp hru hpk (fun j _ => hsz j)
-      (fun p a _ => by rw [has])) le_rfl)).mono_bound (by
-    dsimp only [asMultiStepFactor]
-    omega)
-
-private theorem regOp_exec [DecidableEq ι] {isExact : Bool} {C r k w₁ w₂ maxBits : ℕ}
-    {portIdx : ι → Fin k} {baseOf : ι → ℕ}
-    {o : WordRAM.Op (wordBasis isExact) r} {src : AddressSpace.Data ι r} {srcF' : WordRAM.Data r}
-    {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hbits : maxConstBits (.op o) ≤ maxBits)
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hb : o.BoundedAccess 0 ⟨src.regs, fun _ => 0⟩)
-    (he : o.eval w₁ ⟨src.regs, fun _ => 0⟩ = some srcF')
-    (hsrc' : (⟨srcF'.regs, src.addressSpaces⟩ : AddressSpace.Data ι r).Bounded w₁)
-    (hp : post ⟨srcF'.regs, src.addressSpaces⟩ (fun p => (src.addressSpaces p).frontier)) :
-    CodeExecPeak (σ := σ) w₂ (withClear (liftFlatOpReg isExact C o)) tgt
-      (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) :=
-  liftRO_sim (base := 0) (S := 0) (mem := fun _ => 0) hw₂ hC hbits hrel (fits_zero w₂) (by simp)
-    (fun _ => fits_zero w₂) rfl (packedMem_zero (by omega) fun _ _ _ => rfl) hb he hsrc' hp
-    fun _ hyd => CodeExecPeak.of_execBounded_zero (σ := σ) (by simpa using hyd)
-
-private theorem loadOp_exec [DecidableEq ι] {isExact : Bool} {C r k w₁ w₂ maxBits : ℕ}
-    {portIdx : ι → Fin k} {baseOf : ι → ℕ} {t : ι} {dst a : Fin r}
-    {src src' : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hfit : Fits w₂ (baseOf t + packedWords (src.addressSpaces t).frontier w₁ w₂))
-    (he : (AddressSpace.Op.load (σ := σ) (B := wordBasis isExact) dst t a).eval w₁ src = some src')
-    (hp : post src' (fun p => (src.addressSpaces p).frontier)) :
-    CodeExecPeak (σ := σ) w₂
-      (withClear (liftFlatOpRO isExact C t (baseOf t) (.load dst a))) tgt
-      (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
-  obtain ⟨v, hrd, hput⟩ := Option.bind_eq_some_iff.mp he
-  obtain ⟨halt, rfl⟩ := AddressSpace.read?_eq_some.mp hrd
-  obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp hput
-  have hmf (addr : ℕ) : Fits w₂ ((tgt.addressSpaces t).mem addr) :=
-    hrel.tgt_width t ▸ (hrel.tgt_bounded.2 t).mem_fits addr
-  exact liftRO_sim (S := (src.addressSpaces t).frontier) (o := .load dst a)
-    (srcF := src.toWordRAMData t) hw₂ hC (Nat.zero_le _) hrel (by fits) hfit.le hmf rfl
-    (hrel.packed t) halt rfl (hrel.src_bounded.set hv) hp fun hx₁as hyd =>
-      CodeExecPeak.of_execBounded_storeFree (σ := σ) (compileOpMulti_load_storeFree isExact C dst a)
-        (hx₁as ▸ (hrel.frontier_eq t).symm.le) (fun addr _ => hx₁as ▸ hmf addr)
-        (by simpa [AddressSpace.Data.toWordRAMData, hx₁as] using hyd)
-
-private theorem storeOp_exec [DecidableEq ι] {isExact : Bool} {C r k w₁ w₂ maxBits : ℕ}
-    {portIdx : ι → Fin k} {baseOf : ι → ℕ} {t : ι}
-    {ht : (σ t).canWrite = true} {a s : Fin r}
-    {src src' : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hfit : Fits w₂ (baseOf t + packedWords (src.addressSpaces t).frontier w₁ w₂))
-    (he : (AddressSpace.Op.store (B := wordBasis isExact) t ht a s).eval w₁ src = some src')
-    (hp : post src' (fun p => (src.addressSpaces p).frontier)) :
-    CodeExecPeak w₂ (withClear (liftFlatOp isExact C t ht (baseOf t) (.store a s))) tgt
-      (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
-  have hsb := AddressSpace.Op.eval_bounded hrel.src_bounded he
-  have hsw := AddressSpace.Op.eval_width_eq he
-  obtain ⟨bank, hwr, rfl⟩ := Option.map_eq_some_iff.mp he
-  obtain ⟨halt, _, rfl⟩ := AddressSpace.write?_eq_some.mp hwr
-  have hwt := hrel.tgt_width t
-  obtain ⟨y, _, hy, hyb, hweq, hlb, hre, hsz, hypack, hybg, hyw, hyf, hyne, hytm⟩ :=
-    liftCompiled_exec (isExact := isExact) (base := baseOf t) (S := (src.addressSpaces t).frontier)
-      (maxBits := maxBits)
-      (Has := fun as m => (∀ p, (as p).width = w₂) ∧
-        (∀ p, (as p).frontier = (tgt.addressSpaces p).frontier) ∧
-        (∀ p, p ≠ t → as p = tgt.addressSpaces p) ∧ (as t).mem = m)
-      (o := .store a s) (srcF := src.toWordRAMData t) hw₂ hC (Nat.zero_le _) hrel
-      (by fits) hfit.le (fun addr => hwt ▸ (hrel.tgt_bounded.2 t).mem_fits addr) rfl
-      (hrel.packed t) halt rfl
-      fun {x₁ yd} hx₁b hx₁as hyd =>
-        ⟨x₁.embedWordRAM t yd, CodeExecPeak.of_execBounded ht (fun _ => hx₁as ▸ hwt.symm.le)
-          (hx₁as ▸ (hrel.frontier_eq t).symm.le) (fun _ => hx₁b.1)
-          (fun addr _ => hx₁as ▸ hwt ▸ (hrel.tgt_bounded.2 t).mem_fits addr)
-          (by simpa [AddressSpace.Data.toWordRAMData, hx₁as] using hyd), rfl,
-          fun p => by simp [hx₁as, hrel.tgt_width p], fun p => by simp [hx₁as],
-          fun p hpne => (AddressSpace.Data.embedWordRAM_addressSpaces_ne hpne x₁ yd).trans
-            (congrFun hx₁as p), by simp⟩
-  have hsfr (p : ι) := AddressSpace.Data.write_frontier src t (src.regs a) (src.regs s) p
-  have hru : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf _ y :=
-    ⟨hsb, hyb, fun p => (hsw p).trans (hrel.src_width p), hyw, hweq, hlb, hre,
-      fun p => (hyf p).trans ((hrel.frontier_eq p).trans
-        (congrArg (fun n => baseOf p + packedWords n w₁ w₂) (hsfr p).symm)),
-      fun p => (hsz _).trans ((hrel.size_eq p).trans (hsfr p).symm),
-      fun p => by
-        rcases eq_or_ne p t with rfl | hpne
-        · rw [hytm]
-          simpa [AddressSpace.Data.setAddressSpace, AddressSpace.Data.toWordRAMData] using hypack
-        · rw [hyne p hpne]
-          simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hpne] using
-            hrel.packed p⟩
-  exact (withClearM_exec (hy.mono (fun _ pk ⟨hu, hpk⟩ =>
-    hu ▸ mk_preClear_same hrel.frontier_eq hp hru hpk (fun j _ => hsz j) fun p addr ha => by
-      rcases eq_or_ne p t with rfl | hpne
-      · exact hytm ▸ hybg addr ha
-      · rw [hyne p hpne]) le_rfl)).mono_bound (by
-    dsimp only [asMultiStepFactor]
-    omega)
+private theorem multiFlatOpSim {isExact : Bool} {C r w₁ w₂ maxBits : ℕ}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) {o : AddressSpace.Op σ (wordBasis isExact) r}
+    (hbits : asMaxConstBits (AddressSpace.Code.op o) ≤ maxBits)
+    (fo : WordRAM.Op (wordBasis isExact) r) (hfo : ∀ d v, fo = .const d v → o = .const d v) :
+    FlatOpSim w₁ w₂ (multiStepFactor C maxBits) (multiBaseReg r (3 * C))
+      (multiWidthReg r (3 * C)) (multiRegRel r (3 * C) w₂) fo (compileOpMulti isExact C fo) := by
+  have hfb : maxConstBits (.op fo) ≤ maxBits := by
+    cases fo with
+    | const d v =>
+      cases hfo d v rfl
+      exact hbits
+    | _ => exact Nat.zero_le _
+  intro _ _ _ _ _ hfit hxb hsr hbase hwidth hreg hpack hb he
+  obtain ⟨yd, hyd, hryd, hym⟩ := compileOpMulti_execBounded hw₂ hC hfit hfb
+    (mkMultiRel hxb hsr hbase hwidth hreg hpack) hb he
+  exact ⟨yd, hyd, hryd.width_eq, multiRegRel_of_multiRel hryd, hryd.packed, hym⟩
 
 private theorem storeKeptToLimbs_exec [DecidableEq ι] {r d k w₁ w₂ v : ℕ}
     {portIdx : ι → Fin k} {baseOf : ι → ℕ} {dst : Fin r} {s : Fin (asMultiRegs r d k)}
@@ -945,9 +680,12 @@ private theorem storeKeptToLimbs_exec [DecidableEq ι] {r d k w₁ w₂ v : ℕ}
       ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = tgt.regs (asMultiSizeReg r d k q) := by
   have hv₂ : Fits w₂ v := hs ▸ hrel.tgt_bounded.1 s
   let u := tgt.set (asMultiResizeMap r d k 4) v
-  have hru := asMultiRel_set_scratch hrel (not_isKept_resize r d k 4) hv₂
-  have hmrel := toMultiRel (S := 0) (mem := fun _ => 0) (srcF := ⟨src.regs, fun _ => 0⟩) hru
-    (fun _ => fits_zero w₂) rfl rfl (packedMem_zero (by omega) fun _ _ _ => rfl)
+  have hru : ASMultiRel r d k w₁ w₂ portIdx baseOf src u :=
+    multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr
+      (hrel.tgt_bounded.set hv₂) rfl fun j hk =>
+        Function.update_of_ne (fun h : j = asMultiResizeMap r d k 4 =>
+          not_isKept_resize r d k 4 (h ▸ hk)) _ _)
+  have hmrel := toMultiRelZero (by omega) hru
   let hm : d + 5 ≤ 7 * d + 14 := by omega
   let ux : WordRAM.Data (multiRegs r d) := ⟨(u.comap (asMultiEmbed r d k)).regs, fun _ => 0⟩
   have hin4 : (ux.comap (scratchEmbed r d (d + 5) hm)).regs (splitWordIn d) = v := by
@@ -967,159 +705,26 @@ private theorem storeKeptToLimbs_exec [DecidableEq ι] {r d k w₁ w₂ v : ℕ}
     (d := asMultiResizeMap r d k 4) (s := s)
   exact ⟨_, (CodeExecPeak.seq_eq_same hcpy (fun _ => le_rfl) hlift).mono_bound (by omega),
     asMultiRel_of_regZero hru (hrel.src_bounded.set hv) hr₂ hyb has hin hsz, has,
-    fun q => (hsz q).trans (Function.update_of_ne (size_ne_embed q _) _ _)⟩
+    fun q => (hsz q).trans (Function.update_of_ne (Fin.castAdd_ne_natAdd _ q).symm _ _)⟩
 
-private theorem setupResize_exec [DecidableEq ι] {r d k w₁ w₂ : ℕ} {portIdx : ι → Fin k}
-    {baseOf : ι → ℕ} {t : ι} {src : AddressSpace.Data ι r}
-    {tgt : AddressSpace.Data ι (asMultiRegs r d k)}
-    (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src tgt) (hfitB : Fits w₂ (baseOf t)) :
-    ∃ u : AddressSpace.Data ι (asMultiRegs r d k),
-      CodeExecPeak (σ := σ) w₂ (setupResize portIdx baseOf t) tgt
-        (fun z pk => z = u ∧ ∀ p, pk p = (tgt.addressSpaces p).frontier) 3 ∧
-      u.Bounded w₂ ∧ u.addressSpaces = tgt.addressSpaces ∧
-      (∀ j, IsKept r d k j → u.regs j = tgt.regs j) ∧
-      u.regs (asMultiResizeMap r d k 0) = baseOf t ∧
-      u.regs (asMultiResizeMap r d k 9) = w₁ ∧
-      u.regs (asMultiResizeMap r d k 10) = (src.addressSpaces t).frontier :=
-  setupResizeCode_exec (asMultiResizeMap_inj r d k) (not_isKept_resize r d k)
-    (isKept_width r d k) (isKept_size r d k (portIdx t)) hrel.tgt_bounded hfitB
-    hrel.width_eq (hrel.size_eq t)
-
-private theorem bumpSize_exec [DecidableEq ι] {r d k w₂ cur nxt : ℕ} {op : BinOp} {q : Fin k}
-    {x : AddressSpace.Data ι (asMultiRegs r d k)} (hw₂ : 0 < w₂) (hx : x.Bounded w₂)
-    (hcur : x.regs (asMultiSizeReg r d k q) = cur) (hev : op.evalExact cur 1 = some nxt)
-    (hfit : Fits w₂ nxt) :
-    let y := (x.set (asMultiResizeMap r d k 0) 1).set (asMultiSizeReg r d k q) nxt
-    CodeExecPeak (σ := σ) w₂ (bumpSize op q) x
-      (fun z pk => z = y ∧ ∀ p, pk p = (x.addressSpaces p).frontier) 2 ∧
-    y.Bounded w₂ ∧ y.addressSpaces = x.addressSpaces ∧
-    y.regs (asMultiSizeReg r d k q) = nxt ∧
-    ∀ j, IsKept r d k j → j ≠ asMultiSizeReg r d k q → y.regs j = x.regs j :=
-  bumpSizeCode_exec (isKept_size r d k q) (not_isKept_resize r d k 0) hw₂ hx hcur hev hfit
-
-private theorem resize_post_rel [DecidableEq ι] {r d k w₁ w₂ nxt : ℕ} {portIdx : ι → Fin k}
-    {baseOf : ι → ℕ} {t : ι} {sbank : AddressSpace} {src : AddressSpace.Data ι r}
-    {tgt y : AddressSpace.Data ι (asMultiRegs r d k)}
-    (hpInj : Function.Injective portIdx)
-    (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src tgt)
-    (hsbb : sbank.Bounded) (hsbw : sbank.width = w₁) (hsbf : sbank.frontier = nxt)
-    (hyb : y.Bounded w₂) (hytw : (y.addressSpaces t).width = w₂)
-    (hytf : (y.addressSpaces t).frontier = baseOf t + packedWords nxt w₁ w₂)
-    (hyo : ∀ p, p ≠ t → y.addressSpaces p = tgt.addressSpaces p)
-    (hypack : PackedMem (baseOf t) nxt w₁ w₂ sbank.mem (y.addressSpaces t).mem)
-    (hynxt : y.regs (asMultiSizeReg r d k (portIdx t)) = nxt)
-    (hyk : ∀ j, IsKept r d k j → j ≠ asMultiSizeReg r d k (portIdx t) → y.regs j = tgt.regs j) :
-    ASMultiRel r d k w₁ w₂ portIdx baseOf (src.setAddressSpace t sbank) y ∧
-      ∀ j : Fin k, j ∉ Set.range portIdx →
-        y.regs (asMultiSizeReg r d k j) = tgt.regs (asMultiSizeReg r d k j) := by
-  have hlimb (i : Fin r) (l : Fin d) :
-      y.regs (asMultiLimb r d k i l) = tgt.regs (asMultiLimb r d k i l) :=
-    hyk _ (isKept_limb r d k i l) (size_ne_embed _ _).symm
-  refine ⟨⟨hrel.src_bounded.setAddressSpace hsbb, hyb, fun p => ?_, fun p => ?_,
-    (hyk _ (isKept_width r d k) (size_ne_embed _ _).symm).trans hrel.width_eq,
-    fun i l => hlimb i l ▸ hrel.limbs_bounded i l,
-    fun i => by
-      simp only [hlimb]
-      exact hrel.reg_eq i,
-    fun p => ?_, fun p => ?_, fun p => ?_⟩,
-    fun j hj => hyk _ (isKept_size r d k j) (size_inj.ne fun he => hj ⟨t, he.symm⟩)⟩
-  · rcases eq_or_ne p t with rfl | hne
-    · simpa [AddressSpace.Data.setAddressSpace] using hsbw
-    · simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.src_width p
-  · rcases eq_or_ne p t with rfl | hne
-    · exact hytw
-    · rw [hyo p hne]
-      exact hrel.tgt_width p
-  · rcases eq_or_ne p t with rfl | hne
-    · simp [AddressSpace.Data.setAddressSpace, hytf, hsbf]
-    · rw [hyo p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.frontier_eq p
-  · rcases eq_or_ne p t with rfl | hne
-    · simp [AddressSpace.Data.setAddressSpace, hynxt, hsbf]
-    · rw [hyk _ (isKept_size r d k (portIdx p)) (size_inj.ne (hpInj.ne hne))]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.size_eq p
-  · rcases eq_or_ne p t with rfl | hne
-    · simpa [AddressSpace.Data.setAddressSpace, hsbf] using hypack
-    · rw [hyo p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.packed p
-
-private theorem extend_resize_kept {r d k : ℕ} {gz : AddressSpace.Data ι 12}
-    {u tgt : AddressSpace.Data ι (asMultiRegs r d k)}
-    (huk : ∀ j, IsKept r d k j → u.regs j = tgt.regs j) {j : Fin (asMultiRegs r d k)}
-    (hj : IsKept r d k j) :
-    (gz.extend (asMultiResizeMap r d k) u).regs j = tgt.regs j :=
-  extend_kept (not_isKept_resize r d k) huk hj
-
-private theorem multiStep_ge (C maxBits : ℕ) :
-    4 * C + 13 * (3 * C) + 69 ≤ multiStepFactor C maxBits := by
-  dsimp only [multiStepFactor, divModSteps]
-  nlinarith
-
-private theorem shrinkOp_exec [DecidableEq ι] {isExact : Bool} {C r k w₁ w₂ maxBits : ℕ}
-    {portIdx : ι → Fin k} {baseOf : ι → ℕ} {t : ι}
-    {hs : (σ t).canShrink = true} {src src' : AddressSpace.Data ι r}
-    {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
+private theorem storeKept_sim [DecidableEq ι] {C r k w₁ w₂ maxBits v : ℕ} {portIdx : ι → Fin k}
+    {baseOf : ι → ℕ} {dst : Fin r} {s : Fin (asMultiRegs r (3 * C) k)}
+    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
     {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hpInj : Function.Injective portIdx) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hfit : Fits w₂ (baseOf t + packedWords (src.addressSpaces t).frontier w₁ w₂))
-    (he : (AddressSpace.Op.shrink (B := wordBasis isExact) t hs).eval w₁ src = some src')
-    (hp : post src' (fun p => (src.addressSpaces p).frontier)) :
-    CodeExecPeak w₂ (compileOpMAS isExact C portIdx baseOf (.shrink t hs)) tgt
+    (hs : tgt.regs s = v) (hv : Fits w₁ v)
+    (hp : post (src.set dst v) (fun p => (src.addressSpaces p).frontier)) :
+    CodeExecPeak (σ := σ) w₂ (.seq (storeKeptToLimbs dst s) (clearASMultiAll r (3 * C) k)) tgt
       (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
-  let d := 3 * C
-  obtain ⟨sbank, hpop, rfl⟩ := Option.map_eq_some_iff.mp he
-  have hsbb := (hrel.src_bounded.2 t).pop? hpop
-  obtain ⟨hpos, hsbeq⟩ := AddressSpace.pop?_eq_some.mp hpop
-  obtain ⟨S, hS⟩ : ∃ S, (src.addressSpaces t).frontier = S + 1 :=
-    Nat.exists_eq_succ_of_ne_zero (by omega)
-  obtain ⟨u, hsu, hub, huas, huk, hu0, hu9, hu10⟩ :=
-    setupResize_exec (σ := σ) (t := t) hrel (by fits)
-  have huasc : (u.comap (asMultiResizeMap r d k)).addressSpaces = tgt.addressSpaces := huas
-  have hsh := (shrinkWordCode_exec (hs := hs) (x := u.comap (asMultiResizeMap r d k))
-    (hub.comap _) (huasc ▸ hrel.tgt_width t) hu0 hu9 (hu10.trans hS)
-    (huasc ▸ (hrel.frontier_eq t).trans (by rw [hS]))
-    (huasc ▸ hS ▸ hrel.packed t) (hS ▸ hfit)).rename (asMultiResizeMap_inj r d k)
-  have hdlt := packedWords_succ_le (S := S) hC
-  have hge := multiStep_ge C maxBits
-  have hmain := CodeExecPeak.seq_eq_same hsu (fun p => by rw [huas])
-    (hsh.frontier_le.seq (post := MPreClearPost r d k w₁ w₂ portIdx baseOf tgt post) (n₂ := 2)
-      fun _ pk₁ ⟨⟨gz, ⟨hgzb, hgzw, hgzf, hgzo, _, _, _, hpack, hgzm, hpk₁⟩, hzeq⟩, hfr⟩ => by
-        subst hzeq
-        have hz₀b : (gz.extend (asMultiResizeMap r d k) u).Bounded w₂ :=
-          hgzb.extend fun j _ => hub.1 j
-        have hfitSS : Fits w₂ (S + 1) :=
-          (hrel.size_eq t).trans hS ▸ hrel.tgt_bounded.1 _
-        obtain ⟨eb, hyb, _, hynxt, hybk⟩ := bumpSize_exec (σ := σ) (op := .sub) (nxt := S)
-          (by omega) hz₀b
-          ((extend_resize_kept huk (isKept_size r d k (portIdx t))).trans
-            ((hrel.size_eq t).trans hS)) (by simp [BinOp.evalExact]) (by fits)
-        have hpack' : PackedMem (baseOf t) S w₁ w₂ sbank.mem (gz.addressSpaces t).mem :=
-          ⟨fun i hi => (hpack.read_eq i hi).trans (by
-            rw [← hsbeq, hS]
-            exact (Function.update_of_ne hi.ne _ _).symm), hpack.mem_lt, hpack.trailing⟩
-        obtain ⟨hr', hout⟩ := resize_post_rel hpInj hrel hsbb
-          (by
-            rw [← hsbeq]
-            exact hrel.src_width t)
-          (by
-            rw [← hsbeq, hS]
-            rfl)
-          hyb hgzw hgzf (fun p hne => (hgzo p hne).trans (by rw [huasc])) hpack' hynxt
-          (fun j hj hjn => (hybk j hj hjn).trans (extend_resize_kept huk hj))
-        refine eb.mono (fun _ pk₂ ⟨hz, hpk₂⟩ => ?_) le_rfl
-        rw [show (fun p => max (pk₁ p) (pk₂ p)) = pk₁ from
-          funext fun p => Nat.max_eq_left ((hpk₂ p).le.trans (hfr p))]
-        exact hz ▸ mk_preClear_same hrel.frontier_eq hp hr'
-          (fun p => (hpk₁ p).trans (by rw [huasc]))
-          hout fun p addr ha => by
-            rcases eq_or_ne p t with rfl | hne
-            · exact (hgzm addr ha).trans (by rw [huasc])
-            · change (gz.addressSpaces p).mem addr = _
-              rw [hgzo p hne, huasc])
-  exact (withClearM_exec hmain).mono_bound (by
-    dsimp only [asMultiStepFactor, d]
-    omega)
+  have hge := asMultiStep_ge C maxBits
+  obtain ⟨y, hy, hry, has, hsz⟩ := storeKeptToLimbs_exec (σ := σ) hw₂
+    (width_le_three_mul_half hw₂ hC) hrel hs hv
+  exact (withClear_exec (S₁ := fun _ => True)
+    (hy.mono (fun _ pk ⟨hu, hpk⟩ => hu ▸ ⟨⟨src.set dst v, _, hp, hry,
+      fun p => (hpk p).trans (hrel.frontier_eq p)⟩, id, fun j _ => hsz j,
+      fun p a _ => by rw [has]⟩) le_rfl)
+    clearASMultiAll_execPeak).mono_bound (by omega)
 
 private theorem growAtom_exec [DecidableEq ι] {C r k w₁ w₂ maxBits : ℕ}
     {portIdx : ι → Fin k} {baseOf : ι → ℕ} {t : ι}
@@ -1133,127 +738,25 @@ private theorem growAtom_exec [DecidableEq ι] {C r k w₁ w₂ maxBits : ℕ}
     (hp : ∀ v t', (src.addressSpaces t).push? v = some t' →
       let y := (src.setAddressSpace t t').set dst (src.addressSpaces t).frontier
       post y (fun i => (y.addressSpaces i).frontier)) :
-    CodeExecPeak w₂ (compileGrowMAS C portIdx baseOf dst t hg) tgt
+    CodeExecPeak w₂
+      (.seq (.seq (storeKeptToLimbs dst (asMultiSizeReg r (3 * C) k (portIdx t)))
+        (growPortCode (multiLayout r (3 * C) k) (portIdx t) (baseOf t) t hg))
+        (clearASMultiAll r (3 * C) k)) tgt
       (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
-  let d := 3 * C
-  set S := (src.addressSpaces t).frontier
-  have hfitS₂ : Fits w₂ (S + 1) := by
+  have hge := asMultiStep_ge C maxBits
+  have hfitS₂ : Fits w₂ ((src.addressSpaces t).frontier + 1) := by
     by_cases hle : w₁ ≤ w₂
     · exact hfitS.mono hle
-    · have := le_packedWords_of_le (S := S + 1) (show 0 < w₂ by omega) (show w₂ ≤ w₁ by omega)
+    · have := le_packedWords_of_le (S := (src.addressSpaces t).frontier + 1)
+        (show 0 < w₂ by omega) (show w₂ ≤ w₁ by omega)
       fits
   obtain ⟨u₀, hsk, hru₀, hu₀as, hu₀sz⟩ := storeKeptToLimbs_exec (σ := σ) (dst := dst)
-    (s := asMultiSizeReg r d k (portIdx t)) hw₂ (width_le_three_mul_half hw₂ hC)
+    (s := asMultiSizeReg r (3 * C) k (portIdx t)) hw₂ (width_le_three_mul_half hw₂ hC)
     hrel (hrel.size_eq t) (by fits)
-  obtain ⟨u, hsu, hub, huas, huk, hu0, hu9, hu10⟩ :=
-    setupResize_exec (σ := σ) (t := t) hru₀ (by fits)
-  have huasc : (u.comap (asMultiResizeMap r d k)).addressSpaces = u₀.addressSpaces := huas
-  have hutgt : (u.comap (asMultiResizeMap r d k)).addressSpaces = tgt.addressSpaces :=
-    huas.trans hu₀as
-  have hgr := (growWordCode_exec (hg := hg) (x := u.comap (asMultiResizeMap r d k))
-    (hub.comap _) (huasc ▸ hru₀.tgt_width t) hu0 hu9 hu10 (huasc ▸ hru₀.frontier_eq t)
-    (huasc ▸ hru₀.packed t) hfitS₂ hfitEnd).rename (asMultiResizeMap_inj r d k)
-  have hdlt := packedWords_succ_le (S := S) hC
-  have hge := multiStep_ge C maxBits
-  have hmain := CodeExecPeak.seq_eq_same hsk (fun p => by rw [hu₀as])
-    (CodeExecPeak.seq_eq_same hsu (fun p => by rw [huas])
-    (hgr.frontier_le.seq (post := MPreClearPost r d k w₁ w₂ portIdx baseOf tgt post) (n₂ := 2)
-      fun _ pk₁ ⟨⟨gz, ⟨hgzb, hgzw, hgzf, hgzo, _, _, _, ⟨nv, hnv, hpack⟩, hgzm, hpkt, hpko⟩,
-        hzeq⟩, hfr⟩ => by
-        subst hzeq
-        have hpush : (src.addressSpaces t).push? nv =
-            some ⟨(src.addressSpaces t).width, S + 1,
-              Function.update (src.addressSpaces t).mem S nv⟩ :=
-          AddressSpace.push?_eq_some.mpr ⟨(hrel.src_width t).symm ▸ hnv, rfl⟩
-        have hz₀b : (gz.extend (asMultiResizeMap r d k) u).Bounded w₂ :=
-          hgzb.extend fun j _ => hub.1 j
-        obtain ⟨eb, hyb, _, hynxt, hybk⟩ := bumpSize_exec (σ := σ) (op := .add) (nxt := S + 1)
-          (by omega) hz₀b
-          ((extend_resize_kept huk (isKept_size r d k (portIdx t))).trans (hru₀.size_eq t))
-          rfl hfitS₂
-        obtain ⟨hr', hout⟩ := resize_post_rel (t := t) hpInj hru₀
-          ((hrel.src_bounded.2 t).push? hpush) (hrel.src_width t) rfl
-          hyb hgzw hgzf (fun p hne => (hgzo p hne).trans (congrFun huasc p)) hpack hynxt
-          (fun j hj hjn => (hybk j hj hjn).trans (extend_resize_kept huk hj))
-        refine eb.mono (fun _ pk₂ ⟨hz, hpk₂⟩ => ?_) le_rfl
-        rw [show (fun p => max (pk₁ p) (pk₂ p)) = pk₁ from
-          funext fun p => Nat.max_eq_left ((hpk₂ p).le.trans (hfr p))]
-        refine hz ▸ ⟨_, _, hp nv _ hpush, hr', fun p => ?_,
-          fun j hj => (hout j hj).trans (hu₀sz j), fun p addr ha => ?_⟩
-        · rcases eq_or_ne p t with rfl | hne
-          · rw [hpkt]
-            simp [AddressSpace.Data.set, AddressSpace.Data.setAddressSpace, S]
-          · rw [hpko p hne, hutgt, hrel.frontier_eq p]
-            simp [AddressSpace.Data.set, AddressSpace.Data.setAddressSpace,
-              Function.update_of_ne hne]
-        · rcases eq_or_ne p t with rfl | hne
-          · exact (hgzm addr ha).trans (by rw [hutgt])
-          · change (gz.addressSpaces p).mem addr = _
-            rw [hgzo p hne, hutgt]))
-  exact (withClearM_exec hmain).mono_bound (by
-    dsimp only [asMultiStepFactor, d, S, AddressSpace.Data.set] at hdlt ⊢
-    omega)
-
-private theorem storeKept_sim [DecidableEq ι] {C r k w₁ w₂ maxBits v : ℕ} {portIdx : ι → Fin k}
-    {baseOf : ι → ℕ} {dst : Fin r} {s : Fin (asMultiRegs r (3 * C) k)}
-    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hs : tgt.regs s = v) (hv : Fits w₁ v)
-    (hp : post (src.set dst v) (fun p => (src.addressSpaces p).frontier)) :
-    CodeExecPeak (σ := σ) w₂ (withClear (storeKeptToLimbs dst s)) tgt
-      (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
-  have hge := multiStep_ge C maxBits
-  obtain ⟨y, hy, hry, has, hsz⟩ := storeKeptToLimbs_exec (σ := σ) hw₂
-    (width_le_three_mul_half hw₂ hC) hrel hs hv
-  exact (withClearM_exec (hy.mono (fun _ pk ⟨hu, hpk⟩ =>
-    hu ▸ mk_preClear_same hrel.frontier_eq hp hry hpk (fun j _ => hsz j)
-      (fun p a _ => by rw [has])) le_rfl)).mono_bound (by
-    dsimp only [asMultiStepFactor]
-    omega)
-
-private theorem compileOpMAS_exec [DecidableEq ι] {isExact : Bool} {C r k w₁ w₂ maxBits : ℕ}
-    {portIdx : ι → Fin k} {baseOf S_peak : ι → ℕ}
-    {o : AddressSpace.Op σ (wordBasis isExact) r} {src src' : AddressSpace.Data ι r}
-    {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hpInj : Function.Injective portIdx) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hbits : asMaxConstBits (AddressSpace.Code.op o) ≤ maxBits)
-    (hfitEnd : ∀ p, Fits w₂ (baseOf p + packedWords (S_peak p) w₁ w₂))
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (hS : ∀ p, (src.addressSpaces p).frontier ≤ S_peak p)
-    (he : o.eval w₁ src = some src')
-    (hp : post src' (fun p => (src.addressSpaces p).frontier)) :
-    CodeExecPeak w₂ (compileOpMAS isExact C portIdx baseOf o) tgt
-      (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
-  have hfitP (p : ι) : Fits w₂ (baseOf p + packedWords (src.addressSpaces p).frontier w₁ w₂) :=
-    fits_packed_mono (hfitEnd p) (hS p)
-  cases o with
-  | const dst v =>
-    obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp he
-    exact regOp_exec (o := .const dst v) hw₂ hC hbits hrel trivial
-      (WordRAM.Data.put_eq_some.mpr ⟨hv, rfl⟩) (hrel.src_bounded.set hv) hp
-  | copy dst s =>
-    cases he
-    exact regOp_exec (o := .copy dst s) hw₂ hC (Nat.zero_le _) hrel trivial rfl
-      (hrel.src_bounded.set (hrel.src_bounded.1 s)) hp
-  | alu f dst args =>
-    obtain ⟨v, hinterp, hput⟩ := Option.bind_eq_some_iff.mp he
-    obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp hput
-    exact regOp_exec (o := .alu f dst args) hw₂ hC (Nat.zero_le _) hrel trivial
-      (Option.bind_eq_some_iff.mpr ⟨v, hinterp, WordRAM.Data.put_eq_some.mpr ⟨hv, rfl⟩⟩)
-      (hrel.src_bounded.set hv) hp
-  | store t ht a s => exact storeOp_exec hw₂ hC hrel (hfitP t) he hp
-  | load dst t a => exact loadOp_exec hw₂ hC hrel (hfitP t) he hp
-  | shrink t hs => exact shrinkOp_exec hpInj hw₂ hC hrel (hfitP t) he hp
-  | addressSpaceLen dst t =>
-    obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp he
-    exact storeKept_sim hw₂ hC hrel (hrel.size_eq t) hv hp
-  | addressSpaceWidth dst t =>
-    obtain ⟨hv, rfl⟩ := AddressSpace.Data.put_eq_some.mp he
-    rw [hrel.src_width t] at hv hp
-    exact storeKept_sim hw₂ hC hrel hrel.width_eq hv hp
+  exact (withClear_exec
+    (growPort_exec hpInj hC (@multiRegRel_congr r (3 * C) k w₂) hsk (multiRel_iff.mp hru₀)
+      hu₀as hu₀sz hfitEnd hfitS₂ hp)
+    (fun h => clearASMultiAll_execPeak (σ := σ) (multiRel_iff.mpr h))).mono_bound (by omega)
 
 /-! ## Structured simulation and synced loops -/
 
@@ -1265,15 +768,10 @@ private def Synced {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k)
     tgt.regs (asMultiCondReg r d k) = (if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0) ∧
     ASMultiWorkZero r d k tgt
 
-private def LoopPost {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k) (baseOf : ι → ℕ)
-    (cd : Cond r) (tgt : AddressSpace.Data ι (asMultiRegs r d k))
-    (post : AddressSpace.Data ι r → (ι → ℕ) → Prop)
-    (z : AddressSpace.Data ι (asMultiRegs r d k)) (pk₂ : ι → ℕ) : Prop :=
-  (∃ y pk₁, post y pk₁ ∧ Synced r d k w₁ w₂ portIdx baseOf cd y z ∧
-    ∀ p, pk₂ p = baseOf p + packedWords (pk₁ p) w₁ w₂) ∧
-  (∀ j : Fin k, j ∉ Set.range portIdx →
-    z.regs (asMultiSizeReg r d k j) = tgt.regs (asMultiSizeReg r d k j)) ∧
-  ∀ p a, a < baseOf p → (z.addressSpaces p).mem a = (tgt.addressSpaces p).mem a
+private abbrev LoopPost {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (cd : Cond r) :=
+  SimPost w₁ w₂ portIdx baseOf (asMultiSizeReg r d k)
+    (Synced r d k w₁ w₂ portIdx baseOf cd) (fun _ => True)
 
 private abbrev asMkLoop {B' : Basis} {r' : ℕ} (isUntil : Bool) (cd : Cond r')
     (body : AddressSpace.Code σ B' r') : AddressSpace.Code σ B' r' :=
@@ -1320,24 +818,15 @@ private theorem loop_wrap [DecidableEq ι] {isExact : Bool} {C r k w₁ w₂ max
   rw [hcode]
   obtain ⟨u, heu, hru, huas, hu1, huc, huw, husz⟩ :=
     asMultiCondClean_execPeak (σ := σ) (by omega) cd hrel
-  have htail := (hinner.2 ⟨hru, hu1, huc, huw⟩).frontier_le.seq
-    (post := MSimPost r d k w₁ w₂ portIdx baseOf tgt post) (n₂ := 2)
-    fun _ pk ⟨⟨⟨y, pk₁, hp, ⟨hrv, _, _, hvw⟩, hpk⟩, hout, hbg⟩, hfr⟩ => by
-      obtain ⟨z, hez, hrz, hzas, _, _, hzs, hzsz⟩ := clearASMultiFlags_execPeak (σ := σ) hrv
-      refine hez.mono (fun _ pk₂ ⟨hz, hpk₂⟩ => ?_) le_rfl
-      rw [show (fun p => max (pk p) (pk₂ p)) = pk from
-        funext fun p => Nat.max_eq_left ((hpk₂ p).le.trans (hfr p))]
-      exact hz ▸ ⟨⟨y, pk₁, hp, hrz, hpk⟩, fun _ => hzs hvw,
-        fun j hj => (hzsz j).trans ((hout j hj).trans (husz j)),
-        fun p a ha => hzas ▸ huas ▸ hbg p a ha⟩
+  have htail := withClear_exec (tgt := tgt)
+    ((hinner.2 ⟨hru, hu1, huc, huw⟩).mono (post₂ := LoopPost r d k w₁ w₂ portIdx baseOf cd tgt post)
+      (fun _ _ ⟨hp, _, hout, hbg⟩ => ⟨hp, id, fun j hj => (hout j hj).trans (husz j),
+        fun p a ha => huas ▸ hbg p a ha⟩) le_rfl)
+    (fun ⟨hrv, _, _, hvw⟩ =>
+      let ⟨z, hez, hrz, hzas, _, _, hzs, hzsz⟩ := clearASMultiFlags_execPeak (σ := σ) hrv
+      ⟨z, hez, hrz, hzas, hzs hvw, hzsz⟩)
   have hle := hinner.1
   exact (CodeExecPeak.seq_eq_same heu (fun p => by rw [huas]) htail).mono_bound (by omega)
-
-private theorem asMultiStep_ge (C maxBits : ℕ) :
-    13 * (3 * C) + 23 ≤ asMultiStepFactor C maxBits := by
-  have := multiStep_ge C maxBits
-  dsimp only [asMultiStepFactor]
-  omega
 
 private theorem loop_iter_spec [DecidableEq ι] {isExact : Bool} {C r k w₁ w₂ maxBits T₁ T₂ : ℕ}
     {portIdx : ι → Fin k} {baseOf S_peak : ι → ℕ}
@@ -1366,35 +855,26 @@ private theorem loop_iter_spec [DecidableEq ι] {isExact : Bool} {C r k w₁ w�
       (T₁ + T₂ + 2) := by
   let d := 3 * C
   let K := asMultiStepFactor C maxBits
-  have hKc : 13 * d + 23 ≤ K := asMultiStep_ge C maxBits
+  have hKc := asMultiStep_ge C maxBits
   refine ⟨by
-    dsimp only [K, d] at hKc ⊢
     rw [Nat.mul_add]
     omega, fun {tgt} hsy => ?_⟩
   obtain ⟨t₀, het₀, hrt₀, ht₀as, _, _, _, ht₀sz⟩ := clearASMultiFlags_execPeak (σ := σ) hsy.1
+  have hbody := withClear_exec (Rel₂ := Synced r d k w₁ w₂ portIdx baseOf cd) (S₂ := fun _ => True)
+    (ihb hrt₀) fun hru =>
+      let ⟨v, hev, hrv, hvas, hv1, hvc, hvw, hvsz⟩ :=
+        asMultiCondClean_execPeak (σ := σ) (by omega) cd hru
+      ⟨v, hev, ⟨hrv, hv1, hvc, hvw⟩, hvas, trivial, hvsz⟩
   have hstep : CodeExecPeak w₂ (asMultiLoopBody C portIdx baseOf compileRand cd body) tgt
       (LoopPost r d k w₁ w₂ portIdx baseOf cd tgt mid) (2 + (K * T₁ + (13 * d + 20))) :=
     CodeExecPeak.seq_eq_same het₀ (fun p => by rw [ht₀as])
-      ((ihb hrt₀).frontier_le.seq fun _ pk ⟨⟨⟨y, pk₁, hp, hru, hpk⟩, _, hout, hbg⟩, hfr⟩ => by
-        obtain ⟨v, hev, hrv, hvas, hv1, hvc, hvw, hvsz⟩ :=
-          asMultiCondClean_execPeak (σ := σ) (by omega) cd hru
-        refine hev.mono (fun _ pk₂ ⟨hz, hpk₂⟩ => ?_) le_rfl
-        rw [show (fun p => max (pk p) (pk₂ p)) = pk from
-          funext fun p => Nat.max_eq_left ((hpk₂ p).le.trans (hfr p))]
-        exact hz ▸ ⟨⟨y, pk₁, hp, ⟨hrv, hv1, hvc, hvw⟩, hpk⟩,
-          fun j hj => (hvsz j).trans ((hout j hj).trans (ht₀sz j)),
-          fun p a ha => hvas ▸ ht₀as ▸ hbg p a ha⟩)
-  refine (hmk (m₂ := K * T₂ - (13 * d + 22)) hsy hstep ?_).mono_bound (by
-    dsimp only [K, d] at hKc ⊢
-    rw [Nat.mul_add, Nat.mul_add]
-    omega)
-  rintro v pk₁' ⟨⟨y, pk₁, hy, hsyv, hpk₁⟩, hout₁, hbg₁⟩
-  refine ((ihl y pk₁ hy fun z pk₂ hpz hbz p =>
-    (Nat.le_max_right _ _).trans (hpeak z _ hpz hbz p)).2 hsyv).mono ?_ le_rfl
-  rintro z pk₂' ⟨⟨y₂, pk₂, hp₂, hsyz, hpk₂⟩, hout₂, hbg₂⟩
-  exact ⟨⟨y₂, _, hp₂, hsyz, pk_max_packed hpk₁ hpk₂⟩,
-    fun j hj => (hout₂ j hj).trans (hout₁ j hj),
-    fun p a ha => (hbg₂ p a ha).trans (hbg₁ p a ha)⟩
+      (hbody.mono (fun _ _ ⟨hp, _, hout, hbg⟩ => ⟨hp, id,
+        fun j hj => (hout j hj).trans (ht₀sz j), fun p a ha => ht₀as ▸ hbg p a ha⟩) le_rfl)
+  exact (hmk (m₂ := K * T₂ - (13 * d + 22)) hsy hstep
+    (sim_join hpeak fun y pk hy hk _ hsyv => (ihl y pk hy hk).2 hsyv)).mono_bound (by
+      dsimp only [K, d]
+      rw [Nat.mul_add, Nat.mul_add]
+      omega)
 
 private theorem branch_exec [DecidableEq ι] (takePos : Bool) {C r k w₁ w₂ maxBits T : ℕ}
     {portIdx : ι → Fin k} {baseOf : ι → ℕ} (hw₂ : 2 ≤ w₂) (cd : Cond r)
@@ -1413,7 +893,7 @@ private theorem branch_exec [DecidableEq ι] (takePos : Bool) {C r k w₁ w₂ m
       (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post)
       (asMultiStepFactor C maxBits * (T + if takePos then 1 else 2)) := by
   let d := 3 * C
-  have hKc : 13 * d + 23 ≤ asMultiStepFactor C maxBits := asMultiStep_ge C maxBits
+  have hKc := asMultiStep_ge C maxBits
   obtain ⟨u, heu, hru, huas, hu1, huc, huw, husz⟩ :=
     asMultiCondClean_execPeak (σ := σ) (by omega) cd hrel
   obtain ⟨u₀, heu₀, hru₀, hu₀as, _, _, hu₀s, hu₀sz⟩ := clearASMultiFlags_execPeak (σ := σ) hru
@@ -1455,7 +935,7 @@ private theorem loop_exit_spec [DecidableEq ι] {isExact : Bool} {C r k w₁ w�
         simp only [Bool.false_eq_true, ↓reduceIte]
         omega, fun hsy =>
       (CodeExecPeak.loop_exit (mt (flag_holds hsy.2.1 hsy.2.2.1).mp hc)
-        ⟨⟨src, _, hp, hsy, hsy.1.frontier_eq⟩, fun _ _ => rfl, fun _ _ _ => rfl⟩).mono_bound
+        (sim_refl hsy hsy.1.frontier_eq hp)).mono_bound
         (by
           simp only [Bool.false_eq_true, ↓reduceIte]
           omega)⟩
@@ -1463,7 +943,7 @@ private theorem loop_exit_spec [DecidableEq ι] {isExact : Bool} {C r k w₁ w�
         simp only [↓reduceIte, Nat.mul_one]
         omega, fun hsy =>
       (CodeExecPeak.loopUntil_exit ((flag_holds hsy.2.1 hsy.2.2.1).mpr hc)
-        ⟨⟨src, _, hp, hsy, hsy.1.frontier_eq⟩, fun _ _ => rfl, fun _ _ _ => rfl⟩).mono_bound
+        (sim_refl hsy hsy.1.frontier_eq hp)).mono_bound
         (by
           simp only [↓reduceIte, Nat.mul_one]
           omega)⟩
@@ -1489,22 +969,25 @@ private theorem compileMulti_exec_aux [DecidableEq ι] {isExact : Bool}
       LoopSpec C r k w₁ w₂ maxBits portIdx baseOf compileRand true cd body src post T
     | _ => True := by
   induction h with
-  | skip hp =>
-    exact ⟨fun hr => .skip (sim_refl hr hr.frontier_eq hp), trivial⟩
+  | skip hp => exact ⟨fun hr => .skip (sim_refl hr hr.frontier_eq hp), trivial⟩
   | op he hp =>
-    exact ⟨fun hr => compileMultiWithRand_op .. ▸ Nat.mul_one _ ▸
-      compileOpMAS_exec hpInj hw₂ hC hbits hfitEnd hr
-        (hpeak _ _ hp (AddressSpace.Op.eval_bounded hr.src_bounded he)) he hp, trivial⟩
+    refine ⟨fun hr => ?_, trivial⟩
+    rw [compileMultiWithRand, Nat.mul_one]
+    have hge := asMultiStep_ge C maxBits
+    exact compilePortOp_exec hpInj (by omega) hC (@multiRegRel_congr r (3 * C) k w₂)
+      (multiFlatOpSim hw₂ hC hbits) (compileOpMulti_load_storeFree isExact C)
+      (fun h => clearASMultiAll_execPeak (σ := σ) (multiRel_iff.mpr h)) le_rfl (by omega)
+      (fun _ _ _ => storeKept_sim hw₂ hC hr) hfitEnd (multiRel_iff.mp hr)
+      (hpeak _ _ hp (AddressSpace.Op.eval_bounded hr.src_bounded he)) he hp
   | @grow _ t _ _ _ hfitS hp =>
     refine ⟨fun hr => ?_, trivial⟩
-    rw [compileMultiWithRand_grow, Nat.mul_one]
-    have hleS := grow_le_peak hr.src_bounded hfitS hp hpeak
+    rw [compileMultiWithRand, Nat.mul_one]
+    have hleS := grow_le_peak hr.src_bounded (by fits) hp hpeak
     exact growAtom_exec hpInj hw₂ hC hr (fits_packed_mono (hfitEnd t) hleS) hfitS hp
   | seq _ h₂ ih₁ ih₂ =>
     simp only [asMaxConstBits, Nat.max_le] at hbits
-    exact ⟨fun hr => by
-      rw [compileMultiWithRand_seq, Nat.mul_add]
-      exact ((ih₁ hbits.1 (hpeak_left h₂ hpeak)).1 hr).seq
+    exact ⟨fun hr => compileMultiWithRand_seq .. ▸ Nat.mul_add _ _ _ ▸
+      ((ih₁ hbits.1 (peak_le_left_of_seq h₂ hpeak)).1 hr).seq
         (sim_join hpeak fun y pk hy hk => (ih₂ y pk hy hbits.2 hk).1), trivial⟩
   | branch_pos hc _ ih =>
     simp only [asMaxConstBits, Nat.max_le] at hbits
@@ -1520,7 +1003,7 @@ private theorem compileMulti_exec_aux [DecidableEq ι] {isExact : Bool}
     exact ⟨loop_wrap hw₂ false cd body hsp, hsp⟩
   | @loop_iter cd body _ _ _ _ _ hc _ hl ihb ihl =>
     have hsp := loop_iter_spec hw₂ false cd body hpeak
-      (ihb hbits (hpeak_left hl hpeak)).1 (fun y pk hy hk => (ihl y pk hy hbits hk).2)
+      (ihb hbits (peak_le_left_of_seq hl hpeak)).1 (fun y pk hy hk => (ihl y pk hy hbits hk).2)
       fun hsy hb hr => hb.loop_iter ((flag_holds hsy.2.1 hsy.2.2.1).mpr hc) hr
     exact ⟨loop_wrap hw₂ false cd body hsp, hsp⟩
   | @loopUntil_exit cd body _ _ hc hp =>
@@ -1529,7 +1012,7 @@ private theorem compileMulti_exec_aux [DecidableEq ι] {isExact : Bool}
     exact ⟨loop_wrap hw₂ true cd body hsp, hsp⟩
   | @loopUntil_iter cd body _ _ _ _ _ hc _ hl ihb ihl =>
     have hsp := loop_iter_spec hw₂ true cd body hpeak
-      (ihb hbits (hpeak_left hl hpeak)).1 (fun y pk hy hk => (ihl y pk hy hbits hk).2)
+      (ihb hbits (peak_le_left_of_seq hl hpeak)).1 (fun y pk hy hk => (ihl y pk hy hbits hk).2)
       fun hsy hb hr => hb.loopUntil_iter (mt (flag_holds hsy.2.1 hsy.2.2.1).mp hc) hr
     exact ⟨loop_wrap hw₂ true cd body hsp, hsp⟩
   | @mono c _ _ _ _ _ _ hpost hb ih =>
@@ -1620,7 +1103,7 @@ theorem compileMultiWithRand_execPeak_loop {isExact : Bool} [DecidableEq ι] {C 
     · exact (compileMulti_exec_aux (c := .loopUntil cd body) hpInj baseOf compileRand hw₂ hC
         hfitEnd h le_rfl hpeak).2
   refine ⟨_, (Nat.sub_add_cancel hsp.1).le, (hsp.2 ⟨hrel, h1, hc, hwork⟩).mono ?_ le_rfl⟩
-  rintro _ _ ⟨⟨y, pk₁, hp, ⟨hr, ho, hcf, hw⟩, hpk⟩, rest⟩
+  rintro _ _ ⟨⟨y, pk₁, hp, ⟨hr, ho, hcf, hw⟩, hpk⟩, _, rest⟩
   exact ⟨⟨y, pk₁, hp, hr, ho, hcf, hw, hpk⟩,
     fun p => (hpk p).le.trans (Nat.add_le_add_left
       (packedWords_mono (hpeak y pk₁ hp hr.src_bounded p) le_rfl) _), rest⟩
@@ -1698,7 +1181,7 @@ private theorem exTgt_limb_zero (i : Fin 3) (l : Fin 6) :
       simp only [asMultiLimb, asMultiWidthReg, asMultiEmbed, Fin.val_castAdd,
         multiWidthReg] at hv
       omega)
-    (size_ne_embed 0 _).symm
+    (Fin.castAdd_ne_natAdd _ 0)
 
 private theorem exRel : ASMultiRel 3 6 2 5 3 exPortIdx exBaseOf exSrc exTgt where
   src_bounded := exSrc_bounded
@@ -1787,8 +1270,8 @@ private example : CodeExecPeak 3 (compileMulti true 2 exPortIdx exBaseOf exCode)
   have hinj : Function.Injective exPortIdx := by decide
   have hfit : ∀ p : Bool, Fits 3 (exBaseOf p + packedWords (cond p 1 2) 5 3) := by decide
   have hnk {j : Fin (asMultiRegs 3 6 2)} (hj : ¬IsKept 3 6 2 j) : exTgt.regs j = 0 :=
-    exTgt_regs_of_ne (ne_of_kept (isKept_width 3 6 2) hj).symm
-      (ne_of_kept (isKept_size 3 6 2 0) hj).symm
+    exTgt_regs_of_ne (fun h => hj (h.symm ▸ isKept_width 3 6 2))
+      (fun h => hj (h.symm ▸ isKept_size 3 6 2 0))
   have hsz : ASMultiScratchZero 3 6 2 exTgt :=
     ⟨hnk (not_isKept_cond 3 6 2), hnk (not_isKept_one 3 6 2),
       hnk (not_isKept_base 3 6 2), fun m => hnk (not_isKept_scratch 3 6 2 m)⟩

@@ -797,7 +797,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
         loopSpec isU' t' body' a b steps) := by
     refine ⟨fun tgt hr => ?_, fun isU' t' body' heq => by
       cases isU <;> cases isU' <;> cases heq <;> exact hinner⟩
-    obtain ⟨u, hu, hru, hmu, h1, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 t hr
+    obtain ⟨u, hu, hru, hmu, h1, _, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 t hr
     obtain ⟨y, m, hm, he, hry, hmy⟩ := hinner u hru h1 hiff
     have hcode : cc (mkLoop isU t body) = .seq (compileCondMulti r d t) (loopOf isU t body) := by
       cases isU <;> rfl
@@ -814,7 +814,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
         ExecBoundedExact w₂ L (loopOf isU t body) tgt y (s₁ + s₂ + 2)) :=
     hwrap isU t body (steps := n₀ + m₀ + 2) fun tgt hr h1 hiff => by
       obtain ⟨u, ⟨s₀, hs₀, he₀⟩, hru, hmu⟩ := ihb tgt hr
-      obtain ⟨v, ⟨s₁, hs₁, he₁⟩, hrv, hmv, hv1, hviff⟩ :=
+      obtain ⟨v, ⟨s₁, hs₁, he₁⟩, hrv, hmv, hv1, _, hviff⟩ :=
         compileCondMulti_execBounded (L := L) hw1 t hru
       obtain ⟨y, s₂, hs₂, he₂, hry, hmy⟩ := ihl v hrv hv1 hviff
       exact ⟨y, s₀ + s₁ + s₂ + 2, by dsimp only [K, d] at *; linarith,
@@ -837,7 +837,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
   | branch_pos ht _ ih =>
     simp only [maxConstBits, Nat.max_le] at hbits
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
-    obtain ⟨u, hu, hru, hmu, h1, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
+    obtain ⟨u, hu, hru, hmu, h1, _, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
     obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.1).1 u hru
     exact ⟨y, (hu.seq (.branch_pos (by simp [h1, hiff.mpr ht]) hy)).mono
         (by dsimp only [K, d] at hKc ⊢; nlinarith),
@@ -845,7 +845,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
   | branch_neg ht _ ih =>
     simp only [maxConstBits, Nat.max_le] at hbits
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
-    obtain ⟨u, hu, hru, hmu, h1, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
+    obtain ⟨u, hu, hru, hmu, h1, _, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
     obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.2).1 u hru
     exact ⟨y, (hu.seq (.branch_neg (by simp [h1, mt hiff.mp ht]) hy)).mono
         (by dsimp only [K, d] at hKc ⊢; nlinarith),

@@ -32,8 +32,7 @@ multi-limb simulation invariant (`MultiRel`), scratch transfer helpers (`copyToS
 
 * `scratchEmbed_injective`, `multiLimb_lt`, `multiLimb_injective`, `multiLimb_ne_of_ne`,
   `multiRel_frame_ge`, `copyToScratch_exec`, `copyFromScratch_exec`, `comap_slice_map`,
-  `extend_slice_map`, `runBinaryLimb_exec`, `compileCondMulti_execBounded_bool`,
-  `compileCondMulti_execBounded`.
+  `extend_slice_map`, `runBinaryLimb_exec`, `compileCondMulti_execBounded`.
 -/
 
 public section
@@ -402,7 +401,7 @@ def compileCondMulti (r d : ℕ) (cond : Cond r) : Code .exact (multiRegs r d) :
 
 /-- `compileCondMulti` is memory-free and executes within `6 * d + 5` instructions for `1 ≤ w₂`,
 preserving `MultiRel` and `mem` and writing a Boolean (`≤ 1`) flag into `multiCondReg r d`. -/
-theorem compileCondMulti_execBounded_bool {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 ≤ w₂)
+theorem compileCondMulti_execBounded {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 ≤ w₂)
     (cond : Cond r) {src : Data r} {x : Data (multiRegs r d)}
     (hrel : MultiRel r d base S w₁ w₂ src x) :
     ∃ y, ExecBounded w₂ L (compileCondMulti r d cond) x y (6 * d + 5) ∧
@@ -462,17 +461,6 @@ theorem compileCondMulti_execBounded_bool {r d base S w₁ w₂ L : ℕ} (hw₂ 
       fun u ha hb hva hvb => by
         obtain ⟨z, hz, hle, hiff, hm, _⟩ := ltCode_exec d u ha hb
         exact ⟨z, hz, hle, by simpa [hva, hvb] using hiff, hm⟩
-
-/-- `compileCondMulti` is memory-free and executes within `6 * d + 5` instructions for `1 ≤ w₂`,
-preserving `MultiRel` and `mem`. -/
-theorem compileCondMulti_execBounded {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 ≤ w₂)
-    (cond : Cond r) {src : Data r} {x : Data (multiRegs r d)}
-    (hrel : MultiRel r d base S w₁ w₂ src x) :
-    ∃ y, ExecBounded w₂ L (compileCondMulti r d cond) x y (6 * d + 5) ∧
-      MultiRel r d base S w₁ w₂ src y ∧ y.mem = x.mem ∧
-      y.regs (multiOneReg r d) = 1 ∧ (y.regs (multiCondReg r d) = 1 ↔ cond.Holds src) :=
-  let ⟨y, hy, hr, hm, h1, _, hiff⟩ := compileCondMulti_execBounded_bool (L := L) hw₂ cond hrel
-  ⟨y, hy, hr, hm, h1, hiff⟩
 
 
 end Cslib.WordRAM.WordSize
