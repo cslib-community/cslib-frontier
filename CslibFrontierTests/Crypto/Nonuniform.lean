@@ -670,6 +670,27 @@ example : ¬ NonuniformPRGWithin (false :: ·) (· + 1) (fun _ _ _ => 0) := by
   obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_fixedHeadDistinguisher
   exact not_nonuniformPRGWithin_cons_false ⟨0, 0, B, hB 0, by norm_num⟩
 
+example (word : List Bool) (advice : ℕ → List Bool) :
+    ¬ InversionHardWithAdviceWithin (fun _ => word) advice (fun _ _ => 0) := by
+  have hPPT : IsPPTOn encAdvisedInput encBits
+      (fun (_ : (ℕ × List Bool) × List Bool) => pure word) := by
+    unfold encAdvisedInput encAdvisedInputWith; realize_ppt
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_of_isPPTOn hPPT
+  exact not_inversionHardWithAdviceWithin_const word advice ⟨0, B, hB 0, by norm_num⟩
+
+example (word : List Bool) :
+    ¬ NonuniformOneWayWithin (fun _ => word) (fun _ _ _ => 0) := by
+  rintro ⟨-, h⟩
+  have hPPT : IsPPTOn encAdvisedInput encBits
+      (fun (_ : (ℕ × List Bool) × List Bool) => pure word) := by
+    unfold encAdvisedInput encAdvisedInputWith; realize_ppt
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_of_isPPTOn hPPT
+  have hbound := h 0 0 B [] le_rfl _ (hB 0)
+  have hsucc : Game.succProbability (ProbComp.eval
+      (inversionGame (fun _ => word) (fun _ _ => pure word) 0)) = 1 := by
+    simp [inversionGame, inversionExperiment, Game.succProbability, BitString.eval_sampleList]
+  norm_num [hsucc] at hbound
+
 end ConcreteNonuniform
 
 end CslibFrontierTests.Crypto.Nonuniform

@@ -477,7 +477,9 @@ theorem nonuniformlyIndistinguishableWithin_map_param {X Y : ℕ → PMF (List B
       (fun ((k, adv'), word) => test ((k, dropDelimited adv'), f k (undelimit adv') word))
       (hmap htest)
 
-/-- Concrete fixed-advice one-way inversion bound against `WithinAdviceControl encBits`. -/
+/-- Concrete fixed-advice one-way inversion bound against `WithinAdviceControl encBits`, matching
+[Goldreich1998Fragments], Definition 2.2.1, p. 29, and Definition 2.2.6, p. 36, with explicit
+success bounds `ε n B` against finite-control advised inverters. -/
 @[expose] def InversionHardWithAdviceWithin (f : List Bool → List Bool) (advice : ℕ → List Bool)
     (ε : ℕ → ControlProfile → ℝ≥0) : Prop :=
   Game.SuccWithin
@@ -485,8 +487,9 @@ theorem nonuniformlyIndistinguishableWithin_map_param {X Y : ℕ → PMF (List B
       ProbComp.eval (inversionGame f (fun k img => adv ((k, advice k), img)) n))
     (WithinAdviceControl encBits) ε
 
-/-- Concrete bounded-advice one-wayness: deterministic polynomial-time evaluation plus
-finite-control inversion hardness across all advice lengths `aLen` and profiles `B`. -/
+/-- Concrete bounded-advice one-wayness ([Goldreich1998Fragments], Definition 2.2.6, p. 36):
+deterministic polynomial-time evaluation plus finite-control inversion hardness across all advice
+lengths `aLen` and profiles `B`. -/
 @[expose] def NonuniformOneWayWithin (f : List Bool → List Bool)
     (ε : ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
   ComputableInPolyTime f encBits encBits ∧
@@ -535,7 +538,8 @@ theorem nonuniformOneWay_of_controlWithin {f : List Bool → List Bool}
   exact negligible_of_le (hneg (fun n => (advice n).length) hadvice B hB) fun n =>
     h.2 n (advice n).length B (advice n) le_rfl adversary (hctrl n)
 
-/-- Concrete nonuniform pseudorandom generator security against finite-control advised tests. -/
+/-- Concrete nonuniform pseudorandom generator security against finite-control advised tests
+([Goldreich1998Fragments], Definition 3.3.2, p. 85, and Chapter 3, Exercise 8, p. 121). -/
 @[expose] def NonuniformPRGWithin (generator : List Bool → List Bool) (length : ℕ → ℕ)
     (ε : ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
   ComputableInPolyTime generator encBits encBits ∧
@@ -559,8 +563,9 @@ namespace FunctionFamily
 
 variable {Index : Type}
 
-/-- Concrete per-member random-to-random security against finite-control tests reading typed advice
-`adv : σ` under `encσ : σ ↪ List Bool`. -/
+/-- Concrete per-member random-to-random security ([GhoshalZhouShiPeng2025], Definition 4.1, printed
+p. 11 (PDF p. 14), with Definition 3.1, printed pp. 8–9 (PDF pp. 11–12)) against finite-control
+tests reading typed advice `adv : σ` under `encσ : σ ↪ List Bool`. -/
 @[expose] def NonuniformRandomToRandomTypedWithin (encIndex : Index ↪ List Bool)
     (F : FunctionFamily Index) (outLen : ℕ → ℕ) (δ : ℕ → ℝ≥0) {σ : Type}
     (encσ : σ ↪ List Bool) (err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
@@ -575,8 +580,10 @@ variable {Index : Type}
           (distinguishingGame (BitString.uniformList (outLen n))
             fun y => test ((n, adv), y)) ≤ δ n + err n idxLen advLen B
 
-/-- Concrete per-member random-to-random security against finite-control tests reading word advice
-`adv` with `adv.length ≤ advLen` and index encodings with `(encIndex idx).length ≤ idxLen`. -/
+/-- Concrete per-member random-to-random security ([GhoshalZhouShiPeng2025], Definition 4.1, printed
+p. 11 (PDF p. 14), with Definition 3.1, printed pp. 8–9 (PDF pp. 11–12)) against finite-control
+tests reading word advice `adv` with `adv.length ≤ advLen` and index encodings with
+`(encIndex idx).length ≤ idxLen`. -/
 @[expose] def NonuniformRandomToRandomWithin (encIndex : Index ↪ List Bool)
     (F : FunctionFamily Index) (outLen : ℕ → ℕ) (δ : ℕ → ℝ≥0)
     (err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
@@ -711,8 +718,8 @@ end FunctionFamily
 /-- Finite-control concrete analogue of `GMW.AdvicePRG` (novel to this library; implied by
 `NonuniformPRGWithin` via `advicePRGWithin_encBits_of_nonuniformPRGWithin` and
 `advicePRGWithin_of_nonuniformPRGWithWithin`, and recovering `GMW.AdvicePRG` via
-`advicePRG_of_within`): every finite-control test reading `(n, a, w, z)` and challenge `ch` has
-distinguishing advantage at most `err n aLen wLen zLen B` when `(enc a).length ≤ aLen`,
+`advicePRG_of_advicePRGWithin`): every finite-control test reading `(n, a, w, z)` and challenge
+`ch` has distinguishing advantage at most `err n aLen wLen zLen B` when `(enc a).length ≤ aLen`,
 `w.length ≤ wLen`, and `z.length ≤ zLen`. -/
 @[expose] def AdvicePRGWithin {α : Type} (enc : α ↪ List Bool) (generator : List Bool → List Bool)
     (length : ℕ → ℕ) (err : ℕ → ℕ → ℕ → ℕ → ControlProfile → ℝ≥0) : Prop :=
@@ -812,7 +819,7 @@ theorem advicePRGWithin_of_nonuniformPRGWithWithin {α : Type} (enc : α ↪ Lis
 
 /-- Recover asymptotic `GMW.AdvicePRG` from concrete `AdvicePRGWithin` when `err` is negligible
 along polynomially bounded length schedules and profiles. -/
-theorem advicePRG_of_within {α : Type} {enc : α ↪ List Bool}
+theorem advicePRG_of_advicePRGWithin {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     {err : ℕ → ℕ → ℕ → ℕ → ControlProfile → ℝ≥0}
     (h : AdvicePRGWithin enc generator length err)
@@ -846,7 +853,7 @@ theorem auxiliaryInputZK_zkProofThreeSAT_of_advicePRGWithin
       (hG.zkProofThreeSAT hstretch).AuxiliaryInputZeroKnowledge :=
   ⟨hG.negligibleSoundness_zkProofThreeSAT hstretch,
    hG.auxiliaryInputZeroKnowledge_zkProofThreeSAT_of_advicePRG hstretch
-     (advicePRG_of_within hAdv hneg)⟩
+     (advicePRG_of_advicePRGWithin hAdv hneg)⟩
 
 /-! ### 5. Concrete separation, sharpness, and refutation witnesses -/
 
