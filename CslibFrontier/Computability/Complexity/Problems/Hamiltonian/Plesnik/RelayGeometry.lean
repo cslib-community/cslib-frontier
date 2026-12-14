@@ -118,6 +118,17 @@ theorem columnLane_lt (F : Formula n) (j : Fin (columns F))
     columnLane F j i.val + lane.val < 3 * F.length :=
   (Nat.add_lt_add_left lane.isLt _).trans_le (columnLane_end_le F j i)
 
+/-- Every absolute lane belongs to a piece at its actual local offset. -/
+theorem columnLane_exists (F : Formula n) (j : Fin (columns F)) (k : Fin (3 * F.length)) :
+    ∃ (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length),
+      columnLane F j i.val + lane.val = k.val := by
+  have hk : k.val < ((column F j).flatMap ColumnPiece.before).length := by
+    rw [(column_ports F j).1, orderAt_length]
+    exact k.isLt
+  obtain ⟨i, hi, lane, hlane, known⟩ :=
+    List.exists_flatMap_prefix_add (column F j) ColumnPiece.before hk
+  exact ⟨⟨i, hi⟩, ⟨lane, hlane⟩, known.symm⟩
+
 /-- A column piece has the same number of input and output lanes. -/
 theorem ColumnPiece.after_length (p : ColumnPiece A) : p.after.length = p.before.length := by
   cases p <;> rfl

@@ -138,6 +138,22 @@ def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling
     List (Patch V) :=
   (columnPieces ks xs).map (pieceOp flipUpper join)
 
+/-- A slab uses the two slots of each incoming lane exactly once.
+A crossing may exchange the order of its second coupling's two ports. -/
+theorem slabOps_ports_perm (flip : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
+    ((slabOps flip join ks xs).flatMap Patch.ports).Perm
+      (xs.flatMap fun o => [(join o).1, (join o).2]) := by
+  rw [slabOps, List.flatMap_map]
+  conv_rhs => rw [← columnPieces_before ks xs, List.flatMap_assoc]
+  apply List.Perm.flatMap_left
+  intro piece _
+  cases piece with
+  | straight a => rfl
+  | crossing a b =>
+    cases flip
+    · rfl
+    · exact List.Perm.cons _ (List.Perm.cons _ (List.Perm.swap _ _ []))
+
 /-- A patch property that holds on each piece exactly when it holds on the incoming lanes
 lifts to the whole column. -/
 theorem forall_slabOps_iff (flip : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A)

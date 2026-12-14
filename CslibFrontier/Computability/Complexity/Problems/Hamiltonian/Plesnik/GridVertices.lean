@@ -221,6 +221,12 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
 
+/-- Each column tile occurs in the placed program. -/
+theorem columnPatch_mem (F : Formula n) (j : Fin (columns F)) (i : Fin (column F j).length) :
+    columnPatch F j i ∈ placedPatches F := by
+  exact List.mem_append_left _ (List.mem_append_left _
+    (List.mem_flatMap.mpr ⟨j, List.mem_finRange _, List.mem_map_of_mem (List.mem_finRange i)⟩))
+
 private theorem reversedLane_val (m : ℕ) (k : ℕ)
     (hk : k < (List.finRange m).reverse.length) :
     ((List.finRange m).reverse[k]'hk).val = m - 1 - k := by
