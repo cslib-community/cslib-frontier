@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.InspiRING
+import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -307,5 +307,69 @@ theorem not_automorphCircularSecure_zeroNoise :
     ennreal_to_nnreal
     norm_num
   exact not_negligible_const (by norm_num) (hneg.congr hadv)
+
+/-! ### Finite-Control Concrete Slack Regime and Zero-Noise Refutations -/
+
+example :
+    1 ≤ inspiRINGKeyBundleSlack 2 3 6 ∧ inspiRINGKeyBundleSlack 2 3 7 < 1 := by
+  simp only [inspiRINGKeyBundleSlack]
+  constructor
+  · rw [← NNReal.coe_le_coe]
+    push_cast
+    norm_num
+  · rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+
+example :
+    (∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W n => distinguishingGame
+            (circularRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr n) (W n))
+          (fun W n => distinguishingGame
+            (circularHybridEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              zeroSecret zeroQueryErr n) (W n))
+          WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+    (∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W n => distinguishingGame
+            (clientViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr (fun _ _ => 0) n) (W n))
+          (fun W n => distinguishingGame
+            (uniformViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1) n) (W n))
+          WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+    (∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W n => distinguishingGame
+            (clientViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr (fun _ _ => 0) n) (W n))
+          (fun W n => distinguishingGame
+            (clientViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr (fun _ _ => 1) n) (W n))
+          WithinDistinguisherControl (fun _ _ => (1 / 2 : ℝ≥0))) := by
+  obtain ⟨B₁, hB₁, hcirc⟩ := exists_withinDistinguisherControl_circularZeroNoise
+  obtain ⟨B₂, hB₂, hview⟩ := exists_withinDistinguisherControl_clientViewZeroNoise
+  obtain ⟨B₃, hB₃, hfix⟩ := exists_withinDistinguisherControl_fixedQueries_zeroNoise
+  have hlt : (1 / 4 : ℝ≥0) < 1 - ((2 : ℕ) : ℝ≥0)⁻¹ := by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]
+    norm_num
+  refine ⟨⟨B₁, hB₁, hcirc zeroQueryErr 0 (by decide) hlt⟩,
+    ⟨B₂, hB₂, hview zeroKskErr 0 (by decide) hlt⟩,
+    ⟨B₃, hB₃, hfix zeroKskErr 0 (by decide) (by decide) (by norm_num)⟩⟩
+
+example :
+    Game.IndistinguishableWithin
+      (fun W n => distinguishingGame
+        (clientViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ _ => 0) n)
+        (W n))
+      (fun W n => distinguishingGame
+        (uniformViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1) n) (W n))
+      WithinDistinguisherControl (fun _ _ => 0) :=
+  clientView_trivialModulus_indistinguishableWithin (fun _ => rfl) _ _ _ _
 
 end CslibFrontierTests.Crypto.InspiRING

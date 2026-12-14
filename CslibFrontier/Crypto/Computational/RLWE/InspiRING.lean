@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Pack
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -499,7 +500,9 @@ appropriately chosen (and does not hold for fixed small parameters or zero-noise
 
 /-! ### Word-Level Extraction and Modular Four-Hop PPT Reductions -/
 
-private def extractLWEQueriesWord (Q d q : ℕ) (mCoeffs : List ℕ) (word : List Bool) :
+/-- Word-level extraction of `Q` scalar LWE query ciphertexts from an encoded rank-1 `Q × 1`
+Module-LWE sample. -/
+def extractLWEQueriesWord (Q d q : ℕ) (mCoeffs : List ℕ) (word : List Bool) :
     List Bool :=
   let p := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode word
   let mat := (Decoder.list (Decoder.list Decoder.nat)).decode p.1
@@ -508,7 +511,8 @@ private def extractLWEQueriesWord (Q d q : ℕ) (mCoeffs : List ℕ) (word : Lis
     (p.2.getD (r * d) 0 + mCoeffs.getD r 0) % q
   encProd (encList (encList encNat)) (encList encNat) (aRows, bEntries)
 
-private theorem extractLWEQueriesWord_encodeSample {d Q q : ℕ} [NeZero q] (hd : d ≠ 0)
+/-- `extractLWEQueriesWord` commutes with `ModuleLWE.encodeSample` and `encodeLWEQueries`. -/
+theorem extractLWEQueriesWord_encodeSample {d Q q : ℕ} [NeZero q] (hd : d ≠ 0)
     (msg : Fin Q → ZMod q)
     (p : Matrix (Fin Q) (Fin 1) (Fin d → ZMod q) × (Fin Q → Fin d → ZMod q)) :
     extractLWEQueriesWord Q d q (msgCoeffs msg) (ModuleLWE.encodeSample p) =
@@ -554,7 +558,9 @@ private theorem extractLWEQueriesWord_encodeSample {d Q q : ℕ} [NeZero q] (hd 
       (show (((B ⟨r, hrQ⟩ ⟨0, hpos⟩).val + (msg ⟨r, hrQ⟩).val : ℕ) : ZMod q) =
           B ⟨r, hrQ⟩ ⟨0, hpos⟩ + msg ⟨r, hrQ⟩ by simp [Nat.cast_add])
 
-private theorem computableInPolyTime_extractLWEQueriesWord {Q d q : ℕ → ℕ}
+/-- Polynomial-time computability of `extractLWEQueriesWord` from polynomial-time schedules and
+plaintext coefficient lists. -/
+theorem computableInPolyTime_extractLWEQueriesWord {Q d q : ℕ → ℕ}
     {mCoeffs : ℕ → List ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
@@ -634,12 +640,16 @@ theorem clientView_indistinguishable_hybrid_of_automorphCircularSecure
     exact congrArg (PMF.map · _) (funext fun x => hpost_apply κ x.1 x.2)
   rwa [hL, hR] at hmap
 
-private noncomputable def sampleApproxKeyBundleWord (d ℓ q prec : ℕ) : ProbComp (List Bool) :=
+/-- Approximate uniform word-level sampler for `encodeKeyBundle` using `ProbComp.sampleModNat` at
+precision `q.size + prec`. -/
+noncomputable def sampleApproxKeyBundleWord (d ℓ q prec : ℕ) : ProbComp (List Bool) :=
   encList (encList (encList (encList encNat))) <$>
     OracleComp.replicate 2 (OracleComp.replicate ℓ
       (OracleComp.replicate 2 (OracleComp.replicate d (ProbComp.sampleModNat (q.size + prec) q))))
 
-private theorem closeTo_exact_approxKeyBundleWord (d ℓ q prec : ℕ) [NeZero q] :
+/-- Statistical closeness `4 * ℓ * d / 2 ^ prec` between the exact uniform encoded `KeyBundle`
+and `sampleApproxKeyBundleWord`. -/
+theorem closeTo_exact_approxKeyBundleWord (d ℓ q prec : ℕ) [NeZero q] :
     CloseTo
       ((PMF.uniformOfFintype (KeyBundle d q ℓ)).map encodeKeyBundle)
       (ProbComp.eval (sampleApproxKeyBundleWord d ℓ q prec))
@@ -669,7 +679,8 @@ private theorem closeTo_exact_approxKeyBundleWord (d ℓ q prec : ℕ) [NeZero q
   simp only [← mul_assoc, div_eq_mul_inv, mul_one]
   rw [show (2 : ℝ≥0∞) * ℓ * 2 * d = 4 * ℓ * d by ring]
 
-private theorem isPPTOn_sampleApproxKeyBundleWord {d ℓ q : ℕ → ℕ}
+/-- `sampleApproxKeyBundleWord` is uniformly strict PPT on polynomial-time parameter schedules. -/
+theorem isPPTOn_sampleApproxKeyBundleWord {d ℓ q : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat) :
