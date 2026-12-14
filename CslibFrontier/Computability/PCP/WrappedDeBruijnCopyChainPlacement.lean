@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Foundations.Data.List.Last
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 
@@ -38,8 +37,8 @@ certificates. Certifying gate evaluation and clause emission remains under #8457
   inside the routing segment.
 * `Cslib.PCP.wrappedDeBruijnCopyChainWireBit`: the native wire query including the return
   edges at the routing endpoint.
-* `Cslib.PCP.wrappedDeBruijnCopyChainGateRow`: read the gate row of a serialized
-  vertex word on the final layer.
+* `Cslib.PCP.wrappedDeBruijnCopyChainGateRow`: read a gate row from a raw word of
+  the selected width with zero end bits. The typed placement checks the layer.
 
 ## Main results
 
@@ -145,6 +144,12 @@ private def copyChainReturnWire {width : ℕ} (pairs : List (ℕ × ℕ))
     (word : Fin (width + 2) → ZMod 2) : Option (ZMod 2) :=
   (copyChainReturnWireBits pairs (BitString.zmodToBits word)).map BitString.bitEquiv.symm
 
+private theorem zmodToBits_getLastD {w : ℕ} (word : Fin (w + 1) → ZMod 2) :
+    (BitString.zmodToBits word).getLastD false = BitString.bitEquiv (word (Fin.last w)) := by
+  rw [BitString.zmodToBits, List.getLastD_eq_getLast?, List.getLast?_eq_getElem?,
+    List.length_ofFn, ← List.getD_eq_getElem?_getD]
+  exact List.getD_ofFn _ (Fin.last w) _
+
 private theorem copyChainReturnWire_apply {width : ℕ} (pairs : List (ℕ × ℕ))
     (word : Fin (width + 2) → ZMod 2) : copyChainReturnWire pairs word =
   if pairs.any (fun p => decide (p.2 = (BitString.zmodEquivFin (width + 2) word).val)) then
@@ -153,13 +158,8 @@ private theorem copyChainReturnWire_apply {width : ℕ} (pairs : List (ℕ × �
   have hkey : ofBits (BitString.zmodToBits word) =
       (BitString.zmodEquivFin (width + 2) word).val :=
     ofBits_ofFn (fun j => BitString.bitEquiv (word j))
-  have hlast : (BitString.zmodToBits word).getLastD false =
-      BitString.bitEquiv (word (Fin.last (width + 1))) := by
-    rw [BitString.zmodToBits, List.getLastD_eq_getLast?, List.getLast?_eq_getElem?,
-      List.length_ofFn, ← List.getD_eq_getElem?_getD]
-    exact List.getD_ofFn _ (Fin.last (width + 1)) _
   unfold copyChainReturnWire copyChainReturnWireBits
-  rw [hkey, hlast, ZMod.neg_eq_self_mod_two]
+  rw [hkey, zmodToBits_getLastD, ZMod.neg_eq_self_mod_two]
   split <;> simp_all
 
 private theorem computableInPolyTime_copyChainReturnWireBits :
@@ -348,9 +348,10 @@ private def wrappedDeBruijnCopyChainWire {m : ℕ} (inputs : ℕ) (gates : List 
   let wire := wrappedDeBruijnCopyChainWireBit inputs gates (m - 1)
   fun v => (wire v.layer.val (BitString.zmodToBits v.word)).map BitString.bitEquiv.symm
 
-/-- Read a gate row on the last layer. A gate word has the selected width, a zero at each
-end, and its little-endian label between them. Prepare the rows once for the gate code. -/
-@[expose] def wrappedDeBruijnCopyChainGateRow (inputs : ℕ) (gates : List (Op × List ℕ)) :
+/-- Read a gate row from a raw vertex word. The word must have the selected label width
+plus two bits, both end bits must be zero, and the little-endian label between them
+must name an occupied row. All other words return `none`. -/
+def wrappedDeBruijnCopyChainGateRow (inputs : ℕ) (gates : List (Op × List ℕ)) :
     List Bool → Option CopyChainGateRow :=
   let width := wrappedDeBruijnCopyChainWidth inputs gates.length
   let rows := copyChainGateRows inputs gates
@@ -434,10 +435,6 @@ private theorem wrappedDeBruijnCopyChainGate_eq {m : ℕ}
   have hfirst : (BitString.zmodToBits word).headD false = BitString.bitEquiv (word 0) := by
     rw [zmodToBits_splitEnds]
     rfl
-  have hlast : (BitString.zmodToBits word).getLastD false =
-      BitString.bitEquiv (word (Fin.last (width + 1))) := by
-    rw [zmodToBits_splitEnds, ← List.cons_append]
-    simp only [List.getLastD_append, List.getLastD_cons, List.getLastD_nil, width]
   have hlabel : ofBits (BitString.zmodToBits label) =
       (BitString.zmodEquivFin width label).val :=
     ofBits_ofFn (fun i => BitString.bitEquiv (label i))
@@ -448,7 +445,7 @@ private theorem wrappedDeBruijnCopyChainGate_eq {m : ℕ}
       !(BitString.zmodToBits word).headD false &&
       !(BitString.zmodToBits word).getLastD false) = true ↔
       wrappedDeBruijnGateWord width label = word := by
-    rw [hfirst, hlast, hshape]
+    rw [hfirst, zmodToBits_getLastD, hshape]
     simp [BitString.length_zmodToBits, width]
   have hrow : (wrappedDeBruijnCopyChainGateRow inputs gates (BitString.zmodToBits word)).map
       CopyChainGateRow.eval =
@@ -467,9 +464,7 @@ private theorem wrappedDeBruijnCopyChainGate_eq {m : ℕ}
   have hlabelUnique (g : Fin width → ZMod 2)
       (h : wrappedDeBruijnGateWord width g = word) : g = label := by
     change g = Fin.tail (Fin.init word)
-    rw [← h]
-    change g = Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (width + 2) → ZMod 2))
-    rw [Fin.init_snoc, Fin.tail_cons]
+    rw [← h, tail_init_wrappedDeBruijnGateWord]
   simp only [WrappedDeBruijnVertex.ext_iff]
   rw [show (∃ g, (wrappedDeBruijnGateWord width g = word ∧ Fin.last m = layer) ∧
       gate g = some f) ↔ (wrappedDeBruijnGateWord width label = word ∧ Fin.last m = layer) ∧
@@ -488,6 +483,7 @@ private example :
     let row := wrappedDeBruijnCopyChainGateRow 0 gates
     (row (List.replicate 5 false)).isSome ∧
       row (List.replicate 4 false) = none ∧
+      row (List.replicate 6 false) = none ∧
       row (true :: List.replicate 4 false) = none ∧
       row (List.replicate 4 false ++ [true]) = none := by
   have hwidth : wrappedDeBruijnCopyChainWidth 0 1 = 3 := by decide
