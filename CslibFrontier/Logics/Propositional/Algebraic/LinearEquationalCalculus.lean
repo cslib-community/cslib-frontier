@@ -1015,19 +1015,20 @@ Boolean solution set and `|eZ.coeff v| ≤ M` for all `v` with `P v`. -/
   ∃ eZ : LinEq V ℤ, (∀ σ, eZ.Holds σ ↔ e.Holds σ) ∧ ∀ v, P v → |eZ.coeff v| ≤ M
 
 /-- Clearing denominators of `e : LinEq V ℚ` by a common positive multiple `D` of all coefficient
-and constant denominators yields an exact integer equation `eZ : LinEq V ℤ` with the same Boolean
-solution set. -/
+denominators yields an exact integer equation `eZ : LinEq V ℤ` with the same Boolean solution set
+and `|eZ.coeff v| ≤ M` on `P` (using `ofConst 1` when `¬ e.const.den ∣ D`, in which case `e` has
+no 0/1 solutions). -/
 theorem hasClearedWeight_of_den_dvd (e : LinEq V ℚ) {D M : ℕ} (hD : 0 < D)
     {P : V → Prop}
-    (hden_c : ∀ v, (e.coeff v).den ∣ D) (hden_r : e.const.den ∣ D)
+    (hden_c : ∀ v, (e.coeff v).den ∣ D)
     (hbd : ∀ v, P v → (D : ℚ) * |e.coeff v| ≤ M) :
     e.HasClearedWeight P M := by
   let scale : ℚ → ℤ := fun q => q.num * (D / q.den : ℕ)
+  have hq_eq : ∀ q : ℚ, (q.den : ℚ) * q = q.num := fun q => by
+    have h : (q.den : ℚ) * ((q.num : ℚ) / q.den) = q.num :=
+      mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr q.den_nz)
+    rwa [Rat.num_div_den] at h
   have hscale : ∀ q : ℚ, q.den ∣ D → (scale q : ℚ) = (D : ℚ) * q := fun q hq => by
-    have hd : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
-    have hq_eq : (q.den : ℚ) * q = q.num := by
-      conv_lhs => arg 2; rw [← Rat.num_div_den q]
-      exact mul_div_cancel₀ _ hd
     have hD_eq : (D : ℚ) = (q.den : ℚ) * ((D / q.den : ℕ) : ℚ) := by
       exact_mod_cast (Nat.mul_div_cancel' hq).symm
     calc (scale q : ℚ) = (q.num : ℚ) * ((D / q.den : ℕ) : ℚ) := by
@@ -1035,24 +1036,43 @@ theorem hasClearedWeight_of_den_dvd (e : LinEq V ℚ) {D M : ℕ} (hD : 0 < D)
       _ = ((q.den : ℚ) * q) * ((D / q.den : ℕ) : ℚ) := by rw [hq_eq]
       _ = (q.den : ℚ) * ((D / q.den : ℕ) : ℚ) * q := by ring
       _ = (D : ℚ) * q := by rw [← hD_eq]
-  let eZ : LinEq V ℤ := ⟨e.coeff.mapRange scale (by simp [scale]), scale e.const⟩
-  refine ⟨eZ, fun σ => ?_, fun v hv => ?_⟩
-  · have hDne : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hD.ne'
-    have heval : (Int.cast (eZ.eval σ) : ℚ) = (D : ℚ) * e.eval σ := by
-      simp only [LinEq.eval, eZ, Int.cast_add, mul_add, hscale e.const hden_r]
-      rw [Finsupp.sum_mapRange_index (by simp), Finsupp.sum, Finsupp.sum, Int.cast_sum,
-        Finset.mul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun v _ => ?_
-      cases σ v <;> simp [hscale _ (hden_c v)]
-    simp only [LinEq.Holds]
-    rw [← @Int.cast_eq_zero ℚ, heval, mul_eq_zero]
-    exact ⟨fun h => h.resolve_left hDne, Or.inr⟩
-  · have hQ : (|eZ.coeff v| : ℚ) ≤ (M : ℚ) := by
-      rw [show (|eZ.coeff v| : ℚ) = |(eZ.coeff v : ℚ)| by exact_mod_cast (Int.cast_abs ..).symm]
-      simpa only [eZ, Finsupp.mapRange_apply, hscale _ (hden_c v), abs_mul,
-        abs_of_nonneg (Nat.cast_nonneg (α := ℚ) D)] using hbd v hv
-    exact_mod_cast hQ
+  let coeffZ : V →₀ ℤ := e.coeff.mapRange scale (by simp [scale])
+  have hsum (σ : V → Bool) :
+      ((coeffZ.sum fun v a => if σ v then a else 0 : ℤ) : ℚ) =
+        (D : ℚ) * e.coeff.sum (fun v a => if σ v then a else 0) := by
+    rw [Finsupp.sum_mapRange_index (by simp), Finsupp.sum, Finsupp.sum, Int.cast_sum,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun v _ => ?_
+    cases σ v <;> simp [hscale _ (hden_c v)]
+  by_cases hden_r : e.const.den ∣ D
+  · refine ⟨⟨coeffZ, scale e.const⟩, fun σ => ?_, fun v hv => ?_⟩
+    · have hDne : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hD.ne'
+      have heval : (((⟨coeffZ, scale e.const⟩ : LinEq V ℤ).eval σ : ℤ) : ℚ) =
+          (D : ℚ) * e.eval σ := by
+        simp only [LinEq.eval, Int.cast_add, mul_add, hscale e.const hden_r, hsum σ]
+      simp only [LinEq.Holds]
+      rw [← @Int.cast_eq_zero ℚ, heval, mul_eq_zero]
+      exact ⟨fun h => h.resolve_left hDne, Or.inr⟩
+    · have hQ : (|coeffZ v| : ℚ) ≤ (M : ℚ) := by
+        rw [show (|coeffZ v| : ℚ) = |(coeffZ v : ℚ)| by exact_mod_cast (Int.cast_abs ..).symm]
+        simpa only [coeffZ, Finsupp.mapRange_apply, hscale _ (hden_c v), abs_mul,
+          abs_of_nonneg (Nat.cast_nonneg (α := ℚ) D)] using hbd v hv
+      exact_mod_cast hQ
+  · refine ⟨ofConst 1, fun σ => iff_of_false (by simp [Holds]) fun hH => hden_r ?_,
+      fun _ _ => by simp [ofConst]⟩
+    set s : ℤ := -(coeffZ.sum fun v a => if σ v then a else 0)
+    have hmul : (D : ℚ) * e.const = (s : ℚ) := by
+      have h0 : (D : ℚ) * e.eval σ = 0 := by rw [hH, mul_zero]
+      simp only [LinEq.eval, mul_add, ← hsum σ] at h0
+      simpa only [s, Int.cast_neg] using eq_neg_of_add_eq_zero_left h0
+    have hint : (D : ℤ) * e.const.num = s * (e.const.den : ℤ) := by
+      have hrat : ((D : ℤ) * e.const.num : ℚ) = (s * (e.const.den : ℤ) : ℚ) := by
+        push_cast
+        rw [← hq_eq e.const, mul_left_comm, hmul, mul_comm]
+      exact_mod_cast hrat
+    have hnat : D * e.const.num.natAbs = s.natAbs * e.const.den := by
+      simpa only [Int.natAbs_mul, Int.natAbs_natCast] using congrArg Int.natAbs hint
+    exact e.const.reduced.symm.dvd_of_dvd_mul_right ⟨s.natAbs, hnat.trans (mul_comm _ _)⟩
 
 end LinEq
 
@@ -1341,72 +1361,47 @@ private theorem holds_iff_linEq {V R : Type*} [CommRing R] (coeff : V →₀ R) 
   exact eq_comm
 
 /-- Clearing denominators of `E : LinearEquation ℚ V` by a common positive multiple `D` of all
-coefficient and right-hand-side denominators yields an exact integer `LinearEquation ℤ V` with the
-same Boolean solution set and scaled coefficients. -/
+coefficient denominators yields an exact integer `LinearEquation ℤ V` with the same Boolean
+solution set and `|EZ.coeff v| ≤ M` on `P` (using `0 = 1` when `¬ E.rhs.den ∣ D`, in which case
+`E` has no 0/1 solutions). -/
 theorem exists_int_holds_iff_of_den_dvd {V : Type*} (E : LinearEquation ℚ V) {D M : ℕ} (hD : 0 < D)
-    {P : V → Prop} (hden_c : ∀ v, (E.coeff v).den ∣ D) (hden_r : E.rhs.den ∣ D)
+    {P : V → Prop} (hden_c : ∀ v, (E.coeff v).den ∣ D)
     (hbd : ∀ v, P v → (D : ℚ) * |E.coeff v| ≤ M) :
     ∃ EZ : LinearEquation ℤ V, (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ v, P v → |EZ.coeff v| ≤ M := by
   obtain ⟨eZ, heZ_iff, heZ_M⟩ := ResLin.LinEq.hasClearedWeight_of_den_dvd
-    (ResLin.LinEq.mk E.coeff (-E.rhs)) hD hden_c (by simpa using hden_r) hbd
+    (ResLin.LinEq.mk E.coeff (-E.rhs)) hD hden_c hbd
   refine ⟨⟨eZ.coeff, -eZ.const⟩, fun σ => ?_, heZ_M⟩
   have h1 := holds_iff_linEq eZ.coeff (-eZ.const) σ
   rw [neg_neg] at h1
   exact h1.trans ((heZ_iff σ).trans (holds_iff_linEq E.coeff E.rhs σ).symm)
 
-private theorem lhs_eq_add {V : Type*} (E : LinearEquation ℤ V) {σ τ ρ : V → Bool}
-    (h : ∀ v, (σ v).toNat = (τ v).toNat + (ρ v).toNat) : E.lhs σ = E.lhs τ + E.lhs ρ := by
-  simp only [lhs_eq_finsuppSum, h, Nat.cast_add, mul_add, Finsupp.sum_add]
-
-private theorem lhs_inl_sum {n : ℕ} {Y : Type*} (E : LinearEquation ℤ (Fin n ⊕ Y))
-    (u : Fin n → Bool) (q : Y → Bool) :
-    E.lhs (Sum.elim u q) =
-      (∑ i : Fin n, E.coeff (.inl i) * (if u i then (1 : ℤ) else 0)) +
-        E.lhs (Sum.elim (fun _ => false) q) := by
-  have h (u' : Fin n → Bool) :
-      E.lhs (Sum.elim u' q) =
-        (∑ i : Fin n, E.coeff (.inl i) * (if u' i then (1 : ℤ) else 0)) +
-          (E.coeff.comapDomain Sum.inr Sum.inr_injective.injOn).sum
-            fun y a => a * ((q y).toNat : ℤ) := by
-    conv_lhs => rw [lhs_eq_finsuppSum, ← E.coeff.comapDomain_sumElim_comapDomain]
-    rw [Finsupp.sum_sumElim, Finsupp.sum_fintype _ _ (by simp)]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => by cases h : u' i <;> simp [h]
-  rw [h u, h fun _ => false]
-  simp
-
 /-- **Deciding `MemRight` for a single integer `LinearEquation`** with
 `|E.coeff (.inr (.inl y))| ≤ M`: `≤ ⌈log₂ (2 M |Y| + 1)⌉ + 1` bits. -/
-theorem ecomplexity_memRight_int_le {n M : ℕ} {Y Z : Type*} [Fintype Y]
-    (E : LinearEquation ℤ (Fin n ⊕ (Y ⊕ Z))) (hM : ∀ y, |E.coeff (.inr (.inl y))| ≤ M)
-    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
+theorem ecomplexity_memRight_int_le {M : ℕ} {X Y Z : Type*} [Fintype Y]
+    (E : LinearEquation ℤ (X ⊕ (Y ⊕ Z))) (hM : ∀ y, |E.coeff (.inr (.inl y))| ≤ M)
+    (A : Set ((X → Bool) × (Y → Bool))) (B : Set ((X → Bool) × (Z → Bool))) :
     Protocol.ecomplexity (Decides (MemRight {σ | E.Holds σ})) A B ≤
       Nat.clog 2 (2 * M * Fintype.card Y + 1) + 1 := by
   classical
   have hY (q : Y → Bool) :
       E.lhs (Sum.elim (fun _ => false) (Sum.elim q fun _ => false)) =
-        ∑ y : Y, E.coeff (.inr (.inl y)) * (if q y then (1 : ℤ) else 0) := by
-    rw [lhs_eq_finsuppSum, Finsupp.sum, ← Finset.sum_filter_ne_zero]
-    have hsub : (E.coeff.support.filter fun v =>
-        E.coeff v * ((Sum.elim (fun _ => false) (Sum.elim q fun _ => false) v).toNat : ℤ) ≠ 0) ⊆
-        Finset.univ.image (fun y : Y => (Sum.inr (Sum.inl y) : Fin n ⊕ (Y ⊕ Z))) := by
-      rintro (i | (y | z)) hv
-      · simp at hv
-      · exact Finset.mem_image_of_mem _ (Finset.mem_univ y)
-      · simp at hv
-    rw [Finset.sum_subset hsub (fun v _ hv => by
-      by_cases hmem : v ∈ E.coeff.support
-      · simp only [Finset.mem_filter, hmem, true_and, not_not] at hv
-        exact hv
-      · rw [Finsupp.notMem_support_iff.mp hmem, zero_mul])]
-    rw [Finset.sum_image (fun _ _ _ _ h => Sum.inl.inj (Sum.inr.inj h))]
-    refine Finset.sum_congr rfl fun y _ => by cases h : q y <;> simp [h]
+        ∑ y : Y, E.coeff (.inr (.inl y)) * ((q y).toNat : ℤ) := by
+    let E' : LinearEquation ℤ (Y ⊕ Z) := ⟨E.coeff.comapDomain Sum.inr Sum.inr_injective.injOn, 0⟩
+    have hR : E.lhs (Sum.elim (fun _ => false) (Sum.elim q fun _ => false)) =
+        E'.lhs (Sum.elim q fun _ => false) := by
+      conv_lhs => rw [lhs_eq_finsuppSum, ← E.coeff.comapDomain_sumElim_comapDomain]
+      rw [Finsupp.sum_sumElim]
+      simp [E', lhs_eq_finsuppSum, Function.comp_def]
+    rw [hR, E'.lhs_sumElim q (fun _ => false)]
+    simp [E', lhs_eq_finsuppSum]
   have h := Protocol.ecomplexityFun_le_clog_card_finset_succ
     (Finset.Icc (-((M * Fintype.card Y : ℕ) : ℤ)) ((M * Fintype.card Y : ℕ) : ℤ))
-    (fun a : (Fin n → Bool) × (Y → Bool) =>
-      ∑ y : Y, E.coeff (.inr (.inl y)) * (if a.2 y then (1 : ℤ) else 0))
-    (fun a => sum_coeff_ite_mem_Icc hM a.2)
-    (fun w (b : (Fin n → Bool) × (Z → Bool)) =>
+    (fun a : (X → Bool) × (Y → Bool) =>
+      ∑ y : Y, E.coeff (.inr (.inl y)) * ((a.2 y).toNat : ℤ))
+    (fun a => by
+      convert sum_coeff_mem_Icc hM a.2 using 2 with y
+      cases a.2 y <;> rfl)
+    (fun w (b : (X → Bool) × (Z → Bool)) =>
       decide (w + E.lhs (Sum.elim b.1 (Sum.elim (fun _ => false) b.2)) = E.rhs))
   rw [card_Icc_neg_mul] at h
   refine Protocol.ecomplexity_decides_le.trans (le_of_eq_of_le ?_ h)
@@ -1426,9 +1421,9 @@ theorem ecomplexity_search_int_le {n M₀ : ℕ} {Y Z : Type*}
       Nat.clog 2 n * (Nat.clog 2 (2 * M₀ * n + 1) + 1) := by
   classical
   set f : (Fin n → Bool) × (Y → Bool) → Fin n → ℤ :=
-    fun a i => E.coeff (.inl i) * (if a.1 i then (1 : ℤ) else 0)
+    fun a i => E.coeff (.inl i) * ((a.1 i).toNat : ℤ)
   set g : (Fin n → Bool) × (Z → Bool) → Fin n → ℤ :=
-    fun b i => E.coeff (.inl i) * (if b.1 i then (1 : ℤ) else 0)
+    fun b i => E.coeff (.inl i) * ((b.1 i).toNat : ℤ)
   have hf : ∀ a i, |f a i| ≤ M₀ := fun a i => by
     simp only [f, abs_mul]
     cases a.1 i <;> simp [hM₀ i]
@@ -1446,7 +1441,7 @@ theorem ecomplexity_search_int_le {n M₀ : ℕ} {Y Z : Type*}
     intro heq
     apply h2
     change E.lhs (Sum.elim b.1 a.2) = E.rhs
-    rw [E.lhs_inl_sum b.1 a.2, heq, ← E.lhs_inl_sum a.1 a.2]
+    rw [E.lhs_sumElim b.1 a.2, heq, ← E.lhs_sumElim a.1 a.2]
     exact h1
   obtain ⟨i, hi, hgi⟩ := hp a b hne
   simp only [List.map_singleton, List.sum_singleton] at hgi

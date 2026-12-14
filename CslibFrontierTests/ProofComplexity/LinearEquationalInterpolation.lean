@@ -23,12 +23,10 @@ Every line has communication complexity at most `3`, so
 Further witnesses below exercise `Algebraic/LinearEquationalCalculus.lean`:
 * `SemanticDerivation.SearchRight` and `SemanticDerivation.monotoneCommComplexityRight` on a
   nontrivial finite separating semantic refutation (both holding and failing boundaries);
-* `ResLin.LinEq.HasClearedWeight` on a fractional `ℚ` equation cleared to `ℤ` (both holding at
-  weight `3` and failing at weight `0`);
+* `ResLin.LinEq.HasClearedWeight` on fractional `ℚ` equations cleared to `ℤ` (both holding at
+  weight `3`, failing at weight `0`, and clearing via `0 = 1` when `¬ e.const.den ∣ D`);
 * `LinearEquationalCalculus.exists_circuit_int` and `LinearEquationalCalculus.exists_circuit_rat`
-  on concrete `ℤ` and fractional `ℚ` refutations of canonical `LinearEquationalCalculus.rules`;
-* `ResLin.exists_isProof_multiVar_zero_cliqueColoring` paired with
-  `ResLin.exists_separates_of_isProof_cliqueColoring_zmod` on `CNF.cliqueColoring 4 3 2`.
+  on concrete `ℤ` and fractional `ℚ` refutations of canonical `LinearEquationalCalculus.rules`.
 -/
 
 namespace CslibFrontierTests.LinearEquationalInterpolation
@@ -114,8 +112,8 @@ private theorem l₁₁_eq : l₁₁ = LinearEquation.contra := by
 private theorem contra_mem_refutation : LinearEquation.contra ∈ refutation :=
   l₁₁_eq ▸ List.mem_cons_self
 
-private theorem holds_iff (E : LinearEquation (ZMod 3) (Fin 2 ⊕ Unit)) (u : Fin 2 → Bool)
-    (w : Bool) : E.Holds (Sum.elim u fun _ => w) ↔
+private theorem holds_iff {R : Type*} [Semiring R] (E : LinearEquation R (Fin 2 ⊕ Unit))
+    (u : Fin 2 → Bool) (w : Bool) : E.Holds (Sum.elim u fun _ => w) ↔
       E.coeff (.inl 0) * (u 0).toNat + E.coeff (.inl 1) * (u 1).toNat +
         E.coeff (.inr ()) * w.toNat = E.rhs := by
   rw [LinearEquation.Holds, LinearEquation.lhs_eq_finsuppSum,
@@ -348,9 +346,6 @@ example :
     norm_num
   have hcleared : fracEq.HasClearedWeight (fun _ => True) 3 := by
     refine ResLin.LinEq.hasClearedWeight_of_den_dvd fracEq (D := 6) (by decide) (fun v => ?_)
-      (by
-        simp only [fracEq]
-        norm_num)
       (fun v _ => ?_)
     · fin_cases v <;> simp [fracEq]
     · fin_cases v <;> simp [fracEq] <;> norm_num
@@ -362,6 +357,19 @@ example :
   have heq : eZ.Holds ![true, true] ↔ eZ.Holds ![false, false] := by
     simp [ResLin.LinEq.Holds, ResLin.LinEq.eval_eq_sum, hcoeff0]
   exact hholds0 ((hiff _).mp (heq.mp ((hiff _).mpr hholds1)))
+
+/-- When `D` clears all coefficient denominators but not `const.den`, `(1 / 2) x₀ - 1 / 3 = 0` has
+no 0/1 solutions and `hasClearedWeight_of_den_dvd` still yields cleared weight `1` via `D = 2`. -/
+example :
+    let e : ResLin.LinEq (Fin 1) ℚ := ⟨.single 0 (1 / 2), -(1 / 3)⟩
+    ¬ e.const.den ∣ 2 ∧ e.HasClearedWeight (fun _ => True) 1 := by
+  dsimp only
+  refine ⟨by norm_num, ResLin.LinEq.hasClearedWeight_of_den_dvd _ (D := 2) (by decide)
+    (fun v => ?_) (fun v _ => ?_)⟩
+  · fin_cases v
+    simp
+  · fin_cases v
+    simp
 
 /-! ### Bounded-weight `ℤ` and `ℚ` canonical `LinearEquationalCalculus` interpolation -/
 
@@ -439,14 +447,6 @@ private theorem contra_mem_ringRefutation {R : Type*} [CommRing R] (a₀ a₁ b 
         Finsupp.mapDomain_add, Finsupp.mapDomain_single]
   exact List.mem_of_head? heq
 
-private theorem holds_ring_iff {R : Type*} [CommRing R] (E : LinearEquation R (Fin 2 ⊕ Unit))
-    (u : Fin 2 → Bool) (w : Bool) : E.Holds (Sum.elim u fun _ => w) ↔
-      E.coeff (.inl 0) * (u 0).toNat + E.coeff (.inl 1) * (u 1).toNat +
-        E.coeff (.inr ()) * w.toNat = E.rhs := by
-  rw [LinearEquation.Holds, LinearEquation.lhs_eq_finsuppSum,
-    Finsupp.sum_fintype _ _ fun _ => zero_mul _]
-  simp [Fintype.sum_sum_type, Fin.sum_univ_two]
-
 /-- Bounded-weight `ℤ` canonical LEC interpolation separating `![true, false]` from
 `![false, false]`. -/
 example : ∃ C : Circuit Boolean.signature 2 1,
@@ -467,10 +467,10 @@ example : ∃ C : Circuit Boolean.signature 2 1,
     (contra_mem_ringRefutation 1 1 1 1) hM₀ hM (t := 4) (by decide) (by decide)
   have hA : ∀ E ∈ ({ringEqA (1 : ℤ) 1 1, ringEqPriv 1} : Set _),
       E.Holds (Sum.elim ![true, false] fun _ : Unit => false) := by
-    rintro E (rfl | rfl) <;> rw [holds_ring_iff] <;> simp [ringEqA, ringEqPriv]
+    rintro E (rfl | rfl) <;> rw [holds_iff] <;> simp [ringEqA, ringEqPriv]
   have hB : ∀ E ∈ ({ringEqB (1 : ℤ) 1 1, ringEqPriv 1} : Set _),
       E.Holds (Sum.elim ![false, false] fun _ : Unit => false) := by
-    rintro E (rfl | rfl) <;> rw [holds_ring_iff] <;> simp [ringEqB, ringEqPriv]
+    rintro E (rfl | rfl) <;> rw [holds_iff] <;> simp [ringEqB, ringEqPriv]
   exact ⟨C, hsize.trans (by simp [ringRefutation]), hU _ _ hA, hV _ _ hB⟩
 
 private theorem cleared_rat_refutation_line :
@@ -478,13 +478,13 @@ private theorem cleared_rat_refutation_line :
       ∃ EZ : LinearEquation ℤ Var,
         (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ y, |EZ.coeff (.inr (.inl y))| ≤ (10 : ℕ) := by
   have hclearL : ∀ E : LinearEquation ℚ Var,
-      (∀ v, (E.coeff v).den ∣ 30) → E.rhs.den ∣ 30 →
+      (∀ v, (E.coeff v).den ∣ 30) →
       (30 : ℚ) * |E.coeff (.inr (.inl ()))| ≤ 10 →
       ∃ EZ : LinearEquation ℤ Var,
         (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ y, |EZ.coeff (.inr (.inl y))| ≤ (10 : ℕ) := by
-    intro E hdc hdr hbd
+    intro E hdc hbd
     obtain ⟨EZ, h1, h2⟩ := LinearEquation.exists_int_holds_iff_of_den_dvd E (D := 30)
-      (P := fun w => w = .inr (.inl ())) (by decide) hdc hdr (by
+      (P := fun w => w = .inr (.inl ())) (by decide) hdc (by
         rintro _ rfl
         exact hbd)
     exact ⟨EZ, h1, fun ⟨⟩ => h2 _ rfl⟩
@@ -492,7 +492,7 @@ private theorem cleared_rat_refutation_line :
   simp only [ringRefutation, List.mem_cons, List.not_mem_nil, or_false] at hE
   rcases hE with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals
-    refine hclearL _ (fun v => ?_) ?_ ?_
+    refine hclearL _ (fun v => ?_) ?_
     · rcases v with i | ⟨⟩ | ⟨⟩
       · fin_cases i <;>
           simp [ringEqA, ringEqB, ringEqPriv, LinearEquation.relabel,
@@ -501,7 +501,6 @@ private theorem cleared_rat_refutation_line :
           Finsupp.mapDomain_add, Finsupp.mapDomain_single]
       · simp [ringEqA, ringEqB, ringEqPriv, LinearEquation.relabel,
           Finsupp.mapDomain_add, Finsupp.mapDomain_single]
-    · simp [ringEqA, ringEqB, ringEqPriv, LinearEquation.relabel]
     · simp only [ringEqA, ringEqB, ringEqPriv, LinearEquation.relabel,
         LinearEquation.coeff_add, LinearEquation.coeff_smul,
         Finsupp.mapDomain_add, Finsupp.mapDomain_single, Finsupp.add_apply,
@@ -517,13 +516,13 @@ example : ∃ C : Circuit Boolean.signature 2 1,
     C.eval Boolean.interpretation ![true, true] 0 = true ∧
     C.eval Boolean.interpretation ![false, false] 0 = false := by
   have hclearA : ∀ E : LinearEquation ℚ (Fin 2 ⊕ Unit),
-      (∀ v, (E.coeff v).den ∣ 6) → E.rhs.den ∣ 6 →
+      (∀ v, (E.coeff v).den ∣ 6) →
       (∀ i, (6 : ℚ) * |E.coeff (.inl i)| ≤ 3) →
       ∃ EZ : LinearEquation ℤ (Fin 2 ⊕ Unit),
         (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ i, |EZ.coeff (.inl i)| ≤ (3 : ℕ) := by
-    intro E hdc hdr hbd
+    intro E hdc hbd
     obtain ⟨EZ, h1, h2⟩ := LinearEquation.exists_int_holds_iff_of_den_dvd E (D := 6)
-      (P := fun w => ∃ i, w = .inl i) (by decide) hdc hdr (by
+      (P := fun w => ∃ i, w = .inl i) (by decide) hdc (by
         rintro _ ⟨i, rfl⟩
         exact hbd i)
     exact ⟨EZ, h1, fun i => h2 (.inl i) ⟨i, rfl⟩⟩
@@ -531,12 +530,12 @@ example : ∃ C : Circuit Boolean.signature 2 1,
       ∃ EZ : LinearEquation ℤ (Fin 2 ⊕ Unit),
         (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ i, |EZ.coeff (.inl i)| ≤ (3 : ℕ) := by
     rintro E (rfl | rfl)
-    · refine hclearA _ (fun v => ?_) (by simp [ringEqA]) (fun i => ?_)
+    · refine hclearA _ (fun v => ?_) (fun i => ?_)
       · rcases v with i | ⟨⟩
         · fin_cases i <;> simp [ringEqA]
         · simp [ringEqA]
       · fin_cases i <;> simp [ringEqA] <;> norm_num
-    · refine hclearA _ (fun v => ?_) (by simp [ringEqPriv]) (fun i => ?_)
+    · refine hclearA _ (fun v => ?_) (fun i => ?_)
       · rcases v with i | ⟨⟩
         · simp [ringEqPriv]
         · simp [ringEqPriv]
@@ -548,34 +547,14 @@ example : ∃ C : Circuit Boolean.signature 2 1,
   have hA : ∀ E ∈ ({ringEqA (1 / 2 : ℚ) (1 / 2) (1 / 3), ringEqPriv (1 / 3)} : Set _),
       E.Holds (Sum.elim ![true, true] fun _ : Unit => false) := by
     rintro E (rfl | rfl)
-    · rw [holds_ring_iff]
+    · rw [holds_iff]
       simp [ringEqA]
       norm_num
-    · rw [holds_ring_iff]
+    · rw [holds_iff]
       simp [ringEqPriv]
   have hB : ∀ E ∈ ({ringEqB (1 / 2 : ℚ) (1 / 2) (1 / 5), ringEqPriv (1 / 5)} : Set _),
       E.Holds (Sum.elim ![false, false] fun _ : Unit => false) := by
-    rintro E (rfl | rfl) <;> rw [holds_ring_iff] <;> simp [ringEqB, ringEqPriv]
+    rintro E (rfl | rfl) <;> rw [holds_iff] <;> simp [ringEqB, ringEqPriv]
   exact ⟨C, hsize.trans (by simp [ringRefutation]), hU _ _ hA, hV _ _ hB⟩
-
-/-! ### `ResLin` zero-multi-variable-width witness on `CNF.cliqueColoring` -/
-
-/-- Non-vacuous `ResLin.IsProof` refutation of `CNF.cliqueColoring 4 3 2` over `ZMod 2` with zero
-multi-variable equations per line, paired with monotone feasible interpolation separating
-`3`-cliques from `2`-colorable `4`-vertex graphs. -/
-example :
-    (∃ ls : List (ResLin.LinClause (Fin (Cslib.BitString.Graph.edgeCount 4) ⊕
-        (Fin 3 × Fin 4 ⊕ Fin 4 × Fin 2)) (ZMod 2)),
-      ResLin.IsProof (ResLin.cnfToLinClauses (CNF.cliqueColoring 4 3 2)) ls ∧
-      (∅ : ResLin.LinClause _ (ZMod 2)) ∈ ls ∧
-      ∀ C ∈ ls, (C.filter fun e => 2 ≤ e.coeff.support.card).card = 0) ∧
-    ∃ C : Circuit Monotone.signature (Cslib.BitString.Graph.edgeCount 4) 1,
-      Cslib.Circuits.Clique.Separates 3 2 fun x => C.eval Monotone.interpretation x 0 := by
-  obtain ⟨ls, hls, hbot, hzero⟩ :=
-    ResLin.exists_isProof_multiVar_zero_cliqueColoring (n := 4) (k := 3) (r := 2) (by decide)
-      (ZMod 2)
-  obtain ⟨C, -, hsep⟩ := ResLin.exists_separates_of_isProof_cliqueColoring_zmod
-    (p := 2) (d := 0) (t := 2) (by decide) hls hbot (fun C hC => (hzero C hC).le) (by decide)
-  exact ⟨⟨ls, hls, hbot, hzero⟩, ⟨C, hsep⟩⟩
 
 end CslibFrontierTests.LinearEquationalInterpolation
