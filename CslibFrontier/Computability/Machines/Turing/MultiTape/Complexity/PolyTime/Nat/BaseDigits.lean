@@ -28,7 +28,7 @@ machines in two calling conventions:
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.baseDigits`: binary base `B`, unary length `L`, and
   binary index `idx`, returning a framed list of binary digits (`encList encNat`).
-* `Turing.MultiTapeTM.ComputableInPolyTime.baseDigits_unary`: fixed positive base `B`, unary
+* `Turing.MultiTapeTM.ComputableInPolyTime.baseDigits_unary`: fixed base `B`, unary
   length `L`, and unary index `idx`, returning a framed list of unary digits (`encList encUnary`).
 
 ## Main results
@@ -96,8 +96,8 @@ theorem baseDigits' {γ : Type} {encIn : γ ↪ List Bool} {B L idx : γ → ℕ
   baseDigits.comp ((hB.prod hL).prod hidx)
 
 /-- Computing little-endian base-`p` digits `Cslib.Radix.baseDigits p (w x) (c x)` runs in
-polynomial time for any fixed positive base `p` and unary `w`, `c`, returning unary digits. -/
-theorem baseDigits_unary {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
+polynomial time for any fixed base `p` and unary `w`, `c`, returning unary digits. -/
+theorem baseDigits_unary {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
     {w c : γ → ℕ} (hw : ComputableInPolyTime w encIn encUnary)
     (hc : ComputableInPolyTime c encIn encUnary) :
     ComputableInPolyTime (fun x => Cslib.Radix.baseDigits p (w x) (c x)) encIn
@@ -110,9 +110,13 @@ theorem baseDigits_unary {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 
   exact (snd encUnary (encList encUnary)).comp
     (foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
       (hc.prod (const [])) ⟨range.comp hw, hstep, inferInstance, inferInstance⟩
-      (growth := fun _ => 2 * p + 1) ⟨.const _, fun _ st _ _ => by
-        have hdiv : st.1 / p ≤ st.1 := Nat.div_le_self _ _
-        have hmod : st.1 % p < p := Nat.mod_lt _ hp
+      (growth := fun _ => 3) ⟨.const _, fun _ st _ _ => by
+        have hdm : st.1 / p + st.1 % p ≤ st.1 := by
+          rcases Nat.eq_zero_or_pos p with rfl | hp
+          · simp
+          · have h1 : st.1 / p ≤ p * (st.1 / p) := Nat.le_mul_of_pos_left _ hp
+            have h2 := Nat.div_add_mod st.1 p
+            omega
         enc_len [encList_append]⟩)
 
 end Turing.MultiTapeTM.ComputableInPolyTime

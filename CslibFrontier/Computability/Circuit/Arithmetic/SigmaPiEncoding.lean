@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -72,6 +73,8 @@ and circuits (`SPCircuit ℚ n`):
 * `Cslib.Circuits.Arithmetic.encRatSPCircuit`,
   `Cslib.Circuits.Arithmetic.encRatSPCircuitInput`: encodings of rational `SPCircuit`s and
   circuit-input pairs.
+* `Cslib.Circuits.Arithmetic.SPCircuit.instDecidableIsSimple`: term-mode `Decidable` instance for
+  `SPCircuit.IsSimple`.
 * `Cslib.Circuits.Arithmetic.evalSPCircuitBounded`: depth-guarded rational circuit evaluator.
 
 ## Main results
@@ -455,15 +458,6 @@ private def evalRPNStep (xs : List ℕ) (st : List ℚ) (tok : ℕ ⊕ SigmaPiOp
     let k := min st.length m
     (st.take k).prod :: st.drop k
 
-private theorem zip_ofFn_sum {m : ℕ} (c v : Fin m → ℚ) :
-    (((List.ofFn c).zip (List.ofFn v)).map fun p => p.1 * p.2).sum = ∑ j : Fin m, c j * v j := by
-  have hzip : ((List.ofFn c).zip (List.ofFn v)).map (fun p => p.1 * p.2) =
-      List.ofFn fun j : Fin m => c j * v j := by
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    simp only [List.length_map, List.length_zip, List.length_ofFn, min_self] at hi
-    simp
-  rw [hzip, List.sum_ofFn]
-
 private theorem foldl_evalRPNStep {n : ℕ} (F : SPFormula ℚ n) (xs : List ℕ) (s : List ℚ) :
     (SPFormula.toRPN F).foldl (evalRPNStep xs) s =
       F.eval (sigmaPiInterpretation ℚ) (fun i => (xs.getD i.val 0 : ℚ)) :: s := by
@@ -481,7 +475,7 @@ private theorem foldl_evalRPNStep {n : ℕ} (F : SPFormula ℚ n) (xs : List ℕ
     | add m c =>
       have hclen : (List.ofFn c).length = m := List.length_ofFn
       simp only [evalRPNStep, hclen, List.take_left' hlen, List.drop_left' hlen,
-        List.reverse_reverse, zip_ofFn_sum]
+        List.reverse_reverse, List.sum_map_zip_ofFn]
       rfl
     | mul m =>
       have hmin : min ((List.ofFn v).reverse ++ s).length m = m := Nat.min_eq_right (by simp)
@@ -497,10 +491,10 @@ private theorem mem_le_two_pow_length_encList {xs : List ℕ} {x : ℕ} (hx : x 
     have h := SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat) xs x hx
     rwa [encNat_apply, Nat.size_eq_bits_len] at h))
 
-private theorem list_prod_height_pos (l : List ℚ) : 0 < (l.map Rat.height).prod := by
-  induction l with
-  | nil => simp
-  | cons q rest ih => exact Nat.mul_pos (Rat.one_le_height q) ih
+private theorem list_prod_height_pos (l : List ℚ) : 0 < (l.map Rat.height).prod :=
+  List.prod_pos fun _ hx => by
+    obtain ⟨q, _, rfl⟩ := List.mem_map.mp hx
+    exact Rat.one_le_height q
 
 private theorem height_le_two_pow_length_encRat (q : ℚ) : q.height ≤ 2 ^ (encRat q).length :=
   max_le (natAbs_num_lt_two_pow_length_encRat q).le (den_lt_two_pow_length_encRat q).le
@@ -645,9 +639,6 @@ private theorem computableInPolyTime_evalRPNStep :
     (by polytime) hinl hinr).of_enc_eq ?_
   rintro ⟨⟨xs, st⟩, i | op⟩ <;> rfl
 
-private theorem size_two_pow_le (k : ℕ) : (2 ^ k).size ≤ k + 1 :=
-  Nat.size_le.2 (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _))
-
 /-- **Exact rational evaluation of any encoded `SPFormula ℚ` at a natural-number point runs in
 polynomial time** (without any depth restriction). -/
 theorem computableInPolyTime_evalSPFormula :
@@ -705,9 +696,9 @@ theorem computableInPolyTime_evalSPFormula :
         ((Nat.le_of_dvd (list_prod_height_pos st)
             (List.dvd_prod (List.mem_map_of_mem hv))).trans hinv.2).trans
           (Nat.pow_le_pow_right two_pos (by nlinarith))
-      have hsz := size_two_pow_le (L * (B + 1))
       have hlenv := length_encRat_le v ((Rat.natAbs_num_le_height v).trans hvh)
         ((Rat.den_le_height v).trans hvh)
+      simp only [Nat.size_pow] at hlenv
       omega)).1
   exact (listHeadDWithInput hfold (const 0)).of_enc_eq fun p => by
     simp [foldl_evalRPNStep]
@@ -880,7 +871,7 @@ private theorem evalSigmaPiGate_eq_interpretation {vals full : List ℚ} {op : S
         List.ofFn fun a : Fin m => ws[a.val]?.elim 0 (full.getD · 0) :=
       congrArg List.ofFn (funext fun a => by
         simp [List.getElem?_eq_getElem (show a.val < ws.length by rw [har]; exact a.isLt)])
-    rw [map_getD_eq_ofFn har hw, hofFn, zip_ofFn_sum]
+    rw [map_getD_eq_ofFn har hw, hofFn, List.sum_map_zip_ofFn]
     rfl
 
 private theorem evalSPCircuitStep_exact (Δ : ℕ) {n : ℕ} (C : SPCircuit ℚ n) (xs : List ℕ) :
@@ -972,9 +963,8 @@ private theorem length_encRat_le_of_abs_den (v : ℚ) {a b : ℕ}
       rw [hnum_eq, Nat.cast_mul]
       exact mul_le_mul habs (by exact_mod_cast hden) (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     exact_mod_cast hq
-  have := size_two_pow_le (a + b)
-  have := size_two_pow_le b
-  have := length_encRat_le v hnum hden
+  have hlen := length_encRat_le v hnum hden
+  simp only [Nat.size_pow] at hlen
   omega
 
 private def opDenProd : SigmaPiOp ℚ → ℕ
@@ -1007,11 +997,10 @@ private def circuitDenProd (gates : List (SigmaPiOp ℚ × List ℕ)) : ℕ :=
   (gates.map fun g => opDenProd g.1).prod
 
 private theorem circuitDenProd_pos (gates : List (SigmaPiOp ℚ × List ℕ)) :
-    0 < circuitDenProd gates := by
-  unfold circuitDenProd
-  induction gates with
-  | nil => simp
-  | cons g rest ih => exact Nat.mul_pos (opDenProd_pos g.1) ih
+    0 < circuitDenProd gates :=
+  List.prod_pos fun _ hx => by
+    obtain ⟨g, _, rfl⟩ := List.mem_map.mp hx
+    exact opDenProd_pos g.1
 
 private theorem circuitDenProd_le_two_pow {n : ℕ} (C : SPCircuit ℚ n) :
     circuitDenProd C.code.1 ≤ 2 ^ (encRatSPCircuit ⟨n, C⟩).length := by
@@ -1046,11 +1035,11 @@ private theorem depthExp_mono_r {W S g r₁ r₂ : ℕ} (hW : 1 ≤ W) (hg : g �
     have h2 : depthExp W S r S ≤ W * depthExp W S r S := Nat.le_mul_of_pos_left _ hW
     omega
 
-private theorem depthExp_le_pow {W S : ℕ} (hW : 1 ≤ W) :
+private theorem depthExp_le_pow {W S : ℕ} :
     ∀ r : ℕ, depthExp W S r S ≤ (W + 1) ^ r * (S + 1)
   | 0 => by simp [depthExp]
   | r + 1 => by
-    have ih := depthExp_le_pow (S := S) hW r
+    have ih := depthExp_le_pow (W := W) (S := S) r
     have h1 : S + 1 ≤ (W + 1) ^ r * (S + 1) := Nat.le_mul_of_pos_left _ (Nat.pow_pos (by omega))
     simp only [depthExp, pow_succ']
     nlinarith
@@ -1117,7 +1106,7 @@ private theorem evalSPCircuitStep_bound_add {W S A D₀ r k m : ℕ} (hmW : m �
     WireValBound W S A D₀ (evalSigmaPiGate vals (.add m c) ws) r (k + 1) := by
   have hsum_eq : evalSigmaPiGate vals (.add m c) ws =
       ∑ j : Fin m, c j * vals.getD (ws[j.val]'(hgm ▸ j.isLt)) 0 := by
-    simp only [evalSigmaPiGate, map_getD_eq_ofFn hgm fun _ _ => rfl, zip_ofFn_sum]
+    simp only [evalSigmaPiGate, map_getD_eq_ofFn hgm fun _ _ => rfl, List.sum_map_zip_ofFn]
   rw [WireValBound, hsum_eq, depthExp_succ_g, pow_succ', pow_succ']
   refine ⟨(rat_den_sum_common_dvd c _ _ fun j => (hv j).1).trans (Nat.mul_dvd_mul_right hcdvd _),
     ?_⟩
@@ -1337,7 +1326,7 @@ private theorem length_encVals_evalSPCircuitStep_le (Δ : ℕ)
   have hinv_u := evalSPCircuitStep_bound Δ p.1.2 p.2 k hk u (by omega)
   have hdep : depthExp W p.1.2.size (min (pd.getD u 0) Δ) k ≤ E :=
     (((depthExp_mono_r hW1 hk (Nat.min_le_right _ _)).trans (depthExp_mono_g (r := Δ) hk)).trans
-      (depthExp_le_pow (S := p.1.2.size) hW1 Δ)).trans
+      (depthExp_le_pow (W := W) (S := p.1.2.size) Δ)).trans
       ((Nat.mul_le_mul (Nat.pow_le_pow_left (by dsimp only [W]; omega) Δ) (by omega)).trans
         (pow_succ (L + 2) Δ).symm.le)
   have hvden : (vals.getD u 0).den ≤ 2 ^ (L * E) :=

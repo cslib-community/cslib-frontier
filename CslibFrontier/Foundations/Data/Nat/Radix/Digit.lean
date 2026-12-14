@@ -31,8 +31,8 @@ little-endian length-`L` base-`B` digit list of `idx`.
 * `Cslib.Radix.toNat_testBit_eq_digit`: bit `j` of `x` is its base-`2` digit `j`.
 * `Nat.sum_two_pow_mul_testBit`: summing the binary place values recovers a bounded natural.
 * `Nat.testBit_eq_decide_le`: bit `w` of a natural below `2 ^ (w + 1)` decides `2 ^ w ≤ n`.
-* `Cslib.Radix.baseDigits_zero`, `Cslib.Radix.baseDigits_succ`, `Cslib.Radix.length_baseDigits`,
-  `Cslib.Radix.getD_baseDigits`, `Cslib.Radix.mem_baseDigits_lt`, `Cslib.Radix.getD_baseDigits_lt`,
+* `Cslib.Radix.baseDigits_succ`, `Cslib.Radix.length_baseDigits`, `Cslib.Radix.getD_baseDigits`,
+  `Cslib.Radix.mem_baseDigits_lt`, `Cslib.Radix.getD_baseDigits_lt`,
   `Cslib.Radix.baseDigits_zero_val`, `Cslib.Radix.exists_baseDigits_eq`: length, coordinates,
   bounds, and surjectivity of `baseDigits`.
 -/
