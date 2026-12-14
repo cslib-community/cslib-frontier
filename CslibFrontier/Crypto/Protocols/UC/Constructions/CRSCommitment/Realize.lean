@@ -13,12 +13,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Port
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
 import CslibFrontier.Tactic.PolyTime
 
@@ -143,11 +140,6 @@ private def FixedCRSFlat.ofState
     recMsg := match s.2 with | .committed c => c | _ => ⟨[], []⟩
     bit := match s.2 with | .opened b => b | _ => false }
 
-/-- Mapping a constant function over a distribution gives a point mass. -/
-private theorem pmf_map_fun_const {α β : Type} (p : PMF α) (b : β) :
-    p.map (fun _ => b) = PMF.pure b :=
-  PMF.map_const p b
-
 /-- Reply word of the party port after one activation. -/
 private def partyReplyWord (C : Finset (Fin 2)) (iq : Fin 2 × CommitmentInput)
     (got done bit : Bool) : List Bool :=
@@ -191,7 +183,7 @@ private noncomputable def partyStep (F : PrimeOrderGroupFamily) (desc : F.Desc) 
       bit := g.bit })
 
 attribute [local simp] fixedCRSStepWithPMF partyStep partyReplyWord commitNow openNow commitBit
-  FixedCRSFlat.ofState PMF.pure_map PMF.map_comp pmf_map_fun_const Function.comp_def in
+  FixedCRSFlat.ofState PMF.pure_map PMF.map_comp Function.comp_def in
 /-- On flat records, an activation of `fixedCRSStepWithPMF` on the party port is `partyStep` at
 the drawn exponent. -/
 private theorem map_fixedCRSStep_party (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -201,6 +193,7 @@ private theorem map_fixedCRSStep_party (F : PrimeOrderGroupFamily) (desc : F.Des
     (fixedCRSStepWithPMF F desc crs C dR (.inl iq) st).map
         (fun y => (fcomPartyPort.reply y.1, FixedCRSFlat.ofState y.2)) =
       dR.map (fun ρ => partyStep F desc crs C iq (.ofState st) ρ.val) := by
+  have hconst : ∀ {β : Type} (b : β), dR.map (fun _ => b) = PMF.pure b := PMF.map_const dR
   obtain ⟨i, x⟩ := iq
   obtain ⟨cs, rs⟩ := st
   by_cases hi : i ∈ C
@@ -353,7 +346,7 @@ private theorem map_fixedCRSStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (cr
       dR.map (fun ρ => flatStep F desc crs C q (.ofState st) ρ.val) := by
   rcases q with iq | nq
   · exact map_fixedCRSStep_party F desc crs C dR iq st
-  · exact (map_fixedCRSStep_net F desc crs C dR nq st).trans (pmf_map_fun_const dR _).symm
+  · exact (map_fixedCRSStep_net F desc crs C dR nq st).trans (PMF.map_const dR _).symm
 
 /-! ### Polynomial-time computation of the pure activation -/
 

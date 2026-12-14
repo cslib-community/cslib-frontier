@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfe
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 
 /-!

@@ -12,13 +12,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfe
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Certificates
-import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 /-!
 # Computational UC emulation for the dual-mode DDH 1-out-of-2 OT in the CRS-hybrid model
@@ -83,8 +80,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-open PVWOTInternal
-
 /-! ### Shared wire helpers for the two branches of `pvwDDHDistinguisherSampled` -/
 
 private abbrev pvwExecWire : WordInterface PVWExecSpec :=
@@ -92,10 +87,6 @@ private abbrev pvwExecWire : WordInterface PVWExecSpec :=
 
 private abbrev PVWExecQ : Type :=
   (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ
-
-private theorem pmf_map_fun_const {α β : Type} (p : PMF α) (b : β) :
-    p.map (fun _ => b) = PMF.pure b :=
-  PMF.map_const p b
 
 private def otNetKind : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ → Fin 8 :=
   pvwOTNetQElim 0 1 3 5 (fun _ => 2) (fun _ => 4) (fun _ => 6) 7
@@ -253,6 +244,60 @@ private theorem isPPTOn_flatMachine_run (F : PrimeOrderGroupFamily) {Arg Flat : 
         fun e => (hlen a q (toFlat a s) e).1)
       (Z (xOf a).secParam (auxOf a))
 
+private theorem computable_flatExecStep {Arg Flat : Type}
+    {encArg : Arg ↪ List Bool} {encFlat : Flat ↪ List Bool}
+    (flatStep : Arg → PVWExecQ → Flat → ExpQuad → List Bool × Flat)
+    (hp : ∀ {α : Type} {enc : α ↪ List Bool} {a : α → Arg}
+        {iq : α → Fin 2 × OTInput Bool} {g : α → Flat} {e : α → ExpQuad},
+        ComputableInPolyTime a enc encArg →
+        ComputableInPolyTime iq enc fotBoolPartyPort.query →
+        ComputableInPolyTime g enc encFlat →
+        ComputableInPolyTime e enc encExpQuad →
+        ComputableInPolyTime (fun z => flatStep (a z) (.inl (iq z)) (g z) (e z))
+          enc (encProd encBits encFlat))
+    (hn : ∀ {α : Type} {enc : α ↪ List Bool} {a : α → Arg}
+        {nq : α → RoutedNetQ 2 (OTInput Bool) PVWFullNetQ} {g : α → Flat} {e : α → ExpQuad},
+        ComputableInPolyTime a enc encArg →
+        ComputableInPolyTime nq enc pvwOTRealNetPort.query →
+        ComputableInPolyTime g enc encFlat →
+        ComputableInPolyTime e enc encExpQuad →
+        ComputableInPolyTime (fun z => flatStep (a z) (.inr (nq z)) (g z) (e z))
+          enc (encProd encBits encFlat)) :
+    let eH := encHandlerCall encArg (encFinite pvwExecWire.Channel) encFlat
+    ComputableInPolyTime
+      (fun z : (Arg × (pvwExecWire.Channel × List Bool) × Flat) × ExpQuad =>
+        flatStep z.1.1 (pvwExecWire.decodeQuery z.1.2.1.1 z.1.2.1.2) z.1.2.2 z.2)
+      (encProd eH encExpQuad) (encProd encBits encFlat) := by
+  intro eH
+  let eArg := encProd eH encExpQuad
+  have ha : ComputableInPolyTime
+      (fun z : (Arg × (pvwExecWire.Channel × List Bool) × Flat) × ExpQuad => z.1.1)
+      eArg encArg := by
+    unfold eArg eH encHandlerCall; fun_prop
+  have hchan : ComputableInPolyTime
+      (fun z : (Arg × (pvwExecWire.Channel × List Bool) × Flat) × ExpQuad => z.1.2.1.1)
+      eArg (encFinite pvwExecWire.Channel) := by
+    unfold eArg eH encHandlerCall; fun_prop
+  have hreq : ComputableInPolyTime
+      (fun z : (Arg × (pvwExecWire.Channel × List Bool) × Flat) × ExpQuad => z.1.2.1.2)
+      eArg encBits := by
+    unfold eArg eH encHandlerCall; fun_prop
+  have hg : ComputableInPolyTime
+      (fun z : (Arg × (pvwExecWire.Channel × List Bool) × Flat) × ExpQuad => z.1.2.2)
+      eArg encFlat := by
+    unfold eArg eH encHandlerCall; fun_prop
+  have he : ComputableInPolyTime
+      (fun z : (Arg × (pvwExecWire.Channel × List Bool) × Flat) × ExpQuad => z.2)
+      eArg encExpQuad := ComputableInPolyTime.snd eH encExpQuad
+  refine ComputableInPolyTime.finite_cases
+    (tag := fun z : (Arg × (pvwExecWire.Channel × List Bool) × Flat) × ExpQuad => z.1.2.1.1)
+    (branch := fun c z =>
+      flatStep z.1.1 (pvwExecWire.decodeQuery c z.1.2.1.2) z.1.2.2 z.2)
+    hchan fun c => ?_
+  rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
+  · exact hp ha (fotBoolPartyPort.queryDecoder.computableInPolyTime.comp hreq) hg he
+  · exact hn ha (pvwOTRealNetPort.queryDecoder.computableInPolyTime.comp hreq) hg he
+
 /-! ### Branch 1 (`1 ∈ C`): flat state and oracle for `pvwFixedCRSMachineSampled` -/
 
 /-- Flat state for `pvwFixedCRSMachineSampled` when `1 ∈ C` (honest receiver `1` is inactive). -/
@@ -354,16 +399,18 @@ private theorem map_pvwFixedStep_cr_deliverPK (F : DecodablePrimeOrderGroupFamil
       { h := F.encode desc H, u := F.encode desc U, v := F.encode desc V } =
       { h := F.encode desc H, u := F.encode desc U, v := F.encode desc V } := by
     simp only [clampCRS, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
+  have hconst : ∀ {β : Type} (b : β),
+      (sampleExpQuad F.toPrimeOrderGroupFamily κ desc).eval.map (fun _ => b) = PMF.pure b :=
+    PMF.map_const _
   obtain ⟨sm, sct⟩ := st
   rcases sm with _ | ⟨m₀, m₁⟩ <;> cases sct
   · simp [pvwFixedCRSMachineSampled, pvwStep, sanitizePVWState, h0, crFlatStep, crNetStep,
       crDeliverPKNow, crNetReplyOf, otNetKind, pvwOTNetQElim, CRFlat.ofState, pvwExecWire,
-      WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.elim_inr, StateT.run,
-      pmf_map_fun_const]
+      WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.elim_inr, StateT.run, hconst]
   · simp [pvwFixedCRSMachineSampled, pvwStep, sanitizePVWState, h0, crFlatStep, crNetStep,
       crDeliverPKNow, crNetReplyOf, otNetKind, pvwOTNetQElim, CRFlat.ofState, pvwExecWire,
       WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.elim_inr, StateT.run,
-      pmf_map_fun_const, pvwClampSendMsg_idem]
+      hconst, pvwClampSendMsg_idem]
   · by_cases ha : F.isElem (desc, pk.a) = true <;> by_cases hb : F.isElem (desc, pk.b) = true
     · obtain ⟨A, _, hA⟩ := F.exists_decode_eq_some_of_isElem ha
       obtain ⟨B_el, _, hB_el⟩ := F.exists_decode_eq_some_of_isElem hb
@@ -392,17 +439,18 @@ private theorem map_pvwFixedStep_cr_deliverPK (F : DecodablePrimeOrderGroupFamil
       simp [pvwFixedCRSMachineSampled, pvwStep, sanitizePVWState, h0, h1, ha, hb, crFlatStep,
         crNetStep, crDeliverPKNow, crNetReplyOf, otNetKind, pvwOTNetQPK, pvwOTNetQElim,
         CRFlat.ofState, pvwExecWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
-        Sum.elim_inr, StateT.run, pmf_map_fun_const]
+        Sum.elim_inr, StateT.run, hconst]
   · simp [pvwFixedCRSMachineSampled, pvwStep, sanitizePVWState, h0, crFlatStep, crNetStep,
       crDeliverPKNow, crNetReplyOf, otNetKind, pvwOTNetQElim, CRFlat.ofState, pvwExecWire,
       WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.elim_inr, StateT.run,
-      pmf_map_fun_const, pvwClampSendMsg_idem]
+      hconst, pvwClampSendMsg_idem]
 
-attribute [local simp] pvwStep crFlatStep crPartyStep crSendNow crSendMsgs crNetStep crNetReplyOf
-  crDeliverPKNow otNetKind pvwOTNetQPK otNetParty pvwOTNetQElim Sum.elim_inl Sum.elim_inr
-  CRFlat.ofState pvwExecWire WordInterface.exec WordInterface.sum WordInterface.net
-  Machine.closeEval_sample Machine.closeEval_pure ProbComp.eval_map ProbComp.eval_pure PMF.pure_map
-  PMF.map_comp Function.comp_def pmf_map_fun_const pvwClampSendMsg_idem in
+attribute [local simp] pvwFixedCRSMachineSampled pvwStep sanitizePVWState crFlatStep crPartyStep
+  crSendNow crSendMsgs crNetStep crNetReplyOf crDeliverPKNow otNetKind pvwOTNetQPK otNetParty
+  pvwOTNetQElim Sum.elim_inl Sum.elim_inr CRFlat.ofState pvwExecWire WordInterface.exec
+  WordInterface.sum WordInterface.net StateT.run Machine.closeEval_sample Machine.closeEval_pure
+  ProbComp.eval_map ProbComp.eval_pure PMF.pure_map PMF.map_comp Function.comp_def
+  pvwClampSendMsg_idem in
 private theorem map_pvwFixedStep_cr (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     {crs : CRSTriple} (hcrs : ∃ H U V : F.Carrier desc,
       crs = { h := F.encode desc H, u := F.encode desc U, v := F.encode desc V })
@@ -413,24 +461,25 @@ private theorem map_pvwFixedStep_cr (F : DecodablePrimeOrderGroupFamily) (desc :
       (sampleExpQuad F.toPrimeOrderGroupFamily κ desc).eval.map fun e =>
         crFlatStep F desc crs C q
           (CRFlat.ofState (F.toPrimeOrderGroupFamily.elemLenBound desc) st) e := by
+  have hconst : ∀ {β : Type} (b : β),
+      (sampleExpQuad F.toPrimeOrderGroupFamily κ desc).eval.map (fun _ => b) = PMF.pure b :=
+    PMF.map_const _
   rcases q with ⟨i, x⟩ | (iq | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩)
   · fin_cases i
     · by_cases h0 : (0 : Fin 2) ∈ C
-      · simp [pvwFixedCRSMachineSampled, StateT.run, h0, sanitizePVWState]
-      · rcases x with m | _ | _ <;> cases hsm : st.senderMsgs <;>
-          simp [pvwFixedCRSMachineSampled, StateT.run, h0, hsm, sanitizePVWState]
-    · simp [pvwFixedCRSMachineSampled, StateT.run, h1, sanitizePVWState]
-  · simp [pvwFixedCRSMachineSampled, StateT.run, sanitizePVWState]
-  · simp [pvwFixedCRSMachineSampled, StateT.run, h1, sanitizePVWState]
+      · simp [h0, hconst]
+      · rcases x with m | _ | _ <;> cases hsm : st.senderMsgs <;> simp [h0, hsm, hconst]
+    · simp [h1, hconst]
+  · simp [hconst]
+  · simp [h1, hconst]
   · by_cases h0 : (0 : Fin 2) ∈ C
-    · simp [pvwFixedCRSMachineSampled, StateT.run, h0, sanitizePVWState]
+    · simp [h0, hconst]
     · exact map_pvwFixedStep_cr_deliverPK F desc hcrs h0 h1 κ pk st
-  · by_cases h0 : (0 : Fin 2) ∈ C <;> cases hct : st.senderCT <;>
-      simp [pvwFixedCRSMachineSampled, StateT.run, h0, hct, sanitizePVWState]
-  · simp [pvwFixedCRSMachineSampled, StateT.run, h1, sanitizePVWState]
-  · simp [pvwFixedCRSMachineSampled, StateT.run, h1, sanitizePVWState]
-  · by_cases hi : i ∈ C <;> simp [pvwFixedCRSMachineSampled, StateT.run, hi, sanitizePVWState]
-  · simp [pvwFixedCRSMachineSampled, StateT.run, sanitizePVWState]
+  · by_cases h0 : (0 : Fin 2) ∈ C <;> cases hct : st.senderCT <;> simp [h0, hct, hconst]
+  · simp [h1, hconst]
+  · simp [h1, hconst]
+  · by_cases hi : i ∈ C <;> simp [hi, hconst]
+  · simp [hconst]
 
 private theorem computable_otNetReply_raw {α : Type} {enc : α ↪ List Bool} {r : α → PVWNetR}
     (hr : ComputableInPolyTime r enc pvwOTRawNetPort.reply) :
@@ -541,6 +590,25 @@ private theorem length_crFlatStep_le (F : DecodablePrimeOrderGroupFamily) (desc 
       rw [length_encPVWSendMsg]; omega
     · omega
 
+private theorem computable_crFlatStep (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) :
+    let eH := encHandlerCall (encProd F.toPrimeOrderGroupFamily.encDDHInput encBits)
+      (encFinite pvwExecWire.Channel) encCRFlat
+    ComputableInPolyTime
+      (fun z : ((F.toPrimeOrderGroupFamily.DDHInput × List Bool) ×
+          (pvwExecWire.Channel × List Bool) × CRFlat) × ExpQuad =>
+        crFlatStep F z.1.1.1.groupParameters (ddhCRS F.toPrimeOrderGroupFamily z.1.1.1) C
+          (pvwExecWire.decodeQuery z.1.2.1.1 z.1.2.1.2) z.1.2.2 z.2)
+      (encProd eH encExpQuad) (encProd encBits encCRFlat) :=
+  let Fp := F.toPrimeOrderGroupFamily
+  computable_flatExecStep
+    (encArg := encProd Fp.encDDHInput encBits) (encFlat := encCRFlat)
+    (fun a q g e => crFlatStep F a.1.groupParameters (ddhCRS Fp a.1) C q g e)
+    (fun _ hiq hg _ => computable_crPartyStep C hiq hg)
+    (fun {α enc a _ _ _} ha hnq hg he => by
+      have hx : ComputableInPolyTime (fun z => (a z).1) enc Fp.encDDHInput := by fun_prop
+      exact computable_crNetStep F C (Fp.encDDHInput_groupParameters_polyTime hx)
+        (by fun_prop) hnq hg he)
+
 private theorem isPPT_pvwDDHDistinguisherSampled_cr (F : DecodablePrimeOrderGroupFamily)
     {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∈ C) {Z : PVWEnvironment}
     {draw : Computational.Sampler} (hZ : Z.IsPPT fotBoolPartyPort pvwOTRealNetPort)
@@ -548,50 +616,8 @@ private theorem isPPT_pvwDDHDistinguisherSampled_cr (F : DecodablePrimeOrderGrou
     (pvwDDHDistinguisherSampled F C Z draw).IsPPT := by
   let Fp := F.toPrimeOrderGroupFamily
   let pairEnc := encProd Fp.encDDHInput encBits
-  let eH := encHandlerCall pairEnc (encFinite pvwExecWire.Channel) encCRFlat
   have hx : ComputableInPolyTime (fun p : Fp.DDHInput × List Bool => p.1) pairEnc Fp.encDDHInput :=
     ComputableInPolyTime.fst Fp.encDDHInput encBits
-  have hstep : ComputableInPolyTime
-      (fun z : ((Fp.DDHInput × List Bool) × (pvwExecWire.Channel × List Bool) × CRFlat) ×
-          ExpQuad =>
-        crFlatStep F z.1.1.1.groupParameters (ddhCRS Fp z.1.1.1) C
-          (pvwExecWire.decodeQuery z.1.2.1.1 z.1.2.1.2) z.1.2.2 z.2)
-      (encProd eH encExpQuad) (encProd encBits encCRFlat) := by
-    have hx' : ComputableInPolyTime
-        (fun z : ((Fp.DDHInput × List Bool) × (pvwExecWire.Channel × List Bool) × CRFlat) ×
-            ExpQuad => z.1.1.1)
-        (encProd eH encExpQuad) Fp.encDDHInput := by
-      unfold eH pairEnc encHandlerCall; fun_prop
-    have hchan : ComputableInPolyTime
-        (fun z : ((Fp.DDHInput × List Bool) × (pvwExecWire.Channel × List Bool) × CRFlat) ×
-            ExpQuad => z.1.2.1.1)
-        (encProd eH encExpQuad) (encFinite pvwExecWire.Channel) := by
-      unfold eH pairEnc encHandlerCall; fun_prop
-    have hreq : ComputableInPolyTime
-        (fun z : ((Fp.DDHInput × List Bool) × (pvwExecWire.Channel × List Bool) × CRFlat) ×
-            ExpQuad => z.1.2.1.2)
-        (encProd eH encExpQuad) encBits := by
-      unfold eH pairEnc encHandlerCall; fun_prop
-    have hg : ComputableInPolyTime
-        (fun z : ((Fp.DDHInput × List Bool) × (pvwExecWire.Channel × List Bool) × CRFlat) ×
-            ExpQuad => z.1.2.2)
-        (encProd eH encExpQuad) encCRFlat := by
-      unfold eH pairEnc encHandlerCall; fun_prop
-    have hdesc := Fp.encDDHInput_groupParameters_polyTime hx'
-    have hcrs : ComputableInPolyTime (fun z => ddhCRS Fp z.1.1.1) (encProd eH encExpQuad)
-        encCRSTriple := by fun_prop
-    refine ComputableInPolyTime.finite_cases
-      (tag := fun z : ((Fp.DDHInput × List Bool) × (pvwExecWire.Channel × List Bool) × CRFlat) ×
-          ExpQuad => z.1.2.1.1)
-      (branch := fun c z => crFlatStep F z.1.1.1.groupParameters (ddhCRS Fp z.1.1.1) C
-        (pvwExecWire.decodeQuery c z.1.2.1.2) z.1.2.2 z.2)
-      hchan fun c => ?_
-    rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-    · exact computable_crPartyStep C
-        (fotBoolPartyPort.queryDecoder.computableInPolyTime.comp hreq) hg
-    · exact computable_crNetStep F C hdesc hcrs
-        (pvwOTRealNetPort.queryDecoder.computableInPolyTime.comp hreq) hg
-        (ComputableInPolyTime.snd eH encExpQuad)
   have hresBound : ComputableInPolyTime
       (fun x : Fp.DDHInput => 9 * Fp.elemLenBound x.groupParameters + 16)
       Fp.encDDHInput encUnary := by
@@ -605,7 +631,7 @@ private theorem isPPT_pvwDDHDistinguisherSampled_cr (F : DecodablePrimeOrderGrou
     (fun _ => rfl)
     (fun a q g e => crFlatStep F a.1.groupParameters (ddhCRS Fp a.1) C q g e)
     (fun x => 9 * Fp.elemLenBound x.groupParameters + 16) hresBound hZ hx
-    (ComputableInPolyTime.snd Fp.encDDHInput encBits) hstep
+    (ComputableInPolyTime.snd Fp.encDDHInput encBits) (computable_crFlatStep F C)
     (fun a q s => map_pvwFixedStep_cr F a.1.groupParameters
       ⟨a.1.leftPublic, a.1.rightPublic, a.1.candidateShared, rfl⟩ h1 a.1.secParam q s)
     (fun a q g e => length_crFlatStep_le F a.1.groupParameters (ddhCRS Fp a.1) C q g e)
@@ -744,7 +770,7 @@ attribute [local simp] pvwBothHonestMachineSampled bhFlatStep bhPartyStep bhPart
   bhDeliverCTNow bhAbortNow otNetKind pvwOTNetQPK pvwOTNetQCT otNetParty pvwOTNetQElim Sum.elim_inl
   Sum.elim_inr BHFlat.ofState pvwExecWire WordInterface.exec WordInterface.sum WordInterface.net
   StateT.run Machine.closeEval_pure ProbComp.eval_pure PMF.pure_map PMF.map_comp Function.comp_def
-  beq_eq_decide OTMessages.select pmf_map_fun_const in
+  beq_eq_decide OTMessages.select in
 private theorem map_pvwBothHonestStep_deliverPK (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {crs : CRSTriple} (hcrs : ∃ H U V : F.Carrier desc,
       crs = { h := F.encode desc H, u := F.encode desc U, v := F.encode desc V })
@@ -757,6 +783,8 @@ private theorem map_pvwBothHonestStep_deliverPK (F : PrimeOrderGroupFamily) (des
           BHFlat.ofState y.2)) =
       (sampleExpQuad F κ desc).eval.map fun e =>
         bhFlatStep F desc crs pk₀ (.inr (.inr (.inl (.deliverPK pk)))) (.ofState st) e := by
+  have hconst : ∀ {β : Type} (b : β),
+      (sampleExpQuad F κ desc).eval.map (fun _ => b) = PMF.pure b := PMF.map_const _
   obtain ⟨H, U, V, rfl⟩ := hcrs
   obtain ⟨A, B_el, rfl⟩ := hpk₀
   have hcl : clampCRS (F.elemLenBound desc)
@@ -769,10 +797,10 @@ private theorem map_pvwBothHonestStep_deliverPK (F : PrimeOrderGroupFamily) (des
     pvwClampRecvMsg_encode F desc A B_el
   rcases st with ⟨sm, sct, rb, ro⟩
   rcases sm with _ | ⟨m₀, m₁⟩
-  · simp
+  · simp [hconst]
   · rcases sct with _ | c₀
     · rcases rb with _ | b
-      · simp
+      · simp [hconst]
       · by_cases hpk : pk = { a := F.encode desc A, b := F.encode desc B_el }
         · simp only [pvwBothHonestMachineSampled, Fin.isValue, Option.isNone_iff_eq_none,
             Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true, ↓dreduceIte,
@@ -792,15 +820,15 @@ private theorem map_pvwBothHonestStep_deliverPK (F : PrimeOrderGroupFamily) (des
           dsimp only [Function.comp_def]
           rw [pvwEncryptPair_mod F desc H U V A B_el]
           simp only [ZMod.val_natCast, Option.isSome_some, Option.getD_some]
-        · simp [hpkCl, hpk]
-    · simp
+        · simp [hpkCl, hpk, hconst]
+    · simp [hconst]
 
 attribute [local simp] pvwBothHonestMachineSampled bhFlatStep bhPartyStep bhPartyReplyWord
   bhSendNow bhChooseNow bhChooseBit crSendMsgs bhNetStep bhNetReplyOf bhDeliverPKNow
   bhDeliverCTNow bhAbortNow otNetKind pvwOTNetQPK pvwOTNetQCT otNetParty pvwOTNetQElim Sum.elim_inl
   Sum.elim_inr BHFlat.ofState pvwExecWire WordInterface.exec WordInterface.sum WordInterface.net
   StateT.run Machine.closeEval_pure ProbComp.eval_pure PMF.pure_map PMF.map_comp Function.comp_def
-  beq_eq_decide OTMessages.select pmf_map_fun_const in
+  beq_eq_decide OTMessages.select in
 private theorem map_pvwBothHonestStep (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {crs : CRSTriple} (hcrs : ∃ H U V : F.Carrier desc,
       crs = { h := F.encode desc H, u := F.encode desc U, v := F.encode desc V })
@@ -811,32 +839,38 @@ private theorem map_pvwBothHonestStep (F : PrimeOrderGroupFamily) (desc : F.Desc
         st)).map (fun y => (pvwExecWire.reply q y.1, BHFlat.ofState y.2)) =
       (sampleExpQuad F κ desc).eval.map fun e =>
         bhFlatStep F desc crs pk₀ q (.ofState st) e := by
+  have hconst : ∀ {β : Type} (b : β),
+      (sampleExpQuad F κ desc).eval.map (fun _ => b) = PMF.pure b := PMF.map_const _
   rcases q with ⟨i, x⟩ | nq
   · obtain ⟨sm, sct, rb, ro⟩ := st
     by_cases hi : i = 0
-    · subst hi; rcases x with m | b | _ <;> rcases sm with _ | m₀ <;> simp
+    · subst hi
+      rcases x with m | b | _ <;> rcases sm with _ | m₀ <;> simp [hconst]
     · rcases x with m | b | _
-      · simp [hi]
-      · rcases rb with _ | b₀ <;> simp [hi]
-      · rcases ro with _ | (_ | v) <;> simp [hi]
+      · simp [hi, hconst]
+      · rcases rb with _ | b₀ <;> simp [hi, hconst]
+      · rcases ro with _ | (_ | v) <;> simp [hi, hconst]
   · rcases nq with iq | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩
-    · simp
-    · rcases st with ⟨sm, sct, rb, ro⟩; rcases rb with _ | b <;> simp
+    · simp [hconst]
+    · rcases st with ⟨sm, sct, rb, ro⟩
+      rcases rb with _ | b <;> simp [hconst]
     · exact map_pvwBothHonestStep_deliverPK F desc hcrs κ hpk₀ pk st
-    · rcases st with ⟨sm, sct, rb, ro⟩; rcases sct with _ | c₀ <;> simp
+    · rcases st with ⟨sm, sct, rb, ro⟩
+      rcases sct with _ | c₀ <;> simp [hconst]
     · rcases st with ⟨sm, sct, rb, ro⟩
       rcases ro with _ | o
       · rcases sm with _ | ⟨m₀, m₁⟩
-        · simp
+        · simp [hconst]
         · rcases rb with _ | b
-          · simp
+          · simp [hconst]
           · rcases sct with _ | c₀
-            · simp
-            · by_cases hct : c₀ = ct <;> simp [hct]
-      · simp
-    · rcases st with ⟨sm, sct, rb, ro⟩; rcases ro with _ | o <;> simp
-    · simp
-    · simp
+            · simp [hconst]
+            · by_cases hct : c₀ = ct <;> simp [hct, hconst]
+      · simp [hconst]
+    · rcases st with ⟨sm, sct, rb, ro⟩
+      rcases ro with _ | o <;> simp [hconst]
+    · simp [hconst]
+    · simp [hconst]
 
 private theorem computable_bhPartyStep {α : Type} {enc : α ↪ List Bool}
     {iq : α → Fin 2 × OTInput Bool} {g : α → BHFlat}
@@ -968,46 +1002,27 @@ private theorem computable_bhFlatStep (F : PrimeOrderGroupFamily) :
           ExpQuad =>
         bhFlatStep F z.1.1.1.1.groupParameters (ddhBHCRS F z.1.1.1.1 z.1.1.1.2)
           (ddhBHPK F z.1.1.1.1) (pvwExecWire.decodeQuery z.1.2.1.1 z.1.2.1.2) z.1.2.2 z.2)
-      (encProd eH encExpQuad) (encProd encBits encBHFlat) := by
-  intro eH
-  let eArg := encProd eH encExpQuad
-  have hx : ComputableInPolyTime (fun z : (((F.DDHInput × ℕ) × List Bool) ×
-      (pvwExecWire.Channel × List Bool) × BHFlat) × ExpQuad => z.1.1.1.1)
-      eArg F.encDDHInput := by unfold eArg eH encHandlerCall; fun_prop
-  have hy : ComputableInPolyTime (fun z : (((F.DDHInput × ℕ) × List Bool) ×
-      (pvwExecWire.Channel × List Bool) × BHFlat) × ExpQuad => z.1.1.1.2)
-      eArg encNat := by unfold eArg eH encHandlerCall; fun_prop
-  have hchan : ComputableInPolyTime (fun z : (((F.DDHInput × ℕ) × List Bool) ×
-      (pvwExecWire.Channel × List Bool) × BHFlat) × ExpQuad => z.1.2.1.1)
-      eArg (encFinite pvwExecWire.Channel) := by unfold eArg eH encHandlerCall; fun_prop
-  have hreq : ComputableInPolyTime (fun z : (((F.DDHInput × ℕ) × List Bool) ×
-      (pvwExecWire.Channel × List Bool) × BHFlat) × ExpQuad => z.1.2.1.2)
-      eArg encBits := by unfold eArg eH encHandlerCall; fun_prop
-  have hg : ComputableInPolyTime (fun z : (((F.DDHInput × ℕ) × List Bool) ×
-      (pvwExecWire.Channel × List Bool) × BHFlat) × ExpQuad => z.1.2.2)
-      eArg encBHFlat := by unfold eArg eH encHandlerCall; fun_prop
-  have hdesc := F.encDDHInput_groupParameters_polyTime hx
-  have hwg := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hdesc
-  have hwh := F.encDDHInput_leftPublic_polyTime hx
-  have hcrs : ComputableInPolyTime (fun z => ddhBHCRS F z.1.1.1.1 z.1.1.1.2) eArg encCRSTriple :=
-    encCRSTriple_mk_polyTime hwh
-      (F.computableInPolyTime_smul.comp (hdesc.prod (hy.prod hwg)))
-      (F.computableInPolyTime_smul.comp (hdesc.prod (hy.prod hwh)))
-  have hpk₀ : ComputableInPolyTime (fun z => ddhBHPK F z.1.1.1.1) eArg encPVWRecvMsg :=
-    encPVWRecvMsg_mk_polyTime (F.encDDHInput_rightPublic_polyTime hx)
-      (F.encDDHInput_candidateShared_polyTime hx)
-  refine ComputableInPolyTime.finite_cases
-    (tag := fun z : (((F.DDHInput × ℕ) × List Bool) ×
-        (pvwExecWire.Channel × List Bool) × BHFlat) × ExpQuad => z.1.2.1.1)
-    (branch := fun c z => bhFlatStep F z.1.1.1.1.groupParameters (ddhBHCRS F z.1.1.1.1 z.1.1.1.2)
-      (ddhBHPK F z.1.1.1.1) (pvwExecWire.decodeQuery c z.1.2.1.2) z.1.2.2 z.2)
-    hchan fun c => ?_
-  rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · exact computable_bhPartyStep
-      (fotBoolPartyPort.queryDecoder.computableInPolyTime.comp hreq) hg
-  · exact computable_bhNetStep F hdesc hcrs hpk₀
-      (pvwOTRealNetPort.queryDecoder.computableInPolyTime.comp hreq) hg
-      (ComputableInPolyTime.snd eH encExpQuad)
+      (encProd eH encExpQuad) (encProd encBits encBHFlat) :=
+  computable_flatExecStep
+    (encArg := encProd (encProd F.encDDHInput encNat) encBits) (encFlat := encBHFlat)
+    (fun a q g e => bhFlatStep F a.1.1.groupParameters (ddhBHCRS F a.1.1 a.1.2)
+      (ddhBHPK F a.1.1) q g e)
+    (fun _ hiq hg _ => computable_bhPartyStep hiq hg)
+    (fun {α enc a _ _ _} ha hnq hg he => by
+      have hx : ComputableInPolyTime (fun z => (a z).1.1) enc F.encDDHInput := by fun_prop
+      have hy : ComputableInPolyTime (fun z => (a z).1.2) enc encNat := by fun_prop
+      have hdesc := F.encDDHInput_groupParameters_polyTime hx
+      have hwg := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hdesc
+      have hwh := F.encDDHInput_leftPublic_polyTime hx
+      have hcrs : ComputableInPolyTime (fun z => ddhBHCRS F (a z).1.1 (a z).1.2)
+          enc encCRSTriple :=
+        encCRSTriple_mk_polyTime hwh
+          (F.computableInPolyTime_smul.comp (hdesc.prod (hy.prod hwg)))
+          (F.computableInPolyTime_smul.comp (hdesc.prod (hy.prod hwh)))
+      have hpk₀ : ComputableInPolyTime (fun z => ddhBHPK F (a z).1.1) enc encPVWRecvMsg :=
+        encPVWRecvMsg_mk_polyTime (F.encDDHInput_rightPublic_polyTime hx)
+          (F.encDDHInput_candidateShared_polyTime hx)
+      exact computable_bhNetStep F hdesc hcrs hpk₀ hnq hg he)
 
 private theorem isPPT_pvwDDHDistinguisherSampled_bh (F : DecodablePrimeOrderGroupFamily)
     {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) {Z : PVWEnvironment}
