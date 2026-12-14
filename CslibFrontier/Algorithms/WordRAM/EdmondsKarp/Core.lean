@@ -47,12 +47,15 @@ structure Ctx where
 instance : WordEncoding Ctx := .ofEquiv Ctx.equiv
 
 /-- Address of the breadth-first-search distance of `x` (`n` when `x` is not reached). -/
+@[scoped grind =]
 abbrev distAddr (c : Ctx) (x : ℕ) : ℕ := c.scratchBase + c.n * c.n + x
 
 /-- Address of the breadth-first-search parent of `x`. -/
+@[scoped grind =]
 abbrev predAddr (c : Ctx) (x : ℕ) : ℕ := c.scratchBase + c.n * c.n + c.n + x
 
 /-- Words of scratch memory used by the solver: the flow matrix, distances and parents. -/
+@[scoped grind =]
 abbrev ekScratch (n : ℕ) : ℕ := n * n + 2 * n
 
 /-- Every word the solver computes or stores is at most `ekBound n B`: round counts below `n ^ 3`,
