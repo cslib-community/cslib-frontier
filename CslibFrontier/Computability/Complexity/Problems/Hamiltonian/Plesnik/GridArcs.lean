@@ -364,6 +364,105 @@ private theorem routedProgram_port_arcs (F : Formula n)
         (listed (laterNum.renumber later.graph)).edges
     simpa only [tag, exit, size] using edge
 
+private theorem mem_listed_program_fresh_source_cases {V W : Type} [DecidableEq W]
+    (g : SlotGraph W) (num : Numbering W) (loc : V → W) (op : Patch V) (after : List (Patch V))
+    (unique : Function.Injective (op.map loc).port)
+    (live : ∀ i, g.enabled ((op.map loc).port i).1 ((op.map loc).port i).2 = true)
+    (x : Fin (Numbering.added (op.map loc))) {y : ℕ}
+    (edge : (num.size + x.val, y) ∈
+      (listed ((Numbering.program g loc num (op :: after)).renumber
+        (patchProgram g loc (op :: after)).graph)).edges) :
+    (∃ k : Fin (Numbering.added (op.map loc)), y = num.size + k.val ∧
+      (patchTerminalCount (op.map loc) + x.val, patchTerminalCount (op.map loc) + k.val) ∈
+        (patchTemplateGraph (op.map loc)).edges) ∨
+    (∃ i : Fin (op.map loc).portCount, x = (op.map loc).exitOffset i ∧
+      y = (num.encode (g.dest ((op.map loc).port i).1 ((op.map loc).port i).2)).val) := by
+  let p := op.map loc
+  let stage := patchProgram g loc [op]
+  let a := Numbering.program g loc num [op]
+  let final := Numbering.program g loc num ([op] ++ after)
+  let incl := patchProgramInclusion g loc [op] after
+  let label : Fin a.size := ⟨num.size + x.val, by
+    change num.size + x.val < (Numbering.installNumbering g num p).size
+    rw [Numbering.install_size]
+    exact Nat.add_lt_add_left x.isLt _⟩
+  let u := a.decode label
+  have source : (a.encode u).val = num.size + x.val := congrArg Fin.val (a.right label)
+  have fresh : num.size ≤ (a.encode u).val := source ▸ Nat.le_add_right _ _
+  have reflabel := (Numbering.program_prefix_val g loc num [op] after u).trans source
+  change _ ∈ (listed (final.renumber (patchProgram g loc ([op] ++ after)).graph)).edges at edge
+  obtain ⟨⟨⟨w, b⟩, z⟩, arc, hwz⟩ := List.mem_map.mp edge
+  have sourceEq : w = final.encode (incl u) :=
+    Fin.ext ((congrArg Prod.fst hwz).trans reflabel.symm)
+  rw [sourceEq, mem_arcs] at arc
+  simp only [Numbering.renumber, final.left] at arc
+  obtain ⟨enabled, dest⟩ := arc
+  rw [patchProgramInclusion_enabled] at enabled
+  rw [Numbering.program_prefix_fresh_dest g loc num [op] after (u, b) fresh] at dest
+  let v := stage.graph.dest u b
+  have target : (a.encode v).val = y :=
+    (Numbering.program_prefix_val g loc num [op] after v).symm.trans
+      ((congrArg Fin.val dest).trans (congrArg Prod.snd hwz))
+  obtain ⟨j, k, hj, hk, arc⟩ | ⟨i, hi, hk⟩ :=
+    install_numbered_fresh_arc_cases g num p unique live fresh enabled
+      (rfl : stage.graph.dest u b = v)
+  · have same : j = x := Fin.ext (Nat.add_left_cancel (hj.symm.trans source))
+    subst j
+    exact Or.inl ⟨k, target.symm.trans hk, arc⟩
+  · exact Or.inr ⟨i, Fin.ext (Nat.add_left_cancel (source.symm.trans hi)), target.symm.trans hk⟩
+
+/-- Every numbered arc sourced at a tile vertex is an internal arc of that tile or a port exit.
+An exit reaches the port's destination in the program prefix preceding that tile. -/
+theorem mem_directedGraph_tile_source_cases (F : Formula n)
+    (before after : List (Patch (Name F))) (op : Patch (Name F))
+    (plan : routedProgram F = before ++ op :: after)
+    (x : Fin (Numbering.added op)) {y : ℕ}
+    (edge :
+      let a := Numbering.baseNumbering F.length (relayNames F).length n
+      (a.size + (before.map Numbering.added).sum + x.val, y) ∈ (directedGraph F).edges) :
+    let g := Base.base F.length (relayNames F).length n
+    let a := Numbering.baseNumbering F.length (relayNames F).length n
+    let first := patchProgram g Base.vertex before
+    let num := Numbering.program g Base.vertex a before
+    let offset := a.size + (before.map Numbering.added).sum
+    (∃ k : Fin (Numbering.added op), y = offset + k.val ∧
+      (patchTerminalCount op + x.val, patchTerminalCount op + k.val) ∈
+        (patchTemplateGraph op).edges) ∨
+    (∃ i : Fin op.portCount, x = op.exitOffset i ∧
+      y = (num.encode (first.graph.dest (first.original (Base.vertex (op.port i).1))
+        (op.port i).2)).val) := by
+  let g := Base.base F.length (relayNames F).length n
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  let first := patchProgram g Base.vertex before
+  let num := Numbering.program g Base.vertex a before
+  let _ := first.decEq
+  let loc := first.original ∘ Base.vertex
+  let p := op.map loc
+  have hop : op ∈ routedProgram F := by simp [plan]
+  have ⟨unique, live⟩ := routedProgram_relocated_ports F before hop
+  have count : p.portCount = op.portCount := by simp [p, Patch.portCount, Patch.ports_map]
+  have width : patchTerminalCount p = patchTerminalCount op := by cases op <;> rfl
+  have added : Numbering.added p = Numbering.added op := by cases op <;> rfl
+  have shape : patchTemplateGraph p = patchTemplateGraph op := by cases op <;> rfl
+  have size : num.size = a.size + (before.map Numbering.added).sum :=
+    Numbering.program_size g Base.vertex a before
+  let x' : Fin (Numbering.added p) := x.cast added.symm
+  change _ ∈ (listed ((Numbering.program g Base.vertex a (routedProgram F)).renumber
+    (patchProgram g Base.vertex (routedProgram F)).graph)).edges at edge
+  rw [plan, listed_program_append, ← size] at edge
+  obtain ⟨k, hk, arc⟩ | ⟨j, hj, hk⟩ :=
+    mem_listed_program_fresh_source_cases first.graph num loc op after unique live x' edge
+  · change (patchTerminalCount p + x'.val, patchTerminalCount p + k.val) ∈
+      (patchTemplateGraph p).edges at arc
+    exact Or.inl ⟨k.cast added, by simpa only [size, Fin.val_cast] using hk,
+      by simpa only [width, shape, Fin.val_cast, x'] using arc⟩
+  · let i := j.cast count
+    have same : mappedPortIndex op loc i = j := Fin.ext rfl
+    obtain ⟨tag, _, exit⟩ := patch_port_map op loc i
+    rw [same] at tag exit
+    refine Or.inr ⟨i, Fin.ext ((congrArg Fin.val hj).trans exit), ?_⟩
+    simpa only [tag, loc, Function.comp_apply] using hk
+
 /-- Two consecutive patches on a slot are joined by the arc from the newer tile's
 exit to the older tile's entry. Instructions between them can replace other slots. -/
 theorem mem_directedGraph_tile_exit_to_entry (F : Formula n)
@@ -521,11 +620,16 @@ private example :
 private example :
     let g := doubleStation.close
     let op : Patch (Fin 2) := .single ((0, false), (0, true))
+    let first := patchProgram g id [op]
+    let firstNum := Numbering.program g id (Numbering.fin 2) [op]
     let out := patchProgram g id [op, op]
     let num := Numbering.program g id (Numbering.fin 2) [op, op]
     (0, 10) ∈ (listed (num.renumber out.graph)).edges ∧
       (13, 2) ∈ (listed (num.renumber out.graph)).edges ∧
-      (5, 1) ∈ (listed (num.renumber out.graph)).edges := by
+      (5, 1) ∈ (listed (num.renumber out.graph)).edges ∧
+      (∃ i : Fin op.portCount, (op.exitOffset i).val = 3 ∧
+        (firstNum.encode
+          (first.graph.dest (first.original (op.port i).1) (op.port i).2)).val = 2) := by
   let g := doubleStation.close
   let op : Patch (Fin 2) := .single ((0, false), (0, true))
   let base := Numbering.fin 2
@@ -538,10 +642,21 @@ private example :
   have unique' : Function.Injective (op.map loc).port := by decide
   have live' : ∀ i, first.graph.enabled ((op.map loc).port i).1 ((op.map loc).port i).2 = true :=
     by decide
-  exact ⟨mem_listed_program_head_port_entry first.graph firstNum loc op [] unique' live'
+  have link := mem_listed_program_head_port_exit first.graph firstNum loc op [] unique' live'
+    ⟨0, by decide⟩
+  refine ⟨mem_listed_program_head_port_entry first.graph firstNum loc op [] unique' live'
       ⟨0, by decide⟩ (by simp),
-    mem_listed_program_head_port_exit first.graph firstNum loc op [] unique' live' ⟨0, by decide⟩,
-    mem_listed_program_head_port_exit g base id op [op] unique live ⟨0, by decide⟩⟩
+    link, mem_listed_program_head_port_exit g base id op [op] unique live ⟨0, by decide⟩, ?_⟩
+  obtain ⟨k, hk, _⟩ | ⟨i, hi, hk⟩ :=
+    mem_listed_program_fresh_source_cases first.graph firstNum loc op [] unique' live'
+      ⟨3, by decide⟩ (y := 2) link
+  · change 2 = 10 + k.val at hk
+    omega
+  · let j : Fin op.portCount := i
+    obtain ⟨tag, _, exit⟩ := patch_port_map op loc j
+    change (op.map loc).port i = (loc (op.port j).1, (op.port j).2) at tag
+    rw [tag] at hk
+    exact ⟨j, exit.symm.trans (congrArg Fin.val hi).symm, hk.symm⟩
 
 -- In a clause with three copies of one literal, the middle fan tile exits to the
 -- tile for the last occurrence, as both replace the positive variable's alternate slot.
