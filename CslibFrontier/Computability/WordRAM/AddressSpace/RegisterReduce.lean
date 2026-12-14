@@ -448,84 +448,53 @@ theorem compileCode_size_le [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).ca
     simp only [dilation] at ih ⊢
     omega
 
-private theorem nrw_skip {r' : ℕ} : ¬(Code.skip : Code σ B r').ReadsWidth := by
-  rintro ⟨_, ⟨⟩, _⟩
-
-private theorem nrw_atom {r' : ℕ} {a : Atom σ B r'} (ha : ¬a.ReadsWidth) :
-    ¬Code.ReadsWidth (Cslib.Program.Code.op a : Code σ B r') := by
-  rintro ⟨_, hb, hr⟩
-  exact ha (List.mem_singleton.mp hb ▸ hr)
-
-private theorem nrw_op {r' : ℕ} {o : Op σ B r'} (ho : ¬o.ReadsWidth) :
-    ¬(Code.op o).ReadsWidth :=
-  nrw_atom (a := Atom.op o) ho
-
-private theorem nrw_seq {r' : ℕ} {c₁ c₂ : Code σ B r'}
-    (h₁ : ¬c₁.ReadsWidth) (h₂ : ¬c₂.ReadsWidth) : ¬(Code.seq c₁ c₂).ReadsWidth := by
-  rintro ⟨a, ha, hr⟩
-  rcases List.mem_append.mp ha with ha | ha
-  · exact h₁ ⟨a, ha, hr⟩
-  · exact h₂ ⟨a, ha, hr⟩
-
-private theorem nrw_branch {r' : ℕ} {c : Cond r'} {pos neg : Code σ B r'}
-    (hp : ¬pos.ReadsWidth) (hn : ¬neg.ReadsWidth) : ¬(Code.branch c pos neg).ReadsWidth :=
-  nrw_seq hp hn
-
 private theorem nrw_loadReg {t_park : ι} {j : Fin r} {dst : Fin 2} :
-    ¬(loadReg (σ := σ) (B := B) t_park j dst).ReadsWidth :=
-  nrw_seq (nrw_op id) (nrw_op id)
+    ¬(loadReg (σ := σ) (B := B) t_park j dst).ReadsWidth := by
+  simp [loadReg, Op.ReadsWidth]
 
-private theorem nrw_clearScratch : ¬(clearScratch : Code σ B 2).ReadsWidth :=
-  nrw_seq (nrw_op id) (nrw_op id)
+private theorem nrw_clearScratch : ¬(clearScratch : Code σ B 2).ReadsWidth := by
+  simp [clearScratch, Op.ReadsWidth]
 
 private theorem nrw_storeAndClear {t_park : ι} {hwp : (σ t_park).canWrite = true} {d : Fin r} :
-    ¬(storeAndClear (B := B) t_park hwp d).ReadsWidth :=
-  nrw_seq (nrw_seq (nrw_op id) (nrw_op id)) nrw_clearScratch
+    ¬(storeAndClear (B := B) t_park hwp d).ReadsWidth := by
+  simp [storeAndClear, storeReg, nrw_clearScratch, Op.ReadsWidth]
 
 private theorem nrw_loadCond {t_park : ι} {c : Cond r} :
-    ¬(loadCond (σ := σ) (B := B) t_park c).ReadsWidth :=
-  nrw_seq nrw_loadReg nrw_loadReg
+    ¬(loadCond (σ := σ) (B := B) t_park c).ReadsWidth := by
+  simp [loadCond, nrw_loadReg]
 
-private theorem nrw_addOp {φ : exactAdditive.Simulates B} {d i j : Fin 2} :
-    ¬(Code.op (addOp (σ := σ) φ d i j)).ReadsWidth :=
-  nrw_op fun h => by cases φ.readsWidth_of_map ⟨.bin .add, List.mem_cons_self⟩ h
-
-private theorem nrw_subOp {φ : exactAdditive.Simulates B} {d i j : Fin 2} :
-    ¬(Code.op (subOp (σ := σ) φ d i j)).ReadsWidth :=
-  nrw_op fun h => by
-    cases φ.readsWidth_of_map ⟨.bin .sub, List.mem_cons_of_mem _ List.mem_cons_self⟩ h
+private theorem nrw_exactAdditive (φ : exactAdditive.Simulates B) (sym : exactAdditive.Op) :
+    ¬B.ReadsWidth (φ.map sym) := fun h => by
+  have hr := φ.readsWidth_of_map sym h
+  rcases sym with ⟨f, hf⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl <;> cases hr
 
 private theorem compileOp_not_readsWidth [DecidableEq ι] (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B) {o : Op σ B r}
     (ho : ¬o.ReadsWidth) : ¬(compileOp t_park hwp φ o).ReadsWidth := by
   cases o with
-  | const | addressSpaceWidth => exact nrw_seq (nrw_op id) nrw_storeAndClear
-  | copy => exact nrw_seq nrw_loadReg nrw_storeAndClear
-  | shrink => exact nrw_op id
-  | alu f _ args =>
-    refine nrw_seq ?_ (nrw_seq ?_ (nrw_seq (nrw_op ho) nrw_storeAndClear))
-    · by_cases h0 : 0 < B.Arity f <;> simp [h0, nrw_loadReg, nrw_skip]
-    · by_cases h1 : 1 < B.Arity f <;> simp [h1, nrw_loadReg, nrw_skip]
+  | const | addressSpaceWidth => simp [compileOp, nrw_storeAndClear, Op.ReadsWidth]
+  | copy => simp [compileOp, nrw_loadReg, nrw_storeAndClear]
+  | shrink => simp [compileOp, Op.ReadsWidth]
+  | alu f _ _ =>
+    have hf : ¬B.ReadsWidth f := ho
+    by_cases h0 : 0 < B.Arity f <;> by_cases h1 : 1 < B.Arity f <;>
+      simp [compileOp, h0, h1, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth, hf]
   | load _ t _ =>
     by_cases ht : t = t_park
-    · simp only [compileOp, ht, ↓reduceIte]
-      exact nrw_seq nrw_loadReg (nrw_seq (nrw_op id) (nrw_seq
-        nrw_addOp (nrw_seq (nrw_op id) nrw_storeAndClear)))
-    · simp only [compileOp, ht, ↓reduceIte]
-      exact nrw_seq nrw_loadReg (nrw_seq (nrw_op id) nrw_storeAndClear)
+    · simpa [compileOp, ht, addOp, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth] using
+        nrw_exactAdditive φ _
+    · simp [compileOp, ht, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth]
   | store t _ _ _ =>
     by_cases ht : t = t_park
-    · simp only [compileOp, ht, ↓reduceIte]
-      exact nrw_seq nrw_loadReg (nrw_seq (nrw_op id) (nrw_seq
-        nrw_addOp (nrw_seq nrw_loadReg (nrw_seq (nrw_op id) nrw_clearScratch))))
-    · simp only [compileOp, ht, ↓reduceIte]
-      exact nrw_seq nrw_loadReg (nrw_seq nrw_loadReg (nrw_seq (nrw_op id) nrw_clearScratch))
+    · simpa [compileOp, ht, addOp, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth] using
+        nrw_exactAdditive φ _
+    · simp [compileOp, ht, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth]
   | addressSpaceLen _ t =>
     by_cases ht : t = t_park
-    · simp only [compileOp, ht, ↓reduceIte]
-      exact nrw_seq (nrw_op id) (nrw_seq (nrw_op id) (nrw_seq nrw_subOp nrw_storeAndClear))
-    · simp only [compileOp, ht, ↓reduceIte]
-      exact nrw_seq (nrw_op id) nrw_storeAndClear
+    · simpa [compileOp, ht, subOp, nrw_storeAndClear, Op.ReadsWidth] using nrw_exactAdditive φ _
+    · simp [compileOp, ht, nrw_storeAndClear, Op.ReadsWidth]
 
 private theorem compileAtom_not_readsWidth [DecidableEq ι] (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B) {a : Atom σ B r}
@@ -534,35 +503,27 @@ private theorem compileAtom_not_readsWidth [DecidableEq ι] (t_park : ι)
   | op _ => exact compileOp_not_readsWidth t_park hwp φ ha
   | grow _ t _ =>
     by_cases ht : t = t_park
-    · simp only [compileAtom, compileGrow, ht, ↓reduceIte]
-      exact nrw_seq (nrw_atom (a := .grow ..) id) (nrw_seq (nrw_op id)
-        (nrw_seq nrw_subOp nrw_storeAndClear))
-    · simp only [compileAtom, compileGrow, ht, ↓reduceIte]
-      exact nrw_seq (nrw_atom (a := .grow ..) id) nrw_storeAndClear
+    · simpa [compileAtom, compileGrow, ht, subOp, nrw_storeAndClear, Op.ReadsWidth] using
+        nrw_exactAdditive φ _
+    · simp [compileAtom, compileGrow, ht, nrw_storeAndClear]
   | rand =>
-    exact nrw_seq nrw_loadReg (nrw_seq (nrw_atom (a := .rand ..) id) nrw_storeAndClear)
+    simp [compileAtom, compileRand, nrw_loadReg, nrw_storeAndClear]
 
 /-- Compilation does not introduce CPU-register-width reads. -/
 theorem compileCode_not_readsWidth [DecidableEq ι] (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B) {c : Code σ B r}
     (hc : ¬c.ReadsWidth) : ¬(compileCode t_park hwp φ c).ReadsWidth := by
-  have hleft {c₁ c₂ : Code σ B r} (h : ∀ a ∈ c₁.ops ++ c₂.ops, ¬a.ReadsWidth) :
-      ¬c₁.ReadsWidth ∧ ¬c₂.ReadsWidth :=
-    ⟨fun ⟨a, ha, hr⟩ => h a (List.mem_append_left _ ha) hr,
-      fun ⟨a, ha, hr⟩ => h a (List.mem_append_right _ ha) hr⟩
   induction c with
-  | skip => exact nrw_skip
+  | skip => simp [compileCode]
   | op a => exact compileAtom_not_readsWidth t_park hwp φ fun hr => hc ⟨a, by simp, hr⟩
   | seq _ _ ih₁ ih₂ =>
-    obtain ⟨h₁, h₂⟩ := hleft fun a ha hr => hc ⟨a, ha, hr⟩
-    exact nrw_seq (ih₁ h₁) (ih₂ h₂)
+    obtain ⟨h₁, h₂⟩ := not_or.mp (mt (Code.readsWidth_seq _ _).mpr hc)
+    simp [compileCode, ih₁ h₁, ih₂ h₂]
   | branch _ _ _ ihp ihn =>
-    obtain ⟨hp, hn⟩ := hleft fun a ha hr => hc ⟨a, ha, hr⟩
-    exact nrw_seq nrw_loadCond
-      (nrw_branch (nrw_seq nrw_clearScratch (ihp hp)) (nrw_seq nrw_clearScratch (ihn hn)))
+    obtain ⟨hp, hn⟩ := not_or.mp (mt (Code.readsWidth_branch _ _ _).mpr hc)
+    simp [compileCode, nrw_loadCond, nrw_clearScratch, ihp hp, ihn hn]
   | loop _ _ ih | loopUntil _ _ ih =>
-    exact nrw_seq nrw_loadCond
-      (nrw_seq (nrw_seq nrw_clearScratch (nrw_seq (ih hc) nrw_loadCond)) nrw_clearScratch)
+    simp [compileCode, compileLoopBody, nrw_loadCond, nrw_clearScratch, ih hc]
 
 /-! ## Gadget and per-atom `CodeExecPeak` proofs -/
 
@@ -1329,21 +1290,21 @@ def clearPrefix (t_park : ι) (hwp : (σ t_park).canWrite = true) : ℕ → Code
 private theorem clearPrefixAux_not_readsWidth (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (k : ℕ) : ¬(clearPrefixAux (B := B) t_park hwp k).ReadsWidth := by
   induction k with
-  | zero => exact nrw_skip
-  | succ _ ih => exact nrw_seq ih (nrw_seq (nrw_op id) (nrw_op id))
+  | zero => simp [clearPrefixAux]
+  | succ _ ih => simp [clearPrefixAux, ih, Op.ReadsWidth]
 
 /-- `clearPrefix` does not read the CPU word width. -/
 theorem clearPrefix_not_readsWidth (t_park : ι) (hwp : (σ t_park).canWrite = true) (k : ℕ) :
     ¬(clearPrefix (B := B) t_park hwp k).ReadsWidth := by
   cases k with
-  | zero => exact nrw_skip
-  | succ k => exact nrw_seq (clearPrefixAux_not_readsWidth t_park hwp (k + 1)) (nrw_op id)
+  | zero => simp [clearPrefix]
+  | succ k => simp [clearPrefix, clearPrefixAux_not_readsWidth, Op.ReadsWidth]
 
 /-- `compileWithClear` does not introduce CPU-register-width reads. -/
 theorem compileWithClear_not_readsWidth [DecidableEq ι] (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B) {c : Code σ B r}
-    (hc : ¬c.ReadsWidth) : ¬(compileWithClear t_park hwp φ c).ReadsWidth :=
-  nrw_seq (compileCode_not_readsWidth t_park hwp φ hc) (clearPrefix_not_readsWidth t_park hwp r)
+    (hc : ¬c.ReadsWidth) : ¬(compileWithClear t_park hwp φ c).ReadsWidth := by
+  simp [compileWithClear, compileCode_not_readsWidth t_park hwp φ hc, clearPrefix_not_readsWidth]
 
 private def zeroBelow (k : ℕ) (x : Data ι r) : Data ι r :=
   ⟨fun j => if j.val < k then 0 else x.regs j, x.addressSpaces⟩
@@ -1430,16 +1391,15 @@ def growZeroPrefix (t_park : ι) (hg : (σ t_park).canGrow = true) : ℕ → Cod
 private theorem growZeroAux_not_readsWidth (t_park : ι) (hg : (σ t_park).canGrow = true) (k : ℕ) :
     ¬(growZeroAux (B := B) t_park hg k).ReadsWidth := by
   induction k with
-  | zero => exact nrw_skip
-  | succ _ ih => exact nrw_seq ih (nrw_seq (nrw_atom (a := .grow ..) id) (nrw_op id))
+  | zero => simp [growZeroAux]
+  | succ _ ih => simp [growZeroAux, ih, Op.ReadsWidth]
 
 /-- `growZeroPrefix` does not read the CPU word width. -/
 theorem growZeroPrefix_not_readsWidth (t_park : ι) (hg : (σ t_park).canGrow = true) (k : ℕ) :
     ¬(growZeroPrefix (B := B) t_park hg k).ReadsWidth := by
   cases k with
-  | zero => exact nrw_skip
-  | succ k =>
-    exact nrw_seq (nrw_op id) (nrw_seq (growZeroAux_not_readsWidth t_park hg (k + 1)) (nrw_op id))
+  | zero => simp [growZeroPrefix]
+  | succ k => simp [growZeroPrefix, growZeroAux_not_readsWidth, Op.ReadsWidth]
 
 /-- Bank `b` extended by `k` zeroed cells at and above `b.frontier`. -/
 @[expose] def appendZeros (k : ℕ) (b : AddressSpace) : AddressSpace :=
@@ -1609,8 +1569,7 @@ private example :
       (CodeExecPeak.store (by simp [Data.set, Data.setAddressSpace])
         (by simp [Data.set, Data.setAddressSpace, Data.init, exStore, AddressSpace.empty]))
       (fun _ => rfl.le) ?_
-    exact (CodeExecPeak.shrink
-      (by simp [Data.write, Data.set, Data.setAddressSpace])).mono
+    exact (CodeExecPeak.shrink (by simp [Data.set, Data.setAddressSpace])).mono
       (fun _ _ ⟨hy, hp⟩ => ⟨hy ▸ rfl, (hp ()).le⟩) le_rfl
   refine (prependGrow_execPeak (L := 1) () rfl exactAdditiveSimExact arity_le_two_exact
     (by decide : Fits 4 (1 + 3)) (fun _ => rfl) le_rfl hsrc (fun _ _ hp => hp.2)).mono ?_ le_rfl
