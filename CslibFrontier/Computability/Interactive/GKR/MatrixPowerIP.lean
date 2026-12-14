@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Computability.Interactive.GKR.WordRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -916,7 +917,8 @@ decoded as binary naturals. -/
 
 /-- Appending one request-and-challenge pair appends the decoded challenge to
 `historyChallenges` whenever the prior history has even length. -/
-theorem historyChallenges_append_pair (h : History) (hh : Even h.length) (q₁ q₂ w₁ w₂ : List Bool) :
+private theorem historyChallenges_append_pair (h : History) (hh : Even h.length)
+    (q₁ q₂ w₁ w₂ : List Bool) :
     historyChallenges (h ++ [(q₁, w₁), (q₂, w₂)]) =
       historyChallenges h ++ [Decoder.nat.decode q₂] := by
   induction h using historyChallenges.induct with
@@ -964,7 +966,7 @@ point `pt`. -/
   | ℓ + 1 => nextPoint p m (levelPoint p m pt cs ℓ) ((cs.drop ((m + 1) * ℓ)).take (m + 1))
 
 /-- Appending later challenges does not change `levelPoint` at earlier levels. -/
-theorem levelPoint_append (p m : ℕ) (pt cs e : List ℕ) :
+private theorem levelPoint_append (p m : ℕ) (pt cs e : List ℕ) :
     ∀ ℓ, (m + 1) * ℓ ≤ cs.length → levelPoint p m pt (cs ++ e) ℓ = levelPoint p m pt cs ℓ
   | 0, _ => rfl
   | ℓ + 1, h => by
@@ -1003,26 +1005,6 @@ private theorem mem_support_run_requestRound {σ : Type}
   supp_cases hz with ⟨_, rfl, _, ⟨c, hc, rfl⟩, _, rfl, rfl⟩
   refine ⟨c, hc, ?_, ?_⟩ <;> simp [Prod.map]
 
-private theorem mem_sampleModNat_lt {p cw c : ℕ} (hp : 0 < p)
-    (hc : c ∈ (ProbComp.eval (sampleModNat cw p)).support) : c < p := by
-  rw [sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hc
-  obtain ⟨x, _, rfl⟩ := hc
-  exact Nat.mod_lt _ hp
-
-private theorem ofNatCoeffList_decodeResidues_encodeResidues {p : ℕ} [Fact p.Prime] (D : ℕ)
-    {cs : List ℕ} (hcs_lt : ∀ c ∈ cs, c < p) (hcs_len : cs.length ≤ D + 1) :
-    Polynomial.ofNatCoeffList p (decodeResidues p D ((encodeResidues p cs).take (polyLimit p D))) =
-      Polynomial.ofNatCoeffList p cs := by
-  rw [decodeResidues_encodeResidues (Nat.Prime.pos Fact.out) D hcs_lt hcs_len]
-  ext k
-  simp only [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD,
-    List.getElem?_map]
-  by_cases hk : k < D + 1
-  · rw [List.getElem?_range hk]
-    cases hget : cs[k]? <;> simp [hget]
-  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]
-    simp
-
 /-- Every execution of `wordVerifier F a` against any history-based prover with replies of length
 at most `B` exchanges at most `2 * F.steps a.index * (F.dim a.index + 1)` messages, with every
 verifier message bounded in length by `(encNat (modulus F a.index)).length` and every prover reply
@@ -1049,7 +1031,7 @@ theorem support_run_wordVerifier_ofHistoryFun_bounds (F : Family I) (a : Instanc
     obtain ⟨c, hc, -, hz2⟩ := mem_support_run_requestRound reply L (sampleModNat cw p) f h z hz
     have hclen : (encNat c).length ≤ (encNat p).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        Nat.size_le_size (mem_sampleModNat_lt hp hc).le
+        Nat.size_le_size (lt_of_mem_support_sampleModNat hp hc).le
     rw [hz2]
     refine ⟨by simp; omega, fun e hm => ?_⟩
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hm
@@ -1170,14 +1152,15 @@ private theorem roundInv_succ (F : Family I) (a : Instance I) [Fact (modulus F a
       ((reply h []).take (polyLimit p 2))).map (Nat.cast : ℕ → ZMod p)) =
       Sumcheck.roundPoly P (vecOfList p k sc.challenges) := by
     change Polynomial.ofNatCoeffList p (decodeResidues p 2 ((reply h []).take (polyLimit p 2))) = _
-    rw [hreply, ofNatCoeffList_decodeResidues_encodeResidues 2 hcslt hcslen, hpoly]
+    rw [hreply, ofNatCoeffList_decodeResidues_take_encodeResidues (Nat.Prime.pos Fact.out) 2
+      hcslt hcslen, hpoly]
   refine ⟨?_, ?_, ?_, ?_, ?_, hptlen, ?_⟩
   · rw [h2]; simp only [List.length_append, List.length_cons, List.length_nil, hlen]; ring
   · intro c hc
     rw [hhist, List.mem_append, List.mem_singleton] at hc
     rcases hc with hc | rfl
     · exact hclt c hc
-    · exact mem_sampleModNat_lt (Nat.Prime.pos Fact.out) hr
+    · exact lt_of_mem_support_sampleModNat (Nat.Prime.pos Fact.out) hr
   · rw [hhist, levelPoint_append _ _ _ _ _ _ hle, hpt]
   · rw [hhist, List.drop_append_of_le_length hle, hdrop, h1]; rfl
   · rw [h1, WordState.advance_ok_iff (d := 2) _ _ _ (by rw [hdec']; exact hdeg), hdec']
@@ -1231,8 +1214,8 @@ private theorem levelInv_of_roundInv (F : Family I) (a : Instance I)
       (restrictLine xEnd.left xEnd.right (table N)).eval (x : ZMod p) := fun x => by
     rw [Polynomial.natCast_evalCoeffListMod]
     change (Polynomial.ofNatCoeffList p _).eval (x : ZMod p) = _
-    rw [hreply, ofNatCoeffList_decodeResidues_encodeResidues (m + m) hcslt hcslen, hpoly,
-      ← hl, ← hr]
+    rw [hreply, ofNatCoeffList_decodeResidues_take_encodeResidues (Nat.Prime.pos Fact.out) (m + m)
+      hcslt hcslen, hpoly, ← hl, ← hr]
   have hend : xEnd ∈ endLang N := ⟨(), hclaim.symm⟩
   rcases z with ⟨z1, z2⟩
   dsimp only at h1 h2 hhist ⊢; subst h1
@@ -1242,7 +1225,7 @@ private theorem levelInv_of_roundInv (F : Family I) (a : Instance I)
     rw [hhist, List.mem_append, List.mem_singleton] at hr'
     rcases hr' with hr' | rfl
     · exact hclt r hr'
-    · exact mem_sampleModNat_lt (Nat.Prime.pos Fact.out) hc
+    · exact lt_of_mem_support_sampleModNat (Nat.Prime.pos Fact.out) hc
   · rw [hhist, levelPoint, levelPoint_append _ _ _ _ _ _ hle, hpt,
       List.drop_append_of_le_length hle, hdrop,
       List.take_of_length_le (by rw [List.length_append, hsclen]; exact le_rfl)]

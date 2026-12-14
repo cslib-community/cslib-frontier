@@ -6990,6 +6990,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.SlotPop
 public import CslibFrontier.Computability.Circuit.Boolean.OpValue
+public import CslibFrontier.Computability.Interactive.GKR.LinePoly
 public import CslibFrontier.Computability.Circuit.Balanced
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildHelpers
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
