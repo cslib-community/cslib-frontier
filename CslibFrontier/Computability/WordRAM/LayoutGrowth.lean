@@ -21,6 +21,10 @@ polynomial bound relative to the input size. Both classes of functions are close
 under addition and multiplication. Membership of a dimension and its power of two
 is tracked separately because exponentiation need not preserve polynomial growth.
 
+The planned butterfly construction uses `fits_of_polynomial_le` for
+`ButterflyRoot.generatedBound_fits` in `NativeButterflyGeneratedBounds` and
+`StageReplay.wordSize_le` in `NativeCheckedStageWidth`.
+
 ## Main definitions
 
 * `scalars` collects the functions represented by expressions in a fixed environment.
@@ -30,9 +34,7 @@ is tracked separately because exponentiation need not preserve polynomial growth
 ## Main results
 
 * `Dimension.add` combines two lane dimensions and their spans.
-* `fits_of_polynomial_le` turns a power bound into an affine word width. The butterfly
-  construction uses this for `ButterflyRoot.generatedBound_fits` in
-  `NativeButterflyGeneratedBounds` and `StageReplay.wordSize_le` in `NativeCheckedStageWidth`.
+* `fits_of_polynomial_le` turns a power bound into an affine word width.
 * `exists_bank_width` gives one word width for every register of a fixed finite bank.
 -/
 
