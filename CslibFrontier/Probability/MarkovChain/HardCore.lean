@@ -8,15 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepCount
-public import CslibFrontier.Probability.MarkovChain.PathCoupling
+public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.Combinatorics.SimpleGraph.Finite
-import CslibFrontier.Foundations.Data.Hamming
+public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Probability.MarkovChain.PathCoupling
 import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
-import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Glauber dynamics for the hard-core model
@@ -405,26 +402,6 @@ private theorem dist_hardCoreSiteCoin_le {lam : ℝ} (hlam : 0 ≤ lam) {x y : V
       simp only [hardCoreSiteCoin, hiff]
     rw [hcoin, _root_.dist_self]
 
-private theorem sum_coupling_hammingDist_le {lam : ℝ} (hlam : 0 ≤ lam) {x y : V → Bool}
-    {v : V} (hxy : hammingDist x y = 1) (hv : ∀ u, u ≠ v → x u = y u) (w : V)
-    {γ : PMF (Bool × Bool)}
-    (hγ : (γ.toOuterMeasure {c | c.1 ≠ c.2}).toReal =
-      dist (hardCoreSiteCoin G lam hlam x w) (hardCoreSiteCoin G lam hlam y w)) :
-    ∑ c, (γ c).toReal *
-        (hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℝ) ≤
-      (1 - if x w ≠ y w then 1 else 0) +
-        if G.Adj v w then lam / (1 + lam) else 0 := by
-  have h1 := sum_le_affine γ (a := 1 - if x w ≠ y w then (1 : ℝ) else 0) (b := 1)
-    (score := fun c : Bool × Bool =>
-      (hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℝ))
-    (bound := fun c : Bool × Bool => if c.1 ≠ c.2 then (1 : ℝ) else 0)
-    fun c => by cast_linarith only [hxy ▸ hammingDist_update_update x y w c.1 c.2]
-  have hev : (γ.toOuterMeasure {c | c.1 ≠ c.2}).toReal =
-      ∑ c, (γ c).toReal * if c.1 ≠ c.2 then (1 : ℝ) else 0 := by
-    simpa using toOuterMeasure_toReal_eq_sum_ite γ {c : Bool × Bool | c.1 ≠ c.2}
-  rw [one_mul, ← hev, hγ] at h1
-  exact h1.trans (add_le_add le_rfl (dist_hardCoreSiteCoin_le G hlam hv w))
-
 /-- **One-step path-coupling contraction for the hard-core model** ([LevinPeres2017], Section 5.4.2,
 Theorem 5.9, pp. 72–73, via Theorem 14.6, p. 203): two configurations at Hamming distance one admit
 a coupling of one Glauber step under which the expected Hamming distance is at most
@@ -437,54 +414,19 @@ theorem exists_coupling_glauberHardCore [Nonempty V] {lam : ℝ} (hlam : 0 ≤ l
       ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
         (1 - (1 - (G.maxDegree : ℝ) * (lam / (1 + lam))) / Fintype.card V) *
           (hammingDist x y : ℝ) := by
-  classical
-  obtain ⟨v, hvne, hv⟩ := hammingDist_eq_one_iff.1 hxy
-  have γspec (w : V) := exists_coupling_toReal_eq_dist
-    (hardCoreSiteCoin G lam hlam x w) (hardCoreSiteCoin G lam hlam y w)
-  choose γ hγ1 hγ2 hγ3 using γspec
-  refine ⟨(uniformOfFintype V).bind fun w =>
-    (γ w).map fun c => (Function.update x w c.1, Function.update y w c.2), ?_, ?_, ?_⟩
-  · rw [PMF.map_bind, glauberHardCore_apply]
-    congr 1 with w : 1
-    rw [PMF.map_comp, hardCoreUpdate, ← hγ1 w, PMF.map_comp]
-    rfl
-  · rw [PMF.map_bind, glauberHardCore_apply]
-    congr 1 with w : 1
-    rw [PMF.map_comp, hardCoreUpdate, ← hγ2 w, PMF.map_comp]
-    rfl
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  have h1 : ∑ w : V, (if x w ≠ y w then (1 : ℝ) else 0) = 1 := by
-    rw [Finset.sum_eq_single v (fun w _ hwv => ite_eq_right (not_not.2 (hv w hwv)))
-      (fun h => absurd (Finset.mem_univ v) h), ite_eq_left hvne]
-  have h2 : ∑ w : V, (if G.Adj v w then lam / (1 + lam) else 0) ≤
-      (G.maxDegree : ℝ) * (lam / (1 + lam)) := by
-    rw [← Finset.sum_filter, ← SimpleGraph.neighborFinset_eq_filter, Finset.sum_const,
-      SimpleGraph.card_neighborFinset_eq_degree, nsmul_eq_mul]
-    exact mul_le_mul_of_nonneg_right (mod_cast G.degree_le_maxDegree v)
-      (div_nonneg hlam (by linarith))
-  rw [hxy, Nat.cast_one, mul_one, sum_bind_mul]
-  simp only [sum_map_mul]
-  calc ∑ w, ((uniformOfFintype V) w).toReal * ∑ c, ((γ w) c).toReal *
-        (hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℝ)
-      ≤ ∑ w, ((uniformOfFintype V) w).toReal *
-          ((1 - if x w ≠ y w then 1 else 0) +
-            if G.Adj v w then lam / (1 + lam) else 0) :=
-        Finset.sum_le_sum fun w _ =>
-          mul_le_mul_of_nonneg_left
-            (sum_coupling_hammingDist_le G hlam hxy hv w (hγ3 w)) ENNReal.toReal_nonneg
-    _ = (Fintype.card V : ℝ)⁻¹ * ∑ w : V,
-          ((1 - if x w ≠ y w then 1 else 0) +
-            if G.Adj v w then lam / (1 + lam) else 0) := by
-        simp only [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-          Finset.mul_sum]
-    _ ≤ (Fintype.card V : ℝ)⁻¹ *
-          (Fintype.card V - 1 + (G.maxDegree : ℝ) * (lam / (1 + lam))) := by
-        rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, h1, Finset.sum_const,
-          Finset.card_univ, nsmul_eq_mul, mul_one]
-        exact mul_le_mul_of_nonneg_left (add_le_add le_rfl h2) (inv_nonneg.2 hn.le)
-    _ = 1 - (1 - (G.maxDegree : ℝ) * (lam / (1 + lam))) / Fintype.card V := by
-        field_simp
-        ring
+  have h := exists_coupling_singleSite_hammingDist (β := fun _ : V => Bool) Finset.univ_nonempty
+    (hardCoreSiteCoin G lam hlam x) (hardCoreSiteCoin G lam hlam y) hxy
+    (fun u hu => absurd (Finset.mem_univ u) hu) fun v _ _ hv =>
+    calc ∑ w : V, dist (hardCoreSiteCoin G lam hlam x w) (hardCoreSiteCoin G lam hlam y w)
+        ≤ ∑ w : V, (if G.Adj v w then lam / (1 + lam) else 0) :=
+          Finset.sum_le_sum fun w _ => dist_hardCoreSiteCoin_le G hlam hv w
+      _ = G.degree v * (lam / (1 + lam)) := by
+          rw [← Finset.sum_filter, ← SimpleGraph.neighborFinset_eq_filter, Finset.sum_const,
+            SimpleGraph.card_neighborFinset_eq_degree, nsmul_eq_mul]
+      _ ≤ (G.maxDegree : ℝ) * (lam / (1 + lam)) :=
+          mul_le_mul_of_nonneg_right (mod_cast G.degree_le_maxDegree v)
+            (div_nonneg hlam (by linarith))
+  rwa [Finset.card_univ] at h
 
 omit [DecidableEq V] in
 private theorem one_sub_maxDegree_mul_div_eq {lam : ℝ} (hlam : 0 ≤ lam) :
@@ -525,28 +467,17 @@ theorem mixingTime_glauberHardCore_le [Nonempty V] {lam : ℝ} (hlam : 0 ≤ lam
     (glauberHardCore G lam hlam).mixingTime (hardCoreGibbs G lam hlam) ε ≤
       (⌈(1 + lam) / (1 + lam - (G.maxDegree : ℝ) * lam) * Fintype.card V *
         (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) := by
-  have hn : (1 : ℝ) ≤ Fintype.card V := mod_cast Fintype.card_pos
   have h1lam : (0 : ℝ) < 1 + lam := by linarith
   have hden : (0 : ℝ) < 1 + lam - (G.maxDegree : ℝ) * lam := sub_pos.2 hreg
-  have hc1 : (1 + lam - (G.maxDegree : ℝ) * lam) / (1 + lam) ≤ 1 :=
-    (div_le_one h1lam).2 (by nlinarith [Nat.cast_nonneg (α := ℝ) G.maxDegree])
-  set α := (1 + lam - (G.maxDegree : ℝ) * lam) / (1 + lam) / Fintype.card V with hα_def
-  have hα : 0 < α := by positivity
-  have hα1 : α ≤ 1 := (div_le_one (by linarith)).2 (by linarith)
-  have heq : (1 + lam) / (1 + lam - (G.maxDegree : ℝ) * lam) * Fintype.card V *
-      (Real.log (Fintype.card V) - Real.log ε) =
-      (Real.log (Fintype.card V) - Real.log ε) / α := by
-    rw [hα_def]
-    field_simp
-  rw [heq]
-  exact (isStationary_glauberHardCore G lam hlam).mixingTime_le_of_pathCoupling
-    (isPathMetric_hammingDist (β := fun _ : V => Bool)) (κ := 1 - α)
-    (D := (Fintype.card V : ℝ)) (by linarith) hα
-    (by linarith [Real.add_one_le_exp (-α)])
-    (fun _ _ hxy => by
-      rw [hα_def, ← one_sub_maxDegree_mul_div_eq G hlam]
-      exact exists_coupling_glauberHardCore G hlam hxy)
-    (by linarith) (fun _ _ => mod_cast hammingDist_le_card_fintype) hε
+  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
+  refine ((isStationary_glauberHardCore G lam hlam).mixingTime_le_of_pathCoupling_one_sub
+    (isPathMetric_hammingDist (β := fun _ : V => Bool))
+    (α := (1 + lam - (G.maxDegree : ℝ) * lam) / (1 + lam) / Fintype.card V) (by positivity)
+    (fun _ _ hxy => one_sub_maxDegree_mul_div_eq G hlam ▸
+      exists_coupling_glauberHardCore G hlam hxy)
+    (D := (Fintype.card V : ℝ)) (fun _ _ => mod_cast hammingDist_le_card_fintype) hε).trans_eq ?_
+  congr 2
+  field_simp
 
 end Gibbs
 

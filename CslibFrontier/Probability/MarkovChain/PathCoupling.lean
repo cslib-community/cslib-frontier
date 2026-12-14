@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -47,8 +49,13 @@ a chain that does not mix on all of `S`, such as Glauber dynamics with a frozen 
 
 Hamming distance is the path metric of the relation "at Hamming distance one"
 (`Cslib.Probability.MarkovChain.isPathMetric_hammingDist`), and also relative to any set closed
-under copying one coordinate (`Cslib.Probability.MarkovChain.isPathMetricOn_hammingDist`). This
-is the setting of the coloring application in `CslibFrontier.Probability.MarkovChain.Coloring`.
+under copying one coordinate (`Cslib.Probability.MarkovChain.isPathMetricOn_hammingDist`). For
+single-site Glauber dynamics updating a uniformly random coordinate in a subset `U`, coupling each
+site via an optimal coupling of its per-site laws gives the contraction
+`1 - (1 - B) / |U|` whenever `B` bounds the sum of per-site statistical distances
+(`Cslib.Probability.MarkovChain.exists_coupling_singleSite_hammingDist`). This is the setting of
+the coloring and hard-core applications in `CslibFrontier.Probability.MarkovChain.Coloring` and
+`CslibFrontier.Probability.MarkovChain.HardCore`.
 
 Expectations are written as finite sums `∑ a, (μ a).toReal * f a`.
 
@@ -69,8 +76,11 @@ Expectations are written as finite sums `∑ a, (μ a).toReal * f a`.
   Theorem 14.6 with (14.7).
 * `Cslib.Probability.MarkovChain.IsStationary.distToStationary_le_of_pathCoupling`,
   `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_of_pathCoupling`,
+  `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_of_pathCoupling_one_sub`,
   `Cslib.Probability.MarkovChain.IsStationary.dist_le_of_pathCoupling_on`:
   [LevinPeres2017], Corollary 14.8.
+* `Cslib.Probability.MarkovChain.exists_coupling_singleSite_hammingDist`: one-step optimal
+  Hamming coupling for single-site Glauber updates.
 
 ## References
 
@@ -362,5 +372,96 @@ theorem IsStationary.mixingTime_le_of_pathCoupling {π : PMF S} (hπ : P.IsStati
     _ = Real.exp (-(α * t) + Real.log D) := by
         rw [← Real.exp_natCast_mul, Real.exp_add, Real.exp_log hD0]; ring_nf
     _ ≤ ε := Real.exp_log hε ▸ Real.exp_le_exp.mpr (by linarith)
+
+/-- **Path coupling bound on the mixing time** (contraction `1 - α` form of
+[LevinPeres2017], Corollary 14.8): if every neighboring pair admits a one-step coupling contracting
+`ρ` in expectation by `1 - α` with `0 < α` and `ρ ≤ D`, then
+`t_mix(ε) ≤ ⌈(log D - log ε) / α⌉`. Both `0 ≤ 1 - α` (on nontrivial state spaces) and
+`1 - α ≤ e^{-α}` are discharged automatically. -/
+theorem IsStationary.mixingTime_le_of_pathCoupling_one_sub {π : PMF S} (hπ : P.IsStationary π)
+    (hρ : IsPathMetric N ρ) {α : ℝ} (hα : 0 < α)
+    (hc : ∀ x y, N x y → ∃ ω : PMF (S × S), ω.map Prod.fst = P x ∧ ω.map Prod.snd = P y ∧
+      ∑ p, (ω p).toReal * ρ p.1 p.2 ≤ (1 - α) * ρ x y)
+    {D : ℝ} (hD : ∀ x y, ρ x y ≤ D) {ε : ℝ} (hε : 0 < ε) :
+    P.mixingTime π ε ≤ (⌈(Real.log D - Real.log ε) / α⌉₊ : ℕ) := by
+  by_cases hsub : ∀ x y : S, x = y
+  · refine (mixingTime_le_of_distToStationary_le (t := 0) ?_).trans (by simp)
+    refine P.distToStationary_le π (fun x => ?_) hε.le
+    refine (hπ.dist_le_of_forall_mem_support fun y _ => ?_).trans hε.le
+    rw [hsub y x, _root_.dist_self]
+  · push Not at hsub
+    obtain ⟨x, y, hxy⟩ := hsub
+    obtain ⟨z, hNz, hxz, -⟩ := hρ.exists_step x y hxy
+    have hρxz : 1 ≤ ρ x z := hρ.one_le x z hxz
+    have hD0 : 0 < D := lt_of_lt_of_le (by linarith) (hρxz.trans (hD x z))
+    obtain ⟨ω, -, -, hω⟩ := hc x z hNz
+    have hsum : 0 ≤ ∑ p, (ω p).toReal * ρ p.1 p.2 :=
+      Finset.sum_nonneg fun p _ => mul_nonneg ENNReal.toReal_nonneg (hρ.nonneg p.1 p.2)
+    have hκ : 0 ≤ 1 - α := nonneg_of_mul_nonneg_left (hsum.trans hω) (by linarith)
+    exact hπ.mixingTime_le_of_pathCoupling hρ hκ hα
+      (by linarith [Real.add_one_le_exp (-α)]) hc hD0 hD hε
+
+/-! ### Single-site Hamming coupling -/
+
+/-- **Single-site optimal Hamming coupling**: if `x` and `y` are at Hamming distance one and agree
+off a nonempty subset `U` of coordinates, coupling single-site updates at a uniformly random
+coordinate `i ∈ U` via optimal couplings of the per-site laws `μ i` and `ν i` yields a one-step
+coupling whose expected Hamming distance is at most `1 - (1 - B) / |U|`, whenever `B` bounds the
+sum `∑ i ∈ U, dist (μ i) (ν i)` (given the unique coordinate `v ∈ U` where `x` and `y` differ). -/
+theorem exists_coupling_singleSite_hammingDist {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {β : ι → Type*} [∀ i, Fintype (β i)] [∀ i, DecidableEq (β i)]
+    {U : Finset ι} (hU : U.Nonempty) (μ ν : ∀ i, PMF (β i))
+    {x y : ∀ i, β i} (hxy : hammingDist x y = 1) (hU' : ∀ i ∉ U, x i = y i)
+    {B : ℝ} (hB : ∀ v ∈ U, x v ≠ y v → (∀ i, i ≠ v → x i = y i) →
+      ∑ i ∈ U, dist (μ i) (ν i) ≤ B) :
+    ∃ ω : PMF ((∀ i, β i) × (∀ i, β i)),
+      ω.map Prod.fst = (uniformOfFinset U hU).bind (fun i => (μ i).map (Function.update x i)) ∧
+      ω.map Prod.snd = (uniformOfFinset U hU).bind (fun i => (ν i).map (Function.update y i)) ∧
+      ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
+        (1 - (1 - B) / U.card) * (hammingDist x y : ℝ) := by
+  classical
+  obtain ⟨v, hvne, hv⟩ := hammingDist_eq_one_iff.1 hxy
+  have hvU : v ∈ U := by_contra fun h => hvne (hU' v h)
+  choose γ hγ1 hγ2 hγ3 using fun i => exists_coupling_toReal_eq_dist (μ i) (ν i)
+  refine ⟨(uniformOfFinset U hU).bind fun i =>
+    (γ i).map fun c => (Function.update x i c.1, Function.update y i c.2), ?_, ?_, ?_⟩
+  · rw [PMF.map_bind]
+    congr 1 with i : 1
+    rw [PMF.map_comp, ← hγ1 i, PMF.map_comp]
+    rfl
+  · rw [PMF.map_bind]
+    congr 1 with i : 1
+    rw [PMF.map_comp, ← hγ2 i, PMF.map_comp]
+    rfl
+  have hn : (0 : ℝ) < U.card := Nat.cast_pos.2 hU.card_pos
+  have hi (i : ι) : ∑ c, ((γ i) c).toReal *
+      (hammingDist (Function.update x i c.1) (Function.update y i c.2) : ℝ) =
+      (1 - if x i ≠ y i then 1 else 0) + dist (μ i) (ν i) := by
+    have hupd (c : β i × β i) :
+        (hammingDist (Function.update x i c.1) (Function.update y i c.2) : ℝ) =
+          (1 - if x i ≠ y i then 1 else 0) + 1 * if c.1 ≠ c.2 then 1 else 0 := by
+      cast_linarith only [hxy ▸ hammingDist_update_update x y i c.1 c.2]
+    simp only [hupd]
+    rw [sum_affine (γ i) _ 1, one_mul, ← hγ3 i]
+    simpa only [Set.mem_ofPred_eq] using
+      congrArg ((1 - if x i ≠ y i then (1 : ℝ) else 0) + ·)
+        (toOuterMeasure_toReal_eq_sum_ite (γ i) {c : β i × β i | c.1 ≠ c.2}).symm
+  have h1 : ∑ i ∈ U, (if x i ≠ y i then (1 : ℝ) else 0) = 1 := by
+    rw [Finset.sum_eq_single v (fun i _ hiv => ite_eq_right (not_not.2 (hv i hiv)))
+      (fun h => absurd hvU h), ite_eq_left hvne]
+  have hunif (i : ι) : ((uniformOfFinset U hU) i).toReal =
+      if i ∈ U then (U.card : ℝ)⁻¹ else 0 := by
+    rw [uniformOfFinset_apply]
+    split_ifs <;> simp
+  rw [hxy, Nat.cast_one, mul_one, sum_bind_mul]
+  simp only [sum_map_mul, hi, hunif, ite_mul, zero_mul]
+  rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, ← Finset.mul_sum,
+    Finset.sum_add_distrib, Finset.sum_sub_distrib, h1, Finset.sum_const, nsmul_eq_mul, mul_one]
+  calc (U.card : ℝ)⁻¹ * (U.card - 1 + ∑ i ∈ U, dist (μ i) (ν i))
+      ≤ (U.card : ℝ)⁻¹ * (U.card - 1 + B) :=
+        mul_le_mul_of_nonneg_left (add_le_add le_rfl (hB v hvU hvne hv)) (inv_nonneg.2 hn.le)
+    _ = 1 - (1 - B) / U.card := by
+        field_simp
+        ring
 
 end Cslib.Probability.MarkovChain
