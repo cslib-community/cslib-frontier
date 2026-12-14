@@ -589,9 +589,8 @@ every vertex, and still has color `val w` at step `(k + 1) ^ 2`. The word there 
 `(k + 1) ^ 2 ≤ m` is stricter than the routing hypothesis `(k + 1) ^ 2 ≤ m + 1`. Equality
 with `m + 1` puts that endpoint on the layer of `ℓ₀`, and the wire into it forces the color
 of `π w` to equal the color of `w`. Step `0` is wired and lies on the starting layer either
-way. This theorem does not claim the equality case. It is a step toward the wiring in
-[BenSassonSudan2008], §5.2. Gate constraints, a circuit drawn as a coloring instance, size
-bounds and the reduction remain open (#8457). -/
+way. The compiled copy-chain placement uses a shorter segment and places gates on the final
+layer. This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457). -/
 theorem exists_color_wrappedDeBruijnRoute_perm.{u}
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (hm : (k + 1) ^ 2 ≤ m) :
     ∃ (dir : WrappedDeBruijnVertex k m → ZMod 2)
@@ -789,12 +788,10 @@ theorem wrappedDeBruijnWireGateInstance_gatePorts_iff {n m : ℕ}
     (wrappedDeBruijnGateWord n).injective (congrArg WrappedDeBruijnVertex.word h)
   have hApart (g) : ¬∃ p, path p = gateV g := by
     rintro ⟨⟨p, s⟩, h⟩
-    have hs := s.isLt
-    have hl := congrArg (Fin.val ∘ WrappedDeBruijnVertex.layer) h
-    change (wrappedDeBruijnRoute dir (src p) s.val).layer.val = m at hl
-    rw [val_wrappedDeBruijnRoute_layer, show (src p).layer.val = 0 from rfl, Nat.zero_add,
-      Nat.mod_eq_of_lt (by omega)] at hl
-    omega
+    have hs := val_wrappedDeBruijnRoute_layer_of_zero dir (src p) rfl
+      ((Nat.le_of_lt_succ s.isLt).trans (Nat.sub_le m 1))
+    exact s.isLt.ne (hs.symm.trans
+      ((congrArg (Fin.val ∘ WrappedDeBruijnVertex.layer) h).trans hd.symm))
   have hInput (g : {g // (gate g).isSome}) (b : ZMod 2) :
       wrappedDeBruijnSuccessor b (gateV g) = src (g, b) := by
     refine WrappedDeBruijnVertex.ext (wrappedDeBruijnWordStep_gateWord (g.val, b)) (Fin.ext ?_)

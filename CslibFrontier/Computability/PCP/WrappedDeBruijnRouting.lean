@@ -28,8 +28,9 @@ routes are colored by `exists_color_wrappedDeBruijnRoute_perm` when `(k + 1) ^ 2
 local view. Source colors extend to a valid coloring of the wires and the gates if and only if
 they extend to an assignment that stays constant on each wired route and equals the gate on the
 two successor colors. The vertex color is the output, and the zero-successor and one-successor
-colors are the inputs, in that order. Drawing a circuit as one coloring instance, the size
-bounds and an executable callback remain open under #8457.
+colors are the inputs, in that order. `WrappedDeBruijnCopyChainPlacement` constructs these
+constraints from a copy-chain circuit. Native runtime certification and integration with the
+local clauses and gap reduction remain under #8457.
 
 ## Main definitions
 
@@ -106,6 +107,14 @@ theorem val_wrappedDeBruijnRoute_layer {k m : ℕ} (dir : WrappedDeBruijnVertex 
     (v : WrappedDeBruijnVertex k m) (t : ℕ) :
     ((wrappedDeBruijnRoute dir v t).layer : ℕ) = (v.layer + t) % (m + 1) := by
   rw [← wrappedDeBruijnWalk_routeBits, val_wrappedDeBruijnWalk_layer]
+
+/-- From layer zero, the layer index equals the step number before the route wraps. -/
+theorem val_wrappedDeBruijnRoute_layer_of_zero {k m : ℕ}
+    (dir : WrappedDeBruijnVertex k m → ZMod 2) (v : WrappedDeBruijnVertex k m)
+    (hzero : v.layer = 0) {s : ℕ} (hs : s ≤ m) :
+    (wrappedDeBruijnRoute dir v s).layer.val = s := by
+  rw [val_wrappedDeBruijnRoute_layer, hzero, Fin.val_zero, Nat.zero_add,
+    Nat.mod_eq_of_lt (Nat.lt_succ_of_le hs)]
 
 /-- The route adds its length to the starting layer in the cyclic layer type. -/
 theorem wrappedDeBruijnRoute_layer {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
@@ -260,8 +269,10 @@ the same assignment, so a gate that disagrees with the color a wire carries make
 false. Routes may share vertices. If they do and the source colors disagree, both sides are
 false, with no injectivity or layer hypothesis.
 
-The routes, the wires and the gates are given. This does not draw a circuit or choose the
-routes. That construction, the size bounds and the reduction remain open (#8457). -/
+This theorem takes the routes, wires and gates as inputs.
+`exists_color_wrappedDeBruijnCopyChainColoring_iff` proves correctness for their compiled
+copy-chain placement. The native runtime certificate and composition with the local clauses
+and gap reduction remain under #8457. -/
 theorem exists_color_wrappedDeBruijnWireGateInstance_iff {k m t : ℕ} {ι : Type*}
     {wire : WrappedDeBruijnVertex k m → Option (ZMod 2)}
     {gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)}

@@ -211,11 +211,9 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
   have hPathInj : Function.Injective path :=
     wrappedDeBruijnRoute_injective_prod hd (fun _ _ => rfl)
       (fun s hs => (hroute.2 s hs).comp srcWord.injective)
-  have hLayer (p : Port) (s : Fin (d + 1)) : (path (p, s)).layer.val = s.val := by
-    have hs := (Nat.le_of_lt_succ s.isLt).trans hd
-    change (wrappedDeBruijnRoute dir (src p) s.val).layer.val = s.val
-    rw [val_wrappedDeBruijnRoute_layer, show (src p).layer.val = 0 from rfl, Nat.zero_add]
-    exact Nat.mod_eq_of_lt (Nat.lt_succ_of_le hs)
+  have hLayer (p : Port) (s : Fin (d + 1)) : (path (p, s)).layer.val = s.val :=
+    val_wrappedDeBruijnRoute_layer_of_zero dir (src p) rfl
+      ((Nat.le_of_lt_succ s.isLt).trans hd)
   refine wrappedDeBruijnWireGateInstance_gatePorts_iff gate supply hm dir wire
     hend hPathInj ?_ val
   intro v b
