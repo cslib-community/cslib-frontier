@@ -19,7 +19,6 @@ rounding cost in “The energy estimate for one shrinking step” of [OpenAI2026
 
 ## Main results
 
-* `Fin.sum_sq_balancedBlockSize` bounds the rounding cost for one integral split.
 * `floor_slots_mass` bounds the mass retained by rounding the number of slots down.
 * `cheaperLayout_slots_energy` sums the energy bound for the cheaper common layout.
 
@@ -29,29 +28,6 @@ rounding cost in “The energy estimate for one shrinking step” of [OpenAI2026
 -/
 
 public section
-
-namespace Fin
-
-/-- Splitting a string as evenly as possible adds at most a quarter of the number of slots
-to the sum of squared widths, compared with equal real-valued widths. -/
-theorem sum_sq_balancedBlockSize (b : ℕ) {m : ℕ} (hm : 0 < m) :
-    ∑ i : Fin m, (balancedBlockSize b m i : ℝ) ^ 2 ≤ (b : ℝ) ^ 2 / m + (m : ℝ) / 4 := by
-  let q : ℝ := (b / m : ℕ)
-  have he (i : Fin m) : (balancedBlockSize b m i : ℝ) ^ 2 =
-      (2 * q + 1) * balancedBlockSize b m i - q * (q + 1) := by
-    unfold balancedBlockSize
-    split_ifs <;> simp [q] <;> ring
-  have hsum : ∑ i : Fin m, (balancedBlockSize b m i : ℝ) = b := by
-    exact_mod_cast sum_balancedBlockSize b hm
-  simp_rw [he]
-  rw [Finset.sum_sub_distrib, ← Finset.mul_sum, hsum]
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have hm' : 0 < (m : ℝ) := by exact_mod_cast hm
-  apply (mul_le_mul_iff_of_pos_right hm').mp
-  rw [add_mul ((b : ℝ) ^ 2 / m), div_mul_cancel₀ _ hm'.ne']
-  nlinarith [sq_nonneg ((b : ℝ) - m * (q + 1 / 2))]
-
-end Fin
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout
 
@@ -83,7 +59,7 @@ private theorem balanced_slots_energy (b : ℕ) {mass slot δ : ℝ} {m : ℕ}
   rw [← sum_div]
   calc
     _ ≤ ((b : ℝ) ^ 2 / m + (m : ℝ) / 4) / slot :=
-      div_le_div_of_nonneg_right (Fin.sum_sq_balancedBlockSize b hm) hp.le
+      div_le_div_of_nonneg_right (Fin.sum_sq_balancedBlockSize (K := ℝ) b hm) hp.le
     _ = (b : ℝ) ^ 2 / (m * slot) + (m : ℝ) / (4 * slot) := by ring
     _ ≤ _ := by
       rw [div_div, mul_comm mass]
