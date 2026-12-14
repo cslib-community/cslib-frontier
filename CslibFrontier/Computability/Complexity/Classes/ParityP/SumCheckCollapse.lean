@@ -488,8 +488,8 @@ private lemma isIrreducibleMonicP_pt {γ : Type} {encIn : γ ↪ List Bool} (p :
   have hx := (fst (encProd encIn encUnary) encUnary).fst'
   have hglen := ((length_list encUnary).comp hg).comp hx
   have _ := mulMod_pt p hp (hg.comp hx)
-    (baseDigits_unary p hp hglen (fst (encProd encIn encUnary) encUnary).snd')
-    (baseDigits_unary p hp hglen (snd (encProd encIn encUnary) encUnary))
+    (baseDigits_unary p hglen (fst (encProd encIn encUnary) encUnary).snd')
+    (baseDigits_unary p hglen (snd (encProd encIn encUnary) encUnary))
   have _ := zero_pt (hg.comp hx)
   polytime [isIrreducibleMonicP]
 
@@ -498,9 +498,9 @@ private lemma leastIrreducibleMonicP_pt {γ : Type} {encIn : γ ↪ List Bool} (
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun x => leastIrreducibleMonicP p (q x) (w x))
       encIn (encList encUnary) := by
-  have _ := baseDigits_unary p hp (hw.comp (fst encIn encUnary)) (snd encIn encUnary)
+  have _ := baseDigits_unary p (hw.comp (fst encIn encUnary)) (snd encIn encUnary)
   have _ := isIrreducibleMonicP_pt p hp (hq.comp (fst encIn encUnary))
-    (baseDigits_unary p hp (hw.comp (fst encIn encUnary)) (snd encIn encUnary))
+    (baseDigits_unary p (hw.comp (fst encIn encUnary)) (snd encIn encUnary))
   have _ := replicate (encA := encUnary) hw (const 0)
   polytime [leastIrreducibleMonicP]
 
@@ -512,9 +512,9 @@ private lemma extInv_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0
     ComputableInPolyTime (fun x => extInv p (q x) (g x) (a x)) encIn (encList encUnary) := by
   have hglen : ComputableInPolyTime (fun x => (g x).length) encIn encUnary :=
     (length_list encUnary).comp hg
-  have _ := baseDigits_unary p hp (hglen.comp (fst encIn encUnary)) (snd encIn encUnary)
+  have _ := baseDigits_unary p (hglen.comp (fst encIn encUnary)) (snd encIn encUnary)
   have _ := mulMod_pt p hp (hg.comp (fst encIn encUnary)) (ha.comp (fst encIn encUnary))
-    (baseDigits_unary p hp (hglen.comp (fst encIn encUnary)) (snd encIn encUnary))
+    (baseDigits_unary p (hglen.comp (fst encIn encUnary)) (snd encIn encUnary))
   have _ := extConst_pt p hp (hg.comp (fst encIn encUnary)) (const 1)
   have _ := zero_pt hg
   polytime [extInv]
@@ -534,7 +534,7 @@ private theorem extOps_isPolyTime (p : ℕ) (hp : 0 < p) :
       add_pt := addSmulMod_pt p hp (by polytime) (by polytime) (const 1) (by polytime)
       sub_pt := addSmulMod_pt p hp (by polytime) (by polytime) (const (p - 1)) (by polytime)
       mul_pt := mulMod_pt p hp (by polytime) (by polytime) (by polytime)
-      node_pt := baseDigits_unary p hp (by polytime) (by polytime)
+      node_pt := baseDigits_unary p (by polytime) (by polytime)
       elemBound := ⟨fun qg => qg.2.length * (2 * p + 1), (polyBounded hlen).mul (.const _),
         fun qg a => (length_encList_unary_le_of_lt
           fun _ => lt_of_mem_addSmulMod hp).trans_eq (by simp),
@@ -1024,7 +1024,7 @@ private def extOracleOf (p : ℕ) (S W_blk : Polynomial ℕ) (m : ℕ) (φ : CNF
       evalAdvice (S.eval m) (W_blk.eval m) adv
         (encExtSumCheckQuery ⟨φ, g, rPref ++ [uVec], j, a⟩)).getD 0
 
-private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
+private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
     (S W_blk : Polynomial ℕ) {m : γ → ℕ} {φ : γ → CNF ℕ} {g : γ → List ℕ} {adv : γ → List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hφ : ComputableInPolyTime φ encIn encCNF)
@@ -1045,7 +1045,7 @@ private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) 
     ModSumCheck.encExtOracleCall_point_polyTime γ encIn id'
   have hglen : ComputableInPolyTime (fun t : ModSumCheck.ExtOracleCall γ => (g t.ctx).length)
       encQ encUnary := (length_list encUnary).comp (hg.comp hγ)
-  have huVec := baseDigits_unary p hp hglen hu
+  have huVec := baseDigits_unary p hglen hu
   have hpref := listAppend' hr (cons' huVec (const []))
   unfold extOracleOf
   refine mapWithInput (range.comp hglen) ?_
@@ -1162,7 +1162,7 @@ private def extChallengesOf (p : ℕ) (φ : CNF ℕ) (coins : List Bool) : List 
   (BitString.listRows φ.numVars W coins).map fun row =>
     Cslib.Radix.baseDigits p w (BitString.boundedBinaryValue (2 * q) row % q)
 
-private theorem extChallengesOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
+private theorem extChallengesOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
     {φ : γ → CNF ℕ} {coins : γ → List Bool}
     (hφ : ComputableInPolyTime φ encIn encCNF)
     (hcoins : ComputableInPolyTime coins encIn encBits) :
@@ -1180,7 +1180,7 @@ private theorem extChallengesOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : �
   have h2q := unary_mul' (const 2) (hq.comp (fst encIn encBits))
   have hval := unary_mod' (bitsBoundedBinaryValueWithInput h2q (snd encIn encBits))
     (hq.comp (fst encIn encBits))
-  exact baseDigits_unary p hp (hw.comp (fst encIn encBits)) hval
+  exact baseDigits_unary p (hw.comp (fst encIn encBits)) hval
 
 /-- Core extension-field LFKN check for `SharpSAT φ ≡ c₀ (mod p)` using advice `adv` (for length
 parameter `m`) and random string `coins`. -/
@@ -1208,8 +1208,8 @@ private theorem extVerifyFormula_pt {γ : Type} {encIn : γ ↪ List Bool} (p : 
   have hg := extModulus_pt p hp hφ
   unfold extVerifyFormula
   exact (ModSumCheck.extOps_isPolyTime p hp).verify ((extCard_pt p hφ).prod hg) hφ
-    (ModSumCheck.extConst_pt p hp hg hc₀) (extChallengesOf_pt p hp hφ hcoins)
-    ((extOracleOf_pt p hp S W_blk hm hφ hg hadv).comp
+    (ModSumCheck.extConst_pt p hp hg hc₀) (extChallengesOf_pt p hφ hcoins)
+    ((extOracleOf_pt p S W_blk hm hφ hg hadv).comp
       (ModSumCheck.encExtOracleCall_mk_polyTime γ encIn (fst _ _).fst' (fst _ _).snd' (snd _ _)))
 
 end ExtVerifyPT
