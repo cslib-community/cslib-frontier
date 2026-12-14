@@ -870,12 +870,6 @@ threshold `β κ`. -/
   Game.Indistinguishable (falconVerifyCollisionGame F setup target) (fun _ _ => PMF.pure false)
     CollisionSolver.IsPPT
 
-/-- Asymptotic `[1 | h]` NTRU-SIS hardness against uniform strict-PPT solvers. -/
-@[expose] def FalconParityEll2SISHard (F : FalconFamily)
-    (setup : (κ : ℕ) → PMF (Polynomial (F.params κ))) (β : ℕ → ℝ) : Prop :=
-  Game.Indistinguishable (falconParityEll2SISGame F setup β) (fun _ _ => PMF.pure false)
-    Ell2SISSolver.IsPPT
-
 /-- Extract column `P.n` (the first column of the `h` block) from `A` as a polynomial `h`. -/
 @[expose] def extractFalconKey {P : VerificationParams} (hn : 0 < P.n)
     (A : Matrix (Fin P.n) (Fin (2 * P.n)) (ZMod P.q)) : Polynomial P :=
@@ -1329,6 +1323,7 @@ theorem exists_falconZeroToEll2_controlProfile (F : FalconFamily) :
   refine hw.congr fun x => ?_
   simp [falconZeroToEll2Solver, post, zeroPairBytes_eq, ProbComp.eval_map]
 
+/-- Lift a polynomially bounded `WithinControlProfile` realization to uniform `IsPPTOn`. -/
 private theorem isPPTOn_of_withinControlProfile {α β : Type} {input : α ↪ List Bool}
     {output : β ↪ List Bool} {B : ControlProfile} {prog : α → ProbComp β}
     (hB : PolynomiallyBounded B.profile) (hw : WithinControlProfile input output 0 B prog) :
@@ -1647,100 +1642,27 @@ private theorem list_ofFn_basis {n : ℕ} (v : Fin n → ℤ) (c : ℤ)
   simp only [List.length_ofFn] at hi
   simp [hv ⟨i, hi⟩]
 
-private theorem list_ofFn_zero_int (n : ℕ) :
-    List.ofFn (0 : Fin n → ℤ) = List.replicate n 0 := by
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp
-
-private theorem cpt_keyInput_secParam (F : FalconFamily) :
-    ComputableInPolyTime (fun x : F.KeyInput => x.secParam) F.encKeyInput encUnary :=
-  (ComputableInPolyTime.fst encUnary (encList encNat)).comp
-    (ComputableInPolyTime.of_eq (f := FalconFamily.KeyInput.words) fun _ => rfl)
-
-private theorem isPPT_basisZeroSolver (F : FalconFamily) (c : (κ : ℕ) → ℤ)
-    (hc : ComputableInPolyTime c encUnary encIntBin) (S : F.ZeroSolver)
-    (hS : ∀ κ h, S κ h = pure fun i : Fin (F.params κ).n => if (i : ℕ) = 0 then c κ else 0) :
-    S.IsPPT := by
-  have hsec := cpt_keyInput_secParam F
+/-- `falconQBasisZeroSolver` is uniform strict PPT. -/
+theorem isPPT_falconQBasisZeroSolver (F : FalconFamily) :
+    (falconQBasisZeroSolver F).IsPPT := by
+  have hsec : ComputableInPolyTime (fun x : F.KeyInput => x.secParam) F.encKeyInput encUnary :=
+    (ComputableInPolyTime.fst encUnary (encList encNat)).comp
+      (ComputableInPolyTime.of_eq (f := FalconFamily.KeyInput.words) fun _ => rfl)
   have _ : ComputableInPolyTime (fun x : F.KeyInput => (F.params x.secParam).n)
       F.encKeyInput encUnary := F.n_poly.comp hsec
-  have _ : ComputableInPolyTime (fun x : F.KeyInput => c x.secParam)
-      F.encKeyInput encIntBin := hc.comp hsec
+  have _ : ComputableInPolyTime (fun x : F.KeyInput => ((F.params x.secParam).q : ℤ))
+      F.encKeyInput encIntBin := ComputableInPolyTime.intBin_natCast.comp (F.q_poly.comp hsec)
   have hlist : ComputableInPolyTime
       (fun x : F.KeyInput => (List.range (F.params x.secParam).n).map fun i =>
-        if i == 0 then c x.secParam else 0)
+        if i == 0 then ((F.params x.secParam).q : ℤ) else 0)
       F.encKeyInput (encList encIntBin) := by
     realize_ppt
   have hcomp : ComputableInPolyTime
-      (fun x : F.KeyInput =>
-        SIS.encodeVec fun i : Fin (F.params x.secParam).n =>
-          if (i : ℕ) = 0 then c x.secParam else 0)
+      (fun x : F.KeyInput => SIS.encodeVec (qBasisPoly (F.params x.secParam)))
       F.encKeyInput encBits :=
     hlist.encoding_comp.of_enc_eq fun x => congrArg (encList encIntBin)
-      (list_ofFn_basis _ _ (fun _ => rfl))
-  simpa [FalconFamily.ZeroSolver.IsPPT, hS] using hcomp.isPPTOn
-
-theorem isPPT_falconQBasisZeroSolver (F : FalconFamily) :
-    (falconQBasisZeroSolver F).IsPPT :=
-  isPPT_basisZeroSolver F (fun κ => ((F.params κ).q : ℤ))
-    (ComputableInPolyTime.intBin_natCast.comp F.q_poly) _ fun _ _ => rfl
-
-theorem isPPT_falconQBasisEll2Solver (F : FalconFamily) :
-    (falconQBasisEll2Solver F).IsPPT := by
-  have hsec : ComputableInPolyTime (fun x : F.SISInput => x.secParam) F.encSISInput encUnary :=
-    (ComputableInPolyTime.fst encUnary encBits).comp
-      (ComputableInPolyTime.of_eq (f := FalconFamily.SISInput.words) fun _ => rfl)
-  have _ : ComputableInPolyTime (fun x : F.SISInput => (F.params x.secParam).n)
-      F.encSISInput encUnary := F.n_poly.comp hsec
-  have _ : ComputableInPolyTime (fun x : F.SISInput => ((F.params x.secParam).q : ℤ))
-      F.encSISInput encIntBin := ComputableInPolyTime.intBin_natCast.comp (F.q_poly.comp hsec)
-  have hlist : ComputableInPolyTime
-      (fun x : F.SISInput =>
-        List.replicate (F.params x.secParam).n (0 : ℤ) ++
-          (List.range (F.params x.secParam).n).map fun i =>
-            if i == 0 then ((F.params x.secParam).q : ℤ) else 0)
-      F.encSISInput (encList encIntBin) := by
-    realize_ppt
-  have hcomp : ComputableInPolyTime
-      (fun x : F.SISInput => SIS.encodeVec (falconPairVec (F.params x.secParam) 0
-        (qBasisPoly (F.params x.secParam))))
-      F.encSISInput encBits := by
-    refine hlist.encoding_comp.of_enc_eq fun x => congrArg (encList encIntBin) ?_
-    rw [list_ofFn_falconPairVec, list_ofFn_zero_int]
-    exact congrArg (List.replicate (F.params x.secParam).n 0 ++ ·)
       (list_ofFn_basis (qBasisPoly (F.params x.secParam)) _ (fun _ => rfl))
-  simpa [FalconFamily.Ell2SISSolver.IsPPT, falconQBasisEll2Solver] using hcomp.isPPTOn
-
-theorem isPPT_falconUnitBasisZeroSolver (F : FalconFamily) :
-    (falconUnitBasisZeroSolver F).IsPPT :=
-  isPPT_basisZeroSolver F (fun _ => 1) (by fun_prop) _ fun _ _ => rfl
-
-theorem isPPT_falconTrivialCollisionSolver (F : FalconFamily) :
-    (falconTrivialCollisionSolver F).IsPPT := by
-  have hsec : ComputableInPolyTime (fun x : F.ChallengeInput => x.secParam)
-      F.encChallengeInput encUnary :=
-    (ComputableInPolyTime.fst encUnary (encProd (encList encNat) (encList encNat))).comp
-      (ComputableInPolyTime.of_eq (f := FalconFamily.ChallengeInput.words) fun _ => rfl)
-  have _ : ComputableInPolyTime (fun x : F.ChallengeInput => (F.params x.secParam).n)
-      F.encChallengeInput encUnary := F.n_poly.comp hsec
-  have h1 : ComputableInPolyTime
-      (fun x : F.ChallengeInput => List.replicate (F.params x.secParam).n (0 : ℤ))
-      F.encChallengeInput (encList encIntBin) := by
-    realize_ppt
-  have h2 : ComputableInPolyTime
-      (fun x : F.ChallengeInput =>
-        (List.range (F.params x.secParam).n).map fun i => if i == 0 then (1 : ℤ) else 0)
-      F.encChallengeInput (encList encIntBin) := by
-    realize_ppt
-  have hcomp : ComputableInPolyTime
-      (fun x : F.ChallengeInput =>
-        (SIS.encodeVec (0 : IntegerPolynomial (F.params x.secParam)),
-          SIS.encodeVec (unitBasisPoly (F.params x.secParam))))
-      F.encChallengeInput (encProd encBits encBits) := by
-    refine (h1.encoding_comp.prod h2.encoding_comp).of_enc_eq fun x => ?_
-    simp [SIS.encodeVec, list_ofFn_zero_int,
-      list_ofFn_basis (unitBasisPoly (F.params x.secParam)) 1 (fun _ => rfl)]
-  simpa [FalconFamily.CollisionSolver.IsPPT, falconTrivialCollisionSolver] using hcomp.isPPTOn
+  simpa [FalconFamily.ZeroSolver.IsPPT, falconQBasisZeroSolver] using hcomp.isPPTOn
 
 /-- **Concrete `q ^ 2 ≤ B` verification break:** for every key distribution `setup`, whenever
 `q ^ 2 ≤ squaredNormBound`, `falconQBasisZeroSolver` succeeds with probability `1`, refuting any
@@ -1883,7 +1805,7 @@ theorem not_falconVerifyCollision_of_normBall_le_bound (F : FalconFamily)
 /-- **Degenerate zero-key setup break:** if `setup κ = PMF.pure 0`, then even at
 `squaredNormBound = 1` (`1 ≤ squaredNormBound`), `falconUnitBasisZeroSolver` wins
 `falconVerifyZeroGame` with probability `1` — proving non-degenerate key generation and
-`FalconParityEll2SISHard` are load-bearing. -/
+`WithinFalconSISControl` hardness on `falconParityEll2SISGame` are load-bearing. -/
 theorem not_falconVerifyZero_of_zeroSetup (F : FalconFamily) {Resource : Type*}
     {Within : ℕ → Resource → F.ZeroSolver → Prop} {ε : ℕ → Resource → ℝ≥0}
     (κ : ℕ) (r : Resource) (hb : 1 ≤ (F.params κ).squaredNormBound)
