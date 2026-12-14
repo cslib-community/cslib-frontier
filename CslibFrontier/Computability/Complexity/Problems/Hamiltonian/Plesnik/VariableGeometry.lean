@@ -1069,6 +1069,24 @@ theorem emptyStationRoute_valid (F : Formula n) (rank : ℕ) :
     IsOrthogonal (emptyStationRoute F rank) ∧ IsSimple (emptyStationRoute F rank) :=
   pair_valid ⟨Or.inl rfl, fun h => (variableRailPoint_order F rank).1.ne (congrArg Prod.snd h)⟩
 
+/-- An empty station's rail route stays inside the variable-station box. -/
+theorem emptyStationRoute_point_bounds (F : Formula n) (rank : Fin (2 * n + 2))
+    {p : Point} (hp : p ∈ emptyStationRoute F rank.val) :
+    0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
+      0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+  have bound (exit : Bool) :
+      0 ≤ (variableRailPoint F rank.val exit).1 ∧
+        (variableRailPoint F rank.val exit).1 ≤ (288 * F.length + 92 : ℕ) ∧
+        0 ≤ (variableRailPoint F rank.val exit).2 ∧
+        (variableRailPoint F rank.val exit).2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+    have hx := variableRailPoint_column F rank.val exit
+    have hy := variableRailPoint_height F rank.val exit (by have := rank.isLt; omega)
+    exact ⟨by omega, hx.le, by omega, hy.2⟩
+  simp only [emptyStationRoute, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl
+  · exact bound false
+  · exact bound true
+
 private theorem emptyStationRoute_support (F : Formula n) (rank : ℕ)
     {p : ℝ × ℝ} (hp : p ∈ support (emptyStationRoute F rank)) :
     p.1 = ((variableRailPoint F rank false).1 : ℝ) ∧

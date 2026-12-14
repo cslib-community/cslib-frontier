@@ -132,6 +132,42 @@ theorem encode_baseVertex (v : Base.Branch m r n) :
       simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, Base.pairSite, sum,
         fin, Nat.mul_comm, Nat.add_assoc]
 
+/-- Variable and spare branches use the station order, two labels per sign. -/
+theorem branchNumber_signedVariable (i : Fin (n + 1)) (positive : Bool) :
+    branchNumber (Base.signedVariable (m := m) (r := r) i positive) =
+      24 * m + 2 * r + 2 * (2 * i.val + (!positive).toNat) := by
+  refine Fin.lastCases ?_ (fun x => ?_) i <;> cases positive <;>
+    simp [Base.signedVariable, branchNumber] <;> omega
+
+private theorem encode_baseTail_dest (u v : Base.Tail n) (slot : Bool)
+    (internal : (Station.line Base.varPair Base.varPair n).dest u slot = v)
+    (notExit : u ≠ (Station.line Base.varPair Base.varPair n).exit) :
+    let tailNum := ((fin 2).sum (fin 2)).line ((fin 2).sum (fin 2)) n
+    ((baseNumbering m r n).encode ((Base.base m r n).dest
+      (Station.atTail m (Station.atTail r u)) slot)).val =
+      m * 24 + r * 2 + (tailNum.encode v).val := by
+  let tail := Station.line Base.varPair Base.varPair n
+  let mid := Station.line doubleStation tail r
+  let host := Station.line ThreeOr.clauseStation mid m
+  let num := baseNumbering m r n
+  obtain ⟨targetMid, nonmid⟩ := Station.internal_atTail doubleStation tail r u slot notExit
+  obtain ⟨targetOuter, nonexit⟩ :=
+    Station.internal_atTail ThreeOr.clauseStation mid m _ slot nonmid
+  change tail.dest u slot = v at internal
+  change mid.dest (Station.atTail r u) slot = _ at targetMid
+  change (num.encode (host.close.dest (Station.atTail m (Station.atTail r u)) slot)).val = _
+  rw [show host.close.dest (Station.atTail m (Station.atTail r u)) slot =
+      Station.atTail m (Station.atTail r v) by
+    simp only [Station.close, host, nonexit, ite_false, targetOuter, targetMid, internal]]
+  simp only [num, baseNumbering, encode_line_tail]
+  change m * 24 + (r * 2 + _) = m * 24 + r * 2 + _
+  omega
+
+private theorem encode_varPair_dest (positive slot : Bool) :
+    (((fin 2).sum (fin 2)).encode (Base.varPair.dest (Base.pairSite positive) slot)).val =
+      (if positive then 0 else 2) + 1 := by
+  cases positive <;> rfl
+
 /-- Both slots at a variable station's source originally lead to the next label,
 the exit of that signed station. -/
 theorem encode_baseVariable_dest (x : Fin n) (positive slot : Bool) :
@@ -140,33 +176,47 @@ theorem encode_baseVariable_dest (x : Fin n) (positive slot : Bool) :
     ((baseNumbering m r n).encode (g.dest (Base.vertex v) slot)).val =
       branchNumber v + 1 := by
   let pair := Base.varPair
-  let tail := Station.line pair pair n
-  let mid := Station.line doubleStation tail r
   let w := Base.pairSite positive
   have h : w ≠ pair.exit := by cases positive <;> decide
-  obtain ⟨target, nontail⟩ := Station.internal_atCell pair pair n x w slot h
-  obtain ⟨targetMid, nonmid⟩ := Station.internal_atTail doubleStation tail r _ slot nontail
-  obtain ⟨targetOuter, nonexit⟩ :=
-    Station.internal_atTail ThreeOr.clauseStation mid m _ slot nonmid
-  change mid.dest (Station.atTail r (Station.atCell n x w)) slot =
-    Station.atTail r (tail.dest (Station.atCell n x w) slot) at targetMid
-  change tail.dest (Station.atCell n x w) slot =
-    Station.atCell n x (pair.dest w slot) at target
-  let num := baseNumbering m r n
-  change (num.encode
-    ((Station.line ThreeOr.clauseStation mid m).close.dest
-      (Station.atTail m (Station.atTail r (Station.atCell n x w))) slot)).val = _
-  rw [show (Station.line ThreeOr.clauseStation mid m).close.dest
-      (Station.atTail m (Station.atTail r (Station.atCell n x w))) slot =
-        Station.atTail m (Station.atTail r (Station.atCell n x (pair.dest w slot))) by
-    simp only [Station.close, nonexit, ite_false, targetOuter, targetMid, target]]
-  have localLabel :
-      (((fin 2).sum (fin 2)).encode (pair.dest w slot)).val =
-        (if positive then 0 else 2) + 1 := by cases positive <;> rfl
-  simp only [num, baseNumbering, encode_line_tail, encode_line_cell, branchNumber]
-  rw [localLabel]
-  change m * 24 + (r * 2 + (x.val * 4 + ((if positive then 0 else 2) + 1))) = _
+  obtain ⟨target, nonexit⟩ := Station.internal_atCell pair pair n x w slot h
+  have lbl := encode_baseTail_dest (m := m) (r := r) _ _ slot target nonexit
+  change (let num := baseNumbering m r n; let g := Base.base m r n
+    (num.encode (g.dest (Station.atTail m (Station.atTail r (Station.atCell n x w))) slot)).val) = _
+  rw [lbl, encode_line_cell, encode_varPair_dest]
+  change m * 24 + r * 2 + (x.val * 4 + ((if positive then 0 else 2) + 1)) =
+    (24 * m + 2 * r + 4 * x.val + (if positive then 0 else 2)) + 1
   omega
+
+/-- Either slot at a signed branch of the spare pair leads to its immediately
+following exit label. -/
+private theorem encode_baseSpare_dest (positive slot : Bool) :
+    let v : Base.Branch m r n := .spare positive
+    let g := Base.base m r n
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) slot)).val =
+      branchNumber v + 1 := by
+  let pair := Base.varPair
+  let w := Base.pairSite positive
+  have h : w ≠ pair.exit := by cases positive <;> decide
+  obtain ⟨target, nonexit⟩ := Station.internal_atTail pair pair n w slot h
+  have lbl := encode_baseTail_dest (m := m) (r := r) _ _ slot target nonexit
+  change (let num := baseNumbering m r n; let g := Base.base m r n
+    (num.encode (g.dest (Station.atTail m (Station.atTail r (Station.atTail n w))) slot)).val) = _
+  rw [lbl, encode_line_tail, encode_varPair_dest]
+  change m * 24 + r * 2 + (n * 4 + ((if positive then 0 else 2) + 1)) =
+    (24 * m + 2 * r + 4 * n + (if positive then 0 else 2)) + 1
+  omega
+
+/-- The signed branch and its exit use the two consecutive labels of that station,
+including in the spare pair. -/
+theorem encode_baseSignedVariable_dest (i : Fin (n + 1)) (positive slot : Bool) :
+    let v : Base.Branch m r n := Base.signedVariable i positive
+    ((baseNumbering m r n).encode
+      ((Base.base m r n).dest (Base.vertex v) slot)).val = branchNumber v + 1 := by
+  refine Fin.lastCases ?_ (fun x => ?_) i
+  · simpa only [Base.signedVariable, Fin.lastCases_last] using
+      (encode_baseSpare_dest (m := m) (r := r) (n := n) positive slot)
+  · simpa only [Base.signedVariable, Fin.lastCases_castSucc] using
+      (encode_baseVariable_dest (m := m) (r := r) x positive slot)
 
 /-- Extend a numbering by eight consecutive labels for each expansion. -/
 @[expose] def expandedNumbering {V : Type} (a : Numbering V) : (n : Nat) → Numbering (expanded n V)
