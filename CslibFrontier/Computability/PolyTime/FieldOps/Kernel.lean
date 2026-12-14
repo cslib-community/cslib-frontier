@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.PolyTime.FieldOps
 public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -65,8 +67,7 @@ with `BinaryGcd.modInv` so every operation runs in time polynomial in `log p`. K
 private theorem encNat_length_mod_posMod_le (p a : ℕ) :
     (encNat (a % (p - 1 + 1))).length ≤ (encNat p).length := by
   have hlt := Nat.mod_lt a (by omega : 0 < p - 1 + 1)
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using
-    Nat.size_le_size (show a % (p - 1 + 1) ≤ p by omega)
+  exact length_encNat_mono (by omega)
 
 /-- Ring-homomorphism correctness of `zmodBinOps p` into `ZMod p` for every nonzero modulus `p`. -/
 theorem zmodBinOps_ringLawful {p : ℕ} [NeZero p] :
@@ -277,18 +278,19 @@ private def RepresentsMatrix (ops : FieldOps α) (toField : α → F) {cols : �
   N.length = cols ∧ ∀ i : Fin cols, (N.getD i.val []).length = cols ∧
     ∀ j : Fin cols, toField ((N.getD i.val []).getD j.val ops.zero) = NF i j
 
-private theorem getD_map_range {β : Type*} {n i : ℕ} (hi : i < n) (f : ℕ → β) (d : β) :
-    ((List.range n).map f).getD i d = f i := by simp [hi]
-
-private theorem find?_range_eq_none {n : ℕ} {p : ℕ → Bool}
-    (hp : ∀ i < n, p i = false) : (List.range n).find? p = none :=
-  List.find?_eq_none.2 fun i hi => by simp [hp i (List.mem_range.1 hi)]
-
-private theorem find?_range_eq_some {n j₀ : ℕ} {p : ℕ → Bool}
-    (hj₀ : j₀ < n) (hpj : p j₀ = true) (hmin : ∀ i < j₀, p i = false) :
-    (List.range n).find? p = some j₀ :=
-  List.find?_eq_some_iff_getElem.2 ⟨hpj, j₀, by simpa using hj₀, by simp, fun i hi => by
-    simpa [List.getElem_range] using hmin i hi⟩
+private theorem find?_range_firstFlags {M : Type*} [AddCommMonoid M] [Module F M] [DecidableEq F]
+    {n : ℕ} {p : ℕ → Bool} {b : Fin n → F} (g : Fin n → M)
+    (hp : ∀ i : Fin n, p i.val = decide (b i ≠ 0)) :
+    ((List.range n).find? p = none ∧ ∑ i, LinearAlgebra.firstFlags b i • g i = 0) ∨
+      ∃ j : Fin n, (List.range n).find? p = some j.val ∧ b j ≠ 0 ∧
+        ∑ i, LinearAlgebra.firstFlags b i • g i = g j := by
+  rcases LinearAlgebra.sum_firstFlags_smul_eq b g with ⟨hb0, hsum⟩ | ⟨j, hjne, hjlt, hsum⟩
+  · refine Or.inl ⟨List.find?_range_eq_none.2 fun i hi => ?_, hsum⟩
+    simp [hp ⟨i, hi⟩, hb0]
+  · refine Or.inr ⟨j, List.find?_range_eq_some.2 ⟨?_, List.mem_range.2 j.isLt, fun i hi => ?_⟩,
+      hjne, hsum⟩
+    · simpa [hp j] using hjne
+    · simp [hp ⟨i, hi.trans j.isLt⟩, hjlt ⟨i, hi.trans j.isLt⟩ hi]
 
 private theorem representsMatrix_kernelStep [DecidableEq α] [DecidableEq F]
     (h : ops.Lawful toField q) {cols : ℕ} (a : List α) {N : List (List α)}
@@ -297,43 +299,35 @@ private theorem representsMatrix_kernelStep [DecidableEq α] [DecidableEq F]
       (LinearAlgebra.kernelStep (fun j : Fin cols => toField (a.getD j.val ops.zero)) NF) := by
   set aF : Fin cols → F := fun j => toField (a.getD j.val ops.zero)
   set bF := LinearAlgebra.rowValues aF NF
-  have hblen : (N.map (ops.dot a)).length = cols := by simp [hN.1]
   have hb : ∀ i : Fin cols, toField ((N.map (ops.dot a)).getD i.val ops.zero) = bF i := fun i => by
     have hi : i.val < N.length := hN.1.symm ▸ i.isLt
     rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map,
       ← List.getD_eq_getElem N [] hi,
       h.toRingLawful.toRing_dot a _ ((Nat.min_le_right _ _).trans (hN.2 i).1.le)]
     exact congrArg (aF ⬝ᵥ ·) (funext (hN.2 i).2)
-  have htest : ∀ j (hj : j < cols),
-      (!decide (ops.norm ((N.map (ops.dot a)).getD j ops.zero) = ops.norm ops.zero)) =
-        decide (bF ⟨j, hj⟩ ≠ 0) := fun j hj => by
-    rw [Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq,
-      h.norm_eq_iff, h.toRing_zero, hb ⟨j, hj⟩]
   dsimp only [kernelStep]
-  by_cases hb0 : bF = 0
-  · rw [find?_range_eq_none fun j hj =>
-      (htest j (hblen ▸ hj)).trans (by simp [congrFun hb0 ⟨j, hblen ▸ hj⟩]), Option.elim_none]
+  rw [show (N.map (ops.dot a)).length = cols by simp [hN.1]]
+  rcases find?_range_firstFlags (b := bF) NF
+      (p := fun j => !decide (ops.norm ((N.map (ops.dot a)).getD j ops.zero) = ops.norm ops.zero))
+      (fun i => by
+        rw [Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq,
+          h.norm_eq_iff, h.toRing_zero, hb i]) with
+    ⟨hfind, hpiv⟩ | ⟨j₀, hfind, hj₀ne, hpiv⟩
+  · rw [hfind, Option.elim_none]
     refine ⟨hN.1, fun i => ⟨(hN.2 i).1, fun j => ?_⟩⟩
-    rw [(hN.2 i).2 j, LinearAlgebra.kernelStep,
-      show LinearAlgebra.rowValues aF NF i = 0 from congrFun hb0 i]
+    rw [(hN.2 i).2 j, LinearAlgebra.kernelStep, show LinearAlgebra.pivotVec aF NF = 0 from hpiv]
     simp
-  · obtain ⟨j₀, hj₀ne, hj₀lt, hflags⟩ := LinearAlgebra.exists_firstFlags_eq_single hb0
-    rw [find?_range_eq_some (j₀ := j₀.val) (lt_of_lt_of_eq j₀.isLt hblen.symm)
-      ((htest j₀.val j₀.isLt).trans (decide_eq_true hj₀ne))
-      (fun i hi => (htest i (hi.trans j₀.isLt)).trans (by simp [hj₀lt ⟨i, hi.trans j₀.isLt⟩ hi])),
-      Option.elim_some]
-    have hpiv : LinearAlgebra.pivotVec aF NF = NF j₀ := by
-      rw [LinearAlgebra.pivotVec, show LinearAlgebra.rowValues aF NF = bF from rfl, hflags]
-      simp [Pi.single_apply]
+  · rw [hfind, Option.elim_some]
     have hinv : toField (ops.inv ((N.map (ops.dot a)).getD j₀.val ops.zero)) = (bF j₀)⁻¹ := by
       rw [h.toField_inv (hb j₀ ▸ hj₀ne), hb j₀]
     refine ⟨by simp [hN.1], fun i => ?_⟩
-    have hiN : i.val < N.length := lt_of_lt_of_eq i.isLt hN.1.symm
-    refine ⟨by rw [getD_map_range hiN, List.length_map, List.length_range, (hN.2 i).1], fun j => ?_⟩
-    rw [getD_map_range hiN, getD_map_range (lt_of_lt_of_eq j.isLt (hN.2 i).1.symm), h.toRing_sub,
-      h.toRing_mul, h.toRing_mul, (hN.2 i).2 j, (hN.2 j₀).2 j, hb i, hinv]
-    simp only [LinearAlgebra.kernelStep, hpiv, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
-      div_eq_mul_inv]
+    have hiN : i.val < N.length := hN.1.symm ▸ i.isLt
+    refine ⟨by rw [List.getD_map_range _ _ hiN, List.length_map, List.length_range, (hN.2 i).1],
+      fun j => ?_⟩
+    rw [List.getD_map_range _ _ hiN, List.getD_map_range _ _ ((hN.2 i).1.symm ▸ j.isLt),
+      h.toRing_sub, h.toRing_mul, h.toRing_mul, (hN.2 i).2 j, (hN.2 j₀).2 j, hb i, hinv]
+    simp only [LinearAlgebra.kernelStep, show LinearAlgebra.pivotVec aF NF = NF j₀ from hpiv,
+      Pi.sub_apply, Pi.smul_apply, smul_eq_mul, div_eq_mul_inv]
     rfl
 
 private theorem representsMatrix_foldl [DecidableEq α] [DecidableEq F]
@@ -349,11 +343,11 @@ private theorem representsMatrix_foldl [DecidableEq α] [DecidableEq F]
   | zero =>
     simp only [List.take_zero, List.foldl_nil]
     refine ⟨by simp, fun i => ⟨by simp [i.isLt], fun j => ?_⟩⟩
-    rw [getD_map_range i.isLt, getD_map_range j.isLt]
+    rw [List.getD_map_range _ _ i.isLt, List.getD_map_range _ _ j.isLt]
     simp only [LinearAlgebra.kernelBasisUpTo, Pi.single_apply]
-    by_cases hij : i.val = j.val
-    · simp [hij, Fin.ext hij.symm, h.toRing_one]
-    · simp [hij, show j ≠ i from fun he => hij (congrArg Fin.val he).symm, h.toRing_zero]
+    by_cases hij : i = j
+    · simp [hij, h.toRing_one]
+    · simp [hij, Fin.val_inj, Ne.symm hij, h.toRing_zero]
   | succ k ih =>
     have hklt : k < rows.length := hk
     rw [List.take_succ_eq_append_getElem hklt, List.foldl_append, List.foldl_cons, List.foldl_nil,
@@ -384,43 +378,32 @@ theorem map_toField_kernelVec [DecidableEq α] [DecidableEq F]
           toField (rows[i].getD j.val ops.zero))) := by
   set A : Matrix (Fin rows.length) (Fin cols) F :=
     Matrix.of fun i j => toField (rows[i].getD j.val ops.zero)
-  have hN := representsMatrix_foldl h cols rows rows.length le_rfl
-  rw [List.take_length] at hN
-  change RepresentsMatrix ops toField _ (LinearAlgebra.kernelBasis A) at hN
   dsimp only [kernelVec]
-  set N := rows.foldl (fun acc a => ops.kernelStep a acc) _
-  let ind : Fin cols → F := fun i => if LinearAlgebra.kernelBasis A i = 0 then 0 else 1
-  have hany : ∀ i (hi : i < cols), ((N.getD i []).any fun v =>
-      !decide (ops.norm v = ops.norm ops.zero)) = decide (ind ⟨i, hi⟩ ≠ 0) := fun i hi => by
-    rw [any_ne_norm_zero_eq h (hN.2 ⟨i, hi⟩).1 (hN.2 ⟨i, hi⟩).2]
-    by_cases hk : LinearAlgebra.kernelBasis A ⟨i, hi⟩ = 0 <;> simp [ind, hk]
-  by_cases hind : ind = 0
-  · rw [find?_range_eq_none fun i hi =>
-      (hany i (hN.1 ▸ hi)).trans (by simp [congrFun hind ⟨i, hN.1 ▸ hi⟩]), Option.elim_none]
-    rcases LinearAlgebra.sum_firstFlags_smul_eq ind (LinearAlgebra.kernelBasis A) with
-      ⟨_, hsum⟩ | ⟨j, hj, _, _⟩
-    · refine List.ext_getElem (by simp) fun col hcol _ => ?_
-      simp only [List.getElem_map, List.getElem_replicate, List.getElem_ofFn, h.toRing_zero,
-        LinearAlgebra.kernelVec]
-      exact (congrFun hsum ⟨col, by simpa using hcol⟩).symm
-    · exact absurd (congrFun hind j) hj
-  · obtain ⟨j₀, hj₀ne, hj₀lt, hflags⟩ := LinearAlgebra.exists_firstFlags_eq_single hind
-    rw [find?_range_eq_some (j₀ := j₀.val) (lt_of_lt_of_eq j₀.isLt hN.1.symm)
-      ((hany j₀.val j₀.isLt).trans (decide_eq_true hj₀ne))
-      (fun i hi => (hany i (hi.trans j₀.isLt)).trans (by simp [hj₀lt ⟨i, hi.trans j₀.isLt⟩ hi])),
-      Option.elim_some]
-    have hkv : LinearAlgebra.kernelVec A = LinearAlgebra.kernelBasis A j₀ := by
-      rw [LinearAlgebra.kernelVec,
-        show (fun i => if LinearAlgebra.kernelBasis A i = 0 then (0 : F) else 1) = ind from rfl,
-        hflags]
-      simp [Pi.single_apply]
-    rw [hkv]
+  set N := rows.foldl (fun acc a => ops.kernelStep a acc)
+    ((List.range cols).map fun i =>
+      (List.range cols).map fun j => if i = j then ops.one else ops.zero)
+  have hN : RepresentsMatrix ops toField N (LinearAlgebra.kernelBasis A) := by
+    have := representsMatrix_foldl h cols rows rows.length le_rfl
+    rwa [List.take_length] at this
+  rw [hN.1]
+  rcases find?_range_firstFlags
+      (b := fun i => if LinearAlgebra.kernelBasis A i = 0 then (0 : F) else 1)
+      (LinearAlgebra.kernelBasis A)
+      (p := fun i => (N.getD i []).any fun v => !decide (ops.norm v = ops.norm ops.zero))
+      (fun i => by
+        rw [any_ne_norm_zero_eq h (hN.2 i).1 (hN.2 i).2]
+        split_ifs <;> simp [*]) with
+    ⟨hfind, hkv⟩ | ⟨j₀, hfind, _, hkv⟩
+  · rw [hfind, Option.elim_none, show LinearAlgebra.kernelVec A = 0 from hkv]
+    refine List.ext_getElem (by simp) fun col hcol _ => ?_
+    simp [h.toRing_zero]
+  · rw [hfind, Option.elim_some,
+      show LinearAlgebra.kernelVec A = LinearAlgebra.kernelBasis A j₀ from hkv]
     refine List.ext_getElem (by rw [List.length_map, (hN.2 j₀).1, List.length_ofFn])
       fun col hcol _ => ?_
-    have hcol' : col < (N.getD j₀.val []).length :=
-      lt_of_lt_of_eq hcol (List.length_map (f := toField))
+    have hcol' : col < (N.getD j₀.val []).length := by simpa using hcol
     rw [List.getElem_map, ← List.getD_eq_getElem _ ops.zero hcol',
-      (hN.2 j₀).2 ⟨col, lt_of_lt_of_eq hcol' (hN.2 j₀).1⟩, List.getElem_ofFn]
+      (hN.2 j₀).2 ⟨col, (hN.2 j₀).1 ▸ hcol'⟩, List.getElem_ofFn]
 
 private theorem toField_getD_kernelVec_eq [DecidableEq α] [DecidableEq F]
     (h : ops.Lawful toField q) (cols : ℕ) (rows : List (List α)) :
