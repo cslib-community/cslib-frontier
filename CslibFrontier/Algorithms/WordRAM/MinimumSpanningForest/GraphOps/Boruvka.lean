@@ -164,10 +164,10 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
         rcases hinc with h1 | h2
         · refine ⟨x, (es[idx.val]).v, ?_, rfl, fun heq => hne (h1.trans heq.symm)⟩
           change edgeEnds (es.map IndexedEdge.toWeighted) ⟨idx.val, _⟩ = _
-          simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, h1]
+          simp only [edgeEnds_map_toWeighted, h1]
         · refine ⟨x, (es[idx.val]).u, ?_, rfl, fun heq => hne (heq.trans h2.symm)⟩
           change edgeEnds (es.map IndexedEdge.toWeighted) ⟨idx.val, _⟩ = _
-          simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, h2, Sym2.eq_swap])
+          simp only [edgeEnds_map_toWeighted, h2, Sym2.eq_swap])
       fun f _ hfcut => by
         obtain ⟨a, b, hab, ha, hb⟩ := Graph.mem_edgeCut_iff.1 hfcut
         simp only [Set.mem_singleton_iff] at ha hb; subst a
@@ -177,13 +177,12 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
             wt ⟨idx.val, by simp only [esW, List.length_map]; exact idx.isLt⟩ ≤ wt f :=
           (hbest jf hne_f hinc_f).elim
             (fun h => (Prod.Lex.toLex_lt_toLex.mpr (.inl (by
-              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted] using h))).le)
+              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted_weight] using h))).le)
             fun ⟨h1, h2⟩ => Prod.Lex.toLex_le_toLex.mpr (.inr ⟨by
-              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted] using h1, h2⟩)
+              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted_weight] using h1, h2⟩)
         change edgeEnds (es.map IndexedEdge.toWeighted) f = s(x, b) at hab
-        simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted] at hab
-        change s((es[jf.val]).u, (es[jf.val]).v) = s(x, b) at hab
-        rcases Sym2.eq_iff.mp hab with ⟨h1, h2⟩ | ⟨h1, h2⟩
+        rw [edgeEnds_map_toWeighted, Sym2.eq_iff] at hab
+        rcases hab with ⟨h1, h2⟩ | ⟨h1, h2⟩
         · exact hbest_f (fun heq => hb (h1.symm.trans (heq.trans h2)).symm) (.inl h1)
         · exact hbest_f (fun heq => hb (h2.symm.trans (heq.symm.trans h1)).symm) (.inr h2)
   have hm : ((selIdxs.map fun i => es[i.val]).map IndexedEdge.toWeighted).Subperm
@@ -192,15 +191,14 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
         idxW.map (fun i : Fin esW.length => esW[i.val]) from by
       simp only [idxW, esW, List.map_map, Function.comp_def, List.getElem_map]]
     exact List.subperm_map (fun i : Fin esW.length => esW[i.val]) (List.subperm_of_subset
-      (show idxW.Nodup from
-        hnd.map fun _ _ h => Fin.ext (congrArg (Fin.val : Fin esW.length → ℕ) h)) hsub_W)
+      (hnd.map fun _ _ h => Fin.ext (Fin.mk.inj h)) hsub_W)
   exact exists_extend_isMinSpanningForest_of_subperm_msfEdges esW _ hm
 
 private theorem isSimple_indexed_ne {n : ℕ} {es : List (IndexedEdge n)}
     (hs : IsSimple (edgeEnds (es.map IndexedEdge.toWeighted))) {j : ℕ} (hj : j < es.length) :
     (es[j]'hj).u ≠ (es[j]'hj).v := by
   have hno := ((isSimple_iff _).mp hs).1 ⟨j, by rw [List.length_map]; exact hj⟩
-  simpa only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, Sym2.mk_isDiag_iff] using hno
+  simpa only [edgeEnds_map_toWeighted, Sym2.mk_isDiag_iff] using hno
 
 private theorem compFn_eq_of_mem_sel {n nComp : ℕ} {es : List (IndexedEdge n)}
     {selIdxs : List (Fin es.length)} {compFn : Fin n → Fin nComp}
@@ -259,18 +257,11 @@ theorem boruvkaStepProg_lift_msf {n nComp nOut : ℕ}
       (.rel _ _ ⟨e.toWeighted, List.mem_map.mpr ⟨e, he_sel, rfl⟩, rfl, rfl⟩)))
   have hL_con_msf : IsMinSpanningForest (contractEdgeList compFn (es.map IndexedEdge.toWeighted))
       (contractEdgeList compFn (L_orig.map IndexedEdge.toWeighted)) := by
-    rw [show contractEdgeList compFn (es.map IndexedEdge.toWeighted) =
-        esCon.map IndexedEdge.toWeighted from by
-      rw [← hes_con]; simp only [contractEdgeList, List.map_map, Function.comp_def, contractEdge,
-        IndexedEdge.toWeighted],
-      show contractEdgeList compFn (L_orig.map IndexedEdge.toWeighted) =
-        (L_out.map clift).map IndexedEdge.toWeighted from by
-      rw [← hL_orig_map]; simp only [contractEdgeList, List.map_map, Function.comp_def,
-        contractEdge, IndexedEdge.toWeighted]]
+    rw [contractEdgeList_map_toWeighted, hes_con, contractEdgeList_map_toWeighted,
+      show L_orig.map _ = L_out.map clift from hL_orig_map]
     refine isMinSpanningForest_of_dedupSimpleEdges _ _ (hdedup_eq ▸ ?_)
-    simpa only [clift, contractEdgeList, List.map_map, Function.comp_def, contractEdge,
-      IndexedEdge.toWeighted] using compactVertices_isMinSpanningForest hlift_inj
-        hes_compact hL_msf
+    simpa only [clift, contractEdgeList_map_toWeighted] using
+      compactVertices_isMinSpanningForest hlift_inj hes_compact hL_msf
   obtain ⟨F_ext, hmsf_ext⟩ := hsel_ext
   refine ⟨L_orig, hsel_sub.append_of_disjoint hL_orig_sub hdisj, by
     simpa only [remapper, clift, List.map_map, Function.comp_def] using
@@ -365,25 +356,14 @@ theorem boruvkaPartitionProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n
       exact ⟨idx, (show (⟨s₁.mem (minIdxBase + x.val), hlt⟩ : Fin es.length) = idx from
         Fin.ext heq) ▸ hcov x hlt, hne_idx, hinc_idx, hbest⟩
   unfold boruvkaPartitionProg
-  refine (Memory.FramedTriple.call_eq hmin_eq Set.Subset.rfl
-    (Memory.FramedTriple.call_eq hsel_eq Set.Subset.rfl
-      (Memory.FramedTriple.call_eq (c₂ := 0)
-        (k := fun cc => pure (BoruvkaPartitionResult.mk sel.selBase sel.selCount cc.compBase
-          cc.numComps))
-        hcc_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_)))).mono ?_ fun _ _ h => h
-  · exact ⟨by omega,
-      show s.frontier ≤ sel.selBase by omega,
-      show sel.selBase + 4 * sel.selCount ≤ s₃.frontier by omega,
-      show s.frontier ≤ cc.compBase by omega,
-      show cc.compBase + n ≤ s₃.frontier by omega,
-      hsel_cn, hsel_cm, hcc_le, hwf₃, selIdxs, fun u => ⟨s₃.mem (cc.compBase + u.val), hcc_lt u⟩,
-      hsl_len, hnd, hsel_sub, hsel_msf, hsel_holds3,
-      fun x hx => let ⟨idx, hmem, hm⟩ := hcov_min x hx; ⟨idx, hmem, hm.1, hm.2.1⟩,
-      fun _ => rfl,
-      fun c => let ⟨u, hu⟩ := hcc_surj c; ⟨u, Fin.ext hu⟩,
-      fun x y => Fin.ext_iff.trans (hcc_rel x y),
-      hsel_sound, hcov_min⟩
-  · omega
+  framed_triple
+  dsimp only
+  exact ⟨by omega, by omega, by omega, by omega, by omega,
+    hsel_cn, hsel_cm, hcc_le, hwf₃, selIdxs, fun u => ⟨s₃.mem (cc.compBase + u.val), hcc_lt u⟩,
+    hsl_len, hnd, hsel_sub, hsel_msf, hsel_holds3,
+    fun x hx => let ⟨idx, hmem, hm⟩ := hcov_min x hx; ⟨idx, hmem, hm.1, hm.2.1⟩,
+    fun _ => rfl, fun c => let ⟨u, hu⟩ := hcc_surj c; ⟨u, Fin.ext hu⟩,
+    fun x y => Fin.ext_iff.trans (hcc_rel x y), hsel_sound, hcov_min⟩
 
 private theorem boruvkaPartition_word_posts {w : ℕ} {d : GraphSlice} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (h16 : Fits w 16)
@@ -432,16 +412,11 @@ theorem realizes_boruvkaPartitionProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaPartitionProg
   realize [realizes_boruvkaMinProg, realizes_boruvkaSelectProg, realizes_connectedComponentsProg]
-  · exact h.1
-  · exact h.2.1
-  · fits [h.2.2.1]
-  · exact h.2.2.2
-  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.1
-  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.2.1
-  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).1.2.2
-  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.1
-  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.2.1
-  · exact (boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2).2.2.2
+  all_goals
+    have hp := boruvkaPartition_word_posts hmem h.1 h.2.1 h.2.2.1 h.2.2.2
+    first
+    | fits [h.2.2.1] | exact h.2.1 | exact h.2.2.2
+    | exact hp.1.1 | exact hp.1.2.1 | exact hp.2.1 | exact hp.2.2.2
 
 /-- Phase 2 of Borůvka contraction: remaps edge endpoints along component labels, removes
 self-loops and duplicate parallel edges, and compacts isolated vertices in `O(m + nComp)` time. -/
@@ -503,23 +478,16 @@ theorem boruvkaShrinkProg_spec {w n nComp edgeBase compBase : ℕ}
   obtain ⟨comp, s₃, -, -, hcmp_eq, -, _, hcmp_eb, hcmp_nv, hfr₃, hwf₃, lift, esOut, hlift_inj,
     hlen_out, hout_holds, _, hout_cover, hes_compact⟩ := hcmp.exists_eq
   unfold boruvkaShrinkProg
-  refine (Memory.FramedTriple.call_eq hcon_eq Set.Subset.rfl
-    (Memory.FramedTriple.call_eq hded_eq_ft Set.Subset.rfl
-      (Memory.FramedTriple.call_eq (c₂ := 0)
-        (k := fun comp => pure (GraphSlice.mk comp.numVertices dedup.numEdges comp.edgeBase))
-        hcmp_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_)))).mono ?_ fun _ _ h => h
-  · exact ⟨by rw [hfr₃, hlen_ded]; omega,
-      by dsimp only; rw [hcmp_eb]; omega,
-      by dsimp only; rw [hfr₃, hcmp_eb, hlen_ded], hcmp_nv, hded_le, hwf₃, esCon, esDedup, lift,
-      esOut, List.ext_getElem (by simp only [List.length_map, hlen_con]) fun i hi₁ hi₂ => by
-        obtain ⟨hu, hv, hw, hid⟩ := hel_con i (by simpa only [List.length_map] using hi₁) hi₂
-        simp only [List.getElem_map]
-        exact congr (congr (congr (congrArg IndexedEdge.mk (Fin.ext hu.symm)) (Fin.ext hv.symm))
-          hw.symm) hid.symm,
-      hded_sub, hded_eq, hded_simp, hlift_inj, hlen_out.trans hlen_ded, hout_holds,
-      hout_cover, hes_compact⟩
-  · rw [hlen_con, hlen_ded]
-    omega
+  framed_triple [hlen_con, hlen_ded]
+  dsimp only
+  exact ⟨by rw [hfr₃, hlen_ded]; omega, by rw [hcmp_eb]; omega, by rw [hfr₃, hcmp_eb, hlen_ded],
+    hcmp_nv, hded_le, hwf₃, esCon, esDedup, lift, esOut,
+    List.ext_getElem (by simp only [List.length_map, hlen_con]) fun i hi₁ hi₂ => by
+      obtain ⟨hu, hv, hw, hid⟩ := hel_con i (by simpa only [List.length_map] using hi₁) hi₂
+      simp only [List.getElem_map]
+      exact IndexedEdge.ext (Fin.ext hu.symm) (Fin.ext hv.symm) hw.symm hid.symm,
+    hded_sub, hded_eq, hded_simp, hlift_inj, hlen_out.trans hlen_ded, hout_holds,
+    hout_cover, hes_compact⟩
 
 private theorem boruvkaShrink_word_posts {w : ℕ} {d : BoruvkaShrinkArgs} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -576,19 +544,12 @@ theorem realizes_boruvkaShrinkProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaShrinkProg
   realize [realizes_contractEdgesProg, realizes_dedupSimpleEdgesProg, realizes_compactVerticesProg]
-  · exact h.1
-  · fits [h.2.2.2.1]
-  · intro j hj
-    have h1 := h.2.1
-    have h2 := h.2.2.1
-    have h3 := h.2.2.2.2.1 j hj
-    exact ⟨by omega, by omega, by omega⟩
-  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.1
-  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.2.1
-  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).1.2.2
-  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.1
-  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.2.1
-  · exact (boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2).2.2.2
+  all_goals
+    have hp := boruvkaShrink_word_posts h.1 hmem h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2
+    first
+    | fits [h.2.2.2.1]
+    | (intro j hj; have := h.2.1; have := h.2.2.1; have := h.2.2.2.2.1 j hj; omega)
+    | exact hp.1.1 | exact hp.1.2.2 | exact hp.2.1 | exact hp.2.2.2
 
 /-- Executes one complete Borůvka contraction round on `g`: runs `boruvkaPartitionProg` and
 `boruvkaShrinkProg` in `O(m + n)` time. -/
@@ -687,15 +648,11 @@ theorem realizes_boruvkaStepProg : Realizes .exact
     (fun _ _ => 0) := by
   unfold boruvkaStepProg
   realize [realizes_boruvkaPartitionProg, realizes_boruvkaShrinkProg]
-  · exact h.1
-  · exact h.2.1
-  · fits [h.2.2.1]
-  · exact h.2.2.2
-  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).1
-  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.1
-  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.1
-  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.2.1
-  · exact (boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2).2.2.2.2
+  all_goals
+    have hp := boruvkaStep_word_post h.1 hmem h.2.1 h.2.2.1 h.2.2.2
+    first
+    | fits [h.2.2.1] | exact h.2.1 | exact h.2.2.2
+    | exact hp.1 | exact hp.2.1 | exact hp.2.2.2.1 | exact hp.2.2.2.2
 
 /-- Framed specification for `boruvkaStepProg`: executes one Borůvka contraction round
 ([PettieRamachandran2002], Section 2.1, p. 18) in at most `76 * es.length + 61 * n + 34` memory
@@ -772,25 +729,20 @@ theorem boruvkaStepProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
     exact isSimple_indexed_ne hes_out_simp hj (hlift_inj ((congrArg IndexedEdge.u he_eq).trans
       (hcomp_eq.trans (congrArg IndexedEdge.v he_eq).symm)))
   unfold boruvkaStepProg
-  refine (Memory.FramedTriple.call_eq hpart_eq Set.Subset.rfl
-    (Memory.FramedTriple.call_eq (c₂ := 0)
-      (k := fun out => pure (BoruvkaStepResult.mk p.selBase p.selCount out.numVertices
-        out.numEdges out.edgeBase))
-      hshr_eq Set.Subset.rfl (Memory.FramedTriple.pure ?_))).mono ?_ fun _ _ h => h
-  · exact ⟨by omega, hsel_ge, Nat.le_trans hsel_fr1 hmod₂.1,
-      Nat.le_trans hmod₁.1 hout_ge, hout_fr2,
-      boruvkaStep_two_mul_le hes_con hded_sub hlift_inj hout_cover hes_compact hes_out_simp
-        hcov_nonloop hcomp_rel,
-      hne_le, hsel_cn, hsel_cm, hwf₂, selIdxs, outIdxs, esOut, hsl_len, hnd_sel, hout_len,
-      hout_sub_range.nodup (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
-      hout_holds, hes_out_simp,
-      by simpa only [List.map_map, Function.comp_def, remapper] using
-        congrArg (List.map IndexedEdge.weight) hmap_eq,
-      by simpa only [List.map_map, Function.comp_def, remapper] using
-        congrArg (List.map IndexedEdge.id) hmap_eq,
-      fun L_out hL_sub hL_msf => boruvkaStepProg_lift_msf hsel_sub hsel_msf hcomp_surj hcomp_rel
-        hes_con hded_sub hded_eq hded_simp hlift_inj hes_compact hL_sub hL_msf,
-      hsel_sound, hcov_min⟩
-  · omega
+  framed_triple
+  exact ⟨by omega, hsel_ge, Nat.le_trans hsel_fr1 hmod₂.1,
+    Nat.le_trans hmod₁.1 hout_ge, hout_fr2,
+    boruvkaStep_two_mul_le hes_con hded_sub hlift_inj hout_cover hes_compact hes_out_simp
+      hcov_nonloop hcomp_rel,
+    hne_le, hsel_cn, hsel_cm, hwf₂, selIdxs, outIdxs, esOut, hsl_len, hnd_sel, hout_len,
+    hout_sub_range.nodup (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
+    hout_holds, hes_out_simp,
+    by simpa only [List.map_map, Function.comp_def, remapper] using
+      congrArg (List.map IndexedEdge.weight) hmap_eq,
+    by simpa only [List.map_map, Function.comp_def, remapper] using
+      congrArg (List.map IndexedEdge.id) hmap_eq,
+    fun L_out hL_sub hL_msf => boruvkaStepProg_lift_msf hsel_sub hsel_msf hcomp_surj hcomp_rel
+      hes_con hded_sub hded_eq hded_simp hlift_inj hes_compact hL_sub hL_msf,
+    hsel_sound, hcov_min⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest
