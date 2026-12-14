@@ -38,8 +38,9 @@ Concrete error-bound and attack counterparts to
   of the QR condition in [KatzLindell2020], Theorem 15.29, pp. 554–556, for bitwise encryption).
 
 Both statistical/structural attacks and finite-control concrete QR-to-IND-CPA transfers are included
-over parameterized modulus generators `gen` (`#5293` §3, `#5285`, `#11120`), recovering uniform
-strict-PPT asymptotic `QuadraticResiduosityHard` and `Encryption.INDCPA` when QR control bounds are
+over parameterized modulus generators `gen` (`#5293` §3, `#5285`, `#11120`), building on the shared
+`WithinQRControl` interface in `CslibFrontier.Crypto.Computational.QuadraticResiduosity.Concrete`
+and recovering uniform strict-PPT asymptotic `Encryption.INDCPA` when QR control bounds are
 negligible; factor-2 bounded-word transfer wrappers over `advantage_textbookWordGame_le_qr` are not
 included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` single-bit variant).
 

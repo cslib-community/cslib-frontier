@@ -669,14 +669,14 @@ example : (dyadicSize 3 : ℝ≥0) * ((15 : ℝ≥0) / 2 ^ 6) < 1 := by
 
 example : ¬ Encryption.INDCPA (keyGen fun _ => pure d437) encrypt :=
   not_indcpa_of_factoringOracle
-    (factorN := fun _ => (d437.p, d437.q))
-    (ComputableInPolyTime.const (d437.p, d437.q))
+    (factorN := fun _ => (d437.q, d437.p))
+    (ComputableInPolyTime.const (d437.q, d437.p))
     (fun _ d hd => by
       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
       rw [hd]; exact d437_blum)
     (fun _ d hd => by
       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-      rw [hd])
+      rw [hd]; exact ⟨d437.prime_q.one_lt, d437.prime_p.one_lt, mul_comm _ _⟩)
 
 example : (7 : ℝ≥0) / 16 ≤
     Encryption.advantage
@@ -694,7 +694,7 @@ example : (7 : ℝ≥0) / 16 ≤
       rw [hd]; dsimp [d437]; decide)
     (fun d hd => by
       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-      rw [hd])
+      rw [hd]; exact ⟨d437.prime_p.one_lt, d437.prime_q.one_lt, rfl⟩)
   simpa only [fixedModulusAdversary] using h.le.trans hle
 
 example :
@@ -713,7 +713,8 @@ example :
     (r := ()) (n := 5) (isPPT_fixedModulusAdversary d437)
     (fun d hd => ?_) (fun d hd => ?_) (fun d hd => ?_) hlt <;>
   · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-    first | (rw [hd]; exact d437_blum) | (rw [hd]; dsimp [d437]; decide) | rw [hd]
+    rw [hd]
+    first | exact d437_blum | (dsimp [d437]; decide)
 
 example :
     ¬ Game.IndistinguishableWithin
@@ -734,7 +735,8 @@ example :
     (Encryption.isPPT_singleToWordAdversary (isPPT_fixedModulusAdversary d437))
     (fun _ _ _ _ => rfl) (fun d hd => ?_) (fun d hd => ?_) (fun d hd => ?_) hlt <;>
   · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-    first | (rw [hd]; exact d437_blum) | (rw [hd]; dsimp [d437]; decide) | rw [hd]
+    rw [hd]
+    first | exact d437_blum | (dsimp [d437]; decide)
 
 private def d2021 : ModulusDesc :=
   ⟨43, 47, by norm_num, by norm_num, by decide, by decide, by decide⟩
@@ -763,7 +765,7 @@ example :
       rw [hd]; dsimp [d2021]; decide)
     (fun d hd => by
       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-      rw [hd])
+      rw [hd]; exact ⟨d2021.prime_p.one_lt, d2021.prime_q.one_lt, rfl⟩)
   simpa only [fixedModulusAdversary] using h.le.trans hle
 
 end Concrete
