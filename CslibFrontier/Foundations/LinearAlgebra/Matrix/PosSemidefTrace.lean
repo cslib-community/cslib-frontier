@@ -115,9 +115,8 @@ theorem abs_trace_mul_transpose_mul_ge {ι κ : Type*} [Fintype ι] [Fintype κ]
       τ * (vᵀ * v).trace ≤ (M * (vᵀ * v)).trace := by
     have hdiff : (M - τ • (1 : Matrix κ κ ℝ)).PosSemidef := Matrix.le_iff.mp hM
     have hnn : 0 ≤ ((M - τ • (1 : Matrix κ κ ℝ)) * (vᵀ * v)).trace := by
-      rw [trace_mul_transpose_mul_eq_sum]
-      exact Finset.sum_nonneg fun r _ => by
-        simpa only [star_trivial] using hdiff.dotProduct_mulVec_nonneg (v r)
+      simpa only [Matrix.conjTranspose_eq_transpose_of_trivial] using
+        hdiff.trace_mul_nonneg (Matrix.posSemidef_conjTranspose_mul_self v)
     rw [Matrix.sub_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.trace_sub,
       Matrix.trace_smul, smul_eq_mul] at hnn
     exact sub_nonneg.mp hnn

@@ -14,9 +14,10 @@ public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 
 import CslibFrontier.Foundations.Analysis.Calculus.Taylor
+import CslibFrontier.Foundations.Analysis.Complex.HolomorphicIntegral
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
-import Mathlib.Analysis.Complex.Liouville
+import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -217,47 +218,21 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {a : E → ℝ} 
 private theorem isOpen_strip (R : ℝ) : IsOpen {ξ : ℂ | |ξ.im| < R} :=
   isOpen_lt (continuous_abs.comp Complex.continuous_im) continuous_const
 
-private theorem iteratedDeriv_re_of_strip {U : ℂ → ℂ} {R : ℝ}
-    (hU : DifferentiableOn ℂ U {ξ : ℂ | |ξ.im| < R}) (hR : 0 < R) (j : ℕ) :
-    ∀ t : ℝ, iteratedDeriv j (fun s : ℝ => (U s).re) t = (iteratedDeriv j U t).re := by
-  induction j with
-  | zero =>
-    intro t
-    rfl
-  | succ j ih =>
-    intro t
-    have hopen := isOpen_strip R
-    have ht : (t : ℂ) ∈ {ξ : ℂ | |ξ.im| < R} := by
-      simp only [Set.mem_ofPred_eq, Complex.ofReal_im, abs_zero, hR]
-    have hdiff : DifferentiableAt ℂ (iteratedDeriv j U) t := by
-      rw [iteratedDeriv_eq_iterate]
-      exact (((hU.analyticOnNhd hopen).iterated_deriv j) _ ht).differentiableAt
-    rw [iteratedDeriv_succ, iteratedDeriv_succ]
-    have hfun : iteratedDeriv j (fun s : ℝ => (U s).re) = fun s : ℝ => (iteratedDeriv j U s).re :=
-      funext ih
-    rw [hfun]
-    exact hdiff.hasDerivAt.real_of_complex.deriv
-
 private theorem abs_iteratedDeriv_line_unit (h : HasStripExtension a C r) (x : E) {v : E}
     (hv : ‖v‖ = 1) (j : ℕ) (t : ℝ) :
     |iteratedDeriv j (fun ξ : ℝ => a (x + ξ • v)) t| ≤ C * j ! / r ^ j := by
   obtain ⟨U, R, hR, hU, hreal, hbound⟩ := h.exists_holomorphic x v hv
-  have hRpos : 0 < R := h.radius_pos.trans hR
   have hline : (fun ξ : ℝ => a (x + ξ • v)) = fun ξ : ℝ => (U ξ).re :=
     funext fun ξ => by rw [hreal, Complex.ofReal_re]
-  have hball : Metric.closedBall (t : ℂ) r ⊆ {ξ : ℂ | |ξ.im| < R} := fun ξ hξ => by
-    have him : |ξ.im| ≤ r := by
-      have h1 : |(ξ - t).im| ≤ ‖ξ - t‖ := Complex.abs_im_le_norm _
-      simp only [Complex.sub_im, Complex.ofReal_im, sub_zero, ← Complex.dist_eq] at h1
-      exact h1.trans (Metric.mem_closedBall.mp hξ)
-    exact him.trans_lt hR
-  rw [hline, iteratedDeriv_re_of_strip hU hRpos j t]
-  have hcauchy := Complex.norm_iteratedDeriv_le_of_forall_mem_sphere_norm_le j h.radius_pos
-    (hU.diffContOnCl_ball hball) fun ξ hξ => hbound ξ (by
-      have h1 : |(ξ - t).im| ≤ ‖ξ - t‖ := Complex.abs_im_le_norm _
-      simp only [Complex.sub_im, Complex.ofReal_im, sub_zero, ← Complex.dist_eq] at h1
-      exact h1.trans (Metric.mem_sphere.mp hξ).le)
-  exact ((Complex.abs_re_le_norm _).trans hcauchy).trans_eq (by ring)
+  have him {ξ : ℂ} (hξ : dist ξ t ≤ r) : |ξ.im| ≤ r := by
+    have h1 : |(ξ - t).im| ≤ ‖ξ - t‖ := Complex.abs_im_le_norm _
+    simp only [Complex.sub_im, Complex.ofReal_im, sub_zero, ← Complex.dist_eq] at h1
+    exact h1.trans hξ
+  rw [hline]
+  refine (Complex.abs_iteratedDeriv_re_le h.radius_pos
+    (hU.diffContOnCl_ball fun ξ hξ => (him (Metric.mem_closedBall.mp hξ)).trans_lt hR)
+    (fun ξ hξ => hbound ξ (him (Metric.mem_sphere.mp hξ).le)) j).trans_eq ?_
+  ring
 
 /-- Every line restriction `ξ ↦ a (x + ξ • v)` of a strip-analytic function is `ContDiff ℝ n`
 for every `n : WithTop ℕ∞` (including `∞` and `ω`). -/
@@ -336,44 +311,44 @@ theorem abs_sub_taylor_line_le (h : HasStripExtension a C r) (x : E) {v : E} (hv
   field_simp [hf, hr]
 
 private theorem abs_sub_taylor_line_pair (h : HasStripExtension a C r) (x : E) {v : E}
-    (hv : ‖v‖ = 1) (j : ℕ) {δ : ℝ} (hδ : 0 < δ) :
+    (hv : ‖v‖ = 1) (j : ℕ) (δ : ℝ) :
     let T (t : ℝ) : ℝ := ∑ i ∈ Finset.range (j + 1),
       iteratedDeriv i (fun ξ : ℝ => a (x + ξ • v)) 0 * t ^ i / (i ! : ℝ)
-    |a (x + δ • v) - T δ| ≤ C * (δ / r) ^ (j + 1) ∧
-      |a (x - δ • v) - T (-δ)| ≤ C * (δ / r) ^ (j + 1) := by
-  refine ⟨?_, ?_⟩
-  · simpa only [abs_of_pos hδ] using h.abs_sub_taylor_line_le x hv j δ
-  · have h1 := h.abs_sub_taylor_line_le x hv j (-δ)
-    rwa [neg_smul, ← sub_eq_add_neg, abs_neg, abs_of_pos hδ] at h1
+    |a (x + δ • v) - T δ| ≤ C * (|δ| / r) ^ (j + 1) ∧
+      |a (x - δ • v) - T (-δ)| ≤ C * (|δ| / r) ^ (j + 1) := by
+  refine ⟨h.abs_sub_taylor_line_le x hv j δ, ?_⟩
+  have h1 := h.abs_sub_taylor_line_le x hv j (-δ)
+  rwa [neg_smul, ← sub_eq_add_neg, abs_neg] at h1
 
 /-- Central difference quotient bound (Paper 4, Section 7.3, Lemma 7.12(a), p. 32):
-for `‖v‖ = 1` and `δ > 0`, `|(a(x + δ v) - a(x - δ v)) / (2δ) - ∂_v a(x)| ≤ (C / r³) δ²`. -/
+for `‖v‖ = 1` and `δ ≠ 0`, `|(a(x + δ v) - a(x - δ v)) / (2δ) - ∂_v a(x)| ≤ (C / r³) δ²`. -/
 theorem abs_centralDiff_sub_deriv_le (h : HasStripExtension a C r) (x : E) {v : E}
-    (hv : ‖v‖ = 1) {δ : ℝ} (hδ : 0 < δ) :
+    (hv : ‖v‖ = 1) {δ : ℝ} (hδ : δ ≠ 0) :
     |(a (x + δ • v) - a (x - δ • v)) / (2 * δ) -
         deriv (fun ξ : ℝ => a (x + ξ • v)) 0| ≤ C / r ^ 3 * δ ^ 2 := by
   let T (t : ℝ) : ℝ := ∑ i ∈ Finset.range 3,
     iteratedDeriv i (fun ξ : ℝ => a (x + ξ • v)) 0 * t ^ i / (i ! : ℝ)
-  obtain ⟨hfwd, hbwd⟩ := h.abs_sub_taylor_line_pair x hv 2 hδ
+  obtain ⟨hfwd, hbwd⟩ := h.abs_sub_taylor_line_pair x hv 2 δ
   have hodd : T δ - T (-δ) = 2 * δ * deriv (fun ξ : ℝ => a (x + ξ • v)) 0 := by
     simp only [T, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add,
       iteratedDeriv_one, Nat.factorial]
     ring
-  have h2δ : 0 < 2 * δ := by positivity
+  have h2δ : 0 < 2 * |δ| := by positivity
   calc |(a (x + δ • v) - a (x - δ • v)) / (2 * δ) -
           deriv (fun ξ : ℝ => a (x + ξ • v)) 0|
       = |(a (x + δ • v) - T δ - (a (x - δ • v) - T (-δ))) / (2 * δ)| := by
           congr 1
           rw [sub_sub_sub_comm, hodd]
-          field_simp [h2δ.ne']
-    _ ≤ (|a (x + δ • v) - T δ| + |a (x - δ • v) - T (-δ)|) / (2 * δ) := by
-          rw [abs_div, abs_of_pos h2δ]
+          field_simp [hδ]
+    _ ≤ (|a (x + δ • v) - T δ| + |a (x - δ • v) - T (-δ)|) / (2 * |δ|) := by
+          rw [abs_div, abs_mul, abs_two]
           exact div_le_div_of_nonneg_right (abs_sub _ _) h2δ.le
-    _ ≤ (C * (δ / r) ^ 3 + C * (δ / r) ^ 3) / (2 * δ) :=
+    _ ≤ (C * (|δ| / r) ^ 3 + C * (|δ| / r) ^ 3) / (2 * |δ|) :=
           div_le_div_of_nonneg_right (add_le_add hfwd hbwd) h2δ.le
     _ = C / r ^ 3 * δ ^ 2 := by
           have hr : r ≠ 0 := h.radius_pos.ne'
-          field_simp [hδ.ne', hr]
+          rw [← sq_abs δ]
+          field_simp [abs_ne_zero.mpr hδ, hr]
           ring
 
 /-- Small oscillation forces small first derivative (Paper 4, Section 7.3, Proposition 7.13(a)):
@@ -431,7 +406,8 @@ theorem abs_second_deriv_le_of_oscillation (h : HasStripExtension a C r) (x : E)
   have hδsq : δ ^ 2 = r ^ 2 * √ε := by rw [mul_pow, Real.sq_sqrt (Real.sqrt_nonneg ε)]
   let T (t : ℝ) : ℝ := ∑ i ∈ Finset.range 4,
     iteratedDeriv i (fun ξ : ℝ => a (x + ξ • v)) 0 * t ^ i / (i ! : ℝ)
-  obtain ⟨hfwd, hbwd⟩ := h.abs_sub_taylor_line_pair x hv 3 hδ
+  obtain ⟨hfwd, hbwd⟩ := h.abs_sub_taylor_line_pair x hv 3 δ
+  rw [abs_of_pos hδ] at hfwd hbwd
   have heven : (T δ + T (-δ)) / 2 - a x =
       1 / 2 * iteratedDeriv 2 (fun ξ : ℝ => a (x + ξ • v)) 0 * δ ^ 2 := by
     simp only [T, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add,
