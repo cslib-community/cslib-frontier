@@ -23,10 +23,9 @@ Non-vacuous concrete finite-security checks for
   `advantage = 0`, at both `C = ∅` and `C = {(0 : Fin 1)}`) contrasted with `q = 2` concrete
   separations (`7 / 8` at `outLen 2 = 3`, `1` for `flipROProto` at `1 ≤ outLen 2`) and `< 1`
   threshold refutations;
-* `ProgrammableROConcrete` unprivileged `.program` denial (`progRO_outside_program_eq_false`),
-  `localProgROProto` vs. `localProgRODriftProto` `1 / 3 < 1` concrete emulation/sharpness at
-  `Val := Fin 3`, authenticated `progROReinstallProto` emulation and disjoint-session composition,
-  and `1`-vs-`2` authenticated separations (`0` at `q = 1`, `2 / 3` and `1` at `q = 2`).
+* `ProgrammableROConcrete` plain-UC local realization and `1 / 3 < 1` drift sharpness at
+  `Val := Fin 3`, authenticated `progROReinstallProto` emulation and tight composition, and
+  `1`-vs-`2` authenticated separations (`0` at `q = 1`, `2 / 3` and `1` at `q = 2`).
 -/
 
 set_option linter.privateModule false
@@ -282,10 +281,11 @@ open Cslib.Crypto.Protocols.UC.GlobalPort
 open Cslib.Crypto.Protocols.UC.Computational
 open Cslib.Crypto.Protocols.UC.ProgrammableRO
 
-private def progROUnboundedProfile (Val : Type) :
-    ConcreteProfile 1 Bool Val Unit Unit Unit Unit Unit where
-  adversary := fun _ => True
-  tester := fun _ _ _ _ _ _ => True
+private def progROCallProfile :
+    ConcreteProfile 1 Bool (Fin 3) Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit) ℕ
+    where
+  adversary := fun A => ∀ κ C, (A κ C).IsBounded 1
+  tester := fun κ q _ _ Z _ => OracleComp.IsQueryBounded (Z κ []) q
 
 private def progRORelayHybrid :
     GlobalHybridProtocol 1 Bool (Fin 3) Unit Unit Bool (Fin 3)
@@ -302,14 +302,6 @@ private def progRORelayHybrid :
           return (v, ())
         | .inr () => pure ((), ()) }
 
-private theorem progRORelayHybrid_polyBounded : progRORelayHybrid.PolyBounded 1 := by
-  intro κ C
-  rw [Polynomial.eval_one]
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q _ => ?_⟩
-  rcases q with ⟨i, x⟩ | ⟨⟩
-  · exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  · exact OracleComp.IsCostBounded.pure _ _
-
 private def progROOneQueryGlobalEnv :
     GlobalEnvironment 1 Bool (Fin 3) (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)
       (Stamped (Position Bool 1) (Reply Bool (fun _ : Bool => Fin 3))) :=
@@ -324,35 +316,35 @@ private theorem progROOneQueryGlobalEnv_bounded (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (progROOneQueryGlobalEnv κ z) 1 :=
   (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
-private theorem progRO_part3_drift_sharpness
-    (A S : ExecAdversary 1 Bool (Fin 3) Unit Unit Unit Unit) :
-    let p := progROUnboundedProfile (Fin 3)
-    let f : Fin 3 → Fin 3 := fun v => v + 1
+private theorem progRO_part3_drift_sharpness :
+    let p := progROCallProfile
+    let A₀ := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)
     ConcreteEmulates p p (localProgROProto Bool (Fin 3)) (indepTypedROFunc Bool (Fin 3)).toProtocol
         (fun _ r => r) (fun _ _ => 0) ∧
       ConcreteEmulates p p (localProgROProto Bool (Fin 3))
-        (localProgRODriftProto Bool (Fin 3) false 0 f) (fun _ r => r) (fun _ _ => 1 / 3) ∧
-      advantage (localProgROProto Bool (Fin 3)) (localProgRODriftProto Bool (Fin 3) false 0 f)
-        A S ∅ (localProgRODriftCheckEnv Bool (Fin 3) false) 2 [] = 1 / 3 ∧
+        (localProgRODriftProto Bool (Fin 3) false 0 1) (fun _ r => r) (fun _ _ => 1 / 3) ∧
+      advantage (localProgROProto Bool (Fin 3)) (localProgRODriftProto Bool (Fin 3) false 0 1)
+        A₀ A₀ ∅ (localProgRODriftCheckEnv Bool (Fin 3) false) 2 [] = 1 / 3 ∧
       ¬ ConcreteWitness p p (localProgROProto Bool (Fin 3))
-        (localProgRODriftProto Bool (Fin 3) false 0 f)
-        A S (fun _ r => r) (fun _ _ => 1 / 4) := by
+        (localProgRODriftProto Bool (Fin 3) false 0 1)
+        A₀ A₀ (fun _ r => r) (fun _ _ => 1 / 4) := by
   dsimp only
   have hval : (Fintype.card (Fin 3) : ℝ≥0)⁻¹ = (1 / 3 : ℝ≥0) := by norm_num
   have hlt : (1 / 4 : ℝ≥0) < (Fintype.card (Fin 3) : ℝ≥0)⁻¹ := by
     rw [hval]
     norm_num
-  have hf : (0 : Fin 3) + 1 ≠ 0 := by decide
-  refine ⟨localProgROProto_concreteEmulates_indepTypedROFunc Bool (Fin 3)
-      (fun _ => id) (fun _ _ _ _ _ _ _ _ => trivial),
+  have hv : (1 : Fin 3) ≠ 0 := by decide
+  have htest :
+      progROCallProfile.tester 2 2
+        (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)) ∅
+        (localProgRODriftCheckEnv Bool (Fin 3) false) (fun _ => pure []) :=
+    localProgRODriftCheckEnv_isQueryBounded Bool (Fin 3) false 2 []
+  refine ⟨localProgROProto_concreteEmulates_indepTypedROFunc Bool (Fin 3) progROCallProfile,
     ?_,
-    (localProgROProto_drift_advantage_eq Bool (Fin 3) false 0 _ hf A S 2 []).trans hval,
-    not_concreteWitness_localProgRO_drift_of_lt (p := progROUnboundedProfile (Fin 3))
-      (t := progROUnboundedProfile (Fin 3)) Bool (Fin 3) false 0 _ hf A S 2 () trivial hlt⟩
-  convert localProgROProto_concreteEmulates_drift
-    (p := progROUnboundedProfile (Fin 3)) (t := progROUnboundedProfile (Fin 3))
-    (Φ := fun _ r => r) Bool (Fin 3) false 0 (fun v => v + 1)
-    (fun _ => id) (fun _ _ _ _ _ _ _ _ => trivial) using 2
+    (localProgROProto_drift_advantage_eq Bool (Fin 3) false 0 1 hv _ _ 2 []).trans hval,
+    not_concreteWitness_localProgRO_drift_of_lt (p := progROCallProfile)
+      (t := progROCallProfile) Bool (Fin 3) false 0 1 hv _ _ 2 2 htest hlt⟩
+  convert localProgROProto_concreteEmulates_drift Bool (Fin 3) false 0 1 progROCallProfile using 2
   simp only [hval]
 
 private theorem progRO_part4_auth_and_separations :
@@ -367,9 +359,7 @@ private theorem progRO_part4_auth_and_separations :
           (progROReinstallProto Bool (Fin 3) true D rfl fun _ => rfl))
         (GlobalPort.compose progRORelayHybrid
           (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
-        (Polynomial.X * (Polynomial.X.comp (Polynomial.X + 1) + 1 + 2) +
-          (Polynomial.X.comp (Polynomial.X + 1) + 1 + 1))
-        (fun _ _ _ => 0) ∧
+        Polynomial.X (fun _ _ _ => 0) ∧
       (∀ C : Finset (Fin 1),
         gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
           (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
@@ -438,8 +428,7 @@ private theorem progRO_part4_auth_and_separations :
   have hlt1 : (3 / 4 : ℝ≥0) < 1 := by norm_num
   have hf : ∀ v : Fin 3, v + 1 ≠ v := by decide
   refine ⟨progROReinstall_authEmulatesWithin true _ rfl fun _ => rfl,
-    progROReinstall_compose_sessions (by decide : (true : Bool) ≠ false) progRORelayHybrid
-      progRORelayHybrid_polyBounded,
+    progROReinstall_compose true _ _ rfl (fun _ => rfl) progRORelayHybrid,
     fun C =>
       ⟨progRO_auth_indep_within_one_eq_zero true _ (fun _ => rfl) C progROOneQueryGlobalEnv 2 []
           (progROOneQueryGlobalEnv_bounded 2 []),
@@ -452,12 +441,10 @@ private theorem progRO_part4_auth_and_separations :
         (gAdvantage_progROReader_freshProg_eq true false _ rfl rfl _ S 2 []).trans
           hval,
         gAdvantage_progROReader_derangeProg_eq true false _ rfl rfl _ hf _ S 2 [],
-        not_gIndistinguishableWithin_progROReader_indepTypedRO true false _ (fun _ => rfl) S 2
-          hlt23⟩,
-    not_authEmulatesWithin_progROReader_indepTypedRO true false _ (fun _ => rfl) 2 hlt23,
-    not_authEmulatesWithin_progROReader_freshProg true false _ rfl rfl 2 hlt23,
-    not_authEmulatesWithin_progROReader_derangeProg true false _ rfl rfl _ hf 2
-      hlt1⟩
+        not_gIndistinguishableWithin_progROReader_indepTypedRO true _ (fun _ => rfl) S 2 hlt23⟩,
+    not_authEmulatesWithin_progROReader_indepTypedRO true _ (fun _ => rfl) 2 hlt23,
+    not_authEmulatesWithin_progROReader_freshProg true _ rfl rfl 2 hlt23,
+    not_authEmulatesWithin_progROReader_derangeProg true _ rfl rfl _ hf 2 hlt1⟩
 
 end ProgrammableROChecks
 

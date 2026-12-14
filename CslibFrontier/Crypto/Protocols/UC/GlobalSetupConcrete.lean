@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Concrete-security (`Game.IndistinguishableWithin`) global-setup UC transfers
@@ -53,8 +54,10 @@ All theorems are original library infrastructure in the **statistical, call-boun
   `Cslib.Crypto.Protocols.UC.gEmulatesWithin_of_game`,
   `Cslib.Crypto.Protocols.UC.gEmulates_of_game`: bridges with `GEmulatesDummyWithin`,
   `GEmulatesWithin`, `GEmulatesDummy`, and `GEmulates`.
-* `Cslib.Crypto.Protocols.UC.eval_run_eq_of_probQueryBounded_one`: `1`-query minimality helper
-  for closed machines with agreeing single-query marginals.
+* `Cslib.Crypto.Protocols.UC.globalExec_isQueryBounded_of_run`: tight factor-`1` `GlobalExec`
+  call-budget lift for any global setup whose `run` preserves `OracleComp.IsQueryBounded`.
+* `Cslib.Crypto.Protocols.UC.gAdvantage_within_one_eq_zero_of_handle_fst`: `1`-query minimality
+  helper for two pure-init global protocols whose initial party and network marginals agree.
 * `Cslib.Crypto.Protocols.UC.not_gIndistinguishableWithin_coinSetup`: concrete `1 / 2`
   global-setup non-programmability separation against `coinSetup`.
 -/
@@ -348,49 +351,89 @@ theorem not_gIndistinguishableWithin_coinSetup
   rw [hEq, gAdvantage_coinSetup_eq_half] at hle
   exact not_lt_of_ge hle hε
 
-/-- Helper for `1`-query minimality: two pure-init closed machines whose single-query marginals
-agree induce identical distributions on every `1`-external-query program
-(`ProbOracleComp.IsQueryBounded · 1`, allowing arbitrary private coins). -/
-theorem eval_run_eq_of_probQueryBounded_one {ιE : Type} {E : ιE → Type}
-    (M₁ M₂ : Machine OracleSpec.empty E) (s₁₀ : M₁.State) (s₂₀ : M₂.State)
-    (hi₁ : M₁.init = pure s₁₀) (hi₂ : M₂.init = pure s₂₀)
-    (h1 : ∀ q,
-      (Machine.closeEval ((M₁.handle q).run s₁₀)).map Prod.fst =
-        (Machine.closeEval ((M₂.handle q).run s₂₀)).map Prod.fst)
-    {α : Type} (prog : ProbOracleComp E α) (hp : ProbOracleComp.IsQueryBounded prog 1) :
-    (M₁.run prog).eval = (M₂.run prog).eval := by
-  have hrun : ∀ {n : ℕ} {p : ProbOracleComp E α},
-      ProbOracleComp.IsQueryBounded p n → n ≤ 1 →
-      (Machine.closeEval (M₁.runFrom p s₁₀)).map Prod.fst =
-        (Machine.closeEval (M₂.runFrom p s₂₀)).map Prod.fst := by
-    intro n p hn hle
-    induction hn with
-    | pure a m => simp
-    | liftBind q cont m hcont ih =>
-      rcases q with k | qE
-      · simp only [Sum.elim_inl, Nat.add_zero] at hle
-        erw [Machine.runFrom_bind, Machine.runFrom_query_inl, bind_map_left, Machine.runFrom_bind,
-          Machine.runFrom_query_inl, bind_map_left]
-        simp only [Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
-        congr 1 with a : 1
-        exact ih a hle
-      · simp only [Sum.elim_inr] at hle
-        have hm : m = 0 := by omega
-        subst hm
-        erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_bind,
-          Machine.runFrom_query]
-        simp only [Machine.closeEval_bind, PMF.map_bind]
-        have hf : ∀ (M : Machine OracleSpec.empty E) (s₀ : M.State),
-            ((Machine.closeEval ((M.handle qE).run s₀)).bind fun y =>
-              (Machine.closeEval (M.runFrom (cont y.1) y.2)).map Prod.fst) =
-            ((Machine.closeEval ((M.handle qE).run s₀)).map Prod.fst).bind fun r =>
-              (Machine.closeEval (M₁.runFrom (cont r) s₁₀)).map Prod.fst := fun M s₀ => by
-          rw [PMF.bind_map]
-          congr 1 with y : 1
-          rw [Function.comp_apply, Machine.closeEval_runFrom, Machine.closeEval_runFrom]
-          exact ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero _ _ (hcont y.1) y.2 s₁₀
-        rw [hf M₁ s₁₀, hf M₂ s₂₀, h1 qE]
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval, hi₁, hi₂]
-  simpa only [ProbComp.eval_pure, PMF.pure_bind] using hrun hp le_rfl
+/-- Tight factor-`1` call-budget lift for `GlobalExec` against any global setup `G` whose
+`(G κ).run` preserves `OracleComp.IsQueryBounded`. -/
+theorem globalExec_isQueryBounded_of_run (G : GlobalSetup GSpec)
+    (π : GlobalProtocol n In Out NetQ NetR GSpec)
+    (A : GlobalExecAdversary n In Out NetQ NetR AdvQ AdvR GSpec)
+    (C : Finset (Fin n)) (Z : GlobalEnvironment n In Out AdvQ AdvR GSpec)
+    {κ qπ qA qZ : ℕ} {z : List Bool}
+    (hG : ∀ (p : ProbOracleComp GSpec Bool) {m : ℕ},
+      OracleComp.IsQueryBounded p m → OracleComp.IsQueryBounded ((G κ).run p) m)
+    (hπ : (π κ C).IsBounded qπ) (hA : (A κ C).IsBounded qA)
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (GlobalExec G π A C Z κ z)
+      (ucAbsorbBound (ucAbsorbBound qZ qA) qπ) := by
+  rw [gExec_eq_gExec_dummy, gExec_dummyAdversary]
+  refine hG _ ((Machine.isQueryBounded_link
+    (isBounded_shareRight ((isBounded_routeCorrupt C hπ).mono (Nat.le_succ qπ)))
+    (gAbsorbAdversary_isBounded_at C hA hZ)).mono (le_of_eq ?_))
+  dsimp only [ucAbsorbBound]
+
+/-- `1`-query minimality for global setups: if `G`, `π₁`, and `π₂` have pure initial states and
+their initial single-activation party and network answer marginals agree, then every
+`1`-external-query environment (`ProbOracleComp.IsQueryBounded · 1`, allowing arbitrary private
+coins) has `0` distinguishing advantage against `gDummyAdversary`. -/
+theorem gAdvantage_within_one_eq_zero_of_handle_fst
+    (G : GlobalSetup GSpec) (π₁ π₂ : GlobalProtocol n In Out NetQ NetR GSpec)
+    (C : Finset (Fin n)) (κ : ℕ)
+    (s₁₀ : (π₁ κ C).State) (s₂₀ : (π₂ κ C).State) (sG₀ : (G κ).State)
+    (hi₁ : (π₁ κ C).init = pure s₁₀) (hi₂ : (π₂ κ C).init = pure s₂₀)
+    (hiG : (G κ).init = pure sG₀)
+    (hparty : ∀ i x,
+      (Machine.closeEval ((G κ).runFrom (((π₁ κ C).handle (.inl (i, x))).run s₁₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst) =
+        (Machine.closeEval ((G κ).runFrom (((π₂ κ C).handle (.inl (i, x))).run s₂₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst))
+    (hnet : ∀ u,
+      (Machine.closeEval ((G κ).runFrom (((π₁ κ C).handle (.inr u)).run s₁₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst) =
+        (Machine.closeEval ((G κ).runFrom (((π₂ κ C).handle (.inr u)).run s₂₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst))
+    (Z : GlobalEnvironment n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) GSpec)
+    (z : List Bool) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) 1) :
+    gAdvantage G π₁ π₂ (gDummyAdversary n _ _ _) (gDummyAdversary n _ _ _) C Z κ z = 0 := by
+  let M₁ := (shareRight (routeCorrupt C (π₁ κ C))).comp (G κ)
+  let M₂ := (shareRight (routeCorrupt C (π₂ κ C))).comp (G κ)
+  have hinit₁ : M₁.init = pure (s₁₀, sG₀) := by
+    simp only [M₁, Machine.comp, shareRight, routeCorrupt, hi₁, hiG, pure_bind]
+  have hinit₂ : M₂.init = pure (s₂₀, sG₀) := by
+    simp only [M₂, Machine.comp, shareRight, routeCorrupt, hi₂, hiG, pure_bind]
+  have h1 : ∀ q,
+      (Machine.closeEval ((M₁.handle q).run (s₁₀, sG₀))).map Prod.fst =
+        (Machine.closeEval ((M₂.handle q).run (s₂₀, sG₀))).map Prod.fst := fun q => by
+    erw [Machine.closeEval_comp_handle, Machine.closeEval_comp_handle, PMF.map_comp, PMF.map_comp]
+    rcases q with ⟨⟨i, x⟩ | ⟨⟨i, x⟩ | u⟩⟩ | g
+    · by_cases hi : i ∈ C
+      · simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
+        erw [StateT.run_pure, StateT.run_pure, Machine.runFrom_pure, Machine.runFrom_pure,
+          Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+        rfl
+      · simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
+        exact hparty i x
+    · by_cases hi : i ∈ C
+      · simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
+        erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
+          Machine.closeEval_map, Machine.closeEval_map]
+        have h' := congrArg (PMF.map (Sum.inl : Option Out → Option Out ⊕ NetR)) (hparty i x)
+        simp only [PMF.map_comp] at h' ⊢
+        erw [h']
+        rfl
+      · simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
+        erw [StateT.run_pure, StateT.run_pure, Machine.runFrom_pure, Machine.runFrom_pure,
+          Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+        rfl
+    · simp only [shareRight, routeCorrupt, routeNet]
+      erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
+        Machine.closeEval_map, Machine.closeEval_map]
+      have h' := congrArg (PMF.map (Sum.inr : NetR → Option Out ⊕ NetR)) (hnet u)
+      simp only [PMF.map_comp] at h' ⊢
+      erw [h']
+      rfl
+    · uc_norm [shareRight, StateT.lift, StateT.run]
+  have heq := Machine.eval_run_eq_of_probQueryBounded_one M₁ M₂ (s₁₀, sG₀) (s₂₀, sG₀)
+    hinit₁ hinit₂ h1 hZ
+  erw [gAdvantage, gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp,
+    ← Machine.run_comp, heq, Game.advantage_self]
 
 end Cslib.Crypto.Protocols.UC
