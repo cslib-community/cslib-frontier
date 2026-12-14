@@ -8,33 +8,26 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSim
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.BindFailure
 
 /-!
-# Call-Budget Bounds, Kernel Bridges, and Both-Corrupt Proof for `hComMulSim`
+# Call-Budget Bounds, Kernel Bridge, and Both-Corrupt Proof for `hComMulSim`
 
 This module establishes the shared structural properties of `hComMulSim cap` used across all four
 static corruption regimes:
 
 * Constant call budget `(hComMulSim cap).PolyBounded 4`.
-* Exact and budgeted kernel bridges (`eval_exec_hComMul_of_kernel`,
-  `closeTo_exec_hComMul_of_kernel`) into `hComMulRealEager`.
+* Exact kernel bridge (`eval_exec_hComMul_of_kernel`) into `hComMulRealEager`.
 * Ideal-functionality oracle evaluation lemmas (`runFrom_fHComMul_qIdealParty`,
   `runFrom_fHComMul_qIdealBack`, `runFrom_fHComMul_qIdealHComBack`).
 * Exact `0`-error simulation for both-corrupt executions (`eval_exec_hComMul_bothCorrupt`).
-* Shared bad-event statistical closeness helpers (`closeTo_bind_of_bad`,
-  `toOuterMeasure_uniformList_singleton_le`).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.hComMulSim_polyBounded`: `(hComMulSim cap).PolyBounded 4`.
-* `Cslib.Crypto.Protocols.UC.eval_exec_hComMul_of_kernel`,
-  `Cslib.Crypto.Protocols.UC.closeTo_exec_hComMul_of_kernel`: kernel bridges into
+* `Cslib.Crypto.Protocols.UC.eval_exec_hComMul_of_kernel`: exact kernel bridge into
   `hComMulRealEager`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_hComMul_bothCorrupt`: exact `0`-error simulation when
   `0 ∈ C ∧ 1 ∈ C`.
@@ -44,8 +37,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Polynomial Cslib.BitString Cslib.Probability
-open scoped ENNReal
+open Polynomial Cslib.BitString
 
 /-! ### Constant call-budget bound (`≤ 4`) for `hComMulSim cap` -/
 
@@ -245,35 +237,6 @@ theorem eval_exec_hComMul_of_kernel (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
     (execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C) Inv μ hstep hkeep hinit hInv0
     (Z κ z)
 
-/-- Budgeted statistical closeness between `hComMulProtocol cap` (with `dummyAdversary`) and
-`fHComMul cap` (with `hComMulSim cap`) from a state kernel into `hComMulRealEager`. -/
-theorem closeTo_exec_hComMul_of_kernel (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (Inv : HComMulSimState × HComMulState → Prop)
-    (μ : HComMulSimState × HComMulState → PMF HComMulRealState)
-    (budget : HComMulSimState × HComMulState → ℝ≥0∞) (δ : ℝ≥0∞)
-    (hinit : (hComMulRealEager cap κ C).init.eval =
-      (execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).init.eval.bind μ)
-    (hInv0 : ∀ s ∈ (execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).init.eval.support,
-      Inv s ∧ budget s ≤ δ)
-    (hstep : ∀ q s (k₁ : HComMulExecSpec q × HComMulRealState → PMF Bool)
-      (k₂ : HComMulExecSpec q × (HComMulSimState × HComMulState) → PMF Bool), Inv s →
-      (∀ r s', Inv s' → CloseTo ((μ s').bind fun t => k₁ (r, t)) (k₂ (r, s')) (budget s')) →
-      CloseTo
-        ((μ s).bind fun t =>
-          (Machine.closeEval (((hComMulRealEager cap κ C).handle q).run t)).bind k₁)
-        ((Machine.closeEval
-          (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run s)).bind k₂)
-        (budget s))
-    (Z : Environment 2 HComMulInput HComMulOutput
-      (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
-      (RoutedNetR HComMulOutput HComMulCompNetR)) (z : List Bool) :
-    CloseTo (exec (hComMulProtocol cap) (dummyAdversary 2 _ _) C Z κ z).eval
-      (exec (fHComMul cap).toProtocol (hComMulSim cap) C Z κ z).eval δ := by
-  rw [eval_exec_hComMul_eq_eager]
-  exact Machine.closeTo_eval_run_of_kernel (hComMulRealEager cap κ C)
-    (execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C) Inv μ budget δ (Z κ z)
-    hinit hInv0 hstep
-
 theorem runFrom_fHComMul_qIdealParty (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : HComMulInput) (sF : HComMulState) :
     (corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom (liftNet (qIdealParty i x)) sF =
@@ -418,22 +381,6 @@ theorem runFrom_fHComMul_qIdealHComBack (cap : ℕ → ℕ) (κ : ℕ) (C : Fins
     runFrom_fHComMul_qIdealBack_hcomAnd cap κ C bq sF, pure_bind]
   rfl
 
-/-- Bad-event statistical-closeness lift across `PMF.bind`: if `f a` and `g a` are `δ`-close on
-all `a ∈ μ.support \ bad`, then `μ.bind f` and `μ.bind g` are `(μ.toOuterMeasure bad + δ)`-close.
--/
-theorem closeTo_bind_of_bad {α β : Type*} (μ : PMF α) (bad : Set α)
-    {f g : α → PMF β} {δ : ℝ≥0∞} (h : ∀ a ∈ μ.support, a ∉ bad → CloseTo (f a) (g a) δ) :
-    CloseTo (μ.bind f) (μ.bind g) (μ.toOuterMeasure bad + δ) := fun E => by
-  have hle := Cslib.Probability.PMF.toOuterMeasure_bind_le_add_of_le μ f g E E bad δ
-    fun a ha hnb => h a ha hnb E
-  simpa only [add_assoc, add_comm δ] using hle
-
-/-- A single target list has probability at most `2⁻¹ ^ n` under `uniformList n`. -/
-theorem toOuterMeasure_uniformList_singleton_le (n : ℕ) (target : List Bool) :
-    (uniformList n).toOuterMeasure {target} ≤ (2 : ℝ≥0∞)⁻¹ ^ n := by
-  rw [PMF.toOuterMeasure_apply_singleton, ← ENNReal.inv_pow]
-  simpa only [one_div] using uniformList_apply_le n target
-
 /-! ### Exact `0`-error simulation when both parties are corrupted (`0 ∈ C ∧ 1 ∈ C`) -/
 
 theorem routedPure_hcomAnd_inl_of_mem {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C)
@@ -467,7 +414,7 @@ theorem hcomAnd_stepInput_snd_query (i : Fin 2) (h : HComAndState) :
   · simp [HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver]
   · simp [HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver]
   · simp only [HComAndState.stepInput]
-    cases h.andSlots (1 - i) idD <;> simp
+    cases h.andSlots (1 - i) idD <;> dsimp only
     split_ifs <;> rfl
 
 theorem hcomAnd_stepBackdoor_fst_none (h : HComAndState) :

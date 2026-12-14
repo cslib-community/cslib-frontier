@@ -57,9 +57,9 @@ party's subroutine ports. Every activation makes at most `4 * κ + 8` calls (ind
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.MulOTSID`, `HComMulSubIn`, `HComMulSubOut`, `HComMulIdealNQ`,
-  `HComMulIdealNR`, `MulNetQ`, `MulNetR`, `MulP0State`, `MulP1State`, `HComMulHybridState`:
-  subroutine interfaces, outer network ports, and isolated party states.
+* `Cslib.Crypto.Protocols.UC.HComMulSubIn`, `HComMulSubOut`, `HComMulIdealNQ`,
+  `HComMulIdealNR`, `CheckLoopRes`: heterogeneous subroutine port interfaces and check-loop
+  result type.
 * `Cslib.Crypto.Protocols.UC.hComMulHybrid`, `hComMulIdealSubs`, `hComMulProtocol`: the
   two-session heterogeneous hybrid protocol and its composition with ideal `(fHComAnd,
   fotFixedLen.multiSession)`.

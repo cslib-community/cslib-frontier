@@ -75,9 +75,6 @@ def HComMulOutput.toAnd? : HComMulOutput → Option HComAndOutput
   | .aborted => some .aborted
   | .mulShare _ _ => none
 
-theorem HComAndOutput.toMul_toAnd? (o : HComAndOutput) : o.toMul.toAnd? = some o := by
-  cases o <;> rfl
-
 theorem option_map_toMul_bind_toAnd? (o : Option HComAndOutput) :
     (o.map HComAndOutput.toMul).bind HComMulOutput.toAnd? = o := by
   cases o with

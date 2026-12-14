@@ -26,6 +26,8 @@ committed-multiplication protocol `hComMulProtocol` and its UC simulation proofs
 * `Cslib.Crypto.Protocols.UC.linY1`, `linA1`, `linY2`, `linA2`, `linB2`, `linD`, `linE`,
   `linCheckU`, `linCheckV`: linear-opening index lists for checks and Beaver consumption.
 * `Cslib.Crypto.Protocols.UC.xorRange`, `allNat`: finite XOR and universal-check helpers.
+* `Cslib.Crypto.Protocols.UC.MulOTSID`, `MulNetQ`, `MulNetR`, `MulP0State`, `MulP1State`,
+  `HComMulHybridState`: OT session identifiers, outer network ports, and isolated party states.
 
 ## Main results
 
@@ -34,8 +36,7 @@ committed-multiplication protocol `hComMulProtocol` and its UC simulation proofs
 * `Cslib.Crypto.Protocols.UC.slotR_lt`, `slotMaskR_lt`, `slotMaskU_lt`, `slotChoiceC_lt`,
   `slotRecvV_lt` and `*_ge`, `*_inj`, `*_ne_*`: exact range, injectivity, and disjointness.
 * `Cslib.Crypto.Protocols.UC.xorBits_linY1` … `xorBits_linCheckV`: closed-form XOR evaluations.
-* `Cslib.Crypto.Protocols.UC.mulCheck_complete`, `mulCheck_sound_unique`, `beaver_complete`:
-  algebraic completeness and soundness laws for linear checks and Beaver multiplication.
+* `Cslib.Crypto.Protocols.UC.beaver_complete`: exact algebraic Beaver multiplication identity.
 -/
 
 @[expose] public section
@@ -506,28 +507,6 @@ theorem xorBits_linCheckV (bits : ℕ → Option Bool) (c κ mId idV : ℕ) (d :
         (bits idV).getD false) := by
   cases d <;>
     simp [linCheckV, xorBits_append, xorBits_map_range, xorBits_singleton]
-
-/-- Exact completeness of the linear check equation: when `v₀ = u₀ ^^ (R && c)` and
-`vₜ = uₜ ^^ (r && c)`, the receiver's recomputed bit `vₜ ^^ (e && v₀) ^^ ((rₜ ^^ (e && R)) && c)`
-equals the sender's opened bit `uₜ ^^ (e && u₀)`. -/
-theorem mulCheck_complete (R r u₀ uₜ c e : Bool) :
-    let v₀ := u₀ ^^ (R && c)
-    let vₜ := uₜ ^^ (r && c)
-    let y := r ^^ (e && R)
-    let A := uₜ ^^ (e && u₀)
-    ((vₜ ^^ (e && v₀)) ^^ (y && c)) = A := by
-  cases R <;> cases r <;> cases u₀ <;> cases uₜ <;> cases c <;> cases e <;> rfl
-
-/-- Exact soundness uniqueness of the linear check: if `Δ₀ = u₀ ^^ v₀ ^^ (R && c) = true`, then
-for fixed `(R, r, u₀, uₜ, v₀, vₜ, c)` at most one challenge bit `e ∈ Bool` satisfies
-`A = vₜ ^^ (e && v₀) ^^ (y && c)`. -/
-theorem mulCheck_sound_unique {R r u₀ uₜ v₀ vₜ c e₁ e₂ : Bool}
-    (hbad : (u₀ ^^ v₀) ≠ (R && c))
-    (h1 : ((vₜ ^^ (e₁ && v₀)) ^^ ((r ^^ (e₁ && R)) && c)) = (uₜ ^^ (e₁ && u₀)))
-    (h2 : ((vₜ ^^ (e₂ && v₀)) ^^ ((r ^^ (e₂ && R)) && c)) = (uₜ ^^ (e₂ && u₀))) :
-    e₁ = e₂ := by
-  cases R <;> cases r <;> cases u₀ <;> cases uₜ <;> cases v₀ <;> cases vₜ <;> cases c <;>
-    cases e₁ <;> cases e₂ <;> simp_all
 
 /-- Exact Beaver multiplication identity: if `U ^^ V = R && C`, `d = a ^^ R`, and `e = b ^^ C`,
 then `(U ^^ (e && R) ^^ (d && e)) ^^ (V ^^ (d && C)) = (a && b)`. -/

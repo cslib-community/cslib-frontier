@@ -35,10 +35,14 @@ committed-AND operations of `fHComAnd cap`, plus cross-party multiplication sess
   - when `0 ∈ C`, `u := corruptShare` and `v := u ^^ (a && b)`;
   - when `0 ∉ C` and `1 ∈ C`, `v := corruptShare` and `u := v ^^ (a && b)`.
 * Per-party `commitMulOut mId i` commits party `i`'s computed share (`u` for `i = 0`, `v` for
-  `i = 1`) into bank `i`'s output slot (`idU` or `idV`) when unused, so subsequent `openLin`,
-  `proveAnd`, or `reqMul` calls can immediately reference the committed share.
+  `i = 1`) into bank `i`'s output slot (`idU` or `idV`) when unused and records
+  `MulSlot.outCommitted i = true`, so subsequent `openLin`, `proveAnd`, or `reqMul` calls can
+  immediately reference the committed share.
 * Per-party `deliverMul mId i` marks `mId` delivered to undelivered, non-aborted party `i` once
-  both `idU` (bank `0`) and `idV` (bank `1`) hold the computed shares `(u, v)`, so party `i` reads
+  both `idU` (bank `0`) and `idV` (bank `1`) hold the computed shares `(u, v)` and every honest
+  party's output slot was freshly written by this session's `commitMulOut` (preventing
+  equality-test leaks on pre-committed or reused honest output slots, while still allowing a
+  corrupt party to commit its own share via `commit`), so party `i` reads
   `some (.mulShare mId share)` on `queryMul mId`.
 * Per-party `abortMul mId i` sets a sticky abort flag for undelivered party `i` (persisting
   already-delivered outputs). Backdoor `queryMul mId` exposes only request/computed/delivery/abort
@@ -140,6 +144,8 @@ structure MulSlot : Type where
   req : Fin 2 → Option MulSpec := fun _ => none
   /-- Computed additive share pair `(u, v)` once `computeMul` has fired. -/
   shares : Option (Bool × Bool) := none
+  /-- Per-party flag recording that this session's `commitMulOut` freshly wrote the output slot. -/
+  outCommitted : Fin 2 → Bool := fun _ => false
   /-- Per-party delivery flags (monotone; persist after abort). -/
   delivered : Fin 2 → Bool := fun _ => false
   /-- Per-party sticky abort flags. -/
@@ -262,7 +268,8 @@ def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
         let idOut := if i = 0 then sp.idU else sp.idV
         let share := if i = 0 then u else v
         if (s.hcomAnd.hcom.bank i).bits idOut = none then
-          pure (.ack, s.setBankBit i idOut share)
+          let slot' := { slot with outCommitted := Function.update slot.outCommitted i true }
+          pure (.ack, (s.setMul mId slot').setBankBit i idOut share)
         else pure (.ack, s)
       | _, _ => pure (.ack, s)
     else pure (.ack, s)
@@ -272,7 +279,9 @@ def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
       if !slot.aborted i && !slot.delivered i then
         match slot.req 0, slot.shares with
         | some sp, some (u, v) =>
-          if (s.hcomAnd.hcom.bank 0).bits sp.idU = some u ∧
+          if ((0 : Fin 2) ∈ s.corrupt ∨ slot.outCommitted 0 = true) ∧
+              ((1 : Fin 2) ∈ s.corrupt ∨ slot.outCommitted 1 = true) ∧
+              (s.hcomAnd.hcom.bank 0).bits sp.idU = some u ∧
               (s.hcomAnd.hcom.bank 1).bits sp.idV = some v then
             let slot' := { slot with delivered := Function.update slot.delivered i true }
             pure (.ack, s.setMul mId slot')
@@ -339,8 +348,10 @@ theorem fHComMul_polyBounded (cap : ℕ → ℕ) :
 
 /-! ### Checked boundary witnesses -/
 
-/-- Cross-party multiplication commits additive shares `(u, v)` with `u ^^ v = a && b` usable in
-subsequent `openLin` queries, and `abortMul` leaves already-delivered parties intact. -/
+/-- Sanity witness: `corruptMulShares` computes additive shares `(u, v)` with `u ^^ v = a && b`,
+`setBankBit` stores the share in the target bank, and `deliverMul` refuses to deliver when an
+honest party's output slot was pre-committed rather than written by `commitMulOut` (even when the
+pre-committed bit happens to equal the computed share). -/
 private example :
     let s0 := HComMulState.init 4 {0}
     let s1 := (s0.stepInput 0 (.commit 0 true)).2
@@ -348,9 +359,11 @@ private example :
     let sp : MulSpec := ⟨0, 1, 2, 3⟩
     let s3 := (s2.stepInput 0 (.reqMul 0 sp)).2
     let s4 := (s3.stepInput 1 (.reqMul 0 sp)).2
-    let s5 := s4.corruptMulShares true true true
-    let s6 := (s4.setMul 0 { s4.mulSlots 0 with shares := some s5 }).setBankBit 0 2 true
-    s5 = (true, false) ∧ (s6.hcomAnd.hcom.bank 0).bits 2 = some true :=
-  ⟨rfl, rfl⟩
+    let uv := s4.corruptMulShares true true true
+    let s5 := ((s4.setMul 0 { s4.mulSlots 0 with shares := some uv }).setBankBit 0 2 true
+      ).setBankBit 1 3 false
+    uv = (true, false) ∧ (s5.hcomAnd.hcom.bank 0).bits 2 = some true ∧
+      s5.stepBackdoor (.deliverMul 0 0) = pure (.ack, s5) :=
+  ⟨rfl, rfl, rfl⟩
 
 end Cslib.Crypto.Protocols.UC
