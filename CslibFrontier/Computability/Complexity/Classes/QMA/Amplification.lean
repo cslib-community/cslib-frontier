@@ -699,6 +699,8 @@ theorem tensorPowerQubits_ket {k m : ℕ} (z : Fin m → Bool) :
 
 namespace UniformVerifierFamily
 
+variable (V : UniformVerifierFamily)
+
 /-- Acceptance probability of `V.amplify` on a product witness `ψ^{⊗ 2 r}`. -/
 private theorem acceptProb_amplify_tensorPowerQubits {r : ℕ → ℕ}
     (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
@@ -741,8 +743,9 @@ theorem one_sub_le_acceptProb_amplify_tensorPowerQubits {r : ℕ → ℕ}
   rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow] at hqsum
   have hqacc := V.sum_accepting_amp x ψ.ofLp
   rw [WithLp.toLp_ofLp] at hqacc
-  exact one_sub_le_sum_prod_of_two_thirds_le _ (fun _ => by positivity) hqsum
-    (accepting (V.width x.length)) (by rw [hqacc]; exact hx) _
+  exact one_sub_le_sum_prod_of_two_thirds_le (fun u => ‖∑ w, V.amp x u w * ψ.ofLp w‖ ^ 2)
+    (fun _ => by positivity) hqsum (accepting (V.width x.length)) (hx.trans_eq hqacc.symm)
+    (r x.length)
 
 /-- **Amplifying soundness on a fixed product witness**: if `V` accepts the unit witness `ψ` with
 probability at most `1 / 3`, then `V.amplify` accepts `ψ^{⊗ 2 r(n)}` with probability at most
@@ -759,8 +762,9 @@ theorem acceptProb_amplify_tensorPowerQubits_le {r : ℕ → ℕ}
   rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow] at hqsum
   have hqacc := V.sum_accepting_amp x ψ.ofLp
   rw [WithLp.toLp_ofLp] at hqacc
-  exact sum_prod_le_of_le_one_third _ (fun _ => by positivity) hqsum
-    (accepting (V.width x.length)) (by rw [hqacc]; exact hx) _
+  exact sum_prod_le_of_le_one_third (fun u => ‖∑ w, V.amp x u w * ψ.ofLp w‖ ^ 2)
+    (fun _ => by positivity) hqsum (accepting (V.width x.length)) (hqacc.trans_le hx)
+    (r x.length)
 
 /-- **Amplifying completeness** [Kitaev, Shen, Vyalyi][KitaevShenVyalyi2002], Section 14.2: if `V`
 accepts the unit witness `ψ` with probability at least `2 / 3`, then the amplified family accepts

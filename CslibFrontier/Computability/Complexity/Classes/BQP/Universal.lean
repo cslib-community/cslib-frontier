@@ -297,27 +297,39 @@ private theorem classicalRun_copyInCodes_anc_props {N n W S Q : ℕ} (hnW : n �
     dsimp only [X]
     rw [readBit_classicalRun_copyInCodes hnW hN, ite_eq_right]
     exact fun ⟨q, hq, i, hi, hpe⟩ => hp q hq i hi hpe
-  have hnonreg (q : Fin Q) {a : ℕ} (ha_lo : W ≤ a) (ha_hi : a < W + S + 5) :
+  have hnonreg (q : Fin Q) (a : ℕ) (ha_lo : W ≤ a) (ha_hi : a < W + S + 5) :
       readBit X (regOff n W S q.val + a) = false := by
     rw [hnotin _ fun q' _ i hi h => ?_, readBit_inputState_of_le]
-    · simp only [List.length_append, hx, regOff, copyBase]; omega
+    · simp only [List.length_append, hx, regOff, copyBase]
+      omega
     · by_cases hqq : q.val = q'
-      · subst hqq; omega
-      · exact block_disj hqq (by simp only [regOff] at h; simpa only [Nat.add_assoc] using h)
+      · subst hqq
+        omega
+      · exact block_disj hqq (by
+            simp only [regOff] at h
+            simpa only [Nat.add_assoc] using h)
           ha_hi (by omega)
-  refine ⟨fun i hi => ?_, fun q j hj => hnonreg q (by omega) (by omega),
-    fun q k hk => hnonreg q (by omega) (by omega), fun p hp => ?_⟩
-  · rw [hnotin _ fun q _ j _ h => by simp only [regOff, copyBase] at h; omega,
+  refine ⟨fun i hi => ?_,
+    fun q j hj => by
+      simpa only [hAncOff, Nat.add_assoc] using hnonreg q (W + j) (by omega) (by omega),
+    fun q k hk => by
+      simpa only [sc0, hAncOff, Nat.add_assoc] using hnonreg q (W + S + k) (by omega) (by omega),
+    fun p hp => ?_⟩
+  · rw [hnotin _ fun q _ j _ h => by
+          simp only [regOff, copyBase] at h
+          omega,
       readBit_inputState hlen_xb, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
       List.getElem?_append_right (by omega)]
     simp [hx]
   · rw [hnotin _ fun q hq i hi h => ?_, readBit_inputState_of_le]
     · simp only [List.length_append, hx]
       have : copyBase n W S ≤ p := hp.trans' (by simp [ctrBase])
-      simp only [copyBase] at this; omega
+      simp only [copyBase] at this
+      omega
     · have : (q + 1) * (W + S + 5) ≤ Q * (W + S + 5) := Nat.mul_le_mul_right _ hq
       rw [Nat.add_mul, one_mul] at this
-      simp only [ctrBase, regOff] at hp h; omega
+      simp only [ctrBase, regOff] at hp h
+      omega
 
 private theorem classicalRun_copyInCodes_inputState_props {N n W S Q : ℕ} (hnW : n ≤ W)
     (hN : ctrBase n W S Q ≤ N) {x bits : List Bool} (hx : x.length = n)
@@ -421,7 +433,8 @@ private theorem computableInPolyTime_parallelSimCodes {γ : Type} {enc : γ ↪ 
         (hAncOff (n p.1) (W p.1) (S p.1) p.2) (sc0 (n p.1) (W p.1) (S p.1) p.2) (W p.1) (S p.1))
       (encProd enc encUnary) (encList encGateCode) := by
     refine Universal.computableInPolyTime_codes (by polytime) ?_ ?_ ?_ (by polytime) (by polytime)
-    all_goals polytime [sc0, hAncOff, regOff, copyBase, Universal.slotWidth]
+    all_goals simp only [sc0, hAncOff, regOff, copyBase, Universal.slotWidth]
+    all_goals polytime
   polytime [parallelSimCodes]
 
 theorem computableInPolyTime_singleCodes {γ : Type} {enc : γ ↪ List Bool}
@@ -431,7 +444,7 @@ theorem computableInPolyTime_singleCodes {γ : Type} {enc : γ ↪ List Bool}
     (hS : ComputableInPolyTime S enc encUnary) :
     ComputableInPolyTime (fun c => singleCodes (n c) (W c) (S c)) enc
       (encList encGateCode) := by
-  have hpar := computableInPolyTime_parallelSimCodes hn hW hS (by polytime)
+  have hpar := computableInPolyTime_parallelSimCodes hn hW hS (Q := fun _ => 1) (by polytime)
   polytime [singleCodes, swapCodes, swapWireCodes, regOff, copyBase, Universal.slotWidth]
 
 theorem computableInPolyTime_thresholdCodes {γ : Type} {enc : γ ↪ List Bool}
