@@ -19,6 +19,8 @@ public import Mathlib.Algebra.BigOperators.Ring.Finset
 A board provides nested large connected regions after small vertex deletions.
 The two layers agree on the exposed switches. The lemma `two_repairs` balances
 either layer exactly while preserving all inspected stars of both layers.
+The theorem `impossible` shows they cannot be balanced simultaneously,
+even without a restriction on the support of the flows.
 -/
 
 namespace Cslib.Logic.PL.CoupledFlow

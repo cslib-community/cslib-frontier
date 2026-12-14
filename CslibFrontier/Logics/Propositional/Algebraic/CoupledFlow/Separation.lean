@@ -12,11 +12,10 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Closure
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Compiler
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Ports
+import Mathlib.Tactic.Ring
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Sparse
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Barrier
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Support
-import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
 
 /-!
 # Low rank versus local exclusion sharing
@@ -24,6 +23,11 @@ import Mathlib.Tactic.Linarith
 The raw incidence equations of the same regular exact-cover instance
 support a two-round semantic cutting-planes refutation and survive
 arbitrarily many rounds of bounded-width local exclusions.
+
+## Main results
+
+* `coupled_flow_barrier` gives the original separation with a fixed padded
+  size linear in the width times the binary word length.
 -/
 
 namespace Cslib.Logic.PL.CoupledFlow
@@ -85,11 +89,12 @@ private def width (d : ℕ) := Nat.log 2 (2 * (48 * d + 1)) + 1
 open scoped Classical in
 private theorem compiler (size : L.size = 96 * d)
     (edges : (∑ i : V L, #{j | L.edge i j}) ≤ 10000 * d)
-    (p : Switch (48 * d) ≃ V L) (o : V L) (hd : 0 < d) :
+    (p : Switch (48 * d) ≃ V L) (o : V L) :
     ∃ (I J : Type) (_ : Fintype I) (H : I → Finset J),
       Fintype.card I = 39 * (6000000 * d * (width d + 1) + 96 * d) ∧
       Cubic H ∧ Nonempty (Encoding (view p o (48 * d + 1)) H) ∧
       roundCG (roundCG (relaxation H)) = ∅ := by
+  have := o.isLt
   have hw : 2 * (48 * d + 1) < 2 ^ width d := Nat.lt_pow_succ_log_self (by decide) _
   have h2 : -((48 * d + 1 : ℕ) : ZMod 2) = 1 := by
     have e : (48 : ZMod 2) = 0 := by decide
@@ -124,19 +129,21 @@ private theorem compiler (size : L.size = 96 * d)
   · simpa only [Nat.cast_add, Nat.cast_one, Nat.cast_mul, Nat.cast_ofNat] using hb'
 
 /-- Original separation on distinct triples. Two rounds of semantic CG
-cuts refute the incidence relaxation. The tests of `Reject` can exchange
-excluded width-d patterns for arbitrarily many rounds without refuting it. -/
+cuts refute the incidence relaxation. Even with the additional conditioned
+joint-support test, the tests can exchange excluded width-d patterns for
+arbitrarily many rounds without refuting it. For d ≥ 3 the scopes of the
+vector formulation include every row. The count includes padding rows. -/
 public theorem coupled_flow_barrier (d : ℕ) (hd : 0 < d) :
     ∃ (I J : Type) (_ : Fintype I) (H : I → Finset J),
       Fintype.card I = 39 * (6000000 * d * (Nat.log 2 (2 * (48 * d + 1)) + 2) + 96 * d) ∧
       Cubic H ∧ (¬ ∃ a, Cover H a) ∧ roundCG (roundCG (relaxation H)) = ∅ ∧
         SurvivesConditioning H d ∧ Joint H d ∧ Strong H d := by
-  obtain ⟨L, hn, hc, he⟩ := sparse_board d (by omega)
+  obtain ⟨L, hn, hc, he⟩ := sparse_board d hd
   let p : Switch (48 * d) ≃ V L := finCongr (by omega)
   let o : V L := ⟨0, by omega⟩
-  obtain ⟨I, J, fi, H, card, cub, ⟨E⟩, rank⟩ := compiler hn he p o (by omega)
-  have h := board_barrier hd hn (by omega) H p p.injective o E
-  refine ⟨I, J, fi, H, card, cub,?_, rank, h.1, h.2, h.2.strong⟩
+  obtain ⟨I, J, fi, H, card, cub, ⟨E⟩, rank⟩ := compiler hn he p o
+  have h := board_barrier hn (by omega) H p p.injective o E
+  refine ⟨I, J, fi, H, card, cub, ?_, rank, h.1, h.2, h.2.strong⟩
   rintro ⟨a, ha⟩
   exact Set.notMem_empty _ (rank ▸ cover_mem_round ha)
 

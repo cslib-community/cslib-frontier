@@ -30,6 +30,37 @@ decoded word still satisfies the sum identity at fractional solutions.
   The number of rows is linear in the word width times the number of summands.
 -/
 
+namespace Cslib.Logic.PL.CoupledFlow
+
+open Finset
+
+variable {B : Type} {legal : (Fin 3 → B) → Prop} {zeros : (B → ℝ) → Prop}
+    {n m : ℕ} {P Q : (B → ℝ) → Prop}
+
+/-- A budget of legal ternary equations entailing a fact about real
+assignments with the specified zero indicators. -/
+@[expose] public def Forces (legal : (Fin 3 → B) → Prop) (zeros : (B → ℝ) → Prop)
+    (n : ℕ) (P : (B → ℝ) → Prop) :=
+  ∃ F : Finset (Fin 3 → B), #F ≤ n ∧ (∀ t ∈ F, legal t) ∧
+    ∀ a : B → ℝ, zeros a → (∀ t ∈ F, a (t 0) + a (t 1) + a (t 2) = 1) → P a
+
+public theorem Forces.imp (h : Forces legal zeros n P) (le : n ≤ m)
+    (imp : ∀ a, zeros a → P a → Q a) : Forces legal zeros m Q := by
+  obtain ⟨F, hF, hv, hp⟩ := h
+  exact ⟨F, hF.trans le, hv, fun a hz ha => imp a hz (hp a hz ha)⟩
+
+open scoped Classical in
+public theorem Forces.pair (h : Forces legal zeros n P) (k : Forces legal zeros m Q) :
+    Forces legal zeros (n + m) (fun a => P a ∧ Q a) := by
+  obtain ⟨F, hF, hv, hp⟩ := h
+  obtain ⟨G, hG, hw, hq⟩ := k
+  exact ⟨F ∪ G, (card_union_le _ _).trans (Nat.add_le_add hF hG),
+    fun s hs => (mem_union.mp hs).elim (hv s) (hw s), fun a hz ha =>
+    ⟨hp a hz (fun s hs => ha s (mem_union_left _ hs)),
+      hq a hz (fun s hs => ha s (mem_union_right _ hs))⟩⟩
+
+end Cslib.Logic.PL.CoupledFlow
+
 namespace Cslib.Logic.PL.CoupledFlow.Binary
 
 open Finset
@@ -42,12 +73,10 @@ public abbrev Val (Ω : Type) := (Ω → Prop) → ℝ
 open scoped Classical in
 /-- At most n triples of predicates, each one-hot on the admissible views,
 force P for any real assignment satisfying the row equations with false fixed to zero. -/
-@[expose] public def Force (S : Set Ω) (n : ℕ) (P : Val Ω → Prop) :=
-  ∃ F : Finset (Fin 3 → Ω → Prop), #F ≤ n ∧
-    (∀ t ∈ F, ∀ w ∈ S, (decide (t 0 w)).toNat + (decide (t 1 w)).toNat +
-      (decide (t 2 w)).toNat = 1) ∧
-    ∀ a : Val Ω, a (fun _ => False) = 0 →
-      (∀ t ∈ F, a (t 0) + a (t 1) + a (t 2) = 1) → P a
+public abbrev Force (S : Set Ω) :=
+  Forces (fun t : Fin 3 → Ω → Prop => ∀ w ∈ S, (decide (t 0 w)).toNat +
+    (decide (t 1 w)).toNat + (decide (t 2 w)).toNat = 1)
+    (fun a => a (fun _ => False) = 0)
 
 /-- Weighted value of the low n bits of a natural-valued local observation. -/
 @[expose] public noncomputable def read (n : ℕ) (x : Ω → ℕ) (a : Val Ω) : ℝ :=
@@ -55,22 +84,7 @@ force P for any real assignment satisfying the row equations with false fixed to
   | 0 => 0
   | k + 1 => a (fun w => x w % 2 = 1) + 2 * read k (fun w => x w / 2) a
 
-variable {S : Set Ω} {n m : ℕ} {P Q : Val Ω → Prop}
-
-private theorem Force.imp (h : Force S n P) (le : n ≤ m)
-    (imp : ∀ a : Val Ω, a (fun _ => False) = 0 → P a → Q a) : Force S m Q := by
-  obtain ⟨F, hF, hv, hp⟩ := h
-  exact ⟨F, hF.trans le, hv, fun a hz ha => imp a hz (hp a hz ha)⟩
-
-open scoped Classical in
-private theorem Force.pair (h : Force S n P) (k : Force S m Q) :
-    Force S (n + m) (fun a => P a ∧ Q a) := by
-  obtain ⟨F, hF, hv, hp⟩ := h
-  obtain ⟨G, hG, hw, hq⟩ := k
-  exact ⟨F ∪ G, (card_union_le _ _).trans (Nat.add_le_add hF hG),
-    fun s hs => (mem_union.mp hs).elim (hv s) (hw s), fun a hz ha =>
-    ⟨hp a hz (fun s hs => ha s (mem_union_left _ hs)),
-      hq a hz (fun s hs => ha s (mem_union_right _ hs))⟩⟩
+variable {S : Set Ω}
 
 open scoped Classical in
 private noncomputable def bit (p : Prop) := (decide p).toNat
@@ -311,6 +325,7 @@ private theorem read_sum (S : Set Ω) (n : ℕ) (hr : 2 * r < 2 ^ n) (s : Finset
       simp only [sum_insert hi, h₁, y] at h₂ ⊢
       linarith
 
+omit [NeZero r] in
 open scoped Classical in
 /-- Enforce the integer lift of a local flow equation. The extra switch and
 the single unit of sink charge cost a bounded number of word additions.
@@ -322,6 +337,7 @@ public theorem read_balance (S : Set Ω) (hr1 : 1 < r) (n : ℕ) (hr : 2 * r < 2
     ∃ f : Val Ω → ℝ, LinearZ f ∧ Force S ((#s + #t + 10) * (128 * (n + 1))) (fun a =>
       (∑ i ∈ s, read n (fun w => (x i w).val) a) -
       (∑ i ∈ t, read n (fun w => (y i w).val) a) - a p - b = (r : ℝ) * f a) := by
+  have : NeZero r := ⟨by omega⟩
   obtain ⟨f, hf, hs⟩ := read_sum S n hr s x
   obtain ⟨g, hg, ht⟩ := read_sum S n hr t y
   let z w := ∑ i ∈ t, y i w

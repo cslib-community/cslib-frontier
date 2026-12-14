@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Closure
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Logic.Equiv.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -292,7 +290,7 @@ private theorem constant_read (x : Column R → ℝ)
 
 open scoped Classical in
 private noncomputable def rep {B : Type} (f : Occ R → B) (v : B) : Option (Column R) :=
-  if h : ∃ i, f i = v then some (port h.choose 0) else none
+  Function.extend f (fun i => some (port i 0)) (fun _ => none) v
 
 private theorem recover {B : Type} (f : Occ R → B)
     (hc : ∀ g : Occ R → ℝ, (∀ i, g (σ i) = g i) → ∀ i j, f i = f j → g i = g j)
@@ -303,7 +301,7 @@ private theorem recover {B : Type} (f : Occ R → B)
   classical
   have h (u : Occ R) : (rep f (f u)).elim 0 x = x (port u 0) := by
     have hu : ∃ t, f t = f u := ⟨u, rfl⟩
-    rw [rep, dite_eq_left hu, Option.elim_some]
+    rw [rep, Function.extend, dite_eq_left hu, Option.elim_some]
     exact hc (fun i => x (port i 0)) (constant_read σ x hx) _ _ hu.choose_spec
   rw [h, h, h]
   have he := hx (.inl (r, 0)) (by rw [outer]; simp)
@@ -335,7 +333,8 @@ open Ports
 /-- Original construction. A system with three positions per equation, allowing repeated
 symbols, gives 39 distinct triples per equation with degree three at each used label.
 All new bits have one original owner and preserve local correctness. The original equations
-hold on representative ports of the first CG closure, with repeated entries forced to zero. -/
+hold on representative ports of the first CG closure. A symbol repeated in the first two
+positions of any row is forced to zero. -/
 public theorem realize {B R : Type} [Fintype R] {L : Board} {k q : ℕ}
     (M : View (V L) (State L k q)) (f : R → Fin 3 → B) (o : B → V L)
     (b : State L k q → B → Bool)

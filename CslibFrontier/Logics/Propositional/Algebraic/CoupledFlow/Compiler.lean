@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Binary
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Compiling the two modular totals
@@ -45,27 +44,9 @@ occurrences get separate ports during regularization. -/
 
 /-- Resource bound for a family of legal ternary equations entailing a
 property of real column values once false indicators are zero. -/
-@[expose] public def Enforce (n : ℕ) (P : (Atom U Ω → ℝ) → Prop) :=
-  ∃ F : Finset (Fin 3 → Atom U Ω), #F ≤ n ∧ (∀ t ∈ F, Legal M t) ∧
-    ∀ a : Atom U Ω → ℝ, (∀ v, a (v, fun _ => False) = 0) →
-      (∀ t ∈ F, a (t 0) + a (t 1) + a (t 2) = 1) → P a
+public abbrev Enforce := Forces (Legal M) (fun a => ∀ v, a (v, fun _ => False) = 0)
 
-variable {M} {m n : ℕ} {P Q : (Atom U Ω → ℝ) → Prop}
-
-private theorem Enforce.imp (h : Enforce M n P) (le : n ≤ m)
-    (imp : ∀ a, P a → Q a) : Enforce M m Q := by
-  obtain ⟨F, hf, hl, he⟩ := h
-  exact ⟨F, hf.trans le, hl, fun a z ha => imp a (he a z ha)⟩
-
-open scoped Classical in
-public theorem Enforce.pair (h : Enforce M n P) (g : Enforce M m Q) :
-    Enforce M (n + m) (fun a => P a ∧ Q a) := by
-  obtain ⟨F, hf, hl, he⟩ := h
-  obtain ⟨G, hg, hk, hi⟩ := g
-  exact ⟨F ∪ G, (card_union_le _ _).trans (Nat.add_le_add hf hg),
-    fun t ht => (mem_union.mp ht).elim (hl t) (hk t), fun a z ha =>
-    ⟨he a z (fun t ht => ha t (mem_union_left _ ht)),
-     hi a z (fun t ht => ha t (mem_union_right _ ht))⟩⟩
+variable {M} {n : ℕ}
 
 open scoped Classical in
 private theorem batch {ι : Type} (s : Finset ι) (cost : ι → ℕ)
@@ -77,7 +58,7 @@ private theorem batch {ι : Type} (s : Finset ι) (cost : ι → ℕ)
   | @insert i s hi ih =>
     rw [sum_insert hi]
     refine ((h i (by simp)).pair (ih fun j hj => h j (mem_insert_of_mem hj))).imp le_rfl ?_
-    intro a ha
+    intro a _ ha
     simpa only [forall_mem_insert] using ha
 
 private def views (M : View U Ω) (v : U) : Set Ω := {u | ∃ w, M.good v w ∧ M.see v w = u}
@@ -123,17 +104,16 @@ private theorem copyWord (n : ℕ) (v u : U) (x y : Ω → ℕ)
       (fun w => by rw [same w])
     have h := ih (fun w => x w / 2) (fun w => y w / 2) (fun w => by rw [same w])
     refine (b.pair h).imp (by omega) ?_
-    rintro a ⟨e, f⟩
+    rintro a _ ⟨e, f⟩
     rw [Binary.read, Binary.read, e, f]
 
-variable [Fintype U] {r : ℕ} [NeZero r]
+variable [Fintype U] {r : ℕ}
 
 private noncomputable def digitValue (n : ℕ) (u : U) (x : Ω → ZMod r)
     (a : Atom U Ω → ℝ) : ℝ :=
   Binary.read n (fun w => (x w).val) fun p => a (u, p)
 
 open scoped Classical in
-omit [NeZero r] in
 private theorem matchEdges (n : ℕ) (E : U → U → Prop) (x : Ω → U → U → ZMod r)
     (he : ∀ i j w, x (M.see i w) i j = x (M.see j w) i j) :
     Enforce M ((∑ i, #{j | E i j}) * (2 * n)) (fun a =>
@@ -149,7 +129,7 @@ private theorem matchEdges (n : ℕ) (E : U → U → Prop) (x : Ω → U → U 
     simpa using t
   refine (batch univ (fun i => #(out i) * (2 * n))
     (fun i a => ∀ j ∈ out i, P i j a) (fun i _ => h i)).imp (by rw [sum_mul]) ?_
-  exact fun a ha i j hij => ha i (mem_univ _) j (mem_filter.mpr ⟨mem_univ _, hij⟩)
+  exact fun a _ ha i j hij => ha i (mem_univ _) j (mem_filter.mpr ⟨mem_univ _, hij⟩)
 
 open scoped Classical in
 private theorem sumLinear {I : Type} (f : U → (I → ℝ) → ℝ)
@@ -189,7 +169,7 @@ private theorem localTotals (n : ℕ) (hr : 2 * r < 2 ^ n) (hr1 : 1 < r)
       two_mul, out]
   rw [← budget]
   refine (batch (M := M) univ cost _ (fun i _ => liftAt i (ht i))).imp le_rfl ?_
-  intro a ha
+  intro a _ ha
   have he := sum_congr (s₁ := univ) rfl ha
   simpa only [out, inc, sum_sub_distrib, ← mul_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
     sum_ite_eq', mem_univ, ite_true, digitValue, g] using he
@@ -210,7 +190,7 @@ private theorem total (n : ℕ) (hr : 2 * r < 2 ^ n) (hr1 : 1 < r)
         (fun a => (∑ i, a (i, s i)) + 1 = (r : ℝ) * f a) := by
   obtain ⟨f, hf, ht⟩ := localTotals n hr hr1 E x s o h
   refine ⟨_, hf.neg, (ht.pair (matchEdges n E x he)).imp le_rfl ?_⟩
-  rintro a ⟨ha, hm⟩
+  rintro a _ ⟨ha, hm⟩
   have cancel : (∑ i, ∑ j with E i j, digitValue n i (fun w => x w i j) a) =
       (∑ i, ∑ j with E j i, digitValue n i (fun w => x w j i) a) := by
     simp only [sum_filter]
@@ -228,11 +208,10 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {L : Board} {k q r : ℕ} [NeZero r] (p : Switch k ≃ V L) (o : V L)
+variable {L : Board} {k q r : ℕ} (p : Switch k ≃ V L) (o : V L)
 
 private def switchOn (v : V L) (w : State L k q) := p.symm v ∈ w.s
 
-omit [NeZero r] in
 private theorem localCharge (s : Setting k) (t : ℕ) (ht : -(t : ZMod r) = 1) (v : V L) :
     charge p o r t s v = (if p.symm v ∈ s then 1 else 0) +
       ((if v = o then 1 else 0 : ℕ) : ZMod r) := by
@@ -244,7 +223,6 @@ private theorem localCharge (s : Setting k) (t : ℕ) (ht : -(t : ZMod r) = 1) (
     simp [pt, ne]
   · simp
 
-omit [NeZero r] in
 open scoped Classical in
 private theorem filteredDiv (v : V L) {x : Flow L (ZMod r)} (hx : Valid x) :
     div x v = (∑ j with L.edge v j, x v j) - ∑ j with L.edge j v, x j v := by
@@ -279,7 +257,7 @@ public theorem force_layer {d n : ℕ} (size : L.size = 96 * d)
     rw [seen]
     simpa [mask, switchOn, view, add_comm, add_left_comm, add_assoc] using hd
   obtain ⟨f, hf, H⟩ := total n hr hr1 L.edge x (switchOn p) o he (by simpa using h)
-  refine ⟨f, hf, H.imp ?_ fun _ ha => ha⟩
+  refine ⟨f, hf, H.imp ?_ fun _ _ ha => ha⟩
   rw [show Fintype.card (V L) = 96 * d by simp [V, size]]
   calc
     _ ≤ (2 * (10000 * d) + 96 * d * 10) * (128 * (n + 1)) + (10000 * d) * (2 * n) := by gcongr

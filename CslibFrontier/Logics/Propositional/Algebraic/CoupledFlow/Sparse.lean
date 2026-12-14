@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Flow
 import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Finset.Max
 
 /-!
 # Sparse boards for coupled flows

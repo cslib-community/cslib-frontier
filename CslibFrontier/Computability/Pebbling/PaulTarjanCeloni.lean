@@ -1285,7 +1285,9 @@ private lemma exists_in_expander (d : ℕ) :
   have hineq := bipartite_expander_ineq hp (by decide) (by decide) (by decide) hbase
   obtain ⟨f, hf⟩ := Cslib.Bipartite.exists_bipartite_expander (256 * 2 ^ d)
     (512 * 2 ^ d) 16 (20 * 2 ^ d) (96 * 2 ^ d - 1) (by omega) hineq
-  exact ⟨f, fun S hS => by have := hf S hS; omega⟩
+  refine ⟨f, fun S hS => ?_⟩
+  have := hf S hS
+  omega
 
 private lemma exists_out_expander_base (b2 b3 b13 : ℕ)
     (hb2 : b2 = 2) (hb13 : b13 = 13)
@@ -1327,7 +1329,9 @@ private lemma exists_out_expander (d : ℕ) :
   have hineq := bipartite_expander_ineq hp (by decide) (by decide) (by decide) hbase
   obtain ⟨f, hf⟩ := Cslib.Bipartite.exists_bipartite_expander (512 * 2 ^ d)
     (256 * 2 ^ d) 8 (8 * 2 ^ d) (26 * 2 ^ d - 1) (by omega) hineq
-  exact ⟨f, fun S hS => by have := hf S hS; omega⟩
+  refine ⟨f, fun S hS => ?_⟩
+  have := hf S hS
+  omega
 
 private structure PebblingTrace {V : Type*} [DecidableEq V] (G : Digraph V) where
   len : ℕ

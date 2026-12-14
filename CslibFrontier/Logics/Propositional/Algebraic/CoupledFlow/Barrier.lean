@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Conditioning
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Calculus
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Moments
@@ -187,14 +185,6 @@ private theorem pins_kept {a : Pattern I d} {w w' : State L k q} (ha : matchesOn
     exact (onPins_iff _ _ _).mp hy u v
       (hu.imp (fun e => by rw [e]; exact h) (fun e => by rw [e]; exact h))
 
-omit [Fintype I] in
-private theorem extended {S : Finset (V L)} (hs : #S ≤ d) (hl : 5 * d < L.cap)
-    {U : Finset I} (hu : #U ≤ 2 * d) (o : I → V L) :
-    Room (S ∪ U.image o) 0 := by
-  have le := (card_union_le S (U.image o)).trans (Nat.add_le_add hs (card_image_le.trans hu))
-  unfold Room
-  omega
-
 private theorem on_trans {S : Finset (V L)} {x y z : Flow L (ZMod r)}
     (h : OnPins S (z - y)) (f : Fixed S x y) : OnPins S (z - x) := by
   rw [onPins_iff] at h ⊢
@@ -212,6 +202,8 @@ private theorem conditioned_models (hk : 0 < k) (hq : k < q)
   obtain ⟨⟨t, at', ft, yt⟩, ⟨u, au, xu, fu⟩⟩ :=
     two_repairs p sink hk hq S S (by constructor <;> omega)
       (by rw [union_self]; exact hp S hs) hw.1 hw.2
+  have room {U : Finset I} (hu : #U ≤ 2 * d) :=
+    rm.union (U := U.image E.owner) ((card_image_le.trans hu).trans (by omega))
   obtain ⟨g, hg⟩ := intact_nonempty rm
   constructor
   · obtain ⟨y, vy, fy, dy⟩ := yt
@@ -223,7 +215,7 @@ private theorem conditioned_models (hk : 0 < k) (hq : k < q)
       exact E.local_eq i _ _ (by simp only [view, mask_eq he])
     · intro U hu x hx hpin
       exact allowed_of_works E hf (keep x hpin) U
-        ⟨hx, near_exact (extended hs hl hu E.owner) vy dy⟩
+        ⟨hx, near_exact (room hu) vy dy⟩
   · obtain ⟨x, vx, fx, dx⟩ := xu
     obtain ⟨z, vz, fz, dz⟩ := fu g hg
     have keep (y) (hy : OnPins S (y - z)) : matchesOn a (E.bits ⟨u, x, y⟩) :=
@@ -233,7 +225,7 @@ private theorem conditioned_models (hk : 0 < k) (hq : k < q)
       exact E.local_eq i _ _ (by simp only [view, mask_eq he])
     · intro U hu y hy hpin
       exact allowed_of_works E hf (keep y hpin) U
-        ⟨near_exact (extended hs hl hu E.owner) vx dx, hy⟩
+        ⟨near_exact (room hu) vx dx, hy⟩
 
 end Cslib.Logic.PL.CoupledFlow
 
@@ -453,13 +445,16 @@ private theorem passes (odd : Odd q) (bin : Nonempty (Model L 2 H F a))
 
 /-- The extra conditioning test is obtained by protecting patterns at twice
 the requested width. At least half the switches lie in the intact region. -/
-public theorem board_barrier {d : ℕ} (hd : 0 < d) {L : Board}
+public theorem board_barrier {d : ℕ} {L : Board}
     (hn : L.size = 96 * d) (hc : 10 * d < L.cap)
     {I J : Type} [Fintype I] (H : I → Finset J)
     (p : Switch (48 * d) → V L) (hp : Function.Injective p) (sink : V L)
     (E : Encoding (view p sink (48 * d + 1)) H) :
     SurvivesConditioning H d ∧ Joint H d := by
-  have hk : 0 < 48 * d := by omega
+  have hk : 0 < 48 * d := by
+    have h := L.big ∅ (by simpa using L.pos)
+    rw [L.full, card_univ, Fintype.card_fin] at h
+    omega
   have hq : 48 * d < 48 * d + 1 := by omega
   have hl : 5 * (2 * d) < L.cap := by omega
   have ho : Odd (48 * d + 1) := ⟨24 * d, by omega⟩

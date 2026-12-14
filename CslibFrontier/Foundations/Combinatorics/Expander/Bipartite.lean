@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Vertex expansion of bipartite graphs

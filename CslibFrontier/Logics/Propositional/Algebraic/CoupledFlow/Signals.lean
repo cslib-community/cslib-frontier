@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Flow
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Tests
-import Mathlib.Tactic.Linarith
 
 /-!
 # Local readings of two flows
