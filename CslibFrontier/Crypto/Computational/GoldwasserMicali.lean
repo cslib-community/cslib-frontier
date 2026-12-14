@@ -480,19 +480,6 @@ theorem idealEncrypt_map_mulCiphertexts (N : ℕ) [NeZero N] (z s : (ZMod N)ˣ) 
 
 /-! ### Sampling statistical distance between `encrypt` and `idealEncrypt` -/
 
-/-- For any `d : ModulusDesc`, sampling `r ← ProbComp.sampleModNat (n + |N|) N` and applying
-`unitOrOne N` is within `1 / 2 ^ n + nonUnitFraction (d.p * d.q)` statistical distance of a
-uniform unit `u ← PMF.uniformOfFintype (ZMod N)ˣ`. -/
-theorem advantage_sampleModNat_unitOrOne_le_nonUnits (d : ModulusDesc) (n : ℕ) (k : ℕ → Game) :
-    Game.advantage
-      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (d.p * d.q)).length) (d.p * d.q))).bind
-        fun r => k (unitOrOne (d.p * d.q) r))
-      ((PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).bind fun u => k u.val.val) ≤
-      1 / 2 ^ n + nonUnitFraction (d.p * d.q) := by
-  simpa only [unitOrOne_val_coe_unit, nonUnitFraction] using
-    Game.advantage_sampleModNat_units_le_nonUnits (d.p * d.q) n
-      fun r => k (unitOrOne (d.p * d.q) r)
-
 /-- For `d : ModulusDesc` with `n`-bit primes (`n ≤ d.p.size ∧ n ≤ d.q.size`), sampling
 `r ← ProbComp.sampleModNat (n + |N|) N` and applying `unitOrOne N` is within `5 / 2 ^ n`
 statistical distance of a uniform unit `u ← PMF.uniformOfFintype (ZMod N)ˣ`. -/
