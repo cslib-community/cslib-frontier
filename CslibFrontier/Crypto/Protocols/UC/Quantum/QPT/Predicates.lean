@@ -65,8 +65,7 @@ def QProtocol.IsQPT (π : QProtocol n In Out NetQ NetR O LP LN)
     π WordInterface.empty (WordInterface.protocol party netPort)
     (cardI := fun _ _ => 0) (fun _ e => e.elim)
     (cardE := fun κ => Sum.elim (cardP κ) (cardN κ))
-    (fun κ q => Sum.rec (motive := fun q => Sum.elim (LP κ) (LN κ) q ≃
-      Fin (Sum.elim (cardP κ) (cardN κ) q)) (lendP κ) (lendN κ) q)
+    (DepWordInterface.lendSum (ιL := fun _ => Fin n × In) (ιR := fun _ => NetQ) lendP lendN)
 
 /-- Library construction (no cited definition; follows `Adversary.IsPPT`, not Definition 6 of
 [Canetti2020]): a quantum UC adversary is strict QPT in this library's word model for imported
