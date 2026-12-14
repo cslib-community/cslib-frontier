@@ -47,7 +47,7 @@ the concrete forking adversary `Cslib.Crypto.PrimeOrderGroupFamily.nrConcreteFor
   `eufCma_nrNativeROMScheme_of_controlWithin`: concrete finite-query ROM EUF-CMA bounds,
   `ComputesOracleInTime` extraction, and finite-control discrete-logarithm transfer.
 * `nrZeroQueryForger`, `nrZeroPointRecoveryForger`, and
-  `not_eufCma_nrNativeROMScheme_of_zeroRedundancy`: certified `IsOraclePPTOn`
+  `half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy`: certified `IsOraclePPTOn`
   and query-bounded witnesses establishing necessity of `2 ^ -width` and message-recovery
   redundancy (while `CslibFrontier/Crypto/Computational/DiscreteLog/Concrete.lean` covers
   bounded-order setups via `inv_le_succProbability_discreteLogGame_zeroGuesser`).
@@ -76,7 +76,7 @@ machine)` first, while `WithinDiscreteLogControl` bridges to finite-control boun
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_nrConcreteForkingReduction_of_computesOracleInTime`
 * `Cslib.Crypto.PrimeOrderGroupFamily.eufCma_nrNativeROMScheme_of_controlWithin`
 * `PrimeOrderGroupFamily.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger`
-* `Cslib.Crypto.PrimeOrderGroupFamily.not_eufCma_nrNativeROMScheme_of_zeroRedundancy`
+* `Cslib.Crypto.PrimeOrderGroupFamily.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy`
 
 ## References
 
@@ -544,15 +544,7 @@ theorem nrConcreteError_lt_one (q n w m : ℕ) (ε_DL : ℝ≥0)
           _ = 1 / 4 := by norm_num
       have h14' : ((1 / 4 : ℝ≥0) : ℝ) = (1 / 2 : ℝ) ^ 2 := by norm_num
       exact (NNReal.coe_lt_coe.mpr h14).trans_eq h14'
-    rw [← NNReal.coe_lt_coe]
-    have hsq : (NNReal.sqrt ((q + 1 : ℝ≥0) * ε_DL +
-        (2 * (q + 1) : ℕ) * ((2 ^ m : ℝ≥0) / (2 ^ w : ℝ≥0))) : ℝ) =
-        √(((q + 1 : ℝ≥0) * ε_DL +
-          (2 * (q + 1) : ℕ) * ((2 ^ m : ℝ≥0) / (2 ^ w : ℝ≥0)) : ℝ≥0) : ℝ) := by
-      symm
-      rw [Real.sqrt_eq_iff_eq_sq (by positivity) (NNReal.coe_nonneg _), ← NNReal.coe_pow,
-        NNReal.sq_sqrt]
-    rw [hsq, Real.sqrt_lt' (by positivity)]
+    rw [← NNReal.coe_lt_coe, Real.coe_sqrt, Real.sqrt_lt' (by positivity)]
     simpa using hsum
   dsimp only [nrConcreteError]
   have h78 : (1 / 8 : ℝ≥0) + 1 / 2 + 1 / 8 + 1 / 8 < 1 := by norm_num
@@ -799,8 +791,8 @@ dummy `(r = [], s = [])` signature, winning iff `RO(F.encode d 0)` evaluates to 
 
 /-- `nrZeroQueryForger` makes zero oracle queries. -/
 theorem isQueryBounded_nrZeroQueryForger (msgWidth : ℕ) (pk : List Bool) :
-    (nrZeroQueryForger msgWidth pk).IsQueryBounded 0 := by
-  exact OracleComp.IsCostBounded.pure _ 0
+    (nrZeroQueryForger msgWidth pk).IsQueryBounded 0 :=
+  OracleComp.IsCostBounded.pure _ 0
 
 /-- `nrZeroQueryForger` is uniformly oracle-PPT for any polynomial-time `msgWidth`. -/
 theorem isOraclePPTOn_nrZeroQueryForger {msgWidth : ℕ → ℕ}
@@ -975,11 +967,9 @@ private theorem nrSigVerifyBits_recovery_isSome_iff (F : PrimeOrderGroupFamily) 
       (BitString.equivFin width c).val = 0 ∨
         F.order d < (BitString.equivFin width c).val + 2 ^ msgWidth := by
   set q := F.order d
-  have hq : 0 < q := (F.prime_order d).pos
   have hc_lt : ofBits (List.ofFn c) < q :=
     lt_of_lt_of_le (by rw [ofBits_ofFn]; exact (BitString.equivFin width c).isLt) hwq
   have hzeroR : ofBits ([] : List Bool) = 0 := rfl
-  have hcmod : ofBits (List.ofFn c) % q = ofBits (List.ofFn c) := Nat.mod_eq_of_lt hc_lt
   have hisSome : (F.nrRecoverMsg (d, msgWidth, [], List.ofFn c)).isSome ↔
       (BitString.equivFin width c).val = 0 ∨
         q < (BitString.equivFin width c).val + 2 ^ msgWidth := by
@@ -1111,9 +1101,9 @@ theorem succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForg
 `1 ≤ width`, and `2 ^ width ≤ F.order d ≤ 2 ^ width + 2 ^ (width - 1)`, the `1`-query
 `IsOraclePPTOn` adversary `nrZeroPointRecoveryForger` wins `wordEufCmaGame` with probability
 at least `1 / 2`. -/
-theorem not_eufCma_nrNativeROMScheme_of_zeroRedundancy (F : PrimeOrderGroupFamily)
-    (n width : ℕ) (d : F.Desc) (hw : 1 ≤ width) (hwq : 2 ^ width ≤ F.order d)
-    (hle : F.order d ≤ 2 ^ width + 2 ^ (width - 1)) :
+theorem half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
+    (F : PrimeOrderGroupFamily) (n width : ℕ) (d : F.Desc) (hw : 1 ≤ width)
+    (hwq : 2 ^ width ≤ F.order d) (hle : F.order d ≤ 2 ^ width + 2 ^ (width - 1)) :
     (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString width)
       (F.nrNativeROMScheme n d width width) (F.nrZeroPointRecoveryForger width width d)) := by
   have hpow : 2 ^ (width - 1) < 2 ^ width :=

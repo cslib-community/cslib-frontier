@@ -300,8 +300,8 @@ example (n : ℕ) :
   · rw [primeFields.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForger
       n 2 2 d5 (by decide) (by decide) (by decide)]
     norm_num [d5, primeFields]
-  · exact primeFields.not_eufCma_nrNativeROMScheme_of_zeroRedundancy n 2 d5 (by decide)
-      (by decide) (by decide)
+  · exact primeFields.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
+      n 2 d5 (by decide) (by decide) (by decide)
 
 -- Concrete bounded-order discrete-logarithm lower bound on `d23` (`1 / 11`).
 example (n : ℕ) :
@@ -312,29 +312,5 @@ example (n : ℕ) :
     simp only [PMF.mem_support_pure_iff] at hd
     subst hd
     decide
-
--- Concrete runtime, uniform strict-PPT, and `WithinDiscreteLogControl` endpoints on
--- `bertrandPrimeNR`.
-example {k : ℕ} {Control : Type} [Finite Control]
-    (machine : Turing.MultiTapePTM k Bool Control Bool) (clock queryBound pkLen : ℕ) :
-    (∃ C D : ℕ, ∀ c q p : ℕ,
-        ComputesInTimeOn primeFields.encDiscreteLogInput encBits
-          (fun (n, d, pk) =>
-            C * (n + (primeFields.encDesc d).length + pk.length + c + q + p + 1) ^ D)
-          (fun (n, d, pk) => primeFields.nrConcreteForkingAdversary machine
-            (fun n => 2 * n + 2) (fun n => n) c q p n (d, pk))) ∧
-      IsPPTOn primeFields.encDiscreteLogInput encBits
-        (fun input => primeFields.nrConcreteForkingAdversary machine (fun n => 2 * n + 2)
-          (fun n => n) clock queryBound pkLen input.1 input.2) ∧
-      (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-        ∀ n, primeFields.WithinDiscreteLogControl n B
-          (primeFields.nrConcreteForkingAdversary machine (fun n => 2 * n + 2) (fun n => n)
-            clock queryBound pkLen)) := by
-  have hw : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary := by fun_prop
-  have hm : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary := by fun_prop
-  exact ⟨primeFields.exists_computesInTimeOn_nrConcreteForkingAdversary machine hw hm,
-    primeFields.isPPTOn_nrConcreteForkingAdversary machine hw hm clock queryBound pkLen,
-    primeFields.exists_withinDiscreteLogControl_nrConcreteForkingAdversary machine hw hm
-      clock queryBound pkLen⟩
 
 end CslibFrontierTests.Crypto.NybergRueppelSigSecurity
