@@ -17,29 +17,43 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Division-free modular line-restriction polynomial
+# Division-free modular prover helpers and line-restriction polynomial
 
-Shared computable builder for the `k + 1` coefficients (modulo `max p 1`) of the GKR
-line-restriction polynomial `restrictLine y w (tableFn p k W)`, used by both the core GKR honest
-prover (`CslibFrontier.Computability.Interactive.GKR.CoreProver`) and the repeated-squaring honest
-prover (`CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver`).
+Shared computable builders and slice lemmas used by both the core GKR honest prover
+(`CslibFrontier.Computability.Interactive.GKR.CoreProver`) and the repeated-squaring honest prover
+(`CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver`):
 
-Each Boolean-cube indicator polynomial restricted to the line through `y` and `w` is assembled
-without field division by multiplying `k` linear factors modulo `max p 1` via
-`Polynomial.scaleCoeffListMod` and `Polynomial.addCoeffListMod`, and `linePolyCoeffs` sums the
-first `M` table entries (defaulting to `2 ^ k`) so padded polynomial-time certificates can pass an
-explicit unary bound `M`.
+1. **Streamed modular range sums** (`rangeModSum`): left-fold summation modulo `m` with `ZMod` cast,
+   congruence, and polynomial-time certificate (`rangeModSum_pt_of_range`).
+2. **Coordinate-slice evaluation of multilinear extensions** (`aeval_multilinearExtension_slice`,
+   `evalTableMLEMod_pt`): expresses `aeval ψ (multilinearExtension (tableFn p k W))` on a prefix,
+   indeterminate `X`, and Boolean suffix in terms of `evalTableMLEMod`, together with the
+   polynomial-time certificate of `evalTableMLEMod`.
+3. **Line-restriction polynomial** (`linePolyCoeffs`): division-free `(k + 1)`-coefficient list of
+   `restrictLine y w (tableFn p k W)` modulo `max p 1`, multiplying `k` linear factors via
+   `Polynomial.scaleCoeffListMod` and `Polynomial.addCoeffListMod` and summing the first `M` table
+   entries (defaulting to `2 ^ k`).
 
 ## Main definitions
 
+* `Cslib.Interactive.GKR.rangeModSum`: streamed sum modulo `m` over `List.range n`.
 * `Cslib.Interactive.GKR.linePolyCoeffs`: division-free `(k + 1)`-coefficient list of
   `restrictLine` modulo `max p 1`, parameterized by the summation count `M` (default `2 ^ k`).
 
 ## Main results
 
+* `Cslib.Interactive.GKR.rangeModSum_eq_sum_mod`, `Cslib.Interactive.GKR.rangeModSum_lt`,
+  `Cslib.Interactive.GKR.natCast_rangeModSum`, `Cslib.Interactive.GKR.rangeModSum_congr`,
+  `Cslib.Interactive.GKR.rangeModSum_pt_of_range`: exact modular sum identity, `< m` bound, `ZMod`
+  cast, congruence, and polynomial-time certificate for `rangeModSum`.
+* `Cslib.Interactive.GKR.aeval_multilinearExtension_slice`,
+  `Cslib.Interactive.GKR.evalTableMLEMod_pt`: unified multilinear-extension coordinate-slice lemma
+  and polynomial-time certificate for `evalTableMLEMod`.
 * `Cslib.Interactive.GKR.length_linePolyCoeffs`: `linePolyCoeffs` has length `k + 1`.
 * `Cslib.Interactive.GKR.mem_linePolyCoeffs_lt`: every coefficient is strictly below `max p 1`.
 * `Cslib.Interactive.GKR.ofNatCoeffList_linePolyCoeffs`: `linePolyCoeffs` computes `restrictLine`
@@ -59,6 +73,123 @@ public section
 namespace Cslib.Interactive.GKR
 
 open MvPolynomial Cslib.BitString Cslib.Complexity Turing.MultiTapeTM
+
+/-! ### Streamed modular range sums and multilinear coordinate slices -/
+
+/-- Streamed sum `(∑ t ∈ Finset.range n, f t) % m`, accumulating modulo `m` at each step. -/
+def rangeModSum (f : ℕ → ℕ) (m n : ℕ) : ℕ :=
+  (List.range n).foldl (fun acc t => (acc + f t) % m) 0
+
+theorem rangeModSum_eq_sum_mod (f : ℕ → ℕ) (m n : ℕ) :
+    rangeModSum f m n = (∑ t ∈ Finset.range n, f t) % m := by
+  have h := Nat.foldl_range_add_mod f m 0 n
+  simpa only [rangeModSum, Nat.zero_mod, zero_add] using h
+
+theorem rangeModSum_lt (f : ℕ → ℕ) {m : ℕ} (hm : 0 < m) (n : ℕ) :
+    rangeModSum f m n < m :=
+  (rangeModSum_eq_sum_mod f m n) ▸ Nat.mod_lt _ hm
+
+theorem natCast_rangeModSum {p : ℕ} [NeZero p] (f : ℕ → ℕ) (n : ℕ) :
+    ((rangeModSum f (max p 1) n : ℕ) : ZMod p) = ∑ t ∈ Finset.range n, (f t : ZMod p) := by
+  rw [rangeModSum_eq_sum_mod, max_eq_left (NeZero.one_le (n := p)), ZMod.natCast_mod,
+    Nat.cast_sum]
+
+theorem rangeModSum_congr {f g : ℕ → ℕ} {m n : ℕ} (h : ∀ t < n, f t = g t) :
+    rangeModSum f m n = rangeModSum g m n := by
+  rw [rangeModSum_eq_sum_mod, rangeModSum_eq_sum_mod,
+    Finset.sum_congr rfl fun t ht => h t (Finset.mem_range.mp ht)]
+
+private theorem poly_eq_eval_zero_add_sub_mul_X {R : Type*} [CommRing R] {f : Polynomial R}
+    (hf : f.natDegree ≤ 1) :
+    f = Polynomial.C (f.eval 0) + Polynomial.C (f.eval 1 - f.eval 0) * Polynomial.X := by
+  ext d
+  have hev0 : f.eval 0 = f.coeff 0 := (Polynomial.coeff_zero_eq_eval_zero f).symm
+  have hev1 : f.eval 1 = f.coeff 0 + f.coeff 1 := by
+    rw [Polynomial.eval_eq_sum_range' (by omega : f.natDegree < 2), Finset.sum_range_succ,
+      Finset.sum_range_one]
+    simp
+  cases d with
+  | zero => simp [hev0]
+  | succ d =>
+    cases d with
+    | zero => simp [hev0, hev1]
+    | succ d =>
+      simp only [Polynomial.coeff_add, Polynomial.coeff_C, Polynomial.coeff_C_mul_X,
+        show d + 1 + 1 ≠ 0 by omega, show d + 1 + 1 ≠ 1 by omega, ↓reduceIte, add_zero]
+      exact Polynomial.coeff_eq_zero_of_natDegree_lt (Nat.lt_of_le_of_lt hf (by omega : 1 < d + 2))
+
+private theorem natDegree_aeval_multilinearExtension_le_one {R : Type*} [CommRing R]
+    {k : ℕ} (W : (Fin k → Bool) → R) (φ : Fin k → Polynomial R) (pos : Fin k)
+    (hother : ∀ m, m ≠ pos → (φ m).natDegree = 0) (hpos : (φ pos).natDegree ≤ 1) :
+    (MvPolynomial.aeval φ (multilinearExtension W)).natDegree ≤ 1 := by
+  rw [multilinearExtension, map_sum]
+  refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun a _ => ?_)
+  simp only [Function.comp_apply, map_mul, MvPolynomial.aeval_C, Polynomial.algebraMap_eq]
+  refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
+  rw [indicatorPoly, map_prod]
+  refine (Polynomial.natDegree_prod_le _ _).trans ?_
+  rw [Finset.sum_eq_single pos]
+  · cases a pos with
+    | true => simpa using hpos
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, map_sub, map_one, MvPolynomial.aeval_X]
+      exact (Polynomial.natDegree_sub_le _ _).trans (max_le (by simp) hpos)
+  · intro m _ hm
+    have h0 := hother m hm
+    cases a m with
+    | true => simpa using h0
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, map_sub, map_one, MvPolynomial.aeval_X]
+      exact Nat.le_zero.mp ((Polynomial.natDegree_sub_le _ _).trans (max_le (by simp) h0.le))
+  · simp
+
+/-- Unified coordinate-slice evaluation of `multilinearExtension (tableFn p k W)` at a vector that
+is `pref` below `pref.length`, `X` at `pref.length`, and Boolean bits `bits` above `pref.length`. -/
+theorem aeval_multilinearExtension_slice {p k : ℕ} [Fact p.Prime] (W pref : List ℕ)
+    (hpref : pref.length < k) (bits : Fin k → Bool) :
+    let ψ : Fin k → Polynomial (ZMod p) := fun m =>
+      if h : m.val < pref.length then Polynomial.C (vecOfList p pref.length pref ⟨m.val, h⟩)
+      else if m.val = pref.length then Polynomial.X
+      else Polynomial.C (if bits m then 1 else 0)
+    let c0 := evalTableMLEMod p k W
+      (pref ++ 0 :: ((List.ofFn bits).drop (pref.length + 1)).map Bool.toNat)
+    let c1 := subModNat p (evalTableMLEMod p k W
+      (pref ++ 1 :: ((List.ofFn bits).drop (pref.length + 1)).map Bool.toNat)) c0
+    MvPolynomial.aeval ψ (multilinearExtension (tableFn p k W)) =
+      Polynomial.C (c0 : ZMod p) + Polynomial.C (c1 : ZMod p) * Polynomial.X := by
+  intro ψ c0 c1
+  have hdeg := natDegree_aeval_multilinearExtension_le_one (tableFn p k W) ψ ⟨pref.length, hpref⟩
+    (fun m hm => by
+      have hne : m.val ≠ pref.length := fun h => hm (Fin.ext h)
+      simp only [ψ, hne, ↓reduceIte]
+      split_ifs <;> exact Polynomial.natDegree_C _)
+    (by simp [ψ])
+  rw [poly_eq_eval_zero_add_sub_mul_X hdeg]
+  have hev (t : ℕ) :
+      (MvPolynomial.aeval ψ (multilinearExtension (tableFn p k W))).eval (t : ZMod p) =
+        (evalTableMLEMod p k W
+          (pref ++ t :: ((List.ofFn bits).drop (pref.length + 1)).map Bool.toNat) : ZMod p) := by
+    rw [← Polynomial.coe_aeval_eq_eval, MvPolynomial.comp_aeval_apply, MvPolynomial.aeval_eq_eval,
+      natCast_evalTableMLEMod]
+    refine congrArg (MvPolynomial.eval · (multilinearExtension (tableFn p k W)))
+      (funext fun m => ?_)
+    simp only [ψ, vecOfList, List.getD_eq_getElem?_getD, Polynomial.coe_aeval_eq_eval]
+    by_cases h1 : m.val < pref.length
+    · simp [h1, List.getElem?_append_left h1]
+    · by_cases h2 : m.val = pref.length
+      · simp [h2]
+      · simp only [h1, h2, ↓reduceDIte, ↓reduceIte, Polynomial.eval_C]
+        rw [List.getElem?_append_right (by omega),
+          show m.val - pref.length = (m.val - (pref.length + 1)) + 1 by omega,
+          List.getElem?_cons_succ, List.getElem?_map, List.getElem?_drop,
+          show pref.length + 1 + (m.val - (pref.length + 1)) = m.val by omega,
+          List.getElem?_ofFn]
+        simp only [m.isLt, ↓reduceDIte, Option.map_some, Option.getD_some]
+        cases bits m <;> simp
+  have h0 := hev 0
+  have h1 := hev 1
+  simp only [Nat.cast_zero, Nat.cast_one] at h0 h1
+  simp only [c0, c1, h0, h1, natCast_subModNat]
 
 /-- Multiply a coefficient list by the linear polynomial `c₀ + c₁ * X` modulo `max p 1`. -/
 private def mulLinearMod (p c₀ c₁ : ℕ) (cs : List ℕ) : List ℕ :=
@@ -254,9 +385,8 @@ private lemma lineIndicatorCoeffs_pt {α : Type} {enc : α ↪ List Bool} {p k :
         have := hpre.sublist.length_le
         simp only [Function.comp_apply, List.length_range] at this
         omega
-      exact length_encList_le_mul encNat hlen fun v hv => by
-        simpa only [encNat_apply, Nat.size_eq_bits_len] using
-          Nat.size_le_size (hinv.2 v hv).le)).1
+      exact length_encList_le_mul encNat hlen fun v hv =>
+        length_encNat_mono (hinv.2 v hv).le)).1
 
 /-- `linePolyCoeffs` is polynomial-time computable in a binary modulus `p`, unary width `k`, and
 unary summation count `M`. -/
@@ -304,9 +434,47 @@ lemma linePolyCoeffs_pt {α : Type} {enc : α ↪ List Bool} {p k M : α → ℕ
         length_lineIndicatorCoeffs, max_self],
       fun _ hv => Polynomial.addCoeffListMod_lt _ _ _ hv⟩)
     (size := fun x => (k x + 1) * (2 * (encNat (max (p x) 1)).length + 1)) (by growth_poly)
-    (fun x acc hacc => length_encList_le_mul encNat hacc.1.le fun v hv => by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (hacc.2 v hv).le)
+    (fun x acc hacc => length_encList_le_mul encNat hacc.1.le fun v hv =>
+      length_encNat_mono (hacc.2 v hv).le)
   exact hfold.of_enc_eq fun _ => rfl
+
+/-- Polynomial-time certificate for `evalTableMLEMod`. -/
+lemma evalTableMLEMod_pt {α : Type} {enc : α ↪ List Bool} {p k : α → ℕ} {vals r : α → List ℕ}
+    (hp : ComputableInPolyTime p enc encNat) (hk : ComputableInPolyTime k enc encUnary)
+    (hvals : ComputableInPolyTime vals enc encNatList)
+    (hr : ComputableInPolyTime r enc encNatList) :
+    ComputableInPolyTime (fun x => evalTableMLEMod (p x) (k x) (vals x) (r x)) enc encNat := by
+  obtain ⟨e, d, h⟩ := exists_computableInO_evalTableMLEMod
+  have hw (x : TablePoint × List ℕ) :
+      x.1.width ≤ (encProd encTablePoint encNatList x).length := by
+    enc_len [encTablePoint_apply, encTablePointFields]
+  have hlog (x : TablePoint × List ℕ) :
+      Nat.log2 x.1.modulus ≤ (encProd encTablePoint encNatList x).length := by
+    have h1 : Nat.log2 x.1.modulus ≤ (encNat x.1.modulus).length := by
+      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.log2_le_size x.1.modulus
+    enc_len [encTablePoint_apply, encTablePointFields] at h1 ⊢
+  exact (h.computableInPolyTime (by growth_poly [hw, hlog]) (by growth_poly [hw, hlog])).comp
+    ((encTablePoint_mk_polyTime hp hk hr).prod hvals)
+
+/-- Polynomial-time certificate for `rangeModSum` modulo `max (modulus x) 1`, parameterized by a
+range-list index encoding (`encNat` or `encUnary`). -/
+lemma rangeModSum_pt_of_range {α : Type} {enc : α ↪ List Bool} {encI : ℕ ↪ List Bool}
+    {encL : List ℕ ↪ List Bool} [ListEncoding encI encL] [SizedListEncoding encI encL]
+    {f : α → ℕ → ℕ} {modulus count : α → ℕ}
+    (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encProd enc encI) encNat)
+    (hmod : ComputableInPolyTime modulus enc encNat)
+    (hrange : ComputableInPolyTime (fun x => List.range (count x)) enc encL) :
+    ComputableInPolyTime (fun x => rangeModSum (f x) (max (modulus x) 1) (count x))
+      enc encNat := by
+  have hmod1 : ComputableInPolyTime (fun x => max (modulus x) 1) enc encNat :=
+    binary_max' hmod (const 1)
+  have hstep : ComputableInPolyTime
+      (fun q : (α × ℕ) × ℕ => (q.1.2 + f q.1.1 q.2) % max (modulus q.1.1) 1)
+      (encProd (encProd enc encNat) encI) encNat := by polytime
+  exact foldlWith_nat_le (par := id)
+    (step := fun par accV t => (accV + f par t) % max (modulus par) 1)
+    id' hrange (const 0) hmod1 hstep (fun _ => Nat.zero_le _)
+    (fun _ _ _ _ _ => (Nat.mod_lt _ (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right _ _))).le)
 
 end PolyTime
 

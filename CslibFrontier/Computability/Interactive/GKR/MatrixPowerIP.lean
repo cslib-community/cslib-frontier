@@ -1029,9 +1029,8 @@ theorem support_run_wordVerifier_ofHistoryFun_bounds (F : Family I) (a : Instanc
       z.2.length ≤ k + 2 ∧ ∀ e ∈ z.2, e.1.length ≤ (encNat p).length ∧ e.2.length ≤ B := by
     intro cw L σ f k h z hlen he hz
     obtain ⟨c, hc, -, hz2⟩ := mem_support_run_requestRound reply L (sampleModNat cw p) f h z hz
-    have hclen : (encNat c).length ≤ (encNat p).length := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        Nat.size_le_size (lt_of_mem_support_sampleModNat hp hc).le
+    have hclen : (encNat c).length ≤ (encNat p).length :=
+      length_encNat_mono (lt_of_mem_support_sampleModNat hp hc).le
     rw [hz2]
     refine ⟨by simp; omega, fun e hm => ?_⟩
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hm
