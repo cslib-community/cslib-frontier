@@ -27,6 +27,13 @@ sum over the wires internal to a processor. Each unused tape slot is checked at 
 endpoint. The resulting product of local evaluations gives the original contraction after
 summing over the tape.
 
+## Main results
+
+* `ProcessorLink.view_address` gives the bit read by either endpoint of a visible slot.
+* `ProcessorLink.view_zero` gives the all-false view of an all-false tape.
+* `OpenBitNetwork.exists_processorTapeReplay` gives local evaluations whose sum of products
+  equals the exterior contraction. Only interprocessor wires use tape slots.
+
 This is the Boolean network replay step of the physical communication construction in
 [OpenAI][OpenAI2026MatrixExponentNineFourths], accompanying source
 `OAI.LinearAlgebra.MatrixExponent.Diagonal.Physical`, lines 20–45, 80–204,
@@ -204,100 +211,86 @@ private theorem card_relayFiber_le {X : Type*} [Fintype X] {r : ℕ} (relay : Fi
 section PairRank
 
 variable {E : Type*} [Fintype E] {r : ℕ}
-  (src dst : E → Fin r)
-
-private def ends (e : E) : Finset (Fin r) := {src e, dst e}
+  (G : Multigraph (Fin r) E)
 
 private def pairCount (u v : Fin r) : ℕ :=
-  Fintype.card {e // ends src dst e = {u, v}}
+  Fintype.card {e // G.ends e = s(u, v)}
 
 private noncomputable def pairRank (e : E) : ℕ :=
-  ((Fintype.equivFin {e' // ends src dst e' = ends src dst e}) ⟨e, rfl⟩).val
+  ((Fintype.equivFin {e' // G.ends e' = G.ends e}) ⟨e, rfl⟩).val
 
-private theorem pairRank_at {e : E} {s : Finset (Fin r)} (h : ends src dst e = s) :
-    pairRank src dst e =
-      ((Fintype.equivFin {e' // ends src dst e' = s}) ⟨e, h⟩).val := by
+private theorem pairRank_at {e : E} {s : Sym2 (Fin r)} (h : G.ends e = s) :
+    pairRank G e =
+      ((Fintype.equivFin {e' // G.ends e' = s}) ⟨e, h⟩).val := by
   subst s
   rfl
 
-private theorem pairRank_lt {e : E} {u v : Fin r} (h : ends src dst e = {u, v}) :
-    pairRank src dst e < pairCount src dst u v := by
-  rw [pairRank_at src dst h]
+private theorem pairRank_lt {e : E} {u v : Fin r} (h : G.ends e = s(u, v)) :
+    pairRank G e < pairCount G u v := by
+  rw [pairRank_at G h]
   exact ((Fintype.equivFin _) _).isLt
 
-private theorem pairRank_inj {x y : E} (h : ends src dst x = ends src dst y)
-    (hr : pairRank src dst x = pairRank src dst y) : x = y := by
-  rw [pairRank_at src dst h, pairRank_at src dst (e := y) rfl] at hr
+private theorem pairRank_inj {x y : E} (h : G.ends x = G.ends y)
+    (hr : pairRank G x = pairRank G y) : x = y := by
+  rw [pairRank_at G h, pairRank_at G (e := y) rfl] at hr
   exact congrArg Subtype.val
     ((Fintype.equivFin _).injective (Fin.ext hr))
 
-private def partner (u : Fin r) (e : E) : Fin r :=
-  if src e = u then dst e else src e
-
 omit [Fintype E] in
-private theorem ends_partner {u : Fin r} {e : E} (h : src e = u ∨ dst e = u) :
-    ends src dst e = {u, partner src dst u e} := by
-  rcases h with hu | hu
-  · simp [ends, partner, hu]
-  · by_cases hs : src e = u
-    · simp [ends, partner, hs]
-    · simp [ends, partner, hs, hu, Finset.pair_comm]
+private theorem mem_ends {u : Fin r} {e : E} (h : G.src e = u ∨ G.tgt e = u) :
+    u ∈ G.ends e := by
+  simpa only [Multigraph.ends, Sym2.mem_iff, eq_comm] using h
 
 private theorem pairCount_row_le (u : Fin r) :
-    (∑ v, pairCount src dst u v) ≤ Fintype.card {e // src e = u ∨ dst e = u} := by
-  let place (s : Σ v : Fin r, {e // ends src dst e = {u, v}}) :
-      {e // src e = u ∨ dst e = u} :=
-    ⟨s.2.val, by
-      have hu : u ∈ ends src dst s.2.val := s.2.property.symm ▸ (by simp)
-      simpa only [ends, Finset.mem_insert, Finset.mem_singleton, eq_comm] using hu⟩
+    (∑ v, pairCount G u v) ≤ Fintype.card {e // G.src e = u ∨ G.tgt e = u} := by
+  let place (p : Σ v : Fin r, {e // G.ends e = s(u, v)}) :
+      {e // G.src e = u ∨ G.tgt e = u} :=
+    ⟨p.2.val, by
+      have hu : u ∈ G.ends p.2.val := p.2.property.symm ▸ Sym2.mem_mk_left _ _
+      simpa only [Multigraph.ends, Sym2.mem_iff, eq_comm] using hu⟩
   have inj : Function.Injective place := by
     rintro ⟨v, e, he⟩ ⟨w, e', he'⟩ h
-    change (⟨e, _⟩ : {e // src e = u ∨ dst e = u}) = ⟨e', _⟩ at h
-    have same := congrArg Subtype.val h
-    change e = e' at same
+    have same : e = e' := congrArg Subtype.val h
     subst e'
-    have pair : ({u, v} : Set (Fin r)) = {u, w} := by
-      simpa only [Finset.coe_pair] using
-        congrArg (fun s : Finset (Fin r) => (s : Set (Fin r))) (he.symm.trans he')
-    have hw := (Set.pair_eq_pair_iff.mp pair).elim And.right fun h => h.2.trans h.1
-    subst w
+    obtain rfl : v = w := Sym2.congr_right.mp (he.symm.trans he')
     rfl
   simpa only [Fintype.card_sigma, pairCount] using Fintype.card_le_of_injective place inj
 
 private noncomputable def relay (e : E) : Fin r :=
-  ⟨pairRank src dst e % r, Nat.mod_lt _ (src e).pos⟩
+  ⟨pairRank G e % r, Nat.mod_lt _ (G.src e).pos⟩
 
 private theorem directed_load (u v : Fin r) {d : ℕ}
-    (deg : Fintype.card {e // src e = u ∨ dst e = u} ≤ d) :
-    Fintype.card {e : {e // src e = u ∨ dst e = u} // relay src dst e.val = v} ≤ d / r + r := by
-  let I := {e // src e = u ∨ dst e = u}
-  let source := {e : I // relay src dst e.val = v}
-  let target := {e : I // pairRank src dst e.val % r = v.val}
+    (deg : Fintype.card {e // G.src e = u ∨ G.tgt e = u} ≤ d) :
+    Fintype.card {e : {e // G.src e = u ∨ G.tgt e = u} // relay G e.val = v} ≤ d / r + r := by
+  let I := {e // G.src e = u ∨ G.tgt e = u}
+  let source := {e : I // relay G e.val = v}
+  let target := {e : I // pairRank G e.val % r = v.val}
   let place (s : source) : target := ⟨s.val, congrArg Fin.val s.property⟩
   have hinj : Function.Injective place := by
     intro x y h
     apply Subtype.ext
     exact congrArg (fun z : target => z.val) h
-  have count : Fintype.card target ≤ ∑ j, (pairCount src dst u j / r + 1) := by
-    apply card_relayFiber_le v (fun e : I => partner src dst u e.val)
-      (fun e => pairRank src dst e.val) (pairCount src dst u)
-    · exact fun e => pairRank_lt src dst (ends_partner src dst e.property)
+  have count : Fintype.card target ≤ ∑ j, (pairCount G u j / r + 1) := by
+    apply card_relayFiber_le v (fun e : I => Sym2.Mem.other' (mem_ends G e.property))
+      (fun e => pairRank G e.val) (pairCount G u)
+    · exact fun e => pairRank_lt G ((Sym2.other_spec' (mem_ends G e.property)).symm)
     · intro e f hp hr
       apply Subtype.ext
-      apply pairRank_inj src dst (hr := hr)
-      rw [ends_partner src dst e.property, ends_partner src dst f.property, hp]
+      apply pairRank_inj G (hr := hr)
+      rw [(Sym2.other_spec' (mem_ends G e.property)).symm,
+        (Sym2.other_spec' (mem_ends G f.property)).symm, hp]
   exact ((Fintype.card_le_of_injective place hinj).trans count).trans
-    (sum_relayQuotas_le (pairCount src dst u) ((pairCount_row_le src dst u).trans deg))
+    (sum_relayQuotas_le (pairCount G u) ((pairCount_row_le G u).trans deg))
 
-private theorem directed_half_load (loopless : ∀ e, src e ≠ dst e) (u v : Fin r) {d : ℕ}
-    (deg : Fintype.card {e // src e = u ∨ dst e = u} ≤ d) :
+private theorem directed_half_load (loopless : ∀ e, G.src e ≠ G.tgt e) (u v : Fin r) {d : ℕ}
+    (deg : Fintype.card {e // G.src e = u ∨ G.tgt e = u} ≤ d) :
     Fintype.card {e : E ⊕ E //
-      Sum.elim src dst e = u ∧ Sum.elim (relay src dst) (relay src dst) e = v} ≤ d / r + r := by
-  let halfSrc := Sum.elim src dst
-  let halfRelay := Sum.elim (relay src dst) (relay src dst)
+      Sum.elim G.src G.tgt e = u ∧ Sum.elim (relay G) (relay G) e = v} ≤ d / r + r := by
+  let halfSrc := Sum.elim G.src G.tgt
+  let halfRelay := Sum.elim (relay G) (relay G)
   let original := Sum.elim (id : E → E) id
   let place (e : {e // halfSrc e = u ∧ halfRelay e = v}) :
-      {e : {e // src e = u ∨ dst e = u} // relay src dst e.val = v} :=
+      {e : {e // G.src e = u ∨ G.tgt e = u} // relay G e.val = v} :=
     ⟨⟨original e.val, by
       obtain ⟨e | e, h, h'⟩ := e
       · exact Or.inl h
@@ -313,18 +306,18 @@ private theorem directed_half_load (loopless : ∀ e, src e ≠ dst e) (u v : Fi
     · exact (loopless e (he.trans hf.symm)).elim
     · exact (loopless e (hf.trans he.symm)).elim
     · rfl
-  exact (Fintype.card_le_of_injective place inj).trans (directed_load src dst u v deg)
+  exact (Fintype.card_le_of_injective place inj).trans (directed_load G u v deg)
 
-private theorem half_load (loopless : ∀ e, src e ≠ dst e) (u v : Fin r) {n : ℕ}
-    (du : Fintype.card {e // src e = u ∨ dst e = u} ≤ n / 64)
-    (dv : Fintype.card {e // src e = v ∨ dst e = v} ≤ n / 64) (hn : 64 * r ^ 2 ≤ n) :
+private theorem half_load (loopless : ∀ e, G.src e ≠ G.tgt e) (u v : Fin r) {n : ℕ}
+    (du : Fintype.card {e // G.src e = u ∨ G.tgt e = u} ≤ n / 64)
+    (dv : Fintype.card {e // G.src e = v ∨ G.tgt e = v} ≤ n / 64) (hn : 64 * r ^ 2 ≤ n) :
     Fintype.card {e : E ⊕ E //
-      (Sum.elim src dst e = u ∧ Sum.elim (relay src dst) (relay src dst) e = v) ∨
-      (Sum.elim src dst e = v ∧ Sum.elim (relay src dst) (relay src dst) e = u)} ≤
+      (Sum.elim G.src G.tgt e = u ∧ Sum.elim (relay G) (relay G) e = v) ∨
+      (Sum.elim G.src G.tgt e = v ∧ Sum.elim (relay G) (relay G) e = u)} ≤
       n / (4 * r) := by
   refine (Fintype.card_subtype_or _ _).trans ?_
-  have h₁ := directed_half_load src dst loopless u v du
-  have h₂ := directed_half_load src dst loopless v u dv
+  have h₁ := directed_half_load G loopless u v du
+  have h₂ := directed_half_load G loopless v u dv
   exact (Nat.add_le_add h₁ h₂).trans (by
     rw [← two_mul]
     exact physical_capacity u.pos hn)
@@ -389,7 +382,7 @@ private theorem OpenBitNetwork.exists_relayRoute {R I E : Type*} [CommSemiring R
           ProcessorLink r × Fin (n / (4 * r)),
         (∀ e u, M.src e = u ∨ M.tgt e = u → ProcessorLink.sees u (slot e)) ∧
         ∀ x, M.contraction x = N.contraction x := by
-  let via := relay N.src N.tgt
+  let via := relay N.toMultigraph
   let M := N.routeVia via
   have hne (e : {e : E ⊕ E //
       Sum.elim id via (N.subdivide.src e) ≠ Sum.elim id via (N.subdivide.tgt e)}) :
@@ -410,7 +403,7 @@ private theorem OpenBitNetwork.exists_relayRoute {R I E : Type*} [CommSemiring R
       apply Subtype.ext
       exact congrArg (fun s => s.val) h
     exact (Fintype.card_le_of_injective place inj).trans
-      (half_load N.src N.tgt loopless l.lower l.upper (degree _) (degree _) hn)
+      (half_load N.toMultigraph loopless l.lower l.upper (degree _) (degree _) hn)
   obtain ⟨slot, sees⟩ := ProcessorLink.exists_route M.src M.tgt hne cap
   exact ⟨via, slot, sees, N.contraction_routeVia via⟩
 
@@ -489,12 +482,12 @@ namespace Cslib.Circuits.Frontier.OpenBitNetwork
 public section
 
 open scoped Classical in
-/-- If each processor has at most `n / 64` incident wires, its routed contraction can be
-evaluated from the common link tape, with `n / (4 * r)` slots per link. The local evaluations
-also see the exterior bits at their processor. -/
+/-- If each processor has at most `n / 64` wires to other processors, the contraction can be
+evaluated from the common link tape with `n / (4 * r)` slots per link. Each evaluation sums
+self-loops locally and reads the exterior bits at its processor. -/
 theorem exists_processorTapeReplay {R I E : Type*} [CommSemiring R] [Finite I]
     [Fintype E] [DecidableEq E] {r n : ℕ} (N : OpenBitNetwork R I (Fin r) E)
-    (degree : ∀ u, Fintype.card {e // N.src e = u ∨ N.tgt e = u} ≤ n / 64)
+    (degree : ∀ u, (_root_.Cslib.Multigraph.incidence N.ends u).card ≤ n / 64)
     (hn : 64 * r ^ 2 ≤ n) :
     ∃ run : Fin r → (Fin (r * (n / (4 * r))) → Bool) → (I → Bool) → R,
       (∀ u view x y, (∀ i, N.site i = u → x i = y i) → run u view x = run u view y) ∧
@@ -503,15 +496,19 @@ theorem exists_processorTapeReplay {R I E : Type*} [CommSemiring R] [Finite I]
   let L := N.eraseLoops
   have degreeL (u : Fin r) :
       Fintype.card {e // L.src e = u ∨ L.tgt e = u} ≤ n / 64 := by
-    let place (e : {e // L.src e = u ∨ L.tgt e = u}) :
-        {e // N.src e = u ∨ N.tgt e = u} :=
-      ⟨e.val.val, by simpa only [L, src_eraseLoops, tgt_eraseLoops] using e.property⟩
-    have inj : Function.Injective place := by
-      intro e e' h
-      apply Subtype.ext
-      apply Subtype.ext
-      exact congrArg (fun s => s.val) h
-    exact (Fintype.card_le_of_injective place inj).trans (degree u)
+    have incident (e : E) :
+        (N.src e ≠ N.tgt e ∧ (N.src e = u ∨ N.tgt e = u)) ↔
+          e ∈ _root_.Cslib.Multigraph.incidence N.ends u := by
+      rw [_root_.Cslib.Multigraph.mem_incidence_of_ends_eq (ends := N.ends)
+        (show N.ends e = s(N.src e, N.tgt e) from rfl)]
+      exact (and_congr_right fun _ => or_congr eq_comm eq_comm).trans and_comm
+    let e : {e // L.src e = u ∨ L.tgt e = u} ≃
+        ↥(_root_.Cslib.Multigraph.incidence N.ends u) :=
+      (Equiv.subtypeEquivRight fun e => by simp only [L, src_eraseLoops, tgt_eraseLoops]).trans
+        ((Equiv.subtypeSubtypeEquivSubtypeInter (fun e => N.src e ≠ N.tgt e)
+          (fun e => N.src e = u ∨ N.tgt e = u)).trans (Equiv.subtypeEquivRight incident))
+    rw [Fintype.card_congr e, Fintype.card_coe]
+    exact degree u
   obtain ⟨via, slot, visible, contraction⟩ :=
     L.exists_relayRoute N.loopless_eraseLoops degreeL hn
   obtain ⟨run, localExterior, replay⟩ := (L.routeVia via).exists_tapeReplay slot visible
