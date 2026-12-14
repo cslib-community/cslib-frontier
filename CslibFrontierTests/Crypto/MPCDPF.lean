@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.MPC.DCF.Privacy
 import CslibFrontier.Crypto.Protocols.MPC.DPF
+import CslibFrontier.Crypto.Protocols.MPC.DPF.Concrete
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.ZMod.Basic
@@ -22,6 +23,7 @@ Concrete evaluations and negative boundary witnesses for:
    (`¬ brokenTreeDPF.Correct`).
 3. DCF (`<` and `≤`) and DIF over `ZMod 7` and `ZMod 8` (top endpoint `b = 111`, empty `a > b`,
    singleton `a = b`, depth `d = 0`, and exact wire lengths `35` / `70`).
+4. Concrete DPF/PIR bounds, `WithinDistinguisherControl` lifts, and separations.
 -/
 
 set_option linter.privateModule false
@@ -171,5 +173,222 @@ example :
     have hi := difEval_add_eq_intervalFn (toyDCFExp 3) 4 3 3 conv leaf a bLow 5
       (by rwa [← difGenZMod_eq])
     exact ⟨k, hk, fun x => by rw [hi, intervalFn_of_gt (by decide)]⟩
+
+section DPFConcreteSecurity
+
+open Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+/-! ### 2. Concrete DPF/PIR bounds, `WithinDistinguisherControl` lifts, and separations -/
+
+example :
+    (dyadicSize 4 : ℝ≥0) * (1 / 16) < 1 ∧
+    2 * (dyadicSize 4 : ℝ≥0) * (1 / 32) < 1 ∧
+    (3 / 4 : ℝ≥0) ≤ 1 - ((2 : ℝ≥0)⁻¹) ^ (1 * (0 + 2)) ∧
+    (1 / 2 : ℝ≥0) ≤ 1 - ((2 : ℝ≥0)⁻¹) ^ 1 := by
+  have hdy : dyadicSize 4 = 8 := by decide
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [hdy]; norm_num
+  · rw [hdy]; norm_num
+  · rw [one_mul, pow_two]
+    exact le_tsub_of_add_le_left (by norm_num)
+  · rw [pow_one]
+    exact le_tsub_of_add_le_left (by norm_num)
+
+example (b : Bool) (α₀ α₁ : ℕ → Fin 2) (β : ℕ → ZMod 3)
+    (Within : ℕ → Unit → ((n : ℕ) → (Fin 2 → ZMod 3) → ProbComp Bool) → Prop)
+    (WithinR : ℕ → Unit → ((n : ℕ) → (Fin 2 → ZMod 2) → ProbComp Bool) → Prop) :
+    Game.IndistinguishableWithin
+      (fun D n => (ProbComp.eval
+        ((tableDPF (Fin 2) (ZMod 3)).gen (α₀ n) (β n) >>= fun p =>
+          pure (if b then p.snd else p.fst))).bind
+        fun k => ProbComp.eval (D n k))
+      (fun D n => (ProbComp.eval (ProbComp.uniform (Fin 2 → ZMod 3))).bind
+        fun k => ProbComp.eval (D n k))
+      Within (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (fun D n => (ProbComp.eval
+        (((tableDPF (Fin 2) (ZMod 2)).toPIRScheme (M := ZMod 2)).serverQuery b (α₀ n))).bind
+        fun k => ProbComp.eval (D n k))
+      (fun D n => (ProbComp.eval
+        (((tableDPF (Fin 2) (ZMod 2)).toPIRScheme (M := ZMod 2)).serverQuery b (α₁ n))).bind
+        fun k => ProbComp.eval (D n k))
+      WithinR (fun _ _ => 0) :=
+  ⟨tableDPF_indistinguishableWithin (X := fun _ => Fin 2) (G := fun _ => ZMod 3)
+      b α₀ β Within,
+   tableDPF_pir_indistinguishableWithin (X := fun _ => Fin 2) (R := fun _ => ZMod 2)
+      (M := fun _ => ZMod 2) b α₀ α₁ WithinR⟩
+
+example (b : Bool) (β : ℕ → List Bool) (hβ : ∀ κ, (β κ).length = κ)
+    (Within : ℕ → Unit → Distinguisher → Prop) :
+    Game.IndistinguishableWithin
+      (fun D κ => distinguishingGame
+        (ProbComp.eval (treeDPFKeyWord constZeroGenerator b (fun _ => []) β κ)) (D κ))
+      (fun D κ => distinguishingGame (BitString.uniformList (κ + 0 * (κ + 2) + κ)) (D κ))
+      Within (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (fun D κ => distinguishingGame
+        (ProbComp.eval (treeDPFPirZMod2KeyWord constZeroGenerator b (fun _ => 0) (fun _ => []) κ))
+        (D κ))
+      (fun D κ => distinguishingGame (BitString.uniformList (κ + 1 + 0 * (κ + 3) + 1)) (D κ))
+      Within (fun _ _ => 0) :=
+  ⟨treeDPF_word_depth_zero_indistinguishableWithin constZeroGenerator b (fun _ => 0)
+      (fun _ => []) β (fun _ => rfl) (fun _ => rfl) hβ Within,
+   treeDPF_pir_depth_zero_indistinguishableWithin constZeroGenerator b (fun _ => 0)
+      (fun _ => []) (fun _ => rfl) (fun _ => rfl) Within⟩
+
+example {generator : List Bool → List Bool} (b : Bool)
+    {depth : ℕ → ℕ} {α₀ β₀ α₁ β₁ : ℕ → List Bool}
+    {sample : ℕ → ProbComp (List Bool)} {point payload aux : ℕ → List Bool → List Bool}
+    {εPRG : ℕ → ControlProfile → ℝ≥0}
+    (hprg : Game.IndistinguishableWithin
+      (fun D κ => ProbComp.eval (prgRealGame generator D κ))
+      (fun D κ => ProbComp.eval (prgIdealGame (fun κ => 2 * κ + 2) D κ))
+      WithinDistinguisherControl εPRG)
+    (hprg_neg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun κ => εPRG κ B)
+    (hgen : ComputableInPolyTime generator encBits encBits)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
+    (hdepth : ComputableInPolyTime depth encUnary encUnary)
+    (hα₀ : ComputableInPolyTime α₀ encUnary encBits)
+    (hβ₀ : ComputableInPolyTime β₀ encUnary encBits)
+    (hα₁ : ComputableInPolyTime α₁ encUnary encBits)
+    (hβ₁ : ComputableInPolyTime β₁ encUnary encBits)
+    (hsample : IsPPTOn encUnary encBits sample)
+    (hpoint : ComputableInPolyTime (fun p : ℕ × List Bool => point p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpayload : ComputableInPolyTime (fun p : ℕ × List Bool => payload p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (haux : ComputableInPolyTime (fun p : ℕ × List Bool => aux p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hα₀_len : ∀ κ, (α₀ κ).length = depth κ) (hβ₀_len : ∀ κ, (β₀ κ).length = κ)
+    (hα₁_len : ∀ κ, (α₁ κ).length = depth κ) (hβ₁_len : ∀ κ, (β₁ κ).length = κ)
+    (hpoint_len : ∀ κ, ∀ r ∈ (ProbComp.eval (sample κ)).support, (point κ r).length = depth κ)
+    (hpayload_len : ∀ κ, ∀ r ∈ (ProbComp.eval (sample κ)).support, (payload κ r).length = κ) :
+    (∃ k s c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (B : ControlProfile) (D : Distinguisher),
+        WithinDistinguisherControl n B D →
+        WithinDistinguisherControl n (dpfControlProfile k s c d B)
+          (treeDPFWordReduction generator b depth α₀ β₀ D)) ∧
+    ComputationallyIndistinguishable
+      (fun κ => ProbComp.eval (treeDPFKeyWord generator b α₀ β₀ κ))
+      (fun κ => BitString.uniformList (κ + depth κ * (κ + 2) + κ)) ∧
+    ComputationallyIndistinguishable
+      (fun κ => ProbComp.eval (treeDPFSampledKeyWord generator b sample point payload aux κ))
+      (fun κ => ProbComp.eval do
+        let r ← sample κ
+        let key ← BitString.sampleList (κ + depth κ * (κ + 2) + κ)
+        return key ++ aux κ r) ∧
+    ComputationallyIndistinguishable
+      (fun κ => ProbComp.eval (treeDPFPirZMod2KeyWord generator b depth α₀ κ))
+      (fun κ => BitString.uniformList (κ + 1 + depth κ * (κ + 3) + 1)) ∧
+    (∃ k₀ s₀ c₀ d₀ k₁ s₁ c₁ d₁ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧ 1 ≤ c₁ ∧ 1 ≤ d₁ ∧
+      Game.IndistinguishableWithin
+        (fun D κ => distinguishingGame (ProbComp.eval (treeDPFKeyWord generator b α₀ β₀ κ)) (D κ))
+        (fun D κ => distinguishingGame (ProbComp.eval (treeDPFKeyWord generator b α₁ β₁ κ)) (D κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          dyadicSize (depth κ) * εPRG κ (dpfControlProfile k₀ s₀ c₀ d₀ B) +
+            dyadicSize (depth κ) * εPRG κ (dpfControlProfile k₁ s₁ c₁ d₁ B))) ∧
+    (∃ k₀ s₀ c₀ d₀ kₚ₀ sₚ₀ cₚ₀ dₚ₀ k₁ s₁ c₁ d₁ kₚ₁ sₚ₁ cₚ₁ dₚ₁ : ℕ,
+      1 ≤ c₀ ∧ 1 ≤ d₀ ∧ 1 ≤ cₚ₀ ∧ 1 ≤ dₚ₀ ∧ 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ cₚ₁ ∧ 1 ≤ dₚ₁ ∧
+      Game.IndistinguishableWithin
+        (fun D κ => distinguishingGame
+          (ProbComp.eval (treeDPFPirZMod2KeyWord generator b depth α₀ κ)) (D κ))
+        (fun D κ => distinguishingGame
+          (ProbComp.eval (treeDPFPirZMod2KeyWord generator b depth α₁ κ)) (D κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          dyadicSize (depth κ) * εPRG (κ + 1)
+            (dpfControlProfile k₀ s₀ c₀ d₀ (prepareControlProfile kₚ₀ sₚ₀ cₚ₀ dₚ₀ B)) +
+          dyadicSize (depth κ) * εPRG (κ + 1)
+            (dpfControlProfile k₁ s₁ c₁ d₁ (prepareControlProfile kₚ₁ sₚ₁ cₚ₁ dₚ₁ B)))) :=
+  ⟨exists_withinControlProfile_treeDPFWordReduction b hgen hdepth hα₀ hβ₀,
+   treeDPF_word_indistinguishable_of_controlWithin b hprg hprg_neg hgen hlen hdepth hα₀ hβ₀
+     hα₀_len hβ₀_len,
+   treeDPF_sampled_indistinguishable_of_controlWithin b hprg hprg_neg hgen hlen hdepth hsample
+     hpoint hpayload haux hpoint_len hpayload_len,
+   treeDPF_pir_indistinguishable_of_controlWithin b hprg hprg_neg hgen hlen hdepth hα₀ hα₀_len,
+   treeDPF_word_targetIndistinguishableWithin b hprg hgen hlen hdepth hα₀ hβ₀ hα₁ hβ₁
+     hα₀_len hβ₀_len hα₁_len hβ₁_len,
+   treeDPF_pir_queryPrivacy_indistinguishableWithin b hprg hgen hlen hdepth hα₀ hα₁
+     hα₀_len hα₁_len⟩
+
+example (b : Bool) :
+    ¬ Game.IndistinguishableWithin
+        (fun (D : Distinguisher) m => distinguishingGame
+          (ProbComp.eval (treeDPFKeyWord constZeroGenerator b
+            (fun _ => [false]) (fun _ => []) m)) (D m))
+        (fun (D : Distinguisher) m =>
+          distinguishingGame (BitString.uniformList (m + 1 * (m + 2) + m)) (D m))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun D m => distinguishingGame
+          (ProbComp.eval (treeDPFKeyWord constZeroGenerator b
+            (fun _ => [false]) (fun κ => List.replicate κ false) m)) (D m))
+        (fun D m => distinguishingGame (BitString.uniformList (m + 1 * (m + 2) + m)) (D m))
+        (fun _ (_ : Unit) D => IsPPT encBool D) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun D m => distinguishingGame
+          (ProbComp.eval (treeDPFKeyWord constZeroGenerator b
+            (fun _ => [false]) (fun κ => List.replicate κ false) m)) (D m))
+        (fun D m => distinguishingGame
+          (ProbComp.eval (treeDPFKeyWord constZeroGenerator b
+            (fun _ => [true]) (fun κ => List.replicate κ false) m)) (D m))
+        (fun _ (_ : Unit) D => IsPPT encBool D) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun (D : Distinguisher) m => distinguishingGame
+          (ProbComp.eval (treeDPFPirZMod2KeyWord constZeroGenerator b
+            (fun _ => 1) (fun _ => [false]) m)) (D m))
+        (fun (D : Distinguisher) m =>
+          distinguishingGame (BitString.uniformList (m + 1 + 1 * (m + 3) + 1)) (D m))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun (D : Distinguisher) m => distinguishingGame
+          (ProbComp.eval (treeDPFPirZMod2KeyWord constZeroGenerator b
+            (fun _ => 1) (fun _ => [false]) m)) (D m))
+        (fun (D : Distinguisher) m => distinguishingGame
+          (ProbComp.eval (treeDPFPirZMod2KeyWord constZeroGenerator b
+            (fun _ => 1) (fun _ => [true]) m)) (D m))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ ComputationallyIndistinguishable
+        (fun κ => ProbComp.eval (treeDPFKeyWord constZeroGenerator b
+          (fun _ => [false]) (fun κ => List.replicate κ false) κ))
+        (fun κ => BitString.uniformList (κ + 1 * (κ + 2) + κ)) ∧
+    ¬ ComputationallyIndistinguishable
+        (fun κ => ProbComp.eval (treeDPFPirZMod2KeyWord constZeroGenerator b
+          (fun _ => 1) (fun _ => [false]) κ))
+        (fun κ => BitString.uniformList (κ + 1 + 1 * (κ + 3) + 1)) := by
+  have hquarter : (1 / 4 : ℝ≥0) < 1 - ((2 : ℝ≥0)⁻¹) ^ (1 * (0 + 2)) := by
+    rw [one_mul, pow_two]
+    exact lt_tsub_iff_right.mpr (by norm_num)
+  have hhalf_lt : (1 / 4 : ℝ≥0) < 1 - ((2 : ℝ≥0)⁻¹) ^ (1 : ℕ) := by
+    rw [pow_one]
+    exact lt_tsub_iff_right.mpr (by norm_num)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact not_treeDPF_word_indistinguishableWithin_of_unbounded constZeroGenerator
+      length_constZeroGenerator b (fun _ => 1) (fun _ => [false]) (fun _ => [])
+      (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 / 4 : ℝ≥0)) 0 () rfl rfl
+      trivial hquarter
+  · exact not_treeDPF_word_indistinguishableWithin_zeroPRG b (depth := fun _ => 1)
+      (α := fun _ => [false]) (β := fun κ => List.replicate κ false)
+      (Within := fun _ (_ : Unit) D => IsPPT encBool D) (ε := fun _ _ => (1 / 4 : ℝ≥0))
+      1 () le_rfl rfl List.length_replicate isPPT_zeroPRGSeedCWZeroDist hhalf_lt
+  · exact not_treeDPF_word_targetPrivacy_zeroPRG b (depth := fun _ => 1)
+      (Within := fun _ (_ : Unit) D => IsPPT encBool D) (ε := fun _ _ => (1 / 2 : ℝ≥0))
+      1 () le_rfl rfl List.length_replicate rfl List.length_replicate rfl rfl
+      isPPT_zeroPRGCtrlBitDist (by norm_num)
+  · exact not_treeDPF_pir_indistinguishableWithin_zeroPRG b (depth := fun _ => 1)
+      (α := fun _ => [false]) (Within := fun _ (_ : Unit) _ => True)
+      (ε := fun _ _ => (1 / 4 : ℝ≥0)) 0 () le_rfl rfl trivial hhalf_lt
+  · exact not_treeDPF_pir_queryPrivacy_zeroPRG b (depth := fun _ => 1)
+      (α₀ := fun _ => [false]) (α₁ := fun _ => [true]) (Within := fun _ (_ : Unit) _ => True)
+      (ε := fun _ _ => (1 / 2 : ℝ≥0)) 0 () le_rfl rfl rfl rfl rfl trivial (by norm_num)
+  · exact not_computationallyIndistinguishable_treeDPF_zeroPRG b (depth := fun _ => 1)
+      (fun _ => le_rfl) (fun _ => rfl) (fun _ => List.length_replicate)
+  · exact not_computationallyIndistinguishable_treeDPF_pir_zeroPRG b (depth := fun _ => 1)
+      (fun _ => le_rfl) (fun _ => rfl)
+
+end DPFConcreteSecurity
 
 end CslibFrontierTests.Crypto.MPCDPF
