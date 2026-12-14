@@ -1243,6 +1243,7 @@ public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 public import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherMolien.SymmetricDiscriminant
 public import CslibFrontier.Computability.Automata.PDA.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexOrientation
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatchConcrete
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Build
 public import CslibFrontier.Computability.Communication.Asymmetric.Protocol
 public import CslibFrontier.Crypto.Computational.Stretch.Concrete
