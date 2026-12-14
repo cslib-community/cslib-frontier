@@ -23,6 +23,8 @@ Adapted from [Uljaj2026RollingDie], revision
 and
 [template correspondence](https://github.com/luljaj/rolling-die-np/blob/e66bec0db4b21567cfb6b5411a1b718ccc0cec54/DiceReduction/PlesnikTemplateMap.lean).
 The boundary indices follow this library's numbered tile templates.
+The entry and exit proof adapts the
+[template anatomy](https://github.com/luljaj/rolling-die-np/blob/e66bec0db4b21567cfb6b5411a1b718ccc0cec54/DiceReduction/PlesnikProgramChains.lean#L137-L279).
 -/
 
 public section
@@ -180,11 +182,6 @@ private theorem crossed_agrees [DecidableEq X] [DecidableEq Y] (M : PortMap X Y)
 
 /-! ### Templates for the single and crossing patches -/
 
-/-- Slots in template port order. The two ports of the primary coupling come first. -/
-@[expose] def Patch.port : (op : Patch V) → Fin op.portCount → Tag V
-  | .single a, i => [a.1, a.2][i.val]
-  | .crossing a b, i => [a.1, a.2, b.1, b.2][i.val]
-
 private def Patch.templateHost : (op : Patch V) → SlotGraph (Fin (2 * op.portCount))
   | .single _ => terminalArcs 1
   | .crossing _ _ => terminalArcs 3
@@ -265,12 +262,13 @@ theorem installPortMap_agrees [DecidableEq V] (g : SlotGraph V) (op : Patch V)
     (installPortMap g op unique).Agrees op.template.graph (install g op).graph := by
   cases op with
   | single a =>
-    let M := PortMap.terminals g (Patch.single a).port unique
-    exact xor_agrees M (terminals_agree g _ _ live) (0, false) (2, false) ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
+    let M : PortMap (Fin 4) V := PortMap.terminals (k := 1) g (Patch.single a).port unique
+    have ok : M.Agrees (terminalArcs 1) g := terminals_agree (k := 1) g _ _ live
+    exact xor_agrees M ok (0, false) (2, false) ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
   | crossing a b =>
-    let M := PortMap.terminals g (Patch.crossing a b).port unique
-    exact crossed_agrees M (terminals_agree g _ _ live)
-      ((0, false), (2, false)) ((4, false), (6, false))
+    let M : PortMap (Fin 8) V := PortMap.terminals (k := 3) g (Patch.crossing a b).port unique
+    have ok : M.Agrees (terminalArcs 3) g := terminals_agree (k := 3) g _ _ live
+    exact crossed_agrees M ok ((0, false), (2, false)) ((4, false), (6, false))
       ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
 
 private theorem extendWires_valid_iff {X Y : Type} (M : PortMap X Y) (k : ℕ)
@@ -439,6 +437,218 @@ theorem installPortMap_boundary [DecidableEq V] (g : SlotGraph V) (op : Patch V)
       M.bit v b = t.2 ∧ (M.valid (v, b) ↔ i.val % 2 = 0 ∧ b = false) := by
   cases op <;> exact ⟨rfl, rfl, Iff.rfl⟩
 
+/-- An internal template vertex is the only template vertex with its installed image. -/
+theorem installPortMap_point_eq_internal {W : Type} [DecidableEq W]
+    (g : SlotGraph W) (num : Numbering W) (p : Patch W) (unique : Function.Injective p.port)
+    {x y : p.template.Vertex}
+    (hy : Layout.patchTerminalCount p ≤ (p.templateNumbering.encode y).val)
+    (eq : (installPortMap g p unique).point x = (installPortMap g p unique).point y) : x = y := by
+  let M := installPortMap g p unique
+  obtain ⟨vy, by', labelY⟩ := installPortMap_fresh g num p unique y false hy
+  by_cases hx : Layout.patchTerminalCount p ≤ (p.templateNumbering.encode x).val
+  · obtain ⟨vx, bx, _⟩ := installPortMap_fresh g num p unique x false hx
+    exact congrArg Prod.fst (M.inject (x, false) (y, false) vx vy
+      (Prod.ext eq (bx.trans by'.symm)))
+  · let i : Fin (2 * p.portCount) :=
+      ⟨(p.templateNumbering.encode x).val, Nat.lt_of_not_ge hx⟩
+    have hencode : p.templateNumbering.encode (p.template.original i) =
+        p.templateNumbering.encode x := Fin.ext (p.templateNumbering_original i)
+    have same : p.template.original i = x := by
+      simpa only [p.templateNumbering.left] using congrArg p.templateNumbering.decode hencode
+    obtain ⟨point, _, _⟩ := installPortMap_boundary g p unique i false
+    obtain ⟨z, hz⟩ : ∃ z, M.point x = (install g p).original z :=
+      ⟨_, (congrArg M.point same).symm.trans point⟩
+    have hlabel := Numbering.installNumbering_old_val g num p z
+    have old := (num.encode z).isLt
+    have e := congrArg (fun w => ((Numbering.installNumbering g num p).encode w).val)
+      (hz.symm.trans eq)
+    change ((Numbering.installNumbering g num p).encode ((install g p).original z)).val =
+      ((Numbering.installNumbering g num p).encode (M.point y)).val at e
+    rw [hlabel, labelY] at e
+    omega
+
+/-- The first internal vertex from each port, numbered within the patch's added block. -/
+@[expose] def Patch.entryOffset : (op : Patch V) → Fin op.portCount → Fin (Numbering.added op)
+  | .single _, i => ([0, 7] : List (Fin 8))[i.val]
+  | .crossing _ _, i => ([0, 7, 16, 55] : List (Fin 56))[i.val]
+
+/-- The last internal vertex leading to each destination terminal, numbered within
+the patch's added block. Its alternate slot leads to that terminal. -/
+@[expose] def Patch.exitOffset : (op : Patch V) → Fin op.portCount → Fin (Numbering.added op)
+  | .single _, i => ([3, 4] : List (Fin 8))[i.val]
+  | .crossing _ _, i => ([3, 4, 19, 52] : List (Fin 56))[i.val]
+
+private def Patch.internalIndex (op : Patch V) (i : Fin (Numbering.added op)) :
+    Fin op.templateNumbering.size :=
+  ⟨Layout.patchTerminalCount op + i.val, by
+    rw [op.templateNumbering_size]
+    exact Nat.add_lt_add_left i.isLt _⟩
+
+private def Patch.entryVertex (op : Patch V) (i : Fin op.portCount) :
+    op.template.Vertex :=
+  op.templateNumbering.decode (op.internalIndex (op.entryOffset i))
+
+private def Patch.exitVertex (op : Patch V) (i : Fin op.portCount) :
+    op.template.Vertex :=
+  op.templateNumbering.decode (op.internalIndex (op.exitOffset i))
+
+private theorem template_port_arcs (op : Patch V) (i : Fin op.portCount) :
+    let source := op.template.original ⟨2 * i.val, by
+      have := i.isLt
+      omega⟩
+    let target := op.template.original ⟨2 * i.val + 1, by
+      have := i.isLt
+      omega⟩
+    op.template.graph.dest source false = op.entryVertex i ∧
+      op.template.graph.enabled (op.exitVertex i) true = true ∧
+      op.template.graph.dest (op.exitVertex i) true = target := by
+  cases op with
+  | single a =>
+    rcases (by decide : ∀ j : Fin 2, j = 0 ∨ j = 1) i with rfl | rfl <;>
+      refine ⟨?_, ?_, ?_⟩ <;> rfl
+  | crossing a b =>
+    -- The template depends only on the patch kind. Check the four ports on a
+    -- closed representative so reduction does not repeatedly compare the nested types.
+    let p : Patch Unit := .crossing (((), false), ((), true)) (((), false), ((), true))
+    let n := p.templateNumbering
+    have decodeEq {x y : p.template.Vertex} (h : (n.encode x).val = (n.encode y).val) :
+        x = y :=
+      (show Function.LeftInverse _ _ from n.left).injective (Fin.ext h)
+    have checked : ∀ j : Fin 4,
+        let source := p.template.original ⟨2 * j.val, by
+          change 2 * j.val < 8
+          have := j.isLt
+          omega⟩
+        let target := p.template.original ⟨2 * j.val + 1, by
+          change 2 * j.val + 1 < 8
+          have := j.isLt
+          omega⟩
+        (n.encode (p.template.graph.dest source false)).val =
+          (n.encode (p.entryVertex j)).val ∧
+          p.template.graph.enabled (p.exitVertex j) true = true ∧
+          (n.encode (p.template.graph.dest (p.exitVertex j) true)).val =
+            (n.encode target).val := by
+      decide +kernel
+    obtain ⟨entry, enabled, exit⟩ := checked i
+    exact ⟨decodeEq entry, enabled, decodeEq exit⟩
+
+private theorem templatePort_labels (op : Patch V) (i : Fin op.portCount) :
+    (op.templateNumbering.encode (op.entryVertex i)).val =
+      Layout.patchTerminalCount op + (op.entryOffset i).val ∧
+    (op.templateNumbering.encode (op.exitVertex i)).val =
+      Layout.patchTerminalCount op + (op.exitOffset i).val := by
+  exact ⟨congrArg Fin.val (op.templateNumbering.right _),
+    congrArg Fin.val (op.templateNumbering.right _)⟩
+
+private theorem installPortMap_port_terminals [DecidableEq V] (g : SlotGraph V)
+    (op : Patch V) (unique : Function.Injective op.port) (i : Fin op.portCount)
+    (target : Bool) :
+    let j : Fin (2 * op.portCount) := ⟨2 * i.val + target.toNat, by
+      have hi := i.isLt
+      have hb : target.toNat ≤ 1 := by cases target <;> decide
+      omega⟩
+    let v := op.template.original j
+    let M := installPortMap g op unique
+    let t := op.port i
+    M.point v = (install g op).original (if target then g.dest t.1 t.2 else t.1) ∧
+      M.bit v false = t.2 := by
+  let j : Fin (2 * op.portCount) := ⟨2 * i.val + target.toNat, by
+    have hi := i.isLt
+    have hb : target.toNat ≤ 1 := by cases target <;> decide
+    omega⟩
+  have hp (hj : j.val / 2 < op.portCount) : (⟨j.val / 2, hj⟩ : Fin op.portCount) = i := by
+    apply Fin.ext
+    change (2 * i.val + target.toNat) / 2 = i.val
+    have hb : target.toNat ≤ 1 := by cases target <;> decide
+    omega
+  have parity : (j.val % 2 = 0) ↔ target = false := by
+    change (2 * i.val + target.toNat) % 2 = 0 ↔ _
+    cases target <;> simp
+  obtain ⟨point, bit, _⟩ := installPortMap_boundary g op unique j false
+  have bit' : (installPortMap g op unique).bit (op.template.original j) false = (op.port i).2 :=
+    bit.trans (congrArg (fun k => (op.port k).2) (hp _))
+  change (installPortMap g op unique).point (op.template.original j) =
+      (install g op).original
+        (if target then g.dest (op.port i).1 (op.port i).2 else (op.port i).1) ∧ _
+  refine ⟨?_, bit'⟩
+  simp only [hp, parity] at point
+  cases target <;> simpa using point
+
+/-- In a numbered installation, a port's original slot leads to its new entry vertex.
+The new exit vertex has an enabled alternate slot leading to the original slot's prior
+destination. Both new labels use their offsets within the appended block. -/
+theorem install_numbered_port_arcs [DecidableEq V] (g : SlotGraph V) (num : Numbering V)
+    (op : Patch V) (unique : Function.Injective op.port)
+    (live : ∀ j, g.enabled (op.port j).1 (op.port j).2 = true) (i : Fin op.portCount) :
+    let step := install g op
+    let installedNum := Numbering.installNumbering g num op
+    let out := installedNum.renumber step.graph
+    let port := op.port i
+    let source := installedNum.encode (step.original port.1)
+    let exit : Fin installedNum.size := ⟨num.size + (op.exitOffset i).val, by
+      rw [Numbering.install_size]
+      exact Nat.add_lt_add_left (op.exitOffset i).isLt _⟩
+    (out.dest source port.2).val = num.size + (op.entryOffset i).val ∧
+      out.enabled exit true = true ∧
+      (out.dest exit true).val = (num.encode (g.dest port.1 port.2)).val := by
+  dsimp only
+  let M := installPortMap g op unique
+  let a := Numbering.installNumbering g num op
+  let source : Fin (2 * op.portCount) := ⟨2 * i.val, by
+    have := i.isLt
+    omega⟩
+  let target : Fin (2 * op.portCount) := ⟨2 * i.val + 1, by
+    have := i.isLt
+    omega⟩
+  let p := op.port i
+  obtain ⟨hsource, hsourceBit⟩ := installPortMap_port_terminals g op unique i false
+  obtain ⟨htarget, _⟩ := installPortMap_port_terminals g op unique i true
+  obtain ⟨entryLabel, exitLabel⟩ := templatePort_labels op i
+  obtain ⟨entryDest, exitEnabled, exitDest⟩ := template_port_arcs op i
+  have entryFresh : Layout.patchTerminalCount op ≤ (op.templateNumbering.encode
+      (op.entryVertex i)).val := entryLabel ▸ Nat.le_add_right _ _
+  have exitFresh : Layout.patchTerminalCount op ≤ (op.templateNumbering.encode
+      (op.exitVertex i)).val := exitLabel ▸ Nat.le_add_right _ _
+  obtain ⟨_, _, he⟩ := installPortMap_fresh g num op unique (op.entryVertex i) false entryFresh
+  obtain ⟨vExit, bit, hx⟩ := installPortMap_fresh g num op unique (op.exitVertex i) true exitFresh
+  have hentry : (a.encode (M.point (op.entryVertex i))).val =
+      num.size + (op.entryOffset i).val := by
+    simpa only [entryLabel, Nat.add_sub_cancel_left] using he
+  have hexit : (a.encode (M.point (op.exitVertex i))).val =
+      num.size + (op.exitOffset i).val := by
+    simpa only [exitLabel, Nat.add_sub_cancel_left] using hx
+  have ok := installPortMap_agrees g op unique live
+  have vs : M.valid (op.template.original source, false) := by
+    apply (installPortMap_boundary g op unique source false).2.2.mpr
+    refine ⟨?_, rfl⟩
+    change 2 * i.val % 2 = 0
+    omega
+  have enter := ok.dest (op.template.original source, false) vs
+  have exitEn := (ok.enabled (op.exitVertex i, true) vExit).trans exitEnabled
+  have leave := ok.dest (op.exitVertex i, true) vExit
+  change M.point (op.template.original source) = (install g op).original p.1 at hsource
+  change M.bit (op.template.original source) false = p.2 at hsourceBit
+  change M.point (op.template.original target) = (install g op).original (g.dest p.1 p.2)
+    at htarget
+  change op.template.graph.dest (op.template.original source) false = op.entryVertex i
+    at entryDest
+  change op.template.graph.dest (op.exitVertex i) true = op.template.original target at exitDest
+  simp only [PortMap.tag] at enter leave exitEn
+  rw [hsource, hsourceBit, entryDest] at enter
+  rw [bit, exitDest, htarget] at leave
+  rw [bit] at exitEn
+  have hxe : a.encode (M.point (op.exitVertex i)) = ⟨num.size + (op.exitOffset i).val,
+      by
+        rw [Numbering.install_size]
+        exact Nat.add_lt_add_left (op.exitOffset i).isLt _⟩ :=
+    Fin.ext hexit
+  rw [← hxe]
+  simp only [Numbering.renumber, (Numbering.installNumbering g num op).left]
+  have decoded : (Numbering.installNumbering g num op).decode
+      (a.encode (M.point (op.exitVertex i))) = M.point (op.exitVertex i) := a.left _
+  rw [decoded, enter, leave]
+  exact ⟨hentry, exitEn, Numbering.installNumbering_old_val g num op _⟩
+
 private theorem template_enabled_original (op : Patch V) (i : Fin (2 * op.portCount))
     (b : Bool) :
     op.template.graph.enabled (op.template.original i) b = (!b && i.val % 2 == 0) := by
@@ -553,5 +763,38 @@ theorem patchTemplateGraph_eq_listed {V : Type} (op : Patch V) :
   cases op with
   | single a => exact ExclusiveOr.slabGraph_eq_listed
   | crossing a b => exact Crossover.graph_eq_listed
+
+/-- A tile's boundary source is joined to its entry, and its exit to its boundary target,
+with the same internal labels as the installed patch. -/
+theorem patchTemplate_port_edges {V : Type} (op : Patch V) (i : Fin op.portCount) :
+    (2 * i.val, patchTerminalCount op + (op.entryOffset i).val) ∈
+      (patchTemplateGraph op).edges ∧
+    (patchTerminalCount op + (op.exitOffset i).val, 2 * i.val + 1) ∈
+      (patchTemplateGraph op).edges := by
+  let source : Fin (2 * op.portCount) := ⟨2 * i.val, by
+    have := i.isLt
+    omega⟩
+  let target : Fin (2 * op.portCount) := ⟨2 * i.val + 1, by
+    have := i.isLt
+    omega⟩
+  let g := op.template.graph
+  let n := op.templateNumbering
+  obtain ⟨entry, enabled, exit⟩ := SlotGraph.template_port_arcs op i
+  obtain ⟨entryLabel, exitLabel⟩ := SlotGraph.templatePort_labels op i
+  have live : g.enabled (op.template.original source) false = true := by
+    rw [SlotGraph.template_enabled_original]
+    have even : source.val % 2 = 0 := by simp only [source, Nat.mul_mod_right]
+    simp [even]
+  have a : ((n.encode (op.template.original source)).val, (n.encode (op.entryVertex i)).val) ∈
+      (listed (n.renumber g)).edges := mem_listed_arc.mpr ⟨false, by
+    simp only [Numbering.renumber, n.left]
+    exact ⟨live, congrArg n.encode entry⟩⟩
+  have b : ((n.encode (op.exitVertex i)).val, (n.encode (op.template.original target)).val) ∈
+      (listed (n.renumber g)).edges := mem_listed_arc.mpr ⟨true, by
+    simp only [Numbering.renumber, n.left]
+    exact ⟨enabled, congrArg n.encode exit⟩⟩
+  rw [patchTemplateGraph_eq_listed]
+  exact ⟨by simpa only [n, op.templateNumbering_original, entryLabel, source] using a,
+    by simpa only [n, op.templateNumbering_original, exitLabel, target] using b⟩
 
 end Cslib.Complexity.Plesnik.Layout

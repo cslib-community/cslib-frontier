@@ -69,13 +69,15 @@ private def columnPatch (F : Formula n) (j : Fin (columns F))
     cases kind : (column F j)[i.val] <;>
       simpa only [kind, ColumnPiece.tileGraph, pieceOp, patchTemplateGraph] using h
 
-private def fanPatch (F : Formula n) (i : Fin (grouped F).length) : PlacedPatch (Name F) where
+/-- The tile and patch instruction on a lane of the variable fan. -/
+@[expose] def fanPatch (F : Formula n) (i : Fin (grouped F).length) : PlacedPatch (Name F) where
   instruction := .single (fanLink F (grouped F)[i.val])
   drawing := placedFanTile F i
   planar := placedFanTile_planar F i
 
-private def complementPatch (F : Formula n) (i : Fin (n + 1)) : PlacedPatch (Name F) where
-  instruction := .single (Fin.lastCases Base.spareLink Base.variableLink i)
+/-- The XOR tile for the two signs of one variable, including the spare pair. -/
+@[expose] def complementPatch (F : Formula n) (i : Fin (n + 1)) : PlacedPatch (Name F) where
+  instruction := .single ((Base.signedVariable i true, false), (Base.signedVariable i false, false))
   drawing := variableComplement F i
   planar := variableComplement_planar F i
 
@@ -86,6 +88,222 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
     (List.finRange (column F j).length).map (columnPatch F j)) ++
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
+
+private theorem reversedLane_val (m : ℕ) (k : ℕ)
+    (hk : k < (List.finRange m).reverse.length) :
+    ((List.finRange m).reverse[k]'hk).val = m - 1 - k := by
+  rw [List.getElem_reverse, List.getElem_finRange]
+  simp only [Fin.val_cast, List.length_finRange]
+
+/-- Adjacent fan lanes are adjacent in the patch list, in reverse order. -/
+theorem placedPatches_adjacent_fan (F : Formula n) (a b : Fin (grouped F).length)
+    (adjacent : a.val + 1 = b.val) :
+    ∃ before after, placedPatches F =
+      (before ++ [fanPatch F b]) ++ fanPatch F a :: after := by
+  let lanes := (List.finRange (grouped F).length).reverse
+  let i := (grouped F).length - 1 - b.val
+  have len : lanes.length = (grouped F).length := by simp [lanes]
+  have hi : i < lanes.length := by
+    have hb := b.isLt
+    dsimp only [i]
+    omega
+  have hj : i + 1 < lanes.length := by
+    have hb := b.isLt
+    dsimp only [i]
+    omega
+  have atLane (k : Fin lanes.length) (lane : Fin (grouped F).length)
+      (eq : k.val + lane.val + 1 = lanes.length) : lanes[k.val] = lane := by
+    apply Fin.ext
+    rw [reversedLane_val]
+    omega
+  have old : lanes[i] = b := atLane ⟨i, hi⟩ b (by
+    have hb := b.isLt
+    dsimp only [i]
+    omega)
+  have new : lanes[i + 1] = a := atLane ⟨i + 1, hj⟩ a (by
+    have hb := b.isLt
+    dsimp only [i]
+    omega)
+  have split : lanes = lanes.take i ++ b :: a :: lanes.drop (i + 2) := by
+    calc
+      lanes = lanes.take (i + 2) ++ lanes.drop (i + 2) := (List.take_append_drop _ _).symm
+      _ = _ := by
+        rw [List.take_succ_eq_append_getElem hj, List.take_succ_eq_append_getElem hi, old, new]
+        simp only [List.append_assoc, List.singleton_append]
+        rfl
+  let cols := (List.finRange (columns F)).flatMap fun j =>
+    (List.finRange (column F j).length).map (columnPatch F j)
+  let endTiles := (List.finRange (n + 1)).map (complementPatch F)
+  refine ⟨cols ++ (lanes.take i).map (fanPatch F),
+    (lanes.drop (i + 2)).map (fanPatch F) ++ endTiles, ?_⟩
+  change (cols ++ lanes.map (fanPatch F)) ++ endTiles = _
+  conv_lhs => rw [split]
+  simp only [List.map_append, List.map_cons, List.append_assoc, List.cons_append,
+    List.nil_append]
+
+private theorem signedVariable_not_column (F : Formula n) (v : Fin (n + 1))
+    (positive slot : Bool) (j : Fin (columns F)) (i : Fin (column F j).length) :
+    (Base.signedVariable v positive, slot) ∉ (columnPatch F j i).instruction.ports := by
+  have different (a : Occurrence F) : prior F j a ≠
+      (Base.signedVariable v positive : Name F) := by
+    refine Fin.lastCases ?_ (fun x => ?_) v <;>
+      unfold prior <;> split <;> simp [Base.signedVariable]
+  have relays (q : Fin (relayNames F).length) :
+      (Base.signedVariable v positive : Name F) ≠ Base.Branch.relay q := by
+    refine Fin.lastCases ?_ (fun x => ?_) v <;> simp [Base.signedVariable]
+  change (Base.signedVariable v positive, slot) ∉
+    (pieceOp (j.val % 2 == 0) (spanLink F j) (column F j)[i.val]).ports
+  cases (column F j)[i.val] <;> cases (j.val % 2 == 0) <;>
+    simp [pieceOp, spanLink, Patch.ports, different, relays, Eq.comm]
+
+private theorem fanVariablePort_not_complement (F : Formula n) (o : Occurrence F)
+    (i : Fin (n + 1)) :
+    (fanLink F o).2 ∉ (complementPatch F i).instruction.ports := by
+  simp [complementPatch, fanLink, Patch.ports]
+
+/-- Split the placed instructions at a fan tile. A geometrically last tile is the
+first installed patch on its variable slot, and a geometrically first tile is the
+last installed patch there. -/
+theorem placedPatches_split_fan (F : Formula n) (lane : Fin (grouped F).length) :
+    let key (j : Fin (grouped F).length) := target F (grouped F)[j.val]
+    let t := (fanLink F (grouped F)[lane.val]).2
+    ∃ before after, placedPatches F = before ++ fanPatch F lane :: after ∧
+      ((∀ j, key j = key lane → j ≤ lane) → ∀ p ∈ before, t ∉ p.instruction.ports) ∧
+      ((∀ j, key j = key lane → lane ≤ j) → ∀ p ∈ after, t ∉ p.instruction.ports) := by
+  let lanes := (List.finRange (grouped F).length).reverse
+  let k := (grouped F).length - 1 - lane.val
+  let cols := (List.finRange (columns F)).flatMap fun j =>
+    (List.finRange (column F j).length).map (columnPatch F j)
+  let endTiles := (List.finRange (n + 1)).map (complementPatch F)
+  have llen : lanes.length = (grouped F).length := by simp [lanes]
+  have laneLt := lane.isLt
+  have hk : k < lanes.length := by
+    dsimp only [k]
+    omega
+  have here : lanes[k] = lane := by
+    apply Fin.ext
+    rw [reversedLane_val]
+    dsimp only [k]
+    omega
+  have split : lanes = lanes.take k ++ lane :: lanes.drop (k + 1) := by
+    calc
+      lanes = lanes.take (k + 1) ++ lanes.drop (k + 1) := (List.take_append_drop _ _).symm
+      _ = _ := by rw [List.take_succ_eq_append_getElem hk, here, List.append_assoc,
+        List.singleton_append]
+  have high {j : Fin (grouped F).length} (mem : j ∈ lanes.take k) : lane < j := by
+    obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp mem
+    have val := congrArg Fin.val eq
+    rw [List.getElem_take, reversedLane_val] at val
+    rw [List.length_take] at hi
+    change lane.val < j.val
+    dsimp only [k] at val hi
+    omega
+  have low {j : Fin (grouped F).length} (mem : j ∈ lanes.drop (k + 1)) : j < lane := by
+    obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp mem
+    have val := congrArg Fin.val eq
+    rw [List.getElem_drop, reversedLane_val] at val
+    rw [List.length_drop, llen] at hi
+    change j.val < lane.val
+    dsimp only [k] at val hi
+    omega
+  have off {j : Fin (grouped F).length}
+      (h : target F (grouped F)[j.val] ≠ target F (grouped F)[lane.val]) :
+      (fanLink F (grouped F)[lane.val]).2 ∉ (fanPatch F j).instruction.ports := by
+    simp only [fanPatch, Patch.ports, List.mem_cons, List.not_mem_nil, or_false, fanLink,
+      Prod.mk.injEq, reduceCtorEq, false_and, false_or, and_true, Base.Branch.variable.injEq]
+    exact fun e => h (Prod.ext e.1.symm e.2.symm)
+  refine ⟨cols ++ (lanes.take k).map (fanPatch F),
+    (lanes.drop (k + 1)).map (fanPatch F) ++ endTiles, ?_, ?_, ?_⟩
+  · change (cols ++ lanes.map (fanPatch F)) ++ endTiles = _
+    conv_lhs => rw [split]
+    simp only [List.map_append, List.map_cons, List.append_assoc, List.cons_append]
+  · intro last p hp
+    rcases List.mem_append.mp hp with left | right
+    · obtain ⟨j, _, h⟩ := List.mem_flatMap.mp left
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp h
+      let key := target F (grouped F)[lane.val]
+      simpa only [fanLink, Base.signedVariable, Fin.lastCases_castSucc] using
+        signedVariable_not_column F key.1.castSucc key.2 true j i
+    · obtain ⟨j, mem, rfl⟩ := List.mem_map.mp right
+      exact off fun e => (not_le_of_gt (high mem)) (last j e)
+  · intro first p hp
+    rcases List.mem_append.mp hp with left | right
+    · obtain ⟨j, mem, rfl⟩ := List.mem_map.mp left
+      exact off fun e => (not_le_of_gt (low mem)) (first j e)
+    · obtain ⟨j, _, rfl⟩ := List.mem_map.mp right
+      exact fanVariablePort_not_complement F _ j
+
+/-- If a signed station has no occurrence on the fan, no tile uses its
+alternate slot. This includes either signed station of the spare pair. -/
+theorem placedPatches_avoid_emptyStation (F : Formula n) (v : Fin (n + 1)) (positive : Bool)
+    (empty : ∀ o ∈ grouped F, (Base.signedVariable v positive : Name F) ≠
+      .variable (target F o).1 (target F o).2) :
+    ∀ p ∈ placedPatches F, (Base.signedVariable v positive, true) ∉ p.instruction.ports := by
+  intro p hp
+  simp only [placedPatches, List.mem_append, List.mem_flatMap, List.mem_map] at hp
+  rcases hp with ((⟨j, _, b, _, rfl⟩ | ⟨j, _, rfl⟩) | ⟨j, _, rfl⟩)
+  · exact signedVariable_not_column F v positive true j b
+  · have h := empty (grouped F)[j.val] (List.getElem_mem j.isLt)
+    simp [fanPatch, fanLink, Patch.ports, h]
+  · simp [complementPatch, Patch.ports]
+
+private theorem complement_avoid_of_ne (F : Formula n) {u v : Fin (n + 1)} (h : u ≠ v)
+    (positive : Bool) :
+    (Base.signedVariable u positive, false) ∉ (complementPatch F v).instruction.ports := by
+  simp only [complementPatch, Patch.ports, List.mem_cons, List.not_mem_nil, or_false,
+    Prod.mk.injEq, and_true]
+  exact fun mem => mem.elim (fun e => h (Base.signedVariable_pair_eq e))
+    (fun e => h (Base.signedVariable_pair_eq e))
+
+/-- The complement patch is the only instruction to use either sign's basic slot. -/
+theorem placedPatches_split_complement (F : Formula n) (v : Fin (n + 1)) :
+    ∃ before after, placedPatches F = before ++ complementPatch F v :: after ∧
+      ∀ (positive : Bool) (p : PlacedPatch (Name F)), p ∈ before ++ after →
+        (Base.signedVariable v positive, false) ∉ p.instruction.ports := by
+  let others := ((List.finRange (columns F)).flatMap fun j =>
+    (List.finRange (column F j).length).map (columnPatch F j)) ++
+      ((List.finRange (grouped F).length).reverse.map (fanPatch F))
+  let vars := List.finRange (n + 1)
+  have h : v.val < vars.length := by simpa [vars] using v.isLt
+  have hv : vars[v.val] = v := by
+    change (List.finRange (n + 1))[v.val] = v
+    rw [List.getElem_finRange]
+    rfl
+  have split : vars = vars.take v.val ++ v :: vars.drop (v.val + 1) := by
+    calc
+      vars = vars.take (v.val + 1) ++ vars.drop (v.val + 1) := (List.take_append_drop _ _).symm
+      _ = _ := by
+        rw [List.take_succ_eq_append_getElem h, hv, List.append_assoc, List.singleton_append]
+  have lower {u : Fin (n + 1)} (mem : u ∈ vars.take v.val) : u < v := by
+    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp mem
+    rw [List.length_take] at hk
+    have e := congrArg Fin.val eq
+    rw [List.getElem_take, List.getElem_finRange] at e
+    simp only [Fin.val_cast] at e
+    change u.val < v.val
+    omega
+  have upper {u : Fin (n + 1)} (mem : u ∈ vars.drop (v.val + 1)) : v < u := by
+    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp mem
+    have e := congrArg Fin.val eq
+    rw [List.getElem_drop, List.getElem_finRange] at e
+    simp only [Fin.val_cast] at e
+    change v.val < u.val
+    omega
+  refine ⟨others ++ (vars.take v.val).map (complementPatch F),
+    (vars.drop (v.val + 1)).map (complementPatch F), ?_, ?_⟩
+  · change others ++ vars.map (complementPatch F) = _
+    conv_lhs => rw [split]
+    simp only [List.map_append, List.map_cons, List.append_assoc]
+  · intro positive p hp
+    simp only [others, List.mem_append, List.mem_flatMap, List.mem_map] at hp
+    rcases hp with (((⟨j, _, k, _, rfl⟩ | ⟨j, _, rfl⟩) | ⟨u, hu, rfl⟩) | ⟨u, hu, rfl⟩)
+    · exact signedVariable_not_column F v positive false j k
+    · have hrelay (k : Fin (relayNames F).length) :
+          (Base.signedVariable v positive : Name F) ≠ Base.Branch.relay k := by
+        refine Fin.lastCases ?_ (fun x => ?_) v <;> simp [Base.signedVariable]
+      simp [fanPatch, Patch.ports, fanLink, hrelay]
+    · exact complement_avoid_of_ne F (lower hu).ne.symm positive
+    · exact complement_avoid_of_ne F (upper hu).ne positive
 
 /-- The patch drawings are the column tiles, the fan tiles in reverse lane order,
 and the complement tiles in variable order, ending with the spare pair. -/
@@ -122,7 +340,8 @@ theorem placedPatches_instructions (F : Formula n) :
       ((List.finRange (n + 1)).map (complementPatch F)).map PlacedPatch.instruction =
         ((List.finRange n).map fun x => .single (Base.variableLink x)) ++
           [.single Base.spareLink] := by
-    simp [complementPatch, List.finRange_succ_last, List.map_map, Function.comp_def]
+    simp [complementPatch, Base.signedVariable, Base.spareLink, Base.variableLink,
+      List.finRange_succ_last, List.map_map, Function.comp_def]
   simp only [placedPatches, routedProgram, List.map_append, List.map_flatMap, slab, fan, finish,
     List.append_assoc]
 
@@ -133,7 +352,7 @@ private theorem PlacedPatch.length_newPositions {V : Type} (p : PlacedPatch V) :
     p.newPositions.length = Numbering.added p.instruction := by
   rw [PlacedPatch.newPositions, List.length_drop, p.planar.vertexCount]
   cases p.instruction <;>
-    simp [patchTemplateGraph, patchTerminalCount, Patch.portCount, Numbering.added,
+    simp [patchTemplateGraph, patchTerminalCount, Patch.portCount, Patch.ports, Numbering.added,
       ExclusiveOr.slabGraph_vertices, Crossover.graph_vertices]
 
 /-- Coordinates in compiler vertex order. Each tile contributes only its new vertices. -/
