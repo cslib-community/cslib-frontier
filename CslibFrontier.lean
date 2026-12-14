@@ -14200,6 +14200,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Bl
 public import CslibFrontier.Computability.Communication.Lifting.LogarithmicLifting
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterProofs
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Reduction
+public import CslibFrontier.Crypto.Computational.OneWay.Amplification.Concrete
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Constants
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Concrete
