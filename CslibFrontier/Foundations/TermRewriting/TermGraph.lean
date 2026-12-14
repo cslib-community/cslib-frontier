@@ -29,11 +29,11 @@ can denote a constant and a binary constructor.
 * `TermGraph.Valid` checks the table and rules out cycles.
 * `TermGraph.Simple` permits sharing only at leaves.
 * `TermGraph.Valid.term` unfolds a vertex into a first-order term. Its expansion
-  can take exponentially more space than the graph.
+  can take exponentially more space than the graph. Use `TermGraph.Valid.term_eq`
+  to unfold one in-range row.
 
 ## Main results
 
-* `TermGraph.Valid.term_eq` gives the term at any in-range row.
 * `TermGraph.Valid.induction` supports induction from leaves to parents.
 
 ## References

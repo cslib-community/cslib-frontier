@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Foundations.Relation.Acyclic
+import CslibFrontier.Foundations.Relation.UniquePredecessor
 
 /-!
 # One-sided matching of first-order terms on DAGs
@@ -189,43 +190,9 @@ open Relation
 
 /-! ### Directed paths
 
-Test the last edge separately. Within the undirected part of the search we omit
-edges entering the source and those ending at a sink. -/
-
-/-- In a relation with unique predecessors at non-sinks, remove incoming edges at
-the source and at every sink. Undirected connectivity in what remains can recover
-every directed path except possibly its last edge. This holds even in the presence
-of cycles. -/
-private theorem reflTransGen_iff_cut {α : Type*} {R : α → α → Prop}
-    (uniq : ∀ ⦃a b c d⦄, R a c → R b c → R c d → a = b) (s t : α) :
-    ReflTransGen R s t ↔ t = s ∨
-      ∃ p, EqvGen (fun x y => R x y ∧ y ≠ s ∧ ∃ z, R y z) s p ∧ R p t := by
-  let cut := fun x y => R x y ∧ y ≠ s ∧ ∃ z, R y z
-  have forward {p : α} (h : ReflTransGen R s p) : ∀ z, R p z → EqvGen cut s p := by
-    induction h with
-    | refl => exact fun _ _ => .refl _
-    | @tail x y _ e ih =>
-      intro z f
-      by_cases hy : y = s
-      · subst y
-        exact .refl _
-      · exact .trans _ x _ (ih y e) (.rel x y ⟨e, hy, z, f⟩)
-  have backward {p : α} (h : EqvGen cut s p) : ReflTransGen R s p := by
-    rw [← reflTransGen_symmGen] at h
-    induction h with
-    | refl => exact .refl
-    | @tail x y _ e ih =>
-      rcases e with e | ⟨e, ne, z, f⟩
-      · exact ih.tail e.1
-      · obtain h | ⟨w, path, last⟩ := ih.cases_tail
-        · exact (ne h).elim
-        · exact uniq last e f ▸ path
-  constructor
-  · intro h
-    exact h.cases_tail.imp_right fun ⟨p, path, e⟩ => ⟨p, forward path _ e, e⟩
-  · rintro (rfl | ⟨p, h, e⟩)
-    · exact .refl
-    · exact (backward h).tail e
+For simple graphs, `Relation.reflTransGen_iff_cut_of_unique_predecessor` lets
+us use undirected connectivity after cutting edges into the source and sinks.
+We test the last directed edge separately. -/
 
 private def cut {α : Type} (N s : α → ℕ) (E : Set (α × ℕ × ℕ)) : Set (α × ℕ × ℕ) :=
   {(a, x, y) | (a, x, y) ∈ E ∧ y ≠ s a ∧ ∃ i < N a, (a, y, i) ∈ E}
@@ -268,7 +235,8 @@ private theorem path_simple (hN : ComputableInLogSpace N e encUnary)
     · refine Checks.query hE ?_
       fun_prop
   · intro a h
-    rw [reflTransGen_iff_cut (fun _ _ _ _ r r' q => uniq a h r.2.2 r'.2.2 q.2.2)]
+    rw [reflTransGen_iff_cut_of_unique_predecessor
+      (fun _ _ _ _ r r' q => uniq a h r.2.2 r'.2.2 q.2.2)]
     have eq : (fun x y => (x < N a ∧ y < N a ∧ (a, x, y) ∈ E) ∧
         y ≠ s a ∧ ∃ z, y < N a ∧ z < N a ∧ (a, y, z) ∈ E) =
         fun x y => x < N a ∧ y < N a ∧ (a, x, y) ∈ cut N s E := by

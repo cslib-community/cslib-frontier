@@ -49,11 +49,10 @@ theorem Decoder.list_logSpace {D : Decoder e} (h : ComputableInLogSpace D.decode
     this.comp' split
   have field := (optionGetD []).comp'
     (getElem?' (fst (encList encBits) encUnary) (snd (encList encBits) encUnary))
-  have emit := ComputableInLogSpace.delimit.comp' (h.comp' field).encoding_comp
-  refine (listLength.flatMapBits_range emit).congr fun l => ?_
-  change (l.map D.decode).flatMap (Cslib.Encoding.delimit ∘ e) = _
+  have emit := listSingleton.comp' (h.comp' field)
+  refine (listLength.flatMap_range_of_logSpace emit).congr_fun fun l => ?_
   conv_lhs => rw [← List.map_getD_range l []]
-  rw [List.flatMap_map, List.flatMap_map]
+  rw [List.map_map, List.map_eq_flatMap]
   rfl
 
 end Turing.MultiTapeTM
