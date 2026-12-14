@@ -36,10 +36,11 @@ product `∏ i, ‖gramSchmidt ℝ b i‖` of a `ℤ`-basis `b` (which equals `�
 * `ZLattice.discreteTopology_span_int`: the `ℤ`-span of a finite `ℝ`-linearly independent family
   is discrete.
 * `ZLattice.exists_basis_of_discrete`: every discrete `ℤ`-submodule of a finite-dimensional real
-  inner product space has an `ℝ`-linearly independent `ℤ`-basis of length
+  normed space has an `ℝ`-linearly independent `ℤ`-basis of length
   `finrank ℝ (Submodule.span ℝ (Λ : Set E))`.
-* `ZLattice.discreteTopology_quotientLattice`: `quotientLattice Λ₁ Λ` is discrete when `Λ` is
-  discrete and `Λ₁ ≤ Λ`.
+* `ZLattice.discreteTopology_quotientLattice`, `ZLattice.finrank_span_add_quotientLattice`:
+  `quotientLattice Λ₁ Λ` is discrete when `Λ` is discrete and `Λ₁ ≤ Λ`, and its real-span rank
+  satisfies `rk(Λ₁) + rk(Λ / Λ₁) = rk(Λ)` for any `Λ₁ ≤ Λ`.
 * `ZLattice.prod_norm_gramSchmidt_eq_of_span_eq`,
   `ZLattice.IsSaturated.prod_norm_gramSchmidt_eq_mul`, `ZLattice.prod_norm_gramSchmidt_map_le`,
   `ZLattice.prod_norm_gramSchmidt_quotient_le`: basis invariance, multiplicativity over saturated
@@ -158,6 +159,66 @@ theorem discreteTopology_span_int {k : ℕ} {b : Fin k → E} (hli : LinearIndep
   }
   exact e.discreteTopology_iff.mp hdisc
 
+/-- Pullback of `Λ` to its own real span `Submodule.span ℝ (Λ : Set E)`. -/
+private abbrev spanPullback (Λ : Submodule ℤ E) :
+    Submodule ℤ (Submodule.span ℝ (Λ : Set E)) :=
+  Λ.comap ((Submodule.span ℝ (Λ : Set E)).subtype.restrictScalars ℤ)
+
+private def spanPullbackHomeomorph (Λ : Submodule ℤ E) : spanPullback Λ ≃ₜ Λ where
+  toFun x := ⟨(x.val : E), x.property⟩
+  invFun z := ⟨⟨(z : E), Submodule.subset_span z.property⟩, z.property⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+  continuous_toFun := (continuous_subtypeVal.comp continuous_subtypeVal).subtype_mk _
+  continuous_invFun := (continuous_subtypeVal.subtype_mk _).subtype_mk _
+
+private theorem discreteTopology_spanPullback (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
+    DiscreteTopology (spanPullback Λ) :=
+  (spanPullbackHomeomorph Λ).discreteTopology_iff.mpr inferInstance
+
+private theorem isZLattice_spanPullback (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
+    have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
+    IsZLattice ℝ (spanPullback Λ) := by
+  have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
+  refine ⟨Submodule.map_injective_of_injective (Submodule.span ℝ (Λ : Set E)).injective_subtype ?_⟩
+  have himg : ((Submodule.span ℝ (Λ : Set E)).subtype '' (spanPullback Λ : Set _)) =
+      (Λ : Set E) := by
+    ext y
+    exact ⟨fun ⟨_, hx, h⟩ ↦ h ▸ hx, fun hy ↦ ⟨⟨y, Submodule.subset_span hy⟩, hy, rfl⟩⟩
+  rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype, himg]
+
+/-- Every discrete `ℤ`-submodule `Λ` admits an `ℝ`-linearly independent `ℤ`-basis of cardinality
+`finrank ℝ (Submodule.span ℝ (Λ : Set E))`. -/
+theorem exists_basis_of_discrete [FiniteDimensional ℝ E] (Λ : Submodule ℤ E)
+    [DiscreteTopology Λ] :
+    ∃ b : Fin (finrank ℝ (Submodule.span ℝ (Λ : Set E))) → E,
+      LinearIndependent ℝ b ∧ Submodule.span ℤ (Set.range b) = Λ := by
+  classical
+  have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
+  have : IsZLattice ℝ (spanPullback Λ) := isZLattice_spanPullback Λ
+  let V := Submodule.span ℝ (Λ : Set E)
+  let bZ := Free.chooseBasis ℤ (spanPullback Λ)
+  let bR := bZ.ofZLatticeBasis ℝ
+  let e : Fin (finrank ℝ V) ≃ Free.ChooseBasisIndex ℤ (spanPullback Λ) :=
+    Fintype.equivOfCardEq (by rw [Fintype.card_fin, ← finrank_eq_card_basis bR])
+  refine ⟨fun i ↦ (bR (e i) : E),
+    (bR.linearIndependent.comp e e.injective).map' V.subtype (Submodule.ker_subtype V), ?_⟩
+  have hspanV : Submodule.span ℤ (Set.range (bR ∘ e)) = spanPullback Λ := by
+    rw [Set.range_comp, e.range_eq_univ, Set.image_univ]
+    exact bZ.ofZLatticeBasis_span ℝ
+  have hmap : Submodule.span ℤ (Set.range fun i ↦ (bR (e i) : E)) =
+      (spanPullback Λ).map (V.subtype.restrictScalars ℤ) := by
+    have h1 := congrArg (Submodule.map (V.subtype.restrictScalars ℤ)) hspanV
+    rw [Submodule.map_span] at h1
+    rw [← h1]
+    refine congrArg (Submodule.span ℤ) (Set.ext fun x ↦ ?_)
+    simp only [Set.mem_range, Set.mem_image, LinearMap.coe_restrictScalars, Submodule.coe_subtype,
+      Function.comp_apply]
+    exact ⟨fun ⟨i, hi⟩ ↦ ⟨bR (e i), ⟨i, rfl⟩, hi⟩, fun ⟨_, ⟨i, rfl⟩, hx⟩ ↦ ⟨i, hx⟩⟩
+  rw [hmap]
+  ext x
+  exact ⟨fun ⟨_, hy, h⟩ ↦ h ▸ hy, fun hx ↦ ⟨⟨x, Submodule.subset_span hx⟩, hx, rfl⟩⟩
+
 end Normed
 
 section GramProduct
@@ -219,34 +280,6 @@ theorem prod_norm_gramSchmidt_eq_of_span_eq {k₁ k₂ : ℕ} {b₁ : Fin k₁ �
   exact le_antisymm (prod_norm_gramSchmidt_le_of_span_le h₂ heq.ge)
     (prod_norm_gramSchmidt_le_of_span_le h₁ heq.le)
 
-/-- Pullback of `Λ` to its own real span `Submodule.span ℝ (Λ : Set E)`. -/
-private abbrev spanPullback (Λ : Submodule ℤ E) :
-    Submodule ℤ (Submodule.span ℝ (Λ : Set E)) :=
-  Λ.comap ((Submodule.span ℝ (Λ : Set E)).subtype.restrictScalars ℤ)
-
-private def spanPullbackHomeomorph (Λ : Submodule ℤ E) : spanPullback Λ ≃ₜ Λ where
-  toFun x := ⟨(x.val : E), x.property⟩
-  invFun z := ⟨⟨(z : E), Submodule.subset_span z.property⟩, z.property⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-  continuous_toFun := (continuous_subtypeVal.comp continuous_subtypeVal).subtype_mk _
-  continuous_invFun := (continuous_subtypeVal.subtype_mk _).subtype_mk _
-
-private theorem discreteTopology_spanPullback (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
-    DiscreteTopology (spanPullback Λ) :=
-  (spanPullbackHomeomorph Λ).discreteTopology_iff.mpr inferInstance
-
-private theorem isZLattice_spanPullback (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
-    have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
-    IsZLattice ℝ (spanPullback Λ) := by
-  have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
-  refine ⟨Submodule.map_injective_of_injective (Submodule.span ℝ (Λ : Set E)).injective_subtype ?_⟩
-  have himg : ((Submodule.span ℝ (Λ : Set E)).subtype '' (spanPullback Λ : Set _)) =
-      (Λ : Set E) := by
-    ext y
-    exact ⟨fun ⟨_, hx, h⟩ ↦ h ▸ hx, fun hy ↦ ⟨⟨y, Submodule.subset_span hy⟩, hy, rfl⟩⟩
-  rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype, himg]
-
 private theorem sub_starProjection_orth_mem {K : Submodule ℝ E} [K.HasOrthogonalProjection]
     (x : E) : Kᗮ.starProjection x - x ∈ K := by
   have heq : Kᗮ.starProjection x - x = -K.starProjection x := by
@@ -277,37 +310,6 @@ theorem span_quotientLattice {Λ₁ Λ : Submodule ℤ E} (h : Λ₁ ≤ Λ) :
   rw [hsub]
   exact V.sub_mem hx (Submodule.span_mono (show (Λ₁ : Set E) ⊆ Λ from h)
     (Submodule.starProjection_apply_mem _ _))
-
-/-- Every discrete `ℤ`-submodule `Λ` admits an `ℝ`-linearly independent `ℤ`-basis of cardinality
-`finrank ℝ (Submodule.span ℝ (Λ : Set E))`. -/
-theorem exists_basis_of_discrete (Λ : Submodule ℤ E) [DiscreteTopology Λ] :
-    ∃ b : Fin (finrank ℝ (Submodule.span ℝ (Λ : Set E))) → E,
-      LinearIndependent ℝ b ∧ Submodule.span ℤ (Set.range b) = Λ := by
-  classical
-  have : DiscreteTopology (spanPullback Λ) := discreteTopology_spanPullback Λ
-  have : IsZLattice ℝ (spanPullback Λ) := isZLattice_spanPullback Λ
-  let V := Submodule.span ℝ (Λ : Set E)
-  let bZ := Free.chooseBasis ℤ (spanPullback Λ)
-  let bR := bZ.ofZLatticeBasis ℝ
-  let e : Fin (finrank ℝ V) ≃ Free.ChooseBasisIndex ℤ (spanPullback Λ) :=
-    Fintype.equivOfCardEq (by rw [Fintype.card_fin, ← finrank_eq_card_basis bR])
-  refine ⟨fun i ↦ (bR (e i) : E),
-    (bR.linearIndependent.comp e e.injective).map' V.subtype (Submodule.ker_subtype V), ?_⟩
-  have hspanV : Submodule.span ℤ (Set.range (bR ∘ e)) = spanPullback Λ := by
-    rw [Set.range_comp, e.range_eq_univ, Set.image_univ]
-    exact bZ.ofZLatticeBasis_span ℝ
-  have hmap : Submodule.span ℤ (Set.range fun i ↦ (bR (e i) : E)) =
-      (spanPullback Λ).map (V.subtype.restrictScalars ℤ) := by
-    have h1 := congrArg (Submodule.map (V.subtype.restrictScalars ℤ)) hspanV
-    rw [Submodule.map_span] at h1
-    rw [← h1]
-    refine congrArg (Submodule.span ℤ) (Set.ext fun x ↦ ?_)
-    simp only [Set.mem_range, Set.mem_image, LinearMap.coe_restrictScalars, Submodule.coe_subtype,
-      Function.comp_apply]
-    exact ⟨fun ⟨i, hi⟩ ↦ ⟨bR (e i), ⟨i, rfl⟩, hi⟩, fun ⟨_, ⟨i, rfl⟩, hx⟩ ↦ ⟨i, hx⟩⟩
-  rw [hmap]
-  ext x
-  exact ⟨fun ⟨_, hy, h⟩ ↦ h ▸ hy, fun hx ↦ ⟨⟨x, Submodule.subset_span hx⟩, hx, rfl⟩⟩
 
 private theorem exists_lift_norm_sq_le {Λ₁ Λ : Submodule ℤ E} [DiscreteTopology Λ]
     (h : Λ₁ ≤ Λ) :
@@ -443,88 +445,17 @@ private theorem gramSchmidt_append_right {r₁ r₂ : ℕ} {b₁ : Fin r₁ → 
         (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio ℝ q j) u₂ hu₂,
       add_zero]
 
-private theorem exists_append_basis {Λ₁ Λ : Submodule ℤ E} [DiscreteTopology Λ]
-    (hsat : IsSaturated Λ₁ Λ) :
-    ∃ (b₁ : Fin (finrank ℝ (Submodule.span ℝ (Λ₁ : Set E))) → E)
-      (c : Fin (finrank ℝ (Submodule.span ℝ ((quotientLattice Λ₁ Λ : Submodule ℤ E) : Set E))) → E),
-      let q := fun j ↦ (Submodule.span ℝ (Λ₁ : Set E))ᗮ.starProjection (c j)
-      LinearIndependent ℝ b₁ ∧ Submodule.span ℤ (Set.range b₁) = Λ₁ ∧
-      LinearIndependent ℝ q ∧ Submodule.span ℤ (Set.range q) = quotientLattice Λ₁ Λ ∧
-      LinearIndependent ℝ (Fin.append b₁ c) ∧
-      Submodule.span ℤ (Set.range (Fin.append b₁ c)) = Λ ∧
-      (∀ i, gramSchmidt ℝ (Fin.append b₁ c) (Fin.castAdd _ i) = gramSchmidt ℝ b₁ i) ∧
-      (∀ j, gramSchmidt ℝ (Fin.append b₁ c) (Fin.natAdd _ j) = gramSchmidt ℝ q j) := by
-  have : DiscreteTopology Λ₁ := DiscreteTopology.of_subset inferInstance hsat.1
-  have : DiscreteTopology (quotientLattice Λ₁ Λ) := discreteTopology_quotientLattice hsat.1
-  set V₁ := Submodule.span ℝ (Λ₁ : Set E)
-  obtain ⟨b₁, hb₁_li, hb₁_span⟩ := exists_basis_of_discrete Λ₁
-  obtain ⟨q₀, hq₀_li, hq₀_span⟩ := exists_basis_of_discrete (quotientLattice Λ₁ Λ)
-  choose c hc_mem hc_proj using fun j ↦ (hq₀_span ▸ Submodule.subset_span ⟨j, rfl⟩ :
-    q₀ j ∈ quotientLattice Λ₁ Λ)
-  have hc_proj' (j) : V₁ᗮ.starProjection (c j) = q₀ j := hc_proj j
-  have hb_span : Submodule.span ℤ (Set.range (Fin.append b₁ c)) = Λ := by
-    refine le_antisymm (Submodule.span_le.2 fun _ ⟨k, hk⟩ ↦ hk ▸ Fin.addCases
-      (fun i ↦ Fin.append_left b₁ c i ▸ hsat.1 (hb₁_span ▸ Submodule.subset_span ⟨i, rfl⟩))
-      (fun j ↦ Fin.append_right b₁ c j ▸ hc_mem j) k) fun x hx ↦ ?_
-    obtain ⟨z, hz⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).1 (by
-      rw [hq₀_span]
-      exact ⟨x, hx, rfl⟩)
-    have hker : V₁ᗮ.starProjection (x - ∑ j, z j • c j) = 0 := by
-      rw [map_sub, map_sum, Finset.sum_congr rfl (fun j _ ↦ by rw [map_zsmul, hc_proj']), hz]
-      exact sub_self _
-    have hdiff : x - ∑ j, z j • c j ∈ Submodule.span ℤ (Set.range b₁) := hb₁_span.symm ▸
-      hsat.2 _ (Λ.sub_mem hx (Submodule.sum_mem _ fun j _ ↦ Submodule.smul_mem _ _ (hc_mem j)))
-        (by simpa [Submodule.orthogonal_orthogonal] using
-          (Submodule.starProjection_apply_eq_zero_iff _).1 hker)
-    obtain ⟨w, hw⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).1 hdiff
-    rw [eq_add_of_sub_eq hw.symm]
-    exact Submodule.add_mem _ (Submodule.sum_mem _ fun i _ ↦ Submodule.smul_mem _ _
-        (Submodule.subset_span ⟨Fin.castAdd _ i, Fin.append_left b₁ c i⟩))
-      (Submodule.sum_mem _ fun j _ ↦ Submodule.smul_mem _ _
-        (Submodule.subset_span ⟨Fin.natAdd _ j, Fin.append_right b₁ c j⟩))
-  have hb_li : LinearIndependent ℝ (Fin.append b₁ c) := by
-    refine Fintype.linearIndependent_iff.2 fun g hg ↦ ?_
-    rw [Fin.sum_univ_add] at hg
-    simp only [Fin.append_left, Fin.append_right] at hg
-    have hproj := congrArg V₁ᗮ.starProjection hg
-    have hL : V₁ᗮ.starProjection (∑ i, g (Fin.castAdd _ i) • b₁ i) = 0 :=
-      (Submodule.starProjection_apply_eq_zero_iff _).2 <| by
-        rw [Submodule.orthogonal_orthogonal]
-        exact Submodule.sum_mem _ fun i _ ↦ Submodule.smul_mem _ _
-          (Submodule.subset_span (hb₁_span ▸ Submodule.subset_span ⟨i, rfl⟩))
-    have hR : V₁ᗮ.starProjection (∑ j, g (Fin.natAdd _ j) • c j) =
-        ∑ j, g (Fin.natAdd _ j) • q₀ j :=
-      (map_sum V₁ᗮ.starProjection _ _).trans <|
-        Finset.sum_congr rfl fun j _ ↦ by rw [map_smul, hc_proj']
-    rw [map_add, hL, zero_add, hR, map_zero] at hproj
-    have hgR : ∀ j, g (Fin.natAdd _ j) = 0 := Fintype.linearIndependent_iff.1 hq₀_li _ hproj
-    simp only [hgR, zero_smul, Finset.sum_const_zero, add_zero] at hg
-    exact Fin.addCases (Fintype.linearIndependent_iff.1 hb₁_li _ hg) hgR
-  have hgsL (i) : gramSchmidt ℝ (Fin.append b₁ c) (Fin.castAdd _ i) = gramSchmidt ℝ b₁ i := by
-    let r₂ := finrank ℝ (Submodule.span ℝ ((quotientLattice Λ₁ Λ : Submodule ℤ E) : Set E))
-    have hlow : IsLowerSet (Set.range (Fin.castAdd r₂ : Fin (finrank ℝ V₁) → _)) := by
-      rintro _ b hab ⟨l, rfl⟩
-      exact ⟨⟨b, lt_of_le_of_lt (show (b : ℕ) ≤ l from hab) l.isLt⟩, rfl⟩
-    exact (gramSchmidt_comp (𝕜 := ℝ) (e := Fin.castAdd r₂) (Fin.append b₁ c)
-      (fun _ _ h ↦ h) hlow i).symm.trans
-      (congrArg (fun f ↦ gramSchmidt ℝ f i) (funext (Fin.append_left b₁ c)))
-  have hV₁ : V₁ = Submodule.span ℝ (Set.range b₁) := by
-    simpa [V₁, Submodule.span_span_of_tower ℤ ℝ] using
-      congrArg (fun M : Submodule ℤ E ↦ Submodule.span ℝ (M : Set E)) hb₁_span.symm
-  exact ⟨b₁, c, hb₁_li, hb₁_span, funext hc_proj' ▸ hq₀_li, funext hc_proj' ▸ hq₀_span, hb_li,
-    hb_span, hgsL, fun j ↦ gramSchmidt_append_right hV₁ j⟩
-
-/-- Rank additivity for a saturated sublattice: `rk(Λ₁) + rk(Λ / Λ₁) = rk(Λ)`. -/
-theorem IsSaturated.finrank_span_add {Λ₁ Λ : Submodule ℤ E} [DiscreteTopology Λ]
-    (hsat : IsSaturated Λ₁ Λ) :
+/-- Rank additivity for the orthogonal quotient lattice: `rk(Λ₁) + rk(Λ / Λ₁) = rk(Λ)`. -/
+theorem finrank_span_add_quotientLattice {Λ₁ Λ : Submodule ℤ E} (h : Λ₁ ≤ Λ) :
     finrank ℝ (Submodule.span ℝ (Λ₁ : Set E)) +
       finrank ℝ (Submodule.span ℝ ((quotientLattice Λ₁ Λ : Submodule ℤ E) : Set E)) =
     finrank ℝ (Submodule.span ℝ (Λ : Set E)) := by
-  obtain ⟨_, _, -, -, -, -, hb_li, hb_span, -, -⟩ := exists_append_basis hsat
-  exact (finrank_span_eq_of_basis hb_li hb_span).symm
+  rw [span_quotientLattice h, inf_comm]
+  exact Submodule.finrank_add_inf_finrank_orthogonal
+    (Submodule.span_mono (show (Λ₁ : Set E) ⊆ Λ from h))
 
 /-- Volume multiplicativity for saturated sublattices in terms of Gram–Schmidt products. -/
-theorem IsSaturated.prod_norm_gramSchmidt_eq_mul {Λ₁ Λ : Submodule ℤ E} [DiscreteTopology Λ]
+theorem IsSaturated.prod_norm_gramSchmidt_eq_mul {Λ₁ Λ : Submodule ℤ E}
     (hsat : IsSaturated Λ₁ Λ) {k k₁ k₂ : ℕ} {b : Fin k → E} {b₁ : Fin k₁ → E} {q : Fin k₂ → E}
     (hb_li : LinearIndependent ℝ b) (hb_span : Submodule.span ℤ (Set.range b) = Λ)
     (hb₁_li : LinearIndependent ℝ b₁) (hb₁_span : Submodule.span ℤ (Set.range b₁) = Λ₁)
@@ -532,20 +463,67 @@ theorem IsSaturated.prod_norm_gramSchmidt_eq_mul {Λ₁ Λ : Submodule ℤ E} [D
     (hq_span : Submodule.span ℤ (Set.range q) = quotientLattice Λ₁ Λ) :
     ∏ i, ‖gramSchmidt ℝ b i‖ =
       (∏ i, ‖gramSchmidt ℝ b₁ i‖) * ∏ j, ‖gramSchmidt ℝ q j‖ := by
-  obtain ⟨u₁, c, hu₁_li, hu₁_span, hqu_li, hqu_span, ha_li, ha_span, hgsL, hgsR⟩ :=
-    exists_append_basis hsat
+  set V₁ := Submodule.span ℝ (Λ₁ : Set E)
+  choose c hc_mem hc_proj using fun j ↦ (hq_span ▸ Submodule.subset_span ⟨j, rfl⟩ :
+    q j ∈ quotientLattice Λ₁ Λ)
+  have hc_proj' (j) : V₁ᗮ.starProjection (c j) = q j := hc_proj j
+  have ha_span : Submodule.span ℤ (Set.range (Fin.append b₁ c)) = Λ := by
+    refine le_antisymm (Submodule.span_le.2 fun _ ⟨m, hm⟩ ↦ hm ▸ Fin.addCases
+      (fun i ↦ Fin.append_left b₁ c i ▸ hsat.1 (hb₁_span ▸ Submodule.subset_span ⟨i, rfl⟩))
+      (fun j ↦ Fin.append_right b₁ c j ▸ hc_mem j) m) fun x hx ↦ ?_
+    obtain ⟨z, hz⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).1 (by
+      rw [hq_span]
+      exact ⟨x, hx, rfl⟩)
+    have hker : V₁ᗮ.starProjection (x - ∑ j, z j • c j) = 0 := by
+      rw [map_sub, map_sum, Finset.sum_congr rfl (fun j _ ↦ by rw [map_zsmul, hc_proj']), hz]
+      exact sub_self _
+    have hdiff : x - ∑ j, z j • c j ∈ Submodule.span ℤ (Set.range b₁) := hb₁_span.symm ▸
+      hsat.2 _ (Λ.sub_mem hx (Submodule.sum_mem _ fun j _ ↦ Submodule.smul_mem _ _ (hc_mem j)))
+        (by simpa [Submodule.orthogonal_orthogonal] using
+          (Submodule.starProjection_apply_eq_zero_iff V₁ᗮ).1 hker)
+    obtain ⟨w, hw⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).1 hdiff
+    rw [eq_add_of_sub_eq hw.symm]
+    exact Submodule.add_mem _ (Submodule.sum_mem _ fun i _ ↦ Submodule.smul_mem _ _
+        (Submodule.subset_span ⟨Fin.castAdd _ i, Fin.append_left b₁ c i⟩))
+      (Submodule.sum_mem _ fun j _ ↦ Submodule.smul_mem _ _
+        (Submodule.subset_span ⟨Fin.natAdd _ j, Fin.append_right b₁ c j⟩))
+  have ha_li : LinearIndependent ℝ (Fin.append b₁ c) := by
+    refine Fintype.linearIndependent_iff.2 fun g hg ↦ ?_
+    rw [Fin.sum_univ_add] at hg
+    simp only [Fin.append_left, Fin.append_right] at hg
+    have hproj := congrArg V₁ᗮ.starProjection hg
+    have hL : V₁ᗮ.starProjection (∑ i, g (Fin.castAdd _ i) • b₁ i) = 0 :=
+      (Submodule.starProjection_apply_eq_zero_iff V₁ᗮ).2 <| by
+        rw [Submodule.orthogonal_orthogonal]
+        exact Submodule.sum_mem _ fun i _ ↦ Submodule.smul_mem _ _
+          (Submodule.subset_span (hb₁_span ▸ Submodule.subset_span ⟨i, rfl⟩))
+    have hR : V₁ᗮ.starProjection (∑ j, g (Fin.natAdd _ j) • c j) =
+        ∑ j, g (Fin.natAdd _ j) • q j :=
+      (map_sum V₁ᗮ.starProjection _ _).trans <|
+        Finset.sum_congr rfl fun j _ ↦ by rw [map_smul, hc_proj']
+    rw [map_add, hL, zero_add, hR, map_zero] at hproj
+    have hgR : ∀ j, g (Fin.natAdd _ j) = 0 := Fintype.linearIndependent_iff.1 hq_li _ hproj
+    simp only [hgR, zero_smul, Finset.sum_const_zero, add_zero] at hg
+    exact Fin.addCases (Fintype.linearIndependent_iff.1 hb₁_li _ hg) hgR
+  have hV₁ : V₁ = Submodule.span ℝ (Set.range b₁) := by
+    simpa [V₁, Submodule.span_span_of_tower ℤ ℝ] using
+      congrArg (fun M : Submodule ℤ E ↦ Submodule.span ℝ (M : Set E)) hb₁_span.symm
   rw [prod_norm_gramSchmidt_eq_of_span_eq hb_li ha_li (hb_span.trans ha_span.symm),
-    prod_norm_gramSchmidt_eq_of_span_eq hb₁_li hu₁_li (hb₁_span.trans hu₁_span.symm),
-    prod_norm_gramSchmidt_eq_of_span_eq hq_li hqu_li (hq_span.trans hqu_span.symm),
     Fin.prod_univ_add]
-  congr 1 <;> refine Finset.prod_congr rfl fun i _ ↦ ?_
-  · rw [hgsL i]
-  · rw [hgsR i]
+  congr 1 <;> refine Finset.prod_congr rfl fun i _ ↦ congrArg norm ?_
+  · have hlow : IsLowerSet (Set.range (Fin.castAdd k₂ : Fin k₁ → _)) := by
+      rintro _ m hm ⟨l, rfl⟩
+      exact ⟨⟨m, lt_of_le_of_lt (show (m : ℕ) ≤ l from hm) l.isLt⟩, rfl⟩
+    exact (gramSchmidt_comp (𝕜 := ℝ) (e := Fin.castAdd k₂) (Fin.append b₁ c)
+      (fun _ _ h ↦ h) hlow i).symm.trans
+      (congrArg (fun f ↦ gramSchmidt ℝ f i) (funext (Fin.append_left b₁ c)))
+  · exact (gramSchmidt_append_right hV₁ i).trans
+      (congrArg (fun f ↦ gramSchmidt ℝ f i) (funext hc_proj'))
 
 omit [FiniteDimensional ℝ E] in
 /-- If `‖f y‖ ≤ c · ‖y‖` on `span ℝ (range b)`, then `∏ ‖(f ∘ b)*ᵢ‖ ≤ c^k · ∏ ‖b*ᵢ‖`. -/
 theorem prod_norm_gramSchmidt_map_le {E' : Type*} [NormedAddCommGroup E']
-    [InnerProductSpace ℝ E'] [FiniteDimensional ℝ E']
+    [InnerProductSpace ℝ E']
     {k : ℕ} {b : Fin k → E} {f : E →ₗ[ℝ] E'} {c : ℝ}
     (hf : ∀ y ∈ Submodule.span ℝ (Set.range b), ‖f y‖ ≤ c * ‖y‖) :
     ∏ i, ‖gramSchmidt ℝ (f ∘ b) i‖ ≤ c ^ k * ∏ i, ‖gramSchmidt ℝ b i‖ := by
@@ -553,6 +531,10 @@ theorem prod_norm_gramSchmidt_map_le {E' : Type*} [NormedAddCommGroup E']
   rw [hpow, ← Finset.prod_mul_distrib]
   refine Finset.prod_le_prod₀ (fun _ _ ↦ norm_nonneg _) fun i _ ↦ ?_
   set W := Submodule.span ℝ ((f ∘ b) '' Set.Iio i)
+  have : FiniteDimensional ℝ W :=
+    FiniteDimensional.span_of_finite ℝ (Set.Finite.image _ (Set.toFinite _))
+  have : CompleteSpace W := FiniteDimensional.completeSpace ℝ W
+  have : W.HasOrthogonalProjection := Submodule.HasOrthogonalProjection.ofCompleteSpace W
   have hgs_mem : gramSchmidt ℝ b i ∈ Submodule.span ℝ (Set.range b) :=
     span_gramSchmidt ℝ b ▸ Submodule.subset_span ⟨i, rfl⟩
   have hdiff : f (gramSchmidt ℝ b i) - f (b i) ∈ W := by
@@ -713,6 +695,7 @@ private theorem covolume_eq_prod_norm_gramSchmidt {k : ℕ} [Nonempty (Fin k)]
   rw [prod_norm_gramSchmidt_eq_sqrt_det_gram, hcov, hgram, Matrix.det_mul, Matrix.det_transpose,
     ← sq, Real.sqrt_sq_eq_abs, Basis.det_apply]
 
+omit [FiniteDimensional ℝ E] in
 /-- Minkowski's first theorem for an arbitrary-rank discrete lattice with `ℤ`-basis
 `b : Fin k → E` (`0 < k`): `λ₁(Λ) ≤ √k · (∏ i, ‖b*ᵢ‖)^{1/k}`. -/
 theorem minimum_le_sqrt_mul_prod_gramSchmidt_rpow {k : ℕ} (hk : 0 < k) {b : Fin k → E}
@@ -720,6 +703,12 @@ theorem minimum_le_sqrt_mul_prod_gramSchmidt_rpow {k : ℕ} (hk : 0 < k) {b : Fi
     (hspan : Submodule.span ℤ (Set.range b) = Λ) :
     minimum Λ ≤ Real.sqrt k * (∏ i, ‖gramSchmidt ℝ b i‖) ^ ((k : ℝ)⁻¹) := by
   let V := Submodule.span ℝ (Λ : Set E)
+  have : FiniteDimensional ℝ V := by
+    have hV : V = Submodule.span ℝ (Set.range b) := by
+      simpa [V, Submodule.span_span_of_tower ℤ ℝ] using
+        congrArg (fun M : Submodule ℤ E ↦ Submodule.span ℝ (M : Set E)) hspan.symm
+    rw [hV]
+    exact FiniteDimensional.span_of_finite ℝ (Set.finite_range b)
   let e : V ≃ₗᵢ[ℝ] EuclideanSpace ℝ (Fin k) :=
     ((stdOrthonormalBasis ℝ V).reindex (finCongr (finrank_span_eq_of_basis hli hspan))).repr
   let bV : Fin k → V := fun i ↦
