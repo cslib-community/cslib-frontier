@@ -25,8 +25,10 @@ import CslibFrontier.Tactic.RealizePPT
 
 Original concrete-security infrastructure (`#4088`, not registered textbook theorem endpoints of
 [BonehShoup2023]) building on `Cslib.Crypto.WordAggregateSignatureScheme`,
-`WordAggregateSignatureScheme.appendHash` (`WordAggregateSignature/AppendHash.lean`),
-`WordAggregateSignatureScheme.naiveBLS` / `blsBase` (`WordAggregateSignature/BLS.lean`), and
+`WordAggregateSignatureScheme.appendHash`
+(`CslibFrontier/Crypto/Computational/WordAggregateSignature/AppendHash.lean`),
+`WordAggregateSignatureScheme.naiveBLS` / `blsBase`
+(`CslibFrontier/Crypto/Computational/WordAggregateSignature/BLS.lean`), and
 `Cslib.Probability.ControlTime`:
 
 1. **Finite-control strong binding for `appendHash` (`appendHashCollisionFinder`,
