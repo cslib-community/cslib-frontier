@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
@@ -555,8 +556,7 @@ private theorem vectorRelToDL_stage23_control :
       stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp) m) + 4)
     (fun _ _ h => gluePoly_mono_right c₃ d₃ h) h3
   refine (h23.mono (by omega) (by omega) fun _ => le_rfl).congr fun _ => ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map,
-    Function.comp_def]
+  simp only [pmf_norm, Function.comp_def]
 
 /-- **Finite-control discrete-log relation reduction.** Fixed reduction overheads
 `(kGlue, sGlue, c₁, d₁, c₂, d₂, c₃, d₃)` independent of `A`, `B`, and `n` lift any
@@ -598,8 +598,7 @@ theorem exists_withinDiscreteLogControl_vectorRelationToDLAdversary {len : ℕ �
   · dsimp only [vectorRelToDLControlProfile]; omega
   · dsimp only [vectorRelToDLControlProfile]; omega
   dsimp only [vectorRelationToDLAdversary]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [pmf_norm]
 
 end ControlTimeLift
 

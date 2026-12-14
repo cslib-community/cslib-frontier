@@ -20,6 +20,7 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational Soundness and 1-Round Tree-Forking Extraction for Bulletproofs IPA
@@ -631,9 +632,8 @@ theorem exists_four_distinct_sq_of_mem_support_ipaTreeExtract (P : F.IPARound1Pr
     (hout : some out ∈ (ProbComp.eval (F.ipaTreeExtract P n (d, gw))).support) :
     ∃ x : Fin 4 → (ZMod (F.order d))ˣ, Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  simp only [ipaTreeExtract, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hout
-  obtain ⟨tr, -, htr⟩ := hout
+  simp only [ipaTreeExtract] at hout
+  supp_cases hout with ⟨tr, -, htr⟩
   split_ifs at htr with hv
   simp only [ipaValid4ChallengesWord, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂] at hv

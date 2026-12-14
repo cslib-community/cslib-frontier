@@ -30,7 +30,7 @@ asymptotic recovery, and unconditional/complexity-theoretic tightness witnesses 
 2. **Finite-control admissibility and single-step reduction (`WithinIPAStepControl`,
    `ipaStepSound_succWithin_of_control`, `negligible_ipaStepSound_of_controlWithin`):**
    Lifts any finite-control `WithinIPAStepControl` step adversary through `ipaStepToDLAdversary`
-   via `VectorRelation.exists_withinDiscreteLogControl_vectorRelationToDLAdversary` to obtain a
+   via `exists_withinDiscreteLogControl_vectorRelationToDLAdversary` to obtain a
    concrete `Game.SuccWithin` transfer from `WithinDiscreteLogControl` and recover asymptotic
    `Negligible` soundness (`negligible_ipaStepSound_of_controlWithin`).
 3. **Finite-control 1-round (`2 → 1`) tree-forking extraction (`IPARound1ControlProfile`,
