@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 
 /-!
@@ -42,59 +42,20 @@ open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM
 
 section GateCode
 
-/-- `remapCode` written out on the components of a code. -/
-private theorem remapCode_eq (φ : ℕ → ℕ) (c : PhaseGateCode) :
-    remapCode φ c = ⟨c.isPhase, c.gate.isHadamard, φ c.gate.target, c.gate.controls.map φ⟩ := by
-  obtain ⟨b, h, t, cs⟩ := c
-  rfl
-
-theorem remapCode_remapCode (φ ψ : ℕ → ℕ) (c : PhaseGateCode) :
-    remapCode φ (remapCode ψ c) = remapCode (fun n => φ (ψ n)) c := by
-  obtain ⟨b, h, t, cs⟩ := c
-  simp only [remapCode, List.map_map]
-  rfl
-
-/-- `remapCode` depends only on the map at the positions of the code. -/
-theorem remapCode_congr {φ ψ : ℕ → ℕ} {c : PhaseGateCode} (ht : φ c.gate.target = ψ c.gate.target)
-    (hcs : ∀ x ∈ c.gate.controls, φ x = ψ x) : remapCode φ c = remapCode ψ c := by
-  obtain ⟨b, h, t, cs⟩ := c
-  simp only [remapCode]
-  rw [ht, List.map_congr_left hcs]
-
-/-- The positions of a code that decodes on `m` wires are below `m`. -/
-theorem positions_lt_of_toPlacedGate? {m : ℕ} {c : PhaseGateCode} {g : PlacedGate m}
-    (hg : PhaseGateCode.toPlacedGate? m c = some g) :
-    c.gate.target < m ∧ ∀ x ∈ c.gate.controls, x < m := by
-  have hw : c.WellFormed m := PhaseGateCode.isSome_toPlacedGate?_iff.mp (by rw [hg]; rfl)
-  obtain ⟨b, h, t, cs⟩ := c
-  cases b with
-  | false =>
-    cases h with
-    | false =>
-      simp only [PhaseGateCode.WellFormed, GateCode.WellFormed] at hw
-      exact ⟨hw.2.2 t (by simp), fun x hx => hw.2.2 x (by simp [hx])⟩
-    | true =>
-      simp only [PhaseGateCode.WellFormed, GateCode.WellFormed] at hw
-      obtain ⟨ht, rfl⟩ := hw
-      exact ⟨ht, by simp⟩
-  | true =>
-    simp only [PhaseGateCode.WellFormed] at hw
-    exact ⟨hw.2.2 t (by simp), fun x hx => hw.2.2 x (by simp [hx])⟩
-
-/-- The positions of the reference code of an elementary `k`-wire gate are below `k`. -/
-theorem refGateCode_positions_lt {k : ℕ} {U : Gate k} (hU : Elementary U) :
-    (refGateCode U).gate.target < k ∧ ∀ x ∈ (refGateCode U).gate.controls, x < k := by
+/-- Relabelling the code of an elementary gate at `p` by `φ` gives its code at `φ ∘ p`. -/
+theorem relabel_gateCodeAt {k : ℕ} {U : Gate k} (hU : Elementary U) (φ : ℕ → ℕ)
+    (p : Fin k → ℕ) :
+    (gateCodeAt U p).relabel φ = gateCodeAt U (fun i => φ (p i)) := by
   obtain ⟨g, hg, -⟩ := (codeDenotes_refGateCode hU).exists_toPlacedGate? (m := k) fun i => i.isLt
-  exact positions_lt_of_toPlacedGate? hg
-
-/-- Moving the code of an elementary gate at `p` along `φ` is its code at `φ ∘ p`. -/
-theorem remapCode_gateCodeAt {k : ℕ} {U : Gate k} (hU : Elementary U) (φ : ℕ → ℕ)
-    (p : Fin k → ℕ) : remapCode φ (gateCodeAt U p) = gateCodeAt U (fun i => φ (p i)) := by
-  obtain ⟨ht, hcs⟩ := refGateCode_positions_lt hU
-  unfold gateCodeAt
-  rw [remapCode_remapCode]
-  exact remapCode_congr (by simp only [ht, dite_true]) fun x hx => by
-    simp only [hcs x hx, dite_true]
+  have hw : (refGateCode U).WellFormed k :=
+    PhaseGateCode.isSome_toPlacedGate?_iff.mp (by rw [hg]; rfl)
+  have h (x : ℕ) (hx : x ∈ (refGateCode U).qubits) :
+      φ (if h : x < k then p ⟨x, h⟩ else 0) =
+        (if h : x < k then φ (p ⟨x, h⟩) else 0) := by
+    simp only [hw.qubits_lt x hx, dite_true]
+  simp only [gateCodeAt, PhaseGateCode.relabel, GateCode.relabel, List.map_map,
+    PhaseGateCode.mk.injEq, GateCode.mk.injEq, true_and]
+  exact ⟨h _ List.mem_cons_self, List.map_congr_left fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
 
 end GateCode
 
@@ -117,12 +78,12 @@ noncomputable abbrev gateCodeDecoder : Decoder encPhaseGateCode :=
     (fun g => (g.isPhase, g.gate)) (fun _ => rfl) (fun _ => rfl)
 
 /-- Rewrite every wire position of one word request along `φ`: the wires of a gate code
-(`remapCode`), the wire of a measure request, and the lent positions of a port call. The device's
-oracle query carries no position. -/
+(`PhaseGateCode.relabel`), the wire of a measure request, and the lent positions of a port call.
+The device's oracle query carries no position. -/
 @[expose]
 noncomputable def remapWord {Ch : Type} (φ : ℕ → ℕ) :
     (DeviceOperation ⊕ Ch) × List Bool → List Bool
-  | (.inl .gate, w) => encPhaseGateCode (remapCode φ (gateCodeDecoder.decode w))
+  | (.inl .gate, w) => encPhaseGateCode ((gateCodeDecoder.decode w).relabel φ)
   | (.inl .query, w) => w
   | (.inl .measure, w) => encUnary (φ (Decoder.unary.decode w))
   | (.inr _, w) =>
@@ -142,40 +103,19 @@ theorem computable_remapWord {α Ch : Type} [Finite Ch]
     ComputableInPolyTime
       (fun pair : α × ((DeviceOperation ⊕ Ch) × List Bool) => remapWord (φ pair.1) pair.2)
       (encProd input (encProd (encFinite (DeviceOperation ⊕ Ch)) encBits)) encBits := by
-  have ha : ComputableInPolyTime (fun pair : α × ((DeviceOperation ⊕ Ch) × List Bool) => pair.1)
-      (encProd input (encProd (encFinite (DeviceOperation ⊕ Ch)) encBits)) input := by fun_prop
-  have hw : ComputableInPolyTime (fun pair : α × ((DeviceOperation ⊕ Ch) × List Bool) => pair.2.2)
-      (encProd input (encProd (encFinite (DeviceOperation ⊕ Ch)) encBits)) encBits := by fun_prop
-  have hop : ComputableInPolyTime (fun pair : α × ((DeviceOperation ⊕ Ch) × List Bool) => pair.2.1)
-      (encProd input (encProd (encFinite (DeviceOperation ⊕ Ch)) encBits))
-      (encFinite (DeviceOperation ⊕ Ch)) := by fun_prop
   refine ComputableInPolyTime.finite_cases
     (tag := fun pair : α × ((DeviceOperation ⊕ Ch) × List Bool) => pair.2.1)
     (branch := fun (choice : DeviceOperation ⊕ Ch)
       (pair : α × ((DeviceOperation ⊕ Ch) × List Bool)) =>
-        remapWord (φ pair.1) (choice, pair.2.2)) hop ?_
+        remapWord (φ pair.1) (choice, pair.2.2)) (by fun_prop) ?_
   rintro ((_ | _ | _) | c)
-  · -- gate
-    have hc : ComputableInPolyTime
-        (fun pair : α × ((DeviceOperation ⊕ Ch) × List Bool) => gateCodeDecoder.decode pair.2.2)
-        (encProd input (encProd (encFinite (DeviceOperation ⊕ Ch)) encBits))
-        encPhaseGateCode := gateCodeDecoder.computableInPolyTime.comp hw
-    have gate := encPhaseGateCode_gate_polyTime hc
-    simp only [remapWord, remapCode_eq]
-    have remapped := encPhaseGateCode_mk_polyTime (encPhaseGateCode_isPhase_polyTime hc)
-      (encGateCode_mk_polyTime (encGateCode_isHadamard_polyTime gate)
-        (hφ.comp (ha.prod (encGateCode_target_polyTime gate)))
-        (ComputableInPolyTime.mapWith hφ ha (encGateCode_controls_polyTime gate)))
-    exact ComputableInPolyTime.of_enc_eq remapped fun _ => rfl
-  · -- query
-    exact hw
-  · -- measure
-    exact ComputableInPolyTime.of_enc_eq
-      (hφ.comp (ha.prod (Decoder.unary.computableInPolyTime.comp hw))) fun _ => rfl
-  · -- port call
-    have hd := callDecoder.computableInPolyTime.comp hw
-    exact ComputableInPolyTime.of_enc_eq
-      (hd.fst'.prod (ComputableInPolyTime.mapWith hφ ha hd.snd')) fun _ => rfl
+  · have _ := gateCodeDecoder.computableInPolyTime
+    polytime [remapWord, PhaseGateCode.relabel, GateCode.relabel]
+  · polytime [remapWord]
+  · have _ := Decoder.unary.computableInPolyTime
+    polytime [remapWord]
+  · have _ := callDecoder.computableInPolyTime
+    polytime [remapWord]
 
 section Device
 
@@ -188,7 +128,7 @@ include hg
 /-- A gate request, its positions rewritten, is the gate request of the moved code. -/
 private theorem simulate_gate_of_remap (c : PhaseGateCode) :
     ProbOracleComp.simulate g (DeviceProgram.gate (Operation := Ch) c) =
-      DeviceProgram.gate (Operation := Ch') (remapCode φ c) := by
+      DeviceProgram.gate (Operation := Ch') (c.relabel φ) := by
   simp only [DeviceProgram.gate, DeviceProgram.command, ProbOracleComp.simulate_map,
     ProbOracleComp.simulate_query, hg, remapQuery, remapWord, gateCodeDecoder.decode_enc]
   rw [Functor.map_map, Functor.map_map]
@@ -217,7 +157,7 @@ theorem simulate_lowerOp_of_remap (hread : ∀ w, (read w).take 1 = w.take 1) {V
   obtain ⟨k, w, U | _⟩ := op
   · by_cases hU : Elementary U
     · rw [lowerOp_unitary pos w hU, lowerOp_unitary pos' w hU, simulate_gate_of_remap g φ read hg,
-        remapCode_gateCodeAt hU]
+        relabel_gateCodeAt hU]
       simp only [hpos]
     · have h1 : ¬ ∃ c : PhaseGateCode, CodeDenotes c (fun i => pos (w i)) U :=
         fun ⟨_, hc⟩ => hU hc.elementary
@@ -242,11 +182,10 @@ theorem IsOraclePPTOn.simulate_remapQuery {α β Ch : Type} [DecidableEq Ch]
       (fun a => ProbOracleComp.simulate (remapQuery (φ a)) (program a)) := by
   let _ := hprogram.finite_operations
   let _ : Finite Ch := Finite.of_injective (Sum.inr : Ch → DeviceOperation ⊕ Ch) Sum.inr_injective
+  have _ := computable_remapWord (Ch := Ch) hφ
   exact hprogram.simulate_guardedQueries (valid := fun _ => true)
     (encode := fun x => (x.2.1, remapWord (φ x.1) x.2))
-    (operationEncoding := encFinite _) (ComputableInPolyTime.const true)
-    (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)).prod
-      (computable_remapWord hφ))
+    (operationEncoding := encFinite _) (by polytime) (by polytime)
 
 /-- Lowering after a change of wire positions is the same program as forwarding the
 renamed word requests. -/
