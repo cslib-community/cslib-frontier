@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
-public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Privacy
+public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Reduction
+public import CslibFrontier.Crypto.Primitives.PRF.KWiseIndependent
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 
@@ -21,22 +20,48 @@ import CslibFrontier.Tactic.RealizePPT
 Quantitative query-bounded security for the two-call label function `Cslib.Crypto.PRF.label` and
 its point-and-permute garbling consumer `Cslib.Crypto.Garbling.PointPermute.scheme`:
 
-* **Concrete label security (`PRF.indistinguishableWithin_label_queries`)**: if a keyed word
-  function `family` is `ε m q`-indistinguishable from a random function for all distinguishers
-  making at most `q` queries, then `PRF.label (PRF.atLevel family (n + 1))` read through
-  `labelCodec n` is `ε (n + 1) (2 * q)`-indistinguishable from a random label table for all
-  label distinguishers making at most `q` queries, recovering `PseudorandomFunction` security for
-  any polynomially bounded `q` (`PRF.indistinguishable_label_of_withinQueries`).
-* **Garbling consumer bound (`Garbling.PointPermute.prvSimAdvantage_simWord_le_of_withinQueries`)**:
-  for a `prv.sim` adversary choosing valid circuits with at most `wireCap` wires and `gateCap`
-  gates (`8 * wireCap ≤ 2 ^ k`), the reduction `prvSimReduction` adapts to at most `8 * gateCap`
-  label queries and `2 * (8 * gateCap)` PRF queries, bounding the concrete privacy advantage by
-  `dyadicSize wireCap * ε (k + 1) (16 * gateCap)`.
-* **Exact boundary and concrete breaks**: `0`-query label distinguishers have `0` advantage
-  (`PRF.label_zeroQueries_advantage_eq_zero`), whereas two uniform strict oracle-PPT `1`-query
-  attacks (`labelZeroTweakDist`, achieving `1 - 2 ^ (-(n + 2))` against the all-zero family, and
-  `labelColourBitDist`, achieving `1 / 2` whenever the `1 ‖ 0^n` colour bit is fixed to `false`)
-  refute `Game.IndistinguishableWithin` over any resource class admitting them.
+* **Finite `Key`-polymorphic label security (`PRF.advantage_label_le_of_isQueryBounded`,
+  `PRF.advantage_label_eq_zero_of_isKWiseIndependentHash`)**: `PRF.labelQuery` simulates each
+  label query with `2` queries to `F`, so every `(2 * q)`-query bound on a `Key`-polymorphic
+  family `F : Key → BitString (n + 1) → BitString (n + 1)` transfers to `PRF.label F` against
+  `q`-query label adversaries, yielding exact `0` advantage for `(2 * q)`-wise independent `F`.
+* **Word-level label bound (`PRF.advantage_label_atLevel_le_of_withinQueries`)**: transfers a
+  `Game.WithinQueries` bound `ε (n + 1) (2 * q)` on `prfRealGame id family` to `W n []` (noting
+  the unbounded-runtime floor `ε (n + 1) (2 * q) ≥ 1 - 2 ^ (-(n + 1))` when `q ≥ 1`).
+* **Garbling consumer reduction & zero-gate boundary (`Garbling.PointPermute`)**:
+  `prvSimAdvantage_simWord_eq_dyadicSize_mul_prfAdvantage` relates `prv.sim` advantage directly to
+  `dyadicSize wireCap` times the word PRF advantage of `labelReduction (prvSimReduction ...)`,
+  paired with the `16 * gateCap` query certificate
+  `isQueryBounded_labelReduction_prvSimReduction_of_gateCap`, the `8 * gateCap` adapted query
+  certificate `isQueryBounded_adapt_prvSimReduction_of_gateCap`, and the unconditional `gateCap = 0`
+  boundary `prvSimAdvantage_simWord_eq_zero_of_gateCap_zero`.
+* **Zero-query boundary and certified `1`-query breaks**: `0`-query label distinguishers have `0`
+  advantage (`PRF.label_zeroQueries_advantage_eq_zero`), whereas two uniform strict oracle-PPT
+  `1`-query attacks (`labelZeroTweakDist`, achieving `1 - 2 ^ (-(n + 2))` against the all-zero
+  family, and `labelColourBitDist`, achieving `1 / 2` whenever the `1 ‖ 0^n` output starts with
+  `false`) refute `Game.IndistinguishableWithin` over any resource class admitting them.
+
+## Main definitions
+
+* `Cslib.Crypto.labelZeroTweakDist`, `Cslib.Crypto.labelColourBitDist`: explicit `1`-query uniform
+  strict oracle-PPT label distinguishers.
+
+## Main results
+
+* `Cslib.Crypto.PRF.isQueryBounded_simulate_labelQuery`,
+  `Cslib.Crypto.PRF.advantage_label_le_of_isQueryBounded`,
+  `Cslib.Crypto.PRF.advantage_label_eq_zero_of_isKWiseIndependentHash`,
+  `Cslib.Crypto.PRF.advantage_label_atLevel_le_of_withinQueries`: finite and word-level
+  query-bounded label PRF transfers.
+* `Cslib.Crypto.Garbling.PointPermute.isQueryBounded_adapt_prvSimReduction_of_gateCap`,
+  `Cslib.Crypto.Garbling.PointPermute.isQueryBounded_labelReduction_prvSimReduction_of_gateCap`,
+  `Cslib.Crypto.Garbling.PointPermute.prvSimAdvantage_simWord_eq_dyadicSize_mul_prfAdvantage`,
+  `Cslib.Crypto.Garbling.PointPermute.prvSimAdvantage_simWord_eq_zero_of_gateCap_zero`: concrete
+  `PointPermute` `prv.sim` reduction equality, query bounds, and `0`-gate boundary.
+* `Cslib.Crypto.PRF.label_zeroQueries_advantage_eq_zero`,
+  `Cslib.Crypto.not_label_indistinguishableWithin_zeroFamily`,
+  `Cslib.Crypto.not_label_indistinguishableWithin_colourBit`: `0`-query boundary and `1`-query
+  concrete refutations.
 -/
 
 @[expose] public section
@@ -66,10 +91,40 @@ theorem PRF.isQueryBounded_simulate_labelQuery {n q : ℕ}
     (ProbOracleComp.isCostBounded_query (fun _ => 1) _) fun colour =>
     OracleComp.IsCostBounded.pure (value, colour 0) 0
 
-/-- **Fixed-parameter query-bounded label bound.** If `family` has concrete PRF advantage at most
+/-- Any `(2 * q)`-query concrete PRF bound `ε` on a `Key`-polymorphic finite family `F` transfers
+to a `q`-query label PRF bound `ε` on `PRF.label F`. Because `Key` is polymorphic, `ε` can be
+strictly `< 1` (and even `0`) for arbitrary query budgets `q`. -/
+theorem PRF.advantage_label_le_of_isQueryBounded {Key : Type} [Fintype Key] [Nonempty Key]
+    {n q : ℕ} {ε : ℝ≥0} (F : Key → BitString (n + 1) → BitString (n + 1))
+    (hF : ∀ B : PRF.Adversary (BitString (n + 1)) (BitString (n + 1)),
+      B.IsQueryBounded (2 * q) → PRF.advantage F B ≤ ε)
+    {A : PRF.Adversary (BitString n) (BitString (n + 1) × Bool)} (hA : A.IsQueryBounded q) :
+    PRF.advantage (PRF.label F) A ≤ ε := by
+  rw [PRF.advantage_label]
+  exact hF _ (PRF.isQueryBounded_simulate_labelQuery A hA)
+
+/-- Every `q`-query distinguisher with `2 * q ≤ k` has `0` advantage against `PRF.label F`
+when `F` is a `k`-wise independent hash family. -/
+theorem PRF.advantage_label_eq_zero_of_isKWiseIndependentHash {Key : Type} [Fintype Key]
+    [Nonempty Key] {n k q : ℕ} {F : Key → BitString (n + 1) → BitString (n + 1)}
+    (hF : IsKWiseIndependentHash k F) (hq : 2 * q ≤ k)
+    {A : PRF.Adversary (BitString n) (BitString (n + 1) × Bool)} (hA : A.IsQueryBounded q) :
+    PRF.advantage (PRF.label F) A = 0 := by
+  rw [PRF.advantage_label]
+  exact PRF.prfAdvantage_eq_zero_of_isKWiseIndependentHash hF
+    (PRF.isQueryBounded_simulate_labelQuery A hA) hq
+
+/-- **Word-level query-bounded label bound.** If `family` has concrete PRF advantage at most
 `ε (n + 1) (2 * q)` against word distinguishers making at most `2 * q` queries, then any label
 distinguisher `W` with `(W n []).IsQueryBounded q` achieves label advantage at most
-`ε (n + 1) (2 * q)` against `PRF.label (PRF.atLevel family (n + 1))`. -/
+`ε (n + 1) (2 * q)` against `PRF.label (PRF.atLevel family (n + 1))`.
+
+Because `prfRealGame id` fixes key width to `n + 1` while `Game.WithinQueries` leaves runtime and
+encoded description size unbounded, any `q ≥ 1` (`2 * q ≥ 2`) forces
+`ε (n + 1) (2 * q) ≥ 1 - ((2 : ℝ≥0) ^ (n + 1))⁻¹` on every length-preserving `family`, leaving a
+non-trivial `< 1` margin of `((2 : ℝ≥0) ^ (n + 1))⁻¹`; for `Key`-polymorphic families achieving `0`
+advantage at arbitrary `q`, see `PRF.advantage_label_le_of_isQueryBounded` and
+`PRF.advantage_label_eq_zero_of_isKWiseIndependentHash`. -/
 theorem PRF.advantage_label_atLevel_le_of_withinQueries
     {family : List Bool → List Bool → List Bool}
     (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
@@ -84,50 +139,6 @@ theorem PRF.advantage_label_atLevel_le_of_withinQueries
   rw [advantage_label_atLevel hlength W n]
   exact hF (n + 1) (2 * q) (labelReduction W)
     (by simpa [Game.WithinQueries] using isQueryBounded_labelReduction W (n + 1) q [] hW)
-
-/-- **Concrete query-bounded security of `PRF.label`.** Concrete `Game.WithinQueries` security of
-a length-preserving PRF `family` with bound `ε` transfers to
-`PRF.label (PRF.atLevel family (n + 1))` read through `labelCodec n` with bound
-`fun n q => ε (n + 1) (2 * q)`. -/
-theorem PRF.indistinguishableWithin_label_queries
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hF : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (prfRealGame id family A m))
-      (fun A m => ProbComp.eval (prfIdealGame id id A m))
-      Game.WithinQueries ε) :
-    Game.IndistinguishableWithin
-      (fun W n => ProbComp.eval (PRF.realExperiment (PRF.label (PRF.atLevel family (n + 1)))
-        ((labelCodec n).adapt (W n []))))
-      (fun W n => ProbComp.eval (PRF.idealExperiment ((labelCodec n).adapt (W n []))))
-      Game.WithinQueries (fun n q => ε (n + 1) (2 * q)) := by
-  intro n q W hW
-  exact PRF.advantage_label_atLevel_le_of_withinQueries hlength hF hW
-
-/-- **Asymptotic recovery from concrete query bounds.** If `family` is concretely
-`Game.WithinQueries`-indistinguishable from random with a bound `ε m (q m)` that is negligible for
-every polynomially bounded query budget `q`, then `PRF.label (PRF.atLevel family (n + 1))` is
-indistinguishable against all uniform strict `IsOraclePPT` distinguishers. -/
-theorem PRF.indistinguishable_label_of_withinQueries
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hF : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (prfRealGame id family A m))
-      (fun A m => ProbComp.eval (prfIdealGame id id A m))
-      Game.WithinQueries ε)
-    (hneg : ∀ q : ℕ → ℕ, PolynomiallyBounded q → Negligible fun m => ε m (q m)) :
-    Game.Indistinguishable
-      (fun W n => ProbComp.eval (PRF.realExperiment (PRF.label (PRF.atLevel family (n + 1)))
-        ((labelCodec n).adapt (W n []))))
-      (fun W n => ProbComp.eval (PRF.idealExperiment ((labelCodec n).adapt (W n []))))
-      (IsOraclePPT encBool) := by
-  refine Game.Indistinguishable.of_queryBounded (fun n q => ε (n + 1) (2 * q))
-    (fun n q W hW => PRF.advantage_label_atLevel_le_of_withinQueries hlength hF hW)
-    fun q hq => ?_
-  have h2q : PolynomiallyBounded fun m => 2 * q (m - 1) := by fun_prop
-  simpa using (hneg (fun m => 2 * q (m - 1)) h2q).shift 1
 
 end QueryBound
 
@@ -145,77 +156,76 @@ theorem isQueryBounded_adapt_prvSimReduction_of_gateCap {σ : Type}
   (labelCodec k).isCostBounded_adapt (wordCost := fun _ => 1) (fun _ => le_rfl)
     (isQueryBounded_prvSimReduction_of_gateCap (family := family) B P k gateCap hgate)
 
-/-- **Concrete `prv.sim` privacy bound for point-and-permute garbling.** Under a concrete
-`Game.WithinQueries` PRF bound `ε` on the length-preserving family `family`, for any adversary
-`B` whose valid chosen circuits satisfy `n + q ≤ wireCap` and `q ≤ gateCap` with
-`8 * wireCap ≤ 2 ^ k`, the concrete `prv.sim` advantage of `B k` against
-`PointPermute.scheme family` is at most `dyadicSize wireCap * ε (k + 1) (16 * gateCap)`. -/
-theorem prvSimAdvantage_simWord_le_of_withinQueries {σ : Type}
+/-- Reducing `PointPermute.prvSimReduction` via `labelReduction` to a PRF oracle at parameter
+`k + 1` uses at most `16 * gateCap` PRF queries whenever every valid circuit chosen by
+`(B k).choose ()` has at most `gateCap` gates. -/
+theorem isQueryBounded_labelReduction_prvSimReduction_of_gateCap {σ : Type}
+    (family : List Bool → List Bool → List Bool)
+    (B : ℕ → PrvSimAdversary ValidCircuit σ) (P : ℕ → ℕ) (k gateCap : ℕ)
+    (hgate : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap) :
+    (labelReduction (prvSimReduction family B P) (k + 1) []).IsQueryBounded (16 * gateCap) := by
+  rw [show 16 * gateCap = 2 * (8 * gateCap) by ring]
+  exact isQueryBounded_labelReduction (prvSimReduction family B P) (k + 1) (8 * gateCap) []
+    (by simpa [Nat.add_sub_cancel] using
+      isQueryBounded_prvSimReduction_of_gateCap (family := family) B P k gateCap hgate)
+
+/-- **Concrete `prv.sim` reduction equality for point-and-permute garbling.** For any
+length-preserving `family` and adversary `B` whose valid chosen circuits satisfy `n + q ≤ wireCap`
+with `8 * wireCap ≤ 2 ^ k`, the concrete `prv.sim` advantage of `B k` against
+`PointPermute.scheme family` equals `dyadicSize wireCap` times the word PRF advantage of
+`labelReduction (prvSimReduction family B (fun _ => wireCap))` against `family` at parameter
+`k + 1`. -/
+theorem prvSimAdvantage_simWord_eq_dyadicSize_mul_prfAdvantage {σ : Type}
     (family : List Bool → List Bool → List Bool)
     (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hF : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (prfRealGame id family A m))
-      (fun A m => ProbComp.eval (prfIdealGame id id A m))
-      Game.WithinQueries ε)
-    (B : ℕ → PrvSimAdversary ValidCircuit σ) (k wireCap gateCap : ℕ)
+    (B : ℕ → PrvSimAdversary ValidCircuit σ) (k wireCap : ℕ)
+    (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ wireCap)
+    (hk : 8 * wireCap ≤ 2 ^ k) :
+    Garbling.prvSimAdvantage (PointPermute.scheme family) phiTopo k (simWord family k) (B k) =
+      dyadicSize wireCap *
+        Game.advantage
+          (ProbComp.eval (prfRealGame id family
+            (labelReduction (prvSimReduction family B (fun _ => wireCap))) (k + 1)))
+          (ProbComp.eval (prfIdealGame id id
+            (labelReduction (prvSimReduction family B (fun _ => wireCap))) (k + 1))) := by
+  rw [prvSimAdvantage_simWord_eq family B (fun _ => wireCap) k hP hk,
+    advantage_label_atLevel hlength]
+
+/-- **Zero-gate `PointPermute` boundary.** Whenever every valid circuit chosen by `(B k).choose ()`
+has `0` gates (and `n + q ≤ wireCap` with `8 * wireCap ≤ 2 ^ k`), `B k` makes `0` label queries and
+achieves `0` `prv.sim` advantage unconditionally. -/
+theorem prvSimAdvantage_simWord_eq_zero_of_gateCap_zero {σ : Type}
+    (family : List Bool → List Bool → List Bool)
+    (B : ℕ → PrvSimAdversary ValidCircuit σ) (k wireCap : ℕ)
     (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ wireCap)
     (hgate : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap)
+      query.input.length = query.fn.val.n → query.fn.val.q ≤ 0)
     (hk : 8 * wireCap ≤ 2 ^ k) :
-    Garbling.prvSimAdvantage (PointPermute.scheme family) phiTopo k (simWord family k) (B k) ≤
-      dyadicSize wireCap * ε (k + 1) (16 * gateCap) := by
+    Garbling.prvSimAdvantage (PointPermute.scheme family) phiTopo k (simWord family k) (B k) =
+      0 := by
   rw [prvSimAdvantage_simWord_eq family B (fun _ => wireCap) k hP hk]
-  have hqb := isQueryBounded_prvSimReduction_of_gateCap (family := family) B (fun _ => wireCap) k
-    gateCap hgate
-  have hadv := PRF.advantage_label_atLevel_le_of_withinQueries hlength hF hqb
-  rw [show 2 * (8 * gateCap) = 16 * gateCap by ring] at hadv
-  exact mul_le_mul_right hadv _
+  have hqb :
+      ((labelCodec k).adapt (prvSimReduction family B (fun _ => wireCap) k [])).IsQueryBounded
+        0 := by
+    simpa using isQueryBounded_adapt_prvSimReduction_of_gateCap family B
+      (fun _ => wireCap) k 0 hgate
+  rw [PRF.advantage_eq_zero_of_isQueryBounded_zero _ hqb, mul_zero]
 
 end Garbling.PointPermute
 
 section BoundaryAndRefutations
 
-private theorem eval_run_eq_map_fst_runWith_pure {Query : Type} {spec : Query → Type}
-    (f : (q : Query) → spec q) (A : ProbOracleComp spec Bool) :
-    ProbComp.eval (A.run (fun q => pure (f q))) =
-      (ProbOracleComp.runWith (fun q (s : Unit) => PMF.pure (f q, s)) A ()).map Prod.fst := by
-  have hro := ProbOracleComp.runWith_readOnly (fun q (_ : Unit) => PMF.pure (f q)) A ()
-  have hpure : (fun q (s : Unit) => (PMF.pure (f q)).map (·, s)) =
-      (fun q (s : Unit) => PMF.pure (f q, s)) := by
-    funext q s
-    ext ⟨a, b⟩
-    simp
-  rw [hpure] at hro
-  have hm := congrArg (PMF.map Prod.fst) hro
-  rw [PMF.map_comp, show (Prod.fst ∘ fun x : Bool => (x, ())) = id from rfl, PMF.map_id] at hm
-  simpa [ProbOracleComp.eval_run, OracleComp.evalWith_eq_interpret] using hm.symm
-
 /-- **Zero-query boundary.** Every distinguisher `W` whose execution at parameter `n` makes `0`
 queries has `0` advantage against `PRF.label (PRF.atLevel family (n + 1))`. -/
 theorem PRF.label_zeroQueries_advantage_eq_zero (family : List Bool → List Bool → List Bool)
     (W : OracleDistinguisher) (n : ℕ) (hW : (W n []).IsQueryBounded 0) :
-    PRF.advantage (PRF.label (PRF.atLevel family (n + 1))) ((labelCodec n).adapt (W n [])) = 0 := by
-  have hadapt : ((labelCodec n).adapt (W n [])).IsQueryBounded 0 :=
-    (labelCodec n).isCostBounded_adapt (wordCost := fun _ => 1) (fun _ => le_rfl) hW
-  let o₀ : (t : BitString n) → StateT Unit PMF (BitString (n + 1) × Bool) :=
-    fun _ s => PMF.pure (((fun _ => false, false) : BitString (n + 1) × Bool), s)
-  let base : PMF Bool :=
-    (ProbOracleComp.runWith o₀ ((labelCodec n).adapt (W n [])) ()).map Prod.fst
-  have hconst (g : BitString n → BitString (n + 1) × Bool) :
-      ProbComp.eval (((labelCodec n).adapt (W n [])).run (fun t => pure (g t))) = base := by
-    rw [eval_run_eq_map_fst_runWith_pure]
-    exact ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero
-      (fun t s => PMF.pure (g t, s)) o₀ hadapt () ()
-  have hreal : ProbComp.eval (PRF.realExperiment (PRF.label (PRF.atLevel family (n + 1)))
-      ((labelCodec n).adapt (W n []))) = base := by
-    simp only [PRF.realExperiment, ProbComp.eval_bind, hconst]
-    exact PMF.bind_const _ _
-  have hideal : ProbComp.eval (PRF.idealExperiment ((labelCodec n).adapt (W n []))) = base := by
-    simp only [PRF.idealExperiment, ProbComp.eval_bind, hconst]
-    exact PMF.bind_const _ _
-  simp [PRF.advantage, hreal, hideal]
+    PRF.advantage (PRF.label (PRF.atLevel family (n + 1))) ((labelCodec n).adapt (W n [])) =
+      0 :=
+  PRF.advantage_eq_zero_of_isQueryBounded_zero _
+    ((labelCodec n).isCostBounded_adapt (wordCost := fun _ => 1) (fun _ => le_rfl) hW)
 
 /-- Explicit `1`-query label distinguisher testing whether the `(n + 2)`-bit label of the zero
 tweak `0^n` is all-zero. Achieves advantage `1 - 2 ^ (-(n + 2))` against the constant-zero
@@ -240,8 +250,8 @@ theorem isOraclePPT_labelZeroTweakDist :
   realize_ppt [labelZeroTweakDist]
 
 /-- Explicit `1`-query label distinguisher reading the colour bit (`y[n + 1]`) of the label of the
-zero tweak `0^n`. Achieves advantage `1 / 2` against any length-preserving family whose `1 ‖ 0^n`
-output starts with `false`. -/
+zero tweak `0^n`. Achieves advantage `1 / 2` against any family whose `1 ‖ 0^n` output starts with
+`false`. -/
 def labelColourBitDist : OracleDistinguisher :=
   fun n _ => do
     let y ← List.take (n + 2) <$> ProbOracleComp.query ((), List.replicate n false)
@@ -317,8 +327,8 @@ theorem advantage_labelZeroTweakDist_zeroFamily (n : ℕ) :
       rw [OracleCodec.run_adapt, labelZeroTweakDist]
       simp [ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure, bind_pure_comp,
         OracleCodec.functionOracle, PRF.label, PRF.atLevel, bitString_ofList_replicate_false,
-        labelCodec, OracleCodec.bitString, List.take_of_length_le]
-      simp [← List.replicate_succ', ← List.replicate_succ]
+        labelCodec, OracleCodec.bitString, List.take_of_length_le,
+        ← List.replicate_succ', ← List.replicate_succ]
     simp [PRF.realExperiment, ProbComp.eval_bind, hrun]
   have hideal :
       ProbComp.eval (PRF.idealExperiment ((labelCodec n).adapt (labelZeroTweakDist n []))) true =
