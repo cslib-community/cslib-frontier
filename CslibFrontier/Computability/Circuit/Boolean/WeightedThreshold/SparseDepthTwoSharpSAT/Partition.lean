@@ -308,6 +308,7 @@ private theorem filter_zip_sum_eq_sum_fin (w : List ℤ) (wires : List ℕ)
     | nil => simp at hlen
     | cons u us =>
       simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
+      simp only [List.length_cons]
       rw [Finset.sum_filter, Fin.sum_univ_succ, List.zip_cons_cons, List.filter_cons]
       have ih' := ih us hlen
       rw [Finset.sum_filter] at ih'
@@ -570,7 +571,7 @@ private theorem eval_extractSparseForm_gate_top {n m : ℕ} (w : List ℤ) (wire
         else ((trace.getD (n + (wires.getD k.val 0 - n)) false).toNat : ℤ)) := by
     refine Finset.sum_congr rfl fun k _ => ?_
     split_ifs with hlk
-    · rw [htr_in _ hlk, dite_eq_left hlk]
+    · rw [htr_in _ hlk]
     · rw [Nat.add_sub_of_le (by omega)]
   rw [hleft, hsplit]
   congr 1
@@ -1142,6 +1143,8 @@ private theorem gate_count_le_scaleS (c k : ℕ) (F : SparseCircuitForm)
   set j := bestScale c F.bottomGates
   set s := F.n / scaleQ c j
   obtain ⟨hs64, _, _, hns_lt⟩ := scale_s_bounds c F hn0
+  have hs64' : 64 ≤ s := hs64
+  have hns_lt' : F.n < scaleQ c j * (s + 1) := hns_lt
   have hmaxPos : 0 < max c 1 := lt_of_lt_of_le (by decide) (le_max_right c 1)
   have hq_pos : 0 < scaleQ c j :=
     lt_of_lt_of_le (by decide) (four_le_scaleQ c j)
@@ -1848,6 +1851,23 @@ private def sampleDirectOutputCircuit : Circuit IntThreshold.signature 2 1 :=
 private def sampleNullaryOutputCircuit : Circuit IntThreshold.signature 1 1 :=
   ⟨Program.empty.gate ⟨⟨0, Fin.elim0, -1⟩, Fin.elim0⟩, fun _ => Wire.gate 0⟩
 
+private theorem bestScale_nil (c : ℕ) : bestScale c [] = 0 := by
+  have hfold : ∀ (l : List (ℕ × ℕ)), (∀ p ∈ l, p.2 = 0) →
+      l.foldl (fun best p => if p.2 < best.2 then p else best) (0, 0) = (0, 0) := by
+    intro l hl
+    induction l with
+    | nil => rfl
+    | cons p ps ih =>
+      have hp : p.2 = 0 := hl p (List.mem_cons_self ..)
+      rw [List.foldl_cons, if_neg (by omega)]
+      exact ih fun q hq => hl q (List.mem_cons_of_mem _ hq)
+  dsimp only [bestScale]
+  change (((List.range (scaleCount c)).map fun j => (j, 0)).foldl
+    (fun best p => if p.2 < best.2 then p else best) (0, 0)).1 = 0
+  rw [hfold _ fun p hp => by
+    obtain ⟨j, _, rfl⟩ := List.mem_map.mp hp
+    rfl]
+
 -- Boundary checks for extraction, sharp raw-slot guard (`c = 5` vs `4`), repeated/canceling
 -- weights, dead gate pruning, direct-input output, zero-arity output gate, and empty-bucket tie.
 private example :
@@ -1868,26 +1888,34 @@ private example :
     sparseDepthTwoGuard 0 xNullary ∧
     extractSparseForm xNullary = ⟨1, [0], -1, []⟩ ∧
     xNullary.2.eval IntThreshold.interpretation (fun _ => false) 0 = true ∧
-    (computePartition 0 fEmpty).scaleS = 64 ∧
+    (computePartition 0 fEmpty).scaleS = fEmpty.n / 4 ∧
     (computePartition 0 fEmpty).freeVars.length = 2 * (computePartition 0 fEmpty).scaleS := by
   intro xCancel xDirect xNullary fEmpty
-  have hc9 : xCancel.2.program.cost IntThreshold.Op.arity = 9 := by decide
-  have hspec := partition_spec 0 fEmpty (by simp [fEmpty]) le_rfl
-  have hs64 : (computePartition 0 fEmpty).scaleS = 64 := by
-    dsimp only [computePartition, bestScale, mediumWeight, mediumGates, scaleCount, scaleBase,
-      scaleQ, sparseThresholdN0, fEmpty]
-    decide
-  refine ⟨⟨by decide, by decide⟩, fun ⟨_, h⟩ => by omega, ?_, by decide, by decide,
+  rcases partition_spec 0 fEmpty (by simp [fEmpty]) le_rfl with
+    ⟨_, _, _, _, _, _, hfree, _⟩
+  have hs_eq : (computePartition 0 fEmpty).scaleS = fEmpty.n / 4 := by
+    dsimp only [computePartition]
+    rw [bestScale_nil]
+    rfl
+  have h4s : 4 * (computePartition 0 fEmpty).scaleS = fEmpty.n := by
+    rw [hs_eq]
+    dsimp only [fEmpty, sparseThresholdN0, scaleQ]
+    rw [Nat.mul_left_comm 64 4, Nat.mul_div_cancel_left _ (by decide)]
+    ring
+  refine ⟨⟨by decide, by decide⟩, ?_, ?_, by decide, by decide,
     by decide, by decide, ⟨by decide, by decide⟩, ?_, by decide, ⟨by decide, by decide⟩, ?_,
-    by decide, hs64, ?_⟩
+    by decide, hs_eq, ?_⟩
+  · rintro ⟨_, h⟩
+    dsimp only [xCancel] at h
+    have hc9 : sampleCancelCircuit.program.cost IntThreshold.Op.arity = 9 := by decide
+    omega
   · dsimp only [extractSparseForm, extractSparseFormRaw]
     decide
   · dsimp only [extractSparseForm, extractSparseFormRaw]
     decide
   · dsimp only [extractSparseForm, extractSparseFormRaw]
     decide
-  · rw [hspec.2.2.2.2.2.1, hs64]
-    dsimp only [fEmpty, sparseThresholdN0, scaleQ, scaleCount, scaleBase]
-    decide
+  · rw [hfree, ← h4s]
+    omega
 
 end Cslib.Circuits.Boolean.WeightedThreshold.SparseDepthTwo
