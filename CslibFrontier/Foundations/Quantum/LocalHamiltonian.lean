@@ -371,6 +371,27 @@ theorem IsFrustrationFree.exists_zero_energy_densityMatrix {H : CheckHamiltonian
   rcases hFF with ⟨ψ, hψ_norm, hψ_eig⟩
   exact ⟨pureState ψ, isDensityMatrix_pureState hψ_norm, H.energy_pureState_eq_zero hψ_eig⟩
 
+/-- Two `CheckHamiltonian`s with identical check families are equal. -/
+theorem ext {H₁ H₂ : CheckHamiltonian n m} (h : H₁.checks = H₂.checks) : H₁ = H₂ := by
+  cases H₁
+  cases H₂
+  simp only at h
+  subst h
+  rfl
+
+/-- Conjugating a check Hamiltonian by `U` and then `star U` recovers the original Hamiltonian. -/
+theorem conjugate_star_cancel (H : CheckHamiltonian n m) (U : unitaryGroup (Fin n → Bool) ℂ) :
+    (H.conjugate U).conjugate (star U) = H := by
+  refine CheckHamiltonian.ext (funext fun i => ?_)
+  dsimp only [conjugate]
+  have hU2 : U.valᴴ * U.val = 1 := by
+    simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp U.property
+  have hcoe : (star U).val = U.valᴴ := star_eq_conjTranspose U.val
+  rw [hcoe, conjTranspose_conjTranspose]
+  calc U.valᴴ * (U.val * H.checks i * U.valᴴ) * U.val
+      = (U.valᴴ * U.val) * H.checks i * (U.valᴴ * U.val) := by noncomm_ring
+    _ = H.checks i := by rw [hU2, Matrix.one_mul, Matrix.mul_one]
+
 end CheckHamiltonian
 
 /-! ### Diagonal T-gate twist and Pauli action -/

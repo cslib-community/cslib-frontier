@@ -1070,6 +1070,22 @@ theorem isDensityMatrix_systemReducedState {n a : ℕ} {ψ : Qubits (n + a)}
     (hψ : ‖ψ‖ = 1) : IsDensityMatrix (systemReducedState n a ψ) :=
   isDensityMatrix_partialTraceAnc (isDensityMatrix_pureState hψ)
 
+/-- Tracing out `0` ancilla qubits leaves an `(n + 0)`-qubit matrix unchanged. -/
+theorem partialTraceAnc_zero (n : ℕ)
+    (ρ : Matrix (Fin (n + 0) → Bool) (Fin (n + 0) → Bool) ℂ) :
+    partialTraceAnc n 0 ρ = ρ := by
+  have huniv : (Finset.univ : Finset (Fin 0 → Bool)) = {fun j => Fin.elim0 j} := by
+    ext z
+    simp only [Finset.mem_univ, Finset.mem_singleton, true_iff]
+    funext j
+    exact Fin.elim0 j
+  have happ (x : Fin n → Bool) (z : Fin 0 → Bool) : Fin.append x z = x := by
+    funext i
+    have hi : Fin.castAdd 0 i = i := Fin.ext rfl
+    conv_lhs => rw [← hi, Fin.append_left]
+  ext x y
+  rw [partialTraceAnc, huniv, Finset.sum_singleton, happ, happ]
+
 private lemma stabilizerNullity_ket_zero (N : ℕ) :
     stabilizerNullity (ket (fun _ : Fin N => false)) = 0 := by
   unfold stabilizerNullity
@@ -2092,26 +2108,32 @@ theorem scaled_sum_single_XY_mulVec_eq_self {N : ℕ} (i : Fin N)
           (if x i then star zeta8 else zeta8)) * ψ x := by ring
     _ = ψ x := by rw [hcoef, one_mul]
 
+/-- Flipping a bit `i ∈ S` scales `tTwistDiag S x` by `star zeta8` (if `x i`) or `zeta8`
+(if `!x i`). -/
+theorem tTwistDiag_update {N : ℕ} {S : Finset (Fin N)} {i : Fin N} (hi : i ∈ S)
+    (x : Fin N → Bool) :
+    tTwistDiag S (Function.update x i (!x i)) =
+      (if x i then star zeta8 else zeta8) * tTwistDiag S x := by
+  dsimp only [tTwistDiag]
+  rw [← Finset.mul_prod_erase S _ hi, ← Finset.mul_prod_erase S _ hi]
+  have hrest : (∏ j ∈ S.erase i, if Function.update x i (!x i) j then zeta8 else 1) =
+      ∏ j ∈ S.erase i, if x j then zeta8 else 1 :=
+    Finset.prod_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.mem_erase.mp hj).1]
+  rw [hrest, Function.update_self]
+  cases x i
+  · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, one_mul]
+  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, one_mul]
+    rw [← mul_assoc, mul_comm (star zeta8) zeta8, zeta8_mul_star, one_mul]
+
 private lemma magicLocalHamiltonian_fixes_magicProductState (K : ℕ) (i : Fin K) :
     (magicLocalHamiltonian K).checks i *ᵥ (magicProductState K).ofLp =
       (magicProductState K).ofLp := by
   refine scaled_sum_single_XY_mulVec_eq_self i _ fun x => ?_
   dsimp only [magicProductState]
-  rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i),
-    ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i)]
-  have hrest : (∏ j ∈ Finset.univ.erase i, if Function.update x i (!x i) j then zeta8 else 1) =
-      ∏ j ∈ Finset.univ.erase i, if x j then zeta8 else 1 :=
-    Finset.prod_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.mem_erase.mp hj).1]
-  rw [hrest, Function.update_self]
-  cases x i
-  · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, one_mul]
-    ring
-  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, one_mul]
-    calc (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ K * (∏ j ∈ Finset.univ.erase i, if x j then zeta8 else 1)
-        = (zeta8 * star zeta8) * ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ K *
-            (∏ j ∈ Finset.univ.erase i, if x j then zeta8 else 1)) := by
-          rw [zeta8_mul_star, one_mul]
-      _ = _ := by ring
+  change (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ K * tTwistDiag Finset.univ (Function.update x i (!x i)) =
+    _ * ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ K * tTwistDiag Finset.univ x)
+  rw [tTwistDiag_update (Finset.mem_univ i)]
+  ring
 
 /-- `magicLocalHamiltonian K` is frustration-free, with ground state `magicProductState K`. -/
 theorem magicLocalHamiltonian_frustrationFree (K : ℕ) :
