@@ -1022,7 +1022,8 @@ theorem coord_lt (g N : ℕ) :
   rw [Nat.div_lt_iff_lt_mul (by positivity)]
   simpa [Nat.mul_assoc] using hmod
 
-private theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * stride4 N)
+/-- Wire range and strict topological layer drop bounds for `maxTC q`. -/
+theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * stride4 N)
     (j : ℕ) (hj : j < (maxTCOp q N g).arity) :
     maxTCWireAt q N g j < N + g ∧
       (N ≤ maxTCWireAt q N g j → layerIdx (maxTCWireAt q N g j - N) N < layerIdx g N) := by
@@ -1050,7 +1051,8 @@ private theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * st
       Nat.div_eq_of_lt hp', Nat.zero_add]
     exact hll'
 
-private theorem maxTC_slot_le (q : MaxTCQuery) (N g : ℕ) :
+/-- Slot-budget bound `(maxTCOp q N g).toNat + (maxTCOp q N g).arity + 2 ≤ 8 * N + 25`. -/
+theorem maxTC_slot_le (q : MaxTCQuery) (N g : ℕ) :
     (maxTCOp q N g).toNat + (maxTCOp q N g).arity + 2 ≤ 8 * N + 25 := by
   have hc := (getLayer q (layerIdx g N)).2.hop_bound N (coordA g N) (coordB g N)
     (coordC g N) (coordD g N)
@@ -1104,14 +1106,16 @@ private theorem maxTC_hopCode (q : MaxTCQuery) :
     (fun l u => (getLayer q l).2.opCode u.1.1 u.1.2 u.2.1.1 u.2.1.2 u.2.2)
     (fun l _ => (getLayer q l).2.hop) _ fun p => by dsimp only; rw [getLayer_min]
 
-private theorem maxTC_hopNum (q : MaxTCQuery) :
+/-- Space-bounded computability of `(maxTCOp q p.1 p.2).toNat`. -/
+theorem maxTC_hopNum (q : MaxTCQuery) :
     ComputableInSpace (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).toNat)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   (maxTC_hopCode q).of_enc_eq fun p => by
     dsimp only [maxTCOp, GateLayer.op]
     exact congrArg encNat (extOpOfCode_toNat _)
 
-private theorem maxTC_harity (q : MaxTCQuery) :
+/-- Space-bounded computability of `(maxTCOp q p.1 p.2).arity`. -/
+theorem maxTC_harity (q : MaxTCQuery) :
     ComputableInSpace (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).arity)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   (ComputableInSpace.budget_comp_linear extArityOfCode_inSpace (maxTC_hopCode q)).of_enc_eq
@@ -1119,7 +1123,8 @@ private theorem maxTC_harity (q : MaxTCQuery) :
       dsimp only [maxTCOp, GateLayer.op]
       exact congrArg encNat (extOpOfCode_arity _)
 
-private theorem maxTC_hwireAt (q : MaxTCQuery) :
+/-- Space-bounded computability of `maxTCWireAt q`. -/
+theorem maxTC_hwireAt (q : MaxTCQuery) :
     ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => maxTCWireAt q p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encNat) encNat) encNat
       fun p => (encProd (encProd encNat encNat) encNat p).length :=
@@ -1168,7 +1173,5 @@ private theorem maxTC_hwireAt (q : MaxTCQuery) :
   hopNum := maxTC_hopNum q
   harity := maxTC_harity q
   hwireAt := maxTC_hwireAt q
-
-
 
 end Cslib.Complexity.ContinuousTime
