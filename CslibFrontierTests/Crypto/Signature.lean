@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Crypto.Computational.Signature
-import CslibFrontier.Crypto.Computational.WordSignature.OneTime
+import CslibFrontier.Crypto.Computational.WordSignature.OneTime.Concrete
 
 /-!
 # Tests for digital signature schemes, Lamport's one-time signature scheme, and OWF reductions
@@ -195,5 +195,92 @@ theorem not_oneTimeSUFCMA_trivialOTS : ¬ trivialOTS.OneTimeSUFCMA := by
     simp [heval, Game.succProbability]
   rw [hval] at hneg
   exact not_negligible_const one_ne_zero hneg
+
+/-! ### Concrete one-time SUF/EUF transfers, `1`-query malleability, and `0`-query breaks -/
+
+private def malleableWordOTS : WordSignatureScheme where
+  keyGen _ := pure ([true], [])
+  sign _ _ := pure [false]
+  verify pk _ _ := pk == [true]
+  keyGen_ppt := by realize_ppt
+  sign_ppt := by realize_ppt
+  verify_polyTime := by realize_ppt
+  verify_sign _ _ _ h _ _ _ := by
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
+    simp [h.1]
+
+example (n : ℕ) (forger : Forger)
+    (hq : ∀ pk, (forger n pk).IsQueryBounded 1) :
+    Game.succProbability (ProbComp.eval (malleableWordOTS.eufCmaGame forger n)) ≤
+      Game.succProbability (ProbComp.eval (malleableWordOTS.sufOneTimeGame forger n)) :=
+  WordSignatureScheme.succProbability_eufCma_le_sufOneTime_of_oneQuery
+    malleableWordOTS forger n hq
+
+example {ε : ℕ → ℕ → ℝ≥0}
+    (hsuf : Game.SuccWithin
+      (fun forger n => ProbComp.eval (malleableWordOTS.sufOneTimeGame forger n))
+      Game.WithinAllQueries ε) :
+    Game.SuccWithin
+      (fun forger n => ProbComp.eval (malleableWordOTS.eufCmaGame forger n))
+      (fun n q f => q ≤ 1 ∧ Game.WithinAllQueries n q f) ε :=
+  WordSignatureScheme.succWithin_eufCma_of_sufOneTime_oneQuery malleableWordOTS hsuf
+
+example :
+    let replyBound : ℕ → ℕ := fun _ => 1
+    let msg : ℕ → List Bool := fun _ => []
+    let tweak : ℕ → List Bool → List Bool → List Bool := fun _ _ sig => [!sig.headD false]
+    let f := WordSignatureScheme.tweakOneTimeForger replyBound msg tweak
+    Game.WithinAllQueries 0 1 f ∧
+      IsOraclePPT (encProd encBits encBits) f ∧
+      ProbComp.eval (malleableWordOTS.eufCmaGame f 0) = PMF.pure false ∧
+      ProbComp.eval (malleableWordOTS.sufOneTimeGame f 0) = PMF.pure true ∧
+      ¬ Game.SuccWithin
+          (fun forger n => ProbComp.eval (malleableWordOTS.sufOneTimeGame forger n))
+          Game.WithinAllQueries (fun _ _ => (1 : ℝ≥0) / 2) ∧
+      ¬ malleableWordOTS.OneTimeSUFCMA := by
+  intro replyBound msg tweak f
+  have htweakPoly :
+      ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => tweak p.1 p.2.1 p.2.2)
+        (encProd encUnary (encProd encBits encBits)) encBits := by realize_ppt
+  have htweak : ∀ n, ∀ keys ∈ (ProbComp.eval (malleableWordOTS.keyGen n)).support,
+      ∀ sig ∈ (ProbComp.eval (malleableWordOTS.sign keys.2 (msg n))).support,
+        sig.length ≤ replyBound n ∧ tweak n keys.1 sig ≠ sig ∧
+          malleableWordOTS.verify keys.1 (msg n) (tweak n keys.1 sig) = true := by
+    intro n keys hkeys sig hsig
+    simp only [malleableWordOTS, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hsig
+    subst hkeys hsig
+    decide
+  refine ⟨WordSignatureScheme.withinAllQueries_tweakOneTimeForger replyBound msg tweak 0,
+    WordSignatureScheme.isOraclePPT_tweakOneTimeForger (by realize_ppt) (by realize_ppt)
+      htweakPoly,
+    WordSignatureScheme.eval_eufCmaGame_tweakOneTimeForger malleableWordOTS replyBound msg
+      tweak 0,
+    WordSignatureScheme.eval_sufOneTimeGame_tweakOneTimeForger_eq_pure_true malleableWordOTS
+      replyBound msg tweak 0 (htweak 0),
+    WordSignatureScheme.not_succWithin_sufOneTimeGame_of_malleable
+      (WordSignatureScheme.withinAllQueries_tweakOneTimeForger replyBound msg tweak 0)
+      (htweak 0) (by norm_num),
+    WordSignatureScheme.not_oneTimeSUFCMA_of_malleable (by realize_ppt) (by realize_ppt) htweakPoly
+      (Filter.Frequently.of_forall htweak)⟩
+
+example :
+    let msg : ℕ → List Bool → List Bool := fun _ _ => []
+    let sig : ℕ → List Bool → List Bool := fun _ _ => []
+    let f := WordSignatureScheme.constOneTimeForger msg sig
+    Game.WithinAllQueries 0 0 f ∧
+      IsOraclePPT (encProd encBits encBits) f ∧
+      ProbComp.eval (trivialOTS.sufOneTimeGame f 0) = PMF.pure true ∧
+      ¬ Game.SuccWithin
+          (fun forger n => ProbComp.eval (trivialOTS.sufOneTimeGame forger n))
+          Game.WithinAllQueries (fun _ _ => (1 : ℝ≥0) / 2) := by
+  intro msg sig f
+  have hver : ∀ keys ∈ (ProbComp.eval (trivialOTS.keyGen 0)).support,
+      trivialOTS.verify keys.1 (msg 0 keys.1) (sig 0 keys.1) = true := fun _ _ => rfl
+  refine ⟨WordSignatureScheme.withinAllQueries_constOneTimeForger msg sig 0,
+    WordSignatureScheme.isOraclePPT_constOneTimeForger (by realize_ppt) (by realize_ppt),
+    WordSignatureScheme.eval_sufOneTimeGame_constOneTimeForger_eq_pure_true trivialOTS
+      msg sig 0 hver,
+    WordSignatureScheme.not_succWithin_sufOneTimeGame_of_verify_const
+      (WordSignatureScheme.withinAllQueries_constOneTimeForger msg sig 0) hver (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.Signature
