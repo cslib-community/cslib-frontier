@@ -1963,11 +1963,24 @@ private theorem runBentleyBranch_bounds_le (dN dI dP : ℕ) (p : BranchMeta × �
     have hC : 3 ^ dN + 1 + 6 * (1000 + 2 * 200 ^ dP + 1009) ≤ C := by
       dsimp only [C]
       omega
-    nlinarith [hC]
+    calc _ ≤ 3 ^ dN * linearPolyBox (encProd encBranchMeta encNat p).length (branchPotBound p.1)
+            (branchWidthSq p) D +
+          linearPolyBox (encProd encBranchMeta encNat p).length (branchPotBound p.1)
+            (branchWidthSq p) D +
+          6 * (1000 + 2 * 200 ^ dP + 1009) *
+            linearPolyBox (encProd encBranchMeta encNat p).length (branchPotBound p.1)
+              (branchWidthSq p) D := hsum
+      _ = (3 ^ dN + 1 + 6 * (1000 + 2 * 200 ^ dP + 1009)) *
+            linearPolyBox (encProd encBranchMeta encNat p).length (branchPotBound p.1)
+              (branchWidthSq p) D := by ring
+      _ ≤ C * linearPolyBox (encProd encBranchMeta encNat p).length (branchPotBound p.1)
+            (branchWidthSq p) D := Nat.mul_le_mul_right _ hC
   have hRBn : R + B + (encNat n).length ≤ (n + 1) * (R + B + ((encNat n).length + 1) ^ 2) :=
     (Nat.add_le_add_left ((Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)) _).trans
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos n))
-  refine ⟨hgoal1, le_trans (by omega) hgoal1⟩
+  refine ⟨hgoal1, ?_⟩
+  rw [Nat.add_assoc _ R B, Nat.add_assoc _ (R + B) (encNat n).length]
+  exact (Nat.add_le_add_left hRBn _).trans hgoal1
 
 private theorem runBentleyBranch_step_le (dP : ℕ) (p : BranchMeta × ℕ) (k : ℕ)
     (hk : k ≤ if validBranchMeta p.1 then p.1.rounds else 0) :
@@ -2254,7 +2267,6 @@ private theorem computableInPolyTime_safePartition (c : ℕ) :
     congrArg encSparsePartition (by
       dsimp only [safePartition]
       refine if_congr ?_ rfl rfl
-      rw [Bool.eq_iff_iff]
       simp only [Bool.and_eq_true, beq_iff_eq, Nat.sub_eq_zero_iff_le, decide_eq_true_eq])
 
 private def outerStep (q : BranchMeta × ℕ × ℕ) : BranchMeta × ℕ × ℕ :=
