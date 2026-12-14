@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Reduction
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
@@ -23,15 +21,22 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete finite-control security, `< 1` regimes, and separations for Dodis–Yampolskiy VRF
+# Conditional intermediate reduction steps, `< 1` regimes, and separations for Dodis–Yampolskiy VRF
 
 Packages the word-level Dodis–Yampolskiy VRF security reductions from
 `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Reduction` and
-`CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity` into concrete
-`Game.IndistinguishableWithin` bounds indexed by explicit finite-control `ControlProfile` budgets,
-eliminates the expected inverse group order term via a concrete finite-control `q`-DBDHI identity
-test, proves explicit `< 1` regime conditions, recovers asymptotic security, and exhibits concrete
-`0`-query VRF-level and `q`-DBDHI-level sharpness witnesses and refutations.
+`CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity` into conditional
+`Game.IndistinguishableWithin` intermediate reduction steps parameterized by reduction
+`ControlProfile`s, eliminates the expected inverse group order term by reusing
+`PairingGroupFamily.qDbdhiIdentityTest` from
+`CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI`, proves explicit `< 1`
+regime conditions, recovers asymptotic `P.QDBDHI` from `WithinQDBDHIControl`, and exhibits
+concrete `0`-query VRF-level and `q`-DBDHI-level sharpness witnesses and refutations.
+
+As in `DodisYampolskiyVRF.Security` and `DodisYampolskiyVRF.TwoStageSecurity`, these bounds apply
+to our original randomized-base (`δ • g₀` in `pk.baseWord`) word-level VRF reduced to our novel
+asymmetric zero-inclusive `PairingGroupFamily.QDBDHI` assumption (arbitrary `setup`), rather than
+verbatim [DodisYampolskiy2005].
 
 ## Cost models and `#5285` scope
 
@@ -39,39 +44,36 @@ test, proves explicit `< 1` regime conditions, recovers asymptotic security, and
   `tapes`, finite-control state cardinality `states`, and encoded-input-length step schedule
   `profile` via `ControlTime.WithinControlProfile P.encQDBDHIInput encBool`, avoiding `#5285`
   per-parameter lookup-table cheating (`qdbdhi_of_controlWithin`).
-* **Identity-test elimination (`dyQdbdhiIdentityTest`):** Exhibits a public uniform strict-PPT
-  distinguisher testing whether `(leftOne, targetChallenge) = (0, 0)` with exact advantage
-  `(q - 1) / q ^ 2` on a prime-order group `q` (`= 1 / 4` at `q = 2`) and a fixed `ControlProfile`
-  witness `b₀`. Hence `(∑' d, setup n d * (order d)⁻¹).toNNReal ≤ 2 * εQ n b₀` for any concrete
-  `WithinQDBDHIControl` bound `εQ`, expressing all VRF error surfaces purely in `(n, B n, εQ, εId)`.
-* **Conditional VRF transfers (`WithinVRFControl`, `WithinWordSelectiveControl`,
-  `WithinWordAdaptiveControl`, `#4088`, `#5285`):** Track oracle query caps and stage-2
-  finite-control budgets together with a caller-supplied finite-control profile `reduction` on the
-  constructed `q`-DBDHI reductions (`dyVrfToQDBDHIDistinguisher`, `dyWordSelectiveToQDBDHI`,
-  `dyWordAdaptiveToQDBDHI`). Because `ControlTime` does not yet expose a
-  machine-dimension-preserving compiler across arbitrary `FunctionOracleComp.runState` executions,
-  `reduction` is a type-(iv) reduction-side admissibility requirement rather than a standalone
-  adversary-machine step derivation.
-* **Concrete `0`-query VRF sharpness witness (`dyVrfZeroOutputDistinguisher`,
+* **Identity-test elimination (`PairingGroupFamily.qDbdhiIdentityTest`):** Reuses the public
+  uniform strict-PPT distinguisher testing whether `(leftOne, targetChallenge) = (0, 0)` with
+  exact advantage `(q - 1) / q ^ 2` on a prime-order group `q` (`= 1 / 4` at `q = 2`) and a fixed
+  `ControlProfile` witness `b₀`. Hence `(∑' d, setup n d * (order d)⁻¹).toNNReal ≤ 2 * εQ n b₀`
+  for any concrete `WithinQDBDHIControl` bound `εQ`, expressing the concrete VRF error surfaces
+  purely in `(n, B n, εQ, εId)`.
+* **Conditional intermediate reduction steps (`WithinVRFControl`, `WithinWordSelectiveControl`,
+  `WithinWordAdaptiveControl`, `#4088`, `#5285`):** These are NOT standalone concrete VRF security
+  theorems and leave the unconditional `#4088`/`#5285` objective open. Each predicate is a
+  type-(iv) caller-supplied hypothesis directly assuming `WithinQDBDHIControl` on the proof's
+  constructed `q`-DBDHI reduction (`dyVrfToQDBDHIDistinguisher`, `dyWordSelectiveToQDBDHI`,
+  `dyWordAdaptiveToQDBDHI`) rather than deriving a finite-control reduction bound from an explicit
+  adversary runtime and query budget.
+* **Concrete `0`-query VRF sharpness witnesses (`dyVrfZeroOutputDistinguisher`,
   `dyWordSelectiveZeroOutputDistinguisher`, `dyWordAdaptiveZeroOutputDistinguisher`):** Because
   `dyWordKeyGen` always selects a nonzero base exponent `δ ∈ {1, ..., q - 1}` mod `q`, every real
   VRF challenge output `y*` lies in `GT \ {0}`, whereas ideal challenges hit `0` with probability
   `q⁻¹`. Testing `y* = 0` achieves `0` acceptance in the real experiment and advantage at least
-  `(q - 1) / q ^ 2 - 2⁻ⁿ` against the ideal game with `0` oracle queries.
+  `(q - 1) / q ^ 2 - 2⁻ⁿ` against the ideal game with `0` oracle queries, while witnessing
+  non-vacuity of `WithinVRFControl`, `WithinWordSelectiveControl`, and `WithinWordAdaptiveControl`.
 
 ## Main definitions
 
 * `Cslib.Crypto.PairingGroupFamily.WithinQDBDHIControl`: finite-control `ControlProfile`
   admissibility predicate for `QDBDHIDistinguisher`.
-* `Cslib.Crypto.PairingGroupFamily.dyQdbdhiIdentityTest`: exposed uniform strict-PPT `(0, 0)`
-  `q`-DBDHI identity-test distinguisher.
-* `Cslib.Crypto.DodisYampolskiyVRF.VRFControlBudget`,
-  `Cslib.Crypto.DodisYampolskiyVRF.WithinVRFControl`,
-  `Cslib.Crypto.DodisYampolskiyVRF.WordSelectiveControlBudget`,
+* `Cslib.Crypto.DodisYampolskiyVRF.WithinVRFControl`,
   `Cslib.Crypto.DodisYampolskiyVRF.WithinWordSelectiveControl`,
-  `Cslib.Crypto.DodisYampolskiyVRF.WordAdaptiveControlBudget`,
-  `Cslib.Crypto.DodisYampolskiyVRF.WithinWordAdaptiveControl`: concrete resource budgets for
-  adaptive pre-challenge, selective, and full two-stage adaptive word-level VRF adversaries.
+  `Cslib.Crypto.DodisYampolskiyVRF.WithinWordAdaptiveControl`:
+  type-(iv) finite-control predicates on the constructed `q`-DBDHI reductions for adaptive
+  pre-challenge, selective, and two-stage adaptive word-level VRF adversaries.
 * `Cslib.Crypto.DodisYampolskiyVRF.dyVrfConcreteError`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyWordSelectiveConcreteError`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyWordAdaptiveConcreteError`: `invOrd`-free concrete error
@@ -85,31 +87,35 @@ test, proves explicit `< 1` regime conditions, recovers asymptotic security, and
 
 * `Cslib.Crypto.PairingGroupFamily.qdbdhi_of_controlWithin`: asymptotic `P.QDBDHI` recovery from
   `WithinQDBDHIControl`.
-* `Cslib.Crypto.PairingGroupFamily.exists_withinQDBDHIControl_dyQdbdhiIdentityTest`,
-  `Cslib.Crypto.PairingGroupFamily.advantage_qDbdhi_dyQdbdhiIdentityTest_pure`,
+* `Cslib.Crypto.PairingGroupFamily.exists_withinQDBDHIControl_qDbdhiIdentityTest`,
+  `Cslib.Crypto.PairingGroupFamily.advantage_qDbdhi_qDbdhiIdentityTest_pure`,
   `Cslib.Crypto.PairingGroupFamily.not_qdbdhi_indistinguishableWithin_of_identityTest`,
   `Cslib.Crypto.PairingGroupFamily.expected_inv_order_le_two_mul_epsilon_of_controlWithin`:
   finite-control realization, exact `(q - 1) / q ^ 2` sharpness, refutation, and inverse-order
-  bound for `dyQdbdhiIdentityTest`.
-* `Cslib.Crypto.DodisYampolskiyVRF.dyVrf_indistinguishableWithin_of_controlWithin`,
-  `Cslib.Crypto.DodisYampolskiyVRF.dyWordSelective_indistinguishableWithin_of_controlWithin`,
-  `Cslib.Crypto.DodisYampolskiyVRF.dyWordAdaptive_indistinguishableWithin_of_controlWithin`:
-  concrete `Game.IndistinguishableWithin` security transfers under `WithinQDBDHIControl`.
+  bound for `qDbdhiIdentityTest`.
+* `Cslib.Crypto.DodisYampolskiyVRF.dyVrf_indistinguishableWithin_of_reduction_le`,
+  `Cslib.Crypto.DodisYampolskiyVRF.dyWordSelective_indistinguishableWithin_of_reduction_le`,
+  `Cslib.Crypto.DodisYampolskiyVRF.dyWordAdaptive_indistinguishableWithin_of_reduction_le`:
+  conditional intermediate `Game.IndistinguishableWithin` reduction steps under type-(iv)
+  `WithinQDBDHIControl` assumptions (`#4088`, `#5285`).
 * `Cslib.Crypto.DodisYampolskiyVRF.dyVrfConcreteError_lt_one`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyWordSelectiveConcreteError_lt_one`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyWordAdaptiveConcreteError_lt_one`: explicit `< 1` regime
   lemmas.
-* `Cslib.Crypto.PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure_of_controlWithin`,
-  `Cslib.Crypto.PairingGroupFamily.QDBDHI.dyWordSelectiveSecure_of_controlWithin`,
-  `Cslib.Crypto.PairingGroupFamily.QDBDHI.dyWordAdaptiveSecure_of_controlWithin`: asymptotic
-  security recovery from finite-control `WithinQDBDHIControl`.
-* `Cslib.Crypto.DodisYampolskiyVRF.advantage_dyVrfZeroOutputDistinguisher_ge`,
+* `Cslib.Crypto.DodisYampolskiyVRF.isPPT_dyVrfZeroOutputDistinguisher`,
+  `Cslib.Crypto.DodisYampolskiyVRF.exists_withinVRFControl_dyVrfZeroOutputDistinguisher`,
+  `Cslib.Crypto.DodisYampolskiyVRF.advantage_dyVrfZeroOutputDistinguisher_ge`,
   `Cslib.Crypto.DodisYampolskiyVRF.not_dyVrf_indistinguishableWithin_of_zeroOutput`,
+  `Cslib.Crypto.DodisYampolskiyVRF.isPPT_dyWordSelectiveZeroOutputDistinguisher`,
+  `Cslib.Crypto.DodisYampolskiyVRF.exists_withinWordSelectiveControl_dyWordSelectiveZeroOutput`,
   `Cslib.Crypto.DodisYampolskiyVRF.advantage_dyWordSelectiveZeroOutputDistinguisher_ge`,
   `Cslib.Crypto.DodisYampolskiyVRF.not_dyWordSelective_indistinguishableWithin_of_zeroOutput`,
+  `Cslib.Crypto.DodisYampolskiyVRF.isPPT_dyWordAdaptiveZeroOutputDistinguisher`,
+  `Cslib.Crypto.DodisYampolskiyVRF.exists_withinWordAdaptiveControl_dyWordAdaptiveZeroOutput`,
   `Cslib.Crypto.DodisYampolskiyVRF.advantage_dyWordAdaptiveZeroOutputDistinguisher_ge`,
   `Cslib.Crypto.DodisYampolskiyVRF.not_dyWordAdaptive_indistinguishableWithin_of_zeroOutput`:
-  concrete `(q - 1) / q ^ 2 - 2⁻ⁿ` `0`-query VRF advantage lower bounds and refutations.
+  PPT/non-vacuity witnesses and concrete `(q - 1) / q ^ 2 - 2⁻ⁿ` `0`-query VRF advantage lower
+  bounds and refutations.
 
 ## References
 
@@ -136,14 +142,6 @@ abbrev WithinQDBDHIControl (P : PairingGroupFamily) (_n : ℕ) (b : ControlProfi
   ControlTime.WithinControlProfile P.encQDBDHIInput encBool _n b fun x =>
     D x.secParam x.groupParameters x.powers₀ x.leftOne x.targetChallenge
 
-/-- Monotonicity of `WithinQDBDHIControl` under budget enlargement. -/
-theorem WithinQDBDHIControl.mono {P : PairingGroupFamily} {n : ℕ} {b₁ b₂ : ControlProfile}
-    {D : P.QDBDHIDistinguisher} (h : P.WithinQDBDHIControl n b₁ D)
-    (ht : b₁.tapes ≤ b₂.tapes) (hs : b₁.states ≤ b₂.states)
-    (hp : ∀ m, b₁.profile m ≤ b₂.profile m) :
-    P.WithinQDBDHIControl n b₂ D :=
-  ComputesInControlTimeOn.mono h ht hs fun _ => hp _
-
 /-- Recover asymptotic `P.QDBDHI degree setup` from concrete `WithinQDBDHIControl` bounds whose
 error surface `εQ n b` is negligible for every polynomially bounded `ControlProfile` `b`. -/
 theorem qdbdhi_of_controlWithin {P : PairingGroupFamily} {degree : ℕ → ℕ}
@@ -159,97 +157,34 @@ theorem qdbdhi_of_controlWithin {P : PairingGroupFamily} {degree : ℕ → ℕ}
       ⟨fun _ => b, ⟨b, rfl, hb⟩, Filter.Eventually.of_forall hw⟩)
     (fun _ ⟨b, hbEq, hb⟩ => hbEq ▸ hneg b hb)
 
-/-- Public `(0, 0)` identity-test distinguisher against `q`-DBDHI, testing whether `u₁ = 0` in `G₁`
-and `z = 0` in `GT` via their canonical group-element encodings. -/
-@[expose] def dyQdbdhiIdentityTest (P : PairingGroupFamily) : P.QDBDHIDistinguisher :=
-  fun _ d _ u₁ z =>
-    pure ((P.G₁.encode d u₁ == P.G₁.encode d 0) && (P.GT.encode d z == P.GT.encode d 0))
-
-/-- `dyQdbdhiIdentityTest P` is uniform strict PPT over `P.encQDBDHIInput`. -/
-theorem isPPT_dyQdbdhiIdentityTest (P : PairingGroupFamily) :
-    (dyQdbdhiIdentityTest P).IsPPT := by
-  have hd := P.encQDBDHIInput_groupParameters_polyTime .id'
-  refine (((P.encQDBDHIInput_leftOne_polyTime .id').beq
-    (PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero (C := P.G₁) hd)).bool_and'
-    ((P.encQDBDHIInput_targetChallenge_polyTime .id').beq
-    (PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
-      (C := P.GT) hd))).isPPTOn.congr fun x => by
-    simp only [dyQdbdhiIdentityTest, ProbComp.eval_pure]
-
-/-- `dyQdbdhiIdentityTest P` admits a single fixed finite-control `ControlProfile` `b₀` with
+/-- `qDbdhiIdentityTest P` admits a single fixed finite-control `ControlProfile` `b₀` with
 polynomially bounded step schedule across all security parameters `n`. -/
-theorem exists_withinQDBDHIControl_dyQdbdhiIdentityTest (P : PairingGroupFamily) :
+theorem exists_withinQDBDHIControl_qDbdhiIdentityTest (P : PairingGroupFamily) :
     ∃ b₀ : ControlProfile, PolynomiallyBounded b₀.profile ∧
-      ∀ n, P.WithinQDBDHIControl n b₀ (dyQdbdhiIdentityTest P) :=
-  exists_withinControlProfile_of_isPPTOn (isPPT_dyQdbdhiIdentityTest P)
+      ∀ n, P.WithinQDBDHIControl n b₀ (qDbdhiIdentityTest P) :=
+  exists_withinControlProfile_of_isPPTOn (isPPT_qDbdhiIdentityTest P)
 
-private noncomputable def qDbdhiRealIdentityAt (P : PairingGroupFamily) (degree : ℕ → ℕ) (n : ℕ)
-    (d : P.G₀.Desc) : Game :=
-  (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-    ProbComp.eval (dyQdbdhiIdentityTest P n d
-      (List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d)
-      (α • P.G₁.generator d) (α⁻¹ • P.GT.generator d))
-
-private noncomputable def qDbdhiRandomIdentityAt (P : PairingGroupFamily) (degree : ℕ → ℕ)
-    (n : ℕ) (d : P.G₀.Desc) : Game :=
-  (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-      ProbComp.eval (dyQdbdhiIdentityTest P n d
-        (List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d)
-        (α • P.G₁.generator d) (β • P.GT.generator d))
-
-private lemma qDbdhiRealIdentityAt_true (P : PairingGroupFamily) (degree : ℕ → ℕ) (n : ℕ)
-    (d : P.G₀.Desc) :
-    qDbdhiRealIdentityAt P degree n d true = (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-  let _ : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
-  simp only [qDbdhiRealIdentityAt, dyQdbdhiIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
-    (P.G₁.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff, smul_eq_zero,
-    P.G₁.generator_ne_zero, P.GT.generator_ne_zero, or_false, inv_eq_zero, Bool.and_self]
-  simpa only [ZMod.card, eq_comm] using
-    PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
-
-private lemma qDbdhiRandomIdentityAt_true (P : PairingGroupFamily) (degree : ℕ → ℕ) (n : ℕ)
-    (d : P.G₀.Desc) :
-    qDbdhiRandomIdentityAt P degree n d true =
-      (P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-  let _ : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
-  have hrand : qDbdhiRandomIdentityAt P degree n d =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-          PMF.pure (decide (α = 0) && decide (β = 0)) := by
-    simp only [qDbdhiRandomIdentityAt, dyQdbdhiIdentityTest, ProbComp.eval_pure,
-      Bool.beq_eq_decide_eq, (P.G₁.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff,
-      smul_eq_zero, P.G₁.generator_ne_zero, P.GT.generator_ne_zero, or_false]
-  rw [hrand, PMF.bind_apply]
-  rw [tsum_eq_single (0 : ZMod (P.G₀.order d)) (fun α hα => by simp [hα])]
-  simp only [decide_true, Bool.true_and, PMF.uniformOfFintype_apply, ZMod.card]
-  congr 1
-  simpa only [ZMod.card, eq_comm] using
-    PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
-
-/-- On a fixed group description `d` of prime order `q = P.G₀.order d`, `dyQdbdhiIdentityTest`
+/-- On a fixed group description `d` of prime order `q = P.G₀.order d`, `qDbdhiIdentityTest`
 achieves exact `q`-DBDHI distinguishing advantage `(q - 1) / q ^ 2` (`= 1 / 4` when `q = 2`). -/
-theorem advantage_qDbdhi_dyQdbdhiIdentityTest_pure (P : PairingGroupFamily) (degree : ℕ → ℕ)
+theorem advantage_qDbdhi_qDbdhiIdentityTest_pure (P : PairingGroupFamily) (degree : ℕ → ℕ)
     (d : P.G₀.Desc) (n : ℕ) :
-    Game.advantage (P.qDbdhiRealGame degree (fun _ => PMF.pure d) (dyQdbdhiIdentityTest P) n)
-        (P.qDbdhiRandomGame degree (fun _ => PMF.pure d) (dyQdbdhiIdentityTest P) n) =
+    Game.advantage (P.qDbdhiRealGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n)
+        (P.qDbdhiRandomGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n) =
       ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 := by
-  have hreal : P.qDbdhiRealGame degree (fun _ => PMF.pure d) (dyQdbdhiIdentityTest P) n =
-      qDbdhiRealIdentityAt P degree n d := by
-    simp only [qDbdhiRealGame, PMF.monad_bind_eq_bind, PMF.pure_bind, qDbdhiRealIdentityAt]
-  have hrand : P.qDbdhiRandomGame degree (fun _ => PMF.pure d) (dyQdbdhiIdentityTest P) n =
-      qDbdhiRandomIdentityAt P degree n d := by
-    simp only [qDbdhiRandomGame, PMF.monad_bind_eq_bind, PMF.pure_bind, qDbdhiRandomIdentityAt]
-  have hrealTrue : (qDbdhiRealIdentityAt P degree n d true).toNNReal =
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-    rw [qDbdhiRealIdentityAt_true]
+  have hrealTrue :
+      (P.qDbdhiRealGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n true).toNNReal =
+        (P.G₀.order d : ℝ≥0)⁻¹ := by
+    simp only [qDbdhiRealGame, PMF.monad_bind_eq_bind, PMF.pure_bind]
+    rw [qDbdhiReal_identity_apply]
     ennreal_to_nnreal
-  have hrandTrue : (qDbdhiRandomIdentityAt P degree n d true).toNNReal =
-      (P.G₀.order d : ℝ≥0)⁻¹ * (P.G₀.order d : ℝ≥0)⁻¹ := by
-    rw [qDbdhiRandomIdentityAt_true]
+  have hrandTrue :
+      (P.qDbdhiRandomGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n true).toNNReal =
+        (P.G₀.order d : ℝ≥0)⁻¹ * (P.G₀.order d : ℝ≥0)⁻¹ := by
+    simp only [qDbdhiRandomGame, PMF.monad_bind_eq_bind, PMF.pure_bind]
+    rw [qDbdhiRandom_identity_apply]
     ennreal_to_nnreal
-  rw [hreal, hrand, ← NNReal.coe_inj, Game.coe_advantage, Game.succProbability,
-    Game.succProbability, hrealTrue, hrandTrue]
+  rw [← NNReal.coe_inj, Game.coe_advantage, Game.succProbability, Game.succProbability,
+    hrealTrue, hrandTrue]
   have hq : 1 ≤ P.G₀.order d := (P.G₀.prime_order d).one_le
   have hq0 : (P.G₀.order d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
   simp only [NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast,
@@ -264,45 +199,30 @@ theorem advantage_qDbdhi_dyQdbdhiIdentityTest_pure (P : PairingGroupFamily) (deg
 profile `b₀`; strictly smaller bounds are refuted. -/
 theorem not_qdbdhi_indistinguishableWithin_of_identityTest (P : PairingGroupFamily)
     (degree : ℕ → ℕ) (d : P.G₀.Desc) {εQ : ℕ → ControlProfile → ℝ≥0}
-    {n : ℕ} {b₀ : ControlProfile} (hb₀ : P.WithinQDBDHIControl n b₀ (dyQdbdhiIdentityTest P))
+    {n : ℕ} {b₀ : ControlProfile} (hb₀ : P.WithinQDBDHIControl n b₀ (qDbdhiIdentityTest P))
     (hlt : εQ n b₀ < ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) :
     ¬ Game.IndistinguishableWithin (P.qDbdhiRealGame degree fun _ => PMF.pure d)
         (P.qDbdhiRandomGame degree fun _ => PMF.pure d) P.WithinQDBDHIControl εQ :=
-  Game.IndistinguishableWithin.not_of_lt n b₀ (dyQdbdhiIdentityTest P) hb₀ (by
-    rwa [advantage_qDbdhi_dyQdbdhiIdentityTest_pure])
-
-/-- Concrete expected inverse group order bound via `dyQdbdhiIdentityTest`: for every setup `setup`
-and `n : ℕ`, `(∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal` is at most twice the
-`q`-DBDHI advantage of `dyQdbdhiIdentityTest P`. -/
-theorem expected_inv_order_le_two_mul_advantage_dyQdbdhiIdentityTest (P : PairingGroupFamily)
-    (degree : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
-    (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
-      2 * Game.advantage (P.qDbdhiRealGame degree setup (dyQdbdhiIdentityTest P) n)
-        (P.qDbdhiRandomGame degree setup (dyQdbdhiIdentityTest P) n) := by
-  refine P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n)
-    (qDbdhiRealIdentityAt P degree n) (qDbdhiRandomIdentityAt P degree n) ?_ ?_
-  · intro d
-    exact qDbdhiRealIdentityAt_true P degree n d
-  · intro d
-    exact qDbdhiRandomIdentityAt_true P degree n d
+  Game.IndistinguishableWithin.not_of_lt n b₀ (qDbdhiIdentityTest P) hb₀ (by
+    rwa [advantage_qDbdhi_qDbdhiIdentityTest_pure])
 
 /-- Eliminating `(∑' d, setup n d * (P.G₀.order d)⁻¹).toNNReal` directly from any concrete
 `WithinQDBDHIControl` bound `εQ` evaluated at a fixed profile `b₀` realizing
-`dyQdbdhiIdentityTest P`. -/
+`qDbdhiIdentityTest P`. -/
 theorem expected_inv_order_le_two_mul_epsilon_of_controlWithin {P : PairingGroupFamily}
     {degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc} {εQ : ℕ → ControlProfile → ℝ≥0}
     (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame degree setup)
       (P.qDbdhiRandomGame degree setup) P.WithinQDBDHIControl εQ)
-    {n : ℕ} {b₀ : ControlProfile} (hb₀ : P.WithinQDBDHIControl n b₀ (dyQdbdhiIdentityTest P)) :
+    {n : ℕ} {b₀ : ControlProfile} (hb₀ : P.WithinQDBDHIControl n b₀ (qDbdhiIdentityTest P)) :
     (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤ 2 * εQ n b₀ :=
-  (expected_inv_order_le_two_mul_advantage_dyQdbdhiIdentityTest P degree setup n).trans
-    (mul_le_mul_of_nonneg_left (hQ n b₀ (dyQdbdhiIdentityTest P) hb₀) zero_le)
+  (expected_inv_order_le_two_mul_advantage_qdbdhi P degree setup n).trans
+    (mul_le_mul_of_nonneg_left (hQ n b₀ (qDbdhiIdentityTest P) hb₀) zero_le)
 
 end QDBDHIControl
 
 end Cslib.Crypto.PairingGroupFamily
 
-/-! ### Concrete VRF error surfaces, `(t, q, ε)` transfers, `< 1` regimes, and separations -/
+/-! ### Concrete VRF error surfaces, conditional transfers, `< 1` regimes, and separations -/
 
 namespace Cslib.Crypto.DodisYampolskiyVRF
 
@@ -310,63 +230,28 @@ open PairingGroupFamily
 
 section ConcreteBounds
 
-/-- Concrete resource budget for an adaptive pre-challenge word VRF adversary `VRFAdversary P`:
-tracks oracle query cap `queries`, stage-2 finite-control profile `guess`, and caller-supplied
-finite-control profile `reduction` for `dyVrfToQDBDHIDistinguisher P B A` (`#4088`, `#5285`). -/
-structure VRFControlBudget where
-  /-- Maximum number of VRF evaluation-oracle queries issued during `choose`. -/
-  queries : ℕ
-  /-- Finite-control profile for stage 2 (`VRFAdversary.guess`). -/
-  guess : ControlProfile
-  /-- Finite-control profile for the constructed `q`-DBDHI reduction distinguisher. -/
-  reduction : ControlProfile
-
-/-- Concrete admissibility predicate for `VRFAdversary P` at `(n, r)` (`#4088`, `#5285`):
-`A.choose` makes at most `r.queries` queries, `A.guess` satisfies `WithinControlProfile` at
-`r.guess`, and `dyVrfToQDBDHIDistinguisher P B A` satisfies `WithinQDBDHIControl` at
-`r.reduction`. As noted in the module header, `r.reduction` is a type-(iv) reduction-side control
-hypothesis. -/
+/-- Concrete reduction-side finite-control admissibility predicate for `VRFAdversary P` at
+`(n, b)` (`#4088`, `#5285`). This is a type-(iv) intermediate hypothesis directly constraining the
+constructed `q`-DBDHI reduction `dyVrfToQDBDHIDistinguisher P B A` under `WithinQDBDHIControl`,
+rather than bounding `A` alone. -/
 @[expose] def WithinVRFControl (P : PairingGroupFamily) (B : ℕ → ℕ) (n : ℕ)
-    (r : VRFControlBudget) (A : VRFAdversary P) : Prop :=
-  (∀ d pk, (A.choose n d pk).IsQueryBounded r.queries) ∧
-    WithinControlProfile encWordGuessInput encBool n r.guess
-      (fun x => A.guess x.secParam x.yStarWord x.stateWord) ∧
-    P.WithinQDBDHIControl n r.reduction (dyVrfToQDBDHIDistinguisher P B A)
+    (b : ControlProfile) (A : VRFAdversary P) : Prop :=
+  P.WithinQDBDHIControl n b (dyVrfToQDBDHIDistinguisher P B A)
 
-/-- Concrete resource budget for a selective word VRF adversary `SelectiveWordVRFAdversary P`:
-tracks oracle query cap `queries` and reduction finite-control profile `reduction` (`#4088`,
-`#5285`). -/
-structure WordSelectiveControlBudget where
-  /-- Maximum number of post-challenge VRF evaluation-oracle queries. -/
-  queries : ℕ
-  /-- Finite-control profile for `dyWordSelectiveToQDBDHI P B xStar A`. -/
-  reduction : ControlProfile
-
-/-- Concrete admissibility predicate for `SelectiveWordVRFAdversary P` at `(n, r)` (`#4088`,
-`#5285`). `r.reduction` is a type-(iv) reduction-side finite-control admissibility hypothesis. -/
+/-- Concrete reduction-side finite-control admissibility predicate for `SelectiveWordVRFAdversary P`
+at `(n, b)` (`#4088`, `#5285`). This is a type-(iv) intermediate hypothesis directly constraining
+`dyWordSelectiveToQDBDHI P B xStar A` under `WithinQDBDHIControl`, rather than bounding `A`
+alone. -/
 @[expose] def WithinWordSelectiveControl (P : PairingGroupFamily) (B xStar : ℕ → ℕ) (n : ℕ)
-    (r : WordSelectiveControlBudget) (A : SelectiveWordVRFAdversary P) : Prop :=
-  (∀ d pk yStarWord, (A n d pk yStarWord).IsQueryBounded r.queries) ∧
-    P.WithinQDBDHIControl n r.reduction (dyWordSelectiveToQDBDHI P B xStar A)
+    (b : ControlProfile) (A : SelectiveWordVRFAdversary P) : Prop :=
+  P.WithinQDBDHIControl n b (dyWordSelectiveToQDBDHI P B xStar A)
 
-/-- Concrete resource budget for a full two-stage adaptive word VRF adversary
-`TwoStageWordVRFAdversary P`, tracking pre/post query caps and reduction control profile
-(`#4088`, `#5285`). -/
-structure WordAdaptiveControlBudget where
-  /-- Maximum number of pre-challenge evaluation-oracle queries in `phase1`. -/
-  queries₁ : ℕ
-  /-- Maximum number of post-challenge evaluation-oracle queries in `phase2`. -/
-  queries₂ : ℕ
-  /-- Finite-control profile for `dyWordAdaptiveToQDBDHI P B A`. -/
-  reduction : ControlProfile
-
-/-- Concrete admissibility predicate for `TwoStageWordVRFAdversary P` at `(n, r)` (`#4088`,
-`#5285`). `r.reduction` is a type-(iv) reduction-side finite-control admissibility hypothesis. -/
+/-- Concrete reduction-side finite-control admissibility predicate for `TwoStageWordVRFAdversary P`
+at `(n, b)` (`#4088`, `#5285`). This is a type-(iv) intermediate hypothesis directly constraining
+`dyWordAdaptiveToQDBDHI P B A` under `WithinQDBDHIControl`, rather than bounding `A` alone. -/
 @[expose] def WithinWordAdaptiveControl (P : PairingGroupFamily) (B : ℕ → ℕ) (n : ℕ)
-    (r : WordAdaptiveControlBudget) (A : TwoStageWordVRFAdversary P) : Prop :=
-  (∀ d pk, (A.phase1 n d pk).IsQueryBounded r.queries₁) ∧
-    (∀ yStarWord stateWord, (A.phase2 n yStarWord stateWord).IsQueryBounded r.queries₂) ∧
-    P.WithinQDBDHIControl n r.reduction (dyWordAdaptiveToQDBDHI P B A)
+    (b : ControlProfile) (A : TwoStageWordVRFAdversary P) : Prop :=
+  P.WithinQDBDHIControl n b (dyWordAdaptiveToQDBDHI P B A)
 
 /-- Pure `invOrd`-free concrete error bound for adaptive pre-challenge Dodis–Yampolskiy VRF
 pseudorandomness: combines `4 / 2^n + 8 * B n * εId` with `dyadicSize (B n - 1) * (2 / 2^n +
@@ -389,85 +274,80 @@ VRF pseudorandomness. -/
     (B n : ℝ≥0) * (2 / 2 ^ n + 4 * (B n : ℝ≥0) * εId) +
     (dyadicSize (B n - 1) : ℝ≥0) * εQ
 
-/-- Unconditional `invOrd`-free concrete adaptive pre-challenge VRF advantage bound in terms of the
-`q`-DBDHI advantages of `dyVrfToQDBDHIDistinguisher P B A` and `dyQdbdhiIdentityTest P`. -/
-theorem dyVrf_advantage_le_concreteError (P : PairingGroupFamily) {B degree : ℕ → ℕ}
-    (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) (hdeg : B n ≤ degree n) :
-    Game.advantage (dyVrfRealGame P B setup A n) (dyVrfIdealGame P B setup A n) ≤
-      dyVrfConcreteError B n
-        (Game.advantage (P.qDbdhiRealGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)
-          (P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n))
-        (Game.advantage (P.qDbdhiRealGame degree setup (dyQdbdhiIdentityTest P) n)
-          (P.qDbdhiRandomGame degree setup (dyQdbdhiIdentityTest P) n)) := by
-  have hbase := dyVrf_advantage_le P setup A n hdeg
-  have hinv := expected_inv_order_le_two_mul_advantage_dyQdbdhiIdentityTest P degree setup n
-  refine hbase.trans ?_
-  dsimp only [dyVrfConcreteError]
-  rw [show 8 * (B n : ℝ≥0) * _ = 4 * (B n : ℝ≥0) * (2 * Game.advantage
-      (P.qDbdhiRealGame degree setup (dyQdbdhiIdentityTest P) n)
-      (P.qDbdhiRandomGame degree setup (dyQdbdhiIdentityTest P) n)) by ring,
-    show 4 * Game.advantage (P.qDbdhiRealGame degree setup (dyQdbdhiIdentityTest P) n)
-      (P.qDbdhiRandomGame degree setup (dyQdbdhiIdentityTest P) n) = 2 * (2 * Game.advantage
-        (P.qDbdhiRealGame degree setup (dyQdbdhiIdentityTest P) n)
-        (P.qDbdhiRandomGame degree setup (dyQdbdhiIdentityTest P) n)) by ring]
-  gcongr
-
-/-- Concrete `Game.IndistinguishableWithin` adaptive pre-challenge security for Dodis–Yampolskiy
-VRF under `WithinQDBDHIControl` (`B n ≤ degree n`). -/
-theorem dyVrf_indistinguishableWithin_of_controlWithin {P : PairingGroupFamily}
+/-- Conditional intermediate concrete reduction step for adaptive pre-challenge Dodis–Yampolskiy
+VRF pseudorandomness (`#4088`, `#5285`). This is NOT a standalone concrete VRF security theorem
+and leaves the unconditional `#4088`/`#5285` objective open: `WithinVRFControl` assumes
+`WithinQDBDHIControl` directly on the constructed reduction `dyVrfToQDBDHIDistinguisher P B A`.
+Applies to the randomized-base (`δ • g₀` in `pk.baseWord`) word-level VRF under our novel
+asymmetric zero-inclusive `QDBDHI` assumption (arbitrary `setup`), rather than verbatim
+[DodisYampolskiy2005]. -/
+theorem dyVrf_indistinguishableWithin_of_reduction_le {P : PairingGroupFamily}
     {B degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc} {εQ : ℕ → ControlProfile → ℝ≥0}
     (hdeg : ∀ n, B n ≤ degree n)
     (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame degree setup)
       (P.qDbdhiRandomGame degree setup) P.WithinQDBDHIControl εQ)
-    {b₀ : ControlProfile} (hb₀ : ∀ n, P.WithinQDBDHIControl n b₀ (dyQdbdhiIdentityTest P)) :
+    {b₀ : ControlProfile} (hb₀ : ∀ n, P.WithinQDBDHIControl n b₀ (qDbdhiIdentityTest P)) :
     Game.IndistinguishableWithin (dyVrfRealGame P B setup) (dyVrfIdealGame P B setup)
-      (WithinVRFControl P B) (fun n r => dyVrfConcreteError B n (εQ n r.reduction) (εQ n b₀)) := by
-  intro n r A hA
-  refine (dyVrf_advantage_le_concreteError P setup A n (hdeg n)).trans ?_
-  have h1 := hQ n r.reduction (dyVrfToQDBDHIDistinguisher P B A) hA.2.2
-  have h2 := hQ n b₀ (dyQdbdhiIdentityTest P) (hb₀ n)
+      (WithinVRFControl P B) (fun n b => dyVrfConcreteError B n (εQ n b) (εQ n b₀)) := by
+  intro n b A hA
+  have hbase := dyVrf_advantage_le P setup A n (hdeg n)
+  have hinv := expected_inv_order_le_two_mul_epsilon_of_controlWithin hQ (hb₀ n)
+  have hred := hQ n b (dyVrfToQDBDHIDistinguisher P B A) hA
+  refine hbase.trans ?_
   dsimp only [dyVrfConcreteError]
+  rw [show 8 * (B n : ℝ≥0) * εQ n b₀ = 4 * (B n : ℝ≥0) * (2 * εQ n b₀) by ring,
+    show 4 * εQ n b₀ = 2 * (2 * εQ n b₀) by ring]
   gcongr
 
-/-- Concrete `Game.IndistinguishableWithin` selective word-level security for Dodis–Yampolskiy VRF
-under `WithinQDBDHIControl` (`B n ≤ degree n + 1`). -/
-theorem dyWordSelective_indistinguishableWithin_of_controlWithin {P : PairingGroupFamily}
+/-- Conditional intermediate concrete reduction step for selective word-level Dodis–Yampolskiy VRF
+pseudorandomness (`#4088`, `#5285`). This is NOT a standalone concrete VRF security theorem and
+leaves the unconditional `#4088`/`#5285` objective open: `WithinWordSelectiveControl` assumes
+`WithinQDBDHIControl` directly on `dyWordSelectiveToQDBDHI P B xStar A`. Applies to the
+randomized-base (`δ • g₀` in `pk.baseWord`) word-level VRF under our novel asymmetric
+zero-inclusive `QDBDHI` assumption (arbitrary `setup`), rather than verbatim
+[DodisYampolskiy2005]. -/
+theorem dyWordSelective_indistinguishableWithin_of_reduction_le {P : PairingGroupFamily}
     {B xStar degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc} {εQ : ℕ → ControlProfile → ℝ≥0}
     (hdeg : ∀ n, B n ≤ degree n + 1)
     (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame degree setup)
       (P.qDbdhiRandomGame degree setup) P.WithinQDBDHIControl εQ)
-    {b₀ : ControlProfile} (hb₀ : ∀ n, P.WithinQDBDHIControl n b₀ (dyQdbdhiIdentityTest P)) :
+    {b₀ : ControlProfile} (hb₀ : ∀ n, P.WithinQDBDHIControl n b₀ (qDbdhiIdentityTest P)) :
     Game.IndistinguishableWithin
       (dyWordSelectiveGame P B xStar false setup)
       (dyWordSelectiveGame P B xStar true setup)
       (WithinWordSelectiveControl P B xStar)
-      (fun n r => dyWordSelectiveConcreteError B n (εQ n r.reduction) (εQ n b₀)) := by
-  intro n r A hA
+      (fun n b => dyWordSelectiveConcreteError B n (εQ n b) (εQ n b₀)) := by
+  intro n b A hA
   have hbase := @dyWordSelective_advantage_le P B xStar degree setup A n (hdeg n)
   have hinv := expected_inv_order_le_two_mul_epsilon_of_controlWithin hQ (hb₀ n)
-  have hred := hQ n r.reduction (dyWordSelectiveToQDBDHI P B xStar A) hA.2
+  have hred := hQ n b (dyWordSelectiveToQDBDHI P B xStar A) hA
   refine hbase.trans ?_
   dsimp only [dyWordSelectiveConcreteError]
   rw [show 2 * (4 * (B n : ℝ≥0) + 2) * εQ n b₀ = (4 * (B n : ℝ≥0) + 2) * (2 * εQ n b₀) by ring]
   gcongr
 
-/-- Concrete `Game.IndistinguishableWithin` full two-stage adaptive word-level security for
-Dodis–Yampolskiy VRF under `WithinQDBDHIControl` (`B n ≤ degree n + 1`). -/
-theorem dyWordAdaptive_indistinguishableWithin_of_controlWithin {P : PairingGroupFamily}
+/-- Conditional intermediate concrete reduction step for full two-stage adaptive word-level
+Dodis–Yampolskiy VRF pseudorandomness (`#4088`, `#5285`). This is NOT a standalone concrete VRF
+security theorem and leaves the unconditional `#4088`/`#5285` objective open:
+`WithinWordAdaptiveControl` assumes `WithinQDBDHIControl` directly on
+`dyWordAdaptiveToQDBDHI P B A`. Applies to the randomized-base (`δ • g₀` in `pk.baseWord`)
+word-level VRF under our novel asymmetric zero-inclusive `QDBDHI` assumption (arbitrary `setup`),
+rather than verbatim [DodisYampolskiy2005]. -/
+theorem dyWordAdaptive_indistinguishableWithin_of_reduction_le {P : PairingGroupFamily}
     {B degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc} {εQ : ℕ → ControlProfile → ℝ≥0}
     (hdeg : ∀ n, B n ≤ degree n + 1)
     (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame degree setup)
       (P.qDbdhiRandomGame degree setup) P.WithinQDBDHIControl εQ)
-    {b₀ : ControlProfile} (hb₀ : ∀ n, P.WithinQDBDHIControl n b₀ (dyQdbdhiIdentityTest P)) :
+    {b₀ : ControlProfile} (hb₀ : ∀ n, P.WithinQDBDHIControl n b₀ (qDbdhiIdentityTest P)) :
     Game.IndistinguishableWithin
       (dyWordAdaptiveGame P B false setup)
       (dyWordAdaptiveGame P B true setup)
       (WithinWordAdaptiveControl P B)
-      (fun n r => dyWordAdaptiveConcreteError B n (εQ n r.reduction) (εQ n b₀)) := by
-  intro n r A hA
+      (fun n b => dyWordAdaptiveConcreteError B n (εQ n b) (εQ n b₀)) := by
+  intro n b A hA
   have hbase := dyWordAdaptive_advantage_le P setup A n (hdeg n)
   have hinv := expected_inv_order_le_two_mul_epsilon_of_controlWithin hQ (hb₀ n)
-  have hred := hQ n r.reduction (dyWordAdaptiveToQDBDHI P B A) hA.2.2
+  have hred := hQ n b (dyWordAdaptiveToQDBDHI P B A) hA
   refine hbase.trans ?_
   dsimp only [dyWordAdaptiveConcreteError]
   rw [show 2 * (2 * (B n : ℝ≥0) + 2) * εQ n b₀ = (2 * (B n : ℝ≥0) + 2) * (2 * εQ n b₀) by ring,
@@ -561,58 +441,6 @@ end NonTrivialRegime
 
 end Cslib.Crypto.DodisYampolskiyVRF
 
-/-! ### Asymptotic security recovery from finite-control `WithinQDBDHIControl` -/
-
-namespace Cslib.Crypto.PairingGroupFamily.QDBDHI
-
-open DodisYampolskiyVRF
-
-/-- Recover asymptotic adaptive pre-challenge Dodis–Yampolskiy VRF pseudorandomness directly
-from concrete `WithinQDBDHIControl` bounds negligible along polynomial profiles. -/
-theorem dyVrfPreChallengeSecure_of_controlWithin (P : PairingGroupFamily)
-    {B degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc} {εQ : ℕ → ControlProfile → ℝ≥0}
-    (hB : ComputableInPolyTime B encUnary encUnary)
-    (hdeg : ∀ᶠ n in Filter.atTop, B n ≤ degree n)
-    (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame degree setup)
-      (P.qDbdhiRandomGame degree setup) P.WithinQDBDHIControl εQ)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εQ n b) :
-    Game.Indistinguishable (dyVrfRealGame P B setup) (dyVrfIdealGame P B setup)
-      VRFAdversary.IsPPT :=
-  dyVrfPreChallengeSecure P hB hdeg (qdbdhi_of_controlWithin hQ hneg)
-
-/-- Recover asymptotic selective word-level Dodis–Yampolskiy VRF pseudorandomness from concrete
-`WithinQDBDHIControl` bounds. -/
-theorem dyWordSelectiveSecure_of_controlWithin (P : PairingGroupFamily)
-    {B xStar degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc} {εQ : ℕ → ControlProfile → ℝ≥0}
-    (hB : ComputableInPolyTime B encUnary encUnary)
-    (hxStar : ComputableInPolyTime xStar encUnary encNat)
-    (hdeg : ∀ᶠ n in Filter.atTop, B n ≤ degree n + 1)
-    (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame degree setup)
-      (P.qDbdhiRandomGame degree setup) P.WithinQDBDHIControl εQ)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εQ n b) :
-    Game.Indistinguishable
-      (dyWordSelectiveGame P B xStar false setup)
-      (dyWordSelectiveGame P B xStar true setup)
-      SelectiveWordVRFAdversary.IsPPT :=
-  dyWordSelectiveSecure P hB hxStar hdeg (qdbdhi_of_controlWithin hQ hneg)
-
-/-- Recover asymptotic full two-stage adaptive word-level Dodis–Yampolskiy VRF pseudorandomness
-from concrete `WithinQDBDHIControl` bounds. -/
-theorem dyWordAdaptiveSecure_of_controlWithin (P : PairingGroupFamily)
-    {B degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc} {εQ : ℕ → ControlProfile → ℝ≥0}
-    (hB : ComputableInPolyTime B encUnary encUnary)
-    (hdeg : ∀ᶠ n in Filter.atTop, B n ≤ degree n + 1)
-    (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame degree setup)
-      (P.qDbdhiRandomGame degree setup) P.WithinQDBDHIControl εQ)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εQ n b) :
-    Game.Indistinguishable
-      (dyWordAdaptiveGame P B false setup)
-      (dyWordAdaptiveGame P B true setup)
-      TwoStageWordVRFAdversary.IsPPT :=
-  dyWordAdaptiveSecure P hB hdeg (qdbdhi_of_controlWithin hQ hneg)
-
-end Cslib.Crypto.PairingGroupFamily.QDBDHI
-
 /-! ### Concrete `0`-query VRF-level sharpness and refutation witnesses -/
 
 namespace Cslib.Crypto.DodisYampolskiyVRF
@@ -630,7 +458,7 @@ private lemma dyWordEvalWithProof_valueWord_ne_encode_zero (P : PairingGroupFami
   unfold dyWordKeyGen at hkp
   supp_cases hkp with ⟨δRaw, hδRaw, _, _, rfl⟩
   have hδLt : δRaw < P.G₀.order d :=
-    ProbComp.lt_of_mem_support_sampleModNat (P.G₀.prime_order d).pos hδRaw
+    P.G₀.lt_order_of_mem_support_sampleExp hδRaw
   have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
   set δ := if δRaw = 0 then 1 else δRaw
   have hδPos : 0 < δ := by
@@ -731,12 +559,6 @@ the encoded target-group identity `P.GT.encode d 0`. -/
   choose := fun _ d _ => pure ⟨0, P.GT.encode d 0⟩
   guess := fun _ yStarWord stateWord => pure (yStarWord == stateWord)
 
-/-- `dyVrfZeroOutputDistinguisher` issues `0` evaluation-oracle queries. -/
-theorem isQueryBounded_dyVrfZeroOutputDistinguisher (P : PairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) (pk : WordPublicKey) :
-    ((dyVrfZeroOutputDistinguisher P).choose n d pk).IsQueryBounded 0 :=
-  OracleComp.IsCostBounded.pure _ 0
-
 /-- `dyVrfZeroOutputDistinguisher` is uniform strict PPT. -/
 theorem isPPT_dyVrfZeroOutputDistinguisher (P : PairingGroupFamily) :
     (dyVrfZeroOutputDistinguisher P).IsPPT := by
@@ -745,21 +567,15 @@ theorem isPPT_dyVrfZeroOutputDistinguisher (P : PairingGroupFamily) :
       (ComputableInPolyTime.id' (encIn := encWordChooseInput P)))
   refine ⟨?_, ?_⟩ <;> realize_ppt [dyVrfZeroOutputDistinguisher]
 
-/-- For every polynomially bounded `B`, `dyVrfZeroOutputDistinguisher P` satisfies
-`WithinVRFControl P B` at a fixed `0`-query budget `r₀` with polynomially bounded stage-2 and
-reduction `ControlProfile`s across all `n`. -/
+/-- Non-vacuity witness for `WithinVRFControl P B`: for every polynomially bounded `B`,
+`dyVrfZeroOutputDistinguisher P` admits a single fixed reduction `ControlProfile` `b₀` with
+polynomially bounded step schedule across all `n`. -/
 theorem exists_withinVRFControl_dyVrfZeroOutputDistinguisher (P : PairingGroupFamily)
     {B : ℕ → ℕ} (hB : ComputableInPolyTime B encUnary encUnary) :
-    ∃ r₀ : VRFControlBudget, r₀.queries = 0 ∧
-      PolynomiallyBounded r₀.guess.profile ∧
-      PolynomiallyBounded r₀.reduction.profile ∧
-      ∀ n, WithinVRFControl P B n r₀ (dyVrfZeroOutputDistinguisher P) := by
-  have hPPT := isPPT_dyVrfZeroOutputDistinguisher P
-  obtain ⟨bGuess, hbG, hwG⟩ := exists_withinControlProfile_of_isPPTOn hPPT.guess
-  obtain ⟨bRed, hbR, hwR⟩ := exists_withinControlProfile_of_isPPTOn
-    (dyVrfToQDBDHIDistinguisher_isPPT P hB hPPT)
-  refine ⟨⟨0, bGuess, bRed⟩, rfl, hbG, hbR, fun n =>
-    ⟨fun d pk => isQueryBounded_dyVrfZeroOutputDistinguisher P n d pk, hwG n, hwR n⟩⟩
+    ∃ b₀ : ControlProfile, PolynomiallyBounded b₀.profile ∧
+      ∀ n, WithinVRFControl P B n b₀ (dyVrfZeroOutputDistinguisher P) :=
+  exists_withinControlProfile_of_isPPTOn
+    (dyVrfToQDBDHIDistinguisher_isPPT P hB (isPPT_dyVrfZeroOutputDistinguisher P))
 
 private lemma eval_dyVrfZeroOutputDistinguisher_real (P : PairingGroupFamily) (B : ℕ → ℕ)
     (d : P.G₀.Desc) (n : ℕ) :
@@ -818,12 +634,6 @@ theorem not_dyVrf_indistinguishableWithin_of_zeroOutput (P : PairingGroupFamily)
     SelectiveWordVRFAdversary P :=
   fun _ d _ yStarWord => pure (yStarWord == P.GT.encode d 0)
 
-/-- `dyWordSelectiveZeroOutputDistinguisher` issues `0` evaluation-oracle queries. -/
-theorem isQueryBounded_dyWordSelectiveZeroOutputDistinguisher (P : PairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) (pk : WordPublicKey) (yStarWord : List Bool) :
-    (dyWordSelectiveZeroOutputDistinguisher P n d pk yStarWord).IsQueryBounded 0 :=
-  OracleComp.IsCostBounded.pure _ 0
-
 /-- `dyWordSelectiveZeroOutputDistinguisher` is uniform strict oracle-PPT. -/
 theorem isPPT_dyWordSelectiveZeroOutputDistinguisher (P : PairingGroupFamily) :
     (dyWordSelectiveZeroOutputDistinguisher P).IsPPT := by
@@ -832,6 +642,19 @@ theorem isPPT_dyWordSelectiveZeroOutputDistinguisher (P : PairingGroupFamily) :
       (ComputableInPolyTime.id' (encIn := encWordSelectiveInput P)))
   unfold SelectiveWordVRFAdversary.IsPPT dyWordSelectiveZeroOutputDistinguisher
   realize_ppt
+
+/-- Non-vacuity witness for `WithinWordSelectiveControl P B xStar`: for every polynomially bounded
+`B` and `xStar`, `dyWordSelectiveZeroOutputDistinguisher P` admits a single fixed reduction
+`ControlProfile` `b₀` with polynomially bounded step schedule across all `n`. -/
+theorem exists_withinWordSelectiveControl_dyWordSelectiveZeroOutput (P : PairingGroupFamily)
+    {B xStar : ℕ → ℕ} (hB : ComputableInPolyTime B encUnary encUnary)
+    (hxStar : ComputableInPolyTime xStar encUnary encNat) :
+    ∃ b₀ : ControlProfile, PolynomiallyBounded b₀.profile ∧
+      ∀ n, WithinWordSelectiveControl P B xStar n b₀
+        (dyWordSelectiveZeroOutputDistinguisher P) :=
+  exists_withinControlProfile_of_isPPTOn
+    (isPPT_dyWordSelectiveToQDBDHI P hB hxStar
+      (isPPT_dyWordSelectiveZeroOutputDistinguisher P))
 
 /-- Concrete `0`-query selective VRF advantage lower bound for
 `dyWordSelectiveZeroOutputDistinguisher` whenever `xStar n < B n`. -/
@@ -885,14 +708,6 @@ P.GT.encode d 0`. -/
   phase1 := fun _ d _ => pure ⟨0, P.GT.encode d 0⟩
   phase2 := fun _ yStarWord stateWord => pure (yStarWord == stateWord)
 
-/-- `dyWordAdaptiveZeroOutputDistinguisher` issues `0` pre-challenge and `0` post-challenge
-queries. -/
-theorem isQueryBounded_dyWordAdaptiveZeroOutputDistinguisher (P : PairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) (pk : WordPublicKey) (yStarWord stateWord : List Bool) :
-    ((dyWordAdaptiveZeroOutputDistinguisher P).phase1 n d pk).IsQueryBounded 0 ∧
-      ((dyWordAdaptiveZeroOutputDistinguisher P).phase2 n yStarWord stateWord).IsQueryBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
-
 /-- `dyWordAdaptiveZeroOutputDistinguisher` is uniform strict oracle-PPT. -/
 theorem isPPT_dyWordAdaptiveZeroOutputDistinguisher (P : PairingGroupFamily) :
     (dyWordAdaptiveZeroOutputDistinguisher P).IsPPT := by
@@ -900,6 +715,16 @@ theorem isPPT_dyWordAdaptiveZeroOutputDistinguisher (P : PairingGroupFamily) :
     (encWordChooseInput_groupParameters_polyTime P
       (ComputableInPolyTime.id' (encIn := encWordChooseInput P)))
   refine ⟨?_, ?_⟩ <;> realize_ppt [dyWordAdaptiveZeroOutputDistinguisher]
+
+/-- Non-vacuity witness for `WithinWordAdaptiveControl P B`: for every polynomially bounded `B`,
+`dyWordAdaptiveZeroOutputDistinguisher P` admits a single fixed reduction `ControlProfile` `b₀`
+with polynomially bounded step schedule across all `n`. -/
+theorem exists_withinWordAdaptiveControl_dyWordAdaptiveZeroOutput (P : PairingGroupFamily)
+    {B : ℕ → ℕ} (hB : ComputableInPolyTime B encUnary encUnary) :
+    ∃ b₀ : ControlProfile, PolynomiallyBounded b₀.profile ∧
+      ∀ n, WithinWordAdaptiveControl P B n b₀ (dyWordAdaptiveZeroOutputDistinguisher P) :=
+  exists_withinControlProfile_of_isPPTOn
+    (isPPT_dyWordAdaptiveToQDBDHI P hB (isPPT_dyWordAdaptiveZeroOutputDistinguisher P))
 
 /-- Concrete `0`-query full two-stage adaptive VRF advantage lower bound for
 `dyWordAdaptiveZeroOutputDistinguisher` whenever `1 ≤ B n`. -/
