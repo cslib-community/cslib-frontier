@@ -9,19 +9,19 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochAccessProg
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTierProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.CheckSlot
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Clear
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Delete
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Insert
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Lookup
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Large-Epoch Buffer-Trie Operations (`LargeEpochBufOpsProg`)
 
 Intermediate Word-RAM realization building block toward `#5356`
-([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4–6) stacked atop `LargeEpochAccessProg`.
+([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4–6) built on `LargeEpochAccessProg`.
 Wraps the `pBase`-addressed `BufRt` operations (`fastBufInitEmptyProg`, `fastBufLookupProg`,
 `fastBufInsertProg`, `fastBufDeleteProg`, `fastBufCheckSlotProg`, and `fastBufClearStepsProg`)
 with named `word_enc_structure` inputs/outputs, `Memory.FramedTriple` specs preserving
@@ -49,22 +49,22 @@ with named `word_enc_structure` inputs/outputs, `Memory.FramedTriple` specs pres
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufInitEmptyProg_framedTriple`,
-  `realizesBounded_fastBufInitEmpty`: exact `Memory.FramedTriple` and `RealizesBounded .exact`
+  `realizesBounded_fastBufInitEmpty`: `Memory.FramedTriple` and `RealizesBounded .exact`
   certificates for `fastBufInitEmptyProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufLookupProg_framedTriple`,
-  `realizesBounded_fastBufLookup`: exact `Memory.FramedTriple` (`S = ∅`) and
+  `realizesBounded_fastBufLookup`: `Memory.FramedTriple` (`S = ∅`) and
   `RealizesBounded .exact` certificates for `fastBufLookupProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufInsertProg_framedTriple`,
-  `realizesBounded_fastBufInsert`: exact `Memory.FramedTriple` and `RealizesBounded .exact`
+  `realizesBounded_fastBufInsert`: `Memory.FramedTriple` and `RealizesBounded .exact`
   certificates for `fastBufInsertProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufDeleteProg_framedTriple`,
-  `realizesBounded_fastBufDelete`: exact `Memory.FramedTriple` and `RealizesBounded .exact`
+  `realizesBounded_fastBufDelete`: `Memory.FramedTriple` and `RealizesBounded .exact`
   certificates for `fastBufDeleteProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufCheckSlotProg_framedTriple`,
-  `realizesBounded_fastBufCheckSlot`: exact `Memory.FramedTriple` (`S = ∅`) and
+  `realizesBounded_fastBufCheckSlot`: `Memory.FramedTriple` (`S = ∅`) and
   `RealizesBounded .exact` certificates for `fastBufCheckSlotProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufClearStepsProg_framedTriple`,
-  `realizesBounded_fastBufClearSteps`: exact `Memory.FramedTriple` and `RealizesBounded .exact`
+  `realizesBounded_fastBufClearSteps`: `Memory.FramedTriple` and `RealizesBounded .exact`
   certificates for `fastBufClearStepsProg`.
 
 ## References
@@ -157,58 +157,6 @@ word_enc_structure encFastBufCheckSlotArgs : FastBufCheckSlotArgs where
 
 instance : WordEncoding FastBufCheckSlotArgs := ⟨3, encFastBufCheckSlotArgs⟩
 
-private theorem trie_valid_w {fl : FastEpochLayout} {w fr : ℕ}
-    (hv : fl.Valid w fr) (role : ℕ) : (fl.trieL.toBufRt role).Valid w :=
-  hv.w_eq ▸ EpochTrieLayout.toBufRt_valid hv.trie_valid role
-
-private theorem trie_owns (fl : FastEpochLayout) (role addr : ℕ)
-    (ha : addr ∈ (fl.trieL.toBufRt role).ownedSet) : fl.OwnsFastAddr addr := by
-  simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
-    BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
-    EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_union,
-    Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
-  split_ifs at ha
-  all_goals
-    rcases ha with ((ha | ha) | ha) | ha
-    · rcases ha with rfl | rfl
-      all_goals exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    all_goals
-      dsimp only [offTrieChild, offTrieNode, offTrieItem] at ha
-      exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
-
-private theorem load_trie_client {fl : FastEpochLayout} {w role : ℕ} {s : Memory.State}
-    (hr : FastLayoutReady w fl s) :
-    (Memory.spec 0).clientResult s (loadTrieRtProg (fl.pBase, role)) = fl.trieL.toBufRt role ∧
-    (Memory.spec 0).clientState s (loadTrieRtProg (fl.pBase, role)) = s := by
-  obtain ⟨_, _, hr_eq, hs_eq, _, _, hl_res, hl_st⟩ :=
-    (loadTrieRtProg_framedTriple (role := role) hr).exists_eq
-  exact ⟨hr_eq.trans hl_res, hs_eq.trans hl_st⟩
-
-private theorem fast_trie_call_ready {α : Type} {w c₂ cOut : ℕ} {fl : FastEpochLayout} {role : ℕ}
-    {S : Set ℕ} {s₀ : Memory.State} (hr : FastLayoutReady w fl s₀)
-    (k : BufRt → Memory.Prog α) {Q : α → Memory.State → Prop}
-    (hk : Memory.FramedTriple w s₀ (k (fl.trieL.toBufRt role)) c₂ S fun r t =>
-      t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧ Q r t)
-    (hS : ∀ a ∈ S, fl.OwnsFastAddr a)
-    (hc : 10 + c₂ ≤ cOut := by
-      try dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
-      omega) :
-    Memory.FramedTriple w s₀ (do
-      let rt ← loadTrieRtProg (fl.pBase, role)
-      k rt) cOut S fun r t =>
-        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧ Q r t := by
-  have hl := loadTrieRtProg_framedTriple (role := role) hr
-  have hstep : Memory.FramedTriple w s₀ (do
-      let rt ← loadTrieRtProg (fl.pBase, role)
-      k rt) (10 + c₂) S fun r t =>
-        t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧ Q r t := by
-    refine Memory.FramedTriple.bind_same (c₂ := c₂)
-      ((hl.frame_mono (Set.empty_subset S)).mono le_rfl fun _ _ ⟨hrt, ht⟩ => ?_)
-    rw [hrt, ht]
-    exact hk
-  exact Memory.Triple.mono hstep hc fun _ t ⟨hm, ft, hwt, hq⟩ =>
-    ⟨hm, hwt, ft, FastLayoutReady.of_modifies hr ft hS hm, hq⟩
-
 private theorem fast_trie_read_res {fl : FastEpochLayout} {w role c₂ cOut : ℕ}
     {s₀ : Memory.State} (hr : FastLayoutReady w fl s₀)
     (k : BufRt → Memory.Prog (ℕ × (ℕ × ℕ))) (opt : Option (ℕ × ℕ))
@@ -255,22 +203,22 @@ theorem fastBufInitEmptyProg_framedTriple {fl : FastEpochLayout} {w role : ℕ} 
           ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrIA) 0 ∧
         (fl.trieL.toBufRt role).MemRep emptyBufTrie t.mem := by
   have hv := hr.1
-  have hbi := (bufInitEmptyRtProg_framedTriple (trie_valid_w hv role) (trie_inFrontier hv role)
+  have hbi := (bufInitEmptyRtProg_framedTriple (hv.trie_valid_w role) (trie_inFrontier hv role)
     hzeroC hzeroM).wellFormed hwf
   have hbi' : Memory.FramedTriple w s₀ (bufInitEmptyRtProg (fl.trieL.toBufRt role)) 2
       (fl.trieL.toBufRt role).hdrSet fun _ t =>
-        t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
         t.mem = Function.update (Function.update s₀.mem
             ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrNA) 1)
           ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrIA) 0 ∧
         (fl.trieL.toBufRt role).MemRep emptyBufTrie t.mem :=
     Memory.Triple.mono hbi le_rfl fun _ _ ⟨hm, ⟨ft, hmem, hrep⟩, hwt⟩ =>
-      ⟨hm, ft, hwt, hmem, hrep⟩
+      ⟨hm, hwt, ft, hmem, hrep⟩
   unfold fastBufInitEmptyProg
   dsimp only
   rw [ite_eq_left hrole]
-  exact fast_trie_call_ready hr bufInitEmptyRtProg hbi' fun a ha =>
-    trie_owns fl role a (Or.inl (Or.inl (Or.inl ha)))
+  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := role) hr)
+    bufInitEmptyRtProg hbi' fun a ha => fl.trie_owns role a (Or.inl (Or.inl (Or.inl ha)))
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBufInitEmptyProg`. -/
 theorem realizesBounded_fastBufInitEmpty :
@@ -284,10 +232,10 @@ theorem realizesBounded_fastBufInitEmpty :
     rcases d with ⟨pBase, role⟩
     obtain ⟨fl, rfl, hr⟩ := h
     have hv := hr.1
-    have htv := trie_valid_w hv role
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
-    obtain ⟨hl_res, hl_st⟩ := load_trie_client (role := role) hr
+    have htv := hv.trie_valid_w role
+    have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hl_res hl_st
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
@@ -299,7 +247,7 @@ theorem realizesBounded_fastBufInitEmpty :
 /-- Shared Word-RAM safety precondition for `fastBufLookupProg` and `fastBufDeleteProg`. -/
 @[expose] def FastBufReadPre (w : ℕ) (args : FastBufKeyArgs) (s : Memory.State) : Prop :=
   ∃ (fl : FastEpochLayout) (tr : BufTrie) (mapFn : ℕ → Option (ℕ × ℕ)),
-    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧ args.role < 2 ∧
+    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧
     (fl.trieL.toBufRt args.role).MemRep tr s.mem ∧
     ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr mapFn
 
@@ -325,7 +273,7 @@ theorem fastBufLookupProg_framedTriple {fl : FastEpochLayout} {w : ℕ} {args : 
       t = s₀ ∧ r = match bufLookup (cTabWhp fl.c) (bCharWhp fl.N) tr args.rKey with
         | none => ⟨0, 0, 0⟩ | some (b, loc) => ⟨1, b, loc⟩ := by
   have hv := hr.1
-  have hlu := bufLookupRtProg_framedTriple (rKey := args.rKey) (trie_valid_w hv args.role)
+  have hlu := bufLookupRtProg_framedTriple (rKey := args.rKey) (hv.trie_valid_w args.role)
     (trie_inFrontier hv args.role) hrep hvb
   unfold fastBufLookupProg
   dsimp only
@@ -350,18 +298,18 @@ theorem realizesBounded_fastBufLookup :
   realize
   all_goals
     rcases d with ⟨pBase, role, rKey⟩
-    obtain ⟨fl, tr, mapFn, rfl, hr, hrole, hrep, hvb⟩ := h
+    obtain ⟨fl, tr, mapFn, rfl, hr, hrep, hvb⟩ := h
     have hv := hr.1
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
-    obtain ⟨hl_res, hl_st⟩ := load_trie_client (role := role) hr
+    have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hl_res hl_st
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first
     | exact h2_fit
     | exact ⟨fl, rfl, hr⟩
-    | exact ⟨trie_valid_w hv role, tr, mapFn, hrep, hvb⟩
+    | exact ⟨hv.trie_valid_w role, tr, mapFn, hrep, hvb⟩
 
 /-- Fresh-key buffer-trie insertion on `role < 2` via `pBase` (`cost ≤ 20 * cTabWhp fl.c + 34`,
 `S = (fl.trieL.toBufRt role).ownedSet`, `¬ReadsWidth`). -/
@@ -377,7 +325,7 @@ def fastBufInsertProg : FastBufInsertArgs → Memory.Prog Unit
 `tr.itemAlloc < qEpochWhp fl.N`). -/
 @[expose] def FastBufInsertPre (w : ℕ) (args : FastBufInsertArgs) (s : Memory.State) : Prop :=
   ∃ (fl : FastEpochLayout) (tr : BufTrie) (mapFn : ℕ → Option (ℕ × ℕ)),
-    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧ args.role < 2 ∧
+    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧
     (fl.trieL.toBufRt args.role).MemRep tr s.mem ∧
     ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr mapFn ∧
     tr.nodeAlloc + cTabWhp fl.c ≤ maxTrieNodesWhp fl.c fl.N ∧
@@ -402,12 +350,17 @@ theorem fastBufInsertProg_framedTriple {fl : FastEpochLayout} {w : ℕ} {args : 
         (fl.trieL.toBufRt args.role).ItemsTailFrame s₀.mem t.mem := by
   have hv := hr.1
   have hbi := bufInsertRtProg_framedTriple hwf (trie_inFrontier hv args.role)
-    (trie_valid_w hv args.role) hrep hvb hna hia hb hloc (rKey := args.rKey)
+    (hv.trie_valid_w args.role) hrep hvb hna hia hb hloc (rKey := args.rKey)
   unfold fastBufInsertProg
   dsimp only
   rw [hp, ite_eq_left hrole]
-  exact fast_trie_call_ready hr (fun rt => bufInsertRtProg ((rt, args.rKey), (args.b, args.loc)))
-    hbi fun a ha => trie_owns fl args.role a ha
+  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := args.role) hr)
+    (fun rt => bufInsertRtProg ((rt, args.rKey), (args.b, args.loc)))
+    (hbi.mono le_rfl fun _ _ ⟨ft, hwt, hq⟩ => ⟨hwt, ft, hq⟩)
+    (fun a ha => fl.trie_owns args.role a ha)
+    (by
+      dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
+      omega)
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBufInsertProg`. -/
 theorem realizesBounded_fastBufInsert :
@@ -418,18 +371,18 @@ theorem realizesBounded_fastBufInsert :
   realize
   all_goals
     rcases d with ⟨pBase, role, rKey, b, loc⟩
-    obtain ⟨fl, tr, mapFn, rfl, hr, hrole, hrep, hvb, hna, hia⟩ := h
+    obtain ⟨fl, tr, mapFn, rfl, hr, hrep, hvb, hna, hia⟩ := h
     have hv := hr.1
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
-    obtain ⟨hl_res, hl_st⟩ := load_trie_client (role := role) hr
+    have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hl_res hl_st
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first
     | exact h2_fit
     | exact ⟨fl, rfl, hr⟩
-    | exact ⟨trie_valid_w hv role, tr, mapFn, hrep, hvb, hna, hia⟩
+    | exact ⟨hv.trie_valid_w role, tr, mapFn, hrep, hvb, hna, hia⟩
 
 /-- Lazy buffer-trie deletion on `role < 2` via `pBase` (`cost ≤ 2 * cTabWhp fl.c + 18`,
 `S = (fl.trieL.toBufRt role).metaSet`, `¬ReadsWidth`). -/
@@ -456,12 +409,17 @@ theorem fastBufDeleteProg_framedTriple {fl : FastEpochLayout} {w : ℕ} {args : 
           (bufDelete (cTabWhp fl.c) (bCharWhp fl.N) tr args.rKey) t.mem := by
   have hv := hr.1
   have hbd := bufDeleteRtProg_framedTriple hwf (trie_inFrontier hv args.role)
-    (trie_valid_w hv args.role) hrep hvb (rKey := args.rKey)
+    (hv.trie_valid_w args.role) hrep hvb (rKey := args.rKey)
   unfold fastBufDeleteProg
   dsimp only
   rw [hp, ite_eq_left hrole]
-  exact fast_trie_call_ready hr (fun rt => bufDeleteRtProg (rt, args.rKey)) hbd fun a ha =>
-    trie_owns fl args.role a (Or.inl (Or.inr ha))
+  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := args.role) hr)
+    (fun rt => bufDeleteRtProg (rt, args.rKey))
+    (hbd.mono le_rfl fun _ _ ⟨ft, hwt, hq⟩ => ⟨hwt, ft, hq⟩)
+    (fun a ha => fl.trie_owns args.role a (Or.inl (Or.inr ha)))
+    (by
+      dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
+      omega)
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBufDeleteProg`. -/
 theorem realizesBounded_fastBufDelete :
@@ -472,24 +430,24 @@ theorem realizesBounded_fastBufDelete :
   realize
   all_goals
     rcases d with ⟨pBase, role, rKey⟩
-    obtain ⟨fl, tr, mapFn, rfl, hr, hrole, hrep, hvb⟩ := h
+    obtain ⟨fl, tr, mapFn, rfl, hr, hrep, hvb⟩ := h
     have hv := hr.1
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
-    obtain ⟨hl_res, hl_st⟩ := load_trie_client (role := role) hr
+    have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hl_res hl_st
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first
     | exact h2_fit
     | exact ⟨fl, rfl, hr⟩
-    | exact ⟨trie_valid_w hv role, tr, mapFn, hrep, hvb⟩
+    | exact ⟨hv.trie_valid_w role, tr, mapFn, hrep, hvb⟩
 
 /-- Word-RAM safety precondition for `fastBufCheckSlotProg`. -/
 @[expose] def FastBufCheckSlotPre (w : ℕ) (args : FastBufCheckSlotArgs)
     (s : Memory.State) : Prop :=
   ∃ fl : FastEpochLayout,
-    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧ args.role < 2 ∧
+    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧
     s.mem ((fl.trieL.toBufRt args.role).base + (fl.trieL.toBufRt args.role).hdrNA) ≤
       maxTrieNodesWhp fl.c fl.N ∧
     s.mem ((fl.trieL.toBufRt args.role).base + (fl.trieL.toBufRt args.role).hdrIA) ≤
@@ -516,7 +474,7 @@ theorem fastBufCheckSlotProg_framedTriple {fl : FastEpochLayout} {w : ℕ}
       t = s₀ ∧ r = match bufCheckSlot tr args.id with
         | none => ⟨0, 0, 0⟩ | some (b, loc) => ⟨1, b, loc⟩ := by
   have hv := hr.1
-  have hcs := bufCheckSlotRtProg_framedTriple (id := args.id) (trie_valid_w hv args.role)
+  have hcs := bufCheckSlotRtProg_framedTriple (id := args.id) (hv.trie_valid_w args.role)
     (trie_inFrontier hv args.role) hrep hzero
   unfold fastBufCheckSlotProg
   dsimp only
@@ -538,24 +496,24 @@ theorem realizesBounded_fastBufCheckSlot :
   realize
   all_goals
     rcases d with ⟨pBase, role, id⟩
-    obtain ⟨fl, rfl, hr, hrole, hna_le, hia_le⟩ := h
+    obtain ⟨fl, rfl, hr, hna_le, hia_le⟩ := h
     have hv := hr.1
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
-    obtain ⟨hl_res, hl_st⟩ := load_trie_client (role := role) hr
+    have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hl_res hl_st
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first
     | exact h2_fit
     | exact ⟨fl, rfl, hr⟩
-    | exact ⟨trie_valid_w hv role, hna_le, hia_le⟩
+    | exact ⟨hv.trie_valid_w role, hna_le, hia_le⟩
 
 /-- Word-RAM safety precondition for `fastBufClearStepsProg`. -/
 @[expose] def FastBufClearPre (w : ℕ) : ℕ × ℕ → Memory.State → Prop
   | (pBase, role), s =>
     ∃ (fl : FastEpochLayout) (tr : BufTrie),
-      fl.pBase = pBase ∧ FastLayoutReady w fl s ∧ role < 2 ∧
+      fl.pBase = pBase ∧ FastLayoutReady w fl s ∧
       (fl.trieL.toBufRt role).MemRep tr s.mem ∧ ClearableBufTrie tr
 
 /-- Run `4 * (cTabWhp fl.c + 2)` incremental clear steps on buffer-trie `role < 2` via `pBase`
@@ -588,7 +546,7 @@ theorem fastBufClearStepsProg_framedTriple {fl : FastEpochLayout} {w role : ℕ}
     obtain ⟨_, hpt, _⟩ := hr
     exact hpt 28 (by decide)
   have hbc := bufClearStepsRtProg_framedTriple hwf (trie_inFrontier hv role)
-    (trie_valid_w hv role) hrep hclr (k := 4 * (cTabWhp fl.c + 2))
+    (hv.trie_valid_w role) hrep hclr (k := 4 * (cTabWhp fl.c + 2))
   unfold fastBufClearStepsProg
   dsimp only
   rw [ite_eq_left hrole]
@@ -596,12 +554,13 @@ theorem fastBufClearStepsProg_framedTriple {fl : FastEpochLayout} {w role : ℕ}
     (by omega) fun _ _ h => h
   refine Memory.FramedTriple.read_bind hp28_lt ?_
   rw [h28]
-  exact fast_trie_call_ready (role := role) hr
+  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := role) hr)
     (fun rt => bufClearStepsRtProg (rt, 4 * (cTabWhp fl.c + 2)))
     (Q := fun _ t => (fl.trieL.toBufRt role).MemRep
       (bufClearSteps (4 * (cTabWhp fl.c + 2)) tr) t.mem)
     (cOut := 10 + 15 * (4 * (cTabWhp fl.c + 2)))
-    hbc (fun a ha => trie_owns fl role a (Or.inl ha)) le_rfl
+    (hbc.mono le_rfl fun _ _ ⟨ft, hwt, hq⟩ => ⟨hwt, ft, hq⟩)
+    (fun a ha => fl.trie_owns role a (Or.inl ha)) le_rfl
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBufClearStepsProg`. -/
 theorem realizesBounded_fastBufClearSteps :
@@ -612,12 +571,12 @@ theorem realizesBounded_fastBufClearSteps :
   realize
   all_goals
     rcases d with ⟨pBase, role⟩
-    obtain ⟨fl, tr, rfl, hr, hrole, hrep, hclr⟩ := h
+    obtain ⟨fl, tr, rfl, hr, hrep, hclr⟩ := h
     have hp := FastProgPre.pBase_bound ⟨fl, rfl, hr⟩
     have hv := hr.1
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
-    obtain ⟨hl_res, hl_st⟩ := load_trie_client (role := role) hr
+    have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hl_res hl_st
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
@@ -625,7 +584,7 @@ theorem realizesBounded_fastBufClearSteps :
     | exact h2_fit
     | exact hmem.fits_of_lt_frontier (by omega)
     | exact ⟨fl, rfl, hr⟩
-    | exact ⟨trie_valid_w hv role, tr, hrep, hclr⟩
+    | exact ⟨hv.trie_valid_w role, tr, hrep, hclr⟩
 
 /-! ## Section 3: Unconditional Non-Vacuity Execution Witness -/
 
