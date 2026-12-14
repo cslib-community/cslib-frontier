@@ -272,26 +272,24 @@ private theorem headTrueRevTM_computes (input : List Bool) :
     (by decide)
   rintro _ ⟨idx, rfl⟩ i
   fin_cases i
+  change (headTrueRevTM.runFrom (headTrueRevTM.initCfg input) idx.val).workTapePos 0 ∈ _
   have hlt : idx.val < 3 + 1 := idx.isLt
   have hval : idx.val = 0 ∨ idx.val = 1 ∨ idx.val = 2 ∨ idx.val = 3 := by omega
   rcases hval with h | h | h | h
-  · change (headTrueRevTM.runFrom (headTrueRevTM.initCfg input) idx.val).workTapePos 0 ∈ _
-    rw [h]
+  · rw [h]
     simp [runFrom]
-  · change (headTrueRevTM.runFrom (headTrueRevTM.initCfg input) idx.val).workTapePos 0 ∈ _
-    rw [h, h1]
+  · rw [h, h1]
     simp
-  · change (headTrueRevTM.runFrom (headTrueRevTM.initCfg input) idx.val).workTapePos 0 ∈ _
-    rw [h, h2]
+  · rw [h, h2]
     simp
-  · change (headTrueRevTM.runFrom (headTrueRevTM.initCfg input) idx.val).workTapePos 0 ∈ _
-    rw [h, h3]
+  · rw [h, h3]
     simp
 
 /-- Direct non-vacuity witness for `IsReversible`: exhibits a 1-work-tape machine with at least 2
-states proved directly `IsReversible` via `IsReversible.of_local` that moves both its input and
-work heads, writes a non-blank work symbol on step 1, cleanly erases it before halting, and
-distinguishes `[true]` from `[false]` and `[]`. -/
+states proved directly `IsReversible` via `IsReversible.of_local` that, on `[true]`, moves both its
+input and work heads and writes a non-blank work symbol on step 1, then halts cleanly at step 3
+with erased work tapes and reset work and input heads, while distinguishing `[true]` from `[false]`
+and `[]`. -/
 theorem exists_nontrivial_direct_reversible_tm :
     ∃ (State : Type) (_ : Fintype State) (tm : MultiTapeTM 1 Bool State),
       2 ≤ Fintype.card State ∧
@@ -299,20 +297,31 @@ theorem exists_nontrivial_direct_reversible_tm :
       (tm.runFrom (tm.initCfg [true]) 1).inputPos ≠ (tm.initCfg [true]).inputPos ∧
       (tm.runFrom (tm.initCfg [true]) 1).workTapes 0 0 ≠ none ∧
       (tm.runFrom (tm.initCfg [true]) 1).workTapePos 0 ≠ 0 ∧
+      (tm.runFrom (tm.initCfg [true]) 3).Halted ∧
+      (tm.runFrom (tm.initCfg [true]) 3).workTapes = (fun _ _ => none) ∧
+      (tm.runFrom (tm.initCfg [true]) 3).workTapePos = (fun _ => 0) ∧
+      (tm.runFrom (tm.initCfg [true]) 3).inputPos = (tm.initCfg [true]).inputPos ∧
       tm.ComputesInTimeAndSpace [true] [true] 3 2 ∧
       tm.ComputesInTimeAndSpace [false] [false] 3 2 ∧
       tm.ComputesInTimeAndSpace [] [false] 3 2 := by
+  have h1 := (headTrueRevTM_runFrom_steps [true]).1
+  have h3 := (headTrueRevTM_runFrom_steps [true]).2.2
   refine ⟨HeadTrueRevState, inferInstance, headTrueRevTM, by decide, headTrueRevTM_isReversible,
-    ?_, ?_, ?_, headTrueRevTM_computes [true], headTrueRevTM_computes [false],
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, headTrueRevTM_computes [true], headTrueRevTM_computes [false],
     headTrueRevTM_computes []⟩
-  · rw [(headTrueRevTM_runFrom_steps [true]).1]
+  · rw [h1]
     intro h
     have hv := congrArg Fin.val h
     simp at hv
-  · rw [(headTrueRevTM_runFrom_steps [true]).1]
+  · rw [h1]
     simp
-  · rw [(headTrueRevTM_runFrom_steps [true]).1]
+  · rw [h1]
     decide
+  · rw [h3]
+  · rw [h3]
+  · rw [h3]
+  · rw [h3]
+    rfl
 
 /-- Direct witness that the non-constant language `headTrueLang` lies in
 `RevDTIME encBits (fun _ => 1)`. -/
@@ -591,38 +600,6 @@ theorem bennett73TM_nontrivial_uncomputation_witness :
     intro h
     subst h
     rfl
-
-/-- Concrete instantiation of `bennett73TM_nontrivial_uncomputation_witness` confirming distinct
-`[true]` vs `[false]` clean-halting outputs on `[false, true]`, `[false, false]`, and `[]`. -/
-example :
-    ∃ (State : Type) (_ : Fintype State) (M : MultiTapeTM 1 Bool State),
-      (∃ T,
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg [false, true]) T).output =
-          [true] ∧
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg [false, true]) T).workTapes =
-          (fun _ _ => none) ∧
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg [false, true]) T).inputPos =
-          ((bennett73TM M false).initCfg [false, true]).inputPos) ∧
-      (∃ T,
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg [false, false]) T).output =
-          [false] ∧
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg [false, false]) T).workTapes =
-          (fun _ _ => none) ∧
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg [false, false]) T).inputPos =
-          ((bennett73TM M false).initCfg [false, false]).inputPos) ∧
-      (∃ T,
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg []) T).output = [false] ∧
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg []) T).workTapes =
-          (fun _ _ => none) ∧
-        ((bennett73TM M false).runFrom ((bennett73TM M false).initCfg []) T).inputPos =
-          ((bennett73TM M false).initCfg []).inputPos) := by
-  obtain ⟨State, _, M, _, _, _, _, _, _, _, _, _, _, hclean⟩ :=
-    bennett73TM_nontrivial_uncomputation_witness
-  obtain ⟨T₁, _, _, hout₁, hwt₁, _, hip₁⟩ := hclean [false, true]
-  obtain ⟨T₂, _, _, hout₂, hwt₂, _, hip₂⟩ := hclean [false, false]
-  obtain ⟨T₃, _, _, hout₃, hwt₃, _, hip₃⟩ := hclean []
-  exact ⟨State, inferInstance, M, ⟨T₁, hout₁, hwt₁, hip₁⟩, ⟨T₂, hout₂, hwt₂, hip₂⟩,
-    ⟨T₃, hout₃, hwt₃, hip₃⟩⟩
 
 /-! ### 5. Complexity-class witnesses (`TISP_subset_RevTISP_timeSpace`, `RevDTIME_eq_DTIME`) -/
 
