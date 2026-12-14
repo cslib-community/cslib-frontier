@@ -689,7 +689,7 @@ example :
     mem_NSUBEXP_of_NP_subexp_witness Decoder.bool (B := {p : Bool × Bool | p.1 = b})
       (P_subset_NP ⟨fun p => decide (p.1 = b),
         ComputableInPolyTime.decide_eq' (.fst _ _) (.const b), fun p => by simp⟩)
-      (fun _ _ h => h) (fun _ h => ⟨b, h⟩)
+      (fun _ _ h => h)
       fun _ _ => ⟨0, fun _ h _ => ⟨b, h, by simp⟩⟩
   refine ⟨mem_NSUBEXP_image Decoder.bool (hmem true),
     compl_image_mem_NSUBEXP Decoder.bool

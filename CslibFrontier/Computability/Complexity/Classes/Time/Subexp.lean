@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
+import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -20,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -70,9 +72,6 @@ namespace Cslib.Complexity
 
 open Filter Turing.MultiTapeTM ComputableInPolyTime
 
-private theorem lt_size_iff_two_pow_le {e m : ℕ} : e < m.size ↔ 2 ^ e ≤ m := by
-  rw [← not_le, Nat.size_le, not_lt]
-
 private theorem mul_two_pow_le (k e : ℕ) : k * 2 ^ e ≤ 2 ^ (e + k) := calc
   k * 2 ^ e ≤ 2 ^ k * 2 ^ e := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
   _ = 2 ^ (e + k) := by rw [← pow_add, add_comm]
@@ -92,27 +91,11 @@ private theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
       _ ≤ (n : ℝ) ^ ε := hn
       _ ≤ ⌈(n : ℝ) ^ ε⌉₊ := Nat.le_ceil _)
 
-private theorem eventually_poly_le_two_pow_ceil_rpow {α : ℝ} (hα : 0 < α) (C d : ℕ) :
-    ∀ᶠ n : ℕ in atTop, C * (n + 1) ^ d ≤ 2 ^ ⌈(n : ℝ) ^ α⌉₊ := by
-  filter_upwards [tendsto_natCast_atTop_atTop.eventually
-      (Real.eventually_mul_rpow_le_rpow_rpow ((C * 2 ^ d : ℕ) : ℝ) (d : ℝ)
-        (r := 2) one_lt_two one_pos hα),
-    eventually_ge_atTop 1] with n hn hn1
-  have h1 : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by exact_mod_cast (show n + 1 ≤ 2 * n by omega)
-  have hpow : ((C * (n + 1) ^ d : ℕ) : ℝ) ≤ ((C * 2 ^ d : ℕ) : ℝ) * (n : ℝ) ^ (d : ℝ) := by
-    rw [Real.rpow_natCast]
-    push_cast
-    calc (C : ℝ) * ((n : ℝ) + 1) ^ d ≤ C * (2 * (n : ℝ)) ^ d := by gcongr
-      _ = C * 2 ^ d * (n : ℝ) ^ d := by rw [mul_pow, mul_assoc]
-  have h2 : (2 : ℝ) ^ (1 * (n : ℝ) ^ α) ≤ ((2 ^ ⌈(n : ℝ) ^ α⌉₊ : ℕ) : ℝ) := by
-    rw [one_mul, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (Nat.le_ceil _)
-  exact_mod_cast (hpow.trans hn).trans h2
-
 private theorem eventually_poly_mul_two_pow_le_two_pow_ceil_rpow
     {α ε : ℝ} (hα : 0 < α) (hαε : α < ε) (C d M K : ℕ) :
     ∀ᶠ n : ℕ in atTop, C * (n + 1) ^ d * 2 ^ (M * ⌈(n : ℝ) ^ α⌉₊ + K) ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
-  filter_upwards [eventually_poly_le_two_pow_ceil_rpow hα C d,
+  filter_upwards [(show PolynomiallyBounded fun n => C * (n + 1) ^ d by
+      fun_prop).eventually_le_two_pow_ceil_rpow hα,
     eventually_mul_ceil_rpow_add_le_ceil_rpow hαε (hα.trans hαε) (M + 1) K] with n hpoly hexp
   calc C * (n + 1) ^ d * 2 ^ (M * ⌈(n : ℝ) ^ α⌉₊ + K)
       ≤ 2 ^ ⌈(n : ℝ) ^ α⌉₊ * 2 ^ (M * ⌈(n : ℝ) ^ α⌉₊ + K) := Nat.mul_le_mul_right _ hpoly
@@ -140,8 +123,9 @@ private theorem setOf_exists_two_pow_ceil_rpow_mem_NTIME
   obtain ⟨c₁, d₁, hc₁⟩ := hTL.exists_le
   obtain ⟨c₂, d₂, hc₂⟩ := hTV.exists_le
   obtain ⟨M₀, hM₀⟩ := eventually_atTop.mp
-    (((eventually_poly_le_two_pow_ceil_rpow hα 1 1).and
-      (eventually_poly_le_two_pow_ceil_rpow hα c₁ d₁)).and
+    ((((show PolynomiallyBounded fun n => n + 1 by fun_prop).eventually_le_two_pow_ceil_rpow hα).and
+      ((show PolynomiallyBounded fun n => c₁ * (n + 1) ^ d₁ by
+        fun_prop).eventually_le_two_pow_ceil_rpow hα)).and
       (eventually_mul_ceil_rpow_add_le_ceil_rpow hε (hα.trans hε)
         (d₂ + 2) ((d₂ + 2) * K + 2 * d₂ + (c₂ + 3))))
   refine setOf_exists_mem_NTIME_of_eventually (M₀ := M₀) (C₀ := 1)
@@ -151,7 +135,7 @@ private theorem setOf_exists_two_pow_ceil_rpow_mem_NTIME
   set E := L a
   have hpowK : 2 ^ ⌈(n : ℝ) ^ ((p : ℝ) / q)⌉₊ ≤ 2 ^ E :=
     Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)
-  have hnE : n + 1 ≤ 2 ^ E := (by simpa using hn1 : n + 1 ≤ _).trans hpowK
+  have hnE : n + 1 ≤ 2 ^ E := hn1.trans hpowK
   have hTLa : TL a ≤ 2 ^ E := (hc₁ a).trans (hTL_le.trans hpowK)
   have hdouble : (E + 1) * 2 ^ E ≤ 2 ^ (2 * E) := calc
     (E + 1) * 2 ^ E ≤ 2 ^ E * 2 ^ E := Nat.mul_le_mul_right _ E.lt_two_pow_self
@@ -190,7 +174,6 @@ private theorem mem_NTIME_two_pow_ceil_rpow_of_check
     (hcheck : ComputableInPolyTime check (encProd enc encW) encBool)
     (sound : ∀ a b, check (a, b) = true → a ∈ A)
     {δ ε : ℝ} (hδ : 0 < δ) (hδε : δ < ε)
-    (complete_all : ∀ a ∈ A, ∃ b, check (a, b) = true)
     (complete_ev : ∃ N₀ : ℕ, ∀ a ∈ A, N₀ ≤ (enc a).length →
       ∃ b, check (a, b) = true ∧ (encW b).length ≤ 2 ^ ⌈((enc a).length : ℝ) ^ δ⌉₊) :
     A ∈ NTIME enc fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
@@ -202,20 +185,23 @@ private theorem mem_NTIME_two_pow_ceil_rpow_of_check
     congr 1
     exact_mod_cast Int.toNat_of_nonneg hnum_pos.le
   obtain ⟨N₀, hN₀⟩ := complete_ev
-  have hfin : {a : α | (enc a).length < N₀}.Finite :=
-    (List.finite_length_lt Bool N₀).preimage enc.injective.injOn
-  let M : ℕ := hfin.toFinset.sup fun a =>
-    if h : a ∈ A then (encW (Classical.choose (complete_all a h))).length else 0
+  have hfin : {a ∈ A | (enc a).length < N₀}.Finite :=
+    ((List.finite_length_lt Bool N₀).preimage enc.injective.injOn).subset fun _ ha => ha.2
+  obtain ⟨f, hf, hfspec⟩ := mem_P.mp hfin.mem_P
+  let V' : α × List Bool → Bool := fun x =>
+    if decide ((enc x.1).length < N₀) then f x.1 else witnessVerifier D check x
+  have hV' : ComputableInPolyTime V' (encProd enc encBits) encBool := by
+    have _ : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
+        (encProd enc encBits) encUnary :=
+      (encoding_length enc).comp (by polytime)
+    polytime [V']
   have hset : A = {a | ∃ w : List Bool,
-      w.length = 2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + (M + 2)) ∧
-        witnessVerifier D check (a, w) = true} := by
+      w.length = 2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) ∧
+        V' (a, w) = true} := by
     ext a
-    refine ⟨fun ha => ?_, fun ⟨_, _, hw⟩ =>
-      let ⟨b, _, _, hcb⟩ := witnessVerifier_eq_true_iff.mp hw
-      sound a b hcb⟩
-    have hshort : ∃ b, check (a, b) = true ∧ (delimit (encW b)).length ≤
-        2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + (M + 2)) := by
-      by_cases hbig : N₀ ≤ (enc a).length
+    by_cases hbig : N₀ ≤ (enc a).length
+    · have hdec : decide ((enc a).length < N₀) = false := decide_eq_false (Nat.not_lt.mpr hbig)
+      refine ⟨fun ha => ?_, fun ⟨_, _, hw⟩ => ?_⟩
       · obtain ⟨b, hcb, hlen⟩ := hN₀ a ha hbig
         have hceil : ⌈((enc a).length : ℝ) ^ δ⌉₊ ≤
             ⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ := by
@@ -223,29 +209,30 @@ private theorem mem_NTIME_two_pow_ceil_rpow_of_check
           · simp [hz, Real.zero_rpow hδ.ne', Real.zero_rpow (hpq.symm ▸ (hδ.trans hδr)).ne']
           · exact Nat.ceil_mono (Real.rpow_le_rpow_of_exponent_le
               (by exact_mod_cast hpos) (hpq ▸ hδr.le))
-        have := Nat.one_le_two_pow (n := ⌈((enc a).length : ℝ) ^ δ⌉₊)
-        refine ⟨b, hcb, (length_delimit _).le.trans
-          ((by rw [pow_add]; omega : 2 * (encW b).length + 1 ≤
-            2 ^ (⌈((enc a).length : ℝ) ^ δ⌉₊ + 2)).trans
-            (Nat.pow_le_pow_right two_pos (by omega)))⟩
-      · have hleM : (encW (Classical.choose (complete_all a ha))).length ≤ M := by
-          have := Finset.le_sup (f := fun a =>
-            if h : a ∈ A then (encW (Classical.choose (complete_all a h))).length else 0)
-            (hfin.mem_toFinset.mpr (Nat.lt_of_not_ge hbig))
-          simpa [ha] using this
-        have := Nat.lt_two_pow_self (n := M)
-        refine ⟨Classical.choose (complete_all a ha), Classical.choose_spec (complete_all a ha),
-          (length_delimit _).le.trans ((by rw [pow_add]; omega : _ ≤ 2 ^ (M + 2)).trans
-            (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _)))⟩
-    obtain ⟨b, hcb, hlen⟩ := hshort
-    exact ⟨delimit (encW b) ++
-      List.replicate (2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + (M + 2)) -
-        (delimit (encW b)).length) false,
-      by rw [List.length_append, List.length_replicate, Nat.add_sub_cancel' hlen],
-      (witnessVerifier_delimit_append D check a b _).trans hcb⟩
+        have hpow : 4 * 2 ^ ⌈((enc a).length : ℝ) ^ δ⌉₊ ≤
+            2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) :=
+          (by rw [Nat.pow_add]; ring : 4 * 2 ^ _ = 2 ^ (_ + 2)).trans_le
+            (Nat.pow_le_pow_right two_pos (by omega))
+        have hlen' : (delimit (encW b)).length ≤
+            2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) := by
+          have := Nat.one_le_two_pow (n := ⌈((enc a).length : ℝ) ^ δ⌉₊)
+          enc_len
+        refine ⟨delimit (encW b) ++
+          List.replicate (2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) -
+            (delimit (encW b)).length) false,
+          by rw [List.length_append, List.length_replicate, Nat.add_sub_cancel' hlen'], ?_⟩
+        simp only [V', hdec, Bool.false_eq_true, ↓reduceIte, witnessVerifier_delimit_append, hcb]
+      · simp only [V', hdec, Bool.false_eq_true, ↓reduceIte] at hw
+        exact let ⟨b, _, _, hcb⟩ := witnessVerifier_eq_true_iff.mp hw; sound a b hcb
+    · have hlt : (enc a).length < N₀ := Nat.lt_of_not_ge hbig
+      have hdec : decide ((enc a).length < N₀) = true := decide_eq_true hlt
+      refine ⟨fun ha => ⟨List.replicate _ false, List.length_replicate, ?_⟩, fun ⟨_, _, hw⟩ => ?_⟩
+      · simp only [V', hdec, ↓reduceIte]
+        exact (hfspec a).mp ⟨ha, hlt⟩
+      · simp only [V', hdec, ↓reduceIte] at hw
+        exact ((hfspec a).mpr hw).1
   rw [hset]
-  exact setOf_exists_two_pow_ceil_rpow_mem_NTIME (computableInPolyTime_witnessVerifier D hcheck)
-    (by omega) r.den_nz (M + 2) (hpq ▸ hrε)
+  exact setOf_exists_two_pow_ceil_rpow_mem_NTIME hV' (by omega) r.den_nz 2 (hpq ▸ hrε)
 
 /-- Given `B ∈ NSUBEXP encB`, a polynomial size envelope `C * (n + 1) ^ D`, and target `ε > 0`,
 produces a rational exponent `1 / q < ε / 2`, an offset `K`, and a polynomial-time verifier `V`
@@ -372,7 +359,7 @@ theorem PolyTimeCTTReducible.mem_NSUBEXP {α β : Type} {encA : α ↪ List Bool
     (hL a).mpr fun i hi => by
       simp only [check, List.all_eq_true, List.mem_range, Bool.and_eq_true,
         decide_eq_true_eq] at hws
-      exact (hVspec _ _ _ (hqlen a i hi) (lt_size_iff_two_pow_le.mp (hws i hi).1)).mpr
+      exact (hVspec _ _ _ (hqlen a i hi) (Nat.lt_size.mp (hws i hi).1)).mpr
         ⟨_, rfl, (hws i hi).2⟩
   have hmk (a : α) (ha : a ∈ L) :
       ∃ ws : List (List Bool), check (a, ws) = true ∧
@@ -385,14 +372,13 @@ theorem PolyTimeCTTReducible.mem_NSUBEXP {α β : Type} {encA : α ↪ List Bool
       intro i hi
       obtain ⟨hu, hVu⟩ := (hall i hi).choose_spec
       rw [show ws.getD i [] = (hall i hi).choose by simp [ws, List.getD_eq_getElem?_getD, hi], hu]
-      exact ⟨lt_size_iff_two_pow_le.mpr le_rfl, hVu⟩
+      exact ⟨Nat.lt_size.mpr le_rfl, hVu⟩
     · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp he
       simpa [List.mem_range.mp hi] using (hall i (List.mem_range.mp hi)).choose_spec.1.le
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp
     (eventually_poly_mul_two_pow_le_two_pow_ceil_rpow (by positivity) hmε (3 * Cr) Dr 1 K)
   refine mem_NTIME_two_pow_ceil_rpow_of_check (Decoder.list Decoder.bits) hcheck hsound
-    (half_pos hε) (half_lt_self hε) (fun a ha => (hmk a ha).imp fun _ => And.left)
-    ⟨N₀, fun a ha hbig => ?_⟩
+    (half_pos hε) (half_lt_self hε) ⟨N₀, fun a ha hbig => ?_⟩
   obtain ⟨ws, hws, hlen⟩ := hmk a ha
   have := Nat.one_le_two_pow (n := E a)
   exact ⟨ws, hws, hlen.trans ((Nat.mul_le_mul (hCr a) (by omega : _ ≤ 3 * 2 ^ E a)).trans
@@ -429,15 +415,13 @@ theorem mem_NSUBEXP_setOf_exists_mem {α β : Type} {enc : α ↪ List Bool} {en
     exact bool_and' (by polytime)
       (bool_and' (unary_lt' (hE.comp (by polytime)) hsize) (by polytime))
   have hpair_le (a : α) (b : β) (hb : (encW b).length ≤ p.eval (enc a).length) :
-      (encProd enc encW (a, b)).length ≤ C * ((enc a).length + 1) ^ d := by
-    have hlen : (encProd enc encW (a, b)).length = 2 * (enc a).length + 1 + (encW b).length :=
-      length_encProd enc encW (a, b)
-    exact (by omega : _ ≤ 2 * (enc a).length + 1 + p.eval (enc a).length).trans (hCd _)
+      (encProd enc encW (a, b)).length ≤ C * ((enc a).length + 1) ^ d :=
+    le_trans (by enc_len) (hCd _)
   have hsound (a : α) (y : β × List Bool) (hy : check (a, y) = true) :
       ∃ b, (encW b).length ≤ p.eval (enc a).length ∧ (a, b) ∈ B := by
     simp only [check, Bool.and_eq_true, decide_eq_true_eq] at hy
     obtain ⟨hb, hsz, hVy⟩ := hy
-    exact ⟨y.1, hb, (hVspec _ _ _ (hpair_le a y.1 hb) (lt_size_iff_two_pow_le.mp hsz)).mpr
+    exact ⟨y.1, hb, (hVspec _ _ _ (hpair_le a y.1 hb) (Nat.lt_size.mp hsz)).mpr
       ⟨y.2, rfl, hVy⟩⟩
   have hmk (a : α) (ha : ∃ b, (encW b).length ≤ p.eval (enc a).length ∧ (a, b) ∈ B) :
       ∃ y : β × List Bool, check (a, y) = true ∧
@@ -446,13 +430,12 @@ theorem mem_NSUBEXP_setOf_exists_mem {α β : Type} {enc : α ↪ List Bool} {en
     obtain ⟨u, hu, hVu⟩ := (hVspec _ _ _ (hpair_le a b hb) le_rfl).mp hB'
     refine ⟨(b, u), ?_, ?_⟩
     · simp only [check, Bool.and_eq_true, decide_eq_true_eq, hu]
-      exact ⟨hb, lt_size_iff_two_pow_le.mpr le_rfl, hVu⟩
+      exact ⟨hb, Nat.lt_size.mpr le_rfl, hVu⟩
     · enc_len [hu, E]
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp
     (eventually_poly_mul_two_pow_le_two_pow_ceil_rpow (by positivity) hmε (2 * C + 1) d 1 K)
   refine mem_NTIME_two_pow_ceil_rpow_of_check (D.pair Decoder.bits) hcheck hsound
-    (half_pos hε) (half_lt_self hε) (fun a ha => (hmk a ha).imp fun _ => And.left)
-    ⟨N₀, fun a ha hbig => ?_⟩
+    (half_pos hε) (half_lt_self hε) ⟨N₀, fun a ha hbig => ?_⟩
   obtain ⟨y, hy, hlen⟩ := hmk a ha
   refine ⟨y, hy, hlen.trans ?_⟩
   have h1 : 2 * p.eval (enc a).length + 1 + 2 ^ E a ≤
@@ -465,14 +448,12 @@ theorem mem_NSUBEXP_setOf_exists_mem {α β : Type} {enc : α ↪ List Bool} {en
 
 /-- **`NSUBEXP` projection of an `NP` relation with subexponential witnesses.** If
 `B ∈ NP (encProd enc encW)` and witnesses are parsed by a decoder, then `A ∈ NSUBEXP enc` whenever
-every witness in `B` certifies membership in `A`, every member of `A` has some witness in `B`, and
-for every `δ > 0` every sufficiently long member of `A` has a witness in `B` of encoded length at
-most `2 ^ ⌈|enc a| ^ δ⌉`. -/
+every witness in `B` certifies membership in `A`, and for every `δ > 0` every sufficiently long
+member of `A` has a witness in `B` of encoded length at most `2 ^ ⌈|enc a| ^ δ⌉`. -/
 theorem mem_NSUBEXP_of_NP_subexp_witness
     {α β : Type} {enc : α ↪ List Bool} {encW : β ↪ List Bool} {A : Set α}
     (D : Decoder encW) {B : Set (α × β)} (hB : B ∈ NP (encProd enc encW))
     (sound : ∀ a b, (a, b) ∈ B → a ∈ A)
-    (complete_all : ∀ a ∈ A, ∃ b, (a, b) ∈ B)
     (complete_ev : ∀ δ : ℝ, 0 < δ → ∃ N₀ : ℕ, ∀ a ∈ A, N₀ ≤ (enc a).length →
       ∃ b, (a, b) ∈ B ∧ (encW b).length ≤ 2 ^ ⌈((enc a).length : ℝ) ^ δ⌉₊) :
     A ∈ NSUBEXP enc := by
@@ -494,23 +475,19 @@ theorem mem_NSUBEXP_of_NP_subexp_witness
   have hsound (a : α) (y : β × List Bool) (hy : check (a, y) = true) : a ∈ A := by
     simp only [check, Bool.and_eq_true, decide_eq_true_eq] at hy
     exact sound a y.1 ((hspec (a, y.1)).mpr ⟨y.2, hy⟩)
-  have hall (a : α) (ha : a ∈ A) : ∃ y : β × List Bool, check (a, y) = true := by
-    obtain ⟨b, hb⟩ := complete_all a ha
-    obtain ⟨u, hu, hVu⟩ := (hspec (a, b)).mp hb
-    exact ⟨(b, u), by simp [check, hu, hVu]⟩
   obtain ⟨N₁, hN₁⟩ := complete_ev (ε / 4) (by positivity)
   obtain ⟨N₂, hN₂⟩ := eventually_atTop.mp
-    ((eventually_poly_le_two_pow_ceil_rpow (α := ε / 4) (by positivity) 2 1).and
+    (((show PolynomiallyBounded fun n => 2 * (n + 1) by
+        fun_prop).eventually_le_two_pow_ceil_rpow (ε := ε / 4) (by positivity)).and
       (eventually_mul_ceil_rpow_add_le_ceil_rpow (α := ε / 4) (ε := ε / 2)
         (by linarith) (half_pos hε) (dq + 1) (2 * dq + Cq + 5)))
   refine mem_NTIME_two_pow_ceil_rpow_of_check (D.pair Decoder.bits) hcheck hsound
-    (half_pos hε) (half_lt_self hε) hall ⟨max N₁ N₂, fun a ha hbig => ?_⟩
+    (half_pos hε) (half_lt_self hε) ⟨max N₁ N₂, fun a ha hbig => ?_⟩
   obtain ⟨b, hb, hblen⟩ := hN₁ a ha ((le_max_left _ _).trans hbig)
   obtain ⟨u, hu, hVu⟩ := (hspec (a, b)).mp hb
   refine ⟨(b, u), by simp [check, hu, hVu], ?_⟩
-  obtain ⟨hn2, hexp⟩ := hN₂ (enc a).length ((le_max_right _ _).trans hbig)
+  obtain ⟨hn2', hexp⟩ := hN₂ (enc a).length ((le_max_right _ _).trans hbig)
   set E := ⌈((enc a).length : ℝ) ^ (ε / 4)⌉₊
-  have hn2' : 2 * ((enc a).length + 1) ≤ 2 ^ E := by simpa [E] using hn2
   have hpair : (encProd enc encW (a, b)).length + 1 ≤ 2 ^ (E + 1) := by
     rw [pow_succ]
     enc_len

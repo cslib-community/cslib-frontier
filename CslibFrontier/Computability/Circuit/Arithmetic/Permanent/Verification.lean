@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Matrix.Permanent
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -576,20 +577,18 @@ private theorem setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_hasSubexp
       NSUBEXP (encProd encBoolTable encNat) := by
   obtain ⟨c, hsubexp, hc⟩ := hperm
   refine mem_NSUBEXP_of_NP_subexp_witness (Decoder.list decoderIntCode) (certified_mem_NP hPIT b)
-    (fun _ _ => certified_sound) (fun x hx => ⟨_, certified_complete hc hx⟩) fun δ hδ => ?_
+    (fun _ _ => certified_sound) fun δ hδ => ?_
   obtain ⟨K₀, hK₀⟩ := Filter.eventually_atTop.mp (hsubexp (δ / 2) (half_pos hδ))
   let B₀ : ℕ := (Finset.range K₀).sup fun k => (encIntArithCircuit 1 ⟨k * k, c k⟩).length
   obtain ⟨N₀, hN₀⟩ := Filter.eventually_atTop.mp
-    ((tendsto_natCast_atTop_atTop.eventually
-        (Real.eventually_mul_rpow_le_rpow_rpow ((2 * B₀ + 3 : ℕ) : ℝ) (1 : ℝ)
-          (r := 2) one_lt_two one_pos (half_pos hδ))).and
-      ((tendsto_natCast_atTop_atTop.eventually
-        (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hδ) hδ 2 4)).and
-        (Filter.eventually_ge_atTop 1)))
+    (((show PolynomiallyBounded fun n => 2 * B₀ + n + 1 by
+        fun_prop).eventually_le_two_pow_ceil_rpow (half_pos hδ)).and
+      (tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hδ) hδ 2 4)))
   refine ⟨N₀, fun x hx hbig => ⟨(List.range (x.1.length + 1)).map fun k => (c k).code,
     certified_complete hc hx, ?_⟩⟩
   set n := (encProd encBoolTable encNat x).length
-  obtain ⟨hdom, hexp, hn1⟩ := hN₀ n hbig
+  obtain ⟨hdom, hexp⟩ := hN₀ n hbig
   have hlen : x.1.length ≤ n :=
     (length_le_length_encList (encList encBool) x.1).trans
       (by dsimp only [n]; enc_len [encBoolTable])
@@ -612,15 +611,10 @@ private theorem setOf_zeroOnePermanent_testBit_eq_mem_NSUBEXP_of_hasSubexp
       exact (h1.trans hleB).trans (Nat.le_add_right _ _)
   have hlist := length_encList_le_mul encIntArithCode (n := x.1.length + 1) (by simp) helem
   set E := ⌈(n : ℝ) ^ (δ / 2)⌉₊
-  have hlin : (2 * B₀ + 3) * n ≤ 2 ^ E := by
-    have h2 : (2 : ℝ) ^ (1 * (n : ℝ) ^ (δ / 2)) ≤ ((2 ^ E : ℕ) : ℝ) := by
-      rw [one_mul, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (Nat.le_ceil _)
-    rw [Real.rpow_one] at hdom
-    exact_mod_cast hdom.trans h2
+  change 2 * B₀ + n + 1 ≤ 2 ^ E at hdom
   have hbound : (n + 1) * (2 * (B₀ + 2 ^ E) + 1) ≤ 2 ^ (2 * E + 2) := by
-    have hnE : n + 1 ≤ 2 ^ E := by nlinarith
-    have hBE : 2 * B₀ + 1 ≤ 2 ^ E := by nlinarith
+    have hnE : n + 1 ≤ 2 ^ E := by omega
+    have hBE : 2 * B₀ + 1 ≤ 2 ^ E := by omega
     have hmul := Nat.mul_le_mul hnE (show 2 * (B₀ + 2 ^ E) + 1 ≤ 3 * 2 ^ E by omega)
     calc (n + 1) * (2 * (B₀ + 2 ^ E) + 1) ≤ 2 ^ E * (3 * 2 ^ E) := hmul
       _ ≤ 4 * (2 ^ E * 2 ^ E) := by nlinarith
