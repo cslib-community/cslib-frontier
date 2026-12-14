@@ -72,11 +72,11 @@ No primary-source internal theorem/section locators or `register_result` entries
   `Cslib.Crypto.RLWE.BGV.Circuit.evalPlain`, `Cslib.Crypto.RLWE.BGV.Circuit.evalCt`,
   `Cslib.Crypto.RLWE.BGV.Circuit.noiseBound`: `L`-level modulus-chain parameters, level-indexed
   circuits, evaluation, and recursive worst-case `ℓ_∞` noise bound.
-* `Cslib.Crypto.RLWE.BGV.scaleShiftCt`, `Cslib.Crypto.RLWE.BGV.scaleShiftSample`,
-  `Cslib.Crypto.RLWE.BGV.scaleShiftWord`, `Cslib.Crypto.RLWE.BGV.encryptLaw`,
-  `Cslib.Crypto.RLWE.BGV.ciphertextLaw`, `Cslib.Crypto.RLWE.BGV.encodedEnsemble`: `t`-scaling
-  maps, word-level realization, fixed-secret encryption step built on
-  `Cslib.Crypto.RLWE.BGV.encryptMod`, symmetric BGV ciphertext law, and encoded ciphertext ensemble.
+* `Cslib.Crypto.RLWE.BGV.scaleShiftCt`, `Cslib.Crypto.RLWE.BGV.scaleShiftWord`,
+  `Cslib.Crypto.RLWE.BGV.encryptLaw`, `Cslib.Crypto.RLWE.BGV.ciphertextLaw`,
+  `Cslib.Crypto.RLWE.BGV.encodedEnsemble`: `t`-scaling reduction map, word-level realization,
+  fixed-secret encryption step built on `Cslib.Crypto.RLWE.BGV.encryptMod`, symmetric BGV
+  ciphertext law, and encoded ciphertext ensemble.
 * `Cslib.Crypto.RLWE.BGV.EvalKeyPair`, `Cslib.Crypto.RLWE.BGV.withEvalKeysLaw`,
   `Cslib.Crypto.RLWE.BGV.evalKeyScaleShiftWord`, `Cslib.Crypto.RLWE.BGV.CircularSecure`:
   evaluation-key pair record, joint evaluation-key and ciphertext law factored through
@@ -701,20 +701,19 @@ open scoped NNReal
     (ctEquivProd d q).symm
 
 /-- Scale-and-shift on rank-1 `(1 × 1)` Module-LWE pairs. -/
-@[expose] def scaleShiftSample {d q : ℕ} (t : ℕ) (m_q : Negacyclic (ZMod q) d)
+private def scaleShiftSample {d q : ℕ} (t : ℕ) (m_q : Negacyclic (ZMod q) d)
     (p : Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q)) :
     Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q) :=
   (pairToCtEquiv d q).symm (scaleShiftCt t m_q (pairToCtEquiv d q p))
 
-theorem uniform_map_smul_mat {d q t : ℕ} [NeZero q] (hcop : Nat.Coprime t q) :
+private theorem uniform_map_smul_mat {d q t : ℕ} [NeZero q] (hcop : Nat.Coprime t q) :
     (PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin d → ZMod q))).map
         (fun A => (t : ZMod q) • Negacyclic.ofCoeffs (A 0 0)) =
       PMF.uniformOfFintype (Negacyclic (ZMod q) d) :=
   PMF.uniformOfFintype_map_equiv
     ((matPolyEquiv d q).trans (MulAction.toPerm (ZMod.unitOfCoprime t hcop)))
 
-/-- Pushing forward a uniform rank-1 pair under `scaleShiftSample t m_q` preserves uniformity. -/
-theorem uniform_map_scaleShiftSample {d q t : ℕ} [NeZero q] (hcop : Nat.Coprime t q)
+private theorem uniform_map_scaleShiftSample {d q t : ℕ} [NeZero q] (hcop : Nat.Coprime t q)
     (m_q : Negacyclic (ZMod q) d) :
     (PMF.uniformOfFintype
         (Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q))).map
@@ -852,7 +851,7 @@ section FixedMessageConfidentiality
 
 open Turing.MultiTapeTM
 
-/-- Word-level realization of `scaleShiftSample` on `ModuleLWE.encodeSample (A, b)`. -/
+/-- Word-level realization of `scaleShiftCt` on `ModuleLWE.encodeSample (A, b)`. -/
 @[expose] def scaleShiftWord (q t : ℕ) (mCoeffs : List ℕ) (word : List Bool) : List Bool :=
   let p := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode word
   let rows := (Decoder.list (Decoder.list Decoder.nat)).decode p.1
@@ -861,8 +860,7 @@ open Turing.MultiTapeTM
     (t * p.2.getD idx 0 + mCoeffs.getD idx 0) % q
   encProd encBits (encList encNat) (encList (encList encNat) scaledRows, shiftedB)
 
-/-- `scaleShiftWord` realizes `scaleShiftSample` on `ModuleLWE.encodeSample`. -/
-theorem scaleShiftWord_encodeSample {d q t : ℕ} [NeZero q]
+private theorem scaleShiftWord_encodeSample {d q t : ℕ} [NeZero q]
     (m : Negacyclic (ZMod t) d)
     (p : Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q)) :
     scaleShiftWord q t (coeffResidues (castPoly (q := q) (centerLiftPoly m)))
@@ -958,9 +956,7 @@ theorem computableInPolyTime_scaleShiftWord
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) : PMF (List Bool) :=
   (ciphertextLaw (secret κ) (error κ) (m κ)).map encodeCiphertext
 
-/-- Composition identity tying `scaleShiftWord ∘ encodeSample` to
-`encodeCiphertext ∘ scaleShiftCt`. -/
-theorem scaleShiftWord_comp_encodeSample {d q t : ℕ} [NeZero q]
+private theorem scaleShiftWord_comp_encodeSample {d q t : ℕ} [NeZero q]
     (m : Negacyclic (ZMod t) d) :
     (scaleShiftWord q t (coeffResidues (castPoly (q := q) (centerLiftPoly m))) ∘
         ModuleLWE.encodeSample) =
@@ -1265,8 +1261,7 @@ theorem CircularSecure.decisionModuleLWEWith {d q t b ℓ k : ℕ → ℕ} [∀ 
   let pair := (Decoder.pair (Decoder.pair Decoder.bits Decoder.bits) Decoder.bits).decode word
   encProd (encProd encBits encBits) encBits (pair.1, scaleShiftWord q t mCoeffs pair.2)
 
-/-- `evalKeyScaleShiftWord` realizes `scaleShiftSample` inside `encodeEvalAndSample`. -/
-theorem evalKeyScaleShiftWord_encodeEvalAndSample {d q t ℓ : ℕ} [NeZero q]
+private theorem evalKeyScaleShiftWord_encodeEvalAndSample {d q t ℓ : ℕ} [NeZero q]
     (m : Negacyclic (ZMod t) d) (evk : EvalKeyPair d q ℓ)
     (p : Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q)) :
     evalKeyScaleShiftWord q t (coeffResidues (castPoly (q := q) (centerLiftPoly m)))
