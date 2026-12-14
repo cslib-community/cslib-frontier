@@ -199,6 +199,7 @@ import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut
 import CslibFrontierResults.Entries.StateComplexityStar
 import CslibFrontierResults.Entries.LupanovFormula
+import CslibFrontierResults.Entries.RegularCodeDecidability
 import CslibFrontierResults.Entries.RuzsaTriangle
 import CslibFrontierResults.Entries.KhinchinFlatness
 import CslibFrontierResults.Entries.CombinatoricsCodesQuantum
