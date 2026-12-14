@@ -45,8 +45,9 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   constructors, list projection, and allocated bit space.
 * `Cslib.WordRAM.AddressSpace.read?`, `Cslib.WordRAM.AddressSpace.write?`,
   `Cslib.WordRAM.AddressSpace.push?`, `Cslib.WordRAM.AddressSpace.pop?`,
-  `Cslib.WordRAM.AddressSpace.slice`: pure bounds- and width-checked address space operations and
-  contiguous slice extraction.
+  `Cslib.WordRAM.AddressSpace.slice`, `Cslib.WordRAM.AddressSpace.dropBank`,
+  `Cslib.WordRAM.AddressSpace.appendWords`: pure bounds- and width-checked address space operations,
+  contiguous slice extraction, prefix dropping, and suffix appending.
 * `Cslib.WordRAM.AddressSpaceSig`, `Cslib.WordRAM.AddressSpaceStore`,
   `Cslib.WordRAM.AddressSpaceStore.Bounded`: indexed families of address space capabilities and
   address spaces.
@@ -60,8 +61,10 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   round-trip correspondence between `List ℕ` and zero-above-frontier address spaces of a given
   width.
 * `Cslib.WordRAM.AddressSpace.Bounded.write?`, `Cslib.WordRAM.AddressSpace.Bounded.push?`,
-  `Cslib.WordRAM.AddressSpace.Bounded.pop?`, `Cslib.WordRAM.AddressSpace.Bounded.slice`:
-  preservation of `AddressSpace.Bounded` across writes, single-cell pushes, pops, and slices.
+  `Cslib.WordRAM.AddressSpace.Bounded.pop?`, `Cslib.WordRAM.AddressSpace.Bounded.slice`,
+  `Cslib.WordRAM.AddressSpace.appendWords_nil`, `Cslib.WordRAM.AddressSpace.appendWords_bounded`:
+  preservation of `AddressSpace.Bounded` across writes, single-cell pushes, pops, slices, and
+  suffix appends, plus the empty-suffix identity for zero-above-frontier address spaces.
 * `Cslib.WordRAM.AddressSpace.read?_write?_self`, `Cslib.WordRAM.AddressSpace.read?_write?_ne`,
   `Cslib.WordRAM.AddressSpace.read?_push?_ne`, `Cslib.WordRAM.AddressSpace.read?_push?_self`,
   `Cslib.WordRAM.AddressSpace.pop?_push?`, `Cslib.WordRAM.AddressSpace.read?_slice`:
@@ -245,6 +248,20 @@ at or above `t.frontier` are neither materialized as live entries nor read from 
   ⟨t.width, min len (t.frontier - base),
     fun i => if i < len ∧ base + i < t.frontier then t.mem (base + i) else 0⟩
 
+/-- Drop an `r`-cell prefix from `b`, shifting cells at `a + r` back to `a` and preserving
+`b.width`. -/
+@[expose] def dropBank (r : ℕ) (b : AddressSpace) : AddressSpace :=
+  ⟨b.width, b.frontier - r, fun a => b.mem (a + r)⟩
+
+/-- Append `xs` immediately after `b.frontier`, preserving `b.width` and zero-filling beyond
+`b.frontier + xs.length`. Unlike `ofList b.width (b.toList ++ xs)`, this gives definitional
+`frontier = b.frontier + xs.length` and `O(1)` lookup on `b`'s cells; unlike
+`RegisterReduce.appendZeros`, it accepts arbitrary suffix words and zero-fills above
+`b.frontier + xs.length` rather than keeping `b.mem`. -/
+@[expose] def appendWords (b : AddressSpace) (xs : List ℕ) : AddressSpace :=
+  ⟨b.width, b.frontier + xs.length,
+    fun a => if a < b.frontier then b.mem a else xs.getD (a - b.frontier) 0⟩
+
 /-! ### Interface characterizations -/
 
 /-- The empty address space of any width is bounded. -/
@@ -375,6 +392,29 @@ theorem Bounded.slice {t : AddressSpace} (ht : t.Bounded) (base len : ℕ) :
     simpa [hlt] using ht.1 (base + i) hlt.2
   · dsimp only [AddressSpace.slice] at hi ⊢
     simp [show ¬ (i < len ∧ base + i < t.frontier) by omega]
+
+/-- Appending the empty list leaves an address space that is zero at and above its frontier
+unchanged. -/
+theorem appendWords_nil {b : AddressSpace} (hzero : ∀ a, b.frontier ≤ a → b.mem a = 0) :
+    appendWords b [] = b :=
+  ext_of_zero_above
+    (fun _ ha => by simp [appendWords, show ¬_ < b.frontier from Nat.not_lt.mpr ha]) hzero rfl rfl
+    (fun _ ha => by simp [appendWords, show _ < b.frontier from ha])
+
+/-- `appendWords` preserves `AddressSpace.Bounded` when every appended word fits in `b.width` bits.
+-/
+theorem appendWords_bounded {b : AddressSpace} {xs : List ℕ}
+    (hb : b.Bounded) (hxs : ∀ v ∈ xs, Fits b.width v) :
+    (appendWords b xs).Bounded := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · dsimp only [appendWords] at ha ⊢
+    split_ifs with hlt
+    · exact hb.1 a hlt
+    · have hi : a - b.frontier < xs.length := by omega
+      simpa [List.getElem?_eq_getElem hi] using hxs xs[a - b.frontier] (List.getElem_mem hi)
+  · dsimp only [appendWords] at ha ⊢
+    simp [show ¬a < b.frontier by omega, List.getElem?_eq_none (show xs.length ≤ a - b.frontier
+      by omega)]
 
 /-- Reading back the cell just written by a successful `write?` yields the written value. -/
 theorem read?_write?_self {t t' : AddressSpace} {a v : ℕ} (h : t.write? a v = some t') :

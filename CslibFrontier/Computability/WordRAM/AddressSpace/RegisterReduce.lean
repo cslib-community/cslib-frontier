@@ -30,8 +30,8 @@ subtracts `r` from the returned index. Ports other than `t_park` are untouched b
 
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.dilation`: uniform `9`-step dilation bound.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.prependMem`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.prependBank`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.dropBank`: memory and bank prefix operations.
+  `Cslib.WordRAM.AddressSpace.RegisterReduce.prependBank`: memory and bank prefix insertion
+  (paired with `Cslib.WordRAM.AddressSpace.dropBank` for prefix removal).
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.embWith`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.emb`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.embCond`,
@@ -91,10 +91,6 @@ abbrev dilation : ℕ := 9
 /-- Prepend `regs` as an `r`-cell prefix of bank `b`, enlarging `frontier` by `r`. -/
 @[expose] def prependBank (regs : Fin r → ℕ) (b : AddressSpace) : AddressSpace :=
   ⟨b.width, b.frontier + r, prependMem regs b.mem⟩
-
-/-- Drop an `r`-cell prefix from bank `b`. -/
-@[expose] def dropBank (r : ℕ) (b : AddressSpace) : AddressSpace :=
-  ⟨b.width, b.frontier - r, fun a => b.mem (a + r)⟩
 
 /-- Embed `x` with scratch values `v0`, `v1`, parking `x.regs` at the front of `t_park`. -/
 @[expose] def embWith [DecidableEq ι] (t_park : ι) (v0 v1 : ℕ) (x : Data ι r) : Data ι 2 :=
