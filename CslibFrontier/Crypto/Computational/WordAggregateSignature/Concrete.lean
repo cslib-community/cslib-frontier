@@ -50,9 +50,7 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
    `appendHash_asig` from `S.ASIG` as an unregistered corollary. (Per `#5285`,
    `ComputesOracleInTimeOn` tracks halting steps and queries without bounding machine control-state
    or tape dimensions.)
-3. **Non-trivial `< 1` regimes and concrete forgery / sharpness witnesses:**
-   * `< 1` regime criteria (`appendHash_strongBinding_lt_one`,
-     `appendHash_strongBinding_birthday_lt_one`, `appendHash_asig_lt_one`).
+3. **Concrete forgery and sharpness witnesses:**
    * `0`-query `= 1` rogue-key attack bounds for `naiveBLS` and `(naiveBLS ...).appendHash`
      (`withinASIGQueries_rogueKeyForger`, `appendHashRogueKeyForger`,
      `not_succWithin_asigGame_naiveBLS`, `not_asig_appendHash_naiveBLS`): appending a
@@ -711,107 +709,7 @@ end AppendHashASIG
 
 section RegimesAndWitnesses
 
-/-! ### `< 1` regimes and concrete forgery / sharpness witnesses -/
-
-/-- Non-trivial `< 1` regime for finite-control strong binding of `appendHash`: whenever the
-collision-resistance bound `ε_CR` evaluates strictly below `1` on the lifted control profile
-`appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B`, every
-`WithinSBAdversaryControl n B` adversary fails to win with probability `1`. -/
-theorem appendHash_strongBinding_lt_one (S : WordAggregateSignatureScheme)
-    {Param : Type} {Digest : Param → Type} [∀ d, DecidableEq (Digest d)]
-    (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
-    (encDigest : (d : Param) → Digest d ↪ List Bool)
-    (setupH : ℕ → ProbComp Param) (hsetupH : IsPPTOn encUnary encParam setupH)
-    (H : (d : Param) → List Bool → Digest d)
-    (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
-      (encProd encParam encBits) encBits)
-    {ε_CR : ℕ → ControlProfile → ℝ≥0}
-    (hCR : Game.SuccWithin
-      (collisionGameFor (fun m => ProbComp.eval (setupH m)) H (fun _ _ _ => true))
-      (WithinCollisionControl encParam) ε_CR) :
-    ∃ kGlue sGlue cPrep dPrep cPost dPost : ℕ,
-      1 ≤ cPrep ∧ 1 ≤ dPrep ∧ 1 ≤ cPost ∧ 1 ≤ dPost ∧
-      ∀ (n : ℕ) (B : ControlProfile),
-        ε_CR n (appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B) < 1 →
-        ∀ adversary : SBAdversary, WithinSBAdversaryControl n B adversary →
-          Game.succProbability (ProbComp.eval
-            ((S.appendHash encParam decParam encDigest setupH hsetupH H hH).sbAsigGame
-              adversary n)) < 1 := by
-  obtain ⟨kGlue, sGlue, cPrep, dPrep, cPost, dPost, hcP, hdP, hcQ, hdQ, hSB⟩ :=
-    appendHash_strongBinding_controlWithin S encParam decParam encDigest setupH hsetupH H hH hCR
-  exact ⟨kGlue, sGlue, cPrep, dPrep, cPost, dPost, hcP, hdP, hcQ, hdQ,
-    fun n B hlt adversary hA => (hSB n B adversary hA).trans_lt hlt⟩
-
-/-- Non-trivial `< 1` regime for finite-control strong binding of `appendHash` under a
-birthday-style collision bound `(qH n B).choose 2 / 2 ^ (ℓ n) + ε₀ n B`: whenever the lifted bound
-at `appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B` is `< 1`, every
-`WithinSBAdversaryControl n B` adversary fails to win with probability `1`. -/
-theorem appendHash_strongBinding_birthday_lt_one (S : WordAggregateSignatureScheme)
-    {Param : Type} {Digest : Param → Type} [∀ d, DecidableEq (Digest d)]
-    (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
-    (encDigest : (d : Param) → Digest d ↪ List Bool)
-    (setupH : ℕ → ProbComp Param) (hsetupH : IsPPTOn encUnary encParam setupH)
-    (H : (d : Param) → List Bool → Digest d)
-    (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
-      (encProd encParam encBits) encBits)
-    {qH : ℕ → ControlProfile → ℕ} {ℓ : ℕ → ℕ} {ε₀ : ℕ → ControlProfile → ℝ≥0}
-    (hCR : Game.SuccWithin
-      (collisionGameFor (fun m => ProbComp.eval (setupH m)) H (fun _ _ _ => true))
-      (WithinCollisionControl encParam)
-      (fun n B => ((qH n B).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ ℓ n + ε₀ n B)) :
-    ∃ kGlue sGlue cPrep dPrep cPost dPost : ℕ,
-      1 ≤ cPrep ∧ 1 ≤ dPrep ∧ 1 ≤ cPost ∧ 1 ≤ dPost ∧
-      ∀ (n : ℕ) (B : ControlProfile),
-        ((qH n (appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B)).choose 2 : ℝ≥0) /
-          (2 : ℝ≥0) ^ ℓ n +
-          ε₀ n (appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B) < 1 →
-        ∀ adversary : SBAdversary, WithinSBAdversaryControl n B adversary →
-          Game.succProbability (ProbComp.eval
-            ((S.appendHash encParam decParam encDigest setupH hsetupH H hH).sbAsigGame
-              adversary n)) < 1 :=
-  appendHash_strongBinding_lt_one S encParam decParam encDigest setupH hsetupH H hH hCR
-
-/-- Arithmetic criterion for the pure birthday collision term: whenever `qH.choose 2 < 2 ^ ℓ`,
-`(qH.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ ℓ < 1`. -/
-theorem birthday_div_two_pow_lt_one {qH ℓ : ℕ} (h : qH.choose 2 < 2 ^ ℓ) :
-    (qH.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ ℓ < 1 := by
-  have hpos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ ℓ := pow_pos (by norm_num) ℓ
-  rw [div_lt_one hpos]
-  exact_mod_cast h
-
-/-- Non-trivial `< 1` regime for `(t, q, ε)` ASIG of `appendHash`: whenever `ε` evaluates strictly
-below `1` on `appendHashASIGBudget c₁ d₁ c₂ d₂ c₃ d₃ B`, every `WithinASIGTimeAndQueries n B`
-forger has forgery probability strictly below `1`. -/
-theorem appendHash_asig_lt_one (S : WordAggregateSignatureScheme)
-    {Param : Type} {Digest : Param → Type}
-    (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
-    (encDigest : (d : Param) → Digest d ↪ List Bool)
-    (setupH : ℕ → ProbComp Param) (hsetupH : IsPPTOn encUnary encParam setupH)
-    (H : (d : Param) → List Bool → Digest d)
-    (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
-      (encProd encParam encBits) encBits)
-    {ε : ℕ → ASIGTimeQueryBudget → ℝ≥0}
-    (hS : Game.SuccWithin (fun A n => ProbComp.eval (S.asigGame A n)) WithinASIGTimeAndQueries ε) :
-    ∃ c₁ d₁ c₂ d₂ c₃ d₃ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧ 1 ≤ c₃ ∧ 1 ≤ d₃ ∧
-      ∀ (n : ℕ) (B : ASIGTimeQueryBudget),
-        ε n (appendHashASIGBudget c₁ d₁ c₂ d₂ c₃ d₃ B) < 1 →
-        ∀ adversary : ASIGForger, WithinASIGTimeAndQueries n B adversary →
-          Game.succProbability (ProbComp.eval
-            ((S.appendHash encParam decParam encDigest setupH hsetupH H hH).asigGame
-              adversary n)) < 1 := by
-  obtain ⟨c₁, d₁, c₂, d₂, c₃, d₃, hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, hASIG⟩ :=
-    appendHash_asig_succWithin_timeAndQueries S encParam decParam encDigest setupH hsetupH H hH hS
-  exact ⟨c₁, d₁, c₂, d₂, c₃, d₃, hc₁, hd₁, hc₂, hd₂, hc₃, hd₃,
-    fun n B hlt adversary hA => (hASIG n B adversary hA).trans_lt hlt⟩
-
-/-- For every `PrimeOrderGroupFamily`, `1 / (F.order d : ℝ≥0) < 1` because group orders are prime
-(`≥ 2`). -/
-theorem one_div_order_lt_one (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    (1 : ℝ≥0) / (F.order d : ℝ≥0) < 1 := by
-  have h2 : 1 < F.order d := (F.prime_order d).one_lt
-  have hpos : (0 : ℝ≥0) < (F.order d : ℝ≥0) := by exact_mod_cast (F.prime_order d).pos
-  rw [div_lt_one hpos]
-  exact_mod_cast h2
+/-! ### Concrete forgery and sharpness witnesses -/
 
 /-! #### Zero-query rogue-key attacks on `naiveBLS` and `(naiveBLS ...).appendHash` -/
 

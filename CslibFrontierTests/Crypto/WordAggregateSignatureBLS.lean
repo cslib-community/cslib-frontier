@@ -424,7 +424,9 @@ private theorem concrete_collapsedHash_forgeries :
           ((naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
               computableInPolyTime_ofBitsHash).asigGame
             (naiveBLSCollapsedHashForger (fun _ => 3) [] [false]) 1)) = 1 :=
-  ⟨one_div_order_lt_one biDecodablePrimePairing.G₀ d7,
+  ⟨by
+      rw [div_lt_one (by exact_mod_cast (biDecodablePrimePairing.G₀.prime_order d7).pos)]
+      exact_mod_cast (biDecodablePrimePairing.G₀.prime_order d7).one_lt,
     fun _ => WordSignatureScheme.isQueryBounded_fixedPairForger (fun _ => 3) [] [false] 1 _,
     succProbability_eufCmaGame_blsBase_collapsed_eq_one biDecodablePrimePairing
       computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash

@@ -181,14 +181,14 @@ private theorem concrete_appendHash_asig_rejectAll :
   have hS : Game.SuccWithin (fun A n => ProbComp.eval (rejectAll.asigGame A n))
       WithinASIGTimeAndQueries (fun _ _ => 0) := fun A n _ _ => by
     simp [asigGame, rejectAll, Game.succProbability]
-  obtain ⟨c₁, d₁, c₂, d₂, c₃, d₃, hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, hlt⟩ :=
-    appendHash_asig_lt_one rejectAll encBits Decoder.bits (fun _ => encBits)
+  obtain ⟨c₁, d₁, c₂, d₂, c₃, d₃, hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, hle⟩ :=
+    appendHash_asig_succWithin_timeAndQueries rejectAll encBits Decoder.bits (fun _ => encBits)
       (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime hS
   refine ⟨appendHash_asig rejectAll encBits Decoder.bits (fun _ => encBits)
       (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime asig_rejectAll,
     fun adversary n q hq => withinASIGQueries_appendHashASIGForger _ _ adversary hq,
     c₁, d₁, c₂, d₂, c₃, d₃, hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, fun n B adversary hA =>
-      hlt n B (by norm_num) adversary hA⟩
+      (hle n B adversary hA).trans_lt (by norm_num)⟩
 
 /-- Concrete strong-binding finite-control transfer, birthday `< 1` regime, and asymptotic
 strong-binding recovery from any collision-resistant hash family. -/
@@ -218,11 +218,15 @@ private theorem concrete_appendHash_strongBinding_transfers
           ∀ adversary : SBAdversary, WithinSBAdversaryControl n B adversary →
             Game.succProbability (ProbComp.eval
               ((acceptAll.appendHash encParam decParam encDigest setupH hsetupH H hH).sbAsigGame
-                adversary n)) < 1 :=
-  ⟨appendHash_strongBinding acceptAll encParam decParam encDigest setupH hsetupH H hH hCR_asymp,
-    birthday_div_two_pow_lt_one (by decide : Nat.choose 4 2 < 2 ^ 8),
-    appendHash_strongBinding_birthday_lt_one acceptAll encParam decParam encDigest setupH hsetupH H
-      hH hCR⟩
+                adversary n)) < 1 := by
+  obtain ⟨kGlue, sGlue, cPrep, dPrep, cPost, dPost, hcP, hdP, hcQ, hdQ, hSB⟩ :=
+    appendHash_strongBinding_controlWithin acceptAll encParam decParam encDigest setupH hsetupH H
+      hH hCR
+  exact ⟨appendHash_strongBinding acceptAll encParam decParam encDigest setupH hsetupH H hH
+      hCR_asymp,
+    by rw [div_lt_one (by norm_num)]; exact_mod_cast (by decide : Nat.choose 4 2 < 2 ^ 8),
+    kGlue, sGlue, cPrep, dPrep, cPost, dPost, hcP, hdP, hcQ, hdQ,
+    fun n B hlt adversary hA => (hSB n B adversary hA).trans_lt hlt⟩
 
 /-- Concrete collision sharpness on `constantHash acceptAll`: `appendHashCollisionSBAdversary` is
 strict PPT, wins `sbAsigGame` with probability `1`, and refutes any `< 1` `SuccWithin` bound. -/
