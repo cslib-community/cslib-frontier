@@ -61,12 +61,15 @@ positive-definite matrices:
 
 ## Main results
 
-* `Matrix.HasFirstOrderExpansion.rankOne`, `Matrix.HasFirstOrderExpansion.unique`: rank-one
-  specialization and uniqueness of the symmetric first-order operator `Θ`.
-* `Matrix.isSymm_symmEstimator`, `Matrix.quad_symmEstimator_unitSum`,
-  `Matrix.abs_entry_le_of_quad_unitSum`, `Matrix.opNorm_toEuclideanCLM_le_of_abs_entry`,
-  `Matrix.HasFirstOrderExpansion.opNorm_symmEstimator_sub_le`: polarization identity and
-  finite-difference operator-norm recovery bound.
+* `Matrix.HasFirstOrderExpansion.nonneg_const`, `Matrix.HasFirstOrderExpansion.rankOne`,
+  `Matrix.HasFirstOrderExpansion.unique`: nonnegativity of the error constant, rank-one
+  specialization, and uniqueness of the symmetric first-order operator `Θ`.
+* `Matrix.unitSum_comm`, `Matrix.dotProduct_unitSum_self_le`, `Matrix.quad_unitSum`,
+  `Matrix.isSymm_symmEstimator`, `Matrix.quad_symmEstimator_unitSum`,
+  `Matrix.abs_entry_le_of_quad_unitSum`, `Matrix.abs_entry_le_of_quad_unitSum_of_le`,
+  `Matrix.opNorm_toEuclideanCLM_le_of_abs_entry`, `Matrix.abs_quad_le_of_abs_entry`,
+  `Matrix.HasFirstOrderExpansion.opNorm_symmEstimator_sub_le`: coordinate-pair polarization
+  identity, entrywise-to-quadratic bounds, and finite-difference operator-norm recovery.
 * `Matrix.abs_quad_le_opNorm_mul_dotProduct`,
   `Matrix.IsSymm.smul_one_le_of_opNorm_sub_le`,
   `Matrix.IsSymm.le_neg_smul_one_of_opNorm_sub_le`,
@@ -115,6 +118,20 @@ private theorem single_dotProduct_mulVec_single {ι : Type*} [Fintype ι] [Decid
     (A : Matrix ι ι ℝ) (i j : ι) :
     Pi.single i (1 : ℝ) ⬝ᵥ (A *ᵥ Pi.single j 1) = A i j := by
   simp [dotProduct, mulVec, Pi.single_apply]
+
+/-- On any nonempty finite index type, the quadratic error constant `C` of a first-order PSD
+expansion is nonnegative. -/
+theorem HasFirstOrderExpansion.nonneg_const {ι : Type*} [Fintype ι] [Nonempty ι]
+    {B : Matrix ι ι ℝ → ℝ} {Θ : Matrix ι ι ℝ} {C : ℝ} (h : HasFirstOrderExpansion B Θ C) :
+    0 ≤ C := by
+  have h1 := (abs_nonneg _).trans (h.2 (vecMulVec (fun _ => 1) (fun _ => 1))
+    (by simpa only [star_trivial] using posSemidef_vecMulVec_self_star (fun _ : ι => (1 : ℝ))))
+  rw [Matrix.trace_vecMulVec] at h1
+  have hdot : ((fun _ : ι => (1 : ℝ)) ⬝ᵥ fun _ => 1) = (Fintype.card ι : ℝ) := by
+    simp [dotProduct]
+  rw [hdot] at h1
+  have hpos : (0 : ℝ) < (Fintype.card ι : ℝ) ^ 2 := by positivity
+  nlinarith
 
 /-- Specialization of a first-order PSD expansion to scaled rank-one perturbations `c • z zᵀ`. -/
 theorem HasFirstOrderExpansion.rankOne {ι : Type*} [Fintype ι] {B : Matrix ι ι ℝ → ℝ}
@@ -173,6 +190,15 @@ theorem HasFirstOrderExpansion.unique {ι : Type*} [Fintype ι] {B : Matrix ι �
 @[expose] def unitSum {ι : Type*} [DecidableEq ι] (i j : ι) : ι → ℝ :=
   if i = j then Pi.single i 1 else Pi.single i 1 + Pi.single j 1
 
+/-- `unitSum` is symmetric in its two coordinate indices. -/
+theorem unitSum_comm {ι : Type*} [DecidableEq ι] (i j : ι) :
+    unitSum i j = unitSum j i := by
+  unfold unitSum
+  by_cases h : i = j
+  · subst h
+    rfl
+  · simp only [h, Ne.symm h, ↓reduceIte, add_comm]
+
 /-- Reconstruct a symmetric matrix from quadratic evaluations `ψ i j ≈ (unitSum i j)ᵀ Θ
 (unitSum i j)` ([AnthropicLattices2026P04], Algorithm 5.5 Step 3, p. 22). -/
 @[expose] noncomputable def symmEstimator {ι : Type*} [LinearOrder ι] (ψ : ι → ι → ℝ) :
@@ -191,7 +217,8 @@ theorem isSymm_symmEstimator {ι : Type*} [LinearOrder ι] (ψ : ι → ι → �
       max_comm]
     ring
 
-private theorem dotProduct_unitSum_self_le {ι : Type*} [Fintype ι] [DecidableEq ι] (i j : ι) :
+/-- Every coordinate unit vector or coordinate-pair sum has squared Euclidean norm at most `2`. -/
+theorem dotProduct_unitSum_self_le {ι : Type*} [Fintype ι] [DecidableEq ι] (i j : ι) :
     unitSum i j ⬝ᵥ unitSum i j ≤ 2 := by
   unfold unitSum
   split_ifs with h
@@ -200,7 +227,9 @@ private theorem dotProduct_unitSum_self_le {ι : Type*} [Fintype ι] [DecidableE
       ↓reduceIte, mul_one, mul_zero, add_zero, zero_add]
     norm_num
 
-private theorem quad_unitSum {ι : Type*} [Fintype ι] [DecidableEq ι] {E : Matrix ι ι ℝ}
+/-- Polarization formula for a symmetric matrix evaluated on `unitSum i j`: equals `E i i` when
+`i = j` and `E i i + 2 * E i j + E j j` when `i ≠ j`. -/
+theorem quad_unitSum {ι : Type*} [Fintype ι] [DecidableEq ι] {E : Matrix ι ι ℝ}
     (hE : E.IsSymm) (i j : ι) :
     unitSum i j ⬝ᵥ (E *ᵥ unitSum i j) =
       if i = j then E i i else E i i + 2 * E i j + E j j := by
@@ -222,26 +251,35 @@ theorem quad_symmEstimator_unitSum {ι : Type*} [Fintype ι] [LinearOrder ι] (�
   · simp only [h, ↓reduceIte, symmEstimator, of_apply, min_eq_left hij, max_eq_right hij]
     ring
 
-/-- Entrywise bound on a symmetric matrix from its quadratic evaluations on `unitSum i j`
-(`i ≤ j`). -/
-theorem abs_entry_le_of_quad_unitSum {ι : Type*} [Fintype ι] [LinearOrder ι] {E : Matrix ι ι ℝ}
+/-- Entrywise bound on a symmetric matrix from its quadratic evaluations on all coordinate pairs
+`unitSum i j` (no linear order on `ι` required). -/
+theorem abs_entry_le_of_quad_unitSum {ι : Type*} [Fintype ι] [DecidableEq ι] {E : Matrix ι ι ℝ}
     (hE : E.IsSymm) {b : ℝ}
-    (h : ∀ i j : ι, i ≤ j → |unitSum i j ⬝ᵥ (E *ᵥ unitSum i j)| ≤ b) (i j : ι) :
+    (h : ∀ i j : ι, |unitSum i j ⬝ᵥ (E *ᵥ unitSum i j)| ≤ b) (i j : ι) :
     |E i j| ≤ 3 / 2 * b := by
   have hdiag (k : ι) : |E k k| ≤ b := by
-    simpa [quad_unitSum hE] using h k k le_rfl
-  have hlt {a c : ι} (hac : a < c) : |E a c| ≤ 3 / 2 * b := by
-    have hsum := h a c hac.le
+    simpa [quad_unitSum hE] using h k k
+  by_cases hij : i = j
+  · subst hij
+    linarith [hdiag i, abs_nonneg (E i i)]
+  · have hsum := h i j
     rw [quad_unitSum hE] at hsum
-    simp only [hac.ne, ↓reduceIte, abs_le] at hsum
-    have ha := abs_le.mp (hdiag a)
-    have hc := abs_le.mp (hdiag c)
+    simp only [hij, ↓reduceIte, abs_le] at hsum
+    have hi := abs_le.mp (hdiag i)
+    have hj := abs_le.mp (hdiag j)
     exact abs_le.mpr ⟨by linarith, by linarith⟩
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · exact hlt hij
-  · linarith [hdiag i, abs_nonneg (E i i)]
-  · rw [hE.apply j i]
-    exact hlt hji
+
+/-- Entrywise bound on a symmetric matrix from its upper-triangular quadratic evaluations on
+`unitSum i j` (`i ≤ j`). -/
+theorem abs_entry_le_of_quad_unitSum_of_le {ι : Type*} [Fintype ι] [LinearOrder ι]
+    {E : Matrix ι ι ℝ} (hE : E.IsSymm) {b : ℝ}
+    (h : ∀ i j : ι, i ≤ j → |unitSum i j ⬝ᵥ (E *ᵥ unitSum i j)| ≤ b) (i j : ι) :
+    |E i j| ≤ 3 / 2 * b :=
+  abs_entry_le_of_quad_unitSum hE (fun a c => by
+    rcases le_total a c with hac | hca
+    · exact h a c hac
+    · rw [unitSum_comm]
+      exact h c a hca) i j
 
 /-- An entrywise bound `|E i j| ≤ b` on a finite real matrix implies Euclidean operator norm at
 most `|ι| * b` (via Schur's test `Matrix.opNorm_toEuclideanCLM_le_sqrt`). -/
@@ -266,7 +304,7 @@ for `i ≤ j`, `symmEstimator` recovers `Θ` to Euclidean operator-norm error at
 `|ι| * (6 * C * δ + 6 * ε / δ)`. -/
 theorem HasFirstOrderExpansion.opNorm_symmEstimator_sub_le {ι : Type*} [Fintype ι] [LinearOrder ι]
     {B : Matrix ι ι ℝ → ℝ} {Θ : Matrix ι ι ℝ} {C δ ε b₀ : ℝ}
-    (hB : HasFirstOrderExpansion B Θ C) (hC : 0 ≤ C) (hδ : 0 < δ)
+    (hB : HasFirstOrderExpansion B Θ C) (hδ : 0 < δ)
     (hb₀ : |b₀ - B 0| ≤ 2 * ε) {b : ι → ι → ℝ}
     (hb : ∀ i j : ι, i ≤ j →
       |b i j - B (δ • vecMulVec (unitSum i j) (unitSum i j))| ≤ 2 * ε) :
@@ -278,6 +316,7 @@ theorem HasFirstOrderExpansion.opNorm_symmEstimator_sub_le {ι : Type*} [Fintype
   have hquad : ∀ i j : ι, i ≤ j →
       |unitSum i j ⬝ᵥ ((Θhat - Θ) *ᵥ unitSum i j)| ≤ 4 * C * δ + 4 * ε / δ := by
     intro i j hij
+    have hC : 0 ≤ C := @HasFirstOrderExpansion.nonneg_const _ _ ⟨i⟩ _ _ _ hB
     rw [sub_mulVec, dotProduct_sub, quad_symmEstimator_unitSum _ hij]
     have h1 := abs_le.mp (hb i j hij)
     have h0 := abs_le.mp hb₀
@@ -300,7 +339,7 @@ theorem HasFirstOrderExpansion.opNorm_symmEstimator_sub_le {ι : Type*} [Fintype
             field_simp
             ring
   have hentry : ∀ i j : ι, |(Θhat - Θ) i j| ≤ 6 * C * δ + 6 * ε / δ := fun i j =>
-    (abs_entry_le_of_quad_unitSum ((isSymm_symmEstimator _).sub hB.1) hquad i j).trans_eq
+    (abs_entry_le_of_quad_unitSum_of_le ((isSymm_symmEstimator _).sub hB.1) hquad i j).trans_eq
       (by ring)
   exact ⟨hentry, opNorm_toEuclideanCLM_le_of_abs_entry hentry⟩
 
@@ -330,6 +369,16 @@ theorem abs_quad_le_opNorm_mul_dotProduct {ι : Type*} [Fintype ι] [DecidableEq
     _ ≤ ‖u‖ * (‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * ‖u‖) :=
         mul_le_mul_of_nonneg_left ((Matrix.toEuclideanCLM (𝕜 := ℝ) E).le_opNorm u) (norm_nonneg u)
     _ = ‖Matrix.toEuclideanCLM (𝕜 := ℝ) E‖ * ‖u‖ ^ 2 := by ring
+
+/-- Entrywise bound to quadratic-form bound: if `|E i j| ≤ b` for all `i, j`, then
+`|z ⬝ᵥ (E *ᵥ z)| ≤ |ι| * b * (z ⬝ᵥ z)`. -/
+theorem abs_quad_le_of_abs_entry {ι : Type*} [Fintype ι]
+    {E : Matrix ι ι ℝ} {b : ℝ} (h : ∀ i j : ι, |E i j| ≤ b) (z : ι → ℝ) :
+    |z ⬝ᵥ (E *ᵥ z)| ≤ (Fintype.card ι : ℝ) * b * (z ⬝ᵥ z) :=
+  open scoped Classical in
+  (abs_quad_le_opNorm_mul_dotProduct E z).trans
+    (mul_le_mul_of_nonneg_right (opNorm_toEuclideanCLM_le_of_abs_entry h)
+      (Finset.sum_nonneg fun _ _ => mul_self_nonneg _))
 
 /-- Lower definiteness transfer under Euclidean operator-norm perturbation
 ([AnthropicLattices2026P04], Proposition 5.6(a), p. 22). -/
@@ -368,13 +417,6 @@ theorem IsSymm.le_neg_smul_one_of_opNorm_sub_le {ι : Type*} [Fintype ι] [Decid
   simp only [star_trivial, sub_mulVec, neg_mulVec, smul_mulVec, one_mulVec, dotProduct_sub,
     dotProduct_neg, dotProduct_smul, smul_eq_mul] at h1 h3 ⊢
   linarith
-
-private theorem isHermitian_smul_one_le_iff_le_eigenvalues {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {A : Matrix ι ι ℝ} (hA : A.IsHermitian) {τ : ℝ} :
-    τ • (1 : Matrix ι ι ℝ) ≤ A ↔ ∀ i : ι, τ ≤ hA.eigenvalues i := by
-  rw [← Algebra.algebraMap_eq_smul_one,
-    algebraMap_le_iff_le_spectrum (ha := hA.isSelfAdjoint),
-    hA.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range]
 
 private theorem eigenvector_dotProduct {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (i j : ι) :
@@ -433,7 +475,7 @@ theorem IsSymm.exists_flat_direction_of_not_definite {ι : Type*} [Fintype ι] [
       simpa using hi
   · push Not at hmid
     have hnot_lo : ¬(∀ i : ι, τ ≤ hH.eigenvalues i) := fun hall =>
-      hnot (Or.inl ((isHermitian_smul_one_le_iff_le_eigenvalues hH).mpr hall))
+      hnot (Or.inl (hH.smul_one_le_iff_le_eigenvalues.mpr hall))
     have hnot_hi : ¬(∀ i : ι, hH.eigenvalues i ≤ -τ) := fun hall => by
       refine hnot (Or.inr ?_)
       rw [← neg_smul]
