@@ -502,33 +502,72 @@ example : Unit := by
     Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
 
 -- Direct `budget_id` goal resolves an outer budget metavariable `?S` cleanly without mutating
--- unrelated outer `lctx` metavariables (`decl.type`/`decl.value?`).
+-- unrelated outer `lctx` metavariables (`decl.type`, `decl.value?`, or `let`-bound `Prop` aliases).
 example : Unit := by
   run_tac do
     let mProp ← Lean.Meta.mkFreshExprMVar (some (Lean.mkSort 0))
+    let mLetProp ← Lean.Meta.mkFreshExprMVar (some (Lean.mkSort 0))
     let mNat ← Lean.Meta.mkFreshExprMVar (some (Lean.mkConst ``Nat))
     let sTy ← Lean.Elab.Term.elabTerm (← `(ℕ → ℕ)) none
     Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
     let mInfS ← Lean.Meta.mkFreshExprMVar (some sTy)
     Lean.Meta.withLocalDeclD `hOuterProp mProp fun _ =>
-      Lean.Meta.withLetDecl `letOuterNat (Lean.mkConst ``Nat) mNat fun _ => do
-        let idFnTy ← Lean.Elab.Term.elabTerm
-          (← `(ComputableInSpace (fun n : ℕ => n) encNat encNat)) none
-        Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
-        let gInf ← Lean.Meta.mkFreshExprMVar (some (Lean.mkApp idFnTy mInfS))
-        let saved ← Lean.Elab.Tactic.getGoals
-        Lean.Elab.Tactic.setGoals [gInf.mvarId!]
-        Lean.Elab.Tactic.evalTactic (← `(tactic| space))
-        Lean.Elab.Tactic.setGoals saved
-        unless ← mInfS.mvarId!.isAssigned do
-          throwError "expected direct budget_id goal to resolve ?S"
-        let pf ← Lean.instantiateMVars gInf
-        if pf.hasExprMVar || pf.hasLevelMVar then
-          throwError "direct budget_id proof left unresolved metavariables"
-        if ← mProp.mvarId!.isAssigned then
-          throwError "budget inference mutated unrelated outer mvar in lctx decl.type"
-        if ← mNat.mvarId!.isAssigned then
-          throwError "budget inference mutated unrelated outer mvar in lctx decl.value?"
+      Lean.Meta.withLetDecl `P (Lean.mkSort 0) mLetProp fun pFVar =>
+        Lean.Meta.withLetDecl `P2 (Lean.mkSort 0) pFVar fun p2FVar =>
+          Lean.Meta.withLocalDeclD `hLetProp p2FVar fun _ =>
+            Lean.Meta.withLetDecl `letOuterNat (Lean.mkConst ``Nat) mNat fun _ => do
+              let idFnTy ← Lean.Elab.Term.elabTerm
+                (← `(ComputableInSpace (fun n : ℕ => n) encNat encNat)) none
+              Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+              let gInf ← Lean.Meta.mkFreshExprMVar (some (Lean.mkApp idFnTy mInfS))
+              let saved ← Lean.Elab.Tactic.getGoals
+              Lean.Elab.Tactic.setGoals [gInf.mvarId!]
+              Lean.Elab.Tactic.evalTactic (← `(tactic| space))
+              Lean.Elab.Tactic.setGoals saved
+              unless ← mInfS.mvarId!.isAssigned do
+                throwError "expected direct budget_id goal to resolve ?S"
+              let pf ← Lean.instantiateMVars gInf
+              if pf.hasExprMVar || pf.hasLevelMVar then
+                throwError "direct budget_id proof left unresolved metavariables"
+              if ← mProp.mvarId!.isAssigned then
+                throwError "budget inference mutated unrelated outer mvar in lctx decl.type"
+              if ← mLetProp.mvarId!.isAssigned then
+                throwError "budget inference mutated let-bound outer mvar via P/P2 alias"
+              if ← mNat.mvarId!.isAssigned then
+                throwError "budget inference mutated unrelated outer mvar in lctx decl.value?"
     Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
+
+-- `autoParam` side condition discharged directly via its tactic script, and failing `autoParam`
+-- rolls back cleanly.
+example (f : ℕ → ℕ)
+    (_hf : ((_ : 1 + 1 = 2 := by omega) →
+      ComputableInSpace f encNat encNat (fun n => (encNat n).length))) :
+    ComputableInSpace (fun n => f n + 1) encNat encNat (fun n => (encNat n).length) := by
+  space
+
+example (f : ℕ → ℕ)
+    (_hf : ((_ : 1 = 2 := by omega) →
+      ComputableInSpace f encNat encNat (fun n => (encNat n).length))) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun n => f n + 1) encNat encNat (fun n => (encNat n).length) := by
+      space
+  trivial
+
+-- Universe-polymorphic `BigOLe.refl` (syntactic and reducible) and `BigOLe.of_le` (`omega`)
+-- discharged via `space` at concrete `Type 1` (`ULift.{1} ℕ`) and parametric `{α : Type u}`.
+example (f : ℕ → ℕ)
+    (_hf : ((fun x : ULift.{1} ℕ => x.down + 1) ≼ (fun x : ULift.{1} ℕ => x.down + 1)) →
+      ((fun x : ULift.{1} ℕ => (x.down, true).1 + 1) ≼ (fun x : ULift.{1} ℕ => x.down + 1)) →
+      ((fun x : ULift.{1} ℕ => x.down + 2) ≼ (fun x : ULift.{1} ℕ => 2 * x.down + 5)) →
+      ComputableInSpace f encNat encNat (fun n => (encNat n).length)) :
+    ComputableInSpace (fun n => f n + 1) encNat encNat (fun n => (encNat n).length) := by
+  space
+
+example {α : Type*} (g : α → ℕ) (f : ℕ → ℕ)
+    (_hf : ((fun a : α => (g a, true).1) ≼ g) →
+      ((fun a : α => g a + 2) ≼ (fun a : α => 2 * g a + 5)) →
+      ComputableInSpace f encNat encNat (fun n => (encNat n).length)) :
+    ComputableInSpace (fun n => f n + 1) encNat encNat (fun n => (encNat n).length) := by
+  space
 
 end SpaceTacticDischargerRegressions

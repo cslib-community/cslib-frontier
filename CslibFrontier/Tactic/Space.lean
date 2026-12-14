@@ -155,29 +155,11 @@ private def parseSpaceGoal? (target : Expr) : Option SpaceGoal := do
     budget := args[5]!
   }
 
-/-- Per-environment cache for the 4-lemma `dsimp` table (`Sum.elim`, `Sum.map`, `Option.elim`,
-`Option.map`) used on case-split branches. All four are closed imported core/Std definitions, so
-indexing them via `addDeclToUnfold` is invariant within a module; parallel proofs race idempotently
-and the extension exports no entries. -/
-private initialize branchDsimpThmsExt :
-    PersistentEnvExtension Empty Empty (Option (IO.Ref (Option SimpTheorems))) ←
-  registerPersistentEnvExtension {
-    mkInitial := pure none
-    addImportedFn := fun _ => some <$> IO.mkRef none
-    addEntryFn := fun cache _ => cache
-    exportEntriesFn := fun _ => #[] }
-
-private def getBranchDsimpThms : MetaM SimpTheorems := do
-  let cache? := branchDsimpThmsExt.getState (← getEnv)
-  if let some ref := cache? then
-    if let some thms ← ref.get then
-      return thms
-  let mut thms : SimpTheorems := {}
-  for n in #[``Sum.elim, ``Sum.map, ``Option.elim, ``Option.map] do
-    thms ← thms.addDeclToUnfold n
-  if let some ref := cache? then
-    ref.set (some thms)
-  return thms
+/-- `dsimp` theorem table (`Sum.elim`, `Sum.map`, `Option.elim`, `Option.map`) used on case-split
+branches. -/
+private def branchDsimpThms : SimpTheorems :=
+  #[``Sum.elim, ``Sum.map, ``Option.elim, ``Option.map].foldl
+    (init := {}) SimpTheorems.addDeclToUnfoldCore
 
 /-- Immutable per-invocation configuration shared across `fun_prop`, `dsimp`, and branch splits. -/
 private structure SpaceCtx where
@@ -208,14 +190,16 @@ private def tryBigORefl (reducible : Bool) (us : List Level) (α u v : Expr) :
   return none
 
 /-- Try closing `target` with a local declaration without mutating outer metavariables in
-`decl.type`, rolling back on failure. -/
-private def tryDeclAsTarget (reducible : Bool) (decl : LocalDecl) (target : Expr) :
-    MetaM (Option Expr) := do
+`decl.type` (including via `let`-bound metavariables in `mvarLets`), rolling back on failure. -/
+private def tryDeclAsTarget (reducible : Bool) (mvarLets : FVarIdSet) (decl : LocalDecl)
+    (target : Expr) : MetaM (Option Expr) := do
   let s ← saveState
   let declType ← instantiateMVars decl.type
   let check :=
     if reducible then withReducible (isDefEq declType target) else isDefEq declType target
-  let ok ← if declType.hasExprMVar || declType.hasLevelMVar then withNewMCtxDepth check else check
+  let declHasMVar := declType.hasExprMVar || declType.hasLevelMVar ||
+    (!mvarLets.isEmpty && declType.hasAnyFVar (mvarLets.contains ·))
+  let ok ← if declHasMVar then withNewMCtxDepth check else check
   if ok then
     if let some pf ← isClosedProof decl.toExpr then
       return some pf
@@ -232,8 +216,7 @@ private def tryBigOOmega (emptyDsimpCtx : Simp.Context) (us : List Level) (α u 
       withLocalDeclD `a α fun a => do
         let ua := stripBetaAnnotations (mkApp u a)
         let va := stripBetaAnnotations (mkApp v a)
-        let leTy := mkApp4 (mkConst ``LE.le [0]) (mkConst ``Nat) (mkConst ``instLENat) ua va
-        let (leTy', dsimpStats) ← Meta.dsimp leTy emptyDsimpCtx
+        let (leTy', dsimpStats) ← Meta.dsimp (mkNatLE ua va) emptyDsimpCtx
         Simp.reportDiag dsimpStats.diag
         let mvar ← mkFreshExprSyntheticOpaqueMVar leTy'
         let g := mvar.mvarId!
@@ -260,15 +243,42 @@ private def tryBigOOmega (emptyDsimpCtx : Simp.Context) (us : List Level) (α u 
   if pf?.isNone then s.restore
   return pf?
 
+/-- Try discharging an `autoParam α stx` side condition by evaluating its tactic syntax on
+`target.consumeTypeAnnotations`, rolling back on failure. -/
+private def tryAutoParam (target : Expr) : MetaM (Option Expr) := do
+  let some (.const tacticDecl ..) := target.consumeMData.getAutoParamTactic? | return none
+  let .ok tacticSyntax := evalSyntaxConstant (← getEnv) (← getOptions) tacticDecl | return none
+  let s ← saveState
+  let pf? ← try
+    let mvar ← mkFreshExprSyntheticOpaqueMVar target.consumeTypeAnnotations `space.autoParam
+    let runTac : TermElabM (Option Expr) :=
+      Term.withoutErrToSorry do
+        instantiateMVarDeclMVars mvar.mvarId!
+        let rem ← Term.withSynthesize (postpone := .no) do
+          Tactic.run mvar.mvarId!
+            (Tactic.withoutRecover (Tactic.evalTactic tacticSyntax *> Tactic.pruneSolvedGoals))
+        unless rem.isEmpty do return none
+        isClosedProof mvar
+    let (res?, _) ← runTac.run {} {}
+    pure res?
+  catch ex =>
+    if isFatalEx ex then throw ex
+    pure none
+  if pf?.isNone then s.restore
+  return pf?
+
 /-- Core side-condition discharger of `space`, run directly in `MetaM` inside `withEncodingGuard`:
-handles `optParam`, reducible local assumptions, reducible `BigOLe.refl`, pointwise `omega` via
-`BigOLe.of_le`, and default-transparency `BigOLe.refl`/assumptions while keeping primitive
-encodings folded (avoiding encoding-evaluation blowups and `Environment.synthCache` resets). -/
+handles `optParam`, `autoParam`, reducible local assumptions, reducible `BigOLe.refl`, pointwise
+`omega` via `BigOLe.of_le`, and default-transparency `BigOLe.refl`/assumptions while keeping
+primitive encodings folded (avoiding encoding-evaluation blowups and `Environment.synthCache`
+resets). -/
 private def spaceDischargeCore (emptyDsimpCtx : Simp.Context) (target : Expr)
     (targetHasMVar : Bool) : MetaM (Option Expr) := do
-  if let some val := target.getOptParamDefault? then
+  if let some val := target.consumeMData.getOptParamDefault? then
     if let some val ← isClosedProof val then
       return some val
+  if let some pf ← tryAutoParam target then
+    return some pf
   let bigO? ← matchBigO? target
   -- 1. O(1) syntactic or closed reducible reflexivity (handles `S ≼ S` without scanning `lctx`).
   if let some (us, α, u, v) := bigO? then
@@ -278,15 +288,22 @@ private def spaceDischargeCore (emptyDsimpCtx : Simp.Context) (target : Expr)
     if !u.hasExprMVar && !v.hasExprMVar then
       if let some pf ← tryBigORefl (reducible := true) us α u v then return some pf
   -- 2. Single-pass `lctx` filter + reducible local assumption.
+  let mut mvarLets : FVarIdSet := {}
   let mut cands : Array LocalDecl := #[]
   for decl in ← getLCtx do
+    if targetHasMVar then
+      if let some val := decl.value? then
+        let val ← instantiateMVars val
+        if val.hasExprMVar || val.hasLevelMVar ||
+            (!mvarLets.isEmpty && val.hasAnyFVar (mvarLets.contains ·)) then
+          mvarLets := mvarLets.insert decl.fvarId
     if decl.isImplementationDetail then continue
     if bigO?.isSome then
       unless ← mayMatchBigO decl.type do continue
     else
       unless ← withNewMCtxDepth (isProp decl.type) do continue
     cands := cands.push decl
-    if let some pf ← tryDeclAsTarget (reducible := true) decl target then return some pf
+    if let some pf ← tryDeclAsTarget (reducible := true) mvarLets decl target then return some pf
   if let some (us, α, u, v) := bigO? then
     -- 2b. Reducible reflexivity when the goal itself has a metavariable (e.g., inferred budget).
     if u.hasExprMVar || v.hasExprMVar then
@@ -306,12 +323,13 @@ private def spaceDischargeCore (emptyDsimpCtx : Simp.Context) (target : Expr)
             if ← clash ua u' then pure false else pure !(← clash va v')
           | none => pure true
         if ok then
-          if let some pf ← tryDeclAsTarget (reducible := false) decl target then return some pf
+          if let some pf ← tryDeclAsTarget (reducible := false) mvarLets decl target then
+            return some pf
       return none
   else
     -- Non-`BigOLe` default-transparency local assumption.
     for decl in cands do
-      if let some pf ← tryDeclAsTarget (reducible := false) decl target then return some pf
+      if let some pf ← tryDeclAsTarget (reducible := false) mvarLets decl target then return some pf
     return none
 
 private def spaceDischarge (emptyDsimpCtx : Simp.Context) (target : Expr) :
@@ -582,9 +600,8 @@ private def inputEncodingBranchRules (goal : MVarId) (encIn : Expr) : MetaM (Arr
 private def finishBranches (sctx : SpaceCtx) (solveSubgoal : TacticM Unit) (goals : List MVarId) :
     TacticM Unit := do
   if goals.isEmpty then setGoals []; return
-  let branchThms ← getBranchDsimpThms
   let branchCtx ← Simp.mkContext (config := { failIfUnchanged := false })
-    (simpTheorems := #[branchThms]) (congrTheorems := sctx.congrTheorems)
+    (simpTheorems := #[branchDsimpThms]) (congrTheorems := sctx.congrTheorems)
   for subgoal in goals do
     if ← subgoal.isAssigned then continue
     let subgoal ← try
