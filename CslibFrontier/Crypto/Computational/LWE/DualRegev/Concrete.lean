@@ -31,8 +31,9 @@ of [GentryPeikertVaikuntanathan2008] via [Peikert2016], Section 5.2.2) with:
 
 * **Finite-control concrete IND-CPA transfers:** tracks exact
   machine-dimension overheads `(kGlue, sGlue, c, d)` for `DualRegev.lweDistinguisher` via
-  `Encryption.exists_twoStageWrapper_controlTime` (`exists_withinControlProfile_lweDistinguisher`,
-  `exists_withinLWEControl_lweDistinguisher`), lifts word-level (`WithinDistinguisherControl`) and
+  `Encryption.exists_twoStageWrapper_controlTime`
+  (`exists_withinControlProfile_lweDistinguisher`), lifts word-level
+  (`WithinDistinguisherControl`) and
   typed (`LWE.WithinLWEControl`) finite-control concrete `(m + 1)`-sample `DecisionLWE` bounds to
   `Encryption.WithinStageControl` and scalar `Encryption.WithinStageControlUpTo` concrete IND-CPA
   bounds with additive error `dualRegevConcreteError (n k) (m k) (w k) ε = 2 * ε + hidingError`,
@@ -203,23 +204,6 @@ theorem exists_withinControlProfile_lweDistinguisher {n m w : ℕ → ℕ}
     (h security adversary B hA).congr fun x => ?_⟩
   simp only [lweDistinguisher, lwePrepChoose, lweGlue, lwePrepGuess, lwePost,
     ProbComp.eval_bind, ProbComp.eval_pure]
-
-/-- Typed `LWE.WithinLWEControl` lift for
-`LWE.Distinguisher.ofWords (lweDistinguisher n m w adversary)` with the same fixed overheads
-`(kGlue, sGlue, c, d)`. -/
-theorem exists_withinLWEControl_lweDistinguisher {n m w : ℕ → ℕ}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (security : ℕ) (adversary : Encryption.Adversary) (B : StageControlProfile),
-        WithinStageControl encBool security B adversary →
-        LWE.WithinLWEControl n (fun k => m k + 1) w security
-          (twoStageWrapperControlProfile kGlue sGlue c d B)
-          (LWE.Distinguisher.ofWords (lweDistinguisher n m w adversary)) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := exists_withinControlProfile_lweDistinguisher hn hm hw
-  exact ⟨kGlue, sGlue, c, d, hc, hd, fun security adversary B hA =>
-    withinLWEControl_ofWords (h security adversary B hA)⟩
 
 end Timing
 
