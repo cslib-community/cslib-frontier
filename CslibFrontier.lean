@@ -3607,6 +3607,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Special
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivityFeketeAndLoewnerWhitney
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStackLoop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.AuxiliaryTape
+public import CslibFrontier.Crypto.Computational.HigherResiduosity.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Sum
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionNames
