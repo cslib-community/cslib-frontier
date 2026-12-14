@@ -346,7 +346,7 @@ private theorem rpProb_blockRestrict_mem {m n : ℕ} (p : ℝ) (i : Fin m)
       rfl
     · simp only [factor, hj, ↓reduceIte]
       exact sum_rpWeight p
-  simp [hfactor]
+  simp only [hfactor, Finset.prod_ite_eq', Finset.mem_univ, ↓reduceIte]
   rfl
 
 private theorem rpProb_exists_rowConst_le {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
