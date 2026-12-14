@@ -14337,6 +14337,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.LayeredRea
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParameters
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.TablePowerSorting
 public import CslibFrontier.Computability.Communication.WeaklyUnbounded
 public import CslibFrontier.Computability.Circuit.Arithmetic.Word
 public import CslibFrontier.Probability.KLocality.Triple
