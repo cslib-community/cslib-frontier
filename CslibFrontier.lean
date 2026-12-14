@@ -11795,6 +11795,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Universa
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Approximate
 public import CslibFrontier.Computability.Circuit.Quantum.ParityHalvingAC0.AC0Ceiling
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
+public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
 public import CslibFrontier.Computability.PCP.TwoProverGame.NaimarkAgreement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.IndexedReplay
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
