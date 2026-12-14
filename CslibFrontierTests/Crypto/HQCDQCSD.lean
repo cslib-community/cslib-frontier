@@ -9,9 +9,7 @@ module
 public import CslibFrontier.Crypto.Computational.HQC.DQCSD
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.BitString.Parity
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Product
 import CslibFrontierTests.Crypto.NativeQuantumIndistinguishability
 import Mathlib.Data.Fin.VecNotation
 
