@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
-public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.Dist
-import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Union
 
@@ -19,9 +17,10 @@ import CslibFrontier.Probability.PMF.Union
 
 Connects fixed-memory `compileCodeRand_execCodeDistBounded` to
 flat-program execution on `(compileCodeRand isExact C a c).program out`, establishing
-fault-freedom, almost-sure halting, expected time and `expectedRandCalls` bounds, constant packed
-frontier `base + packedWords S w₁ w₂`, and exact zero-bias halting probabilities on every
-`bidirHaltedFiber`.
+fault-freedom, almost-sure halting, expected time and `expectedRandCalls` bounds, and exact
+zero-bias halting probabilities on every `bidirHaltedFiber`. Strict
+`< base + packedWords S w₁ w₂` memory-access safety is carried directly by
+`compileCodeRand_execCodeDistBounded`.
 
 ## Main results
 
@@ -33,7 +32,6 @@ public section
 namespace Cslib.WordRAM.WordSize
 
 open Cslib.WordRAM
-open Cslib.WordRAM.Resizable
 open scoped ENNReal
 
 private theorem evalRand_fiber_le_of_lifted {C a r base S w₁ w₂ : ℕ}
@@ -83,16 +81,17 @@ private theorem evalRand_fiber_le_of_lifted {C a r base S w₁ w₂ : ℕ}
   · exact zero_le
 
 /-- Flat-program expected-time, `expectedRandCalls` (bounded by `T_tgt` via
-`expectedRandCalls_le_expectedTime`), strict packed-memory safety, almost-sure halting, and exact
-zero-bias halting-distribution theorem for full `ExecCodeDistBounded` derivations (including
-`Code.loopUntil` and unbounded `loop_geometric` retry loops), valid for every `a : ℕ`. -/
+`expectedRandCalls_le_expectedTime`), fault-freedom, almost-sure halting, and exact zero-bias
+halting-distribution theorem for full `ExecCodeDistBounded` derivations (including
+`Code.loopUntil` and unbounded `loop_geometric` retry loops), valid for every `a : ℕ`. Strict
+`< base + packedWords S w₁ w₂` memory-access safety is carried directly by
+`compileCodeRand_execCodeDistBounded`. -/
 theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
     {c : Code (wordBasis isExact) r} {src : Data r} {tgt : Data (randBidirRegs r C a)}
     {μ_src : PMF (Data r)} {T_src : ℝ≥0∞} (out : Fin (randBidirRegs r C a)) (htb : tgt.Bounded w₂)
     (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src (tgt.comap (Fin.castAdd r)))
     (h : ExecCodeDistBounded w₁ S c src μ_src T_src) :
-    let L := base + packedWords S w₁ w₂
     let p := (compileCodeRand isExact C a c).program out
     let T_tgt : ℝ≥0∞ := (if w₁ ≤ w₂ then
         singleStepFactor * T_src + randBidirOverhead r C a
@@ -100,10 +99,6 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
       + 1
     RandFaultFree w₂ p ⟨0, tgt⟩ ∧
     AlmostSurelyHalts w₂ p ⟨0, tgt⟩ ∧
-    RDemonicFaultFree w₂ ((RCode.ofCode (compileCodeRand isExact C a c)).program out)
-      ⟨0, ⟨tgt.regs, tgt.mem, L⟩⟩ ∧
-    PeakFrontierLe w₂ L ((RCode.ofCode (compileCodeRand isExact C a c)).program out)
-      ⟨0, ⟨tgt.regs, tgt.mem, L⟩⟩ ∧
     expectedTime w₂ p ⟨0, tgt⟩ ≤ T_tgt ∧
     expectedRandCalls w₂ p ⟨0, tgt⟩ ≤ T_tgt ∧
     ∀ y : Data r,
@@ -114,8 +109,6 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
   let p := c'.program out
   obtain ⟨μ, hcd, hsup, hmap⟩ := compileCodeRand_execCodeDistBounded hw₂ hC hfit htb hrel h
   obtain ⟨hexp, hff, -, hhalted⟩ := hcd.toExecCodeDist.program_halts out
-  have hprog := (ExecRCodeDist.of_execCodeDistBounded
-    (x := ⟨tgt.regs, tgt.mem, base + packedWords S w₁ w₂⟩) le_rfl le_rfl hcd).toExecRProgramDist out
   have hfib_le := evalRand_fiber_le_of_lifted
     (fun z hz => ⟨(hsup z hz).1, (hsup z hz).2.1, (hsup z hz).2.2.2⟩) hmap hhalted
   have hdisj : Pairwise fun y₁ y₂ => Disjoint
@@ -132,7 +125,7 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
     (RandCfg.haltedSet _)
     (fun y => evalRand_toOuterMeasure_mono w₂ p _ fun _ ⟨v, d, h, _⟩ => ⟨v, d, h⟩)
     (fun y _ ⟨v, d, h, _⟩ => ⟨v, d, h⟩) hdisj hfib_le
-  exact ⟨hff, ⟨hff, hash⟩, hprog.faultFree, hprog.peakFrontierLe, hexp,
+  exact ⟨hff, ⟨hff, hash⟩, hexp,
     (expectedRandCalls_le_expectedTime w₂ p ⟨0, tgt⟩).trans hexp, heq_fib⟩
 
 end Cslib.WordRAM.WordSize

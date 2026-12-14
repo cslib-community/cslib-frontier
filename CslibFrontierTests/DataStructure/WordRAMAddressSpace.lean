@@ -46,6 +46,11 @@ declarations) exercising `CslibFrontier.DataStructure.WordRAM.AddressSpace`:
    shrinking (`5 -> 3`, `initFrontier = 1`, preserved packed frontier `2`), and
    `adjustObliviousSequence` `.full` shrinking (`5 -> 3`) with `.toStandard` and `seq_expected`
    on both `[]` and `[10, 2]`.
+5. Direct composition of `RegisterReduce` (`reduceStateTransition`, `reduceStateTransitionGrow`,
+   `reduceRandStateTransitionGrow`, `reduceObliviousSequenceGrow`) with `WordSize`
+   (`adjustStateTransition`, `adjustRandStateTransition`, `adjustObliviousSequence`) down to `2`
+   physical registers with no adapter module, including `.toStandard` transport and live shrinking
+   executions (`8 -> 7` and `12 -> 10`).
 -/
 
 namespace CslibFrontierTests.DataStructure.WordRAMAddressSpace
@@ -1491,5 +1496,228 @@ example (isExact : Bool) :
     ⟨ν₁, νf₁, T₁, hi₁, hex₁, hc₁, ht₁⟩⟩
 
 end RandomizedWordSize
+
+/-! ### Witness 5: Direct `RegisterReduce` and `WordSize` composition -/
+
+section WordSizeRegisterReduce
+
+open Cslib.WordRAM.RegisterReduce (exactAdditiveSimExact arity_le_two_exact)
+open Cslib.WordRAM.WordSize (oversampleCap packedWords wordBasis)
+open Cslib.DataStructure.WordRAM.AddressSpace.Randomized (CodeExecStore)
+open Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
+open Cslib.DataStructure.WordRAM.AddressSpace.WordSize
+
+private theorem ppf_shrink {b w₁ w₂ len : ℕ} (hle : w₂ ≤ w₁)
+    (h : Fits w₂ (b + packedWords len w₁ w₂)) : PackedPortFits b w₁ w₂ len :=
+  ⟨h, fun hlt => by omega⟩
+
+private abbrev exFixedSpec (w : ℕ) : StateTransitionSpec where
+  State := ℕ
+  Op := ℕ
+  Result _ := ℕ
+  valid _ o := Fits w o
+  step _ o s' a := s' = o ∧ a = o
+
+private def exFixedCode (isExact : Bool) : DSCode .fixed (wordBasis isExact) 2 where
+  initCode := .skip
+  opCode :=
+    .seq (.op (.load 1 .input 0)) <|
+    .seq (.op (.store .state rfl 0 1)) <|
+    .op (.store .output rfl 0 1)
+
+private theorem exFixed_step_exec (isExact : Bool) {w o : ℕ} {st : Cslib.WordRAM.AddressSpace}
+    (hb : st.Bounded) (hw : st.width = w) (hf : st.frontier = 1) (hv : Fits w o) :
+    ∃ y, CodeExecPeak w (exFixedCode isExact).opCode
+        (.init (callStore st (.ofList w [o]) w 1))
+        (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 1 1 1 p) 3 ∧
+      (y.addressSpaces .output).read? 0 = some o ∧
+      (y.addressSpaces .state).Bounded ∧ (y.addressSpaces .state).width = w ∧
+      (y.addressSpaces .state).frontier = 1 ∧ (y.addressSpaces .state).mem 0 = o := by
+  let σ := ThreeAddressSpaceSig (.readWrite .fixed)
+  let x0 : Data ThreeAddressSpacePort 2 := .init (callStore st (.ofList w [o]) w 1)
+  have hfr0 : ∀ p, (x0.addressSpaces p).frontier ≤ threeAddressSpacePeak 1 1 1 p := fun
+    | .state => hf.le | .input => le_rfl | .output => le_rfl
+  have e0 := CodeExecPeak.load (σ := σ) (B := wordBasis isExact) (x := x0)
+    (d := 1) (a := 0) (t := .input) (show 0 < 1 by decide) (show Fits w o from hv)
+  have e1 := CodeExecPeak.store (σ := σ) (B := wordBasis isExact) (w := w)
+    (x := x0.set 1 o) (t := .state) (ht := rfl) (a := 0) (s := 1)
+    (show 0 < st.frontier by omega) (show Fits st.width o from hw.symm ▸ hv)
+  have e2 := CodeExecPeak.store (σ := σ) (B := wordBasis isExact) (w := w)
+    (x := (x0.set 1 o).write .state 0 o) (t := .output) (ht := rfl) (a := 0) (s := 1)
+    (by simp [x0, Data.set, Data.init, callStore, threeAddressSpaceStore, packDSStore,
+      zeroAddressSpace])
+    (by simpa [x0, Data.set, Data.init, callStore, threeAddressSpaceStore, packDSStore,
+      zeroAddressSpace] using hv)
+  let y := ((x0.set 1 o).write .state 0 o).write .output 0 o
+  have h12 := CodeExecPeak.seq_eq_same e1 (fun _ => by rw [Data.write_frontier]) e2
+  obtain ⟨hb', hw', hf', hm', hd'⟩ :=
+    (exRand_op_store .fixed isExact hb hw hf hv).2 ⟨o, Nat.lt_succ_self o⟩
+  have hy : y.addressSpaces = exRandPost st w o o := by
+    simp [y, exRandPost, x0, Data.write, Data.setAddressSpace, Data.set]
+  refine ⟨y, (CodeExecPeak.seq_eq_same e0 (fun _ => le_rfl) h12).mono
+    (fun _ _ ⟨hz, hp⟩ => ⟨by simpa [y, x0, Data.set, Data.init] using hz,
+      fun p => by simpa only [hp p, Data.write_frontier, Data.set] using hfr0 p⟩) le_rfl,
+    hy ▸ hd', hy ▸ hb', hy ▸ hw', hy ▸ hf', hy ▸ hm'⟩
+
+private abbrev exFixedCert (isExact : Bool) (w : ℕ) :
+    StateTransitionImpl (exFixedCode isExact) (exFixedSpec w) w w 0 where
+  spaceBound _ := 1
+  peakSpaceBound _ _ := 1
+  initFrontier := 1
+  initPeak := 1
+  initTime := 0
+  charge _ _ := 3
+  rep s st := st.Bounded ∧ st.width = w ∧ st.frontier = 1 ∧ st.mem 0 = s
+  initInput := .empty w
+  encodeOp o := .ofList w [o]
+  outLen _ := 1
+  decodeOp _ out := out.read? 0
+  initInput_bounded := Cslib.WordRAM.AddressSpace.bounded_empty w
+  encodeOp_bounded _ hv := Cslib.WordRAM.AddressSpace.bounded_ofList_iff.mpr fun _ hx =>
+    List.mem_singleton.mp hx ▸ hv
+  bounded hr := ⟨hr.1, hr.2.1⟩
+  frontier_le hr := hr.2.2.1.le
+  init_exec _ := ⟨callStore (zeroAddressSpace w 1) (.empty w) w 0,
+    .halt rfl ⟨rfl, fun p => by cases p <;> exact le_rfl⟩,
+    ⟨bounded_zeroAddressSpace w 1, rfl, rfl, rfl⟩, le_rfl⟩
+  step_exec o hr hv _ :=
+    let ⟨y, he, hd, hb', hw', hf', hm'⟩ := exFixed_step_exec isExact hr.1 hr.2.1 hr.2.2.1 hv
+    ⟨y.addressSpaces, o, o, 3,
+      he.program_halts.mono (fun _ _ ⟨_, hs, rfl, hp⟩ => ⟨hs.symm, hp⟩) le_rfl,
+      ⟨rfl, rfl⟩, hd, ⟨hb', hw', hf', hm'⟩, le_rfl⟩
+
+example (isExact : Bool) :
+    let P : DSCode .fixed .exact 2 :=
+      reduceDSCode exactAdditiveSimExact (adjustDSCode isExact 2 (exFixedCode isExact))
+    let C : StateTransitionImpl P (exFixedSpec 12) 10 10 0 :=
+      reduceStateTransition exactAdditiveSimExact arity_le_two_exact le_rfl
+        (adjustStateTransition (C := 2) (w₂ := 10) (exFixedCert isExact 12)
+          (fun _ => by decide) (fun _ => by decide) rfl rfl (fun _ _ => rfl)
+          (ppf_shrink (b := inputBase true) (len := 0) (by omega) (by decide))
+          (fun _ => ppf_shrink (b := 0) (len := 0) (by omega) (by decide))
+          (fun h => by omega)
+          (fun _ _ _ => ppf_shrink (b := inputBase true) (len := 1) (by omega) (by decide))
+          (fun _ _ _ => ppf_shrink (b := 0) (len := 1) (by omega) (by decide))
+          (fun h => by omega))
+    C.initFrontier = packedWords 1 12 10 + adjustRegs 2 2 ∧ Fits 10 C.initPeak ∧
+      ∃ (y₀ y₁ : AddressSpaceStore ThreeAddressSpacePort) (n : ℕ),
+        HaltsPeak 10 P.initProg (.init C.initStore)
+          (fun store pk => store = y₀ ∧ ∀ p, pk p ≤ C.initPeakBound p) (C.initTime + 1) ∧
+        HaltsPeak 10 P.opProg (.init (C.opStore 1500 (y₀ .state)))
+          (fun store pk => store = y₁ ∧ ∀ p, pk p ≤ C.opPeakBound 0 1500 p) (n + 1) ∧
+        C.decodeOp 1500 (y₁ .output) = some 1500 := by
+  intro P C
+  have hf : Fits 10 (stateBase .fixed + packedWords 1 12 10 + adjustRegs 2 2) := by decide
+  obtain ⟨y₀, he₀, hr₀, _⟩ := C.init_exec hf
+  obtain ⟨y₁, _, _, n, he₁, ⟨_, rfl⟩, hdec, _, _⟩ :=
+    C.step_exec 1500 hr₀ (show Fits 12 1500 by decide) hf
+  exact ⟨rfl, hf, y₀, y₁, n, he₀, he₁, hdec⟩
+
+example :
+    let P : DSCode .full .exact 2 :=
+      reduceDSCodeGrow exactAdditiveSimExact (adjustDSCode true 2 bufCode)
+    let C : StateTransitionImpl P bufSpec 7 7 0 :=
+      reduceStateTransitionGrow exactAdditiveSimExact arity_le_two_exact le_rfl
+        (adjustStateTransition (isExact := true) (C := 2) (w₂ := 7) bufImpl
+          (fun _ => by decide) (fun _ => by decide) rfl rfl
+          (fun o _ => by cases o <;> rfl)
+          (ppf_shrink (b := inputBase true) (len := 0) (by omega) (by decide))
+          (fun _ => ppf_shrink (b := 0) (len := 0) (by omega) (by decide))
+          (fun h => by omega)
+          (fun o _ _ => match o with
+            | .push _ => ppf_shrink (b := inputBase false) (len := 2) (by omega) (by decide)
+            | .len => ppf_shrink (b := inputBase false) (len := 1) (by omega) (by decide))
+          (fun o _ _ => match o with
+            | .push _ => ppf_shrink (b := 0) (len := 0) (by omega) (by decide)
+            | .len => ppf_shrink (b := 0) (len := 1) (by omega) (by decide))
+          (fun h => by omega))
+    let Cs : StateTransitionImpl P.toStandard bufSpec 7 7 0 := C.toStandard
+    C.initFrontier = 0 ∧ Fits 7 C.initPeak ∧
+      (∃ (y₀ y₁ y₂ : AddressSpaceStore ThreeAddressSpacePort) (n₁ n₂ : ℕ),
+        HaltsPeak 7 P.initProg (.init C.initStore)
+          (fun store pk => store = y₀ ∧ ∀ p, pk p ≤ C.initPeakBound p) (C.initTime + 1) ∧
+        HaltsPeak 7 P.opProg (.init (C.opStore (.push 5) (y₀ .state)))
+          (fun store pk => store = y₁ ∧ ∀ p, pk p ≤ C.opPeakBound 0 (.push 5) p) (n₁ + 1) ∧
+        HaltsPeak 7 P.opProg (.init (C.opStore .len (y₁ .state)))
+          (fun store pk => store = y₂ ∧ ∀ p, pk p ≤ C.opPeakBound 1 .len p) (n₂ + 1) ∧
+        C.decodeOp .len (y₂ .output) = some 1) ∧
+      ∃ ys : AddressSpaceStore ThreeAddressSpacePort,
+        HaltsPeak 7 P.toStandard.initProg (.init Cs.initStore)
+          (fun store pk => store = ys ∧ ∀ p, pk p ≤ Cs.initPeakBound p) (Cs.initTime + 1) := by
+  intro P C Cs
+  have hf₀ : Fits 7 (stateBase .full + packedWords 0 8 7 + adjustRegs 2 2) := by decide
+  have hf₁ : Fits 7 (stateBase .full + packedWords 1 8 7 + adjustRegs 2 2) := by decide
+  obtain ⟨y₀, he₀, hr₀, _⟩ := C.init_exec hf₀
+  obtain ⟨y₁, s₁, _, n₁, he₁, hs₁, _, hr₁, _⟩ := C.step_exec (.push 5) hr₀ trivial hf₁
+  obtain rfl : s₁ = 1 := congrArg Prod.fst hs₁
+  obtain ⟨y₂, _, a₂, n₂, he₂, hs₂, hdec, _, _⟩ := C.step_exec .len hr₁ trivial hf₁
+  obtain rfl : a₂ = 1 := congrArg Prod.snd hs₂
+  obtain ⟨ys, hes, _, _⟩ := Cs.init_exec hf₀
+  exact ⟨show packedWords 0 8 7 = 0 by decide, hf₀,
+    ⟨y₀, y₁, y₂, n₁, n₂, he₀, he₁, he₂, hdec⟩, ⟨ys, hes⟩⟩
+
+example (isExact : Bool) :
+    let P : DSCode .full .exact 2 :=
+      reduceDSCodeGrow exactAdditiveSimExact
+        (adjustRandDSCode isExact 2 1 (exRandCode .full isExact))
+    let C : Randomized.StateTransitionImpl P (exRandSpec 12) 10 10 0 :=
+      reduceRandStateTransitionGrow exactAdditiveSimExact arity_le_two_exact le_rfl
+        (adjustRandStateTransition (C := 2) (a := 1) (w₂ := 10) (exRandCert .full isExact 12)
+          (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
+          (ppf_shrink (b := inputBase true) (len := 0) (by omega) (by decide))
+          (fun _ => ppf_shrink (b := 0) (len := 0) (by omega) (by decide))
+          (fun h => by omega)
+          (fun _ _ _ _ _ _ _ => ⟨rfl,
+            ppf_shrink (b := inputBase false) (len := 1) (by omega) (by decide),
+            ppf_shrink (b := 0) (len := 1) (by omega) (by decide)⟩)
+          (fun h => by omega))
+    C.initFrontier = 0 ∧ Fits 10 C.initPeak ∧
+      ∃ ν₀ : PMF (C.Seed × AddressSpaceStore ThreeAddressSpacePort),
+        CodeExecStore 10 P.initCode C.initStore C.initPeakBound C.initTime (ν₀.map Prod.snd) ∧
+        ∀ p ∈ ν₀.support, C.rep p.1 0 (p.2 .state) := by
+  intro P C
+  have hf : Fits 10 (stateBase .full + packedWords 1 12 10 + adjustRegs 2 (oversampleCap 2 1)) := by
+    decide
+  obtain ⟨ν₀, hi, _, hsupp⟩ := C.init_exec hf
+  exact ⟨show packedWords 0 12 10 = 0 by decide, hf, ν₀, hi, fun p hp => (hsupp p hp).1⟩
+
+example (isExact : Bool) :
+    let P : DSCode .full .exact 2 :=
+      reduceDSCodeGrow exactAdditiveSimExact
+        (adjustRandDSCode isExact 2 1 (exRandCode .full isExact))
+    let C : Randomized.ObliviousSequenceImpl P (exRandOblivSpec 12) 10 10 :=
+      reduceObliviousSequenceGrow exactAdditiveSimExact arity_le_two_exact le_rfl
+        (adjustObliviousSequence (C := 2) (a := 1) (w₂ := 10) (exRandOblivCert isExact 12)
+          (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
+          (ppf_shrink (b := inputBase true) (len := 0) (by omega) (by decide))
+          (fun _ => ppf_shrink (b := 0) (len := 0) (by omega) (by decide))
+          (fun h => by omega)
+          (fun _ _ _ _ _ _ _ _ _ => ⟨rfl,
+            ppf_shrink (b := inputBase false) (len := 1) (by omega) (by decide),
+            ppf_shrink (b := 0) (len := 1) (by omega) (by decide)⟩)
+          (fun h => by omega))
+    C.initFrontier = 0 ∧ Fits 10 C.initPeak ∧
+      ∃ (ν₀ : PMF (LatentState C.Latent (AddressSpaceStore ThreeAddressSpacePort))) (νf : _)
+          (T_ops : ℝ≥0∞),
+        CodeExecStore 10 P.initCode C.initStore C.initPeakBound C.initTime
+          (ν₀.map LatentState.data) ∧
+        Randomized.ExecSteps P (exRandOblivSpec 12) C.Latent 10 10 C.outWidth C.spaceBound
+          C.peakSpaceBound C.encodeOp C.outLen C.decodeOp [] [1500, 2]
+          (ν₀.map SeqOutcome.ofLatentState) νf T_ops ∧
+        νf.map SeqOutcome.transcript = exUnifTr [1500, 2] ∧
+        T_ops ≤ (C.totalCharge [1500, 2] : ℝ≥0∞) := by
+  intro P C
+  have hf : Fits 10 (stateBase .full + packedWords 1 12 10 + adjustRegs 2 (oversampleCap 2 1)) := by
+    decide
+  obtain ⟨ν₀, hi, hinv⟩ := C.init_exec hf
+  obtain ⟨νf, T_ops, hex, hcon, ht⟩ := C.steps_exec [1500, 2] ν₀
+    (by decide : ∀ o ∈ [1500, 2], Fits 12 o) ⟨hf, hf, trivial⟩ hinv
+  have hpot0 : C.initPotential = 0 := by
+    change _ * (_ * 0) = 0
+    simp
+  rw [hpot0, Nat.cast_zero, zero_add] at ht
+  exact ⟨show packedWords 0 12 10 = 0 by decide, hf, ν₀, νf, T_ops, hi, hex, hcon, ht⟩
+
+end WordSizeRegisterReduce
 
 end CslibFrontierTests.DataStructure.WordRAMAddressSpace
