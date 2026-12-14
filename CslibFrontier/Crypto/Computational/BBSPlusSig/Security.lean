@@ -13,10 +13,14 @@ public import CslibFrontier.Crypto.Computational.Signature
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -43,16 +47,31 @@ vector length `r`, and proves asymptotic adaptive EUF-CMA security (`bbsVectorEu
 * `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaFixed`: fixed-group adaptive EUF-CMA experiment for
   word-level BBS+ signatures over canonical `r`-message vectors.
 * `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaGame`: setup-randomized adaptive EUF-CMA security game.
-* `Cslib.Crypto.BBSPlusSig.bbsToQSDHAdversary`: direct uniform strict-PPT reduction turning any
-  adaptive BBS+ forger into a `(q + 1)`-SDH solver via Type-1 / Type-2 guessing.
+* `Cslib.Crypto.BBSPlusSig.bbsToQSDHAdversary`: direct uniform strict-PPT reduction (per fixed `r`)
+  turning any adaptive BBS+ forger into a `(q + 1)`-SDH solver via Type-1 / Type-2 guessing.
 
 ## Main results
 
 * `Cslib.Crypto.BBSPlusSig.isPPT_bbsToQSDHAdversary`: strict-PPT witness for
-  `bbsToQSDHAdversary`.
+  `bbsToQSDHAdversary` at each fixed arity `r`.
 * `Cslib.Crypto.BBSPlusSig.bbsVectorEufCma_of_qsdhHard`: adaptive EUF-CMA security of word-level
   BBS+ vector signatures under `BonehBoyenSig.QSDHHard` (for fixed `r`, uniform in the security
   parameter `n` and adversary/query-bound polynomial).
+
+## Scope
+
+* **Standard EUF-CMA (not strong EUF-CMA):** the winning predicate checks that the forged canonical
+  message vector was never submitted to the signing oracle (`!queried.contains msgWord`);
+  re-randomizing an existing signature on a queried message is out of scope.
+* **Fixed arity `r`:** the reduction `bbsToQSDHAdversary`, its strict-PPT certificate
+  `isPPT_bbsToQSDHAdversary`, and `bbsVectorEufCma_of_qsdhHard` hold for each fixed message-vector
+  arity `r : ℕ`, with polynomial runtime/query bounds depending on `r` rather than uniform in `r`.
+* **Full-`ZMod q` sampling and signing remap:** `bbsVectorKeyGen` draws the exponents of
+  `g₀, h₀, h_i` and the secret key `x` from full `ZMod q` (including `0`) via `P.G₀.sampleExp`, and
+  `bbsVectorSign` remaps `x + eRaw ≡ 0 (mod q)` to `1 - x` (`1 / q` statistical distance from a
+  uniform draw).
+* **Assumption status:** security is proved relative to the library-novel predicate
+  `BonehBoyenSig.QSDHHard`, with no verified primary-source theorem locator registered.
 -/
 
 public section
@@ -108,87 +127,6 @@ private noncomputable def bbsKeySKOfVec (P : PairingGroupFamily) (d : P.G₀.Des
 
 /-! ### Bounded list, modular polynomial, and SDH helpers for the reduction -/
 
-private def modPos (q a : ℕ) : ℕ :=
-  if q = 0 then 0 else a % q
-
-private theorem modPos_eq {q : ℕ} (hq : 0 < q) (a : ℕ) : modPos q a = a % q := by
-  simp [modPos, hq.ne']
-
-private theorem modPos_le (q a : ℕ) : modPos q a ≤ q := by
-  unfold modPos
-  split_ifs with h
-  · exact Nat.zero_le _
-  · exact (Nat.mod_lt a (Nat.pos_of_ne_zero h)).le
-
-@[local fun_prop]
-private theorem computableInPolyTime_modPos {α : Type} {enc : α ↪ List Bool} {q a : α → ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (ha : ComputableInPolyTime a enc encNat) :
-    ComputableInPolyTime (fun x => modPos (q x) (a x)) enc encNat := by
-  realize_ppt [modPos]
-
-private def polyMulLinearMod (q a b : ℕ) (p : List ℕ) : List ℕ :=
-  if q = 0 then []
-  else ((0 :: p.map fun c => a * c % q).zip ((p.map fun c => b * c % q) ++ [0])).map
-    fun ab => (ab.1 + ab.2) % q
-
-private theorem polyMulLinearMod_length_le (q a b : ℕ) (p : List ℕ) :
-    (polyMulLinearMod q a b p).length ≤ p.length + 1 := by
-  unfold polyMulLinearMod
-  split_ifs
-  · exact Nat.zero_le _
-  · simp
-
-private lemma evalCoeffList_zip_add_mod {q : ℕ} [NeZero q] (x : ZMod q) :
-    ∀ {l₁ l₂ : List ℕ}, l₁.length = l₂.length →
-      Polynomial.evalCoeffList x
-          (((l₁.zip l₂).map fun ab => (ab.1 + ab.2) % q).map (Nat.cast : ℕ → ZMod q)) =
-        Polynomial.evalCoeffList x (l₁.map (Nat.cast : ℕ → ZMod q)) +
-          Polynomial.evalCoeffList x (l₂.map (Nat.cast : ℕ → ZMod q))
-  | [], [], _ => by simp
-  | a :: l₁, b :: l₂, hlen => by
-    simp only [List.length_cons, Nat.succ.injEq] at hlen
-    simp only [List.zip_cons_cons, List.map_cons, Polynomial.evalCoeffList_cons,
-      ZMod.natCast_mod, Nat.cast_add]
-    rw [evalCoeffList_zip_add_mod x hlen]; ring
-
-private lemma evalCoeffList_map_mul_mod {q : ℕ} [NeZero q] (x : ZMod q) (c : ℕ) :
-    ∀ (p : List ℕ),
-      Polynomial.evalCoeffList x ((p.map fun a => c * a % q).map (Nat.cast : ℕ → ZMod q)) =
-        (c : ZMod q) * Polynomial.evalCoeffList x (p.map (Nat.cast : ℕ → ZMod q))
-  | [] => by simp
-  | a :: p => by
-    simp only [List.map_cons, Polynomial.evalCoeffList_cons, ZMod.natCast_mod, Nat.cast_mul,
-      evalCoeffList_map_mul_mod x c p]; ring
-
-private lemma evalCoeffList_append_zero {q : ℕ} (x : ZMod q) :
-    ∀ (l : List ℕ),
-      Polynomial.evalCoeffList x ((l ++ [0]).map (Nat.cast : ℕ → ZMod q)) =
-        Polynomial.evalCoeffList x (l.map (Nat.cast : ℕ → ZMod q))
-  | [] => by simp
-  | a :: l => by
-    simp only [List.cons_append, List.map_cons, Polynomial.evalCoeffList_cons,
-      evalCoeffList_append_zero x l]
-
-private theorem evalCoeffList_polyMulLinearMod {q : ℕ} (hq : 0 < q) (a b : ℕ) (p : List ℕ)
-    (x : ZMod q) :
-    Polynomial.evalCoeffList x ((polyMulLinearMod q a b p).map (Nat.cast : ℕ → ZMod q)) =
-      ((a : ZMod q) * x + (b : ZMod q)) *
-        Polynomial.evalCoeffList x (p.map (Nat.cast : ℕ → ZMod q)) := by
-  have : NeZero q := ⟨hq.ne'⟩
-  dsimp only [polyMulLinearMod]
-  rw [ite_eq_right_iff.mpr (fun h => absurd h hq.ne'), evalCoeffList_zip_add_mod x (by simp),
-    List.map_cons, Polynomial.evalCoeffList_cons, Nat.cast_zero, zero_add,
-    evalCoeffList_append_zero, evalCoeffList_map_mul_mod, evalCoeffList_map_mul_mod]
-  ring
-
-@[local fun_prop]
-private theorem computableInPolyTime_polyMulLinearMod {α : Type} {enc : α ↪ List Bool}
-    {q a b : α → ℕ} {p : α → List ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat) (hp : ComputableInPolyTime p enc encNatList) :
-    ComputableInPolyTime (fun x => polyMulLinearMod (q x) (a x) (b x) (p x)) enc encNatList := by
-  realize_ppt [polyMulLinearMod]
-
 private theorem evalCoeffList_neg_eq_rem {q : ℕ} (hq : 0 < q) (m : ℕ) (cs : List ℕ) :
     Polynomial.evalCoeffList (-(m : ZMod q)) (cs.map (Nat.cast : ℕ → ZMod q)) =
       ((BonehBoyenSig.polyDivLinear q m cs).2 : ZMod q) := by
@@ -204,28 +142,22 @@ private noncomputable def qsdhExperimentAt (P : PairingGroupFamily) (d : P.G₀.
     (qMax : ℕ) (adversary : BonehBoyenSig.QSDHAdversary P) (n : ℕ) : Game :=
   BonehBoyenSig.qsdhGame P (fun _ => qMax + 1) (fun _ => PMF.pure d) adversary n
 
-private theorem eraseIdx_eq_take_drop_succ {α : Type} :
-    ∀ (xs : List α) (k : ℕ), xs.eraseIdx k = xs.take k ++ xs.drop (k + 1)
-  | [], _ => by simp
-  | _ :: _, 0 => by simp
-  | _ :: xs, k + 1 => by simp [eraseIdx_eq_take_drop_succ xs k]
-
 private def omitTwoIdx (jStar j : ℕ) (xs : List ℕ) : List ℕ :=
   let afterStar := xs.eraseIdx jStar
   if j < jStar then afterStar.eraseIdx j else afterStar.eraseIdx (j - 1)
 
 private def addScaledNat (q : ℕ) : ℕ → ℕ → List ℕ → List ℕ → ℕ
-  | 0, acc, _, _ => modPos q acc
+  | 0, acc, _, _ => acc % q
   | k + 1, acc, ms, ys =>
-    addScaledNat q k (modPos q (acc + ms.headD 0 * ys.headD 0)) ms.tail ys.tail
+    addScaledNat q k ((acc + ms.headD 0 * ys.headD 0) % q) ms.tail ys.tail
 
 @[local fun_prop]
 private theorem computableInPolyTime_eraseIdx {α : Type} {enc : α ↪ List Bool}
     {k : α → ℕ} {xs : α → List ℕ}
     (hk : ComputableInPolyTime k enc encUnary)
-    (hxs : ComputableInPolyTime xs enc encNatList) :
-    ComputableInPolyTime (fun x => (xs x).eraseIdx (k x)) enc encNatList := by
-  simp_rw [eraseIdx_eq_take_drop_succ]
+    (hxs : ComputableInPolyTime xs enc (encList encNat)) :
+    ComputableInPolyTime (fun x => (xs x).eraseIdx (k x)) enc (encList encNat) := by
+  simp_rw [List.eraseIdx_eq_take_drop_succ]
   realize_ppt
 
 @[local fun_prop]
@@ -233,8 +165,8 @@ private theorem computableInPolyTime_omitTwoIdx {α : Type} {enc : α ↪ List B
     {jStar j : α → ℕ} {xs : α → List ℕ}
     (hjStar : ComputableInPolyTime jStar enc encUnary)
     (hj : ComputableInPolyTime j enc encUnary)
-    (hxs : ComputableInPolyTime xs enc encNatList) :
-    ComputableInPolyTime (fun x => omitTwoIdx (jStar x) (j x) (xs x)) enc encNatList := by
+    (hxs : ComputableInPolyTime xs enc (encList encNat)) :
+    ComputableInPolyTime (fun x => omitTwoIdx (jStar x) (j x) (xs x)) enc (encList encNat) := by
   realize_ppt [omitTwoIdx]
 
 @[local fun_prop]
@@ -243,40 +175,13 @@ private theorem computableInPolyTime_addScaledNat {α : Type} {enc : α ↪ List
     ∀ k : ℕ,
       ComputableInPolyTime q enc encNat →
       ComputableInPolyTime acc enc encNat →
-      ComputableInPolyTime ms enc encNatList →
-      ComputableInPolyTime ys enc encNatList →
+      ComputableInPolyTime ms enc (encList encNat) →
+      ComputableInPolyTime ys enc (encList encNat) →
       ComputableInPolyTime (fun x => addScaledNat (q x) k (acc x) (ms x) (ys x)) enc encNat
   | 0, hq, hacc, _, _ => by realize_ppt [addScaledNat]
   | k + 1, hq, hacc, hms, hys => by
     unfold addScaledNat
     exact computableInPolyTime_addScaledNat k hq (by realize_ppt) (by realize_ppt) (by realize_ppt)
-
-private theorem addScaledNat_ofFn {q : ℕ} (hq : 0 < q) :
-    ∀ (k : ℕ) (acc : ZMod q) (m y : Fin k → ZMod q),
-      addScaledNat q k acc.val (List.ofFn fun i => (m i).val)
-          (List.ofFn fun i => (y i).val) =
-        (acc + ∑ i : Fin k, m i * y i).val
-  | 0, acc, _, _ => by
-    have hnz : NeZero q := ⟨hq.ne'⟩
-    simp only [addScaledNat, modPos_eq hq, Finset.univ_eq_empty, Finset.sum_empty, add_zero]
-    exact Nat.mod_eq_of_lt (ZMod.val_lt acc)
-  | k + 1, acc, m, y => by
-    have hnz : NeZero q := ⟨hq.ne'⟩
-    have hm0 : (List.ofFn fun i : Fin (k + 1) => (m i).val).headD 0 = (m 0).val := by
-      rw [List.headD_eq_head?, List.ofFn_succ]; rfl
-    have hy0 : (List.ofFn fun i : Fin (k + 1) => (y i).val).headD 0 = (y 0).val := by
-      rw [List.headD_eq_head?, List.ofFn_succ]; rfl
-    have hmT : (List.ofFn fun i : Fin (k + 1) => (m i).val).tail =
-        List.ofFn fun i : Fin k => (m i.succ).val := by
-      rw [List.ofFn_succ, List.tail_cons]
-    have hyT : (List.ofFn fun i : Fin (k + 1) => (y i).val).tail =
-        List.ofFn fun i : Fin k => (y i.succ).val := by
-      rw [List.ofFn_succ, List.tail_cons]
-    have hstep : modPos q (acc.val + (m 0).val * (y 0).val) = (acc + m 0 * y 0).val := by
-      rw [modPos_eq hq, ZMod.val_add, ZMod.val_mul, Nat.add_mod_mod]
-    simp only [addScaledNat, hm0, hy0, hmT, hyT, hstep]
-    rw [addScaledNat_ofFn hq k (acc + m 0 * y 0) (fun i => m i.succ) (fun i => y i.succ),
-      Fin.sum_univ_succ, add_assoc]
 
 /-! ### Reduction environment, oracle handler, and `(q + 1)`-SDH solver -/
 
@@ -311,9 +216,9 @@ private structure BBSRedVecs where
   jStar : ℕ
 
 private enc_structure encBBSRedVecs : BBSRedVecs where
-  bs : encNatList,
-  gs : encNatList,
-  es : encNatList,
+  bs : (encList encNat),
+  gs : (encList encNat),
+  es : (encList encNat),
   jStar : encUnary
 
 private structure BBSRedPre where
@@ -324,8 +229,8 @@ private structure BBSRedPre where
 
 private enc_structure encBBSRedPre : BBSRedPre where
   b : encBool,
-  fRoots : encNatList,
-  fCoeffs : encNatList,
+  fRoots : (encList encNat),
+  fCoeffs : (encList encNat),
   pkWord : encBits
 
 private structure BBSRedEnv (P : PairingGroupFamily) where
@@ -348,7 +253,7 @@ private noncomputable def mkBBSRedHWords (P : DecodablePairingGroupFamily) (d : 
     let bi := bs.headD 0
     let gi := gs.headD 0
     let hW := P.G₀.evalPowers (P.G₀.elemLenBound d) d
-      (polyMulLinearMod (P.G₀.order d) bi gi fCoeffs) powerWords
+      (PrimeOrderGroupFamily.polyMulLinearMod (P.G₀.order d) bi gi fCoeffs) powerWords
     hW :: mkBBSRedHWords P d fCoeffs powerWords k bs.tail gs.tail
 
 @[local fun_prop]
@@ -357,10 +262,10 @@ private theorem computableInPolyTime_mkBBSRedHWords (P : DecodablePairingGroupFa
     {fCoeffs : α → List ℕ} {powerWords : α → List (List Bool)} {bs gs : α → List ℕ} :
     ∀ k : ℕ,
       ComputableInPolyTime d enc P.G₀.encDesc →
-      ComputableInPolyTime fCoeffs enc encNatList →
+      ComputableInPolyTime fCoeffs enc (encList encNat) →
       ComputableInPolyTime powerWords enc (encList encBits) →
-      ComputableInPolyTime bs enc encNatList →
-      ComputableInPolyTime gs enc encNatList →
+      ComputableInPolyTime bs enc (encList encNat) →
+      ComputableInPolyTime gs enc (encList encNat) →
       ComputableInPolyTime
         (fun x => mkBBSRedHWords P (d x) (fCoeffs x) (powerWords x) k (bs x) (gs x))
         enc (encList encBits)
@@ -386,8 +291,10 @@ private noncomputable def bbsRedPrepareEnv (P : DecodablePairingGroupFamily) (r 
   let fRoots := if b && (jStar < qMax) then es.eraseIdx jStar else es
   let fCoeffs := BonehBoyenSig.polyProd q 1 fRoots
   let cap := P.G₀.elemLenBound base.d
-  let g₀W := P.G₀.evalPowers cap base.d (polyMulLinearMod q bg gg fCoeffs) base.powerWords
-  let h₀W := P.G₀.evalPowers cap base.d (polyMulLinearMod q b₀ g₀Exp fCoeffs) base.powerWords
+  let g₀W := P.G₀.evalPowers cap base.d
+    (PrimeOrderGroupFamily.polyMulLinearMod q bg gg fCoeffs) base.powerWords
+  let h₀W := P.G₀.evalPowers cap base.d
+    (PrimeOrderGroupFamily.polyMulLinearMod q b₀ g₀Exp fCoeffs) base.powerWords
   let hWs := mkBBSRedHWords P base.d fCoeffs base.powerWords r bs gs
   let pkWord := encPKPayloadWord ⟨⟨g₀W, h₀W, hWs⟩, base.pk₁Word⟩
   ⟨base, ⟨bg, gg, b₀, g₀Exp⟩, ⟨bs, gs, es, jStar⟩, ⟨b, fRoots, fCoeffs, pkWord⟩⟩
@@ -398,23 +305,23 @@ private noncomputable def bbsRedHandlerPost (P : DecodablePairingGroupFamily) (r
   let d := env.base.d
   let q := P.G₀.order d
   let qMax := env.vecs.es.length
-  let sNat := modPos q sRaw
-  let B := modPos q (env.masks.bg + sNat * env.masks.b₀ + addScaledNat q r 0 mNats env.vecs.bs)
-  let C := modPos q (env.masks.gg + sNat * env.masks.g₀Exp + addScaledNat q r 0 mNats env.vecs.gs)
+  let sNat := sRaw % q
+  let B := (env.masks.bg + sNat * env.masks.b₀ + addScaledNat q r 0 mNats env.vecs.bs) % q
+  let C := (env.masks.gg + sNat * env.masks.g₀Exp + addScaledNat q r 0 mNats env.vecs.gs) % q
   let cap := P.G₀.elemLenBound d
   if env.pre.b && (j == env.vecs.jStar) && (env.vecs.jStar < qMax) then
     if B == 0 then ([], (0, mNats) :: state)
     else
       let invB := BinaryGcd.modInv B q
-      let eNat := modPos q (C * invB)
-      let hCoeffs := polyMulLinearMod q 0 B env.pre.fCoeffs
+      let eNat := (C * invB) % q
+      let hCoeffs := PrimeOrderGroupFamily.polyMulLinearMod q 0 B env.pre.fCoeffs
       let aWord := P.G₀.evalPowers cap d hCoeffs env.base.powerWords
       (encSigPayloadWord ⟨aWord, eNat, sNat⟩, (eNat, mNats) :: state)
   else
-    let eNat := modPos q (env.vecs.es.getD j 0)
+    let eNat := env.vecs.es.getD j 0 % q
     let rootsJ := if env.pre.b && (env.vecs.jStar < qMax) then
       omitTwoIdx env.vecs.jStar j env.vecs.es else env.vecs.es.eraseIdx j
-    let hCoeffs := polyMulLinearMod q B C (BonehBoyenSig.polyProd q 1 rootsJ)
+    let hCoeffs := PrimeOrderGroupFamily.polyMulLinearMod q B C (BonehBoyenSig.polyProd q 1 rootsJ)
     let aWord := P.G₀.evalPowers cap d hCoeffs env.base.powerWords
     (encSigPayloadWord ⟨aWord, eNat, sNat⟩, (eNat, mNats) :: state)
 
@@ -439,22 +346,22 @@ private noncomputable def bbsRedPost (P : DecodablePairingGroupFamily) (r : ℕ)
   if bbsVectorVerify P d r env.pre.pkWord out.1 out.2 then
     match natListDecoder.decode out.1, sigPayloadDecoder.decode out.2 with
     | some mStarNats, some ⟨aStarWord, eStarNat, sStarNat⟩ =>
-      let negE := modPos q (q - modPos q eStarNat)
+      let negE := (q - eStarNat % q) % q
       if P.G₁.smul (d, negE, P.G₁.encode d (P.G₁.generator d)) == env.base.pk₁Word then
-        (modPos q (eStarNat + 1), P.G₀.encode d (P.G₀.generator d))
+        ((eStarNat + 1) % q, P.G₀.encode d (P.G₀.generator d))
       else
-        let BStar := modPos q
-          (env.masks.bg + sStarNat * env.masks.b₀ + addScaledNat q r 0 mStarNats env.vecs.bs)
-        let CStar := modPos q
-          (env.masks.gg + sStarNat * env.masks.g₀Exp + addScaledNat q r 0 mStarNats env.vecs.gs)
-        let hCoeffs := polyMulLinearMod q BStar CStar env.pre.fCoeffs
+        let BStar :=
+          (env.masks.bg + sStarNat * env.masks.b₀ + addScaledNat q r 0 mStarNats env.vecs.bs) % q
+        let CStar :=
+          (env.masks.gg + sStarNat * env.masks.g₀Exp + addScaledNat q r 0 mStarNats env.vecs.gs) % q
+        let hCoeffs := PrimeOrderGroupFamily.polyMulLinearMod q BStar CStar env.pre.fCoeffs
         let divRes := BonehBoyenSig.polyDivLinear q eStarNat hCoeffs
         if divRes.2 == 0 then (0, [])
         else
           let qG₀ := P.G₀.evalPowers (P.G₀.elemLenBound d) d divRes.1 env.base.powerWords
           let diff := P.G₀.add (d, aStarWord, P.G₀.smul (d, q - 1, qG₀))
           let invR := BinaryGcd.modInv divRes.2 q
-          (modPos q eStarNat, P.G₀.smul (d, invR, diff))
+          (eStarNat % q, P.G₀.smul (d, invR, diff))
     | _, _ => (0, [])
   else
     (0, [])
@@ -470,7 +377,8 @@ private noncomputable def bbsRedRunAndPost (P : DecodablePairingGroupFamily) (r 
   return bbsRedPost P r env forged
 
 /-- Direct standard-model uniform strict-PPT reduction turning any adaptive word-level BBS+
-forger into a `(q + 1)`-SDH solver. -/
+forger into a `(q + 1)`-SDH solver for a fixed message-vector arity `r` (runtime and query bounds
+depend on `r`). -/
 noncomputable def bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ)
     (adversary : Forger) : BonehBoyenSig.QSDHAdversary P.toPairingGroupFamily :=
   fun n inp => do
@@ -485,7 +393,7 @@ noncomputable def bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ)
 /-! ### Uniform strict-PPT certificate for the reduction -/
 
 private abbrev encBBSState : List (ℕ × List ℕ) ↪ List Bool :=
-  encList (encProd encNat encNatList)
+  encList (encProd encNat (encList encNat))
 
 @[local fun_prop]
 private theorem computableInPolyTime_bbsRedPrepareEnv (P : DecodablePairingGroupFamily) (r : ℕ) :
@@ -493,7 +401,7 @@ private theorem computableInPolyTime_bbsRedPrepareEnv (P : DecodablePairingGroup
       (fun p : ((BBSRedBase P.toPairingGroupFamily × Bool) × ℕ) × List ℕ =>
         bbsRedPrepareEnv P r p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd (encBBSRedBase P.toPairingGroupFamily) encBool) encUnary)
-        encNatList)
+        (encList encNat))
       (encBBSRedEnv P.toPairingGroupFamily) := by
   realize_ppt [bbsRedPrepareEnv]
 
@@ -504,7 +412,7 @@ private theorem computableInPolyTime_bbsRedHandlerPost (P : DecodablePairingGrou
     {j sRaw : α → ℕ} {mNats : α → List ℕ} {state : α → List (ℕ × List ℕ)}
     (henv : ComputableInPolyTime env enc (encBBSRedEnv P.toPairingGroupFamily))
     (hj : ComputableInPolyTime j enc encUnary)
-    (hmNats : ComputableInPolyTime mNats enc encNatList)
+    (hmNats : ComputableInPolyTime mNats enc (encList encNat))
     (hsRaw : ComputableInPolyTime sRaw enc encNat)
     (hstate : ComputableInPolyTime state enc encBBSState) :
     ComputableInPolyTime
@@ -533,7 +441,7 @@ private theorem computableInPolyTime_bbsRedHandlerBound (P : PairingGroupFamily)
 private theorem length_encSigPayloadWord_le {aWord : List Bool} {e s b0 bq : ℕ}
     (ha : aWord.length ≤ b0) (he : (encNat e).length ≤ bq) (hs : (encNat s).length ≤ bq) :
     (encSigPayloadWord ⟨aWord, e, s⟩).length ≤ 2 * b0 + 4 * bq + 6 := by
-  rw [encSigPayloadWord_eq]
+  rw [encSigPayloadWord_apply]
   enc_len
 
 private theorem bbsRedHandler_preserve_step (P : DecodablePairingGroupFamily)
@@ -560,11 +468,12 @@ private theorem bbsRedHandler_preserve_step (P : DecodablePairingGroupFamily)
     · dsimp only at hres
       rw [ite_eq_left hc] at hres
       supp_cases hres with ⟨sRaw, -, rfl⟩
-      have hreqEq : encNatList mNats = req.2 :=
+      have hqPos : 0 < P.G₀.order env.base.d := (P.G₀.prime_order env.base.d).pos
+      have hreqEq : encList encNat mNats = req.2 :=
         (natListDecoder.decode_eq_some_iff req.2 mNats).mp hm
-      have hmodLen : ∀ a, (encNat (modPos (P.G₀.order env.base.d) a)).length ≤
+      have hmodLen : ∀ a, (encNat (a % P.G₀.order env.base.d)).length ≤
           (encNat (P.G₀.order env.base.d)).length :=
-        fun a => length_encNat_mono (modPos_le _ a)
+        fun a => length_encNat_mono (Nat.mod_lt a hqPos).le
       have haLen : ∀ coeffs, (P.G₀.evalPowers (P.G₀.elemLenBound env.base.d) env.base.d
           coeffs env.base.powerWords).length ≤ P.G₀.elemLenBound env.base.d := fun coeffs =>
         (P.G₀.length_evalPowers_le _ _ _ _).trans
@@ -574,28 +483,17 @@ private theorem bbsRedHandler_preserve_step (P : DecodablePairingGroupFamily)
             (encBBSState st).length + 4 * (encNat (P.G₀.order env.base.d)).length +
               2 * req.2.length + 6 := fun eNat he => by
         have heL := length_encNat_mono he
-        have hmL : (encNatList mNats).length = req.2.length := congrArg List.length hreqEq
+        have hmL : (encList encNat mNats).length = req.2.length := congrArg List.length hreqEq
         simp only [encBBSState] at *
         enc_len
       dsimp only [bbsRedHandlerPost]
-      by_cases hb :
-          (env.pre.b && (st.length == env.vecs.jStar) &&
-            decide (env.vecs.jStar < env.vecs.es.length)) = true
-      · simp only [hb, ↓reduceIte]
-        by_cases h0 : (modPos (P.G₀.order env.base.d)
-            (env.masks.bg + modPos (P.G₀.order env.base.d) sRaw * env.masks.b₀ +
-              addScaledNat (P.G₀.order env.base.d) r 0 mNats env.vecs.bs) == 0) = true
-        · simp only [h0, ↓reduceIte]
-          exact ⟨Nat.zero_le _, le_trans (hstAdd 0 (Nat.zero_le _))
-            (by dsimp [bbsRedHandlerBound]; omega)⟩
-        · simp only [h0, Bool.false_eq_true, ↓reduceIte]
-          refine ⟨le_trans (length_encSigPayloadWord_le (haLen _) (hmodLen _) (hmodLen _))
-              (by dsimp [bbsRedHandlerBound]; omega),
-            le_trans (hstAdd _ (modPos_le _ _)) (by dsimp [bbsRedHandlerBound]; omega)⟩
-      · simp only [hb, Bool.false_eq_true, ↓reduceIte]
+      split_ifs with hb h0
+      · exact ⟨Nat.zero_le _, le_trans (hstAdd 0 (Nat.zero_le _))
+          (by dsimp [bbsRedHandlerBound]; omega)⟩
+      all_goals
         refine ⟨le_trans (length_encSigPayloadWord_le (haLen _) (hmodLen _) (hmodLen _))
             (by dsimp [bbsRedHandlerBound]; omega),
-          le_trans (hstAdd _ (modPos_le _ _)) (by dsimp [bbsRedHandlerBound]; omega)⟩
+          le_trans (hstAdd _ (Nat.mod_lt _ hqPos).le) (by dsimp [bbsRedHandlerBound]; omega)⟩
     · simp only [hc, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
         PMF.mem_support_pure_iff] at hres
       rcases hres with rfl
@@ -648,8 +546,8 @@ private theorem isPPTOn_bbsRedRunAndPost (P : DecodablePairingGroupFamily)
   unfold bbsRedRunAndPost
   realize_ppt
 
-/-- `bbsToQSDHAdversary` is uniformly strict PPT whenever the input word forger is uniform
-oracle PPT. -/
+/-- `bbsToQSDHAdversary` is uniformly strict PPT (for each fixed arity `r`, with polynomial bounds
+depending on `r`) whenever the input word forger is uniform oracle PPT. -/
 theorem isPPT_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ) (adversary : Forger)
     (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
     BonehBoyenSig.QSDHAdversary.IsPPT (bbsToQSDHAdversary P r adversary) := by
@@ -683,20 +581,18 @@ private theorem bbsPKWord_length_le (P : PairingGroupFamily) {c₀ c₁ d₀ d�
       rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
       exact hbound₀ d (h i)
   simp only [List.length_ofFn] at hh
-  have hpk_len := length_encPKPayloadWord_le (P.G₀.encode d g₀) (P.G₀.encode d h₀)
-    (List.ofFn fun i : Fin r => P.G₀.encode d (h i)) (P.G₁.encode d pk₁)
   unfold bbsPKUpper
   dsimp only [B₀] at hh
-  enc_len
+  enc_len [encPKPayloadWord_apply, encGroupTripleWord_apply]
 
-private theorem addScaledNat_zmod_cast {q : ℕ} (hq : 0 < q) :
+private theorem addScaledNat_zmod_cast {q : ℕ} [NeZero q] :
     ∀ (k acc : ℕ) (ms ys : List ℕ),
       ((addScaledNat q k acc ms ys : ℕ) : ZMod q) =
         (acc : ZMod q) + ∑ i : Fin k, (ms.getD i.val 0 : ZMod q) * (ys.getD i.val 0 : ZMod q)
-  | 0, acc, _, _ => by simp [addScaledNat, modPos_eq hq, ZMod.natCast_mod]
+  | 0, acc, _, _ => by simp [addScaledNat, ZMod.natCast_mod]
   | k + 1, acc, ms, ys => by
-    rw [addScaledNat, addScaledNat_zmod_cast hq k _ ms.tail ys.tail,
-      Fin.sum_univ_succ, modPos_eq hq, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
+    rw [addScaledNat, addScaledNat_zmod_cast k _ ms.tail ys.tail,
+      Fin.sum_univ_succ, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
     have hhd : ∀ xs : List ℕ, xs.headD 0 = xs.getD 0 0 := fun xs => by cases xs <;> simp
     have htail : ∀ (xs : List ℕ) (i : Fin k), xs.tail.getD i.val 0 = xs.getD i.succ.val 0 :=
       fun xs i => by cases xs <;> simp [List.getD]
@@ -750,15 +646,17 @@ private theorem evalPowers_polyMulLinearMod (P : DecodablePairingGroupFamily) (d
     (hpows : powerWords = P.G₀.powerTable d (qMax + 1) x) :
     let q := P.G₀.order d
     P.G₀.evalPowers (P.G₀.elemLenBound d) d
-        (polyMulLinearMod q a b (BonehBoyenSig.polyProd q 1 roots)) powerWords =
+        (PrimeOrderGroupFamily.polyMulLinearMod q a b (BonehBoyenSig.polyProd q 1 roots))
+        powerWords =
       P.G₀.encode d
         (((roots.map fun (t : ℕ) => x + (t : ZMod q)).prod * ((a : ZMod q) * x + (b : ZMod q))) •
           P.G₀.generator d) := by
   have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
+  have : NeZero (P.G₀.order d) := ⟨hq.ne'⟩
   have hlenM :
-      (polyMulLinearMod (P.G₀.order d) a b (BonehBoyenSig.polyProd (P.G₀.order d) 1 roots)).length ≤
-        powerWords.length := by
-    have h1 := polyMulLinearMod_length_le (P.G₀.order d) a b
+      (PrimeOrderGroupFamily.polyMulLinearMod (P.G₀.order d) a b
+        (BonehBoyenSig.polyProd (P.G₀.order d) 1 roots)).length ≤ powerWords.length := by
+    have h1 := PrimeOrderGroupFamily.length_polyMulLinearMod_le (P.G₀.order d) a b
       (BonehBoyenSig.polyProd (P.G₀.order d) 1 roots)
     have h2 := BonehBoyenSig.polyProd_length_le (P.G₀.order d) 1 roots
     rw [hpows, PrimeOrderGroupFamily.length_powerTable]
@@ -767,7 +665,7 @@ private theorem evalPowers_polyMulLinearMod (P : DecodablePairingGroupFamily) (d
   rw [P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
       _ powerWords x (P.G₀.generator d) hlenM fun j hj => by
         subst hpows; exact P.G₀.getElem_powerTable d (qMax + 1) x _,
-    evalCoeffList_polyMulLinearMod hq, BonehBoyenSig.evalCoeffList_polyProd hq]
+    PrimeOrderGroupFamily.evalCoeffList_polyMulLinearMod, BonehBoyenSig.evalCoeffList_polyProd hq]
   congr 2
   simp only [Nat.cast_one, one_mul]
   ring
@@ -832,6 +730,15 @@ private theorem bbsRedPrepareEnv_fRoots_len (P : DecodablePairingGroupFamily) (r
   · exact (List.length_eraseIdx_le _ _).trans hesLen
   · exact hesLen
 
+private theorem bbsRedPrepareEnv_fRoots_len_powerTable (P : DecodablePairingGroupFamily)
+    (r n : ℕ) (d : P.G₀.Desc) (qMax : ℕ) (x : ZMod (P.G₀.order d))
+    (b : Bool) (jStar : ℕ) (exps : List ℕ) :
+    (bbsRedPrepareEnv P r ⟨n, d, P.G₁.encode d (x • P.G₁.generator d),
+      P.G₀.powerTable d (qMax + 1) x⟩ b jStar exps).pre.fRoots.length ≤ qMax := by
+  have h := bbsRedPrepareEnv_fRoots_len P r ⟨n, d, P.G₁.encode d (x • P.G₁.generator d),
+    P.G₀.powerTable d (qMax + 1) x⟩ b jStar exps
+  simpa [PrimeOrderGroupFamily.length_powerTable] using h
+
 private theorem bbsRedPrepareEnv_pkWord (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d))
     (b : Bool) (jStar : ℕ) (exps : List ℕ) :
@@ -846,12 +753,7 @@ private theorem bbsRedPrepareEnv_pkWord (P : DecodablePairingGroupFamily) (r n :
     env.pre.pkWord = encPKPayloadWord ⟨⟨P.G₀.encode d params.g₀, P.G₀.encode d params.h₀,
       List.ofFn fun i => P.G₀.encode d (params.h i)⟩, pk₁Word⟩ := by
   intro pk₁Word powerWords env fVal params
-  have hlen : env.pre.fRoots.length ≤ qMax := by
-    have h0 := bbsRedPrepareEnv_fRoots_len P r ⟨n, d, pk₁Word, powerWords⟩ b jStar exps
-    change env.pre.fRoots.length ≤ powerWords.length - 2 at h0
-    have hpL : powerWords.length = qMax + 2 := by
-      simp only [powerWords, PrimeOrderGroupFamily.length_powerTable]
-    omega
+  have hlen := bbsRedPrepareEnv_fRoots_len_powerTable P r n d qMax x b jStar exps
   have hg₀ := evalPowers_polyMulLinearMod P d x env.masks.bg env.masks.gg env.pre.fRoots
     hlen powerWords rfl
   have hh₀ := evalPowers_polyMulLinearMod P d x env.masks.b₀ env.masks.g₀Exp env.pre.fRoots
@@ -865,16 +767,13 @@ private theorem bbsRedPrepareEnv_pkWord (P : DecodablePairingGroupFamily) (r n :
 private theorem bbsRedPost_negE_chk (P : PairingGroupFamily) (d : P.G₀.Desc)
     (x eStar : ZMod (P.G₀.order d)) :
     let q := P.G₀.order d
-    let negE := modPos q (q - modPos q eStar.val)
+    let negE := (q - eStar.val % q) % q
     (P.G₁.smul (d, negE, P.G₁.encode d (P.G₁.generator d)) ==
         P.G₁.encode d (x • P.G₁.generator d)) = decide (x + eStar = 0) := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hqPos : 0 < P.G₀.order d := hprime.elim.pos
-  have hnegE : ((modPos (P.G₀.order d)
-      (P.G₀.order d - modPos (P.G₀.order d) eStar.val) : ℕ) : ZMod (P.G₀.order d)) = -eStar := by
-    rw [modPos_eq hqPos, modPos_eq hqPos, ZMod.natCast_mod,
-      Nat.cast_sub (Nat.mod_lt eStar.val hqPos).le, ZMod.natCast_self, ZMod.natCast_mod,
-      ZMod.natCast_zmod_val, zero_sub]
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
+  have hnegE : ((((P.G₀.order d - eStar.val % P.G₀.order d) % P.G₀.order d) : ℕ) :
+      ZMod (P.G₀.order d)) = -eStar := by
+    rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val]
   dsimp only
   rw [P.G₁.smul_encode, hnegE]
   by_cases hxe : x + eStar = 0
@@ -895,12 +794,12 @@ private theorem bbsRedPost_qsdhWin_of_rem_ne (P : DecodablePairingGroupFamily) (
     let powerWords := P.G₀.powerTable d (qMax + 1) x
     let env := bbsRedPrepareEnv P r ⟨n, d, pk₁Word, powerWords⟩ b jStar exps
     let mNats := List.ofFn fun i : Fin r => (mStar i).val
-    let BNat := modPos q (env.masks.bg + sStar.val * env.masks.b₀ +
-      addScaledNat q r 0 mNats env.vecs.bs)
-    let CNat := modPos q (env.masks.gg + sStar.val * env.masks.g₀Exp +
-      addScaledNat q r 0 mNats env.vecs.gs)
+    let BNat := (env.masks.bg + sStar.val * env.masks.b₀ +
+      addScaledNat q r 0 mNats env.vecs.bs) % q
+    let CNat := (env.masks.gg + sStar.val * env.masks.g₀Exp +
+      addScaledNat q r 0 mNats env.vecs.gs) % q
     let divRes := BonehBoyenSig.polyDivLinear q eStar.val
-      (polyMulLinearMod q BNat CNat env.pre.fCoeffs)
+      (PrimeOrderGroupFamily.polyMulLinearMod q BNat CNat env.pre.fCoeffs)
     let fVal := (env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod
     let params := bbsRedParamsOf P.toPairingGroupFamily d r x fVal
       env.masks.bg env.masks.gg env.masks.b₀ env.masks.g₀Exp
@@ -914,59 +813,55 @@ private theorem bbsRedPost_qsdhWin_of_rem_ne (P : DecodablePairingGroupFamily) (
       ∑ i : Fin r, mStar i * (env.vecs.gs.getD i.val 0 : ZMod q) →
     divRes.2 ≠ 0 →
     bbsQsdhWin P.toPairingGroupFamily d x
-      (modPos q eStar.val, P.G₀.smul (d, BinaryGcd.modInv divRes.2 q,
+      (eStar.val % q, P.G₀.smul (d, BinaryGcd.modInv divRes.2 q,
         P.G₀.add (d, P.G₀.encode d aStar,
           P.G₀.smul (d, q - 1, P.G₀.evalPowers (P.G₀.elemLenBound d) d divRes.1 powerWords)))) =
       true := by
   intro q pk₁Word powerWords env mNats BNat CNat divRes fVal params hver hxe hB hC hremNat
   have hprime : Fact q.Prime := ⟨P.G₀.prime_order d⟩
   have hqPos : 0 < q := hprime.elim.pos
+  have : NeZero q := ⟨hqPos.ne'⟩
   have hlenQ : divRes.1.length ≤ powerWords.length := by
-    have h0 := bbsRedPrepareEnv_fRoots_len P r ⟨n, d, pk₁Word, powerWords⟩ b jStar exps
-    change env.pre.fRoots.length ≤ powerWords.length - 2 at h0
-    have hpwLen : powerWords.length = qMax + 2 := by
-      simp only [powerWords, PrimeOrderGroupFamily.length_powerTable]
-    have h1 : env.pre.fRoots.length ≤ qMax := by omega
-    have hfc : env.pre.fCoeffs = BonehBoyenSig.polyProd q 1 env.pre.fRoots := rfl
+    have h1 := bbsRedPrepareEnv_fRoots_len_powerTable P r n d qMax x b jStar exps
     have hdLen := BonehBoyenSig.polyDivLinear_quot_length_le (q := q) (m := eStar.val)
-      (polyMulLinearMod q BNat CNat env.pre.fCoeffs)
-    have hmLen := polyMulLinearMod_length_le q BNat CNat env.pre.fCoeffs
+      (PrimeOrderGroupFamily.polyMulLinearMod q BNat CNat env.pre.fCoeffs)
+    have hmLen := PrimeOrderGroupFamily.length_polyMulLinearMod_le q BNat CNat env.pre.fCoeffs
     have hpLen := BonehBoyenSig.polyProd_length_le q 1 env.pre.fRoots
-    dsimp only [divRes]; rw [hfc] at hdLen hmLen ⊢; omega
+    have hpwLen : powerWords.length = qMax + 2 := PrimeOrderGroupFamily.length_powerTable _ _ _ _
+    change env.pre.fRoots.length ≤ qMax at h1
+    change (BonehBoyenSig.polyDivLinear q eStar.val
+      (PrimeOrderGroupFamily.polyMulLinearMod q BNat CNat env.pre.fCoeffs)).1.length ≤ _
+    change env.pre.fCoeffs.length ≤ env.pre.fRoots.length + 1 at hpLen
+    omega
   have hqG₀ : P.G₀.evalPowers (P.G₀.elemLenBound d) d divRes.1 powerWords =
       P.G₀.encode d (Polynomial.evalCoeffList x (divRes.1.map (Nat.cast : ℕ → ZMod q)) •
         P.G₀.generator d) :=
     P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
       divRes.1 powerWords x (P.G₀.generator d) hlenQ fun j hj => by
-        simpa [powerWords] using
-          P.G₀.getElem_powerTable d (qMax + 1) x (hj.trans_le hlenQ)
+        simpa [powerWords] using P.G₀.getElem_powerTable d (qMax + 1) x (hj.trans_le hlenQ)
   have hdivId : Polynomial.evalCoeffList x (divRes.1.map (Nat.cast : ℕ → ZMod q)) * (x + eStar) +
       (divRes.2 : ZMod q) = fVal * ((BNat : ZMod q) * x + (CNat : ZMod q)) := by
     have hd := BonehBoyenSig.evalCoeffList_polyDivLinear (q := q) (m := eStar.val) hqPos
-      (polyMulLinearMod q BNat CNat env.pre.fCoeffs) x
+      (PrimeOrderGroupFamily.polyMulLinearMod q BNat CNat env.pre.fCoeffs) x
     rw [ZMod.natCast_zmod_val, mul_comm (x + eStar)] at hd
-    dsimp only [divRes]
-    rw [← hd, evalCoeffList_polyMulLinearMod hqPos,
+    rw [← hd, PrimeOrderGroupFamily.evalCoeffList_polyMulLinearMod,
       show env.pre.fCoeffs = BonehBoyenSig.polyProd q 1 env.pre.fRoots from rfl,
       BonehBoyenSig.evalCoeffList_polyProd hqPos]
     simp only [Nat.cast_one, one_mul]; rw [mul_comm]
   have hdiff : P.G₀.add (d, P.G₀.encode d aStar, P.G₀.smul (d, q - 1,
       P.G₀.evalPowers (P.G₀.elemLenBound d) d divRes.1 powerWords)) =
       P.G₀.encode d (((x + eStar)⁻¹ * (divRes.2 : ZMod q)) • P.G₀.generator d) := by
-    have haEq : aStar = (x + eStar)⁻¹ • (msgCommit params sStar mStar) := by
-      have heq := eq_signVal_of_verify params
+    have haEq : aStar = (x + eStar)⁻¹ • msgCommit params sStar mStar := by
+      simpa [signVal] using congrArg Sig.A (eq_signVal_of_verify params
         (fun u hu => P.pair_right_generator_injective d
           (by simpa [params, bbsRedParamsOf, toBBSParams] using hu))
-        x mStar ⟨aStar, eStar, sStar⟩ hxe hver
-      simpa [signVal] using congrArg Sig.A heq
+        x mStar ⟨aStar, eStar, sStar⟩ hxe hver)
     have hcomm := msgCommit_bbsRedParamsOf P.toPairingGroupFamily d r x fVal
       env.masks.bg env.masks.gg env.masks.b₀ env.masks.g₀Exp
       (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
       (fun i => (env.vecs.gs.getD i.val 0 : ZMod q)) sStar mStar
-    have hqm1 : ((q - 1 : ℕ) : ZMod q) = -1 := by
-      rw [Nat.cast_sub hprime.elim.one_lt.le, ZMod.natCast_self, Nat.cast_one, zero_sub]
-    rw [hqG₀, P.G₀.smul_encode, P.G₀.add_encode, haEq, hcomm, smul_smul, hqm1, smul_smul,
-      ← add_smul]
+    rw [hqG₀, P.G₀.smul_encode, P.G₀.add_encode, haEq, hcomm, smul_smul,
+      ZMod.natCast_self_sub_one, smul_smul, ← add_smul]
     congr 1
     rw [← hB, ← hC, ← hdivId, mul_add,
       mul_left_comm _ (Polynomial.evalCoeffList x (divRes.1.map (Nat.cast : ℕ → ZMod q))),
@@ -979,13 +874,10 @@ private theorem bbsRedPost_qsdhWin_of_rem_ne (P : DecodablePairingGroupFamily) (
     have hremZ : (divRes.2 : ZMod q) ≠ 0 :=
       (ZMod.natCast_eq_zero_iff divRes.2 q).not.mpr (hprime.elim.coprime_iff_not_dvd.mp hcop.symm)
     rw [BinaryGcd.modInv_eq_zmod_inv_val hqPos hcop, ZMod.natCast_zmod_val, inv_mul_cancel₀ hremZ]
-  have houtA : P.G₀.smul (d, BinaryGcd.modInv divRes.2 q,
-      P.G₀.add (d, P.G₀.encode d aStar, P.G₀.smul (d, q - 1,
-        P.G₀.evalPowers (P.G₀.elemLenBound d) d divRes.1 powerWords))) =
-      P.G₀.encode d ((x + eStar)⁻¹ • P.G₀.generator d) := by
-    rw [hdiff, P.G₀.smul_encode, smul_smul]; congr 2
+  have houtA : ((BinaryGcd.modInv divRes.2 q : ℕ) : ZMod q) *
+      ((x + eStar)⁻¹ * (divRes.2 : ZMod q)) = (x + eStar)⁻¹ := by
     rw [← mul_assoc, mul_comm _ (x + eStar)⁻¹, mul_assoc, hinvR, mul_one]
-  simpa [bbsQsdhWin, modPos_eq hqPos, houtA] using hxe
+  simpa [bbsQsdhWin, hdiff, P.G₀.smul_encode, smul_smul, houtA] using hxe
 
 private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d))
@@ -1014,6 +906,7 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
   intro q pk₁Word powerWords env fVal params BStar CStar msgWord sigWord hver hok
   have hprime : Fact q.Prime := ⟨P.G₀.prime_order d⟩
   have hqPos : 0 < q := hprime.elim.pos
+  have : NeZero q := ⟨hqPos.ne'⟩
   have hverW : bbsVectorVerify P d r env.pre.pkWord msgWord sigWord = true := by
     rw [bbsRedPrepareEnv_pkWord P r n d (qMax := qMax) x b jStar exps]
     exact (bbsVectorVerify_encode_iff P d r params.g₀ params.h₀ params.h
@@ -1026,8 +919,8 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
     natListDecoder.decode_enc, sigPayloadDecoder.decode_enc,
     bbsRedPost_negE_chk P.toPairingGroupFamily d x eStar]
   by_cases hxe : x + eStar = 0
-  · have h1 : x + ((modPos (P.G₀.order d) (eStar.val + 1) : ℕ) : ZMod (P.G₀.order d)) = 1 := by
-      rw [modPos_eq hqPos, ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, ZMod.natCast_zmod_val]
+  · have h1 : x + (((eStar.val + 1) % P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) = 1 := by
+      rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, ZMod.natCast_zmod_val]
       linear_combination hxe
     simp only [decide_eq_true hxe, ↓reduceIte, bbsQsdhWin, h1, inv_one, one_smul, decide_eq_true_eq]
     exact ⟨one_ne_zero, trivial⟩
@@ -1035,21 +928,21 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
         (env.pre.fRoots.map fun (t : ℕ) => (t : ZMod q) - eStar).prod ≠ 0 :=
       hok.resolve_left hxe
     let mNats := List.ofFn fun i : Fin r => (mStar i).val
-    let BNat := modPos q (env.masks.bg + sStar.val * env.masks.b₀ +
-      addScaledNat q r 0 mNats env.vecs.bs)
-    let CNat := modPos q (env.masks.gg + sStar.val * env.masks.g₀Exp +
-      addScaledNat q r 0 mNats env.vecs.gs)
+    let BNat := (env.masks.bg + sStar.val * env.masks.b₀ +
+      addScaledNat q r 0 mNats env.vecs.bs) % q
+    let CNat := (env.masks.gg + sStar.val * env.masks.g₀Exp +
+      addScaledNat q r 0 mNats env.vecs.gs) % q
     have hgetM : ∀ i : Fin r, (mNats.getD i.val 0 : ZMod q) = mStar i := fun i => by
       simp [mNats, List.getD_eq_getElem?_getD]
     have hB : (BNat : ZMod q) = BStar := by
-      simp only [BNat, modPos_eq hqPos, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
-        ZMod.natCast_zmod_val, addScaledNat_zmod_cast hqPos, hgetM, Nat.cast_zero, zero_add]
+      simp only [BNat, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
+        ZMod.natCast_zmod_val, addScaledNat_zmod_cast, hgetM, Nat.cast_zero, zero_add]
       rfl
     have hC : (CNat : ZMod q) = CStar := by
-      simp only [CNat, modPos_eq hqPos, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
-        ZMod.natCast_zmod_val, addScaledNat_zmod_cast hqPos, hgetM, Nat.cast_zero, zero_add]
+      simp only [CNat, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
+        ZMod.natCast_zmod_val, addScaledNat_zmod_cast, hgetM, Nat.cast_zero, zero_add]
       rfl
-    let hCoeffs := polyMulLinearMod q BNat CNat env.pre.fCoeffs
+    let hCoeffs := PrimeOrderGroupFamily.polyMulLinearMod q BNat CNat env.pre.fCoeffs
     let divRes := BonehBoyenSig.polyDivLinear q eStar.val hCoeffs
     have hremCast : (divRes.2 : ZMod q) = (BStar * (-eStar) + CStar) *
         (env.pre.fRoots.map fun (t : ℕ) => (t : ZMod q) - eStar).prod := by
@@ -1061,7 +954,8 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
         exact congrArg List.prod (List.map_congr_left fun t _ =>
           (sub_eq_neg_add (t : ZMod q) eStar).symm)
       rw [← ZMod.natCast_zmod_val eStar, ← evalCoeffList_neg_eq_rem hqPos eStar.val hCoeffs,
-        ZMod.natCast_zmod_val, evalCoeffList_polyMulLinearMod hqPos, hB, hC, hf, mul_comm]
+        ZMod.natCast_zmod_val, PrimeOrderGroupFamily.evalCoeffList_polyMulLinearMod,
+        hB, hC, hf, mul_comm]
     have hremNat : divRes.2 ≠ 0 := fun h0 => by
       rw [h0, Nat.cast_zero] at hremCast
       exact hremNZ hremCast.symm
@@ -1134,32 +1028,6 @@ private noncomputable def bbsUniformWordGame (P : DecodablePairingGroupFamily) (
         !((queried.map Prod.snd).contains msgWord) &&
         bbsVectorVerify P d r pkWord msgWord sigWord
 
-private theorem closeTo_bind_eq_except {α β : Type} [Fintype α] [Nonempty α]
-    (p₀ : α) (f g : α → PMF β) (hagree : ∀ a : α, a ≠ p₀ → f a = g a) :
-    CloseTo ((PMF.uniformOfFintype α).bind f) ((PMF.uniformOfFintype α).bind g)
-      ((1 / (Fintype.card α : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  classical
-  have hc := CloseTo.bind_right_tsum (PMF.uniformOfFintype α)
-    (f := f) (g := g) (err := fun a => if a = p₀ then 1 else 0) fun a _ => by
-      by_cases ha : a = p₀
-      · simp only [ha, ↓reduceIte]
-        intro E
-        have hle1 : (f p₀).toOuterMeasure E ≤ 1 := by
-          rw [PMF.toOuterMeasure_apply]
-          calc ∑' x, E.indicator (f p₀) x ≤ ∑' x, (f p₀) x :=
-                tsum_le_tsum fun x => Set.indicator_apply_le fun _ => le_rfl
-            _ = 1 := PMF.tsum_coe _
-        exact hle1.trans le_add_self
-      · simp only [ha, ↓reduceIte, hagree a ha]
-        exact CloseTo.refl _
-  refine hc.mono (le_of_eq ?_)
-  rw [tsum_fintype, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ p₀)]
-  have hzero : ∑ a ∈ Finset.univ.erase p₀,
-      (PMF.uniformOfFintype α) a * (if a = p₀ then (1 : ℝ≥0∞) else 0) = 0 :=
-    Finset.sum_eq_zero fun a ha => by simp [Finset.ne_of_mem_erase ha]
-  simp [PMF.uniformOfFintype_apply, Nat.cast_ne_zero.mpr Fintype.card_ne_zero]
-
-
 private theorem bbsUniformWordOracle_closeTo_signing (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
     (x : ZMod (P.G₀.order d)) (req : Unit × List Bool)
@@ -1182,61 +1050,51 @@ private theorem bbsUniformWordOracle_closeTo_signing (P : DecodablePairingGroupF
       PMF.pure_map]
     exact (CloseTo.refl _).mono bot_le
   | some m =>
-    have hmMsg : req.2 = encodeMsgVector m := encodeMsgVector_eq_of_decode_eq_some hm
-    have hrhs : ProbComp.eval (do
-          let sig ← bbsVectorSign P n d r skWord req.2
-          return (sig, req.2 :: st.map Prod.snd)) =
-        ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)).bind fun z =>
-          (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
-            let e := (if z + x = 0 then 1 else z + x) - x
-            (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-              e.val, ((sRaw : ZMod q)).val⟩, req.2 :: st.map Prod.snd) := by
-      rw [ProbComp.eval_bind, show bbsVectorSign P n d r skWord req.2 =
-        bbsVectorSign P n d r skWord (encodeMsgVector m) from congrArg _ hmMsg,
-        bbsVectorSign_eval_eq, PMF.bind_bind]
-      refine congrArg (PMF.bind _) (funext fun z => ?_)
-      simp only [ProbComp.eval_pure, PMF.bind_map]
-      rfl
+    let f (e : ZMod q) : PMF (List Bool × List (List Bool)) :=
+      (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
+        if x + e = 0 then ([], req.2 :: st.map Prod.snd)
+        else (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
+          e.val, (sRaw : ZMod q).val⟩, req.2 :: st.map Prod.snd)
+    let g (z : ZMod q) : PMF (List Bool × List (List Bool)) :=
+      (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
+        let e := (if z + x = 0 then 1 else z + x) - x
+        (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
+          e.val, (sRaw : ZMod q).val⟩, req.2 :: st.map Prod.snd)
     have hmapL : ((PMF.uniformOfFintype (ZMod q)).bind fun e =>
           (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
             if x + e = 0 then ([], (e, req.2) :: st)
             else (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-              e.val, ((sRaw : ZMod q)).val⟩, (e, req.2) :: st)).map
+              e.val, (sRaw : ZMod q).val⟩, (e, req.2) :: st)).map
           (Prod.map id (List.map Prod.snd)) =
-        (PMF.uniformOfFintype (ZMod q)).bind fun e =>
-          (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
-            if x + e = 0 then ([], req.2 :: st.map Prod.snd)
-            else (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-              e.val, ((sRaw : ZMod q)).val⟩, req.2 :: st.map Prod.snd) := by
+        (PMF.uniformOfFintype (ZMod q)).bind f := by
       rw [PMF.map_bind]
       refine congrArg (PMF.bind _) (funext fun e => ?_)
       rw [PMF.map_comp]
-      refine congrArg (fun fn : ℕ → List Bool × List (List Bool) =>
-        PMF.map fn (ProbComp.eval (P.G₀.sampleExp n d))) (funext fun sRaw => ?_)
-      by_cases h0 : x + e = 0 <;> simp [h0]
+      exact congrArg (PMF.map · _) (funext fun sRaw => by by_cases h0 : x + e = 0 <;> simp [h0])
+    have hrhs : ProbComp.eval (do
+          let sig ← bbsVectorSign P n d r skWord req.2
+          return (sig, req.2 :: st.map Prod.snd)) =
+        ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)).bind g := by
+      rw [ProbComp.eval_bind,
+        show bbsVectorSign P n d r skWord req.2 = bbsVectorSign P n d r skWord (encodeMsgVector m)
+          from congrArg _ (encodeMsgVector_eq_of_decode_eq_some hm),
+        bbsVectorSign_eval_eq, PMF.bind_bind]
+      refine congrArg (PMF.bind _) (funext fun z => ?_)
+      simp only [ProbComp.eval_pure, g, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+      rfl
     simp only [Option.isSome_some, ↓reduceIte]
     rw [hmapL, hrhs, ENNReal.coe_add, add_comm]
-    have hhop1 := closeTo_bind_eq_except (-x)
-        (fun e => (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
-          if x + e = 0 then ([], req.2 :: st.map Prod.snd)
-          else (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-            e.val, ((sRaw : ZMod q)).val⟩, req.2 :: st.map Prod.snd))
-        (fun z => (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
-          let e := (if z + x = 0 then 1 else z + x) - x
-          (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-            e.val, ((sRaw : ZMod q)).val⟩, req.2 :: st.map Prod.snd))
-        fun e hne => by
-          have h0 : x + e ≠ 0 := fun h => hne (add_eq_zero_iff_eq_neg'.mp h)
-          have h1 : e + x ≠ 0 := by rwa [add_comm]
-          simp [h0, h1]
-    rw [ZMod.card, ENNReal.coe_div (Nat.cast_ne_zero.mpr hprime.elim.ne_zero), ENNReal.coe_one,
-      ENNReal.coe_natCast] at hhop1
-    have hhop2 := (P.G₀.closeTo_uniform_sampleExp n d).bind_left
-      (fun z : ZMod q => (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
-        let e := (if z + x = 0 then 1 else z + x) - x
-        (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-          e.val, ((sRaw : ZMod q)).val⟩, req.2 :: st.map Prod.snd))
-    exact (hhop1.trans hhop2).mono (le_of_eq (by simp [add_comm, q]))
+    have hhop1 : CloseTo ((PMF.uniformOfFintype (ZMod q)).bind f)
+        ((PMF.uniformOfFintype (ZMod q)).bind g) (q : ℝ≥0∞)⁻¹ := by
+      simpa only [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card] using
+        Cslib.Interactive.CloseTo.bind_of_eq_on (PMF.uniformOfFintype (ZMod q)) f g {-x}
+          fun e _ hne => by
+            have h0 : x + e ≠ 0 := fun h => hne (add_eq_zero_iff_eq_neg'.mp h)
+            have h1 : e + x ≠ 0 := by rwa [add_comm]
+            simp [f, g, h0, h1]
+    have hhop2 := (P.G₀.closeTo_uniform_sampleExp n d).bind_left g
+    exact (hhop1.trans hhop2).mono (le_of_eq (by
+      simp [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hprime.elim.ne_zero), add_comm, q]))
 
 private noncomputable def bbsIdealKeyGame (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
@@ -1561,9 +1419,9 @@ private theorem runWith_bbsTapeList_eq_tapeWord (P : DecodablePairingGroupFamily
     | some msg =>
       simp only [hm, PMF.mem_support_map_iff] at hmem
       rcases hmem with ⟨sRaw, _, hs⟩
-      by_cases h0 : x + rest.headD 0 = 0 <;> simp only [h0, ↓reduceIte, Prod.mk.injEq] at hs
-      · rcases hs with ⟨_, rfl, rfl⟩; subst hrest; simp [List.tail_drop]
-      · rcases hs with ⟨_, rfl, rfl⟩; subst hrest; simp [List.tail_drop]
+      by_cases h0 : x + rest.headD 0 = 0 <;>
+        (simp only [h0, ↓reduceIte, Prod.mk.injEq] at hs; rcases hs with ⟨_, rfl, rfl⟩;
+          subst hrest; simp [List.tail_drop])
   · rintro req ⟨q, rest⟩ hrest
     dsimp only [bbsTapeListOracle, bbsTapeWordOracle]
     cases hm : decodeMsgVector (P.G₀.order d) r req.2 with
@@ -1623,48 +1481,156 @@ private noncomputable def bbsUniformWordGameType (P : DecodablePairingGroupFamil
         bbsVectorVerify P d r pkWord msgWord sigWord &&
         (bbsIsType1E q x sigWord (queried.map Prod.fst) == isType1)
 
-private theorem bbsUniformWordGame_succ_le_type1_add_type2 (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) :
-    Game.succProbability (bbsUniformWordGame P d r adversary n) ≤
-      Game.succProbability (bbsUniformWordGameType P d r adversary n true) +
-        Game.succProbability (bbsUniformWordGameType P d r adversary n false) := by
-  let q := P.G₀.order d
-  have hpoint : ∀ v : Fin (r + 3) → ZMod q,
-      let x := v 2
-      let params := bbsKeyParamsOfVec P.toPairingGroupFamily d r v
-      let pkWord := bbsKeyPKOfVec P.toPairingGroupFamily d r v
-      let p := ProbOracleComp.runWith (bbsUniformWordOracle P n d r params x)
-        (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []
-      (p.map fun ((msgWord, sigWord), queried) =>
-        isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
-          bbsVectorVerify P d r pkWord msgWord sigWord) true ≤
-      (p.map fun ((msgWord, sigWord), queried) =>
-        isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
-          bbsVectorVerify P d r pkWord msgWord sigWord &&
-          (bbsIsType1E q x sigWord (queried.map Prod.fst) == true)) true +
-      (p.map fun ((msgWord, sigWord), queried) =>
-        isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
-          bbsVectorVerify P d r pkWord msgWord sigWord &&
-          (bbsIsType1E q x sigWord (queried.map Prod.fst) == false)) true := by
-    intro v x params pkWord p
-    simp only [PMF.map_apply, ← tsum_add]
-    refine tsum_le_tsum fun ⟨⟨mW, sW⟩, st⟩ => ?_
-    cases bbsIsType1E q x sW (st.map Prod.fst) <;>
-      cases (isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&
-        bbsVectorVerify P d r pkWord mW sW) <;> simp
-  have hsum : (bbsUniformWordGame P d r adversary n) true ≤
+private theorem bbsUniformWordGame_apply_true_le_type1_add_type2
+    (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) :
+    (bbsUniformWordGame P d r adversary n) true ≤
       (bbsUniformWordGameType P d r adversary n true) true +
         (bbsUniformWordGameType P d r adversary n false) true := by
-    simp only [bbsUniformWordGame, bbsUniformWordGameType, PMF.bind_apply,
-      PMF.uniformOfFintype_apply, tsum_fintype, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun v _ => ?_
-    rw [← mul_add]
-    exact mul_le_mul_right (hpoint v) _
-  rw [← Game.coe_succProbability_ennreal, ← Game.coe_succProbability_ennreal,
-    ← Game.coe_succProbability_ennreal, ← ENNReal.coe_add] at hsum
-  exact ENNReal.coe_le_coe.mp hsum
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun v _ =>
+    Probability.PMF.map_true_le_add _ fun ⟨⟨_, sW⟩, st⟩ _ h => ?_
+  dsimp only at h ⊢
+  cases hb : bbsIsType1E (P.G₀.order d) (v 2) sW (st.map Prod.fst) <;>
+    (rw [h]; decide)
 
-/-! ### Reduction-side decomposition and Type-1 (`b = false`) bound -/
+/-! ### Shared `ℝ≥0∞`, fiber-environment, and reduction-side decomposition helpers -/
+
+private abbrev BBSKeyTuple (q r : ℕ) := ZMod q × ZMod q × (Fin r → ZMod q)
+
+private abbrev BBSMaskB (q r : ℕ) := ZMod q × (Fin r → ZMod q)
+
+private abbrev BBSMask6 (q r : ℕ) :=
+  ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)
+
+private abbrev BBSMask7 (q r qMax : ℕ) :=
+  ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q) × (Fin qMax → ZMod q)
+
+private theorem uniform_sum_mul_const {α : Type} [Fintype α] [Nonempty α] (c : ℝ≥0∞) :
+    (∑ _ : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * c) = c := by
+  rw [← Finset.sum_mul, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _), one_mul]
+
+private theorem uniform_sum_mul_le {α : Type} [Fintype α] [Nonempty α] (f : α → ℝ≥0∞)
+    (c : ℝ≥0∞) (hf : ∀ a, f a ≤ c) :
+    (∑ a : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f a) ≤ c :=
+  (Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hf a) zero_le).trans_eq
+    (uniform_sum_mul_const c)
+
+private theorem uniform_pi_update_sum_eq {α : Type} [Fintype α] [Nonempty α]
+    {m : ℕ} (i₀ : Fin m) (f : (Fin m → α) → ℝ≥0∞) :
+    (∑ x : Fin m → α, (↑(Fintype.card (Fin m → α)) : ℝ≥0∞)⁻¹ * f x) =
+      ∑ x : Fin m → α, (↑(Fintype.card (Fin m → α)) : ℝ≥0∞)⁻¹ *
+        ∑ v : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f (Function.update x i₀ v) := by
+  let swap : (Fin m → α) × α ≃ (Fin m → α) × α :=
+    ⟨fun p => (Function.update p.1 i₀ p.2, p.1 i₀),
+     fun p => (Function.update p.1 i₀ p.2, p.1 i₀),
+     fun p => Prod.ext (by simp) (by simp),
+     fun p => Prod.ext (by simp) (by simp)⟩
+  calc (∑ x : Fin m → α, (↑(Fintype.card (Fin m → α)) : ℝ≥0∞)⁻¹ * f x)
+      = ∑ x : Fin m → α, (↑(Fintype.card (Fin m → α)) : ℝ≥0∞)⁻¹ *
+          ∑ _v : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f x :=
+        Finset.sum_congr rfl fun x _ => by rw [uniform_sum_mul_const]
+    _ = ∑ p : (Fin m → α) × α,
+          (↑(Fintype.card (Fin m → α)) : ℝ≥0∞)⁻¹ * ((↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f p.1) := by
+        simp only [Fintype.sum_prod_type, Finset.mul_sum]
+    _ = ∑ p : (Fin m → α) × α,
+          (↑(Fintype.card (Fin m → α)) : ℝ≥0∞)⁻¹ * ((↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f (swap p).1) :=
+        (Fintype.sum_equiv swap _ _ fun _ => rfl).symm
+    _ = _ := by simp only [swap, Equiv.coe_fn_mk, Fintype.sum_prod_type, Finset.mul_sum]
+
+private theorem zmod_avg_le_of_one_bad {q : ℕ} [Fact q.Prime] (c : ℝ≥0∞) (P : ZMod q → Bool)
+    (vBad : ZMod q) (hgood : ∀ v : ZMod q, v ≠ vBad → P v = true) :
+    c ≤ (∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ * (if P v = true then c else 0)) + (q : ℝ≥0∞)⁻¹ * c := by
+  have hpt : ∀ v : ZMod q, (q : ℝ≥0∞)⁻¹ * c ≤
+      (q : ℝ≥0∞)⁻¹ * (if P v = true then c else 0) +
+        (if v = vBad then (q : ℝ≥0∞)⁻¹ * c else 0) := fun v => by
+    by_cases hv : v = vBad
+    · simp [hv]
+    · simp [hgood v hv]
+  have hs := Finset.sum_le_sum (s := Finset.univ) fun v _ => hpt v
+  have hL : (∑ _v : ZMod q, (q : ℝ≥0∞)⁻¹ * c) = c := by
+    simpa [ZMod.card] using uniform_sum_mul_const (α := ZMod q) c
+  rw [hL, Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ vBad] at hs
+  simpa using hs
+
+private theorem prod_ite_one_ne_zero {q Q : ℕ} [Fact q.Prime] (j₀ : Fin Q) (x : ZMod q)
+    (es : Fin Q → ZMod q) (hGood : ∀ k : Fin Q, k ≠ j₀ → x + es k ≠ 0) :
+    (∏ k : Fin Q, if k = j₀ then (1 : ZMod q) else x + es k) ≠ 0 :=
+  Finset.prod_ne_zero_iff.mpr fun k _ => by
+    by_cases h : k = j₀
+    · simp [h]
+    · simp [h, hGood k h]
+
+private theorem ennreal_tsum_mul_sum1 {ι α : Type} [Fintype α]
+    (p : ι → ℝ≥0∞) (w : α → ℝ≥0∞) (f : ι → α → ℝ≥0∞) :
+    (∑' i : ι, p i * ∑ a : α, w a * f i a) = ∑ a : α, w a * ∑' i : ι, p i * f i a := by
+  have h : ∀ i : ι, p i * ∑ a : α, w a * f i a = ∑ a : α, w a * (p i * f i a) := fun i => by
+    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun a _ => mul_left_comm _ _ _
+  simp_rw [h, (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable)]
+  exact Finset.sum_congr rfl fun a _ => ENNReal.tsum_mul_left
+
+private theorem ennreal_tsum_mul_sum3 {ι α β γ : Type} [Fintype α] [Fintype β] [Fintype γ]
+    (p : ι → ℝ≥0∞) (w₁ : α → ℝ≥0∞) (w₂ : β → ℝ≥0∞) (w₃ : γ → ℝ≥0∞)
+    (f : ι → α → β → γ → ℝ≥0∞) :
+    (∑' i : ι, p i * ∑ a : α, w₁ a * ∑ b : β, w₂ b * ∑ c : γ, w₃ c * f i a b c) =
+      ∑ a : α, w₁ a * ∑ b : β, w₂ b * ∑ c : γ, w₃ c * ∑' i : ι, p i * f i a b c := by
+  rw [ennreal_tsum_mul_sum1 p w₁]
+  refine Finset.sum_congr rfl fun a _ => congrArg _ ?_
+  rw [ennreal_tsum_mul_sum1 p w₂]
+  refine Finset.sum_congr rfl fun b _ => congrArg _ ?_
+  exact ennreal_tsum_mul_sum1 p w₃ (fun i c => f i a b c)
+
+private theorem ennreal_tsum_sum1_le_sum3_add {ι α β γ δ : Type}
+    [Fintype α] [Fintype β] [Fintype γ] [Fintype δ]
+    (μ : PMF ι) (w₀ : α → ℝ≥0∞) (w₁ : β → ℝ≥0∞) (w₂ : γ → ℝ≥0∞) (w₃ : δ → ℝ≥0∞)
+    (f : ι → α → ℝ≥0∞) (g : ι → β → γ → δ → ℝ≥0∞) (err : ι → ℝ≥0∞) (B : ℝ≥0∞)
+    (hpt : ∀ i, (∑ a, w₀ a * f i a) ≤
+      (∑ b, w₁ b * ∑ c, w₂ c * ∑ d, w₃ d * g i b c d) + err i)
+    (herr : (∑' i, μ i * err i) ≤ B) :
+    (∑ a, w₀ a * ∑' i, μ i * f i a) ≤
+      (∑ b, w₁ b * ∑ c, w₂ c * ∑ d, w₃ d * ∑' i, μ i * g i b c d) + B := by
+  rw [← ennreal_tsum_mul_sum1 μ w₀ f]
+  refine (tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (hpt i) zero_le).trans ?_
+  simp_rw [mul_add]
+  rw [tsum_add, ennreal_tsum_mul_sum3 μ w₁ w₂ w₃ g]
+  exact add_le_add le_rfl herr
+
+private noncomputable def bbsRedKeyParams (P : DecodablePairingGroupFamily)
+    (d : P.G₀.Desc) {r : ℕ} (w₀ w₁ : ZMod (P.G₀.order d))
+    (wi : Fin r → ZMod (P.G₀.order d)) :
+    Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r :=
+  toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
+    (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
+
+private noncomputable def bbsRedKeyPK (P : DecodablePairingGroupFamily)
+    (d : P.G₀.Desc) {r : ℕ} (w₀ w₁ x : ZMod (P.G₀.order d))
+    (wi : Fin r → ZMod (P.G₀.order d)) : List Bool :=
+  let params := bbsRedKeyParams P d w₀ w₁ wi
+  encPKPayloadWord ⟨⟨P.G₀.encode d params.g₀, P.G₀.encode d params.h₀,
+    List.ofFn fun i => P.G₀.encode d (params.h i)⟩,
+    P.G₁.encode d (x • P.G₁.generator d)⟩
+
+private def bbsRedMaskBijection {q : ℕ} [Fact q.Prime] (fVal b x : ZMod q) (hf : fVal ≠ 0) :
+    ZMod q ≃ ZMod q where
+  toFun g := fVal * (b * x + g)
+  invFun w := fVal⁻¹ * w - b * x
+  left_inv g := by dsimp only; rw [← mul_assoc, inv_mul_cancel₀ hf, one_mul, add_sub_cancel_left]
+  right_inv w := by dsimp only; rw [add_sub_cancel, ← mul_assoc, mul_inv_cancel₀ hf, one_mul]
+
+private theorem bbsRed_mask_lin {q r : ℕ} [Fact q.Prime] (fVal x : ZMod q) (hf : fVal ≠ 0)
+    (bg b₀ w₀ w₁ s : ZMod q) (bs wi m : Fin r → ZMod q) :
+    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
+    φ bg w₀ + s * φ b₀ w₁ + ∑ i : Fin r, m i * φ (bs i) (wi i) =
+      fVal⁻¹ * (w₀ + s * w₁ + ∑ i : Fin r, m i * wi i) -
+        (bg + s * b₀ + ∑ i : Fin r, m i * bs i) * x := by
+  intro φ
+  have hsum : (∑ i : Fin r, m i * φ (bs i) (wi i)) =
+      fVal⁻¹ * (∑ i : Fin r, m i * wi i) - (∑ i : Fin r, m i * bs i) * x := by
+    have hpt : ∀ i : Fin r, m i * φ (bs i) (wi i) =
+        fVal⁻¹ * (m i * wi i) - (m i * bs i) * x := fun i => by
+      simp only [φ, bbsRedMaskBijection, Equiv.coe_fn_symm_mk]; ring
+    simp_rw [hpt, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.sum_mul]
+  rw [hsum]; simp only [φ, bbsRedMaskBijection, Equiv.coe_fn_symm_mk]; ring
 
 private noncomputable def bbsRedEnvOfVecs (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) (qMax : ℕ) (x : ZMod (P.G₀.order d))
@@ -1678,6 +1644,23 @@ private noncomputable def bbsRedEnvOfVecs (P : DecodablePairingGroupFamily) (r n
     (List.ofFn fun i : Fin r => (gs i).val) ++
     (List.ofFn fun i : Fin qMax => (es i).val)
   bbsRedPrepareEnv P r ⟨n, d, pk₁Word, powerWords⟩ b jStar exps
+
+private noncomputable def bbsRedFiberEnv (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ)
+    {fVal : ZMod (P.G₀.order d)} (hf : fVal ≠ 0)
+    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d)) (bs wi : Fin r → ZMod (P.G₀.order d))
+    (es : Fin qMax → ZMod (P.G₀.order d)) : BBSRedEnv P.toPairingGroupFamily :=
+  haveI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  let φ (z : ZMod (P.G₀.order d)) := (bbsRedMaskBijection fVal z x hf).symm
+  bbsRedEnvOfVecs P r n d qMax x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
+    (fun i => φ (bs i) (wi i)) es
+
+private noncomputable def bbsRedRunGame (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (r : ℕ) (adversary : Forger) (x : ZMod (P.G₀.order d))
+    (env : BBSRedEnv P.toPairingGroupFamily) : Game :=
+  ((ProbOracleComp.runWith (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
+      (adversary env.base.n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map
+    Prod.fst).map fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)
 
 private theorem list_drop_headD_of_ofFn {q : ℕ} {m : ℕ} (zs : Fin m → ℕ)
     (idx : ℕ) (hidx : idx < m) :
@@ -1789,9 +1772,7 @@ private theorem bbsRedPrepareEnv_ofFn_eq (P : DecodablePairingGroupFamily) (r n 
     simp only [Function.comp_def, v, ZMod.val_natCast, Nat.mod_mod]
 
 private def bbsRedVecsEquiv (q qMax r : ℕ) :
-    (ZMod q × ZMod q × ZMod q × ZMod q ×
-      (Fin r → ZMod q) × (Fin r → ZMod q) × (Fin qMax → ZMod q)) ≃
-      (Fin (qMax + 2 * r + 4) → ZMod q) where
+    BBSMask7 q r qMax ≃ (Fin (qMax + 2 * r + 4) → ZMod q) where
   toFun p k :=
     if h0 : k.val = 0 then p.1
     else if h1 : k.val = 1 then p.2.1
@@ -1837,20 +1818,12 @@ private noncomputable def bbsQsdhIdealVecBranch (P : DecodablePairingGroupFamily
   let q := P.G₀.order d
   (PMF.uniformOfFintype (ZMod q)).bind fun x =>
     (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun jStar =>
-      (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-        (Fin r → ZMod q) × (Fin r → ZMod q) × (Fin qMax → ZMod q))).bind
-        fun (bg, gg, b₀, g₀Exp, bs, gs, es) =>
-          let env := bbsRedEnvOfVecs P r n d qMax x b jStar.val bg gg b₀ g₀Exp bs gs es
-          ((ProbOracleComp.runWith
-              (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-              (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-            (fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged))
+      (PMF.uniformOfFintype (BBSMask7 q r qMax)).bind fun (bg, gg, b₀, g₀Exp, bs, gs, es) =>
+        bbsRedRunGame P d r adversary x
+          (bbsRedEnvOfVecs P r n d qMax x b jStar.val bg gg b₀ g₀Exp bs gs es)
 
 private def bbsRedTupleEsSwapEquiv (q r qMax : ℕ) :
-    (Fin qMax → ZMod q) ×
-      (ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)) ≃
-      (ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q) ×
-        (Fin qMax → ZMod q)) where
+    ((Fin qMax → ZMod q) × BBSMask6 q r) ≃ BBSMask7 q r qMax where
   toFun p := (p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2.1, p.2.2.2.2.2.2, p.1)
   invFun p := (p.2.2.2.2.2.2, (p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2.1))
   left_inv _ := rfl
@@ -1863,14 +1836,9 @@ private theorem bbsQsdhIdealVecBranch_eq_es_bind (P : DecodablePairingGroupFamil
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
         (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun jStar =>
           (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-            (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-                (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-              let env := bbsRedEnvOfVecs P r n d qMax x b jStar.val bg gg b₀ g₀Exp bs gs es
-              ((ProbOracleComp.runWith (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-                  (adversary n
-                    (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-                fun forged =>
-                  bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged) := by
+            (PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+              bbsRedRunGame P d r adversary x
+                (bbsRedEnvOfVecs P r n d qMax x b jStar.val bg gg b₀ g₀Exp bs gs es) := by
   intro q
   refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun jStar => ?_))
   relabel_uniform ← (bbsRedTupleEsSwapEquiv q r qMax) with p
@@ -1881,15 +1849,9 @@ private noncomputable def bbsQsdhIdealVecGame (P : DecodablePairingGroupFamily)
   (PMF.uniformOfFintype (ZMod q)).bind fun x =>
     (PMF.uniformOfFintype Bool).bind fun b =>
       (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun jStar =>
-        (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-          (Fin r → ZMod q) × (Fin r → ZMod q) × (Fin qMax → ZMod q))).bind
-          fun (bg, gg, b₀, g₀Exp, bs, gs, es) =>
-            let env := bbsRedEnvOfVecs P r n d qMax x b jStar.val bg gg b₀ g₀Exp bs gs es
-            ((ProbOracleComp.runWith
-                (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-                (adversary n
-                  (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-              (fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged))
+        (PMF.uniformOfFintype (BBSMask7 q r qMax)).bind fun (bg, gg, b₀, g₀Exp, bs, gs, es) =>
+          bbsRedRunGame P d r adversary x
+            (bbsRedEnvOfVecs P r n d qMax x b jStar.val bg gg b₀ g₀Exp bs gs es)
 
 private theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) :
@@ -1898,13 +1860,10 @@ private theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r 
       ((((qMax + 2 * r + 4 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   let q := P.G₀.order d
   let runTuple (x : ZMod q) (b : Bool) (jStar : Fin (dyadicSize qMax))
-      (p : ZMod q × ZMod q × ZMod q × ZMod q ×
-        (Fin r → ZMod q) × (Fin r → ZMod q) × (Fin qMax → ZMod q)) : Game :=
-    let env := bbsRedEnvOfVecs P r n d qMax x b jStar.val p.1 p.2.1 p.2.2.1 p.2.2.2.1
-      p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2
-    ((ProbOracleComp.runWith (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-      (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-      (fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged))
+      (p : BBSMask7 q r qMax) : Game :=
+    bbsRedRunGame P d r adversary x
+      (bbsRedEnvOfVecs P r n d qMax x b jStar.val p.1 p.2.1 p.2.2.1 p.2.2.2.1
+        p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2)
   let runVec (x : ZMod q) (b : Bool) (jStar : Fin (dyadicSize qMax))
       (v : Fin (qMax + 2 * r + 4) → ZMod q) : Game :=
     runTuple x b jStar ((bbsRedVecsEquiv q qMax r).symm v)
@@ -1914,13 +1873,17 @@ private theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r 
           (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun jStar =>
             (PMF.uniformOfFintype (Fin (qMax + 2 * r + 4) → ZMod q)).bind
               (runVec x b jStar) := by
+    dsimp only [bbsQsdhIdealVecGame]
     refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun b =>
       congrArg (PMF.bind _) (funext fun jStar => ?_)))
-    relabel_uniform (bbsRedVecsEquiv q qMax r) with p
-    dsimp only [runVec, runTuple]
-    rw [Equiv.symm_apply_apply]
-    rcases p with ⟨bg, gg, b₀, g₀Exp, bs, gs, es⟩
-    simp only [PMF.map_comp, Function.comp_def]
+    rw [show (fun (p : BBSMask7 q r qMax) =>
+        match p with
+        | (bg, gg, b₀, g₀Exp, bs, gs, es) =>
+          bbsRedRunGame P d r adversary x
+            (bbsRedEnvOfVecs P r n d qMax x b jStar.val bg gg b₀ g₀Exp bs gs es)) =
+        runTuple x b jStar from funext fun ⟨_, _, _, _, _, _, _⟩ => rfl]
+    exact (Probability.PMF.uniformOfFintype_bind_bijective
+      (bbsRedVecsEquiv q qMax r).symm.bijective fun _ => rfl).symm
   have hrhs : qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversary P r adversary) n =
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
         (PMF.uniformOfFintype Bool).bind fun b =>
@@ -1943,7 +1906,7 @@ private theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r 
       fun _ _ _ _ _ _ _ _ _ _ => rfl
     refine congrArg (PMF.bind _) (funext fun b => congrArg (PMF.bind _) (funext fun jStar =>
       congrArg (PMF.bind _) (funext fun zs => ?_)))
-    dsimp only [runVec, runTuple, bbsRedVecsEquiv, bbsQsdhWin]
+    dsimp only [runVec, runTuple, bbsRedRunGame, bbsRedVecsEquiv, bbsQsdhWin]
     simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     rw [hbasen, hbased]
     rfl
@@ -1953,31 +1916,28 @@ private theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r 
     (closeTo_eval_replicateFin_sampleExp P n d (qMax + 2 * r + 4)).bind
       (fun v _ => CloseTo.refl (runVec x b jStar v))
 
-private theorem succProbability_qsdhIdealVecGame_eq_half (P : DecodablePairingGroupFamily)
+private theorem qsdhIdealVecGame_two_mul_apply_true (P : DecodablePairingGroupFamily)
     (r n : ℕ) (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) :
     let branch := bbsQsdhIdealVecBranch P r n d qMax adversary
-    (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) =
-      ((1 : ℝ) / 2) * (Game.succProbability (branch false) : ℝ) +
-        ((1 : ℝ) / 2) * (Game.succProbability (branch true) : ℝ) := by
+    (2 : ℝ≥0∞) * (bbsQsdhIdealVecGame P r n d qMax adversary) true =
+      (branch false) true + (branch true) true := by
   intro branch
   let q := P.G₀.order d
   have hs : (bbsQsdhIdealVecGame P r n d qMax adversary) true =
-      ((1 / 2 : ℝ≥0∞) * (branch false) true) + ((1 / 2 : ℝ≥0∞) * (branch true) true) := by
+      (2 : ℝ≥0∞)⁻¹ * (branch false) true + (2 : ℝ≥0∞)⁻¹ * (branch true) true := by
     dsimp only [bbsQsdhIdealVecGame, branch, bbsQsdhIdealVecBranch]
     simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_bool,
-      Nat.cast_ofNat, one_div]
-    rw [Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _]
-    rw [Finset.sum_comm, Fintype.sum_bool, add_comm]
-    have hpull : ∀ (F : ZMod q → ℝ≥0∞),
+      Nat.cast_ofNat]
+    rw [Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _, Finset.sum_comm, Fintype.sum_bool,
+      add_comm]
+    have hpull : ∀ F : ZMod q → ℝ≥0∞,
         (∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ * ((2 : ℝ≥0∞)⁻¹ * F x)) =
           (2 : ℝ≥0∞)⁻¹ * (∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ * F x) := fun F => by
       simp_rw [mul_left_comm (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ (2 : ℝ≥0∞)⁻¹]
       exact (Finset.mul_sum _ _ _).symm
     rw [hpull, hpull]
-  rw [← Game.coe_succProbability_ennreal, ← Game.coe_succProbability_ennreal,
-    ← Game.coe_succProbability_ennreal] at hs
-  ennreal_to_real at hs
-  simpa [one_div] using hs
+  rw [hs, mul_add, ← mul_assoc, ← mul_assoc, ENNReal.mul_inv_cancel two_ne_zero (by simp),
+    one_mul, one_mul]
 
 private theorem decodeMsgVector_eq_some_iff_natList {q r : ℕ} [Fact q.Prime] (w : List Bool)
     (mNats : List ℕ) :
@@ -2004,63 +1964,43 @@ private theorem decodeMsgVector_eq_some_iff_natList {q r : ℕ} [Fact q.Prime] (
 
 private noncomputable def bbsStateProj (q : ℕ) (st : List (ℕ × List ℕ)) :
     List (ZMod q × List Bool) :=
-  st.map fun p => ((p.1 : ZMod q), encNatList p.2)
+  st.map fun p => ((p.1 : ZMod q), encList encNat p.2)
 
 private theorem runWith_bbsTapeWord_tapeInv (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ)
     (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
     (x : ZMod (P.G₀.order d)) {Q : ℕ} (es : Fin Q → ZMod (P.G₀.order d))
-    {α : Type} :
-    ∀ {k : ℕ} {prog : FunctionOracleComp Unit α}, prog.IsQueryBounded k →
-      ∀ (st : List (ZMod (P.G₀.order d) × List Bool)), st.length + k ≤ Q →
-        (st.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take st.length →
-        ∀ {out : α} {st' : List (ZMod (P.G₀.order d) × List Bool)},
-          (out, st') ∈ (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
-            prog st).support →
-          st'.length ≤ Q ∧
-            (st'.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take st'.length
-  | _, _, hQ, st, hk, hinv, out, st', hmem => by
-    induction hQ generalizing st with
-    | pure a k =>
-      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨rfl, rfl⟩
-      exact ⟨by omega, hinv⟩
-    | liftBind q cont k hq ih =>
-      rcases q with m | extQ
-      · simp only [Sum.elim_inl, add_zero] at hk
-        simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-          PMF.mem_support_bind_iff] at hmem
-        rcases hmem with ⟨v, -, hv⟩
-        exact ih v st hk hinv
-          (by simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hv)
-      · simp only [Sum.elim_inr] at hk
-        simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-          PMF.mem_support_bind_iff] at hmem
-        rcases hmem with ⟨⟨a, st₁⟩, ha, hcont⟩
-        dsimp only [StateT.run, OracleComp.sumHandler_inr, bbsTapeWordOracle] at ha
-        cases hm : decodeMsgVector (P.G₀.order d) r extQ.2 with
+    {α : Type} {k : ℕ} {prog : FunctionOracleComp Unit α} (hQ : prog.IsQueryBounded k)
+    (st : List (ZMod (P.G₀.order d) × List Bool)) (hk : st.length + k ≤ Q)
+    (hinv : (st.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take st.length)
+    {out : α} {st' : List (ZMod (P.G₀.order d) × List Bool)}
+    (hmem : (out, st') ∈ (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+      prog st).support) :
+    st'.length ≤ Q ∧
+      (st'.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take st'.length := by
+  let inv (rem : ℕ) (s : List (ZMod (P.G₀.order d) × List Bool)) : Prop :=
+    s.length + rem ≤ Q ∧ (s.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take s.length
+  have hres : inv 0 st' :=
+    hQ.run_interpret_invariant (bbsTapeWordOracle P n d r params x es) inv
+      (fun _ _ h => ⟨by omega, h.2⟩) (fun rem q s hs a s₁ ha => by
+        dsimp only [bbsTapeWordOracle] at ha
+        cases hm : decodeMsgVector (P.G₀.order d) r q.2 with
         | none =>
           simp only [hm, PMF.mem_support_pure_iff, Prod.mk.injEq] at ha
-          rcases ha with ⟨rfl, hst⟩
-          rw [hst] at hcont
-          exact ih [] st (by omega) hinv
-            (by simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hcont)
+          exact ⟨by rw [ha.2]; omega, by rw [ha.2]; exact hs.2⟩
         | some msg =>
           simp only [hm, PMF.mem_support_map_iff] at ha
-          rcases ha with ⟨sRaw, _, hs⟩
-          have hlt : st.length < Q := by omega
-          have hst1 : st₁ = (es ⟨st.length, hlt⟩, extQ.2) :: st := by
-            simp only [hlt, ↓reduceDIte] at hs
-            split_ifs at hs
-            · exact (Prod.mk.inj hs).2.symm
-            · exact (Prod.mk.inj hs).2.symm
-          have hinv1 : (st₁.map Prod.fst).reverse =
-              (List.ofFn fun i : Fin Q => es i).take st₁.length := by
-            rw [hst1, List.map_cons, Prod.fst, List.reverse_cons, List.length_cons, hinv,
-              List.take_succ_eq_append_getElem (by simp [hlt])]
-            simp
-          exact ih a st₁ (by simp [hst1] at hk ⊢; omega) hinv1
-            (by simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hcont)
+          rcases ha with ⟨sRaw, -, hEq⟩
+          have hlt : s.length < Q := by omega
+          have hs₁ : s₁ = (es ⟨s.length, hlt⟩, q.2) :: s := by
+            simp only [hlt, ↓reduceDIte] at hEq
+            split_ifs at hEq <;> exact (Prod.mk.inj hEq).2.symm
+          refine ⟨by rw [hs₁]; simp; omega, ?_⟩
+          rw [hs₁, List.map_cons, Prod.fst, List.reverse_cons, List.length_cons, hs.2,
+            List.take_succ_eq_append_getElem (by simp [hlt])]
+          simp)
+      ⟨hk, hinv⟩ out st' (by simpa only [← ProbOracleComp.runWith_eq_run_interpret] using hmem)
+  exact ⟨by simpa using hres.1, hres.2⟩
 
 private theorem bbsTapeWord_queriedEs_iff {q Q : ℕ} (es : Fin Q → ZMod q)
     (st : List (ZMod q × List Bool))
@@ -2083,45 +2023,27 @@ private theorem bbsTapeWord_queriedEs_iff {q Q : ℕ} (es : Fin Q → ZMod q)
     rw [this]
     exact List.getElem_mem _
 
-private theorem runWith_bbsTapeWord_length_nondec (P : DecodablePairingGroupFamily) (n : ℕ)
+private theorem runWith_bbsTapeWord_suffix (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ)
     (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
     (x : ZMod (P.G₀.order d)) {Q : ℕ} (es : Fin Q → ZMod (P.G₀.order d))
-    {α : Type} (prog : FunctionOracleComp Unit α) :
-    ∀ (st : List (ZMod (P.G₀.order d) × List Bool)) {out : α}
-      {st' : List (ZMod (P.G₀.order d) × List Bool)},
-      (out, st') ∈ (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
-        prog st).support →
-      st.length ≤ st'.length := by
-  induction prog using OracleComp.induction with
-  | pure a =>
-    intro st out st' h
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rw [h.2]
-  | query_bind q cont ih =>
-    intro st out st' h
-    rw [PFunctor.FreeM.bind_eq_bind] at h
-    cases q with
-    | inl m =>
-      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-        PMF.mem_support_bind_iff] at h
-      rcases h with ⟨v, -, hv⟩
-      exact ih v st (by simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hv)
-    | inr extQ =>
-      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-        PMF.mem_support_bind_iff] at h
-      rcases h with ⟨⟨a, s₁⟩, ha, hcont⟩
-      dsimp only [StateT.run, OracleComp.sumHandler_inr, bbsTapeWordOracle] at ha
-      have hstep : st.length ≤ s₁.length := by
-        cases hm : decodeMsgVector (P.G₀.order d) r extQ.2 with
-        | none => simp only [hm, PMF.mem_support_pure_iff, Prod.mk.injEq] at ha; rw [ha.2]
-        | some msg =>
-          simp only [hm, PMF.mem_support_map_iff] at ha
-          rcases ha with ⟨sRaw, -, hs⟩
-          by_cases h0 : x + (if hlt : st.length < Q then es ⟨st.length, hlt⟩ else 0) = 0 <;>
-            simp only [h0, ↓reduceIte, Prod.mk.injEq] at hs <;> rw [← hs.2] <;> simp
-      exact hstep.trans (ih a s₁ (by
-        simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hcont))
+    {α : Type} (prog : FunctionOracleComp Unit α)
+    (st : List (ZMod (P.G₀.order d) × List Bool)) {out : α}
+    {st' : List (ZMod (P.G₀.order d) × List Bool)}
+    (h : (out, st') ∈ (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+      prog st).support) :
+    st <:+ st' := by
+  refine ProbOracleComp.runWith_invariant _ (st <:+ ·) (fun q s hs a s' hm => ?_) prog st
+    (List.suffix_refl st) out st' h
+  dsimp only [bbsTapeWordOracle] at hm
+  cases hdec : decodeMsgVector (P.G₀.order d) r q.2 with
+  | none =>
+    simp only [hdec, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+    exact hm.2 ▸ hs
+  | some msg =>
+    simp only [hdec, PMF.mem_support_map_iff] at hm
+    rcases hm with ⟨sRaw, -, hEq⟩
+    split_ifs at hEq <;> exact (Prod.mk.inj hEq).2 ▸ hs.trans (List.suffix_cons _ _)
 
 private theorem runWith_bbsTapeWord_update_unused (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ)
@@ -2171,9 +2093,10 @@ private theorem runWith_bbsTapeWord_update_unused (P : DecodablePairingGroupFami
               push Not at hne
               rcases hne with ⟨es', a, e, hne⟩
               have hsupp := (PMF.mem_support_iff _ (out, st')).mpr hne
-              have hlen2 := runWith_bbsTapeWord_length_nondec P n d r params x es' (cont a)
+              have hlen2 := (runWith_bbsTapeWord_suffix P n d r params x es' (cont a)
                 ((e, extQ.2) :: st) (by
-                  simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hsupp)
+                  simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run]
+                    using hsupp)).length_le
               simp only [List.length_cons] at hlen2
               omega
             simp only [PMF.bind_map, PMF.bind_apply, Function.comp_def]
@@ -2188,23 +2111,14 @@ private theorem runWith_bbsTapeWord_update_unused (P : DecodablePairingGroupFami
           simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run, Function.comp_def] using
             ih _ _ out st' hlen
 
-private theorem modPos_addScaledNat_ofFn {q : ℕ} (hq : 0 < q) {r : ℕ}
-    (b b₀ : ZMod q) (s : ZMod q) (m bs : Fin r → ZMod q) :
-    modPos q (b.val + s.val * b₀.val + addScaledNat q r 0
-      (List.ofFn fun i => (m i).val) (List.ofFn fun i => (bs i).val)) =
+private theorem mod_addScaledNat_ofFn {q : ℕ} [NeZero q] {r : ℕ}
+    (b b₀ s : ZMod q) (m bs : Fin r → ZMod q) :
+    (b.val + s.val * b₀.val + addScaledNat q r 0
+      (List.ofFn fun i => (m i).val) (List.ofFn fun i => (bs i).val)) % q =
       (b + s * b₀ + ∑ i : Fin r, m i * bs i).val := by
-  have hnz : NeZero q := ⟨hq.ne'⟩
-  have h0 : (0 : ℕ) = (0 : ZMod q).val := ZMod.val_zero.symm
-  rw [h0, addScaledNat_ofFn hq r 0 m bs, zero_add, modPos_eq hq, ZMod.val_add, ZMod.val_add,
-    ZMod.val_mul, Nat.add_mod_mod, Nat.mod_add_mod]
-
-private def bbsRedMaskBijection {q : ℕ} [Fact q.Prime] (fVal b x : ZMod q) (hf : fVal ≠ 0) :
-    ZMod q ≃ ZMod q where
-  toFun g := fVal * (b * x + g)
-  invFun w := fVal⁻¹ * w - b * x
-  left_inv g := by dsimp only; rw [← mul_assoc, inv_mul_cancel₀ hf, one_mul, add_sub_cancel_left]
-  right_inv w := by dsimp only; rw [add_sub_cancel, ← mul_assoc, mul_inv_cancel₀ hf, one_mul]
-
+  rw [← ZMod.val_natCast, Nat.cast_add, Nat.cast_add, Nat.cast_mul,
+    addScaledNat_zmod_cast, Nat.cast_zero, zero_add]
+  simp [List.getD_eq_getElem?_getD]
 
 private theorem bbsRedEnvOfVecs_fields (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d))
@@ -2233,30 +2147,26 @@ private theorem bbsRedEnv_params_of_fRoots (P : DecodablePairingGroupFamily) (r 
     (bg b₀ w₀ w₁ : ZMod (P.G₀.order d))
     (bs wi : Fin r → ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
     {fVal : ZMod (P.G₀.order d)} (hf : fVal ≠ 0)
-    (hfRoots : ((bbsRedEnvOfVecs P r n d qMax x b jStar bg
-      ((bbsRedMaskBijection fVal bg x hf).symm w₀) b₀
-      ((bbsRedMaskBijection fVal b₀ x hf).symm w₁) bs
-      (fun i => (bbsRedMaskBijection fVal (bs i) x hf).symm (wi i)) es).pre.fRoots.map
+    (hfRoots : ((bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es).pre.fRoots.map
         fun (t : ℕ) => x + (t : ZMod (P.G₀.order d))).prod = fVal) :
     let q := P.G₀.order d
-    let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
-      (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
+    let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es
+    let params := bbsRedKeyParams P d w₀ w₁ wi
     (env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod = fVal ∧
     bbsRedParamsOf P.toPairingGroupFamily d r x fVal env.masks.bg env.masks.gg
         env.masks.b₀ env.masks.g₀Exp
         (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
         (fun i => (env.vecs.gs.getD i.val 0 : ZMod q)) = params ∧
-    env.pre.pkWord = encPKPayloadWord ⟨⟨P.G₀.encode d params.g₀, P.G₀.encode d params.h₀,
-      List.ofFn fun i => P.G₀.encode d (params.h i)⟩,
-      P.G₁.encode d (x • P.G₁.generator d)⟩ := by
+    env.pre.pkWord = bbsRedKeyPK P d w₀ w₁ x wi := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q φ env params
+  intro q env params
+  let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x hf).symm
+  have henv : bbsRedEnvOfVecs P r n d qMax x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
+      (fun i => φ (bs i) (wi i)) es = env := rfl
   obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, _⟩ :=
     bbsRedEnvOfVecs_fields P r n d x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
       (fun i => φ (bs i) (wi i)) es
+  rw [henv] at hbg hgg hb₀ hg₀ hbsL hgsL
   have hparams : bbsRedParamsOf P.toPairingGroupFamily d r x fVal env.masks.bg env.masks.gg
       env.masks.b₀ env.masks.g₀Exp
       (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
@@ -2265,7 +2175,7 @@ private theorem bbsRedEnv_params_of_fRoots (P : DecodablePairingGroupFamily) (r 
       rw [hbsL]; simp [List.getD_eq_getElem?_getD]
     have hgs : ∀ i : Fin r, (env.vecs.gs.getD i.val 0 : ZMod q) = φ (bs i) (wi i) := fun i => by
       rw [hgsL]; simp [List.getD_eq_getElem?_getD]
-    dsimp only [bbsRedParamsOf, params, toBBSParams]
+    dsimp only [bbsRedParamsOf, params, bbsRedKeyParams]
     rw [hbg, hgg, hb₀, hg₀]
     simp only [ZMod.natCast_zmod_val, hbs, hgs, φ]
     simp [bbsRedMaskBijection, ← mul_assoc, mul_inv_cancel₀ hf]
@@ -2275,16 +2185,15 @@ private theorem bbsRedEnv_params_of_fRoots (P : DecodablePairingGroupFamily) (r 
       (List.ofFn fun i : Fin r => (bs i).val) ++
       (List.ofFn fun i : Fin r => (φ (bs i) (wi i)).val) ++
       (List.ofFn fun i : Fin qMax => (es i).val))
-  have henv : bbsRedPrepareEnv P r ⟨n, d, P.G₁.encode d (x • P.G₁.generator d),
-      P.G₀.powerTable d (qMax + 1) x⟩
-      b jStar
+  have henvPrep : bbsRedPrepareEnv P r
+      ⟨n, d, P.G₁.encode d (x • P.G₁.generator d), P.G₀.powerTable d (qMax + 1) x⟩ b jStar
       ([bg.val, (φ bg w₀).val, b₀.val, (φ b₀ w₁).val] ++
         (List.ofFn fun i : Fin r => (bs i).val) ++
         (List.ofFn fun i : Fin r => (φ (bs i) (wi i)).val) ++
         (List.ofFn fun i : Fin qMax => (es i).val)) = env := rfl
   dsimp only at hpk
-  rw [henv] at hpk
-  rw [hpk, hfRoots, hparams]
+  rw [henvPrep] at hpk
+  rw [hpk, hfRoots, hparams]; rfl
 
 private theorem bbsRedEnv_false_params (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (jStar : ℕ)
@@ -2294,27 +2203,24 @@ private theorem bbsRedEnv_false_params (P : DecodablePairingGroupFamily) (r n : 
     let q := P.G₀.order d
     let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
     let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
-      (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
+    let env := bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es
+    let params := bbsRedKeyParams P d w₀ w₁ wi
     (env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod = fVal ∧
     bbsRedParamsOf P.toPairingGroupFamily d r x fVal env.masks.bg env.masks.gg
         env.masks.b₀ env.masks.g₀Exp
         (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
         (fun i => (env.vecs.gs.getD i.val 0 : ZMod q)) = params ∧
-    env.pre.pkWord = encPKPayloadWord ⟨⟨P.G₀.encode d params.g₀, P.G₀.encode d params.h₀,
-      List.ofFn fun i => P.G₀.encode d (params.h i)⟩,
-      P.G₁.encode d (x • P.G₁.generator d)⟩ := by
+    env.pre.pkWord = bbsRedKeyPK P d w₀ w₁ x wi := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ env params
+  intro q fVal hf env params
   refine bbsRedEnv_params_of_fRoots P r n d x false jStar bg b₀ w₀ w₁ bs wi es hf ?_
-  obtain ⟨_, _, _, _, _, _, hesL⟩ :=
-    bbsRedEnvOfVecs_fields P r n d x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
+  have hesL := (bbsRedEnvOfVecs_fields P r n d x false jStar bg
+    ((bbsRedMaskBijection fVal bg x hf).symm w₀) b₀
+    ((bbsRedMaskBijection fVal b₀ x hf).symm w₁) bs
+    (fun i => (bbsRedMaskBijection fVal (bs i) x hf).symm (wi i)) es).2.2.2.2.2.2
   have hfR_eq : env.pre.fRoots = env.vecs.es := rfl
-  rw [hfR_eq, hesL, List.map_ofFn, List.prod_ofFn]
+  change (env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod = fVal
+  rw [hfR_eq, show env.vecs.es = _ from hesL, List.map_ofFn, List.prod_ofFn]
   simp [fVal]
 
 private theorem eval_bbsRedHandler_none (P : DecodablePairingGroupFamily) (r : ℕ)
@@ -2373,103 +2279,183 @@ private theorem evalPowers_bbsRedCommit_eq (P : DecodablePairingGroupFamily) (d 
     (hom : (roots.map fun (t : ℕ) => x + (t : ZMod (P.G₀.order d))).prod = (x + e)⁻¹ * fVal) :
     let q := P.G₀.order d
     let mNats := List.ofFn fun i : Fin r => (m i).val
-    let BNat := modPos q (env.masks.bg + s.val * env.masks.b₀ +
-      addScaledNat q r 0 mNats env.vecs.bs)
-    let CNat := modPos q (env.masks.gg + s.val * env.masks.g₀Exp +
-      addScaledNat q r 0 mNats env.vecs.gs)
-    let params := toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
-      (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
+    let BNat := (env.masks.bg + s.val * env.masks.b₀ + addScaledNat q r 0 mNats env.vecs.bs) % q
+    let CNat := (env.masks.gg + s.val * env.masks.g₀Exp + addScaledNat q r 0 mNats env.vecs.gs) % q
+    let params := bbsRedKeyParams P d w₀ w₁ wi
     P.G₀.evalPowers (P.G₀.elemLenBound d) d
-        (polyMulLinearMod q BNat CNat (BonehBoyenSig.polyProd q 1 roots)) env.base.powerWords =
+        (PrimeOrderGroupFamily.polyMulLinearMod q BNat CNat (BonehBoyenSig.polyProd q 1 roots))
+        env.base.powerWords =
       P.G₀.encode d ((x + e)⁻¹ • msgCommit params s m) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := hprime.elim.pos
+  have : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
   intro q mNats BNat CNat params
   let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
   have hB : (BNat : ZMod q) = bg + s * b₀ + ∑ i : Fin r, m i * bs i := by
     simp only [BNat]
-    rw [hbg, hb₀, hbsL, modPos_addScaledNat_ofFn hq bg b₀ s m bs, ZMod.natCast_zmod_val]
+    rw [hbg, hb₀, hbsL, mod_addScaledNat_ofFn bg b₀ s m bs, ZMod.natCast_zmod_val]
   have hC : (CNat : ZMod q) = φ bg w₀ + s * φ b₀ w₁ + ∑ i : Fin r, m i * φ (bs i) (wi i) := by
     simp only [CNat]
-    rw [hgg, hg₀, hgsL, modPos_addScaledNat_ofFn hq (φ bg w₀) (φ b₀ w₁) s m
-      (fun i => φ (bs i) (wi i)), ZMod.natCast_zmod_val]
+    rw [hgg, hg₀, hgsL, mod_addScaledNat_ofFn (φ bg w₀) (φ b₀ w₁) s m (fun i => φ (bs i) (wi i)),
+      ZMod.natCast_zmod_val]
   have hmc := msgCommit_bbsRedParamsOf P.toPairingGroupFamily d r x fVal bg (φ bg w₀)
     b₀ (φ b₀ w₁) bs (fun i => φ (bs i) (wi i)) s m
   have hpar2 : bbsRedParamsOf P.toPairingGroupFamily d r x fVal bg (φ bg w₀) b₀ (φ b₀ w₁) bs
       (fun i => φ (bs i) (wi i)) = params := by
-    dsimp only [bbsRedParamsOf, params, toBBSParams]
+    dsimp only [bbsRedParamsOf, params, bbsRedKeyParams, toBBSParams]
     simp [φ, bbsRedMaskBijection, ← mul_assoc, mul_inv_cancel₀ hf]
   rw [hpar2] at hmc
   rw [evalPowers_polyMulLinearMod P d x BNat CNat roots hlenR env.base.powerWords hpw,
     hom, hB, hC, mul_assoc, ← smul_smul, ← hmc]
 
-private theorem bbsRedEnv_false_step (P : DecodablePairingGroupFamily) (r n : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (jStar : ℕ)
-    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d))
-    (bs wi : Fin r → ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
-    (hGood : ∀ j : Fin qMax, x + es j ≠ 0) :
+private theorem bbsRedEnv_step_nonSpecial_post (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ)
+    {fVal : ZMod (P.G₀.order d)} (hf : fVal ≠ 0)
+    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d)) (bs wi : Fin r → ZMod (P.G₀.order d))
+    (es : Fin qMax → ZMod (P.G₀.order d))
+    (m : Fin r → ZMod (P.G₀.order d)) (sRaw : ℕ)
+    (st : List (ℕ × List ℕ)) (hlen : st.length < qMax)
+    (hnotSpec : ¬(b = true ∧ st.length = jStar ∧ jStar < qMax))
+    (hroots :
+      let rootsJ := if b && (jStar < qMax) then
+        omitTwoIdx jStar st.length (List.ofFn fun i : Fin qMax => (es i).val)
+      else (List.ofFn fun i : Fin qMax => (es i).val).eraseIdx st.length
+      rootsJ.length ≤ qMax ∧
+        (rootsJ.map fun (t : ℕ) => x + (t : ZMod (P.G₀.order d))).prod =
+          (x + es ⟨st.length, hlen⟩)⁻¹ * fVal) :
     let q := P.G₀.order d
-    let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
-      (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
-    ∀ (req : Unit × List Bool) (st : List (ℕ × List ℕ)), st.length < qMax →
-      ((ProbComp.eval (bbsRedHandler P r env req st)).map
-          (fun (a, s') => (a, bbsStateProj q s'))) =
-        bbsTapeWordOracle P n d r params x es req (bbsStateProj q st) := by
+    let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es
+    let params := bbsRedKeyParams P d w₀ w₁ wi
+    let mNats := List.ofFn fun i : Fin r => (m i).val
+    let e := es ⟨st.length, hlen⟩
+    let s : ZMod q := (sRaw : ZMod q)
+    bbsRedHandlerPost P r env st.length mNats sRaw st =
+      (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e s).A, e.val, s.val⟩,
+        (e.val, mNats) :: st) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := hprime.elim.pos
-  intro q fVal hf φ env params req st hlen
-  obtain ⟨hfRoots, _, _⟩ := bbsRedEnv_false_params P r n d x jStar bg b₀ w₀ w₁ bs wi es hGood
+  have : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
+  intro q env params mNats e s
+  let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x hf).symm
   obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, hesL⟩ :=
-    bbsRedEnvOfVecs_fields P r n d x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
+    bbsRedEnvOfVecs_fields P r n d x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
       (fun i => φ (bs i) (wi i)) es
+  have hqM : env.vecs.es.length = qMax := by
+    change (bbsRedEnvOfVecs P r n d qMax x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
+      (fun i => φ (bs i) (wi i)) es).vecs.es.length = qMax
+    rw [hesL, List.length_ofFn]
+  have hesGet : env.vecs.es.getD st.length 0 = e.val := by
+    change (bbsRedEnvOfVecs P r n d qMax x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
+      (fun i => φ (bs i) (wi i)) es).vecs.es.getD st.length 0 = e.val
+    rw [hesL]; simp [e, List.getD_eq_getElem?_getD, hlen]
+  let rootsJ := if b && (jStar < qMax) then
+    omitTwoIdx jStar st.length (List.ofFn fun i : Fin qMax => (es i).val)
+  else (List.ofFn fun i : Fin qMax => (es i).val).eraseIdx st.length
+  have ha := evalPowers_bbsRedCommit_eq P d x env fVal hf bg b₀ w₀ w₁ bs wi
+    hbg hgg hb₀ hg₀ hbsL hgsL rfl e s m rootsJ hroots.1 hroots.2
+  have hcondF : (env.pre.b && (st.length == env.vecs.jStar) &&
+      (env.vecs.jStar < env.vecs.es.length)) = false := by
+    simp only [show env.pre.b = b from rfl, show env.vecs.jStar = jStar from rfl, hqM]
+    simpa [Bool.and_eq_true, beq_iff_eq] using hnotSpec
+  have hrootsEq : (if env.pre.b && (env.vecs.jStar < env.vecs.es.length) then
+      omitTwoIdx env.vecs.jStar st.length env.vecs.es else env.vecs.es.eraseIdx st.length) =
+      rootsJ := by
+    rw [show env.pre.b = b from rfl, show env.vecs.jStar = jStar from rfl, hqM,
+      show env.vecs.es = _ from hesL]
+  dsimp only [bbsRedHandlerPost]
+  rw [show env.base.d = d from rfl, hcondF, hrootsEq, hesGet]
+  simp only [s, ZMod.val_natCast, Nat.mod_eq_of_lt (ZMod.val_lt _), Bool.false_eq_true, ↓reduceIte]
+    at ha ⊢
+  exact Prod.ext (congrArg (fun aw => encSigPayloadWord ⟨aw, e.val, sRaw % q⟩) ha) rfl
+
+private theorem bbsRedEnv_step_nonSpecial_eval (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ)
+    {fVal : ZMod (P.G₀.order d)} (hf : fVal ≠ 0)
+    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d)) (bs wi : Fin r → ZMod (P.G₀.order d))
+    (es : Fin qMax → ZMod (P.G₀.order d))
+    (req : Unit × List Bool) (m : Fin r → ZMod (P.G₀.order d))
+    (hm : decodeMsgVector (P.G₀.order d) r req.2 = some m)
+    (st : List (ℕ × List ℕ)) (hlen : st.length < qMax)
+    (hnotSpec : ¬(b = true ∧ st.length = jStar ∧ jStar < qMax))
+    (hroots :
+      let rootsJ := if b && (jStar < qMax) then
+        omitTwoIdx jStar st.length (List.ofFn fun i : Fin qMax => (es i).val)
+      else (List.ofFn fun i : Fin qMax => (es i).val).eraseIdx st.length
+      rootsJ.length ≤ qMax ∧
+        (rootsJ.map fun (t : ℕ) => x + (t : ZMod (P.G₀.order d))).prod =
+          (x + es ⟨st.length, hlen⟩)⁻¹ * fVal) :
+    let q := P.G₀.order d
+    let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es
+    let params := bbsRedKeyParams P d w₀ w₁ wi
+    let e := es ⟨st.length, hlen⟩
+    let mNats := List.ofFn fun i : Fin r => (m i).val
+    ProbComp.eval (bbsRedHandler P r env req st) =
+      (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
+        (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
+            e.val, (sRaw : ZMod q).val⟩,
+          (e.val, mNats) :: st) := by
+  intro q env params e mNats
+  rw [eval_bbsRedHandler_some P r env req st m hm]
+  exact congrArg (PMF.map · _) (funext fun sRaw =>
+    bbsRedEnv_step_nonSpecial_post P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es m sRaw st hlen
+      hnotSpec hroots)
+
+private theorem bbsRedEnv_step_nonSpecial (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ)
+    {fVal : ZMod (P.G₀.order d)} (hf : fVal ≠ 0)
+    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d)) (bs wi : Fin r → ZMod (P.G₀.order d))
+    (es : Fin qMax → ZMod (P.G₀.order d))
+    (req : Unit × List Bool) (st : List (ℕ × List ℕ)) (hlen : st.length < qMax)
+    (heNZ : x + es ⟨st.length, hlen⟩ ≠ 0)
+    (hnotSpec : ¬(b = true ∧ st.length = jStar ∧ jStar < qMax))
+    (hroots :
+      let rootsJ := if b && (jStar < qMax) then
+        omitTwoIdx jStar st.length (List.ofFn fun i : Fin qMax => (es i).val)
+      else (List.ofFn fun i : Fin qMax => (es i).val).eraseIdx st.length
+      rootsJ.length ≤ qMax ∧
+        (rootsJ.map fun (t : ℕ) => x + (t : ZMod (P.G₀.order d))).prod =
+          (x + es ⟨st.length, hlen⟩)⁻¹ * fVal) :
+    let q := P.G₀.order d
+    let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es
+    let params := bbsRedKeyParams P d w₀ w₁ wi
+    ((ProbComp.eval (bbsRedHandler P r env req st)).map (fun (a, s') => (a, bbsStateProj q s'))) =
+      bbsTapeWordOracle P n d r params x es req (bbsStateProj q st) := by
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
+  intro q env params
   cases hm : decodeMsgVector q r req.2 with
   | none =>
     rw [eval_bbsRedHandler_none P r env req st hm]
     dsimp only [bbsTapeWordOracle]
     rw [hm]
-    simp [bbsStateProj]
+    simp
   | some m =>
-    have hw : req.2 = encodeMsgVector m := encodeMsgVector_eq_of_decode_eq_some hm
+    have hw := encodeMsgVector_eq_of_decode_eq_some hm
     have hlenProj : (bbsStateProj q st).length = st.length := by simp [bbsStateProj]
-    have heNZ : x + es ⟨st.length, hlen⟩ ≠ 0 := hGood ⟨st.length, hlen⟩
-    rw [eval_bbsRedHandler_some P r env req st m hm, PMF.map_comp]
+    rw [bbsRedEnv_step_nonSpecial_eval P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es req m hm st
+      hlen hnotSpec hroots, PMF.map_comp]
     dsimp only [bbsTapeWordOracle]
     rw [hm]
-    simp only [hlenProj, hlen, ↓reduceDIte]
-    simp_rw [heNZ]
-    simp only [ite_false]
-    refine congrArg (fun fn => PMF.map fn (ProbComp.eval (P.G₀.sampleExp n d)))
-      (funext fun sRaw => ?_)
-    have hesGet : env.vecs.es.getD st.length 0 = (es ⟨st.length, hlen⟩).val := by
-      rw [hesL]
-      simp [List.getD_eq_getElem?_getD, hlen]
-    have hom : ((env.vecs.es.eraseIdx st.length).map fun (t : ℕ) => x + (t : ZMod q)).prod =
-        (x + es ⟨st.length, hlen⟩)⁻¹ * fVal := by
-      have hprod := eraseIdx_prod_roots x st.length env.vecs.es
-        (by rw [hesL, List.length_ofFn]; exact hlen)
-      rw [hesGet, ZMod.natCast_zmod_val,
-        show (env.vecs.es.map fun (t : ℕ) => x + (t : ZMod q)).prod = fVal from hfRoots] at hprod
-      exact (eq_inv_mul_iff_mul_eq₀ heNZ).mpr hprod
-    have ha := evalPowers_bbsRedCommit_eq P d x env fVal hf bg b₀ w₀ w₁ bs wi
-      hbg hgg hb₀ hg₀ hbsL hgsL rfl (es ⟨st.length, hlen⟩) (sRaw : ZMod q) m
-      (env.vecs.es.eraseIdx st.length)
-      ((List.length_eraseIdx_le _ _).trans (by rw [hesL, List.length_ofFn])) hom
-    simp only [modPos_eq hq, ZMod.val_natCast] at ha
-    dsimp only [Function.comp_def, bbsRedHandlerPost]
-    rw [show env.pre.b = false from rfl]
-    have hmod_eq : ∀ a, modPos (P.G₀.order env.base.d) a = a % q := fun a => modPos_eq hq a
-    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, hesGet, hmod_eq,
-      ZMod.val_natCast, Prod.mk.injEq, bbsStateProj, List.map_cons, hw]
-    rw [Nat.mod_eq_of_lt (ZMod.val_lt (es ⟨st.length, hlen⟩))]
-    refine ⟨congrArg (fun aw =>
-      encSigPayloadWord ⟨aw, (es ⟨st.length, hlen⟩).val, sRaw % q⟩) ha, ?_⟩
-    rw [ZMod.natCast_zmod_val]
+    simp only [hlenProj, hlen, ↓reduceDIte, heNZ, ↓reduceIte]
+    refine congrArg (PMF.map · _) (funext fun sRaw => ?_)
+    simp only [Function.comp_def, bbsStateProj, List.map_cons, ZMod.natCast_zmod_val, hw]
     rfl
+
+private theorem bbsRedEnv_false_roots {q qMax : ℕ} [Fact q.Prime] (x : ZMod q)
+    (es : Fin qMax → ZMod q) (hGood : ∀ j : Fin qMax, x + es j ≠ 0)
+    (j : ℕ) (hlen : j < qMax) :
+    let roots := (List.ofFn fun i : Fin qMax => (es i).val).eraseIdx j
+    roots.length ≤ qMax ∧
+      (roots.map fun (t : ℕ) => x + (t : ZMod q)).prod =
+        (x + es ⟨j, hlen⟩)⁻¹ * (∏ k : Fin qMax, (x + es k)) := by
+  intro roots
+  refine ⟨(List.length_eraseIdx_le _ _).trans (by simp), ?_⟩
+  have hprod := eraseIdx_prod_roots x j (List.ofFn fun i : Fin qMax => (es i).val) (by simp [hlen])
+  have hget : (List.ofFn fun i : Fin qMax => (es i).val).getD j 0 = (es ⟨j, hlen⟩).val := by
+    simp [List.getD_eq_getElem?_getD, hlen]
+  have hall : ((List.ofFn fun i : Fin qMax => (es i).val).map
+        fun (t : ℕ) => x + (t : ZMod q)).prod =
+      ∏ k : Fin qMax, (x + es k) := by
+    rw [List.map_ofFn, List.prod_ofFn]; simp
+  rw [hget, ZMod.natCast_zmod_val, hall] at hprod
+  exact (eq_inv_mul_iff_mul_eq₀ (hGood ⟨j, hlen⟩)).mpr hprod
 
 private theorem bbsRedHandler_length_bounds (P : DecodablePairingGroupFamily) (r : ℕ)
     (env : BBSRedEnv P.toPairingGroupFamily) (req : Unit × List Bool)
@@ -2495,84 +2481,45 @@ private theorem bbsRedHandler_length_bounds (P : DecodablePairingGroupFamily) (r
         PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
       rw [hmem.2]; exact ⟨le_rfl, Nat.le_succ _⟩
 
-private theorem bbsRedEnv_false_runWith (P : DecodablePairingGroupFamily) (r n : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (jStar : ℕ)
-    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d))
-    (bs wi : Fin r → ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
-    (hGood : ∀ j : Fin qMax, x + es j ≠ 0) {α : Type} :
-    let q := P.G₀.order d
-    let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
-      (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
-    ∀ {k : ℕ} {prog : FunctionOracleComp Unit α}, prog.IsQueryBounded k →
-      ∀ (st : List (ℕ × List ℕ)), st.length + k ≤ qMax →
-        (ProbOracleComp.runWith (fun req s => ProbComp.eval (bbsRedHandler P r env req s))
-            prog st).map (fun (a, s') => (a, bbsStateProj q s')) =
-          ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog
-            (bbsStateProj q st)
-  | k, prog, hQ, st, hk => by
-    induction hQ generalizing st with
-    | pure a k => simp [ProbOracleComp.runWith_pure]
-    | liftBind q cont k hq ih =>
-      rcases q with m | extQ
-      · simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map_bind]
-        refine congrArg (PMF.bind _) (funext fun v => ?_)
-        simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using ih v st hk
-      · simp only [Sum.elim_inr] at hk
-        have hlt : st.length < qMax := by omega
-        let fVal : ZMod (P.G₀.order d) := Finset.univ.prod fun j : Fin qMax => x + es j
-        have hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-        let φ (b : ZMod (P.G₀.order d)) := (bbsRedMaskBijection fVal b x hf).symm
-        let env := bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-          (fun i => φ (bs i) (wi i)) es
-        have hstep := bbsRedEnv_false_step P r n d x jStar bg b₀ w₀ w₁ bs wi es hGood extQ st hlt
-        simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map_bind]
-        dsimp only [StateT.run, OracleComp.sumHandler_inr]
-        rw [← hstep, PMF.bind_map]
-        ext y
-        simp only [PMF.bind_apply]
-        refine tsum_congr fun ⟨a, s₁⟩ => ?_
-        by_cases hzero : (ProbComp.eval (bbsRedHandler P r env extQ st)) (a, s₁) = 0
-        · dsimp only [env, φ, fVal] at hzero
-          simp [hzero]
-        · have hmem : (a, s₁) ∈ (ProbComp.eval (bbsRedHandler P r env extQ st)).support := by
-            simp [PMF.mem_support_iff, hzero]
-          have hlen1 := (bbsRedHandler_length_bounds P r env extQ st hmem).2
-          have hih := congrArg (fun p => p y) (ih a s₁ (by omega))
-          simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run, PMF.map_apply,
-            Function.comp_def] using congrArg (_ * ·) hih
+private theorem bbsRedEnv_runWith_of_step (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d))
+    (env : BBSRedEnv P.toPairingGroupFamily)
+    (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
+    (es : Fin qMax → ZMod (P.G₀.order d)) (lo : ℕ)
+    (hstep : ∀ req (st : List (ℕ × List ℕ)), lo ≤ st.length → st.length < qMax →
+      ((ProbComp.eval (bbsRedHandler P r env req st)).map
+          (fun (a, s') => (a, bbsStateProj (P.G₀.order d) s'))) =
+        bbsTapeWordOracle P n d r params x es req (bbsStateProj (P.G₀.order d) st))
+    {α : Type} {k : ℕ} {prog : FunctionOracleComp Unit α} (hQ : prog.IsQueryBounded k)
+    (st : List (ℕ × List ℕ)) (hlo : lo ≤ st.length) (hk : st.length + k ≤ qMax) :
+    (ProbOracleComp.runWith (fun req s => ProbComp.eval (bbsRedHandler P r env req s)) prog st).map
+        (fun (a, s') => (a, bbsStateProj (P.G₀.order d) s')) =
+      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog
+        (bbsStateProj (P.G₀.order d) st) := by
+  let q := P.G₀.order d
+  let inv (rem : ℕ) (s : List (ℕ × List ℕ)) : Prop := lo ≤ s.length ∧ s.length + rem ≤ qMax
+  have hcomm := (hQ.run_interpret_bind_comm_of_invariant
+    (fun req s => ProbComp.eval (bbsRedHandler P r env req s))
+    (fun (_ : Unit) => bbsTapeWordOracle P n d r params x es)
+    (fun _ => PMF.pure ()) (bbsStateProj q) inv (fun _ _ h => ⟨h.1, by omega⟩)
+    (fun rem req s hs => by
+      refine ⟨?_, fun ans s' hm => ?_⟩
+      · simp only [PMF.pure_map, PMF.pure_bind]
+        rw [← hstep req s hs.1 (by omega), PMF.map_comp]; rfl
+      · obtain ⟨h1, h2⟩ := bbsRedHandler_length_bounds P r env req s hm
+        exact ⟨hs.1.trans h1, by omega⟩) ⟨hlo, hk⟩).1
+  have hproj := congrArg (PMF.map Prod.snd) hcomm
+  simp only [PMF.pure_map, PMF.pure_bind, PMF.map_bind,
+    ← ProbOracleComp.runWith_eq_run_interpret] at hproj
+  simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, Prod.eta,
+    PMF.bind_pure] using hproj
 
 private def bbsKeyTupleEquiv (q r : ℕ) :
-    (ZMod q × ZMod q × ZMod q × (Fin r → ZMod q)) ≃ (Fin (r + 3) → ZMod q) where
-  toFun p k :=
-    if h0 : k.val = 0 then p.1
-    else if h1 : k.val = 1 then p.2.1
-    else if h2 : k.val = 2 then p.2.2.1
-    else p.2.2.2 ⟨k.val - 3, by omega⟩
-  invFun v := (v 0, v 1, v 2, fun i => v ⟨i.val + 3, by omega⟩)
-  left_inv p := by
-    rcases p with ⟨w₀, w₁, x, wi⟩
-    refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (funext fun i => ?_)))
-    dsimp only
-    rw [dite_eq_right (fun h => by omega), dite_eq_right (fun h => by omega),
-      dite_eq_right (fun h => by omega)]
-    exact congrArg wi (Fin.ext (by dsimp; omega))
-  right_inv v := by
-    ext k; rcases k with ⟨k, hk⟩
-    have hfin : ∀ (a : ℕ) (ha : a < r + 3), a = k → v ⟨a, ha⟩ = v ⟨k, hk⟩ :=
-      fun a ha h => congrArg v (Fin.ext h)
-    dsimp only
-    split_ifs with h0 h1 h2
-    · exact congrArg v (Fin.ext (by dsimp [Fin.val_ofNat]; exact h0.symm))
-    · exact congrArg v
-        (Fin.ext (by dsimp [Fin.val_ofNat]; rw [Nat.mod_eq_of_lt (by omega)]; exact h1.symm))
-    · exact congrArg v
-        (Fin.ext (by dsimp [Fin.val_ofNat]; rw [Nat.mod_eq_of_lt (by omega)]; exact h2.symm))
-    · exact hfin (k - 3 + 3) (by omega) (by omega)
+    (ZMod q × ZMod q × ZMod q × (Fin r → ZMod q)) ≃ (Fin (r + 3) → ZMod q) :=
+  (Equiv.prodCongr (Equiv.refl _)
+    ((Equiv.prodCongr (Equiv.refl _) (Fin.consEquiv fun _ : Fin (r + 1) => ZMod q)).trans
+      (Fin.consEquiv fun _ : Fin (r + 2) => ZMod q))).trans
+    (Fin.consEquiv fun _ : Fin (r + 3) => ZMod q)
 
 private theorem succProbability_type1_unused_k_le (P : DecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) (r qMax : ℕ)
@@ -2588,125 +2535,42 @@ private theorem succProbability_type1_unused_k_le (P : DecodablePairingGroupFami
       (q : ℝ≥0∞)⁻¹ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q
-  conv_lhs =>
-    rw [← Probability.PMF.uniformOfFintype_update (γ := ZMod q) k₀]
-  simp only [pmf_norm, PMF.bind_apply, PMF.uniformOfFintype_apply,
-    Fintype.card_fun, ZMod.card, Nat.cast_pow, tsum_fintype, Function.comp_def, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  have hpt : ∀ (es : Fin qMax → ZMod q),
-      ∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ *
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es k₀ v))
-            prog []).map fun ((_, sigWord), queried) =>
-          (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
-            decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = Function.update es k₀ v k₀)) true ≤
-        (q : ℝ≥0∞)⁻¹ := fun es => by
-    have hrewrite : ∀ v : ZMod q,
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es k₀ v))
-            prog []).map fun ((_, sigWord), queried) =>
-          (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
-            decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = Function.update es k₀ v k₀)) true =
-          ∑' p : (List Bool × List Bool) × List (ZMod q × List Bool),
-            if (p.2.length ≤ k₀.val ∧
-                (sigPayloadDecoder.decode p.1.2).elim false
-                  (fun ⟨_, eNat, _⟩ => decide ((eNat : ZMod q) = v)) = true) then
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) p
-            else 0 := fun v => by
-      simp only [PMF.map_apply]
-      refine tsum_congr fun ⟨⟨mW, sW⟩, st⟩ => ?_
-      cases sigPayloadDecoder.decode sW with
-      | none => simp
-      | some dec =>
-        rcases dec with ⟨_, eNat, _⟩
-        by_cases hl : st.length ≤ k₀.val
-        · rw [runWith_bbsTapeWord_update_unused P n d r params x es k₀ v prog [] (mW, sW) st hl]
-          by_cases he : (eNat : ZMod q) = v <;> simp [hl, he]
-        · simp [hl]
-    simp_rw [hrewrite, ← ENNReal.tsum_mul_left]
-    calc ∑ v : ZMod q, ∑' p : (List Bool × List Bool) × List (ZMod q × List Bool),
-          (q : ℝ≥0∞)⁻¹ *
-            (if (p.2.length ≤ k₀.val ∧
-                (sigPayloadDecoder.decode p.1.2).elim false
-                  (fun ⟨_, eNat, _⟩ => decide ((eNat : ZMod q) = v)) = true) then
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) p
-            else 0)
-        = ∑' v : ZMod q, ∑' p : (List Bool × List Bool) × List (ZMod q × List Bool),
-            (q : ℝ≥0∞)⁻¹ *
-              (if (p.2.length ≤ k₀.val ∧
-                  (sigPayloadDecoder.decode p.1.2).elim false
-                    (fun ⟨_, eNat, _⟩ => decide ((eNat : ZMod q) = v)) = true) then
-                (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) p
-              else 0) := (tsum_fintype _).symm
-      _ = ∑' p : (List Bool × List Bool) × List (ZMod q × List Bool),
-            ∑' v : ZMod q, (q : ℝ≥0∞)⁻¹ *
-              (if (p.2.length ≤ k₀.val ∧
-                  (sigPayloadDecoder.decode p.1.2).elim false
-                    (fun ⟨_, eNat, _⟩ => decide ((eNat : ZMod q) = v)) = true) then
-                (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) p
-              else 0) := tsum_comm
-      _ ≤ ∑' p : (List Bool × List Bool) × List (ZMod q × List Bool),
-            (q : ℝ≥0∞)⁻¹ *
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) p := by
-          refine tsum_le_tsum fun p => ?_
-          rw [tsum_fintype]
-          cases hd : sigPayloadDecoder.decode p.1.2 with
-          | none => simp
-          | some dec =>
-            rcases dec with ⟨_, eNat, _⟩
-            by_cases hl : p.2.length ≤ k₀.val
-            · simp only [Option.elim_some, hl, true_and, decide_eq_true_eq, mul_ite, mul_zero]
-              rw [Finset.sum_ite_eq]
-              simp
-            · simp [hl]
-      _ = (q : ℝ≥0∞)⁻¹ := by
-          rw [ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one]
-  calc ∑ es : Fin qMax → ZMod q, ∑ v : ZMod q,
-          (q : ℝ≥0∞)⁻¹ * ((↑q ^ Fintype.card (Fin qMax) : ℝ≥0∞)⁻¹ *
-            ((ProbOracleComp.runWith
-                (bbsTapeWordOracle P n d r params x (Function.update es k₀ v)) prog []).map
-              fun ((_, sigWord), queried) =>
-                (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
-                  decide (queried.length ≤ k₀.val ∧
-                    (eNat : ZMod q) = Function.update es k₀ v k₀)) true)
-      = ∑ es : Fin qMax → ZMod q, (↑q ^ Fintype.card (Fin qMax) : ℝ≥0∞)⁻¹ *
-          ∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            ((ProbOracleComp.runWith
-                (bbsTapeWordOracle P n d r params x (Function.update es k₀ v)) prog []).map
-              fun ((_, sigWord), queried) =>
-                (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
-                  decide (queried.length ≤ k₀.val ∧
-                    (eNat : ZMod q) = Function.update es k₀ v k₀)) true := by
-          refine Finset.sum_congr rfl fun es _ => ?_
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun v _ => mul_left_comm _ _ _
-    _ ≤ ∑ _es : Fin qMax → ZMod q, (↑q ^ Fintype.card (Fin qMax) : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ :=
-        Finset.sum_le_sum fun es _ => by gcongr; exact hpt es
-    _ = (q : ℝ≥0∞)⁻¹ := by
-        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, ZMod.card,
-          nsmul_eq_mul, ← mul_assoc, Nat.cast_pow]
-        rw [ENNReal.mul_inv_cancel (pow_ne_zero _ (Nat.cast_ne_zero.mpr hprime.elim.ne_zero))
-          (ENNReal.pow_ne_top (ENNReal.natCast_ne_top q)), one_mul]
-
-private theorem succProbability_type1_unused_pt {q qMax : ℕ} (es : Fin qMax → ZMod q)
-    (sigWord : List Bool) (queried : List (ZMod q × List Bool)) :
-    (if ((sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
-        decide (∃ k₀ : Fin qMax,
-          queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) = true then
-        (1 : ℝ≥0∞) else 0) ≤
-      ∑ k₀ : Fin qMax,
-        if ((sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
-          decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) = true then
-          (1 : ℝ≥0∞) else 0 := by
-  cases sigPayloadDecoder.decode sigWord with
-  | none => simp
-  | some dec =>
-    rcases dec with ⟨_, eNat, _⟩
-    simp only [Option.elim_some, decide_eq_true_eq]
-    by_cases h : ∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀
-    · rcases h with ⟨k₀, hk0, he0⟩
-      rw [ite_eq_left_iff.mpr (fun h' => False.elim (h' ⟨k₀, hk0, he0⟩))]
-      exact (Finset.single_le_sum (fun _ _ => by simp) (Finset.mem_univ k₀)).trans'
-        (by simp [hk0, he0])
-    · simp [h]
+  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype]
+  rw [uniform_pi_update_sum_eq k₀]
+  refine uniform_sum_mul_le _ _ fun es => ?_
+  let p := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []
+  let pred (v : ZMod q) (y : (List Bool × List Bool) × List (ZMod q × List Bool)) : Bool :=
+    (sigPayloadDecoder.decode y.1.2).elim false fun ⟨_, eNat, _⟩ =>
+      decide (y.2.length ≤ k₀.val ∧ (eNat : ZMod q) = v)
+  have hrewrite : ∀ v : ZMod q,
+      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es k₀ v))
+          prog []).map fun ((_, sigWord), queried) =>
+        (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
+          decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = Function.update es k₀ v k₀)) true =
+        ∑' y, p y * (if pred v y then 1 else 0) := fun v => by
+    rw [Probability.PMF.map_apply_true]
+    refine tsum_congr fun ⟨⟨mW, sW⟩, st⟩ => ?_
+    cases hdec : sigPayloadDecoder.decode sW with
+    | none => simp [pred, hdec]
+    | some dec =>
+      rcases dec with ⟨_, eNat, _⟩
+      by_cases hl : st.length ≤ k₀.val
+      · rw [runWith_bbsTapeWord_update_unused P n d r params x es k₀ v prog [] (mW, sW) st hl]
+        simp [pred, hdec, hl, p]
+      · simp [pred, hdec, hl]
+  simp_rw [ZMod.card, hrewrite, ← ennreal_tsum_mul_sum1]
+  have hpt : ∀ y, p y * ∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ * (if pred v y then 1 else 0) ≤
+      p y * (q : ℝ≥0∞)⁻¹ := fun ⟨⟨_, sW⟩, st⟩ => by
+    refine mul_le_mul_of_nonneg_left ?_ zero_le
+    cases hdec : sigPayloadDecoder.decode sW with
+    | none => simp [pred, hdec]
+    | some dec =>
+      rcases dec with ⟨_, eNat, _⟩
+      by_cases hl : st.length ≤ k₀.val
+      · simp only [pred, hdec, Option.elim_some, hl, true_and, decide_eq_true_eq, mul_ite, mul_one,
+          mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, le_rfl]
+      · simp [pred, hdec, hl]
+  exact (tsum_le_tsum hpt).trans_eq (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
 
 private theorem succProbability_type1_unused_le (P : DecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) (r qMax : ℕ)
@@ -2720,128 +2584,122 @@ private theorem succProbability_type1_unused_le (P : DecodablePairingGroupFamily
             decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true ≤
       (qMax : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
   intro q
-  calc ((PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-        (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
-          fun ((_, sigWord), queried) =>
-            (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
-              decide (∃ k₀ : Fin qMax,
-                queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true
+  have hsplit : ∀ es : Fin qMax → ZMod q,
+      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
+        fun ((_, sigWord), queried) =>
+          (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
+            decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true ≤
+        ∑ k₀ : Fin qMax,
+          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
+            fun ((_, sigWord), queried) =>
+              (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
+                decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true := fun es =>
+    Probability.PMF.map_true_le_sum _ Finset.univ fun ⟨⟨_, sW⟩, st⟩ _ h => by
+      cases hdec : sigPayloadDecoder.decode sW with
+      | none => simp [hdec] at h
+      | some dec =>
+        rcases dec with ⟨_, eNat, _⟩
+        simp only [hdec, Option.elim_some, decide_eq_true_eq] at h ⊢
+        rcases h with ⟨k₀, hk₀⟩
+        exact ⟨k₀, Finset.mem_univ k₀, hk₀⟩
+  calc ((PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es => _) true
       ≤ ∑ k₀ : Fin qMax, ((PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
           (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
             fun ((_, sigWord), queried) =>
               (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
                 decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true := by
-        simp only [PMF.bind_apply, PMF.map_apply, tsum_fintype]
+        simp only [PMF.bind_apply, tsum_fintype]
         rw [Finset.sum_comm]
-        refine Finset.sum_le_sum fun es _ => ?_
-        rw [← Finset.mul_sum]
-        gcongr
-        have hle : (∑' p : (List Bool × List Bool) × List (ZMod q × List Bool),
-              if true = ((sigPayloadDecoder.decode p.1.2).elim false fun ⟨_, eNat, _⟩ =>
-                  decide (∃ k₀ : Fin qMax, p.2.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) then
-                (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) p
-              else 0) ≤
-            ∑' p : (List Bool × List Bool) × List (ZMod q × List Bool),
-              ∑ i : Fin qMax, if true = ((sigPayloadDecoder.decode p.1.2).elim false fun
-                  ⟨_, eNat, _⟩ => decide (p.2.length ≤ i.val ∧ (eNat : ZMod q) = es i)) then
-                (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) p
-              else 0 := by
-          refine tsum_le_tsum fun ⟨⟨mW, sW⟩, st⟩ => ?_
-          have h1 : (if ((sigPayloadDecoder.decode sW).elim false fun ⟨_, eNat, _⟩ =>
-                decide (∃ k₀ : Fin qMax, st.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) = true
-                then (1 : ℝ≥0∞) else 0) *
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog [])
-                ((mW, sW), st) ≤
-              (∑ i : Fin qMax, if ((sigPayloadDecoder.decode sW).elim false fun ⟨_, eNat, _⟩ =>
-                decide (st.length ≤ i.val ∧ (eNat : ZMod q) = es i)) = true then
-                (1 : ℝ≥0∞) else 0) *
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog [])
-                ((mW, sW), st) := by
-            gcongr; exact succProbability_type1_unused_pt es sW st
-          simpa only [ite_mul, one_mul, zero_mul, Finset.sum_mul, eq_comm] using h1
-        convert hle.trans_eq (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable)
+        exact Finset.sum_le_sum fun es _ => by
+          rw [← Finset.mul_sum]; exact mul_le_mul_of_nonneg_left (hsplit es) zero_le
     _ ≤ ∑ _k₀ : Fin qMax, (P.G₀.order d : ℝ≥0∞)⁻¹ :=
         Finset.sum_le_sum fun k₀ _ =>
           succProbability_type1_unused_k_le P n d r qMax params x prog k₀
-    _ = (qMax : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-        simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-
-private theorem uniform_sum_mul_const {α : Type} [Fintype α] [Nonempty α] (c : ℝ≥0∞) :
-    (∑ _ : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * c) = c := by
-  rw [← Finset.sum_mul, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _), one_mul]
-
-private theorem uniform_sum_mul_le {α : Type} [Fintype α] [Nonempty α] (f : α → ℝ≥0∞)
-    (c : ℝ≥0∞) (hf : ∀ a, f a ≤ c) :
-    (∑ a : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f a) ≤ c := by
-  calc (∑ a : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f a)
-      ≤ ∑ _a : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * c :=
-        Finset.sum_le_sum fun a _ => by gcongr; exact hf a
-    _ = c := uniform_sum_mul_const c
+    _ = (qMax : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by simp
 
 private theorem bbsRed_uniform_badGood_le {q : ℕ} [Fact q.Prime] (qMax : ℕ)
     (x : ZMod q) :
     ((PMF.uniformOfFintype (Fin qMax → ZMod q)).map fun es =>
       decide (∃ j : Fin qMax, x + es j = 0)) true ≤
       (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-  have hpt : ∀ es : Fin qMax → ZMod q,
-      (if decide (∃ j : Fin qMax, x + es j = 0) = true then (1 : ℝ≥0∞) else 0) ≤
-        ∑ j : Fin qMax, if decide (x + es j = 0) = true then (1 : ℝ≥0∞) else 0 := fun es => by
-    by_cases h : ∃ j : Fin qMax, x + es j = 0
-    · rcases h with ⟨j, hj⟩
-      rw [ite_eq_left_iff.mpr (fun h' => False.elim (h' (decide_eq_true ⟨j, hj⟩)))]
-      refine (Finset.single_le_sum (fun _ _ => by simp) (Finset.mem_univ j)).trans' ?_
-      rw [ite_eq_left_iff.mpr (fun h' => False.elim (h' (decide_eq_true hj)))]
-    · simp [h]
-  calc ((PMF.uniformOfFintype (Fin qMax → ZMod q)).map fun es =>
-        decide (∃ j : Fin qMax, x + es j = 0)) true
-      ≤ ∑ j : Fin qMax, ((PMF.uniformOfFintype (Fin qMax → ZMod q)).map fun es =>
-          decide (x + es j = 0)) true := by
-        simp only [PMF.map_apply, tsum_fintype]
-        rw [Finset.sum_comm]
-        refine Finset.sum_le_sum fun es _ => ?_
-        have h2 : (if decide (∃ j : Fin qMax, x + es j = 0) = true then (1 : ℝ≥0∞) else 0) *
-              (PMF.uniformOfFintype (Fin qMax → ZMod q)) es ≤
-            (∑ j : Fin qMax, if decide (x + es j = 0) = true then (1 : ℝ≥0∞) else 0) *
-              (PMF.uniformOfFintype (Fin qMax → ZMod q)) es := by
-          gcongr; exact hpt es
-        convert (by simpa only [ite_mul, one_mul, zero_mul, Finset.sum_mul, eq_comm] using h2)
-    _ ≤ ∑ _j : Fin qMax, (q : ℝ≥0∞)⁻¹ := by
-        refine Finset.sum_le_sum fun j _ => ?_
-        rw [← Probability.PMF.uniformOfFintype_update (γ := ZMod q) j, PMF.map_bind]
-        simp only [PMF.map_comp, Function.comp_def, Function.update_self]
-        simp_rw [PMF.map, Function.comp_def, PMF.bind_const]
-        have hsub : {v : ZMod q | decide (x + v = 0) = true}.Subsingleton :=
-          fun a ha b hb => by
-            linear_combination (decide_eq_true_eq.mp ha) - (decide_eq_true_eq.mp hb)
-        exact (Probability.PMF.uniformOfFintype_bind_pure_apply_true_le hsub).trans_eq
-          (by rw [ZMod.card])
-    _ = (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-        simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have hunion : ((PMF.uniformOfFintype (Fin qMax → ZMod q)).map fun es =>
+        decide (∃ j : Fin qMax, x + es j = 0)) true ≤
+      ∑ j : Fin qMax, ((PMF.uniformOfFintype (Fin qMax → ZMod q)).map fun es =>
+        decide (x + es j = 0)) true :=
+    Probability.PMF.map_true_le_sum _ Finset.univ fun es _ h => by
+      rcases decide_eq_true_eq.mp h with ⟨j, hj⟩
+      exact ⟨j, Finset.mem_univ j, decide_eq_true hj⟩
+  refine hunion.trans ((Finset.sum_le_sum (g := fun _ => (q : ℝ≥0∞)⁻¹) fun j _ => ?_).trans_eq
+    (by simp))
+  rw [← Probability.PMF.uniformOfFintype_update (γ := ZMod q) j, PMF.map_bind]
+  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, Function.update_self,
+    PMF.bind_const]
+  have hdec : (fun v : ZMod q => decide (x + v = 0)) = fun v => decide (v = -x) :=
+    funext fun v => decide_eq_decide.mpr add_eq_zero_iff_eq_neg'
+  change ((PMF.uniformOfFintype (ZMod q)).map fun v => decide (x + v = 0)) true ≤ _
+  rw [hdec, Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
 
-private theorem bbsRed_false_badBg_eq {q r : ℕ} [Fact q.Prime]
-    (fVal x : ZMod q) (hf : fVal ≠ 0) (bg b₀ w₀ w₁ eStar sStar : ZMod q)
-    (bs wi mStar : Fin r → ZMod q) :
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let BStar := bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs i
-    let CStar := φ bg w₀ + sStar * φ b₀ w₁ + ∑ i : Fin r, mStar i * φ (bs i) (wi i)
-    BStar * (-eStar) + CStar =
-      bg * (-(x + eStar)) +
-        (fVal⁻¹ * (w₀ + sStar * w₁ + ∑ i : Fin r, mStar i * wi i) -
-          (sStar * b₀ + ∑ i : Fin r, mStar i * bs i) * (x + eStar)) := by
-  intro φ BStar CStar
-  have hsum : (∑ i : Fin r, mStar i * φ (bs i) (wi i)) =
-      fVal⁻¹ * (∑ i : Fin r, mStar i * wi i) - (∑ i : Fin r, mStar i * bs i) * x := by
-    have hpt : ∀ i : Fin r, mStar i * φ (bs i) (wi i) =
-        fVal⁻¹ * (mStar i * wi i) - (mStar i * bs i) * x := fun i => by
-      simp only [φ, bbsRedMaskBijection, Equiv.coe_fn_symm_mk]
-      ring
-    simp_rw [hpt, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.sum_mul]
-  dsimp only [BStar, CStar]
-  rw [hsum]
-  simp only [φ, bbsRedMaskBijection, Equiv.coe_fn_symm_mk]
-  ring
+private theorem bbsRedFiberEnv_post_win (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ)
+    {fVal : ZMod (P.G₀.order d)} (hf : fVal ≠ 0)
+    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d)) (bs wi : Fin r → ZMod (P.G₀.order d))
+    (es : Fin qMax → ZMod (P.G₀.order d))
+    {mStar : Fin r → ZMod (P.G₀.order d)} {aStar : P.G₀.Carrier d}
+    {eStar sStar : ZMod (P.G₀.order d)}
+    (hfRoots : ((bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es).pre.fRoots.map
+        fun (t : ℕ) => x + (t : ZMod (P.G₀.order d))).prod = fVal)
+    (hver : Verify (bbsRedKeyParams P d w₀ w₁ wi) (x • P.G₁.generator d) mStar
+      ⟨aStar, eStar, sStar⟩)
+    (hok :
+      let q := P.G₀.order d
+      let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es
+      x + eStar = 0 ∨
+        ((bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs i) * (-eStar) +
+          (fVal⁻¹ * (w₀ + sStar * w₁ + ∑ i : Fin r, mStar i * wi i) -
+            (bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs i) * x)) *
+          (env.pre.fRoots.map fun (t : ℕ) => (t : ZMod q) - eStar).prod ≠ 0) :
+    let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es
+    bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env
+      (encodeMsgVector mStar, encSigPayloadWord ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩)) =
+      true := by
+  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  intro env
+  let q := P.G₀.order d
+  let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x hf).symm
+  obtain ⟨_, hparams, _⟩ :=
+    bbsRedEnv_params_of_fRoots P r n d x b jStar bg b₀ w₀ w₁ bs wi es hf hfRoots
+  obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, _⟩ :=
+    bbsRedEnvOfVecs_fields P r n d x b jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
+      (fun i => φ (bs i) (wi i)) es
+  have hB' : (env.masks.bg : ZMod q) + sStar * (env.masks.b₀ : ZMod q) +
+      ∑ i : Fin r, mStar i * (env.vecs.bs.getD i.val 0 : ZMod q) =
+      bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs i := by
+    rw [show env.masks.bg = bg.val from hbg, show env.masks.b₀ = b₀.val from hb₀,
+      show env.vecs.bs = _ from hbsL]
+    simp [List.getD_eq_getElem?_getD]
+  have hC' : (env.masks.gg : ZMod q) + sStar * (env.masks.g₀Exp : ZMod q) +
+      ∑ i : Fin r, mStar i * (env.vecs.gs.getD i.val 0 : ZMod q) =
+      fVal⁻¹ * (w₀ + sStar * w₁ + ∑ i : Fin r, mStar i * wi i) -
+        (bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs i) * x := by
+    rw [show env.masks.gg = (φ bg w₀).val from hgg, show env.masks.g₀Exp = (φ b₀ w₁).val from hg₀,
+      show env.vecs.gs = _ from hgsL]
+    simp only [ZMod.natCast_zmod_val, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt,
+      ↓reduceDIte, Option.getD_some]
+    exact bbsRed_mask_lin fVal x hf bg b₀ w₀ w₁ sStar bs wi mStar
+  exact bbsRedPost_qsdhWin_of_verify P r n d (qMax := qMax) x b jStar _
+    (mStar := mStar) (aStar := aStar) (eStar := eStar) (sStar := sStar)
+    (by change Verify (bbsRedParamsOf P.toPairingGroupFamily d r x
+          ((env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod) env.masks.bg env.masks.gg
+          env.masks.b₀ env.masks.g₀Exp (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
+          (fun i => (env.vecs.gs.getD i.val 0 : ZMod q))) _ _ _
+        rw [hfRoots, hparams]; exact hver)
+    (by
+      change x + eStar = 0 ∨ (((env.masks.bg : ZMod q) + sStar * (env.masks.b₀ : ZMod q) +
+          ∑ i : Fin r, mStar i * (env.vecs.bs.getD i.val 0 : ZMod q)) * (-eStar) +
+        ((env.masks.gg : ZMod q) + sStar * (env.masks.g₀Exp : ZMod q) +
+          ∑ i : Fin r, mStar i * (env.vecs.gs.getD i.val 0 : ZMod q))) *
+        (env.pre.fRoots.map fun (t : ℕ) => (t : ZMod q) - eStar).prod ≠ 0
+      rw [hB', hC']; exact hok)
 
 private theorem bbsRedEnv_false_badBg_notMem {q qMax : ℕ} [Fact q.Prime]
     {sigWord : List Bool} {aWord : List Bool} {eStar : ZMod q} {sNat : ℕ}
@@ -2876,11 +2734,7 @@ private theorem bbsRedEnv_false_badBg_exists (P : DecodablePairingGroupFamily) (
     (hinvQ : (queried.map Prod.fst).reverse =
       (List.ofFn fun i : Fin qMax => es i).take queried.length)
     (htype1 : (let q := P.G₀.order d
-      let params := toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
-        (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
-      let pkWord := encPKPayloadWord ⟨⟨P.G₀.encode d params.g₀, P.G₀.encode d params.h₀,
-        List.ofFn fun i => P.G₀.encode d (params.h i)⟩,
-        P.G₁.encode d (x • P.G₁.generator d)⟩
+      let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
       isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
         bbsVectorVerify P d r pkWord msgWord sigWord &&
         (bbsIsType1E q x sigWord (queried.map Prod.fst) == true)) = true)
@@ -2890,14 +2744,11 @@ private theorem bbsRedEnv_false_badBg_exists (P : DecodablePairingGroupFamily) (
     let q := P.G₀.order d
     let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
     let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    ∃ bg₀ : ZMod q, ∀ bg : ZMod q,
-      let env := bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-        (fun i => φ (bs i) (wi i)) es
-      bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env (msgWord, sigWord)) = true ∨
-        bg = bg₀ := by
+    ∃ bg₀ : ZMod q, ∀ bg : ZMod q, bg ≠ bg₀ →
+      let env := bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es
+      bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env (msgWord, sigWord)) = true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ
+  intro q fVal hf
   simp only [Bool.and_eq_true, beq_iff_eq] at htype1
   rcases htype1 with ⟨⟨⟨_, _⟩, hver⟩, hT1⟩
   obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hverP⟩ :=
@@ -2908,64 +2759,34 @@ private theorem bbsRedEnv_false_badBg_exists (P : DecodablePairingGroupFamily) (
       some ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩ := sigPayloadDecoder.decode_enc _
   let c₀ := fVal⁻¹ * (w₀ + sStar * w₁ + ∑ i : Fin r, mStar i * wi i) -
     (sStar * b₀ + ∑ i : Fin r, mStar i * bs i) * (x + eStar)
-  refine ⟨if x + eStar = 0 then 0 else (x + eStar)⁻¹ * c₀, fun bg => ?_⟩
-  let env := bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-    (fun i => φ (bs i) (wi i)) es
-  obtain ⟨hfRoots, hparams, _⟩ := bbsRedEnv_false_params P r n d x jStar bg b₀ w₀ w₁ bs wi es hGood
-  obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, hesL⟩ :=
-    bbsRedEnvOfVecs_fields P r n d x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-  have hverRed : Verify (bbsRedParamsOf P.toPairingGroupFamily d r x
-      (env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod env.masks.bg env.masks.gg
-      env.masks.b₀ env.masks.g₀Exp (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
-      (fun i => (env.vecs.gs.getD i.val 0 : ZMod q))) (x • P.G₁.generator d) mStar
-      { A := aStar, e := eStar, s := sStar } := by
-    rw [hfRoots, hparams]
-    exact hverP
+  refine ⟨if x + eStar = 0 then 0 else (x + eStar)⁻¹ * c₀, fun bg hbgNe => ?_⟩
+  have hfRoots := (bbsRedEnv_false_params P r n d x jStar bg b₀ w₀ w₁ bs wi es hGood).1
+  refine bbsRedFiberEnv_post_win P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es hfRoots hverP ?_
   by_cases hxe : x + eStar = 0
-  · exact Or.inl (bbsRedPost_qsdhWin_of_verify P r n d (qMax := qMax) x false jStar _
-      (mStar := mStar) (aStar := aStar) (eStar := eStar) (sStar := sStar) hverRed (Or.inl hxe))
-  · have hnotMem : eStar ∉ queried.map Prod.fst := by
-      dsimp only [bbsIsType1E] at hT1
-      rw [hsigDec] at hT1
+  · exact Or.inl hxe
+  · right
+    have hnotMem : eStar ∉ queried.map Prod.fst := by
+      dsimp only [bbsIsType1E] at hT1; rw [hsigDec] at hT1
       simp only [ZMod.natCast_zmod_val, decide_eq_true_eq] at hT1
       exact hT1.resolve_left hxe
-    have hprodNZ : (env.pre.fRoots.map fun (t : ℕ) => (t : ZMod q) - eStar).prod ≠ 0 := by
-      have hfR : env.pre.fRoots = env.vecs.es := rfl
-      rw [hfR, hesL]
+    have hprodNZ : ((bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es).pre.fRoots.map
+        fun (t : ℕ) => (t : ZMod q) - eStar).prod ≠ 0 := by
+      have hesL := (bbsRedEnvOfVecs_fields P r n d x false jStar bg
+        ((bbsRedMaskBijection fVal bg x hf).symm w₀) b₀
+        ((bbsRedMaskBijection fVal b₀ x hf).symm w₁) bs
+        (fun i => (bbsRedMaskBijection fVal (bs i) x hf).symm (wi i)) es).2.2.2.2.2.2
+      rw [show (bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es).pre.fRoots =
+        (bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es).vecs.es from rfl,
+        show (bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es).vecs.es = _ from hesL]
       exact bbsRedEnv_false_badBg_notMem hsigDec hinvQ hnotMem hused
-    let BStar := bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs i
-    let CStar := φ bg w₀ + sStar * φ b₀ w₁ + ∑ i : Fin r, mStar i * φ (bs i) (wi i)
-    by_cases hlin : BStar * (-eStar) + CStar = 0
-    · right
-      have hlin' := bbsRed_false_badBg_eq fVal x hf bg b₀ w₀ w₁ eStar sStar bs wi mStar
-      change BStar * (-eStar) + CStar = bg * (-(x + eStar)) + c₀ at hlin'
-      rw [hlin] at hlin'
-      have hmul : bg * (x + eStar) = c₀ := by linear_combination hlin'
-      rw [ite_eq_right_iff.mpr (fun h' => absurd h' hxe)]
-      calc bg = bg * (x + eStar) * (x + eStar)⁻¹ := by rw [mul_assoc, mul_inv_cancel₀ hxe, mul_one]
-        _ = (x + eStar)⁻¹ * c₀ := by rw [hmul, mul_comm]
-    · have hB' : (env.masks.bg : ZMod q) + sStar * (env.masks.b₀ : ZMod q) +
-          ∑ i : Fin r, mStar i * (env.vecs.bs.getD i.val 0 : ZMod q) = BStar := by
-        rw [hbg, hb₀, hbsL]
-        simp [BStar, List.getD_eq_getElem?_getD]
-      have hC' : (env.masks.gg : ZMod q) + sStar * (env.masks.g₀Exp : ZMod q) +
-          ∑ i : Fin r, mStar i * (env.vecs.gs.getD i.val 0 : ZMod q) = CStar := by
-        rw [hgg, hg₀, hgsL]
-        simp [CStar, List.getD_eq_getElem?_getD]
-      have hNZ : (((env.masks.bg : ZMod q) + sStar * (env.masks.b₀ : ZMod q) +
-            ∑ i : Fin r, mStar i * (env.vecs.bs.getD i.val 0 : ZMod q)) * (-eStar) +
-          ((env.masks.gg : ZMod q) + sStar * (env.masks.g₀Exp : ZMod q) +
-            ∑ i : Fin r, mStar i * (env.vecs.gs.getD i.val 0 : ZMod q))) *
-          (env.pre.fRoots.map fun (t : ℕ) => (t : ZMod q) - eStar).prod ≠ 0 := by
-        rw [hB', hC']
-        exact mul_ne_zero hlin hprodNZ
-      exact Or.inl (bbsRedPost_qsdhWin_of_verify P r n d (qMax := qMax) x false jStar _
-        (mStar := mStar) (aStar := aStar) (eStar := eStar) (sStar := sStar) hverRed (Or.inr hNZ))
+    refine mul_ne_zero (fun hlin => hbgNe ?_) hprodNZ
+    rw [ite_eq_right hxe]
+    have hmul : bg * (x + eStar) = c₀ := by dsimp only [c₀]; linear_combination -hlin
+    calc bg = bg * (x + eStar) * (x + eStar)⁻¹ := by rw [mul_assoc, mul_inv_cancel₀ hxe, mul_one]
+      _ = (x + eStar)⁻¹ * c₀ := by rw [hmul, mul_comm]
 
 private def bbsRedFalseFiberEquiv (q r : ℕ) [Fact q.Prime] (fVal x : ZMod q) (hf : fVal ≠ 0) :
-    (ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)) ≃
-      (ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)) where
+    BBSMask6 q r ≃ BBSMask6 q r where
   toFun p :=
     let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     (p.1, φ p.1 p.2.1, p.2.2.1, φ p.2.2.1 p.2.2.2.1, p.2.2.2.2.1,
@@ -2985,21 +2806,6 @@ private def bbsRedFalseFiberEquiv (q r : ℕ) [Fact q.Prime] (fVal x : ZMod q) (
       (Prod.ext rfl (Prod.ext (Equiv.symm_apply_apply _ _)
         (Prod.ext rfl (funext fun i => Equiv.symm_apply_apply _ _)))))
 
-private noncomputable def bbsRedKeyParams (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) {r : ℕ} (w₀ w₁ : ZMod (P.G₀.order d))
-    (wi : Fin r → ZMod (P.G₀.order d)) :
-    Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r :=
-  toBBSParams P.toPairingGroupFamily d r (w₀ • P.G₀.generator d)
-    (w₁ • P.G₀.generator d) (fun i => wi i • P.G₀.generator d)
-
-private noncomputable def bbsRedKeyPK (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) {r : ℕ} (w₀ w₁ x : ZMod (P.G₀.order d))
-    (wi : Fin r → ZMod (P.G₀.order d)) : List Bool :=
-  let params := bbsRedKeyParams P d w₀ w₁ wi
-  encPKPayloadWord ⟨⟨P.G₀.encode d params.g₀, P.G₀.encode d params.h₀,
-    List.ofFn fun i => P.G₀.encode d (params.h i)⟩,
-    P.G₁.encode d (x • P.G₁.generator d)⟩
-
 private theorem bbsRed_false_type1_pt_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (hQ : ∀ (w₀ w₁ x : ZMod (P.G₀.order d)) (wi : Fin r → ZMod (P.G₀.order d)),
@@ -3018,60 +2824,38 @@ private theorem bbsRed_false_type1_pt_le (P : DecodablePairingGroupFamily)
     let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
     let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
     let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let p := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
       (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []
-    (if true = (isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
+    (if (isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
         bbsVectorVerify P d r pkWord msgWord sigWord &&
-        (bbsIsType1E q x sigWord (queried.map Prod.fst) == true)) then
+        (bbsIsType1E q x sigWord (queried.map Prod.fst) == true)) = true then
         p ((msgWord, sigWord), queried) else 0) ≤
       (∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-        if true = bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-            (bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es) (msgWord, sigWord)) then
+        if bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
+            (bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es)
+            (msgWord, sigWord)) = true then
           p ((msgWord, sigWord), queried) else 0) +
-      (if true = (sigPayloadDecoder.decode sigWord).elim false (fun ⟨_, eNat, _⟩ =>
-          decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) then
+      (if (sigPayloadDecoder.decode sigWord).elim false (fun ⟨_, eNat, _⟩ =>
+          decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) = true then
           p ((msgWord, sigWord), queried) else 0) +
       (q : ℝ≥0∞)⁻¹ * p ((msgWord, sigWord), queried) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q params pkWord fVal hf φ p
-  have hsumInv : (∑ _bg : ZMod q, (q : ℝ≥0∞)⁻¹) = 1 := by
-    simp only [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]
-    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hprime.elim.ne_zero)
-      (ENNReal.natCast_ne_top q)
+  intro q params pkWord fVal hf p
   by_cases hT1 : (isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
       bbsVectorVerify P d r pkWord msgWord sigWord &&
       (bbsIsType1E q x sigWord (queried.map Prod.fst) == true)) = true
   · by_cases hused : ((sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
         decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) = true
-    · rw [ite_eq_left_iff.mpr (fun h => absurd hT1.symm h),
-        ite_eq_left_iff.mpr (fun h => absurd hused.symm h)]
+    · simp only [hT1, hused, ↓reduceIte]
       exact le_add_self.trans le_self_add
     · have hinv := runWith_bbsTapeWord_tapeInv P n d r params x es
         (hQ w₀ w₁ x wi) [] (by simp) rfl
         ((PMF.mem_support_iff p ((msgWord, sigWord), queried)).mpr hsupp)
       obtain ⟨bg₀, hbg₀⟩ := bbsRedEnv_false_badBg_exists P r n d x jStar b₀ w₀ w₁ bs wi es
         hGood hinv.2 hT1 hused
-      have hbgSum : ∀ bg : ZMod q, (q : ℝ≥0∞)⁻¹ * p ((msgWord, sigWord), queried) ≤
-          (q : ℝ≥0∞)⁻¹ * (if true = bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-              (bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-                (fun i => φ (bs i) (wi i)) es) (msgWord, sigWord)) then
-              p ((msgWord, sigWord), queried) else 0) +
-            (if bg = bg₀ then (q : ℝ≥0∞)⁻¹ * p ((msgWord, sigWord), queried) else 0) :=
-          fun bg => by
-        rcases hbg₀ bg with hwin | rfl
-        · rw [ite_eq_left_iff.mpr (fun h => absurd hwin.symm h)]; exact le_self_add
-        · simp only [↓reduceIte]; exact le_add_self
-      have hsum := Finset.sum_le_sum (s := Finset.univ) fun bg _ => hbgSum bg
-      rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ bg₀] at hsum
-      simp only [Finset.mem_univ, ↓reduceIte] at hsum
-      rw [← Finset.sum_mul, hsumInv, one_mul] at hsum
-      rw [ite_eq_left_iff.mpr (fun h => absurd hT1.symm h),
-        ite_eq_right_iff.mpr (fun h => absurd h.symm hused), add_zero]
-      exact hsum
-  · rw [ite_eq_right_iff.mpr (fun h => absurd h.symm hT1)]
-    exact bot_le
+      rw [ite_eq_left hT1, ite_eq_right hused, add_zero]
+      exact zmod_avg_le_of_one_bad (p ((msgWord, sigWord), queried)) _ bg₀ hbg₀
+  · rw [ite_eq_right hT1]; exact zero_le
 
 private theorem bbsRed_false_type1_fiber_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -3087,7 +2871,6 @@ private theorem bbsRed_false_type1_fiber_le (P : DecodablePairingGroupFamily)
     let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
     let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
     let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let p := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
       (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []
     (p.map fun ((msgWord, sigWord), queried) =>
@@ -3097,46 +2880,40 @@ private theorem bbsRed_false_type1_fiber_le (P : DecodablePairingGroupFamily)
       (∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
         (p.map fun ((msgWord, sigWord), _) =>
           bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-            (bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es) (msgWord, sigWord))) true) +
+            (bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es)
+            (msgWord, sigWord))) true) +
       (p.map fun ((_, sigWord), queried) =>
         (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
           decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true +
       (q : ℝ≥0∞)⁻¹ := by
-  intro q params pkWord fVal hf φ p
-  have hsumSwap : ∀ F : ZMod q → ((List Bool × List Bool) × List (ZMod q × List Bool)) → ℝ≥0∞,
-      (∑' a, ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ * F bg a) =
-      ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ * ∑' a, F bg a := fun F => by
-    have h1 : ∀ a, (∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ * F bg a) =
-        ∑' bg : ZMod q, (q : ℝ≥0∞)⁻¹ * F bg a := fun _ => (tsum_fintype _).symm
-    rw [tsum_congr h1, tsum_comm, tsum_fintype]
-    exact Finset.sum_congr rfl fun bg _ => ENNReal.tsum_mul_left
-  simp only [PMF.map_apply]
+  intro q params pkWord fVal hf p
+  simp only [Probability.PMF.map_apply_true, mul_ite, mul_one, mul_zero]
   have hptSum : ∀ a : (List Bool × List Bool) × List (ZMod q × List Bool),
-      (if true = (isMsgVector q r a.1.1 && !((a.2.map Prod.snd).contains a.1.1) &&
+      (if (isMsgVector q r a.1.1 && !((a.2.map Prod.snd).contains a.1.1) &&
           bbsVectorVerify P d r pkWord a.1.1 a.1.2 &&
-          (bbsIsType1E q x a.1.2 (a.2.map Prod.fst) == true)) then p a else 0) ≤
+          (bbsIsType1E q x a.1.2 (a.2.map Prod.fst) == true)) = true then p a else 0) ≤
       (∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          if true = bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-              (bbsRedEnvOfVecs P r n d qMax x false jStar bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-                (fun i => φ (bs i) (wi i)) es) a.1) then p a else 0) +
-        (if true = (sigPayloadDecoder.decode a.1.2).elim false (fun ⟨_, eNat, _⟩ =>
-            decide (∃ k₀ : Fin qMax, a.2.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) then
+          if bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
+              (bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es) a.1) = true then
+            p a else 0) +
+        (if (sigPayloadDecoder.decode a.1.2).elim false (fun ⟨_, eNat, _⟩ =>
+            decide (∃ k₀ : Fin qMax, a.2.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) = true then
           p a else 0) +
         (q : ℝ≥0∞)⁻¹ * p a := by
     rintro ⟨⟨mW, sW⟩, st⟩
-    dsimp only
     by_cases hp0 : p ((mW, sW), st) = 0
     · simp [hp0]
     · exact bbsRed_false_type1_pt_le P d r n qMax adversary hQ jStar x b₀ w₀ w₁ bs wi es
         hGood mW sW st hp0
-  have hdec : ∀ (b : Bool) (inst : Decidable (true = b)) (v : ℝ≥0∞),
-      @ite ℝ≥0∞ (true = b) inst v 0 =
-        @ite ℝ≥0∞ (true = b) (instDecidableEqBool true b) v 0 :=
-    fun _ _ _ => congrArg (fun d => @ite ℝ≥0∞ _ d _ 0) (Subsingleton.elim _ _)
-  simp_rw [hdec]
   refine (tsum_le_tsum hptSum).trans_eq ?_
-  rw [tsum_add, tsum_add, hsumSwap, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one]
+  rw [tsum_add, tsum_add, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one]
+  have hswap := ennreal_tsum_mul_sum1
+    (fun _ : (List Bool × List Bool) × List (ZMod q × List Bool) => (1 : ℝ≥0∞))
+    (fun _ : ZMod q => (q : ℝ≥0∞)⁻¹)
+    (fun a bg => if bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
+        (bbsRedFiberEnv P r n d x false jStar hf bg b₀ w₀ w₁ bs wi es) a.1) = true then p a else 0)
+  simp only [one_mul] at hswap
+  rw [hswap]
 
 private theorem bbsRed_false_branch_fiber_eq (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -3149,40 +2926,36 @@ private theorem bbsRed_false_branch_fiber_eq (P : DecodablePairingGroupFamily)
     let q := P.G₀.order d
     let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
     let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    ((PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-        (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-      let env := bbsRedEnvOfVecs P r n d qMax x false jStar.val bg gg b₀ g₀Exp bs gs es
-      ((ProbOracleComp.runWith
-          (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-          (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-        fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) =
-    (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-        (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, w₀, b₀, w₁, bs, wi) =>
+    ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+      bbsRedRunGame P d r adversary x
+        (bbsRedEnvOfVecs P r n d qMax x false jStar.val bg gg b₀ g₀Exp bs gs es)) =
+    (PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, w₀, b₀, w₁, bs, wi) =>
       let params := bbsRedKeyParams P d w₀ w₁ wi
       let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-      let env := bbsRedEnvOfVecs P r n d qMax x false jStar.val bg (φ bg w₀) b₀
-        (φ b₀ w₁) bs (fun i => φ (bs i) (wi i)) es
+      let env := bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es
       (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
           (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((mW, sW), _) =>
         bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env (mW, sW)) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ
-  let T₆ := ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)
-  let L (p : T₆) : PMF Bool :=
-    let env := bbsRedEnvOfVecs P r n d qMax x false jStar.val p.1 p.2.1 p.2.2.1 p.2.2.2.1
-      p.2.2.2.2.1 p.2.2.2.2.2 es
-    ((ProbOracleComp.runWith (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-        (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-      fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)
-  change (PMF.uniformOfFintype T₆).bind L = _
+  intro q fVal hf
   relabel_uniform ← (bbsRedFalseFiberEquiv q r fVal x hf) with p
   rcases p with ⟨bg, w₀, b₀, w₁, bs, wi⟩
   obtain ⟨_, _, hpk⟩ := bbsRedEnv_false_params P r n d x jStar.val bg b₀ w₀ w₁ bs wi es hGood
-  have hrw := bbsRedEnv_false_runWith P r n d x jStar.val bg b₀ w₀ w₁ bs wi es hGood
-    (hQ w₀ w₁ x wi) [] (by simp)
-  simp only [L, bbsRedFalseFiberEquiv, Equiv.coe_fn_mk, bbsRedKeyParams,
-    bbsRedKeyPK, bbsStateProj, List.map_nil] at hpk hrw ⊢
+  have hrw := bbsRedEnv_runWith_of_step P r n d x
+    (bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es)
+    (bbsRedKeyParams P d w₀ w₁ wi) es 0
+    (fun req st _ hlt => bbsRedEnv_step_nonSpecial P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi
+      es req st hlt (hGood ⟨st.length, hlt⟩) (by simp)
+      (by simpa using bbsRedEnv_false_roots x es hGood st.length hlt))
+    (hQ w₀ w₁ x wi) [] (Nat.zero_le _) (by simp)
+  dsimp only [bbsRedRunGame, bbsRedFalseFiberEquiv, Equiv.coe_fn_mk]
+  change ((ProbOracleComp.runWith
+      (fun req st => ProbComp.eval (bbsRedHandler P r
+        (bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es) req st))
+      (adversary n (encProd P.G₀.encDesc encBits
+        (d, (bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es).pre.pkWord))) []).map
+      Prod.fst).map _ = _
+  simp only [bbsStateProj, List.map_nil] at hrw
   rw [hpk, PMF.map_comp, ← hrw, PMF.map_comp]
   rfl
 
@@ -3198,13 +2971,10 @@ private theorem bbsRed_false_branch_good_ge (P : DecodablePairingGroupFamily)
           if hGood : ∀ j : Fin qMax, x + es j ≠ 0 then
             let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
             let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-            let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-            (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-                (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, w₀, b₀, w₁, bs, wi) =>
+            (PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, w₀, b₀, w₁, bs, wi) =>
               let params := bbsRedKeyParams P d w₀ w₁ wi
               let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-              let env := bbsRedEnvOfVecs P r n d qMax x false jStar.val bg (φ bg w₀) b₀
-                (φ b₀ w₁) bs (fun i => φ (bs i) (wi i)) es
+              let env := bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es
               (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
                   (adversary n
                     (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((mW, sW), _) =>
@@ -3213,22 +2983,17 @@ private theorem bbsRed_false_branch_good_ge (P : DecodablePairingGroupFamily)
       (bbsQsdhIdealVecBranch P r n d qMax adversary false) true := by
   intro q
   rw [bbsQsdhIdealVecBranch_eq_es_bind]
-  have hmono : ∀ {α : Type} (p : PMF α) {f g : α → PMF Bool},
-      (∀ a, (f a) true ≤ (g a) true) → (p.bind f) true ≤ (p.bind g) true := by
-    intro α p f g h
-    simp only [PMF.bind_apply]
-    exact tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (h a) zero_le
-  refine hmono _ fun x => hmono _ fun jStar => hmono _ fun es => ?_
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun x _ =>
+    Probability.PMF.bind_apply_mono_on_support _ true fun jStar _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun es _ => ?_
   by_cases hGood : ∀ j : Fin qMax, x + es j ≠ 0
   · rw [dite_eq_left_of_eq_true (eq_true hGood),
       bbsRed_false_branch_fiber_eq P d r n qMax adversary hQ x jStar es hGood]
   · rw [dite_eq_right_of_eq_false (eq_false hGood)]
-    simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte]
-    exact bot_le
+    simp
 
 private def bbsRedSplit6Equiv (q r : ℕ) :
-    ((ZMod q × ZMod q × (Fin r → ZMod q)) × (ZMod q × (Fin r → ZMod q)) × ZMod q) ≃
-      (ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)) where
+    (BBSKeyTuple q r × BBSMaskB q r × ZMod q) ≃ BBSMask6 q r where
   toFun p := (p.2.2, p.1.1, p.2.1.1, p.1.2.1, p.2.1.2, p.1.2.2)
   invFun p := ((p.2.1, p.2.2.2.1, p.2.2.2.2.2), (p.2.2.1, p.2.2.2.2.1), p.1)
   left_inv _ := rfl
@@ -3240,25 +3005,13 @@ private theorem bbsKeyTupleEquiv_apply {q r : ℕ} (w₀ w₁ x : ZMod q) (wi : 
       bbsKeyTupleEquiv q r (w₀, w₁, x, wi) 2 = x ∧
       (∀ (i : Fin r) (hi : i.val + 3 < r + 3),
         bbsKeyTupleEquiv q r (w₀, w₁, x, wi) ⟨i.val + 3, hi⟩ = wi i) := by
-  refine ⟨?_, ?_, ?_, fun i hi => ?_⟩
-  · simp [bbsKeyTupleEquiv]
-  · dsimp only [bbsKeyTupleEquiv, Equiv.coe_fn_mk]
-    rw [dite_eq_right_of_eq_false
-        (eq_false (by dsimp [Fin.val_ofNat]; rw [Nat.mod_eq_of_lt (by omega)]; omega)),
-      dite_eq_left_of_eq_true
-        (eq_true (by dsimp [Fin.val_ofNat]; rw [Nat.mod_eq_of_lt (by omega)]))]
-  · dsimp only [bbsKeyTupleEquiv, Equiv.coe_fn_mk]
-    rw [dite_eq_right_of_eq_false
-        (eq_false (by dsimp [Fin.val_ofNat]; rw [Nat.mod_eq_of_lt (by omega)]; omega)),
-      dite_eq_right_of_eq_false
-        (eq_false (by dsimp [Fin.val_ofNat]; rw [Nat.mod_eq_of_lt (by omega)]; omega)),
-      dite_eq_left_of_eq_true
-        (eq_true (by dsimp [Fin.val_ofNat]; rw [Nat.mod_eq_of_lt (by omega)]))]
-  · dsimp only [bbsKeyTupleEquiv, Equiv.coe_fn_mk]
-    rw [dite_eq_right_of_eq_false (eq_false (by omega)),
-      dite_eq_right_of_eq_false (eq_false (by omega)),
-      dite_eq_right_of_eq_false (eq_false (by omega))]
-    exact congrArg wi (Fin.ext (by dsimp; omega))
+  refine ⟨by simp [bbsKeyTupleEquiv], by simp [bbsKeyTupleEquiv], ?_, fun i hi => ?_⟩
+  · have h2 : (2 : Fin (r + 3)) = ((0 : Fin (r + 1)).succ).succ := Fin.ext rfl
+    rw [h2]
+    simp only [bbsKeyTupleEquiv, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
+      Prod.map_apply, Fin.consEquiv_apply, Fin.cons_succ, Fin.cons_zero]
+  · have hfin : (⟨i.val + 3, hi⟩ : Fin (r + 3)) = i.succ.succ.succ := Fin.ext rfl
+    rw [hfin]; simp [bbsKeyTupleEquiv]
 
 private theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -3270,7 +3023,7 @@ private theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
     bbsUniformWordGameType P d r adversary n isType1 =
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
         (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-          (PMF.uniformOfFintype (ZMod q × ZMod q × (Fin r → ZMod q))).bind fun (w₀, w₁, wi) =>
+          (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun (w₀, w₁, wi) =>
             let params := bbsRedKeyParams P d w₀ w₁ wi
             let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
             (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
@@ -3281,13 +3034,13 @@ private theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
                 bbsVectorVerify P d r pkWord msgWord sigWord &&
                 (bbsIsType1E q x sigWord (queried.map Prod.fst) == isType1) := by
   intro q
-  let eKey : (ZMod q × (ZMod q × ZMod q × (Fin r → ZMod q))) ≃ (Fin (r + 3) → ZMod q) :=
+  let eKey : (ZMod q × BBSKeyTuple q r) ≃ (Fin (r + 3) → ZMod q) :=
     Equiv.trans (Equiv.mk (fun p => (p.2.1, p.2.2.1, p.1, p.2.2.2))
       (fun p => (p.2.2.1, p.1, p.2.1, p.2.2.2)) (fun _ => rfl) (fun _ => rfl))
       (bbsKeyTupleEquiv q r)
   have h1 : bbsUniformWordGameType P d r adversary n isType1 =
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-        (PMF.uniformOfFintype (ZMod q × ZMod q × (Fin r → ZMod q))).bind fun (w₀, w₁, wi) =>
+        (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun (w₀, w₁, wi) =>
           let params := bbsRedKeyParams P d w₀ w₁ wi
           let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
           (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
@@ -3323,8 +3076,8 @@ private theorem bbsRed_false_evalType_eq (P : DecodablePairingGroupFamily)
       ((PMF.uniformOfFintype (ZMod q)).bind fun x =>
         (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun _jStar =>
           (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-            (PMF.uniformOfFintype (ZMod q × ZMod q × (Fin r → ZMod q))).bind fun (w₀, w₁, wi) =>
-              (PMF.uniformOfFintype (ZMod q × (Fin r → ZMod q))).bind fun (_b₀, _bs) =>
+            (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun (w₀, w₁, wi) =>
+              (PMF.uniformOfFintype (BBSMaskB q r)).bind fun (_b₀, _bs) =>
                 let params := bbsRedKeyParams P d w₀ w₁ wi
                 let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
                 (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
@@ -3348,8 +3101,8 @@ private theorem bbsRed_false_unused_avg_le (P : DecodablePairingGroupFamily)
     ((PMF.uniformOfFintype (ZMod q)).bind fun x =>
       (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun _jStar =>
         (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-          (PMF.uniformOfFintype (ZMod q × ZMod q × (Fin r → ZMod q))).bind fun (w₀, w₁, wi) =>
-            (PMF.uniformOfFintype (ZMod q × (Fin r → ZMod q))).bind fun (_b₀, _bs) =>
+          (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun (w₀, w₁, wi) =>
+            (PMF.uniformOfFintype (BBSMaskB q r)).bind fun (_b₀, _bs) =>
               let params := bbsRedKeyParams P d w₀ w₁ wi
               let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
               (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
@@ -3364,8 +3117,8 @@ private theorem bbsRed_false_unused_avg_le (P : DecodablePairingGroupFamily)
   have hdrop : ∀ x,
       ((PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun _jStar =>
         (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-          (PMF.uniformOfFintype (ZMod q × ZMod q × (Fin r → ZMod q))).bind fun (w₀, w₁, wi) =>
-            (PMF.uniformOfFintype (ZMod q × (Fin r → ZMod q))).bind fun (_b₀, _bs) =>
+          (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun (w₀, w₁, wi) =>
+            (PMF.uniformOfFintype (BBSMaskB q r)).bind fun (_b₀, _bs) =>
               let params := bbsRedKeyParams P d w₀ w₁ wi
               let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
               (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
@@ -3374,7 +3127,7 @@ private theorem bbsRed_false_unused_avg_le (P : DecodablePairingGroupFamily)
                       (d, pkWord))) []).map fun ((_, sigWord), queried) =>
                 (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
                   decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) =
-      (PMF.uniformOfFintype (ZMod q × ZMod q × (Fin r → ZMod q))).bind fun (w₀, w₁, wi) =>
+      (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun (w₀, w₁, wi) =>
         (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
           let params := bbsRedKeyParams P d w₀ w₁ wi
           let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
@@ -3391,28 +3144,18 @@ private theorem bbsRed_false_unused_avg_le (P : DecodablePairingGroupFamily)
     simpa only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype] using
       succProbability_type1_unused_le P n d r qMax _ x (adversary n _)
 
-private theorem bbsRed_false_badGood_avg_le (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (qMax : ℕ) :
-    let q := P.G₀.order d
-    ∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-      ∑ _jStar : Fin (dyadicSize qMax), (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
-        ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-          (if ∀ j : Fin qMax, x + es j ≠ 0 then 0 else (1 : ℝ≥0∞)) ≤
+private theorem bbsRed_badGood_avg_es_le {q : ℕ} [Fact q.Prime] (qMax : ℕ) (x : ZMod q) :
+    (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+      if ∀ j : Fin qMax, x + es j ≠ 0 then (0 : ℝ≥0∞) else 1) ≤
       (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q
-  have hpt : ∀ x : ZMod q,
-      ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-        (if ∀ j : Fin qMax, x + es j ≠ 0 then 0 else (1 : ℝ≥0∞)) ≤
-        (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := fun x => by
-    refine le_trans ?_ (bbsRed_uniform_badGood_le qMax x)
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-    refine Finset.sum_le_sum fun es _ => ?_
-    by_cases h : ∀ j : Fin qMax, x + es j ≠ 0
-    · simp [h]
-    · have h' : ∃ j : Fin qMax, x + es j = 0 := by_contra fun hn => h fun j hj => hn ⟨j, hj⟩
-      simp [h, h']
-  exact uniform_sum_mul_le _ _ fun x => uniform_sum_mul_le _ _ fun _ => hpt x
+  refine le_trans ?_ (bbsRed_uniform_badGood_le qMax x)
+  rw [Probability.PMF.map_apply_true, tsum_fintype]
+  refine Finset.sum_le_sum fun es _ => ?_
+  simp only [PMF.uniformOfFintype_apply]
+  by_cases h : ∀ j : Fin qMax, x + es j ≠ 0
+  · simp [h]
+  · have h' : ∃ j : Fin qMax, x + es j = 0 := by_contra fun hn => h fun j hj => hn ⟨j, hj⟩
+    simp [h, h']
 
 private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -3422,10 +3165,8 @@ private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
     (x : ZMod (P.G₀.order d)) (jStar : Fin (dyadicSize qMax))
     (es : Fin qMax → ZMod (P.G₀.order d)) :
     let q := P.G₀.order d
-    let T₃ := ZMod q × ZMod q × (Fin r → ZMod q)
-    let T₂ := ZMod q × (Fin r → ZMod q)
-    (∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-      ∑ _b : T₂, (↑(Fintype.card T₂) : ℝ≥0∞)⁻¹ *
+    (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+      ∑ _b : BBSMaskB q r, (↑(Fintype.card (BBSMaskB q r)) : ℝ≥0∞)⁻¹ *
         ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
             (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
             (adversary n
@@ -3434,12 +3175,11 @@ private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
             isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&
               bbsVectorVerify P d r (bbsRedKeyPK P d w.1 w.2.1 x w.2.2) mW sW &&
               (bbsIsType1E q x sW (st.map Prod.fst) == true)) true) ≤
-      (∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-        ∑ b : T₂, (↑(Fintype.card T₂) : ℝ≥0∞)⁻¹ *
+      (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+        ∑ b : BBSMaskB q r, (↑(Fintype.card (BBSMaskB q r)) : ℝ≥0∞)⁻¹ *
           if hGood : ∀ j : Fin qMax, x + es j ≠ 0 then
-            let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
-            let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x
-              (Finset.prod_ne_zero_iff.mpr fun j _ => hGood j)).symm
+            let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
+              Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
             ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
               ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
                   (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
@@ -3447,11 +3187,11 @@ private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
                     (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
                 fun ((mW, sW), _) =>
                   bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-                    (bbsRedEnvOfVecs P r n d qMax x false jStar.val bg (φ bg w.1) b.1
-                      (φ b.1 w.2.1) b.2 (fun i => φ (b.2 i) (w.2.2 i)) es) (mW, sW))) true
+                    (bbsRedFiberEnv P r n d x false jStar.val hf bg b.1 w.1 w.2.1 b.2 w.2.2 es)
+                    (mW, sW))) true
           else 0) +
-      (∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-        ∑ _b : T₂, (↑(Fintype.card T₂) : ℝ≥0∞)⁻¹ *
+      (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+        ∑ _b : BBSMaskB q r, (↑(Fintype.card (BBSMaskB q r)) : ℝ≥0∞)⁻¹ *
           ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
               (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
               (adversary n
@@ -3460,56 +3200,19 @@ private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
               (sigPayloadDecoder.decode sW).elim false fun ⟨_, eNat, _⟩ =>
                 decide (∃ k₀ : Fin qMax, st.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true) +
       (q : ℝ≥0∞)⁻¹ + (if ∀ j : Fin qMax, x + es j ≠ 0 then 0 else (1 : ℝ≥0∞)) := by
-  intro q T₃ T₂
-  have hpt : ∀ (w : T₃) (b : T₂),
-      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
-          (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-          (adversary n
-            (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-        fun ((mW, sW), st) =>
-          isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&
-            bbsVectorVerify P d r (bbsRedKeyPK P d w.1 w.2.1 x w.2.2) mW sW &&
-            (bbsIsType1E q x sW (st.map Prod.fst) == true)) true ≤
-      (if hGood : ∀ j : Fin qMax, x + es j ≠ 0 then
-          let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
-          let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x
-            (Finset.prod_ne_zero_iff.mpr fun j _ => hGood j)).symm
-          ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
-                (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-                (adversary n
-                  (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-              fun ((mW, sW), _) =>
-                bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-                  (bbsRedEnvOfVecs P r n d qMax x false jStar.val bg (φ bg w.1) b.1
-                    (φ b.1 w.2.1) b.2 (fun i => φ (b.2 i) (w.2.2 i)) es) (mW, sW))) true
-        else 0) +
-      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
-          (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-          (adversary n
-            (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-        fun ((_, sW), st) =>
-          (sigPayloadDecoder.decode sW).elim false fun ⟨_, eNat, _⟩ =>
-            decide (∃ k₀ : Fin qMax, st.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true +
-      (q : ℝ≥0∞)⁻¹ + (if ∀ j : Fin qMax, x + es j ≠ 0 then 0 else (1 : ℝ≥0∞)) := by
-    intro w b
-    by_cases hGood : ∀ j : Fin qMax, x + es j ≠ 0
-    · have hite : (if ∀ j : Fin qMax, x + es j ≠ 0 then (0 : ℝ≥0∞) else 1) = 0 := by simp [hGood]
-      rw [dite_eq_left_of_eq_true (eq_true hGood), hite, add_zero]
-      exact bbsRed_false_type1_fiber_le P d r n qMax adversary hQ jStar.val x b.1 w.1 w.2.1
-        b.2 w.2.2 es hGood
-    · have hite : (if ∀ j : Fin qMax, x + es j ≠ 0 then (0 : ℝ≥0∞) else 1) = 1 := by simp [hGood]
-      rw [dite_eq_right_of_eq_false (eq_false hGood), hite, zero_add]
-      exact (PMF.coe_le_one _ true).trans le_add_self
-  refine le_trans (Finset.sum_le_sum (s := Finset.univ) fun (w : T₃) _ =>
-    mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun (b : T₂) _ =>
-      mul_le_mul_of_nonneg_left (hpt w b) zero_le) zero_le) ?_
-  simp only [mul_add, Finset.sum_add_distrib]
-  have hcTerm : ∀ c : ℝ≥0∞,
-      (∑ _w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-        ∑ _b : T₂, (↑(Fintype.card T₂) : ℝ≥0∞)⁻¹ * c) = c := fun c => by
-    simp only [uniform_sum_mul_const]
-  rw [hcTerm ((q : ℝ≥0∞)⁻¹), hcTerm (if ∀ j : Fin qMax, x + es j ≠ 0 then 0 else (1 : ℝ≥0∞))]
+  intro q
+  by_cases hGood : ∀ j : Fin qMax, x + es j ≠ 0
+  · refine (Finset.sum_le_sum fun w _ =>
+      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun b _ =>
+        mul_le_mul_of_nonneg_left
+          (bbsRed_false_type1_fiber_le P d r n qMax adversary hQ jStar.val x b.1 w.1 w.2.1
+            b.2 w.2.2 es hGood) zero_le) zero_le).trans_eq ?_
+    simp only [mul_add, Finset.sum_add_distrib, uniform_sum_mul_const,
+      dite_eq_left_of_eq_true (eq_true hGood), ite_eq_left hGood, add_zero]
+    rfl
+  · rw [ite_eq_right hGood]
+    exact (uniform_sum_mul_le _ _ fun _ => uniform_sum_mul_le _ _ fun _ =>
+      PMF.coe_le_one _ true).trans le_add_self
 
 private theorem bbsRed_false_branch_good_sum_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -3517,17 +3220,14 @@ private theorem bbsRed_false_branch_good_sum_le (P : DecodablePairingGroupFamily
       (adversary n
         (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))).IsQueryBounded qMax) :
     let q := P.G₀.order d
-    let T₃ := ZMod q × ZMod q × (Fin r → ZMod q)
-    let T₂ := ZMod q × (Fin r → ZMod q)
     (∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
       ∑ jStar : Fin (dyadicSize qMax), (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
         ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-          ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-            ∑ b : T₂, (↑(Fintype.card T₂) : ℝ≥0∞)⁻¹ *
+          ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+            ∑ b : BBSMaskB q r, (↑(Fintype.card (BBSMaskB q r)) : ℝ≥0∞)⁻¹ *
               if hGood : ∀ j : Fin qMax, x + es j ≠ 0 then
-                let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
-                let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x
-                  (Finset.prod_ne_zero_iff.mpr fun j _ => hGood j)).symm
+                let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
+                  Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
                 ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
                   ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
                       (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
@@ -3536,51 +3236,44 @@ private theorem bbsRed_false_branch_good_sum_le (P : DecodablePairingGroupFamily
                           (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
                     fun ((mW, sW), _) =>
                       bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-                        (bbsRedEnvOfVecs P r n d qMax x false jStar.val bg (φ bg w.1) b.1
-                          (φ b.1 w.2.1) b.2 (fun i => φ (b.2 i) (w.2.2 i)) es) (mW, sW))) true
+                        (bbsRedFiberEnv P r n d x false jStar.val hf bg b.1 w.1 w.2.1 b.2 w.2.2 es)
+                        (mW, sW))) true
               else 0) ≤
       (bbsQsdhIdealVecBranch P r n d qMax adversary false) true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q T₃ T₂
+  intro q
   refine le_trans ?_ (bbsRed_false_branch_good_ge P d r n qMax adversary hQ)
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype]
   gcongr with x _ jStar _ es _
   by_cases hGood : ∀ j : Fin qMax, x + es j ≠ 0
   · simp_rw [dite_eq_left_of_eq_true (eq_true hGood)]
     have hrel :
-        (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-            (Fin r → ZMod q) × (Fin r → ZMod q))).bind
-          (fun (bg, w₀, b₀, w₁, bs, wi) =>
-            let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
-            let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x
-              (Finset.prod_ne_zero_iff.mpr fun j _ => hGood j)).symm
+        (PMF.uniformOfFintype (BBSMask6 q r)).bind (fun (bg, w₀, b₀, w₁, bs, wi) =>
+            let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
+              Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
             (ProbOracleComp.runWith (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w₀ w₁ wi) x es)
                 (adversary n (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))) []).map
               fun ((mW, sW), _) =>
                 bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-                  (bbsRedEnvOfVecs P r n d qMax x false jStar.val bg (φ bg w₀) b₀
-                    (φ b₀ w₁) bs (fun i => φ (bs i) (wi i)) es) (mW, sW))) =
-        (PMF.uniformOfFintype T₃).bind fun w =>
-          (PMF.uniformOfFintype T₂).bind fun b =>
+                  (bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es) (mW, sW))) =
+        (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun w =>
+          (PMF.uniformOfFintype (BBSMaskB q r)).bind fun b =>
             (PMF.uniformOfFintype (ZMod q)).bind fun bg =>
-              let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
-              let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x
-                (Finset.prod_ne_zero_iff.mpr fun j _ => hGood j)).symm
+              let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
+                Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
               (ProbOracleComp.runWith (bbsTapeWordOracle P n d r
                   (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
                   (adversary n
                     (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
                 fun ((mW, sW), _) =>
                   bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-                    (bbsRedEnvOfVecs P r n d qMax x false jStar.val bg (φ bg w.1) b.1
-                      (φ b.1 w.2.1) b.2 (fun i => φ (b.2 i) (w.2.2 i)) es) (mW, sW)) := by
+                    (bbsRedFiberEnv P r n d x false jStar.val hf bg b.1 w.1 w.2.1 b.2 w.2.2 es)
+                    (mW, sW)) := by
       relabel_uniform ← (bbsRedSplit6Equiv q r) with p
     rw [hrel]
     simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, ZMod.card]
-    exact le_of_eq rfl
-  · simp_rw [dite_eq_right_of_eq_false (eq_false hGood)]
-    simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, mul_zero, Finset.sum_const_zero,
-      le_rfl]
+    exact le_rfl
+  · simp [hGood]
 
 private theorem bbsRed_false_avg_type1_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -3591,78 +3284,33 @@ private theorem bbsRed_false_avg_type1_le (P : DecodablePairingGroupFamily)
     (bbsUniformWordGameType P d r adversary n true) true ≤
       (bbsQsdhIdealVecBranch P r n d qMax adversary false) true +
         ((2 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
+  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q
-  let T₃ := ZMod q × ZMod q × (Fin r → ZMod q)
-  let T₂ := ZMod q × (Fin r → ZMod q)
   have hbrBound := bbsRed_false_branch_good_sum_le P d r n qMax adversary hQ
   have hunBound := bbsRed_false_unused_avg_le P d r n qMax adversary
-  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype] at hunBound
-  have hbgBound := bbsRed_false_badGood_avg_le P d qMax
+  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype,
+    uniform_sum_mul_const] at hunBound
+  have hbgBound :
+      (∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
+        ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+          if ∀ j : Fin qMax, x + es j ≠ 0 then (0 : ℝ≥0∞) else 1) ≤
+      (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ :=
+    uniform_sum_mul_le _ _ fun x => bbsRed_badGood_avg_es_le qMax x
   have hev := bbsRed_false_evalType_eq P d r n qMax adversary hQ
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype] at hev
   have hcoeff : (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ + (q : ℝ≥0∞)⁻¹ + (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ =
       ((2 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
     simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]; ring
-  calc (bbsUniformWordGameType P d r adversary n true) true
-      = ∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-          ∑ _jStar : Fin (dyadicSize qMax),
-            (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
-            ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-              ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-                ∑ _b : T₂, (↑(Fintype.card T₂) : ℝ≥0∞)⁻¹ *
-                  ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
-                      (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-                      (adversary n
-                        (encProd P.G₀.encDesc encBits
-                          (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-                    fun ((mW, sW), st) =>
-                      isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&
-                        bbsVectorVerify P d r (bbsRedKeyPK P d w.1 w.2.1 x w.2.2) mW sW &&
-                        (bbsIsType1E q x sW (st.map Prod.fst) == true)) true := hev
-    _ ≤ ∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-          ∑ jStar : Fin (dyadicSize qMax),
-            (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
-            ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-              (_ + _ + (q : ℝ≥0∞)⁻¹ +
-                (if ∀ j : Fin qMax, x + es j ≠ 0 then 0 else (1 : ℝ≥0∞))) := by
-        gcongr with x _ jStar _ es _
-        exact bbsRed_false_avg_inner_le P d r n qMax adversary hQ x jStar es
-    _ = _ + _ + (q : ℝ≥0∞)⁻¹ + _ := by
-        simp only [mul_add, Finset.sum_add_distrib]
-        have hqTerm :
-            (∑ _x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-              ∑ _jStar : Fin (dyadicSize qMax),
-                (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
-                ∑ _es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-                  (q : ℝ≥0∞)⁻¹) = (q : ℝ≥0∞)⁻¹ := by
-          simp only [uniform_sum_mul_const]
-        rw [hqTerm]
-    _ ≤ (bbsQsdhIdealVecBranch P r n d qMax adversary false) true +
-          (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ + (q : ℝ≥0∞)⁻¹ + (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ :=
-        add_le_add (add_le_add (add_le_add hbrBound hunBound) le_rfl) hbgBound
-    _ = (bbsQsdhIdealVecBranch P r n d qMax adversary false) true +
-          ((2 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-        simp only [add_assoc] at hcoeff ⊢
-        rw [hcoeff]
-
-private theorem succProbability_type1_le_branchFalse (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
-    (hQ : ∀ (w₀ w₁ x : ZMod (P.G₀.order d)) (wi : Fin r → ZMod (P.G₀.order d)),
-      (adversary n
-        (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))).IsQueryBounded qMax) :
-    let q := P.G₀.order d
-    (Game.succProbability (bbsUniformWordGameType P d r adversary n true) : ℝ) ≤
-      (Game.succProbability (bbsQsdhIdealVecBranch P r n d qMax adversary false) : ℝ) +
-        ((2 * qMax + 1 : ℕ) : ℝ) / q := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q
-  have _hinvNe : ((P.G₀.order d : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hprime.elim.ne_zero)
-  have hle := bbsRed_false_avg_type1_le P d r n qMax adversary hQ
-  dsimp only at hle
-  rw [← Game.coe_succProbability_ennreal, ← Game.coe_succProbability_ennreal] at hle
-  ennreal_to_real at hle
-  exact hle.trans_eq (by rw [div_eq_mul_inv])
+  rw [hev]
+  refine (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
+    (Finset.sum_le_sum fun jStar _ => mul_le_mul_of_nonneg_left
+      (Finset.sum_le_sum fun es _ => mul_le_mul_of_nonneg_left
+        (bbsRed_false_avg_inner_le P d r n qMax adversary hQ x jStar es) zero_le)
+      zero_le) zero_le).trans ?_
+  simp only [mul_add, Finset.sum_add_distrib, uniform_sum_mul_const]
+  refine (add_le_add (add_le_add (add_le_add hbrBound hunBound) le_rfl) hbgBound).trans_eq ?_
+  simp only [add_assoc] at hcoeff ⊢
+  rw [hcoeff]
 
 /-! ### Reduction-side Type-2 (`b = true`) bound and fixed-parameter security -/
 
@@ -3704,89 +3352,39 @@ private theorem bbsTapeWord_runWith_gt_update (P : DecodablePairingGroupFamily) 
     (d : P.G₀.Desc) (r : ℕ)
     (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
     (x : ZMod (P.G₀.order d)) {Q : ℕ} (es : Fin Q → ZMod (P.G₀.order d))
-    (k₀ : Fin Q) (v : ZMod (P.G₀.order d)) {α : Type} (prog : FunctionOracleComp Unit α) :
-    ∀ (st : List (ZMod (P.G₀.order d) × List Bool)), k₀.val < st.length →
-      ProbOracleComp.runWith
-          (bbsTapeWordOracle P n d r params x (Function.update es k₀ v)) prog st =
-        ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog st := by
-  induction prog using OracleComp.induction with
-  | pure a => intro st _; rfl
-  | query_bind q cont ih =>
-    intro st hlt
-    rw [PFunctor.FreeM.bind_eq_bind]
-    cases q with
-    | inl m =>
-      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm]
-      exact congrArg (PMF.bind _) (funext fun w => by
-        simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using ih w st hlt)
-    | inr extQ =>
-      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm]
-      dsimp only [StateT.run, OracleComp.sumHandler_inr, bbsTapeWordOracle]
-      cases hm : decodeMsgVector (P.G₀.order d) r extQ.2 with
+    (k₀ : Fin Q) (v : ZMod (P.G₀.order d)) {α : Type} (prog : FunctionOracleComp Unit α)
+    (st : List (ZMod (P.G₀.order d) × List Bool)) (hlt : k₀.val < st.length) :
+    ProbOracleComp.runWith
+        (bbsTapeWordOracle P n d r params x (Function.update es k₀ v)) prog st =
+      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog st := by
+  have h := ProbOracleComp.runWith_map_state_of_invariant
+    (bbsTapeWordOracle P n d r params x (Function.update es k₀ v))
+    (bbsTapeWordOracle P n d r params x es) id (fun s => k₀.val < s.length)
+    (fun req s hs a s' hm => by
+      dsimp only [bbsTapeWordOracle] at hm
+      cases hdec : decodeMsgVector (P.G₀.order d) r req.2 with
       | none =>
-        simp only [PMF.pure_bind]
-        simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using ih [] st hlt
+        simp only [hdec, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+        exact hm.2 ▸ hs
       | some msg =>
-        by_cases hlen : st.length < Q
-        · have hne : (⟨st.length, hlen⟩ : Fin Q) ≠ k₀ := fun h => by
-            rw [← h] at hlt; exact Nat.lt_irrefl _ hlt
-          simp only [hlen, ↓reduceDIte, Function.update_of_ne hne, PMF.bind_map]
-          refine congrArg (PMF.bind _) (funext fun sRaw => ?_)
-          dsimp only [Function.comp_def]
-          split_ifs <;>
-            simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using
-              ih _ _ (by simp; omega)
-        · simp only [hlen, ↓reduceDIte, PMF.bind_map]
-          refine congrArg (PMF.bind _) (funext fun sRaw => ?_)
-          dsimp only [Function.comp_def]
-          split_ifs <;>
-            simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using
-              ih _ _ (by simp; omega)
-
-private theorem runWith_bbsTapeWord_mem_snd (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) (r : ℕ)
-    (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
-    (x : ZMod (P.G₀.order d)) {Q : ℕ} (es : Fin Q → ZMod (P.G₀.order d))
-    {α : Type} (prog : FunctionOracleComp Unit α) (w : List Bool) :
-    ∀ (st : List (ZMod (P.G₀.order d) × List Bool)) {out : α}
-      {st' : List (ZMod (P.G₀.order d) × List Bool)},
-      w ∈ st.map Prod.snd →
-      (out, st') ∈ (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
-        prog st).support →
-      w ∈ st'.map Prod.snd := by
-  induction prog using OracleComp.induction with
-  | pure a =>
-    intro st out st' hw hmem
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rwa [hmem.2]
-  | query_bind q cont ih =>
-    intro st out st' hw hmem
-    rw [PFunctor.FreeM.bind_eq_bind] at hmem
-    cases q with
-    | inl m =>
-      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-        PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨v, -, hv⟩
-      exact ih v st hw
-        (by simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hv)
-    | inr extQ =>
-      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-        PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨⟨a, s₁⟩, ha, hcont⟩
-      dsimp only [StateT.run, OracleComp.sumHandler_inr, bbsTapeWordOracle] at ha
-      have hw₁ : w ∈ s₁.map Prod.snd := by
-        cases hm : decodeMsgVector (P.G₀.order d) r extQ.2 with
-        | none =>
-          simp only [hm, PMF.mem_support_pure_iff, Prod.mk.injEq] at ha
-          rwa [ha.2]
-        | some msg =>
-          simp only [hm, PMF.mem_support_map_iff] at ha
-          rcases ha with ⟨sRaw, -, hs⟩
-          split_ifs at hs <;>
-            · rw [← (Prod.mk.inj hs).2, List.map_cons]
-              exact List.mem_cons_of_mem _ hw
-      exact ih a s₁ hw₁
-        (by simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hcont)
+        simp only [hdec, PMF.mem_support_map_iff] at hm
+        rcases hm with ⟨sRaw, -, hEq⟩
+        split_ifs at hEq <;> (rw [← (Prod.mk.inj hEq).2]; simp; omega))
+    (fun req s hs => by
+      rw [show (fun x : List Bool × List (ZMod (P.G₀.order d) × List Bool) => (x.1, id x.2)) = id
+        from funext fun ⟨_, _⟩ => rfl, PMF.map_id]
+      dsimp only [bbsTapeWordOracle]
+      cases decodeMsgVector (P.G₀.order d) r req.2 with
+      | none => rfl
+      | some msg =>
+        by_cases hlen : s.length < Q
+        · have hne : (⟨s.length, hlen⟩ : Fin Q) ≠ k₀ := fun h => by
+            rw [← h] at hs; exact Nat.lt_irrefl _ hs
+          simp [hlen, Function.update_of_ne hne]
+        · simp [hlen])
+    prog st hlt
+  rwa [show (fun x : α × List (ZMod (P.G₀.order d) × List Bool) => (x.1, id x.2)) = id
+    from funext fun ⟨_, _⟩ => rfl, PMF.map_id] at h
 
 private theorem bbsRedEnv_true_params (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -3795,13 +3393,8 @@ private theorem bbsRedEnv_true_params (P : DecodablePairingGroupFamily) (r n : �
     (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) :
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact hGood k h
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
+    let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
+    let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
     let params := bbsRedKeyParams P d w₀ w₁ wi
     (env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod = fVal ∧
     bbsRedParamsOf P.toPairingGroupFamily d r x fVal env.masks.bg env.masks.gg
@@ -3810,223 +3403,37 @@ private theorem bbsRedEnv_true_params (P : DecodablePairingGroupFamily) (r n : �
         (fun i => (env.vecs.gs.getD i.val 0 : ZMod q)) = params ∧
     env.pre.pkWord = bbsRedKeyPK P d w₀ w₁ x wi := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ env params
+  intro q fVal hf env params
   refine bbsRedEnv_params_of_fRoots P r n d x true j₀.val bg b₀ w₀ w₁ bs wi es hf ?_
-  obtain ⟨_, _, _, _, _, _, hesL⟩ :=
-    bbsRedEnvOfVecs_fields P r n d x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
+  have hesL := (bbsRedEnvOfVecs_fields P r n d x true j₀.val bg
+    ((bbsRedMaskBijection fVal bg x hf).symm w₀) b₀
+    ((bbsRedMaskBijection fVal b₀ x hf).symm w₁) bs
+    (fun i => (bbsRedMaskBijection fVal (bs i) x hf).symm (wi i)) es).2.2.2.2.2.2
   have hfR_eq : env.pre.fRoots = env.vecs.es.eraseIdx j₀.val := by
-    dsimp only [env, bbsRedEnvOfVecs, bbsRedPrepareEnv]
+    dsimp only [env, bbsRedFiberEnv, bbsRedEnvOfVecs, bbsRedPrepareEnv]
     simp [j₀.isLt]
-  rw [hfR_eq, hesL]
+  change (env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod = fVal
+  rw [hfR_eq, show env.vecs.es = _ from hesL]
   exact list_prod_eraseIdx_ofFn_zmod j₀ (fun z => x + z) es
 
-private theorem bbsRedEnv_true_step_ne_some (P : DecodablePairingGroupFamily) (r n : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
-    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d))
-    (bs wi : Fin r → ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
+private theorem bbsRedEnv_true_roots {q qMax : ℕ} [Fact q.Prime] (x : ZMod q)
+    (j₀ : Fin qMax) (es : Fin qMax → ZMod q)
     (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0)
-    (m : Fin r → ZMod (P.G₀.order d)) (sRaw : ℕ)
-    (st : List (ℕ × List ℕ)) (hlen : st.length < qMax) (hneJ : st.length ≠ j₀.val) :
-    let q := P.G₀.order d
-    let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact hGood k h
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := bbsRedKeyParams P d w₀ w₁ wi
-    let mNats := List.ofFn fun i : Fin r => (m i).val
-    let res := bbsRedHandlerPost P r env st.length mNats sRaw st
-    let e := es ⟨st.length, hlen⟩
-    let s : ZMod q := (sRaw : ZMod q)
-    res.1 = encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e s).A, e.val, s.val⟩ ∧
-      bbsStateProj q res.2 = (e, encodeMsgVector m) :: bbsStateProj q st := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := hprime.elim.pos
-  intro q fVal hf φ env params mNats res e s
-  obtain ⟨hfRoots, _, _⟩ := bbsRedEnv_true_params P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood
-  obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, hesL⟩ :=
-    bbsRedEnvOfVecs_fields P r n d x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-  have hqM : env.vecs.es.length = qMax := by rw [hesL, List.length_ofFn]
-  have hesGet : env.vecs.es.getD st.length 0 = e.val := by
-    rw [hesL]; simp [e, List.getD_eq_getElem?_getD, hlen]
-  have hlenOm : (omitTwoIdx env.vecs.jStar st.length env.vecs.es).length ≤ qMax := by
-    dsimp only [omitTwoIdx]
-    split_ifs <;>
-      exact (List.length_eraseIdx_le _ _).trans
-        ((List.length_eraseIdx_le _ _).trans (by rw [hesL, List.length_ofFn]))
-  have heNZ : x + e ≠ 0 := hGood ⟨st.length, hlen⟩ (fun h => hneJ (congrArg Fin.val h))
-  have hom : ((omitTwoIdx env.vecs.jStar st.length env.vecs.es).map
-      fun (t : ℕ) => x + (t : ZMod q)).prod = (x + e)⁻¹ * fVal := by
-    have hprod := omitTwoIdx_prod_roots x (jStar := env.vecs.jStar) (j := st.length)
-      (xs := env.vecs.es) (by rw [show env.vecs.jStar = j₀.val from rfl, hqM]; exact j₀.isLt)
-      (by rw [hqM]; exact hlen) hneJ
-    have hfR' : env.pre.fRoots = env.vecs.es.eraseIdx env.vecs.jStar := by
-      dsimp only [env, bbsRedEnvOfVecs, bbsRedPrepareEnv]; simp [j₀.isLt]
-    rw [← hfR', hfRoots, hesGet, ZMod.natCast_zmod_val] at hprod
-    exact (eq_inv_mul_iff_mul_eq₀ heNZ).mpr hprod
-  have ha := evalPowers_bbsRedCommit_eq P d x env fVal hf bg b₀ w₀ w₁ bs wi
-    hbg hgg hb₀ hg₀ hbsL hgsL rfl e s m (omitTwoIdx env.vecs.jStar st.length env.vecs.es) hlenOm hom
-  dsimp only [res, bbsRedHandlerPost]
-  rw [show env.base.d = d from rfl,
-    show (env.pre.b && (st.length == env.vecs.jStar) &&
-        (env.vecs.jStar < env.vecs.es.length)) = false by
-      simp [show env.pre.b = true from rfl, show env.vecs.jStar = j₀.val from rfl, hneJ],
-    show (env.pre.b && (env.vecs.jStar < env.vecs.es.length)) = true by
-      simp [show env.pre.b = true from rfl, show env.vecs.jStar = j₀.val from rfl, hqM, j₀.isLt],
-    hesGet]
-  simp only [s, modPos_eq hq, ZMod.val_natCast] at ha
-  simp only [s, modPos_eq hq, Nat.mod_eq_of_lt (ZMod.val_lt _), ZMod.val_natCast,
-    Bool.false_eq_true, ↓reduceIte, bbsStateProj, List.map_cons, ZMod.natCast_zmod_val]
-  exact ⟨congrArg (fun aw => encSigPayloadWord ⟨aw, e.val, sRaw % q⟩) ha, rfl⟩
-
-private theorem prod_ite_one_ne_zero {q Q : ℕ} [Fact q.Prime] (j₀ : Fin Q) (x : ZMod q)
-    (es : Fin Q → ZMod q) (hGood : ∀ k : Fin Q, k ≠ j₀ → x + es k ≠ 0) :
-    (∏ k : Fin Q, if k = j₀ then (1 : ZMod q) else x + es k) ≠ 0 :=
-  Finset.prod_ne_zero_iff.mpr fun k _ => by
-    by_cases h : k = j₀
-    · simp [h]
-    · simp [h, hGood k h]
-
-private theorem bbsRedEnv_true_step_ne (P : DecodablePairingGroupFamily) (r n : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
-    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d))
-    (bs wi : Fin r → ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
-    (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) :
-    let q := P.G₀.order d
-    let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := bbsRedKeyParams P d w₀ w₁ wi
-    ∀ (req : Unit × List Bool) (st : List (ℕ × List ℕ)),
-      st.length < qMax → st.length ≠ j₀.val →
-      ((ProbComp.eval (bbsRedHandler P r env req st)).map
-          (fun (a, s') => (a, bbsStateProj q s'))) =
-        bbsTapeWordOracle P n d r params x es req (bbsStateProj q st) := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ env params req st hlen hneJ
-  cases hm : decodeMsgVector q r req.2 with
-  | none =>
-    rw [eval_bbsRedHandler_none P r env req st hm]
-    dsimp only [bbsTapeWordOracle]
-    rw [hm]
-    simp [bbsStateProj]
-  | some m =>
-    have hw : req.2 = encodeMsgVector m := encodeMsgVector_eq_of_decode_eq_some hm
-    have hlenProj : (bbsStateProj q st).length = st.length := by simp [bbsStateProj]
-    have heNZ : x + es ⟨st.length, hlen⟩ ≠ 0 :=
-      hGood ⟨st.length, hlen⟩ (fun heq => hneJ (congrArg Fin.val heq))
-    rw [eval_bbsRedHandler_some P r env req st m hm, PMF.map_comp]
-    dsimp only [bbsTapeWordOracle]
-    rw [hm]
-    simp only [hlenProj, hlen, ↓reduceDIte]
-    simp_rw [heNZ]
-    simp only [ite_false]
-    refine congrArg (fun fn => PMF.map fn (ProbComp.eval (P.G₀.sampleExp n d)))
-      (funext fun sRaw => ?_)
-    obtain ⟨h1, h2⟩ := bbsRedEnv_true_step_ne_some P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood m
-      sRaw st hlen hneJ
-    dsimp only [Function.comp_def]
-    rw [hw]
-    exact Prod.ext h1 h2
-
-private theorem bbsRedEnv_true_gt_runWith (P : DecodablePairingGroupFamily) (r n : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
-    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d))
-    (bs wi : Fin r → ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
-    (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) {α : Type} :
-    let q := P.G₀.order d
-    let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact hGood k h
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := bbsRedKeyParams P d w₀ w₁ wi
-    ∀ {k : ℕ} {prog : FunctionOracleComp Unit α}, prog.IsQueryBounded k →
-      ∀ (st : List (ℕ × List ℕ)), j₀.val < st.length → st.length + k ≤ qMax →
-        (ProbOracleComp.runWith (fun req s => ProbComp.eval (bbsRedHandler P r env req s))
-            prog st).map (fun (a, s') => (a, bbsStateProj q s')) =
-          ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog
-            (bbsStateProj q st)
-  | k, prog, hQ, st, hgt, hk => by
-    induction hQ generalizing st with
-    | pure a k => simp [ProbOracleComp.runWith_pure]
-    | liftBind q cont k hq ih =>
-      rcases q with m | extQ
-      · simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map_bind]
-        refine congrArg (PMF.bind _) (funext fun v => ?_)
-        simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using ih v st hgt hk
-      · simp only [Sum.elim_inr] at hk
-        have hlt : st.length < qMax := by omega
-        have hne : st.length ≠ j₀.val := by omega
-        let fVal : ZMod (P.G₀.order d) := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-        have hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-          split_ifs with h
-          · exact one_ne_zero
-          · exact hGood k h
-        let φ (b : ZMod (P.G₀.order d)) := (bbsRedMaskBijection fVal b x hf).symm
-        let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-          (fun i => φ (bs i) (wi i)) es
-        have hstep := bbsRedEnv_true_step_ne P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood
-          extQ st hlt hne
-        simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map_bind]
-        dsimp only [StateT.run, OracleComp.sumHandler_inr]
-        rw [← hstep, PMF.bind_map]
-        ext y
-        simp only [PMF.bind_apply]
-        refine tsum_congr fun ⟨a, s₁⟩ => ?_
-        by_cases hzero : (ProbComp.eval (bbsRedHandler P r env extQ st)) (a, s₁) = 0
-        · dsimp only [env, φ, fVal] at hzero; simp [hzero]
-        · have hmem : (a, s₁) ∈ (ProbComp.eval (bbsRedHandler P r env extQ st)).support := by
-            simp [PMF.mem_support_iff, hzero]
-          obtain ⟨hlen2, hlen1⟩ := bbsRedHandler_length_bounds P r env extQ st hmem
-          have hih := congrArg (fun p => p y) (ih a s₁ (by omega) (by omega))
-          simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run, PMF.map_apply,
-            Function.comp_def] using congrArg (_ * ·) hih
-
-private theorem bbsRed_true_msgCommit_eq (P : DecodablePairingGroupFamily) (r : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
-    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d)) (bs wi : Fin r → ZMod (P.G₀.order d))
-    (es : Fin qMax → ZMod (P.G₀.order d)) (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0)
-    (m : Fin r → ZMod (P.G₀.order d)) (s : ZMod (P.G₀.order d)) :
-    let q := P.G₀.order d
-    let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact hGood k h
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let params := bbsRedParamsOf P.toPairingGroupFamily d r x fVal bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i))
-    msgCommit params s m = (w₀ + s * w₁ + ∑ i : Fin r, m i * wi i) • P.G₀.generator d := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ params
-  rw [msgCommit_bbsRedParamsOf]; congr 1
-  have hlin : ∀ z y : ZMod q, φ z y = fVal⁻¹ * y - z * x := fun _ _ => rfl
-  simp only [hlin, mul_sub, Finset.sum_sub_distrib]
-  have hsum1 : (∑ i : Fin r, m i * (fVal⁻¹ * wi i)) = fVal⁻¹ * ∑ i : Fin r, m i * wi i := by
-    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun i _ => by ring
-  have hsum2 : (∑ i : Fin r, m i * (bs i * x)) = (∑ i : Fin r, m i * bs i) * x := by
-    rw [Finset.sum_mul]; exact Finset.sum_congr rfl fun i _ => by ring
-  rw [hsum1, hsum2]
-  have hring : fVal * ((bg + s * b₀ + ∑ i : Fin r, m i * bs i) * x +
-      (fVal⁻¹ * w₀ - bg * x + (s * (fVal⁻¹ * w₁) - s * (b₀ * x)) +
-        (fVal⁻¹ * ∑ i : Fin r, m i * wi i - (∑ i : Fin r, m i * bs i) * x))) =
-      (fVal * fVal⁻¹) * (w₀ + s * w₁ + ∑ i : Fin r, m i * wi i) := by ring
-  calc fVal * ((bg + s * b₀ + ∑ i : Fin r, m i * bs i) * x +
-        (fVal⁻¹ * w₀ - bg * x + (s * (fVal⁻¹ * w₁) - s * (b₀ * x)) +
-          (fVal⁻¹ * ∑ i : Fin r, m i * wi i - (∑ i : Fin r, m i * bs i) * x)))
-      = (fVal * fVal⁻¹) * (w₀ + s * w₁ + ∑ i : Fin r, m i * wi i) := hring
-    _ = w₀ + s * w₁ + ∑ i : Fin r, m i * wi i := by rw [mul_inv_cancel₀ hf, one_mul]
+    (j : ℕ) (hlen : j < qMax) (hneJ : j ≠ j₀.val) :
+    let roots := omitTwoIdx j₀.val j (List.ofFn fun i : Fin qMax => (es i).val)
+    roots.length ≤ qMax ∧
+      (roots.map fun (t : ℕ) => x + (t : ZMod q)).prod =
+        (x + es ⟨j, hlen⟩)⁻¹ * (∏ k : Fin qMax, if k = j₀ then 1 else x + es k) := by
+  intro roots
+  refine ⟨by dsimp only [roots, omitTwoIdx]; split_ifs <;>
+    exact (List.length_eraseIdx_le _ _).trans ((List.length_eraseIdx_le _ _).trans (by simp)), ?_⟩
+  have hprod := omitTwoIdx_prod_roots x (jStar := j₀.val) (j := j)
+    (xs := List.ofFn fun i : Fin qMax => (es i).val) (by simp [j₀.isLt]) (by simp [hlen]) hneJ
+  have hget : (List.ofFn fun i : Fin qMax => (es i).val).getD j 0 = (es ⟨j, hlen⟩).val := by
+    simp [List.getD_eq_getElem?_getD, hlen]
+  have heNZ : x + es ⟨j, hlen⟩ ≠ 0 := hGood ⟨j, hlen⟩ (fun h => hneJ (congrArg Fin.val h))
+  rw [hget, ZMod.natCast_zmod_val, list_prod_eraseIdx_ofFn_zmod j₀ (fun z => x + z) es] at hprod
+  exact (eq_inv_mul_iff_mul_eq₀ heNZ).mpr hprod
 
 private theorem bbsRed_true_step_e_eq (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -4038,42 +3445,35 @@ private theorem bbsRed_true_step_e_eq (P : DecodablePairingGroupFamily) (r n : �
     (hW : w₀ + (sRaw : ZMod (P.G₀.order d)) * w₁ + ∑ i : Fin r, m i * wi i ≠ 0) :
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact hGood k h
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
+    let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
     let W := w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i
     let B₀ := fVal⁻¹ * W * (x + e₀)⁻¹
     let bg := B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
+    let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
     let mNats := List.ofFn fun i : Fin r => (m i).val
-    let BNat := modPos q (env.masks.bg + modPos q sRaw * env.masks.b₀ +
-      addScaledNat q r 0 mNats env.vecs.bs)
-    let CNat := modPos q (env.masks.gg + modPos q sRaw * env.masks.g₀Exp +
-      addScaledNat q r 0 mNats env.vecs.gs)
-    BNat = B₀.val ∧ B₀.val ≠ 0 ∧ modPos q (CNat * BinaryGcd.modInv B₀.val q) = e₀.val := by
+    let BNat := (env.masks.bg + (sRaw % q) * env.masks.b₀ +
+      addScaledNat q r 0 mNats env.vecs.bs) % q
+    let CNat := (env.masks.gg + (sRaw % q) * env.masks.g₀Exp +
+      addScaledNat q r 0 mNats env.vecs.gs) % q
+    BNat = B₀.val ∧ B₀.val ≠ 0 ∧ (CNat * BinaryGcd.modInv B₀.val q) % q = e₀.val := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have hq : 0 < P.G₀.order d := hprime.elim.pos
   have : NeZero (P.G₀.order d) := ⟨hq.ne'⟩
-  intro q fVal hf φ W B₀ bg env mNats BNat CNat
+  intro q fVal hf W B₀ bg env mNats BNat CNat
+  let φ (z : ZMod q) := (bbsRedMaskBijection fVal z x hf).symm
   obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, _⟩ :=
     bbsRedEnvOfVecs_fields P r n d x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
       (fun i => φ (bs i) (wi i)) es
-  have hsNat : modPos q sRaw = ((sRaw : ZMod q)).val := by rw [modPos_eq hq, ZMod.val_natCast]
+  have hsNat : sRaw % q = ((sRaw : ZMod q)).val := by rw [ZMod.val_natCast]
   have hB₀_ne : B₀ ≠ 0 := mul_ne_zero (mul_ne_zero (inv_ne_zero hf) hW) (inv_ne_zero hxe₀)
   have hBcast : (BNat : ZMod q) = B₀ := by
     dsimp only [BNat]
-    rw [hsNat, hbg, hb₀, hbsL, modPos_addScaledNat_ofFn hq bg b₀ (sRaw : ZMod q) m bs,
+    rw [hsNat, show env.masks.bg = bg.val from hbg, show env.masks.b₀ = b₀.val from hb₀,
+      show env.vecs.bs = _ from hbsL, mod_addScaledNat_ofFn bg b₀ (sRaw : ZMod q) m bs,
       ZMod.natCast_zmod_val]
-    dsimp only [bg]
-    ring
+    dsimp only [bg]; ring
   have hBnat_eq : BNat = B₀.val := by
-    have hlt : BNat < q := by
-      dsimp only [BNat]
-      rw [modPos_eq hq]
-      exact Nat.mod_lt _ hq
+    have hlt : BNat < q := Nat.mod_lt _ hq
     rw [← Nat.mod_eq_of_lt hlt, ← ZMod.val_natCast, hBcast]
   have hBnat_ne : B₀.val ≠ 0 := fun h => hB₀_ne ((ZMod.val_eq_zero B₀).mp h)
   have hcop : Nat.Coprime B₀.val q :=
@@ -4083,37 +3483,23 @@ private theorem bbsRed_true_step_e_eq (P : DecodablePairingGroupFamily) (r n : �
     rw [BinaryGcd.modInv_eq_zmod_inv_val hq hcop, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
   have hCcast : (CNat : ZMod q) = fVal⁻¹ * W - B₀ * x := by
     dsimp only [CNat]
-    rw [hsNat, hgg, hg₀, hgsL, modPos_addScaledNat_ofFn hq (φ bg w₀) (φ b₀ w₁) (sRaw : ZMod q) m
-      (fun i => φ (bs i) (wi i)), ZMod.natCast_zmod_val]
-    have hlin : ∀ z y : ZMod q, φ z y = fVal⁻¹ * y - z * x := fun _ _ => rfl
-    simp only [hlin, mul_sub, Finset.sum_sub_distrib]
-    have hsum1 : (∑ i : Fin r, m i * (fVal⁻¹ * wi i)) = fVal⁻¹ * ∑ i : Fin r, m i * wi i := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => by ring
-    have hsum2 : (∑ i : Fin r, m i * (bs i * x)) = (∑ i : Fin r, m i * bs i) * x := by
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun i _ => by ring
-    rw [hsum1, hsum2]
-    dsimp only [bg, W]
-    ring
-  have heCast : ((modPos q (CNat * BinaryGcd.modInv B₀.val q) : ℕ) : ZMod q) = e₀ := by
-    rw [modPos_eq hq, ZMod.natCast_mod, Nat.cast_mul, hCcast, hinvB, sub_mul,
+    rw [hsNat, show env.masks.gg = (φ bg w₀).val from hgg,
+      show env.masks.g₀Exp = (φ b₀ w₁).val from hg₀, show env.vecs.gs = _ from hgsL,
+      mod_addScaledNat_ofFn (φ bg w₀) (φ b₀ w₁) (sRaw : ZMod q) m (fun i => φ (bs i) (wi i)),
+      ZMod.natCast_zmod_val, bbsRed_mask_lin fVal x hf bg b₀ w₀ w₁ (sRaw : ZMod q) bs wi m]
+    dsimp only [bg, W]; ring
+  have heCast : (((CNat * BinaryGcd.modInv B₀.val q) % q : ℕ) : ZMod q) = e₀ := by
+    rw [ZMod.natCast_mod, Nat.cast_mul, hCcast, hinvB, sub_mul,
       mul_right_comm B₀ x B₀⁻¹, mul_inv_cancel₀ hB₀_ne, one_mul]
     have hBinv : B₀⁻¹ = fVal * W⁻¹ * (x + e₀) := by
-      dsimp only [B₀]
-      rw [mul_inv_rev, mul_inv_rev, inv_inv, inv_inv]
-      ring
+      dsimp only [B₀]; rw [mul_inv_rev, mul_inv_rev, inv_inv, inv_inv]; ring
     rw [hBinv]
     calc (fVal⁻¹ * W) * (fVal * W⁻¹ * (x + e₀)) - x
         = (fVal⁻¹ * fVal) * (W * W⁻¹) * (x + e₀) - x := by ring
       _ = 1 * 1 * (x + e₀) - x := by rw [inv_mul_cancel₀ hf, mul_inv_cancel₀ hW]
       _ = e₀ := by ring
-  have heNat_eq : modPos q (CNat * BinaryGcd.modInv B₀.val q) = e₀.val := by
-    have hlt : modPos q (CNat * BinaryGcd.modInv B₀.val q) < q := by
-      rw [modPos_eq hq]
-      exact Nat.mod_lt _ hq
-    rw [← Nat.mod_eq_of_lt hlt, ← ZMod.val_natCast, heCast]
-  exact ⟨hBnat_eq, hBnat_ne, heNat_eq⟩
+  exact ⟨hBnat_eq, hBnat_ne, by
+    rw [← Nat.mod_eq_of_lt (Nat.mod_lt _ hq), ← ZMod.val_natCast, heCast]⟩
 
 private theorem bbsRedEnv_true_step_eq (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -4125,16 +3511,11 @@ private theorem bbsRedEnv_true_step_eq (P : DecodablePairingGroupFamily) (r n : 
     (hW : w₀ + (sRaw : ZMod (P.G₀.order d)) * w₁ + ∑ i : Fin r, m i * wi i ≠ 0) :
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact hGood k h
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
+    let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
     let W := w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i
     let B₀ := fVal⁻¹ * W * (x + e₀)⁻¹
     let bg := B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
+    let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
     let params := bbsRedKeyParams P d w₀ w₁ wi
     ∀ (st : List (ℕ × List ℕ)), st.length = j₀.val →
       let mNats := List.ofFn fun i : Fin r => (m i).val
@@ -4144,68 +3525,43 @@ private theorem bbsRedEnv_true_step_eq (P : DecodablePairingGroupFamily) (r n : 
         bbsStateProj q res.2 = (e₀, encodeMsgVector m) :: bbsStateProj q st ∧
         res.2.length = st.length + 1 := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := hprime.elim.pos
-  intro q fVal hf φ W B₀ bg env params st hlen mNats res s
-  obtain ⟨hfRoots, hparams, _⟩ := bbsRedEnv_true_params P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood
-  obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, hesL⟩ :=
-    bbsRedEnvOfVecs_fields P r n d x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
+  have : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
+  intro q fVal hf W B₀ bg env params st hlen mNats res s
+  obtain ⟨hfRoots, _, _⟩ := bbsRedEnv_true_params P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood
+  have hesL := (bbsRedEnvOfVecs_fields P r n d x true j₀.val bg
+    ((bbsRedMaskBijection fVal bg x hf).symm w₀) b₀
+    ((bbsRedMaskBijection fVal b₀ x hf).symm w₁) bs
+    (fun i => (bbsRedMaskBijection fVal (bs i) x hf).symm (wi i)) es).2.2.2.2.2.2
   obtain ⟨hBnat_eq, hBnat_ne, heNat_eq⟩ :=
     bbsRed_true_step_e_eq P r n d x j₀ b₀ w₀ w₁ bs wi es hGood m sRaw e₀ hxe₀ hW
-  have hbs : ∀ i : Fin r, (env.vecs.bs.getD i.val 0 : ZMod q) = bs i := fun i => by
-    rw [hbsL, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-    simp [i.isLt]
-  have hgs : ∀ i : Fin r, (env.vecs.gs.getD i.val 0 : ZMod q) = φ (bs i) (wi i) := fun i => by
-    rw [hgsL, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-    simp [i.isLt]
-  have hpar2 : bbsRedParamsOf P.toPairingGroupFamily d r x fVal bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) = params := by
-    have h : bbsRedParamsOf P.toPairingGroupFamily d r x fVal env.masks.bg env.masks.gg env.masks.b₀
-        env.masks.g₀Exp (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
-        (fun i => (env.vecs.gs.getD i.val 0 : ZMod q)) = params := hparams
-    have hbs' : (fun i : Fin r => (env.vecs.bs.getD i.val 0 : ZMod q)) = bs := funext hbs
-    have hgs' : (fun i : Fin r => (env.vecs.gs.getD i.val 0 : ZMod q)) =
-        fun i => φ (bs i) (wi i) := funext hgs
-    rw [hbg, hgg, hb₀, hg₀, hbs', hgs'] at h
-    simp only [ZMod.natCast_zmod_val] at h
-    exact h
-  have hfR_eq : env.pre.fRoots = env.vecs.es.eraseIdx j₀.val := by
-    dsimp only [env, bbsRedEnvOfVecs, bbsRedPrepareEnv]
-    simp [j₀.isLt]
-  have hlenF : env.pre.fRoots.length ≤ qMax := by
-    rw [hfR_eq]
-    exact (List.length_eraseIdx_le _ _).trans (by rw [hesL, List.length_ofFn])
-  have hpw : env.base.powerWords =
-      P.G₀.powerTable d (qMax + 1) x := rfl
+  have hlenF : env.pre.fRoots.length ≤ qMax :=
+    bbsRedPrepareEnv_fRoots_len_powerTable P r n d qMax x true j₀.val _
   have haEq : P.G₀.evalPowers (P.G₀.elemLenBound d) d
-      (polyMulLinearMod q 0 B₀.val env.pre.fCoeffs) env.base.powerWords =
+      (PrimeOrderGroupFamily.polyMulLinearMod q 0 B₀.val env.pre.fCoeffs) env.base.powerWords =
       P.G₀.encode d (signVal params x m e₀ s).A := by
     rw [show env.pre.fCoeffs = BonehBoyenSig.polyProd q 1 env.pre.fRoots from rfl,
-      evalPowers_polyMulLinearMod P d x 0 B₀.val env.pre.fRoots hlenF env.base.powerWords hpw,
+      evalPowers_polyMulLinearMod P d x 0 B₀.val env.pre.fRoots hlenF env.base.powerWords rfl,
       hfRoots]
     have hmsgC : msgCommit params s m = W • P.G₀.generator d := by
-      rw [← hpar2]
-      exact bbsRed_true_msgCommit_eq P r d x j₀ bg b₀ w₀ w₁ bs wi es hGood m s
+      dsimp only [params, bbsRedKeyParams, msgCommit, toBBSParams, W, s]
+      simp only [smul_smul, ← Finset.sum_smul, ← add_smul]
     dsimp only [signVal]
     rw [hmsgC, smul_smul]
     congr 2
     simp only [Nat.cast_zero, zero_mul, zero_add, ZMod.natCast_zmod_val]
-    calc fVal * B₀ = (fVal * fVal⁻¹) * (W * (x + e₀)⁻¹) := by
-          dsimp only [B₀]
-          ring
+    calc fVal * B₀ = (fVal * fVal⁻¹) * (W * (x + e₀)⁻¹) := by dsimp only [B₀]; ring
       _ = (x + e₀)⁻¹ * W := by rw [mul_inv_cancel₀ hf, one_mul, mul_comm]
   have hcond : (env.pre.b && (st.length == env.vecs.jStar) &&
       (env.vecs.jStar < env.vecs.es.length)) = true := by
     simp [show env.pre.b = true from rfl, show env.vecs.jStar = j₀.val from rfl,
-      hlen, show env.vecs.es.length = qMax by rw [hesL, List.length_ofFn], j₀.isLt]
-  have hsNat : modPos q sRaw = s.val := by rw [modPos_eq hq, ZMod.val_natCast]
-  have hb0false : (B₀.val == 0) = false := beq_false_of_ne hBnat_ne
+      hlen, show env.vecs.es.length = qMax by rw [show env.vecs.es = _ from hesL, List.length_ofFn],
+      j₀.isLt]
+  have hsNat : sRaw % q = s.val := by rw [ZMod.val_natCast]
   dsimp only [res, bbsRedHandlerPost]
-  rw [show env.base.d = d from rfl, hcond, hBnat_eq, heNat_eq, hsNat, hb0false]
+  rw [show env.base.d = d from rfl, hcond, hBnat_eq, heNat_eq, hsNat, beq_false_of_ne hBnat_ne]
   simp only [↓reduceIte, Bool.false_eq_true]
   refine ⟨congrArg (fun a => encSigPayloadWord ⟨a, e₀.val, s.val⟩) haEq, ?_, rfl⟩
-  simp only [bbsStateProj, List.map_cons, ZMod.natCast_zmod_val]
-  rfl
+  simp only [bbsStateProj, List.map_cons, ZMod.natCast_zmod_val]; rfl
 
 private theorem bbsRed_true_W_zero_le (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) {r : ℕ} (w₀ w₁ : ZMod (P.G₀.order d))
@@ -4217,32 +3573,21 @@ private theorem bbsRed_true_W_zero_le (P : DecodablePairingGroupFamily) (n : ℕ
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q
   let badS : ZMod q := -(w₀ + ∑ i : Fin r, m i * wi i) * w₁⁻¹
-  have heq : ∀ s : ZMod q,
-      (w₀ + s * w₁ + ∑ i : Fin r, m i * wi i = 0) ↔ s = badS := fun s => by
+  have heq : ∀ s : ZMod q, (w₀ + s * w₁ + ∑ i : Fin r, m i * wi i = 0) ↔ s = badS := fun s => by
     constructor
     · intro h
-      have hs : s * w₁ = -(w₀ + ∑ i : Fin r, m i * wi i) := by
-        calc s * w₁ = (w₀ + s * w₁ + ∑ i : Fin r, m i * wi i) - (w₀ + ∑ i : Fin r, m i * wi i) :=
-              by ring
-          _ = -(w₀ + ∑ i : Fin r, m i * wi i) := by rw [h, zero_sub]
+      have hs : s * w₁ = -(w₀ + ∑ i : Fin r, m i * wi i) := by linear_combination h
       calc s = (s * w₁) * w₁⁻¹ := by rw [mul_assoc, mul_inv_cancel₀ hw₁, mul_one]
         _ = badS := by rw [hs]
-    · intro h; rw [h]; dsimp only [badS]
-      rw [mul_assoc, inv_mul_cancel₀ hw₁, mul_one]; ring
+    · intro h; rw [h]; dsimp only [badS]; rw [mul_assoc, inv_mul_cancel₀ hw₁, mul_one]; ring
   have hclose : CloseTo (PMF.uniformOfFintype (ZMod q))
       ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod q))
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
       ENNReal.coe_ofNat] using P.G₀.closeTo_uniform_sampleExp n d
   have hdiff := (hclose.symm.map (fun s : ZMod q => decide (s = badS))) {true}
-  simp only [PMF.toOuterMeasure_apply_singleton, PMF.map_comp, Function.comp_def] at hdiff
-  have hunif : ((PMF.uniformOfFintype (ZMod q)).map fun s : ZMod q => decide (s = badS)) true =
-      (q : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_fintype, Finset.sum_eq_single badS]
-    · simp [PMF.uniformOfFintype_apply, ZMod.card]
-    · intro x _ hx; simp [hx]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  rw [hunif] at hdiff
+  simp only [PMF.toOuterMeasure_apply_singleton, PMF.map_comp, Function.comp_def,
+    Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card] at hdiff
   have hcast : (fun sRaw : ℕ => decide (w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0)) =
       (fun sRaw : ℕ => decide ((sRaw : ZMod q) = badS)) :=
     funext fun sRaw => decide_eq_decide.mpr (heq (sRaw : ZMod q))
@@ -4257,8 +3602,7 @@ private theorem bbsRed_true_rem_identity {q r : ℕ} [Fact q.Prime] (fVal : ZMod
     let WStar := w₀ + sStar * w₁ + ∑ i : Fin r, mStar i * wi i
     let B_rest := B₀ + (sStar - s) * b₀ + ∑ i : Fin r, if i = i₀ then 0 else (mStar i - m i) * bs i
     fVal * ((bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * (-e₀) +
-        ((fVal⁻¹ * w₀ - bg * x) + sStar * (fVal⁻¹ * w₁ - b₀ * x) +
-          ∑ i : Fin r, mStar i * (fVal⁻¹ * wi i - bs' i * x))) =
+        (fVal⁻¹ * WStar - (bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * x)) =
       WStar - fVal * (x + e₀) * (B_rest + (mStar i₀ - m i₀) * v) := by
   intro bs' bg WStar B_rest
   have hBsplit : bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i =
@@ -4278,26 +3622,12 @@ private theorem bbsRed_true_rem_identity {q r : ℕ} [Fact q.Prime] (fVal : ZMod
         B₀ + (sStar - s) * b₀ + ∑ i : Fin r, (mStar i - m i) * bs' i := by
       dsimp only [bg]; simp only [sub_mul, Finset.sum_sub_distrib]; ring
     rw [h1, hsum]; dsimp only [B_rest]; ring
-  have hC_sum : fVal * ∑ i : Fin r, mStar i * (fVal⁻¹ * wi i - bs' i * x) =
-      (∑ i : Fin r, mStar i * wi i) - fVal * (∑ i : Fin r, mStar i * bs' i) * x := by
-    rw [Finset.mul_sum]
-    have hpt : ∀ i : Fin r, fVal * (mStar i * (fVal⁻¹ * wi i - bs' i * x)) =
-        mStar i * wi i - fVal * (mStar i * bs' i) * x := fun i => by
-      calc fVal * (mStar i * (fVal⁻¹ * wi i - bs' i * x))
-          = (fVal * fVal⁻¹) * (mStar i * wi i) - fVal * (mStar i * bs' i) * x := by ring
-        _ = mStar i * wi i - fVal * (mStar i * bs' i) * x := by rw [mul_inv_cancel₀ hf, one_mul]
-    simp_rw [hpt, Finset.sum_sub_distrib, ← Finset.sum_mul, ← Finset.mul_sum]
-  have hC_id : fVal * ((fVal⁻¹ * w₀ - bg * x) + sStar * (fVal⁻¹ * w₁ - b₀ * x) +
-      ∑ i : Fin r, mStar i * (fVal⁻¹ * wi i - bs' i * x)) =
-      WStar - fVal * (bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * x := by
-    rw [mul_add, mul_add, hC_sum]
-    calc fVal * (fVal⁻¹ * w₀ - bg * x) + fVal * (sStar * (fVal⁻¹ * w₁ - b₀ * x)) +
-          ((∑ i : Fin r, mStar i * wi i) - fVal * (∑ i : Fin r, mStar i * bs' i) * x)
-        = (fVal * fVal⁻¹) * w₀ + sStar * ((fVal * fVal⁻¹) * w₁) + (∑ i : Fin r, mStar i * wi i) -
-            fVal * (bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * x := by ring
-      _ = WStar - fVal * (bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * x := by
-          rw [mul_inv_cancel₀ hf]; simp only [one_mul]; rfl
-  rw [mul_add, hC_id, hBsplit]; ring
+  rw [hBsplit]
+  calc fVal * ((B_rest + (mStar i₀ - m i₀) * v) * (-e₀) +
+        (fVal⁻¹ * WStar - (B_rest + (mStar i₀ - m i₀) * v) * x))
+      = (fVal * fVal⁻¹) * WStar - fVal * (x + e₀) * (B_rest + (mStar i₀ - m i₀) * v) := by ring
+    _ = WStar - fVal * (x + e₀) * (B_rest + (mStar i₀ - m i₀) * v) := by
+        rw [mul_inv_cancel₀ hf, one_mul]
 
 private theorem bbsRed_true_post_bad_rem_pt (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -4311,24 +3641,19 @@ private theorem bbsRed_true_post_bad_rem_pt (P : DecodablePairingGroupFamily) (r
     (bs : Fin r → ZMod (P.G₀.order d)) :
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact hGood k h
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
+    let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
     let params := bbsRedKeyParams P d w₀ w₁ wi
     Verify params (x • P.G₁.generator d) mStar ⟨aStar, e₀, sStar⟩ →
     ∃ vBad : ZMod q, ∀ v : ZMod q, v ≠ vBad →
       let bs' := Function.update bs i₀ v
       let bg := B₀ - (s * b₀ + ∑ i : Fin r, m i * bs' i)
-      let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs'
-        (fun i => φ (bs' i) (wi i)) es
+      let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs' wi es
       bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env
         (encodeMsgVector mStar, encSigPayloadWord ⟨P.G₀.encode d aStar, e₀.val, sStar.val⟩)) =
         true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
-  intro q fVal hf φ params hver
+  intro q fVal hf params hver
   let WStar : ZMod q := w₀ + sStar * w₁ + ∑ i : Fin r, mStar i * wi i
   let dm : ZMod q := mStar i₀ - m i₀
   have hdm : dm ≠ 0 := sub_ne_zero.mpr hi₀
@@ -4336,93 +3661,35 @@ private theorem bbsRed_true_post_bad_rem_pt (P : DecodablePairingGroupFamily) (r
     ∑ i : Fin r, if i = i₀ then 0 else (mStar i - m i) * bs i
   refine ⟨dm⁻¹ * ((fVal * (x + e₀))⁻¹ * WStar - B_rest), fun v hv => ?_⟩
   intro bs' bg env
-  obtain ⟨hfRoots, hparams, _⟩ :=
-    bbsRedEnv_true_params P r n d x j₀ bg b₀ w₀ w₁ bs' wi es hGood
-  obtain ⟨hbg, hgg, hb₀, hg₀, hbsL, hgsL, hesL⟩ :=
-    bbsRedEnvOfVecs_fields P r n d x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs'
-      (fun i => φ (bs' i) (wi i)) es
-  have hfR_eq : env.pre.fRoots = env.vecs.es.eraseIdx j₀.val := by
-    dsimp only [env, bbsRedEnvOfVecs, bbsRedPrepareEnv]; simp [j₀.isLt]
-  have hfRootsE : ((env.vecs.es.eraseIdx j₀.val).map fun t : ℕ => (t : ZMod q) - e₀).prod ≠ 0 := by
-    rw [hesL, list_prod_eraseIdx_ofFn_zmod j₀ (fun z => z - e₀) es]
-    exact Finset.prod_ne_zero_iff.mpr fun k _ => by
-      split_ifs with h
-      · exact one_ne_zero
-      · exact sub_ne_zero.mpr (hesNe k h)
-  have hrem0 : fVal * ((env.masks.bg + sStar * env.masks.b₀ +
-      ∑ i : Fin r, mStar i * (env.vecs.bs.getD i.val 0 : ZMod q)) * (-e₀) +
-      (env.masks.gg + sStar * env.masks.g₀Exp +
-      ∑ i : Fin r, mStar i * (env.vecs.gs.getD i.val 0 : ZMod q))) ≠ 0 := by
-    have hbs : ∀ i : Fin r, (env.vecs.bs.getD i.val 0 : ZMod q) = bs' i := fun i => by
-      rw [hbsL]; simp [List.getD_eq_getElem?_getD]
-    have hgs : ∀ i : Fin r, (env.vecs.gs.getD i.val 0 : ZMod q) = φ (bs' i) (wi i) := fun i => by
-      rw [hgsL, List.getD_eq_getElem?_getD, List.getElem?_ofFn]; simp [i.isLt]
-    rw [hbg, hgg, hb₀, hg₀]; simp only [ZMod.natCast_zmod_val, hbs, hgs]
-    change fVal * ((bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * (-e₀) +
-      ((fVal⁻¹ * w₀ - bg * x) + sStar * (fVal⁻¹ * w₁ - b₀ * x) +
-        ∑ i : Fin r, mStar i * (fVal⁻¹ * wi i - bs' i * x))) ≠ 0
-    rw [bbsRed_true_rem_identity fVal hf x e₀ b₀ w₀ w₁ s sStar B₀ wi m mStar bs i₀ v]
-    intro hz; apply hv
+  have hfRoots := (bbsRedEnv_true_params P r n d x j₀ bg b₀ w₀ w₁ bs' wi es hGood).1
+  refine bbsRedFiberEnv_post_win P r n d x true j₀.val hf bg b₀ w₀ w₁ bs' wi es hfRoots hver
+    (Or.inr (mul_ne_zero ?_ ?_))
+  · intro hlin
+    have hz : fVal * ((bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * (-e₀) +
+        (fVal⁻¹ * WStar - (bg + sStar * b₀ + ∑ i : Fin r, mStar i * bs' i) * x)) = 0 := by
+      rw [hlin, mul_zero]
+    rw [bbsRed_true_rem_identity fVal hf x e₀ b₀ w₀ w₁ s sStar B₀ wi m mStar bs i₀ v] at hz
+    apply hv
     have hfx : fVal * (x + e₀) ≠ 0 := mul_ne_zero hf hxe₀
     have h1 : B_rest + dm * v = (fVal * (x + e₀))⁻¹ * WStar := by
       calc B_rest + dm * v = (fVal * (x + e₀))⁻¹ * (fVal * (x + e₀) * (B_rest + dm * v)) := by
             rw [← mul_assoc, inv_mul_cancel₀ hfx, one_mul]
         _ = (fVal * (x + e₀))⁻¹ * WStar := by
-            rw [show fVal * (x + e₀) * (B_rest + dm * v) = WStar from
-              (sub_eq_zero.mp hz).symm]
+            rw [show fVal * (x + e₀) * (B_rest + dm * v) = WStar from (sub_eq_zero.mp hz).symm]
     calc v = dm⁻¹ * (dm * v) := by rw [← mul_assoc, inv_mul_cancel₀ hdm, one_mul]
       _ = dm⁻¹ * ((fVal * (x + e₀))⁻¹ * WStar - B_rest) := by rw [eq_sub_of_add_eq' h1]
-  have hok : ((env.masks.bg + sStar * env.masks.b₀ +
-      ∑ i : Fin r, mStar i * (env.vecs.bs.getD i.val 0 : ZMod q)) * (-e₀) +
-      (env.masks.gg + sStar * env.masks.g₀Exp +
-      ∑ i : Fin r, mStar i * (env.vecs.gs.getD i.val 0 : ZMod q))) *
-      (env.pre.fRoots.map fun (t : ℕ) => (t : ZMod q) - e₀).prod ≠ 0 :=
-    mul_ne_zero (fun h => hrem0 (by rw [h, mul_zero])) (by rwa [hfR_eq])
-  let exps : List ℕ :=
-    [bg.val, (φ bg w₀).val, b₀.val, (φ b₀ w₁).val] ++
-      (List.ofFn fun i : Fin r => (bs' i).val) ++
-      (List.ofFn fun i : Fin r => (φ (bs' i) (wi i)).val) ++
-      (List.ofFn fun i : Fin qMax => (es i).val)
-  change bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-    (bbsRedPrepareEnv P r ⟨n, d, P.G₁.encode d (x • P.G₁.generator d),
-      P.G₀.powerTable d (qMax + 1) x⟩
-      true j₀.val exps)
-    (encodeMsgVector mStar, encSigPayloadWord ⟨P.G₀.encode d aStar, e₀.val, sStar.val⟩)) = true
-  exact bbsRedPost_qsdhWin_of_verify P r n d x true j₀.val exps
-    (by change Verify (bbsRedParamsOf P.toPairingGroupFamily d r x
-          ((env.pre.fRoots.map fun (t : ℕ) => x + (t : ZMod q)).prod) env.masks.bg env.masks.gg
-          env.masks.b₀ env.masks.g₀Exp (fun i => (env.vecs.bs.getD i.val 0 : ZMod q))
-          (fun i => (env.vecs.gs.getD i.val 0 : ZMod q))) _ _ _
-        rw [hfRoots, hparams]; exact hver)
-    (Or.inr hok)
-
-private theorem uniform_pi_update_map_apply {α : Type} [Fintype α] [Nonempty α]
-    {r : ℕ} (i₀ : Fin r) (f : (Fin r → α) → Bool) :
-    (∑ x : Fin r → α, (↑(Fintype.card (Fin r → α)) : ℝ≥0∞)⁻¹ *
-      ∑ v : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * if true = f (Function.update x i₀ v) then 1 else 0) =
-    ∑ x : Fin r → α, (↑(Fintype.card (Fin r → α)) : ℝ≥0∞)⁻¹ *
-      if true = f x then 1 else 0 := by
-  have hu := congrArg (fun p : PMF (Fin r → α) => (p.map f) true)
-    (Probability.PMF.uniformOfFintype_update (γ := α) i₀)
-  rw [PMF.map_bind] at hu
-  simp_rw [PMF.map_comp] at hu
-  have hL : ((PMF.uniformOfFintype α).bind fun v =>
-      ((PMF.uniformOfFintype (Fin r → α)).map (f ∘ fun x => Function.update x i₀ v))) true =
-      ∑ x : Fin r → α, (↑(Fintype.card (Fin r → α)) : ℝ≥0∞)⁻¹ *
-        ∑ v : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ *
-          if true = f (Function.update x i₀ v) then 1 else 0 := by
-    simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-      Function.comp_def, Finset.mul_sum, mul_ite, mul_one, mul_zero]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun v _ => ?_
-    by_cases hv : true = f (Function.update x i₀ v) <;> simp [hv, mul_comm]
-  have hR : ((PMF.uniformOfFintype (Fin r → α)).map f) true =
-      ∑ x : Fin r → α, (↑(Fintype.card (Fin r → α)) : ℝ≥0∞)⁻¹ *
-        if true = f x then 1 else 0 := by
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype, mul_ite, mul_one,
-      mul_zero]
-  rw [hL, hR] at hu
-  exact hu
+  · have hesL := (bbsRedEnvOfVecs_fields P r n d x true j₀.val bg
+      ((bbsRedMaskBijection fVal bg x hf).symm w₀) b₀
+      ((bbsRedMaskBijection fVal b₀ x hf).symm w₁) bs'
+      (fun i => (bbsRedMaskBijection fVal (bs' i) x hf).symm (wi i)) es).2.2.2.2.2.2
+    have hfR_eq : env.pre.fRoots = env.vecs.es.eraseIdx j₀.val := by
+      dsimp only [env, bbsRedFiberEnv, bbsRedEnvOfVecs, bbsRedPrepareEnv]; simp [j₀.isLt]
+    rw [hfR_eq, show env.vecs.es = _ from hesL,
+      list_prod_eraseIdx_ofFn_zmod j₀ (fun z => z - e₀) es]
+    exact Finset.prod_ne_zero_iff.mpr fun k _ => by
+      split_ifs with h
+      · exact one_ne_zero
+      · exact sub_ne_zero.mpr (hesNe k h)
 
 private theorem bbsRed_true_post_bad_rem_le (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -4441,18 +3708,16 @@ private theorem bbsRed_true_post_bad_rem_le (P : DecodablePairingGroupFamily) (r
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     (1 : ℝ≥0∞) ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-          if true = bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-              (bbsRedEnvOfVecs P r n d qMax x true j₀.val
-                (B₀ - (s * b₀ + ∑ i : Fin r, m i * bs i))
-                (φ (B₀ - (s * b₀ + ∑ i : Fin r, m i * bs i)) w₀) b₀ (φ b₀ w₁) bs
-                (fun i => φ (bs i) (wi i)) es) (mW, sW)) then 1 else 0) +
+          if bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
+              (bbsRedFiberEnv P r n d x true j₀.val hf
+                (B₀ - (s * b₀ + ∑ i : Fin r, m i * bs i)) b₀ w₀ w₁ bs wi es)
+              (mW, sW)) = true then 1 else 0) +
         (q : ℝ≥0∞)⁻¹ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ
+  intro q fVal hf
   obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hver⟩ :=
     bbsVectorVerify_unpack P d r (w₀ • P.G₀.generator d) (w₁ • P.G₀.generator d)
       (fun i => wi i • P.G₀.generator d) (x • P.G₁.generator d) mW sW hverW
@@ -4460,118 +3725,48 @@ private theorem bbsRed_true_post_bad_rem_le (P : DecodablePairingGroupFamily) (r
     rw [sigPayloadDecoder.decode_enc] at heS
     simpa [ZMod.natCast_zmod_val] using heS
   subst heEq
-  have hmne : mStar ≠ m := fun h => by
-    exact absurd hmemM (by simpa [h] using hnmem)
+  have hmne : mStar ≠ m := fun h => absurd hmemM (by simpa [h] using hnmem)
   obtain ⟨i₀, hi₀⟩ : ∃ i₀ : Fin r, mStar i₀ ≠ m i₀ := by
     by_contra h; push Not at h; exact hmne (funext h)
-  have hsumInv : (∑ _v : ZMod q, (q : ℝ≥0∞)⁻¹) = 1 := by
-    rw [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul,
-      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hprime.elim.ne_zero)
-        (ENNReal.natCast_ne_top _)]
-  let g : ZMod q → (Fin r → ZMod q) → Bool := fun b₀ bs =>
+  let g (b₀ : ZMod q) (bs : Fin r → ZMod q) : Bool :=
     bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-      (bbsRedEnvOfVecs P r n d qMax x true j₀.val
-        (B₀ - (s * b₀ + ∑ i : Fin r, m i * bs i))
-        (φ (B₀ - (s * b₀ + ∑ i : Fin r, m i * bs i)) w₀) b₀ (φ b₀ w₁) bs
-        (fun i => φ (bs i) (wi i)) es)
+      (bbsRedFiberEnv P r n d x true j₀.val hf
+        (B₀ - (s * b₀ + ∑ i : Fin r, m i * bs i)) b₀ w₀ w₁ bs wi es)
       (encodeMsgVector mStar, encSigPayloadWord ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩))
-  have hinner : ∀ (b₀ : ZMod q) (bs : Fin r → ZMod q),
-      (1 : ℝ≥0∞) ≤ (∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ *
-        if true = g b₀ (Function.update bs i₀ v) then 1 else 0) + (q : ℝ≥0∞)⁻¹ := fun b₀ bs => by
-    obtain ⟨vBad, hvBad⟩ := bbsRed_true_post_bad_rem_pt P r n d x j₀ b₀ w₀ w₁ wi es hGood
-      eStar hxe₀ hesNe m mStar aStar s sStar B₀ i₀ hi₀ bs hver
-    have hpt : ∀ v : ZMod q, (q : ℝ≥0∞)⁻¹ ≤ (q : ℝ≥0∞)⁻¹ *
-        (if true = g b₀ (Function.update bs i₀ v) then 1 else 0) +
-        (if v = vBad then (q : ℝ≥0∞)⁻¹ else 0) := fun v => by
-      by_cases hv : v = vBad
-      · simp [hv]
-      · have hwin := hvBad v hv
-        rw [ite_eq_left_iff.mpr fun h => absurd hwin.symm h, mul_one]; exact le_self_add
-    have hs := Finset.sum_le_sum (s := Finset.univ) fun v _ => hpt v
-    rw [hsumInv, Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ vBad] at hs
-    simpa only [Finset.mem_univ, ↓reduceIte] using hs
-  have hpi : ∀ b₀ : ZMod q,
-      (∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-        ∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ * if true = g b₀ (Function.update bs i₀ v) then 1 else 0) =
-      ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-        if true = g b₀ bs then 1 else 0 := fun b₀ => by
-    simpa only [ZMod.card] using uniform_pi_update_map_apply i₀ (g b₀)
   have h1 : ∀ b₀ : ZMod q, (1 : ℝ≥0∞) ≤
       (∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-        if true = g b₀ bs then 1 else 0) + (q : ℝ≥0∞)⁻¹ := fun b₀ => by
-    rw [← hpi b₀]
-    calc (1 : ℝ≥0∞) = ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ * 1 :=
+        if g b₀ bs = true then 1 else 0) + (q : ℝ≥0∞)⁻¹ := fun b₀ => by
+    rw [uniform_pi_update_sum_eq i₀]
+    calc (1 : ℝ≥0∞)
+        = ∑ _bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ * 1 :=
           (uniform_sum_mul_const 1).symm
       _ ≤ ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-            ((∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ *
-              if true = g b₀ (Function.update bs i₀ v) then 1 else 0) + (q : ℝ≥0∞)⁻¹) :=
-          Finset.sum_le_sum fun bs _ => mul_le_mul_of_nonneg_left (hinner b₀ bs) zero_le
-      _ = _ + (q : ℝ≥0∞)⁻¹ := by
-          simp only [mul_add, Finset.sum_add_distrib, uniform_sum_mul_const]
-  have h2 : (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * 1) ≤
-      ∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-        ((∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-          if true = g b₀ bs then 1 else 0) + (q : ℝ≥0∞)⁻¹) :=
-    Finset.sum_le_sum fun b₀ _ => mul_le_mul_of_nonneg_left (h1 b₀) zero_le
-  dsimp only [g] at h2
-  simp only [mul_one, mul_add, Finset.sum_add_distrib] at h2
-  rw [hsumInv, ← Finset.sum_mul, hsumInv, one_mul] at h2
-  exact h2
+            ((∑ v : ZMod q, (q : ℝ≥0∞)⁻¹ * if g b₀ (Function.update bs i₀ v) = true then 1 else 0) +
+              (q : ℝ≥0∞)⁻¹) := Finset.sum_le_sum fun bs _ => by
+          refine mul_le_mul_of_nonneg_left ?_ zero_le
+          obtain ⟨vBad, hvBad⟩ := bbsRed_true_post_bad_rem_pt P r n d x j₀ b₀ w₀ w₁ wi es hGood
+            eStar hxe₀ hesNe m mStar aStar s sStar B₀ i₀ hi₀ bs hver
+          simpa only [mul_one] using zmod_avg_le_of_one_bad 1
+            (fun v => g b₀ (Function.update bs i₀ v)) vBad hvBad
+      _ = _ := by simp only [ZMod.card, mul_add, Finset.sum_add_distrib, uniform_sum_mul_const]
+  calc (1 : ℝ≥0∞)
+      = ∑ _b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * 1 := by
+        simpa [ZMod.card] using (uniform_sum_mul_const (α := ZMod q) 1).symm
+    _ ≤ ∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
+          ((∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
+            if g b₀ bs = true then 1 else 0) + (q : ℝ≥0∞)⁻¹) :=
+        Finset.sum_le_sum fun b₀ _ => mul_le_mul_of_nonneg_left (h1 b₀) zero_le
+    _ = _ := by
+        simp only [mul_add, Finset.sum_add_distrib]
+        rw [show (∑ _b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) = (q : ℝ≥0∞)⁻¹ by
+          simpa [ZMod.card] using uniform_sum_mul_const (α := ZMod q) (q : ℝ≥0∞)⁻¹]
 
 private theorem bbsRed_true_goodE_inj {q : ℕ} [Fact q.Prime] (fVal W x shift : ZMod q)
     (hf : fVal ≠ 0) (hW : W ≠ 0) :
-    Set.InjOn (fun e₀ : ZMod q => fVal⁻¹ * W * (x + e₀)⁻¹ - shift)
-      {e₀ : ZMod q | x + e₀ ≠ 0} := by
-  intro e₁ _ e₂ _ heq
-  have h1 : fVal⁻¹ * W * (x + e₁)⁻¹ = fVal⁻¹ * W * (x + e₂)⁻¹ := sub_left_inj.mp heq
-  have h2 : (x + e₁)⁻¹ = (x + e₂)⁻¹ :=
-    mul_left_cancel₀ (mul_ne_zero (inv_ne_zero hf) hW) h1
-  exact add_left_cancel (inv_injective h2)
-
-private theorem bbsRedEnv_true_step_ne_eval (P : DecodablePairingGroupFamily) (r n : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
-    (bg b₀ w₀ w₁ : ZMod (P.G₀.order d)) (bs wi : Fin r → ZMod (P.G₀.order d))
-    (es : Fin qMax → ZMod (P.G₀.order d)) (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0)
-    (req : Unit × List Bool) (m : Fin r → ZMod (P.G₀.order d))
-    (hm : decodeMsgVector (P.G₀.order d) r req.2 = some m)
-    (st : List (ℕ × List ℕ)) (hlen : st.length < qMax) (hneJ : st.length ≠ j₀.val) :
-    let q := P.G₀.order d
-    let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-    let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let params := bbsRedKeyParams P d w₀ w₁ wi
-    let e := es ⟨st.length, hlen⟩
-    let mNats := List.ofFn fun i : Fin r => (m i).val
-    ProbComp.eval (bbsRedHandler P r env req st) =
-      (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
-        (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-            e.val, ((sRaw : ZMod q)).val⟩,
-          (e.val, mNats) :: st) := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := hprime.elim.pos
-  intro q fVal hf φ env params e mNats
-  rw [eval_bbsRedHandler_some P r env req st m hm]
-  refine congrArg (fun f => (ProbComp.eval (P.G₀.sampleExp n d)).map f) (funext fun sRaw => ?_)
-  obtain ⟨h1, _⟩ := bbsRedEnv_true_step_ne_some P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood m sRaw
-    st hlen hneJ
-  have hesL := (bbsRedEnvOfVecs_fields P r n d x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-    (fun i => φ (bs i) (wi i)) es).2.2.2.2.2.2
-  have hesGet : env.vecs.es.getD st.length 0 = e.val := by
-    rw [hesL]; simp [e, List.getD_eq_getElem?_getD, hlen]
-  have heNat : modPos q (env.vecs.es.getD st.length 0) = e.val := by
-    rw [hesGet, modPos_eq hq, Nat.mod_eq_of_lt (ZMod.val_lt _)]
-  have hcondF : (env.pre.b && (st.length == env.vecs.jStar) &&
-      (env.vecs.jStar < env.vecs.es.length)) = false := by
-    simp [show env.pre.b = true from rfl, show env.vecs.jStar = j₀.val from rfl, hneJ]
-  have hcondT : (env.pre.b && (env.vecs.jStar < env.vecs.es.length)) = true := by
-    rw [hesL, List.length_ofFn]
-    simp [show env.pre.b = true from rfl, show env.vecs.jStar = j₀.val from rfl, j₀.isLt]
-  refine Prod.ext h1 ?_
-  have heNat' : modPos (P.G₀.order env.base.d) (env.vecs.es.getD st.length 0) = e.val := heNat
-  dsimp only [bbsRedHandlerPost]
-  rw [hcondF, hcondT, heNat']; rfl
+    Function.Injective (fun e₀ : ZMod q => fVal⁻¹ * W * (x + e₀)⁻¹ - shift) := by
+  intro e₁ e₂ heq
+  exact add_left_cancel (inv_injective
+    (mul_left_cancel₀ (mul_ne_zero (inv_ne_zero hf) hW) (sub_left_inj.mp heq)))
 
 private noncomputable def bbsType2WinE (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {r qMax : ℕ} (x w₀ w₁ : ZMod (P.G₀.order d)) (wi : Fin r → ZMod (P.G₀.order d))
@@ -4585,36 +3780,21 @@ private noncomputable def bbsType2WinE (P : DecodablePairingGroupFamily) (d : P.
     (sigPayloadDecoder.decode sW).elim false (fun ⟨_, eNat, _⟩ => decide ((eNat : ZMod q) = e₀)) &&
     decide (∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀)
 
-private theorem pmf_map_eq_tsum_ite {α : Type} (μ : PMF α) (f : α → Bool) :
-    (μ.map f) true = ∑' y, μ y * if true = f y then 1 else 0 := by
-  simp only [PMF.map_apply, mul_ite, mul_one, mul_zero]
-  exact tsum_congr fun _ => congrArg (fun d => @ite ℝ≥0∞ _ d _ 0) (Subsingleton.elim _ _)
-
 private theorem ennreal_sum2_tsum_swap {α β γ : Type} [Fintype α] [Fintype β]
     (μ : PMF γ) (w₁ : α → ℝ≥0∞) (w₂ : β → ℝ≥0∞) (f : α → β → γ → Bool) :
     (∑ a : α, w₁ a * ∑ b : β, w₂ b * (μ.map (f a b)) true) =
-      ∑' y : γ, μ y * ∑ a : α, w₁ a * ∑ b : β, w₂ b * if true = f a b y then 1 else 0 := by
-  have h1 : ∀ a : α, w₁ a * ∑ b : β, w₂ b * (μ.map (f a b)) true =
-      ∑' y : γ, μ y * (w₁ a * ∑ b : β, w₂ b * if true = f a b y then 1 else 0) := fun a => by
-    have hb : ∀ b : β, w₂ b * (μ.map (f a b)) true =
-        ∑' y : γ, μ y * (w₂ b * if true = f a b y then 1 else 0) := fun b => by
-      rw [pmf_map_eq_tsum_ite, ← ENNReal.tsum_mul_left]
-      exact tsum_congr fun y => by rw [mul_left_comm]
-    simp_rw [hb, (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm,
-      ← ENNReal.tsum_mul_left]
-    exact tsum_congr fun y => by rw [← Finset.mul_sum, mul_left_comm]
-  simp_rw [h1, (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm]
-  exact tsum_congr fun y => (Finset.mul_sum _ _ _).symm
+      ∑' y : γ, μ y * ∑ a : α, w₁ a * ∑ b : β, w₂ b * if f a b y = true then 1 else 0 := by
+  simp_rw [Probability.PMF.map_apply_true, ← ennreal_tsum_mul_sum1 μ w₂,
+    ← ennreal_tsum_mul_sum1 μ w₁]
 
 private theorem ennreal_tsum_le_sum2_map {α β γ : Type} [Fintype α] [Fintype β]
     (μ : PMF γ) (g : γ → Bool) (w₁ : α → ℝ≥0∞) (w₂ : β → ℝ≥0∞) (c : ℝ≥0∞)
     (f : α → β → γ → Bool)
-    (hpt : ∀ y : γ, μ y * (if true = g y then 1 else 0) ≤
-      μ y * ((∑ a : α, w₁ a * ∑ b : β, w₂ b * if true = f a b y then 1 else 0) + c)) :
+    (hpt : ∀ y : γ, μ y * (if g y = true then 1 else 0) ≤
+      μ y * ((∑ a : α, w₁ a * ∑ b : β, w₂ b * if f a b y = true then 1 else 0) + c)) :
     (μ.map g) true ≤ (∑ a : α, w₁ a * ∑ b : β, w₂ b * (μ.map (f a b)) true) + c := by
-  have hts := tsum_le_tsum hpt
-  rw [← pmf_map_eq_tsum_ite μ g] at hts
-  refine hts.trans_eq ?_
+  rw [Probability.PMF.map_apply_true]
+  refine (tsum_le_tsum hpt).trans_eq ?_
   simp_rw [mul_add]
   rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
     ← ennreal_sum2_tsum_swap μ w₁ w₂ f]
@@ -4640,61 +3820,38 @@ private theorem bbsRed_true_type2_at_j_sum (P : DecodablePairingGroupFamily) (d 
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let params := bbsRedKeyParams P d w₀ w₁ wi
     let μ := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) (cont sig) stNext
     (μ.map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           (μ.map fun ((mW, sW), _) => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-            (bbsRedEnvOfVecs P r n d qMax x true j₀.val
-              (B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i))
-              (φ (B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)) w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es) (mW, sW))) true) +
+            (bbsRedFiberEnv P r n d x true j₀.val hf
+              (B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)) b₀ w₀ w₁ bs wi es)
+            (mW, sW))) true) +
         (q : ℝ≥0∞)⁻¹ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ params μ
+  intro q fVal hf params μ
   refine ennreal_tsum_le_sum2_map μ (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)
     (fun _ => (q : ℝ≥0∞)⁻¹) (fun _ => (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹)
     (q : ℝ≥0∞)⁻¹ (fun b₀ bs ((mW, sW), _) => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
-      (bbsRedEnvOfVecs P r n d qMax x true j₀.val
-        (B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i))
-        (φ (B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)) w₀) b₀ (φ b₀ w₁) bs
-        (fun i => φ (bs i) (wi i)) es) (mW, sW))) fun ((mW, sW), st') => ?_
+      (bbsRedFiberEnv P r n d x true j₀.val hf
+        (B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)) b₀ w₀ w₁ bs wi es)
+      (mW, sW))) fun ((mW, sW), st') => ?_
   by_cases h0 : μ ((mW, sW), st') = 0
   · simp [h0]
   · by_cases hw : bbsType2WinE P d x w₀ w₁ wi es j₀ e₀ ((mW, sW), st') = true
     · have hmemM : encodeMsgVector m ∈ st'.map Prod.snd :=
-        runWith_bbsTapeWord_mem_snd P n d r params x es (cont sig) (encodeMsgVector m) stNext
-          hmemInit ((PMF.mem_support_iff μ _).mpr h0)
+        ((runWith_bbsTapeWord_suffix P n d r params x es (cont sig) stNext
+          ((PMF.mem_support_iff μ _).mpr h0)).map Prod.snd).subset hmemInit
       have hw0 := hw
       dsimp only [bbsType2WinE] at hw
       simp only [Bool.and_eq_true] at hw
       have hbad := bbsRed_true_post_bad_rem_le P r n d x j₀ w₀ w₁ wi es hGood e₀ hxe₀ hesNe
         m (sRaw : ZMod q) B₀ mW sW st' hw.1.1.1.1.2 hmemM hw.1.1.1.2 hw.1.2
-      rw [ite_eq_left_iff.mpr (fun h => absurd hw0.symm h), mul_one]
-      calc μ ((mW, sW), st') = μ ((mW, sW), st') * 1 := (mul_one _).symm
-        _ ≤ _ := mul_le_mul_of_nonneg_left hbad zero_le
-    · rw [ite_eq_right_iff.mpr (fun h => absurd h.symm hw), mul_zero]; exact zero_le
-
-private theorem ennreal_tsum_mul_sum1 {ι α : Type} [Fintype α]
-    (p : ι → ℝ≥0∞) (w : α → ℝ≥0∞) (f : ι → α → ℝ≥0∞) :
-    (∑' i : ι, p i * ∑ a : α, w a * f i a) = ∑ a : α, w a * ∑' i : ι, p i * f i a := by
-  have h : ∀ i : ι, p i * ∑ a : α, w a * f i a = ∑ a : α, w a * (p i * f i a) := fun i => by
-    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun a _ => mul_left_comm _ _ _
-  simp_rw [h, (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable)]
-  exact Finset.sum_congr rfl fun a _ => ENNReal.tsum_mul_left
-
-private theorem ennreal_tsum_mul_sum3 {ι α β γ : Type} [Fintype α] [Fintype β] [Fintype γ]
-    (p : ι → ℝ≥0∞) (w₁ : α → ℝ≥0∞) (w₂ : β → ℝ≥0∞) (w₃ : γ → ℝ≥0∞)
-    (f : ι → α → β → γ → ℝ≥0∞) :
-    (∑' i : ι, p i * ∑ a : α, w₁ a * ∑ b : β, w₂ b * ∑ c : γ, w₃ c * f i a b c) =
-      ∑ a : α, w₁ a * ∑ b : β, w₂ b * ∑ c : γ, w₃ c * ∑' i : ι, p i * f i a b c := by
-  rw [ennreal_tsum_mul_sum1 p w₁]
-  refine Finset.sum_congr rfl fun a _ => congrArg _ ?_
-  rw [ennreal_tsum_mul_sum1 p w₂]
-  refine Finset.sum_congr rfl fun b _ => congrArg _ ?_
-  exact ennreal_tsum_mul_sum1 p w₃ (fun i c => f i a b c)
+      simp only [hw0, ↓reduceIte, mul_one]
+      exact (mul_one _).symm.trans_le (mul_le_mul_of_nonneg_left hbad zero_le)
+    · simp [hw]
 
 private theorem pmf_map_proj_fst_eq {α₁ α₂ β γ δ : Type} {p : PMF ((α₁ × α₂) × β)}
     {q : PMF ((α₁ × α₂) × γ)} {proj : β → γ} (h : p.map (fun x => (x.1, proj x.2)) = q)
@@ -4716,7 +3873,6 @@ private theorem bbsRed_true_type2_at_j_pt (P : DecodablePairingGroupFamily) (d :
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let params := bbsRedKeyParams P d w₀ w₁ wi
     let W := w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i
     let B₀ := fVal⁻¹ * W * (x + e₀)⁻¹
@@ -4728,31 +3884,31 @@ private theorem bbsRed_true_type2_at_j_pt (P : DecodablePairingGroupFamily) (d :
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           let bg := B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)
-          let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-            (fun i => φ (bs i) (wi i)) es
+          let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
           let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val)
             sRaw st
           bbsRedTrueTermR P d r x env (cont res.1) res.2) +
         (q : ℝ≥0∞)⁻¹ := by
-  intro q fVal hf φ params W B₀ sig stNext
-  have hμ_eq : ProbOracleComp.runWith
-      (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀)) (cont sig) stNext =
-      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) (cont sig) stNext :=
-    bbsTapeWord_runWith_gt_update P n d r params x es j₀ e₀ (cont sig) stNext
-      (by simp [stNext, bbsStateProj, hlen])
-  rw [hμ_eq]
+  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  intro q fVal hf params W B₀ sig stNext
+  rw [bbsTapeWord_runWith_gt_update P n d r params x es j₀ e₀ (cont sig) stNext
+    (by simp [stNext, bbsStateProj, hlen])]
   have hsum := bbsRed_true_type2_at_j_sum P d r n qMax x j₀ w₀ w₁ wi es hGood m sRaw e₀ hxe₀
     hesNe B₀ sig stNext (by simp [stNext]) cont
   refine hsum.trans_eq (congrArg (· + (q : ℝ≥0∞)⁻¹) ?_)
   refine Finset.sum_congr rfl fun b₀ _ => congrArg _ (Finset.sum_congr rfl fun bs _ => ?_)
   congr 1
   let bg := B₀ - ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)
-  let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-    (fun i => φ (bs i) (wi i)) es
+  let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
   let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val) sRaw st
   obtain ⟨hsig, hst, hlen2⟩ := bbsRedEnv_true_step_eq P r n d x j₀ b₀ w₀ w₁ bs wi es hGood m sRaw
     e₀ hxe₀ hW st hlen
-  have hrw := bbsRedEnv_true_gt_runWith P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood
+  have hrw := bbsRedEnv_runWith_of_step P r n d x env params es (j₀.val + 1)
+    (fun req s hlo hlt =>
+      have hne : s.length ≠ j₀.val := by omega
+      bbsRedEnv_step_nonSpecial P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es req s hlt
+        (hGood ⟨s.length, hlt⟩ (fun h => hne (congrArg Fin.val h))) (by simp [hne])
+        (by simpa [j₀.isLt] using bbsRedEnv_true_roots x j₀ es hGood s.length hlt hne))
     (hcont res.1) res.2 (hlen2 ▸ by omega) (hlen2 ▸ hk)
   dsimp only at hsig hst hrw
   have hrw2 : (ProbOracleComp.runWith
@@ -4764,17 +3920,14 @@ private theorem bbsRed_true_type2_at_j_pt (P : DecodablePairingGroupFamily) (d :
     (fun p => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env p)))
 
 private theorem bbsRed_true_inj_sum_le {q : ℕ} [Fact q.Prime] (fVal W x : ZMod q)
-    (hf : fVal ≠ 0) (hW : W ≠ 0) (goodE : Finset (ZMod q))
-    (hgood : ∀ e₀ ∈ goodE, x + e₀ ≠ 0) (shift : ZMod q) (F : ZMod q → ℝ≥0∞) :
+    (hf : fVal ≠ 0) (hW : W ≠ 0) (goodE : Finset (ZMod q)) (shift : ZMod q) (F : ZMod q → ℝ≥0∞) :
     (∑ e₀ ∈ goodE, (q : ℝ≥0∞)⁻¹ * F (fVal⁻¹ * W * (x + e₀)⁻¹ - shift)) ≤
       ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ * F bg := by
   let fn : ZMod q → ZMod q := fun e₀ => fVal⁻¹ * W * (x + e₀)⁻¹ - shift
-  have hinj : Set.InjOn fn (goodE : Set (ZMod q)) := fun e₁ h₁ e₂ h₂ heq =>
-    bbsRed_true_goodE_inj fVal W x shift hf hW (hgood e₁ h₁) (hgood e₂ h₂) heq
   calc (∑ e₀ ∈ goodE, (q : ℝ≥0∞)⁻¹ * F (fn e₀))
       = ∑ bg ∈ goodE.image fn, (q : ℝ≥0∞)⁻¹ * F bg :=
-        (Finset.sum_image (f := fun bg => (q : ℝ≥0∞)⁻¹ * F bg) fun e₁ h₁ e₂ h₂ heq =>
-          hinj h₁ h₂ heq).symm
+        (Finset.sum_image (f := fun bg => (q : ℝ≥0∞)⁻¹ * F bg) fun _ _ _ _ heq =>
+          bbsRed_true_goodE_inj fVal W x shift hf hW heq).symm
     _ ≤ ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ * F bg := Finset.sum_le_sum_of_subset (Finset.subset_univ _)
 
 private theorem bbsRed_true_type2_at_j_sRaw_le (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -4789,7 +3942,6 @@ private theorem bbsRed_true_type2_at_j_sRaw_le (P : DecodablePairingGroupFamily)
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let params := bbsRedKeyParams P d w₀ w₁ wi
     (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
       if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then
@@ -4802,43 +3954,31 @@ private theorem bbsRed_true_type2_at_j_sRaw_le (P : DecodablePairingGroupFamily)
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es
+            let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
             let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val)
               sRaw st
             bbsRedTrueTermR P d r x env (cont res.1) res.2) +
         (q : ℝ≥0∞)⁻¹ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ params
+  intro q fVal hf params
   let W := w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i
   let goodE : Finset (ZMod q) :=
     Finset.univ.filter fun e₀ : ZMod q => x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀
+  let gTape (e₀ : ZMod q) : ℝ≥0∞ :=
+    let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
+      e₀.val, (sRaw : ZMod q).val⟩
+    ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+      (cont sig) ((e₀, encodeMsgVector m) :: bbsStateProj q st)).map
+      (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
   let termR (b₀ : ZMod q) (bs : Fin r → ZMod q) (bg : ZMod q) : ℝ≥0∞ :=
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val)
-      sRaw st
+    let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
+    let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val) sRaw st
     bbsRedTrueTermR P d r x env (cont res.1) res.2
-  have hLHS_filt : (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-      if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
-          (cont (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
-            e₀.val, (sRaw : ZMod q).val⟩))
-          ((e₀, encodeMsgVector m) :: bbsStateProj q st)).map
-          (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true else 0) =
-      ∑ e₀ ∈ goodE, (q : ℝ≥0∞)⁻¹ *
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
-          (cont (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
-            e₀.val, (sRaw : ZMod q).val⟩))
-          ((e₀, encodeMsgVector m) :: bbsStateProj q st)).map
-          (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true := by
+  have hLHS : (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
+      if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then gTape e₀ else 0) =
+      ∑ e₀ ∈ goodE, (q : ℝ≥0∞)⁻¹ * gTape e₀ := by
     dsimp only [goodE]; rw [Finset.sum_filter]; simp only [mul_ite, mul_zero]
-  have hpt : ∀ e₀ ∈ goodE, (q : ℝ≥0∞)⁻¹ *
-      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
-        (cont (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
-          e₀.val, (sRaw : ZMod q).val⟩))
-        ((e₀, encodeMsgVector m) :: bbsStateProj q st)).map
-        (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true ≤
+  have hpt : ∀ e₀ ∈ goodE, (q : ℝ≥0∞)⁻¹ * gTape e₀ ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           ((q : ℝ≥0∞)⁻¹ *
@@ -4846,36 +3986,29 @@ private theorem bbsRed_true_type2_at_j_sRaw_le (P : DecodablePairingGroupFamily)
               ((sRaw : ZMod q) * b₀ + ∑ i : Fin r, m i * bs i)))) +
         (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := fun e₀ he => by
     have hmem := (Finset.mem_filter.mp he).2
-    have hle := bbsRed_true_type2_at_j_pt P d r n qMax x j₀ w₀ w₁ wi es hGood m sRaw hW cont
-      hcont st hlen hk e₀ hmem.1 hmem.2
-    have hmul := mul_le_mul_of_nonneg_left hle (zero_le : (0 : ℝ≥0∞) ≤ (q : ℝ≥0∞)⁻¹)
+    have hmul := mul_le_mul_of_nonneg_left
+      (bbsRed_true_type2_at_j_pt P d r n qMax x j₀ w₀ w₁ wi es hGood m sRaw hW cont
+        hcont st hlen hk e₀ hmem.1 hmem.2) (zero_le : (0 : ℝ≥0∞) ≤ (q : ℝ≥0∞)⁻¹)
     rw [mul_add, Finset.mul_sum] at hmul
     refine hmul.trans_eq (congrArg (· + (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) ?_)
     refine Finset.sum_congr rfl fun b₀ _ => congrArg ((q : ℝ≥0∞)⁻¹ * ·) ?_
-    rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun bs _ => ?_
-    rw [mul_left_comm (q : ℝ≥0∞)⁻¹]
-  have hsumInv : (∑ _e₀ : ZMod q, (q : ℝ≥0∞)⁻¹) = 1 := by
-    rw [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]
-    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hprime.elim.ne_zero)
-      (ENNReal.natCast_ne_top _)
-  have hsum := Finset.sum_le_sum hpt
-  rw [← hLHS_filt] at hsum
-  refine hsum.trans ?_
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun bs _ => mul_left_comm (q : ℝ≥0∞)⁻¹ _ _
+  change (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
+    if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then gTape e₀ else 0) ≤ _
+  rw [hLHS]
+  refine (Finset.sum_le_sum hpt).trans ?_
   rw [Finset.sum_add_distrib, Finset.sum_comm (s := goodE)]
-  refine add_le_add ?_ ?_
-  · refine Finset.sum_le_sum fun b₀ _ => ?_
-    rw [← Finset.mul_sum]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [Finset.sum_comm (s := goodE)]
-    refine Finset.sum_le_sum fun bs _ => ?_
-    rw [← Finset.mul_sum]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    exact bbsRed_true_inj_sum_le fVal W x hf hW goodE
-      (fun e₀ he => (Finset.mem_filter.mp he).2.1) _ (termR b₀ bs)
-  · calc (∑ _e₀ ∈ goodE, (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹)
-        ≤ ∑ _e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ :=
-          Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-      _ = (q : ℝ≥0∞)⁻¹ := by rw [← Finset.sum_mul, hsumInv, one_mul]
+  refine add_le_add ?_ ((Finset.sum_le_sum_of_subset (Finset.subset_univ _)).trans_eq
+    (by simpa [ZMod.card] using uniform_sum_mul_const (α := ZMod q) (q : ℝ≥0∞)⁻¹))
+  refine Finset.sum_le_sum fun b₀ _ => ?_
+  rw [← Finset.mul_sum]
+  refine mul_le_mul_of_nonneg_left ?_ zero_le
+  rw [Finset.sum_comm (s := goodE)]
+  refine Finset.sum_le_sum fun bs _ => ?_
+  rw [← Finset.mul_sum]
+  exact mul_le_mul_of_nonneg_left
+    (bbsRed_true_inj_sum_le fVal W x hf hW goodE _ (termR b₀ bs)) zero_le
 
 private theorem bbsRed_true_step_at_j_tape_le (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r n qMax : ℕ) (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -4912,21 +4045,18 @@ private theorem bbsRed_true_step_at_j_tape_le (P : DecodablePairingGroupFamily) 
       ite_eq_right_iff.mpr (fun h => absurd h hgood.1), hw]
   · simp only [hgood, ↓reduceIte, nonpos_iff_eq_zero]
     by_cases h0 : x + e₀ = 0
-    · simp only [h0, ↓reduceIte, PMF.map_apply, tsum_eq_zero_iff]
-      intro ⟨⟨mW, sW⟩, st'⟩; split_ifs with hwin <;> try simp
+    · simp only [h0, ↓reduceIte, Probability.PMF.map_apply_true, tsum_eq_zero_iff]
+      intro ⟨⟨mW, sW⟩, st'⟩
       have hfalse : bbsType2WinE P d x w₀ w₁ wi es j₀ e₀ ((mW, sW), st') = false := by
         dsimp only [bbsType2WinE, bbsIsType1E]
-        cases hd : sigPayloadDecoder.decode sW with
+        cases sigPayloadDecoder.decode sW with
         | none => simp
-        | some p =>
-          by_cases he : (p.eNat : ZMod q) = e₀
-          · simp [he, h0]
-          · simp [he]
-      exact absurd hwin.symm (by rw [hfalse]; exact Bool.false_ne_true)
+        | some p => by_cases he : (p.eNat : ZMod q) = e₀ <;> simp [he, h0]
+      simp [hfalse]
     · have hne : ¬∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ := fun h => hgood ⟨h0, h⟩
       have hf0 : ∀ y, bbsType2WinE P d x w₀ w₁ wi es j₀ e₀ y = false := fun _ => by
         dsimp only [bbsType2WinE]; simp [hne]
-      split_ifs <;> simp [PMF.map_apply, hf0]
+      split_ifs <;> simp [hf0]
 
 private theorem bbsRed_true_type2_step_at_j_sRaw_pt (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -4939,7 +4069,6 @@ private theorem bbsRed_true_type2_step_at_j_sRaw_pt (P : DecodablePairingGroupFa
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let params := bbsRedKeyParams P d w₀ w₁ wi
     (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
       if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then
@@ -4952,38 +4081,24 @@ private theorem bbsRed_true_type2_step_at_j_sRaw_pt (P : DecodablePairingGroupFa
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es
+            let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
             let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val)
               sRaw st
             bbsRedTrueTermR P d r x env (cont res.1) res.2) +
-        (q : ℝ≥0∞)⁻¹ +
-        if w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0 then (1 : ℝ≥0∞) else 0 := by
+        ((q : ℝ≥0∞)⁻¹ +
+          if w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0 then (1 : ℝ≥0∞) else 0) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q fVal hf φ params
-  have hsumInv : (∑ _e₀ : ZMod q, (q : ℝ≥0∞)⁻¹) = 1 := by
-    rw [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]
-    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hprime.elim.ne_zero)
-      (ENNReal.natCast_ne_top _)
+  intro q fVal hf params
   by_cases hW : w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0
-  · rw [ite_eq_left_iff.mpr (fun h => absurd hW h)]
-    have hle1 : (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-        if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then
-          let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
-            e₀.val, (sRaw : ZMod q).val⟩
-          let stNext := (e₀, encodeMsgVector m) :: bbsStateProj q st
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
-            (cont sig) stNext).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
-        else 0) ≤ 1 := by
-      calc (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * _)
-          ≤ ∑ _e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * 1 := by
-            refine Finset.sum_le_sum fun e₀ _ => mul_le_mul_of_nonneg_left ?_ zero_le
-            split_ifs
-            · exact PMF.coe_le_one _ true
-            · exact zero_le
-        _ = 1 := by simp only [mul_one, hsumInv]
-    exact hle1.trans le_add_self
-  · rw [ite_eq_right_iff.mpr (fun h => absurd h hW), add_zero]
+  · rw [ite_eq_left hW]
+    refine le_trans (Finset.sum_le_sum fun e₀ _ => mul_le_mul_of_nonneg_left (by
+      split_ifs
+      · exact PMF.coe_le_one _ true
+      · exact zero_le) zero_le) ?_
+    rw [show (∑ _e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * 1) = 1 by
+      simpa [ZMod.card] using uniform_sum_mul_const (α := ZMod q) 1]
+    exact le_add_self.trans le_add_self
+  · rw [ite_eq_right hW, add_zero]
     exact bbsRed_true_type2_at_j_sRaw_le P d r n qMax x j₀ w₀ w₁ wi es hGood m sRaw hW
       cont hcont st hlen hk
 
@@ -4999,7 +4114,6 @@ private theorem bbsRed_true_type2_step_at_j (P : DecodablePairingGroupFamily) (d
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let params := bbsRedKeyParams P d w₀ w₁ wi
     (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
       (((bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀) extQ
@@ -5009,90 +4123,56 @@ private theorem bbsRed_true_type2_step_at_j (P : DecodablePairingGroupFamily) (d
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es
+            let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
             (((ProbComp.eval (bbsRedHandler P r env extQ st)).bind fun (a, s₁) =>
               ProbOracleComp.runWith
                 (fun req s => ProbComp.eval (bbsRedHandler P r env req s))
                 (cont a) s₁).map fun ((mW, sW), _) =>
                   bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env (mW, sW))) true) +
         (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-  intro q fVal hf φ params
-  let gTape (e₀ : ZMod q) (sRaw : ℕ) : ℝ≥0∞ :=
+  intro q fVal hf params
+  let gTape (sRaw : ℕ) (e₀ : ZMod q) : ℝ≥0∞ :=
     if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then
       let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
         e₀.val, (sRaw : ZMod q).val⟩
-      let stNext := (e₀, encodeMsgVector m) :: bbsStateProj q st
       ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
-        (cont sig) stNext).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
+        (cont sig) ((e₀, encodeMsgVector m) :: bbsStateProj q st)).map
+        (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
     else 0
-  have hW_bound : (∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw *
-      if w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0 then (1 : ℝ≥0∞) else 0) ≤
-      (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    have hb := bbsRed_true_W_zero_le P n d w₀ w₁ wi m hw₁
-    dsimp only at hb
-    rw [pmf_map_eq_tsum_ite] at hb
-    refine (tsum_le_tsum fun sRaw => mul_le_mul_of_nonneg_left ?_ zero_le).trans hb
-    split_ifs with h1 h2
-    · exact le_rfl
-    · exact absurd (decide_eq_true h1).symm h2
-    · exact zero_le
-    · exact zero_le
   let termR (sRaw : ℕ) (b₀ : ZMod q) (bs : Fin r → ZMod q) (bg : ZMod q) : ℝ≥0∞ :=
-    let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-      (fun i => φ (bs i) (wi i)) es
-    let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val)
-      sRaw st
+    let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
+    let res := bbsRedHandlerPost P r env st.length (List.ofFn fun i : Fin r => (m i).val) sRaw st
     bbsRedTrueTermR P d r x env (cont res.1) res.2
-  calc (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          (((bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀) extQ
-              (bbsStateProj q st)).bind fun (a, s₁) =>
-            ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
-              (cont a) s₁).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true)
-      ≤ ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          ∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw * gTape e₀ sRaw :=
-        Finset.sum_le_sum fun e₀ _ => mul_le_mul_of_nonneg_left
-          (bbsRed_true_step_at_j_tape_le P d r n qMax x j₀ w₀ w₁ wi es extQ m hm cont st hlen
-            e₀) zero_le
-    _ = ∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw *
-          ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * gTape e₀ sRaw := by
-        simp only [← ENNReal.tsum_mul_left]
-        rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-        exact tsum_congr fun sRaw => by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun e₀ _ => mul_left_comm _ _ _
-    _ ≤ ∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw *
-          ((∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-              ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ * termR sRaw b₀ bs bg) +
-            (q : ℝ≥0∞)⁻¹ +
-            if w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0 then 1 else 0) :=
-        tsum_le_tsum fun sRaw => mul_le_mul_of_nonneg_left
-          (bbsRed_true_type2_step_at_j_sRaw_pt P d r n qMax x j₀ w₀ w₁ wi es hGood m cont
-            hcont st hlen hk sRaw) zero_le
-    _ ≤ (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-            ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-              ∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw * termR sRaw b₀ bs bg) +
-          (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-        simp_rw [mul_add]
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-        rw [ennreal_tsum_mul_sum3 (ProbComp.eval (P.G₀.sampleExp n d))
-          (fun _ : ZMod q => (q : ℝ≥0∞)⁻¹)
-          (fun _ : Fin r → ZMod q => (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹)
-          (fun _ : ZMod q => (q : ℝ≥0∞)⁻¹) termR]
-        calc _ + (q : ℝ≥0∞)⁻¹ + _
-            ≤ _ + (q : ℝ≥0∞)⁻¹ + ((q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) :=
-              add_le_add le_rfl hW_bound
-          _ = _ + (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-              rw [add_assoc _ (q : ℝ≥0∞)⁻¹, ← add_assoc (q : ℝ≥0∞)⁻¹ (q : ℝ≥0∞)⁻¹, ← two_mul]
-    _ = _ := by
-        congr 1
-        refine Finset.sum_congr rfl fun b₀ _ => congrArg _ (Finset.sum_congr rfl fun bs _ =>
-          congrArg _ (Finset.sum_congr rfl fun bg _ => congrArg _ ?_))
-        dsimp only [termR]
-        rw [eval_bbsRedHandler_some P r _ extQ st m hm, PMF.bind_map, PMF.map_bind,
-          PMF.bind_apply]; rfl
+  have h1 : (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * _) ≤
+      ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
+        ∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw * gTape sRaw e₀ :=
+    Finset.sum_le_sum fun e₀ _ => mul_le_mul_of_nonneg_left
+      (bbsRed_true_step_at_j_tape_le P d r n qMax x j₀ w₀ w₁ wi es extQ m hm cont st hlen e₀)
+      zero_le
+  have herr : (∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw *
+      ((q : ℝ≥0∞)⁻¹ + if w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0 then 1 else 0)) ≤
+      2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+    have hW := bbsRed_true_W_zero_le P n d w₀ w₁ wi m hw₁
+    dsimp only at hW
+    rw [Probability.PMF.map_apply_true] at hW
+    simp_rw [mul_add]
+    rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    have hW' : (∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw *
+        if w₀ + (sRaw : ZMod q) * w₁ + ∑ i : Fin r, m i * wi i = 0 then (1 : ℝ≥0∞) else 0) ≤
+        (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      simpa only [decide_eq_true_eq] using hW
+    exact (add_le_add le_rfl hW').trans_eq (by rw [← add_assoc, ← two_mul])
+  refine (h1.trans (ennreal_tsum_sum1_le_sum3_add (ProbComp.eval (P.G₀.sampleExp n d))
+    (fun _ => (q : ℝ≥0∞)⁻¹) (fun _ => (q : ℝ≥0∞)⁻¹)
+    (fun _ => (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹) (fun _ => (q : ℝ≥0∞)⁻¹) gTape termR _ _
+    (bbsRed_true_type2_step_at_j_sRaw_pt P d r n qMax x j₀ w₀ w₁ wi es hGood m cont hcont st
+      hlen hk)
+    herr)).trans_eq ?_
+  congr 1
+  refine Finset.sum_congr rfl fun b₀ _ => congrArg _ (Finset.sum_congr rfl fun bs _ =>
+    congrArg _ (Finset.sum_congr rfl fun bg _ => congrArg _ ?_))
+  dsimp only [termR]
+  rw [eval_bbsRedHandler_some P r _ extQ st m hm, PMF.bind_map, PMF.map_bind, PMF.bind_apply]; rfl
 
 private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r n qMax : ℕ) (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -5116,17 +4196,13 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
-            let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-            let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-            let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es
+            let hf := prod_ite_one_ne_zero j₀ x es hGood
+            let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
             bbsRedTrueTermR P d r x env (cont sig) st1) +
         (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) :
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let params := bbsRedKeyParams P d w₀ w₁ wi
     (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
       (((bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀) extQ
@@ -5136,8 +4212,7 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
           ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-              (fun i => φ (bs i) (wi i)) es
+            let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
             (((ProbComp.eval (bbsRedHandler P r env extQ st)).bind fun (a, s₁) =>
               ProbOracleComp.runWith
                 (fun req s => ProbComp.eval (bbsRedHandler P r env req s))
@@ -5146,12 +4221,11 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
         (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
-  intro q fVal hf φ params
+  intro q fVal hf params
   have hlen : st.length < qMax := hlt.trans j₀.isLt
   have hneJ : st.length ≠ j₀.val := Nat.ne_of_lt hlt
   let e := es ⟨st.length, hlen⟩
-  let mNats := List.ofFn fun i : Fin r => (m i).val
-  let st1 := (e.val, mNats) :: st
+  let st1 := (e.val, List.ofFn fun i : Fin r => (m i).val) :: st
   have hst1Proj : (e, encodeMsgVector m) :: bbsStateProj q st = bbsStateProj q st1 := by
     simp only [st1, bbsStateProj, List.map_cons, ZMod.natCast_zmod_val]; rfl
   have hstlen : (bbsStateProj q st).length < qMax := by simp [bbsStateProj, hlen]
@@ -5173,16 +4247,12 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
       dsimp only [bbsTapeWordOracle]; rw [hm]
       simp only [hstlen, ↓reduceDIte, Function.update_of_ne hneIdx, PMF.bind_map,
         Function.comp_def, PMF.map_bind, PMF.bind_apply]
-      have hidxEq : (⟨(bbsStateProj q st).length, hstlen⟩ : Fin qMax) = ⟨st.length, hlen⟩ :=
-        Fin.ext (by simp [bbsStateProj])
-      rw [hidxEq]
+      rw [show (⟨(bbsStateProj q st).length, hstlen⟩ : Fin qMax) = ⟨st.length, hlen⟩ from
+        Fin.ext (by simp [bbsStateProj])]
       refine tsum_congr fun sRaw => congrArg (_ * ·) ?_
-      split_ifs with hz
-      · exact absurd hz heNZ
-      · dsimp only [e]; rw [hw, hst1Proj]
+      simp [heNZ, e, hw, hst1Proj, q]
   have hR : ∀ b₀ bs bg,
-      let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀ (φ b₀ w₁) bs
-        (fun i => φ (bs i) (wi i)) es
+      let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
       (((ProbComp.eval (bbsRedHandler P r env extQ st)).bind fun (a, s₁) =>
         ProbOracleComp.runWith
           (fun req s => ProbComp.eval (bbsRedHandler P r env req s))
@@ -5194,20 +4264,16 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
         bbsRedTrueTermR P d r x env (cont sig) st1 :=
     fun b₀ bs bg => by
       dsimp only
-      rw [bbsRedEnv_true_step_ne_eval P r n d x j₀ bg b₀ w₀ w₁ bs wi es hGood extQ m hm
-        st hlen hneJ, PMF.bind_map, PMF.map_bind, PMF.bind_apply]
+      rw [bbsRedEnv_step_nonSpecial_eval P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es extQ m hm
+        st hlen (by simp [hneJ])
+        (by simpa [j₀.isLt] using bbsRedEnv_true_roots x j₀ es hGood st.length hlen hneJ),
+        PMF.bind_map, PMF.map_bind, PMF.bind_apply]
       rfl
   simp_rw [hL, hR]
-  rw [← ennreal_tsum_mul_sum1 (ProbComp.eval (P.G₀.sampleExp n d)) (fun _ => (q : ℝ≥0∞)⁻¹)]
-  refine (tsum_le_tsum fun sRaw => mul_le_mul_of_nonneg_left (ih sRaw) zero_le).trans_eq ?_
-  simp_rw [mul_add]
-  rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-    one_mul]
-  exact congrArg (· + (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)))
-    (ennreal_tsum_mul_sum3 (ProbComp.eval (P.G₀.sampleExp n d))
-      (fun _ : ZMod q => (q : ℝ≥0∞)⁻¹)
-      (fun _ : Fin r → ZMod q => (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹)
-      (fun _ : ZMod q => (q : ℝ≥0∞)⁻¹) _)
+  exact ennreal_tsum_sum1_le_sum3_add (ProbComp.eval (P.G₀.sampleExp n d))
+    (fun _ => (q : ℝ≥0∞)⁻¹) (fun _ => (q : ℝ≥0∞)⁻¹)
+    (fun _ => (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹) (fun _ => (q : ℝ≥0∞)⁻¹) _ _ _ _ ih
+    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
 
 private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r n qMax : ℕ) (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
@@ -5217,7 +4283,6 @@ private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.
     let q := P.G₀.order d
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
     let params := bbsRedKeyParams P d w₀ w₁ wi
     ∀ {k : ℕ} {prog : FunctionOracleComp Unit (List Bool × List Bool)}, prog.IsQueryBounded k →
       ∀ (st : List (ℕ × List ℕ)), st.length ≤ j₀.val → st.length + k ≤ qMax →
@@ -5229,8 +4294,7 @@ private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.
           (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
             ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
               ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-                let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w₀) b₀
-                  (φ b₀ w₁) bs (fun i => φ (bs i) (wi i)) es
+                let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w₀ w₁ bs wi es
                 bbsRedTrueTermR P d r x env prog st) +
             (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))
   | k, prog, hQ, st, hle, hk, hinv => by
@@ -5247,36 +4311,20 @@ private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.
             · have hnmem : e₀ ∉ (bbsStateProj (P.G₀.order d) st).map Prod.fst := fun hm => by
                 rcases (bbsTapeWord_queriedEs_iff es (bbsStateProj (P.G₀.order d) st)
                   (by simpa [bbsStateProj] using hinv) e₀).mp hm with ⟨k₀, hk₀, hke⟩
-                have hk₀ne : k₀ ≠ j₀ := fun h => by
-                  rw [h] at hk₀
-                  simp only [bbsStateProj, List.length_map] at hk₀
-                  omega
-                exact hall k₀ hk₀ne hke
+                exact hall k₀ (fun h => by
+                  rw [h] at hk₀; simp only [bbsStateProj, List.length_map] at hk₀; omega) hke
               simp [he, hnmem]
             · simp [hall]
           · simp [he]
       simp [ProbOracleComp.runWith_pure, hf]
     | liftBind q cont k hq ih =>
       rcases q with u | extQ
-      · have hR_step : ∀ env : BBSRedEnv P.toPairingGroupFamily,
-            bbsRedTrueTermR P d r x env (OracleComp.query (Sum.inl u) >>= cont) st =
-              ∑' v, (ProbComp.unifOracle u) v * bbsRedTrueTermR P d r x env (cont v) st :=
-          fun env => by
-            dsimp only [bbsRedTrueTermR]
-            simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
-              PMF.map_bind, PMF.bind_apply]
-        simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map_bind,
-          PMF.bind_apply]
-        simp_rw [← ProbOracleComp.runWith_eq_run_interpret, hR_step]
+      · simp only [bbsRedTrueTermR, ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm,
+          PMF.map_bind, PMF.bind_apply]
+        simp_rw [← ProbOracleComp.runWith_eq_run_interpret]
         simp only [Sum.elim_inl, add_zero] at hk
-        rw [← ennreal_tsum_mul_sum1 _ (fun _ => (P.G₀.order d : ℝ≥0∞)⁻¹)]
-        refine (tsum_le_tsum fun v =>
-          mul_le_mul_of_nonneg_left (ih v st hle hk hinv) zero_le).trans_eq ?_
-        simp_rw [mul_add]
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, ENNReal.tsum_mul_right, PMF.tsum_coe,
-          one_mul, one_mul]
-        exact congrArg (· + (2 * (P.G₀.order d : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)))
-          (ennreal_tsum_mul_sum3 _ _ _ _ _)
+        exact ennreal_tsum_sum1_le_sum3_add (ProbComp.unifOracle u) _ _ _ _ _ _ _ _
+          (fun v => ih v st hle hk hinv) (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
       · simp only [Sum.elim_inr] at hk
         cases hm : decodeMsgVector (P.G₀.order d) r extQ.2 with
         | none =>
@@ -5294,9 +4342,8 @@ private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.
           simp only [ProbOracleComp.runWith_eq_run_interpret] at hstep
           refine hstep.trans_eq ?_
           congr 1
-          refine Finset.sum_congr rfl fun b₀ _ => congrArg _ ?_
-          refine Finset.sum_congr rfl fun bs _ => congrArg _ ?_
-          refine Finset.sum_congr rfl fun bg _ => congrArg _ (hnone _ rfl).symm
+          exact Finset.sum_congr rfl fun _ _ => congrArg _ (Finset.sum_congr rfl fun _ _ =>
+            congrArg _ (Finset.sum_congr rfl fun _ _ => congrArg _ (hnone _ rfl).symm))
         | some msg =>
           have hR_step : ∀ env : BBSRedEnv P.toPairingGroupFamily,
               bbsRedTrueTermR P d r x env (OracleComp.query (Sum.inr extQ) >>= cont) st =
@@ -5319,59 +4366,34 @@ private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.
                 (List.ofFn fun i : Fin qMax => es i).take
                   (((es ⟨st.length, hlt.trans j₀.isLt⟩ |>.val,
                     List.ofFn fun i : Fin r => (msg i).val) :: st).length) := by
-              have hinv' := hinv
-              dsimp only [bbsStateProj] at hinv' ⊢
+              dsimp only [bbsStateProj] at hinv ⊢
               rw [List.map_cons, List.map_cons, List.reverse_cons, List.length_cons,
-                ZMod.natCast_zmod_val, hinv', List.take_succ_eq_append_getElem (by simp; omega)]
+                ZMod.natCast_zmod_val, hinv, List.take_succ_eq_append_getElem (by simp; omega)]
               simp
-            have hstep := bbsRed_true_type2_step_lt P d r n qMax x j₀ w₀ w₁ wi es hGood extQ msg
-              hm cont st hlt fun sRaw => ih _ _ hlt (by simp; omega) hinv1
             simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run, PMF.map_bind] using
-              hstep
+              bbsRed_true_type2_step_lt P d r n qMax x j₀ w₀ w₁ wi es hGood extQ msg hm cont st
+                hlt fun sRaw => ih _ _ hlt (by simp; omega) hinv1
           · simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run, PMF.map_bind] using
-              bbsRed_true_type2_step_at_j P d r n qMax x j₀ w₀ w₁ wi es hGood hw₁ extQ msg
-                hm cont hq st heq (by omega)
+              bbsRed_true_type2_step_at_j P d r n qMax x j₀ w₀ w₁ wi es hGood hw₁ extQ msg hm cont
+                hq st heq (by omega)
 
-private theorem bbsRed_true_w1Zero_prob_le {q r : ℕ} [Fact q.Prime] :
-    (∑ w : ZMod q × ZMod q × (Fin r → ZMod q),
-      (↑(Fintype.card (ZMod q × ZMod q × (Fin r → ZMod q))) : ℝ≥0∞)⁻¹ *
-        if w.2.1 = 0 then (1 : ℝ≥0∞) else 0) = (q : ℝ≥0∞)⁻¹ := by
-  have hne : ∀ (α : Type) [Fintype α] [Nonempty α],
-      (↑(Fintype.card α) : ℝ≥0∞) ≠ 0 ∧ (↑(Fintype.card α) : ℝ≥0∞) ≠ ⊤ := fun α =>
-    ⟨Nat.cast_ne_zero.mpr Fintype.card_ne_zero, ENNReal.natCast_ne_top _⟩
-  have hcard : (↑(Fintype.card (ZMod q × ZMod q × (Fin r → ZMod q))) : ℝ≥0∞)⁻¹ =
-      (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-        ((↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-          (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹) := by
-    simp only [Fintype.card_prod, Nat.cast_mul]
-    rw [ENNReal.mul_inv (Or.inl (hne (ZMod q)).1) (Or.inl (hne (ZMod q)).2)]
-    congr 1
-    exact ENNReal.mul_inv (Or.inl (hne (ZMod q)).1) (Or.inl (hne (ZMod q)).2)
-  have h2 : ∀ w₁ : ZMod q, (∑ _wi : Fin r → ZMod q,
-      (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ * (if w₁ = 0 then (1 : ℝ≥0∞) else 0)) =
-      if w₁ = 0 then 1 else 0 := fun _ => uniform_sum_mul_const _
-  have h3 : (∑ w₁ : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-      (if w₁ = 0 then (1 : ℝ≥0∞) else 0)) = (q : ℝ≥0∞)⁻¹ := by
-    rw [ZMod.card]
-    simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_eq' Finset.univ (0 : ZMod q),
-      Finset.mem_univ, ↓reduceIte]
-  rw [hcard, Fintype.sum_prod_type]
-  refine (Finset.sum_congr rfl fun _ _ => ?_).trans (uniform_sum_mul_const _)
-  rw [Fintype.sum_prod_type, ← h3, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun w₁ _ => ?_
-  calc (∑ _wi : Fin r → ZMod q,
-          (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-            ((↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-              (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹) *
-            if w₁ = 0 then (1 : ℝ≥0∞) else 0)
-      = (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-          ((↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-            ∑ _wi : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-              if w₁ = 0 then (1 : ℝ≥0∞) else 0) := by
-        simp only [mul_assoc, Finset.mul_sum]
-    _ = (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-          ((↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
-            if w₁ = 0 then (1 : ℝ≥0∞) else 0) := by rw [h2 w₁]
+private theorem bbsRed_true_w1Zero_prob_eq {q r : ℕ} [Fact q.Prime] :
+    (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+      if w.2.1 = 0 then (1 : ℝ≥0∞) else 0) = (q : ℝ≥0∞)⁻¹ := by
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero
+  rw [← Finset.mul_sum, Finset.sum_boole]
+  let e : (ZMod q × (Fin r → ZMod q)) ≃ {w : BBSKeyTuple q r // w.2.1 = 0} :=
+    ⟨fun p => ⟨(p.1, 0, p.2), rfl⟩, fun ⟨⟨w₀, _, wi⟩, _⟩ => (w₀, wi), fun _ => rfl,
+      fun ⟨⟨_, _, _⟩, h⟩ => Subtype.ext (by cases h; rfl)⟩
+  have hcard : (Finset.univ.filter fun w : BBSKeyTuple q r => w.2.1 = 0).card = q * q ^ r := by
+    rw [← Fintype.card_subtype, ← Fintype.card_congr e]; simp
+  rw [hcard]
+  simp only [BBSKeyTuple, Fintype.card_prod, Fintype.card_fun, ZMod.card, Fintype.card_fin,
+    Nat.cast_mul, Nat.cast_pow]
+  rw [ENNReal.mul_inv (Or.inl hq0) (Or.inl (ENNReal.natCast_ne_top q)), mul_assoc,
+    ENNReal.inv_mul_cancel (mul_ne_zero hq0 (pow_ne_zero _ hq0))
+      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
+        (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))), mul_one]
 
 private theorem bbsRed_true_type2_pt_split (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -5379,8 +4401,7 @@ private theorem bbsRed_true_type2_pt_split (P : DecodablePairingGroupFamily)
       (adversary n
         (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))).IsQueryBounded qMax)
     (x w₀ w₁ : ZMod (P.G₀.order d)) (wi : Fin r → ZMod (P.G₀.order d))
-    (es : Fin qMax → ZMod (P.G₀.order d))
-    (hInj : ∀ j k : Fin qMax, j ≠ k → es j ≠ es k) :
+    (es : Fin qMax → ZMod (P.G₀.order d)) (hInj : Function.Injective es) :
     let q := P.G₀.order d
     let params := bbsRedKeyParams P d w₀ w₁ wi
     let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
@@ -5394,52 +4415,29 @@ private theorem bbsRed_true_type2_pt_split (P : DecodablePairingGroupFamily)
             (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map
           (bbsType2WinE P d x w₀ w₁ wi es j₀ (es j₀))) true := by
   intro q params pkWord
-  let p := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
-    (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []
-  simp_rw [pmf_map_eq_tsum_ite]
-  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine tsum_le_tsum fun ((mW, sW), st) => ?_
-  by_cases hp : p ((mW, sW), st) = 0
-  · dsimp only [p] at hp
-    simp only [hp, zero_mul, zero_le]
-  · have hmem : ((mW, sW), st) ∈ p.support := (PMF.mem_support_iff p ((mW, sW), st)).mpr hp
-    have hinv := runWith_bbsTapeWord_tapeInv P n d r params x es (hQ w₀ w₁ x wi) [] (by simp)
-      rfl hmem
-    by_cases hwin : (isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&
-        bbsVectorVerify P d r pkWord mW sW &&
-        (bbsIsType1E q x sW (st.map Prod.fst) == false)) = true
-    · rw [ite_eq_left_iff.mpr (fun h => absurd hwin.symm h)]
-      simp only [Bool.and_eq_true, beq_iff_eq] at hwin
-      rcases hwin with ⟨⟨⟨hmv, hfresh⟩, hbv⟩, ht1f⟩
-      cases hdec : sigPayloadDecoder.decode sW with
-      | none =>
-        have ⟨_, _, hsigSome⟩ := bbsVectorVerify_decode_of_true P d r hbv
-        simp [hdec] at hsigSome
-      | some sigT =>
-        rcases sigT with ⟨aW, eNat, sNat⟩
-        dsimp only [bbsIsType1E] at ht1f
-        rw [hdec] at ht1f
-        simp only [decide_eq_false_iff_not, not_or, not_not] at ht1f
-        obtain ⟨j₀, _, hesj₀⟩ := (bbsTapeWord_queriedEs_iff es st hinv.2 (eNat : ZMod q)).mp ht1f.2
-        have ht1false : bbsIsType1E q x sW (st.map Prod.fst) = false := by
-          dsimp only [bbsIsType1E]; rw [hdec]; simp [ht1f]
-        have hwinJ : bbsType2WinE P d x w₀ w₁ wi es j₀ (es j₀) ((mW, sW), st) = true := by
-          simp only [bbsType2WinE, hdec, Option.elim_some]
-          rw [hmv, hfresh, hbv, ht1false, Bool.not_false, hesj₀, decide_eq_true rfl]
-          simp only [Bool.true_and, decide_eq_true_eq]
-          exact fun k hne => hesj₀ ▸ hInj k j₀ hne
-        refine le_trans ?_ (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_univ j₀))
-        simp [hwinJ]
-    · rw [ite_eq_right_iff.mpr (fun h => absurd h.symm hwin), mul_zero]
-      exact zero_le
+  refine Probability.PMF.map_true_le_sum _ Finset.univ fun ⟨⟨mW, sW⟩, st⟩ hmem hwin => ?_
+  have hinv := runWith_bbsTapeWord_tapeInv P n d r params x es (hQ w₀ w₁ x wi) [] (by simp) rfl hmem
+  simp only [Bool.and_eq_true, beq_iff_eq] at hwin
+  rcases hwin with ⟨⟨⟨hmv, hfresh⟩, hbv⟩, ht1f⟩
+  obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, _⟩ :=
+    bbsVectorVerify_unpack P d r (w₀ • P.G₀.generator d) (w₁ • P.G₀.generator d)
+      (fun i => wi i • P.G₀.generator d) (x • P.G₁.generator d) mW sW hbv
+  have hdec := sigPayloadDecoder.decode_enc ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩
+  have hmemE : eStar ∈ st.map Prod.fst := by
+    dsimp only [bbsIsType1E] at ht1f
+    rw [hdec] at ht1f
+    simp only [ZMod.natCast_zmod_val, decide_eq_false_iff_not, not_or, not_not] at ht1f
+    exact ht1f.2
+  obtain ⟨j₀, _, hesj₀⟩ := (bbsTapeWord_queriedEs_iff es st hinv.2 eStar).mp hmemE
+  refine ⟨j₀, Finset.mem_univ j₀, ?_⟩
+  simp only [bbsType2WinE, hdec, Option.elim_some, ZMod.natCast_zmod_val]
+  rw [hmv, hfresh, hbv, ht1f, Bool.not_false, hesj₀, decide_eq_true rfl]
+  simp only [Bool.true_and, decide_eq_true_eq]
+  exact fun k hne => hesj₀ ▸ hInj.ne hne
 
 private def bbsRedTrue6Equiv (q r : ℕ) :
-    ((ZMod q × ZMod q × (Fin r → ZMod q)) × ZMod q × (Fin r → ZMod q) × ZMod q) ≃
-      (ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)) where
-  toFun p := (p.2.2.2, p.1.1, p.2.1, p.1.2.1, p.2.2.1, p.1.2.2)
-  invFun p := ((p.2.1, p.2.2.2.1, p.2.2.2.2.2), p.2.2.1, p.2.2.2.2.1, p.1)
-  left_inv _ := rfl
-  right_inv _ := rfl
+    (BBSKeyTuple q r × ZMod q × (Fin r → ZMod q) × ZMod q) ≃ BBSMask6 q r :=
+  (Equiv.prodCongr (Equiv.refl _) (Equiv.prodAssoc _ _ _).symm).trans (bbsRedSplit6Equiv q r)
 
 private theorem bbsRed_true_branch_fiber_eq (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -5449,47 +4447,29 @@ private theorem bbsRed_true_branch_fiber_eq (P : DecodablePairingGroupFamily)
     let jStar : Fin (dyadicSize qMax) := Fin.castLE (lt_dyadicSize qMax).le j₀
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
-    let φ (b : ZMod q) := (bbsRedMaskBijection fVal b x hf).symm
-    ((PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-        (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-      let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
-      ((ProbOracleComp.runWith
-          (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-          (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-        fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true =
-    ∑ w : ZMod q × ZMod q × (Fin r → ZMod q),
-      (↑(Fintype.card (ZMod q × ZMod q × (Fin r → ZMod q))) : ℝ≥0∞)⁻¹ *
-        ∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
-            ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-              let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w.1) b₀
-                (φ b₀ w.2.1) bs (fun i => φ (bs i) (w.2.2 i)) es
-              bbsRedTrueTermR P d r x env
-                (adversary n (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2)))
-                [] := by
+    ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+      bbsRedRunGame P d r adversary x
+        (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) true =
+    ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+      ∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
+        ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
+          ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
+            let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w.1 w.2.1 bs w.2.2 es
+            bbsRedTrueTermR P d r x env
+              (adversary n (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2)))
+              [] := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q jStar fVal hf φ
+  intro q jStar fVal hf
   let eAll := (bbsRedTrue6Equiv q r).trans (bbsRedFalseFiberEquiv q r fVal x hf)
-  let T₃ := ZMod q × ZMod q × (Fin r → ZMod q)
-  let F : ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q) → PMF Bool :=
-    fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-      let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
-      ((ProbOracleComp.runWith
-          (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-          (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-        fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)
-  have hmap : ∀ (μ : PMF ((List Bool × List Bool) × List (ℕ × List ℕ)))
-      (f : List Bool × List Bool → Bool),
-      (μ.map Prod.fst).map f = μ.map fun ((mW, sW), _) => f (mW, sW) := fun μ f => by
-    rw [PMF.map_comp]
-    exact congrArg (fun g => μ.map g) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
-  have hrel : (PMF.uniformOfFintype _).bind F =
-      (PMF.uniformOfFintype T₃).bind fun w =>
+  have hrel :
+      ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+        bbsRedRunGame P d r adversary x
+          (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) =
+      (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun w =>
         (PMF.uniformOfFintype (ZMod q)).bind fun b₀ =>
           (PMF.uniformOfFintype (Fin r → ZMod q)).bind fun bs =>
             (PMF.uniformOfFintype (ZMod q)).bind fun bg =>
-              let env := bbsRedEnvOfVecs P r n d qMax x true j₀.val bg (φ bg w.1) b₀
-                (φ b₀ w.2.1) bs (fun i => φ (bs i) (w.2.2 i)) es
+              let env := bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w.1 w.2.1 bs w.2.2 es
               (ProbOracleComp.runWith
                 (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
                 (adversary n
@@ -5499,11 +4479,17 @@ private theorem bbsRed_true_branch_fiber_eq (P : DecodablePairingGroupFamily)
     relabel_uniform ← eAll with p
     rcases p with ⟨w, b₀, bs, bg⟩
     obtain ⟨_, _, hpk⟩ := bbsRedEnv_true_params P r n d x j₀ bg b₀ w.1 w.2.1 bs w.2.2 es hGood
-    dsimp only [F, eAll, bbsRedTrue6Equiv, bbsRedFalseFiberEquiv,
-      Equiv.trans_apply, Equiv.coe_fn_mk]
-    have hjv : jStar.val = j₀.val := rfl
-    rw [hjv, hpk, hmap]
-  change ((PMF.uniformOfFintype _).bind F) true = _
+    dsimp only [bbsRedRunGame, eAll, bbsRedTrue6Equiv, bbsRedSplit6Equiv, bbsRedFalseFiberEquiv,
+      Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Equiv.prodAssoc_symm_apply,
+      Equiv.coe_fn_mk]
+    change ((ProbOracleComp.runWith
+        (fun req st => ProbComp.eval (bbsRedHandler P r
+          (bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w.1 w.2.1 bs w.2.2 es) req st))
+        (adversary n (encProd P.G₀.encDesc encBits
+          (d, (bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ w.1 w.2.1 bs w.2.2 es).pre.pkWord)))
+        []).map Prod.fst).map _ = _
+    rw [hpk, PMF.map_comp]
+    exact congrArg (PMF.map · _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
   rw [hrel]
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, ZMod.card]
   rfl
@@ -5512,9 +4498,8 @@ private theorem bbsRed_true_avg_type2_swap (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax) :
     let q := P.G₀.order d
-    let T₃ := ZMod q × ZMod q × (Fin r → ZMod q)
     (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-      ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
+      ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
         if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
           ((ProbOracleComp.runWith
             (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
@@ -5523,7 +4508,7 @@ private theorem bbsRed_true_avg_type2_swap (P : DecodablePairingGroupFamily)
             (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
         else 0) =
     ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-      ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
+      ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
         ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
           if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
             ((ProbOracleComp.runWith
@@ -5534,86 +4519,53 @@ private theorem bbsRed_true_avg_type2_swap (P : DecodablePairingGroupFamily)
               (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ e₀)) true
           else 0 := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q T₃
-  have hwinEq : ∀ (w : T₃) (es : Fin qMax → ZMod q) (e₀ : ZMod q),
+  intro q
+  let term (w : BBSKeyTuple q r) (es : Fin qMax → ZMod q) : ℝ≥0∞ :=
+    if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
+      ((ProbOracleComp.runWith
+          (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
+          (adversary n (encProd P.G₀.encDesc encBits
+            (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
+        (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
+    else 0
+  have hwinEq : ∀ (w : BBSKeyTuple q r) (es : Fin qMax → ZMod q) (e₀ : ZMod q),
       bbsType2WinE P d x w.1 w.2.1 w.2.2 (Function.update es j₀ e₀) j₀ e₀ =
         bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ e₀ := fun w es e₀ => by
     ext ⟨⟨mW, sW⟩, st⟩
     simp only [bbsType2WinE]
     congr 1
     exact decide_eq_decide.mpr (forall₂_congr fun k hk => by simp [Function.update_of_ne hk])
-  calc (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-        ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-          if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-            ((ProbOracleComp.runWith
-              (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-              (adversary n
-                (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-              (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
-          else 0)
-      = ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-          ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-            if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-              ((ProbOracleComp.runWith
-                (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-                (adversary n
-                  (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-                (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
-            else 0 := by
-        simp_rw [Finset.mul_sum]; rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => ?_
-        rw [mul_left_comm]
-    _ = ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-          ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-            ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-              if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-                ((ProbOracleComp.runWith
-                  (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
-                    (Function.update es j₀ e₀))
-                  (adversary n
-                    (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-                  (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ e₀)) true
-              else 0 := by
-        refine Finset.sum_congr rfl fun w _ => ?_; congr 1
-        have hupd (f : (Fin qMax → ZMod q) → ℝ≥0∞) :
-            (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ * f es) =
-              ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-                ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * f (Function.update es j₀ e₀) := by
-          have hu := Probability.PMF.uniformOfFintype_update (γ := ZMod q) j₀
-          calc (∑ es, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ * f es)
-              = ∑ es, ((PMF.uniformOfFintype (Fin qMax → ZMod q)) es) * f es := by
-                  simp [PMF.uniformOfFintype_apply]
-            _ = ∑ es, (((PMF.uniformOfFintype (ZMod q)).bind fun e₀ =>
-                  (PMF.uniformOfFintype (Fin qMax → ZMod q)).map
-                    (fun es' => Function.update es' j₀ e₀)) es) * f es := by
-                  simp_rw [hu]
-            _ = ∑ es', (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-                  ∑ e₀, (q : ℝ≥0∞)⁻¹ * f (Function.update es' j₀ e₀) := by
-                  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply,
-                    tsum_fintype, ZMod.card, mul_assoc, Finset.sum_mul, Finset.mul_sum, mul_ite,
-                    mul_zero, ite_mul, zero_mul]
-                  rw [Finset.sum_comm]
-                  conv_lhs =>
-                    arg 2; ext e₀
-                    rw [Finset.sum_comm]
-                    arg 2; ext es'
-                    rw [Finset.sum_ite_eq']
-                    simp only [Finset.mem_univ, ↓reduceIte]
-                  rw [Finset.sum_comm]
-                  refine Finset.sum_congr rfl fun es' _ => ?_
-                  exact Finset.sum_congr rfl fun e₀ _ => mul_left_comm _ _ _
-        rw [hupd]
-        refine Finset.sum_congr rfl fun es _ => ?_; congr 1
-        refine Finset.sum_congr rfl fun e₀ _ => ?_; congr 1
-        have hge : (∀ k : Fin qMax, k ≠ j₀ → x + Function.update es j₀ e₀ k ≠ 0) ↔
-            (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) :=
-          forall₂_congr fun k hk => by simp [Function.update_of_ne hk]
-        simp only [hge, Function.update_self, hwinEq]
-    _ = _ := by
-        simp_rw [Finset.mul_sum]; rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-          Finset.sum_congr rfl fun _ _ => ?_
-        rw [mul_left_comm]
+  have htermUpd : ∀ (w : BBSKeyTuple q r) (es : Fin qMax → ZMod q) (e₀ : ZMod q),
+      term w (Function.update es j₀ e₀) =
+        if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
+          ((ProbOracleComp.runWith
+            (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
+              (Function.update es j₀ e₀))
+            (adversary n (encProd P.G₀.encDesc encBits
+              (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
+            (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ e₀)) true
+        else 0 := fun w es e₀ => by
+    have hge : (∀ k : Fin qMax, k ≠ j₀ → x + Function.update es j₀ e₀ k ≠ 0) ↔
+        (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) :=
+      forall₂_congr fun k hk => by simp [Function.update_of_ne hk]
+    simp only [term, hge, Function.update_self, hwinEq]
+  change (∑ es, _ * ∑ w, _ * term w es) = _
+  rw [show (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+      ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ * term w es) =
+      ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+        ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ * term w es by
+    simp_rw [Finset.mul_sum]; rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _]
+  trans (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+      ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+        ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ * term w (Function.update es j₀ e₀))
+  · refine Finset.sum_congr rfl fun w _ => congrArg _ ?_
+    rw [uniform_pi_update_sum_eq j₀]
+    simp only [ZMod.card]
+  · simp_rw [htermUpd, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+      Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _
 
 private theorem bbsRed_true_avg_type2_j_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -5624,79 +4576,53 @@ private theorem bbsRed_true_avg_type2_j_le (P : DecodablePairingGroupFamily)
     let q := P.G₀.order d
     let jStar : Fin (dyadicSize qMax) := Fin.castLE (lt_dyadicSize qMax).le j₀
     (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-      ∑ w : ZMod q × ZMod q × (Fin r → ZMod q),
-        (↑(Fintype.card (ZMod q × ZMod q × (Fin r → ZMod q))) : ℝ≥0∞)⁻¹ *
-          if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-            ((ProbOracleComp.runWith
-              (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-              (adversary n
-                (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-              (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
-          else 0) ≤
-      (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-        ((PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-            (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-          let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
+      ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+        if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
           ((ProbOracleComp.runWith
-              (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-              (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-            fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true) +
+            (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
+            (adversary n
+              (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
+            (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
+        else 0) ≤
+      (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+        ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+          bbsRedRunGame P d r adversary x
+            (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) true) +
       (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q jStar
   rw [bbsRed_true_avg_type2_swap P d r n qMax adversary x j₀]
   have hinner : ∀ es : Fin qMax → ZMod q,
-      (∑ w : ZMod q × ZMod q × (Fin r → ZMod q),
-        (↑(Fintype.card (ZMod q × ZMod q × (Fin r → ZMod q))) : ℝ≥0∞)⁻¹ *
-          ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-            if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-              ((ProbOracleComp.runWith
-                (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
-                  (Function.update es j₀ e₀))
-                (adversary n
-                  (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
-                (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ e₀)) true
-            else 0) ≤
-        ((PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-            (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-          let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
-          ((ProbOracleComp.runWith
-              (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-              (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-            fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true +
-        (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-    intro es
-    by_cases hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0
-    · rw [bbsRed_true_branch_fiber_eq P d r n qMax adversary x j₀ es hGood]
-      rw [← uniform_sum_mul_const (α := ZMod q × ZMod q × (Fin r → ZMod q))
-        (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)),
-        ← Finset.sum_add_distrib]
-      refine Finset.sum_le_sum fun w _ => ?_
-      rw [← mul_add]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      by_cases hw₁ : w.2.1 ≠ 0
-      · simp_rw [ite_eq_left_iff.mpr fun h => absurd (And.intro hw₁ hGood) h]
-        exact bbsRed_true_type2_j_le P d r n qMax x j₀ w.1 w.2.1 w.2.2 es hGood hw₁
-          (hQ w.1 w.2.1 x w.2.2) [] (by simp) (by simp) (by simp [bbsStateProj])
-      · simp only [hw₁, false_and, ↓reduceIte, mul_zero, Finset.sum_const_zero]
-        exact zero_le
-    · simp only [hGood, and_false, ↓reduceIte, mul_zero, Finset.sum_const_zero]
-      exact zero_le
-  calc _
-      ≤ ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-          (((PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-              (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-            let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
+      (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+        ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
+          if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
             ((ProbOracleComp.runWith
-                (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-                (adversary n
-                  (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-              fun forged =>
-                bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true +
-          (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) :=
-        Finset.sum_le_sum fun es _ => mul_le_mul_of_nonneg_left (hinner es) zero_le
-    _ = _ := by
-        simp_rw [mul_add, Finset.sum_add_distrib, uniform_sum_mul_const]
+              (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
+                (Function.update es j₀ e₀))
+              (adversary n
+                (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
+              (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ e₀)) true
+          else 0) ≤
+        ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+          bbsRedRunGame P d r adversary x
+            (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) true +
+        (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := fun es => by
+    by_cases hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0
+    · rw [bbsRed_true_branch_fiber_eq P d r n qMax adversary x j₀ es hGood,
+        ← uniform_sum_mul_const (α := BBSKeyTuple q r)
+          (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)),
+        ← Finset.sum_add_distrib]
+      refine Finset.sum_le_sum fun w _ => by
+        rw [← mul_add]; refine mul_le_mul_of_nonneg_left ?_ zero_le
+        by_cases hw₁ : w.2.1 ≠ 0
+        · simp_rw [ite_eq_left_iff.mpr fun h => absurd (And.intro hw₁ hGood) h]
+          exact bbsRed_true_type2_j_le P d r n qMax x j₀ w.1 w.2.1 w.2.2 es hGood hw₁
+            (hQ w.1 w.2.1 x w.2.2) [] (by simp) (by simp) (by simp [bbsStateProj])
+        · simp [hw₁]
+    · simp [hGood]
+  refine (Finset.sum_le_sum fun es _ => mul_le_mul_of_nonneg_left (hinner es) zero_le).trans_eq ?_
+  simp only [mul_add, Finset.sum_add_distrib]
+  rw [uniform_sum_mul_const, uniform_sum_mul_const]
 
 private theorem bbsRed_true_avg_type2_inner_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
@@ -5705,10 +4631,8 @@ private theorem bbsRed_true_avg_type2_inner_le (P : DecodablePairingGroupFamily)
         (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))).IsQueryBounded qMax)
     (x : ZMod (P.G₀.order d)) :
     let q := P.G₀.order d
-    let T₃ := ZMod q × ZMod q × (Fin r → ZMod q)
-    let T₆ := ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)
     (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-      ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
+      ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
         ∑ j₀ : Fin qMax, if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
           ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
               (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
@@ -5719,69 +4643,40 @@ private theorem bbsRed_true_avg_type2_inner_le (P : DecodablePairingGroupFamily)
         (∑ jStar : Fin (dyadicSize qMax),
           (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
             ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-              ((PMF.uniformOfFintype T₆).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-                let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
-                ((ProbOracleComp.runWith
-                    (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-                    (adversary n
-                      (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-                  fun forged =>
-                    bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true) +
+              ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+                bbsRedRunGame P d r adversary x
+                  (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) true) +
         (qMax : ℝ≥0∞) * (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-  intro q T₃ T₆
-  let g (w : T₃) (es : Fin qMax → ZMod q) (j₀ : Fin qMax) : ℝ≥0∞ :=
+  intro q
+  let g (w : BBSKeyTuple q r) (es : Fin qMax → ZMod q) (j₀ : Fin qMax) : ℝ≥0∞ :=
     if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
       ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
           (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
           (adversary n
             (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
         (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true else 0
-  have hcomm : (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-        ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ * ∑ j₀ : Fin qMax, g w es j₀) =
-      ∑ j₀ : Fin qMax, ∑ es : Fin qMax → ZMod q,
-        (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-          ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ * g w es j₀ := by
-    simp_rw [Finset.mul_sum]
-    calc (∑ es : Fin qMax → ZMod q, ∑ w : T₃, ∑ j₀ : Fin qMax,
-            (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-              ((↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ * g w es j₀))
-        = ∑ es : Fin qMax → ZMod q, ∑ j₀ : Fin qMax, ∑ w : T₃,
-            (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-              ((↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ * g w es j₀) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ j₀ : Fin qMax, ∑ es : Fin qMax → ZMod q, ∑ w : T₃,
-            (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-              ((↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ * g w es j₀) := Finset.sum_comm
-  change (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-    ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ * ∑ j₀ : Fin qMax, g w es j₀) ≤ _
-  rw [hcomm]
-  have hsum : (∑ j₀ : Fin qMax, ∑ es : Fin qMax → ZMod q,
-        (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-          ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ * g w es j₀) ≤
-      (∑ j₀ : Fin qMax, ∑ es : Fin qMax → ZMod q,
-        (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-          ((PMF.uniformOfFintype T₆).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-            let env := bbsRedEnvOfVecs P r n d qMax x true
-              ((Fin.castLE (lt_dyadicSize qMax).le j₀).val) bg gg b₀ g₀Exp bs gs es
-            ((ProbOracleComp.runWith
-                (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-                (adversary n
-                  (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-              fun forged =>
-                bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true) +
-        (qMax : ℝ≥0∞) * (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-    refine le_trans (Finset.sum_le_sum fun j₀ _ =>
-      bbsRed_true_avg_type2_j_le P d r n qMax adversary hQ x j₀) ?_
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
-  refine hsum.trans (add_le_add ?_ le_rfl)
   let fB (jStar : Fin (dyadicSize qMax)) : ℝ≥0∞ :=
     ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-      ((PMF.uniformOfFintype T₆).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-        let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
-        ((ProbOracleComp.runWith
-            (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-            (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-          fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true
+      ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+        bbsRedRunGame P d r adversary x
+          (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) true
+  have hcomm : (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+        ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+          ∑ j₀ : Fin qMax, g w es j₀) =
+      ∑ j₀ : Fin qMax, ∑ es : Fin qMax → ZMod q,
+        (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+          ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ * g w es j₀ := by
+    simp_rw [Finset.mul_sum]
+    rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
+  change (∑ es, _ * ∑ w, _ * ∑ j₀, g w es j₀) ≤ _
+  rw [hcomm]
+  have hsum : (∑ j₀ : Fin qMax, ∑ es, _ * ∑ w, _ * g w es j₀) ≤
+      (∑ j₀ : Fin qMax, fB (Fin.castLE (lt_dyadicSize qMax).le j₀)) +
+        (qMax : ℝ≥0∞) * (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) :=
+    (Finset.sum_le_sum fun j₀ _ =>
+      bbsRed_true_avg_type2_j_le P d r n qMax adversary hQ x j₀).trans_eq
+      (by rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_fin, nsmul_eq_mul])
+  refine hsum.trans (add_le_add ?_ le_rfl)
   let ι : Fin qMax ↪ Fin (dyadicSize qMax) :=
     ⟨Fin.castLE (lt_dyadicSize qMax).le, fun _ _ h => Fin.ext (by simpa using congrArg Fin.val h)⟩
   calc (∑ j₀ : Fin qMax, fB (ι j₀))
@@ -5790,39 +4685,27 @@ private theorem bbsRed_true_avg_type2_inner_le (P : DecodablePairingGroupFamily)
     _ ≤ ∑ jStar : Fin (dyadicSize qMax), fB jStar :=
         Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le
     _ = (dyadicSize qMax : ℝ≥0∞) *
-          ∑ jStar : Fin (dyadicSize qMax), (dyadicSize qMax : ℝ≥0∞)⁻¹ * fB jStar := by
+          ∑ jStar : Fin (dyadicSize qMax), (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
+            fB jStar := by
         rw [Finset.mul_sum]
         refine Finset.sum_congr rfl fun jStar _ => ?_
-        rw [← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos qMax).ne')
-          (ENNReal.natCast_ne_top _), one_mul]
-    _ = _ := by simp [Fintype.card_fin, fB]
+        rw [Fintype.card_fin, ← mul_assoc,
+          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos qMax).ne')
+            (ENNReal.natCast_ne_top _), one_mul]
 
 private theorem bbsRed_true_branch_sum_eq (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger) :
     let q := P.G₀.order d
-    let T₆ := ZMod q × ZMod q × ZMod q × ZMod q × (Fin r → ZMod q) × (Fin r → ZMod q)
     (bbsQsdhIdealVecBranch P r n d qMax adversary true) true =
       ∑ x : ZMod q, (q : ℝ≥0∞)⁻¹ * ∑ jStar : Fin (dyadicSize qMax),
         (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
           ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-            ((PMF.uniformOfFintype T₆).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-              let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
-              ((ProbOracleComp.runWith
-                  (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-                  (adversary n
-                    (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-                fun forged =>
-                  bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true := by
-  intro q T₆
+            ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+              bbsRedRunGame P d r adversary x
+                (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) true := by
+  intro q
   rw [bbsQsdhIdealVecBranch_eq_es_bind]
-  rw [PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_apply, tsum_fintype, ZMod.card]
-  refine Finset.sum_congr rfl fun x _ => ?_; congr 1
-  rw [PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_apply, tsum_fintype]
-  refine Finset.sum_congr rfl fun jStar _ => ?_; congr 1
-  rw [PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_apply, tsum_fintype]
+  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, ZMod.card]
   rfl
 
 private theorem bbsRed_true_pt_win_le (P : DecodablePairingGroupFamily)
@@ -5831,7 +4714,7 @@ private theorem bbsRed_true_pt_win_le (P : DecodablePairingGroupFamily)
       (adversary n
         (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))).IsQueryBounded qMax)
     (x : ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
-    (w : ZMod (P.G₀.order d) × ZMod (P.G₀.order d) × (Fin r → ZMod (P.G₀.order d))) :
+    (w : BBSKeyTuple (P.G₀.order d) r) :
     let q := P.G₀.order d
     ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
         (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
@@ -5849,19 +4732,17 @@ private theorem bbsRed_true_pt_win_le (P : DecodablePairingGroupFamily)
             (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true else 0) +
         (if w.2.1 = 0 then (1 : ℝ≥0∞) else 0) +
         (if ∀ j : Fin qMax, x + es j ≠ 0 then (0 : ℝ≥0∞) else 1) +
-        (if ∀ j k : Fin qMax, j ≠ k → es j ≠ es k then (0 : ℝ≥0∞) else 1) := by
+        (if Function.Injective es then (0 : ℝ≥0∞) else 1) := by
   intro q
   by_cases hw1 : w.2.1 = 0
   · rw [ite_eq_left hw1]
     exact (PMF.coe_le_one _ true).trans (le_add_self.trans (le_self_add.trans le_self_add))
   · by_cases hbg : ∀ j : Fin qMax, x + es j ≠ 0
-    · by_cases hinj : ∀ j k : Fin qMax, j ≠ k → es j ≠ es k
-      · refine le_trans (bbsRed_true_type2_pt_split P d r n qMax adversary hQ x w.1 w.2.1
-          w.2.2 es hinj) ?_
-        have hcond : ∀ j₀ : Fin qMax, w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) :=
-          fun _ => ⟨hw1, fun k _ => hbg k⟩
+    · by_cases hinj : Function.Injective es
+      · refine (bbsRed_true_type2_pt_split P d r n qMax adversary hQ x w.1 w.2.1 w.2.2 es
+          hinj).trans ?_
         rw [ite_eq_right hw1, ite_eq_left hbg, ite_eq_left hinj, add_zero, add_zero, add_zero]
-        exact Finset.sum_le_sum fun j₀ _ => by rw [ite_eq_left (hcond j₀)]
+        exact Finset.sum_le_sum fun j₀ _ => by rw [ite_eq_left ⟨hw1, fun k _ => hbg k⟩]
       · rw [ite_eq_right hinj]; exact (PMF.coe_le_one _ true).trans le_add_self
     · rw [ite_eq_right hbg]
       exact (PMF.coe_le_one _ true).trans (le_add_self.trans le_self_add)
@@ -5878,7 +4759,6 @@ private theorem bbsRed_true_avg_type2_le (P : DecodablePairingGroupFamily)
           (qMax : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q
-  let T₃ := ZMod q × ZMod q × (Fin r → ZMod q)
   rw [bbsRed_evalType_pmf_eq P d r n qMax adversary hQ false]
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype]
   let errConst : ℝ≥0∞ := (qMax : ℝ≥0∞) * (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))
@@ -5887,209 +4767,131 @@ private theorem bbsRed_true_avg_type2_le (P : DecodablePairingGroupFamily)
       if ∀ j : Fin qMax, x + es j ≠ 0 then (0 : ℝ≥0∞) else 1
   let esInjInner : ℝ≥0∞ :=
     ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-      if ∀ j k : Fin qMax, j ≠ k → es j ≠ es k then (0 : ℝ≥0∞) else 1
+      if Function.Injective es then (0 : ℝ≥0∞) else 1
   let branchInner (x : ZMod q) : ℝ≥0∞ :=
-    ∑ jStar : Fin (dyadicSize qMax),
-      (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
-        ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-          ((PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q ×
-              (Fin r → ZMod q) × (Fin r → ZMod q))).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
-            let env := bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es
-            ((ProbOracleComp.runWith
-                (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
-                (adversary n
-                  (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map Prod.fst).map
-              fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)) true
+    ∑ jStar : Fin (dyadicSize qMax), (↑(Fintype.card (Fin (dyadicSize qMax))) : ℝ≥0∞)⁻¹ *
+      ∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
+        ((PMF.uniformOfFintype (BBSMask6 q r)).bind fun (bg, gg, b₀, g₀Exp, bs, gs) =>
+          bbsRedRunGame P d r adversary x
+            (bbsRedEnvOfVecs P r n d qMax x true jStar.val bg gg b₀ g₀Exp bs gs es)) true
   have houter : ∀ x : ZMod q,
       (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
-        ∑ w : T₃, (↑(Fintype.card T₃) : ℝ≥0∞)⁻¹ *
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
-              (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
-              (adversary n
-                (encProd P.G₀.encDesc encBits
-                  (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map fun ((mW, sW), st) =>
+        ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
+          ((ProbOracleComp.runWith
+              (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
+              (adversary n (encProd P.G₀.encDesc encBits
+                (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map fun ((mW, sW), st) =>
             isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&
               bbsVectorVerify P d r (bbsRedKeyPK P d w.1 w.2.1 x w.2.2) mW sW &&
               (bbsIsType1E q x sW (st.map Prod.fst) == false)) true) ≤
       (dyadicSize qMax : ℝ≥0∞) * branchInner x + errConst + (q : ℝ≥0∞)⁻¹ +
         badGoodInner x + esInjInner := fun x => by
-    refine le_trans (Finset.sum_le_sum fun es _ => mul_le_mul_of_nonneg_left
+    refine (Finset.sum_le_sum fun es _ => mul_le_mul_of_nonneg_left
       (Finset.sum_le_sum fun w _ => mul_le_mul_of_nonneg_left
-        (bbsRed_true_pt_win_le P d r n qMax adversary hQ x es w) zero_le) zero_le) ?_
-    simp only [mul_add, Finset.sum_add_distrib, uniform_sum_mul_const]
-    exact add_le_add (add_le_add (add_le_add (bbsRed_true_avg_type2_inner_le P d r n qMax
-      adversary hQ x) (le_of_eq bbsRed_true_w1Zero_prob_le)) le_rfl) le_rfl
-  refine le_trans (Finset.sum_le_sum fun x _ =>
-    mul_le_mul_of_nonneg_left (houter x) zero_le) ?_
+        (bbsRed_true_pt_win_le P d r n qMax adversary hQ x es w) zero_le) zero_le).trans ?_
+    simp only [mul_add, Finset.sum_add_distrib]
+    refine add_le_add (add_le_add (add_le_add
+      (bbsRed_true_avg_type2_inner_le P d r n qMax adversary hQ x) ?_) ?_) ?_
+    · rw [uniform_sum_mul_const, bbsRed_true_w1Zero_prob_eq]
+    · exact le_of_eq (Finset.sum_congr rfl fun es _ => congrArg _ (uniform_sum_mul_const _))
+    · exact le_of_eq (Finset.sum_congr rfl fun es _ => congrArg _ (uniform_sum_mul_const _))
+  refine (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (houter x) zero_le).trans ?_
   simp only [mul_add, Finset.sum_add_distrib]
+  rw [uniform_sum_mul_const, uniform_sum_mul_const, uniform_sum_mul_const]
   have hbr : (∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ *
         ((dyadicSize qMax : ℝ≥0∞) * branchInner x)) =
       (dyadicSize qMax : ℝ≥0∞) * (bbsQsdhIdealVecBranch P r n d qMax adversary true) true := by
     rw [bbsRed_true_branch_sum_eq P d r n qMax adversary, Finset.mul_sum]
     exact Finset.sum_congr rfl fun x _ => by rw [ZMod.card, mul_left_comm]
   have hbg : (∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ * badGoodInner x) ≤
-      (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-    refine uniform_sum_mul_le _ _ fun x => ?_
-    refine le_trans ?_ (bbsRed_uniform_badGood_le qMax x)
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-    refine Finset.sum_le_sum fun es _ => ?_
-    by_cases h : ∀ j : Fin qMax, x + es j ≠ 0
-    · simp [h]
-    · have h' : ∃ j : Fin qMax, x + es j = 0 := by_contra fun hn => h fun j hj => hn ⟨j, hj⟩
-      simp [h, h']
+      (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ :=
+    uniform_sum_mul_le _ _ fun x => bbsRed_badGood_avg_es_le qMax x
   have hinjInner : esInjInner ≤ ((qMax * qMax : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
     have hmeas : esInjInner =
         (PMF.uniformOfFintype (Fin qMax → ZMod q)).toOuterMeasure
           {es : Fin qMax → ZMod q | ¬ Function.Injective es} := by
       rw [PMF.toOuterMeasure_apply, tsum_fintype]
       refine Finset.sum_congr rfl fun es _ => ?_
-      rw [Set.indicator_apply, PMF.uniformOfFintype_apply]
-      have hiff : (∀ j k : Fin qMax, j ≠ k → es j ≠ es k) ↔ Function.Injective es :=
-        ⟨fun h j k heq => by_contra fun hne => h j k hne heq,
-         fun hinj j k hne heq => hne (hinj heq)⟩
-      by_cases hinj : Function.Injective es
-      · simp [hiff, hinj]
-      · simp [hiff, hinj, Fintype.card_fin, ZMod.card]
+      by_cases h : Function.Injective es <;>
+        simp [PMF.uniformOfFintype_apply, h]
     have hle := Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le (Fin qMax) (ZMod q)
     simp only [Fintype.card_fin, ZMod.card, div_eq_mul_inv] at hle
     have hch : qMax.choose 2 ≤ qMax * qMax := by
       rw [Nat.choose_two_right]
       exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left qMax (Nat.sub_le _ _))
     exact hmeas ▸ hle.trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hch) zero_le)
-  have hinjB : (∑ x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ * esInjInner) ≤
-      ((qMax * qMax : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ :=
-    uniform_sum_mul_le _ _ fun _ => hinjInner
-  have hsum1 : ∀ c : ℝ≥0∞, (∑ _x : ZMod q, (↑(Fintype.card (ZMod q)) : ℝ≥0∞)⁻¹ * c) = c :=
-    fun c => uniform_sum_mul_const (α := ZMod q) c
-  conv_lhs => rw [hbr, hsum1, hsum1]
+  rw [hbr]
+  refine (add_le_add (add_le_add le_rfl hbg) hinjInner).trans_eq ?_
   dsimp only [errConst]
-  have hcoeff : (qMax : ℝ≥0∞) * (2 * (q : ℝ≥0∞)⁻¹ + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) +
-      ((q : ℝ≥0∞)⁻¹ + ((qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
-        ((qMax * qMax : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹)) =
-      ((qMax * qMax + 3 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
-        (qMax : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]; ring
-  refine le_trans (add_le_add (add_le_add le_rfl hbg) hinjB) ?_
-  rw [← hcoeff]
-  simp only [add_assoc]
-  exact le_rfl
-
-private theorem succProbability_type2_le_branchTrue (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
-    (hQ : ∀ (w₀ w₁ x : ZMod (P.G₀.order d)) (wi : Fin r → ZMod (P.G₀.order d)),
-      (adversary n
-        (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))).IsQueryBounded qMax) :
-    let q := P.G₀.order d
-    (Game.succProbability (bbsUniformWordGameType P d r adversary n false) : ℝ) ≤
-      (dyadicSize qMax : ℝ) *
-        (Game.succProbability (bbsQsdhIdealVecBranch P r n d qMax adversary true) : ℝ) +
-        ((qMax * qMax + 3 * qMax + 1 : ℕ) : ℝ) / q + (qMax : ℝ) / 2 ^ n := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q
-  have _hinvNe : ((P.G₀.order d : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hprime.elim.ne_zero)
-  have hle := bbsRed_true_avg_type2_le P d r n qMax adversary hQ
-  dsimp only at hle
-  rw [← Game.coe_succProbability_ennreal, ← Game.coe_succProbability_ennreal] at hle
-  ennreal_to_real at hle
-  rw [add_assoc]
-  refine hle.trans_eq ?_
-  congr 1
-  dsimp only [q]
-  rw [div_eq_mul_inv, div_eq_mul_inv]
-  push_cast
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
   ring
 
-private theorem succProbability_le_of_closeTo {g₁ g₂ : Game} {ε : ℝ≥0}
-    (h : CloseTo g₁ g₂ (ε : ℝ≥0∞)) :
-    (Game.succProbability g₁ : ℝ) ≤ (Game.succProbability g₂ : ℝ) + (ε : ℝ) := by
-  have hpmf := h {true}
-  simp only [PMF.toOuterMeasure_apply_singleton, ← Game.coe_succProbability_ennreal] at hpmf
-  ennreal_to_real at hpmf
-  exact hpmf
-
-private theorem bbsVectorEufCmaFixed_coeff_alg (q qMax r n : ℕ) :
-    (((r + 3 : ℕ) : ℝ) / 2 ^ n + (qMax : ℝ) * (1 / 2 ^ n + 1 / (q : ℝ))) +
-      (((2 * qMax + 1 : ℕ) : ℝ) / q +
-        (((qMax * qMax + 3 * qMax + 1 : ℕ) : ℝ) / q + (qMax : ℝ) / 2 ^ n)) +
-      ((4 * qMax + 6 : ℕ) : ℝ) * (((qMax + 2 * r + 4 : ℕ) : ℝ) / 2 ^ n) =
-      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ) / q +
-        ((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ) / 2 ^ n := by
-  push_cast; ring
-
-private theorem succProbability_bbsVectorEufCmaFixed_le (P : DecodablePairingGroupFamily)
+private theorem bbsVectorEufCmaFixed_apply_true_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (hQ : ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (x : ZMod (P.G₀.order d)),
       (adversary n (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀,
         P.G₀.encode d h₀, List.ofFn fun i => P.G₀.encode d (h i)⟩,
         P.G₁.encode d (x • P.G₁.generator d)⟩))).IsQueryBounded qMax) :
     let q := P.G₀.order d
-    (Game.succProbability (bbsVectorEufCmaFixed P d r adversary n) : ℝ) ≤
-      ((4 * qMax + 6 : ℕ) : ℝ) *
-        (Game.succProbability (qsdhExperimentAt P.toPairingGroupFamily d qMax
-          (bbsToQSDHAdversary P r adversary) n) : ℝ) +
-        ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ) / q +
-        ((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ) / 2 ^ n := by
+    (bbsVectorEufCmaFixed P d r adversary n) true ≤
+      ((4 * qMax + 6 : ℕ) : ℝ≥0∞) *
+        (qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversary P r adversary) n) true +
+      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
+      ((((2 * qMax + r + 3 + (4 * qMax + 6) * (qMax + 2 * r + 4) : ℕ) : ℝ≥0) /
+        2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q
-  have hgame1 : (Game.succProbability (bbsVectorEufCmaFixed P d r adversary n) : ℝ) ≤
-      (Game.succProbability (bbsUniformWordGame P d r adversary n) : ℝ) +
-        (((r + 3 : ℕ) : ℝ) / 2 ^ n + (qMax : ℝ) * (1 / 2 ^ n + 1 / (q : ℝ))) := by
-    simpa [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_one] using
-      succProbability_le_of_closeTo
-        (bbsVectorEufCmaFixed_closeTo_uniform P n d r qMax adversary hQ).symm
-  have hsplitR : (Game.succProbability (bbsUniformWordGame P d r adversary n) : ℝ) ≤
-      (Game.succProbability (bbsUniformWordGameType P d r adversary n true) : ℝ) +
-        (Game.succProbability (bbsUniformWordGameType P d r adversary n false) : ℝ) := by
-    exact_mod_cast bbsUniformWordGame_succ_le_type1_add_type2 P d r adversary n
-  have ht1 := succProbability_type1_le_branchFalse P d r n qMax adversary
-    fun w₀ w₁ x wi => hQ _ _ _ x
-  have ht2 := succProbability_type2_le_branchTrue P d r n qMax adversary
-    fun w₀ w₁ x wi => hQ _ _ _ x
-  have hhalf := succProbability_qsdhIdealVecGame_eq_half P r n d qMax adversary
-  change (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) =
-    ((1 : ℝ) / 2) * (Game.succProbability
-        (bbsQsdhIdealVecBranch P r n d qMax adversary false) : ℝ) +
-      ((1 : ℝ) / 2) * (Game.succProbability
-        (bbsQsdhIdealVecBranch P r n d qMax adversary true) : ℝ)
-    at hhalf
-  have hgame2 : (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) ≤
-      (Game.succProbability (qsdhExperimentAt P.toPairingGroupFamily d qMax
-        (bbsToQSDHAdversary P r adversary) n) : ℝ) + ((qMax + 2 * r + 4 : ℕ) : ℝ) / 2 ^ n := by
-    simpa [NNReal.coe_div] using
-      succProbability_le_of_closeTo (bbsQsdhExp_closeTo_vecGame P r n d qMax adversary)
-  have hdy : (dyadicSize qMax : ℝ) ≤ (2 * (qMax + 1) : ℕ) := by exact_mod_cast dyadicSize_le qMax
-  have hbr1 : (Game.succProbability (bbsQsdhIdealVecBranch P r n d qMax adversary false) : ℝ) ≤
-      2 * (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) := by
-    have : 0 ≤ (Game.succProbability (bbsQsdhIdealVecBranch P r n d qMax adversary true) : ℝ) :=
-      NNReal.coe_nonneg _
-    linarith [hhalf]
-  have hbr2 : (Game.succProbability (bbsQsdhIdealVecBranch P r n d qMax adversary true) : ℝ) ≤
-      2 * (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) := by
-    have : 0 ≤ (Game.succProbability (bbsQsdhIdealVecBranch P r n d qMax adversary false) : ℝ) :=
-      NNReal.coe_nonneg _
-    linarith [hhalf]
-  have hmul : (dyadicSize qMax : ℝ) *
-      (Game.succProbability (bbsQsdhIdealVecBranch P r n d qMax adversary true) : ℝ) ≤
-      ((4 * qMax + 4 : ℕ) : ℝ) *
-        (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) := by
-    calc (dyadicSize qMax : ℝ) * _
-        ≤ (2 * (qMax + 1) : ℕ) *
-            (2 * (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ)) :=
-          mul_le_mul hdy hbr2 (NNReal.coe_nonneg _) (Nat.cast_nonneg _)
-      _ = ((4 * qMax + 4 : ℕ) : ℝ) *
-            (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) := by
-          push_cast; ring
-  have hmul2 := mul_le_mul_of_nonneg_left hgame2 (Nat.cast_nonneg (4 * qMax + 6 : ℕ))
-  have halg := bbsVectorEufCmaFixed_coeff_alg q qMax r n
-  have hcoef : (2 : ℝ) * (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) +
-      ((4 * qMax + 4 : ℕ) : ℝ) *
-        (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) =
-      ((4 * qMax + 6 : ℕ) : ℝ) *
-        (Game.succProbability (bbsQsdhIdealVecGame P r n d qMax adversary) : ℝ) := by
-    push_cast; ring
-  linarith [hgame1, hsplitR, ht1, ht2, hbr1, hmul, hcoef, hmul2, halg]
+  have hpow0 : ((2 : ℝ≥0) ^ n) ≠ 0 := pow_ne_zero n two_ne_zero
+  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hprime.elim.ne_zero
+  have hdiv2 : ∀ k : ℕ, (((k : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
+      (k : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := fun k => by
+    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_one_div]
+  have hgame1 : (bbsVectorEufCmaFixed P d r adversary n) true ≤
+      (bbsUniformWordGame P d r adversary n) true +
+        (((r + 3 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
+          (qMax : ℝ≥0∞) * (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (q : ℝ≥0∞)⁻¹)) := by
+    have h := (Game.apply_true_le_of_advantage_le (Game.closeTo_iff_advantage_le.mp
+      (bbsVectorEufCmaFixed_closeTo_uniform P n d r qMax adversary hQ))).2
+    refine h.trans_eq (congrArg _ ?_)
+    simp only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, hdiv2, one_div,
+      ENNReal.coe_inv hq0, q]
+  have hgame2 : (bbsQsdhIdealVecGame P r n d qMax adversary) true ≤
+      (qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversary P r adversary) n) true +
+        ((qMax + 2 * r + 4 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+    have h := (Game.apply_true_le_of_advantage_le (Game.closeTo_iff_advantage_le.mp
+      (bbsQsdhExp_closeTo_vecGame P r n d qMax adversary))).1
+    rwa [hdiv2] at h
+  have hsplit := bbsUniformWordGame_apply_true_le_type1_add_type2 P d r adversary n
+  have ht1 := bbsRed_false_avg_type1_le P d r n qMax adversary fun w₀ w₁ x wi => hQ _ _ _ x
+  have ht2 := bbsRed_true_avg_type2_le P d r n qMax adversary fun w₀ w₁ x wi => hQ _ _ _ x
+  have htwo := qsdhIdealVecGame_two_mul_apply_true P r n d qMax adversary
+  have hbr1 : (bbsQsdhIdealVecBranch P r n d qMax adversary false) true ≤
+      2 * (bbsQsdhIdealVecGame P r n d qMax adversary) true := le_self_add.trans_eq htwo.symm
+  have hbr2 : (bbsQsdhIdealVecBranch P r n d qMax adversary true) true ≤
+      2 * (bbsQsdhIdealVecGame P r n d qMax adversary) true := le_add_self.trans_eq htwo.symm
+  have hdy : (dyadicSize qMax : ℝ≥0∞) ≤ ((2 * (qMax + 1) : ℕ) : ℝ≥0∞) :=
+    Nat.cast_le.mpr (dyadicSize_le qMax)
+  have hmul : (dyadicSize qMax : ℝ≥0∞) *
+      (bbsQsdhIdealVecBranch P r n d qMax adversary true) true ≤
+      ((4 * qMax + 4 : ℕ) : ℝ≥0∞) * (bbsQsdhIdealVecGame P r n d qMax adversary) true :=
+    (mul_le_mul hdy hbr2 zero_le zero_le).trans_eq (by
+      simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]; ring)
+  have hcomb : (bbsUniformWordGame P d r adversary n) true ≤
+      ((4 * qMax + 6 : ℕ) : ℝ≥0∞) * (bbsQsdhIdealVecGame P r n d qMax adversary) true +
+        (((2 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
+          (((qMax * qMax + 3 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
+            (qMax : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) :=
+    (hsplit.trans (add_le_add (ht1.trans (add_le_add hbr1 le_rfl))
+      (ht2.trans (add_le_add hmul le_rfl)))).trans_eq (by
+        simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]; ring)
+  have hmul2 := mul_le_mul_of_nonneg_left hgame2
+    (zero_le : (0 : ℝ≥0∞) ≤ ((4 * qMax + 6 : ℕ) : ℝ≥0∞))
+  refine (hgame1.trans (add_le_add (hcomb.trans (add_le_add hmul2 le_rfl)) le_rfl)).trans_eq ?_
+  rw [hdiv2]
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+  ring
 
-private theorem bbsVectorEufCmaFixed_succ_le_upper (P : DecodablePairingGroupFamily)
+private theorem bbsVectorEufCmaFixed_apply_true_le_upper (P : DecodablePairingGroupFamily)
     {c₀ c₁ d₀ d₁ : ℕ}
     (hbound₀ : ∀ d : P.G₀.Desc, ∀ u : P.G₀.Carrier d,
       (P.G₀.encode d u).length ≤ c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀)
@@ -6100,12 +4902,12 @@ private theorem bbsVectorEufCmaFixed_succ_le_upper (P : DecodablePairingGroupFam
     (hqb : ∀ n inp, (adversary n inp).IsQueryBounded (cq * (n + inp.length + 2) ^ dq))
     (n : ℕ) (d : P.G₀.Desc) (hdesc : (P.G₀.encDesc d).length ≤ upper n) :
     let Qn : ℕ := cq * (n + bbsPKUpper c₀ c₁ d₀ d₁ r (upper n) + 2) ^ dq
-    (Game.succProbability (bbsVectorEufCmaFixed P d r adversary n) : ℝ) ≤
-      ((4 * Qn + 6 : ℕ) : ℝ) *
-        (Game.succProbability (qsdhExperimentAt P.toPairingGroupFamily d Qn
-          (bbsToQSDHAdversary P r adversary) n) : ℝ) +
-        ((Qn * Qn + 6 * Qn + 2 : ℕ) : ℝ) / (P.G₀.order d : ℝ) +
-        ((2 * Qn + r + 3 + (4 * Qn + 6) * (Qn + 2 * r + 4) : ℕ) : ℝ) / 2 ^ n := by
+    (bbsVectorEufCmaFixed P d r adversary n) true ≤
+      ((4 * Qn + 6 : ℕ) : ℝ≥0∞) *
+        (qsdhExperimentAt P.toPairingGroupFamily d Qn (bbsToQSDHAdversary P r adversary) n) true +
+      ((Qn * Qn + 6 * Qn + 2 : ℕ) : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ +
+      ((((2 * Qn + r + 3 + (4 * Qn + 6) * (Qn + 2 * r + 4) : ℕ) : ℝ≥0) /
+        2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   intro Qn
   have hQ : ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (x : ZMod (P.G₀.order d)),
       (adversary n (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀,
@@ -6119,7 +4921,7 @@ private theorem bbsVectorEufCmaFixed_succ_le_upper (P : DecodablePairingGroupFam
       dsimp only [bbsPKUpper]
       gcongr
     exact (hqb n _).mono (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
-  exact succProbability_bbsVectorEufCmaFixed_le P d r n Qn adversary hQ
+  exact bbsVectorEufCmaFixed_apply_true_le P d r n Qn adversary hQ
 
 private theorem bbsVectorEufCma_mass_le (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) {c₀ c₁ d₀ d₁ : ℕ}
@@ -6153,28 +4955,8 @@ private theorem bbsVectorEufCma_mass_le (P : DecodablePairingGroupFamily)
       2 ^ n : ℝ≥0) : ℝ≥0∞), ← tsum_add, ← tsum_add]
   refine tsum_le_tsum fun d => ?_
   by_cases hd : d ∈ (setup n).support
-  · have hreal := bbsVectorEufCmaFixed_succ_le_upper P hbound₀ hbound₁ r cq dq upper
+  · have henn := bbsVectorEufCmaFixed_apply_true_le_upper P hbound₀ hbound₁ r cq dq upper
       adversary hqb n d (hupper n d hd)
-    have hnn : Game.succProbability (bbsVectorEufCmaFixed P d r adversary n) ≤
-        (4 * polyQ + 6 : ℕ) * Game.succProbability
-          (qsdhExperimentAt P.toPairingGroupFamily d polyQ red n) +
-        (polyQ * polyQ + 6 * polyQ + 2 : ℕ) * ((P.G₀.order d : ℝ≥0)⁻¹) +
-        ((2 * polyQ + r + 3 + (4 * polyQ + 6) * (polyQ + 2 * r + 4) : ℕ) : ℝ≥0) /
-          2 ^ n := by
-      exact_mod_cast hreal.trans_eq (by
-        rw [div_eq_mul_inv (b := (P.G₀.order d : ℝ))]
-        dsimp only [polyQ, red]; push_cast; rfl)
-    have henn : (bbsVectorEufCmaFixed P d r adversary n) true ≤
-        ((4 * polyQ + 6 : ℕ) : ℝ≥0∞) *
-          (qsdhExperimentAt P.toPairingGroupFamily d polyQ red n) true +
-        ((polyQ * polyQ + 6 * polyQ + 2 : ℕ) : ℝ≥0∞) * ((P.G₀.order d : ℝ≥0∞)⁻¹) +
-        ((((2 * polyQ + r + 3 + (4 * polyQ + 6) * (polyQ + 2 * r + 4) : ℕ) : ℝ≥0) /
-          2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-      have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-      have hinv : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) = (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-        simp [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hprime.elim.ne_zero)]
-      simpa only [Game.coe_succProbability_ennreal, ENNReal.coe_add, ENNReal.coe_mul,
-        ENNReal.coe_natCast, hinv] using ENNReal.coe_le_coe.mpr hnn
     have hqeq : qsdhExperimentAt P.toPairingGroupFamily d polyQ red n =
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (fun x =>
           (ProbComp.eval (red n ⟨d, P.G₀.powerTable d (polyQ + 1) x,
@@ -6184,11 +4966,12 @@ private theorem bbsVectorEufCma_mass_le (P : DecodablePairingGroupFamily)
                 P.G₀.generator d)))) := by
       simp [qsdhExperimentAt, BonehBoyenSig.qsdhGame, PMF.monad_bind_eq_bind,
         PMF.monad_pure_eq_pure, PMF.pure_bind]
+    dsimp only at henn
     rw [hqeq] at henn
     refine (mul_le_mul_of_nonneg_left henn zero_le).trans_eq ?_
     simp only [mul_add, mul_left_comm (setup n d), PMF.monad_pure_eq_pure]
-  · have hz : setup n d = 0 := (PMF.apply_eq_zero_iff _ _).mpr hd
-    simp [hz]
+    rfl
+  · simp [(PMF.apply_eq_zero_iff _ _).mpr hd]
 
 /-- Fixed-arity word-level adaptive EUF-CMA security of vector BBS+ signatures under the
 library-novel predicate `BonehBoyenSig.QSDHHard` (the reduction and polynomial bounds depend on
