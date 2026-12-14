@@ -1333,8 +1333,8 @@ private theorem runOracleConfigFrom_constWordPTM (w x : List Bool) {OracleState 
             dsimp only [cfg', MultiTapeMachine.Config.step]
             simp
         simpa only [hcfgEq] using hstep
-      simp only [htr, Function.comp_def, hconst]
-      exact PMF.bind_const _ _
+      simp only [htr, Function.comp_def]
+      exact (congrArg (PMF.bind _) (funext hconst)).trans (PMF.bind_const _ _)
     · have hjw : j = w.length := by omega
       have hhk : k = 0 := by omega
       subst hhk
