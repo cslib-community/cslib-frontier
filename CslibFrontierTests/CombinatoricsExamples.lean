@@ -288,7 +288,6 @@ example :
     have h1R : (1 : ℝ) ≤ ((univ.filter (hit · w)).card : ℝ) := by exact_mod_cast h1
     simp only [Fintype.card_fin]
     linarith
-  have hmax : ∀ s : Fin 4, ((univ : Finset (Fin 2)).filter (hit s ·)).card ≤ 2 := by decide
   have hH2 : (harmonic 2 : ℝ) = 3 / 2 := by
     have h2 : harmonic 2 = 3 / 2 := by
       change harmonic (1 + 1) = 3 / 2
@@ -299,7 +298,7 @@ example :
   have hcardW : (univ : Finset (Fin 2)).card = 2 := by decide
   refine ⟨?_, ?_⟩
   · obtain ⟨G, hGcov, hGharm⟩ := exists_cover_card_le_card_div_add_harmonic_sub_one_div hit
-      (p := 1 / 4) (a := 2) (by norm_num) (by decide) hdeg hmax
+      (p := 1 / 4) (a := 2) (by norm_num) (by decide) hdeg
     refine ⟨G, hGcov, ?_, ?_⟩
     · rw [hcardW, hH2] at hGharm
       norm_num at hGharm
@@ -307,7 +306,7 @@ example :
     · rw [hH2]
       norm_num
   · obtain ⟨G, hGcov, hGlog⟩ := exists_cover_card_le_card_div_add_log_div hit
-      (p := 1 / 4) (a := 2) (by norm_num) (by decide) hdeg hmax
+      (p := 1 / 4) (a := 2) (by norm_num) (by decide) hdeg
     have hlog2 : Real.log 2 ≤ 1 := by
       have := Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)
       linarith
@@ -339,7 +338,7 @@ example :
       simp only [Fintype.card_fin]
       norm_num
     obtain ⟨G, hGcov, hGcard⟩ := exists_cover_card_le_card_div_add_log_div hit
-      (p := 1 / 4) (a := 1) (by norm_num) le_rfl hdeg (by decide)
+      (p := 1 / 4) (a := 1) (by norm_num) le_rfl hdeg
     have hH1 : (harmonic 1 : ℝ) = 1 := by
       rw [show (1 : ℕ) = 0 + 1 from rfl, harmonic_succ, harmonic_zero]
       norm_num
@@ -378,5 +377,23 @@ example :
     have hcard : (univ : Finset (Fin 3)).card = 3 := by decide
     rw [hcard] at hTcard
     exact ⟨T, hTX, hTcov, by simpa using hTcard⟩
+
+-- Arbitrary threshold `a < max_s deg(s)`: on `W = univ : Finset (Fin 3)` and `S = Fin 4` with
+-- `hit s w ↔ s = 0` (`p = 1 / 4`), test `0` hits `3 > 1` elements so `hmax` fails at `a = 1`, yet
+-- `exists_cover_card_le_card_div_add_log_div` applies directly and gives `|G| ≤ 3`.
+example :
+    let hit : Fin 4 → Fin 3 → Prop := fun s _ => s = 0
+    (¬ ∀ s : Fin 4, ((univ : Finset (Fin 3)).filter (hit s ·)).card ≤ 1) ∧
+      ∃ G : Finset (Fin 4),
+        (∀ w ∈ (univ : Finset (Fin 3)), ∃ s ∈ G, hit s w) ∧ (G.card : ℝ) ≤ 3 := by
+  let hit : Fin 4 → Fin 3 → Prop := fun s _ => s = 0
+  refine ⟨fun h => absurd (h 0) (by decide), ?_⟩
+  have hdeg : ∀ w ∈ (univ : Finset (Fin 3)),
+      (1 / 4 : ℝ) * Fintype.card (Fin 4) ≤ ((univ.filter (hit · w)).card : ℝ) := fun _ _ => by
+    rw [show (univ.filter (fun s : Fin 4 => s = 0)).card = 1 by decide]
+    norm_num
+  obtain ⟨G, hGcov, hGcard⟩ := exists_cover_card_le_card_div_add_log_div hit
+    (p := 1 / 4) (a := 1) (by norm_num) le_rfl hdeg
+  exact ⟨G, hGcov, by simpa using hGcard⟩
 
 end CslibFrontierTests.CombinatoricsExamples

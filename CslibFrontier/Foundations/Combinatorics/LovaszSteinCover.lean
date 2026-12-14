@@ -20,14 +20,16 @@ import Mathlib.Tactic.Positivity
 # The Stein–Lovász greedy covering and transversal bounds
 
 If every element `w ∈ W` of a finite ground set is hit by at least a `p`-fraction (`p > 0`) of
-the tests in a nonempty finite family `S`, and each test `s ∈ S` hits at most `a` elements of
-`W` (`1 ≤ a`), then Stein's degree-descent induction produces a cover `G ⊆ S` of `W` of size at
-most `|W| / a + (H_a - 1) / p` (`Cslib.exists_cover_card_le_card_div_add_harmonic_sub_one_div`).
+the tests in a nonempty finite family `S`, then for any integer threshold `a ≥ 1` (not required to
+bound the test degrees), Stein's degree-descent induction produces a cover `G ⊆ S` of `W` of size
+at most `|W| / a + (H_a - 1) / p` (`Cslib.exists_cover_card_le_card_div_add_harmonic_sub_one_div`).
 Combining this with `H_a ≤ 1 + ln a` gives the primary bound `|W| / a + (ln a) / p` of the
 Lovász–Stein covering theorem (`Cslib.exists_cover_card_le_card_div_add_log_div`, [Jukna2012,
-Theorem 13.39]). Double counting `p * |W| ≤ a` yields the harmonic bound `H_a / p`
+Theorem 13.39]). When in addition each test `s ∈ S` hits at most `a` elements of `W`, double
+counting `p * |W| ≤ a` yields the harmonic bound `H_a / p`
 (`Cslib.exists_cover_card_le_harmonic_div`, valid for all `a : ℕ`) and the second inequality
-`(1 + ln a) / p` of [Jukna2012, Theorem 13.39] (`Cslib.exists_cover_card_le_one_add_log_div`).
+`(1 + ln a) / p` of [Jukna2012, Theorem 13.39] (`Cslib.exists_cover_card_le_one_add_log_div`,
+using `Real.log 0 = 0` at `a = 0`).
 
 Specializing `S := X`, `W := F ⊆ 2 ^ X`, and `p := v / |X|` gives the Lovász–Stein transversal
 bound without uniformity ([Jukna2012, Corollary 13.40]): if every set in `F` has size at least
@@ -97,15 +99,14 @@ private theorem mul_card_le_of_forall_card_filter_le {S β : Type*} [Fintype S] 
   nlinarith
 
 /-- **Stein–Lovász degree-descent covering bound** (harmonic form of [Jukna2012], Theorem 13.39):
-if every `w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`) and
-every test hits at most `a` elements of `W` (`1 ≤ a`), then some subset `G ⊆ S` covers `W` with
-`|G| ≤ |W| / a + (H_a - 1) / p`. -/
+if every `w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`), then
+for any integer threshold `a ≥ 1` (without assuming an upper bound on test degrees), some subset
+`G ⊆ S` covers `W` with `|G| ≤ |W| / a + (H_a - 1) / p`. -/
 theorem exists_cover_card_le_card_div_add_harmonic_sub_one_div
     {S β : Type*} [Fintype S] [Nonempty S]
     {W : Finset β} (hit : S → β → Prop) [DecidableRel hit] {p : ℝ} {a : ℕ}
     (hp : 0 < p) (ha : 1 ≤ a)
-    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ))
-    (hmax : ∀ s : S, (W.filter (hit s ·)).card ≤ a) :
+    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ)) :
     ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
       (G.card : ℝ) ≤ (W.card : ℝ) / a + ((harmonic a : ℝ) - 1) / p := by
   classical
@@ -118,12 +119,11 @@ theorem exists_cover_card_le_card_div_add_harmonic_sub_one_div
   have hd_ge : p * (W.card : ℝ) ≤ d :=
     mul_card_le_of_forall_card_filter_le hdeg fun s => hs₀ s (mem_univ s)
   have hd_pos : 0 < d := Nat.cast_pos.1 ((mul_pos hp (Nat.cast_pos.2 hWne.card_pos)).trans_le hd_ge)
-  rcases lt_or_eq_of_le (hmax s₀) with hd_lt | hd_eq
+  rcases lt_or_ge d a with hd_lt | hd_ge_a
   · set a' := a - 1
     have ha_eq : a = a' + 1 := by omega
     obtain ⟨G, hGcov, hGcard⟩ :=
       exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp (by omega : 1 ≤ a') hdeg
-        fun s => (hs₀ s (mem_univ s)).trans (by omega)
     refine ⟨G, hGcov, hGcard.trans ?_⟩
     have hWa' : p * (W.card : ℝ) ≤ a' := hd_ge.trans (by exact_mod_cast (by omega : d ≤ a'))
     have ha'_rpos : (0 : ℝ) < a' := Nat.cast_pos.2 (by omega)
@@ -134,22 +134,22 @@ theorem exists_cover_card_le_card_div_add_harmonic_sub_one_div
       nlinarith
     linarith
   · set W' := W.filter fun w => ¬ hit s₀ w
-    have hsplit : a + W'.card = W.card := hd_eq ▸ card_filter_add_card_filter_not (hit s₀ ·)
+    have hsplit : d + W'.card = W.card := card_filter_add_card_filter_not (hit s₀ ·)
     have hW'_lt : W'.card < W.card := by omega
     obtain ⟨G', hG'cov, hG'card⟩ :=
       exists_cover_card_le_card_div_add_harmonic_sub_one_div (W := W') hit hp ha
-        (fun w hw => hdeg w (mem_filter.1 hw).1)
-        (fun s => (card_le_card (filter_subset_filter _ (filter_subset _ W))).trans (hmax s))
+        fun w hw => hdeg w (mem_filter.1 hw).1
     refine ⟨insert s₀ G', fun w hw => ?_, ?_⟩
     · by_cases h : hit s₀ w
       · exact ⟨s₀, mem_insert_self s₀ G', h⟩
       · obtain ⟨s, hs, hsw⟩ := hG'cov w (mem_filter.2 ⟨hw, h⟩)
         exact ⟨s, mem_insert_of_mem hs, hsw⟩
     · have hcard : ((insert s₀ G').card : ℝ) ≤ G'.card + 1 := by exact_mod_cast card_insert_le s₀ G'
-      have hW_eq : (W.card : ℝ) = (a : ℝ) + W'.card := by exact_mod_cast hsplit.symm
+      have hW_ge : (W'.card : ℝ) + a ≤ W.card := by exact_mod_cast (by omega : W'.card + a ≤ W.card)
       have ha_pos : (0 : ℝ) < a := Nat.cast_pos.2 ha
-      have hdiv : (W'.card : ℝ) / a + 1 = (W.card : ℝ) / a := by
-        rw [hW_eq, add_div, div_self ha_pos.ne', add_comm]
+      have hdiv : (W'.card : ℝ) / a + 1 ≤ (W.card : ℝ) / a := by
+        rw [← div_self ha_pos.ne', ← add_div]
+        exact div_le_div_of_nonneg_right hW_ge ha_pos.le
       linarith
 termination_by (a, W.card)
 decreasing_by
@@ -157,19 +157,18 @@ decreasing_by
   · exact Prod.Lex.right a hW'_lt
 
 /-- **Stein–Lovász covering theorem** ([Jukna2012], Theorem 13.39, primary bound): if every
-`w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`) and every
-test hits at most `a` elements of `W` (`1 ≤ a`), then some subset `G ⊆ S` covers `W` with
-`|G| ≤ |W| / a + (ln a) / p`. -/
+`w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`), then for any
+integer threshold `a ≥ 1` (without assuming an upper bound on test degrees), some subset `G ⊆ S`
+covers `W` with `|G| ≤ |W| / a + (ln a) / p`. -/
 theorem exists_cover_card_le_card_div_add_log_div
     {S β : Type*} [Fintype S] [Nonempty S]
     {W : Finset β} (hit : S → β → Prop) [DecidableRel hit] {p : ℝ} {a : ℕ}
     (hp : 0 < p) (ha : 1 ≤ a)
-    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ))
-    (hmax : ∀ s : S, (W.filter (hit s ·)).card ≤ a) :
+    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ)) :
     ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
       (G.card : ℝ) ≤ (W.card : ℝ) / a + Real.log a / p := by
   obtain ⟨G, hGcov, hGcard⟩ :=
-    exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp ha hdeg hmax
+    exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp ha hdeg
   have hHlog : (harmonic a : ℝ) - 1 ≤ Real.log a := by linarith [harmonic_le_one_add_log a]
   exact ⟨G, hGcov, hGcard.trans (add_le_add le_rfl (div_le_div_of_nonneg_right hHlog hp.le))⟩
 
@@ -190,7 +189,7 @@ theorem exists_cover_card_le_harmonic_div {S β : Type*} [Fintype S] [Nonempty S
       not_lt_of_ge hWa (by simpa using mul_pos hp (Nat.cast_pos.2 hpos))
     exact ⟨∅, by simp [hW0], by simp⟩
   obtain ⟨G, hGcov, hGcard⟩ :=
-    exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp ha hdeg hmax
+    exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp ha hdeg
   refine ⟨G, hGcov, hGcard.trans ?_⟩
   have hdiv : (W.card : ℝ) / a ≤ 1 / p := (div_le_div_iff₀ (Nat.cast_pos.2 ha) hp).2 (by linarith)
   have hsum : 1 / p + ((harmonic a : ℝ) - 1) / p = (harmonic a : ℝ) / p := by
@@ -200,7 +199,8 @@ theorem exists_cover_card_le_harmonic_div {S β : Type*} [Fintype S] [Nonempty S
 /-- **Lovász–Stein covering theorem** ([Jukna2012], Theorem 13.39, second inequality): if every
 `w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`) and every
 test hits at most `a` elements of `W`, then some subset `G ⊆ S` covers `W` with
-`|G| ≤ (1 + ln a) / p`. -/
+`|G| ≤ (1 + ln a) / p` (valid for all `a : ℕ`, using Lean's `Real.log 0 = 0` convention at
+`a = 0`; see `exists_cover_card_le_harmonic_div` for the exact `0` bound at `a = 0`). -/
 theorem exists_cover_card_le_one_add_log_div {S β : Type*} [Fintype S] [Nonempty S]
     {W : Finset β} (hit : S → β → Prop) [DecidableRel hit] {p : ℝ} {a : ℕ}
     (hp : 0 < p)
@@ -252,7 +252,8 @@ theorem exists_transversal_card_le_harmonic {α : Type*} [DecidableEq α]
 /-- **Lovász–Stein transversal bound** ([Jukna2012], Corollary 13.40): if every set `A ∈ F`
 (`F ⊆ 2 ^ X`) has size at least `v ≥ 1` and every element `x ∈ X` belongs to at most `a` sets in
 `F`, then `F` has a transversal `T ⊆ X` meeting every set in `F` with
-`|T| ≤ (|X| / v) * (1 + ln a)`. -/
+`|T| ≤ (|X| / v) * (1 + ln a)` (valid for all `a : ℕ`, using Lean's `Real.log 0 = 0` convention at
+`a = 0`; see `exists_transversal_card_le_harmonic` for the exact `0` bound at `a = 0`). -/
 theorem exists_transversal_card_le_one_add_log {α : Type*} [DecidableEq α]
     {X : Finset α} {F : Finset (Finset α)} (hF : F ⊆ X.powerset)
     {v a : ℕ} (hv : 1 ≤ v) (hsize : ∀ A ∈ F, v ≤ A.card)
