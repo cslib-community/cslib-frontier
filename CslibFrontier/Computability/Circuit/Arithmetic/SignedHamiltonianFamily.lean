@@ -7,7 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianProjection
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SignedCountingPolynomial
+public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
+import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianProjection
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import Cslib.Computability.Circuit.Full
 
