@@ -123,7 +123,10 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
         simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, hupd]
         simp only [Nat.cast_add, hKw, Nat.cast_one]
         congr 1
-        apply TapeState.ext <;> first | rfl | omega
+        apply TapeState.ext <;> first
+          | rfl
+          | (dsimp only
+             omega)
       · dsimp only [K, base, pSc0, pScEnd, qEnd, tsOf] at hupd hK ⊢
         simp only [↓reduceIte] at hupd hK ⊢
         have hlt : ¬ ((Cw - 1) + 1 < Cw) := by omega
@@ -136,7 +139,10 @@ private theorem initWN_zero_loop {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM 
         simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero, hupd]
         simp only [Nat.cast_add, hCw]
         congr 1
-        apply TapeState.ext <;> first | rfl | omega)
+        apply TapeState.ext <;> first
+          | rfl
+          | (dsimp only
+             omega))
   simpa only [tsOf, Nat.sub_add_cancel hK, Nat.add_zero] using hrun
 
 private theorem initWN_rewNW_end {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
