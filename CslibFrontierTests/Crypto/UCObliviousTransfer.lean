@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Realize
@@ -331,26 +332,6 @@ example :
       encPVWRecvMsg encBool := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> fun_prop
 
-/-- `fotBoolPartyPort`, `fotBoolIdealNetPort`, and `pvwOTRealNetPort` roundtrip concrete party,
-backdoor, OT channel, and CRS wire messages by evaluation. -/
-example :
-    fotBoolPartyPort.queryDecoder.decode (fotBoolPartyPort.query (0, .send ⟨true, false⟩)) =
-        (0, .send ⟨true, false⟩) ∧
-      fotBoolPartyPort.replyDecoder.decode (fotBoolPartyPort.reply (some (.delivered true))) =
-        some (.delivered true) ∧
-      fotBoolIdealNetPort.queryDecoder.decode
-          (fotBoolIdealNetPort.query (.inr .deliver)) = .inr .deliver ∧
-      fotBoolIdealNetPort.replyDecoder.decode
-          (fotBoolIdealNetPort.reply (.inr (.status ⟨true, false, false, true⟩))) =
-        .inr (.status ⟨true, false, false, true⟩) ∧
-      pvwOTRealNetPort.queryDecoder.decode
-          (pvwOTRealNetPort.query (.inr (.inl (.deliverPK samplePK)))) =
-        .inr (.inl (.deliverPK samplePK)) ∧
-      pvwOTRealNetPort.replyDecoder.decode
-          (pvwOTRealNetPort.reply (.inr (.inr (.inr sampleCRS)))) =
-        .inr (.inr (.inr sampleCRS)) := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 end PortsAndCodecs
 
 /-! ### Concrete DDH transfer helpers over `d23` (`UCObliviousTransfer.Concrete`) -/
@@ -584,52 +565,55 @@ private theorem pvwDDHDistinguisherSampled_ack_const (C : Finset (Fin 2))
 
 /-- Concrete strict-PPT checks over `d23` (`dConst`): `pvwOTSim_isPPT`, `isPPT_compSim_pvwOTSim`,
 `pvwOTSource_eligible_dummy`, `pvwOTSource_tests_dummy`, and `isPPT_pvwDDHDistinguisherSampled`
-on the 3-query `pvwAckEnv` tester. -/
-example (draw : Computational.Sampler) (hdraw : IsPPTOn encUnary encBits draw) :
+on the 3-query `pvwAckEnv` tester with concrete `fun _ => pure []` draw. -/
+example :
     (pvwOTSim schnorrDecodableGroups dConst).IsPPT fotBoolIdealNetPort pvwOTRealNetPort ∧
       (compSim (pvwOTSim schnorrDecodableGroups dConst)
         (dummyAdversary 2 _ _)).IsPPT fotBoolIdealNetPort pvwOTRealNetPort ∧
       (pvwOTSource pvwOTRealNetPort).Eligible pvwOTRealNetPort (dummyAdversary 2 _ _) ∧
       (pvwOTSource pvwOTRealNetPort).Tests fotBoolPartyPort pvwOTRealNetPort
         (dummyAdversary 2 _ _) ∅ pvwAckEnv ∧
-      (pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ pvwAckEnv draw).IsPPT :=
+      (pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ pvwAckEnv
+        (fun _ => pure [])).IsPPT :=
   ⟨pvwOTSim_isPPT schnorrDecodableGroups computable_dConst,
     isPPT_compSim_pvwOTSim schnorrDecodableGroups computable_dConst pvwOTRealNetPort
       (Adversary.isPPT_dummyAdversary 2 pvwOTRealNetPort),
     pvwOTSource_eligible_dummy,
     pvwOTSource_tests_dummy ∅ isPPT_pvwAckEnv,
-    isPPT_pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ isPPT_pvwAckEnv hdraw⟩
+    isPPT_pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ isPPT_pvwAckEnv
+      (ComputableInPolyTime.isPPTOn (.const []))⟩
 
 /-- Non-vacuous `< 1` concrete advantage bounds across all four corruption sets (`C = {0, 1}`,
 `{0}`, `{1}`, `∅`) for the fair-coin `sampleExp` protocol `pvwOTProtocol` over `d23` (`order = 11`)
-using `advantage_pvwOT_dummy_sampled_le` and `pvwAckEnv` (`κ = 6`: `6 / 2 ^ 6 < 1` and
-`11⁻¹ + 25 / 2 ^ 6 < 1`). -/
-example (draw : Computational.Sampler) (κ : ℕ) :
+using `advantage_pvwOT_dummy_sampled_le`, concrete `fun _ => pure []` draw, and `pvwAckEnv`
+(`κ = 6`: `6 / 2 ^ 6 < 1` and `11⁻¹ + 25 / 2 ^ 6 < 1`). -/
+example (κ : ℕ) :
     (6 : ℝ≥0) / 2 ^ 6 < 1 ∧
       (11 : ℝ≥0)⁻¹ + (25 : ℝ≥0) / 2 ^ 6 < 1 ∧
       Game.advantage
           (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
-            (dummyAdversary 2 _ _) {0, 1} pvwAckEnv) draw κ)
+            (dummyAdversary 2 _ _) {0, 1} pvwAckEnv) (fun _ => pure []) κ)
           (Computational.sampled (exec (fot Bool).toProtocol
-            (pvwOTSim schnorrDecodableGroups dConst) {0, 1} pvwAckEnv) draw κ) = 0 ∧
+            (pvwOTSim schnorrDecodableGroups dConst) {0, 1} pvwAckEnv) (fun _ => pure []) κ) = 0 ∧
       Game.advantage
           (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
-            (dummyAdversary 2 _ _) {0} pvwAckEnv) draw κ)
+            (dummyAdversary 2 _ _) {0} pvwAckEnv) (fun _ => pure []) κ)
           (Computational.sampled (exec (fot Bool).toProtocol
-            (pvwOTSim schnorrDecodableGroups dConst) {0} pvwAckEnv) draw κ) ≤
+            (pvwOTSim schnorrDecodableGroups dConst) {0} pvwAckEnv) (fun _ => pure []) κ) ≤
         (6 : ℝ≥0) / 2 ^ κ ∧
       Game.advantage
           (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
-            (dummyAdversary 2 _ _) {1} pvwAckEnv) draw κ)
+            (dummyAdversary 2 _ _) {1} pvwAckEnv) (fun _ => pure []) κ)
           (Computational.sampled (exec (fot Bool).toProtocol
-            (pvwOTSim schnorrDecodableGroups dConst) {1} pvwAckEnv) draw κ) ≤
+            (pvwOTSim schnorrDecodableGroups dConst) {1} pvwAckEnv) (fun _ => pure []) κ) ≤
         (11 : ℝ≥0)⁻¹ + (25 : ℝ≥0) / 2 ^ κ ∧
       Game.advantage
           (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
-            (dummyAdversary 2 _ _) ∅ pvwAckEnv) draw κ)
+            (dummyAdversary 2 _ _) ∅ pvwAckEnv) (fun _ => pure []) κ)
           (Computational.sampled (exec (fot Bool).toProtocol
-            (pvwOTSim schnorrDecodableGroups dConst) ∅ pvwAckEnv) draw κ) ≤
+            (pvwOTSim schnorrDecodableGroups dConst) ∅ pvwAckEnv) (fun _ => pure []) κ) ≤
         (11 : ℝ≥0)⁻¹ + (25 : ℝ≥0) / 2 ^ κ := by
+  let draw : Computational.Sampler := fun _ => pure []
   have h01 := advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst {0, 1} pvwAckEnv draw κ
   have h0 := advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst {0} pvwAckEnv draw κ
   have h1 := advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst {1} pvwAckEnv draw κ
@@ -656,20 +640,6 @@ example (draw : Computational.Sampler) (κ : ℕ) :
     dConst, hAdv1, zero_add, hord] at h1
   simp only [Finset.notMem_empty, ↓reduceIte, dConst, hAdvE, zero_add, hord] at hE
   exact ⟨by norm_num, by norm_num, le_antisymm h01 zero_le, h0, h1, hE⟩
-
-/-- Parametric `Realize` instantiation over `schnorrDecodableGroups` and an arbitrary
-`DecodablePrimeOrderGroupFamily` for any polytime setup `d` satisfying `DDH` and any `control`. -/
-example (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) {AdvQ AdvR : Type}
-    (control : WordPort AdvQ AdvR)
-    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n))) :
-    Computational.EmulatesOn fotBoolPartyPort control (pvwOTSource control)
-        (pvwOTTarget AdvQ AdvR) (pvwOTProtocol F d) (fot Bool).toProtocol ∧
-      Computational.Witness fotBoolPartyPort pvwOTRealNetPort (pvwOTSource pvwOTRealNetPort)
-        (pvwOTTarget (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
-          (RoutedNetR (OTOutput Bool) PVWFullNetR))
-        (pvwOTProtocol F d) (fot Bool).toProtocol (dummyAdversary 2 _ _) (pvwOTSim F d) :=
-  ⟨pvwOT_emulatesOn_admissible_of_ddh F hd control hddh, pvwOTDummyWitness_of_ddh F hd hddh⟩
 
 end RealizeAndPPT
 

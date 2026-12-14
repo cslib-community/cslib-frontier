@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.SimStep
-public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.SimStep
+import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 
 /-!
 # Strict-PPT certificates for the simulator of the dual-mode DDH 1-out-of-2 OT
@@ -97,19 +98,6 @@ private theorem length_encPVWSimState_sanitize_le {q : ℕ} (hq : 0 < q) (B : �
 
 /-! ### Replies and states of one activation -/
 
-private def AllOut {ι : Type} {spec : ι → Type} {α : Type} (P : α → Prop)
-    (prog : ProbOracleComp spec α) : Prop :=
-  ∀ y ∈ OracleComp.support prog, P y
-
-private theorem allOut_pure {ι : Type} {spec : ι → Type} {α : Type} {P : α → Prop} {a : α}
-    (h : P a) : AllOut P (pure a : ProbOracleComp spec α) := fun y hy => by
-  rw [OracleComp.eq_of_mem_supportWith_pure hy]; exact h
-
-private theorem allOut_bind {ι : Type} {spec : ι → Type} {α β : Type} {P : β → Prop}
-    {x : ProbOracleComp spec α} {f : α → ProbOracleComp spec β} (h : ∀ a, AllOut P (f a)) :
-    AllOut P (x >>= f) := fun y hy => by
-  obtain ⟨a, -, ha⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-  exact h a y ha
 
 private theorem simPK_sanitize_fits {B q : ℕ} {s : PVWSimState} {sp : PVWSimPK}
     (h : (sanitizePVWSimState B q s).simPK = some sp) :
@@ -139,13 +127,6 @@ private abbrev SimPost (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     ∃ st, y.2 = sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
       (F.order desc) st
 
-private theorem allOut_ite {ι : Type} {spec : ι → Type} {α : Type} {P : α → Prop}
-    {c : Prop} [Decidable c] {a b : ProbOracleComp spec α}
-    (ha : AllOut P a) (hb : AllOut P b) : AllOut P (if c then a else b) := by
-  by_cases h : c
-  · simpa [h] using ha
-  · simpa [h] using hb
-
 private theorem allOut_simRet {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
     {r : RoutedNetR (OTOutput Bool) PVWFullNetR} {st' : PVWSimState}
     (hr : PVWOTReplyFits (F.toPrimeOrderGroupFamily.elemLenBound desc) r) :
@@ -157,153 +138,33 @@ private theorem allOut_simRet {F : DecodablePrimeOrderGroupFamily} {desc : F.Des
           (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState)) :=
   allOut_pure ⟨hr, st', rfl⟩
 
-private theorem allOut_simAck {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    {st' : PVWSimState} :
-    AllOut (SimPost F desc)
-      (pure ((.inr (.inl .ack) : RoutedNetR (OTOutput Bool) PVWFullNetR),
-        sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-          (F.order desc) st') :
-        ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-          (RoutedNetR (OTOutput Bool) OTBackdoorReply))
-          (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState)) :=
-  allOut_simRet (r := .inr (.inl .ack)) trivial
+private theorem pvwOTReplyFits_simCT (B q : ℕ) (s : PVWSimState) :
+    PVWOTReplyFits B (.inr (.inl (.ct (sanitizePVWSimState B q s).simCT))) := by
+  cases hct : (sanitizePVWSimState B q s).simCT with
+  | none => trivial
+  | some ct => exact simCT_sanitize_fits hct
 
-private theorem allOut_simPKNone {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
-    {st' : PVWSimState} :
-    AllOut (SimPost F desc)
-      (pure ((.inr (.inl (.pk none)) : RoutedNetR (OTOutput Bool) PVWFullNetR),
-        sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-          (F.order desc) st') :
-        ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-          (RoutedNetR (OTOutput Bool) OTBackdoorReply))
-          (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState)) :=
-  allOut_simRet (r := .inr (.inl (.pk none))) trivial
-
-private theorem pvwOTSimAt_readPK_post (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (s : PVWSimState) :
-    AllOut (SimPost F desc) (((pvwOTSimAt F desc κ C).handle (.inr (.inl .readPK))).run s) := by
-  dsimp only [pvwOTSimAt, StateT.run]
-  apply allOut_ite allOut_simPKNone
-  cases hpk : (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-      (F.order desc) s).simPK with
-  | some sp => exact allOut_simRet (simPK_sanitize_fits hpk)
-  | none =>
-    refine allOut_bind fun r => ?_
-    cases r with
-    | inl _ => exact allOut_simPKNone
-    | inr r' =>
-      cases r' with
-      | status _ =>
-        apply allOut_ite _ allOut_simPKNone
-        have hlen := F.toPrimeOrderGroupFamily.length_smul_encode_le_elemLenBound desc
-        exact allOut_ite
-          (allOut_bind fun _ => allOut_simRet ⟨hlen _ _, hlen _ _⟩)
-          (allOut_bind fun _ => allOut_bind fun _ => allOut_simRet ⟨hlen _ _, hlen _ _⟩)
-      | _ => exact allOut_simPKNone
-
-private theorem pvwOTSimAt_deliverPK_post (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (pk : PVWRecvMsg) (s : PVWSimState) :
-    AllOut (SimPost F desc)
-      (((pvwOTSimAt F desc κ C).handle (.inr (.inl (.deliverPK pk)))).run s) := by
-  dsimp only [pvwOTSimAt, StateT.run]
-  apply allOut_ite allOut_simAck
-  cases (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-      (F.order desc) s).simCT with
-  | some _ => exact allOut_simAck
-  | none =>
-    apply allOut_ite
-    · apply allOut_ite _ allOut_simAck
-      refine allOut_bind fun r => ?_
-      cases r with
-      | inl _ => exact allOut_simAck
-      | inr r' =>
-        cases r' with
-        | status _ =>
-          apply allOut_ite _ allOut_simAck
-          exact allOut_bind fun _ => allOut_bind fun _ => allOut_bind fun _ =>
-            allOut_bind fun _ => allOut_simAck
-        | _ => exact allOut_simAck
-    · refine allOut_bind fun r => ?_
-      cases r with
-      | inl _ => exact allOut_simAck
-      | inr r' =>
-        cases r' with
-        | status _ =>
-          apply allOut_ite _ allOut_simAck
-          cases (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-              (F.order desc) s).simPK with
-          | some _ =>
-            refine allOut_bind fun _ => ?_
-            apply allOut_ite _ allOut_simAck
-            exact allOut_bind fun _ => allOut_simAck
-          | none =>
-            refine allOut_bind fun _ => allOut_bind fun _ => allOut_bind fun _ => ?_
-            apply allOut_ite _ allOut_simAck
-            exact allOut_bind fun _ => allOut_simAck
-        | _ => exact allOut_simAck
+private theorem pvwOTReplyFits_crsBack (B q : ℕ) (s : PVWSimState) :
+    PVWOTReplyFits B (.inr (.inr (.inr (sanitizePVWSimState B q s).crs))) :=
+  length_clampCRS_le _ _
 
 private theorem pvwOTSimAt_handle_post (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (C : Finset (Fin 2))
     (qIn : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (s : PVWSimState) :
     AllOut (SimPost F desc) (((pvwOTSimAt F desc κ C).handle qIn).run s) := by
-  rcases qIn with p | (_ | pk | _ | ct | _) | ⟨i, ⟨⟩⟩ | ⟨⟩
-  · exact allOut_simRet trivial
-  · exact pvwOTSimAt_readPK_post F desc κ C s
-  · exact pvwOTSimAt_deliverPK_post F desc κ C pk s
-  · dsimp only [pvwOTSimAt, StateT.run]
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte]; exact allOut_simRet trivial
-    · simp only [h0, ↓reduceIte]
-      cases hct : (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-          (F.order desc) s).simCT with
-      | none => exact allOut_simRet trivial
-      | some ct => exact allOut_simRet (simCT_sanitize_fits hct)
-  · dsimp only [pvwOTSimAt, StateT.run]
-    apply allOut_ite allOut_simAck
-    apply allOut_ite
-    · refine allOut_bind fun r => ?_
-      cases r with
-      | inl _ => exact allOut_simAck
-      | inr r' =>
-        cases r' with
-        | status _ =>
-          apply allOut_ite _ allOut_simAck
-          cases (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
-              (F.order desc) s).simPK with
-          | some _ =>
-            exact allOut_bind fun _ => allOut_bind fun _ => allOut_bind fun _ => allOut_simAck
-          | none =>
-            exact allOut_bind fun _ => allOut_bind fun _ =>
-              allOut_bind fun _ => allOut_bind fun _ => allOut_simAck
-        | _ => exact allOut_simAck
-    · exact allOut_ite (allOut_bind fun _ => allOut_simAck) allOut_simAck
-  · dsimp only [pvwOTSimAt, StateT.run]
-    exact allOut_ite allOut_simAck (allOut_bind fun _ => allOut_simAck)
-  · dsimp only [pvwOTSimAt, StateT.run]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]; exact allOut_simRet (length_clampCRS_le _ _)
-    · simp only [hi, ↓reduceIte]; exact allOut_simRet trivial
-  · exact allOut_simRet (length_clampCRS_le _ _)
+  have hlen := F.toPrimeOrderGroupFamily.length_smul_encode_le_elemLenBound desc
+  rcases qIn with p | (_ | pk | _ | ct | _) | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
+    dsimp only [pvwOTSimAt, StateT.run] <;>
+    repeat' first
+      | split
+      | with_reducible refine allOut_bind fun _ => ?_
+      | exact allOut_simRet trivial
+      | exact allOut_simRet (pvwOTReplyFits_crsBack _ _ _)
+      | exact allOut_simRet (pvwOTReplyFits_simCT _ _ _)
+      | exact allOut_simRet ⟨hlen _ _, hlen _ _⟩
+      | exact allOut_simRet (simPK_sanitize_fits (by assumption))
 
-/-! ### Polynomial bounds in the security parameter -/
-
-private theorem polyBounded_elemLenBound (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-      (fun p => F.toPrimeOrderGroupFamily.elemLenBound (d p.secParam)) := by
-  have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
-    fun_prop
-  simpa using (F.toPrimeOrderGroupFamily.computableInPolyTime_elemLenBound
-    (hd.comp hκ)).polyBounded_length
-
-private theorem polyBounded_length_order (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-      (fun p => (encNat (F.order (d p.secParam))).length) := by
-  have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
-    fun_prop
-  simpa using
-    (PrimeOrderGroupFamily.computableInPolyTime_order_comp (hd.comp hκ)).polyBounded_length
+/-! ### Reply-length and state bounds -/
 
 /-- Every encoded reply that `pvwOTSim F d` exports on `pvwOTRealNetPort`, in any activation from
 any state, has length at most `9 * F.elemLenBound (d κ) + 12` bits (#8377, #5293). -/
@@ -312,7 +173,8 @@ private theorem pvwOTSim_isReplyBounded (F : DecodablePrimeOrderGroupFamily) {d 
     Machine.IsReplyBounded (pvwOTSim F d)
       (WordInterface.net fotBoolIdealNetPort) (WordInterface.net pvwOTRealNetPort) :=
   ⟨fun p => 9 * F.toPrimeOrderGroupFamily.elemLenBound (d p.secParam) + 12,
-    ((PolyBounded.const 9).mul (polyBounded_elemLenBound F hd)).add (PolyBounded.const 12),
+    ((PolyBounded.const 9).mul (polyBounded_elemLenBound F.toPrimeOrderGroupFamily hd)).add
+      (PolyBounded.const 12),
     fun p q s x hx => length_pvwOTRealNetPort_reply_le
       (pvwOTSimAt_handle_post F (d p.secParam) p.secParam p.corrupted q s x
         (ProbOracleComp.support_lowerWith_subset _ _ _ hx)).1⟩
@@ -327,8 +189,9 @@ private noncomputable abbrev pvwStateBound (F : DecodablePrimeOrderGroupFamily) 
 private theorem polyBounded_pvwStateBound (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (pvwStateBound F d) :=
-  (((PolyBounded.const 40).mul (polyBounded_elemLenBound F hd)).add
-    ((PolyBounded.const 6).mul (polyBounded_length_order F hd))).add (PolyBounded.const 28)
+  (((PolyBounded.const 40).mul (polyBounded_elemLenBound F.toPrimeOrderGroupFamily hd)).add
+    ((PolyBounded.const 6).mul
+      (polyBounded_length_order F.toPrimeOrderGroupFamily hd))).add (PolyBounded.const 28)
 
 private theorem length_encPVWSimState_handle_le (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (p : PPTParam 2) (q : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
@@ -371,16 +234,6 @@ theorem pvwOTSim_isPPT (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (pvwOTSim F d).IsPPT fotBoolIdealNetPort pvwOTRealNetPort :=
   ⟨pvwOTSimCertificate F hd⟩
 
-private theorem pvwOTSim_boundedState (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    ∃ B : PPTParam 2 → ℕ, PolyBounded (fun p => (encPPTParam 2 p).length) B ∧
-      ∀ (p : PPTParam 2) q s y,
-        y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net fotBoolIdealNetPort)
-          p.replyBound (((pvwOTSim F d p.secParam p.corrupted).handle q).run s)) →
-        (((pvwOTSimCertificate F hd).codec p.secParam p.corrupted).enc y.2).length ≤ B p :=
-  ⟨pvwStateBound F d, polyBounded_pvwStateBound F hd, fun p q s y hy =>
-    length_encPVWSimState_handle_le F d p q s y hy⟩
-
 /-- Composing `pvwOTSim F d` with any uniform strict-PPT real adversary `A` yields a uniform
 strict-PPT ideal adversary `compSim (pvwOTSim F d) A`, with no admissibility condition on `A`,
 via `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` (#8377, #5293; static-corruption,
@@ -391,9 +244,8 @@ theorem isPPT_compSim_pvwOTSim (F : DecodablePrimeOrderGroupFamily) {d : ℕ →
     (hA : A.IsPPT pvwOTRealNetPort ctl) :
     (compSim (pvwOTSim F d) A).IsPPT fotBoolIdealNetPort ctl := by
   obtain ⟨certA⟩ := hA
-  obtain ⟨B, hB, hstate⟩ := pvwOTSim_boundedState F hd
   exact certA.isPPT_comp_of_replyBounded_boundedState (pvwOTSimCertificate F hd)
-    (pvwOTSim_isReplyBounded F hd) B hB
-    fun p q s y hy => (hstate p q s y hy).trans (le_max_left _ _)
+    (pvwOTSim_isReplyBounded F hd) (pvwStateBound F d) (polyBounded_pvwStateBound F hd)
+    fun p q s y hy => (length_encPVWSimState_handle_le F d p q s y hy).trans (le_max_left _ _)
 
 end Cslib.Crypto.Protocols.UC
