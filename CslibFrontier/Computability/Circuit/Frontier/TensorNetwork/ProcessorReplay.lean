@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Aviv Bar Natan, Christian Reitwiessner
 -/
 
 module
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Tactic.Linarith
 
@@ -82,18 +83,27 @@ theorem eq_of_address_eq {u : Fin r} {s t : ProcessorLink r × Fin c}
   exact Prod.ext (ProcessorLink.ext endpoints.1 endpoints.2) hslot
 
 /-- Enumerate each processor's visible links in a common fixed-width address space. -/
-@[expose] def localAddress (u : Fin r) : {s : ProcessorLink r × Fin c // sees u s} ↪ Fin (r * c) :=
+private def localAddress (u : Fin r) : {s : ProcessorLink r × Fin c // sees u s} ↪ Fin (r * c) :=
   ⟨fun s => address s.val, fun s t h =>
     Subtype.ext (eq_of_address_eq s.property t.property h)⟩
 
 /-- Read visible bits at their common addresses and assign false to the other positions. -/
-@[expose] noncomputable def view (u : Fin r) (bits : ProcessorLink r × Fin c → Bool) :
+noncomputable def view (u : Fin r) (bits : ProcessorLink r × Fin c → Bool) :
     Fin (r * c) → Bool :=
   Function.extend (localAddress u) (fun s => bits s.val) (fun _ => false)
 
 theorem view_address (u : Fin r) (bits : ProcessorLink r × Fin c → Bool)
     (s : ProcessorLink r × Fin c) (h : sees u s) : view u bits (address s) = bits s :=
   (localAddress u).injective.extend_apply (fun s => bits s.val) (fun _ => false) ⟨s, h⟩
+
+/-- The all-zero tape gives an all-zero view at each processor. -/
+theorem view_zero (u : Fin r) :
+    view (c := c) u (fun _ => false) = fun _ => false := by
+  funext a
+  by_cases ha : a ∈ Set.range (localAddress u)
+  · obtain ⟨s, rfl⟩ := ha
+    exact (localAddress u).injective.extend_apply _ _ s
+  · exact Function.extend_apply' _ _ _ ha
 
 end ProcessorLink
 
@@ -161,15 +171,13 @@ open scoped BigOperators
 
 namespace Cslib.Circuits.Frontier
 
-private theorem sum_relayQuotas_le {r : ℕ} (hr : 0 < r) (q : Fin r → ℕ) {d : ℕ}
+private theorem sum_relayQuotas_le {r : ℕ} (q : Fin r → ℕ) {d : ℕ}
     (row : ∑ v, q v ≤ d) :
     (∑ v, (q v / r + 1)) ≤ d / r + r := by
   rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     nsmul_eq_mul, mul_one]
   apply Nat.add_le_add_right
-  apply (Nat.le_div_iff_mul_le hr).mpr
-  rw [Finset.sum_mul]
-  exact (Finset.sum_le_sum fun v _ => Nat.div_mul_le_self (q v) r).trans row
+  exact (Nat.sum_div_le_sum_div _ q r).trans (Nat.div_le_div_right row)
 
 private theorem physical_capacity {r n : ℕ} (hr : 0 < r) (hn : 64 * r ^ 2 ≤ n) :
     2 * (n / 64 / r + r) ≤ n / (4 * r) := by
@@ -283,7 +291,7 @@ private theorem directed_load (u v : Fin r) {d : ℕ}
       apply pairRank_inj src dst (hr := hr)
       rw [ends_partner src dst e.property, ends_partner src dst f.property, hp]
   exact ((Fintype.card_le_of_injective place hinj).trans count).trans
-    (sum_relayQuotas_le u.pos (pairCount src dst u) ((pairCount_row_le src dst u).trans deg))
+    (sum_relayQuotas_le (pairCount src dst u) ((pairCount_row_le src dst u).trans deg))
 
 private theorem directed_half_load (loopless : ∀ e, src e ≠ dst e) (u v : Fin r) {d : ℕ}
     (deg : Fintype.card {e // src e = u ∨ dst e = u} ≤ d) :
@@ -437,9 +445,8 @@ private theorem exists_tapeReplay {R I E : Type*} [CommSemiring R] [Finite I]
     · rfl
   · intro x
     let fill : (E → Bool) ↪ (ProcessorLink r × Fin c → Bool) :=
-      ⟨fun α => Function.extend slot α (fun _ => false), fun α β h => by
-        funext e
-        simpa only [slot.injective.extend_apply] using congrFun h (slot e)⟩
+      ⟨fun α => Function.extend slot α (fun _ => false),
+        Function.extend_injective slot.injective (fun _ => false)⟩
     let weight (tape : ProcessorLink r × Fin c → Bool) :=
       ∏ u : Fin r, replay u (ProcessorLink.view u tape) x
     have padded (tape : ProcessorLink r × Fin c → Bool)
