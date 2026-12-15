@@ -11718,6 +11718,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacke
 public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Verifier
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal.GaussF2
+public import CslibFrontier.Computability.Languages.Code.Dependence
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.AGMIntegral
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ClassicalSoundness
