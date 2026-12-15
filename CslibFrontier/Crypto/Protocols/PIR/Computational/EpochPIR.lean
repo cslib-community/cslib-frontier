@@ -24,12 +24,11 @@ Root module re-exporting the EpochPIR development over `Negacyclic`:
   rounding (`roundHint`, `roundAns`, `hintRounding_error_le`), column selector `Col` (`colSelect`,
   `colSelect_phase_and_noise_le`), pluggable `RowSelector`, and concrete `cmuxRowSelector`
   (`cmuxRowSelector_correct`).
-* `CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Security`: `negacyclicRev` secret-law
-  symmetry (`NegacyclicRevInvariant`, `negacyclicRevInvariant_uniform`,
-  `negacyclicRevInvariant_of_signInvariant_pi`), modular composition correctness (`padSecret`,
-  `epochPIR_colSelect_phase_and_noise_le`, `epochPIR_compose_correct`), and the `cmuxRowSelector`
-  instantiation (`epochPIR_cmux_correct`); adaptive `ModuleLWE` / `RowSelector` privacy bounds and
-  their PPT certificates are deferred to a follow-up tracked in `#5293`.
+* `CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Security`: modular composition
+  correctness (`padSecret`, `epochPIR_colSelect_phase_and_noise_le`, `epochPIR_compose_correct`)
+  and the `cmuxRowSelector` instantiation (`epochPIR_cmux_correct`); rotated-secret key symmetry,
+  adaptive `ModuleLWE` / `RowSelector` privacy bounds, and their PPT certificates are deferred to
+  a follow-up tracked in `#5293`.
 
 ## References
 

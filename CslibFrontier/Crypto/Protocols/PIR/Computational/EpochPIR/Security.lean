@@ -12,49 +12,36 @@ public import CslibFrontier.Crypto.Computational.RLWE.CoeffExpansion
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Core
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 
-import CslibFrontier.Probability.Product.Reindex
-
 /-!
-# EpochPIR Composition Correctness and Rotated-Secret Key Symmetry
+# EpochPIR Composition Correctness
 
 Composes the EpochPIR layers of `EpochPIR.Hints` and `EpochPIR.Core` with
-`RLWE.CoeffExpansion` and establishes key-symmetry invariance under `negacyclicRev`:
-
-1. **Rotated-secret key symmetry** (`NegacyclicRevInvariant`, `negacyclicRevInvariant_uniform`,
-   `negacyclicRevInvariant_of_signInvariant_pi`): characterizes secret laws over
-   `Negacyclic (ZMod q) d` that are invariant under `negacyclicRev` (uniform secrets, and i.i.d.
-   secrets with a sign-symmetric coefficient law).
-2. **Composition correctness** (`padSecret`, `epochPIR_colSelect_phase_and_noise_le`,
-   `epochPIR_compose_correct`, `epochPIR_cmux_correct`): composes `CoeffExpansion.expand`,
-   `hintProduct`, `roundHint` / `roundAns` (over `epochAnswer`), `colSelect`, and any `RowSelector`
-   satisfying `RowSelector.CorrectWithNoiseBound` (in particular `cmuxRowSelector`) for signed
-   secrets across `B` blocks and `m_col` columns, retrieving `D bStar lStar jStar` at every epoch
-   query `k`.
+`RLWE.CoeffExpansion` (`padSecret`, `epochPIR_colSelect_phase_and_noise_le`,
+`epochPIR_compose_correct`, `epochPIR_cmux_correct`): composes `CoeffExpansion.expand`,
+`hintProduct`, `roundHint` / `roundAns` (over `epochAnswer`, bridged to SimplePIR server answers
+`D *ᵥ c_k` via `dotProduct_query_eq_epochAnswer` when `H = D * A`), `colSelect`, and any
+`RowSelector` satisfying `RowSelector.CorrectWithNoiseBound` (in particular `cmuxRowSelector`) for
+signed secrets across `B` blocks and `m_col` columns, retrieving `D bStar lStar jStar` at every
+epoch query `k`.
 
 ## Scope and modeling boundaries
 
-* **Correctness and key symmetry only**: this module proves `negacyclicRev`-invariance for secret
-  laws and end-to-end phase/noise correctness for composed `EpochPIR[Col, Row]` and
-  `EpochPIR[Col, cmuxRowSelector]` given valid keys/ciphertexts (`ksks`, `ct_s`, `q_row`) in
-  support. The adaptive `ModuleLWE` / `RowSelector` advantage-bound reductions
-  (`colAdaptiveLWEDist`, `epochPIRComposeLWEDist`, `epochPIRComposeRowDist`), their word-level
-  `IsPPT` certificates, and asymptotic `DecisionModuleLWEWith` security are deferred to a follow-up
-  tracked in `#5293`.
+* **Composition correctness only**: this module proves end-to-end phase and noise correctness for
+  composed `EpochPIR[Col, Row]` and `EpochPIR[Col, cmuxRowSelector]` given valid keys and
+  ciphertexts (`ksks`, `ct_s`, `q_row`) in support. Rotated-secret `negacyclicRev`-invariance,
+  adaptive `ModuleLWE` / `RowSelector` advantage-bound reductions, their word-level `IsPPT`
+  certificates, and asymptotic `DecisionModuleLWEWith` security are deferred to a follow-up tracked
+  in `#5293`.
 * **No primary-source internal locators**: Background references below were not inspected for
   internal PDF theorem/section locators, and no `CslibFrontierResults/` entries are claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PIR.Computational.NegacyclicRevInvariant`: secret-law invariance under
-  negacyclic coefficient reversal `negacyclicRev`.
 * `Cslib.Crypto.Protocols.PIR.Computational.padSecret`: zero-padding of a signed secret
   `s : Negacyclic ℤ (2 ^ m)` to `2 ^ m'` coefficients.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Computational.negacyclicRevInvariant_uniform`,
-  `Cslib.Crypto.Protocols.PIR.Computational.negacyclicRevInvariant_of_signInvariant_pi`:
-  `negacyclicRev`-invariance for uniform secrets and i.i.d. sign-symmetric secrets.
 * `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_colSelect_phase_and_noise_le`,
   `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_compose_correct`,
   `Cslib.Crypto.Protocols.PIR.Computational.epochPIR_cmux_correct`: correctness of composed
@@ -82,57 +69,8 @@ open scoped BigOperators
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.CoeffExpansion
-  Cslib.Crypto.RLWE.InspiRING Probability
 
-/-! ## Section 1: Rotated-Secret Key Symmetry -/
-
-/-- Secret-law invariance under the negacyclic coefficient reversal `negacyclicRev`:
-holds for uniform secrets and for i.i.d. laws with a sign-symmetric coefficient law. -/
-@[expose] def NegacyclicRevInvariant {d q : ℕ}
-    (secretLaw : PMF (Negacyclic (ZMod q) d)) : Prop :=
-  secretLaw.map (fun s => negacyclicRev s.coeffs) = secretLaw
-
-/-- Uniform secrets on `Negacyclic (ZMod q) d` are `negacyclicRev`-invariant. -/
-theorem negacyclicRevInvariant_uniform {d q : ℕ} [NeZero q] :
-    NegacyclicRevInvariant (PMF.uniformOfFintype (Negacyclic (ZMod q) d)) :=
-  Cslib.Probability.PMF.uniformOfFintype_map_equiv
-    (Negacyclic.coeffsEquiv.trans (negacyclicRevEquiv (ZMod q) d))
-
-/-- An i.i.d. coefficient law `μ` with `μ.map Neg.neg = μ` induces a `negacyclicRev`-invariant
-distribution on `Negacyclic (ZMod q) d`. -/
-theorem negacyclicRevInvariant_of_signInvariant_pi {d q : ℕ} [NeZero q] {μ : PMF (ZMod q)}
-    (hμ : μ.map Neg.neg = μ) :
-    NegacyclicRevInvariant
-      ((Cslib.Probability.PMF.pi fun _ : Fin d => μ).map Negacyclic.ofCoeffs) := by
-  let flip : Fin d → ZMod q → ZMod q := fun i x => if i.val = 0 then x else -x
-  have hσ0 (j : Fin d) : (negacyclicRevFinEquiv d j).val = 0 ↔ j.val = 0 := by
-    by_cases h : j.val = 0
-    · simp [h]
-    · rw [negacyclicRevFinEquiv_val_ne_zero h]
-      omega
-  have hfac : (fun f : Fin d → ZMod q => negacyclicRev (Negacyclic.ofCoeffs f).coeffs) =
-      Negacyclic.ofCoeffs ∘ (fun g i => flip i (g i)) ∘
-        (fun f i => f (negacyclicRevFinEquiv d i)) := by
-    funext f
-    ext j
-    conv_lhs =>
-      rw [Negacyclic.coeffs_ofCoeffs, ← negacyclicRevFinEquiv_involutive d j,
-        coeffs_negacyclicRev_revFin f (negacyclicRevFinEquiv d j)]
-    simp only [Function.comp_apply, Negacyclic.coeffs_ofCoeffs, flip, hσ0]
-  unfold NegacyclicRevInvariant
-  rw [PMF.map_comp]
-  dsimp only [Function.comp_def]
-  rw [hfac, ← PMF.map_comp, ← PMF.map_comp,
-    Cslib.Probability.PMF.pi_map_comp_equiv μ (negacyclicRevFinEquiv d),
-    ← Cslib.Probability.PMF.pi_map]
-  refine congrArg (PMF.map _) (congrArg Cslib.Probability.PMF.pi (funext fun i => ?_))
-  by_cases h0 : i.val = 0
-  · simp only [flip, h0, ↓reduceIte]
-    exact PMF.map_id μ
-  · simp only [flip, h0, ↓reduceIte]
-    exact hμ
-
-/-! ## Section 2: Composition Correctness -/
+/-! ## Composition Correctness -/
 
 /-- Zero-padding of a signed secret `s ∈ ℤ[X]/(X^{2^m} + 1)` to `2^{m'}` coefficients: coefficient
 `i` is `s_i` for `i < 2^m` and `0` otherwise. The packed query ciphertext `ct_s` encrypts it. -/
@@ -196,10 +134,11 @@ theorem epochPIR_colSelect_phase_and_noise_le
     ϵ_W hW_ph hW_bd (ans' b) (fun i => D b i jStar) (η b) (hη_mod b) (hη_bd b) hη_le
 
 /-- Composition correctness of `EpochPIR[Col, Row]`: composes `CoeffExpansion.expand`,
-`hintProduct`, `roundHint` / `roundAns`, `colSelect`, and any `RowSelector` satisfying
-`CorrectWithNoiseBound B_in`. For a signed secret packed by `padSecret`, whenever the column
-selector noise `colSelectNoiseBound` is at most `B_in`, every supported row-selector key and query
-retrieves `D bStar lStar jStar` at every epoch query `k`. -/
+`hintProduct`, `roundHint` / `roundAns` (over `epochAnswer`, matching the server answer `D *ᵥ c_k`
+when `H = D * A` via `dotProduct_query_eq_epochAnswer`), `colSelect`, and any `RowSelector`
+satisfying `CorrectWithNoiseBound B_in`. For a signed secret packed by `padSecret`, whenever the
+column selector noise `colSelectNoiseBound` is at most `B_in`, every supported row-selector key
+and query retrieves `D bStar lStar jStar` at every epoch query `k`. -/
 theorem epochPIR_compose_correct
     {B m m' m_col Q q r p b_dec ℓ B_ksk B_0 B_s B_De B_in : ℕ} (hm : m ≤ m') [NeZero q]
     (hQ_odd : Odd Q) (hQ_dec : Q ≤ 2 ^ (ℓ * b_dec)) (hr_dvd : 2 ^ r ∣ q) (hp_dvd : p ∣ q / 2 ^ r)
@@ -248,8 +187,6 @@ theorem epochPIR_cmux_correct
     (hz : ∀ z_int ∈ (ProbComp.eval zSamp).support, ∀ i : Fin (2 ^ m'), |z_int.coeffs i| ≤ B_z)
     (he : ∀ e_int ∈ (ProbComp.eval eSamp).support, ∀ i : Fin (2 ^ m'), |e_int.coeffs i| ≤ B_rgsw)
     (s_int : Negacyclic ℤ (2 ^ m)) (hs_bd : ∀ j : Fin (2 ^ m), |s_int.coeffs j| ≤ B_s)
-    (hη_le : hintRoundingNoiseBound r B_De (∑ t : Fin (2 ^ m), (s_int.coeffs t).natAbs) ≤
-      (q / 2 ^ r) / p)
     (hnoise :
       2 * p * (colSelectNoiseBound (q / 2 ^ r) Q
           (hintRoundingNoiseBound r B_De (∑ t : Fin (2 ^ m), (s_int.coeffs t).natAbs))
@@ -280,7 +217,44 @@ theorem epochPIR_cmux_correct
     Row.decode z_int (bStar, lStar) (Row.select () q_row fun b => colSelect (ans' b) (W b)) =
       D bStar lStar jStar := by
   have hq' : 0 < q / 2 ^ r := Nat.div_pos (Nat.le_of_dvd (NeZero.pos q) hr_dvd) (Nat.two_pow_pos r)
-  let : NeZero p := ⟨(Nat.pos_of_dvd_of_pos hp_dvd hq').ne'⟩
+  have hp : 0 < p := Nat.pos_of_dvd_of_pos hp_dvd hq'
+  let : NeZero p := ⟨hp.ne'⟩
+  have hη_le :
+      hintRoundingNoiseBound r B_De (∑ t : Fin (2 ^ m), (s_int.coeffs t).natAbs) ≤
+        (q / 2 ^ r) / p := by
+    by_contra hnot
+    have hlt : (q / 2 ^ r) / p ≤
+        hintRoundingNoiseBound r B_De (∑ t : Fin (2 ^ m), (s_int.coeffs t).natAbs) := by
+      omega
+    set η := hintRoundingNoiseBound r B_De (∑ t : Fin (2 ^ m), (s_int.coeffs t).natAbs)
+    set B_W := hintProductNoiseBound (2 ^ m) (2 ^ m') (q / 2 ^ r) Q B_s
+      (2 ^ m * B_0 + (2 ^ m - 1) * (ℓ * 2 ^ m' * (2 ^ b_dec - 1) * B_ksk))
+    have hq'_le : q / 2 ^ r ≤ p * η :=
+      calc q / 2 ^ r = p * ((q / 2 ^ r) / p) := (Nat.mul_div_cancel' hp_dvd).symm
+        _ ≤ p * η := Nat.mul_le_mul_left p hlt
+    have hQ_le : Q ≤ p * colSelectNoiseBound (q / 2 ^ r) Q η B_W :=
+      calc Q = q / 2 ^ r * (Q / (q / 2 ^ r)) + Q % (q / 2 ^ r) :=
+          (Nat.div_add_mod Q (q / 2 ^ r)).symm
+        _ ≤ (p * η) * (Q / (q / 2 ^ r)) + p * (Q % (q / 2 ^ r)) :=
+          Nat.add_le_add (Nat.mul_le_mul_right _ hq'_le) (Nat.le_mul_of_pos_left _ hp)
+        _ = p * (BFV.delta Q (q / 2 ^ r) * η + Q % (q / 2 ^ r)) := by
+          simp only [BFV.delta]
+          ring
+        _ ≤ p * colSelectNoiseBound (q / 2 ^ r) Q η B_W := by
+          refine Nat.mul_le_mul_left p ?_
+          simp only [colSelectNoiseBound]
+          omega
+    have h2Q : 2 * Q ≤ 2 * p * (colSelectNoiseBound (q / 2 ^ r) Q η B_W +
+        cmuxRowNoiseBound (2 ^ m') v b_dec ℓ B_rgsw Q qA qB B_z) :=
+      calc 2 * Q ≤ 2 * (p * colSelectNoiseBound (q / 2 ^ r) Q η B_W) :=
+          Nat.mul_le_mul_left 2 hQ_le
+        _ ≤ 2 * (p * (colSelectNoiseBound (q / 2 ^ r) Q η B_W +
+            cmuxRowNoiseBound (2 ^ m') v b_dec ℓ B_rgsw Q qA qB B_z)) :=
+          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left p (Nat.le_add_right _ _))
+        _ = 2 * p * (colSelectNoiseBound (q / 2 ^ r) Q η B_W +
+            cmuxRowNoiseBound (2 ^ m') v b_dec ℓ B_rgsw Q qA qB B_z) := by ring
+    have hQ_pos : 0 < Q := NeZero.pos Q
+    omega
   exact epochPIR_compose_correct hm hQ_odd hQ_dec hr_dvd hp_dvd _
     (cmuxRowSelector_correct m' v Q p b_dec ℓ qA qB B_rgsw B_z _ hQ_dec hqA hqB zSamp eSamp hz he
       hnoise)
