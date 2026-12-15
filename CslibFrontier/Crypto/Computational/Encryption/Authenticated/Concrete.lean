@@ -247,20 +247,6 @@ theorem advantage_ccaGame_le_sum_cpa_ci (E : SymmetricCipher) (ctBound Qd : ℕ 
       ProbComp.eval (E.ccaRejectGame adversary true n)]
     using [hfalse, hmid, htrue]
 
-private theorem two_mul_guessing_le_helper {eCCA eCPA : Bool → Experiment} {c : ℝ}
-    (h : (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit eCCA)) : ℝ) ≤
-      (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit eCPA)) : ℝ) + c) :
-    (Game.advantage (ProbComp.eval (eCCA false)) (ProbComp.eval (eCCA true)) : ℝ) ≤
-      (Game.advantage (ProbComp.eval (eCPA false)) (ProbComp.eval (eCPA true)) : ℝ) +
-      2 * c := by
-  have h1 : (Game.advantage (ProbComp.eval (eCCA false)) (ProbComp.eval (eCCA true)) : ℝ) =
-      2 * (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit eCCA)) : ℝ) :=
-    mod_cast Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit eCCA
-  have h2 : (Game.advantage (ProbComp.eval (eCPA false)) (ProbComp.eval (eCPA true)) : ℝ) =
-      2 * (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit eCPA)) : ℝ) :=
-    mod_cast Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit eCPA
-  linarith
-
 end FiniteAEBounds
 
 /-! ### Section 2: Query-Bounded Concrete Transfers and Asymptotic Recovery -/
