@@ -10,25 +10,14 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.GGM.Security
 public import CslibFrontier.Crypto.Computational.LWR
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.BitString.ZModPow2
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -810,7 +799,8 @@ section GGMPRF
     (A : (κ : ℕ) → Matrix (Fin (m κ)) (Fin κ) (ZMod (q κ))) (seed : List Bool) : List Bool :=
   lwrPackModPow2Vec (wp seed.length) (lwrPRGVec m q wp A seed)
 
-/-- Binary encoding of nested natural-number matrix rows `List (List ℕ)` used by `lwrPRG`. -/
+/-- Binary encoding of nested natural-number matrix rows `List (List ℕ)` (a framed list of framed
+rows, each entry encoded in binary) used by `lwrPRG`. -/
 abbrev encLWRMatrix : List (List ℕ) ↪ List Bool := encList (encList encNat)
 
 /-- Output distribution of the algebraic LWR PRG on a uniform binary seed in `{0, 1}^κ`. -/

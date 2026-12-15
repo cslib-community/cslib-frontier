@@ -30,8 +30,8 @@ Packages the secret-agnostic Module-LWE → Module-LWR reduction
 (`CslibFrontier/Crypto/Computational/LWR/Reduction.lean`) and the LWR-based PRF constructions
 (`CslibFrontier/Crypto/Computational/LWR/PRF.lean`) into concrete resource-indexed security bounds,
 explicit finite-control transfers (`#5285`, `#11120`) via
-`Probability.ControlTime.prepareControlProfile` and `WithinModuleLWEControl` (`LWE/Module/Concrete`,
-`Depends-on: #17022`), and concrete break and sharpness witnesses:
+`Probability.ControlTime.prepareControlProfile` and `WithinModuleLWEControl`
+(`LWE/Module/Concrete`), and concrete break and sharpness witnesses:
 
 * **Concrete rounding slack (`ModuleLWR.roundingSlack`):** captures the concrete border and
   non-divisibility uniformity slack for `Cslib.Crypto.ModuleLWR.advantage_le_moduleLWE`
@@ -60,6 +60,37 @@ explicit finite-control transfers (`#5285`, `#11120`) via
   `1 / 18` at `q = 3, p = 2`; `1`-query oracle-PPT break `lwrRomFirstZeroDistinguisher` achieving
   `1 - 1 / p κ`; and finite-control `WithinDistinguisherControl` break `firstZeroPRGDistinguisher`
   achieving `1 - 1 / 2 ^ wp κ` against `A = 0` (`FixedMatrixBinaryLWR`).
+
+## Main definitions
+
+* `Cslib.Crypto.ModuleLWR.roundingSlack`, `Cslib.Crypto.ModuleLWR.WithinControl`,
+  `Cslib.Crypto.ModuleLWR.borderDistinguisher`: concrete rounding slack and finite-control LWR
+  distinguisher resource predicate.
+* `Cslib.Crypto.lwrGGMDistinguisher`, `Cslib.Crypto.lwrGGMSpliceDistinguisher`: GGM single-challenge
+  and double-hybrid reductions over `FixedMatrixBinaryLWR`.
+* `Cslib.Crypto.ModuleLWR.firstCoordZeroDistinguisher`,
+  `Cslib.Crypto.lwrRomFirstZeroDistinguisher`, `Cslib.Crypto.firstZeroPRGDistinguisher`: concrete
+  sharpness and break adversaries for Module-LWR, LWR-ROM-PRF, and `FixedMatrixBinaryLWR`.
+
+## Main results
+
+* `Cslib.Crypto.decisionModuleLWRWith_controlWithin_of_moduleLWEWith`,
+  `Cslib.Crypto.decisionModuleLWRWith_of_controlWithin`,
+  `Cslib.Crypto.decisionModuleLWRWith_of_moduleLWEWith_controlWithin`: finite-control
+  `ModuleLWE → ModuleLWR` transfer and asymptotic recovery.
+* `Cslib.Crypto.lwrRomWordPRF_advantage_le_moduleLWE`,
+  `Cslib.Crypto.lwrPRG_controlWithin_of_fixedMatrixControlWithin`,
+  `Cslib.Crypto.lwrGGM_advantage_eq`, `Cslib.Crypto.lwrGGM_advantage_le_doubleHybrid`: concrete
+  LWR-ROM-PRF and LWR-GGM-PRF reductions.
+* `Cslib.Crypto.ModuleLWR.not_controlWithin_of_zeroSample`,
+  `Cslib.Crypto.ModuleLWR.not_decisionModuleLWRWith_of_zeroSample`,
+  `Cslib.Crypto.ModuleLWR.not_moduleLWR_controlWithin_q3_p2`,
+  `Cslib.Crypto.ModuleLWR.not_decisionModuleLWR_q3_p2`,
+  `Cslib.Crypto.not_lwrRomWordPRF_indistinguishableWithin_of_zeroSample`,
+  `Cslib.Crypto.not_lwrRomWordPRF_of_zeroSample`,
+  `Cslib.Crypto.not_fixedMatrixBinaryLWR_controlWithin_of_zeroMatrix`,
+  `Cslib.Crypto.not_fixedMatrixBinaryLWR_of_zeroMatrix`: finite-control and asymptotic sharpness
+  refutations.
 
 ## References
 
@@ -532,14 +563,15 @@ private theorem randomGame_eval_decide_firstCoord_zero_false {m d n q p : ℕ} [
 
 namespace ModuleLWR
 
-/-- Generalized first-coordinate zero detector over arbitrary parameter schedules `(m, d, n, q, p)`
-with `0 < m κ` and `0 < n κ`. -/
+/-- Generalized first-coordinate zero detector over arbitrary parameter schedules `(m, d, n, q, p)`,
+returning `true` iff `b 0 0 = 0` when `0 < m κ ∧ 0 < n κ` and `false` otherwise. -/
 @[expose] def firstCoordZeroDistinguisher (m d n q p : ℕ → ℕ) : Distinguisher m d n q p :=
   fun κ _ b => if h : 0 < m κ ∧ 0 < n κ then pure (decide (b ⟨0, h.1⟩ ⟨0, h.2⟩ = 0)) else pure false
 
-/-- `firstCoordZeroDistinguisher` is uniform strict PPT whenever `∀ κ, 0 < m κ ∧ 0 < n κ`. -/
+/-- `firstCoordZeroDistinguisher` is uniform strict PPT for all parameter schedules
+`(m, d, n, q, p)`. -/
 theorem isPPT_firstCoordZeroDistinguisher {m d n q p : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)] (hpos : ∀ κ, 0 < m κ ∧ 0 < n κ) :
+    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)] :
     (firstCoordZeroDistinguisher m d n q p).IsPPT := by
   let extract (x : Input m d n q p) : Bool :=
     decide ((ModuleLWE.sampleDecoder.decode x.words.2).2.getD 0 1 < 1)
@@ -553,42 +585,51 @@ theorem isPPT_firstCoordZeroDistinguisher {m d n q p : ℕ → ℕ}
     have _ := hpair
     have _ := hget
     polytime
-  have hextract : ∀ x : Input m d n q p,
-      extract x = decide (x.target ⟨0, (hpos x.secParam).1⟩ ⟨0, (hpos x.secParam).2⟩ = 0) := by
-    intro x
-    have hmn := hpos x.secParam
-    have hc : 0 < m x.secParam * n x.secParam := Nat.mul_pos hmn.1 hmn.2
-    have hc0 : (⟨0, hc⟩ : Fin (m x.secParam * n x.secParam)) =
-        finProdFinEquiv (⟨0, hmn.1⟩, ⟨0, hmn.2⟩) := Fin.ext (by simp [finProdFinEquiv_apply_val])
-    have hget0 : (ModuleLWE.sampleDecoder.decode x.words.2).2.getD 0 1 =
-        (x.target ⟨0, hmn.1⟩ ⟨0, hmn.2⟩).val := by
-      simp only [Input.words, encodeSample, ModuleLWE.sampleDecoder.decode_enc]
-      simp [List.getD_eq_getElem?_getD, hc, hc0, flattenPolyVec_apply]
-    simp only [extract, hget0, Nat.lt_one_iff, ZMod.val_eq_zero]
   have hfun : (fun x : Input m d n q p =>
       firstCoordZeroDistinguisher m d n q p x.secParam x.matrix x.target) =
       fun x => pure (extract x) := by
     funext x
-    simp [firstCoordZeroDistinguisher, hpos x.secParam, hextract x]
+    by_cases hmn : 0 < m x.secParam ∧ 0 < n x.secParam
+    · have hc : 0 < m x.secParam * n x.secParam := Nat.mul_pos hmn.1 hmn.2
+      have hc0 : (⟨0, hc⟩ : Fin (m x.secParam * n x.secParam)) =
+          finProdFinEquiv (⟨0, hmn.1⟩, ⟨0, hmn.2⟩) := Fin.ext (by simp [finProdFinEquiv_apply_val])
+      have hget0 : (ModuleLWE.sampleDecoder.decode x.words.2).2.getD 0 1 =
+          (x.target ⟨0, hmn.1⟩ ⟨0, hmn.2⟩).val := by
+        simp only [Input.words, encodeSample, ModuleLWE.sampleDecoder.decode_enc]
+        simp [List.getD_eq_getElem?_getD, hc, hc0, flattenPolyVec_apply]
+      have hextract : extract x = decide (x.target ⟨0, hmn.1⟩ ⟨0, hmn.2⟩ = 0) := by
+        simp only [extract, hget0, Nat.lt_one_iff, ZMod.val_eq_zero]
+      simp [firstCoordZeroDistinguisher, hmn, hextract]
+    · have hm0 : m x.secParam * n x.secParam = 0 := by
+        by_cases hm : 0 < m x.secParam
+        · have hn : ¬ 0 < n x.secParam := fun hn => hmn ⟨hm, hn⟩
+          simp [Nat.eq_zero_of_not_pos hn]
+        · simp [Nat.eq_zero_of_not_pos hm]
+      have hget0 : (ModuleLWE.sampleDecoder.decode x.words.2).2.getD 0 1 = 1 := by
+        simp only [Input.words, encodeSample, ModuleLWE.sampleDecoder.decode_enc, hm0]
+        simp
+      have hextract : extract x = false := by
+        simp only [extract, hget0]
+        decide
+      simp [firstCoordZeroDistinguisher, hmn, hextract]
   rw [Distinguisher.IsPPT, hfun]
   exact hlt.isPPTOn
 
-/-- Fixed finite-control `ControlProfile` certificate for `firstCoordZeroDistinguisher` whenever
-`∀ κ, 0 < m κ ∧ 0 < n κ`. -/
+/-- Fixed finite-control `ControlProfile` certificate for `firstCoordZeroDistinguisher`. -/
 theorem exists_withinControl_firstCoordZeroDistinguisher {m d n q p : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)] (hpos : ∀ κ, 0 < m κ ∧ 0 < n κ) :
+    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)] :
     ∃ prof : ControlProfile, PolynomiallyBounded prof.profile ∧
       ∀ κ, WithinControl m d n q p κ prof (firstCoordZeroDistinguisher m d n q p) :=
-  exists_withinControlProfile_of_isPPTOn (isPPT_firstCoordZeroDistinguisher hpos)
+  exists_withinControlProfile_of_isPPTOn isPPT_firstCoordZeroDistinguisher
 
 /-- **Exact `1 - 1 / p κ` degenerate-sample break**: whenever `0 < m κ`, `0 < n κ`, and either
 `d κ = 0` (zero secret rank) or `q κ = 1` (singleton modulus), every Module-LWR sample is `0` so
 `firstCoordZeroDistinguisher` achieves exact advantage `1 - (1 : ℝ≥0) / (p κ)`. -/
 theorem advantage_firstCoordZeroDistinguisher_of_zeroSample {m d n q p : ℕ → ℕ}
-    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    (secret : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
-    {κ : ℕ} (hm : 0 < m κ) (hn : 0 < n κ) (hdeg : d κ = 0 ∨ q κ = 1) :
-    advantage (p κ) (secret κ) (firstCoordZeroDistinguisher m d n q p κ) =
+    {κ : ℕ} [NeZero (q κ)] [NeZero (p κ)]
+    (secret : PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
+    (hm : 0 < m κ) (hn : 0 < n κ) (hdeg : d κ = 0 ∨ q κ = 1) :
+    advantage (p κ) secret (firstCoordZeroDistinguisher m d n q p κ) =
       1 - (1 : ℝ≥0) / (p κ) := by
   have hs0 : ∀ (A : Matrix (Fin (m κ)) (Fin (d κ)) (Fin (n κ) → ZMod (q κ)))
       (s : Fin (d κ) → Fin (n κ) → ZMod (q κ)), sample (p κ) A s = 0 := by
@@ -600,10 +641,10 @@ theorem advantage_firstCoordZeroDistinguisher_of_zeroSample {m d n q p : ℕ →
       · have : Subsingleton (ZMod (q κ)) := by rw [hq1]; infer_instance
         exact Subsingleton.elim _ _
     simp [sample, roundPolyVec, hmap0, ZMod.modulusSwitch]
-  have hreal : realGame (p κ) (secret κ) (firstCoordZeroDistinguisher m d n q p κ) =
+  have hreal : realGame (p κ) secret (firstCoordZeroDistinguisher m d n q p κ) =
       PMF.pure true := by
     simp only [realGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine (congrArg (PMF.bind (secret κ)) (funext fun s =>
+    refine (congrArg (PMF.bind secret) (funext fun s =>
       (congrArg (PMF.bind _) (funext fun A => by
         simp only [firstCoordZeroDistinguisher, hm, hn, and_self, ↓reduceDIte, hs0 A s,
           Pi.zero_apply, decide_true, ProbComp.eval_pure])).trans
@@ -623,11 +664,12 @@ theorem advantage_firstCoordZeroDistinguisher_of_zeroSample {m d n q p : ℕ →
   rw [advantage, hreal, Game.advantage_pure_true_left, hfail]
 
 /-- **Concrete finite-control refutation (`d κ = 0 ∨ q κ = 1`)**: refutes concrete
-`Game.IndistinguishableWithin` under `ModuleLWR.WithinControl` below `1 - (1 : ℝ≥0) / (p κ)`. -/
+`Game.IndistinguishableWithin` under `ModuleLWR.WithinControl` below `1 - (1 : ℝ≥0) / (p κ)`
+whenever `0 < m κ` and `0 < n κ`. -/
 theorem not_controlWithin_of_zeroSample {m d n q p : ℕ → ℕ}
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
     (secret : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
-    (hpos : ∀ κ, 0 < m κ ∧ 0 < n κ) {κ : ℕ} (hdeg : d κ = 0 ∨ q κ = 1)
+    {κ : ℕ} (hm : 0 < m κ) (hn : 0 < n κ) (hdeg : d κ = 0 ∨ q κ = 1)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hlt : ∀ prof : ControlProfile,
       WithinControl m d n q p κ prof (firstCoordZeroDistinguisher m d n q p) →
@@ -636,27 +678,26 @@ theorem not_controlWithin_of_zeroSample {m d n q p : ℕ → ℕ}
       (fun (D : Distinguisher m d n q p) κ => realGame (p κ) (secret κ) (D κ))
       (fun D κ => randomGame (p κ) (D κ)) (WithinControl m d n q p) ε := by
   obtain ⟨prof, _, hw⟩ := exists_withinControl_firstCoordZeroDistinguisher (m := m) (d := d)
-    (n := n) (q := q) (p := p) hpos
+    (n := n) (q := q) (p := p)
   refine Game.IndistinguishableWithin.not_of_lt κ prof (firstCoordZeroDistinguisher m d n q p)
     (hw κ) ?_
-  rw [← advantage, advantage_firstCoordZeroDistinguisher_of_zeroSample secret
-    (hpos κ).1 (hpos κ).2 hdeg]
+  rw [← advantage, advantage_firstCoordZeroDistinguisher_of_zeroSample (secret κ) hm hn hdeg]
   exact hlt prof (hw κ)
 
-/-- **Asymptotic refutation (`d κ = 0 ∨ q κ = 1`)**: whenever `0 < m κ ∧ 0 < n κ`, `2 ≤ p κ`, and
+/-- **Asymptotic refutation (`d κ = 0 ∨ q κ = 1`)**: whenever `0 < m κ`, `0 < n κ`, `2 ≤ p κ`, and
 `d κ = 0 ∨ q κ = 1` holds for infinitely many `κ`, `DecisionModuleLWRWith` fails
 (`1 - 1 / p κ ≥ 1 / 2`). -/
 theorem not_decisionModuleLWRWith_of_zeroSample {m d n q p : ℕ → ℕ}
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
     (secret : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
-    (hpos : ∀ κ, 0 < m κ ∧ 0 < n κ) (hp2 : ∃ᶠ κ in Filter.atTop, 2 ≤ p κ ∧ (d κ = 0 ∨ q κ = 1)) :
+    (hfreq : ∃ᶠ κ in Filter.atTop, 0 < m κ ∧ 0 < n κ ∧ 2 ≤ p κ ∧ (d κ = 0 ∨ q κ = 1)) :
     ¬ DecisionModuleLWRWith m d n q p secret := by
   intro hsec
   refine not_negligible_of_frequently_ge (c := (1 / 2 : ℝ≥0)) (by norm_num) ?_
-    (hsec _ (isPPT_firstCoordZeroDistinguisher hpos))
-  exact hp2.mono fun κ ⟨hpκ, hdeg⟩ => by
-    have hadv := advantage_firstCoordZeroDistinguisher_of_zeroSample (p := p) secret
-      (hpos κ).1 (hpos κ).2 hdeg
+    (hsec _ isPPT_firstCoordZeroDistinguisher)
+  exact hfreq.mono fun κ ⟨hmκ, hnκ, hpκ, hdeg⟩ => by
+    have hadv := advantage_firstCoordZeroDistinguisher_of_zeroSample (p := p) (secret κ)
+      hmκ hnκ hdeg
     have hpR : (2 : ℝ≥0) ≤ p κ := by exact_mod_cast hpκ
     have hinv : (1 : ℝ≥0) / (p κ) ≤ 1 / 2 := div_le_div_of_nonneg_left zero_le_one (by norm_num) hpR
     exact (le_tsub_of_add_le_left ((add_le_add_left hinv (1 / 2 : ℝ≥0)).trans_eq
@@ -770,7 +811,6 @@ theorem not_moduleLWR_controlWithin_q3_p2 {ε : ℕ → ControlProfile → ℝ�
       (WithinControl (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => 2)) ε := by
   obtain ⟨prof, _, hw⟩ := exists_withinControl_firstCoordZeroDistinguisher
     (m := fun _ => 1) (d := fun _ => 1) (n := fun _ => 1) (q := fun _ => 3) (p := fun _ => 2)
-    fun _ => ⟨Nat.zero_lt_one, Nat.zero_lt_one⟩
   refine Game.IndistinguishableWithin.not_of_lt κ prof
     (firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => 2))
     (hw κ) ?_
@@ -790,8 +830,7 @@ theorem not_decisionModuleLWR_q3_p2 :
         (firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
           (fun _ => 2) κ))) = fun _ => (1 / 18 : ℝ≥0) :=
     funext advantage_firstCoordZeroDistinguisher_q3_p2_uniform
-  have hneg := hsec _ (isPPT_firstCoordZeroDistinguisher
-    fun _ => ⟨Nat.zero_lt_one, Nat.zero_lt_one⟩)
+  have hneg := hsec _ isPPT_firstCoordZeroDistinguisher
   rw [hadv] at hneg
   exact not_negligible_const (by norm_num) hneg
 
@@ -905,7 +944,7 @@ theorem advantage_lwrRomFirstZeroDistinguisher_of_zeroSample (d q p inLen : ℕ 
 
 /-- **Concrete `1`-query ROM-PRF refutation (`d κ = 0 ∨ q κ = 1`)**: refutes
 `Game.IndistinguishableWithin` below `1 - 1 / (p κ)` for any resource predicate `Within` admitting
-`lwrRomFirstZeroDistinguisher inLen` (including `Game.WithinQueries · 1`). -/
+`lwrRomFirstZeroDistinguisher inLen` (including `Within := Game.WithinQueries` at `r := 1`). -/
 theorem not_lwrRomWordPRF_indistinguishableWithin_of_zeroSample {Resource : Type*}
     (d q p inLen : ℕ → ℕ) [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
     (secretLaw : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ)))
