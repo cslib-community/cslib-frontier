@@ -18,6 +18,8 @@ import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.EncLen
@@ -44,15 +46,24 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
    `LineEquation.decodeRequestWord Decoder.nat` (answering endorsement requests in `O(1)` and
    same-index, same-modulus subprotocol queries with `dl.answer`), while filtering delegated
    entries from the history for `coreHistoryReply`.
-3. **Headline doubly-efficient theorems**: `exists_doublyEfficientGKR_of_paddedWiring` (over an
-   abstract `DelegatedLineProver`) and `exists_doublyEfficientGKR_of_logSpaceWiring` (instantiated
-   via `nonempty_delegatedLineProver_of_unaryWiring` with no remaining abstract line-checker)
-   deliver verifier time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
-   deterministic honest prover per-round `ComputableInO` time
-   `P_prov (S w.length + |encReplyInput|)` and total transcript time
-   `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every supported execution,
-   perfect completeness (`acceptProb = 1`), and soundness `≤ 1 / 3` against every unbounded
-   randomized stateful `Complexity.Prover Unit`.
+3. **Padded doubly-efficient theorems**: `exists_doublyEfficientGKR_of_paddedWiring` (over an
+   abstract `DelegatedLineProver`) and the intermediate padded log-space-uniform step
+   `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` (instantiated via a `private`
+   `DSPACE`/`WiringSpace` line prover with no remaining abstract line-checker; tracking #892
+   ahead of composition with `BooleanLayering` for unpadded `Circuit.IsLogspaceUniform` and
+   `LogspaceUniformNCAll`) deliver verifier time
+   `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`, deterministic honest prover
+   per-round `ComputableInO` time `P_prov (S w.length + |encReplyInput|)` and total transcript
+   time `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every supported
+   execution (up to the existential constant factor of `ComputableInO`), perfect completeness
+   (`acceptProb = 1`) at `honestPrime C w.length`, and soundness `≤ 1 / 3` against every unbounded
+   randomized stateful `Complexity.Prover Unit` when `[1]` fails at every prime in
+   `[4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
+   `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` assumes compact binary-index `depth`/`width`
+   time and space hypotheses (`hd`, `hd_space`, `hw`, `hw_space`), layer padding `hpad`,
+   unary-index wiring (`encWiringQuery ℕ encUnary encNat`), and fixed target output `[1]`, and does
+   not certify verifier work-space, public-coin transcripts, or a `d · polylog S` round-count
+   bound.
 
 ## Main definitions
 
@@ -82,12 +93,9 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
 * `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedWiring`: end-to-end doubly-efficient
   GKR theorem combining verifier time, per-round and total deterministic prover time, perfect
   completeness, and soundness over an abstract `DelegatedLineProver`.
-* `Cslib.Interactive.GKR.nonempty_delegatedLineProver_of_inSpaceWiring`,
-  `Cslib.Interactive.GKR.nonempty_delegatedLineProver_of_unaryWiring`: instantiations of
-  `DelegatedLineProver` from the small-space `LineEquation.Correct` deciders and the
-  doubly-efficient bounded-space interactive proof.
-* `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_logSpaceWiring`: self-contained
-  doubly-efficient delegated GKR theorem for log-space-uniform padded `LayeredCircuit` families.
+* `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedLogSpaceWiring`: intermediate
+  padded-`LayeredCircuit` step (tracking #892) instantiating doubly-efficient delegated GKR for
+  compact log-space-uniform padded `LayeredCircuit` families via `WiringSpace` and `DSPACE`.
 -/
 
 public section
@@ -1063,18 +1071,6 @@ theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
 
 /-! ### Log-space-uniform instantiation via `WiringSpace` and `DSPACE` -/
 
-private theorem two_pow_log2_le_succ (n : ℕ) : 2 ^ n.log2 ≤ n + 1 := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · exact (Nat.log2_self_le hn.ne').trans (Nat.le_succ n)
-
-private theorem two_pow_size_le_two_mul_succ (n : ℕ) : 2 ^ n.size ≤ 2 * (n + 1) := by
-  have hsz : n.size ≤ n.log2 + 1 := Nat.size_le.mpr Nat.lt_log2_self
-  calc 2 ^ n.size
-      ≤ 2 ^ (n.log2 + 1) := Nat.pow_le_pow_right two_pos hsz
-    _ = 2 * 2 ^ n.log2 := by rw [pow_succ, mul_comm]
-    _ ≤ 2 * (n + 1) := Nat.mul_le_mul_left 2 (two_pow_log2_le_succ n)
-
 private theorem two_pow_lineSpaceBound_le {C : ℕ → LayeredCircuit} {q : LineEquation ℕ} {s : ℕ}
     (hn : q.index ≤ s) (hd : (C q.index).depth ≤ s)
     (hw : ∀ i ≤ (C q.index).depth, 2 ^ (C q.index).width i ≤ s)
@@ -1082,32 +1078,23 @@ private theorem two_pow_lineSpaceBound_le {C : ℕ → LayeredCircuit} {q : Line
     2 ^ lineSpaceBound encNat C q ≤
       32 * (s + q.modulus + (encLineEquation ℕ encNat q).length + 1) ^ 7 := by
   set M := s + q.modulus + (encLineEquation ℕ encNat q).length + 1
-  have h1 : 2 ^ q.index.size ≤ 2 * M := (two_pow_size_le_two_mul_succ _).trans (by omega)
-  have h2 : 2 ^ q.layer.size ≤ 2 * M := (two_pow_size_le_two_mul_succ _).trans (by omega)
-  have h3 : 2 ^ q.modulus.size ≤ 2 * M := (two_pow_size_le_two_mul_succ _).trans (by omega)
-  have h4 : 2 ^ (C q.index).depth.size ≤ 2 * M := (two_pow_size_le_two_mul_succ _).trans (by omega)
+  have h1 : 2 ^ q.index.size ≤ 2 * M := (Nat.two_pow_size_le _).trans (by omega)
+  have h2 : 2 ^ q.layer.size ≤ 2 * M := (Nat.two_pow_size_le _).trans (by omega)
+  have h3 : 2 ^ q.modulus.size ≤ 2 * M := (Nat.two_pow_size_le _).trans (by omega)
+  have h4 : 2 ^ (C q.index).depth.size ≤ 2 * M := (Nat.two_pow_size_le _).trans (by omega)
   have h5 : 2 ^ (if q.layer < (C q.index).depth ∧ 0 < q.modulus then
         (C q.index).width (q.layer + 1) + (C q.index).width q.layer else 0) ≤ M * M := by
     split_ifs
     · rw [pow_add]
       exact Nat.mul_le_mul ((hw _ hl).trans (by omega)) ((hw _ hl.le).trans (by omega))
     · exact Nat.mul_pos (by omega) (by omega)
-  have h6 : 2 ^ (encLineEquation ℕ encNat q).length.log2 ≤ M :=
-    (two_pow_log2_le_succ _).trans (by omega)
+  have h6 : 2 ^ (encLineEquation ℕ encNat q).length.log2 * 2 ≤ 2 * M := by
+    rw [← pow_succ]
+    exact (Nat.two_pow_log2_succ_le _).trans (by omega)
   simp only [lineSpaceBound, encNat_apply, Nat.size_eq_bits_len, pow_add, pow_one]
-  calc _ ≤ (2 * M) * (2 * M) * (2 * M) * (2 * M) * (M * M) * M * 2 := by gcongr
+  rw [mul_assoc]
+  calc _ ≤ (2 * M) * (2 * M) * (2 * M) * (2 * M) * (M * M) * (2 * M) := by gcongr
     _ = 32 * M ^ 7 := by ring
-
-private theorem one_third_pow_five_add_size_le (d : ℕ) :
-    (1 / 3 : ℝ≥0∞) ^ (5 + d.size) ≤ (100 * max 1 d : ℝ≥0∞)⁻¹ := by
-  rw [one_div, ← ENNReal.inv_pow, ENNReal.inv_le_inv]
-  have hmax : max 1 d ≤ 3 ^ d.size :=
-    (max_le Nat.one_le_two_pow (Nat.lt_size_self d).le).trans
-      (Nat.pow_le_pow_left (by decide) d.size)
-  have hnum : 100 * max 1 d ≤ 3 ^ (5 + d.size) := by
-    rw [pow_add]
-    exact Nat.mul_le_mul (by decide : 100 ≤ 3 ^ 5) hmax
-  exact_mod_cast hnum
 
 private theorem exists_computableInO_layerGuardedAnswer {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
@@ -1156,18 +1143,19 @@ private theorem exists_computableInO_layerGuardedAnswer {C : ℕ → LayeredCirc
         (two_pow_lineSpaceBound_le (hn x.1.index) (hdepth x.1.index) (hwidth x.1.index)
           (decide_eq_true_eq.mp hlt)).trans
           (Nat.mul_le_mul_left 32 (Nat.pow_le_pow_left (by omega) 7))
-      have hpow : 2 ^ (dA * lineSpaceBound encNat C x.1) ≤ 32 ^ dA * (N + 1) ^ (7 * dA) := by
-        calc 2 ^ (dA * lineSpaceBound encNat C x.1)
-            = (2 ^ lineSpaceBound encNat C x.1) ^ dA := by rw [mul_comm, pow_mul]
-          _ ≤ (32 * (N + 1) ^ 7) ^ dA := Nat.pow_le_pow_left hsp dA
-          _ = 32 ^ dA * (N + 1) ^ (7 * dA) := by rw [mul_pow, ← pow_mul]
       have hterm : 2 ^ (dA * lineSpaceBound encNat C x.1) * (L + 1) ^ dA ≤
           32 ^ dA * (N + 1) ^ (8 * dA) := by
         calc 2 ^ (dA * lineSpaceBound encNat C x.1) * (L + 1) ^ dA
-            ≤ (32 ^ dA * (N + 1) ^ (7 * dA)) * (N + 1) ^ dA :=
-              Nat.mul_le_mul hpow (Nat.pow_le_pow_left hL dA)
-          _ = 32 ^ dA * ((N + 1) ^ (7 * dA) * (N + 1) ^ dA) := by ring
-          _ = 32 ^ dA * (N + 1) ^ (8 * dA) := by rw [← pow_add]; congr 2; omega
+            = (2 ^ lineSpaceBound encNat C x.1) ^ dA * (L + 1) ^ dA := by
+              rw [Nat.mul_comm dA, pow_mul]
+          _ ≤ (32 * (N + 1) ^ 7) ^ dA * (N + 1) ^ dA :=
+              Nat.mul_le_mul (Nat.pow_le_pow_left hsp dA) (Nat.pow_le_pow_left hL dA)
+          _ = 32 ^ dA * ((N + 1) ^ (7 * dA) * (N + 1) ^ dA) := by
+              rw [mul_pow, ← pow_mul, mul_assoc]
+          _ = 32 ^ dA * (N + 1) ^ (8 * dA) := by
+              rw [← pow_add]
+              congr 2
+              omega
       dsimp only [L, N, encReq] at hgp hterm ⊢
       omega
     · dsimp only [L, N, encReq] at hgp ⊢
@@ -1214,40 +1202,7 @@ private theorem nonempty_delegatedLineProver_of_lineSpace {C : ℕ → LayeredCi
     answer_time := exists_computableInO_layerGuardedAnswer hd hn hdepth hwidth hans
   }⟩
 
-/-- **Delegated line-equation prover from direct linear-space binary wiring**: combines the
-`O(lineSpaceBound)` decider (`exists_computableInSpace_lineEquation`) with the doubly-efficient
-bounded-space interactive proof (`exists_stateless_doublyEfficient_of_computableInSpace_polyTime`)
-to obtain a `DelegatedLineProver C S` with `poly(S q.index, q.modulus, |request|)` honest responder
-time, exact completeness `1`, and per-layer soundness error at most `(100 * max 1 depth)⁻¹`. -/
-theorem nonempty_delegatedLineProver_of_inSpaceWiring (C : ℕ → LayeredCircuit)
-    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
-    (hd_space : ComputableInSpace (fun n => (C n).depth) encNat encNat
-      fun n => n.size + ((C n).depth).size)
-    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
-      (encProd encNat encNat) encUnary)
-    (hw_space : ComputableInSpace (fun q : ℕ × ℕ => (C q.1).width q.2)
-      (encProd encNat encNat) encNat
-      fun q => q.1.size + q.2.size + (C q.1).width q.2)
-    {wiring : WiringQuery ℕ → Bool}
-    (hlookup : ComputableInSpace wiring (encWiringQuery ℕ encNat encNat) encBool
-      fun a => (encWiringQuery ℕ encNat encNat a).length)
-    (hcorrect : ∀ n g i, i < (C n).depth →
-      ∀ (a : Fin ((C n).width (i + 1)) → Bool) (b c : Fin ((C n).width i) → Bool),
-        wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c)
-    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
-    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
-    Nonempty (DelegatedLineProver C S) :=
-  nonempty_delegatedLineProver_of_lineSpace hd hw
-    (exists_computableInSpace_lineEquation
-      (hd_space.mono_le fun n => by rw [encNat_apply, Nat.size_eq_bits_len])
-      (hw_space.mono_le fun q => by rw [encNat_apply, Nat.size_eq_bits_len])
-      hlookup hcorrect)
-    S hn hdepth hwidth
-
-/-- **Delegated line-equation prover from unary-index log-space wiring**: instantiates
-`DelegatedLineProver C S` via `exists_computableInSpace_lineEquation_of_unaryWiring` and
-`exists_stateless_doublyEfficient_of_computableInSpace_polyTime`. -/
-theorem nonempty_delegatedLineProver_of_unaryWiring (C : ℕ → LayeredCircuit)
+private theorem nonempty_delegatedLineProver_of_unaryWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hd_space : ComputableInSpace (fun n => (C n).depth) encNat encNat
       fun n => n.size + ((C n).depth).size)
@@ -1268,20 +1223,31 @@ theorem nonempty_delegatedLineProver_of_unaryWiring (C : ℕ → LayeredCircuit)
     (exists_computableInSpace_lineEquation_of_unaryWiring hd_space hw_space hlookup hcorrect)
     S hn hdepth hwidth
 
-/-- **Doubly-efficient delegated GKR for log-space-uniform padded `LayeredCircuit` families**:
-instantiates `exists_doublyEfficientGKR_of_paddedWiring` with the `DSPACE`-delegated line-equation
-checker of `nonempty_delegatedLineProver_of_unaryWiring` and internal AKS-verified prime selection,
-yielding for every polynomial-time `p`-dependent input prefix `prefixInput` and size bound `S`:
+/-- **Intermediate padded log-space-uniform doubly-efficient GKR step** (tracking #892 ahead of
+composition with `BooleanLayering` for unpadded `Circuit.IsLogspaceUniform` and
+`LogspaceUniformNCAll`): instantiates `exists_doublyEfficientGKR_of_paddedWiring` with the
+`DSPACE`/`WiringSpace` line-equation prover and internal AKS-verified prime selection.
+
+Assuming:
+* compact binary-index `depth` and `width` polynomial-time and linear-in-size space certificates
+  (`hd`, `hd_space`, `hw`, `hw_space`),
+* interior-layer padding `hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1`,
+* unary-index log-space wiring (`encWiringQuery ℕ encUnary encNat`) matching `(C n).isWiring`,
+* polynomial-time `p`-dependent input prefix `prefixInput`, and
+* size bound `S` dominating `n`, depth, and `2 ^ width`,
+
+produces uniform verifier `V` and deterministic prover `reply` for fixed target output `[1]`:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)` for
    a single `PolynomiallyBounded Q`,
-2. deterministic honest prover per-round `ComputableInO` time
-   `pTime x ≤ P_prov (S |w| + |enc x|)`,
-3. total deterministic honest prover time across all rounds of every supported execution transcript
-   bounded by `P_tot (S |w|)` (with at most `vTime w` rounds),
-4. perfect completeness (`acceptProb = 1`), and
-5. soundness error `≤ 1 / 3` against every unbounded randomized stateful
-   `Complexity.Prover Unit`. -/
-theorem exists_doublyEfficientGKR_of_logSpaceWiring (C : ℕ → LayeredCircuit)
+2. honest prover per-round `ComputableInO` time `pTime x ≤ P_prov (S |w| + |enc x|)`,
+3. total honest prover transcript work on `pTime` (up to `ComputableInO`'s existential constant
+   factor) bounded by `P_tot (S |w|)` across at most `vTime w` rounds,
+4. perfect completeness (`acceptProb = 1`) at canonical `honestPrime C w.length`, and
+5. soundness error `≤ 1 / 3` against every unbounded randomized stateful `Complexity.Prover Unit`
+   when `[1]` fails at every prime `p ∈ [4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
+
+Does not certify verifier work-space, public-coin transcripts, or a `d · polylog S` round bound. -/
+theorem exists_doublyEfficientGKR_of_paddedLogSpaceWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hd_space : ComputableInSpace (fun n => (C n).depth) encNat encNat
       fun n => n.size + ((C n).depth).size)
