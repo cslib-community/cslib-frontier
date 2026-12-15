@@ -1857,6 +1857,7 @@ public import CslibFrontier.Algorithms.WordRAM.MaxCut
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification
 public import CslibFrontier.Computability.WordRAM.OutputLowerBound
 public import CslibFrontier.Foundations.Algebra.Homological.ReesEquations
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
 public import CslibFrontier.Foundations.Data.BitString.Circulant
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.Iterate
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.CircuitLowerBound
@@ -16505,6 +16506,7 @@ public import CslibFrontier.Foundations.NumberTheory.ExecDesignPrime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Monotone.STConnectivityUpperBound
 public import CslibFrontier.GameTheory.Bimatrix.LemkeHowson
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.System
 public import CslibFrontier.Crypto.Protocols.BCS.Interactive
 public import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
