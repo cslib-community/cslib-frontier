@@ -84,9 +84,12 @@ public structure Board where
     (∀ i j, i ∈ core S → j ∈ core S → edge i j → P j → P i) →
     ∀ x y, x ∈ core S → y ∈ core S → P x → P y
 
+/-- Vertices of the board. -/
 public abbrev V (L : Board) := Fin L.size
 variable {L : Board}
+/-- Directed edge relation on the board. -/
 public abbrev Arc {L : Board} (x y : V L) := L.edge x y
+/-- Surviving connected core after deleting `S`. -/
 public abbrev cross {L : Board} (S : Finset (V L)) := L.core S
 
 public theorem outside {S : Finset (V L)} {x : V L} (h : x ∈ cross S) : x ∉ S :=
