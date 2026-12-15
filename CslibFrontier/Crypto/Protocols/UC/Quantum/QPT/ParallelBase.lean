@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Placing a quantum machine in a larger interface
@@ -53,8 +54,7 @@ theorem renameQuery_ppt {Op Op' α β : Type} [DecidableEq Op] [DecidableEq Op']
   exact h.simulate_guardedQueriesTo (valid := fun _ => true)
     (operationEncoding := encFinite Op) (externalEncoding := encFinite Op')
     (encode := fun x => (f x.2.1, x.2.2)) (.const true)
-    ((hf.comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))).prod
-      ((ComputableInPolyTime.snd _ _).comp (.snd _ _)))
+    (by polytime)
 
 /-- A device-only closed word program can run in any larger word interface. -/
 @[expose] def addChannels {Ch : Type} : DeviceOperation ⊕ WordInterface.empty.Channel →
@@ -73,7 +73,9 @@ theorem qLowerWith_deviceAt {ι V V' α : Type} {L E : ι → Type} (iE : WordIn
   refine congrArg (fun h => ProbOracleComp.simulate h prog) ?_
   funext q
   rcases q with op | ⟨i, _⟩
-  · simp only [deviceAt, ProbOracleComp.simulate_query]
+  · change ProbOracleComp.simulate _
+      (ProbOracleComp.query (spec := QPorts V' L E) (.inl (op.map f))) = _
+    rw [ProbOracleComp.simulate_query]
     rw [show qLowerQuery iE lend pos limit (.inl (op.map f)) =
         lowerOp pos (op.map f) from rfl,
       show qLowerQuery WordInterface.empty (emptyLend 0) (f.trans pos) limit (.inl op) =
