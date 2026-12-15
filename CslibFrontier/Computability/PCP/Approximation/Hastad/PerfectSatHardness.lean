@@ -55,7 +55,7 @@ reductions (`PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT 1 (7 / 8 + ε))`)
 * **Instance model and encoding**: `CNF ℕ` formulas encoded by `encCNF` (binary variable indices);
   formulas are unweighted lists of clauses counted with multiplicity, and `1 - φ.unsatVal` is the
   maximum fraction of satisfied clauses. `[Hastad2001]` Definition 2.3 (author PDF, Feb. 18, 2002,
-  p. 8) requires clause length exactly 3; pairwise distinct variables per clause are the reading
+  p. 7) requires clause length exactly 3; pairwise distinct variables per clause are the reading
   under which the random-assignment weight `7 / 8` of p. 8 and Theorem 2.15 hold.
   `GapMaxExactThreeSAT_one_npHard` proves the stronger distinct-variable statement
   (`CNF.IsExactThreeDistinct`), while `GapExactThreeSAT_seven_div_eight_add_npHard` gives the
