@@ -86,7 +86,7 @@ private theorem gaussianMass_intLatticeReal_mem_Icc {s ε : ℝ} (hs : 0 < s) (h
     ZLattice.intLatticeReal s hs ε hε hη c
   simpa only [Module.finrank_self, pow_one, ZLattice.covolume_intLatticeReal, div_one] using h
 
-/-! ### Lattice coordinate setup and discreteness -/
+/-! ### Lattice coordinate setup -/
 
 section LatticeSetup
 
