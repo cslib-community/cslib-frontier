@@ -61,10 +61,10 @@ Exercises 11.9(e) and 12.5(f)).
    `kemIdealGame` and `kemCCARealGame` / `kemCCAIdealGame`.
 4. **Sloppy-encryption scope (`Cslib.Crypto.Encryption.sloppyEncrypt`):**
    `Cslib.Crypto.Encryption.indcpaControlWithin_sloppyEncrypt` stays here rather than modifying
-   `CCA/Sloppy.lean`; `not_kemCCA_of_sloppyEncrypt` narrows `ctSpace` to supported honest
-   ciphertexts of `keyLen n`-bit keys (covering `C_a × {0, 1}` spaces); and `properSloppySpace`
-   rejects `sloppyFlipDistinguisher`'s flipped-bit query with `0` advantage without proving
-   completeness, polytime decidability, or general KEM-CCA2 security.
+   `CslibFrontier/Crypto/Computational/Encryption/CCA/Sloppy.lean`; `not_kemCCA_of_sloppyEncrypt`
+   narrows `ctSpace` to supported honest ciphertexts of `keyLen n`-bit keys (`C_a × {0, 1}`);
+   and `properSloppySpace` rejects `sloppyFlipDistinguisher`'s flipped-bit query with `0` advantage
+   without proving completeness, polytime decidability, or general KEM-CCA2 security.
 
 ## Main definitions
 
@@ -549,7 +549,7 @@ private theorem sloppyAppendGuess_polytime :
 adversary-, scheme-, and error-independent overheads `(kGlue, sGlue, c, d)`: whenever `encrypt` is
 concretely `WithinStageControl encMsg` IND-CPA secure at error `ε`, `sloppyEncrypt encrypt` is
 concretely IND-CPA secure with lifted `prepareControlProfile kGlue sGlue c d`. Kept here rather
-than modifying `CCA/Sloppy.lean`. -/
+than modifying `CslibFrontier/Crypto/Computational/Encryption/CCA/Sloppy.lean`. -/
 theorem indcpaControlWithin_sloppyEncrypt :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {Msg : Type} {encMsg : Msg ↪ List Bool}
