@@ -76,7 +76,7 @@ private theorem torusMonomial_mul (z : σ → Fˣ) (a b : σ → ℤ) :
       FiniteField.torusMonomial z (a + b) :=
   ((torusCharacter z).map_mul (Multiplicative.ofAdd a) (Multiplicative.ofAdd b)).symm
 
-private theorem torusMonomial_sub_eq_prod_pow [Finite F]
+private theorem torusMonomial_sub_eq_prod_pow
     (z : σ → Fˣ) (a j : σ → ℤ) (h : ∀ l,
       0 ≤ j l - a l ∧ (j l - a l).toNat ≤ Nat.card Fˣ) :
     FiniteField.torusMonomial z (a - j) =
