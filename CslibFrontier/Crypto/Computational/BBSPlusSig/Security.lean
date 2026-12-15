@@ -1926,10 +1926,7 @@ private theorem decodeMsgVector_eq_some_iff_natList {q r : ℕ} [Fact q.Prime] (
       rw [← (natListDecoder.decode_eq_some_iff w mNats).mp hdec, hmList]; rfl
     exact ⟨m, by rw [hw]; exact decodeMsgVector_encode m, hmList, hw⟩
   · rintro ⟨m, _, rfl, rfl⟩
-    refine ⟨natListDecoder.decode_enc _, List.length_ofFn, ?_⟩
-    simp only [List.all_eq_true, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
-      decide_eq_true_eq]
-    exact fun i => ZMod.val_lt (m i)
+    exact ⟨natListDecoder.decode_enc _, List.length_ofFn, list_ofFn_zmodVal_all_lt m⟩
 
 private noncomputable def bbsStateProj (q : ℕ) (st : List (ℕ × List ℕ)) :
     List (ZMod q × List Bool) :=
