@@ -72,7 +72,8 @@ namespace MvPolynomial
 variable {k I A : Type*} [Field k] [Finite I] [CommRing A] [Algebra k A]
 
 omit [Finite I] in
-private theorem quotient_generates (x : I → A) (hg : adjoin k (range x) = ⊤) (J : Ideal A) :
+/-- The images of algebra generators generate every quotient algebra. -/
+theorem quotient_generates (x : I → A) (hg : adjoin k (range x) = ⊤) (J : Ideal A) :
     adjoin k (range (Ideal.Quotient.mk J ∘ x)) = ⊤ := by
   change adjoin k (range (Ideal.Quotient.mkₐ k J ∘ x)) = ⊤
   rw [Set.range_comp, ← AlgHom.map_adjoin, hg, Algebra.map_top, AlgHom.range_eq_top]
