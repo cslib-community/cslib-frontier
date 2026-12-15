@@ -513,7 +513,10 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
     · rw [ite_eq_left hy, ite_eq_left hy, glue_comp_of_agreeOff hy]
     · simp [hy]
   rw [Finset.sum_congr rfl fun y _ => hterm y,
-    sum_agreeOff_comp (blockEmb 1 (by decide : 1 + 2 ≤ 5)) (inputState 5 [b]) _]
+    sum_agreeOff_comp (blockEmb 1 (by decide : 1 + 2 ≤ 5)) (inputState 5 [b])
+      (fun z => if GateCode.classicalRun (qmaTailCodes 1)
+          (glue (blockEmb 1 (by decide : 1 + 2 ≤ 5)) z (inputState 5 [b])) ∈ accepting 5
+        then ‖Φ.ofLp z‖ ^ 2 else 0)]
   cases b
   · simp [mem_accepting_qmaTail, ofCodes_two_hadamards_tensorState]
   · simp [mem_accepting_qmaTail]
