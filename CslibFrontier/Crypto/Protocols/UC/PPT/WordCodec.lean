@@ -76,13 +76,6 @@ end
     rcases x with ⟨u, v⟩
     simp [undelimit_delimit_append, dropDelimited_delimit_append, a.decode_enc, b.decode_enc]
 
-/-- Pack two already encoded state words as in the product codec. -/
-@[expose] def pack (w : List Bool × List Bool) : List Bool := encProd encBits encBits w
-
-/-- Packing two words costs polynomial time. -/
-theorem pack_poly : ComputableInPolyTime pack (encProd encBits encBits) encBits :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
 /-- Initialize the right component first, then the left, and encode their joint state. -/
 theorem init_prod {P : Type} {α β : P → Type} {e : P ↪ List Bool}
     (a : ∀ p, WordCodec (α p)) (b : ∀ p, WordCodec (β p))
@@ -93,13 +86,12 @@ theorem init_prod {P : Type} {α β : P → Type} {e : P ↪ List Bool}
       let sb ← initB p
       let sa ← initA p
       return (sa, sb)) := by
-  have hpack := pack_poly
   refine (by realize_ppt : IsPPTOn e encBits (fun p => do
     let wb ← (b p).enc <$> initB p
     let wa ← (a p).enc <$> initA p
-    return pack (wa, wb))).congr fun p => ?_
+    return encProd encBits encBits (wa, wb))).congr fun p => ?_
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map,
-    PMF.map_bind, PMF.pure_map, Function.comp_def, pack]
+    PMF.map_bind, PMF.pure_map, Function.comp_def]
   rfl
 
 /-- The product codec inherits polynomial-time normalization of arbitrary input words. -/
@@ -112,22 +104,20 @@ theorem normalize_prod {P : Type} {α β : P → Type} {e : P ↪ List Bool}
     ComputableInPolyTime (fun x : P × List Bool =>
       let c := (a x.1).prod (b x.1)
       c.enc (c.decode x.2)) (encProd e encBits) encBits := by
-  have hp := pack_poly
   exact (by realize_ppt : ComputableInPolyTime (fun x : P × List Bool =>
-    pack ((a x.1).enc ((a x.1).decode (undelimit x.2)),
+    encProd encBits encBits ((a x.1).enc ((a x.1).decode (undelimit x.2)),
       (b x.1).enc ((b x.1).decode (dropDelimited x.2))))
     (encProd e encBits) encBits).of_enc_eq fun _ => rfl
 
 /-- Keep the caller's reply and pack the two successor states. -/
 @[expose] def finish (v : (List Bool × List Bool) × List Bool) : List Bool × List Bool :=
   let ((reply, caller), callee) := v
-  (reply, pack (caller, callee))
+  (reply, encProd encBits encBits (caller, callee))
 
 /-- The final response and state pair are computable in polynomial time. -/
 theorem finish_poly :
     ComputableInPolyTime finish (encProd (encProd encBits encBits) encBits)
       (encProd encBits encBits) := by
-  have := pack_poly
   unfold finish
   realize_ppt
 
