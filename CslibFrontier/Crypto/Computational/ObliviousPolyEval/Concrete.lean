@@ -366,14 +366,14 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
     realize_ppt
   have hsamp : IsPPTOn F.encDDHInput encOPEExpPreData (opeExpSampPre F dR m) :=
     hprog.congr fun x => by simp [opeExpSampPre, OracleComp.replicate_map, bind_map_left]
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := Encryption.exists_twoStageGenericWrapper_controlTime
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := Encryption.exists_twoStage_controlTime
     (encX := F.encDDHInput) (encΓ := encOPEExpPreData) (encOut := encBool)
-    (encChooseIn := encProd encUnary F.encDesc) (encChooseOut := encOPEExpSenderChoice)
-    (encGuessIn := encOPEExpSenderGuessIn F) (encGuessOut := encBool)
-    (prepChoose := fun x : F.DDHInput => (x.secParam, x.groupParameters)) (by realize_ppt)
+    (encI₁ := encProd encUnary F.encDesc) (encC₁ := encOPEExpSenderChoice)
+    (encI₂ := encOPEExpSenderGuessIn F) (encC₂ := encBool)
+    (prep₁ := fun x : F.DDHInput => (x.secParam, x.groupParameters)) (by realize_ppt)
     (hsamp.preprocess (input := encProd F.encDDHInput encOPEExpSenderChoice)
       (prepare := Prod.fst) (by fun_prop))
-    (prepGuess := fun w : (F.DDHInput × OPEExpSenderChoice) × OPEExpPreData =>
+    (prep₂ := fun w : (F.DDHInput × OPEExpSenderChoice) × OPEExpPreData =>
       ({ secParam := w.1.1.secParam,
          desc := w.1.1.groupParameters,
          state := w.1.2.state,
@@ -385,9 +385,9 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
       OPEExpValid (dP w.1.1.1.secParam) (k w.1.1.1.secParam) (m w.1.1.1.secParam) w.1.1.2 && w.2)
     (by realize_ppt)
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A ⟨hchoose, hguess⟩ => ?_⟩
-  exact (hwrap n (fun p => A.choose p.1 p.2)
+  exact (hwrap n B (fun p => A.choose p.1 p.2)
     (fun x => A.guess x.secParam x.desc x.state x.senderKey x.ctPairs)
-    B hchoose hguess).congr fun x => (eval_opeExpToDDHDistinguisher_eq F dP k dR m A x).symm
+    hchoose hguess).congr fun x => (eval_opeExpToDDHDistinguisher_eq F dP k dR m A x).symm
 
 /-- **Concrete plain-model exponent-domain OPE sender privacy (general setup):** under
 finite-control DDH security `PrimeOrderGroupFamily.WithinDDHControl`,
