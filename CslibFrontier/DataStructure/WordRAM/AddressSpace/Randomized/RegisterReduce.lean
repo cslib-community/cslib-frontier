@@ -106,7 +106,8 @@ private theorem prependGrow_execStore {B : Basis}
   have hgrow := CodeExecDist.of_codeExecPeak (B := B)
     ((growZeroPrefix_callStore_execPeak (r := r) (w := w) (stateWidth := stateWidth)
       (initFrontier := initFrontier) (outWidth := outWidth) (initOutLen := initOutLen)
-      initInput (by fits)).mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun p => (hp p).trans (hfr p)⟩) le_rfl)
+      initInput (fun _ => by fits)).mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun p => (hp p).trans (hfr p)⟩)
+      le_rfl)
   exact ⟨μ_data, hgrow.seq_pure hd, hmap⟩
 
 /-! ## Randomized `StateTransitionImpl` reduction -/
@@ -356,14 +357,14 @@ private theorem lift_execSteps {resizeMode : ResizeMode} {B : Basis} {r w stateW
     dsimp only [μ', T']
     rw [hdrop t]
     dsimp only [liftSeq]
-    refine ⟨by simpa [prependStore] using prependBank_bounded (fun _ => fits_zero _) hb,
+    refine ⟨by simpa [prependStore] using hb.prependBank (fun _ => fits_zero _),
       by simpa [prependStore, prependBank] using hw, hi, ?_, fun _ hq' => ?_⟩
     · rw [PMF.map_comp]
       simp only [prependStore, Function.update_self]
       exact he'
     · supp_cases hq' with ⟨q, hqm, rfl⟩
       obtain ⟨hqb, hqw, hqfr, hqdec⟩ := hq q hqm
-      exact ⟨by simpa [liftStep, prependStore] using prependBank_bounded (fun _ => fits_zero _) hqb,
+      exact ⟨by simpa [liftStep, prependStore] using hqb.prependBank (fun _ => fits_zero _),
         by simpa [liftStep, prependStore, prependBank] using hqw,
         by simpa [liftStep, prependStore, prependBank] using Nat.add_le_add_right hqfr r,
         by simpa [liftStep, prependStore] using hqdec⟩
@@ -457,7 +458,7 @@ costs by `dilation`, and adds `clearCost r` per call. -/
     obtain ⟨ν, hν, rfl⟩ := hinv
     supp_cases ht with ⟨u, hu, rfl⟩
     obtain ⟨hb, hw⟩ := C.bounded hν u hu
-    exact ⟨prependBank_bounded (fun _ => fits_zero _) hb, hw⟩
+    exact ⟨hb.prependBank (fun _ => fits_zero _), hw⟩
   frontier_le hinv _ ht := by
     obtain ⟨ν, hν, rfl⟩ := hinv
     supp_cases ht with ⟨u, hu, rfl⟩
