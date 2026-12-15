@@ -409,7 +409,8 @@ private theorem mem_accepting_qmaTail (h : 1 + 2 ≤ 5) (b : Bool) (z : Fin 2 �
     dsimp only [x]
     rw [glue_blockEmb_apply, dite_eq_right (by decide)]
     rfl
-  rw [mem_accepting (by decide : 0 < 5), ← readBit_fin _ ⟨0, by decide⟩]
+  rw [mem_accepting (by decide : 0 < 5),
+    ← readBit_fin (GateCode.classicalRun (qmaTailCodes 1) x) ⟨0, by decide⟩]
   simp only [qmaTailCodes, GateCode.classicalRun_cons, GateCode.classicalRun_nil,
     GateCode.readBit_classicalStep, List.all_cons, List.all_nil, Bool.and_true, Nat.reduceAdd]
   rw [readBit_of_lt x (by decide : 0 < 5), readBit_of_lt x (by decide : 1 < 5),
@@ -447,7 +448,9 @@ private theorem ofCodes_two_hadamards_ket (a b : Bool) :
     GateCode.eval_toPlacedGate_hadamard_ket hg₀ (by decide : 0 < 2), Fintype.sum_bool, map_add,
     map_smul, map_smul, GateCode.eval_toPlacedGate_hadamard_ket hg₁ (by decide : 1 < 2),
     GateCode.eval_toPlacedGate_hadamard_ket hg₁ (by decide : 1 < 2)]
-  simp [Fintype.sum_bool, ket_apply, hne0, hne1, heq]
+  simp only [Fintype.sum_bool, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply,
+    smul_eq_mul, ket_apply, ite_eq_right (hne0 false), ite_eq_right (hne0 true),
+    ite_eq_right hne1, ite_eq_left heq, mul_zero, add_zero, zero_add, mul_one]
   cases a <;> cases b <;> simp
 
 private theorem ofCodes_two_hadamards_tensorState (ψ φ : Qubits 1) :
@@ -469,9 +472,9 @@ private theorem ofCodes_two_hadamards_tensorState (ψ φ : Qubits 1) :
       rw [Subsingleton.elim i 0]
       rfl
     rw [hz0, hz1, hz]
-    cases z 0 <;> cases z 1 <;> simp [Fin.ext_iff, Fin.forall_fin_two]
+    cases z 0 <;> cases z 1 <;> simp
   rw [hexp, Fintype.sum_bool]
-  simp [Fintype.sum_bool, ofCodes_two_hadamards_ket]
+  simp [ofCodes_two_hadamards_ket]
   ring
 
 private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
@@ -479,10 +482,8 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
       if b then 0 else
         ‖((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (ψ.ofLp ![false] - ψ.ofLp ![true])) *
           ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp ![false] - φ.ofLp ![true]))‖ ^ 2 := by
-  change measureProb (Circuit.eval (Circuit.ofCodes 5
-      ([⟨true, 1, []⟩, ⟨true, 2, []⟩] ++ qmaTailCodes 1))
-      (embedState (blockEmb 1 (by decide : 1 + 2 ≤ 5)) (inputState 5 [b])
-        (tensorState ψ φ))) (accepting 5) = _
+  unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
+  dsimp only [qmaAdviceVerifier, List.length_singleton, Nat.reduceAdd]
   have hshift : ([⟨true, 1, []⟩, ⟨true, 2, []⟩] : List GateCode) =
       ([⟨true, 0, []⟩, ⟨true, 1, []⟩] : List GateCode).map (GateCode.shift 1) := rfl
   have hcl : GateCode.IsClassical 5 (qmaTailCodes 1) := by
@@ -548,7 +549,7 @@ private theorem qmaAdviceVerifier_no_basis_advice :
       2 / 3 ≤ qmaAdviceVerifier.acceptProb (encBool false) (tensorState (ket b) φ) := by
   rintro ⟨b, φ, hφ, hacc⟩
   rw [encBool_apply, acceptProb_qmaAdviceVerifier] at hacc
-  simp only [Bool.false_eq_true, ↓reduceIte, norm_mul, mul_pow] at hacc
+  simp only [Bool.false_eq_true, ↓reduceIte] at hacc
   have hs : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ)‖ ^ 2 = 1 / 2 := by
     rw [Complex.norm_real, Real.norm_eq_abs, abs_inv, abs_of_nonneg (Real.sqrt_nonneg 2), inv_pow,
       Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
@@ -567,8 +568,9 @@ private theorem qmaAdviceVerifier_no_basis_advice :
           refine funext fun i => ?_
           rw [Subsingleton.elim i 0]
           exact hb0)
-    rcases hb with rfl | rfl <;>
-      simp [ket_apply, ite_eq_right fin1_true_ne_false, ite_eq_right fin1_false_ne_true]
+    rcases hb with rfl | rfl
+    · simp [ket_apply, ite_eq_right fin1_true_ne_false]
+    · simp [ket_apply, ite_eq_right fin1_false_ne_true]
   have hφ_sum : ‖φ.ofLp ![false]‖ ^ 2 + ‖φ.ofLp ![true]‖ ^ 2 = 1 := by
     have h := congrArg (· ^ 2) hφ
     rw [one_pow, EuclideanSpace.norm_sq_eq, sum_fin1_bool] at h
@@ -583,6 +585,7 @@ private theorem qmaAdviceVerifier_no_basis_advice :
       ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp ![false] - φ.ofLp ![true])‖ ^ 2 ≤ 1 := by
     rw [norm_mul, mul_pow, hs]
     linarith
+  rw [norm_mul, mul_pow, hbasis] at hacc
   linarith [mul_le_mul_of_nonneg_left hwit (by norm_num : (0 : ℝ) ≤ 1 / 2)]
 
 /-- Supplying orthogonal quantum advice `ketPlus` forces `qmaAdviceVerifier` to reject `false`
@@ -590,7 +593,7 @@ with probability `0` for every witness `φ : Qubits 1`, confirming register sepa
 private theorem qmaAdviceVerifier_ketPlus_zero (φ : Qubits 1) :
     qmaAdviceVerifier.acceptProb (encBool false) (tensorState ketPlus φ) = 0 := by
   rw [encBool_apply, acceptProb_qmaAdviceVerifier]
-  simp [ketPlus, ket_apply, fin1_true_ne_false, fin1_false_ne_true]
+  simp [ketPlus, ket_apply]
 
 /-- `{false} ∈ BQPQPoly encBool` witnessed with coherent quantum advice `ketMinus ⊗ ketMinus`. -/
 theorem firstFalse_mem_BQPQPoly : ({false} : Set Bool) ∈ BQPQPoly encBool := by
