@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Concrete security bounds, finite-control dense masks, and sharpness for boosting
 
-Provides parameter-explicit concrete prediction-error bounds, `< 1` and `< δ / 2` operating-regime
+Provides parameter-explicit concrete prediction-error bounds, `< δ / 2` operating-regime
 criteria, finite-control (`ControlTime.ControlProfile`) predictor realizations, concrete
 dense-model / soft-mask existence without asymptotic filters (`∀ᶠ`), asymptotic
 `SamplablePair.HasGap` recovery, and concrete sharpness/break witnesses for
@@ -42,13 +42,11 @@ dense-model / soft-mask existence without asymptotic filters (`∀ᶠ`), asympto
 
 * `Cslib.Crypto.Pseudoentropy.Boosting.coe_boostingConcreteError`,
   `Cslib.Crypto.Pseudoentropy.Boosting.boostingConcreteError_lt_half_delta`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.boostingConcreteError_lt_one`,
   `Cslib.Crypto.Pseudoentropy.Boosting.boostingConcreteError_zero_lt_half_delta`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.boostingConcreteError_zero_lt_one`,
   `Cslib.Crypto.Pseudoentropy.Boosting.coe_sequenceBoostingConcreteError`,
   `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingConcreteError_lt_half_delta`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingConcreteError_lt_one`: exact real-valued
-  identities and `< δ / 2` / `< 1` concrete regime certificates.
+  `Cslib.Crypto.Pseudoentropy.Boosting.sequenceBoostingConcreteError_lt_half_delta_of_nat`: exact
+  real-valued identities and `< δ / 2` concrete regime certificates.
 * `Cslib.Crypto.Pseudoentropy.Boosting.isPPT_boostingTrainedPredictor`,
   `Cslib.Crypto.Pseudoentropy.Boosting.exists_withinDistinguisherControl_boostingTrainedPredictor`,
   `Cslib.Crypto.Pseudoentropy.Boosting.failProbability_predictionGame_boostingTrainedPredictor_le`,
@@ -65,9 +63,8 @@ dense-model / soft-mask existence without asymptotic filters (`∀ᶠ`), asympto
   `Cslib.Crypto.Pseudoentropy.Boosting.not_goodPredictor_constZeroLearner_fairBitSource`,
   `Cslib.Crypto.Pseudoentropy.Boosting.not_succWithin_predictionGame_deterministicTrue`,
   `Cslib.Crypto.Pseudoentropy.Boosting.one_lt_boostingConcreteError_of_confidence_zero`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.eval_testMajority_zero_density_eq_false`,
-  `Cslib.Crypto.Pseudoentropy.Boosting.potential_zero_eq_lower_bound`: concrete parameter,
-  weak-learner edge, and potential sharpness witnesses.
+  `Cslib.Crypto.Pseudoentropy.Boosting.eval_testMajority_zero_density_eq_false`: concrete
+  parameter and weak-learner edge sharpness witnesses.
 
 ## References
 
@@ -114,13 +111,6 @@ theorem coe_boostingConcreteError {params : Parameters} (hparams : params.Valid)
         (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence :=
   Real.coe_toNNReal _ (boostingConcreteError_inner_nonneg hparams herror)
 
-/-- Monotonicity of `boostingConcreteError` in the weak-learner failure probability `error`. -/
-theorem boostingConcreteError_mono_error (params : Parameters) {error₁ error₂ : ℝ}
-    (hle : error₁ ≤ error₂) :
-    boostingConcreteError params error₁ ≤ boostingConcreteError params error₂ := by
-  refine Real.toNNReal_le_toNNReal ?_
-  gcongr
-
 /-- Concrete `< δ / 2` regime criterion for `boostingConcreteError`: when the sampling and learner
 error terms are strictly smaller than `1 / params.predictionInverseTolerance`, the boosted error
 beats `params.delta / 2`. -/
@@ -133,19 +123,8 @@ theorem boostingConcreteError_lt_half_delta {params : Parameters} (hparams : par
   rw [coe_boostingConcreteError hparams herror]
   linarith
 
-/-- Concrete `< 1` regime criterion for `boostingConcreteError`. -/
-theorem boostingConcreteError_lt_one {params : Parameters} (hparams : params.Valid)
-    {error : ℝ} (herror : 0 ≤ error)
-    (hregime : params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) +
-      (dyadicSize params.predictionGridBound + 1) * (1 / 2 : ℝ) ^ params.confidence <
-        1 / 2 + 1 / params.predictionInverseTolerance) :
-    boostingConcreteError params error < 1 := by
-  rw [← NNReal.coe_lt_coe, coe_boostingConcreteError hparams herror, NNReal.coe_one]
-  have hdelta := hparams.delta_le_one
-  linarith
-
 private theorem confidence_threshold_mul_pow_lt {N T conf : ℕ}
-    (_hN : 0 < N) (hT : 0 < T) (hbound : N * T < 2 ^ conf) :
+    (hT : 0 < T) (hbound : N * T < 2 ^ conf) :
     (N : ℝ) * (1 / 2 : ℝ) ^ conf < 1 / (T : ℝ) := by
   have hTreal : (0 : ℝ) < T := Nat.cast_pos.mpr hT
   have h2 : (0 : ℝ) < (2 : ℝ) ^ conf := by positivity
@@ -166,16 +145,7 @@ theorem boostingConcreteError_zero_lt_half_delta {params : Parameters} (hparams 
     push_cast
     ring
   rw [hsum]
-  exact confidence_threshold_mul_pow_lt (by omega) params.predictionInverseTolerance_pos hconf
-
-/-- Purely natural-number confidence threshold ensuring `boostingConcreteError params 0 < 1`. -/
-theorem boostingConcreteError_zero_lt_one {params : Parameters} (hparams : params.Valid)
-    (hconf : (2 * params.clock + dyadicSize params.predictionGridBound + 1) *
-      params.predictionInverseTolerance < 2 ^ params.confidence) :
-    boostingConcreteError params 0 < 1 := by
-  have hlt := boostingConcreteError_zero_lt_half_delta hparams hconf
-  rw [← NNReal.coe_lt_coe, NNReal.coe_one]
-  exact hlt.trans_le (by linarith [hparams.delta_le_one])
+  exact confidence_threshold_mul_pow_lt params.predictionInverseTolerance_pos hconf
 
 /-- Explicit nonnegative concrete prediction-error surface for `SequenceLearner.predict` using
 `SequenceLearner.failureBound`. -/
@@ -205,33 +175,19 @@ theorem sequenceBoostingConcreteError_lt_half_delta {params : Parameters} (hpara
   rw [coe_sequenceBoostingConcreteError hparams inverseGap]
   linarith
 
-/-- Concrete `< 1` regime criterion for `sequenceBoostingConcreteError`. -/
-theorem sequenceBoostingConcreteError_lt_one {params : Parameters} (hparams : params.Valid)
-    {inverseGap : ℕ}
-    (hfail : (SequenceLearner.failureBound params inverseGap : ℝ) <
-      1 / 2 + 1 / params.predictionInverseTolerance) :
-    sequenceBoostingConcreteError params inverseGap < 1 := by
-  rw [← NNReal.coe_lt_coe, coe_sequenceBoostingConcreteError hparams inverseGap, NNReal.coe_one]
-  linarith [hparams.delta_le_one]
-
-/-- Natural-number confidence threshold ensuring `sequenceBoostingConcreteError < δ / 2`
-(and hence `< 1`). -/
+/-- Natural-number confidence threshold ensuring `sequenceBoostingConcreteError < δ / 2`. -/
 theorem sequenceBoostingConcreteError_lt_half_delta_of_nat {params : Parameters}
     (hparams : params.Valid) {inverseGap : ℕ}
     (hconf : (params.clock * ((params.confidence + 1) * (4 * inverseGap) ^ 2 + 3) +
         dyadicSize params.predictionGridBound + 1) * params.predictionInverseTolerance <
       2 ^ params.confidence) :
-    (sequenceBoostingConcreteError params inverseGap : ℝ) < params.delta / 2 ∧
-      sequenceBoostingConcreteError params inverseGap < 1 := by
+    (sequenceBoostingConcreteError params inverseGap : ℝ) < params.delta / 2 := by
   have hfail : (SequenceLearner.failureBound params inverseGap : ℝ) <
       1 / params.predictionInverseTolerance := by
     simpa only [SequenceLearner.failureBound, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow,
       NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] using
-      confidence_threshold_mul_pow_lt (by omega) params.predictionInverseTolerance_pos hconf
-  have hhalf := sequenceBoostingConcreteError_lt_half_delta hparams hfail
-  refine ⟨hhalf, ?_⟩
-  rw [← NNReal.coe_lt_coe, NNReal.coe_one]
-  exact hhalf.trans_le (by linarith [hparams.delta_le_one])
+      confidence_threshold_mul_pow_lt params.predictionInverseTolerance_pos hconf
+  exact sequenceBoostingConcreteError_lt_half_delta hparams hfail
 
 end BoostingErrorBudgets
 
@@ -443,7 +399,7 @@ section FiniteControlDenseMask
 /-- Concrete weak-learner failure witness from a finite-control prediction bound: there exists a
 fixed finite-control profile `B` (independent of `n`) such that whenever `boostingConcreteError`
 lies strictly below `1 - εSucc n B`, the weak learner `learn n` cannot meet its correlation
-contract with failure at most `err n` on every `δ`-dense state. -/
+contract with failure at most `error` on every `δ`-dense state. -/
 theorem weakLearner_fails_of_succWithin {α : ℕ → Type} [∀ n, Fintype (α n)]
     (source : ∀ n, ProbComp (α n)) (observe : ∀ n, α n → List Bool) (truth : ∀ n, α n → Bool)
     (evaluate : List Bool → List Bool → Bool) (learn : ℕ → State → ProbComp (List Bool))
@@ -586,11 +542,11 @@ private theorem concrete_dense_mask_at {pair : SamplablePair}
 
 /-- **Concrete finite-control dense soft-mask theorem** (without `Eventually` or advice): given
 any `SamplablePair`, any strict-PPT sequence test `test`, and polytime `(count, numerator,
-densityBound, inverseGap)`, there exist fixed `(c, d, width)` and a fixed finite-control profile
-`B` (`PolynomiallyBounded B.profile`) such that at every `n` where `numerator n` is a valid density
-and `sequenceBoostingConcreteError` beats `1 - εSucc n B`, `pair` admits a `δ`-dense soft mask with
-explicit pointwise probability floor and sequence distinguishing advantage `< 2^{count n} /
-inverseGap n`. -/
+densityBound, inverseGap)`, there exists a fixed finite-control profile `B` (`PolynomiallyBounded
+B.profile`) such that at every `n` where `numerator n` is a valid density and
+`sequenceBoostingConcreteError` beats `1 - εSucc n B`, `pair` admits a `δ`-dense soft mask with
+explicit pointwise probability floor and sequence distinguishing advantage `< dyadicSize (count n) /
+inverseGap n` (where `dyadicSize k ≤ 2 * (k + 1)`). -/
 theorem exists_concrete_dense_mask_of_succWithin {pair : SamplablePair}
     (test : ℕ → List (List Bool × Bool) → ProbComp Bool)
     (htest : IsPPTOn (encProd encUnary encLabeledSamples) encBool
@@ -605,11 +561,9 @@ theorem exists_concrete_dense_mask_of_succWithin {pair : SamplablePair}
     (hsucc : Game.SuccWithin
       (fun A m => ProbComp.eval (predictionGame pair.sample A m))
       WithinDistinguisherControl εSucc) :
-    ∃ (c d : ℕ) (width : ℕ → ℕ) (B : ControlProfile),
-      PolynomiallyBounded B.profile ∧ ComputableInPolyTime width encUnary encUnary ∧
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       ∀ n, 0 < numerator n → numerator n ≤ dyadicSize (densityBound n) →
-        let params := SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n)
-          (SavedPrediction.codeBound (encUnary n).length (count n) c d (width n) + 1)
+        let params := SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n) 0
         (sequenceBoostingConcreteError params (inverseGap n) : ℝ) < 1 - (εSucc n B : ℝ) →
         ∃ mask : pair.Observation n × Bool → ProbComp Bool,
           (numerator n : ℝ) / dyadicSize (densityBound n) ≤
@@ -651,7 +605,7 @@ theorem exists_concrete_dense_mask_of_succWithin {pair : SamplablePair}
   have hbase : ComputableInPolyTime encUnary encUnary encBits := by polytime
   obtain ⟨B, hB, hw⟩ := exists_withinDistinguisherControl_sequenceBoostingPredictor c d
     hevaluate hsource hbase hcount hwidth hinverseGap hparams
-  refine ⟨c, d, width, B, hB, hwidth, fun n hnum hnumBound hmargin => ?_⟩
+  refine ⟨B, hB, fun n hnum hnumBound hmargin => ?_⟩
   have hup : (Game.succProbability (ProbComp.eval (predictionGame pair.sample
       (sequenceBoostingPredictor evaluate source encUnary count c d width inverseGap paramsFn)
       n)) : ℝ) ≤ εSucc n B := NNReal.coe_le_coe.mpr (hsucc n B _ (hw n))
@@ -659,8 +613,7 @@ theorem exists_concrete_dense_mask_of_succWithin {pair : SamplablePair}
   exact concrete_dense_mask_at hsourceEq (hsize' n)
     (fun state value hvalue => hrealize n (pair.latentSample n)
       (fun value => pair.encode n value.1) Prod.snd (count n) (width n) (paramsFn n) state
-      (pair.encode n value.1)
-      (hsize' n value (by simpa only [pair.eval_latentSample] using hvalue)))
+      (pair.encode n value.1) (hsize' n value hvalue))
     rfl ⟨hnum, hnumBound⟩ (hgap n) hmargin hup
 
 open Filter in
@@ -751,14 +704,9 @@ theorem succProbability_predictionGame_fairBitSource (A : Distinguisher) (n : �
 /-- Every predictor has exact error probability `1 / 2` on `fairBitSource`. -/
 theorem failProbability_predictionGame_fairBitSource (A : Distinguisher) (n : ℕ) :
     Game.failProbability (ProbComp.eval (predictionGame fairBitSource A n)) = 1 / 2 := by
-  have h := Game.succProbability_add_failProbability
-    (ProbComp.eval (predictionGame fairBitSource A n))
-  rw [succProbability_predictionGame_fairBitSource] at h
-  have hR := congrArg NNReal.toReal h
-  rw [NNReal.coe_add, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at hR
-  exact NNReal.coe_injective (by
-    rw [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
-    linarith only [hR])
+  have hhalf : (1 / 2 : ℝ≥0) ≤ 1 := by norm_num
+  rw [Game.failProbability_eq, succProbability_predictionGame_fairBitSource]
+  exact NNReal.coe_injective (by rw [NNReal.coe_sub hhalf]; norm_num)
 
 /-- Zero-edge boosting refutation: when the source bit is fair and independent of the observation,
 any `Resource`/`Within` class admitting `boostingTrainedPredictor headEvaluate fairBitSource
@@ -790,8 +738,8 @@ theorem not_goodPredictor_constZeroLearner_fairBitSource {params : Parameters}
       (fun x => State.initial.margin
         (fun code _ => signedPredict headEvaluate code ([] : List Bool))
         (fun b => b) x - State.initial.threshold) = 1 := by
-    simp [density, State.margin, State.initial, weight, ProbComp.eval_uniform,
-      PMF.uniformOfFintype_apply]
+    simp only [State.margin_initial, show State.initial.threshold = 0 from rfl, Nat.cast_zero,
+      sub_zero, density_zero]
   have hcorr : ∑ b : Bool, (ProbComp.eval (ProbComp.uniform Bool) b).toReal *
       (weight params.rate
         (State.initial.margin
@@ -824,7 +772,8 @@ theorem not_succWithin_predictionGame_deterministicTrue {Resource : Type*}
   simpa only [hgame, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
     using hε
 
-/-- Insufficient confidence (`confidence = 0`) breaks the non-trivial `< 1` boosting regime. -/
+/-- Insufficient confidence (`confidence = 0`) drives the concrete error bound
+`boostingConcreteError` above `1`, making the bound vacuous. -/
 theorem one_lt_boostingConcreteError_of_confidence_zero {params : Parameters}
     (hparams : params.Valid) (hconf : params.confidence = 0) {error : ℝ} (herror : 0 ≤ error) :
     1 < boostingConcreteError params error := by
@@ -854,11 +803,6 @@ theorem eval_testMajority_zero_density_eq_false (confidence inverseTolerance den
   rw [testMajority, OracleComp.testProbabilityLT, ProbComp.eval_map]
   simp only [mul_zero, Nat.not_lt_zero, decide_false]
   exact PMF.map_const _ _
-
-/-- Potential tightness: at zero margin, `potential_lower_bound` holds with exact equality. -/
-theorem potential_zero_eq_lower_bound {rate : ℝ} (_hrate : 0 < rate) :
-    potential rate 0 = 1 / (2 * rate) - 0 := by
-  simp [potential_of_nonpos rate le_rfl]
 
 end BoostingSharpness
 

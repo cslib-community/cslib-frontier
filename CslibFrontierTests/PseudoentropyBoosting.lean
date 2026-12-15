@@ -125,6 +125,30 @@ section ConcreteBounds
 
 -- Concrete `< δ / 2` and `< 1` regime certificates for `boostingConcreteError` and
 -- `sequenceBoostingConcreteError`.
+private theorem fairBitSequenceParams_lt :
+    let params := Crypto.Pseudoentropy.SequenceLearner.parameters 50 1 0 1 0
+    (sequenceBoostingConcreteError params 1 : ℝ) < params.delta / 2 := by
+  intro params
+  have hlog4 : Nat.log 2 4 = 2 := by decide
+  have hvalid : params.Valid := by
+    norm_num [Parameters.Valid, params, Crypto.Pseudoentropy.SequenceLearner.parameters,
+      Parameters.denominator, dyadicSize]
+  have hlog : Nat.log 2 8388608 ≤ 23 :=
+    Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (by norm_num) (by norm_num))
+  have hconf : (params.clock * ((params.confidence + 1) * (4 * 1) ^ 2 + 3) +
+        dyadicSize params.predictionGridBound + 1) * params.predictionInverseTolerance <
+      2 ^ params.confidence := by
+    dsimp only [params, Crypto.Pseudoentropy.SequenceLearner.parameters, Parameters.clock,
+      Parameters.predictionGridBound, Parameters.predictionInverseTolerance, Parameters.inverseRate,
+      Parameters.denominator, dyadicSize]
+    norm_num
+    rw [hlog4]
+    norm_num
+    have hpow : 2 ^ (Nat.log 2 8388608 + 1) ≤ 2 ^ 24 :=
+      Nat.pow_le_pow_right (by norm_num) (Nat.succ_le_succ hlog)
+    omega
+  exact sequenceBoostingConcreteError_lt_half_delta_of_nat hvalid hconf
+
 example :
     let params : Parameters := ⟨40, 1, 0, 0, 1⟩
     (boostingConcreteError params 0 : ℝ) < params.delta / 2 ∧
@@ -143,87 +167,134 @@ example :
     have hpow : 2 ^ (Nat.log 2 131072 + 1) ≤ 2 ^ 18 :=
       Nat.pow_le_pow_right (by norm_num) (Nat.succ_le_succ hlog)
     omega
-  exact ⟨boostingConcreteError_zero_lt_half_delta hvalid hconf,
-    boostingConcreteError_zero_lt_one hvalid hconf⟩
+  have hhalf := boostingConcreteError_zero_lt_half_delta hvalid hconf
+  refine ⟨hhalf, ?_⟩
+  rw [← NNReal.coe_lt_coe, NNReal.coe_one]
+  exact hhalf.trans_le (by linarith [hvalid.delta_le_one])
 
 example :
-    let params : Parameters := ⟨50, 1, 0, 0, 1⟩
-    (sequenceBoostingConcreteError params 1 : ℝ) < params.delta / 2 ∧
-      sequenceBoostingConcreteError params 1 < 1 := by
-  intro params
-  have hvalid : params.Valid := by
-    norm_num [Parameters.Valid, params, Parameters.denominator, dyadicSize]
+    let params := Crypto.Pseudoentropy.SequenceLearner.parameters 50 1 0 1 0
+    (sequenceBoostingConcreteError params 1 : ℝ) < params.delta / 2 :=
+  fairBitSequenceParams_lt
+
+-- Concrete `SamplablePair` and finite-control non-vacuity checks for strict PPT,
+-- finite-control, weak-learner failure, concrete dense-mask extraction, and asymptotic `HasGap`.
+private noncomputable def fairBitPair : Crypto.Pseudoentropy.SamplablePair where
+  Observation := fun _ => Unit
+  encode := fun _ => ⟨fun _ => [], fun _ _ _ => rfl⟩
+  joint := fun _ => (ProbComp.eval (ProbComp.uniform Bool)).map (fun b => ((), b))
+  sample := fairBitSource
+  efficient := isPPT_fairBitSource
+  eval_sample := fun _ => by
+    simp only [fairBitSource, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+    rfl
+
+private theorem succWithin_fairBitSource :
+    Crypto.Game.SuccWithin
+      (fun A m => ProbComp.eval (Crypto.Pseudoentropy.predictionGame fairBitSource A m))
+      Crypto.WithinDistinguisherControl (fun _ _ => 1 / 2) := by
+  intro n _ A _
+  rw [succProbability_predictionGame_fairBitSource]
+
+example :
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, Crypto.WithinDistinguisherControl n B
+        (boostingTrainedPredictor headEvaluate fairBitSource constZeroLearner
+          (fun _ => parameters)) :=
+  exists_withinDistinguisherControl_boostingTrainedPredictor isPolyTime_headEvaluate
+    isPPT_fairBitSource isPPT_constZeroLearner (by polytime)
+
+example :
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∃ state : State,
+        (⟨40, 1, 0, 0, 1⟩ : Parameters).delta ≤
+          density (ProbComp.eval (ProbComp.uniform Bool)) (⟨40, 1, 0, 0, 1⟩ : Parameters).rate
+            (fun x => state.margin (fun code _ => headEvaluate code []) (fun b => b) x -
+              state.threshold) ∧
+        (0 : ℝ) < ((ProbComp.eval (constZeroLearner 0 state)).toOuterMeasure
+          {code | ¬ State.GoodPredictor (ProbComp.eval (ProbComp.uniform Bool))
+            (fun code _ => headEvaluate code []) (fun b => b)
+            ⟨40, 1, 0, 0, 1⟩ state code}).toReal := by
+  obtain ⟨B, hB, hfail⟩ := weakLearner_fails_of_succWithin
+    (fun _ => ProbComp.uniform Bool) (fun _ _ => []) (fun _ b => b)
+    headEvaluate constZeroLearner (fun _ => (⟨40, 1, 0, 0, 1⟩ : Parameters))
+    isPolyTime_headEvaluate isPPT_fairBitSource isPPT_constZeroLearner (by polytime)
+    succWithin_fairBitSource
+  have hvalid : (⟨40, 1, 0, 0, 1⟩ : Parameters).Valid := by
+    norm_num [Parameters.Valid, Parameters.denominator, dyadicSize]
   have hlog : Nat.log 2 131072 ≤ 17 :=
     Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (by norm_num) (by norm_num))
-  have hconf : (params.clock * ((params.confidence + 1) * (4 * 1) ^ 2 + 3) +
-        dyadicSize params.predictionGridBound + 1) * params.predictionInverseTolerance <
-      2 ^ params.confidence := by
-    dsimp only [params, Parameters.clock, Parameters.predictionGridBound,
+  have hconf : (2 * (⟨40, 1, 0, 0, 1⟩ : Parameters).clock +
+      dyadicSize (⟨40, 1, 0, 0, 1⟩ : Parameters).predictionGridBound + 1) *
+      (⟨40, 1, 0, 0, 1⟩ : Parameters).predictionInverseTolerance <
+      2 ^ (⟨40, 1, 0, 0, 1⟩ : Parameters).confidence := by
+    dsimp only [Parameters.clock, Parameters.predictionGridBound,
       Parameters.predictionInverseTolerance, Parameters.inverseRate, Parameters.denominator,
       dyadicSize]
     norm_num
     have hpow : 2 ^ (Nat.log 2 131072 + 1) ≤ 2 ^ 18 :=
       Nat.pow_le_pow_right (by norm_num) (Nat.succ_le_succ hlog)
     omega
-  exact sequenceBoostingConcreteError_lt_half_delta_of_nat hvalid hconf
+  have hhalf := boostingConcreteError_zero_lt_half_delta hvalid hconf
+  have hdelta : (⟨40, 1, 0, 0, 1⟩ : Parameters).delta = 1 / 2 := by
+    norm_num [Parameters.delta, Parameters.denominator, dyadicSize]
+  have hmargin : (boostingConcreteError ⟨40, 1, 0, 0, 1⟩ 0 : ℝ) < 1 - ((1 / 2 : NNReal) : ℝ) := by
+    rw [hdelta] at hhalf
+    norm_num
+    linarith only [hhalf]
+  exact ⟨B, hB, hfail 0 hvalid le_rfl hmargin⟩
 
--- Non-vacuity of strict PPT, finite-control, weak-learner failure, and concrete dense-mask
--- endpoints.
-example (evaluate : List Bool → List Bool → Bool) (source : ℕ → ProbComp (List Bool × Bool))
-    (learn : ℕ → State → ProbComp (List Bool)) (params : ℕ → Parameters)
-    (heval : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encProd encBits encBits) encBool)
-    (hsrc : IsPPTOn encUnary (encProd encBits encBool) source)
-    (hlearn : IsPPTOn (encProd encUnary State.encoding) encBits (fun p => learn p.1 p.2))
-    (hparams : ComputableInPolyTime params encUnary Parameters.encoding) :
-    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, Crypto.WithinDistinguisherControl n B
-        (boostingTrainedPredictor evaluate source learn params) :=
-  exists_withinDistinguisherControl_boostingTrainedPredictor heval hsrc hlearn hparams
+example :
+    ∃ mask : fairBitPair.Observation 50 × Bool → ProbComp Bool,
+      (1 : ℝ) / dyadicSize 0 ≤ Pr[fairBitPair.latentSample 50 >>= mask] ∧
+      (∀ value, 0 < Pr[mask value] →
+        1 / (dyadicSize (2 * 1 * dyadicSize 0) : ℝ) ≤ Pr[mask value]) ∧
+      (Crypto.Game.advantage
+        (ProbComp.eval (OracleComp.replicate 0 (fairBitPair.sample 50) >>= fun _ => pure false))
+        (ProbComp.eval (OracleComp.replicate 0 (Crypto.Pseudoentropy.maskedSample
+          (fairBitPair.latentSample 50) (fun value => fairBitPair.encode 50 value.1) Prod.snd
+          mask) >>= fun _ => pure false)) : ℝ) <
+        (dyadicSize 0 : ℝ) / 1 := by
+  obtain ⟨B, _, hfn⟩ := exists_concrete_dense_mask_of_succWithin (pair := fairBitPair)
+    (fun _ _ => pure false) (by realize_ppt)
+    (count := fun _ => 0) (numerator := fun _ => 1) (densityBound := fun _ => 0)
+    (inverseGap := fun _ => 1)
+    (by polytime) (by polytime) (by polytime) (by polytime) (fun _ => one_pos)
+    succWithin_fairBitSource
+  have hmargin : (sequenceBoostingConcreteError
+      (Crypto.Pseudoentropy.SequenceLearner.parameters 50 1 0 1 0) 1 : ℝ) <
+      1 - ((1 / 2 : NNReal) : ℝ) := by
+    have hlt := fairBitSequenceParams_lt
+    dsimp only at hlt
+    have hdelta : (Crypto.Pseudoentropy.SequenceLearner.parameters 50 1 0 1 0).delta = 1 / 2 := by
+      norm_num [Crypto.Pseudoentropy.SequenceLearner.parameters, Parameters.delta,
+        Parameters.denominator, dyadicSize]
+    rw [hdelta] at hlt
+    norm_num
+    linarith only [hlt]
+  exact hfn 50 one_pos (by decide) hmargin
 
-example {pair : Crypto.Pseudoentropy.SamplablePair}
-    (test : ℕ → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encProd encUnary Crypto.Pseudoentropy.encLabeledSamples) encBool
-      (fun input => test input.1 input.2))
-    {count numerator densityBound inverseGap : ℕ → ℕ}
-    (hc : ComputableInPolyTime count encUnary encUnary)
-    (hn : ComputableInPolyTime numerator encUnary encUnary)
-    (hd : ComputableInPolyTime densityBound encUnary encUnary)
-    (hg : ComputableInPolyTime inverseGap encUnary encUnary)
-    (hgap : ∀ n, 0 < inverseGap n)
-    {εSucc : ℕ → ControlTime.ControlProfile → NNReal}
-    (hsucc : Crypto.Game.SuccWithin
-      (fun A m => ProbComp.eval (Crypto.Pseudoentropy.predictionGame pair.sample A m))
-      Crypto.WithinDistinguisherControl εSucc) :
-    ∃ (c d : ℕ) (width : ℕ → ℕ) (B : ControlTime.ControlProfile),
-      PolynomiallyBounded B.profile ∧
-      ComputableInPolyTime width encUnary encUnary ∧
-      ∀ n, 0 < numerator n → numerator n ≤ dyadicSize (densityBound n) →
-        let params := Crypto.Pseudoentropy.SequenceLearner.parameters n (numerator n)
-          (densityBound n) (inverseGap n)
-          (Crypto.SavedPrediction.codeBound (encUnary n).length (count n) c d (width n) + 1)
-        (sequenceBoostingConcreteError params (inverseGap n) : ℝ) < 1 - (εSucc n B : ℝ) →
-        ∃ mask : pair.Observation n × Bool → ProbComp Bool,
-          (numerator n : ℝ) / dyadicSize (densityBound n) ≤ Pr[pair.latentSample n >>= mask] ∧
-          (∀ value, 0 < Pr[mask value] →
-            1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
-              Pr[mask value]) ∧
-          (Crypto.Game.advantage
-            (ProbComp.eval (OracleComp.replicate (count n) (pair.sample n) >>= test n))
-            (ProbComp.eval (OracleComp.replicate (count n) (Crypto.Pseudoentropy.maskedSample
-              (pair.latentSample n) (fun value => pair.encode n value.1) Prod.snd mask) >>=
-              test n)) : ℝ) < (dyadicSize (count n) : ℝ) / inverseGap n :=
-  exists_concrete_dense_mask_of_succWithin test htest hc hn hd hg hgap hsucc
+example : fairBitPair.HasGap (fun _ => 0) :=
+  hasGap_of_succWithin_predictionGame succWithin_fairBitSource fun _ _ =>
+    Filter.Eventually.of_forall fun n => by
+      have hcard : PMF.conditionalEntropy (fairBitPair.joint n) ≤ 1 := by
+        simpa [Real.logb_self_eq_one] using
+          PMF.conditionalEntropy_le_log_card (fairBitPair.joint n)
+      norm_num
+      linarith only [hcard]
 
--- Concrete sharpness and parameter-break refutations.
+-- Concrete sharpness and parameter-break refutations under `WithinDistinguisherControl`.
 example :
     ¬ Crypto.Game.SuccWithin
       (fun A m => (ProbComp.eval (Crypto.Pseudoentropy.predictionGame fairBitSource A m)).map
         Bool.not)
-      (fun (_ : ℕ) (_ : Unit) (_ : Crypto.Distinguisher) => True)
-      (fun _ _ => 1 / 3) :=
-  not_succWithin_boostingError_fairBitSource (fun _ => parameters)
-    (fun _ _ _ => True) (fun _ _ => 1 / 3) (n := 0) (r₀ := ()) trivial (by norm_num)
+      Crypto.WithinDistinguisherControl (fun _ _ => 1 / 3) := by
+  obtain ⟨B, -, hB⟩ := exists_withinDistinguisherControl_boostingTrainedPredictor
+    (params := fun _ => parameters)
+    isPolyTime_headEvaluate isPPT_fairBitSource isPPT_constZeroLearner (by polytime)
+  exact not_succWithin_boostingError_fairBitSource (fun _ => parameters)
+    Crypto.WithinDistinguisherControl (fun _ _ => 1 / 3) (n := 0) (r₀ := B) (hB 0)
+    (by norm_num)
 
 example :
     ¬ State.GoodPredictor (ProbComp.eval (ProbComp.uniform Bool))
@@ -234,10 +305,11 @@ example :
 example :
     ¬ Crypto.Game.SuccWithin
       (fun A m => ProbComp.eval (Crypto.Pseudoentropy.predictionGame deterministicTrueSource A m))
-      (fun (_ : ℕ) (_ : Unit) (_ : Crypto.Distinguisher) => True)
-      (fun _ _ => 1 / 2) :=
-  not_succWithin_predictionGame_deterministicTrue (fun _ _ _ => True) (fun _ _ => 1 / 2)
-    (n := 0) (r₀ := ()) trivial (by norm_num)
+      Crypto.WithinDistinguisherControl (fun _ _ => 1 / 2) := by
+  obtain ⟨B, -, hB⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn
+    isPPT_constTruePredictor.on
+  exact not_succWithin_predictionGame_deterministicTrue Crypto.WithinDistinguisherControl
+    (fun _ _ => 1 / 2) (n := 0) (r₀ := B) (hB 0) (by norm_num)
 
 example : 1 < boostingConcreteError ⟨0, 1, 0, 0, 1⟩ 0 :=
   one_lt_boostingConcreteError_of_confidence_zero
@@ -246,9 +318,6 @@ example : 1 < boostingConcreteError ⟨0, 1, 0, 0, 1⟩ 0 :=
 example (trial : ProbComp Bool) :
     ProbComp.eval (testMajority 1 1 0 1 trial) = PMF.pure false :=
   eval_testMajority_zero_density_eq_false 1 1 1 trial
-
-example : potential 1 0 = 1 / (2 * 1) - 0 :=
-  potential_zero_eq_lower_bound one_pos
 
 end ConcreteBounds
 
