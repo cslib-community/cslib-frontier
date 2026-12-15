@@ -14,7 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
@@ -524,7 +523,8 @@ private theorem encList_encList_encZMod_eq (q : ℕ) [NeZero q] (rs : List (List
   congr 1
   exact List.map_congr_left fun r _ => encList_encZMod_eq q r
 
-private theorem decodeZModRows_encMatrix {rows cols q : ℕ} [Fact (Nat.Prime q)]
+/-- Decoding `encMatrix rows cols q M` with `decodeZModRows q` recovers `(M i j).val`. -/
+theorem decodeZModRows_encMatrix {rows cols q : ℕ} [Fact (Nat.Prime q)]
     (M : Matrix (Fin rows) (Fin cols) (ZMod q)) :
     decodeZModRows q (encMatrix rows cols q M) =
       List.ofFn fun i => List.ofFn fun j => (M i j).val := by

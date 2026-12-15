@@ -11,8 +11,11 @@ public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 public import CslibFrontier.Crypto.Game.Concrete
 
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
@@ -32,8 +35,9 @@ sharpness witnesses (`#4088`, `#5285`):
   `primeSearchLWE_of_controlWithin`, together with end-to-end decision recovery
   `primeDecisionLWE_of_primeSearchLWE_controlWithin` via `primeDecisionLWE_of_primeSearchLWE`.
 * **Concrete finite-sample search-to-decision bounds & `ControlProfile` extraction:**
-  `searchToDecisionTVError`, `advantage_le_sqrt_log_of_search_succ_le`, and the uniform strict-PPT
-  `ControlProfile` extractions `exists_controlProfile_advantage_le_sqrt_log_of_succWithin` and
+  `searchToDecisionTVError`, the conditional algebraic helper
+  `advantage_le_sqrt_log_of_search_succ_le`, and the uniform strict-PPT existential `ControlProfile`
+  extractions `exists_controlProfile_advantage_le_sqrt_log_of_succWithin` and
   `exists_controlProfile_advantage_lt_inv_of_succWithin` (instantiating
   `fortyThreeEightieths_le_searchGame_reduceSearchToDecisionWord` with `searchAmpTrials` and
   `searchAmpWidth` without open reduction-time assumptions).
@@ -44,8 +48,9 @@ sharpness witnesses (`#4088`, `#5285`):
   refuting finite-control `SuccWithin` below `(q ^ n)⁻¹` and asymptotic `PrimeSearchLWE` whenever
   `(q ^ n)⁻¹` is non-negligible (`exists_controlProfile_not_primeSearchLWE_succWithin`,
   `not_primeSearchLWE_of_nonnegl_inv_pow`).
-* **Noiseless (`PMF.pure 0`) decision and amplified-search refutations:** parameterized
-  `primeZeroNoiseRangeDist` gives `1 - q ^ n / q ^ m` advantage, and computable uniform strict-PPT
+* **Noiseless (`PMF.pure 0`) decision and amplified-search refutations:** noncomputable
+  information-theoretic `primeZeroNoiseRangeDist` (no `IsPPT` certificate) gives non-trivial
+  `1 - q ^ n / q ^ m` advantage whenever `n κ < m κ`, and computable uniform strict-PPT
   `primeZeroNoiseFixedDist` achieves exact `9 / 16` decision advantage and `≥ 43 / 80` amplified
   search success at `(n, m, q) = (1, 2, 2)`, refuting finite-control and asymptotic
   `PrimeDecisionLWE`
@@ -70,10 +75,11 @@ sharpness witnesses (`#4088`, `#5285`):
 * `Cslib.Crypto.PrimeLWE.primeSearchLWE_of_controlWithin`,
   `Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE_controlWithin`: asymptotic
   `PrimeSearchLWE` and `PrimeDecisionLWE` recovery from finite-control search bounds.
-* `Cslib.Crypto.PrimeLWE.advantage_le_sqrt_log_of_search_succ_le`,
+* `Cslib.Crypto.PrimeLWE.advantage_le_sqrt_log_of_search_succ_le` (conditional algebraic
+  inversion helper for `searchToDecisionWord`, not a standalone security theorem),
   `Cslib.Crypto.PrimeLWE.exists_controlProfile_advantage_le_sqrt_log_of_succWithin`,
   `Cslib.Crypto.PrimeLWE.exists_controlProfile_advantage_lt_inv_of_succWithin`: concrete
-  search-to-decision advantage bounds and `ControlProfile` extractions.
+  search-to-decision advantage bounds and existential `ControlProfile` extractions.
 * `Cslib.Crypto.PrimeLWE.primeDecisionLWE_m_zero`,
   `Cslib.Crypto.PrimeLWE.succProbability_searchGame_m_zero_le`,
   `Cslib.Crypto.PrimeLWE.succProbability_searchGame_primeZeroSecretSolver`,
@@ -130,8 +136,8 @@ theorem primeSearchLWE_of_controlWithin (n m q : ℕ → ℕ) [∀ κ, Fact (Nat
 @[expose] noncomputable def searchToDecisionTVError (n m q N width : ℕ) : ℝ :=
   ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width)
 
-/-- Concrete search-to-decision advantage inversion bound: whenever `0 < N`,
-`reduceSearchToDecisionWord` succeeds with probability at most `s`, and
+/-- Conditional algebraic inversion helper for `searchToDecisionWord` (not a standalone security
+theorem): whenever `0 < N`, `reduceSearchToDecisionWord` succeeds with probability at most `s`, and
 `s + searchToDecisionTVError n m q N width < 1`, the distinguishing advantage of `adversary κ` is
 bounded by `Real.sqrt (8 / N * Real.log (2 * (n * q + 1) / (1 - s - TV)))`. -/
 theorem advantage_le_sqrt_log_of_search_succ_le {n m q : ℕ} [Fact (Nat.Prime q)]
@@ -191,37 +197,37 @@ theorem advantage_le_sqrt_log_of_search_succ_le {n m q : ℕ} [Fact (Nat.Prime q
 
 /-- Uniform strict-PPT finite-control search-to-decision concrete bound: for unary polynomial-time
 parameter schedules `(n, m, q, N, width)` and any uniform strict-PPT decision distinguisher
-`adversary`, there exists a single polynomially bounded `ControlProfile` `B` (realizing
-`reduceSearchToDecisionWord ... adversary`) such that any concrete `WithinPrimeSearchControl` bound
-`ε` on `searchSamples` yields the explicit `sqrt(log(...) / N)` advantage upper bound whenever
-`0 < N κ` and `ε κ B + searchToDecisionTVError (n κ) (m κ) (q κ) (N κ) (width κ) < 1`. -/
+`adversary`, there exists a single polynomially bounded `ControlProfile` `B` (obtained existentially
+from `IsPPT` rather than via an explicit `ControlProfile → ControlProfile` overhead map) such that
+for any `noise` and any concrete `WithinPrimeSearchControl` bound `ε` on `searchSamples`, the
+advantage is at most `sqrt(log(...) / N)` whenever `0 < N κ` and `ε κ B + TV < 1`. -/
 theorem exists_controlProfile_advantage_le_sqrt_log_of_succWithin {n m q N width : ℕ → ℕ}
-    [∀ κ, Fact (Nat.Prime (q κ))] {noise : (κ : ℕ) → PMF (ZMod (q κ))}
-    {ε : ℕ → ControlProfile → ℝ≥0}
+    [∀ κ, Fact (Nat.Prime (q κ))]
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encUnary)
     (hN : ComputableInPolyTime N encUnary encUnary)
     (hwidth : ComputableInPolyTime width encUnary encUnary)
-    {adversary : Distinguisher} (hadversary : IsPPT encBool adversary)
-    (hconc : Game.SuccWithin
-      (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
-        searchGame (n κ) (searchSamples (n κ) (q κ) (N κ) (m κ)) (q κ) (noise κ) (A κ))
-      WithinPrimeSearchControl ε) :
+    {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ κ : ℕ, 0 < N κ →
-        (ε κ B : ℝ) + searchToDecisionTVError (n κ) (m κ) (q κ) (N κ) (width κ) < 1 →
-        (Game.advantage
-          (distinguishingGame (realEnsemble n m q noise κ) (adversary κ))
-          (distinguishingGame (uniformEnsemble n m q κ) (adversary κ)) : ℝ) ≤
-          Real.sqrt (8 / (N κ : ℝ) *
-            Real.log (2 * ((n κ * q κ + 1 : ℕ) : ℝ) /
-              (1 - ε κ B - searchToDecisionTVError (n κ) (m κ) (q κ) (N κ) (width κ)))) := by
+      ∀ (noise : (κ : ℕ) → PMF (ZMod (q κ))) {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+            searchGame (n κ) (searchSamples (n κ) (q κ) (N κ) (m κ)) (q κ) (noise κ) (A κ))
+          WithinPrimeSearchControl ε →
+        ∀ κ : ℕ, 0 < N κ →
+          (ε κ B : ℝ) + searchToDecisionTVError (n κ) (m κ) (q κ) (N κ) (width κ) < 1 →
+          (Game.advantage
+            (distinguishingGame (realEnsemble n m q noise κ) (adversary κ))
+            (distinguishingGame (uniformEnsemble n m q κ) (adversary κ)) : ℝ) ≤
+            Real.sqrt (8 / (N κ : ℝ) *
+              Real.log (2 * ((n κ * q κ + 1 : ℕ) : ℝ) /
+                (1 - ε κ B - searchToDecisionTVError (n κ) (m κ) (q κ) (N κ) (width κ)))) := by
   let red : ℕ → List Bool → ProbComp (List Bool) := fun κ word =>
     reduceSearchToDecisionWord κ (n κ) (m κ) (q κ) (N κ) (width κ) adversary word
   have hred : IsPPT encBits red := isPPT_reduceSearchToDecisionWord hn hm hq hN hwidth hadversary
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hred
-  refine ⟨B, hB, fun κ hNκ hlt => ?_⟩
+  refine ⟨B, hB, fun noise ε hconc κ hNκ hlt => ?_⟩
   have hsucc : (Game.succProbability (searchGame (n κ)
       (searchSamples (n κ) (q κ) (N κ) (m κ)) (q κ) (noise κ) (red κ)) : ℝ) ≤ ε κ B := by
     exact_mod_cast hconc κ B red (hw κ)
@@ -229,55 +235,42 @@ theorem exists_controlProfile_advantage_le_sqrt_log_of_succWithin {n m q N width
     advantage_le_sqrt_log_of_search_succ_le (n := n κ) (m := m κ) (q := q κ)
       (noise := noise κ) κ adversary (N κ) (width κ) hNκ hsucc hlt
 
-private theorem isPPT_reduceSearchToDecisionWord_amp {n m q C : ℕ → ℕ}
+/-- Amplified finite-control threshold bound: under `N κ = searchAmpTrials (n κ) (q κ) κ (C κ)`
+and `width κ = searchAmpWidth (n κ) (m κ) (q κ) κ (N κ)` for unary polynomial-time `(n, m, q, C)`,
+any uniform strict-PPT distinguisher `adversary` admits a single existentially extracted
+polynomially bounded `ControlProfile` `B` such that for any `noise` and any concrete
+`WithinPrimeSearchControl` bound `ε`, `ε κ B < 43 / 80` implies distinguishing advantage strictly
+below `(C κ)⁻¹` whenever `0 < C κ`. -/
+theorem exists_controlProfile_advantage_lt_inv_of_succWithin {n m q C : ℕ → ℕ}
+    [∀ κ, Fact (Nat.Prime (q κ))]
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encUnary)
     (hC : ComputableInPolyTime C encUnary encUnary)
     {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
-    IsPPT encBits fun κ word => reduceSearchToDecisionWord κ (n κ) (m κ) (q κ)
-      (searchAmpTrials (n κ) (q κ) κ (C κ))
-      (searchAmpWidth (n κ) (m κ) (q κ) κ (searchAmpTrials (n κ) (q κ) κ (C κ)))
-      adversary word := by
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ (noise : (κ : ℕ) → PMF (ZMod (q κ))) {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+            searchGame (n κ)
+              (searchSamples (n κ) (q κ) (searchAmpTrials (n κ) (q κ) κ (C κ)) (m κ))
+              (q κ) (noise κ) (A κ))
+          WithinPrimeSearchControl ε →
+        ∀ κ : ℕ, 0 < C κ → (ε κ B : ℝ) < 43 / 80 →
+          (Game.advantage
+            (distinguishingGame (realEnsemble n m q noise κ) (adversary κ))
+            (distinguishingGame (uniformEnsemble n m q κ) (adversary κ)) : ℝ) <
+            (C κ : ℝ)⁻¹ := by
   let N (κ : ℕ) : ℕ := searchAmpTrials (n κ) (q κ) κ (C κ)
   let width (κ : ℕ) : ℕ := searchAmpWidth (n κ) (m κ) (q κ) κ (N κ)
   have hN : ComputableInPolyTime N encUnary encUnary := by realize_ppt [N, searchAmpTrials]
   have hwidth : ComputableInPolyTime width encUnary encUnary := by
     realize_ppt [width, searchAmpWidth]
-  exact isPPT_reduceSearchToDecisionWord hn hm hq hN hwidth hadversary
-
-/-- Amplified finite-control threshold bound: under `N κ = searchAmpTrials (n κ) (q κ) κ (C κ)`
-and `width κ = searchAmpWidth (n κ) (m κ) (q κ) κ (N κ)` for unary polynomial-time `(n, m, q, C)`,
-any uniform strict-PPT distinguisher `adversary` induces a polynomially bounded `ControlProfile` `B`
-such that concrete search security `ε κ B < 43 / 80` implies distinguishing advantage strictly
-below `(C κ)⁻¹` whenever `0 < C κ`. -/
-theorem exists_controlProfile_advantage_lt_inv_of_succWithin {n m q C : ℕ → ℕ}
-    [∀ κ, Fact (Nat.Prime (q κ))] {noise : (κ : ℕ) → PMF (ZMod (q κ))}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encUnary)
-    (hC : ComputableInPolyTime C encUnary encUnary)
-    {adversary : Distinguisher} (hadversary : IsPPT encBool adversary)
-    (hconc : Game.SuccWithin
-      (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
-        searchGame (n κ) (searchSamples (n κ) (q κ) (searchAmpTrials (n κ) (q κ) κ (C κ)) (m κ))
-          (q κ) (noise κ) (A κ))
-      WithinPrimeSearchControl ε) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ κ : ℕ, 0 < C κ → (ε κ B : ℝ) < 43 / 80 →
-        (Game.advantage
-          (distinguishingGame (realEnsemble n m q noise κ) (adversary κ))
-          (distinguishingGame (uniformEnsemble n m q κ) (adversary κ)) : ℝ) <
-          (C κ : ℝ)⁻¹ := by
-  let N (κ : ℕ) : ℕ := searchAmpTrials (n κ) (q κ) κ (C κ)
-  let width (κ : ℕ) : ℕ := searchAmpWidth (n κ) (m κ) (q κ) κ (N κ)
   let red : ℕ → List Bool → ProbComp (List Bool) := fun κ word =>
     reduceSearchToDecisionWord κ (n κ) (m κ) (q κ) (N κ) (width κ) adversary word
-  have hred : IsPPT encBits red :=
-    isPPT_reduceSearchToDecisionWord_amp hn hm hq hC hadversary
+  have hred : IsPPT encBits red := isPPT_reduceSearchToDecisionWord hn hm hq hN hwidth hadversary
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hred
-  refine ⟨B, hB, fun κ hCκ hlt => ?_⟩
+  refine ⟨B, hB, fun noise ε hconc κ hCκ hlt => ?_⟩
   by_contra! hge
   have hge' : (C κ : ℝ)⁻¹ ≤ (Game.advantage
       (distinguishingGame (realEnsemble (fun _ => n κ) (fun _ => m κ) (fun _ => q κ)
@@ -381,30 +374,14 @@ theorem succProbability_searchGame_m_zero_le (n q : ℕ) [Fact (Nat.Prime q)]
         ≤ ∑' guess, (ProbComp.eval (solver word₀)) guess * (((q : ℝ≥0) ^ n : ℝ≥0) : ℝ≥0∞)⁻¹ := by
           refine tsum_le_tsum fun guess => ?_
           gcongr
-          let S : Finset (Fin n → ZMod q) := Finset.univ.filter fun s => guess = encZModVec n q s
-          have hS : S.card ≤ 1 := Finset.card_le_one.mpr fun s₁ hs₁ s₂ hs₂ => by
-            simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hs₁ hs₂
+          have hsub :
+              {s : Fin n → ZMod q | decide (guess = encZModVec n q s) = true}.Subsingleton := by
+            intro s₁ hs₁ s₂ hs₂
+            simp only [Set.mem_ofPred_eq, decide_eq_true_eq] at hs₁ hs₂
             exact (encZModVec n q).injective (hs₁.symm.trans hs₂)
-          simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, hcard,
-            tsum_fintype]
-          refine le_trans (le_of_eq (b := (S.card : ℝ≥0∞) * ((q ^ n : ℕ) : ℝ≥0∞)⁻¹) ?_)
-            (by
-              calc (S.card : ℝ≥0∞) * ((q ^ n : ℕ) : ℝ≥0∞)⁻¹
-                  ≤ 1 * ((q ^ n : ℕ) : ℝ≥0∞)⁻¹ :=
-                    mul_le_mul_of_nonneg_right (by exact_mod_cast hS) (by positivity)
-                _ = (((q : ℝ≥0) ^ n : ℝ≥0) : ℝ≥0∞)⁻¹ := by
-                  norm_cast
-                  simp)
-          rw [Finset.sum_congr rfl (g := fun s =>
-              if s ∈ S then ((q ^ n : ℕ) : ℝ≥0∞)⁻¹ else 0) (fun s _ => by
-            by_cases hs : s ∈ S
-            · have heq : guess = encZModVec n q s := by
-                simpa only [S, Finset.mem_filter, Finset.mem_univ, true_and] using hs
-              simp [hs, heq]
-            · have hne : guess ≠ encZModVec n q s := by
-                simpa only [S, Finset.mem_filter, Finset.mem_univ, true_and] using hs
-              simp [hs, eq_comm, hne])]
-          simp [Finset.sum_ite_mem]
+          refine (PMF.uniformOfFintype_bind_pure_apply_true_le hsub).trans ?_
+          rw [hcard, Nat.cast_pow]
+          exact le_rfl
       _ = (((q : ℝ≥0) ^ n : ℝ≥0) : ℝ≥0∞)⁻¹ := by
           rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   ennreal_to_nnreal [Game.succProbability] using hle_enn
@@ -454,11 +431,9 @@ theorem succProbability_searchGame_primeZeroSecretSolver (n m q : ℕ → ℕ)
       PMF.monad_pure_eq_pure, PMF.bind_const, PMF.pure_bind]
     simp_rw [encList_replicate_zero_eq_encZModVec (n κ) (q κ),
       (encZModVec (n κ) (q κ)).injective.eq_iff]
-    simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, hcard, tsum_fintype]
-    rw [Finset.sum_congr rfl (g := fun s : Fin (n κ) → ZMod (q κ) =>
-        if s = 0 then ((q κ ^ n κ : ℕ) : ℝ≥0∞)⁻¹ else 0) (fun s _ => by
-      by_cases hs : s = 0 <;> simp [hs, eq_comm])]
-    simp [ENNReal.coe_inv hqn_ne]
+    rw [PMF.uniformOfFintype_bind_decide_eq_apply_true, hcard, ENNReal.coe_inv hqn_ne]
+    push_cast
+    rfl
   change (searchGame (n κ) (m κ) (q κ) (noise κ) (primeZeroSecretSolver n κ) true).toNNReal = _
   rw [hgame, ENNReal.toNNReal_coe]
 
@@ -498,27 +473,16 @@ theorem not_primeSearchLWE_of_nonnegl_inv_pow (n m q : ℕ → ℕ) [∀ κ, Fac
 /-! ### Noiseless (`PMF.pure 0`) decision and amplified-search refutations -/
 
 open Classical in
-/-- Parameterized `noncomputable` noiseless-LWE range distinguisher deciding whether `word` is an
-encoded matrix `[A * s | A]` modulo prime `q κ`. -/
+/-- Information-theoretic (`noncomputable`, no `IsPPT` certificate) noiseless-LWE range
+distinguisher deciding whether `word` is an encoded matrix `[A * s | A]` modulo prime `q κ`. -/
 @[expose] noncomputable def primeZeroNoiseRangeDist (n m q : ℕ → ℕ) : Distinguisher :=
   fun κ word => pure (decide (∃ s : Fin (n κ) → ZMod (q κ),
     ∃ A : Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (q κ)),
       word = encMatrix (m κ) (n κ + 1) (q κ) (publicMatrix A s 0)))
 
-private theorem pi_pure_zero {m q : ℕ} [NeZero q] :
-    PMF.pi (fun _ : Fin m => PMF.pure (0 : ZMod q)) = PMF.pure (0 : Fin m → ZMod q) := by
-  ext e
-  have he : (e = 0) ↔ ∀ i, e i = 0 := funext_iff
-  rw [PMF.pi_apply, PMF.pure_apply, he]
-  simp_rw [PMF.pure_apply]
-  by_cases h : ∀ i : Fin m, e i = 0
-  · simp [h]
-  · obtain ⟨i, hi⟩ := not_forall.mp h
-    rw [Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])]
-    simp [h]
-
-/-- Parameterized noiseless-LWE advantage lower bound `1 - q ^ n / q ^ m` for
-`primeZeroNoiseRangeDist` over prime moduli. -/
+/-- Parameterized noiseless-LWE advantage lower bound `(1 : ℝ≥0) - q ^ n / q ^ m` for
+information-theoretic `primeZeroNoiseRangeDist` over prime moduli (non-trivial whenever
+`n κ < m κ`; saturating to `0` when `m κ ≤ n κ`). -/
 theorem one_sub_le_advantage_primeZeroNoiseRangeDist (n m q : ℕ → ℕ)
     [∀ κ, Fact (Nat.Prime (q κ))] (κ : ℕ) :
     (1 : ℝ≥0) - (q κ : ℝ≥0) ^ (n κ) / (q κ : ℝ≥0) ^ (m κ) ≤
@@ -528,14 +492,15 @@ theorem one_sub_le_advantage_primeZeroNoiseRangeDist (n m q : ℕ → ℕ)
         (distinguishingGame (uniformEnsemble n m q κ)
           (primeZeroNoiseRangeDist n m q κ)) := by
   classical
+  have hpi : PMF.pi (fun _ : Fin (m κ) => PMF.pure (0 : ZMod (q κ))) = PMF.pure 0 :=
+    PMF.pi_pure (0 : Fin (m κ) → ZMod (q κ))
   have hreal : Game.succProbability
       (distinguishingGame (realEnsemble n m q (fun _ => PMF.pure 0) κ)
         (primeZeroNoiseRangeDist n m q κ)) = 1 := by
     have hlaw : distinguishingGame (realEnsemble n m q (fun _ => PMF.pure 0) κ)
         (primeZeroNoiseRangeDist n m q κ) = PMF.pure true := by
-      rw [distinguishingGame_eq_bind, realEnsemble, PMF.monad_bind_eq_bind, PMF.bind_map]
-      simp only [publicMatrixLaw, pi_pure_zero, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.bind_bind, PMF.pure_bind]
+      simp only [distinguishingGame_eq_bind, realEnsemble, publicMatrixLaw, hpi,
+        PMF.monad_bind_eq_bind, PMF.bind_map, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
       refine PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
         PMF.bind_eq_pure_of_forall_mem_support fun A _ => ?_
       simp only [primeZeroNoiseRangeDist, ProbComp.eval_pure]
@@ -545,78 +510,40 @@ theorem one_sub_le_advantage_primeZeroNoiseRangeDist (n m q : ℕ → ℕ)
   have hcard_cod : Fintype.card (Fin (m κ) → ZMod (q κ)) = q κ ^ m κ := by simp [ZMod.card]
   have hqm_ne : (q κ : ℝ≥0) ^ m κ ≠ 0 :=
     pow_ne_zero _ (by exact_mod_cast (Nat.Prime.ne_zero (Fact.out : Nat.Prime (q κ))))
-  let splitEquiv : Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (q κ)) × (Fin (m κ) → ZMod (q κ)) ≃
-      Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)) :=
-    { toFun := fun x => publicMatrix x.1 0 x.2
-      invFun := fun M => (fun i j => M i j.succ, fun i => M i 0)
-      left_inv := fun ⟨A, b⟩ => Prod.ext (Matrix.ext fun i j => by simp [publicMatrix])
-        (funext fun i => by simp [publicMatrix])
-      right_inv := fun M => funext fun i => funext fun j => Fin.cases
-        (by simp [publicMatrix, Matrix.mulVec, dotProduct]) (fun _ => by simp [publicMatrix]) j }
   have hunif_enn :
       distinguishingGame (uniformEnsemble n m q κ) (primeZeroNoiseRangeDist n m q κ) true ≤
         (((q κ : ℝ≥0) ^ (n κ) / (q κ : ℝ≥0) ^ (m κ) : ℝ≥0) : ℝ≥0∞) := by
-    have hunif_eq :
-        distinguishingGame (uniformEnsemble n m q κ) (primeZeroNoiseRangeDist n m q κ) =
-          (PMF.uniformOfFintype _).bind fun p =>
-            ProbComp.eval (primeZeroNoiseRangeDist n m q κ
-              (encMatrix (m κ) (n κ + 1) (q κ) (splitEquiv p))) := by
-      rw [distinguishingGame_eq_bind, uniformEnsemble, PMF.monad_bind_eq_bind, PMF.bind_map]
-      relabel_uniform splitEquiv
-    rw [hunif_eq, ← PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def]
+    rw [distinguishingGame_eq_bind, uniformEnsemble, PMF.monad_bind_eq_bind, PMF.bind_map,
+      ← uniform_bind_publicMatrix (0 : Fin (n κ) → ZMod (q κ))]
+    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     rw [PMF.bind_apply, ENNReal.coe_div hqm_ne]
-    calc ∑' A, (PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (q κ)))) A *
-            ((PMF.uniformOfFintype (Fin (m κ) → ZMod (q κ))).bind fun b =>
-              ProbComp.eval (primeZeroNoiseRangeDist n m q κ
-                (encMatrix (m κ) (n κ + 1) (q κ) (publicMatrix A 0 b)))) true
-        ≤ ∑' A, (PMF.uniformOfFintype _) A *
-            (((q κ : ℝ≥0) ^ (n κ) : ℝ≥0) / ((q κ : ℝ≥0) ^ (m κ) : ℝ≥0) : ℝ≥0∞) := by
-          refine tsum_le_tsum fun A => mul_le_mul_of_nonneg_left ?_ (by positivity)
-          let S := Finset.univ.image fun s : Fin (n κ) → ZMod (q κ) => A *ᵥ s
-          have hS : S.card ≤ q κ ^ n κ := Finset.card_image_le.trans (by simp [hcard_dom])
-          have hiff (b : Fin (m κ) → ZMod (q κ)) :
-              (∃ s : Fin (n κ) → ZMod (q κ), ∃ A',
-                publicMatrix A 0 b = publicMatrix A' s 0) ↔ b ∈ S := by
-            simp only [S, Finset.mem_image, Finset.mem_univ, true_and]
-            refine ⟨fun ⟨s, A', hM⟩ => ⟨s, funext fun i => ?_⟩, fun ⟨s, hs⟩ =>
-              ⟨s, A, funext fun i => funext fun j =>
-                Fin.cases (by simp [publicMatrix, hs]) (fun _ => by simp [publicMatrix]) j⟩⟩
-            have hA : A = A' := Matrix.ext fun r c => by
-              simpa [publicMatrix] using congrFun (congrFun hM r) c.succ
-            subst hA
-            simpa [publicMatrix] using (congrFun (congrFun hM i) 0).symm
-          have hsum : ((PMF.uniformOfFintype (Fin (m κ) → ZMod (q κ))).bind fun b =>
-              ProbComp.eval (primeZeroNoiseRangeDist n m q κ
-                (encMatrix (m κ) (n κ + 1) (q κ) (publicMatrix A 0 b)))) true =
-              (S.card : ℝ≥0∞) / (((q κ : ℝ≥0) ^ (m κ) : ℝ≥0) : ℝ≥0∞) := by
-            simp only [primeZeroNoiseRangeDist, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply,
-              PMF.uniformOfFintype_apply, hcard_cod, tsum_fintype,
-              (encMatrix (m κ) (n κ + 1) (q κ)).injective.eq_iff]
-            rw [Finset.sum_congr rfl (g := fun b =>
-                if b ∈ S then ((q κ ^ m κ : ℕ) : ℝ≥0∞)⁻¹ else 0) (fun b _ => by
-              by_cases hb : b ∈ S <;> simp [hb, hiff b])]
-            simp only [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
-              div_eq_mul_inv]
-            push_cast
-            rfl
-          exact hsum ▸ ENNReal.div_le_div_right (by exact_mod_cast hS) _
-      _ = (((q κ : ℝ≥0) ^ (n κ) : ℝ≥0) / ((q κ : ℝ≥0) ^ (m κ) : ℝ≥0) : ℝ≥0∞) := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hunif : (Game.succProbability
-      (distinguishingGame (uniformEnsemble n m q κ) (primeZeroNoiseRangeDist n m q κ)) : ℝ) ≤
-      ((q κ : ℝ≥0) ^ (n κ) / (q κ : ℝ≥0) ^ (m κ) : ℝ) := by
-    have hnn : Game.succProbability
-        (distinguishingGame (uniformEnsemble n m q κ) (primeZeroNoiseRangeDist n m q κ)) ≤
-        (q κ : ℝ≥0) ^ (n κ) / (q κ : ℝ≥0) ^ (m κ) := by
-      ennreal_to_nnreal [Game.succProbability] using hunif_enn
-    exact_mod_cast hnn
-  refine tsub_le_iff_right.mpr ?_
-  rw [← NNReal.coe_le_coe, NNReal.coe_one, NNReal.coe_add, Game.coe_advantage, hreal,
-    NNReal.coe_one]
-  push_cast at hunif ⊢
-  refine le_trans ?_ (add_le_add (le_abs_self _) le_rfl)
-  linarith
+    refine le_trans (tsum_le_tsum fun A => mul_le_mul_of_nonneg_left ?_ (by positivity))
+      (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+    let S := Finset.univ.image fun s : Fin (n κ) → ZMod (q κ) => A *ᵥ s
+    have hiff (b : Fin (m κ) → ZMod (q κ)) :
+        (∃ s : Fin (n κ) → ZMod (q κ), ∃ A', publicMatrix A 0 b = publicMatrix A' s 0) ↔
+          b ∈ S := by
+      simp only [S, Finset.mem_image, Finset.mem_univ, true_and]
+      refine ⟨fun ⟨s, A', hM⟩ => ⟨s, funext fun i => ?_⟩, fun ⟨s, hs⟩ =>
+        ⟨s, A, funext fun i => funext fun j =>
+          Fin.cases (by simp [publicMatrix, hs]) (fun _ => by simp [publicMatrix]) j⟩⟩
+      have hA : A = A' := Matrix.ext fun r c => by
+        simpa [publicMatrix] using congrFun (congrFun hM r) c.succ
+      subst hA
+      simpa [publicMatrix] using (congrFun (congrFun hM i) 0).symm
+    simp only [primeZeroNoiseRangeDist, ProbComp.eval_pure,
+      (encMatrix (m κ) (n κ + 1) (q κ)).injective.eq_iff, hiff]
+    rw [PMF.bind_pure_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, hcard_cod,
+      show Finset.univ.filter (· ∈ {b : Fin (m κ) → ZMod (q κ) | b ∈ S}) = S from by ext; simp,
+      ← div_eq_mul_inv]
+    push_cast
+    exact ENNReal.div_le_div_right
+      (by exact_mod_cast Finset.card_image_le.trans (by simp [hcard_dom])) _
+  have hunif : Game.succProbability
+      (distinguishingGame (uniformEnsemble n m q κ) (primeZeroNoiseRangeDist n m q κ)) ≤
+      (q κ : ℝ≥0) ^ (n κ) / (q κ : ℝ≥0) ^ (m κ) := by
+    ennreal_to_nnreal [Game.succProbability] using hunif_enn
+  exact Game.tsub_le_advantage_of_le (le_of_eq hreal.symm) hunif
 
 /-- Computable uniform strict-PPT noiseless-LWE distinguisher for `(n, m, q) = (1, 2, 2)`,
 testing whether the decoded `2 × 2` matrix `[b₀, a₀; b₁, a₁]` over `ZMod 2` lies in `{A * s}`. -/
@@ -636,30 +563,11 @@ theorem isPPT_primeZeroNoiseFixedDist : IsPPT encBool primeZeroNoiseFixedDist :=
       (ComputableInPolyTime.snd encUnary encBits)
   realize_ppt [primeZeroNoiseFixedDist]
 
-private theorem decodeZModRows_encMatrix_two (M : Matrix (Fin 2) (Fin 2) (ZMod 2)) :
-    decodeZModRows 2 (encMatrix 2 2 2 M) =
-      [[(M 0 0).val, (M 0 1).val], [(M 1 0).val, (M 1 1).val]] := by
-  have hof : decodeZModRows 2 (encMatrix 2 2 2 M) =
-      List.ofFn fun i : Fin 2 => List.ofFn fun j : Fin 2 => (M i j).val := by
-    dsimp only [decodeZModRows, encMatrix, Function.Embedding.coeFn_mk]
-    rw [frames_encList, List.map_ofFn]
-    refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-    have hi' : i < 2 := by simpa using hi₂
-    simp only [List.getElem_ofFn, Function.comp_def, frames_encList, List.getElem_map]
-    refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-    have hj' : j < 2 := by simpa using hj₂
-    simp only [List.getElem_ofFn, List.getElem_map, encZMod, Function.Embedding.coeFn_mk,
-      decodeIntBin_encIntBin, ZMod.cast_eq_val]
-    norm_cast
-    exact Nat.mod_eq_of_lt (ZMod.val_lt _)
-  rw [hof]
-  simp [List.ofFn_succ]
-
 private theorem primeZeroNoiseFixedDist_encMatrix (κ : ℕ)
     (M : Matrix (Fin 2) (Fin 2) (ZMod 2)) :
     primeZeroNoiseFixedDist κ (encMatrix 2 2 2 M) =
       pure (decide (∃ s : ZMod 2, M 0 0 = M 0 1 * s ∧ M 1 0 = M 1 1 * s)) := by
-  simp only [primeZeroNoiseFixedDist, decodeZModRows_encMatrix_two]
+  simp only [primeZeroNoiseFixedDist, decodeZModRows_encMatrix, List.ofFn_succ, List.ofFn_zero]
   congr 1
   revert M
   decide
@@ -678,9 +586,11 @@ theorem advantage_primeZeroNoiseFixedDist_eq (κ : ℕ) :
   have hreal : Game.succProbability (distinguishingGame
       (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) κ)
       (primeZeroNoiseFixedDist κ)) = 1 := by
+    have hpi : PMF.pi (fun _ : Fin 2 => PMF.pure (0 : ZMod 2)) = PMF.pure 0 :=
+      PMF.pi_pure (0 : Fin 2 → ZMod 2)
     rw [Game.succProbability, distinguishingGame_eq_bind, realEnsemble, PMF.monad_bind_eq_bind,
       PMF.bind_map]
-    simp only [publicMatrixLaw, pi_pure_zero, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    simp only [publicMatrixLaw, hpi, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
       PMF.bind_bind, PMF.pure_bind]
     have hlaw : ((PMF.uniformOfFintype (Fin 1 → ZMod 2)).bind fun s =>
         (PMF.uniformOfFintype (Matrix (Fin 2) (Fin 1) (ZMod 2))).bind fun A =>
@@ -715,8 +625,6 @@ theorem advantage_primeZeroNoiseFixedDist_eq (κ : ℕ) :
       rw [distinguishingGame_eq_bind, uniformEnsemble, PMF.monad_bind_eq_bind, PMF.bind_map]
       relabel_uniform e
     rw [hunif_eq]
-    change ((PMF.uniformOfFintype _).bind fun t =>
-      ProbComp.eval (primeZeroNoiseFixedDist κ (encMatrix 2 2 2 (e t)))) true = 7 / 16
     simp only [primeZeroNoiseFixedDist_encMatrix, ProbComp.eval_pure, PMF.bind_apply,
       PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_prod, ZMod.card, tsum_fintype]
     rw [Finset.sum_congr rfl (g := fun t => if t ∈ S then ((16 : ℕ) : ℝ≥0∞)⁻¹ else 0)
@@ -812,18 +720,12 @@ theorem exists_controlProfile_not_primeSearchLWE_fixedZeroNoise :
           (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
             searchGame 1 (searchSamples 1 2 (searchAmpTrials 1 2 κ 2) 2) 2 (PMF.pure 0) (A κ))
           WithinPrimeSearchControl ε := by
-  let N (κ : ℕ) : ℕ := searchAmpTrials 1 2 κ 2
-  let width (κ : ℕ) : ℕ := searchAmpWidth 1 2 2 κ (N κ)
-  let red : ℕ → List Bool → ProbComp (List Bool) := fun κ word =>
-    reduceSearchToDecisionWord κ 1 2 2 (N κ) (width κ) primeZeroNoiseFixedDist word
-  have hred : IsPPT encBits red := isPPT_reduceSearchToDecisionWord_amp
+  obtain ⟨B, hB, hbound⟩ := exists_controlProfile_advantage_lt_inv_of_succWithin
     (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
     (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 2) isPPT_primeZeroNoiseFixedDist
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hred
-  refine ⟨B, hB, fun {ε} κ hlt => Game.SuccWithin.not_of_lt κ B red (hw κ) ?_⟩
-  have hge := fortyThreeEightieths_le_searchGame_fixedZeroNoise κ
-  change (ε κ B : ℝ) < Game.succProbability (searchGame 1
-    (searchSamples 1 2 (N κ) 2) 2 (PMF.pure 0) (red κ))
-  cast_linarith
+  refine ⟨B, hB, fun {ε} κ hlt hconc => ?_⟩
+  have hadv_lt := hbound (fun _ => PMF.pure 0) hconc κ (by decide) (by exact_mod_cast hlt)
+  rw [advantage_primeZeroNoiseFixedDist_eq] at hadv_lt
+  norm_num at hadv_lt
 
 end Cslib.Crypto.PrimeLWE
