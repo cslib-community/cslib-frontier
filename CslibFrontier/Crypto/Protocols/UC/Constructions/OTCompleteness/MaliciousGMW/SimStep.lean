@@ -702,8 +702,7 @@ private theorem noCoins_pollOpenList {n : ℕ} (i : Fin n) (ws : List ℕ) :
           exact OracleComp.QueriesSatisfy.pure _
 
 private theorem wordHandle_isOraclePPT_of_noCoins {n : ℕ} {Chan Tag NQ NR St : Type}
-    {AR : Tag → Type} [Finite Chan] [Finite Tag] [Finite NR] [∀ p, Finite (AR p)]
-    [Finite St] [Nonempty St]
+    {AR : Tag → Type} [Finite Chan] [Finite Tag] [Finite NR] [∀ p, Finite (AR p)] [Finite St]
     {encTag : Tag ↪ List Bool} (subPort : WordPort NQ NR) (outReply : ∀ p, AR p → List Bool)
     (tag : PPTParam n × (Chan × List Bool) × List Bool → Tag)
     (htag : ComputableInPolyTime tag
