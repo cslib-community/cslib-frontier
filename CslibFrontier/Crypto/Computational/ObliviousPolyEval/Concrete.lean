@@ -21,7 +21,6 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security, finite-control reduction bounds, and sharpness for Naor–Pinkas OPE
