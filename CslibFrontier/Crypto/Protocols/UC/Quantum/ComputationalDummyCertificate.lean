@@ -64,32 +64,37 @@ private theorem forward_word (p : PPTParam n) (ch : i.Channel) (word state : Lis
     lentPositions_frame_inr emptyPos (lend p.secParam q)]
   simp only [Functor.map_map, hr, passWord, q]
 
+private theorem forward_handle (hnorm : i.UniformNormalization) (hcard : HasLendCard n i card) :
+    IsOraclePPTOn (inputEnc n i.Channel) (encProd encBits encBits)
+      (fun x => qWordHandleDep (forward L S) i i lend lend (fun _ => emptyPos)
+        (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) := by
+  let Call := Input n i.Channel
+  let enc := inputEnc n i.Channel
+  refine IsOraclePPTOn.finite_cases (input := enc) (tagEncoding := encFinite _)
+    (tag := fun x : Call => x.2.1.1)
+    (branch := fun ch x => qWordHandleDep (forward L S) i i lend lend
+      (fun _ => emptyPos) (fun _ _ => punitWordCodec) x.1 (ch, x.2.1.2) x.2.2)
+    (by unfold enc inputEnc encHandlerCall; realize_ppt) ?_
+  intro ch
+  have hpass := passWord_ppt i.Channel hnorm hcard ch
+  have hcap : ComputableInPolyTime (fun x : Call => x.1.replyBound) enc encUnary := by
+    unfold enc inputEnc encHandlerCall
+    realize_ppt
+  have hreply := hnorm.reply
+  have hpost : ComputableInPolyTime
+      (fun x : Call × List Bool => (i.replyNormalize x.1.1.secParam ch x.2, []))
+      (encProd enc encBits) (encProd encBits encBits) := by
+    unfold enc inputEnc encHandlerCall normInput at *
+    realize_ppt
+  exact ((IsOraclePPTOn.query_take (.inr ch : DeviceOperation ⊕ i.Channel) hpass hcap).map_with
+    hpost).of_eq (fun x => (forward_word (lend := lend) x.1 ch x.2.1.2 x.2.2).symm)
+
 private def forwardCertificate (hnorm : i.UniformNormalization) (hcard : HasLendCard n i card) :
     DepQPTCertificate (forward (n := n) L S) i i lend lend where
   codec _ _ := punitWordCodec
   own _ := emptyPos
   init := by simp only [forward, QMachine.forward, punitWordCodec, map_pure]; realize_ppt
-  handle := by
-    let Call := Input n i.Channel
-    let enc := inputEnc n i.Channel
-    refine IsOraclePPTOn.finite_cases (input := enc) (tagEncoding := encFinite _)
-      (tag := fun x : Call => x.2.1.1)
-      (branch := fun ch x => qWordHandleDep (forward L S) i i lend lend
-        (fun _ => emptyPos) (fun _ _ => punitWordCodec) x.1 (ch, x.2.1.2) x.2.2)
-      (by unfold enc inputEnc encHandlerCall; realize_ppt) ?_
-    intro ch
-    have hpass := passWord_ppt i.Channel hnorm hcard ch
-    have hcap : ComputableInPolyTime (fun x : Call => x.1.replyBound) enc encUnary := by
-      unfold enc inputEnc encHandlerCall
-      realize_ppt
-    have hreply := hnorm.reply
-    have hpost : ComputableInPolyTime
-        (fun x : Call × List Bool => (i.replyNormalize x.1.1.secParam ch x.2, []))
-        (encProd enc encBits) (encProd encBits encBits) := by
-      unfold enc inputEnc encHandlerCall normInput at *
-      realize_ppt
-    exact ((IsOraclePPTOn.query_take (.inr ch : DeviceOperation ⊕ i.Channel) hpass hcap).map_with
-      hpost).of_eq (fun x => (forward_word (lend := lend) x.1 ch x.2.1.2 x.2.2).symm)
+  handle := forward_handle hnorm hcard
   normalize := ComputableInPolyTime.const []
   lendCard := hcard
   growth _ _ := 0
@@ -98,8 +103,7 @@ private def forwardCertificate (hnorm : i.UniformNormalization) (hcard : HasLend
     rintro p ⟨ch, word⟩ s result hr
     erw [forward_word (lend := lend), OracleComp.mem_supportWith_map_iff] at hr
     obtain ⟨_, _, rfl⟩ := hr
-    cases s
-    exact Nat.le_refl _
+    exact Nat.zero_le _
   elementary k _ q s := by
     change Unit at s
     let call := ProbOracleComp.query (spec := QPorts (Empty ⊕ L k q) (L k) (S k))

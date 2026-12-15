@@ -89,9 +89,9 @@ variable {w : RoutedPort B N} {p : Profile B N} {t : Profile B N'}
   {X : Family B N} {F : Family B N'} {A : Adversary B N}
   {D : Adversary (dummyBoundary w) N'}
 
-/-- Lift a dummy-adversary witness through the native absorber and attached simulator. The three
-premises certify simulator eligibility, admission of the absorbed tester at the source, and
-admission of the original tester at the target after the dummy witness carries it. -/
+/-- Conditional transport of a dummy witness through absorption and simulator attachment.
+The profiles must admit the attached simulator and the absorbed tester, and carry the original
+tester to the target. `EmulatesOn.of_dummy` proves these conditions for imported-call bounds. -/
 theorem WitnessWith.of_dummy {rel : Run → Run → Prop}
     (child : WitnessWith rel pDum tDum (X.onDummy w) (F.onDummy w) (dummyAdversary w) D)
     (hsim : t.Eligible (compSim D A))
