@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Protocols.MPC.ABY.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.Yao
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Tactic.PMFSwap
@@ -22,7 +23,7 @@ permutation bits as its local output share, while the evaluator outputs the acti
 wire labels produced by evaluating the garbled table. This provides the non-decoding share-output
 interface used by ABY's garbled-circuit conversions (`A2Y`, `A2B`) in
 [DemmlerSchneiderZohner2015] (using independent per-wire keys rather than Free-XOR, and packaging
-party `0`'s output as `YaoGarblerOutput`).
+party `0`'s output as `ABY.YGarblerShare`).
 
 Party `0` (garbler) holds `x₀ : Fin n₀ → Bool` and party `1` (evaluator) holds `x₁ : Fin n₁ → Bool`.
 The garbler samples uniform wire keys and permutation bits (`sampleGarblerCoins`), sends the garbled
@@ -33,35 +34,33 @@ Party `0` outputs
 and party `1` outputs the evaluated active output labels `yaoShareEval F tw M Y`.
 
 * **Correctness** (`yaoShare_output_of_mem_support`): in every run, the evaluator's active output
-  label on wire `o` is `(gKey o (y o), y o + gPerm o)` where `(gKey, gPerm)` is the garbler's
-  output and `y = C.eval I (yaoInput x)`.
+  label on wire `o` is `g.label o (y o)` where `g : ABY.YGarblerShare m K` is the garbler's output
+  and `y = C.eval I (yaoInput x)`.
 * **Privacy against the garbler** (`idealJoint_yaoShare_garbler`,
   `semiHonestAdvantage_yaoShare_garbler`): when `C.outputs` is injective, the simulator
   `yaoShareGarblerSim` samples fresh garbler coins and overrides the output wires to match the
-  garbler's ideal output `(gKey, gPerm)`, reproducing the real joint distribution identically
-  (advantage `0`).
+  garbler's ideal output `g : ABY.YGarblerShare m K`, reproducing the real joint distribution
+  identically (advantage `0`).
 
 ## Scope
 
 Like `CslibFrontier.Crypto.Protocols.MPC.Yao`, this module works in the single-instance
 batched-OT hybrid model (`batchOTWorld`): running time, asymptotic security parameters, PPT
 simulator/reduction certification, and concrete OT instantiation are not tracked here (tracked in
-#13261 and #5293). Output-key-aware PRF-reduction evaluator privacy (`Garbling.reductionWithOut`,
-`yaoShareEvaluatorDistinguisher`, `semiHonestAdvantage_yaoShare_evaluator_le`) is likewise
-deferred to #13261 / #5293 while `yaoShareEvaluatorSim` and `evaluatorShareView` define the
-evaluator simulation interface.
+#13261 and #5293). Computational PRF-reduction privacy against a corrupted evaluator (along with
+the evaluator simulator and output-key-aware garbling reduction) is likewise deferred to
+#13261 / #5293.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.YaoGarblerOutput`, `Cslib.Crypto.Protocols.MPC.YaoShareOut`,
+* `Cslib.Crypto.Protocols.MPC.YaoShareOut`,
   `Cslib.Crypto.Protocols.MPC.YaoShareMessage`, `Cslib.Crypto.Protocols.MPC.yaoShareSchedule`:
   types and schedule for share-output Yao.
 * `Cslib.Crypto.Protocols.MPC.yaoShareFunctionality`: randomized ideal functionality sampling
-  uniform output wire keys and permutation bits for `P₀` and delivering the active output labels
-  for `C.eval I (yaoInput x)` to `P₁`.
+  uniform `ABY.YGarblerShare m K` for `P₀` and delivering the active output labels
+  `g.label o (C.eval I (yaoInput x) o)` to `P₁`.
 * `Cslib.Crypto.Protocols.MPC.yaoShareProtocol`: share-output Yao protocol in `batchOTWorld`.
-* `Cslib.Crypto.Protocols.MPC.yaoShareGarblerSim`,
-  `Cslib.Crypto.Protocols.MPC.yaoShareEvaluatorSim`: semi-honest simulators.
+* `Cslib.Crypto.Protocols.MPC.yaoShareGarblerSim`: semi-honest garbler simulator.
 
 ## Main results
 
@@ -89,19 +88,11 @@ universe v
 
 variable {σ : Signature.{v}} {n₀ n₁ m : ℕ} {K T : Type}
 
-/-- The garbler's share output in share-output Yao: per-output-wire semantic keys and
-output permutation bits. -/
-@[ext] structure YaoGarblerOutput (m : ℕ) (K : Type) where
-  /-- Per-output-wire semantic keys `key o b` for plaintext bit `b`. -/
-  key : Fin m → Bool → K
-  /-- Per-output-wire point-and-permute colour offset. -/
-  perm : Fin m → Bool
-
-/-- The share-output types: party `0` (garbler) outputs `YaoGarblerOutput m K`, and party `1`
+/-- The share-output types: party `0` (garbler) outputs `ABY.YGarblerShare m K`, and party `1`
 (evaluator) outputs the active output wire labels `Fin m → K × Bool`. -/
 @[expose, reducible] def YaoShareOut (m : ℕ) (K : Type) : Fin 2 → Type :=
   fun i => Fin.cases (motive := fun _ => Type)
-    (YaoGarblerOutput m K) (fun _ => Fin m → K × Bool) i
+    (ABY.YGarblerShare m K) (fun _ => Fin m → K × Bool) i
 
 /-- The garbler's message in share-output Yao: the garbled table and the labels of the garbler's
 input bits, with no output decoding bits. -/
@@ -140,35 +131,22 @@ labels without decoding the output colour bits. -/
     (Round.oracle (spec := batchOTSpec n₁ (K × Bool)) ()
       (Function.Embedding.refl (Fin 2))).Received i
 
-/-- Package output wire keys `gKey`, output permutation bits `gPerm`, and circuit output `y` into
-the two-party `YaoShareOut` tuple. -/
-@[expose] def yaoShareOutputs (gKey : Fin m → Bool → K) (gPerm : Fin m → Bool)
-    (y : Fin m → Bool) : (i : Fin 2) → YaoShareOut m K i :=
+/-- Package garbler output share `g : ABY.YGarblerShare m K` and circuit output `y` into the
+two-party `YaoShareOut` tuple using `ABY.YGarblerShare.label`. -/
+@[expose] def yaoShareOutputs (g : ABY.YGarblerShare m K) (y : Fin m → Bool) :
+    (i : Fin 2) → YaoShareOut m K i :=
   fun i => Fin.cases (motive := fun i => YaoShareOut m K i)
-    ⟨gKey, gPerm⟩ (fun _ o => (gKey o (y o), y o + gPerm o)) i
+    g (fun _ o => g.label o (y o)) i
 
-/-- The randomized ideal functionality of share-output Yao: samples fresh uniform output wire keys
-and permutation bits for `P₀` and delivers the corresponding active output labels for
+/-- The randomized ideal functionality of share-output Yao: samples a fresh uniform
+`ABY.YGarblerShare m K` for `P₀` and delivers the corresponding active output labels for
 `C.eval I (yaoInput x)` to `P₁`. -/
 @[expose] noncomputable def yaoShareFunctionality [Fintype K] [Nonempty K]
     (C : Circuit σ (n₀ + n₁) m) (I : Interpretation σ Bool) :
     Functionality 2 (YaoIn n₀ n₁) (YaoShareOut m K) :=
   fun x => do
-    let gKey ← ProbComp.uniform (Fin m → Bool → K)
-    let gPerm ← ProbComp.uniform (Fin m → Bool)
-    return yaoShareOutputs gKey gPerm (C.eval I (yaoInput x))
-
-/-- The evaluator's view in share-output Yao determined by a garbled-circuit view `V` (ignoring
-`V.decoding`) and evaluator input `x₁`. -/
-@[expose] def evaluatorShareView (C : Circuit σ (n₀ + n₁) m) (x₁ : Fin n₁ → Bool)
-    (V : View C.topology K) :
-    PartyView (YaoIn n₀ n₁) (YaoCoins C K) (yaoShareSchedule C K) 1 where
-  input := x₁
-  coins := ()
-  received :=
-    (fun _ => ⟨V.table, fun i => V.input (Fin.castAdd n₁ i)⟩,
-      (fun s _ => Fin.cases (motive := fun s => (batchOTSpec n₁ (K × Bool)).Answer () s) ()
-        (fun _ j => V.input (Fin.natAdd n₀ j)) s, ()))
+    let g ← ProbComp.uniform (ABY.YGarblerShare m K)
+    return yaoShareOutputs g (C.eval I (yaoInput x))
 
 /-- The garbler's view in share-output Yao: its input and coins; it receives nothing. -/
 @[expose] def garblerShareView (C : Circuit σ (n₀ + n₁) m) (x₀ : Fin n₀ → Bool)
@@ -182,39 +160,25 @@ and permutation bits for `P₀` and delivers the corresponding active output lab
         (fun _ => ()) (fun j hj => absurd hj (Fin.succ_ne_zero j)) s hs, ()))
 
 /-- Override a garbler coin sample on `C`'s output wires so that its output wire keys and
-permutation bits match `(gKey, gPerm)`. -/
+permutation bits match `g : ABY.YGarblerShare m K`. -/
 @[expose] noncomputable def overrideOutputCoins (C : Circuit σ (n₀ + n₁) m)
-    (gKey : Fin m → Bool → K) (gPerm : Fin m → Bool) (c : GarblerCoins C K) :
+    (g : ABY.YGarblerShare m K) (c : GarblerCoins C K) :
     GarblerCoins C K where
   key wc :=
-    Function.extend C.outputs (fun o b => gKey o (b + gPerm o)) (fun w b => c.key (w, b)) wc.1 wc.2
-  perm := Function.extend C.outputs gPerm c.perm
+    Function.extend C.outputs (fun o b => g.key o (b + g.perm o)) (fun w b => c.key (w, b))
+      wc.1 wc.2
+  perm := Function.extend C.outputs g.perm c.perm
 
 /-- Simulator for a corrupted garbler in share-output Yao: samples fresh garbler coins and
-overrides the output wires to match the garbler's ideal output `(gKey, gPerm)`. -/
+overrides the output wires to match the garbler's ideal output `g : ABY.YGarblerShare m K`. -/
 @[expose] noncomputable def yaoShareGarblerSim (C : Circuit σ (n₀ + n₁) m) (K : Type)
     [Fintype K] [Nonempty K] :
     CoalitionSimulator (yaoShareSchedule C K) (YaoIn n₀ n₁) (YaoCoins C K) (YaoShareOut m K) {0} :=
   fun xI yI => do
     let c ← sampleGarblerCoins C K
-    let out0 := yI ⟨0, Finset.mem_singleton_self 0⟩
     return singletonView
       (garblerShareView C (xI ⟨0, Finset.mem_singleton_self 0⟩)
-        (overrideOutputCoins C out0.key out0.perm c))
-
-/-- Simulator for a corrupted evaluator in share-output Yao: samples uniform active labels `A` and
-filler rows `R`, overrides `A` on `C`'s output wires with the evaluator's ideal output labels
-`act`, and builds the simulated table and input labels without seeing `y` or the inactive output
-keys. -/
-@[expose] noncomputable def yaoShareEvaluatorSim [AddCommGroup K] [Fintype K]
-    (C : Circuit σ (n₀ + n₁) m) (F : K → T → K × Bool) (tw : Slot C.topology → T) :
-    CoalitionSimulator (yaoShareSchedule C K) (YaoIn n₀ n₁) (YaoCoins C K) (YaoShareOut m K) {1} :=
-  fun xI yI => do
-    let A ← ProbComp.uniform (Wire (n₀ + n₁) C.size → K × Bool)
-    let R ← ProbComp.uniform (Row C.topology → K × Bool)
-    let A' := Function.extend C.outputs (yI ⟨1, Finset.mem_singleton_self 1⟩) A
-    let V := simulateWith C.topology F tw (fun _ => false) A' R
-    return singletonView (evaluatorShareView C (xI ⟨1, Finset.mem_singleton_self 1⟩) V)
+        (overrideOutputCoins C (yI ⟨0, Finset.mem_singleton_self 0⟩) c))
 
 variable [AddCommGroup K]
 
@@ -312,8 +276,8 @@ private theorem evalWith_yaoShare [Fintype K] (C : Circuit σ (n₀ + n₁) m)
       (ProbComp.eval (sampleGarblerCoins C K)).map fun c =>
         (fun i => ⟨x i, yaoCoins C c i,
             yaoShareReceived C I F tw (fun i => (x i, yaoCoins C c i)) i⟩,
-          yaoShareOutputs (fun o b => c.key (C.outputs o, b + c.perm (C.outputs o)))
-            (outputDecoding C c.perm) (C.eval I (yaoInput x))) := by
+          yaoShareOutputs ⟨fun o b => c.key (C.outputs o, b + c.perm (C.outputs o)),
+            outputDecoding C c.perm⟩ (C.eval I (yaoInput x))) := by
   have hsc : ProbComp.eval (OracleComp.pi (yaoShareProtocol C I F tw).sampleCoins) =
       (ProbComp.eval (sampleGarblerCoins C K)).map (yaoCoins C) := eval_pi_yaoSampleCoins C I F tw
   rw [Protocol.evalWith_eq, hsc]
@@ -338,16 +302,15 @@ private theorem yaoShareReceived_zero (C : Circuit σ (n₀ + n₁) m) (I : Inte
   · simp at hs
 
 /-- Correctness: in every run of `yaoShareProtocol`, the evaluator outputs the active output
-labels `(gKey o (y o), y o + gPerm o)` matching the garbler's output share `(gKey, gPerm)` and the
-circuit value `y = C.eval I (yaoInput x)`. -/
+labels `(r.2 0).label o (y o)` matching the garbler's output share `r.2 0` and the circuit
+value `y = C.eval I (yaoInput x)`. -/
 theorem yaoShare_output_of_mem_support [Fintype K] (C : Circuit σ (n₀ + n₁) m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (x : (i : Fin 2) → YaoIn n₀ n₁ i)
     {r : ((i : Fin 2) → PartyView (YaoIn n₀ n₁) (YaoCoins C K) (yaoShareSchedule C K) i) ×
       ((i : Fin 2) → YaoShareOut m K i)}
     (hr : r ∈ ((yaoShareProtocol C I F tw).evalWith (batchOTWorld n₁ (K × Bool)) x).support) :
-    r.2 1 = fun o =>
-      ((r.2 0).key o (C.eval I (yaoInput x) o), C.eval I (yaoInput x) o + (r.2 0).perm o) := by
+    r.2 1 = fun o => (r.2 0).label o (C.eval I (yaoInput x) o) := by
   rw [evalWith_yaoShare, PMF.mem_support_map_iff] at hr
   obtain ⟨_, -, rfl⟩ := hr
   rfl
@@ -367,13 +330,17 @@ private theorem uniform_extend_pair {α β γ : Type} [Fintype α] [DecidableEq 
 omit [AddCommGroup K] in
 private theorem eval_overrideOutputCoins [Fintype K] [Nonempty K] (C : Circuit σ (n₀ + n₁) m)
     (hOutInj : Function.Injective C.outputs) :
-    ((PMF.uniformOfFintype (Fin m → Bool → K)).bind fun gKey =>
-      (PMF.uniformOfFintype (Fin m → Bool)).bind fun gPerm =>
-        (ProbComp.eval (sampleGarblerCoins C K)).map fun c =>
-          (overrideOutputCoins C gKey gPerm c, (gKey, gPerm))) =
+    ((PMF.uniformOfFintype (ABY.YGarblerShare m K)).bind fun g =>
       (ProbComp.eval (sampleGarblerCoins C K)).map fun c =>
-        (c, (fun o b => c.key (C.outputs o, b + c.perm (C.outputs o)),
-          outputDecoding C c.perm)) := by
+        (overrideOutputCoins C g c, g)) =
+      (ProbComp.eval (sampleGarblerCoins C K)).map fun c =>
+        (c, (⟨fun o b => c.key (C.outputs o, b + c.perm (C.outputs o)),
+          outputDecoding C c.perm⟩ : ABY.YGarblerShare m K)) := by
+  let eShare : (Fin m → Bool → K) × (Fin m → Bool) ≃ ABY.YGarblerShare m K :=
+    { toFun p := ⟨p.1, p.2⟩
+      invFun g := (g.key, g.perm)
+      left_inv _ := rfl
+      right_inv _ := rfl }
   have hinv (gPerm : Fin m → Bool) : Function.Involutive
       (fun (u : Fin m → Bool → K) o b => u o (b + gPerm o)) := fun u =>
     funext fun o => funext fun b => by simp only [add_assoc, BooleanRing.add_self, add_zero]
@@ -384,26 +351,31 @@ private theorem eval_overrideOutputCoins [Fintype K] [Nonempty K] (C : Circuit �
       (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size × Bool → K)).bind fun key =>
         (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → Bool)).bind fun perm =>
           PMF.pure (GarblerCoins.mk key (Function.extend C.outputs gPerm perm),
-            (fun o b => key (C.outputs o, b + gPerm o), gPerm)))
-  · pmf_swap with gPerm
+            (⟨fun o b => key (C.outputs o, b + gPerm o), gPerm⟩ : ABY.YGarblerShare m K)))
+  · rw [← PMF.uniformOfFintype_map_equiv eShare, ← PMF.uniformOfFintype_prod, PMF.map_bind,
+      PMF.bind_bind]
+    simp only [pmf_norm]
+    pmf_swap with gPerm
     let F : (Wire (n₀ + n₁) C.size → Bool → K) × (Fin m → Bool → K) → _ := fun ⟨k, u⟩ =>
       (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → Bool)).bind fun perm =>
         PMF.pure (GarblerCoins.mk (Function.uncurry k) (Function.extend C.outputs gPerm perm),
-          (eTwist gPerm u, gPerm))
+          (⟨eTwist gPerm u, gPerm⟩ : ABY.YGarblerShare m K))
     trans (((PMF.uniformOfFintype (Fin m → Bool → K)).bind fun gKey =>
         (PMF.uniformOfFintype (Wire (n₀ + n₁) C.size → Bool → K)).map fun key =>
           (Function.extend C.outputs gKey key, gKey)).bind F)
     · rw [PMF.bind_bind]
       relabel_uniform (eTwist gPerm) with gKey
       relabel_uniform (Equiv.curry (Wire (n₀ + n₁) C.size) Bool K) with key
-      simp only [overrideOutputCoins, F, eTwist, Function.Involutive.coe_toPerm, hinv gPerm gKey]
+      simp only [overrideOutputCoins, F, eTwist, Function.Involutive.coe_toPerm,
+        hinv gPerm gKey]
       rfl
     · rw [uniform_extend_pair (γ := Bool → K) C.outputs hOutInj, PMF.bind_map]
       relabel_uniform (Equiv.curry (Wire (n₀ + n₁) C.size) Bool K).symm with key
   · pmf_swap with key
     have hperm := congrArg (PMF.map fun (p : (Wire (n₀ + n₁) C.size → Bool) × (Fin m → Bool)) =>
       let (perm, gPerm) := p
-      (GarblerCoins.mk key perm, (fun o b => key (C.outputs o, b + gPerm o), gPerm)))
+      (GarblerCoins.mk key perm,
+        (⟨fun o b => key (C.outputs o, b + gPerm o), gPerm⟩ : ABY.YGarblerShare m K)))
       (uniform_extend_pair (γ := Bool) C.outputs hOutInj)
     simp only [pmf_norm, ← PMF.bind_pure_comp, Function.comp_def] at hperm
     exact hperm
@@ -415,22 +387,22 @@ theorem idealJoint_yaoShare_garbler [Fintype K] (C : Circuit σ (n₀ + n₁) m)
     (tw : Slot C.topology → T) (x : (i : Fin 2) → YaoIn n₀ n₁ i) :
     ProbComp.eval (idealJoint (yaoShareFunctionality C I) {0} (yaoShareGarblerSim C K) x) =
       (yaoShareProtocol C I F tw).realJoint (batchOTWorld n₁ (K × Bool)) {0} x := by
-  let f : GarblerCoins C K × ((Fin m → Bool → K) × (Fin m → Bool)) →
+  let f : GarblerCoins C K × ABY.YGarblerShare m K →
       ((i : ({0} : Finset (Fin 2))) →
         PartyView (YaoIn n₀ n₁) (YaoCoins C K) (yaoShareSchedule C K) i) ×
-      ((i : Fin 2) → YaoShareOut m K i) := fun ⟨c, gKey, gPerm⟩ =>
+      ((i : Fin 2) → YaoShareOut m K i) := fun ⟨c, g⟩ =>
     (singletonView (garblerShareView C (x 0) c),
-      yaoShareOutputs gKey gPerm (C.eval I (yaoInput x)))
+      yaoShareOutputs g (C.eval I (yaoInput x)))
   have hreal : (yaoShareProtocol C I F tw).realJoint (batchOTWorld n₁ (K × Bool)) {0} x =
       ((ProbComp.eval (sampleGarblerCoins C K)).map fun c =>
-        (c, (fun o b => c.key (C.outputs o, b + c.perm (C.outputs o)),
-          outputDecoding C c.perm))).map f := by
+        (c, (⟨fun o b => c.key (C.outputs o, b + c.perm (C.outputs o)),
+          outputDecoding C c.perm⟩ : ABY.YGarblerShare m K))).map f := by
     rw [Protocol.realJoint, evalWith_yaoShare, PMF.map_comp, PMF.map_comp]
     refine congrArg (PMF.map · _) (funext fun c => ?_)
     simp only [Function.comp_apply, Prod.map, id, restrict_singleton, yaoShareReceived_zero, f]
   rw [hreal, ← eval_overrideOutputCoins C hOutInj]
   simp only [idealJoint, yaoShareFunctionality, yaoShareGarblerSim, pmf_norm, ProbComp.eval_uniform,
-    f, yaoShareOutputs, Finset.restrict, ← PMF.bind_pure_comp, Function.comp_def]
+    f, Finset.restrict, ← PMF.bind_pure_comp, Function.comp_def]
   rfl
 
 /-- A corrupted garbler has advantage zero against every distinguisher when `C.outputs` is
@@ -460,7 +432,7 @@ private example :
       ((i : Fin 2) → YaoShareOut 1 Bool i) → ProbComp Bool := fun (_, out) => pure ((out 0).perm 0)
     (∀ r ∈ ((yaoShareProtocol C (fullInterpretation (k := 2)) F id).evalWith
         (batchOTWorld 1 (Bool × Bool)) x).support,
-      r.2 1 = fun o => ((r.2 0).key o true, true + (r.2 0).perm o)) ∧
+      r.2 1 = fun o => (r.2 0).label o true) ∧
     semiHonestAdvantage (yaoShareProtocol C (fullInterpretation (k := 2)) F id)
         (batchOTWorld 1 (Bool × Bool))
         (yaoShareFunctionality C (fullInterpretation (k := 2))) {0}
