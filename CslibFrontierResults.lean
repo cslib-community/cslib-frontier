@@ -21,6 +21,7 @@ import CslibFrontierResults.Entries.ExtensiveGames
 import CslibFrontierResults.Entries.Theorem11BoundedDensity
 import CslibFrontierResults.Entries.GurvitsSchrijverMixedDiscriminant
 import CslibFrontierResults.Entries.MarkovBrothersHigher
+import CslibFrontierResults.Entries.SolidCodeBlocks
 import CslibFrontierResults.Entries.ODonnellUncertainty
 import CslibFrontierResults.Entries.EvolutionaryGraphESS
 import CslibFrontierResults.Entries.ApproximateCaratheodory
