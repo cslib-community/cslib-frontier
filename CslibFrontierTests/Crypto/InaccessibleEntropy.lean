@@ -464,10 +464,10 @@ section ConcreteBoundsTests
 open Cslib.Probability.ControlTime
 open scoped BigOperators ENNReal NNReal
 
-private theorem drop_one_flipHeadBit (w : List Bool) (hw : 1 ≤ w.length) :
+private theorem drop_one_flipHeadBit (w : List Bool) :
     (flipHeadBit w).drop 1 = w.drop 1 := by
   cases w with
-  | nil => simp at hw
+  | nil => rfl
   | cons _ _ => rfl
 
 -- Concrete sharpness and `Game.SuccWithin.not_of_lt` refutations (`= 1` / `≥ 1/2` breaks).
@@ -485,10 +485,10 @@ example (n : ℕ) :
         (randomCollisionGame (fun _ w => w.drop 1) (fun k => k + 1)
           flipHeadBitFinder n)) = 1 :=
   ⟨succProbability_accessibleEscapeGame_singleton_flipHead_eq_one _ _ (by omega)
-      (fun _ hw => drop_one_flipHeadBit _ (by omega)),
+      (fun w _ => drop_one_flipHeadBit w),
     succProbability_accessibleEscapeGame_fullFiber_eq_zero _ _ _ flipHeadBitFinder n,
     succProbability_randomCollisionGame_flipHead_eq_one _ _ (by omega)
-      (fun _ hw => drop_one_flipHeadBit _ (by omega))⟩
+      (fun w _ => drop_one_flipHeadBit w)⟩
 
 example :
     ¬ Game.SuccWithin
@@ -504,10 +504,10 @@ example :
   refine ⟨Game.SuccWithin.not_of_lt 0 B flipHeadBitFinder (hw 0) ?_,
     Game.SuccWithin.not_of_lt 0 B flipHeadBitFinder (hw 0) ?_⟩
   · rw [succProbability_accessibleEscapeGame_singleton_flipHead_eq_one (fun _ w => w.drop 1)
-      (fun k => k + 1) (n := 0) (by omega) (fun _ hw => drop_one_flipHeadBit _ (by omega))]
+      (fun k => k + 1) (n := 0) (by omega) (fun w _ => drop_one_flipHeadBit w)]
     norm_num
   · rw [succProbability_randomCollisionGame_flipHead_eq_one (fun _ w => w.drop 1)
-      (fun k => k + 1) (n := 0) (by omega) (fun _ hw => drop_one_flipHeadBit _ (by omega))]
+      (fun k => k + 1) (n := 0) (by omega) (fun w _ => drop_one_flipHeadBit w)]
     norm_num
 
 example :

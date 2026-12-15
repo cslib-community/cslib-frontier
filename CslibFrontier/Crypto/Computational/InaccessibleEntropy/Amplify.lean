@@ -75,7 +75,6 @@ and 5.5), this module formalizes STEPS 1–3 of `[HHRVW2020]`, Section 5.1.5, Pr
   `ampConcreteGoodIdx F accSet n` strictly below `ampGridCount F n`.
 * `Cslib.Crypto.amp_randomCollisionGame_succProbability_le`: unconditional concrete HHRVW
   gap-amplification collision bound for `ampConcreteGoodIdx F accSet`.
-
 * `Cslib.Crypto.AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
   `Cslib.Crypto.InaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
   `Cslib.Crypto.OneWay.exists_shrinkingCollisionGrid_log`: STEPS 1–3 of Theorem 5.1 from Definition
@@ -236,13 +235,11 @@ theorem computableInPolyTime_ampRepEvalWord (F : AdversaryInaccessibleEntropyFam
       (encProd encUnary encBits) encBits := by
   realize_ppt [ampRepEvalWord]
 
-/-- Lower bound `3 * (n + 2) ≤ ampSlack F n`. -/
 private theorem le_ampSlack (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     3 * (n + 2) ≤ ampSlack F n :=
   (Nat.le_mul_of_pos_right _ (F.denom_pos n)).trans
     (Nat.le_mul_of_pos_right _ (by positivity))
 
-/-- Strict positivity `0 < ampReps F n`. -/
 private theorem ampReps_pos (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     0 < ampReps F n :=
   Nat.mul_pos (Nat.mul_pos (by omega) (F.denom_pos n))
@@ -303,8 +300,6 @@ theorem ampConcreteGoodIdx_lt_ampGridCount (F : AdversaryInaccessibleEntropyFami
     gcongr
   · rw [ampGridCount, mul_add]; linarith [F.denom_pos n]
 
-/-- Hoeffding-exponent upper bound `-2 * (ampSlack F n)^2 / (ampReps F n * (F.inLen n)^2) ≤ -n`
-when `1 ≤ F.inLen n`. -/
 private theorem amp_hoeffding_exponent_le (F : AdversaryInaccessibleEntropyFamily) {n : ℕ}
     (hw₀_pos : 1 ≤ F.inLen n) :
     -2 * (ampSlack F n : ℝ) ^ 2 / ((ampReps F n : ℝ) * (F.inLen n : ℝ) ^ 2) ≤ -(n : ℝ) := by

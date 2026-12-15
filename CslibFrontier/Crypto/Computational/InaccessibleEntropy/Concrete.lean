@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
-public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.ControlConcrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
@@ -47,21 +46,20 @@ sharpness witnesses across the
   `amp_randomCollisionGame_succProbability_le` in
   `CslibFrontier/Crypto/Computational/InaccessibleEntropy/Amplify.lean`.
 * **Explicit finite-control transfers (`..._controlWithin`):** Realizes
-  `sanitizeWordCollisionFinder`, `repEscapeInverter`, `shrunkHashEscapeInverter`,
-  `repShrunkHashEscapeInverter`, and `rompelBaseInverter` inside fixed additive
-  `(kGlue, sGlue, c, d)` `wordReductionControlProfile` overheads (from
-  `CslibFrontier/Computability/Probabilistic/ControlTime/WordReduction.lean`) independent of the
-  adversary and security parameter, deriving `Game.SuccWithin` transfers without caller-supplied
-  constructed-reduction premises. (The matching `uowhfTreeAdversary` / `C.treeHash` transfer lives
-  in `CslibFrontier/Crypto/Computational/TargetCollisionResistant/ControlConcrete.lean`.) For
-  `rompelCompressionInverter` (`#4088`), whose `ShoupComposition` stages encapsulate a private
-  decoder, `succProbability_targetCollisionGame_rompelCompression_le` and
+  `sanitizeWordCollisionFinder` directly via `keepPrepPostControlProfile`
+  (`exists_withinControlProfile_keepPrepPost` in
+  `CslibFrontier/Computability/Probabilistic/ControlTime/Composition.lean`), and realizes
+  `repEscapeInverter`, `shrunkHashEscapeInverter`, `repShrunkHashEscapeInverter`, and
+  `rompelBaseInverter` via `exists_keep_ppt_controlTime` + `exists_keepPrepPost_controlTime`
+  with fixed additive `(kGlue, sGlue, c, d)` overheads independent of the adversary and security
+  parameter, deriving `Game.SuccWithin` transfers without caller-supplied constructed-reduction
+  premises. For `rompelCompressionInverter` (`#4088`), whose `ShoupComposition` stages encapsulate a
+  private decoder, `succProbability_targetCollisionGame_rompelCompression_le` and
   `succProbability_targetCollisionGame_rompelHash_le` state the unconditional per-adversary
   concrete inequalities directly.
 * **Sharpness:** States unconditional sharpness counterexamples (minimal-accessible escape,
-  zero-gap full-fiber
-  non-escapability, finite-domain pigeonhole colliding pairs, and leading-bit collisions). Combine
-  the `= 1` / `≥ ε` bounds directly with `Game.SuccWithin.not_of_lt` in
+  zero-gap full-fiber non-escapability, finite-domain pigeonhole colliding pairs, and leading-bit
+  collisions). Combine the `= 1` / `≥ ε` bounds directly with `Game.SuccWithin.not_of_lt` in
   `CslibFrontier/Crypto/Game/Concrete.lean` to refute any incompatible concrete security claim (and
   combine with `succProbability_targetCollisionGame_uowhfTreeHash_*overflow_eq_one` for the
   `> 2 ^ n` tree-capacity overflow on `rompelHash`).
@@ -428,29 +426,54 @@ private theorem exists_withinSecondPreimageControl_reduction
     {β : Type} {encS : β ↪ List Bool}
     {samp : ℕ × List Bool → ProbComp β}
     {prep : (ℕ × List Bool) × β → ℕ × List Bool}
-    {post : ((ℕ × List Bool) × β) × List Bool → ProbComp (List Bool)}
+    {post : ((ℕ × List Bool) × β) × List Bool → List Bool}
     (hsamp : IsPPTOn (encProd encUnary encBits) encS samp)
     (hprep : ComputableInPolyTime prep (encProd (encProd encUnary encBits) encS)
       (encProd encUnary encBits))
-    (hpost : IsPPTOn (encProd (encProd (encProd encUnary encBits) encS) encBits) encBits post)
+    (hpost : ComputableInPolyTime post
+      (encProd (encProd (encProd encUnary encBits) encS) encBits) encBits)
     {inv : (ℕ → List Bool → ProbComp (List Bool)) → ℕ → List Bool → ProbComp (List Bool)}
     (hinv : ∀ A n zWord,
       ProbComp.eval (inv A n zWord) =
         ProbComp.eval (do
           let s ← samp (n, zWord)
-          let r ← (fun p => A p.1 p.2) (prep ((n, zWord), s))
-          post (((n, zWord), s), r))) :
+          let r ← A (prep ((n, zWord), s)).1 (prep ((n, zWord), s)).2
+          return post (((n, zWord), s), r))) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
         WithinSecondPreimageControl n B A →
-        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B) (inv A) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ := exists_wordReduction_controlTime hsamp hprep hpost
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
-  exact (hred n B (fun p => A p.1 p.2) hA).congr fun p => (hinv A p.1 p.2).symm
+        WithinSecondPreimageControl n
+          ⟨B.tapes + kGlue, B.states + sGlue,
+            seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩
+          (inv A) := by
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hfirst₀⟩ := exists_keep_ppt_controlTime hsamp
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, hsecond₀⟩ :=
+    exists_keepPrepPost_controlTime (.id') hprep hpost
+  let c := c₁ + c₂
+  let d := d₁ + d₂
+  refine ⟨t₂ + t₁ + 2, s₁ + s₂ + compOverheadStates, c, d, by omega, by omega,
+    fun n B A hA => ?_⟩
+  have hfirst : ComputesInControlTimeOn (encProd encUnary encBits)
+      (encProd (encProd encUnary encBits) encS) t₁ s₁
+      (fun a => 2 * gluePoly c d (encProd encUnary encBits a).length)
+      (fun a => (fun s => (a, s)) <$> samp a) :=
+    hfirst₀.mono le_rfl le_rfl fun _ =>
+      Nat.mul_le_mul_left 2 (gluePoly_mono (by omega) (by omega) le_rfl)
+  have hsecond : ComputesInControlTimeOn (encProd (encProd encUnary encBits) encS) encBits
+      (B.tapes + t₂) (B.states + s₂)
+      (fun z => keepPrepPostSteps c d B.profile (encProd (encProd encUnary encBits) encS z).length)
+      (fun z => do let r ← A (prep z).1 (prep z).2; return post (z, r)) :=
+    (hsecond₀ hA).mono le_rfl le_rfl fun _ =>
+      keepPrepPostSteps_le (by omega) (by omega) (fun _ => le_rfl) _
+  refine ((hfirst.bind_seqTime (t₁ := fun m => 2 * gluePoly c d m)
+      (keepPrepPostSteps_mono c d B.profile) hsecond).mono (by dsimp only; omega)
+      (by dsimp only; omega) fun _ => le_rfl).congr fun p => ?_
+  rw [hinv A p.1 p.2]
+  simp only [pmf_norm, Function.comp_def]
 
 /-- Explicit finite-control lift for `sanitizeWordCollisionFinder`: fixed overheads `(kGlue, sGlue,
-c, d)` lift every `WithinSecondPreimageControl` adversary cleanly without constructed-reduction
-premises. -/
+c, d)` lift every `WithinSecondPreimageControl` adversary via `keepPrepPostControlProfile` without
+constructed-reduction premises. -/
 theorem exists_withinControlProfile_sanitizeWordCollisionFinder {inLen : ℕ → ℕ}
     {evalWord : ℕ → List Bool → List Bool}
     (hinLen : ComputableInPolyTime inLen encUnary encUnary)
@@ -459,24 +482,23 @@ theorem exists_withinControlProfile_sanitizeWordCollisionFinder {inLen : ℕ →
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
         WithinSecondPreimageControl n B A →
-        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinSecondPreimageControl n (keepPrepPostControlProfile kGlue sGlue c d B)
           (sanitizeWordCollisionFinder inLen evalWord A) := by
-  have hsamp : IsPPTOn (encProd encUnary encBits) encBool fun _ => pure false := by
-    realize_ppt
-  have hprep : ComputableInPolyTime (fun z : (ℕ × List Bool) × Bool => z.1)
-      (encProd (encProd encUnary encBits) encBool) (encProd encUnary encBits) := by
-    fun_prop
   have hcond : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × Bool) × List Bool =>
-        q.2.length == inLen q.1.1.1 && evalWord q.1.1.1 q.2 == evalWord q.1.1.1 q.1.1.2)
-      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBool := by
+      (fun q : (ℕ × List Bool) × List Bool =>
+        q.2.length == inLen q.1.1 && evalWord q.1.1 q.2 == evalWord q.1.1 q.1.2)
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
-  have hpost : IsPPTOn (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits
-      fun q =>
-        pure (if q.2.length == inLen q.1.1.1 && evalWord q.1.1.1 q.2 == evalWord q.1.1.1 q.1.1.2
-          then q.2 else q.1.1.2) :=
-    (ComputableInPolyTime.ite hcond (by fun_prop) (by fun_prop)).isPPTOn
-  exact exists_withinSecondPreimageControl_reduction hsamp hprep hpost fun A n zWord => by
+  have hpost : ComputableInPolyTime
+      (fun q : (ℕ × List Bool) × List Bool =>
+        if q.2.length == inLen q.1.1 && evalWord q.1.1 q.2 == evalWord q.1.1 q.1.2
+        then q.2 else q.1.2)
+      (encProd (encProd encUnary encBits) encBits) encBits :=
+    ComputableInPolyTime.ite hcond (by fun_prop) (by fun_prop)
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ :=
+    exists_withinControlProfile_keepPrepPost (.id') (.id') hpost
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  exact (hred n B (fun p => A p.1 p.2) hA).congr fun p => by
     simp only [sanitizeWordCollisionFinder, pmf_norm]
 
 /-- **Self-contained finite-control sanitization transfer**: any `Game.SuccWithin` bound holding
@@ -496,7 +518,7 @@ theorem succWithin_accessibleEscapeGame_sanitize_controlWithin
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin (fun A n => ProbComp.eval (accessibleEscapeGame evalWord inLen accSet A n))
         WithinSecondPreimageControl
-        fun n B => ε n (wordReductionControlProfile kGlue sGlue c d B) := by
+        fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinControlProfile_sanitizeWordCollisionFinder hinLen heval
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
@@ -529,7 +551,9 @@ theorem exists_withinControlProfile_repEscapeInverter {t inLen₀ : ℕ → ℕ}
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
         WithinSecondPreimageControl n B A →
-        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinSecondPreimageControl n
+          ⟨B.tapes + kGlue, B.states + sGlue,
+            seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩
           (repEscapeInverter t inLen₀ A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) (encProd encUnary encBits)
       fun p : ℕ × List Bool => do
@@ -545,7 +569,7 @@ theorem exists_withinControlProfile_repEscapeInverter {t inLen₀ : ℕ → ℕ}
       (encProd (encProd encUnary encBits) (encProd encUnary encBits))
       (encProd encUnary encBits) := by realize_ppt
   exact exists_withinSecondPreimageControl_reduction hsamp hprep
-    (post := fun q => pure (BitString.listRow (inLen₀ q.1.1.1) q.1.2.1 q.2))
+    (post := fun q => BitString.listRow (inLen₀ q.1.1.1) q.1.2.1 q.2)
     (by realize_ppt) fun A n zWord => by
       simp only [repEscapeInverter, pmf_norm]
 
@@ -573,7 +597,9 @@ theorem succWithin_accessibleEscapeGame_rep_controlWithin
             (fun k => repBitAccessibleSet (t k) (inLen₀ k) (L₀ k)) A n))
         WithinSecondPreimageControl
         fun n B =>
-          (dyadicSize (t n) : ℝ≥0) * ε n (wordReductionControlProfile kGlue sGlue c d B) := by
+          (dyadicSize (t n) : ℝ≥0) *
+            ε n ⟨B.tapes + kGlue, B.states + sGlue,
+              seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩ := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinControlProfile_repEscapeInverter ht hin₀
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
@@ -592,7 +618,9 @@ theorem exists_withinControlProfile_shrunkHashEscapeInverter {n₁ m₁ s : ℕ 
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
         WithinSecondPreimageControl n B A →
-        WithinSecondPreimageControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinSecondPreimageControl n
+          ⟨B.tapes + kGlue, B.states + sGlue,
+            seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩
           (shrunkHashEscapeInverter n₁ m₁ s A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       fun p : ℕ × List Bool => do
@@ -607,9 +635,10 @@ theorem exists_withinControlProfile_shrunkHashEscapeInverter {n₁ m₁ s : ℕ 
       (encProd (encProd encUnary encBits) (encProd encBits encBits))
       (encProd encUnary encBits) := by
     realize_ppt
-  have hpost : IsPPTOn
-      (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits)) encBits) encBits
-      fun q => pure (q.2.take (n₁ q.1.1.1)) := by
+  have hpost : ComputableInPolyTime
+      (fun q : ((ℕ × List Bool) × (List Bool × List Bool)) × List Bool =>
+        q.2.take (n₁ q.1.1.1))
+      (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits)) encBits) encBits := by
     realize_ppt
   exact exists_withinSecondPreimageControl_reduction hsamp hprep hpost fun A n zWord => by
     simp only [shrunkHashEscapeInverter, pmf_norm]
@@ -639,7 +668,8 @@ theorem succWithin_randomCollisionGame_shrunkHash_controlWithin
             (fun k => shrunkHashInLen (n₁ k) (m₁ k) (s k)) B n))
         WithinSecondPreimageControl
         fun n B =>
-          ε n (wordReductionControlProfile kGlue sGlue c d B) +
+          ε n ⟨B.tapes + kGlue, B.states + sGlue,
+              seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩ +
             Real.toNNReal (
               ((PMF.uniformOfFintype (BitString (n₁ n))).toOuterMeasure
                 {z | A_max n ≤ Real.logb 2 #(L₁ n z)}).toReal +
@@ -670,7 +700,8 @@ theorem succWithin_randomCollisionGame_shrunkHash_controlWithin
         (randomCollisionGame
           (fun k => shrunkHashEvalWord (n₁ k) (m₁ k) (evalWord₁ k) (j k) (s k))
           (fun k => shrunkHashInLen (n₁ k) (m₁ k) (s k)) A n)) : ℝ) ≤
-      (ε n (wordReductionControlProfile kGlue sGlue c d B) : ℝ) +
+      (ε n ⟨B.tapes + kGlue, B.states + sGlue,
+          seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩ : ℝ) +
         (Real.toNNReal tailReal : ℝ) := by
     have htail_le := Real.le_coe_toNNReal tailReal
     linarith [hshrunk, hesc, htail_le]
@@ -691,7 +722,10 @@ theorem exists_withinControlProfile_repShrunkHashEscapeInverter
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
         WithinSecondPreimageControl n B A →
         WithinSecondPreimageControl n
-          (wordReductionControlProfile k₂ s₂ c₂ d₂ (wordReductionControlProfile k₁ s₁ c₁ d₁ B))
+          ⟨B.tapes + k₁ + k₂, B.states + s₁ + s₂,
+            seqTime (fun m => 2 * gluePoly c₂ d₂ m)
+              (keepPrepPostSteps c₂ d₂
+                (seqTime (fun m => 2 * gluePoly c₁ d₁ m) (keepPrepPostSteps c₁ d₁ B.profile)))⟩
           (repShrunkHashEscapeInverter t inLen₀ outLen₀ s A) := by
   have hmul₁ : ComputableInPolyTime (fun k => t k * inLen₀ k) encUnary encUnary := by fun_prop
   have hmul₂ : ComputableInPolyTime (fun k => t k * outLen₀ k) encUnary encUnary := by fun_prop
@@ -737,8 +771,11 @@ theorem succWithin_repShrunkHash_randomCollision_controlWithin
         WithinSecondPreimageControl
         fun n B =>
           (dyadicSize (t n) : ℝ≥0) *
-            ε n (wordReductionControlProfile k₂ s₂ c₂ d₂
-              (wordReductionControlProfile k₁ s₁ c₁ d₁ B)) +
+            ε n ⟨B.tapes + k₁ + k₂, B.states + s₁ + s₂,
+              seqTime (fun m => 2 * gluePoly c₂ d₂ m)
+                (keepPrepPostSteps c₂ d₂
+                  (seqTime (fun m => 2 * gluePoly c₁ d₁ m)
+                    (keepPrepPostSteps c₁ d₁ B.profile)))⟩ +
           Real.toNNReal (
             Real.exp (-2 * Δ n ^ 2 / ((t n : ℝ) * (inLen₀ n : ℝ) ^ 2)) +
             (2 : ℝ) ^ (A_max n - (min (j n) (t n * inLen₀ n) : ℝ)) +
@@ -764,8 +801,11 @@ theorem succWithin_repShrunkHash_randomCollision_controlWithin
             (repEvalWord (t k) (inLen₀ k) (evalWord₀ k)) (j k) (s k))
           (fun k => shrunkHashInLen (t k * inLen₀ k) (t k * outLen₀ k) (s k)) A n)) : ℝ) ≤
       (dyadicSize (t n) : ℝ) *
-        (ε n (wordReductionControlProfile k₂ s₂ c₂ d₂
-          (wordReductionControlProfile k₁ s₁ c₁ d₁ B)) : ℝ) +
+        (ε n ⟨B.tapes + k₁ + k₂, B.states + s₁ + s₂,
+          seqTime (fun m => 2 * gluePoly c₂ d₂ m)
+            (keepPrepPostSteps c₂ d₂
+              (seqTime (fun m => 2 * gluePoly c₁ d₁ m)
+                (keepPrepPostSteps c₁ d₁ B.profile)))⟩ : ℝ) +
       (Real.toNNReal tailReal : ℝ) := by
     have hmul := mul_le_mul_of_nonneg_left hesc (Nat.cast_nonneg (dyadicSize (t n)))
     have htail := Real.le_coe_toNNReal tailReal
@@ -803,8 +843,11 @@ theorem succWithin_ampShrunkHash_randomCollision_controlWithin
           if n < N₀ then 1
           else
             (dyadicSize (ampReps F n) : ℝ≥0) *
-              ε n (wordReductionControlProfile k₂ s₂ c₂ d₂
-                (wordReductionControlProfile k₁ s₁ c₁ d₁ B)) +
+              ε n ⟨B.tapes + k₁ + k₂, B.states + s₁ + s₂,
+                seqTime (fun m => 2 * gluePoly c₂ d₂ m)
+                  (keepPrepPostSteps c₂ d₂
+                    (seqTime (fun m => 2 * gluePoly c₁ d₁ m)
+                      (keepPrepPostSteps c₁ d₁ B.profile)))⟩ +
             ((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n := by
   obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hmap⟩ :=
     exists_withinControlProfile_repShrunkHashEscapeInverter
@@ -829,7 +872,9 @@ theorem exists_withinControlProfile_rompelBaseInverter {g : List Bool → List B
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : ℕ → List Bool → ProbComp (List Bool)),
         WithinSecondPreimageControl n B A →
-        WithinInversionControl n (wordReductionControlProfile kGlue sGlue c d B)
+        WithinInversionControl n
+          ⟨B.tapes + kGlue, B.states + sGlue,
+            seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩
           (rompelBaseInverter g outLen A) := by
   have hsamp : IsPPTOn (encProd encUnary encBits) (encProd encBits (encProd encBits encBits))
       fun p : ℕ × List Bool => do
@@ -847,10 +892,11 @@ theorem exists_withinControlProfile_rompelBaseInverter {g : List Bool → List B
       (encProd (encProd encUnary encBits) (encProd encBits (encProd encBits encBits)))
       (encProd encUnary encBits) := by
     realize_ppt
-  have hpost : IsPPTOn
+  have hpost : ComputableInPolyTime
+      (fun q : ((ℕ × List Bool) × (List Bool × List Bool × List Bool)) × List Bool =>
+        q.2.take q.1.1.1)
       (encProd (encProd (encProd encUnary encBits)
-        (encProd encBits (encProd encBits encBits))) encBits) encBits
-      fun q => pure (q.2.take q.1.1.1) := by
+        (encProd encBits (encProd encBits encBits))) encBits) encBits := by
     realize_ppt
   exact exists_withinSecondPreimageControl_reduction hsamp hprep hpost fun A n zWord => by
     simp only [rompelBaseInverter, pmf_norm]
@@ -874,7 +920,8 @@ theorem succWithin_accessibleEscapeGame_rompelBase_controlWithin
             (fun k => rompelBaseInLen k (outLen k)) (rompelAccessibleSet c₀ g outLen) A n))
         WithinSecondPreimageControl
         fun n B => ((4 * (n + 1) ^ c₀ : ℕ) : ℝ≥0) *
-          ε n (wordReductionControlProfile kGlue sGlue c d B) := by
+          ε n ⟨B.tapes + kGlue, B.states + sGlue,
+            seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d B.profile)⟩ := by
   have houtLen : ComputableInPolyTime outLen encUnary encUnary := by
     rw [show outLen = fun n => (g (List.replicate n false)).length from
       funext fun n => (hlen n _ (List.length_replicate)).symm]
