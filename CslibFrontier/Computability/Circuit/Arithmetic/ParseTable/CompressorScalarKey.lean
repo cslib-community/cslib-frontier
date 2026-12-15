@@ -21,6 +21,13 @@ four-instruction native operation maps this code to its dense scalar counter
 and emits the absolute address. The lookup table is built from the finite base
 map coordinate family.
 
+## Main definitions
+
+* `Shape`, `partyOrder` and `digits` specify the rectangular layout.
+* `key` selects a slot in `tableWord`. The equations `tableWord_key` and
+  `tableWord_of_not_mem_range` describe occupied and unused slots.
+* `code` loads the scalar number and computes the counter address.
+
 ## Main results
 
 * `key_injective` recovers the entry from the padded scalar key.
@@ -140,7 +147,7 @@ theorem key_injective (S : Shape width target) : (key S).Injective := by
   subst y'
   rfl
 
-/-- The literal dense numbering table. Unused rectangular slots can be initialized to zero. -/
+/-- The literal dense numbering table. Unused rectangular slots contain zero. -/
 noncomputable def tableWord {k : ℕ} (S : Shape width target)
     (number : EntryIndex width target → Fin k) : Fin (slots N S.bits) → ℕ :=
   Function.extend (key S) (fun e => (number e).val) (fun _ => 0)
@@ -149,6 +156,12 @@ noncomputable def tableWord {k : ℕ} (S : Shape width target)
 theorem tableWord_key {k : ℕ} (S : Shape width target) (number : EntryIndex width target → Fin k)
     (e : EntryIndex width target) : tableWord S number (key S e) = (number e).val :=
   (key_injective S).extend_apply _ _ e
+
+/-- Any slot outside the key image contains the default word zero. -/
+theorem tableWord_of_not_mem_range {k : ℕ} (S : Shape width target)
+    (number : EntryIndex width target → Fin k) {slot : Fin (slots N S.bits)}
+    (h : slot ∉ Set.range (key S)) : tableWord S number slot = 0 :=
+  Function.extend_apply' _ _ _ h
 
 /-- Four exact instructions resolve and write an absolute scalar counter address. -/
 def code : Code .exact 6 :=
