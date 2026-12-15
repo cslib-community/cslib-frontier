@@ -170,21 +170,20 @@ section ConcreteChecks
 open Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
 
-example (n m : ℕ → ℕ) :
+example (n : ℕ → ℕ) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ κ, 0 < m κ →
-        ¬ Game.IndistinguishableWithin
-          (fun (D : Distinguisher) k =>
-            distinguishingGame
-              (realEnsembleErrorSecret n m (fun _ => 2) (fun _ => PMF.pure 0) k) (D k))
-          (fun (D : Distinguisher) k =>
-            distinguishingGame (uniformEnsemble n m (fun _ => 2) k) (D k))
-          WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+      ¬ Game.IndistinguishableWithin
+        (fun (D : Distinguisher) k =>
+          distinguishingGame
+            (realEnsembleErrorSecret n (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) k) (D k))
+        (fun (D : Distinguisher) k =>
+          distinguishingGame (uniformEnsemble n (fun _ => 1) (fun _ => 2) k) (D k))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
   have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
   obtain ⟨B, hB, hnot⟩ :=
     exists_controlProfile_not_normalDecision_indistinguishableWithin_zeroNoise
-      n m (fun _ => 2)
-  refine ⟨B, hB, fun κ hm => hnot κ hm ?_⟩
+      n (fun _ => 1) (fun _ => 2)
+  refine ⟨B, hB, hnot 0 Nat.zero_lt_one ?_⟩
   simp only [Nat.cast_ofNat]
   have hle : (1 : ℝ≥0) / (2 : ℝ≥0) ≤ 1 := by
     rw [← NNReal.coe_le_coe]; push_cast; norm_num
@@ -192,29 +191,31 @@ example (n m : ℕ → ℕ) :
   push_cast
   norm_num
 
-example (n m : ℕ → ℕ) (hm : ∀ κ, 0 < m κ) :
+example (n : ℕ → ℕ) :
     ¬ ComputationallyIndistinguishable
-      (realEnsembleErrorSecret n m (fun _ => 2) (fun _ => PMF.pure 0))
-      (uniformEnsemble n m (fun _ => 2)) := by
+      (realEnsembleErrorSecret n (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0))
+      (uniformEnsemble n (fun _ => 1) (fun _ => 2)) := by
   have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
-  exact not_computationallyIndistinguishable_normalDecision_zeroNoise n m (fun _ => 2) hm
+  exact not_computationallyIndistinguishable_normalDecision_zeroNoise n (fun _ => 1) (fun _ => 2)
+    (fun _ => Nat.zero_lt_one)
 
-example (m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))] :
+example (m : ℕ → ℕ) :
     (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       ¬ Game.SuccWithin
         (fun (A : ℕ → List Bool → ProbComp (List Bool)) k =>
-          searchGameErrorSecret 1 (m k) (q k) (PMF.pure 0) (A k))
+          searchGameErrorSecret 1 (m k) 2 (PMF.pure 0) (A k))
         WithinNormalPrimeSearchControl (fun _ _ => (1 / 2 : ℝ≥0))) ∧
     (¬ ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
         IsPPT encBits adversary →
           Negligible fun κ =>
             Game.succProbability
-              (searchGameErrorSecret 1 (m κ) (q κ) (PMF.pure 0) (adversary κ))) := by
+              (searchGameErrorSecret 1 (m κ) 2 (PMF.pure 0) (adversary κ))) := by
+  have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
   have hn : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
   obtain ⟨B, hB, hnot⟩ :=
-    exists_controlProfile_not_normalSearch_succWithin_zeroNoise (fun _ => 1) m q hn
+    exists_controlProfile_not_normalSearch_succWithin_zeroNoise (fun _ => 1) m (fun _ => 2) hn
   refine ⟨⟨B, hB, hnot 0 ?_⟩,
-    not_searchNormalForm_zeroNoise (fun _ => 1) m q hn⟩
+    not_searchNormalForm_zeroNoise (fun _ => 1) m (fun _ => 2) hn⟩
   rw [← NNReal.coe_lt_coe]
   push_cast
   norm_num

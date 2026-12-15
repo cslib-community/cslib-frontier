@@ -50,24 +50,42 @@ word, so only binary polynomial-time computability of `q` is needed.
 
 * `Cslib.Crypto.PrimeLWE.decodeZModRows`, `Cslib.Crypto.PrimeLWE.encodeNatRows`: computable
   residue-matrix codecs shared with search-to-decision.
-* `Cslib.Crypto.PrimeLWE.reduceNormalDecision`: sample-transformation reduction for Decision LWE.
-* `Cslib.Crypto.PrimeLWE.reduceNormalSearch`: sample-transformation and secret-recovery reduction
-  for Search LWE.
+* `Cslib.Crypto.PrimeLWE.inferredDim`, `Cslib.Crypto.PrimeLWE.inferredSamples`: computable matrix
+  dimension and sample-count extractors from `encMatrix`-framed inputs.
+* `Cslib.Crypto.PrimeLWE.prepareNormalWord`, `Cslib.Crypto.PrimeLWE.recoverNormalSearchWord`:
+  computable sample transformation and secret recovery on framed words.
+* `Cslib.Crypto.PrimeLWE.reduceNormalDecision`, `Cslib.Crypto.PrimeLWE.normalDecisionReduction`:
+  sample-transformation reductions for Decision LWE (fixed-dimension and parameter-inferring).
+* `Cslib.Crypto.PrimeLWE.reduceNormalSearch`, `Cslib.Crypto.PrimeLWE.normalSearchReduction`:
+  sample-transformation and secret-recovery reductions for Search LWE (fixed-dimension and
+  parameter-inferring).
 
 ## Main results
 
 * `Cslib.Crypto.PrimeLWE.computableInPolyTime_decodeZModRows`,
-  `Cslib.Crypto.PrimeLWE.computableInPolyTime_encodeNatRows`: polynomial-time certificates for
-  the residue-matrix codecs.
+  `Cslib.Crypto.PrimeLWE.computableInPolyTime_encodeNatRows`,
+  `Cslib.Crypto.PrimeLWE.computableInPolyTime_inferredDim`,
+  `Cslib.Crypto.PrimeLWE.computableInPolyTime_inferredSamples`,
+  `Cslib.Crypto.PrimeLWE.computableInPolyTime_prepareNormalWord`,
+  `Cslib.Crypto.PrimeLWE.computableInPolyTime_recoverNormalSearchWord`: polynomial-time
+  certificates for the matrix codecs, dimension extractors, and word-level helpers.
+* `Cslib.Crypto.PrimeLWE.reduceNormalDecision_eq_prepare`,
+  `Cslib.Crypto.PrimeLWE.reduceNormalSearch_eq_prepare`: unfolding identities relating the fixed
+  reductions to `prepareNormalWord` and `recoverNormalSearchWord`.
 * `Cslib.Crypto.PrimeLWE.isPPTOn_reduceNormalDecision`,
-  `Cslib.Crypto.PrimeLWE.isPPT_reduceNormalDecision`: uniform strict PPT certificates for the
-  normal-form decision reduction.
+  `Cslib.Crypto.PrimeLWE.isPPT_reduceNormalDecision`,
+  `Cslib.Crypto.PrimeLWE.isPPT_normalDecisionReduction`: uniform strict PPT certificates for the
+  normal-form decision reductions.
 * `Cslib.Crypto.PrimeLWE.isPPTOn_reduceNormalSearch`,
-  `Cslib.Crypto.PrimeLWE.isPPT_reduceNormalSearch`: uniform strict PPT certificates for the
-  normal-form search reduction.
-* `Cslib.Crypto.PrimeLWE.decisionNormalForm`: concrete finite bound on error-secret decision-LWE
-  advantage by `reduceNormalDecision`'s uniform-secret advantage plus the singularity probability.
-* `Cslib.Crypto.PrimeLWE.searchNormalForm`: the corresponding concrete bound for search LWE.
+  `Cslib.Crypto.PrimeLWE.isPPT_reduceNormalSearch`,
+  `Cslib.Crypto.PrimeLWE.isPPT_normalSearchReduction`: uniform strict PPT certificates for the
+  normal-form search reductions.
+* `Cslib.Crypto.PrimeLWE.decisionNormalForm`,
+  `Cslib.Crypto.PrimeLWE.advantage_errorSecret_le_four_mul_normalDecisionReduction`: concrete finite
+  bounds on error-secret decision-LWE advantage.
+* `Cslib.Crypto.PrimeLWE.searchNormalForm`,
+  `Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_le_four_mul_normalSearchReduction`:
+  the corresponding concrete bounds for search LWE.
 * `Cslib.Crypto.PrimeLWE.decisionNormalForm_of_primeDecisionLWE`: unregistered asymptotic step
   toward normal-form decision LWE after `[Peikert2016]` §4.2.1 under standard `PrimeDecisionLWE`.
 * `Cslib.Crypto.PrimeLWE.searchNormalForm_of_primeSearchLWE`: unregistered asymptotic step toward
@@ -1296,7 +1314,8 @@ private def recoverSecretRows (n q : ℕ) (invRows AbRows : List (List ℕ))
       let diff := (b1j + (q - e1j)) % q
       (invRow.getD j 0 * diff) % q).sum % q
 
-/-- Preprocess a normal-form LWE instance `(word)` into `(invertible?, transformedWord)`. -/
+/-- Preprocess an `(n + m)`-sample (uniform-secret) LWE instance `word` into
+`(invertible?, transformedWord)` for an `m`-sample normal-form instance. -/
 def prepareNormalWord (n m q : ℕ) (word : List Bool) : Bool × List Bool :=
   let AbRows := decodeZModRows q word
   let res := gaussInvRows n q (extractTopARows n AbRows)
@@ -1764,7 +1783,6 @@ theorem isPPT_normalDecisionReduction (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime
     IsPPT encBool (normalDecisionReduction q adversary) := by
   have _ := computableInPolyTime_inferredDim
   have _ := computableInPolyTime_inferredSamples
-  have _ := hq
   exact isPPTOn_reduceNormalDecision (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) hadversary
 
@@ -1865,7 +1883,6 @@ theorem isPPT_normalSearchReduction (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (
     IsPPT encBits (normalSearchReduction q adversary) := by
   have _ := computableInPolyTime_inferredDim
   have _ := computableInPolyTime_inferredSamples
-  have _ := hq
   exact isPPTOn_reduceNormalSearch (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) hadversary
 

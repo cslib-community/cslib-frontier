@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -24,26 +26,66 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
 `Cslib.Crypto.WithinDistinguisherControl` (`CslibFrontier/Crypto/Computational/Control.lean`), and
 `Cslib.Probability.ControlTime` (`#5285`):
 
-1. **Finite-control decision and search reductions (`WithinNormalPrimeSearchControl`,
-   `normalControlProfile`, `normalDecisionReduction`, `normalSearchReduction`,
-   `isPPT_normalDecisionReduction`, `isPPT_normalSearchReduction`,
-   `decisionNormalForm_controlWithin`, `searchNormalForm_controlWithin`,
-   `decisionNormalForm_of_controlWithin`, `searchNormalForm_of_controlWithin`):**
-   lifts arbitrary `WithinDistinguisherControl` and `WithinNormalPrimeSearchControl` adversaries to
-   explicit `normalControlProfile` overheads via `ControlTime.exists_withinControlProfile_prepare`,
-   `ControlTime.exists_keep_controlTime`, and `ComputesInControlTimeOn.bind_seqTime`, deriving
-   factor-`4` finite-control transfers and recovering asymptotic decision and search security along
-   every polynomially bounded step schedule.
-2. **Concrete noiseless and small-modulus / parameter refutations (`normalZeroNoiseHeadDist`,
-   `normalZeroSecretGuess`):**
+1. **Finite-control decision and search transfers:** lifts arbitrary `WithinDistinguisherControl`
+   and `WithinNormalPrimeSearchControl` adversaries against `normalDecisionReduction` and
+   `normalSearchReduction` to explicit `normalControlProfile` overheads via
+   `ControlTime.exists_withinControlProfile_prepare`, `ControlTime.exists_keep_controlTime`, and
+   `ComputesInControlTimeOn.bind_seqTime`, deriving factor-`4` finite-control transfers and
+   recovering asymptotic decision and search security along every polynomially bounded step
+   schedule.
+2. **Concrete noiseless and small-modulus / parameter refutations:**
    * Uniform strict-PPT noiseless normal-form distinguisher `normalZeroNoiseHeadDist` achieving
-     exact advantage `1 - 1 / q κ ≥ 1 / 2` whenever `1 ≤ m κ`, refuting finite-control
+     exact advantage `1 - 1 / q κ ≥ 1 / 2` whenever `0 < m κ`, refuting finite-control
      `WithinDistinguisherControl` bounds strictly below `1 - 1 / q κ` and asymptotic normal-form
      decision security under zero noise (without requiring computability of `q`).
    * Uniform strict-PPT zero-secret solver `normalZeroSecretGuess` achieving search success
      probability `1` under zero noise and `1 / (q κ) ^ (n κ)` under uniform noise (hence `1` at
      `n = 0` under uniform noise and `1 / 2` at `q = 2, n = 1`), refuting finite-control
      `WithinNormalPrimeSearchControl` and asymptotic zero-noise search security.
+
+## Main definitions
+
+* `Cslib.Crypto.PrimeLWE.WithinNormalPrimeSearchControl`: finite-control `ControlProfile`
+  admissibility predicate for normal-form search LWE adversaries.
+* `Cslib.Crypto.PrimeLWE.normalControlProfile`: lifted finite-control profile for normal-form
+  reductions (`tapes`, `states`, and `seqTime` step schedule).
+* `Cslib.Crypto.PrimeLWE.normalZeroNoiseHeadDist`: explicit `q`-independent uniform strict-PPT
+  distinguisher testing row `0`, column `0` of the framed matrix word against `encIntBin 0`.
+* `Cslib.Crypto.PrimeLWE.normalZeroSecretGuess`: explicit uniform strict-PPT solver returning the
+  all-zero vector encoding `encList encIntBin (replicate (n κ) 0)`.
+
+## Main results
+
+* `Cslib.Crypto.PrimeLWE.polynomiallyBounded_normalControlProfile`: polynomial closure of
+  `normalControlProfile`.
+* `Cslib.Crypto.PrimeLWE.exists_withinDistinguisherControl_normalDecisionReduction`: fixed-overhead
+  finite-control lift for `normalDecisionReduction`.
+* `Cslib.Crypto.PrimeLWE.exists_withinNormalPrimeSearchControl_normalSearchReduction`:
+  fixed-overhead finite-control lift for `normalSearchReduction`.
+* `Cslib.Crypto.PrimeLWE.decisionNormalForm_controlWithin`,
+  `Cslib.Crypto.PrimeLWE.decisionNormalForm_of_controlWithin`: concrete finite-control factor-`4`
+  decision-LWE transfer and asymptotic recovery.
+* `Cslib.Crypto.PrimeLWE.searchNormalForm_controlWithin`,
+  `Cslib.Crypto.PrimeLWE.searchNormalForm_of_controlWithin`: concrete finite-control factor-`4`
+  search-LWE transfer and asymptotic recovery.
+* `Cslib.Crypto.PrimeLWE.isPPT_normalZeroNoiseHeadDist`,
+  `Cslib.Crypto.PrimeLWE.advantage_normalZeroNoiseHeadDist_eq`: PPT certificate and exact
+  `1 - 1 / q κ` distinguishing advantage of `normalZeroNoiseHeadDist` against zero-noise
+  error-secret LWE.
+* `Cslib.Crypto.PrimeLWE.exists_controlProfile_not_normalDecision_indistinguishableWithin_zeroNoise`
+  and `Cslib.Crypto.PrimeLWE.not_computationallyIndistinguishable_normalDecision_zeroNoise`:
+  concrete finite-control and asymptotic zero-noise decision refutations without modulus
+  computability.
+* `Cslib.Crypto.PrimeLWE.isPPT_normalZeroSecretGuess`,
+  `Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_zeroNoise_zeroGuess_eq_one`,
+  `Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_uniformNoise_zeroGuess_eq`: PPT
+  certificate and exact zero-noise (`1`) and uniform-noise (`1 / (q κ) ^ (n κ)`) success
+  probabilities of `normalZeroSecretGuess`.
+* `Cslib.Crypto.PrimeLWE.exists_controlProfile_not_normalSearch_succWithin_zeroNoise`,
+  `Cslib.Crypto.PrimeLWE.not_searchNormalForm_zeroNoise`,
+  `Cslib.Crypto.PrimeLWE.exists_controlProfile_not_normalSearch_succWithin_uniformNoise_lt`:
+  concrete finite-control and asymptotic zero-noise search refutations and uniform-noise small
+  modulus/dimension refutations.
 
 ## References
 
@@ -153,7 +195,6 @@ private theorem computableInPolyTime_normalPrepareArgs {q : ℕ → ℕ}
     realize_ppt
   have hq' : ComputableInPolyTime (fun x : ℕ × List Bool => q x.1)
       (encProd encUnary encBits) encNat := by
-    have _ := hq
     realize_ppt
   exact ⟨hdim, hq', computableInPolyTime_prepareNormalWord hdim hsamp hq' (by realize_ppt)⟩
 
@@ -174,10 +215,8 @@ theorem exists_withinDistinguisherControl_normalDecisionReduction (q : ℕ → �
   let post : (ℕ × List Bool) × Bool → Bool := fun p =>
     (prepareNormalWord (inferredDim p.1.2) (inferredSamples p.1.2) (q p.1.1) p.1.2).1 && p.2
   have hprep : ComputableInPolyTime prep encIn encIn := by
-    have _ := hprepWord
     realize_ppt [prep]
   have hpost : ComputableInPolyTime post (encProd encIn encBool) encBool := by
-    have _ := hprepWord
     realize_ppt [post]
   obtain ⟨kGlue, sGlue, c₁, d₁, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hlift⟩ :=
     exists_withinControlProfile_normalLift hprep hpost
@@ -221,11 +260,8 @@ theorem exists_withinNormalPrimeSearchControl_normalSearchReduction (q : ℕ →
       recoverNormalSearchWord (inferredDim p.1.2) (q p.1.1) p.1.2 p.2
     else []
   have hprep : ComputableInPolyTime prep encIn encIn := by
-    have _ := hprepWord
     realize_ppt [prep]
   have hpost : ComputableInPolyTime post (encProd encIn encBits) encBits := by
-    have _ := hprepWord
-    have _ := hrecWord
     realize_ppt [post]
   obtain ⟨kGlue, sGlue, c₁, d₁, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hlift⟩ :=
     exists_withinControlProfile_normalLift hprep hpost
@@ -367,9 +403,9 @@ checks whether row `0`, entry `0` of the framed matrix word equals `encIntBin 0 
 theorem isPPT_normalZeroNoiseHeadDist : IsPPT encBool normalZeroNoiseHeadDist := by
   realize_ppt [normalZeroNoiseHeadDist]
 
-private theorem normalZeroNoiseHeadDist_encMatrix {m k q : ℕ} (hm : 0 < m)
+private theorem normalZeroNoiseHeadDist_encMatrix (κ : ℕ) {m k q : ℕ} (hm : 0 < m)
     (M : Matrix (Fin m) (Fin k) (ZMod q)) (hk : 0 < k) :
-    normalZeroNoiseHeadDist 0 (encMatrix m k q M) =
+    normalZeroNoiseHeadDist κ (encMatrix m k q M) =
       pure (decide (M ⟨0, hm⟩ ⟨0, hk⟩ = 0)) := by
   obtain ⟨m', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hm.ne'
   obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
@@ -388,23 +424,16 @@ private theorem realGame_normalZeroNoiseHeadDist_eq_one {n m q : ℕ → ℕ}
     Game.succProbability
       (distinguishingGame (realEnsembleErrorSecret n m q (fun _ => PMF.pure 0) κ)
         (normalZeroNoiseHeadDist κ)) = 1 := by
-  have hev :
-      distinguishingGame (realEnsembleErrorSecret n m q (fun _ => PMF.pure 0) κ)
-          (normalZeroNoiseHeadDist κ) = PMF.pure true := by
-    rw [distinguishingGame_eq_bind, realEnsembleErrorSecret, PMF.monad_bind_eq_bind, PMF.bind_map]
-    dsimp only [publicMatrixLawErrorSecret, Function.comp_def]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun s hs => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun A _ => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun e he => ?_
-    have hs0 := eq_zero_of_mem_support_pi_pure hs
-    have he0 := eq_zero_of_mem_support_pi_pure he
-    have hM := normalZeroNoiseHeadDist_encMatrix hm (LWE.publicMatrix A s e) (Nat.succ_pos _)
-    dsimp only [normalZeroNoiseHeadDist] at hM ⊢
-    rw [hM, hs0, he0]
-    simp [LWE.publicMatrix]
-  rw [Game.succProbability, hev, PMF.pure_apply]
-  simp
+  rw [Game.succProbability_eq_one_iff, distinguishingGame_eq_bind, realEnsembleErrorSecret,
+    PMF.monad_bind_eq_bind, PMF.bind_map]
+  dsimp only [publicMatrixLawErrorSecret, Function.comp_def]
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun s hs =>
+    PMF.bind_eq_pure_of_forall_mem_support fun A _ =>
+      PMF.bind_eq_pure_of_forall_mem_support fun e he => ?_
+  rw [normalZeroNoiseHeadDist_encMatrix κ hm (LWE.publicMatrix A s e) (Nat.succ_pos _),
+    ProbComp.eval_pure, eq_zero_of_mem_support_pi_pure hs, eq_zero_of_mem_support_pi_pure he]
+  simp [LWE.publicMatrix]
 
 private theorem uniformGame_normalZeroNoiseHeadDist_eq_inv {n m q : ℕ → ℕ}
     [∀ κ, Fact (Nat.Prime (q κ))] {κ : ℕ} (hm : 0 < m κ) :
@@ -416,48 +445,25 @@ private theorem uniformGame_normalZeroNoiseHeadDist_eq_inv {n m q : ℕ → ℕ}
       (PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)))).map
           (fun M => M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩) =
         PMF.uniformOfFintype (ZMod (q κ)) := by
-    rw [← Probability.PMF.uniformOfFintype_map_equiv Matrix.of, PMF.map_comp]
-    rw [show ((fun M : Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)) =>
-          M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩) ∘ Matrix.of) =
-        (fun f : Fin (n κ + 1) → ZMod (q κ) => f ⟨0, Nat.succ_pos _⟩) ∘
-          (fun M : Fin (m κ) → Fin (n κ + 1) → ZMod (q κ) => M ⟨0, hm⟩) from rfl,
-      ← PMF.map_comp, Probability.PMF.uniformOfFintype_pi_map_eval,
-      Probability.PMF.uniformOfFintype_pi_map_eval]
-  have hpmf :
-      distinguishingGame (uniformEnsemble n m q κ) (normalZeroNoiseHeadDist κ) =
-        (PMF.uniformOfFintype (ZMod (q κ))).map (fun a => decide (a = 0)) := by
-    rw [distinguishingGame_eq_bind, uniformEnsemble]
-    simp only [pmf_norm, Function.comp_def]
-    calc
-      (PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)))).bind
-          (fun M => ProbComp.eval (normalZeroNoiseHeadDist κ (encMatrix (m κ) (n κ + 1) (q κ) M)))
-        = (PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)))).map
-            (fun M => decide (M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩ = 0)) := by
-          have hfn :
-              (fun M : Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)) =>
-                ProbComp.eval (normalZeroNoiseHeadDist κ (encMatrix (m κ) (n κ + 1) (q κ) M))) =
-                fun M => PMF.pure (decide (M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩ = 0)) := by
-            funext M
-            have hM := normalZeroNoiseHeadDist_encMatrix hm M (Nat.succ_pos _)
-            dsimp only [normalZeroNoiseHeadDist] at hM ⊢
-            rw [hM, ProbComp.eval_pure]
-          rw [hfn]
-          exact PMF.bind_pure_comp _ _
-      _ = ((PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)))).map
-            (fun M => M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩)).map (fun a => decide (a = 0)) := by
-          rw [PMF.map_comp]; rfl
-      _ = (PMF.uniformOfFintype (ZMod (q κ))).map (fun a => decide (a = 0)) := by
-          rw [hcoord]
-  have hev :
-      distinguishingGame (uniformEnsemble n m q κ) (normalZeroNoiseHeadDist κ) true =
-        ((1 / (q κ : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    rw [hpmf, PMF.map_apply, tsum_eq_single 0]
-    · simp only [decide_true, ↓reduceIte, PMF.uniformOfFintype_apply, ZMod.card, one_div]
-      rw [ENNReal.coe_inv (by exact_mod_cast hqp.ne')]
-      rfl
-    · intro a ha0
-      simp [ha0]
-  rw [Game.succProbability, hev, ENNReal.toNNReal_coe]
+    rw [← LWE.uniformOfFintype_augmentedMatrix, PMF.map_bind]
+    have h0 : (⟨0, Nat.succ_pos (n κ)⟩ : Fin (n κ + 1)) = 0 := rfl
+    simp only [PMF.map_comp, Function.comp_def, LWE.augmentedMatrix, h0, Fin.cons_zero,
+      PMF.bind_const]
+    exact Probability.PMF.uniformOfFintype_pi_map_eval
+      (π := fun _ : Fin (m κ) => ZMod (q κ)) ⟨0, hm⟩
+  rw [Game.succProbability_eq_iff_apply_true_eq, distinguishingGame_eq_bind, uniformEnsemble]
+  simp only [pmf_norm, Function.comp_def, normalZeroNoiseHeadDist_encMatrix κ hm _ (Nat.succ_pos _),
+    ProbComp.eval_pure]
+  rw [show (PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)))).bind
+        (fun M => PMF.pure (decide (M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩ = 0))) =
+      (PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)))).map
+        (fun M => decide (M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩ = 0)) from PMF.bind_pure_comp _ _,
+    show (fun M : Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (q κ)) =>
+        decide (M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩ = 0)) =
+      (fun a : ZMod (q κ) => decide (a = 0)) ∘ (fun M => M ⟨0, hm⟩ ⟨0, Nat.succ_pos _⟩) from rfl,
+    ← PMF.map_comp, hcoord, Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply,
+    ZMod.card, one_div]
+  exact (ENNReal.coe_inv (by exact_mod_cast hqp.ne')).symm
 
 /-- Exact `1 - 1 / q κ` distinguishing advantage of `normalZeroNoiseHeadDist` against noiseless
 normal-form LWE whenever `0 < m κ` (`1 - 1 / q κ ≥ 1 / 2` for every prime `q κ`). -/
@@ -476,9 +482,10 @@ theorem advantage_normalZeroNoiseHeadDist_eq (n m q : ℕ → ℕ) [∀ κ, Fact
     NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast,
     abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hinv_le))]
 
-/-- Finite-control noiseless normal-form decision refutation: a single `q`-independent polynomially
-bounded `ControlProfile` `B` refutes `Game.IndistinguishableWithin _ _ WithinDistinguisherControl ε`
-at every `(κ, m κ)` with `0 < m κ` and `ε κ B < 1 - 1 / (q κ : ℝ≥0)`. -/
+/-- Finite-control noiseless normal-form decision refutation: without requiring any
+computability assumption on `q`, a polynomially bounded `ControlProfile` `B` refutes
+`Game.IndistinguishableWithin _ _ WithinDistinguisherControl ε` at every `(κ, m κ)` with
+`0 < m κ` and `ε κ B < 1 - 1 / (q κ : ℝ≥0)`. -/
 theorem exists_controlProfile_not_normalDecision_indistinguishableWithin_zeroNoise
     (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))] :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
@@ -496,7 +503,7 @@ theorem exists_controlProfile_not_normalDecision_indistinguishableWithin_zeroNoi
       (lt_of_lt_of_le hlt (le_of_eq (advantage_normalZeroNoiseHeadDist_eq n m q hm).symm))⟩
 
 /-- Unconditional asymptotic refutation of noiseless normal-form decision LWE whenever at least one
-sample is present (`0 < m κ`). -/
+sample is present for every `κ` (`hm : ∀ κ, 0 < m κ`). -/
 theorem not_computationallyIndistinguishable_normalDecision_zeroNoise (n m q : ℕ → ℕ)
     [∀ κ, Fact (Nat.Prime (q κ))] (hm : ∀ κ, 0 < m κ) :
     ¬ ComputationallyIndistinguishable
@@ -543,18 +550,14 @@ theorem succProbability_searchGameErrorSecret_zeroNoise_zeroGuess_eq_one (n m q 
     (κ : ℕ) [Fact (Nat.Prime (q κ))] :
     Game.succProbability
       (searchGameErrorSecret (n κ) (m κ) (q κ) (PMF.pure 0) (normalZeroSecretGuess n κ)) = 1 := by
-  have hgame :
-      searchGameErrorSecret (n κ) (m κ) (q κ) (PMF.pure 0) (normalZeroSecretGuess n κ) =
-        PMF.pure true := by
-    simp only [searchGameErrorSecret, normalZeroSecretGuess,
-      normalZeroSecretGuess_eq_encZModVec (n κ) (q κ),
-      ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun s hs =>
-      PMF.bind_eq_pure_of_forall_mem_support fun A _ =>
-        PMF.bind_eq_pure_of_forall_mem_support fun e _ => ?_
-    simp [eq_zero_of_mem_support_pi_pure hs]
-  rw [Game.succProbability, hgame, PMF.pure_apply]
-  simp
+  rw [Game.succProbability_eq_one_iff]
+  simp only [searchGameErrorSecret, normalZeroSecretGuess,
+    normalZeroSecretGuess_eq_encZModVec (n κ) (q κ),
+    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun s hs =>
+    PMF.bind_eq_pure_of_forall_mem_support fun A _ =>
+      PMF.bind_eq_pure_of_forall_mem_support fun e _ => ?_
+  simp [eq_zero_of_mem_support_pi_pure hs]
 
 /-- Under uniform noise `PMF.uniformOfFintype (ZMod (q κ))`, `normalZeroSecretGuess n` wins
 `searchGameErrorSecret` with exact probability `1 / (q κ : ℝ≥0) ^ (n κ)` (giving `1` at `n κ = 0`
@@ -566,23 +569,16 @@ theorem succProbability_searchGameErrorSecret_uniformNoise_zeroGuess_eq (n m q :
         (normalZeroSecretGuess n κ)) =
       1 / (q κ : ℝ≥0) ^ (n κ) := by
   have hqp : 0 < q κ := (Fact.out : Nat.Prime (q κ)).pos
-  have hev :
-      searchGameErrorSecret (n κ) (m κ) (q κ) (PMF.uniformOfFintype (ZMod (q κ)))
-          (normalZeroSecretGuess n κ) true =
-        ((1 / (q κ : ℝ≥0) ^ (n κ) : ℝ≥0) : ℝ≥0∞) := by
-    simp only [searchGameErrorSecret, normalZeroSecretGuess,
-      normalZeroSecretGuess_eq_encZModVec (n κ) (q κ),
-      ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-      PMF.bind_const, PMF.pi_uniformOfFintype, PMF.bind_apply, PMF.pure_apply,
-      PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card]
-    rw [tsum_eq_single (0 : Fin (n κ) → ZMod (q κ))]
-    · simp only [decide_true, ↓reduceIte, mul_one, one_div]
-      rw [ENNReal.coe_inv (pow_ne_zero _ (by exact_mod_cast hqp.ne'))]
-      push_cast
-      rfl
-    · intro s hs0
-      simp [(encZModVec (n κ) (q κ)).injective.eq_iff, hs0.symm]
-  rw [Game.succProbability, hev, ENNReal.toNNReal_coe]
+  rw [Game.succProbability_eq_iff_apply_true_eq]
+  simp only [searchGameErrorSecret, normalZeroSecretGuess,
+    normalZeroSecretGuess_eq_encZModVec (n κ) (q κ),
+    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+    PMF.bind_const, PMF.pi_uniformOfFintype, (encZModVec (n κ) (q κ)).injective.eq_iff,
+    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, Fintype.card_fun, Fintype.card_fin,
+    ZMod.card, one_div]
+  rw [ENNReal.coe_inv (pow_ne_zero _ (by exact_mod_cast hqp.ne'))]
+  push_cast
+  rfl
 
 /-- Finite-control noiseless normal-form search refutation: whenever `n` is computable in unary
 polynomial time, a single polynomially bounded `ControlProfile` `B` refutes
