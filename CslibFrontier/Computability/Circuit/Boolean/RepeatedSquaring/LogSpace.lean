@@ -113,10 +113,9 @@ theorem computableInLogSpace_iterate_squareGateList
       (listCons (pair hop (map_range hN₂ (hoperand n₃ r₃ o₃ k₃))) (const []))
   have hcells : ComputableInLogSpace (fun p : ℕ × ℕ => cells p.1 p.2) enc₁
       (encList gateEncoding) :=
-    (listFlatten gateEncoding).comp'
-      (map_range (unaryMul (hN.comp' n₁) (hN.comp' n₁)) hblock)
+    (unaryMul (hN.comp' n₁) (hN.comp' n₁)).flatMap_range_of_logSpace hblock
   have hgates : ComputableInLogSpace gates encUnary (encList gateEncoding) :=
-    (listFlatten gateEncoding).comp' (map_range hr hcells)
+    hr.flatMap_range_of_logSpace hcells
   apply hgates.congr_fun
   intro n
   simp only [gates, cells, block, andGate, operand, List.flatMap, List.map_range_eq_ofFn,
