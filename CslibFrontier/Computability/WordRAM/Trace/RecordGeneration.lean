@@ -9,13 +9,16 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
-public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
+-- Keep width, rowPin, addrPin, wordPin, initPin, rowCheck and payloadPin private while
+-- compiling adjacentCheck and traceCheck here, so AdjacentCircuit needs no PolyTime imports.
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Sorting.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Comparison.KeyEncoding
 import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+-- The timestamp offset uses the polynomial-time rule for binary addition.
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Generating the sorting records of the public memory checker
@@ -26,8 +29,10 @@ a finite advice table by public writes makes its values available to later reads
 
 ## Main definitions
 
-* `readProbe` decodes a public row. `recordSources` and `routedProbe` supply the
-  address, timestamp, data and initial bits to `rawTraceCheck`.
+* `readProbe` decodes a public row. `recordSources` wires the address, timestamp, data and
+  initial bits of every row into `rawTraceCheck`.
+* `routedProbe` gives the same layout for one row. `routedProbe_apply` describes each
+  resulting bit in terms of `rawBit` and the timestamp.
 
 ## Main results
 
@@ -43,54 +48,6 @@ a finite advice table by public writes makes its values available to later reads
 -/
 
 public section
-
-namespace Cslib.Circuits.Boolean
-
-open Turing.MultiTapeTM
-
-private theorem and_toCircuit_eq {n : ℕ} (f g : Formula signature n) :
-    (f.and g).toCircuit =
-      (Circuit.oneGate (σ := signature) .and id).comp (f.toCircuit.append g.toCircuit) := by
-  apply Circuit.code_injective
-  simp only [Formula.and, Formula.toCircuit, Circuit.code_comp, Circuit.code_append,
-    Circuit.code_pi, List.ofFn_succ, Matrix.cons_val_zero, Matrix.cons_val_succ, List.ofFn_zero]
-  congr 1
-  have hs : Circuit.shiftCodeWire n 0 = id := by funext i; simp [Circuit.shiftCodeWire]
-  simp [Circuit.appendCodes, Circuit.appendCode, hs]
-
-/-- Compilation of a formula conjunction uses a balanced circuit of binary AND gates. -/
-theorem andList_toCircuit_eq {n : ℕ} (fs : List (Formula signature n)) :
-    (Formula.andList fs).toCircuit =
-      Circuit.balanced (Circuit.oneGate (σ := signature) .and id) (Formula.const true).toCircuit
-        (fs.map Formula.toCircuit) := by
-  unfold Formula.andList Formula.balanced Circuit.balanced
-  change (fs.balancedFold Formula.and (Formula.const true) id).toCircuit = _
-  rw [List.balancedFold_hom Formula.toCircuit
-    (op' := fun a b => (Circuit.oneGate (σ := signature) .and id).comp (a.append b))
-    and_toCircuit_eq]
-  induction fs using List.balancedFold.induct with
-  | case1 => simp only [List.map_nil, List.balancedFold_nil]
-  | case2 f => simp only [List.map_cons, List.map_nil, List.balancedFold_singleton,
-      Function.comp_apply, id_eq]
-  | case3 f g fs ihl ihr =>
-    rw [List.balancedFold_of_two_le (l := f :: g :: fs) (by simp),
-      List.balancedFold_of_two_le (l := (f :: g :: fs).map Formula.toCircuit) (by simp)]
-    simp only [List.length_map, ← List.map_take, ← List.map_drop]
-    rw [ihl, ihr]
-
-/-- Emit the exact balanced conjunction of a list of scalar formula codes. -/
-private theorem computableInPolyTime_code_andList_toCircuit {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {fs : (a : α) → List (Formula signature (n a))}
-    (hn : ComputableInPolyTime n enc encNat)
-    (hf : ComputableInPolyTime (fun a => (fs a).map (fun f => f.toCircuit.code))
-      enc (encList encCode)) :
-    ComputableInPolyTime (fun a => (Formula.andList (fs a)).toCircuit.code) enc encCode := by
-  simp only [andList_toCircuit_eq]
-  exact Circuit.computableInPolyTime_code_balanced hn (ComputableInPolyTime.const _)
-    (computableInPolyTime_code_const_toCircuit true hn)
-    (by simpa only [List.map_map, Function.comp_def] using hf)
-
-end Cslib.Circuits.Boolean
 
 namespace Cslib.WordRAM.Probe
 
@@ -109,8 +66,8 @@ private theorem fieldPin_uniform {α : Type} {enc : α ↪ List Bool} {n k r pos
   have hx := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
   have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
   simp only [hs]
-  exact unary_to_binary.comp
-    (unary_add' (unary_add' hi (hb.comp hx)) (unary_mul' (hr.comp hx) (hp.comp hx)))
+  apply unary_to_binary.comp
+  polytime
 
 private theorem rowCheck_uniform {α : Type} {enc : α ↪ List Bool} {n a w : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (ha : ComputableInPolyTime a enc encUnary)
@@ -176,7 +133,7 @@ theorem adjacentCheck_uniform {α : Type} {enc : α ↪ List Bool} {n a w : α �
       enc encCode := by
   unfold adjacentCheck
   apply computableInPolyTime_code_andList_toCircuit
-    (unary_to_binary.comp (unary_mul' hn (unary_add' (unary_add' ha (unary_add' hw hw)) (const 1))))
+  · polytime
   simpa only [List.map_ofFn, Function.comp_def] using
     Circuit.computableInPolyTime_ofFn_unary hn (rowCheck_uniform hn ha hw)
 
@@ -185,13 +142,12 @@ private theorem payloadPin_val (d k r : ℕ) (i : Fin (2 ^ d * r)) :
 
 /-- Generate the exact address/time sorter and adjacency checker from unary dimensions. -/
 theorem traceCheck_uniform {α : Type} {enc : α ↪ List Bool} {d a w : α → ℕ}
-    (hd : ComputableInPolyTime d enc encUnary)
     (hn : ComputableInPolyTime (fun x => arity (d x)) enc encUnary)
     (ha : ComputableInPolyTime a enc encUnary) (hw : ComputableInPolyTime w enc encUnary) :
     ComputableInPolyTime (fun x => (traceCheck (d x) (a x) (w x)).code) enc encCode := by
   have hpower : ComputableInPolyTime (fun x => 2 ^ d x) enc encUnary := by
     simpa only [arity_eq_two_pow] using hn
-  have hk := unary_add' ha hd
+  have hk := unary_add' ha (bitonicSortTraceCircuit.depth_uniform hn)
   have hr := unary_add' (unary_add' ha (unary_add' hw hw)) (const 1)
   have hrow := unary_add' hk hr
   have hb := unary_to_binary.comp (unary_mul' hn hrow)
@@ -312,6 +268,23 @@ theorem keyedRow_readProbe (d a w : ℕ) (i : Fin (2 ^ d)) (b : BitString ((a + 
 @[expose] def rawBit (a w : ℕ) (b : BitString ((a + w) + 1)) (j : ℕ) : Bool :=
   if h : j < (a + w) + 1 then b ⟨j, h⟩ else false
 
+private theorem routedRow_apply {α : Type} {d : ℕ} (a w : ℕ) (i : Fin (2 ^ d))
+    (raw : ℕ → α) (fixed : Bool → α) (j : Fin (routedWidth d a w)) :
+    rowFields (raw 0) (fun x : Fin a => raw (x.val + 1)) (fixed ∘ highBits d i.val)
+        (fun x : Fin w => raw (a + x.val + 1)) (fun _ => fixed false) j =
+      if j.val < a then raw (j.val + 1)
+      else if j.val < a + d then fixed (i.val.testBit (d - (j.val - a + 1)))
+      else if j.val - (a + d) < rawWidth a w then raw (j.val - (a + d))
+      else fixed false := by
+  refine Fin.addCases (fun k => Fin.addCases (fun x => ?_) (fun x => ?_) k)
+    (fun k => Fin.cases ?_ (fun x => Fin.addCases (fun v => ?_)
+      (fun v => Fin.addCases (fun y => ?_) (fun y => ?_) v) x) k) j
+  all_goals
+    simp only [rowFields, Fin.append_left, Fin.append_right, Fin.cons_zero, Fin.cons_succ,
+      Fin.val_castAdd, Fin.val_natAdd, Fin.val_zero, Fin.val_succ, Function.comp_apply,
+      highBits_apply_testBit i.isLt, Fin.val_rev, rawWidth]
+    split_ifs <;> first | omega | simp
+
 /-- Address, timestamp, duplicated probe and blank memory in their physical scalar order. -/
 theorem routedProbe_apply (d a w : ℕ) (i : Fin (2 ^ d)) (b : BitString ((a + w) + 1))
     (j : Fin ((a + d) + ((a + (w + w)) + 1))) :
@@ -320,36 +293,17 @@ theorem routedProbe_apply (d a w : ℕ) (i : Fin (2 ^ d)) (b : BitString ((a + w
       else if j.val < a + d then i.val.testBit (a + d - (j.val + 1))
       else if j.val < (a + d) + (a + w + 1) then rawBit a w b (j.val - (a + d))
       else false := by
-  refine Fin.addCases (fun k => Fin.addCases (fun x => ?_) (fun x => ?_) k)
-    (fun k => Fin.cases ?_ (fun x => Fin.addCases (fun v => ?_)
-      (fun v => Fin.addCases (fun y => ?_) (fun y => ?_) v) x) k) j
-  all_goals simp only [routedProbe, rowFields, Fin.append_left, Fin.append_right, Fin.cons_zero,
-    Fin.cons_succ, Fin.val_castAdd, Fin.val_natAdd, Fin.val_zero, Fin.val_succ]
-  · rw [ite_eq_left x.isLt]
-    simp only [rawBit, show 1 + x.val < a + w + 1 by omega, ↓reduceDIte]
-    congr 1
-    apply Fin.ext
-    simp only [Fin.val_succ, Fin.val_castAdd, Nat.add_comm]
-  · have hx := x.isLt
-    rw [ite_eq_right (by omega), ite_eq_left (by omega), highBits_apply_testBit i.isLt]
-    congr 1
-    change d - (x.val + 1) = _
-    omega
-  · change b 0 = (if a + d < a then _ else if a + d < a + d then _ else
-      if a + d < a + d + (a + w + 1) then rawBit a w b (a + d - (a + d)) else false)
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega), Nat.sub_self]
-    simp only [rawBit, show 0 < a + w + 1 by omega, ↓reduceDIte, Fin.mk_zero']
-  · have hv := v.isLt
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
-    simp only [Nat.add_sub_cancel_left, rawBit, show v.val + 1 < a + w + 1 by omega,
-      ↓reduceDIte]
-    exact congrArg b (Fin.ext rfl)
-  · have hy := y.isLt
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
-    simp only [Nat.add_sub_cancel_left, rawBit, show a + y.val + 1 < a + w + 1 by omega,
-      ↓reduceDIte]
-    exact congrArg b (Fin.ext rfl)
-  · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+  have hraw (x : Fin (rawWidth a w)) : rawBit a w b x.val = b x := by
+    simp [rawBit, x.isLt]
+  have h := routedRow_apply a w i (rawBit a w b) id j
+  have ha (x : Fin a) : rawBit a w b (x.val + 1) = b (Fin.succ (Fin.castAdd w x)) :=
+    hraw (Fin.succ (Fin.castAdd w x))
+  have hw (x : Fin w) : rawBit a w b (a + x.val + 1) = b (Fin.succ (Fin.natAdd a x)) :=
+    hraw (Fin.succ (Fin.natAdd a x))
+  simp only [ha, hw, show rawBit a w b 0 = b 0 from hraw 0, id_eq, Function.id_comp] at h
+  rw [routedProbe, h]
+  unfold rawWidth
+  split_ifs <;> first | rfl | omega | (congr 1; omega)
 
 /-- Record generation produces exactly the input expected by the sorting and adjacency
 checker on every raw assignment, including zero-width addresses or words. -/
@@ -359,16 +313,8 @@ theorem substitute_recordSources (d a w : ℕ) (x : BitString (2 ^ d * ((a + w) 
   have hrow (i : Fin (2 ^ d)) : (fun v : Fin (2 ^ d * rawWidth a w) ⊕ Bool => v.elim x id) ∘
       rowSources d a w i = keyedRow a rows (memoryRow a w (fun _ => 0) ∘ rows) i := by
     let b := BitString.block x i
-    have ha : (rows i).address = (readHigh (fun j => b (Fin.succ (Fin.castAdd w j))) : ℕ) :=
-      readProbe_address a w b
-    have hv : (rows i).value = (readHigh (fun j => b (Fin.succ (Fin.natAdd a j))) : ℕ) :=
-      readProbe_value a w b
-    have hw := readProbe_isWrite a w b
-    change (rows i).isWrite = b 0 at hw
     rw [rowSources, comp_rowFields]
-    simp only [keyedRow, timeKey, Function.comp_apply, memoryRow, hw, ha, hv,
-      highBits_packed (readHigh _).isLt i.isLt, highBits_readHigh, highBits_zero, rowFields]
-    rfl
+    exact (keyedRow_readProbe d a w i b).symm
   funext j
   obtain ⟨⟨r, s⟩, rfl⟩ := finProdFinEquiv.surjective j
   have hbit {n u : ℕ} {α : Type} (vals : Fin n → Fin u → α) (i : Fin n) (b : Fin u) :
@@ -416,75 +362,56 @@ private theorem routedWire_eq {n d a w : ℕ} (ρ : Fin (2 ^ d * rawWidth a w) �
       routedWire d a w n (i.val / routedWidth d a w) (i.val % routedWidth d a w)
         (List.ofFn fun j => ((substituteCircuit ρ).outputs j).toNat) := by
   obtain ⟨⟨row, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-  have hd : (finProdFinEquiv (row,bit)).val / routedWidth d a w = row.val :=
-    congrArg (fun p : Fin (arity d) × Fin (routedWidth d a w) => p.1.val)
-      (finProdFinEquiv.symm_apply_apply (row,bit))
-  have hm : (finProdFinEquiv (row,bit)).val % routedWidth d a w = bit.val :=
-    congrArg (fun p : Fin (arity d) × Fin (routedWidth d a w) => p.2.val)
-      (finProdFinEquiv.symm_apply_apply (row,bit))
+  have hpair := finProdFinEquiv.symm_apply_apply (row, bit)
+  have hd : (finProdFinEquiv (row, bit)).val / routedWidth d a w = row.val :=
+    congrArg (fun p => p.1.val) hpair
+  have hm : (finProdFinEquiv (row, bit)).val % routedWidth d a w = bit.val :=
+    congrArg (fun p => p.2.val) hpair
   let route := finArityEquiv d row
   have hget (j : Fin (rawWidth a w)) :
       (List.ofFn fun i => ((substituteCircuit ρ).outputs i).toNat).getD
         (j.val + rawWidth a w * row.val) 0 =
       (ρ (finProdFinEquiv (route, j))).elim Fin.val (fun b => n + if b then 1 else 0) := by
-    have hj : j.val + rawWidth a w * row.val = (finProdFinEquiv (route,j)).val := rfl
+    have hj : j.val + rawWidth a w * row.val = (finProdFinEquiv (route, j)).val := rfl
     rw [hj, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
     rw [dite_eq_left (finProdFinEquiv (route, j)).isLt, Option.getD_some]
     exact toNat_outputs_substituteCircuit ρ _
   rw [toNat_outputs_substituteCircuit, hd, hm]
   simp only [recordSources, BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply,
     Function.comp_apply]
-  change ((rowSources d a w route bit).elim ρ Sum.inr).elim _ _ = _
-  refine Fin.addCases (fun key => ?_) (fun payload => ?_) bit
-  · refine Fin.addCases (fun addr => ?_) (fun time => ?_) key
-    · simpa [rowSources, rowFields, routedWire, addr.isLt] using
-        (hget (Fin.succ (Fin.castAdd w addr))).symm
-    · have hlt : a + time.val < a + d := by omega
-      have hbit : highBits d row.val time = row.val.testBit time.rev :=
-        highBits_apply_testBit route.isLt time
-      have hr : (finArityEquiv d row).val = row.val := rfl
-      simp [rowSources, rowFields, routedWire, hlt, hbit, route, hr, -Fin.natAdd_eq_addNat]
-  · have hna (j : ℕ) : ¬a + d + j < a := by omega
-    refine Fin.cases ?_ (fun part => ?_) payload
-    · simpa [rowSources, rowFields, routedWire] using (hget 0).symm
-    · refine Fin.addCases (fun addr => ?_) (Fin.addCases (fun word => ?_) (fun init => ?_)) part
-      · have hlt : addr.val + 1 < (a + w) + 1 := by omega
-        simpa [rowSources, rowFields, routedWire, hlt, hna, -Fin.natAdd_eq_addNat] using
-          (hget (Fin.succ (Fin.castAdd w addr))).symm
-      · have hlt : a + word.val + 1 < (a + w) + 1 := by omega
-        simpa [rowSources, rowFields, routedWire, hlt, hna, -Fin.natAdd_eq_addNat] using
-          (hget (Fin.succ (Fin.natAdd a word))).symm
-      · have hlt : ¬a + (w + init.val) + 1 < (a + w) + 1 := by omega
-        simp [rowSources, rowFields, routedWire, hlt, hna, -Fin.natAdd_eq_addNat]
+  let output := fun u : Fin (2 ^ d * rawWidth a w) ⊕ Bool =>
+    (u.elim ρ Sum.inr).elim Fin.val (fun b => n + if b then 1 else 0)
+  change (output ∘ rowSources d a w route) bit = _
+  rw [rowSources, comp_rowFields]
+  have h := routedRow_apply a w route
+    (fun j => (List.ofFn fun i => ((substituteCircuit ρ).outputs i).toNat).getD
+      (j + rawWidth a w * row.val) 0)
+    (fun b => n + if b then 1 else 0) bit
+  convert h using 1
+  · apply congrFun
+    congr 1
+    · exact (hget 0).symm
+    · exact funext fun j => (hget (Fin.succ (Fin.castAdd w j))).symm
+    · exact funext fun j => (hget (Fin.succ (Fin.natAdd a j))).symm
+  · rfl
 
 private theorem routedWire_uniform {α : Type} {enc : α ↪ List Bool}
     {d a w input row bit : α → ℕ} {raw : α → List ℕ}
     (hd : ComputableInPolyTime d enc encUnary) (ha : ComputableInPolyTime a enc encUnary)
-    (hw : ComputableInPolyTime w enc encUnary) (hn : ComputableInPolyTime input enc encUnary)
+    (hw : ComputableInPolyTime w enc encUnary) (hn : ComputableInPolyTime input enc encNat)
     (hr : ComputableInPolyTime row enc encUnary) (hb : ComputableInPolyTime bit enc encUnary)
     (hraw : ComputableInPolyTime raw enc (encList encNat)) :
     ComputableInPolyTime (fun x => routedWire (d x) (a x) (w x) (input x) (row x) (bit x) (raw x))
       enc encNat := by
-  let stride := unary_add' (unary_add' ha hw) (const 1)
-  let start := unary_mul' stride hr
-  have rawRef {j : α → ℕ} (hj : ComputableInPolyTime j enc encUnary) :=
-    listGetDWithInput hraw (unary_add' hj start) 0
-  let k := unary_add' ha hd
-  let payload := unary_sub' hb k
-  let fixed := binary_testBit (unary_to_binary.comp hr)
-    (unary_sub' hd (unary_add' (unary_sub' hb ha) (const 1)))
-  unfold routedWire
-  exact ite_decide (unary_lt' hb ha) (rawRef (unary_add' hb (const 1)))
-    (ite_decide (unary_lt' hb k)
-      (unary_to_binary.comp (unary_add' hn (fixed.ite' (const 1) (const 0))))
-      (ite_decide (unary_lt' payload stride) (rawRef payload) (unary_to_binary.comp hn)))
+  polytime [routedWire, rawWidth]
 
 /-- Generate the memory record wiring composed with an input substitution. The input
-substitution supplies its raw- or constant-wire reference for each chronological probe bit. -/
+substitution supplies its raw- or constant-wire reference for each chronological probe bit.
+Only the row count and field widths are unary. The outer input width is binary. -/
 theorem recordSubstitution_uniform {α : Type} {enc : α ↪ List Bool} {d a w n : α → ℕ}
     {ρ : (x : α) → Fin (2 ^ d x * ((a x + w x) + 1)) → Fin (n x) ⊕ Bool}
-    (hd : ComputableInPolyTime d enc encUnary) (ha : ComputableInPolyTime a enc encUnary)
-    (hw : ComputableInPolyTime w enc encUnary) (hn : ComputableInPolyTime n enc encUnary)
+    (ha : ComputableInPolyTime a enc encUnary)
+    (hw : ComputableInPolyTime w enc encUnary) (hn : ComputableInPolyTime n enc encNat)
     (hrows : ComputableInPolyTime (fun x => arity (d x)) enc encUnary)
     (hρ : ComputableInPolyTime
       (fun q : Σ x, Fin (2 ^ d x * ((a x + w x) + 1)) =>
@@ -492,6 +419,7 @@ theorem recordSubstitution_uniform {α : Type} {enc : α ↪ List Bool} {d a w n
       (Circuit.encWithFinUnary enc (fun x => 2 ^ d x * ((a x + w x) + 1))) encNat) :
     ComputableInPolyTime (fun x => (substituteCircuit
       (fun j => (recordSources (d x) (a x) (w x) j).elim (ρ x) Sum.inr)).code) enc encCode := by
+  have hd := bitonicSortTraceCircuit.depth_uniform hrows
   let stride := unary_add' (unary_add' ha hd)
     (unary_add' (unary_add' ha (unary_add' hw hw)) (const 1))
   have hpow : ComputableInPolyTime (fun x => 2 ^ d x) enc encUnary := by
@@ -510,7 +438,7 @@ theorem recordSubstitution_uniform {α : Type} {enc : α ↪ List Bool} {d a w n
 
 /-- Generate the native memory checker with raw probes and blank initial memory. -/
 theorem rawTraceCheck_uniform {α : Type} {enc : α ↪ List Bool} {d a w : α → ℕ}
-    (hd : ComputableInPolyTime d enc encUnary) (ha : ComputableInPolyTime a enc encUnary)
+    (ha : ComputableInPolyTime a enc encUnary)
     (hw : ComputableInPolyTime w enc encUnary)
     (hrows : ComputableInPolyTime (fun x => arity (d x)) enc encUnary) :
     ComputableInPolyTime (fun x => (rawTraceCheck (d x) (a x) (w x)).code) enc encCode := by
@@ -526,13 +454,14 @@ theorem rawTraceCheck_uniform {α : Type} {enc : α ↪ List Bool} {d a w : α �
     exact Circuit.computableInPolyTime_withFinUnary_val_binary id'
   unfold rawTraceCheck
   apply Circuit.computableInPolyTime_code_comp (unary_to_binary.comp hn)
-    (traceCheck_uniform hd hrows ha hw)
+    (traceCheck_uniform hrows ha hw)
   have hρeq (x : α) :
       (fun j => (recordSources (d x) (a x) (w x) j).elim Sum.inl Sum.inr) =
         recordSources (d x) (a x) (w x) := by
     funext j
     cases recordSources (d x) (a x) (w x) j <;> rfl
-  simpa only [hρeq] using recordSubstitution_uniform (ρ := fun _ => Sum.inl) hd ha hw hn hrows hρ
+  simpa only [hρeq] using
+    recordSubstitution_uniform (ρ := fun _ => Sum.inl) ha hw (unary_to_binary.comp hn) hrows hρ
 
 open Circuits.Frontier
 
