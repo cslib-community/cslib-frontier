@@ -518,7 +518,10 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
           (glue (blockEmb 1 (by decide : 1 + 2 ≤ 5)) z (inputState 5 [b])) ∈ accepting 5
         then ‖Φ.ofLp z‖ ^ 2 else 0)]
   cases b
-  · simp [mem_accepting_qmaTail, ofCodes_two_hadamards_tensorState]
+  · simp [mem_accepting_qmaTail]
+    dsimp only [Φ]
+    rw [ofCodes_two_hadamards_tensorState]
+    simp
   · simp [mem_accepting_qmaTail]
 
 private theorem acceptProb_qmaAdviceVerifier_false_ketMinus :
