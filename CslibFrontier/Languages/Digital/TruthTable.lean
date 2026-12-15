@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Digital.Lanes
 import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import Mathlib.Data.List.GetD
 
 /-!
@@ -31,9 +32,9 @@ list of gates closed under operands down to the stable signals
 
 **Soundness** (`Cslib.Digital.Netlist.testBit_truthTable`): for a well-formed netlist and a closed
 cone, bit `a < 2 ^ n` of the table of a signal of the cone (or a stable signal) is its value in
-the cycle whose stable signals are given by `a` on `S` and by `c` elsewhere. Two signals have the
-same function of the variables exactly when their tables are equal, which the kernel checks by
-comparing two natural numbers. The construction is generic in the netlist, the variables and the
+the cycle whose stable signals are given by `a` on `S` and by `c` elsewhere. So two signals whose
+tables are equal have the same function of the variables, which the kernel checks by comparing two
+natural numbers. The construction is generic in the netlist, the variables and the
 valuation.
 
 ## Main definitions
@@ -51,8 +52,6 @@ valuation.
 
 namespace Cslib.Digital.Netlist
 
-open Cslib.Circuits (evalCode)
-
 /-- **The table of variable `p` over `n` variables**: bit `a` is bit `p` of `a`, for `a < 2 ^ n`.
 Built by doubling: a table over `n + 1` variables is the table over `n` variables twice (for
 `p < n`), or `2 ^ n` zeros followed by `2 ^ n` ones (for `p = n`). -/
@@ -60,17 +59,6 @@ def varWord : ℕ → ℕ → ℕ
   | 0, _ => 0
   | n + 1, p => if p < n then varWord n p ||| (varWord n p <<< 2 ^ n)
       else if p = n then (2 ^ 2 ^ n - 1) <<< 2 ^ n else 0
-
-/-- Bit `a` of a word below `2 ^ 2 ^ n`, shifted up by `2 ^ n` and merged with another such word. -/
-private theorem testBit_or_shiftLeft_two_pow {w v n a : ℕ} (hw : w < 2 ^ 2 ^ n) :
-    (w ||| v <<< 2 ^ n).testBit a =
-      if a < 2 ^ n then w.testBit a else v.testBit (a - 2 ^ n) := by
-  rw [Nat.testBit_or, Nat.testBit_shiftLeft]
-  split_ifs with h
-  · simp [show ¬ a ≥ 2 ^ n by omega]
-  · have : w.testBit a = false :=
-      Nat.testBit_lt_two_pow (lt_of_lt_of_le hw (Nat.pow_le_pow_right (by omega) (by omega)))
-    simp [this, show a ≥ 2 ^ n by omega]
 
 /-- `varWord n p` has at most `2 ^ n` bits. -/
 theorem varWord_lt (n p : ℕ) : varWord n p < 2 ^ 2 ^ n := by
@@ -101,7 +89,7 @@ theorem testBit_varWord (n p a : ℕ) :
   | succ n ih =>
     unfold varWord
     split_ifs with hp hpn
-    · rw [testBit_or_shiftLeft_two_pow (varWord_lt n p), ih, ih]
+    · rw [Nat.testBit_or_shiftLeft (varWord_lt n p), ih, ih]
       split_ifs with ha
       · simp [ha, show a < 2 ^ (n + 1) by rw [Nat.pow_succ]; omega]
       · have hsub : (a - 2 ^ n).testBit p = a.testBit p := by

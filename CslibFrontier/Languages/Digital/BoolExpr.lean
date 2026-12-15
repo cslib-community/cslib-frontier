@@ -84,19 +84,31 @@ end BoolExpr
 
 namespace Netlist
 
+/-- The assignment `a` of the variables `S` reads only bits below `|S|` of `a`. -/
+private theorem stableAssign_mod_two_pow (S : List ℕ) (c : ℕ → Bool) (a : ℕ) :
+    stableAssign S c (a % 2 ^ S.length) = stableAssign S c a := by
+  funext k
+  unfold stableAssign
+  split
+  · next p hp =>
+    rw [Nat.testBit_mod_two_pow, decide_eq_true (List.idxOf?_eq_some_iff.1 hp).1, Bool.true_and]
+  · rfl
+
 /-- **A signal equals a model expression** wherever their truth tables are equal: for a well-formed
 netlist, a closed cone, and a signal of it (or a stable signal) whose table over the variables `S`
 with the valuation `c` is the word of the expression `e`, the signal's value in the cycle given by
-an assignment `a < 2 ^ |S|` is `e` evaluated on that cycle's stable signals. -/
+any assignment `a` (bit `p` of `a` being the value of `S[p]`) is `e` evaluated on that cycle's
+stable signals. -/
 theorem getD_signals_eq_eval_of_truthTable_eq {N : Netlist} (hN : N.WellFormed = true)
     {S : List ℕ} {c : ℕ → Bool} {cone : List ℕ} (hc : N.coneClosed [] cone = true) {j : ℕ}
     (hj : j < N.inputs + N.regs ∨ j ∈ cone) {e : BoolExpr}
-    (h : N.truthTable S c cone j = e.evalWord (2 ^ S.length) (stableWord S.length S c)) {a : ℕ}
-    (ha : a < 2 ^ S.length) :
+    (h : N.truthTable S c cone j = e.evalWord (2 ^ S.length) (stableWord S.length S c)) (a : ℕ) :
     (N.signals (fun i : Fin N.inputs => stableAssign S c a i)
       (fun r : Fin N.regs => stableAssign S c a (N.inputs + r))).getD j false =
         e.eval (stableAssign S c a) := by
-  rw [← testBit_truthTable hN S c hc hj ha, h, BoolExpr.testBit_evalWord ha]
+  have ha : a % 2 ^ S.length < 2 ^ S.length := Nat.mod_lt _ (Nat.two_pow_pos _)
+  rw [← stableAssign_mod_two_pow S c a, ← testBit_truthTable hN S c hc hj ha, h,
+    BoolExpr.testBit_evalWord ha]
   congr 1
   funext k
   exact testBit_stableWord S c k ha
@@ -107,15 +119,15 @@ theorem getD_signals_eq_eval_of_truthTable_eq {N : Netlist} (hN : N.WellFormed =
 private def xorGate : Netlist := ⟨2, [], [(.xor, [0, 1])]⟩
 
 /-- The `XOR` gate is the expression `x₀ ⊕ x₁` over the variables `S = [0, 1]`: the kernel compares
-its truth table on the cone `[2]` with the expression's word, and every assignment `a < 4` of the
-two inputs follows. -/
-private example {a : ℕ} (ha : a < 2 ^ 2) :
+its truth table on the cone `[2]` with the expression's word, and every assignment `a` of the two
+inputs follows. -/
+private example (a : ℕ) :
     let σ := stableAssign [0, 1] (fun _ => false) a
     (xorGate.signals (fun i : Fin xorGate.inputs => σ i)
       (fun r : Fin xorGate.regs => σ (xorGate.inputs + r))).getD 2 false =
         (BoolExpr.xor (.var 0) (.var 1)).eval σ :=
   getD_signals_eq_eval_of_truthTable_eq (by decide) (cone := [2]) (by decide) (.inr (by decide))
-    (by decide +kernel) ha
+    (by decide +kernel) a
 
 end Netlist
 
