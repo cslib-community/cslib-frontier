@@ -86,14 +86,16 @@ refutations across all three protocol layers of
   `succWithin_acceptanceGame_equalPlaintextsProb_parallelRepetition`,
   `not_succWithin_acceptanceGame_equalPlaintextsProb_lt`: interactive `equalPlaintextsProbFamily`
   concrete SHVZK, parallel soundness, and tightness.
+* `Cslib.Crypto.Protocols.SigmaProtocol`:
+  `fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_withinQueries`,
+  `fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_queryBounded`: query-bounded
+  ROM adaptive false-statement soundness for `equalPlaintexts`.
 * `Cslib.Crypto.PrimeOrderGroupFamily`:
   `fiatShamirNIZK_zk_equalPlaintextsProb_withinQueries`,
   `fiatShamirNIZK_zk_equalPlaintextsProb_queryBounded`,
   `fiatShamirNIZK_falseStatementSoundness_equalPlaintextsProb_parallelRepetition_withinQueries`,
-  `fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_withinQueries`,
-  `fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_queryBounded`,
-  `not_fiatShamirNIZK_falseStatementSoundness_lt`: query-bounded ROM Fiat–Shamir NIZK steps and
-  zero-query tightness.
+  `not_fiatShamirNIZK_falseStatementSoundness_lt`: query-bounded ROM Fiat–Shamir NIZK steps for
+  `equalPlaintextsProbFamily` and zero-query tightness.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily`:
   `exists_withinDDHControl_equalPlaintextsReencryptToDDH`,
   `equalPlaintextsReencrypt_controlWithin_of_ddh`,
@@ -273,9 +275,96 @@ theorem not_succWithin_acceptanceGame_equalPlaintextsProb_lt {Resource : Type*}
 
 end ConcreteInteractive
 
+end PrimeOrderGroupFamily
+
 /-! ### Section 2: Query-bounded ROM Fiat–Shamir NIZK steps and zero-query tightness -/
 
 section FiatShamirConcrete
+
+namespace Protocols.SigmaProtocol
+
+/-- Concrete query-bounded `(Qp, Qro)` adaptive false-statement soundness step after
+[BonehShoup2023], Section 20.3.4 (Theorem 20.2, false statements only, `#5293`) for
+`equalPlaintexts (ι n) (g n)`. -/
+theorem fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_withinQueries
+    {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] {G C : ℕ → Type}
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
+    [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    (ι : ∀ n, C n ↪ ZMod (q n)) (g : ∀ n, G n)
+    (valid : ∀ n, ZMod (q n) → (G n × (G n × G n) × (G n × G n)) → Bool)
+    (hvalid : ∀ n β y, valid n β y = true → equalPlaintextsRelation (g n) β y)
+    (admissible : ∀ n, (G n × (G n × G n) × (G n × G n)) → Bool)
+    (hfalse : ∀ n y, admissible n y = true →
+      ∀ w : ZMod (q n), ¬ equalPlaintextsRelation (g n) w y)
+    (hg : ∀ n, g n ≠ 0) :
+    Game.IndistinguishableWithin
+      (fun A n => fiatShamirNIZKRealExtGameOn (admissible n)
+        (equalPlaintexts (ι n) (g n)) (valid n) (A n))
+      (fun _ _ => PMF.pure false)
+      (WithinNIZKSimProverCalls
+        (fun n => ZMod (q n))
+        (fun n => G n × (G n × G n) × (G n × G n))
+        (fun n => G n × G n) C (fun n => ZMod (q n)))
+      (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card (C n)) (q n : ℝ≥0)⁻¹) :=
+  fiatShamirNIZK_adaptiveFalseStatementSoundness_withinQueries
+    (P := fun n => equalPlaintexts (ι n) (g n))
+    (R_honest := fun n (β : ZMod (q n)) y => equalPlaintextsRelation (g n) β y)
+    (R := fun n (β : ZMod (q n)) y => equalPlaintextsRelation (g n) β y)
+    (simulate := fun n y c =>
+      linearSimulate
+        (fun s : G n × G n × G n => (LinearMap.toSpanSingleton (ZMod (q n)) (G n) (g n)).prod
+          (LinearMap.toSpanSingleton (ZMod (q n)) (G n) s.1))
+        Prod.snd (ι n) (equalPlaintextsTriple y) c)
+    (extract := fun n y => linearExtract (ι n) (equalPlaintextsTriple y))
+    valid (fun n => (q n : ℝ≥0)⁻¹) hvalid
+    (fun _ => equalPlaintexts_specialSoundness)
+    (fun _ => equalPlaintexts_specialHVZK)
+    (fun n => equalPlaintexts_unpredictableCommitments (ι := ι n) (hg n))
+    (fun n => equalPlaintextsSimCoinSource (ι n) (g n))
+    admissible hfalse
+
+/-- Query-bounded asymptotic adaptive false-statement soundness step for
+`equalPlaintexts (ι n) (g n)` (false statements only, uncertified rewinding extractor, `#5293`)
+whenever `|C n|⁻¹` is negligible. -/
+theorem fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_queryBounded
+    {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] {G C : ℕ → Type}
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
+    [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    (ι : ∀ n, C n ↪ ZMod (q n)) (g : ∀ n, G n)
+    (valid : ∀ n, ZMod (q n) → (G n × (G n × G n) × (G n × G n)) → Bool)
+    (hvalid : ∀ n β y, valid n β y = true → equalPlaintextsRelation (g n) β y)
+    (admissible : ∀ n, (G n × (G n × G n) × (G n × G n)) → Bool)
+    (hfalse : ∀ n y, admissible n y = true →
+      ∀ w : ZMod (q n), ¬ equalPlaintextsRelation (g n) w y)
+    (hg : ∀ n, g n ≠ 0)
+    (hC : Negligible fun n => (Fintype.card (C n) : ℝ≥0)⁻¹) :
+    Game.Indistinguishable
+      (fun A n => fiatShamirNIZKRealExtGameOn (admissible n)
+        (equalPlaintexts (ι n) (g n)) (valid n) (A n))
+      (fun _ _ => PMF.pure false)
+      (fun A => ∃ Qp Qro : ℕ → ℕ, PolynomiallyBounded Qp ∧ PolynomiallyBounded Qro ∧
+        ∀ n, WithinNIZKSimProverCalls
+          (fun m => ZMod (q m))
+          (fun m => G m × (G m × G m) × (G m × G m))
+          (fun m => G m × G m) C (fun m => ZMod (q m)) n (Qp n, Qro n) A) := by
+  have hq : Negligible fun n => (q n : ℝ≥0)⁻¹ := by
+    refine negligible_of_le hC fun n => ?_
+    have hpos : (0 : ℝ≥0) < Fintype.card (C n) := by exact_mod_cast Fintype.card_pos (α := C n)
+    refine inv_anti₀ hpos ?_
+    exact_mod_cast (Fintype.card_le_of_injective _ (ι n).injective).trans_eq (ZMod.card (q n))
+  exact (fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_withinQueries
+      ι g valid hvalid admissible hfalse hg).indistinguishable
+    (fun r : ℕ → ℕ × ℕ =>
+      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
+    (fun _ ⟨Qp, Qro, hQp, hQro, hA⟩ =>
+      ⟨fun n => (Qp n, Qro n), ⟨hQp, hQro⟩, Filter.Eventually.of_forall hA⟩)
+    (fun _ ⟨h1, h2⟩ => by negligible [nizkAdaptiveSoundnessError, nizkZKError])
+
+end Protocols.SigmaProtocol
+
+namespace PrimeOrderGroupFamily
+
+variable (F : PrimeOrderGroupFamily)
 
 /-- Query-bounded concrete `(Qp, Qro)` adaptive multi-theorem ROM zero-knowledge step toward
 [BonehShoup2023], Section 20.3.5 (Theorem 20.3, not the cited asymptotic Definition 20.5 result;
@@ -376,79 +465,6 @@ theorem fiatShamirNIZK_falseStatementSoundness_equalPlaintextsProb_parallelRepet
       (fun n => F.efficientSpecialSoundness_equalPlaintextsProb.specialSoundness (n, d n))
       y hfalse
 
-/-- Concrete query-bounded `(Qp, Qro)` adaptive false-statement soundness step after
-[BonehShoup2023], Section 20.3.4 (Theorem 20.2, false statements only, `#5293`) for
-`equalPlaintexts (ι n) (g n)`. -/
-theorem fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_withinQueries
-    {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] {G C : ℕ → Type}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
-    [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
-    (ι : ∀ n, C n ↪ ZMod (q n)) (g : ∀ n, G n)
-    (valid : ∀ n, ZMod (q n) → (G n × (G n × G n) × (G n × G n)) → Bool)
-    (hvalid : ∀ n β y, valid n β y = true → equalPlaintextsRelation (g n) β y)
-    (admissible : ∀ n, (G n × (G n × G n) × (G n × G n)) → Bool)
-    (hfalse : ∀ n y, admissible n y = true →
-      ∀ w : ZMod (q n), ¬ equalPlaintextsRelation (g n) w y)
-    (hg : ∀ n, g n ≠ 0) :
-    Game.IndistinguishableWithin
-      (fun A n => fiatShamirNIZKRealExtGameOn (admissible n)
-        (equalPlaintexts (ι n) (g n)) (valid n) (A n))
-      (fun _ _ => PMF.pure false)
-      (WithinNIZKSimProverCalls
-        (fun n => ZMod (q n))
-        (fun n => G n × (G n × G n) × (G n × G n))
-        (fun n => G n × G n) C (fun n => ZMod (q n)))
-      (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card (C n)) (q n : ℝ≥0)⁻¹) :=
-  fiatShamirNIZK_adaptiveFalseStatementSoundness_withinQueries
-    (P := fun n => equalPlaintexts (ι n) (g n))
-    (R_honest := fun n (β : ZMod (q n)) y => equalPlaintextsRelation (g n) β y)
-    (R := fun n (β : ZMod (q n)) y => equalPlaintextsRelation (g n) β y)
-    (simulate := fun n y c =>
-      linearSimulate
-        (fun s : G n × G n × G n => (LinearMap.toSpanSingleton (ZMod (q n)) (G n) (g n)).prod
-          (LinearMap.toSpanSingleton (ZMod (q n)) (G n) s.1))
-        Prod.snd (ι n) (equalPlaintextsTriple y) c)
-    (extract := fun n y => linearExtract (ι n) (equalPlaintextsTriple y))
-    valid (fun n => (q n : ℝ≥0)⁻¹) hvalid
-    (fun _ => equalPlaintexts_specialSoundness)
-    (fun _ => equalPlaintexts_specialHVZK)
-    (fun n => equalPlaintexts_unpredictableCommitments (ι := ι n) (hg n))
-    (fun n => equalPlaintextsSimCoinSource (ι n) (g n))
-    admissible hfalse
-
-/-- Query-bounded asymptotic adaptive false-statement soundness step for
-`equalPlaintexts (ι n) (g n)` (false statements only, uncertified rewinding extractor, `#5293`)
-whenever `(q n)⁻¹` and `|C n|⁻¹` are negligible. -/
-theorem fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_queryBounded
-    {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] {G C : ℕ → Type}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
-    [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
-    (ι : ∀ n, C n ↪ ZMod (q n)) (g : ∀ n, G n)
-    (valid : ∀ n, ZMod (q n) → (G n × (G n × G n) × (G n × G n)) → Bool)
-    (hvalid : ∀ n β y, valid n β y = true → equalPlaintextsRelation (g n) β y)
-    (admissible : ∀ n, (G n × (G n × G n) × (G n × G n)) → Bool)
-    (hfalse : ∀ n y, admissible n y = true →
-      ∀ w : ZMod (q n), ¬ equalPlaintextsRelation (g n) w y)
-    (hg : ∀ n, g n ≠ 0)
-    (hq : Negligible fun n => (q n : ℝ≥0)⁻¹)
-    (hC : Negligible fun n => (Fintype.card (C n) : ℝ≥0)⁻¹) :
-    Game.Indistinguishable
-      (fun A n => fiatShamirNIZKRealExtGameOn (admissible n)
-        (equalPlaintexts (ι n) (g n)) (valid n) (A n))
-      (fun _ _ => PMF.pure false)
-      (fun A => ∃ Qp Qro : ℕ → ℕ, PolynomiallyBounded Qp ∧ PolynomiallyBounded Qro ∧
-        ∀ n, WithinNIZKSimProverCalls
-          (fun m => ZMod (q m))
-          (fun m => G m × (G m × G m) × (G m × G m))
-          (fun m => G m × G m) C (fun m => ZMod (q m)) n (Qp n, Qro n) A) :=
-  (fiatShamirNIZK_adaptiveFalseStatementSoundness_equalPlaintexts_withinQueries
-      ι g valid hvalid admissible hfalse hg).indistinguishable
-    (fun r : ℕ → ℕ × ℕ =>
-      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    (fun _ ⟨Qp, Qro, hQp, hQro, hA⟩ =>
-      ⟨fun n => (Qp n, Qro n), ⟨hQp, hQro⟩, Filter.Eventually.of_forall hA⟩)
-    (fun _ ⟨h1, h2⟩ => by negligible [nizkAdaptiveSoundnessError, nizkZKError])
-
 /-- Zero-query `NIZKProver` for `F.equalPlaintextsProbFamily i`: guesses fixed challenge `c₀`,
 sets `t = (-c₀ • (v₀ - v₁), -c₀ • (e₀ - e₁))`, and outputs response `0` without querying the
 random oracle. -/
@@ -503,7 +519,6 @@ bound `ε` holds against `WithinNIZKPlainQueries`. -/
 theorem not_fiatShamirNIZK_falseStatementSoundness_lt (d : ℕ → F.Desc)
     (y : ∀ n, F.Carrier (d n) × (F.Carrier (d n) × F.Carrier (d n)) ×
       (F.Carrier (d n) × F.Carrier (d n)))
-    (c₀ : ∀ n, ZMod (F.order (d n)))
     {n₀ : ℕ} {ε : ℕ → ℕ → ℝ≥0}
     (hlt : ε n₀ 0 < (F.order (d n₀) : ℝ≥0)⁻¹) :
     ¬ Game.IndistinguishableWithin
@@ -519,13 +534,13 @@ theorem not_fiatShamirNIZK_falseStatementSoundness_lt (d : ℕ → F.Desc)
   intro hind
   rw [Game.indistinguishableWithin_pure_false_iff] at hind
   obtain ⟨hq, hsucc⟩ := F.le_succProbability_fiatShamirNIZKPokGame_zeroNIZKProver
-    (n₀, d n₀) (c₀ n₀) (y n₀)
+    (n₀, d n₀) 0 (y n₀)
   exact hlt.not_ge
-    (hsucc.trans (hind n₀ 0 (fun m => F.equalPlaintextsZeroNIZKProver (m, d m) (c₀ m)) hq))
-
-end FiatShamirConcrete
+    (hsucc.trans (hind n₀ 0 (fun m => F.equalPlaintextsZeroNIZKProver (m, d m) 0) hq))
 
 end PrimeOrderGroupFamily
+
+end FiatShamirConcrete
 
 /-! ### Section 3: Finite-control re-encryption + interactive proof under DDH -/
 
@@ -544,47 +559,6 @@ abbrev WithinReencryptControl (n : ℕ) (B : Encryption.StageControlProfile)
     WithinControlProfile (encProd encUnary (encWordEqualPlaintextsReencryptGuessInput F))
       encBool n B.guess (fun x => A.guess x.1 x.2)
 
-private def reencryptPrepChoose :
-    F.DDHInput → ℕ × F.Desc × List Bool :=
-  fun x => (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic)
-
-private noncomputable def reencryptGlue :
-    F.DDHInput × (WordElGamalCiphertext × List Bool) →
-      ProbComp (WordElGamalCiphertext × WordEqualPlaintextsProof) :=
-  fun ⟨x, choice⟩ =>
-    if F.isElem (x.groupParameters, choice.1.v) && F.isElem (x.groupParameters, choice.1.e) then
-      let pkW := F.encode x.groupParameters x.leftPublic
-      let ct₁ : WordElGamalCiphertext :=
-        ⟨F.add (x.groupParameters, choice.1.v, F.encode x.groupParameters x.rightPublic),
-          F.add (x.groupParameters, choice.1.e, F.encode x.groupParameters x.candidateShared)⟩
-      do
-        let proof ← reencryptSimProof F x.secParam x.groupParameters ⟨pkW, choice.1, ct₁⟩
-        return (ct₁, proof)
-    else
-      pure (⟨[], []⟩, ⟨[], [], [], []⟩)
-
-private def reencryptPrepGuess :
-    (F.DDHInput × (WordElGamalCiphertext × List Bool)) ×
-      (WordElGamalCiphertext × WordEqualPlaintextsProof) →
-      ℕ × WordEqualPlaintextsReencryptGuessInput F :=
-  fun ⟨⟨x, choice⟩, g⟩ =>
-    (x.secParam, ⟨choice.2, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-      choice.1, g.1, g.2⟩)
-
-private def reencryptPost :
-    ((F.DDHInput × (WordElGamalCiphertext × List Bool)) ×
-      (WordElGamalCiphertext × WordEqualPlaintextsProof)) × Bool → Bool :=
-  fun ⟨⟨⟨x, choice⟩, _⟩, b⟩ =>
-    F.isElem (x.groupParameters, choice.1.v) && F.isElem (x.groupParameters, choice.1.e) && b
-
-private theorem isPPTOn_reencryptGlue :
-    IsPPTOn
-      (encProd F.encDDHInput (encProd encWordElGamalCiphertext encBits))
-      (encProd encWordElGamalCiphertext encWordEqualPlaintextsProof)
-      (reencryptGlue F) := by
-  have _ := F.computableInPolyTime_order
-  realize_ppt [reencryptGlue, reencryptSimProof]
-
 /-- Self-contained finite-control lifting for `F.equalPlaintextsReencryptToDDH`: fixed reduction
 overheads `(kGlue, sGlue, c, d)` independent of `A` and `n` lift every `WithinReencryptControl`
 adversary to `WithinDDHControl F.toPrimeOrderGroupFamily` at
@@ -596,47 +570,62 @@ theorem exists_withinDDHControl_equalPlaintextsReencryptToDDH :
         WithinDDHControl F.toPrimeOrderGroupFamily n
           (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
           (F.equalPlaintextsReencryptToDDH A) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
-    Encryption.exists_keep_prep_controlTime
-      (input := F.encDDHInput) (middle := encProd encUnary (encProd F.encDesc encBits))
-      (prepare := reencryptPrepChoose F) (by realize_ppt [reencryptPrepChoose])
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_ppt_controlTime (F.isPPTOn_reencryptGlue)
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ :=
-    Encryption.exists_keep_prep_controlTime
-      (input := encProd (encProd F.encDDHInput (encProd encWordElGamalCiphertext encBits))
-        (encProd encWordElGamalCiphertext encWordEqualPlaintextsProof))
-      (middle := encProd encUnary (encWordEqualPlaintextsReencryptGuessInput F))
-      (prepare := reencryptPrepGuess F) (by realize_ppt [reencryptPrepGuess])
-  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ :=
-    exists_pure_controlTime (by realize_ppt [reencryptPost] :
-      ComputableInPolyTime (reencryptPost F) _ encBool)
-  let c := c₁ + c₂ + c₃ + c₄
-  let d := d₁ + d₂ + d₃ + d₄
-  refine ⟨t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2,
-    s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
-    c, d, by omega, by omega, fun n A B ⟨hchoose, hguess⟩ => ?_⟩
-  have hs1 := (h1 hchoose).mono le_rfl le_rfl fun x =>
-    Encryption.twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs2 := h2.mono le_rfl le_rfl fun z =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
-  have hs12 := hs1.bind_seqTime (fun _ _ h =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2
-  have hs3 := (h3 hguess).mono le_rfl le_rfl fun z =>
-    Encryption.twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs123 := hs12.bind_seqTime (Encryption.twoStageStep1_mono c d B.guess.profile) hs3
-  have hs4 := h4.mono le_rfl le_rfl fun w =>
-    gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
-  have hcomb := hs123.bind_seqTime (gluePoly_mono_right c d) hs4
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
-  · dsimp only [Encryption.twoStageWrapperControlProfile]; omega
-  · dsimp only [Encryption.twoStageWrapperControlProfile]; omega
-  · simp only [equalPlaintextsReencryptToDDH, reencryptPrepChoose, reencryptGlue,
-      reencryptPrepGuess, reencryptPost, pmf_norm]
-    refine congrArg _ (funext fun choice => ?_)
-    by_cases hv : F.isElem (x.groupParameters, choice.1.v) &&
-        F.isElem (x.groupParameters, choice.1.e)
-    · simp only [hv, ↓reduceIte, Bool.true_and, pmf_norm]
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, Bool.false_and, PMF.bind_const, pmf_norm]
+  let prep₁ (x : F.DDHInput) : ℕ × F.Desc × List Bool :=
+    (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic)
+  let cond (xc : F.DDHInput × (WordElGamalCiphertext × List Bool)) : Bool :=
+    F.isElem (xc.1.groupParameters, xc.2.1.v) && F.isElem (xc.1.groupParameters, xc.2.1.e)
+  let glue (xc : F.DDHInput × (WordElGamalCiphertext × List Bool)) :
+      ProbComp WordEqualPlaintextsProof :=
+    let x := xc.1
+    let choice := xc.2
+    let ct₁ : WordElGamalCiphertext :=
+      ⟨F.add (x.groupParameters, choice.1.v, F.encode x.groupParameters x.rightPublic),
+        F.add (x.groupParameters, choice.1.e, F.encode x.groupParameters x.candidateShared)⟩
+    reencryptSimProof F x.secParam x.groupParameters
+      ⟨F.encode x.groupParameters x.leftPublic, choice.1, ct₁⟩
+  let prep₂ (w : (F.DDHInput × (WordElGamalCiphertext × List Bool)) × WordEqualPlaintextsProof) :
+      ℕ × WordEqualPlaintextsReencryptGuessInput F :=
+    let x := w.1.1
+    let choice := w.1.2
+    let ct₁ : WordElGamalCiphertext :=
+      ⟨F.add (x.groupParameters, choice.1.v, F.encode x.groupParameters x.rightPublic),
+        F.add (x.groupParameters, choice.1.e, F.encode x.groupParameters x.candidateShared)⟩
+    (x.secParam, ⟨choice.2, x.groupParameters, F.encode x.groupParameters x.leftPublic,
+      choice.1, ct₁, w.2⟩)
+  have hprep₁ : ComputableInPolyTime prep₁ F.encDDHInput
+      (encProd encUnary (encProd F.encDesc encBits)) := by
+    polytime
+  have hcond : ComputableInPolyTime cond
+      (encProd F.encDDHInput (encProd encWordElGamalCiphertext encBits)) encBool := by
+    polytime
+  have hglue : IsPPTOn
+      (encProd F.encDDHInput (encProd encWordElGamalCiphertext encBits))
+      encWordEqualPlaintextsProof glue := by
+    have _ := F.computableInPolyTime_order
+    realize_ppt [glue, reencryptSimProof]
+  have hprep₂ : ComputableInPolyTime prep₂
+      (encProd (encProd F.encDDHInput (encProd encWordElGamalCiphertext encBits))
+        encWordEqualPlaintextsProof)
+      (encProd encUnary (encWordEqualPlaintextsReencryptGuessInput F)) := by
+    polytime
+  have hpost : ComputableInPolyTime
+      (fun u : ((F.DDHInput × (WordElGamalCiphertext × List Bool)) ×
+        WordEqualPlaintextsProof) × Bool => u.2)
+      (encProd (encProd (encProd F.encDDHInput (encProd encWordElGamalCiphertext encBits))
+        encWordEqualPlaintextsProof) encBool) encBool := by
+    polytime
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ :=
+    Encryption.exists_twoStageMasked_controlTime (fallback := false) hprep₁ hcond hglue hprep₂ hpost
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n A B ⟨hchoose, hguess⟩ => ?_⟩
+  refine (hwrap n B (fun x => A.choose x.1 x.2) (fun x => A.guess x.1 x.2)
+    hchoose hguess).congr fun x => ?_
+  dsimp only [equalPlaintextsReencryptToDDH, prep₁, cond, glue, prep₂]
+  simp only [ProbComp.eval_bind, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun choice => ?_)
+  by_cases hv :
+      (F.isElem (x.groupParameters, choice.1.v) &&
+        F.isElem (x.groupParameters, choice.1.e)) = true <;>
+    simp [hv]
 
 /-- **Self-contained finite-control re-encryption + honest-proof IND transfer under `DDH`**:
 from `WithinDDHControl` advantage `εDDH` against `F.toPrimeOrderGroupFamily`, derives
