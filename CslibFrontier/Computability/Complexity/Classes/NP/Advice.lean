@@ -51,7 +51,8 @@ theorem that it collapses the polynomial hierarchy to its third level [Yap][Yap1
 
 ## Main results
 
-* `Cslib.Complexity.NP_subset_NPPoly`, `Cslib.Complexity.coNP_subset_coNPPoly`.
+* `Cslib.Complexity.NP_subset_WithAdvice`, `Cslib.Complexity.NP_subset_NPPoly`,
+  `Cslib.Complexity.coNP_subset_coNPPoly`.
 * `Cslib.Complexity.PPolyOn_subset_NPPoly`, `Cslib.Complexity.PPolyOn_subset_coNPPoly`:
   `P/poly ⊆ NP/poly` and `P/poly ⊆ coNP/poly`.
 * `Cslib.Complexity.PolyTimeReducible.mem_NPPoly`,
@@ -91,16 +92,6 @@ theorem NP_subset_WithAdvice (enc : α ↪ List Bool) (length : ℕ → ℕ) :
     NP enc ⊆ WithAdvice NP enc length :=
   subset_WithAdvice length fun _ hA =>
     PolyTimeReducible.mem_NP ⟨Prod.snd, snd encBits enc, fun _ => Iff.rfl⟩ hA
-
-/-- Zero advice recovers ordinary `NP enc`. -/
-@[simp, scoped grind =] theorem WithAdvice_NP_zero_eq (enc : α ↪ List Bool) :
-    WithAdvice NP enc (fun _ => 0) = NP enc :=
-  WithAdvice_zero_eq
-    (fun _ hA => PolyTimeReducible.mem_NP ⟨Prod.snd, snd encBits enc, fun _ => Iff.rfl⟩ hA)
-    (fun _ hB =>
-      PolyTimeReducible.mem_NP
-        ⟨fun a => ([], a), (ComputableInPolyTime.const ([] : List Bool)).prod .id',
-          fun _ => Iff.rfl⟩ hB)
 
 /-- **`NP ⊆ NP/poly`**: an `NP` verifier ignores empty advice. -/
 theorem NP_subset_NPPoly : NP enc ⊆ NPPoly enc :=

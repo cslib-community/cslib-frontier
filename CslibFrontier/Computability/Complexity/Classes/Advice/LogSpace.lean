@@ -37,10 +37,10 @@ advice length is polynomially bounded).
 
 ## Main results
 
-* General encoding-indexed API: `Cslib.Complexity.L_subset_WithAdvice`,
-  `Cslib.Complexity.WithAdvice_L_zero_eq`, `Cslib.Complexity.L_subset_WithPolyAdvice`,
-  `Cslib.Complexity.NL_subset_WithAdvice`, `Cslib.Complexity.WithAdvice_NL_zero_eq`,
-  `Cslib.Complexity.NL_subset_WithPolyAdvice`.
+* `Cslib.Complexity.L_subset_WithAdvice`, `Cslib.Complexity.WithAdvice_L_zero_eq`,
+  `Cslib.Complexity.L_subset_WithPolyAdvice`, `Cslib.Complexity.NL_subset_WithAdvice`,
+  `Cslib.Complexity.WithAdvice_NL_zero_eq`, `Cslib.Complexity.NL_subset_WithPolyAdvice`:
+  general encoding-indexed API.
 * `Cslib.Complexity.L_subset_LWithAdvice`, `Cslib.Complexity.LWithAdvice_zero_eq_L`,
   `Cslib.Complexity.L_subset_LPoly`.
 * `Cslib.Complexity.NL_subset_NLWithAdvice`, `Cslib.Complexity.NLWithAdvice_zero_eq_NL`,
