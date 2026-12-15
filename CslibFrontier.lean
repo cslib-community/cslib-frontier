@@ -12542,6 +12542,7 @@ public import CslibFrontier.Computability.WordRAM.Procedure.Size
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.WilliamsLowDepth
 public import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.WithOracle
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Exposed
 public import CslibFrontier.Crypto.Protocols.Plookup
 public import CslibFrontier.Foundations.Data.Code.Concatenation
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
