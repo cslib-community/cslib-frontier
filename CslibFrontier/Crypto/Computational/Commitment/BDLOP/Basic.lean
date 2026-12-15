@@ -350,6 +350,16 @@ theorem encodeBDLOPKey_injective [NeZero q] :
   simp only [encodeBDLOPKey, EmbeddingLike.apply_eq_iff_eq, Prod.mk.injEq] at h
   rw [ModuleSIS.encodeMatrix_injective h.1, ModuleSIS.encodeMatrix_injective h.2]
 
+namespace BDLOP
+
+/-- Word encoding for polynomial-vector residue lists `List (List ℕ)`. -/
+abbrev encPolyVecRes : List (List ℕ) ↪ List Bool := encList (encList encNat)
+
+/-- Word encoding for polynomial-matrix residue lists `List (List (List ℕ))`. -/
+abbrev encPolyMatrixRes : List (List (List ℕ)) ↪ List Bool := encList encPolyVecRes
+
+end BDLOP
+
 end Core
 
 end Cslib.Crypto
