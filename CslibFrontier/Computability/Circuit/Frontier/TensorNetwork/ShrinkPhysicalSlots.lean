@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOppositeRoles
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkRoleSites
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOppositeRoles
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkSlotBudget
 
 /-!
@@ -34,7 +35,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
 open SixPartyLayout
 
-variable {X T L : Type} {d : ℕ} (G : Geometry X T L d) [AddGroup T]
+variable {X T L : Type*} {d : ℕ} (G : Geometry X T L d) [AddGroup T]
 
 /-- Location of a six-party site in a particular old-arc motif. -/
 @[expose] def roleSite (first : Bool) (m : G.Motif) : Site → Position X T L
@@ -60,7 +61,7 @@ abbrev PhysicalSlot (first : Bool) (out : ℕ) :=
   Σ e : Supply, G.Motif × Fin (keptCount d out first e)
 
 /-- The position that owns a local record, determined by its role and its motif. -/
-@[expose] def recordSite {I : Type} {R : I → Type} (first : Bool) (label : I → Site) :
+@[expose] def recordSite {I : Type*} {R : I → Type*} (first : Bool) (label : I → Site) :
     ((i : I) × G.Motif × R i) → Position X T L
   | ⟨i, m, _⟩ => G.roleSite first m (label i)
 
@@ -73,7 +74,7 @@ def slotEnd (first outgoing : Bool) {out : ℕ} (a : G.PhysicalSlot first out) :
 
 /-- Count records attached to motif roles at a single physical position. The record
 type may depend on the role, so this counts both map arguments and parallel slots. -/
-theorem card_roleRecords {I : Type} [Fintype I] (R : I → Type) [∀ i, Finite (R i)]
+theorem card_roleRecords {I : Type*} [Fintype I] (R : I → Type*) [∀ i, Finite (R i)]
     (first : Bool) (label : I → Site)
     (v : Position X T L) :
     Nat.card {a : (i : I) × G.Motif × R i // G.recordSite first label a = v} =
