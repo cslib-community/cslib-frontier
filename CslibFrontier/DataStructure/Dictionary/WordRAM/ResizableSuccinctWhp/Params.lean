@@ -46,6 +46,7 @@ parameters parallel
 ## Main results
 
 * `pageSizeWhp_sq_le`: `pageSizeWhp N ^ 2 ≤ N` whenever `whpThreshold c ≤ N`.
+* `bWhp_pos_of_whpThreshold`: positivity of `bWhp N` under `whpThreshold c ≤ N`.
 * `largeEpoch_param_bounds`: bounds on the 13 table counts and seven layout widths
   and on `Nat.log 2 N` in the large regime.
 * `epochMetaWordsWhp_le_bits`: bit-packed ceiling bound on the `epochMetaWordsWhp c w N` budget
@@ -133,6 +134,20 @@ theorem pageSizeWhp_sq_le {c N : ℕ} (hth : whpThreshold c ≤ N) :
     _ ≤ 2 ^ (3 * bCharWhp N) := Nat.pow_le_pow_right (by decide) (by omega)
     _ ≤ N := two_pow_three_mul_bCharWhp_le hth
 
+/-- Whenever `whpThreshold c ≤ N`, the slab capacity satisfies `64 ≤ slabSize N`. -/
+theorem sixtyFour_le_slabSize {c N : ℕ} (hth : whpThreshold c ≤ N) :
+    64 ≤ slabSize N := by
+  have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
+    ((le_bMinWhp c).trans (bMinWhp_le_log hth))
+  have hell3 : 3 ≤ Dynamic.logLogFactor N :=
+    (by decide : 3 ≤ Nat.clog 2 8).trans <|
+      Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
+        (Nat.log_le_clog 2 _))
+  have hL8 : 8 ≤ slabScale N :=
+    (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
+  rw [(slabSize_eq_sq_of_pos (bucketBits_pos_of_whpThreshold hth)).1]
+  nlinarith
+
 private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N)
     (hN_1024 : 1024 ≤ N) :
     64 ≤ slabSize N ∧
@@ -140,16 +155,7 @@ private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N
     8 * numBucketsWhp N * slabSize N ≤ N ∧
     16 * maxTailWhp N ≤ N := by
   have hslab := (slabSize_eq_sq_of_pos (bucketBits_pos_of_whpThreshold hth)).1
-  have hK64 : 64 ≤ slabSize N := by
-    have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
-      ((le_bMinWhp c).trans (bMinWhp_le_log hth))
-    have hell3 : 3 ≤ Dynamic.logLogFactor N :=
-      (by decide : 3 ≤ Nat.clog 2 8).trans <|
-        Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
-          (Nat.log_le_clog 2 _))
-    have hL8 : 8 ≤ slabScale N :=
-      (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
-    nlinarith
+  have hK64 : 64 ≤ slabSize N := sixtyFour_le_slabSize hth
   have hM_L12 := numBucketsWhp_mul_scale_pow12_le hth
   have hML2 : numBucketsWhp N * slabScale N ^ 2 ≤ N / 1024 :=
     Nat.le_div_iff_mul_le (by decide : 0 < 1024) |>.mpr <| by
@@ -174,6 +180,11 @@ private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N
   · unfold maxTailWhp
     rw [hslab]
     omega
+
+/-- In the large regime `whpThreshold c ≤ N`, the Feistel bucket width `bWhp N` is positive. -/
+theorem bWhp_pos_of_whpThreshold {c N : ℕ} (hth : whpThreshold c ≤ N) : 0 < bWhp N :=
+  Nat.sub_pos_of_lt ((Nat.mul_lt_mul_of_pos_right (by decide : 12 < 1280)
+    (Dynamic.one_le_logLogFactor N)).trans_le (log_ge_mul_ell hth))
 
 /-- Large-epoch bounds for the packed table counts, layout widths, and `Nat.log 2 N`
 when the capacity `N` meets the threshold and fits in one `w`-bit word. -/
@@ -222,9 +233,7 @@ theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N)
   have hbc_pos : 0 < bCharWhp N := by
     unfold bCharWhp
     omega
-  have hbw_pos : 0 < bWhp N := by
-    unfold bWhp
-    omega
+  have hbw_pos := bWhp_pos_of_whpThreshold hth
   refine ⟨hptr_w, hlog_w, ?_, ?_, ?_, ?_, by omega, by omega,
     (Nat.le_mul_of_pos_right _ hbc_pos).trans htb1,
     (Nat.le_mul_of_pos_right _ hbw_pos).trans htb2,
@@ -245,7 +254,7 @@ theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N)
 
 /-- Per-epoch metadata word-budget expression `M(N)` for capacity `N` (`0` in the small regime
 `N < whpThreshold c`). In the large regime (`whpThreshold c ≤ N`), sums the planned Milestone 6c
-segment budgets (`#5356`, where layout adequacy is proved): a `32`-word epoch header, bucket and
+segment budgets (`#5356`, where layout adequacy is proved): a `36`-word epoch header, bucket and
 fingerprint double-tabulation tables, `16 * M` per-bucket scalar fields (`16` scalars/bucket),
 `M * maxSlabsPerBktWhp N` per-bucket slab-directory pointers, `8 * M * slabSize N` per-bucket tail
 ring entries (`8` fields/slot), `4 * (N / slabSize N + 4)` global slab-owner entries (`4`
@@ -254,7 +263,7 @@ fields/slab plus `4` boundary slots, paralleling `SuccinctBucket.maxFullSlabs` w
 3-role SWAR B+-tree arrays, dual (`2 *`) `BufTrie` arrays, `4 * (N / pgB + 4)` paged-arena page
 directory entries (`4` fields/page plus `4` slack pages), and `16 * pgB` page-tail entries (`16`
 fields/entry). Only the upper bound `epochMetaWordsWhp_le_bits` is proved here, where the `+ 120`
-overhead covers the `32`-word header, `13` hash-table rounding words, `48` packed-block rounding
+overhead covers the `36`-word header, `13` hash-table rounding words, `48` packed-block rounding
 words, and ceiling-addition slack. -/
 @[expose] def epochMetaWordsWhp (c w N : ℕ) : ℕ :=
   if N < whpThreshold c then
@@ -263,7 +272,7 @@ words, and ceiling-addition slack. -/
     let M := numBucketsWhp N
     let ptrB := globalPtrBits N
     let pgB := pageSizeWhp N
-    32 +
+    36 +
     BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (bWhp N) +
     BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (fpBitsWhp N) +
     packedWords (16 * M) ptrB w +

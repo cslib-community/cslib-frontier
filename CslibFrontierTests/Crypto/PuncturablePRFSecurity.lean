@@ -9,8 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
-import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete
 import CslibFrontier.Crypto.Primitives.PuncturablePRF
 import Mathlib.Data.Fin.VecNotation
 
@@ -43,6 +42,10 @@ Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `Punct
 4. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
    Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
    would accept.
+5. **Finite-control extraction and parameter-regime check:** exercises
+   `CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete` (`WithinPPRFControl`,
+   `TwoStage.IsPPT.exists_withinPPRFControl` on `zeroTargetAdversary`, and the `< 1`
+   `dyadicSize` parameter-regime check).
 -/
 
 namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
@@ -138,146 +141,6 @@ private theorem advantage_badLenAdversary_eq_zero (generator : List Bool → Lis
 
 /-! ### 3. Negative non-vacuity check: constant-zero doubler and stretcher -/
 
-private def zeroDoubler (seed : List Bool) : List Bool :=
-  List.replicate (2 * seed.length) false
-
-private theorem computableInPolyTime_zeroDoubler :
-    ComputableInPolyTime zeroDoubler encBits encBits := by
-  change ComputableInPolyTime (fun seed : List Bool => List.replicate (2 * seed.length) false)
-    encBits encBits
-  fun_prop
-
-private noncomputable def zeroTargetAdversary :
-    ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool Unit := fun n =>
-  ⟨fun _ => pure (List.replicate n false, ()),
-   fun _ ch => pure (decide (ch.value = List.replicate n false))⟩
-
-private theorem twoStageIsPPT_zeroTargetAdversary :
-    TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool encUnit zeroTargetAdversary := by
-  refine ⟨?_, ?_⟩
-  · change IsPPTOn (encProd encUnary encUnit) (encProd encBits encUnit)
-      (fun p => pure (List.replicate p.1 false, ()))
-    exact (by fun_prop : ComputableInPolyTime (fun p : ℕ × Unit => (List.replicate p.1 false, ()))
-      (encProd encUnary encUnit) (encProd encBits encUnit)).isPPTOn
-  · change IsPPTOn (encProd encUnary (encProd encUnit encPuncturedChallenge)) encBool
-      (fun p => pure (decide (p.2.2.value = List.replicate p.1 false)))
-    exact (by fun_prop :
-      ComputableInPolyTime (fun p : ℕ × Unit × PuncturedChallenge =>
-          decide (p.2.2.value = List.replicate p.1 false))
-        (encProd encUnary (encProd encUnit encPuncturedChallenge)) encBool).isPPTOn
-
-private theorem eval_zeroDoubler_replicate (key : List Bool) {k : ℕ} (hk : 1 ≤ k) :
-    GGM.eval zeroDoubler key (List.replicate k false) = List.replicate key.length false := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-  rw [List.replicate_succ, GGM.eval_cons]
-  have hfirst : GGM.child zeroDoubler key false = List.replicate key.length false := by
-    simp only [GGM.child, GGM.selectChild, zeroDoubler, Bool.false_eq_true, ↓reduceIte,
-      List.take_replicate, min_eq_left (by omega : key.length ≤ 2 * key.length)]
-  rw [hfirst]
-  clear hk
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-      rw [List.replicate_succ, GGM.eval_cons]
-      have hstep : GGM.child zeroDoubler (List.replicate key.length false) false =
-          List.replicate key.length false := by
-        simp only [GGM.child, GGM.selectChild, zeroDoubler, Bool.false_eq_true, ↓reduceIte,
-          List.length_replicate, List.take_replicate,
-          min_eq_left (by omega : key.length ≤ 2 * key.length)]
-      simpa only [hstep] using ih
-
-private theorem uniformList_replicate_false_le_half {n : ℕ} (hn : 1 ≤ n) :
-    (PMF.bind (BitString.uniformList n) (fun y =>
-        PMF.pure (decide (y = List.replicate n false))) true).toReal ≤ 1 / 2 := by
-  have hprob : PMF.bind (BitString.uniformList n) (fun y =>
-      PMF.pure (decide (y = List.replicate n false))) true =
-      ((2 ^ n : ℕ) : ENNReal)⁻¹ := by
-    rw [BitString.uniformList, PMF.bind_map, PMF.bind_apply]
-    dsimp only [Function.comp_def]
-    have hsingle : ∀ x : BitString n,
-        (PMF.uniformOfFintype (BitString n)) x *
-            (PMF.pure (decide (List.ofFn x = List.replicate n false))) true =
-          if x = (fun _ => false) then ((2 ^ n : ℕ) : ENNReal)⁻¹ else 0 := by
-      intro x
-      by_cases hx : x = (fun _ => false)
-      · subst hx
-        simp [PMF.uniformOfFintype_apply]
-      · have hne : List.ofFn x ≠ List.replicate n false := by
-          intro heq
-          apply hx
-          funext i
-          have hget := congrArg (fun l : List Bool => l.getD i.val false) heq
-          rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-            List.getElem?_eq_getElem (by simp), List.getElem?_eq_getElem (by simp),
-            Option.getD_some, Option.getD_some, List.getElem_ofFn, List.getElem_replicate] at hget
-          exact hget
-        simp [hx, hne]
-    simp only [hsingle]
-    rw [tsum_eq_single (fun _ : Fin n => false) fun _ hb => by simp [hb]]
-    simp
-  rw [hprob, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  have hpow : (2 : ℝ) ≤ (2 ^ n : ℕ) := by
-    exact_mod_cast Nat.pow_le_pow_right (by decide : 1 ≤ 2) hn
-  simpa only [one_div] using one_div_le_one_div_of_le (by norm_num) hpow
-
-private theorem advantage_pprfSelective_zeroDoubler_ge {n : ℕ} (hn : 1 ≤ n) :
-    (1 / 2 : ℝ≥0) ≤
-      Game.advantage
-        (ProbComp.eval (pprfSelectiveRealGame zeroDoubler id zeroTargetAdversary n))
-        (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n)) := by
-  have hreal :
-      ProbComp.eval (pprfSelectiveRealGame zeroDoubler id zeroTargetAdversary n) true = 1 := by
-    simp only [pprfSelectiveRealGame, zeroTargetAdversary, id_eq, List.length_replicate, ↓reduceIte,
-      ProbComp.eval_bind, ProbComp.eval_pure, pure_bind, BitString.eval_sampleList, PMF.bind_apply]
-    have hterm (key : List Bool) :
-        (BitString.uniformList n) key *
-            (PMF.pure (decide (GGM.eval zeroDoubler key (List.replicate n false) =
-              List.replicate n false))) true =
-          (BitString.uniformList n) key := by
-      by_cases hk : (BitString.uniformList n) key = 0
-      · simp [hk]
-      · have hlen := BitString.length_of_mem_support_uniformList (by simpa using hk)
-        simp [eval_zeroDoubler_replicate key hn, hlen]
-    rw [tsum_congr hterm]
-    exact PMF.tsum_coe _
-  have hideal :
-      ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n) =
-        PMF.bind (BitString.uniformList n)
-          (fun y => PMF.pure (decide (y = List.replicate n false))) := by
-    simp only [pprfSelectiveIdealGame, zeroTargetAdversary, id_eq, List.length_replicate,
-      ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, pure_bind, BitString.eval_sampleList]
-    have hconst :
-        (fun a : List Bool =>
-          PMF.bind (BitString.uniformList n) fun y =>
-            PMF.pure (decide
-              ((PuncturedChallenge.mk
-                (ggmPunctureWord zeroDoubler a (List.replicate n false)) y).value =
-                List.replicate n false))) =
-          fun _ : List Bool =>
-            PMF.bind (BitString.uniformList n) fun y =>
-              PMF.pure (decide (y = List.replicate n false)) := by
-      funext a
-      congr 1
-    rw [hconst, PMF.bind_const]
-  rw [← NNReal.coe_le_coe]
-  simp only [Game.coe_advantage, Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, hreal,
-    ENNReal.toReal_one, hideal]
-  have hle := uniformList_replicate_false_le_half hn
-  rw [abs_of_nonneg (by linarith)]
-  push_cast
-  linarith
-
-private theorem not_selectivePuncturedSecure_zeroDoubler :
-    ¬ GGM.SelectivePuncturedSecure zeroDoubler id := by
-  intro hsec
-  have hneg := hsec encUnit zeroTargetAdversary twoStageIsPPT_zeroTargetAdversary
-  have hhalf : ¬ Negligible fun n => Game.advantage
-      (ProbComp.eval (pprfSelectiveRealGame zeroDoubler id zeroTargetAdversary n))
-      (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n)) :=
-    not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
-      ((Filter.eventually_ge_atTop 1).mono fun _ hn => advantage_pprfSelective_zeroDoubler_ge hn)
-  exact hhalf hneg
-
 /-- `zeroDoubler` is not computationally indistinguishable from uniform `2 * n`-bit words,
 exercising `GGM.selectivePuncturedSecure_of_indistinguishable` against `zeroTargetAdversary`. -/
 private theorem not_indistinguishable_zeroDoubler :
@@ -327,12 +190,18 @@ private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n
             (pprfHopDistinguisher zeroDoubler id true zeroTargetAdversary) n)) = 0) := by
   intro ⟨h0, h1⟩
   have hle := advantage_pprfSelective_le zeroDoubler id zeroTargetAdversary n
-  have hge := advantage_pprfSelective_zeroDoubler_ge hn
+  have hge := advantage_pprfSelective_zeroDoubler n
   rw [h0, h1, add_zero, mul_zero] at hle
-  have hpos : (1 / 2 : ℝ≥0) ≤ 0 := hge.trans hle
-  norm_num at hpos
+  have hleR :
+      (Game.advantage
+        (ProbComp.eval (pprfSelectiveRealGame zeroDoubler id zeroTargetAdversary n))
+        (ProbComp.eval (pprfSelectiveIdealGame zeroDoubler id zeroTargetAdversary n)) : ℝ) ≤ 0 := by
+    exact_mod_cast hle
+  have hpow : (1 / 2 : ℝ) ^ n ≤ (1 / 2 : ℝ) ^ 1 :=
+    pow_le_pow_of_le_one (by norm_num) (by norm_num) hn
+  linarith
 
-/-! ### 4. Co-path experiments reject a wrong-length point -/
+/-! ### 4. Co-path experiments: wrong-length guard and negative non-vacuity -/
 
 /-- An adversary that chooses the empty point and always accepts. -/
 private noncomputable def badLenCopathAdversary :
@@ -347,5 +216,18 @@ example (generator : List Bool → List Bool) (n : ℕ) :
       ProbComp.eval (pprfCopathIdealGame (fun m => m + 1) badLenCopathAdversary n) =
         PMF.pure false := by
   constructor <;> simp [pprfCopathRealGame, pprfCopathIdealGame, badLenCopathAdversary]
+
+/-! ### 5. Finite-control extraction and parameter-regime check -/
+
+example :
+    ∃ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
+        ∀ n, WithinPPRFControl encPuncturedChallenge encUnit n B zeroTargetAdversary :=
+  isPPT_zeroTargetAdversary.exists_withinPPRFControl
+
+example : 2 * (Probability.dyadicSize 4 : ℝ) * (1 / 100) < 1 := by
+  have hle : (Probability.dyadicSize 4 : ℝ) ≤ 2 * ((4 : ℝ) + 1) := by
+    exact_mod_cast Probability.dyadicSize_le 4
+  nlinarith
 
 end CslibFrontierTests.Crypto.PuncturablePRFSecurity

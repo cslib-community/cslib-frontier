@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.Nonuniform.Concrete
 import CslibFrontier.Crypto.Computational.Nonuniform.ZeroKnowledge
 import CslibFrontier.Crypto.Computational.ZeroKnowledge.AuxClock
 import CslibFrontier.Crypto.Computational.GeneratorXor
@@ -300,13 +301,15 @@ example :
       (saved.sampleSlack (fun _ => 0) n)]
   exact hind advisedWordDistinguisher (by unfold advisedWordDistinguisher; fun_prop)
 
+open scoped Pseudoentropy in
 /-- Concrete exercised client of `HasGapWithAdvice.extract_indexed_word_labels` on `fairPair` with
 nonempty advice `nonemptyAdvice` and an advice-dependent indexed test. -/
 example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1) :
     let count := saved.sampleCount (fun _ => 0)
     let bits := saved.sampleSlack (fun _ => 0)
-    let test : ℕ × List Bool → ℕ → List (List Bool) × List Bool × List Bool → ProbComp Bool :=
-      fun a i result => pure (a.2.headD false && (result.2.2.headD false ^^ decide (i < a.1)))
+    let test : ℕ × List Bool → ℕ →
+        Pseudoentropy.ExtractionOutput (List (List Bool)) (List Bool) (List Bool) → ProbComp Bool :=
+      fun a i result => pure (a.2.headD false && (result.digest.headD false ^^ decide (i < a.1)))
     Negligible (fun n => Game.advantage
       (ProbComp.eval do
         let values ← OracleComp.replicate (count n) (fairPair.sample n)
@@ -327,7 +330,7 @@ example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1) :
     (Filter.Eventually.of_forall hchoose)
     (Filter.Eventually.of_forall (by intro n; rw [fairPair_entropy]; norm_num [dyadicSize]))
     ?_
-    (fun a i result => pure (a.2.headD false && (result.2.2.headD false ^^ decide (i < a.1))))
+    (fun a i result => pure (a.2.headD false && (result.digest.headD false ^^ decide (i < a.1))))
     (by fun_prop)
   apply Filter.Eventually.of_forall
   intro n
@@ -496,5 +499,84 @@ example {α : Type} {enc : α ↪ List Bool} {f : List Bool → List Bool} (hf :
       (∀ a w, zk.isWitness a w = true ↔ R.IsWitness a w) ∧ zk.AuxiliaryInputZeroKnowledge :=
   let ⟨zk, hw, _, hzk⟩ := hf.exists_zkProof_of_npRelation R
   ⟨zk.mono one_third_pow_succ_le, hw, hzk⟩
+
+/-! Concrete finite-control `< 1` regime check and separation/refutation witnesses
+(`Nonuniform/Concrete.lean`). -/
+
+section ConcreteNonuniform
+
+open Cslib.Crypto Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+example (budget : TwoStageControlBudget) :
+    FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) (fun _ _ _ _ => 1 / 4)
+      1 1 1 1 2 budget < 1 := by
+  unfold FunctionFamily.randomToRandomConcreteError
+  norm_num
+
+example (n : ℕ) :
+    Game.advantage
+      (distinguishingGame (PMF.pure [true, false])
+        fun w => adviceEqDistinguisher ((n, [true, false]), w))
+      (distinguishingGame (BitString.uniformList 2)
+        fun w => adviceEqDistinguisher ((n, [true, false]), w)) = 3 / 4 := by
+  have h1 := advantage_adviceEqDistinguisher_pure_uniformList [true, false] n
+  rw [show ([true, false] : List Bool).length = 2 by rfl] at h1
+  exact h1.trans (by
+    rw [← NNReal.coe_inj, NNReal.coe_sub
+      (inv_le_one_of_one_le₀ (by exact_mod_cast Nat.one_le_two_pow))]
+    norm_num)
+
+example (n : ℕ) :
+    Game.advantage
+      (distinguishingGame (PMF.pure [true, false, true])
+        fun w => adviceEqDistinguisher ((n, [true, false, true]), w))
+      (distinguishingGame (BitString.uniformList 3)
+        fun w => adviceEqDistinguisher ((n, [true, false, true]), w)) = 7 / 8 := by
+  have h1 := advantage_adviceEqDistinguisher_pure_uniformList [true, false, true] n
+  rw [show ([true, false, true] : List Bool).length = 3 by rfl] at h1
+  exact h1.trans (by
+    rw [← NNReal.coe_inj, NNReal.coe_sub
+      (inv_le_one_of_one_le₀ (by exact_mod_cast Nat.one_le_two_pow))]
+    norm_num)
+
+example (outLen : ℕ → ℕ) (hm : 1 ≤ outLen 0) :
+    ¬ (flagBadMemberFamily outLen).NonuniformRandomToRandomWithin encBits outLen 0
+      (fun _ _ _ _ => 0) := by
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_fixedHeadDistinguisher
+  exact not_nonuniformRandomToRandomWithin_flagBadMember outLen
+    ⟨0, 1, 0, B, hm, le_rfl, hB 0, by norm_num⟩
+
+example {α : Type} (enc : α ↪ List Bool) (a : α) :
+    ¬ AdvicePRGWithin enc (false :: ·) (· + 1) (fun _ _ _ _ _ => 0) := by
+  obtain ⟨B, _, hB⟩ := exists_withinControlProfile_gmwHeadDistinguisher enc
+  exact not_advicePRGWithin_cons_false enc a ⟨0, (enc a).length, 0, 0, B, le_rfl, hB 0, by norm_num⟩
+
+example : ¬ NonuniformPRGWithin (false :: ·) (· + 1) (fun _ _ _ => 0) := by
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_fixedHeadDistinguisher
+  exact not_nonuniformPRGWithin_cons_false ⟨0, 0, B, hB 0, by norm_num⟩
+
+example (word : List Bool) (advice : ℕ → List Bool) :
+    ¬ InversionHardWithAdviceWithin (fun _ => word) advice (fun _ _ => 0) := by
+  have hPPT : IsPPTOn encAdvisedInput encBits
+      (fun (_ : (ℕ × List Bool) × List Bool) => pure word) := by
+    unfold encAdvisedInput encAdvisedInputWith; realize_ppt
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_of_isPPTOn hPPT
+  exact not_inversionHardWithAdviceWithin_const word advice ⟨0, B, hB 0, by norm_num⟩
+
+example (word : List Bool) :
+    ¬ NonuniformOneWayWithin (fun _ => word) (fun _ _ _ => 0) := by
+  rintro ⟨-, h⟩
+  have hPPT : IsPPTOn encAdvisedInput encBits
+      (fun (_ : (ℕ × List Bool) × List Bool) => pure word) := by
+    unfold encAdvisedInput encAdvisedInputWith; realize_ppt
+  obtain ⟨B, _, hB⟩ := exists_withinAdviceControl_of_isPPTOn hPPT
+  have hbound := h 0 0 B [] le_rfl _ (hB 0)
+  have hsucc : Game.succProbability (ProbComp.eval
+      (inversionGame (fun _ => word) (fun _ _ => pure word) 0)) = 1 := by
+    simp [inversionGame, inversionExperiment, Game.succProbability, BitString.eval_sampleList]
+  norm_num [hsucc] at hbound
+
+end ConcreteNonuniform
 
 end CslibFrontierTests.Crypto.Nonuniform

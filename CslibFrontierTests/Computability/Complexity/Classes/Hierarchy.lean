@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Examples
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime
 import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
@@ -88,8 +89,8 @@ theorem encBool_not_mem_InfinitelyOften (C : Set (Set Bool)) (A : Set Bool) :
 theorem evenLen_mem_InfinitelyOften : evenLen ∈ InfinitelyOften encBits {Set.univ} := by
   refine ⟨Set.univ, rfl, frequently_atTop.mpr fun N => ?_⟩
   refine ⟨2 * N, by omega, ⟨List.replicate (2 * N) false, ?_⟩, fun x hx => ?_⟩
-  · simp [encBits]
-  · simp only [encBits, Function.Embedding.refl_apply] at hx
+  · simp
+  · simp only [encBits_apply] at hx
     simp [evenLen, hx]
 
 /-- `ofSet_mem_InfinitelyOftenPromise` on `evenLen`. -/
@@ -105,7 +106,7 @@ theorem univ_not_mem_InfinitelyOften_empty :
   rintro ⟨B, hB, hio⟩
   subst hB
   obtain ⟨n, -, -, hagree⟩ := (frequently_atTop.mp hio) 0
-  exact (hagree (List.replicate n false) (by simp [encBits])).mp (Set.mem_univ _)
+  exact (hagree (List.replicate n false) (by simp)).mp (Set.mem_univ _)
 
 /-- The empty language belongs to `SUBEXP encBits`. -/
 theorem empty_mem_SUBEXP : (∅ : Set (List Bool)) ∈ SUBEXP encBits := by
@@ -197,3 +198,50 @@ example (L : Set (List Bool)) (hard : L ∉ DTIME encBits (realPowerClock 2)) :
   transfer_time_exclusion (by norm_num) (by norm_num) (by norm_num) (copyDegrees L) hard
 
 end CslibFrontierTests.QuantitativeReduction
+
+namespace CslibFrontierTests.ContinuousTimeMax
+
+open Cslib.Complexity Cslib.Complexity.ContinuousTime Turing.MultiTapeTM
+
+private def sampleMax : MaxInstance where
+  entries := [100, 300, 200]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 1
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+
+private def sampleBoundedMax : BoundedMaxInstance 5 where
+  entries := [2, 5, 1]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 1
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+  le_bound i := by fin_cases i <;> decide
+
+private def sampleMaxZero : MaxInstance where
+  entries := [500, 100, 200]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 0
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+
+private def sampleBoundedMaxZero : BoundedMaxInstance 5 where
+  entries := [5, 2, 1]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 0
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+  le_bound i := by fin_cases i <;> decide
+
+example : maxIndexFun sampleMax = 1 := rfl
+example : boundedMaxIndexFun 5 sampleBoundedMax = 1 := rfl
+example : maxIndicatorParams sampleMax ⟨0, by decide⟩ = 2 := rfl
+example : maxIndicatorParams sampleMax ⟨1, by decide⟩ = 3 := rfl
+example : sampleMax ∉ maxZeroLang := by simp [maxZeroLang, sampleMax]
+example : maxRefInstance ∉ maxZeroLang := by simp [maxZeroLang, maxRefInstance]
+example : sampleMaxZero ∈ maxZeroLang := rfl
+example : sampleBoundedMax ∉ boundedMaxZeroLang 5 := by
+  simp [boundedMaxZeroLang, sampleBoundedMax]
+example : sampleBoundedMaxZero ∈ boundedMaxZeroLang 5 := rfl
+
+end CslibFrontierTests.ContinuousTimeMax
