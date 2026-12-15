@@ -1356,19 +1356,25 @@ theorem advantage_signcryptROMGame_smallOrder_ge (F : PrimeOrderGroupFamily) (v 
   exact le_of_eq (congrArg (1 - ·) (by ring))
 
 /-- **Concrete `Game.IndistinguishableWithin` refutation from small order:** whenever
-`F.order d ≤ M`, `1 ≤ msgLen n`, and `Within` admits `signcryptSmallOrderAdversary F v msgLen M`
-at `(n, r)`, no concrete error bound strictly below `1 - 4 / (F.order d : ℝ≥0) - 2 / 2 ^ n`
-can hold. -/
+`msgLen` is unary polynomial-time, `F.order d ≤ M`, and `1 ≤ msgLen n`, no concrete error bound
+strictly below `1 - 4 / (F.order d : ℝ≥0) - 2 / 2 ^ n` at `(0, 1)` queries can hold for
+`Game.IndistinguishableWithin` over `WordSigncryptAdversary.IsPPT` adversaries bounded by
+`ProbOracleComp.IsQueryBounded`. -/
 theorem not_signcryptIndistinguishableWithin_of_smallOrder (F : PrimeOrderGroupFamily) (v : Variant)
-    (d : F.Desc) {msgLen : ℕ → ℕ} {M n : ℕ} {Resource : Type*} {r : Resource}
-    {Within : ℕ → Resource → WordSigncryptAdversary F → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (d : F.Desc) {msgLen : ℕ → ℕ} (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    {M n : ℕ} {ε : ℕ → ℕ × ℕ → ℝ≥0}
     (hM : F.order d ≤ M) (hm : 1 ≤ msgLen n)
-    (hw : Within n r (signcryptSmallOrderAdversary F v msgLen M))
-    (hlt : ε n r < 1 - 4 / (F.order d : ℝ≥0) - 2 / (2 : ℝ≥0) ^ n) :
+    (hlt : ε n (0, 1) < 1 - 4 / (F.order d : ℝ≥0) - 2 / (2 : ℝ≥0) ^ n) :
     ¬ Game.IndistinguishableWithin
         (fun A k => signcryptROMGame F v (fun _ => PMF.pure d) msgLen A false k)
-        (fun A k => signcryptROMGame F v (fun _ => PMF.pure d) msgLen A true k) Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r (signcryptSmallOrderAdversary F v msgLen M) hw
+        (fun A k => signcryptROMGame F v (fun _ => PMF.pure d) msgLen A true k)
+        (fun k (q : ℕ × ℕ) (A : WordSigncryptAdversary F) =>
+          A.IsPPT ∧
+            ∀ pks inp, (A.choose k pks).IsQueryBounded q.1 ∧ (A.guess inp).IsQueryBounded q.2)
+        ε :=
+  Game.IndistinguishableWithin.not_of_lt n (0, 1) (signcryptSmallOrderAdversary F v msgLen M)
+    ⟨isPPT_signcryptSmallOrderAdversary F v hmsgLen M,
+      fun pks inp => isQueryBounded_signcryptSmallOrderAdversary F v msgLen M n pks inp⟩
     (hlt.trans_le (advantage_signcryptROMGame_smallOrder_ge F v d hM hm))
 
 /-! #### 5c. Insider `xA`-exposure `1`-query attack (arbitrary group families) -/

@@ -1617,9 +1617,10 @@ example :
             (fun _ => PMF.pure d47) (fun _ => 1) A false k)
           (fun A k => signcryptROMGame schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
             (fun _ => PMF.pure d47) (fun _ => 1) A true k)
-          (fun (_ : ℕ) (qBound : ℕ)
+          (fun k (q : ℕ × ℕ)
               (A : WordSigncryptAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily) =>
-            ∀ n' pks inp, (A.choose n' pks).IsQueryBounded 0 ∧ (A.guess inp).IsQueryBounded qBound)
+            A.IsPPT ∧
+              ∀ pks inp, (A.choose k pks).IsQueryBounded q.1 ∧ (A.guess inp).IsQueryBounded q.2)
           (fun _ _ => 10 / 2 ^ 10 + 10 * (23 : ℝ≥0)⁻¹) := by
   have hm10 : (1 : ℕ) ≤ (fun _ : ℕ => 1) 10 := le_rfl
   have hmAll : ∀ᶠ n in Filter.atTop, 1 ≤ (fun _ : ℕ => 1) n :=
@@ -1646,10 +1647,8 @@ example :
       d47 (by decide) hm10,
     hlt,
     not_signcryptIndistinguishableWithin_of_smallOrder
-      schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 d47 (by decide) hm10
-      (isQueryBounded_signcryptSmallOrderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily
-        .sdss1 (fun _ => 1) 23)
-      hlt⟩
+      schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1 d47 (ComputableInPolyTime.const 1)
+      (M := 23) (by decide) hm10 hlt⟩
 
 example :
     (signcryptInsiderAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily .sdss1
