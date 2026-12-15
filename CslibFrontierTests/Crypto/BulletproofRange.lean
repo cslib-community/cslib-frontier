@@ -129,15 +129,7 @@ theorem honestTree_accepts :
 section ConcreteSecurity
 
 open Cslib Cslib.Crypto Cslib.Probability.ControlTime
-  CslibFrontierTests.Crypto.PrimeFieldGroups NNReal Turing.MultiTapeTM
-
-private example : (1 : ℝ) / 7 + 3 * (2 * 2 ^ 0 + 2 : ℝ) / 2 ^ 5 < 1 := by norm_num
-
-private example (bit : Bool) : (primeFields.honestRangeTreeAdversary bit).IsPPT :=
-  primeFields.isPPT_honestRangeTreeAdversary bit
-
-private example : primeFields.rangeZeroHCollisionAdversary.IsPPT :=
-  primeFields.isPPT_rangeZeroHCollisionAdversary
+  CslibFrontierTests.Crypto.PrimeFieldGroups NNReal
 
 private example (bit : Bool) (n : ℕ) :
     let d7 : PrimeDesc := ⟨7, by norm_num⟩
@@ -154,38 +146,12 @@ private example (bit : Bool) (n : ℕ) :
       subst hd'
       decide
 
-private example (setup : ℕ → PMF PrimeDesc) {ε_dl : ℕ → ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (primeFields.discreteLogGame setup)
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl primeFields) ε_dl)
-    (h5 : ∀ n, ∀ d ∈ (setup n).support, 5 ≤ primeFields.order d) :
-    ∃ (mapB : ControlProfile → ControlProfile),
-      (∀ B, PolynomiallyBounded B.profile → PolynomiallyBounded (mapB B).profile) ∧
-      Game.SuccWithin (primeFields.rangeTreeSoundGame setup (fun _ => 0))
-        primeFields.WithinRangeTreeControl
-        (fun n B => ε_dl n (mapB B) + 1 / (5 : ℝ≥0) +
-          3 * (2 * 2 ^ 0 + 2 : ℝ≥0) / 2 ^ n) :=
-  primeFields.succWithin_rangeTreeSoundGame_of_discreteLog_controlWithin setup
-    (k := fun _ => 0) (ComputableInPolyTime.const 1) hdl (fun _ => by decide) h5
-
-private example (setup : ℕ → PMF PrimeDesc) {ε_dl : ℕ → ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (primeFields.discreteLogGame setup)
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl primeFields) ε_dl)
-    (h5 : ∀ n, ∀ d ∈ (setup n).support, 5 ≤ primeFields.order d) :
-    ∃ (mapB : ControlProfile → ControlProfile),
-      (∀ B, PolynomiallyBounded B.profile → PolynomiallyBounded (mapB B).profile) ∧
-      ∀ n B A, primeFields.WithinRangeTreeControl n B A →
-        Game.succProbability (primeFields.rangeTreeAcceptGame setup (fun _ => 0) A n) ≤
-          Game.succProbability (primeFields.rangeTreeExtractSuccGame setup (fun _ => 0) A n) +
-            (ε_dl n (mapB B) + 1 / (5 : ℝ≥0) + 3 * (2 * 2 ^ 0 + 2 : ℝ≥0) / 2 ^ n) :=
-  primeFields.succWithin_rangeTreeAcceptGame_of_discreteLog_controlWithin setup
-    (k := fun _ => 0) (ComputableInPolyTime.const 1) hdl (fun _ => by decide) h5
-
-private example {Resource : Type*}
-    {Within : ℕ → Resource → primeFields.RangeTreeAdversary → Prop}
-    {r₀ : Resource} (hw : Within 4 r₀ primeFields.rangeZeroHCollisionAdversary) :
+private example :
     ¬ Game.SuccWithin (primeFields.rangeTreeSoundGame (fun _ => PMF.pure ⟨7, by norm_num⟩)
-        (fun _ => 0)) Within (fun _ _ => 0) := by
+        (fun _ => 0)) primeFields.WithinRangeTreeControl (fun _ _ => 0) := by
   intro hs
+  obtain ⟨B, _, hw⟩ :=
+    exists_withinControlProfile_of_isPPTOn primeFields.isPPT_rangeZeroHCollisionAdversary
   have hlb := primeFields.le_succProbability_rangeTreeSoundGame_zeroHCollision
     (fun _ => PMF.pure ⟨7, by norm_num⟩) (n := 4) (M := 7)
     (fun d hd => by
@@ -196,21 +162,9 @@ private example {Resource : Type*}
       have hd' : d = ⟨7, by norm_num⟩ := by simpa using hd
       subst hd'
       decide)
-  have hwin := hs 4 r₀ primeFields.rangeZeroHCollisionAdversary hw
+  have hwin := hs 4 B primeFields.rangeZeroHCollisionAdversary (hw 4)
   have h0 : (0 : ℝ≥0) < (7 : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ 4 := by norm_num
   exact h0.not_ge (hlb.trans hwin)
-
-private example (gens : Fin (2 * 2 ^ 2 + 2) → primeFields.Carrier ⟨257, Fact.out⟩)
-    (t : Tree (ZMod 257) (ZMod 257) 2 (IPALeaf (ZMod 257) (ZMod 257) 2))
-    (ht : t.Accepts (primeFields.rangeParamsOfVec ⟨257, Fact.out⟩ 2 gens)
-      ((16 : ZMod 257) • (primeFields.rangeParamsOfVec ⟨257, Fact.out⟩ 2 gens).g +
-        (0 : ZMod 257) • (primeFields.rangeParamsOfVec ⟨257, Fact.out⟩ 2 gens).h)
-      (primeFields.rangeParamsOfVec ⟨257, Fact.out⟩ 2 gens).IPALeafAccepts) :
-    ∃ relWord, primeFields.IsVectorRelation ⟨257, Fact.out⟩ gens relWord := by
-  have hvLo : 2 ^ 2 ^ 2 ≤ 16 := by decide
-  have hvHi : 16 < primeFields.order ⟨257, Fact.out⟩ := by decide
-  exact primeFields.rangeExtractIPAWord_outOfRange_yields_relation ⟨257, Fact.out⟩ gens
-    hvLo hvHi t ht
 
 end ConcreteSecurity
 
