@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
@@ -40,10 +39,11 @@ with no new `CslibFrontierResults` registry entry):
    * `WithinFaultyMachine.isPPT` and `exists_faultyControlProfile_of_isPPT` give a bidirectional
      bridge between uniform `FaultyParty.IsPPT` and polynomial `FaultyControlProfile`s.
 2. **Concrete `Game.Concrete` interface and asymptotic recovery:**
-   * `BitSelectionScheme.corruptAGame` and `BitSelectionScheme.corruptBGame` expose adversarial
-     output distributions as `Cslib.Crypto.Game`, matching `biasAgainstA`/`biasAgainstB` under
-     `Game.guessingAdvantage` and arbitrary target probability `p : I` under
-     `Game.advantage ... (Probability.PMF.coin p)`.
+   * `BitSelectionScheme.corruptAGame`, `BitSelectionScheme.corruptBGame`,
+     `MultiBitSelectionScheme.coalitionCorruptAGame`, and
+     `MultiBitSelectionScheme.coalitionCorruptBGame` expose adversarial output distributions as
+     `Cslib.Crypto.Game`, matching `biasAgainstA`/`biasAgainstB` under `Game.guessingAdvantage`
+     and arbitrary target probability `p : I` under `Game.advantage ... (Probability.PMF.coin p)`.
    * `BitSelectionScheme.isSecure_of_controlWithin` and
      `MultiBitSelectionScheme.isCoalitionSecure_of_controlWithin` recover
      `BitSelectionScheme.IsSecure` and `MultiBitSelectionScheme.IsCoalitionSecure` (for uniform
@@ -52,11 +52,10 @@ with no new `CslibFrontierResults` registry entry):
 3. **Reference-`p` concrete advantage bounds and round-count lower bounds:**
    * `cleve_twoParty_advantage_coin_lower_bound` and `cleve_multiparty_partition_coin_lower_bound`
      prove non-asymptotic concrete `Game.advantage ... (coin p)` lower bounds for arbitrary `p : I`.
-   * Conditional algebraic helper `cleve_twoParty_rounds_lower_bound_of_bias_le` together with the
-     existential-profile `S.IsPPT` / `M.IsPPT` theorems `cleve_twoParty_rounds_lower_bound` and
-     `cleve_multiparty_steps_lower_bound` show that achieving `ε`-consistency with concrete
-     fair-coin advantage at most `δ > 0` requires at least `(ε / δ - 1) / 4` rounds (or sequential
-     steps), quantifying polynomial `(P_A, P_B)` before `(n, ε, εA, εB)`.
+   * `cleve_twoParty_rounds_lower_bound` and `cleve_multiparty_steps_lower_bound` show that
+     achieving `ε`-consistency with concrete fair-coin advantage at most `δ > 0` requires at least
+     `(ε / δ - 1) / 4` rounds (or sequential steps), quantifying polynomial `(P_A, P_B)` before
+     `(n, ε, εA, εB)`.
 4. **Exact zero-round computational trade-off and sufficient condition (`S.rounds n = 0`):**
    * `agreeProb_eq_of_rounds_eq_zero`, `cleve_twoParty_zero_round_tradeoff`, and
      `cleve_twoParty_zero_round_honest_bias` prove the independent-product identity, the
@@ -288,6 +287,22 @@ parameter `n`. -/
     (M : MultiBitSelectionScheme m) (rep₀ rep₁ : Fin m) (n : ℕ) : ℝ :=
   (((ProbComp.eval (M.honestRun n)).map fun out => decide (out rep₀ = out rep₁)) true).toReal
 
+/-- Concrete corrupt-`0`-coalition coin-flipping game for a multiparty scheme `M` along
+partition `side` (`(twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁).corruptAGame`). -/
+@[expose] noncomputable def MultiBitSelectionScheme.coalitionCorruptAGame {m : ℕ}
+    (M : MultiBitSelectionScheme m) (side : Fin m → Fin 2)
+    (rep₀ : Fin m) (hrep₀ : side rep₀ = 0) (rep₁ : Fin m) (hrep₁ : side rep₁ = 1) :
+    (Σ F : FaultyParty, F.Advice) → ℕ → Game :=
+  (twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁).corruptAGame
+
+/-- Concrete corrupt-`1`-coalition coin-flipping game for a multiparty scheme `M` along
+partition `side` (`(twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁).corruptBGame`). -/
+@[expose] noncomputable def MultiBitSelectionScheme.coalitionCorruptBGame {m : ℕ}
+    (M : MultiBitSelectionScheme m) (side : Fin m → Fin 2)
+    (rep₀ : Fin m) (hrep₀ : side rep₀ = 0) (rep₁ : Fin m) (hrep₁ : side rep₁ = 1) :
+    (Σ F : FaultyParty, F.Advice) → ℕ → Game :=
+  (twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁).corruptBGame
+
 /-- The `Game.guessingAdvantage` of `S.corruptAGame ⟨F, adv⟩ n` equals `S.biasAgainstA F adv n`.
 -/
 theorem coe_guessingAdvantage_corruptAGame (S : BitSelectionScheme) (F : FaultyParty)
@@ -338,11 +353,11 @@ theorem MultiBitSelectionScheme.isCoalitionSecure_of_controlWithin {m t : ℕ}
     (M : MultiBitSelectionScheme m) {ε : ℕ → FaultyControlProfile → ℝ≥0}
     (hA : ∀ (side : Fin m → Fin 2) (rep₀ : Fin m) (hrep₀ : side rep₀ = 0)
       (rep₁ : Fin m) (hrep₁ : side rep₁ = 1), (Finset.univ.filter fun i => side i = 0).card ≤ t →
-      Game.IndistinguishableWithin (twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁).corruptAGame
+      Game.IndistinguishableWithin (M.coalitionCorruptAGame side rep₀ hrep₀ rep₁ hrep₁)
         (fun _ _ => uniformOfFintype Bool) WithinFaultyControl ε)
     (hB : ∀ (side : Fin m → Fin 2) (rep₀ : Fin m) (hrep₀ : side rep₀ = 0)
       (rep₁ : Fin m) (hrep₁ : side rep₁ = 1), (Finset.univ.filter fun i => side i = 1).card ≤ t →
-      Game.IndistinguishableWithin (twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁).corruptBGame
+      Game.IndistinguishableWithin (M.coalitionCorruptBGame side rep₀ hrep₀ rep₁ hrep₁)
         (fun _ _ => uniformOfFintype Bool) WithinFaultyControl ε)
     (hneg : ∀ P : FaultyControlProfile, P.IsPolynomial → Negligible fun n => ε n P) :
     M.IsCoalitionSecure t := by
@@ -395,12 +410,8 @@ theorem cleve_twoParty_advantage_coin_lower_bound (S : BitSelectionScheme) (n : 
   · exact Or.inl (h.trans_eq (coe_advantage_coin _ p).symm)
   · exact Or.inr (h.trans_eq (coe_advantage_coin _ p).symm)
 
-/-- Conditional algebraic round-count lower bound helper: if every Cleve fail-stop strategy with
-advice length `≤ cleveAdviceBound S n` shifts neither party's output away from `coin p` by more
-than `δ > 0`, then `S.rounds n` must be at least
-`((S.agreeProb n - 1 / 2 - |(p : ℝ) - 1 / 2|) / δ - 1) / 4`. -/
-theorem cleve_twoParty_rounds_lower_bound_of_bias_le (S : BitSelectionScheme) (n : ℕ) (p : I)
-    {δ : ℝ} (hδ : 0 < δ)
+private theorem cleve_twoParty_rounds_lower_bound_of_bias_le (S : BitSelectionScheme) (n : ℕ)
+    (p : I) {δ : ℝ} (hδ : 0 < δ)
     (hA : ∀ adv, (encAbortAdvice adv).length ≤ cleveAdviceBound S n →
       (Game.advantage (S.corruptAGame ⟨cleveFaultyA S, adv⟩ n) (coin p) : ℝ) ≤ δ)
     (hB : ∀ adv, (encAbortAdvice adv).length ≤ cleveAdviceBound S n →

@@ -7,9 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.CleveComputational
 import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
@@ -1155,13 +1153,18 @@ example :
     norm_num at hbias
     exact ⟨adv, hlen5, hbias⟩
   · rintro hle
-    have hr := cleve_twoParty_rounds_lower_bound_of_bias_le seqXorScheme 0 ⟨1 / 2, by norm_num⟩
-      (by norm_num : (0 : ℝ) < 1 / 11)
-      (fun adv hlen => (hle adv (hlen.trans_eq rfl)).1)
-      (fun adv hlen => (hle adv (hlen.trans_eq rfl)).2)
-    rw [hagree] at hr
-    dsimp only [seqXorScheme] at hr
-    norm_num at hr
+    obtain ⟨adv, hlen, hbias⟩ :=
+      cleve_twoParty_advantage_coin_lower_bound seqXorScheme 0 ⟨1 / 2, by norm_num⟩
+    have hval : (1 - 1 / 2 - |((⟨1 / 2, by norm_num⟩ : I) : ℝ) - 1 / 2|) /
+        (4 * (1 : ℕ) + 1 : ℝ) = 1 / 10 := by norm_num
+    rw [hagree] at hbias
+    change (1 - 1 / 2 - |((⟨1 / 2, by norm_num⟩ : I) : ℝ) - 1 / 2|) /
+        (4 * (1 : ℕ) + 1 : ℝ) ≤ _ ∨
+      (1 - 1 / 2 - |((⟨1 / 2, by norm_num⟩ : I) : ℝ) - 1 / 2|) /
+        (4 * (1 : ℕ) + 1 : ℝ) ≤ _ at hbias
+    rw [hval] at hbias
+    rcases hbias with h | h <;>
+      linarith [(hle adv (hlen.trans_eq rfl)).1, (hle adv (hlen.trans_eq rfl)).2]
 
 /-- Concrete `cleve_twoParty_rounds_lower_bound` contradiction at `δ = 1 / 101` and fixed-`n = 0`
 finite-control impossibility (`cleve_twoParty_concrete_impossibility`) on `seqXorScheme`, tying
