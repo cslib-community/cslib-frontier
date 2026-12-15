@@ -491,11 +491,28 @@ theorem computableInPolyTime_isChordalDecide :
 
 theorem computableInPolyTime_chordalKColoringDecide :
     ComputableInPolyTime chordalKColoringDecide encChromaticNumber encBool := by
-  change ComputableInPolyTime (fun x : ChromaticNumberInstance =>
-    peoCheck x.graph (lexBFSGraph x.graph).reverse &&
-      (colorsOfOrder x.graph (lexBFSGraph x.graph)).all fun e => decide (e.2 < x.colors))
-    encChromaticNumber encBool
-  fun_prop
+  have hinput := ComputableInPolyTime.fst encChromaticNumber (encList encNat)
+  have hgraph := encChromaticNumber_graph_polyTime hinput
+  have hbound := encChromaticNumber_colors_polyTime hinput
+  have horder := ComputableInPolyTime.snd encChromaticNumber (encList encNat)
+  have hchecks : ComputableInPolyTime (fun p : ChromaticNumberInstance × List ℕ =>
+      peoCheck p.1.graph p.2.reverse &&
+        (colorsOfOrder p.1.graph p.2).all fun e => decide (e.2 < p.1.colors))
+      (encProd encChromaticNumber (encList encNat)) encBool := by
+    apply ComputableInPolyTime.bool_and'
+    · exact computableInPolyTime_peoCheck_comp hgraph (by fun_prop)
+    · apply ComputableInPolyTime.allWithInput
+        (computableInPolyTime_colorsOfOrder_comp hgraph horder)
+      exact ComputableInPolyTime.binary_lt' (ComputableInPolyTime.snd _ _).snd'
+        (hbound.comp (ComputableInPolyTime.fst _ _))
+  have hprepare : ComputableInPolyTime (fun x : ChromaticNumberInstance =>
+      (x, lexBFSGraph x.graph)) encChromaticNumber
+      (encProd encChromaticNumber (encList encNat)) :=
+    ComputableInPolyTime.id'.prod (computableInPolyTime_lexBFSGraph.comp
+      (encChromaticNumber_graph_polyTime ComputableInPolyTime.id'))
+  have h := hchecks.comp hprepare
+  unfold chordalKColoringDecide
+  simpa only [Function.comp_def] using h
 
 /-- Chordal recognition is in `P`. -/
 theorem chordalGraphs_mem_P : ChordalGraphs ∈ P encGraph :=
