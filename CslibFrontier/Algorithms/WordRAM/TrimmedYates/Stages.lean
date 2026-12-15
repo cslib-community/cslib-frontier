@@ -198,7 +198,7 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
       hfit_val.of_le ((Signed.encode_le_two_mul_add_one (hG_le Y)).trans (by omega))
     wram_exec * [passCellBody]
     wram_call (exec_trieGet (bound := free) (fn := curFn)) [hcur_eq X hX_mem ▸ hfit_G X]
-      with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
+      with u₁ ⟨hu₁_val, -, hu₁_mem, hu₁_regs⟩
     rw [hcur_eq X hX_mem] at hu₁_val
     by_cases hcX : coord ∈ X
     · have hpow_le : 2 ^ coord.val ≤ 2 ^ d := Nat.pow_le_pow_right Nat.two_pos coord.isLt.le
@@ -217,7 +217,7 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
       all_goals
         simp only [hc, ↓reduceIte] at hsel
         wram_call (exec_trieGet (bound := free) (root := selRoot) (fn := selFn))
-          [hsel, hval_er ▸ hfit_G _] with u₄ ⟨hu₄_val, hu₄_mem, hu₄_regs⟩
+          [hsel, hval_er ▸ hfit_G _] with u₄ ⟨hu₄_val, -, hu₄_mem, hu₄_regs⟩
         rw [hval_er] at hu₄_val
         wram_exec * -split [hu₄_val]
         refine WP.branch_eq (by regs_frame) (by regs_frame) (fun hsm0 => ?_) (fun hsm0 => ?_)
@@ -233,7 +233,7 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
             by simp only [Data.set_mem, hm₆, hu₄_mem, hu₁_mem]⟩
     · wram_exec * [hand_eq, ite_eq_right hcX]
       exact ⟨by wram_simp [yatesPass, ite_eq_right hcX], by simp only [Data.set_mem, hu₁_mem]⟩
-  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe⟩ :=
+  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe, -⟩ :=
     exec_tabulateDom (cellBody := passCellBody)
       (cellFn := fun X => Signed.encode (yatesPass c coord G_k X))
       (T_cell := 18 * d + 47) x hz ho hd hdp hdl hfree hfree_pos

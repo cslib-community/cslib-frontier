@@ -82,12 +82,12 @@ private theorem exec_trieAdd {w lo d root key free B : ℕ} {delta : ℤ}
   refine WP.exists_execWithin_preserves trieAdd_preserves ?_
   unfold trieAdd
   wram_call (exec_trieGet (bound := free) (fn := fun m => Signed.encode (fnZ m))) [hfit_old]
-    with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
+    with u₁ ⟨hu₁_val, -, hu₁_mem, hu₁_regs⟩
   wram_exec *
   wram_call (exec_signedAdd hfit_val (hfn_le key) hdelta_le)
     with u₃ ⟨hu₃_res, hu₃_mem, hu₃_regs⟩
   wram_exec *
-  obtain ⟨y, S', free', he₅, hyfree, hle1, hle2, hS', hyframe, hyrep, -⟩ :=
+  obtain ⟨y, S', free', he₅, hyfree, hle1, hle2, hS', hyframe, hyrep, -, -⟩ :=
     exec_trieSet (free := free) (val := Signed.encode (fnZ key + delta))
       (u₃.set rTrieVal (Signed.encode (fnZ key + delta)))
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
@@ -165,7 +165,7 @@ theorem exec_buildInputTrie {w d entryPtr free W : ℕ}
   refine WP.exists_execWithin_preserves buildInputTrie_preserves ?_
   wram_exec * [buildInputTrie]
   wram_call (exec_trieInit (d := d))
-    with s₀ ⟨hs₀_root, hs₀_free, hs₀_rep, hs₀_frame, hs₀_regs⟩
+    with s₀ ⟨hs₀_root, hs₀_free, hs₀_rep, -, hs₀_frame, hs₀_regs⟩
   wram_exec *
   let P (p : ℕ) (s : Data numRegs) : Prop :=
     (s.regs rZero = 0 ∧ s.regs rOne = 1 ∧ s.regs Reg.dim = d ∧

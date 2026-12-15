@@ -325,7 +325,7 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
     wram_simp
   have hqOut_C : qOutFn (setMask C) = Signed.encode (coveringProduct f g C) :=
     hqOut_eq C ((hhigh_mem C).mpr ⟨subset_rfl, hsC⟩)
-  obtain ⟨w₆, he_get, hw₆_val, hw₆_mem, -⟩ :=
+  obtain ⟨w₆, he_get, hw₆_val, -, hw₆_mem, -⟩ :=
     exec_trieGet w₅ (by regs_frame) (by regs_frame) (by regs_frame) hw₅_root hw₅_key
       (by rwa [hw₅_mem]) hf_qef (by fits) (by fits [setMask_lt C])
       (hqOut_C ▸ fits_signedEncode_coveringProduct hf_le hg_le hfit_val C)
@@ -417,7 +417,7 @@ theorem exec_queryStep {w d s baseFree outBase rootF rootG qPtr preFs preGs preH
         wram_simp [hu₁_ob _ hpHs_lt]
       have hpreOut_C : preOutFn (setMask C) = Signed.encode (coveringProduct f g C) :=
         hpreOut_eq C (by omega)
-      obtain ⟨v₁, he_get, hv₁_val, hv₁_mem, -⟩ :=
+      obtain ⟨v₁, he_get, hv₁_val, -, hv₁_mem, -⟩ :=
         exec_trieGet (w := w) v₀ (by regs_frame) (by regs_frame) (by regs_frame) hv₀_root
           (by regs_frame) (hv₀_mem ▸ hpreOut_tr.congr_below fun _ _ => hu₁_ob _)
           (by fits) (by fits) (by fits [setMask_lt C])
