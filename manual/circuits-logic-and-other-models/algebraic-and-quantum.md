@@ -224,6 +224,24 @@ gives two ways to use this fact over a field.
   If a unit tensor of size `m` degenerates over `K` to the `k`-th power of their block sum,
   then `(∑ i, (pᵢ qᵢ rᵢ)^(omega K / 3))^k ≤ m`. Exact restriction is the order-zero case.
 
+**A geometric criterion for the nonscalar cost.** Over a field, fix any real `τ`.
+[The CAT(0) criterion](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/CAT0.lean)
+equates these statements.
+
+- For every positive `n`, every division-free circuit that computes the square product
+  as formal polynomials has `n^τ ≤ 2M`, where `M` counts multiplication gates whose
+  two inputs are both nonconstant polynomials.
+- Some complete CAT(0) space carries a compatible spectral system over that field and
+  three sites of perimeter at least `τ` with shared-bit rate one.
+
+One triangle works for every size. In fact the maximum perimeter is attained at
+`omega K`. The key step in the
+[realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
+is to keep the price of one prescribed nonzero tensor when adjoining midpoints.
+Taking the binary diagonal preserves the normalization. The space may depend on
+the tensor. Merely specifying a triangle of that perimeter in a CAT(0) space leaves
+the spectral system and the shared-bit rate to be constructed.
+
 **Numerical bounds.** [NineQuarters](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean)
 proves `omega K ≤ 9 / 4` over **every field**. It uses
 [Pass's polynomial packings](https://arxiv.org/abs/2610.28627) over an algebraic closure
