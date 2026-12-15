@@ -516,7 +516,7 @@ private theorem derandomizeStep_spec [∀ i, Nonempty (S i)] (G : CostGame ι S)
       obtain ⟨ih_mix, ih_eq, ih_le⟩ := derandomizeStep_spec G y e hp k (Nat.le_of_succ_le hk)
       refine ⟨fun j => ?_, fun j hj => ?_, (chooseBestPure_le G y ih_mix _).trans ih_le⟩
       · rcases eq_or_ne j (e ⟨k, hk⟩) with rfl | hji
-        · simpa [derandomizeStep] using isMixedStrategy_single _
+        · simp [derandomizeStep]
         · simpa [derandomizeStep, update_of_ne hji] using ih_mix j
       · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | heq
         · have hne : e j ≠ e ⟨k, hk⟩ := fun h => by

@@ -115,12 +115,8 @@ abbrev openProbSimplex (Ω : Type*) [Fintype Ω] : Set (Ω → ℝ) :=
   {p | IsMixedStrategy p ∧ ∀ ω, 0 < p ω}
 
 /-- The closed probability simplex is convex. -/
-theorem convex_probSimplex : Convex ℝ (probSimplex Ω) := by
-  intro p hp q hq a b ha hb hab
-  refine isMixedStrategy_iff.2 ⟨fun ω => add_nonneg (mul_nonneg ha (hp.nonneg ω))
-    (mul_nonneg hb (hq.nonneg ω)), ?_⟩
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, hp.sum_eq_one,
-    hq.sum_eq_one, mul_one, hab]
+theorem convex_probSimplex : Convex ℝ (probSimplex Ω) :=
+  convex_setOf_isMixedStrategy
 
 /-- The open probability simplex is convex. -/
 theorem convex_openProbSimplex : Convex ℝ (openProbSimplex Ω) := by
