@@ -396,6 +396,17 @@ def lowerQuery {ι : Type} {E : ι → Type} (I : WordInterface E) (limit : ℕ)
     FunctionOracleComp I.Channel (E q) :=
   I.decodeReply q <$> (List.take limit <$> ProbOracleComp.query (I.channel q, I.request q))
 
+/-- The function oracle can supply the encoding of any reply that fits the prefix.
+This applies to both ordinary requests and requests that carry lent wire positions. -/
+theorem mem_support_decodeReply_query {ι Ch : Type} {E : ι → Type} (I : WordInterface E)
+    (q : ι) (r : E q) {limit : ℕ} (hr : (I.reply q r).length ≤ limit) (req : Ch × List Bool) :
+    r ∈ OracleComp.support (I.decodeReply q <$> (List.take limit <$>
+      ProbOracleComp.query (spec := fun _ : Ch × List Bool => List Bool) req)) := by
+  refine OracleComp.mem_supportWith_map_iff.mpr ⟨I.reply q r,
+    OracleComp.mem_supportWith_map_iff.mpr ⟨I.reply q r, ?_, List.take_of_length_le hr⟩,
+    I.decodeReply_reply q r⟩
+  simp [ProbOracleComp.query]
+
 private theorem runWith_lowerQuery_at {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) {limit : ℕ}
     (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) (s : σ)
@@ -557,10 +568,8 @@ composition. -/
 its set of possible results. -/
 theorem support_lowerWith_subset {ι : Type} {E : ι → Type} {α : Type}
     (I : WordInterface E) (limit : ℕ) (prog : ProbOracleComp E α) :
-    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-    OracleComp.supportWith_substitute]
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
+    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog :=
+  support_simulate_subset _ prog
 
 /-- Running a lowered program against a function oracle on `σ` agrees with running it against a
 closed machine `M`, mapped through `toState : M.State → σ`, once every single lowered query
