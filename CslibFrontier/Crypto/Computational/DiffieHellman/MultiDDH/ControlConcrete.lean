@@ -120,7 +120,7 @@ theorem exists_withinControlProfile_multiDDHToDDHDistinguisher (F : PrimeOrderGr
 finite-control concrete transfer over the registered `DDH.multiDDH` asymptotic reduction after
 [BonehShoup2023], Exercise 10.11, p. 426. Compared with the textbook exercise, this formalization
 allows arbitrary setup distributions `setup`, permits zero `secretCount`/`pairCount` schedules (`0`
-advantage), adds `fair-coin` `sampleExp` sampling loss
+advantage), adds fair-coin `sampleExp` sampling loss
 `(2 * secretCount n * (1 + 2 * pairCount n) : ℝ≥0) / 2 ^ n`, and hoists fixed reduction overheads
 `(kGlue, sGlue, c, d)` outside `setup` and `ε`. -/
 theorem multiDDHControlWithin_of_ddh (F : PrimeOrderGroupFamily)

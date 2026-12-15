@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -257,7 +256,7 @@ theorem exists_withinControlProfile_batchToMultiDDH (F : DecodablePrimeOrderGrou
 
 /-- **Finite-control concrete batch multi-user ElGamal IND-CPA transfer to
 `WithinMultiDDHControl`**: tight two-world reduction with zero `users n * challenges n` hybrid loss,
-additive `fair-coin` sampling error `2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)`, and fixed
+additive fair-coin sampling error `2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)`, and fixed
 reduction overheads `(kGlue, sGlue, c, dGlue)` hoisted outside `d` and `ε`. -/
 theorem multiUserBatchProbControlWithin_of_multiDDH (F : DecodablePrimeOrderGroupFamily)
     {users challenges : ℕ → ℕ}
@@ -290,7 +289,7 @@ an original `#4088` concrete finite-control transfer built by composing
 [BonehShoup2023], Exercise 11.11, pp. 461–462, and [BellareBoldyrevaMicali2000]). Unlike the
 adaptive multi-key oracle game in Exercise 11.11, `multiUserBatchProbGame` is a non-adaptive
 two-stage batch game with total `challenges n` cap, `F.isElem`-checked group-element messages,
-deterministic group schedule `d : ℕ → F.Desc`, `fair-coin` `sampleExp` sampling loss, and fixed
+deterministic group schedule `d : ℕ → F.Desc`, fair-coin `sampleExp` sampling loss, and fixed
 reduction overheads `(kGlue, sGlue, c, dGlue, kSamp, sSamp, cSamp, dSamp)` hoisted outside `d` and
 `ε`, yielding `2 * ε (...) + F.multiUserBatchConcreteErr (d n) (users n) (challenges n) n`. -/
 theorem multiUserBatchProbControlWithin_of_ddh (F : DecodablePrimeOrderGroupFamily)
