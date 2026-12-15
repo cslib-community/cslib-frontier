@@ -7,29 +7,35 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Schedule
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# End-to-End Word-RAM Bitstream and Word-Footprint Bounds (`infoBits + O(R)`)
+# Intermediate Word-RAM Bitstream and Word-Footprint Bounds (`infoBits + O(R)`)
 
-Combines the pre-forest bitstream prefix (`Layout.Bounds`) and level-1 root storage forest
-(`RootStorage.Base`) with inner-node payload arrays and leaf spillover slot arrays to prove the
-end-to-end Word-RAM space-footprint and word-fit bounds across `ValidRegime`
-([LiLiangYuZhou2024, Section 5]):
+Intermediate arithmetic layout-accounting step toward `#5349`
+([LiLiangYuZhou2024], `arXiv:2310.20536v1`, Section 5), combining the pre-forest bitstream
+prefix (`Layout.Bounds`) and level-1 root storage forest (`RootStorage.Base`) with inner-node
+payload arrays and leaf spillover slot arrays across `ValidRegime`. Note that `layoutTotalBits`
+and `totalSpaceWords` bound the arithmetic bit and word totals of the offset schedule and are not
+yet connected to an operational Word-RAM dictionary state or program, nor to `ScratchSafeAt`,
+`RootForestEnvValid`, or inner-payload / leaf-slot containment:
 
 1. **Full-bitstream layout offsets**: defines `scratchWords`, `clmulWords`,
    `cumPayloadQuotBitsOf`, `cumPayloadSlotsOf`, `payloadBaseOffOf`, `leafSlotsBaseOffOf`,
-   `layoutTotalBits`, and `totalSpaceWords`.
-2. **Bit and word-footprint conservation (`infoBits U V n + O(R)`)**: proves `split_leaves_bits_le`,
-   `layoutTotalBits_le_infoBits_add` (`layoutTotalBits h ≤ infoBits U V n + layoutSpaceConst * R`),
+   `layoutTotalBits`, `totalSpaceWords`, and `layoutSpaceConst`.
+2. **Bit and word-footprint conservation (`infoBits U V n + O(R)`)**: proves
+   `layoutTotalBits_le_infoBits_add` (`layoutTotalBits h ≤ infoBits U V n + layoutSpaceConst * R`)
    and `totalSpaceWords_le`
-   (`totalSpaceWords h w ≤ (infoBits U V n + (layoutSpaceConst + 8) * R + w - 1) / w + 8`).
-3. **Unconditional `w`-fit**: proves `validRegime_eight_mul_n_mul_w_lt_two_pow` and
+   (`totalSpaceWords h w ≤ (infoBits U V n + (layoutSpaceConst + 8) * R + w - 1) / w + 8`,
+   interpretable as `log₂ C(U, n) + n log₂ V + O(R)` bits plus `O(1)` words for `0 < w`).
+3. **Word-fit bounds (for `U ≤ 2 ^ w`, `V ≤ 2 ^ w`, no extra lower bound on `w`)**: proves
+   `validRegime_eight_mul_n_mul_w_lt_two_pow` (from `U ≤ 2 ^ w`) and
    `fits_layoutTotalBits_and_space` (`layoutTotalBits h < 4 * n * w`, `Fits w (layoutTotalBits h)`,
    and `totalSpaceWords h w < 8 * n * w` whenever `U ≤ 2 ^ w` and `V ≤ 2 ^ w`).
 
@@ -42,11 +48,13 @@ end-to-end Word-RAM space-footprint and word-fit bounds across `ValidRegime`
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.split_leaves_bits_le`,
-  `layoutTotalBits_le_infoBits_add`, `totalSpaceWords_le`: bit- and word-footprint bounds of
-  `infoBits U V n + O(R)` bits plus `O(1)` words across `ValidRegime`.
-* `validRegime_eight_mul_n_mul_w_lt_two_pow`, `fits_layoutTotalBits_and_space`: unconditional
-  Word-RAM `w`-fit guarantees for `layoutTotalBits` and `totalSpaceWords`.
+* `layoutTotalBits_le_infoBits_add`, `totalSpaceWords_le`: intermediate bit- and word-footprint
+  bounds of `infoBits U V n + O(R)` bits plus `O(1)` words across `ValidRegime` (`0 < w` for word
+  counts).
+* `validRegime_eight_mul_n_mul_w_lt_two_pow`, `fits_layoutTotalBits_and_space`: arithmetic
+  Word-RAM `w`-fit and `< 8 * n * w` word-count bounds for `layoutTotalBits` and
+  `totalSpaceWords` whenever `U ≤ 2 ^ w` (and `V ≤ 2 ^ w` for `fits_layoutTotalBits_and_space`),
+  with no extra lower bound on `w`.
 
 ## References
 
@@ -59,7 +67,6 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 
 open Cslib.WordRAM
-open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
@@ -68,7 +75,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 
 /-! ## Section 1: Scratch, `clmul`, and Full-Bitstream Offsets -/
 
-/-- Scratch word count at `base` covering all trinomial polynomial-evaluation limb buffers. -/
+/-- Scratch word count at `base` reserved for all trinomial polynomial-evaluation limb buffers. -/
 @[expose] def scratchWords (P : TreeSchedule) (w : ℕ) : ℕ :=
   packedWords (18 * Nat.clog 2 (max P.paddedUniv 2) + 18) 1 w
 
@@ -76,12 +83,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 @[expose] def clmulWords (P : TreeSchedule) (w : ℕ) : ℕ :=
   packedWords (2 ^ (2 * clmulChunkBits P.cap)) (2 * clmulChunkBits P.cap) w
 
-/-- Cumulative inner-table quotient bits across levels `2 ≤ j < ℓ`. -/
+/-- Cumulative inner-table quotient bits across levels `2 ≤ j < min ℓ P.depth`. -/
 @[expose] def cumPayloadQuotBitsOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   ∑ j ∈ Finset.range ℓ,
     if 2 ≤ j ∧ j < P.depth then P.numNodes j * P.tableCap j * Nat.clog 2 (P.quotUniv j) else 0
 
-/-- Cumulative inner-table payload slot count across levels `2 ≤ j < ℓ`. -/
+/-- Cumulative inner-table payload slot count across levels `2 ≤ j < min ℓ P.depth`. -/
 @[expose] def cumPayloadSlotsOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   ∑ j ∈ Finset.range ℓ,
     if 2 ≤ j ∧ j < P.depth then P.numNodes j * P.tableCap j else 0
@@ -126,22 +133,11 @@ private theorem inner_payload_le_allInnerTablesBits (P : TreeSchedule) :
     cumPayloadQuotBitsOf P P.depth + cumPayloadSlotsOf P P.depth * Nat.clog 2 P.valBound ≤
       P.allInnerTablesBits := by
   dsimp only [cumPayloadQuotBitsOf, cumPayloadSlotsOf, TreeSchedule.allInnerTablesBits]
-  rw [Finset.sum_mul, ← Finset.sum_add_distrib]
-  have hsub_eq : ∑ j ∈ Finset.range P.depth,
-      ((if 2 ≤ j ∧ j < P.depth then
-          P.numNodes j * P.tableCap j * Nat.clog 2 (P.quotUniv j) else 0) +
-       (if 2 ≤ j ∧ j < P.depth then P.numNodes j * P.tableCap j else 0) *
-         Nat.clog 2 P.valBound) =
-      ∑ j ∈ Finset.Ico 2 P.depth,
-        ((if 2 ≤ j ∧ j < P.depth then
-            P.numNodes j * P.tableCap j * Nat.clog 2 (P.quotUniv j) else 0) +
-         (if 2 ≤ j ∧ j < P.depth then P.numNodes j * P.tableCap j else 0) *
-           Nat.clog 2 P.valBound) :=
-    (Finset.sum_subset (fun x hx => Finset.mem_range.mpr (Finset.mem_Ico.mp hx).2)
-      fun x _ hx => by
-        have hc : ¬(2 ≤ x ∧ x < P.depth) := fun h => hx (Finset.mem_Ico.mpr h)
-        rw [ite_eq_right hc, ite_eq_right hc, Nat.zero_mul, Nat.add_zero]).symm
-  rw [hsub_eq]
+  rw [Finset.sum_mul, ← Finset.sum_add_distrib, ← Finset.sum_subset
+    (fun x hx => Finset.mem_range.mpr (Finset.mem_Ico.mp hx).2)
+    (fun x _ hx => by
+      have hc : ¬(2 ≤ x ∧ x < P.depth) := fun h => hx (Finset.mem_Ico.mpr h)
+      rw [ite_eq_right hc, ite_eq_right hc, Nat.zero_mul, Nat.add_zero])]
   refine Finset.sum_le_sum fun ℓ hℓ => ?_
   obtain ⟨h2, hlt⟩ := Finset.mem_Ico.mp hℓ
   rw [ite_eq_left ⟨h2, hlt⟩, ite_eq_left ⟨h2, hlt⟩]
@@ -152,9 +148,7 @@ private theorem inner_payload_le_allInnerTablesBits (P : TreeSchedule) :
   rw [hmul]
   exact Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
 
-/-- Split-leaf encoding (`leafSubBitsOf + leafSpillHdrBitsOf + n_leaf * mSp`) fits within
-`P.allLeavesBits + 3 * P.numNodes P.depth`. -/
-theorem split_leaves_bits_le (P : TreeSchedule) :
+private theorem split_leaves_bits_le (P : TreeSchedule) :
     let mSp := Spillover.memBits (leafX P) (leafN P)
     P.numNodes P.depth * (leafSubBitsOf P + leafSpillHdrBitsOf P + leafN P * mSp) ≤
       P.allLeavesBits + 3 * P.numNodes P.depth := by
@@ -194,13 +188,7 @@ theorem layoutTotalBits_le_infoBits_add {U V n R p_min q_min p_max q_max : ℕ}
     rootForestBits_le_allRootTablesBits_add (w := 0) (streamBase := 0)
       (forestBitOff := forestBitOffOf (canonicalSchedule h)) h
   have hinner_le := inner_payload_le_allInnerTablesBits (canonicalSchedule h)
-  have hleaves_le : (canonicalSchedule h).numNodes (canonicalSchedule h).depth *
-      (leafSubBitsOf (canonicalSchedule h) + leafSpillHdrBitsOf (canonicalSchedule h) +
-        leafN (canonicalSchedule h) *
-          Spillover.memBits (leafX (canonicalSchedule h)) (leafN (canonicalSchedule h))) ≤
-      (canonicalSchedule h).allLeavesBits +
-        3 * (canonicalSchedule h).numNodes (canonicalSchedule h).depth :=
-    split_leaves_bits_le (canonicalSchedule h)
+  have hleaves_le := split_leaves_bits_le (canonicalSchedule h)
   have h3Nk_R : 3 * (canonicalSchedule h).numNodes (canonicalSchedule h).depth ≤ 18 * R := by
     have hld := leaf_and_deficit_slack_le h
     have h3r : (3 * (canonicalSchedule h).numNodes (canonicalSchedule h).depth) *
@@ -211,23 +199,8 @@ theorem layoutTotalBits_le_infoBits_add {U V n R p_min q_min p_max q_max : ℕ}
       h.one_le_redundancyRatio h3r
     have hRe_R := effRedundancy_le n R
     omega
-  have htot_tree : (canonicalSchedule h).totalTreeBits ≤ infoBits U V n + 150003 * R := by
-    have htot := (canonicalSchedule h).totalTreeBits_le_padded_infoBits_add (fun ℓ _ hlt => by
-      rw [canonicalSchedule_cap, canonicalSchedule_nFloor_div_eq h hlt.le]
-      exact (Nat.lt_mul_div_succ n ((canonicalSchedule h).numNodes_pos ℓ)).le) (by
-        have := h.two_mul_n_le_univ
-        have hpad := (canonicalSchedule h).univ_le_padded
-        rw [canonicalSchedule_univ, canonicalSchedule_cap] at hpad
-        rw [canonicalSchedule_cap]
-        dsimp only [TreeSchedule.paddedUniv, TreeSchedule.branchFactor]
-        omega)
-    rw [canonicalSchedule_valBound, canonicalSchedule_cap] at htot
-    have hpad_info := infoBits_paddedUniv_le h
-    have hRe_le := effRedundancy_le n R
-    have hRe_pos := effRedundancy_pos h.redundancy_pos n
-    have hslack : (canonicalSchedule h).redundancySlack ≤ 150000 * R :=
-      (redundancySlack_le_mul_effRedundancy h).trans (Nat.mul_le_mul_left 150000 hRe_le)
-    omega
+  have htot_tree := totalTreeBits_le_infoBits_add h
+  dsimp only [spaceConst] at htot_tree
   have hR1 : 1 ≤ R := h.redundancy_pos
   dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf, layoutSpaceConst]
   dsimp only [TreeSchedule.totalTreeBits] at htot_tree
@@ -239,124 +212,82 @@ theorem layoutTotalBits_le_infoBits_add {U V n R p_min q_min p_max q_max : ℕ}
       forestBitOffOf P + P.numNodes P.depth * (leafN P * mSp) =
         (forestBitOffOf P - P.numNodes P.depth * (leafSubBitsOf P + leafSpillHdrBitsOf P)) +
           P.numNodes P.depth * (leafSubBitsOf P + leafSpillHdrBitsOf P + leafN P * mSp) := by
-    have hmul : P.numNodes P.depth * (leafSubBitsOf P + leafSpillHdrBitsOf P + leafN P * mSp) =
-        P.numNodes P.depth * (leafSubBitsOf P + leafSpillHdrBitsOf P) +
-          P.numNodes P.depth * (leafN P * mSp) := by ring
+    have hmul := Nat.mul_add (P.numNodes P.depth) (leafSubBitsOf P + leafSpillHdrBitsOf P)
+      (leafN P * mSp)
     rw [hmul, ← Nat.add_assoc, Nat.sub_add_cancel hleaf_le]
   omega
 
-private theorem canonical_scratchBits_le {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18 ≤ 2 * R := by
-  let r := redundancyRatio n R
-  set L := Nat.log 2 n
-  have hn2 := h.two_le_n
-  have hL4 : 4 ≤ L := h.four_le_log
-  have hr_le_L : r ≤ L := h.redundancyRatio_le_log
-  have hpoly : 2560000 * (max q_min 1 + p_max + 4) ^ 4 ≤ L := h.poly_le_log
-  have hbase_p : max q_min 1 + p_max + 4 ≤ (max q_min 1 + p_max + 4) ^ 4 :=
-    Nat.le_self_pow (by decide) _
-  have hpL_pos : 1 ≤ (p_max + 2) * L := Nat.mul_pos (by omega) (by omega)
-  have hcl : Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) ≤ 2 * (p_max + 2) * L := by
-    refine Nat.clog_le_of_le_pow (max_le (paddedUniv_le_two_pow_mul_log h) ?_)
-    exact (by decide : 2 ≤ 2 ^ 1).trans
-      (Nat.pow_le_pow_right Nat.two_pos (Nat.mul_pos (by omega) (by omega)))
-  have hmul_r : (18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18) * r ≤ n := by
-    have h60 : 60 * (p_max + 2) ≤ L := by omega
-    have h18_le : 18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18 ≤
-        60 * (p_max + 2) * L := by
-      have h54 : 18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18 ≤
-          54 * (p_max + 2) * L := by
-        calc 18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18
-            ≤ 18 * (2 * (p_max + 2) * L) + 18 * ((p_max + 2) * L) :=
-              Nat.add_le_add (Nat.mul_le_mul_left 18 hcl) (Nat.mul_le_mul_left 18 hpL_pos)
-          _ = 54 * (p_max + 2) * L := by ring
-      exact h54.trans (Nat.mul_le_mul_right L (by omega))
-    calc (18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18) * r
-        ≤ (60 * (p_max + 2) * L) * L := Nat.mul_le_mul h18_le hr_le_L
-      _ ≤ (L * L) * L := Nat.mul_le_mul_right L (Nat.mul_le_mul_right L h60)
-      _ = L ^ 3 := by ring
-      _ ≤ 2 ^ L := Nat.pow_le_two_pow (by decide) (by omega)
-      _ ≤ n := Nat.pow_log_le_self 2 (by omega)
-  dsimp only [r] at hmul_r
-  have hRe := le_two_mul_effRedundancy_of_mul_ratio_le h.redundancy_pos
-    h.one_le_redundancyRatio (hmul_r.trans_eq (Nat.one_mul n).symm)
-  exact (hRe.trans_eq (by ring)).trans (Nat.mul_le_mul_left 2 (effRedundancy_le n R))
-
-private theorem canonical_clmulBits_le {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    2 ^ (2 * clmulChunkBits (canonicalSchedule h).cap) *
-      (2 * clmulChunkBits (canonicalSchedule h).cap) ≤ 6 * R := by
-  let r := redundancyRatio n R
-  set L := Nat.log 2 n
-  have hn2 := h.two_le_n
-  have hr_le_L : r ≤ L := h.redundancyRatio_le_log
-  have hpoly : 2560000 * (max q_min 1 + p_max + 4) ^ 4 ≤ L := h.poly_le_log
-  have hL4 : 192 ≤ L := by
-    have : 1 ≤ (max q_min 1 + p_max + 4) ^ 4 := Nat.one_le_pow 4 _ (by omega)
-    omega
-  rw [canonicalSchedule_cap]
-  have hcb : clmulChunkBits n ≤ L / 3 := by
-    have hle := clmulChunkBits_le n
-    rw [max_eq_left hn2, max_eq_right (by omega : 1 ≤ L / 3)] at hle
-    exact hle
-  set q := L / 3
-  have hq4 : q ^ 4 ≤ 2 ^ q := Nat.pow_le_two_pow (by decide) (by omega)
-  have h2cb_r : (2 * clmulChunkBits n) * r ≤ 2 ^ q := by
-    have h8q : 8 ≤ q ^ 2 :=
-      (by decide : 8 ≤ 4 ^ 2).trans (Nat.pow_le_pow_left (by omega : 4 ≤ q) 2)
-    calc (2 * clmulChunkBits n) * r ≤ (2 * q) * (4 * q) :=
-          Nat.mul_le_mul (by omega) (hr_le_L.trans (by omega : L ≤ 4 * q))
-      _ = 8 * q ^ 2 := by ring
-      _ ≤ q ^ 2 * q ^ 2 := Nat.mul_le_mul_right _ h8q
-      _ = q ^ 4 := (Nat.pow_add q 2 2).symm
-      _ ≤ 2 ^ q := hq4
-  have hmul_r : (2 ^ (2 * clmulChunkBits n) * (2 * clmulChunkBits n)) * r ≤ 3 * n := by
-    have h2n := Nat.pow_log_le_self 2 (by omega : n ≠ 0)
-    have hle_n : (2 ^ (2 * clmulChunkBits n) * (2 * clmulChunkBits n)) * r ≤ n := by
-      calc (2 ^ (2 * clmulChunkBits n) * (2 * clmulChunkBits n)) * r
-          = 2 ^ (2 * clmulChunkBits n) * ((2 * clmulChunkBits n) * r) := Nat.mul_assoc _ _ _
-        _ ≤ 2 ^ (2 * q) * 2 ^ q :=
-            Nat.mul_le_mul (Nat.pow_le_pow_right Nat.two_pos (by omega)) h2cb_r
-        _ = 2 ^ (3 * q) := (Nat.pow_add 2 (2 * q) q).symm.trans (congrArg (2 ^ ·) (by ring))
-        _ ≤ 2 ^ L := Nat.pow_le_pow_right Nat.two_pos (by omega)
-        _ ≤ n := h2n
-    exact hle_n.trans (by omega)
-  dsimp only [r] at hmul_r
-  exact (le_two_mul_effRedundancy_of_mul_ratio_le h.redundancy_pos
-    h.one_le_redundancyRatio hmul_r).trans (Nat.mul_le_mul_left 6 (effRedundancy_le n R))
-
-/-- **Headline Word-RAM Footprint Bound**: `totalSpaceWords h w` is at most
-`(infoBits U V n + (layoutSpaceConst + 8) * R + w - 1) / w + 8` words (`log₂ C(U, n) + n log₂ V +
-O(R)` bits plus `O(1)` words) for every `w`. -/
+/-- **Word-RAM Word-Footprint Accounting Bound**: `totalSpaceWords h w` is at most
+`(infoBits U V n + (layoutSpaceConst + 8) * R + w - 1) / w + 8` words (interpretable as
+`log₂ C(U, n) + n log₂ V + O(R)` bits plus `O(1)` words for `0 < w`; at `w = 0`, Lean's
+`x / 0 = 0` convention reduces the inequality to `6 ≤ 8`). This is an intermediate arithmetic
+accounting bound toward `#5349` and is not yet tied to an operational Word-RAM dictionary state or
+program. -/
 theorem totalSpaceWords_le {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     totalSpaceWords h w ≤
       (infoBits U V n + (layoutSpaceConst + 8) * R + w - 1) / w + 8 := by
-  have hscr := canonical_scratchBits_le h
-  have hclm := canonical_clmulBits_le h
+  set P := canonicalSchedule h
+  set L := Nat.log 2 n
+  set q := Nat.log 2 (max P.cap 2) / 3
+  set b := clmulChunkBits P.cap
+  set C := Nat.clog 2 (max P.paddedUniv 2)
+  have hn2 := h.two_le_n
+  have hp := h.mul_param_le_log le_rfl
+  have hq_eq : q = L / 3 := by
+    dsimp only [q]
+    rw [canonicalSchedule_cap, max_eq_left hn2]
+  have hq2 : 2 ≤ q := by omega
+  have hb_le_q : b ≤ q := by
+    have hle := clmulChunkBits_le P.cap
+    change b ≤ max 1 q at hle
+    rwa [max_eq_right (by omega : 1 ≤ q)] at hle
+  have hL_le_C : L ≤ C := by
+    have h2n := h.two_mul_n_le_univ
+    have hpad := P.univ_le_padded
+    rw [canonicalSchedule_univ h, canonicalSchedule_cap h] at hpad
+    have hn_pad : n ≤ max P.paddedUniv 2 := by
+      dsimp only [TreeSchedule.paddedUniv, TreeSchedule.branchFactor]
+      omega
+    exact (Nat.log_mono_right hn_pad).trans (Nat.log_le_clog 2 _)
+  have hbits_le_shared : (18 * C + 18) + 2 ^ (2 * b) * (2 * b) ≤ P.sharedTablesBits := by
+    have hpow6 : 6 ≤ 2 ^ (2 * q) :=
+      (by decide : 6 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
+    have hscr_le : 18 * C + 18 ≤ 2 ^ (2 * q) * (3 * C + 3) := by
+      calc 18 * C + 18 = 6 * (3 * C + 3) := by ring
+        _ ≤ 2 ^ (2 * q) * (3 * C + 3) := Nat.mul_le_mul_right _ hpow6
+    have hclm_le : 2 ^ (2 * b) * (2 * b) ≤ 2 ^ (2 * q) * (3 * C + 3) :=
+      Nat.mul_le_mul (Nat.pow_le_pow_right Nat.two_pos (by omega)) (by omega)
+    have hsum : (18 * C + 18) + 2 ^ (2 * b) * (2 * b) ≤ 2 ^ (2 * q) * (6 * C + 6) := by
+      calc (18 * C + 18) + 2 ^ (2 * b) * (2 * b)
+          ≤ 2 ^ (2 * q) * (3 * C + 3) + 2 ^ (2 * q) * (3 * C + 3) := Nat.add_le_add hscr_le hclm_le
+        _ = 2 ^ (2 * q) * (6 * C + 6) := by ring
+    dsimp only [TreeSchedule.sharedTablesBits]
+    dsimp only [q, C] at hsum
+    omega
+  have hsh_R : P.sharedTablesBits ≤ 8 * R := by
+    have hsh_Re := le_two_mul_effRedundancy_of_mul_ratio_le h.redundancy_pos
+      h.one_le_redundancyRatio (sharedTables_slack_le h)
+    have hRe := effRedundancy_le n R
+    dsimp only [P]
+    omega
   have hlay := layoutTotalBits_le_infoBits_add h
   dsimp only [totalSpaceWords, scratchWords, clmulWords]
-  have h12 := packedWords_add_le
-    (18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18) 1
-    (2 ^ (2 * clmulChunkBits (canonicalSchedule h).cap))
-    (2 * clmulChunkBits (canonicalSchedule h).cap) w
+  have h12 := packedWords_add_le (18 * C + 18) 1 (2 ^ (2 * b)) (2 * b) w
   have h123 := (Nat.add_le_add_right h12 _).trans
     (div_add_packedWords_le _ 5 (layoutTotalBits h) 1 w)
   have hnum_le :
-      (18 * Nat.clog 2 (max (canonicalSchedule h).paddedUniv 2) + 18) * 1 +
-          2 ^ (2 * clmulChunkBits (canonicalSchedule h).cap) *
-            (2 * clmulChunkBits (canonicalSchedule h).cap) +
-          layoutTotalBits h * 1 + w - 1 ≤
+      (18 * C + 18) * 1 + 2 ^ (2 * b) * (2 * b) + layoutTotalBits h * 1 + w - 1 ≤
         infoBits U V n + (layoutSpaceConst + 8) * R + w - 1 := by
     have hexp : (layoutSpaceConst + 8) * R = layoutSpaceConst * R + 8 * R := by ring
     rw [hexp]
     omega
   exact h123.trans (Nat.add_le_add_right (Nat.div_le_div_right hnum_le) 8)
 
-/-! ## Section 3: Unconditional Word-Fit Endpoint -/
+/-! ## Section 3: Word-Fit Endpoint -/
 
-/-- Across `ValidRegime`, `U ≤ 2 ^ w` unconditionally implies `8 * n * w < 2 ^ w`. -/
+/-- Across `ValidRegime`, `U ≤ 2 ^ w` implies `8 * n * w < 2 ^ w` with no extra lower bound on
+`w`. -/
 theorem validRegime_eight_mul_n_mul_w_lt_two_pow {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hfitU : U ≤ 2 ^ w) :
     8 * n * w < 2 ^ w := by
@@ -397,8 +328,10 @@ theorem validRegime_eight_mul_n_mul_w_lt_two_pow {U V n R p_min q_min p_max q_ma
     calc 8 * n * w < 2 ^ (w - k) * 2 ^ k := Nat.mul_lt_mul'' hn_lt hw_lt
       _ = 2 ^ w := by rw [← Nat.pow_add, Nat.sub_add_cancel (Nat.div_le_self w 2)]
 
-/-- Unconditional word-fit of `layoutTotalBits h` (`< 4 * n * w < 2 ^ w`) and `totalSpaceWords h w`
-across `ValidRegime` whenever `U ≤ 2 ^ w` and `V ≤ 2 ^ w`. -/
+/-- Arithmetic word-fit of `layoutTotalBits h` (`< 4 * n * w < 2 ^ w`, hence
+`Fits w (layoutTotalBits h)`) and word-count bound `totalSpaceWords h w < 8 * n * w` (which
+together with `validRegime_eight_mul_n_mul_w_lt_two_pow` yields `Fits w (totalSpaceWords h w)`)
+across `ValidRegime` whenever `U ≤ 2 ^ w` and `V ≤ 2 ^ w`, with no extra lower bound on `w`. -/
 theorem fits_layoutTotalBits_and_space {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w) :
     layoutTotalBits h < 4 * n * w ∧
@@ -406,25 +339,18 @@ theorem fits_layoutTotalBits_and_space {U V n R p_min q_min p_max q_max w : ℕ}
     totalSpaceWords h w < 8 * n * w := by
   have h8nw := validRegime_eight_mul_n_mul_w_lt_two_pow h hU
   have hn2 := h.two_le_n
-  have hinfo_V : infoBits U V n ≤ 2 * n * w + 1 := by
+  have hinfo_V : infoBits U V n ≤ 2 * n * w := by
     dsimp only [infoBits, Minimap.infoBits]
     have hU_pow : U.choose n ≤ 2 ^ (n * w) :=
       (U.choose_le_pow n).trans ((Nat.pow_le_pow_left hU n).trans_eq
         (by rw [← Nat.pow_mul, Nat.mul_comm]))
     have hV_pow : V ^ n ≤ 2 ^ (n * w) :=
       (Nat.pow_le_pow_left hV n).trans_eq (by rw [← Nat.pow_mul, Nat.mul_comm])
-    have hcl_le : Nat.clog 2 (U.choose n * V ^ n) ≤ 2 * n * w := by
-      refine Nat.clog_le_of_le_pow ?_
-      calc U.choose n * V ^ n ≤ 2 ^ (n * w) * 2 ^ (n * w) := Nat.mul_le_mul hU_pow hV_pow
-        _ = 2 ^ (2 * n * w) := (Nat.pow_add 2 (n * w) (n * w)).symm.trans
-            (congrArg (2 ^ ·) (by ring))
-    exact hcl_le.trans (Nat.le_succ _)
-  have hw_big : 2560000 * 625 < w := by
-    have hpoly := h.poly_le_log
-    have h625 : 625 ≤ (max q_min 1 + p_max + 4) ^ 4 :=
-      (by decide : 625 ≤ 5 ^ 4).trans (Nat.pow_le_pow_left (by omega) 4)
-    have hL_ge : 2560000 * 625 ≤ Nat.log 2 n :=
-      (Nat.mul_le_mul_left 2560000 h625).trans hpoly
+    refine Nat.clog_le_of_le_pow ?_
+    calc U.choose n * V ^ n ≤ 2 ^ (n * w) * 2 ^ (n * w) := Nat.mul_le_mul hU_pow hV_pow
+      _ = 2 ^ (2 * n * w) := (Nat.pow_add 2 (n * w) (n * w)).symm.trans (congrArg (2 ^ ·) (by ring))
+  have hw_big : 2560000 * 4 < w := by
+    have hp := h.mul_param_le_log le_rfl
     have hn_lt_2w : n < 2 ^ w := by
       have := h.two_mul_n_le_univ
       omega
@@ -437,7 +363,7 @@ theorem fits_layoutTotalBits_and_space {U V n R p_min q_min p_max q_max w : ℕ}
   generalize totalSpaceWords h w = tsw at hsp_le ⊢
   generalize infoBits U V n = ib at hinfo_V hlay_le hsp_le
   have hconst_w : (layoutSpaceConst + 8) * R + 20 < n * w := by
-    have h1 : layoutSpaceConst + 28 < 2560000 * 625 := by
+    have h1 : layoutSpaceConst + 28 < 2560000 * 4 := by
       dsimp only [layoutSpaceConst]
       omega
     have hR_n : R ≤ n := h.redundancy_le
