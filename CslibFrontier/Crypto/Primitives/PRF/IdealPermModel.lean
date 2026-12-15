@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Primitives.PRP.StrongSwitching
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
@@ -309,21 +310,17 @@ private lemma attachTails_badOut_le [Fintype Tail] [Nonempty Tail]
     simp only [attachTails, List.length_nil, zero_mul, Nat.cast_zero, PMF.toOuterMeasure_pure_apply]
     simp
   | (x, d) :: rest => by
-    classical
     simp only [attachTails, List.length_cons]
     have hhead : (PMF.uniformOfFintype Tail).toOuterMeasure
         {t : Tail | ∃ e ∈ P, e.2 = stateEquiv.symm (d, t)} ≤
         (P.length : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞)⁻¹ := by
-      rw [Probability.PMF.toOuterMeasure_uniformOfFintype]
-      gcongr
-      have hsub : Finset.univ.filter (fun t : Tail => ∃ e ∈ P, e.2 = stateEquiv.symm (d, t)) ⊆
-          (P.map fun e => (stateEquiv e.2).2).toFinset := by
-        intro t ht
-        obtain ⟨e, he, heq⟩ := (Finset.mem_filter.mp ht).2
-        refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨e, he, ?_⟩)
-        rw [heq, Equiv.apply_symm_apply]
-      exact_mod_cast (Finset.card_le_card hsub).trans
-        ((List.toFinset_card_le _).trans (by rw [List.length_map]))
+      let targets : List Tail := P.map fun e => (stateEquiv e.2).2
+      have hsub : {t : Tail | ∃ e ∈ P, e.2 = stateEquiv.symm (d, t)} ⊆ {t | t ∈ targets} := by
+        rintro t ⟨e, he, heq⟩
+        exact List.mem_map.mpr ⟨e, he, by rw [heq, Equiv.apply_symm_apply]⟩
+      refine (MeasureTheory.measure_mono hsub).trans ?_
+      simpa only [targets, List.length_map, one_div] using
+        Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le targets
     refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
       {t : Tail | ∃ e ∈ P, e.2 = stateEquiv.symm (d, t)} _
       (((rest.length * P.length : ℕ) : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞)⁻¹)
