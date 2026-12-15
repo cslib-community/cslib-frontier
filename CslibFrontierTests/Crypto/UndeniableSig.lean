@@ -300,23 +300,31 @@ section Concrete
 open Probability Probability.ControlTime
 open scoped ENNReal
 
--- Unconditional interactive confirmation and disavowal soundness bounds (`Game.SuccWithin`) and
--- explicit non-trivial `< 1` regimes on `schnorrDecodableGroups` (`d23`, prime order `11`).
-example
-    (Within₁ : ℕ → Unit → (schnorrDecodableGroups.Desc × List Bool → ProbComp (List Bool)) → Prop)
-    (Within₁' : ℕ → Unit →
-      (schnorrDecodableGroups.Desc × List Bool × List Bool →
-        ProbComp (List Bool × List Bool)) → Prop)
-    (Within₂ : ℕ → Unit →
-      (schnorrDecodableGroups.Desc × List Bool × List Bool →
-        ProbComp (List Bool × List Bool)) → Prop)
-    (Within₂' : ℕ → Unit →
-      (schnorrDecodableGroups.Desc × List Bool × List Bool × List Bool →
-        ProbComp ((List Bool × List Bool) × List Bool)) → Prop) :
+private theorem d23_true_ne_sign3 :
+    ([true] : List Bool) ≠
+      schnorrDecodableGroups.encode d23
+        (Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
+          (schnorrDecodableGroups.generator d23)) := by
+  intro h
+  rw [← encode_d23_zero] at h
+  have hinj := schnorrDecodableGroups.encode_injective d23 h.symm
+  have hs : Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
+      (schnorrDecodableGroups.generator d23) =
+      (3 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := rfl
+  have hs0 : (0 : schnorrDecodableGroups.Carrier d23) =
+      (0 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 :=
+    (zero_smul _ _).symm
+  rw [hs, hs0] at hinj
+  exact (by decide : (3 : ZMod (schnorrDecodableGroups.order d23)) ≠ 0)
+    (schnorrDecodableGroups.smul_generator_injective d23 hinj)
+
+-- Premise-free interactive confirmation/disavowal soundness checks and non-trivial `< 1` regimes
+-- on `schnorrDecodableGroups` (`d23`, prime order `11`).
+example :
     Game.SuccWithin
         (fun D n => schnorrDecodableGroups.undeniableConfirmSoundGame n d23
           (schnorrDecodableGroups.generator d23) 3 [true] D)
-        Within₁ (fun n _ => (11 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ∧
+        (fun _ (_ : Unit) _ => True) (fun n _ => (11 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ∧
       Game.SuccWithin
         (fun D n => ProbComp.eval
           (schnorrDecodableGroups.undeniableConfirmMultiRun n d23
@@ -325,13 +333,13 @@ example
                 schnorrDecodableGroups.generator d23))
             (schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23))
             [true] D 2 []))
-        Within₁' (fun n _ => ((11 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ^ 2) ∧
+        (fun _ (_ : Unit) _ => True) (fun n _ => ((11 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ^ 2) ∧
       ((11 : ℝ≥0)⁻¹ + 2 / 2 ^ 3 ≤ 3 / 4 ∧
         ((11 : ℝ≥0)⁻¹ + 2 / 2 ^ 3) ^ 2 ≤ (3 / 4 : ℝ≥0) ^ 2 ∧ (3 / 4 : ℝ≥0) ^ 2 < 1) ∧
       Game.SuccWithin
         (fun D n => schnorrDecodableGroups.undeniableDisavowSoundGame n d23
           (schnorrDecodableGroups.generator d23) 3 D)
-        Within₂ (fun n _ => (11 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ∧
+        (fun _ (_ : Unit) _ => True) (fun n _ => (11 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ∧
       Game.SuccWithin
         (fun D n => ProbComp.eval
           (schnorrDecodableGroups.undeniableDisavowMultiRun n d23
@@ -344,41 +352,29 @@ example
                 (3 : ZMod (schnorrDecodableGroups.order d23))
                 (schnorrDecodableGroups.generator d23)))
             D 2 []))
-        Within₂' (fun n _ => ((11 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ 2) ∧
+        (fun _ (_ : Unit) _ => True) (fun n _ => ((11 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ 2) ∧
       ((11 : ℝ≥0)⁻¹ + 4 / 2 ^ 4 ≤ 3 / 4 ∧
         ((11 : ℝ≥0)⁻¹ + 4 / 2 ^ 4) ^ 2 ≤ (3 / 4 : ℝ≥0) ^ 2 ∧ (3 / 4 : ℝ≥0) ^ 2 < 1) := by
-  have hne : ∀ _ : ℕ, ([true] : List Bool) ≠
-      schnorrDecodableGroups.encode d23
-        (Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
-          (schnorrDecodableGroups.generator d23)) := by
-    intro _ h
-    rw [← encode_d23_zero] at h
-    have hinj := schnorrDecodableGroups.encode_injective d23 h.symm
-    have hs : Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
-        (schnorrDecodableGroups.generator d23) =
-        (3 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := rfl
-    have hs0 : (0 : schnorrDecodableGroups.Carrier d23) =
-        (0 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 :=
-      (zero_smul _ _).symm
-    rw [hs, hs0] at hinj
-    exact (by decide : (3 : ZMod (schnorrDecodableGroups.order d23)) ≠ 0)
-      (schnorrDecodableGroups.smul_generator_injective d23 hinj)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact schnorrDecodableGroups.succWithin_undeniableConfirmSoundGame
       (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23) (fun _ => 3)
-      (fun _ => [true]) hne Within₁
+      (fun _ => [true]) (fun _ => d23_true_ne_sign3) (fun _ _ _ => True)
   · exact schnorrDecodableGroups.succWithin_undeniableConfirmMultiRun
       (fun _ => 2) (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23)
-      (fun _ => 3) (fun _ => [true]) hne (fun _ => []) Within₁'
-  · exact schnorrDecodableGroups.confirmSound_bound_lt_one (n := 3) le_rfl d23 (k := 2)
-      (by decide)
+      (fun _ => 3) (fun _ => [true]) (fun _ => d23_true_ne_sign3) (fun _ => [])
+      (fun _ _ _ => True)
+  · exact ⟨by exact_mod_cast (by norm_num : (11 : ℝ)⁻¹ + 2 / 2 ^ 3 ≤ 3 / 4),
+      by exact_mod_cast (by norm_num : ((11 : ℝ)⁻¹ + 2 / 2 ^ 3) ^ 2 ≤ (3 / 4) ^ 2),
+      by norm_num⟩
   · exact schnorrDecodableGroups.succWithin_undeniableDisavowSoundGame
-      (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23) (fun _ => 3) Within₂
+      (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23) (fun _ => 3)
+      (fun _ _ _ => True)
   · exact schnorrDecodableGroups.succWithin_undeniableDisavowMultiRun
       (fun _ => 2) (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23)
-      (fun _ => 3) (fun _ => []) Within₂'
-  · exact schnorrDecodableGroups.disavowSound_bound_lt_one (n := 4) le_rfl d23 (k := 2)
-      (by decide)
+      (fun _ => 3) (fun _ => []) (fun _ _ _ => True)
+  · exact ⟨by exact_mod_cast (by norm_num : (11 : ℝ)⁻¹ + 4 / 2 ^ 4 ≤ 3 / 4),
+      by exact_mod_cast (by norm_num : ((11 : ℝ)⁻¹ + 4 / 2 ^ 4) ^ 2 ≤ (3 / 4) ^ 2),
+      by norm_num⟩
 
 -- Interactive confirmation/disavowal cheating signers achieve `1/11` (`(1/11)^2` for `k = 2`),
 -- refute every strictly tighter `Game.SuccWithin` bound, and match the honest disavowal boundary.
@@ -436,7 +432,6 @@ example (n : ℕ) :
   dsimp only
   let x : ZMod (schnorrDecodableGroups.order d23) := 3
   let g := schnorrDecodableGroups.generator d23
-  have hx : x ≠ 0 := by decide
   obtain ⟨B₁, _, hw₁⟩ := exists_withinControlProfile_of_isPPTOn
     (schnorrDecodableGroups.isPPTOn_undeniableConfirmZeroForgerSigner x.val)
   obtain ⟨B₂, _, hw₂⟩ := exists_withinControlProfile_of_isPPTOn
@@ -445,38 +440,24 @@ example (n : ℕ) :
     (schnorrDecodableGroups.isPPTOn_undeniableDisavowCheatSigner x.val)
   obtain ⟨B₄, _, hw₄⟩ := exists_withinControlProfile_of_isPPTOn
     (schnorrDecodableGroups.isPPTOn_undeniableDisavowMultiCheatSigner x.val)
-  have helem : schnorrDecodableGroups.isElem (d23, [true]) = true := by
-    simp only [schnorrDecodableGroups_isElem]
-    decide
-  have hzne : ([true] : List Bool) ≠
-      schnorrDecodableGroups.encode d23 (Protocols.UndeniableSig.sign x g) := by
-    intro h
-    rw [← encode_d23_zero] at h
-    have hinj := schnorrDecodableGroups.encode_injective d23 h.symm
-    have hs : Protocols.UndeniableSig.sign x g = x • g := rfl
-    have hs0 : (0 : schnorrDecodableGroups.Carrier d23) =
-        (0 : ZMod (schnorrDecodableGroups.order d23)) • g := (zero_smul _ _).symm
-    rw [hs, hs0] at hinj
-    exact hx (schnorrDecodableGroups.smul_generator_injective d23 hinj)
   have hnon5 : schnorrDecodableGroups.isElem (d23, Nat.bits 5) = false := by
     simp only [schnorrDecodableGroups_isElem]
     decide
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact schnorrDecodableGroups.le_succProbability_undeniableConfirmSoundGame_zeroForger n d23 hx
-  · exact schnorrDecodableGroups.le_succProbability_undeniableConfirmMultiRun_zeroForger n d23 hx
-      2 []
+  · exact schnorrDecodableGroups.le_succProbability_undeniableConfirmSoundGame_zeroForger n d23 x
+  · exact schnorrDecodableGroups.le_succProbability_undeniableConfirmMultiRun_zeroForger
+      n d23 x 2 []
   · exact schnorrDecodableGroups.le_succProbability_undeniableDisavowSoundGame_cheat n d23 g x
   · exact schnorrDecodableGroups.le_succProbability_undeniableDisavowMultiRun_cheat n d23 g x 2 []
   · exact (by norm_num : (21 : ℝ≥0) / 121 = ((2 * 11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2).symm ▸
-      schnorrDecodableGroups.le_failProbability_undeniableDisavowHonestGame_forgery n d23 g x
-        helem hzne
+      schnorrDecodableGroups.le_failProbability_undeniableDisavowHonestGame n d23 g x [true]
   · exact schnorrDecodableGroups.failProbability_undeniableDisavowHonestGame_non_isElem n d23 g x
       hnon5
   · exact schnorrDecodableGroups.not_succWithin_undeniableConfirmSound_lt
-      (fun _ => d23) (fun _ => x) (n₀ := n) (r₀ := B₁) hx (hw₁ n)
+      (fun _ => d23) (fun _ => x) (n₀ := n) (r₀ := B₁) (hw₁ n)
       (by exact_mod_cast (by norm_num : (12 : ℝ)⁻¹ < 11⁻¹))
   · exact schnorrDecodableGroups.not_succWithin_undeniableConfirmMultiRun_lt
-      (fun _ => 2) (fun _ => d23) (fun _ => x) (fun _ => []) (n₀ := n) (r₀ := B₂) hx (hw₂ n)
+      (fun _ => 2) (fun _ => d23) (fun _ => x) (fun _ => []) (n₀ := n) (r₀ := B₂) (hw₂ n)
       (by exact_mod_cast (by norm_num : (122 : ℝ)⁻¹ < ((11 : ℝ)⁻¹) ^ 2))
   · exact schnorrDecodableGroups.not_succWithin_undeniableDisavowSound_lt
       (fun _ => d23) (fun _ => g) (fun _ => x) (n₀ := n) (r₀ := B₃) (hw₃ n)
@@ -485,84 +466,10 @@ example (n : ℕ) :
       (fun _ => 2) (fun _ => d23) (fun _ => g) (fun _ => x) (fun _ => []) (n₀ := n) (r₀ := B₄)
       (hw₄ n) (by exact_mod_cast (by norm_num : (122 : ℝ)⁻¹ < ((11 : ℝ)⁻¹) ^ 2))
 
--- Concrete `WithinWordCDHControl` no-oracle `UUF-NMA` and two-stage confirmation unforgeability
--- bounds, finite-control `ControlProfile` lifting, `< 1` regime, and asymptotic recovery.
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc)
-    (εCDH : ℕ → ControlProfile → ℝ≥0)
-    (hCDH : Game.SuccWithin (schnorrDecodableGroups.toPrimeOrderGroupFamily.cdhWordGame setup)
-      (PrimeOrderGroupFamily.WithinWordCDHControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily)
-      εCDH)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εCDH n B)
-    (A₁ : ℕ → schnorrDecodableGroups.Desc × List Bool × List Bool → ProbComp (List Bool))
-    (hA₁ : IsPPTOn schnorrDecodableGroups.toPrimeOrderGroupFamily.encWordCDHInput encBits
-      fun x => A₁ x.1 x.2)
-    (A₂ : WordConfirmNoOracleForger schnorrDecodableGroups) (hA₂ : A₂.IsPPT)
-    {B : ControlProfile} (hB : PolynomiallyBounded B.profile) :
-    Game.SuccWithin (fun A n => schnorrDecodableGroups.undeniableUUFNoOracleGame setup A n)
-        (PrimeOrderGroupFamily.WithinWordCDHControl
-          schnorrDecodableGroups.toPrimeOrderGroupFamily)
-        (fun n C => εCDH n C + 2 / 2 ^ n) ∧
-      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        PolynomiallyBounded (confirmForgeToCDHControlProfile kGlue sGlue c d B).profile ∧
-        Game.SuccWithin
-          (fun A n => schnorrDecodableGroups.undeniableConfirmForgeNoOracleGame setup A n)
-          schnorrDecodableGroups.WithinWordConfirmNoOracleForgerControl
-          (fun n C =>
-            εCDH n (confirmForgeToCDHControlProfile kGlue sGlue c d C.1) +
-              (∑' d', setup n d' * (schnorrDecodableGroups.order d' : ℝ≥0∞)⁻¹).toNNReal +
-              4 / 2 ^ n)) ∧
-      Negligible (fun n =>
-        Game.succProbability (schnorrDecodableGroups.undeniableUUFNoOracleGame setup A₁ n)) ∧
-      Negligible (fun n =>
-        Game.succProbability
-          (schnorrDecodableGroups.undeniableConfirmForgeNoOracleGame setup A₂ n)) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
-    schnorrDecodableGroups.exists_withinWordCDHControl_toWordCDH
-  refine ⟨?_, ⟨kGlue, sGlue, c, d, hc, hd, ?_, ?_⟩, ?_, ?_⟩
-  · exact schnorrDecodableGroups.succWithin_undeniableUUFNoOracleGame_of_cdhControlWithin hCDH
-  · exact polynomiallyBounded_confirmForgeToCDHControlProfile kGlue sGlue c d hB
-  · exact fun n C A hA =>
-      (schnorrDecodableGroups.succProbability_undeniableConfirmForgeNoOracleGame_le setup A n).trans
-        (add_le_add (add_le_add (hCDH n _ A.toWordCDH (hmap n C A hA)) le_rfl) le_rfl)
-  · exact schnorrDecodableGroups.wordCDH_undeniableUUFNoOracle_of_controlWithin hCDH hneg A₁ hA₁
-  · exact schnorrDecodableGroups.cdh_undeniableConfirmForge_randMsg_noOracle_of_controlWithin
-      hCDH hneg A₂ hA₂
-
--- Cover `succWithin_undeniableConfirmForgeNoOracleGame_of_cdhControlWithin` directly as well.
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc)
-    (εCDH : ℕ → ControlProfile → ℝ≥0)
-    (hCDH : Game.SuccWithin (schnorrDecodableGroups.toPrimeOrderGroupFamily.cdhWordGame setup)
-      (PrimeOrderGroupFamily.WithinWordCDHControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily)
-      εCDH) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin
-        (fun A n => schnorrDecodableGroups.undeniableConfirmForgeNoOracleGame setup A n)
-        schnorrDecodableGroups.WithinWordConfirmNoOracleForgerControl
-        (fun n B =>
-          εCDH n (confirmForgeToCDHControlProfile kGlue sGlue c d B.1) +
-            (∑' d', setup n d' * (schnorrDecodableGroups.order d' : ℝ≥0∞)⁻¹).toNNReal +
-            4 / 2 ^ n) :=
-  schnorrDecodableGroups.succWithin_undeniableConfirmForgeNoOracleGame_of_cdhControlWithin hCDH
-
--- Deterministic-setup `d23` `< 1` regime (`≤ 5/6 < 1` at `n = 4`) and zero-forgery `(2q-1)/q^2`
--- refutations for `wordZeroCDHSolver` and `undeniableZeroConfirmForger`.
-example (εCDH : ℕ → ControlProfile → ℝ≥0)
-    (hCDH : Game.SuccWithin
-      (schnorrDecodableGroups.toPrimeOrderGroupFamily.cdhWordGame fun _ => PMF.pure d23)
-      (PrimeOrderGroupFamily.WithinWordCDHControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily)
-      εCDH)
-    (A : WordConfirmNoOracleForger schnorrDecodableGroups) (hA : A.IsPPT)
-    (hpt : ∀ kGlue sGlue c dGlue : ℕ, 1 ≤ c → 1 ≤ dGlue →
-      ∀ B₀ : ControlProfile × ControlProfile,
-        schnorrDecodableGroups.WithinWordConfirmNoOracleForgerControl 4 B₀ A →
-        εCDH 4 (confirmForgeToCDHControlProfile kGlue sGlue c dGlue B₀.1) ≤ 1 / 4) :
-    (Game.succProbability
-        (schnorrDecodableGroups.undeniableConfirmForgeNoOracleGame (fun _ => PMF.pure d23) A 4) ≤
-        5 / 6 ∧ (5 / 6 : ℝ≥0) < 1) ∧
-      ((21 : ℝ≥0) / 121 ≤ Game.succProbability
+-- Premise-free `d23` zero-forgery, zero-pair, `count = 0`, and alternating-frequency
+-- `∃ᶠ n, 1 ≤ count n` boundary checks and refutations.
+example :
+    ((21 : ℝ≥0) / 121 ≤ Game.succProbability
         (schnorrDecodableGroups.undeniableUUFNoOracleGame (fun _ => PMF.pure d23)
           schnorrDecodableGroups.toPrimeOrderGroupFamily.wordZeroCDHSolver 4)) ∧
       ((21 : ℝ≥0) / 121 ≤ Game.succProbability
@@ -577,28 +484,54 @@ example (εCDH : ℕ → ControlProfile → ℝ≥0)
           (fun F n => schnorrDecodableGroups.undeniableConfirmForgeNoOracleGame
             (fun _ => PMF.pure d23) F n)
           schnorrDecodableGroups.WithinWordConfirmNoOracleForgerControl
-          (fun _ _ => (20 : ℝ≥0) / 121)) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hsucc⟩ :=
-    schnorrDecodableGroups.succWithin_undeniableConfirmForgeNoOracleGame_pure_of_cdhControlWithin
-      (d := fun _ => d23) hCDH
-  obtain ⟨B₀, _, _, hwA⟩ :=
-    schnorrDecodableGroups.exists_withinWordConfirmNoOracleForgerControl_of_isPPT hA
-  have hq11 : schnorrDecodableGroups.order d23 = 11 := rfl
-  obtain ⟨hreg, hlt1⟩ := schnorrDecodableGroups.confirmForge_bound_lt_one (n := 4) le_rfl
-    (d := d23) (by rw [hq11]; norm_num) (hpt kGlue sGlue c dGlue hc hd B₀ (hwA 4))
+          (fun _ _ => (20 : ℝ≥0) / 121)) ∧
+      Game.advantage
+          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
+            (fun _ => PMF.pure d23) (fun _ => 0)
+            schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher 6)
+          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
+            (fun _ => PMF.pure d23) (fun _ => 0)
+            schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher 6) = 0 ∧
+      ((10 : ℝ≥0) / 121 ≤ Game.advantage
+          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
+            (fun _ => PMF.pure d23) (fun _ => 1)
+            schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher 5)
+          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
+            (fun _ => PMF.pure d23) (fun _ => 1)
+            schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher 5)) ∧
+      (¬ Game.IndistinguishableWithin
+          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
+            (fun _ => PMF.pure d23) (fun _ => 1))
+          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
+            (fun _ => PMF.pure d23) (fun _ => 1))
+          schnorrDecodableGroups.WithinBatchInvisNoOracleControl
+          (fun _ _ => (9 : ℝ≥0) / 121)) ∧
+      ¬ (∀ E : WordBatchInvisNoOracleDistinguisher schnorrDecodableGroups, E.IsPPT →
+          Negligible fun n =>
+            Game.advantage
+              (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
+                (fun _ => PMF.pure d23) (fun m => m % 2) E n)
+              (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
+                (fun _ => PMF.pure d23) (fun m => m % 2) E n)) := by
   obtain ⟨Bw, _, hwZero⟩ :=
     schnorrDecodableGroups.toPrimeOrderGroupFamily.exists_withinWordCDHControl_wordZeroCDHSolver
   obtain ⟨Bz, _, _, hwZ⟩ :=
     schnorrDecodableGroups.exists_withinWordConfirmNoOracleForgerControl_undeniableZeroConfirmForger
-  have _ : schnorrDecodableGroups.undeniableZeroConfirmForger.IsPPT :=
-    schnorrDecodableGroups.isPPT_undeniableZeroConfirmForger
+  obtain ⟨Bzp, _, hwZpair⟩ := schnorrDecodableGroups.exists_withinBatchInvisNoOracleControl_zeroPair
+  have hq11 : schnorrDecodableGroups.order d23 = 11 := rfl
   have h21 : ((2 * schnorrDecodableGroups.order d23 - 1 : ℕ) : ℝ≥0) /
       (schnorrDecodableGroups.order d23 : ℝ≥0) ^ 2 = 21 / 121 := by
-    rw [hq11]
-    norm_num
+    rw [hq11]; norm_num
   have h20 : (20 : ℝ≥0) / 121 < 21 / 121 :=
     by exact_mod_cast (by norm_num : (20 : ℝ) / 121 < 21 / 121)
-  refine ⟨⟨(hsucc 4 B₀ A (hwA 4)).trans hreg, hlt1⟩, ?_, ?_, ?_, ?_⟩
+  have h10 : ((schnorrDecodableGroups.order d23 - 1 : ℕ) : ℝ≥0) /
+      (schnorrDecodableGroups.order d23 : ℝ≥0) ^ 2 = 10 / 121 := by
+    rw [hq11]; norm_num
+  have h9 : (9 : ℝ≥0) / 121 < 10 / 121 :=
+    by exact_mod_cast (by norm_num : (9 : ℝ) / 121 < 10 / 121)
+  have hfreq : ∃ᶠ n in Filter.atTop, 1 ≤ n % 2 :=
+    Filter.frequently_atTop.mpr fun N => ⟨2 * N + 1, by omega, by omega⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact h21 ▸
       schnorrDecodableGroups.le_succProbability_undeniableUUFNoOracle_wordZeroCDHSolver 4 d23
   · exact h21 ▸ schnorrDecodableGroups.le_succProbability_undeniableConfirmForgeNoOracle_zero 4 d23
@@ -606,137 +539,131 @@ example (εCDH : ℕ → ControlProfile → ℝ≥0)
       (B₀ := Bw) (hwZero 4) (h21.symm ▸ h20)
   · exact schnorrDecodableGroups.not_succWithin_undeniableConfirmForgeNoOracle_lt (fun _ => d23)
       (n₀ := 4) (B₀ := Bz) (hwZ 4) (h21.symm ▸ h20)
-
--- Concrete `WithinDDHControl` single-key batch invisibility lift, `< 1` regime (`n = 6`,
--- `count = 2`), asymptotic recovery, and sharp `count = 0` vs `count = 1` zero-pair refutation.
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc)
-    (εDDH εPure : ℕ → ControlProfile → ℝ≥0)
-    (hDDH : Game.IndistinguishableWithin
-      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame setup)
-      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame setup)
-      (PrimeOrderGroupFamily.WithinDDHControl schnorrDecodableGroups.toPrimeOrderGroupFamily) εDDH)
-    (hPure : Game.IndistinguishableWithin
-      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame fun _ => PMF.pure d23)
-      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame fun _ => PMF.pure d23)
-      (PrimeOrderGroupFamily.WithinDDHControl schnorrDecodableGroups.toPrimeOrderGroupFamily) εPure)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDDH n B)
-    (D : WordBatchInvisNoOracleDistinguisher schnorrDecodableGroups) (hD : D.IsPPT)
-    (hpt : ∀ kGlue sGlue c dGlue : ℕ, 1 ≤ c → 1 ≤ dGlue →
-      ∀ B₀ : ControlProfile, schnorrDecodableGroups.WithinBatchInvisNoOracleControl 6 B₀ D →
-        εPure 6 (samplePrepareControlProfile kGlue sGlue c dGlue B₀) ≤ 1 / 4) :
-    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        (∀ (n : ℕ) (B : ControlProfile) (E : WordBatchInvisNoOracleDistinguisher
-          schnorrDecodableGroups),
-          schnorrDecodableGroups.WithinBatchInvisNoOracleControl n B E →
-          schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDDHControl n
-            (samplePrepareControlProfile kGlue sGlue c d B)
-            (schnorrDecodableGroups.toPrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher
-              (fun _ => 2) E.toSingleSecretMultiDDH)) ∧
-        Game.IndistinguishableWithin
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame setup (fun _ => 2))
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame setup (fun _ => 2))
-          schnorrDecodableGroups.WithinBatchInvisNoOracleControl
-          (fun n B =>
-            εDDH n (samplePrepareControlProfile kGlue sGlue c d B) +
-              (∑' g, setup n g * (schnorrDecodableGroups.order g : ℝ≥0∞)⁻¹).toNNReal +
-              (2 + 7 * 2 : ℝ≥0) / 2 ^ n)) ∧
-      (Game.advantage
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
-            (fun _ => PMF.pure d23) (fun _ => 2) D 6)
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
-            (fun _ => PMF.pure d23) (fun _ => 2) D 6) ≤ 5 / 6 ∧ (5 / 6 : ℝ≥0) < 1) ∧
-      Negligible (fun n =>
-        Game.advantage
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame setup
-            (fun _ => 2) D n)
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame setup
-            (fun _ => 2) D n)) ∧
-      Game.advantage
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame setup
-            (fun _ => 0) D 6)
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame setup
-            (fun _ => 0) D 6) = 0 ∧
-      ((10 : ℝ≥0) / 121 ≤ Game.advantage
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
-            (fun _ => PMF.pure d23) (fun _ => 1)
-            schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher 5)
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
-            (fun _ => PMF.pure d23) (fun _ => 1)
-            schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher 5) +
-          1 / 2 ^ 5) ∧
-      (¬ Game.IndistinguishableWithin
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
-            (fun _ => PMF.pure d23) (fun _ => 1))
-          (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
-            (fun _ => PMF.pure d23) (fun _ => 1))
-          schnorrDecodableGroups.WithinBatchInvisNoOracleControl
-          (fun _ _ => (1 : ℝ≥0) / 25)) ∧
-      ¬ (∀ E : WordBatchInvisNoOracleDistinguisher schnorrDecodableGroups, E.IsPPT →
-          Negligible fun n =>
-            Game.advantage
-              (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame
-                (fun _ => PMF.pure d23) (fun _ => 1) E n)
-              (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame
-                (fun _ => PMF.pure d23) (fun _ => 1) E n)) := by
-  have hcount2 : ComputableInPolyTime (fun _ : ℕ => (2 : ℕ)) encUnary encUnary :=
-    ComputableInPolyTime.const 2
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
-    schnorrDecodableGroups.exists_withinControlProfile_batchInvisToDDH hcount2
-  obtain ⟨kP, sP, cP, dP, hcP, hdP, hindPure⟩ :=
-    schnorrDecodableGroups.indistinguishableWithin_undeniableBatchInvisSingleKeyNoOracle_pure
-      (d := fun _ => d23) hPure hcount2
-  obtain ⟨B₀, _, hwD⟩ :=
-    schnorrDecodableGroups.exists_withinBatchInvisNoOracleControl_of_isPPT hD
-  have hq11 : schnorrDecodableGroups.order d23 = 11 := rfl
-  obtain ⟨hreg, hlt1⟩ := schnorrDecodableGroups.batchInvis_bound_lt_one (n := 6) (d := d23)
-    (by rw [hq11]; norm_num) (c := 2) (by norm_num) (hpt kP sP cP dP hcP hdP B₀ (hwD 6))
-  obtain ⟨Bz, _, hwZ⟩ := schnorrDecodableGroups.exists_withinBatchInvisNoOracleControl_zeroPair
-  have _ : schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher.IsPPT :=
-    schnorrDecodableGroups.isPPT_undeniableBatchZeroPairDistinguisher
-  have h10 : ((schnorrDecodableGroups.order d23 - 1 : ℕ) : ℝ≥0) /
-      (schnorrDecodableGroups.order d23 : ℝ≥0) ^ 2 = 10 / 121 := by
-    rw [hq11]
-    norm_num
-  have hlt10 : (1 : ℝ≥0) / 25 + 1 / 2 ^ 5 < 10 / 121 := by
-    exact_mod_cast (by norm_num : (1 : ℝ) / 25 + 1 / 2 ^ 5 < 10 / 121)
-  refine ⟨⟨kGlue, sGlue, c, d, hc, hd, hmap, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact fun n B E hE =>
-      (schnorrDecodableGroups.advantage_undeniableBatchInvisSingleKeyNoOracle_le_ddh setup
-        (fun _ => 2) E n).trans (add_le_add (add_le_add (hDDH n _ _ (hmap n B E hE)) le_rfl)
-          le_rfl)
-  · exact ⟨(hindPure 6 B₀ D (hwD 6)).trans hreg, hlt1⟩
-  · exact
-      schnorrDecodableGroups.ddh_undeniableBatchInvis_singleKey_randMsg_noOracle_of_controlWithin
-        hDDH hneg hcount2 D hD
-  · exact schnorrDecodableGroups.advantage_undeniableBatchInvisSingleKeyNoOracle_count_zero setup
-      rfl D
+  · exact schnorrDecodableGroups.advantage_undeniableBatchInvisSingleKeyNoOracle_count_zero
+      (fun _ => PMF.pure d23) rfl schnorrDecodableGroups.undeniableBatchZeroPairDistinguisher
   · exact h10 ▸ schnorrDecodableGroups.advantage_undeniableBatchInvisSingleKeyNoOracle_zeroPair_ge
       5 d23 le_rfl
   · exact
       schnorrDecodableGroups.not_indistinguishableWithin_undeniableBatchInvisSingleKeyNoOracle_lt
-        (fun _ => d23) (fun _ => 1) (n₀ := 5) (B₀ := Bz) le_rfl (hwZ 5) (h10.symm ▸ hlt10)
-  · exact schnorrDecodableGroups.not_undeniableBatchInvis_const d23 (Filter.Eventually.of_forall
-      fun _ => le_rfl)
+        (fun _ => d23) (fun _ => 1) (n₀ := 5) (B₀ := Bzp) le_rfl (hwZpair 5) (h10.symm ▸ h9)
+  · exact schnorrDecodableGroups.not_undeniableBatchInvis_const d23 hfreq
 
--- Cover `indistinguishableWithin_undeniableBatchInvisSingleKeyNoOracle` directly as well.
-example (setup : ℕ → PMF schnorrDecodableGroups.Desc)
-    (εDDH : ℕ → ControlProfile → ℝ≥0)
-    (hDDH : Game.IndistinguishableWithin
-      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame setup)
-      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame setup)
-      (PrimeOrderGroupFamily.WithinDDHControl schnorrDecodableGroups.toPrimeOrderGroupFamily)
-      εDDH) :
+-- Non-vacuous lifted concrete unforgeability (`WithinWordCDHControl`) and `< 1` regime (`≤ 5/6`)
+-- over an arbitrary `DecodablePrimeOrderGroupFamily` and single hoisted `(kGlue, sGlue, c, dGlue)`.
+example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (hq : 3 ≤ F.order (d 4)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRealGame setup (fun _ => 2))
-        (schnorrDecodableGroups.undeniableBatchInvisSingleKeyNoOracleRandGame setup (fun _ => 2))
-        schnorrDecodableGroups.WithinBatchInvisNoOracleControl
-        fun n B =>
-          εDDH n (samplePrepareControlProfile kGlue sGlue c dGlue B) +
-            (∑' d, setup n d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
-            (2 + 7 * 2 : ℝ≥0) / 2 ^ n :=
-  schnorrDecodableGroups.indistinguishableWithin_undeniableBatchInvisSingleKeyNoOracle hDDH
-    (ComputableInPolyTime.const 2)
+      ∀ {εCDH : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhWordGame fun _ => PMF.pure (d 4))
+          (PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily) εCDH →
+        ∀ (A : WordConfirmNoOracleForger F) (B₀ : ControlProfile × ControlProfile),
+          F.WithinWordConfirmNoOracleForgerControl 4 B₀ A →
+          εCDH 4 (wrapControlProfile kGlue sGlue c dGlue B₀.1) ≤ 1 / 4 →
+          Game.succProbability
+              (F.undeniableConfirmForgeNoOracleGame (fun _ => PMF.pure (d 4)) A 4) ≤ 5 / 6 ∧
+            (5 / 6 : ℝ≥0) < 1 := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hsucc⟩ :=
+    F.succWithin_undeniableConfirmForgeNoOracleGame_of_cdhControlWithin
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {εCDH} hCDH A B₀ hwA hε => ?_⟩
+  have hsum : (∑' d' : F.Desc, (PMF.pure (d 4)) d' * (F.order d' : ℝ≥0∞)⁻¹).toNNReal =
+      (F.order (d 4) : ℝ≥0)⁻¹ := by
+    rw [tsum_eq_single (d 4) fun d' hd' => by simp [PMF.pure_apply, hd'],
+      PMF.pure_apply_self, one_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  have hinv : (F.order (d 4) : ℝ≥0)⁻¹ ≤ 1 / 3 := by
+    rw [one_div]; exact inv_anti₀ (by positivity) (by exact_mod_cast hq)
+  have h4 : (4 : ℝ≥0) / 2 ^ 4 ≤ 1 / 4 := by norm_num
+  have h56 : (1 / 4 : ℝ≥0) + 1 / 3 + 1 / 4 = 5 / 6 := by ext; norm_num
+  have hlt1 : (5 / 6 : ℝ≥0) < 1 := by exact_mod_cast (by norm_num : (5 / 6 : ℝ) < 1)
+  refine ⟨(hsucc hCDH 4 B₀ A hwA).trans ?_, hlt1⟩
+  rw [hsum]
+  exact (add_le_add (add_le_add hε hinv) h4).trans_eq h56
+
+-- Non-vacuous lifted concrete batch invisibility (`WithinDDHControl`) and `< 1` regime (`≤ 5/6`)
+-- over an arbitrary `DecodablePrimeOrderGroupFamily`, single hoisted `(kGlue, sGlue, c, dGlue)`,
+-- and `n = 6, count = 2`.
+example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (hq : 3 ≤ F.order (d 6)) :
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ {εDDH : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (F.toPrimeOrderGroupFamily.ddhRealGame fun _ => PMF.pure (d 6))
+          (F.toPrimeOrderGroupFamily.ddhRandomGame fun _ => PMF.pure (d 6))
+          (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εDDH →
+        ∀ (D : WordBatchInvisNoOracleDistinguisher F) (B₀ : ControlProfile),
+          F.WithinBatchInvisNoOracleControl 6 B₀ D →
+          εDDH 6 (samplePrepareControlProfile kGlue sGlue c dGlue B₀) ≤ 1 / 4 →
+          Game.advantage
+              (F.undeniableBatchInvisSingleKeyNoOracleRealGame
+                (fun _ => PMF.pure (d 6)) (fun _ => 2) D 6)
+              (F.undeniableBatchInvisSingleKeyNoOracleRandGame
+                (fun _ => PMF.pure (d 6)) (fun _ => 2) D 6) ≤ 5 / 6 ∧
+            (5 / 6 : ℝ≥0) < 1 := by
+  have hcount2 : ComputableInPolyTime (fun _ : ℕ => (2 : ℕ)) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hind⟩ :=
+    F.indistinguishableWithin_undeniableBatchInvisSingleKeyNoOracle_of_ddhControlWithin hcount2
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {εDDH} hDDH D B₀ hwD hε => ?_⟩
+  have hsum : (∑' d' : F.Desc, (PMF.pure (d 6)) d' * (F.order d' : ℝ≥0∞)⁻¹).toNNReal =
+      (F.order (d 6) : ℝ≥0)⁻¹ := by
+    rw [tsum_eq_single (d 6) fun d' hd' => by simp [PMF.pure_apply, hd'],
+      PMF.pure_apply_self, one_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  have hinv : (F.order (d 6) : ℝ≥0)⁻¹ ≤ 1 / 3 := by
+    rw [one_div]; exact inv_anti₀ (by positivity) (by exact_mod_cast hq)
+  have herr : (2 + 7 * (2 : ℝ≥0)) / 2 ^ 6 ≤ 1 / 4 := by norm_num
+  have h56 : (1 / 4 : ℝ≥0) + 1 / 3 + 1 / 4 = 5 / 6 := by ext; norm_num
+  have hlt1 : (5 / 6 : ℝ≥0) < 1 := by exact_mod_cast (by norm_num : (5 / 6 : ℝ) < 1)
+  refine ⟨(hind hDDH 6 B₀ D hwD).trans ?_, hlt1⟩
+  rw [hsum]
+  exact (add_le_add (add_le_add hε hinv) herr).trans_eq h56
+
+-- Exercise the remaining concrete lifts and asymptotic recovery APIs on symbolic premises.
+example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (εCDH εDDH : ℕ → ControlProfile → ℝ≥0)
+    (hCDH : Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhWordGame setup)
+      (PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily) εCDH)
+    (hDDH : Game.IndistinguishableWithin
+      (F.toPrimeOrderGroupFamily.ddhRealGame setup)
+      (F.toPrimeOrderGroupFamily.ddhRandomGame setup)
+      (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εDDH)
+    (hnegCDH : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εCDH n B)
+    (hnegDDH : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDDH n B)
+    (A₁ : ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool))
+    (hA₁ : IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits fun x => A₁ x.1 x.2)
+    (A₂ : WordConfirmNoOracleForger F) (hA₂ : A₂.IsPPT)
+    (D : WordBatchInvisNoOracleDistinguisher F) (hD : D.IsPPT)
+    {B : ControlProfile} (hB : PolynomiallyBounded B.profile) :
+    Game.SuccWithin (fun A n => F.undeniableUUFNoOracleGame setup A n)
+        (PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily)
+        (fun n C => εCDH n C + 2 / 2 ^ n) ∧
+      Negligible (fun n => Game.succProbability (F.undeniableUUFNoOracleGame setup A₁ n)) ∧
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        PolynomiallyBounded (wrapControlProfile kGlue sGlue c d B).profile ∧
+        ∀ (n : ℕ) (P : ControlProfile × ControlProfile) (A : WordConfirmNoOracleForger F),
+          F.WithinWordConfirmNoOracleForgerControl n P A →
+          F.toPrimeOrderGroupFamily.WithinWordCDHControl n
+            (wrapControlProfile kGlue sGlue c d P.1) A.toWordCDH) ∧
+      Negligible (fun n =>
+        Game.succProbability (F.undeniableConfirmForgeNoOracleGame setup A₂ n)) ∧
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∀ (n : ℕ) (B' : ControlProfile) (E : WordBatchInvisNoOracleDistinguisher F),
+          F.WithinBatchInvisNoOracleControl n B' E →
+          F.toPrimeOrderGroupFamily.WithinDDHControl n
+            (samplePrepareControlProfile kGlue sGlue c d B')
+            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher
+              (fun _ => 2) E.toSingleSecretMultiDDH)) ∧
+      Negligible (fun n =>
+        Game.advantage
+          (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup (fun _ => 2) D n)
+          (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup (fun _ => 2) D n)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hmap₁⟩ := F.exists_withinWordCDHControl_toWordCDH
+  have hcount2 : ComputableInPolyTime (fun _ : ℕ => (2 : ℕ)) encUnary encUnary :=
+    ComputableInPolyTime.const 2
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hmap₂⟩ := F.exists_withinControlProfile_batchInvisToDDH hcount2
+  exact ⟨F.succWithin_undeniableUUFNoOracleGame_of_cdhControlWithin hCDH,
+    F.wordCDH_undeniableUUFNoOracle_of_controlWithin hCDH hnegCDH A₁ hA₁,
+    ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, polynomiallyBounded_wrapSteps hB, hmap₁⟩,
+    F.cdh_undeniableConfirmForge_randMsg_noOracle_of_controlWithin hCDH hnegCDH A₂ hA₂,
+    ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hmap₂⟩,
+    F.ddh_undeniableBatchInvis_singleKey_randMsg_noOracle_of_controlWithin
+      hDDH hnegDDH hcount2 D hD⟩
 
 end Concrete
 
