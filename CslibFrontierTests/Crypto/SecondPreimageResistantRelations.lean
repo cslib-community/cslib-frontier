@@ -33,7 +33,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.SecondPreimageResistantRelations
 
-open Cslib Cslib.Crypto Cslib.ProbComp Cslib.Probability
+open Cslib Cslib.Crypto Cslib.ProbComp Cslib.Probability Cslib.Probability.ControlTime
 open Turing.MultiTapeTM
 open scoped NNReal ENNReal
 

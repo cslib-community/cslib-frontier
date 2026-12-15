@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.ControlTime.PreparePost
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
-public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.RSAHash
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
 import CslibFrontier.Crypto.Game.Eval
@@ -26,11 +26,12 @@ asymptotic `CollisionResistantForOn` recovery, and sharp parameter/hypothesis re
 (`#4088`, `#5285`):
 
 * **Finite-control reduction certification and `Game.SuccWithin` transfers:**
-  `rsaHashControlProfile` and `exists_withinRSAInversionControl_rsaHashToRSA` lift any
+  `exists_withinRSAInversionControl_rsaHashToRSA` lifts any
   `WithinCollisionControl encRSAHashKey n B` collision finder through `rsaHashToRSA` to a
-  `WithinRSAInversionControl` inverter with adversary-independent tape/state/step overheads,
-  yielding the concrete transfer `succWithin_collisionGameFor_rsaHash_of_rsaUnitControlWithin`, the
-  honest-PPT `rsaInversionGame` extraction
+  `WithinRSAInversionControl` inverter with
+  adversary-independent `ControlTime.preparePostControlProfile` overheads, yielding the concrete
+  transfer `succWithin_collisionGameFor_rsaHash_of_rsaUnitControlWithin`, the honest-PPT
+  `rsaInversionGame` extraction
   `succProbability_collisionGameFor_rsaHash_le_of_rsaControlWithin`, and asymptotic recovery
   `collisionResistantForOn_rsaHash_of_rsaUnitControlWithin` and
   `collisionResistantForOn_rsaHash_of_rsaControlWithin`.
@@ -50,7 +51,6 @@ asymptotic `CollisionResistantForOn` recovery, and sharp parameter/hypothesis re
 
 ## Main definitions
 
-* `Cslib.Crypto.rsaHashControlProfile`: lifted finite-control `ControlProfile` for `rsaHashToRSA`.
 * `Cslib.Crypto.rsaHashConstOnePairFinder`: uniform strict-PPT `((1, 0), (1, 1))` collision
   finder achieving exact `φ(N)⁻¹` success whenever `2 ≤ desc.e`.
 * `Cslib.Crypto.rsaHashSmallModRoot`, `Cslib.Crypto.rsaHashSmallModFinder`: bounded `e`-th root
@@ -92,30 +92,15 @@ open scoped ENNReal NNReal
 
 /-! ### Finite-control reduction lifting and asymptotic recovery -/
 
-/-- Lifted finite-control `ControlProfile` for `rsaHashToRSA A` under reduction overheads
-`(kGlue, sGlue, c, d)`. -/
-@[expose] def rsaHashControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := seqTime (Encryption.twoStageStep1 c d B.profile) (gluePoly c d)
-
-/-- `rsaHashControlProfile kGlue sGlue c d B` preserves polynomial boundedness of `B.profile`. -/
-theorem polynomiallyBounded_rsaHashControlProfile (kGlue sGlue c d : ℕ) {B : ControlProfile}
-    (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (rsaHashControlProfile kGlue sGlue c d B).profile :=
-  polynomiallyBounded_seqTime (Encryption.polynomiallyBounded_twoStageStep1 hB)
-    (polynomiallyBounded_gluePoly c d)
-
 /-- **Adversary-independent finite-control lift for `rsaHashToRSA`:** universal machine overheads
 `(kGlue, sGlue, c, d)` (`1 ≤ c`, `1 ≤ d`) lift every `WithinCollisionControl encRSAHashKey n B A`
-collision finder to a `WithinRSAInversionControl n (rsaHashControlProfile kGlue sGlue c d B)`
+collision finder to a `WithinRSAInversionControl n (preparePostControlProfile kGlue sGlue c d B)`
 RSA inverter. -/
 theorem exists_withinRSAInversionControl_rsaHashToRSA :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : CollisionFinderFor RSAHashKey),
         WithinCollisionControl encRSAHashKey n B A →
-        WithinRSAInversionControl n (rsaHashControlProfile kGlue sGlue c d B)
+        WithinRSAInversionControl n (preparePostControlProfile kGlue sGlue c d B)
           (rsaHashToRSA A) := by
   let prep : RSAInput → ℕ × RSAHashKey := fun x => (x.secParam, ⟨x.publicKey, x.challenge⟩)
   let post : RSAInput × (List Bool × List Bool) → ℕ := fun z =>
@@ -128,28 +113,17 @@ theorem exists_withinRSAInversionControl_rsaHashToRSA :
   have hpost :
       ComputableInPolyTime post (encProd encRSAInput (encProd encBits encBits)) encNat := by
     realize_ppt [post]
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := Encryption.exists_keep_prep_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, _, _, h2⟩ := exists_pure_controlTime hpost
-  let c := max c₁ c₂
-  let d := max d₁ d₂
-  refine ⟨t₂ + t₁ + 2, s₁ + s₂ + compOverheadStates, c, d,
-    le_trans hc₁ (le_max_left _ _), le_trans hd₁ (le_max_left _ _), fun n B A hA => ?_⟩
-  have hm₁ := (h1 hA).mono le_rfl le_rfl fun x =>
-    Encryption.twoStageStep1_le (le_max_left c₁ c₂) (le_max_left d₁ d₂) (fun _ => le_rfl) _
-  have hm₂ := h2.mono le_rfl le_rfl fun z =>
-    gluePoly_mono (le_max_right c₁ c₂) (le_max_right d₁ d₂)
-      (le_refl (encProd encRSAInput (encProd encBits encBits) z).length)
-  have hcomp := hm₁.bind_seqTime (gluePoly_mono_right c d) hm₂
-  refine (hcomp.congr fun x => ?_).mono (by dsimp [rsaHashControlProfile]; omega)
-    (by dsimp [rsaHashControlProfile]; omega) fun _ => le_rfl
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ := exists_preparePost_controlTime hprep hpost
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  refine (hpp hA).congr fun x => ?_
   simp only [rsaHashToRSA, post, prep, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-    PMF.bind_map, PMF.map_comp, Function.comp_def]
+    PMF.map_comp, Function.comp_def]
   exact (PMF.bind_pure_comp _ _).symm
 
 /-- **Concrete finite-control RSA-hash collision bound** from `WithinRSAInversionControl` on
 `rsaUnitInversionGame`: whenever every key in `(gen n).support` has prime `e`, every finite-control
 bound `εRSA` on `rsaUnitInversionGame` transfers to `WithinCollisionControl encRSAHashKey` with
-adversary-independent `rsaHashControlProfile` overheads. -/
+adversary-independent `preparePostControlProfile` overheads. -/
 theorem succWithin_collisionGameFor_rsaHash_of_rsaUnitControlWithin (gen : RSAGen)
     {εRSA : ℕ → ControlProfile → ℝ≥0}
     (hRSA : Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl εRSA)
@@ -159,16 +133,16 @@ theorem succWithin_collisionGameFor_rsaHash_of_rsaUnitControlWithin (gen : RSAGe
         (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
           (rsaHashSetup gen) rsaHash validRSAHashInput)
         (WithinCollisionControl encRSAHashKey)
-        fun n B => εRSA n (rsaHashControlProfile kGlue sGlue c d B) := by
+        fun n B => εRSA n (preparePostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ := exists_withinRSAInversionControl_rsaHashToRSA
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
   exact (succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame gen A n (hprime n)).trans
-    (hRSA n (rsaHashControlProfile kGlue sGlue c d B) (rsaHashToRSA A) (hlift n B A hA))
+    (hRSA n (preparePostControlProfile kGlue sGlue c d B) (rsaHashToRSA A) (hlift n B A hA))
 
 /-- **Concrete `ControlProfile` collision bound from `rsaInversionGame`:** any uniform strict-PPT
-collision finder `A` yields a single polynomially bounded `ControlProfile` `B` (realizing
-`unitRSAToRSA (rsaHashToRSA A)`) whose `WithinRSAInversionControl` error bounds `A`'s collision
-probability whenever `desc.e.Prime` holds on `(gen n).support`. -/
+collision finder `A` yields a single polynomially bounded `ControlProfile` `B` whose
+`WithinRSAInversionControl` error (on the lifted inverter `unitRSAToRSA (rsaHashToRSA A)`) bounds
+`A`'s collision probability whenever `desc.e.Prime` holds on `(gen n).support`. -/
 theorem succProbability_collisionGameFor_rsaHash_le_of_rsaControlWithin (gen : RSAGen)
     {εRSA : ℕ → ControlProfile → ℝ≥0}
     (hRSA : Game.SuccWithin (rsaInversionGame gen) WithinRSAInversionControl εRSA)
@@ -245,7 +219,7 @@ theorem collisionGameFor_rsaHash_constOnePair_eq_rsaUnitInversionGame (gen : RSA
       isCollisionFor (Param := RSAHashKey) (Digest := fun _ => ℕ) rsaHash validRSAHashInput n
           ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩
           (encProd encNat encNat (1, 0)) (encProd encNat encNat (1, 1)) =
-        decide (y = 1) := by
+        decide ((y : ZMod desc.modulus).val = 1) := by
     have hneq : encProd encNat encNat (1, 0) ≠ encProd encNat encNat (1, 1) := by decide
     have hv0 : validRSAHashInput n ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩
         (encProd encNat encNat (1, 0)) = true := by
@@ -269,23 +243,16 @@ theorem collisionGameFor_rsaHash_constOnePair_eq_rsaUnitInversionGame (gen : RSA
         one_pow, pow_one, Nat.mod_eq_of_lt hlt, one_mul,
         Nat.mod_eq_of_lt (ZMod.val_lt (y : ZMod desc.modulus))]
     rw [Bool.eq_iff_iff, isCollisionFor_eq_true_iff, decide_eq_true_eq]
-    simp only [hv0, hv1, hneq, ne_eq, not_false_eq_true, hh0, hh1, true_and]
-    have : Fact (1 < desc.modulus) := ⟨hlt⟩
-    constructor
-    · intro hval
-      exact Units.ext (ZMod.val_injective _ (by simpa [ZMod.val_one] using hval.symm))
-    · rintro rfl
-      simp [ZMod.val_one]
-  have hr : decide ((⟨1, hlt⟩ : Fin desc.modulus) = desc.unitResidue y) = decide (y = 1) := by
-    simp only [decide_eq_decide]
-    have : Fact (1 < desc.modulus) := ⟨hlt⟩
-    exact ⟨fun h => Units.ext (ZMod.val_injective _
-        (by simpa [RSADesc.unitResidue, ZMod.val_one] using (congrArg Fin.val h).symm)),
-      fun hy => hy ▸ Fin.ext (by simp [RSADesc.unitResidue, ZMod.val_one])⟩
+    simp only [hv0, hv1, hneq, ne_eq, not_false_eq_true, hh0, hh1, true_and, eq_comm]
+  have hr :
+      decide ((⟨1, hlt⟩ : Fin desc.modulus) = desc.unitResidue y) =
+        decide ((y : ZMod desc.modulus).val = 1) := by
+    simp only [RSADesc.unitResidue, Fin.ext_iff, eq_comm]
   rw [hl, hr]
 
-/-- Exact `(M : ℝ≥0)⁻¹` blind collision floor whenever every supported key in `(gen n).support`
-has `2 ≤ desc.e` and `desc.totient ≤ M` (matching `rsaUnitInversionGame` tightness). -/
+/-- `(M : ℝ≥0)⁻¹` blind collision floor whenever every supported key in `(gen n).support`
+has `2 ≤ desc.e` and `desc.totient ≤ M` (tight when `desc.totient = M`, matching
+`rsaUnitInversionGame`). -/
 theorem succProbability_collisionGameFor_rsaHash_constOnePair_ge (gen : RSAGen) (n M : ℕ)
     (hle : ∀ desc ∈ (gen n).support, 2 ≤ desc.e ∧ desc.totient ≤ M) :
     (M : ℝ≥0)⁻¹ ≤
@@ -339,8 +306,8 @@ if none is found below `M`. -/
     if k < N ∧ Nat.Coprime k N ∧ powMod N k e = y % N then k
     else rsaHashSmallModRoot k N e y
 
-/-- Uniform strict-PPT collision finder searching moduli bounded by `M` for an `e`-th root `a`
-of the hash base `k.base` and pairing `(a, 0)` with `(1, 1)`. -/
+/-- Uniform strict-PPT collision finder searching moduli bounded by `M` (for each fixed `M`) for an
+`e`-th root `a` of the hash base `k.base` and pairing `(a, 0)` with `(1, 1)`. -/
 @[expose] def rsaHashSmallModFinder (M : ℕ) : CollisionFinderFor RSAHashKey :=
   fun _ k =>
     pure (encProd encNat encNat (rsaHashSmallModRoot M k.publicKey.N k.publicKey.e k.base, 0),
@@ -462,29 +429,26 @@ theorem succProbability_collisionGameFor_rsaHash_e_eq_one (gen : RSAGen)
     Game.succProbability
         (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
           (rsaHashSetup gen) rsaHash validRSAHashInput A n) = 0 := by
-  have hzero : collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
-      (rsaHashSetup gen) rsaHash validRSAHashInput A n = PMF.pure false := by
-    dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup]
-    simp only [pmf_norm]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun desc hdesc =>
-      PMF.bind_eq_pure_of_forall_mem_support fun y _ =>
-      PMF.bind_eq_pure_of_forall_mem_support fun pair _ => congrArg PMF.pure ?_
-    by_contra htrue
-    have hcoll := Bool.eq_true_of_not_eq_false htrue
-    obtain ⟨hv₁, hv₂, hne, hH⟩ := isCollisionFor_eq_true_iff.mp hcoll
-    simp only [validRSAHashInput, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
-      he1 desc hdesc] at hv₁ hv₂
-    obtain ⟨⟨⟨hc₁, ha₁⟩, _⟩, hb₁⟩ := hv₁
-    obtain ⟨⟨⟨hc₂, ha₂⟩, _⟩, hb₂⟩ := hv₂
-    have hb₁0 : (rsaHashDecoder.decode pair.1).2 = 0 := Nat.lt_one_iff.mp hb₁
-    have hb₂0 : (rsaHashDecoder.decode pair.2).2 = 0 := Nat.lt_one_iff.mp hb₂
-    simp only [rsaHash, powMod_of_ne_zero desc.modulus_pos.ne', he1 desc hdesc, hb₁0, hb₂0,
-      pow_one, pow_zero, Nat.mod_eq_of_lt desc.modulus_gt_one, mul_one,
-      Nat.mod_eq_of_lt ha₁, Nat.mod_eq_of_lt ha₂] at hH
-    exact hne (hc₁.symm.trans ((congrArg (encProd encNat encNat)
-      (Prod.ext hH (hb₁0.trans hb₂0.symm))).trans hc₂))
-  rw [Game.succProbability, hzero]
-  simp
+  rw [Game.succProbability_eq_zero_iff]
+  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup]
+  simp only [pmf_norm]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun desc hdesc =>
+    PMF.bind_eq_pure_of_forall_mem_support fun y _ =>
+    PMF.bind_eq_pure_of_forall_mem_support fun pair _ => congrArg PMF.pure ?_
+  by_contra htrue
+  have hcoll := Bool.eq_true_of_not_eq_false htrue
+  obtain ⟨hv₁, hv₂, hne, hH⟩ := isCollisionFor_eq_true_iff.mp hcoll
+  simp only [validRSAHashInput, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
+    he1 desc hdesc] at hv₁ hv₂
+  obtain ⟨⟨⟨hc₁, ha₁⟩, _⟩, hb₁⟩ := hv₁
+  obtain ⟨⟨⟨hc₂, ha₂⟩, _⟩, hb₂⟩ := hv₂
+  have hb₁0 : (rsaHashDecoder.decode pair.1).2 = 0 := Nat.lt_one_iff.mp hb₁
+  have hb₂0 : (rsaHashDecoder.decode pair.2).2 = 0 := Nat.lt_one_iff.mp hb₂
+  simp only [rsaHash, powMod_of_ne_zero desc.modulus_pos.ne', he1 desc hdesc, hb₁0, hb₂0,
+    pow_one, pow_zero, Nat.mod_eq_of_lt desc.modulus_gt_one, mul_one,
+    Nat.mod_eq_of_lt ha₁, Nat.mod_eq_of_lt ha₂] at hH
+  exact hne (hc₁.symm.trans ((congrArg (encProd encNat encNat)
+    (Prod.ext hH (hb₁0.trans hb₂0.symm))).trans hc₂))
 
 /-- Composite-exponent RSA witness `N = 15 = 3 * 5`, `e = 9`, `d = 1` (`¬ e.Prime`,
 `Nat.Coprime 9 φ(15)`). -/
@@ -577,34 +541,29 @@ theorem succProbability_rsaUnitInversionGame_compositeNine_eq_zero (n : ℕ) :
     Game.succProbability
         (rsaUnitInversionGame (fun _ => PMF.pure rsaHashCompositeNineDesc)
           (rsaHashToRSA rsaHashCompositeNineFinder) n) = 0 := by
-  have hzero :
-      rsaUnitInversionGame (fun _ => PMF.pure rsaHashCompositeNineDesc)
-        (rsaHashToRSA rsaHashCompositeNineFinder) n = PMF.pure false := by
-    rw [rsaUnitInversionGame_eq_uniform_challenge]
-    dsimp only [rsaHashToRSA, rsaHashCompositeNineFinder, RSADesc.unitResidue]
-    simp only [pmf_norm, PMF.pure_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun y _ => ?_
-    have h15 : rsaHashCompositeNineDesc.modulus = 15 := rfl
-    have he9 : rsaHashCompositeNineDesc.e = 9 := rfl
-    by_cases hy : (y : ZMod rsaHashCompositeNineDesc.modulus).val = 2
-    · have hroot : rsaHashRoot 15 9 2 1 0 2 3 = 1 := by
-        unfold rsaHashRoot commonRoot BinaryGcd.modInv
-        decide
-      have heval1 : rsaEval 15 9 1 ≠ 2 := by decide
-      simp only [hy, beq_self_eq_true, ↓reduceIte, pmf_norm, rsaHashDecoder.decode_enc, h15,
-        he9, hroot, decide_eq_false heval1]
-    · have hroot0 : rsaHashRoot 15 9 (y : ZMod rsaHashCompositeNineDesc.modulus).val 0 0 0 1 =
-          0 := by
-        simp [rsaHashRoot, commonRoot]
-      have heval0 : rsaEval 15 9 0 = 0 := by decide
-      have hy_ne0 : (y : ZMod rsaHashCompositeNineDesc.modulus).val ≠ 0 := by
-        intro h0
-        have hcop := h0 ▸ ZMod.val_coe_unit_coprime y
-        simp [h15] at hcop
-      simp only [beq_eq_false_iff_ne.mpr hy, Bool.false_eq_true, ↓reduceIte, pmf_norm,
-        rsaHashDecoder.decode_enc, h15, he9, hroot0, heval0, decide_eq_false hy_ne0.symm]
-  rw [Game.succProbability, hzero]
-  simp
+  rw [Game.succProbability_eq_zero_iff, rsaUnitInversionGame_eq_uniform_challenge]
+  dsimp only [rsaHashToRSA, rsaHashCompositeNineFinder, RSADesc.unitResidue]
+  simp only [pmf_norm, PMF.pure_bind]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun y _ => ?_
+  have h15 : rsaHashCompositeNineDesc.modulus = 15 := rfl
+  have he9 : rsaHashCompositeNineDesc.e = 9 := rfl
+  by_cases hy : (y : ZMod rsaHashCompositeNineDesc.modulus).val = 2
+  · have hroot : rsaHashRoot 15 9 2 1 0 2 3 = 1 := by
+      unfold rsaHashRoot commonRoot BinaryGcd.modInv
+      decide
+    have heval1 : rsaEval 15 9 1 ≠ 2 := by decide
+    simp only [hy, beq_self_eq_true, ↓reduceIte, pmf_norm, rsaHashDecoder.decode_enc, h15,
+      he9, hroot, decide_eq_false heval1]
+  · have hroot0 : rsaHashRoot 15 9 (y : ZMod rsaHashCompositeNineDesc.modulus).val 0 0 0 1 =
+        0 := by
+      simp [rsaHashRoot, commonRoot]
+    have heval0 : rsaEval 15 9 0 = 0 := by decide
+    have hy_ne0 : (y : ZMod rsaHashCompositeNineDesc.modulus).val ≠ 0 := by
+      intro h0
+      have hcop := h0 ▸ ZMod.val_coe_unit_coprime y
+      simp [h15] at hcop
+    simp only [beq_eq_false_iff_ne.mpr hy, Bool.false_eq_true, ↓reduceIte, pmf_norm,
+      rsaHashDecoder.decode_enc, h15, he9, hroot0, heval0, decide_eq_false hy_ne0.symm]
 
 /-- **Primality necessity witness:** without `desc.e.Prime`, the pointwise reduction inequality
 `succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame` fails (`1 / 8 > 0`) for the
