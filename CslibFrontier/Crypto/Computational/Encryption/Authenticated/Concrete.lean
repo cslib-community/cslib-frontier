@@ -49,7 +49,7 @@ refutations complementing `CslibFrontier/Crypto/Computational/Encryption/Authent
   Because `Authenticated` uses `FunctionOracleComp` adversaries (`CCAAdversary`, `CIAdversary`,
   `OracleDistinguisher`) rather than two-stage `ProbComp` adversaries, `AEWithinQueries` and
   `Game.WithinQueries` are **information-theoretic** query-bounded predicates (not bounded in
-  runtime or `#5285` description size); uniform strict-PPT computational `AE ⇒ INDCCA` and
+  runtime or program description size); uniform strict-PPT computational `AE ⇒ INDCCA` and
   `1AE ⇒ 1CCA` live in `Authenticated.AEImpliesCCA`.
 * **Non-vacuous `1AE ⇒ 1CCA` witness and `Qd`-scaling sharpness (`otpLinearHashCipher`):**
   one-time pad encryption authenticated with a strongly universal linear-hash affine tag
@@ -324,7 +324,7 @@ theorem aeWithinQueries_mono {n : ℕ} {r₁ r₂ : ℕ × ℕ} {adversary : CCA
 /-- **Concrete `AE ⇒ IND-CCA` query-bounded transfer (`AEWithinQueries`):**
 an information-theoretic `(εCPA, εCI)` cipher against `Game.WithinQueries` adversaries achieves
 `AEWithinQueries` IND-CCA advantage at most `εCPA n r.1 + 2 * r.2 * εCI n r.1` (without
-`dyadicSize` loss). Because `Game.WithinQueries` and `AEWithinQueries` impose no runtime or `#5285`
+`dyadicSize` loss). Because `Game.WithinQueries` and `AEWithinQueries` impose no runtime or
 description-size bounds, this transfer applies to information-theoretic / query-restricted
 regimes. -/
 theorem cca_indistinguishableWithin_queries_of_ae (E : SymmetricCipher)
