@@ -17,6 +17,17 @@ This step of Section 18 of [OpenAI2026HamiltonianPermanent] replaces the Laurent
 support sum in one torus summand by one evaluation of each ordinary equation.
 After the box check, the Laurent shift and inverse character combine into
 nonnegative exponents bounded by the number of units of the auxiliary field.
+
+## Main definitions
+
+* `EntryInBox` checks the shifted support box.
+* `polynomialEntryThreshold` computes the threshold for `PolynomialEntryChoices`.
+
+## Main results
+
+* `entryInBox_iff` expresses the box test as coordinate bounds.
+* `polynomialEntryThreshold_eq` identifies the ordinary and Laurent thresholds.
+* `polynomialEntryChoicesEquiv` preserves the torus point and digit in both directions.
 -/
 
 public section
@@ -183,7 +194,7 @@ abbrev PolynomialEntryChoices (B : Module.Basis β (ZMod p) k) (u S H : ℕ)
 
 /-- The ordinary-polynomial evaluator preserves each accepting torus and comparison
 choice of the original matrix entry. -/
-noncomputable def polynomialEntryChoicesEquiv
+@[expose] noncomputable def polynomialEntryChoicesEquiv
     (B : Module.Basis β (ZMod p) k) (u S H : ℕ)
     (g : ι → MvPolynomial (Option ι) k) (μ : Option ι → ℤ) (i j : Index ι β H) :
     MatrixEntryChoices B u S H (polynomialAmbient (∏ l, g l)) μ i j ≃
