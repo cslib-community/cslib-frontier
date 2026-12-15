@@ -10,7 +10,6 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.ParityNC1
 import CslibFrontier.Crypto.Protocols.MPC.PSM
 import CslibFrontier.Crypto.Protocols.MPC.PSM.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.CDS
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 import CslibFrontier.Probability.PMF.Uniform
@@ -21,8 +20,8 @@ import Mathlib.GroupTheory.Perm.Cycle.Concrete
 /-!
 # Witnesses for Private Simultaneous Messages (PSM) and Conditional Disclosure of Secrets (CDS)
 
-External non-vacuity and execution witnesses for `Cslib.Crypto.Protocols.MPC.PSM` and
-`Cslib.Crypto.Protocols.MPC.CDS`:
+External non-vacuity and execution witnesses for `Cslib.Crypto.Protocols.MPC.PSM`,
+`Cslib.Crypto.Protocols.MPC.PSM.Concrete`, and `Cslib.Crypto.Protocols.MPC.CDS`:
 * `fknAddPSM` over `ZMod 5` and `fknEqPSM` over finite fields `ZMod 5` and `ZMod 7`;
 * `fknTruthTablePSM` concrete decoder and privacy witness on `Bool × Fin 3`;
 * `kilianMonoidPSM` 2-party `S₅` AND witness and `L = 0` empty-program privacy boundary witness;
@@ -364,7 +363,7 @@ example :
       hp13 _ (fun _ _ => (1 / 4 : ℝ≥0)) 0 () trivial hlt,
     (by simpa only [ZMod.card, Nat.cast_ofNat] using
       closeTo_uniformOfFinset_erase (by decide) (0 : ZMod 5)),
-    advantage_fknAddPSM_erase_uniform (by decide) (0 : ZMod 5) 1 (by decide)⟩
+    advantage_fknAddPSM_erase_uniform (0 : ZMod 5) 1 (by decide)⟩
 
 /-- Concrete statistical `cdsOfPSM` / `cdsOfPSMBool` correctness and privacy transfer under
 perturbed `convexRand` randomness (`1 / 6` statistical error), plus the statistical
@@ -453,20 +452,47 @@ example :
       (fun _ => false) (by decide) true false,
     barrington_nc1_psm_withRandDist parity_mem_NC_one⟩
 
-/-- Concrete FKN fooling-set lower bounds: exact shared-randomness optimality for `fknAddPSM`
-(`ZMod 3`), equality (`ZMod 5`), `disjointness` on `BitString 1`, and Boolean AND via
-`kilianS5AndProg` (`kilianMonoidPSM_card_rand_ge`). -/
+/-- Concrete 2-party PSM fooling-set lower bounds: shared-randomness optimality for `fknAddPSM`
+(`ZMod 3`/`ZMod 5`) and equality (`ZMod 5`). -/
 example :
-    (psmPair₂ (X := fun _ => ZMod 3) (1 : ZMod 3) (2 : ZMod 3) 0 = 1 ∧
-      psmPair₂ (X := fun _ => ZMod 3) (1 : ZMod 3) (2 : ZMod 3) 1 = 2) ∧
-      Set.InjOn (fun q : ZMod 3 × ZMod 3 => (fknAddPSM (ZMod 3)).msg (psmPair₂ q.1 q.2) 0)
+    Set.InjOn (fun q : ZMod 3 × ZMod 3 =>
+        (fknAddPSM (ZMod 3)).msg ((piFinTwoEquiv (fun _ => ZMod 3)).symm q) 0)
         (Finset.univ.image fun g : ZMod 3 => (g, -g)) ∧
       3 ≤ Fintype.card (ZMod 3) ∧
       3 ≤ Fintype.card (Fin 2 → ZMod 3) ∧
       5 ≤ Fintype.card (ZMod 5) ∧
       5 ≤ Fintype.card (Fin 2 → ZMod 5) ∧
-      5 ≤ Fintype.card ((ZMod 5)ˣ × ZMod 5) ∧
-      2 ^ 1 ≤ Fintype.card (Fin (kilianS5AndProg.toList.length - 1) → Equiv.Perm (Fin 5)) ∧
+      5 ≤ Fintype.card ((ZMod 5)ˣ × ZMod 5) := by
+  have hadd_inj := (fknAddPSM (ZMod 3)).foolingSet_msg_injOn (fknAddPSM_correct (ZMod 3))
+    (isFoolingSet_add (ZMod 3)) (PMF.mem_support_uniformOfFintype (0 : ZMod 3))
+  have hadd_msg_card := (fknAddPSM (ZMod 3)).foolingSet_card_msg_le (fknAddPSM_correct (ZMod 3))
+    (isFoolingSet_add (ZMod 3))
+  have hadd_rand_card := (fknAddPSM (ZMod 3)).foolingSet_card_rand_le (fknAddPSM_correct (ZMod 3))
+    (fknAddPSM_private (ZMod 3)) (isFoolingSet_add (ZMod 3))
+  have hS3 : (Finset.univ.image (fun g : ZMod 3 => (g, -g))).card = 3 := by
+    rw [Finset.card_image_of_injective _ fun a b h => (Prod.mk.inj h).1, Finset.card_univ,
+      ZMod.card]
+  refine ⟨hadd_inj, (by rwa [hS3] at hadd_rand_card), (by rwa [hS3] at hadd_msg_card),
+    (by
+      calc (5 : ℕ) = Fintype.card (ZMod 5) := (ZMod.card 5).symm
+        _ ≤ Fintype.card (ZMod 5) :=
+          add_card_rand_ge (fknAddPSM (ZMod 5))
+            (fknAddPSM_correct (ZMod 5)) (fknAddPSM_private (ZMod 5))),
+    (by
+      have h := add_card_msg_ge (fknAddPSM (ZMod 5)) (fknAddPSM_correct (ZMod 5))
+      calc (5 : ℕ) = Fintype.card (ZMod 5) := (ZMod.card 5).symm
+        _ ≤ Fintype.card (Fin 2 → ZMod 5) := h),
+    (by
+      have : Fact (Nat.Prime 5) := ⟨by decide⟩
+      calc (5 : ℕ) = Fintype.card (ZMod 5) := (ZMod.card 5).symm
+        _ ≤ Fintype.card ((ZMod 5)ˣ × ZMod 5) :=
+          equality_card_rand_ge (fknEqPSM (ZMod 5))
+            (fknEqPSM_correct (ZMod 5)) (fknEqPSM_private (ZMod 5)))⟩
+
+/-- Concrete 2-party PSM fooling-set lower bounds for `disjointness` on `BitString 1` and
+Boolean `AND` via `kilianS5AndProg` (`kilianMonoidPSM_card_rand_ge`). -/
+example :
+    2 ^ 1 ≤ Fintype.card (Fin (kilianS5AndProg.toList.length - 1) → Equiv.Perm (Fin 5)) ∧
       2 ≤ Fintype.card (Fin (kilianS5AndProg.toList.length - 1) → Equiv.Perm (Fin 5)) ∧
       2 ≤ Fintype.card (Equiv.Perm (Fin 5)) ^ (kilianS5AndProg.toList.length - 1) := by
   let Pk := kilianMonoidPSM kilianS5AndProg kilianS5Comm
@@ -503,44 +529,16 @@ example :
     change (Pk.msgDist fun i => x i 0) = Sim (!disjointness (x 0) (x 1))
     rw [← hfx]
     exact h
-  have hadd_inj := (fknAddPSM (ZMod 3)).foolingSet_msg_injOn (fknAddPSM_correct (ZMod 3))
-    (isFoolingSet_add (ZMod 3)) (PMF.mem_support_uniformOfFintype (0 : ZMod 3))
-  have hadd_msg_card := (fknAddPSM (ZMod 3)).foolingSet_card_msg_le (fknAddPSM_correct (ZMod 3))
-    (isFoolingSet_add (ZMod 3))
-  have hadd_rand_card := (fknAddPSM (ZMod 3)).foolingSet_card_rand_le (fknAddPSM_correct (ZMod 3))
-    (fknAddPSM_private (ZMod 3)) (isFoolingSet_add (ZMod 3))
-  have hS3 : (Finset.univ.image (fun g : ZMod 3 => (g, -g))).card = 3 := by
-    rw [Finset.card_image_of_injective _ fun a b h => (Prod.mk.inj h).1, Finset.card_univ,
-      ZMod.card]
-  refine ⟨⟨psmPair₂_zero _ _, psmPair₂_one _ _⟩,
-    hadd_inj,
-    (by rwa [hS3] at hadd_rand_card),
-    (by rwa [hS3] at hadd_msg_card),
-    (by
-      calc (5 : ℕ) = Fintype.card (ZMod 5) := (ZMod.card 5).symm
-        _ ≤ Fintype.card (ZMod 5) :=
-          add_card_rand_ge (fknAddPSM (ZMod 5))
-            (fknAddPSM_correct (ZMod 5)) (fknAddPSM_private (ZMod 5))),
-    (by
-      have h := add_card_msg_ge (fknAddPSM (ZMod 5)) (fknAddPSM_correct (ZMod 5))
-      calc (5 : ℕ) = Fintype.card (ZMod 5) := (ZMod.card 5).symm
-        _ ≤ Fintype.card (Fin 2 → ZMod 5) := h),
-    (by
-      have : Fact (Nat.Prime 5) := ⟨by decide⟩
-      calc (5 : ℕ) = Fintype.card (ZMod 5) := (ZMod.card 5).symm
-        _ ≤ Fintype.card ((ZMod 5)ˣ × ZMod 5) :=
-          equality_card_rand_ge (fknEqPSM (ZMod 5))
-            (fknEqPSM_correct (ZMod 5)) (fknEqPSM_private (ZMod 5))),
-    disjointness_card_rand_ge Pdisj hdisj_corr hdisj_priv,
+  refine ⟨disjointness_card_rand_ge Pdisj hdisj_corr hdisj_priv,
     and_card_rand_ge Pk hk_corr hk_priv,
     (by
       have hcard : ({(false, true), (true, false)} : Finset (Bool × Bool)).card = 2 := by decide
       simpa only [hcard] using kilianMonoidPSM_card_rand_ge kilianS5AndProg kilianS5Comm
         hk_corr hk_priv isFoolingSet_boolAnd)⟩
 
-/-- Concrete FKN randomness-shortage lower bounds: fooling-set sum inequality, deterministic AND
-advantage `1` (`Unit`), and randomness-shortage advantage `1/2` over `ZMod 3` with `Fin 2`
-randomness (`Game.IndistinguishableWithin` refutation). -/
+/-- Concrete 2-party PSM randomness-shortage lower bounds: fooling-set sum inequality,
+deterministic `AND` advantage `1` (`Unit`), and randomness-shortage advantage `1/2` over `ZMod 3`
+with `Fin 2` randomness (`Game.IndistinguishableWithin` refutation). -/
 example :
     ∀ (detAnd : PSMScheme (Fin 2) (fun _ => Bool) (fun _ => Bool) Unit Bool),
       detAnd = { randDist := _root_.PMF.pure ()
@@ -551,26 +549,35 @@ example :
                    enc := fun _ x _ => x
                    dec := fun m => m 0 + m 1 } →
     (∑ q ∈ ({(false, true), (true, false)} : Finset (Bool × Bool)),
-        detAnd.msgDist (psmPair₂ q.1 q.2) ![false, true] ≤ 1) ∧
+        detAnd.msgDist ((piFinTwoEquiv (fun _ => Bool)).symm q) ![false, true] ≤ 1) ∧
       Game.advantage
-        ((detAnd.msgDist (psmPair₂ false true)).bind
-          (fun m => ProbComp.eval (psmPointDistinguisher (detAnd.msg (psmPair₂ false true) ()) m)))
-        ((detAnd.msgDist (psmPair₂ true false)).bind
+        ((detAnd.msgDist ((piFinTwoEquiv (fun _ => Bool)).symm (false, true))).bind
           (fun m => ProbComp.eval
-            (psmPointDistinguisher (detAnd.msg (psmPair₂ false true) ()) m))) = 1 ∧
+            (psmPointDistinguisher
+              (detAnd.msg ((piFinTwoEquiv (fun _ => Bool)).symm (false, true)) ()) m)))
+        ((detAnd.msgDist ((piFinTwoEquiv (fun _ => Bool)).symm (true, false))).bind
+          (fun m => ProbComp.eval
+            (psmPointDistinguisher
+              (detAnd.msg ((piFinTwoEquiv (fun _ => Bool)).symm (false, true)) ()) m))) = 1 ∧
       (∃ q₁ ∈ (Finset.univ.image (fun g : ZMod 3 => (g, -g))), q₁ ≠ (0, 0) ∧
         (((3 : ℝ≥0) - (2 : ℝ≥0)) / ((3 : ℝ≥0) - 1) ≤
           Game.advantage
-            ((shortAdd.msgDist (psmPair₂ 0 0)).bind (fun m => ProbComp.eval
-              (psmImageDistinguisher (Finset.univ.image (shortAdd.msg (psmPair₂ 0 0))) m)))
-            ((shortAdd.msgDist (psmPair₂ q₁.1 q₁.2)).bind (fun m => ProbComp.eval
-              (psmImageDistinguisher (Finset.univ.image (shortAdd.msg (psmPair₂ 0 0))) m))))) ∧
+            ((shortAdd.msgDist ((piFinTwoEquiv (fun _ => ZMod 3)).symm (0, 0))).bind
+              (fun m => ProbComp.eval (psmImageDistinguisher
+                (Finset.univ.image
+                  (shortAdd.msg ((piFinTwoEquiv (fun _ => ZMod 3)).symm (0, 0)))) m)))
+            ((shortAdd.msgDist ((piFinTwoEquiv (fun _ => ZMod 3)).symm q₁)).bind
+              (fun m => ProbComp.eval (psmImageDistinguisher
+                (Finset.univ.image
+                  (shortAdd.msg ((piFinTwoEquiv (fun _ => ZMod 3)).symm (0, 0)))) m))))) ∧
       (∃ q₁ ∈ ({(false, true), (true, false)} : Finset (Bool × Bool)), q₁ ≠ (false, true) ∧
         ¬ Game.IndistinguishableWithin
-          (psmMsgGame (fun _ => detAnd) (fun _ => psmPair₂ false true)
-            (fun _ => psmPair₂ q₁.1 q₁.2) false)
-          (psmMsgGame (fun _ => detAnd) (fun _ => psmPair₂ false true)
-            (fun _ => psmPair₂ q₁.1 q₁.2) true)
+          (psmMsgGame (fun _ => detAnd)
+            (fun _ => (piFinTwoEquiv (fun _ => Bool)).symm (false, true))
+            (fun _ => (piFinTwoEquiv (fun _ => Bool)).symm q₁) false)
+          (psmMsgGame (fun _ => detAnd)
+            (fun _ => (piFinTwoEquiv (fun _ => Bool)).symm (false, true))
+            (fun _ => (piFinTwoEquiv (fun _ => Bool)).symm q₁) true)
           (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0))) := by
   rintro detAnd hdet shortAdd hshort
   have hdet_corr : detAnd.IsCorrect (fun x => x 0 && x 1) := by
@@ -596,10 +603,14 @@ example :
       ∃ q₁ ∈ (Finset.univ.image (fun g : ZMod 3 => (g, -g))), q₁ ≠ (0, 0) ∧
         (((3 : ℝ≥0) - (2 : ℝ≥0)) / ((3 : ℝ≥0) - 1) ≤
           Game.advantage
-            ((shortAdd.msgDist (psmPair₂ 0 0)).bind (fun m => ProbComp.eval
-              (psmImageDistinguisher (Finset.univ.image (shortAdd.msg (psmPair₂ 0 0))) m)))
-            ((shortAdd.msgDist (psmPair₂ q₁.1 q₁.2)).bind (fun m => ProbComp.eval
-              (psmImageDistinguisher (Finset.univ.image (shortAdd.msg (psmPair₂ 0 0))) m)))) := by
+            ((shortAdd.msgDist ((piFinTwoEquiv (fun _ => ZMod 3)).symm (0, 0))).bind
+              (fun m => ProbComp.eval (psmImageDistinguisher
+                (Finset.univ.image
+                  (shortAdd.msg ((piFinTwoEquiv (fun _ => ZMod 3)).symm (0, 0)))) m)))
+            ((shortAdd.msgDist ((piFinTwoEquiv (fun _ => ZMod 3)).symm q₁)).bind
+              (fun m => ProbComp.eval (psmImageDistinguisher
+                (Finset.univ.image
+                  (shortAdd.msg ((piFinTwoEquiv (fun _ => ZMod 3)).symm (0, 0)))) m)))) := by
     obtain ⟨q₁, hq₁, hne, hadv⟩ := hshort_adv
     have hS3 : (Finset.univ.image (fun g : ZMod 3 => (g, -g))).card = 3 := by
       rw [Finset.card_image_of_injective _ fun a b h => (Prod.mk.inj h).1, Finset.card_univ,
@@ -616,12 +627,14 @@ example :
                   enc := fun _ b _ => b
                   dec := fun m => m 0 && m 1 } →
     (1 / 3 : ℝ≥0) ≤ Game.advantage
-      ((coinAnd.msgDist (psmPair₂ false true)).bind
+      ((coinAnd.msgDist ((piFinTwoEquiv (fun _ => Bool)).symm (false, true))).bind
         (fun m => ProbComp.eval
-          (psmPointDistinguisher (coinAnd.msg (psmPair₂ false true) true) m)))
-      ((coinAnd.msgDist (psmPair₂ true false)).bind
+          (psmPointDistinguisher
+            (coinAnd.msg ((piFinTwoEquiv (fun _ => Bool)).symm (false, true)) true) m)))
+      ((coinAnd.msgDist ((piFinTwoEquiv (fun _ => Bool)).symm (true, false))).bind
         (fun m => ProbComp.eval
-          (psmPointDistinguisher (coinAnd.msg (psmPair₂ false true) true) m))) := by
+          (psmPointDistinguisher
+            (coinAnd.msg ((piFinTwoEquiv (fun _ => Bool)).symm (false, true)) true) m))) := by
   rintro coinAnd hcoin
   have hcoin_corr : coinAnd.IsCorrect (fun x => x 0 && x 1) := by
     rw [hcoin]

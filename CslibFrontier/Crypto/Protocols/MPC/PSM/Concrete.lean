@@ -12,11 +12,14 @@ public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.CDS
 public import CslibFrontier.Crypto.Protocols.MPC.PSM
-public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Concrete
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Concrete
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -34,7 +37,7 @@ Private Simultaneous Messages (`PSMScheme` in `CslibFrontier/Crypto/Protocols/MP
    * `PSMScheme.withRandDist`: replacing shared randomness by a `ρ`-close law `P` preserves
      statistical correctness within `δ + ρ` (`isApproxCorrect_withRandDist`) and privacy within
      `ε + ρ` (`isStatisticallyPrivate_withRandDist`), lifting to concrete `Game.SuccWithin` and
-     `2 * (ε + ρ)` `Game.IndistinguishableWithin` bounds (`psmCorrectError_succWithin`,
+     `2 * ε n + 2 * ρ n` `Game.IndistinguishableWithin` bounds (`psmCorrectError_succWithin`,
      `psmMsg_indistinguishableWithin_withRandDist`), a `CloseTo` variational characterization
      (`psmMsg_indistinguishableWithin_iff_closeTo`), and a uniform fiber-guessing bound
      `(K : ℝ≥0)⁻¹ + ε` (`psmFiberGuess_succWithin`).
@@ -43,16 +46,17 @@ Private Simultaneous Messages (`PSMScheme` in `CslibFrontier/Crypto/Protocols/MP
      `PSMScheme → CDSScheme` reductions (`CDS.lean`) to statistical `(δ, ε)` security.
    * `barrington_nc1_psm_withRandDist`: statistical perturbation corollary for polynomial-length
      `NC 1` permutation branching-program PSM under `ρ`-close shared randomness.
-2. **Feige–Kilian–Naor fooling-set randomness and communication lower bounds (`IsFoolingSet`):**
+2. **2-party PSM fooling-set randomness, communication, and concentration lower bounds
+   (`IsFoolingSet`):**
    * `foolingSet_sum_msgDist_le_one`: for any `IsCorrect` 2-party PSM `P` and any
-     `Cslib.Communication.IsFoolingSet` `S`, `∑ q ∈ S, P.msgDist (psmPair₂ q.1 q.2) m ≤ 1`.
+     `Cslib.Communication.IsFoolingSet` `S`, `∑ q ∈ S, P.msgDist ((piFinTwoEquiv X).symm q) m ≤ 1`.
    * `foolingSet_card_msg_le`: correctness alone forces `S.card ≤ Fintype.card (∀ i : Fin 2, M i)`.
    * `foolingSet_card_rand_le`: correctness and perfect privacy force `S.card ≤ Fintype.card R`.
    * Instantiations proving exact `|G|` shared-randomness optimality for `fknAddPSM G`
-     (`add_card_rand_ge`), `|α|` for equality (`equality_card_rand_ge`), `2 ^ n` for
-     disjointness (`disjointness_card_rand_ge`), `2 ≤ |R|` for Boolean `AND`
-     (`and_card_rand_ge`), and `S.card ≤ |G| ^ (P.toList.length - 1)` for `kilianMonoidPSM`
-     (`kilianMonoidPSM_card_rand_ge`).
+     (`add_card_rand_ge`), `|G| ≤ |∀ i, M i|` (`add_card_msg_ge`), `|α|` for equality
+     (`equality_card_rand_ge`), `2 ^ n` for disjointness (`disjointness_card_rand_ge`),
+     `2 ≤ |R|` for Boolean `AND` (`and_card_rand_ge`), and `S.card ≤ |G| ^ (Q.toList.length - 1)`
+     for `kilianMonoidPSM` (`kilianMonoidPSM_card_rand_ge`).
    * Quantitative randomness-shortage advantage `(S.card - |R|) / (S.card - 1)` when
      `|R| < S.card` (`exists_foolingSet_advantage_ge_of_card_rand_lt`), exact advantage `1` for
      deterministic 2-party PSM (`advantage_psmPoint_subsingleton_eq_one`), and concentrated-coin
@@ -60,10 +64,77 @@ Private Simultaneous Messages (`PSMScheme` in `CslibFrontier/Crypto/Protocols/MP
 3. **Randomness-bias tightness on `fknAddPSM` and `psmOfEncScheme` key shortage:**
    * `convexRand` and `advantage_fknAddPSM_convexRand`: convex mixing `(1 - p) * uniform + p * r₀`
      lies within `CloseTo` distance `p` of uniform and yields exact distinguishing advantage `p` on
-     `fknAddPSM G` (`2 ≤ |G|`), while omitting one outcome (`uniformOfFinset (univ.erase r₀)`)
-     within `CloseTo` distance `|G|⁻¹` yields exact advantage `(|G| - 1)⁻¹`.
-   * `exists_psmOfEncScheme_advantage_ge`: lifts Shannon's `|K|⁻¹` key-shortage bound
-     (`CslibFrontier/Crypto/Protocols/PerfectSecrecy/Concrete.lean`) to 1-party `psmOfEncScheme`.
+     `fknAddPSM G` (`g ≠ 0`), while omitting one outcome (`uniformOfFinset (univ.erase r₀)`)
+     within `CloseTo` distance `|G|⁻¹` yields exact advantage `((Fintype.card G - 1 : ℕ) : ℝ≥0)⁻¹`.
+   * `exists_psmOfEncScheme_advantage_ge`: lifts the quantitative `|K|⁻¹` key-shortage extension
+     of Shannon's key-count argument (`CslibFrontier/Crypto/Protocols/PerfectSecrecy/Concrete.lean`)
+     to 1-party `psmOfEncScheme`.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.PSMScheme.withRandDist`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.IsApproxCorrect`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.IsStatisticallyPrivate`: statistical relaxation and
+  shared-randomness replacement for `PSMScheme`.
+* `Cslib.Crypto.Protocols.MPC.psmCorrectErrorGame`,
+  `Cslib.Crypto.Protocols.MPC.psmMsgGame`,
+  `Cslib.Crypto.Protocols.MPC.psmFiberGuessGame`: concrete decoding-error, message-distinguishing,
+  and fiber-guessing games.
+* `Cslib.Crypto.Protocols.MPC.psmPointDistinguisher`,
+  `Cslib.Crypto.Protocols.MPC.psmImageDistinguisher`,
+  `Cslib.Crypto.Protocols.MPC.convexRand`,
+  `Cslib.Crypto.Protocols.MPC.fknAddFstDistinguisher`: explicit distinguishers and biased-randomness
+  construction.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.PSMScheme.isCorrect_iff_isApproxCorrect_zero`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.isApproxCorrect_mono`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.isPerfectlyPrivate_iff_isStatisticallyPrivate_zero`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.isStatisticallyPrivate_mono`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.closeTo_msgDist_of_isStatisticallyPrivate`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.isStatisticallyPrivate_of_closeTo_eq`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.closeTo_withRandDist_msgDist`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.closeTo_withRandDist_outDist`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.isApproxCorrect_withRandDist`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.isStatisticallyPrivate_withRandDist`: statistical
+  correctness, privacy sandwich, and randomness-perturbation stability.
+* `Cslib.Crypto.Protocols.MPC.psmCorrectError_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.psmCorrectError_succWithin_withRandDist`,
+  `Cslib.Crypto.Protocols.MPC.psmMsg_indistinguishableWithin_iff_closeTo`,
+  `Cslib.Crypto.Protocols.MPC.psmMsg_indistinguishableWithin_of_isStatisticallyPrivate`,
+  `Cslib.Crypto.Protocols.MPC.psmMsg_indistinguishableWithin_withRandDist`,
+  `Cslib.Crypto.Protocols.MPC.psmFiberGuess_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.cdsOfPSM_isApproxCorrect`,
+  `Cslib.Crypto.Protocols.MPC.cdsOfPSM_msgDist_closeTo`,
+  `Cslib.Crypto.Protocols.MPC.cdsOfPSMBool_isApproxCorrect`,
+  `Cslib.Crypto.Protocols.MPC.cdsOfPSMBool_msgDist_closeTo`,
+  `Cslib.Crypto.Protocols.MPC.barrington_nc1_psm_withRandDist`: concrete game bounds, GIKM CDS
+  transfers, and statistical `NC 1` corollary.
+* `Cslib.Crypto.Protocols.MPC.PSMScheme.foolingSet_msg_injOn`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.foolingSet_card_msg_le`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.foolingSet_sum_msgDist_le_one`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.foolingSet_card_rand_le`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.advantage_psmPoint_subsingleton_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.exists_foolingSet_advantage_ge_of_card_rand_lt`,
+  `Cslib.Crypto.Protocols.MPC.not_foolingSet_indistinguishableWithin_of_card_rand_lt`,
+  `Cslib.Crypto.Protocols.MPC.PSMScheme.foolingSet_advantage_ge_of_rand_ge`,
+  `Cslib.Crypto.Protocols.MPC.isFoolingSet_add`,
+  `Cslib.Crypto.Protocols.MPC.add_card_rand_ge`,
+  `Cslib.Crypto.Protocols.MPC.add_card_msg_ge`,
+  `Cslib.Crypto.Protocols.MPC.equality_card_rand_ge`,
+  `Cslib.Crypto.Protocols.MPC.disjointness_card_rand_ge`,
+  `Cslib.Crypto.Protocols.MPC.isFoolingSet_boolAnd`,
+  `Cslib.Crypto.Protocols.MPC.and_card_rand_ge`,
+  `Cslib.Crypto.Protocols.MPC.kilianMonoidPSM_card_rand_ge`: fooling-set lower bounds,
+  protocol instantiations, and randomness-shortage breaks.
+* `Cslib.Crypto.Protocols.MPC.convexRand_apply`,
+  `Cslib.Crypto.Protocols.MPC.closeTo_convexRand`,
+  `Cslib.Crypto.Protocols.MPC.advantage_fknAddPSM_convexRand`,
+  `Cslib.Crypto.Protocols.MPC.not_fknAddPSM_convexRand_indistinguishableWithin_lt`,
+  `Cslib.Crypto.Protocols.MPC.closeTo_uniformOfFinset_erase`,
+  `Cslib.Crypto.Protocols.MPC.advantage_fknAddPSM_erase_uniform`,
+  `Cslib.Crypto.Protocols.MPC.exists_psmOfEncScheme_advantage_ge`: bias tightness and key shortage.
 
 ## Scope and gaps
 
@@ -231,23 +302,10 @@ theorem psmCorrectError_succWithin {Resource : Type*} {ι : ℕ → Type} {X M :
     (Within : ℕ → Resource → (∀ n, ProbComp (∀ i, X n i)) → Prop) :
     Game.SuccWithin (psmCorrectErrorGame S f) Within (fun n _ => δ n) := by
   intro n _ A _
-  rw [Game.succProbability, psmCorrectErrorGame, ← ENNReal.coe_le_coe,
-    ENNReal.coe_toNNReal ((_ : Game).apply_ne_top true), PMF.bind_apply]
-  have hrow (x : ∀ i, X n i) :
-      (((S n).outDist x).map fun y => decide (y ≠ f n x)) true ≤ δ n := by
-    have hpure := closeTo_pure_iff.mp (hcorr n x)
-    rw [PMF.toOuterMeasure_apply] at hpure
-    rw [PMF.map_apply]
-    refine le_trans (le_of_eq (tsum_congr fun y => ?_)) hpure
-    by_cases hy : y = f n x
-    · simp [hy]
-    · simp [hy]
-  calc
-    ∑' x, ProbComp.eval (A n) x *
-        (((S n).outDist x).map fun y => decide (y ≠ f n x)) true
-      ≤ ∑' x, ProbComp.eval (A n) x * (δ n : ℝ≥0∞) :=
-        tsum_le_tsum fun x => mul_le_mul_right (hrow x) _
-    _ = (δ n : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Game.succProbability_bind_le_of_support _ _ fun x _ => ?_
+  rw [Game.succProbability_map_le_iff_toOuterMeasure_le]
+  have hpure := closeTo_pure_iff.mp (hcorr n x)
+  simpa [Set.compl_def, ne_eq] using hpure
 
 /-- Perturbed randomness `P n` within `CloseTo` distance `ρ n` of `(S n).randDist` bounds
 decoding failure in `Game.SuccWithin` by `δ n + ρ n`. -/
@@ -373,8 +431,8 @@ theorem psmFiberGuess_succWithin {K : ℕ} [NeZero K] {Resource : Type*}
 
 /-- **Statistical Barrington–Kilian `NC¹` PSM Corollary**: every `L ∈ NC 1` admits a
 polynomial-length `S₅` permutation branching-program family whose `kilianMonoidPSM` preserves
-correctness within `ρ n` and statistical privacy within `ρ n` under any `ρ n`-close shared
-randomness family `Q n`. -/
+correctness within `ρ` and statistical privacy within `ρ` under any `ρ`-close shared randomness
+distribution `Q`. -/
 theorem barrington_nc1_psm_withRandDist {L : Language Bool} (hL : L ∈ NC 1) :
     ∃ s : ℕ → ℕ, Cslib.PolynomiallyBounded s ∧
       ∀ (n : ℕ) [NeZero n],
@@ -463,56 +521,45 @@ theorem cdsOfPSMBool_msgDist_closeTo {ι : Type*} {X M : ι → Type*} {R : Type
 
 end StatisticalCDS
 
-/-! ### 3. FKN Fooling-Set Randomness, Communication, and Concentration Lower Bounds -/
+/-! ### 3. Fooling-Set Randomness, Communication, and Concentration Lower Bounds -/
 
 section FoolingLowerBounds
 
-/-- Dependent two-party input pair over `X : Fin 2 → Type*`, allowing uniform reuse of
-`Cslib.Communication.IsFoolingSet` on both homogeneous and dependent `PSMScheme (Fin 2)`
-domains. -/
-@[expose] def psmPair₂ {X : Fin 2 → Type*} (a : X 0) (b : X 1) : ∀ i : Fin 2, X i
-  | ⟨0, _⟩ => a
-  | ⟨1, _⟩ => b
-
-@[simp] theorem psmPair₂_zero {X : Fin 2 → Type*} (a : X 0) (b : X 1) :
-    psmPair₂ a b 0 = a :=
-  rfl
-
-@[simp] theorem psmPair₂_one {X : Fin 2 → Type*} (a : X 0) (b : X 1) :
-    psmPair₂ a b 1 = b :=
-  rfl
-
-/-- For any supported randomness outcome `r`, the message map `q ↦ P.msg (psmPair₂ q.1 q.2) r`
-of an `IsCorrect` 2-party PSM is injective on every fooling set `S`. -/
+/-- For any supported randomness outcome `r`, the message map
+`q ↦ P.msg ((piFinTwoEquiv X).symm q) r` of an `IsCorrect` 2-party PSM is injective on every
+fooling set `S`. -/
 theorem PSMScheme.foolingSet_msg_injOn {X M : Fin 2 → Type*} {R Y : Type*}
     (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y} (hcorr : P.IsCorrect f)
     {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S)
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S)
     {r : R} (hr : r ∈ P.randDist.support) :
-    Set.InjOn (fun q : X 0 × X 1 => P.msg (psmPair₂ q.1 q.2) r) S := by
+    Set.InjOn (fun q : X 0 × X 1 => P.msg ((piFinTwoEquiv X).symm q) r) S := by
   intro q hq q' hq' heq
-  have h0 : P.enc 0 q.1 r = P.enc 0 q'.1 r := congrFun heq 0
   have h1 : P.enc 1 q.2 r = P.enc 1 q'.2 r := congrFun heq 1
   have hc (x : ∀ i : Fin 2, X i) : P.dec (P.msg x r) = f x :=
     (P.isCorrect_iff_forall_support f).mp hcorr x r hr
-  have hm₁ : P.msg (psmPair₂ q.1 q'.2) r = P.msg (psmPair₂ q.1 q.2) r := by
+  have hm₁ : P.msg ((piFinTwoEquiv X).symm (q.1, q'.2)) r =
+      P.msg ((piFinTwoEquiv X).symm q) r := by
     funext ⟨i, hi⟩
     match i, hi with
     | 0, _ => rfl
     | 1, _ => exact h1.symm
-  have hm₂ : P.msg (psmPair₂ q'.1 q.2) r = P.msg (psmPair₂ q'.1 q'.2) r := by
+  have hm₂ : P.msg ((piFinTwoEquiv X).symm (q'.1, q.2)) r =
+      P.msg ((piFinTwoEquiv X).symm q') r := by
     funext ⟨i, hi⟩
     match i, hi with
     | 0, _ => rfl
     | 1, _ => exact h1
   refine hF.2 q hq q' hq' ?_ ?_
-  · calc f (psmPair₂ q.1 q'.2) = P.dec (P.msg (psmPair₂ q.1 q'.2) r) := (hc _).symm
-      _ = P.dec (P.msg (psmPair₂ q.1 q.2) r) := by rw [hm₁]
-      _ = f (psmPair₂ q.1 q.2) := hc _
+  · calc f ((piFinTwoEquiv X).symm (q.1, q'.2)) =
+          P.dec (P.msg ((piFinTwoEquiv X).symm (q.1, q'.2)) r) := (hc _).symm
+      _ = P.dec (P.msg ((piFinTwoEquiv X).symm q) r) := by rw [hm₁]
+      _ = f ((piFinTwoEquiv X).symm q) := hc _
       _ = c := hF.1 q hq
-  · calc f (psmPair₂ q'.1 q.2) = P.dec (P.msg (psmPair₂ q'.1 q.2) r) := (hc _).symm
-      _ = P.dec (P.msg (psmPair₂ q'.1 q'.2) r) := by rw [hm₂]
-      _ = f (psmPair₂ q'.1 q'.2) := hc _
+  · calc f ((piFinTwoEquiv X).symm (q'.1, q.2)) =
+          P.dec (P.msg ((piFinTwoEquiv X).symm (q'.1, q.2)) r) := (hc _).symm
+      _ = P.dec (P.msg ((piFinTwoEquiv X).symm q') r) := by rw [hm₂]
+      _ = f ((piFinTwoEquiv X).symm q') := hc _
       _ = c := hF.1 q' hq'
 
 /-- **Message-Space Lower Bound (Correctness Only)**: any `IsCorrect` 2-party PSM for a function
@@ -520,27 +567,28 @@ admitting a fooling set `S` requires at least `S.card` distinct message tuples. 
 theorem PSMScheme.foolingSet_card_msg_le {X M : Fin 2 → Type*} {R Y : Type*}
     [Fintype (∀ i : Fin 2, M i)] (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y}
     (hcorr : P.IsCorrect f) {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S) :
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S) :
     S.card ≤ Fintype.card (∀ i : Fin 2, M i) := by
   classical
   obtain ⟨r, hr⟩ := P.randDist.support_nonempty
-  simpa using Finset.card_le_card_of_injOn (fun q : X 0 × X 1 => P.msg (psmPair₂ q.1 q.2) r)
+  simpa using Finset.card_le_card_of_injOn (fun q : X 0 × X 1 => P.msg ((piFinTwoEquiv X).symm q) r)
     (fun _ _ => Finset.mem_univ _) (P.foolingSet_msg_injOn hcorr hF hr)
 
 /-- **Fundamental Fooling-Set Disjointness Inequality**: across any fooling set `S` of an
 `IsCorrect` 2-party PSM `P`, every message tuple `m` satisfies
-`∑ q ∈ S, P.msgDist (psmPair₂ q.1 q.2) m ≤ 1`. -/
+`∑ q ∈ S, P.msgDist ((piFinTwoEquiv X).symm q) m ≤ 1`. -/
 theorem PSMScheme.foolingSet_sum_msgDist_le_one {X M : Fin 2 → Type*} {R Y : Type*}
     (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y} (hcorr : P.IsCorrect f)
     {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S) (m : ∀ i : Fin 2, M i) :
-    ∑ q ∈ S, P.msgDist (psmPair₂ q.1 q.2) m ≤ 1 := by
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S)
+    (m : ∀ i : Fin 2, M i) :
+    ∑ q ∈ S, P.msgDist ((piFinTwoEquiv X).symm q) m ≤ 1 := by
   classical
   simp_rw [PSMScheme.msgDist, PMF.map_apply]
   rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
   refine (tsum_le_tsum fun r => ?_).trans_eq P.randDist.tsum_coe
   by_cases hr : r ∈ P.randDist.support
-  · by_cases hex : ∃ q ∈ S, m = P.msg (psmPair₂ q.1 q.2) r
+  · by_cases hex : ∃ q ∈ S, m = P.msg ((piFinTwoEquiv X).symm q) r
     · obtain ⟨q₀, hq₀, hm⟩ := hex
       rw [Finset.sum_eq_single q₀]
       · simp [hm]
@@ -551,45 +599,45 @@ theorem PSMScheme.foolingSet_sum_msgDist_le_one {X M : Fin 2 → Type*} {R Y : T
       · intro hq₀'
         exact absurd hq₀ hq₀'
     · push Not at hex
-      rw [Finset.sum_eq_zero fun q hq => by simp [hex q hq]]
+      rw [Finset.sum_eq_zero fun q hq => by rw [ite_eq_right (hex q hq)]]
       exact zero_le
   · have hr0 : P.randDist r = 0 := (PMF.apply_eq_zero_iff _ _).mpr hr
     simp [hr0]
 
-/-- **Feige–Kilian–Naor Randomness Lower Bound**: any `IsCorrect` and `IsPerfectlyPrivate` 2-party
-PSM over a finite randomness space `R` computing a function with a fooling set `S` requires
+/-- **Fooling-Set Randomness Lower Bound**: any `IsCorrect` and `IsPerfectlyPrivate` 2-party PSM
+over a finite randomness space `R` computing a function with a fooling set `S` requires
 `S.card ≤ Fintype.card R`. -/
 theorem PSMScheme.foolingSet_card_rand_le {X M : Fin 2 → Type*} {R Y : Type*} [Fintype R]
     (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y}
     (hcorr : P.IsCorrect f) (hpriv : P.IsPerfectlyPrivate f)
     {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S) :
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S) :
     S.card ≤ Fintype.card R := by
   classical
   rcases S.eq_empty_or_nonempty with rfl | ⟨q₀, hq₀⟩
   · simp
-  let img : Finset (∀ i : Fin 2, M i) := Finset.univ.image (P.msg (psmPair₂ q₀.1 q₀.2))
-  have heq : ∀ q ∈ S, P.msgDist (psmPair₂ q.1 q.2) = P.msgDist (psmPair₂ q₀.1 q₀.2) :=
+  let img : Finset (∀ i : Fin 2, M i) := Finset.univ.image (P.msg ((piFinTwoEquiv X).symm q₀))
+  have heq : ∀ q ∈ S,
+      P.msgDist ((piFinTwoEquiv X).symm q) = P.msgDist ((piFinTwoEquiv X).symm q₀) :=
     fun q hq => P.msgDist_eq_of_isPerfectlyPrivate hpriv
       ((hF.1 q hq).trans (hF.1 q₀ hq₀).symm)
   have hpt (m : ∀ i : Fin 2, M i) :
-      (S.card : ℝ≥0∞) * P.msgDist (psmPair₂ q₀.1 q₀.2) m ≤ 1 := by
+      (S.card : ℝ≥0∞) * P.msgDist ((piFinTwoEquiv X).symm q₀) m ≤ 1 := by
     have hsum := P.foolingSet_sum_msgDist_le_one hcorr hF m
-    have hcongr : ∑ q ∈ S, P.msgDist (psmPair₂ q.1 q.2) m =
-        ∑ _q ∈ S, P.msgDist (psmPair₂ q₀.1 q₀.2) m :=
-      Finset.sum_congr rfl fun q hq => by rw [heq q hq]
-    simpa [hcongr] using hsum
+    rw [Finset.sum_congr rfl fun q hq => by rw [heq q hq], Finset.sum_const, nsmul_eq_mul] at hsum
+    exact hsum
   have hzero (m : ∀ i : Fin 2, M i) (hm : m ∉ img) :
-      P.msgDist (psmPair₂ q₀.1 q₀.2) m = 0 := by
+      P.msgDist ((piFinTwoEquiv X).symm q₀) m = 0 := by
     rw [PMF.apply_eq_zero_iff, PSMScheme.msgDist, PMF.mem_support_map_iff]
     rintro ⟨r, -, hr⟩
     exact hm (Finset.mem_image.mpr ⟨r, Finset.mem_univ r, hr⟩)
-  have hsum1 : ∑ m ∈ img, P.msgDist (psmPair₂ q₀.1 q₀.2) m = 1 :=
-    (tsum_eq_sum hzero).symm.trans (P.msgDist (psmPair₂ q₀.1 q₀.2)).tsum_coe
+  have hsum1 : ∑ m ∈ img, P.msgDist ((piFinTwoEquiv X).symm q₀) m = 1 :=
+    (tsum_eq_sum hzero).symm.trans (P.msgDist ((piFinTwoEquiv X).symm q₀)).tsum_coe
   have hle : (S.card : ℝ≥0∞) ≤ (Fintype.card R : ℝ≥0∞) := by
-    calc (S.card : ℝ≥0∞) = (S.card : ℝ≥0∞) * ∑ m ∈ img, P.msgDist (psmPair₂ q₀.1 q₀.2) m := by
+    calc (S.card : ℝ≥0∞) =
+          (S.card : ℝ≥0∞) * ∑ m ∈ img, P.msgDist ((piFinTwoEquiv X).symm q₀) m := by
           rw [hsum1, mul_one]
-      _ = ∑ m ∈ img, (S.card : ℝ≥0∞) * P.msgDist (psmPair₂ q₀.1 q₀.2) m := by
+      _ = ∑ m ∈ img, (S.card : ℝ≥0∞) * P.msgDist ((piFinTwoEquiv X).symm q₀) m := by
           rw [Finset.mul_sum]
       _ ≤ ∑ _m ∈ img, (1 : ℝ≥0∞) := Finset.sum_le_sum fun m _ => hpt m
       _ = (img.card : ℝ≥0∞) := by simp
@@ -607,41 +655,34 @@ theorem PSMScheme.foolingSet_card_rand_le {X M : Fin 2 → Type*} {R Y : Type*} 
     ProbComp Bool :=
   pure (decide (m ∈ img))
 
-/-- On a `Subsingleton R` type, every `PMF R` equals `PMF.pure r₀`. -/
-private theorem pmf_eq_pure_of_subsingleton {R : Type*} [Subsingleton R] (μ : PMF R) (r₀ : R) :
-    μ = PMF.pure r₀ := by
-  ext r
-  obtain rfl := Subsingleton.elim r₀ r
-  rw [PMF.pure_apply_self, ← μ.tsum_coe, tsum_eq_single r₀]
-  intro r' hr'
-  exact absurd (Subsingleton.elim r' r₀) hr'
-
 /-- **Deterministic 2-Party PSM Break**: if `R` is subsingleton (zero shared randomness) and `P`
 is `IsCorrect` for a function with a 2-point fooling set `q₀ ≠ q₁`, then `psmPointDistinguisher`
 attains exact distinguishing advantage `1`. -/
-theorem PSMScheme.advantage_psmPoint_subsingleton_eq_one {X M : Fin 2 → Type} {R Y : Type}
+theorem PSMScheme.advantage_psmPoint_subsingleton_eq_one {X M : Fin 2 → Type*} {R Y : Type*}
     [Subsingleton R] [DecidableEq (∀ i : Fin 2, M i)]
     (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y} (hcorr : P.IsCorrect f)
     {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S)
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S)
     {q₀ q₁ : X 0 × X 1} (hq₀ : q₀ ∈ S) (hq₁ : q₁ ∈ S) (hne : q₀ ≠ q₁) (r₀ : R) :
     Game.advantage
-      ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind
-        (fun m => ProbComp.eval (psmPointDistinguisher (P.msg (psmPair₂ q₀.1 q₀.2) r₀) m)))
-      ((P.msgDist (psmPair₂ q₁.1 q₁.2)).bind
-        (fun m => ProbComp.eval (psmPointDistinguisher (P.msg (psmPair₂ q₀.1 q₀.2) r₀) m))) =
+      ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind
+        (fun m => ProbComp.eval (psmPointDistinguisher (P.msg ((piFinTwoEquiv X).symm q₀) r₀) m)))
+      ((P.msgDist ((piFinTwoEquiv X).symm q₁)).bind
+        (fun m => ProbComp.eval (psmPointDistinguisher (P.msg ((piFinTwoEquiv X).symm q₀) r₀) m))) =
       1 := by
-  have hr₀ : P.randDist = PMF.pure r₀ := pmf_eq_pure_of_subsingleton P.randDist r₀
-  have hmsg : P.msg (psmPair₂ q₀.1 q₀.2) r₀ ≠ P.msg (psmPair₂ q₁.1 q₁.2) r₀ :=
+  have hr₀ : P.randDist = PMF.pure r₀ := eq_of_subsingleton P.randDist (PMF.pure r₀)
+  have hmsg : P.msg ((piFinTwoEquiv X).symm q₀) r₀ ≠ P.msg ((piFinTwoEquiv X).symm q₁) r₀ :=
     fun heq => hne (P.foolingSet_msg_injOn hcorr hF (by simp [hr₀]) hq₀ hq₁ heq)
-  have h0 : (P.msgDist (psmPair₂ q₀.1 q₀.2)).bind
-      (fun m => ProbComp.eval (psmPointDistinguisher (P.msg (psmPair₂ q₀.1 q₀.2) r₀) m)) =
+  have h0 : (P.msgDist ((piFinTwoEquiv X).symm q₀)).bind
+      (fun m => ProbComp.eval (psmPointDistinguisher (P.msg ((piFinTwoEquiv X).symm q₀) r₀) m)) =
       PMF.pure true := by
     simp [PSMScheme.msgDist, hr₀, psmPointDistinguisher]
-  have h1 : (P.msgDist (psmPair₂ q₁.1 q₁.2)).bind
-      (fun m => ProbComp.eval (psmPointDistinguisher (P.msg (psmPair₂ q₀.1 q₀.2) r₀) m)) =
+  have h1 : (P.msgDist ((piFinTwoEquiv X).symm q₁)).bind
+      (fun m => ProbComp.eval (psmPointDistinguisher (P.msg ((piFinTwoEquiv X).symm q₀) r₀) m)) =
       PMF.pure false := by
-    simp [PSMScheme.msgDist, hr₀, psmPointDistinguisher, Ne.symm hmsg]
+    simp only [PSMScheme.msgDist, hr₀, psmPointDistinguisher, ProbComp.eval_pure, PMF.pure_map,
+      PMF.pure_bind]
+    rw [decide_eq_false hmsg.symm]
   rw [h0, h1]
   exact Game.advantage_pure_of_ne (by decide)
 
@@ -649,7 +690,6 @@ private theorem nnreal_one_sub_div_eq_sub_div {r s : ℕ} (hr : 1 ≤ r) (hrs : 
     ((s : ℝ≥0) - r) / ((s : ℝ≥0) - 1) =
       1 - ((r - 1 : ℕ) : ℝ≥0) / ((s - 1 : ℕ) : ℝ≥0) := by
   rw [← NNReal.coe_inj]
-  have hr1 : (r : ℝ) ≥ 1 := by exact_mod_cast hr
   have hrs' : (r : ℝ≥0) ≤ s := Nat.cast_le.mpr hrs
   have hs1' : (1 : ℝ≥0) ≤ s := Nat.one_le_cast.mpr hs.le
   have hs1 : (s : ℝ) > 1 := by exact_mod_cast hs
@@ -660,28 +700,30 @@ private theorem nnreal_one_sub_div_eq_sub_div {r s : ℕ} (hr : 1 ≤ r) (hrs : 
   field_simp [show (s : ℝ) - 1 ≠ 0 by linarith]
   ring
 
-private theorem sum_succ_img_le_card_rand {X M : Fin 2 → Type} {R Y : Type}
+private theorem sum_succ_img_le_card_rand {X M : Fin 2 → Type*} {R Y : Type*}
     [Fintype R] [DecidableEq (∀ i : Fin 2, M i)]
     (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y} (hcorr : P.IsCorrect f)
     {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S) (q₀ : X 0 × X 1) :
-    let img := Finset.univ.image (P.msg (psmPair₂ q₀.1 q₀.2))
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S) (q₀ : X 0 × X 1) :
+    let img := Finset.univ.image (P.msg ((piFinTwoEquiv X).symm q₀))
     let D : (∀ i : Fin 2, M i) → Game := fun m => ProbComp.eval (psmImageDistinguisher img m)
-    ∑ q ∈ S, Game.succProbability ((P.msgDist (psmPair₂ q.1 q.2)).bind D) ≤
+    ∑ q ∈ S, Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) ≤
       (Fintype.card R : ℝ≥0) := by
   classical
   intro img D
   have hhit (q : X 0 × X 1) :
-      ((P.msgDist (psmPair₂ q.1 q.2)).bind D) true = ∑ m ∈ img, P.msgDist (psmPair₂ q.1 q.2) m := by
+      ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) true =
+        ∑ m ∈ img, P.msgDist ((piFinTwoEquiv X).symm q) m := by
     simp only [D, psmImageDistinguisher, ProbComp.eval_pure, PMF.bind_apply]
     rw [tsum_eq_sum (s := img)]
     · exact Finset.sum_congr rfl fun m hm => by simp [hm]
     · intro m hm
       simp [hm]
-  have henn : ∑ q ∈ S, ((P.msgDist (psmPair₂ q.1 q.2)).bind D) true ≤ (Fintype.card R : ℝ≥0∞) := by
+  have henn : ∑ q ∈ S, ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) true ≤
+      (Fintype.card R : ℝ≥0∞) := by
     simp_rw [hhit]
     rw [Finset.sum_comm]
-    calc ∑ m ∈ img, ∑ q ∈ S, P.msgDist (psmPair₂ q.1 q.2) m
+    calc ∑ m ∈ img, ∑ q ∈ S, P.msgDist ((piFinTwoEquiv X).symm q) m
         ≤ ∑ _m ∈ img, (1 : ℝ≥0∞) :=
           Finset.sum_le_sum fun m _ => P.foolingSet_sum_msgDist_le_one hcorr hF m
       _ = (img.card : ℝ≥0∞) := by simp
@@ -692,176 +734,156 @@ private theorem sum_succ_img_le_card_rand {X M : Fin 2 → Type} {R Y : Type}
 
 /-- **Quantitative Randomness-Shortage Advantage Bound**: when `Fintype.card R < S.card` on a
 fooling set `S` (`q₀ ∈ S`) of an `IsCorrect` 2-party PSM `P`, `psmImageDistinguisher` on the
-`S.card` image of `q₀` separates `q₀` from some `q₁ ∈ S` (`q₁ ≠ q₀`) with advantage at least
-`(S.card - Fintype.card R : ℝ≥0) / (S.card - 1 : ℝ≥0)`. -/
+`R`-image (message image, size at most `Fintype.card R`) of `q₀` separates `q₀` from some `q₁ ∈ S`
+(`q₁ ≠ q₀`) with advantage at least `(S.card - Fintype.card R : ℝ≥0) / (S.card - 1 : ℝ≥0)`. -/
 theorem PSMScheme.exists_foolingSet_advantage_ge_of_card_rand_lt
-    {X M : Fin 2 → Type} {R Y : Type} [Fintype R] [DecidableEq (∀ i : Fin 2, M i)]
+    {X M : Fin 2 → Type*} {R Y : Type*} [Fintype R] [DecidableEq (∀ i : Fin 2, M i)]
     (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y} (hcorr : P.IsCorrect f)
     {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S)
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S)
     {q₀ : X 0 × X 1} (hq₀ : q₀ ∈ S) (hR : Fintype.card R < S.card) :
     ∃ q₁ ∈ S, q₁ ≠ q₀ ∧
       ((S.card - Fintype.card R : ℝ≥0) / (S.card - 1 : ℝ≥0)) ≤
         Game.advantage
-          ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind
+          ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind
             (fun m => ProbComp.eval
-              (psmImageDistinguisher (Finset.univ.image (P.msg (psmPair₂ q₀.1 q₀.2))) m)))
-          ((P.msgDist (psmPair₂ q₁.1 q₁.2)).bind
+              (psmImageDistinguisher (Finset.univ.image (P.msg ((piFinTwoEquiv X).symm q₀))) m)))
+          ((P.msgDist ((piFinTwoEquiv X).symm q₁)).bind
             (fun m => ProbComp.eval
-              (psmImageDistinguisher (Finset.univ.image (P.msg (psmPair₂ q₀.1 q₀.2))) m))) := by
+              (psmImageDistinguisher (Finset.univ.image (P.msg ((piFinTwoEquiv X).symm q₀)))
+                m))) := by
   classical
-  let img : Finset (∀ i : Fin 2, M i) := Finset.univ.image (P.msg (psmPair₂ q₀.1 q₀.2))
+  let img : Finset (∀ i : Fin 2, M i) := Finset.univ.image (P.msg ((piFinTwoEquiv X).symm q₀))
   let D : (∀ i : Fin 2, M i) → Game := fun m => ProbComp.eval (psmImageDistinguisher img m)
   obtain ⟨r₀, _⟩ := P.randDist.support_nonempty
   have h1R : 1 ≤ Fintype.card R := Fintype.card_pos_iff.mpr ⟨r₀⟩
   have h1S : 1 < S.card := lt_of_le_of_lt h1R hR
-  have h0_succ : Game.succProbability ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind D) = 1 := by
-    rw [Game.succProbability_eq_one_iff]
-    ext b
-    rw [PMF.bind_apply]
-    have hpt (m : ∀ i : Fin 2, M i) :
-        P.msgDist (psmPair₂ q₀.1 q₀.2) m * D m b =
-          P.msgDist (psmPair₂ q₀.1 q₀.2) m * PMF.pure true b := by
-      by_cases hm : m ∈ (P.msgDist (psmPair₂ q₀.1 q₀.2)).support
-      · rw [PSMScheme.msgDist, PMF.mem_support_map_iff] at hm
-        obtain ⟨r, -, rfl⟩ := hm
-        simp [D, psmImageDistinguisher, img, Finset.mem_image]
-      · simp [(PMF.apply_eq_zero_iff _ _).mpr hm]
-    simp_rw [hpt, ENNReal.tsum_mul_right, (P.msgDist _).tsum_coe, one_mul]
-  have hsum_all := sum_succ_img_le_card_rand P hcorr hF q₀
+  have h0_succ : Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind D) = 1 :=
+    Game.succProbability_bind_eq_of_support _ fun m hm => by
+      rw [PSMScheme.msgDist, PMF.mem_support_map_iff] at hm
+      obtain ⟨r, -, rfl⟩ := hm
+      simp [D, psmImageDistinguisher, img, Finset.mem_image, Game.succProbability_eq_one_iff]
   let rest := S.erase q₀
-  have hrest_ne : rest.Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty] at hemp
-    have hcard := congrArg Finset.card hemp
-    rw [Finset.card_erase_of_mem hq₀, Finset.card_empty] at hcard
-    omega
-  have hsum_rest : ∑ q ∈ rest, Game.succProbability ((P.msgDist (psmPair₂ q.1 q.2)).bind D) ≤
-      ((Fintype.card R - 1 : ℕ) : ℝ≥0) := by
-    have hsplit : Game.succProbability ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind D) +
-        ∑ q ∈ rest, Game.succProbability ((P.msgDist (psmPair₂ q.1 q.2)).bind D) =
-        ∑ q ∈ S, Game.succProbability ((P.msgDist (psmPair₂ q.1 q.2)).bind D) :=
-      Finset.add_sum_erase S (fun q => Game.succProbability ((P.msgDist (psmPair₂ q.1 q.2)).bind D))
-        hq₀
-    rw [h0_succ] at hsplit
-    have hle1 := hsplit.trans_le hsum_all
-    rw [← NNReal.coe_le_coe, NNReal.coe_natCast, Nat.cast_sub h1R, Nat.cast_one]
-    have hle1' : (1 : ℝ) + ((∑ q ∈ rest,
-        Game.succProbability ((P.msgDist (psmPair₂ q.1 q.2)).bind D) : ℝ≥0) : ℝ) ≤
-        Fintype.card R := by
-      simpa using NNReal.coe_le_coe.mpr hle1
-    linarith
   have hrcard : rest.card = S.card - 1 := Finset.card_erase_of_mem hq₀
-  have hsne : ((S.card - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hex : ∃ q₁ ∈ rest, Game.succProbability ((P.msgDist (psmPair₂ q₁.1 q₁.2)).bind D) ≤
-      ((Fintype.card R - 1 : ℕ) : ℝ≥0) / ((S.card - 1 : ℕ) : ℝ≥0) := by
-    by_contra hlt
-    push Not at hlt
-    have hgt := Finset.sum_lt_sum_of_nonempty hrest_ne fun q hq => hlt q hq
-    simp only [Finset.sum_const, nsmul_eq_mul, hrcard, mul_div_cancel₀ _ hsne] at hgt
-    exact absurd (hgt.trans_le hsum_rest) (lt_irrefl _)
-  obtain ⟨q₁, hq₁_rest, hq₁_le⟩ := hex
+  have hrest_ne : rest.Nonempty := Finset.card_pos.mp (by omega)
+  have hsum_rest :
+      ∑ q ∈ rest, Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) ≤
+      (rest.card : ℝ≥0) * (((Fintype.card R - 1 : ℕ) : ℝ≥0) / ((S.card - 1 : ℕ) : ℝ≥0)) := by
+    have hsplit : Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind D) +
+        ∑ q ∈ rest, Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) =
+        ∑ q ∈ S, Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) :=
+      Finset.add_sum_erase S
+        (fun q => Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D)) hq₀
+    rw [h0_succ] at hsplit
+    have hle1 := hsplit.trans_le (sum_succ_img_le_card_rand P hcorr hF q₀)
+    have hsub : ∑ q ∈ rest, Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) ≤
+        ((Fintype.card R - 1 : ℕ) : ℝ≥0) := by
+      rw [← NNReal.coe_le_coe, NNReal.coe_natCast, Nat.cast_sub h1R, Nat.cast_one]
+      have hle1' : (1 : ℝ) + ((∑ q ∈ rest,
+          Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D) : ℝ≥0) : ℝ) ≤
+          Fintype.card R := by
+        simpa using NNReal.coe_le_coe.mpr hle1
+      linarith
+    have hsne : ((S.card - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    calc ∑ q ∈ rest, Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q)).bind D)
+        ≤ ((Fintype.card R - 1 : ℕ) : ℝ≥0) := hsub
+      _ = (rest.card : ℝ≥0) * (((Fintype.card R - 1 : ℕ) : ℝ≥0) / ((S.card - 1 : ℕ) : ℝ≥0)) := by
+          rw [hrcard, mul_div_cancel₀ _ hsne]
+  obtain ⟨q₁, hq₁_rest, hq₁_le⟩ := Finset.exists_le_of_sum_le_card_mul hrest_ne hsum_rest
   refine ⟨q₁, Finset.mem_of_mem_erase hq₁_rest, Finset.ne_of_mem_erase hq₁_rest, ?_⟩
   rw [Game.advantage, h0_succ, NNReal.nnDist_eq,
-    tsub_eq_zero_of_le (Game.succProbability_le_one _), max_eq_left zero_le]
-  rw [nnreal_one_sub_div_eq_sub_div h1R hR.le h1S]
+    tsub_eq_zero_of_le (Game.succProbability_le_one _), max_eq_left zero_le,
+    nnreal_one_sub_div_eq_sub_div h1R hR.le h1S]
   exact tsub_le_tsub_left hq₁_le 1
 
-/-- Concrete `Game.IndistinguishableWithin` refutation below `(S.card - |R|) / (S.card - 1)`. -/
+/-- Concrete `Game.IndistinguishableWithin` refutation below `(S.card - |R|) / (S.card - 1)` for
+any `Within` admitting the explicit `psmImageDistinguisher` (`hw`), without requiring an encoded
+machine-time certificate. -/
 theorem not_foolingSet_indistinguishableWithin_of_card_rand_lt {Resource : Type*}
     {X M : Fin 2 → Type} {R Y : Type} [Fintype R] [DecidableEq (∀ i : Fin 2, M i)]
     (P : ℕ → PSMScheme (Fin 2) X M R Y) (f : (∀ i, X i) → Y) (n : ℕ)
     (hcorr : (P n).IsCorrect f) {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S)
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S)
     {q₀ : X 0 × X 1} (hq₀ : q₀ ∈ S) (hR : Fintype.card R < S.card)
     (Within : ℕ → Resource → (∀ _k, (∀ i, M i) → Game) → Prop) (r : Resource)
     (hw : Within n r fun _ m =>
-      ProbComp.eval (psmImageDistinguisher (Finset.univ.image ((P n).msg (psmPair₂ q₀.1 q₀.2))) m))
+      ProbComp.eval (psmImageDistinguisher
+        (Finset.univ.image ((P n).msg ((piFinTwoEquiv X).symm q₀))) m))
     (ε : ℕ → Resource → ℝ≥0)
     (hε : ε n r < (S.card - Fintype.card R : ℝ≥0) / (S.card - 1 : ℝ≥0)) :
     ∃ q₁ ∈ S, q₁ ≠ q₀ ∧
       ¬ Game.IndistinguishableWithin
-        (psmMsgGame P (fun _ => psmPair₂ q₀.1 q₀.2) (fun _ => psmPair₂ q₁.1 q₁.2) false)
-        (psmMsgGame P (fun _ => psmPair₂ q₀.1 q₀.2) (fun _ => psmPair₂ q₁.1 q₁.2) true)
+        (psmMsgGame P (fun _ => (piFinTwoEquiv X).symm q₀)
+          (fun _ => (piFinTwoEquiv X).symm q₁) false)
+        (psmMsgGame P (fun _ => (piFinTwoEquiv X).symm q₀)
+          (fun _ => (piFinTwoEquiv X).symm q₁) true)
         Within ε := by
   obtain ⟨q₁, hq₁, hne, hadv⟩ :=
     (P n).exists_foolingSet_advantage_ge_of_card_rand_lt hcorr hF hq₀ hR
-  refine ⟨q₁, hq₁, hne, fun hind => ?_⟩
-  have hle := hind n r (fun _ m =>
-    ProbComp.eval (psmImageDistinguisher (Finset.univ.image ((P n).msg (psmPair₂ q₀.1 q₀.2))) m)) hw
-  simp only [psmMsgGame, Bool.false_eq_true, ↓reduceIte] at hle
-  exact absurd ((hadv.trans hle).trans_lt hε) (lt_irrefl _)
-
-private theorem pmf_tsum_ite_ne {R : Type*} [DecidableEq R] (μ : PMF R) (r₀ : R) :
-    ∑' r : R, (if r = r₀ then (0 : ℝ≥0∞) else μ r) = 1 - μ r₀ := by
-  refine ENNReal.eq_sub_of_add_eq (μ.apply_ne_top r₀) ?_
-  calc (∑' r, if r = r₀ then (0 : ℝ≥0∞) else μ r) + μ r₀
-      = (∑' r, if r = r₀ then (0 : ℝ≥0∞) else μ r) +
-          ∑' r, (if r = r₀ then μ r else 0) := by
-        rw [tsum_eq_single r₀ (fun r hr => ite_eq_right hr), ite_eq_left rfl]
-    _ = ∑' r, ((if r = r₀ then (0 : ℝ≥0∞) else μ r) +
-          if r = r₀ then μ r else 0) := tsum_add.symm
-    _ = ∑' r, μ r := tsum_congr fun r => by split_ifs <;> simp
-    _ = 1 := μ.tsum_coe
+  refine ⟨q₁, hq₁, hne, Game.IndistinguishableWithin.not_of_lt n r _ hw ?_⟩
+  simpa only [psmMsgGame, Bool.false_eq_true, ↓reduceIte] using hε.trans_le hadv
 
 /-- **Concentrated-Randomness Lower Bound**: if a single randomness outcome `r₀` carries mass
 `w := (P.randDist r₀).toNNReal ≥ 1 / 2` on an `IsCorrect` 2-party PSM with two fooling points
 `q₀ ≠ q₁`, `psmPointDistinguisher` achieves distinguishing advantage at least `2 * w - 1`. -/
-theorem PSMScheme.foolingSet_advantage_ge_of_rand_ge {X M : Fin 2 → Type} {R Y : Type}
+theorem PSMScheme.foolingSet_advantage_ge_of_rand_ge {X M : Fin 2 → Type*} {R Y : Type*}
     [DecidableEq (∀ i : Fin 2, M i)] (P : PSMScheme (Fin 2) X M R Y) {f : (∀ i, X i) → Y}
     (hcorr : P.IsCorrect f) {c : Y} {S : Finset (X 0 × X 1)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S)
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv X).symm (a, b))) c S)
     {q₀ q₁ : X 0 × X 1} (hq₀ : q₀ ∈ S) (hq₁ : q₁ ∈ S) (hne : q₀ ≠ q₁) (r₀ : R)
     (hw : (1 / 2 : ℝ≥0) ≤ (P.randDist r₀).toNNReal) :
     2 * (P.randDist r₀).toNNReal - 1 ≤
       Game.advantage
-        ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind
-          (fun m => ProbComp.eval (psmPointDistinguisher (P.msg (psmPair₂ q₀.1 q₀.2) r₀) m)))
-        ((P.msgDist (psmPair₂ q₁.1 q₁.2)).bind
-          (fun m => ProbComp.eval (psmPointDistinguisher (P.msg (psmPair₂ q₀.1 q₀.2) r₀) m))) := by
+        ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind
+          (fun m => ProbComp.eval
+            (psmPointDistinguisher (P.msg ((piFinTwoEquiv X).symm q₀) r₀) m)))
+        ((P.msgDist ((piFinTwoEquiv X).symm q₁)).bind
+          (fun m => ProbComp.eval
+            (psmPointDistinguisher (P.msg ((piFinTwoEquiv X).symm q₀) r₀) m))) := by
   classical
-  let mStar := P.msg (psmPair₂ q₀.1 q₀.2) r₀
+  let mStar := P.msg ((piFinTwoEquiv X).symm q₀) r₀
   let D : (∀ i : Fin 2, M i) → Game := fun m => ProbComp.eval (psmPointDistinguisher mStar m)
   have hw_real : (1 / 2 : ℝ) ≤ ((P.randDist r₀).toNNReal : ℝ) := by
     simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] using NNReal.coe_le_coe.mpr hw
   have hr₀_pos : r₀ ∈ P.randDist.support := by
-    rw [PMF.mem_support_iff]
-    intro h0
-    have hz : (P.randDist r₀).toNNReal = 0 := by simp [h0]
-    rw [hz, NNReal.coe_zero] at hw_real
-    norm_num at hw_real
+    rw [PMF.mem_support_iff]; intro h0
+    rw [h0, ENNReal.toNNReal_zero, NNReal.coe_zero] at hw_real; norm_num at hw_real
   have hp0 : (P.randDist r₀).toNNReal ≤
-      Game.succProbability ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind D) := by
-    have hle : P.randDist r₀ ≤ ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind D) true := by
+      Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind D) := by
+    have hle : P.randDist r₀ ≤ ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind D) true := by
       rw [PSMScheme.msgDist, PMF.bind_map, PMF.bind_apply]
       calc P.randDist r₀
           = P.randDist r₀ * (D mStar) true := by simp [D, psmPointDistinguisher]
-        _ ≤ ∑' r, P.randDist r * (D (P.msg (psmPair₂ q₀.1 q₀.2) r)) true :=
-            le_tsum (fun r => P.randDist r * (D (P.msg (psmPair₂ q₀.1 q₀.2) r)) true) r₀
+        _ ≤ ∑' r, P.randDist r * (D (P.msg ((piFinTwoEquiv X).symm q₀) r)) true :=
+            le_tsum (fun r => P.randDist r * (D (P.msg ((piFinTwoEquiv X).symm q₀) r)) true) r₀
     ennreal_to_nnreal [Game.succProbability] using hle
-  have hp1 : Game.succProbability ((P.msgDist (psmPair₂ q₁.1 q₁.2)).bind D) ≤
+  have hp1 : Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q₁)).bind D) ≤
       1 - (P.randDist r₀).toNNReal := by
-    have hle : ((P.msgDist (psmPair₂ q₁.1 q₁.2)).bind D) true ≤ 1 - P.randDist r₀ := by
+    have hle : ((P.msgDist ((piFinTwoEquiv X).symm q₁)).bind D) true ≤ 1 - P.randDist r₀ := by
       rw [PSMScheme.msgDist, PMF.bind_map, PMF.bind_apply]
       have hterm (r : R) :
-          P.randDist r * (D (P.msg (psmPair₂ q₁.1 q₁.2) r)) true ≤
+          P.randDist r * (D (P.msg ((piFinTwoEquiv X).symm q₁) r)) true ≤
             if r = r₀ then 0 else P.randDist r := by
         by_cases hr : r = r₀
         · subst hr
-          have hneq : P.msg (psmPair₂ q₁.1 q₁.2) r ≠ mStar := fun heq =>
+          have hneq : P.msg ((piFinTwoEquiv X).symm q₁) r ≠ mStar := fun heq =>
             hne (P.foolingSet_msg_injOn hcorr hF hr₀_pos hq₀ hq₁ heq.symm)
-          simp [D, psmPointDistinguisher, hneq]
+          simp only [D, psmPointDistinguisher, ProbComp.eval_pure]
+          rw [decide_eq_false hneq, PMF.pure_apply]; simp
         · simp only [hr, ↓reduceIte]
           exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
-      exact (tsum_le_tsum hterm).trans_eq (pmf_tsum_ite_ne P.randDist r₀)
-    have hle' := (ENNReal.toNNReal_mono (ENNReal.sub_ne_top ENNReal.one_ne_top) hle)
+      have htot := P.randDist.tsum_coe
+      rw [tsum_eq_add_tsum_ite r₀, add_comm] at htot
+      exact (tsum_le_tsum hterm).trans_eq
+        (ENNReal.eq_sub_of_add_eq (P.randDist.apply_ne_top r₀) htot)
+    have hle' := ENNReal.toNNReal_mono (ENNReal.sub_ne_top ENNReal.one_ne_top) hle
     rw [ENNReal.toNNReal_sub (P.randDist.apply_ne_top r₀), ENNReal.toNNReal_one] at hle'
     exact hle'
   rw [Game.advantage, NNReal.nnDist_eq]
   refine le_trans ?_ (le_max_left _ _)
   have hdiff : (P.randDist r₀).toNNReal - (1 - (P.randDist r₀).toNNReal) ≤
-      Game.succProbability ((P.msgDist (psmPair₂ q₀.1 q₀.2)).bind D) -
-        Game.succProbability ((P.msgDist (psmPair₂ q₁.1 q₁.2)).bind D) :=
+      Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q₀)).bind D) -
+        Game.succProbability ((P.msgDist ((piFinTwoEquiv X).symm q₁)).bind D) :=
     tsub_le_tsub hp0 hp1
   refine le_trans ?_ hdiff
   have hw1 : (P.randDist r₀).toNNReal ≤ 1 := by
@@ -881,8 +903,8 @@ end FoolingLowerBounds
 section ProtocolLowerBounds
 
 /-- The anti-diagonal `{ (g, -g) | g ∈ G }` is a fooling set of size `Fintype.card G` for
-addition in any finite additive abelian group `G`. -/
-theorem isFoolingSet_add (G : Type*) [AddCommGroup G] [Fintype G] [DecidableEq G] :
+addition in any finite additive group `G`. -/
+theorem isFoolingSet_add (G : Type*) [AddGroup G] [Fintype G] [DecidableEq G] :
     IsFoolingSet (fun a b : G => a + b) 0 (Finset.univ.image fun g : G => (g, -g)) := by
   simp only [IsFoolingSet, Finset.mem_image]
   refine ⟨?_, ?_⟩
@@ -892,14 +914,14 @@ theorem isFoolingSet_add (G : Type*) [AddCommGroup G] [Fintype G] [DecidableEq G
     have hg : g = g' := by simpa [add_eq_zero_iff_eq_neg, neg_neg] using h
     rw [hg]
 
-private theorem card_image_add_neg (G : Type*) [AddCommGroup G] [Fintype G] [DecidableEq G] :
+private theorem card_image_add_neg (G : Type*) [AddGroup G] [Fintype G] [DecidableEq G] :
     (Finset.univ.image fun g : G => (g, -g)).card = Fintype.card G :=
   (Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.fst h).trans Finset.card_univ
 
 /-- **Randomness Optimality of `fknAddPSM`**: any correct and perfectly private 2-party PSM for
 group addition on `G` uses at least `Fintype.card G` randomness outcomes, matching `fknAddPSM G`
 with `R = G`. -/
-theorem add_card_rand_ge {G : Type*} [AddCommGroup G] [Fintype G] {M : Fin 2 → Type*} {R : Type*}
+theorem add_card_rand_ge {G : Type*} [AddGroup G] [Fintype G] {M : Fin 2 → Type*} {R : Type*}
     [Fintype R] (P : PSMScheme (Fin 2) (fun _ => G) M R G)
     (hcorr : P.IsCorrect (fun x => x 0 + x 1))
     (hpriv : P.IsPerfectlyPrivate (fun x => x 0 + x 1)) :
@@ -910,7 +932,7 @@ theorem add_card_rand_ge {G : Type*} [AddCommGroup G] [Fintype G] {M : Fin 2 →
 
 /-- **Message-Space Lower Bound for Group Addition**: any `IsCorrect` 2-party PSM for addition on
 `G` requires at least `Fintype.card G` distinct message tuples. -/
-theorem add_card_msg_ge {G : Type*} [AddCommGroup G] [Fintype G] {M : Fin 2 → Type*} {R : Type*}
+theorem add_card_msg_ge {G : Type*} [AddGroup G] [Fintype G] {M : Fin 2 → Type*} {R : Type*}
     [Fintype (∀ i : Fin 2, M i)] (P : PSMScheme (Fin 2) (fun _ => G) M R G)
     (hcorr : P.IsCorrect (fun x => x 0 + x 1)) :
     Fintype.card G ≤ Fintype.card (∀ i : Fin 2, M i) := by
@@ -925,8 +947,9 @@ theorem equality_card_rand_ge {α : Type*} [Fintype α] [DecidableEq α] {M : Fi
     (hcorr : P.IsCorrect (fun x => equality (x 0) (x 1)))
     (hpriv : P.IsPerfectlyPrivate (fun x => equality (x 0) (x 1))) :
     Fintype.card α ≤ Fintype.card R := by
-  have hF : IsFoolingSet (fun a b => equality ((psmPair₂ (X := fun _ => α) a b) 0)
-      ((psmPair₂ (X := fun _ => α) a b) 1)) true (Finset.univ.image fun a : α => (a, a)) :=
+  have hF : IsFoolingSet (fun a b => equality (((piFinTwoEquiv (fun _ => α)).symm (a, b)) 0)
+      (((piFinTwoEquiv (fun _ => α)).symm (a, b)) 1)) true
+      (Finset.univ.image fun a : α => (a, a)) :=
     isFoolingSet_equality Finset.univ
   have hle := P.foolingSet_card_rand_le hcorr hpriv hF
   have hcard : (Finset.univ.image fun a : α => (a, a)).card = Fintype.card α :=
@@ -940,8 +963,9 @@ theorem disjointness_card_rand_ge {n : ℕ} {M : Fin 2 → Type*} {R : Type*} [F
     (hcorr : P.IsCorrect (fun x => disjointness (x 0) (x 1)))
     (hpriv : P.IsPerfectlyPrivate (fun x => disjointness (x 0) (x 1))) :
     2 ^ n ≤ Fintype.card R := by
-  have hF : IsFoolingSet (fun a b => disjointness ((psmPair₂ (X := fun _ => BitString n) a b) 0)
-      ((psmPair₂ (X := fun _ => BitString n) a b) 1)) true
+  have hF : IsFoolingSet (fun a b => disjointness
+      (((piFinTwoEquiv (fun _ => BitString n)).symm (a, b)) 0)
+      (((piFinTwoEquiv (fun _ => BitString n)).symm (a, b)) 1)) true
       (Finset.univ.image fun x : BitString n => (x, fun i => !x i)) :=
     isFoolingSet_disjointness Finset.univ
   have hle := P.foolingSet_card_rand_le hcorr hpriv hF
@@ -974,7 +998,7 @@ theorem kilianMonoidPSM_card_rand_ge {α G : Type*} [Group G] [Fintype G] [Decid
     (hcorr : (kilianMonoidPSM Q σ).IsCorrect f)
     (hpriv : (kilianMonoidPSM Q σ).IsPerfectlyPrivate f)
     {c : Bool} {S : Finset (α × α)}
-    (hF : IsFoolingSet (fun a b => f (psmPair₂ a b)) c S) :
+    (hF : IsFoolingSet (fun a b => f ((piFinTwoEquiv (fun _ => α)).symm (a, b))) c S) :
     S.card ≤ Fintype.card G ^ (Q.toList.length - 1) := by
   simpa [kilianMonoidPSM, Fintype.card_fun, Fintype.card_fin] using
     (kilianMonoidPSM Q σ).foolingSet_card_rand_le hcorr hpriv hF
@@ -1017,9 +1041,22 @@ theorem closeTo_convexRand {R : Type*} (r₀ : R) (p : ℝ≥0) (hp : p ≤ 1) (
     (m : Fin 2 → G) : ProbComp Bool :=
   pure (decide (m 0 = r₀))
 
+private theorem fknAddPSM_withRandDist_fst_eq {G : Type*} [AddCommGroup G] [Fintype G]
+    [DecidableEq G] (μ : PMF G) (r₀ a : G) :
+    ((((fknAddPSM G).withRandDist μ).msgDist ![a, -a]).bind fun m =>
+      ProbComp.eval (fknAddFstDistinguisher r₀ m)) true = μ (r₀ - a) := by
+  change ((μ.map ((fknAddPSM G).msg ![a, -a])).bind
+    fun m => ProbComp.eval (fknAddFstDistinguisher r₀ m)) true = μ (r₀ - a)
+  rw [PMF.bind_map, PMF.bind_apply, tsum_eq_single (r₀ - a)]
+  · simp [PSMScheme.msg, fknAddPSM, fknAddFstDistinguisher, add_sub_cancel]
+  · intro r hr
+    have hneq : a + r ≠ r₀ := fun h => hr (eq_sub_of_add_eq' h)
+    simp [PSMScheme.msg, fknAddPSM, fknAddFstDistinguisher, hneq]
+
 /-- **Exact Linear Bias Tightness on `fknAddPSM`**: biasing `PMF.uniformOfFintype G` via
 `convexRand r₀ p hp` (within `CloseTo` distance `p`) gives exact distinguishing advantage `p`
-between `![0, 0]` and `![g, -g]` whenever `g ≠ 0`. -/
+between `![0, 0]` and `![g, -g]` whenever `g ≠ 0` (tight within factor `2` of the `2 * ρ` upper
+bound of `psmMsg_indistinguishableWithin_withRandDist`). -/
 theorem advantage_fknAddPSM_convexRand {G : Type*} [AddCommGroup G] [Fintype G] [DecidableEq G]
     (r₀ g : G) (hg : g ≠ 0) (p : ℝ≥0) (hp : p ≤ 1) :
     let S := (fknAddPSM G).withRandDist (convexRand r₀ p hp (PMF.uniformOfFintype G))
@@ -1028,32 +1065,15 @@ theorem advantage_fknAddPSM_convexRand {G : Type*} [AddCommGroup G] [Fintype G] 
   intro S D
   have hne : r₀ - g ≠ r₀ := fun h =>
     hg (by simpa using congrArg (fun z => r₀ - z) h)
-  have hmsg0 (r : G) : S.msg ![0, 0] r 0 = r := by
-    dsimp [S, PSMScheme.withRandDist, PSMScheme.msg, fknAddPSM]
-    simp
-  have hmsg1 (r : G) : S.msg ![g, -g] r 0 = g + r := by
-    simp [S, PSMScheme.withRandDist, PSMScheme.msg, fknAddPSM]
   have hp0 : Game.succProbability ((S.msgDist ![0, 0]).bind D) =
       p + (1 - p) * (Fintype.card G : ℝ≥0)⁻¹ := by
-    have heval : ((S.msgDist ![0, 0]).bind D) true =
-        convexRand r₀ p hp (PMF.uniformOfFintype G) r₀ := by
-      change ((S.randDist.map (S.msg ![0, 0])).bind D) true = S.randDist r₀
-      rw [PMF.bind_map, PMF.bind_apply, tsum_eq_single r₀]
-      · simp [D, fknAddFstDistinguisher, hmsg0]
-      · intro r hr
-        simp [D, fknAddFstDistinguisher, hmsg0, hr]
-    rw [convexRand_apply, ite_eq_left rfl, mul_one, PMF.uniformOfFintype_apply] at heval
+    have heval := fknAddPSM_withRandDist_fst_eq (convexRand r₀ p hp (PMF.uniformOfFintype G)) r₀ 0
+    rw [neg_zero, sub_zero, convexRand_apply, ite_eq_left rfl, mul_one,
+      PMF.uniformOfFintype_apply] at heval
     ennreal_to_nnreal [Game.succProbability] using heval
   have hp1 : Game.succProbability ((S.msgDist ![g, -g]).bind D) =
       (1 - p) * (Fintype.card G : ℝ≥0)⁻¹ := by
-    have heval : ((S.msgDist ![g, -g]).bind D) true =
-        convexRand r₀ p hp (PMF.uniformOfFintype G) (r₀ - g) := by
-      change ((S.randDist.map (S.msg ![g, -g])).bind D) true = S.randDist (r₀ - g)
-      rw [PMF.bind_map, PMF.bind_apply, tsum_eq_single (r₀ - g)]
-      · simp [D, fknAddFstDistinguisher, hmsg1]
-      · intro r hr
-        have hneq : g + r ≠ r₀ := fun hgr => hr (eq_sub_of_add_eq' hgr)
-        simp [D, fknAddFstDistinguisher, hmsg1, hneq]
+    have heval := fknAddPSM_withRandDist_fst_eq (convexRand r₀ p hp (PMF.uniformOfFintype G)) r₀ g
     rw [convexRand_apply, ite_eq_right hne, mul_zero, zero_add, PMF.uniformOfFintype_apply] at heval
     ennreal_to_nnreal [Game.succProbability] using heval
   rw [Game.advantage, hp0, hp1, NNReal.nnDist_eq]
@@ -1062,7 +1082,8 @@ theorem advantage_fknAddPSM_convexRand {G : Type*} [AddCommGroup G] [Fintype G] 
   rw [tsub_eq_zero_of_le hle, max_eq_left zero_le, add_tsub_cancel_right]
 
 /-- Concrete `Game.IndistinguishableWithin` refutation below `p` for `convexRand` on
-`fknAddPSM G`. -/
+`fknAddPSM G`, holding for any `Within` admitting `fknAddFstDistinguisher r₀` (`hw`) without
+requiring an encoded machine-time certificate. -/
 theorem not_fknAddPSM_convexRand_indistinguishableWithin_lt {Resource : Type*}
     (G : Type) [AddCommGroup G] [Fintype G] [DecidableEq G]
     (r₀ g : G) (hg : g ≠ 0) (p : ℝ≥0) (hp : p ≤ 1)
@@ -1077,15 +1098,14 @@ theorem not_fknAddPSM_convexRand_indistinguishableWithin_lt {Resource : Type*}
       (psmMsgGame (fun _ => (fknAddPSM G).withRandDist
         (convexRand r₀ p hp (PMF.uniformOfFintype G)))
         (fun _ => ![0, 0]) (fun _ => ![g, -g]) true)
-      Within ε := by
-  intro hind
-  have hle := hind n r (fun _ m => ProbComp.eval (fknAddFstDistinguisher r₀ m)) hw
-  simp only [psmMsgGame, Bool.false_eq_true, ↓reduceIte] at hle
-  rw [advantage_fknAddPSM_convexRand r₀ g hg p hp] at hle
-  exact absurd (hle.trans_lt hε) (lt_irrefl _)
+      Within ε :=
+  Game.IndistinguishableWithin.not_of_lt n r _ hw (by
+    simpa only [psmMsgGame, Bool.false_eq_true, ↓reduceIte,
+      advantage_fknAddPSM_convexRand r₀ g hg p hp] using hε)
 
 /-- Dropping a single outcome `r₀` from `PMF.uniformOfFintype G` (`2 ≤ Fintype.card G`) shifts the
-shared-randomness distribution by exactly `(Fintype.card G : ℝ≥0)⁻¹` in `CloseTo`. -/
+shared-randomness distribution by at most `(Fintype.card G : ℝ≥0)⁻¹` in `CloseTo` (cf. exact
+TV distance via `PMF.dist_uniformOfFinset_of_card_le`). -/
 theorem closeTo_uniformOfFinset_erase {G : Type*} [Fintype G] [Nonempty G] [DecidableEq G]
     (hG : 2 ≤ Fintype.card G) (r₀ : G) :
     have hne : (Finset.univ.erase r₀).Nonempty := by
@@ -1108,13 +1128,14 @@ theorem closeTo_uniformOfFinset_erase {G : Type*} [Fintype G] [Nonempty G] [Deci
   simpa [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply,
     ENNReal.coe_inv (Nat.cast_ne_zero.mpr (by omega : Fintype.card G ≠ 0))] using hbad
 
-/-- Punctured uniform randomness (omitting `r₀` from `G`, `2 ≤ |G|`) gives exact distinguishing
-advantage `(Fintype.card G - 1 : ℝ≥0)⁻¹` on `fknAddPSM G` between `![0, 0]` and `![g, -g]`. -/
+/-- Punctured uniform randomness (omitting `r₀` from `G`, `g ≠ 0`) gives exact distinguishing
+advantage `((Fintype.card G - 1 : ℕ) : ℝ≥0)⁻¹` on `fknAddPSM G` between `![0, 0]` and `![g, -g]`,
+attaining the factor-`2` bound `2 * |G|⁻¹ = 1` at `|G| = 2`. -/
 theorem advantage_fknAddPSM_erase_uniform {G : Type*} [AddCommGroup G] [Fintype G] [DecidableEq G]
-    (hG : 2 ≤ Fintype.card G) (r₀ g : G) (hg : g ≠ 0) :
-    have hne : (Finset.univ.erase r₀).Nonempty := by
-      rw [← Finset.card_pos, Finset.card_erase_of_mem (Finset.mem_univ r₀), Finset.card_univ]
-      omega
+    (r₀ g : G) (hg : g ≠ 0) :
+    have hne : (Finset.univ.erase r₀).Nonempty :=
+      ⟨r₀ - g, Finset.mem_erase.mpr
+        ⟨fun h => hg (by simpa using congrArg (fun z => r₀ - z) h), Finset.mem_univ _⟩⟩
     let S := (fknAddPSM G).withRandDist (PMF.uniformOfFinset (Finset.univ.erase r₀) hne)
     let D : (Fin 2 → G) → Game := fun m => ProbComp.eval (fknAddFstDistinguisher r₀ m)
     Game.advantage ((S.msgDist ![0, 0]).bind D) ((S.msgDist ![g, -g]).bind D) =
@@ -1122,31 +1143,16 @@ theorem advantage_fknAddPSM_erase_uniform {G : Type*} [AddCommGroup G] [Fintype 
   intro hne S D
   have hne_rg : r₀ - g ≠ r₀ := fun h =>
     hg (by simpa using congrArg (fun z => r₀ - z) h)
-  have hmsg0 (r : G) : S.msg ![0, 0] r 0 = r := by
-    dsimp [S, PSMScheme.withRandDist, PSMScheme.msg, fknAddPSM]
-    simp
-  have hmsg1 (r : G) : S.msg ![g, -g] r 0 = g + r := by
-    simp [S, PSMScheme.withRandDist, PSMScheme.msg, fknAddPSM]
   have h0 : ((S.msgDist ![0, 0]).bind D) true = 0 := by
-    change ((S.randDist.map (S.msg ![0, 0])).bind D) true = 0
-    rw [PMF.bind_map, PMF.bind_apply, tsum_eq_single r₀]
-    · simp [S, PSMScheme.withRandDist, PMF.uniformOfFinset_apply]
-    · intro r hr
-      simp [D, fknAddFstDistinguisher, hmsg0, hr]
+    have heval :=
+      fknAddPSM_withRandDist_fst_eq (PMF.uniformOfFinset (Finset.univ.erase r₀) hne) r₀ 0
+    simpa [S, D, PMF.uniformOfFinset_apply] using heval
   have h1 : ((S.msgDist ![g, -g]).bind D) true = ((Fintype.card G - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-    change ((S.randDist.map (S.msg ![g, -g])).bind D) true = ((Fintype.card G - 1 : ℕ) : ℝ≥0∞)⁻¹
-    rw [PMF.bind_map, PMF.bind_apply, tsum_eq_single (r₀ - g)]
-    · have hmem : r₀ - g ∈ Finset.univ.erase r₀ :=
-        Finset.mem_erase.mpr ⟨hne_rg, Finset.mem_univ _⟩
-      have hm : S.msg ![g, -g] (r₀ - g) 0 = r₀ := by
-        rw [hmsg1, add_sub_cancel]
-      simp [D, fknAddFstDistinguisher, hm,
-        show S.randDist (r₀ - g) = ((Fintype.card G - 1 : ℕ) : ℝ≥0∞)⁻¹ by
-          simp [S, PSMScheme.withRandDist, PMF.uniformOfFinset_apply, hmem,
-            Finset.card_erase_of_mem (Finset.mem_univ r₀)]]
-    · intro r hr
-      have hneq : g + r ≠ r₀ := fun hgr => hr (eq_sub_of_add_eq' hgr)
-      simp [D, fknAddFstDistinguisher, hmsg1, hneq]
+    have heval :=
+      fknAddPSM_withRandDist_fst_eq (PMF.uniformOfFinset (Finset.univ.erase r₀) hne) r₀ g
+    have hmem : r₀ - g ∈ Finset.univ.erase r₀ := Finset.mem_erase.mpr ⟨hne_rg, Finset.mem_univ _⟩
+    simpa [S, D, PMF.uniformOfFinset_apply, hmem,
+      Finset.card_erase_of_mem (Finset.mem_univ r₀)] using heval
   have h1' : Game.succProbability ((S.msgDist ![g, -g]).bind D) =
       ((Fintype.card G - 1 : ℕ) : ℝ≥0)⁻¹ := by
     ennreal_to_nnreal [Game.succProbability] using h1
@@ -1176,30 +1182,21 @@ theorem exists_psmOfEncScheme_advantage_ge {K M C : Type}
     PerfectSecrecy.exists_keyShortageDistinguisher_advantage_ge
       enc dec hdec hcard sampleKey (fun _ _ => true) m₀
   refine ⟨m₁, c₀, hm₁, ?_⟩
-  have hfalse :
-      ((psmOfEncScheme (ProbComp.eval sampleKey) enc).msgDist (fun _ => m₀)).bind
+  have hbit (b : Bool) :
+      ((psmOfEncScheme (ProbComp.eval sampleKey) enc).msgDist
+          (fun _ => if b then m₁ else m₀)).bind
           (fun m => ProbComp.eval (psmPointDistinguisher (fun _ => c₀) m)) =
         ProbComp.eval ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey (fun _ _ => true)
-          (PerfectSecrecy.keyShortageDistinguisher m₀ m₁ c₀) false) := by
-    simp only [PSMScheme.msgDist, psmOfEncScheme, psmPointDistinguisher, ProbComp.eval_pure,
-      Cipher.oneTimeExperiment, Cipher.ofPure, PerfectSecrecy.keyShortageDistinguisher,
-      lrExperiment, ProbComp.eval_bind, MessagePair.select_false, ↓reduceIte,
-      PMF.pure_bind, PMF.bind_map]
-    refine congrArg (ProbComp.eval sampleKey).bind (funext fun k => ?_)
-    exact congrArg PMF.pure (decide_eq_decide.mpr (by simp [PSMScheme.msg, _root_.funext_iff]))
-  have htrue :
-      ((psmOfEncScheme (ProbComp.eval sampleKey) enc).msgDist (fun _ => m₁)).bind
-          (fun m => ProbComp.eval (psmPointDistinguisher (fun _ => c₀) m)) =
-        ProbComp.eval ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey (fun _ _ => true)
-          (PerfectSecrecy.keyShortageDistinguisher m₀ m₁ c₀) true) := by
-    simp only [PSMScheme.msgDist, psmOfEncScheme, psmPointDistinguisher, ProbComp.eval_pure,
-      Cipher.oneTimeExperiment, Cipher.ofPure, PerfectSecrecy.keyShortageDistinguisher,
-      lrExperiment, ProbComp.eval_bind, MessagePair.select_true, ↓reduceIte,
-      PMF.pure_bind, PMF.bind_map]
-    refine congrArg (ProbComp.eval sampleKey).bind (funext fun k => ?_)
-    exact congrArg PMF.pure (decide_eq_decide.mpr (by simp [PSMScheme.msg, _root_.funext_iff]))
-  rw [hfalse, htrue]
-  exact hadv rfl
+          (PerfectSecrecy.keyShortageDistinguisher m₀ m₁ c₀) b) := by
+    cases b <;>
+    · simp only [PSMScheme.msgDist, psmOfEncScheme, psmPointDistinguisher, ProbComp.eval_pure,
+        Cipher.oneTimeExperiment, Cipher.ofPure, PerfectSecrecy.keyShortageDistinguisher,
+        lrExperiment, ProbComp.eval_bind, MessagePair.select_false, MessagePair.select_true,
+        Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, PMF.bind_map]
+      refine congrArg (ProbComp.eval sampleKey).bind (funext fun k => ?_)
+      exact congrArg PMF.pure (decide_eq_decide.mpr (by simp [PSMScheme.msg, _root_.funext_iff]))
+  simpa only [Bool.false_eq_true, ↓reduceIte] using
+    (hbit false).symm ▸ (hbit true).symm ▸ hadv rfl
 
 end BiasTightnessAndKeyShortage
 
