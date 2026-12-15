@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY
-public import CslibFrontier.Crypto.Protocols.MPC.ABY.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.ABY.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 
 /-!
 # Concrete and Boundary Tests for ABY 2PC Share Conversions
@@ -36,13 +37,13 @@ Concrete evaluations and non-vacuity boundary witnesses for `Cslib.Crypto.Protoc
    `y2b_flipYShareBit0_error`.
 -/
 
-public section
-
 namespace CslibFrontierTests.Crypto.ABY
 
 open Cslib Cslib.Crypto Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.ABY Cslib.Probability
 open scoped NNReal ENNReal
+
+public section
 
 section ConcreteWitnessK4
 
@@ -206,6 +207,8 @@ theorem witness_y2aViaB2AProtocol_k4 :
 
 end NegativeAndBoundary
 
+end
+
 section ConcreteSecurityAndSeparations
 
 example :
@@ -220,31 +223,118 @@ example :
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
   y2b_indistinguishableWithin (fun _ => 4) (fun _ => ZMod 16) {1} _ _
 
-example {spec₂ : ℕ → MultiOracleSpec} {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)}
-    {Coins₂ : (n : ℕ) → Fin 2 → Type}
-    (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
-    (Sub : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) (OTIn (BitString 2 × Bool)) (Coins₂ n)
-      (OTOut (BitString 2 × Bool)))
-    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (sc₂ n) (OTIn (BitString 2 × Bool)) (Coins₂ n)
-        (OTOut (BitString 2 × Bool)) J)
-    (εOT : ℕ → ℝ≥0)
-    (hSub : ∀ n J q d,
-      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (BitString 2 × Bool)) J (S₂ n J) q d ≤
-        εOT n)
-    (x : (n : ℕ) → (i : Fin 2) → BitString 2) :
+example (x : (n : ℕ) → (i : Fin 2) → BitString 2) :
+    let M := BitString 2 × Bool
+    let scOT : Schedule 2 (otSpec M) :=
+      [Round.oracle (spec := otSpec M) () (Function.Embedding.refl (Fin 2))]
+    let otSub : Protocol 2 (otSpec M) scOT (OTIn M) (fun _ => Unit) (OTOut M) :=
+      { sampleCoins _ := pure ()
+        steps := Steps.oracle (spec := otSpec M) (op := ())
+          (parties := Function.Embedding.refl (Fin 2))
+          (fun s st => (st.1 : (otSpec M).Query () s)) (Steps.done fun _ p => p.2 _ rfl) }
+    let noisySingleOTWorld : MultiOracleWorld (otSpec M) := fun _ q => do
+      let fail ← (fun u : Fin 4 => decide (u.val < 1)) <$> ProbComp.unifFin 3
+      pure (if fail then fun s => Fin.cases (motive := fun s => (otSpec M).Answer () s)
+        () (fun _ => (fun _ => false, false)) s else otOutputs q)
+    let otSubSim (J : Finset (Fin 2)) :
+        CoalitionSimulator scOT (OTIn M) (fun _ => Unit) (OTOut M) J :=
+      fun q out => pure fun i =>
+        { input := q i
+          coins := ()
+          received := (fun s (hs : Function.Embedding.refl (Fin 2) s = i.val) =>
+            (show s = i.val from hs).symm ▸ out i, ()) }
     Game.IndistinguishableWithin
       (composeIdealGame (fun _ => b2yProtocol 2 (BitString 2))
         (fun _ => b2yFunctionality 2 (BitString 2)) (fun _ => {1})
         (fun _ J => b2ySim 2 (BitString 2) J)
-        (fun n _ J => composeSim (seqBatchOT 2 (BitString 2 × Bool))
-          (seqBatchOTSim 2 (BitString 2 × Bool) J) (fun _ => S₂ n)) x)
-      (composeRealGame (fun _ => b2yProtocol 2 (BitString 2)) W₂
-        (fun n _ => (seqBatchOT 2 (BitString 2 × Bool)).compose fun _ => Sub n)
-        (fun _ => {1}) x)
-      (fun _ (_ : Unit) _ => True) (fun n _ => ((2 : ℕ) : ℝ≥0) * εOT n) :=
-  b2yComposeSeqBatchOT_sub_indistinguishableWithin (fun _ => 2) (fun _ => BitString 2)
-    W₂ Sub S₂ {1} x εOT hSub (fun _ (_ : Unit) _ => True)
+        (fun _ _ J => composeSim (seqBatchOT 2 M) (seqBatchOTSim 2 M J) (fun _ => otSubSim)) x)
+      (composeRealGame (fun _ => b2yProtocol 2 (BitString 2)) (fun _ => noisySingleOTWorld)
+        (fun _ _ => (seqBatchOT 2 M).compose fun _ => otSub) (fun _ => {1}) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => ((2 : ℕ) : ℝ≥0) * (1 / 4 : ℝ≥0)) := by
+  intro M scOT otSub noisySingleOTWorld otSubSim
+  have hSub : ∀ (_ : ℕ) (J : Finset (Fin 2)) q d,
+      semiHonestAdvantage otSub noisySingleOTWorld (otFunctionality M) J (otSubSim J) q d ≤
+        (1 / 4 : ℝ≥0) := by
+    intro _ J q d
+    have hid : ∀ J q',
+        otSub.realJoint (otWorld M) J q' =
+          ProbComp.eval (idealJoint (otFunctionality M) J (otSubSim J) q') := fun J q' => by
+      rw [Protocol.realJoint, Protocol.evalWith_eq]
+      have hpi : OracleComp.pi otSub.sampleCoins = pure (fun _ => ()) := by
+        simp [otSub, OracleComp.pi]
+      rw [hpi, ProbComp.eval_pure, PMF.pure_bind]
+      dsimp only [otSub]
+      erw [Steps.evalWith_oracle]
+      dsimp only [idealJoint, otFunctionality, Functionality.ofDeterministic, otWorld, otSubSim]
+      simp only [Steps.evalWith_done, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+        PMF.pure_map]
+      refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+      · have hr :
+            Round.deliverOracle (spec := otSpec M) (op := ())
+                (Function.Embedding.refl (Fin 2)) (otOutputs q') i.val =
+              fun s (hs : Function.Embedding.refl (Fin 2) s = i.val) =>
+                (show s = i.val from hs).symm ▸ (J.restrict (otOutputs q') i) := by
+          funext s hs
+          have h0 : ∀ {a b : Fin 2} (h : Function.Embedding.refl (Fin 2) a = b)
+              (f : ∀ x, OTOut M x),
+              Round.deliverOracle (spec := otSpec M) (op := ())
+                (Function.Embedding.refl (Fin 2)) f b a h =
+                (show a = b from h).symm ▸ f b := by
+            rintro a _ rfl _
+            rfl
+          exact h0 hs (otOutputs q')
+        refine congrArg (fun recv =>
+          ({ input := q' i.val
+             coins := ()
+             received := (recv, ()) } : PartyView (OTIn M) (fun _ => Unit) scOT i.val)) hr
+      · dsimp only [Protocol.outputOfView, Steps.outputAt, Round.deliverOracle]
+        fin_cases i <;> rfl
+    have h0 : semiHonestAdvantage otSub (otWorld M) (otFunctionality M) J (otSubSim J) q d = 0 := by
+      simp [semiHonestAdvantage, ProbComp.eval_bind, hid J q]
+    have hclose : ∀ op q', CloseTo (ProbComp.eval (otWorld M op q'))
+        (ProbComp.eval (noisySingleOTWorld op q')) ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+      intro _ q'
+      refine (CloseTo.of_one_sub_mul_le fun ans => ?_).symm
+      dsimp only [otWorld, otFunctionality, Functionality.ofDeterministic]
+      rw [ProbComp.eval_pure]
+      by_cases hans : ans = otOutputs q'
+      · subst hans
+        have hfalse :
+            (ProbComp.eval ((fun u : Fin 4 => decide (u.val < 1)) <$> ProbComp.unifFin 3)) false =
+              1 - ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+          have hsum := (ProbComp.eval
+            ((fun u : Fin 4 => decide (u.val < 1)) <$> ProbComp.unifFin 3)).tsum_coe
+          rw [tsum_bool] at hsum
+          have htrue :
+              (ProbComp.eval ((fun u : Fin 4 => decide (u.val < 1)) <$> ProbComp.unifFin 3)) true =
+                ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+            rw [ProbComp.eval_map, ProbComp.eval_unifFin, uniformFin_decide_lt]
+            norm_num
+          rw [htrue] at hsum
+          exact ENNReal.eq_sub_of_add_eq (by simp) hsum
+        rw [PMF.pure_apply_self, mul_one]
+        dsimp only [noisySingleOTWorld]
+        rw [ProbComp.eval_bind, PMF.bind_apply, tsum_bool]
+        refine le_trans (le_of_eq hfalse.symm) ?_
+        have h1 :
+            (ProbComp.eval ((fun u : Fin 4 => decide (u.val < 1)) <$> ProbComp.unifFin 3)) false *
+              1 =
+            (ProbComp.eval ((fun u : Fin 4 => decide (u.val < 1)) <$> ProbComp.unifFin 3)) false *
+              (ProbComp.eval (pure (if false = true then
+                fun s => Fin.cases (motive := fun s => (otSpec M).Answer () s)
+                  () (fun _ => (fun _ => false, false)) s
+              else otOutputs q'))) (otOutputs q') := by
+          simp [ProbComp.eval_pure]
+        rw [mul_one] at h1
+        exact h1.le.trans (le_add_of_nonneg_right bot_le)
+      · simp [PMF.pure_apply, hans]
+    have hle := semiHonestAdvantage_le_add_mul_of_oracleCloseTo otSub (otWorld M) noisySingleOTWorld
+      (otFunctionality M) J (otSubSim J) q d hclose
+    have hr : scOT.oracleRounds = 1 := rfl
+    exact hle.trans_eq (by rw [h0, hr, Nat.cast_one, one_mul, zero_add])
+  exact b2yComposeSeqBatchOT_sub_indistinguishableWithin (fun _ => 2) (fun _ => BitString 2)
+    (fun _ => noisySingleOTWorld) (fun _ => otSub) (fun _ => otSubSim) {1} x (fun _ => 1 / 4)
+    hSub (fun _ (_ : Unit) _ => True)
 
 example (x : (n : ℕ) → (i : Fin 2) → BitString 4) :
     Game.IndistinguishableWithin
@@ -284,7 +374,7 @@ example
             ((b2yLeakyProtocol 1 2).realJoint noOracleWorld {1}
               (b2yLeakyInput 1)).bind fun r => ProbComp.eval (D n r))
           (fun _ (_ : Unit) D => D 0 = b2yLeakyDist 1 2) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine ⟨?_, not_b2y_leakyOT_indistinguishableWithin_lt 1 2 () rfl S ?_⟩
+  refine ⟨?_, not_b2y_leakyOT_indistinguishableWithin_lt 1 2 0 () rfl S ?_⟩
   · rw [advantage_b2y_leakyOT_eq 1 2 S]
     apply NNReal.coe_injective
     rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
@@ -307,7 +397,7 @@ example (x : (i : Fin 2) → BitString 2)
             ((unmaskedB2AProtocol 2).realJoint (batchOTWorld 2 (ZMod (2 ^ 2))) ∅ x).bind
               fun r => ProbComp.eval (D n r))
           (fun _ (_ : Unit) D => D 0 = unmaskedB2ADist 2 ∅) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine ⟨?_, not_unmaskedB2A_indistinguishableWithin_lt 2 () ∅ x rfl S ?_⟩
+  refine ⟨?_, not_unmaskedB2A_indistinguishableWithin_lt 2 0 () ∅ x rfl S ?_⟩
   · rw [advantage_unmaskedB2A_eq 2 ∅ x S]
     apply NNReal.coe_injective
     rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
