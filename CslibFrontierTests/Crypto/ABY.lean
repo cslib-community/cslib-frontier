@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY
+public import CslibFrontier.Crypto.Protocols.MPC.ABY.Concrete
 
 /-!
 # Concrete and Boundary Tests for ABY 2PC Share Conversions
@@ -26,14 +27,22 @@ Concrete evaluations and non-vacuity boundary witnesses for `Cslib.Crypto.Protoc
    - `k = 0` (`ZMod 1`, `BitString 0`) and `k = 1` (`ZMod 2`, `BitString 1`) concrete checks for
      `b2a` and `a2y`, plus concrete support witnesses for `b2aProtocol 0`, `b2aProtocol 4`, and
      `y2aViaB2AProtocol 4 (ZMod 16)`.
+4. **Concrete security, perturbation, and sharpness checks (`ABY.Concrete`):**
+   non-vacuous `example` witnesses for `y2b_indistinguishableWithin`,
+   `b2yComposeSeqBatchOT_sub_indistinguishableWithin`, `b2a_worldPerturbed_indistinguishableWithin`
+   paired with `closeTo_batchOTWorld_noisyZero`, exact breaks `advantage_b2y_leakyOT_eq` /
+   `not_b2y_leakyOT_indistinguishableWithin_lt`, `advantage_unmaskedB2A_eq` /
+   `not_unmaskedB2A_indistinguishableWithin_lt`, `advantage_b2a_noisyZero_eq`, and
+   `y2b_flipYShareBit0_error`.
 -/
 
 public section
 
 namespace CslibFrontierTests.Crypto.ABY
 
-open Cslib Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.ABY
-open Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC
+open Cslib.Crypto.Protocols.MPC.ABY Cslib.Probability
+open scoped NNReal ENNReal
 
 section ConcreteWitnessK4
 
@@ -196,5 +205,144 @@ theorem witness_y2aViaB2AProtocol_k4 :
   decide
 
 end NegativeAndBoundary
+
+section ConcreteSecurityAndSeparations
+
+example :
+    let y := a2y witnessAShare witnessGarbler
+    let x : (n : ℕ) → (i : Fin 2) → YaoPartyType 4 (ZMod 16) i :=
+      fun _ => Fin.cases y.garbler (fun _ => y.active)
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => y2bFunctionality 4 (ZMod 16)) (fun _ => {1})
+        (fun _ => y2bSim 4 (ZMod 16) {1}) x)
+      (composeOuterRealGame (fun _ => y2bProtocol 4 (ZMod 16)) (fun _ => noOracleWorld)
+        (fun _ => {1}) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  y2b_indistinguishableWithin (fun _ => 4) (fun _ => ZMod 16) {1} _ _
+
+example {spec₂ : ℕ → MultiOracleSpec} {sc₂ : (n : ℕ) → Schedule 2 (spec₂ n)}
+    {Coins₂ : (n : ℕ) → Fin 2 → Type}
+    (W₂ : (n : ℕ) → MultiOracleWorld (spec₂ n))
+    (Sub : (n : ℕ) → Protocol 2 (spec₂ n) (sc₂ n) (OTIn (BitString 2 × Bool)) (Coins₂ n)
+      (OTOut (BitString 2 × Bool)))
+    (S₂ : (n : ℕ) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (sc₂ n) (OTIn (BitString 2 × Bool)) (Coins₂ n)
+        (OTOut (BitString 2 × Bool)) J)
+    (εOT : ℕ → ℝ≥0)
+    (hSub : ∀ n J q d,
+      semiHonestAdvantage (Sub n) (W₂ n) (otFunctionality (BitString 2 × Bool)) J (S₂ n J) q d ≤
+        εOT n)
+    (x : (n : ℕ) → (i : Fin 2) → BitString 2) :
+    Game.IndistinguishableWithin
+      (composeIdealGame (fun _ => b2yProtocol 2 (BitString 2))
+        (fun _ => b2yFunctionality 2 (BitString 2)) (fun _ => {1})
+        (fun _ J => b2ySim 2 (BitString 2) J)
+        (fun n _ J => composeSim (seqBatchOT 2 (BitString 2 × Bool))
+          (seqBatchOTSim 2 (BitString 2 × Bool) J) (fun _ => S₂ n)) x)
+      (composeRealGame (fun _ => b2yProtocol 2 (BitString 2)) W₂
+        (fun n _ => (seqBatchOT 2 (BitString 2 × Bool)).compose fun _ => Sub n)
+        (fun _ => {1}) x)
+      (fun _ (_ : Unit) _ => True) (fun n _ => ((2 : ℕ) : ℝ≥0) * εOT n) :=
+  b2yComposeSeqBatchOT_sub_indistinguishableWithin (fun _ => 2) (fun _ => BitString 2)
+    W₂ Sub S₂ {1} x εOT hSub (fun _ (_ : Unit) _ => True)
+
+example (x : (n : ℕ) → (i : Fin 2) → BitString 4) :
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => b2aFunctionality 4) (fun _ => {1})
+        (fun _ => b2aSim 4 {1}) x)
+      (composeOuterRealGame (fun _ => b2aProtocol 4)
+        (fun _ => noisyZeroBatchOTWorld 4 (ZMod (2 ^ 4)) 1 3) (fun _ => {1}) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  refine b2a_worldPerturbed_indistinguishableWithin (fun _ => 4)
+    (fun _ => noisyZeroBatchOTWorld 4 (ZMod (2 ^ 4)) 1 3) (fun _ => (1 / 4 : ℝ≥0))
+    (fun _ q => ?_) {1} x (fun _ (_ : Unit) _ => True)
+  have hc := closeTo_batchOTWorld_noisyZero 4 (ZMod (2 ^ 4)) 1 3 (by decide) q
+  convert hc using 1
+  rw [ENNReal.coe_div (by norm_num)]
+  norm_num
+
+example
+    (S : CoalitionSimulator
+      (Schedule.compose
+        (fun _ => Schedule.compose (fun _ => [Round.message (spec := noOracleSpec) 0 1
+          ((BitString 2 × Bool) × BitString 2 × Bool)])
+          (seqBatchOTSchedule 2 (BitString 2 × Bool)))
+        (b2ySchedule 2 (BitString 2)))
+      (fun _ => BitString 2)
+      (Schedule.ComposedCoins
+        (fun _ => Schedule.ComposedCoins (fun _ _ => Unit) (fun _ => Unit)
+          (seqBatchOTSchedule 2 (BitString 2 × Bool)))
+        (TwoPartyCoins (YGarblerShare 2 (BitString 2))) (b2ySchedule 2 (BitString 2)))
+      (YaoPartyType 2 (BitString 2)) {1}) :
+    semiHonestAdvantage (b2yLeakyProtocol 1 2) noOracleWorld (b2yFunctionality 2 (BitString 2))
+        {1} S (b2yLeakyInput 1) (b2yLeakyDist 1 2) = (3 / 4 : ℝ≥0) ∧
+      ¬ Game.IndistinguishableWithin
+          (fun (D : ℕ → _ → ProbComp Bool) n =>
+            ProbComp.eval (idealJoint (b2yFunctionality 2 (BitString 2)) {1} S
+              (b2yLeakyInput 1) >>= D n))
+          (fun (D : ℕ → _ → ProbComp Bool) n =>
+            ((b2yLeakyProtocol 1 2).realJoint noOracleWorld {1}
+              (b2yLeakyInput 1)).bind fun r => ProbComp.eval (D n r))
+          (fun _ (_ : Unit) D => D 0 = b2yLeakyDist 1 2) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, not_b2y_leakyOT_indistinguishableWithin_lt 1 2 () rfl S ?_⟩
+  · rw [advantage_b2y_leakyOT_eq 1 2 S]
+    apply NNReal.coe_injective
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+    push_cast
+    norm_num
+  · rw [← NNReal.coe_lt_coe,
+      NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+    push_cast
+    norm_num
+
+example (x : (i : Fin 2) → BitString 2)
+    (S : CoalitionSimulator (b2aSchedule 2) (fun _ => BitString 2) (fun _ => Unit)
+      (fun _ => ZMod (2 ^ 2)) ∅) :
+    semiHonestAdvantage (unmaskedB2AProtocol 2) (batchOTWorld 2 (ZMod (2 ^ 2)))
+        (b2aFunctionality 2) ∅ S x (unmaskedB2ADist 2 ∅) = (3 / 4 : ℝ≥0) ∧
+      ¬ Game.IndistinguishableWithin
+          (fun (D : ℕ → _ → ProbComp Bool) n =>
+            ProbComp.eval (idealJoint (b2aFunctionality 2) ∅ S x >>= D n))
+          (fun (D : ℕ → _ → ProbComp Bool) n =>
+            ((unmaskedB2AProtocol 2).realJoint (batchOTWorld 2 (ZMod (2 ^ 2))) ∅ x).bind
+              fun r => ProbComp.eval (D n r))
+          (fun _ (_ : Unit) D => D 0 = unmaskedB2ADist 2 ∅) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, not_unmaskedB2A_indistinguishableWithin_lt 2 () ∅ x rfl S ?_⟩
+  · rw [advantage_unmaskedB2A_eq 2 ∅ x S]
+    apply NNReal.coe_injective
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+    push_cast
+    norm_num
+  · rw [← NNReal.coe_lt_coe,
+      NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+    push_cast
+    norm_num
+
+example
+    (S : CoalitionSimulator (b2aSchedule 2) (fun _ => BitString 2)
+      (TwoPartyCoins (Fin 2 → ZMod (2 ^ 2))) (fun _ => ZMod (2 ^ 2)) {1}) :
+    semiHonestAdvantage (b2aProtocol 2) (noisyZeroBatchOTWorld 2 (ZMod (2 ^ 2)) 1 3)
+        (b2aFunctionality 2) {1} S (fun _ _ => false) (b2aNoisyDist 2 {1}) = (3 / 16 : ℝ≥0) := by
+  rw [advantage_b2a_noisyZero_eq 2 1 3 (by decide) {1} S]
+  apply NNReal.coe_injective
+  rw [NNReal.coe_mul, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+  push_cast
+  norm_num
+
+example :
+    let y := a2y witnessAShare witnessGarbler
+    ¬ (flipYShareBit0 y).Valid x11Bits ∧
+      ((y2bProtocol 4 (ZMod 16)).evalWith noOracleWorld
+          (Fin.cases (motive := fun i => YaoPartyType 4 (ZMod 16) i) (flipYShareBit0 y).garbler
+            (fun _ => (flipYShareBit0 y).active))).map
+          (fun res => decide (res.2 0 + res.2 1 = x11Bits)) =
+        PMF.pure false := by
+  have hx : (BitString.equivZModPow2 4).symm witnessAShare.secret = x11Bits := by
+    ext j
+    fin_cases j <;> decide
+  exact y2b_flipYShareBit0_error x11Bits (a2y witnessAShare witnessGarbler)
+    (hx ▸ a2y_correct witnessAShare witnessGarbler)
+
+end ConcreteSecurityAndSeparations
 
 end CslibFrontierTests.Crypto.ABY
