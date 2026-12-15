@@ -14397,6 +14397,7 @@ public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
+public import CslibFrontier.Computability.Languages.StarHeightOne
 public import CslibFrontier.Foundations.Geometry.NegativeOrthant
 public import CslibFrontier.Computability.WordRAM.Trace.StreamWriter
 public import CslibFrontier.Foundations.Data.Finset.CardFilter

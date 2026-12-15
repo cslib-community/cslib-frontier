@@ -338,6 +338,7 @@ import CslibFrontierResults.Entries.LovaszTheta
 import CslibFrontierResults.Entries.SpreadFamilies
 import CslibFrontierResults.Entries.HornSATCompleteness
 import CslibFrontierResults.Entries.AaronsonKuperbergUnitaryOracle
+import CslibFrontierResults.Entries.StarHeightOnePolynomialDensity
 import CslibFrontierResults.Entries.McElieceNiederreiterEquivalence
 import CslibFrontierResults.Entries.OptimalProofSystems
 import CslibFrontierResults.Entries.NFAMatrix
