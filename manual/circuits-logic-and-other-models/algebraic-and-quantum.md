@@ -181,20 +181,52 @@ commutative ring, `omega_eq_rankExponent` identifies the exponents and
 `ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost` gives
 `n^(omega K) ≤ 2 * C.nonscalarMulCost` at every size.
 
+**Building tensor restrictions.** A shape `X` gives a basis `X p` at each party. A
+[local program](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/LocalMap.lean)
+`f : LocalMap K X Y` has input columns and output rows. If `hf : f.Computes t u` and
+`hg : g.Computes u v`, then `hf.comp hg` certifies `g.comp f` on `t`. Use `parallel`
+for independent products, `push` to group parties and
+[`copair`](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/DirectSum.lean)
+to add outputs from separate blocks of a direct sum.
+
+[Restriction](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Basic.lean)
+`s ≤ t` asks for a program computing `s.entry` from `t.entry`. A cover sums the
+outputs of one program per supplier. With at least one party, the
+[ordered semiring](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Semiring.lean)
+identifies mutually restricting tensors. Use `toAntisymmetrization_le_sum_iff` to switch
+between a cover and an inequality of classes. For example,
+[normalization](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Normalize.lean)
+groups words by their letter counts with a finite sum over fibers. Each multiplicity
+becomes the class of a diagonal tensor. With no parties there is no local map that can
+read a shared label, so this last identification requires the nonempty hypothesis.
+
+**Two parties over a field.**
+[Matrix rank](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/MatrixRank.lean)
+identifies the restriction classes with the natural numbers as an ordered semiring.
+A family covers a tensor exactly when the sum of its ranks reaches the target rank.
+For a spectral point with wire exponent `s`, a matrix of rank `r > 0` has value `r^s`.
+Rank zero always has value zero. Every `s` in `[0,1]` occurs exactly once. Only matrix
+rank itself is additive. In any space with
+[exact wire prices](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Exact.lean),
+placing a nonzero tensor on two sites costs their distance times the base-two logarithm
+of the rank across that cut, even when the sites coincide.
+
 **From wire prices to lower bounds.**
 The [three wires](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/MatrixMultiplication.lean)
 of a rectangular product carry the row, inner and column indices. A common label of size `m`
 supplies all three exactly when the tensor has a rank decomposition of length `m`.
 [Perimeter](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean)
-gives two ways to use this fact over a field.
+bounds the perimeter of any spectral point by the product of the circuit exponent and
+the shared-label exponent over a nontrivial commutative ring. Over a field, this leads to
+two further results.
 
 - For a compatible `SpectralSpace`, `perimeter_le_omega_mul_delta` bounds the perimeter of
   three sites by `omega K` times their shared-bit price. This includes coincident sites.
   [Compatibility](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/OfWirePrice.lean)
   is equivalent to `IsPrice` for the distance. The
   [CAT(0) realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
-  embeds a price into a complete CAT(0) price space. The converse for an arbitrary CAT(0)
-  metric does not follow from this construction.
+  realizes the price as the pullback of a complete CAT(0) metric. Sites at distance zero
+  have the same image. Whether an arbitrary CAT(0) metric is a price is a separate question.
 - A `SpectralPoint` is subadditive under covers. An
   [additive point](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/AdditiveSpectrum.lean)
   adds exactly on block sums and assigns the shared bit price one on all three parties.
@@ -204,6 +236,43 @@ gives two ways to use this fact over a field.
   evaluates simultaneous rectangular products at that point and its cyclic rotations.
   If a unit tensor of size `m` degenerates over `K` to the `k`-th power of their block sum,
   then `(∑ i, (pᵢ qᵢ rᵢ)^(omega K / 3))^k ≤ m`. Exact restriction is the order-zero case.
+
+**A geometric criterion for the nonscalar cost.** Over a field, fix any real `τ`.
+[The CAT(0) criterion](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/CAT0.lean)
+equates these statements.
+
+- For every positive `n`, every division-free circuit that computes the square product
+  as formal polynomials has `n^τ ≤ 2M`, where `M` counts multiplication gates whose
+  two inputs are both nonconstant polynomials.
+- Some complete CAT(0) space carries a compatible spectral system over that field and
+  three sites of perimeter at least `τ` with shared-bit rate one.
+
+One triangle works for every size. In fact the maximum perimeter is attained at
+`omega K`. The key step in the
+[realization](../../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean)
+is the price-preserving extension of [OpenAI, Theorem 4.3](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/curvature.tex#L172-L178).
+A complete metric price space with midpoints satisfies the CAT(0) inequality.
+One complete CAT(0) spectral space preserves the distances and every price for
+all finite placements, even when the original set of sites is infinite. Each
+finite stage fixes the original spectral point while adjoining midpoints. Localizing on
+the submonoid of old classes with positive value preserves all prices simultaneously,
+including the binary diagonal that fixes normalization. The spectral point extension
+itself works over commutative semirings. At positive rate the
+normalized points are additive. Each binomial block is a restriction of a power
+of the sum, so its value is bounded by the value of that power. Summing over
+blocks loses only a linear factor, which disappears on taking roots. A bare CAT(0) triangle leaves
+the spectral system and the shared-bit rate to be constructed.
+
+The same realization gives a test for asymptotic restriction of arbitrary tensors
+over the field. On nonempty parties compare the two prices in
+bits at every placement in every complete CAT(0) spectral space. These inequalities
+are equivalent to restriction of power `k * r` with at most `C * 2 ^ r` copies of
+the supply power, for every `k` with a constant `C` independent of `r`. The forward
+direction realizes each additive spectral point and uses Strassen duality. The
+reverse direction uses the tensor-power argument twice to remove both overheads.
+Either tensor can vanish. The support point detects zero even in the single-party
+case where the additive spectrum is empty. The formulation in bits gives the zero
+tensor price minus infinity.
 
 **Numerical bounds.** [NineQuarters](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean)
 proves `omega K ≤ 9 / 4` over **every field**. It uses
