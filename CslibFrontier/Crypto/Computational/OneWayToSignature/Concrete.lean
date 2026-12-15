@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Crypto.Computational.OneWayToSignature
+public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSimulation
@@ -33,10 +34,11 @@ Complements `CslibFrontier.Crypto.Computational.OneWayToSignature` ([BonehShoup2
 pp. 584–585) with concrete resource-indexed security results in both directions and sharp
 boundary refutations for Lamport's one-time signature scheme `lamportScheme`:
 
-1. **Finite-control OWF inversion (`WithinInversionControl`) and asymptotic recovery
-   (`oneWayOn_of_controlWithin`, `oneWay_of_controlWithin`)**: concrete finite-control
-   `ControlTime.WithinControlProfile` admissibility over `ControlProfile` (`#5285`) recovering
-   `OneWayOn` and `OneWay` from error surfaces negligible along every polynomially bounded profile.
+1. **Finite-control OWF recovery (`oneWay_of_controlWithin`)**: reuses `WithinInversionControl`
+   and `oneWayOn_of_controlWithin` from
+   `CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete` and specializes them to
+   recover `OneWay` from concrete error surfaces negligible along every polynomially bounded
+   profile.
 2. **Concrete `SignatureScheme → OneWay` reduction (`sigKeyFunction`, `sigToOwfForgerBody`,
    `sigToOwfForger`)**: exposes the reindexed key-generation function and zero-query forger
    construction from `SignatureScheme.OneTimeEUFCMA.exists_oneWay`, establishes zero signing queries
@@ -78,28 +80,10 @@ namespace Cslib.Crypto
 open Filter Probability _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Finite-control OWF inversion and asymptotic recovery -/
+/-! ### 1. Finite-control OWF asymptotic recovery -/
 
-/-- Finite-control admissibility for uniform OWF `Inverter`s (`#5285`): runs within
-`ControlProfile B` on the encoded `(n, y)` input pair. -/
-abbrev WithinInversionControl (n : ℕ) (B : ControlTime.ControlProfile) (adversary : Inverter) :
-    Prop :=
-  ControlTime.WithinControlProfile (encProd encUnary encBits) encBits n B fun p =>
-    adversary p.1 p.2
-
-/-- Recover asymptotic `OneWayOn f valid` from concrete finite-control `WithinInversionControl`
-bounds whose error surface is negligible along every polynomially bounded step profile. -/
-theorem oneWayOn_of_controlWithin {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hconc : Game.SuccWithin (fun adv n => ProbComp.eval (inversionGameOn f valid adv n))
-      WithinInversionControl ε)
-    (hneg : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
-      Negligible fun n => ε n B) :
-    OneWayOn f valid := by
-  refine OneWayOn.of_negligible hf fun adversary hadv => ?_
-  obtain ⟨B, hB, hw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hadv.on
-  exact negligible_of_le (hneg B hB) fun n => hconc n B adversary (hw n)
+-- `WithinInversionControl` and `oneWayOn_of_controlWithin` are imported from
+-- `CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete`.
 
 /-- Recover asymptotic `OneWay f` from concrete finite-control `WithinInversionControl` bounds on
 `inversionGame` whose error surface is negligible along every polynomially bounded profile. -/
