@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
 import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
 import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
@@ -1154,6 +1155,106 @@ private theorem witness_gpvIBE_refutations :
     have hk : keys = (1, ()) := by simpa [T1] using hkeys
     subst hk
     simpa using hs
+
+/-- Concrete `0`-free-parameter witness for `#13801` item 1: input-reading
+`GPVWordAdversaryFamily.IsPPT`, computable `(gpvWordLWEDistinguisher ...).IsPPT`, dyadic LWE
+advantage identity/bound, statistical closeness over `gpvVecOfList`, and concrete
+`LWE.WithinLWEControl` transfer via `gpvIBE_advantage_le_of_lweControlWithin`. -/
+private theorem witness_gpvIBE_wordPPT :
+    let advFam : GPVWordAdversaryFamily :=
+      { choose := fun _ A => do
+          let r ← List.take 1 <$>
+            ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, A)
+          return ⟨A, false, true, A ++ r⟩
+        guess := fun _ st ct => pure (st.headD false ^^ ct.headD false) }
+    let D_prog : ℕ → ProbComp (List ℤ) := fun _ => pure (List.replicate 36 0)
+    let q₁ : ℕ → ℕ := fun _ => 1
+    let advT0 := (advFam.atParam 0).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8)
+    advFam.IsPPT ∧
+      (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam).IsPPT ∧
+      ((q₁ 0 + 1 : ℝ≥0) / Probability.dyadicSize (q₁ 0 + 1)) *
+          gpvIBELWEProb 1 1 ((ProbComp.eval (D_prog 0)).map (gpvVecOfList 36)) advT0 =
+        LWE.advantage (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1)
+          (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam 0) ∧
+      ((q₁ 0 + 1 : ℕ) : ℝ≥0) *
+          gpvIBELWEProb 1 1 ((ProbComp.eval (D_prog 0)).map (gpvVecOfList 36)) advT0 ≤
+        2 * ((q₁ 0 + 2 : ℕ) : ℝ≥0) * LWE.advantage (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1)
+          (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam 0) ∧
+      gpvIBELWEProb 1 1 ((ProbComp.eval (D_prog 0)).map (gpvVecOfList 36)) advT0 ≤
+        gpvIBELWEProb 1 1 concreteIBED advT0 + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 1 ∧
+      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ : ℕ,
+        Game.advantage
+            (gpvIBEGame concreteIBETrapdoor 1
+              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
+              false)
+            (gpvIBEGame concreteIBETrapdoor 1
+              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
+              true) ≤
+          2 * (1 / 128 : ℝ≥0) + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
+            2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * (1 / 32768 : ℝ≥0) +
+            4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 1 +
+            4 * ((1 + 2 : ℕ) : ℝ≥0) * (1 : ℝ≥0) := by
+  let advFam : GPVWordAdversaryFamily :=
+    { choose := fun _ A => do
+        let r ← List.take 1 <$>
+          ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, A)
+        return ⟨A, false, true, A ++ r⟩
+      guess := fun _ st ct => pure (st.headD false ^^ ct.headD false) }
+  let D_prog : ℕ → ProbComp (List ℤ) := fun _ => pure (List.replicate 36 0)
+  have hadv_ppt : advFam.IsPPT := by
+    refine ⟨?_, ?_⟩ <;> dsimp only [advFam] <;> realize_ppt
+  have hD_ppt : IsPPTOn encUnary (encList encIntBin) D_prog := by
+    dsimp only [D_prog]; realize_ppt
+  have hconst_poly (k : ℕ) : ComputableInPolyTime (fun _ : ℕ => k) encUnary encUnary := by
+    fun_prop
+  have hLWE_ppt := isPPT_gpvWordLWEDistinguisher
+    (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt
+  have hstep : ∀ q : Bool × List Bool, ProbOracleComp.IsQueryBounded
+      (if q.1 then gpvEncodeSyndrome 1 8 <$>
+          ProbOracleComp.query (spec := GPVIBEOracleSpec 1 36 8 (List Bool)) (Sum.inr q.2)
+       else gpvEncodePre 36 <$>
+          ProbOracleComp.query (spec := GPVIBEOracleSpec 1 36 8 (List Bool)) (Sum.inl q.2))
+      1 := fun ⟨isH, _⟩ => by
+    cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)
+  have hqb : ∀ κ : ℕ, ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36)
+      (gpvEncodeSyndrome 1 8)).QueryBounded 1 0 := fun κ =>
+    ⟨fun A => ProbOracleComp.IsQueryBounded.simulate hstep (by
+      simpa only [advFam, GPVWordAdversaryFamily.atParam, Nat.add_zero] using
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (ProbOracleComp.isCostBounded_query (fun _ => 1)
+            (true, Cslib.Matrix.toBinary A))).bind fun _ => .pure _ 0),
+     fun _ _ => ProbOracleComp.IsQueryBounded.simulate hstep (.pure _ 0)⟩
+  have hD_close : ∀ κ : ℕ,
+      CloseTo concreteIBED ((ProbComp.eval (D_prog κ)).map (gpvVecOfList 36))
+        ((1 : ℝ≥0) : ℝ≥0∞) :=
+    fun _ => closeTo_iff_tsum_tsub_le.mpr
+      ((tsum_le_tsum fun _ => tsub_le_self).trans_eq concreteIBED.tsum_coe)
+  have hD_close' : CloseTo ((ProbComp.eval (D_prog 0)).map (gpvVecOfList 36)) concreteIBED
+      ((1 : ℝ≥0) : ℝ≥0∞) :=
+    closeTo_iff_tsum_tsub_le.mpr
+      ((tsum_le_tsum fun _ => tsub_le_self).trans_eq (PMF.tsum_coe _))
+  have hLWE : Game.IndistinguishableWithin
+      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+        LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (D κ))
+      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+        LWE.randomGame (D κ))
+      (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8)) (fun _ _ => (1 : ℝ≥0)) :=
+    fun _ _ _ _ => Game.advantage_le_one _ _
+  obtain ⟨B, hBpoly, hB⟩ := gpvIBE_advantage_le_of_lweControlWithin
+    (fun _ => concreteIBETrapdoor) (fun _ => concreteIBED) D_prog advFam
+    (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt hqb
+    (fun _ => concreteIBE_hkey) (fun _ => concreteIBE_hpre) (fun _ => concreteIBE_hsyn)
+    hD_close hLWE
+  exact ⟨hadv_ppt, hLWE_ppt,
+    gpvIBELWEProb_eq_dyadic_mul_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
+      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
+    mul_gpvIBELWEProb_le_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
+      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
+    gpvIBELWEProb_closeTo_le _ concreteIBED _ (hqb 0) hD_close', B, hBpoly, hB⟩
 
 end Concrete
 
