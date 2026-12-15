@@ -56,24 +56,37 @@ variable {K : Type*} {I : Type}
     (wtB : ∀ p, B.Index p → ℝ) : ∀ p, (A * B).Index p → ℝ :=
   fun p (u : A.Index p × B.Index p) => wtA p u.fst + wtB p u.snd
 
+open scoped Classical in
+/-- A finite superset of word weights for words of length at most `ℓ`. -/
+noncomputable def wordWeights {α : Type*} [Fintype α] (f : α → ℝ) (ℓ : ℕ) :
+    Finset ℝ :=
+  univ.image fun c : α → Fin (ℓ + 1) => ∑ v, ((c v : ℕ) : ℝ) * f v
+
+theorem card_wordWeights_le {α : Type*} [Fintype α] (f : α → ℝ) (ℓ : ℕ) :
+    (wordWeights f ℓ).card ≤ (ℓ + 1) ^ Fintype.card α := by
+  classical
+  exact card_image_le.trans (by simp)
+
+/-- The weight of a word of length at most `ℓ` is one of the `wordWeights`. -/
+theorem sum_mem_wordWeights {α : Type*} [Fintype α] (f : α → ℝ) {ℓ : ℕ} {ι : Type*} [Fintype ι]
+    (hι : Fintype.card ι ≤ ℓ) (x : ι → α) : ∑ e, f (x e) ∈ wordWeights f ℓ := by
+  classical
+  simp only [wordWeights]
+  refine mem_image.2 ⟨fun v => ⟨(univ.filter fun e => x e = v).card,
+    Nat.lt_succ_of_le ((card_filter_le _ _).trans (by simpa using hι))⟩, mem_univ _, ?_⟩
+  rw [← Finset.sum_fiberwise' univ x f]
+  refine sum_congr rfl fun v _ => ?_
+  rw [sum_const, nsmul_eq_mul]
+
 /-- **The weights of words take polynomially many values:** at most `(ℓ + 1)^m` over an alphabet
 of size `m`. -/
-theorem card_image_wordWeight_le {α : Type} [Fintype α] (f : α → ℝ) (ℓ : ℕ) :
+theorem card_image_wordWeight_le {α : Type*} [Fintype α] (f : α → ℝ) (ℓ : ℕ) :
     ((univ : Finset (Fin ℓ → α)).image fun u => ∑ e, f (u e)).card ≤ (ℓ + 1) ^ Fintype.card α := by
   classical
-  set F : (α → Fin (ℓ + 1)) → ℝ := fun c => ∑ v, ((c v : ℕ) : ℝ) * f v
-  have hsub : ((univ : Finset (Fin ℓ → α)).image fun u => ∑ e, f (u e)) ⊆ univ.image F := by
-    intro r hr
-    obtain ⟨u, -, rfl⟩ := mem_image.1 hr
-    refine mem_image.2 ⟨fun v => ⟨(univ.filter fun e => u e = v).card,
-      Nat.lt_succ_of_le ((card_filter_le _ _).trans (by simp))⟩, mem_univ _, ?_⟩
-    simp only [F]
-    rw [← Finset.sum_fiberwise' univ u f]
-    refine sum_congr rfl fun v _ => ?_
-    rw [sum_const, nsmul_eq_mul]
-  calc _ ≤ (univ.image F).card := card_le_card hsub
-    _ ≤ (univ : Finset (α → Fin (ℓ + 1))).card := card_image_le
-    _ = (ℓ + 1) ^ Fintype.card α := by simp
+  refine (card_le_card ?_).trans (card_wordWeights_le f ℓ)
+  intro r hr
+  obtain ⟨x, -, rfl⟩ := mem_image.mp hr
+  exact sum_mem_wordWeights f (by simp) x
 
 section Semiring
 
@@ -161,9 +174,9 @@ theorem sector_mul_coveredBy (A B : PartyTensor K I) (wtA : ∀ p, A.Index p →
 omit [DecidableEq I] in
 /-- If a product of local maps on words is nonzero, the maps preserve the weights of the words. -/
 private theorem sum_wt_eq_of_prod_ne_zero {s t : PartyTensor K I} (wtS : ∀ p, s.Index p → ℝ)
-    (wtT : ∀ p, t.Index p → ℝ) (L : ∀ p, s.Index p → t.Index p → K)
-    (hw : ∀ p u v, L p u v ≠ 0 → wtS p u = wtT p v) {ℓ : ℕ} (x : ∀ p, Fin ℓ → s.Index p)
-    (y : ∀ p, Fin ℓ → t.Index p) (h : ∏ p, ∏ e, L p (x p e) (y p e) ≠ 0) (p : I) :
+    (wtT : ∀ p, t.Index p → ℝ) (L : LocalMap K t.Index s.Index)
+    (hw : ∀ p u v, L.matrix p u v ≠ 0 → wtS p u = wtT p v) {ℓ : ℕ} (x : ∀ p, Fin ℓ → s.Index p)
+    (y : ∀ p, Fin ℓ → t.Index p) (h : ∏ p, ∏ e, L.matrix p (x p e) (y p e) ≠ 0) (p : I) :
     ∑ e, wtS p (x p e) = ∑ e, wtT p (y p e) :=
   sum_congr rfl fun e _ => hw p _ _ fun hz =>
     h (prod_eq_zero (mem_univ p) (prod_eq_zero (mem_univ e) hz))
@@ -172,23 +185,17 @@ private theorem sum_wt_eq_of_prod_ne_zero {s t : PartyTensor K I} (wtS : ∀ p, 
 sending letters of each weight to combinations of letters of the same weight, each sector of a
 power of `s` is a restriction of the sector of the same weight of `t`. -/
 theorem sector_le_sector {s t : PartyTensor K I} (wtS : ∀ p, s.Index p → ℝ)
-    (wtT : ∀ p, t.Index p → ℝ) (L : ∀ p, s.Index p → t.Index p → K)
-    (hL : ∀ x, s.entry x = localApply L t.entry x)
-    (hw : ∀ p u v, L p u v ≠ 0 → wtS p u = wtT p v) (ℓ : ℕ) (a : I → ℝ) :
+    (wtT : ∀ p, t.Index p → ℝ) (L : LocalMap K t.Index s.Index)
+    (hL : L.Computes t.entry s.entry)
+    (hw : ∀ p u v, L.matrix p u v ≠ 0 → wtS p u = wtT p v) (ℓ : ℕ) (a : I → ℝ) :
     s.sector wtS ℓ a ≤ t.sector wtT ℓ a := by
   classical
-  refine ⟨fun p (x : Fin ℓ → s.Index p) (y : Fin ℓ → t.Index p) => ∏ e, L p (x e) (y e),
-    fun x => ?_⟩
-  have hpow : (s ^ ℓ).entry x =
-      localApply (β := fun p => Fin ℓ → t.Index p)
-        (fun p (x : Fin ℓ → s.Index p) (y : Fin ℓ → t.Index p) => ∏ e, L p (x e) (y e))
-        (t ^ ℓ).entry x := by
-    change ∏ e, s.entry (fun p => x p e) = _
-    exact (prod_congr rfl fun e _ => hL _).trans
-      (localApply_prod (α := fun _ p => s.Index p) (β := fun _ p => t.Index p) (fun _ => L)
-        (fun _ => t.entry) x).symm
-  simp only [sector, withEntry_entry]
-  simp only [localApply] at hpow ⊢
+  refine ⟨LocalMap.prod (fun _ : Fin ℓ => L), funext fun x => ?_⟩
+  symm
+  have hpow := (LocalMap.eval_prod (fun _ : Fin ℓ => L) (fun _ => t.entry) x).symm
+  rw [hL] at hpow
+  simp only [sector, withEntry_entry, LocalMap.eval, LocalMap.prod,
+    HPow.hPow, Pow.pow, prod_entry] at hpow ⊢
   by_cases hx : ∀ p, ∑ e, wtS p (x p e) = a p
   · rw [ite_eq_left hx, hpow]
     refine sum_congr rfl fun y _ => ?_
@@ -215,12 +222,23 @@ variable [Field K] [Fintype I] [DecidableEq I] {X : Type*} [PseudoMetricSpace X]
 
 /-- A nonzero sector bounds the price by the weighted price. -/
 theorem price_sector_le (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ) {β : ℝ}
-    (hβ : P.weightedPrice z t wt ≤ β) {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (a : I → ℝ)
+    (hβ : P.weightedPrice z t wt ≤ β) {ℓ : ℕ} (a : I → ℝ)
     {x : ∀ p, (t.sector wt ℓ a).Index p} (hx : (t.sector wt ℓ a).entry x ≠ 0) :
     P.price z (t.sector wt ℓ a) ≤ ℓ * β - ∑ p, a p := by
-  have h := EReal.coe_le_coe_iff.1 ((P.le_weightedPrice z t wt hℓ a hx).trans hβ)
-  rw [div_le_iff₀ (by exact_mod_cast hℓ : (0 : ℝ) < ℓ)] at h
-  linarith
+  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
+  · have ha : ∀ p, a p = 0 := by
+      by_contra h
+      push Not at h
+      obtain ⟨p, hp⟩ := h
+      refine hx ?_
+      simp only [sector, withEntry_entry]
+      exact ite_eq_right fun h' => hp (by simpa using (h' p).symm)
+    have hle : t.sector wt 0 a ≤ t ^ (0 : ℕ) :=
+      le_of_entry_eq (fun _ y => y) (fun y => by simp [sector, ha])
+    simpa [ha, P.price_pow] using P.price_le_of_le z hle hx
+  · have h := EReal.coe_le_coe_iff.1 ((P.le_weightedPrice z t wt hℓ a hx).trans hβ)
+    rw [div_le_iff₀ (by exact_mod_cast hℓ : (0 : ℝ) < ℓ)] at h
+    linarith
 
 /-- **Additivity of the weighted price, lower bound** [OpenAI2026HamiltonianPermanent,
 Lemma 11.1]. -/
@@ -289,8 +307,8 @@ theorem weightedPrice_mul_le (z : I → X) (A B : PartyTensor K I) (wtA : ∀ p,
         obtain ⟨y, hy⟩ := hB0
         right
         rw [P.price_mul z hx hy]
-        have h1 := P.price_sector_le z A wtA hA hℓ κ hx
-        have h2 := P.price_sector_le z B wtB hB hℓ (c - κ) hy
+        have h1 := P.price_sector_le z A wtA hA κ hx
+        have h2 := P.price_sector_le z B wtB hB (c - κ) hy
         simp only [Pi.sub_apply, sum_sub_distrib] at h2
         linarith
       · left
@@ -323,9 +341,9 @@ theorem weightedPrice_mul_le (z : I → X) (A B : PartyTensor K I) (wtA : ∀ p,
 /-- **Monotonicity of the weighted price** [OpenAI2026HamiltonianPermanent, Lemma 11.1]: under
 legwise maps preserving the weights of letters. -/
 theorem weightedPrice_mono (z : I → X) {s t : PartyTensor K I} (wtS : ∀ p, s.Index p → ℝ)
-    (wtT : ∀ p, t.Index p → ℝ) (L : ∀ p, s.Index p → t.Index p → K)
-    (hL : ∀ x, s.entry x = localApply L t.entry x)
-    (hw : ∀ p u v, L p u v ≠ 0 → wtS p u = wtT p v) :
+    (wtT : ∀ p, t.Index p → ℝ) (L : LocalMap K t.Index s.Index)
+    (hL : L.Computes t.entry s.entry)
+    (hw : ∀ p u v, L.matrix p u v ≠ 0 → wtS p u = wtT p v) :
     P.weightedPrice z s wtS ≤ P.weightedPrice z t wtT := by
   refine (P.weightedPrice_le_iff ..).mpr fun ℓ hℓ a ha => ?_
   obtain ⟨x, hx⟩ := ha
