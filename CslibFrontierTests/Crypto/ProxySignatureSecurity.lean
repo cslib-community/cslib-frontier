@@ -20,7 +20,7 @@ import Mathlib.Tactic.NormNum.Prime
 # Warrant-based Schnorr proxy signature ROM security tests
 
 Exercises the public theorems and explicit reductions of
-`CslibFrontier.Crypto.Computational.ProxySignature.{Scheme, ForkPass, Security}`:
+`CslibFrontier.Crypto.Computational.ProxySignature.{Scheme, ForkPass, Security, Concrete}`:
 
 * Concrete `d23` (`q = 11`, `m = 3`) completeness (`eval_proxyVerifyROM_honest_eq_one`),
   malformed commitment rejection (`proxyVerifyWord`), and two-fork original-signer secret
@@ -31,6 +31,10 @@ Exercises the public theorems and explicit reductions of
 * Unconditional parameter discharge via Bertrand primes on an additive prime-field instantiation
   `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, leaving only `DiscreteLog`.
 * Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97`.
+* Concrete `< 1` regime parameters (`proxyConcreteError_lt_one`), finite-control transfers
+  (`WithinDiscreteLogControl`, `WithinProxyWarrantControl`, `proxyWarrantEUFCMA_of_controlWithin`,
+  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`), KPW97 query bounds, and
+  `zeroChallengeWarrantForger` necessity witnesses (`ConcreteTests`).
 -/
 
 set_option linter.privateModule false
@@ -247,14 +251,20 @@ example {k : ℕ} {Control : Type} [Finite Control]
   schnorrDecodableGroups.exists_withinDiscreteLogControl_proxyConcreteForkingAdversary machine
     (ComputableInPolyTime.const 3) clock keysLen
 
-example {ε : ℕ → ControlProfile → ℝ≥0}
+example (description : ℕ → schnorrDecodableGroups.Desc) {ε : ℕ → ControlProfile → ℝ≥0}
     (hsec : Game.SuccWithin
-      (fun forger n => wordProxyWarrantEufCmaGame (encBitString n)
-        (decodablePrimeFields.proxyWarrantNativeROMScheme n (bertrandPrime n) n) (forger n))
+      (fun forger n => wordProxyWarrantEufCmaGame (encBitString (n + 1))
+        (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (n + 1))
+        (forger n))
       WithinProxyWarrantControl ε)
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    decodablePrimeFields.ProxyWarrantEUFCMA bertrandPrime fun n => n :=
-  decodablePrimeFields.proxyWarrantEUFCMA_of_controlWithin hsec hneg
+    schnorrDecodableGroups.ProxyWarrantEUFCMA description (fun n => n + 1) ∧
+      (Negligible fun n => Game.succProbability (wordProxyWarrantEufCmaGame
+        (encBitString (n + 1))
+        (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (n + 1))
+        (warrantForger n))) :=
+  let hpw := schnorrDecodableGroups.proxyWarrantEUFCMA_of_controlWithin hsec hneg
+  ⟨hpw, hpw.negligible_succProbability warrantForger warrantForger_ppt⟩
 
 example {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
     (n clock keysLen : ℕ)
@@ -341,11 +351,10 @@ example (keysWord : List Bool) :
         (schnorrDecodableGroups.originalSignerCancellationForger d23 3 keysWord) ∧
       ¬ (Game.succProbability (schnorrDecodableGroups.wordProxyProtectionGame d23 3 8
           (schnorrDecodableGroups.originalSignerCancellationForger d23 3)) ≤ (9 / 10 : ℝ≥0)) :=
-  ⟨(schnorrDecodableGroups.isQueryBounded_originalSignerCancellationForger d23 3 keysWord).1,
-    (schnorrDecodableGroups.isQueryBounded_originalSignerCancellationForger d23 3 keysWord).2,
-    by
-      rw [schnorrDecodableGroups.succProbability_originalSignerCancellation_eq_one]
-      norm_num⟩
+  let hq := schnorrDecodableGroups.isQueryBounded_originalSignerCancellationForger d23 3 keysWord
+  ⟨hq.1, hq.2, by
+    rw [schnorrDecodableGroups.succProbability_originalSignerCancellation_eq_one]
+    norm_num⟩
 
 end ConcreteTests
 

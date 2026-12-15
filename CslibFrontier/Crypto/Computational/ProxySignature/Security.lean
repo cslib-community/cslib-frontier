@@ -60,7 +60,7 @@ The reduction partitions winning executions by query order:
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_proxyForkingAdversary`: strict-PPT
   certificate for `proxyForkingAdversary`.
-* `succProbability_wordProxyWarrantEufCmaGame_of_closeTo`:
+* `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_of_closeTo`:
   concrete saved-coin EUF-CMA reduction bound at fixed `(n, d)` and replay parameters.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le`:
   concrete quantitative EUF-CMA advantage bound in terms of `discreteLogGame` and `2 ^ (-m)`.
@@ -2583,7 +2583,7 @@ theorem succProbability_wordProxyWarrantEufCmaGame_of_closeTo
     let B := savedCoinBudget c e keyC keyD n
     let Q := B + 2
     let wDL := (Game.succProbability (F.discreteLogGame
-      (fun k => PMF.pure (description k))
+      (fun j => PMF.pure (description j))
       (F.proxyForkingAdversary machine c e keyC keyD width) n) : ℝ)
     (Game.succProbability (wordProxyWarrantEufCmaGame (encBitString m)
       (F.proxyWarrantNativeROMScheme n d m) adv) : ℝ) ≤

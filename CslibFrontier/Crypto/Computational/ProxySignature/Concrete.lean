@@ -560,31 +560,22 @@ theorem inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
   let qW := proxyHwPoint ([], F.encode d uP, F.encode d (-uP))
   let qM := proxyHmPoint ([], F.encode d (-uP), [], F.encode d 0)
   let c0 : BitString m := fun _ => false
-  have hinner :
-      (((oracle (BitString m) qM).run [(qW, c0)]).bind fun eRes =>
-        PMF.pure (F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
-          ⟨[], F.encode d (-uP), F.encode d 0, []⟩, List.ofFn c0, List.ofFn eRes.1))) true = 1 := by
-    have hfn : (fun eRes : BitString m × List (List Bool × BitString m) =>
-        PMF.pure (F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
-          ⟨[], F.encode d (-uP), F.encode d 0, []⟩, List.ofFn c0, List.ofFn eRes.1))) =
-        fun _ => PMF.pure true :=
-      funext fun eRes => congrArg PMF.pure (F.proxyVerifyWord_zeroChallenge_true d m uO uP eRes.1)
-    simp [hfn]
+  let verify (c e : BitString m) := F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
+    ⟨[], F.encode d (-uP), F.encode d 0, []⟩, List.ofFn c, List.ofFn e)
+  let runHm (c : BitString m) (cache : List (List Bool × BitString m)) : ℝ≥0∞ :=
+    (((oracle (BitString m) qM).run cache).bind fun eRes => PMF.pure (verify c eRes.1)) true
+  have hinner : runHm c0 [(qW, c0)] = 1 := by
+    simp only [runHm, verify, c0, F.proxyVerifyWord_zeroChallenge_true]
+    simp
   calc (Fintype.card (BitString m) : ℝ≥0∞)⁻¹
       = (oracle (BitString m) qW).run [] (c0, [(qW, c0)]) * 1 := by
         simp [oracle, memoize, StateT.run]
-    _ = (oracle (BitString m) qW).run [] (c0, [(qW, c0)]) *
-          (((oracle (BitString m) qM).run [(qW, c0)]).bind fun eRes =>
-            PMF.pure (F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
-              ⟨[], F.encode d (-uP), F.encode d 0, []⟩, List.ofFn c0, List.ofFn eRes.1))) true := by
+    _ = (oracle (BitString m) qW).run [] (c0, [(qW, c0)]) * runHm c0 [(qW, c0)] := by
         rw [hinner]
     _ ≤ _ := by
         conv_rhs => rw [PMF.bind_apply]
-        exact le_tsum (α := ℝ≥0∞) (fun a => ((oracle (BitString m) qW).run [] a) *
-          (((oracle (BitString m) qM).run a.2).bind fun eRes =>
-            PMF.pure (F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
-              ⟨[], F.encode d (-uP), F.encode d 0, []⟩,
-              List.ofFn a.1, List.ofFn eRes.1))) true) (c0, [(qW, c0)])
+        exact le_tsum (α := ℝ≥0∞)
+          (fun a => ((oracle (BitString m) qW).run [] a) * runHm a.1 a.2) (c0, [(qW, c0)])
 
 /-- **Necessity of the challenge-width condition in `warrantEufCma_proxyNativeROMScheme`**: if
 `description` is computable in polynomial time and `1 / 2 ^ width n` is not negligible, then
