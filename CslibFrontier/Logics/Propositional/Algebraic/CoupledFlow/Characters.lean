@@ -81,11 +81,11 @@ variable {L : Board} {D : ℕ} {S : Finset (V L)} {A : Type*} [AddCommGroup A]
 /-- An exponent is supported on the pinned stars and at most D extra stars. -/
 @[expose] public def Local (S : Finset (V L)) (D : ℕ) (a : Flow L A) : Prop :=
   ∃ T : Finset (V L), #T ≤ D ∧
-    ∀ x y, x ∉ S ∪ T → y ∉ S ∪ T → Arc x y → a x y = 0
+    ∀ x y, x ∉ S ∪ T → y ∉ S ∪ T → L.edge x y → a x y = 0
 
 /-- The difference of two frequencies is the gradient of a potential along actual arcs. -/
 @[expose] public def Grad (a b : Flow L A) (p : V L → A) : Prop :=
-  ∀ x y, Arc x y → b x y - a x y = p x - p y
+  ∀ x y, L.edge x y → b x y - a x y = p x - p y
 
 /-- The potential vanishes on more than two thirds of the board. -/
 @[expose] public def Normal (p : V L → A) : Prop :=
@@ -104,13 +104,13 @@ private theorem Grad.symm (hp : Grad a b p) : Grad b a (-p) := by
 
 private theorem Grad.ext (hp : Grad a b p) (hq : Grad a b q) {i : V L}
     (hi : p i = q i) : p = q := by
-  have he (x y : V L) (_ : x ∈ cross ∅) (_ : y ∈ cross ∅) (e : Arc x y) :
+  have he (x y : V L) (_ : x ∈ L.core ∅) (_ : y ∈ L.core ∅) (e : L.edge x y) :
       (p - q) x = (p - q) y := by
     apply sub_eq_zero.mp
     rw [Pi.sub_apply, Pi.sub_apply, sub_sub_sub_comm, ← hp x y e, ← hq x y e, sub_self]
   funext j
   have h := constant (S := ∅) (by simpa using L.pos)
-    (p - q) he (x := j) (y := i) (by simp [cross, L.full]) (by simp [cross, L.full])
+    (p - q) he (x := j) (y := i) (by simp [L.full]) (by simp [L.full])
   exact sub_eq_zero.mp (by simpa [hi] using h)
 
 public theorem normalized (h : Room S D) (ha : Local S D a) (hb : Local S D b)
@@ -121,17 +121,17 @@ public theorem normalized (h : Room S D) (ha : Local S D a) (hb : Local S D b)
   have ht : #T ≤ #S + 2 * D := by
     unfold T
     finset_card
-  have hz := large T (ht.trans_lt h)
-  obtain ⟨i, hi⟩ := card_pos.mp (show 0 < #(cross T) by omega)
-  have he (x y) (hx : x ∈ cross T) (hy : y ∈ cross T) (e : Arc x y) : p x = p y := by
-    have hx' := outside hx
-    have hy' := outside hy
+  have hz : 2 * Fintype.card (V L) < 3 * #(L.core T) := by simpa using L.big T (ht.trans_lt h)
+  obtain ⟨i, hi⟩ := card_pos.mp (show 0 < #(L.core T) by omega)
+  have he (x y) (hx : x ∈ L.core T) (hy : y ∈ L.core T) (e : L.edge x y) : p x = p y := by
+    have hx' := L.away _ _ hx
+    have hy' := L.away _ _ hy
     simp only [T, mem_union, not_or] at hx' hy'
     apply sub_eq_zero.mp
     rw [← hp x y e, au x y (by simp [hx'.1.1, hx'.1.2]) (by simp [hy'.1.1, hy'.1.2]) e,
       bw x y (by simp [hx'.1.1, hx'.2]) (by simp [hy'.1.1, hy'.2]) e, sub_self]
   exact ⟨fun x => p x - p i, fun x y e => by rw [sub_sub_sub_cancel_right, hp x y e],
-    cross T, hz, fun x hx => sub_eq_zero.mpr (constant (ht.trans_lt h) p he hx hi)⟩
+    L.core T, hz, fun x hx => sub_eq_zero.mpr (constant (ht.trans_lt h) p he hx hi)⟩
 
 private theorem cocycle (hp : Grad a b p) (hq : Grad b c q) (hr : Grad a c r)
     (np : Normal p) (nq : Normal q) (nr : Normal r) : p + q = r := by
@@ -243,7 +243,7 @@ private theorem partial_summation {a b x : Flow L R} {p : V L → R} (h : Grad a
   calc
     _ = ∑ i, ∑ j, (p i - p j) * x i j := by
       refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-      by_cases e : Arc i j
+      by_cases e : L.edge i j
       · simp [h i j e]
       · simp [hx i j e]
     _ = _ := by
@@ -254,7 +254,7 @@ private theorem partial_summation {a b x : Flow L R} {p : V L → R} (h : Grad a
 private theorem paths (g : V L) (i : V L) :
     ∃ x : Flow L R, Valid x ∧ div x = pt i 1 - pt g 1 := by
   obtain ⟨x, hx, he⟩ := transfer (S := ∅) (by simpa using L.pos)
-    (i := i) (j := g) (by simp [cross, L.full]) (by simp [cross, L.full]) (1 : R)
+    (i := i) (j := g) (by simp [L.full]) (by simp [L.full]) (1 : R)
   exact ⟨x, fun a b h => hx a b (fun e => h e.2.2), he⟩
 
 private theorem annihilator (g : V L) (a b : Flow L R) :
@@ -345,25 +345,26 @@ variable {L : Board} {D : ℕ} {S T : Finset (V L)} {R K : Type*} [CommRing R] [
 
 /-- Every arc carrying a nonzero frequency is incident to the given vertex set. -/
 @[expose] public def Covers (T : Finset (V L)) (a : Flow L R) :=
-  ∀ x y, x ∉ T → y ∉ T → Arc x y → a x y = 0
+  ∀ x y, x ∉ T → y ∉ T → L.edge x y → a x y = 0
 
 /-- Evaluate an additive character on the potential paired with the demands. -/
 @[expose] public def phase (χ : AddChar R K) (b p : V L → R) := χ (∑ i, p i * b i)
 
 /-- The normalized pair potential vanishes at the chosen defect. -/
-public theorem at_defect (h : Room S D) (ht : #T ≤ D) {g : V L} (hg : g ∈ cross (S ∪ T))
+public theorem at_defect (h : Room S D) (ht : #T ≤ D) {g : V L} (hg : g ∈ L.core (S ∪ T))
     {a c : Flow L R} (ha : Covers (S ∪ T) a) (hc : Covers (S ∪ T) c)
     {p : V L → R} (hp : Grad a c p) (np : Normal p) : p g = 0 := by
   obtain ⟨Z, hz, zp⟩ := np
   have hb : #(S ∪ T) ≤ #S + 2 * D := (card_union_le S T).trans (by omega)
-  have hu := large (S ∪ T) (hb.trans_lt h)
+  have hu : 2 * Fintype.card (V L) < 3 * #(L.core (S ∪ T)) := by
+    simpa using L.big (S ∪ T) (hb.trans_lt h)
   obtain ⟨i, hi⟩ := giant_inter _ _ _ hu hu hz
   simp only [mem_inter] at hi
   refine Eq.trans (constant (hb.trans_lt h) p ?_ hg hi.1.1) (zp i hi.2)
   intro x y hx hy e
   apply sub_eq_zero.mp
-  rw [← hp x y e, ha x y (outside hx) (outside hy) e, hc x y (outside hx) (outside hy) e,
-    sub_self]
+  rw [← hp x y e, ha x y (L.away _ _ hx) (L.away _ _ hy) e,
+    hc x y (L.away _ _ hx) (L.away _ _ hy) e, sub_self]
 
 public theorem corrected {p b : V L → R} {g : V L} (hp : p g = 0)
     {a c x : Flow L R} (he : Grad a c p) (hx : Valid x) (hd : div x = defect b g) :
@@ -378,7 +379,7 @@ variable [Fintype R]
 
 open scoped Classical in
 public theorem cancel (χ : AddChar R K) (hi : Function.Injective χ) (hn : (Fintype.card R : K) ≠ 0)
-    (h : Room S D) (ht : #T ≤ D) {g : V L} (hg : g ∈ cross (S ∪ T))
+    (h : Room S D) (ht : #T ≤ D) {g : V L} (hg : g ∈ L.core (S ∪ T))
     {b : V L → R} {x : Flow L R} (hx : Valid x) (hd : div x = defect b g)
     (w : Flow L R → K)
     (hw : ∀ a c, Local S D a → Local S D c → ∀ p, Grad a c p → Normal p →
@@ -454,7 +455,7 @@ public theorem pin_count (hn : (Fintype.card R : K) ≠ 0) :
 
 open scoped Classical in
 public theorem mass (χ : AddChar R K) (hi : Function.Injective χ)
-    (h : Room S D) (ht : #T ≤ D) {g : V L} (hg : g ∈ cross (S ∪ T))
+    (h : Room S D) (ht : #T ≤ D) {g : V L} (hg : g ∈ L.core (S ∪ T))
     {b : V L → R} {x : Flow L R} (hx : Valid x) (hd : div x = defect b g)
     (w : Flow L R → K)
     (hw : ∀ a c, Local S D a → Local S D c → ∀ p, Grad a c p → Normal p →

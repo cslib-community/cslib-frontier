@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Closure
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
 import CslibFrontier.Foundations.GroupTheory.Perm.FiberCycles
 import Mathlib.Tactic.Linarith
 
@@ -243,16 +244,17 @@ private noncomputable def rep {B : Type} (f : Occ R → B) (v : B) : Option (Col
   Function.extend f (fun i => some (port i 0)) (fun _ => none) v
 
 private theorem recover {B : Type} (f : Occ R → B)
-    (hc : ∀ g : Occ R → ℝ, (∀ i, g (σ i) = g i) → ∀ i j, f i = f j → g i = g j)
+    (hc : ∀ i j, σ.SameCycle i j ↔ f i = f j)
     (x : Column R → ℝ) (hx : ∀ l, (incidentAt (support σ) l).Nonempty →
       ∑ i ∈ incidentAt (support σ) l, x i = 1) (r : R) :
     (rep f (f (r, 0))).elim 0 x + (rep f (f (r, 1))).elim 0 x +
       (rep f (f (r, 2))).elim 0 x = 1 := by
   classical
   have h (u : Occ R) : (rep f (f u)).elim 0 x = x (port u 0) := by
-    have hu : ∃ t, f t = f u := ⟨u, rfl⟩
-    rw [rep, Function.extend, dite_eq_left hu, Option.elim_some]
-    exact hc (fun i => x (port i 0)) (constant_read σ x hx) _ _ hu.choose_spec
+    rw [rep, Function.apply_extend (fun o : Option (Column R) => o.elim 0 x)]
+    exact Function.FactorsThrough.extend_apply (fun a b hab =>
+      ((hc a b).2 hab).apply_eq_of_invariant (s := fun i => x (port i 0))
+        (constant_read σ x hx)) _ u
   rw [h, h, h]
   have he := hx (.inl (r, 0)) (by rw [outer]; simp)
   rw [outer] at he
@@ -297,7 +299,8 @@ public theorem realize {B R : Type} [Fintype R] {L : Board} {k q : ℕ}
         (∀ i, 0 ≤ a i ∧ a i ≤ 1) ∧ (∀ r, a (f r 0) + a (f r 1) + a (f r 2) = 1) ∧
           ∀ r, f r 0 = f r 1 → a (f r 0) = 0 := by
   let v : Occ R → B := fun i => f i.1 i.2
-  obtain ⟨σ, hf, hc⟩ := Equiv.Perm.exists_perm_fibres ℝ v
+  obtain ⟨σ, hc⟩ := Equiv.Perm.exists_perm_fibers v
+  have hf (u : Occ R) : v (σ u) = v u := ((hc _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm
   refine ⟨Column R, Label R, inferInstance, support σ, rep v, ?_, cubic σ,
     ⟨⟨o ∘ v ∘ origin, fun w => reads (b w ∘ v), ?_, ?_⟩⟩, ?_⟩
   · simp only [Column, Bundle, Occ, Aux, Fintype.card_sum, Fintype.card_prod,

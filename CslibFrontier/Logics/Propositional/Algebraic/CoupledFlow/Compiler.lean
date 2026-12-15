@@ -229,9 +229,9 @@ private theorem filteredDiv (v : V L) {x : Flow L (ZMod r)} (hx : Valid x) :
   rw [div, sum_sub_distrib]
   congr 1
   · exact (sum_subset (filter_subset _ _) fun j _ hj =>
-      hx v j (by simpa [Arc] using hj)).symm
+      hx v j (by simpa using hj)).symm
   · exact (sum_subset (filter_subset _ _) fun j _ hj =>
-      hx j v (by simpa [Arc] using hj)).symm
+      hx j v (by simpa using hj)).symm
 
 open scoped Classical in
 /-- A common word length n suffices for both modular layers. -/

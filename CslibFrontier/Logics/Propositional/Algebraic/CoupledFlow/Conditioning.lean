@@ -280,11 +280,14 @@ open Probe
 exclusion sharing with a fresh joint-support test at every width-d probe. -/
 public theorem survives_conditioning {bad : Set (Pattern I (2 * d))} {n : ℕ}
     {g : Pair I (2 * d) → ℤ} (hg : Gram H bad (empty I (2 * d)) n g)
-    (supp : ∀ i, 0 < g (i, i) ↔ i ∉ bad)
     (witness : ∀ i, i ∉ bad → ∃ z, Solves H bad i 1 z ∧
       ∀ j, z (j, j) ≠ 0 → 0 < g (i, j))
     (pass : ∀ a, a ∉ bad → ¬ Reject H bad a) :
     SurvivesConditioning H d ∧ Joint H d := by
+  have supp (i) : 0 < g (i, i) ↔ i ∉ bad := by
+    refine ⟨fun h hi => h.ne' (hg.2.2.2.zero hi), fun hi => ?_⟩
+    obtain ⟨z, hz, hs⟩ := witness i hi
+    exact hs i (by simp [hz.normalize])
   have he : widen (empty I d) ∉ bad := by
     apply (supp _).mp
     change 0 < g (empty I _, empty I _)

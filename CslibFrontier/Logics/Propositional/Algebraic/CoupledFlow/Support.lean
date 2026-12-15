@@ -47,9 +47,19 @@ pattern representatives differing only off their scope. -/
     f i = ∑ b : S → Bool, if matchesOn i (onScope S hs b).bits then f (onScope S hs b) else 0
 
 open scoped Classical in
-/-- Vector and signed-weight formulation of strong SDP+AIP for exact-one rows.
-The vector of the empty assignment has squared norm one. A pinned family
-has total weight one on every scope by marginalizing to the empty pattern. -/
+/-- A local Euclidean-vector and signed-integer-marginal condition at width `d`.
+It is modeled on vector formulations of SDP plus affine integer relaxations but is
+stated directly here; it is not claimed to match a published definition.
+
+The vectors have consistent marginals, the empty pattern has a unit vector, and
+vectors of patterns that disagree on a shared variable are orthogonal. A nonzero
+vector sits on a pattern that satisfies every exact-one row whose variables it
+contains, so rows enter only when `#(incidentAt H l) ≤ d` (for `Cubic` instances,
+when `d ≥ 3`). Nonnegative inner products and consistency on unions wider than `d`
+are not required. Each nonzero vector at `a` carries signed integer weights `w` with
+consistent marginals and total weight one. They are pinned to the indicator of `a`
+only on the scope `a.vars` and vanish where the vectors vanish; they need not
+vanish on patterns incompatible with `a`. -/
 @[expose] public def Strong (H : I → Finset J) (d : ℕ) :=
   ∃ v : Pattern I d → EuclideanSpace ℝ (Pattern I d),
     Marginals v ∧ inner ℝ (v (empty I d)) (v (empty I d)) = 1 ∧

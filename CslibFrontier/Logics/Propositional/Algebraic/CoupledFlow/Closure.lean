@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Tests
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -124,12 +125,10 @@ public theorem empty_of_two_totals {P : Set (I → ℝ)} (k : ℕ) (even : Even 
   intro x hx
   have up := hx.2 W hw (2 * (k + 1)) (2 * k + 1) 0 (by omega) (by push_cast; omega) (by
     intro y hy
-    push_cast
-    linarith [(eq y hy).2.1, idn y hy])
+    cast_linarith [(eq y hy).2.1, idn y hy])
   have dn := hx.2 _ hw.neg (2 * (k + 1)) (-1) (-1) (by omega) (by push_cast; omega) (by
     intro y hy
-    push_cast
-    linarith [(eq y hy).1, idn y hy])
+    cast_linarith [(eq y hy).1, idn y hy])
   norm_num at up dn
   linarith
 

@@ -80,7 +80,7 @@ private theorem unit_weights (h : Room S D) (b : V L → ZMod r) :
 
 open scoped Classical in
 private theorem cross_average (h : Room S D) {T : Finset (V L)} (ht : #T ≤ D)
-    {g : V L} (hg : g ∈ cross (S ∪ T)) {b : V L → ZMod r}
+    {g : V L} (hg : g ∈ L.core (S ∪ T)) {b : V L → ZMod r}
     {x : F} (hx : Valid x) (hd : div x = defect b g)
     (w : F → ℂ) (nw : ∀ a, cstar (w a) * w a = 1)
     (hw : ∀ a c, Local S D a → Local S D c → ∀ p, Grad a c p → Normal p →
@@ -108,7 +108,7 @@ private noncomputable def amp (w f : F → ℂ) (a : F) := transform χ f a * w 
 
 open scoped Classical in
 private theorem gram_entry (h : Room S D) {T : Finset (V L)} (ht : #T ≤ D)
-    {g : V L} (hg : g ∈ cross (S ∪ T)) {b : V L → ZMod r}
+    {g : V L} (hg : g ∈ L.core (S ∪ T)) {b : V L → ZMod r}
     {x : F} (hx : Valid x) (hd : div x = defect b g)
     (w : F → ℂ) (nw : ∀ a, cstar (w a) * w a = 1)
     (hw : ∀ a c, Local S D a → Local S D c → ∀ p, Grad a c p → Normal p →
@@ -247,7 +247,7 @@ public theorem corrected_pairs (h : Room S D) {b : V L → ZMod r} {z : F} (hz :
       (card_union_le _ _).trans (by have := ht i; have := ht j; omega)
     obtain ⟨g, hg⟩ := intact_nonempty (h.union le)
     obtain ⟨x, vx, fx, dx⟩ := repair ((Nat.le_add_right _ _).trans_lt h)
-      hz (c := b) (fun _ _ => rfl) (shrink subset_union_left hg)
+      hz (c := b) (fun _ _ => rfl) (L.mono _ _ subset_union_left hg)
     exact ⟨x, fx, vx, g, hg, dx⟩
   choose x hx using aux
   exact ⟨x, hx⟩
@@ -289,7 +289,7 @@ public theorem same_pins {z x : F} (h : Fixed S z x) : OnPins S (x - z) := by
   rw [onPins_iff]
   intro i j e
   apply h i j
-  exact e.imp (fun hi hc => outside hc hi) (fun hj hc => outside hc hj)
+  exact e.imp (fun hi hc => L.away _ _ hc hi) (fun hj hc => L.away _ _ hc hj)
 
 open scoped Classical in
 public theorem denominator (S : Finset (V L)) (r : ℕ) [NeZero r] :
@@ -373,7 +373,7 @@ public theorem linear_lift (h : Room S D) {b : V L → ZMod r} {z : F} (hz : Nea
   obtain ⟨U, hu, dep, ok⟩ := law
   obtain ⟨g, hg⟩ := intact_nonempty (h.union (U := U) (by omega))
   obtain ⟨a, va, fa, da⟩ := repair ((Nat.le_add_right _ _).trans_lt h)
-    hz (c := b) (fun _ _ => rfl) (shrink subset_union_left hg)
+    hz (c := b) (fun _ _ => rfl) (L.mono _ _ subset_union_left hg)
   let Y := univ.filter fun y : cycles L (ZMod r) => OnPins S (a + y.val - z)
   let v (y : cycles L (ZMod r)) (i : I) : ℤ := if e i (a + y.val) then 1 else 0
   have eq : A (fun i => hits (Event S z (e i)) (x i)) = A (∑ y ∈ Y, v y) := by

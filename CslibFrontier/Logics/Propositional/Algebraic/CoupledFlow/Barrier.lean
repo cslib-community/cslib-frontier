@@ -129,15 +129,15 @@ private def Safe (a : Pattern I d) :=
   ∃ w, Works p sink (owners E.owner a) w ∧ matchesOn a (E.bits w)
 
 private theorem safe_empty : Safe E (empty I d) := by
-  obtain ⟨x, hx⟩ := start (charge p sink 2 (k + 1) ∅) sink
-  obtain ⟨y, hy⟩ := start (charge p sink q k ∅) sink
+  obtain ⟨x, hx⟩ := start (charge p sink 2 (k + 1) ∅)
+  obtain ⟨y, hy⟩ := start (charge p sink q k ∅)
   exact ⟨⟨∅, x, y⟩, by simpa [Works, owners, empty] using And.intro hx hy,
     by simp [matchesOn, empty]⟩
 
 private theorem near_at {A : Type} [AddCommGroup A] {S : Finset (V L)} {b : V L → A} {x}
     (h : Near S b x) {v} (hv : v ∈ S) : div x v = b v := by
   obtain ⟨_, g, hg, he⟩ := h
-  have hn : v ≠ g := fun e => outside hg (e ▸ hv)
+  have hn : v ≠ g := fun e => L.away _ _ hg (e ▸ hv)
   simp [he, defect, pt, hn]
 
 private theorem allowed_of_works {S : Finset (V L)} {F : Set (Pattern I d)}
@@ -175,7 +175,7 @@ private theorem pins_kept {a : Pattern I d} {w w' : State L k q} (ha : matchesOn
   · ext j
     by_cases e : p j = E.owner i
     · have he : j ∈ exposed p (owners E.owner a) :=
-        mem_filter.mpr ⟨mem_univ _, fun hc => outside hc (e.symm ▸ h)⟩
+        mem_filter.mpr ⟨mem_univ _, fun hc => L.away _ _ hc (e.symm ▸ h)⟩
       simp [e, hs j (mem_union_left _ he)]
     · simp [e]
   · intro u v hu
@@ -381,7 +381,6 @@ private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d
     (data : ∀ a, P a → (∃ x, Gram H {i | ¬ P i} a (2 ^ s) x) ∧
       ∃ y, Gram H {i | ¬ P i} a (q ^ s) y) :
     ∃ n G, Gram H {i | ¬ P i} (empty I d) n G ∧
-      (∀ i, 0 < G (i, i) ↔ i ∉ {i | ¬ P i}) ∧
       ∀ a, a ∉ {i | ¬ P i} → ∃ z, Solves H {i | ¬ P i} a 1 z ∧
         ∀ i, z (i, i) ≠ 0 → 0 < G (a, i) := by
   let bad := {i | ¬ P i}
@@ -407,23 +406,12 @@ private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d
       have he : G = ∑ t, M t := by funext u; rw [Finset.sum_apply]
       rw [he, map_sum, sum_smul]
       exact sum_congr rfl fun t _ => ((hm t).2.2.2.forget (Set.Subset.rfl (s := bad))) l
-  refine ⟨_, G, hg, ?_, ?_⟩
-  · intro i
-    constructor
-    · intro h hi
-      exact h.ne' (hg.2.2.2.zero hi)
-    · intro h
-      let t : ix := (⟨i, Classical.byContradiction h⟩, false)
-      exact pos t _ (by
-        change M t (t.1.val, t.1.val) ≠ 0
-        rw [(hm t).2.2.2.normalize]
-        exact_mod_cast (hm t).1.ne')
-  · intro a ha
-    let i : Subtype P := ⟨a, Classical.byContradiction ha⟩
-    obtain ⟨z, hz, hz'⟩ := combine odd (hx i).2.2.2 (hy i).2.2.2
-    refine ⟨z, hz, fun j hj => ?_⟩
-    have ne : z (a, j) ≠ 0 := (hz.anchor j) ▸ hj
-    exact (hz' _ ne).elim (pos (i, false) _) (pos (i, true) _)
+  refine ⟨_, G, hg, fun a ha => ?_⟩
+  let i : Subtype P := ⟨a, Classical.byContradiction ha⟩
+  obtain ⟨z, hz, hz'⟩ := combine odd (hx i).2.2.2 (hy i).2.2.2
+  refine ⟨z, hz, fun j hj => ?_⟩
+  have ne : z (a, j) ≠ 0 := (hz.anchor j) ▸ hj
+  exact (hz' _ ne).elim (pos (i, false) _) (pos (i, true) _)
 
 private theorem passes (odd : Odd q) (bin : Nonempty (Model L 2 H F a))
     (other : Nonempty (Model L q H F a)) : ¬ Reject H F a := by
@@ -454,28 +442,27 @@ public theorem board_barrier {d : ℕ} {L : Board}
     (E : Encoding (view p sink (48 * d + 1)) H) :
     SurvivesConditioning H d ∧ Joint H d := by
   have hk : 0 < 48 * d := by
-    have h := L.big ∅ (by simpa using L.pos)
-    rw [L.full, card_univ, Fintype.card_fin] at h
+    have := sink.isLt
     omega
   have hq : 48 * d < 48 * d + 1 := by omega
   have hl : 5 * (2 * d) < L.cap := by omega
   have ho : Odd (48 * d + 1) := ⟨24 * d, by omega⟩
   have he (S : Finset (V L)) (hs : #S ≤ 2 * d) : #(exposed p S) ≤ 48 * d := by
-    have le : #(exposed p S) ≤ #(univ \ cross S) := by
+    have le : #(exposed p S) ≤ #(univ \ L.core S) := by
       exact card_le_card_of_injOn p
         (fun i hi => mem_sdiff.mpr ⟨mem_univ _, (mem_filter.mp hi).2⟩) hp.injOn
     rw [card_sdiff_of_subset (subset_univ _), card_univ] at le
-    have h := large S (by omega)
-    simp only [V, Fintype.card_fin, hn] at le h
+    have h := L.big S (by omega)
+    simp only [Fintype.card_fin, hn] at le h
     omega
   let bad := {i : Pattern I (2 * d) | ¬ Safe E i}
   have models (a : Pattern I (2 * d)) (ha : Safe E a) :=
     conditioned_models E hk hq hl he (F := bad) (fun _ h => h) ha
   have data (a : Pattern I (2 * d)) (ha : Safe E a) :=
     And.intro (moment_model (models a ha).1.some) (moment_model (models a ha).2.some)
-  obtain ⟨n, G, hg, supp, signed⟩ :=
+  obtain ⟨n, G, hg, signed⟩ :=
     joint_of_witnesses (s := power L) (safe_empty E) ho data
-  apply survives_conditioning hg supp signed
+  apply survives_conditioning hg signed
   intro a ha
   obtain ⟨b, u⟩ := models a (Classical.byContradiction ha)
   exact passes ho b u

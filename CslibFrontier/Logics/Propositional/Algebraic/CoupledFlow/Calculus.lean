@@ -200,7 +200,7 @@ private theorem pc_lower_bound (hi : Function.Injective χ) (hn : (Fintype.card 
     (F : List (MvPolynomial ι K))
     (laws : ∀ p ∈ F, p.totalDegree ≤ D → ∃ T : Finset (V L), #T ≤ D ∧
       Depends T (fun x => eval (fun v => u v x) p) ∧
-      ∃ g ∈ cross (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
+      ∃ g ∈ L.core (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
         eval (fun v => u v x) p = 0) :
     ¬ PC.RefutableInDegree F D := by
   obtain ⟨w, nw, pw, sw⟩ := phase_rule h (phase χ b)
@@ -241,7 +241,7 @@ private theorem pc_lower_bound (hi : Function.Injective χ) (hn : (Fintype.card 
   · intro p hp hd
     obtain ⟨T, ht, he, g, hg, law⟩ := laws p hp hd
     obtain ⟨x, hx, dx⟩ := route (S := ∅) (b := b) (by simpa using L.pos)
-      (by simp [cross, L.full]) (g := g) (by simp [cross, L.full])
+      (by simp [L.full]) (g := g) (by simp [L.full])
     have vx : Valid x := fun i j e => hx i j (fun a => e a.2.2)
     funext j
     refine cancel χ hi hn h ht hg vx dx w pw (C p) (supported χ hi (subst_local u he)) ?_ j
@@ -299,7 +299,7 @@ private theorem extend_pc (e : K →+* E) {F : List (MvPolynomial ι K)}
     (u : ι → Flow L (ZMod r) → K) (F : List (MvPolynomial ι K)) :=
   ∀ p ∈ F, ∃ T : Finset (V L), #T ≤ D ∧
     Depends T (fun x => eval (fun v => u v x) p) ∧
-    ∃ g ∈ cross (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
+    ∃ g ∈ L.core (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
       eval (fun v => u v x) p = 0
 
 public theorem over_field {r : ℕ} [NeZero r] (hr : (r : K) ≠ 0)

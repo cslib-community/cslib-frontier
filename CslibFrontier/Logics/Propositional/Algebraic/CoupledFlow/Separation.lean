@@ -8,21 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Closure
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Conditioning
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Support
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Barrier
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Compiler
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Ports
-import Mathlib.Tactic.Ring
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Sparse
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Barrier
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Support
+import Mathlib.Tactic.Ring
 
 /-!
 # Low rank versus local exclusion sharing
 
-The raw incidence equations of the same regular exact-cover instance
-support a two-round semantic cutting-planes refutation and survive
-arbitrarily many rounds of bounded-width local exclusions.
+The raw incidence equations of the same regular exact-cover instance are
+emptied by at most two rounds of the semantic Chvátal–Gomory closure and
+survive arbitrarily many rounds of bounded-width local exclusions.
+
+The closure `roundCG` acts on sets of real points: it intersects a set with the
+rounded halfspaces of all valid rational bounds on integral linear forms. It is not
+the syntactic derivation system `CuttingPlanes.InCGRound`, and the theorem does not
+show that one round leaves the relaxation nonempty, so the rank is at most two.
 
 ## Main results
 
@@ -128,11 +134,15 @@ private theorem compiler (size : L.size = 96 * d)
   · simpa only [Nat.cast_ofNat] using ha'
   · simpa only [Nat.cast_add, Nat.cast_one, Nat.cast_mul, Nat.cast_ofNat] using hb'
 
-/-- Original separation on distinct triples. Two rounds of semantic CG
-cuts refute the incidence relaxation. Even with the additional conditioned
-joint-support test, the tests can exchange excluded width-d patterns for
-arbitrarily many rounds without refuting it. For d ≥ 3 the scopes of the
-vector formulation include every row. The count includes padding rows. -/
+/-- Original separation on distinct triples. At most two rounds of the semantic
+Chvátal–Gomory closure `roundCG` over `ℝ` empty the incidence relaxation; this is
+not a derivation in `CuttingPlanes.InCGRound`. Even with the additional conditioned
+joint-support test, the tests can exchange excluded width-`d` patterns for
+arbitrarily many rounds without refuting it. Every row has three variables. The
+pair scopes of `SurvivesConditioning` and `Joint` have width `2 * d`, so at `d = 1`
+they contain no complete row and from `d = 2` on they contain every row. The scopes
+of `Strong` have width `d` and contain every row only for `d ≥ 3`. The count
+includes padding rows. -/
 public theorem coupled_flow_barrier (d : ℕ) (hd : 0 < d) :
     ∃ (I J : Type) (_ : Fintype I) (H : I → Finset J),
       Fintype.card I = 39 * (6000000 * d * (Nat.log 2 (2 * (48 * d + 1)) + 2) + 96 * d) ∧

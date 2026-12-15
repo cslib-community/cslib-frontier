@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Closure
+public import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 
 /-!

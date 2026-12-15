@@ -330,19 +330,18 @@ variable {R : Type*} [CommRing R]
 open scoped Classical in
 /-- A sum over the functions that are constant on the fibres. -/
 private theorem sum_invariant [Fintype V] [DecidableEq V] {v : N → V} (hv : Function.Surjective v)
-    {σ : Equiv.Perm N}
-    (h1 : ∀ n, v (σ n) = v n)
-    (h2 : ∀ s : N → Bool, (∀ n, s (σ n) = s n) → ∀ n m, v n = v m → s n = s m)
+    {σ : Equiv.Perm N} (hσ : ∀ n m, σ.SameCycle n m ↔ v n = v m)
     (Φ : (N → Bool) → R) :
     ∑ s : N → Bool, (if ∀ n, s (σ n) = s n then Φ s else 0) =
       ∑ x : V → Bool, Φ fun n => x (v n) := by
+  have h1 (n : N) : v (σ n) = v n := ((hσ _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm
   rw [← Finset.sum_filter]
   symm
   refine Finset.sum_nbij (fun x n => x (v n)) (fun _ _ => by simp [h1])
     (fun _ _ _ _ e => hv.injective_comp_right e) (fun s hs => ?_) fun _ _ => rfl
   simp only [mem_coe, mem_filter, mem_univ, true_and] at hs
   exact ⟨fun y => s (Function.surjInv hv y), mem_coe.mpr (mem_univ _),
-    funext fun n => h2 s hs _ _ (Function.surjInv_eq hv _)⟩
+    funext fun n => ((hσ _ _).2 (Function.surjInv_eq hv _)).apply_eq_of_invariant hs⟩
 
 /-- A sum over two families of bits is a permanent. -/
 private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] [DecidableEq K]
@@ -353,12 +352,13 @@ private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] 
       (gridMatrix h σ ρ W).permanent =
         ∑ x : V → Bool, ∑ r : K → Bool, ∏ n, W n (x (v n)) (r (w n)) := by
   classical
-  obtain ⟨σ, s1, s2⟩ := Equiv.Perm.exists_perm_fibres Bool v
-  obtain ⟨ρ, r1, r2⟩ := Equiv.Perm.exists_perm_fibres Bool w
-  refine ⟨σ, ρ, r1, fun h hh W => ?_⟩
+  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_perm_fibers v
+  obtain ⟨ρ, hρ⟩ := Equiv.Perm.exists_perm_fibers w
+  refine ⟨σ, ρ, fun n => ((hρ _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm,
+    fun h hh W => ?_⟩
   rw [gridMatrix_permanent h hh]
-  simp_rw [ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, sum_invariant hw r1 r2]
-  exact sum_invariant hv s1 s2 _
+  simp_rw [ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, sum_invariant hw hρ]
+  exact sum_invariant hv hσ _
 
 end Fibres
 
