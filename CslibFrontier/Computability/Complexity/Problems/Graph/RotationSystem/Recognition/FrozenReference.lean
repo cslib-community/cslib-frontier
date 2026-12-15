@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceStar
 public import Mathlib.Topology.Homeomorph.Defs
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 import Mathlib.Topology.Order.IntermediateValue

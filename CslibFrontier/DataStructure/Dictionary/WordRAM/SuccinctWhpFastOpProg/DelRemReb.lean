@@ -48,14 +48,6 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-private theorem realizes_readHdrConst {ε : Type} [WordEncoding ε] {f : ε → ℕ}
-    (wBase : Wire f) (hdrOff : ℕ) :
-    Realizes .exact (fun e => readHdrProg (f e, hdrOff)) WordEncoding.encode WordEncoding.encode
-      (fun w e _ => Fits w hdrOff ∧ Fits w (f e + hdrOff)) (fun _ _ => 0) :=
-  ((Realizes.bind₀ (Wire.pureConst (ε := ε) hdrOff)
-    (((wBase.comp Wire.fst).prod Wire.snd).realizes realizes_readHdr)).congr
-      (fun _ => rfl)).consequence (fun _ _ _ _ _ h => ⟨h.1, h.2⟩) (fun _ _ => le_rfl)
-
 private def delRemRebCond (loc_del st_del rebAct rebCur oldEp : ℕ) : ℕ :=
   if rebAct = 1 ∧ loc_del < rebCur ∧ (st_del = 1 ∨ st_del = 2 + oldEp) then 1 else 0
 
@@ -150,7 +142,7 @@ theorem realizes_delRemRebGen :
   let E8 := ((E5 × ℕ) × HashRt) × ℕ
   let wD8 : Wire (fun p : E8 => p.1.1.1.1.1.1.1.1) :=
     wD5.comp (Wire.fst.comp (Wire.fst.comp Wire.fst))
-  let hPos := Realizes.bind₀ (realizes_readHdrConst (wBase.comp wD5) hdrRebCandSalt)
+  let hPos := Realizes.bind₀ (realizes_readHdr_const (wBase.comp wD5) hdrRebCandSalt)
     (Realizes.bind₀ ((wWpBase.comp (wD5.comp (Wire.fst (α := E5) (β := ℕ)))).realizes
         realizes_mkHashRtGen)
       (Realizes.bind₀ (((Wire.snd.prod (Wire.snd.comp (Wire.fst (α := E5 × ℕ) (β := HashRt)))).prod
@@ -161,7 +153,7 @@ theorem realizes_delRemRebGen :
           ((((wCpBase.comp (wD8.comp (Wire.fst (α := E8) (β := ℕ)))).prod Wire.snd).prod
             (Wire.snd.comp (Wire.fst (α := E8) (β := ℕ)))).realizes realizes_btreeDeleteGen))))
   let hRaw := (Realizes.bind₀ ((wCpBase.prod wB).realizes realizes_readRebActiveBGen)
-    (Realizes.bind₀ (realizes_readHdrConst (wBase.comp (Wire.fst (α := D) (β := ℕ)))
+    (Realizes.bind₀ (realizes_readHdr_const (wBase.comp (Wire.fst (α := D) (β := ℕ)))
         hdrRebScanCursor)
       (Realizes.bind₀ ((wBase.comp wD2).realizes realizes_readOldEp)
         (Realizes.bind₀ (wCond.realizes realizes_delRemRebCond)
@@ -219,7 +211,7 @@ theorem realizes_delRemRebGen :
       fpOfSaltOptRtProg_spec (salt := s.mem (base + hdrRebCandSalt)) (kv := u_val) henv hseed
         (s := s)
     obtain ⟨hrs_st, hrs_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
-    have hfp_lt := fpOfSaltOpt_lt c U n_max (s.mem (base + hdrRebCandSalt)) u_val θ.2
+    have hfp_lt := fpOfSaltOpt_lt c U n_max (s.mem (base + hdrRebCandSalt)) u_val θ.fp
     have hps : ∀ {α : Type} (x : α) (st : Memory.State),
         (Memory.spec 0).clientState st (pure x) = st := fun _ _ => rfl
     simp only [hps, hst_cs, hres_cs, hmh_st, hmh_res, hfp_st, hfp_res, hrs_st, hrs_res]
@@ -252,7 +244,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
         fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
         fs.rebCollision = 0)
     let slices3 := fastDeleteRebuildSlice n_max b loc_del st_del
-      (fpOfSalt c U n_max θ.2 fs.rebCandSalt u) fs rebActiveB fs.slices
+      (fpOfSalt c U n_max θ.fp fs.rebCandSalt u) fs rebActiveB fs.slices
     memoryCost prog s ≤ hashEvalCostWhp c + 290 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ { fs with slices := slices3 } s s' := by
@@ -309,11 +301,11 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
     obtain ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ :=
       fpOfSaltOptRtProg_spec (salt := fs.rebCandSalt) (kv := u.val) henv hseed (s := s)
     simp only [u.isLt, ↓reduceDIte] at hfp_res
-    change _ = fpOfSalt c U n_max θ.2 fs.rebCandSalt u at hfp_res
+    change _ = fpOfSalt c U n_max θ.fp fs.rebCandSalt u at hfp_res
     obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
     obtain ⟨hbd_mc, hbd_vp, hbd_step⟩ :=
       btreeDeleteGenProg_fastStep henv hrIdx hins_r hseed hrep hv_r
-        (fpOfSalt_lt θ.2 fs.rebCandSalt u) (s := s)
+        (fpOfSalt_lt θ.fp fs.rebCandSalt u) (s := s)
     refine (hprefix (cRest := hashEvalCostWhp c + 279) ?_ (by omega)).elim le_rfl hbd_step
     rw [ite_eq_left (hcond_iff.mpr hcond)]
     exact .mono (.bind ⟨hst_cs, hres_cs, hmc_cs.le, hvp_cs⟩ <|
@@ -415,7 +407,7 @@ theorem delRemReadInfoGenProg_spec {c U V w n_max base b loc_del : ℕ}
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
       (fs.locState b loc_del,
-       (fpReducedKey c U n_max θ.2 u, fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)) ∧
+       (fpReducedKey c U n_max θ.fp u, fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)) ∧
     memoryCost prog s ≤ hashEvalCostWhp c + 5 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hth := henv.2.2.2.1
@@ -432,11 +424,11 @@ theorem delRemReadInfoGenProg_spec {c U V w n_max base b loc_del : ℕ}
   obtain ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ :=
     fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u.val) henv hseed (s := s)
   simp only [u.isLt, ↓reduceDIte] at hrk_res hfp_res
-  change _ = fpOfSalt c U n_max θ.2 (fs.bktSalt b) u at hfp_res
+  change _ = fpOfSalt c U n_max θ.fp (fs.bktSalt b) u at hfp_res
   suffices h : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (delRemReadInfoGenProg ((((mkWhpParams c U V w n_max, base), b), loc_del), u.val)) s
       (fs.locState b loc_del,
-        (fpReducedKey c U n_max θ.2 u, fpOfSalt c U n_max θ.2 (fs.bktSalt b) u))
+        (fpReducedKey c U n_max θ.fp u, fpOfSalt c U n_max θ.fp (fs.bktSalt b) u))
       (hashEvalCostWhp c + 5) from
     ⟨h.clientState_eq, h.clientResult_eq, h.memoryCost_le, h.validProg⟩
   unfold delRemReadInfoGenProg

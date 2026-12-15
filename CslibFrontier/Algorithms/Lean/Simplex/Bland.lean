@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Simplex.Dictionary
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Algebra.Module.Pi
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Powerset
@@ -344,17 +345,6 @@ theorem BlandPivot.card_basis {D' : Dictionary ι K} (h : D.BlandPivot D') :
   obtain ⟨r, s, rfl, ⟨hs, -⟩, hr, -⟩ := h.exists_pivot
   exact D.card_pivot_basis hr hs
 
-/-- A discrete intermediate value property. -/
-private theorem exists_flip {P : ℕ → Prop} {a b : ℕ} (hab : a ≤ b) (ha : P a) (hb : ¬P b) :
-    ∃ k, a ≤ k ∧ k < b ∧ P k ∧ ¬P (k + 1) := by
-  induction b, hab using Nat.le_induction with
-  | base => exact absurd ha hb
-  | succ b hab ih =>
-    by_cases hPb : P b
-    · exact ⟨b, hab, Nat.lt_succ_self b, hPb, hb⟩
-    · obtain ⟨k, hak, hkb, hk, hk'⟩ := ih hPb
-      exact ⟨k, hak, hkb.trans (Nat.lt_succ_self b), hk, hk'⟩
-
 /-- **Bland's rule does not cycle** ([Bland1977]; [Chvatal1983], Chapter 3): along any sequence
 of Bland pivots from a feasible dictionary, no basis repeats. -/
 theorem basis_ne_of_blandPivot {E : ℕ → Dictionary ι K} {n : ℕ} (hE0 : (E 0).Feasible)
@@ -418,15 +408,15 @@ theorem basis_ne_of_blandPivot {E : ℕ → Dictionary ι K} {n : ℕ} (hE0 : (E
     obtain ⟨k₀, hik₀, hk₀j, l₀, hil₀, hl₀j, hk₀, hl₀⟩ := (hFmem t).1 htF
     by_cases hti : t ∈ (E i).basis
     · obtain ⟨p, hip, hpl, hp, hp'⟩ :=
-        exists_flip (P := fun k => t ∈ (E k).basis) hil₀ hti hl₀
+        Nat.exists_and_not_succ (P := fun k => t ∈ (E k).basis) hil₀ hti hl₀
       obtain ⟨q, hlq, hqj, hq, hq'⟩ :=
-        exists_flip (P := fun k => t ∉ (E k).basis) hl₀j hl₀ (not_not.2 (hB ▸ hti))
-      exact ⟨p, q, hip, by omega, by omega, hqj, hp, hp', hq, not_not.1 hq'⟩
+        Nat.exists_not_and_succ (P := fun k => t ∈ (E k).basis) hl₀j hl₀ (hB ▸ hti)
+      exact ⟨p, q, hip, by omega, by omega, hqj, hp, hp', hq, hq'⟩
     · obtain ⟨q, hiq, hqk, hq, hq'⟩ :=
-        exists_flip (P := fun k => t ∉ (E k).basis) hik₀ hti (not_not.2 hk₀)
+        Nat.exists_not_and_succ (P := fun k => t ∈ (E k).basis) hik₀ hti hk₀
       obtain ⟨p, hkp, hpj, hp, hp'⟩ :=
-        exists_flip (P := fun k => t ∈ (E k).basis) hk₀j hk₀ (hB ▸ hti)
-      exact ⟨p, q, by omega, hpj, hiq, by omega, hp, hp', hq, not_not.1 hq'⟩
+        Nat.exists_and_not_succ (P := fun k => t ∈ (E k).basis) hk₀j hk₀ (hB ▸ hti)
+      exact ⟨p, q, by omega, hpj, hiq, by omega, hp, hp', hq, hq'⟩
   -- at step `p`, `s` enters and `t` leaves
   obtain ⟨r, s, hEp, ⟨hs, hcs, -⟩, hr, har, hmin, htie⟩ := (hE p (by omega)).exists_pivot
   rw [hEp, mem_pivot_basis] at htp'

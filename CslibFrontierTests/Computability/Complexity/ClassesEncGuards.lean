@@ -9,7 +9,6 @@ module
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
-import all CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.PolyTime
 import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding
 import all CslibFrontier.Computability.Complexity.Classes.FPAUS.FPRAS
 import all CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.HardTruthTable
@@ -25,18 +24,6 @@ with their former nested `encProd` tuple encodings.
 -/
 
 set_option linter.privateModule false
-namespace Cslib.Complexity.PrivateCoinCollapse
-
-open Turing.MultiTapeTM
-
-example {α : Type} (enc : α ↪ List Bool) (ctx : MsgCtx α) (m2 : List Bool) :
-    encDecCtx α enc ⟨ctx, m2⟩ = encProd (encMsgCtx α enc) encBits (ctx, m2) := rfl
-
-example {α : Type} (enc : α ↪ List Bool) (d : DecCtx α) (a' : ℕ) :
-    encDecIdx α enc ⟨d, a'⟩ = encProd (encDecCtx α enc) encUnary (d, a') := rfl
-
-end Cslib.Complexity.PrivateCoinCollapse
-
 namespace CslibFrontierTests.Computability.Complexity.Classes.BPP.BinaryFieldDecodingEnc
 
 open Cslib.BinaryField Cslib.Complexity Turing.MultiTapeTM

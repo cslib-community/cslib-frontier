@@ -26,18 +26,25 @@ Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per Key* ([LiLiang
   sentinel key embeddings into `Fin paddedUniv`.
 * `TreeSchedule.childNodeEquiv`, `TreeSchedule.parentNode`, `TreeSchedule.ancestorAt`,
   `TreeSchedule.InSubtree`: forest node indexing, ancestor projections, and subtree membership.
-* `TreeSchedule.SeedAssignment`: per-node hash seed assignment `g_u` across `0 ≤ ℓ ≤ depth`, with
-  bijections `levelCoordEquiv` and `stepCoordEquiv`.
+* `TreeSchedule.LevelCoord`, `TreeSchedule.SeedAssignment`: level-`ℓ` routed `(node, id, quot)`
+  coordinates and per-node hash seed assignments `g_u` across `0 ≤ ℓ ≤ depth`, with bijections
+  `levelCoordEquiv` and `stepCoordEquiv`.
 
 ## Main results
 
 * `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`,
   `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: ancestor-only dependence of routed
   primitive IDs and active key sets at level `ℓ` (`Section 5.5`).
-* `TreeSchedule.SeedAssignment.card_activeAt_one_eq_bucketLoad`: level-`1` active key counts equal
-  root-router bucket loads.
+* `TreeSchedule.SeedAssignment.activeAt_erase`,
+  `TreeSchedule.SeedAssignment.activeAt_insert`: exact characterizations of `activeAt` under
+  single-key `erase` and `insert`.
+* `TreeSchedule.SeedAssignment.card_activeAt_one_eq_bucketLoad`,
+  `TreeSchedule.SeedAssignment.card_activeAt_succ_succ_eq_bucketLoad`: level-`1` and
+  level-`k + 2` active key counts equal parent-router bucket loads.
 * `TreeSchedule.SeedAssignment.ancestorsGood_of_subtree_and_base`: strict-ancestor goodness inside
   a subtree given subtree-local goodness and agreement with a good base assignment outside.
+* `TreeSchedule.SeedAssignment.injOn_primCoordAt_of_ancestorsGood`: injectivity of primary
+  coordinates under strict-ancestor goodness, without top-level cardinality bounds.
 * `TreeSchedule.SeedAssignment.card_primSetAt_bounds_of_ancestorsGood`: routed primitive-ID set
   cardinality bounds `[nLow ℓ, nHigh ℓ]` from strict-ancestor goodness.
 * `TreeSchedule.SeedAssignment.load_bounds_of_allGoodSeeds`,
@@ -322,15 +329,20 @@ theorem inSubtree_step_iff {ℓ j : ℕ} (u : Fin (P.numNodes ℓ)) (v : Fin (P.
 abbrev PrimCoord (ℓ : ℕ) : Type :=
   Fin (P.numNodes ℓ) × P.PrimId ℓ
 
-/-- Level-`ℓ` routed `(node, compressedId, quotient)` coordinate (`1 ≤ ℓ ≤ depth`). -/
-abbrev LevelCoord (ℓ : ℕ) : Type :=
-  Fin (P.numNodes ℓ) × Fin (2 ^ P.idBits ℓ) × Fin (P.quotUniv ℓ)
-/-- Node component of `c : P.LevelCoord ℓ`. -/
-abbrev LevelCoord.node {P : TreeSchedule} {ℓ : ℕ} (c : P.LevelCoord ℓ) : Fin (P.numNodes ℓ) := c.1
-/-- Compressed-ID component of `c : P.LevelCoord ℓ`. -/
-abbrev LevelCoord.id {P : TreeSchedule} {ℓ : ℕ} (c : P.LevelCoord ℓ) : Fin (2 ^ P.idBits ℓ) := c.2.1
-/-- Quotient component of `c : P.LevelCoord ℓ`. -/
-abbrev LevelCoord.quot {P : TreeSchedule} {ℓ : ℕ} (c : P.LevelCoord ℓ) : Fin (P.quotUniv ℓ) := c.2.2
+/-- Level-`ℓ` routed `(node, id, quot)` coordinate (`1 ≤ ℓ ≤ depth`). -/
+@[ext]
+structure LevelCoord (P : TreeSchedule) (ℓ : ℕ) : Type where
+  /-- Node index at level `ℓ`. -/
+  node : Fin (P.numNodes ℓ)
+  /-- Compressed-ID component at level `ℓ`. -/
+  id : Fin (2 ^ P.idBits ℓ)
+  /-- Quotient component at level `ℓ`. -/
+  quot : Fin (P.quotUniv ℓ)
+
+/-- Equality of routed level coordinates is decidable. -/
+instance {P : TreeSchedule} {ℓ : ℕ} : DecidableEq (P.LevelCoord ℓ) := fun a b =>
+  decidable_of_iff (a.node = b.node ∧ a.id = b.id ∧ a.quot = b.quot)
+    ⟨fun ⟨hn, hi, hq⟩ => LevelCoord.ext hn hi hq, fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
 
 /-- Full-forest hash seed assignment storing `g_u : P.NodeSeed ℓ` at every node `0 ≤ ℓ ≤ depth`. -/
 @[ext] structure SeedAssignment (P : TreeSchedule) where
@@ -394,17 +406,22 @@ theorem primZeroToOneEquiv_snd (seeds : P.SeedAssignment) (p : P.PrimCoord 0) :
 /-- Level-1 ID compression bijection `PrimCoord 1 ≃ LevelCoord 1`. -/
 noncomputable def primOneToCoordOneEquiv (seeds : P.SeedAssignment) :
     P.PrimCoord 1 ≃ P.LevelCoord 1 :=
-  fiberPermEquiv (fun u₁ => FeistelPerm.idCompressorPerm (P.idBits 1) (P.idCompRightUniv 1)
-    (P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) u₁)))
+  (fiberPermEquiv (fun u₁ => FeistelPerm.idCompressorPerm (P.idBits 1) (P.idCompRightUniv 1)
+    (P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) u₁)))).trans
+    { toFun := fun (u, i, q) => ⟨u, i, q⟩
+      invFun := fun c => (c.node, c.id, c.quot)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 theorem primOneToCoordOneEquiv_apply (seeds : P.SeedAssignment) (p : P.PrimCoord 1) :
     seeds.primOneToCoordOneEquiv p =
-      (p.1, FeistelPerm.feistelPair
+      let iq := FeistelPerm.feistelPair
         (FeistelPerm.idCompressorRound (P.idBits 1) (P.idCompRightUniv 1)
-          (P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) p.1))) p.2) := by
-  change fiberPermEquiv (fun u₁ => FeistelPerm.idCompressorPerm (P.idBits 1) (P.idCompRightUniv 1)
-    (P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) u₁))) p = _
-  rw [fiberPermEquiv_apply, FeistelPerm.idCompressorPerm_apply]
+          (P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) p.1))) p.2
+      ⟨p.1, iq.1, iq.2⟩ := by
+  unfold primOneToCoordOneEquiv
+  simp only [Equiv.trans_apply, Equiv.coe_fn_mk, fiberPermEquiv_apply,
+    FeistelPerm.idCompressorPerm_apply]
 
 /-- Full level-1 coordinate bijection `Fin P.paddedUniv ≃ P.LevelCoord 1`. -/
 noncomputable def levelOneCoordEquiv (seeds : P.SeedAssignment) :
@@ -524,17 +541,17 @@ theorem val_quotMergeEquiv {m : ℕ} (h1 : 1 ≤ m) (q : Fin (P.quotUniv m))
 noncomputable def stepCoordEquiv (seeds : P.SeedAssignment) {m : ℕ} (h1 : 1 ≤ m)
     (hm : m < P.depth) :
     P.LevelCoord m ≃ P.LevelCoord (m + 1) where
-  toFun := fun (u_m, id_m, q_m) =>
+  toFun := fun ⟨u_m, id_m, q_m⟩ =>
     let prim_next := seeds.routeIdToPrimEquiv h1 hm (u_m, id_m)
     let ⟨u_next, id_next, rem_m⟩ := seeds.primSuccToIdRemEquiv h1 hm prim_next
-    (u_next, id_next, quotMergeEquiv h1 (q_m, rem_m))
-  invFun := fun (u_next, id_next, q_next) =>
+    ⟨u_next, id_next, quotMergeEquiv h1 (q_m, rem_m)⟩
+  invFun := fun ⟨u_next, id_next, q_next⟩ =>
     let qr := (quotMergeEquiv (P := P) h1).symm q_next
     let prim_next := (seeds.primSuccToIdRemEquiv h1 hm).symm (u_next, id_next, qr.2)
     let uid := (seeds.routeIdToPrimEquiv h1 hm).symm prim_next
-    (uid.1, uid.2, qr.1)
-  left_inv := fun (u_m, id_m, q_m) => by simp [Prod.mk.eta]
-  right_inv := fun (u_next, id_next, q_next) => by
+    ⟨uid.1, uid.2, qr.1⟩
+  left_inv := fun ⟨u_m, id_m, q_m⟩ => by simp [Prod.mk.eta]
+  right_inv := fun ⟨u_next, id_next, q_next⟩ => by
     rcases hqr : (quotMergeEquiv (P := P) h1).symm q_next with ⟨q_m, rem_m⟩
     have hq_eq : quotMergeEquiv (P := P) h1 (q_m, rem_m) = q_next := by
       rw [← hqr, Equiv.apply_symm_apply]
@@ -545,7 +562,7 @@ noncomputable def stepCoordEquiv (seeds : P.SeedAssignment) {m : ℕ} (h1 : 1 �
     seeds.stepCoordEquiv h1 hm c =
       let prim_next := seeds.routeIdToPrimEquiv h1 hm (c.node, c.id)
       let ⟨u_next, id_next, rem_m⟩ := seeds.primSuccToIdRemEquiv h1 hm prim_next
-      (u_next, id_next, quotMergeEquiv h1 (c.quot, rem_m)) := by rfl
+      ⟨u_next, id_next, quotMergeEquiv h1 (c.quot, rem_m)⟩ := by rfl
 
 /-- Multi-level coordinate bijection `Fin P.paddedUniv ≃ P.LevelCoord ℓ` for `1 ≤ ℓ ≤ depth`. -/
 noncomputable def levelCoordEquiv (seeds : P.SeedAssignment) :
@@ -597,8 +614,8 @@ noncomputable def primCoordAt (seeds : P.SeedAssignment) :
     (hℓ : ℓ ≤ P.depth) (x : Fin P.paddedUniv) : Fin (P.quotUniv ℓ) :=
   (seeds.levelCoordEquiv ℓ h1 hℓ x).quot
 
-theorem levelCoordEquiv_fst (seeds : P.SeedAssignment) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
-    (x : Fin P.paddedUniv) : (seeds.levelCoordEquiv ℓ h1 hℓ x).1 = seeds.nodeAt ℓ hℓ x := by
+theorem levelCoordEquiv_node (seeds : P.SeedAssignment) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
+    (x : Fin P.paddedUniv) : (seeds.levelCoordEquiv ℓ h1 hℓ x).node = seeds.nodeAt ℓ hℓ x := by
   rcases ℓ with _ | _ | _ <;> [omega; rfl; rfl]
 
 theorem idAt_succ_eq_idCompressorHead (seeds : P.SeedAssignment) {k : ℕ} (hk : k + 1 ≤ P.depth)
@@ -630,12 +647,12 @@ theorem parentNode_nodeAt (seeds : P.SeedAssignment) {ℓ : ℕ} (hℓ : ℓ + 1
   | zero =>
     exact Subsingleton.elim _ _
   | succ m =>
-    have hc : (seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x).1 =
-        seeds.nodeAt (m + 1) (by omega) x := seeds.levelCoordEquiv_fst (by omega) (by omega) x
+    have hc : (seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x).node =
+        seeds.nodeAt (m + 1) (by omega) x := seeds.levelCoordEquiv_node (by omega) (by omega) x
     change P.parentNode (m + 1)
       (seeds.routeIdToPrimEquiv (by omega) (by omega)
-        ((seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x).1,
-          (seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x).2.1)).1 =
+        ((seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x).node,
+          (seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x).id)).1 =
       seeds.nodeAt (m + 1) (by omega) x
     dsimp only [routeIdToPrimEquiv, fiberPermEquiv]
     simp [hc]
@@ -678,6 +695,32 @@ theorem activeAt_zero (seeds : P.SeedAssignment) (S : Finset (Fin P.paddedUniv))
   ext x
   simp only [mem_activeAt_iff, and_iff_left_iff_imp]
   exact fun _ => Subsingleton.elim _ _
+
+/-- Erasing `z` from `S` erases `z` from every node's active set at level `ℓ`. -/
+theorem activeAt_erase (seeds : P.SeedAssignment) (S : Finset (Fin P.paddedUniv))
+    (z : Fin P.paddedUniv) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
+    seeds.activeAt (S.erase z) ℓ hℓ u = (seeds.activeAt S ℓ hℓ u).erase z := by
+  rw [activeAt, activeAt, filter_erase]
+
+/-- Inserting `x` into `S` inserts `x` into `(nodeAt ℓ hℓ x)`'s active set and leaves every other
+node's active set at level `ℓ` unchanged. -/
+theorem activeAt_insert (seeds : P.SeedAssignment) (S : Finset (Fin P.paddedUniv))
+    (x : Fin P.paddedUniv) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
+    seeds.activeAt (insert x S) ℓ hℓ u =
+      if u = seeds.nodeAt ℓ hℓ x then insert x (seeds.activeAt S ℓ hℓ u)
+      else seeds.activeAt S ℓ hℓ u := by
+  by_cases hu : u = seeds.nodeAt ℓ hℓ x
+  · subst hu
+    rw [ite_eq_left rfl]
+    ext y
+    simp only [mem_activeAt_iff, mem_insert]
+    exact ⟨fun ⟨h, hn⟩ => h.elim Or.inl (fun hy => Or.inr ⟨hy, hn⟩),
+      fun h => h.elim (fun hy => ⟨Or.inl hy, hy ▸ rfl⟩) (fun ⟨hy, hn⟩ => ⟨Or.inr hy, hn⟩)⟩
+  · rw [ite_eq_right hu]
+    ext y
+    simp only [mem_activeAt_iff, mem_insert]
+    exact ⟨fun ⟨h, hn⟩ => ⟨h.resolve_left (fun heq => hu (heq ▸ hn).symm), hn⟩,
+      fun ⟨hy, hn⟩ => ⟨Or.inr hy, hn⟩⟩
 
 /-- A key routed through `(ℓ₀, u₀)` cannot be routed to any node `(j, w)` outside
 `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path. -/
@@ -758,13 +801,13 @@ theorem primCoordAt_congr_ancestors {s₁ s₂ : P.SeedAssignment} {ℓ : ℕ} (
             b.idAt (k + 1) (by omega) (by omega) x := by
           rw [a.idAt_succ_eq_idCompressorHead (by omega) x,
             b.idAt_succ_eq_idCompressorHead (by omega) x, hna, hnb, hsab, hpab]
-        have hc1_a := a.levelCoordEquiv_fst (by omega : 1 ≤ k + 1) (by omega) x
-        have hc1_b := b.levelCoordEquiv_fst (by omega : 1 ≤ k + 1) (by omega) x
+        have hc1_a := a.levelCoordEquiv_node (by omega : 1 ≤ k + 1) (by omega) x
+        have hc1_b := b.levelCoordEquiv_node (by omega : 1 ≤ k + 1) (by omega) x
         change a.routeIdToPrimEquiv (by omega) (by omega)
-            ((a.levelCoordEquiv (k + 1) (by omega) (by omega) x).1,
+            ((a.levelCoordEquiv (k + 1) (by omega) (by omega) x).node,
               a.idAt (k + 1) (by omega) (by omega) x) =
           b.routeIdToPrimEquiv (by omega) (by omega)
-            ((b.levelCoordEquiv (k + 1) (by omega) (by omega) x).1,
+            ((b.levelCoordEquiv (k + 1) (by omega) (by omega) x).node,
               b.idAt (k + 1) (by omega) (by omega) x)
         rw [hc1_a, hc1_b, hna, hnb, hid_ab]
         exact routeIdToPrimEquiv_congr _ _ _ hsab
@@ -818,14 +861,10 @@ theorem levelCoordEquiv_congr_ancestors {s₁ s₂ : P.SeedAssignment} {ℓ : �
     | zero =>
       have hprim := (primCoordAt_congr_ancestors hℓ u (fun j hj => hanc j hj.le) x).2 hnx
       have hs1 : s₁.seed 1 hℓ u = s₂.seed 1 hℓ u := by simpa using hanc 1 le_rfl
-      have hn2 : s₂.nodeAt 1 hℓ x = u := by
-        dsimp only [nodeAt] at hnx ⊢; rw [← hprim, hnx]
-      simp only [levelCoordEquiv, levelOneCoordEquiv, primOneToCoordOneEquiv, Equiv.trans_apply]
-      change (s₁.nodeAt 1 hℓ x, FeistelPerm.idCompressorPerm (P.idBits 1) (P.idCompRightUniv 1)
-          (P.idSeedOfNodeSeed (s₁.seed 1 hℓ (s₁.nodeAt 1 hℓ x))) (s₁.primCoordAt 1 hℓ x).2) =
-        (s₂.nodeAt 1 hℓ x, FeistelPerm.idCompressorPerm (P.idBits 1) (P.idCompRightUniv 1)
-          (P.idSeedOfNodeSeed (s₂.seed 1 hℓ (s₂.nodeAt 1 hℓ x))) (s₂.primCoordAt 1 hℓ x).2)
-      rw [hnx, hn2, hs1, hprim]
+      change s₁.primOneToCoordOneEquiv (s₁.primCoordAt 1 hℓ x) =
+        s₂.primOneToCoordOneEquiv (s₂.primCoordAt 1 hℓ x)
+      rw [primOneToCoordOneEquiv_apply, primOneToCoordOneEquiv_apply, ← hprim,
+        show (s₁.primCoordAt 1 hℓ x).1 = u from hnx, hs1]
     | succ k =>
       have hm_lt : k + 1 < P.depth := by omega
       let u_m := P.parentNode (k + 1) u
@@ -846,14 +885,16 @@ theorem levelCoordEquiv_congr_ancestors {s₁ s₂ : P.SeedAssignment} {ℓ : �
         ((s₂.levelCoordEquiv (k + 1) (by omega) hm_lt.le).trans
           (s₂.stepCoordEquiv (by omega) hm_lt)) x
       simp only [Equiv.trans_apply, stepCoordEquiv_apply]
-      have hqm : (s₁.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).2.2 =
-          (s₂.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).2.2 := by rw [heq_m]
-      change (let ir := s₁.primSuccToIdRemEquiv (by omega) hm_lt (s₁.primCoordAt (k + 2) hℓ x);
-          (ir.1, ir.2.1, quotMergeEquiv (by omega)
-            ((s₁.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).2.2, ir.2.2))) =
-        (let ir := s₂.primSuccToIdRemEquiv (by omega) hm_lt (s₂.primCoordAt (k + 2) hℓ x);
-          (ir.1, ir.2.1, quotMergeEquiv (by omega)
-            ((s₂.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).2.2, ir.2.2)))
+      have hqm : (s₁.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).quot =
+          (s₂.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).quot := by rw [heq_m]
+      change (let ⟨u_next, id_next, rem_m⟩ :=
+            s₁.primSuccToIdRemEquiv (by omega) hm_lt (s₁.primCoordAt (k + 2) hℓ x);
+          LevelCoord.mk u_next id_next (quotMergeEquiv (by omega)
+            ((s₁.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).quot, rem_m))) =
+        (let ⟨u_next, id_next, rem_m⟩ :=
+            s₂.primSuccToIdRemEquiv (by omega) hm_lt (s₂.primCoordAt (k + 2) hℓ x);
+          LevelCoord.mk u_next id_next (quotMergeEquiv (by omega)
+            ((s₂.levelCoordEquiv (k + 1) (by omega) hm_lt.le x).quot, rem_m)))
       rw [hqm]
       unfold primSuccToIdRemEquiv
       simp only [Equiv.trans_apply, fiberPermEquiv_apply, Equiv.prodCongr_apply, Prod.map_fst,
@@ -937,48 +978,54 @@ theorem card_activeAt_one_eq_bucketLoad (seeds : P.SeedAssignment)
   dsimp only [FeistelPerm.bucketLoad, primSetAt]
   rw [Finset.filter_image]
 
-private theorem card_activeAt_succ_succ_eq_bucketLoad (seeds : P.SeedAssignment)
+/-- At level `k + 2 ≤ depth`, when level-`k + 1` IDs on `activeAt S (k + 1)` are injective,
+the number of active keys routed to child `childNodeEquiv (k + 1) (u_m, b)` equals the bucket
+load at branch `b` on the bit-aligned compressed IDs. -/
+theorem card_activeAt_succ_succ_eq_bucketLoad (seeds : P.SeedAssignment)
     (S : Finset (Fin P.paddedUniv)) {k : ℕ} (hℓ : k + 2 ≤ P.depth)
-    (u_next : Fin (P.numNodes (k + 2)))
-    (hinj_id : Set.InjOn (seeds.idAt (k + 1) (Nat.succ_pos k) (by omega))
-      (seeds.activeAt S (k + 1) (by omega) (P.parentNode (k + 1) u_next)))
-    {hlt_m : k + 1 < P.depth}
+    (u_m : Fin (P.numNodes (k + 1))) (b : Fin (2 ^ P.branchBits (k + 1)))
+    (hinj_id : Set.InjOn (seeds.idAt (k + 1) (Nat.succ_pos k) (Nat.le_of_succ_le hℓ))
+      (seeds.activeAt S (k + 1) (Nat.le_of_succ_le hℓ) u_m))
     {idS_m : FeistelPerm.IdCompressorSeed (P.idBits (k + 1)) (P.idCompRightUniv (k + 1))}
     {r_m : P.RouterSeed (k + 1)}
-    (hsm : seeds.seed (k + 1) hlt_m.le (P.parentNode (k + 1) u_next) = .inner hlt_m idS_m r_m)
+    (hsm : seeds.seed (k + 1) (Nat.le_of_succ_le hℓ) u_m = .inner hℓ idS_m r_m)
     (hsL : P.branchBits (k + 1) ≤ P.idBits (k + 1)) :
-    let S_id := ((seeds.primSetAt S (k + 1) hlt_m.le (P.parentNode (k + 1) u_next)).image
+    let S_id := ((seeds.primSetAt S (k + 1) (Nat.le_of_succ_le hℓ) u_m).image
       (FeistelPerm.idCompressorHead (P.idBits (k + 1)) (P.idCompRightUniv (k + 1)) idS_m)).map
       (FeistelPerm.bitDomainEquiv (s := P.branchBits (k + 1)) (L := P.idBits (k + 1))
         hsL).toEmbedding
-    #(seeds.activeAt S (k + 2) hℓ u_next) =
-      FeistelPerm.bucketLoad (P.routerRound (k + 1) r_m) S_id (P.childBranch (k + 1) u_next) := by
+    #(seeds.activeAt S (k + 2) hℓ (P.childNodeEquiv (k + 1) (u_m, b))) =
+      FeistelPerm.bucketLoad (P.routerRound (k + 1) r_m) S_id b := by
   intro S_id
-  let u_m := P.parentNode (k + 1) u_next
+  let u_next := P.childNodeEquiv (k + 1) (u_m, b)
   let f_emb : Fin P.paddedUniv →
       Fin (2 ^ P.branchBits (k + 1)) × Fin (P.routerRightUniv (k + 1)) :=
-    fun x => FeistelPerm.bitDomainEquiv hsL (seeds.idAt (k + 1) (Nat.succ_pos k) hlt_m.le x)
-  have hf_inj : Set.InjOn f_emb (seeds.activeAt S (k + 1) hlt_m.le u_m) := fun x hx y hy h =>
-    hinj_id hx hy ((FeistelPerm.bitDomainEquiv hsL).injective h)
-  have hSid_eq : S_id = (seeds.activeAt S (k + 1) hlt_m.le u_m).image f_emb := by
-    simp only [S_id, u_m, primSetAt, Finset.map_eq_image, Finset.image_image]
+    fun x =>
+      FeistelPerm.bitDomainEquiv hsL (seeds.idAt (k + 1) (Nat.succ_pos k) (Nat.le_of_succ_le hℓ) x)
+  have hf_inj : Set.InjOn f_emb (seeds.activeAt S (k + 1) (Nat.le_of_succ_le hℓ) u_m) :=
+    fun x hx y hy h => hinj_id hx hy ((FeistelPerm.bitDomainEquiv hsL).injective h)
+  have hSid_eq :
+      S_id = (seeds.activeAt S (k + 1) (Nat.le_of_succ_le hℓ) u_m).image f_emb := by
+    simp only [S_id, primSetAt, Finset.map_eq_image, Finset.image_image]
     refine Finset.image_congr fun x hx => ?_
-    have hnx : seeds.nodeAt (k + 1) hlt_m.le x = P.parentNode (k + 1) u_next :=
-      (mem_activeAt_iff.mp hx).2
+    have hnx : seeds.nodeAt (k + 1) (Nat.le_of_succ_le hℓ) x = u_m := (mem_activeAt_iff.mp hx).2
     simp only [Function.comp_apply, Equiv.toEmbedding_apply, f_emb]
-    rw [seeds.idAt_succ_eq_idCompressorHead hlt_m.le x, hnx, hsm]
+    rw [seeds.idAt_succ_eq_idCompressorHead (Nat.le_of_succ_le hℓ) x, hnx, hsm]
     rfl
   have hset_eq : seeds.activeAt S (k + 2) hℓ u_next =
-      (seeds.activeAt S (k + 1) hlt_m.le u_m).filter fun x =>
-        FeistelPerm.feistelHead (P.routerRound (k + 1) r_m) (f_emb x) =
-          P.childBranch (k + 1) u_next :=
-    seeds.activeAt_succ_eq_filter hℓ u_next _ fun x hpm => by
-      change (seeds.routeIdToPrimEquiv (Nat.succ_pos k) hlt_m
-          ((seeds.levelCoordEquiv (k + 1) (Nat.succ_pos k) hlt_m.le x).1,
-            seeds.idAt (k + 1) (Nat.succ_pos k) hlt_m.le x)).1 = _
-      rw [seeds.routeIdToPrimEquiv_fst (Nat.succ_pos k) hlt_m hsL rfl,
-        seeds.levelCoordEquiv_fst (Nat.succ_pos k) hlt_m.le x, hpm, hsm]
+      (seeds.activeAt S (k + 1) (Nat.le_of_succ_le hℓ) u_m).filter fun x =>
+        FeistelPerm.feistelHead (P.routerRound (k + 1) r_m) (f_emb x) = b := by
+    have hfilt := seeds.activeAt_succ_eq_filter (S := S) hℓ u_next
+        (fun x => FeistelPerm.feistelHead (P.routerRound (k + 1) r_m) (f_emb x)) fun x hpm => by
+      rw [P.parentNode_childNodeEquiv] at hpm
+      change (seeds.routeIdToPrimEquiv (Nat.succ_pos k) hℓ
+          ((seeds.levelCoordEquiv (k + 1) (Nat.succ_pos k) (Nat.le_of_succ_le hℓ) x).node,
+            seeds.idAt (k + 1) (Nat.succ_pos k) (Nat.le_of_succ_le hℓ) x)).1 = _
+      rw [seeds.routeIdToPrimEquiv_fst (Nat.succ_pos k) hℓ hsL rfl,
+        seeds.levelCoordEquiv_node (Nat.succ_pos k) (Nat.le_of_succ_le hℓ) x, hpm, hsm,
+        P.parentNode_childNodeEquiv]
       rfl
+    rwa [P.parentNode_childNodeEquiv, P.childBranch_childNodeEquiv] at hfilt
   rw [hset_eq, ← card_image_of_injOn (hf_inj.mono (filter_subset _ _))]
   dsimp only [FeistelPerm.bucketLoad]
   rw [hSid_eq, Finset.filter_image]
@@ -1012,43 +1059,51 @@ theorem ancestorsGood_of_subtree_and_base {s base : P.SeedAssignment}
       htr]
     exact hanc₀ j hjlt
 
-/-- Ancestor-local routing invariants at `(ℓ, u)`: whenever `#S ∈ [nLow 0, nHigh 0]` and every
-strict ancestor `j < ℓ` of `u` satisfies `IsGoodNodeSeed`, `(primCoordAt ℓ hℓ ·).2` is injective on
-`activeAt S ℓ hℓ u`, `nLow ℓ ≤ #(activeAt S ℓ hℓ u) ≤ nHigh ℓ`, and (if `u`'s seed is good) `idAt ℓ`
-is injective on `activeAt S ℓ hℓ u`. -/
-theorem ancestorsGood_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.paddedUniv)}
-    (hcard0 : P.nLow 0 ≤ #S ∧ #S ≤ P.nHigh 0) :
+/-- Unpacks strict-ancestor goodness at `(m + 1, u)` into strict-ancestor goodness and node
+goodness at `(m, parentNode m u)`. -/
+private theorem ancestorsGood_parent (seeds : P.SeedAssignment) (S : Finset (Fin P.paddedUniv))
+    {m : ℕ} (hℓ : m + 1 ≤ P.depth) (u : Fin (P.numNodes (m + 1)))
+    (hanc : ∀ (j : ℕ) (hj : j < m + 1),
+      P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u))
+        (seeds.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le u))) :
+    (∀ (j : ℕ) (hj : j < m),
+      P.IsGoodNodeSeed j
+        (seeds.seed j (hj.le.trans (Nat.le_of_succ_le hℓ)) (P.ancestorAt hj.le (P.parentNode m u)))
+        (seeds.primSetAt S j (hj.le.trans (Nat.le_of_succ_le hℓ))
+          (P.ancestorAt hj.le (P.parentNode m u)))) ∧
+    P.IsGoodNodeSeed m (seeds.seed m (Nat.le_of_succ_le hℓ) (P.parentNode m u))
+      (seeds.primSetAt S m (Nat.le_of_succ_le hℓ) (P.parentNode m u)) := by
+  refine ⟨fun j hj => ?_, ?_⟩
+  · rw [show P.ancestorAt hj.le (P.parentNode m u) = P.ancestorAt (Nat.le_succ_of_le hj.le) u from
+      (P.ancestorAt_succ hj.le u).symm]
+    exact hanc j (Nat.lt_succ_of_lt hj)
+  · have heq : P.parentNode m u = P.ancestorAt (Nat.le_succ m) u := by
+      rw [P.ancestorAt_succ le_rfl, P.ancestorAt_refl]
+    rw [heq]
+    exact hanc m (Nat.lt_succ_self m)
+
+/-- Ancestor-local injectivity of primary coordinates and (when `u`'s seed is good) level-`ℓ`
+compressed IDs, independent of top-level set cardinality `#S`. -/
+private theorem ancestorsGood_inj_aux (seeds : P.SeedAssignment) (S : Finset (Fin P.paddedUniv)) :
     ∀ (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)),
       (∀ (j : ℕ) (hj : j < ℓ),
         P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u))
           (seeds.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le u))) →
       Set.InjOn (fun x => (seeds.primCoordAt ℓ hℓ x).2) (seeds.activeAt S ℓ hℓ u) ∧
-      (P.nLow ℓ ≤ #(seeds.activeAt S ℓ hℓ u) ∧ #(seeds.activeAt S ℓ hℓ u) ≤ P.nHigh ℓ) ∧
       (P.IsGoodNodeSeed ℓ (seeds.seed ℓ hℓ u) (seeds.primSetAt S ℓ hℓ u) →
         ∀ h1 : 1 ≤ ℓ, Set.InjOn (seeds.idAt ℓ h1 hℓ) (seeds.activeAt S ℓ hℓ u)) := by
   intro ℓ
   induction ℓ with
   | zero =>
     intro hℓ u₀ _
-    have hinj0 : Set.InjOn (fun x => (seeds.primCoordAt 0 hℓ x).2) (seeds.activeAt S 0 hℓ u₀) :=
-      fun x _ y _ hxy => P.paddedToPrimZeroEquiv.injective (Prod.ext (Subsingleton.elim _ _) hxy)
-    exact ⟨hinj0, by rw [seeds.activeAt_zero S u₀]; exact hcard0, fun _ h1 => False.elim (by omega)⟩
+    exact ⟨fun x _ y _ hxy =>
+        P.paddedToPrimZeroEquiv.injective (Prod.ext (Subsingleton.elim _ _) hxy),
+      fun _ h1 => False.elim (by omega)⟩
   | succ m ih =>
     intro hℓ u_next hanc
     let u_m := P.parentNode m u_next
-    have hanc_m : ∀ (j : ℕ) (hj : j < m),
-        P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans (by omega)) (P.ancestorAt hj.le u_m))
-          (seeds.primSetAt S j (hj.le.trans (by omega)) (P.ancestorAt hj.le u_m)) := fun j hj => by
-      rw [show P.ancestorAt hj.le u_m = P.ancestorAt (Nat.le_succ_of_le hj.le) u_next from
-        (P.ancestorAt_succ hj.le u_next).symm]
-      exact hanc j (Nat.lt_succ_of_lt hj)
-    have hgm : P.IsGoodNodeSeed m (seeds.seed m (by omega) u_m)
-        (seeds.primSetAt S m (by omega) u_m) := by
-      have heq : u_m = P.ancestorAt (Nat.le_succ m) u_next := by
-        rw [P.ancestorAt_succ le_rfl, P.ancestorAt_refl]
-      rw [heq]; exact hanc m (Nat.lt_succ_self m)
-    obtain ⟨_, _, hinj_id_m_imp⟩ := ih (by omega) u_m hanc_m
-    have hinj_id_m_opt := hinj_id_m_imp hgm
+    obtain ⟨hanc_m, hgm⟩ := seeds.ancestorsGood_parent S hℓ u_next hanc
+    have hinj_id_m_opt := (ih (by omega) u_m hanc_m).2 hgm
     cases m with
     | zero =>
       have hinj1 : Set.InjOn (fun x => (seeds.primCoordAt 1 hℓ x).2)
@@ -1058,11 +1113,7 @@ theorem ancestorsGood_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.p
         have hny : (seeds.primCoordAt 1 hℓ y).1 = u_next := (mem_activeAt_iff.mp hy).2
         exact (P.paddedToPrimZeroEquiv.trans seeds.primZeroToOneEquiv).injective
           (Prod.ext (hnx.trans hny.symm) hxy)
-      rcases hs0 : seeds.seed 0 (Nat.zero_le _) u_m with ⟨r₀⟩
-      rw [hs0] at hgm
-      exact ⟨hinj1,
-        (seeds.card_activeAt_one_eq_bucketLoad S u_next hs0).symm ▸ hgm (P.childBranch 0 u_next),
-        fun hg1 _ => seeds.injOn_idAt_succ_of_good (k := 0) hℓ hinj1 hg1⟩
+      exact ⟨hinj1, fun hg1 _ => seeds.injOn_idAt_succ_of_good (k := 0) hℓ hinj1 hg1⟩
     | succ k =>
       have h1_m : 1 ≤ k + 1 := Nat.succ_pos k
       have hlt_m : k + 1 < P.depth := by omega
@@ -1080,14 +1131,61 @@ theorem ancestorsGood_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.p
           hanc_eq ▸ seeds.activeAt_subset_ancestor (Nat.le_succ (k + 1)) hℓ u_next hy
         exact hinj_id_m hx_m hy_m (congrArg Prod.snd
           ((seeds.routeIdToPrimEquiv h1_m hlt_m).injective (Prod.ext (hnx.trans hny.symm) hxy)))
+      exact ⟨hinj_prim_next,
+        fun hg_next _ => seeds.injOn_idAt_succ_of_good (k := k + 1) hℓ hinj_prim_next hg_next⟩
+
+/-- Whenever every strict ancestor `j < ℓ` of `u` has a good seed on `S` (without requiring
+`#S ∈ [nLow 0, nHigh 0]`), `(primCoordAt ℓ hℓ ·).2` is injective on `activeAt S ℓ hℓ u`. -/
+theorem injOn_primCoordAt_of_ancestorsGood (seeds : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
+    (hanc : ∀ (j : ℕ) (hj : j < ℓ),
+      P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u))
+        (seeds.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le u))) :
+    Set.InjOn (fun x => (seeds.primCoordAt ℓ hℓ x).2) (seeds.activeAt S ℓ hℓ u) :=
+  (seeds.ancestorsGood_inj_aux S ℓ hℓ u hanc).1
+
+/-- Ancestor-local routing invariants at `(ℓ, u)`: whenever `#S ∈ [nLow 0, nHigh 0]` and every
+strict ancestor `j < ℓ` of `u` satisfies `IsGoodNodeSeed`, `(primCoordAt ℓ hℓ ·).2` is injective on
+`activeAt S ℓ hℓ u`, `nLow ℓ ≤ #(activeAt S ℓ hℓ u) ≤ nHigh ℓ`, and (if `u`'s seed is good) `idAt ℓ`
+is injective on `activeAt S ℓ hℓ u`. -/
+theorem ancestorsGood_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.paddedUniv)}
+    (hcard0 : P.nLow 0 ≤ #S ∧ #S ≤ P.nHigh 0) :
+    ∀ (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)),
+      (∀ (j : ℕ) (hj : j < ℓ),
+        P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u))
+          (seeds.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le u))) →
+      Set.InjOn (fun x => (seeds.primCoordAt ℓ hℓ x).2) (seeds.activeAt S ℓ hℓ u) ∧
+      (P.nLow ℓ ≤ #(seeds.activeAt S ℓ hℓ u) ∧ #(seeds.activeAt S ℓ hℓ u) ≤ P.nHigh ℓ) ∧
+      (P.IsGoodNodeSeed ℓ (seeds.seed ℓ hℓ u) (seeds.primSetAt S ℓ hℓ u) →
+        ∀ h1 : 1 ≤ ℓ, Set.InjOn (seeds.idAt ℓ h1 hℓ) (seeds.activeAt S ℓ hℓ u)) := by
+  intro ℓ hℓ u hanc
+  obtain ⟨hinj_prim, hinj_id⟩ := seeds.ancestorsGood_inj_aux S ℓ hℓ u hanc
+  refine ⟨hinj_prim, ?_, hinj_id⟩
+  cases ℓ with
+  | zero =>
+    rw [seeds.activeAt_zero S u]
+    exact hcard0
+  | succ m =>
+    let u_m := P.parentNode m u
+    obtain ⟨hanc_m, hgm⟩ := seeds.ancestorsGood_parent S hℓ u hanc
+    cases m with
+    | zero =>
+      rcases hs0 : seeds.seed 0 (Nat.zero_le _) u_m with ⟨r₀⟩
+      rw [hs0] at hgm
+      exact (seeds.card_activeAt_one_eq_bucketLoad S u hs0).symm ▸ hgm (P.childBranch 0 u)
+    | succ k =>
+      have hlt_m : k + 1 < P.depth := by omega
+      have hinj_id_m := (seeds.ancestorsGood_inj_aux S (k + 1) hlt_m.le u_m hanc_m).2 hgm
+        (Nat.succ_pos k)
       rcases hsm : seeds.seed (k + 1) hlt_m.le u_m with _ | ⟨_, idS_m, r_m⟩ | ⟨hge, _⟩
       · rw [hsm] at hgm
         have hsL : P.branchBits (k + 1) ≤ P.idBits (k + 1) := by
-          have := P.idBits_step_le (k + 1) h1_m hlt_m; omega
-        exact ⟨hinj_prim_next,
-          (seeds.card_activeAt_succ_succ_eq_bucketLoad S hℓ u_next hinj_id_m hsm hsL).symm ▸
-            hgm.2 (P.childBranch (k + 1) u_next),
-          fun hg_next _ => seeds.injOn_idAt_succ_of_good (k := k + 1) hℓ hinj_prim_next hg_next⟩
+          have := P.idBits_step_le (k + 1) (Nat.succ_pos k) hlt_m
+          omega
+        have hcard := seeds.card_activeAt_succ_succ_eq_bucketLoad S hℓ u_m (P.childBranch (k + 1) u)
+          hinj_id_m hsm hsL
+        rw [P.childNodeEquiv_parent_branch] at hcard
+        exact hcard.symm ▸ hgm.2 (P.childBranch (k + 1) u)
       · exact False.elim (hge hlt_m)
 
 /-- Whenever `#S ∈ [nLow 0, nHigh 0]` and every strict ancestor `j < ℓ` of `u` has a good seed on
@@ -1151,21 +1249,18 @@ theorem allGoodSeeds_erase_iff (seeds : P.SeedAssignment) {S : Finset (Fin P.pad
       P.nLow 0 ≤ #(S.erase z) ∧
       ∀ (j : ℕ) (_hj1 : 1 ≤ j) (hj : j ≤ P.depth),
         P.nLow j < #(seeds.activeAt S j hj (seeds.nodeAt j hj z)) := by
-  have hact_erase : ∀ {j : ℕ} (hj : j ≤ P.depth) (w : Fin (P.numNodes j)),
-      seeds.activeAt (S.erase z) j hj w = (seeds.activeAt S j hj w).erase z := fun _ _ => by
-    rw [activeAt, activeAt, filter_erase]
   constructor
   · intro hgood'
     refine ⟨hgood'.1.1, fun j _ hj => ?_⟩
     have hlo := (seeds.load_bounds_of_allGoodSeeds hgood' hj (seeds.nodeAt j hj z)).1
-    rw [hact_erase hj] at hlo
+    rw [seeds.activeAt_erase] at hlo
     exact hlo.trans_lt (card_erase_lt_of_mem (mem_activeAt_iff.mpr ⟨hz, rfl⟩))
   · rintro ⟨hlo0, hgt⟩
     have hload_erase : ∀ {j : ℕ} (_hj1 : 1 ≤ j) (hj : j ≤ P.depth) (w : Fin (P.numNodes j)),
         P.nLow j ≤ #(seeds.activeAt (S.erase z) j hj w) ∧
         #(seeds.activeAt (S.erase z) j hj w) ≤ P.nHigh j := fun {j} hj1 hj w => by
       have hb := seeds.load_bounds_of_allGoodSeeds hgood hj w
-      rw [hact_erase hj]
+      rw [seeds.activeAt_erase]
       refine ⟨?_, (card_erase_le ..).trans hb.2⟩
       by_cases hw : w = seeds.nodeAt j hj z
       · subst hw
@@ -1177,7 +1272,7 @@ theorem allGoodSeeds_erase_iff (seeds : P.SeedAssignment) {S : Finset (Fin P.pad
     refine ⟨⟨hlo0, (card_erase_le ..).trans hgood.1.2⟩, fun ℓ hℓ u => ?_⟩
     have hg := hgood.2 ℓ hℓ u
     have hsub : seeds.primSetAt (S.erase z) ℓ hℓ u ⊆ seeds.primSetAt S ℓ hℓ u :=
-      image_subset_image (hact_erase hℓ u ▸ erase_subset _ _)
+      image_subset_image (seeds.activeAt_erase S z hℓ u ▸ erase_subset _ _)
     cases ℓ with
     | zero =>
       rcases hs0 : seeds.seed 0 hℓ u with ⟨r₀⟩
@@ -1192,19 +1287,20 @@ theorem allGoodSeeds_erase_iff (seeds : P.SeedAssignment) {S : Finset (Fin P.pad
       rcases hsk : seeds.seed (k + 1) hℓ u with _ | ⟨hlt, idS, r⟩ | ⟨hge, idS⟩
       · rw [hsk] at hg
         refine ⟨hg.1.mono (Finset.coe_subset.mpr hsub), fun b => ?_⟩
-        let u_next := P.childNodeEquiv (k + 1) (u, b)
         have hsL : P.branchBits (k + 1) ≤ P.idBits (k + 1) := by
-          have := P.idBits_step_le (k + 1) (Nat.succ_pos k) hlt; omega
+          have := P.idBits_step_le (k + 1) (Nat.succ_pos k) hlt
+          omega
         have hinj_erase : Set.InjOn (seeds.idAt (k + 1) (Nat.succ_pos k) hlt.le)
-            (seeds.activeAt (S.erase z) (k + 1) hlt.le (P.parentNode (k + 1) u_next)) := by
-          rw [P.parentNode_childNodeEquiv, hact_erase hlt.le]
+            (seeds.activeAt (S.erase z) (k + 1) hlt.le u) := by
+          rw [seeds.activeAt_erase]
           exact (seeds.injOn_idAt_activeAt hgood (Nat.succ_pos k) hlt.le u).mono
             (Finset.coe_subset.mpr (erase_subset _ _))
-        have hcard := seeds.card_activeAt_succ_succ_eq_bucketLoad (S.erase z) hlt u_next
-          hinj_erase (by rwa [P.parentNode_childNodeEquiv]) hsL
-        rw [P.parentNode_childNodeEquiv, P.childBranch_childNodeEquiv] at hcard
+        have hcard := seeds.card_activeAt_succ_succ_eq_bucketLoad (S.erase z) hlt u b
+          hinj_erase hsk hsL
         dsimp only
-        exact hcard ▸ hload_erase (by omega) hlt u_next
+        dsimp only at hcard
+        rw [← hcard]
+        exact hload_erase (by omega) hlt (P.childNodeEquiv (k + 1) (u, b))
       · rw [hsk] at hg
         exact hg.mono (Finset.coe_subset.mpr hsub)
 

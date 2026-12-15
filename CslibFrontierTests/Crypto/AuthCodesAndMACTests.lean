@@ -15,10 +15,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.MAC.Concrete
 import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.FiniteChildTable
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 import CslibFrontier.Crypto.Primitives.AuthCodes
 import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds
@@ -630,12 +629,32 @@ example :
 
 -- The word predictor takes the first response at the candidate nonce and abstains at a fresh one.
 example :
-    let log : List ((List Bool × List Bool) × List Bool) :=
-      [(([true], [false]), [false]), (([false], [false]), [true])]
-    noncePredictWord 1 1 (([true], [false]), [true]) log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
-      noncePredictWord 1 1 (([], [true]), [true]) log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
+    let log : List NonceTaggedMessage :=
+      [⟨⟨[true], [false]⟩, [false]⟩, ⟨⟨[false], [false]⟩, [true]⟩]
+    noncePredictWord 1 1 ⟨⟨[true], [false]⟩, [true]⟩ log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
+      noncePredictWord 1 1 ⟨⟨[], [true]⟩, [true]⟩ log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
 
 /-! ### Computational `NonceMACScheme` and `MACScheme` Carter–Wegman tests -/
+
+-- Exact wire-layout preservation for `encNonceMessage` and `encNonceTaggedMessage`.
+example (m : NonceMessage) :
+    encNonceMessage m = encProd encBits encBits (m.msg, m.nonce) := rfl
+
+example (x : NonceTaggedMessage) :
+    encNonceTaggedMessage x =
+      encProd (encProd encBits encBits) encBits ((x.msg, x.nonce), x.tag) := rfl
+
+-- `DecidableEq NonceTaggedMessage` and `encNonceTaggedMessage` distinguish changes in each field.
+example :
+    let base : NonceTaggedMessage := ⟨⟨[false], [true]⟩, [false, true]⟩
+    let diffMsg : NonceTaggedMessage := ⟨⟨[true], [true]⟩, [false, true]⟩
+    let diffNonce : NonceTaggedMessage := ⟨⟨[false], [false]⟩, [false, true]⟩
+    let diffTag : NonceTaggedMessage := ⟨⟨[false], [true]⟩, [true, false]⟩
+    base ≠ diffMsg ∧ base ≠ diffNonce ∧ base ≠ diffTag ∧
+      encNonceTaggedMessage base ≠ encNonceTaggedMessage diffMsg ∧
+      encNonceTaggedMessage base ≠ encNonceTaggedMessage diffNonce ∧
+      encNonceTaggedMessage base ≠ encNonceTaggedMessage diffTag := by
+  decide
 
 /-- Identity schedule `id : ℕ → ℕ` is computable in plain polynomial time in unary. -/
 theorem computableInPolyTime_id : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by
@@ -643,7 +662,7 @@ theorem computableInPolyTime_id : ComputableInPolyTime (id : ℕ → ℕ) encUna
 
 /-- Two-query adaptive `NonceMACForger` that queries `0^n` at nonce `0^n` (receiving `t₀`),
 then queries `1^n` at nonce `true :: 0^(n-1)` (receiving `t₁`), and outputs a candidate forgery
-`((0^n, true :: 0^(n-1)), BitString.listXor n [t₀, t₁])`. -/
+`⟨⟨0^n, true :: 0^(n-1)⟩, BitString.listXor n [t₀, t₁]⟩`. -/
 def twoQueryNonceMACForger : NonceMACForger :=
   fun n _ => do
     let t₀ ← List.take n <$>
@@ -653,8 +672,8 @@ def twoQueryNonceMACForger : NonceMACForger :=
       ProbOracleComp.query
         ((), encProd encBits encBits
           (List.replicate n true, true :: List.replicate (n - 1) false))
-    return ((List.replicate n false, true :: List.replicate (n - 1) false),
-      BitString.listXor n [t₀, t₁])
+    return ⟨⟨List.replicate n false, true :: List.replicate (n - 1) false⟩,
+      BitString.listXor n [t₀, t₁]⟩
 
 /-- `twoQueryNonceMACForger` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_twoQueryNonceMACForger :
@@ -673,10 +692,10 @@ theorem isOraclePPT_twoQueryNonceMACForger :
               (List.replicate q.1.1 true, true :: List.replicate (q.1.1 - 1) false))) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
   have hstep1 := hq1.map_with
-    (output := encProd (encProd encBits encBits) encBits)
+    (output := encNonceTaggedMessage)
     (f := fun (q : (ℕ × List Bool) × List Bool) t₁ =>
-      ((List.replicate q.1.1 false, true :: List.replicate (q.1.1 - 1) false),
-        BitString.listXor q.1.1 [q.2, t₁]))
+      (⟨⟨List.replicate q.1.1 false, true :: List.replicate (q.1.1 - 1) false⟩,
+        BitString.listXor q.1.1 [q.2, t₁]⟩ : NonceTaggedMessage))
     (by polytime)
   unfold twoQueryNonceMACForger
   exact (hq0.bind_with hstep1).isOraclePPT
@@ -730,7 +749,7 @@ example : BitString.lowBits 3 0 = List.replicate 3 false ∧
 -- The counter signing oracle unfolds in a client: once `2 ^ L` tags are issued, every request
 -- receives the empty word and leaves the state unchanged.
 example (M : NonceMACScheme) (n : ℕ) (sk : List Bool) (request : Unit × List Bool)
-    (issued : List ((List Bool × List Bool) × List Bool)) :
+    (issued : List NonceTaggedMessage) :
     M.counterSigningOracle n sk request (2 ^ M.nonceLen n, issued) =
       pure ([], 2 ^ M.nonceLen n, issued) := by
   simp [NonceMACScheme.counterSigningOracle]
@@ -738,14 +757,14 @@ example (M : NonceMACScheme) (n : ℕ) (sk : List Bool) (request : Unit × List 
 -- A request of the wrong length is refused without using a counter value: the reply is the empty
 -- word and the state, counter included, is unchanged.
 example (M : NonceMACScheme) (n j : ℕ) (sk msg : List Bool) (hmsg : msg.length ≠ M.msgLen n)
-    (issued : List ((List Bool × List Bool) × List Bool)) :
+    (issued : List NonceTaggedMessage) :
     M.counterSigningOracle n sk ((), msg) (j, issued) = pure ([], j, issued) := by
   simp [NonceMACScheme.counterSigningOracle, hmsg]
 
 -- The counter game unfolds in a client: a forger that outputs a message of the wrong length
 -- without querying never wins.
 example (M : NonceMACScheme) (n : ℕ) (msg nonce tag : List Bool) (hmsg : msg.length ≠ M.msgLen n) :
-    ProbComp.eval (M.counterSufCmaGame (fun _ _ => pure ((msg, nonce), tag)) n) =
+    ProbComp.eval (M.counterSufCmaGame (fun _ _ => pure ⟨⟨msg, nonce⟩, tag⟩) n) =
       PMF.pure false := by
   have hbeq : (msg.length == M.msgLen n) = false := beq_false_of_ne hmsg
   simp only [NonceMACScheme.counterSufCmaGame, OracleComp.interpret_pure, StateT.run_pure,
@@ -758,59 +777,91 @@ example (M : NonceMACScheme) (h : M.CounterSUFCMA) :
       (fun _ _ => PMF.pure false) (IsOraclePPT encNonceTaggedMessage) :=
   h
 
--- The counter-to-nonce reduction is oracle-PPT on a concrete forger, for any polynomial-time
--- truncation bound.
+/-- Two-query adaptive `NonceMACForger` for the counter signing oracle: queries raw `n`-bit
+messages `0^n` and `1^n`, decodes `(nonce₀, tag₀)` and `(nonce₁, tag₁)`, and returns a candidate
+forgery on `(0^n, nonce₁)` with `BitString.listXor n [tag₀, tag₁]`. -/
+private def twoQueryCounterNonceMACForger : NonceMACForger :=
+  fun n _ => do
+    let reply₀ ← List.take (3 * n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
+    let reply₁ ← List.take (3 * n + 1) <$> ProbOracleComp.query ((), List.replicate n true)
+    return ⟨⟨List.replicate n false, undelimit reply₁⟩,
+      BitString.listXor n [dropDelimited reply₀, dropDelimited reply₁]⟩
+
+/-- `twoQueryCounterNonceMACForger` is uniformly strict oracle-PPT. -/
+private theorem isOraclePPT_twoQueryCounterNonceMACForger :
+    IsOraclePPT encNonceTaggedMessage twoQueryCounterNonceMACForger := by
+  ppt [twoQueryCounterNonceMACForger]
+
+-- The counter-to-nonce reduction is oracle-PPT on `twoQueryCounterNonceMACForger`, for any
+-- polynomial-time truncation bound.
 example {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) :
     IsOraclePPT encNonceTaggedMessage
       ((linearHashNonceMAC id family computableInPolyTime_id hfamily).counterForger
-        (fun n ℓ => n + ℓ) twoQueryNonceMACForger) :=
-  NonceMACScheme.isOraclePPT_counterForger (by polytime) isOraclePPT_twoQueryNonceMACForger
+        (fun n ℓ => n + ℓ) twoQueryCounterNonceMACForger) :=
+  NonceMACScheme.isOraclePPT_counterForger (by polytime) isOraclePPT_twoQueryCounterNonceMACForger
 
--- End-to-end: under a PRF, the two-query forger has negligible success against the
--- counter-stateful linear-hash Carter–Wegman MAC.
+-- End-to-end: under a PRF, the counter-mode two-query forger has negligible success against the
+-- counter-stateful linear-hash Carter–Wegman MAC, and running it at `n = 2` advances the counter
+-- to `2`, records both `(msg, nonce, tag)` triples, and decodes `nonce₁` and the full 2-bit tags.
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     Negligible (fun n => Game.succProbability (ProbComp.eval
       ((linearHashNonceMAC id family computableInPolyTime_id hprf.polyTime).counterSufCmaGame
-        twoQueryNonceMACForger n))) :=
+        twoQueryCounterNonceMACForger n))) :=
   (hprf.counterSufCma_linearHashNonceMAC computableInPolyTime_id).negligible _
-    isOraclePPT_twoQueryNonceMACForger
+    isOraclePPT_twoQueryCounterNonceMACForger
+
+example :
+    let counterTagMAC : NonceMACScheme := {
+      msgLen := fun _ => 2
+      nonceLen := fun _ => 2
+      msgLen_polyTime := by fun_prop
+      nonceLen_polyTime := by fun_prop
+      keyGen _ := pure []
+      sign _ msg nonce := pure
+        (if msg.length == 2 && nonce.length == 2 then [msg.headD false, msg.headD false] else [])
+      verify _ msg nonce tag :=
+        msg.length == 2 && nonce.length == 2 && tag == [msg.headD false, msg.headD false]
+      keyGen_ppt := by ppt
+      sign_ppt := by ppt
+      verify_polyTime := by polytime
+      verify_sign _ _ _ msg hmsg nonce hnonce tag htag := by
+        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+        subst htag
+        simp [hmsg, hnonce] }
+    ProbComp.eval ((OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+        (counterTagMAC.counterSigningOracle 2 []))
+      (twoQueryCounterNonceMACForger 2 [])).run (0, [])) =
+      PMF.pure (⟨⟨[false, false], [true, false]⟩, [true, true]⟩,
+        (2, [⟨⟨[true, true], [true, false]⟩, [true, true]⟩,
+             ⟨⟨[false, false], [false, false]⟩, [false, false]⟩])) := by
+  intro counterTagMAC
+  dsimp only [counterTagMAC, twoQueryCounterNonceMACForger, NonceMACScheme.counterSigningOracle,
+    StateT.run]
+  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, OracleComp.interpret_map,
+    ProbOracleComp.interpret_query]
+  exact congrArg PMF.pure (by decide)
 
 /-- Two-query adaptive `Forger` for randomized Carter–Wegman (`MACScheme`): queries `0^n`
-(receiving encoded `(nonce₀, tag₀)` of length at most `2 * n + 2`), queries `1^n` (receiving
-encoded `(nonce₁, tag₁)`), and outputs `(0^n, raw₁)` as its candidate forgery. -/
-def twoQueryRandomMACForger : Forger :=
+(receiving encoded `(nonce₀, tag₀)` of length `3 * n + 1`), queries `1^n` (receiving encoded
+`(nonce₁, tag₁)`), and outputs `(0^n, raw₁)` as its candidate forgery. -/
+private def twoQueryRandomMACForger : Forger :=
   fun n _ => do
-    let _ ← List.take (2 * n + 2) <$>
+    let _ ← List.take (3 * n + 1) <$>
       ProbOracleComp.query ((), List.replicate n false)
-    let raw₁ ← List.take (2 * n + 2) <$>
+    let raw₁ ← List.take (3 * n + 1) <$>
       ProbOracleComp.query ((), List.replicate n true)
     return (List.replicate n false, raw₁)
 
 /-- `twoQueryRandomMACForger` is uniformly strict oracle-PPT. -/
-theorem isOraclePPT_twoQueryRandomMACForger :
+private theorem isOraclePPT_twoQueryRandomMACForger :
     IsOraclePPT (encProd encBits encBits) twoQueryRandomMACForger := by
-  have hq0 : IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool =>
-        List.take (2 * p.1 + 2) <$>
-          ProbOracleComp.query ((), List.replicate p.1 false)) :=
-    IsOraclePPTOn.query_take () (by polytime) (by polytime)
-  have hq1 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
-      (fun q : (ℕ × List Bool) × List Bool =>
-        List.take (2 * q.1.1 + 2) <$>
-          ProbOracleComp.query ((), List.replicate q.1.1 true)) :=
-    IsOraclePPTOn.query_take () (by polytime) (by polytime)
-  have hstep1 := hq1.map_with
-    (output := encProd encBits encBits)
-    (f := fun (q : (ℕ × List Bool) × List Bool) raw₁ =>
-      (List.replicate q.1.1 false, raw₁))
-    (by polytime)
-  unfold twoQueryRandomMACForger
-  exact (hq0.bind_with hstep1).isOraclePPT
+  ppt [twoQueryRandomMACForger]
 
 /-- `twoQueryRandomMACForger` makes at most `2` signing queries. -/
-theorem isQueryBounded_twoQueryRandomMACForger (k : ℕ) :
+private theorem isQueryBounded_twoQueryRandomMACForger (k : ℕ) :
     (twoQueryRandomMACForger k []).IsQueryBounded 2 := by
   unfold twoQueryRandomMACForger
   refine OracleComp.IsCostBounded.bind (n := 1) (m := 1) ?_ fun _ => ?_
@@ -890,6 +941,43 @@ example {family : List Bool → List Bool → List Bool}
                 BitString.LinearHash.wordHash twoQueryRandomMACForger) n)) : ℝ) :=
   sufCmaGame_linearHashRandomMAC_toReal_le
     computableInPolyTime_id hfamily (isQueryBounded_twoQueryRandomMACForger n)
+
+private noncomputable def constTagNonceMAC : NonceMACScheme where
+  msgLen := fun _ => 2
+  nonceLen := fun _ => 2
+  msgLen_polyTime := by fun_prop
+  nonceLen_polyTime := by fun_prop
+  keyGen _ := pure []
+  sign _ msg nonce := pure (if (msg.length == 2) && (nonce.length == 2) then [true, false] else [])
+  verify _ msg nonce tag := (msg.length == 2) && (nonce.length == 2) && (tag == [true, false])
+  keyGen_ppt := by ppt
+  sign_ppt := by ppt
+  verify_polyTime := by polytime
+  verify_sign _ _ _ msg hmsg nonce hnonce tag htag := by
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+    subst htag
+    simp [hmsg, hnonce]
+
+-- Full-tag recovery witness at `n = 2`: because `twoQueryRandomMACForger` retains `3 * n + 1 = 7`
+-- bits (all bits of `encProd encBits encBits (nonce₁, [true, false])`), it preserves the 2-bit
+-- tag on `1^2` and wins `randomMAC.sufCmaGame` on `0^2` whenever `nonce₁ ≠ nonce₀`.
+example :
+    let R := constTagNonceMAC.randomMAC (fun _ => 2) (by fun_prop) (fun _ _ _ => rfl)
+    true ∈ (ProbComp.eval (R.sufCmaGame twoQueryRandomMACForger 2)).support := by
+  intro R
+  simp only [R, MACScheme.sufCmaGame, NonceMACScheme.randomMAC, constTagNonceMAC,
+    twoQueryRandomMACForger, OracleComp.interpret_bind, OracleComp.interpret_pure,
+    OracleComp.interpret_map, ProbOracleComp.interpret_query,
+    StateT.run_bind, StateT.run_pure, StateT.run_map,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.bind_map,
+    Function.comp_def]
+  dsimp only [MACScheme.signingPairOracle, MACScheme.signingPairOracleOn, StateT.run]
+  simp only [List.length_replicate, beq_self_eq_true, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
+    BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  refine ⟨[false, false], BitString.mem_support_uniformList_iff.mpr rfl,
+    [true, true], BitString.mem_support_uniformList_iff.mpr rfl, ?_⟩
+  decide
 
 end CslibFrontierTests.Crypto.CarterWegman
 
@@ -1048,7 +1136,7 @@ example :
 example :
     let old : CascadeChildRouterState := ⟨[[false]], [([false], [false, true])]⟩
     let next : CascadeChildRouterState := { old with parents := [[false], [true]] }
-    let forwarded : WordOracleComp ℕ (List Bool × CascadeChildRouterState) := do
+    let forwarded : FunctionOracleComp ℕ (List Bool × CascadeChildRouterState) := do
       let reply ← ProbOracleComp.query (1, [false])
       return (reply.take 2, next)
     cascadeChildRoute (boundedWords 2) (fun _ => 1) toggle 2 1 [true, false] old = forwarded ∧
@@ -1077,7 +1165,7 @@ example :
   isQueryBounded_cascadeChildRouter _ _ _ _ _ adaptiveSides_isQueryBounded
 
 -- A short label determines the order in which the two parents are visited.
-private def visitBothParents : WordOracleComp Unit Bool := do
+private def visitBothParents : FunctionOracleComp Unit Bool := do
   let short ← ProbOracleComp.query ((), [false])
   let start := short.headD false
   let first ← ProbOracleComp.query ((), [start, false])
@@ -1220,7 +1308,7 @@ example :
   dsimp only
   let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_decide_eq
     (.const 0)
-  have hq : (pure true : WordOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
+  have hq : (pure true : FunctionOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
   obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise
     (valid := fun _ word => decide (word.length = 0)) (family := fun key _ => key)
     (adversary := fun _ _ => pure true) 2 0 0 hvalid (.const 1) (by decide)
@@ -1241,15 +1329,96 @@ example :
       ([true], [false]) [false, true] = [true] := by
   decide
 
-/-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
-example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
-    (inner 0 []).IsQueryBounded 2 := by
-  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_freshBlockRoom
-    (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
-    (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
-    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
-    (.pure _ _) (by decide) (fun h => (Nat.not_lt_zero _ h).elim)
-  exact ⟨inner, hPPT, hQ⟩
+private def nmacQueryPair : OracleDistinguisher := fun n _ => do
+  let r₀ ← List.take n <$> ProbOracleComp.query ((), List.replicate n false)
+  let r₁ ← List.take n <$> ProbOracleComp.query ((), List.replicate n true)
+  return r₀ == r₁
+
+private theorem isOraclePPT_nmacQueryPair : IsOraclePPT encBool nmacQueryPair := by
+  ppt [nmacQueryPair]
+
+private theorem isQueryBounded_nmacQueryPair (n : ℕ) :
+    (nmacQueryPair n []).IsQueryBounded 2 := by
+  unfold nmacQueryPair
+  refine OracleComp.IsCostBounded.bind (n := 1) (m := 1) ?_ fun _ => ?_
+  · rw [OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query ((), List.replicate n false)
+  · refine OracleComp.IsCostBounded.bind (n := 1) (m := 0) ?_ fun _ => ?_
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query ((), List.replicate n true)
+    · exact .pure _ _
+
+/-- Uniform concrete NMAC cascade bound instantiated at `n = 2`, `Q = 2` (`Q ≤ 2 ^ width 2` and
+`(2.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 2 < 1`) with non-trivial `toggle` PRF and strict-PPT 2-query
+distinguisher `nmacQueryPair`, certifying both explicit wrappers. -/
+example :
+    ((2 : ℕ).choose 2 : NNReal) / (2 : NNReal) ^ 2 < 1 ∧
+    (let valid := PRF.boundedBlockWordValid id (fun _ => 2)
+    let outer := PRF.hashThenPRFWordReduction id id valid
+      (PRF.nmacDigest id toggle) nmacQueryPair
+    let inner := UHF.cascadeMultiQueryReduction id (fun _ => 2) (fun _ => 2) valid toggle
+      (fun p => PRF.hashThenPRFWordIdealQueries id valid nmacQueryPair (p.1, []))
+    IsOraclePPT encBool outer ∧ (outer 2 []).IsQueryBounded 2 ∧
+    IsOraclePPT encBool inner ∧ (inner 2 []).IsQueryBounded 2 ∧
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+          (PRF.nmacDigest id toggle) toggle nmacQueryPair 2))
+        ((ProbComp.eval
+          (PRF.hashThenPRFWordIdealRun id valid nmacQueryPair (2, []))).map Prod.fst) ≤
+      Game.advantage (ProbComp.eval (prfRealGame id toggle outer 2))
+          (ProbComp.eval (prfIdealGame id id outer 2)) +
+        (((dyadicSize (2 + 1) * dyadicSize 2 : ℕ) : NNReal) *
+          Game.advantage (ProbComp.eval (prfRealGame id toggle inner 2))
+            (ProbComp.eval (prfIdealGame id id inner 2)) +
+          ((2 : ℕ).choose 2 : NNReal) / (2 : NNReal) ^ 2)) := by
+  have hEval : ComputableInPolyTime (fun p : List Bool × List Bool => toggle p.1 p.2)
+      (encProd encBits encBits) encBits := by
+    polytime [toggle]
+  have hId : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by polytime
+  have hValid := PRF.computableInPolyTime_boundedBlockWordValid hId (.const 2)
+  have hCollect : IsPPTOn (encProd encUnary encUnary) (encList encBits)
+      (fun p => PRF.hashThenPRFWordIdealQueries id (PRF.boundedBlockWordValid id (fun _ => 2))
+        nmacQueryPair (p.1, [])) :=
+    (PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := PRF.boundedBlockWordValid id (fun _ => 2))
+      (outLen := id) hId hValid isOraclePPT_nmacQueryPair).preprocess
+      (input := encProd encUnary encUnary) (prepare := fun p : ℕ × ℕ => (p.1, [])) (by polytime)
+  refine ⟨by norm_num,
+    PRF.isOraclePPT_hashThenPRFWordReduction (keyLen := id) (outLen := id)
+      (valid := PRF.boundedBlockWordValid id (fun _ => 2))
+      (H := PRF.nmacDigest id toggle) hId hId hValid
+      (PRF.computableInPolyTime_nmacDigest hId (fun key block _ => length_toggle key block) hEval)
+      isOraclePPT_nmacQueryPair,
+    PRF.isQueryBounded_hashThenPRFWordReduction id id _ _ (isQueryBounded_nmacQueryPair 2),
+    UHF.isOraclePPT_cascadeMultiQueryReduction hId (.const 2) (.const 2) hValid
+      (fun key block _ => length_toggle key block) hEval hCollect,
+    UHF.isQueryBounded_cascadeMultiQueryReduction id (fun _ => 2) (fun _ => 2) _ toggle _ 2 [],
+    PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => 2)
+      (fun key block _ => length_toggle key block) nmacQueryPair 2
+      (isQueryBounded_nmacQueryPair 2) le_rfl⟩
+
+/-- The uniform NMAC bound applies across all parameters and query caps `Q ≥ 2`, including
+width zero (`n = 0`) and caps exceeding the positive-width block alphabet (`Q > 2 ^ n`),
+using the same explicit `inner` wrapper. -/
+example (n Q : ℕ) (hQ : 2 ≤ Q) :
+    let valid := PRF.boundedBlockWordValid id (fun _ => 2)
+    let outer := PRF.hashThenPRFWordReduction id id valid
+      (PRF.nmacDigest id toggle) nmacQueryPair
+    let inner := UHF.cascadeMultiQueryReduction id (fun _ => 2) (fun _ => Q) valid toggle
+      (fun p => PRF.hashThenPRFWordIdealQueries id valid nmacQueryPair (p.1, []))
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+          (PRF.nmacDigest id toggle) toggle nmacQueryPair n))
+        ((ProbComp.eval
+          (PRF.hashThenPRFWordIdealRun id valid nmacQueryPair (n, []))).map Prod.fst) ≤
+      Game.advantage (ProbComp.eval (prfRealGame id toggle outer n))
+          (ProbComp.eval (prfIdealGame id id outer n)) +
+        (((dyadicSize (2 + 1) * dyadicSize Q : ℕ) : NNReal) *
+          Game.advantage (ProbComp.eval (prfRealGame id toggle inner n))
+            (ProbComp.eval (prfIdealGame id id inner n)) +
+          (Q.choose 2 : NNReal) / (2 : NNReal) ^ n) :=
+  PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => Q)
+    (fun key block _ => length_toggle key block) nmacQueryPair n
+    ((isQueryBounded_nmacQueryPair n).mono hQ) le_rfl
 
 end CslibFrontierTests.Crypto.Cascade
 

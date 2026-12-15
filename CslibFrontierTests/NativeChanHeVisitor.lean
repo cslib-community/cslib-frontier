@@ -4,7 +4,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalLocalDelivery
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 -- Compiled `Code.eval` runs below use the fast interpreter.

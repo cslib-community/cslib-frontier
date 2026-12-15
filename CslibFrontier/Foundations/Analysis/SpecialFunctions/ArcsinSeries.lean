@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Choose.Central
 public import Mathlib.Topology.Algebra.InfiniteSum.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialSeries
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.SmoothSeries
@@ -290,53 +291,24 @@ theorem two_div_pi_mul_centralBinom_div_mem_Icc (j : ℕ) :
   set k : ℝ := 2 * j + 1 with hk
   have hpi := pi_pos
   have hk1 : 1 ≤ k := by rw [hk]; cast_linarith
-  have hc0 : 0 ≤ c := by positivity
-  have hsk : 0 < √k := Real.sqrt_pos.2 (by linarith)
-  have hs2 : 0 < √(2 / π) := Real.sqrt_pos.2 (by positivity)
-  -- `√(2/π) / √k ≤ c`
-  have hlow : √(2 / π) / √k ≤ c := by
-    rw [← Real.sqrt_div' _ (by linarith : (0 : ℝ) ≤ k), div_div]
-    exact Real.sqrt_le_iff.2
-      ⟨hc0, (two_div_le_sq_centralBinom_div_four_pow j).trans_eq (by rw [hc])⟩
+  have hc0 : 0 < c := div_pos (Nat.cast_pos.2 (Nat.centralBinom_pos j)) (by positivity)
   constructor
-  · calc 2 / π * √(2 / π) / (k * √k) = 2 / π * ((√(2 / π) / √k) / k) := by
-          field_simp
-      _ ≤ 2 / π * (c / k) := by gcongr
+  · real_log [two_div_le_sq_centralBinom_div_four_pow j, hc]
   · rcases Nat.eq_zero_or_pos j with rfl | hj
-    · -- `k = 1`: `c = 1` and `1 ≤ 2 √(2/π)` since `π ≤ 8`
-      simp only [Nat.centralBinom_zero, Nat.cast_one, pow_zero, CharP.cast_eq_zero, mul_zero,
+    · simp only [Nat.centralBinom_zero, Nat.cast_one, pow_zero, CharP.cast_eq_zero, mul_zero,
         zero_add, div_self one_ne_zero] at hc hk
       rw [hc, hk]
-      have h8 : 1 / 2 ≤ √(2 / π) := by
-        rw [Real.le_sqrt (by norm_num) (by positivity), le_div_iff₀ hpi]
-        nlinarith [pi_lt_four]
-      have h2 : 2 / π * 1 ≤ 2 / π * (√(2 / π) * 2) := by gcongr; linarith
-      have e1 : 2 / π * √(2 / π) / (1 * √1) * (1 + 1 / 1) = 2 / π * (√(2 / π) * 2) := by
-        rw [Real.sqrt_one]; ring
-      have e2 : 2 / π * ((1 : ℝ) / 1) = 2 / π * 1 := by ring
-      rw [e1, e2]
-      exact h2
-    · -- `c ≤ 1/√(π j) = √(2/π) / √(k - 1)`, and `√k ≤ (1 + 1/k) √(k - 1)`
-      have hup : c ^ 2 ≤ 1 / (π * j) := sq_centralBinom_div_four_pow_le hj
+      real_log [pi_lt_four]
+    · have hup : c ^ 2 ≤ 1 / (π * j) := sq_centralBinom_div_four_pow_le hj
       have hkm : 0 < k - 1 := by rw [hk]; cast_linarith
-      have hc' : c ≤ √(2 / π) / √(k - 1) := by
-        rw [← Real.sqrt_div' _ hkm.le]
-        refine Real.le_sqrt_of_sq_le (hup.trans_eq ?_)
-        rw [hk]; field_simp; ring
-      have hroot : √k ≤ (1 + 1 / k) * √(k - 1) := by
-        rw [← Real.sqrt_sq (by positivity : (0 : ℝ) ≤ 1 + 1 / k), ← Real.sqrt_mul (by positivity)]
-        refine Real.sqrt_le_sqrt ?_
+      have hroot : k ≤ (1 + 1 / k) ^ 2 * (k - 1) := by
         have hk3 : 3 ≤ k := by rw [hk]; cast_linarith
         have he : (1 + 1 / k) ^ 2 * (k - 1) - k = (k ^ 2 - k - 1) / k ^ 2 := by
           field_simp; ring
         have : 0 ≤ (k ^ 2 - k - 1) / k ^ 2 := div_nonneg (by nlinarith) (by positivity)
         linarith
-      have hsk1 : 0 < √(k - 1) := Real.sqrt_pos.2 hkm
-      calc 2 / π * (c / k) ≤ 2 / π * ((√(2 / π) / √(k - 1)) / k) := by gcongr
-        _ = 2 / π * √(2 / π) / (k * √k) * (√k / √(k - 1)) := by field_simp
-        _ ≤ 2 / π * √(2 / π) / (k * √k) * (1 + 1 / k) := by
-          gcongr
-          rw [div_le_iff₀ hsk1]; exact hroot
+      have h2j : (2 : ℝ) * j = k - 1 := by rw [hk]; ring
+      real_log [hup, hroot, h2j]
 
 /-- `1/(x √x) ≤ 1/√(x - 2) - 1/√x` for `x ≥ 3`. -/
 private theorem inv_mul_sqrt_le_sub {x : ℝ} (hx : 3 ≤ x) :

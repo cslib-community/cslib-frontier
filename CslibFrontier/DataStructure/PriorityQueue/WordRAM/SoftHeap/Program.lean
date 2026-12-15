@@ -7,16 +7,9 @@ Authors: vvauted
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Params
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.While
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
-import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
-import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.DataStructure.Memory.Frame
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 
 /-!
 # Word-RAM `Memory.Prog` Operations and Certificates for Soft Heaps
@@ -83,6 +76,14 @@ def allocPool (maxItems maxNodes : ℕ) : Memory.Prog (ℕ × ℕ) := do
   let nb ← Memory.allocDirty (12 * (maxNodes + 1))
   pure (ib, nb)
 
+/-- Equation lemma for the opaque `allocPool` program. -/
+theorem allocPool_eq (maxItems maxNodes : ℕ) :
+    allocPool maxItems maxNodes = (do
+      let ib ← Memory.allocDirty (3 * (maxItems + 1))
+      let nb ← Memory.allocDirty (12 * (maxNodes + 1))
+      pure (ib, nb)) := by
+  rfl
+
 /-- `allocPool` admits a uniform `Realizes .exact` compilation certificate (`work := 0`). -/
 theorem realizes_allocPool : Realizes .exact
     (fun d : Fin 2 → ℕ => allocPool (d 0) (d 1))
@@ -94,7 +95,7 @@ theorem realizes_allocPool : Realizes .exact
 
 /-- Helper `defillPickChild d` (`d = ![nodeBase, cur, l, r]`): selects smaller-`ckey` child
 of `cur` (with `l ≠ 0 ∨ r ≠ 0`) and swaps it into `cur.left` if needed, returning its index. -/
-private def defillPickChild (d : Fin 4 → ℕ) : Memory.Prog ℕ := do
+@[expose] def defillPickChild (d : Fin 4 → ℕ) : Memory.Prog ℕ := do
   if d 2 = 0 then
     Memory.write (d 0 + 12 * d 1 + 6) (d 3)
     Memory.write (d 0 + 12 * d 1 + 7) 0
@@ -114,7 +115,7 @@ private def defillPickChild (d : Fin 4 → ℕ) : Memory.Prog ℕ := do
 /-- Helper `defillSplice d` (`d = ![itemBase, nodeBase, cur, c, curSz]`): appends `c`'s item
 list onto `cur`'s item list in `O(1)` memory operations, updates `cur.ckey` and `cur.size`,
 and clears `c`. -/
-private def defillSplice (d : Fin 5 → ℕ) : Memory.Prog Unit := do
+@[expose] def defillSplice (d : Fin 5 → ℕ) : Memory.Prog Unit := do
   let cCk ← Memory.read (d 1 + 12 * d 3)
   let cSz ← Memory.read (d 1 + 12 * d 3 + 3)
   let cHead ← Memory.read (d 1 + 12 * d 3 + 4)
@@ -134,7 +135,7 @@ private def defillSplice (d : Fin 5 → ℕ) : Memory.Prog Unit := do
 
 /-- Helper `defillFinish d` (`d = ![nodeBase, cur, c]`): deletes child `c` if leaf and returns
 `cur`, otherwise sets `c.parent := cur` and returns `c`. -/
-private def defillFinish (d : Fin 3 → ℕ) : Memory.Prog ℕ := do
+@[expose] def defillFinish (d : Fin 3 → ℕ) : Memory.Prog ℕ := do
   let cl ← Memory.read (d 0 + 12 * d 2 + 6)
   let cr ← Memory.read (d 0 + 12 * d 2 + 7)
   if cl = 0 ∧ cr = 0 then
@@ -148,7 +149,7 @@ private def defillFinish (d : Fin 3 → ℕ) : Memory.Prog ℕ := do
 
 /-- Single `defill` step on node `cur` (`d = ![itemBase, nodeBase, cur]`), returning the next
 node (`cur`, child `c`, or `cur.parent`) or `0` when done. -/
-private def defillStep (d : Fin 3 → ℕ) : Memory.Prog ℕ := do
+@[expose] def defillStep (d : Fin 3 → ℕ) : Memory.Prog ℕ := do
   let sz ← Memory.read (d 1 + 12 * d 2 + 3)
   let tgt ← Memory.read (d 1 + 12 * d 2 + 2)
   let l ← Memory.read (d 1 + 12 * d 2 + 6)
@@ -217,6 +218,15 @@ def defill (d : Fin 4 → ℕ) : Memory.Prog Unit := do
     (fun x => defillStep ![d 0, d 1, x.2]) () (d 3) (d 2)
   pure ()
 
+/-- Equation lemma for the opaque `defill` program. -/
+theorem defill_eq (d : Fin 4 → ℕ) :
+    defill d = (do
+      Memory.write (d 1 + 12 * d 2 + 8) 0
+      let _ ← boundedWhile (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
+        (fun x => defillStep ![d 0, d 1, x.2]) () (d 3) (d 2)
+      pure ()) := by
+  rfl
+
 /-- Native safety domain for `defill d` (`d = ![itemBase, nodeBase, rootIdx, fuel]`). -/
 def defillSafe (w : ℕ) (d : Fin 4 → ℕ) (s : Memory.State) : Prop :=
   Fits w 16 ∧
@@ -224,6 +234,16 @@ def defillSafe (w : ℕ) (d : Fin 4 → ℕ) (s : Memory.State) : Prop :=
       (fun x : Unit × ℕ => defillStep ![d 0, d 1, x.2])
       (fun w _ _ => Fits w 16)
       w () (d 3) (d 2) ⟨Function.update s.mem (d 1 + 12 * d 2 + 8) 0, s.frontier⟩
+
+/-- Characterization of the opaque `defillSafe` predicate. -/
+theorem defillSafe_iff (w : ℕ) (d : Fin 4 → ℕ) (s : Memory.State) :
+    defillSafe w d s ↔
+      Fits w 16 ∧
+        whileSafe (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
+          (fun x : Unit × ℕ => defillStep ![d 0, d 1, x.2])
+          (fun w _ _ => Fits w 16)
+          w () (d 3) (d 2) ⟨Function.update s.mem (d 1 + 12 * d 2 + 8) 0, s.frontier⟩ := by
+  rfl
 
 /-- `defill` is uniformly realized on `defillSafe`. -/
 theorem realizes_defill : Realizes .exact
@@ -240,7 +260,7 @@ theorem realizes_defill : Realizes .exact
 
 /-- Single suffix-min update step on root `cur` (`d = ![nodeBase, cur]`), returning
 `cur.prevRoot`. -/
-private def updateSuffixMinStep (d : Fin 2 → ℕ) : Memory.Prog ℕ := do
+@[expose] def updateSuffixMinStep (d : Fin 2 → ℕ) : Memory.Prog ℕ := do
   let nxt ← Memory.read (d 0 + 12 * d 1 + 10)
   let ck ← Memory.read (d 0 + 12 * d 1)
   if nxt = 0 then
@@ -267,13 +287,13 @@ private theorem realizes_updateSuffixMinStep : Realizes .exact
 
 /-- Propagate suffix-min pointers from `startIdx` up `prevRoot` links (`d = ![nodeBase, startIdx,
 fuel]`). -/
-private def updateSuffixMinUp (d : Fin 3 → ℕ) : Memory.Prog Unit := do
+@[expose] def updateSuffixMinUp (d : Fin 3 → ℕ) : Memory.Prog Unit := do
   let _ ← boundedWhile (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
     (fun x => updateSuffixMinStep ![d 0, x.2]) () (d 2) (d 1)
   pure ()
 
 /-- Native safety domain for `updateSuffixMinUp d` (`d = ![nodeBase, startIdx, fuel]`). -/
-private def updateSuffixMinSafe (w : ℕ) (d : Fin 3 → ℕ) (s : Memory.State) : Prop :=
+@[expose] def updateSuffixMinSafe (w : ℕ) (d : Fin 3 → ℕ) (s : Memory.State) : Prop :=
   Fits w 16 ∧
     whileSafe (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
       (fun x : Unit × ℕ => updateSuffixMinStep ![d 0, x.2])
@@ -290,7 +310,7 @@ private theorem realizes_updateSuffixMinUp : Realizes .exact
 
 /-- Initialize a new item slot and rank-0 node (`d = ![itemBase, nodeBase, itemIdx, nodeIdx,
 val, origKey]`). -/
-private def shInsertInit (d : Fin 6 → ℕ) : Memory.Prog Unit := do
+@[expose] def shInsertInit (d : Fin 6 → ℕ) : Memory.Prog Unit := do
   Memory.write (d 0 + 3 * d 2) (d 4)
   Memory.write (d 0 + 3 * d 2 + 1) (d 5)
   Memory.write (d 0 + 3 * d 2 + 2) 0
@@ -319,7 +339,7 @@ private theorem realizes_shInsertInit : Realizes .exact
   all_goals fits
 
 /-- Write all 12 fields of a fresh combined node (`d = ![nodeBase, z, y, p, rank, target]`). -/
-private def combineWriteParent (d : Fin 6 → ℕ) : Memory.Prog Unit := do
+@[expose] def combineWriteParent (d : Fin 6 → ℕ) : Memory.Prog Unit := do
   Memory.write (d 0 + 12 * d 3) 0
   Memory.write (d 0 + 12 * d 3 + 1) (d 4)
   Memory.write (d 0 + 12 * d 3 + 2) (d 5)
@@ -346,7 +366,7 @@ private theorem realizes_combineWriteParent : Realizes .exact
 
 /-- Initialize parent node `p` combining `z` and `y` (`d = ![nodeBase, z, y, p, zRank,
 zTarget, rankThreshold]`). -/
-private def combineInitParent (d : Fin 7 → ℕ) : Memory.Prog Unit :=
+@[expose] def combineInitParent (d : Fin 7 → ℕ) : Memory.Prog Unit :=
   if d 4 + 1 ≤ d 6 then combineWriteParent ![d 0, d 1, d 2, d 3, d 4 + 1, 1]
   else if (d 4 + 1 - d 6) % 2 = 1 then
     combineWriteParent ![d 0, d 1, d 2, d 3, d 4 + 1, d 5 + d 5]
@@ -393,7 +413,7 @@ private theorem realizes_combineInitParent : Realizes .exact
 
 /-- Unlink `firstRoot` from the front of the root list (`d = ![nodeBase, firstRoot]`), returning
 the new `firstRoot` (`nextRoot`). -/
-private def combinePopFront (d : Fin 2 → ℕ) : Memory.Prog ℕ := do
+@[expose] def combinePopFront (d : Fin 2 → ℕ) : Memory.Prog ℕ := do
   let nxt ← Memory.read (d 0 + 12 * d 1 + 10)
   if nxt ≠ 0 then
     Memory.write (d 0 + 12 * nxt + 9) 0
@@ -414,7 +434,7 @@ private theorem realizes_combinePopFront : Realizes .exact
 
 /-- Prepare combined parent node `nodeCount + 1` before calling `defill` (`d = ![itemBase,
 nodeBase, z, firstRoot, nodeCount, fuel, rankThreshold]`), returning `nextFirst`. -/
-private def combinePreInit (d : Fin 7 → ℕ) : Memory.Prog ℕ := do
+@[expose] def combinePreInit (d : Fin 7 → ℕ) : Memory.Prog ℕ := do
   let zRank ← Memory.read (d 1 + 12 * d 2 + 1)
   let zTgt ← Memory.read (d 1 + 12 * d 2 + 2)
   let nextFirst ← combinePopFront ![d 1, d 3]
@@ -439,13 +459,13 @@ private theorem realizes_combinePreInit : Realizes .exact
 
 /-- Combine `z` and `firstRoot` into `nodeCount + 1` and run `defill` (`d = ![itemBase, nodeBase,
 z, firstRoot, nodeCount, fuel, rankThreshold]`), returning `(newNode, nextFirst)`. -/
-private def combineOne (d : Fin 7 → ℕ) : Memory.Prog (ℕ × ℕ) := do
+@[expose] def combineOne (d : Fin 7 → ℕ) : Memory.Prog (ℕ × ℕ) := do
   let nextFirst ← combinePreInit d
   defill ![d 0, d 1, d 4 + 1, d 5]
   pure (d 4 + 1, nextFirst)
 
 /-- Native safety domain for `combineOne`. -/
-private def combineOneSafe (w : ℕ) (d : Fin 7 → ℕ) (s : Memory.State) : Prop :=
+@[expose] def combineOneSafe (w : ℕ) (d : Fin 7 → ℕ) (s : Memory.State) : Prop :=
   Fits w 16 ∧ Fits w (d 4 + 1) ∧ Fits w (d 6) ∧
     defillSafe w ![d 0, d 1, d 4 + 1, d 5]
       ((Memory.spec 0).clientState s (combinePreInit d))
@@ -463,38 +483,38 @@ private theorem realizes_combineOne : Realizes .exact
 
 /-- Item pool base in `combineStep` input `((itemBase, nodeBase, rankThreshold, fuel),
 (z, firstRoot, nodeCount, cont))`. -/
-private abbrev combineItemBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.1
+abbrev combineItemBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.1
 
 /-- Node pool base in `combineStep` input. -/
-private abbrev combineNodeBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.2.1
+abbrev combineNodeBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.2.1
 
 /-- Corruption rank threshold in `combineStep` input. -/
-private abbrev combineRankThreshold (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.2.2.1
+abbrev combineRankThreshold (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.2.2.1
 
 /-- Defill fuel in `combineStep` input. -/
-private abbrev combineFuel (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.2.2.2
+abbrev combineFuel (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.1.2.2.2
 
 /-- Candidate root index `z` in `combineStep` input. -/
-private abbrev combineZ (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.2.1
+abbrev combineZ (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.2.1
 
 /-- Root-list cursor `firstRoot` in `combineStep` input. -/
-private abbrev combineFirstRoot (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.2.2.1
+abbrev combineFirstRoot (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.2.2.1
 
 /-- Current allocated node count in `combineStep` input. -/
-private abbrev combineNodeCount (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.2.2.2.1
+abbrev combineNodeCount (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) : ℕ := d.2.2.2.1
 
 /-- Next root-list cursor `firstRoot` in `combineStep` state `(z, firstRoot, nodeCount, cont)`. -/
-private abbrev combineStateFirstRoot (a : ℕ × ℕ × ℕ × ℕ) : ℕ := a.2.1
+abbrev combineStateFirstRoot (a : ℕ × ℕ × ℕ × ℕ) : ℕ := a.2.1
 
 /-- Allocated node count in `combineStep` state `(z, firstRoot, nodeCount, cont)`. -/
-private abbrev combineStateNodeCount (a : ℕ × ℕ × ℕ × ℕ) : ℕ := a.2.2.1
+abbrev combineStateNodeCount (a : ℕ × ℕ × ℕ × ℕ) : ℕ := a.2.2.1
 
 /-- Continuation flag in `combineStep` state `(z, firstRoot, nodeCount, cont)`. -/
-private abbrev combineStateCont (a : ℕ × ℕ × ℕ × ℕ) : ℕ := a.2.2.2
+abbrev combineStateCont (a : ℕ × ℕ × ℕ × ℕ) : ℕ := a.2.2.2
 
 /-- Single step of `shInsert` binomial-style root combining: `d.1 = (itemBase, nodeBase,
 rankThreshold, fuel)`, `d.2 = (z, firstRoot, nodeCount, cont)`. -/
-private def combineStep (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) :
+@[expose] def combineStep (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) :
     Memory.Prog (ℕ × ℕ × ℕ × ℕ) := do
   let zRank ← Memory.read (combineNodeBase d + 12 * combineZ d + 1)
   if combineFirstRoot d = 0 then
@@ -509,7 +529,7 @@ private def combineStep (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ ×
       pure (res.1, res.2, res.1, 1)
 
 /-- Native safety domain for one `combineStep`. -/
-private def combineStepSafe (w : ℕ)
+@[expose] def combineStepSafe (w : ℕ)
     (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ)) (s : Memory.State) : Prop :=
   Fits w 16 ∧
     (combineFirstRoot d ≠ 0 →
@@ -536,7 +556,7 @@ private theorem realizes_combineStep : Realizes .exact
 
 /-- Link root `z` onto the front of `firstRoot` and update `z.suffixMin` (`d = ![nodeBase, z,
 firstRoot]`). -/
-private def shInsertLinkRoot (d : Fin 3 → ℕ) : Memory.Prog Unit := do
+@[expose] def shInsertLinkRoot (d : Fin 3 → ℕ) : Memory.Prog Unit := do
   if d 2 = 0 then
     Memory.write (d 0 + 12 * d 1 + 9) 0
     Memory.write (d 0 + 12 * d 1 + 10) 0
@@ -617,10 +637,37 @@ def shInsert (d : SHHandle × ℕ × ℕ × ℕ) : Memory.Prog SHHandle := do
   pure ⟨d.1.itemBase, d.1.nodeBase, res.1, shInsertResItemCount res,
     shInsertResNodeCount res, d.1.rankThreshold⟩
 
+/-- Equation lemma for the opaque `shInsert` program. -/
+theorem shInsert_eq (h : SHHandle) (val origKey fuel : ℕ) :
+    shInsert (h, val, origKey, fuel) = (do
+      shInsertInit ![h.itemBase, h.nodeBase, h.itemCount + 1, h.nodeCount + 1, val, origKey]
+      let st ← boundedWhile (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) =>
+          combineStateCont a ≠ 0)
+        combineStep (h.itemBase, h.nodeBase, h.rankThreshold, fuel) fuel
+        (h.nodeCount + 1, h.firstRoot, h.nodeCount + 1, 1)
+      shInsertLinkRoot ![h.nodeBase, st.1, combineStateFirstRoot st]
+      pure ⟨h.itemBase, h.nodeBase, st.1, h.itemCount + 1, combineStateNodeCount st,
+        h.rankThreshold⟩) := by
+  unfold shInsert shInsertRaw
+  simp only [bind_assoc, pure_bind]
+  rfl
+
 /-- Native safety domain for `shInsert`. -/
 def shInsertSafe (w : ℕ) (d : SHHandle × ℕ × ℕ × ℕ) (s : Memory.State) : Prop :=
   shInsertRawSafe w ![d.1.itemBase, d.1.nodeBase, d.1.firstRoot, d.1.itemCount,
     d.1.nodeCount, shInsertVal d, shInsertOrigKey d, shInsertFuel d, d.1.rankThreshold] s
+
+/-- Characterization of the opaque `shInsertSafe` predicate. -/
+theorem shInsertSafe_iff (w : ℕ) (h : SHHandle) (val origKey fuel : ℕ) (s : Memory.State) :
+    shInsertSafe w (h, val, origKey, fuel) s ↔
+      Fits w 16 ∧ Fits w (h.itemCount + 1) ∧ Fits w (h.nodeCount + 1) ∧
+        whileSafe (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
+          combineStep combineStepSafe w (h.itemBase, h.nodeBase, h.rankThreshold, fuel) fuel
+          (h.nodeCount + 1, h.firstRoot, h.nodeCount + 1, 1)
+          ((Memory.spec 0).clientState s
+            (shInsertInit ![h.itemBase, h.nodeBase, h.itemCount + 1, h.nodeCount + 1,
+              val, origKey])) := by
+  rfl
 
 /-- `shInsert` admits a uniform `Realizes .exact` compilation certificate (`work := 0`). -/
 theorem realizes_shInsert : Realizes .exact
@@ -632,7 +679,7 @@ theorem realizes_shInsert : Realizes .exact
 
 /-- Pop the head item of root `x` (`d = ![itemBase, nodeBase, x]`), returning
 `(val, popKey)`. -/
-private def extractPopItem (d : Fin 3 → ℕ) : Memory.Prog (ℕ × ℕ) := do
+@[expose] def extractPopItem (d : Fin 3 → ℕ) : Memory.Prog (ℕ × ℕ) := do
   let popKey ← Memory.read (d 1 + 12 * d 2)
   let it ← Memory.read (d 1 + 12 * d 2 + 4)
   let xSz ← Memory.read (d 1 + 12 * d 2 + 3)
@@ -661,7 +708,7 @@ private theorem realizes_extractPopItem : Realizes .exact
 
 /-- Unlink root `x` from the doubly-linked root list (`d = ![nodeBase, firstRoot, x]`),
 returning `(newFirstRoot, xPrevRoot)`. -/
-private def unlinkLinks (d : Fin 3 → ℕ) : Memory.Prog (ℕ × ℕ) := do
+@[expose] def unlinkLinks (d : Fin 3 → ℕ) : Memory.Prog (ℕ × ℕ) := do
   let p ← Memory.read (d 0 + 12 * d 2 + 9)
   let q ← Memory.read (d 0 + 12 * d 2 + 10)
   if q ≠ 0 then
@@ -688,13 +735,13 @@ private theorem realizes_unlinkLinks : Realizes .exact
 
 /-- Unlink leaf root `x` and propagate suffix-min updates (`d = ![nodeBase, firstRoot, x, fuel]`),
 returning the new `firstRoot`. -/
-private def extractUnlinkLeaf (d : Fin 4 → ℕ) : Memory.Prog ℕ := do
+@[expose] def extractUnlinkLeaf (d : Fin 4 → ℕ) : Memory.Prog ℕ := do
   let res ← unlinkLinks ![d 0, d 1, d 2]
   updateSuffixMinUp ![d 0, res.2, d 3]
   pure res.1
 
 /-- Native safety domain for `extractUnlinkLeaf`. -/
-private def extractUnlinkLeafSafe (w : ℕ) (d : Fin 4 → ℕ) (s : Memory.State) : Prop :=
+@[expose] def extractUnlinkLeafSafe (w : ℕ) (d : Fin 4 → ℕ) (s : Memory.State) : Prop :=
   Fits w 16 ∧
     let res := (Memory.spec 0).clientResult s (unlinkLinks ![d 0, d 1, d 2])
     let s₁ := (Memory.spec 0).clientState s (unlinkLinks ![d 0, d 1, d 2])
@@ -711,7 +758,7 @@ private theorem realizes_extractUnlinkLeaf : Realizes .exact
 
 /-- Restore root `x` after popping its head item (`d = ![itemBase, nodeBase, firstRoot, x,
 fuel]`), returning the new `firstRoot`. -/
-private def extractFixup (d : Fin 5 → ℕ) : Memory.Prog ℕ := do
+@[expose] def extractFixup (d : Fin 5 → ℕ) : Memory.Prog ℕ := do
   let xl ← Memory.read (d 1 + 12 * d 3 + 6)
   let xr ← Memory.read (d 1 + 12 * d 3 + 7)
   let xSz ← Memory.read (d 1 + 12 * d 3 + 3)
@@ -727,7 +774,7 @@ private def extractFixup (d : Fin 5 → ℕ) : Memory.Prog ℕ := do
     pure (d 2)
 
 /-- Native safety domain for `extractFixup`. -/
-private def extractFixupSafe (w : ℕ) (d : Fin 5 → ℕ) (s : Memory.State) : Prop :=
+@[expose] def extractFixupSafe (w : ℕ) (d : Fin 5 → ℕ) (s : Memory.State) : Prop :=
   Fits w 16 ∧
     let xl := s.mem (d 1 + 12 * d 3 + 6)
     let xr := s.mem (d 1 + 12 * d 3 + 7)
@@ -824,9 +871,37 @@ def shExtractMin (d : SHHandle × ℕ) : Memory.Prog SHExtractResult := do
   pure ⟨⟨d.1.itemBase, d.1.nodeBase, res.1, d.1.itemCount, d.1.nodeCount, d.1.rankThreshold⟩,
     shExtractRawFound res, shExtractRawVal res, shExtractRawKey res⟩
 
+/-- Equation lemma for the opaque `shExtractMin` program. -/
+theorem shExtractMin_eq (h : SHHandle) (fuel : ℕ) :
+    shExtractMin (h, fuel) =
+      if h.firstRoot = 0 then
+        pure ⟨⟨h.itemBase, h.nodeBase, 0, h.itemCount, h.nodeCount, h.rankThreshold⟩, 0, 0, 0⟩
+      else (do
+        let x ← Memory.read (h.nodeBase + 12 * h.firstRoot + 11)
+        let popped ← extractPopItem ![h.itemBase, h.nodeBase, x]
+        let nf ← extractFixup ![h.itemBase, h.nodeBase, h.firstRoot, x, fuel]
+        pure ⟨⟨h.itemBase, h.nodeBase, nf, h.itemCount, h.nodeCount, h.rankThreshold⟩,
+          1, popped.1, popped.2⟩) := by
+  unfold shExtractMin shExtractMinRaw
+  by_cases h0 : h.firstRoot = 0
+  · simp +decide only [Matrix.cons_val, h0, ↓reduceIte, pure_bind]
+  · simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, h0, ↓reduceIte,
+      bind_assoc, pure_bind]
+
 /-- Native safety domain for `shExtractMin`. -/
 def shExtractMinSafe (w : ℕ) (d : SHHandle × ℕ) (s : Memory.State) : Prop :=
   shExtractMinRawSafe w ![d.1.itemBase, d.1.nodeBase, d.1.firstRoot, d.2] s
+
+/-- Characterization of the opaque `shExtractMinSafe` predicate. -/
+theorem shExtractMinSafe_iff (w : ℕ) (h : SHHandle) (fuel : ℕ) (s : Memory.State) :
+    shExtractMinSafe w (h, fuel) s ↔
+      Fits w 16 ∧
+        (h.firstRoot ≠ 0 →
+          let x := s.mem (h.nodeBase + 12 * h.firstRoot + 11)
+          1 ≤ s.mem (h.nodeBase + 12 * x + 3) ∧
+          extractFixupSafe w ![h.itemBase, h.nodeBase, h.firstRoot, x, fuel]
+            ((Memory.spec 0).clientState s (extractPopItem ![h.itemBase, h.nodeBase, x]))) := by
+  rfl
 
 /-- `shExtractMin` admits a uniform `Realizes .exact` compilation certificate (`work := 0`). -/
 theorem realizes_shExtractMin : Realizes .exact
@@ -837,23 +912,23 @@ theorem realizes_shExtractMin : Realizes .exact
   exact h
 
 /-- Item pool base in `collectItemsStep` input `((itemBase, ck, outBase), (it, curOut))`. -/
-private abbrev collectItemBase (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.1
+abbrev collectItemBase (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.1
 
 /-- Node corrupted key `ck` in `collectItemsStep` input. -/
-private abbrev collectCKey (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.1
+abbrev collectCKey (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.1
 
 /-- Output array base `outBase` in `collectItemsStep` input. -/
-private abbrev collectOutBase (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.2
+abbrev collectOutBase (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.2
 
 /-- Current item cursor `it` in `collectItemsStep` input. -/
-private abbrev collectCurItem (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.1
+abbrev collectCurItem (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.1
 
 /-- Current output cursor `curOut` in `collectItemsStep` input. -/
-private abbrev collectCurOut (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.2
+abbrev collectCurOut (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.2
 
 /-- Single step walking an item list to collect corrupted items (`ok < ck`): `d.1 = (itemBase, ck,
 outBase)`, `d.2 = (it, curOut)`. -/
-private def collectItemsStep (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
+@[expose] def collectItemsStep (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
   let ok ← Memory.read (collectItemBase d + 3 * collectCurItem d + 1)
   let v ← Memory.read (collectItemBase d + 3 * collectCurItem d)
   let nxt ← Memory.read (collectItemBase d + 3 * collectCurItem d + 2)
@@ -880,13 +955,13 @@ private theorem realizes_collectItemsStep : Realizes .exact
 
 /-- Scan the linked item list starting at `head` (`d = ![itemBase, ck, outBase, head, curOut,
 fuel]`), appending corrupted payload values `val` to `outBase[curOut..]`. -/
-private def collectItems (d : Fin 6 → ℕ) : Memory.Prog ℕ := do
+@[expose] def collectItems (d : Fin 6 → ℕ) : Memory.Prog ℕ := do
   let st ← boundedWhile (fun (_ : ℕ × ℕ × ℕ) (a : ℕ × ℕ) => a.1 ≠ 0)
     collectItemsStep (d 0, d 1, d 2) (d 5) (d 3, d 4)
   pure st.2
 
 /-- Native safety domain for `collectItems`. -/
-private def collectItemsSafe (w : ℕ) (d : Fin 6 → ℕ) (s : Memory.State) : Prop :=
+@[expose] def collectItemsSafe (w : ℕ) (d : Fin 6 → ℕ) (s : Memory.State) : Prop :=
   Fits w 16 ∧
     whileSafe (fun (_ : ℕ × ℕ × ℕ) (a : ℕ × ℕ) => a.1 ≠ 0)
       collectItemsStep (fun w a _ => Fits w 16 ∧ Fits w (collectCurOut a + 1))
@@ -901,26 +976,26 @@ private theorem realizes_collectItems : Realizes .exact
 
 /-- Item pool base in `collectNodeStep` input `((itemBase, nodeBase, outBase, fuel),
 (idx, curOut))`. -/
-private abbrev collectNodeItemBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.1
+abbrev collectNodeItemBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.1
 
 /-- Node pool base in `collectNodeStep` input. -/
-private abbrev collectNodeBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.1
+abbrev collectNodeBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.1
 
 /-- Output array base in `collectNodeStep` input. -/
-private abbrev collectNodeOutBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.2.1
+abbrev collectNodeOutBase (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.2.1
 
 /-- Item-scan fuel in `collectNodeStep` input. -/
-private abbrev collectNodeFuel (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.2.2
+abbrev collectNodeFuel (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2.2.2
 
 /-- Node index `idx` in `collectNodeStep` input. -/
-private abbrev collectNodeIdx (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.1
+abbrev collectNodeIdx (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.1
 
 /-- Output cursor `curOut` in `collectNodeStep` input. -/
-private abbrev collectNodeOutCount (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.2
+abbrev collectNodeOutCount (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.2
 
 /-- Scan one node slot `idx` for corrupted items (`d.1 = (itemBase, nodeBase, outBase, fuel)`,
 `d.2 = (idx, curOut)`). -/
-private def collectNodeStep (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
+@[expose] def collectNodeStep (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
   let ck ← Memory.read (collectNodeBase d + 12 * collectNodeIdx d)
   let hd ← Memory.read (collectNodeBase d + 12 * collectNodeIdx d + 4)
   let nextOut ←
@@ -930,7 +1005,7 @@ private def collectNodeStep (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) : M
   pure (collectNodeIdx d + 1, nextOut)
 
 /-- Native safety domain for `collectNodeStep`. -/
-private def collectNodeStepSafe (w : ℕ)
+@[expose] def collectNodeStepSafe (w : ℕ)
     (d : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
   Fits w 16 ∧ Fits w (collectNodeIdx d + 1) ∧
     (s.mem (collectNodeBase d + 12 * collectNodeIdx d + 4) ≠ 0 →
@@ -997,11 +1072,29 @@ def shCollectCorrupted (d : SHHandle × ℕ × ℕ × ℕ × ℕ) : Memory.Prog 
   shCollectCorruptedRaw ![d.1.itemBase, d.1.nodeBase, shCollectNodeStart d, d.1.nodeCount,
     shCollectOutBase d, shCollectOutCount d, shCollectFuel d]
 
+/-- Equation lemma for the opaque `shCollectCorrupted` program. -/
+theorem shCollectCorrupted_eq (h : SHHandle) (nodeStart outBase outCount fuel : ℕ) :
+    shCollectCorrupted (h, nodeStart, outBase, outCount, fuel) = (do
+      let st ← iterate collectNodeStep (h.itemBase, h.nodeBase, outBase, fuel)
+        (h.nodeCount - nodeStart) (nodeStart + 1, outCount)
+      pure st.2) := by
+  rfl
+
 /-- Native safety domain for `shCollectCorrupted`. -/
 def shCollectCorruptedSafe (w : ℕ) (d : SHHandle × ℕ × ℕ × ℕ × ℕ)
     (s : Memory.State) : Prop :=
   shCollectCorruptedRawSafe w ![d.1.itemBase, d.1.nodeBase, shCollectNodeStart d, d.1.nodeCount,
     shCollectOutBase d, shCollectOutCount d, shCollectFuel d] s
+
+/-- Characterization of the opaque `shCollectCorruptedSafe` predicate. -/
+theorem shCollectCorruptedSafe_iff (w : ℕ) (h : SHHandle)
+    (nodeStart outBase outCount fuel : ℕ) (s : Memory.State) :
+    shCollectCorruptedSafe w (h, nodeStart, outBase, outCount, fuel) s ↔
+      Fits w 16 ∧ nodeStart ≤ h.nodeCount ∧ Fits w (nodeStart + 1) ∧
+        iterationSafe collectNodeStep collectNodeStepSafe w
+          (h.itemBase, h.nodeBase, outBase, fuel)
+          (h.nodeCount - nodeStart) (nodeStart + 1, outCount) s := by
+  rfl
 
 /-- `shCollectCorrupted` admits a uniform `Realizes .exact` compilation certificate
 (`work := 0`). -/

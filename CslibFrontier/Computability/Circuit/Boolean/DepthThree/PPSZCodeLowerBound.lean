@@ -29,6 +29,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Logics.Propositional.DepthThree.SatisfiabilityCoding
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
@@ -54,7 +55,7 @@ extended BCH / Vandermonde evaluation language defined at every input length `n`
    (`two_pow_le_card_bchEvalSlice_mul`).
 2. **Polarity Multiplexing and `P`-Uniformity (`muxBchEvalLang`, `ppszBchParam`):**
    Using bit `0` to select `bchEvalSlice` or its negation simultaneously bounds both `Σ₃^k` and
-   `Π₃^k` below by `sigmaThreeSize k (bchEvalSlice (n - 1) (t (n - 1)))` for every `k ≥ 1`
+   `Π₃^k` below by `sigmaThreeSize k (bchEvalSlice (n - 1) (t (n - 1)))` for every `k : ℕ`
    (`sigmaThreeSize_bchEvalSlice_le_min_mux`). Evaluating the syndrome checks via
    `BinaryField.fieldTable` and `BinaryField.powerWord` places `muxBchEvalLang t ∈ P encBits`
    whenever `t` is unary-to-unary polynomial-time computable (`muxBchEvalLang_mem_P`), including
@@ -90,7 +91,7 @@ extended BCH / Vandermonde evaluation language defined at every input length `n`
   invertibility.
 * `Cslib.Circuits.Boolean.DepthThree.two_pow_le_card_bchEvalSlice_mul`: codeword count lower bound.
 * `Cslib.Circuits.Boolean.DepthThree.sigmaThreeSize_bchEvalSlice_le_min_mux`: polarity-multiplexed
-  reduction bounding both `Σ₃^k` and `Π₃^k` below by `bchEvalSlice` for `k ≥ 1`.
+  reduction bounding both `Σ₃^k` and `Π₃^k` below by `bchEvalSlice`.
 * `Cslib.Circuits.Boolean.DepthThree.slice_muxBchEvalLang`: slice characterization of
   `muxBchEvalLang`.
 * `Cslib.Circuits.Boolean.DepthThree.muxBchEvalLang_mem_P`,
@@ -119,6 +120,7 @@ public section
 namespace Cslib.Circuits.Boolean.DepthThree
 
 open Finset Filter Asymptotics Cslib.BitString Cslib.Logic.PL Cslib.Complexity
+open scoped ENNReal
 
 /-! ### Extended Binary BCH Evaluation Code -/
 
@@ -406,10 +408,10 @@ private theorem eval_restrictZeroCNF {m : ℕ} (b : Bool) (F : CNF (Fin (m + 1))
       exact ⟨(i, l.snd), List.mem_filterMap.mpr ⟨l, hl, by simp [hv]⟩, hleq⟩
 
 /-- Fixing variable `0` of `f : BitString (m + 1) → Bool` to `b` cannot increase `Σ₃^k` size. -/
-private theorem sigmaThreeSize_cons_le {m k : ℕ} (hk : 1 ≤ k) (b : Bool)
+private theorem sigmaThreeSize_cons_le {m k : ℕ} (b : Bool)
     (f : BitString (m + 1) → Bool) :
     sigmaThreeSize k (fun y => f (Fin.cons b y)) ≤ sigmaThreeSize k f := by
-  obtain ⟨Fs, hFs, hlen⟩ := exists_isSigmaThree_length_eq_sigmaThreeSize hk f
+  refine le_sigmaThreeSize_iff.mpr fun Fs hFs => ?_
   have hres : IsSigmaThree k (fun y => f (Fin.cons b y)) (Fs.map (restrictZeroCNF b)) := by
     refine ⟨fun F' hF' c' hc' => ?_, fun y => ?_⟩
     · obtain ⟨F, hF, rfl⟩ := List.mem_map.mp hF'
@@ -419,14 +421,12 @@ private theorem sigmaThreeSize_cons_le {m k : ℕ} (hk : 1 ≤ k) (b : Bool)
       congr 1
       funext F
       exact (eval_restrictZeroCNF b F y).symm
-  calc sigmaThreeSize k (fun y => f (Fin.cons b y))
-      ≤ (Fs.map (restrictZeroCNF b)).length := sigmaThreeSize_le_length hres
-    _ = sigmaThreeSize k f := by rw [List.length_map, hlen]
+  exact (sigmaThreeSize_le_length hres).trans_eq (by rw [List.length_map])
 
 /-- Restricting the polarity bit of `muxBchEvalSlice n t` to `false` or `true` bounds both
 `Σ₃^k` and `Π₃^k` below by `sigmaThreeSize k (bchEvalSlice (n - 1) (t (n - 1)))` for every
-`k ≥ 1`. -/
-theorem sigmaThreeSize_bchEvalSlice_le_min_mux {n k : ℕ} (hn : 3 ≤ n) (hk : 1 ≤ k) (t : ℕ → ℕ) :
+`k : ℕ`. -/
+theorem sigmaThreeSize_bchEvalSlice_le_min_mux {n k : ℕ} (hn : 3 ≤ n) (t : ℕ → ℕ) :
     sigmaThreeSize k (bchEvalSlice (n - 1) (t (n - 1))) ≤
       min (sigmaThreeSize k (muxBchEvalSlice n t)) (piThreeSize k (muxBchEvalSlice n t)) := by
   cases n with
@@ -453,13 +453,13 @@ theorem sigmaThreeSize_bchEvalSlice_le_min_mux {n k : ℕ} (hn : 3 ≤ n) (hk : 
     · have hf : bchEvalSlice m (t m) = fun y => muxBchEvalSlice (m + 1) t (Fin.cons false y) :=
         funext fun y => by rw [hcons false y, Bool.false_xor]
       rw [hf]
-      exact sigmaThreeSize_cons_le hk false (muxBchEvalSlice (m + 1) t)
+      exact sigmaThreeSize_cons_le false (muxBchEvalSlice (m + 1) t)
     · rw [piThreeSize_eq_sigmaThreeSize_not]
       have ht : bchEvalSlice m (t m) =
           fun y => !muxBchEvalSlice (m + 1) t (Fin.cons true y) :=
         funext fun y => by rw [hcons true y, Bool.true_xor, Bool.not_not]
       rw [ht]
-      exact sigmaThreeSize_cons_le hk true (fun x => !muxBchEvalSlice (m + 1) t x)
+      exact sigmaThreeSize_cons_le true (fun x => !muxBchEvalSlice (m + 1) t x)
 
 /-! ### Polynomial-Time Decidability via `BinaryField.fieldTable` and `powerWord` -/
 
@@ -653,44 +653,51 @@ theorem computableInPolyTime_ppszBchParam :
 
 /-! ### Depth-Three Size Lower Bounds Across All Three Regimes -/
 
-private theorem two_rpow_le_min_muxBchEvalLang {n k : ℕ} (hn : 3 ≤ n) (hk : 1 ≤ k) (t : ℕ → ℕ) :
+private theorem two_rpow_le_min_muxBchEvalLang {n k : ℕ} (hn : 3 ≤ n) (t : ℕ → ℕ) :
     let m := n - 1
     let d := Nat.clog 2 m
     let τ := t m
-    (2 : ℝ) ^ (PPSZ.qbar k (2 * τ + 1) * (m : ℝ) - ((d * τ + 1 : ℕ) : ℝ)) ≤
+    ENNReal.ofReal ((2 : ℝ) ^ (PPSZ.qbar k (2 * τ + 1) * (m : ℝ) - ((d * τ + 1 : ℕ) : ℝ))) ≤
       (min (sigmaThreeSize k ((muxBchEvalLang t).slice n))
-           (piThreeSize k ((muxBchEvalLang t).slice n)) : ℝ) := by
+           (piThreeSize k ((muxBchEvalLang t).slice n)) : ℝ≥0∞) := by
   intro m d τ
   have hm : 2 ≤ m := by omega
   rw [slice_muxBchEvalLang]
-  have hmin : (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) ≤
-      (min (sigmaThreeSize k (muxBchEvalSlice n t)) (piThreeSize k (muxBchEvalSlice n t)) : ℝ) := by
-    exact_mod_cast sigmaThreeSize_bchEvalSlice_le_min_mux (k := k) hn hk t
+  have hmin : (sigmaThreeSize k (bchEvalSlice m τ) : ℝ≥0∞) ≤
+      (min (sigmaThreeSize k (muxBchEvalSlice n t))
+           (piThreeSize k (muxBchEvalSlice n t)) : ℝ≥0∞) := by
+    have h := sigmaThreeSize_bchEvalSlice_le_min_mux (k := k) hn t
+    exact le_min (ENat.toENNReal_le.mpr (h.trans (min_le_left _ _)))
+      (ENat.toENNReal_le.mpr (h.trans (min_le_right _ _)))
   refine le_trans ?_ hmin
-  have hcard : (2 : ℝ) ^ m ≤
-      (#(univ.filter fun x : BitString m => bchEvalSlice m τ x = true) : ℝ) *
-        (2 : ℝ) ^ (d * τ + 1) := by
-    exact_mod_cast two_pow_le_card_bchEvalSlice_mul (t := τ) hm
-  have hcode := card_true_le_sigmaThreeSize_mul_two_rpow (d := 2 * τ + 1) hk (bchEvalSlice m τ)
+  have hcard : ENNReal.ofReal ((2 : ℝ) ^ m) ≤
+      (#(univ.filter fun x : BitString m => bchEvalSlice m τ x = true) : ℝ≥0∞) *
+        ENNReal.ofReal ((2 : ℝ) ^ (d * τ + 1)) := by
+    rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+    exact ENNReal.ofReal_le_ofReal (by exact_mod_cast two_pow_le_card_bchEvalSlice_mul (t := τ) hm)
+  have hcode := card_true_le_sigmaThreeSize_mul_two_rpow (k := k) (d := 2 * τ + 1)
+    (bchEvalSlice m τ)
     (fun x y hx hy hne => two_mul_add_one_lt_hammingDist_bchEvalSlice hm hx hy hne)
   set A : ℝ := (1 - PPSZ.qbar k (2 * τ + 1)) * (m : ℝ)
   set B : ℝ := ((d * τ + 1 : ℕ) : ℝ)
-  have hcomb : (2 : ℝ) ^ (m : ℝ) ≤
-      (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * (2 : ℝ) ^ (A + B) := by
-    calc (2 : ℝ) ^ (m : ℝ)
-        = (2 : ℝ) ^ m := Real.rpow_natCast 2 m
-      _ ≤ (#(univ.filter fun x : BitString m => bchEvalSlice m τ x = true) : ℝ) *
-            (2 : ℝ) ^ (d * τ + 1) := hcard
-      _ ≤ ((sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * (2 : ℝ) ^ A) *
-            (2 : ℝ) ^ (d * τ + 1) := mul_le_mul_of_nonneg_right hcode (by positivity)
-      _ = (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * ((2 : ℝ) ^ A * (2 : ℝ) ^ B) := by
+  have hcomb : ENNReal.ofReal ((2 : ℝ) ^ (m : ℝ)) ≤
+      (sigmaThreeSize k (bchEvalSlice m τ) : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (A + B)) := by
+    calc ENNReal.ofReal ((2 : ℝ) ^ (m : ℝ))
+        = ENNReal.ofReal ((2 : ℝ) ^ m) := by rw [Real.rpow_natCast]
+      _ ≤ (#(univ.filter fun x : BitString m => bchEvalSlice m τ x = true) : ℝ≥0∞) *
+            ENNReal.ofReal ((2 : ℝ) ^ (d * τ + 1)) := hcard
+      _ ≤ ((sigmaThreeSize k (bchEvalSlice m τ) : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ A)) *
+            ENNReal.ofReal ((2 : ℝ) ^ (d * τ + 1)) := by gcongr
+      _ = (sigmaThreeSize k (bchEvalSlice m τ) : ℝ≥0∞) *
+            (ENNReal.ofReal ((2 : ℝ) ^ A) * ENNReal.ofReal ((2 : ℝ) ^ B)) := by
           rw [mul_assoc, Real.rpow_natCast]
-      _ = (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * (2 : ℝ) ^ (A + B) := by
-          rw [Real.rpow_add zero_lt_two]
+      _ = (sigmaThreeSize k (bchEvalSlice m τ) : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (A + B)) := by
+          rw [← ENNReal.ofReal_mul (by positivity), ← Real.rpow_add zero_lt_two]
   have hexp : (m : ℝ) - (A + B) = PPSZ.qbar k (2 * τ + 1) * (m : ℝ) - B := by
     simp only [A]
     ring
-  rw [← hexp, Real.rpow_sub zero_lt_two, div_le_iff₀ (by positivity)]
+  rw [← hexp, Real.rpow_sub zero_lt_two, ENNReal.ofReal_div_of_pos (by positivity),
+    ENNReal.div_le_iff (ENNReal.ofReal_pos.mpr (by positivity)).ne' ENNReal.ofReal_ne_top]
   exact hcomb
 
 private theorem ppszBchParam_bounds (m : ℕ) :
@@ -728,11 +735,10 @@ private theorem bch_redundancy_le_sqrt (m : ℕ) :
   have h1 : (Nat.clog 2 m : ℝ) * (ppszBchParam m : ℝ) ≤ D * Real.sqrt ((m : ℝ) / D) :=
     mul_le_mul (by linarith) (ppszBchParam_bounds m).1 (Nat.cast_nonneg _) hDpos.le
   refine h1.trans_eq ?_
-  rw [Real.sqrt_div (Nat.cast_nonneg m), Real.sqrt_mul (Nat.cast_nonneg m)]
-  have hsD : Real.sqrt D ≠ 0 := (Real.sqrt_pos.mpr hDpos).ne'
-  field_simp
-  rw [Real.sq_sqrt hDpos.le]
-  ring
+  rcases Nat.eq_zero_or_pos m with rfl | hm0
+  · simp only [Nat.cast_zero, zero_div, Real.sqrt_zero, mul_zero, zero_mul]
+  · have : (0 : ℝ) < m := Nat.cast_pos.2 hm0
+    real_log
 
 private theorem clog_add_one_le_two_mul_sqrt {m : ℕ} (hm : 17 ≤ m) :
     (Nat.clog 2 m : ℝ) + 1 ≤ 2 * Real.sqrt (m : ℝ) := by
@@ -761,12 +767,7 @@ private theorem tendsto_sqrt_div_clog_atTop :
     positivity
   have hsqrt_pos : 0 < Real.sqrt (m : ℝ) := Real.sqrt_pos.mpr hmpos
   have hdiv : Real.sqrt (m : ℝ) / 2 ≤ (m : ℝ) / ((Nat.clog 2 m : ℝ) + 1) := by
-    rw [div_le_div_iff₀ (by norm_num) (by positivity)]
-    calc Real.sqrt (m : ℝ) * ((Nat.clog 2 m : ℝ) + 1)
-        ≤ Real.sqrt (m : ℝ) * (2 * Real.sqrt (m : ℝ)) :=
-          mul_le_mul_of_nonneg_left hclog hsqrt_pos.le
-      _ = 2 * (Real.sqrt (m : ℝ) * Real.sqrt (m : ℝ)) := by ring
-      _ = (m : ℝ) * 2 := by rw [Real.mul_self_sqrt hmpos.le, mul_comm]
+    real_log [hclog]
   have hB0 : 0 ≤ max B 0 := le_max_right _ _
   have hB4 : (max B 0) ^ 4 * 4 ≤ (m : ℝ) := by
     have hceil : (max B 0) ^ 4 ≤ (Nat.ceil ((max B 0) ^ 4) : ℝ) := Nat.le_ceil _
@@ -785,11 +786,7 @@ private theorem tendsto_sqrt_div_clog_atTop :
 
 private theorem sqrt_mul_eq_div_sqrt_div {m D : ℝ} (hm : 0 < m) (hD : 0 < D) :
     Real.sqrt (m * D) = m / Real.sqrt (m / D) := by
-  rw [Real.sqrt_div hm.le, Real.sqrt_mul hm.le]
-  have hsm : Real.sqrt m ≠ 0 := (Real.sqrt_pos.mpr hm).ne'
-  have hsD : Real.sqrt D ≠ 0 := (Real.sqrt_pos.mpr hD).ne'
-  field_simp
-  rw [Real.sq_sqrt hm.le]
+  real_log
 
 /-- **Paturi–Saks–Zane `2 ^ (n - O(√(n log n)))` lower bound for `Σ₃^2` and `Π₃^2`**
 (after [PaturiSaksZane2000], proved here for the explicit `P`-uniform language
@@ -797,12 +794,12 @@ private theorem sqrt_mul_eq_div_sqrt_div {m D : ℝ} (hm : 0 < m) (hD : 0 < D) :
 sizes are at least `2 ^ (n - 4 * √(n * (⌈log₂ n⌉ + 1)))` for all sufficiently large `n`. -/
 theorem eventually_ppsz_two_near_full_exp :
     ∀ᶠ n : ℕ in atTop,
-      (2 : ℝ) ^ ((n : ℝ) - 4 * Real.sqrt ((n : ℝ) * (Nat.clog 2 n + 1 : ℝ))) ≤
+      ENNReal.ofReal ((2 : ℝ) ^ ((n : ℝ) - 4 * Real.sqrt ((n : ℝ) * (Nat.clog 2 n + 1 : ℝ)))) ≤
         (min (sigmaThreeSize 2 ((muxBchEvalLang ppszBchParam).slice n))
-             (piThreeSize 2 ((muxBchEvalLang ppszBchParam).slice n)) : ℝ) := by
+             (piThreeSize 2 ((muxBchEvalLang ppszBchParam).slice n)) : ℝ≥0∞) := by
   filter_upwards [eventually_ge_atTop 3] with n hn
-  refine le_trans (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
-    (two_rpow_le_min_muxBchEvalLang (k := 2) hn (by decide) ppszBchParam)
+  refine le_trans (ENNReal.ofReal_le_ofReal (Real.rpow_le_rpow_of_exponent_le one_le_two ?_))
+    (two_rpow_le_min_muxBchEvalLang (k := 2) hn ppszBchParam)
   set m : ℕ := n - 1
   set D : ℝ := (Nat.clog 2 m : ℝ) + 1
   have hDpos : 0 < D := by positivity
@@ -843,9 +840,9 @@ the explicit `P`-uniform language `muxBchEvalLang ppszBchParam ∈ P encBits`): 
 `2 ^ ((PPSZ.mu k / (k - 1) - ε) * n)` for all sufficiently large `n`. -/
 theorem eventually_ppsz_fixed_width (k : ℕ) (hk : 3 ≤ k) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop,
-      (2 : ℝ) ^ ((PPSZ.mu k / ((k : ℝ) - 1) - ε) * (n : ℝ)) ≤
+      ENNReal.ofReal ((2 : ℝ) ^ ((PPSZ.mu k / ((k : ℝ) - 1) - ε) * (n : ℝ))) ≤
         (min (sigmaThreeSize k ((muxBchEvalLang ppszBchParam).slice n))
-             (piThreeSize k ((muxBchEvalLang ppszBchParam).slice n)) : ℝ) := by
+             (piThreeSize k ((muxBchEvalLang ppszBchParam).slice n)) : ℝ≥0∞) := by
   have hk2 : 2 ≤ k := by omega
   have hmu_nonneg : 0 ≤ PPSZ.mu k / ((k : ℝ) - 1) := by
     rw [← PPSZ.integral_R hk2]
@@ -861,8 +858,8 @@ theorem eventually_ppsz_fixed_width (k : ℕ) (hk : 3 ≤ k) {ε : ℝ} (hε : 0
       (Nat.le_ceil _).trans (by exact_mod_cast hn)
     linarith [(div_le_iff₀ (by positivity : (0 : ℝ) < ε / 3)).mp hceil]
   filter_upwards [eventually_ge_atTop 18, hev_sq, hev_n_big] with n hn hsqn hnbig
-  refine le_trans (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
-    (two_rpow_le_min_muxBchEvalLang (n := n) (k := k) (by omega) (by omega) ppszBchParam)
+  refine le_trans (ENNReal.ofReal_le_ofReal (Real.rpow_le_rpow_of_exponent_le one_le_two ?_))
+    (two_rpow_le_min_muxBchEvalLang (n := n) (k := k) (by omega) ppszBchParam)
   set m : ℕ := n - 1
   set τ : ℕ := ppszBchParam m
   have htrunc := PPSZ.mu_div_sub_qbar_le_eps hk (show 1 ≤ 2 * τ + 1 by omega)
@@ -971,9 +968,9 @@ theorem eventually_ppsz_growing_width_pi_sq_div_six {k : ℕ → ℕ}
       fun n => Real.sqrt (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop,
-      (2 : ℝ) ^ ((Real.pi ^ 2 / 6 - ε) * ((n : ℝ) / ((k n : ℝ) - 1))) ≤
+      ENNReal.ofReal ((2 : ℝ) ^ ((Real.pi ^ 2 / 6 - ε) * ((n : ℝ) / ((k n : ℝ) - 1)))) ≤
         (min (sigmaThreeSize (k n) ((muxBchEvalLang ppszBchParam).slice n))
-             (piThreeSize (k n) ((muxBchEvalLang ppszBchParam).slice n)) : ℝ) := by
+             (piThreeSize (k n) ((muxBchEvalLang ppszBchParam).slice n)) : ℝ≥0∞) := by
   have hev_k : ∀ᶠ n : ℕ in atTop, max 3 (Nat.ceil (8 / ε)) ≤ k n := (tendsto_atTop.mp hk) _
   have hev_sq : ∀ᶠ n : ℕ in atTop,
       12 / ε + 1 ≤ Real.sqrt (((n - 1 : ℕ) : ℝ) / ((Nat.clog 2 (n - 1) : ℝ) + 1)) :=
@@ -987,8 +984,8 @@ theorem eventually_ppsz_growing_width_pi_sq_div_six {k : ℕ → ℕ}
   filter_upwards [hev_k, hev_sq, hev_o, hev_n] with n hkn hsqn hon hn
   have hn3 : 3 ≤ n := le_trans (by omega) (le_trans (le_max_left _ _) hn)
   have hk3 : 3 ≤ k n := le_trans (le_max_left _ _) hkn
-  refine le_trans (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
-    (two_rpow_le_min_muxBchEvalLang (k := k n) hn3 (by omega) ppszBchParam)
+  refine le_trans (ENNReal.ofReal_le_ofReal (Real.rpow_le_rpow_of_exponent_le one_le_two ?_))
+    (two_rpow_le_min_muxBchEvalLang (k := k n) hn3 ppszBchParam)
   have hk1 : (0 : ℝ) < (k n : ℝ) - 1 := by cast_linarith [hk3]
   have hqbar_lb := qbar_growing_lb (τ := ppszBchParam (n - 1)) hε hk3
     ((Nat.le_ceil _).trans (by exact_mod_cast le_trans (le_max_right _ _) hkn))
@@ -1022,20 +1019,20 @@ Theorem 5]), and the growing-width Euler `π² / 6` bound for every `k n → ∞
 theorem exists_mem_P_sigmaThree_piThree_ppsz :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ P Turing.MultiTapeTM.encBits ∧
       (∀ᶠ n : ℕ in atTop,
-        (2 : ℝ) ^ ((n : ℝ) - 4 * Real.sqrt ((n : ℝ) * (Nat.clog 2 n + 1 : ℝ))) ≤
-          (min (sigmaThreeSize 2 (L.slice n)) (piThreeSize 2 (L.slice n)) : ℝ)) ∧
+        ENNReal.ofReal ((2 : ℝ) ^ ((n : ℝ) - 4 * Real.sqrt ((n : ℝ) * (Nat.clog 2 n + 1 : ℝ)))) ≤
+          (min (sigmaThreeSize 2 (L.slice n)) (piThreeSize 2 (L.slice n)) : ℝ≥0∞)) ∧
       (∀ (k : ℕ), 3 ≤ k → ∀ {ε : ℝ}, 0 < ε →
         ∀ᶠ n : ℕ in atTop,
-          (2 : ℝ) ^ ((PPSZ.mu k / ((k : ℝ) - 1) - ε) * (n : ℝ)) ≤
-            (min (sigmaThreeSize k (L.slice n)) (piThreeSize k (L.slice n)) : ℝ)) ∧
+          ENNReal.ofReal ((2 : ℝ) ^ ((PPSZ.mu k / ((k : ℝ) - 1) - ε) * (n : ℝ))) ≤
+            (min (sigmaThreeSize k (L.slice n)) (piThreeSize k (L.slice n)) : ℝ≥0∞)) ∧
       (∀ {k : ℕ → ℕ}, Tendsto k atTop atTop →
         ((fun n => (k n : ℝ) * Real.sqrt (Nat.clog 2 n + 1 : ℝ)) =o[atTop]
           fun n => Real.sqrt (n : ℝ)) →
         ∀ {ε : ℝ}, 0 < ε →
           ∀ᶠ n : ℕ in atTop,
-            (2 : ℝ) ^ ((Real.pi ^ 2 / 6 - ε) * ((n : ℝ) / ((k n : ℝ) - 1))) ≤
+            ENNReal.ofReal ((2 : ℝ) ^ ((Real.pi ^ 2 / 6 - ε) * ((n : ℝ) / ((k n : ℝ) - 1)))) ≤
               (min (sigmaThreeSize (k n) (L.slice n))
-                   (piThreeSize (k n) (L.slice n)) : ℝ)) :=
+                   (piThreeSize (k n) (L.slice n)) : ℝ≥0∞)) :=
   ⟨muxBchEvalLang ppszBchParam,
    muxBchEvalLang_mem_P computableInPolyTime_ppszBchParam,
    eventually_ppsz_two_near_full_exp,

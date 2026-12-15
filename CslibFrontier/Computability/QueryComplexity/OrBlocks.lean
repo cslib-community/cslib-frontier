@@ -9,7 +9,7 @@ module
 
 public import Cslib.Computability.QueryComplexity.Measures
 public import Mathlib.Algebra.BigOperators.Fin
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Sensitivity of a disjunction of blocks

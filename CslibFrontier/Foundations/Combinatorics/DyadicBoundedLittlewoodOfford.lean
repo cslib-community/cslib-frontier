@@ -51,29 +51,28 @@ theorem IsDyadicBoundedOn.mono {ι : Type*} {r₁ r₂ : ℕ} {S₁ S₂ : Finse
     IsDyadicBoundedOn r₂ S₁ a := fun x hx =>
   (card_le_card (filter_subset_filter _ hS)).trans ((h x hx).trans hr)
 
-/-- On positive magnitudes, `1`-dyadic-boundedness is equivalent to `2`-lacunarity. -/
-theorem isDyadicBoundedOn_one_iff_twoLacunary {ι : Type*} {S : Finset ι} {a : ι → ℝ}
-    (hp : ∀ i ∈ S, 0 < |a i|) :
+/-- `1`-dyadic-boundedness is equivalent to `2`-lacunarity. -/
+theorem isDyadicBoundedOn_one_iff_twoLacunary {ι : Type*} {S : Finset ι} {a : ι → ℝ} :
     IsDyadicBoundedOn 1 S a ↔
       ∀ i ∈ S, ∀ j ∈ S, i ≠ j → 2 * |a i| ≤ |a j| ∨ 2 * |a j| ≤ |a i| := by
   classical
   constructor
   · intro h i hi j hj hne
+    have hstep (u v : ι) (hu : u ∈ S) (hv : v ∈ S) (huv : u ≠ v) (hle : |a u| ≤ |a v|) :
+        2 * |a u| ≤ |a v| := by
+      rcases eq_or_lt_of_le (abs_nonneg (a u)) with hau0 | hau0
+      · linarith [abs_nonneg (a v)]
+      · by_contra hlt; push Not at hlt
+        have hsub : ({u, v} : Finset ι) ⊆
+            S.filter fun k => |a u| ≤ |a k| ∧ |a k| < 2 * |a u| := by
+          intro k hk; rcases mem_insert.mp hk with rfl | hk'
+          · exact mem_filter.mpr ⟨hu, le_rfl, by linarith⟩
+          · rw [mem_singleton.mp hk']; exact mem_filter.mpr ⟨hv, hle, hlt⟩
+        have h2 := (card_pair huv).symm.le.trans ((card_le_card hsub).trans (h |a u| hau0))
+        omega
     rcases le_total |a i| |a j| with hij | hji
-    · left; by_contra hlt; push Not at hlt
-      have hsub : ({i, j} : Finset ι) ⊆ S.filter fun k => |a i| ≤ |a k| ∧ |a k| < 2 * |a i| := by
-        intro k hk; rcases mem_insert.mp hk with rfl | hk'
-        · exact mem_filter.mpr ⟨hi, le_rfl, by linarith [hp k hi]⟩
-        · rw [mem_singleton.mp hk']; exact mem_filter.mpr ⟨hj, hij, hlt⟩
-      have h2 := (card_pair hne).symm.le.trans ((card_le_card hsub).trans (h |a i| (hp i hi)))
-      omega
-    · right; by_contra hlt; push Not at hlt
-      have hsub : ({i, j} : Finset ι) ⊆ S.filter fun k => |a j| ≤ |a k| ∧ |a k| < 2 * |a j| := by
-        intro k hk; rcases mem_insert.mp hk with rfl | hk'
-        · exact mem_filter.mpr ⟨hi, hji, hlt⟩
-        · rw [mem_singleton.mp hk']; exact mem_filter.mpr ⟨hj, le_rfl, by linarith [hp j hj]⟩
-      have h2 := (card_pair hne).symm.le.trans ((card_le_card hsub).trans (h |a j| (hp j hj)))
-      omega
+    · exact Or.inl (hstep i j hi hj hne hij)
+    · exact Or.inr (hstep j i hj hi hne.symm hji)
   · intro hl x hx
     refine card_le_one.mpr fun i hi j hj => by_contra fun hne => ?_
     have ⟨hiS, hi1, hi2⟩ := mem_filter.mp hi
@@ -135,10 +134,10 @@ theorem exists_twoLacunary_subset_of_isDyadicBoundedOn {ι : Type*} {r : ℕ} (S
         · exact Or.inr (hge i hi')
         · exact hU'lac i hi' j hj' hne'
 
-/-- Dyadic geometric tail-sum bound: if `a` is `r`-dyadic-bounded on `S` with positive magnitudes
-bounded above by `M`, then `∑ i ∈ S, |a i| ≤ 2 * r * M`. -/
+/-- Dyadic geometric tail-sum bound: if `a` is `r`-dyadic-bounded on `S` with magnitudes bounded
+above by `M` (`0 ≤ M`), then `∑ i ∈ S, |a i| ≤ 2 * r * M`. -/
 theorem sum_abs_le_two_mul_of_isDyadicBoundedOn {ι : Type*} {r : ℕ} (S : Finset ι) (a : ι → ℝ)
-    {M : ℝ} (hM : 0 ≤ M) (hp : ∀ i ∈ S, 0 < |a i|) (hmax : ∀ i ∈ S, |a i| ≤ M)
+    {M : ℝ} (hM : 0 ≤ M) (hmax : ∀ i ∈ S, |a i| ≤ M)
     (hd : IsDyadicBoundedOn r S a) :
     ∑ i ∈ S, |a i| ≤ 2 * (r : ℝ) * M := by
   classical
@@ -147,41 +146,47 @@ theorem sum_abs_le_two_mul_of_isDyadicBoundedOn {ι : Type*} {r : ℕ} (S : Fins
     rcases S.eq_empty_or_nonempty with rfl | hne
     · rw [sum_empty]; positivity
     · obtain ⟨i₀, hi₀, hi₀max⟩ := S.exists_max_image (|a ·|) hne
-      have hi₀pos : 0 < |a i₀| := hp i₀ hi₀
-      set Shell := S.filter fun j => |a i₀| / 2 < |a j| ∧ |a j| ≤ |a i₀|
-      have hShSub : Shell ⊆ S := filter_subset _ _
-      have hi₀Sh : i₀ ∈ Shell := mem_filter.mpr ⟨hi₀, by linarith, le_rfl⟩
-      have hSh_le : #Shell ≤ r := card_filter_half_lt_le_of_isDyadicBoundedOn hd hi₀pos
-      set S' := S \ Shell
-      have hpart : #S' + #Shell = #S := by
-        rw [← card_union_of_disjoint disjoint_sdiff_self_left, sdiff_union_of_subset hShSub]
-      have hSh_pos : 0 < #Shell := card_pos.mpr ⟨i₀, hi₀Sh⟩
-      have hcard_lt : #S' < n := by omega
-      have hS'max : ∀ j ∈ S', |a j| ≤ |a i₀| / 2 := fun j hj => by
-        have ⟨hjS, hjNot⟩ := mem_sdiff.mp hj
-        simp only [Shell, mem_filter, hjS, hi₀max j hjS, and_true, true_and, not_lt] at hjNot
-        exact hjNot
-      have hS'sum : ∑ j ∈ S', |a j| ≤ 2 * (r : ℝ) * (|a i₀| / 2) :=
-        ih #S' hcard_lt S' (by positivity) (fun j hj => hp j (mem_sdiff.mp hj).1) hS'max
-          (hd.mono le_rfl sdiff_subset) rfl
-      have hShsum : ∑ j ∈ Shell, |a j| ≤ (r : ℝ) * |a i₀| :=
-        (sum_le_sum fun j hj => (mem_filter.mp hj).2.2).trans <| by
-          rw [sum_const, nsmul_eq_mul]
-          exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hSh_le) hi₀pos.le
-      rw [← sdiff_union_of_subset hShSub, sum_union disjoint_sdiff_self_left]
-      have hleM : |a i₀| ≤ M := hmax i₀ hi₀
-      nlinarith
+      rcases eq_or_lt_of_le (abs_nonneg (a i₀)) with hi₀zero | hi₀pos
+      · have hsum0 : ∑ j ∈ S, |a j| = 0 :=
+          sum_eq_zero fun j hj => le_antisymm ((hi₀max j hj).trans hi₀zero.symm.le) (abs_nonneg _)
+        rw [hsum0]; positivity
+      · set Shell := S.filter fun j => |a i₀| / 2 < |a j| ∧ |a j| ≤ |a i₀|
+        have hShSub : Shell ⊆ S := filter_subset _ _
+        have hi₀Sh : i₀ ∈ Shell := mem_filter.mpr ⟨hi₀, by linarith, le_rfl⟩
+        have hSh_le : #Shell ≤ r := card_filter_half_lt_le_of_isDyadicBoundedOn hd hi₀pos
+        set S' := S \ Shell
+        have hpart : #S' + #Shell = #S := by
+          rw [← card_union_of_disjoint disjoint_sdiff_self_left, sdiff_union_of_subset hShSub]
+        have hSh_pos : 0 < #Shell := card_pos.mpr ⟨i₀, hi₀Sh⟩
+        have hcard_lt : #S' < n := by omega
+        have hS'max : ∀ j ∈ S', |a j| ≤ |a i₀| / 2 := fun j hj => by
+          have ⟨hjS, hjNot⟩ := mem_sdiff.mp hj
+          simp only [Shell, mem_filter, hjS, hi₀max j hjS, and_true, true_and, not_lt] at hjNot
+          exact hjNot
+        have hS'sum : ∑ j ∈ S', |a j| ≤ 2 * (r : ℝ) * (|a i₀| / 2) :=
+          ih #S' hcard_lt S' (by positivity) hS'max (hd.mono le_rfl sdiff_subset) rfl
+        have hShsum : ∑ j ∈ Shell, |a j| ≤ (r : ℝ) * |a i₀| :=
+          (sum_le_sum fun j hj => (mem_filter.mp hj).2.2).trans <| by
+            rw [sum_const, nsmul_eq_mul]
+            exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hSh_le) hi₀pos.le
+        rw [← sdiff_union_of_subset hShSub, sum_union disjoint_sdiff_self_left]
+        have hleM : |a i₀| ≤ M := hmax i₀ hi₀
+        nlinarith
 
 /-- **Exponential `r`-dyadic-bounded Littlewood–Offord bound**: on an `r`-dyadic-bounded set `S`
-(`1 ≤ r`) with `∀ i ∈ S, δ ≤ |a i|` (`0 < δ`), any diameter-`< δ` predicate holds for at most
+(`1 ≤ r`) with `∀ i ∈ S, δ ≤ |a i|`, any diameter-`< δ` predicate holds for at most
 `2 ^ |ι| / 2 ^ ((#S + r - 1) / r)` Boolean vectors. -/
 theorem card_filter_sum_bool_le_of_isDyadicBoundedOn {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {r : ℕ} (hr : 1 ≤ r) (a : ι → ℝ) (S : Finset ι) {δ : ℝ} (hδ0 : 0 < δ)
+    {r : ℕ} (hr : 1 ≤ r) (a : ι → ℝ) (S : Finset ι) {δ : ℝ}
     (P : ℝ → Prop) [DecidablePred P]
     (hδ : ∀ i ∈ S, δ ≤ |a i|) (hd : IsDyadicBoundedOn r S a)
     (hP : ∀ x y, P x → P y → |x - y| < δ) :
     (#{w : ι → Bool | P (∑ i : ι, a i * (w i).toNat)} : ℝ) ≤
       (2 : ℝ) ^ Fintype.card ι / (2 : ℝ) ^ ((#S + r - 1) / r) := by
+  rcases le_or_gt δ 0 with hδ0 | hδ0
+  · rw [filter_false_of_mem fun w _ hw => by
+      have h := hP _ _ hw hw; rw [sub_self, abs_zero] at h; linarith, card_empty, Nat.cast_zero]
+    positivity
   obtain ⟨U, hUS, hcard, hUlac⟩ := exists_twoLacunary_subset_of_isDyadicBoundedOn S a
     (fun i hi => hδ0.trans_le (hδ i hi)) hd
   have hdiv : (#S + r - 1) / r ≤ #U := by
@@ -195,7 +200,7 @@ theorem card_filter_sum_bool_le_of_isDyadicBoundedOn {ι : Type*} [Fintype ι] [
 /-- Half-open interval `k`-width corollary of `card_filter_sum_bool_le_of_isDyadicBoundedOn`:
 for `[c, c + k * δ)`, at most `k * 2 ^ |ι| / 2 ^ ((#S + r - 1) / r)` vectors qualify. -/
 theorem card_filter_sum_bool_Ico_mul_le_of_isDyadicBoundedOn {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {r : ℕ} (hr : 1 ≤ r) (a : ι → ℝ) (S : Finset ι) (c : ℝ) {δ : ℝ} (hδ0 : 0 < δ)
+    {r : ℕ} (hr : 1 ≤ r) (a : ι → ℝ) (S : Finset ι) (c : ℝ) {δ : ℝ}
     (k : ℕ) (hδ : ∀ i ∈ S, δ ≤ |a i|) (hd : IsDyadicBoundedOn r S a) :
     (#{w : ι → Bool | c ≤ ∑ i : ι, a i * (w i).toNat ∧
         (∑ i : ι, a i * (w i).toNat) < c + (k : ℝ) * δ} : ℝ) ≤
@@ -203,7 +208,7 @@ theorem card_filter_sum_bool_Ico_mul_le_of_isDyadicBoundedOn {ι : Type*} [Finty
   have hsum : (∑ _i ∈ range k, δ) = (k : ℝ) * δ := by simp
   have hcov := card_filter_Ico_sum_le (fun w : ι → Bool => ∑ i : ι, a i * (w i).toNat)
     (range k) (fun _ => δ) (fun _ => (2 : ℝ) ^ Fintype.card ι / (2 : ℝ) ^ ((#S + r - 1) / r))
-    (fun _ _ c' => card_filter_sum_bool_le_of_isDyadicBoundedOn hr a S hδ0
+    (fun _ _ c' => card_filter_sum_bool_le_of_isDyadicBoundedOn hr a S
       (fun x => c' ≤ x ∧ x < c' + δ) hδ hd (fun x y hx hy => by
         rw [abs_lt]; constructor <;> linarith)) (c + (k : ℝ) * δ)
   simpa only [hsum, add_sub_cancel_right, sum_const, card_range, nsmul_eq_mul] using hcov
@@ -279,27 +284,28 @@ theorem rank_le_add_card_two_mul_le_of_isDyadicBoundedOn {ι : Type*} {r : ℕ} 
     (q := (2 * |a i| ≤ |a ·|)) fun j _ hle => (lt_or_ge |a j| (2 * |a i|)).imp (⟨hle, ·⟩) id).trans
     (Nat.add_le_add_right (hd |a i| hp) _)
 
-/-- Every `q`-lacunary positive-magnitude set (`q > 1`, `2 ≤ q ^ r`) is `r`-dyadic-bounded. -/
+/-- Every `q`-lacunary set (`q > 1`, `2 ≤ q ^ r`) is `r`-dyadic-bounded. -/
 theorem isDyadicBoundedOn_of_qLacunary {ι : Type*} {q : ℝ} (hq : 1 < q) {r : ℕ}
-    (hqr : 2 ≤ q ^ r) {S : Finset ι} {a : ι → ℝ} (hp : ∀ i ∈ S, 0 < |a i|)
+    (hqr : 2 ≤ q ^ r) {S : Finset ι} {a : ι → ℝ}
     (hl : ∀ i ∈ S, ∀ j ∈ S, i ≠ j → q * |a i| ≤ |a j| ∨ q * |a j| ≤ |a i|) :
     IsDyadicBoundedOn r S a := by
   classical
-  have hspread : ∀ (n : ℕ) (T : Finset ι), T ⊆ S → #T = n + 1 →
+  have hspread : ∀ (n : ℕ) (T : Finset ι), T ⊆ S → (∀ j ∈ T, 0 < |a j|) → #T = n + 1 →
       ∀ i_min ∈ T, (∀ j ∈ T, |a i_min| ≤ |a j|) →
       ∃ i_max ∈ T, q ^ n * |a i_min| ≤ |a i_max| := by
     intro n
     induction n with
-    | zero => intro T _ _ i₀ hi₀ _; exact ⟨i₀, hi₀, by simp⟩
+    | zero => intro T _ _ _ i₀ hi₀ _; exact ⟨i₀, hi₀, by simp⟩
     | succ m ih =>
-      intro T hTS hT i₀ hi₀ hmin
+      intro T hTS hpos hT i₀ hi₀ hmin
       have hne : (T.erase i₀).Nonempty := card_pos.mp (by rw [card_erase_of_mem hi₀, hT]; omega)
       obtain ⟨j₀, hj₀, hj₀min⟩ := (T.erase i₀).exists_min_image (|a ·|) hne
       have ⟨hne', hj₀T⟩ := mem_erase.mp hj₀
       have hqstep : q * |a i₀| ≤ |a j₀| :=
         (hl i₀ (hTS hi₀) j₀ (hTS hj₀T) hne'.symm).resolve_right
-          (by nlinarith [hmin j₀ hj₀T, hp j₀ (hTS hj₀T)])
+          (by nlinarith [hmin j₀ hj₀T, hpos j₀ hj₀T])
       obtain ⟨i_max, himax, hbound⟩ := ih (T.erase i₀) ((erase_subset _ _).trans hTS)
+        (fun j hj => hpos j (mem_of_mem_erase hj))
         (by rw [card_erase_of_mem hi₀, hT]; omega) j₀ hj₀ hj₀min
       refine ⟨i_max, mem_of_mem_erase himax, ?_⟩
       calc q ^ (m + 1) * |a i₀| = q ^ m * (q * |a i₀|) := by ring
@@ -310,7 +316,8 @@ theorem isDyadicBoundedOn_of_qLacunary {ι : Type*} {q : ℝ} (hq : 1 < q) {r : 
   set T := S.filter fun j => x ≤ |a j| ∧ |a j| < 2 * x
   obtain ⟨i_min, himin, hmin⟩ := T.exists_min_image (|a ·|) (card_pos.mp (by omega))
   obtain ⟨i_max, himax, hbound⟩ :=
-    hspread (#T - 1) T (filter_subset _ _) (by omega) i_min himin hmin
+    hspread (#T - 1) T (filter_subset _ _) (fun j hj => hx.trans_le (mem_filter.mp hj).2.1)
+      (by omega) i_min himin hmin
   have hpow : (2 : ℝ) ≤ q ^ (#T - 1) := hqr.trans (pow_le_pow_right₀ hq.le (by omega))
   have hlo : x ≤ |a i_min| := (mem_filter.mp himin).2.1
   have hhi : |a i_max| < 2 * x := (mem_filter.mp himax).2.2

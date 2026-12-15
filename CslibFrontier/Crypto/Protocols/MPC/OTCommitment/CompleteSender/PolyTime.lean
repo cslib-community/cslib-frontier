@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Native complete-sender execution
 
-The adversary is one globally certified word-oracle program. Its actual input contains the unary
+The adversary is one globally certified function-oracle program. Its actual input contains the unary
 round count and charged auxiliary input. Only the session handler has a storage-growth proof;
 there is no premise about intermediate states or callbacks inside the adversary.
 
@@ -80,7 +80,7 @@ The unary round count is part of the actual adversary input. No local adversary-
 assumed: the global certificate already charges all of its internal computation and queries. -/
 theorem sessionProgram_isPPT {Input Output : Type}
     (input : Input ↪ List Bool) (output : Output ↪ List Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output)
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output)
     (hprogram : IsOraclePPTOn (encProd encUnary input) output program) :
     IsPPTOn (encProd encUnary input) (encProd output encSession)
       (fun p => sessionProgram p.1 (program p)) := by
@@ -98,7 +98,7 @@ theorem sessionProgram_isPPT {Input Output : Type}
     simpa only [Nat.add_assoc] using sessionAdvance_length a.1 request state
 
 private noncomputable def completeSenderPost {Input Output : Type} (ideal : Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output) (p : ℕ × Input) :
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output) (p : ℕ × Input) :
     ProbComp (Phased.Observation × Phased.Observation × Output) := do
   let (out, s) ← sessionProgram p.1 (program p)
   let choices ← BitString.sampleList p.1
@@ -108,7 +108,7 @@ private noncomputable def completeSenderPost {Input Output : Type} (ideal : Bool
 
 private theorem completeSenderPost_isPPT {Input Output : Type} (ideal : Bool)
     (input : Input ↪ List Bool) (output : Output ↪ List Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output)
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output)
     (hprogram : IsOraclePPTOn (encProd encUnary input) output program) :
     IsPPTOn (encProd encUnary input)
       (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation) output))
@@ -127,7 +127,7 @@ global certificate alone. Unary `k`, all auxiliary input, query words, internal 
 the honest handler's storage and the complete output are charged. -/
 theorem completeSender_isPPT {Input Output : Type}
     (input : Input ↪ List Bool) (output : Output ↪ List Bool)
-    (program : (ℕ × Input) → WordOracleComp SenderOperation Output)
+    (program : (ℕ × Input) → FunctionOracleComp SenderOperation Output)
     (hprogram : IsOraclePPTOn (encProd encUnary input) output program) :
     IsPPTOn (encProd encUnary input)
         (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation) output))

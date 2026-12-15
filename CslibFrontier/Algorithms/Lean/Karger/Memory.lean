@@ -197,7 +197,7 @@ theorem two_div_le_toOuterMeasure_kargerProg {e : Memory.State} (he : Inv L w e)
     (hmin : 0 < minCut W₀) :
     (2 : ENNReal) / ((n * (n - 1) : ℕ) : ENNReal) ≤
       ((Memory.spec w).toRandomized.withCoins.run (kargerProg L w) e).toOuterMeasure
-        {x | x.1 = minCut W₀} := by
+        {x | (x.1 : ℕ∞) = minCut W₀} := by
   simpa only [← habs, ← map_run_kargerProg he (habs ▸ demonicValid_karger hn hW₀),
     PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq] using
     two_div_le_toOuterMeasure_karger hn hW₀ hmin

@@ -56,7 +56,7 @@ private def values : List (List ℕ) := [[1, 0], [2, 0], [3, 1]]
 
 example :
     peval 3 [1, 1] [[1, 0], [0, 1], [1, 0]] [0, 1] = [7, 6] ∧
-    pmulLinear 3 [1, 1] [0, 1] [[7, 0], [1, 0]] = [[0, 1], [7, 7], [1, 0]] ∧
+    (galoisOps 3 [1, 1]).pmulLinear [0, 1] [[7, 0], [1, 0]] = [[0, 1], [7, 7], [1, 0]] ∧
     (nodes.map fun z => peval 3 [1, 1] (interp 3 [1, 1] nodes values) z) = values ∧
     (interp 3 [1, 1] nodes values).length = 3 := by
   decide

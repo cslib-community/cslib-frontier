@@ -230,8 +230,8 @@ only if there exist report-independent shifts `hᵢ(b₋ᵢ)` such that `p' b i 
 profiles `b` in `V`. -/
 theorem isDSICOn_iff_exists_payment_shift_of_isPreconnected [DecidableEq ι] [Finite Ω]
     {f : (ι → Ω → ℝ) → Ω} {p p' : (ι → Ω → ℝ) → ι → ℝ} {V : ι → Set (Ω → ℝ)}
-    (hM : (⟨f, p⟩ : Mechanism ι Ω).IsDSICOn V) (hV : ∀ i, IsPreconnected (V i)) :
-    (⟨f, p'⟩ : Mechanism ι Ω).IsDSICOn V ↔
+    (hM : IsDSICOn (⟨f, p⟩ : Mechanism ι Ω) V) (hV : ∀ i, IsPreconnected (V i)) :
+    IsDSICOn (⟨f, p'⟩ : Mechanism ι Ω) V ↔
       ∃ h : ι → (ι → Ω → ℝ) → ℝ,
         (∀ i b v, h i (Function.update b i v) = h i b) ∧
         ∀ b, (∀ j, b j ∈ V j) → ∀ i, p' b i = p b i + h i b := by

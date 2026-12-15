@@ -4042,325 +4042,141 @@ inner pentagram `10..14`). -/
   | ⟨12, _⟩ | ⟨13, _⟩ => -1
   | ⟨14, _⟩ => -3
 
+private def petersenNbr : Fin 10 → Finset (Fin 10)
+  | ⟨0, _⟩ => {1, 4, 5}
+  | ⟨1, _⟩ => {0, 2, 6}
+  | ⟨2, _⟩ => {1, 3, 7}
+  | ⟨3, _⟩ => {2, 4, 8}
+  | ⟨4, _⟩ => {3, 0, 9}
+  | ⟨5, _⟩ => {0, 7, 8}
+  | ⟨6, _⟩ => {1, 8, 9}
+  | ⟨7, _⟩ => {2, 9, 5}
+  | ⟨8, _⟩ => {3, 5, 6}
+  | ⟨9, _⟩ => {4, 6, 7}
+
+private theorem petersen_loopless : IsLooplessMulti petersenSnarkMulti := by decide
+
+private theorem petersen_deg_three : ∀ v : Fin 10, multiVertDegree petersenSnarkMulti v = 3 := by
+  decide
+
+private theorem petersen_cut_eq_sum_sdiff (S : Finset (Fin 10)) :
+    cutMultiEdgeCount petersenSnarkMulti S = ∑ v ∈ S, (petersenNbr v \ S).card := by
+  set G := petersenSnarkMulti
+  have h1 : ∀ e, G.head e ∈ petersenNbr (G.tail e) ∧ G.tail e ∈ petersenNbr (G.head e) := by decide
+  have h2 : ∀ e₁ e₂, (G.tail e₁ = G.tail e₂ ∧ G.head e₁ = G.head e₂) ∨
+      (G.tail e₁ = G.head e₂ ∧ G.head e₁ = G.tail e₂) → e₁ = e₂ := by decide
+  have h3 : ∀ v u, u ∈ petersenNbr v →
+      ∃ e, (G.tail e = v ∧ G.head e = u) ∨ (G.tail e = u ∧ G.head e = v) := by decide
+  rw [← Finset.card_sigma]
+  refine Finset.card_bij (fun e _ => if G.tail e ∈ S then ⟨G.tail e, G.head e⟩
+    else ⟨G.head e, G.tail e⟩) (fun e he => by
+      rcases (Finset.mem_filter.mp he).2 with ⟨ht, hh⟩ | ⟨hh, ht⟩ <;> simp [ht, hh, h1 e])
+    (fun e₁ h₁ e₂ h₂ heq => by
+      rcases (Finset.mem_filter.mp h₁).2 with ⟨ht₁, hh₁⟩ | ⟨hh₁, ht₁⟩ <;>
+        rcases (Finset.mem_filter.mp h₂).2 with ⟨ht₂, hh₂⟩ | ⟨hh₂, ht₂⟩ <;>
+        simp only [ht₁, hh₁, ht₂, hh₂, ↓reduceIte, Sigma.mk.inj_iff, heq_eq_eq] at heq <;>
+        exact h2 e₁ e₂ (by tauto))
+    (fun ⟨v, u⟩ hp => by
+      have ⟨hv, huS⟩ := Finset.mem_sigma.mp hp
+      have ⟨hu, hunS⟩ := Finset.mem_sdiff.mp huS
+      obtain ⟨e, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ := h3 v u hu
+      · exact ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inl ⟨hv, hunS⟩⟩, by simp [hv]⟩
+      · exact ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inr ⟨hunS, hv⟩⟩, by simp [hunS]⟩)
+
+private theorem petersen_cut_ge_three_of_le_five (S : Finset (Fin 10)) (hS1 : 1 ≤ S.card)
+    (hS5 : S.card ≤ 5) : 3 ≤ cutMultiEdgeCount petersenSnarkMulti S := by
+  have hprop : (∀ v : Fin 10, v ∉ petersenNbr v) ∧ (∀ v : Fin 10, (petersenNbr v).card = 3) ∧
+      (∀ u v : Fin 10, u ∈ petersenNbr v → v ∈ petersenNbr u) ∧
+      (∀ u v : Fin 10, v ∈ petersenNbr u → Disjoint (petersenNbr u) (petersenNbr v)) ∧
+      (∀ u v : Fin 10, u ≠ v → (petersenNbr u ∩ petersenNbr v).card ≤ 1) := by decide
+  obtain ⟨hno_self, hdeg, hsym, hno_tri, hcommon⟩ := hprop
+  have hcut : cutMultiEdgeCount petersenSnarkMulti S + ∑ v ∈ S, (petersenNbr v ∩ S).card =
+      3 * S.card := by
+    rw [petersen_cut_eq_sum_sdiff, ← Finset.sum_add_distrib,
+      Finset.sum_congr rfl fun v _ => (Finset.card_sdiff_add_card_inter ..).trans (hdeg v),
+      Finset.sum_const, smul_eq_mul, Nat.mul_comm]
+  by_cases hS2 : S.card ≤ 2
+  · have hle := Finset.sum_le_card_nsmul S (fun v => (petersenNbr v ∩ S).card) (S.card - 1)
+      fun v hv => (Finset.card_le_card (t := S.erase v) fun u hu => Finset.mem_erase.mpr
+        ⟨fun h => hno_self v ((congrArg (· ∈ petersenNbr v) h).mp (Finset.mem_inter.mp hu).1),
+          (Finset.mem_inter.mp hu).2⟩).trans_eq (Finset.card_erase_of_mem hv)
+    have : S.card * (S.card - 1) ≤ 2 * (S.card - 1) := Nat.mul_le_mul_right _ hS2
+    simp only [smul_eq_mul] at hle
+    omega
+  by_cases hall2 : ∀ v ∈ S, (petersenNbr v ∩ S).card ≤ 2
+  · have hle := Finset.sum_le_card_nsmul S (fun v => (petersenNbr v ∩ S).card) 2 hall2
+    simp only [smul_eq_mul] at hle
+    omega
+  push Not at hall2
+  rcases hall2 with ⟨v, hvS, hv3⟩
+  have hsub_nbr : petersenNbr v ⊆ S :=
+    (Finset.eq_of_subset_of_card_le (Finset.inter_subset_left (s₁ := petersenNbr v) (s₂ := S))
+      (hdeg v ▸ Nat.succ_le_of_lt hv3)) ▸ Finset.inter_subset_right
+  set T := insert v (petersenNbr v)
+  have hTsub : T ⊆ S := Finset.insert_subset hvS hsub_nbr
+  have hTcard : T.card = 4 := by rw [Finset.card_insert_of_notMem (hno_self v), hdeg v]
+  have hRem : (S \ T).card = S.card - 4 := by rw [Finset.card_sdiff_of_subset hTsub, hTcard]
+  have hsplit := Finset.sum_union (f := fun x => (petersenNbr x ∩ S).card)
+    (Finset.disjoint_sdiff : Disjoint T (S \ T))
+  rw [Finset.union_sdiff_of_subset hTsub, Finset.sum_insert (hno_self v),
+    Finset.inter_eq_left.mpr hsub_nbr, hdeg v] at hsplit
+  have hsum_u := Finset.sum_le_card_nsmul (petersenNbr v) (fun u => (petersenNbr u ∩ S).card)
+    ((S \ T).card + 1) fun u hu =>
+      (Finset.card_le_card (t := insert v (S \ T)) fun z hz => by
+        by_cases hzv : z = v
+        · exact hzv.symm ▸ Finset.mem_insert_self v _
+        · refine Finset.mem_insert_of_mem (Finset.mem_sdiff.mpr
+            ⟨(Finset.mem_inter.mp hz).2, fun h => ?_⟩)
+          exact (Finset.mem_insert.mp h).elim hzv fun hznv =>
+            Finset.disjoint_left.mp (hno_tri v u hu) hznv (Finset.mem_inter.mp hz).1).trans
+        (Finset.card_insert_le v (S \ T))
+  have hsum_w := Finset.sum_le_card_nsmul (S \ T) (fun w => (petersenNbr w ∩ S).card) 1
+    fun w hw => (Finset.card_le_card fun z hz => by
+      have hzw := (Finset.mem_inter.mp hz).1
+      have hzv_ne : z ≠ v := fun h =>
+        (Finset.mem_sdiff.mp hw).2 (Finset.mem_insert_of_mem (hsym v w (h ▸ hzw)))
+      have hzT : z ∈ T := by_contra fun hznotT => hno_self w <|
+        (Finset.card_le_one.mp (by omega : (S \ T).card ≤ 1)
+          z (Finset.mem_sdiff.mpr ⟨(Finset.mem_inter.mp hz).2, hznotT⟩) w hw) ▸ hzw
+      exact Finset.mem_inter.mpr ⟨(Finset.mem_insert.mp hzT).resolve_left hzv_ne, hzw⟩).trans
+      (hcommon v w fun h => (Finset.mem_sdiff.mp hw).2 (h.symm ▸ Finset.mem_insert_self v _))
+  simp only [smul_eq_mul, hdeg v, mul_one] at hsum_u hsum_w
+  have hS4 : 4 ≤ S.card := hTcard ▸ Finset.card_le_card hTsub
+  omega
+
 private theorem petersen_isMultiKEdgeConn_three : IsMultiKEdgeConn petersenSnarkMulti 3 := by
-  have hloop : IsLooplessMulti petersenSnarkMulti := by decide
-  have hreg : ∀ v : Fin 10, multiVertDegree petersenSnarkMulti v = 3 := by decide
-  have hsimple : ∀ u v : Fin 10,
-      (Finset.univ.filter fun e : Fin 15 =>
-        (petersenSnarkMulti.tail e = u ∧ petersenSnarkMulti.head e = v) ∨
-        (petersenSnarkMulti.tail e = v ∧ petersenSnarkMulti.head e = u)).card ≤ 1 := by
-    decide
-  let nbr : Fin 10 → Finset (Fin 10) := fun u =>
-    Finset.univ.filter fun v => MultiEdgeAdj petersenSnarkMulti Finset.univ u v
-  have hno_tri : ∀ u v : Fin 10, v ∈ nbr u → Disjoint (nbr u) (nbr v) := by decide
-  have hcommon : ∀ u v : Fin 10, u ≠ v → (nbr u ∩ nbr v).card ≤ 1 := by decide
-  have hdeg_nbr : ∀ u : Fin 10, (nbr u).card = 3 := by decide
-  have hsub_cut_eq : ∀ S : Finset (Fin 10),
-      cutMultiEdgeCount petersenSnarkMulti S + 2 * (subEdgeSetPriv petersenSnarkMulti S).card =
-        3 * S.card := by
-    intro S
-    have hsum_deg : ∑ v ∈ S, multiVertDegree petersenSnarkMulti v = 3 * S.card := by
-      rw [Finset.sum_congr rfl fun v _ => hreg v, Finset.sum_const, smul_eq_mul, Nat.mul_comm]
-    rw [← hsum_deg]
-    have hterm : ∀ v : Fin 10, multiVertDegree petersenSnarkMulti v =
-        ∑ e : Fin 15, ((if petersenSnarkMulti.tail e = v then 1 else 0) +
-          (if petersenSnarkMulti.head e = v then 1 else 0)) := by
-      intro v
-      unfold multiVertDegree
-      rw [Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero,
-        add_zero, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero,
-        smul_eq_mul, mul_one, smul_eq_mul, mul_one]
-    rw [Finset.sum_congr rfl fun v _ => hterm v, Finset.sum_comm]
-    have hedge : ∀ e : Fin 15,
-        (∑ v ∈ S, ((if petersenSnarkMulti.tail e = v then 1 else 0) +
-          (if petersenSnarkMulti.head e = v then 1 else 0))) =
-        (if e ∈ cutMultiEdgeSet petersenSnarkMulti S then 1 else 0) +
-          2 * (if e ∈ subEdgeSetPriv petersenSnarkMulti S then 1 else 0) := by
-      intro e
-      rw [Finset.sum_add_distrib, Finset.sum_ite_eq, Finset.sum_ite_eq]
-      by_cases ht : petersenSnarkMulti.tail e ∈ S <;>
-        by_cases hh : petersenSnarkMulti.head e ∈ S <;>
-        simp only [cutMultiEdgeSet, subEdgeSetPriv, Finset.mem_filter, Finset.mem_univ, true_and,
-          ht, hh, and_self, and_true, and_false, not_true_eq_false, not_false_eq_true, or_self,
-          or_true, ↓reduceIte] <;> decide
-    rw [Finset.sum_congr rfl fun e _ => hedge e, Finset.sum_add_distrib, ← Finset.mul_sum]
-    unfold cutMultiEdgeCount
-    rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, smul_eq_mul, mul_one,
-      Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.sum_ite, Finset.sum_const,
-      Finset.sum_const_zero, add_zero, smul_eq_mul, mul_one, Finset.filter_mem_eq_inter,
-      Finset.univ_inter]
-  have hsmall : ∀ S : Finset (Fin 10), 1 ≤ S.card → S.card ≤ 5 →
-      3 ≤ cutMultiEdgeCount petersenSnarkMulti S := by
-    intro S hS1 hS5
-    have hhand := hsub_cut_eq S
-    set ES := subEdgeSetPriv petersenSnarkMulti S
-    have hdeg_in_le : ∀ v ∈ S, subDeg petersenSnarkMulti ES v = (nbr v ∩ S).card := by
-      intro v hvS
-      unfold subDeg
-      have hdisj : Disjoint (ES.filter fun e => petersenSnarkMulti.tail e = v)
-          (ES.filter fun e => petersenSnarkMulti.head e = v) :=
-        Finset.disjoint_left.mpr fun e h1 h2 =>
-          hloop e ((Finset.mem_filter.mp h1).right.trans (Finset.mem_filter.mp h2).right.symm)
-      rw [← Finset.card_union_of_disjoint hdisj]
-      refine Finset.card_bij
-        (fun e _ => if petersenSnarkMulti.tail e = v then petersenSnarkMulti.head e
-          else petersenSnarkMulti.tail e) ?_ ?_ ?_
-      · intro e he
-        rcases Finset.mem_union.mp he with ht | hh
-        · have heES := (Finset.mem_filter.mp ht).left
-          have hte := (Finset.mem_filter.mp ht).right
-          simp only [hte, ↓reduceIte]
-          refine Finset.mem_inter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-            ⟨e, Finset.mem_univ e, Or.inl ⟨hte, rfl⟩⟩⟩, (Finset.mem_filter.mp heES).right.right⟩
-        · have heES := (Finset.mem_filter.mp hh).left
-          have hhe := (Finset.mem_filter.mp hh).right
-          have hnt : petersenSnarkMulti.tail e ≠ v := fun ht => hloop e (ht.trans hhe.symm)
-          simp only [hnt, ↓reduceIte]
-          refine Finset.mem_inter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-            ⟨e, Finset.mem_univ e, Or.inr ⟨rfl, hhe⟩⟩⟩, (Finset.mem_filter.mp heES).right.left⟩
-      · intro e₁ h1 e₂ h2 hEq
-        set u := if petersenSnarkMulti.tail e₁ = v then petersenSnarkMulti.head e₁
-          else petersenSnarkMulti.tail e₁
-        have he_pair : ∀ e, e ∈ (ES.filter fun e => petersenSnarkMulti.tail e = v) ∪
-            (ES.filter fun e => petersenSnarkMulti.head e = v) →
-            (if petersenSnarkMulti.tail e = v then petersenSnarkMulti.head e
-              else petersenSnarkMulti.tail e) = u →
-            (petersenSnarkMulti.tail e = v ∧ petersenSnarkMulti.head e = u) ∨
-            (petersenSnarkMulti.tail e = u ∧ petersenSnarkMulti.head e = v) := by
-          intro e he hu
-          rcases Finset.mem_union.mp he with ht | hh
-          · have hte := (Finset.mem_filter.mp ht).right
-            simp only [hte, ↓reduceIte] at hu
-            exact Or.inl ⟨hte, hu⟩
-          · have hhe := (Finset.mem_filter.mp hh).right
-            have hnt : petersenSnarkMulti.tail e ≠ v := fun ht => hloop e (ht.trans hhe.symm)
-            simp only [hnt, ↓reduceIte] at hu
-            exact Or.inr ⟨hu, hhe⟩
-        have hmem1 : e₁ ∈ Finset.univ.filter (fun e =>
-            (petersenSnarkMulti.tail e = v ∧ petersenSnarkMulti.head e = u) ∨
-            (petersenSnarkMulti.tail e = u ∧ petersenSnarkMulti.head e = v)) :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ e₁, he_pair e₁ h1 rfl⟩
-        have hmem2 : e₂ ∈ Finset.univ.filter (fun e =>
-            (petersenSnarkMulti.tail e = v ∧ petersenSnarkMulti.head e = u) ∨
-            (petersenSnarkMulti.tail e = u ∧ petersenSnarkMulti.head e = v)) :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ e₂, he_pair e₂ h2 hEq.symm⟩
-        by_contra hne
-        have hsub2 : ({e₁, e₂} : Finset (Fin 15)) ⊆ Finset.univ.filter fun e =>
-            (petersenSnarkMulti.tail e = v ∧ petersenSnarkMulti.head e = u) ∨
-            (petersenSnarkMulti.tail e = u ∧ petersenSnarkMulti.head e = v) := by
-          intro e he
-          simp only [Finset.mem_insert, Finset.mem_singleton] at he
-          rcases he with rfl | rfl
-          · exact hmem1
-          · exact hmem2
-        have hle := Finset.card_le_card hsub2
-        rw [Finset.card_pair hne] at hle
-        have hs1 := hsimple v u
-        omega
-      · intro u hu
-        have huNbr := (Finset.mem_inter.mp hu).left
-        have huS := (Finset.mem_inter.mp hu).right
-        rcases (Finset.mem_filter.mp huNbr).right with ⟨e, _, ⟨ht, hh⟩ | ⟨ht, hh⟩⟩
-        · have heES : e ∈ ES :=
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, ht.symm ▸ hvS, hh.symm ▸ huS⟩
-          refine ⟨e, Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨heES, ht⟩), ?_⟩
-          simp only [ht, ↓reduceIte, hh]
-        · have heES : e ∈ ES :=
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, ht.symm ▸ huS, hh.symm ▸ hvS⟩
-          have hnt : petersenSnarkMulti.tail e ≠ v := fun h => hloop e (h.trans hh.symm)
-          refine ⟨e, Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨heES, hh⟩), ?_⟩
-          simp only [hnt, ↓reduceIte]
-          exact ht
-    have hsum_ES : ∑ v ∈ S, (nbr v ∩ S).card = 2 * ES.card := by
-      have h1 : ∑ v ∈ S, (nbr v ∩ S).card = ∑ v ∈ S, subDeg petersenSnarkMulti ES v :=
-        Finset.sum_congr rfl fun v hv => (hdeg_in_le v hv).symm
-      rw [h1]
-      have hterm : ∀ v : Fin 10, subDeg petersenSnarkMulti ES v =
-          ∑ e ∈ ES, ((if petersenSnarkMulti.tail e = v then 1 else 0) +
-            (if petersenSnarkMulti.head e = v then 1 else 0)) := by
-        intro v
-        unfold subDeg
-        rw [Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero,
-          add_zero, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero,
-          smul_eq_mul, mul_one, smul_eq_mul, mul_one]
-      rw [Finset.sum_congr rfl fun v _ => hterm v, Finset.sum_comm]
-      have h2 : ∀ e ∈ ES, (∑ v ∈ S, ((if petersenSnarkMulti.tail e = v then 1 else 0) +
-          (if petersenSnarkMulti.head e = v then 1 else 0))) = 2 := by
-        intro e he
-        rw [Finset.sum_add_distrib, Finset.sum_ite_eq, Finset.sum_ite_eq]
-        have ht : petersenSnarkMulti.tail e ∈ S := (Finset.mem_filter.mp he).right.left
-        have hh : petersenSnarkMulti.head e ∈ S := (Finset.mem_filter.mp he).right.right
-        simp only [ht, hh, ↓reduceIte]
-      rw [Finset.sum_congr rfl h2, Finset.sum_const, smul_eq_mul, Nat.mul_comm]
-    -- Case 1: `S.card ≤ 2`
-    by_cases hS2 : S.card ≤ 2
-    · have hle_each : ∀ v ∈ S, (nbr v ∩ S).card ≤ S.card - 1 := by
-        intro v hv
-        have hnotv : v ∉ nbr v ∩ S := fun h => by
-          rcases (Finset.mem_filter.mp (Finset.mem_inter.mp h).left).right with
-            ⟨e, _, ⟨h1, h2⟩ | ⟨h1, h2⟩⟩ <;> exact hloop e (h1.trans h2.symm)
-        have hsub : nbr v ∩ S ⊆ S.erase v := fun u hu =>
-          Finset.mem_erase.mpr ⟨fun huv => hnotv (huv ▸ hu), (Finset.mem_inter.mp hu).right⟩
-        have hle := Finset.card_le_card hsub
-        rw [Finset.card_erase_of_mem hv] at hle
-        exact hle
-      have hle_sum : 2 * ES.card ≤ S.card * (S.card - 1) := by
-        rw [← hsum_ES]
-        calc
-          ∑ v ∈ S, (nbr v ∩ S).card ≤ ∑ _v ∈ S, (S.card - 1) := Finset.sum_le_sum hle_each
-          _ = S.card * (S.card - 1) := by rw [Finset.sum_const, smul_eq_mul]
-      have hquad : S.card * (S.card - 1) + 3 ≤ 3 * S.card := by
-        have hcases : S.card = 1 ∨ S.card = 2 := by omega
-        rcases hcases with h | h
-        · rw [h]
-        · rw [h]; decide
-      omega
-    -- Case 2: `3 ≤ S.card ≤ 5`
-    by_cases hall2 : ∀ v ∈ S, (nbr v ∩ S).card ≤ 2
-    · have hle_sum : 2 * ES.card ≤ 2 * S.card := by
-        rw [← hsum_ES]
-        calc
-          ∑ v ∈ S, (nbr v ∩ S).card ≤ ∑ _v ∈ S, 2 := Finset.sum_le_sum hall2
-          _ = 2 * S.card := by rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
-      omega
-    · push Not at hall2
-      rcases hall2 with ⟨v, hvS, hv3⟩
-      have hsub_nbr : nbr v ⊆ S := by
-        have hle_c : (nbr v).card ≤ (nbr v ∩ S).card := by rw [hdeg_nbr v]; omega
-        have heq := Finset.eq_of_subset_of_card_le Finset.inter_subset_left hle_c
-        exact heq ▸ Finset.inter_subset_right
-      have hv_not_nbr : v ∉ nbr v := fun h => by
-        rcases (Finset.mem_filter.mp h).right with ⟨e, _, ⟨h1, h2⟩ | ⟨h1, h2⟩⟩ <;>
-          exact hloop e (h1.trans h2.symm)
-      set T := insert v (nbr v)
-      have hTsub : T ⊆ S := Finset.insert_subset hvS hsub_nbr
-      have hTcard : T.card = 4 := by
-        rw [Finset.card_insert_of_notMem hv_not_nbr, hdeg_nbr v]
-      have hRem_card : (S \ T).card ≤ 1 := by
-        rw [Finset.card_sdiff_of_subset hTsub]; omega
-      -- Every `u ∈ nbr v` has `nbr u ∩ nbr v = ∅` (triangle-free) and `v ∈ nbr u`, so
-      -- `nbr u ∩ S ⊆ {v} ∪ (S \ T)`, hence `(nbr u ∩ S).card ≤ 2`.
-      have hsum_le : ∑ x ∈ S, (nbr x ∩ S).card ≤ 6 + 4 * (S \ T).card := by
-        have hsplit : ∑ x ∈ S, (nbr x ∩ S).card =
-            (nbr v ∩ S).card + (∑ u ∈ nbr v, (nbr u ∩ S).card) +
-            (∑ w ∈ S \ T, (nbr w ∩ S).card) := by
-          have h1 : ∑ x ∈ T ∪ (S \ T), (nbr x ∩ S).card =
-              (∑ x ∈ T, (nbr x ∩ S).card) + ∑ w ∈ S \ T, (nbr w ∩ S).card :=
-            Finset.sum_union Finset.disjoint_sdiff
-          rw [Finset.union_sdiff_of_subset hTsub] at h1
-          rw [h1, Finset.sum_insert hv_not_nbr]
-        rw [hsplit]
-        have hv_c : (nbr v ∩ S).card = 3 := by
-          rw [Finset.inter_eq_left.mpr hsub_nbr, hdeg_nbr v]
-        have hu_le : ∀ u ∈ nbr v, (nbr u ∩ S).card ≤ 1 + (S \ T).card := by
-          intro u hu
-          have hsub : nbr u ∩ S ⊆ insert v (S \ T) := by
-            intro z hz
-            have hzu := (Finset.mem_inter.mp hz).left
-            have hzS := (Finset.mem_inter.mp hz).right
-            by_cases hzv : z = v
-            · rw [hzv]; exact Finset.mem_insert_self v _
-            · refine Finset.mem_insert_of_mem (Finset.mem_sdiff.mpr ⟨hzS, fun hzT => ?_⟩)
-              rcases Finset.mem_insert.mp hzT with rfl | hznv
-              · exact hzv rfl
-              · exact Finset.disjoint_left.mp (hno_tri v u hu) hznv hzu
-          calc
-            (nbr u ∩ S).card ≤ (insert v (S \ T)).card := Finset.card_le_card hsub
-            _ ≤ 1 + (S \ T).card := by have := Finset.card_insert_le v (S \ T); omega
-        have hsum_u : ∑ u ∈ nbr v, (nbr u ∩ S).card ≤ 3 * (1 + (S \ T).card) := by
-          calc
-            ∑ u ∈ nbr v, (nbr u ∩ S).card ≤ ∑ _u ∈ nbr v, (1 + (S \ T).card) :=
-              Finset.sum_le_sum hu_le
-            _ = 3 * (1 + (S \ T).card) := by rw [Finset.sum_const, hdeg_nbr v, smul_eq_mul]
-        have hw_le : ∀ w ∈ S \ T, (nbr w ∩ S).card ≤ 1 := by
-          intro w hw
-          have hwT : w ∉ T := (Finset.mem_sdiff.mp hw).right
-          have hwv : w ≠ v := fun h => hwT (h ▸ Finset.mem_insert_self v _)
-          have hsub : nbr w ∩ S ⊆ nbr v ∩ nbr w := by
-            intro z hz
-            have hzw := (Finset.mem_inter.mp hz).left
-            have hzS := (Finset.mem_inter.mp hz).right
-            have hzw_ne : z ≠ w := fun h => by
-              rw [h] at hzw
-              rcases (Finset.mem_filter.mp hzw).right with ⟨e, _, ⟨h1, h2⟩ | ⟨h1, h2⟩⟩ <;>
-                exact hloop e (h1.trans h2.symm)
-            have hzv_ne : z ≠ v := fun h => by
-              rw [h] at hzw
-              rcases (Finset.mem_filter.mp hzw).right with ⟨e, _, ⟨h1, h2⟩ | ⟨h1, h2⟩⟩
-              · exact hwT (Finset.mem_insert_of_mem
-                  (Finset.mem_filter.mpr
-                    ⟨Finset.mem_univ _, ⟨e, Finset.mem_univ e, Or.inr ⟨h1, h2⟩⟩⟩))
-              · exact hwT (Finset.mem_insert_of_mem
-                  (Finset.mem_filter.mpr
-                    ⟨Finset.mem_univ _, ⟨e, Finset.mem_univ e, Or.inl ⟨h1, h2⟩⟩⟩))
-            have hzT : z ∈ T := by
-              by_contra hznotT
-              have hsub2 : ({w, z} : Finset (Fin 10)) ⊆ S \ T := by
-                intro x hx; simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-                rcases hx with rfl | rfl
-                · exact hw
-                · exact Finset.mem_sdiff.mpr ⟨hzS, hznotT⟩
-              have hle2 := Finset.card_le_card hsub2
-              rw [Finset.card_pair (Ne.symm hzw_ne)] at hle2
-              omega
-            have hznv : z ∈ nbr v := (Finset.mem_insert.mp hzT).resolve_left hzv_ne
-            exact Finset.mem_inter.mpr ⟨hznv, hzw⟩
-          exact le_trans (Finset.card_le_card hsub) (hcommon v w (Ne.symm hwv))
-        have hsum_w : ∑ w ∈ S \ T, (nbr w ∩ S).card ≤ (S \ T).card := by
-          calc
-            ∑ w ∈ S \ T, (nbr w ∩ S).card ≤ ∑ _w ∈ S \ T, 1 := Finset.sum_le_sum hw_le
-            _ = (S \ T).card := by rw [Finset.sum_const, smul_eq_mul, mul_one]
-        omega
-      have hS4 : 4 ≤ S.card := by
-        have := Finset.card_le_card hTsub
-        omega
-      have hScard_sdiff : (S \ T).card = S.card - 4 := by
-        rw [Finset.card_sdiff_of_subset hTsub, hTcard]
-      have hhand' : cutMultiEdgeCount petersenSnarkMulti S + 2 * ES.card = 3 * S.card := hhand
-      omega
   intro S hSne hSuniv
   by_cases hle5 : S.card ≤ 5
-  · exact hsmall S (Finset.card_pos.mpr hSne) hle5
+  · exact petersen_cut_ge_three_of_le_five S (Finset.card_pos.mpr hSne) hle5
   · set Sc := Finset.univ \ S
     have hSc_cut : cutMultiEdgeCount petersenSnarkMulti Sc =
         cutMultiEdgeCount petersenSnarkMulti S := by
       unfold cutMultiEdgeCount
-      congr 1; ext e
+      congr 1
+      ext e
       simp only [cutMultiEdgeSet, Sc, Finset.mem_filter, Finset.mem_univ, true_and,
         Finset.mem_sdiff, not_not, or_comm]
     have hSc_card : Sc.card = 10 - S.card := by
       rw [Finset.card_sdiff_of_subset (Finset.subset_univ S), Finset.card_univ, Fintype.card_fin]
-    have hSlt10 : S.card < 10 := by
-      have hle : S.card ≤ 10 := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
-      refine lt_of_le_of_ne hle fun h10 => hSuniv (Finset.eq_univ_of_card S ?_)
-      simpa only [Fintype.card_fin] using h10
+    have hSlt10 : S.card < 10 := lt_of_le_of_ne
+      (by simpa only [Fintype.card_fin] using Finset.card_le_univ S)
+      fun h10 => hSuniv (Finset.eq_univ_of_card S (by simpa only [Fintype.card_fin] using h10))
     rw [← hSc_cut]
-    exact hsmall Sc (by omega) (by omega)
+    exact petersen_cut_ge_three_of_le_five Sc (by omega) (by omega)
 
-private theorem petersen_spoke_ends : ∀ k : Fin 5,
-    petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = ⟨k.val, by omega⟩ ∧
-    petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = ⟨k.val + 5, by omega⟩ := by decide
+private theorem petersen_spoke_inc : ∀ (ring : Fin 2) (k a : Fin 5),
+    (petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = ⟨a.val + 5 * ring.val, by omega⟩ ∨
+      petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = ⟨a.val + 5 * ring.val, by omega⟩) ↔
+    k = a := by decide
 
-private theorem petersen_outer_adj_check : ∀ (a : Fin 5) (e' : Fin 15),
+private theorem petersen_ring_adj : ∀ (ring : Fin 2) (a : Fin 5) (e' : Fin 15),
     e' ≠ ⟨a.val + 5, by omega⟩ →
-    (petersenSnarkMulti.tail e' = ⟨a.val, by omega⟩ ∨
-      petersenSnarkMulti.head e' = ⟨a.val, by omega⟩) →
+    (petersenSnarkMulti.tail e' = ⟨a.val + 5 * ring.val, by omega⟩ ∨
+      petersenSnarkMulti.head e' = ⟨a.val + 5 * ring.val, by omega⟩) →
     ∃ k : Fin 5, k ≠ a ∧
-      ((a.val + 1) % 5 = k.val ∨ (k.val + 1) % 5 = a.val) ∧
-      (petersenSnarkMulti.tail e' = ⟨k.val, by omega⟩ ∨
-        petersenSnarkMulti.head e' = ⟨k.val, by omega⟩) := by decide
-
-private theorem petersen_inner_adj_check : ∀ (a : Fin 5) (e' : Fin 15),
-    e' ≠ ⟨a.val + 5, by omega⟩ →
-    (petersenSnarkMulti.tail e' = ⟨a.val + 5, by omega⟩ ∨
-      petersenSnarkMulti.head e' = ⟨a.val + 5, by omega⟩) →
-    ∃ k : Fin 5, k ≠ a ∧
-      ((a.val + 2) % 5 = k.val ∨ (k.val + 2) % 5 = a.val) ∧
-      (petersenSnarkMulti.tail e' = ⟨k.val + 5, by omega⟩ ∨
-        petersenSnarkMulti.head e' = ⟨k.val + 5, by omega⟩) := by decide
-
-private theorem petersen_deg_three : ∀ v : Fin 10, multiVertDegree petersenSnarkMulti v = 3 := by
-  decide
+      ((a.val + (ring.val + 1)) % 5 = k.val ∨ (k.val + (ring.val + 1)) % 5 = a.val) ∧
+      (petersenSnarkMulti.tail e' = ⟨k.val + 5 * ring.val, by omega⟩ ∨
+        petersenSnarkMulti.head e' = ⟨k.val + 5 * ring.val, by omega⟩) := by decide
 
 private theorem petersen_not_three_flow : ¬ HasNowhereZeroIntFlow petersenSnarkMulti 3 := by
   rintro ⟨φ, hK, hbd⟩
@@ -4370,36 +4186,12 @@ private theorem petersen_not_three_flow : ¬ HasNowhereZeroIntFlow petersenSnark
   have hK' : IsKirchhoffFlow G' φ' := isKirchhoffFlow_flipEdgeOrient hK
   have hmod3 : ∀ e : Fin 15, (φ' e : ZMod 3) = 1 := by
     intro e
-    have h1 := (hbd e).left
-    have h2 := (hbd e).right
-    have habs : |φ e| = 1 ∨ |φ e| = 2 := by omega
-    have hvals : φ e = 1 ∨ φ e = 2 ∨ φ e = -1 ∨ φ e = -2 := by
-      rcases habs with h | h
-      · rcases abs_eq (by omega : (0 : ℤ) ≤ 1) |>.mp h with h' | h'
-        · exact Or.inl h'
-        · exact Or.inr (Or.inr (Or.inl h'))
-      · rcases abs_eq (by omega : (0 : ℤ) ≤ 2) |>.mp h with h' | h'
-        · exact Or.inr (Or.inl h')
-        · exact Or.inr (Or.inr (Or.inr h'))
-    dsimp only [φ']
-    have hne12 : ((1 : ℤ) : ZMod 3) ≠ 2 := by decide
-    have hne_m2_2 : ((-2 : ℤ) : ZMod 3) ≠ 2 := by decide
-    have heq2 : ((2 : ℤ) : ZMod 3) = 2 := rfl
-    have heq_m1 : ((-1 : ℤ) : ZMod 3) = 2 := by decide
-    rcases hvals with h | h | h | h
-    · have hn : e ∉ R := fun hr => hne12 (h ▸ (Finset.mem_filter.mp hr).right)
-      simp only [hn, ↓reduceIte, h]; decide
-    · have hi : e ∈ R := Finset.mem_filter.mpr ⟨Finset.mem_univ _, h.symm ▸ heq2⟩
-      simp only [hi, ↓reduceIte, h]; decide
-    · have hi : e ∈ R := Finset.mem_filter.mpr ⟨Finset.mem_univ _, h.symm ▸ heq_m1⟩
-      simp only [hi, ↓reduceIte, h]; decide
-    · have hn : e ∉ R := fun hr => hne_m2_2 (h ▸ (Finset.mem_filter.mp hr).right)
-      simp only [hn, ↓reduceIte, h]; decide
-  have hreg' : ∀ v : Fin 10, multiVertDegree G' v = 3 := by
-    intro v
-    have hfl := subDeg_flipEdgeOrient petersenSnarkMulti R Finset.univ v
-    change multiVertDegree G' v = multiVertDegree petersenSnarkMulti v at hfl
-    rw [hfl, petersen_deg_three v]
+    have h1 : φ e ≠ 0 := fun h0 => by have := (hbd e).1; simp [h0] at this
+    have h2 := abs_le.mp (by have := (hbd e).2; omega : |φ e| ≤ 2)
+    have hvals : φ e = 1 ∨ φ e = 2 ∨ φ e = -1 ∨ φ e = -2 := by omega
+    dsimp only [φ', R]
+    rcases hvals with h | h | h | h <;>
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, h] <;> decide
   have hsrc_or_sink : ∀ v : Fin 10,
       ((Finset.univ.filter fun e => G'.tail e = v).card = 3 ∧
         (Finset.univ.filter fun e => G'.head e = v).card = 0) ∨
@@ -4408,74 +4200,44 @@ private theorem petersen_not_three_flow : ¬ HasNowhereZeroIntFlow petersenSnark
     intro v
     have hKv := congrArg (Int.castRingHom (ZMod 3)) (hK' v)
     simp only [map_sum, Int.coe_castRingHom, hmod3, Finset.sum_const, nsmul_eq_mul, mul_one] at hKv
-    have hd := hreg' v
-    unfold multiVertDegree at hd
-    set a := (Finset.univ.filter fun e => G'.tail e = v).card
-    set b := (Finset.univ.filter fun e => G'.head e = v).card
-    have hEq_mod : a % 3 = b % 3 := by
-      rw [← ZMod.val_natCast (n := 3) a, ← ZMod.val_natCast (n := 3) b, hKv]
+    have hd : (Finset.univ.filter fun e => G'.tail e = v).card +
+        (Finset.univ.filter fun e => G'.head e = v).card = 3 :=
+      (subDeg_flipEdgeOrient petersenSnarkMulti R Finset.univ v).trans (petersen_deg_three v)
+    have hEq_mod : (Finset.univ.filter fun e => G'.tail e = v).card % 3 =
+        (Finset.univ.filter fun e => G'.head e = v).card % 3 := by
+      rw [← ZMod.val_natCast (n := 3), ← ZMod.val_natCast (n := 3), hKv]
     omega
-  have hodd_cycle : ∀ (P : Fin 10 → Prop),
-      (∀ e : Fin 15, P (petersenSnarkMulti.tail e) ↔ ¬ P (petersenSnarkMulti.head e)) →
-      False := by
-    intro P hP
-    have h01 := hP 0
-    have h12 := hP 1
-    have h23 := hP 2
-    have h34 := hP 3
-    have h40 := hP 4
-    have he0 : petersenSnarkMulti.tail 0 = 0 ∧ petersenSnarkMulti.head 0 = 1 := ⟨rfl, rfl⟩
-    have he1 : petersenSnarkMulti.tail 1 = 1 ∧ petersenSnarkMulti.head 1 = 2 := ⟨rfl, rfl⟩
-    have he2 : petersenSnarkMulti.tail 2 = 2 ∧ petersenSnarkMulti.head 2 = 3 := ⟨rfl, rfl⟩
-    have he3 : petersenSnarkMulti.tail 3 = 3 ∧ petersenSnarkMulti.head 3 = 4 := ⟨rfl, rfl⟩
-    have he4 : petersenSnarkMulti.tail 4 = 4 ∧ petersenSnarkMulti.head 4 = 0 := ⟨rfl, rfl⟩
-    rw [he0.left, he0.right] at h01
-    rw [he1.left, he1.right] at h12
-    rw [he2.left, he2.right] at h23
-    rw [he3.left, he3.right] at h34
-    rw [he4.left, he4.right] at h40
-    by_cases h0 : P 0
-    · have h1 : ¬ P 1 := h01.mp h0
-      have h2 : P 2 := by by_contra hn; exact h1 (h12.mpr hn)
-      have h3 : ¬ P 3 := h23.mp h2
-      have h4 : P 4 := by by_contra hn; exact h3 (h34.mpr hn)
-      exact h40.mp h4 h0
-    · have h1 : P 1 := by by_contra hn; exact h0 (h01.mpr hn)
-      have h2 : ¬ P 2 := h12.mp h1
-      have h3 : P 3 := by by_contra hn; exact h2 (h23.mpr hn)
-      have h4 : ¬ P 4 := h34.mp h3
-      exact h4 (h40.mpr h0)
-  refine hodd_cycle (fun v => (Finset.univ.filter fun e => G'.tail e = v).card = 3) fun e => ?_
-  have hflip_ends : (G'.tail e = petersenSnarkMulti.tail e ∧
-        G'.head e = petersenSnarkMulti.head e) ∨
-      (G'.tail e = petersenSnarkMulti.head e ∧
-        G'.head e = petersenSnarkMulti.tail e) := by
-    dsimp only [G', flipEdgeOrient]; split_ifs
-    · exact Or.inr ⟨rfl, rfl⟩
-    · exact Or.inl ⟨rfl, rfl⟩
-  have hgt : (Finset.univ.filter fun x => G'.tail x = G'.tail e).card = 3 := by
-    have hpos : 0 < (Finset.univ.filter fun x => G'.tail x = G'.tail e).card :=
-      Finset.card_pos.mpr ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
-    rcases hsrc_or_sink (G'.tail e) with ⟨h3, _⟩ | ⟨h0, _⟩
-    · exact h3
-    · omega
-  have hnh : (Finset.univ.filter fun x => G'.tail x = G'.head e).card ≠ 3 := by
-    have hpos : 0 < (Finset.univ.filter fun x => G'.head x = G'.head e).card :=
-      Finset.card_pos.mpr ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
-    rcases hsrc_or_sink (G'.head e) with ⟨_, h0⟩ | ⟨h0, _⟩
-    · omega
-    · omega
-  rcases hflip_ends with ⟨ht, hh⟩ | ⟨ht, hh⟩
-  · rw [← ht, ← hh]; exact ⟨fun _ => hnh, fun _ => hgt⟩
-  · rw [← ht, ← hh]; exact ⟨fun h => absurd h hnh, fun h => absurd hgt h⟩
+  let Q (v : Fin 10) : Prop := (Finset.univ.filter fun x => G'.tail x = v).card = 3
+  have hP : ∀ e : Fin 15, Q (petersenSnarkMulti.tail e) ↔ ¬ Q (petersenSnarkMulti.head e) := by
+    intro e
+    have hgt : Q (G'.tail e) := by
+      have hpos : 0 < (Finset.univ.filter fun x => G'.tail x = G'.tail e).card :=
+        Finset.card_pos.mpr ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
+      rcases hsrc_or_sink (G'.tail e) with ⟨h3, _⟩ | ⟨h0, _⟩ <;> [exact h3; omega]
+    have hnh : ¬ Q (G'.head e) := by
+      have hpos : 0 < (Finset.univ.filter fun x => G'.head x = G'.head e).card :=
+        Finset.card_pos.mpr ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
+      rcases hsrc_or_sink (G'.head e) with ⟨_, h0⟩ | ⟨h0, _⟩ <;> [omega; exact fun h => by omega]
+    by_cases he : e ∈ R
+    · simp only [G', flipEdgeOrient, he, ↓reduceIte] at hgt hnh
+      exact ⟨fun h => absurd h hnh, fun h => absurd hgt h⟩
+    · simp only [G', flipEdgeOrient, he, ↓reduceIte] at hgt hnh
+      exact ⟨fun _ => hnh, fun _ => hgt⟩
+  have h01 : Q 0 ↔ ¬ Q 1 := hP 0
+  have h12 : Q 1 ↔ ¬ Q 2 := hP 1
+  have h23 : Q 2 ↔ ¬ Q 3 := hP 2
+  have h34 : Q 3 ↔ ¬ Q 4 := hP 3
+  have h40 : Q 4 ↔ ¬ Q 0 := hP 4
+  by_cases h0 : Q 0
+  · exact h40.mp (by_contra fun h4 =>
+      (h23.mp (by_contra fun h2 => h01.mp h0 (h12.mpr h2))) (h34.mpr h4)) h0
+  · exact h34.mp (by_contra fun h3 =>
+      h12.mp (by_contra fun h1 => h0 (h01.mpr h1)) (h23.mpr h3)) (h40.mpr h0)
 
 private theorem petersen_not_three_edge_colorable :
     ¬ IsProperMultiEdgeColorable petersenSnarkMulti 3 := by
   rintro ⟨col, hcol⟩
-  have hloop : IsLooplessMulti petersenSnarkMulti := by decide
-  have hreg : ∀ v : Fin 10, multiVertDegree petersenSnarkMulti v = 3 := by decide
-  have hflow := colorToV4_flow_of_cubic_coloring hloop hreg hcol
-  -- Sum over the outer 5-cycle cut `{0, 1, 2, 3, 4}`: all 5 spokes cross outward!
+  have hflow := colorToV4_flow_of_cubic_coloring petersen_loopless petersen_deg_three hcol
   let S : Finset (Fin 10) := {0, 1, 2, 3, 4}
   have hcut := kirchhoff_cut_sum hflow.left S
   have hL : (Finset.univ.filter fun e : Fin 15 =>
@@ -4485,82 +4247,32 @@ private theorem petersen_not_three_edge_colorable :
       petersenSnarkMulti.tail e ∉ S ∧ petersenSnarkMulti.head e ∈ S) = ∅ := by
     decide
   rw [hL, hR, Finset.sum_empty] at hcut
-  -- Spoke colors `s i := col (i + 5)` satisfy `∑ i : Fin 5, colorToV4 (s i) = (0, 0)`.
   let s : Fin 5 → Fin 3 := fun i => col ⟨i.val + 5, by omega⟩
   have hsum5 : (∑ i : Fin 5, colorToV4 (s i)) = (0, 0) := by
-    rw [Prod.mk_zero_zero, ← hcut]
-    refine Finset.sum_bij (fun (i : Fin 5) _ => (⟨i.val + 5, by omega⟩ : Fin 15))
-      (fun i _ => by fin_cases i <;> decide)
-      (fun a _ b _ h => Fin.ext (by have := congrArg Fin.val h; dsimp only at this; omega))
-      (fun e he => by
-        simp only [Finset.mem_insert, Finset.mem_singleton] at he
-        rcases he with rfl | rfl | rfl | rfl | rfl
-        · exact ⟨0, Finset.mem_univ _, rfl⟩
-        · exact ⟨1, Finset.mem_univ _, rfl⟩
-        · exact ⟨2, Finset.mem_univ _, rfl⟩
-        · exact ⟨3, Finset.mem_univ _, rfl⟩
-        · exact ⟨4, Finset.mem_univ _, rfl⟩)
-      (fun _ _ => rfl)
-  -- Count spoke occurrences of each color `0, 1, 2`
+    rw [Fin.sum_univ_five]
+    simp only [Finset.sum_insert, Finset.mem_insert, Finset.mem_singleton, Finset.sum_singleton,
+      Fin.reduceEq, or_self, not_false_eq_true, Prod.mk_zero_zero, add_assoc, s] at hcut ⊢
+    exact hcut
   let cnt (c : Fin 3) : ℕ := (Finset.univ.filter fun k : Fin 5 => s k = c).card
   have hcnt_sum : cnt 0 + cnt 1 + cnt 2 = 5 := by
-    have hdisj01 : Disjoint (Finset.univ.filter fun k : Fin 5 => s k = 0)
-        (Finset.univ.filter fun k : Fin 5 => s k = 1) :=
-      Finset.disjoint_left.mpr fun k h1 h2 =>
-        absurd ((Finset.mem_filter.mp h1).right.symm.trans (Finset.mem_filter.mp h2).right)
-          (by decide)
-    have hdisj012 : Disjoint ((Finset.univ.filter fun k : Fin 5 => s k = 0) ∪
-        (Finset.univ.filter fun k : Fin 5 => s k = 1))
-        (Finset.univ.filter fun k : Fin 5 => s k = 2) :=
-      Finset.disjoint_left.mpr fun k h1 h2 => by
-        rcases Finset.mem_union.mp h1 with h | h <;>
-          exact absurd ((Finset.mem_filter.mp h).right.symm.trans (Finset.mem_filter.mp h2).right)
-            (by decide)
-    have hunion : ((Finset.univ.filter fun k : Fin 5 => s k = 0) ∪
-        (Finset.univ.filter fun k : Fin 5 => s k = 1)) ∪
-        (Finset.univ.filter fun k : Fin 5 => s k = 2) = Finset.univ := by
-      ext k
-      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-      generalize hsk : s k = z
-      fin_cases z
-      · exact Or.inl (Or.inl rfl)
-      · exact Or.inl (Or.inr rfl)
-      · exact Or.inr rfl
-    have hc := congrArg Finset.card hunion
-    rw [Finset.card_union_of_disjoint hdisj012, Finset.card_union_of_disjoint hdisj01,
-      Finset.card_univ, Fintype.card_fin] at hc
-    exact hc
-  have hfst0 : ((cnt 0 + cnt 2 : ℕ) : ZMod 2) = 0 := by
-    have hf1 := congrArg Prod.fst hsum5
-    have hms := map_sum (AddMonoidHom.fst (ZMod 2) (ZMod 2)) (fun i => colorToV4 (s i)) Finset.univ
-    have h0 : (∑ i : Fin 5, (colorToV4 (s i)).fst) = 0 := hms.symm.trans hf1
-    have hterm : ∀ i : Fin 5, (colorToV4 (s i)).fst =
-        (if s i = 0 then (1 : ZMod 2) else 0) + (if s i = 2 then 1 else 0) := by
-      intro i
-      generalize hsk : s i = z
-      fin_cases z <;> decide
-    rw [Finset.sum_congr rfl fun i _ => hterm i, Finset.sum_add_distrib,
-      Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one,
-      Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one,
-      ← Nat.cast_add] at h0
-    exact h0
-  have hsnd0 : ((cnt 1 + cnt 2 : ℕ) : ZMod 2) = 0 := by
-    have hs1 := congrArg Prod.snd hsum5
-    have hms := map_sum (AddMonoidHom.snd (ZMod 2) (ZMod 2)) (fun i => colorToV4 (s i)) Finset.univ
-    have h0 : (∑ i : Fin 5, (colorToV4 (s i)).snd) = 0 := hms.symm.trans hs1
-    have hterm : ∀ i : Fin 5, (colorToV4 (s i)).snd =
-        (if s i = 1 then (1 : ZMod 2) else 0) + (if s i = 2 then 1 else 0) := by
-      intro i
-      generalize hsk : s i = z
-      fin_cases z <;> decide
-    rw [Finset.sum_congr rfl fun i _ => hterm i, Finset.sum_add_distrib,
-      Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one,
-      Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one,
-      ← Nat.cast_add] at h0
-    exact h0
-  have hev02 : 2 ∣ cnt 0 + cnt 2 := (ZMod.natCast_eq_zero_iff (cnt 0 + cnt 2) 2).mp hfst0
-  have hev12 : 2 ∣ cnt 1 + cnt 2 := (ZMod.natCast_eq_zero_iff (cnt 1 + cnt 2) 2).mp hsnd0
-  have hex3 : ∃ c : Fin 3, cnt c = 3 := by
+    have h := Finset.sum_card_fiberwise_eq_card_filter (Finset.univ : Finset (Fin 5))
+      (Finset.univ : Finset (Fin 3)) s
+    rw [Fin.sum_univ_three, Finset.filter_true_of_mem (fun _ _ => Finset.mem_univ _),
+      Finset.card_univ, Fintype.card_fin] at h
+    exact h
+  have hcomp : ∀ (p : ZMod 2 × ZMod 2 →+ ZMod 2) (a : Fin 3),
+      (∀ z : Fin 3, p (colorToV4 z) = (if z = a then 1 else 0) + (if z = 2 then 1 else 0)) →
+      2 ∣ cnt a + cnt 2 := by
+    intro p a hp
+    have h0 : (∑ i : Fin 5, p (colorToV4 (s i))) = 0 := by
+      rw [← map_sum, hsum5]
+      exact map_zero p
+    simp only [hp, Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul,
+      mul_one, mul_zero, add_zero, ← Nat.cast_add] at h0
+    exact (ZMod.natCast_eq_zero_iff (cnt a + cnt 2) 2).mp h0
+  have hev02 := hcomp (AddMonoidHom.fst _ _) 0 (fun z => by fin_cases z <;> decide)
+  have hev12 := hcomp (AddMonoidHom.snd _ _) 1 (fun z => by fin_cases z <;> decide)
+  obtain ⟨c, hcnt_c⟩ : ∃ c : Fin 3, cnt c = 3 := by
     rcases hev02 with ⟨a, ha⟩
     rcases hev12 with ⟨b, hb⟩
     by_cases h0 : cnt 0 = 3
@@ -4568,100 +4280,49 @@ private theorem petersen_not_three_edge_colorable :
     · by_cases h1 : cnt 1 = 3
       · exact ⟨1, h1⟩
       · exact ⟨2, by omega⟩
-  rcases hex3 with ⟨c, hcnt_c⟩
   have hrem_card : (Finset.univ.filter fun k : Fin 5 => s k ≠ c).card = 2 := by
-    have hdisj : Disjoint (Finset.univ.filter fun k : Fin 5 => s k = c)
-        (Finset.univ.filter fun k : Fin 5 => s k ≠ c) :=
-      Finset.disjoint_left.mpr fun _ h1 h2 =>
-        (Finset.mem_filter.mp h2).right (Finset.mem_filter.mp h1).right
-    have hunion : (Finset.univ.filter fun k : Fin 5 => s k = c) ∪
-        (Finset.univ.filter fun k : Fin 5 => s k ≠ c) = Finset.univ := by
-      ext k
-      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-      exact em (s k = c)
-    have hadd := congrArg Finset.card hunion
-    rw [Finset.card_union_of_disjoint hdisj, Finset.card_univ, Fintype.card_fin] at hadd
-    change cnt c + (Finset.univ.filter fun k : Fin 5 => s k ≠ c).card = 5 at hadd
+    have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin 5)))
+      (p := fun k => s k = c)
+    rw [Finset.card_univ, Fintype.card_fin] at h
+    change cnt c + (Finset.univ.filter fun k : Fin 5 => s k ≠ c).card = 5 at h
     omega
   rcases Finset.card_eq_two.mp hrem_card with ⟨i, j, hij, hrem_eq⟩
-  have hspoke_iff : ∀ k : Fin 5, s k ≠ c ↔ k = i ∨ k = j := by
-    intro k
-    have hmem : k ∈ (Finset.univ.filter fun k : Fin 5 => s k ≠ c) ↔ k ∈ ({i, j} : Finset (Fin 5)) :=
-      by rw [hrem_eq]
+  have hspoke_iff : ∀ k : Fin 5, s k ≠ c ↔ k = i ∨ k = j := fun k => by
+    have hmem : k ∈ (Finset.univ.filter fun k : Fin 5 => s k ≠ c) ↔
+        k ∈ ({i, j} : Finset (Fin 5)) := by rw [hrem_eq]
     simpa only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
       Finset.mem_singleton] using hmem
-  -- At any vertex `v`, the 3 incident edges use all 3 colors, so some incident edge has color `c`.
-  have hex_color : ∀ v : Fin 10, ∃ e : Fin 15,
-      (petersenSnarkMulti.tail e = v ∨ petersenSnarkMulti.head e = v) ∧ col e = c := by
+  let inc (v : Fin 10) (e : Fin 15) : Prop :=
+    petersenSnarkMulti.tail e = v ∨ petersenSnarkMulti.head e = v
+  have hinc_card : ∀ v : Fin 10, (Finset.univ.filter (inc v)).card = 3 := by decide
+  have hex_color : ∀ v : Fin 10, ∃ e : Fin 15, inc v e ∧ col e = c := by
     intro v
-    let inc := Finset.univ.filter fun e : Fin 15 =>
-      petersenSnarkMulti.tail e = v ∨ petersenSnarkMulti.head e = v
-    have hcard : inc.card = 3 := by
-      have hdisj : Disjoint (Finset.univ.filter fun e => petersenSnarkMulti.tail e = v)
-          (Finset.univ.filter fun e => petersenSnarkMulti.head e = v) :=
-        Finset.disjoint_left.mpr fun e h1 h2 =>
-          hloop e ((Finset.mem_filter.mp h1).right.trans (Finset.mem_filter.mp h2).right.symm)
-      have hunion : inc = (Finset.univ.filter fun e => petersenSnarkMulti.tail e = v) ∪
-          (Finset.univ.filter fun e => petersenSnarkMulti.head e = v) := by
-        ext e; simp only [inc, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [hunion, Finset.card_union_of_disjoint hdisj]
-      exact hreg v
-    have hinj : Set.InjOn col (inc : Set (Fin 15)) := by
-      intro e₁ h1 e₂ h2 hEq
-      by_contra hne
-      have he1 := (Finset.mem_filter.mp h1).right
-      have he2 := (Finset.mem_filter.mp h2).right
-      exact hcol e₁ e₂ hne (multiEdge_share_vertex he1 he2) hEq
-    have himg : inc.image col = Finset.univ :=
-      Finset.eq_univ_of_card _ (by rw [Finset.card_image_of_injOn hinj, hcard, Fintype.card_fin])
-    have hc_mem : c ∈ inc.image col := himg.symm ▸ Finset.mem_univ c
-    rcases Finset.mem_image.mp hc_mem with ⟨e, he, hce⟩
-    exact ⟨e, (Finset.mem_filter.mp he).right, hce⟩
-  have hring_adj : ∀ (vert : Fin 5 → Fin 10) (step : ℕ),
-      (∀ k : Fin 5, petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = vert k ∨
-        petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = vert k) →
-      (∀ k : Fin 5, ∀ a : Fin 5,
-        (petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = vert a ∨
-          petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = vert a) → k = a) →
-      (∀ (a : Fin 5) (e' : Fin 15), e' ≠ ⟨a.val + 5, by omega⟩ →
-        (petersenSnarkMulti.tail e' = vert a ∨ petersenSnarkMulti.head e' = vert a) →
-        ∃ k : Fin 5, k ≠ a ∧
-          ((a.val + step) % 5 = k.val ∨ (k.val + step) % 5 = a.val) ∧
-          (petersenSnarkMulti.tail e' = vert k ∨ petersenSnarkMulti.head e' = vert k)) →
-      (i.val + step) % 5 = j.val ∨ (j.val + step) % 5 = i.val := by
-    intro vert step hsp_inc hsp_uniq hchk
-    rcases hex_color (vert i) with ⟨e, he_inc, he_col⟩
-    have he_ne_spoke : e ≠ ⟨i.val + 5, by omega⟩ := by
-      intro h
-      apply (hspoke_iff i).mpr (Or.inl rfl)
-      dsimp only [s]; rw [← h]; exact he_col
-    rcases hchk i e he_ne_spoke he_inc with ⟨k, hki, hadj, hk_inc⟩
-    have hsk_ne : s k ≠ c := by
-      intro hsk
-      have hne_ek : e ≠ ⟨k.val + 5, by omega⟩ := fun h => hki (hsp_uniq k i (h ▸ he_inc))
-      exact hcol e ⟨k.val + 5, by omega⟩ hne_ek
-        (multiEdge_share_vertex hk_inc (hsp_inc k)) (he_col.trans hsk.symm)
+    have hinj : Set.InjOn col ((Finset.univ.filter (inc v)) : Set (Fin 15)) :=
+      fun e₁ h1 e₂ h2 hEq => by_contra fun hne =>
+        hcol e₁ e₂ hne (multiEdge_share_vertex (Finset.mem_filter.mp h1).2
+          (Finset.mem_filter.mp h2).2) hEq
+    have himg : (Finset.univ.filter (inc v)).image col = Finset.univ :=
+      Finset.eq_univ_of_card _
+        (by rw [Finset.card_image_of_injOn hinj, hinc_card v, Fintype.card_fin])
+    rcases Finset.mem_image.mp (himg.symm ▸ Finset.mem_univ c) with ⟨e, he, hce⟩
+    exact ⟨e, (Finset.mem_filter.mp he).2, hce⟩
+  have hring : ∀ ring : Fin 2,
+      (i.val + (ring.val + 1)) % 5 = j.val ∨ (j.val + (ring.val + 1)) % 5 = i.val := by
+    intro ring
+    rcases hex_color ⟨i.val + 5 * ring.val, by omega⟩ with ⟨e, he_inc, he_col⟩
+    have he_ne : e ≠ ⟨i.val + 5, by omega⟩ := fun h =>
+      (hspoke_iff i).mpr (Or.inl rfl) (by dsimp only [s]; rwa [← h])
+    rcases petersen_ring_adj ring i e he_ne he_inc with ⟨k, hki, hadj, hk_inc⟩
+    have hsk_ne : s k ≠ c := fun hsk =>
+      hcol e ⟨k.val + 5, by omega⟩
+        (fun h => hki ((petersen_spoke_inc ring k i).mp (h ▸ he_inc)))
+        (multiEdge_share_vertex hk_inc ((petersen_spoke_inc ring k k).mpr rfl))
+        (he_col.trans hsk.symm)
     have hkj : k = j := ((hspoke_iff k).mp hsk_ne).resolve_left hki
     rwa [← hkj]
-  have houter_adj : (i.val + 1) % 5 = j.val ∨ (j.val + 1) % 5 = i.val :=
-    hring_adj (fun k => ⟨k.val, by omega⟩) 1
-      (fun k => Or.inl (petersen_spoke_ends k).left)
-      (fun k a h => by
-        rw [(petersen_spoke_ends k).left, (petersen_spoke_ends k).right] at h
-        rcases h with h1 | h2
-        · exact Fin.ext (by have := congrArg Fin.val h1; dsimp only at this; exact this)
-        · have := congrArg Fin.val h2; dsimp only at this; omega)
-      petersen_outer_adj_check
-  have hinner_adj : (i.val + 2) % 5 = j.val ∨ (j.val + 2) % 5 = i.val :=
-    hring_adj (fun k => ⟨k.val + 5, by omega⟩) 2
-      (fun k => Or.inr (petersen_spoke_ends k).right)
-      (fun k a h => by
-        rw [(petersen_spoke_ends k).left, (petersen_spoke_ends k).right] at h
-        rcases h with h1 | h2
-        · have := congrArg Fin.val h1; dsimp only at this; omega
-        · exact Fin.ext (by have := congrArg Fin.val h2; dsimp only at this; omega))
-      petersen_inner_adj_check
-  fin_cases i <;> fin_cases j <;> omega
+  exact (by decide : ∀ a b : Fin 5,
+    ((a.val + 1) % 5 = b.val ∨ (b.val + 1) % 5 = a.val) →
+    ((a.val + 2) % 5 = b.val ∨ (b.val + 2) % 5 = a.val) → False) i j (hring 0) (hring 1)
 
 /-- J. Petersen's snark (1898): loopless, cubic, `3`-edge-connected, bridgeless, admits no
 nowhere-zero `2`-, `3`-, or `4`-flow (and no `3`-edge-coloring), and admits an explicit `5`-flow. -/
@@ -4675,9 +4336,6 @@ theorem petersenSnarkMulti_flow_sharpness :
       ¬ HasNowhereZeroIntFlow petersenSnarkMulti 4 ∧
       ¬ IsProperMultiEdgeColorable petersenSnarkMulti 3 ∧
       IsNowhereZeroIntFlow petersenSnarkMulti 5 petersenFiveFlow := by
-  have hloop : IsLooplessMulti petersenSnarkMulti := by decide
-  have hreg : ∀ v : Fin 10, multiVertDegree petersenSnarkMulti v = 3 := by decide
-  have h3conn : IsMultiKEdgeConn petersenSnarkMulti 3 := petersen_isMultiKEdgeConn_three
   have hbr : IsBridgelessMulti petersenSnarkMulti := by
     rw [isBridgelessMulti_iff_cut_ne_one]
     intro S h1
@@ -4689,24 +4347,23 @@ theorem petersenSnarkMulti_flow_sharpness :
       · subst hSu
         have h0 : cutMultiEdgeCount petersenSnarkMulti Finset.univ = 0 := by decide
         omega
-      · have hge := h3conn S (Finset.ne_empty_iff_nonempty.mp hSe) hSu
+      · have hge := petersen_isMultiKEdgeConn_three S (Finset.ne_empty_iff_nonempty.mp hSe) hSu
         omega
   have hno2 : ¬ HasNowhereZeroIntFlow petersenSnarkMulti 2 := by
     intro h2
-    have heven := (veblen_two_flow_iff_even_degree petersenSnarkMulti).left.mp h2 0
-    rw [hreg 0] at heven
-    rcases heven with ⟨d, hd⟩
+    have ⟨d, hd⟩ := (veblen_two_flow_iff_even_degree petersenSnarkMulti).left.mp h2 0
+    rw [petersen_deg_three 0] at hd
     omega
-  have hno3 : ¬ HasNowhereZeroIntFlow petersenSnarkMulti 3 := petersen_not_three_flow
-  have hno3col : ¬ IsProperMultiEdgeColorable petersenSnarkMulti 3 :=
-    petersen_not_three_edge_colorable
   have hno4 : ¬ HasNowhereZeroIntFlow petersenSnarkMulti 4 := fun h4 =>
-    hno3col ((tait_cubic_four_flow_iff_three_edge_colorable petersenSnarkMulti hloop hreg).mp h4)
+    petersen_not_three_edge_colorable
+      ((tait_cubic_four_flow_iff_three_edge_colorable petersenSnarkMulti
+        petersen_loopless petersen_deg_three).mp h4)
   have h5 : IsNowhereZeroIntFlow petersenSnarkMulti 5 petersenFiveFlow := by
     refine ⟨fun v => ?_, fun e => ?_⟩
     · fin_cases v <;> decide
     · fin_cases e <;> decide
-  exact ⟨hloop, hreg, h3conn, hbr, hno2, hno3, hno4, hno3col, h5⟩
+  exact ⟨petersen_loopless, petersen_deg_three, petersen_isMultiKEdgeConn_three, hbr, hno2,
+    petersen_not_three_flow, hno4, petersen_not_three_edge_colorable, h5⟩
 
 /-- Spanning `r`-regular edge subset (`r`-factor) of a multigraph. -/
 @[expose] def IsMultiKFactor {n m : ℕ} (G : FinLoopMultigraph n m) (r : ℕ)
@@ -4716,8 +4373,7 @@ theorem petersenSnarkMulti_flow_sharpness :
 
 instance instDecidableIsMultiKFactor {n m : ℕ} (G : FinLoopMultigraph n m) (r : ℕ)
     (F : Finset (Fin m)) : Decidable (IsMultiKFactor G r F) :=
-  inferInstanceAs (Decidable (∀ v : Fin n,
-    (F.filter fun e => G.tail e = v).card + (F.filter fun e => G.head e = v).card = r))
+  @Fintype.decidableForallFintype (Fin n) _ (fun _ => Nat.decEq _ _) _
 
 private theorem balanced_two_factor_peel {n m : ℕ} (G : FinLoopMultigraph n m) :
     ∀ (r : ℕ) (E : Finset (Fin m)),

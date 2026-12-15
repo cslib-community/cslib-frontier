@@ -34,16 +34,18 @@ description length of `(n, b, k)` perfect hash families (`Cslib.IsPerfectHashFam
 1. **Volumetric lower bound (`volumetric_lower_bound_isPerfectHashFamily`,
    `descFactorial_div_pow_le_of_isPerfectHashFamily`):**
    Combining the union bound over `k`-subsets with `card_powersetCard_injOn_le_choose_mul_div_pow`
-   gives `C(n, k) ≤ |P| · C(b, k) · (n / b) ^ k` and `(n)_k / n ^ k ≤ |P| · ((b)_k / b ^ k)` for
-   every `k`-perfect hash family `P` of maps `α → β` (`n = |α|`, `b = |β| > 0`).
+   gives `C(n, k) ≤ |P| · C(b, k) · (n / b) ^ k` (`b > 0`) and
+   `(n)_k / n ^ k ≤ |P| · ((b)_k / b ^ k)` (`n > 0`, `b > 0`) for every `k`-perfect hash family
+   `P` of maps `α → β` (`n = |α|`, `b = |β|`).
 2. **Fredman–Komlós main theorem (`fredman_komlos_perfectHashFamily_lower_bound`,
    `fredman_komlos_descFactorial_lower_bound`):**
-   For every `2 ≤ k ≤ b`, fixing any `(k - 2)`-element subset `A ⊆ α` turns a `k`-perfect hash
-   family `P` into a covering of the complete graph on `α \ A` by complete `(b - k + 2)`-partite
-   graphs. Applying `card_mul_logb_card_le_sum_inter_mul_logb_of_card_image_le` for every `A`,
-   averaging via `sum_powersetCard_extension_injOn` and `choose_pred_mul_sub_eq_mul_choose`, and
-   bounding each family member by `card_powersetCard_injOn_le_choose_mul_div_pow` yields
-   `C(n, k - 1) · log₂ (n - k + 2) ≤ |P| · C(b, k - 1) · (n / b) ^ (k - 1) · log₂ (b - k + 2)`,
+   For every `2 ≤ k ≤ b` and `k - 1 ≤ n`, fixing any `(k - 2)`-element subset `A ⊆ α` turns a
+   `k`-perfect hash family `P` into a covering of the complete graph on `α \ A` by complete
+   `(b - k + 2)`-partite graphs. Applying
+   `card_mul_logb_card_le_sum_inter_mul_logb_of_card_image_le` for every `A`, averaging via
+   `sum_powersetCard_extension_injOn` and `choose_pred_mul_sub_eq_mul_choose`, and bounding each
+   family member by `card_powersetCard_injOn_le_choose_mul_div_pow` yields
+   `C(n, k - 1) · log₂ (n - (k - 2)) ≤ |P| · C(b, k - 1) · (n / b) ^ (k - 1) · log₂ (b - (k - 2))`,
    equivalently
    `((n)_{k - 1} / n ^ (k - 1)) · (b ^ (k - 1) / (b)_{k - 1}) ·`
    `(log₂ (n - k + 2) / log₂ (b - k + 2)) ≤ |P|`.
@@ -140,20 +142,16 @@ theorem volumetric_lower_bound_isPerfectHashFamily
         rw [Finset.sum_const, nsmul_eq_mul]
 
 /-- Falling-factorial ratio form of the volumetric lower bound:
-`(|α|)_k / |α| ^ k ≤ |P| · ((|β|)_k / |β| ^ k)`. -/
+`(|α|)_k / |α| ^ k ≤ |P| · ((|β|)_k / |β| ^ k)` for nonempty `α` and `0 < |β|`. -/
 theorem descFactorial_div_pow_le_of_isPerfectHashFamily
-    {α β : Type*} [Fintype α] [Fintype β] (hβ : 0 < Fintype.card β)
+    {α β : Type*} [Fintype α] [Nonempty α] [Fintype β] (hβ : 0 < Fintype.card β)
     {P : Finset (α → β)} {k : ℕ} (hP : IsPerfectHashFamily P k) :
     ((Fintype.card α).descFactorial k : ℝ) / (Fintype.card α : ℝ) ^ k ≤
       (P.card : ℝ) *
         (((Fintype.card β).descFactorial k : ℝ) / (Fintype.card β : ℝ) ^ k) := by
   have hvol := volumetric_lower_bound_isPerfectHashFamily hβ hP
-  rcases Nat.eq_zero_or_pos (Fintype.card α) with hα0 | hα
-  · rcases k with _ | k
-    · simpa [hα0] using hvol
-    · simp only [hα0, Nat.zero_descFactorial_succ, Nat.cast_zero, zero_div]
-      positivity
-  have hα_pos : (0 : ℝ) < (Fintype.card α : ℝ) ^ k := pow_pos (Nat.cast_pos.mpr hα) k
+  have hα_pos : (0 : ℝ) < (Fintype.card α : ℝ) ^ k :=
+    pow_pos (Nat.cast_pos.mpr Fintype.card_pos) k
   have hβ_pos : (0 : ℝ) < (Fintype.card β : ℝ) ^ k := pow_pos (Nat.cast_pos.mpr hβ) k
   have hfac_pos : (0 : ℝ) < (k.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos k)
   rw [Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_factorial_mul_choose,
@@ -266,17 +264,17 @@ private lemma fredman_komlos_per_prefix
       fun x : α => Set.InjOn h ((insert x A : Finset α) : Set α)).card : ℝ)
 
 /-- **Fredman–Komlós lower bound for perfect hash families** [FredmanKomlos1984] [Korner1986]
-[Radhakrishnan2003]: for any finite domain `α`, finite codomain `β` of size `b ≥ k`, and `2 ≤ k`,
-every `k`-perfect hash family `P : Finset (α → β)` satisfies
+[Radhakrishnan2003]: for any finite domain `α` of size `n ≥ k - 1`, finite codomain `β` of size
+`b ≥ k`, and `2 ≤ k`, every `k`-perfect hash family `P : Finset (α → β)` satisfies
 `C(n, k - 1) · log₂ (n - (k - 2)) ≤ |P| · C(b, k - 1) · (n / b) ^ (k - 1) · log₂ (b - (k - 2))`.
 -/
 theorem fredman_komlos_perfectHashFamily_lower_bound
     {α β : Type*} [Fintype α] [Fintype β]
     {P : Finset (α → β)} {k : ℕ}
-    (hk : 2 ≤ k) (hkb : k ≤ Fintype.card β)
+    (hk : 2 ≤ k) (hα : k - 1 ≤ Fintype.card α) (hkb : k ≤ Fintype.card β)
     (hP : IsPerfectHashFamily P k) :
     ((Fintype.card α).choose (k - 1) : ℝ) *
-        Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) ≤
+        Real.logb 2 ((Fintype.card α : ℝ) - ((k - 2 : ℕ) : ℝ)) ≤
       (P.card : ℝ) *
         (((Fintype.card β).choose (k - 1) : ℝ) *
           ((Fintype.card α : ℝ) / (Fintype.card β : ℝ)) ^ (k - 1)) *
@@ -293,15 +291,14 @@ theorem fredman_komlos_perfectHashFamily_lower_bound
       ((Fintype.card α - (k - 2) : ℕ) : ℝ) *
         Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) =
       ((k - 1 : ℕ) : ℝ) * ((Fintype.card α).choose (k - 1) : ℝ) *
-        Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) := by
+        Real.logb 2 ((Fintype.card α : ℝ) - ((k - 2 : ℕ) : ℝ)) := by
     rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, nsmul_eq_mul, ← mul_assoc]
     have hbin := choose_pred_mul_sub_eq_mul_choose (Fintype.card α) (t := k - 1) (by omega)
     have hsub_eq : k - 1 - 1 = k - 2 := by omega
     rw [hsub_eq] at hbin
     have hbinR : ((Fintype.card α).choose (k - 2) : ℝ) * ((Fintype.card α - (k - 2) : ℕ) : ℝ) =
-        ((k - 1 : ℕ) : ℝ) * ((Fintype.card α).choose (k - 1) : ℝ) := by
-      exact_mod_cast hbin
-    rw [hbinR]
+        ((k - 1 : ℕ) : ℝ) * ((Fintype.card α).choose (k - 1) : ℝ) := by exact_mod_cast hbin
+    rw [hbinR, Nat.cast_sub (by omega : k - 2 ≤ Fintype.card α)]
   have hRHS_eq : ∑ A ∈ (Finset.univ : Finset α).powersetCard (k - 2),
       (∑ h ∈ P,
         (((Finset.univ \ A).filter
@@ -339,28 +336,24 @@ theorem fredman_komlos_perfectHashFamily_lower_bound
     (mul_le_mul_of_nonneg_left hRHS_le hk1_pos.le) hlogr_nn
   exact le_of_mul_le_mul_left (by linarith : ((k - 1 : ℕ) : ℝ) * _ ≤ ((k - 1 : ℕ) : ℝ) * _) hk1_pos
 
-/-- Falling-factorial ratio form of the Fredman–Komlós lower bound [FredmanKomlos1984]:
+/-- Falling-factorial ratio form of the Fredman–Komlós lower bound [FredmanKomlos1984] for
+`2 ≤ k`, `k - 1 ≤ |α|`, and `k ≤ |β|`:
 `((n)_{k - 1} / n ^ (k - 1)) · (b ^ (k - 1) / (b)_{k - 1}) ·`
 `(log₂ (n - k + 2) / log₂ (b - k + 2)) ≤ |P|`. -/
 theorem fredman_komlos_descFactorial_lower_bound
     {α β : Type*} [Fintype α] [Fintype β]
     {P : Finset (α → β)} {k : ℕ}
-    (hk : 2 ≤ k) (hkb : k ≤ Fintype.card β)
+    (hk : 2 ≤ k) (hα : k - 1 ≤ Fintype.card α) (hkb : k ≤ Fintype.card β)
     (hP : IsPerfectHashFamily P k) :
     (((Fintype.card α).descFactorial (k - 1) : ℝ) / (Fintype.card α : ℝ) ^ (k - 1)) *
         ((Fintype.card β : ℝ) ^ (k - 1) / ((Fintype.card β).descFactorial (k - 1) : ℝ)) *
         (Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) /
           Real.logb 2 ((Fintype.card β - (k - 2) : ℕ) : ℝ)) ≤
       (P.card : ℝ) := by
-  rcases Nat.eq_zero_or_pos (Fintype.card α) with hα0 | hα
-  · have hdesc0 : (0 : ℕ).descFactorial (k - 1) = 0 := by
-      obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k - 1 ≠ 0)
-      rw [hm, Nat.zero_descFactorial_succ]
-    simp only [hα0, hdesc0, Nat.cast_zero, zero_div, zero_mul]
-    positivity
-  have hmain := fredman_komlos_perfectHashFamily_lower_bound hk hkb hP
+  have hmain := fredman_komlos_perfectHashFamily_lower_bound hk hα hkb hP
+  rw [← Nat.cast_sub (by omega : k - 2 ≤ Fintype.card α)] at hmain
   have hα_pos : (0 : ℝ) < (Fintype.card α : ℝ) ^ (k - 1) :=
-    pow_pos (Nat.cast_pos.mpr hα) (k - 1)
+    pow_pos (Nat.cast_pos.mpr (by omega)) (k - 1)
   have hβ_pos : (0 : ℝ) < (Fintype.card β : ℝ) ^ (k - 1) :=
     pow_pos (Nat.cast_pos.mpr (by omega)) (k - 1)
   have hlogβ_pos : (0 : ℝ) < Real.logb 2 ((Fintype.card β - (k - 2) : ℕ) : ℝ) :=
@@ -393,57 +386,55 @@ end FredmanKomlos
 section Specializations
 
 /-- **Separating-system (`k = 2`) specialization** [FredmanKomlos1984]: every `2`-perfect hash
-family `P : Finset (α → β)` with `2 ≤ |β|` satisfies `log₂ |α| / log₂ |β| ≤ |P|`. -/
+family `P : Finset (α → β)` on a nonempty domain `α` with `2 ≤ |β|` satisfies
+`log₂ |α| / log₂ |β| ≤ |P|`. -/
 theorem fredman_komlos_separating_lower_bound
-    {α β : Type*} [Fintype α] [Fintype β]
+    {α β : Type*} [Fintype α] [Nonempty α] [Fintype β]
     {P : Finset (α → β)}
     (hβ : 2 ≤ Fintype.card β)
     (hP : IsPerfectHashFamily P 2) :
     Real.logb 2 (Fintype.card α : ℝ) / Real.logb 2 (Fintype.card β : ℝ) ≤ (P.card : ℝ) := by
-  rcases Nat.eq_zero_or_pos (Fintype.card α) with hα0 | hα
-  · simp only [hα0, Nat.cast_zero, Real.logb_zero, zero_div]
-    positivity
-  have h := fredman_komlos_descFactorial_lower_bound (k := 2) (by decide) hβ hP
-  have hα_ne : (Fintype.card α : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hα.ne'
+  have h := fredman_komlos_descFactorial_lower_bound (k := 2) (by decide)
+    (Nat.succ_le_of_lt Fintype.card_pos) hβ hP
+  have hα_ne : (Fintype.card α : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have hβ_ne : (Fintype.card β : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   simpa only [Nat.reduceSub, Nat.sub_zero, Nat.descFactorial_one, pow_one,
     div_self hα_ne, div_self hβ_ne, one_mul] using h
 
 /-- **Triple (`k = 3`, `b = 3`) specialization** [FredmanKomlos1984]: every minimal `3`-perfect
-hash family `P : Finset (α → β)` (`|β| = 3`) satisfies
+hash family `P : Finset (α → β)` on a domain of size `2 ≤ |α|` (`|β| = 3`) satisfies
 `(3 / 2) · ((|α| - 1) / |α|) · log₂ (|α| - 1) ≤ |P|`. -/
 theorem fredman_komlos_triple_lower_bound
     {α β : Type*} [Fintype α] [Fintype β]
     {P : Finset (α → β)}
+    (hα : 2 ≤ Fintype.card α)
     (hβ : Fintype.card β = 3)
     (hP : IsPerfectHashFamily P 3) :
     (3 / 2 : ℝ) * (((Fintype.card α - 1 : ℕ) : ℝ) / (Fintype.card α : ℝ)) *
         Real.logb 2 ((Fintype.card α - 1 : ℕ) : ℝ) ≤
       (P.card : ℝ) := by
-  rcases Nat.eq_zero_or_pos (Fintype.card α) with hα0 | hα
-  · simp only [hα0, Nat.zero_sub, Nat.cast_zero, div_zero, mul_zero, zero_mul]
-    positivity
-  have h := fredman_komlos_descFactorial_lower_bound (k := 3) (by decide) (by omega) hP
+  have h := fredman_komlos_descFactorial_lower_bound (k := 3) (by decide) (by omega) (by omega) hP
   have hlog2 : Real.logb 2 (2 : ℝ) = 1 := Real.logb_self_eq_one (by norm_num)
-  have hα_ne : (Fintype.card α : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hα.ne'
+  have hα_ne : (Fintype.card α : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   rw [hβ] at h
   norm_num [Nat.descFactorial_succ, Nat.descFactorial_one, hlog2] at h
   refine le_trans (le_of_eq ?_) h
   field_simp [hα_ne]
 
 /-- **Minimal perfect hashing (`|β| = k`) exact Fredman–Komlós bound** [FredmanKomlos1984]:
-for every `2 ≤ k` and `|β| = k`, every `k`-perfect hash family `P : Finset (α → β)` satisfies
+for every `2 ≤ k`, `k - 1 ≤ |α|`, and `|β| = k`, every `k`-perfect hash family
+`P : Finset (α → β)` satisfies
 `((|α|)_{k - 1} / |α| ^ (k - 1)) · (k ^ (k - 1) / k!) · log₂ (|α| - (k - 2)) ≤ |P|`. -/
 theorem fredman_komlos_minimal_perfectHashFamily
     {α β : Type*} [Fintype α] [Fintype β]
     {P : Finset (α → β)} {k : ℕ}
-    (hk : 2 ≤ k) (hβ : Fintype.card β = k)
+    (hk : 2 ≤ k) (hα : k - 1 ≤ Fintype.card α) (hβ : Fintype.card β = k)
     (hP : IsPerfectHashFamily P k) :
     (((Fintype.card α).descFactorial (k - 1) : ℝ) / (Fintype.card α : ℝ) ^ (k - 1)) *
         ((k : ℝ) ^ (k - 1) / (k.factorial : ℝ)) *
         Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) ≤
       (P.card : ℝ) := by
-  have h := fredman_komlos_descFactorial_lower_bound hk (by omega) hP
+  have h := fredman_komlos_descFactorial_lower_bound hk hα (by omega) hP
   have hsub2 : Fintype.card β - (k - 2) = 2 := by omega
   have hlog2 : Real.logb 2 ((Fintype.card β - (k - 2) : ℕ) : ℝ) = 1 := by
     rw [hsub2, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num)]
@@ -512,7 +503,7 @@ theorem fredman_komlos_minimal_exp_lower_bound
         Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) ≤
       (P.card : ℝ) := by
   have h2k : 2 * k ≤ Fintype.card α := by nlinarith
-  have hmin := fredman_komlos_minimal_perfectHashFamily hk hβ hP
+  have hmin := fredman_komlos_minimal_perfectHashFamily hk (by omega) hβ hP
   have hhalf := half_le_descFactorial_div_pow hk hn
   have hexp := exp_sub_one_div_sq_le_pow_div_factorial (by omega : 1 ≤ k)
   have hlog_nn : 0 ≤ Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) := by

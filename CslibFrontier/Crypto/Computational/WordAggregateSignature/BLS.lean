@@ -319,8 +319,17 @@ private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePai
     (computableInPolyTime_blsVerifyElem P hd hH) helem
     (encIn := encT) (par := fun t => blsParamIdx t.1) (list := fun t => t.2.1.zip t.2.2.1)
     (by realize_ppt) (by realize_ppt)
-  dsimp only [optionGroupStep, blsVerifyElem] at hfold
-  realize_ppt [naiveBLSAggregateVerify]
+  have hcheck : ComputableInPolyTime
+      (fun q : (List Bool × List (List Bool) × List (List Bool) × List Bool) × Option (List Bool) =>
+        let n := blsParamIdx q.1.1
+        let dn := d n
+        let g₁ := P.G₁.encode dn (P.G₁.generator dn)
+        (q.1.1 == encProd encUnary P.G₀.encDesc (n, dn)) &&
+          (q.1.2.1.length == q.1.2.2.1.length) &&
+          P.isElem₀ (dn, q.1.2.2.2) &&
+          (q.2 == some (P.pairEncoded (dn, q.1.2.2.2, g₁))))
+      (encProd encT (encSilentOption encBits)) encBool := by realize_ppt
+  exact hcheck.comp (.pair (by realize_ppt) hfold)
 
 private noncomputable abbrev blsBaseKeyGen (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (n : ℕ) : ProbComp (List Bool × List Bool) := do

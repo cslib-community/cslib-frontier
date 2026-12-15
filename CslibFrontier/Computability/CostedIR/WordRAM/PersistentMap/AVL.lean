@@ -274,6 +274,13 @@ theorem OrdCode.callBank_isRandFree {base rOrd : ℕ} (C : OrdCode rOrd) (isEq :
     (C.callBank isEq hp one lhsR rhsR cmp).IsRandFree :=
   ⟨trivial, trivial, trivial, trivial, Code.isRandFree_rename _ h, trivial, trivial⟩
 
+/-- Compiled instruction count of `C.callBank`. -/
+theorem OrdCode.callBank_size {base rOrd : ℕ} (C : OrdCode rOrd) (isEq : Bool)
+    (hp one lhsR rhsR cmp : Fin (base + rOrd)) :
+    (C.callBank isEq hp one lhsR rhsR cmp).size = (cond isEq C.eqCode C.ltCode).size + 6 := by
+  simp only [OrdCode.callBank, Cslib.Program.Code.size, Code.size_rename]
+  omega
+
 /-- Certified Word-RAM realization of a map key comparator `(eqE, ltE : Expr O [k, k] .bool)`
 under `OI : OpsInterp S O` and `BRep : BaseRepr S w`.
 
@@ -311,7 +318,7 @@ structure OrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     x.regs oneReg = 1 →
     k.Fits S W a →
     k.Fits S W b →
-    W + eqE.cost ≤ w →
+    eqE.staticWidth W ≤ w →
     ValRep BRep (x.regs hpReg) x.mem k a (x.regs lhsReg) →
     ValRep BRep (x.regs hpReg) x.mem k b (x.regs rhsReg) →
     Fits w (x.regs hpReg + eqSpace) →
@@ -325,7 +332,7 @@ structure OrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     x.regs oneReg = 1 →
     k.Fits S W a →
     k.Fits S W b →
-    W + ltE.cost ≤ w →
+    ltE.staticWidth W ≤ w →
     ValRep BRep (x.regs hpReg) x.mem k a (x.regs lhsReg) →
     ValRep BRep (x.regs hpReg) x.mem k b (x.regs rhsReg) →
     Fits w (x.regs hpReg + ltSpace) →
@@ -346,7 +353,7 @@ theorem OrdRealization.callBank_execWithin {B : Type} {S : SortInterp B} {O : Op
     (hrhs0 : rhsR.val < base) (hhpCmp : hp ≠ cmp)
     (hpos : 1 ≤ x.regs hp) (hone : x.regs one = 1)
     (haFits : k.Fits S W a) (hbFits : k.Fits S W b)
-    (hW : W + cond isEq eqE.cost ltE.cost ≤ w)
+    (hW : cond isEq (eqE.staticWidth W) (ltE.staticWidth W) ≤ w)
     (hSpace : Fits w (x.regs hp + cond isEq R.eqSpace R.ltSpace))
     (haRep : ValRep BRep (x.regs hp) x.mem k a (x.regs lhsR))
     (hbRep : ValRep BRep (x.regs hp) x.mem k b (x.regs rhsR)) :

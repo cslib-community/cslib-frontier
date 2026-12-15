@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.InputLayout
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Values
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Prepare
 
 /-!
 Actual native constructor/query regressions. The ordinary headers, both signed arrays,
@@ -39,10 +38,10 @@ private def b (u : RightStr 1) : ℤ :=
   | .q i j => !![2, -1; 4, 0] i j
 
 private def leftValues (i : Fin 10) : ℤ := encodeLeft (fun _ : Fin 1 =>
-  Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding.termDigits i) a
+  Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes.termDigits i) a
 
 private def rightValues (i : Fin 10) : ℤ := encodeRight (fun _ : Fin 1 =>
-  Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding.termDigits i) b
+  Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes.termDigits i) b
 
 -- At zero threshold the only visited leaf selects the single stored starred box.
 #guard match program.eval 20 10000

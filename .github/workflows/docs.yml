@@ -170,6 +170,7 @@ jobs:
           "$RUNNER_TEMP/viz-venv/bin/python" tools/viz/build.py \
             --lean-lib .lake/build/lib/lean \
             --require-registry \
+            --omit-lean-census \
             --fetch-prs \
             --fetch-agent-activity \
             --prs-previous https://www.cslib.io/cslib-frontier/viz/prs.json \
@@ -214,7 +215,7 @@ jobs:
       - name: Add class inclusion tables to the site
         run: |
           python3 -m unittest discover -s tools/class_inclusions -p 'test_*.py'
-          python3 tools/class_inclusions/build.py \
+          python3 tools/class_inclusions/build.py --strict-references \
             --index docbuild/.lake/build/doc/declarations/declaration-data.bmp \
             --output docbuild/.lake/build/doc/class-inclusions
       # Interactive domain maps and verified playgrounds activate automatically once present.

@@ -11,8 +11,8 @@ with the same body is not listed. Reviewers name these in the review record (pol
 "Review record"). Proofs over `--warn-over` (default `200`, `0` disables) that the change adds,
 pushes over `--warn-over`, or lengthens by more than `LONG_GROWTH` lines are additionally
 highlighted as compression-pass targets alongside per-file body-line deltas, and `--base` ignores
-untracked working-tree files (`include_untracked=False`). When any added or modified proof (or unnamed `example` proof under `CslibFrontier/`,
-`CslibFrontierTests/`, or `CslibFrontierKiCadTests/`) uses
+untracked working-tree files (`include_untracked=False`). When any added or modified proof (or unnamed `example` proof under `CslibFrontier/` or
+`CslibFrontierTests/`) uses
 sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[...]`/`ram_exact[...]`/
 `pm[...]` DSL statement separators, bracketed math notations `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`,
 `[T;T⁻¹]`, `cov[...; ...]`, `Var[...; ...]`, `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
@@ -281,7 +281,7 @@ class _DeclMatcher:
 
 DECL = _DeclMatcher(re.compile(MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)"))
 EXAMPLE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))"))
-EXAMPLE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/")
+EXAMPLE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/")
 COMMAND = re.compile(
     r"^(?:@\[|#|" + MODIFIERS
     + r"(?:theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|inductive|"

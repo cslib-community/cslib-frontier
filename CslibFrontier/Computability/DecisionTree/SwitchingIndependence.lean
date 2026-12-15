@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.NNRat.BigOperators
 
@@ -171,12 +172,8 @@ private theorem card_filter_withFree_le_mul {F : DNF ι} {k s ℓ : ℕ} (hk : �
       (card_filter_pathLength_le hk hnd empty ℓ s) hs (by simpa using hℓn)
   · refine (Nat.cast_le.2 (card_filter_le _ _)).trans ?_
     refine le_mul_of_one_le_left (Nat.cast_nonneg _) (le_add_of_nonneg_of_le (by positivity) ?_)
-    have h2 : (2 : ℝ) ^ ℓ = Real.exp (ℓ * Real.log 2) := by
-      rw [Real.exp_natCast_mul, Real.exp_log two_pos]
-    rw [h2, ← Real.exp_add]
-    refine Real.one_le_exp ?_
     have := mul_le_mul_of_nonneg_right hℓ.le (Real.log_nonneg one_le_two)
-    linarith
+    real_log [M]
 
 /-- **The switching lemma for independent uniform words**: give every variable of `F` a uniform
 word `w` and restrict it by `g w`, where `g` fixes a variable to either value equally often and
@@ -218,13 +215,11 @@ theorem dens_filter_exists_le_pathLength_comp_le {Y : Type*} [Fintype Y] [Nonemp
     show 2 * p + 2 * r = 1 + p by linarith]
   have htail : M * (1 + p) ^ Fintype.card ι ≤ (2 ^ s)⁻¹ := by
     have h1 := Real.one_add_pow_le_exp (by positivity : (0 : ℝ) ≤ 1 + p) (Fintype.card ι)
-    have h2 := (Real.exp_neg_natCast_mul_log s two_pos).symm
-    refine (mul_le_mul_of_nonneg_left h1 (Real.exp_nonneg _)).trans ?_
-    rw [← Real.exp_add, h2, Real.exp_le_exp]
     have hlog := Real.log_two_gt_d9
     have hlog' := Real.log_two_lt_d9
     have hs0 : (0 : ℝ) ≤ s := Nat.cast_nonneg s
-    nlinarith [mul_le_mul_of_nonneg_right hs (show 0 ≤ 2 * Real.log 2 - 1 by linarith)]
+    have : 0 ≤ (2 * Real.log 2 - 1) * (s : ℝ) := by nlinarith
+    exact (mul_le_mul_of_nonneg_left h1 (Real.exp_nonneg _)).trans (by real_log [M])
   rw [div_eq_mul_inv, two_mul]
   exact add_le_add_right htail _
 

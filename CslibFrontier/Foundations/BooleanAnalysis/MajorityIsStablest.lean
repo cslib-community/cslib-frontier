@@ -339,11 +339,6 @@ private theorem noiseOp_mem_Icc {ι : Type*} [Fintype ι] [DecidableEq ι] {σ :
   rw [noiseOp_sub, noiseOp_const] at h1
   linarith
 
-private theorem expect_noiseOp {ι : Type*} [Fintype ι] [DecidableEq ι] (σ : ℝ)
-    (f : (ι → Bool) → ℝ) : 𝔼 x, noiseOp σ f x = 𝔼 x, f x := by
-  rw [← fourierCoeff_empty (f := noiseOp σ f), fourierCoeff_noiseOp, Finset.card_empty, pow_zero,
-    one_mul, fourierCoeff_empty]
-
 private theorem noiseStability_sub_noiseOp_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     {ρ δ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
     {f : (ι → Bool) → ℝ} (hf : ∀ x, f x ∈ Icc (0 : ℝ) 1) :
