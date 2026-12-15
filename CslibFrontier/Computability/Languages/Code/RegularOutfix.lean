@@ -1,0 +1,76 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Languages.Code.RegularFreeness
+
+/-!
+# Deciding bifix and outfix codes for regular languages
+
+Table 9.1 of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §9, p. 576] lists the
+classes of bifix codes and outfix codes as decidable for regular languages. For a finite DFA `M`
+over a finite alphabet this module decides whether `M.accepts` is biprefix (from the prefix and
+suffix procedures of `RegularFreeness`) and whether it is outfix-free.
+
+`M.accepts` fails to be outfix-free exactly when it contains words `u w` and `u v w` with `v`
+nonempty. In automaton terms: from a state `p` reachable from the start state, some nonempty word
+leads to a state `q` such that a common word `w` leads both `p` and `q` to accepting states
+(`isOutfixFree_accepts_iff`).
+-/
+
+@[expose] public section
+
+namespace Cslib.Language
+
+open DFA
+
+variable {α : Type*} {σ : Type*} (M : DFA α σ)
+
+/-- `M.accepts` is outfix-free iff no state `p` reachable from the start state reaches, through a
+nonempty word, a state `q` such that some word leads both `p` and `q` to accepting states. -/
+theorem isOutfixFree_accepts_iff :
+    IsOutfixFree M.accepts ↔ ∀ p : σ, M.ReachesFrom M.start (· = p) → ∀ a : α, ∀ q : σ,
+      M.ReachesFrom (M.step p a) (· = q) →
+      ¬(M.inter M).ReachesFrom (p, q) (fun s => s.1 ∈ M.accept ∧ s.2 ∈ M.accept) := by
+  constructor
+  · rintro h _ ⟨u, rfl⟩ a _ ⟨v, rfl⟩ ⟨w, hw⟩
+    rw [evalFrom_inter_self] at hw
+    have hx : u ++ w ∈ M.accepts := by
+      rw [mem_accepts, eval, evalFrom_of_append]
+      exact hw.1
+    have hy : u ++ a :: v ++ w ∈ M.accepts := by
+      rw [mem_accepts, eval, evalFrom_of_append, evalFrom_of_append, evalFrom_cons]
+      exact hw.2
+    have := congrArg List.length (h _ hx _ hy ⟨u, a :: v, w, rfl, rfl⟩)
+    simp at this
+    omega
+  · rintro h x hx y hy ⟨u, v, w, rfl, rfl⟩
+    rcases v with _ | ⟨a, v⟩
+    · simp
+    · replace hx : M.eval (u ++ w) ∈ M.accept := hx
+      replace hy : M.eval (u ++ a :: v ++ w) ∈ M.accept := hy
+      rw [eval, evalFrom_of_append] at hx
+      rw [eval, evalFrom_of_append, evalFrom_of_append, evalFrom_cons] at hy
+      refine (h _ ⟨u, rfl⟩ a _ ⟨v, rfl⟩ ⟨w, ?_⟩).elim
+      rw [evalFrom_inter_self]
+      exact ⟨hx, hy⟩
+
+variable [Fintype α] [Fintype σ] [DecidableEq σ] [DecidablePred (· ∈ M.accept)]
+
+/-- **[JurgensenKonstantinidis1997, Table 9.1]** It is decidable whether a regular language is a
+bifix (biprefix) code. -/
+instance instDecidableIsBiprefixAccepts : Decidable (IsBiprefix M.accepts) :=
+  instDecidableAnd (dp := instDecidableIsPrefixFreeAccepts M)
+    (dq := instDecidableIsSuffixFreeAccepts M)
+
+/-- **[JurgensenKonstantinidis1997, Table 9.1]** It is decidable whether a regular language is
+an outfix code (outfix-free). -/
+instance instDecidableIsOutfixFreeAccepts : Decidable (IsOutfixFree M.accepts) :=
+  decidable_of_iff _ (isOutfixFree_accepts_iff M).symm
+
+end Cslib.Language
