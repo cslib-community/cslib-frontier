@@ -170,7 +170,7 @@ private theorem sum_sq_sum_le {ι : Type*} (s : Finset ι) (a : ι → κ → �
   | insert i s hi ih =>
     simp only [sum_insert hi]
     exact sum_sq_add_le (abs_nonneg _) (sum_nonneg fun _ _ => abs_nonneg _)
-      (by rw [sq_abs]; exact ha i) ih
+      ((ha i).trans_eq (sq_abs _).symm) ih
 
 end Sums
 
@@ -371,7 +371,7 @@ private theorem integral_sq_sub_div_gaussProd_le (hp : ∀ w, 0 ≤ p w) (hp' : 
       fun y => mixDensity p L v y * mixDensity p L v y / gaussProd m' v y -
         2 * (mixDensity p L v y * mixDensity p' L' v y / gaussProd m' v y) +
         mixDensity p' L' v y * mixDensity p' L' v y / gaussProd m' v y := funext fun _ => by ring
-  refine ⟨by rw [e]; exact (hI.sub hI').add hI'', ?_⟩
+  refine ⟨e ▸ (hI.sub hI').add hI'', ?_⟩
   rw [e, integral_add (by exact hI.sub hI') hI'', integral_sub hI hI', integral_const_mul]
   simp only [integral_mixDensity_mul_div _ _ _ _ _ hv0]
   have hnorm (w : W) : ∑ k, (L w k - m' k) ^ 2 ≤ (R + ε) ^ 2 :=
@@ -521,7 +521,8 @@ theorem pairwiseClose_pi_gaussianMixture_residual (μ : S → Measure W)
   rw [pi_gaussianMixture_eq_withDensity (μ s) (L s) hv0,
     pi_gaussianMixture_eq_withDensity (μ s') (L s') hv0, volume_pi]
   simpa only [Fintype.card_fin] using Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le
-    (hpos s) (hpos s') (fun j => measurable_mixDensity _ _ _) (fun j => measurable_mixDensity _ _ _)
+    (fun j y => (hpos s j y).le) (hpos s') (fun j => measurable_mixDensity _ _ _)
+    (fun j => measurable_mixDensity _ _ _)
     (fun j => lintegral_sq_div_mixDensity_le (fun _ => measureReal_nonneg)
       (fun _ => measureReal_nonneg) (h1 s) (h1 s') hR0 hε0 hσ hv (hR s j) (hR s' j)
       (hε s s' j)) hδ B
@@ -538,7 +539,7 @@ theorem pairwiseClose_pi_gaussianMixture_wholeTrace (μ : S → Measure W)
     Cslib.Privacy.PairwiseClose (fun s => Measure.pi fun j => gaussianMixture (μ s) (L s j) v)
       (N * wholeTraceCost R σsq + log (1 / δ)) (ENNReal.ofReal δ) := by
   have h := pairwiseClose_pi_gaussianMixture_residual μ L (abs_nonneg R) le_rfl hσ hv
-    (fun s j w => by rw [hm, sq_abs]; exact hR s j w) (fun s s' j => by simp [hm]) hδ
+    (fun s j w => by simpa only [hm, sq_abs] using hR s j w) (fun s s' j => by simp [hm]) hδ
   simpa only [residualCost_zero, wholeTraceCost, sq_abs] using h
 
 end Traces

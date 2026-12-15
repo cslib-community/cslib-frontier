@@ -57,7 +57,7 @@ proceedings version (pp. 263–275), where Propositions 3, 7 and 10 are on pp. 2
 
 * `Cslib.Privacy.measure_le_of_lintegral_sq_le`: Rényi order 2 to `(ε, δ)`, for measures.
 * `Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le`: Rényi order 2 to `(ε, δ)`, for
-  products of explicit positive densities.
+  products of explicit densities (nonnegative numerators, positive references).
 * `Cslib.Privacy.pairwiseClose_pi_gaussianReal`: Gaussian trace laws are pairwise close.
 * `Cslib.Privacy.sum_inv_card_mul_measure_pi_gaussianReal_mem_le`: the guessing bound for a
   uniform secret observed through `N` Gaussian traces.
@@ -135,10 +135,11 @@ private theorem ofReal_prod_mul_ofReal_div_sq {ι : Type*} [Fintype ι] {p q : �
   field_simp [hpos.ne']
 
 /-- **Product laws from per-observation Rényi order-2 moments.** If finitely many independent
-observations have positive densities `q j`, `q' j` with every `∫ (q j)² / q' j ≤ exp c`, then
-`P B ≤ exp (|ι| · c + log (1 / δ)) · P' B + δ` (`measure_le_of_lintegral_sq_le`). -/
+observations have nonnegative densities `q j` and positive reference densities `q' j` with every
+`∫ (q j)² / q' j ≤ exp c`, then `P B ≤ exp (|ι| · c + log (1 / δ)) · P' B + δ`
+(`measure_le_of_lintegral_sq_le`). -/
 theorem withDensity_pi_le_of_lintegral_sq_div_le {Z ι : Type*} [MeasurableSpace Z] [Fintype ι]
-    {ρ : Measure Z} [SigmaFinite ρ] {q q' : ι → Z → ℝ} (hq : ∀ j z, 0 < q j z)
+    {ρ : Measure Z} [SigmaFinite ρ] {q q' : ι → Z → ℝ} (hq : ∀ j z, 0 ≤ q j z)
     (hq' : ∀ j z, 0 < q' j z) (hqm : ∀ j, Measurable (q j)) (hqm' : ∀ j, Measurable (q' j))
     {c : ℝ} (hc : ∀ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ ≤ ENNReal.ofReal (exp c))
     {δ : ℝ} (hδ : 0 < δ) (B : Set (ι → Z)) :
@@ -161,7 +162,7 @@ theorem withDensity_pi_le_of_lintegral_sq_div_le {Z ι : Type*} [MeasurableSpace
     rw [Pi.mul_apply, ← ENNReal.ofReal_mul (hpos y).le, mul_div_cancel₀ _ (hpos y).ne']
   rw [lintegral_withDensity_eq_lintegral_mul _ hPm (hhm.pow_const 2)]
   have hpt (y : ι → Z) :=
-    ofReal_prod_mul_ofReal_div_sq (fun j => (hq j (y j)).le) fun j => hq' j (y j)
+    ofReal_prod_mul_ofReal_div_sq (fun j => hq j (y j)) fun j => hq' j (y j)
   simp only [Pi.mul_apply]
   rw [lintegral_congr hpt, lintegral_fintype_prod_eq_prod
     (f := fun j z => ENNReal.ofReal (q j z ^ 2 / q' j z)) fun j =>

@@ -167,6 +167,11 @@ instance (π : Measure T) [IsProbabilityMeasure π] (m : T → Fin d → ℝ) (v
   unfold gaussianMixture
   infer_instance
 
+instance (π : Measure T) [IsFiniteMeasure π] (m : T → Fin d → ℝ) (v : ℝ≥0) :
+    IsFiniteMeasure (gaussianMixture π m v) := by
+  unfold gaussianMixture
+  infer_instance
+
 /-- The shifted-trace law is the finite mixture `∑ τ, π {τ} • 𝓝(m τ, v • 1)`. -/
 theorem gaussianMixture_eq_sum (π : Measure T) (m : T → Fin d → ℝ) (v : ℝ≥0) :
     gaussianMixture π m v = ∑ τ, π {τ} • Measure.pi fun k => gaussianReal (m τ k) v := by
@@ -226,7 +231,7 @@ theorem gaussianMixture_eq_withDensity (π : Measure T) [IsFiniteMeasure π] (m 
   rw [ENNReal.ofReal_mul measureReal_nonneg, ofReal_measureReal (measure_ne_top _ _)]
 
 /-- The law of `N` independent Gaussian mixture traces has the product density. -/
-theorem pi_gaussianMixture_eq_withDensity (π : Measure T) [IsProbabilityMeasure π] {N : ℕ}
+theorem pi_gaussianMixture_eq_withDensity (π : Measure T) [IsFiniteMeasure π] {N : ℕ}
     (m : Fin N → T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     Measure.pi (fun j => gaussianMixture π (m j) v) =
       volume.withDensity fun y =>
