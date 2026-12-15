@@ -249,6 +249,23 @@ theorem answer_inSpace {τ : Type} (encT : τ ↪ List Bool) :
       (fun q => (encMachineState τ encT q).length) := by
   space [answer, result]
 
+/-- Private step-base record `(param, controller, readChoice)` passed alongside the optional
+active callee inside `machine_next_withParameter_inSpace`. -/
+private structure StepBase (κ : Type) where
+  /-- Extra immutable callback parameter (`encK`). -/
+  param : κ
+  /-- Suspended outer round controller state (`encState`). -/
+  controller : State
+  /-- Input bit read and nondeterministic branch choice (`encReadChoice`). -/
+  readChoice : Option Bool × Bool
+
+/-- Purely private flat right-nested encoding of `StepBase κ`: framed `encK` `param`, framed
+`encState` `controller`, then `encReadChoice` `readChoice`. -/
+private enc_structure encStepBase (κ : Type) (encK : κ ↪ List Bool) : StepBase κ where
+  param : encK,
+  controller : encState,
+  readChoice : encReadChoice
+
 /-- Step the scalar round with an extra immutable parameter for callback entry. -/
 theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bool)
     (encT : τ ↪ List Bool)
@@ -264,35 +281,38 @@ theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bo
     ComputableInSpace (fun ((k, q), read, choice) => (machine ctx N (start k) finish).next
       (q, read, choice)) encStep (encMachineState τ encT) (fun p => (encStep p).length) := by
   intro encStep
-  let encBase := encProd (encProd encK encState) encReadChoice
+  let encBase := encStepBase κ encK
   refine of_enc_eq (encB := encMachineState τ encT) (budget_comp_linear
     (encB := encProd encBase (encSilentOption encT))
     (f := fun p : (κ × MachineState τ) × Option Bool × Bool =>
-      (((p.1.1, p.1.2.controller), p.2), p.1.2.callee))
+      (⟨p.1.1, p.1.2.controller, p.2⟩, p.1.2.callee))
     (optionElimSnd
-      (f := fun p : (κ × State) × Option Bool × Bool =>
-        if p.2.2 then MachineState.mk (advance p.1.2 none) none
-        else MachineState.mk p.1.2 (some (start p.1.1 p.1.2.context (request p.1.2))))
-      (g := fun p : ((κ × State) × Option Bool × Bool) × τ =>
+      (f := fun b : StepBase κ =>
+        if b.readChoice.2 then MachineState.mk (advance b.controller none) none
+        else MachineState.mk b.controller (some (start b.param b.controller.context
+          (request b.controller))))
+      (g := fun p : StepBase κ × τ =>
         if N.halted p.2 then
-          if p.1.2.2 then MachineState.mk (advance p.1.1.2 none) none
-          else MachineState.mk (advance p.1.1.2 (finish p.2)) none
-        else MachineState.mk p.1.1.2 (some (N.next (p.2, p.1.2))))
+          if p.1.readChoice.2 then MachineState.mk (advance p.1.controller none) none
+          else MachineState.mk (advance p.1.controller (finish p.2)) none
+        else MachineState.mk p.1.controller (some (N.next (p.2, p.1.readChoice))))
       ?_ ?_) (by space)) ?_
   · have : ComputableInSpace
-        (fun p : (κ × State) × Option Bool × Bool => start p.1.1 p.1.2.context (request p.1.2))
-        encBase encT (fun p => (encBase p).length) :=
-      (budget_comp_linear hs (fst (encProd encK encState) encReadChoice)).of_enc_eq fun _ => rfl
+        (fun b : StepBase κ => start b.param b.controller.context (request b.controller))
+        encBase encT (fun b => (encBase b).length) :=
+      (budget_comp_linear hs (by space : ComputableInSpace
+        (fun b : StepBase κ => (b.param, b.controller))
+        encBase (encProd encK encState) fun b => (encBase b).length)).of_enc_eq fun _ => rfl
     have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : (κ × State) × Option Bool × Bool => (p.1.2, (none : Option Bool)))
-      encBase (encProd encState (encSilentOption encBool)) fun p => (encBase p).length)
+      (fun b : StepBase κ => (b.controller, (none : Option Bool)))
+      encBase (encProd encState (encSilentOption encBool)) fun b => (encBase b).length)
     space
   · have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : ((κ × State) × Option Bool × Bool) × τ => (p.1.1.2, (none : Option Bool)))
+      (fun p : StepBase κ × τ => (p.1.controller, (none : Option Bool)))
       (encProd encBase encT) (encProd encState (encSilentOption encBool))
       fun p => (encProd encBase encT p).length)
     have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : ((κ × State) × Option Bool × Bool) × τ => (p.1.1.2, finish p.2))
+      (fun p : StepBase κ × τ => (p.1.controller, finish p.2))
       (encProd encBase encT) (encProd encState (encSilentOption encBool))
       fun p => (encProd encBase encT p).length)
     space
@@ -523,8 +543,7 @@ private theorem readRequest_length_lt {τ : Type} (N : NondeterministicQueryMach
 private theorem successful_request_iff {τ : Type} (ctx : Context)
     (N : NondeterministicQueryMachine τ) (start : Context → Request → τ) (finish : τ → Option Bool)
     (input : List Bool) (q : State) (bits : List Bool) (final : MachineState τ)
-    (hlive : halted q = false) (hh : halted final.controller = true)
-    (ha : (answer final).isSome = true) :
+    (hlive : halted q = false) (ha : (answer final).isSome = true) :
     let M := machine ctx N start finish
     M.FirstHalting input bits ⟨q, none⟩ ∧ M.replay input bits ⟨q, none⟩ = final ↔
       ∃ hit rest, (readRequest N start finish input q.context (request q)).run bits =
@@ -549,7 +568,7 @@ private theorem successful_request_iff {τ : Type} (ctx : Context)
         simp [M, machine, NondeterministicQueryMachine.step, hlive]
       rw [hstep]
       refine M.successful_call_iff N input (fun s => ⟨q, some s⟩) finish
-        (fun hit => ⟨advance q (some hit), none⟩) reject final hreject hne hh
+        (fun hit => ⟨advance q (some hit), none⟩) reject final hreject hne
         (fun _ => hlive) (step_active ctx N start finish input q hlive) (fun s bit hs => ?_) _ _
       cases bit <;> cases he : finish s <;>
         simp [M, machine, NondeterministicQueryMachine.step, hlive, hs, he, reject]
@@ -707,7 +726,7 @@ private theorem firstHalting_iff_remaining {τ : Type} (ctx : Context)
       · rintro ⟨hf, ha⟩
         obtain ⟨hit, rest, hr, hf', hfinal⟩ :=
           (successful_request_iff ctx N start finish input q bits (M.replay input bits ⟨q, none⟩)
-            hlive hf.1 (by simp [ha])).mp ⟨hf, rfl⟩
+            hlive (by simp [ha])).mp ⟨hf, rfl⟩
         have hr' : (read (request q)).run bits = some (hit, rest) := by simpa [read, hc] using hr
         rw [hr']
         exact (hnext hit rest hr').mp ⟨hf', hfinal ▸ ha⟩
@@ -715,7 +734,8 @@ private theorem firstHalting_iff_remaining {τ : Type} (ctx : Context)
         obtain ⟨⟨hit, rest⟩, hr, hrest⟩ := Option.bind_eq_some_iff.mp h
         obtain ⟨hf, ha⟩ := (hnext hit rest hr).mpr hrest
         obtain ⟨hf', hfinal⟩ :=
-          (successful_request_iff ctx N start finish input q bits _ hlive hf.1
+          (successful_request_iff ctx N start finish input q bits
+            (M.replay input rest ⟨advance q (some hit), none⟩) hlive
             (by simp [ha])).mpr ⟨hit, rest, by simpa [read, hc] using hr, hf, rfl⟩
         exact ⟨hf', hfinal.symm ▸ ha⟩
     | true =>
@@ -766,50 +786,80 @@ theorem branchCount_eq_encard_replayScan {α τ : Type}
   rw [he, ← exists_and_left]
   exact exists_congr (firstHalting_iff_replayScan (contextOf a) N start finish (enc a) bits)
 
+private theorem request_inRange {q : State} (hlive : halted q = false)
+    (hp : PredecessorBounded q) : (request q).InRange q.context.size := by
+  have hi := (live_spec hlive).2
+  cases hq : q.predecessor with
+  | none => simpa only [request, hq, Request.InRange] using hi
+  | some p =>
+    obtain ⟨hctx, _, hplive⟩ := hp p (by simp [hq])
+    have hj : p.cursor < q.context.size := by
+      simp only [Predecessor.halted, Bool.or_eq_false_iff, decide_eq_false_iff_not,
+        Nat.not_le, hctx] at hplive
+      exact hplive.2
+    cases hphase : p.memberPhase
+    · simpa only [request, hq, hphase, Bool.false_eq_true, ite_false, Request.InRange] using
+        And.intro hj hi
+    · simpa only [request, hq, hphase, ite_true, Request.InRange] using hj
+
 private def ScalarBounds (ctx : Context) (q : State) : Prop :=
   q.context = ctx ∧ q.cursor ≤ ctx.size ∧
     q.update.tally.count ≤ ctx.expected.count + q.cursor ∧
     q.update.tally.lengthSum ≤ ctx.expected.lengthSum + q.cursor * (ctx.radius + 1) ∧
     PredecessorBounded q
 
-private theorem step_scalarBounds {τ : Type} (ctx : Context)
+private theorem run_prefixInvariant {τ : Type} (ctx : Context)
     (N : NondeterministicQueryMachine τ) (start : Context → Request → τ)
-    (finish : τ → Option Bool) (input : List Bool) (q : MachineState τ) (choice : Bool)
-    (hq : ScalarBounds ctx q.controller) :
-    ScalarBounds ctx ((machine ctx N start finish).step input q choice).controller := by
-  by_cases hs : halted q.controller = true
-  · rwa [(machine ctx N start finish).step_of_halted input hs]
-  have hlive := Bool.eq_false_iff.mpr hs
-  have hadv (reply : Option Bool) : ScalarBounds ctx (advance q.controller reply) := by
+    (finish : τ → Option Bool) (input choices : List Bool) :
+    let st := (machine ctx N start finish).run input choices
+    ScalarBounds ctx st.controller ∧
+      ∀ t ∈ st.callee, ∃ req bits, req.InRange ctx.size ∧
+        N.replay input bits (start ctx req) = t := by
+  let M := machine ctx N start finish
+  let P (st : MachineState τ) : Prop :=
+    ScalarBounds ctx st.controller ∧
+      ∀ t ∈ st.callee, ∃ req callBits, req.InRange ctx.size ∧
+        N.replay input callBits (start ctx req) = t
+  have hadv {q : State} (hlive : halted q = false) (hq : ScalarBounds ctx q)
+      (reply : Option Bool) : ScalarBounds ctx (advance q reply) := by
     obtain ⟨hc, _, ht, hl, hp⟩ := hq
     rw [← hc] at ht hl ⊢
     obtain ⟨ht', hl'⟩ := advance_tally_bounds reply ht hl
     exact ⟨advance_context _ _, advance_cursor_le hlive reply, ht', hl',
       advance_predecessorBounded hlive hp reply⟩
-  obtain ⟨state, callee⟩ := q
-  change halted state = false at hlive
-  cases callee with
-  | none =>
-    cases choice
-    · simpa [NondeterministicQueryMachine.step, machine, hlive] using hq
-    · simpa [NondeterministicQueryMachine.step, machine, hlive] using hadv none
-  | some callee =>
-    cases hc : N.halted callee
-    · simpa [NondeterministicQueryMachine.step, machine, hlive, hc] using hq
-    · cases choice <;>
-        simpa [NondeterministicQueryMachine.step, machine, hlive, hc] using hadv _
-
-private theorem run_scalarInvariant {τ : Type} (ctx : Context)
-    (N : NondeterministicQueryMachine τ) (start : Context → Request → τ)
-    (finish : τ → Option Bool) (input choices : List Bool) :
-    ScalarBounds ctx ((machine ctx N start finish).run input choices).controller := by
-  have replay_bounds (bits : List Bool) (q : MachineState τ) (hq : ScalarBounds ctx q.controller) :
-      ScalarBounds ctx ((machine ctx N start finish).replay input bits q).controller := by
-    induction bits generalizing q with
-    | nil => exact hq
-    | cons b bits ih => exact ih _ (step_scalarBounds ctx N start finish input q b hq)
-  exact replay_bounds choices _
-    (by simp [ScalarBounds, PredecessorBounded, machine, entry, initial])
+  suffices ∀ bits (q : State), ScalarBounds ctx q → P (M.replay input bits ⟨q, none⟩) from
+    this choices (initial ctx) (by simp [ScalarBounds, PredecessorBounded, initial])
+  intro bits
+  induction bits using (measure (List.length : List Bool → ℕ)).wf.induction with
+  | h bits ih =>
+    intro q hq
+    cases hlive : halted q with
+    | true =>
+      rw [M.replay_of_halted input (s := ⟨q, none⟩) hlive]
+      exact ⟨hq, by simp⟩
+    | false =>
+      cases bits with
+      | nil => exact ⟨hq, by simp⟩
+      | cons b tail =>
+        rw [M.replay_cons]
+        cases b
+        · rw [show M.step input ⟨q, none⟩ false = ⟨q, some (start q.context (request q))⟩ by
+            simp [M, machine, NondeterministicQueryMachine.step, hlive]]
+          refine NondeterministicQueryMachine.replay_call M N input (fun s => ⟨q, some s⟩) P
+            (step_active ctx N start finish input q hlive) _ tail ?_
+            fun callBits bit rest htail hfirst => ?_
+          · refine ⟨hq, fun t ht =>
+              ⟨request q, tail, hq.1 ▸ request_inRange hlive hq.2.2.2.2, ?_⟩⟩
+            simpa only [Option.mem_some_iff, hq.1] using ht
+          · have hlt : rest.length < (false :: tail).length := by
+              simp only [htail, List.length_cons, List.length_append]
+              omega
+            cases bit <;>
+              simpa [M, machine, NondeterministicQueryMachine.step, hlive, hfirst.1] using
+                ih rest hlt _ (hadv hlive hq _)
+        · rw [show M.step input ⟨q, none⟩ true = ⟨advance q none, none⟩ by
+            simp [M, machine, NondeterministicQueryMachine.step, hlive]]
+          exact ih tail (Nat.lt_succ_self _) _ (hadv hlive hq none)
 
 /-- Every selector prefix retains the original context and bounds the cursor and tally.
 These bounds also apply when a selector or callback rejects. -/
@@ -820,7 +870,8 @@ theorem run_scalar_bounds {τ : Type} (ctx : Context)
     q.context = ctx ∧ q.cursor ≤ ctx.size ∧
       q.update.tally.count ≤ ctx.expected.count + q.cursor ∧
       q.update.tally.lengthSum ≤ ctx.expected.lengthSum + q.cursor * (ctx.radius + 1) := by
-  obtain ⟨hc, hcursor, hcount, hsum, _⟩ := run_scalarInvariant ctx N start finish input choices
+  obtain ⟨⟨hc, hcursor, hcount, hsum, _⟩, _⟩ :=
+    run_prefixInvariant ctx N start finish input choices
   exact ⟨hc, hcursor, hcount, hsum⟩
 
 /-- On every branch any retained predecessor state has bounded cursor and count and belongs
@@ -832,7 +883,7 @@ theorem run_predecessor_bounds {τ : Type} (ctx : Context)
     ∀ p : Predecessor.State, p ∈ q.predecessor →
       p.context = ⟨ctx.size, ctx.source, q.cursor, ctx.radius, ctx.expected⟩ ∧
       Predecessor.Bounded p ∧ Predecessor.halted p = false := by
-  obtain ⟨hc, _, _, _, hp⟩ := run_scalarInvariant ctx N start finish input choices
+  obtain ⟨⟨hc, _, _, _, hp⟩, _⟩ := run_prefixInvariant ctx N start finish input choices
   dsimp only
   intro p hmem
   simpa only [predecessorContext, hc] using hp p hmem
@@ -856,7 +907,8 @@ theorem length_encState_run_le {τ : Type} (ctx : Context)
     let q := ((machine ctx N start finish).run input choices).controller
     (encState q).length ≤ callerStateBound ctx := by
   dsimp only [callerStateBound]
-  obtain ⟨hc, hcursor, hcount, hsum, hp⟩ := run_scalarInvariant ctx N start finish input choices
+  obtain ⟨⟨hc, hcursor, hcount, hsum, hp⟩, _⟩ :=
+    run_prefixInvariant ctx N start finish input choices
   set q := ((machine ctx N start finish).run input choices).controller
   set B := Nat.log2 ctx.size + 1
   set V := max (ctx.expected.count + ctx.size)
@@ -884,22 +936,6 @@ theorem length_encState_run_le {τ : Type} (ctx : Context)
       rw [hsize] at h
       enc_len
   enc_len [encState_apply, encStateFields, hc]
-
-private theorem request_inRange {q : State} (hlive : halted q = false)
-    (hp : PredecessorBounded q) : (request q).InRange q.context.size := by
-  have hi := (live_spec hlive).2
-  cases hq : q.predecessor with
-  | none => simpa only [request, hq, Request.InRange] using hi
-  | some p =>
-    obtain ⟨hctx, _, hplive⟩ := hp p (by simp [hq])
-    have hj : p.cursor < q.context.size := by
-      simp only [Predecessor.halted, Bool.or_eq_false_iff, decide_eq_false_iff_not,
-        Nat.not_le, hctx] at hplive
-      exact hplive.2
-    cases hphase : p.memberPhase
-    · simpa only [request, hq, hphase, Bool.false_eq_true, ite_false, Request.InRange] using
-        And.intro hj hi
-    · simpa only [request, hq, hphase, ite_true, Request.InRange] using hj
 
 /-- A round has at most one successful first-halting selector list when every in-range request
 has at most one first-halting callback trace with a reply. A tied update still counts as success. -/
@@ -929,9 +965,9 @@ theorem subsingleton_successful_firstHalting {τ : Type} (ctx : Context)
         ((M.firstHalting_iff_nil_of_halted input _ ⟨q, none⟩ hh).mp hrf).symm
     | false =>
       obtain ⟨hit, suffix, hlread, hlf', hlend⟩ :=
-        (successful_request_iff ctx N start finish input q left _ hh hlf.1 hla).mp ⟨hlf, rfl⟩
+        (successful_request_iff ctx N start finish input q left _ hh hla).mp ⟨hlf, rfl⟩
       obtain ⟨hit', suffix', hrread, hrf', hrend⟩ :=
-        (successful_request_iff ctx N start finish input q right _ hh hrf.1 hra).mp ⟨hrf, rfl⟩
+        (successful_request_iff ctx N start finish input q right _ hh hra).mp ⟨hrf, rfl⟩
       have hv := hctx ▸ request_inRange hh hp
       obtain ⟨l, hlentry, hlreply⟩ := readRequest_of_success N start finish input _ _ _ _ _ hlread
       obtain ⟨r, hrentry, hrreply⟩ := readRequest_of_success N start finish input _ _ _ _ _ hrread
@@ -948,42 +984,8 @@ theorem run_callee_replay {τ : Type} (ctx : Context)
     (N : NondeterministicQueryMachine τ) (start : Context → Request → τ)
     (finish : τ → Option Bool) (input choices : List Bool) :
     ∀ t ∈ ((machine ctx N start finish).run input choices).callee,
-      ∃ req bits, req.InRange ctx.size ∧ N.replay input bits (start ctx req) = t := by
-  let M := machine ctx N start finish
-  change ∀ t ∈ (M.run input choices).callee, _
-  induction choices using List.reverseRecOn with
-  | nil => simp [M, NondeterministicQueryMachine.run, machine, entry]
-  | append_singleton pre choice ih =>
-    rw [NondeterministicQueryMachine.run_append, NondeterministicQueryMachine.replay_cons,
-      NondeterministicQueryMachine.replay_nil]
-    let p := M.run input pre
-    obtain ⟨hctx, _, _, _, hpre⟩ := run_scalarInvariant ctx N start finish input pre
-    change p.controller.context = ctx at hctx
-    change ∀ t ∈ (M.step input p choice).callee, _
-    change ∀ t ∈ p.callee, _ at ih
-    by_cases hh : M.halted p = true
-    · rwa [M.step_of_halted input hh]
-    have hlive : halted p.controller = false := Bool.eq_false_iff.mpr hh
-    cases hs : p.callee with
-    | none =>
-      cases choice
-      · intro t ht
-        simp only [M, NondeterministicQueryMachine.step, machine, hlive, hs,
-          Bool.false_eq_true, ite_false, Option.mem_some_iff] at ht
-        exact ⟨request p.controller, [], hctx ▸ request_inRange hlive hpre,
-          by simpa only [NondeterministicQueryMachine.replay_nil, ← hctx] using ht⟩
-      · simp [M, NondeterministicQueryMachine.step, machine, hlive, hs]
-    | some s =>
-      cases hhalt : N.halted s
-      · intro t ht
-        simp only [M, NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-          machine, hlive, hs, hhalt, Bool.false_eq_true, ite_false, Option.mem_some_iff] at ht
-        obtain ⟨req, bits, hv, hb⟩ := ih s (by simp [hs])
-        refine ⟨req, bits ++ [choice], hv, ?_⟩
-        rw [NondeterministicQueryMachine.replay_append, hb]
-        simpa [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-          NondeterministicQueryMachine.replay_cons, hhalt] using ht
-      · cases choice <;> simp [M, NondeterministicQueryMachine.step, machine, hlive, hs, hhalt]
+      ∃ req bits, req.InRange ctx.size ∧ N.replay input bits (start ctx req) = t :=
+  (run_prefixInvariant ctx N start finish input choices).2
 
 /-- The complete machine state charges the scalar round envelope and an all-prefix bound for
 the supplied same-input callbacks. The bound covers rejected selectors and replies. -/
@@ -1082,8 +1084,8 @@ theorem exists_successful_firstHalting {τ : Type} (ctx : Context)
           (callBits ++ false :: rest) = some (hit, rest)
         exact hctx ▸ (N.readReply_iff finish input _ _ _ _).mpr ⟨callBits, rfl, hfirst, hreply⟩
       obtain ⟨hfull, hfinal⟩ :=
-        (successful_request_iff ctx N start finish input q bits _ hlive hrest.1
-          (by simp [hanswer])).mpr ⟨hit, rest, hread, hrest, rfl⟩
+        (successful_request_iff ctx N start finish input q bits (M.replay input rest ⟨next, none⟩)
+          hlive (by simp [hanswer])).mpr ⟨hit, rest, hread, hrest, rfl⟩
       exact ⟨bits, update, hfull, hfinal.symm ▸ hanswer⟩
 
 /-- A common clock for the round, charging the maximum number of requests and their routing. -/

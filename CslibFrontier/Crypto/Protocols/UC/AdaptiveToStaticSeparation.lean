@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Static-vs-adaptive UC emulation separation for erasing protocols
@@ -136,13 +136,10 @@ private theorem adaptiveExec_static_dummy_eq (C₀ : ℕ → Finset (Fin 1))
   rw [adaptiveExec_dummyAdversary]
   simp only [adaptiveExec, Machine.run, Machine.link]
   refine congrArg Machine.closeProgram ?_
-  have hinit₁ : (adaptiveRouter .static staticVsAdaptReal κ (C₀ κ)).init =
-      pure { inner := false, corrupted := C₀ κ, trace := fun _ => [false] } := by
-    simp [adaptiveRouter, staticVsAdaptReal, AdaptiveProtocol.applyInitialCorruptions]
-  erw [hinit₁, ProbOracleComp.sample_pure, pure_bind, sample_adaptiveExecMachine_init]
-  simp only [staticVsAdaptIdeal, staticSepDummySim, AdaptiveProtocol.applyInitialCorruptions,
-    List.finRange_succ, List.finRange_zero, List.foldl_cons,
-    ProbOracleComp.sample_pure, pure_bind, map_eq_pure_bind]
+  uc_norm [adaptiveRouter, staticVsAdaptReal, staticVsAdaptIdeal, staticSepDummySim,
+    AdaptiveProtocol.applyInitialCorruptions, List.finRange_succ, List.finRange_zero,
+    List.foldl_cons, List.map_nil, List.foldl_nil, ite_self, sample_adaptiveExecMachine_init,
+    map_eq_pure_bind]
   refine Machine.runFrom_intertwine (adaptiveRouter .static staticVsAdaptReal κ (C₀ κ))
     (adaptiveExecMachine .static staticVsAdaptIdeal (staticSepDummySim C₀) κ) (fun _ => True)
     (fun rs₁ x₂ => rs₁.corrupted = C₀ κ ∧ x₂.2.corrupted = C₀ κ ∧
@@ -153,43 +150,36 @@ private theorem adaptiveExec_static_dummy_eq (C₀ : ℕ → Finset (Fin 1))
   rcases q with (⟨i, x⟩ | _) | a
   · obtain rfl := Fin.eq_zero i
     erw [adaptiveExecMachine_handle_inl_party]
-    dsimp only [adaptiveRouter, staticVsAdaptReal, StateT.run]
     by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;>
-      simp only [hc1 ▸ h0, hc2 ▸ h0, ↓reduceIte, staticVsAdaptIdeal, pure_bind]
+      uc_norm [adaptiveRouter, staticVsAdaptReal, staticVsAdaptIdeal, StateT.run, hc1 ▸ h0,
+        hc2 ▸ h0, ↓reduceIte]
     · exact hcont none _ _ ⟨hc1, hc2, hfl⟩
     · exact hcont none _ _ ⟨hc1, hc2, fun hc => absurd hc h0⟩
-  · have hst : ((adaptiveRouter .static staticVsAdaptReal κ (C₀ κ)).handle (.inl .status)).run rs₁ =
-        pure (rs₁.corrupted, rs₁) := rfl
-    erw [hst, adaptiveExecMachine_handle_inl_status, pure_bind, pure_bind, hc1, hc2]
+  · erw [adaptiveExecMachine_handle_inl_status]
+    dsimp only at hc2
+    uc_norm [adaptiveRouter, StateT.run, hc1, hc2]
     exact hcont (C₀ κ) _ _ ⟨hc1, hc2, hfl⟩
-  · have hsim (r : AdaptiveNetR Unit Unit Bool) (f' : Bool)
-        (h : ((staticSepDummySim C₀).machine κ).handle a flag = pure (r, f')) :
-        (adaptiveExecMachine .static staticVsAdaptIdeal (staticSepDummySim C₀) κ).handle
-          (.inr a) (flag, rs₂) = pure (r, (f', rs₂)) := by
-      dsimp only [adaptiveExecMachine, liftAdaptiveAdversary, Machine.comp, Machine.liftRight,
-        StateT.run]
-      erw [h, Machine.liftRightProgram_pure, Machine.runFrom_pure, map_pure]
-      rfl
-    dsimp only [adaptiveRouter, staticVsAdaptReal, AdaptiveProtocol.recordSnapshot,
-      AdaptiveProtocol.corruptionReport, StateT.run]
-    cases a with
+  · cases a with
     | party i _ =>
       obtain rfl := Fin.eq_zero i
-      by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;> simp only [hc1 ▸ h0, ↓reduceIte]
-      · erw [hsim (.party none) true (by simp [staticSepDummySim, h0]), pure_bind, pure_bind]
-        exact hcont (.party none) _ _ ⟨hc1, hc2, fun _ => rfl⟩
-      · erw [hsim (.party none) flag (by simp [staticSepDummySim, h0]), pure_bind, pure_bind]
-        exact hcont (.party none) _ _ ⟨hc1, hc2, fun hc => absurd hc h0⟩
+      by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;>
+        uc_norm [adaptiveExecMachine, liftAdaptiveAdversary, Machine.comp, Machine.liftRight,
+          adaptiveRouter, staticVsAdaptReal, staticSepDummySim, StateT.run, hc1 ▸ h0, h0,
+          ↓reduceIte]
+      · exact hcont (.party none) _ _ ⟨hc1, hc2, fun _ => rfl⟩
+      · exact hcont (.party none) _ _ ⟨hc1, hc2, fun hc => absurd hc h0⟩
     | corrupt i =>
       obtain rfl := Fin.eq_zero i
-      by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;> simp only [hc1 ▸ h0, ↓reduceIte, reduceCtorEq]
-      · erw [hsim (.corrupt (some { current := flag, history := none })) flag
-          (by simp [staticSepDummySim, h0]), pure_bind, pure_bind, hfl h0]
+      by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;>
+        uc_norm [adaptiveExecMachine, liftAdaptiveAdversary, Machine.comp, Machine.liftRight,
+          adaptiveRouter, staticVsAdaptReal, staticSepDummySim, AdaptiveProtocol.recordSnapshot,
+          AdaptiveProtocol.corruptionReport, StateT.run, hc1 ▸ h0, h0, ↓reduceIte, reduceCtorEq]
+      · rw [hfl h0]
         exact hcont (.corrupt (some { current := flag, history := none })) _ _ ⟨hc1, hc2, hfl⟩
-      · erw [hsim (.corrupt none) flag (by simp [staticSepDummySim, h0]), pure_bind, pure_bind]
-        exact hcont (.corrupt none) _ _ ⟨hc1, hc2, hfl⟩
+      · exact hcont (.corrupt none) _ _ ⟨hc1, hc2, hfl⟩
     | net _ =>
-      erw [hsim (.net ()) flag rfl, pure_bind, pure_bind]
+      uc_norm [adaptiveExecMachine, liftAdaptiveAdversary, Machine.comp, Machine.liftRight,
+        adaptiveRouter, staticVsAdaptReal, staticSepDummySim, StateT.run]
       exact hcont (.net ()) _ _ ⟨hc1, hc2, hfl⟩
 
 /-- **Static separation security:** `staticVsAdaptReal` emulates `staticVsAdaptIdeal` in
@@ -255,45 +245,14 @@ theorem eval_adaptiveExec_sepAdapt_real (κ : ℕ) (z : List Bool) :
   have hinit : (adaptiveRouter .adaptive staticVsAdaptReal κ ∅).init.eval = PMF.pure rs₀ := by
     simp [adaptiveRouter, staticVsAdaptReal, AdaptiveProtocol.applyInitialCorruptions, rs₀]
   rw [Machine.eval_run_of_init_pure _ _ hinit]
-  dsimp only [sepAdaptEnv]
-  erw [Machine.closeEval_runFrom_sample_bind]
-  rw [PMF.map_bind, ProbComp.eval_unifFin]
-  have hbranch : ∀ u : Fin 2,
-      (Machine.closeEval
-        ((adaptiveRouter .adaptive staticVsAdaptReal κ ∅).runFrom
-          (if u = 0 then do
-            let _ ← ProbOracleComp.query
-              (spec := adaptiveExecSpec 1 Unit Unit (AdaptiveNetQ 1 Unit Unit)
-                (AdaptiveNetR Unit Unit Bool)) (.inl (.party 0 ()))
-            let rep ← ProbOracleComp.query
-              (spec := adaptiveExecSpec 1 Unit Unit (AdaptiveNetQ 1 Unit Unit)
-                (AdaptiveNetR Unit Unit Bool)) (.inr (.corrupt 0))
-            pure (match rep with | .corrupt (some r) => r.current | _ => false)
-          else do
-            let rep ← ProbOracleComp.query
-              (spec := adaptiveExecSpec 1 Unit Unit (AdaptiveNetQ 1 Unit Unit)
-                (AdaptiveNetR Unit Unit Bool)) (.inr (.corrupt 0))
-            pure (!(match rep with | .corrupt (some r) => r.current | _ => false)))
-          rs₀)).map Prod.fst =
-        PMF.pure true := by
-    intro u
-    rcases Fin.eq_zero_or_eq_succ u with rfl | ⟨j, rfl⟩
-    · simp only [↓reduceIte]
-      erw [Machine.runFrom_bind, Machine.runFrom_query]
-      simp only [adaptiveRouter, staticVsAdaptReal, StateT.run, rs₀, Finset.notMem_empty,
-        ↓reduceIte, pure_bind]
-      erw [Machine.runFrom_bind, Machine.runFrom_query]
-      simp only [AdaptiveProtocol.corruptionReport, AdaptiveProtocol.recordSnapshot, StateT.run,
-        Finset.notMem_empty, ↓reduceIte, pure_bind]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    · obtain rfl := Fin.eq_zero j
-      simp only [Fin.succ_ne_zero, ↓reduceIte]
-      erw [Machine.runFrom_bind, Machine.runFrom_query]
-      simp only [adaptiveRouter, staticVsAdaptReal, AdaptiveProtocol.corruptionReport, StateT.run,
-        Finset.notMem_empty, ↓reduceIte, pure_bind, rs₀]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-      rfl
-  exact (congrArg (PMF.bind _) (funext hbranch)).trans (PMF.bind_const _ _)
+  uc_norm [sepAdaptEnv, ProbComp.eval_unifFin]
+  refine (congrArg (PMF.bind _) (funext fun u => ?_)).trans (PMF.bind_const _ _)
+  have h0 : (⟨0, by decide⟩ : Fin 2) = 0 := rfl
+  have h1 : (⟨1, by decide⟩ : Fin 2) ≠ 0 := by decide
+  fin_cases u <;>
+    uc_norm [h0, h1, ↓reduceIte, adaptiveRouter, staticVsAdaptReal,
+      AdaptiveProtocol.corruptionReport, AdaptiveProtocol.recordSnapshot, StateT.run, rs₀,
+      Finset.notMem_empty]
 
 private theorem ideal_erasing_corrupt_intertwine (C₀ : Finset (Fin 1)) (κ : ℕ) {α β : Type}
     (netProg :
@@ -314,20 +273,17 @@ private theorem ideal_erasing_corrupt_intertwine (C₀ : Finset (Fin 1)) (κ : �
     (fun _ => True) (fun s₁ s₂ => s₁.corrupted = s₂.corrupted) netProg
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) rs₁ rs₂ hC f g
     hfg fun q s₁' s₂' k₁ k₂ _ hs hcont => ?_
-  erw [Machine.runFrom_query, Machine.runFrom_query]
-  dsimp only [adaptiveRouter, staticVsAdaptIdeal, AdaptiveProtocol.corruptionReport, StateT.run]
+  uc_norm [adaptiveRouter, staticVsAdaptIdeal, AdaptiveProtocol.corruptionReport, StateT.run]
   cases q with
   | party i _ =>
     by_cases hi : i ∈ s₁'.corrupted <;>
-      simp only [hi, hs ▸ hi, ↓reduceIte, pure_bind] <;>
+      uc_norm [hi, hs ▸ hi, ↓reduceIte] <;>
       exact hcont (.party none) _ _ hs
   | corrupt i =>
     by_cases hi : i ∈ s₁'.corrupted <;>
-      simp only [hi, hs ▸ hi, ↓reduceIte] <;>
+      uc_norm [hi, hs ▸ hi, ↓reduceIte] <;>
       exact hcont (.corrupt (some { current := false, history := none })) _ _ (by simp [hs])
-  | net _ =>
-    simp only [pure_bind]
-    exact hcont (.net ()) _ _ hs
+  | net _ => exact hcont (.net ()) _ _ hs
 
 private theorem sepAdapt_ideal_party0_noop
     (S : AdaptiveAdversary 1 Unit Unit Unit Unit Bool
@@ -338,13 +294,11 @@ private theorem sepAdapt_ideal_party0_noop
     Prod.fst <$> (adaptiveExecMachine .adaptive staticVsAdaptIdeal S κ).runFrom
         (ProbOracleComp.query (.inl (.party 0 ())) >>= fun _ => k) (sA, rs) =
       Prod.fst <$> (adaptiveExecMachine .adaptive staticVsAdaptIdeal S κ).runFrom k (sA, rs) := by
+  uc_norm
+  erw [adaptiveExecMachine_handle_inl_party]
   by_cases h0 : (0 : Fin 1) ∈ rs.corrupted
-  · erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_party]
-    simp only [h0, ↓reduceIte]
-    erw [pure_bind]
-    rfl
-  · erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_party]
-    simp only [h0, ↓reduceIte, staticVsAdaptIdeal, StateT.run, pure_bind]
+  · uc_norm [h0, ↓reduceIte]
+  · uc_norm [h0, ↓reduceIte, staticVsAdaptIdeal, StateT.run]
     rw [map_eq_pure_bind, map_eq_pure_bind]
     refine Machine.runFrom_intertwine (adaptiveExecMachine .adaptive staticVsAdaptIdeal S κ)
       (adaptiveExecMachine .adaptive staticVsAdaptIdeal S κ) (fun _ => True)
@@ -354,23 +308,18 @@ private theorem sepAdapt_ideal_party0_noop
       (sA, rs) ⟨rfl, rfl⟩
       (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
       fun q ⟨sA₁, rs₁⟩ ⟨sA₂, rs₂⟩ k₁ k₂ _ ⟨hA, hC⟩ hcont => ?_
-    dsimp only at hA
+    dsimp only at hA hC
     subst hA
     rcases q with (⟨i, x⟩ | _) | a
     · erw [adaptiveExecMachine_handle_inl_party, adaptiveExecMachine_handle_inl_party]
       by_cases hi : i ∈ rs₁.corrupted <;>
-        simp only [hi, hC ▸ hi, ↓reduceIte, staticVsAdaptIdeal] <;>
+        uc_norm [hi, hC ▸ hi, ↓reduceIte, staticVsAdaptIdeal, StateT.run] <;>
         exact hcont none _ _ ⟨rfl, by simpa [AdaptiveProtocol.recordSnapshot] using hC⟩
-    · erw [adaptiveExecMachine_handle_inl_status, adaptiveExecMachine_handle_inl_status,
-        pure_bind, pure_bind, hC]
+    · erw [adaptiveExecMachine_handle_inl_status, adaptiveExecMachine_handle_inl_status]
+      uc_norm [hC]
       exact hcont rs₂.corrupted _ _ ⟨rfl, hC⟩
-    · change (fun p => (p.1.1, (p.1.2, p.2))) <$>
-          (adaptiveRouter .adaptive staticVsAdaptIdeal κ (S.initial κ)).runFrom
-            (liftAdaptiveNet (((S.machine κ).handle a).run sA₁)) rs₁ >>= k₁ =
-        (fun p => (p.1.1, (p.1.2, p.2))) <$>
-          (adaptiveRouter .adaptive staticVsAdaptIdeal κ (S.initial κ)).runFrom
-            (liftAdaptiveNet (((S.machine κ).handle a).run sA₁)) rs₂ >>= k₂
-      erw [bind_map_left, bind_map_left]
+    · uc_norm [adaptiveExecMachine, liftAdaptiveAdversary, Machine.comp, Machine.liftRight,
+        StateT.run]
       exact ideal_erasing_corrupt_intertwine (S.initial κ) κ _ rs₁ rs₂ hC _ _
         fun res rs₁' rs₂' hC' => hcont res.1 (res.2, rs₁') (res.2, rs₂') ⟨rfl, hC'⟩
 
@@ -396,19 +345,12 @@ theorem eval_adaptiveExec_sepAdapt_ideal_eq_half
     simp only [μ, Machine.run, Machine.link]
     change Machine.closeEval _ = (Machine.closeEval _).map Bool.not
     rw [← Machine.closeEval_map]
-    erw [map_bind (g := fun s => Prod.fst <$> M.runFrom guessProg s)]
-    refine congrArg Machine.closeEval (bind_congr fun s => ?_)
-    dsimp only [guessProg]
-    erw [Machine.runFrom_bind, Machine.runFrom_bind, map_bind, Functor.map_map, map_bind]
-    refine bind_congr fun x => ?_
-    erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure]
+    uc_norm [guessProg]
   have hsplit :
       (adaptiveExec .adaptive staticVsAdaptIdeal S sepAdaptEnv κ z).eval =
         (Probability.PMF.uniformOfFintype (Fin 2)).bind fun u =>
           if u = 0 then μ else μ.map Bool.not := by
-    dsimp only [adaptiveExec, sepAdaptEnv]
-    erw [Machine.eval_run_sample_bind]
-    rw [ProbComp.eval_unifFin]
+    uc_norm [adaptiveExec, sepAdaptEnv, ProbComp.eval_unifFin]
     refine congrArg _ (funext fun u => ?_)
     split_ifs with hu
     · simp only [μ, Machine.run, Machine.link]

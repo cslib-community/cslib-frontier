@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Data.Finset.Card
 
 /-!
 # Edmonds–Karp Shortest-Augmenting-Path Algorithm
@@ -916,7 +915,7 @@ theorem bfs_spec {n : ℕ} {N : Network (Fin n)} {adj : Fin n → List (Fin n)}
 /-! #### Explicit `n × n` `FlowMatrix` and arc-by-arc bottleneck augmentation -/
 
 /-- Concrete `n × n` `Vector` matrix storing arc flows, paired with erased feasibility proofs so
-`toFlow` performs `O(1)` matrix lookups with zero stacked closures. -/
+`toFlow` performs direct indexed matrix lookups with zero stacked closures. -/
 structure FlowMatrix {n : ℕ} (N : Network (Fin n)) where
   /-- Concrete `n × n` matrix of arc flows. -/
   mat : Vector (Vector ℕ n) n
@@ -925,7 +924,7 @@ structure FlowMatrix {n : ℕ} (N : Network (Fin n)) where
   /-- Flow conservation at intermediate vertices (erased `Prop`). -/
   conserve : ∀ v, v ≠ N.s → v ≠ N.t → ∑ u, fget mat u v = ∑ w, fget mat v w
 
-/-- View a `FlowMatrix N` as an `N.Flow` whose `toFun` is `O(1)` `fget` lookup. -/
+/-- View a `FlowMatrix N` as an `N.Flow` whose `toFun` is a direct indexed `fget` lookup. -/
 @[expose] def FlowMatrix.toFlow {n : ℕ} {N : Network (Fin n)} (M : FlowMatrix N) : N.Flow where
   toFun u v := fget M.mat u v
   le_cap := M.le_cap
@@ -1076,7 +1075,8 @@ vertex), requiring no external adjacency structure. -/
 @[expose] def edmondsKarpDense {n : ℕ} (N : Network (Fin n)) : Output N :=
   edmondsKarp N (defaultAdj n)
 
-private theorem isShortestAugmentingSeq_snoc {V : Type*} [Fintype V] [DecidableEq V] {N : Network V}
+/-- Extend a shortest-augmenting sequence of length `k` by one shortest augmenting path `p`. -/
+theorem isShortestAugmentingSeq_snoc {V : Type*} [Fintype V] [DecidableEq V] {N : Network V}
     {k : ℕ} {flows : ℕ → N.Flow} {paths : ℕ → List V}
     (hseq : N.IsShortestAugmentingSeq k flows paths)
     {p : List V} (hp : (flows k).IsShortestAugmentingPath p) :

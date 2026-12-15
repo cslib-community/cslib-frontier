@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Congestion.BeckmannPotential
@@ -280,4 +281,6 @@ register_result "wardrop-no-regret-convergence" where
     external regret at most ε, their time-averaged flow timeAverageFlow f T is feasible and \
     ε-Wardrop with no degradation in ε. Original nonlinear time-average extensions and the \
     quadratic counterexample in WardropNoRegret.lean are intentionally omitted from this entry, \
-    and per-day (1 - ε)-fraction convergence from Section 4.7, pp. 97–98 remains open under #7789."
+    as is the per-day fraction convergence of Section 4.7, pp. 97–98, which WardropNoRegret.lean \
+    proves for Lipschitz latencies (card_isApproxWardrop_ge_of_lipschitz, \
+    card_daily_user_approx_wardrop_ge_of_lipschitz)."

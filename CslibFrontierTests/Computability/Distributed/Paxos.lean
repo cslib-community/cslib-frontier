@@ -9,18 +9,16 @@ module
 
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness
 
-/-! Crash-stop Single-Decree Synod protocol step: strict-majority quorum checks on `Fin 3`
-(`t = 1`), computable `decide`-checked execution
-traces for (a) single-ballot consensus with packet loss, duplicate redelivery, and an acceptor
-crash, (b) mid-flight ballot preemption `b₁ < b₂` where quorum intersection forces proposer `1` to
-carry proposer `0`'s chosen value forward into `b₂`, and (c) a 2-round (22-step) finite prefix of
-duelling proposers, together with instantiations of crash-stop safety (`paxos_agreement_crashStop`,
-`paxos_validity_crashStop`, `phase2a_unique_of_ballot_crashStop`,
-`chosenAt_implies_higher_phase2a_eq_crashStop`), infinite duelling-proposers livelock
-(`exists_duelling_proposers_livelock`), conditional sole-leader progress
-(`paxos_liveness_of_sole_leader_crashStop`, `exists_sole_leader_execution_crashStop`),
-disjoint-quorum split-brain impossibility (`not_synod_safe_of_disjoint_quorums`,
-`not_safeSingleQuorum_of_card_le_two_mul`), and `synodQuorumProtocol_safeCohort_crashStop`. -/
+/-! Crash-stop Single-Decree Synod and Flexible Paxos protocol checks: strict-majority quorum
+checks on `Fin 3` (`t = 1`), computable `decide`-checked execution traces for (a) single-ballot
+consensus with packet loss, duplicate redelivery, and an acceptor crash, (b) mid-flight ballot
+preemption `b₁ < b₂` where quorum intersection forces proposer `1` to carry proposer `0`'s chosen
+value forward into `b₂`, (c) a 2-round (22-step) finite prefix of duelling proposers, and (d)
+Flexible Paxos on `Fin 4` with separate prepare/accept quorums (`fourQuorums` with disjoint accept
+quorums surviving two acceptor crashes, `gridQuorums`, and `exists_thresholdQuorums_iff`
+impossibility for `qPrepare = qAccept = 2`), alongside crash-stop safety checks
+(`paxos_agreement_crashStop`, `paxos_validity_crashStop`, `phase2a_unique_of_ballot_crashStop`,
+`chosenAt_implies_higher_phase2a_eq_crashStop`). -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.Paxos
@@ -260,83 +258,101 @@ theorem duellingPrefix_no_decision :
       (duellingPrefixEnd.learners ()).learned = none := by
   decide
 
-/-! ### Infinite livelock, sole-leader liveness, and split-brain impossibility instantiations -/
+/-! ### Flexible Paxos: separate prepare/accept quorums and grid quorums -/
 
--- Infinite duelling-proposers livelock on `Bool` and `ℕ`:
-example :
-    ∃ (inputs : Fin 2 → Bool) (ss : ωSequence (SynodState (Fin 2) (Fin 3) Unit Bool))
-      (xs : ωSequence (SynodAction (Fin 2) (Fin 3) Unit Bool)),
-      inputs 0 ≠ inputs 1 ∧
-      ss 0 = initState inputs ∧
-      (synodLts majorityQuorumsFin3).OmegaExecution ss xs ∧
-      (∀ n, xs n ≠ .stutter ∧ (∀ m, xs n ≠ .drop m)) ∧
-      (∀ k, ∃ n, Msg.phase1a ⟨k, 0⟩ ∈ (ss n).msgs ∧
-        Msg.phase1a ⟨k, 1⟩ ∈ (ss n).msgs ∧
-        Msg.phase2a ⟨k, 0⟩ (inputs 0) ∈ (ss n).msgs ∧
-        Msg.phase2a ⟨k, 1⟩ (inputs 1) ∈ (ss n).msgs) ∧
-      (∀ n a, ((ss n).acceptors a).maxVoted = none) ∧
-      (∀ n l, ((ss n).learners l).learned = none) :=
-  exists_duelling_proposers_livelock
+section FlexiblePaxos
 
-example :
-    ∃ (inputs : Fin 2 → ℕ) (ss : ωSequence (SynodState (Fin 2) (Fin 3) (Fin 2) ℕ))
-      (xs : ωSequence (SynodAction (Fin 2) (Fin 3) (Fin 2) ℕ)),
-      inputs 0 ≠ inputs 1 ∧
-      ss 0 = initState inputs ∧
-      (synodLts majorityQuorumsFin3).OmegaExecution ss xs ∧
-      (∀ n, xs n ≠ .stutter ∧ (∀ m, xs n ≠ .drop m)) ∧
-      (∀ k, ∃ n, Msg.phase1a ⟨k, 0⟩ ∈ (ss n).msgs ∧
-        Msg.phase1a ⟨k, 1⟩ ∈ (ss n).msgs ∧
-        Msg.phase2a ⟨k, 0⟩ (inputs 0) ∈ (ss n).msgs ∧
-        Msg.phase2a ⟨k, 1⟩ (inputs 1) ∈ (ss n).msgs) ∧
-      (∀ n a, ((ss n).acceptors a).maxVoted = none) ∧
-      (∀ n l, ((ss n).learners l).learned = none) :=
-  exists_duelling_proposers_livelock
+private def fourQuorums : QuorumSystem (Fin 4) :=
+  thresholdQuorums (qPrepare := 3) (qAccept := 2) (by decide) (by decide) (by decide)
 
--- Constructive sole-leader recovery directly from `duellingPrefixEnd`!
-example :
-    ∃ (r : ℕ) (ss : ωSequence (SynodState (Fin 2) (Fin 3) Unit Bool))
-      (xs : ωSequence (SynodAction (Fin 2) (Fin 3) Unit Bool)) (k : ℕ) (v : Bool),
-      ss 0 = duellingPrefixEnd ∧
-      (synodLts majorityQuorumsFin3).OmegaExecution ss xs ∧
-      xs 0 = .prepare 0 r ∧
-      BallotsBelow (ss 0) ⟨r, 0⟩ ∧
-      (∀ j q r', xs j = .prepare q r' → ⟨r', q⟩ ≤ (⟨r, 0⟩ : Ballot (Fin 2))) ∧
-      LiveAndLossless ⟨r, 0⟩ 0 {0, 1} () ss xs ∧
-      (ss k).LearnedAt majorityQuorumsFin3 () ⟨r, 0⟩ v ∧
-      ((ss k).learners ()).learned = some v :=
-  exists_sole_leader_execution_crashStop majorityQuorumsFin3
-    ⟨duellingPrefixActions, mTr_of_validTrace _ _ _ duellingPrefix_valid⟩
-    (by decide) (by decide) (by decide) (by decide)
+example : ({0, 1, 2} : Finset (Fin 4)) ∈ fourQuorums.prepareQuorums ∧
+    ({0, 1} : Finset (Fin 4)) ∉ fourQuorums.prepareQuorums ∧
+    ({0, 1} : Finset (Fin 4)) ∈ fourQuorums.acceptQuorums ∧
+    ({2, 3} : Finset (Fin 4)) ∈ fourQuorums.acceptQuorums ∧
+    Disjoint ({0, 1} : Finset (Fin 4)) {2, 3} := by
+  decide
 
--- Split-brain impossibility on disjoint subsets and for `2 ≤ |P| ≤ 2t`:
-example {S L M : Type*} [DecidableEq M] (π : AsyncQuorumProtocol (Fin 4) S L M Bool) :
-  ¬ (π.SafeConsensus ∧ π.CanDecideIn {0, 1} ∧ π.CanDecideIn {2, 3}) :=
-  not_synod_safe_of_disjoint_quorums π (by decide)
+private def flexInputs : Fin 2 → Bool
+  | 0 => true
+  | 1 => false
 
-example {S L M : Type*} [DecidableEq M] (π : AsyncQuorumProtocol (Fin 2) S L M Bool) :
-    ¬ (π.SafeConsensus ∧ ∀ Q : Finset (Fin 2), 2 - 1 ≤ Q.card → π.CanDecideIn Q) :=
-  not_safeSingleQuorum_of_card_le_two_mul (t := 1) (by simp) (by simp) π
+/-- The first ballot decides `true` on acceptors `{0, 1}`. The higher ballot prepares with
+`{1, 2, 3}`, learns the earlier value from acceptor `1`, and decides on the disjoint pair `{2, 3}`
+after both earlier voters crash. -/
+private def flexActions : List (SynodAction (Fin 2) (Fin 4) (Fin 2) Bool) :=
+  let b₀ : Ballot (Fin 2) := ⟨0, 0⟩
+  let b₁ : Ballot (Fin 2) := ⟨0, 1⟩
+  [ .prepare 0 0
+  , .recvPhase1a 0 b₀
+  , .recvPhase1a 1 b₀
+  , .recvPhase1a 2 b₀
+  , .recvPhase1b 0 0 b₀ none
+  , .recvPhase1b 0 1 b₀ none
+  , .recvPhase1b 0 2 b₀ none
+  , .recvPhase2a 0 b₀ true
+  , .recvPhase2a 1 b₀ true
+  , .recvPhase2b 0 0 b₀ true
+  , .recvPhase2b 0 1 b₀ true
+  , .prepare 1 0
+  , .recvPhase1a 1 b₁
+  , .recvPhase1a 2 b₁
+  , .recvPhase1a 3 b₁
+  , .recvPhase1b 1 2 b₁ none
+  , .recvPhase1b 1 3 b₁ none
+  , .recvPhase1b 1 1 b₁ (some ⟨b₀, true⟩)
+  , .crashAcceptor 0
+  , .crashAcceptor 1
+  , .recvPhase2a 2 b₁ true
+  , .recvPhase2a 3 b₁ true
+  , .recvPhase2b 1 2 b₁ true
+  , .recvPhase2b 1 3 b₁ true ]
 
-example {S L M : Type*} [DecidableEq M] (π : AsyncQuorumProtocol (Fin 4) S L M ℕ) :
-    ¬ (π.SafeConsensus ∧ ∀ Q : Finset (Fin 4), 4 - 2 ≤ Q.card → π.CanDecideIn Q) :=
-  not_safeSingleQuorum_of_card_le_two_mul (t := 2) (by simp) (by simp) π
+private def flexFinalState : SynodState (Fin 2) (Fin 4) (Fin 2) Bool :=
+  runTrace fourQuorums (initState flexInputs) flexActions
 
--- Crash-stop counterpart on strict-majority quorums (`Fin 3, t = 1` and `Fin 5, t = 2`):
-example :
-    (synodQuorumProtocol (V := Bool) majorityQuorumsFin3).SafeConsensus ∧
-      ∀ Q ∈ majorityQuorumsFin3.prepareQuorums,
-        (synodQuorumProtocol (V := Bool) majorityQuorumsFin3).CanDecideIn Q :=
-  ⟨(synodQuorumProtocol_safeCohort_crashStop majorityQuorumsFin3).1, fun Q hQ =>
-    (synodQuorumProtocol_safeCohort_crashStop majorityQuorumsFin3).2 Q
-      ⟨⟨Q, hQ, Finset.Subset.rfl⟩, ⟨Q, hQ, Finset.Subset.rfl⟩⟩⟩
+private theorem flexActions_valid :
+    validTrace fourQuorums (initState (Learner := Fin 2) flexInputs) flexActions = true := by
+  decide
 
 example :
-    let qs := majorityQuorums (P := Fin 5) (t := 2) (by decide)
-    (synodQuorumProtocol (V := ℕ) qs).SafeConsensus ∧
-      ∀ Q ∈ qs.prepareQuorums, (synodQuorumProtocol (V := ℕ) qs).CanDecideIn Q :=
-  ⟨(synodQuorumProtocol_safeCohort_crashStop _).1, fun Q hQ =>
-    (synodQuorumProtocol_safeCohort_crashStop _).2 Q
-      ⟨⟨Q, hQ, Finset.Subset.rfl⟩, ⟨Q, hQ, Finset.Subset.rfl⟩⟩⟩
+    (flexFinalState.learners 0).learned = some true ∧
+    (flexFinalState.learners 1).learned = some true ∧
+    (flexFinalState.proposers 1).maxVote = some ⟨⟨0, 0⟩, true⟩ ∧
+    Msg.phase2a ⟨0, 1⟩ true ∈ flexFinalState.msgs ∧
+    Msg.phase2a ⟨0, 1⟩ false ∉ flexFinalState.msgs ∧
+    (flexFinalState.acceptors 0).crashed = true ∧
+    (flexFinalState.acceptors 1).crashed = true ∧
+    (flexFinalState.acceptors 2).crashed = false ∧
+    (flexFinalState.acceptors 3).crashed = false ∧
+    (∀ Q ∈ fourQuorums.prepareQuorums, ∃ a ∈ Q, (flexFinalState.acceptors a).crashed = true) ∧
+    (∃ Q ∈ fourQuorums.acceptQuorums, ∀ a ∈ Q, (flexFinalState.acceptors a).crashed = false) ∧
+    Reachable fourQuorums flexInputs flexFinalState :=
+  ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+   by decide, by decide, by decide, ⟨flexActions, mTr_of_validTrace _ _ _ flexActions_valid⟩⟩
+
+private def gridQuorums : QuorumSystem (Fin 4) where
+  prepareQuorums := {{0, 1}, {2, 3}}
+  acceptQuorums := {{0, 2}, {1, 3}}
+  prepare_nonempty := by decide
+  accept_nonempty := by decide
+  inter_nonempty := by decide
+
+example :
+    ({0, 1} : Finset (Fin 4)) ∈ gridQuorums.prepareQuorums ∧
+    ({2, 3} : Finset (Fin 4)) ∈ gridQuorums.prepareQuorums ∧
+    Disjoint ({0, 1} : Finset (Fin 4)) {2, 3} ∧
+    ({0, 2} : Finset (Fin 4)) ∈ gridQuorums.acceptQuorums ∧
+    ({1, 3} : Finset (Fin 4)) ∈ gridQuorums.acceptQuorums ∧
+    Disjoint ({0, 2} : Finset (Fin 4)) {1, 3} ∧
+    gridQuorums.Supports {0, 1, 2} ∧ ¬ gridQuorums.Supports {0, 2} := by
+  decide
+
+example : ¬ ∃ qs : QuorumSystem (Fin 4),
+    (∀ Q, Q ∈ qs.prepareQuorums ↔ 2 ≤ Q.card) ∧
+    (∀ Q, Q ∈ qs.acceptQuorums ↔ 2 ≤ Q.card) := by
+  rw [exists_thresholdQuorums_iff (by decide) (by decide)]
+  decide
+
+end FlexiblePaxos
 
 end CslibFrontierTests.Distributed.Paxos

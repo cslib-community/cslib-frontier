@@ -117,11 +117,6 @@ private theorem runLaw_bind {α β : Type}
     runLaw (p >>= f) = (runLaw p).bind fun a => runLaw (f a) :=
   OracleComp.interpret_bind _ _ _
 
-private theorem runLaw_map {α β : Type} (f : α → β)
-    (p : ProbOracleComp (OracleSpec.empty ⊕ₒ OracleSpec.empty) α) :
-    runLaw (f <$> p) = (runLaw p).map f :=
-  OracleComp.interpret_map _ _ _
-
 private theorem runLaw_output {s : Spec} {StmtIn StmtOut : Type}
     (V : Verifier OracleSpec.empty s StmtIn StmtOut)
     (x : StmtIn) (τ : Transcript s) :
@@ -148,7 +143,7 @@ theorem World.plain_eval_execute {s : Spec} {StmtIn StmtOut α : Type}
     (V : Verifier OracleSpec.empty s StmtIn StmtOut) (x : StmtIn)
     (P : ProbOracleComp OracleSpec.empty (ProverStrategy (ProbOracleComp OracleSpec.empty) s α)) :
     World.plain.eval (V.execute (oP := OracleSpec.empty) x P) =
-      (plainLaw (P >>= runStrategy s V.samplers)).map fun r => (r.1, V.outputOn x r.1, r.2) := by
+      (plainLaw (P >>= runStrategy s V.samplers)).map fun r => ⟨r.1, V.outputOn x r.1, r.2⟩ := by
   rw [plain_eval]
   simp only [Verifier.execute, runLaw_bind, runLaw_liftProver, runLaw_output, runLaw_pure,
     PMF.pure_bind, plainLaw_bind, PMF.map_bind]

@@ -68,12 +68,6 @@ every `p`. To compute the biased coefficients of a function written in the usual
 substitute `signVal (x i) = μ + σ φ_{i}` as in `biasedFourierCoeff_dictator`; at `p = 1/2`,
 `biasedFourierCoeff_one_half` and `biasedChi_one_half` return to `fourierCoeff` and `chi`.
 
-Checked clients compute the basis at rates `1/4`, `1/3` and `3/4`, check orthonormality, the
-expansion and the coefficients of indicator bits and dictators, derive `σ² = 1 - μ²` from
-Parseval, the correlation `μ²` of two dictators from Plancherel, the variance `σ²` of a dictator
-and the zero covariance of two dictators, and return to the uniform case at `p = 1/2`, in
-[`CslibFrontierTests/BooleanAnalysisBiasedFourier.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisBiasedFourier.lean).
-
 ## Main definitions
 
 * `Cslib.BitString.biasedStd`, `Cslib.BitString.biasedBasis`, `Cslib.BitString.biasedChi`,

@@ -228,10 +228,11 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
     simp only [V, bennettGillVerifierProg, OracleComp.interpret_map, interpret_readBitsProgram,
       bennettGillVerifierReq, seedOf]
     rfl
-  refine ⟨Polynomial.X, V, hV_comp, IsVerifier.of_padding (fun z w hwl hVz => ?_)
+  refine mem_NPWithOracle.2 ⟨Polynomial.X, V, hV_comp,
+    mem_iff_exists_certificate_of_padding (fun z w hwl hVz => ?_)
     fun z hz => ?_⟩
   · -- Soundness
-    simp only [Polynomial.eval_X, encBits, Function.Embedding.refl_apply] at hwl
+    simp only [Polynomial.eval_X, encBits_apply] at hwl
     rw [hV_eq, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hVz
     obtain ⟨hdiv, hz_eq⟩ := hVz
     let n := z.length / 3
@@ -248,7 +249,7 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
     exact hget
   · -- Completeness
     obtain ⟨n, hzn, y, hyn, hbits⟩ := hz
-    simp only [Polynomial.eval_X, encBits, Function.Embedding.refl_apply]
+    simp only [Polynomial.eval_X, encBits_apply]
     refine ⟨y, by omega, fun k => ?_⟩
     have hn_div : z.length / 3 = n := by omega
     have hseed_eq : seedOf (z, y ++ List.replicate k false) = y := by
@@ -688,7 +689,7 @@ private def verifierClock (cand : ClockedOracleMachine) (p : Polynomial ℕ) (n 
 
 private theorem length_encProd_ofFn {n : ℕ} (u : BitString (3 * n)) (w : List Bool) :
     (encProd encBits encBits (List.ofFn u, w)).length = 6 * n + 1 + w.length := by
-  simp [encBits]
+  simp
   omega
 
 open Classical in
@@ -782,11 +783,11 @@ theorem ae_bennettGillLanguage_notMem_coNPWithOracle :
   refine MeasureTheory.measure_mono_null (fun ω hω => ?_)
     (MeasureTheory.measure_iUnion_null measure_coAgreeAll_eq_zero)
   simp only [Set.mem_ofPred_eq, not_not, mem_coNPWithOracle] at hω
-  obtain ⟨p, V, hVc, hV⟩ := hω
+  obtain ⟨p, V, hVc, hV⟩ := mem_NPWithOracle.1 hω
   obtain ⟨cand, hcand⟩ := ClockedOracleMachine.exists_interpret_accept_eq hVc
   refine Set.mem_iUnion.mpr ⟨(cand, p), fun n _ u => ?_⟩
   have hspec := hV (List.ofFn u)
-  simp only [Set.mem_compl_iff, encBits, Function.Embedding.refl_apply] at hspec
+  simp only [Set.mem_compl_iff, encBits_apply] at hspec
   refine Iff.trans (exists_congr fun w => and_congr_right fun _ => ?_) hspec.symm
   rw [hcand (List.ofFn u, w)]
 

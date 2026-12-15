@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Data.List.Sort
 import CslibFrontier.Foundations.Data.List.SortedCount
+import Mathlib.Data.List.TakeWhile
 
 /-!
 # Sorted association lists
@@ -32,6 +34,57 @@ Those about `++` are the shapes used when a tree node's entry list is split as
 its operations through such splitting lemmas is the method of [Nipkow2016], used for B-trees in
 [Mundler2021].
 
+A sorted association list that is stored as a sequence of non-empty blocks, such as the leaves of
+a B+-tree, is restricted to a closed interval block by block. The blocks that contribute form a
+contiguous run, and every block of the run other than its first and last is kept whole.
+
+Insertion and erasure of `Cslib.SortedAssoc` written as left-to-right scans over an arbitrary
+monad `m`, with a comparator `le : α → α → m Bool` and no order instance in scope, so that every
+comparison of keys goes through `le`. They are the updates that go with the queries of
+`Cslib.SortedAssoc.lookupM` and its siblings, and they compare in the same pattern as `lookupM`:
+one question per entry up to and including the first key that is not below the query, and one
+more at that entry to tell equality from a strictly larger key.
+
+`insertM` replaces the entry where it stops if the keys are equal and inserts before it
+otherwise, appending when it reaches the end of the list. `eraseM` drops the entry where it stops
+if the keys are equal and otherwise leaves the list as it is.
+
+With the comparator `Cslib.SortedAssoc.leI` of a linear order, the identity-monad instance of
+`insertM` is `Cslib.SortedAssoc.insert` on every list: in a linear order the two recursions agree
+branch by branch.
+The instance of `eraseM` is `Cslib.SortedAssoc.erase` on a sorted list. Sortedness is needed
+there: the scan removes at most one entry and stops early, whereas the model function, a filter,
+removes every entry with the key.
+
+A leaf of a B+-tree is a sorted association list, and these scans are its updates.
+
+The queries of `Cslib.SortedAssoc` written as left-to-right scans over an arbitrary monad `m`,
+with a comparator `le : α → α → m Bool` and no order instance in scope, so that every comparison
+of keys goes through `le`. Instantiating `m` then decides what a comparison costs: the identity
+monad gives the pure query, and a query monad counts comparisons. This is the shape of CSLib's
+`List.mergeSortM` and `List.idRun_mergeSortM`.
+
+Each scan stops as early as a sorted list allows. `lookupM`, `rankM` and `predM` stop at the
+first key that is not below the query; `succM` stops at the first key above it; `rangeM` skips
+the keys below the lower bound and then takes keys up to the upper bound with `takeUpToM`.
+
+`rankM`, `predM` and `succM` ask one question per entry up to and including the one where they
+stop. `lookupM` asks one more where it stops, to tell equality from a strictly larger key.
+`rangeM` runs two phases: one question against the lower bound per entry up to and including the
+first key that is not below it, then one question against the upper bound per entry from that
+same key up to and including the first key above the upper bound. The first entry that is not
+below the lower bound is therefore compared twice, once in each phase.
+
+With the comparator `Cslib.SortedAssoc.leI` of a linear order, the identity-monad instance of
+each scan is the corresponding function of `Cslib.SortedAssoc` on a sorted list (`idRun_lookupM`
+and its siblings). The scan for the successor needs no sortedness. The others do, because they
+stop early: on an unsorted list they may miss entries that the model function, a filter, finds.
+
+`map_lookupM` and its siblings say that a monad morphism commutes with each scan, which is how
+an instrumented instance is related to the pure one.
+
+A leaf of a B+-tree is a sorted association list, and these scans are its queries.
+
 ## Main definitions
 
 * `List.IsSortedAssoc`: the keys of an association list are strictly increasing.
@@ -41,6 +94,12 @@ its operations through such splitting lemmas is the method of [Nipkow2016], used
 * `Cslib.SortedAssoc.pred?`, `Cslib.SortedAssoc.succ?`: strict predecessor and successor.
 * `Cslib.SortedAssoc.range`, `Cslib.SortedAssoc.rank`: closed-interval restriction and the
   number of keys strictly below a key.
+* `Cslib.SortedAssoc.insertM`: insert-or-replace by a scan.
+* `Cslib.SortedAssoc.eraseM`: erasure by a scan.
+* `Cslib.SortedAssoc.lookupM`, `rankM`, `predM`, `succM`: lookup, rank, strict predecessor and
+  strict successor.
+* `Cslib.SortedAssoc.takeUpToM`, `rangeM`: the prefix of keys up to a bound, and restriction to a
+  closed interval.
 
 ## Main results
 
@@ -57,6 +116,19 @@ its operations through such splitting lemmas is the method of [Nipkow2016], used
   the predecessor (successor) is the greatest (least) entry with key below (above) the query.
 * `Cslib.SortedAssoc.rank_eq_length_takeWhile`: on a sorted list the rank is the length of the
   prefix of smaller keys.
+* `Cslib.SortedAssoc.idRun_insertM`: the pure instance of `insertM` is `insert`.
+* `Cslib.SortedAssoc.idRun_eraseM`: on a sorted list the pure instance of `eraseM` is `erase`.
+* `Cslib.SortedAssoc.map_insertM`, `map_eraseM`: a monad morphism commutes with each scan.
+* `Cslib.SortedAssoc.idRun_lookupM`, `idRun_rankM`, `idRun_predM`, `idRun_succM`,
+  `idRun_rangeM`: the pure instances are `List.lookup`, `rank`, `pred?`, `succ?` and `range`.
+* `Cslib.SortedAssoc.map_lookupM`, `map_rankM`, `map_predM`, `map_succM`, `map_takeUpToM`,
+  `map_rangeM`: a monad morphism commutes with each scan.
+
+## Main result
+
+* `Cslib.SortedAssoc.exists_run_range_flatten`: the blocks split as a prefix, a run and a suffix;
+  the restriction of the concatenation is that of the run, every block of the run contributes,
+  and every block of the run other than the first and last is unchanged.
 
 ## References
 
@@ -68,6 +140,8 @@ Ported from `cslib-community/EpsilonEridani` at commit `1966ab476`:
 -/
 
 public section
+
+section
 
 universe u v
 
@@ -610,3 +684,453 @@ theorem rank_eq_length_takeWhile (h : l.IsSortedAssoc) :
     decide_eq_true_eq.mpr (hab.trans (decide_eq_true_eq.mp hb))).filter_eq_takeWhile
 
 end Cslib.SortedAssoc
+
+end
+
+section
+
+universe u v
+
+namespace Cslib.SortedAssoc
+
+variable {α : Type u} {β : Type v} [LinearOrder α] {lo hi : α}
+
+/-- A block with a non-empty restriction has an entry in the interval. -/
+private theorem exists_mem_of_range_ne_nil {l : List (α × β)} (h : range lo hi l ≠ []) :
+    ∃ p ∈ l, lo ≤ p.1 ∧ p.1 ≤ hi :=
+  (List.exists_mem_of_ne_nil _ h).imp fun _ hp => mem_range_iff.1 hp
+
+/-- Restricting a concatenation of non-empty blocks with strictly increasing keys to a closed
+interval: the blocks split as a prefix, a run and a suffix such that the restriction is that of
+the run, every block of the run contributes, and every block of the run other than its first and
+last is kept whole. -/
+theorem exists_run_range_flatten {L : List (List (α × β))} (hs : L.flatten.IsSortedAssoc)
+    (hne : ∀ l ∈ L, l ≠ []) (lo hi : α) :
+    ∃ pre run post : List (List (α × β)), L = pre ++ run ++ post ∧
+      range lo hi L.flatten = (run.map (range lo hi)).flatten ∧
+      (∀ l ∈ run, range lo hi l ≠ []) ∧
+      ∀ l ∈ (run.drop 1).dropLast, range lo hi l = l := by
+  have hp : L.Pairwise fun a b => ∀ p ∈ a, ∀ q ∈ b, p.1 < q.1 :=
+    (List.pairwise_flatten.1 hs.pairwise).2
+  let P : List (α × β) → Bool := fun l => (range lo hi l).isEmpty
+  let R := L.dropWhile P
+  have hL : L = L.takeWhile P ++ (R.takeWhile (fun l => !P l) ++ R.dropWhile fun l => !P l) := by
+    rw [List.takeWhile_append_dropWhile, List.takeWhile_append_dropWhile]
+  generalize hpre : L.takeWhile P = pre at hL
+  generalize hrun : R.takeWhile (fun l => !P l) = run at hL
+  generalize hpost : R.dropWhile (fun l => !P l) = post at hL
+  have hpre' : ∀ l ∈ pre, range lo hi l = [] := fun l hl =>
+    List.isEmpty_iff.1 (List.mem_takeWhile_imp (p := P) (hpre ▸ hl))
+  have hrun' : ∀ l ∈ run, range lo hi l ≠ [] := fun l hl =>
+    List.isEmpty_eq_false_iff.1
+      ((Bool.not_eq_true' _).mp (List.mem_takeWhile_imp (p := fun l => !P l) (hrun ▸ hl)))
+  rw [hL, List.pairwise_append, List.pairwise_append] at hp
+  obtain ⟨-, ⟨hpr, hpp, hrp⟩, -⟩ := hp
+  have hpost' : ∀ l ∈ post, range lo hi l = [] := by
+    cases hpo : post with
+    | nil => exact fun _ h => absurd h List.not_mem_nil
+    | cons p₀ ps =>
+      have hp₀ : range lo hi p₀ = [] := by
+        have hhead := List.head_dropWhile_not (fun l => !P l) (l := R) (by simp [hpost, hpo])
+        simp only [hpost, hpo, List.head_cons, Bool.not_eq_false'] at hhead
+        exact List.isEmpty_iff.1 hhead
+      obtain ⟨r, hr⟩ : ∃ r, r ∈ run := by
+        cases hR : R with
+        | nil =>
+          rw [hR, List.dropWhile_nil] at hpost
+          exact absurd (hpo.symm.trans hpost.symm) (List.cons_ne_nil p₀ ps)
+        | cons r₀ R' =>
+          dsimp only [R] at hR
+          have h₀ : P r₀ = false := by
+            simpa only [hR, List.head_cons] using List.head_dropWhile_not P (l := L) (by simp [hR])
+          exact ⟨r₀, by simp [← hrun, R, hR, h₀]⟩
+      obtain ⟨x, hx, hlo, -⟩ := exists_mem_of_range_ne_nil (hrun' r hr)
+      obtain ⟨y, hy⟩ := List.exists_mem_of_ne_nil p₀ (hne p₀ (by simp [hL, hpo]))
+      have hxy : x.1 < y.1 := hrp r hr p₀ (hpo ▸ List.mem_cons_self) x hx y hy
+      have hhi : hi < y.1 :=
+        (range_eq_nil_iff.1 hp₀ y hy).resolve_left fun h => lt_asymm h (hlo.trans_lt hxy)
+      rw [hpo] at hpp
+      intro l hl
+      rcases List.mem_cons.1 hl with rfl | hl
+      · exact hp₀
+      · exact range_eq_nil_iff.2 fun q hq =>
+          Or.inr (hhi.trans ((List.pairwise_cons.1 hpp).1 l hl y hy q hq))
+  refine ⟨pre, run, post, by rw [hL, List.append_assoc], ?_, hrun', ?_⟩
+  · have hf : range lo hi (pre ++ (run ++ post)).flatten =
+        ((pre ++ (run ++ post)).map (range lo hi)).flatten := List.filter_flatten ..
+    rw [hL, hf, List.map_append, List.map_append, List.flatten_append, List.flatten_append,
+      List.flatten_eq_nil_iff.2 (List.forall_mem_map.2 hpre'),
+      List.flatten_eq_nil_iff.2 (List.forall_mem_map.2 hpost'),
+      List.nil_append, List.append_nil]
+  · intro l hl
+    cases hT : run with
+    | nil => simp [hT] at hl
+    | cons a T =>
+      rw [hT] at hl hpr hrun'
+      simp only [List.drop_one, List.tail_cons] at hl
+      have hTne : T ≠ [] := fun hTe => by simp [hTe] at hl
+      have hlT : l ∈ T := List.mem_of_mem_dropLast hl
+      obtain ⟨x, hx, hlo, -⟩ := exists_mem_of_range_ne_nil (hrun' a List.mem_cons_self)
+      obtain ⟨z, hz, -, hhi⟩ := exists_mem_of_range_ne_nil
+        (hrun' (T.getLast hTne) (List.mem_cons_of_mem _ (List.getLast_mem hTne)))
+      have hTp := (List.pairwise_cons.1 hpr).2
+      rw [← List.dropLast_append_getLast hTne, List.pairwise_append] at hTp
+      rw [range_def, List.filter_eq_self]
+      intro q hq
+      have h₁ : x.1 < q.1 := (List.pairwise_cons.1 hpr).1 l hlT x hx q hq
+      have h₂ : q.1 < z.1 := hTp.2.2 l hl _ (List.mem_singleton_self _) q hq z hz
+      exact decide_eq_true ⟨hlo.trans h₁.le, h₂.le.trans hhi⟩
+
+end Cslib.SortedAssoc
+
+end
+
+section
+
+universe w
+
+namespace Cslib.SortedAssoc
+
+section Polymorphic
+
+variable {α β : Type} {m : Type → Type w} [Monad m]
+
+/-- Insert-or-replace by a scan: stop at the first key not below `k` and test it for equality
+with a second comparison; replace that entry if the keys are equal, and insert before it
+otherwise. A scan that reaches the end of the list appends. -/
+@[expose] def insertM (le : α → α → m Bool) (k : α) (v : β) : List (α × β) → m (List (α × β))
+  | [] => pure [(k, v)]
+  | (k', v') :: l => do
+    if ← le k k' then
+      if ← le k' k then pure ((k, v) :: l) else pure ((k, v) :: (k', v') :: l)
+    else return (k', v') :: (← insertM le k v l)
+
+/-- Erasure by a scan: stop at the first key not below `k` and test it for equality with a
+second comparison; drop that entry if the keys are equal, and leave the list unchanged
+otherwise. -/
+@[expose] def eraseM (le : α → α → m Bool) (k : α) : List (α × β) → m (List (α × β))
+  | [] => pure []
+  | (k', v') :: l => do
+    if ← le k k' then
+      if ← le k' k then pure l else pure ((k', v') :: l)
+    else return (k', v') :: (← eraseM le k l)
+
+end Polymorphic
+
+section Transfer
+
+variable {α β : Type} {m n : Type → Type*} [Monad m] [Monad n]
+  {f : {γ : Type} → m γ → n γ}
+
+/-- A monad morphism commutes with the insert scan. -/
+theorem map_insertM (hf : IsMonadHom m n f) (le : α → α → m Bool) (k : α) (v : β)
+    (l : List (α × β)) : f (insertM le k v l) = insertM (fun a b => f (le a b)) k v l := by
+  induction l with
+  | nil => simp only [insertM, hf.map_pure]
+  | cons p l ih =>
+    obtain ⟨k', v'⟩ := p
+    simp only [insertM, hf.map_bind, hf.map_pure, apply_ite f, ih]
+
+/-- A monad morphism commutes with the erase scan. -/
+theorem map_eraseM (hf : IsMonadHom m n f) (le : α → α → m Bool) (k : α) (l : List (α × β)) :
+    f (eraseM le k l) = eraseM (fun a b => f (le a b)) k l := by
+  induction l with
+  | nil => simp only [eraseM, hf.map_pure]
+  | cons p l ih =>
+    obtain ⟨k', v'⟩ := p
+    simp only [eraseM, hf.map_bind, hf.map_pure, apply_ite f, ih]
+
+end Transfer
+
+section Pure
+
+variable {α β : Type} [LinearOrder α] {l : List (α × β)} {k k' : α} {v v' : β}
+
+/-- The pure insert scan at an entry: stop at a key not below `k`, replacing it on equality, and
+move on otherwise. -/
+private theorem idRun_insertM_cons :
+    Id.run (insertM leI k v ((k', v') :: l)) =
+      if k ≤ k' then (if k' ≤ k then (k, v) :: l else (k, v) :: (k', v') :: l)
+      else (k', v') :: Id.run (insertM leI k v l) := by
+  by_cases h₁ : k ≤ k' <;> by_cases h₂ : k' ≤ k <;>
+    simp only [insertM, leI, Id.run_bind, Id.run_pure, decide_eq_true_eq, h₁, h₂, ↓reduceIte]
+
+/-- The pure erase scan at an entry: stop at a key not below `k`, dropping it on equality, and
+move on otherwise. -/
+private theorem idRun_eraseM_cons :
+    Id.run (eraseM leI k ((k', v') :: l)) =
+      if k ≤ k' then (if k' ≤ k then l else (k', v') :: l)
+      else (k', v') :: Id.run (eraseM leI k l) := by
+  by_cases h₁ : k ≤ k' <;> by_cases h₂ : k' ≤ k <;>
+    simp only [eraseM, leI, Id.run_bind, Id.run_pure, decide_eq_true_eq, h₁, h₂, ↓reduceIte]
+
+/-- The pure insert scan is `insert`, on any list. -/
+theorem idRun_insertM (k : α) (v : β) (l : List (α × β)) :
+    Id.run (insertM leI k v l) = insert k v l := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    obtain ⟨k', v'⟩ := p
+    rw [idRun_insertM_cons, insert_cons, ih]
+    rcases lt_trichotomy k k' with h | rfl | h
+    · simp only [h, h.le, not_le.2 h, ↓reduceIte]
+    · simp only [le_refl, lt_self_iff_false, ↓reduceIte]
+    · simp only [not_le.2 h, not_lt.2 h.le, h.ne', ↓reduceIte]
+
+/-- On a sorted list the pure erase scan is `erase`. -/
+theorem idRun_eraseM (h : l.IsSortedAssoc) (k : α) : Id.run (eraseM leI k l) = erase k l := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    obtain ⟨k', v'⟩ := p
+    rw [List.isSortedAssoc_cons_iff] at h
+    rw [idRun_eraseM_cons, erase_cons]
+    rcases lt_trichotomy k k' with h₁ | rfl | h₁
+    · simp only [h₁.le, not_le.2 h₁, h₁.ne', ↓reduceIte]
+      rw [erase_of_forall_ne fun q hq => (h₁.trans (h.1 q hq)).ne']
+    · simp only [le_refl, ↓reduceIte]
+      rw [erase_of_forall_ne fun q hq => (h.1 q hq).ne']
+    · simp only [not_le.2 h₁, h₁.ne, ↓reduceIte, ih h.2]
+
+end Pure
+
+end Cslib.SortedAssoc
+
+end
+
+section
+
+universe w
+
+namespace Cslib.SortedAssoc
+
+section Polymorphic
+
+variable {α β : Type} {m : Type → Type w} [Monad m]
+
+/-- Lookup by a scan: stop at the first key not below `k` and test it for equality with a second
+comparison. -/
+@[expose] def lookupM (le : α → α → m Bool) (k : α) : List (α × β) → m (Option β)
+  | [] => pure none
+  | (k', v) :: l => do
+    if ← le k k' then
+      if ← le k' k then pure (some v) else pure none
+    else lookupM le k l
+
+/-- Rank by a scan: the number of entries before the first key not below `k`. -/
+@[expose] def rankM (le : α → α → m Bool) (k : α) : List (α × β) → m ℕ
+  | [] => pure 0
+  | (k', _) :: l => do
+    if ← le k k' then pure 0 else return (← rankM le k l) + 1
+
+/-- Strict predecessor by a scan: the last entry before the first key not below `k`. -/
+@[expose] def predM (le : α → α → m Bool) (k : α) : List (α × β) → m (Option (α × β))
+  | [] => pure none
+  | p :: l => do
+    if ← le k p.1 then pure none else return (← predM le k l).or (some p)
+
+/-- Strict successor by a scan: the first entry whose key is not at most `k`. -/
+@[expose] def succM (le : α → α → m Bool) (k : α) : List (α × β) → m (Option (α × β))
+  | [] => pure none
+  | p :: l => do
+    if ← le p.1 k then succM le k l else pure (some p)
+
+/-- The entries before the first key that is not at most `hi`. -/
+@[expose] def takeUpToM (le : α → α → m Bool) (hi : α) : List (α × β) → m (List (α × β))
+  | [] => pure []
+  | p :: l => do
+    if ← le p.1 hi then return p :: (← takeUpToM le hi l) else pure []
+
+/-- Restriction to the closed interval `[lo, hi]` by a scan: skip the keys below `lo`, then take
+the keys up to `hi`. -/
+@[expose] def rangeM (le : α → α → m Bool) (lo hi : α) : List (α × β) → m (List (α × β))
+  | [] => pure []
+  | p :: l => do
+    if ← le lo p.1 then takeUpToM le hi (p :: l) else rangeM le lo hi l
+
+end Polymorphic
+
+section Transfer
+
+variable {α β : Type} {m n : Type → Type*} [Monad m] [Monad n]
+  {f : {γ : Type} → m γ → n γ}
+
+/-- A monad morphism commutes with the lookup scan. -/
+theorem map_lookupM (hf : IsMonadHom m n f) (le : α → α → m Bool) (k : α) (l : List (α × β)) :
+    f (lookupM le k l) = lookupM (fun a b => f (le a b)) k l := by
+  induction l with
+  | nil => simp only [lookupM, hf.map_pure]
+  | cons p l ih =>
+    obtain ⟨k', v⟩ := p
+    simp only [lookupM, hf.map_bind, hf.map_pure, apply_ite f, ih]
+
+/-- A monad morphism commutes with the rank scan. -/
+theorem map_rankM (hf : IsMonadHom m n f) (le : α → α → m Bool) (k : α) (l : List (α × β)) :
+    f (rankM le k l) = rankM (fun a b => f (le a b)) k l := by
+  induction l with
+  | nil => simp only [rankM, hf.map_pure]
+  | cons p l ih =>
+    obtain ⟨k', v⟩ := p
+    simp only [rankM, hf.map_bind, hf.map_pure, apply_ite f, ih]
+
+/-- A monad morphism commutes with the predecessor scan. -/
+theorem map_predM (hf : IsMonadHom m n f) (le : α → α → m Bool) (k : α) (l : List (α × β)) :
+    f (predM le k l) = predM (fun a b => f (le a b)) k l := by
+  induction l with
+  | nil => simp only [predM, hf.map_pure]
+  | cons p l ih => simp only [predM, hf.map_bind, hf.map_pure, apply_ite f, ih]
+
+/-- A monad morphism commutes with the successor scan. -/
+theorem map_succM (hf : IsMonadHom m n f) (le : α → α → m Bool) (k : α) (l : List (α × β)) :
+    f (succM le k l) = succM (fun a b => f (le a b)) k l := by
+  induction l with
+  | nil => simp only [succM, hf.map_pure]
+  | cons p l ih => simp only [succM, hf.map_bind, hf.map_pure, apply_ite f, ih]
+
+/-- A monad morphism commutes with taking the keys up to a bound. -/
+theorem map_takeUpToM (hf : IsMonadHom m n f) (le : α → α → m Bool) (hi : α)
+    (l : List (α × β)) : f (takeUpToM le hi l) = takeUpToM (fun a b => f (le a b)) hi l := by
+  induction l with
+  | nil => simp only [takeUpToM, hf.map_pure]
+  | cons p l ih => simp only [takeUpToM, hf.map_bind, hf.map_pure, apply_ite f, ih]
+
+/-- A monad morphism commutes with the range scan. -/
+theorem map_rangeM (hf : IsMonadHom m n f) (le : α → α → m Bool) (lo hi : α)
+    (l : List (α × β)) : f (rangeM le lo hi l) = rangeM (fun a b => f (le a b)) lo hi l := by
+  induction l with
+  | nil => simp only [rangeM, hf.map_pure]
+  | cons p l ih =>
+    simp only [rangeM, hf.map_bind, apply_ite f, ih, map_takeUpToM hf]
+
+end Transfer
+
+section Pure
+
+variable {α β : Type} [LinearOrder α] {l : List (α × β)} {k k' lo hi : α} {v : β} {p : α × β}
+
+/-- The pure lookup scan at an entry: stop at a key not below `k`, and move on otherwise. -/
+theorem idRun_lookupM_cons :
+    Id.run (lookupM leI k ((k', v) :: l)) =
+      if k ≤ k' then (if k' ≤ k then some v else none) else Id.run (lookupM leI k l) := by
+  by_cases h₁ : k ≤ k' <;> by_cases h₂ : k' ≤ k <;>
+    simp only [lookupM, leI, Id.run_bind, Id.run_pure, decide_eq_true_eq, h₁, h₂, ↓reduceIte]
+
+/-- The pure rank scan at an entry: stop at a key not below `k`, and count it otherwise. -/
+theorem idRun_rankM_cons :
+    Id.run (rankM leI k (p :: l)) = if k ≤ p.1 then 0 else Id.run (rankM leI k l) + 1 := by
+  by_cases h : k ≤ p.1 <;>
+    simp only [rankM, leI, Id.run_bind, Id.run_pure, decide_eq_true_eq, h, ↓reduceIte]
+
+/-- The pure predecessor scan at an entry: stop at a key not below `k`, and otherwise keep the
+entry as the fallback. -/
+theorem idRun_predM_cons :
+    Id.run (predM leI k (p :: l)) =
+      if k ≤ p.1 then none else (Id.run (predM leI k l)).or (some p) := by
+  by_cases h : k ≤ p.1 <;>
+    simp only [predM, leI, Id.run_bind, Id.run_pure, decide_eq_true_eq, h, ↓reduceIte]
+
+/-- The pure successor scan at an entry: pass a key that is at most `k`, and stop otherwise. -/
+theorem idRun_succM_cons :
+    Id.run (succM leI k (p :: l)) = if p.1 ≤ k then Id.run (succM leI k l) else some p := by
+  by_cases h : p.1 ≤ k <;>
+    simp only [succM, leI, Id.run_bind, Id.run_pure, decide_eq_true_eq, h, ↓reduceIte]
+
+/-- The pure scan up to a bound is `List.takeWhile`, on any list. -/
+theorem idRun_takeUpToM (hi : α) (l : List (α × β)) :
+    Id.run (takeUpToM leI hi l) = l.takeWhile fun p => decide (p.1 ≤ hi) := by
+  induction l with
+  | nil => rfl
+  | cons p l ih => by_cases h : p.1 ≤ hi <;> simp [takeUpToM, leI, h, ih]
+
+/-- The pure range scan at an entry: at a key not below `lo`, take the keys up to `hi`; otherwise
+move on. -/
+theorem idRun_rangeM_cons :
+    Id.run (rangeM leI lo hi (p :: l)) =
+      if lo ≤ p.1 then Id.run (takeUpToM leI hi (p :: l)) else Id.run (rangeM leI lo hi l) := by
+  by_cases h : lo ≤ p.1 <;>
+    simp only [rangeM, leI, Id.run_bind, Id.run_pure, decide_eq_true_eq, h, ↓reduceIte]
+
+/-- On a sorted list the pure lookup scan is `List.lookup`. -/
+theorem idRun_lookupM (h : l.IsSortedAssoc) (k : α) :
+    Id.run (lookupM leI k l) = List.lookup k l := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    obtain ⟨k', v⟩ := p
+    rw [List.isSortedAssoc_cons_iff] at h
+    rw [idRun_lookupM_cons]
+    by_cases h₁ : k ≤ k'
+    · by_cases h₂ : k' ≤ k
+      · simp [le_antisymm h₁ h₂]
+      · have hk : k < k' := lt_of_le_of_ne h₁ fun e => h₂ (e ▸ le_rfl)
+        simp only [h₁, h₂, ↓reduceIte]
+        refine (List.lookup_eq_none_of_forall_ne fun q hq => ?_).symm
+        rcases List.mem_cons.1 hq with rfl | hq
+        · exact hk.ne'
+        · exact (hk.trans (h.1 q hq)).ne'
+    · simp [h₁, List.lookup_cons_of_ne (lt_of_not_ge h₁).ne', ih h.2]
+
+/-- On a sorted list the pure rank scan is `rank`. -/
+theorem idRun_rankM (h : l.IsSortedAssoc) (k : α) : Id.run (rankM leI k l) = rank k l := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    rw [List.isSortedAssoc_cons_iff] at h
+    rw [idRun_rankM_cons]
+    by_cases h₁ : k ≤ p.1
+    · simp only [h₁, ↓reduceIte]
+      exact (rank_eq_zero_iff.2 fun q hq =>
+        (List.mem_cons.1 hq).elim (· ▸ h₁) fun hq => h₁.trans (h.1 q hq).le).symm
+    · simp only [h₁, ↓reduceIte, rank_cons, lt_of_not_ge h₁, ih h.2]
+
+/-- On a sorted list the pure predecessor scan is `pred?`. -/
+theorem idRun_predM (h : l.IsSortedAssoc) (k : α) : Id.run (predM leI k l) = pred? k l := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    obtain ⟨k', v⟩ := p
+    rw [List.isSortedAssoc_cons_iff] at h
+    rw [idRun_predM_cons]
+    by_cases h₁ : k ≤ k'
+    · simp only [h₁, ↓reduceIte]
+      exact (pred?_eq_none_iff.2 fun q hq =>
+        (List.mem_cons.1 hq).elim (· ▸ h₁) fun hq => h₁.trans (h.1 q hq).le).symm
+    · simp only [h₁, ↓reduceIte, pred?_cons, lt_of_not_ge h₁, ih h.2]
+
+/-- The pure successor scan is `succ?`, on any list. -/
+theorem idRun_succM (k : α) (l : List (α × β)) : Id.run (succM leI k l) = succ? k l := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    obtain ⟨k', v⟩ := p
+    by_cases h₁ : k' ≤ k <;> simp [idRun_succM_cons, succ?_cons, ih, h₁, lt_of_not_ge]
+
+/-- On a sorted list whose keys are all at least `lo`, restriction to `[lo, hi]` is the prefix of
+keys up to `hi`. -/
+theorem range_eq_takeWhile (h : l.IsSortedAssoc) (hlo : ∀ p ∈ l, lo ≤ p.1) :
+    range lo hi l = l.takeWhile fun p => decide (p.1 ≤ hi) := by
+  calc
+    range lo hi l = l.filter (fun p => decide (p.1 ≤ hi)) :=
+      List.filter_congr fun p hp => by simp [hlo p hp]
+    _ = _ := (h.pairwise.imp fun hab hb =>
+      decide_eq_true_eq.mpr (hab.le.trans (decide_eq_true_eq.mp hb))).filter_eq_takeWhile
+
+/-- On a sorted list the pure range scan is `range`. -/
+theorem idRun_rangeM (h : l.IsSortedAssoc) (lo hi : α) :
+    Id.run (rangeM leI lo hi l) = range lo hi l := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    have hs := List.isSortedAssoc_cons_iff.1 h
+    rw [idRun_rangeM_cons]
+    by_cases h₁ : lo ≤ p.1
+    · simp only [h₁, ↓reduceIte, idRun_takeUpToM]
+      exact (range_eq_takeWhile h fun q hq =>
+        (List.mem_cons.1 hq).elim (· ▸ h₁) fun hq => h₁.trans (hs.1 q hq).le).symm
+    · simp only [h₁, ↓reduceIte, range_cons, false_and, ih hs.2]
+
+end Pure
+
+end Cslib.SortedAssoc
+
+end

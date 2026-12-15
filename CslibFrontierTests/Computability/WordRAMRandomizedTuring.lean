@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing
+import CslibFrontier.Computability.WordRAM.NativeDegree
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -96,7 +97,7 @@ private theorem mod3Prog_bnd_le (n : ℕ) (aux : List Bool) :
 
 private theorem dyadicCoinProg_dyadic :
     RandDyadicBounds 2 (sampleProg 1) (State.init []) 3 := by
-  refine RandDyadicBounds.of_queriesSatisfy_eq isDyadicBound_one ?_
+  refine RandDyadicBounds.of_queriesSatisfy_eq isDyadicDraw_one ?_
   rw [runRand_sampleProg_eq (by simp [Fits])]
   dsimp only [ProbComp.unifFin]
   exact (OracleComp.QueriesSatisfy.query (p := fun x => x = 1) rfl).bind fun _ => .pure _

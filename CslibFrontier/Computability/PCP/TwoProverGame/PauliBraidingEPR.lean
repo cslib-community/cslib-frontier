@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDefect
 public import CslibFrontier.Foundations.Quantum.PauliEPR
 import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
-import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import Mathlib.LinearAlgebra.Matrix.Bilinear
@@ -190,14 +189,15 @@ private theorem expect_norm_compressed_action_sub_sq_le
   simp_rw [hsplit]
   split_ifs with hexact
   · have hzero (x : F) : after x = 0 := by simp [after, he hexact x]
-    simpa only [hzero, add_zero, norm_toLp_mulVec_of_conjTranspose_mul_self hD] using hb
+    simpa only [hzero, add_zero,
+      Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self hD] using hb
   · have hi' : (𝔼 x, ‖after x‖ ^ 2) ≤ ξ :=
       (expect_congr rfl fun x _ => norm_toLp_mulVec_sq_eq _ (WithLp.toLp 2 (E *ᵥ ψ.ofLp))).le.trans
         (hi hexact)
     have ht (x : F) : ‖WithLp.toLp 2 (D *ᵥ (before x).ofLp) + after x‖ ^ 2 ≤
         2 * (‖before x‖ ^ 2 + ‖after x‖ ^ 2) := by
       have hs := norm_add_le (WithLp.toLp 2 (D *ᵥ (before x).ofLp) : EuclideanSpace ℂ K) (after x)
-      rw [norm_toLp_mulVec_of_conjTranspose_mul_self hD] at hs
+      rw [Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self hD] at hs
       have hsq := pow_le_pow_left₀ (norm_nonneg _) hs 2
       nlinarith only [hsq, sq_nonneg (‖before x‖ - ‖after x‖)]
     refine (expect_le_expect fun x _ => ht x).trans ?_
@@ -265,7 +265,8 @@ theorem norm_sub_extractedEprProjection_sq_le
   have hT : Tᴴ * T = 1 := isometry_kronecker hA.isometry hB.isometry
   let ψ' : EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L) :=
     WithLp.toLp 2 (T *ᵥ ψ.ofLp)
-  have hψ' : ‖ψ'‖ = 1 := (norm_toLp_mulVec_of_conjTranspose_mul_self hT ψ).trans hψ
+  have hψ' : ‖ψ'‖ = 1 :=
+    (Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self hT ψ).trans hψ
   let ρ := AlgState.vector ψ' hψ'
   let e := extractedRegisterEmbedding (Q := Fin n → Bool) (J := J) (K := L)
   let σ := ρ.comap e (OrderHomClass.mono _)
@@ -299,8 +300,9 @@ theorem norm_sub_extractedEprProjection_sq_le
     change ‖(WithLp.toLp 2 (D *ᵥ (T *ᵥ ψ.ofLp)) :
       EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L))‖ ^ 2 = _
     rw [mulVec_mulVec, hDC, ← mulVec_mulVec]
-    exact congrArg (· ^ 2) (norm_toLp_mulVec_of_conjTranspose_mul_self hT
-      (WithLp.toLp 2 (C *ᵥ ψ.ofLp)))
+    exact congrArg (· ^ 2)
+      (Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self hT
+        (WithLp.toLp 2 (C *ᵥ ψ.ofLp)))
   have hX := expect_le_expect (s := (univ : Finset (Fin n → Bool))) fun x _ => ht x
   have hZ := expect_le_expect (s := (univ : Finset (Fin n → Bool))) fun x _ => (htZ x).le
   rw [← mul_expect, expect_add_distrib, expect_add_distrib] at hX

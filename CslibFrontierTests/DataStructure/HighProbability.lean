@@ -302,6 +302,219 @@ example (ops : List PUnit) (hv : unitSpec.ValidHistory PUnit.unit ops) :
     rw [hfp, h1]
   exact hhalf.trans hprob
 
+/-! ## 1b. Module-boundary `mapSimulates`, `toStandard`, and `toHighProb` transparency -/
+
+/-- Across the `module` boundary, `mapSimulates` and `toStandard` expose all structural fields
+and derived bounds definitionally (`rfl`) as well as via `simp`. -/
+example {B B' : Basis} {r_ds k_init w base : ℕ}
+    {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (φ : B.Simulates B') (C : HighProbStateTransitionImpl P D w base params s₀) :
+    (C.mapSimulates φ).Seed = C.Seed ∧
+    (C.mapSimulates φ).seedLaw = C.seedLaw ∧
+    (C.mapSimulates φ).seedSlack = C.seedSlack ∧
+    (C.mapSimulates φ).space = C.space ∧
+    (C.mapSimulates φ).spanTime = C.spanTime ∧
+    (C.mapSimulates φ).setupTime = C.setupTime ∧
+    (C.mapSimulates φ).setupRandCalls = C.setupRandCalls ∧
+    (C.mapSimulates φ).worstCaseTime = C.worstCaseTime ∧
+    (C.mapSimulates φ).failureProb = C.failureProb ∧
+    (C.mapSimulates φ).Ghost = C.Ghost ∧
+    (C.mapSimulates φ).ghostInit = C.ghostInit ∧
+    (C.mapSimulates φ).ghostStep = C.ghostStep ∧
+    (C.mapSimulates φ).ghostRep = C.ghostRep ∧
+    (C.mapSimulates φ).encode = C.encode ∧
+    (C.mapSimulates φ).argMatch = C.argMatch ∧
+    (C.mapSimulates φ).decode = C.decode ∧
+    (C.mapSimulates φ).singleState = C.singleState ∧
+    (C.mapSimulates φ).rep = C.rep ∧
+    (C.mapSimulates φ).ghostRun = C.ghostRun ∧
+    (C.mapSimulates φ).initTime = C.initTime ∧
+    (C.mapSimulates φ).initClearTime = C.initClearTime ∧
+    (C.mapSimulates φ).prepare = C.prepare :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl⟩
+
+example {r_ds k_init w base : ℕ}
+    {P : SubroutineCode .exact r_ds k_init} {D : StateTransitionSpec}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (C : HighProbStateTransitionImpl P D w base params s₀)
+    (g : C.Ghost) (θ : C.Seed) (s : D.State) (x : Data r_ds) :
+    C.toStandard.space = C.space ∧
+    C.toStandard.spanTime = C.spanTime ∧
+    C.toStandard.setupTime = C.setupTime ∧
+    C.toStandard.setupRandCalls = C.setupRandCalls ∧
+    C.toStandard.worstCaseTime = C.worstCaseTime ∧
+    C.toStandard.failureProb = C.failureProb ∧
+    C.toStandard.initTime = C.initTime ∧
+    C.toStandard.initClearTime = C.initClearTime ∧
+    C.toStandard.decode = C.decode ∧
+    (C.toStandard.rep θ s x ↔ C.rep θ s x) ∧
+    (C.toStandard.ghostRep g θ s x ↔ C.ghostRep g θ s x) ∧
+    C.toStandard.prepare = C.prepare := by
+  simp
+
+/-- End-to-end `seq_whp_ofFn` exercise directly on the `.toStandard` certificate
+`fastSlowImplStandard` (impossible when `mapSimulates` is `module`-opaque). -/
+example :
+    let C := fastSlowImplStandard 4 0 (by decide)
+    ∃ (ν₀ : PMF (Unit × Data 5)) (τ_final : PMF (WhpSeqOutcome Unit unitSpec 5)),
+      RandHaltsWithin 4 (fastSlowSubroutine.toStandard.initFresh.program 3)
+        ⟨0, Data.init []⟩ 4 ∧
+      C.ExecWhpSteps 3 [PUnit.unit]
+        (ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, PUnit.unit, p.2⟩) τ_final ∧
+      (2 : ℝ≥0∞)⁻¹ ≤
+        τ_final.toOuterMeasure
+          {tr | tr.maxSteps ≤ 3 ∧ tr.transcript = [⟨PUnit.unit, PUnit.unit⟩]} := by
+  intro C
+  have hx : (Data.init [] : Data 5).Bounded 4 := Data.Bounded.init (by simp [InputFits])
+  have hz : ∀ a ∈ (Block.mk 0 C.space).footprint, (Data.init [] : Data 5).mem a = 0 := by
+    simp [C, fastSlowImplStandard, fastSlowImpl, Block.footprint]
+  obtain ⟨ν₀, τ_final, ⟨hhalts, _, _⟩, hex, _, _, hsucc⟩ :=
+    C.seq_whp_ofFn 3 [PUnit.unit] hx (by simp [Data.init]) (fun j => Fin.elim0 j) hz
+      ⟨trivial, trivial⟩
+  refine ⟨ν₀, τ_final, hhalts, hex, ?_⟩
+  have hhalf : (2 : ℝ≥0∞)⁻¹ ≤ 1 - ((1 : ℕ) : ℝ≥0∞) * C.failureProb := by
+    have hfp : C.failureProb = (2 : ℝ≥0∞)⁻¹ := rfl
+    have h1 : (1 : ℝ≥0∞) - (2 : ℝ≥0∞)⁻¹ = (2 : ℝ≥0∞)⁻¹ :=
+      ENNReal.sub_eq_of_eq_add (by simp)
+        (by simpa [div_eq_mul_inv] using (ENNReal.add_halves 1).symm)
+    rw [hfp, Nat.cast_one, one_mul, h1]
+  exact hhalf.trans hsucc
+
+/-- Across the `module` boundary, `StateTransitionImpl.toHighProb` exposes all structural fields
+definitionally (`rfl`) and simplifies `rep`, `ghostRun`, `initTime`, `initClearTime`, and
+`prepare` via `simp`. -/
+example {B : Basis} {r_ds k_init w base : ℕ}
+    {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime)
+    (θ : Unit) (s : D.State) (x : Data r_ds) (ops : List D.Op) :
+    let H := C.toHighProb worstCaseTime hpot hcharge
+    H.Seed = Unit ∧
+    H.seedLaw = PMF.pure () ∧
+    H.seedSlack = 1 ∧
+    H.space = C.space ∧
+    H.spanTime = C.spanTime ∧
+    H.setupTime = C.setupTime ∧
+    H.setupRandCalls = 0 ∧
+    H.worstCaseTime = worstCaseTime ∧
+    H.failureProb = 0 ∧
+    H.Ghost = Unit ∧
+    H.ghostInit = () ∧
+    H.encode = C.encode ∧
+    H.argMatch = C.argMatch ∧
+    H.decode = C.decode ∧
+    H.initTime = C.initTime ∧
+    H.initClearTime = C.initTime + (4 * C.space + 6) ∧
+    H.prepare = P.prepare C.encode ∧
+    (H.rep θ s x ↔ C.rep s x) ∧
+    H.ghostRun () ops = () := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    by simp, WordRAM.StateTransitionImpl.toHighProb_ghostRun C worstCaseTime hpot hcharge () ops⟩
+
+example {B : Basis} {r_ds k_init w base : ℕ}
+    {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime)
+    (θ : Unit) (s : D.State) (x : Data r_ds) :
+    (C.toHighProb worstCaseTime hpot hcharge).seedSlack = 1 ∧
+    (C.toHighProb worstCaseTime hpot hcharge).space = C.space ∧
+    (C.toHighProb worstCaseTime hpot hcharge).spanTime = C.spanTime ∧
+    (C.toHighProb worstCaseTime hpot hcharge).setupTime = C.setupTime ∧
+    (C.toHighProb worstCaseTime hpot hcharge).setupRandCalls = 0 ∧
+    (C.toHighProb worstCaseTime hpot hcharge).worstCaseTime = worstCaseTime ∧
+    (C.toHighProb worstCaseTime hpot hcharge).failureProb = 0 ∧
+    (C.toHighProb worstCaseTime hpot hcharge).encode = C.encode ∧
+    (C.toHighProb worstCaseTime hpot hcharge).argMatch = C.argMatch ∧
+    (C.toHighProb worstCaseTime hpot hcharge).decode = C.decode ∧
+    (C.toHighProb worstCaseTime hpot hcharge).initTime = C.initTime ∧
+    (C.toHighProb worstCaseTime hpot hcharge).initClearTime =
+      C.initTime + (4 * C.space + 6) ∧
+    (C.toHighProb worstCaseTime hpot hcharge).prepare = P.prepare C.encode ∧
+    ((C.toHighProb worstCaseTime hpot hcharge).rep θ s x ↔ C.rep s x) := by
+  simp
+
+/-- Minimal deterministic subroutine code for testing `StateTransitionImpl.toHighProb`. -/
+def detUnitSubroutine : SubroutineCode .exact 5 0 where
+  allocSpan := .op (.copy 0 1)
+  initSetup := .skip
+  code := .op (.copy 3 3)
+  baseReg := 0
+  frontierReg := 1
+  zeroReg := 2
+  oneReg := 4
+  curReg := 3
+  incCur := Op.exactBin .add 3 3 4
+  initParams := Fin.elim0
+  input := fun _ => false
+  output := 3
+
+/-- Concrete unamortized (`potential = 0`) deterministic `StateTransitionImpl` for `unitSpec`. -/
+def detUnitImpl (w base : ℕ) :
+    WordRAM.StateTransitionImpl detUnitSubroutine unitSpec w base Fin.elim0 PUnit.unit :=
+  WordRAM.StateTransitionImpl.ofFn
+    (space := 0)
+    (spanTime := 1)
+    (setupTime := 0)
+    (initPotential := 0)
+    (charge := fun _ _ => 1)
+    (rep := fun _ x => x.Bounded w ∧ x.regs 0 = base)
+    (potential := fun _ => 0)
+    (encode := fun _ _ => 0)
+    (argMatch := fun _ _ => True)
+    (decode := fun _ _ => some PUnit.unit)
+    (bounded := fun h => h.1)
+    (arguments_fit := fun _ _ _ _ => fits_zero w)
+    (encode_matches := fun _ _ => trivial)
+    (rep_supported := fun hreg _ hb' hrep => ⟨hb', by rw [hreg 0 rfl, hrep.2]⟩)
+    (potential_supported := fun _ _ _ => rfl)
+    (clear_nodup := by decide)
+    (params_not_clear := fun j => Fin.elim0 j)
+    (incCur_eval := fun {x} h1 hfit => by
+      change Data.put w x 3 (x.regs 3 + x.regs 4) =
+        some (x.set detUnitSubroutine.curReg (x.regs detUnitSubroutine.curReg + 1))
+      change x.regs 4 = 1 at h1
+      rw [h1]
+      exact Data.put_of_fits hfit)
+    (span_exec := fun _ hfr _ =>
+      ⟨_, ExecWithin.copy, rfl,
+        by simpa [detUnitSubroutine, Data.set] using hfr,
+        by simpa [detUnitSubroutine, Data.set] using hfr,
+        fun j => Fin.elim0 j⟩)
+    (setup_exec := fun {x₁} hx₁ hb₁ hfr₁ _ _ =>
+      ⟨x₁, Program.ExecWithin.skip, hfr₁, ⟨hx₁, hb₁⟩, le_rfl, Modifies.refl _ _⟩)
+    (step_exec := fun _ hrep _ _ =>
+      ⟨_, 1, Exec.copy_self, rfl, hrep, Modifies.refl _ _, le_rfl⟩)
+
+/-- End-to-end exercise composing `StateTransitionImpl.toHighProb` and `.toStandard` on
+`detUnitImpl`: recovers exact `failureProb = 0` and probability `1` halting within `1` body step. -/
+example :
+    let H := ((detUnitImpl 4 0).toHighProb 1 (fun _ => rfl) (fun _ => le_rfl)).toStandard
+    ∃ (ν₀ : PMF (Unit × Data 5)) (τ_final : PMF (WhpSeqOutcome Unit unitSpec 5)),
+      RandHaltsWithin 4 (detUnitSubroutine.toStandard.initFresh.program 3)
+        ⟨0, Data.init []⟩ 2 ∧
+      H.ExecWhpSteps 3 [PUnit.unit]
+        (ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, PUnit.unit, p.2⟩) τ_final ∧
+      1 ≤
+        τ_final.toOuterMeasure
+          {tr | tr.maxSteps ≤ 1 ∧ tr.transcript = [⟨PUnit.unit, PUnit.unit⟩]} := by
+  intro H
+  have hx : (Data.init [] : Data 5).Bounded 4 := Data.Bounded.init (by simp [InputFits])
+  have hz : ∀ a ∈ (Block.mk 0 H.space).footprint, (Data.init [] : Data 5).mem a = 0 := by
+    simp [H, detUnitImpl, Block.footprint]
+  obtain ⟨ν₀, τ_final, ⟨hhalts, _, _⟩, hex, _, _, hsucc⟩ :=
+    H.seq_whp_ofFn 3 [PUnit.unit] hx (by simp [Data.init]) (fun j => Fin.elim0 j) hz
+      ⟨trivial, trivial⟩
+  refine ⟨ν₀, τ_final, hhalts, hex, ?_⟩
+  have hone : (1 : ℝ≥0∞) ≤ 1 - ((1 : ℕ) : ℝ≥0∞) * H.failureProb := by
+    simp [H, detUnitImpl]
+  exact hone.trans hsucc
+
 /-! ## 2. Negative `.halt` / 1-instruction no-op sanity checks -/
 
 /-- **Negative sanity check 1 (`no_noop_highProbImpl_dictionary`):**

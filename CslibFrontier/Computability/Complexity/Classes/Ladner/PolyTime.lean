@@ -379,7 +379,8 @@ theorem assignment_append_replicate (φ : CNF ℕ) (w : List Bool) (k : ℕ) :
 
 /-- `Cslib.Complexity.Ladner.verifier` verifies Ladner's language with certificates as long as the
 word. -/
-theorem isVerifier : IsVerifier encBits Polynomial.X verifier SATH := by
+theorem isVerifier : ∀ a, a ∈ SATH ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encBits a).length ∧ verifier (a, w) = true := by
   intro y
   simp only [Polynomial.eval_X, encBits_apply, verifier]
   constructor
@@ -402,7 +403,7 @@ theorem isVerifier : IsVerifier encBits Polynomial.X verifier SATH := by
 
 /-- **Ladner's language is in `NP`**, with the verifier evaluating the padded formula. -/
 theorem SATH_mem_NP : SATH ∈ NP encBits :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-! ### Machines deciding problems in `P` -/
 

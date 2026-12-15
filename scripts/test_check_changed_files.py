@@ -50,8 +50,8 @@ ILEANS = {
 
 class DocNameTests(unittest.TestCase):
     def check(self, text: str, ileans: dict = ILEANS) -> list[str]:
-        syntax = c.syntax_names('syntax (name := demoTactic) "demo_tactic" : tactic\n')
-        return c.unresolved_doc_names("CslibFrontier/Demo.lean", text, c.known_names(ileans), syntax)
+        return c.unresolved_doc_names("CslibFrontier/Demo.lean", text, c.known_names(ileans),
+                                      lambda: {"demo_tactic"})
 
     def test_listed_names_resolve(self) -> None:
         self.assertEqual(self.check(MODULE + "-/\n"), [])
@@ -171,20 +171,22 @@ Mentions `Ignored.name` in prose.
         for name in ("Qᶜ", "foo_*", "a ≤ b", "1x", "λ"):
             self.assertFalse(c.NAME.fullmatch(name), name)
 
-    def test_ileans_load_only_when_a_listed_name_needs_them(self) -> None:
+    def test_doc_names_load_outputs_then_scan_for_syntax_only_as_needed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             (root / "CslibFrontier").mkdir()
-            (root / "CslibFrontier/Plain.lean").write_text("/-! # No lists -/\n")
-            (root / "CslibFrontier/Demo.lean").write_text(MODULE + "-/\n")
-
-            def unavailable() -> dict:
-                raise AssertionError("loaded build outputs")
-            self.assertEqual(c.check_doc_names(root, ["CslibFrontier/Plain.lean"], unavailable), [])
-            errors = c.check_doc_names(root, ["CslibFrontier/Demo.lean"], lambda: ILEANS)
-            self.assertEqual(errors, ["CslibFrontier/Demo.lean:11: `demo_tactic` is listed in a "
-                                      "\"Main …\" section of the module docstring but names no "
-                                      "declaration"])
+            rel = "CslibFrontier/Demo.lean"
+            (root / rel).write_text("/-! # No lists -/\n")
+            self.assertFalse(c.check_doc_names(root, [rel], mock.Mock(side_effect=AssertionError)))
+            (root / rel).write_text(MODULE.replace("demo_tactic", "simp") + "-/\n")
+            with mock.patch.object(c, "syntax_names", side_effect=AssertionError):
+                self.assertEqual(c.check_doc_names(root, [rel], lambda: ILEANS), [])
+            (root / rel).write_text(MODULE + "-/\n")
+            self.assertEqual(c.check_doc_names(root, [rel], lambda: ILEANS), [
+                f'{rel}:11: `demo_tactic` is listed in a "Main …" section of the module '
+                'docstring but names no declaration'])
+            (root / "CslibFrontier/Tac.lean").write_text('syntax "demo_tactic" : tactic\n')
+            self.assertEqual(c.check_doc_names(root, [rel], lambda: ILEANS), [])
 
 
 class RestatementTests(unittest.TestCase):
@@ -626,10 +628,10 @@ class ChangedFileTests(unittest.TestCase):
                 self.assertIn("-- upstream: local-only (tests)", err)
         (self.root / "CslibFrontierTests/BadMarker.lean").unlink()
 
-        # Valid `module` + `local-only (<reason>)` under both test roots passes.
+        # Valid `module` + `local-only (<reason>)` under nested test subdirectories passes.
         self.write("CslibFrontierTests/Good.lean",
                    "module\n-- upstream: local-only (tests)\n\nexample : True := trivial\n")
-        self.write("CslibFrontierKiCadTests/Good.lean",
+        self.write("CslibFrontierTests/KiCad/Good.lean",
                    "module\n-- upstream: local-only (kicad tests)\n\nexample : True := trivial\n")
         self.assertEqual(self.run_main("--source-only"), (0, ""))
 

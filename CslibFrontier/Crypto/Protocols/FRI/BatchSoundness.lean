@@ -253,12 +253,7 @@ theorem friSmoothBatchGoodStep_nil_iff [DecidableEq F] (params : FRISmoothParams
       ∀ c' ∈ params.initialCode,
         (Finset.univ.filter fun s : Fin (2 ^ params.d) =>
           stmt.eval c.batchCoeffs s = c' s).card ≤ B := by
-  simp only [friSmoothBatchGoodStep, List.length_nil, Nat.zero_le, ↓reduceIte, List.nil_append,
-    friSmoothBatchDoomed, friBatchTailTranscript_nil, friSmoothDoomed, ↓reduceDIte,
-    friSmoothCommitDoomed, friSmoothTargetWord, friSmoothPreWeight, restrictOracle,
-    FRISmoothParams.domainSize, friCumLog_zero, Nat.sub_zero, Fin.eta, Finset.sum_const,
-    smul_eq_mul, mul_one, FRISmoothParams.initialCode]
-  rfl
+  simp [friSmoothBatchGoodStep, friSmoothBatchDoomed]
 
 /-- On any non-empty prefix `(π₀, c₀) :: rest`, `friSmoothBatchGoodStep` reduces unconditionally to
 single-word `friSmoothGoodStep` on `stmt.eval c₀.batchCoeffs` and `friBatchTailTranscript rest`. -/
@@ -518,8 +513,7 @@ private theorem smoothBatchRound0Escape_of_real_density [Fintype F] [DecidableEq
   have he_lt := lt_two_pow_of_not_mem_friBatchProximityLang hnot
   have hα := cosetEval_injective params.hg params.hω (Nat.zero_le params.d)
   have hk_le_n : params.dim 0 ≤ Fintype.card (Fin (2 ^ params.d)) := by
-    simpa only [Fintype.card_fin, FRISmoothParams.domainSize, FRISmoothParams.cumLog,
-      friCumLog_zero, Nat.sub_zero] using params.dim_le_domainSize (Nat.zero_le params.m)
+    simpa [params.domainSize_zero] using params.dim_le_domainSize (Nat.zero_le params.m)
   set S : Set (Fin t → F) := {x | ∃ c ∈ params.initialCode,
     2 ^ params.d - e - 1 <
       (Finset.univ.filter fun s : Fin (2 ^ params.d) => stmt.eval x s = c s).card}
@@ -624,9 +618,8 @@ theorem smoothBatchRound0GapBound_of_johnson [Fintype F] [DecidableEq F]
       1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
         Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ))) :
     SmoothBatchRound0GapBound params t e (friSmoothBatchJohnsonRound0Bound params mJ) := by
-  have hk₀_le_n₀ : params.dim 0 ≤ 2 ^ params.d := by
-    simpa only [FRISmoothParams.domainSize, FRISmoothParams.cumLog, friCumLog_zero, Nat.sub_zero]
-      using params.dim_le_domainSize (Nat.zero_le params.m)
+  have hk₀_le_n₀ : params.dim 0 ≤ 2 ^ params.d :=
+    params.domainSize_zero ▸ params.dim_le_domainSize (Nat.zero_le params.m)
   obtain ⟨hk_sub, hinterp, hroot, hjb⟩ := ProximityGap.johnson_line_params_bound
     (params.one_le_dim 0) hk₀_le_n₀ hmJ (by simpa only [Nat.cast_pow, Nat.cast_ofNat] using he)
   have hd : (0 : ℝ) < params.dim 0 := Nat.cast_pos.mpr (params.one_le_dim 0)

@@ -128,7 +128,9 @@ def verifier (k : ℕ) (x : Graph × List Bool) : Bool :=
 /-- `KColoring.verifier k` verifies `KColoring k` with certificates of `k` bits per symbol of the
 encoded graph. -/
 theorem isVerifier (k : ℕ) :
-    IsVerifier encGraph (Polynomial.C k * Polynomial.X) (verifier k) (KColoring k) := by
+    ∀ a, a ∈ KColoring k ↔
+      ∃ w : List Bool, w.length = (Polynomial.C k * Polynomial.X).eval (encGraph a).length ∧
+      (verifier k) (a, w) = true := by
   intro G
   simp only [mem_KColoring_iff, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
     verifier, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true',
@@ -183,7 +185,7 @@ theorem computableInPolyTime_verifier (k : ℕ) :
 
 /-- `KColoring k` belongs to `NP`. -/
 theorem mem_NP (k : ℕ) : KColoring k ∈ NP encGraph :=
-  ⟨_, verifier k, (computableInPolyTime_verifier k), isVerifier k⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier k, (computableInPolyTime_verifier k), isVerifier k⟩
 
 end KColoring
 
@@ -708,6 +710,35 @@ theorem computableInPolyTime_toKColoring (m : ℕ) :
     ComputableInPolyTime (toKColoring m) encCNF encGraph := by
   have _ : ComputableInPolyTime universalVertex encUnary encNat := by polytime [universalVertex]
   polytime [toKColoring, kColoringEdges]
+
+/-- On formulas with clauses of at most `k` literals, the `(m + 3)`-coloring gadget graph has at
+most `(2 * m + 1) * ((24 * k + 12) * φ.length + 9) + 3 * m * m` vertices and edges in total,
+counted as listed. -/
+theorem length_toKColoring_le {k : ℕ} (m : ℕ) {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k) :
+    (toKColoring m φ).vertices.length + (toKColoring m φ).edges.length ≤
+      (2 * m + 1) * ((24 * k + 12) * φ.length + 9) + 3 * m * m := by
+  have hpair (l : List (ℕ × ℕ)) : (l.flatMap fun e => [e.1, e.2]).length = 2 * l.length := by
+    simp only [List.length_flatMap, List.length_cons, List.length_nil, Nat.zero_add, Nat.reduceAdd,
+      List.map_const', List.sum_replicate, smul_eq_mul]
+    ring
+  have h3 := length_toThreeColoring_le hφ
+  have hE3 : 3 * (coloringEdges φ).length ≤ (24 * k + 12) * φ.length + 9 := by
+    simp only [toThreeColoring, hpair] at h3
+    omega
+  have hU : ((List.range m).flatMap fun r =>
+      ((coloringEdges φ).flatMap fun e => [e.1, e.2]).map (fun v => (universalVertex r, v)) ++
+        (List.range r).map fun r' => (universalVertex r, universalVertex r')).length ≤
+      m * (2 * (coloringEdges φ).length + m) := by
+    simpa only [List.length_range] using List.length_flatMap_le (l := List.range m)
+      (k := 2 * (coloringEdges φ).length + m) fun r hr => by
+      have hr' : r < m := List.mem_range.1 hr
+      simp only [List.length_append, List.length_map, List.length_range, hpair]
+      omega
+  have hEk : (kColoringEdges m φ).length ≤ (2 * m + 1) * (coloringEdges φ).length + m * m := by
+    simp only [kColoringEdges, List.length_append]
+    nlinarith
+  simp only [toKColoring, hpair]
+  nlinarith
 
 end SAT
 

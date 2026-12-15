@@ -1248,8 +1248,8 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
   have hperm_bound : ∀ v ∈ perm, v < ws.length := fun v hv =>
     List.mem_range.mp (hperm_range.subset hv)
   have hperm_nodup : perm.Nodup := hperm_range.nodup_iff.mpr List.nodup_range
-  have hyS_ws : Block.HoldsList 1 ws yS.mem := by
-    ram_keep Block.holdsList_init (r := 23) ws using hmodS
+  have hyS_ws : Block.HoldsList 1 ws yS.mem :=
+    (Block.holdsList_init (r := 23) ws).frame fun a _ _ => by mem_frame
   let sws : List ℕ := perm.map (ws.getD · 0)
   have hsws_len : sws.length = ws.length := by simp [sws, hperm_len]
   have hsws_sum : sws.sum = ws.sum := by

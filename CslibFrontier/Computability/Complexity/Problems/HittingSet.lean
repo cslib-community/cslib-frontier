@@ -164,7 +164,9 @@ def verifier : HittingSetInstance × List Bool → Bool :=
 
 /-- `HittingSet.verifier` verifies `HittingSet` with certificates as long as the encoded
 instance. -/
-theorem isVerifier : IsVerifier encHittingSet Polynomial.X verifier HittingSet := by
+theorem isVerifier : ∀ a, a ∈ HittingSet ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encHittingSet a).length ∧
+    verifier (a, w) = true := by
   have hset : HittingSet = {x | ∃ H : Finset ℕ, (∀ u ∈ H, u ∈ x.system.ground) ∧
       H.card ≤ x.k ∧ ∀ S ∈ x.system.sets, ∃ u ∈ H, u ∈ S} :=
     Set.ext fun x => mem_HittingSet_iff x
@@ -186,7 +188,7 @@ theorem computableInPolyTime_verifier :
 /-- `HittingSet` belongs to `NP`: the certificate selects ground elements, and the verifier checks
 their number and `isHitting`. -/
 theorem mem_NP : HittingSet ∈ NP encHittingSet :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HittingSet
 
@@ -234,6 +236,24 @@ theorem computableInPolyTime_toHittingSet :
   -- `fun_prop` has no rule for `toFinset.card`, but has one for `distinctVertices.length`.
   simp_rw [← Graph.length_distinctVertices]
   fun_prop
+
+/-- The hitting-set reduction preserves the ground size and emits at most one two-element subset
+per listed edge, or a single empty subset when the target exceeds the distinct vertex count. -/
+theorem length_toHittingSet_le (x : VertexCoverInstance) :
+    (toHittingSet x).system.ground.length + (toHittingSet x).system.sets.length +
+      ((toHittingSet x).system.sets.map List.length).sum ≤
+      x.graph.vertices.length + 3 * x.graph.edges.length + 1 := by
+  simp only [toHittingSet]
+  split_ifs
+  · have hE := length_properEdges_le x.graph
+    have hsum : (((properEdges x.graph).map fun e => [e.1, e.2]).map List.length).sum =
+        2 * (properEdges x.graph).length := by
+      simp only [List.map_map, Function.comp_def, List.length_cons, List.length_nil, Nat.zero_add,
+        Nat.reduceAdd, List.map_const', List.sum_replicate, smul_eq_mul]
+      ring
+    simp only [List.length_map, hsum]
+    omega
+  · simp
 
 end VertexCover
 

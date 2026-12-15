@@ -14,10 +14,8 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Pfaffian
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.QuadPTFMinimax
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuadratic
-import CslibFrontier.Foundations.LinearAlgebra.Pfaffian.Wick
-import Mathlib.Data.ZMod.Basic
-import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -38,6 +36,10 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
   from its transpose (`-6` vs `-35`).
 - `Matrix.QuadPTFMinimax`: concrete positive (`optQuadRatio = 1`, `minQuadSpecCorr = 1`) and
   negative (`¬ HasQuadPTF`) `QuadPTFCert` witnesses.
+- `Matrix.spikyRank`: negative boundary witnesses showing why `[NonAssocSemiring K]` and
+  `[Finite m]` are required for finite spiky decompositions (non-unital zero multiplication and
+  infinite block-diagonal Sylvester–Hadamard), plus an exact `M.spikyRank = 1` witness on
+  `Fin 2 × ℕ`.
 -/
 
 set_option linter.privateModule false
@@ -88,13 +90,24 @@ example :
     let B : _root_.Matrix (Fin 2) (Fin 2) ℤ := !![0, 1; -1, 0]
     partialTransposeRight (A ⊗ₖ B) (0, 1) (1, 0) = 2 ∧
     partialTransposeLeft (A ⊗ₖ B) (0, 1) (1, 0) = 0 ∧
+    partialTransposeLeft (A ⊗ₖ B) (1, 0) (0, 1) = 2 ∧
+    (A ⊗ₖ B)ᵀ (1, 0) (0, 1) = -2 ∧
     partialTransposeRight (A ⊗ₖ B) ≠ partialTransposeLeft (A ⊗ₖ B) ∧
+    partialTransposeRight (A ⊗ₖ B) ≠ (A ⊗ₖ B)ᵀ ∧
+    partialTransposeLeft (A ⊗ₖ B) ≠ (A ⊗ₖ B)ᵀ ∧
     (partialTransposeRight (A ⊗ₖ B)).trace = (A ⊗ₖ B).trace := by
   intro A B
-  refine ⟨by decide, by decide, ?_, partialTransposeRight_trace (A ⊗ₖ B)⟩
-  intro h
-  have h0 := congrFun (congrFun h (0, 1)) (1, 0)
-  exact absurd h0 (by decide)
+  refine ⟨by decide, by decide, by decide, by decide, ?_, ?_, ?_,
+    partialTransposeRight_trace (A ⊗ₖ B)⟩
+  · intro h
+    have h0 := congrFun (congrFun h (0, 1)) (1, 0)
+    exact absurd h0 (by decide)
+  · intro h
+    have h0 := congrFun (congrFun h (0, 1)) (1, 0)
+    exact absurd h0 (by decide)
+  · intro h
+    have h0 := congrFun (congrFun h (1, 0)) (0, 1)
+    exact absurd h0 (by decide)
 
 /-- A concrete symmetric `4 × 4` bipartite matrix preserves Hermiticity under both partial
 transposes while differing from its partial transposes on off-diagonal blocks. -/
@@ -118,7 +131,7 @@ end PartialTranspose
 
 section PfaffianAndWick
 
-open _root_.Matrix Cslib.Pfaffian
+open _root_.Matrix Cslib.ForMathlib.Matrix Cslib.Pfaffian
 
 private def alt4Int : _root_.Matrix (Fin (2 * 2)) (Fin (2 * 2)) ℤ :=
   _root_.Matrix.of fun i j =>
@@ -131,14 +144,14 @@ private def alt4Int : _root_.Matrix (Fin (2 * 2)) (Fin (2 * 2)) ℤ :=
     | 2, 3 => 13  | 3, 2 => -13
     | _, _ => 0
 
-private theorem pfaffian_alt4Int : alt4Int.pfaffian = 28 := by
+private theorem pfaffian_alt4Int : pfaffian alt4Int = 28 := by
   simp only [pfaffian, show List.finRange (2 * 2) = [0, 1, 2, 3] from rfl,
     wick_cons, contract_cons, contract_nil, wick_nil]
   decide
 
-example : alt4Int.pfaffian = 28 ∧ alt4Int.det = 784 ∧
-    (alt4Int.submatrix (Equiv.swap 0 1) (Equiv.swap 0 1)).pfaffian = -28 := by
-  have hpf : alt4Int.pfaffian = 28 := pfaffian_alt4Int
+example : pfaffian alt4Int = 28 ∧ alt4Int.det = 784 ∧
+    pfaffian (alt4Int.submatrix (Equiv.swap 0 1) (Equiv.swap 0 1)) = -28 := by
+  have hpf : pfaffian alt4Int = 28 := pfaffian_alt4Int
   have hskew : alt4Intᵀ = -alt4Int := by decide
   have hdiag : ∀ i : Fin (2 * 2), alt4Int i i = 0 := by decide
   have hsq := pfaffian_sq hskew hdiag
@@ -150,16 +163,16 @@ example : alt4Int.pfaffian = 28 ∧ alt4Int.det = 784 ∧
 private def alt4ZMod2 : _root_.Matrix (Fin (2 * 2)) (Fin (2 * 2)) (ZMod 2) :=
   alt4Int.map (Int.castRingHom (ZMod 2))
 
-example : alt4ZMod2.pfaffian = 0 ∧ alt4ZMod2.det = 0 ∧
-    (stdSkew (R := ZMod 2) 2).pfaffian = 1 ∧ (stdSkew (R := ZMod 2) 2).det = 1 := by
-  have hpf : alt4ZMod2.pfaffian = 0 := by
+example : pfaffian alt4ZMod2 = 0 ∧ alt4ZMod2.det = 0 ∧
+    pfaffian (stdSkew (R := ZMod 2) 2) = 1 ∧ (stdSkew (R := ZMod 2) 2).det = 1 := by
+  have hpf : pfaffian alt4ZMod2 = 0 := by
     rw [alt4ZMod2, pfaffian_map, pfaffian_alt4Int]
     decide
   have hskew : alt4ZMod2ᵀ = -alt4ZMod2 := by decide
   have hdiag : ∀ i : Fin (2 * 2), alt4ZMod2 i i = 0 := by decide
   have hsq := pfaffian_sq hskew hdiag
   rw [hpf] at hsq
-  have hstd_pf : (stdSkew (R := ZMod 2) 2).pfaffian = 1 := pfaffian_stdSkew 2
+  have hstd_pf : pfaffian (stdSkew (R := ZMod 2) 2) = 1 := pfaffian_stdSkew 2
   have hstd_sq := pfaffian_sq (stdSkew_transpose (R := ZMod 2) 2) (stdSkew_diag (R := ZMod 2) 2)
   rw [hstd_pf] at hstd_sq
   exact ⟨hpf, by simpa using hsq.symm, hstd_pf, by simpa using hstd_sq.symm⟩
@@ -169,9 +182,9 @@ example : alt4ZMod2.pfaffian = 0 ∧ alt4ZMod2.det = 0 ∧
 example :
     ((1 : _root_.Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2))ᵀ =
       -(1 : _root_.Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2))) ∧
-    (1 : _root_.Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)).pfaffian ^ 2 ≠
+    pfaffian (1 : _root_.Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)) ^ 2 ≠
       (1 : _root_.Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)).det := by
-  have hpf : (1 : _root_.Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)).pfaffian = 0 := by
+  have hpf : pfaffian (1 : _root_.Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)) = 0 := by
     simp only [pfaffian, show List.finRange (2 * 1) = [0, 1] from rfl, wick_pair]
     decide
   rw [hpf]
@@ -237,7 +250,7 @@ example :
     gf2Matrix.upperQuadratic.toQuadraticForm' ![0, 0, 1] = 1 := by
   refine ⟨by decide, by decide, isUpperTriangular_upperQuadratic gf2Matrix,
     toQuadraticForm'_upperQuadratic gf2Matrix, ?_, ?_⟩ <;>
-    · rw [toQuadraticForm'_apply]
+    · rw [Cslib.ForMathlib.Matrix.toQuadraticForm'_apply]
       decide
 
 /-- Uniqueness via `IsAlt` and via `toQuadraticForm'`. -/
@@ -256,7 +269,7 @@ example :
   refine ⟨by decide, ?_, ?_, by decide⟩
   · intro h
     have hv := DFunLike.congr_fun h ![0, 1, 1]
-    simp only [toQuadraticForm'_apply] at hv
+    simp only [Cslib.ForMathlib.Matrix.toQuadraticForm'_apply] at hv
     exact absurd hv (by decide)
   · intro hAlt
     exact absurd (eq_upperQuadratic_of_isUpperTriangular_of_isAlt (by decide) hAlt) (by decide)
@@ -377,8 +390,76 @@ example : ¬ HasQuadPTF (fun (_ : Bool) (_ : Fin 1) => (1 : ℝ)) id := by
   ext i j
   fin_cases i
   fin_cases j
-  simp [signedCorrMatrix, StdSimplex.weights_ofFintype, vecMulVec]
+  simp [signedCorrMatrix, _root_.Matrix.gramMatrix, StdSimplex.weights_ofFintype, vecMulVec]
 
 end QuadPTFMinimax
+
+/-! ### `Matrix.spikyRank` boundary witnesses -/
+
+section SpikyRank
+
+open Matrix
+
+/-- Negative boundary witness (non-unital scalars): with zero multiplication `a * b = 0` on `ℤ`,
+the nonzero `1 × 1` matrix `[[1]]` admits no finite spiky decomposition (explaining why
+`Matrix.spikyRank` requires `[NonAssocSemiring K]` rather than bare `[AddCommMonoid K] [Mul K]`). -/
+example :
+    let zeroMul : Mul ℤ := ⟨fun _ _ => 0⟩
+    let A : Matrix (Fin 1) (Fin 1) ℤ := Matrix.of fun _ _ => 1
+    A ≠ 0 ∧ ¬ ∃ (k : ℕ) (S : Fin k → SpikyMatrix (Fin 1) (Fin 1) ℤ),
+      (∑ t, @SpikyMatrix.toMatrix (Fin 1) (Fin 1) ℤ zeroMul _ (S t)) = A := by
+  intro zeroMul A
+  refine ⟨fun h => one_ne_zero (congrFun (congrFun h 0) 0), ?_⟩
+  rintro ⟨k, S, hS⟩
+  have hzero : ∀ t : Fin k, @SpikyMatrix.toMatrix (Fin 1) (Fin 1) ℤ zeroMul _ (S t) 0 0 = 0 :=
+    fun t => by
+      simp only [SpikyMatrix.toMatrix_apply]
+      split_ifs <;> rfl
+  have h0 := congrFun (congrFun hS 0) 0
+  rw [Matrix.sum_apply] at h0
+  simp only [hzero, Finset.sum_const_zero] at h0
+  exact one_ne_zero h0.symm
+
+/-- Negative boundary witness (infinite row index): the infinite block-diagonal Sylvester–Hadamard
+matrix over `ℚ` admits no finite spiky decomposition (explaining why `Matrix.spikyRank` requires
+`[Finite m]`). -/
+example :
+    ¬ ∃ (k : ℕ)
+      (S : Fin k → SpikyMatrix (Σ d : ℕ, Fin (2 ^ d)) (Σ d : ℕ, Fin (2 ^ d)) ℚ),
+      (∑ t, (S t).toMatrix) =
+        Matrix.of fun p q =>
+          if h : p.1 = q.1 then sylvesterHadamard ℚ p.1 p.2 (h ▸ q.2) else 0 := by
+  rintro ⟨k, S, hS⟩
+  let d := 6 * k + 1
+  let ι : Fin (2 ^ d) → (Σ r : ℕ, Fin (2 ^ r)) := fun i => ⟨d, i⟩
+  have hsub : (∑ t : Fin k, ((S t).submatrix ι ι).toMatrix) = sylvesterHadamard ℚ d := by
+    ext i j
+    have hij := congrFun (congrFun hS (ι i)) (ι j)
+    simpa only [Matrix.sum_apply, SpikyMatrix.toMatrix_submatrix, Matrix.submatrix_apply,
+      Matrix.of_apply, ι, ↓reduceDIte] using hij
+  have hle : (sylvesterHadamard ℚ d).spikyRank ≤ k :=
+    spikyRank_le_of_sum_eq (fun t => (S t).submatrix ι ι) hsub
+  have hge : d ≤ 6 * (sylvesterHadamard ℚ d).spikyRank := sylvesterHadamard_spikyRank_ge ℚ d
+  omega
+
+/-- Positive boundary witness (finite rows, infinite columns): the nonzero rank-1 spiky matrix
+`M i j = (i + 1) * (j + 1)` on `Fin 2 × ℕ` over `ℚ` has exact `M.spikyRank = 1` (distinguishing it
+from `0`). -/
+example :
+    (Matrix.of fun (i : Fin 2) (j : ℕ) => ((i.val + 1) * (j + 1) : ℚ)).spikyRank = 1 := by
+  let M : Matrix (Fin 2) ℕ ℚ := Matrix.of fun i j => ((i.val + 1) * (j + 1) : ℚ)
+  have hspiky : M.IsSpiky :=
+    ⟨⟨fun _ => 0, fun _ => 0, fun i => (i.val + 1 : ℚ), fun j => (j + 1 : ℚ)⟩, by
+      ext i j
+      simp [M, SpikyMatrix.toMatrix_apply]⟩
+  have hle : M.spikyRank ≤ 1 := spikyRank_le_one_of_isSpiky hspiky
+  have hne : M ≠ 0 := fun h => by
+    have h0 := congrFun (congrFun h 0) 0
+    simp [M] at h0
+  have hpos : 0 < M.spikyRank :=
+    Nat.pos_of_ne_zero fun hz => hne (spikyRank_eq_zero_iff.mp hz)
+  exact le_antisymm hle hpos
+
+end SpikyRank
 
 end CslibFrontierTests.Foundations.LinearAlgebra.MatrixBoundaries

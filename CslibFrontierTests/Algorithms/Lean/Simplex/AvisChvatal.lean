@@ -1,28 +1,25 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Algorithms.Lean.Simplex.AvisChvatal
+public import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
+import Mathlib.Algebra.Order.Ring.Rat
+import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete tests for the Avis–Chvátal lower bound
+# Concrete tests for the Avis–Chvátal and Klee–Minty simplex lower bounds
 
-Exercises `CslibFrontier.Algorithms.Lean.Simplex.AvisChvatal`:
-1. Unit-RHS Avis–Chvátal instances (`α = 1 / 3`, `β = 1`, `n = 1, 2, 3, 4, 5`) over `ℚ`: kernel
-   evaluation of `Dictionary.run` verifies the exact pivot counts
-   `2 * Nat.fib (n + 1) - 1 = 1, 3, 5, 9, 15` (`3`-dimensional full vertex trace, `4`- and
-   `5`-dimensional boundary fuel checks), optimum `1`, and `Dictionary.simplex`.
-2. Klee–Minty instances (`α = 10`, `β = 100`, `n = 1, 2, 5`) over `ℚ`: kernel evaluation confirms
-   `1, 3, 15` pivots under Bland's rule.
-3. Instantiations of `exists_run_avisChvatal_eq_outOfFuel_iff`,
-   `exists_run_kleeMinty_eq_outOfFuel_iff`, `isGreatest_avisChvatalGen`, `isGreatest_avisChvatal`,
-   `AvisChvatal.objConst_dict_lt_of_run`, `AvisChvatal.pairwise_distinct_bases_run`,
-   `two_pow_half_le_two_mul_fib_sub_one`, and `goldenRatio_pow_le_two_mul_fib_sub_one`.
+Exercises `CslibFrontier.Algorithms.Lean.Simplex.AvisChvatal` and `KleeMinty`:
+1. Unit-RHS Avis–Chvátal instances (`α = 1 / 3`, `β = 1`, `n = 1..5`) over `ℚ` under Bland's rule;
+2. Klee–Minty instances (`n = 1..5`) over `ℚ` under both Dantzig's rule (`2 ^ n - 1` pivots) and
+   Bland's rule (`2 * fib (n + 1) - 1` pivots);
+3. General theorem instantiations at `n = 10` and `n = 4`.
 -/
 
 public section
@@ -149,5 +146,40 @@ theorem witness_exponential_bounds_n10 :
     2 ^ (10 / 2) ≤ 2 * Nat.fib 11 - 1 ∧
       Real.goldenRatio ^ 10 ≤ ((2 * Nat.fib 11 - 1 : ℕ) : ℝ) :=
   ⟨two_pow_half_le_two_mul_fib_sub_one 10, goldenRatio_pow_le_two_mul_fib_sub_one (by norm_num)⟩
+
+/-! ### 4. Klee–Minty under Dantzig's rule vs. Bland's rule (`n = 3, 4`) -/
+
+/-- The slack dictionary of the `n`-dimensional Klee–Minty program over `ℚ`. -/
+@[expose] def km (n : ℕ) : Dictionary (Fin (n + n)) ℚ :=
+  slackDictionary (kleeMintyMatrix n) (kleeMintyRhs n) (kleeMintyObj n)
+
+example : kleeMintyMatrix 3 = !![(1 : ℚ), 0, 0; 20, 1, 0; 200, 20, 1] ∧
+    kleeMintyRhs 3 = ![(1 : ℚ), 100, 10000] ∧ kleeMintyObj 3 = ![(100 : ℚ), 10, 1] := by
+  decide +kernel
+
+example : (List.range 8).map (fun f => endpoint ((km 3).dantzigRun f)) =
+    [(false, {3, 4, 5}, 0), (false, {0, 4, 5}, 100), (false, {0, 1, 5}, 900),
+      (false, {1, 3, 5}, 1000), (false, {1, 2, 3}, 9000), (false, {0, 1, 2}, 9100),
+      (false, {0, 2, 4}, 9900), (true, {2, 3, 4}, 10000)] := by
+  decide +kernel
+
+example : endpoint ((km 4).dantzigRun 14) = (false, {0, 3, 5, 6}, 999000) ∧
+    endpoint ((km 4).dantzigRun 15) = (true, {3, 4, 5, 6}, 1000000) := by
+  decide +kernel
+
+example : IsGreatest ((kleeMintyObj 3 ⬝ᵥ ·) ''
+    {x | 0 ≤ x ∧ kleeMintyMatrix 3 *ᵥ x ≤ kleeMintyRhs 3}) (10000 : ℚ) := by
+  have := isGreatest_kleeMinty (K := ℚ) 2
+  rwa [show (100 : ℚ) ^ 2 = 10000 by norm_num] at this
+
+example : (List.range 6).map (fun f => endpoint ((km 3).run f)) =
+    [(false, {3, 4, 5}, 0), (false, {0, 4, 5}, 100), (false, {0, 1, 5}, 900),
+      (false, {0, 1, 2}, 9100), (false, {0, 2, 4}, 9900), (true, {2, 3, 4}, 10000)] := by
+  decide +kernel
+
+example : endpoint ((km 4).run 8) = (false, {0, 3, 5, 6}, 999000) ∧
+    endpoint ((km 4).run 9) = (true, {3, 4, 5, 6}, 1000000) ∧
+    endpoint (km 4).simplex = (true, {3, 4, 5, 6}, 1000000) := by
+  decide +kernel
 
 end CslibFrontierTests.Algorithms.Lean.Simplex.AvisChvatal

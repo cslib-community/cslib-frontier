@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
@@ -44,7 +43,10 @@ checks the signature before decrypting (`TagPKE.cca2_correct`). The main theorem
 `TagPKE.cca2Advantage_le` is a concrete intermediate step toward the cited theorem (#5293, #13172):
 it bounds the full two-phase IND-CCA2 advantage of any `BitCCA2Adversary` by the selective-tag CCA
 advantage of `TagPKE.cca2ToSelTag` plus the one-time strong forging probability of
-`TagPKE.cca2ToForger` in `Signature.Scheme.oneTimeSufCmaExperiment`.
+`TagPKE.cca2ToForger` in `Signature.Scheme.oneTimeSufCmaExperiment`. The word-level instantiation,
+certified uniform strict oracle-PPT reductions (`TagPKE.wordCca2ToSelTag`,
+`TagPKE.wordCca2ToForger`), and asymptotic `Encryption.INDCCA2` headline (`TagPKE.word_indcca2`)
+live in `CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word`.
 
 ## Main definitions
 
@@ -83,8 +85,11 @@ advantage of `TagPKE.cca2ToSelTag` plus the one-time strong forging probability 
   `Experiment`, specialized to one-bit messages (`Bool`). Both `SelTagAdversary` and
   `BitCCA2Adversary` make arbitrary adaptive `ProbOracleComp` decryption queries before and after
   the challenge.
-* `cca2ToSelTag` and `cca2ToForger` are concrete typed reductions with no `IsPPT` / efficiency
-  certificates (#5293, #13172), and no asymptotic family security theorem is stated.
+* `cca2ToSelTag` and `cca2ToForger` are concrete typed reductions without direct typed `IsPPT`
+  certificates; their certified uniform strict oracle-PPT word-level counterparts
+  (`wordCca2ToSelTag`, `wordCca2ToForger`) and the asymptotic `Encryption.INDCCA2` theorem
+  (`word_indcca2`) are formalized in `CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word`
+  (#5293, #13172).
 
 ## References
 
@@ -763,11 +768,13 @@ private theorem eval_cca2Game1 [DecidableEq Tag] [DecidableEq VK]
 /-- Concrete intermediate step toward the Canetti–Halevi–Katz / Kiltz tag-based IND-CCA2 theorem
 ([CanettiHaleviKatz2004], Section 3, Theorem 1, pp. 7–8 in IACR ePrint 2003/182; [Kiltz2006],
 Section 4.1, Theorem 4.1, p. 8 in the TCC 2006 full version; noted for lattice trapdoor encryption
-in [MicciancioPeikert2012], Section 6.3, p. 34, IACR ePrint 2011/501); this is not the full
-asymptotic cited theorem because `cca2ToSelTag` and `cca2ToForger` are concrete uncertified
-reductions without `IsPPT` certificates (#5293, #13172). For any two-phase bit-CCA2 adversary `A`
-and injective tag encoding `encodeVK`, the CHK IND-CCA2 advantage is at most the selective-tag CCA
-advantage of `cca2ToSelTag` plus the one-time strong forging probability of `cca2ToForger`. -/
+in [MicciancioPeikert2012], Section 6.3, p. 34, IACR ePrint 2011/501); this concrete per-instance
+step does not state the asymptotic cited theorem directly (see
+`CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word` for the certified word-level reductions
+`wordCca2ToSelTag` / `wordCca2ToForger` and asymptotic headline `word_indcca2`, #5293, #13172). For
+any two-phase bit-CCA2 adversary `A` and injective tag encoding `encodeVK`, the CHK IND-CCA2
+advantage is at most the selective-tag CCA advantage of `cca2ToSelTag` plus the one-time strong
+forging probability of `cca2ToForger`. -/
 theorem cca2Advantage_le [DecidableEq Tag] [DecidableEq VK] [DecidableEq Ct]
     [DecidableEq Sig] [Inhabited Sig]
     (S : TagPKE PK SK Tag Ct) {OTS : Signature.Scheme VK OTSK Ct Sig}

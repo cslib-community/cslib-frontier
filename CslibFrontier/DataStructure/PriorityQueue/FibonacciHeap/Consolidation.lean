@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
 import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Forest mathematics of Fibonacci-heap consolidation
@@ -802,8 +803,8 @@ theorem Detached.scatterChildren (hD : Detached n K s st m cs E) :
   · simp [detachState, hD.ne_min (hcs y (mem_forestNodes_iff.mpr ⟨T, hT, hy⟩))]
   · rw [List.nil_append, forestNodes_append]
     exact List.sublist_append_left _ _
-  · simp only [detachState, Function.update_of_ne (hD.ne_min (hcs y hy))]
-    exact (hD.inHeap y).1.mpr ((hD.dom y).mp (List.mem_cons_of_mem _ (hcs y hy)))
+  · update_simp [detachState, hD.ne_min (hcs y hy)] using
+      (hD.inHeap y).1.mpr ((hD.dom y).mp (List.mem_cons_of_mem _ (hcs y hy)))
   · by_cases hy : y = m
     · subst hy
       simp [detachState, hD.mark]
@@ -834,8 +835,8 @@ theorem Detached.scatterRoots (hD : Detached n K s st m cs E) {st₂ : RawState 
   · obtain ⟨R, hR, rfl⟩ := List.mem_map.mp hx
     exact (hc.scattered.out _ (hdisj R hR _ R.root_mem_nodes)).2.2.1
   · rw [hc.scattered.inHeap]
-    simp only [detachState, Function.update_of_ne (hD.ne_min (hE y hy))]
-    exact (hD.inHeap y).1.mpr ((hD.dom y).mp (List.mem_cons_of_mem _ (hE y hy)))
+    update_simp [detachState, hD.ne_min (hE y hy)] using
+      (hD.inHeap y).1.mpr ((hD.dom y).mp (List.mem_cons_of_mem _ (hE y hy)))
 
 /-- After both scatterings, with the root list emptied, the table is ready to be gathered. -/
 theorem Detached.gathering (hD : Detached n K s st m cs E) {st₂ st₃ : RawState n}
@@ -889,10 +890,8 @@ theorem Detached.finish (hD : Detached n K s st m cs E) {st₂ st₃ st' : RawSt
     by_cases hy : y = m
     · subst hy
       simp
-    · rw [Function.update_of_ne hy, Function.update_of_ne hy]
-      exact hD.inHeap y
-  · have hym : y ≠ m := by grind
-    rw [Function.update_of_ne hym] at hy
+    · update_simp using hD.inHeap y
+  · update_simp [show y ≠ m by grind] at hy
     rw [hkey]
     exact hD.keys y k hy
   · rw [hG.sz, IndexedMinPQ.dom_erase_update,
