@@ -79,7 +79,7 @@ stages in `Cslib.PCP`.
 
 ## Main definitions
 
-* `Cslib.Complexity.PCPVerdictInput`, with `enc_structure` encoding `encPCPVerdictInput`.
+* `Cslib.Complexity.PCPVerdictInput`, with structure encoding `encPCPVerdictInput`.
 * `Cslib.Complexity.PCPVerifier` (aliased as `Cslib.Complexity.NonAdaptivePCPVerifier`), with
   `PCPVerifier.answers`, `PCPVerifier.accepts`, `PCPVerifier.acceptCount`, and
   `PCPVerifier.PolyTime`.
