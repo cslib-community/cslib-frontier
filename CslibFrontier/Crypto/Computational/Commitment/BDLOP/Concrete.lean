@@ -15,19 +15,17 @@ public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.SIS.Hermite.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.LWE.Module.ControlUpTo
-import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.Linarith
 
 /-!
 # Concrete Finite-Control Security and Parameter Breaks for BDLOP
@@ -41,40 +39,48 @@ parameter-degeneration breaks for the systematic BDLOP commitment scheme of
 
 * **Finite-control BDLOP binding (`WithinBDLOPBindingControl`,
   `exists_withinControl_bdlopBindingToHermiteSIS`, `bdlopBindingControlWithin_of_hermiteSIS`,
-  `bdlopBinding_of_controlWithin`)**: tracks fixed adversary- and `κ`-independent `ControlProfile`
-  overheads for `bdlopBindingToHermiteSIS`, transfers `WithinHermiteModuleSISControl` bounds into
-  `Game.SuccWithin` for `bdlopBindingExperiment`, and recovers asymptotic PPT binding security.
+  `bdlopBinding_of_controlWithin`)**: tracks fixed adversary-, `κ`-, `β_f`-, and
+  `β_r`-independent `ControlProfile` composition overheads (`samplePrepareControlProfile` around
+  `wrapControlProfile`) for `bdlopBindingToHermiteSIS`, transfers `WithinHermiteModuleSISControl`
+  bounds into `Game.SuccWithin` for `bdlopBindingExperiment`, and recovers asymptotic PPT binding
+  security.
 * **Finite-control BDLOP hiding (`bdlop_hiding_ensemble_advantage_le_moduleLWE`,
   `bdlopHidingControlWithin_uniform_of_moduleLWE`, `bdlopHidingControlWithin_of_moduleLWE`,
   `bdlop_hiding_indistinguishable_uniform_of_controlWithin`,
   `bdlop_hiding_indistinguishable_of_controlWithin`)**: lifts `BDLOP.bdlopHidingWordProc` to
-  uniform `samplePrepareControlProfile` overheads, transfers `WithinModuleLWEControl` concrete
-  bounds to `WithinDistinguisherControl` hiding for both single commitments and message pairs,
-  and recovers asymptotic hiding.
-* **Sharpness and parameter-degeneration breaks**:
+  uniform `samplePrepareControlProfile` overheads (independent of `r₁Law, r₂Law, r₃Law, ε`),
+  transfers `WithinModuleLWEControl` concrete bounds to `WithinDistinguisherControl` hiding for
+  both single commitments and message pairs, and recovers asymptotic hiding.
+* **Parameter-degeneration breaks**:
   - `bdlopSystematicKeyBindingAdversary`: uniform strict-PPT binding breaker winning
     `bdlopBindingExperiment` with probability `1` whenever `0 < l κ`, `0 < d κ`, `2 ≤ q κ`,
     `1 ≤ β_f κ`, `1 ≤ β_r κ`, and `(0 < n_b κ → q κ / 2 ≤ β_r κ)` (covering both `n_b = 0` and
     insufficient modulus `q / 2 ≤ β_r`).
   - `bdlopT2ZeroDistinguisher`: uniform strict-PPT distinguisher breaking BDLOP hiding with
-    advantage `1 - (q κ : ℝ≥0)⁻¹` (and `1` between `0` and `m₁ 0 0 ≠ 0`) when `r₂ = 0` and
-    either `r₃ = 0` or `k_s = 0` (regardless of `r₁`).
+    advantage `1 - (q κ : ℝ≥0)⁻¹` when `0 < l κ`, `0 < d κ`, `r₂ = 0`, `(k_s = 0 ∨ r₃ = 0)`, and
+    `m κ 0 0 = 0` (and `1` between `m₀ κ 0 0 = 0` and `m₁ κ 0 0 ≠ 0`), regardless of `r₁`.
   - `bdlopParityAtOneDistinguisher`: uniform strict-PPT even-modulus parity-at-`1` distinguisher
-    achieving exact advantage `1 / 4` when `k_s = 1`, `2 ∣ q`, and `r₂ = 0`, even with arbitrary
-    `r₁` and `r₃`.
+    achieving exact advantage `1 / 4` when `k_s = 1`, `r₂ = 0`, `m = 0`, `0 < l κ`, `0 < d κ`, and
+    `2 ∣ q κ`, even with arbitrary `r₁` and `r₃`.
 
 ## Scope
 
-* Systematic BDLOP keys (`bdlopSystematicKey`, `bdlopSystematicKeyLaw`), matching `BDLOP.Binding`
-  and `BDLOP.Hiding`.
-* Computational hiding uses the modular-sampled word bridge `BDLOP.bdlopHidingWordProc` on
-  `bdlopHidingEnsemble` and `bdlopUniformEnsemble`, carrying the `2 * (n_b * l * d) / 2 ^ κ`
-  sampling slack (`4 * (n_b * l * d) / 2 ^ κ` for message pairs).
+* All concrete reductions, finite-control wrappers, and parameter-degeneration breaks in this module
+  are original library formalization infrastructure.
+* Binding uses systematic BDLOP keys (`bdlopSystematicKey`, `bdlopSystematicKeyLaw`), matching
+  `BDLOP.Binding`; `bdlopBinding_of_controlWithin` assumes concrete `WithinHermiteModuleSISControl`
+  (not asymptotic uniform `ModuleSIS`).
+* Hiding is standard-model, single-challenge, and for fixed (non-adaptive) poly-time message(s),
+  using the modular-sampled word bridge `BDLOP.bdlopHidingWordProc` with `A₁₁` sampling precision
+  fixed to `κ` (`2 * (n_b * l * d) / 2 ^ κ` slack; `4 * (n_b * l * d) / 2 ^ κ` for message pairs).
+* The breaks give exact attacker success probabilities and advantages in degenerate parameter
+  regimes; they do not establish tightness of the `2 * d * β_f * β_r` binding bound or the
+  factor-`2` and sampling-slack constants in the hiding reductions.
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinBDLOPBindingControl`, `Cslib.Crypto.BDLOPBindingControlOverhead`:
-  finite-control admissibility predicate and fixed binding-reduction control profile overheads.
+* `Cslib.Crypto.WithinBDLOPBindingControl`: finite-control admissibility predicate for systematic
+  BDLOP binding adversaries.
 * `Cslib.Crypto.bdlopHidingWordDistinguisher`: certified word-level Module-LWE distinguisher
   wrapping `BDLOP.bdlopHidingWordProc`.
 * `Cslib.Crypto.bdlopSystematicKeyBindingAdversary`: uniform strict-PPT systematic-key BDLOP
@@ -97,7 +103,7 @@ parameter-degeneration breaks for the systematic BDLOP commitment scheme of
   `Cslib.Crypto.bdlop_hiding_indistinguishable_of_controlWithin`: concrete finite-control hiding
   reductions and asymptotic recovery.
 * `Cslib.Crypto.succProbability_bdlopBindingExperiment_systematicBreak`,
-  `Cslib.Crypto.not_bdlopBinding_succWithin_of_systematicBreak`,
+  `Cslib.Crypto.not_bdlopBindingControlWithin_of_systematicBreak`,
   `Cslib.Crypto.not_bdlopBinding_of_systematicBreak`: concrete and asymptotic binding refutations.
 * `Cslib.Crypto.advantage_bdlopT2ZeroDistinguisher_eq`,
   `Cslib.Crypto.advantage_bdlopT2ZeroDistinguisher_pair_eq_one`,
@@ -128,7 +134,7 @@ namespace Cslib.Crypto
 open Cslib Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped _root_.Matrix ENNReal NNReal
 
-/-! ### Section 1: Finite-Control Hermite Module-SIS and BDLOP Binding -/
+/-! ### Section 1: Finite-Control BDLOP Binding -/
 
 section ConcreteBinding
 
@@ -139,204 +145,98 @@ abbrev WithinBDLOPBindingControl (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (
   WithinControlProfile (BDLOPBindingInput.encInput n_b l k_s d q) encBits _κ B fun x =>
     encodeBDLOPBindingOutput <$> 𝒜 x.secParam x.key
 
-/-- Fixed control-profile overheads for `bdlopBindingToHermiteSIS`: sampling `A₂_right`
-(`c₁, d₁`), retaining dimension parameters alongside `𝒜` (`c₂, d₂`), and postprocessing
-`BDLOP.extractBindingDiffWord` (`c₃, d₃`). -/
-@[ext]
-structure BDLOPBindingControlOverhead where
-  /-- Multiplicative constant for sampling the systematic `A₂` block. -/
-  c₁ : ℕ
-  /-- Degree exponent for sampling the systematic `A₂` block. -/
-  d₁ : ℕ
-  /-- Multiplicative constant for retaining parameter schedules around `𝒜`. -/
-  c₂ : ℕ
-  /-- Degree exponent for retaining parameter schedules around `𝒜`. -/
-  d₂ : ℕ
-  /-- Multiplicative constant for extracting the kernel difference vector. -/
-  c₃ : ℕ
-  /-- Degree exponent for extracting the kernel difference vector. -/
-  d₃ : ℕ
-  /-- Additional work tapes used by the reduction glue. -/
-  kGlue : ℕ
-  /-- Additional control states used by the reduction glue. -/
-  sGlue : ℕ
-
-/-- Lift a `BDLOPBindingAdversary` control profile across `bdlopBindingToHermiteSIS`. -/
-@[expose] def BDLOPBindingControlOverhead.controlProfile
-    (ov : BDLOPBindingControlOverhead) (B : ControlProfile) : ControlProfile where
-  tapes := B.tapes + ov.kGlue
-  states := B.states + ov.sGlue
-  profile := seqTime (fun m => gluePoly ov.c₁ ov.d₁ m)
-    (seqTime (fun m => gluePoly ov.c₂ ov.d₂ m + stepEnvelope B.profile m)
-      (fun m => gluePoly ov.c₃ ov.d₃ m))
-
-/-- Lifting a polynomially bounded `ControlProfile` across `BDLOPBindingControlOverhead` preserves
-polynomial boundedness. -/
-theorem BDLOPBindingControlOverhead.polynomiallyBounded_profile
-    (ov : BDLOPBindingControlOverhead) {B : ControlProfile}
-    (hB : PolynomiallyBounded B.profile) :
-    PolynomiallyBounded (ov.controlProfile B).profile :=
-  polynomiallyBounded_seqTime (polynomiallyBounded_gluePoly ov.c₁ ov.d₁)
-    (polynomiallyBounded_seqTime
-      ((polynomiallyBounded_gluePoly ov.c₂ ov.d₂).add (polynomiallyBounded_stepEnvelope hB))
-      (polynomiallyBounded_gluePoly ov.c₃ ov.d₃))
-
-private lemma isPPTOn_bdlopBindingSampleInput (n_b l k_s d q β_f β_r prec : ℕ → ℕ)
-    (hq : ∀ κ, NeZero (q κ))
-    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
-    (hl : ComputableInPolyTime l encUnary encUnary)
-    (hks : ComputableInPolyTime k_s encUnary encUnary)
-    (hd : ComputableInPolyTime d encUnary encUnary)
-    (hq_pt : ComputableInPolyTime q encUnary encNat)
-    (hprec : ComputableInPolyTime prec encUnary encUnary) :
-    IsPPTOn (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput
-      (BDLOPBindingInput.encInput n_b l k_s d q)
-      (fun x => do
-        let A₂_right ← sampleModMatrix (l x.secParam) (k_s x.secParam) (d x.secParam)
-          ((q x.secParam).size + prec x.secParam) (q x.secParam)
-        return ⟨x.secParam, bdlopSystematicKey x.matrix A₂_right⟩) := by
-  let sampW : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input → ProbComp (List Bool) :=
-    fun x => do
-      let A₂_list ← OracleComp.replicate (l x.secParam) (OracleComp.replicate (k_s x.secParam)
-        (OracleComp.replicate (d x.secParam)
-          (ProbComp.sampleModNat ((q x.secParam).size + prec x.secParam) (q x.secParam))))
-      return encProd encUnary encBits
-        (x.secParam, BDLOP.bdlopBindingKeyWord (n_b x.secParam) (l x.secParam) (k_s x.secParam)
-          (d x.secParam) (q x.secParam) (ModuleSIS.encodeMatrix x.matrix) A₂_list)
-  have hsampW : IsPPTOn (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encBits sampW := by
-    have hsec : ComputableInPolyTime
-        (fun x : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input => x.secParam)
-        (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encUnary :=
-      (ComputableInPolyTime.fst encUnary encBits).comp'
-        (ComputableInPolyTime.of_eq (f := ModuleSISParams.Input.words) fun _ => rfl)
-    have hmat : ComputableInPolyTime
-        (fun x : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input =>
-          ModuleSIS.encodeMatrix x.matrix)
-        (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encBits :=
-      (ComputableInPolyTime.snd encUnary encBits).comp'
-        (ComputableInPolyTime.of_eq (f := ModuleSISParams.Input.words) fun _ => rfl)
-    have hq' : ComputableInPolyTime
-        (fun x : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input => q x.secParam)
-        (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encNat := hq_pt.comp' hsec
-    have hsize : ComputableInPolyTime
-        (fun x : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input =>
-          (q x.secParam).size + prec x.secParam)
-        (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encUnary :=
-      ComputableInPolyTime.unary_add' (ComputableInPolyTime.binary_size.comp hq')
-        (hprec.comp' hsec)
-    have _ := isPPTOn_sampleModNat hsize hq'
-    realize_ppt [sampW]
-  refine isPPTOn_iff_encoded.mpr (hsampW.congr fun ⟨κ, A₁m⟩ => ?_)
-  dsimp only [sampW, bdlopSISParams] at A₁m ⊢
-  have hmat : ProbComp.eval (sampleModMatrix (l κ) (k_s κ) (d κ) ((q κ).size + prec κ) (q κ)) =
-      PMF.pi fun _ => PMF.pi fun _ => PMF.pi fun _ =>
-        (ProbComp.eval (ProbComp.sampleModNat ((q κ).size + prec κ) (q κ))).map
-          (Nat.cast : ℕ → ZMod (q κ)) := by
-    change ProbComp.eval (OracleComp.replicateFin _ (OracleComp.replicateFin _
-      (OracleComp.replicateFin _ ((Nat.cast : ℕ → ZMod (q κ)) <$>
-        ProbComp.sampleModNat ((q κ).size + prec κ) (q κ))))) = _
-    simp only [ProbComp.eval_replicateFin, ProbComp.eval_map]
-  conv_lhs => rw [ProbComp.eval_bind, eval_sampleModNat_coefficients, PMF.bind_map]
-  conv_rhs => rw [ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind, hmat]
-  refine congrArg (PMF.bind _) (funext fun A₂ => ?_)
-  simp only [Function.comp_def, ProbComp.eval_pure, PMF.pure_map]
-  rw [BDLOP.bdlopBindingKeyWord_eq (n_b κ) (l κ) (k_s κ) (d κ) (q κ) A₁m A₂]
-  rfl
-
 /-- Explicit finite-control overhead witness for `bdlopBindingToHermiteSIS`: fixed overheads
-`ov : BDLOPBindingControlOverhead` independent of `κ`, `B`, and `𝒜` lift any
-`WithinBDLOPBindingControl` adversary to `WithinHermiteModuleSISControl`. -/
+`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` independent of `β_f`, `β_r`, `κ`, `B`, and `𝒜` lift any
+`WithinBDLOPBindingControl` adversary to `WithinHermiteModuleSISControl` at
+`samplePrepareControlProfile k₁ s₁ c₁ d₁ (wrapControlProfile k₂ s₂ c₂ d₂ B)`. -/
 theorem exists_withinControl_bdlopBindingToHermiteSIS
-    (n_b l k_s d q β_f β_r prec : ℕ → ℕ) (hq : ∀ κ, NeZero (q κ))
+    (n_b l k_s d q prec : ℕ → ℕ) (hq : ∀ κ, NeZero (q κ))
     (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq_pt : ComputableInPolyTime q encUnary encNat)
     (hprec : ComputableInPolyTime prec encUnary encUnary) :
-    ∃ ov : BDLOPBindingControlOverhead,
-      ∀ (κ : ℕ) (B : ControlProfile) (𝒜 : BDLOPBindingAdversary n_b l k_s d q),
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (β_f β_r : ℕ → ℕ) (κ : ℕ) (B : ControlProfile)
+        (𝒜 : BDLOPBindingAdversary n_b l k_s d q),
         WithinBDLOPBindingControl n_b l k_s d q κ B 𝒜 →
-        WithinHermiteModuleSISControl (bdlopSISParams n_b l k_s d q β_f β_r hq)
-          κ (ov.controlProfile B) (bdlopBindingToHermiteSIS n_b l k_s d q prec 𝒜) := by
-  let M := bdlopSISParams n_b l k_s d q β_f β_r hq
-  let samp : M.Input → ProbComp (BDLOPBindingInput n_b l k_s d q) := fun x => do
+        WithinHermiteModuleSISControl (bdlopSISParams n_b l k_s d q β_f β_r hq) κ
+          (samplePrepareControlProfile k₁ s₁ c₁ d₁ (wrapControlProfile k₂ s₂ c₂ d₂ B))
+          (bdlopBindingToHermiteSIS n_b l k_s d q prec 𝒜) := by
+  let M₀ := bdlopSISParams n_b l k_s d q (fun _ => 0) (fun _ => 0) hq
+  let samp : M₀.Input → ProbComp (BDLOPBindingInput n_b l k_s d q) := fun x => do
     let A₂_right ← sampleModMatrix (l x.secParam) (k_s x.secParam) (d x.secParam)
       ((q x.secParam).size + prec x.secParam) (q x.secParam)
     return ⟨x.secParam, bdlopSystematicKey x.matrix A₂_right⟩
-  obtain ⟨t₁, s₁, c₁, d₁, -, -, hsamp⟩ := exists_computesInControlTimeOn_of_isPPTOn
-    (isPPTOn_bdlopBindingSampleInput n_b l k_s d q β_f β_r prec hq hn_b hl hks hd hq_pt hprec)
+  have hsamp := isPPTOn_bdlopBindingSampleInput n_b l k_s d q (fun _ => 0) (fun _ => 0) prec hq
+    hn_b hl hks hd hq_pt hprec
+  have hyWords : ComputableInPolyTime
+      (BDLOPBindingInput.words (n_b := n_b) (l := l) (k_s := k_s) (d := d) (q := q))
+      (BDLOPBindingInput.encInput n_b l k_s d q) (encProd encUnary encBits) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
   have hySec : ComputableInPolyTime
       (fun y : BDLOPBindingInput n_b l k_s d q => y.secParam)
-      (BDLOPBindingInput.encInput n_b l k_s d q) encUnary := by
-    have _ : ComputableInPolyTime (BDLOPBindingInput.words (n_b := n_b) (l := l) (k_s := k_s)
-        (d := d) (q := q)) (BDLOPBindingInput.encInput n_b l k_s d q)
-        (encProd encUnary encBits) := ComputableInPolyTime.of_eq fun _ => rfl
-    change ComputableInPolyTime (fun y => (BDLOPBindingInput.words y).1) _ _; polytime
-  have hkeepPoly : ComputableInPolyTime
-      (fun y : BDLOPBindingInput n_b l k_s d q => (n_b y.secParam + (l y.secParam + k_s y.secParam),
-        d y.secParam))
-      (BDLOPBindingInput.encInput n_b l k_s d q) (encProd encUnary encUnary) := by polytime
-  obtain ⟨t₂, s₂, c₂, d₂, -, -, hkeep⟩ := exists_keep_controlTime hkeepPoly
-  have hpostPoly : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List Bool => BDLOP.extractBindingDiffWord p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encBits) encBits := by
+      (BDLOPBindingInput.encInput n_b l k_s d q) encUnary :=
+    (ComputableInPolyTime.fst encUnary encBits).comp' hyWords
+  let post : BDLOPBindingInput n_b l k_s d q × List Bool → List Bool := fun ⟨y, w⟩ =>
+    BDLOP.extractBindingDiffWord (n_b y.secParam + (l y.secParam + k_s y.secParam)) (d y.secParam) w
+  have hpost : ComputableInPolyTime post
+      (encProd (BDLOPBindingInput.encInput n_b l k_s d q) encBits) encBits := by
+    have hsecP : ComputableInPolyTime
+        (fun p : BDLOPBindingInput n_b l k_s d q × List Bool => p.1.secParam)
+        (encProd (BDLOPBindingInput.encInput n_b l k_s d q) encBits) encUnary :=
+      hySec.comp' (ComputableInPolyTime.fst _ _)
     exact BDLOP.computableInPolyTime_extractBindingDiffWord
-      (by polytime) (by polytime) (by polytime)
-  obtain ⟨t₃, s₃, c₃, d₃, -, -, hpure⟩ := exists_pure_controlTime hpostPoly
-  refine ⟨⟨c₁, d₁, c₂, d₂, c₃, d₃, t₂ + t₁ + t₃ + 4, s₁ + s₂ + s₃ + 2 * compOverheadStates⟩,
-    fun κ B 𝒜 h𝒜 => ?_⟩
-  have hmid0 := hkeep (h𝒜.mono le_rfl le_rfl fun y => le_stepEnvelope B.profile le_rfl)
-  have hmid : ComputesInControlTimeOn (BDLOPBindingInput.encInput n_b l k_s d q) encBits
-      (t₃ + (t₂ + B.tapes) + 2) ((s₂ + B.states) + s₃ + compOverheadStates)
-      (fun y => seqTime (fun m => gluePoly c₂ d₂ m + stepEnvelope B.profile m)
-        (fun m => gluePoly c₃ d₃ m) (BDLOPBindingInput.encInput n_b l k_s d q y).length)
-      (fun y => do
-        let p ← (fun out => ((n_b y.secParam + (l y.secParam + k_s y.secParam), d y.secParam),
-          out)) <$> (encodeBDLOPBindingOutput <$> 𝒜 y.secParam y.key)
-        return BDLOP.extractBindingDiffWord p.1.1 p.1.2 p.2) :=
-    hmid0.bind_seqTime (gluePoly_mono_right c₃ d₃) hpure
-  have hmonoMid : Monotone (seqTime (fun m => gluePoly c₂ d₂ m + stepEnvelope B.profile m)
-      (fun m => gluePoly c₃ d₃ m)) :=
-    seqTime_mono ((gluePoly_mono_right c₂ d₂).add (stepEnvelope_mono B.profile))
-      (gluePoly_mono_right c₃ d₃)
-  have hfull := (hsamp.bind_seqTime hmonoMid hmid).mono
-    (tapes₂ := B.tapes + (t₂ + t₁ + t₃ + 4))
-    (states₂ := B.states + (s₁ + s₂ + s₃ + 2 * compOverheadStates))
-    (by omega) (by omega) (fun _ => le_rfl)
-  refine hfull.congr fun ⟨k, A₁m⟩ => ?_
-  dsimp only [M, bdlopSISParams, samp, bdlopBindingToHermiteSIS] at A₁m ⊢
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm,
-    Function.comp_def]
-  exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _)
-    (funext fun out => congrArg PMF.pure (BDLOP.extractBindingDiffWord_encode out)))
+      (by polytime) (by polytime) (ComputableInPolyTime.snd _ _)
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hwrap⟩ := exists_withinControlProfile_wrap
+    (ComputableInPolyTime.id' (encIn := BDLOPBindingInput.encInput n_b l k_s d q)) hpost
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hsp⟩ := exists_withinControlProfile_samplePrepare
+    (output := encBits) hsamp (ComputableInPolyTime.snd _ _)
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun β_f β_r κ B 𝒜 h𝒜 => ?_⟩
+  have hbase : WithinHermiteModuleSISControl M₀ κ
+      (samplePrepareControlProfile k₁ s₁ c₁ d₁ (wrapControlProfile k₂ s₂ c₂ d₂ B))
+      (bdlopBindingToHermiteSIS n_b l k_s d q prec 𝒜) := by
+    refine (hsp κ _ _ (hwrap κ B _ h𝒜)).congr fun ⟨k, A₁m⟩ => ?_
+    dsimp only [M₀, bdlopSISParams, samp, post, bdlopBindingToHermiteSIS] at A₁m ⊢
+    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm,
+      Function.comp_def]
+    exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _)
+      (funext fun out => congrArg PMF.pure (BDLOP.extractBindingDiffWord_encode out)))
+  rcases hbase with ⟨t, State, hfin, machine, ht, hs, hmachine⟩
+  exact ⟨t, State, hfin, machine, ht, hs, fun ⟨sec, mat⟩ => hmachine ⟨sec, mat⟩⟩
 
-/-- **Concrete finite-control BDLOP binding reduction**: concrete `WithinHermiteModuleSISControl`
-bound `ε` transfers to `Game.SuccWithin` for `bdlopBindingExperiment` with overhead
-`ov : BDLOPBindingControlOverhead` and sampling slack `(l * k_s * d) / 2 ^ prec`. -/
+/-- **Concrete finite-control BDLOP binding reduction**: with fixed overheads
+`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` independent of `β_f`, `β_r`, `ε`, and `hSIS`, any concrete
+`WithinHermiteModuleSISControl` bound `ε` transfers to `Game.SuccWithin` for
+`bdlopBindingExperiment` with sampling slack `(l * k_s * d) / 2 ^ prec`. -/
 theorem bdlopBindingControlWithin_of_hermiteSIS
-    (n_b l k_s d q β_f β_r prec : ℕ → ℕ) (hq : ∀ κ, NeZero (q κ))
+    (n_b l k_s d q prec : ℕ → ℕ) (hq : ∀ κ, NeZero (q κ))
     (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq_pt : ComputableInPolyTime q encUnary encNat)
-    (hprec : ComputableInPolyTime prec encUnary encUnary)
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hSIS : Game.SuccWithin
-      (fun (S : (bdlopSISParams n_b l k_s d q β_f β_r hq).HermiteSolver) κ =>
-        ProbComp.eval (ModuleSIS.hermiteExperiment (2 * d κ * β_f κ * β_r κ) (S κ)))
-      (WithinHermiteModuleSISControl (bdlopSISParams n_b l k_s d q β_f β_r hq)) ε) :
-    ∃ ov : BDLOPBindingControlOverhead, Game.SuccWithin
-      (fun 𝒜 κ => ProbComp.eval (bdlopBindingExperiment (β_f κ) (β_r κ) (𝒜 κ)))
-      (WithinBDLOPBindingControl n_b l k_s d q)
-      (fun κ B => ε κ (ov.controlProfile B) + ((l κ * k_s κ * d κ : ℕ) : ℝ≥0) / 2 ^ prec κ) := by
-  obtain ⟨ov, hmap⟩ := exists_withinControl_bdlopBindingToHermiteSIS n_b l k_s d q β_f β_r prec
-    hq hn_b hl hks hd hq_pt hprec
-  refine ⟨ov, fun κ B 𝒜 h𝒜 => ?_⟩
+    (hprec : ComputableInPolyTime prec encUnary encUnary) :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (β_f β_r : ℕ → ℕ) {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (fun (S : (bdlopSISParams n_b l k_s d q β_f β_r hq).HermiteSolver) κ =>
+            ProbComp.eval (ModuleSIS.hermiteExperiment (2 * d κ * β_f κ * β_r κ) (S κ)))
+          (WithinHermiteModuleSISControl (bdlopSISParams n_b l k_s d q β_f β_r hq)) ε →
+        Game.SuccWithin
+          (fun 𝒜 κ => ProbComp.eval (bdlopBindingExperiment (β_f κ) (β_r κ) (𝒜 κ)))
+          (WithinBDLOPBindingControl n_b l k_s d q)
+          (fun κ B =>
+            ε κ (samplePrepareControlProfile k₁ s₁ c₁ d₁ (wrapControlProfile k₂ s₂ c₂ d₂ B)) +
+              ((l κ * k_s κ * d κ : ℕ) : ℝ≥0) / 2 ^ prec κ) := by
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hmap⟩ :=
+    exists_withinControl_bdlopBindingToHermiteSIS n_b l k_s d q prec hq hn_b hl hks hd hq_pt
+      hprec
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun β_f β_r ε hSIS κ B 𝒜 h𝒜 => ?_⟩
   refine (bdlop_binding_succProbability_le_hermiteExperiment n_b l k_s d q β_f β_r prec hq 𝒜
     κ).trans (add_le_add ?_ le_rfl)
-  exact hSIS κ (ov.controlProfile B) _ (hmap κ B 𝒜 h𝒜)
+  exact hSIS κ _ _ (hmap β_f β_r κ B 𝒜 h𝒜)
 
 /-- **Asymptotic BDLOP binding recovery from finite-control Hermite Module-SIS**: if concrete
 `WithinHermiteModuleSISControl` bounds `ε` are negligible along every polynomially bounded profile,
@@ -354,12 +254,14 @@ theorem bdlopBinding_of_controlWithin (n_b l k_s d q β_f β_r : ℕ → ℕ) (h
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) :
     ∀ 𝒜 : BDLOPBindingAdversary n_b l k_s d q, 𝒜.IsPPT → Negligible fun κ =>
       Game.succProbability (ProbComp.eval (bdlopBindingExperiment (β_f κ) (β_r κ) (𝒜 κ))) := by
-  obtain ⟨ov, hconc⟩ := bdlopBindingControlWithin_of_hermiteSIS n_b l k_s d q β_f β_r id hq
-    hn_b hl hks hd hq_pt ComputableInPolyTime.id' hSIS
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hconc⟩ :=
+    bdlopBindingControlWithin_of_hermiteSIS n_b l k_s d q id hq
+      hn_b hl hks hd hq_pt ComputableInPolyTime.id'
+  have hconc' := hconc β_f β_r hSIS
   have hsampNeg : Negligible fun κ => ((l κ * k_s κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ := by negligible
   intro 𝒜 h𝒜; obtain ⟨B, hB, hctrl⟩ := exists_withinControlProfile_of_isPPTOn h𝒜
-  exact negligible_of_le ((hneg (ov.controlProfile B) (ov.polynomiallyBounded_profile hB)).add
-    hsampNeg) fun κ => hconc κ B 𝒜 (hctrl κ)
+  exact negligible_of_le ((hneg _ (polynomiallyBounded_samplePrepareSteps
+    (polynomiallyBounded_wrapSteps hB))).add hsampNeg) fun κ => hconc' κ B 𝒜 (hctrl κ)
 
 end ConcreteBinding
 
@@ -375,25 +277,6 @@ word distinguisher `W` for encoded BDLOP `(key, com)` samples. -/
   ModuleLWE.Distinguisher.ofWords fun κ sw =>
     BDLOP.bdlopHidingWordProc n_b l k_s d q mRes κ sw >>= W κ
 
-/-- Uniform strict-PPT efficiency witness for `bdlopHidingWordDistinguisher`. -/
-theorem isPPT_bdlopHidingWordDistinguisher
-    (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (mRes : ℕ → List (List ℕ))
-    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
-    (hl : ComputableInPolyTime l encUnary encUnary)
-    (hks : ComputableInPolyTime k_s encUnary encUnary)
-    (hd : ComputableInPolyTime d encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime mRes encUnary BDLOP.encPolyVecRes)
-    {W : Distinguisher} (hW : IsPPT encBool W) :
-    (bdlopHidingWordDistinguisher n_b l k_s d q mRes W).IsPPT := by
-  have _ := (BDLOP.isPPT_bdlopHidingWordProc n_b l k_s d q mRes hn_b hl hks hd hq hm).on
-  have _ := hW.on
-  have hW_on : IsPPTOn (encProd encUnary encBits) encBool fun x =>
-      BDLOP.bdlopHidingWordProc n_b l k_s d q mRes x.1 x.2 >>= W x.1 := by
-    realize_ppt
-  exact hW_on.preprocess (prepare := ModuleLWE.Input.words)
-    (ComputableInPolyTime.of_eq fun _ => rfl)
-
 /-- Finite-control overhead certificate for `bdlopHidingWordDistinguisher`: fixed reduction
 overheads `(kGlue, sGlue, c, dGlue)` independent of `κ`, `B`, and `W` lift any
 `WithinDistinguisherControl` distinguisher to `WithinModuleLWEControl`. -/
@@ -404,7 +287,7 @@ theorem exists_withinControl_bdlopHidingWordDistinguisher
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime mRes encUnary BDLOP.encPolyVecRes) :
+    (hm : ComputableInPolyTime mRes encUnary encPolyVecResidues) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       ∀ (κ : ℕ) (B : ControlProfile) (W : Distinguisher),
         WithinDistinguisherControl κ B W →
@@ -426,6 +309,23 @@ theorem exists_withinControl_bdlopHidingWordDistinguisher
     refine (hctrl κ B (fun p => W p.1 p.2) hW).congr fun p => ?_
     simp only [samp, prep, ProbComp.eval_bind]
   exact withinModuleLWEControl_ofWords hword
+
+/-- Uniform strict-PPT efficiency witness for `bdlopHidingWordDistinguisher`. -/
+theorem isPPT_bdlopHidingWordDistinguisher
+    (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (mRes : ℕ → List (List ℕ))
+    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
+    (hl : ComputableInPolyTime l encUnary encUnary)
+    (hks : ComputableInPolyTime k_s encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hm : ComputableInPolyTime mRes encUnary encPolyVecResidues)
+    {W : Distinguisher} (hW : IsPPT encBool W) :
+    (bdlopHidingWordDistinguisher n_b l k_s d q mRes W).IsPPT := by
+  obtain ⟨B, hB, hctrl⟩ := exists_withinControlProfile_of_isPPTOn hW.on
+  obtain ⟨kGlue, sGlue, c, dGlue, _, _, hmap⟩ :=
+    exists_withinControl_bdlopHidingWordDistinguisher n_b l k_s d q mRes hn_b hl hks hd hq hm
+  exact isPPTOn_of_withinControlProfile (B := samplePrepareControlProfile kGlue sGlue c dGlue B)
+    (polynomiallyBounded_samplePrepareSteps hB) (hmap 0 B W (hctrl 0))
 
 private lemma advantage_bind_distinguisher_le_of_closeTo
     {left right : PMF (List Bool)} {δ : ℝ≥0}
@@ -460,7 +360,7 @@ theorem bdlop_hiding_ensemble_advantage_le_moduleLWE
   have heqR : distinguishingGame ((ModuleLWE.realEnsemble (fun k => n_b k + l k) k_s d q r₃Law
       (fun k => bdlopCombineError (r₁Law k) (r₂Law k)) κ).bind fun sw =>
         ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
-          (fun k => List.ofFn fun j => List.ofFn fun i => (m k j i).val) κ sw)) (W κ) =
+          (fun k => polyVecResidues (m k)) κ sw)) (W κ) =
       ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ) := by
     have hr := ModuleLWE.distinguishingGame_realEnsemble (m := fun k => n_b k + l k) (d := k_s)
       (n := d) (q := q) r₃Law (fun k => bdlopCombineError (r₁Law k) (r₂Law k))
@@ -468,18 +368,19 @@ theorem bdlop_hiding_ensemble_advantage_le_moduleLWE
         W k) κ
     dsimp only [D, bdlopHidingWordDistinguisher]; rw [← hr]
     simp only [distinguishingGame_eq_bind, ProbComp.eval_bind, PMF.monad_bind_eq_bind,
-      PMF.bind_bind]; rfl
+      PMF.bind_bind]
   have heqU : distinguishingGame ((ModuleLWE.uniformEnsemble (fun k => n_b k + l k) k_s d q
       κ).bind fun sw =>
         ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
-          (fun k => List.ofFn fun j => List.ofFn fun i => (m k j i).val) κ sw)) (W κ) =
+          (fun k => polyVecResidues (m k)) κ sw)) (W κ) =
       ModuleLWE.randomGame (D κ) := by
     have hu := ModuleLWE.distinguishingGame_uniformEnsemble (m := fun k => n_b k + l k) (d := k_s)
       (n := d) (q := q) (fun k sw => BDLOP.bdlopHidingWordProc n_b l k_s d q
         (fun j => polyVecResidues (m j)) k sw >>= W k) κ
     dsimp only [D, bdlopHidingWordDistinguisher]; rw [← hu]
     simp only [distinguishingGame_eq_bind, ProbComp.eval_bind, PMF.monad_bind_eq_bind,
-      PMF.bind_bind]; rfl
+      PMF.bind_bind]
+  dsimp only [polyVecResidues, polyResidues] at heqR heqU
   rw [heqR] at h1; rw [heqU] at h2
   rw [← show δ + Game.advantage
       (ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ))
@@ -489,76 +390,75 @@ theorem bdlop_hiding_ensemble_advantage_le_moduleLWE
   game_trans [ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ),
     ModuleLWE.randomGame (D κ)] using [h1, le_rfl, h2]
 
-/-- **Concrete finite-control BDLOP uniform hiding**: transfers any concrete
-`WithinModuleLWEControl` bound `ε` to `Game.IndistinguishableWithin` between `bdlopHidingEnsemble`
-and `bdlopUniformEnsemble` over `WithinDistinguisherControl`. -/
+/-- **Concrete finite-control BDLOP uniform hiding**: with fixed overheads
+`(kGlue, sGlue, c, dGlue)` independent of `r₁Law`, `r₂Law`, `r₃Law`, `ε`, and `hlwe`, transfers any
+concrete `WithinModuleLWEControl` bound `ε` to `Game.IndistinguishableWithin` between
+`bdlopHidingEnsemble` and `bdlopUniformEnsemble` over `WithinDistinguisherControl`. -/
 theorem bdlopHidingControlWithin_uniform_of_moduleLWE
     (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
-    (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
-    (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
     (m : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ))
     (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val)
-      encUnary BDLOP.encPolyVecRes)
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hlwe : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun κ => n_b κ + l κ) k_s d q) κ =>
-        ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun κ => n_b κ + l κ) k_s d q) ε) :
+    (hm : ComputableInPolyTime (fun κ => polyVecResidues (m κ)) encUnary encPolyVecResidues) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ =>
-          distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ) (W κ))
-        (fun W κ => distinguishingGame (bdlopUniformEnsemble n_b l k_s d q κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ B => ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
-          2 * (((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ)) := by
+      ∀ (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+        (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
+        (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
+        {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun κ => n_b κ + l κ) k_s d q) κ =>
+            ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun κ => n_b κ + l κ) k_s d q) ε →
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ) (W κ))
+          (fun W κ => distinguishingGame (bdlopUniformEnsemble n_b l k_s d q κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B => ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
+            2 * (((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ)) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hdGlue, hmap⟩ :=
     exists_withinControl_bdlopHidingWordDistinguisher n_b l k_s d q
       (fun k => polyVecResidues (m k)) hn_b hl hks hd hq hm
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hdGlue, fun κ B W hW => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hdGlue, fun r₁Law r₂Law r₃Law ε hlwe κ B W hW => ?_⟩
   exact (bdlop_hiding_ensemble_advantage_le_moduleLWE n_b l k_s d q r₁Law r₂Law r₃Law m κ
     W).trans (add_le_add (hlwe κ _ _ (hmap κ B W hW)) le_rfl)
 
-/-- **Concrete finite-control BDLOP message-pair hiding**: transfers any concrete
-`WithinModuleLWEControl` bound `ε` to `Game.IndistinguishableWithin` between two polynomial-time
-message ensembles `m₀` and `m₁` with shared `(kGlue, sGlue, c, dGlue)` overheads. -/
+/-- **Concrete finite-control BDLOP message-pair hiding**: with shared fixed overheads
+`(kGlue, sGlue, c, dGlue)` independent of `r₁Law`, `r₂Law`, `r₃Law`, `ε`, and `hlwe`, transfers any
+concrete `WithinModuleLWEControl` bound `ε` to `Game.IndistinguishableWithin` between two
+polynomial-time message ensembles `m₀` and `m₁`. -/
 theorem bdlopHidingControlWithin_of_moduleLWE
     (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
-    (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
-    (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
     (m₀ m₁ : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ))
     (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm₀ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₀ κ j i).val)
-      encUnary BDLOP.encPolyVecRes)
-    (hm₁ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₁ κ j i).val)
-      encUnary BDLOP.encPolyVecRes)
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hlwe : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun κ => n_b κ + l κ) k_s d q) κ =>
-        ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun κ => n_b κ + l κ) k_s d q) ε) :
+    (hm₀ : ComputableInPolyTime (fun κ => polyVecResidues (m₀ κ)) encUnary encPolyVecResidues)
+    (hm₁ : ComputableInPolyTime (fun κ => polyVecResidues (m₁ κ)) encUnary encPolyVecResidues) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ =>
-          distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₀ κ) (W κ))
-        (fun W κ =>
-          distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₁ κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ B => 2 * ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
-          4 * (((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ)) := by
+      ∀ (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+        (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
+        (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
+        {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun κ => n_b κ + l κ) k_s d q) κ =>
+            ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun κ => n_b κ + l κ) k_s d q) ε →
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₀ κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₁ κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B => 2 * ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
+            4 * (((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ)) := by
   obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hmap₀⟩ :=
     exists_withinControl_bdlopHidingWordDistinguisher n_b l k_s d q
       (fun k => polyVecResidues (m₀ k)) hn_b hl hks hd hq hm₀
@@ -570,7 +470,7 @@ theorem bdlopHidingControlWithin_of_moduleLWE
   let cG := max c₀ c₁
   let dG := max d₀ d₁
   refine ⟨kG, sG, cG, dG, hc₀.trans (le_max_left _ _), hd₀.trans (le_max_left _ _),
-    fun κ B W hW => ?_⟩
+    fun r₁Law r₂Law r₃Law ε hlwe κ B W hW => ?_⟩
   have hmono (k s c' d' : ℕ) (hk : k ≤ kG) (hs : s ≤ sG) (hc : c' ≤ cG) (hd' : d' ≤ dG)
       {D : ModuleLWE.Distinguisher (fun k => n_b k + l k) k_s d q}
       (hD : WithinModuleLWEControl (fun k => n_b k + l k) k_s d q κ
@@ -619,8 +519,7 @@ theorem bdlop_hiding_indistinguishable_uniform_of_controlWithin
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val)
-      encUnary BDLOP.encPolyVecRes)
+    (hm : ComputableInPolyTime (fun κ => polyVecResidues (m κ)) encUnary encPolyVecResidues)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hlwe : Game.IndistinguishableWithin
       (fun (D : ModuleLWE.Distinguisher (fun κ => n_b κ + l κ) k_s d q) κ =>
@@ -630,10 +529,9 @@ theorem bdlop_hiding_indistinguishable_uniform_of_controlWithin
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) :
     ComputationallyIndistinguishable (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m)
       (bdlopUniformEnsemble n_b l k_s d q) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, _, _, hconc⟩ :=
-    bdlopHidingControlWithin_uniform_of_moduleLWE n_b l k_s d q r₁Law r₂Law r₃Law m
-      hn_b hl hks hd hq hm hlwe
-  refine indistinguishable_of_controlWithin hconc fun B hB => ?_
+  obtain ⟨_, _, _, _, _, _, hconc⟩ :=
+    bdlopHidingControlWithin_uniform_of_moduleLWE n_b l k_s d q m hn_b hl hks hd hq hm
+  refine indistinguishable_of_controlWithin (hconc r₁Law r₂Law r₃Law hlwe) fun B hB => ?_
   exact (hneg _ (polynomiallyBounded_samplePrepareSteps hB)).add
     (by have : Negligible fun κ => 2 * (((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ) := by negligible
         exact this)
@@ -651,10 +549,8 @@ theorem bdlop_hiding_indistinguishable_of_controlWithin
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm₀ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₀ κ j i).val)
-      encUnary BDLOP.encPolyVecRes)
-    (hm₁ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₁ κ j i).val)
-      encUnary BDLOP.encPolyVecRes)
+    (hm₀ : ComputableInPolyTime (fun κ => polyVecResidues (m₀ κ)) encUnary encPolyVecResidues)
+    (hm₁ : ComputableInPolyTime (fun κ => polyVecResidues (m₁ κ)) encUnary encPolyVecResidues)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hlwe : Game.IndistinguishableWithin
       (fun (D : ModuleLWE.Distinguisher (fun κ => n_b κ + l κ) k_s d q) κ =>
@@ -663,145 +559,110 @@ theorem bdlop_hiding_indistinguishable_of_controlWithin
       (WithinModuleLWEControl (fun κ => n_b κ + l κ) k_s d q) ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) :
     ComputationallyIndistinguishable (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₀)
-      (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₁) :=
-  (bdlop_hiding_indistinguishable_uniform_of_controlWithin n_b l k_s d q r₁Law r₂Law r₃Law m₀
-      hn_b hl hks hd hq hm₀ hlwe hneg).trans
-    (bdlop_hiding_indistinguishable_uniform_of_controlWithin n_b l k_s d q r₁Law r₂Law r₃Law m₁
-      hn_b hl hks hd hq hm₁ hlwe hneg).symm
+      (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₁) := by
+  obtain ⟨_, _, _, _, _, _, hconc⟩ :=
+    bdlopHidingControlWithin_of_moduleLWE n_b l k_s d q m₀ m₁ hn_b hl hks hd hq hm₀ hm₁
+  refine indistinguishable_of_controlWithin (hconc r₁Law r₂Law r₃Law hlwe) fun B hB => ?_
+  exact ((hneg _ (polynomiallyBounded_samplePrepareSteps hB)).const_mul 2).add
+    (by have : Negligible fun κ => 4 * (((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ) := by negligible
+        exact this)
 
 end ConcreteHiding
 
-/-! ### Section 3: Sharpness and Parameter-Degeneration Refutations -/
+/-! ### Section 3: Parameter-Degeneration Refutations -/
 
 section ConcreteBreaks
 
-/-! #### 3A. Degenerate Binding and Hermite Module-SIS Breakers -/
-
-private def centerLiftNat (q v : ℕ) : ℤ :=
-  if 2 * v ≤ q then (v : ℤ) else (v : ℤ) - (q : ℤ)
-
-private lemma cast_centerLiftNat (q v : ℕ) : (centerLiftNat q v : ZMod q) = (v : ZMod q) := by
-  dsimp only [centerLiftNat]
-  split_ifs <;> simp
-
-private lemma abs_centerLiftNat_le (q v : ℕ) (hv : v < q) : |centerLiftNat q v| ≤ (q / 2 : ℕ) := by
-  dsimp only [centerLiftNat]
-  split_ifs with h
-  · rw [abs_of_nonneg (Nat.cast_nonneg _)]
-    omega
-  · rw [abs_of_neg (by omega)]
-    omega
+/-! #### 3A. Degenerate BDLOP Binding Breakers -/
 
 /-- Explicit uniform strict-PPT BDLOP binding breaker for systematic keys when `n_b = 0` or
 `q / 2 ≤ β_r`: lifts column `n_b` of `key.A₁` (rows `< n_b`) into `r₁` (`|r₁| ≤ q / 2`), sets
-`r₂ = e_{n_b}` (`|r₂| ≤ 1`), and opens `bdlopCommit key r₁ 0` to `0` and `-e₀`. -/
+`r₂ = e_{n_b}` (`|r₂| ≤ 1`), and opens `⟨fun i => key.A₁ i colNb, 0⟩` to `0` and `-e₀`. -/
 @[expose] def bdlopSystematicKeyBindingAdversary (n_b l k_s d q : ℕ → ℕ) :
     BDLOPBindingAdversary n_b l k_s d q := fun κ key =>
   pure <|
     if hl : 0 < l κ then
       let colNb : Fin (n_b κ + (l κ + k_s κ)) := ⟨n_b κ, by omega⟩
       let r₁ : Fin (n_b κ + (l κ + k_s κ)) → Fin (d κ) → ℤ := fun j t =>
-        if hj : j.val < n_b κ then
-          let v := (key.A₁ ⟨j.val, hj⟩ colNb t).val
-          if 2 * v ≤ q κ then (v : ℤ) else (v : ℤ) - (q κ : ℤ)
-        else 0
+        if hj : j.val < n_b κ then (key.A₁ ⟨j.val, hj⟩ colNb t).valMinAbs else 0
       let r₂ : Fin (n_b κ + (l κ + k_s κ)) → Fin (d κ) → ℤ := fun j t =>
         if j.val = n_b κ ∧ t.val = 0 then 1 else 0
       let m₁ : Fin (l κ) → Fin (d κ) → ZMod (q κ) := 0
       let m₂ : Fin (l κ) → Fin (d κ) → ZMod (q κ) := fun i t =>
         if i.val = 0 ∧ t.val = 0 then -1 else 0
       let fOne : Fin (d κ) → ℤ := (1 : Negacyclic ℤ (d κ)).coeffs
-      ⟨bdlopCommit key (fun j i => (r₁ j i : ZMod (q κ))) m₁, ⟨fOne, r₁, m₁⟩, ⟨fOne, r₂, m₂⟩⟩
+      ⟨⟨fun i => key.A₁ i colNb, 0⟩, ⟨fOne, r₁, m₁⟩, ⟨fOne, r₂, m₂⟩⟩
     else
       ⟨⟨0, 0⟩, ⟨0, 0, 0⟩, ⟨0, 0, 0⟩⟩
+
+private def unitIntPoly (d : ℕ) : List ℤ :=
+  (List.range d).map fun t => if t = 0 then 1 else 0
+
+@[fun_prop]
+private theorem computableInPolyTime_unitIntPoly {α : Type} {encIn : α ↪ List Bool}
+    {d : α → ℕ} (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun x => unitIntPoly (d x)) encIn (encList encIntBin) := by
+  realize_ppt [unitIntPoly]
+
+private def zeroIntPoly (d : ℕ) : List ℤ :=
+  List.replicate d 0
+
+@[fun_prop]
+private theorem computableInPolyTime_zeroIntPoly {α : Type} {encIn : α ↪ List Bool}
+    {d : α → ℕ} (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun x => zeroIntPoly (d x)) encIn (encList encIntBin) := by
+  realize_ppt [zeroIntPoly]
+
+private def zeroNatPoly (d : ℕ) : List ℕ :=
+  List.replicate d 0
+
+@[fun_prop]
+private theorem computableInPolyTime_zeroNatPoly {α : Type} {encIn : α ↪ List Bool}
+    {d : α → ℕ} (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun x => zeroNatPoly (d x)) encIn (encList encNat) := by
+  realize_ppt [zeroNatPoly]
+
+private def negOneUnitNatPoly (d q : ℕ) : List ℕ :=
+  (List.range d).map fun t => if t = 0 then (q - 1) % q else 0
+
+@[fun_prop]
+private theorem computableInPolyTime_negOneUnitNatPoly {α : Type} {encIn : α ↪ List Bool}
+    {d q : α → ℕ} (hd : ComputableInPolyTime d encIn encUnary)
+    (hq : ComputableInPolyTime q encIn encNat) :
+    ComputableInPolyTime (fun x => negOneUnitNatPoly (d x) (q x)) encIn (encList encNat) := by
+  realize_ppt [negOneUnitNatPoly]
 
 private def bdlopSystematicKeyBindingWord (n_b l k_s d q : ℕ) (keyWord : List Bool) : List Bool :=
   let keyPair := (Decoder.pair Decoder.bits Decoder.bits).decode keyWord
   let a₁Res := ModuleLWE.entryResidues n_b (n_b + (l + k_s)) d
     ((Decoder.list (Decoder.list Decoder.nat)).decode keyPair.1)
-  let a₂Res := ModuleLWE.entryResidues l (n_b + (l + k_s)) d
-    ((Decoder.list (Decoder.list Decoder.nat)).decode keyPair.2)
   if 0 < l then
-    let r₁Mod : List (List ℕ) := (List.range (n_b + (l + k_s))).map fun j =>
-      if j < n_b then (a₁Res.getD j []).getD n_b [] else List.replicate d 0
     let r₁Int : List (List ℤ) := (List.range (n_b + (l + k_s))).map fun j =>
       if j < n_b then (List.range d).map fun t =>
-        centerLiftNat q (((a₁Res.getD j []).getD n_b []).getD t 0)
-      else List.replicate d 0
-    let t₁Res := (List.range n_b).map fun i =>
-      negacyclicInnerResidues d q (a₁Res.getD i []) r₁Mod
-    let t₂Res := (List.range l).map fun i =>
-      negacyclicInnerResidues d q (a₂Res.getD i []) r₁Mod
-    let comWord := encProd (encList (encList encNat)) (encList (encList encNat)) (t₁Res, t₂Res)
-    let fOne : List ℤ := (List.range d).map fun t => if t = 0 then 1 else 0
+        valMinAbsResidue q (((a₁Res.getD j []).getD n_b []).getD t 0)
+      else zeroIntPoly d
+    let t₁Res := (List.range n_b).map fun i => (a₁Res.getD i []).getD n_b []
+    let t₂Res := List.replicate l (zeroNatPoly d)
+    let comWord := encProd encPolyVecResidues encPolyVecResidues (t₁Res, t₂Res)
+    let fOne : List ℤ := unitIntPoly d
     let r₂Int : List (List ℤ) := (List.range (n_b + (l + k_s))).map fun j =>
-      if j = n_b then fOne else List.replicate d 0
-    let m₁Res : List (List ℕ) := List.replicate l (List.replicate d 0)
+      if j = n_b then fOne else zeroIntPoly d
+    let m₁Res : List (List ℕ) := List.replicate l (zeroNatPoly d)
     let m₂Res : List (List ℕ) := (List.range l).map fun i =>
-      if i = 0 then (List.range d).map fun t => if t = 0 then (q - 1) % q else 0
-      else List.replicate d 0
+      if i = 0 then negOneUnitNatPoly d q else zeroNatPoly d
     let op₁Word := encProd (encList encIntBin)
-      (encProd (encList (encList encIntBin)) (encList (encList encNat))) (fOne, r₁Int, m₁Res)
+      (encProd (encList (encList encIntBin)) encPolyVecResidues) (fOne, r₁Int, m₁Res)
     let op₂Word := encProd (encList encIntBin)
-      (encProd (encList (encList encIntBin)) (encList (encList encNat))) (fOne, r₂Int, m₂Res)
+      (encProd (encList (encList encIntBin)) encPolyVecResidues) (fOne, r₂Int, m₂Res)
     encProd encBits (encProd encBits encBits) (comWord, op₁Word, op₂Word)
   else
-    let zF := List.replicate d (0 : ℤ)
+    let zF := zeroIntPoly d
     let zR := List.replicate (n_b + (l + k_s)) zF
-    let zT₁ := List.replicate n_b (List.replicate d 0)
+    let zT₁ := List.replicate n_b (zeroNatPoly d)
     let zWord := encProd (encList encIntBin)
-      (encProd (encList (encList encIntBin)) (encList (encList encNat))) (zF, zR, [])
-    let zCom := encProd (encList (encList encNat)) (encList (encList encNat)) (zT₁, [])
+      (encProd (encList (encList encIntBin)) encPolyVecResidues) (zF, zR, [])
+    let zCom := encProd encPolyVecResidues encPolyVecResidues (zT₁, [])
     encProd encBits (encProd encBits encBits) (zCom, zWord, zWord)
-
-private lemma bdlopSystematicKeyBindingWord_r1 {n_b l k_s d q : ℕ} [NeZero q] (hl : 0 < l)
-    (key : BDLOPKey d q n_b l (n_b + (l + k_s))) :
-    ((List.range (n_b + (l + k_s))).map fun j =>
-        if j < n_b then ((List.ofFn fun i => polyVecResidues (key.A₁ i)).getD j []).getD n_b []
-        else List.replicate d 0) =
-      polyVecResidues (fun j : Fin (n_b + (l + k_s)) => fun t : Fin d =>
-        if hj : j.val < n_b then
-          (centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).val) : ZMod q)
-        else 0) ∧
-    ((List.range (n_b + (l + k_s))).map fun j =>
-        if j < n_b then (List.range d).map fun t =>
-          centerLiftNat q ((((List.ofFn fun i => polyVecResidues (key.A₁ i)).getD j []).getD
-            n_b []).getD t 0)
-        else List.replicate d 0) =
-      List.ofFn fun j : Fin (n_b + (l + k_s)) => List.ofFn fun t : Fin d =>
-        if hj : j.val < n_b then centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).val)
-        else 0 := by
-  refine ⟨?_, ?_⟩ <;> apply List.ext_getElem (by simp [polyVecResidues]) fun j hj _ => ?_
-  · simp only [List.getElem_map, List.getElem_range]
-    conv_rhs => simp only [polyVecResidues, List.getElem_ofFn]
-    split_ifs with hjn
-    · rw [List.getD_ofFn_of_lt _ hjn]; dsimp only [polyVecResidues]
-      rw [List.getD_ofFn_of_lt _ (by omega : n_b < n_b + (l + k_s))]
-      apply List.ext_getElem (by simp [polyResidues]) fun t ht _ => ?_
-      have htd : t < d := by simpa [polyResidues] using ht
-      simp [polyResidues, cast_centerLiftNat]
-    · simp [polyResidues, List.ofFn_const]
-  · simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    split_ifs with hjn
-    · rw [List.getD_ofFn_of_lt _ hjn]; dsimp only [polyVecResidues]
-      rw [List.getD_ofFn_of_lt _ (by omega : n_b < n_b + (l + k_s))]
-      apply List.ext_getElem (by simp) fun t ht _ => ?_
-      have htd : t < d := by simpa using ht
-      simp [polyResidues, htd]
-    · simp [List.ofFn_const]
-
-private lemma bdlopSystematic_sisMap_word {r c d q : ℕ} [NeZero q]
-    (M : Matrix (Fin r) (Fin c) (Fin d → ZMod q)) (v : Fin c → Fin d → ZMod q) :
-    ((List.range r).map fun i => negacyclicInnerResidues d q
-        ((List.ofFn fun i => polyVecResidues (M i)).getD i []) (polyVecResidues v)) =
-      List.ofFn fun i => List.ofFn fun t => (moduleSISMap M v i t).val := by
-  apply List.ext_getElem (by simp) fun i hi _ => ?_
-  have hi' : i < r := by simpa using hi
-  simp only [List.getElem_map, List.getElem_range]
-  rw [List.getD_ofFn_of_lt _ hi', negacyclicInnerResidues_polyVecResidues]
-  apply List.ext_getElem (by simp [polyResidues]) fun t ht _ => ?_
-  have htd : t < d := by simpa [polyResidues] using ht
-  simp [polyResidues, innerPoly, moduleSISMap, List.getElem_ofFn]
 
 private lemma bdlopSystematicKeyBindingWord_eq (n_b l k_s d q : ℕ) [NeZero q]
     (key : BDLOPKey d q n_b l (n_b + (l + k_s))) :
@@ -810,64 +671,68 @@ private lemma bdlopSystematicKeyBindingWord_eq (n_b l k_s d q : ℕ) [NeZero q]
         (if hl : 0 < l then
           let colNb : Fin (n_b + (l + k_s)) := ⟨n_b, by omega⟩
           let r₁ : Fin (n_b + (l + k_s)) → Fin d → ℤ := fun j t =>
-            if hj : j.val < n_b then centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ colNb t).val) else 0
+            if hj : j.val < n_b then (key.A₁ ⟨j.val, hj⟩ colNb t).valMinAbs else 0
           let r₂ : Fin (n_b + (l + k_s)) → Fin d → ℤ := fun j t =>
             if j.val = n_b ∧ t.val = 0 then 1 else 0
           let m₁ : Fin l → Fin d → ZMod q := 0
           let m₂ : Fin l → Fin d → ZMod q := fun i t => if i.val = 0 ∧ t.val = 0 then -1 else 0
-          ⟨bdlopCommit key (fun j i => (r₁ j i : ZMod q)) m₁,
+          ⟨⟨fun i => key.A₁ i colNb, 0⟩,
             ⟨(1 : Negacyclic ℤ d).coeffs, r₁, m₁⟩, ⟨(1 : Negacyclic ℤ d).coeffs, r₂, m₂⟩⟩
         else ⟨⟨0, 0⟩, ⟨0, 0, 0⟩, ⟨0, 0, 0⟩⟩) := by
-  unfold bdlopSystematicKeyBindingWord
+  unfold bdlopSystematicKeyBindingWord unitIntPoly zeroIntPoly zeroNatPoly negOneUnitNatPoly
   simp only [encodeBDLOPKey, Decoder.decode_enc, ModuleLWE.entryResidues_encodeMatrix]
   split_ifs with hl
-  · obtain ⟨hr₁Mod, hr₁Int⟩ := bdlopSystematicKeyBindingWord_r1 hl key
-    have hrCast : (fun j : Fin (n_b + (l + k_s)) => fun t : Fin d =>
-        if hj : j.val < n_b then (centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).val) :
-          ZMod q)
-        else 0) = fun j t =>
-          ((if hj : j.val < n_b then centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).val)
-            else 0 : ℤ) : ZMod q) := by funext j t; split_ifs <;> simp
+  · have ht₁ : ((List.range n_b).map fun i =>
+        ((List.ofFn fun i => polyVecResidues (key.A₁ i)).getD i []).getD n_b []) =
+        List.ofFn fun i => polyResidues (key.A₁ i ⟨n_b, by omega⟩) := by
+      rw [List.map_range_eq_ofFn]
+      exact congrArg List.ofFn (funext fun i => by
+        rw [List.getD_ofFn]; dsimp only [polyVecResidues]
+        rw [List.getD_ofFn _ ⟨n_b, by omega⟩])
+    have hr₁ : ((List.range (n_b + (l + k_s))).map fun j =>
+        if j < n_b then (List.range d).map fun t => valMinAbsResidue q
+          ((((List.ofFn fun i => polyVecResidues (key.A₁ i)).getD j []).getD n_b []).getD t 0)
+        else List.replicate d 0) =
+        List.ofFn fun j : Fin (n_b + (l + k_s)) => List.ofFn fun t : Fin d =>
+          if hj : j.val < n_b then (key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).valMinAbs else 0 := by
+      rw [List.map_range_eq_ofFn]
+      refine congrArg List.ofFn (funext fun j => ?_)
+      split_ifs with hj
+      · rw [List.getD_ofFn _ ⟨j.val, hj⟩]; dsimp only [polyVecResidues]
+        rw [List.getD_ofFn _ ⟨n_b, by omega⟩, List.map_range_eq_ofFn]
+        exact congrArg List.ofFn (funext fun t => by
+          rw [polyResidues, List.getD_ofFn _ t, valMinAbsResidue_val])
+      · simp [List.ofFn_const]
     have hfOne : ((List.range d).map fun t => if t = 0 then (1 : ℤ) else 0) =
-        List.ofFn (1 : Negacyclic ℤ d).coeffs :=
-      List.ext_getElem (by simp) fun t ht _ => by simp [Negacyclic.coeffs_one]
-    have ht₁ := bdlopSystematic_sisMap_word key.A₁ fun j t =>
-      if hj : j.val < n_b then (centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).val) :
-        ZMod q)
-      else 0
-    have ht₂ := bdlopSystematic_sisMap_word key.A₂ fun j t =>
-      if hj : j.val < n_b then (centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).val) :
-        ZMod q)
-      else 0
+        List.ofFn (1 : Negacyclic ℤ d).coeffs := by
+      rw [List.map_range_eq_ofFn]
+      exact congrArg List.ofFn (funext fun t => by simp [Negacyclic.coeffs_one])
     have hr₂ : ((List.range (n_b + (l + k_s))).map fun j => if j = n_b then
         (List.range d).map fun t => if t = 0 then (1 : ℤ) else 0 else List.replicate d 0) =
         List.ofFn fun j : Fin (n_b + (l + k_s)) => List.ofFn fun t : Fin d =>
-          if j.val = n_b ∧ t.val = 0 then (1 : ℤ) else 0 :=
-      List.ext_getElem (by simp) fun j _ _ => by
-        simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-        split_ifs with hjn
-        · exact List.ext_getElem (by simp) fun t _ _ => by simp [hjn]
-        · simp [hjn, List.ofFn_const]
-    have hm₁ : List.replicate l (List.replicate d 0) =
-        List.ofFn fun (_ : Fin l) => List.ofFn fun (_ : Fin d) => (0 : ZMod q).val := by
-      simp [List.ofFn_const]
+          if j.val = n_b ∧ t.val = 0 then (1 : ℤ) else 0 := by
+      rw [List.map_range_eq_ofFn]
+      exact congrArg List.ofFn (funext fun j => by
+        split_ifs with hjn <;> simp [hjn, List.map_range_eq_ofFn, List.ofFn_const])
     have hm₂ : ((List.range l).map fun i => if i = 0 then (List.range d).map fun t =>
           if t = 0 then (q - 1) % q else 0 else List.replicate d 0) =
         List.ofFn fun i : Fin l => List.ofFn fun t : Fin d =>
-          ((if i.val = 0 ∧ t.val = 0 then (-1 : ZMod q) else 0).val) :=
-      List.ext_getElem (by simp) fun i _ _ => by
-        simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-        split_ifs with hi0
-        · apply List.ext_getElem (by simp) fun t _ _ => ?_
-          simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, hi0, true_and]
-          split_ifs with ht0
-          · rw [← ZMod.val_natCast q (q - 1), Nat.cast_sub (NeZero.pos q), ZMod.natCast_self,
-              Nat.cast_one, zero_sub]
-          · simp
-        · simp [hi0, List.ofFn_const]
-    rw [hr₁Mod, hr₁Int, ht₁, ht₂, hrCast, hr₂, hfOne, hm₁, hm₂]
-    simp only [encodeBDLOPBindingOutput, encodeBDLOPCom, encodeBDLOPRelaxedOpening, bdlopCommit,
-      Pi.zero_apply, add_zero]
+          ((if i.val = 0 ∧ t.val = 0 then (-1 : ZMod q) else 0).val) := by
+      rw [List.map_range_eq_ofFn]
+      refine congrArg List.ofFn (funext fun i => ?_)
+      split_ifs with hi0
+      · rw [List.map_range_eq_ofFn]
+        refine congrArg List.ofFn (funext fun t => ?_)
+        simp only [hi0, true_and]
+        split_ifs with ht0
+        · rw [← ZMod.val_natCast q (q - 1), Nat.cast_sub (NeZero.pos q), ZMod.natCast_self,
+            Nat.cast_one, zero_sub]
+        · simp
+      · simp [hi0, List.ofFn_const]
+    rw [ht₁, hr₁, hr₂, hfOne, hm₂]
+    simp only [encodeBDLOPBindingOutput, encodeBDLOPCom, encodeBDLOPRelaxedOpening,
+      List.ofFn_const, Pi.zero_apply, ZMod.val_zero]
+    rfl
   · have hl0 : l = 0 := Nat.eq_zero_of_not_pos hl; subst hl0
     simp [encodeBDLOPBindingOutput, encodeBDLOPCom, encodeBDLOPRelaxedOpening, Pi.zero_def,
       List.ofFn_const]
@@ -881,132 +746,94 @@ theorem isPPT_bdlopSystematicKeyBindingAdversary (n_b l k_s d q : ℕ → ℕ) [
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat) :
     (bdlopSystematicKeyBindingAdversary n_b l k_s d q).IsPPT := by
+  have hwords : ComputableInPolyTime
+      (BDLOPBindingInput.words (n_b := n_b) (l := l) (k_s := k_s) (d := d) (q := q))
+      (BDLOPBindingInput.encInput n_b l k_s d q) (encProd encUnary encBits) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have hsec : ComputableInPolyTime
+      (fun x : BDLOPBindingInput n_b l k_s d q => x.secParam)
+      (BDLOPBindingInput.encInput n_b l k_s d q) encUnary :=
+    (ComputableInPolyTime.fst encUnary encBits).comp' hwords
+  have hkey : ComputableInPolyTime
+      (fun x : BDLOPBindingInput n_b l k_s d q => encodeBDLOPKey x.key)
+      (BDLOPBindingInput.encInput n_b l k_s d q) encBits :=
+    (ComputableInPolyTime.snd encUnary encBits).comp' hwords
   have hcomp : ComputableInPolyTime
       (fun x : BDLOPBindingInput n_b l k_s d q =>
         bdlopSystematicKeyBindingWord (n_b x.secParam) (l x.secParam) (k_s x.secParam)
           (d x.secParam) (q x.secParam) (encodeBDLOPKey x.key))
       (BDLOPBindingInput.encInput n_b l k_s d q) encBits := by
-    have hsec : ComputableInPolyTime
-        (fun x : BDLOPBindingInput n_b l k_s d q => x.secParam)
-        (BDLOPBindingInput.encInput n_b l k_s d q) encUnary :=
-      (ComputableInPolyTime.fst encUnary encBits).comp'
-        (ComputableInPolyTime.of_eq (f := BDLOPBindingInput.words) fun _ => rfl)
-    have hkey : ComputableInPolyTime
-        (fun x : BDLOPBindingInput n_b l k_s d q => encodeBDLOPKey x.key)
-        (BDLOPBindingInput.encInput n_b l k_s d q) encBits :=
-      (ComputableInPolyTime.snd encUnary encBits).comp'
-        (ComputableInPolyTime.of_eq (f := BDLOPBindingInput.words) fun _ => rfl)
     have _ := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
     have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
-    have _ : ComputableInPolyTime (fun p : ℕ × ℕ => centerLiftNat p.1 p.2)
-        (encProd encNat encNat) encIntBin := by
-      unfold centerLiftNat; polytime
     realize_ppt [bdlopSystematicKeyBindingWord]
   refine hcomp.isPPTOn.congr fun x => ?_
   rw [bdlopSystematicKeyBindingWord_eq (n_b x.secParam) (l x.secParam) (k_s x.secParam)
     (d x.secParam) (q x.secParam) x.key]
-  simp [bdlopSystematicKeyBindingAdversary, centerLiftNat]
+  rfl
 
-private lemma bdlopSystematicKey_binding_eq {n_b l k_s d q : ℕ} [NeZero q] (hl : 0 < l)
+private lemma bdlopSystematicKey_commits_eq {n_b l k_s d q : ℕ} (hl : 0 < l)
     (A₁_right : Matrix (Fin n_b) (Fin (l + k_s)) (Fin d → ZMod q))
     (A₂_right : Matrix (Fin l) (Fin k_s) (Fin d → ZMod q)) :
     let key := bdlopSystematicKey A₁_right A₂_right
     let colNb : Fin (n_b + (l + k_s)) := ⟨n_b, by omega⟩
     let r₁ : Fin (n_b + (l + k_s)) → Fin d → ℤ := fun j t =>
-      if hj : j.val < n_b then centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ colNb t).val) else 0
-    let r₂ : Fin (n_b + (l + k_s)) → Fin d → ℤ := fun j t =>
-      if j.val = n_b ∧ t.val = 0 then 1 else 0
-    moduleSISMap key.A₁ (fun j i => (r₂ j i : ZMod q)) =
-        moduleSISMap key.A₁ (fun j i => (r₁ j i : ZMod q)) ∧
-      moduleSISMap key.A₂ (fun j i => (r₁ j i : ZMod q)) = 0 ∧
-      moduleSISMap key.A₂ (fun j i => (r₂ j i : ZMod q)) =
-        fun i t => if i.val = 0 ∧ t.val = 0 then (1 : ZMod q) else 0 := by
-  intro key colNb r₁ r₂
-  have hr2Cast (j : Fin (n_b + (l + k_s))) : (fun i => (r₂ j i : ZMod q)) =
-      if j = colNb then (1 : Negacyclic (ZMod q) d).coeffs else 0 := by
-    funext t
-    by_cases hjn : j.val = n_b <;> by_cases ht0 : t.val = 0 <;>
-      simp [r₂, Negacyclic.coeffs_one, Fin.ext_iff, colNb, hjn, ht0]
-  have hR {r : ℕ} (M : Matrix (Fin r) (Fin (n_b + (l + k_s))) (Fin d → ZMod q)) (i : Fin r) :
-      (∑ j : Fin (l + k_s), negacyclicMul (M i (Fin.natAdd n_b j))
-        fun s => (r₁ (Fin.natAdd n_b j) s : ZMod q)) = 0 :=
-    Finset.sum_eq_zero fun j _ => by
-      have hj : ¬ (Fin.natAdd n_b j).val < n_b := by simp
-      simp only [r₁, hj, ↓reduceDIte, Int.cast_zero]
-      exact negacyclicMul_zero _
-  have hA1r1 : moduleSISMap key.A₁ (fun j i => (r₁ j i : ZMod q)) = fun i => key.A₁ i colNb := by
-    funext i
-    rw [moduleSISMap, Fin.sum_univ_add, hR key.A₁, add_zero, Finset.sum_eq_single i]
-    · have hAii : key.A₁ i (Fin.castAdd (l + k_s) i) = (1 : Negacyclic (ZMod q) d).coeffs := by
-        simp [key, bdlopSystematicKey, ModuleSIS.hermiteMatrix]
-      rw [hAii, Negacyclic.one_negacyclicMul]
-      funext t
-      simp [r₁, cast_centerLiftNat]
-    · intro j _ hji
-      simp [key, bdlopSystematicKey, ModuleSIS.hermiteMatrix, hji, zero_negacyclicMul]
-    · simp
-  refine ⟨?_, ?_, ?_⟩
-  · funext i t
-    rw [hA1r1, moduleSISMap]
-    simp_rw [hr2Cast]
-    rw [Finset.sum_eq_single colNb]
-    · simp [Negacyclic.negacyclicMul_one]
-    · intro j _ hj
-      simp [hj, negacyclicMul_zero]
-    · simp
-  · funext i
-    rw [moduleSISMap, Fin.sum_univ_add, hR key.A₂, add_zero]
-    exact Finset.sum_eq_zero fun j _ => by simp [key, bdlopSystematicKey, Fin.append_left]
-  · funext i t
-    rw [moduleSISMap]
-    simp_rw [hr2Cast]
-    rw [Finset.sum_eq_single colNb]
-    · simp only [↓reduceIte, Negacyclic.negacyclicMul_one]
-      have hcol : colNb = Fin.natAdd n_b (Fin.castAdd k_s ⟨0, hl⟩) := by ext; simp [colNb]
-      rw [hcol]
-      simp only [key, bdlopSystematicKey, Fin.append_right, Fin.append_left]
-      by_cases hi0 : i.val = 0
-      · have heq : (⟨0, hl⟩ : Fin l) = i := Fin.ext hi0.symm
-        simp [hi0, heq]
-      · have hne : (⟨0, hl⟩ : Fin l) ≠ i := fun h => hi0 (congrArg Fin.val h).symm
-        simp [hi0, hne]
-    · intro j _ hj
-      simp [hj, negacyclicMul_zero]
-    · simp
-
-private lemma bdlopSystematicKey_opening₂ {n_b l k_s d q β_f β_r : ℕ} [NeZero q]
-    (hl : 0 < l) (hbf : 1 ≤ β_f) (hbr : 1 ≤ β_r)
-    (A₁_right : Matrix (Fin n_b) (Fin (l + k_s)) (Fin d → ZMod q))
-    (A₂_right : Matrix (Fin l) (Fin k_s) (Fin d → ZMod q)) :
-    let key := bdlopSystematicKey A₁_right A₂_right
-    let r₁ : Fin (n_b + (l + k_s)) → Fin d → ℤ := fun j t =>
-      if hj : j.val < n_b then centerLiftNat q ((key.A₁ ⟨j.val, hj⟩ ⟨n_b, by omega⟩ t).val) else 0
+      if hj : j.val < n_b then (key.A₁ ⟨j.val, hj⟩ colNb t).valMinAbs else 0
     let r₂ : Fin (n_b + (l + k_s)) → Fin d → ℤ := fun j t =>
       if j.val = n_b ∧ t.val = 0 then 1 else 0
     let m₂ : Fin l → Fin d → ZMod q := fun i t => if i.val = 0 ∧ t.val = 0 then -1 else 0
-    IsBDLOPRelaxedOpening key (bdlopCommit key (fun j i => (r₁ j i : ZMod q)) 0)
-      ⟨(1 : Negacyclic ℤ d).coeffs, r₂, m₂⟩ β_f β_r := by
-  obtain ⟨hb_eq, ht2_zero, hA2r2⟩ := bdlopSystematicKey_binding_eq hl A₁_right A₂_right
-  have h1 : (fun t : Fin d => ((1 : Negacyclic ℤ d).coeffs t : ZMod q)) =
-      (1 : Negacyclic (ZMod q) d).coeffs := by
-    funext t; simp [Negacyclic.coeffs_one]
-  exact
-    { isUnit_fBar := by
-        change IsUnit (Negacyclic.castPoly (q := q) (1 : Negacyclic ℤ d))
-        rw [map_one]; exact isUnit_one
-      fBar_bound := fun i => by
-        simp only [Negacyclic.coeffs_one]; split_ifs <;> [exact Int.ofNat_le.mpr hbf; simp]
-      r_bound := fun j i => by dsimp; split_ifs <;> [exact Int.ofNat_le.mpr hbr; simp]
-      binding_eq := by simp only [bdlopCommit, h1, Negacyclic.one_negacyclicMul]; exact hb_eq
-      message_eq := by
-        simp only [bdlopCommit, ht2_zero, add_zero, h1, Negacyclic.one_negacyclicMul, hA2r2]
-        funext i t; by_cases h : i.val = 0 ∧ t.val = 0 <;> simp [h] }
+    bdlopCommit key (fun j i => (r₁ j i : ZMod q)) 0 = ⟨fun i => key.A₁ i colNb, 0⟩ ∧
+      bdlopCommit key (fun j i => (r₂ j i : ZMod q)) m₂ = ⟨fun i => key.A₁ i colNb, 0⟩ := by
+  intro key colNb r₁ r₂ m₂
+  have hr₁ : (fun j i => (r₁ j i : ZMod q)) =
+      Fin.append (fun j => key.A₁ j colNb) (0 : Fin (l + k_s) → Fin d → ZMod q) := by
+    funext j t
+    induction j using Fin.addCases with
+    | left j' => simp [r₁, ZMod.coe_valMinAbs]
+    | right j' => simp [r₁]
+  have hr₂ : (fun j i => (r₂ j i : ZMod q)) =
+      fun j => if j = colNb then (1 : Negacyclic (ZMod q) d).coeffs else 0 := by
+    funext j t
+    by_cases hjn : j.val = n_b <;> by_cases ht0 : t.val = 0 <;>
+      simp [r₂, Negacyclic.coeffs_one, Fin.ext_iff, colNb, hjn, ht0]
+  have hr₁A₂ : moduleSISMap key.A₂ (fun j i => (r₁ j i : ZMod q)) = 0 := by
+    rw [hr₁]
+    funext i
+    simp [moduleSISMap, Fin.sum_univ_add, key, bdlopSystematicKey]
+  have hr₂A₁ : moduleSISMap key.A₁ (fun j i => (r₂ j i : ZMod q)) = fun i => key.A₁ i colNb := by
+    rw [hr₂]
+    funext i
+    rw [moduleSISMap, Finset.sum_eq_single colNb _ (by simp)]
+    · simp [Negacyclic.negacyclicMul_one]
+    · intro j _ hj
+      simp [hj, negacyclicMul_zero]
+  have hr₂A₂ : moduleSISMap key.A₂ (fun j i => (r₂ j i : ZMod q)) + m₂ = 0 := by
+    rw [hr₂]
+    funext i t
+    simp only [Pi.add_apply, Pi.zero_apply, moduleSISMap]
+    rw [Finset.sum_eq_single colNb _ (by simp)]
+    · have hcol : colNb = Fin.natAdd n_b (Fin.castAdd k_s ⟨0, hl⟩) := by
+        ext
+        rfl
+      simp only [↓reduceIte, Negacyclic.negacyclicMul_one]
+      rw [hcol]
+      simp only [key, bdlopSystematicKey, Fin.append_right, Fin.append_left]
+      by_cases hi0 : i.val = 0 <;> by_cases ht0 : t.val = 0
+      · simp [show (⟨0, hl⟩ : Fin l) = i from Fin.ext hi0.symm, hi0, ht0, m₂]
+      · simp [show (⟨0, hl⟩ : Fin l) = i from Fin.ext hi0.symm, hi0, ht0, m₂]
+      · simp [show (⟨0, hl⟩ : Fin l) ≠ i from fun h => hi0 (congrArg Fin.val h).symm, hi0, m₂]
+      · simp [show (⟨0, hl⟩ : Fin l) ≠ i from fun h => hi0 (congrArg Fin.val h).symm, hi0, m₂]
+    · intro j _ hj
+      simp [hj, negacyclicMul_zero]
+  refine ⟨BDLOPCommitment.ext ?_ ?_, BDLOPCommitment.ext hr₂A₁ hr₂A₂⟩
+  · change moduleSISMap (ModuleSIS.hermiteMatrix A₁_right) (fun j i => (r₁ j i : ZMod q)) = _
+    rw [hr₁, ModuleSIS.moduleSISMap_hermiteMatrix, moduleSISMap_zero, add_zero]
+  · simp [bdlopCommit, hr₁A₂]
 
 /-- **Probability-`1` systematic-key BDLOP binding break**: whenever `0 < l κ`, `0 < d κ`,
 `2 ≤ q κ`, `1 ≤ β_f κ`, `1 ≤ β_r κ`, and `(0 < n_b κ → q κ / 2 ≤ β_r κ)`,
 `bdlopSystematicKeyBindingAdversary` wins `bdlopBindingExperiment` with probability `1`. -/
 theorem succProbability_bdlopBindingExperiment_systematicBreak
-    (n_b l k_s d q β_f β_r : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ)
+    (n_b l k_s d q β_f β_r : ℕ → ℕ) (κ : ℕ) [NeZero (q κ)]
     (hl : 0 < l κ) (hd : 0 < d κ) (hq2 : 2 ≤ q κ) (hbf : 1 ≤ β_f κ) (hbr : 1 ≤ β_r κ)
     (hslk : 0 < n_b κ → q κ / 2 ≤ β_r κ) :
     Game.succProbability (ProbComp.eval (bdlopBindingExperiment (β_f κ) (β_r κ)
@@ -1019,46 +846,56 @@ theorem succProbability_bdlopBindingExperiment_systematicBreak
       Game.succProbability_eq_one_iff.mpr ?_
   let key := bdlopSystematicKey A₁_right A₂_right
   let r₁ : Fin (n_b κ + (l κ + k_s κ)) → Fin (d κ) → ℤ := fun j t =>
-    if hj : j.val < n_b κ then centerLiftNat (q κ) ((key.A₁ ⟨j.val, hj⟩ ⟨n_b κ, by omega⟩ t).val)
-    else 0
+    if hj : j.val < n_b κ then (key.A₁ ⟨j.val, hj⟩ ⟨n_b κ, by omega⟩ t).valMinAbs else 0
+  let r₂ : Fin (n_b κ + (l κ + k_s κ)) → Fin (d κ) → ℤ := fun j t =>
+    if j.val = n_b κ ∧ t.val = 0 then 1 else 0
   let m₂ : Fin (l κ) → Fin (d κ) → ZMod (q κ) := fun i t => if i.val = 0 ∧ t.val = 0 then -1 else 0
+  obtain ⟨hc₁, hc₂⟩ := bdlopSystematicKey_commits_eq hl A₁_right A₂_right
   have hr₁_bd : ∀ j i, |r₁ j i| ≤ (β_r κ : ℤ) := fun j i => by
     dsimp only [r₁]
     split_ifs with hj
-    · exact (abs_centerLiftNat_le (q κ) _ (ZMod.val_lt _)).trans
-        (Int.ofNat_le.mpr (hslk (Nat.lt_of_le_of_lt (Nat.zero_le _) hj)))
+    · rw [← Int.natCast_natAbs]
+      exact Int.ofNat_le.mpr ((ZMod.natAbs_valMinAbs_le _).trans (hslk (by omega)))
     · simp
-  have ho₁ : IsBDLOPRelaxedOpening key (bdlopCommit key (fun j i => (r₁ j i : ZMod (q κ))) 0)
-      ⟨(1 : Negacyclic ℤ (d κ)).coeffs, r₁, 0⟩ (β_f κ) (β_r κ) :=
-    bdlopCommit_isBDLOPRelaxedOpening key r₁ 0 hbf hr₁_bd
-  have ho₂ := bdlopSystematicKey_opening₂ hl hbf hbr A₁_right A₂_right
-  have hm : (0 : Fin (l κ) → Fin (d κ) → ZMod (q κ)) ≠ m₂ := by
-    intro h
+  have hr₂_bd : ∀ j i, |r₂ j i| ≤ (β_r κ : ℤ) := fun j i => by
+    dsimp only [r₂]; split_ifs <;> [exact Int.ofNat_le.mpr hbr; simp]
+  have ho₁ : IsBDLOPRelaxedOpening key ⟨fun i => key.A₁ i ⟨n_b κ, by omega⟩, 0⟩
+      ⟨(1 : Negacyclic ℤ (d κ)).coeffs, r₁, 0⟩ (β_f κ) (β_r κ) := by
+    rw [← hc₁]; exact bdlopCommit_isBDLOPRelaxedOpening key r₁ 0 hbf hr₁_bd
+  have ho₂ : IsBDLOPRelaxedOpening key ⟨fun i => key.A₁ i ⟨n_b κ, by omega⟩, 0⟩
+      ⟨(1 : Negacyclic ℤ (d κ)).coeffs, r₂, m₂⟩ (β_f κ) (β_r κ) := by
+    rw [← hc₂]; exact bdlopCommit_isBDLOPRelaxedOpening key r₂ m₂ hbf hr₂_bd
+  have hm : (0 : Fin (l κ) → Fin (d κ) → ZMod (q κ)) ≠ m₂ := fun h => by
     have hv := congrFun (congrFun h ⟨0, hl⟩) ⟨0, hd⟩
     simp only [m₂, Pi.zero_apply] at hv
-    have hv' : (0 : ZMod (q κ)) = -1 := by simpa using hv
     have : Fact (1 < q κ) := ⟨by omega⟩
-    exact one_ne_zero (neg_eq_zero.mp hv'.symm)
+    exact one_ne_zero (neg_eq_zero.mp hv.symm)
   refine congrArg PMF.pure ?_
   classical exact decide_eq_true ⟨hm, ho₁, ho₂⟩
 
-/-- Concrete `Game.SuccWithin` refutation of BDLOP binding whenever `0 < l κ`, `0 < d κ`,
-`2 ≤ q κ`, `1 ≤ β_f κ`, `1 ≤ β_r κ`, and `(0 < n_b κ → q κ / 2 ≤ β_r κ)`. -/
-theorem not_bdlopBinding_succWithin_of_systematicBreak
-    {n_b l k_s d q β_f β_r : ℕ → ℕ} [∀ κ, NeZero (q κ)] {Resource : Type*}
-    {Within : ℕ → Resource → BDLOPBindingAdversary n_b l k_s d q → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (κ : ℕ) (r : Resource)
-    (hl : 0 < l κ) (hd : 0 < d κ) (hq2 : 2 ≤ q κ) (hbf : 1 ≤ β_f κ) (hbr : 1 ≤ β_r κ)
-    (hslk : 0 < n_b κ → q κ / 2 ≤ β_r κ)
-    (hadmit : Within κ r (bdlopSystematicKeyBindingAdversary n_b l k_s d q))
-    (hε : ε κ r < 1) :
-    ¬ Game.SuccWithin
-      (fun 𝒜 k => ProbComp.eval (bdlopBindingExperiment (β_f k) (β_r k) (𝒜 k))) Within ε := by
-  intro h
-  have hle := h κ r (bdlopSystematicKeyBindingAdversary n_b l k_s d q) hadmit
-  rw [succProbability_bdlopBindingExperiment_systematicBreak n_b l k_s d q β_f β_r κ hl hd hq2
-    hbf hbr hslk] at hle
-  exact not_lt_of_ge hle hε
+/-- Single `κ`-, `β_f`-, `β_r`-, and `ε`-independent polynomial `ControlProfile` refuting
+`WithinBDLOPBindingControl` whenever `0 < l κ`, `0 < d κ`, `2 ≤ q κ`, `1 ≤ β_f κ`, `1 ≤ β_r κ`,
+`(0 < n_b κ → q κ / 2 ≤ β_r κ)`, and `ε κ B < 1`. -/
+theorem not_bdlopBindingControlWithin_of_systematicBreak
+    (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
+    (hlp : ComputableInPolyTime l encUnary encUnary)
+    (hks : ComputableInPolyTime k_s encUnary encUnary)
+    (hdp : ComputableInPolyTime d encUnary encUnary)
+    (hqp : ComputableInPolyTime q encUnary encNat) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ (β_f β_r : ℕ → ℕ) (κ : ℕ), 0 < l κ → 0 < d κ → 2 ≤ q κ → 1 ≤ β_f κ →
+        1 ≤ β_r κ → (0 < n_b κ → q κ / 2 ≤ β_r κ) →
+        ∀ {ε : ℕ → ControlProfile → ℝ≥0}, ε κ B < 1 →
+          ¬ Game.SuccWithin
+            (fun 𝒜 k => ProbComp.eval (bdlopBindingExperiment (β_f k) (β_r k) (𝒜 k)))
+            (WithinBDLOPBindingControl n_b l k_s d q) ε := by
+  obtain ⟨B, hB, hctrl⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_bdlopSystematicKeyBindingAdversary n_b l k_s d q hn_b hlp hks hdp hqp)
+  exact ⟨B, hB, fun β_f β_r κ hl hd hq2 hbf hbr hslk ε hε =>
+    Game.SuccWithin.not_of_lt κ B (bdlopSystematicKeyBindingAdversary n_b l k_s d q) (hctrl κ)
+      (hε.trans_eq (succProbability_bdlopBindingExperiment_systematicBreak n_b l k_s d q β_f β_r
+        κ hl hd hq2 hbf hbr hslk).symm)⟩
 
 /-- Asymptotic BDLOP binding refutation: when poly-time parameters infinitely often satisfy
 `0 < l κ ∧ 0 < d κ ∧ 2 ≤ q κ ∧ 1 ≤ β_f κ ∧ 1 ≤ β_r κ ∧ (0 < n_b κ → q κ / 2 ≤ β_r κ)`, no uniform
@@ -1076,15 +913,11 @@ theorem not_bdlopBinding_of_systematicBreak
       Negligible fun κ =>
         Game.succProbability (ProbComp.eval (bdlopBindingExperiment (β_f κ) (β_r κ) (𝒜 κ))) := by
   intro hsec
-  have hppt := isPPT_bdlopSystematicKeyBindingAdversary n_b l k_s d q hn_b hl hks hd hq
-  have hev : ∀ᶠ κ in Filter.atTop,
-      Game.succProbability (ProbComp.eval (bdlopBindingExperiment (β_f κ) (β_r κ)
-        (bdlopSystematicKeyBindingAdversary n_b l k_s d q κ))) < 1 := by
-    simpa using (hsec _ hppt 0).eventually (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
-  obtain ⟨κ, ⟨hlκ, hdκ, hq2, hbf, hbr, hslk⟩, hlt⟩ := (hfreq.and_eventually hev).exists
-  rw [succProbability_bdlopBindingExperiment_systematicBreak n_b l k_s d q β_f β_r κ hlκ hdκ
-    hq2 hbf hbr hslk] at hlt
-  exact lt_irrefl 1 hlt
+  exact not_negligible_of_frequently_ge (c := 1) one_ne_zero
+    (hfreq.mono fun κ ⟨hlκ, hdκ, hq2, hbf, hbr, hslk⟩ =>
+      le_of_eq (succProbability_bdlopBindingExperiment_systematicBreak n_b l k_s d q β_f β_r κ
+        hlκ hdκ hq2 hbf hbr hslk).symm)
+    (hsec _ (isPPT_bdlopSystematicKeyBindingAdversary n_b l k_s d q hn_b hl hks hd hq))
 
 /-! #### 3B. Degenerate-Randomness and Even-Modulus Unmasked Hiding Breakers -/
 
@@ -1106,25 +939,18 @@ private lemma bdlopDecodeT2_encode {d q n_b l k : ℕ}
 
 /-- Uniform strict-PPT distinguisher reading `com.t₂[0][0] == 0` from encoded `(key, com)` BDLOP
 samples. -/
-@[expose] def bdlopT2ZeroDistinguisher : Distinguisher := fun _ w =>
-  let outer := (Decoder.pair Decoder.bits Decoder.bits).decode w
-  let comPair := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
-    (Decoder.list (Decoder.list Decoder.nat))).decode outer.2
-  pure (decide ((comPair.2.headD []).headD 0 = 0))
+def bdlopT2ZeroDistinguisher : Distinguisher := fun _ w =>
+  pure (decide (((bdlopDecodeT2 w).headD []).headD 0 = 0))
 
 /-- `bdlopT2ZeroDistinguisher` runs in uniform strict polynomial time. -/
 theorem isPPT_bdlopT2ZeroDistinguisher : IsPPT encBool bdlopT2ZeroDistinguisher := by
   have hfn : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        let outer := (Decoder.pair Decoder.bits Decoder.bits).decode p.2
-        let comPair := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
-          (Decoder.list (Decoder.list Decoder.nat))).decode outer.2
-        decide ((comPair.2.headD []).headD 0 = 0))
+      (fun p : ℕ × List Bool => decide (((bdlopDecodeT2 p.2).headD []).headD 0 = 0))
       (encProd encUnary encBits) encBool := by
     have _ := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
     have _ := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
       (Decoder.list (Decoder.list Decoder.nat))).computableInPolyTime
-    polytime
+    realize_ppt [bdlopDecodeT2]
   exact hfn.isPPTOn
 
 private lemma bdlop_commit_t2_eq {n_b l k_s d q : ℕ}
@@ -1155,31 +981,35 @@ private lemma headD_headD_ofFn {l d q : ℕ} (hl : 0 < l) (hd : 0 < d)
   rw [hl', List.headD_eq_head?, List.head?_eq_getElem?, List.getElem?_ofFn]
   simp [hd]
 
+private lemma uniform_bdlopCom_map_t2_row0 {n_b l d q : ℕ} [NeZero q] (hl : 0 < l) :
+    (PMF.uniformOfFintype (BDLOPCommitment d q n_b l)).map (fun com => com.t₂ ⟨0, hl⟩) =
+      PMF.uniformOfFintype (Fin d → ZMod q) := by
+  let e : BDLOPCommitment d q n_b l ≃
+      (Fin l → Fin d → ZMod q) × (Fin n_b → Fin d → ZMod q) :=
+    { toFun := fun c => (c.t₂, c.t₁)
+      invFun := fun p => ⟨p.2, p.1⟩
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
+  have h1 : (PMF.uniformOfFintype (BDLOPCommitment d q n_b l)).map (fun c => c.t₂) =
+      PMF.uniformOfFintype (Fin l → Fin d → ZMod q) := by
+    rw [show (fun c : BDLOPCommitment d q n_b l => c.t₂) = Prod.fst ∘ e from rfl,
+      ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_prod_map_fst]
+  have h2 : (fun c : BDLOPCommitment d q n_b l => c.t₂ ⟨0, hl⟩) =
+      (fun f : Fin l → Fin d → ZMod q => f ⟨0, hl⟩) ∘ fun c => c.t₂ := rfl
+  rw [h2, ← PMF.map_comp, h1, PMF.uniformOfFintype_pi_map_eval]
+
 private lemma bdlop_uniform_t2_zero_prob {n_b l d q : ℕ} [NeZero q] (hl : 0 < l) (hd : 0 < d) :
     ((PMF.uniformOfFintype (BDLOPCommitment d q n_b l)).toOuterMeasure
       {com | com.t₂ ⟨0, hl⟩ ⟨0, hd⟩ = 0}) = (q : ℝ≥0∞)⁻¹ := by
-  obtain ⟨l', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hl.ne'
-  obtain ⟨d', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hd.ne'
-  let e : BDLOPCommitment (d' + 1) q n_b (l' + 1) ≃
-      ZMod q × ((Fin d' → ZMod q) × (Fin l' → Fin (d' + 1) → ZMod q) ×
-        (Fin n_b → Fin (d' + 1) → ZMod q)) :=
-    (({ toFun := fun c => (c.t₂, c.t₁), invFun := fun p => ⟨p.2, p.1⟩,
-        left_inv := fun ⟨_, _⟩ => rfl, right_inv := fun ⟨_, _⟩ => rfl :
-        BDLOPCommitment (d' + 1) q n_b (l' + 1) ≃
-          (Fin (l' + 1) → Fin (d' + 1) → ZMod q) × (Fin n_b → Fin (d' + 1) → ZMod q) }.trans
-        ((Fin.insertNthEquiv (fun _ => Fin (d' + 1) → ZMod q) 0).symm.prodCongr
-          (Equiv.refl _))).trans (Equiv.prodAssoc _ _ _)).trans
-      (((Fin.insertNthEquiv (fun _ => ZMod q) 0).symm.prodCongr (Equiv.refl _)).trans
-        (Equiv.prodAssoc _ _ _))
-  have hset : {com : BDLOPCommitment (d' + 1) q n_b (l' + 1) | com.t₂ ⟨0, hl⟩ ⟨0, hd⟩ = 0} =
-      {com | (e com).1 = 0} := by
-    ext com
-    rfl
-  rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst e (fun x => x = 0),
-    PMF.toOuterMeasure_apply, tsum_eq_single (0 : ZMod q)]
-  · simp [PMF.uniformOfFintype_apply, ZMod.card]
-  · intro x hx
-    simp [hx]
+  have hmap : (PMF.uniformOfFintype (BDLOPCommitment d q n_b l)).map
+      (fun com => com.t₂ ⟨0, hl⟩ ⟨0, hd⟩) = PMF.uniformOfFintype (ZMod q) := by
+    rw [show (fun com : BDLOPCommitment d q n_b l => com.t₂ ⟨0, hl⟩ ⟨0, hd⟩) =
+        (fun f : Fin d → ZMod q => f ⟨0, hd⟩) ∘ (fun com => com.t₂ ⟨0, hl⟩) from rfl,
+      ← PMF.map_comp, uniform_bdlopCom_map_t2_row0 hl, PMF.uniformOfFintype_pi_map_eval]
+  have hpre : {com : BDLOPCommitment d q n_b l | com.t₂ ⟨0, hl⟩ ⟨0, hd⟩ = 0} =
+      (fun com => com.t₂ ⟨0, hl⟩ ⟨0, hd⟩) ⁻¹' {0} := rfl
+  rw [hpre, ← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_apply_singleton,
+    PMF.uniformOfFintype_apply, ZMod.card]
 
 private lemma bdlopT2ZeroDistinguisher_eval_uniform
     (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
@@ -1207,14 +1037,6 @@ private lemma bdlopT2ZeroDistinguisher_eval_uniform
   rw [PMF.bind_apply]
   simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-private lemma moduleSISMap_eq_zero_of_zero_or_empty {l k_s d q : ℕ}
-    (A : Matrix (Fin l) (Fin k_s) (Fin d → ZMod q))
-    (r : Fin k_s → Fin d → ZMod q) (hr : k_s = 0 ∨ r = 0) :
-    moduleSISMap A r = 0 := by
-  rcases hr with rfl | rfl
-  · funext i t; simp [moduleSISMap]
-  · funext i t; simp [moduleSISMap]
-
 private lemma bdlopT2ZeroDistinguisher_eval_hiding
     (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
@@ -1235,12 +1057,16 @@ private lemma bdlopT2ZeroDistinguisher_eval_hiding
           encodeBDLOPCom (bdlopCommit (bdlopSystematicKey A₁_r A₂_r)
             (Fin.append r₁ (Fin.append 0 r₃)) (m κ)))) =
         pure (decide (m κ ⟨0, hl⟩ ⟨0, hd⟩ = 0)) := by
+    have hzero : moduleSISMap A₂_r r₃ = 0 := by
+      rcases hz with hk0 | rfl
+      · have : IsEmpty (Fin (k_s κ)) := ⟨fun j => absurd j.isLt (by omega)⟩
+        funext i t; simp [moduleSISMap]
+      · exact moduleSISMap_zero A₂_r
     have hev' (w : List Bool) :
         bdlopT2ZeroDistinguisher κ w =
           pure (decide (((bdlopDecodeT2 w).headD []).headD 0 = 0)) := rfl
-    simp only [hev', bdlopDecodeT2_encode, bdlop_commit_t2_eq,
-      moduleSISMap_eq_zero_of_zero_or_empty _ _ hz, zero_add, headD_headD_ofFn hl hd,
-      ZMod.val_eq_zero]
+    simp only [hev', bdlopDecodeT2_encode, bdlop_commit_t2_eq, hzero, zero_add,
+      headD_headD_ofFn hl hd, ZMod.val_eq_zero]
   simp only [distinguishingGame_eq_bind, bdlopHidingEnsemble, bdlopSystematicKeyLaw, hr₂,
     PMF.monad_bind_eq_bind, PMF.pure_bind]
   have hconst (A₁_r : Matrix (Fin (n_b κ)) (Fin (l κ + k_s κ)) (Fin (d κ) → ZMod (q κ)))
@@ -1279,17 +1105,19 @@ theorem advantage_bdlopT2ZeroDistinguisher_eq
     hdeg
   simp only [hm, ↓reduceIte] at hhh
   have hu := bdlopT2ZeroDistinguisher_eval_uniform n_b l k_s d q κ hl hd
-  have hhn : (distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ)
-      (bdlopT2ZeroDistinguisher κ) true).toNNReal = 1 := by rw [hhh]; simp
-  have hun : (distinguishingGame (bdlopUniformEnsemble n_b l k_s d q κ)
-      (bdlopT2ZeroDistinguisher κ) true).toNNReal = (q κ : ℝ≥0)⁻¹ := by rw [hu]; simp
-  have hqle : (q κ : ℝ≥0)⁻¹ ≤ 1 :=
-    inv_le_one_of_one_le₀ (by exact_mod_cast NeZero.pos (q κ))
-  rw [Game.advantage, Game.succProbability, Game.succProbability, hhn, hun, NNReal.nnDist_eq,
-    tsub_eq_zero_of_le hqle, max_eq_left (by simp)]
+  have hhn : Game.succProbability (distinguishingGame
+      (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ)
+      (bdlopT2ZeroDistinguisher κ)) = 1 := by
+    rw [Game.succProbability, hhh, ENNReal.toNNReal_one]
+  have hun : Game.succProbability (distinguishingGame (bdlopUniformEnsemble n_b l k_s d q κ)
+      (bdlopT2ZeroDistinguisher κ)) = (q κ : ℝ≥0)⁻¹ := by
+    rw [Game.succProbability, hu, ← ENNReal.coe_natCast,
+      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne (q κ))), ENNReal.toNNReal_coe]
+  rw [Game.advantage_eq_tsub_of_le (by
+      rw [hhn, hun]; exact inv_le_one_of_one_le₀ (by exact_mod_cast NeZero.pos (q κ))), hhn, hun]
 
-/-- Exact message-pair advantage `1` of `bdlopT2ZeroDistinguisher` between messages differing on
-`(0, 0)` when `r₂ = 0` and `(k_s = 0 ∨ r₃ = 0)`, regardless of `r₁`. -/
+/-- Exact message-pair advantage `1` of `bdlopT2ZeroDistinguisher` between messages with
+`m₀ κ 0 0 = 0` and `m₁ κ 0 0 ≠ 0` when `r₂ = 0` and `(k_s = 0 ∨ r₃ = 0)`, regardless of `r₁`. -/
 theorem advantage_bdlopT2ZeroDistinguisher_pair_eq_one
     (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
@@ -1311,30 +1139,30 @@ theorem advantage_bdlopT2ZeroDistinguisher_pair_eq_one
   simp only [hm₀, ↓reduceIte] at h0; simp only [hm₁, ↓reduceIte] at h1
   rw [Game.advantage, Game.succProbability, Game.succProbability, h0, h1]; simp
 
-/-- Concrete finite-control refutation of uniform BDLOP hiding when `r₂ = 0`,
-`(k_s = 0 ∨ r₃ = 0)`, `m κ 0 0 = 0`, and `ε < 1 - (q κ)⁻¹`, regardless of `r₁`. -/
-theorem not_bdlopHidingControlWithin_of_zeroHidingRand
-    (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
-    (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
-    (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
-    (m : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ))
-    (κ : ℕ) (hl : 0 < l κ) (hd : 0 < d κ)
-    (hr₂ : r₂Law κ = PMF.pure 0)
-    (hdeg : k_s κ = 0 ∨ r₃Law κ = PMF.pure 0) (hm : m κ ⟨0, hl⟩ ⟨0, hd⟩ = 0)
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
-      WithinDistinguisherControl κ B bdlopT2ZeroDistinguisher → ε κ B < 1 - (q κ : ℝ≥0)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (fun W k => distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m k)
-        (W k))
-      (fun W k => distinguishingGame (bdlopUniformEnsemble n_b l k_s d q k) (W k))
-      WithinDistinguisherControl ε := by
-  intro hind
-  obtain ⟨B, hpoly, hctrl⟩ := exists_withinControlProfile_of_isPPTOn isPPT_bdlopT2ZeroDistinguisher
-  have hadv := (hind κ B bdlopT2ZeroDistinguisher (hctrl κ)).trans_lt (hε B hpoly (hctrl κ))
-  rw [advantage_bdlopT2ZeroDistinguisher_eq n_b l k_s d q r₁Law r₂Law r₃Law m κ hl hd hr₂
-    hdeg hm] at hadv; exact lt_irrefl _ hadv
+/-- Single `κ`- and `ε`-independent polynomial `ControlProfile` refuting
+`WithinDistinguisherControl` uniform BDLOP hiding whenever `0 < l κ`, `0 < d κ`, `r₂ = 0`,
+`(k_s = 0 ∨ r₃ = 0)`, `m κ 0 0 = 0`, and `ε κ B < 1 - (q κ)⁻¹`, regardless of `r₁`. -/
+theorem not_bdlopHidingControlWithin_of_zeroHidingRand :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+        (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+        (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
+        (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
+        (m : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ))
+        (κ : ℕ) (hl : 0 < l κ) (hd : 0 < d κ),
+        r₂Law κ = PMF.pure 0 → (k_s κ = 0 ∨ r₃Law κ = PMF.pure 0) →
+        m κ ⟨0, hl⟩ ⟨0, hd⟩ = 0 →
+        ∀ {ε : ℕ → ControlProfile → ℝ≥0}, ε κ B < 1 - (q κ : ℝ≥0)⁻¹ →
+          ¬ Game.IndistinguishableWithin
+            (fun W k => distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m k)
+              (W k))
+            (fun W k => distinguishingGame (bdlopUniformEnsemble n_b l k_s d q k) (W k))
+            WithinDistinguisherControl ε := by
+  obtain ⟨B, hB, hctrl⟩ := exists_withinControlProfile_of_isPPTOn isPPT_bdlopT2ZeroDistinguisher.on
+  exact ⟨B, hB, fun n_b l k_s d q _ r₁Law r₂Law r₃Law m κ hl hd hr₂ hdeg hm ε hε =>
+    Game.IndistinguishableWithin.not_of_lt κ B bdlopT2ZeroDistinguisher (hctrl κ)
+      (hε.trans_eq (advantage_bdlopT2ZeroDistinguisher_eq n_b l k_s d q r₁Law r₂Law r₃Law m κ hl
+        hd hr₂ hdeg hm).symm)⟩
 
 /-- Refutes asymptotic uniform BDLOP hiding when `r₂ = 0`, `(k_s = 0 ∨ r₃ = 0)`,
 `0 < l κ`, `0 < d κ`, `2 ≤ q κ`, and `m κ 0 0 = 0` hold infinitely often, regardless of `r₁`. -/
@@ -1351,25 +1179,19 @@ theorem not_bdlopHiding_indistinguishable_of_zeroHidingRand
       (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m)
       (bdlopUniformEnsemble n_b l k_s d q) := by
   intro hind
-  have hev : ∀ᶠ κ in Filter.atTop, Game.advantage
-      (distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ)
-        (bdlopT2ZeroDistinguisher κ))
-      (distinguishingGame (bdlopUniformEnsemble n_b l k_s d q κ)
-        (bdlopT2ZeroDistinguisher κ)) < 1 / 2 := by
-    simpa using (hind bdlopT2ZeroDistinguisher isPPT_bdlopT2ZeroDistinguisher 0).eventually
-      (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1 / 2))
-  obtain ⟨κ, ⟨hlκ, hdκ, hqκ, hr₂, hdeg, hm⟩, hlt⟩ := (hfreq.and_eventually hev).exists
-  rw [advantage_bdlopT2ZeroDistinguisher_eq n_b l k_s d q r₁Law r₂Law r₃Law m κ hlκ hdκ
-    hr₂ hdeg hm] at hlt
+  refine not_negligible_of_frequently_ge (c := 1 / 2) (by norm_num) ?_
+    (hind bdlopT2ZeroDistinguisher isPPT_bdlopT2ZeroDistinguisher)
+  refine hfreq.mono fun κ ⟨hlκ, hdκ, hqκ, hr₂, hdeg, hm⟩ => ?_
+  rw [advantage_bdlopT2ZeroDistinguisher_eq n_b l k_s d q r₁Law r₂Law r₃Law m κ hlκ hdκ hr₂ hdeg hm]
   have hinv : (q κ : ℝ≥0)⁻¹ ≤ 1 / 2 := by
     simpa [one_div] using inv_anti₀ (by norm_num : (0 : ℝ≥0) < 2) (by exact_mod_cast hqκ)
-  have h1 : (1 / 2 : ℝ≥0) + (q κ : ℝ≥0)⁻¹ ≤ 1 := by
+  exact le_tsub_of_add_le_right <| by
     rw [add_comm]
-    exact (add_le_add_left hinv (1 / 2)).trans_eq (by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1)
-  exact not_lt_of_ge (le_tsub_of_add_le_right h1) hlt
+    exact (add_le_add_left hinv (1 / 2)).trans_eq (by norm_num)
 
-/-- Refutes asymptotic message-pair BDLOP hiding between `m₀` and `m₁` differing at `(0, 0)` when
-`r₂ = 0` and `(k_s = 0 ∨ r₃ = 0)` hold infinitely often, regardless of `r₁`. -/
+/-- Refutes asymptotic message-pair BDLOP hiding between `m₀` and `m₁` when
+`m₀ κ 0 0 = 0`, `m₁ κ 0 0 ≠ 0`, `r₂ = 0`, and `(k_s = 0 ∨ r₃ = 0)` hold infinitely often,
+regardless of `r₁`. -/
 theorem not_bdlopHiding_pair_indistinguishable_of_zeroHidingRand
     (n_b l k_s d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
@@ -1383,51 +1205,25 @@ theorem not_bdlopHiding_pair_indistinguishable_of_zeroHidingRand
       (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₀)
       (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₁) := by
   intro hind
-  have hev : ∀ᶠ κ in Filter.atTop, Game.advantage
-      (distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₀ κ)
-        (bdlopT2ZeroDistinguisher κ))
-      (distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₁ κ)
-        (bdlopT2ZeroDistinguisher κ)) < 1 := by
-    simpa using (hind bdlopT2ZeroDistinguisher isPPT_bdlopT2ZeroDistinguisher 0).eventually
-      (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
-  obtain ⟨κ, ⟨hlκ, hdκ, hr₂, hdeg, hm₀, hm₁⟩, hlt⟩ := (hfreq.and_eventually hev).exists
-  rw [advantage_bdlopT2ZeroDistinguisher_pair_eq_one n_b l k_s d q r₁Law r₂Law r₃Law
-    m₀ m₁ κ hlκ hdκ hr₂ hdeg hm₀ hm₁] at hlt
-  exact lt_irrefl 1 hlt
-
-private def bdlopNatListParity (xs : List ℕ) : Bool :=
-  xs.foldl (fun acc x => xor acc ((Nat.bits x).headD false)) false
-
-@[fun_prop]
-private theorem computableInPolyTime_bdlopNatListParity :
-    ComputableInPolyTime bdlopNatListParity (encList encNat) encBool := by
-  let step : Unit → Bool → ℕ → Bool := fun _ acc x => xor acc ((Nat.bits x).headD false)
-  have hstep : ComputableInPolyTime (fun p : (Unit × Bool) × ℕ => step p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnit encBool) encNat) encBool := by
-    have hbit : ComputableInPolyTime (fun n : ℕ => (Nat.bits n).headD false) encNat encBool :=
-      (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (ComputableInPolyTime.of_eq fun _ => rfl)
-    dsimp only [step]; polytime
-  exact ComputableInPolyTime.foldlWith (encIn := encList encNat) (encA := encNat)
-    (encB := encBool) (encL := encList encNat) (encP := encUnit)
-    (ComputableInPolyTime.const ()) ComputableInPolyTime.id' (ComputableInPolyTime.const false)
-    hstep (B := fun _ => 1) (by growth_poly) fun _ _ _ => by simp
+  exact not_negligible_of_frequently_ge (c := 1) one_ne_zero
+    (hfreq.mono fun κ ⟨hlκ, hdκ, hr₂, hdeg, hm₀, hm₁⟩ =>
+      le_of_eq (advantage_bdlopT2ZeroDistinguisher_pair_eq_one n_b l k_s d q r₁Law r₂Law r₃Law
+        m₀ m₁ κ hlκ hdκ hr₂ hdeg hm₀ hm₁).symm)
+    (hind bdlopT2ZeroDistinguisher isPPT_bdlopT2ZeroDistinguisher)
 
 /-- Parity-at-`1` word recognizer for encoded systematic BDLOP samples `(key, com)`: checks
 whether both `key.A₂ 0 (n_b + l)` and `com.t₂ 0` evaluate to `0 (mod 2)` at `X = 1`. -/
-def bdlopParityAtOneWord (n_b l d : ℕ) (w : List Bool) : Bool :=
+private def bdlopParityAtOneWord (n_b l d : ℕ) (w : List Bool) : Bool :=
   let outer := (Decoder.pair Decoder.bits Decoder.bits).decode w
   let keyPair := (Decoder.pair Decoder.bits Decoder.bits).decode outer.1
   let a₂Rows := (Decoder.list (Decoder.list Decoder.nat)).decode keyPair.2
-  let comPair := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
-    (Decoder.list (Decoder.list Decoder.nat))).decode outer.2
   let aPoly := (List.range d).map fun t => (a₂Rows.getD t []).getD ((n_b + l) * d) 0
-  let tPoly := comPair.2.headD []
-  !bdlopNatListParity aPoly && !bdlopNatListParity tPoly
+  let tPoly := (bdlopDecodeT2 w).headD []
+  !(ModuleLWE.natListParity aPoly) && !(ModuleLWE.natListParity tPoly)
 
 /-- Uniform strict-PPT even-modulus parity-at-`1` BDLOP distinguisher reading `key.A₂[0][n_b + l]`
 and `com.t₂[0]`. -/
-@[expose] def bdlopParityAtOneDistinguisher (n_b l d : ℕ → ℕ) : Distinguisher :=
+def bdlopParityAtOneDistinguisher (n_b l d : ℕ → ℕ) : Distinguisher :=
   fun κ w => pure (bdlopParityAtOneWord (n_b κ) (l κ) (d κ) w)
 
 private theorem computableInPolyTime_bdlopParityAtOneWord (n_b l d : ℕ → ℕ)
@@ -1441,7 +1237,7 @@ private theorem computableInPolyTime_bdlopParityAtOneWord (n_b l d : ℕ → ℕ
   have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
   have _ := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
     (Decoder.list (Decoder.list Decoder.nat))).computableInPolyTime
-  realize_ppt [bdlopParityAtOneWord]
+  realize_ppt [bdlopParityAtOneWord, bdlopDecodeT2]
 
 /-- When parameter schedules `n_b`, `l`, and `d` are poly-time computable,
 `bdlopParityAtOneDistinguisher` runs in uniform strict polynomial time. -/
@@ -1464,51 +1260,50 @@ private lemma bdlopParityAtOneWord_encode {n_b l k_s d q : ℕ} [NeZero q]
   have haPoly : (List.range d).map (fun t => (Decoder.nat.list.list.decode
       (ModuleSIS.encodeMatrix key.A₂) |>.getD t []).getD ((n_b + l) * d) 0) =
       List.ofFn fun t : Fin d => (key.A₂ ⟨0, hl⟩ ⟨n_b + l, by omega⟩ t).val := by
-    rw [ModuleSIS.encodeMatrix, SIS.encodeMatrix, Decoder.nat.list.list.decode_enc,
-      List.map_range_eq_ofFn]
+    rw [ModuleSIS.encodeMatrix, SIS.encodeMatrix, Decoder.decode_enc, List.map_range_eq_ofFn]
     refine congrArg List.ofFn (funext fun t => ?_)
-    have hrow : finProdFinEquiv ((⟨0, hl⟩ : Fin l), t) = ⟨t.val, by nlinarith [t.isLt]⟩ := by
-      ext; simp [finProdFinEquiv]
-    have hcol : finProdFinEquiv ((⟨n_b + l, by omega⟩ : Fin (n_b + (l + k_s))), ⟨0, hd⟩) =
-        ⟨(n_b + l) * d, Nat.mul_lt_mul_of_pos_right (by omega : n_b + l < n_b + (l + k_s)) hd⟩ := by
-      ext; simp [finProdFinEquiv]; ring
-    rw [List.getD_ofFn_of_lt _ (by nlinarith [t.isLt]), List.getD_ofFn_of_lt _
-      (Nat.mul_lt_mul_of_pos_right (by omega : n_b + l < n_b + (l + k_s)) hd)]
-    rw [← hrow, ← hcol, expandModuleMatrix_apply]
-    simp [Cslib.rotMatrix, show (⟨0, hd⟩ : Fin d) ≤ t from Nat.zero_le _]
+    have ht := t.isLt
+    have hrow : t.val < l * d := by nlinarith
+    have hcol : (n_b + l) * d < (n_b + (l + k_s)) * d := by nlinarith
+    have hr : (⟨t.val, hrow⟩ : Fin (l * d)) = finProdFinEquiv (⟨0, hl⟩, t) :=
+      Fin.ext (by simp [finProdFinEquiv_apply_val])
+    have hc : (⟨(n_b + l) * d, hcol⟩ : Fin ((n_b + (l + k_s)) * d)) =
+        finProdFinEquiv (⟨n_b + l, by omega⟩, ⟨0, hd⟩) :=
+      Fin.ext (by simp [finProdFinEquiv_apply_val, Nat.mul_comm])
+    rw [List.getD_ofFn _ ⟨t.val, hrow⟩, List.getD_ofFn _ ⟨(n_b + l) * d, hcol⟩, hr, hc,
+      expandModuleMatrix_apply, rotMatrix]
+    dsimp only [Matrix.of_apply]
+    split_ifs with h
+    · simp only [Nat.sub_zero, Fin.eta]
+    · exact absurd (Nat.zero_le t.val) h
   have htPoly : (List.ofFn fun j : Fin l => List.ofFn fun i : Fin d => (com.t₂ j i).val).headD [] =
       List.ofFn fun i : Fin d => (com.t₂ ⟨0, hl⟩ i).val := by
     rw [List.headD_eq_head?, List.head?_eq_getElem?, List.getElem?_ofFn]
     simp [hl]
-  have hbool (flag : Bool) (z : ZMod 2) (h : flag.toNat = z.val) : (!flag) = decide (z = 0) := by
-    fin_cases z <;> cases flag <;> first | exact absurd h (by decide) | rfl
-  unfold bdlopParityAtOneWord
-  simp only [bdlopNatListParity, encodeBDLOPKey, encodeBDLOPCom, Decoder.decode_enc]
+  unfold bdlopParityAtOneWord bdlopDecodeT2
+  simp only [encodeBDLOPKey, encodeBDLOPCom, Decoder.decode_enc]
   rw [haPoly, htPoly]
   exact congrArg₂ (· && ·)
-    (hbool _ _ (ModuleLWE.foldl_parity_ofFn_zmod d q h2 _))
-    (hbool _ _ (ModuleLWE.foldl_parity_ofFn_zmod d q h2 _))
+    (ModuleLWE.not_natListParity_ofFn_eq_decide_evalMod2 d q h2 _)
+    (ModuleLWE.not_natListParity_ofFn_eq_decide_evalMod2 d q h2 _)
 
 private lemma bind_uniform_mat_col {l k_s d q : ℕ} [NeZero q] (hl : 0 < l) (hk : 0 < k_s)
     {α : Type} (f : Negacyclic (ZMod q) d → PMF α) :
     (PMF.uniformOfFintype (Matrix (Fin l) (Fin k_s) (Fin d → ZMod q))).bind
         (fun A => f (Negacyclic.ofCoeffs (A ⟨0, hl⟩ ⟨0, hk⟩))) =
       (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind f := by
-  obtain ⟨l', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hl.ne'
-  obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
-  let e : Matrix (Fin (l' + 1)) (Fin (k' + 1)) (Fin d → ZMod q) ≃
-      Negacyclic (ZMod q) d × ((Fin k' → Fin d → ZMod q) ×
-        (Fin l' → Fin (k' + 1) → Fin d → ZMod q)) :=
-    ((Matrix.of.symm.trans
-      (Fin.insertNthEquiv (fun _ => Fin (k' + 1) → Fin d → ZMod q) 0).symm).trans
-      ((Fin.insertNthEquiv (fun _ => Fin d → ZMod q) 0).symm.prodCongr (Equiv.refl _))).trans
-        ((Equiv.prodAssoc _ _ _).trans (Negacyclic.coeffsEquiv.symm.prodCongr (Equiv.refl _)))
-  have hm : (PMF.uniformOfFintype (Matrix (Fin (l' + 1)) (Fin (k' + 1)) (Fin d → ZMod q))).map
+  have hm : (PMF.uniformOfFintype (Matrix (Fin l) (Fin k_s) (Fin d → ZMod q))).map
       (fun A => Negacyclic.ofCoeffs (A ⟨0, hl⟩ ⟨0, hk⟩)) =
       PMF.uniformOfFintype (Negacyclic (ZMod q) d) := by
-    have hcomp : (fun A : Matrix (Fin (l' + 1)) (Fin (k' + 1)) (Fin d → ZMod q) =>
-        Negacyclic.ofCoeffs (A ⟨0, hl⟩ ⟨0, hk⟩)) = Prod.fst ∘ e := rfl
-    rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_prod_map_fst]
+    change PMF.map (Negacyclic.coeffsEquiv.symm ∘
+        (fun r : Fin k_s → Fin d → ZMod q => r ⟨0, hk⟩) ∘
+        (fun A : Fin l → Fin k_s → Fin d → ZMod q => A ⟨0, hl⟩))
+      (PMF.uniformOfFintype (Fin l → Fin k_s → Fin d → ZMod q)) =
+      PMF.uniformOfFintype (Negacyclic (ZMod q) d)
+    rw [← PMF.map_comp, ← PMF.map_comp,
+      PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin l => Fin k_s → Fin d → ZMod q) ⟨0, hl⟩,
+      PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin k_s => Fin d → ZMod q) ⟨0, hk⟩,
+      PMF.uniformOfFintype_map_equiv Negacyclic.coeffsEquiv.symm]
   rw [← hm, PMF.bind_map]
   rfl
 
@@ -1517,24 +1312,13 @@ private lemma bind_uniform_com_t2_row0 {n_b l d q : ℕ} [NeZero q] (hl : 0 < l)
     (PMF.uniformOfFintype (BDLOPCommitment d q n_b l)).bind
         (fun com => f (Negacyclic.ofCoeffs (com.t₂ ⟨0, hl⟩))) =
       (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind f := by
-  obtain ⟨l', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hl.ne'
-  let e1 : BDLOPCommitment d q n_b (l' + 1) ≃
-      (Fin (l' + 1) → Fin d → ZMod q) × (Fin n_b → Fin d → ZMod q) :=
-    { toFun := fun c => (c.t₂, c.t₁)
-      invFun := fun p => ⟨p.2, p.1⟩
-      left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun ⟨_, _⟩ => rfl }
-  let e : BDLOPCommitment d q n_b (l' + 1) ≃
-      Negacyclic (ZMod q) d × ((Fin l' → Fin d → ZMod q) × (Fin n_b → Fin d → ZMod q)) :=
-    ((e1.trans ((Fin.insertNthEquiv (fun _ => Fin d → ZMod q) 0).symm.prodCongr
-      (Equiv.refl _))).trans (Equiv.prodAssoc _ _ _)).trans
-      (Negacyclic.coeffsEquiv.symm.prodCongr (Equiv.refl _))
-  have hm : (PMF.uniformOfFintype (BDLOPCommitment d q n_b (l' + 1))).map
+  have hm : (PMF.uniformOfFintype (BDLOPCommitment d q n_b l)).map
       (fun com => Negacyclic.ofCoeffs (com.t₂ ⟨0, hl⟩)) =
       PMF.uniformOfFintype (Negacyclic (ZMod q) d) := by
-    have hcomp : (fun com : BDLOPCommitment d q n_b (l' + 1) =>
-        Negacyclic.ofCoeffs (com.t₂ ⟨0, hl⟩)) = Prod.fst ∘ e := rfl
-    rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_prod_map_fst]
+    rw [show (fun com : BDLOPCommitment d q n_b l => Negacyclic.ofCoeffs (com.t₂ ⟨0, hl⟩)) =
+        Negacyclic.coeffsEquiv.symm ∘ (fun com => com.t₂ ⟨0, hl⟩) from rfl,
+      ← PMF.map_comp, uniform_bdlopCom_map_t2_row0 hl,
+      PMF.uniformOfFintype_map_equiv Negacyclic.coeffsEquiv.symm]
   rw [← hm, PMF.bind_map]
   rfl
 
@@ -1610,20 +1394,8 @@ private lemma bdlopParityAtOneDistinguisher_eval_uniform
   simp_rw [bdlopSystematicKey_A2_col0 hl hk, hcom, PMF.bind_const]
   rw [bind_uniform_mat_col hl hk (fun a => (PMF.uniformOfFintype _).bind fun b =>
       PMF.pure (decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 a = 0) &&
-        decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 b = 0))), PMF.bind_apply]
-  have hstep (a : Negacyclic (ZMod (q κ)) (d κ)) :
-      ((PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ))).bind fun b =>
-        PMF.pure (decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 a = 0) &&
-          decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 b = 0))) true =
-        PMF.pure (decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 a = 0)) true * (1 / 2 : ℝ≥0∞) := by
-    by_cases ha : ModuleLWE.evalMod2 (q κ) (d κ) h2 a = 0
-    · simp only [ha, decide_true, Bool.true_and, PMF.pure_apply, ↓reduceIte, one_mul]
-      exact ModuleLWE.uniform_evalMod2_zero_prob (d κ) (q κ) hd h2
-    · simp [ha]
-  simp_rw [hstep, ← mul_assoc, ENNReal.tsum_mul_right, ← PMF.bind_apply,
-    ModuleLWE.uniform_evalMod2_zero_prob (d κ) (q κ) hd h2, one_div]
-  rw [← ENNReal.mul_inv (Or.inr ENNReal.ofNat_ne_top) (Or.inl ENNReal.ofNat_ne_top)]
-  norm_num
+        decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 b = 0)))]
+  exact ModuleLWE.uniform_evalMod2_pair_prob (d κ) (q κ) hd h2
 
 /-- Exact `1 / 4` hiding advantage of `bdlopParityAtOneDistinguisher` when `k_s = 1`, `2 ∣ q`,
 `0 < l κ`, `0 < d κ`, `r₂Law = PMF.pure 0`, `m = 0`, and `r₁Law, r₃Law` are arbitrary. -/
@@ -1638,43 +1410,48 @@ theorem advantage_bdlopParityAtOneDistinguisher_eq_quarter
         (distinguishingGame (bdlopUniformEnsemble n_b l (fun _ => 1) d q κ)
           (bdlopParityAtOneDistinguisher n_b l d κ)) =
       1 / 4 := by
-  have hh := bdlopParityAtOneDistinguisher_eval_hiding n_b l d q r₁Law r₃Law κ hl hd h2
-  have hu := bdlopParityAtOneDistinguisher_eval_uniform n_b l (fun _ => 1) d q κ hl hd
-    Nat.zero_lt_one h2
-  have hle : (1 / 4 : ℝ≥0) ≤ 1 / 2 := NNReal.coe_le_coe.mp (by norm_num)
-  rw [Game.advantage, Game.succProbability, Game.succProbability, hh, hu,
-    show (1 / 2 : ℝ≥0∞) = ((1 / 2 : ℝ≥0) : ℝ≥0∞) by norm_num, ENNReal.toNNReal_coe,
-    show (1 / 4 : ℝ≥0∞) = ((1 / 4 : ℝ≥0) : ℝ≥0∞) by norm_num, ENNReal.toNNReal_coe,
-    NNReal.nnDist_eq, tsub_eq_zero_of_le hle, max_eq_left (by simp)]
-  exact NNReal.coe_injective (by simp only [NNReal.coe_sub hle]; norm_num)
+  have hh : Game.succProbability (distinguishingGame
+      (bdlopHidingEnsemble n_b l (fun _ => 1) d q r₁Law (fun _ => PMF.pure 0) r₃Law 0 κ)
+      (bdlopParityAtOneDistinguisher n_b l d κ)) = 1 / 2 := by
+    rw [Game.succProbability, bdlopParityAtOneDistinguisher_eval_hiding n_b l d q r₁Law r₃Law κ hl
+      hd h2, show (1 / 2 : ℝ≥0∞) = ((1 / 2 : ℝ≥0) : ℝ≥0∞) by norm_num, ENNReal.toNNReal_coe]
+  have hu : Game.succProbability (distinguishingGame
+      (bdlopUniformEnsemble n_b l (fun _ => 1) d q κ)
+      (bdlopParityAtOneDistinguisher n_b l d κ)) = 1 / 4 := by
+    rw [Game.succProbability, bdlopParityAtOneDistinguisher_eval_uniform n_b l (fun _ => 1) d q κ hl
+      hd Nat.zero_lt_one h2, show (1 / 4 : ℝ≥0∞) = ((1 / 4 : ℝ≥0) : ℝ≥0∞) by norm_num,
+      ENNReal.toNNReal_coe]
+  have hle : (1 / 4 : ℝ≥0) ≤ 1 / 2 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  rw [Game.advantage_eq_tsub_of_le (by rw [hh, hu]; exact hle), hh, hu]
+  apply NNReal.eq; rw [NNReal.coe_sub hle]; push_cast; norm_num
 
-/-- Concrete finite-control refutation of uniform BDLOP hiding when `k_s = 1`, `2 ∣ q`,
-`r₂ = 0`, `m = 0`, and `ε < 1 / 4`, even for arbitrary `r₁` and `r₃`. -/
+/-- Single `κ`- and `ε`-independent polynomial `ControlProfile` refuting
+`WithinDistinguisherControl` uniform BDLOP hiding whenever `k_s = 1`, `r₂ = 0`, `m = 0`,
+`0 < l κ`, `0 < d κ`, `2 ∣ q κ`, and `ε κ B < 1 / 4`, even for arbitrary `r₁` and `r₃`. -/
 theorem not_bdlopHidingControlWithin_of_evenMod_zeroR2
     (n_b l d q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hlp : ComputableInPolyTime l encUnary encUnary)
-    (hdp : ComputableInPolyTime d encUnary encUnary)
-    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
-    (r₃Law : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (κ : ℕ) (hl : 0 < l κ) (hd : 0 < d κ) (h2 : 2 ∣ q κ) {ε : ℕ → ControlProfile → ℝ≥0}
-    (hε : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
-      WithinDistinguisherControl κ B (bdlopParityAtOneDistinguisher n_b l d) → ε κ B < 1 / 4) :
-    ¬ Game.IndistinguishableWithin
-      (fun W k => distinguishingGame (bdlopHidingEnsemble n_b l (fun _ => 1) d q r₁Law
-        (fun _ => PMF.pure 0) r₃Law 0 k) (W k))
-      (fun W k => distinguishingGame (bdlopUniformEnsemble n_b l (fun _ => 1) d q k) (W k))
-      WithinDistinguisherControl ε := by
-  intro hind
-  obtain ⟨B, hpoly, hctrl⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_bdlopParityAtOneDistinguisher n_b l d hn_b hlp hdp)
-  have hadv := (hind κ B (bdlopParityAtOneDistinguisher n_b l d) (hctrl κ)).trans_lt
-    (hε B hpoly (hctrl κ))
-  rw [advantage_bdlopParityAtOneDistinguisher_eq_quarter n_b l d q r₁Law r₃Law κ hl hd h2] at hadv
-  exact lt_irrefl _ hadv
+    (hdp : ComputableInPolyTime d encUnary encUnary) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+        (r₃Law : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (κ : ℕ), 0 < l κ → 0 < d κ → 2 ∣ q κ →
+        ∀ {ε : ℕ → ControlProfile → ℝ≥0}, ε κ B < 1 / 4 →
+          ¬ Game.IndistinguishableWithin
+            (fun W k => distinguishingGame (bdlopHidingEnsemble n_b l (fun _ => 1) d q r₁Law
+              (fun _ => PMF.pure 0) r₃Law 0 k) (W k))
+            (fun W k => distinguishingGame (bdlopUniformEnsemble n_b l (fun _ => 1) d q k) (W k))
+            WithinDistinguisherControl ε := by
+  obtain ⟨B, hB, hctrl⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_bdlopParityAtOneDistinguisher n_b l d hn_b hlp hdp).on
+  exact ⟨B, hB, fun r₁Law r₃Law κ hl hd h2 ε hε =>
+    Game.IndistinguishableWithin.not_of_lt κ B (bdlopParityAtOneDistinguisher n_b l d) (hctrl κ)
+      (hε.trans_eq (advantage_bdlopParityAtOneDistinguisher_eq_quarter n_b l d q r₁Law r₃Law κ
+        hl hd h2).symm)⟩
 
-/-- Refutes asymptotic uniform BDLOP hiding when `k_s = 1`, `2 ∣ q κ`, `r₂ = 0`, `m = 0`,
-`0 < l κ`, and `0 < d κ` hold infinitely often with poly-time `n_b, l, d`, even for arbitrary
-`r₁` and `r₃`. -/
+/-- Refutes asymptotic uniform BDLOP hiding when `k_s = 1`, `r₂ = 0`, and `m = 0` hold identically
+(for arbitrary `r₁` and `r₃`) and `0 < l κ ∧ 0 < d κ ∧ 2 ∣ q κ` holds infinitely often with
+poly-time `n_b, l, d`. -/
 theorem not_bdlopHiding_indistinguishable_of_evenMod_zeroR2
     (n_b l d q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hlp : ComputableInPolyTime l encUnary encUnary)
@@ -1686,18 +1463,12 @@ theorem not_bdlopHiding_indistinguishable_of_evenMod_zeroR2
       (bdlopHidingEnsemble n_b l (fun _ => 1) d q r₁Law (fun _ => PMF.pure 0) r₃Law 0)
       (bdlopUniformEnsemble n_b l (fun _ => 1) d q) := by
   intro hind
-  have hev : ∀ᶠ κ in Filter.atTop, Game.advantage
-      (distinguishingGame (bdlopHidingEnsemble n_b l (fun _ => 1) d q r₁Law
-        (fun _ => PMF.pure 0) r₃Law 0 κ) (bdlopParityAtOneDistinguisher n_b l d κ))
-      (distinguishingGame (bdlopUniformEnsemble n_b l (fun _ => 1) d q κ)
-        (bdlopParityAtOneDistinguisher n_b l d κ)) < 1 / 4 := by
-    simpa using (hind (bdlopParityAtOneDistinguisher n_b l d)
-      (isPPT_bdlopParityAtOneDistinguisher n_b l d hn_b hlp hdp) 0).eventually
-      (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1 / 4))
-  obtain ⟨κ, ⟨hlκ, hdκ, h2κ⟩, hlt⟩ := (hfreq.and_eventually hev).exists
-  rw [advantage_bdlopParityAtOneDistinguisher_eq_quarter n_b l d q r₁Law r₃Law κ hlκ hdκ
-    h2κ] at hlt
-  exact lt_irrefl _ hlt
+  exact not_negligible_of_frequently_ge (c := 1 / 4) (by norm_num)
+    (hfreq.mono fun κ ⟨hlκ, hdκ, h2κ⟩ => le_of_eq
+      (advantage_bdlopParityAtOneDistinguisher_eq_quarter n_b l d q r₁Law r₃Law κ hlκ hdκ
+        h2κ).symm)
+    (hind (bdlopParityAtOneDistinguisher n_b l d)
+      (isPPT_bdlopParityAtOneDistinguisher n_b l d hn_b hlp hdp))
 
 end ConcreteBreaks
 

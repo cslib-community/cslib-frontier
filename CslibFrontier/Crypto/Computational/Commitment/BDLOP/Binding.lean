@@ -297,9 +297,9 @@ theorem computableInPolyTime_hermiteResidues {α : Type} {encIn : α ↪ List Bo
     (hn : ComputableInPolyTime n_b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
     (hq : ComputableInPolyTime q encIn encNat)
-    (hR : ComputableInPolyTime R encIn encPolyMatrixRes) :
+    (hR : ComputableInPolyTime R encIn (encList (encList (encList encNat)))) :
     ComputableInPolyTime (fun x => hermiteResidues (n_b x) (d x) (q x) (R x)) encIn
-      encPolyMatrixRes := by
+      (encList (encList (encList encNat))) := by
   realize_ppt [hermiteResidues]
 
 @[fun_prop]
@@ -309,9 +309,9 @@ theorem computableInPolyTime_a2Residues {α : Type} {encIn : α ↪ List Bool}
     (hl : ComputableInPolyTime l encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
     (hq : ComputableInPolyTime q encIn encNat)
-    (hR : ComputableInPolyTime R encIn encPolyMatrixRes) :
+    (hR : ComputableInPolyTime R encIn (encList (encList (encList encNat)))) :
     ComputableInPolyTime (fun x => a2Residues (n_b x) (l x) (d x) (q x) (R x)) encIn
-      encPolyMatrixRes := by
+      (encList (encList (encList encNat))) := by
   realize_ppt [a2Residues]
 
 end BDLOP
@@ -412,7 +412,7 @@ theorem computableInPolyTime_extractBindingDiffWord {α : Type} {encIn : α ↪ 
 
 /-- Word-level constructor assembling `encodeBDLOPKey (bdlopSystematicKey A₁_right A₂_right)`
 from an encoded Hermite right block `matWord` and `A₂_right` residue lists `A₂_list`. -/
-noncomputable def bdlopBindingKeyWord
+private noncomputable def bdlopBindingKeyWord
     (n_b l k_s d q : ℕ) (matWord : List Bool) (A₂_list : List (List (List ℕ))) : List Bool :=
   let expand := Classical.choose exists_computableInPolyTime_encodeModuleMatrix
   let A₁_res := ModuleLWE.entryResidues n_b (l + k_s) d
@@ -423,7 +423,7 @@ noncomputable def bdlopBindingKeyWord
 
 /-- Polynomial-time computability of `bdlopBindingKeyWord`. -/
 @[fun_prop]
-theorem computableInPolyTime_bdlopBindingKeyWord {α : Type} {encIn : α ↪ List Bool}
+private theorem computableInPolyTime_bdlopBindingKeyWord {α : Type} {encIn : α ↪ List Bool}
     {n_b l k_s d q : α → ℕ} {matWord : α → List Bool} {A₂_list : α → List (List (List ℕ))}
     (hn_b : ComputableInPolyTime n_b encIn encUnary)
     (hl : ComputableInPolyTime l encIn encUnary)
@@ -431,7 +431,7 @@ theorem computableInPolyTime_bdlopBindingKeyWord {α : Type} {encIn : α ↪ Lis
     (hd : ComputableInPolyTime d encIn encUnary)
     (hq : ComputableInPolyTime q encIn encNat)
     (hmat : ComputableInPolyTime matWord encIn encBits)
-    (hA₂ : ComputableInPolyTime A₂_list encIn encPolyMatrixRes) :
+    (hA₂ : ComputableInPolyTime A₂_list encIn (encList (encList (encList encNat)))) :
     ComputableInPolyTime
       (fun x => bdlopBindingKeyWord (n_b x) (l x) (k_s x) (d x) (q x) (matWord x) (A₂_list x))
       encIn encBits := by
@@ -441,7 +441,7 @@ theorem computableInPolyTime_bdlopBindingKeyWord {α : Type} {encIn : α ↪ Lis
 
 /-- `bdlopBindingKeyWord` on `ModuleSIS.encodeMatrix A₁_right` and `A₂_right` residues equals
 `encodeBDLOPKey (bdlopSystematicKey A₁_right A₂_right)`. -/
-theorem bdlopBindingKeyWord_eq
+private theorem bdlopBindingKeyWord_eq
     (n_b l k_s d q : ℕ) [NeZero q]
     (A₁_right : Matrix (Fin n_b) (Fin (l + k_s)) (Fin d → ZMod q))
     (A₂_right : Matrix (Fin l) (Fin k_s) (Fin d → ZMod q)) :
@@ -472,6 +472,18 @@ section BindingReductions
 
 variable (n_b l k_s d q : ℕ → ℕ)
 
+private theorem isPPTOn_bdlopSampleModNat {α : Type} {encIn : α ↪ List Bool}
+    {q prec : ℕ → ℕ} {sec : α → ℕ}
+    (hsec : ComputableInPolyTime sec encIn encUnary)
+    (hq_pt : ComputableInPolyTime q encUnary encNat)
+    (hprec : ComputableInPolyTime prec encUnary encUnary) :
+    IsPPTOn encIn encNat fun x =>
+      ProbComp.sampleModNat ((q (sec x)).size + prec (sec x)) (q (sec x)) := by
+  have hq' : ComputableInPolyTime (fun x => q (sec x)) encIn encNat := hq_pt.comp' hsec
+  have hsize : ComputableInPolyTime (fun x => (q (sec x)).size + prec (sec x)) encIn encUnary :=
+    ComputableInPolyTime.unary_add' (ComputableInPolyTime.binary_size.comp hq') (hprec.comp' hsec)
+  exact isPPTOn_sampleModNat hsize hq'
+
 private theorem isPPTOn_bdlopBindingSolverWord_words (prec : ℕ → ℕ)
     (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
@@ -483,17 +495,57 @@ private theorem isPPTOn_bdlopBindingSolverWord_words (prec : ℕ → ℕ)
     (hW : IsPPTOn (encProd encUnary encBits) encBits W) :
     IsPPTOn (encProd encUnary encBits) encBits fun x : ℕ × List Bool =>
       bdlopBindingSolverWord n_b l k_s d q prec W x.1 x.2 := by
-  have hfst : ComputableInPolyTime (fun x : ℕ × List Bool => x.1)
-      (encProd encUnary encBits) encUnary := ComputableInPolyTime.fst encUnary encBits
-  have hq' : ComputableInPolyTime (fun x : ℕ × List Bool => q x.1)
-      (encProd encUnary encBits) encNat := hq_pt.comp' hfst
-  have hsize : ComputableInPolyTime (fun x : ℕ × List Bool => (q x.1).size + prec x.1)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.binary_size.comp hq') (hprec.comp' hfst)
-  have _ : IsPPTOn (encProd encUnary encBits) encNat
-      (fun x : ℕ × List Bool => ProbComp.sampleModNat ((q x.1).size + prec x.1) (q x.1)) :=
-    isPPTOn_sampleModNat hsize hq'
+  have _ := isPPTOn_bdlopSampleModNat (ComputableInPolyTime.fst encUnary encBits) hq_pt hprec
   realize_ppt [bdlopBindingSolverWord]
+
+/-- Uniform strict-PPT input sampler drawing `A₂_right` via modular sampling and packaging the
+systematic BDLOP binding input `(κ, bdlopSystematicKey A₁_right A₂_right)`. -/
+theorem isPPTOn_bdlopBindingSampleInput (β_f β_r prec : ℕ → ℕ) (hq : ∀ κ, NeZero (q κ))
+    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
+    (hl : ComputableInPolyTime l encUnary encUnary)
+    (hks : ComputableInPolyTime k_s encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hq_pt : ComputableInPolyTime q encUnary encNat)
+    (hprec : ComputableInPolyTime prec encUnary encUnary) :
+    IsPPTOn (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput
+      (BDLOPBindingInput.encInput n_b l k_s d q)
+      (fun x => do
+        let A₂_right ← sampleModMatrix (l x.secParam) (k_s x.secParam) (d x.secParam)
+          ((q x.secParam).size + prec x.secParam) (q x.secParam)
+        return ⟨x.secParam, bdlopSystematicKey x.matrix A₂_right⟩) := by
+  let sampW : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input → ProbComp (List Bool) :=
+    fun x => do
+      let A₂_list ← OracleComp.replicate (l x.secParam) (OracleComp.replicate (k_s x.secParam)
+        (OracleComp.replicate (d x.secParam)
+          (ProbComp.sampleModNat ((q x.secParam).size + prec x.secParam) (q x.secParam))))
+      return encProd encUnary encBits
+        (x.secParam, BDLOP.bdlopBindingKeyWord (n_b x.secParam) (l x.secParam) (k_s x.secParam)
+          (d x.secParam) (q x.secParam) (ModuleSIS.encodeMatrix x.matrix) A₂_list)
+  have hsampW : IsPPTOn (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encBits sampW := by
+    have hwords : ComputableInPolyTime
+        (ModuleSISParams.Input.words (M := bdlopSISParams n_b l k_s d q β_f β_r hq))
+        (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput (encProd encUnary encBits) :=
+      ComputableInPolyTime.of_eq fun _ => rfl
+    have hsec : ComputableInPolyTime
+        (fun x : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input => x.secParam)
+        (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encUnary :=
+      (ComputableInPolyTime.fst encUnary encBits).comp' hwords
+    have _ : ComputableInPolyTime
+        (fun x : (bdlopSISParams n_b l k_s d q β_f β_r hq).Input =>
+          ModuleSIS.encodeMatrix x.matrix)
+        (bdlopSISParams n_b l k_s d q β_f β_r hq).encInput encBits :=
+      (ComputableInPolyTime.snd encUnary encBits).comp' hwords
+    have _ := isPPTOn_bdlopSampleModNat hsec hq_pt hprec
+    realize_ppt [sampW]
+  refine isPPTOn_iff_encoded.mpr (hsampW.congr fun ⟨κ, A₁m⟩ => ?_)
+  dsimp only [sampW, bdlopSISParams] at A₁m ⊢
+  conv_lhs => rw [ProbComp.eval_bind, eval_sampleModNat_coefficients, PMF.bind_map]
+  conv_rhs =>
+    rw [ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind, eval_sampleModMatrix]
+  refine congrArg (PMF.bind _) (funext fun A₂ => ?_)
+  simp only [Function.comp_def, ProbComp.eval_pure, PMF.pure_map]
+  rw [BDLOP.bdlopBindingKeyWord_eq (n_b κ) (l κ) (k_s κ) (d κ) (q κ) A₁m A₂]
+  rfl
 
 private theorem isPPTOn_bdlopBindingSolverWord (β_f β_r prec : ℕ → ℕ) (hq : ∀ κ, NeZero (q κ))
     (hn_b : ComputableInPolyTime n_b encUnary encUnary)

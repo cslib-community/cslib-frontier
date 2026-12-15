@@ -449,12 +449,12 @@ private theorem computableInPolyTime_bdlopHidingA12Residues {α : Type} {encIn :
     (hks : ComputableInPolyTime ks encIn encUnary)
     (hdd : ComputableInPolyTime dd encIn encUnary)
     (hqq : ComputableInPolyTime qq encIn encNat)
-    (h1 : ComputableInPolyTime A_top encIn (encList (encList (encList encNat))))
-    (h2 : ComputableInPolyTime A_bot encIn (encList (encList (encList encNat))))
-    (h3 : ComputableInPolyTime A₁₁_res encIn (encList (encList (encList encNat)))) :
+    (h1 : ComputableInPolyTime A_top encIn (encList encPolyVecResidues))
+    (h2 : ComputableInPolyTime A_bot encIn (encList encPolyVecResidues))
+    (h3 : ComputableInPolyTime A₁₁_res encIn (encList encPolyVecResidues)) :
     ComputableInPolyTime
       (fun x => bdlopHidingA12Residues (nb x) (ks x) (dd x) (qq x) (A_top x) (A_bot x)
-        (A₁₁_res x)) encIn (encList (encList (encList encNat))) := by
+        (A₁₁_res x)) encIn (encList encPolyVecResidues) := by
   realize_ppt [bdlopHidingA12Residues]
 
 @[fun_prop]
@@ -466,7 +466,7 @@ private theorem computableInPolyTime_bdlopHidingBuildWord {α : Type} {encIn : �
     (hks : ComputableInPolyTime ks encIn encUnary)
     (hdd : ComputableInPolyTime dd encIn encUnary)
     (hqq : ComputableInPolyTime qq encIn encNat)
-    (hm : ComputableInPolyTime mRes encIn encPolyVecRes)
+    (hm : ComputableInPolyTime mRes encIn (encList (encList encNat)))
     (h11 : ComputableInPolyTime A₁₁_res encIn (encList (encList (encList encNat))))
     (hsw : ComputableInPolyTime sw encIn encBits) :
     ComputableInPolyTime
@@ -493,7 +493,7 @@ theorem isPPT_bdlopHidingWordProc (n_b l k_s d q : ℕ → ℕ) (mRes : ℕ → 
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime mRes encUnary encPolyVecRes) :
+    (hm : ComputableInPolyTime mRes encUnary (encList (encList encNat))) :
     IsPPT encBits (bdlopHidingWordProc n_b l k_s d q mRes) := by
   have hfst : ComputableInPolyTime (fun x : ℕ × List Bool => x.1)
       (encProd encUnary encBits) encUnary := ComputableInPolyTime.fst encUnary encBits
@@ -747,7 +747,7 @@ theorem bdlop_hiding_closeTo_real_at
         (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ)) κ).bind fun sw =>
           ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
             (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw))
-      (((((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0)) : ℝ≥0∞) := by
+      ((((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
   let cont (A₁₁ : Fin (n_b κ) → Fin (l κ) → Fin (d κ) → ZMod (q κ)) : PMF (List Bool) :=
     (ModuleLWE.sampleLaw (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ))).map fun pair =>
       bdlopMkView (n_b κ) (l κ) (k_s κ) (d κ) (q κ) (m κ) A₁₁ pair.1 pair.2
@@ -823,7 +823,7 @@ theorem bdlop_hiding_closeTo_uniform_at
         ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
           (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw))
       (bdlopUniformEnsemble n_b l k_s d q κ)
-      (((((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0)) : ℝ≥0∞) := by
+      ((((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
   let cont (A₁₁ : Fin (n_b κ) → Fin (l κ) → Fin (d κ) → ZMod (q κ)) : PMF (List Bool) :=
     (PMF.uniformOfFintype (Matrix (Fin (n_b κ + l κ)) (Fin (k_s κ)) (Fin (d κ) → ZMod (q κ)) ×
       (Fin (n_b κ + l κ) → Fin (d κ) → ZMod (q κ)))).map fun pair =>

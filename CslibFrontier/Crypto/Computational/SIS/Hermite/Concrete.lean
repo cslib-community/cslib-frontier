@@ -7,12 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Control
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.SIS.Hermite
 public import CslibFrontier.Crypto.Game.Concrete
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -70,23 +72,37 @@ zero except constant coefficient `q` at coordinate `(0, 0)`). -/
 @[expose] def hermiteBasisSolver (M : ModuleSISParams) : M.HermiteSolver :=
   fun κ _ => pure fun j t => if j.val = 0 ∧ t.val = 0 then (M.q κ : ℤ) else 0
 
-/-- `hermiteBasisSolver M` is uniform strict PPT whenever `M.d, M.k, M.n` (unary) and `M.q`
-(binary) are poly-time. -/
+/-- `hermiteBasisSolver M` is uniform strict PPT whenever `M.k, M.n` (unary) and `M.q`
+(binary) are poly-time (`M.d κ * M.n κ` is read from `rows.length` of `x.matrix`). -/
 theorem isPPT_hermiteBasisSolver (M : ModuleSISParams)
-    (hd : ComputableInPolyTime M.d encUnary encUnary)
     (hk : ComputableInPolyTime M.k encUnary encUnary)
     (hn : ComputableInPolyTime M.n encUnary encUnary)
     (hq : ComputableInPolyTime M.q encUnary encNat) :
     ModuleSISParams.HermiteSolver.IsPPT (hermiteBasisSolver M) := by
+  have hwords : ComputableInPolyTime (ModuleSISParams.Input.words (M := M))
+      M.encInput (encProd encUnary encBits) := ComputableInPolyTime.of_eq fun _ => rfl
   have hsec : ComputableInPolyTime (fun x : M.Input => x.secParam) M.encInput encUnary :=
-    (ComputableInPolyTime.fst encUnary encBits).comp'
-      (ComputableInPolyTime.of_eq (f := ModuleSISParams.Input.words) fun _ => rfl)
+    (ComputableInPolyTime.fst encUnary encBits).comp' hwords
+  have hmat : ComputableInPolyTime (fun x : M.Input => ModuleSIS.encodeMatrix x.matrix)
+      M.encInput encBits :=
+    (ComputableInPolyTime.snd encUnary encBits).comp' hwords
+  have hrows : ComputableInPolyTime
+      (fun x : M.Input => (Decoder.list (Decoder.list Decoder.nat)).decode
+        (ModuleSIS.encodeMatrix x.matrix))
+      M.encInput (encList (encList encNat)) :=
+    (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hmat
+  have hdn : ComputableInPolyTime
+      (fun x : M.Input => ((Decoder.list (Decoder.list Decoder.nat)).decode
+        (ModuleSIS.encodeMatrix x.matrix)).length)
+      M.encInput encUnary :=
+    (ComputableInPolyTime.length_list (encList encNat)).comp hrows
   have hlist : ComputableInPolyTime
       (fun x : M.Input =>
-        (List.range ((M.d x.secParam + M.k x.secParam) * M.n x.secParam)).map fun c =>
-          if c = 0 then (M.q x.secParam : ℤ) else 0)
+        (List.range (((Decoder.list (Decoder.list Decoder.nat)).decode
+            (ModuleSIS.encodeMatrix x.matrix)).length + M.k x.secParam * M.n x.secParam)).map
+          fun i => if i = 0 then (M.q x.secParam : ℤ) else 0)
       M.encInput (encList encIntBin) := by
-    have _ := ((hd.comp' hsec).unary_add' (hk.comp' hsec)).unary_mul' (hn.comp' hsec)
+    have _ := hdn.unary_add' ((hk.comp' hsec).unary_mul' (hn.comp' hsec))
     have _ := hq.comp' hsec
     realize_ppt
   have hcomp : ComputableInPolyTime
@@ -97,6 +113,12 @@ theorem isPPT_hermiteBasisSolver (M : ModuleSISParams)
     refine hlist.of_enc_eq fun x => ?_
     change encList encIntBin _ = encList encIntBin _
     congr 1
+    have hlen : ((Decoder.list (Decoder.list Decoder.nat)).decode
+        (ModuleSIS.encodeMatrix x.matrix)).length + M.k x.secParam * M.n x.secParam =
+        (M.d x.secParam + M.k x.secParam) * M.n x.secParam := by
+      rw [ModuleSIS.encodeMatrix, SIS.encodeMatrix, Decoder.decode_enc, List.length_ofFn,
+        Nat.add_mul]
+    rw [hlen]
     apply List.ext_getElem (by simp) fun c hc _ => ?_
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, flattenPolyVec,
       Function.comp_apply, Function.uncurry, finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat]
@@ -109,42 +131,43 @@ theorem isPPT_hermiteBasisSolver (M : ModuleSISParams)
   simpa [ModuleSISParams.HermiteSolver.IsPPT, hermiteBasisSolver] using hcomp.isPPTOn
 
 /-- Asymptotic Hermite Module-SIS refutation: whenever `0 < M.d κ + M.k κ`, `0 < M.n κ`, and
-`M.q κ ≤ M.β κ` hold infinitely often with poly-time parameters, `HermiteModuleSIS M` fails. -/
+`M.q κ ≤ M.β κ` hold infinitely often with poly-time `M.k, M.n, M.q`, `HermiteModuleSIS M`
+fails. -/
 theorem not_hermiteModuleSIS_of_q_le_beta (M : ModuleSISParams)
-    (hd : ComputableInPolyTime M.d encUnary encUnary)
     (hk : ComputableInPolyTime M.k encUnary encUnary)
     (hn : ComputableInPolyTime M.n encUnary encUnary)
     (hq : ComputableInPolyTime M.q encUnary encNat)
     (hfreq : ∃ᶠ κ in Filter.atTop, 0 < M.d κ + M.k κ ∧ 0 < M.n κ ∧ M.q κ ≤ M.β κ) :
     ¬ HermiteModuleSIS M := by
   intro hSIS
-  have hev : ∀ᶠ κ in Filter.atTop,
-      ModuleSIS.hermiteAdvantage (M.β κ) (hermiteBasisSolver M κ) < 1 := by
-    simpa using (hSIS (hermiteBasisSolver M) (isPPT_hermiteBasisSolver M hd hk hn hq) 0).eventually
-      (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
-  obtain ⟨κ, ⟨hdk, hnκ, hqb⟩, hlt⟩ := (hfreq.and_eventually hev).exists
-  have h1 : ModuleSIS.hermiteAdvantage (M.β κ) (hermiteBasisSolver M κ) = 1 := by
-    rw [ModuleSIS.hermiteAdvantage, ModuleSIS.hermiteExperiment]
-    simp only [hermiteBasisSolver, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    refine Game.succProbability_bind_eq_of_support _ fun A _ =>
-      Game.succProbability_eq_one_iff.mpr ?_
-    have hsol : ModuleSIS.IsSolution (ModuleSIS.hermiteMatrix A) (M.β κ)
-        (fun j t => if j.val = 0 ∧ t.val = 0 then (M.q κ : ℤ) else 0) := by
-      refine ⟨?_, ?_, ?_⟩
-      · intro hz
-        have h0 := congrFun (congrFun hz ⟨0, hdk⟩) ⟨0, hnκ⟩
-        exact NeZero.ne (M.q κ) (by simpa using Int.natCast_eq_zero.mp h0)
-      · intro j t; dsimp only; split_ifs
-        · rw [abs_of_nonneg (Nat.cast_nonneg _)]; exact Int.ofNat_le.mpr hqb
-        · simp
-      · funext i
-        simp only [moduleSISMap, Pi.zero_apply]
-        exact Finset.sum_eq_zero fun j _ => by
-          have hz : (fun s : Fin (M.n κ) => ((if j.val = 0 ∧ s.val = 0 then (M.q κ : ℤ) else 0 :
-              ℤ) : ZMod (M.q κ))) = 0 := by funext s; simp
-          rw [hz, negacyclicMul_zero]
-    exact congrArg PMF.pure (decide_eq_true_iff.mpr hsol)
-  rw [h1] at hlt
-  exact lt_irrefl 1 hlt
+  refine not_negligible_of_frequently_ge (c := 1) one_ne_zero
+    (hfreq.mono fun κ ⟨hdk, hnκ, hqb⟩ => ?_)
+    (hSIS (hermiteBasisSolver M) (isPPT_hermiteBasisSolver M hk hn hq))
+  rw [ModuleSIS.hermiteAdvantage, ModuleSIS.hermiteExperiment]
+  simp only [hermiteBasisSolver, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  refine le_of_eq (Game.succProbability_bind_eq_of_support _ fun A _ =>
+    Game.succProbability_eq_one_iff.mpr ?_).symm
+  have hvec : (fun (j : Fin (M.d κ + M.k κ)) (t : Fin (M.n κ)) =>
+      if j.val = 0 ∧ t.val = 0 then (M.q κ : ℤ) else 0) =
+      unflattenPolyVec (qBasisVec (M.q κ) ((M.d κ + M.k κ) * M.n κ)) := by
+    funext j t
+    simp only [unflattenPolyVec, qBasisVec]
+    split_ifs with h1 h2 h2
+    · rfl
+    · exfalso
+      apply h2
+      rw [finProdFinEquiv_apply_val, h1.1, h1.2]
+      ring
+    · exfalso
+      rw [finProdFinEquiv_apply_val] at h2
+      dsimp only at h2
+      exact h1 ⟨(Nat.mul_eq_zero.mp (Nat.eq_zero_of_add_eq_zero_left h2)).resolve_left hnκ.ne',
+        Nat.eq_zero_of_add_eq_zero_right h2⟩
+    · rfl
+  have hsol : ModuleSIS.IsSolution (ModuleSIS.hermiteMatrix A) (M.β κ)
+      (fun j t => if j.val = 0 ∧ t.val = 0 then (M.q κ : ℤ) else 0) := by
+    rw [hvec, ← ModuleSIS.isSolution_expandModuleMatrix_iff, flattenPolyVec_unflattenPolyVec]
+    exact isSolution_qBasisVec (Nat.mul_pos hdk hnκ) hqb _
+  exact congrArg PMF.pure (decide_eq_true_iff.mpr hsol)
 
 end Cslib.Crypto
