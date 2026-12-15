@@ -42,13 +42,14 @@ private theorem CoveredBy.le_mul_unit_of_const [Nonempty I] {J : Type} [Fintype 
   classical
   obtain ⟨L, hL⟩ := h
   let e := Fintype.equivFin J
-  refine ⟨fun i a z => L (e.symm z.1) i a z.2, fun x => ?_⟩
-  rw [hL, localApply]
+  refine ⟨⟨fun i => Matrix.of fun a z => (L (e.symm z.1)).matrix i a z.2⟩, funext fun x => ?_⟩
+  symm
+  rw [hL, LocalMap.eval]
   let p₀ : I := Classical.arbitrary I
   let g (z : J × (∀ i, t.Index i)) (i : I) : Fin (Fintype.card J) × t.Index i :=
     (e z.1, z.2 i)
-  rw [show (∑ j, localApply (L j) t.entry x) = ∑ z : J × (∀ i, t.Index i),
-    (∏ i, L z.1 i (x i) (z.2 i)) * t.entry z.2 by rw [Fintype.sum_prod_type]; rfl]
+  rw [show (∑ j, (L j).eval t.entry x) = ∑ z : J × (∀ i, t.Index i),
+    (∏ i, (L z.1).matrix i (x i) (z.2 i)) * t.entry z.2 by rw [Fintype.sum_prod_type]; rfl]
   refine sum_of_injOn g (fun a _ b _ hab => ?_) (fun _ _ => mem_univ _) (fun v _ hv => ?_)
     (fun a _ => ?_)
   · have h₁ := congrArg Prod.fst (congrFun hab p₀)
@@ -58,10 +59,10 @@ private theorem CoveredBy.le_mul_unit_of_const [Nonempty I] {J : Type} [Fintype 
         Prod.ext ((e.apply_symm_apply _).trans (he p₀ i)) rfl⟩
     have hzero := unit_entry_of_not (K := K) (x := fun p => (v p).1) hz
     simp only [mul_entry, hzero, zero_mul, mul_zero]
-  · change _ = (∏ i, L (e.symm (e a.1)) i (x i) (a.2 i)) *
+  · change _ = (∏ i, (L (e.symm (e a.1))).matrix i (x i) (a.2 i)) *
       ((if ∀ _ _ : I, e a.1 = e a.1 then 1 else 0) * t.entry a.2)
     simp only [ite_true, implies_true, one_mul]
-    exact congrArg (fun j : J => (∏ i, L j i (x i) (a.2 i)) * t.entry a.2)
+    exact congrArg (fun j : J => (∏ i, (L j).matrix i (x i) (a.2 i)) * t.entry a.2)
       (e.symm_apply_apply a.1).symm
 
 /-- Expanding a covered tensor power gives one product for each word of cover indices. -/

@@ -134,8 +134,8 @@ variable [Nonempty I]
 /-- A tensor whose array is zero is a restriction of every tensor. -/
 theorem le_of_entry_eq_zero {s : PartyTensor K I} (h : ∀ x, s.entry x = 0) (t : PartyTensor K I) :
     s ≤ t :=
-  ⟨fun _ _ _ => 0, fun x => by
-    rw [h, localApply, Finset.sum_eq_zero fun y _ => by
+  ⟨⟨fun _ => 0⟩, funext fun x => by
+    rw [h, LocalMap.eval, Finset.sum_eq_zero fun y _ => by
       rw [Finset.prod_eq_zero (Finset.mem_univ (Classical.arbitrary I)) rfl, zero_mul]]⟩
 
 /-- The zero tensor is a restriction of every tensor. -/
@@ -147,7 +147,7 @@ theorem entry_eq_zero_of_le_zero {s : PartyTensor K I} (h : s ≤ 0) (x : ∀ p,
   obtain ⟨L, hL⟩ := h
   have : IsEmpty (∀ p, (0 : PartyTensor K I).Index p) :=
     ⟨fun y => (y (Classical.arbitrary I)).elim⟩
-  rw [hL, localApply, Finset.univ_eq_empty, Finset.sum_empty]
+  rw [← hL, LocalMap.eval, Finset.univ_eq_empty, Finset.sum_empty]
 
 /-- A tensor whose array is zero is equivalent to the zero tensor. -/
 theorem antisymmRel_zero_of_entry_eq_zero {s : PartyTensor K I} (h : ∀ x, s.entry x = 0) :
@@ -369,7 +369,7 @@ theorem toAntisymmetrization_unit (n : ℕ) :
     toAntisymmetrization (· ≤ ·) (unit K I n) = n := by
   refine le_antisymm ?_ ?_
   · simpa [toAntisymmetrization_one] using
-      toAntisymmetrization_le_sum (coveredBy_one_of_le_unit (le_refl (unit K I n)))
+      toAntisymmetrization_le_sum (coveredBy_one_iff_le_unit.mpr (le_refl (unit K I n)))
   · induction n with
     | zero => exact Nat.cast_zero.trans_le (zero_le_antisymmetrization _)
     | succ n ih =>

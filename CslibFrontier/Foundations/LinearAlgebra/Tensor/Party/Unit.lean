@@ -276,7 +276,7 @@ theorem one_le_unit {K : Type*} [Field K] (P : UpperFunctional K I) [Nonempty I]
 
 /-- An upper functional at a unit tensor that has a leg is at most its size. -/
 theorem unit_le [Nonempty J] (π : J → I) (n : ℕ) : P (push π (unit K J n)) ≤ n := by
-  have h := (coveredBy_one_of_le_unit (le_refl (unit K J n))).push π
+  have h := (coveredBy_one_iff_le_unit.mpr (le_refl (unit K J n))).push π
   simpa [P.congr (antisymmRel_push_one π), P.map_one] using P.le_sum _ _ h
 
 end UpperFunctional
