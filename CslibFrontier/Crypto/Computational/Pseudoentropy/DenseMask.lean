@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!

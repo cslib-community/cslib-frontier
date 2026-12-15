@@ -298,15 +298,15 @@ theorem exists_controlProfile_softMask_of_succWithin {pair : SamplablePair}
               (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
                 (fun value => pair.encode n value.1) Prod.snd mask) >>= test n)) : ℝ) <
               (dyadicSize (count n) : ℝ) / inverseGap n := by
+  obtain ⟨sizeCoeff, sizeDegree, hsize'⟩ := pair.exists_encode_length_le
+  let width : ℕ → ℕ := fun n => sizeCoeff * (n + 1) ^ sizeDegree
+  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
   let source : ℕ → ProbComp (List Bool × Bool) := fun n =>
     (fun value : pair.Observation n × Bool => (pair.encode n value.1, value.2)) <$>
       pair.latentSample n
   have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
     pair.efficient.congr fun k => by
       simp only [source, ProbComp.eval_map, pair.eval_latentSample, pair.eval_sample]
-  obtain ⟨sizeCoeff, sizeDegree, hsize'⟩ := pair.exists_encode_length_le
-  let width : ℕ → ℕ := fun n => sizeCoeff * (n + 1) ^ sizeDegree
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
   obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ := SequenceLearner.exists_evaluator htest
   let paramsFn : ℕ → Parameters := fun n =>
     SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n)
@@ -328,41 +328,28 @@ theorem exists_controlProfile_softMask_of_succWithin {pair : SamplablePair}
     NNReal.coe_le_coe.mpr (hsucc n B pred (hw n))
   have hcomp : (Game.succProbability g : ℝ) + (Game.failProbability g : ℝ) = 1 := by
     exact_mod_cast Game.succProbability_add_failProbability g
-  have hlaw : g = ProbComp.eval (predictionExperiment (pair.latentSample n)
-      (fun value => pair.encode n value.1) Prod.snd (pred n)) := by
+  have hfail_eq : (Game.failProbability g : ℝ) =
+      (ProbComp.eval (predictionExperiment (pair.latentSample n)
+        (fun value => pair.encode n value.1) Prod.snd (pred n)) false).toReal := by
+    rw [Game.coe_failProbability]
+    congr 3
     simp only [pmf_norm, g, predictionGame, predictionExperiment, pair.eval_sample,
       pair.eval_latentSample]
-  have hgt :
+  have hfail_le :
       (paramsFn n).delta / 2 - 1 / ((paramsFn n).predictionInverseTolerance : ℝ) +
-          (SequenceLearner.failureBound (paramsFn n) (inverseGap n) : ℝ) <
-        (ProbComp.eval (predictionExperiment (pair.latentSample n)
-          (fun value => pair.encode n value.1) Prod.snd
-          (SequenceLearner.predict evaluate
-            ((fun x => (pair.encode n x.1, x.2)) <$> pair.latentSample n)
-            (encUnary n) (count n) c d (width n) (inverseGap n) (paramsFn n))) false).toReal := by
-    have hfail_le :
-        (paramsFn n).delta / 2 - 1 / ((paramsFn n).predictionInverseTolerance : ℝ) +
-            (SequenceLearner.failureBound (paramsFn n) (inverseGap n) : ℝ) ≤
-          (sequenceBoostingConcreteError (paramsFn n) (inverseGap n) : ℝ) :=
-      Real.le_coe_toNNReal _
-    have heq_err : sequenceBoostingConcreteError (paramsFn n) (inverseGap n) =
-        sequenceBoostingConcreteError
-          (SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n) 0)
-          (inverseGap n) := rfl
-    have hfail_eq : (Game.failProbability g : ℝ) =
-        (ProbComp.eval (predictionExperiment (pair.latentSample n)
-          (fun value => pair.encode n value.1) Prod.snd
-          (SequenceLearner.predict evaluate
-            ((fun x => (pair.encode n x.1, x.2)) <$> pair.latentSample n)
-            (encUnary n) (count n) c d (width n) (inverseGap n) (paramsFn n))) false).toReal := by
-      rw [Game.coe_failProbability, hlaw]
-    rw [← heq_err] at hmargin
-    linarith only [hup, hcomp, hfail_eq, hmargin, hfail_le]
-  exact pair.exists_softMask_of_failProbability_gt hnum hnumBound hgap (hsize' n)
-    (fun state value hvalue => hrealize n (pair.latentSample n)
-      (fun value => pair.encode n value.1) Prod.snd (count n) (width n) (paramsFn n) state
-      (pair.encode n value.1) (hsize' n value hvalue))
-    hgt
+          (SequenceLearner.failureBound (paramsFn n) (inverseGap n) : ℝ) ≤
+        (sequenceBoostingConcreteError (paramsFn n) (inverseGap n) : ℝ) :=
+    Real.le_coe_toNNReal _
+  have heq_err : sequenceBoostingConcreteError (paramsFn n) (inverseGap n) =
+      sequenceBoostingConcreteError
+        (SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n) 0)
+        (inverseGap n) := rfl
+  refine pair.exists_softMask_of_failProbability_gt hnum hnumBound hgap (hsize' n)
+    (fun state value hvalue => hrealize n _ _ _ (count n) (width n) (paramsFn n) state _
+      (hsize' n value hvalue)) ?_
+  dsimp only [pred, source] at hfail_eq
+  rw [← heq_err] at hmargin
+  linarith only [hup, hcomp, hfail_eq, hmargin, hfail_le]
 
 open Filter in
 /-- Asymptotic recovery (original): concrete finite-control prediction bounds `Game.SuccWithin` on

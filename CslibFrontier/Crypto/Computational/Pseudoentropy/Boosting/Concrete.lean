@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Training
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
