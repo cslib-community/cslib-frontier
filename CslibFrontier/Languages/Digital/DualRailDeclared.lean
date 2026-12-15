@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
 public import CslibFrontier.Languages.Digital.DualRailCurrent
 import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # A declared dual-rail implementation and its signal at a port
@@ -45,16 +44,13 @@ From the record, the supply currents on any two data values differ by at most
 time-invariant port with gain `ε` from that input to an output (`|D i j| + ∫ |h| ≤ ε`, as in
 `LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`), the outputs differ by at most `ε I`
 at every `t ≥ 0`, so `d` samples of the output differ by at most `d (ε I)²` in squared Euclidean
-norm (`Cslib.Digital.DeclaredDualRail.sum_sq_output_sub_le`). That is the per-trace signal bound
-`∑ (μ - μ')² ≤ a²` of the Gaussian trace bounds.
-
-The triangular pulse `Cslib.Digital.trianglePulse T` (width `T`, height `2 / T`, area `1`) is
-continuous and has overlap sum at most `2 / T` (`Cslib.Digital.sum_abs_trianglePulse_le`).
+norm (`LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single`, for any current bound `I`;
+`Cslib.Digital.DeclaredDualRail.sum_sq_output_sub_le` with `I` the bound above). That is the
+per-trace signal bound `∑ (μ - μ')² ≤ a²` of the Gaussian trace bounds.
 
 ## Main definitions
 
-* `Cslib.Digital.DeclaredDualRail`, `Cslib.Digital.trianglePulse`,
-  `Cslib.Digital.DualRailNetlist.toDeclared`.
+* `Cslib.Digital.DeclaredDualRail`, `Cslib.Digital.DualRailNetlist.toDeclared`.
 
 ## Main results
 
@@ -63,8 +59,6 @@ continuous and has overlap sum at most `2 / T` (`Cslib.Digital.sum_abs_triangleP
 * `Cslib.Digital.DeclaredDualRail.abs_current_add_sub_le_sum`: the data-dependent current with a
   declared residual charge per cycle (nets outside the pairs, such as register outputs that do
   not precharge).
-* `Cslib.Digital.sum_sq_output_sub_le_of_abs_sub_le`: the per-trace signal at a port for any
-  load currents within `I` of each other.
 * `Cslib.Digital.DualRailNetlist.sum_abs_toDeclared_C`: the mismatch of a WDDL netlist's record
   as a sum over its pairs.
 
@@ -74,65 +68,11 @@ continuous and has overlap sum at most `2 / T` (`Cslib.Digital.sum_abs_triangleP
   FPGA Implementation*, §4][TiriVerbauwhede2004]
 -/
 
-@[expose] public section
+public section
 
 open Finset Set Matrix MeasureTheory
 
 namespace Cslib.Digital
-
-/-- **The triangular pulse** of width `T`, height `2 / T` and area `1`:
-`2 / T * max 0 (1 - |2 s / T - 1|)`, which is `0` outside `[0, T]` when `T > 0`. -/
-noncomputable def trianglePulse (T s : ℝ) : ℝ := 2 / T * max 0 (1 - |2 * s / T - 1|)
-
-/-- The triangular pulse is continuous. -/
-theorem continuous_trianglePulse (T : ℝ) : Continuous (trianglePulse T) := by
-  unfold trianglePulse
-  fun_prop
-
-/-- **The overlap sum of the triangular pulse** of width `T > 0` is at most its height `2 / T`. -/
-theorem sum_abs_trianglePulse_le {T : ℝ} (hT : 0 < T) (K : ℕ) (t : ℝ) :
-    ∑ k ∈ range K, |trianglePulse T (t - k * T)| ≤ 2 / T := by
-  refine sum_abs_comp_sub_mul_le_of_support (fun s hs => ?_) (fun s => ?_) K t
-  · have h1 : 1 ≤ |2 * s / T - 1| := by
-      rcases hs with hs | hs
-      · have : 2 * s / T < 0 := div_neg_of_neg_of_pos (by linarith) hT
-        rw [abs_of_neg (by linarith)]
-        linarith
-      · have : 2 ≤ 2 * s / T := by rw [le_div_iff₀ hT]; linarith
-        rw [abs_of_nonneg (by linarith)]
-        linarith
-    rw [trianglePulse, max_eq_left (by linarith), mul_zero]
-  · rw [trianglePulse, abs_of_nonneg (by positivity)]
-    exact mul_le_of_le_one_right (by positivity)
-      (max_le zero_le_one (by linarith [abs_nonneg (2 * s / T - 1)]))
-
-section Port
-
-variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m] [Finite p]
-  {S : LTISystem n m p} {j : m} {u₀ u₁ : ℝ → m → ℝ} {x₀ x₁ : ℝ → n → ℝ} {I ε : ℝ}
-
-/-- **The per-trace signal at a port, for any bounded load current.** Two solutions of a linear
-time-invariant system from the same state, whose inputs agree except in entry `j`, where they
-differ by at most `I`, have outputs at `i` that differ by at most `d * (ε * I)²` in squared
-Euclidean norm over `d` sample times `τ k ≥ 0`, when the gain from `j` to `i` is at most `ε`. -/
-theorem sum_sq_output_sub_le_of_abs_sub_le (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0))
-    (hx₁ : S.IsSolutionOn u₁ x₁ (Ici 0)) (hu₀ : ContinuousOn u₀ (Ici 0))
-    (hu₁ : ContinuousOn u₁ (Ici 0)) (h₀ : x₀ 0 = x₁ 0)
-    (hj : ∀ s, 0 ≤ s → ∀ j', j' ≠ j → u₀ s j' = u₁ s j')
-    (hI : ∀ s, 0 ≤ s → |u₀ s j - u₁ s j| ≤ I) (i : p)
-    (hi : IntegrableOn (fun τ => S.responseKernel τ i j) (Ioi 0))
-    (hε : |S.D i j| + ∫ τ in Ioi 0, |S.responseKernel τ i j| ≤ ε) {d : ℕ} {τ : Fin d → ℝ}
-    (hτ : ∀ k, 0 ≤ τ k) :
-    ∑ k, ((S.C *ᵥ x₀ (τ k) + S.D *ᵥ u₀ (τ k)) i - (S.C *ᵥ x₁ (τ k) + S.D *ᵥ u₁ (τ k)) i) ^ 2 ≤
-      d * (ε * I) ^ 2 := by
-  calc _ ≤ ∑ _k : Fin d, (ε * I) ^ 2 :=
-        sum_le_sum fun k _ => by
-          have h := abs_le.1 (hx₀.abs_output_sub_apply_le_of_single hx₁ hu₀ hu₁ h₀ hj hI i hi hε
-            (hτ k))
-          exact sq_le_sq' h.1 h.2
-    _ = _ := by simp
-
-end Port
 
 /-- **A declared dual-rail implementation** with data values in `α`: numbers and hypotheses about
 a dual-rail circuit, none of them checked against a netlist. In cycle `k` on the data value `d`,
@@ -186,11 +126,7 @@ theorem abs_charge_sub_le (d d' : α) (k : ℕ) :
   refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun j _ => ?_)
   rw [← sub_mul, abs_mul, abs_of_nonneg R.V_nonneg]
   refine mul_le_mul_of_nonneg_right ?_ R.V_nonneg
-  cases r j <;> cases r' j
-  · simp
-  · exact (abs_sub_comm _ _).le
-  · exact le_rfl
-  · simp
+  cases r j <;> cases r' j <;> simp [abs_sub_comm]
 
 /-- **The data-dependent current, pair by pair**: the supply currents on two data values differ by
 at most `(∑ j, |C j true - C j false|) * V * P` at every time. -/
@@ -245,11 +181,13 @@ variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m] [Finite p]
   {Cmin Cmax ε : ℝ}
 
 /-- **The per-trace signal at a port.** Let the supply current of a declared dual-rail
-implementation on the data values `d₀`, `d₁` drive input `j` of a linear time-invariant system,
-the other inputs being the same, from the same state. If the gain from input `j` to output `i` is
-at most `ε` (`|D i j| + ∫₀^∞ |h τ i j| dτ ≤ ε`), the outputs at `i` sampled at `d` times
-`τ k ≥ 0` differ by at most `d * (ε * I)²` in squared Euclidean norm, with
-`I = (number of pairs) * (Cmax - Cmin) * V * P`. -/
+implementation on the data values `d₀`, `d₁` drive input `j` of a linear time-invariant system, the
+other inputs being the same, from the same state. If the gain from input `j` to output `i` is at
+most `ε` (`|D i j| + ∫₀^∞ |h τ i j| dτ ≤ ε`), the outputs at `i` sampled at `d` times `τ k ≥ 0`
+differ by at most `d * (ε * I)²` in squared Euclidean norm, with
+`I = (number of pairs) * (Cmax - Cmin) * V * P`: the bound
+`LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single` for the current bound
+`abs_current_sub_le`. -/
 theorem sum_sq_output_sub_le (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0))
     (hx₁ : S.IsSolutionOn u₁ x₁ (Ici 0)) (hu₀ : ContinuousOn u₀ (Ici 0))
     (hu₁ : ContinuousOn u₁ (Ici 0)) (h₀ : x₀ 0 = x₁ 0)
@@ -261,7 +199,7 @@ theorem sum_sq_output_sub_le (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0))
     (hτ : ∀ k, 0 ≤ τ k) :
     ∑ k, ((S.C *ᵥ x₀ (τ k) + S.D *ᵥ u₀ (τ k)) i - (S.C *ᵥ x₁ (τ k) + S.D *ᵥ u₁ (τ k)) i) ^ 2 ≤
       d * (ε * (R.pairs * (Cmax - Cmin) * R.V * R.P)) ^ 2 :=
-  sum_sq_output_sub_le_of_abs_sub_le hx₀ hx₁ hu₀ hu₁ h₀ hj
+  hx₀.sum_sq_output_sub_apply_le_of_single hx₁ hu₀ hu₁ h₀ hj
     (fun s hs => by rw [hR₀ s hs, hR₁ s hs]; exact R.abs_current_sub_le hC _ _ s) i hi hε hτ
 
 end DeclaredDualRail
@@ -283,8 +221,8 @@ structure ValidRun (D : DualRailNetlist) where
 `Cslib.Digital.Netlist.supplyCurrent` (load capacitances `C`, rail voltage `V`, pulse shape `p`
 with overlap bound `P`, no background), its runs from valid dual-rail data satisfy the
 exactly-one-rail-per-pair hypothesis, by `Cslib.Digital.DualRailNetlist.sum_risingWires`. -/
-noncomputable def toDeclared (D : DualRailNetlist) (h : D.isWDDL = true) (C : ℕ → ℝ) {V : ℝ}
-    (hV : 0 ≤ V) (p : ℝ → ℝ) (T : ℝ) (K : ℕ) {P : ℝ}
+@[expose] noncomputable def toDeclared (D : DualRailNetlist) (h : D.isWDDL = true) (C : ℕ → ℝ)
+    {V : ℝ} (hV : 0 ≤ V) (p : ℝ → ℝ) (T : ℝ) (K : ℕ) {P : ℝ}
     (hP : ∀ t, ∑ k ∈ range K, |p (t - k * T)| ≤ P) : DeclaredDualRail D.ValidRun where
   pairs := D.pairs.length
   C j b := if b then C D.pairs[j].t else C D.pairs[j].f
