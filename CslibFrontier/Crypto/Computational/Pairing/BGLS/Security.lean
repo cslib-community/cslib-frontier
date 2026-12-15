@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.BGLS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
+import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -1053,6 +1053,9 @@ private theorem run_wordLogSign_stage1 (P : DecodablePairingGroupFamily) (n : �
     PMF.monad_map_eq_map, PMF.map_comp, PMF.map_comp]
   rfl
 
+/-- Exact `PMF` law equality linking `wordEufCmaGame` of the certified word-level reduction
+`wordKoskToSingleForger` (under ideal key generation) to `eufCmaGame` of
+`BGLS.koskToSingleForger` on the saved-coin KOSK forger. -/
 private theorem wordEufCmaGame_wordKoskToSingleForger_eq_typed
     (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -1745,6 +1748,8 @@ private theorem bglsBankWordFinish_eq (P : BiDecodablePairingGroupFamily) (d : P
     · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not,
         ← not_and_or, hcond, not_false_eq_true, ↓reduceIte, P.decode₀_encode, Option.getD_some]
 
+/-- Exact `PMF` law equality linking `P.G₀.coCdhGame` of `bglsDistinctBankedCoCDHAdversary` to
+`BGLS.bankedReduction` on `savedCoinDistinctForger` with `sampleDyadicCoin` and `sampleExp`. -/
 private theorem coCdhGame_bglsDistinctBankedCoCDHAdversary_eq
     (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)

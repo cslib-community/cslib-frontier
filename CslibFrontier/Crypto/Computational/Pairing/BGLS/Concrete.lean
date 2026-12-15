@@ -10,62 +10,55 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Security
-public import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
+public import CslibFrontier.Crypto.Computational.Pairing.ControlConcrete
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security bounds, finite-control recovery, and rogue-key refutations for BGLS
 
 This module complements `CslibFrontier.Crypto.Computational.Pairing.BGLS`,
-`CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct`, and
-`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security` with concrete bounds, finite-control
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct`,
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`, and
+`CslibFrontier.Crypto.Computational.Pairing.ControlConcrete` with concrete bounds, finite-control
 recovery, and attack refutations for Boneh–Gentry–Lynn–Shacham (BGLS) aggregate signatures
 ([BonehGentryLynnShacham2003]; [BonehShoup2023], Sections 15.5.1–15.5.2):
 
-1. **Finite-control co-CDH (`WithinCoCDHControl`, `cocdh_of_controlWithin`, `coCdhZeroSolver`):**
-   bounds co-CDH adversaries via `ControlTime.ControlProfile` (`WithinControlProfile`) over
-   `P.G₀.encCoCDHInput P.G₁`, recovers asymptotic `PrimeOrderGroupFamily.CoCDH`, and proves a tight
-   `0`-query guessing lower bound `(M : ℝ≥0)⁻¹` (`not_cocdh_succWithin_of_zeroSolver`).
-2. **Concrete generalized KOSK reductions (`bglsKoskConcreteError`):**
+1. **Concrete generalized KOSK reductions (`bglsKoskConcreteError`):**
    packages the concrete KOSK-to-single-BLS reduction
-   `succProbability_wordKoskGame_le_wordEufCmaGame` (from
-   `CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`, unpacked for
-   `ComputesOracleInTime` forgers by
-   `exists_wordKoskToSingleForger_reduction_of_computesOracleInTime`), connects it to
-   `WithinCoCDHControl` (`succProbability_wordKoskGame_le_of_cocdhControlWithin`) with a single
-   saved-coin budget and `ControlProfile` hoisted outside `∀ n`, and recovers asymptotic
-   `WordKoskEUFCMA`.
-3. **Concrete distinct-message reductions (`bglsDistinctConcreteError`):**
-   certifies `bglsDistinctBankedCoCDHAdversary` under `WithinCoCDHControl`, proves the concrete
-   `bglsDistinctConcreteError` bound (`succProbability_wordDistinctGame_le_of_cocdhControlWithin`),
-   and recovers asymptotic `WordDistinctEUFCMA`.
-4. **Rogue-key and `0`-query baseline refutations (`wordUnrestrictedGame`, `wordRogueKeyForger`,
+   `succProbability_wordKoskGame_le_wordEufCmaGame` for any `IsOraclePPT` forger
+   (`wordKoskToSingleForger_reduction_of_isOraclePPT`), connects it to `WithinCoCDHControl`
+   (`succProbability_wordKoskGame_le_of_cocdhControlWithin`) with a single saved-coin budget and
+   `ControlProfile` hoisted outside `∀ n`, and recovers asymptotic `WordKoskEUFCMA`.
+2. **Concrete distinct-message reductions (`bglsDistinctConcreteError`):**
+   connects `succProbability_wordDistinctGame_le_coCdh_raw` to `WithinCoCDHControl` with a single
+   saved-coin budget and `ControlProfile` hoisted outside `∀ n`
+   (`succProbability_wordDistinctGame_le_of_cocdhControlWithin`), and recovers asymptotic
+   `WordDistinctEUFCMA`.
+3. **Rogue-key and `0`-query baseline refutations (`wordUnrestrictedGame`, `wordRogueKeyForger`,
    `wordKoskZeroSigForger`, `wordDistinctZeroSigForger`):**
    proves that the `0`-query uniform strict oracle-PPT rogue-key forger wins unrestricted
    word-level BGLS (lacking `ms.Nodup` and KOSK) with exact probability `1` while losing
    `wordDistinctGame` with exact probability `0`, and establishes `(order d)⁻¹` `0`-query lower
    bounds for `wordKoskGame` and `wordDistinctGame`.
 
-Note on `#5285`: `WordKoskEUFCMA` and `WordDistinctEUFCMA` recovery from
-`Game.WithinTimeAndQueries` (`wordKoskEufCma_of_timeAndQueryBounded`,
-`wordDistinctEufCma_of_timeAndQueryBounded`) uses `ComputesOracleInTime` for the concrete-to-
-asymptotic direction only; computational security bounds against co-CDH use the finite-control
-predicate `WithinCoCDHControl` with machine parameters hoisted outside `∀ n`.
+Note on `#4088`, `#5285`, `#5293`, and `#5739`:
+`succProbability_wordKoskGame_le_of_cocdhControlWithin` and
+`succProbability_wordDistinctGame_le_of_cocdhControlWithin` are random-oracle-model,
+deterministic-schedule, unregistered concrete-bound steps (matching
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`) using finite-control
+`WithinCoCDHControl` bounds (`#5285`-safe) and yielding an existential per-forger
+`ControlProfile` rather than an explicit resource map from an adversary control budget.
 
 ## Main definitions
 
-* `Cslib.Crypto.PairingGroupFamily.WithinCoCDHControl`: finite-control `ControlProfile` predicate
-  for co-CDH adversaries.
-* `Cslib.Crypto.PairingGroupFamily.coCdhZeroSolver`: `0`-query co-CDH solver outputting `0`.
 * `Cslib.Crypto.BGLS.bglsKoskConcreteError`, `Cslib.Crypto.BGLS.bglsDistinctConcreteError`:
   concrete security loss formulas for generalized KOSK and distinct-message BGLS.
 * `Cslib.Crypto.BGLS.wordUnrestrictedGame`, `Cslib.Crypto.BGLS.wordRogueKeyForger`: word-level
@@ -75,23 +68,15 @@ predicate `WithinCoCDHControl` with machine parameters hoisted outside `∀ n`.
 
 ## Main results
 
-* `Cslib.Crypto.PairingGroupFamily.cocdh_of_controlWithin`,
-  `Cslib.Crypto.PairingGroupFamily.not_cocdh_succWithin_of_zeroSolver`: finite-control recovery and
-  small-order guessing refutation for co-CDH.
-* `Cslib.Crypto.BGLS.exists_wordKoskToSingleForger_reduction_of_computesOracleInTime`,
+* `Cslib.Crypto.BGLS.wordKoskToSingleForger_reduction_of_isOraclePPT`,
   `Cslib.Crypto.BGLS.succProbability_wordKoskGame_le_of_cocdhControlWithin`,
-  `Cslib.Crypto.BGLS.wordKoskEufCma_of_cocdhControlWithin`,
-  `Cslib.Crypto.BGLS.wordKoskEufCma_of_timeAndQueryBounded`: concrete generalized KOSK bounds and
+  `Cslib.Crypto.BGLS.wordKoskEufCma_of_cocdhControlWithin`: concrete generalized KOSK bounds and
   asymptotic recovery.
-* `Cslib.Crypto.BGLS.exists_withinCoCDHControl_bglsDistinctBankedCoCDHAdversary`,
-  `Cslib.Crypto.BGLS.succProbability_wordDistinctGame_le_coCdh_of_savedReplay`,
-  `Cslib.Crypto.BGLS.succProbability_wordDistinctGame_le_of_cocdhControlWithin`,
-  `Cslib.Crypto.BGLS.wordDistinctEufCma_of_cocdhControlWithin`,
-  `Cslib.Crypto.BGLS.wordDistinctEufCma_of_timeAndQueryBounded`: concrete distinct-message BGLS
+* `Cslib.Crypto.BGLS.succProbability_wordDistinctGame_le_of_cocdhControlWithin`,
+  `Cslib.Crypto.BGLS.wordDistinctEufCma_of_cocdhControlWithin`: concrete distinct-message BGLS
   bounds and asymptotic recovery.
 * `Cslib.Crypto.BGLS.wordUnrestrictedGame_rogueKeyForger_eq_pure_true`,
   `Cslib.Crypto.BGLS.wordDistinctGame_wordRogueKeyForger_eq_pure_false`,
-  `Cslib.Crypto.BGLS.not_unrestrictedGame_succWithin_of_lt_one`,
   `Cslib.Crypto.BGLS.not_wordUnrestrictedGame_succWithin_of_lt_one`,
   `Cslib.Crypto.BGLS.not_wordUnrestrictedEUFCMA`,
   `Cslib.Crypto.BGLS.not_wordKoskGame_succWithin_of_inv_order`,
@@ -107,160 +92,6 @@ predicate `WithinCoCDHControl` with machine parameters hoisted outside `∀ n`.
 -/
 
 public section
-
-namespace Cslib.Crypto.PairingGroupFamily
-
-open Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
-open scoped ENNReal NNReal
-
-/-! ### Finite-control co-CDH predicate, recovery, and zero-guessing refutation -/
-
-/-- Finite-control `ControlProfile` admissibility predicate for co-CDH adversaries over
-`P.G₀.encCoCDHInput P.G₁`. -/
-abbrev WithinCoCDHControl (P : PairingGroupFamily) (n : ℕ) (B : ControlProfile)
-    (adversary : P.G₀.CoCDHAdversary P.G₁) : Prop :=
-  WithinControlProfile (P.G₀.encCoCDHInput P.G₁) encBits n B fun x =>
-    P.G₀.encode x.groupParameters <$>
-      adversary x.secParam x.groupParameters x.leftZero x.leftOne x.rightZero
-
-/-- Recover asymptotic `PrimeOrderGroupFamily.CoCDH` from concrete `WithinCoCDHControl` bounds
-that are negligible along every polynomially bounded step profile. -/
-theorem cocdh_of_controlWithin (P : PairingGroupFamily) {setup : ℕ → PMF P.G₀.Desc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hCoCDH : Game.SuccWithin (P.G₀.coCdhGame P.G₁ setup) (WithinCoCDHControl P) ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    P.G₀.CoCDH P.G₁ setup := by
-  intro adversary hA
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
-  exact negligible_of_le (hneg B hB) fun n => hCoCDH n B adversary (hw n)
-
-/-- Trivial `0`-query co-CDH adversary outputting `0 : G₀`. -/
-@[expose] def coCdhZeroSolver (P : PairingGroupFamily) : P.G₀.CoCDHAdversary P.G₁ :=
-  fun _ _ _ _ _ => pure 0
-
-attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_groupParameters_polyTime
-  PrimeOrderGroupFamily.encCoCDHInput_leftZero_polyTime
-  PrimeOrderGroupFamily.encCoCDHInput_rightZero_polyTime
-
-/-- `coCdhZeroSolver` is uniform strict PPT. -/
-theorem isPPT_coCdhZeroSolver (P : PairingGroupFamily) : (coCdhZeroSolver P).IsPPT := by
-  have hd : ComputableInPolyTime (fun x : P.G₀.CoCDHInput P.G₁ => x.groupParameters)
-      (P.G₀.encCoCDHInput P.G₁) P.G₀.encDesc := by fun_prop
-  exact (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd).isPPTOn.congr fun _ => by
-    simp [coCdhZeroSolver, pmf_norm]
-
-/-- `coCdhZeroSolver` runs within a single polynomially bounded finite-control `ControlProfile`
-across all `n`. -/
-theorem exists_withinCoCDHControl_coCdhZeroSolver (P : PairingGroupFamily) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinCoCDHControl P n B (coCdhZeroSolver P) :=
-  exists_withinControlProfile_of_isPPTOn (isPPT_coCdhZeroSolver P)
-
-/-- On fixed group description `d` of prime order `q`, `coCdhZeroSolver` succeeds in `coCdhGame`
-with exact probability `(2 * q - 1) / q ^ 2` (matching `α = 0 ∨ β = 0`). -/
-theorem succProbability_coCdhGame_zeroSolver_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (P.G₀.coCdhGame P.G₁ (fun _ => PMF.pure d) (coCdhZeroSolver P) n) =
-      ((2 * P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  let q : ℕ := P.G₀.order d
-  have hq_ne : (q : ℝ≥0∞) ≠ 0 := by exact_mod_cast (P.G₀.prime_order d).ne_zero
-  have hq_top : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
-  have hiff (α β : ZMod q) :
-      ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d) ↔ α = 0 ∨ β = 0 := by
-    rw [eq_comm, ← zero_smul (ZMod q) (P.G₀.generator d),
-      (P.G₀.smul_generator_injective d).eq_iff, mul_eq_zero]
-  have hinner (α : ZMod (P.G₀.order d)) :
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-        PMF.pure (decide ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d))) true =
-        if α = 0 then 1 else (q : ℝ≥0∞)⁻¹ := by
-    split_ifs with hα
-    · subst hα
-      simp
-    · rw [PMF.bind_apply, tsum_eq_single (0 : ZMod (P.G₀.order d))]
-      · simp [PMF.uniformOfFintype_apply, ZMod.card, q]
-      · intro β hβ
-        have hfalse : decide ((0 : P.G₀.Carrier d) = (α * β) • P.G₀.generator d) = false := by
-          simp [hiff, hα, hβ]
-        simp [hfalse]
-  have hprob : P.G₀.coCdhGame P.G₁ (fun _ => PMF.pure d) (coCdhZeroSolver P) n true =
-      ((2 * q - 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2 := by
-    simp only [PrimeOrderGroupFamily.coCdhGame, Game.withSetup, coCdhExperiment, coCdhZeroSolver,
-      Cslib.ProbComp.eval_uniform, pmf_norm]
-    rw [Probability.PMF.uniformOfFintype_bind_apply, ZMod.card]
-    simp only [hinner, Finset.sum_ite, Finset.filter_eq', Finset.filter_ne', Finset.sum_const,
-      Finset.mem_univ, ↓reduceIte, Finset.card_singleton, one_smul, Finset.card_erase_of_mem,
-      Finset.card_univ, ZMod.card, nsmul_eq_mul]
-    rw [show (1 : ℝ≥0∞) = (q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ from
-        (ENNReal.mul_inv_cancel hq_ne hq_top).symm,
-      ← add_mul, ← Nat.cast_add, show q + (q - 1) = 2 * q - 1 by omega, div_eq_mul_inv, sq,
-      ENNReal.mul_inv (Or.inl hq_ne) (Or.inl hq_top), ← mul_assoc, mul_comm (q : ℝ≥0∞)⁻¹,
-      mul_assoc]
-  apply ENNReal.coe_injective
-  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), hprob,
-    ENNReal.coe_div (by exact_mod_cast pow_ne_zero 2 (P.G₀.prime_order d).ne_zero)]
-  simp [q]
-
-/-- Across any setup producing groups of order at most `M`, `coCdhZeroSolver` succeeds in
-`coCdhGame` with probability at least `(M : ℝ≥0)⁻¹`. -/
-theorem inv_le_succProbability_coCdhGame_zeroSolver (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) {n M : ℕ} (hM : ∀ d ∈ (setup n).support, P.G₀.order d ≤ M) :
-    (M : ℝ≥0)⁻¹ ≤ Game.succProbability (P.G₀.coCdhGame P.G₁ setup (coCdhZeroSolver P) n) := by
-  classical
-  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
-  simp only [PrimeOrderGroupFamily.coCdhGame, Game.withSetup, coCdhExperiment, coCdhZeroSolver,
-    pmf_norm, ENNReal.coe_natCast]
-  refine Probability.PMF.le_bind_apply_on_support _ fun d hd => ?_
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  have h0 : (M : ℝ≥0∞)⁻¹ ≤ (P.G₀.order d : ℝ≥0∞)⁻¹ :=
-    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
-  refine h0.trans ?_
-  simp only [Cslib.ProbComp.eval_uniform, pmf_norm]
-  rw [PMF.bind_apply]
-  refine le_trans ?_ (le_tsum _ (0 : ZMod (P.G₀.order d)))
-  rw [PMF.uniformOfFintype_apply, ZMod.card]
-  have hsum : (∑' a : ZMod (P.G₀.order d),
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))) a *
-        PMF.pure (decide ((0 : P.G₀.Carrier d) = (0 * a) • P.G₀.generator d)) true)) = 1 := by
-    simp only [zero_mul, zero_smul, decide_true, PMF.pure_apply, ↓reduceIte, mul_one,
-      PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul]
-    exact ENNReal.mul_inv_cancel (by exact_mod_cast (P.G₀.prime_order d).ne_zero)
-      (ENNReal.natCast_ne_top _)
-  rw [PMF.bind_apply, hsum, mul_one]
-
-/-- Any `Within` predicate admitting `coCdhZeroSolver P` at `(n, r)` cannot satisfy
-`Game.SuccWithin (P.G₀.coCdhGame P.G₁ setup) Within ε` below `(M : ℝ≥0)⁻¹` when every group in
-`(setup n).support` has order at most `M`. -/
-theorem not_cocdh_succWithin_of_zeroSolver (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    {Resource : Type*} {Within : ℕ → Resource → P.G₀.CoCDHAdversary P.G₁ → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n M : ℕ} {r : Resource}
-    (hw : Within n r (coCdhZeroSolver P))
-    (hM : ∀ d ∈ (setup n).support, P.G₀.order d ≤ M)
-    (hε : ε n r < (M : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin (P.G₀.coCdhGame P.G₁ setup) Within ε :=
-  Game.SuccWithin.not_of_lt n r (coCdhZeroSolver P) hw
-    (hε.trans_le (inv_le_succProbability_coCdhGame_zeroSolver P setup hM))
-
--- Checked input-reading non-vacuity witness for `WithinCoCDHControl`: adds `leftZero` and
--- `rightZero` in `G₀` under `groupParameters`, reading the encoded group parameters and elements
--- across all `n`.
-private example (P : PairingGroupFamily) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n : ℕ, WithinCoCDHControl P n B fun _ _ u₀ _ v₀ => pure (u₀ + v₀) := by
-  refine exists_withinControlProfile_of_isPPTOn ?_
-  have hd : ComputableInPolyTime (fun x : P.G₀.CoCDHInput P.G₁ => x.groupParameters)
-      (P.G₀.encCoCDHInput P.G₁) P.G₀.encDesc := by fun_prop
-  have hu₀ : ComputableInPolyTime
-      (fun x : P.G₀.CoCDHInput P.G₁ => P.G₀.encode x.groupParameters x.leftZero)
-      (P.G₀.encCoCDHInput P.G₁) encBits := by fun_prop
-  have hv₀ : ComputableInPolyTime
-      (fun x : P.G₀.CoCDHInput P.G₁ => P.G₀.encode x.groupParameters x.rightZero)
-      (P.G₀.encCoCDHInput P.G₁) encBits := by fun_prop
-  have hadd := PrimeOrderGroupFamily.computableInPolyTime_encode_add hd hu₀ hv₀
-  exact hadd.isPPTOn.congr fun _ => by simp [pmf_norm]
-
-end Cslib.Crypto.PairingGroupFamily
 
 namespace Cslib.Crypto.BGLS
 
@@ -280,17 +111,16 @@ saved-coin budget `budget`, security parameter `n`, and co-CDH success probabili
   3 * ((2 * (budget + 1) : ℕ) : ℝ) * (εCoCDH + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) +
     3 / 2 ^ n
 
-/-- **Unpacked `ComputesOracleInTime` KOSK-to-BLS concrete reduction certificate:** unpacking a
-polynomially bounded `ComputesOracleInTime` word KOSK forger once outside `∀ n` produces the
-uniform `IsOraclePPT` reduced BLS forger `wordKoskToSingleForger` together with the explicit
-`+ 2 / 2 ^ n` reduction inequality for all `n`. -/
-theorem exists_wordKoskToSingleForger_reduction_of_computesOracleInTime
+/-- **Concrete `IsOraclePPT` KOSK-to-BLS reduction certificate:** unpacking a uniform strict
+oracle-PPT word KOSK forger once outside `∀ n` produces the uniform `IsOraclePPT` reduced BLS
+forger `wordKoskToSingleForger` together with the explicit `+ 2 / 2 ^ n` reduction inequality for
+all `n`. -/
+theorem wordKoskToSingleForger_reduction_of_isOraclePPT
     (P : DecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    {t : ℕ → ℕ → ℕ} {A : ℕ → List Bool → FunctionOracleComp Bool WordKoskForgery}
-    (ht : PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry t))
-    (hcomp : ComputesOracleInTime encWordKoskForgery t A) :
+    {A : ℕ → List Bool → FunctionOracleComp Bool WordKoskForgery}
+    (hA : IsOraclePPT encWordKoskForgery A) :
     let replyLimit (m : ℕ) : ℕ := P.G₀.elemLenBound (description m)
     IsOraclePPT (encProd encBits encBits) (wordKoskToSingleForger P description replyLimit A) ∧
       ∀ n : ℕ,
@@ -300,11 +130,10 @@ theorem exists_wordKoskToSingleForger_reduction_of_computesOracleInTime
             (P.blsNativeROMScheme n (description n))
             (wordKoskToSingleForger P description replyLimit A n)) : ℝ) + 2 / 2 ^ n := by
   intro replyLimit
-  have hA : IsOraclePPT encWordKoskForgery A :=
-    isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mpr ⟨t, ht, hcomp⟩
   have hdescPB : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length :=
     polynomiallyBounded_iff_le.mpr (by
-      simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le)
+      simpa only [encUnary_apply, List.length_replicate]
+        using hdesc.polyBounded_length.exists_le)
   obtain ⟨keyC, keyD, hkey⟩ :=
     DecodablePairingGroupFamily.exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescPB
   obtain ⟨k, Control, _, machine, c, e, _, hreplay⟩ :=
@@ -315,21 +144,13 @@ theorem exists_wordKoskToSingleForger_reduction_of_computesOracleInTime
       keyC keyD n (P.G₀.length_encode_le_elemLenBound (description n)) (hkey n)
       (fun pk hpk => hreplay n pk hpk (P.G₀.Carrier (description n)) _)⟩
 
-/-- `blsBankedCoCDHAdversary` runs within a single polynomially bounded finite-control
-`ControlProfile` under `WithinCoCDHControl P.toPairingGroupFamily` across all `n`. -/
-theorem exists_withinCoCDHControl_blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
-    {k : ℕ} {Control : Type} [Finite Control]
-    (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinCoCDHControl P.toPairingGroupFamily n B
-        (P.blsBankedCoCDHAdversary machine c e keyC keyD) :=
-  exists_withinControlProfile_of_isPPTOn (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
-
-/-- **Concrete finite-control generalized KOSK BGLS security from `WithinCoCDHControl`:** any
-concrete finite-control co-CDH bound `εCoCDH` yields, for each `IsOraclePPT` KOSK forger `A`, a
-single polynomial budget `(c, e, keyC, keyD)` and single `ControlProfile` `B` (all independent of
-`n`) such that `wordKoskGame` succeeds with probability at most `bglsKoskConcreteError
-(savedCoinBudget c e keyC keyD n) n (εCoCDH n B)`. -/
+/-- **Concrete finite-control generalized KOSK BGLS security from `WithinCoCDHControl`**
+(random-oracle-model, deterministic-schedule, unregistered concrete-bound step tracking `#4088`,
+`#5293`, and `#5739`): any concrete finite-control co-CDH bound `εCoCDH` yields, for each
+`IsOraclePPT` KOSK forger `A`, an existential polynomial budget `(c, e, keyC, keyD)` and single
+`ControlProfile` `B` (all independent of `n`, rather than an explicit resource map from `A`'s
+budget) such that `wordKoskGame` succeeds with probability at most
+`bglsKoskConcreteError (savedCoinBudget c e keyC keyD n) n (εCoCDH n B)`. -/
 theorem succProbability_wordKoskGame_le_of_cocdhControlWithin
     (P : DecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -347,9 +168,8 @@ theorem succProbability_wordKoskGame_le_of_cocdhControlWithin
   obtain ⟨keyC, keyD, hkey⟩ := DecodablePairingGroupFamily.exists_keyLenBound_G₁
     P.toPairingGroupFamily description
     (polynomiallyBounded_iff_le.mpr (by
-      simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le))
-  obtain ⟨k₁, Control₁, _, machine₁, c₁, e₁, _, hreplay₁⟩ :=
-    exists_savedRawWordReplay decWordKoskForgery keyC keyD hA
+      simpa only [encUnary_apply, List.length_replicate]
+        using hdesc.polyBounded_length.exists_le))
   have hgen : ∀ n keys,
       keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support →
         keys.1.length ≤ keyC * (n + 1) ^ keyD := fun n keys hkeys => by
@@ -357,28 +177,23 @@ theorem succProbability_wordKoskGame_le_of_cocdhControlWithin
     dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys
     obtain ⟨α, _, rfl⟩ := hkeys
     exact hkey n (α • P.G₁.generator (description n))
+  obtain ⟨hSingle, hkosk⟩ := wordKoskToSingleForger_reduction_of_isOraclePPT P hdesc hA
   obtain ⟨k, Control, hfin, machine, c, e, -, hgame⟩ :=
     exists_eufCmaGame_savedCoinForger
-      (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n)) hgen
-      (isOraclePPT_wordKoskToSingleForger P hdesc
-        (P.G₀.computableInPolyTime_elemLenBound hdesc) hA)
+      (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n)) hgen hSingle
   obtain ⟨B, hB, hwB⟩ :=
-    exists_withinCoCDHControl_blsBankedCoCDHAdversary P machine c e keyC keyD
+    exists_withinControlProfile_of_isPPTOn (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
   refine ⟨c, e, keyC, keyD, B, hB, fun n => ?_⟩
   let d := description n
   let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
   let Aword := savedCoinForger machine digestEnc c e keyC keyD n
   let budget := savedCoinBudget c e keyC keyD n
   let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD
-  have hkosk := succProbability_wordKoskGame_le_wordEufCmaGame P description
-    (fun m => P.G₀.elemLenBound (description m)) A machine₁ c₁ e₁ keyC keyD n
-    (P.G₀.length_encode_le_elemLenBound d) (hkey n)
-    (fun pk hpk => hreplay₁ n pk hpk (P.G₀.Carrier d) _)
   obtain ⟨-, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
   have hε := NNReal.coe_le_coe.mpr (hCoCDH n B adv (hwB n))
   have h0 : (Game.succProbability (wordKoskGame P n d (A n)) : ℝ) ≤
       (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ) + 2 / 2 ^ n := by
-    simpa [d, digestEnc, heqGame] using hkosk
+    simpa [d, digestEnc, heqGame] using hkosk n
   have hbls := P.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
     description machine c e keyC keyD n
   unfold bglsKoskConcreteError
@@ -405,20 +220,6 @@ theorem wordKoskEufCma_of_cocdhControlWithin (P : DecodablePairingGroupFamily)
     WordKoskEUFCMA P description :=
   CoCDH.wordKoskEufCma_bgls P (cocdh_of_controlWithin P.toPairingGroupFamily hCoCDH hneg) hdesc
 
-/-- Recover asymptotic `WordKoskEUFCMA` directly from a concrete `(WithinTimeAndQueries, ε)`
-bound negligible along polynomial time and query schedules (concrete-to-asymptotic direction;
-`WithinTimeAndQueries` leaves finite-control size unbounded under `#5285`). -/
-theorem wordKoskEufCma_of_timeAndQueryBounded (P : DecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
-    (ε : ℕ → ℕ × ℕ → ℝ≥0)
-    (h : Game.SuccWithin (fun forger n => wordKoskGame P n (description n) (forger n))
-      (Game.WithinTimeAndQueries encWordKoskForgery) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible fun n => ε n (T n, Q n)) :
-    WordKoskEUFCMA P description :=
-  Game.Indistinguishable.of_timeAndQueryBounded ε
-    ((Game.indistinguishableWithin_pure_false_iff _ _ _).mpr h) hneg
-
 end ConcreteKOSK
 
 /-! ### Concrete distinct-message BGLS bounds and co-CDH recovery -/
@@ -432,66 +233,12 @@ probability `εCoCDH`. -/
   3 * ((2 * (budget + budget + 1) : ℕ) : ℝ) *
     (εCoCDH + ((budget + budget + budget : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n
 
-/-- `bglsDistinctBankedCoCDHAdversary` runs within a single polynomially bounded finite-control
-`ControlProfile` under `WithinCoCDHControl P.toPairingGroupFamily` across all `n` whenever
-`ψEncoded` is polynomial-time computable. -/
-theorem exists_withinCoCDHControl_bglsDistinctBankedCoCDHAdversary
-    (P : BiDecodablePairingGroupFamily) {ψEncoded : P.G₀.Desc × List Bool → List Bool}
-    (hψPoly : ComputableInPolyTime ψEncoded (encProd P.G₀.encDesc encBits) encBits)
-    {k : ℕ} {Control : Type} [Finite Control]
-    (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinCoCDHControl P.toPairingGroupFamily n B
-        (bglsDistinctBankedCoCDHAdversary P ψEncoded machine c e keyC keyD) :=
-  exists_withinControlProfile_of_isPPTOn
-    (isPPT_bglsDistinctBankedCoCDHAdversary P hψPoly machine c e keyC keyD)
-
-/-- Fixed-machine concrete distinct-message BGLS bound for a saved-coin replay machine
-`(machine, c, e, keyC, keyD)` at parameter `n`, in terms of the co-CDH success probability of
-`bglsDistinctBankedCoCDHAdversary`. -/
-theorem succProbability_wordDistinctGame_le_coCdh_of_savedReplay
-    (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
-    [∀ n, Fintype (P.G₀.Carrier (description n))]
-    (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
-    (hψ : ∀ d, ψ d (P.G₁.generator d) = P.G₀.generator d)
-    (ψEncoded : P.G₀.Desc × List Bool → List Bool)
-    (hψEncoded : ∀ d (u : P.G₁.Carrier d), ψEncoded (d, P.G₁.encode d u) = P.G₀.encode d (ψ d u))
-    (A : ℕ → List Bool → FunctionOracleComp Bool WordForgery)
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ)
-    (hkey : ∀ u : P.G₁.Carrier (description n),
-      (P.G₁.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD)
-    (hreplay : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-      ∀ (Store : Type)
-        (handler : (q : List Bool ⊕ List Bool) →
-          StateT Store PMF
-            (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier (description n)) q)) s,
-        ProbOracleComp.runWith handler
-            (routeWordProgram
-              ⟨P.G₀.encode (description n), P.G₀.encode_injective (description n)⟩ (A n pk)) s =
-          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
-            (OracleComp.interpret handler
-              (decWordForgery.decode <$>
-                OracleComp.interpret
-                  (fun req => wordQuery
-                    ⟨P.G₀.encode (description n), P.G₀.encode_injective (description n)⟩
-                    req.1 req.2)
-                  (savedRawWordReplay machine
-                    (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-                    c e keyC keyD (n, pk, coins)))).run s) :
-    let budget := savedCoinBudget c e keyC keyD n
-    let adv := bglsDistinctBankedCoCDHAdversary P ψEncoded machine c e keyC keyD
-    (Game.succProbability (wordDistinctGame P n (description n) (A n)) : ℝ) ≤
-      bglsDistinctConcreteError budget n
-        (Game.succProbability
-          (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n)) :=
-  succProbability_wordDistinctGame_le_coCdh_raw P description ψ hψ ψEncoded hψEncoded A machine c
-    e keyC keyD n hkey hreplay
-
-/-- **Concrete finite-control distinct-message BGLS security from `WithinCoCDHControl`:** any
-concrete finite-control co-CDH bound `εCoCDH` yields, for each `IsOraclePPT` distinct-message
-forger `A`, a single polynomial budget `(c, e, keyC, keyD)` and single `ControlProfile` `B` (all
-independent of `n`) such that `wordDistinctGame` succeeds with probability at most
+/-- **Concrete finite-control distinct-message BGLS security from `WithinCoCDHControl`**
+(random-oracle-model, deterministic-schedule, unregistered concrete-bound step tracking `#4088`,
+`#5293`, and `#5739`): any concrete finite-control co-CDH bound `εCoCDH` yields, for each
+`IsOraclePPT` distinct-message forger `A`, an existential polynomial budget `(c, e, keyC, keyD)`
+and single `ControlProfile` `B` (all independent of `n`, rather than an explicit resource map from
+`A`'s budget) such that `wordDistinctGame` succeeds with probability at most
 `bglsDistinctConcreteError (savedCoinBudget c e keyC keyD n) n (εCoCDH n B)`. -/
 theorem succProbability_wordDistinctGame_le_of_cocdhControlWithin
     (P : BiDecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
@@ -517,11 +264,11 @@ theorem succProbability_wordDistinctGame_le_of_cocdhControlWithin
       hdescription
   obtain ⟨k, Control, _, machine, c, e, _, hreplay⟩ :=
     exists_savedRawWordReplay decWordForgery keyC keyD hA
-  obtain ⟨B, hB, hwB⟩ :=
-    exists_withinCoCDHControl_bglsDistinctBankedCoCDHAdversary P hψPoly machine c e keyC keyD
+  obtain ⟨B, hB, hwB⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_bglsDistinctBankedCoCDHAdversary P hψPoly machine c e keyC keyD)
   refine ⟨c, e, keyC, keyD, B, hB, fun n => ?_⟩
   let adv := bglsDistinctBankedCoCDHAdversary P ψEncoded machine c e keyC keyD
-  have hle := succProbability_wordDistinctGame_le_coCdh_of_savedReplay P description ψ hψ ψEncoded
+  have hle := succProbability_wordDistinctGame_le_coCdh_raw P description ψ hψ ψEncoded
     hψEncoded A machine c e keyC keyD n (hkey n)
     (fun pk hpk => hreplay n pk hpk (P.G₀.Carrier (description n)) _)
   have hε : (Game.succProbability
@@ -548,20 +295,6 @@ theorem wordDistinctEufCma_of_cocdhControlWithin (P : BiDecodablePairingGroupFam
     WordDistinctEUFCMA P description :=
   CoCDH.wordDistinctEufCma_bgls P ψ hψ ψEncoded hψEncoded hψPoly
     (cocdh_of_controlWithin P.toPairingGroupFamily hCoCDH hneg) hdescription
-
-/-- Recover asymptotic `WordDistinctEUFCMA` directly from a concrete `(WithinTimeAndQueries, ε)`
-bound negligible along polynomial time and query schedules (concrete-to-asymptotic direction;
-`WithinTimeAndQueries` leaves finite-control size unbounded under `#5285`). -/
-theorem wordDistinctEufCma_of_timeAndQueryBounded (P : BiDecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
-    (ε : ℕ → ℕ × ℕ → ℝ≥0)
-    (h : Game.SuccWithin (fun forger n => wordDistinctGame P n (description n) (forger n))
-      (Game.WithinTimeAndQueries encWordForgery) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible fun n => ε n (T n, Q n)) :
-    WordDistinctEUFCMA P description :=
-  Game.Indistinguishable.of_timeAndQueryBounded ε
-    ((Game.indistinguishableWithin_pure_false_iff _ _ _).mpr h) hneg
 
 end ConcreteDistinct
 
@@ -620,7 +353,7 @@ theorem isOraclePPT_wordRogueKeyForger (P : PairingGroupFamily)
 /-- **Exact probability-one rogue-key attack in `wordUnrestrictedGame`:** `wordRogueKeyForger`
 succeeds with exact probability `1` (`PMF.pure true`) and `0` queries. -/
 theorem wordUnrestrictedGame_rogueKeyForger_eq_pure_true (P : BiDecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] (n : ℕ) :
+    (description : ℕ → P.G₀.Desc) (n : ℕ) [Fintype (P.G₀.Carrier (description n))] :
     wordUnrestrictedGame P n (description n)
         (wordRogueKeyForger P.toPairingGroupFamily description n) =
       PMF.pure true := by
@@ -655,26 +388,16 @@ theorem wordUnrestrictedGame_rogueKeyForger_eq_pure_true (P : BiDecodablePairing
   simp [h₁, h₂, he₁_pk, he₁_neg, he₀_zero, AggregateSignature.asigFresh, wordAggregateVerify,
     P.pairEncoded_encode, P.GT.add_encode, PMF.bind_const]
 
-/-- **`ms.Nodup` rogue-key separation:** the exact same `0`-query `wordRogueKeyForger` fails with
-exact probability `0` (`PMF.pure false`) in `wordDistinctGame` because `ms = [[], []]` is not
+/-- **`ms.Nodup` rogue-key separation:** the exact same `0`-query `wordRogueKeyForger` succeeds
+with exact probability `0` (`PMF.pure false`) in `wordDistinctGame` because `ms = [[], []]` is not
 pairwise distinct. -/
 theorem wordDistinctGame_wordRogueKeyForger_eq_pure_false (P : BiDecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] (n : ℕ) :
+    (description : ℕ → P.G₀.Desc) (n : ℕ) [Fintype (P.G₀.Carrier (description n))] :
     wordDistinctGame P n (description n)
         (wordRogueKeyForger P.toPairingGroupFamily description n) =
       PMF.pure false := by
   simp [wordDistinctGame, wordRogueKeyForger, ROMSignature.routeWordProgram,
     ProbOracleComp.runWith_pure, interp_norm, pmf_norm, hashAll]
-
-/-- Concrete rogue-key refutation for fixed-group typed `unrestrictedGame` over any resource
-predicate `Within` admitting `fun _ => rogueKeyForger P d` at some `(n, r)` with `ε n r < 1`. -/
-theorem not_unrestrictedGame_succWithin_of_lt_one (P : PairingGroupFamily) (d : P.G₀.Desc)
-    [Fintype (P.G₀.Carrier d)] {Resource : Type*}
-    {Within : ℕ → Resource → (ℕ → Forger P d) → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {n : ℕ} {r : Resource} (hw : Within n r fun _ => rogueKeyForger P d) (hε : ε n r < 1) :
-    ¬ Game.SuccWithin (fun A _ => unrestrictedGame P d (A 0)) Within ε :=
-  Game.SuccWithin.not_of_lt n r (fun _ => rogueKeyForger P d) hw
-    (by simpa [succProbability_unrestrictedGame_rogueKeyForger_eq_one P d] using hε)
 
 /-- Concrete rogue-key refutation for word-level `wordUnrestrictedGame` over any resource
 predicate `Within` admitting `wordRogueKeyForger` (e.g. `Game.WithinAllQueries` or
@@ -763,7 +486,7 @@ theorem isOraclePPT_wordDistinctZeroSigForger (P : PairingGroupFamily)
     realize_ppt
   exact (hcomp.isOraclePPTOn (Operation := Bool)).congr fun _ _ _ _ => rfl
 
-private theorem inv_le_succProbability_wordZeroSig_aux (P : BiDecodablePairingGroupFamily)
+private theorem inv_le_succProbability_wordZeroSig_aux (P : PairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (acc : List Bool → List (P.G₀.Carrier d) → Bool)
     (hacc : ∀ u : P.G₁.Carrier d, acc (P.G₁.encode d u) [0] = true) :
@@ -771,7 +494,7 @@ private theorem inv_le_succProbability_wordZeroSig_aux (P : BiDecodablePairingGr
       Game.succProbability (do
         let (pk, _) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
         let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
-          (hashAll P.toPairingGroupFamily d [[]])).run []
+          (hashAll P d [[]])).run []
         return acc pk hs.1) := by
   have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
     rw [← Nat.card_eq_fintype_card]
@@ -781,7 +504,7 @@ private theorem inv_le_succProbability_wordZeroSig_aux (P : BiDecodablePairingGr
       (do
         let (pk, _) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
         let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
-          (hashAll P.toPairingGroupFamily d [[]])).run []
+          (hashAll P d [[]])).run []
         return acc pk hs.1) true := by
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     refine PMF.le_bind_apply_on_support _ fun k hk => ?_
@@ -798,19 +521,19 @@ private theorem inv_le_succProbability_wordZeroSig_aux (P : BiDecodablePairingGr
   exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
 
 /-- `wordKoskZeroSigForger` succeeds in `wordKoskGame` with probability at least `(order d)⁻¹`. -/
-theorem inv_le_succProbability_wordKoskGame_zeroSig (P : BiDecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] (n : ℕ) :
+theorem inv_le_succProbability_wordKoskGame_zeroSig (P : DecodablePairingGroupFamily)
+    (description : ℕ → P.G₀.Desc) (n : ℕ) [Fintype (P.G₀.Carrier (description n))] :
     (P.G₀.order (description n) : ℝ≥0)⁻¹ ≤
-      Game.succProbability (wordKoskGame P.toDecodablePairingGroupFamily n (description n)
+      Game.succProbability (wordKoskGame P n (description n)
         (wordKoskZeroSigForger P.toPairingGroupFamily description n)) := by
   let d := description n
   have he : P.isElem₀ (d, P.G₀.encode d 0) = true :=
     P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
   simpa only [wordKoskGame, wordKoskZeroSigForger, routeWordProgram, ProbOracleComp.runWith_pure,
     interp_norm, pmf_norm] using
-    inv_le_succProbability_wordZeroSig_aux P n d
+    inv_le_succProbability_wordZeroSig_aux P.toPairingGroupFamily n d
       (fun pk hs => wordKoskAdmissible P.toPairingGroupFamily d pk [pk] [[]] [none] [] &&
-        wordAggregateVerify P.toDecodablePairingGroupFamily d [pk] hs (P.G₀.encode d 0))
+        wordAggregateVerify P d [pk] hs (P.G₀.encode d 0))
       fun u => by
         simp [wordKoskAdmissible, wordKoskCertified, wordAggregateVerify, he, P.pairEncoded_encode,
           P.GT.add_encode]
@@ -818,7 +541,7 @@ theorem inv_le_succProbability_wordKoskGame_zeroSig (P : BiDecodablePairingGroup
 /-- `wordDistinctZeroSigForger` succeeds in `wordDistinctGame` with probability at least
 `(order d)⁻¹`. -/
 theorem inv_le_succProbability_wordDistinctGame_zeroSig (P : BiDecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] (n : ℕ) :
+    (description : ℕ → P.G₀.Desc) (n : ℕ) [Fintype (P.G₀.Carrier (description n))] :
     (P.G₀.order (description n) : ℝ≥0)⁻¹ ≤
       Game.succProbability (wordDistinctGame P n (description n)
         (wordDistinctZeroSigForger P.toPairingGroupFamily description n)) := by
@@ -827,7 +550,7 @@ theorem inv_le_succProbability_wordDistinctGame_zeroSig (P : BiDecodablePairingG
     P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
   simpa only [wordDistinctGame, wordDistinctZeroSigForger, routeWordProgram,
     ProbOracleComp.runWith_pure, interp_norm, pmf_norm] using
-    inv_le_succProbability_wordZeroSig_aux P n d
+    inv_le_succProbability_wordZeroSig_aux P.toPairingGroupFamily n d
       (fun pk hs => decide ([[]] : List (List Bool)).Nodup &&
         AggregateSignature.asigFresh pk [pk] [[]] [] &&
         [pk].all (fun pk' => P.isElem₁ (d, pk')) &&
@@ -840,7 +563,7 @@ theorem inv_le_succProbability_wordDistinctGame_zeroSig (P : BiDecodablePairingG
 
 /-- Concrete small-order refutation for `wordKoskGame`: any `Within` predicate admitting
 `wordKoskZeroSigForger` at `(n, r)` fails `Game.SuccWithin` below `(order (description n))⁻¹`. -/
-theorem not_wordKoskGame_succWithin_of_inv_order (P : BiDecodablePairingGroupFamily)
+theorem not_wordKoskGame_succWithin_of_inv_order (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     {Resource : Type*}
     {Within : ℕ → Resource →
@@ -849,7 +572,7 @@ theorem not_wordKoskGame_succWithin_of_inv_order (P : BiDecodablePairingGroupFam
     (hw : Within n r (wordKoskZeroSigForger P.toPairingGroupFamily description))
     (hε : ε n r < (P.G₀.order (description n) : ℝ≥0)⁻¹) :
     ¬ Game.SuccWithin
-      (fun forger m => wordKoskGame P.toDecodablePairingGroupFamily m (description m) (forger m))
+      (fun forger m => wordKoskGame P m (description m) (forger m))
       Within ε :=
   Game.SuccWithin.not_of_lt n r (wordKoskZeroSigForger P.toPairingGroupFamily description) hw
     (hε.trans_le (inv_le_succProbability_wordKoskGame_zeroSig P description n))
