@@ -127,12 +127,18 @@ theorem branchNumber_mod_two (v : Base.Branch m r n) : branchNumber v % 2 = 0 :=
   | spare b => cases b <;> simp only [branchNumber, Bool.false_eq_true, ite_false,
       ite_true] <;> omega
 
+/-- Clause vertices occupy consecutive blocks in station order. -/
+theorem encode_baseClauseVertex (c : Fin m) (u : Fin 24) :
+    ((baseNumbering m r n).encode
+      (Station.atCell (W := Base.Middle r n) m c u)).val = 24 * c.val + u.val := by
+  simp [baseNumbering, encode_line_cell, fin, Nat.mul_comm]
+
 /-- The arithmetic slot labels agree with the typed base numbering. -/
 theorem encode_baseVertex (v : Base.Branch m r n) :
     ((baseNumbering m r n).encode (Base.vertex v)).val = branchNumber v := by
   cases v with
   | literal c i =>
-    simp [baseNumbering, Base.vertex, branchNumber, encode_line_cell, fin, Nat.mul_comm]
+    exact encode_baseClauseVertex c (ThreeOr.site i)
   | relay j =>
     simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, encode_line_cell,
       fin, Nat.mul_comm]
@@ -153,21 +159,14 @@ theorem encode_baseLiteral_bypass (c : Fin m) (i : Fin 3) :
       branchNumber v + 1 := by
   let clause := ThreeOr.clauseStation
   let mid := Station.line doubleStation (Station.line Base.varPair Base.varPair n) r
-  let host := Station.line clause mid m
-  let u := Station.atCell (W := Base.Middle r n) m c (ThreeOr.site i)
   have valid : ThreeOr.site i ≠ clause.exit :=
     (by decide : ∀ j, ThreeOr.site j ≠ ThreeOr.clauseStation.exit) i
-  obtain ⟨step, internal⟩ := Station.internal_atCell clause mid m c (ThreeOr.site i) false valid
   have bypass : (clause.dest (ThreeOr.site i) false).val = (ThreeOr.site i).val + 1 :=
     (by decide : ∀ j, (ThreeOr.clauseStation.dest (ThreeOr.site j) false).val =
       (ThreeOr.site j).val + 1) i
-  have target : host.close.dest u false = Station.atCell m c (clause.dest (ThreeOr.site i) false) :=
-    (ite_eq_right internal).trans step
-  change ((baseNumbering m r n).encode (host.close.dest u false)).val = _
-  rw [target, baseNumbering, encode_line_cell]
-  change c.val * 24 + (clause.dest (ThreeOr.site i) false).val =
-    24 * c.val + (ThreeOr.site i).val + 1
-  omega
+  dsimp only [Base.base, Base.vertex]
+  rw [Station.close_dest_atCell clause mid m c _ _ valid, encode_baseClauseVertex, bypass]
+  exact (Nat.add_assoc ..).symm
 
 /-- Variable and spare branches use the station order, two labels per sign. -/
 theorem branchNumber_signedVariable (i : Fin (n + 1)) (positive : Bool) :
@@ -435,7 +434,36 @@ theorem baseRelayBridge_basic (i : Fin r) :
       dsimp only [label]
       omega
 
-/-- The basic exit slot of a clause goes to the next clause's entry or, for the
+/-- The basic exit slot of a clause leads to the first label of the next station. -/
+theorem encode_baseClauseExit_dest (i : Fin m) :
+    let u := Station.atCell (W := Base.Middle r n) m i ThreeOr.clauseStation.exit
+    ((baseNumbering m r n).encode ((Base.base m r n).dest u false)).val = 24 * (i.val + 1) := by
+  let midNum := (fin 2).line (variablePairNumbering.line variablePairNumbering n) r
+  let num := (fin 24).line midNum m
+  let tail := Station.line Base.varPair Base.varPair n
+  let mid := Station.line doubleStation tail r
+  let host := Station.line ThreeOr.clauseStation mid m
+  let u : Base.Vertex m r n := Station.atCell m i ThreeOr.clauseStation.exit
+  change (num.encode (host.close.dest u false)).val = _
+  have h := Station.atCell_ne_line_exit ThreeOr.clauseStation mid m i ThreeOr.clauseStation.exit
+  have close : host.close.dest u false = host.dest u false := by
+    change (if u = host.exit then host.entry else host.dest u false) = _
+    exact ite_eq_right h
+  rw [close, show host.dest u false = _ from
+    Station.dest_atCell_exit ThreeOr.clauseStation mid m i false]
+  split
+  · rw [encode_line_cell]
+    change (i.val + 1) * 24 + 0 = _
+    omega
+  · rw [encode_line_tail]
+    have entry : (midNum.encode mid.entry).val = 0 := by
+      cases r <;> cases n <;> rfl
+    rw [entry]
+    change m * 24 + 0 = _
+    have hi := i.isLt
+    omega
+
+/-- The basic exit slot of a clause is enabled and leads to the next clause's entry or, for the
 last clause, to the entry of the remainder of the host. -/
 theorem baseClauseBridge_basic (i : Fin m) :
     let num := baseNumbering m r n
@@ -446,43 +474,19 @@ theorem baseClauseBridge_basic (i : Fin m) :
     let g := Base.base m r n
     g.enabled (num.decode src) false = true ∧
       (num.encode (g.dest (num.decode src) false)).val = 24 * (i.val + 1) := by
-  let midNum := (fin 2).line (variablePairNumbering.line variablePairNumbering n) r
-  let num := (fin 24).line midNum m
-  let tail := Station.line Base.varPair Base.varPair n
-  let mid := Station.line doubleStation tail r
-  let host := Station.line ThreeOr.clauseStation mid m
+  let num := baseNumbering m r n
+  let g := Base.base m r n
   let u : Base.Vertex m r n := Station.atCell m i ThreeOr.clauseStation.exit
-  have label : (num.encode u).val = 24 * i.val + 17 := by
-    simp only [u, num, encode_line_cell]
-    change i.val * 24 + 17 = _
-    omega
+  have label : (num.encode u).val = 24 * i.val + 17 := encode_baseClauseVertex i _
   have index : num.encode u = (⟨24 * i.val + 17, label ▸ (num.encode u).isLt⟩ : Fin num.size) :=
     Fin.ext label
-  change host.close.enabled (num.decode ⟨24 * i.val + 17, _⟩) false = true ∧
-    (num.encode (host.close.dest (num.decode ⟨24 * i.val + 17, _⟩) false)).val = _
+  change g.enabled (num.decode ⟨24 * i.val + 17, _⟩) false = true ∧
+    (num.encode (g.dest (num.decode ⟨24 * i.val + 17, _⟩) false)).val = _
   rw [← index, num.left]
-  refine ⟨?_, ?_⟩
-  · change host.enabled u false = true
-    rw [show host.enabled u false = ThreeOr.clauseStation.enabled ThreeOr.clauseStation.exit false
-      from Station.enabled_atCell ThreeOr.clauseStation mid m i _ false]
-    rfl
-  · have h := Station.atCell_ne_line_exit ThreeOr.clauseStation mid m i ThreeOr.clauseStation.exit
-    have close : host.close.dest u false = host.dest u false := by
-      change (if u = host.exit then host.entry else host.dest u false) = _
-      exact ite_eq_right h
-    rw [close, show host.dest u false = _ from
-      Station.dest_atCell_exit ThreeOr.clauseStation mid m i false]
-    split
-    · rw [encode_line_cell]
-      change (i.val + 1) * 24 + 0 = _
-      omega
-    · rw [encode_line_tail]
-      have entry : (midNum.encode mid.entry).val = 0 := by
-        cases r <;> cases n <;> rfl
-      rw [entry]
-      change m * 24 + 0 = _
-      have hi := i.isLt
-      omega
+  refine ⟨?_, encode_baseClauseExit_dest i⟩
+  dsimp only [g, u, Base.base, Station.close]
+  rw [Station.enabled_atCell]
+  rfl
 
 private theorem encode_base_root (m r n : ℕ) :
     ((baseNumbering m r n).encode (Base.base m r n).root).val = 0 := by
