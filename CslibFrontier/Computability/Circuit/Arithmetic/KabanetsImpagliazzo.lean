@@ -38,10 +38,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# The Kabanets–Impagliazzo derandomization-implies-circuit-lower-bounds theorem
+# Restricted-model Kabanets–Impagliazzo lower bounds (division-free circuits)
 
-This module proves the Kabanets–Impagliazzo theorem (#16469, #16470, #891)
-[KabanetsImpagliazzo2004], [AroraBarak07], [AroraBarak09], combining the complexity-theoretic
+This module formalizes a restricted-model version of the Kabanets–Impagliazzo theorem (#16469,
+#16470, #891) relative to [KabanetsImpagliazzo2004] and the 2007-01-08 web draft [AroraBarak07]
+(kept distinct from [AroraBarak09], whose 2009 edition locators were not checked offline). It
+combines the complexity-theoretic
 collapse engine with permanent circuit verification
 (`CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification`) and randomized
 polynomial identity testing (`CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP`):
@@ -76,6 +78,19 @@ polynomial identity testing (`CslibFrontier.Computability.Circuit.Arithmetic.PIT
      `NEXP ⊄ P/poly` or `¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits`
      (`kabanets_impagliazzo_of_coRP_subset_NP`, `kabanets_impagliazzo_of_BPP_eq_P`).
 
+## Restricted-model scope
+
+Formal `PIT` (`encRatArithCircuit 1`) and `IntPIT` (`encIntArithCircuit 1`) cover single-output
+division-free rational and integer arithmetic circuits with binary constant encodings, and
+`HasPolyBitSizeIntCircuits` / `HasSubexpBitSizeIntCircuits` charge encoded constant bit lengths
+(`hasPolyBitSizeIntCircuits_iff_signType` bridges `HasPolyBitSizeIntCircuits` to `{0, 1, -1}`
+constants and polynomial input count). Permanent verification uses bit access to the 0/1 permanent
+(`bitGraph encBoolTable ZeroOnePermanent`) rather than an integer-matrix permanent oracle.
+Consequently, this module does not separate unrestricted `VP ℤ`, circuits with division
+(AlgP/poly in [AroraBarak07], Theorems 16.21/16.23 and Remark 16.22; rational circuits with
+division in [KabanetsImpagliazzo2004]), or an integer-matrix permanent oracle ([AroraBarak07],
+Lemma 16.25); those circuit-model and oracle bridges remain open.
+
 This module does not import any `Circuit/Arithmetic/Separation/*` module.
 
 ## Main results
@@ -107,10 +122,12 @@ This module does not import any `Circuit/Arithmetic/Separation/*` module.
 ## References
 
 * [V. Kabanets, R. Impagliazzo, *Derandomizing polynomial identity tests means proving circuit
-  lower bounds*][KabanetsImpagliazzo2004]
+  lower bounds*][KabanetsImpagliazzo2004] (rational circuits with division; primary PDF not checked
+  here)
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, draft of
-  2007-01-08][AroraBarak07]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+  2007-01-08][AroraBarak07] (AlgP/poly with division and integer-matrix permanent oracle)
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09] (2009 textbook
+  edition; edition-specific locators not checked offline)
 -/
 
 public section
@@ -155,10 +172,12 @@ theorem exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP
       (PWithOracle_subset_NSUBEXP hperm hperm_c)
   exact not_NEXP_subset_NSUBEXP hsub
 
-/-- **Kabanets–Impagliazzo theorem (`IntPIT ∈ NSUBEXP` regime)** [KabanetsImpagliazzo2004],
-[AroraBarak09]: if integer polynomial identity testing lies in `NSUBEXP`, then either `NEXP` is not
-contained in `P/poly` or the generic integer permanent family has no integer arithmetic circuits of
-polynomial bit size (equivalently, polynomial-size circuits over `arithSignature SignType`). -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`IntPIT ∈ NSUBEXP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
+division-free integer polynomial identity testing lies in `NSUBEXP`, then either `NEXP` is not
+contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
+polynomial bit size (equivalently, polynomial-size circuits over `arithSignature SignType`;
+division-capable AlgP/poly and integer-matrix permanent oracle bridges remain open). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -169,20 +188,22 @@ theorem kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP
       (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hPIT hperm))
   · exact Or.inr hperm
 
-/-- **Kabanets–Impagliazzo theorem (`PIT ∈ NSUBEXP` regime)** [KabanetsImpagliazzo2004],
-[AroraBarak09]: if rational polynomial identity testing lies in `NSUBEXP`, then either `NEXP` is
-not contained in `P/poly` or the generic integer permanent family has no integer arithmetic circuits
-of polynomial bit size. -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`PIT ∈ NSUBEXP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
+division-free rational polynomial identity testing lies in `NSUBEXP`, then either `NEXP` is not
+contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
+polynomial bit size (unrestricted `VP ℤ` and AlgP/poly with division remain open). -/
 theorem kabanets_impagliazzo_of_PIT_mem_NSUBEXP
     (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
   kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP (polyTimeReducible_IntPIT_PIT.mem_NSUBEXP hPIT)
 
-/-- **Kabanets–Impagliazzo theorem (`IntPIT ∈ NP` regime)** [KabanetsImpagliazzo2004],
-[AroraBarak09]: if integer polynomial identity testing lies in `NP`, then either `NEXP` is not
-contained in `P/poly` or the generic integer permanent family has no integer arithmetic circuits of
-subexponential bit size. -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`IntPIT ∈ NP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
+division-free integer polynomial identity testing lies in `NP`, then either `NEXP` is not
+contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
+subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` remain open). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_NP
     (hPIT : IntPIT ∈ NP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -193,30 +214,34 @@ theorem kabanets_impagliazzo_of_IntPIT_mem_NP
       (compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hPIT hperm))
   · exact Or.inr hperm
 
-/-- **Kabanets–Impagliazzo theorem (`PIT ∈ NP` regime)** [KabanetsImpagliazzo2004],
-[AroraBarak09]: if rational polynomial identity testing lies in `NP`, then either `NEXP` is not
-contained in `P/poly` or the generic integer permanent family has no integer arithmetic circuits of
-subexponential bit size. -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`PIT ∈ NP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
+division-free rational polynomial identity testing lies in `NP`, then either `NEXP` is not
+contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
+subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` remain open). -/
 theorem kabanets_impagliazzo_of_PIT_mem_NP
     (hPIT : PIT ∈ NP (encRatArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
   kabanets_impagliazzo_of_IntPIT_mem_NP (polyTimeReducible_IntPIT_PIT.mem_NP hPIT)
 
-/-- **Kabanets–Impagliazzo theorem (`IntPIT ∈ P` regime)** [KabanetsImpagliazzo2004],
-[AroraBarak09]: if deterministic polynomial time decides integer polynomial identity testing, then
-either `NEXP` is not contained in `P/poly` or the generic integer permanent family has no integer
-arithmetic circuits of subexponential bit size. -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`IntPIT ∈ P` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
+deterministic polynomial time decides division-free integer polynomial identity testing, then either
+`NEXP` is not contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic
+circuits of subexponential bit size (division-capable AlgP/poly and unrestricted `VP ℤ` remain
+open). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_P
     (hPIT : IntPIT ∈ P (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
   kabanets_impagliazzo_of_IntPIT_mem_NP (P_subset_NP hPIT)
 
-/-- **Kabanets–Impagliazzo theorem (`PITInP` regime)** [KabanetsImpagliazzo2004],
-[AroraBarak09]: if rational polynomial identity testing lies in `P`, then either `NEXP` is not
-contained in `P/poly` or the generic integer permanent family has no integer arithmetic circuits of
-subexponential bit size (and hence none of polynomial bit size). -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`PITInP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
+division-free rational polynomial identity testing lies in `P`, then either `NEXP` is not
+contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
+subexponential bit size (AlgP/poly with division and unrestricted `VP ℤ` remain open). -/
 theorem kabanets_impagliazzo_of_PITInP (hPIT : PITInP) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
@@ -360,42 +385,47 @@ private theorem polyTimeReducible_image {α : Type} (enc : α ↪ List Bool) (A 
     PolyTimeReducible enc encBits A (enc '' A) :=
   ⟨enc, ComputableInPolyTime.of_eq fun _ => rfl, fun _ => enc.injective.mem_set_image.symm⟩
 
-/-- **Encoded rational PIT as a raw bit-string language lies in `coRP encBits`**
-[KabanetsImpagliazzo2004], [AroraBarak07], via `PIT_mem_coRP` and a strict polynomial-time partial
+/-- **Encoded division-free rational PIT as a raw bit-string language lies in `coRP encBits`**
+([KabanetsImpagliazzo2004], [AroraBarak07]), via `PIT_mem_coRP` and a strict polynomial-time partial
 decoder for `encRatArithCircuit 1`. -/
 theorem image_PIT_mem_coRP : encRatArithCircuit 1 '' PIT ∈ coRP encBits :=
   mem_coRP_image_of_partialDecoder partialDecoderRatArithCircuit PIT_mem_coRP
 
-/-- **Derandomizing `coRP` on bit strings places `PIT` in `P`** [KabanetsImpagliazzo2004],
-[AroraBarak07]: if `coRP encBits ⊆ P encBits` (in particular if `BPP encBits = P encBits`), then
-rational polynomial identity testing lies in `P`. -/
+/-- **Derandomizing `coRP` on bit strings places division-free `PIT` in `P`**
+([KabanetsImpagliazzo2004], [AroraBarak07]): if `coRP encBits ⊆ P encBits` (in particular if
+`BPP encBits = P encBits`), then single-output division-free rational polynomial identity testing
+lies in `P`. -/
 theorem PITInP_of_coRP_subset_P (h : coRP encBits ⊆ P encBits) : PITInP :=
   (polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_P (h image_PIT_mem_coRP)
 
-/-- **Kabanets–Impagliazzo theorem (`coRP ⊆ NSUBEXP` regime)** [KabanetsImpagliazzo2004]:
-if `coRP` on raw bit strings is contained in `NSUBEXP` (in particular if `BPP ⊆ NSUBEXP`), then
-either `NEXP` is not contained in `P/poly` or the generic integer permanent family has no integer
-arithmetic circuits of polynomial bit size. -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`coRP ⊆ NSUBEXP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]): if `coRP` on raw bit strings is contained in
+`NSUBEXP`, then either `NEXP` is not contained in `P/poly` or `(permFamily ℤ)` has no
+division-free integer arithmetic circuits of polynomial bit size (AlgP/poly with division and
+unrestricted `VP ℤ` remain open). -/
 theorem kabanets_impagliazzo_of_coRP_subset_NSUBEXP (h : coRP encBits ⊆ NSUBEXP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
   kabanets_impagliazzo_of_PIT_mem_NSUBEXP
     ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NSUBEXP (h image_PIT_mem_coRP))
 
-/-- **Kabanets–Impagliazzo theorem (`coRP ⊆ NP` regime)** [KabanetsImpagliazzo2004]:
-if `coRP` on raw bit strings is contained in `NP` (in particular if `BPP ⊆ NP` or `BPP = P`), then
-either `NEXP` is not contained in `P/poly` or the generic integer permanent family has no integer
-arithmetic circuits of subexponential bit size. -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`coRP ⊆ NP` regime)**
+([KabanetsImpagliazzo2004], [AroraBarak07]): if `coRP` on raw bit strings is contained in `NP`,
+then either `NEXP` is not contained in `P/poly` or `(permFamily ℤ)` has no division-free integer
+arithmetic circuits of subexponential bit size (AlgP/poly with division and unrestricted `VP ℤ`
+remain open). -/
 theorem kabanets_impagliazzo_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
   kabanets_impagliazzo_of_PIT_mem_NP
     ((polyTimeReducible_image (encRatArithCircuit 1) PIT).mem_NP (h image_PIT_mem_coRP))
 
-/-- **Kabanets–Impagliazzo theorem (`BPP = P` corollary)** [KabanetsImpagliazzo2004],
-[AroraBarak07], [AroraBarak09]: if `BPP = P` on raw bit strings, then either `NEXP` is not
-contained in `P/poly` or the generic integer permanent family has no integer arithmetic circuits of
-subexponential bit size (and in particular none of polynomial bit size). -/
+/-- **Restricted-model Kabanets–Impagliazzo theorem (`BPP = P` corollary)**
+([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
+`BPP = P` on raw bit strings, then either `NEXP` is not contained in `P/poly` or `(permFamily ℤ)`
+has no division-free integer arithmetic circuits of subexponential bit size (and in particular none
+of polynomial bit size). Division-capable AlgP/poly, unrestricted `VP ℤ`, and integer-matrix
+permanent oracle bridges remain open. -/
 theorem kabanets_impagliazzo_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
