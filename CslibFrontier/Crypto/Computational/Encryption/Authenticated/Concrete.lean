@@ -23,7 +23,6 @@ import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Bounds, Regime Criteria, and Sharpness for Authenticated Encryption
@@ -36,16 +35,16 @@ refutations complementing `CslibFrontier/Crypto/Computational/Encryption/Authent
   (`eval_ccaGame_of_isDecryptionQueryBounded_zero`,
   `eval_ccaOneTimeGame_of_isDecryptionQueryBounded_zero`), the `2 * Qd n` one-time bit-guessing
   bound (`guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul`, matching
-  `SymmetricCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul`), and two-world `4 * Qd n` and
-  sum-form bounds (`advantage_ccaGame_le_four_mul`, `advantage_ccaOneTimeGame_le_four_mul`,
-  `advantage_ccaGame_le_sum_cpa_ci`).
+  `SymmetricCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul`), and the finite sum bound
+  (`advantage_ccaGame_le_sum_cpa_ci`).
 * **Query-bounded concrete transfers (`AEWithinQueries` / `Game.WithinQueries`):** reuses
   `AEWithinQueries` (`CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete`) rather
   than duplicating predicates (`cca_indistinguishableWithin_queries_of_ae`,
   `ccaOneTime_guessingAdvantage_le_of_queries`,
-  `ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`, and `Game.WithinQueries`
-  specializations), together with explicit `< 1` regime criteria and asymptotic recovery
-  (`indcca_of_ae_withinQueries`, `oneTimeINDCCA_of_oneTimeAE_withinQueries`).
+  `ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`,
+  `ccaOneTime_indistinguishableWithin_four_mul_queries_of_oneTimeAE`, and `Game.WithinQueries`
+  specializations), together with asymptotic recovery (`indcca_of_ae_withinQueries`,
+  `oneTimeINDCCA_of_oneTimeAE_withinQueries`).
   Because `Authenticated` uses `FunctionOracleComp` adversaries (`CCAAdversary`, `CIAdversary`,
   `OracleDistinguisher`) rather than two-stage `ProbComp` adversaries, `AEWithinQueries` and
   `Game.WithinQueries` are **information-theoretic** query-bounded predicates (not bounded in
@@ -79,19 +78,15 @@ refutations complementing `CslibFrontier/Crypto/Computational/Encryption/Authent
 * `Cslib.Crypto.eval_ccaGame_of_isDecryptionQueryBounded_zero`,
   `Cslib.Crypto.eval_ccaOneTimeGame_of_isDecryptionQueryBounded_zero`,
   `Cslib.Crypto.guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul`,
-  `Cslib.Crypto.advantage_ccaGame_le_four_mul`,
-  `Cslib.Crypto.advantage_ccaOneTimeGame_le_four_mul`,
   `Cslib.Crypto.advantage_ccaGame_le_sum_cpa_ci`: finite `AE ⇒ CCA` and `1AE ⇒ 1CCA` bounds.
 * `Cslib.Crypto.cca_indistinguishableWithin_queries_of_ae`,
   `Cslib.Crypto.cca_withinQueries_of_ae`,
   `Cslib.Crypto.ccaOneTime_guessingAdvantage_le_of_queries`,
   `Cslib.Crypto.ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`,
   `Cslib.Crypto.ccaOneTime_indistinguishableWithin_four_mul_queries_of_oneTimeAE`,
-  `Cslib.Crypto.ae_cca_bound_lt_one_of`,
-  `Cslib.Crypto.oneTimeAE_cca_bound_lt_one_of`,
   `Cslib.Crypto.indcca_of_ae_withinQueries`,
-  `Cslib.Crypto.oneTimeINDCCA_of_oneTimeAE_withinQueries`: concrete transfers, `< 1` regime
-  criteria, and asymptotic recovery.
+  `Cslib.Crypto.oneTimeINDCCA_of_oneTimeAE_withinQueries`: concrete transfers and asymptotic
+  recovery.
 * `Cslib.Crypto.otpLinearHashCipher_oneTimeCPA_zero`,
   `Cslib.Crypto.otpLinearHashCipher_oneTimeCI_le`,
   `Cslib.Crypto.otpLinearHashCipher_ccaOneTime_indistinguishableWithin_queries`,
@@ -105,6 +100,8 @@ refutations complementing `CslibFrontier/Crypto/Computational/Encryption/Authent
   `Cslib.Crypto.advantage_ccaOneTimeGame_maulCCAAdversary_eq_one`,
   `Cslib.Crypto.not_ccaOneTime_indistinguishableWithin_of_maul`,
   `Cslib.Crypto.otpCipher_oneTimeCPA_zero`,
+  `Cslib.Crypto.otpCipher_oneTimeINDCPA`,
+  `Cslib.Crypto.otpCipher_bitFlip_maul`,
   `Cslib.Crypto.advantage_ccaOneTimeGame_otpCipher_bitFlip_eq_one`,
   `Cslib.Crypto.not_oneTimeINDCCA_otpCipher`,
   `Cslib.Crypto.aeWithinQueries_simConstForgeCCA`,
@@ -264,47 +261,9 @@ private theorem two_mul_guessing_le_helper {eCCA eCPA : Bool → Experiment} {c 
     mod_cast Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit eCPA
   linarith
 
-/-- Two-world `4 * Qd` `AE ⇒ CCA` bound via `ccaToCIHiddenBitAdversary`. -/
-theorem advantage_ccaGame_le_four_mul (E : SymmetricCipher) (ctBound Qd : ℕ → ℕ)
-    (adversary : CCAAdversary) (n : ℕ)
-    (hq : SymmetricCipher.IsDecryptionQueryBounded (adversary n []) (Qd n))
-    (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-        (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (E.cpaGame (SymmetricCipher.ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval
-          (E.cpaGame (SymmetricCipher.ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
-      4 * (Qd n : ℝ) *
-        (Game.succProbability (ProbComp.eval
-          (E.ciGame (SymmetricCipher.ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) : ℝ) :=
-  (two_mul_guessing_le_helper
-    (E.guessingAdvantage_guessBit_ccaGame_le_two_mul ctBound Qd adversary n hq hctBound)).trans_eq
-    (by ring)
-
-/-- Two-world `4 * Qd` `1AE ⇒ 1CCA` bound via `ccaToCIHiddenBitAdversary`. -/
-theorem advantage_ccaOneTimeGame_le_four_mul (E : SymmetricCipher) (ctBound Qd : ℕ → ℕ)
-    (adversary : CCAAdversary) (n : ℕ)
-    (hq : SymmetricCipher.IsDecryptionQueryBounded (adversary n []) (Qd n))
-    (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaOneTimeGame adversary false n))
-        (ProbComp.eval (E.ccaOneTimeGame adversary true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval
-          (E.cpaOneTimeGame (SymmetricCipher.ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval
-          (E.cpaOneTimeGame (SymmetricCipher.ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
-      4 * (Qd n : ℝ) *
-        (Game.succProbability (ProbComp.eval
-          (E.ciOneTimeGame
-            (SymmetricCipher.ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) : ℝ) :=
-  (two_mul_guessing_le_helper
-    (guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul E ctBound Qd adversary n hq
-      hctBound)).trans_eq (by ring)
-
 end FiniteAEBounds
 
-/-! ### Section 2: Query-Bounded Concrete Transfers, `< 1` Regimes, and Asymptotic Recovery -/
+/-! ### Section 2: Query-Bounded Concrete Transfers and Asymptotic Recovery -/
 
 section ConcreteQueryTransfers
 
@@ -314,12 +273,6 @@ theorem aeWithinQueries_of_withinQueries {n q : ℕ} {adversary : CCAAdversary}
     AEWithinQueries n (q, q) adversary :=
   ⟨SymmetricCipher.isEncryptionQueryBounded_of_isQueryBounded hq,
    SymmetricCipher.isDecryptionQueryBounded_of_isQueryBounded hq⟩
-
-/-- Enlarging encryption or decryption query budgets preserves `AEWithinQueries`. -/
-theorem aeWithinQueries_mono {n : ℕ} {r₁ r₂ : ℕ × ℕ} {adversary : CCAAdversary}
-    (h1 : r₁.1 ≤ r₂.1) (h2 : r₁.2 ≤ r₂.2) (h : AEWithinQueries n r₁ adversary) :
-    AEWithinQueries n r₂ adversary :=
-  ⟨h.1.mono h1, h.2.mono h2⟩
 
 /-- **Concrete `AE ⇒ IND-CCA` query-bounded transfer (`AEWithinQueries`):**
 an information-theoretic `(εCPA, εCI)` cipher against `Game.WithinQueries` adversaries achieves
@@ -504,24 +457,9 @@ theorem ccaOneTime_indistinguishableWithin_four_mul_queries_of_oneTimeAE (E : Sy
         _ = 4 * (r.2 : ℝ≥0) * ε1CI n r.1 := by ring
     exact add_le_add le_rfl hmul
 
-/-- Explicit `< 1` nontriviality regime criterion for `cca_indistinguishableWithin_queries_of_ae`:
-`εCPA + 2 * qd * εCI < 1` holds whenever `εCPA < 1` and `2 * qd * εCI < 1 - εCPA`. -/
-theorem ae_cca_bound_lt_one_of {εCPA εCI : ℝ≥0} {qd : ℕ}
-    (_hcpa : εCPA < 1) (hci : 2 * (qd : ℝ≥0) * εCI < 1 - εCPA) :
-    εCPA + 2 * (qd : ℝ≥0) * εCI < 1 :=
-  lt_tsub_iff_left.mp hci
-
-/-- Explicit `< 1` nontriviality regime criterion for
-`ccaOneTime_indistinguishableWithin_four_mul_queries_of_oneTimeAE`:
-`ε1CPA + 4 * qd * ε1CI < 1` holds whenever `ε1CPA < 1` and `4 * qd * ε1CI < 1 - ε1CPA`. -/
-theorem oneTimeAE_cca_bound_lt_one_of {ε1CPA ε1CI : ℝ≥0} {qd : ℕ}
-    (_hcpa : ε1CPA < 1) (hci : 4 * (qd : ℝ≥0) * ε1CI < 1 - ε1CPA) :
-    ε1CPA + 4 * (qd : ℝ≥0) * ε1CI < 1 :=
-  lt_tsub_iff_left.mp hci
-
 /-- **Asymptotic `INDCCA` recovery from query-bounded `AE`:** if `E` satisfies query-bounded CPA
-and CI bounds whose errors (including `Q * εCI`) are negligible along every polynomially bounded
-query schedule `Q`, then `E` satisfies `INDCCA`. -/
+and CI bounds whose errors are negligible along every polynomially bounded query schedule `Q`,
+then `E` satisfies `INDCCA`. -/
 theorem indcca_of_ae_withinQueries (E : SymmetricCipher) {εCPA εCI : ℕ → ℕ → ℝ≥0}
     (hCPA : Game.IndistinguishableWithin
       (fun adv n => ProbComp.eval (E.cpaGame adv false n))
@@ -529,8 +467,7 @@ theorem indcca_of_ae_withinQueries (E : SymmetricCipher) {εCPA εCI : ℕ → �
     (hCI : Game.SuccWithin
       (fun adv n => ProbComp.eval (E.ciGame adv n)) Game.WithinQueries εCI)
     (hnegCPA : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => εCPA n (Q n))
-    (hnegCI : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q →
-      Negligible fun n => (Q n : ℝ≥0) * εCI n (Q n)) :
+    (hnegCI : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => εCI n (Q n)) :
     E.INDCCA := by
   refine Game.Indistinguishable.of_queryBounded
     (fun n Q => εCPA n Q + 2 * (Q : ℝ≥0) * εCI n Q)
@@ -543,8 +480,8 @@ theorem indcca_of_ae_withinQueries (E : SymmetricCipher) {εCPA εCI : ℕ → �
   negligible using hle
 
 /-- **Asymptotic `OneTimeINDCCA` recovery from query-bounded `1AE`:** if `E` satisfies
-query-bounded one-time CPA and CI bounds whose errors (including `Q * ε1CI`) are negligible along
-every polynomially bounded query schedule `Q`, then `E` satisfies `OneTimeINDCCA`. -/
+query-bounded one-time CPA and CI bounds whose errors are negligible along every polynomially
+bounded query schedule `Q`, then `E` satisfies `OneTimeINDCCA`. -/
 theorem oneTimeINDCCA_of_oneTimeAE_withinQueries (E : SymmetricCipher)
     {ε1CPA ε1CI : ℕ → ℕ → ℝ≥0}
     (h1CPA : Game.IndistinguishableWithin
@@ -553,8 +490,7 @@ theorem oneTimeINDCCA_of_oneTimeAE_withinQueries (E : SymmetricCipher)
     (h1CI : Game.SuccWithin
       (fun adv n => ProbComp.eval (E.ciOneTimeGame adv n)) Game.WithinQueries ε1CI)
     (hnegCPA : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => ε1CPA n (Q n))
-    (hnegCI : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q →
-      Negligible fun n => (Q n : ℝ≥0) * ε1CI n (Q n)) :
+    (hnegCI : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => ε1CI n (Q n)) :
     E.OneTimeINDCCA := by
   refine Game.Indistinguishable.of_queryBounded
     (fun n Q => ε1CPA n Q + 4 * (Q : ℝ≥0) * ε1CI n Q)
@@ -635,6 +571,29 @@ one-time ciphertext integrity against unbounded adversaries. -/
     exact congrArg some (BitString.zipWith_xor_self_left kEnc msg (hkEncLen.trans hmsg.symm))
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by simp [h]
 
+private theorem runWith_eq_noop_of {ι σ β : Type} (P : σ → Prop)
+    (f : ι × List Bool → σ → PMF (List Bool × σ))
+    (hf : ∀ r s, P s → f r s = PMF.pure ([], s))
+    (p : FunctionOracleComp ι β) (s : σ) (hs : P s) :
+    ProbOracleComp.runWith f p s =
+      ProbOracleComp.runWith (fun _ s => PMF.pure ([], s)) p s := by
+  induction p using ProbOracleComp.induction generalizing s with
+  | pure _ => rfl
+  | sample_bind _ _ ih =>
+    simp only [ProbOracleComp.runWith_sample_bind]
+    exact PMF.bind_congr_on_support _ _ _ fun y _ => ih y s hs
+  | query_bind _ _ ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hf _ _ hs, PMF.pure_bind]
+    exact ih [] s hs
+
+private theorem uniformList_map_zipWith_xor_left {m : ℕ} (v : List Bool) (hv : v.length = m) :
+    (BitString.uniformList m).map (fun x => List.zipWith xor v x) = BitString.uniformList m := by
+  have hcomm : (fun x => List.zipWith xor v x) = (fun x => List.zipWith xor x v) := by
+    funext x
+    exact List.ext_getElem (by simp [Nat.min_comm]) fun i _ _ => by simp [Bool.xor_comm]
+  subst hv
+  rw [hcomm, BitString.uniformList_map_zipWith_xor v]
+
 /-- Shared one-time CPA indistinguishability lemma for XOR-pad ciphers whose ciphertext body
 is `List.zipWith xor kEnc msg` with an independent uniform `n`-bit pad `kEnc`, followed by an
 arbitrary `kAux`-dependent suffix. -/
@@ -671,28 +630,15 @@ private theorem eval_cpaOneTime_xorPad_eq {α : Type} (n : ℕ)
     · simp only [hcond, ↓reduceIte, PMF.bind_map, Function.comp_def]
       simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hcond
       obtain ⟨⟨rfl, hm0⟩, hm1⟩ := hcond
-      have htrue (f : Unit × List Bool → Bool → PMF (List Bool × Bool))
-          (hf : ∀ r, f r true = PMF.pure ([], true)) (p : FunctionOracleComp Unit Bool) :
-          ProbOracleComp.runWith f p true =
-            ProbOracleComp.runWith (fun _ s => PMF.pure ([], s)) p true := by
-        induction p using ProbOracleComp.induction with
-        | pure _ => rfl
-        | sample_bind m' k' ih' =>
-          simp only [ProbOracleComp.runWith_sample_bind]
-          exact PMF.bind_congr_on_support _ _ _ fun y _ => ih' y
-        | query_bind r' k' ih' =>
-          simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hf, PMF.pure_bind]
-          exact ih' []
-      have htrueBranch (sel : List Bool → List Bool)
-          (kEnc : List Bool) (kAux : α) (ct : List Bool) :
+      have htrueBranch (sel : List Bool → List Bool) (kEnc : List Bool) (kAux : α)
+          (ct : List Bool) :
           ProbOracleComp.runWith
             (fun (req : Unit × List Bool) (aq : Bool) =>
               if !aq && (undelimit req.2).length == n && (dropDelimited req.2).length == n then
                 (ProbComp.eval (mkCt kAux (List.zipWith xor kEnc (sel req.2)))).map (·, true)
               else PMF.pure ([], aq)) (cont ct) true =
             ProbOracleComp.runWith (fun _ s => PMF.pure ([], s)) (cont ct) true :=
-        htrue _ (fun _ => by simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte]) _
+        runWith_eq_noop_of (· = true) _ (fun _ _ h => by subst h; simp) _ _ rfl
       simp_rw [htrueBranch undelimit, htrueBranch dropDelimited]
       have hswap (m : List Bool) (hm : m.length = n) :
           ((BitString.uniformList n).bind fun kEnc =>
@@ -706,16 +652,13 @@ private theorem eval_cpaOneTime_xorPad_eq {α : Type} (n : ℕ)
                 (ProbOracleComp.runWith (fun _ s => PMF.pure ([], s)) (cont ct) true).map
                   Prod.fst) := by
         have hxor : (BitString.uniformList n).map (fun pad => List.zipWith xor pad m) =
-            BitString.uniformList n :=
-          hm ▸ BitString.uniformList_map_zipWith_xor m
+            BitString.uniformList n := hm ▸ BitString.uniformList_map_zipWith_xor m
         conv_lhs => rw [← hxor]
         dsimp only [PMF.map, Function.comp_def]
         rw [PMF.bind_bind]
         refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
-        have hinv : List.zipWith xor (List.zipWith xor c m) m = c := by
-          refine List.ext_getElem (by simp [BitString.length_of_mem_support_uniformList hc, hm])
-            fun i _ _ => by simp
-        simp only [PMF.pure_bind, hinv]
+        rw [PMF.pure_bind, BitString.zipWith_xor_self_right c m
+          ((BitString.length_of_mem_support_uniformList hc).trans hm.symm)]
       rw [hswap _ hm0, hswap _ hm1]
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
       exact ih [] already
@@ -823,18 +766,28 @@ private theorem uniformList_map_beq_apply_true_le (m : ℕ) (w : List Bool) :
   · intro d hd
     simp [beq_false_of_ne hd.symm]
 
+private noncomputable def otpLinearHashConst (m : ℕ) : SymmetricCipher :=
+  otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)
+
+private noncomputable def otpLinearHashCIFinalRun (m n : ℕ) (k : List Bool)
+    (log : List (List Bool)) (p : FunctionOracleComp Unit (List Bool)) : PMF Bool :=
+  (ProbOracleComp.runWith
+    (fun q s => ProbComp.eval ((otpLinearHashConst m).oneTimeCIEncryptionOracle n k q s))
+    p log).bind fun out =>
+    PMF.pure (!out.2.contains out.1 && ((otpLinearHashConst m).decrypt n k out.1).isSome)
+
 private theorem otpLinearHash_postQuery_eval_true_le {m n : ℕ}
     (kEnc c0 : List Bool) (hkEnc : kEnc.length = n) (hc0 : c0.length = n)
     (tag0 ct' : List Bool) (htag0 : tag0.length = m) (hne : ct' ≠ c0 ++ tag0) :
     ((BitString.uniformList (m * n)).bind fun kA =>
-      PMF.pure ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
+      PMF.pure ((otpLinearHashConst m).decrypt n
         (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
         ct').isSome) true ≤ (1 : ℝ≥0∞) / 2 ^ m := by
   by_cases hlen : ct'.length = n + m
   · have hc' : (ct'.take n).length = n := by simp [hlen]
     by_cases hsameC : ct'.take n = c0
     · have hzero : ∀ kA ∈ (BitString.uniformList (m * n)).support,
-          PMF.pure ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
+          PMF.pure ((otpLinearHashConst m).decrypt n
             (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
             ct').isSome = PMF.pure false := by
         intro kA hkA
@@ -843,17 +796,15 @@ private theorem otpLinearHash_postQuery_eval_true_le {m n : ℕ}
           (List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)) hkEnc hkAL
         have hxor : List.zipWith xor (BitString.LinearHash.wordHash m kA c0)
             (List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)) = tag0 := by
-          refine List.ext_getElem (by simp [htag0]) fun i hi1 hi2 => ?_
-          simp [Bool.xor_left_comm]
+          refine List.ext_getElem (by simp [htag0]) fun i _ _ => by simp [Bool.xor_left_comm]
         have hdropNe : ct'.drop n ≠ tag0 := fun heq =>
           hne (by rw [← List.take_append_drop n ct', hsameC, heq])
-        dsimp only [otpLinearHashCipher]
+        dsimp only [otpLinearHashConst, otpLinearHashCipher]
         rw [hm, hd, hsameC, hxor]
         simp [hlen, beq_false_of_ne hdropNe]
-      rw [PMF.bind_eq_pure_of_forall_mem_support hzero, PMF.pure_apply]
-      simp
+      rw [PMF.bind_eq_pure_of_forall_mem_support hzero, PMF.pure_apply]; simp
     · have hmap : ((BitString.uniformList (m * n)).bind fun kA =>
-          PMF.pure ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
+          PMF.pure ((otpLinearHashConst m).decrypt n
             (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
             ct').isSome) =
           (BitString.uniformList m).map (fun d => ct'.drop n == d) := by
@@ -861,58 +812,41 @@ private theorem otpLinearHash_postQuery_eval_true_le {m n : ℕ}
         dsimp only [PMF.map, Function.comp_def]
         rw [PMF.bind_bind]
         refine PMF.bind_congr_on_support _ _ _ fun kA hkA => ?_
-        have hkAL := BitString.length_of_mem_support_uniformList hkA
         obtain ⟨_, hm, hd⟩ := otpLinearHashKeyGen_take_drop
-          (List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)) hkEnc hkAL
-        dsimp only [otpLinearHashCipher]
+          (List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)) hkEnc
+          (BitString.length_of_mem_support_uniformList hkA)
+        dsimp only [otpLinearHashConst, otpLinearHashCipher]
         rw [hm, hd]
         simp only [hlen, beq_self_eq_true, ↓reduceIte, PMF.pure_bind]
-        cases hEq : (ct'.drop n == List.zipWith xor
-            (BitString.LinearHash.wordHash m kA (ct'.take n))
+        cases (ct'.drop n == List.zipWith xor (BitString.LinearHash.wordHash m kA (ct'.take n))
             (List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))) <;> simp
       rw [hmap]
       exact uniformList_map_beq_apply_true_le m (ct'.drop n)
   · have hfalse : ((BitString.uniformList (m * n)).bind fun kA =>
-        PMF.pure ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
+        PMF.pure ((otpLinearHashConst m).decrypt n
           (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
           ct').isSome) = PMF.pure false :=
-      PMF.bind_eq_pure_of_forall_mem_support fun _ _ => by simp [otpLinearHashCipher, hlen]
-    rw [hfalse, PMF.pure_apply]
-    simp
+      PMF.bind_eq_pure_of_forall_mem_support fun _ _ => by
+        simp [otpLinearHashConst, otpLinearHashCipher, hlen]
+    rw [hfalse, PMF.pure_apply]; simp
 
 private theorem otpLinearHash_ciRun_postQuery_le {m n : ℕ}
     (kEnc c0 tag0 : List Bool) (hkEnc : kEnc.length = n) (hc0 : c0.length = n)
     (htag0 : tag0.length = m) (program : FunctionOracleComp Unit (List Bool)) :
     ((BitString.uniformList (m * n)).bind fun kA =>
-      (ProbOracleComp.runWith
-        (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-          (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-            (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
-            q s))
-        program [c0 ++ tag0]).bind fun out =>
-          PMF.pure (!out.2.contains out.1 &&
-            ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-              (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
-              out.1).isSome)) true ≤ (1 : ℝ≥0∞) / 2 ^ m := by
+      otpLinearHashCIFinalRun m n
+        (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
+        [c0 ++ tag0] program) true ≤ (1 : ℝ≥0∞) / 2 ^ m := by
   have hconst (kA : List Bool) :
       ProbOracleComp.runWith
-        (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-          (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-            (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
-            q s))
+        (fun q s => ProbComp.eval ((otpLinearHashConst m).oneTimeCIEncryptionOracle n
+          (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)) q s))
         program [c0 ++ tag0] =
-      ProbOracleComp.runWith (fun _ s => PMF.pure ([], s)) program [c0 ++ tag0] := by
-    induction program using ProbOracleComp.induction with
-    | pure _ => rfl
-    | sample_bind m' cont ih =>
-      simp only [ProbOracleComp.runWith_sample_bind]
-      exact PMF.bind_congr_on_support _ _ _ fun y _ => ih y
-    | query_bind req cont ih =>
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        SymmetricCipher.oneTimeCIEncryptionOracle, List.isEmpty_cons, Bool.false_and,
-        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-      exact ih []
-  simp_rw [hconst]
+      ProbOracleComp.runWith (fun _ s => PMF.pure ([], s)) program [c0 ++ tag0] :=
+    runWith_eq_noop_of (fun s : List (List Bool) => s ≠ []) _
+      (fun _ _ hs => by simp [SymmetricCipher.oneTimeCIEncryptionOracle, hs]) _ _
+      (List.cons_ne_nil _ _)
+  simp only [otpLinearHashCIFinalRun, hconst]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_apply_le_on_support _ fun out hout => ?_
   have hlog : ∀ p : FunctionOracleComp Unit (List Bool),
@@ -920,15 +854,11 @@ private theorem otpLinearHash_ciRun_postQuery_le {m n : ℕ}
         p [c0 ++ tag0]).support, r.2 = [c0 ++ tag0] := by
     intro p
     induction p using ProbOracleComp.induction with
-    | pure _ =>
-      intro r hr
-      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hr
-      exact congrArg Prod.snd hr
+    | pure _ => intro r hr; rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hr
+                exact congrArg Prod.snd hr
     | sample_bind m' cont ih =>
-      intro r hr
-      simp only [ProbOracleComp.runWith_sample_bind, PMF.mem_support_bind_iff] at hr
-      obtain ⟨coin, _, hcont⟩ := hr
-      exact ih coin _ hcont
+      intro r hr; simp only [ProbOracleComp.runWith_sample_bind, PMF.mem_support_bind_iff] at hr
+      obtain ⟨coin, _, hcont⟩ := hr; exact ih coin _ hcont
     | query_bind req cont ih =>
       intro r hr
       simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.pure_bind] at hr
@@ -938,159 +868,101 @@ private theorem otpLinearHash_ciRun_postQuery_le {m n : ℕ}
   · simp only [List.contains_cons, List.contains_nil, Bool.or_false, beq_false_of_ne hne,
       Bool.not_false, Bool.true_and]
     exact otpLinearHash_postQuery_eval_true_le kEnc c0 hkEnc hc0 tag0 out.1 htag0 hne
-  · push Not at hne
-    simp [hne]
+  · push Not at hne; simp [hne]
 
 private theorem otpLinearHash_preQuery_pure_le {m n : ℕ}
     (kEnc ct' : List Bool) (hkEnc : kEnc.length = n) :
     ((BitString.uniformList (m * n)).bind fun kA =>
       (BitString.uniformList m).bind fun kB =>
-        PMF.pure ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-          (kEnc ++ kA ++ kB) ct').isSome) true ≤ (1 : ℝ≥0∞) / 2 ^ m := by
+        PMF.pure ((otpLinearHashConst m).decrypt n (kEnc ++ kA ++ kB) ct').isSome) true ≤
+      (1 : ℝ≥0∞) / 2 ^ m := by
   refine Probability.PMF.bind_apply_le_on_support _ fun kA hkA => ?_
   have hkAL := BitString.length_of_mem_support_uniformList hkA
   by_cases hlen : ct'.length = n + m
   · have hmap : ((BitString.uniformList m).bind fun kB =>
-        PMF.pure ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-          (kEnc ++ kA ++ kB) ct').isSome) =
+        PMF.pure ((otpLinearHashConst m).decrypt n (kEnc ++ kA ++ kB) ct').isSome) =
         (BitString.uniformList m).map (fun tag => ct'.drop n == tag) := by
-      have hxor : BitString.uniformList m = (BitString.uniformList m).map
-          (fun kB => List.zipWith xor kB (BitString.LinearHash.wordHash m kA (ct'.take n))) := by
-        simpa only [BitString.LinearHash.length_wordHash] using
-          (BitString.uniformList_map_zipWith_xor
-            (BitString.LinearHash.wordHash m kA (ct'.take n))).symm
-      conv_rhs => rw [hxor]
+      conv_rhs =>
+        rw [← uniformList_map_zipWith_xor_left (BitString.LinearHash.wordHash m kA (ct'.take n))
+          (BitString.LinearHash.length_wordHash _ _ _)]
       dsimp only [PMF.map, Function.comp_def]
       rw [PMF.bind_bind]
       simp only [PMF.pure_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun kB hkB => ?_
-      have hkBL := BitString.length_of_mem_support_uniformList hkB
+      refine PMF.bind_congr_on_support _ _ _ fun kB _ => ?_
       obtain ⟨_, hm, hd⟩ := otpLinearHashKeyGen_take_drop kB hkEnc hkAL
-      have hcomm : List.zipWith xor (BitString.LinearHash.wordHash m kA (ct'.take n)) kB =
-          List.zipWith xor kB (BitString.LinearHash.wordHash m kA (ct'.take n)) :=
-        List.ext_getElem (by simp [hkBL]) fun i _ _ => by simp [Bool.xor_comm]
-      dsimp only [otpLinearHashCipher]
+      dsimp only [otpLinearHashConst, otpLinearHashCipher]
       rw [hm, hd]
-      simp only [hlen, hcomm, beq_self_eq_true, ↓reduceIte]
-      cases hEq : (ct'.drop n ==
-          List.zipWith xor kB (BitString.LinearHash.wordHash m kA (ct'.take n))) <;>
-        simp
+      simp only [hlen, beq_self_eq_true, ↓reduceIte]
+      cases (ct'.drop n ==
+          List.zipWith xor (BitString.LinearHash.wordHash m kA (ct'.take n)) kB) <;> simp
     rw [hmap]
     exact uniformList_map_beq_apply_true_le m (ct'.drop n)
   · have hfalse : ((BitString.uniformList m).bind fun kB =>
-        PMF.pure ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-          (kEnc ++ kA ++ kB) ct').isSome) = PMF.pure false :=
-      PMF.bind_eq_pure_of_forall_mem_support fun _ _ => by simp [otpLinearHashCipher, hlen]
-    rw [hfalse, PMF.pure_apply]
-    simp
+        PMF.pure ((otpLinearHashConst m).decrypt n (kEnc ++ kA ++ kB) ct').isSome) =
+        PMF.pure false :=
+      PMF.bind_eq_pure_of_forall_mem_support fun _ _ => by
+        simp [otpLinearHashConst, otpLinearHashCipher, hlen]
+    rw [hfalse, PMF.pure_apply]; simp
 
 private theorem otpLinearHash_ciRun_preQuery_le {m n : ℕ}
     (kEnc : List Bool) (hkEnc : kEnc.length = n)
     (program : FunctionOracleComp Unit (List Bool)) :
     ((BitString.uniformList (m * n)).bind fun kA =>
       (BitString.uniformList m).bind fun kB =>
-        (ProbOracleComp.runWith
-          (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-            (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-              (kEnc ++ kA ++ kB) q s))
-          program []).bind fun out =>
-            PMF.pure (!out.2.contains out.1 &&
-              ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-                (kEnc ++ kA ++ kB) out.1).isSome)) true ≤ (1 : ℝ≥0∞) / 2 ^ m := by
+        otpLinearHashCIFinalRun m n (kEnc ++ kA ++ kB) [] program) true ≤ (1 : ℝ≥0∞) / 2 ^ m := by
   induction program using ProbOracleComp.induction with
   | pure ct' =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, List.contains_nil, Bool.not_false,
-      Bool.true_and]
+    simp only [otpLinearHashCIFinalRun, ProbOracleComp.runWith_pure, PMF.pure_bind,
+      List.contains_nil, Bool.not_false, Bool.true_and]
     exact otpLinearHash_preQuery_pure_le kEnc ct' hkEnc
   | sample_bind m' cont ih =>
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
+    simp only [otpLinearHashCIFinalRun, ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
     simp_rw [PMF.bind_comm _ (ProbComp.eval (ProbComp.unifFin m'))]
     exact Probability.PMF.bind_apply_le_on_support _ fun coin _ => ih coin
   | query_bind req cont ih =>
     by_cases hreq : req.2.length = n
     · let c0 := List.zipWith xor kEnc req.2
       have hc0 : c0.length = n := by simp [c0, hkEnc, hreq]
-      have hreparam : ((BitString.uniformList (m * n)).bind fun kA =>
-          (BitString.uniformList m).bind fun kB =>
-            (ProbOracleComp.runWith
-              (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-                (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-                  (kEnc ++ kA ++ kB) q s))
-              (ProbOracleComp.query req >>= cont) []).bind fun out =>
-                PMF.pure (!out.2.contains out.1 &&
-                  ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-                    (kEnc ++ kA ++ kB) out.1).isSome)) =
+      have hreparam :
+          ((BitString.uniformList (m * n)).bind fun kA =>
+            (BitString.uniformList m).bind fun kB =>
+              otpLinearHashCIFinalRun m n (kEnc ++ kA ++ kB) []
+                (ProbOracleComp.query req >>= cont)) =
           (BitString.uniformList m).bind fun tag0 =>
             (BitString.uniformList (m * n)).bind fun kA =>
-              let kB := List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)
-              (ProbOracleComp.runWith
-                (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-                  (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-                    (kEnc ++ kA ++ kB) q s))
-                (cont (c0 ++ tag0)) [c0 ++ tag0]).bind fun out =>
-                  PMF.pure (!out.2.contains out.1 &&
-                    ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-                      (kEnc ++ kA ++ kB) out.1).isSome) := by
-        have hstep1 : ((BitString.uniformList (m * n)).bind fun kA =>
-            (BitString.uniformList m).bind fun kB =>
-              (ProbOracleComp.runWith
-                (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-                  (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-                    (kEnc ++ kA ++ kB) q s))
-                (ProbOracleComp.query req >>= cont) []).bind fun out =>
-                  PMF.pure (!out.2.contains out.1 &&
-                    ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-                      (kEnc ++ kA ++ kB) out.1).isSome)) =
-            (BitString.uniformList (m * n)).bind fun kA =>
-              (BitString.uniformList m).bind fun tag0 =>
-                let kB := List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)
-                (ProbOracleComp.runWith
-                  (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-                    (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-                      (kEnc ++ kA ++ kB) q s))
-                  (cont (c0 ++ tag0)) [c0 ++ tag0]).bind fun out =>
-                    PMF.pure (!out.2.contains out.1 &&
-                      ((otpLinearHashCipher (fun _ => m) (ComputableInPolyTime.const m)).decrypt n
-                        (kEnc ++ kA ++ kB) out.1).isSome) := by
-          refine PMF.bind_congr_on_support _ _ _ fun kA hkA => ?_
-          have hkAL := BitString.length_of_mem_support_uniformList hkA
-          have hxor : BitString.uniformList m = (BitString.uniformList m).map
-              (fun tag0 => List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)) := by
-            simpa only [BitString.LinearHash.length_wordHash] using
-              (BitString.uniformList_map_zipWith_xor (BitString.LinearHash.wordHash m kA c0)).symm
-          conv_lhs => rw [hxor]
-          dsimp only [PMF.map, Function.comp_def]
-          rw [PMF.bind_bind]
-          refine PMF.bind_congr_on_support _ _ _ fun tag0 htag0 => ?_
-          have htag0L := BitString.length_of_mem_support_uniformList htag0
-          let kB := List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)
-          have hkBL : kB.length = m := by simp [kB, htag0L]
-          obtain ⟨ht, hm, hd⟩ := otpLinearHashKeyGen_take_drop kB hkEnc hkAL
-          have hdouble : List.zipWith xor (BitString.LinearHash.wordHash m kA c0) kB = tag0 := by
-            refine List.ext_getElem (by simp [htag0L, hkBL]) fun i _ _ => ?_
-            simp [kB, Bool.xor_left_comm]
-          simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-            SymmetricCipher.oneTimeCIEncryptionOracle, List.isEmpty_nil, hreq, beq_self_eq_true,
-            Bool.true_and, ↓reduceIte, otpLinearHashCipher, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.pure_bind]
-          rw [ht, hm, hd, show List.zipWith xor kEnc req.2 = c0 from rfl, hdouble]
-        exact hstep1.trans (PMF.bind_comm _ _ _)
+              otpLinearHashCIFinalRun m n
+                (kEnc ++ kA ++ List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0))
+                [c0 ++ tag0] (cont (c0 ++ tag0)) := by
+        rw [PMF.bind_comm (BitString.uniformList m)]
+        refine PMF.bind_congr_on_support _ _ _ fun kA hkA => ?_
+        have hkAL := BitString.length_of_mem_support_uniformList hkA
+        have hxor : BitString.uniformList m = (BitString.uniformList m).map
+            (fun tag0 => List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)) := by
+          simpa only [BitString.LinearHash.length_wordHash] using
+            (BitString.uniformList_map_zipWith_xor (BitString.LinearHash.wordHash m kA c0)).symm
+        conv_lhs => rw [hxor]
+        dsimp only [PMF.map, Function.comp_def]
+        rw [PMF.bind_bind]
+        refine PMF.bind_congr_on_support _ _ _ fun tag0 htag0 => ?_
+        let kB := List.zipWith xor tag0 (BitString.LinearHash.wordHash m kA c0)
+        obtain ⟨ht, hm, hd⟩ := otpLinearHashKeyGen_take_drop kB hkEnc hkAL
+        have hdouble : List.zipWith xor (BitString.LinearHash.wordHash m kA c0) kB = tag0 := by
+          refine List.ext_getElem (by simp [BitString.length_of_mem_support_uniformList htag0, kB])
+            fun i _ _ => by simp [kB, Bool.xor_left_comm]
+        simp only [otpLinearHashCIFinalRun, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_query, SymmetricCipher.oneTimeCIEncryptionOracle, List.isEmpty_nil,
+          hreq, beq_self_eq_true, Bool.true_and, ↓reduceIte, otpLinearHashConst,
+          otpLinearHashCipher, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+        rw [ht, hm, hd, show List.zipWith xor kEnc req.2 = c0 from rfl, hdouble]
       rw [hreparam]
-      refine Probability.PMF.bind_apply_le_on_support _ fun tag0 htag0 => ?_
-      exact otpLinearHash_ciRun_postQuery_le kEnc c0 tag0 hkEnc hc0
-        (BitString.length_of_mem_support_uniformList htag0) (cont (c0 ++ tag0))
+      exact Probability.PMF.bind_apply_le_on_support _ fun tag0 htag0 =>
+        otpLinearHash_ciRun_postQuery_le kEnc c0 tag0 hkEnc hc0
+          (BitString.length_of_mem_support_uniformList htag0) (cont (c0 ++ tag0))
     · have hstep (kA kB : List Bool) :
-          ProbOracleComp.runWith
-            (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-              (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-                (kEnc ++ kA ++ kB) q s))
-            (ProbOracleComp.query req >>= cont) [] =
-          ProbOracleComp.runWith
-            (fun q s => ProbComp.eval ((otpLinearHashCipher (fun _ => m)
-              (ComputableInPolyTime.const m)).oneTimeCIEncryptionOracle n
-                (kEnc ++ kA ++ kB) q s))
-            (cont []) [] := by
-        simp [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          otpLinearHashCIFinalRun m n (kEnc ++ kA ++ kB) []
+            (ProbOracleComp.query req >>= cont) =
+          otpLinearHashCIFinalRun m n (kEnc ++ kA ++ kB) [] (cont []) := by
+        simp [otpLinearHashCIFinalRun, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
           SymmetricCipher.oneTimeCIEncryptionOracle, hreq]
       simp_rw [hstep]
       exact ih []
@@ -1112,8 +984,8 @@ theorem otpLinearHashCipher_oneTimeCI_le (tagLen : ℕ → ℕ)
   refine Probability.PMF.bind_apply_le_on_support _ fun kEnc hkEnc => ?_
   have hpre := otpLinearHash_ciRun_preQuery_le (m := tagLen n) kEnc
     (BitString.length_of_mem_support_uniformList hkEnc) (adversary n [])
-  simp only [SymmetricCipher.oneTimeCIEncryptionOracle, otpLinearHashCipher] at hpre
-  simpa using hpre
+  simpa only [otpLinearHashCIFinalRun, otpLinearHashConst, otpLinearHashCipher,
+    SymmetricCipher.oneTimeCIEncryptionOracle] using hpre
 
 /-- **Non-vacuous concrete `AEWithinQueries` `1CCA` bound for `otpLinearHashCipher`:**
 every `(qe, qd)` adversary has `ccaOneTimeGame` advantage at most `4 * qd / 2 ^ tagLen n`
@@ -1156,9 +1028,9 @@ private def twoTimePadCPAAdversary : OracleDistinguisher :=
   fun n _ => do
     let m0 := List.replicate n false
     let m1 := List.replicate n true
-    let c1 ← List.take (2 * n) <$> ProbOracleComp.query ((), encProd encBits encBits (m0, m0))
-    let c2 ← List.take (2 * n) <$> ProbOracleComp.query ((), encProd encBits encBits (m0, m1))
-    return (c1.take n != c2.take n)
+    let c1 ← List.take n <$> ProbOracleComp.query ((), encProd encBits encBits (m0, m0))
+    let c2 ← List.take n <$> ProbOracleComp.query ((), encProd encBits encBits (m0, m1))
+    return (c1 != c2)
 
 /-- `otpLinearHashCipher` fails multi-query `INDCPA` (`1AE ∧ 1CCA ∧ ¬ INDCPA`): two encryption
 queries reuse the same pad `kEnc`, distinguishing `(0^n, 0^n)` from `(0^n, 1^n)` with advantage
@@ -1190,12 +1062,11 @@ theorem not_indcpa_otpLinearHashCipher (tagLen : ℕ → ℕ)
       (hpair _ _).1, (hpair _ _).2, List.length_replicate, beq_self_eq_true, Bool.and_self,
       ↓reduceIte]
     have hl (m : List Bool) (hmL : m.length = n) :
-        (List.take (2 * n) (List.zipWith xor kEnc m ++
+        List.take n (List.zipWith xor kEnc m ++
           List.zipWith xor (BitString.LinearHash.wordHash (tagLen n) kA (List.zipWith xor kEnc m))
-            kB)).take n = List.zipWith xor kEnc m := by
+            kB) = List.zipWith xor kEnc m := by
       have hcL : (List.zipWith xor kEnc m).length = n := by simp [hkEncL, hmL]
-      rw [List.take_take, Nat.min_eq_left (by omega), List.take_append_of_le_length hcL.ge,
-        List.take_of_length_le hcL.le]
+      rw [List.take_append_of_le_length hcL.ge, List.take_of_length_le hcL.le]
     cases bit
     · simp [hl _ List.length_replicate]
     · simp only [eq_self, ↓reduceIte, hl _ List.length_replicate]
@@ -1360,30 +1231,25 @@ private theorem eval_ccaOneTimeGame_tagGuess (tagLen qd : ℕ → ℕ)
       else PMF.pure false := by
   let msg : List Bool := List.replicate n bit
   let tgt : List Bool := flipHeadBit (List.replicate n true)
+  let rhs : PMF Bool := if bit then
+    (BitString.uniformList (tagLen n)).map ((BitString.enumList (tagLen n)).take (qd n)).contains
+    else PMF.pure false
   have hmsgLen : msg.length = n := List.length_replicate
   have hpair :
       undelimit (encProd encBits encBits (List.replicate n false, List.replicate n true)) =
         List.replicate n false ∧
       dropDelimited (encProd encBits encBits (List.replicate n false, List.replicate n true)) =
-        List.replicate n true := by
-    simp [encProd_apply]
+        List.replicate n true := by simp [encProd_apply]
   simp only [SymmetricCipher.ccaOneTimeGame, tagGuessCCAAdv, otpLinearHashCipher,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
     ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, SymmetricCipher.oneTimeCCAOracle,
-    Bool.false_eq_true, List.isEmpty_nil, hpair.1, hpair.2,
-    List.length_replicate, beq_self_eq_true, Bool.and_self, ↓reduceIte, PMF.bind_bind,
-    PMF.pure_map, Prod.map, id_eq, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _
-      (fun _ => if bit then
-        (BitString.uniformList (tagLen n)).map
-          ((BitString.enumList (tagLen n)).take (qd n)).contains
-      else PMF.pure false) fun kEnc hkEnc => ?_).trans (by cases bit <;> simp [PMF.bind_const])
-  refine (PMF.bind_congr_on_support _ _
-      (fun _ => if bit then
-        (BitString.uniformList (tagLen n)).map
-          ((BitString.enumList (tagLen n)).take (qd n)).contains
-      else PMF.pure false) fun kA hkA => ?_).trans (by cases bit <;> simp [PMF.bind_const])
+    Bool.false_eq_true, List.isEmpty_nil, hpair.1, hpair.2, List.length_replicate, beq_self_eq_true,
+    Bool.and_self, ↓reduceIte, PMF.bind_bind, PMF.pure_map, Prod.map, id_eq, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => rhs) fun kEnc hkEnc => ?_).trans
+    (by simp [rhs, PMF.bind_const])
+  refine (PMF.bind_congr_on_support _ _ (fun _ => rhs) fun kA hkA => ?_).trans
+    (by simp [rhs, PMF.bind_const])
   have hEnc := BitString.length_of_mem_support_uniformList hkEnc
   have hA := BitString.length_of_mem_support_uniformList hkA
   refine (PMF.bind_congr_on_support _ _
@@ -1393,64 +1259,43 @@ private theorem eval_ccaOneTimeGame_tagGuess (tagLen qd : ℕ → ℕ)
       fun kB _hkB => ?_).trans ?_
   · have hTake := otpLinearHashKeyGen_take_drop kB hEnc hA
     have hc0Len : (List.zipWith xor kEnc msg).length = n := by simp [hEnc, hmsgLen]
-    have hc'Len : (flipHeadBit (List.zipWith xor kEnc msg)).length = n := by
-      have hne := List.ne_nil_of_length_pos (by omega : 0 < (List.zipWith xor kEnc msg).length)
-      exact (length_flipHeadBit_of_ne_nil hne).trans hc0Len
+    have hc'Len : (flipHeadBit (List.zipWith xor kEnc msg)).length = n :=
+      (length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega))).trans hc0Len
     have hexp : List.zipWith xor kEnc (flipHeadBit (List.zipWith xor kEnc msg)) =
         flipHeadBit msg := by
-      have hkpos : 0 < kEnc.length := by omega
-      rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos hkpos) with
-        ⟨k0, ks, hkcons⟩
-      rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < msg.length)) with
-        ⟨m0, ms, hmcons⟩
+      rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < kEnc.length))
+        with ⟨k0, ks, hkcons⟩
+      rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < msg.length))
+        with ⟨m0, ms, hmcons⟩
       have hhd : (xor k0 !(xor k0 m0)) = !m0 := by cases k0 <;> cases m0 <;> rfl
-      have htail : ks.length = ms.length := by simpa [hkcons, hmcons] using hEnc.trans hmsgLen.symm
       simp only [hkcons, hmcons, flipHeadBit, List.zipWith_cons_cons, List.headD_cons,
-        List.tail_cons, hhd, BitString.zipWith_xor_self_left ks ms htail]
-    have hloop := tagGuessLoop_runWith_eval tagLen htag kEnc kA kB (List.zipWith xor kEnc msg)
-      (flipHeadBit (List.zipWith xor kEnc msg)) tgt bit
-      ((BitString.enumList (tagLen n)).take (qd n))
-      hEnc hA hc0Len hc'Len (flipHeadBit_ne_self _)
-      (fun t ht => BitString.length_of_mem_enumList (List.mem_of_mem_take ht)) false
+        List.tail_cons, hhd, BitString.zipWith_xor_self_left ks ms
+          (by simpa [hkcons, hmcons] using hEnc.trans hmsgLen.symm)]
+    have hloop := congrArg (PMF.map Prod.fst) (tagGuessLoop_runWith_eval tagLen htag kEnc kA kB
+      (List.zipWith xor kEnc msg) (flipHeadBit (List.zipWith xor kEnc msg)) tgt bit
+      ((BitString.enumList (tagLen n)).take (qd n)) hEnc hA hc0Len hc'Len (flipHeadBit_ne_self _)
+      (fun t ht => BitString.length_of_mem_enumList (List.mem_of_mem_take ht)) false)
     have hcmp : (flipHeadBit msg == tgt) = bit := by
       cases bit <;> cases n with
       | zero => omega
       | succ _ => simp [msg, tgt, List.replicate_succ, flipHeadBit]
-    have hloop' := congrArg (PMF.map Prod.fst) hloop
     simp only [PMF.pure_map, Bool.false_or, hexp, hcmp, SymmetricCipher.oneTimeCCAOracle,
-      otpLinearHashCipher] at hloop'
+      otpLinearHashCipher] at hloop
     have htakePfx : (List.take (n + tagLen n) (List.zipWith xor kEnc msg ++
         List.zipWith xor (BitString.LinearHash.wordHash (tagLen n) kA
           (List.zipWith xor kEnc msg)) kB)).take n = List.zipWith xor kEnc msg := by
       rw [List.take_take, Nat.min_eq_left (Nat.le_add_right _ _), List.take_left' hc0Len]
     have hmsgEq : (if bit then List.replicate n true else List.replicate n false) = msg := by
       cases bit <;> rfl
-    simp only [hTake.1, hTake.2.1, hTake.2.2, hmsgEq, htakePfx] at hloop' ⊢
+    simp only [hTake.1, hTake.2.1, hTake.2.2, hmsgEq, htakePfx] at hloop ⊢
     change (ProbOracleComp.runWith _ _ _).map Prod.fst = _
-    cases bit
-    · simpa only [tgt, Bool.and_false, Bool.false_eq_true, ↓reduceIte] using hloop'
-    · simpa only [tgt, Bool.and_true, eq_self, ↓reduceIte] using hloop'
+    cases bit <;> simpa [tgt] using hloop
   · cases bit
-    · simp [PMF.bind_const]
-    · simp only [↓reduceIte]
-      have hxor : (BitString.uniformList (tagLen n)).map (fun kB => List.zipWith xor
-          (BitString.LinearHash.wordHash (tagLen n) kA
-            (flipHeadBit (List.zipWith xor kEnc msg))) kB) =
-          BitString.uniformList (tagLen n) := by
-        have hcomm : (fun kB => List.zipWith xor (BitString.LinearHash.wordHash (tagLen n) kA
-            (flipHeadBit (List.zipWith xor kEnc msg))) kB) =
-            (fun kB => List.zipWith xor kB (BitString.LinearHash.wordHash (tagLen n) kA
-              (flipHeadBit (List.zipWith xor kEnc msg)))) := by
-          funext kB
-          refine List.ext_getElem (by simp [BitString.LinearHash.length_wordHash, Nat.min_comm])
-            fun i _ _ => ?_
-          simp [Bool.xor_comm]
-        rw [hcomm]
-        simpa only [BitString.LinearHash.length_wordHash] using
-          BitString.uniformList_map_zipWith_xor (BitString.LinearHash.wordHash (tagLen n) kA
-            (flipHeadBit (List.zipWith xor kEnc msg)))
+    · simp [rhs, PMF.bind_const]
+    · simp only [rhs, ↓reduceIte]
       change PMF.map (((BitString.enumList (tagLen n)).take (qd n)).contains ∘ _) _ = _
-      rw [← PMF.map_comp, hxor]
+      rw [← PMF.map_comp, uniformList_map_zipWith_xor_left _
+        (BitString.LinearHash.length_wordHash _ _ _)]
 
 /-- **Linear-`Qd` sharpness lower bound for Theorem 9.1 (`1AE ⇒ 1CCA`):**
 for `1 ≤ n` and `qd n ≤ 2 ^ tagLen n`, `tagGuessCCAAdv tagLen qd` makes `(1, qd n)` queries
@@ -1512,24 +1357,22 @@ and `1` decryption query). -/
 theorem aeWithinQueries_maulCCAAdversary (maul : ℕ → List Bool → List Bool)
     (target : Bool) (ctBound : ℕ → ℕ) (n : ℕ) :
     AEWithinQueries n (1, 1) (SymmetricCipher.maulCCAAdversary maul target ctBound) := by
-  unfold SymmetricCipher.maulCCAAdversary
-  refine ⟨?_, ?_⟩
-  · refine OracleComp.IsCostBounded.bind (n := 1) (m := 0)
+  have hcost (w : _ → ℕ) (a b : ℕ)
+      (h0 : ∀ x, w (Sum.inr (false, x)) ≤ a) (h1 : ∀ x, w (Sum.inr (true, x)) ≤ b) :
+      OracleComp.IsCostBounded w
+        (SymmetricCipher.maulCCAAdversary maul target ctBound n []) (a + b) := by
+    unfold SymmetricCipher.maulCCAAdversary
+    refine OracleComp.IsCostBounded.bind (n := a) (m := b)
       ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (OracleComp.IsCostBounded.query (Sum.inr (false, _)))) fun _ => ?_
-    refine OracleComp.IsCostBounded.bind (n := 0) (m := 0)
+        ((OracleComp.IsCostBounded.query (Sum.inr (false, _))).mono (h0 _))) fun _ => ?_
+    exact OracleComp.IsCostBounded.bind (n := b) (m := 0)
       ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (OracleComp.IsCostBounded.query (Sum.inr (true, _)))) fun _ =>
+        ((OracleComp.IsCostBounded.query (Sum.inr (true, _))).mono (h1 _))) fun _ =>
       OracleComp.IsCostBounded.pure _ 0
-  · refine OracleComp.IsCostBounded.bind (n := 0) (m := 1)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (OracleComp.IsCostBounded.query (Sum.inr (false, _)))) fun _ => ?_
-    refine OracleComp.IsCostBounded.bind (n := 1) (m := 0)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (OracleComp.IsCostBounded.query (Sum.inr (true, _)))) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+  exact ⟨hcost _ 1 0 (fun _ => le_rfl) (fun _ => le_rfl),
+    by simpa using hcost _ 0 1 (fun _ => le_rfl) (fun _ => le_rfl)⟩
 
-/-- Exact `= 1` one-time CCA advantage lower bound from a `1`-query ciphertext maul at `n ≥ 1`. -/
+/-- Exact `= 1` one-time CCA advantage from a `1`-query ciphertext maul at `n ≥ 1`. -/
 theorem advantage_ccaOneTimeGame_maulCCAAdversary_eq_one (E : SymmetricCipher)
     {maul : ℕ → List Bool → List Bool} (target : Bool) (ctBound : ℕ → ℕ) {n : ℕ}
     (hn : 1 ≤ n) (hctBound : E.CiphertextLengthLE n (ctBound n))
@@ -1616,6 +1459,29 @@ theorem otpCipher_oneTimeINDCPA : otpCipher.OneTimeINDCPA := fun adv _ => by
   simp only [otpCipher_oneTimeCPA_zero]
   exact negligible_zero
 
+/-- Bitwise negation mauls every `otpCipher` ciphertext of length `n ≥ 1` into an encryption
+of the negated bit-vector. -/
+theorem otpCipher_bitFlip_maul {n : ℕ} (hn : 1 ≤ n) (bit : Bool) (k : List Bool)
+    (hk : k ∈ (ProbComp.eval (otpCipher.keyGen n)).support) (ct : List Bool)
+    (hct : ct ∈ (ProbComp.eval (otpCipher.encrypt n k (List.replicate n bit))).support) :
+    ct.map Bool.not ≠ ct ∧
+      otpCipher.decrypt n k (ct.map Bool.not) = some (List.replicate n (!bit)) := by
+  simp only [otpCipher, ProbComp.eval_pure, BitString.eval_sampleList,
+    PMF.mem_support_pure_iff] at hk hct
+  subst hct
+  have hkL := BitString.length_of_mem_support_uniformList hk
+  have hcL : (List.zipWith xor k (List.replicate n bit)).length = n := by simp [hkL]
+  refine ⟨fun hEq => ?_, ?_⟩
+  · have h0 := congrArg List.head? hEq
+    rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 <
+        (List.zipWith xor k (List.replicate n bit)).length)) with ⟨b, bs, hcons⟩
+    rw [hcons] at h0
+    cases b <;> simp at h0
+  · simp only [otpCipher, List.length_map, hcL, beq_self_eq_true, ↓reduceIte]
+    congr 1
+    refine List.ext_getElem (by simp [hkL]) fun i hi1 hi2 => ?_
+    simp [List.getElem_zipWith]
+
 /-- Bitwise negation via `maulCCAAdversary (fun _ ct => ct.map Bool.not) false id`
 achieves exact `1` `ccaOneTimeGame` advantage against `otpCipher` for `1 ≤ n`. -/
 theorem advantage_ccaOneTimeGame_otpCipher_bitFlip_eq_one {n : ℕ} (hn : 1 ≤ n) :
@@ -1631,42 +1497,15 @@ theorem advantage_ccaOneTimeGame_otpCipher_bitFlip_eq_one {n : ℕ} (hn : 1 ≤ 
         PMF.mem_support_pure_iff] at hk hct
       subst hct
       simp [BitString.length_of_mem_support_uniformList hk, hmsg])
-    fun bit k hk ct hct => ?_
-  simp only [otpCipher, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_pure_iff] at hk hct
-  subst hct
-  have hkL := BitString.length_of_mem_support_uniformList hk
-  have hcL : (List.zipWith xor k (List.replicate n bit)).length = n := by simp [hkL]
-  refine ⟨fun hEq => ?_, ?_⟩
-  · have h0 := congrArg List.head? hEq
-    rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 <
-        (List.zipWith xor k (List.replicate n bit)).length)) with ⟨b, bs, hcons⟩
-    rw [hcons] at h0
-    cases b <;> simp at h0
-  · simp only [otpCipher, List.length_map, hcL, beq_self_eq_true, ↓reduceIte, Bool.cond_false]
-    congr 1
-    refine List.ext_getElem (by simp [hkL]) fun i hi1 hi2 => ?_
-    simp [List.getElem_zipWith]
+    fun bit k hk ct hct => by
+      simpa [Bool.cond_false] using otpCipher_bitFlip_maul hn bit k hk ct hct
 
 /-- `otpCipher` fails `OneTimeINDCCA` (separating `OneTimeINDCPA` from `OneTimeINDCCA`). -/
-theorem not_oneTimeINDCCA_otpCipher : ¬ otpCipher.OneTimeINDCCA := by
-  refine SymmetricCipher.not_oneTimeINDCCA_of_maul otpCipher
-    (maul := fun _ ct => ct.map Bool.not) (by fun_prop) false 1 fun n hn bit k hk ct hct => ?_
-  simp only [otpCipher, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_pure_iff] at hk hct
-  subst hct
-  have hkL := BitString.length_of_mem_support_uniformList hk
-  have hcL : (List.zipWith xor k (List.replicate n bit)).length = n := by simp [hkL]
-  refine ⟨fun hEq => ?_, ?_⟩
-  · have h0 := congrArg List.head? hEq
-    rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 <
-        (List.zipWith xor k (List.replicate n bit)).length)) with ⟨b, bs, hcons⟩
-    rw [hcons] at h0
-    cases b <;> simp at h0
-  · simp only [otpCipher, List.length_map, hcL, beq_self_eq_true, ↓reduceIte, Bool.cond_false]
-    congr 1
-    refine List.ext_getElem (by simp [hkL]) fun i hi1 hi2 => ?_
-    simp [List.getElem_zipWith]
+theorem not_oneTimeINDCCA_otpCipher : ¬ otpCipher.OneTimeINDCCA :=
+  SymmetricCipher.not_oneTimeINDCCA_of_maul otpCipher
+    (maul := fun _ ct => ct.map Bool.not) (by fun_prop) false 1
+    fun _ hn bit k hk ct hct => by
+      simpa [Bool.cond_false] using otpCipher_bitFlip_maul hn bit k hk ct hct
 
 /-- `SymmetricCipher.simConstForgeCCA` preserves `AEWithinQueries` without increasing either
 encryption or decryption queries. -/
