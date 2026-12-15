@@ -417,7 +417,7 @@ private theorem mem_accepting_qmaTail (h : 1 + 2 ≤ 5) (b : Bool) (z : Fin 2 �
     readBit_of_lt x (by decide : 2 < 5), readBit_of_lt x (by decide : 3 < 5),
     readBit_of_lt x (by decide : 4 < 5), hx0, hx1, hx2, hx3, hx4]
   cases b <;> cases h0 : z 0 <;> cases h1 : z 1 <;>
-    simp [Fin.ext_iff, Fin.forall_fin_two, h0, h1]
+    simp [funext_iff, Fin.forall_fin_two, h0, h1]
 
 private theorem ofCodes_two_hadamards_ket (a b : Bool) :
     ((Circuit.ofCodes 2 [⟨true, 0, []⟩, ⟨true, 1, []⟩]).eval (ket ![a, b])).ofLp ![true, true] =
@@ -450,7 +450,7 @@ private theorem ofCodes_two_hadamards_ket (a b : Bool) :
     GateCode.eval_toPlacedGate_hadamard_ket hg₁ (by decide : 1 < 2)]
   simp only [Fintype.sum_bool, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply,
     smul_eq_mul, ket_apply, ite_eq_right (hne0 false), ite_eq_right (hne0 true),
-    ite_eq_right hne1, ite_eq_left heq, mul_zero, add_zero, zero_add, mul_one]
+    ite_eq_right hne1, ite_eq_left heq, mul_zero, add_zero, mul_one]
   cases a <;> cases b <;> simp
 
 private theorem ofCodes_two_hadamards_tensorState (ψ φ : Qubits 1) :
@@ -482,16 +482,20 @@ private theorem acceptProb_qmaAdviceVerifier (b : Bool) (ψ φ : Qubits 1) :
       if b then 0 else
         ‖((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (ψ.ofLp ![false] - ψ.ofLp ![true])) *
           ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp ![false] - φ.ofLp ![true]))‖ ^ 2 := by
-  unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
-  dsimp only [qmaAdviceVerifier, List.length_singleton, Nat.reduceAdd]
   have hshift : ([⟨true, 1, []⟩, ⟨true, 2, []⟩] : List GateCode) =
       ([⟨true, 0, []⟩, ⟨true, 1, []⟩] : List GateCode).map (GateCode.shift 1) := rfl
   have hcl : GateCode.IsClassical 5 (qmaTailCodes 1) := by
     intro g hg
     simp only [qmaTailCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨rfl, by decide⟩
-  rw [Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes hcl, hshift,
-    Circuit.ofCodes_map_shift (by decide : 1 + 2 ≤ 5) (by simp [GateCode.WellFormed]),
+  have hacc_eq : qmaAdviceVerifier.acceptProb [b] (tensorState ψ φ) =
+      measureProb ((Circuit.ofCodes 5 ([⟨true, 1, []⟩, ⟨true, 2, []⟩] ++ qmaTailCodes 1)).eval
+        (embedState (blockEmb 1 (by decide : 1 + 2 ≤ 5)) (inputState 5 [b])
+          (tensorState ψ φ))) (accepting 5) := by
+    unfold UniformVerifierFamily.acceptProb UniformVerifierFamily.witnessQubits
+    rfl
+  rw [hacc_eq, Circuit.ofCodes_append, Circuit.eval_append, Circuit.measureProb_eval_ofCodes hcl,
+    hshift, Circuit.ofCodes_map_shift (by decide : 1 + 2 ≤ 5) (by simp [GateCode.WellFormed]),
     Circuit.eval_mapWires_embedState]
   set Φ := (Circuit.ofCodes 2 [⟨true, 0, []⟩, ⟨true, 1, []⟩]).eval (tensorState ψ φ)
   have hterm (y : Fin 5 → Bool) :
@@ -569,8 +573,8 @@ private theorem qmaAdviceVerifier_no_basis_advice :
           rw [Subsingleton.elim i 0]
           exact hb0)
     rcases hb with rfl | rfl
-    · simp [ket_apply, ite_eq_right fin1_true_ne_false]
-    · simp [ket_apply, ite_eq_right fin1_false_ne_true]
+    · simp [ket_apply]
+    · simp [ket_apply]
   have hφ_sum : ‖φ.ofLp ![false]‖ ^ 2 + ‖φ.ofLp ![true]‖ ^ 2 = 1 := by
     have h := congrArg (· ^ 2) hφ
     rw [one_pow, EuclideanSpace.norm_sq_eq, sum_fin1_bool] at h
