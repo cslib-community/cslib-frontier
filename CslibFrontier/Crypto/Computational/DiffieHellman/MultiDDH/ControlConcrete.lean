@@ -251,7 +251,8 @@ private theorem prob_multiDDHRandomGame_zeroBlock (F : PrimeOrderGroupFamily)
         Prod.snd ∘ fun f => f 0 := rfl
     rw [h2, ← PMF.map_comp, h1, Probability.PMF.uniformOfFintype_prod_map_snd]
   conv_rhs => rw [← hg₀, PMF.bind_map]
-  simp only [smul_eq_zero_iff_left (F.generator_ne_zero (d n))]
+  simp only [List.isEmpty_cons, Bool.not_false, Bool.true_and, List.headD_cons,
+    smul_eq_zero_iff_left (F.generator_ne_zero (d n))]
   rfl
 
 /-- For any deterministic group schedule `d` with `1 ≤ secretCount n` and `1 ≤ pairCount n`,
