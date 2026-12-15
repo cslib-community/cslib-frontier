@@ -600,5 +600,4 @@ theorem rlweBatchLaw_map_block {d q N n_samp : ℕ} [NeZero q]
     · exact absurd h hne
     · rfl
 
-
 end Cslib.Crypto.RLWE

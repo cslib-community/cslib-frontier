@@ -521,7 +521,7 @@ theorem maxCountGuess_lt {q : ℕ} (hq : 0 < q) (counts : List ℕ) :
     | cons a as => simp
   exact List.mem_range.mp (List.mem_filter.mp hhead).1
 
-theorem maxCountGuess_eq_of_strict_max {q : ℕ} (_hq : 0 < q) (counts : List ℕ)
+theorem maxCountGuess_eq_of_strict_max {q : ℕ} (counts : List ℕ)
     {g₀ : ℕ} (hg₀ : g₀ < q) (hstrict : ∀ g < q, g ≠ g₀ → counts.getD g 0 < counts.getD g₀ 0) :
     maxCountGuess q counts = g₀ := by
   have hmem : g₀ ∈ (List.range q).filter fun g =>

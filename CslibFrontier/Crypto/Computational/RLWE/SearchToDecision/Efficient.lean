@@ -442,10 +442,8 @@ private theorem rlweS2DTrial_eval_eq {m q n_samp : ℕ} [Fact q.Prime] (ζ : ZMo
         exact hP
       · rw [PMF.pure_apply, ite_eq_right]
         exact ht
-  simp only [rlweS2DTrial, ProbComp.eval_bind, ProbComp.eval_uniform, hsampleEach,
-    PMF.bind_bind, PMF.bind_map]
+  simp only [rlweS2DTrial, ProbComp.eval_bind, ProbComp.eval_uniform, hsampleEach, pmf_norm]
   simp_rw [← PMF.pi_uniformOfFintype]
-  rfl
 
 private theorem rlweS2DTrialWord_eval_eq {m q n_samp : ℕ} [Fact q.Prime] (ζ : ZMod q)
     (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m)) (i₀ : Fin (2 ^ m)) {k : ℕ} (hk : Odd k)
@@ -813,7 +811,7 @@ private theorem rlweBatchLaw_bind_rlweS2DSolverWithAdviceExact {m q n_samp N : �
 
 private theorem recoverFromCoins_eq_of_not_bad {m q N : ℕ} [Fact q.Prime]
     {ζ : ZMod q} (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m))
-    (s : Negacyclic (ZMod q) (2 ^ m)) {p₀ p₁ δ : ℝ} (_hδ : 0 < δ) (hgap : δ ≤ p₀ - p₁)
+    (s : Negacyclic (ZMod q) (2 ^ m)) {p₀ p₁ δ : ℝ} (hgap : δ ≤ p₀ - p₁)
     (hN : 0 < N) {ω : Fin (2 ^ m) × Fin q → Fin N → Bool}
     (hgood : ∀ j : Fin (2 ^ m), ∀ g : Fin q,
       |((rlweTrueCount (ω (j, g)) : ℕ) : ℝ) / N -
@@ -853,7 +851,7 @@ private theorem recoverFromCoins_eq_of_not_bad {m q N : ℕ} [Fact q.Prime]
       have hlt_nat : rlweTrueCount (ω (j, gFin)) < rlweTrueCount (ω (j, gStarFin)) :=
         Nat.cast_lt.mp ((div_lt_div_iff_of_pos_right hNpos).mp hlt_real)
       simp [List.getD_eq_getElem?_getD, hg, hgStar_lt, gFin, gStarFin, hlt_nat]
-    have hmax := maxCountGuess_eq_of_strict_max hq_pos
+    have hmax := maxCountGuess_eq_of_strict_max
       (List.ofFn fun g' : Fin q => rlweTrueCount (ω (j, g'))) hgStar_lt hg_lt
     rw [hmax, ZMod.natCast_zmod_val]
   unfold recoverFromCoins
@@ -897,7 +895,7 @@ private theorem rlweS2DSolverWithAdviceExact_ne_le_of_pos {m q n_samp : ℕ} [Fa
     intro ω hne
     by_contra hnot
     apply hne
-    refine recoverFromCoins_eq_of_not_bad hprim s hδ hgap hN fun j g => ?_
+    refine recoverFromCoins_eq_of_not_bad hprim s hgap hN fun j g => ?_
     have hnotp : ¬ δ / 2 ≤ |(∑ rep : Fin N, if ω (j, g) rep = true then (1 : ℝ) else 0) / N -
         (trialLaw (j, g) true).toReal| := fun h => hnot ⟨(j, g), h⟩
     have hsum : (∑ rep : Fin N, if ω (j, g) rep = true then (1 : ℝ) else 0) =

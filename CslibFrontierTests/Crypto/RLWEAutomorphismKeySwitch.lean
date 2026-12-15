@@ -380,7 +380,7 @@ example :
 
 /-- Non-vacuous concrete witness for `rlwe_searchToDecision_word_concrete` at `d = 4` (`m = 2`),
 `q = 17`, `n_samp = 1`, `N = 10 ^ 16`, `width = 128`: the advice-free word-level solver achieves a
-strictly positive (`> 1 / 16`) search success probability against `witnessDist`. -/
+strictly positive (`≥ 1 / 16`) search success probability against `witnessDist`. -/
 example :
     let adv : List Bool → ProbComp Bool := fun w =>
       let p := decodeRLWEBatchResidues 1 (2 ^ 2) w
