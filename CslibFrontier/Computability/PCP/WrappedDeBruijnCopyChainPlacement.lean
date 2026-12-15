@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnEncodedClause
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -776,7 +775,7 @@ private def copyChainEncodedAnchors (wordWidth depth : ℕ) : List (List Bool ×
   (BitString.enumList wordWidth).flatMap fun word => (List.range (depth + 1)).map (word, ·)
 
 private def copyChainOutputWord (width label : ℕ) : List Bool :=
-  false :: ((BitString.enumList width).getD (label % 2 ^ width) [] ++ [false])
+  false :: (BitString.lowBits width label ++ [false])
 
 private def copyChainAttachPolarities (anchor : List Bool × ℕ) (polarities : List (BitString 3)) :
     List WrappedDeBruijnEncodedClause :=
@@ -814,18 +813,18 @@ private theorem copyChainOutputWord_eq (width label : ℕ) :
           ((BitString.zmodEquivFin width).symm (Fin.ofNat _ label))) := by
   let i := Fin.ofNat (2 ^ width) label
   let word := (BitString.zmodEquivFin width).symm i
-  have hmiddle : (BitString.enumList width).getD i.val [] = BitString.zmodToBits word := by
-    rw [BitString.enumList_eq_ofFn, List.getD_ofFn _ i]
+  have hmiddle : BitString.zmodToBits word = BitString.lowBits width label := by
     rw [show word = (BitString.zmodEquivFin width).symm i from rfl,
-      BitString.zmodToBits_zmodEquivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm]
+      BitString.zmodToBits_zmodEquivFin_symm]
+    exact BitString.lowBits_mod_two_pow width label
   have hfirst : wrappedDeBruijnGateWord width word 0 = 0 := by
     change (Fin.snoc (Fin.cons 0 word) 0 : Fin (width + 2) → ZMod 2) 0 = 0
     rw [Fin.snoc_apply_zero, Fin.cons_zero]
   have hlast : wrappedDeBruijnGateWord width word (Fin.last (width + 1)) = 0 := by
     change (Fin.snoc (Fin.cons 0 word) 0 : Fin (width + 2) → ZMod 2) (Fin.last _) = 0
     exact Fin.snoc_last ..
-  rw [copyChainOutputWord, show label % 2 ^ width = i.val from rfl, hmiddle,
-    BitString.zmodToBits_splitEnds, tail_init_wrappedDeBruijnGateWord, hfirst, hlast]
+  rw [copyChainOutputWord, BitString.zmodToBits_splitEnds, tail_init_wrappedDeBruijnGateWord,
+    hfirst, hlast, hmiddle]
   rfl
 
 /-- Encoding the typed clause list gives exactly the native compiler's list, in the
@@ -852,33 +851,28 @@ theorem wrappedDeBruijnCopyChainEncodedClauses_eq (q : WrappedDeBruijnCopyChainC
   simp only [copyChainAttachPolarities, wrappedDeBruijnCopyChainClausePolarities, htest]
   rfl
 
+private theorem computableInPolyTime_copyChainClauseCounts :
+    ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
+      (q.inputs, q.gates.length)) encWrappedDeBruijnCopyChainClauseInput
+      (encProd encUnary encUnary) := by polytime
+
 private theorem computableInPolyTime_copyChainClauseWidth :
     ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
       wrappedDeBruijnCopyChainWidth q.inputs q.gates.length)
-      encWrappedDeBruijnCopyChainClauseInput encUnary := by
-  have hparams : ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
-      (q.inputs, q.gates.length)) encWrappedDeBruijnCopyChainClauseInput
-      (encProd encUnary encUnary) := by polytime
-  exact computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp hparams
+      encWrappedDeBruijnCopyChainClauseInput encUnary :=
+  computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
+    computableInPolyTime_copyChainClauseCounts
 
-private theorem computableInPolyTime_copyChainClauseWords (extra : ℕ) :
+private theorem computableInPolyTime_copyChainClauseWords :
     ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
-      BitString.enumList (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length + extra))
+      BitString.enumList (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length + 2))
       encWrappedDeBruijnCopyChainClauseInput (encList encBits) := by
-  have hcap : ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
-      8 * (q.inputs + 5 * q.gates.length) + 4) encWrappedDeBruijnCopyChainClauseInput encUnary := by
-    polytime
-  have hcapBound : PolyBounded (fun q => (encWrappedDeBruijnCopyChainClauseInput q).length)
-      (fun q => 8 * (q.inputs + 5 * q.gates.length) + 4) := by
-    simpa only [encUnary_apply, List.length_replicate] using hcap.polyBounded_length
+  have hcapacity := computableInPolyTime_wrappedDeBruijnCopyChainCapacity.comp
+    computableInPolyTime_copyChainClauseCounts
   apply bitsEnumList_of_polyBounded
-    (unary_add' computableInPolyTime_copyChainClauseWidth (const extra))
-  apply (hcapBound.mul (.const (2 ^ extra))).mono
-  intro q
-  rw [pow_add]
-  apply Nat.mul_le_mul_right
-  exact (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) (Nat.le_add_right _ _)).trans
-    (wrappedDeBruijnCopyChainWidth_spec q.inputs q.gates.length).2
+    (unary_add' computableInPolyTime_copyChainClauseWidth (const 2))
+  simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
+    hcapacity.polyBounded_length
 
 private theorem computableInPolyTime_copyChainEncodedAnchors :
     ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
@@ -894,7 +888,7 @@ private theorem computableInPolyTime_copyChainEncodedAnchors :
     mapWith (id' (encIn := encProd encBits encUnary)) (snd encInput encBits)
       (range.comp (unary_add' hdepth (const 1)))
   exact flatMapWithInput (f := fun q word => (List.range (q.depth + 1)).map (word, ·))
-    (computableInPolyTime_copyChainClauseWords 2) hrows
+    computableInPolyTime_copyChainClauseWords hrows
 
 private theorem computableInPolyTime_copyChainAttachPolarities :
     ComputableInPolyTime (fun p => copyChainAttachPolarities p.1 p.2)
@@ -930,13 +924,10 @@ private theorem computableInPolyTime_copyChainOutputWord :
     ComputableInPolyTime (fun q : WrappedDeBruijnCopyChainClauseInput =>
       copyChainOutputWord (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length) q.output)
       encWrappedDeBruijnCopyChainClauseInput encBits := by
-  have hindex := binary_mod'
+  have hdecoded := bitsLow computableInPolyTime_copyChainClauseWidth
     (encWrappedDeBruijnCopyChainClauseInput_output_polyTime id')
-    (binary_two_pow.comp computableInPolyTime_copyChainClauseWidth)
-  have hdecoded := listGetD_binary (encA := encBits) []
-    (computableInPolyTime_copyChainClauseWords 0) hindex
   have hpadded := bitsCons (const false) (bitsAppend hdecoded (const [false]))
-  simpa only [copyChainOutputWord, Nat.add_zero, Function.comp_def] using hpadded
+  exact hpadded
 
 /-- Emit the full encoded clause list in native polynomial time from the unary input count,
 gate code, binary designated label and unary depth. -/
