@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 public import CslibFrontier.Foundations.Data.Matrix.Binary
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
@@ -80,8 +81,9 @@ word distinguishers producing explicit `PolynomiallyBounded` `ControlProfile` wi
   `Cslib.Crypto.LWE.Trapdoor.one_sub_le_advantage_genTrapTagOneWordDist`,
   `Cslib.Crypto.LWE.Trapdoor.exists_controlProfile_not_genTrap_controlWithin_of_zero`,
   `Cslib.Crypto.LWE.Trapdoor.not_computationallyIndistinguishable_genTrapWord_of_zero`: uniform
-  strict-PPT break against `genTrap ... 1` whenever `η = 0` or `mbar = 0` (with advantage bound
-  valid for `1 ≤ w κ`).
+  strict-PPT break against `genTrap ... 1` whenever `1 ≤ n κ` and `η κ = 0 ∨ mbar κ = 0` (covering
+  all `w κ`, nontrivial when `1 ≤ w κ`, with arbitrary `n, mbar, w, η` schedules on the
+  asymptotic trailing-bit break).
 * `Cslib.Crypto.LWE.Trapdoor.one_sub_le_advantage_binaryTrapdoorRangeDist`,
   `Cslib.Crypto.LWE.Trapdoor.not_mulBinaryTrapdoor_indistinguishableWithin_range`,
   `Cslib.Crypto.LWE.Trapdoor.one_sub_le_advantage_genTrapRangeDist`,
@@ -432,8 +434,8 @@ theorem computationallyIndistinguishable_mulBinaryTrapdoorWord {n mbar w : ℕ �
     fun _ _ => negligible_lhlBound hcount hmargin
 
 /-- Asymptotic uniform strict-PPT pseudorandomness recovery for `(Abar, Abar * R)` with
-centered-binomial trapdoors whenever `1 ≤ η κ` holds eventually and `w κ * n κ + 2 * κ ≤ mbar κ`
-eventually. -/
+centered-binomial trapdoors whenever `n κ * w κ` is polynomially bounded (`hcount`),
+`w κ * n κ + 2 * κ ≤ mbar κ` holds eventually (`hmargin`), and `1 ≤ η κ` holds eventually (`hη`). -/
 theorem computationallyIndistinguishable_mulSampleTrapdoorWord {n mbar w η : ℕ → ℕ}
     (hcount : PolynomiallyBounded fun κ => n κ * w κ)
     (hmargin : ∀ᶠ κ in atTop, w κ * n κ + 2 * κ ≤ mbar κ)
@@ -463,7 +465,7 @@ theorem computationallyIndistinguishable_genTrapWord {n mbar w η : ℕ → ℕ}
 
 end ConcreteBounds
 
-/-! ### Concrete sharpness and boundary refutation witnesses -/
+/-! ### Concrete lower-bound and boundary refutation witnesses -/
 
 section Refutations
 
@@ -496,25 +498,20 @@ private theorem genTrap_zero_mul_eq {n mbar w η : ℕ}
 private theorem not_computationallyIndistinguishable_of_one_sub_div_two_pow
     {w : ℕ → ℕ} {real ideal : ℕ → PMF (List Bool)}
     {D : Cslib.Crypto.Distinguisher} (hD : IsPPT encBool D)
-    {q k : ℕ} {b : ℝ≥0} (hb0 : 0 < b) (hb1 : b < 1)
-    (hpow : (q : ℝ≥0) / b ≤ (2 : ℝ≥0) ^ k)
+    {q k : ℕ} (hq : (q : ℝ≥0) < (2 : ℝ≥0) ^ k)
     (hfreq : ∃ᶠ κ in atTop,
       k ≤ w κ ∧
         (1 : ℝ≥0) - (q : ℝ≥0) / (2 : ℝ≥0) ^ w κ ≤
           Game.advantage (distinguishingGame (real κ) (D κ)) (distinguishingGame (ideal κ) (D κ))) :
     ¬ ComputationallyIndistinguishable real ideal := by
   intro hind
-  have hc : 0 < (1 : ℝ≥0) - b := tsub_pos_of_lt hb1
+  have hc : 0 < (1 : ℝ≥0) - (q : ℝ≥0) / (2 : ℝ≥0) ^ k :=
+    tsub_pos_of_lt ((div_lt_one (by positivity)).2 hq)
   refine not_negligible_of_frequently_ge hc.ne' (hfreq.mono fun κ ⟨hwk, hadv⟩ => ?_) (hind D hD)
   dsimp only
-  have hle : (q : ℝ≥0) / (2 : ℝ≥0) ^ w κ ≤ b := by
-    rw [div_le_iff₀ (by positivity)]
-    rw [div_le_iff₀ hb0] at hpow
-    have h2pow : (2 : ℝ≥0) ^ k ≤ (2 : ℝ≥0) ^ w κ :=
-      pow_le_pow_right₀ (by norm_num) hwk
-    calc (q : ℝ≥0) ≤ (2 : ℝ≥0) ^ k * b := hpow
-      _ ≤ (2 : ℝ≥0) ^ w κ * b := mul_le_mul_of_nonneg_right h2pow hb0.le
-      _ = b * (2 : ℝ≥0) ^ w κ := mul_comm _ _
+  have h2pow : (2 : ℝ≥0) ^ k ≤ (2 : ℝ≥0) ^ w κ := pow_le_pow_right₀ (by norm_num) hwk
+  have hle : (q : ℝ≥0) / (2 : ℝ≥0) ^ w κ ≤ (q : ℝ≥0) / (2 : ℝ≥0) ^ k :=
+    div_le_div_of_nonneg_left (by positivity) (by positivity) h2pow
   exact (tsub_le_tsub_left hle 1).trans hadv
 
 /-! #### 1. Zero-noise (`η = 0`) and zero-width (`mbar = 0`) collapse -/
@@ -609,115 +606,249 @@ theorem not_genTrap_indistinguishableWithin_of_zero {n mbar w η : ℕ → ℕ}
     (lt_of_lt_of_le hlt (one_sub_le_advantage_genTrapRightBlockDist hzero (H κ)))
 
 /-- Computable uniform strict-PPT word distinguisher for `genTrap ... 1` (effective for
-`1 ≤ w κ`; at `w κ = 0`, `binaryEntry 0 0 word 0 (mbar κ) == 1` returns `false`): tests whether
-entry `(0, mbar κ)` (`(H * G - Abar * R) 0 (0, 0)`) equals `1` modulo `2 ^ w κ`. -/
-def genTrapTagOneWordDist (mbar w : ℕ → ℕ) : Cslib.Crypto.Distinguisher :=
-  fun κ word => pure (decide (Cslib.Matrix.binaryEntry 0 (w κ) word 0 (mbar κ) == 1))
+`1 ≤ w κ`; at `w κ = 0`, `binaryEntry 0 0 word.reverse 0 0 == 1` returns `false`): tests whether
+the reversed trailing `w κ`-bit entry encodes `1` (the reverse of `false ^ (w κ - 1) ++ [true]`,
+matching `2 ^ (w κ - 1)` modulo `2 ^ w κ` at the final matrix entry without depending on `mbar`). -/
+def genTrapTagOneWordDist (w : ℕ → ℕ) : Cslib.Crypto.Distinguisher :=
+  fun κ word => pure (Cslib.Matrix.binaryEntry 0 (w κ) word.reverse 0 0 == 1)
 
-/-- `genTrapTagOneWordDist` is uniform strict PPT whenever `mbar` and `w` are unary
-polynomial-time computable. -/
-theorem isPPT_genTrapTagOneWordDist {mbar w : ℕ → ℕ}
-    (hmbar : ComputableInPolyTime mbar encUnary encUnary)
+/-- `genTrapTagOneWordDist w` is uniform strict PPT whenever `w` is unary polynomial-time
+computable (`hw`). -/
+theorem isPPT_genTrapTagOneWordDist {w : ℕ → ℕ}
     (hw : ComputableInPolyTime w encUnary encUnary) :
-    IsPPT encBool (genTrapTagOneWordDist mbar w) := by
+    IsPPT encBool (genTrapTagOneWordDist w) := by
+  have hrev : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.reverse)
+      (encProd encUnary encBits) encBits :=
+    ComputableInPolyTime.bitsReverse.comp (by fun_prop)
   have : ComputableInPolyTime (fun p : ℕ × List Bool =>
-      Cslib.Matrix.binaryEntry 0 (w p.1) p.2 0 (mbar p.1))
+      Cslib.Matrix.binaryEntry 0 (w p.1) p.2.reverse 0 0)
       (encProd encUnary encBits) encNat :=
-    ComputableInPolyTime.matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop)
+    ComputableInPolyTime.matrixBinaryEntry (by fun_prop) (by fun_prop) hrev
       (by fun_prop) (by fun_prop)
   realize_ppt [genTrapTagOneWordDist]
-
-private theorem binaryEntry_zero_row (cols w : ℕ) (word : List Bool) (j : ℕ) :
-    Cslib.Matrix.binaryEntry cols w word 0 j = Cslib.Matrix.binaryEntry 0 w word 0 j := by
-  simp [Cslib.Matrix.binaryEntry]
 
 private theorem zmod_eq_nat_iff_lt {m u k : ℕ} (hu : u < m) :
     (u : ZMod m) = (k : ZMod m) ↔ u = k % m := by
   rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt hu]
 
+private theorem binaryValue_cons_replicate_false (k : ℕ) :
+    Cslib.BitString.binaryValue (true :: List.replicate k false) = 2 ^ k := by
+  have hfold (n a : ℕ) :
+      (List.replicate n false).foldl (fun value bit => 2 * value + bit.toNat) a = 2 ^ n * a := by
+    induction n generalizing a with
+    | zero => simp
+    | succ n ih =>
+      simp only [List.replicate_succ, List.foldl_cons, Bool.toNat_false, add_zero, ih]
+      ring
+  simp [Cslib.BitString.binaryValue, List.foldl_cons, hfold]
+
+private theorem foldr_bit_true_cons_replicate_false (k : ℕ) :
+    (true :: List.replicate k false).foldr Nat.bit 0 = 1 := by
+  have hfold (n : ℕ) : (List.replicate n false).foldr Nat.bit 0 = 0 := by
+    induction n with
+    | zero => rfl
+    | succ n ih => simp [List.replicate_succ, ih, Nat.bit]
+  simp [List.foldr_cons, hfold, Nat.bit]
+
+private theorem binaryEntry_zero_foldr_eq {w : ℕ} {u : List Bool} (hw : w ≤ u.length) :
+    Cslib.Matrix.binaryEntry 0 w u 0 0 = (u.take w).foldr Nat.bit 0 := by
+  simp [Cslib.Matrix.binaryEntry, Cslib.BitString.listRow, List.take_append_of_le_length hw]
+
+private theorem genTrap_lastBlock_reverse_eq {n mbar w η : ℕ} (hn : 1 ≤ n) (hw : 1 ≤ w)
+    (hzero : η = 0 ∨ mbar = 0) (Abar : _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+    (R : _root_.Matrix (Fin mbar) (Fin n × Fin w) ℤ) (hR : ∀ j p, (R j p).natAbs ≤ η) :
+    let cols := mbar + n * w
+    let word := trapdoorPublicWord (taggedMatrix w Abar R 1)
+    let k := (n * cols - 1) * w
+    word.length = k + w ∧
+      (word.drop k).reverse = true :: List.replicate (w - 1) false := by
+  intro cols word k
+  have hcols : 1 ≤ cols := Nat.le_add_left_of_le (Nat.mul_pos hn hw)
+  have hmul_pos : 1 ≤ n * cols := Nat.mul_pos hn hcols
+  have hlen : word.length = n * cols * w := length_trapdoorPublicWord _
+  have hk_add : k + w = n * cols * w := by
+    dsimp [k]
+    rw [← Nat.add_one_mul (n * cols - 1) w, Nat.sub_add_cancel hmul_pos]
+  have hlen_kw : word.length = k + w := hlen.trans hk_add.symm
+  refine ⟨hlen_kw, ?_⟩
+  have hdrop_len : (word.drop k).length = w := by
+    rw [List.length_drop, hlen_kw]
+    omega
+  have hrev_len : (word.drop k).reverse.length = w := by
+    rw [List.length_reverse, hdrop_len]
+  have hidx : (n - 1) * cols + (cols - 1) = n * cols - 1 := by
+    rw [← Nat.add_sub_assoc hcols, ← Nat.add_one_mul (n - 1) cols, Nat.sub_add_cancel hn]
+  have hentry : Cslib.Matrix.binaryEntry cols w word (n - 1) (cols - 1) =
+      (word.drop k).foldr Nat.bit 0 := by
+    rw [Cslib.Matrix.binaryEntry, hidx, Cslib.BitString.listRow]
+    rw [show (n * cols - 1) * w = k from rfl, List.take_append_of_le_length hdrop_len.ge,
+      List.take_of_length_le hdrop_len.le]
+  have hcol_eq : mbar + ((w - 1) + w * (n - 1)) = cols - 1 := by
+    have h1 : (w - 1) + w * (n - 1) = n * w - 1 := by
+      rw [Nat.add_comm (w - 1), ← Nat.add_sub_assoc hw, ← Nat.mul_add_one,
+        Nat.sub_add_cancel hn, Nat.mul_comm]
+    dsimp [cols]
+    rw [h1, Nat.add_sub_assoc (Nat.mul_pos hn hw)]
+  have hinr := binaryEntry_trapdoorPublicWord_inr (taggedMatrix w Abar R 1)
+    ⟨n - 1, Nat.sub_lt hn Nat.one_pos⟩ ⟨n - 1, Nat.sub_lt hn Nat.one_pos⟩
+    ⟨w - 1, Nat.sub_lt hw Nat.one_pos⟩
+  have hmul := genTrap_zero_mul_eq hzero Abar R hR
+  have hpow_lt : 2 ^ (w - 1) < 2 ^ w :=
+    pow_lt_pow_right₀ (by norm_num) (Nat.sub_lt hw Nat.one_pos)
+  have hentry_val : (word.drop k).foldr Nat.bit 0 = 2 ^ (w - 1) := by
+    rw [← hentry]
+    have hz : (Cslib.Matrix.binaryEntry cols w word (n - 1) (cols - 1) : ZMod (2 ^ w)) =
+        ((2 ^ (w - 1) : ℕ) : ZMod (2 ^ w)) := by
+      have hinr' : (Cslib.Matrix.binaryEntry cols w word (n - 1) (cols - 1) : ZMod (2 ^ w)) =
+          taggedMatrix w Abar R 1 ⟨n - 1, Nat.sub_lt hn Nat.one_pos⟩
+            (Sum.inr (⟨n - 1, Nat.sub_lt hn Nat.one_pos⟩,
+              ⟨w - 1, Nat.sub_lt hw Nat.one_pos⟩)) := by
+        simpa [cols, word, hcol_eq] using hinr
+      rw [hinr']
+      simp [taggedMatrix, taggedRightBlock, hmul, gadgetMatrix]
+    exact ((zmod_eq_nat_iff_lt (Cslib.Matrix.binaryEntry_lt _ _ _ _ _)).mp hz).trans
+      (Nat.mod_eq_of_lt hpow_lt)
+  have hbin : Cslib.BitString.binaryValue (word.drop k).reverse =
+      Cslib.BitString.binaryValue (true :: List.replicate (w - 1) false) := by
+    rw [binaryValue_cons_replicate_false, ← hentry_val]
+    simp [Cslib.BitString.binaryValue, List.foldl_reverse, ← Nat.bit_val]
+  exact Cslib.BitString.binaryValue_injective_of_length_eq
+    (by simp [hrev_len, Nat.sub_add_cancel hw]) hbin
+
 private theorem genTrapTagOneWordDist_uniform_le {n mbar w : ℕ → ℕ} (κ : ℕ)
     (hn0 : 0 < n κ) (hw0 : 0 < w κ) :
     Game.succProbability
         (distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
-          (genTrapTagOneWordDist mbar w κ)) ≤
+          (genTrapTagOneWordDist w κ)) ≤
       ((2 : ℝ≥0) ^ w κ)⁻¹ := by
   have : Fact (1 < 2 ^ w κ) := ⟨one_lt_pow₀ (by norm_num) hw0.ne'⟩
-  let i0 : Fin (n κ) := ⟨0, hn0⟩
-  let j0 : Fin (mbar κ + n κ * w κ) := ⟨mbar κ, Nat.lt_add_of_pos_right (Nat.mul_pos hn0 hw0)⟩
-  have hm : (PMF.uniformOfFintype (_root_.Matrix (Fin (n κ)) (Fin (mbar κ + n κ * w κ))
-      (ZMod (2 ^ w κ)))).map (fun M => M i0 j0) = PMF.uniformOfFintype (ZMod (2 ^ w κ)) := by
-    change PMF.map ((fun r : Fin (mbar κ + n κ * w κ) → ZMod (2 ^ w κ) => r j0) ∘
-      (fun f : Fin (n κ) → Fin (mbar κ + n κ * w κ) → ZMod (2 ^ w κ) => f i0))
-      (PMF.uniformOfFintype (Fin (n κ) → _)) = _
-    rw [← PMF.map_comp, PMF.uniformOfFintype_pi_map_eval i0, PMF.uniformOfFintype_pi_map_eval j0]
-  rw [← ENNReal.coe_le_coe, distinguishingGame_eq_bind, Game.coe_succProbability_ennreal,
-    ← map_toBinary_matrix_uniform]
-  change ((PMF.bind (PMF.map Cslib.Matrix.toBinary _) _ : Game) true : ℝ≥0∞) ≤ _
-  rw [PMF.bind_map]
-  dsimp only [Function.comp_def]
-  rw [show ((PMF.uniformOfFintype _).bind fun M =>
-      ProbComp.eval (genTrapTagOneWordDist mbar w κ (Cslib.Matrix.toBinary M))) =
-      (PMF.uniformOfFintype (ZMod (2 ^ w κ))).bind fun x => PMF.pure (decide (x = 1)) from by
-    rw [← hm, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun M => congrArg PMF.pure (decide_eq_decide.mpr ?_))
-    have hbin := Cslib.Matrix.binaryEntry_toBinary M i0 j0
-    have h := (zmod_eq_nat_iff_lt (m := 2 ^ w κ) (k := 1) (Cslib.Matrix.binaryEntry_lt
-      (mbar κ + n κ * w κ) (w κ) (Cslib.Matrix.toBinary M) 0 (mbar κ))).symm
-    simp only [Nat.mod_eq_of_lt (Fact.out : 1 < 2 ^ w κ), Nat.cast_one] at h
-    simp only [i0, j0] at hbin
-    rw [binaryEntry_zero_row (mbar κ + n κ * w κ)] at hbin h
-    simp only [beq_iff_eq]
-    rw [h, hbin],
-    PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
-  push_cast
-  exact le_rfl
+  let L := n κ * (mbar κ + n κ * w κ) * w κ
+  have hwL : w κ ≤ L := by
+    have hmul : 1 ≤ n κ * (mbar κ + n κ * w κ) :=
+      Nat.mul_pos hn0 (Nat.add_pos_right _ (Nat.mul_pos hn0 hw0))
+    simpa [L, one_mul] using Nat.mul_le_mul_right (w κ) hmul
+  have bind_congr_support {α β : Type} (p : PMF α) (f g : α → PMF β)
+      (h : ∀ x ∈ p.support, f x = g x) : p.bind f = p.bind g := by
+    ext y
+    simp only [PMF.bind_apply]
+    refine tsum_congr fun x => ?_
+    by_cases hx : x ∈ p.support
+    · rw [h x hx]
+    · simp [show p x = 0 from not_not.mp hx]
+  have hrev : (BitString.uniformList L).map List.reverse = BitString.uniformList L :=
+    BitString.uniformList_map_of_bijective List.reverse List.reverse_involutive.bijective
+      (fun _ => by simp) L
+  have hlaw :
+      distinguishingGame (BitString.uniformList L) (genTrapTagOneWordDist w κ) =
+        (BitString.uniformList (w κ)).bind fun s =>
+          PMF.pure (decide (s = (Cslib.BitString.binaryWord (w κ) 1).reverse)) := by
+    rw [distinguishingGame_eq_bind]
+    change (BitString.uniformList L).bind
+      (fun word => ProbComp.eval (genTrapTagOneWordDist w κ word)) = _
+    have h1 :
+        (BitString.uniformList L).bind
+            (fun word => ProbComp.eval (genTrapTagOneWordDist w κ word)) =
+          (BitString.uniformList L).bind fun u =>
+            PMF.pure (Cslib.Matrix.binaryEntry 0 (w κ) u 0 0 == 1) := by
+      conv_rhs => rw [← hrev]
+      rw [PMF.bind_map]
+      rfl
+    have h2 :
+        (BitString.uniformList L).bind (fun u =>
+            PMF.pure (Cslib.Matrix.binaryEntry 0 (w κ) u 0 0 == 1)) =
+          (BitString.uniformList L).bind fun u =>
+            PMF.pure (decide ((u.take (w κ)).foldr Nat.bit 0 = 1)) := by
+      refine bind_congr_support _ _ _ fun u hu => ?_
+      have hlen : u.length = L := BitString.length_of_mem_support_uniformList hu
+      rw [binaryEntry_zero_foldr_eq (hlen ▸ hwL)]
+      exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simp))
+    have h3 :
+        (BitString.uniformList L).bind (fun u =>
+            PMF.pure (decide ((u.take (w κ)).foldr Nat.bit 0 = 1))) =
+          (BitString.uniformList (w κ)).bind fun s =>
+            PMF.pure (decide (s.foldr Nat.bit 0 = 1)) := by
+      rw [← BitString.uniformList_take hwL, PMF.bind_map]
+      rfl
+    rw [h1, h2, h3]
+    refine bind_congr_support _ _ _ fun s hs => ?_
+    have hslen : s.length = w κ := BitString.length_of_mem_support_uniformList hs
+    have hblen : (Cslib.BitString.binaryWord (w κ) 1).length = w κ :=
+      Cslib.BitString.length_binaryWord (Fact.out : 1 < 2 ^ w κ)
+    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
+    have hval : s.foldr Nat.bit 0 = Cslib.BitString.binaryValue s.reverse := by
+      simp [Cslib.BitString.binaryValue, List.foldl_reverse, ← Nat.bit_val]
+    rw [hval]
+    constructor
+    · intro h
+      have hinj := Cslib.BitString.binaryValue_injective_of_length_eq
+        (u := s.reverse) (v := Cslib.BitString.binaryWord (w κ) 1)
+        (by rw [List.length_reverse, hslen, hblen])
+        (by rw [h, Cslib.BitString.binaryValue_binaryWord])
+      rw [← hinj, List.reverse_reverse]
+    · intro h
+      rw [h, List.reverse_reverse, Cslib.BitString.binaryValue_binaryWord]
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, hlaw,
+    PMF.bind_pure_decide_eq_apply_true', BitString.uniformList_apply]
+  have hrlen : (Cslib.BitString.binaryWord (w κ) 1).reverse.length = w κ := by
+    rw [List.length_reverse]
+    exact Cslib.BitString.length_binaryWord (Fact.out : 1 < 2 ^ w κ)
+  simp [hrlen]
 
-/-- Explicit `1 - (2 ^ w κ)⁻¹` distinguishing advantage lower bound for `genTrapTagOneWordDist`
-against `genTrap (n κ) (mbar κ) (w κ) (η κ) 1` when `η κ = 0 ∨ mbar κ = 0` and `1 ≤ n κ` (with
-bound trivial `0` at `w κ = 0`). -/
+/-- Explicit `1 - (2 ^ w κ)⁻¹` distinguishing advantage lower bound for `genTrapTagOneWordDist w`
+against `genTrap (n κ) (mbar κ) (w κ) (η κ) 1` when `η κ = 0 ∨ mbar κ = 0` and `1 ≤ n κ` (bound
+holds for all `w κ`, trivial `0` at `w κ = 0`). -/
 theorem one_sub_le_advantage_genTrapTagOneWordDist {n mbar w η : ℕ → ℕ} (κ : ℕ)
     (hn : 1 ≤ n κ) (hzero : η κ = 0 ∨ mbar κ = 0) :
     (1 : ℝ≥0) - ((2 : ℝ≥0) ^ w κ)⁻¹ ≤
       Game.advantage
         (distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
-          (genTrapTagOneWordDist mbar w κ))
+          (genTrapTagOneWordDist w κ))
         (distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
-          (genTrapTagOneWordDist mbar w κ)) := by
+          (genTrapTagOneWordDist w κ)) := by
   rcases Nat.eq_zero_or_pos (w κ) with hw0 | hw
   · simp [hw0]
-  · have : Fact (1 < 2 ^ w κ) := ⟨one_lt_pow₀ (by norm_num) hw.ne'⟩
-    have hreal : Game.succProbability
+  · have hreal : Game.succProbability
         (distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
-          (genTrapTagOneWordDist mbar w κ)) = 1 := by
+          (genTrapTagOneWordDist w κ)) = 1 := by
       refine Game.succProbability_eq_one_iff.mpr ?_
       rw [distinguishingGame_eq_bind]
       refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
       rw [genTrapPublicWordLaw, PMF.mem_support_map_iff] at hword
       rcases hword with ⟨out, hout, rfl⟩
       obtain ⟨Abar, R, hR, hEq⟩ := mem_genTrap_support hout
-      have hentry := binaryEntry_trapdoorPublicWord_inr
-        (taggedMatrix (w κ) Abar R 1) ⟨0, hn⟩ ⟨0, hn⟩ ⟨0, hw⟩
-      have htag : taggedMatrix (w κ) Abar R 1 ⟨0, hn⟩ (Sum.inr (⟨0, hn⟩, ⟨0, hw⟩)) = 1 := by
-        simp [taggedMatrix, taggedRightBlock, genTrap_zero_mul_eq hzero Abar R hR]
-      simp only [mul_zero, add_zero, htag] at hentry
-      have hval : Cslib.Matrix.binaryEntry 0 (w κ)
-          (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)) 0 (mbar κ) = 1 := by
-        rw [← binaryEntry_zero_row (mbar κ + n κ * w κ),
-          ← Nat.mod_eq_of_lt (Fact.out : 1 < 2 ^ w κ)]
-        exact (zmod_eq_nat_iff_lt (Cslib.Matrix.binaryEntry_lt _ _ _ 0 (mbar κ))).mp
-          (by simpa [Nat.cast_one] using hentry)
-      simp [genTrapTagOneWordDist, hEq, hval]
+      obtain ⟨hlen, hlast⟩ := genTrap_lastBlock_reverse_eq hn hw hzero Abar R hR
+      let cols := mbar κ + n κ * w κ
+      let k := (n κ * cols - 1) * w κ
+      have htake_rev :
+          (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).reverse.take (w κ) =
+            true :: List.replicate (w κ - 1) false := by
+        have hlen' : ((trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).drop k).reverse.length =
+            w κ := by
+          rw [hlast]
+          simp [Nat.sub_add_cancel hw]
+        have hsplit : trapdoorPublicWord (taggedMatrix (w κ) Abar R 1) =
+            (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).take k ++
+              (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).drop k :=
+          (List.take_append_drop k _).symm
+        conv_lhs => rw [hsplit, List.reverse_append, List.take_append_of_le_length hlen'.ge]
+        rw [List.take_of_length_le hlen'.le, hlast]
+      have hbin : Cslib.Matrix.binaryEntry 0 (w κ)
+          (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).reverse 0 0 = 1 := by
+        rw [binaryEntry_zero_foldr_eq
+            (by rw [List.length_reverse, hlen]; exact Nat.le_add_left _ _),
+          htake_rev, foldr_bit_true_cons_replicate_false]
+      simp [genTrapTagOneWordDist, hEq, hbin]
     exact Game.tsub_le_advantage_of_le hreal.ge (genTrapTagOneWordDist_uniform_le κ hn hw)
 
 /-- Concrete finite-control (`WithinDistinguisherControl`) refutation against `genTrap ... 1`:
-there exists a single polynomially bounded `ControlProfile` `B` refuting any concrete bound
-strictly below `1 - (2 ^ w κ)⁻¹` at any `κ` where `1 ≤ n κ` and `η κ = 0 ∨ mbar κ = 0`
-(even when `w κ * n κ + 2 * κ ≤ mbar κ` holds). -/
-theorem exists_controlProfile_not_genTrap_controlWithin_of_zero {n mbar w η : ℕ → ℕ}
-    (hmbar : ComputableInPolyTime mbar encUnary encUnary)
+whenever `w` is unary polynomial-time computable (`hw`), there exists a single polynomially
+bounded `ControlProfile` `B` (independent of `n`, `mbar`, `η`, `ε`, and `κ`) refuting any
+concrete bound strictly below `1 - (2 ^ w κ)⁻¹` at any `κ` where `1 ≤ n κ` and
+`η κ = 0 ∨ mbar κ = 0` (even when `w κ * n κ + 2 * κ ≤ mbar κ` holds). -/
+theorem exists_controlProfile_not_genTrap_controlWithin_of_zero {w : ℕ → ℕ}
     (hw : ComputableInPolyTime w encUnary encUnary) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ),
+      ∀ {n mbar η : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ),
         1 ≤ n κ → (η κ = 0 ∨ mbar κ = 0) → ε κ B < 1 - ((2 : ℝ≥0) ^ w κ)⁻¹ →
         ¬ Game.IndistinguishableWithin
             (fun (D : Cslib.Crypto.Distinguisher) k =>
@@ -727,26 +858,80 @@ theorem exists_controlProfile_not_genTrap_controlWithin_of_zero {n mbar w η : �
                 (D k))
             WithinDistinguisherControl ε := by
   obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_genTrapTagOneWordDist hmbar hw)
-  exact ⟨B, hBpoly, fun κ hnk hzero hlt => Game.IndistinguishableWithin.not_of_lt κ B _
+    (isPPT_genTrapTagOneWordDist hw)
+  exact ⟨B, hBpoly, fun {n mbar η ε} κ hnk hzero hlt => Game.IndistinguishableWithin.not_of_lt κ B _
     (hB κ) (lt_of_lt_of_le hlt (one_sub_le_advantage_genTrapTagOneWordDist κ hnk hzero))⟩
 
+private def genTrapLastBitDist : Cslib.Crypto.Distinguisher :=
+  fun _ word => pure (word.reverse.getD 0 false)
+
+private theorem isPPT_genTrapLastBitDist : IsPPT encBool genTrapLastBitDist := by
+  have hbit : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.reverse.getD 0 false)
+      (encProd encUnary encBits) encBool :=
+    ComputableInPolyTime.bitsGetDWithInput (ComputableInPolyTime.bitsReverse.comp (by fun_prop))
+      (ComputableInPolyTime.const 0) false
+  realize_ppt [genTrapLastBitDist]
+
 /-- Asymptotic uniform strict-PPT refutation of `genTrap ... 1` pseudorandomness whenever
-`η κ = 0 ∨ mbar κ = 0` holds infinitely often alongside `1 ≤ n κ` and `1 ≤ w κ`. -/
+`η κ = 0 ∨ mbar κ = 0` holds infinitely often alongside `1 ≤ n κ` and `1 ≤ w κ` (holding for
+arbitrary `n, mbar, w, η` schedules with no computability hypotheses). -/
 theorem not_computationallyIndistinguishable_genTrapWord_of_zero {n mbar w η : ℕ → ℕ}
-    (hmbar : ComputableInPolyTime mbar encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
     (hfreq : ∃ᶠ κ in atTop, 1 ≤ n κ ∧ 1 ≤ w κ ∧ (η κ = 0 ∨ mbar κ = 0)) :
     ¬ ComputationallyIndistinguishable
         (fun κ => genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
-        (fun κ => BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ)) :=
-  not_computationallyIndistinguishable_of_one_sub_div_two_pow
-    (isPPT_genTrapTagOneWordDist hmbar hw) (q := 1) (k := 1) (b := 1 / 2)
-    (by norm_num) (by norm_num) (by norm_num) (hfreq.mono fun κ ⟨hnk, hwk, hzero⟩ => ⟨hwk, by
-      simpa only [Nat.cast_one, one_div] using
-        one_sub_le_advantage_genTrapTagOneWordDist κ hnk hzero⟩)
+        (fun κ => BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ)) := by
+  intro hind
+  refine not_negligible_of_frequently_ge (c := (2 : ℝ≥0)⁻¹) (by norm_num)
+    (hfreq.mono fun κ ⟨hnk, hwk, hzero⟩ => ?_) (hind genTrapLastBitDist isPPT_genTrapLastBitDist)
+  dsimp only
+  have hreal : Game.succProbability
+      (distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
+        (genTrapLastBitDist κ)) = 1 := by
+    refine Game.succProbability_eq_one_iff.mpr ?_
+    rw [distinguishingGame_eq_bind]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun word hword => ?_
+    rw [genTrapPublicWordLaw, PMF.mem_support_map_iff] at hword
+    rcases hword with ⟨out, hout, rfl⟩
+    obtain ⟨Abar, R, hR, hEq⟩ := mem_genTrap_support hout
+    obtain ⟨_, hlast⟩ := genTrap_lastBlock_reverse_eq hnk hwk hzero Abar R hR
+    let k := (n κ * (mbar κ + n κ * w κ) - 1) * w κ
+    have hsplit : trapdoorPublicWord (taggedMatrix (w κ) Abar R 1) =
+        (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).take k ++
+          (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).drop k :=
+      (List.take_append_drop k _).symm
+    have hhead :
+        (trapdoorPublicWord (taggedMatrix (w κ) Abar R 1)).reverse.getD 0 false = true := by
+      conv_lhs => rw [hsplit, List.reverse_append, hlast]
+      simp
+    dsimp [genTrapLastBitDist]
+    rw [hEq, hhead]
+  have hrand : distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
+      (genTrapLastBitDist κ) = PMF.uniformOfFintype Bool := by
+    let L := n κ * (mbar κ + n κ * w κ) * w κ
+    have hpos : 1 ≤ L :=
+      Nat.mul_pos (Nat.mul_pos hnk (Nat.add_pos_right _ (Nat.mul_pos hnk hwk))) hwk
+    rw [distinguishingGame_eq_bind]
+    change (BitString.uniformList L).bind
+      (fun word => ProbComp.eval (genTrapLastBitDist κ word)) = _
+    rw [show L = (L - 1) + 1 by omega, BitString.uniformList_snoc, PMF.bind_bind]
+    simp only [PMF.bind_map, Function.comp_def, genTrapLastBitDist, ProbComp.eval_pure,
+      List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
+      List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some, PMF.bind_pure,
+      PMF.bind_const]
+  have hadv : (2 : ℝ≥0)⁻¹ ≤ Game.advantage
+      (distinguishingGame (genTrapPublicWordLaw (n κ) (mbar κ) (w κ) (η κ) 1)
+        (genTrapLastBitDist κ))
+      (distinguishingGame (BitString.uniformList (n κ * (mbar κ + n κ * w κ) * w κ))
+        (genTrapLastBitDist κ)) := by
+    rw [hrand]
+    have hs2 : Game.succProbability (PMF.uniformOfFintype Bool) ≤ (2 : ℝ≥0)⁻¹ := by
+      rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, PMF.uniformOfFintype_apply]
+      norm_num
+    have hle := Game.tsub_le_advantage_of_le hreal.ge hs2
+    rwa [show (1 : ℝ≥0) - (2 : ℝ≥0)⁻¹ = (2 : ℝ≥0)⁻¹ from tsub_eq_of_eq_add (by norm_num)] at hle
+  exact hadv
 
-/-! #### 2. Parameterized column-range sharpness breaks (`mbar < w * n` and small-`mbar`) -/
+/-! #### 2. Parameterized column-range lower bounds (`mbar < w * n` and small-`mbar`) -/
 
 /-- Unbounded column-`(0, 0)` range distinguisher for `(Abar, Abar * R)` with binary trapdoors:
 checks whether column `(0, 0)` of the right block lies in `{ Abar *ᵥ b | b : Fin mbar → Bool }`. -/
@@ -993,40 +1178,59 @@ theorem not_genTrap_indistinguishableWithin_range {n mbar w η : ℕ → ℕ}
 
 /-! #### 3. Uniform strict-PPT small-`mbar` (`n = 1, mbar = 1`) refutations -/
 
-private theorem computableInPolyTime_twoColEntry {w : ℕ → ℕ}
-    (hw : ComputableInPolyTime w encUnary encUnary) (col : ℕ) :
+private theorem sqrt_one_col_length (w : ℕ) : (1 * (1 + 1 * w) * w).sqrt = w := by
+  have hmul : 1 * (1 + 1 * w) * w = w * w + w := by ring
+  rw [hmul]
+  have hle : w ≤ (w * w + w).sqrt := Nat.le_sqrt.mpr (Nat.le_add_right _ _)
+  have hlt : (w * w + w).sqrt < w + 1 := Nat.sqrt_lt.mpr (by
+    calc
+      w * w + w < w * w + w + w + 1 := by omega
+      _ = (w + 1) * (w + 1) := by ring)
+  omega
+
+private theorem computableInPolyTime_wordSqrt :
+    ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length.sqrt)
+      (encProd encUnary encBits) encUnary :=
+  ComputableInPolyTime.unary_sqrt.comp (ComputableInPolyTime.length_bits_comp (by fun_prop))
+
+private theorem computableInPolyTime_twoColEntry (col : ℕ) :
     ComputableInPolyTime
-      (fun p : ℕ × List Bool => Cslib.Matrix.binaryEntry (1 + w p.1) (w p.1) p.2 0 col)
+      (fun p : ℕ × List Bool =>
+        let w := p.2.length.sqrt
+        Cslib.Matrix.binaryEntry (1 + w) w p.2 0 col)
       (encProd encUnary encBits) encNat :=
+  have hw := computableInPolyTime_wordSqrt
   ComputableInPolyTime.matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop) (by fun_prop)
 
 /-- Computable uniform strict-PPT word distinguisher for binary trapdoors with `n = 1, mbar = 1`
-(effective for `1 ≤ w κ`): tests whether entry `(0, 1)` equals `0` or entry `(0, 0)` modulo
-`2 ^ w κ`. -/
-def binaryTrapdoorFixedRangeDist (w : ℕ → ℕ) : Cslib.Crypto.Distinguisher :=
-  fun κ word =>
-    let a := Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0
-    let u := Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1
+(effective for `1 ≤ w κ`, recovering `w = word.length.sqrt` from the word length): tests whether
+entry `(0, 1)` equals `0` or entry `(0, 0)` modulo `2 ^ w`. -/
+def binaryTrapdoorFixedRangeDist : Cslib.Crypto.Distinguisher :=
+  fun _ word =>
+    let w := word.length.sqrt
+    let a := Cslib.Matrix.binaryEntry (1 + w) w word 0 0
+    let u := Cslib.Matrix.binaryEntry (1 + w) w word 0 1
     pure (decide (u = 0 ∨ u = a))
 
-/-- `binaryTrapdoorFixedRangeDist w` is uniform strict PPT whenever `w` is unary polynomial-time
-computable. -/
-theorem isPPT_binaryTrapdoorFixedRangeDist {w : ℕ → ℕ}
-    (hw : ComputableInPolyTime w encUnary encUnary) :
-    IsPPT encBool (binaryTrapdoorFixedRangeDist w) := by
-  have h0 := computableInPolyTime_twoColEntry hw 0
-  have h1 := computableInPolyTime_twoColEntry hw 1
+/-- `binaryTrapdoorFixedRangeDist` is uniform strict PPT. -/
+theorem isPPT_binaryTrapdoorFixedRangeDist :
+    IsPPT encBool binaryTrapdoorFixedRangeDist := by
+  have h0 := computableInPolyTime_twoColEntry 0
+  have h1 := computableInPolyTime_twoColEntry 1
   realize_ppt [binaryTrapdoorFixedRangeDist]
 
 private theorem binaryTrapdoorFixedRangeDist_pullback {w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ)
     (pair : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ w κ)) ×
       _root_.Matrix (Fin 1) (Fin 1 × Fin (w κ)) (ZMod (2 ^ w κ))) :
     ProbComp.eval
-        (binaryTrapdoorFixedRangeDist w κ
+        (binaryTrapdoorFixedRangeDist κ
           (trapdoorPublicWord (_root_.Matrix.fromCols pair.1 pair.2))) =
       binaryTrapdoorRangeDist 1 1 (w κ) Nat.one_pos hw pair := by
   let M := _root_.Matrix.fromCols pair.1 pair.2
+  have hsqrt : (trapdoorPublicWord M).length.sqrt = w κ := by
+    rw [length_trapdoorPublicWord]
+    exact sqrt_one_col_length (w κ)
   have h0 := binaryEntry_trapdoorPublicWord_inl M 0 0
   have h1 := binaryEntry_trapdoorPublicWord_inr M 0 0 ⟨0, hw⟩
   simp only [M, Nat.one_mul, Fin.val_zero, mul_zero, add_zero, _root_.Matrix.fromCols_apply_inl,
@@ -1035,6 +1239,7 @@ private theorem binaryTrapdoorFixedRangeDist_pullback {w : ℕ → ℕ} (κ : �
   have hlt1 := Cslib.Matrix.binaryEntry_lt (1 + w κ) (w κ) (trapdoorPublicWord M) 0 1
   have hmod0 : (0 : ℕ) % 2 ^ w κ = 0 := Nat.zero_mod _
   dsimp only [binaryTrapdoorFixedRangeDist, binaryTrapdoorRangeDist, ProbComp.eval_pure]
+  rw [hsqrt]
   refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
   constructor
   · rintro (hu0 | hua)
@@ -1069,16 +1274,16 @@ private theorem binaryTrapdoorFixedRangeDist_pullback {w : ℕ → ℕ} (κ : �
         (by rw [h1, h0]; exact hb0)
 
 /-- Explicit `1 - 2 / 2 ^ w κ` distinguishing advantage lower bound for
-`binaryTrapdoorFixedRangeDist w` at `(n, mbar) = (1, 1)` (in general a strict lower bound due to
-collisions when `Abar = 0`; trivial `0` when `w κ = 0`). -/
+`binaryTrapdoorFixedRangeDist` at `(n, mbar) = (1, 1)` (in general a strict lower bound due to
+collisions when `Abar = 0`; trivial `0` when `w κ ≤ 1`). -/
 theorem one_sub_le_advantage_binaryTrapdoorFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) :
     (1 : ℝ≥0) - 2 / (2 : ℝ≥0) ^ w κ ≤
       Game.advantage
         (distinguishingGame
           (mulTrapdoorWordLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ)))
-          (binaryTrapdoorFixedRangeDist w κ))
+          (binaryTrapdoorFixedRangeDist κ))
         (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
-          (binaryTrapdoorFixedRangeDist w κ)) := by
+          (binaryTrapdoorFixedRangeDist κ)) := by
   rcases Nat.eq_zero_or_pos (w κ) with hw0 | hw
   · have hzero : (1 : ℝ≥0) - 2 / (2 : ℝ≥0) ^ w κ = 0 := by
       rw [hw0, pow_zero, div_one]
@@ -1088,7 +1293,7 @@ theorem one_sub_le_advantage_binaryTrapdoorFixedRangeDist {w : ℕ → ℕ} (κ 
   · have hreal :
         distinguishingGame
             (mulTrapdoorWordLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ)))
-            (binaryTrapdoorFixedRangeDist w κ) =
+            (binaryTrapdoorFixedRangeDist κ) =
           (mulTrapdoorLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ))).bind
             (binaryTrapdoorRangeDist 1 1 (w κ) Nat.one_pos hw) := by
       rw [distinguishingGame_eq_bind, mulTrapdoorWordLaw]
@@ -1097,7 +1302,7 @@ theorem one_sub_le_advantage_binaryTrapdoorFixedRangeDist {w : ℕ → ℕ} (κ 
       exact congrArg (PMF.bind _) (funext (binaryTrapdoorFixedRangeDist_pullback κ hw))
     have hrand :
         distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
-            (binaryTrapdoorFixedRangeDist w κ) =
+            (binaryTrapdoorFixedRangeDist κ) =
           (PMF.uniformOfFintype _).bind (binaryTrapdoorRangeDist 1 1 (w κ) Nat.one_pos hw) := by
       rw [distinguishingGame_eq_bind, ← map_fromCols_trapdoorPublicWord_uniform 1 1 (w κ)]
       change PMF.bind (PMF.map _ _) _ = _
@@ -1107,12 +1312,11 @@ theorem one_sub_le_advantage_binaryTrapdoorFixedRangeDist {w : ℕ → ℕ} (κ 
     simpa [mul_one] using one_sub_le_advantage_binaryTrapdoorRangeDist 1 1 (w κ) Nat.one_pos hw
 
 /-- Concrete finite-control (`WithinDistinguisherControl`) refutation of binary trapdoor
-regularity at `(n, mbar) = (1, 1)` whenever `ε κ B < 1 - 2 / 2 ^ w κ`
+regularity at `(n, mbar) = (1, 1)` for arbitrary `w : ℕ → ℕ` whenever `ε κ B < 1 - 2 / 2 ^ w κ`
 (in particular `2 ≤ w κ` and `ε κ B < 1 / 2`). -/
-theorem exists_controlProfile_not_binaryTrapdoor_controlWithin_oneCol {w : ℕ → ℕ}
-    (hw : ComputableInPolyTime w encUnary encUnary) :
+theorem exists_controlProfile_not_binaryTrapdoor_controlWithin_oneCol :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ),
+      ∀ {w : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ),
         ε κ B < 1 - 2 / (2 : ℝ≥0) ^ w κ →
         ¬ Game.IndistinguishableWithin
             (fun (D : Cslib.Crypto.Distinguisher) k =>
@@ -1122,42 +1326,40 @@ theorem exists_controlProfile_not_binaryTrapdoor_controlWithin_oneCol {w : ℕ �
               distinguishingGame (BitString.uniformList (1 * (1 + 1 * w k) * w k)) (D k))
             WithinDistinguisherControl ε := by
   obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_binaryTrapdoorFixedRangeDist hw)
-  exact ⟨B, hBpoly, fun κ hlt => Game.IndistinguishableWithin.not_of_lt κ B _ (hB κ)
+    isPPT_binaryTrapdoorFixedRangeDist
+  exact ⟨B, hBpoly, fun {w ε} κ hlt => Game.IndistinguishableWithin.not_of_lt κ B _ (hB κ)
     (lt_of_lt_of_le hlt (one_sub_le_advantage_binaryTrapdoorFixedRangeDist κ))⟩
 
 /-- Asymptotic uniform strict-PPT refutation of binary trapdoor regularity at
-`(n, mbar) = (1, 1)` whenever `2 ≤ w κ` holds infinitely often (witnessing necessity of
-`w * n ≤ mbar`, violated whenever `2 ≤ w κ` at `n = mbar = 1`). -/
+`(n, mbar) = (1, 1)` for arbitrary `w : ℕ → ℕ` whenever `2 ≤ w κ` holds infinitely often
+(witnessing necessity of `w * n ≤ mbar`, violated whenever `2 ≤ w κ` at `n = mbar = 1`). -/
 theorem not_computationallyIndistinguishable_binaryTrapdoorWord_oneCol {w : ℕ → ℕ}
-    (hw : ComputableInPolyTime w encUnary encUnary)
     (hfreq : ∃ᶠ κ in atTop, 2 ≤ w κ) :
     ¬ ComputationallyIndistinguishable
         (fun κ => mulTrapdoorWordLaw 1 1 (w κ) (sampleBinaryTrapdoor 1 1 (w κ)))
         (fun κ => BitString.uniformList (1 * (1 + 1 * w κ) * w κ)) :=
   not_computationallyIndistinguishable_of_one_sub_div_two_pow
-    (isPPT_binaryTrapdoorFixedRangeDist hw) (q := 2) (k := 2) (b := 1 / 2)
-    (by norm_num) (by norm_num) (by norm_num)
+    isPPT_binaryTrapdoorFixedRangeDist (q := 2) (k := 2) (by norm_num)
     (hfreq.mono fun κ hwk => ⟨hwk, one_sub_le_advantage_binaryTrapdoorFixedRangeDist κ⟩)
 
-/-- Computable uniform strict-PPT word distinguisher for `genTrap 1 1 (w κ) 1 1`: tests whether
-entry `(0, 1)` modulo `2 ^ w κ` lies in `{1 - a, 1, 1 + a}` where `a` is entry `(0, 0)`. -/
-def genTrapFixedRangeDist (w : ℕ → ℕ) : Cslib.Crypto.Distinguisher := fun κ word =>
-  let q := 2 ^ w κ
-  let a := Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 0
-  let u := Cslib.Matrix.binaryEntry (1 + w κ) (w κ) word 0 1
+/-- Computable uniform strict-PPT word distinguisher for `genTrap 1 1 (w κ) 1 1` (recovering
+`w = word.length.sqrt` from the word length): tests whether entry `(0, 1)` modulo `2 ^ w` lies in
+`{1 - a, 1, 1 + a}` where `a` is entry `(0, 0)`. -/
+def genTrapFixedRangeDist : Cslib.Crypto.Distinguisher := fun _ word =>
+  let w := word.length.sqrt
+  let q := 2 ^ w
+  let a := Cslib.Matrix.binaryEntry (1 + w) w word 0 0
+  let u := Cslib.Matrix.binaryEntry (1 + w) w word 0 1
   pure (decide ((u + a) % q = 1 ∨ u = 1 ∨ u = (1 + a) % q))
 
-/-- `genTrapFixedRangeDist w` is uniform strict PPT whenever `w` is unary polynomial-time
-computable. -/
-theorem isPPT_genTrapFixedRangeDist {w : ℕ → ℕ}
-    (hw : ComputableInPolyTime w encUnary encUnary) :
-    IsPPT encBool (genTrapFixedRangeDist w) := by
-  have hq : ComputableInPolyTime (fun p : ℕ × List Bool => 2 ^ w p.1)
+/-- `genTrapFixedRangeDist` is uniform strict PPT. -/
+theorem isPPT_genTrapFixedRangeDist :
+    IsPPT encBool genTrapFixedRangeDist := by
+  have hq : ComputableInPolyTime (fun p : ℕ × List Bool => 2 ^ p.2.length.sqrt)
       (encProd encUnary encBits) encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (hw.comp (by fun_prop))
-  have h0 := computableInPolyTime_twoColEntry hw 0
-  have h1 := computableInPolyTime_twoColEntry hw 1
+    ComputableInPolyTime.binary_two_pow.comp computableInPolyTime_wordSqrt
+  have h0 := computableInPolyTime_twoColEntry 0
+  have h1 := computableInPolyTime_twoColEntry 1
   realize_ppt [genTrapFixedRangeDist]
 
 private theorem genTrapFixedRangeDist_entry_equiv {w : ℕ} [Fact (1 < 2 ^ w)] (word : List Bool) :
@@ -1186,14 +1388,17 @@ private theorem genTrapFixedRangeDist_entry_equiv {w : ℕ} [Fact (1 < 2 ^ w)] (
 
 private theorem genTrapFixedRangeDist_pullback {w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ)
     (A : _root_.Matrix (Fin 1) (Fin 1 ⊕ (Fin 1 × Fin (w κ))) (ZMod (2 ^ w κ))) :
-    ProbComp.eval (genTrapFixedRangeDist w κ (trapdoorPublicWord A)) =
+    ProbComp.eval (genTrapFixedRangeDist κ (trapdoorPublicWord A)) =
       genTrapRangeDist 1 1 (w κ) 1 Nat.one_pos hw 1 A := by
   have : Fact (1 < 2 ^ w κ) := ⟨one_lt_pow₀ (by norm_num) (by omega)⟩
+  have hsqrt : (trapdoorPublicWord A).length.sqrt = w κ := by
+    rw [length_trapdoorPublicWord]
+    exact sqrt_one_col_length (w κ)
   have h0 := binaryEntry_trapdoorPublicWord_inl A 0 0
   have h1 := binaryEntry_trapdoorPublicWord_inr A 0 0 ⟨0, hw⟩
   simp only [Nat.one_mul, Fin.val_zero, mul_zero, add_zero] at h0 h1
   dsimp only [genTrapFixedRangeDist, genTrapRangeDist, ProbComp.eval_pure]
-  rw [genTrapFixedRangeDist_entry_equiv, h0, h1]
+  rw [hsqrt, genTrapFixedRangeDist_entry_equiv, h0, h1]
   refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
   constructor
   · rintro (h | h | h)
@@ -1225,15 +1430,15 @@ private theorem genTrapFixedRangeDist_pullback {w : ℕ → ℕ} (κ : ℕ) (hw 
       rw [hv'] at hv0
       simpa [show (2 : ZMod (2 ^ w κ)) - 1 = 1 by norm_num] using hv0
 
-/-- Explicit `1 - 3 / 2 ^ w κ` distinguishing advantage lower bound for `genTrapFixedRangeDist w`
+/-- Explicit `1 - 3 / 2 ^ w κ` distinguishing advantage lower bound for `genTrapFixedRangeDist`
 against `genTrap 1 1 (w κ) 1 1` (in general a strict lower bound due to collisions when
 `Abar = 0` or `2 * Abar = 0`; trivial `0` when `w κ ≤ 1`). -/
 theorem one_sub_le_advantage_genTrapFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) :
     (1 : ℝ≥0) - 3 / (2 : ℝ≥0) ^ w κ ≤
       Game.advantage
-        (distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist w κ))
+        (distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist κ))
         (distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
-          (genTrapFixedRangeDist w κ)) := by
+          (genTrapFixedRangeDist κ)) := by
   rcases Nat.eq_zero_or_pos (w κ) with hw0 | hw
   · have hzero : (1 : ℝ≥0) - 3 / (2 : ℝ≥0) ^ w κ = 0 := by
       rw [hw0, pow_zero, div_one]
@@ -1241,7 +1446,7 @@ theorem one_sub_le_advantage_genTrapFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) 
     rw [hzero]
     exact bot_le
   · have hreal :
-        distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist w κ) =
+        distinguishingGame (genTrapPublicWordLaw 1 1 (w κ) 1 1) (genTrapFixedRangeDist κ) =
           ((ProbComp.eval (genTrap 1 1 (w κ) 1 1)).map Prod.fst).bind
             (genTrapRangeDist 1 1 (w κ) 1 Nat.one_pos hw 1) := by
       rw [distinguishingGame_eq_bind, genTrapPublicWordLaw]
@@ -1250,7 +1455,7 @@ theorem one_sub_le_advantage_genTrapFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) 
       exact congrArg (PMF.bind _) (funext (genTrapFixedRangeDist_pullback κ hw))
     have hrand :
         distinguishingGame (BitString.uniformList (1 * (1 + 1 * w κ) * w κ))
-            (genTrapFixedRangeDist w κ) =
+            (genTrapFixedRangeDist κ) =
           (ProbComp.eval (genTrapIdeal 1 1 (w κ) 1)).bind
             (genTrapRangeDist 1 1 (w κ) 1 Nat.one_pos hw 1) := by
       rw [distinguishingGame_eq_bind, ← map_trapdoorPublicWord_uniform 1 1 (w κ),
@@ -1265,12 +1470,11 @@ theorem one_sub_le_advantage_genTrapFixedRangeDist {w : ℕ → ℕ} (κ : ℕ) 
     exact h
 
 /-- Concrete finite-control (`WithinDistinguisherControl`) refutation of `genTrap` regularity at
-`(n, mbar, η, H) = (1, 1, 1, 1)` whenever `ε κ B < 1 - 3 / 2 ^ w κ`
+`(n, mbar, η, H) = (1, 1, 1, 1)` for arbitrary `w : ℕ → ℕ` whenever `ε κ B < 1 - 3 / 2 ^ w κ`
 (in particular `2 ≤ w κ` and `ε κ B < 1 / 4`, or `3 ≤ w κ` and `ε κ B < 5 / 8`). -/
-theorem exists_controlProfile_not_genTrap_controlWithin_oneCol {w : ℕ → ℕ}
-    (hw : ComputableInPolyTime w encUnary encUnary) :
+theorem exists_controlProfile_not_genTrap_controlWithin_oneCol :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ),
+      ∀ {w : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0} (κ : ℕ),
         ε κ B < 1 - 3 / (2 : ℝ≥0) ^ w κ →
         ¬ Game.IndistinguishableWithin
             (fun (D : Cslib.Crypto.Distinguisher) k =>
@@ -1278,22 +1482,21 @@ theorem exists_controlProfile_not_genTrap_controlWithin_oneCol {w : ℕ → ℕ}
             (fun (D : Cslib.Crypto.Distinguisher) k =>
               distinguishingGame (BitString.uniformList (1 * (1 + 1 * w k) * w k)) (D k))
             WithinDistinguisherControl ε := by
-  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn (isPPT_genTrapFixedRangeDist hw)
-  exact ⟨B, hBpoly, fun κ hlt => Game.IndistinguishableWithin.not_of_lt κ B _ (hB κ)
+  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_genTrapFixedRangeDist
+  exact ⟨B, hBpoly, fun {w ε} κ hlt => Game.IndistinguishableWithin.not_of_lt κ B _ (hB κ)
     (lt_of_lt_of_le hlt (one_sub_le_advantage_genTrapFixedRangeDist κ))⟩
 
 /-- Asymptotic uniform strict-PPT refutation of `genTrap` pseudorandomness at
-`(n, mbar, η, H) = (1, 1, 1, 1)` whenever `2 ≤ w κ` holds infinitely often. -/
+`(n, mbar, η, H) = (1, 1, 1, 1)` for arbitrary `w : ℕ → ℕ` whenever `2 ≤ w κ` holds infinitely
+often. -/
 theorem not_computationallyIndistinguishable_genTrapWord_oneCol {w : ℕ → ℕ}
-    (hw : ComputableInPolyTime w encUnary encUnary)
     (hfreq : ∃ᶠ κ in atTop, 2 ≤ w κ) :
     ¬ ComputationallyIndistinguishable
         (fun κ => genTrapPublicWordLaw 1 1 (w κ) 1 1)
         (fun κ => BitString.uniformList (1 * (1 + 1 * w κ) * w κ)) :=
   not_computationallyIndistinguishable_of_one_sub_div_two_pow
-    (isPPT_genTrapFixedRangeDist hw) (q := 3) (k := 2) (b := 3 / 4)
-    (by norm_num) (by rw [← NNReal.coe_lt_coe]; push_cast; norm_num)
-    (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)
+    isPPT_genTrapFixedRangeDist (q := 3) (k := 2)
+    (by rw [← NNReal.coe_lt_coe]; push_cast; norm_num)
     (hfreq.mono fun κ hwk => ⟨hwk, one_sub_le_advantage_genTrapFixedRangeDist κ⟩)
 
 end Refutations
