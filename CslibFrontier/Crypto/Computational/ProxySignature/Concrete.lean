@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Computational.ProxySignature.Security
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -144,10 +145,8 @@ private theorem proxyConcreteError_m_bounds (clock m : ℕ) (hm : 18 * (clock + 
     exact_mod_cast (by simpa using hm')
   · rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
     have hreal : ((18 * (clock + 2) ^ 3 : ℕ) : ℝ) < ((2 ^ m : ℕ) : ℝ) := by exact_mod_cast hm
-    push_cast at hreal
     dsimp only [Q]
-    push_cast
-    linarith
+    cast_linarith [hreal]
 
 private theorem proxyConcreteError_w_bounds (clock n : ℕ) (wDL : ℝ≥0)
     (hw : (wDL : ℝ) + 1 / (2 ^ n : ℝ) < 1 / (1944 * ((clock + 2 : ℕ) : ℝ) ^ 6)) :
@@ -168,7 +167,7 @@ private theorem proxyConcreteError_w_bounds (clock n : ℕ) (wDL : ℝ≥0)
           ring
   refine ⟨?_, ?_, ?_⟩
   · have hQ5 : (1 : ℝ) ≤ Q ^ 5 := one_le_pow₀ (by linarith)
-    have h3Q : ((3 * clock + 2 : ℕ) : ℝ) ≤ 3 * Q := by dsimp only [Q]; push_cast; linarith
+    have h3Q : ((3 * clock + 2 : ℕ) : ℝ) ≤ 3 * Q := by dsimp only [Q]; cast_linarith
     have hnum : ((3 * clock + 2 : ℕ) : ℝ) ≤ 6 * Q ^ 6 := by nlinarith
     have hinv : (1 : ℝ) / 2 ^ n ≤ (wDL : ℝ) + 1 / 2 ^ n := le_add_of_nonneg_left wDL.coe_nonneg
     have hmul : ((3 * clock + 2 : ℕ) : ℝ) * (1 / 2 ^ n) < 1 / 324 :=
