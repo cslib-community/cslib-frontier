@@ -36,7 +36,8 @@ The positive bounds here are strictly query-only / information-theoretic typed `
 `2 Q² ℓ / N`, because running time and encoded description-size bounds are omitted, tracked in #5285
 and #5293, and no positive word-level `IndistinguishableWithin` bound is proved here; see
 `Cslib.Crypto.advantage_ctrWordCPAGame_le` and
-`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` in `CTRMode/Uniform.lean`). In
+`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`). In
 `ctrCpaGame_ctrModCounter_indistinguishableWithin_queries`, `hPRF` quantifies over
 **time-unbounded** `K`-query typed `PRF.Adversary`s: it is satisfiable on ideal `id`
 or `K`-wise independent hash families (`εPRF = 0`), but unsatisfiable below `1 - 2⁻ⁿ` for any
