@@ -186,33 +186,25 @@ theorem load_at (w base count : ℕ) (m : ℕ → ℕ) (i : Fin count)
   · simp only [x, Data.set_regs, Function.update_self, ha, hm]
     rfl
   · intro r
+    have hi := i.isLt
     match r with
-    | 0 =>
-      wram_simp [x]
-      exact ha.symm ▸ haddr
-    | 1 =>
-      wram_simp [x]
-      exact hr.symm ▸ hrem
-    | 2 =>
-      wram_simp [x]
-      change Fits w ((afterReads i.val (initial base count m)).regs one)
-      rw [h₁]
-      have hi := i.isLt
-      change Fits w 1
-      fits
-    | 3 =>
-      wram_simp [x]
-      change Fits w ((afterReads i.val (initial base count m)).regs zero)
-      rw [h₀]
-      exact fits_zero w
-    | 4 =>
-      wram_simp [x]
-      rw [ha, hm]
-      exact hword
+    | 0 | 1 | 2 | 3 | 4 =>
+      wram_simp [x, ha, hr, h₁, h₀, hm]
+      dsimp [initial, cursor, remaining, one, zero]
+      first | exact haddr | exact hrem | exact hword | exact fits_zero w | fits
 
 /-- The final read pass leaves memory unchanged. -/
 theorem afterReads_mem (base count : ℕ) (m : ℕ → ℕ) :
     (afterReads count (initial base count m)).mem = m :=
   (prefix_fields count (initial base count m)).2.2.2.2
+
+-- Tight boundary for `load_at`: `base + i = 3` and `count - i = 1` fit in 2 bits while
+-- `base + count = 4` does not.
+private example :
+    ¬Fits 2 (2 + 2) ∧
+      ∃ y, Exec 2 (.op (.load word cursor) : Code .exact 5)
+        (afterReads 1 (initial 2 2 (fun a => a % 4))) y 1 ∧
+        y.regs word = 3 ∧ ∀ r, Fits 2 (y.regs r) :=
+  ⟨by decide, load_at 2 2 2 (fun a => a % 4) ⟨1, by decide⟩ (by decide) (by decide) (by decide)⟩
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer.FinalRead

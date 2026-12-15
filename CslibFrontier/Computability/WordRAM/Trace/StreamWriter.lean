@@ -325,4 +325,12 @@ theorem closeCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1) (h1 : Fit
     rw [hmem]
     cases (bitsOfNat (x.regs width) (x.regs len))[j]'(by omega) <;> simp [fits_zero, h1]
 
+private example :
+    let x : Data 12 := ⟨![0, 4, 4, 4, 3, 5, 1, 1, 0, 1, 0, 0], fun _ => 0⟩
+    (Exec 3 appendCode x (appendData x) 3 ∧ Fits 3 ((appendData x).mem 0)) ∧
+      Exec 3 closeCode x (closeData x) 22 ∧ Fits 3 ((closeData x).regs one) ∧
+      ∀ j < 3, Fits 3 ((closeData x).mem (1 + j)) :=
+  ⟨appendCode_exec 3 _ rfl (by decide) (by decide) (by decide),
+    closeCode_exec 3 _ rfl (by decide) (by decide) (by decide)⟩
+
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer

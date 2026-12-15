@@ -118,17 +118,14 @@ private theorem gotFields_exec (w : ℕ) (L : Layout) (x : Data 13) (j : ℕ)
     ExecWithin w getField x (gotField x L j) 7 := by
   obtain ⟨_, _, hs, hp, he, _, h1, ht, hz⟩ := h
   by_cases hpre' : j < L.prefixLen
-  · have haddr := hpre.of_le (by omega : L.source + j ≤ L.source + L.prefixLen)
-    wram_exec [getField, copyPrefix, hj, hp, hs, hpre', haddr]
+  · wram_exec [getField, copyPrefix, hj, hp, hs, hpre', (by fits : Fits w (L.source + j))]
     simp [gotField, Layout.field, hpre']
   · by_cases hdata : j < L.prefixLen + 2 * L.data
-    · have hdiff := hslot.of_le (Nat.sub_le j L.prefixLen)
-      have hdiff' := Nat.le_of_not_gt hpre'
-      have hm := Nat.mod_lt (j - L.prefixLen) (by decide : 0 < 2)
-      have hmod := h2.of_le (by omega : (j - L.prefixLen) % 2 ≤ 2)
-      have hsub := h2.of_le (by omega : 1 - (j - L.prefixLen) % 2 ≤ 2)
+    · have hm : (j - L.prefixLen) % 2 < 2 := Nat.mod_lt _ (by decide)
       wram_exec [getField, getTag, hj, hp, he, h1, ht, hpre', hdata,
-        hdiff, hdiff', hm, hmod, hsub]
+        (by fits : Fits w (j - L.prefixLen)), Nat.le_of_not_gt hpre', hm,
+        (by fits : Fits w ((j - L.prefixLen) % 2)),
+        (by fits : Fits w (1 - (j - L.prefixLen) % 2))]
       simp [gotField, Layout.field, hpre', hdata, Data.set_set]
     · wram_exec [getField, hj, hp, he, hz, hpre', hdata]
       simp [gotField, Layout.field, hpre', hdata]
@@ -157,54 +154,34 @@ private theorem body_exec (w : ℕ) (L : Layout) (x : Data 13) (i : ℕ)
   let b := L.field x.mem j
   have hmod := hout.of_le ((Nat.mod_le i L.width).trans (by omega))
   have ha : Exec w getSlot x a 1 := by
-    have hwid := h.width_eq
     refine WP.Exact.exec ?_
-    have hwidth := Nat.ne_of_gt hw
-    wram_exec [getSlot, hi, hwid, hwidth, hmod]
+    wram_exec [getSlot, hi, h.width_eq, Nat.ne_of_gt hw, hmod]
     rfl
   have haCfg : Config L a := by
     obtain ⟨_, _, _, _, _, _, _, _, _⟩ := h
     constructor <;> wram_simp [a] <;> assumption
   have hz := gotFields_exec w L a j haCfg (Data.set_regs_self ..) hmod hpre h2
+  have hz_reg (k : Fin 13) (ha : k ≠ address) (hv : k ≠ value) : z.regs k = a.regs k := by
+    unfold z gotField
+    split_ifs <;> wram_simp [ha, hv]
   have hkeep (k : Fin 13) (hk : k ≠ slot) (ha : k ≠ address) (hv : k ≠ value) :
-      z.regs k = x.regs k := by
-    unfold z gotField
-    rw [Data.set_regs_of_ne hv]
-    split
-    · rw [Data.set_regs_of_ne ha, Data.set_regs_of_ne hk]
-    · split
-      · rw [Data.set_regs_of_ne ha, Data.set_regs_of_ne hk]
-      · rw [Data.set_regs_of_ne hk]
-  have hslot_z : z.regs slot = j := by
-    unfold z gotField
-    rw [Data.set_regs_of_ne (by decide)]
-    split
-    · rw [Data.set_regs_of_ne (by decide), Data.set_regs_self]
-    · split
-      · rw [Data.set_regs_of_ne (by decide), Data.set_regs_self]
-      · exact Data.set_regs_self ..
-  have hval : z.regs value = b := by unfold z gotField; exact Data.set_regs_self ..
+      z.regs k = x.regs k :=
+    (hz_reg k ha hv).trans (Data.set_regs_of_ne hk _)
   have hs := save_exec w L z i b ((hkeep _ (by decide) (by decide) (by decide)).trans h.one_eq)
     ((hkeep _ (by decide) (by decide) (by decide)).trans h.target_eq)
-    ((hkeep _ (by decide) (by decide) (by decide)).trans hi) hval
-    (hout.of_le (by omega)) (hout.of_le (by omega))
+    ((hkeep _ (by decide) (by decide) (by decide)).trans hi) (Data.set_regs_self ..)
+    (by fits) (by fits)
   have hm : z.mem = x.mem := by
     unfold z gotField
-    split
-    · simp [a]
-    · split <;> simp [a]
+    split_ifs <;> rfl
   refine ⟨advanced z L i b, ha.within.seq (hz.seq hs.within), ?_, Data.set_regs_self ..,
-    ?_, ?_, ?_, ?_⟩
-  · obtain ⟨_, _, _, _, _, _, _, _, _⟩ := h
-    constructor <;> wram_simp [advanced] <;> rw [hkeep _ (by decide) (by decide) (by decide)] <;>
-      assumption
-  · wram_simp [advanced, hslot_z]
-    rfl
-  · wram_simp [advanced]
-  · wram_simp [advanced, hval]
-    rfl
-  · change Function.update z.mem (L.target + i) b = _
-    rw [hm]
+    by wram_simp [advanced, (hz_reg slot (by decide) (by decide)).trans (Data.set_regs_self ..), j],
+    by wram_simp [advanced],
+    by wram_simp [advanced, z, gotField, a, j],
+    by wram_simp [advanced, hm, b, j]⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := h
+  constructor <;> wram_simp [advanced] <;> rw [hkeep _ (by decide) (by decide) (by decide)] <;>
+    assumption
 
 private theorem field_congr (L : Layout) (m m' : ℕ → ℕ)
     (h : ∀ p < L.source + L.prefixLen, m' p = m p) (j : ℕ) :
@@ -218,11 +195,7 @@ private theorem field_fits (w : ℕ) (L : Layout) (m : ℕ → ℕ) (h2 : Fits w
     (hsrc : ∀ j < L.prefixLen, Fits w (m (L.source + j))) (j : ℕ) :
     Fits w (L.field m j) := by
   unfold Layout.field
-  split
-  · exact hsrc j ‹_›
-  · split
-    · fits
-    · exact fits_zero w
+  split_ifs <;> first | exact hsrc j ‹_› | exact fits_zero w | fits
 
 private theorem regs_fit_of_config (w : ℕ) (L : Layout) (x : Data 13)
     (h : Config L x) (h2 : Fits w 2) (hwidth : Fits w L.width)
@@ -233,19 +206,12 @@ private theorem regs_fit_of_config (w : ℕ) (L : Layout) (x : Data 13)
     ∀ r, Fits w (x.regs r) := by
   intro r
   match r with
-  | 0 => exact hi
-  | 1 => exact h.stop_eq.symm ▸ by fits
-  | 2 => exact h.width_eq.symm ▸ hwidth
-  | 3 => exact h.source_eq.symm ▸ by fits
-  | 4 => exact h.pre_eq.symm ▸ by fits
-  | 5 => exact h.end_eq.symm ▸ hdata
-  | 6 => exact h.target_eq.symm ▸ by fits
-  | 7 => exact h.one_eq.symm ▸ by fits
-  | 8 => exact h.two_eq.symm ▸ h2
+  | 0 | 10 | 11 | 12 => assumption
   | 9 => exact h.zero_eq.symm ▸ fits_zero w
-  | 10 => exact hs
-  | 11 => exact ha
-  | 12 => exact hv
+  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 =>
+    wram_simp [h.stop_eq, h.width_eq, h.source_eq, h.pre_eq, h.end_eq, h.target_eq,
+      h.one_eq, h.two_eq]
+    first | exact hwidth | exact hdata | exact h2 | fits
 
 /-- Initialize every processor slot in row-major order from the exact frame prefix and preserve
 the source and all surrounding memory. The clock is linear in the rectangle's bit capacity, and
@@ -272,42 +238,27 @@ theorem code_exec (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hw : 0 < L.width) (h
       (by fits) (by fits)
     have hfield : L.field x.mem (i % L.width) = L.field m (i % L.width) :=
       field_congr L m x.mem (fun a ha => hx.2.2.1 a (.inl (ha.trans_le hsep))) _
-    have hmodFit : Fits w (y.regs slot) :=
-      hslot.symm ▸ hwidth.of_le (Nat.le_of_lt (Nat.mod_lt i hw))
-    have hvalFit : Fits w (y.regs value) :=
-      (hval.trans hfield).symm ▸ field_fits w L m h2 hsrc _
-    refine ⟨y, hcode, ⟨hy, ?_, ?_, ?_⟩, hidx⟩
+    refine ⟨y, hcode, ⟨hy, ?_, ?_, regs_fit_of_config w L y hy h2 hwidth hdata hsep hfit
+      (hidx.symm ▸ by fits) (hslot.symm ▸ hwidth.of_le (Nat.le_of_lt (Nat.mod_lt i hw)))
+      (haddr.symm ▸ by fits) ((hval.trans hfield).symm ▸ field_fits w L m h2 hsrc _)⟩, hidx⟩
     · intro p hp
       rw [hm]
-      by_cases he : p = i
-      · subst p
-        rw [Function.update_self, hfield]
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hp with hp | rfl
       · update_simp
-        exact hx.2.1 p (by omega)
+        exact hx.2.1 p hp
+      · rw [Function.update_self, hfield]
     · intro a ha
-      rw [hm]
-      rcases ha with h | h
-      · update_simp
-        exact hx.2.2.1 a (.inl h)
-      · update_simp
-        exact hx.2.2.1 a (.inr (by omega))
-    · exact regs_fit_of_config w L y hy h2 hwidth hdata hsep hfit
-        (hidx.symm ▸ by fits) hmodFit (haddr.symm ▸ by fits) hvalFit
-  have hinit : P ((initial L m).regs index) (initial L m) :=
+      rw [hm, Function.update_of_ne (by rcases ha with h | h <;> omega)]
+      exact hx.2.2.1 a (ha.imp id (by omega))
+  obtain ⟨y, hy, h, _⟩ := ExecWithin.loop_count (index := index) (limit := stop)
+    (N := L.cells) P (fun _ h => h.1.stop_eq) hstep (Nat.zero_le _)
     ⟨initial_config L m, fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => rfl,
       regs_fit_of_config w L (initial L m) (initial_config L m) h2 hwidth hdata hsep hfit
         (fits_zero w) (fits_zero w) (fits_zero w) (fits_zero w)⟩
-  obtain ⟨y, hy, h, _⟩ := ExecWithin.loop_count (index := index) (limit := stop)
-    (N := L.cells) P (fun _ h => h.1.stop_eq) hstep (Nat.zero_le _) hinit
-  refine ⟨y, hy.mono ?_, h.2.1, h.2.2.1, h.2.2.2, ?_, ?_⟩
-  · change (L.cells - 0) * (11 + 2) + 2 ≤ 13 * L.cells + 2
-    omega
-  · intro j hj
-    rw [h.2.2.1 (L.source + j) (.inl (by omega))]
-    exact hsrc j hj
-  · intro p hp
-    rw [h.2.1 p hp]
-    exact field_fits w L m h2 hsrc _
+  exact ⟨y, hy.mono (show (L.cells - 0) * (11 + 2) + 2 ≤ 13 * L.cells + 2 by omega),
+    h.2.1, h.2.2.1, h.2.2.2,
+    fun j hj => h.2.2.1 (L.source + j) (.inl (by omega)) ▸ hsrc j hj,
+    fun p hp => h.2.1 p hp ▸ field_fits w L m h2 hsrc _⟩
 
 /-- Every processor and bit slot is written at its literal flat address, with all registers,
 source prefix cells, and written slots fitting in `w` bits. -/
@@ -338,5 +289,20 @@ theorem code_rows (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hw : 0 < L.width) (h
   · intro p j
     rw [Nat.add_assoc]
     exact hdstFits _ (hcell p j)
+
+private example :
+    let L : Layout := ⟨0, 1, 2, 3, 1, 1⟩
+    let m (a : ℕ) := if a = 0 then 1 else 0
+    ∃ y, ExecWithin 4 code (initial L m) y 41 ∧
+      (∀ r, Fits 4 (y.regs r)) ∧ (∀ j < 1, Fits 4 (y.mem (0 + j))) ∧
+      ∀ p < 3, Fits 4 (y.mem (2 + p)) := by
+  let L : Layout := ⟨0, 1, 2, 3, 1, 1⟩
+  obtain ⟨y, he, _, _, hr, hs, hd⟩ := code_exec 4 L
+    (fun a => if a = 0 then 1 else 0) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) fun j hj => by
+      dsimp [L] at hj
+      obtain rfl : j = 0 := by omega
+      decide
+  exact ⟨y, he, hr, hs, hd⟩
 
 end Cslib.WordRAM.RegisterTrace.Jobs.PinBaseline
