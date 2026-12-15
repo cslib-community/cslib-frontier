@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
-public import Mathlib.Data.Fintype.Pi
+public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Decomposition
-import CslibFrontier.Foundations.Data.BitString.Basic
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
@@ -21,6 +19,13 @@ There is no bound on the number of free gates. Encode just the affine coefficien
 the two inputs of each AND, the output coefficients, and one activity bit per slot.
 The coefficient matrices are rectangular. Counting even unused entries simplifies the
 bound while preserving the square-root scale for hard tables.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.Zhegalkin.card_multiplicativeComplexity_le`: upper bound on the number
+  of `n`-bit Boolean functions of multiplicative complexity at most `M`.
+* `Cslib.Circuits.Boolean.Zhegalkin.exists_lt_multiplicativeComplexity`: explicit finite threshold
+  guaranteeing a Boolean function of multiplicative complexity greater than `M`.
 -/
 
 namespace Cslib.Circuits.Boolean.Zhegalkin
@@ -56,10 +61,9 @@ private theorem PaddedDecomp.determined {f g : BooleanFunction n} {k l : ℕ}
   funext x
   rw [a.out_eq, b.out_eq, gates, hc', hx', hg']
 
-open scoped Classical in
 /-- The coefficient budget suffices even for circuits with unrestricted reuse and free XOR. -/
 public theorem card_multiplicativeComplexity_le (n M : ℕ) :
-    Fintype.card {f : BooleanFunction n // multiplicativeComplexity (single f) ≤ M} ≤
+    Nat.card {f : BooleanFunction n // multiplicativeComplexity (single f) ≤ M} ≤
       2 ^ (M + (2 * M + 1) * (1 + n + M)) := by
   classical
   let A := {f : BooleanFunction n // multiplicativeComplexity (single f) ≤ M}
@@ -74,6 +78,7 @@ public theorem card_multiplicativeComplexity_le (n M : ℕ) :
     obtain ⟨e, e₁, e₂, e₃, e₄, e₅, e₆⟩ := he
     exact Subtype.ext ((D f).determined (D g) (fun i => by simpa using congrFun e i)
       e₁ e₂ e₃ e₄ e₅ e₆)
+  rw [Nat.card_eq_fintype_card]
   apply (Fintype.card_le_of_injective encode inj).trans
   simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
   apply le_of_eq
@@ -87,11 +92,12 @@ public theorem exists_lt_multiplicativeComplexity
     (h : M + (2 * M + 1) * (1 + n + M) < 2 ^ n) :
     ∃ f : BooleanFunction n, M < multiplicativeComplexity (single f) := by
   by_contra! he
-  have hle := Fintype.card_le_of_injective
+  have hle := Nat.card_le_card_of_injective
     (fun f : BooleanFunction n => (⟨f, he f⟩ : {g // multiplicativeComplexity (single g) ≤ M}))
     (fun _ _ e => congrArg Subtype.val e)
   have hh := hle.trans (card_multiplicativeComplexity_le n M)
-  simp only [BooleanFunction, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hh
+  simp only [BooleanFunction, Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_fin,
+    Fintype.card_bool] at hh
   exact (Nat.pow_lt_pow_right Nat.one_lt_two h).not_ge hh
 
 end Cslib.Circuits.Boolean.Zhegalkin

@@ -15,6 +15,16 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 
 The inputs are consecutive disjoint blocks. Both hardness amplification and exact
 multiplicative complexity use this same operation.
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.xorPower`: the `k`-fold XOR `f^{⊕k}` of a Boolean function on `k`
+  disjoint blocks.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.xorPower_apply`: evaluates `xorPower f k` as the sum over blocks in
+  the Boolean ring `Bool`.
 -/
 
 @[expose] public section

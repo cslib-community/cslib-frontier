@@ -41,10 +41,6 @@ measure against size `s + 3` controls all circuits of size `s` (`card_eq_xorPowe
 
 Everything is nonuniform, over De Morgan circuits with sizes as in `Cslib.Circuits.complexity`.
 
-## Main definitions
-
-* `Cslib.Circuits.Boolean.xorPower`: the `k`-fold XOR `f^{⊕k}` of a Boolean function.
-
 ## Main results
 
 * `Cslib.Circuits.Boolean.card_eq_sum_le`: the XOR lemma for a measure, over any finite set.
@@ -63,7 +59,7 @@ Everything is nonuniform, over De Morgan circuits with sizes as in `Cslib.Circui
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 19
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean
 

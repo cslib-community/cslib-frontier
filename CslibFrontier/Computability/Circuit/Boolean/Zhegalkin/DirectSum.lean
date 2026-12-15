@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Counting
+public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 public import CslibFrontier.Computability.Circuit.Boolean.XorPower
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Counting
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
-import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -27,6 +27,13 @@ circuit answers `2 ^ n` independent queries with cost at most `2 ^ n` times a po
 Some doubling between these endpoints must cost at most a factor arbitrarily close to
 the square root of two. The witness is itself a Boolean function on a tuple of blocks.
 The circuit can reuse intermediate values across any of the blocks.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.Zhegalkin.exists_multiplicativeComplexity_xorPower_two_lt`: for every
+  cost floor `K` and real `c > 1`, there is a Boolean function `u` with
+  `K < multiplicativeComplexity (single u)` whose two-copy XOR has squared multiplicative
+  complexity strictly below `2 * c * (multiplicativeComplexity (single u) : ℝ) ^ 2`.
 -/
 
 namespace Cslib.Circuits.Boolean.Zhegalkin
@@ -148,7 +155,7 @@ public theorem exists_multiplicativeComplexity_xorPower_two_lt (K : ℕ) {c : �
       constructor
       · apply ih.1.trans_le
         by_contra! hlt
-        have hh : (a (j + 1) : ℝ) < a j := by exact_mod_cast hlt
+        have hh : (a (j + 1) : ℝ) < a j := Nat.cast_lt.mpr hlt
         nlinarith [mul_nonneg (show 0 ≤ 2 * c - 1 by linarith) (sq_nonneg (a j : ℝ))]
       · rw [pow_succ', mul_assoc]
         exact (mul_le_mul_of_nonneg_left ih.2 (by positivity)).trans step
