@@ -18,8 +18,18 @@ The two emitted pairs for each consumer carry the source bit through its junctio
 to the receiving argument or designated output. The local gate truth tables then
 force the original circuit's unique evaluation on its pinned inputs.
 
-* `receiving_value`: the ordered fan-out chains give every argument its source value.
-* `CircuitChecks.output_eq`: any accepted graph labels produce the actual circuit output.
+This proves soundness. Constructing a satisfying labelling is a separate step.
+
+## Main definitions
+
+* `PairRelations` and `JunctionRelations` express local bit equalities.
+* `CircuitChecks` bundles the local checks and input pins.
+
+## Main results
+
+* `junctions_of_checker` recovers the junction equalities from the literal table.
+* `receiving_value` and `circuit_receiving_value` identify the source of each received bit.
+* `CircuitChecks.wire_eq` and `CircuitChecks.output_eq` recover the trace and outputs.
 -/
 
 public section
@@ -29,12 +39,12 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
 open Circuits Circuits.Boolean Jobs.CheckerPins
 
 /-- The bit at either end of each emitted pair is the same. -/
-def PairRelations (L : Layout) (m : ℕ → ℕ) (bits : ℕ → Bool) : Prop :=
+@[expose] def PairRelations (L : Layout) (m : ℕ → ℕ) (bits : ℕ → Bool) : Prop :=
   ∀ i : Fin L.count, bits (pairWords L m i.val 0) = bits (pairWords L m i.val 1) ∧
     bits (pairWords L m i.val 2) = bits (pairWords L m i.val 3)
 
 /-- The three incidence bits at every native fan-out junction agree. -/
-def JunctionRelations (L : Layout) (bits : ℕ → Bool) : Prop :=
+@[expose] def JunctionRelations (L : Layout) (bits : ℕ → Bool) : Prop :=
   ∀ i : Fin L.count,
     let a := 3 * (L.wireCount + i.val)
     bits a = bits (a + 1) ∧ bits a = bits (a + 2)
@@ -70,7 +80,7 @@ theorem receiving_value (L : Layout) (m : ℕ → ℕ) (bits : ℕ → Bool)
   have hd : bits (a + 1) = bits (m (L.useBase + 2 * i.val + 1)) := (hp i).2
   exact hd.symm.trans (hg.symm.trans (hf.symm.trans (junctions_copy L m bits hp hj _ _ i.isLt.le)))
 
-/-- The literal packed checker table for a junction enforces precisely the feed, deliver and
+/-- The literal packed checker table for a junction enforces the feed, deliver and
 onward equalities needed by the emitted graph. -/
 theorem junctions_of_checker (L : Layout) (bits : ℕ → Bool)
     (h : ∀ i : Fin L.count,
@@ -128,22 +138,6 @@ private theorem circuit_wire_value {n o : ℕ} (c : Circuit signature n o)
   have htrace : v = c.program.trace interpretation x := Program.eq_trace_of_forall_gate hinput hline
   exact congrFun htrace wire
 
-/-- The matched pairs and local input, gate and junction checks force every designated
-output to be evaluated by the actual Boolean circuit. -/
-private theorem circuit_output_value {n o : ℕ} (c : Circuit signature n o)
-    (L : Layout) (order : Fin L.count ≃ CircuitConsumer c) (rest : ℕ → ℕ)
-    (bits : ℕ → Bool)
-    (hp : PairRelations L (circuitConsumerMemory c L order rest) bits)
-    (hj : JunctionRelations L bits)
-    (hin : ∀ i : Fin n, Kind.copyOutput.test (fun j => bits (3 * i.val + j.val)) = true)
-    (hgate : ∀ g : Fin c.size, (Kind.gate (c.program.lines g).op).test
-      (fun j => bits (3 * (n + g.val) + j.val)) = true)
-    (out : Fin o) :
-    bits (circuitOwner c (.inr out)) = c.eval interpretation (fun i => bits (3 * i.val)) out := by
-  have h := circuit_receiving_value c L order rest bits hp hj (.inr out)
-  change bits (circuitOwner c (.inr out)) = bits (3 * (c.outputs out).toNat + 2) at h
-  exact h.trans (circuit_wire_value c L order rest bits hp hj hin hgate (c.outputs out))
-
 /-- The selected graph checks for a fixed input include the emitted matching, the expected
 external pins, copies through input and junction vertices, and every gate's literal table. -/
 structure CircuitChecks {n o : ℕ} (c : Circuit signature n o) (L : Layout)
@@ -161,15 +155,6 @@ structure CircuitChecks {n o : ℕ} (c : Circuit signature n o) (L : Layout)
   gates : ∀ g : Fin c.size, (Kind.gate (c.program.lines g).op).test
     (fun j => bits (3 * (n + g.val) + j.val)) = true
 
-/-- Any accepted labelling supplies exactly the evaluated circuit's physical output bits. -/
-theorem CircuitChecks.output_eq {n o : ℕ} {c : Circuit signature n o} {L : Layout}
-    {order : Fin L.count ≃ CircuitConsumer c} {rest : ℕ → ℕ}
-    {input : BitString n} {bits : ℕ → Bool} (h : CircuitChecks c L order rest input bits)
-    (out : Fin o) :
-    bits (circuitOwner c (.inr out)) = c.eval interpretation input out := by
-  rw [circuit_output_value c L order rest bits h.pairs h.junctions h.inputs h.gates,
-    funext h.pinned]
-
 /-- Any accepted labelling places the exact circuit trace on the original wire output ports. -/
 theorem CircuitChecks.wire_eq {n o : ℕ} {c : Circuit signature n o} {L : Layout}
     {order : Fin L.count ≃ CircuitConsumer c} {rest : ℕ → ℕ}
@@ -178,5 +163,14 @@ theorem CircuitChecks.wire_eq {n o : ℕ} {c : Circuit signature n o} {L : Layou
     bits (3 * wire.toNat + 2) = c.program.trace interpretation input wire := by
   rw [circuit_wire_value c L order rest bits h.pairs h.junctions h.inputs h.gates,
     funext h.pinned]
+
+/-- Any accepted labelling supplies exactly the evaluated circuit's physical output bits. -/
+theorem CircuitChecks.output_eq {n o : ℕ} {c : Circuit signature n o} {L : Layout}
+    {order : Fin L.count ≃ CircuitConsumer c} {rest : ℕ → ℕ}
+    {input : BitString n} {bits : ℕ → Bool} (h : CircuitChecks c L order rest input bits)
+    (out : Fin o) :
+    bits (circuitOwner c (.inr out)) = c.eval interpretation input out := by
+  have got := circuit_receiving_value c L order rest bits h.pairs h.junctions (.inr out)
+  exact got.trans (h.wire_eq (c.outputs out))
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
