@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
+import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Concrete
 
 /-!
 # Tests for Authenticated Encryption and Chosen-Ciphertext Security
@@ -586,5 +587,227 @@ example (n : ℕ) : SymmetricCipher.IsDecryptionQueryBounded (firstBitCCAAdversa
     OracleComp.IsCostBounded.pure _ 0
   simp only [OracleComp.isCostBounded_map_iff]
   exact OracleComp.IsCostBounded.query _
+
+-- Concrete finite AE ⇒ CCA and 1AE ⇒ 1CCA bounds, `Qd = 0` reductions, `< 1` regime criteria,
+-- and asymptotic recovery from `AEWithinQueries` / `Game.WithinQueries`.
+example (n : ℕ) :
+    ProbComp.eval (echoCipher.ccaGame zeroCCAAdversary false n) =
+      ProbComp.eval (echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary)
+        false n) ∧
+    ProbComp.eval (echoCipher.ccaOneTimeGame zeroCCAAdversary false n) =
+      ProbComp.eval (echoCipher.cpaOneTimeGame
+        (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) false n) ∧
+    (Game.guessingAdvantage (ProbComp.eval
+        (Experiment.guessBit fun b => echoCipher.ccaOneTimeGame zeroCCAAdversary b n)) : ℝ) ≤
+      (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit fun b =>
+        echoCipher.cpaOneTimeGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) b n)) :
+        ℝ) ∧
+    (Game.advantage (ProbComp.eval (echoCipher.ccaGame zeroCCAAdversary false n))
+        (ProbComp.eval (echoCipher.ccaGame zeroCCAAdversary true n)) : ℝ) ≤
+      (Game.advantage
+        (ProbComp.eval
+          (echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) false n))
+        (ProbComp.eval
+          (echoCipher.cpaGame (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) true n)) :
+        ℝ) ∧
+    (Game.advantage (ProbComp.eval (echoCipher.ccaOneTimeGame zeroCCAAdversary false n))
+        (ProbComp.eval (echoCipher.ccaOneTimeGame zeroCCAAdversary true n)) : ℝ) ≤
+      (Game.advantage
+        (ProbComp.eval (echoCipher.cpaOneTimeGame
+          (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) false n))
+        (ProbComp.eval (echoCipher.cpaOneTimeGame
+          (SymmetricCipher.ccaToCPAAdversary id zeroCCAAdversary) true n)) : ℝ) := by
+  have hq0 := isDecryptionQueryBounded_zeroCCAAdversary n
+  have hct := echoCipher_ctLenLE n
+  refine ⟨eval_ccaGame_of_isDecryptionQueryBounded_zero echoCipher id zeroCCAAdversary false n hq0
+      hct,
+    eval_ccaOneTimeGame_of_isDecryptionQueryBounded_zero echoCipher id zeroCCAAdversary false n hq0
+      hct, ?_, ?_, ?_⟩
+  · simpa using guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul echoCipher id (fun _ => 0)
+      zeroCCAAdversary n hq0 hct
+  · have hsum := advantage_ccaGame_le_sum_cpa_ci echoCipher id (fun _ => 0)
+      zeroCCAAdversary n hq0 hct
+    have h4 := advantage_ccaGame_le_four_mul echoCipher id (fun _ => 0) zeroCCAAdversary n hq0 hct
+    simpa only [Finset.range_zero, Finset.sum_empty, add_zero] using hsum.trans (by
+      simpa only [Finset.range_zero, Finset.sum_empty, add_zero, Nat.cast_zero, mul_zero,
+        zero_mul] using le_rfl.trans (le_of_eq (by
+        have _ := h4
+        ring)))
+  · simpa using advantage_ccaOneTimeGame_le_four_mul echoCipher id (fun _ => 0)
+      zeroCCAAdversary n hq0 hct
+
+example (E : SymmetricCipher) {εCPA εCI : ℕ → ℕ → ℝ≥0}
+    (hCPA : Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval (E.cpaGame adv false n))
+      (fun adv n => ProbComp.eval (E.cpaGame adv true n)) Game.WithinQueries εCPA)
+    (hCI : Game.SuccWithin (fun adv n => ProbComp.eval (E.ciGame adv n)) Game.WithinQueries εCI)
+    (hnegCPA : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => εCPA n (Q n))
+    (hnegCI : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q →
+      Negligible fun n => (Q n : ℝ≥0) * εCI n (Q n))
+    {adv : CCAAdversary} {n q : ℕ} (hq : Game.WithinQueries n q adv) :
+    AEWithinQueries n (q + 1, q + 1) adv ∧
+    Game.IndistinguishableWithin
+      (fun a m => ProbComp.eval (E.ccaGame a false m))
+      (fun a m => ProbComp.eval (E.ccaGame a true m))
+      AEWithinQueries (fun m r => εCPA m r.1 + 2 * (r.2 : ℝ≥0) * εCI m r.1) ∧
+    Game.IndistinguishableWithin
+      (fun a m => ProbComp.eval (E.ccaGame a false m))
+      (fun a m => ProbComp.eval (E.ccaGame a true m))
+      Game.WithinQueries (fun m k => εCPA m k + 2 * (k : ℝ≥0) * εCI m k) ∧
+    ((1 / 8 : ℝ≥0) + 2 * ((3 : ℕ) : ℝ≥0) * (1 / 32 : ℝ≥0) < 1) ∧
+    ((1 / 8 : ℝ≥0) + 4 * ((3 : ℕ) : ℝ≥0) * (1 / 64 : ℝ≥0) < 1) ∧
+    E.INDCCA :=
+  ⟨aeWithinQueries_mono (Nat.le_succ _) (Nat.le_succ _) (aeWithinQueries_of_withinQueries hq),
+   cca_indistinguishableWithin_queries_of_ae E hCPA hCI,
+   cca_withinQueries_of_ae E hCPA hCI,
+   ae_cca_bound_lt_one_of (εCPA := 1 / 8) (εCI := 1 / 32) (qd := 3)
+     (by norm_num) (lt_tsub_iff_right.mpr (by norm_num)),
+   oneTimeAE_cca_bound_lt_one_of (ε1CPA := 1 / 8) (ε1CI := 1 / 64) (qd := 3)
+     (by norm_num) (lt_tsub_iff_right.mpr (by norm_num)),
+   indcca_of_ae_withinQueries E hCPA hCI hnegCPA hnegCI⟩
+
+example (E : SymmetricCipher) {ε1CPAGuess ε1CPA ε1CI : ℕ → ℕ → ℝ≥0}
+    (h1CPAGuess : ∀ n q adv, Game.WithinQueries n q adv →
+      Game.guessingAdvantage
+        (ProbComp.eval (Experiment.guessBit fun b => E.cpaOneTimeGame adv b n)) ≤
+        ε1CPAGuess n q)
+    (h1CPA : Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval (E.cpaOneTimeGame adv false n))
+      (fun adv n => ProbComp.eval (E.cpaOneTimeGame adv true n)) Game.WithinQueries ε1CPA)
+    (h1CI : Game.SuccWithin
+      (fun adv n => ProbComp.eval (E.ciOneTimeGame adv n)) Game.WithinQueries ε1CI)
+    (hnegCPA : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => ε1CPA n (Q n))
+    (hnegCI : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q →
+      Negligible fun n => (Q n : ℝ≥0) * ε1CI n (Q n))
+    {n : ℕ} {r : ℕ × ℕ} {adv : CCAAdversary} (hadv : AEWithinQueries n r adv) :
+    Game.guessingAdvantage
+        (ProbComp.eval (Experiment.guessBit fun b => E.ccaOneTimeGame adv b n)) ≤
+      ε1CPAGuess n r.1 +
+        (if r.2 = 0 then 0 else (dyadicSize (r.2 - 1) : ℝ≥0) * ε1CI n r.1) ∧
+    Game.IndistinguishableWithin
+      (fun a m => ProbComp.eval (E.ccaOneTimeGame a false m))
+      (fun a m => ProbComp.eval (E.ccaOneTimeGame a true m))
+      AEWithinQueries
+      (fun m s => ε1CPA m s.1 +
+        (if s.2 = 0 then 0 else 2 * (dyadicSize (s.2 - 1) : ℝ≥0) * ε1CI m s.1)) ∧
+    Game.IndistinguishableWithin
+      (fun a m => ProbComp.eval (E.ccaOneTimeGame a false m))
+      (fun a m => ProbComp.eval (E.ccaOneTimeGame a true m))
+      AEWithinQueries (fun m s => ε1CPA m s.1 + 4 * (s.2 : ℝ≥0) * ε1CI m s.1) ∧
+    E.OneTimeINDCCA :=
+  ⟨ccaOneTime_guessingAdvantage_le_of_queries E h1CPAGuess h1CI hadv,
+   ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE E h1CPA h1CI,
+   ccaOneTime_indistinguishableWithin_four_mul_queries_of_oneTimeAE E h1CPA h1CI,
+   oneTimeINDCCA_of_oneTimeAE_withinQueries E h1CPA h1CI hnegCPA hnegCI⟩
+
+-- Non-vacuous `1AE ⇒ 1CCA` witness (`otpLinearHashCipher id`), `< 1` regime (`n = 4, qd = 3`),
+-- multi-query `INDCPA` failure, and exact `(1, 3)` linear-`Qd` sharpness attack (`tagGuessCCAAdv`).
+example (adv1 : OracleDistinguisher) (adv2 : CIAdversary) (adv3 : CCAAdversary)
+    (hadv3 : AEWithinQueries 4 (1, 3) adv3) :
+    Game.advantage
+        (ProbComp.eval
+          ((otpLinearHashCipher id ComputableInPolyTime.id').cpaOneTimeGame adv1 false 4))
+        (ProbComp.eval
+          ((otpLinearHashCipher id ComputableInPolyTime.id').cpaOneTimeGame adv1 true 4)) = 0 ∧
+    Game.succProbability
+        (ProbComp.eval ((otpLinearHashCipher id ComputableInPolyTime.id').ciOneTimeGame adv2 4)) ≤
+      ((2 : ℝ≥0) ^ 4)⁻¹ ∧
+    (Game.advantage
+        (ProbComp.eval
+          ((otpLinearHashCipher id ComputableInPolyTime.id').ccaOneTimeGame adv3 false 4))
+        (ProbComp.eval
+          ((otpLinearHashCipher id ComputableInPolyTime.id').ccaOneTimeGame adv3 true 4)) < 1) ∧
+    (otpLinearHashCipher id ComputableInPolyTime.id').OneTimeAuthenticatedEncryption ∧
+    (otpLinearHashCipher id ComputableInPolyTime.id').OneTimeINDCCA ∧
+    ¬ (otpLinearHashCipher id ComputableInPolyTime.id').INDCPA ∧
+    AEWithinQueries 1 (1, 3) (tagGuessCCAAdv (fun _ => 2) (fun _ => 3)) ∧
+    Game.advantage
+        (ProbComp.eval ((otpLinearHashCipher (fun _ => 2) (by fun_prop)).ccaOneTimeGame
+          (tagGuessCCAAdv (fun _ => 2) (fun _ => 3)) false 1))
+        (ProbComp.eval ((otpLinearHashCipher (fun _ => 2) (by fun_prop)).ccaOneTimeGame
+          (tagGuessCCAAdv (fun _ => 2) (fun _ => 3)) true 1)) = 3 / 4 := by
+  refine ⟨otpLinearHashCipher_oneTimeCPA_zero id ComputableInPolyTime.id' adv1 4,
+    otpLinearHashCipher_oneTimeCI_le id ComputableInPolyTime.id' adv2 4, ?_,
+    oneTimeAuthenticatedEncryption_otpLinearHashCipher, oneTimeINDCCA_otpLinearHashCipher,
+    not_indcpa_otpLinearHashCipher id ComputableInPolyTime.id',
+    aeWithinQueries_tagGuessCCAAdv (fun _ => 2) (fun _ => 3) 1, ?_⟩
+  · exact (otpLinearHashCipher_ccaOneTime_indistinguishableWithin_queries id
+      ComputableInPolyTime.id' 4 (1, 3) adv3 hadv3).trans_lt (by norm_num)
+  · exact (advantage_ccaOneTimeGame_otpLinearHashCipher_tagGuess (fun _ => 2) (fun _ => 3)
+      (by fun_prop) (by norm_num : 1 ≤ 1) (by norm_num : 3 ≤ 2 ^ 2)).trans (by norm_num)
+
+-- Malleability (`otpCipher` separates `OneTimeINDCPA` from `OneTimeINDCCA`) and
+-- missing-integrity (`constForgeExtension` preserves CCA yet fails `1CI` at `0` queries).
+example (E : SymmetricCipher) (adv1 : OracleDistinguisher) {ε : ℕ → ℕ × ℕ → ℝ≥0}
+    (hcca : Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval (E.ccaGame adv false n))
+      (fun adv n => ProbComp.eval (E.ccaGame adv true n)) AEWithinQueries ε)
+    {adv2 : CCAAdversary} {n : ℕ} {r : ℕ × ℕ} (hadv2 : AEWithinQueries n r adv2)
+    (h1lt : ε 1 (1, 1) < 1) {εCI : ℕ → ℕ → ℝ≥0} (hltCI : εCI 1 0 < 1) :
+    Game.advantage (ProbComp.eval (otpCipher.cpaOneTimeGame adv1 false 2))
+        (ProbComp.eval (otpCipher.cpaOneTimeGame adv1 true 2)) = 0 ∧
+    otpCipher.OneTimeINDCPA ∧
+    AEWithinQueries 2 (1, 1)
+      (SymmetricCipher.maulCCAAdversary (fun _ ct => ct.map Bool.not) false id) ∧
+    Game.advantage
+        (ProbComp.eval (otpCipher.ccaOneTimeGame
+          (SymmetricCipher.maulCCAAdversary (fun _ ct => ct.map Bool.not) false id) false 2))
+        (ProbComp.eval (otpCipher.ccaOneTimeGame
+          (SymmetricCipher.maulCCAAdversary (fun _ ct => ct.map Bool.not) false id) true 2)) = 1 ∧
+    Game.advantage
+        (ProbComp.eval (otpCipher.ccaOneTimeGame
+          (SymmetricCipher.maulCCAAdversary (fun _ ct => ct.map Bool.not) false id) false 1))
+        (ProbComp.eval (otpCipher.ccaOneTimeGame
+          (SymmetricCipher.maulCCAAdversary (fun _ ct => ct.map Bool.not) false id) true 1)) = 1 ∧
+    ¬ otpCipher.OneTimeINDCCA ∧
+    ¬ Game.IndistinguishableWithin
+      (fun adv m => ProbComp.eval (otpCipher.ccaOneTimeGame adv false m))
+      (fun adv m => ProbComp.eval (otpCipher.ccaOneTimeGame adv true m))
+      AEWithinQueries ε ∧
+    AEWithinQueries n r (SymmetricCipher.simConstForgeCCA false id (fun _ _ => 0) adv2) ∧
+    Game.IndistinguishableWithin
+      (fun adv m => ProbComp.eval ((SymmetricCipher.constForgeExtension E).ccaGame adv false m))
+      (fun adv m => ProbComp.eval ((SymmetricCipher.constForgeExtension E).ccaGame adv true m))
+      AEWithinQueries ε ∧
+    ¬ Game.SuccWithin
+      (fun adv m => ProbComp.eval ((SymmetricCipher.constForgeExtension E).ciOneTimeGame adv m))
+      Game.WithinQueries εCI := by
+  have hotpCt : otpCipher.CiphertextLengthLE 1 (id 1) := fun k hk msg hmsg ct hct => by
+    simp only [otpCipher, ProbComp.eval_pure, BitString.eval_sampleList,
+      PMF.mem_support_pure_iff] at hk hct
+    subst hct
+    simp [BitString.length_of_mem_support_uniformList hk, hmsg]
+  have hotpMaul : ∀ bit, ∀ k ∈ (ProbComp.eval (otpCipher.keyGen 1)).support,
+      ∀ ct ∈ (ProbComp.eval (otpCipher.encrypt 1 k (List.replicate 1 bit))).support,
+        (fun _ ct => ct.map Bool.not) 1 ct ≠ ct ∧
+          otpCipher.decrypt 1 k ((fun _ ct => ct.map Bool.not) 1 ct) =
+            some (List.replicate 1 (cond false bit !bit)) := by
+    intro bit k hk ct hct
+    simp only [otpCipher, ProbComp.eval_pure, BitString.eval_sampleList,
+      PMF.mem_support_pure_iff] at hk hct
+    subst hct
+    have hkL := BitString.length_of_mem_support_uniformList hk
+    have hcL : (List.zipWith xor k (List.replicate 1 bit)).length = 1 := by simp [hkL]
+    refine ⟨fun hEq => ?_, ?_⟩
+    · have h0 := congrArg List.head? hEq
+      rcases List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 <
+          (List.zipWith xor k (List.replicate 1 bit)).length)) with ⟨b, bs, hcons⟩
+      rw [hcons] at h0
+      cases b <;> simp at h0
+    · simp only [otpCipher, List.length_map, hcL, beq_self_eq_true, ↓reduceIte, Bool.cond_false]
+      congr 1
+      refine List.ext_getElem (by simp [hkL]) fun i hi1 hi2 => ?_
+      simp [List.getElem_zipWith]
+  refine ⟨otpCipher_oneTimeCPA_zero adv1 2, otpCipher_oneTimeINDCPA,
+    aeWithinQueries_maulCCAAdversary _ false id 2,
+    advantage_ccaOneTimeGame_otpCipher_bitFlip_eq_one (by norm_num : 1 ≤ 2),
+    advantage_ccaOneTimeGame_maulCCAAdversary_eq_one otpCipher false id (by norm_num : 1 ≤ 1)
+      hotpCt hotpMaul,
+    not_oneTimeINDCCA_otpCipher,
+    not_ccaOneTime_indistinguishableWithin_of_maul otpCipher (maul := fun _ ct => ct.map Bool.not)
+      false id (by norm_num : 1 ≤ 1) hotpCt hotpMaul h1lt,
+    aeWithinQueries_simConstForgeCCA false id (fun _ _ => 0) hadv2,
+    constForgeExtension_cca_indistinguishableWithin_queries E hcca,
+    not_ciOneTime_succWithin_constForgeExtension E hltCI⟩
 
 end CslibFrontierTests.Crypto.AuthenticatedEncryption
