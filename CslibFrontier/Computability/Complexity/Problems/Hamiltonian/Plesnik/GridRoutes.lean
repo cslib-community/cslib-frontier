@@ -1460,7 +1460,7 @@ theorem relayBridge_draws_arc (F : Formula n) (j : Fin (columns F)) (lane : ℕ)
 /-- The turn joins the exit of one column's final relay to the entry of the
 next column's first relay, with the orientation of the numbered host arc. -/
 theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
-    (nextColumn : j.val + 1 < columns F) (nonempty : F ≠ []) :
+    (nextColumn : j.val + 1 < columns F) :
     let route := relayTurn j.val (3 * F.length) (j.val % 2 == 0)
     let v := 24 * F.length + 2 * ((j.val + 1) * (3 * F.length))
     let u := v - 1
@@ -1472,7 +1472,7 @@ theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
   let lanes := 3 * F.length
   let row := if down then 0 else lanes - 1
   have positive : 0 < lanes := by
-    have h := List.length_pos_iff.mpr nonempty
+    have h := nextColumn.trans_le (columns_eq F).le
     dsimp only [lanes]
     omega
   have rowLt : row < lanes := by
@@ -1611,7 +1611,7 @@ theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length
       rw [Nat.add_mul, Nat.one_mul]
       omega
     by_cases next : j.val + 1 < columns F
-    · have h := relayTurn_draws_arc F j next nonempty
+    · have h := relayTurn_draws_arc F j next
       dsimp only at h
       change (24 * F.length + 2 * ((j.val + 1) * lanes) - 1,
         24 * F.length + 2 * ((j.val + 1) * lanes)) ∈ _ ∧ _ at h
@@ -1948,11 +1948,11 @@ private example :
   have lower := relayTurn_draws_arc connectorFixture j0 (by
     change 1 < columns connectorFixture
     rw [columns_eq]
-    decide) (by decide)
+    decide)
   have upper := relayTurn_draws_arc connectorFixture j1 (by
     change 2 < columns connectorFixture
     rw [columns_eq]
-    decide) (by decide)
+    decide)
   exact ⟨lower.1, lower.2.1, lower.2.2, upper.1, upper.2.1, upper.2.2⟩
 
 -- One clause has 21 relays. The transfer joins relay 20's exit to the first station's entry.
