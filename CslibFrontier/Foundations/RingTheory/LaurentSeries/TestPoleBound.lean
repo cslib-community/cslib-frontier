@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.RingTheory.LaurentSeries.CurvePole
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BranchApproximation
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BoundaryPin
 import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 
 /-!
 # A common pole bound for the Cartier test box
@@ -27,7 +28,6 @@ The parameter differential is regular whenever the parameter has nonnegative ord
 
 ## Main results
 
-* `exists_polynomial_fraction` represents branch functions as quotients.
 * `poleBound_tests_le` controls all test differentials using a common Hilbert bound.
 -/
 
@@ -38,38 +38,6 @@ namespace Cslib.CartierRow.BranchEvaluation
 open scoped LaurentSeries
 open Finset MvPolynomial
 variable {k κ ι : Type*} [Field k] [Field κ] [Fintype ι] (e : BranchEvaluation k κ⸨X⸩ ι)
-
-/-- Every function of the branch is a quotient of ordinary polynomials in
-its coordinates. Inverting the time variable introduces no further generators. -/
-theorem exists_polynomial_fraction {z : κ⸨X⸩} (hz : z ∈ e.functionField) :
-    ∃ P Q : MvPolynomial (Option ι) k,
-      eval₂Hom e.constants e.values Q ≠ 0 ∧
-        eval₂Hom e.constants e.values P / eval₂Hom e.constants e.values Q = z := by
-  classical
-  by_cases hnz : z = 0
-  · exact ⟨0, 1, by simp, by simp [hnz]⟩
-  let ev := eval₂Hom e.constants e.values
-  let L := Subfield.closure (ev.range : Set κ⸨X⸩)
-  have hmem (P : MvPolynomial (Option ι) k) : ev P ∈ L := Subfield.subset_closure ⟨P, rfl⟩
-  have hC (b : k) : e.constants b ∈ L := by simpa [ev] using hmem (C b)
-  have ht : (e.parameter : κ⸨X⸩) ∈ L := by simpa [ev, values] using hmem (X none)
-  have hx (i : ι) : e.coordinates i ∈ L := by simpa [ev, values] using hmem (X (some i))
-  have hle : e.functionField ≤ L := by
-    apply Subfield.closure_le.mpr
-    rintro _ ⟨F, _, rfl⟩
-    rw [← AddMonoidAlgebra.sum_coeff_single F, Finsupp.sum, map_sum]
-    apply L.sum_mem
-    intro m _
-    rw [evaluate_single, monomial, Units.val_zpow_eq_zpow_val]
-    exact L.mul_mem (hC _) (L.mul_mem (L.zpow_mem ht _) (L.prod_mem fun i _ => L.pow_mem (hx i) _))
-  have h := Subfield.mem_closure_iff.mp (hle hz)
-  rw [Subring.closure_eq] at h
-  obtain ⟨_, ⟨P, rfl⟩, _, ⟨Q, rfl⟩, he⟩ := h
-  refine ⟨P, Q, ?_, he⟩
-  change ev Q ≠ 0
-  intro hQ
-  change ev P / ev Q = z at he
-  exact hnz (by simpa [hQ] using he.symm)
 
 private theorem derivative_regular (t : κ⸨X⸩) (ht : 0 ≤ t.order) :
     0 ≤ (LaurentSeries.derivative κ t).order := by
@@ -149,5 +117,44 @@ theorem poleBound_tests_le [DecidableEq ι] [Finite k] {β : Type*} [Fintype β]
   have hdt := derivative_regular _ ht
   change 0 ≤ dt.order at hdt
   omega
+
+-- At the translated parameter 1 + X the derivative is nonzero and X is a uniformizer.
+private example [Finite k] {β : Type*} [Fintype β] {p : ℕ} [Algebra (ZMod p) k]
+    (B : Module.Basis β (ZMod p) k) (H : ℕ) :
+    ∃ b : BranchEvaluation k k⸨X⸩ Empty, (b.parameter : k⸨X⸩).order = 0 ∧
+      LaurentSeries.derivative k (b.parameter : k⸨X⸩) ≠ 0 ∧
+      (∃ s ∈ b.functionField, s.order = 1) ∧
+      poleBound (fun i : Index Empty β H => b.evaluate (testMonomial B i) *
+        LaurentSeries.derivative k b.parameter) ≤ max 1 (2 * H) := by
+  let x : k⸨X⸩ := HahnSeries.single 1 1
+  have hc : (1 + x).coeff 0 ≠ 0 := by simp [x]
+  have ht : 1 + x ≠ 0 := fun hz => hc (by rw [hz]; rfl)
+  let b : BranchEvaluation k k⸨X⸩ Empty := ⟨algebraMap k _, Empty.elim, Units.mk0 _ ht⟩
+  have ho : (b.parameter : k⸨X⸩).order = 0 := by
+    refine le_antisymm (HahnSeries.order_le_of_coeff_ne_zero hc) ?_
+    apply (HahnSeries.le_order_iff_forall ht).mpr
+    intro j hj
+    simp [x, hj.ne, show j ≠ 1 by omega]
+  have hs : ∃ s ∈ b.functionField, s.order = 1 := by
+    refine ⟨x, ?_, HahnSeries.order_single one_ne_zero⟩
+    have hm : 1 + x ∈ b.functionField :=
+      Subfield.subset_closure ⟨polynomialAmbient (X none), ordinary_polynomialAmbient _,
+        by simp [evaluate_polynomialAmbient, b, values]⟩
+    simpa using b.functionField.sub_mem hm b.functionField.one_mem
+  refine ⟨b, ho, ?_, hs, ?_⟩
+  · intro h
+    have h0 := congrArg (fun t : k⸨X⸩ => t.coeff 0) h
+    change (LaurentSeries.hasseDeriv k 1 (1 + x)).coeff 0 = 0 at h0
+    simp [LaurentSeries.hasseDeriv_coeff, x] at h0
+  · have hh (N : ℕ) : b.hilbertFunction N ≤ 1 * N + 1 := by
+      let := b.constants.toAlgebra
+      let : Module k k⸨X⸩ := Algebra.toModule
+      simpa [hilbertFunction, evalFiltration, finrank_restrictTotalDegree] using
+        Submodule.finrank_map_le (aeval b.values).toLinearMap
+          (restrictTotalDegree (Option Empty) k N)
+    let g : Empty → MvPolynomial (Option Empty) k := Empty.elim
+    have hj : b.jacobian (polynomialAmbient ∘ g) = 1 := by
+      rw [Function.comp_def, jacobian_polynomialAmbient, Matrix.det_isEmpty, map_one]
+    simpa [hj] using b.poleBound_tests_le B g (by simp [hj]) ho.ge hs hh H
 
 end Cslib.CartierRow.BranchEvaluation
