@@ -145,7 +145,7 @@ private theorem EXP_encProd_subset_PPolyOn_of_EXP_subset_PPoly
   have hk' : L ∈ DTIME (encProd encBits encBits) fun m => 2 ^ m ^ (k + 1) :=
     DTIME_mono_of_eventually_le (eventually_atTop.mpr ⟨1, fun m hm =>
       Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_right hm (Nat.le_succ k))⟩) hk
-  have hdecO : ComputableInO decodePair encBits (encProd encBits encBits)
+  have hdecO : ComputableInOWithOutput decodePair encBits (encProd encBits encBits)
       (fun w => w.length + w.length) (fun w => w.length + w.length) := by
     unfold decodePair; fun_prop
   have hpre : decodePair ⁻¹' L ∈ DTIME encBits fun n => 2 ^ (n + 1) ^ (k + 1) := by
