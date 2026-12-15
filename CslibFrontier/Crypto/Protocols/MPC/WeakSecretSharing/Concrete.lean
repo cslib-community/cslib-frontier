@@ -272,31 +272,28 @@ private theorem coe_honestDealerForgeBound {F : Type} [Field F] [Fintype F] (c m
     ENNReal.coe_natCast]
 
 /-- Non-trivial (`< 1`) threshold for `honestDealerForgeBound`. -/
-theorem honestDealerForgeBound_lt_one {F : Type} [Field F] [Fintype F] {c m k : ℕ}
-    (hlt : c * m * k < Fintype.card F - 1) :
-    honestDealerForgeBound c m k (Fintype.card F) < 1 := by
-  have hgt : 1 < Fintype.card F := Fintype.one_lt_card
-  have hpos : (0 : ℝ≥0) < ((Fintype.card F - 1 : ℕ) : ℝ≥0) :=
-    Nat.cast_pos.mpr (by omega)
+theorem honestDealerForgeBound_lt_one {c m k q : ℕ} (hlt : c * m * k < q - 1) :
+    honestDealerForgeBound c m k q < 1 := by
+  have hpos : (0 : ℝ≥0) < ((q - 1 : ℕ) : ℝ≥0) := Nat.cast_pos.mpr (by omega)
   rw [honestDealerForgeBound, mul_inv_lt_iff₀ hpos, one_mul]
   exact Nat.cast_lt.mpr hlt
 
 /-- Exponential `2⁻¹ ^ s` slack bound for `honestDealerForgeBound` when
-`c * m * k * 2 ^ s ≤ |F| - 1`. -/
-theorem honestDealerForgeBound_le_inv_two_pow {F : Type} [Field F] [Fintype F] {c m k s : ℕ}
-    (hq : c * m * k * 2 ^ s ≤ Fintype.card F - 1) :
-    honestDealerForgeBound c m k (Fintype.card F) ≤ (2 : ℝ≥0)⁻¹ ^ s := by
-  have hgt : 1 < Fintype.card F := Fintype.one_lt_card
-  have hpos : (0 : ℝ≥0) < ((Fintype.card F - 1 : ℕ) : ℝ≥0) :=
-    Nat.cast_pos.mpr (by omega)
-  have hcast : ((c * m * k : ℕ) : ℝ≥0) ≤
-      (2 : ℝ≥0)⁻¹ ^ s * ((Fintype.card F - 1 : ℕ) : ℝ≥0) := by
-    rw [inv_pow, mul_comm ((2 : ℝ≥0) ^ s)⁻¹, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-    have hnat : ((c * m * k * 2 ^ s : ℕ) : ℝ≥0) ≤ ((Fintype.card F - 1 : ℕ) : ℝ≥0) :=
-      Nat.cast_le.mpr hq
-    simpa [Nat.cast_mul, Nat.cast_pow] using hnat
-  rw [honestDealerForgeBound, mul_inv_le_iff₀ hpos]
-  simpa [mul_comm] using hcast
+`c * m * k * 2 ^ s ≤ q - 1`. -/
+theorem honestDealerForgeBound_le_inv_two_pow {c m k q s : ℕ} (hq : c * m * k * 2 ^ s ≤ q - 1) :
+    honestDealerForgeBound c m k q ≤ (2 : ℝ≥0)⁻¹ ^ s := by
+  by_cases hzero : q - 1 = 0
+  · have hcmk : c * m * k = 0 := by
+      have h0 : c * m * k * 2 ^ s = 0 := by omega
+      exact (Nat.mul_eq_zero.mp h0).resolve_right (by positivity)
+    simp [honestDealerForgeBound, hcmk]
+  · have hpos : (0 : ℝ≥0) < ((q - 1 : ℕ) : ℝ≥0) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hzero)
+    have hcast : ((c * m * k : ℕ) : ℝ≥0) ≤ (2 : ℝ≥0)⁻¹ ^ s * ((q - 1 : ℕ) : ℝ≥0) := by
+      rw [inv_pow, mul_comm ((2 : ℝ≥0) ^ s)⁻¹, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
+      have hnat : ((c * m * k * 2 ^ s : ℕ) : ℝ≥0) ≤ ((q - 1 : ℕ) : ℝ≥0) := Nat.cast_le.mpr hq
+      simpa [Nat.cast_mul, Nat.cast_pow] using hnat
+    rw [honestDealerForgeBound, mul_inv_le_iff₀ hpos]
+    simpa [mul_comm] using hcast
 
 /-- Bundle of honest dealer strategy, Phase-2 outcome, and Phase-3 reveal transcript for a
 fixed challenge vector. -/
@@ -356,8 +353,7 @@ randomness `mb`. -/
 Phase 3: the coalition fixes honest-dealer parameters (`poly`, `requested`), corrupt votes outside
 `H`, and Phase-3 messages `corruptMsg` seeing only Phase-1 batch signatures and revealed check
 vectors (`CutChoose.revealed`). -/
-structure HonestDealerForgeView (F : Type) [Field F] (n t k : ℕ) (evalPt : Fin n → F)
-    (H : Finset (Fin n)) where
+structure HonestDealerForgeView (F : Type) [Field F] (n t k : ℕ) where
   /-- Honest dealer's secret sharing polynomial. -/
   poly : Polynomial F
   /-- Degree bound on the honest dealer's sharing polynomial. -/
@@ -373,7 +369,7 @@ structure HonestDealerForgeView (F : Type) [Field F] (n t k : ℕ) (evalPt : Fin
 
 /-- Honest dealer strategy induced by `HonestDealerForgeView` and raw IC randomness `raw`. -/
 @[expose] noncomputable def honestDealerOfRaw {F : Type} [Field F] {n t k : ℕ}
-    {evalPt : Fin n → F} {H : Finset (Fin n)} (v : HonestDealerForgeView F n t k evalPt H)
+    (evalPt : Fin n → F) (v : HonestDealerForgeView F n t k)
     (raw : Fin n × Fin n → PairICSecret F k) : DealerStrategy F n k where
   piece i := v.poly.eval (evalPt i)
   masks i j := (raw (i, j)).1
@@ -381,18 +377,17 @@ structure HonestDealerForgeView (F : Type) [Field F] (n t k : ℕ) (evalPt : Fin
   reply _ _ _ := .approve
 
 /-- Honest Phase-2 disclosure outcome induced by `HonestDealerForgeView` and challenges `D`. -/
-@[expose] def honestOutcomeOfView {F : Type} [Field F] {n t k : ℕ}
-    {evalPt : Fin n → F} {H : Finset (Fin n)} (v : HonestDealerForgeView F n t k evalPt H)
-    (D : Challenges n k) : Phase2Outcome F n where
+@[expose] def honestOutcomeOfView {F : Type} [Field F] {n t k : ℕ} (evalPt : Fin n → F)
+    (v : HonestDealerForgeView F n t k) (D : Challenges n k) : Phase2Outcome F n where
   requested := v.requested D
   exposed i := some (v.poly.eval (evalPt i))
 
 /-- Phase-3 reveal transcript induced by `HonestDealerForgeView`, challenges `D`, and raw IC
 randomness `raw`. -/
 @[expose] noncomputable def honestRevealOfRaw {F : Type} [Field F] {n t k : ℕ}
-    {evalPt : Fin n → F} {H : Finset (Fin n)} (v : HonestDealerForgeView F n t k evalPt H)
+    (evalPt : Fin n → F) (H : Finset (Fin n)) (v : HonestDealerForgeView F n t k)
     (D : Challenges n k) (raw : Fin n × Fin n → PairICSecret F k) : RevealInput F n k :=
-  let d := honestDealerOfRaw v raw
+  let d := honestDealerOfRaw evalPt v raw
   let sigs : Fin n × Fin n → BatchSignature F (2 * k) := fun (i, j) =>
     ⟨v.poly.eval (evalPt i), (raw (i, j)).1⟩
   let revChecks : Fin n × Fin n → Fin (2 * k) → Option (CheckVec F) := fun p =>
@@ -408,16 +403,15 @@ uniform `Challenges n k`, executes `v`, and returns `true` iff the honest dealer
 `Disqualified`. -/
 @[expose] noncomputable def honestDealerDisqualifyGame {F : Type} [Field F] [Fintype F]
     [DecidableEq F] {n t k : ℕ} (evalPt : Fin n → F) (H : Finset (Fin n))
-    (v : HonestDealerForgeView F n t k evalPt H) : Game :=
+    (v : HonestDealerForgeView F n t k) : Game :=
   (PMF.uniformOfFintype (Fin n × Fin n → PairICSecret F k)).bind fun raw =>
     (PMF.uniformOfFintype (Challenges n k)).bind fun D =>
-      PMF.pure (decide (Disqualified evalPt t (honestDealerOfRaw v raw) D H
-        (honestOutcomeOfView v D) (honestRevealOfRaw v D raw)))
+      PMF.pure (decide (Disqualified evalPt t (honestDealerOfRaw evalPt v raw) D H
+        (honestOutcomeOfView evalPt v D) (honestRevealOfRaw evalPt H v D raw)))
 
-private def pairForgerOfView {F : Type} [Field F] {n t k : ℕ}
-    {evalPt : Fin n → F} {H : Finset (Fin n)} (v : HonestDealerForgeView F n t k evalPt H)
-    (D : Challenges n k) (raw : Fin n × Fin n → PairICSecret F k)
-    (p0 : Fin n × Fin n) : CutChoose.Forger F k where
+private def pairForgerOfView {F : Type} [Field F] {n t k : ℕ} (evalPt : Fin n → F)
+    (v : HonestDealerForgeView F n t k) (D : Challenges n k)
+    (raw : Fin n × Fin n → PairICSecret F k) (p0 : Fin n × Fin n) : CutChoose.Forger F k where
   challenge _ := D p0
   forge sig revC :=
     let sigs0 : Fin n × Fin n → BatchSignature F (2 * k) := fun (i, j) =>
@@ -429,24 +423,24 @@ private def pairForgerOfView {F : Type} [Field F] {n t k : ℕ}
     ⟨msg.val, msg.masks⟩
 
 private theorem probComp_eval_pairForger_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {n t k : ℕ} {evalPt : Fin n → F} {H : Finset (Fin n)}
-    (v : HonestDealerForgeView F n t k evalPt H) (D : Challenges n k)
+    {n t k : ℕ} (evalPt : Fin n → F) (H : Finset (Fin n))
+    (v : HonestDealerForgeView F n t k) (D : Challenges n k)
     (raw : Fin n × Fin n → PairICSecret F k) (p0 : Fin n × Fin n) :
     (PMF.uniformOfFintype (PairICSecret F k)).toOuterMeasure
         {mb : PairICSecret F k |
           let raw' := Function.update raw p0 mb
-          let rev := honestRevealOfRaw v D raw'
+          let rev := honestRevealOfRaw evalPt H v D raw'
           p0.1 ∉ H ∧
             CutChoose.RecvAccepts ⟨(rev.msg p0.1 p0.2).val, (rev.msg p0.1 p0.2).masks⟩
-              ((honestDealerOfRaw v raw').checks p0.1 p0.2) (D p0).val ∧
+              ((honestDealerOfRaw evalPt v raw').checks p0.1 p0.2) (D p0).val ∧
             (rev.msg p0.1 p0.2).val ≠ v.poly.eval (evalPt p0.1)} ≤
       (ProbComp.eval (cutChooseForgeGame (v.poly.eval (evalPt p0.1))
-        (pairForgerOfView v D raw p0))) true := by
+        (pairForgerOfView evalPt v D raw p0))) true := by
   by_cases hi : p0.1 ∈ H
   · have hempty : {mb : PairICSecret F k |
-        let rev := honestRevealOfRaw v D (Function.update raw p0 mb)
+        let rev := honestRevealOfRaw evalPt H v D (Function.update raw p0 mb)
         p0.1 ∉ H ∧ CutChoose.RecvAccepts ⟨(rev.msg p0.1 p0.2).val, (rev.msg p0.1 p0.2).masks⟩
-          ((honestDealerOfRaw v (Function.update raw p0 mb)).checks p0.1 p0.2) (D p0).val ∧
+          ((honestDealerOfRaw evalPt v (Function.update raw p0 mb)).checks p0.1 p0.2) (D p0).val ∧
         (rev.msg p0.1 p0.2).val ≠ v.poly.eval (evalPt p0.1)} = ∅ := by
       ext mb
       simp [hi]
@@ -454,11 +448,11 @@ private theorem probComp_eval_pairForger_eq {F : Type} [Field F] [Fintype F] [De
   · simp only [cutChooseForgeGame, icBatchGen, bind_assoc, pure_bind, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure]
     let S : Set (PairICSecret F k) := {mb |
-      let rev := honestRevealOfRaw v D (Function.update raw p0 mb)
+      let rev := honestRevealOfRaw evalPt H v D (Function.update raw p0 mb)
       p0.1 ∉ H ∧ CutChoose.RecvAccepts ⟨(rev.msg p0.1 p0.2).val, (rev.msg p0.1 p0.2).masks⟩
-        ((honestDealerOfRaw v (Function.update raw p0 mb)).checks p0.1 p0.2) (D p0).val ∧
+        ((honestDealerOfRaw evalPt v (Function.update raw p0 mb)).checks p0.1 p0.2) (D p0).val ∧
       (rev.msg p0.1 p0.2).val ≠ v.poly.eval (evalPt p0.1)}
-    let forg := pairForgerOfView v D raw p0
+    let forg := pairForgerOfView evalPt v D raw p0
     let val0 := v.poly.eval (evalPt p0.1)
     let fD : (Fin (2 * k) → F) → (Fin (2 * k) → Fˣ) → Bool := fun m b =>
       let checks : Fin (2 * k) → CheckVec F := fun j => ⟨(b j : F), val0 + m j * (b j : F)⟩
@@ -504,21 +498,21 @@ private theorem probComp_eval_pairForger_eq {F : Type} [Field F] [Fintype F] [De
       simp [hb, hnot]
 
 private theorem outerMeasure_honestDealer_disqualify_fixedD_le {F : Type} [Field F] [Fintype F]
-    [DecidableEq F] {n t k : ℕ} {evalPt : Fin n → F} {H : Finset (Fin n)}
-    (hcorrupt : Hᶜ.card ≤ t) (v : HonestDealerForgeView F n t k evalPt H)
-    (D : Challenges n k) :
+    [DecidableEq F] {n t k : ℕ} (evalPt : Fin n → F) (H : Finset (Fin n))
+    (hcorrupt : Hᶜ.card ≤ t) (v : HonestDealerForgeView F n t k) (D : Challenges n k) :
     (PMF.uniformOfFintype (Fin n × Fin n → PairICSecret F k)).toOuterMeasure
-        {raw | Disqualified evalPt t (honestDealerOfRaw v raw) D H
-          (honestOutcomeOfView v D) (honestRevealOfRaw v D raw)} ≤
+        {raw | Disqualified evalPt t (honestDealerOfRaw evalPt v raw) D H
+          (honestOutcomeOfView evalPt v D) (honestRevealOfRaw evalPt H v D raw)} ≤
       ((Hᶜ.card * H.card * k : ℕ) : ℝ≥0∞) * ((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   let bad (p : Fin n × Fin n) : Set (Fin n × Fin n → PairICSecret F k) :=
     {raw | p.1 ∉ H ∧ CutChoose.RecvAccepts
-      ⟨((honestRevealOfRaw v D raw).msg p.1 p.2).val,
-        ((honestRevealOfRaw v D raw).msg p.1 p.2).masks⟩
-      ((honestDealerOfRaw v raw).checks p.1 p.2) (D p).val ∧
-      ((honestRevealOfRaw v D raw).msg p.1 p.2).val ≠ v.poly.eval (evalPt p.1)}
-  have hsub : {raw | Disqualified evalPt t (honestDealerOfRaw v raw) D H
-      (honestOutcomeOfView v D) (honestRevealOfRaw v D raw)} ⊆ ⋃ p ∈ Hᶜ ×ˢ H, bad p := by
+      ⟨((honestRevealOfRaw evalPt H v D raw).msg p.1 p.2).val,
+        ((honestRevealOfRaw evalPt H v D raw).msg p.1 p.2).masks⟩
+      ((honestDealerOfRaw evalPt v raw).checks p.1 p.2) (D p).val ∧
+      ((honestRevealOfRaw evalPt H v D raw).msg p.1 p.2).val ≠ v.poly.eval (evalPt p.1)}
+  have hsub : {raw | Disqualified evalPt t (honestDealerOfRaw evalPt v raw) D H
+      (honestOutcomeOfView evalPt v D) (honestRevealOfRaw evalPt H v D raw)} ⊆
+      ⋃ p ∈ Hᶜ ×ˢ H, bad p := by
     intro raw hdisq; rw [Set.mem_ofPred_eq] at hdisq; by_contra hnone
     exact (honestDealer_not_disqualified_of_noForge hcorrupt v.deg_le (fun _ _ => rfl)
       (fun _ _ => rfl) (fun i hi _ j hj _ => by simp [honestRevealOfRaw, hi])
@@ -536,16 +530,17 @@ private theorem outerMeasure_honestDealer_disqualify_fixedD_le {F : Type} [Field
       (PMF.uniformOfFintype (Fin n × Fin n → PairICSecret F k)).toOuterMeasure (bad p) ≤
         (k : ℝ≥0∞) * ((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹ := fun p _ =>
     PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update p (bad p) fun raw =>
-      (probComp_eval_pairForger_eq v D raw p).trans
-        (eval_cutChooseForgeGame_le (v.poly.eval (evalPt p.1)) (pairForgerOfView v D raw p))
+      (probComp_eval_pairForger_eq evalPt H v D raw p).trans
+        (eval_cutChooseForgeGame_le (v.poly.eval (evalPt p.1))
+          (pairForgerOfView evalPt v D raw p))
   refine (Finset.sum_le_sum hpair).trans ?_
   simp only [Finset.sum_const, Finset.card_product, nsmul_eq_mul, Nat.cast_mul, mul_assoc, le_refl]
 
 /-- Pointwise multi-pair `CutChoose` unforgeability reduction for `honestDealerDisqualifyGame`:
 an honest dealer is disqualified with probability at most `|Hᶜ| * |H| * k / (|F| - 1)`. -/
 theorem succProbability_honestDealerDisqualifyGame_le {F : Type} [Field F] [Fintype F]
-    [DecidableEq F] {n t k : ℕ} {evalPt : Fin n → F} {H : Finset (Fin n)}
-    (hcorrupt : Hᶜ.card ≤ t) (v : HonestDealerForgeView F n t k evalPt H) :
+    [DecidableEq F] {n t k : ℕ} (evalPt : Fin n → F) (H : Finset (Fin n))
+    (hcorrupt : Hᶜ.card ≤ t) (v : HonestDealerForgeView F n t k) :
     Game.succProbability (honestDealerDisqualifyGame evalPt H v) ≤
       honestDealerForgeBound Hᶜ.card H.card k (Fintype.card F) := by
   rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, coe_honestDealerForgeBound,
@@ -555,25 +550,26 @@ theorem succProbability_honestDealerDisqualifyGame_le {F : Type} [Field F] [Fint
     fun D => ?_).trans_eq (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
   dsimp only; gcongr
   have hbind : ((PMF.uniformOfFintype (Fin n × Fin n → PairICSecret F k)).bind fun raw =>
-      PMF.pure (decide (Disqualified evalPt t (honestDealerOfRaw v raw) D H
-        (honestOutcomeOfView v D) (honestRevealOfRaw v D raw)))) true =
+      PMF.pure (decide (Disqualified evalPt t (honestDealerOfRaw evalPt v raw) D H
+        (honestOutcomeOfView evalPt v D) (honestRevealOfRaw evalPt H v D raw)))) true =
       (PMF.uniformOfFintype (Fin n × Fin n → PairICSecret F k)).toOuterMeasure
-        {raw | Disqualified evalPt t (honestDealerOfRaw v raw) D H
-          (honestOutcomeOfView v D) (honestRevealOfRaw v D raw)} := by
+        {raw | Disqualified evalPt t (honestDealerOfRaw evalPt v raw) D H
+          (honestOutcomeOfView evalPt v D) (honestRevealOfRaw evalPt H v D raw)} := by
     rw [PMF.bind_apply, PMF.toOuterMeasure_apply]; congr 1 with raw
-    by_cases h : Disqualified evalPt t (honestDealerOfRaw v raw) D H
-        (honestOutcomeOfView v D) (honestRevealOfRaw v D raw) <;> simp [h, PMF.pure_apply]
-  exact hbind ▸ outerMeasure_honestDealer_disqualify_fixedD_le hcorrupt v D
+    by_cases h : Disqualified evalPt t (honestDealerOfRaw evalPt v raw) D H
+        (honestOutcomeOfView evalPt v D) (honestRevealOfRaw evalPt H v D raw) <;>
+      simp [h, PMF.pure_apply]
+  exact hbind ▸ outerMeasure_honestDealer_disqualify_fixedD_le evalPt H hcorrupt v D
 
 /-- Concrete `Game.SuccWithin` unforgeability reduction for honest-dealer non-disqualification. -/
 theorem honestDealerDisqualify_succWithin {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {Res : Type*} (n t k : ℕ → ℕ) (evalPt : ∀ sec, Fin (n sec) → F)
     (H : ∀ sec, Finset (Fin (n sec))) (hcorrupt : ∀ sec, (H sec)ᶜ.card ≤ t sec)
-    (Within : ℕ → Res →
-      (∀ sec, HonestDealerForgeView F (n sec) (t sec) (k sec) (evalPt sec) (H sec)) → Prop) :
+    (Within : ℕ → Res → (∀ sec, HonestDealerForgeView F (n sec) (t sec) (k sec)) → Prop) :
     Game.SuccWithin (fun v sec => honestDealerDisqualifyGame (evalPt sec) (H sec) (v sec)) Within
       (fun sec _ => honestDealerForgeBound (H sec)ᶜ.card (H sec).card (k sec) (Fintype.card F)) :=
-  fun sec _ v _ => succProbability_honestDealerDisqualifyGame_le (hcorrupt sec) (v sec)
+  fun sec _ v _ => succProbability_honestDealerDisqualifyGame_le (evalPt sec) (H sec)
+    (hcorrupt sec) (v sec)
 
 /-! ### 3. Total-variation (`CloseTo`) stability under imperfect challenges -/
 
@@ -759,8 +755,8 @@ dealer strategy fails `PrivateVerificationConsistent` on EVERY challenge (`succP
 because the unrevealed index set is empty. -/
 theorem privateVerifFail_kZero_break {F : Type} [Field F] {Res : Type*}
     (n : ℕ → ℕ) (i₀ j₀ : ∀ sec, Fin (n sec)) (H : ∀ sec, Finset (Fin (n sec)))
-    (hi₀ : ∀ sec, i₀ sec ∈ H sec) (hj₀ : ∀ sec, j₀ sec ∈ H sec)
-    (hne : ∀ sec, i₀ sec ≠ j₀ sec) (sec₀ : ℕ) (r₀ : Res)
+    (sec₀ : ℕ) (hi₀ : i₀ sec₀ ∈ H sec₀) (hj₀ : j₀ sec₀ ∈ H sec₀)
+    (hne : i₀ sec₀ ≠ j₀ sec₀) (r₀ : Res)
     {ε : ℕ → Res → ℝ≥0} (hε : ε sec₀ r₀ < 1)
     (Within : ℕ → Res → (∀ sec, DealerStrategy F (n sec) 0) → Prop)
     (d₀ : ∀ sec, DealerStrategy F (n sec) 0)
@@ -777,7 +773,7 @@ theorem privateVerifFail_kZero_break {F : Type} [Field F] {Res : Type*}
       simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq, Set.mem_univ,
         iff_true]
       intro hcons
-      have hrecv := hcons (i₀ sec₀) (hi₀ sec₀) (j₀ sec₀) (hj₀ sec₀) (hne sec₀) (by
+      have hrecv := hcons (i₀ sec₀) hi₀ (j₀ sec₀) hj₀ hne (by
         rw [happ D]
         intro r _
         exact Fin.elim0 r)
@@ -808,8 +804,8 @@ private theorem succProbability_eq_inv_choose_of_iff {n k : ℕ} (hk : 1 ≤ k) 
 every `k ≥ 1`, refuting any `SuccWithin` bound strictly below `1 / (2 * k).choose k`. -/
 theorem privateVerifFail_halfCheck_sharp {F : Type} [Field F] {Res : Type*}
     (n k : ℕ → ℕ) (i₀ j₀ : ∀ sec, Fin (n sec)) (H : ∀ sec, Finset (Fin (n sec)))
-    (hi₀ : ∀ sec, i₀ sec ∈ H sec) (hj₀ : ∀ sec, j₀ sec ∈ H sec)
-    (hne : ∀ sec, i₀ sec ≠ j₀ sec) (sec₀ : ℕ) (hk : 1 ≤ k sec₀) (r₀ : Res)
+    (sec₀ : ℕ) (hi₀ : i₀ sec₀ ∈ H sec₀) (hj₀ : j₀ sec₀ ∈ H sec₀)
+    (hne : i₀ sec₀ ≠ j₀ sec₀) (hk : 1 ≤ k sec₀) (r₀ : Res)
     {ε : ℕ → Res → ℝ≥0} (hε : ε sec₀ r₀ < ((2 * k sec₀).choose (k sec₀) : ℝ≥0)⁻¹)
     (Within : ℕ → Res → (∀ sec, DealerStrategy F (n sec) (k sec)) → Prop)
     (hw : Within sec₀ r₀ fun sec => halfCheckDealer F (i₀ sec) (j₀ sec)) :
@@ -822,7 +818,7 @@ theorem privateVerifFail_halfCheck_sharp {F : Type} [Field F] {Res : Type*}
     convert succProbability_eq_inv_choose_of_iff hk (i₀ sec₀) (j₀ sec₀)
       (fun D => ¬ PrivateVerificationConsistent
         (halfCheckDealer F (k := k sec₀) (i₀ sec₀) (j₀ sec₀)) D (H sec₀))
-      (halfCheck_consistent_iff hk (hi₀ sec₀) (hj₀ sec₀) (hne sec₀))
+      (halfCheck_consistent_iff hk hi₀ hj₀ hne)
   exact Game.SuccWithin.not_of_lt sec₀ r₀ _ hw (heq ▸ hε)
 
 /-- Two-honest-party `halfCheckDealer` strategy proving exact `1 / (2 * k).choose k` tightness
@@ -922,8 +918,8 @@ private theorem halfCheckCorrupt_cheat_iff {F : Type} [Field F] [DecidableEq F] 
 bound strictly below `1 / (2 * k).choose k`. -/
 theorem corruptDealerCheat_halfCheck_sharp {F : Type} [Field F] [DecidableEq F] {Res : Type*}
     (n k : ℕ → ℕ) (i₀ j₀ : ∀ sec, Fin (n sec)) (hne : ∀ sec, i₀ sec ≠ j₀ sec)
-    (evalPt : ∀ sec, Fin (n sec) → F) (heval0 : ∀ sec, evalPt sec (i₀ sec) = 0)
-    (heval1 : ∀ sec, evalPt sec (j₀ sec) ≠ 0) (sec₀ : ℕ) (hk : 1 ≤ k sec₀) (r₀ : Res)
+    (evalPt : ∀ sec, Fin (n sec) → F) (sec₀ : ℕ) (heval0 : evalPt sec₀ (i₀ sec₀) = 0)
+    (heval1 : evalPt sec₀ (j₀ sec₀) ≠ 0) (hk : 1 ≤ k sec₀) (r₀ : Res)
     {ε : ℕ → Res → ℝ≥0} (hε : ε sec₀ r₀ < ((2 * k sec₀).choose (k sec₀) : ℝ≥0)⁻¹)
     (Within : ℕ → Res →
       (∀ sec, CorruptDealerStrategy F (n sec) (k sec) {i₀ sec, j₀ sec}) → Prop)
@@ -936,7 +932,7 @@ theorem corruptDealerCheat_halfCheck_sharp {F : Type} [Field F] [DecidableEq F] 
       ((2 * k sec₀).choose (k sec₀) : ℝ≥0)⁻¹ := by
     rw [corruptDealerCheatGame]
     convert succProbability_eq_inv_choose_of_iff hk (i₀ sec₀) (j₀ sec₀) _
-      (halfCheckCorrupt_cheat_iff hk (hne sec₀) (heval0 sec₀) (heval1 sec₀))
+      (halfCheckCorrupt_cheat_iff hk (hne sec₀) heval0 heval1)
   exact Game.SuccWithin.not_of_lt sec₀ r₀ _ hw (heq ▸ hε)
 
 /-- Vanishing polynomial `∏ i ∈ H, (X - C (evalPt i))` of degree at most `|H|`. -/
@@ -1058,8 +1054,8 @@ theorem threshold_equivocation_break {F : Type} [Field F] [DecidableEq F] {n t k
 (refuting any completeness `SuccWithin` bound strictly below `1`). -/
 theorem honestDealer_corruptFraming_break {F : Type} [Field F] [DecidableEq F] {Res : Type*}
     (n t k : ℕ → ℕ) (evalPt : ∀ sec, Fin (n sec) → F) (H : ∀ sec, Finset (Fin (n sec)))
-    (hc : ∀ sec, t sec + 1 ≤ (H sec)ᶜ.card)
-    (sec₀ : ℕ) (r₀ : Res) {ε : ℕ → Res → ℝ≥0} (hε : ε sec₀ r₀ < 1)
+    (sec₀ : ℕ) (hc : t sec₀ + 1 ≤ (H sec₀)ᶜ.card)
+    (r₀ : Res) {ε : ℕ → Res → ℝ≥0} (hε : ε sec₀ r₀ < 1)
     (Within : ℕ → Res →
       (∀ sec, Challenges (n sec) (k sec) → HonestExecution F (n sec) (k sec)) → Prop)
     (hw : Within sec₀ r₀ fun sec D =>
@@ -1079,7 +1075,7 @@ theorem honestDealer_corruptFraming_break {F : Type} [Field F] [DecidableEq F] {
       fun D => decide (Disqualified (evalPt sec₀) (t sec₀) d0 D (H sec₀)
         ⟨fun _ => false, fun _ => none⟩
         ⟨0, fun i j => honestRevealMsg d0 D i j, fun _ => true⟩)) = 1 :=
-    succProbability_eq_one_of_forall _ _ fun D => (hc sec₀).trans (Finset.card_le_card fun j hj =>
+    succProbability_eq_one_of_forall _ _ fun D => hc.trans (Finset.card_le_card fun j hj =>
       by simp [Finset.mem_filter, revealVote, Finset.mem_compl.mp hj])
   exact Game.SuccWithin.not_of_lt sec₀ r₀ _ hw (heq ▸ hε)
 
@@ -1089,8 +1085,8 @@ probability `1`, refuting any `SuccWithin` bound `< 1`. -/
 theorem constantChallenge_break {F : Type} [Field F] {Res : Type*}
     (n k : ℕ → ℕ) (D₀ : ∀ sec, Challenges (n sec) (k sec))
     (i₀ j₀ : ∀ sec, Fin (n sec)) (H : ∀ sec, Finset (Fin (n sec)))
-    (hi₀ : ∀ sec, i₀ sec ∈ H sec) (hj₀ : ∀ sec, j₀ sec ∈ H sec)
-    (hne : ∀ sec, i₀ sec ≠ j₀ sec) (sec₀ : ℕ) (r₀ : Res)
+    (sec₀ : ℕ) (hi₀ : i₀ sec₀ ∈ H sec₀) (hj₀ : j₀ sec₀ ∈ H sec₀)
+    (hne : i₀ sec₀ ≠ j₀ sec₀) (r₀ : Res)
     {ε : ℕ → Res → ℝ≥0} (hε : ε sec₀ r₀ < 1)
     (Within : ℕ → Res → (∀ sec, DealerStrategy F (n sec) (k sec)) → Prop)
     (hw : Within sec₀ r₀ fun sec =>
@@ -1118,7 +1114,7 @@ theorem constantChallenge_break {F : Type} [Field F] {Res : Type*}
     rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal, ENNReal.coe_one, PMF.map_apply]
     have hfail : ¬ PrivateVerificationConsistent d0 (D₀ sec₀) (H sec₀) := by
       intro hcons
-      have hrecv := hcons (i₀ sec₀) (hi₀ sec₀) (j₀ sec₀) (hj₀ sec₀) (hne sec₀) (by
+      have hrecv := hcons (i₀ sec₀) hi₀ (j₀ sec₀) hj₀ hne (by
         intro r hr
         simp [d0, CheckVec.Verify, hr])
       dsimp [d0, DealerReply.RecvAccepts, CutChoose.RecvAccepts] at hrecv

@@ -222,10 +222,10 @@ example : honestDealerForgeBound 2 2 2 (Fintype.card (ZMod 17)) < 1 := by
   decide
 
 example (H : Finset (Fin 4)) (hH : Hᶜ.card ≤ 1)
-    (v : HonestDealerForgeView (ZMod 17) 4 1 2 (fun i => (i.val : ZMod 17)) H) :
+    (v : HonestDealerForgeView (ZMod 17) 4 1 2) :
     Game.succProbability (honestDealerDisqualifyGame (fun i => (i.val : ZMod 17)) H v) ≤
       honestDealerForgeBound Hᶜ.card H.card 2 (Fintype.card (ZMod 17)) :=
-  succProbability_honestDealerDisqualifyGame_le hH v
+  succProbability_honestDealerDisqualifyGame_le (fun i => (i.val : ZMod 17)) H hH v
 
 example (μ : ∀ sec, PMF (Challenges 3 (3 * sec))) (δ : ℕ → ℝ≥0)
     (hclose : ∀ sec, CloseTo (μ sec) (PMF.uniformOfFintype _) (δ sec)) :
@@ -245,8 +245,8 @@ example :
         (fun _ (_ : Unit) _ => True)
         (fun _ _ => (2 : ℝ≥0)⁻¹) :=
   privateVerifFail_kZero_break (F := ZMod 7) (fun _ => 3) (fun _ => 0) (fun _ => 1)
-    (fun _ => {0, 1}) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
-    0 () (by norm_num) (fun _ _ _ => True)
+    (fun _ => {0, 1}) 0 (by decide) (by decide) (by decide)
+    () (by norm_num) (fun _ _ _ => True)
     (fun _ =>
       { piece := fun _ => 0, masks := fun _ _ _ => 0, checks := fun _ _ _ => ⟨1, 0⟩,
         reply := fun _ _ _ => .approve })
@@ -260,8 +260,8 @@ example :
         (fun _ _ => (7 : ℝ≥0)⁻¹) :=
   privateVerifFail_halfCheck_sharp (F := ZMod 7) (fun _ => 3) (fun _ => 2)
     (fun _ => 0) (fun _ => 1) (fun _ => {0, 1})
-    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
-    0 (by omega) () (by norm_num [Nat.choose]) (fun _ _ _ => True) trivial
+    0 (by decide) (by decide) (by decide)
+    (by omega) () (by norm_num [Nat.choose]) (fun _ _ _ => True) trivial
 
 example :
     ¬ Game.SuccWithin
@@ -271,8 +271,8 @@ example :
         (fun _ _ => (3 : ℝ≥0)⁻¹) :=
   corruptDealerCheat_halfCheck_sharp (F := ZMod 7) (fun _ => 3) (fun _ => 1)
     (fun _ => 0) (fun _ => 1) (fun _ => by decide)
-    (fun _ i => (i.val : ZMod 7)) (fun _ => by simp) (fun _ => by decide)
-    0 (by omega) () (by norm_num [Nat.choose]) (fun _ _ _ => True) trivial
+    (fun _ i => (i.val : ZMod 7)) 0 (by simp) (by decide)
+    (by omega) () (by norm_num [Nat.choose]) (fun _ _ _ => True) trivial
 
 example :
     let evalPt : Fin 4 → ZMod 7 := fun i => (i.val : ZMod 7) + 1
@@ -310,8 +310,8 @@ example :
               (exec sec D).outcome (exec sec D).reveal))
         (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
   honestDealer_corruptFraming_break (F := ZMod 7) (fun _ => 4) (fun _ => 1) (fun _ => 1)
-    (fun _ i => (i.val : ZMod 7)) (fun _ => {0, 1}) (fun _ => by decide)
-    0 () (by norm_num) (fun _ _ _ => True) trivial
+    (fun _ i => (i.val : ZMod 7)) (fun _ => {0, 1}) 0 (by decide)
+    () (by norm_num) (fun _ _ _ => True) trivial
 
 example (D₀ : ∀ _ : ℕ, Challenges 3 1) :
     ¬ Game.SuccWithin
@@ -321,8 +321,8 @@ example (D₀ : ∀ _ : ℕ, Challenges 3 1) :
         (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
   constantChallenge_break (F := ZMod 7) (fun _ => 3) (fun _ => 1) D₀
     (fun _ => 0) (fun _ => 1) (fun _ => {0, 1})
-    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
-    0 () (by norm_num) (fun _ _ _ => True) trivial
+    0 (by decide) (by decide) (by decide)
+    () (by norm_num) (fun _ _ _ => True) trivial
 
 end MPCWeakSecretSharingConcrete
 
