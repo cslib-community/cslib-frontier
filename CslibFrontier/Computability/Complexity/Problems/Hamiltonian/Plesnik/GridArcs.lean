@@ -734,17 +734,6 @@ theorem mem_directedGraph_clause_cap_arc (F : Formula n) (c : Fin F.length) {u v
     ((Numbering.baseNumbering F.length r n).encode (g.dest (loc u) b)).val) ∈ _ at edge
   rwa [target, Numbering.encode_baseClauseVertex, Numbering.encode_baseClauseVertex] at edge
 
-private theorem routedProgram_literal_bypass_used (F : Formula n) (c : Fin F.length)
-    (literal : Fin 3) : (.literal c literal, false) ∈ (routedProgram F).flatMap Patch.ports := by
-  obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists F c literal
-  obtain ⟨port, tag, _⟩ := columnPatch_clause_port F j first i lane c literal align false
-  let tile := columnPatch F j i
-  rw [← placedPatches_instructions]
-  refine List.mem_flatMap.mpr ⟨tile.instruction, ?_, ?_⟩
-  · exact List.mem_map.mpr ⟨tile, columnPatch_mem F j i, rfl⟩
-  · rw [← tag]
-    exact List.getElem_mem port.isLt
-
 /-- An arc leaving a clause vertex stays in its cap, follows the host bridge at the clause exit,
 or follows a literal's bypass into the first-column tile installed on its slot. -/
 theorem mem_directedGraph_clause_source_cases (F : Formula n) (c : Fin F.length) (u : Fin 24)

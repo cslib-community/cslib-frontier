@@ -59,30 +59,16 @@ structure PlacedPatch.Arc (tile : PlacedPatch V) (u v : ℕ) where
     (patchTemplateGraph tile.instruction).edges[i.val] = (u, v) ∧
       support route = support (tile.drawing.routes.getD i.val [])
 
-private theorem sourceRoute_reverse_spec {G : Graph} {d : Graph.OrthogonalDrawing}
-    (planar : G.IsPlanarOrthogonalDrawing d) (i : Fin G.edges.length) :
-    let e := G.edges[i.val]
-    let r := (Graph.OrthogonalDrawing.sourceRoute G d i.val).reverse
-    IsOrthogonal r ∧ IsSimple r ∧ r.head? = some (G.drawingPosition d e.1) ∧
-      r.getLast? = some (G.drawingPosition d e.2) := by
-  have ends := Graph.OrthogonalDrawing.sourceRoute_endpoints planar i.isLt
-  have valid := Graph.OrthogonalDrawing.sourceRoute_regular planar i.isLt
-  simp only [Graph.OrthogonalDrawing.sourceStart, Graph.OrthogonalDrawing.sourceFinish,
-    List.getD_eq_getElem _ _ i.isLt] at ends
-  exact ⟨(isOrthogonal_reverse_iff _).mpr valid.1, (isSimple_reverse_iff _).mpr valid.2,
-    List.head?_reverse.trans ends.2, List.getLast?_reverse.trans ends.1⟩
-
 private def PlacedPatch.orient (tile : PlacedPatch V) (e : ℕ × ℕ)
     (mem : e ∈ (patchTemplateGraph tile.instruction).edges) : tile.Arc e.1 e.2 := by
   let G := patchTemplateGraph tile.instruction
   let d := tile.drawing
   let i : Fin G.edges.length := ⟨G.edges.idxOf e, List.idxOf_lt_length_of_mem mem⟩
   have index : G.edges[i.val] = e := List.getElem_idxOf i.isLt
-  have route := sourceRoute_reverse_spec tile.planar i
-  dsimp only at route
-  rw [index] at route
-  refine ⟨_, route.2.2.1, route.2.2.2, route.1, route.2.1, i, index, ?_⟩
-  rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute]
+  obtain ⟨⟨orthogonal, simple⟩, ⟨start, finish⟩, trace⟩ :=
+    Graph.OrthogonalDrawing.sourceRoute_reverse_spec tile.planar i.isLt
+  rw [index] at start finish
+  exact ⟨_, start, finish, orthogonal, simple, i, index, trace⟩
 
 private theorem PlacedPatch.Arc.supporting_route {tile : PlacedPatch V} {u v : ℕ}
     (arc : tile.Arc u v) :
@@ -540,14 +526,13 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
         some (ThreeOr.capGraph.drawingPosition (placedClause c.val) k.val) :=
     (gridVertexPositions_clause F c k).trans
       (drawing_getElem?_eq_drawingPosition planar ThreeOr.capGraph_vertices k.isLt)
-  have draws := sourceRoute_reverse_spec planar i
-  dsimp only at draws ⊢
+  obtain ⟨⟨orthogonal, simple⟩, ⟨start, finish⟩, trace⟩ :=
+    Graph.OrthogonalDrawing.sourceRoute_reverse_spec planar i.isLt
+  dsimp only
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
-  rw [← hv] at draws ⊢
+  rw [← hv] at start finish ⊢
   rw [position u, position v]
-  refine ⟨mem_directedGraph_clause_cap_arc F c arc, _, draws.1, draws.2.1,
-    draws.2.2.1, draws.2.2.2, ?_⟩
-  rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute]
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, _, orthogonal, simple, start, finish, trace⟩
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
