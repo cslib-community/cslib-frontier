@@ -44,6 +44,7 @@ arbitrary `{Within}`.
   transfers via `BitString.pad10star` toward [BonehShoup2023], Section 6.8, Theorem 6.10.
 * `Cslib.Crypto.isQueryBounded_twoQueryRelationDistinguisher`,
   `Cslib.Crypto.isOraclePPT_twoQueryRelationDistinguisher`,
+  `Cslib.Crypto.eval_ideal_twoQueryRelation_apply_true`,
   `Cslib.Crypto.eval_ideal_twoQueryRelation_true_le`,
   `Cslib.Crypto.eval_ideal_twoQueryCollision_true_eq`,
   `Cslib.Crypto.twoQueryRelation_advantage_ge_of_eval_ge`,
@@ -220,7 +221,10 @@ theorem isOraclePPT_twoQueryRelationDistinguisher {outLen : ℕ → ℕ}
       return (y₁ == ext p.1 y₀))
   ppt
 
-private theorem eval_ideal_twoQueryRelation_apply_true
+/-- On any two distinct valid queries `(x₀ n, x₁ n)`, `twoQueryRelationDistinguisher` in the
+ideal PRF game reduces to sampling `y₀, y₁` independently and uniformly from `outLen n` bits and
+testing `y₁ == ext n y₀`. -/
+theorem eval_ideal_twoQueryRelation_apply_true
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} {x₀ x₁ : ℕ → List Bool}
     {ext : ℕ → List Bool → List Bool} {n : ℕ}
     (hv₀ : valid n (x₀ n) = true) (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n) :
