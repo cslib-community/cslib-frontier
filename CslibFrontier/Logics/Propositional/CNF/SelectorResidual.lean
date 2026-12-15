@@ -218,7 +218,7 @@ private theorem blockAnchorPosDegree {n : Nat} (i j : Fin n) (s : Option Bool) :
     | none => simp [choice, markerClause, degree, extraPos, List.count_cons, pos, neg]
     | some b =>
         cases b <;> simp [choice, markerClause, degree, extraPos, List.count_cons, pos]
-  simp [base, chosen]
+  rw [base, chosen]
   split <;> simp_all
 
 private theorem tailNegBound {n : Nat} (v : Vertex n) :
