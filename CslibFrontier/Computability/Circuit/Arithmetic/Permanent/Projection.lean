@@ -57,7 +57,8 @@ theorem isProjection_permanent {α : Type*} [Fintype α] [DecidableEq α]
     {M : Matrix α α (MvPolynomial σ K)} (hM : IsSubstMatrix M) :
     IsProjection M.permanent (genericMatrix K (Fintype.card α)).permanent := by
   obtain ⟨ρ, hρ⟩ := hM.exists_projection_map_genericMatrix
-  exact ⟨ρ, by rw [AlgHom.map_permanent, hρ, M.permanent_submatrix_equiv]⟩
+  exact ⟨ρ, by
+    rw [AlgHom.map_permanent, hρ, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv _ M]⟩
 
 end IsSubstMatrix
 

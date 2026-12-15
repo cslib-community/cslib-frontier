@@ -7,7 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -33,7 +37,7 @@ neither the position nor a fixed chunk number must fit in one source element.
   application.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered.Radix
 
@@ -72,10 +76,10 @@ theorem realize_cardinality {m : ℕ} (B : (language L).Term α)
       Nat.ofDigits (B.realize v).val (List.ofFn fun i => ((N i).realize v).val) = n := by
   have ha (w : Fin 2 × Fin m → Fin n) b' x' y' z' :=
     realize_affine (d := m) (B.relabel Sum.inl) b' x' y' z' (Sum.elim v w)
-      (by fo_simp; exact hB) (by fo_simp; exact hBn)
+      (by simpa [Function.comp_def] using hB) (by simpa [Function.comp_def] using hBn)
   have hd (w : Fin 2 × Fin m → Fin n) x' z' :=
     realize_decode (d := m) (B.relabel Sum.inl) x' z' (Sum.elim v w)
-      (by fo_simp; exact Nat.le_of_lt hB)
+      (by simpa [Function.comp_def] using Nat.le_of_lt hB)
   fo_simp [cardinality, ha, hd, Nat.one_mul, and_assoc]
   have hn := Fact.out (p := 2 ≤ n)
   refine ⟨?_, fun ⟨hN, he⟩ => ?_⟩
@@ -111,7 +115,8 @@ theorem realize_bitIndex {d : ℕ} (B e : (language L).Term α)
     realize_convert (B.relabel Sum.inl) (fun _ : Fin 1 => one L)
       (Fin.cons (.var (.inr ())) (fun _ : Fin r.val => e.relabel Sum.inl))
       (fun i => (y i).relabel Sum.inl) (Sum.elim v w)
-      (by fo_simp; exact hB) (by fo_simp; exact hBn) (by simp)
+      (by simpa [Function.comp_def] using hB)
+      (by simpa [Function.comp_def] using hBn) (by simp)
   fo_simp [bitIndex, hc, List.ofFn_const, List.replicate_one,
     Nat.ofDigits_singleton, Nat.ofDigits_one, List.sum_replicate, smul_eq_mul,
     Nat.ofDigits_ofFn_succ, Fin.cons_zero, Fin.cons_succ, Nat.one_mul, Fin.le_def, not_le,

@@ -140,7 +140,7 @@ end CslibFrontierTests.Foundations.AlgebraicGeometry.EdwardsCurve
 /-! ## Point counts, Hasse's bound, and quadratic twists for small elliptic curves over `ZMod p`, -/
 namespace CslibFrontierTests.EllipticCurveHasse
 
-open WeierstrassCurve
+open WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
 
 local instance : Fact (Nat.Prime 3) := ⟨by norm_num⟩
 local instance : Fact (Nat.Prime 7) := ⟨by norm_num⟩
@@ -327,7 +327,7 @@ theorem not_isSquare_two_zmod_eleven : ¬ IsSquare (2 : ZMod 11) := by decide
 /-- Over `ZMod 11`, twisting `E11` by the non-residue `2` gives a curve with `2 * 11 + 2 - 12 = 12`
 points (`t = 0`, so `p + 1 + t = 12`). -/
 theorem natCard_quadraticTwist_E11 :
-    Nat.card (E11.quadraticTwist 2).toAffine.Point = 12 := by
+    Nat.card (quadraticTwist E11 2).toAffine.Point = 12 := by
   have h := natCard_point_add_quadraticTwist_zmod E11 not_isSquare_two_zmod_eleven
   rw [natCard_E11] at h
   omega
@@ -350,30 +350,30 @@ example :
   · rw [show (4 : ZMod 11) = 2 ^ 2 by decide]
     exact inv_mul_cancel₀ (by decide)
 
-example : E11.quadraticTwistPointEquiv (c := 2) (by decide) 0 = 0 ∧
-    (E11.quadraticTwistPointEquiv (c := 2) (by decide)).symm 0 = 0 :=
+example : quadraticTwistPointEquiv E11 (c := 2) (by decide) 0 = 0 ∧
+    (quadraticTwistPointEquiv E11 (c := 2) (by decide)).symm 0 = 0 :=
   ⟨E11.quadraticTwistPointEquiv_zero _, E11.quadraticTwistPointEquiv_symm_zero _⟩
 
 example :
-    E11.quadraticTwistPointEquiv (c := 2) (by decide) (.some (2 : ZMod 11) 4 (by decide)) =
+    quadraticTwistPointEquiv E11 (c := 2) (by decide) (.some (2 : ZMod 11) 4 (by decide)) =
       WithZero.coe ((E11.quadraticTwistEquationEquiv (by decide)).symm ⟨(2, 4), by decide⟩) :=
-  E11.quadraticTwistPointEquiv_some (by decide) _
+  quadraticTwistPointEquiv_some E11 (by decide) _
 
 example :
-    (E11.quadraticTwistPointEquiv (c := 2) (by decide)).symm
+    (quadraticTwistPointEquiv E11 (c := 2) (by decide)).symm
       (WithZero.coe ⟨((1 : ZMod 11), 1), by decide⟩) =
       .some (2 * 1) (2 ^ 2 * 1) (by decide) :=
   E11.quadraticTwistPointEquiv_symm_coe (by decide) (by decide) (by decide)
 
 example :
-    Nat.card (E11.quadraticTwist 2).toAffine.Point =
+    Nat.card (quadraticTwist E11 2).toAffine.Point =
       1 + Nat.card {xy : ZMod 11 × ZMod 11 // 2 * xy.2 ^ 2 = xy.1 ^ 3 + 0 * xy.1 + 1} :=
   E11.natCard_point_quadraticTwist_eq_one_add_of_isShortNF (by decide)
 
 -- Basic algebraic identities on `quadraticTwist` and its discriminant.
-example : E11.quadraticTwist 1 = E11 ∧
-    (E11.quadraticTwist 2).quadraticTwist 3 = E11.quadraticTwist 6 ∧
-    (E11.quadraticTwist 2).Δ = 2 ^ 6 * E11.Δ :=
+example : quadraticTwist E11 1 = E11 ∧
+    quadraticTwist (quadraticTwist E11 2) 3 = quadraticTwist E11 6 ∧
+    (quadraticTwist E11 2).Δ = 2 ^ 6 * E11.Δ :=
   ⟨E11.quadraticTwist_one, E11.quadraticTwist_quadraticTwist 2 3, E11.quadraticTwist_Δ 2⟩
 
 -- Direct count of the book's twisted equation `3 y² = x³ + 3 x + 3` over `ZMod 7` (`9` affine
@@ -386,8 +386,8 @@ theorem not_isSquare_three_zmod_seven : ¬ IsSquare (3 : ZMod 7) := by decide
 /-- Over `ZMod 7`, `E7` has `6 = 7 + 1 - 2` points (`t = 2`), so its twist by the non-residue `3`
 has `7 + 1 + 2 = 10` points. -/
 theorem natCard_quadraticTwist_E7 :
-    Nat.card (E7.quadraticTwist 3).toAffine.Point = 10 := by
-  have h : (Nat.card (E7.quadraticTwist 3).toAffine.Point : ℤ) = Fintype.card (ZMod 7) + 1 + 2 :=
+    Nat.card (quadraticTwist E7 3).toAffine.Point = 10 := by
+  have h : (Nat.card (quadraticTwist E7 3).toAffine.Point : ℤ) = Fintype.card (ZMod 7) + 1 + 2 :=
     E7.natCard_point_quadraticTwist_eq_of_eq_sub not_isSquare_three_zmod_seven
       (by rw [natCard_E7, ZMod.card]; rfl)
   rw [ZMod.card, Nat.cast_ofNat] at h
@@ -395,7 +395,7 @@ theorem natCard_quadraticTwist_E7 :
 
 /-- Over `ZMod 5`, `E5'` is the quadratic twist of `E5` by the non-residue `2`, and
 `10 + 2 = 12`. -/
-theorem quadraticTwist_E5_eq_E5' : E5.quadraticTwist 2 = E5' := by
+theorem quadraticTwist_E5_eq_E5' : quadraticTwist E5 2 = E5' := by
   ext <;> decide
 
 example : Nat.card E5.toAffine.Point + Nat.card E5'.toAffine.Point = 2 * 5 + 2 := by
@@ -413,7 +413,7 @@ local instance : E3.IsElliptic := ⟨isUnit_iff_ne_zero.2 Δ_E3⟩
 example : E3.a₂ ≠ 0 := by decide
 
 example :
-    Nat.card E3.toAffine.Point + Nat.card (E3.quadraticTwist 2).toAffine.Point = 2 * 3 + 2 :=
+    Nat.card E3.toAffine.Point + Nat.card (quadraticTwist E3 2).toAffine.Point = 2 * 3 + 2 :=
   natCard_point_add_quadraticTwist_zmod E3 (by decide)
 
 /-! ### Counterexamples showing each hypothesis is needed -/
@@ -425,26 +425,26 @@ example :
     cubicCharSum ((4 : ZMod 7) * 0) (4 ^ 2 * 3) (4 ^ 3 * 3) = cubicCharSum (0 : ZMod 7) 3 3 :=
   cubicCharSum_mul_of_isSquare 0 3 3 (by decide) (by decide)
 
-example : Nat.card (E7.quadraticTwist 4).toAffine.Point = 6 := by
+example : Nat.card (quadraticTwist E7 4).toAffine.Point = 6 := by
   rw [E7.natCard_point_quadraticTwist_of_isSquare (by decide) (by decide), natCard_E7]
 
 example :
-    Nat.card E7.toAffine.Point + Nat.card (E7.quadraticTwist 4).toAffine.Point ≠ 2 * 7 + 2 := by
+    Nat.card E7.toAffine.Point + Nat.card (quadraticTwist E7 4).toAffine.Point ≠ 2 * 7 + 2 := by
   rw [E7.natCard_point_quadraticTwist_of_isSquare (by decide) (by decide), natCard_E7]
   decide
 
 -- 2. `hc : c ≠ 0` is needed for `isElliptic_quadraticTwist` and
--- `natCard_point_quadraticTwist_eq_one_add`: at `c = 0`, `E7.quadraticTwist 0` is the singular
+-- `natCard_point_quadraticTwist_eq_one_add`: at `c = 0`, `quadraticTwist E7 0` is the singular
 -- curve `y² = x³` (`Δ = 0`) with 7 nonsingular points (including `O`), whereas
 -- `1 + #{0 · y² = x³ + 3x + 3}` is `8`.
-example : ¬ (E7.quadraticTwist 0).IsElliptic := by
+example : ¬ (quadraticTwist E7 0).IsElliptic := by
   rw [isElliptic_iff, isUnit_iff_ne_zero]
   decide
 
 example :
-    Nat.card (E7.quadraticTwist 0).toAffine.Point ≠
+    Nat.card (quadraticTwist E7 0).toAffine.Point ≠
       1 + Nat.card {xy : ZMod 7 × ZMod 7 // 0 * xy.2 ^ 2 = xy.1 ^ 3 + E7.a₄ * xy.1 + E7.a₆} := by
-  rw [(E7.quadraticTwist 0).toAffine.natCard_point_eq_one_add_nonsingular,
+  rw [(quadraticTwist E7 0).toAffine.natCard_point_eq_one_add_nonsingular,
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
   decide
 
@@ -455,15 +455,15 @@ abbrev W7_sing : WeierstrassCurve (ZMod 7) := ofCubic 0 0 0
 
 example :
     Nat.card {xy : ZMod 7 × ZMod 7 // W7_sing.toAffine.Equation xy.1 xy.2} +
-      Nat.card {xy : ZMod 7 × ZMod 7 // (W7_sing.quadraticTwist 3).toAffine.Equation xy.1 xy.2} =
+      Nat.card {xy : ZMod 7 × ZMod 7 // (quadraticTwist W7_sing 3).toAffine.Equation xy.1 xy.2} =
       2 * 7 :=
   W7_sing.natCard_equation_add_quadraticTwist not_isSquare_three_zmod_seven
 
 example :
-    Nat.card W7_sing.toAffine.Point + Nat.card (W7_sing.quadraticTwist 3).toAffine.Point ≠
+    Nat.card W7_sing.toAffine.Point + Nat.card (quadraticTwist W7_sing 3).toAffine.Point ≠
       2 * 7 + 2 := by
   rw [W7_sing.toAffine.natCard_point_eq_one_add_nonsingular,
-    (W7_sing.quadraticTwist 3).toAffine.natCard_point_eq_one_add_nonsingular,
+    (quadraticTwist W7_sing 3).toAffine.natCard_point_eq_one_add_nonsingular,
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
   decide
 
@@ -477,10 +477,10 @@ theorem Δ_W7_a₃ : W7_a₃.Δ ≠ 0 := by decide
 local instance : W7_a₃.IsElliptic := ⟨isUnit_iff_ne_zero.2 Δ_W7_a₃⟩
 
 example :
-    Nat.card W7_a₃.toAffine.Point + Nat.card (W7_a₃.quadraticTwist 3).toAffine.Point ≠
+    Nat.card W7_a₃.toAffine.Point + Nat.card (quadraticTwist W7_a₃ 3).toAffine.Point ≠
       2 * 7 + 2 := by
   rw [W7_a₃.toAffine.natCard_point_eq_one_add_nonsingular,
-    (W7_a₃.quadraticTwist 3).toAffine.natCard_point_eq_one_add_nonsingular,
+    (quadraticTwist W7_a₃ 3).toAffine.natCard_point_eq_one_add_nonsingular,
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
   decide
 
@@ -498,7 +498,7 @@ end CslibFrontierTests.EllipticCurveHasse
 /-! ## Montgomery curve tests -/
 namespace CslibFrontierTests.Montgomery
 
-open WeierstrassCurve _root_.MontgomeryCurve
+open WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve _root_.MontgomeryCurve
 
 section ZMod7
 
@@ -517,7 +517,7 @@ private def testM7 : MontgomeryCurve (ZMod 7) where
   nondegenerate := by decide
 
 -- `toWeierstrass` coincides with a quadratic twist of `Y² = X³ + A X² + X`.
-example : testM7.toWeierstrass = (ofCubic testM7.A 1 0).quadraticTwist testM7.B⁻¹ :=
+example : testM7.toWeierstrass = quadraticTwist (ofCubic testM7.A 1 0) testM7.B⁻¹ :=
   testM7.toWeierstrass_eq_quadraticTwist
 
 -- `toWeierstrassEquiv` maps `.zero` to `0` and affine points to `(u / B, v / B)`.

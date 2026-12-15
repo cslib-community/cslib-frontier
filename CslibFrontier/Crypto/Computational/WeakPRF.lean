@@ -33,6 +33,8 @@ followed by the family's answer at that point; the adversary never chooses the i
 
 ## Main results
 
+* `Cslib.Crypto.isQueryBounded_weakToPrfDistinguisher`: `weakToPrfDistinguisher` preserves any
+  query bound `Q`.
 * `Cslib.Crypto.PseudorandomFunction.weakPseudorandomFunction`: every pseudorandom function is a
   weak pseudorandom function ([KatzLindell2020], Exercise 3.28(a), locator not verified).
 * `Cslib.Crypto.not_eufCma_prfMAC_zeroPatch`: the standard fixed-length MAC built from a
@@ -115,7 +117,7 @@ structure WeakPseudorandomFunction (family : List Bool → List Bool → List Bo
 
 /-- Answer one weak call through an adaptive oracle: sample a point, query it, and keep at most
 `n` bits of the reply. -/
-private noncomputable def weakSampleQuery (n : ℕ) : WordOracleComp Unit (List Bool) := do
+private noncomputable def weakSampleQuery (n : ℕ) : FunctionOracleComp Unit (List Bool) := do
   let point ← ProbOracleComp.sample (BitString.sampleList n)
   let answer ← List.take n <$> ProbOracleComp.query ((), point)
   return point ++ answer
@@ -146,6 +148,23 @@ theorem isOraclePPT_weakToPrfDistinguisher {adversary : OracleDistinguisher}
     (resources := fun caller _ => 2 * caller.1 + 2) hadversary (by realize_ppt)
     (by realize_ppt [weakSampleQuery]) (by realize_ppt)
     fun _ _ _ hreply => length_le_of_mem_support_weakSampleQuery hreply).isOraclePPT
+
+/-- `weakToPrfDistinguisher` replaces each weak sample call with one `weakSampleQuery`, making at
+most one external query per original query. -/
+theorem isQueryBounded_weakToPrfDistinguisher {adversary : OracleDistinguisher} {n Q : ℕ}
+    (hq : (adversary n []).IsQueryBounded Q) :
+    (weakToPrfDistinguisher adversary n []).IsQueryBounded Q := by
+  have hqSample : (weakSampleQuery n).IsQueryBounded (0 + 1) := by
+    rw [weakSampleQuery]
+    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun point => ?_
+    simp only [bind_pure_comp]
+    exact (ProbOracleComp.IsQueryBounded.query ((), point)).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+  rw [zero_add] at hqSample
+  refine hq.interpret fun q => ?_
+  rcases q with m | ⟨_, _⟩
+  · simpa using ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
+  · simpa using hqSample
 
 /-- Against any deterministic oracle with answers of width at most `n` on `n`-bit points,
 `weakToPrfDistinguisher` has the same law as the weak experiment on that oracle. -/
@@ -280,7 +299,7 @@ theorem not_pseudorandomFunction_zeroPatch (family : List Bool → List Bool →
 
 /-- The law of a weak-PRF adversary whose calls are answered by `weakSample n oracle`. -/
 private noncomputable def weakRun {α : Type} (n : ℕ) (oracle : List Bool → List Bool)
-    (program : WordOracleComp Unit α) : PMF α :=
+    (program : FunctionOracleComp Unit α) : PMF α :=
   OracleComp.interpret
     (OracleComp.sumHandler ProbComp.unifOracle (fun _ => ProbComp.eval (weakSample n oracle)))
     program
@@ -305,7 +324,7 @@ private theorem eval_weakSample (n : ℕ) (oracle : List Bool → List Bool) :
 `2⁻ⁿ` per call. -/
 private theorem weakRun_apply_le {α : Type} (n : ℕ) (first second : List Bool → List Bool)
     (hagree : ∀ point, point ≠ List.replicate n false → first point = second point)
-    {Q : ℕ} {program : WordOracleComp Unit α} (hq : program.IsQueryBounded Q) (a : α) :
+    {Q : ℕ} {program : FunctionOracleComp Unit α} (hq : program.IsQueryBounded Q) (a : α) :
     weakRun n first program a ≤ weakRun n second program a + Q * (2 ^ n)⁻¹ := by
   induction hq with
   | pure b Q =>

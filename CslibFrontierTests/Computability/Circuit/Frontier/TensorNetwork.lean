@@ -8,13 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Binarize
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigitsPolyTime
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeights
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Constraint
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DirectContraction
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.ZMod.Defs
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Tests for explicit, direct, binarized, and binary-weight tensor networks
@@ -111,13 +106,59 @@ private def noEdges : ExplicitTensorNetwork ℕ :=
   ⟨0, [([], [6]), ([], [7])]⟩
 
 example : directPath.contraction = 62 ∧
-    ExplicitTensorNetwork.directContraction (4, 1, directPath) = 14 ∧
-    ExplicitTensorNetwork.directContraction (6, 1, directPath) = 62 ∧
-    ExplicitTensorNetwork.directContraction (0, 1, directPath) = 0 ∧
-    ExplicitTensorNetwork.directContraction (4, 0, directPath) =
-      ExplicitTensorNetwork.directContraction (4, 2, directPath) ∧
-    ragged.contraction = 9 ∧ ExplicitTensorNetwork.directContraction (10, 0, ragged) = 9 ∧
-    ExplicitTensorNetwork.directContraction (5, 0, noEdges) = 42 % 32 := by
+    ExplicitTensorNetwork.directContraction ⟨4, 1, directPath⟩ = 14 ∧
+    ExplicitTensorNetwork.directContraction ⟨6, 1, directPath⟩ = 62 ∧
+    ExplicitTensorNetwork.directContraction ⟨0, 1, directPath⟩ = 0 ∧
+    ExplicitTensorNetwork.directContraction ⟨4, 0, directPath⟩ =
+      ExplicitTensorNetwork.directContraction ⟨4, 2, directPath⟩ ∧
+    ragged.contraction = 9 ∧ ExplicitTensorNetwork.directContraction ⟨10, 0, ragged⟩ = 9 ∧
+    ExplicitTensorNetwork.directContraction ⟨5, 0, noEdges⟩ = 42 % 32 := by
+  decide
+
+-- `encContractionInput`, `encBinaryInput`, `encSumParams`, `encSumState`, and `encWeightInput`
+-- preserve the exact bitstrings of the former tuple encodings.
+example (x : ExplicitTensorNetwork.ContractionInput) :
+    ExplicitTensorNetwork.encContractionInput x =
+      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+          ExplicitTensorNetwork.encExplicitNetwork)
+        (x.precision, x.rows, x.network) := rfl
+
+example (x : ExplicitTensorNetwork.ContractionInput) :
+    ExplicitTensorNetwork.encBinaryInput x =
+      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+          ExplicitTensorNetwork.encExplicitNetwork)
+        (x.precision, x.rows, x.network) := rfl
+
+example (p : ExplicitTensorNetwork.SumParams) :
+    ExplicitTensorNetwork.encSumParams p =
+      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+        ExplicitTensorNetwork.encExplicitNetwork
+        (p.precision, p.network) := rfl
+
+example (s : ExplicitTensorNetwork.SumState) :
+    ExplicitTensorNetwork.encSumState s =
+      Turing.MultiTapeTM.encProd
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+          ExplicitTensorNetwork.encExplicitNetwork)
+        Turing.MultiTapeTM.encNat
+        ((s.params.precision, s.params.network), s.acc) := rfl
+
+example (q : ExplicitTensorNetwork.SumParams × List Bool) :
+    ExplicitTensorNetwork.encWeightInput q =
+      Turing.MultiTapeTM.encProd
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+          ExplicitTensorNetwork.encExplicitNetwork)
+        Turing.MultiTapeTM.encBits
+        ((q.1.precision, q.1.network), q.2) := rfl
+
+-- Executable checks on `capPrecision` and `sumStep`.
+example :
+    (ExplicitTensorNetwork.capPrecision ⟨1000, 1, directPath⟩).precision =
+      (ExplicitTensorNetwork.encExplicitNetwork directPath).length ∧
+    (ExplicitTensorNetwork.capPrecision ⟨4, 1, directPath⟩).precision = 4 ∧
+    (ExplicitTensorNetwork.sumStep ⟨⟨2, [true, false]⟩, ⟨⟨4, directPath⟩, 3⟩⟩).acc = 1 := by
   decide
 
 /-! ### Binarization -/
@@ -166,10 +207,17 @@ example : (ternary.binarize code).MaxDegreeLE 2 ∧ (ternary.binarize code).IsBi
 private def weightedPair : ExplicitTensorNetwork ℕ :=
   ⟨1, [([0], [3, 5]), ([0], [7, 11])]⟩
 
+private def weighted : ExplicitTensorNetwork ℕ :=
+  ⟨2, [([0, 1], [2 ^ 32, 0, 3, 5]), ([0, 1], [1, 1, 1, 1])]⟩
+
 example : ExplicitTensorNetwork.binaryEntry [13] [] = [1, 0, 1, 1] ∧
     ExplicitTensorNetwork.binaryEntry [] [true] = [] ∧
     weightedPair.contraction = 76 ∧
-    weightedPair.binaryDegreeBound 4 = 6 ∧ weightedPair.binaryPrecision 4 = 8 := by
+    weightedPair.binaryDegreeBound 4 = 6 ∧ weightedPair.binaryPrecision 4 = 8 ∧
+    ExplicitTensorNetwork.tablePopcount [] = 0 ∧
+    ExplicitTensorNetwork.tablePopcount [0] = 0 ∧
+    ExplicitTensorNetwork.tablePopcount [2 ^ 32, 1] = 1 ∧
+    weightedPair.localPrecision = 5 ∧ weighted.localPrecision = 4 := by
   decide
 
 example : Polynomial.evalCoeffList 2 (weightedPair.truncContraction
@@ -177,9 +225,6 @@ example : Polynomial.evalCoeffList 2 (weightedPair.truncContraction
   calc _ = weightedPair.contraction :=
       ExplicitTensorNetwork.evalCoeffList_truncContraction_binaryEntry (B := 4) (by decide)
     _ = 76 := by decide
-
-private def weighted : ExplicitTensorNetwork ℕ :=
-  ⟨2, [([0, 1], [2 ^ 32, 0, 3, 5]), ([0, 1], [1, 1, 1, 1])]⟩
 
 -- Non-vacuity of the binary-weight resource bound on a rows-first instance with large entries.
 example : ∃ K : ℕ,

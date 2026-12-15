@@ -13,11 +13,13 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
+import CslibFrontier.Foundations.FieldTheory.Finite.Extension
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
@@ -27,7 +29,6 @@ import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -272,31 +273,6 @@ theorem exists_largeField_density_le {F : Type*} [Field F] [Fintype F] [Decidabl
   exact lt_irrefl _ hsum_gt
 
 /-! ### Section 3: Finite Field Extensions and Nonzero `F`-Linear Functionals -/
-
-private theorem exists_finField_extension (F : Type*) [Field F] [Fintype F] {e : ℕ} (he : 0 < e) :
-    ∃ (K : Type) (_ : Field K) (_ : Fintype K) (_ : Algebra F K),
-      Fintype.card K = Fintype.card F ^ e := by
-  obtain ⟨p, hp⟩ := CharP.exists F
-  have : CharP F p := hp
-  obtain ⟨m, hprime, hcardF⟩ := FiniteField.card F p
-  have : Fact p.Prime := ⟨hprime⟩
-  let : Algebra (ZMod p) F := ZMod.algebra F p
-  let K : Type := GaloisField p (m.val * e)
-  have : Fintype K := Fintype.ofFinite K
-  have hme_ne : m.val * e ≠ 0 := Nat.mul_ne_zero m.ne_zero he.ne'
-  have hrankF : Module.finrank (ZMod p) F = m.val := by
-    have hpow := FiniteField.pow_finrank_eq_card p F
-    rw [hcardF] at hpow
-    exact Nat.pow_right_injective hprime.one_lt hpow
-  have hrankK : Module.finrank (ZMod p) K = m.val * e :=
-    GaloisField.finrank p hme_ne
-  have hdvd : Module.finrank (ZMod p) F ∣ Module.finrank (ZMod p) K := by
-    rw [hrankF, hrankK]
-    exact dvd_mul_right _ _
-  obtain ⟨φ⟩ := FiniteField.nonempty_algHom_of_finrank_dvd (F := ZMod p) (K := F) (L := K) hdvd
-  let : Algebra F K := φ.toRingHom.toAlgebra
-  refine ⟨K, inferInstance, inferInstance, inferInstance, ?_⟩
-  rw [Fintype.card_eq_nat_card, GaloisField.card p (m.val * e) hme_ne, pow_mul, hcardF]
 
 private theorem exists_nonzero_linearForm (F K : Type*) [Field F] [Field K] [Algebra F K] :
     ∃ τ : K →ₗ[F] F, τ ≠ 0 := by
@@ -837,26 +813,6 @@ private theorem exists_linearForm_for_mvDiffDir {F : Type*} [Field F] [Fintype F
     card_units_mvDiffDir_ne_zero_of_pPow_dvd hd hdq hpt_le_r
       (fun α hα hdeg => ht_dvd α (mem_filter.2 ⟨hα, hdeg⟩)) hmstar_dvd hmstar_sum hb' hw⟩
 
-/-- A nonzero `K`-linear combination `∑ i : Fin n, α i * x ^ i` vanishes at most `n - 1` times in
-a finite field `K`. -/
-private theorem card_filter_sum_mul_pow_eq_zero_le {K : Type*} [Field K] [Fintype K]
-    [DecidableEq K] {n : ℕ} {α : Fin n → K} (hα : α ≠ 0) :
-    #{x : K | ∑ i : Fin n, α i * x ^ (i : ℕ) = 0} ≤ n - 1 := by
-  classical
-  set P : Polynomial K := ∑ i : Fin n, Polynomial.C (α i) * Polynomial.X ^ (i : ℕ)
-  have hP : P ≠ 0 := by
-    have ⟨i₀, hi₀⟩ : ∃ i, α i ≠ 0 := Function.ne_iff.mp hα
-    intro h
-    have hcoeff := congrArg (·.coeff (i₀ : ℕ)) h
-    simp only [P, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
-      Fin.val_inj, mul_ite, mul_one, mul_zero, Polynomial.coeff_zero] at hcoeff
-    rw [sum_ite_eq, ite_eq_left (mem_univ i₀)] at hcoeff
-    exact hi₀ hcoeff
-  have hdeg : P.natDegree ≤ n - 1 := by nat_degree
-  refine le_trans (Polynomial.card_le_degree_of_subset_roots fun x hx => ?_) hdeg
-  rw [Polynomial.mem_roots hP, Polynomial.IsRoot.def]
-  simpa [P, Polynomial.eval_finsetSum] using hx
-
 /-- **Single-step trace-powering derivative drop**: for any finite extension `K / F` with
 `2 * n ≤ |K|`, any nonzero `F`-linear functional `τ : K →ₗ[F] F`, and any nonconstant
 `P : MvPolynomial (Fin n) F` with `P.totalDegree ≤ d < |F|`, a uniform pair `(u, v) : K × K`
@@ -880,7 +836,7 @@ private theorem tracePowering_prob_mvDiffDir_ne_zero {F K : Type*} [Field F] [Fi
   have hgood_u : Fintype.card K ≤ 2 * #{u : K | evalSum u ≠ 0} := by
     have hα_ne : (fun j : Fin n => algebraMap F K (b' j)) ≠ 0 := fun h0 =>
       hb'i₀ ((algebraMap F K).injective ((congrFun h0 i₀).trans (map_zero _).symm))
-    have hroots_le := card_filter_sum_mul_pow_eq_zero_le (K := K) hα_ne
+    have hroots_le := Cslib.BitString.card_filter_sum_mul_pow_eq_zero_le (F := K) hα_ne
     have hn1 : 1 ≤ n := Nat.pos_of_ne_zero (Fin.pos i₀).ne'
     have hpart := card_filter_add_card_filter_not (s := (univ : Finset K))
       (p := fun u : K => evalSum u = 0)
@@ -1086,7 +1042,8 @@ private theorem card_filter_eval_linearSpan_ne_zero_ge {F : Type*} [Field F] [Fi
     (1 - (d : ℝ) / Fintype.card F) * (Fintype.card F : ℝ) ^ k ≤
       (#{y : Fin k → F | MvPolynomial.eval (fun i => ∑ j : Fin k, y j * aseq j i) P ≠ 0} : ℝ) := by
   set q := Fintype.card F
-  let Qy : MvPolynomial (Fin k) F := MvPolynomial.linearSubst (fun i j => aseq j i) P
+  let Qy : MvPolynomial (Fin k) F :=
+    Cslib.ForMathlib.MvPolynomial.linearSubst (fun i j => aseq j i) P
   have hQy_eval (y : Fin k → F) :
       MvPolynomial.eval y Qy = MvPolynomial.eval (fun i => ∑ j : Fin k, y j * aseq j i) P := by
     have h := MvPolynomial.comp_aeval_apply
@@ -1098,7 +1055,7 @@ private theorem card_filter_eval_linearSpan_ne_zero_ge {F : Type*} [Field F] [Fi
     funext i
     simp [mul_comm]
   have hQy_deg : Qy.totalDegree ≤ d :=
-    (MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) P).trans hP
+    (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) P).trans hP
   have hQy_ne : Qy ≠ 0 := by
     intro h0
     have hev0 := iterState_mvStep_eval_zero_of_subspace_zero P aseq 0 fun S => by
@@ -1269,7 +1226,7 @@ theorem exists_largeField_lowDegree_hsg (F : Type*) [Field F] [Fintype F] [Decid
   set e := largeFieldExtDeg q n
   set k := largeFieldNumDirs q d t
   have he_pos : 0 < e := lt_of_lt_of_le zero_lt_one (le_max_left 1 _)
-  obtain ⟨K, _, _, _, hK_card⟩ := exists_finField_extension F he_pos
+  obtain ⟨K, _, _, _, hK_card⟩ := Cslib.exists_finField_extension F he_pos
   obtain ⟨τ, hτ⟩ := exists_nonzero_linearForm F K
   have hK_ge : 2 * n ≤ Fintype.card K := by
     rw [hK_card]

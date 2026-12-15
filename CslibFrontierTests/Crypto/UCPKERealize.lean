@@ -7,18 +7,12 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum.Prime
@@ -47,6 +41,13 @@ Strict private `module` client exercising `UCPKE.Realize` through public exports
    signature pin for `emulatesOn_cramerShoup_admissibleTesters` on `d23` (discharging `hH`, `hd`,
    and `hkeyLen` concretely; `d23` is a fixed finite group fixture where `hDDH` is refuted by
    `PrimeOrderGroupFixture.not_ddh_const`).
+4. **Concrete `UCPKE.Concrete` transfer clients (`hops ≥ 1`, positive and negative)**: exercises
+   `pkeProtocol_corruptDecryptor_indistinguishableWithin` (`C = {0}`, `{0, 1}`),
+   `pkeProtocol_indistinguishableWithin_of_reduction_within` (`C = ∅`, `trivialPKE`, 7-query
+   `emptyRoundTripEnv`, `hops = 7`), and
+   `pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within` (`C = ∅`, `idPKEWord`,
+   6-query `wordDistEnv`, `hops = 6`, refuting `εCCA = 1 / 32` via
+   `dyadicSize 6 * (1 / 32) < 1 / 2`).
 -/
 
 set_option linter.privateModule false
@@ -64,7 +65,7 @@ private abbrev ProbeEnv :=
 
 private noncomputable def envStep
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (e : EnvParam) :
-    WordOracleComp pkeExecWire.Channel (PKEExecSpec q) :=
+    FunctionOracleComp pkeExecWire.Channel (PKEExecSpec q) :=
   ProbOracleComp.lowerWith pkeExecWire e.replyBound
     (ProbOracleComp.query (spec := PKEExecSpec) q)
 
@@ -75,8 +76,8 @@ private theorem isOraclePPTOn_envStep (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 
     (limit := EnvParam.replyBound) (.const _) (.const _) (by fun_prop)
 
 private theorem isOraclePPTOn_envSeq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
-    {f : EnvParam → WordOracleComp pkeExecWire.Channel α}
-    {g : EnvParam → WordOracleComp pkeExecWire.Channel β}
+    {f : EnvParam → FunctionOracleComp pkeExecWire.Channel α}
+    {g : EnvParam → FunctionOracleComp pkeExecWire.Channel β}
     (hf : IsOraclePPTOn encEnvParam eA f) (hg : IsOraclePPTOn encEnvParam eB g) :
     IsOraclePPTOn encEnvParam eB (fun e => f e >>= fun _ => g e) :=
   hf.bind_with (hg.preprocess (ComputableInPolyTime.fst encEnvParam eA))
@@ -269,7 +270,7 @@ private def wordDistBody (b : Bool) : ProbOracleComp PKEExecSpec Bool := do
 private def wordDistEnv : ProbeEnv := fun _ z => wordDistBody z.isEmpty
 
 private theorem wordDistEnv_isPPT : wordDistEnv.IsPPT pkePartyPort pkeRealNetPort := by
-  let tail (b : Bool) (e : EnvParam) : WordOracleComp pkeExecWire.Channel Bool := do
+  let tail (b : Bool) (e : EnvParam) : FunctionOracleComp pkeExecWire.Channel Bool := do
     let _ ← envStep (.inl (1, .encrypt [true] [b, true])) e
     let _ ← envStep (.inr (.inr .deliver1)) e
     let ctOut ← envStep (.inl (1, .poll)) e
@@ -285,7 +286,7 @@ private theorem wordDistEnv_isPPT : wordDistEnv.IsPPT pkePartyPort pkeRealNetPor
   have hPick : IsOraclePPTOn encEnvParam encBool (fun e => if e.aux.isEmpty then tail true e
       else tail false e) :=
     IsOraclePPTOn.cond (by polytime) (hTail true) (hTail false)
-  let branch : EnvParam → Option PKEOutput → WordOracleComp pkeExecWire.Channel Bool :=
+  let branch : EnvParam → Option PKEOutput → FunctionOracleComp pkeExecWire.Channel Bool :=
     fun e pkOut =>
       if decide (pkOut = some (.publicKey [true])) then
         (if e.aux.isEmpty then tail true e else tail false e)
@@ -412,45 +413,12 @@ private theorem fpkeWord_net_keyInv (κ : ℕ) (q : RoutedNetQ 2 PKEInput PKEBac
   · rw [fpkeWordNetOracle_inl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
     exact hm.2 ▸ hs
   · rw [fpkeWordNetOracle_inr] at hm
+    simp only [fpkeWord, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hm
     obtain ⟨hdc, hp1, hr0⟩ := hs
-    cases bq with
-    | readPending0 =>
-      rcases hp0 : s.pending0 with _ | (_ | c) <;>
-        simp only [fpkeWord, fpke, hp0] at hm
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · split_ifs at hm <;>
-        · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hm
-          exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | readPending1 =>
-      simp only [fpkeWord, fpke, hp1, ProbComp.eval_pure, PMF.pure_map,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | deliverKeyGen pk =>
-      dsimp only [fpkeWord, fpke] at hm
-      split_ifs at hm with hkg
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        cases hm.2
-        refine ⟨hdc, hp1, fun h => ?_⟩
-        cases h; exact ⟨rfl, rfl⟩
-      · simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | deliverEncrypt _ =>
-      simp only [fpkeWord, fpke, hp1, ProbComp.eval_pure, PMF.pure_map,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-    | deliverDecrypt _ =>
-      rcases hp0 : s.pending0 with _ | (_ | c) <;>
-        simp only [fpkeWord, fpke, hp0, ProbComp.eval_pure, PMF.pure_map,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      · exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · exact hm.2 ▸ ⟨hdc, hp1, hr0⟩
-      · cases hm.2
-        refine ⟨hdc, hp1, fun h => ?_⟩
-        dsimp only at h; split_ifs at h <;> cases h
+    rw [hm.2]
+    cases bq <;> simp only [PKEState.backdoor] <;> split <;> (try split_ifs) <;>
+      simp_all [KeyInv]
 
 private theorem fpkeWord_net_encInv (κ : ℕ) (q : RoutedNetQ 2 PKEInput PKEBackQ) (s : PKEState)
     (hs : EncInv s) :
@@ -464,43 +432,11 @@ private theorem fpkeWord_net_encInv (κ : ℕ) (q : RoutedNetQ 2 PKEInput PKEBac
     obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
     exact ⟨hdc, hpk, hp0, hp1⟩
   · rw [fpkeWordNetOracle_inr, fpkeWordNetOracle_inr]
-    cases bq with
-    | readPending0 | deliverKeyGen _ | deliverDecrypt _ =>
-      have hnone : ((none : Option PKEPending0) == some .keyGen) = false := rfl
-      simp only [fpkeWord, fpke, eraseMsg, hp0, hnone, Bool.and_false, Bool.false_eq_true,
-        ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, Option.map_map, Function.comp_def,
-        List.length_replicate]
-      refine ⟨fun _ _ h => ?_, trivial⟩
-      obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-      exact ⟨hdc, hpk, hp0, hp1⟩
-    | readPending1 =>
-      rcases h1 : s.pending1 with _ | ⟨pk', m⟩
-      · simp only [fpkeWord, fpke, eraseMsg, h1, Option.map_none, ProbComp.eval_pure, PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨hdc, hpk, hp0, hp1⟩
-      · have hpeq : pk' = [true] := hp1 pk' m h1
-        subst hpeq
-        simp only [fpkeWord, fpke, eraseMsg, h1, hdc, hpk, Option.map_some, beq_self_eq_true,
-          Bool.not_false, Bool.and_self, ↓reduceIte, List.length_replicate,
-          ProbComp.eval_pure, PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨hdc, hpk, hp0, hp1⟩
-    | deliverEncrypt c =>
-      rcases h1 : s.pending1 with _ | ⟨pk', m⟩
-      · simp only [fpkeWord, fpke, eraseMsg, h1, Option.map_none, ProbComp.eval_pure, PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨hdc, hpk, hp0, hp1⟩
-      · have hpeq : pk' = [true] := hp1 pk' m h1
-        subst hpeq
-        simp only [fpkeWord, fpke, eraseMsg, h1, hdc, hpk, Option.map_some, Option.map_none,
-          beq_self_eq_true, Bool.not_false, Bool.and_self, ↓reduceIte, ProbComp.eval_pure,
-          PMF.pure_map]
-        refine ⟨fun _ _ h => ?_, trivial⟩
-        obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-        exact ⟨rfl, rfl, hp0, fun _ _ hx => by cases hx⟩
+    simp only [fpkeWord, fpke, ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff,
+      Prod.mk.injEq]
+    refine ⟨fun _ _ h => h.2 ▸ ?_, congrArg PMF.pure ?_⟩ <;>
+      cases bq <;> simp only [PKEState.backdoor] <;> split <;> (try split_ifs) <;>
+      simp_all [EncInv, eraseMsg, Function.comp_def]
 
 private theorem fpkeWord_wordDist_sum_le_one
     (S : ExecAdversary 2 PKEInput PKEOutput PKEBackQ PKEBackR
@@ -577,7 +513,8 @@ private theorem fpkeWord_wordDist_sum_le_one
       change PMF.map (fun p : Option PKEOutput × PKEState => (p.1, sS1, p.2))
         ((fpkeWord.onInput 0 .poll).run sF1).eval = _
       rcases hr : sF1.ready0 with _ | (_ | _ | _) <;>
-        (simp only [fpkeWord, fpke, StateT.run, hr, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+        (simp only [fpkeWord, fpke, PKEState.input, StateT.run, hr, ↓reduceIte, ProbComp.eval_pure,
+           PMF.pure_map]
          rfl)
     erw [ProbOracleComp.runWith_query, hpollEq] at hpoll
     have hpoll' : (pkOut, sS, sF) ∈ (PMF.pure (_, (sS1, sF1)) : PMF (_ × M.State)).support := hpoll
@@ -616,8 +553,8 @@ private theorem fpkeWord_wordDist_sum_le_one
           change PMF.map (fun p : Option PKEOutput × PKEState => (p.1, sS, p.2))
             ((fpkeWord.onInput 1 (.encrypt [true] [b, true])).run sF).eval = _
           dsimp only at hp1
-          simp only [fpkeWord, fpke, StateT.run, hp1, one_ne_zero, ↓reduceIte, Option.isNone_none,
-            Bool.and_self, ProbComp.eval_pure, PMF.pure_map]
+          simp only [fpkeWord, fpke, PKEState.input, StateT.run, hp1, one_ne_zero, ↓reduceIte,
+            Option.isNone_none, Bool.and_self, ProbComp.eval_pure, PMF.pure_map]
           rfl
         erw [henc, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
         have hpoll1 : ∀ st : M.State, o (.inl (1, .poll)) st = PMF.pure (st.2.ready1, st) :=
@@ -627,8 +564,8 @@ private theorem fpkeWord_wordDist_sum_le_one
               Machine.closeEval_map, Machine.closeEval_sample]
             change PMF.map (fun p : Option PKEOutput × PKEState => (p.1, sSa, p.2))
               ((fpkeWord.onInput 1 .poll).run sFa).eval = _
-            simp only [fpkeWord, fpke, StateT.run, one_ne_zero, ↓reduceIte, ProbComp.eval_pure,
-              PMF.pure_map]
+            simp only [fpkeWord, fpke, PKEState.input, StateT.run, one_ne_zero, ↓reduceIte,
+              ProbComp.eval_pure, PMF.pure_map]
             rfl
         have hcont : ∀ st : M.State,
             (ProbOracleComp.runWith o (do
@@ -681,21 +618,20 @@ private theorem fpkeWord_wordDist_sum_le_one
     exact mul_le_of_le_one_right zero_le (htailSum x hx)
   · rw [(PMF.apply_eq_zero_iff _ _).mpr hx, zero_mul, zero_mul, add_zero]
 
--- 2. Simulator-independent UC separation on `idPKEWord`: rules out *every* simulator `S` against
---    `fpkeWord` (`¬ EmulatesOn`), and refutes `WordINDCCA2` directly through
---    `emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters`.
-example :
-    ¬ Computational.EmulatesOn pkePartyPort pkeRealNetPort
-      (pkeSourceProfile idPKEWord pkeRealNetPort) (pkeTargetProfile _ _)
-      (pkeProtocol idPKEWord) fpkeWord.toProtocol ∧
-    ¬ Encryption.WordINDCCA2 idPKEWord.keyGen idPKEWord.encrypt idPKEWord.decrypt := by
-  let draw : ℕ → ProbComp (List Bool) :=
-    fun _ => (fun b : Bool => if b then [] else [true]) <$> ProbComp.uniform Bool
-  have hDraw : IsPPTOn encUnary encBits draw :=
-    (isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite _)
-  have hReal : ∀ n aux,
+private noncomputable abbrev wordDistDraw : Computational.Sampler :=
+  fun _ => (fun b : Bool => if b then [] else [true]) <$> ProbComp.uniform Bool
+
+private theorem idPKEWord_wordDist_advantage_ge_half
+    (S : ExecAdversary 2 PKEInput PKEOutput PKEBackQ PKEBackR
+      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) (n : ℕ) :
+    (1 / 2 : ℝ≥0) ≤
+      Game.advantage
+        (Computational.sampled (exec (pkeProtocol idPKEWord) (dummyAdversary 2 _ _) ∅
+          wordDistEnv) wordDistDraw n)
+        (Computational.sampled (exec fpkeWord.toProtocol S ∅ wordDistEnv) wordDistDraw n) := by
+  have hReal : ∀ aux,
       (exec (pkeProtocol idPKEWord) (dummyAdversary 2 _ _) ∅ wordDistEnv n aux).eval =
-        PMF.pure true := fun n aux => by
+        PMF.pure true := fun aux => by
     rw [exec_dummyAdversary, Protocols.SSP.eval_run_eq_runWith]
     let M := corruptRouter ∅ (pkeProtocol idPKEWord n ∅)
     let s0 : M.State := (⟨none, none, none, none, none⟩ : RealPKEState)
@@ -724,6 +660,41 @@ example :
         exact ProbOracleComp.runWith_pure _ true s4
       rw [hr, PMF.pure_map]
     exact hbranch aux.isEmpty
+  have hR : Computational.sampled (exec (pkeProtocol idPKEWord) (dummyAdversary 2 _ _) ∅
+      wordDistEnv) wordDistDraw n = PMF.pure true := by
+    simp only [Computational.sampled, hReal, PMF.bind_const]
+  have hI : (Computational.sampled (exec fpkeWord.toProtocol S ∅ wordDistEnv) wordDistDraw n)
+      true ≤ 2⁻¹ := by
+    simp only [Computational.sampled, wordDistDraw, ProbComp.eval_map, ProbComp.eval_uniform,
+      PMF.bind_map, PMF.bind_apply, Function.comp_def, PMF.uniformOfFintype_apply,
+      Fintype.card_bool, Nat.cast_ofNat, tsum_bool, ↓reduceIte, Bool.false_eq_true, ← mul_add]
+    calc
+      (2 : ℝ≥0∞)⁻¹ *
+          ((exec fpkeWord.toProtocol S ∅ wordDistEnv n [true]).eval true +
+            (exec fpkeWord.toProtocol S ∅ wordDistEnv n []).eval true)
+        ≤ 2⁻¹ * 1 := mul_le_mul_right (by rw [add_comm]; exact fpkeWord_wordDist_sum_le_one S n) _
+      _ = 2⁻¹ := mul_one _
+  have hIreal : (Game.succProbability
+      (Computational.sampled (exec fpkeWord.toProtocol S ∅ wordDistEnv) wordDistDraw n) : ℝ) ≤
+      1 / 2 := by
+    rw [Game.coe_succProbability]
+    have hle := ENNReal.toReal_mono (by simp) hI
+    simpa [one_div] using hle
+  rw [← NNReal.coe_le_coe, Game.coe_advantage, hR, Game.coe_succProbability, PMF.pure_apply]
+  simp only [↓reduceIte, ENNReal.toReal_one, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
+  rw [abs_of_nonneg (by linarith)]
+  linarith
+
+-- 2. Simulator-independent UC separation on `idPKEWord`: rules out *every* simulator `S` against
+--    `fpkeWord` (`¬ EmulatesOn`), and refutes `WordINDCCA2` directly through
+--    `emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters`.
+example :
+    ¬ Computational.EmulatesOn pkePartyPort pkeRealNetPort
+      (pkeSourceProfile idPKEWord pkeRealNetPort) (pkeTargetProfile _ _)
+      (pkeProtocol idPKEWord) fpkeWord.toProtocol ∧
+    ¬ Encryption.WordINDCCA2 idPKEWord.keyGen idPKEWord.encrypt idPKEWord.decrypt := by
+  have hDraw : IsPPTOn encUnary encBits wordDistDraw :=
+    (isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite _)
   have hNotEmul : ¬ Computational.EmulatesOn pkePartyPort pkeRealNetPort
       (pkeSourceProfile idPKEWord pkeRealNetPort) (pkeTargetProfile _ _)
       (pkeProtocol idPKEWord) fpkeWord.toProtocol := by
@@ -731,38 +702,10 @@ example :
     obtain ⟨S, hWit⟩ := hEmul (dummyAdversary 2 _ _)
       ⟨Adversary.isPPT_dummyAdversary 2 pkeRealNetPort, trivial⟩
     have hNeg := hWit.close ∅ wordDistEnv
-      ⟨wordDistEnv_isPPT, fun _ => ⟨adversaryCap_dummy _ ∅, wordDistEnv_replyFit⟩⟩ draw hDraw
-    have hHalf : ∀ n, (1 / 2 : ℝ≥0) ≤
-        Game.advantage
-          (Computational.sampled (exec (pkeProtocol idPKEWord) (dummyAdversary 2 _ _) ∅
-            wordDistEnv) draw n)
-          (Computational.sampled (exec fpkeWord.toProtocol S ∅ wordDistEnv) draw n) := fun n => by
-      have hR : Computational.sampled (exec (pkeProtocol idPKEWord) (dummyAdversary 2 _ _) ∅
-          wordDistEnv) draw n = PMF.pure true := by
-        simp only [Computational.sampled, hReal, PMF.bind_const]
-      have hI : (Computational.sampled (exec fpkeWord.toProtocol S ∅ wordDistEnv) draw n) true ≤
-          2⁻¹ := by
-        simp only [Computational.sampled, draw, ProbComp.eval_map, ProbComp.eval_uniform,
-          PMF.bind_map, PMF.bind_apply, Function.comp_def, PMF.uniformOfFintype_apply,
-          Fintype.card_bool, Nat.cast_ofNat, tsum_bool, ↓reduceIte, Bool.false_eq_true, ← mul_add]
-        calc
-          (2 : ℝ≥0∞)⁻¹ *
-              ((exec fpkeWord.toProtocol S ∅ wordDistEnv n [true]).eval true +
-                (exec fpkeWord.toProtocol S ∅ wordDistEnv n []).eval true)
-            ≤ 2⁻¹ * 1 := mul_le_mul_right (by rw [add_comm]; exact fpkeWord_wordDist_sum_le_one S n)
-              _
-          _ = 2⁻¹ := mul_one _
-      have hIreal : (Game.succProbability
-          (Computational.sampled (exec fpkeWord.toProtocol S ∅ wordDistEnv) draw n) : ℝ) ≤
-          1 / 2 := by
-        rw [Game.coe_succProbability]
-        have hle := ENNReal.toReal_mono (by simp) hI
-        simpa [one_div] using hle
-      rw [← NNReal.coe_le_coe, Game.coe_advantage, hR, Game.coe_succProbability, PMF.pure_apply]
-      simp only [↓reduceIte, ENNReal.toReal_one, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
-      rw [abs_of_nonneg (by linarith)]
-      linarith
-    exact not_negligible_const (by norm_num : (1 / 2 : ℝ≥0) ≠ 0) (negligible_of_le hNeg hHalf)
+      ⟨wordDistEnv_isPPT, fun _ => ⟨adversaryCap_dummy _ ∅, wordDistEnv_replyFit⟩⟩
+      wordDistDraw hDraw
+    exact not_negligible_const (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+      (negligible_of_le hNeg (idPKEWord_wordDist_advantage_ge_half S))
   exact ⟨hNotEmul, fun hCCA => hNotEmul (emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
     idPKEWord_isPPT.keyGen idPKEWord_isPPT.encrypt idPKEWord_isPPT.decrypt
     idPKEWord_correct hCCA pkeRealNetPort)⟩
@@ -770,7 +713,7 @@ example :
 /-! ### 3. Concrete `cramerShoupWordPKEScheme` checks and headline signature pin on `d23` -/
 
 private noncomputable def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 -- 3. Unconditional concrete `cramerShoupWordPKEScheme` checks on `d23`: valid/invalid messages,
 --    positive and negative `validPair`, malformed empty-ciphertext rejection, and `IsPPT`/
@@ -832,5 +775,167 @@ example
           (schnorrDecodableGroups.generator d23))).toProtocol :=
   emulatesOn_cramerShoup_admissibleTesters (.const []) (.const d23) (.const 1)
     hDDH hCR pkeRealNetPort
+
+/-! ### 4. Concrete `UCPKE.Concrete` transfer clients (`hops ≥ 1`) -/
+
+private theorem lowerWith_query_isQueryBounded
+    (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (L : ℕ) :
+    (ProbOracleComp.lowerWith pkeExecWire L
+      (ProbOracleComp.query (spec := PKEExecSpec) q)).IsQueryBounded 1 := by
+  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query]
+  exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+
+private theorem lowerWith_seq_isQueryBounded
+    (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) {k : PKEExecSpec q → ProbOracleComp
+      PKEExecSpec Bool} {L m : ℕ}
+    (hk : ∀ r, (ProbOracleComp.lowerWith pkeExecWire L (k r)).IsQueryBounded m) :
+    (ProbOracleComp.lowerWith pkeExecWire L
+      (ProbOracleComp.query (spec := PKEExecSpec) q >>= k)).IsQueryBounded (m + 1) := by
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+  exact ((lowerWith_query_isQueryBounded q L).bind hk).mono (by omega)
+
+private theorem pkeSavedCoinWithin_dummy_of_replyFit {E : WordPKEScheme} {Z : ProbeEnv}
+    (hZ : Z.IsPPT pkePartyPort pkeRealNetPort)
+    (hFit : PKEReplyFit E ∅ (absorbAdversary ∅ (dummyAdversary 2 _ _) Z))
+    (draw : Computational.Sampler) {hops : ℕ}
+    (hqb : ∀ L κ aux, ((absorbAdversary ∅ (dummyAdversary 2 _ _) Z κ aux).lowerWith
+      pkeExecWire L).IsQueryBounded hops)
+    (decBound : ℕ → List Bool → ℕ) (κ : ℕ)
+    (hdecSat : ∀ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) :
+    PKESavedCoinWithin E ∅ (dummyAdversary 2 _ _) draw
+      (fun _ (_ : Unit) _ => True) (fun _ _ => ()) (fun _ _ => hops) κ () Z := by
+  intro _
+  obtain ⟨⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hFit
+  let LH : ℕ → List Bool → ℕ := fun κ' aux => max (LR ⟨κ', 0, aux⟩) (LI ⟨κ', 0, aux⟩)
+  have hZ' : (absorbAdversary ∅ (dummyAdversary 2 _ _) Z).IsPPT pkePartyPort pkeRealNetPort := by
+    simpa only [absorbAdversary_dummy] using hZ
+  have hprep : ComputableInPolyTime (fun p : ℕ × List Bool => (⟨p.1, LH p.1 p.2, p.2⟩ : EnvParam))
+      (encProd encUnary encBits) encEnvParam := by
+    dsimp only [LH]
+    polytime
+  have hprog : IsOraclePPTOn (encProd encUnary encBits) encBool
+      (fun p => (absorbAdversary ∅ (dummyAdversary 2 _ _) Z p.1 p.2).lowerWith
+        pkeExecWire (LH p.1 p.2)) :=
+    hZ'.preprocess (input := encProd encUnary encBits)
+      (prepare := fun p : ℕ × List Bool => ⟨p.1, LH p.1 p.2, p.2⟩) hprep
+  obtain ⟨k, Control, _, machine, cm, dm, _, hsaved⟩ := hprog.exists_savedCoins
+  exact ⟨LH κ, fun κ' aux => cm * ((encProd encUnary encBits (κ', aux)).length + 1) ^ dm, decBound,
+    k, Control, machine,
+    fun aux _ s0 hs0 => (hfitR ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap
+      (Nat.le_max_left _ _),
+    fun aux _ s0 hs0 => (hfitI ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap
+      (Nat.le_max_right _ _),
+    fun aux _ => hsaved (κ, aux), fun aux _ => hqb (LH κ aux) κ aux, hdecSat, trivial⟩
+
+-- 5. Positive concrete UC PKE client on the 7-query `emptyRoundTripEnv` (`trivialPKE`, `hops = 7`):
+--    exercises `pkeProtocol_corruptDecryptor_indistinguishableWithin` (`C = {0}`, `{0, 1}`) and
+--    `pkeProtocol_indistinguishableWithin_of_reduction_within` (`C = ∅`, `PKESavedCoinWithin`).
+example (κ : ℕ) :
+    Game.advantage
+        (Computational.sampled (exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) {0}
+          emptyRoundTripEnv) (fun _ => pure []) κ)
+        (Computational.sampled (exec (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
+          (compSim (pkeSim trivialPKE) (dummyAdversary 2 _ _)) {0} emptyRoundTripEnv)
+          (fun _ => pure []) κ) = 0 ∧
+      Game.advantage
+          (Computational.sampled (exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) {0, 1}
+            emptyRoundTripEnv) (fun _ => pure []) κ)
+          (Computational.sampled (exec (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
+            (compSim (pkeSim trivialPKE) (dummyAdversary 2 _ _)) {0, 1} emptyRoundTripEnv)
+            (fun _ => pure []) κ) = 0 ∧
+      Game.advantage
+          (Computational.sampled (exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) ∅
+            emptyRoundTripEnv) (fun _ => pure []) κ)
+          (Computational.sampled (exec (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
+            (compSim (pkeSim trivialPKE) (dummyAdversary 2 _ _)) ∅ emptyRoundTripEnv)
+            (fun _ => pure []) κ) = 0 := by
+  have h0 := pkeProtocol_corruptDecryptor_indistinguishableWithin trivialPKE
+    (dummyAdversary 2 _ _) (C := {0}) (by decide) (fun _ => pure [])
+    (fun _ (_ : Unit) _ => True) κ () emptyRoundTripEnv trivial
+  have h01 := pkeProtocol_corruptDecryptor_indistinguishableWithin trivialPKE
+    (dummyAdversary 2 _ _) (C := {0, 1}) (by decide) (fun _ => pure [])
+    (fun _ (_ : Unit) _ => True) κ () emptyRoundTripEnv trivial
+  have hqb : ∀ L κ' aux, ((absorbAdversary ∅ (dummyAdversary 2 _ _) emptyRoundTripEnv κ'
+      aux).lowerWith pkeExecWire L).IsQueryBounded 7 := fun L _ _ => by
+    simp only [absorbAdversary_dummy, emptyRoundTripEnv, queryParty, queryAdv]
+    refine lowerWith_seq_isQueryBounded _ fun _ =>
+      lowerWith_seq_isQueryBounded _ fun _ =>
+        lowerWith_seq_isQueryBounded _ fun _ =>
+          lowerWith_seq_isQueryBounded _ fun _ =>
+            lowerWith_seq_isQueryBounded _ fun _ =>
+              lowerWith_seq_isQueryBounded _ fun _ =>
+                lowerWith_seq_isQueryBounded _ fun _ => ?_
+    rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+    exact OracleComp.IsCostBounded.pure _ 0
+  have hW := pkeSavedCoinWithin_dummy_of_replyFit emptyRoundTripEnv_isPPT emptyRoundTripEnv_replyFit
+    (fun _ => pure []) hqb (fun _ _ => 10) κ
+    (fun _ _ _ => by simp [trivialPKE, encSilentOption, encOption, encBits])
+  have hCCA : Game.IndistinguishableWithin
+      (fun adv n => (Encryption.cca2GameOn trivialPKE.validPair encBits trivialPKE.keyGen
+        trivialPKE.encrypt trivialPKE.decrypt adv false n).eval)
+      (fun adv n => (Encryption.cca2GameOn trivialPKE.validPair encBits trivialPKE.keyGen
+        trivialPKE.encrypt trivialPKE.decrypt adv true n).eval)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := fun n _ adv _ => by
+    have heq : (Encryption.cca2GameOn trivialPKE.validPair encBits trivialPKE.keyGen
+        trivialPKE.encrypt trivialPKE.decrypt adv false n).eval =
+      (Encryption.cca2GameOn trivialPKE.validPair encBits trivialPKE.keyGen
+        trivialPKE.encrypt trivialPKE.decrypt adv true n).eval := rfl
+    dsimp only
+    rw [heq, Game.advantage_self]
+  have hEmpty := pkeProtocol_indistinguishableWithin_of_reduction_within (fun _ _ _ => rfl)
+    (fun _ _ _ => rfl) trivialPKE_correct (dummyAdversary 2 _ _) ∅ (fun _ => pure []) hCCA
+    (fun _ _ => ()) (fun _ _ => 7) κ () emptyRoundTripEnv hW
+  simp only [Finset.notMem_empty, ↓reduceIte, mul_zero] at hEmpty
+  exact ⟨le_antisymm h0 zero_le, le_antisymm h01 zero_le, le_antisymm hEmpty zero_le⟩
+
+-- 6. Negative concrete `fpkeWord` separation client on the 6-query `wordDistEnv` (`idPKEWord`,
+--    `C = ∅`, `hops = 6`): applies
+--    `pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within` with non-vacuous
+--    `εCCA = 1 / 32` (`dyadicSize 6 * (1 / 32) ≤ 14 / 32 < 1 / 2`) to refute concrete
+--    `1 / 32`-1CCA security of `idPKEWord`.
+example :
+    ¬ Game.IndistinguishableWithin
+        (fun adv κ => (Encryption.cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+          encBits idPKEWord.keyGen idPKEWord.encrypt idPKEWord.decrypt adv false κ).eval)
+        (fun adv κ => (Encryption.cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+          encBits idPKEWord.keyGen idPKEWord.encrypt idPKEWord.decrypt adv true κ).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 32 : ℝ≥0)) := by
+  intro hCCA
+  have hqb : ∀ L κ' aux, ((absorbAdversary ∅ (dummyAdversary 2 _ _) wordDistEnv κ'
+      aux).lowerWith pkeExecWire L).IsQueryBounded 6 := fun L _ aux => by
+    simp only [absorbAdversary_dummy, wordDistEnv, wordDistBody, queryParty, queryAdv]
+    refine lowerWith_seq_isQueryBounded _ fun _ =>
+      lowerWith_seq_isQueryBounded _ fun _ =>
+        lowerWith_seq_isQueryBounded _ fun pkOut => ?_
+    by_cases hpk : pkOut = some (.publicKey [true])
+    · simp only [hpk, ↓reduceIte]
+      refine lowerWith_seq_isQueryBounded _ fun _ =>
+        lowerWith_seq_isQueryBounded _ fun _ =>
+          lowerWith_seq_isQueryBounded _ fun _ => ?_
+      rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+      exact OracleComp.IsCostBounded.pure _ 0
+    · simp only [hpk, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+      exact OracleComp.IsCostBounded.pure _ 3
+  have hE : WordPKEScheme.mk idPKEWord.keyGen idPKEWord.encrypt idPKEWord.decrypt
+      (fun _ _ => true) (fun _ m => List.replicate m.length false) = idPKEWord := rfl
+  have hW := pkeSavedCoinWithin_dummy_of_replyFit wordDistEnv_isPPT wordDistEnv_replyFit
+    wordDistDraw hqb (fun _ c => (encSilentOption encBits (some c)).length) 0
+    (fun _ _ _ => le_rfl)
+  have hle := pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within
+    (keyGen := idPKEWord.keyGen) (encrypt := idPKEWord.encrypt) (decrypt := idPKEWord.decrypt)
+    (hE.symm ▸ idPKEWord_correct) (dummyAdversary 2 _ _) ∅ wordDistDraw hCCA (fun _ _ => ())
+    (fun _ _ => 6) 0 () wordDistEnv (hE.symm ▸ hW)
+  dsimp only at hle
+  rw [hE] at hle
+  simp only [Finset.notMem_empty, ↓reduceIte] at hle
+  have hHalf := idPKEWord_wordDist_advantage_ge_half
+    (compSim (pkeSim idPKEWord) (dummyAdversary 2 _ _)) 0
+  have hdy : (dyadicSize 6 : ℝ≥0) ≤ 14 := by exact_mod_cast dyadicSize_le 6
+  have hlt : (dyadicSize 6 : ℝ≥0) * (1 / 32 : ℝ≥0) < (1 / 2 : ℝ≥0) := by
+    calc (dyadicSize 6 : ℝ≥0) * (1 / 32 : ℝ≥0)
+        ≤ 14 * (1 / 32 : ℝ≥0) := mul_le_mul_of_nonneg_right hdy zero_le
+      _ < (1 / 2 : ℝ≥0) := by norm_num
+  exact not_lt_of_ge (hHalf.trans hle) hlt
 
 end CslibFrontierTests.Crypto.UCPKERealize

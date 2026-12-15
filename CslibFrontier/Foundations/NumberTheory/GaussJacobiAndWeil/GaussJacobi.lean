@@ -195,8 +195,9 @@ theorem finJacobiSumZero_fin1 {F : Type u} {L : Type v} [Field F] [Fintype F] [D
     rw [Fin.prod_univ_one, hs, MulChar.map_zero]
   · rfl
 
-private theorem mulChar_prod_apply_unit {F : Type u} {L : Type v} {ι : Type*}
-    [Field F] [Field L] (s : Finset ι) (χ : ι → MulChar F L) (a : Fˣ) :
+/-- Pointwise evaluation of a finite product of multiplicative characters at a unit. -/
+theorem mulChar_prod_apply_unit {F : Type u} {L : Type v} {ι : Type*}
+    [CommMonoid F] [CommMonoidWithZero L] (s : Finset ι) (χ : ι → MulChar F L) (a : Fˣ) :
     (∏ i ∈ s, χ i) (a : F) = ∏ i ∈ s, χ i a := by
   classical
   induction s using Finset.induction_on with
@@ -240,7 +241,7 @@ theorem prod_finGaussSum_eq_jacobi_master {F : Type u} {L : Type v} [Field F] [F
     simp_rw [gaussSum]
     rw [Fintype.prod_sum]
     refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Finset.prod_mul_distrib, AddChar.map_sum_eq_prod]
+    rw [Finset.prod_mul_distrib, Cslib.ForMathlib.AddChar.map_sum_eq_prod]
   have hgroup : ∑ x : Fin k → F, (∏ i : Fin k, χ i (x i)) * ψ (∑ i : Fin k, x i) =
       ∑ c : F, finJacobiSumAt c χ * ψ c := by
     unfold finJacobiSumAt

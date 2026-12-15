@@ -33,36 +33,6 @@ open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
-private theorem splitFullNode_bits_lt_scalar {fp wV t wM : ℕ} {nd : BTreeNode}
-    (ht3 : 3 ≤ t) (hmeta_cap : 4 * t ≤ 2 ^ wM)
-    (hk : nd.keysWord < 2 ^ (2 * t * (fp + 2)))
-    (hvW : nd.valsWord < 2 ^ (2 * t * wV)) :
-    let res := splitFullNode fp wV t nd
-    res.left.metaWord < 2 ^ wM ∧
-    res.left.keysWord < 2 ^ (2 * t * (fp + 2)) ∧
-    res.left.valsWord < 2 ^ (2 * t * wV) ∧
-    res.sep < 2 ^ (fp + 2) ∧
-    res.right.metaWord < 2 ^ wM ∧
-    res.right.keysWord < 2 ^ (2 * t * (fp + 2)) ∧
-    res.right.valsWord < 2 ^ (2 * t * wV) := by
-  have hsep_lt : laneGet (fp + 2) nd.keysWord (t - 1) < 2 ^ (fp + 2) := by
-    rw [laneGet_eq_div_mod]
-    exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  have htake {wL m x : ℕ} (hm : m ≤ 2 * t) :
-      wordTakeLow wL m x < 2 ^ (2 * t * wL) :=
-    (wordTakeLow_lt wL m x).trans_le (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right wL hm))
-  have hdk_lt : wordDropLow (fp + 2) t nd.keysWord < 2 ^ (2 * t * (fp + 2)) := by
-    rw [wordDropLow_eq_div]
-    exact (Nat.div_le_self _ _).trans_lt hk
-  have hdv_lt : wordDropLow wV t nd.valsWord < 2 ^ (2 * t * wV) := by
-    rw [wordDropLow_eq_div]
-    exact (Nat.div_le_self _ _).trans_lt hvW
-  unfold splitFullNode mkNodeMeta
-  split_ifs
-  all_goals
-    dsimp only
-    exact ⟨by omega, htake (by omega), htake (by omega), hsep_lt, by omega, hdk_lt, hdv_lt⟩
-
 theorem splitFullNode_bits_lt_gen {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     {nd : BTreeNode} (hv : r.Valid B w)
     (hk : nd.keysWord < 2 ^ r.wKeys) (hvW : nd.valsWord < 2 ^ r.wVals) :
@@ -75,7 +45,8 @@ theorem splitFullNode_bits_lt_gen {r : BTreeSliceRef} {B : BTreePoolBounds} {w :
     res.right.keysWord < 2 ^ r.wKeys ∧
     res.right.valsWord < 2 ^ r.wVals := by
   simp only [hv.hwKeys, hv.hwVals] at hk hvW ⊢
-  exact splitFullNode_bits_lt_scalar hv.htMin hv.hmetaCap hk hvW
+  have := hv.htMin
+  exact splitFullNode_bits_lt (by omega) hv.hmetaCap hk hvW
 
 private theorem writeSliceAllocLayout_memRep {r : BTreeSliceRef} {B : BTreePoolBounds} {w newA : ℕ}
     {sl : BTreeSlice} {s : Memory.State} (hv : r.Valid B w) (hnewA : newA ≤ B.nSlice)
@@ -89,7 +60,8 @@ private theorem writeSliceAllocLayout_memRep {r : BTreeSliceRef} {B : BTreePoolB
     ∀ a, a ∉ r.hdrOwnedSet B → s'.mem a = s.mem a := by
   have hw := hv.w_pos
   have hA_lt : newA < 2 ^ r.hdrBits := hnewA.trans_lt hv.hnSliceHdr
-  have hrw := rwConfined_writeSliceAllocLayout (newA := newA) (s := s) hw hv.hhdrIdx
+  have hrw := rwConfined_writeSliceAllocLayout (newA := newA) (s := s) hw
+    (Nat.lt_of_succ_lt hv.hhdrIdx)
   have hout : ∀ a, a ∉ r.hdrOwnedSet B →
       ((Memory.spec 0).clientState s (writeSliceAllocLayoutProg (r, newA))).mem a = s.mem a :=
     fun _ ha => hrw.mem_eq_of_not_mem ha
@@ -117,7 +89,7 @@ private theorem threeNodeWrites_rwConfined {r : BTreeSliceRef} {B : BTreePoolBou
     Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog := by
   have hw := hv.w_pos
   have hnr := hv.hnodeRange
-  have hhdr := hv.hhdrIdx
+  have hhdr := Nat.lt_of_succ_lt hv.hhdrIdx
   have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
   have subH : r.hdrOwnedSet B ⊆ r.ownedSet B := Set.subset_union_left
   refine Memory.RWConfined.bind_same
@@ -277,14 +249,7 @@ theorem threeNodeWrites_and_alloc_layout_validHistory
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w newA idx1 idx2 idx3 : ℕ}
     {nd1 nd2 nd3 : BTreeNode} {s : Memory.State}
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hnewA_hi : newA ≤ B.nSlice)
-    (hu1 : idx1 < newA) (hu2 : idx2 < newA) (hu3 : idx3 < newA)
-    (hm1 : nd1.metaWord < 2 ^ r.wMeta) (hk1 : nd1.keysWord < 2 ^ r.wKeys)
-    (hv1 : nd1.valsWord < 2 ^ r.wVals)
-    (hm2 : nd2.metaWord < 2 ^ r.wMeta) (hk2 : nd2.keysWord < 2 ^ r.wKeys)
-    (hv2 : nd2.valsWord < 2 ^ r.wVals)
-    (hm3 : nd3.metaWord < 2 ^ r.wMeta) (hk3 : nd3.keysWord < 2 ^ r.wKeys)
-    (hv3 : nd3.valsWord < 2 ^ r.wVals) :
+    (hu1 : idx1 < B.nSlice) (hu2 : idx2 < B.nSlice) (hu3 : idx3 < B.nSlice) :
     let prog :=
       writeBTreeNodeLayoutProg ((r, idx1), nd1) >>= fun _ =>
       writeBTreeNodeLayoutProg ((r, idx2), nd2) >>= fun _ =>
@@ -292,15 +257,16 @@ theorem threeNodeWrites_and_alloc_layout_validHistory
       writeSliceAllocLayoutProg (r, newA)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨_, t1, -, -, ft1, hm1, _, _, hwf1⟩ :=
-    (framedTriple_writeBTreeNodeLayout hv hwf hfr (hu1.trans_le hnewA_hi) hm1 hk1 hv1).exists_eq
-  obtain ⟨_, t2, -, -, ft2, hm2, _, _, hwf2⟩ := (framedTriple_writeBTreeNodeLayout hv hwf1
-    (hfr.trans hm1.1) (hu2.trans_le hnewA_hi) hm2 hk2 hv2).exists_eq
-  obtain ⟨_, t3, -, -, ft3, hm3, _, _, hwf3⟩ := (framedTriple_writeBTreeNodeLayout hv hwf2
-    ((hfr.trans hm1.1).trans hm2.1) (hu3.trans_le hnewA_hi) hm3 hk3 hv3).exists_eq
-  obtain ⟨_, _, -, -, ft4, -, _, _, hwf4⟩ := (framedTriple_writeSliceAllocLayout hv hwf3
-    (((hfr.trans hm1.1).trans hm2.1).trans hm3.1) hnewA_hi rfl (fun _ _ => rfl)
-    (nodes := r.rdNode t3.mem ∘ (r.nodeBase + ·))).exists_eq
+  have ft1 := framedTriple_writeBTreeNodeLayout_wf hv hwf hfr hu1 (nd := nd1)
+  obtain ⟨_, t1, -, -, _, hm1, hwf1⟩ := ft1.exists_eq
+  have ft2 := framedTriple_writeBTreeNodeLayout_wf hv hwf1 (hfr.trans hm1.1) hu2 (nd := nd2)
+  obtain ⟨_, t2, -, -, _, hm2, hwf2⟩ := ft2.exists_eq
+  have ft3 := framedTriple_writeBTreeNodeLayout_wf hv hwf2 ((hfr.trans hm1.1).trans hm2.1) hu3
+    (nd := nd3)
+  obtain ⟨_, t3, -, -, _, hm3, hwf3⟩ := ft3.exists_eq
+  have ft4 := framedTriple_writeSliceAllocLayout_wf hv hwf3
+    (((hfr.trans hm1.1).trans hm2.1).trans hm3.1) (newA := newA)
+  obtain ⟨_, _, -, -, _, -, hwf4⟩ := ft4.exists_eq
   have ft1234 : Memory.FramedTriple w s
       (writeBTreeNodeLayoutProg ((r, idx1), nd1) >>= fun _ =>
         writeBTreeNodeLayoutProg ((r, idx2), nd2) >>= fun _ =>

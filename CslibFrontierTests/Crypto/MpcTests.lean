@@ -7,10 +7,10 @@ Authors: Karn Seth, Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.MPC.AllToAllConcrete
 import CslibFrontier.Crypto.Protocols.MPC.BGW
 import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
@@ -20,6 +20,7 @@ import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition.Concrete
 import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontierTests.Crypto.MaliciousMPC
 import Mathlib.Algebra.Field.ZMod
@@ -28,9 +29,9 @@ import Mathlib.Data.ZMod.Basic
 /-!
 # MPC protocol, OT combiner, daBit, Beaver squaring, and malicious security tests
 
-Consolidated concrete checks and non-vacuity refutations for BGW, Beaver triples, broadcast,
-OT combiners, daBit/edaBit, Beaver squaring, malicious MPC, malicious GMW hybrid compiler, Yao
-composition, and OT triples.
+Consolidated concrete checks and non-vacuity refutations for BGW, Beaver triples, broadcast
+and all-to-all channels, OT combiners, daBit/edaBit, Beaver squaring, malicious MPC,
+malicious GMW hybrid compiler, Yao composition, and OT triples.
 -/
 
 set_option linter.privateModule false
@@ -220,6 +221,27 @@ example (D : ((i : ({2} : Finset (Fin 3))) →
   (perfectSemiHonestPrivateLe_bgwSum params3).semiHonestAdvantage_eq_zero
     (by decide) sampleInputs3 D
 
+/-- `bgwSumFunctionality` requires only `[AddCommMonoid F]` (here `ℕ`, not a field), and the
+exposed BGW definitions unfold from an external `module` without `import all`, including off-domain
+inputs (`I = Finset.univ` with `I.card > params3.threshold`). -/
+example :
+    bgwSumFunctionality (F := ℕ) 3 ![1, 2, 3] = pure (fun _ => 6) ∧
+    bgwDegreeReduceShare params3 (fun _ _ => (0 : ZMod 5)) 0 = 0 ∧
+    bgwSumSim params3 Finset.univ (fun _ => (0 : ZMod 5)) (fun _ => 0) =
+      pure (fun i : (Finset.univ : Finset (Fin 3)) => bgwSumViewOf params3 i.val 0 0 0 0) ∧
+    (∀ v ∈ (ProbComp.eval
+        (bgwDegreeReductionViewSim params3 Finset.univ (fun _ => (1, 2)))).support,
+      (v ⟨0, Finset.mem_univ 0⟩).input = (1, 2)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [bgwSumFunctionality, Functionality.ofDeterministic, Fin.sum_univ_three]
+  · simp [bgwDegreeReduceShare, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero]
+  · simp [bgwSumSim]
+  · intro v hv
+    simp only [bgwDegreeReductionViewSim, bind_pure_comp, ProbComp.eval_map,
+      PMF.mem_support_map_iff] at hv
+    obtain ⟨_, _, rfl⟩ := hv
+    rfl
+
 end CslibFrontierTests.Crypto.BGW
 
 end BGWSection
@@ -294,16 +316,34 @@ example :
     ProbComp.eval (idealJoint (sharedMulFunctionality 3) I
       (beaverMulSim 5 3 I) sampleInputs3) =
     (beaverMulProtocol 5 3).realJoint (beaverTripleWorld 5 3) I sampleInputs3 :=
-  perfectSemiHonestPrivateProper_beaverMul 5 3 {0, 1} (by decide) sampleInputs3
+  perfectSemiHonestPrivate_beaverMul 5 3 {0, 1} sampleInputs3
 
-/-- Edge case `m = 1`, `I = ∅` for `perfectSemiHonestPrivateProper_beaverMul`. -/
+/-- Edge case `m = 1`, `I = ∅` for `perfectSemiHonestPrivate_beaverMul`. -/
 example :
     let I : Finset (Fin 1) := ∅
     let xy : Fin 1 → ZMod 5 × ZMod 5 := ![(3, 4)]
     ProbComp.eval (idealJoint (sharedMulFunctionality 1) I
       (beaverMulSim 5 1 I) xy) =
     (beaverMulProtocol 5 1).realJoint (beaverTripleWorld 5 1) I xy :=
-  perfectSemiHonestPrivateProper_beaverMul 5 1 ∅ (by decide) ![(3, 4)]
+  perfectSemiHonestPrivate_beaverMul 5 1 ∅ ![(3, 4)]
+
+/-- Boundary cases `I = Finset.univ` (`m = 3`) and `m = 0` for `perfectSemiHonestPrivate_beaverMul`
+and `sum_beaverMulShare_eq_mul`. -/
+example :
+    ProbComp.eval (idealJoint (sharedMulFunctionality 3) Finset.univ
+      (beaverMulSim 5 3 Finset.univ) sampleInputs3) =
+    (beaverMulProtocol 5 3).realJoint (beaverTripleWorld 5 3) Finset.univ sampleInputs3 :=
+  perfectSemiHonestPrivate_beaverMul 5 3 Finset.univ sampleInputs3
+
+example (xy : Fin 0 → ZMod 5 × ZMod 5) :
+    ProbComp.eval (idealJoint (sharedMulFunctionality 0) ∅ (beaverMulSim 5 0 ∅) xy) =
+      (beaverMulProtocol 5 0).realJoint (beaverTripleWorld 5 0) ∅ xy :=
+  perfectSemiHonestPrivate_beaverMul 5 0 ∅ xy
+
+example (xy : Fin 0 → ZMod 5 × ZMod 5) (t : Fin 0 → TripleShare (ZMod 5)) :
+    (∑ i : Fin 0, beaverMulShare i (∑ j : Fin 0, localMaskedOpening (xy j) (t j)) (t i)) =
+      (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) :=
+  sum_beaverMulShare_eq_mul xy t (by simp)
 
 /-! ### 2. Concrete tampered-opening attack illustration over `ZMod 5` -/
 
@@ -321,6 +361,21 @@ example : ∀ x : ZMod 5,
 example (x : ZMod 5) :
     ProbComp.eval (tamperedOpeningReal 5 x) = PMF.pure x :=
   eval_tamperedOpeningReal 5 x
+
+-- Non-vacuous `m = 0` check exercising all four `[NeZero m]`-free Beaver theorems.
+example (t : Fin 0 → TripleShare (ZMod 5)) (xy : Fin 0 → ZMod 5 × ZMod 5) :
+    t ∈ (ProbComp.eval (beaverTripleFunctionality 5 0 (fun _ => ()))).support ∧
+    (∑ i : Fin 0, (t i).c) = (∑ i : Fin 0, (t i).a) * (∑ i : Fin 0, (t i).b) ∧
+    (∑ i : Fin 0, beaverMulShare i (∑ j : Fin 0, localMaskedOpening (xy j) (t j)) (t i)) =
+      (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) ∧
+    ∀ res ∈ ((beaverMulProtocol 5 0).evalWith (beaverTripleWorld 5 0) xy).support,
+      (∑ i : Fin 0, res.2 i) = (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) :=
+  ⟨(mem_support_beaverTripleFunctionality_iff (p := 5) (m := 0) (fun _ => ()) t).mpr (by simp),
+   sum_c_of_mem_support_beaverTripleFunctionality
+     ((mem_support_beaverTripleFunctionality_iff (p := 5) (m := 0) (fun _ => ()) t).mpr
+       (by simp)),
+   sum_beaverMulShare_eq_mul xy t (by simp),
+   fun _ hres => sum_output_beaverMulProtocol xy hres⟩
 
 example :
     (1 : ℝ≥0) ≤
@@ -413,6 +468,17 @@ example :
   rw [outputAt_allToAllStepsWith]
   decide
 
+/-- Summing `receivedScheduleOfInbox` recovers the full inbox vector, and `msgSchedule` has zero
+additive oracle cost. -/
+example :
+    sumReceivedMsgs (spec := noOracleSpec) (allPairs 3) 0
+        (receivedScheduleOfInbox (spec := noOracleSpec) 0 (fun s => 2 * sampleState s)
+          (allPairs 3)) 1 = (3 : ZMod 7) ∧
+      Schedule.oracleCost (m := 3) (spec := noOracleSpec) (fun op => Empty.elim op)
+          (msgSchedule (ZMod 7) (allPairs 3)) = 0 := by
+  rw [sumReceivedMsgs_receivedScheduleOfInbox, oracleCost_msgSchedule]
+  refine ⟨by decide, rfl⟩
+
 end CslibFrontierTests.Crypto.Broadcast
 
 end BroadcastSection
@@ -487,6 +553,153 @@ example :
   · exact Game.IndistinguishableWithin.not_of_lt 0 () scOfRCUnchosenDistinguisher rfl (by
       rw [advantage_scOfRCReal_extractUnchosen_eq_one]
       norm_num)
+
+/-- External `module` usability checks (without `import all`) for `evalWith_unleakOTProtocol`,
+`unleakOTSim`, `receiverUnchosenAt`, and all three `OTCombiner.Concrete` counterexample
+extractors and distinguishers. -/
+example :
+    (∃ res ∈ ((unleakOTProtocol Unit () 1 (ZMod 7)).evalWith
+        (otBehaviorWorld 1 (ZMod 7) (fun _ => .ideal))
+        (Fin.cases (fun _ bit => if bit then (5 : ZMod 7) else 2) (fun _ _ => true))).support,
+      (res.1 0).received.1 0 rfl = none ∧
+      (res.1 1).input 0 = true ∧
+      (res.1 1).received.1 1 rfl = (fun _ => (5 : ZMod 7), none) ∧
+      res.2 1 0 = 5) ∧
+    (let x : (i : Fin 2) → (batchOTSpec 1 (ZMod 7)).Query () i :=
+      fun
+      | ⟨0, _⟩ => fun _ _ => 0
+      | ⟨1, _⟩ => fun _ => true
+    let y : (i : Fin 2) → (batchOTSpec 1 (ZMod 7)).Answer () i :=
+      fun
+      | ⟨0, _⟩ => ()
+      | ⟨1, _⟩ => fun _ => 5
+    ∃ v ∈ (ProbComp.eval (unleakOTSim Unit () 1 (ZMod 7) {1}
+        (Finset.restrict {1} x) (Finset.restrict {1} y))).support,
+      (v ⟨1, by decide⟩).input 0 = true ∧
+      (v ⟨1, by decide⟩).received.1 1 rfl = (fun _ => (5 : ZMod 7), none)) ∧
+    receiverUnchosenAt (fun _ => false)
+      (fun _ => 0, some fun _ b => if b then 1 else 0)
+      (fun _ => 0, some fun _ _ => 0)
+      (fun _ => 0, none)
+      (fun _ _ _ => 1) = some 0 ∧
+    (let vSB : (i : ({1} : Finset (Fin 2))) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+        (Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2)) (fun _ => Unit)
+          (singleOTSchedule Unit () 1 (ZMod 2)))
+        (Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
+          (singleOTSchedule Unit () 1 (ZMod 2))) i.val :=
+      fun ⟨i, hi⟩ =>
+        match i with
+        | ⟨0, _⟩ => False.elim (Nat.zero_ne_one (congrArg Fin.val (Finset.mem_singleton.mp hi)))
+        | ⟨1, _⟩ =>
+          { input := fun _ => false
+            coins := ((), fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (), ())
+            received :=
+              (Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 1),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 1
+                 (fun _ => 0, some fun _ _ => 0), ()) }
+    senderBatchExtractUnchosen vSB = some 1 ∧
+    ProbComp.eval
+      (senderBatchUnchosenDistinguisher (vSB, Fin.cases () (fun _ _ => (0 : ZMod 2)))) =
+        PMF.pure true) ∧
+    (let zeroSenderCoins : ReceiverOTSenderCoins 1 (ZMod 2) :=
+      ⟨fun _ _ => 0, fun _ _ => 0, fun _ _ => 0⟩
+    let scSubCoins0 : Schedule.SubCoins (fun _ => senderOTCoins 1 (ZMod 2))
+        (receiverOTSchedule Bool false true 1 (ZMod 2)) 0 :=
+      (fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (fun _ _ => 0),
+       fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (fun _ _ => 0),
+       fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (fun _ _ => 0), ())
+    let vRC : (i : ({0} : Finset (Fin 2))) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+        (Schedule.ComposedCoins (fun _ =>
+          Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2))
+            (receiverOTCoins 1 (ZMod 2)) (receiverOTSchedule Bool false true 1 (ZMod 2)))
+          (fun _ => Unit) (singleOTSchedule Unit () 1 (ZMod 2)))
+        (Schedule.compose
+          (fun _ => Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
+            (receiverOTSchedule Bool false true 1 (ZMod 2)))
+          (singleOTSchedule Unit () 1 (ZMod 2))) i.val :=
+      fun ⟨i, hi⟩ =>
+        match i with
+        | ⟨1, _⟩ => False.elim (Nat.one_ne_zero (congrArg Fin.val (Finset.mem_singleton.mp hi)))
+        | ⟨0, _⟩ =>
+          { input := fun _ _ => 0
+            coins := ((), fun _ hs =>
+              cast (congrArg (fun s => Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2))
+                (receiverOTCoins 1 (ZMod 2)) (receiverOTSchedule Bool false true 1 (ZMod 2)) s)
+                hs.symm) (zeroSenderCoins, scSubCoins0), ())
+            received :=
+              (Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 0
+                 (some fun _ => false),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 0
+                 none,
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 0
+                 none,
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 0
+                 none,
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 0
+                 (some fun _ => true),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 0
+                 none,
+               fun h => False.elim (Nat.zero_ne_one (congrArg Fin.val h)), ()) }
+    rcOfSCExtractChoice vRC = some true ∧
+    ProbComp.eval
+      (rcOfSCChoiceDistinguisher (vRC, Fin.cases () (fun _ _ => (0 : ZMod 2)))) =
+        PMF.pure true) ∧
+    (let vSC : (i : ({1} : Finset (Fin 2))) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+        (Schedule.ComposedCoins (fun _ =>
+          Schedule.ComposedCoins (fun _ => receiverOTCoins 1 (ZMod 2))
+            (senderOTCoins 1 (ZMod 2)) (senderOTSchedule Bool false true 1 (ZMod 2)))
+          (fun _ => Unit) (singleOTSchedule Unit () 1 (ZMod 2)))
+        (Schedule.compose
+          (fun _ => Schedule.compose (fun _ => receiverOTSchedule Bool false true 1 (ZMod 2))
+            (senderOTSchedule Bool false true 1 (ZMod 2)))
+          (singleOTSchedule Unit () 1 (ZMod 2))) i.val :=
+      fun ⟨i, hi⟩ =>
+        match i with
+        | ⟨0, _⟩ => False.elim (Nat.zero_ne_one (congrArg Fin.val (Finset.mem_singleton.mp hi)))
+        | ⟨1, _⟩ =>
+          { input := fun _ => false
+            coins :=
+              ((), fun _ hs =>
+                cast (congrArg
+                  (fun s => Schedule.ComposedCoins (fun _ => receiverOTCoins 1 (ZMod 2))
+                    (senderOTCoins 1 (ZMod 2)) (senderOTSchedule Bool false true 1 (ZMod 2)) s)
+                  hs.symm)
+                  ((), fun _ hs' => cast (congrArg (receiverOTCoins 1 (ZMod 2)) hs'.symm)
+                    (fun _ => false),
+                   fun _ hs' => cast (congrArg (receiverOTCoins 1 (ZMod 2)) hs'.symm)
+                     (fun _ => false), ()), ())
+            received :=
+              (Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ b => if b then 1 else 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 1
+                 (fun _ => 0, none),
+               fun _ _ _ _ => (0 : ZMod 2),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := false) 1
+                 (fun _ => 0, some fun _ _ => 0),
+               Round.receivedOracleRefl (spec := leakyBatchOTSpec Bool 1 (ZMod 2)) (op := true) 1
+                 (fun _ => 0, none),
+               fun _ _ _ _ => (0 : ZMod 2), ()) }
+    scOfRCExtractUnchosen vSC = some 1 ∧
+    ProbComp.eval
+      (scOfRCUnchosenDistinguisher (vSC, Fin.cases () (fun _ _ => (0 : ZMod 2)))) =
+        PMF.pure true) := by
+  refine ⟨?_, ?_, ?_, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩⟩
+  · rw [evalWith_unleakOTProtocol, PMF.support_pure]
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  · simp [unleakOTSim, Round.receivedOracleRefl]
+    rfl
+  · rfl
+  · simp [senderBatchUnchosenDistinguisher, senderBatchExtractUnchosen]
+    rfl
+  · simp [rcOfSCChoiceDistinguisher, rcOfSCExtractChoice]
+    rfl
+  · simp [scOfRCUnchosenDistinguisher, scOfRCExtractUnchosen]
+    rfl
 
 /-! ### 2. `daBit`/`edaBit`: distinct-input `B2A` privacy, `< 1` regime, and wrap boundary -/
 
@@ -602,6 +815,16 @@ example :
   refine ⟨by norm_num, Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_⟩
   rw [advantage_randBitRootLeakDistinguisher (q := 7)]
   norm_num
+
+/-- Empty-party (`m = 0`) boundary for `maskedSquareOpeningRealGame` (outside the `[NeZero m]`
+domain of `indistinguishableWithin_maskedSquareOpening`), unfolding `maskedSquareOpeningRealGame`
+through the exposed `sampleSquareShares` definition. -/
+example :
+    maskedSquareOpeningRealGame 7 0 Fin.elim0 (fun d => pure (decide (d = 0))) 0 =
+      PMF.pure true := by
+  simp [maskedSquareOpeningRealGame, sampleSquareShares, localMaskedSquareOpening,
+    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure,
+    Function.comp_def, PMF.bind_const]
 
 end CslibFrontierTests.Crypto.ConcreteMpcCombinerDaBitSquaring
 
@@ -1211,20 +1434,202 @@ private theorem yao_faithfulOT_garbler_composed_concrete (x₀ x₁ : Bool) :
          (transferQueries n andParams (andInput x₀ x₁) r_coins) n (D_OT n)))
      (fun _ _ _ _ _ _ _ => trivial)⟩
 
-/-- Client test instantiating `composedProtocol_evaluator_indistinguishableWithin_of_transfer` over
-adversary-family-indexed `prvSimGame` and lifting the `0 < n`-guarded `IndistinguishableWithin`
-garbler bound to asymptotic `Game.Indistinguishable` via `Filter.eventually_gt_atTop 0`. -/
+/-- 2-input `XOR` projective garbling scheme masking both input wires with a single uniform bit `r`:
+each wire encodes `false` as `[r]` and `true` as `[!r]`, so evaluation recovers `x₀ ^^ x₁` while
+`(F, X, d) = ([], [r ^^ x₀, r ^^ x₁], [])` hides `x₀` and `x₁` individually given `x₀ ^^ x₁`. -/
+private def xorGarbling : Garbling.Scheme Unit where
+  inLen _ := 2
+  outLen _ := 1
+  size _ := 1
+  ev _ x := [xor (x.getD 0 false) (x.getD 1 false)]
+  coinLen _ _ _ _ := 1
+  gb _ _ coins :=
+    let r := coins.getD 0 false
+    ⟨[], [r, !r, r, !r], []⟩
+  encode := projectiveEncode
+  evalGarbled _ X := [xor (X.getD 0 false) (X.getD 1 false)]
+  decode _ Y := some Y
+
+private theorem xorGarbling_correct : xorGarbling.Correct := by
+  intro k _ _ x hx g hg
+  rw [Scheme.mem_support_eval_garble_iff] at hg
+  rcases hg with ⟨coins, hlen, rfl⟩
+  have hc1 : coins.length = 1 := hlen
+  have hx2 : x.length = 2 := hx
+  rcases coins with _ | ⟨r, _ | _⟩ <;> simp at hc1
+  rcases x with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> simp at hx2
+  cases r <;> cases a <;> cases b <;>
+    exact by
+      simp only [xorGarbling]
+      decide
+
+private abbrev xorParams : Params xorGarbling :=
+  ⟨(), 1, by decide⟩
+
+private def xorInput (x₀ x₁ : Bool) : (i : Fin 2) → Input xorParams i :=
+  Fin.cases (fun _ => x₀) (fun _ _ => x₁)
+
+/-- Perfect `prv.sim` simulator for `xorGarbling`: samples a uniform masked first wire bit `u` and
+sets the second wire bit to `u ^^ y`. -/
+private noncomputable def xorPrvSim (_n : ℕ) (y : List Bool) (_ : Unit) : ProbComp PrvView := do
+  let coins ← BitString.sampleList 1
+  let u := coins.getD 0 false
+  pure ⟨[], [u, xor u (y.getD 0 false)], []⟩
+
+private theorem xorGarbling_prvView_eq_sim (n : ℕ) (q : Garbling.Query Unit)
+    (hx : q.input.length = xorGarbling.inLen q.fn) :
+    ProbComp.eval (xorGarbling.prvView n q) =
+      ProbComp.eval (xorPrvSim n (xorGarbling.ev q.fn q.input)
+        ((SideInfo.circ xorGarbling).phi q.fn)) := by
+  rcases q with ⟨⟨⟩, x⟩
+  have hx2 : x.length = 2 := hx
+  rcases x with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> simp at hx2
+  simp only [Scheme.prvView, xorPrvSim, ProbComp.eval_bind, Scheme.eval_garble,
+    BitString.eval_sampleList, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  have hcoins : xorGarbling.coins n () = 1 := rfl
+  rw [hcoins]
+  have hflip : (BitString.uniformList 1).map (List.map (xor a)) = BitString.uniformList 1 :=
+    BitString.uniformList_map_of_bijective (List.map (xor a))
+      (Function.Involutive.bijective fun w => by
+        induction w with
+        | nil => rfl
+        | cons c cs ih =>
+          simp only [List.map_cons, ih, List.cons.injEq, and_true]
+          cases a <;> cases c <;> rfl)
+      (fun w => List.length_map _) 1
+  conv_lhs => rw [← hflip, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun w hw => ?_
+  have hw1 : w.length = 1 := BitString.length_of_mem_support_uniformList hw
+  rcases w with _ | ⟨u, _ | _⟩ <;> simp at hw1
+  cases a <;> cases b <;> cases u <;>
+    exact congrArg PMF.pure (by simp only [xorGarbling]; decide)
+
+private theorem xorGarbling_prvSim_perfect {Resource : Type*}
+    (WithinG : ℕ → Resource → (ℕ → PrvSimAdversary Unit Unit) → Prop) :
+    Game.IndistinguishableWithin
+      (prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim false)
+      (prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim true)
+      WithinG (fun _ _ => 0) := by
+  intro n _ B _
+  have heq :
+      prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim false B n =
+      prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim true B n := by
+    simp only [prvSimGame, prvSimExperiment, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨q, st⟩ _ => ?_
+    by_cases hx : q.input.length = xorGarbling.inLen q.fn
+    · simp only [hx, ↓reduceIte, ProbComp.eval_bind]
+      rw [xorGarbling_prvView_eq_sim n q hx]
+    · simp only [hx, ↓reduceIte]
+  rw [heq, Game.advantage_self]
+
+/-- Party-`1` simulator for `transparentChoiceOTProtocol`: in `transparentOTSchedule`, party `1`
+receives only its chosen OT output `ans 1` in round 2, matching the ideal `batchOTFunctionality`
+answer verbatim. -/
+private def transparentOTEvaluatorSim (_n : ℕ) (_ : Unit) (J : Finset (Fin 2)) :
+    CoalitionSimulator transparentOTSchedule ((batchOTSpec 1 (List Bool)).Query ()) (fun _ => Unit)
+      ((batchOTSpec 1 (List Bool)).Answer ()) J :=
+  fun qI ansI => pure fun i =>
+    { input := qI i
+      coins := ()
+      received := match i with
+        | ⟨0, _⟩ => ⟨fun _ _ => false, fun h => by simp at h, ()⟩
+        | ⟨1, hi⟩ => ⟨fun h => by simp at h, fun _ => ansI ⟨1, hi⟩, ()⟩ }
+
+private theorem transparentOT_evaluator_perfect
+    (q : (i : Fin 2) → (batchOTSpec 1 (List Bool)).Query () i)
+    (n : ℕ)
+    (D : ((i : Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1}) →
+        PartyView ((batchOTSpec 1 (List Bool)).Query ()) (fun _ => Unit) transparentOTSchedule i) ×
+      ((i : Fin 2) → (batchOTSpec 1 (List Bool)).Answer () i) → ProbComp Bool) :
+    Game.advantage
+      (composeOuterIdealGame (fun _ => batchOTFunctionality 1 (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun k => transparentOTEvaluatorSim k () _) (fun _ => q) (fun _ => D) n)
+      (composeOuterRealGame (fun _ => transparentChoiceOTProtocol) (fun _ => noOracleWorld)
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun _ => q) (fun _ => D) n) = 0 := by
+  have heq :
+      composeOuterIdealGame (fun _ => batchOTFunctionality 1 (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun k => transparentOTEvaluatorSim k () _) (fun _ => q) (fun _ => D) n =
+      composeOuterRealGame (fun _ => transparentChoiceOTProtocol) (fun _ => noOracleWorld)
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun _ => q) (fun _ => D) n := by
+    unfold composeOuterIdealGame composeOuterRealGame
+    erw [ProbComp.eval_bind, eval_idealJoint]
+    simp only [batchOTFunctionality, transparentOTEvaluatorSim, Protocol.realJoint]
+    erw [Protocol.evalWith_eq]
+    dsimp only [transparentChoiceOTProtocol]
+    rw [ProbComp.eval_pi_pure, PMF.pure_bind]
+    erw [Steps.evalWith_message, Steps.evalWith_message, Steps.evalWith_done]
+    simp only [PMF.map, Function.comp_def]
+    repeat erw [ProbComp.eval_pure]
+    repeat erw [PMF.pure_bind]
+    refine congrArg (fun p => ProbComp.eval (D p)) ?_
+    refine Prod.ext (funext fun i => ?_) (funext fun j => ?_)
+    · have hi1 : i.val = 1 := by simpa [Composition.subCoalition] using i.property
+      ext
+      · rfl
+      · rcases i with ⟨i, hi⟩
+        dsimp only at hi1
+        subst hi1
+        refine Prod.ext (funext fun h => by simp at h)
+          (Prod.ext (funext fun _ => rfl) rfl)
+    · fin_cases j <;> rfl
+  rw [heq, Game.advantage_self]
+
+/-- Non-vacuous positive instantiation of
+`composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer`: composing `xorGarbling`
+with `faithfulOneBitOTProtocol` achieves `0` advantage against a corrupted garbler (`{0}`) for all
+`0 < n` and all distinguishers. -/
+private theorem yao_faithfulOT_oneSided_garbler_composed_concrete (x₀ x₁ : Bool) :
+    ∃ S₂ : ∀ (_n : ℕ), (_ : Unit) → (J : Finset (Fin 2)) →
+      CoalitionSimulator faithfulOTSchedule ((batchOTSpec 1 (List Bool)).Query ())
+        (fun _ => Unit) ((batchOTSpec 1 (List Bool)).Answer ()) J,
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => oneSidedFunctionality xorGarbling xorParams) (fun _ => {0})
+        (fun n => composeSim (oneSidedProtocol xorGarbling n xorParams)
+          (oneSidedGarblerSim xorGarbling n xorParams) (S₂ n)) (fun _ => xorInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedOneSidedProtocol xorGarbling n xorParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => xorInput x₀ x₁))
+      (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => 0) :=
+  ⟨faithfulOTGarblerSim,
+   composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer rfl xorGarbling_correct
+     (fun _ => xorParams) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
+     faithfulOTGarblerSim (fun _ => xorInput x₀ x₁) (fun _ (_ : Unit) _ => True)
+     (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ _ => 0)
+     (fun n _ r_coins D_OT _ _ _ =>
+       le_of_eq (faithfulOT_garbler_perfect
+         (transferQueries n xorParams (xorInput x₀ x₁) r_coins) n (D_OT n)))
+     (fun _ _ _ _ _ _ _ => trivial)⟩
+
+/-- Non-vacuous client test instantiating
+`composedProtocol_evaluator_indistinguishableWithin_of_transfer` over `prvSimGame` with genuine
+`0 + 0` advantage (composing `xorGarbling` + `xorPrvSim` with `transparentChoiceOTProtocol` +
+`transparentOTEvaluatorSim`) and lifting both the evaluator `0 + 0` bound and the garbler `0` bound
+to asymptotic `Game.Indistinguishable` via `Filter.eventually_gt_atTop 0`. -/
 private theorem yao_evaluator_prvSim_and_asymptotic_bridge (x₀ x₁ : Bool) :
     Game.IndistinguishableWithin
-      (composeOuterIdealGame (fun _ => functionality leakyAndGarbling andParams) (fun _ => {1})
-        (fun n => composeSim (protocol leakyAndGarbling n andParams)
-          (evaluatorSim leakyAndGarbling (SideInfo.circ leakyAndGarbling)
-            (fun _ _ _ => pure ⟨[], [], []⟩) n andParams) (faithfulOTGarblerSim n))
-        (fun _ => andInput x₀ x₁))
-      (composeOuterRealGame (fun n => composedProtocol leakyAndGarbling n andParams
-          faithfulOneBitOTProtocol)
-        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput x₀ x₁))
-      (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => (1 : ℝ≥0) + 1) ∧
+      (composeOuterIdealGame (fun _ => functionality xorGarbling xorParams) (fun _ => {1})
+        (fun n => composeSim (protocol xorGarbling n xorParams)
+          (evaluatorSim xorGarbling (SideInfo.circ xorGarbling) xorPrvSim n xorParams)
+          (transparentOTEvaluatorSim n))
+        (fun _ => xorInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedProtocol xorGarbling n xorParams
+          transparentChoiceOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => xorInput x₀ x₁))
+      (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => (0 : ℝ≥0) + 0) ∧
+    Game.Indistinguishable
+      (composeOuterIdealGame (fun _ => functionality xorGarbling xorParams) (fun _ => {1})
+        (fun n => composeSim (protocol xorGarbling n xorParams)
+          (evaluatorSim xorGarbling (SideInfo.circ xorGarbling) xorPrvSim n xorParams)
+          (transparentOTEvaluatorSim n))
+        (fun _ => xorInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedProtocol xorGarbling n xorParams
+          transparentChoiceOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => xorInput x₀ x₁))
+      (fun _ => True) ∧
     ∃ S₂ : ∀ (_n : ℕ), (_ : Unit) → (J : Finset (Fin 2)) →
       CoalitionSimulator faithfulOTSchedule ((batchOTSpec 1 (List Bool)).Query ())
         (fun _ => Unit) ((batchOTSpec 1 (List Bool)).Answer ()) J,
@@ -1236,19 +1641,38 @@ private theorem yao_evaluator_prvSim_and_asymptotic_bridge (x₀ x₁ : Bool) :
           faithfulOneBitOTProtocol)
         (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput x₀ x₁))
       (fun _ => True) := by
-  refine ⟨composedProtocol_evaluator_indistinguishableWithin_of_transfer rfl
-    leakyAndGarbling_correct (fun _ => andParams) (SideInfo.circ leakyAndGarbling)
-    (fun _ _ _ => pure ⟨[], [], []⟩) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
-    faithfulOTGarblerSim (fun _ => andInput x₀ x₁) (fun _ (_ : Unit) _ => True)
-    (fun (_ : ℕ) (_ : Unit) (_ : ℕ → PrvSimAdversary Unit Unit) => True)
-    (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ r => r) (fun _ _ => 1) (fun _ _ => 1)
-    (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ _ _ _ _ _ => Game.advantage_le_one _ _)
-    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial), ?_⟩
-  obtain ⟨S₂, hconc⟩ := yao_faithfulOT_garbler_composed_concrete x₀ x₁
-  exact ⟨S₂, hconc.indistinguishable (fun (_ : ℕ → Unit) => True)
-    (fun _ _ =>
-      ⟨fun _ => (), trivial, (Filter.eventually_gt_atTop 0).mono fun _ hn => ⟨hn, trivial⟩⟩)
-    (fun _ _ => negligible_zero)⟩
+  have heval :
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => functionality xorGarbling xorParams) (fun _ => {1})
+          (fun n => composeSim (protocol xorGarbling n xorParams)
+            (evaluatorSim xorGarbling (SideInfo.circ xorGarbling) xorPrvSim n xorParams)
+            (transparentOTEvaluatorSim n))
+          (fun _ => xorInput x₀ x₁))
+        (composeOuterRealGame (fun n => composedProtocol xorGarbling n xorParams
+            transparentChoiceOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => xorInput x₀ x₁))
+        (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => (0 : ℝ≥0) + 0) :=
+    composedProtocol_evaluator_indistinguishableWithin_of_transfer rfl xorGarbling_correct
+      (fun _ => xorParams) (SideInfo.circ xorGarbling) xorPrvSim
+      (fun _ => transparentChoiceOTProtocol) (fun _ => noOracleWorld)
+      transparentOTEvaluatorSim (fun _ => xorInput x₀ x₁) (fun _ (_ : Unit) _ => True)
+      (fun (_ : ℕ) (_ : Unit) (_ : ℕ → PrvSimAdversary Unit Unit) => True)
+      (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ r => r) (fun _ _ => 0) (fun _ _ => 0)
+      (xorGarbling_prvSim_perfect _)
+      (fun n _ r_coins D_OT _ _ _ =>
+        le_of_eq (transparentOT_evaluator_perfect
+          (transferQueries n xorParams (xorInput x₀ x₁) r_coins) n (D_OT n)))
+      (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
+  refine ⟨heval, ?_, ?_⟩
+  · exact heval.indistinguishable (fun (_ : ℕ → Unit) => True)
+      (fun _ _ =>
+        ⟨fun _ => (), trivial, (Filter.eventually_gt_atTop 0).mono fun _ hn => ⟨hn, trivial⟩⟩)
+      (fun _ _ => by simpa only [add_zero] using negligible_zero)
+  · obtain ⟨S₂, hconc⟩ := yao_faithfulOT_garbler_composed_concrete x₀ x₁
+    exact ⟨S₂, hconc.indistinguishable (fun (_ : ℕ → Unit) => True)
+      (fun _ _ =>
+        ⟨fun _ => (), trivial, (Filter.eventually_gt_atTop 0).mono fun _ hn => ⟨hn, trivial⟩⟩)
+      (fun _ _ => negligible_zero)⟩
 
 private theorem yao_transparentOT_and_leakyGarbling_broken (n : ℕ) :
     leakyAndGarbling.Correct ∧
@@ -1499,3 +1923,228 @@ private theorem witness_maliciousGMW_phase12_abort :
 end CslibFrontierTests.Crypto.MaliciousGMW
 
 end MaliciousGMWSection
+
+/-! ## LowerScheduleCostAndJointLift -/
+
+section LowerScheduleCostAndJointLiftSection
+
+namespace CslibFrontierTests.Crypto.LowerScheduleCostAndJointLift
+
+open Cslib Cslib.Probability Cslib.ProbComp Cslib.Crypto Cslib.Crypto.Protocols.MPC
+open scoped ENNReal NNReal
+
+private inductive ToyOp : Type
+  | coin : ToyOp
+
+private def toySpec : MultiOracleSpec where
+  Op := ToyOp
+  arity := fun _ => 1
+  Query := fun _ _ => Unit
+  Answer := fun _ _ => Bool
+
+private noncomputable def toyProto :
+    Protocol 1 toySpec [.oracle .coin (Function.Embedding.refl (Fin 1))]
+      (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) where
+  sampleCoins := fun _ => ProbComp.uniform Bool
+  steps := Steps.oracle (m := 1) (spec := toySpec) (op := .coin)
+    (parties := Function.Embedding.refl (Fin 1)) (sc := [])
+    (fun _ _ => ()) (Steps.done fun i ((x_i, c_i), recv) => xor (xor x_i c_i) (recv i rfl))
+
+private def toyEmbed : Fin 1 ↪ Fin 2 := ⟨fun _ => 1, fun a b _ => Subsingleton.elim a b⟩
+
+example :
+    let cost : ℕ → ℕ := fun k => k + 1
+    OracleComp.IsCostBounded cost
+        (ProbComp.uniform (ZMod 7)ˣ >>= fun r => ProbComp.sampleAdditiveShares 3 (r : ZMod 7))
+        55 ∧
+      OracleComp.IsCostBounded (fun _ => 1)
+        (Composition.sampleSlotCoins toyEmbed (fun _ => ProbComp.uniform Bool) 1) 1 ∧
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 1) fun _ => 2)
+        (toyProto.run fun _ => true) 3 ∧
+      Schedule.oracleRounds (m := 2)
+        ([.oracle (spec := toySpec) ToyOp.coin toyEmbed] ++ [.message 0 1 Bool]) = 1 := by
+  intro cost
+  have hcard : Fintype.card (ZMod 7)ˣ = 6 := by
+    rw [ZMod.card_units_eq_totient]
+    decide
+  have hUnif : OracleComp.IsCostBounded (fun _ => 1) (ProbComp.uniform Bool) 1 :=
+    (ProbComp.isCostBounded_uniform_iff (fun _ => 1) Bool 1).mpr le_rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact (ProbComp.isCostBounded_uniform_bind_iff cost (ZMod 7)ˣ
+      (fun r => ProbComp.sampleAdditiveShares 3 (r : ZMod 7)) 55).mpr
+      ⟨by simp [cost, hcard], fun r =>
+        (ProbComp.isCostBounded_sampleAdditiveShares_iff cost 3 (r : ZMod 7) _).mpr
+          (by simp [cost, hcard, ZMod.card])⟩
+  · exact Composition.isCostBounded_sampleSlotCoins toyEmbed
+      (fun _ => ProbComp.uniform Bool) (fun _ => 1) (fun _ => hUnif) 1
+  · exact toyProto.isCostBounded_run (fun _ => 1) (fun _ => hUnif) (fun _ => true) (fun _ => 2)
+  · rw [Schedule.oracleRounds_eq_oracleCost, Schedule.oracleCost_append]
+    decide
+
+example :
+    let sc : Schedule 1 toySpec := [.message 0 0 Bool, .oracle .coin (Function.Embedding.refl _)]
+    let recv : (i : Composition.subCoalition toyEmbed {1}) → sc.Received i.val :=
+      fun _ => (fun _ => true, (fun _ _ => false, ()))
+    Composition.pullScheduleReceived toyEmbed sc rfl
+        (Composition.pushScheduleReceivedRestrict toyEmbed {1} sc recv ⟨1, by decide⟩) =
+      recv ⟨0, Composition.mem_subCoalition.mpr (by decide)⟩ := by
+  intro sc recv
+  exact Composition.pullScheduleReceived_pushScheduleReceivedRestrict toyEmbed {1} sc recv
+    (by decide)
+
+example :
+    let sc : ∀ _ : ℕ, Schedule 1 noOracleSpec := fun _ => []
+    let f : ∀ _ : ℕ, Functionality 1 (fun _ => Bool) (fun _ => Bool) :=
+      fun _ x => pure x
+    let proto : ∀ n : ℕ, Protocol 1 noOracleSpec (sc n) (fun _ => Bool) (fun _ => Unit)
+        (fun _ => Bool) := fun _ =>
+      { sampleCoins := fun _ => pure ()
+        steps := Steps.done fun _ (x, _) => x }
+    let S : ∀ n : ℕ, CoalitionSimulator (sc n) (fun _ => Bool) (fun _ => Unit) (fun _ => Bool)
+        ({0} : Finset (Fin 1)) := fun _ _ _ => pure (fun _ => ⟨true, (), ()⟩)
+    let x : ∀ _ : ℕ, Fin 1 → Bool := fun _ _ => true
+    Game.IndistinguishableWithin
+      (fun (D : ∀ n, JointDistinguisher (sc n) (fun _ => Bool) (fun _ => Unit)
+          (fun _ => Bool) {0}) n => jointIdealGame (f n) {0} (S n) (x n) (D n) n)
+      (fun (D : ∀ n, JointDistinguisher (sc n) (fun _ => Bool) (fun _ => Unit)
+          (fun _ => Bool) {0}) n => jointRealGame (proto n) noOracleWorld {0} (x n) (D n) n)
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
+  intro sc f proto S x
+  refine indistinguishableWithin_of_forall_idealJoint_eq (fun _ => ?_) _
+  rw [eval_idealJoint]
+  dsimp only [Protocol.realJoint]
+  rw [Protocol.evalWith_eq]
+  simp only [sc, f, proto, S, x, Steps.evalWith, Steps.run, Steps.outputAt,
+    OracleComp.evalWith_pure, ProbComp.eval_pure, ProbComp.eval_pi_pure, Protocol.outputOfView,
+    pmf_norm]
+  rfl
+
+end CslibFrontierTests.Crypto.LowerScheduleCostAndJointLift
+
+end LowerScheduleCostAndJointLiftSection
+
+/-! ## All-to-All and Broadcast Concrete Security -/
+
+section AllToAllConcreteSection
+
+namespace CslibFrontierTests.Crypto.AllToAllConcrete
+
+open Cslib Cslib.Crypto Cslib.Probability Cslib.Crypto.Protocols.MPC
+open scoped ENNReal NNReal
+
+/-! ### 1. Coalition `{0}` non-interference vs `{1}` separation and broadcast check -/
+
+example (W₁ W₂ : MultiOracleWorld noOracleSpec) :
+    let send₁ : (i : Fin 2) → Unit → Fin 2 → ℕ := fun s () r => s.val + 5 * r.val
+    let send₂ : (i : Fin 2) → Unit → Fin 2 → ℕ := fun s () _ => s.val
+    (((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith W₁
+      (fun _ => ())).map ({(0 : Fin 2)} : Finset (Fin 2)).restrict =
+     ((allToAllStepsWith 2 (spec := noOracleSpec) send₂ (fun _ _ _ => ())).evalWith W₂
+      (fun _ => ())).map ({(0 : Fin 2)} : Finset (Fin 2)).restrict) ∧
+    (((allToAllStepsWith 2 (spec := noOracleSpec) send₁ (fun _ _ _ => ())).evalWith W₁
+      (fun _ => ())).map ({(1 : Fin 2)} : Finset (Fin 2)).restrict ≠
+     ((allToAllStepsWith 2 (spec := noOracleSpec) send₂ (fun _ _ _ => ())).evalWith W₂
+      (fun _ => ())).map ({(1 : Fin 2)} : Finset (Fin 2)).restrict) ∧
+    (¬ ∃ payload : (i : Fin 3) → Unit → ZMod 7,
+      (allToAllStepsWith 3 (spec := noOracleSpec)
+          (fun s () r => (s.val : ZMod 7) + r.val) (fun _ _ _ => ())).evalWith W₁
+        (fun _ => ()) =
+        (broadcastSteps 3 payload (fun _ _ _ => ())).evalWith W₁ (fun _ => ())) := by
+  intro send₁ send₂
+  refine ⟨allToAllStepsWith_restrict_evalWith_eq_of_eq_on _ _ _ _ W₁ W₂ _ _ ?_, ?_, ?_⟩
+  · intro s r hr
+    obtain rfl := Finset.mem_singleton.mp hr
+    simp [send₁, send₂]
+  · intro heq
+    rw [evalWith_allToAllStepsWith, evalWith_allToAllStepsWith, PMF.pure_map, PMF.pure_map] at heq
+    have hfun := Set.singleton_eq_singleton_iff.mp
+      (by simpa only [PMF.support_pure] using congrArg PMF.support heq)
+    have h1 := ((receivedScheduleOfInbox_eq_iff (spec := noOracleSpec) 1 _ _ (allPairs 2)).mp
+      (congrFun hfun ⟨1, Finset.mem_singleton.mpr rfl⟩)) (0, 1) (mem_allPairs (0, 1)) rfl
+    exact absurd h1 (by decide)
+  · intro h
+    exact absurd ((exists_broadcastSteps_evalWith_eq_iff _ _ W₁ (fun _ => ())).mp h 1 0 2)
+      (by decide)
+
+/-! ### 2. Exact `oracleBroadcastProtocol` oracle-cost threshold -/
+
+example :
+    let coinSpec : MultiOracleSpec :=
+      { Op := Unit, arity := fun _ => 2, Query := fun _ _ => Unit, Answer := fun _ _ => Fin 2 }
+    let proto := oracleBroadcastProtocol (spec := coinSpec) () (fun _ _ => ())
+      (fun _ _ a => a) (fun _ msgs _ => msgs 0 + msgs 1)
+    let cost : (ℕ ⊕ Σ op' : coinSpec.Op, (s : Fin (coinSpec.arity op')) → coinSpec.Query op' s) →
+        ℕ :=
+      Sum.elim (fun _ => 1) (fun _ => 5)
+    OracleComp.IsCostBounded cost (proto.run (fun _ => ())) 5 ∧
+      ¬ OracleComp.IsCostBounded cost (proto.run (fun _ => ())) 4 := by
+  intro coinSpec proto cost
+  rw [isCostBounded_oracleBroadcastProtocol_run, isCostBounded_oracleBroadcastProtocol_run]
+  decide
+
+/-! ### 3. `CloseTo` world stability and tight `1 / 2` `semiHonestAdvantage` bound -/
+
+example :
+    let bitSpec : MultiOracleSpec :=
+      { Op := Unit, arity := fun _ => 1, Query := fun _ _ => Unit, Answer := fun _ _ => Bool }
+    let proto := oracleBroadcastProtocol (spec := bitSpec) () (fun _ _ => ())
+      (fun _ _ a => a) (fun _ msgs _ => msgs 0)
+    let W₁ : MultiOracleWorld bitSpec := fun _ _ => pure fun _ => false
+    let W₂ : MultiOracleWorld bitSpec := fun _ _ => do
+      let b ← ProbComp.uniform Bool
+      pure fun _ => b
+    let f : Functionality 1 (fun _ => Unit) (fun _ => Bool) := fun _ => pure fun _ => false
+    let S : CoalitionSimulator _ (fun _ => Unit) (fun _ => Unit) (fun _ => Bool)
+        ({(0 : Fin 1)} : Finset (Fin 1)) := fun _ _ =>
+      pure fun i => oracleBroadcastView (spec := bitSpec) () i.val () false (fun _ => false)
+    CloseTo (proto.evalWith W₁ (fun _ => ())) (proto.evalWith W₂ (fun _ => ()))
+        ((1 / 2 : ℝ≥0) : ℝ≥0∞) ∧
+      semiHonestAdvantage proto W₂ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) ≤
+        semiHonestAdvantage proto W₁ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) +
+          (1 / 2 : ℝ≥0) ∧
+      ¬ (semiHonestAdvantage proto W₂ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) ≤
+        (1 / 4 : ℝ≥0)) := by
+  intro bitSpec proto W₁ W₂ f S
+  have hw : CloseTo (ProbComp.eval (W₁ () fun _ => ())) (ProbComp.eval (W₂ () fun _ => ()))
+      ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+    refine CloseTo.symm (closeTo_pure_iff.mpr ?_)
+    have hmap : ProbComp.eval (W₂ () fun _ => ()) =
+        (ProbComp.eval (ProbComp.uniform Bool)).map (fun b (_ : Fin 1) => b) := by
+      simp only [W₂, pmf_norm, PMF.map]
+      rfl
+    rw [hmap, PMF.toOuterMeasure_map_apply]
+    have hpre : ((fun b (_ : Fin 1) => b) ⁻¹' {fun _ => false}ᶜ) = {true} := by
+      ext b
+      cases b
+      · simp
+      · simp [funext_iff]
+    rw [hpre, PMF.toOuterMeasure_apply_singleton, ProbComp.eval_uniform,
+      PMF.uniformOfFintype_apply]
+    norm_num
+  have hev := oracleBroadcastProtocol_evalWith_closeTo () (fun _ _ => ())
+    (fun _ _ a => a) (fun _ msgs _ => msgs 0) W₁ W₂ (fun _ => ()) hw
+  have hle := semiHonestAdvantage_le_add_of_closeTo proto W₁ W₂ f {0} S (fun _ => ())
+    (fun r => pure (r.2 0)) hev
+  refine ⟨hev, hle, ?_⟩
+  have hid :
+      ProbComp.eval (idealJoint f {0} S (fun _ => ()) >>= fun r => pure (r.2 0)) =
+        PMF.pure false := by
+    simp [idealJoint, f, S, pmf_norm]
+  have hr2 :
+      ((proto.realJoint W₂ {0} fun _ => ()).bind fun r => ProbComp.eval (pure (r.2 0))) =
+        ProbComp.eval (ProbComp.uniform Bool) := by
+    simp [Protocol.realJoint, evalWith_oracleBroadcastProtocol, W₂, proto, pmf_norm]
+  have hadv :
+      semiHonestAdvantage proto W₂ f {0} S (fun _ => ()) (fun r => pure (r.2 0)) =
+        (1 / 2 : ℝ≥0) := by
+    rw [semiHonestAdvantage, hid, hr2, Game.advantage]
+    rw [Game.succProbability, Game.succProbability, PMF.pure_apply, ProbComp.eval_uniform,
+      PMF.uniformOfFintype_apply]
+    simp only [Fintype.card_bool, Nat.cast_ofNat, one_div]
+    norm_num [ENNReal.toNNReal_ofNat]
+  rw [hadv]
+  norm_num
+
+end CslibFrontierTests.Crypto.AllToAllConcrete
+
+end AllToAllConcreteSection

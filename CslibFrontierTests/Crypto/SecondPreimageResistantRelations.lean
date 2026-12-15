@@ -6,9 +6,8 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
-import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -86,7 +85,7 @@ theorem secondPreimageResistant_plantEasyBranch_id :
 
 theorem not_oneWayOn_plantEasyBranch_id :
     ¬ OneWayOn (plantEasyBranch 2 id) (fun n w => decide (w.length = n)) :=
-  not_oneWayOn_plantEasyBranch 2 id fun _ _ => decide_eq_true
+  not_oneWayOn_plantEasyBranch 2 id (Filter.Eventually.of_forall fun _ _ => decide_eq_true)
 
 /-- Separation witness between `SecondPreimageResistantOn` (Definition 8.6 on `{0,1}ⁿ`) and the
 any-length strengthening `SecondPreimageResistant`: strip a leading `false` bit. On fixed-length
@@ -211,12 +210,32 @@ theorem exercise8_23c_compressing {H : List Bool → List Bool} (hH : SecondPrei
       SecondPreimageResistant (plantEasyBranch 2 H) ∧
       ¬ OneWayOn (plantEasyBranch 2 H) (fun n w => decide (w.length = n)) := by
   refine ⟨fun w hw => ?_, (hH.mono fun _ _ _ => rfl).plantEasyBranch 2,
-    hH.plantEasyBranch 2, not_oneWayOn_plantEasyBranch 2 H fun _ _ => decide_eq_true⟩
+    hH.plantEasyBranch 2,
+    not_oneWayOn_plantEasyBranch 2 H (Filter.Eventually.of_forall fun _ _ => decide_eq_true)⟩
   rw [length_plantEasyBranch]
   split_ifs
   · omega
   · rw [hlen w hw]
     omega
+
+private theorem negligible_two_thirds_div :
+    Negligible fun n => (2 : ℝ≥0) ^ (2 * (n / 3)) / (2 : ℝ≥0) ^ n := by
+  have hhalf : Negligible fun n => (1 / 2 : ℝ≥0) ^ (n / 3) :=
+    (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).comp_of_polynomial_bound
+      (bound := fun m => 3 * m + 2)
+      (Filter.tendsto_atTop_atTop.mpr fun b => ⟨3 * b, fun n hn => by omega⟩)
+      (by fun_prop) (Filter.Eventually.of_forall fun n => by omega)
+  refine negligible_of_le hhalf fun n => ?_
+  have hle : 2 * (n / 3) ≤ n := by omega
+  have hpow : (2 : ℝ≥0) ^ n =
+      (2 : ℝ≥0) ^ (2 * (n / 3)) * (2 : ℝ≥0) ^ (n - 2 * (n / 3)) := by
+    rw [← pow_add, Nat.add_sub_cancel' hle]
+  calc
+    (2 : ℝ≥0) ^ (2 * (n / 3)) / (2 : ℝ≥0) ^ n
+        = (1 / 2 : ℝ≥0) ^ (n - 2 * (n / 3)) := by
+            rw [hpow, div_mul_cancel_left₀ (pow_ne_zero _ two_ne_zero), one_div, inv_pow]
+    _ ≤ (1 / 2 : ℝ≥0) ^ (n / 3) :=
+          pow_le_pow_of_le_one zero_le (by norm_num) (by omega)
 
 /-- Composed **(8.17)** chain
 `HashFamily H → SecondPreimageResistant (keyDigest H) → OneWay (keyDigest H)`: second-preimage
@@ -225,32 +244,19 @@ resistance on the domain that accepts every answer gives one-wayness on that dom
 example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
     OneWay (CollisionResistantToOneWay.keyDigest H) := by
   refine oneWayOn_true_iff.mp (hH.secondPreimageResistant_keyDigest.oneWayOn_of_outputLength
-    (outLen := fun n => 2 * (n / 3)) (fun n w hw => ?_) ?_)
-  · simp [CollisionResistantToOneWay.keyDigest, hw, hH.length_eq, two_mul,
-      Nat.min_eq_left (Nat.div_le_self n 3)]
-  · have hhalf : Negligible fun n => (1 / 2 : ℝ≥0) ^ (n / 3) :=
-      (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).comp_of_polynomial_bound
-        (bound := fun m => 3 * m + 2)
-        (Filter.tendsto_atTop_atTop.mpr fun b => ⟨3 * b, fun n hn => by omega⟩)
-        (by fun_prop) (Filter.Eventually.of_forall fun n => by omega)
-    refine negligible_of_le hhalf fun n => ?_
-    have hle : 2 * (n / 3) ≤ n := by omega
-    calc
-      (2 : ℝ≥0) ^ (2 * (n / 3)) / (2 : ℝ≥0) ^ n
-          = (1 / 2 : ℝ≥0) ^ (n - 2 * (n / 3)) := by
-              conv_lhs => rhs; rw [← Nat.add_sub_cancel' hle, pow_add]
-              rw [div_mul_cancel_left₀ (pow_ne_zero _ two_ne_zero), one_div, inv_pow]
-      _ ≤ (1 / 2 : ℝ≥0) ^ (n / 3) :=
-            pow_le_pow_of_le_one zero_le (by norm_num) (by omega)
+    (outLen := fun n => 2 * (n / 3)) (Filter.Eventually.of_forall fun n w hw => ?_)
+    negligible_two_thirds_div)
+  simp [CollisionResistantToOneWay.keyDigest, hw, hH.length_eq, two_mul,
+    Nat.min_eq_left (Nat.div_le_self n 3)]
 
 /-- Section 8.11.1 separation on `{0,1}ⁿ`: if `f` is one-way there, `ignoreHeadBit f` stays
 one-way while failing second-preimage resistance. -/
 example {f : List Bool → List Bool} (hf : OneWayOn f fun n w => decide (w.length = n)) :
     OneWayOn (ignoreHeadBit f) (fun n w => decide (w.length = n)) ∧
       ¬ SecondPreimageResistantOn (ignoreHeadBit f) (fun n w => decide (w.length = n)) :=
-  ⟨hf.ignoreHeadBit fun n w hw => by
+  ⟨hf.ignoreHeadBit (Filter.Eventually.of_forall fun n w hw => by
       simp only [decide_eq_true_eq, List.length_tail] at hw ⊢
-      omega,
+      omega),
     not_secondPreimageResistantOn_ignoreHeadBit f <|
       Filter.eventually_ge_atTop 1 |>.mono fun n hn x hlen => by
         cases x with
@@ -279,5 +285,244 @@ example {H : List Bool → List Bool → List Bool}
         (ProbComp.eval
           (collisionGame H (fun _ _ => true) (secondPreimageToCollisionFinder adversary 1) 2)) :=
   succProbability_secondPreimageGame_keyDigest_le hlen adversary 2 1 (by decide)
+
+/-! ### Module exposure and eventually-quantified (`∀ᶠ`) witnesses -/
+
+-- All 4 reduction definitions unfold transparently across `module` boundaries (plain `import`):
+example (f : List Bool → List Bool) (adv : Inverter) (n : ℕ) (m : List Bool) :
+    inverterToSecondPreimage f adv n m = adv n (f m) :=
+  rfl
+
+example (adv : SecondPreimageFinder) (r n : ℕ) (key : List Bool) :
+    secondPreimageToCollisionFinder adv r n key = (do
+      let message ← BitString.sampleList (2 * n + r)
+      let candidate ← adv (3 * n + r) (key ++ message)
+      return (message, candidate.drop (candidate.length / 3))) :=
+  rfl
+
+example (adv : Inverter) (n : ℕ) (y : List Bool) :
+    ignoreHeadBitInverter adv n y = (List.tail <$> adv (n + 1) y) :=
+  rfl
+
+example (k n : ℕ) (d : List Bool) :
+    plantEasyBranchInverter k n d = pure (List.replicate k false ++ d.tail) :=
+  rfl
+
+-- `plantEasyBranchInverter` behavior on `false :: _` and `[]` is fixed across `module` boundaries:
+example :
+    plantEasyBranchInverter 2 0 [false, true] = pure [false, false, true] ∧
+      plantEasyBranchInverter 2 0 [] = pure [false, false] :=
+  ⟨rfl, rfl⟩
+
+-- `oneWayOn_of_outputLength` accepts `outLen` matching only for `n ≥ 1` (failing at `n = 0`):
+example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
+    OneWay (CollisionResistantToOneWay.keyDigest H) := by
+  refine oneWayOn_true_iff.mp (hH.secondPreimageResistant_keyDigest.oneWayOn_of_outputLength
+    (outLen := fun n => if n = 0 then 99 else 2 * (n / 3)) ?_ ?_)
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn w hw
+    simp [CollisionResistantToOneWay.keyDigest, hw, hH.length_eq, two_mul,
+      Nat.min_eq_left (Nat.div_le_self n 3), Nat.ne_of_gt hn]
+  · refine negligible_of_eventually_le negligible_two_thirds_div ?_
+    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    simp [Nat.ne_of_gt hn]
+
+-- `OneWayOn.ignoreHeadBit` and `not_oneWayOn_plantEasyBranch` accept `valid` failing at `n = 0`:
+example {f H : List Bool → List Bool}
+    (hf : OneWayOn f fun n w => decide (1 ≤ n ∧ w.length = n)) :
+    OneWayOn (ignoreHeadBit f) (fun n w => decide (1 ≤ n ∧ w.length = n)) ∧
+      ¬ OneWayOn (plantEasyBranch 2 H) (fun n w => decide (1 ≤ n ∧ w.length = n)) := by
+  refine ⟨hf.ignoreHeadBit ?_, not_oneWayOn_plantEasyBranch 2 H ?_⟩
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn w hw
+    simp only [decide_eq_true_eq, List.length_tail] at hw ⊢
+    omega
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn x hx
+    simp only [decide_eq_true_eq]
+    exact ⟨hn, hx⟩
+
+/-! ### Client checks for `SecondPreimageResistant.Concrete` (`0` new exported declarations) -/
+
+-- Explicit finite-control recovery and polynomial schedule closure:
+example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hf : ComputableInPolyTime f encBits encBits)
+    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn f valid A n))
+      WithinSecondPreimageControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    SecondPreimageResistantOn f valid :=
+  secondPreimageResistantOn_of_controlWithin hf hSPR hneg
+
+example {H : List Bool → List Bool → List Bool}
+    (hlen : ∀ key message, (H key message).length = key.length)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hCR : Game.SuccWithin (fun C n => ProbComp.eval (collisionGame H (fun _ _ => true) C n))
+      (WithinCollisionControl encBits) ε) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.SuccWithin
+        (fun A N => ProbComp.eval (secondPreimageGame (CollisionResistantToOneWay.keyDigest H) A N))
+        WithinSecondPreimageControl
+        fun N B => ε (N / 3)
+          (twoStageControlProfile kGlue sGlue c d
+            ⟨0, 0, Probability.ControlTime.gluePoly c d⟩ B) :=
+  secondPreimage_keyDigest_controlWithin hlen hCR
+
+example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    (hf : ComputableInPolyTime f encBits encBits)
+    (hlen : ∀ n, ∀ w : List Bool, w.length = n → (f w).length = outLen n)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn f valid B n))
+      WithinSecondPreimageControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B)
+    (hcomp : Negligible fun n => (2 : ℝ≥0) ^ outLen n / (2 : ℝ≥0) ^ n) :
+    OneWayOn f valid := by
+  obtain ⟨kGlue, sGlue, c, d, _, _, hOWF⟩ :=
+    oneWayOn_controlWithin_of_secondPreimage hf hlen hSPR
+  refine oneWayOn_of_controlWithin hf hOWF fun B hB => ?_
+  have hprep := hneg (Probability.ControlTime.prepareControlProfile kGlue sGlue c d B)
+    (Probability.ControlTime.polynomiallyBounded_prepareSteps hB)
+  exact hprep.add hcomp
+
+example {H : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    (hvalid : ∀ n, ∀ w : List Bool, w.length = n → valid n w = true)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn H valid B n))
+      WithinSecondPreimageControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    TargetCollisionResistantOn id (xorTargetHash H) validFixedLengthInput := by
+  obtain ⟨kGlue, sGlue, c, d, _, _, hTCR⟩ :=
+    targetCollision_xorTargetHash_controlWithin hvalid hSPR
+  refine targetCollisionResistantOn_of_controlWithin hTCR fun B hB1 hB2 => ?_
+  exact hneg (xorTargetControlProfile kGlue sGlue c d B.1 B.2)
+    (polynomiallyBounded_xorTargetControlSteps hB1 hB2)
+
+example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    (hvalid : ∀ n w, valid (n + 1) w = true → valid n w.tail = true)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hOWF : Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n))
+      WithinInversionControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn (ignoreHeadBit f) valid A (n + 1)))
+        WithinInversionControl fun n B => ε n (preparePostControlProfile kGlue sGlue c d B) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ := oneWayOn_ignoreHeadBit_controlWithin hvalid hOWF
+  have _ := fun B (hB : PolynomiallyBounded B.profile) =>
+    hneg (preparePostControlProfile kGlue sGlue c d B) (polynomiallyBounded_preparePostSteps hB)
+  exact ⟨kGlue, sGlue, c, d, hc, hd, hred⟩
+
+-- Non-vacuity of `WithinSecondPreimageControl`, `WithinInversionControl`, and
+-- `WithinTargetCollisionControl` via concrete uniform PPT finders:
+example :
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinSecondPreimageControl n B flipHeadBitFinder) ∧
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinInversionControl n B (plantEasyBranchInverter 2)) ∧
+    (∃ B : Probability.ControlTime.ControlProfile × Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.1.profile ∧ PolynomiallyBounded B.2.profile ∧
+      ∀ n, WithinTargetCollisionControl n B xorTargetPaddingFinder) := by
+  obtain ⟨B1, hb1, hw1⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    isPPT_flipHeadBitFinder
+  obtain ⟨B2, hb2, hw2⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    (isPPT_plantEasyBranchInverter 2)
+  obtain ⟨B3, hb3, hw3⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    isPPT_xorTargetPaddingFinder.choose
+  obtain ⟨B4, hb4, hw4⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    isPPT_xorTargetPaddingFinder.find
+  exact ⟨⟨B1, hb1, hw1⟩, ⟨B2, hb2, hw2⟩, ⟨(B3, B4), hb3, hb4, fun n => ⟨hw3 n, hw4 n⟩⟩⟩
+
+-- Concrete baseline (`plantEasyBranch`) and injective non-compression sharpness (`id`):
+example {Resource : Type*} (k : ℕ) (H : List Bool → List Bool)
+    {valid : ℕ → List Bool → Bool} {Within : ℕ → Resource → SecondPreimageFinder → Prop}
+    {ε : ℕ → Resource → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn H valid A n))
+      Within ε) :
+    Game.SuccWithin
+      (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranch k H) valid A n))
+      Within ε :=
+  succWithin_secondPreimageGameOn_plantEasyBranch k hSPR
+
+example {Resource : Type*} (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    {InvWithin : ℕ → Resource → Inverter → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {r : Resource} (hadmit : InvWithin 1 r (fun _ y => pure y)) (hlt1 : ε 1 r < 1) :
+    Game.SuccWithin
+        (fun A n => ProbComp.eval (secondPreimageGameOn id (fun m w => decide (w.length = m)) A n))
+        Within (fun _ _ => 0) ∧
+      ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval (inversionGameOn id (fun m w => decide (w.length = m)) A n))
+        InvWithin ε :=
+  ⟨succWithin_secondPreimageGameOn_of_injective Within fun _ _ _ _ _ h => h,
+    not_succWithin_inversionGameOn_id (fun _ hw => decide_eq_true hw) hadmit hlt1⟩
+
+-- Concrete `< 1` and `< 2⁻ᵏ` refutations (`flipHeadBitFinder`, `keyDigest`, `plantEasyBranch`,
+-- Exercise 8.23(a) exhaustive search, and `xorTargetHash` domain/validity sharpness):
+example : IsPPT encBits flipHeadBitFinder ∧
+    xorTargetPaddingFinder.IsPPT ∧
+    xorTargetSameLengthFinder.IsPPT :=
+  ⟨isPPT_flipHeadBitFinder, isPPT_xorTargetPaddingFinder, isPPT_xorTargetSameLengthFinder⟩
+
+example (f H : List Bool → List Bool) {Resource : Type*}
+    (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    (InvWithin : ℕ → Resource → Inverter → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (hadmitF : Within 2 r flipHeadBitFinder)
+    (hadmitP : InvWithin 2 r (plantEasyBranchInverter 2))
+    (hlt1 : ε 2 r < 1) (hlt4 : ε 2 r < 1 / 4) :
+    ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval (secondPreimageGameOn (ignoreHeadBit f) (fun _ _ => true) A m))
+        Within ε ∧
+      ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval (inversionGameOn (plantEasyBranch 2 H) (fun _ _ => true) A m))
+        InvWithin ε :=
+  ⟨not_succWithin_secondPreimageGameOn_ignoreHeadBit f (fun _ _ => rfl) hadmitF hlt1,
+    not_succWithin_inversionGameOn_plantEasyBranch 2 H (le_refl 2) (fun _ _ => rfl) hadmitP
+      (by
+        have hpow : ((1 / 2 : ℝ≥0) ^ 2 : ℝ≥0) = 1 / 4 := by
+          apply NNReal.coe_injective
+          norm_num
+        rwa [hpow])⟩
+
+example {Resource : Type*} (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (hadmit : Within 2 r flipHeadBitFinder) (hlt1 : ε 2 r < 1) :
+    ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval
+        (secondPreimageGame (CollisionResistantToOneWay.keyDigest (fun _ _ => [])) A m))
+      Within ε :=
+  not_succWithin_secondPreimageGame_keyDigest_lt_three (fun _ => rfl) (by decide) r hadmit hlt1
+
+example {Resource : Type*} (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (cand : ℕ → List (List Bool))
+    (hcov : ∀ w : List Bool, w.length = 2 → w ∈ cand 2)
+    (hadmit : Within 2 r (bruteForceSecondPreimageFinder (List.take 1) (fun _ _ => true) cand))
+    (hlt : ε 2 r < 1 / 2) :
+    ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval (secondPreimageGameOn (List.take 1) (fun _ _ => true) A m))
+      Within ε := by
+  refine not_succWithin_secondPreimageGameOn_bruteForce_of_lt (List.take 1) cand (n := 2) (d := 1)
+    (fun w hw => by simp [hw]) (fun _ _ => rfl) hcov hadmit ?_
+  have hsub : (1 : ℝ≥0) - (2 : ℝ≥0) ^ 1 / (2 : ℝ≥0) ^ 2 = 1 / 2 := by
+    apply NNReal.coe_injective
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  rwa [hsub]
+
+example {Resource : Type*} (H : List Bool → List Bool)
+    (Within : ℕ → Resource → TargetCollisionFinder → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (hadmitU : Within 1 r xorTargetPaddingFinder)
+    (hadmitC : Within 1 r xorTargetSameLengthFinder)
+    (hlt1 : ε 1 r < 1) :
+    ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval (targetCollisionGame id (xorTargetHash H) (fun _ _ => true) A m))
+        Within ε ∧
+      ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval
+          (targetCollisionGame id (xorTargetHash (fun _ => [])) validFixedLengthInput A m))
+        Within ε :=
+  ⟨not_succWithin_targetCollisionGame_xorTargetHash_unrestricted H hadmitU hlt1,
+    not_succWithin_targetCollisionGame_xorTargetHash_constNil (le_refl 1) hadmitC hlt1⟩
 
 end CslibFrontierTests.Crypto.SecondPreimageResistantRelations

@@ -613,7 +613,8 @@ theorem purePower_reproducing_kernel (x : Fin n → A) (d : ℕ) (hd : 1 ≤ d)
   let top : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm (fun _ => d)
   have hnormal : residue (d + 1) r W.det = 1 := by
     rw [residue_low_degree hell r hr' W.det (by
-      simpa only [Nat.add_sub_cancel, Fintype.card_fin] using totalDegree_det_le W d hdegree)]
+      simpa only [Nat.add_sub_cancel, Fintype.card_fin] using
+        Cslib.ForMathlib.MvPolynomial.totalDegree_det_le W d hdegree)]
     have hN (i j : Fin n) :
         (Matrix.diagonal (fun j => (X j : MvPolynomial (Fin n) A) ^ d) i j).totalDegree ≤ d := by
       rw [Matrix.diagonal_apply]
