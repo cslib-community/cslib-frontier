@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import Cslib.Probability.PMF
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTHazard.Tables
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
@@ -22,100 +21,116 @@ import Mathlib.Tactic.Ring
 /-!
 # Algebraic circuit equivalences for ACT and IHAT witness constraints
 
-Exact algebraic `↔` equivalences, `MvPolynomial` total-degree bounds (`≤ 32`), and random linear
-combination soundness for boolean, sparse-carry balance, 16-bit range-check, and logarithmic-depth
-binary multiplexer constraints ([VOLEACT2026], [VOLEIHAT2026], [VoleMole2026]).
+Exact algebraic `↔` equivalences and `MvPolynomial` total-degree bounds (`≤ 32`) for boolean,
+sparse-carry balance, 16-bit range-check, and logarithmic-depth binary multiplexer constraints.
+These support the proof-free-issuance and degree-32 `VOLE-ACT` and `VOLE-IHAT` circuits aligned with
+`vole-mole-rs`, extending the pinned [VOLEACT2026] (`8869b725`), [VOLEIHAT2026] (`8869b725`), and
+[VoleMole2026] (`87af6871`) revisions (which do not include the `is_init` flag/zero-credit guard,
+`u16` `show_index` range check, or binary-selector multiplexer).
 
 ## Main definitions
 
-* `bitsToNat`, `bitConstraint`, `flagByteConstraints`, `initZeroConstraints`: little-endian `ZMod 2`
-  decoding, quadratic booleanity, padded flag byte, and initial-token zero-credit constraints.
+* `bitsToNat`, `bitConstraint`, `flagByteConstraints`, `initZeroConstraints`: `ℕ`-valued
+  little-endian `ZMod 2` decoding (via `Cslib.BitString.zmodEquivFin`), quadratic booleanity, padded
+  flag byte, and initial-token zero-credit constraints.
 * `carryChain`, `sumChain`, `encodeCarries`, `sparseBalanceConstraints`: 16-bit checkpoint
   sparse-carry ripple-adder chains and 64-bit credit-conservation constraints.
-* `rangeCheck16`, `ltChain`, `constrainIndexLt`, `muxSelect`: balanced degree-16 range-check
-  residual, `Nat.clog 2 n`-bit index bound, and bottom-up binary multiplexer.
+* `CmpFlag`, `cmpPair`, `cmpLeaf`, `cmpTree`, `rangeCheck16`, `ltStep`, `ltChain`,
+  `constrainIndexLt`, `muxLevel`, `muxSelect`: balanced degree-16 range-check residual,
+  `Nat.clog 2 n`-bit index bound, and bottom-up binary multiplexer.
 
 ## Main results
 
-* `bitsToNat_bitVal`, `bitsToNat_lt`, `bitsToNat_injective`, `bitsToNat_eq_zero_iff`,
-  `initZeroConstraints_iff_imp`, `initZeroConstraints_iff_nat`, `uovRlc_falseAccept_eq_inv_card`.
-* `carry_sum_eq`, `sparseBalanceConstraints_iff_chunks`, `sparseBalanceConstraints_iff`,
-  `sparseBalance_exists_iff`, `sparseBalance_note_conservation`, `carryChain_totalDegree_le`,
-  `sumChain_totalDegree_le`.
+* `initZeroConstraints_iff_imp`, `initZeroConstraints_iff_nat`: characterizations of the
+  initial-token zero-credit constraint.
+* `carry_sum_eq`, `sparseBalanceConstraints_iff`, `sparseBalance_exists_iff`,
+  `carryChain_totalDegree_le`, `sumChain_totalDegree_le`: exact 65-bit non-wrapping sparse-carry
+  balance equivalence and degree bounds.
 * `rangeCheck16_eq_zero_iff`, `rangeCheck16_totalDegree_le_16`, `ltChain_spec`,
   `constrainIndexLt_iff`, `muxSelect_eq_getD`, `binarySelector_sound_iff`,
-  `ltChain_totalDegree_le`, `muxSelect_totalDegree_le`.
+  `ltChain_totalDegree_le`, `muxSelect_totalDegree_le`: strict range-check, index-bound, and binary
+  multiplexer equivalences and degree bounds.
 * `map_carryChain`, `map_sumChain`, `map_rangeCheck16`, `map_ltChain`, `map_muxSelect`:
   ring-homomorphism functoriality for all polynomial circuit builders.
 
 ## References
 
-* [*VOLE-ACT*][VOLEACT2026], Spending (`#spending`); [*VOLE-IHAT*][VOLEIHAT2026], Redemption;
-  [C. Patton and T. Zhang, *vole-mole*][VoleMole2026].
+* [T. Zhang, C. Patton, and S. Schlesinger, *VOLE-ACT*][VOLEACT2026], Spending (`#spending`).
+* [T. Zhang and C. Patton, *VOLE-IHAT*][VOLEIHAT2026], Redemption.
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026].
 -/
 
 public section
 
 namespace Cslib.Crypto.AnonymousToken.Circuits.SparseCarryAndRange
 
-open MvPolynomial Cslib Cslib.BitString Cslib.Crypto.AnonymousToken.Credit
-open scoped BigOperators ENNReal
+open MvPolynomial Cslib Cslib.BitString
+open scoped BigOperators
 
 /-! ### Little-endian binary encoding over `ZMod 2` -/
 
-private lemma zm2_cases (x : ZMod 2) : x = 0 ∨ x = 1 := by
-  fin_cases x <;> first | exact Or.inl rfl | exact Or.inr rfl
+private lemma toNat_bitEquiv (x : ZMod 2) : (bitEquiv x).toNat = x.val := by
+  rcases ZMod.eq_zero_or_one x with rfl | rfl <;> rfl
 
-/-- Little-endian natural-number value of an `n`-bit `ZMod 2` vector. -/
+/-- Little-endian natural-number value of an `n`-bit `ZMod 2` vector, as the `ℕ`-valued
+(non-wrapping) projection of `Cslib.BitString.zmodEquivFin`. -/
 @[expose] def bitsToNat (n : ℕ) (b : Fin n → ZMod 2) : ℕ :=
-  ∑ i : Fin n, (b i).val * 2 ^ i.val
+  (BitString.zmodEquivFin n b : ℕ)
+
+/-- Explicit positional-sum formula for `bitsToNat`. -/
+theorem bitsToNat_eq_sum (n : ℕ) (b : Fin n → ZMod 2) :
+    bitsToNat n b = ∑ i : Fin n, (b i).val * 2 ^ i.val := by
+  change (BitString.equivFin n (fun i => bitEquiv (b i)) : ℕ) = _
+  rw [BitString.val_equivFin_eq_sum]
+  exact Finset.sum_congr rfl fun i _ => by rw [toNat_bitEquiv]
+
+/-- The empty `ZMod 2` bit vector decodes to `0`. -/
+@[simp, scoped grind =] theorem bitsToNat_zero (b : Fin 0 → ZMod 2) : bitsToNat 0 b = 0 :=
+  Nat.lt_one_iff.mp (BitString.zmodEquivFin 0 b).isLt
 
 /-- Embedding a `BitString n` via `Cslib.BitString.bitVal (ZMod 2)` preserves its unsigned
 little-endian value `Cslib.BitString.equivFin`. -/
 theorem bitsToNat_bitVal (n : ℕ) (b : BitString n) :
     bitsToNat n (fun i => bitVal (ZMod 2) (b i)) = (BitString.equivFin n b : ℕ) := by
-  rw [bitsToNat, BitString.val_equivFin_eq_sum]
-  exact Finset.sum_congr rfl fun i _ => by cases b i <;> rfl
+  change (BitString.equivFin n (fun i => bitEquiv (bitVal (ZMod 2) (b i))) : ℕ) = _
+  simp only [← bitEquiv_symm_apply, RingEquiv.apply_symm_apply]
 
 private def limb (v : Fin 64 → ZMod 2) (k : Fin 4) : Fin 16 → ZMod 2 :=
   fun i => v ⟨i.val + 16 * k.val, by omega⟩
 
 private lemma bitsToNat_succ (n : ℕ) (b : Fin (n + 1) → ZMod 2) :
     bitsToNat (n + 1) b = (b 0).val + 2 * bitsToNat n (fun i => b i.succ) := by
-  simp only [bitsToNat, Fin.sum_univ_succ, Fin.val_zero, pow_zero, mul_one, Fin.val_succ,
-    Finset.mul_sum]
-  exact congrArg _ (Finset.sum_congr rfl fun i _ => by rw [pow_succ]; ring)
+  have h := BitString.val_equivFin_cons (bitEquiv (b 0)) (fun i => bitEquiv (b i.succ))
+  have hcons : Fin.cons (bitEquiv (b 0)) (fun i => bitEquiv (b i.succ)) =
+      fun i => bitEquiv (b i) :=
+    Fin.cons_self_tail (fun i => bitEquiv (b i))
+  rw [hcons, toNat_bitEquiv] at h
+  exact h
 
 private lemma bitsToNat_snoc (n : ℕ) (b : Fin (n + 1) → ZMod 2) :
     bitsToNat (n + 1) b = bitsToNat n (fun i => b i.castSucc) + 2 ^ n * (b (Fin.last n)).val := by
-  simp only [bitsToNat, Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last, mul_comm]
+  have h := BitString.val_equivFin_succ (fun i => bitEquiv (b i))
+  rw [toNat_bitEquiv, mul_comm _ (2 ^ n)] at h
+  exact h
 
 private lemma bitsToNat_add (m n : ℕ) (b : Fin (m + n) → ZMod 2) :
     bitsToNat (m + n) b = bitsToNat m (fun i => b (Fin.castAdd n i)) +
       2 ^ m * bitsToNat n (fun i => b (Fin.natAdd m i)) := by
-  simp only [bitsToNat, Fin.sum_univ_add, Fin.val_castAdd, Fin.val_natAdd, Finset.mul_sum]
+  simp only [bitsToNat_eq_sum, Fin.sum_univ_add, Fin.val_castAdd, Fin.val_natAdd, Finset.mul_sum]
   exact congrArg _ (Finset.sum_congr rfl fun i _ => by rw [pow_add]; ring)
 
-private lemma bits_as_bitVal {n : ℕ} (b : Fin n → ZMod 2) :
-    b = fun i => bitVal (ZMod 2) (decide (b i = 1)) :=
-  funext fun i => by rcases zm2_cases (b i) with h | h <;> simp [h, bitVal]
-
 /-- Every `n`-bit `ZMod 2` vector decodes to a natural number strictly less than `2 ^ n`. -/
-theorem bitsToNat_lt (n : ℕ) (b : Fin n → ZMod 2) : bitsToNat n b < 2 ^ n := by
-  rw [bits_as_bitVal b, bitsToNat_bitVal]
-  exact (BitString.equivFin n _).isLt
+theorem bitsToNat_lt (n : ℕ) (b : Fin n → ZMod 2) : bitsToNat n b < 2 ^ n :=
+  (BitString.zmodEquivFin n b).isLt
 
 /-- `bitsToNat` is injective on `Fin n → ZMod 2`. -/
-theorem bitsToNat_injective (n : ℕ) : Function.Injective (bitsToNat n) := fun a b h => by
-  rw [bits_as_bitVal a, bits_as_bitVal b, bitsToNat_bitVal, bitsToNat_bitVal] at h
-  rw [bits_as_bitVal a, bits_as_bitVal b]
-  exact funext fun i => congrArg (bitVal (ZMod 2))
-    (congrFun ((BitString.equivFin n).injective (Fin.ext h)) i)
+theorem bitsToNat_injective (n : ℕ) : Function.Injective (bitsToNat n) :=
+  Fin.val_injective.comp (BitString.zmodEquivFin n).injective
 
 /-- A `ZMod 2` bit vector decodes to `0` iff every bit is `0`. -/
 theorem bitsToNat_eq_zero_iff (n : ℕ) (b : Fin n → ZMod 2) :
     bitsToNat n b = 0 ↔ ∀ i : Fin n, b i = 0 := by
-  simp only [bitsToNat, Finset.sum_eq_zero_iff, Finset.mem_univ, true_implies, mul_eq_zero,
+  simp only [bitsToNat_eq_sum, Finset.sum_eq_zero_iff, Finset.mem_univ, true_implies, mul_eq_zero,
     (Nat.two_pow_pos _).ne', or_false, ZMod.val_eq_zero]
 
 private lemma bitsToNat_64_chunks (v : Fin 64 → ZMod 2) :
@@ -127,7 +142,7 @@ private lemma bitsToNat_64_chunks (v : Fin 64 → ZMod 2) :
   rw [bitsToNat_add 16 48 v, bitsToNat_add 16 32, bitsToNat_add 16 16, hl 0 _ (by simp),
     hl 1 _ (by intro; simp; omega), hl 2 _ (by intro; simp; omega), hl 3 _ (by intro; simp; omega)]
 
-/-! ### Boolean flags, initial-token zero-credit, and random linear combination soundness -/
+/-! ### Boolean flags and initial-token zero-credit constraints -/
 
 /-- Quadratic booleanity constraint `x * (x + 1) = 0`. -/
 @[expose] def bitConstraint {F : Type*} [Ring F] (x : F) : Prop := x * (x + 1) = 0
@@ -140,14 +155,16 @@ private lemma bitsToNat_64_chunks (v : Fin 64 → ZMod 2) :
 @[expose] def initZeroConstraints {F : Type*} [Ring F] {w : ℕ} (bInit : F) (t : Fin w → F) : Prop :=
   ∀ j : Fin w, bInit * t j = 0
 
-section CharTwoField
-variable {F : Type*} [Field F] [CharP F 2]
+section CharTwoNoZeroDivisors
+variable {F : Type*} [Ring F] [NoZeroDivisors F] [CharP F 2]
 
-/-- Exact soundness and completeness of `bitConstraint` over any characteristic-2 field `F`. -/
+/-- Exact soundness and completeness of `bitConstraint` over any characteristic-2 ring `F` without
+zero divisors. -/
 theorem bitConstraint_iff (x : F) : bitConstraint x ↔ x = 0 ∨ x = 1 := by
   rw [bitConstraint, mul_eq_zero, CharTwo.add_eq_zero]
 
-/-- Exact characterization of `flagByteConstraints` over any characteristic-2 field `F`. -/
+/-- Exact characterization of `flagByteConstraints` over any characteristic-2 ring `F` without zero
+divisors. -/
 theorem flagByteConstraints_iff (flags : Fin 8 → F) :
     flagByteConstraints flags ↔
       (flags 0 = 0 ∨ flags 0 = 1) ∧ (∀ i : Fin 8, i ≠ 0 → flags i = 0) :=
@@ -157,53 +174,27 @@ theorem flagByteConstraints_iff (flags : Fin 8 → F) :
       else (hp i hi).symm ▸ (bitConstraint_iff 0).mpr (Or.inl rfl),
       fun i hi => hp i (fun h => by subst h; omega)⟩⟩
 
-/-- Under `bitConstraint bInit`, `∀ j, bInit * t j = 0` holds iff `bInit = 1 → ∀ j, t j = 0`. -/
+/-- Under `bitConstraint bInit`, `∀ j, bInit * t j = 0` holds iff `bInit = 1 → ∀ j, t j = 0` over
+any characteristic-2 ring `F` without zero divisors. -/
 theorem initZeroConstraints_iff_imp {w : ℕ} {bInit : F} (hb : bitConstraint bInit)
     (t : Fin w → F) : initZeroConstraints bInit t ↔ (bInit = 1 → ∀ j : Fin w, t j = 0) := by
+  have : Nontrivial F := CharP.nontrivial_of_char_ne_one (by decide : 2 ≠ 1)
   rcases (bitConstraint_iff bInit).mp hb with rfl | rfl <;> simp [initZeroConstraints]
 
+end CharTwoNoZeroDivisors
+
 /-- Unsigned-integer characterization of `initZeroConstraints` on any `BitString w` over any
-characteristic-2 field `F`. -/
-theorem initZeroConstraints_iff_nat {w : ℕ} (b : Bool) (t : BitString w) :
+nontrivial ring `F`. -/
+theorem initZeroConstraints_iff_nat {F : Type*} [Ring F] [Nontrivial F] {w : ℕ}
+    (b : Bool) (t : BitString w) :
     initZeroConstraints (bitVal F b) (fun j : Fin w => bitVal F (t j)) ↔
       (b = true → (BitString.equivFin w t : ℕ) = 0) := by
-  have hb : bitConstraint (bitVal F b) := (bitConstraint_iff _).mpr (by cases b <;> simp [bitVal])
-  rw [initZeroConstraints_iff_imp hb, ← bitsToNat_bitVal, bitsToNat_eq_zero_iff]
-  cases b
-  · simp [bitVal_false]
-  · simp only [bitVal_true, forall_const]
+  cases b with
+  | false => simp [initZeroConstraints, bitVal_false]
+  | true =>
+    simp only [initZeroConstraints, bitVal_true, one_mul, forall_const, ← bitsToNat_bitVal,
+      bitsToNat_eq_zero_iff]
     exact forall_congr' fun j => by cases t j <;> simp [bitVal]
-
-open scoped Matrix in
-/-- Random linear combination false-accept probability over a finite characteristic-2 field `F`:
-for `p ≠ y`, a uniform vector `l : Fin m → F` satisfies `∑ k, l k * (p k + y k) = 0` with exact
-probability `|F|⁻¹`. -/
-theorem uovRlc_falseAccept_eq_inv_card [Fintype F] [DecidableEq F]
-    {m : ℕ} (p y : Fin m → F) (hne : p ≠ y) :
-    ((Cslib.Probability.PMF.uniformOfFintype (Fin m → F)).map
-        (fun l => decide (∑ k : Fin m, l k * (p k + y k) = 0))) true =
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  have ⟨k₀, hk₀⟩ : ∃ k₀ : Fin m, p k₀ + y k₀ ≠ 0 :=
-    Classical.byContradiction fun h => hne (funext fun k =>
-      CharTwo.add_eq_zero.mp (not_not.mp (not_exists.mp h k)))
-  let H : Matrix (Fin 1) (Fin m) F := Matrix.of fun _ k => p k + y k
-  have hsurj : Function.Surjective H.mulVecLin := fun z =>
-    ⟨Pi.single k₀ (z 0 * (p k₀ + y k₀)⁻¹), funext fun i => by
-      fin_cases i
-      simp only [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, H, Matrix.of_apply]
-      rw [Finset.sum_eq_single k₀ (fun k _ hkk => by simp [Pi.single_eq_of_ne hkk])
-        (fun h => (h (Finset.mem_univ k₀)).elim), Pi.single_eq_same, mul_comm, mul_assoc,
-        inv_mul_cancel₀ hk₀, mul_one]
-      rfl⟩
-  have hpred : (fun l : Fin m → F => decide (∑ k : Fin m, l k * (p k + y k) = 0)) =
-      (fun l : Fin m → F => decide (H *ᵥ l = 0)) := funext fun l => decide_eq_decide.mpr
-    ⟨fun h => funext fun i => by
-        fin_cases i
-        simpa [Matrix.mulVec, dotProduct, H, mul_comm] using h,
-     fun h => by simpa [Matrix.mulVec, dotProduct, H, mul_comm] using congrFun h 0⟩
-  rw [hpred, Cslib.Crypto.AnonymousToken.CRTHazard.parityCheck_uniform_zero_prob (H := H) hsurj,
-    pow_one]
-end CharTwoField
 
 /-! ### 16-bit checkpoint sparse-carry 64-bit balance conservation -/
 
@@ -247,12 +238,13 @@ theorem carry_sum_eq (w : ℕ) (a b : Fin w → ZMod 2) (k : ZMod 2) :
     bitsToNat w a + bitsToNat w b + k.val =
       bitsToNat w (sumChain w a b k) + 2 ^ w * (carryChain w a b k).val := by
   induction w generalizing k with
-  | zero => simp [bitsToNat, carryChain]
+  | zero => simp
   | succ w ih =>
     have hfa : (a 0).val + (b 0).val + k.val =
         (a 0 + b 0 + k).val + 2 * (majGF2 (a 0) (b 0) k).val := by
-      rcases zm2_cases (a 0) with ha | ha <;> rcases zm2_cases (b 0) with hb | hb <;>
-        rcases zm2_cases k with hk | hk <;> simp only [ha, hb, hk] <;> rfl
+      rcases ZMod.eq_zero_or_one (a 0) with ha | ha <;>
+        rcases ZMod.eq_zero_or_one (b 0) with hb | hb <;>
+        rcases ZMod.eq_zero_or_one k with hk | hk <;> simp only [ha, hb, hk] <;> rfl
     rw [bitsToNat_succ, bitsToNat_succ, bitsToNat_succ, Nat.pow_succ', mul_assoc]
     simp only [sumChain, carryChain, Fin.cons_zero, Fin.cons_succ]
     have := ih (fun i => a i.succ) (fun i => b i.succ) (majGF2 (a 0) (b 0) k)
@@ -276,6 +268,28 @@ def encodeCarries (t x tn d : Fin 64 → ZMod 2) : Fin 8 → ZMod 2 :=
   let c21 := carryChain 16 (limb tn 1) (limb d 1) c20
   fun | 0 => c10 | 1 => c11 | 2 => carryChain 16 (limb t 2) (limb x 2) c11
       | 3 => c20 | 4 => c21 | 5 => carryChain 16 (limb tn 2) (limb d 2) c21 | _ => 0
+
+/-- Pointwise specification of `encodeCarries` in terms of `carryChain` on the 16-bit limbs of each
+64-bit operand (bits `0..2` for `t + x`, bits `3..5` for `tn + d`, and `0` in padding bits `6..7`),
+allowing external `module` clients to evaluate `encodeCarries` on arbitrary inputs. -/
+theorem encodeCarries_apply (t x tn d : Fin 64 → ZMod 2) (i : Fin 8) :
+    encodeCarries t x tn d i =
+      let s (v : Fin 64 → ZMod 2) (k : Fin 4) : Fin 16 → ZMod 2 :=
+        fun j => v ⟨j.val + 16 * k.val, by omega⟩
+      let c10 := carryChain 16 (s t 0) (s x 0) 0
+      let c11 := carryChain 16 (s t 1) (s x 1) c10
+      let c20 := carryChain 16 (s tn 0) (s d 0) 0
+      let c21 := carryChain 16 (s tn 1) (s d 1) c20
+      match i with
+      | 0 => c10
+      | 1 => c11
+      | 2 => carryChain 16 (s t 2) (s x 2) c11
+      | 3 => c20
+      | 4 => c21
+      | 5 => carryChain 16 (s tn 2) (s d 2) c21
+      | 6 => 0
+      | 7 => 0 := by
+  fin_cases i <;> rfl
 
 private def chunkBalance (t x tn d : Fin 16 → ZMod 2) (k1 k2 c1 c2 : ZMod 2) : Prop :=
   chunkSumOk 16 t x tn d k1 k2 ∧ carryChain 16 t x k1 + c1 = 0 ∧ carryChain 16 tn d k2 + c2 = 0
@@ -379,21 +393,6 @@ theorem sparseBalance_exists_iff (t x tn d : Fin 64 → ZMod 2) :
       bitsToNat 64 t + bitsToNat 64 x = bitsToNat 64 tn + bitsToNat 64 d :=
   ⟨fun ⟨cb, h⟩ => ((sparseBalanceConstraints_iff t x tn d cb).mp h).1,
    fun h => ⟨encodeCarries t x tn d, (sparseBalanceConstraints_iff _ _ _ _ _).mpr ⟨h, rfl⟩⟩⟩
-
-/-- Credit-conservation bridge to `Cslib.Crypto.AnonymousToken.Credit.Note.balance`: the
-sparse-carry balance constraints guarantee sufficient balance and exact post-spend credit for
-`Credit.Ledger.spend`. -/
-theorem sparseBalance_note_conservation {Nf Ctx : Type}
-    (nf : Nf) (ctx : Ctx) (t x tNext d : Fin 64 → ZMod 2) (cb : Fin 8 → ZMod 2)
-    (h : sparseBalanceConstraints t x tNext d cb) :
-    let note := Note.mk nf ctx (bitsToNat 64 t) (bitsToNat 64 x)
-    note.balance = bitsToNat 64 tNext + bitsToNat 64 d ∧
-    bitsToNat 64 d ≤ note.balance ∧
-    note.balance - bitsToNat 64 d = bitsToNat 64 tNext := by
-  have hbal : (Note.mk nf ctx (bitsToNat 64 t) (bitsToNat 64 x)).balance =
-      bitsToNat 64 tNext + bitsToNat 64 d :=
-    ((sparseBalanceConstraints_iff t x tNext d cb).mp h).1
-  exact ⟨hbal, by omega, by omega⟩
 
 private lemma majGF2_deg_le {σ R : Type*} [CommRing R] {d : ℕ} (hd : 1 ≤ d)
     {a b k : MvPolynomial σ R} (ha : a.totalDegree ≤ 1) (hb : b.totalDegree ≤ 1)
@@ -537,8 +536,10 @@ private lemma cmpTree_spec (k : ℕ) (c : Fin (2 ^ k) → ZMod 2) (m : BitString
         bitsToNat (2 ^ k) (fun i => v ⟨i.val, by rw [pow_succ]; omega⟩) +
         2 ^ (2 ^ k) * bitsToNat (2 ^ k) (fun i => v ⟨2 ^ k + i.val, by rw [pow_succ]; omega⟩) := by
       rw [show bitsToNat (2 ^ (k + 1)) v =
-            bitsToNat (2 ^ k + 2 ^ k) (fun i => v ⟨i.val, by rw [pow_succ]; omega⟩) from
-          Finset.sum_equiv (finCongr (by rw [pow_succ]; omega)) (fun _ => by simp) (fun _ _ => rfl),
+            bitsToNat (2 ^ k + 2 ^ k) (fun i => v ⟨i.val, by rw [pow_succ]; omega⟩) by
+          simp only [bitsToNat_eq_sum]
+          exact Finset.sum_equiv (finCongr (by rw [pow_succ]; omega))
+            (fun _ => by simp) (fun _ _ => rfl),
         bitsToNat_add]
       rfl
     rw [← bitsToNat_bitVal, hsplit c, hsplit (fun i => bitVal (ZMod 2) (m i)),
@@ -631,7 +632,7 @@ theorem ltChain_succ {R : Type*} [CommRing R] (k : ℕ) (bits : Fin (k + 1) → 
     muxLevel b (lo :: hi :: rest) = (lo + b * (lo + hi)) :: muxLevel b rest := by rfl
 
 /-- Output length of one `muxLevel` pass. -/
-@[simp, scoped grind =] theorem muxLevel_length {R : Type*} [CommRing R] (b : R) (xs : List R) :
+@[simp, scoped grind =] theorem length_muxLevel {R : Type*} [CommRing R] (b : R) (xs : List R) :
     (muxLevel b xs).length = (xs.length + 1) / 2 := by
   induction xs using muxLevel.induct with
   | case1 => simp
@@ -651,12 +652,12 @@ theorem muxSelect_succ {R : Type*} [CommRing R] (k : ℕ) (vals : List R) (bits 
 theorem ltChain_spec (k : ℕ) (bits : Fin k → ZMod 2) (bound : ℕ) :
     ltChain k bits bound = if bitsToNat k bits < bound % 2 ^ k then 1 else 0 := by
   induction k with
-  | zero => simp [ltChain, bitsToNat, Nat.mod_one]
+  | zero => simp [Nat.mod_one]
   | succ k ih =>
     simp only [ltChain, ih, bitsToNat_snoc, pow_succ, Nat.mod_mul]
     have := bitsToNat_lt k (fun i => bits i.castSucc)
     have := Nat.mod_lt bound (Nat.two_pow_pos k)
-    rcases zm2_cases (bits (Fin.last k)) with hb | hb <;>
+    rcases ZMod.eq_zero_or_one (bits (Fin.last k)) with hb | hb <;>
       rcases Nat.mod_two_eq_zero_or_one (bound / 2 ^ k) with h | h <;>
       simp [ltStep, hb, Nat.testBit_eq_decide_div_mod_eq, h, ZMod.val_one,
         show (1 : ZMod 2) + 1 = 0 from rfl] <;> omega
@@ -684,12 +685,14 @@ private lemma muxLevel_getD (b : ZMod 2) (vals : List R) (j : ℕ) :
   induction vals using muxLevel.induct generalizing j with
   | case1 => simp [muxLevel]
   | case2 lo => cases j with
-    | zero => rcases zm2_cases b with rfl | rfl <;> simp [muxLevel, CharTwo.add_self_eq_zero]
+    | zero =>
+      rcases ZMod.eq_zero_or_one b with rfl | rfl <;> simp [muxLevel, CharTwo.add_self_eq_zero]
     | succ j =>
       rw [show b.val + 2 * (j + 1) = (b.val + 2 * j + 1) + 1 by omega]
       simp [muxLevel]
   | case3 lo hi rest ih => cases j with
-    | zero => rcases zm2_cases b with rfl | rfl <;>
+    | zero =>
+      rcases ZMod.eq_zero_or_one b with rfl | rfl <;>
         simp [muxLevel, ZMod.val_one, ← add_assoc, CharTwo.add_self_eq_zero]
     | succ j =>
       rw [show b.val + 2 * (j + 1) = (b.val + 2 * j) + 2 by omega]
@@ -700,7 +703,7 @@ theorem muxSelect_eq_getD (k : ℕ) (vals : List R) (bits : Fin k → ZMod 2) :
     muxSelect k vals (fun i => ZMod.castHom (dvd_refl 2) R (bits i)) =
       vals.getD (bitsToNat k bits) 0 := by
   induction k generalizing vals with
-  | zero => simp [muxSelect, bitsToNat]
+  | zero => simp
   | succ k ih =>
     rw [muxSelect, bitsToNat_succ, ih _ (fun i => bits i.succ)]
     exact muxLevel_getD (bits 0) vals _
@@ -855,8 +858,7 @@ private example :
     initZeroConstraints (bitVal (ZMod 2) true) (fun _ : Fin 64 => bitVal (ZMod 2) false) ∧
     ¬ initZeroConstraints (bitVal (ZMod 2) true)
         (fun j : Fin 64 => bitVal (ZMod 2) (decide (j.val = 0))) ∧
-    ((Cslib.Probability.PMF.uniformOfFintype (Fin 2 → ZMod 2)).map
-        (fun l => decide (∑ k : Fin 2, l k * ((fun _ => (1 : ZMod 2)) k + 0) = 0))) true < 1 := by
+    encodeCarries max64 one64 (fun _ => 0) (fun _ => 0) 6 = 0 := by
   intro vals b2 max64 one64
   refine ⟨(binarySelector_sound_iff vals b2 1).mpr ⟨by decide, by decide⟩,
     by rw [constrainIndexLt_iff]; decide, by rw [constrainIndexLt_iff]; decide,
@@ -868,14 +870,12 @@ private example :
     (sparseBalanceConstraints_iff max64 one64 max64 one64 _).mpr ⟨rfl, rfl⟩, fun h => ?_,
     (flagByteConstraints_iff _).mpr ⟨Or.inr rfl, fun i hi => ite_eq_right hi⟩,
     fun h => one_ne_zero (((flagByteConstraints_iff _).mp h).2 1 (by decide)),
-    (initZeroConstraints_iff_nat _ _).mpr fun _ => BitString.val_equivFin_false 64, fun h => ?_, ?_⟩
+    (initZeroConstraints_iff_nat _ _).mpr fun _ => BitString.val_equivFin_false 64, fun h => ?_,
+    encodeCarries_apply _ _ _ _ 6⟩
   · have := (sparseBalance_exists_iff max64 one64 (fun _ => 0) (fun _ => 0)).mp h
     have hz : bitsToNat 64 (fun _ => 0) = 0 := (bitsToNat_eq_zero_iff 64 _).mpr fun _ => rfl
     exact one_ne_zero ((bitsToNat_eq_zero_iff 64 one64).mp (by omega) 0)
   · have hz := (initZeroConstraints_iff_nat _ _).mp h rfl
     exact one_ne_zero ((bitsToNat_eq_zero_iff 64 _).mp (by rwa [bitsToNat_bitVal]) 0)
-  · rw [uovRlc_falseAccept_eq_inv_card (F := ZMod 2) _ _ (fun h => one_ne_zero (congrFun h 0)),
-      ZMod.card]
-    exact ENNReal.inv_lt_one.mpr (by norm_num)
 
 end Cslib.Crypto.AnonymousToken.Circuits.SparseCarryAndRange

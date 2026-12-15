@@ -30,11 +30,12 @@ Two issuance modes are supported uniformly via `ActConfig.proofFreeIssue`:
 
 ## Scope
 
-This module defines the generic Commit-and-Prove `ACT.Scheme` construction, proves modular
-multi-round correctness across arbitrary spend-and-refund chains, and packages the combined
-issuance-and-spend `PresentationSystem` and witness assembler for multi-instance secret-opening
-zero-knowledge. All algorithms live in `ProbComp` without running-time certificates; concrete
-finite-query security reductions live in companion modules (tracked under `#7068`).
+This module defines the generic Commit-and-Prove `ACT.Scheme` construction and proves modular
+multi-round correctness across arbitrary spend-and-refund chains. Proof-free four-argument tagged
+issuance (`proofFreeIssue = true`) is an extension aligned with `vole-mole-rs` beyond the pinned
+[VOLEACT2026] (`8869b725`) and [VoleMole2026] (`87af6871`) revisions, which use two-argument
+`Tag(c, x)`. All algorithms live in `ProbComp` without running-time certificates; security
+reductions are not proved here and are tracked under `#7068`.
 
 ## Main definitions
 
@@ -43,7 +44,6 @@ finite-query security reductions live in companion modules (tracked under `#7068
   induced publicly verifiable `ACT.Types`.
 * `Cslib.Crypto.AnonymousToken.MintPresent.ActComMsg`,
   `Cslib.Crypto.AnonymousToken.MintPresent.ActTagAttr`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActTagPair`,
   `Cslib.Crypto.AnonymousToken.MintPresent.ActIssueStmt`,
   `Cslib.Crypto.AnonymousToken.MintPresent.ActIssueWit`,
   `Cslib.Crypto.AnonymousToken.MintPresent.ActSpendStmt`,
@@ -65,17 +65,6 @@ finite-query security reductions live in companion modules (tracked under `#7068
   `Cslib.Crypto.AnonymousToken.MintPresent.actValidInitCredit`,
   `Cslib.Crypto.AnonymousToken.MintPresent.commitProveACT`: configuration bundle and generic
   `ACT.Scheme` instantiation.
-* `Cslib.Crypto.AnonymousToken.MintPresent.ActZKStmt`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActZKWit`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActZKProof`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActSpendAux`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActZKAux`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.actCombinedSys`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.actMkWit`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActZKSpec`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActSimToken`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ActSimPending`: combined secret-opening ZK interface
-  and opening-free simulated token/pending records.
 
 ## Main results
 
@@ -89,8 +78,9 @@ finite-query security reductions live in companion modules (tracked under `#7068
 
 ## References
 
-* [*VOLE-ACT*][VOLEACT2026], Protocol Specification (`#issuance`, `#spending`).
-* [C. Patton, T. Zhang, *vole-mole*][VoleMole2026], generic commit-and-prove ACT construction.
+* [T. Zhang, C. Patton, and S. Schlesinger, *VOLE-ACT*][VOLEACT2026], Protocol Specification
+  (`#issuance`, `#spending`).
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026], base commit-and-prove ACT construction.
 -/
 
 public section
@@ -148,14 +138,6 @@ structure ActTagAttr (Context : Type) where
   delta : ℕ
   /-- Issuance context bound into the tag (may be ignored by 2-argument proof-bearing tags). -/
   ctxIss : Context
-  deriving DecidableEq
-
-/-- Full input pair `(c, attr)` to `mint.tag`, used by tag-collision experiments. -/
-structure ActTagPair (Com Context : Type) where
-  /-- Token commitment. -/
-  c : Com
-  /-- Public tag attribute `(isInit, delta, ctxIss)`. -/
-  attr : ActTagAttr Context
   deriving DecidableEq
 
 /-- Public statement for the ACT issuance proof system. -/
@@ -448,8 +430,8 @@ structure ActConfig (C : ActCarriers) where
   spendRel_iff : ∀ stmt wit,
     spendSys.rel stmt wit ↔
       ActSpendRel maxCredit proofFreeIssue deriveNf mint.com mint.tag mint.sig stmt wit
-  /-- `mint.issueProof.rel` matches `ActIssueRel` identically (both modes, so `issueProof.Complete`
-  and `secretOpeningZKOracle` work uniformly). -/
+  /-- `mint.issueProof.rel` matches `ActIssueRel` identically in both modes, so
+  `issueProof.Complete` applies uniformly. -/
   issueRel_iff : ∀ stmt wit,
     mint.issueProof.rel stmt wit ↔ ActIssueRel maxCredit proofFreeIssue mint.com stmt wit
 
@@ -623,7 +605,7 @@ private lemma reachableToken_inv (cfg : ActConfig C)
     · cases hfin
 
 /-- Issuance-phase correctness of `commitProveACT`. Note `cfg.mint.issueProof.Complete` is required
-in both modes (for proof-free `issueVerify := fun _ _ => true`, it is trivial by `rfl`). -/
+in both modes (for proof-free `issueProof.verify := fun _ _ => true`, it is trivial by `rfl`). -/
 theorem commitProveACT_issueCorrect (cfg : ActConfig C)
     (hSig : cfg.mint.sig.Correct) (hIss : cfg.mint.issueProof.Complete) :
     (commitProveACT cfg).IssueCorrect := by
@@ -755,99 +737,12 @@ theorem commitProveACT_correct (cfg : ActConfig C)
 
 end Correctness
 
-/-! ### Combined Secret-Opening ZK interface for ACT -/
-
-section CombinedZK
-
-variable {C : ActCarriers}
-
-/-- Combined issuance-or-spend statement type for ACT `SecretOpeningZK`. -/
-abbrev ActZKStmt (C : ActCarriers) : Type :=
-  ActIssueStmt C.Context C.Com ⊕ ActSpendStmt C.PK C.Context C.Challenge C.Nullifier C.Com
-
-/-- Combined issuance-or-spend witness type for ACT `SecretOpeningZK`. -/
-abbrev ActZKWit (C : ActCarriers) : Type :=
-  ActIssueWit C.NfSecret C.Opening ⊕ ActSpendWit C.NfSecret C.Opening C.Com C.Sig
-
-/-- Combined issuance-or-spend proof type for ACT `SecretOpeningZK`. -/
-abbrev ActZKProof (C : ActCarriers) : Type := C.IssueProof ⊕ C.SpendProof
-
-/-- Non-opening auxiliary witness data supplied to the ACT `SecretOpeningZK` oracle on a spend. -/
-structure ActSpendAux (C : ActCarriers) where
-  /-- Tag-bound credit delta `x` of the spent token. -/
-  x : ℕ
-  /-- Initial-token flag `isInit` of the spent token. -/
-  isInit : Bool
-  /-- Commitment `c` of the spent token. -/
-  c : C.Com
-  /-- Issuer signature `s` of the spent token. -/
-  s : C.Sig
-
-/-- Auxiliary witness for `actMkWit`: `Unit` for issuance, `ActSpendAux` for spend. -/
-abbrev ActZKAux (C : ActCarriers) : Type := Unit ⊕ ActSpendAux C
-
-/-- Combined issuance + spend `PresentationSystem` sharing opaque opening handles `cid`. -/
-@[expose] def actCombinedSys (cfg : ActConfig C) :
-    PresentationSystem (ActZKStmt C) (ActZKWit C) (ActZKProof C) :=
-  cfg.mint.issueProof.sum cfg.spendSys
-
-/-- Witness assembler for ACT `SecretOpeningZK`:
-* issuance uses 1 handle `[cid]` → `ActIssueWit ⟨m.nfSec, r⟩`;
-* spend uses 2 handles `[oldCid, newCid]` → `ActSpendWit` without ever exposing `r` or `rNext`. -/
-@[expose] def actMkWit :
-    List (ActComMsg C.NfSecret C.Context × C.Opening) → ActZKAux C → Option (ActZKWit C)
-  | [(m, r)], .inl () => some (.inl ⟨m.nfSec, r⟩)
-  | [(mOld, rOld), (mNew, rNew)], .inr aux =>
-    some (.inr ⟨mOld.nfSec, mOld.credit, rOld, aux.x, aux.isInit, aux.c, aux.s,
-      mNew.nfSec, mNew.credit, rNew⟩)
-  | _, _ => none
-
-/-- Oracle reply spec for ACT `SecretOpeningZK` distinguishers. -/
-abbrev ActZKSpec (C : ActCarriers) :=
-  secretOpeningZKReply (ActComMsg C.NfSecret C.Context) C.Com
-    (ActZKStmt C) (ActZKAux C) (ActZKProof C)
-
-/-- Opening-free honest token metadata shared by ACT challenge-binding and unlinkability hybrids. -/
-structure ActSimToken (C : ActCarriers) where
-  /-- Opaque commitment handle `cid` (used in the ZK hop; `0` once simulated). -/
-  cid : ℕ
-  /-- Issuance context. -/
-  ctxIss : C.Context
-  /-- Secret nullifier seed (or pre-derived `nf` in the OWF inverter). -/
-  nfSec : C.NfSecret
-  /-- Committed credit `t`. -/
-  t : ℕ
-  /-- Tag-bound delta `x`. -/
-  x : ℕ
-  /-- Initial-token flag. -/
-  isInit : Bool
-  /-- Public commitment `c`. -/
-  c : C.Com
-  /-- Issuer signature `s`. -/
-  s : C.Sig
-
-/-- Opening-free honest pending spend metadata shared by ACT challenge-binding and unlinkability
-hybrids. -/
-structure ActSimPending (C : ActCarriers) where
-  /-- Opaque commitment handle for `cNext`. -/
-  cidNext : ℕ
-  /-- Issuance context. -/
-  ctxIss : C.Context
-  /-- Next secret nullifier seed. -/
-  nfSecNext : C.NfSecret
-  /-- Remaining credit `tNext`. -/
-  tNext : ℕ
-  /-- Change commitment `cNext`. -/
-  cNext : C.Com
-
-end CombinedZK
-
 /-! ### Non-vacuity and boundary witnesses -/
 
 private example :
     let C : ActCarriers :=
       { PK := Unit, SK := Unit, Context := Bool, Challenge := ℕ, NfSecret := ℕ, Nullifier := ℕ,
-        Com := ActComMsg ℕ Bool, Opening := Unit, Target := ActTagPair (ActComMsg ℕ Bool) Bool,
+        Com := ActComMsg ℕ Bool, Opening := Unit, Target := ActComMsg ℕ Bool × ActTagAttr Bool,
         Sig := Unit, IssueProof := Unit, SpendProof := ActSpendWit ℕ Unit (ActComMsg ℕ Bool) Unit }
     let mkCfg (pf : Bool) : ActConfig C :=
       { maxCredit := 10
@@ -893,9 +788,7 @@ private example :
     actValidInitCredit cfgPF 11 = false ∧
     cfgPF.spendSys.verify stmt goodWit = true ∧
     cfgPF.spendSys.verify stmt badInitWit = false ∧
-    cfgPB.spendSys.verify stmt goodWit = false ∧
-    (actMkWit (C := C) [(c₀, ())] (.inl ()) = some (.inl ⟨1, ()⟩)) ∧
-    (actMkWit (C := C) [] (.inl ()) = none) := by
+    cfgPB.spendSys.verify stmt goodWit = false := by
   intro C mkCfg cfgPF cfgPB c₀ cNext stmt goodWit badInitWit
   have hSpendComplete (pf : Bool) : (mkCfg pf).spendSys.Complete := by
     intro s w hrel p hp
@@ -905,6 +798,6 @@ private example :
       (hSpendComplete true),
     commitProveACT_correct cfgPB (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
       (hSpendComplete false),
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Cslib.Crypto.AnonymousToken.MintPresent

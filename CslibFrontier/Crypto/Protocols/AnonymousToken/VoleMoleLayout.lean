@@ -9,56 +9,70 @@ module
 
 public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.KP800Layout
-public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 
 /-!
 # KP800 state encodings, domain separation, and VOLEitH wire layouts for VOLE-ACT and VOLE-IHAT
 
 This module formalizes the `100`-byte (`800`-bit) `Keccak-p[800, 12]` (`KP800`) input encodings,
-output splits, mutual domain separation, and FAEST-style VOLEitH (`Em128f`/`Em128s`) wire-size,
-KOS-row, and QuickSilver constraint-count layouts for VOLE-ACT ([VOLEACT2026], [VoleMole2026]) and
-VOLE-IHAT ([VOLEIHAT2026], [VoleMole2026]).
+output splits, mutual domain separation, and FAEST-style VOLEitH (`Em128f`/`Em128s`) wire-size and
+KOS-row layouts for VOLE-ACT and VOLE-IHAT, building on [VOLEACT2026], [VOLEIHAT2026], and
+[VoleMole2026] with extensions aligned with `vole-mole-rs` beyond the pinned revisions
+(`8869b725` for [VOLEACT2026]/[VOLEIHAT2026], `87af6871` for [VoleMole2026]):
 
-* **ACT `Com` / `Tag`**: `actComState` reuses `KP800Layout.comSlotState` at `kp800ComDefault`
-  (`"rata\x00c0"`, `512` var / `288` fixed bits); `actTagState` formalizes four-argument
-  proof-free-issuance `Tag` (`"rata\x00t0"`, `449` var / `351` fixed bits, `is_init` at bit `704`),
-  with `actTagState_eq_tagState_iff` characterizing exact `VERSION = 0` overlap with `tagState 0`.
-* **IHAT `Com` / `Derive`**: `"mous\x01c0"` (`384` var / `416` fixed bits, `45`-byte UOV target)
-  and `"mous\x01d0"` (`272` var / `528` fixed bits, `24`-byte nullifier).
-* **VOLEitH layouts**: `VoleithWireLayout` parameterizes `FAEST-EM-128f`/`128s` proof sizes and KOS
-  rows ([BaumEtAl2026FAEST], [VoleMole2026]). Ideal-perm security bounds, `KP800` arithmetization,
-  QuickSilver soundness, and end-to-end protocol proofs live in separate modules.
+* **ACT `Com` / `Tag`**: `actComState` reuses `Cslib.Crypto.AnonymousToken.comSlotState` at
+  `kp800ComDefault` (`"rata\x00c0"`, `512` var / `288` fixed bits). `actTagState` formalizes
+  four-argument proof-free-issuance `Tag(c, is_init, x, ctx_iss)` (`"rata\x00t0"`, `449` var /
+  `351` fixed bits, `is_init` at bit `704`), extending the pinned two-argument `Tag(c, x)`
+  (`tagState 0`); `actTagState_eq_tagState_iff` characterizes their exact `VERSION = 0` overlap.
+* **IHAT `Com` / `Derive`**: `ihatComState` uses `"mous\x01c0"` (`384` var / `416` fixed bits,
+  `45`-byte UOV target) and `ihatDeriveState` uses `"mous\x01d0"` (`272` var / `528` fixed bits,
+  `24`-byte nullifier), adding the `2`-byte `show_index` field as an extension beyond the pinned
+  [VOLEIHAT2026] and [VoleMole2026] revisions.
+* **VOLEitH layouts and binary anchor selectors**: `VoleithWireLayout` parameterizes
+  `FAEST-EM-128f`/`128s` proof sizes and KOS rows ([BaumEtAl2026FAEST], [VoleMole2026]) over
+  `qsDegree` (the degree-`32` instantiations and binary selector sizing `anchorSelectorBits` /
+  `anchorSelectorBytes` extend the pinned degree-`9` one-hot [VoleMole2026] revision).
+  Ideal-permutation security bounds, `KP800` arithmetization, QuickSilver soundness, and
+  end-to-end protocol proofs are outside this module (tracked under `#7068`).
 
 ## Main definitions
 
 * `kp800PrefixEquiv`, `uovTargetOutputEquiv`, `ihatDeriveOutputEquiv`, `stateBit`,
-  `ActComInput`, `actComState`, `actComValidSet`, `actComPermSpec`, `ActTagInput`, `actTagState`,
-  `actTagValidSet`, `IhatComMsg`, `IhatComInput`, `ihatComState`, `ihatComValidSet`,
-  `ihatComPermSpec`, `IhatDeriveInput`, `ihatDeriveState`, `ihatDeriveValidSet`,
-  `anchorSelectorBits`, `anchorSelectorBytes`, `VoleithWireLayout`,
-  `ihatRedeemOneHotQsConstraints`, `ihatRedeemBinaryQsConstraints`
+  `ActComInput`, `actComState`, `actComValidSet`, `ActTagInput`, `actTagState`,
+  `actTagValidSet`, `ihatDstCom`, `ihatDstDerive`, `IhatComInput`, `ihatComState`,
+  `ihatComValidSet`, `IhatDeriveInput`, `ihatDeriveState`, `ihatDeriveValidSet`,
+  `anchorSelectorBits`, `anchorSelectorBytes`, `VoleithWireLayout`
 
 ## Main results
 
-* `kp800PrefixEquiv_32_eq`, `actComState_injective`, `actTagState_injective`,
-  `ihatComState_injective`, `ihatDeriveState_injective`, `card_*ValidSet` (`2^512`, `2^449`,
-  `2^384`, `2^272`), `actTagState_initBit`, `actTagState_init_ne_change`,
-  `actTagState_eq_tagState_iff`, `disjoint_actComValidSet_actTagValidSet`,
-  `disjoint_ihatComValidSet_ihatDeriveValidSet`, `act_disjoint_ihat`, `VoleithWireLayout.Valid.*`,
-  `VoleithWireLayout.proofBytes_*`, `VoleithWireLayout.*_lt_of_d32_saving`,
-  `kosRows_ihatRedeem_binary_lt_oneHot`, `qsConstraints_ihatRedeem_binary_lt_oneHot`
+* `actComState_injective`, `actTagState_injective`, `ihatComState_injective`,
+  `ihatDeriveState_injective`: injectivity of the four `100`-byte input encodings.
+* `card_actComValidSet`, `card_actTagValidSet`, `card_ihatComValidSet`,
+  `card_ihatDeriveValidSet`: exact valid-set cardinalities (`2^512`, `2^449`, `2^384`, `2^272`).
+* `actTagState_initBit`, `actTagState_eq_tagState_iff`: `is_init` bit placement and exact
+  `VERSION = 0` overlap with `tagState 0`.
+* `disjoint_actComValidSet_actTagValidSet`, `disjoint_ihatComValidSet_ihatDeriveValidSet`,
+  `act_disjoint_ihat`: mutual domain separation across all four state families.
+* `VoleithWireLayout.proofBytes_separate_sub_reuse`, `VoleithWireLayout.proofBytes_degree_overhead`,
+  `VoleithWireLayout.em128fProofBytes_d32_lt_iff`,
+  `VoleithWireLayout.em128sProofBytes_d32_lt_iff`,
+  `VoleithWireLayout.kosRows_d32_lt_iff`: CRT-reuse cost, degree overhead, and exact degree-`32`
+  vs. degree-`9` break-even thresholds.
 
 ## References
 
-* [BaumEtAl2026FAEST], [VOLEACT2026], [VOLEIHAT2026], [VoleMole2026]
+* [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST].
+* [T. Zhang, C. Patton, and S. Schlesinger, *VOLE-ACT*][VOLEACT2026].
+* [T. Zhang and C. Patton, *VOLE-IHAT*][VOLEIHAT2026].
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026].
 -/
 
 public section
 
 namespace Cslib.Crypto.AnonymousToken.VoleMoleLayout
 
-open Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.Protocols.Commitment.IdealPerm
+open Cslib.Crypto Cslib.Crypto.AnonymousToken
 
 /-! ### KP800 output splits and byte-level helpers -/
 
@@ -77,7 +91,8 @@ open Cslib.Crypto Cslib.Crypto.AnonymousToken Cslib.Crypto.Protocols.Commitment.
 @[simp, scoped grind =] theorem kp800PrefixEquiv_snd (k : ℕ) (hk : k ≤ 100) (s : FixedBytes 100)
     (j : Fin (100 - k)) : (kp800PrefixEquiv k hk s).2 j = s ⟨k + j.val, by omega⟩ := rfl
 
-/-- At `k = 32`, `kp800PrefixEquiv` coincides with `KP800Layout.kp800StateSplitEquiv`. -/
+/-- At `k = 32`, `kp800PrefixEquiv` coincides with
+`Cslib.Crypto.AnonymousToken.kp800StateSplitEquiv`. -/
 theorem kp800PrefixEquiv_32_eq : kp800PrefixEquiv 32 (by decide) = kp800StateSplitEquiv := by
   ext s i <;> rfl
 
@@ -102,19 +117,11 @@ private lemma byte_of_toList {s : FixedBytes 100} {xs : List Byte} (h : s.toList
   subst h
   simp only [FixedBytes.toList, List.getElem_ofFn]
 
-private lemma dstByte_ofList6 {dst a b c d e : List Byte}
-    {hlen : (dst ++ a ++ b ++ c ++ d ++ e).length = 100} (i : Fin 7) (hdst : dst.length = 7) :
-    FixedBytes.ofListExact (dst ++ a ++ b ++ c ++ d ++ e) hlen ⟨i.val, by omega⟩ =
-      dst[i.val]'(by omega) := by
-  rw [byte_of_toList (FixedBytes.toList_ofListExact _ _) (by omega)]
-  simp only [List.append_assoc, List.getElem_append_left (by omega : i.val < dst.length)]
-
-private lemma dstByte_ofList7 {dst a b c d e f : List Byte}
-    {hlen : (dst ++ a ++ b ++ c ++ d ++ e ++ f).length = 100} (i : Fin 7) (hdst : dst.length = 7) :
-    FixedBytes.ofListExact (dst ++ a ++ b ++ c ++ d ++ e ++ f) hlen ⟨i.val, by omega⟩ =
-      dst[i.val]'(by omega) := by
-  rw [byte_of_toList (FixedBytes.toList_ofListExact _ _) (by omega)]
-  simp only [List.append_assoc, List.getElem_append_left (by omega : i.val < dst.length)]
+private lemma dstByte_ofList {s : FixedBytes 100} {dst rest : List Byte}
+    (h : s.toList = dst ++ rest) (i : Fin 7) (hdst : dst.length = 7) :
+    s ⟨i.val, by omega⟩ = dst[i.val]'(by omega) := by
+  rw [byte_of_toList h (by omega)]
+  exact List.getElem_append_left (by omega)
 
 private lemma peel_ihat3 {dst : List Byte} {k : ℕ}
     {a1 b1 a2 b2 : FixedBytes 16} {a3 b3 : FixedBytes k} {pad : List Byte}
@@ -185,13 +192,8 @@ theorem card_actComValidSet : actComValidSet.card = 2 ^ 512 :=
   (card_validComSlotStates kp800ComDefault (by decide) (by decide)).trans
     (congrArg (2 ^ ·) (by decide))
 
-/-- `PermCommitmentSpec` for `VOLE-ACT` `Com`, reusing `kp800ComSlotPermSpec kp800ComDefault`. -/
-abbrev actComPermSpec :
-    PermCommitmentSpec (ComInput 16 8 24) (FixedBytes 16) (FixedBytes 32) (FixedBytes 68)
-      (FixedBytes 100) :=
-  kp800ComSlotPermSpec kp800ComDefault (by decide) (by decide)
-
-/-- Semantic `449`-bit input to four-argument `VOLE-ACT` `Tag(c, is_init, x, ctx_iss)`. -/
+/-- Semantic `449`-bit input to four-argument `VOLE-ACT` `Tag(c, is_init, x, ctx_iss)` (extension
+beyond the pinned two-argument `Tag(c, x)` in [VOLEACT2026] and [VoleMole2026]). -/
 structure ActTagInput where
   /-- `32`-byte commitment `c`. -/
   c : FixedBytes 32
@@ -308,17 +310,6 @@ theorem actTagState_eq_tagState_iff (inp : ActTagInput) (c : FixedBytes 32) (x :
 /-- `7`-byte `VOLE-IHAT` nullifier-derivation DST `"mous\x01d0"` ([VoleMole2026]). -/
 @[expose] def ihatDstDerive : List Byte := [0x6d, 0x6f, 0x75, 0x73, 0x01, 0x64, 0x30]
 
-/-- Message tuple `(nf_key, ctx_iss)` committed inside a `VOLE-IHAT` `Com` block. -/
-structure IhatComMsg where
-  /-- `16`-byte secret nullifier key `nf_key`. -/
-  nfKey : FixedBytes 16
-  /-- `16`-byte issuance context `ctx_iss`. -/
-  ctxIss : FixedBytes 16
-  deriving DecidableEq, Inhabited
-
-instance : Fintype IhatComMsg := Fintype.ofEquiv (FixedBytes 16 × FixedBytes 16)
-  ⟨fun ⟨nk, ctx⟩ => ⟨nk, ctx⟩, fun a => (a.nfKey, a.ctxIss), fun _ => rfl, fun _ => rfl⟩
-
 /-- Semantic `384`-bit (`48`-byte) input to `VOLE-IHAT` `Com(nf_key, ctx_iss, r)`. -/
 structure IhatComInput where
   /-- `16`-byte secret nullifier key `nf_key`. -/
@@ -361,15 +352,8 @@ theorem card_ihatComValidSet : ihatComValidSet.card = 2 ^ 384 := by
   rw [ihatComValidSet, card_range_toFinset ihatComState_injective, Fintype.ofEquiv_card]
   simp only [Fintype.card_prod, FixedBytes.card, ← pow_add]
 
-/-- `PermCommitmentSpec` for `VOLE-IHAT` `Com` (`45`-byte UOV target, `55`-byte tail). -/
-@[expose] def ihatComPermSpec :
-    PermCommitmentSpec IhatComMsg (FixedBytes 16) (FixedBytes 45) (FixedBytes 55)
-      (FixedBytes 100) where
-  stateEquiv := uovTargetOutputEquiv
-  encode m r := ihatComState ⟨m.nfKey, m.ctxIss, r⟩
-  encode_inj _ _ _ h := congrArg IhatComInput.r (ihatComState_injective h)
-
-/-- Semantic `272`-bit (`34`-byte) input to `VOLE-IHAT` `Derive(nf_key, ctx_red, show_index)`. -/
+/-- Semantic `272`-bit (`34`-byte) input to `VOLE-IHAT` `Derive(nf_key, ctx_red, show_index)`
+(the `show_index` field extends the pinned [VOLEIHAT2026] and [VoleMole2026] revisions). -/
 structure IhatDeriveInput where
   /-- `16`-byte secret nullifier key `nf_key`. -/
   nfKey : FixedBytes 16
@@ -415,20 +399,30 @@ theorem card_ihatDeriveValidSet : ihatDeriveValidSet.card = 2 ^ 272 := by
 /-! ### Mutual domain separation across all four state families -/
 
 private lemma actComState_dst (inp : ActComInput) (i : Fin 7) :
-    actComState inp ⟨i.val, by omega⟩ = (kp800DstCom 0)[i.val]'i.isLt := by
-  exact dstByte_ofList7 i rfl
+    actComState inp ⟨i.val, by omega⟩ = (kp800DstCom 0)[i.val]'i.isLt :=
+  dstByte_ofList (by
+    refine (FixedBytes.toList_ofListExact _ _).trans ?_
+    dsimp only [comSlotBytes, kp800ComDefault]
+    simp only [List.append_assoc]
+    rfl) i rfl
 
 private lemma actTagState_dst (inp : ActTagInput) (i : Fin 7) :
-    actTagState inp ⟨i.val, by omega⟩ = (kp800DstTag 0)[i.val]'i.isLt := by
-  exact dstByte_ofList7 i rfl
+    actTagState inp ⟨i.val, by omega⟩ = (kp800DstTag 0)[i.val]'i.isLt :=
+  dstByte_ofList (by
+    simp only [actTagState, FixedBytes.toList_ofListExact, List.append_assoc]
+    rfl) i rfl
 
 private lemma ihatComState_dst (inp : IhatComInput) (i : Fin 7) :
-    ihatComState inp ⟨i.val, by omega⟩ = ihatDstCom[i.val]'i.isLt := by
-  exact dstByte_ofList6 i rfl
+    ihatComState inp ⟨i.val, by omega⟩ = ihatDstCom[i.val]'i.isLt :=
+  dstByte_ofList (by
+    simp only [ihatComState, FixedBytes.toList_ofListExact, List.append_assoc]
+    rfl) i rfl
 
 private lemma ihatDeriveState_dst (inp : IhatDeriveInput) (i : Fin 7) :
-    ihatDeriveState inp ⟨i.val, by omega⟩ = ihatDstDerive[i.val]'i.isLt := by
-  exact dstByte_ofList6 i rfl
+    ihatDeriveState inp ⟨i.val, by omega⟩ = ihatDstDerive[i.val]'i.isLt :=
+  dstByte_ofList (by
+    simp only [ihatDeriveState, FixedBytes.toList_ofListExact, List.append_assoc]
+    rfl) i rfl
 
 /-- Every `VOLE-ACT` `Com` block differs from every four-argument `ACT` `Tag` block at byte 5. -/
 theorem actComState_ne_actTagState (ci : ActComInput) (ti : ActTagInput) :
@@ -466,21 +460,19 @@ theorem act_disjoint_ihat :
       (byte_of_mem (fun _ => mem_ihatComValidSet) (ihatComState_dst · ⟨0, by decide⟩) s)
       (byte_of_mem (fun _ => mem_ihatDeriveValidSet) (ihatDeriveState_dst · ⟨0, by decide⟩) s))
 
-/-! ### Parametric VOLEitH wire layouts, KOS rows, and IHAT redemption constraint counts -/
+/-! ### Parametric VOLEitH wire layouts and KOS rows -/
 
-/-- Binary anchor-selector bit length `⌈log₂ n⌉` for an anchor set of size `n`. -/
+/-- Binary anchor-selector bit length `⌈log₂ n⌉` for an anchor set of size `n` (extension beyond
+the one-hot selector in pinned [VoleMole2026]). -/
 abbrev anchorSelectorBits (n : ℕ) : ℕ := Nat.clog 2 n
 
 /-- Byte length `⌈⌈log₂ n⌉ / 8⌉` of the binary anchor selector. -/
 @[expose] def anchorSelectorBytes (n : ℕ) : ℕ := (anchorSelectorBits n + 7) / 8
 
-/-- `anchorSelectorBits n ≤ n` for all `n : ℕ`. -/
-theorem anchorSelectorBits_le_self (n : ℕ) : anchorSelectorBits n ≤ n :=
-  (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr Nat.lt_two_pow_self.le
-
 /-- Binary anchor-selector byte length never exceeds the one-hot byte length `⌈n / 8⌉`. -/
 theorem anchorSelectorBytes_le_oneHot (n : ℕ) : anchorSelectorBytes n ≤ (n + 7) / 8 :=
-  Nat.div_le_div_right (Nat.add_le_add_right (anchorSelectorBits_le_self n) 7)
+  Nat.div_le_div_right (Nat.add_le_add_right
+    ((Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr Nat.lt_two_pow_self.le) 7)
 
 /-- Parametric VOLEitH proof-layout configuration at the `128`-bit CRT level (`312` CRT gates =
 `39` B per mask, `4` KOS masks, `64` B VOLE-check proof; [BaumEtAl2026FAEST], [VoleMole2026]). -/
@@ -558,51 +550,27 @@ theorem proofBytes_degree_overhead (w d₁ d₂ tau tOpen : ℕ) (reuse : Bool)
   omega
 
 /-- Exact `Em128f` break-even threshold for degree `32` vs. degree `9`: `wNew + 75 ≤ wOld`. -/
-theorem em128fProofBytes_lt_of_d32_saving (wOld wNew : ℕ) (reuse : Bool) :
+theorem em128fProofBytes_d32_lt_iff (wOld wNew : ℕ) (reuse : Bool) :
     (VoleithWireLayout.mk wNew 32 reuse).em128fProofBytes <
       (VoleithWireLayout.mk wOld 9 reuse).em128fProofBytes ↔ wNew + 75 ≤ wOld := by
   simp only [em128fProofBytes, proofBytes, corrBytes, nMask]
   cases reuse <;> simp only [↓reduceIte, Bool.false_eq_true, add_zero] <;> omega
 
 /-- Exact `Em128s` break-even threshold for degree `32` vs. degree `9`: `wNew + 116 ≤ wOld`. -/
-theorem em128sProofBytes_lt_of_d32_saving (wOld wNew : ℕ) (reuse : Bool) :
+theorem em128sProofBytes_d32_lt_iff (wOld wNew : ℕ) (reuse : Bool) :
     (VoleithWireLayout.mk wNew 32 reuse).em128sProofBytes <
       (VoleithWireLayout.mk wOld 9 reuse).em128sProofBytes ↔ wNew + 116 ≤ wOld := by
   simp only [em128sProofBytes, proofBytes, corrBytes, nMask]
   cases reuse <;> simp only [↓reduceIte, Bool.false_eq_true, add_zero] <;> omega
 
 /-- Exact KOS-row break-even threshold for degree `32` vs. degree `9`: `wNew + 3 ≤ wOld`. -/
-theorem kosRows_lt_of_d32_saving (wOld wNew : ℕ) (reuse : Bool) :
+theorem kosRows_d32_lt_iff (wOld wNew : ℕ) (reuse : Bool) :
     (VoleithWireLayout.mk wNew 32 reuse).kosRows <
       (VoleithWireLayout.mk wOld 9 reuse).kosRows ↔ wNew + 3 ≤ wOld := by
   simp only [kosRows, corrBytes]
   cases reuse <;> simp only [↓reduceIte, Bool.false_eq_true, add_zero] <;> omega
 
 end VoleithWireLayout
-
-/-- Degree-`32` binary-selector `VOLE-IHAT` redemption uses fewer KOS rows than `d = 9` one-hot. -/
-theorem kosRows_ihatRedeem_binary_lt_oneHot (n : ℕ) :
-    (VoleithWireLayout.mk (353 + anchorSelectorBytes n) 32 true).kosRows <
-      (VoleithWireLayout.mk (553 + (n + 7) / 8 + 1) 9 true).kosRows := by
-  have hs := anchorSelectorBytes_le_oneHot n
-  rw [VoleithWireLayout.kosRows_lt_of_d32_saving]
-  omega
-
-/-- Degree-`9` one-hot QuickSilver constraint count for `VOLE-IHAT` redemption ([VoleMole2026]). -/
-@[expose] def ihatRedeemOneHotQsConstraints (n : ℕ) : ℕ :=
-  8 * 553 + 8 * ((n + 7) / 8) + n + 10 + 3200 + 192 + 1
-
-/-- Degree-`32` binary-selector QuickSilver constraint count for `VOLE-IHAT` ([VoleMole2026]). -/
-@[expose] def ihatRedeemBinaryQsConstraints (n : ℕ) : ℕ :=
-  8 * 353 + 8 * anchorSelectorBytes n +
-    (if n = 2 ^ anchorSelectorBits n then 0 else 1) + 1 + 1600 + 192 + 1
-
-/-- Binary `d = 32` redemption has fewer QuickSilver constraints than `d = 9` one-hot. -/
-theorem qsConstraints_ihatRedeem_binary_lt_oneHot (n : ℕ) :
-    ihatRedeemBinaryQsConstraints n < ihatRedeemOneHotQsConstraints n := by
-  have hs := anchorSelectorBytes_le_oneHot n
-  simp only [ihatRedeemBinaryQsConstraints, ihatRedeemOneHotQsConstraints]
-  split_ifs <;> omega
 
 /-! ### Checked non-vacuity and boundary witnesses -/
 

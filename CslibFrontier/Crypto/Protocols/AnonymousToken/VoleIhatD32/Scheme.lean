@@ -13,23 +13,33 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleMoleCommon
 /-!
 # Concrete Degree-32 `VOLE-IHAT` Scheme, Circuit Equivalences, and Correctness
 
-Concrete instantiation of Issuer-Hiding Anonymous Tokens (`VOLE-IHAT`, [VOLEIHAT2026],
-[VoleMole2026]) over `Keccak-p[800, 12]` (`KP800`, [NISTFIPS202]) and degree-`32` binary-selector
-QuickSilver circuits with `u16` show cap (`maxShows ≤ 65535`) and Anchor-Set cap
-(`anchors.length ≤ 2^30`).
+Concrete instantiation of Issuer-Hiding Anonymous Tokens (`VOLE-IHAT`) building on [VOLEIHAT2026]
+and [VoleMole2026] over `Keccak-p[800, 12]` (`KP800`, [NISTFIPS202]). The single-state `s7`
+(`4 + 3 + 5`) degree-`32` `KP800` split, binary anchor-selector indexing, `show_index` in `Derive`
+with `u16` show cap (`maxShows ≤ 65535`), and Anchor-Set cap (`anchors.length ≤ 2^30`) are
+extensions aligned with `vole-mole-rs` beyond the pinned [VOLEIHAT2026] (`8869b725`) and
+[VoleMole2026] (`87af6871`) revisions (the latter uses a degree-`9` two-state `KP800` split, a
+one-hot selector, and `MAX_ANCHORS = 64`).
 
 ## Scope
 
-* **Fixed-permutation instantiation (`#4987`).** Every scheme definition, circuit equivalence, and
-  correctness theorem here holds for any fixed permutation `π : Equiv.Perm (FixedBytes 100)` (in
-  particular `keccakP800Perm rc`). Protocol-level security reductions (OMUF, challenge binding, and
-  unlinkability) and standalone bidirectional `KP800` ideal-permutation bounds are separate
-  follow-up layers and are not proved in this module.
+* **Permutation and circuit scope (`#7068`).** The scheme definitions (`voleIhatConfig`,
+  `voleIhatScheme`), correctness theorems, `u16` cap-boundary witness, and nullifier determinism
+  hold for any fixed permutation `π : Equiv.Perm (FixedBytes 100)`. The circuit equivalences
+  `voleIhatIssueCircuit_iff` and `voleIhatRedeemCircuit_iff` hold specifically for
+  `keccakP800Perm rc` (for arbitrary round constants `rc : Fin 12 → Fin 32 → Bool`). In both
+  circuit relations, wires live directly in `ZMod 2` (there are no extension-field bit constraints
+  and no combined `totalDegree ≤ 32` theorem on the full relation), and
+  `VoleIhatRedeemCircuit.sig_ok` leaves `sig.verify` abstract, indexing
+  `stmt.anchors[wit.anchorIdx]` directly rather than via `muxSelect`, UOV, or RLC. Protocol-level
+  security reductions (OMUF, challenge binding, and unlinkability) and standalone bidirectional
+  `KP800` ideal-permutation bounds are not proved here and are tracked under `#7068`.
 * **Bounded-wire correctness.** Because `maxShows` is encoded as a `u16` (`≤ 65535`) and the
-  binary anchor selector supports `≤ 2^30` Anchors, `voleIhatScheme` satisfies bounded-wire
-  redemption correctness (`voleIhatScheme_redeemCorrect_withinCaps`) and explicitly does not
-  satisfy unbounded `IHAT.Scheme.RedeemCorrect` (`voleIhatScheme_not_unbounded_redeemCorrect`).
-* Concrete FAEST-EM-128f wire sizes (`voleIhat_wireSizes`) are also verified as an auxiliary check.
+  binary anchor selector supports `≤ 2^30` Anchors (with `anchorSelectorBits_add_two_le_32`
+  recording the arithmetic bound `anchorSelectorBits n + 2 ≤ 32`), `voleIhatScheme` satisfies
+  bounded-wire redemption correctness (`voleIhatScheme_redeemCorrect_withinCaps`) and explicitly
+  does not satisfy unbounded `IHAT.Scheme.RedeemCorrect`
+  (`voleIhatScheme_not_unbounded_redeemCorrect`).
 
 ## Main definitions
 
@@ -37,15 +47,15 @@ QuickSilver circuits with `u16` show cap (`maxShows ≤ 65535`) and Anchor-Set c
   concrete `VOLE-IHAT` primitive bundle and `IHAT.Scheme` instantiation.
 * `VoleIhatIssueStmt`, `VoleIhatIssueWit`, `VoleIhatRedeemStmt`, `VoleIhatRedeemWit`: concrete
   issuance and redemption statement/witness aliases.
-* `VoleIhatIssueCircuit`, `VoleIhatRedeemAux`, `VoleIhatRedeemCircuit`: degree-`32`
-  meet-in-the-middle `KP800` + `rangeCheck16` + binary-selector circuit relations.
+* `VoleIhatIssueCircuit`, `VoleIhatRedeemAux`, `VoleIhatRedeemCircuit`: `ZMod 2`-wired
+  meet-in-the-middle `KP800` + `rangeCheck16` + `constrainIndexLt` circuit relations (with abstract
+  `sig.verify`).
 
 ## Main results
 
-* `voleIhatIssueCircuit_iff`, `voleIhatRedeemCircuit_iff`: exact equivalences between the
-  degree-`32` `KP800` circuits and `IhatIssueRel` / `IhatRedeemRel`.
-* `voleIhat_mux_uov_degree_le_32`: binary-muxed degree-`2` UOV verification stays within degree
-  `32` for every Anchor Set of size `n ≤ 2^30`.
+* `voleIhatIssueCircuit_iff`, `voleIhatRedeemCircuit_iff`: exact equivalences between
+  `VoleIhatIssueCircuit` / `VoleIhatRedeemCircuit` and `IhatIssueRel` / `IhatRedeemRel` at
+  `keccakP800Perm rc`.
 * `voleIhatScheme_issueCorrect`, `voleIhatScheme_redeemCorrect_withinCaps`,
   `voleIhatScheme_not_unbounded_redeemCorrect`, `voleIhatScheme_nullifierDeterministic`:
   issuance correctness, bounded-wire redemption correctness, `u16` cap-boundary witness, and
@@ -53,9 +63,7 @@ QuickSilver circuits with `u16` show cap (`maxShows ≤ 65535`) and Anchor-Set c
 
 ## References
 
-* [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST].
 * [NIST, *SHA-3 Standard*, FIPS PUB 202][NISTFIPS202], Section 3.1.2.
-* [W. Beullens et al., *UOV*, v3.0, Appendix A][UOV2026].
 * [T. Zhang and C. Patton, *VOLE-IHAT*][VOLEIHAT2026].
 * [C. Patton and T. Zhang, *vole-mole*][VoleMole2026].
 -/
@@ -75,10 +83,10 @@ open Cslib.Crypto.AnonymousToken.Circuits.SparseCarryAndRange
 
 /-! ### Concrete `VOLE-IHAT` scheme and primitive bundle -/
 
-/-- Concrete `VOLE-IHAT` commitment evaluation on `MintPresent.IhatComMsg`, mapping
-`(m, r) ↦ KP800(ihatComState ⟨m.nfKey, m.ctxIss, r⟩)[..45]`. -/
+/-- Concrete `VOLE-IHAT` commitment evaluation on `IhatComMsg`, mapping
+`(m, r) ↦ π(ihatComState ⟨m.nfKey, m.ctxIss, r⟩)[..45]`. -/
 @[expose] def kp800IhatCom (π : Equiv.Perm (FixedBytes 100))
-    (m : MintPresent.IhatComMsg (FixedBytes 16) (FixedBytes 16)) (r : FixedBytes 16) :
+    (m : IhatComMsg (FixedBytes 16) (FixedBytes 16)) (r : FixedBytes 16) :
     FixedBytes 45 :=
   kp800IhatComOfInput π { nfKey := m.nfKey, ctxIss := m.ctxIss, r := r }
 
@@ -101,7 +109,7 @@ abbrev voleIhatCarriers (PK SK Sig IssueProof RedeemProof : Type) : IhatCarriers
 
 /-- Concrete `VOLE-IHAT` `BlindCom` using uniform `16`-byte opening `r` and `kp800IhatCom π`. -/
 @[expose] noncomputable def voleIhatBlindCom (π : Equiv.Perm (FixedBytes 100)) :
-    BlindCom (MintPresent.IhatComMsg (FixedBytes 16) (FixedBytes 16))
+    BlindCom (IhatComMsg (FixedBytes 16) (FixedBytes 16))
       (FixedBytes 45) (FixedBytes 16) where
   openSample := ProbComp.uniform (FixedBytes 16)
   eval := kp800IhatCom π
@@ -167,10 +175,12 @@ abbrev VoleIhatRedeemWit (Sig : Type) : Type :=
     IHAT.Scheme (ihatTypes (voleIhatCarriers PK SK Sig IssueProof RedeemProof)) :=
   commitProveIHAT (voleIhatConfig π sig issueSys redeemSys hIssRel hRedRel)
 
-/-! ### Exact degree-32 issue & redeem circuit equivalences and wire sizes -/
+/-! ### Exact issue and redeem circuit equivalences -/
 
-/-- Exact degree-`32` `VOLE-IHAT` issuance circuit (`132 B` witness: `16 B r + 16 B nf_key +
-100 B s7`). -/
+/-- `ZMod 2`-wired `VOLE-IHAT` issuance circuit relation using the single-state `s7` `KP800`
+meet-in-the-middle split (`132 B` total witness: `16 B r + 16 B nf_key + 100 B s7`). Wires live
+directly in `ZMod 2` (no extension-field bit constraints or combined `totalDegree ≤ 32` theorem on
+the full relation; component degree bounds live in `Keccak800Mitm`). -/
 structure VoleIhatIssueCircuit (rc : Fin 12 → Fin 32 → Bool)
     (stmt : VoleIhatIssueStmt) (wit : VoleIhatIssueWit) (s7Com : KState (ZMod 2)) : Prop where
   /-- Round-7 meet-in-the-middle constraint for `Com(nf_key, ctx_iss, r)`. -/
@@ -181,8 +191,9 @@ structure VoleIhatIssueCircuit (rc : Fin 12 → Fin 32 → Bool)
   com_out :
     (uovTargetOutputEquiv (kStateToFixedBytes100 (forward5 rc s7Com))).1 = stmt.c
 
-/-- Exact equivalence between the degree-`32` `VOLE-IHAT` issuance circuit and `IhatIssueRel`
-for any carrier instantiation. -/
+/-- Exact equivalence between `VoleIhatIssueCircuit` (over `ZMod 2` wires) and `IhatIssueRel`
+instantiated at `keccakP800Perm rc` (for arbitrary `rc : Fin 12 → Fin 32 → Bool`) and any carrier
+instantiation. -/
 theorem voleIhatIssueCircuit_iff {PK SK Sig IssueProof RedeemProof : Type}
     (rc : Fin 12 → Fin 32 → Bool)
     (stmt : VoleIhatIssueStmt) (wit : VoleIhatIssueWit) :
@@ -207,7 +218,10 @@ theorem voleIhatIssueCircuit_iff {PK SK Sig IssueProof RedeemProof : Type}
         (ihatComState ⟨wit.nfKey, stmt.ctxIss, wit.r⟩))),
       (meetResidual_eq_zero_iff _ _ _).mpr rfl, hrel⟩
 
-/-- Auxiliary degree-`32` witness for `VOLE-IHAT` redemption (`353 + anchorSelectorBytes n` B). -/
+/-- Auxiliary witness for `VOLE-IHAT` redemption (`200 + anchorSelectorBytes n` B for `aux` alone:
+two `100` B round-7 midpoints plus `anchorSelectorBytes n` B for the padded selector bits;
+`353 + anchorSelectorBytes n` B is the total witness including the `153` B `wit` when `sig` is
+`119` B). -/
 structure VoleIhatRedeemAux (n : ℕ) where
   /-- Round-7 MitM midpoint for `Com(nf_key, ctx_iss, r) = y`. -/
   s7Com : KState (ZMod 2)
@@ -216,9 +230,12 @@ structure VoleIhatRedeemAux (n : ℕ) where
   /-- Binary anchor-selector bits (`⌈log₂ n⌉` bits). -/
   selBits : Fin (anchorSelectorBits n) → ZMod 2
 
-/-- Exact degree-`32` `VOLE-IHAT` redemption circuit relation (combining `Keccak800Mitm` for `Com`
-and `Derive`, 16-bit `rangeCheck16` for `showIndex < maxShows`, public Anchor-Set validity, and
-binary selector `constrainIndexLt` for `anchorIdx < anchors.length ≤ 2^30`). -/
+/-- `ZMod 2`-wired `VOLE-IHAT` redemption circuit relation combining `Keccak800Mitm` for `Com` and
+`Derive`, 16-bit `rangeCheck16` for `showIndex < maxShows`, public Anchor-Set validity, and binary
+selector `constrainIndexLt` for `anchorIdx < anchors.length ≤ 2^30`. Circuit wires live directly in
+`ZMod 2` (no extension-field bit constraints or combined `totalDegree ≤ 32` theorem on the full
+relation), and `sig.verify` is left abstract: `sig_ok` indexes `stmt.anchors[wit.anchorIdx]`
+directly rather than via `muxSelect`, UOV, or RLC. -/
 structure VoleIhatRedeemCircuit {PK SK Sig : Type}
     (rc : Fin 12 → Fin 32 → Bool)
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
@@ -255,8 +272,8 @@ structure VoleIhatRedeemCircuit {PK SK Sig : Type}
   /-- `24`-byte nullifier output match. -/
   derive_out :
     (ihatDeriveOutputEquiv (kStateToFixedBytes100 (forward5 rc aux.s7Derive))).1 = stmt.nf
-  /-- Selected Anchor's signature verification on the `45`-byte `Com` output (realized in the
-  concrete UOV circuit via `muxSelect` over degree-`2` UOV evaluations at degree `≤ 32`). -/
+  /-- Abstract signature verification on the `45`-byte `Com` output, indexing
+  `stmt.anchors[wit.anchorIdx]` directly (not arithmetized via `muxSelect`, UOV, or RLC). -/
   sig_ok : ∃ hlt : wit.anchorIdx < stmt.anchors.length,
     sig.verify (stmt.anchors[wit.anchorIdx]'hlt)
       (uovTargetOutputEquiv (kStateToFixedBytes100 (forward5 rc aux.s7Com))).1 wit.sig = true
@@ -267,11 +284,13 @@ private lemma rangeCheck16_u16_iff {idx bound : ℕ} (hidx : idx ≤ ihatMaxShow
       ((BitString.equivFin 16).symm ⟨bound, Nat.lt_succ_of_le hbound⟩) = 0 ↔ idx < bound := by
   rw [rangeCheck16_eq_zero_iff, Equiv.apply_symm_apply]
   change bitsToNat (8 * 2) (fixedBytesToBits (natToFixedBytesLE 2 idx)) < bound ↔ idx < bound
-  rw [bitsToNat_fixedBytesToBits,
-    fixedBytesToNatLE_natToFixedBytesLE (Nat.lt_of_le_of_lt hidx (by decide))]
+  rw [bitsToNat_fixedBytesToBits_natToFixedBytesLE (Nat.lt_of_le_of_lt hidx (by decide))]
 
-/-- Exact equivalence between the degree-`32` `VOLE-IHAT` redemption circuit and
-`IhatRedeemRel` at caps `(some 65535, some (2 ^ 30))`. -/
+/-- Exact equivalence between `VoleIhatRedeemCircuit` and `IhatRedeemRel` instantiated at
+`keccakP800Perm rc` (for arbitrary `rc : Fin 12 → Fin 32 → Bool`) and caps
+`(some 65535, some (2 ^ 30))`. Wires live directly in `ZMod 2` (no extension-field bit constraints
+or combined `totalDegree ≤ 32` theorem on the full relation), and `sig.verify` is left abstract,
+indexing `stmt.anchors[wit.anchorIdx]` directly rather than via `muxSelect`, UOV, or RLC. -/
 theorem voleIhatRedeemCircuit_iff {PK SK Sig IssueProof RedeemProof : Type} [DecidableEq PK]
     (rc : Fin 12 → Fin 32 → Bool)
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
@@ -307,10 +326,10 @@ theorem voleIhatRedeemCircuit_iff {PK SK Sig IssueProof RedeemProof : Type} [Dec
     have hval := Bool.and_eq_true _ _ |>.mp h.validAnchors
     have hshowU16 : wit.showIndex ≤ ihatMaxShows := le_trans h.showIndex_lt.le hms
     let selBits : Fin (anchorSelectorBits stmt.anchors.length) → ZMod 2 := fun i =>
-      BitString.bitVal (ZMod 2) ((BitString.equivFin _).symm
-        ⟨wit.anchorIdx, lt_of_lt_of_le h.anchorIdx_lt (Nat.le_pow_clog (by decide) _)⟩ i)
+      BitString.bitVal (ZMod 2) (BitString.indexBits ⟨wit.anchorIdx, h.anchorIdx_lt⟩ i)
     have hselEq : bitsToNat (anchorSelectorBits stmt.anchors.length) selBits = wit.anchorIdx := by
-      simp only [selBits, bitsToNat_bitVal, Equiv.apply_symm_apply]
+      simp only [selBits, bitsToNat_bitVal, BitString.indexBits, Equiv.apply_symm_apply,
+        Fin.val_castLE]
     refine ⟨⟨middle3 rc (forward4 rc (fixedBytes100ToKState
           (ihatComState ⟨wit.nfKey, stmt.ctxIss, wit.r⟩))),
         middle3 rc (forward4 rc (fixedBytes100ToKState
@@ -333,19 +352,13 @@ theorem voleIhatRedeemCircuit_iff {PK SK Sig IssueProof RedeemProof : Type} [Dec
           simpa only [voleIhatBlindCom, kp800IhatCom, kp800IhatComOfInput, keccakP800Perm_apply]
             using h.sig_valid⟩ }⟩
 
-/-- For every Anchor Set of size `n ≤ 2^30`, binary-muxing degree-`2` UOV polynomials stays within
-the QuickSilver degree budget `32`. -/
-theorem voleIhat_mux_uov_degree_le_32 {n : ℕ} (hn : n ≤ ihatMaxAnchors) :
-    anchorSelectorBits n + 2 ≤ 32 := by
-  have hclog : Nat.clog 2 n ≤ 30 := (Nat.clog_le_iff_le_pow (by decide)).mpr hn
-  exact Nat.add_le_add_right hclog 2
-
-/-- Concrete `VOLE-IHAT` `FAEST-EM-128f` proof sizes (issue `132 B → 6429 B`, redeem at `n = 64`
-`354 B → 10203 B`). -/
-theorem voleIhat_wireSizes :
-    (VoleithWireLayout.mk 132 32 true).em128fProofBytes = 6429 ∧
-    (VoleithWireLayout.mk (353 + anchorSelectorBytes 64) 32 true).em128fProofBytes = 10203 := by
-  decide
+/-- Selector-width arithmetic bound: for every `n ≤ ihatMaxAnchors` (`2 ^ 30`),
+`anchorSelectorBits n + 2 ≤ 32` (i.e. `Nat.clog 2 n + 2 ≤ 32`). This records only the `Nat.clog`
+inequality for pairing with `SparseCarryAndRange.muxSelect_totalDegree_le` at `d = 2`, not a
+formalized UOV verification circuit. -/
+theorem anchorSelectorBits_add_two_le_32 {n : ℕ} (hn : n ≤ ihatMaxAnchors) :
+    anchorSelectorBits n + 2 ≤ 32 :=
+  Nat.add_le_add_right ((Nat.clog_le_iff_le_pow (by decide)).mpr hn) 2
 
 /-! ### Correctness (bounded-wire), cap-boundary witness, and nullifier determinism -/
 
@@ -360,7 +373,8 @@ theorem voleIhatScheme_issueCorrect {PK SK Sig IssueProof RedeemProof : Type} [D
     (voleIhatScheme π sig issueSys redeemSys hIssRel hRedRel).IssueCorrect :=
   commitProveIHAT_issueCorrect (voleIhatConfig π sig issueSys redeemSys hIssRel hRedRel) hSig hIss
 
-/-- Bounded-wire redemption correctness for `maxShows ≤ 65535` and `anchors.length ≤ 2^30`. -/
+/-- Bounded-wire redemption correctness for `maxShows ≤ 65535` and `anchors.length ≤ 2^30`,
+assuming `redeemSys.Complete`. -/
 theorem voleIhatScheme_redeemCorrect_withinCaps
     {PK SK Sig IssueProof RedeemProof : Type} [DecidableEq PK]
     (π : Equiv.Perm (FixedBytes 100))
@@ -387,10 +401,10 @@ theorem voleIhatScheme_redeemCorrect_withinCaps
       simp only [IhatConfig.withinCaps, voleIhatConfig, withinCap, hShows, hAnchors, decide_true,
         Bool.and_self])
 
-/-- Wire-cap boundary witness: because `maxShows` is encoded as `u16` (`≤ 65535`),
-`voleIhatScheme` rejects `params.maxShows = 65536` and therefore does not satisfy unbounded
-`IHAT.Scheme.RedeemCorrect` (honest scope separation vs.
-`voleIhatScheme_redeemCorrect_withinCaps`). -/
+/-- Wire-cap boundary witness: assuming `sig.Correct` and `issueSys.Complete` (to inhabit an
+honestly issued token), because `maxShows` is encoded as `u16` (`≤ 65535`), `voleIhatScheme`
+rejects `params.maxShows = 65536` and therefore does not satisfy unbounded
+`IHAT.Scheme.RedeemCorrect` (contrasting with `voleIhatScheme_redeemCorrect_withinCaps`). -/
 theorem voleIhatScheme_not_unbounded_redeemCorrect
     {PK SK Sig IssueProof RedeemProof : Type} [DecidableEq PK]
     (π : Equiv.Perm (FixedBytes 100))
@@ -404,15 +418,15 @@ theorem voleIhatScheme_not_unbounded_redeemCorrect
   let S := voleIhatScheme π sig issueSys redeemSys hIssRel hRedRel
   have hIssCorr := voleIhatScheme_issueCorrect π sig hSig issueSys hIss redeemSys hIssRel hRedRel
   obtain ⟨kp, hkp⟩ := PMF.support_nonempty (ProbComp.eval S.keyGen)
-  obtain ⟨⟨pend, req⟩, hreq⟩ := PMF.support_nonempty (ProbComp.eval (S.issueReq (zeroBytes 16)))
+  obtain ⟨⟨pend, req⟩, hreq⟩ := PMF.support_nonempty (ProbComp.eval (S.issueReq 0))
   obtain ⟨resp?, hresp?⟩ :=
-    PMF.support_nonempty (ProbComp.eval (S.issueResp kp.sk req (zeroBytes 16)))
+    PMF.support_nonempty (ProbComp.eval (S.issueResp kp.sk req 0))
   obtain ⟨resp, rfl⟩ := hIssCorr.issueResp_isSome hkp hreq hresp?
   obtain ⟨tok, hfin⟩ := hIssCorr.finalizeIssue_isSome hkp hreq hresp?
-  have hiss : S.HonestIssue kp (zeroBytes 16) tok := ⟨hkp, hreq, hresp?, hfin⟩
+  have hiss : S.HonestIssue kp 0 tok := ⟨hkp, hreq, hresp?, hfin⟩
   let params : IHAT.RedeemParams (ihatTypes (voleIhatCarriers PK SK Sig IssueProof RedeemProof)) :=
-    ⟨[kp.pk], zeroBytes 16, zeroBytes 16, zeroBytes 32, ihatMaxShows + 1⟩
-  have hval : params.Valid kp.pk (zeroBytes 16) 0 :=
+    ⟨[kp.pk], 0, 0, 0, ihatMaxShows + 1⟩
+  have hval : params.Valid kp.pk 0 0 :=
     { validAnchors := by
         simp only [params, IHAT.validAnchorSet, List.isEmpty_cons, Bool.not_false,
           List.nodup_singleton, decide_true, Bool.and_self]

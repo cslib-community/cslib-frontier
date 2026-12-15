@@ -16,61 +16,66 @@ import CslibFrontier.Probability.PMF.Support
 /-!
 # Concrete Proof-Free Degree-32 `VOLE-ACT` Scheme, Circuit Equivalence, and Ablations
 
-Concrete instantiation of Anonymous Credit Tokens (`VOLE-ACT`, [VOLEACT2026], [VoleMole2026])
-combining proof-free four-argument tagged issuance (`Tag(c, is_init, x, ctx_iss)` with
-`is_init → t = 0` and `IssueProof := Unit`) with degree-`32` `Keccak-p[800, 12]` (`KP800`,
-[NISTFIPS202]) meet-in-the-middle spend circuits, `32`-byte `challenge_digest`, and sparse `6`-bit
-checkpoint-carry `65`-bit balance conservation over `u64` credit fields (`maxCredit = 2^64 - 1`).
+Concrete instantiation of Anonymous Credit Tokens (`VOLE-ACT`) building on [VOLEACT2026] and
+[VoleMole2026] over `Keccak-p[800, 12]` (`KP800`, [NISTFIPS202]) with `u64` credit fields
+(`maxCredit = 2^64 - 1`) and a `32`-byte `challenge_digest`. Proof-free four-argument tagged
+issuance (`Tag(c, is_init, x, ctx_iss)` with `is_init → t = 0` and `IssueProof := Unit`), the
+single-state `s7` (`4 + 3 + 5`) degree-`32` `KP800` meet-in-the-middle split, and the sparse
+`6`-bit checkpoint-carry `65`-bit balance check are extensions aligned with `vole-mole-rs` beyond
+the pinned [VOLEACT2026] (`8869b725`) and [VoleMole2026] (`87af6871`) revisions (which use
+two-argument `Tag(c, x)` and, in [VoleMole2026], a degree-`9` two-state `KP800` split).
 
 ## Scope
 
-* **Fixed-permutation instantiation (`#4987`).** All scheme definitions, circuit equivalences,
-  correctness, collision-injectivity bridges, and necessity ablations hold for any fixed permutation
-  `π : Equiv.Perm (FixedBytes 100)` (in particular `keccakP800Perm rc`). In the hash-and-sign view
-  (`voleActTagSig`), `kp800ActTag4OfInput π` is absorbed into `hashAndSignScheme` on `ActTagInput`,
-  avoiding the raw-UOV zero-preimage pitfall (`voleMoleUOV_rawEufCma_eq_one`). Protocol-level
-  security reductions (conservation, challenge binding, unlinkability) and standalone bidirectional
-  `KP800` ideal-permutation bounds are separate follow-up layers and are not proved in this module.
+* **Permutation and circuit scope (`#7068`).** The scheme definitions (`voleActConfig`,
+  `voleActScheme`), tag-overlap identity (`kp800ActTag2_eq_kp800ActTag4`), correctness theorem
+  (`voleActScheme_correct`), and necessity ablations hold for any fixed permutation
+  `π : Equiv.Perm (FixedBytes 100)`. The spend-circuit equivalence `voleActSpendCircuit_iff` holds
+  specifically for `keccakP800Perm rc` (for arbitrary `rc : Fin 12 → Fin 32 → Bool`).
+  In `VoleActSpendCircuit`, wires live directly in `ZMod 2` (no extension-field bit constraints and
+  no combined `totalDegree ≤ 32` theorem on the full relation) and `sig.verify` is left abstract.
+  Protocol-level security reductions (conservation, challenge binding, unlinkability), the
+  hash-and-sign view, collision-injectivity bridges, and standalone bidirectional `KP800`
+  ideal-permutation bounds are not proved here and are tracked under `#7068`.
 * **Correctness hypothesis.** `voleActScheme_correct` takes a generic `sig : Signature.Scheme` with
-  `hSig : sig.Correct` (avoiding vacuity from `voleMoleUOV_not_rawCorrect`).
-* **Necessity ablations.** Dropping any one of `is_init` from `Tag`, `ctx_iss` from `Tag`, or the
-  `is_init → t = 0` spend-circuit guard yields an explicit `2`-query adversary winning
-  `ACT.consExperiment` with probability `1`.
+  perfect correctness `sig.Correct` and a complete `spendSys` (`spendSys.Complete`). Because
+  `sig.Correct` quantifies over the entire key-generation support, schemes whose key generator
+  admits degenerate keys (such as the all-zero map in raw ideal UOV) do not satisfy it directly.
+* **Necessity ablations.** Assuming `sig.Correct` and spend-system completeness (`spendSys.Complete`
+  or `baseSpend.Complete`), dropping any one of `is_init` from `Tag`, `ctx_iss` from `Tag`, or the
+  `is_init → t = 0` spend-circuit guard yields an explicit adversary winning `ACT.consExperiment`
+  with probability `1`. The `2`-query bound (`1` `.issue` + `1` `.spend`) is an oracle-query bound
+  proved separately in `actInflationAblationAdv_queryBound` and `actCrossCtxAblationAdv_queryBound`,
+  with no running-time bound.
 
 ## Main definitions
 
 * `kp800ActCom`, `toActTagInput`, `kp800ActTag4`, `kp800ActTag2`: concrete `VOLE-ACT` `KP800`
   commitment and tag wrappers over `MintPresent` record types.
-* `voleActCarriers`, `voleActTagSigCarriers`, `voleActBlindCom`, `VoleActSpendStmt`,
-  `VoleActSpendWit`, `voleActConfig`, `voleActScheme`, `voleActTagSig`, `voleActTagSigConfig`:
-  concrete `VOLE-ACT` scheme and its `ActTagInput` hash-and-sign view.
-* `VoleActSpendAux`, `VoleActSpendCircuit`: degree-`32` spend-circuit auxiliary witness and
-  constraint relation.
+* `voleActCarriers`, `voleActBlindCom`, `VoleActSpendStmt`, `VoleActSpendWit`, `voleActConfig`,
+  `voleActScheme`: concrete `VOLE-ACT` carriers, configuration, and `ACT.Scheme` instantiation.
+* `VoleActSpendAux`, `VoleActSpendCircuit`: `ZMod 2`-wired spend-circuit auxiliary witness and
+  constraint relation (with abstract `sig.verify`).
 * `kp800ActTagNoIsInit`, `kp800ActTagNoCtxIss`, `actInflationAblationAdv`,
   `actCrossCtxAblationAdv`, `VoleActSpendRelNoInitZero`: ablated tags/relation and explicit
-  `2`-query `ACT.consExperiment` attack adversaries.
+  `2`-oracle-query `ACT.consExperiment` attack adversaries.
 
 ## Main results
 
-* `toActTagInput_inj_of_le`, `kp800ActTag2_eq_kp800ActTag4`, `voleActTagSig_spendRel_iff`,
-  `voleActTagSig_scheme_eq`: tag-encoding injectivity, `2`-arg vs. `4`-arg overlap, and exact
-  equality of the `FixedBytes 45` and `ActTagInput` hash-and-sign `ACT.Scheme` views.
-* `voleActSpendCircuit_iff`, `voleAct_wireSizes`, `voleActScheme_correct`: exact degree-`32`
-  spend-circuit equivalence, `FAEST-EM-128f`/`128s` proof sizes, and multi-round correctness.
-* `voleAct_comBinding_to_actComState_collision`, `voleAct_tagCollision_to_actTagState_collision`:
-  injectivity bridges from commitment/tag collisions (for `u64`-bounded credits/deltas) to
-  distinct valid `KP800` input states sharing a truncated `π`-prefix.
+* `toActTagInput_inj_of_le`, `kp800ActTag2_eq_kp800ActTag4`: tag-encoding injectivity on
+  `u64`-bounded deltas and `2`-arg vs. `4`-arg overlap.
+* `voleActSpendCircuit_iff`, `voleActScheme_correct`: exact spend-circuit equivalence at
+  `keccakP800Perm rc` and multi-round correctness.
 * `actInflationAblationAdv_queryBound`, `actCrossCtxAblationAdv_queryBound`,
   `ablation_noIsInit_cons_eq_one`, `ablation_noCtxIss_cons_eq_one`,
-  `ablation_noInitZero_cons_eq_one`: `2`-query probability-`1` conservation breaks for all three
+  `ablation_noInitZero_cons_eq_one`: `2`-oracle-query bounds and probability-`1` conservation
+  breaks (assuming `sig.Correct` and spend-system completeness) for all three
   proof-free-issuance ablations.
 
 ## References
 
-* [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST].
 * [NIST, *SHA-3 Standard*, FIPS PUB 202][NISTFIPS202], Section 3.1.2.
-* [W. Beullens et al., *UOV*, v3.0, Appendix A][UOV2026].
-* [T. Zhang and C. Patton, *VOLE-ACT*][VOLEACT2026].
+* [T. Zhang, C. Patton, and S. Schlesinger, *VOLE-ACT*][VOLEACT2026].
 * [C. Patton and T. Zhang, *vole-mole*][VoleMole2026].
 -/
 
@@ -110,7 +115,9 @@ theorem toActTagInput_inj_of_le {c₁ c₂ : FixedBytes 32} {a₁ a₂ : ActTagA
   rcases a₂ with ⟨b₂, d₂, ctx₂⟩
   simp only [toActTagInput, ActTagInput.mk.injEq] at heq
   obtain ⟨rfl, rfl, hd, rfl⟩ := heq
-  exact ⟨rfl, congrArg (ActTagAttr.mk b₁ · ctx₁) (natToFixedBytesLE_injOn 8 h₁ h₂ hd)⟩
+  have hlt : (2 : ℕ) ^ 64 - 1 < 2 ^ (8 * 8) := Nat.sub_lt (Nat.two_pow_pos 64) Nat.one_pos
+  exact ⟨rfl, congrArg (ActTagAttr.mk b₁ · ctx₁)
+    (natToFixedBytesLE_injOn 8 (Nat.lt_of_le_of_lt h₁ hlt) (Nat.lt_of_le_of_lt h₂ hlt) hd)⟩
 
 /-- Exact four-argument `VOLE-ACT` tag `Tag(c, is_init, x, ctx_iss)`. -/
 @[expose] def kp800ActTag4 (π : Equiv.Perm (FixedBytes 100))
@@ -122,17 +129,17 @@ theorem toActTagInput_inj_of_le {c₁ c₂ : FixedBytes 32} {a₁ a₂ : ActTagA
     (c : FixedBytes 32) (attr : ActTagAttr (FixedBytes 16)) : FixedBytes 45 :=
   (uovTargetOutputEquiv (π (tagState 0 (L := 8) (by decide) c (natToFixedBytesLE 8 attr.delta)))).1
 
-/-- `kp800ActTag2` coincides with `kp800ActTag4` at `isInit = false` and `ctxIss = zeroBytes 16`
+/-- `kp800ActTag2` coincides with `kp800ActTag4` at `isInit = false` and `ctxIss = 0`
 (via `VoleMoleLayout.actTagState_eq_tagState_iff`). -/
 theorem kp800ActTag2_eq_kp800ActTag4 (π : Equiv.Perm (FixedBytes 100))
     (c : FixedBytes 32) (attr : ActTagAttr (FixedBytes 16)) :
-    kp800ActTag2 π c attr = kp800ActTag4 π c ⟨false, attr.delta, zeroBytes 16⟩ := by
-  have hst : actTagState (toActTagInput c ⟨false, attr.delta, zeroBytes 16⟩) =
+    kp800ActTag2 π c attr = kp800ActTag4 π c ⟨false, attr.delta, 0⟩ := by
+  have hst : actTagState (toActTagInput c ⟨false, attr.delta, 0⟩) =
       tagState 0 (L := 8) (by decide) c (natToFixedBytesLE 8 attr.delta) :=
     (actTagState_eq_tagState_iff _ _ _).mpr ⟨rfl, rfl, rfl, rfl⟩
   simp only [kp800ActTag2, kp800ActTag4, kp800ActTag4OfInput, hst]
 
-/-! ### Concrete `VOLE-ACT` scheme and hash-and-sign view -/
+/-! ### Concrete `VOLE-ACT` scheme -/
 
 /-- Concrete `ActCarriers` for proof-free degree-`32` `VOLE-ACT` with `45`-byte `Tag` target
 (`IssueProof := Unit` for proof-free issuance, `Challenge := FixedBytes 32` for the `32`-byte
@@ -147,23 +154,6 @@ abbrev voleActCarriers (PK SK Sig SpendProof : Type) : ActCarriers where
   Com := FixedBytes 32
   Opening := FixedBytes 16
   Target := FixedBytes 45
-  Sig := Sig
-  IssueProof := Unit
-  SpendProof := SpendProof
-
-/-- Hash-and-sign `ActCarriers` view for `VOLE-ACT` where `Target := ActTagInput`, absorbing
-`kp800ActTag4OfInput π` into `hashAndSignScheme` to eliminate both the raw-UOV `(P 0, some 0)`
-pitfall and the separate `actTagCollisionExperiment` term. -/
-abbrev voleActTagSigCarriers (PK SK Sig SpendProof : Type) : ActCarriers where
-  PK := PK
-  SK := SK
-  Context := FixedBytes 16
-  Challenge := FixedBytes 32
-  NfSecret := FixedBytes 24
-  Nullifier := FixedBytes 24
-  Com := FixedBytes 32
-  Opening := FixedBytes 16
-  Target := ActTagInput
   Sig := Sig
   IssueProof := Unit
   SpendProof := SpendProof
@@ -216,72 +206,12 @@ abbrev VoleActSpendWit (Sig : Type) : Type :=
     ACT.Scheme (actTypes (voleActCarriers PK SK Sig SpendProof)) :=
   commitProveACT (voleActConfig π sig spendSys hRel)
 
-/-- `Tag`-composed hash-and-sign `Signature.Scheme` on `ActTagInput`. -/
-@[expose] def voleActTagSig {PK SK Sig : Type}
-    (π : Equiv.Perm (FixedBytes 100))
-    (rawSig : Signature.Scheme PK SK (FixedBytes 45) Sig) :
-    Signature.Scheme PK SK ActTagInput Sig :=
-  hashAndSignScheme (kp800ActTag4OfInput π) rawSig
+/-! ### Exact spend-circuit equivalence -/
 
-/-- Hash-and-sign `ActConfig` view of the exact same `VOLE-ACT` scheme (`mint.tag = toActTagInput`,
-`mint.sig = voleActTagSig π rawSig`). -/
-@[expose] noncomputable def voleActTagSigConfig {PK SK Sig SpendProof : Type}
-    (π : Equiv.Perm (FixedBytes 100))
-    (rawSig : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (spendSys : PresentationSystem (VoleActSpendStmt PK) (VoleActSpendWit Sig) SpendProof)
-    (hRel : ∀ stmt wit, spendSys.rel stmt wit ↔
-      ActSpendRel (C := voleActTagSigCarriers PK SK Sig SpendProof) u64Max true id
-        (voleActBlindCom π) toActTagInput (voleActTagSig π rawSig) stmt wit) :
-    ActConfig (voleActTagSigCarriers PK SK Sig SpendProof) where
-  maxCredit := u64Max
-  nfSecretGen := ProbComp.uniform (FixedBytes 24)
-  deriveNf := id
-  proofFreeIssue := true
-  mint :=
-    { com := voleActBlindCom π
-      tag := toActTagInput
-      sig := voleActTagSig π rawSig
-      issueProof := proofFreeIssueSystem _ _ }
-  spendSys := spendSys
-  spendRel_iff := hRel
-  issueRel_iff := fun _ _ => Iff.rfl
-
-/-- The spend relations of the `ActTagInput` hash-and-sign view and the `FixedBytes 45` view are
-equivalent (so any `hRel` proved for `voleActCarriers` instantiates `voleActTagSigConfig`). -/
-theorem voleActTagSig_spendRel_iff {PK SK Sig SpendProof : Type}
-    (π : Equiv.Perm (FixedBytes 100))
-    (rawSig : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (stmt : VoleActSpendStmt PK) (wit : VoleActSpendWit Sig) :
-    ActSpendRel (C := voleActTagSigCarriers PK SK Sig SpendProof) u64Max true id
-        (voleActBlindCom π) toActTagInput (voleActTagSig π rawSig) stmt wit ↔
-      ActSpendRel (C := voleActCarriers PK SK Sig SpendProof) u64Max true id
-        (voleActBlindCom π) (kp800ActTag4 π) rawSig stmt wit :=
-  ⟨fun h => ⟨h.t_le, h.x_le, h.tNext_le, h.debit_le, h.balance_eq, h.init_guard, h.nf_eq, h.com_eq,
-      h.sig_valid, h.comNext_eq⟩,
-   fun h => ⟨h.t_le, h.x_le, h.tNext_le, h.debit_le, h.balance_eq, h.init_guard, h.nf_eq, h.com_eq,
-      h.sig_valid, h.comNext_eq⟩⟩
-
-/-- The `FixedBytes 45` view and the `ActTagInput` hash-and-sign view produce the exact same
-`ACT.Scheme` (since `actTypes` does not expose `Target`). -/
-theorem voleActTagSig_scheme_eq {PK SK Sig SpendProof : Type}
-    (π : Equiv.Perm (FixedBytes 100))
-    (rawSig : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (spendSys : PresentationSystem (VoleActSpendStmt PK) (VoleActSpendWit Sig) SpendProof)
-    (hRel₁ : ∀ stmt wit, spendSys.rel stmt wit ↔
-      ActSpendRel (C := voleActCarriers PK SK Sig SpendProof) u64Max true id
-        (voleActBlindCom π) (kp800ActTag4 π) rawSig stmt wit)
-    (hRel₂ : ∀ stmt wit, spendSys.rel stmt wit ↔
-      ActSpendRel (C := voleActTagSigCarriers PK SK Sig SpendProof) u64Max true id
-        (voleActBlindCom π) toActTagInput (voleActTagSig π rawSig) stmt wit) :
-    commitProveACT (voleActTagSigConfig π rawSig spendSys hRel₂) =
-      voleActScheme π rawSig spendSys hRel₁ :=
-  rfl
-
-/-! ### Exact degree-32 spend-circuit equivalence and wire sizes -/
-
-/-- Auxiliary degree-`32` circuit witness for proof-free `VOLE-ACT` spend (Variant A, `533 B`
-total): three `Keccak-p[800, 12]` round-`7` meet-in-the-middle midpoint states (`3 × 100 B`), the
-sparse `6`-bit carry/borrow byte (`1 B`), and the `flags` byte (`1 B`). -/
+/-- Auxiliary circuit witness for proof-free `VOLE-ACT` spend (`302 B` for `aux` alone: three
+`Keccak-p[800, 12]` round-`7` meet-in-the-middle midpoint states of `100 B` each, the sparse `6`-bit
+carry/borrow byte of `1 B`, and the `flags` byte of `1 B`; `533 B` total in Variant A including the
+`231 B` private witness fields when `s` is `119 B`). -/
 structure VoleActSpendAux where
   /-- Round-7 MitM midpoint for `Com(nf, ctx_iss, t, r) = c`. -/
   s7ComOld : KState (ZMod 2)
@@ -294,10 +224,12 @@ structure VoleActSpendAux where
   /-- Flag byte (bit `0 = is_init`, bits `1..7 = 0`). -/
   flagByte : Fin 8 → ZMod 2
 
-/-- Combined proof-free degree-`32` `VOLE-ACT` spend-circuit constraint relation (with exact
-`Keccak-p[800, 12]` MitM residuals of degree `≤ 27` / `≤ 32`, `sparseBalanceConstraints` of degree
-`≤ 17` supporting `65`-bit `t + x`, padded `flags` byte, degree-`2` `is_init · t_i = 0` guard, and
-signature verification against the `45`-byte `Tag` output). -/
+/-- `ZMod 2`-wired proof-free `VOLE-ACT` spend-circuit constraint relation combining
+`Keccak-p[800, 12]` `s7` MitM residuals, `sparseBalanceConstraints` (supporting `65`-bit `t + x`),
+`flagByteConstraints`, `initZeroConstraints`, and abstract `sig.verify` against the `45`-byte `Tag`
+output. Circuit wires live directly in `ZMod 2` (no extension-field bit constraints and no combined
+`totalDegree ≤ 32` theorem on the full relation; component degree bounds live in `Keccak800Mitm` and
+`SparseCarryAndRange`), and `sig.verify` is left abstract rather than arithmetized. -/
 structure VoleActSpendCircuit {PK SK Sig : Type}
     (rc : Fin 12 → Fin 32 → Bool)
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
@@ -350,22 +282,21 @@ structure VoleActSpendCircuit {PK SK Sig : Type}
       (fixedBytesToBits (natToFixedBytesLE 8 stmt.debit))
       aux.carryByte
   /-- `flags` byte encodes `isInit` in bit `0`. -/
-  flag_bit0 : aux.flagByte 0 = if wit.isInit then 1 else 0
-  /-- `flags` byte zeroes padding bits `1..7`. -/
-  flag_hi_zero : ∀ i : Fin 8, 0 < i.val → aux.flagByte i = 0
-  /-- Quadratic `is_init · t_i = 0` constraint on all `64` bits of `t` (degree `2`). -/
-  init_zero : ∀ i : Fin 64,
-    aux.flagByte 0 * fixedBytesToBits (natToFixedBytesLE 8 wit.t) i = 0
+  flag_bit0 : aux.flagByte 0 = BitString.bitVal (ZMod 2) wit.isInit
+  /-- `flags` byte satisfies `flagByteConstraints` (boolean bits, zero padding in bits `1..7`). -/
+  flag_ok : flagByteConstraints aux.flagByte
+  /-- Quadratic `is_init · t_i = 0` constraint on all `64` bits of `t`. -/
+  init_zero : initZeroConstraints (aux.flagByte 0) (fixedBytesToBits (natToFixedBytesLE 8 wit.t))
 
 private lemma bitsToNat_u64 {n : ℕ} (hn : n ≤ u64Max) :
-    bitsToNat 64 (fixedBytesToBits (natToFixedBytesLE 8 n)) = n := by
-  change bitsToNat (8 * 8) (fixedBytesToBits (natToFixedBytesLE 8 n)) = n
-  rw [bitsToNat_fixedBytesToBits]
-  exact fixedBytesToNatLE_natToFixedBytesLE
+    bitsToNat 64 (fixedBytesToBits (natToFixedBytesLE 8 n)) = n :=
+  bitsToNat_fixedBytesToBits_natToFixedBytesLE (k := 8)
     (Nat.lt_of_le_of_lt hn (Nat.sub_lt (Nat.two_pow_pos 64) Nat.one_pos))
 
-/-- Exact circuit-to-relation equivalence (unconditional completeness and soundness):
-`∃ aux, VoleActSpendCircuit rc sig stmt wit aux` iff `ActSpendRel` holds for `keccakP800Perm rc`. -/
+/-- Exact circuit-to-relation equivalence at `keccakP800Perm rc` (for arbitrary
+`rc : Fin 12 → Fin 32 → Bool`): `∃ aux, VoleActSpendCircuit rc sig stmt wit aux` iff `ActSpendRel`
+holds for `keccakP800Perm rc`. Wires live directly in `ZMod 2` (no extension-field bit constraints
+or combined `totalDegree ≤ 32` theorem on the full relation), and `sig.verify` is left abstract. -/
 theorem voleActSpendCircuit_iff {PK SK Sig SpendProof : Type}
     (rc : Fin 12 → Fin 32 → Bool)
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
@@ -388,11 +319,9 @@ theorem voleActSpendCircuit_iff {PK SK Sig SpendProof : Type}
         debit_le := h.debit_le
         balance_eq := hBal
         init_guard := fun hinit => by
-          have hb0 : aux.flagByte 0 = 1 := by simp only [h.flag_bit0, hinit, ↓reduceIte]
-          have hbits : ∀ i : Fin 64, fixedBytesToBits (natToFixedBytesLE 8 wit.t) i = 0 := fun i =>
-            by simpa only [hb0, one_mul] using h.init_zero i
-          rw [← bitsToNat_u64 h.t_le]
-          exact (bitsToNat_eq_zero_iff 64 _).mpr hbits
+          have hbits := (initZeroConstraints_iff_imp (h.flag_ok.1 0) _).mp h.init_zero
+            (by simp only [h.flag_bit0, hinit, BitString.bitVal_true])
+          exact (bitsToNat_u64 h.t_le).symm.trans ((bitsToNat_eq_zero_iff 64 _).mpr hbits)
         nf_eq := h.nf_eq
         com_eq := by
           simpa only [voleActBlindCom, kp800ActCom, keccakP800Perm_apply, ← hOld] using h.comOld_out
@@ -407,7 +336,9 @@ theorem voleActSpendCircuit_iff {PK SK Sig SpendProof : Type}
     let xb := fixedBytesToBits (natToFixedBytesLE 8 wit.x)
     let tnb := fixedBytesToBits (natToFixedBytesLE 8 wit.tNext)
     let db := fixedBytesToBits (natToFixedBytesLE 8 stmt.debit)
-    let fb : Fin 8 → ZMod 2 := fun i => if i = 0 then (if wit.isInit then 1 else 0) else 0
+    let fb : Fin 8 → ZMod 2 := fun i => if i = 0 then BitString.bitVal (ZMod 2) wit.isInit else 0
+    have hfb : flagByteConstraints fb := (flagByteConstraints_iff fb).mpr
+      ⟨by cases hi : wit.isInit <;> simp [fb, hi], fun i hi => ite_eq_right hi⟩
     refine ⟨⟨middle3 rc (forward4 rc (fixedBytes100ToKState
           (actComState ⟨wit.nfSec, stmt.ctxIss, natToFixedBytesLE 8 wit.t, wit.r⟩))),
         middle3 rc (forward4 rc (fixedBytes100ToKState
@@ -436,36 +367,19 @@ theorem voleActSpendCircuit_iff {PK SK Sig SpendProof : Type}
               bitsToNat_u64 h.debit_le]
             exact h.balance_eq, rfl⟩
         flag_bit0 := rfl
-        flag_hi_zero := fun i hi => by
-          have hne : i ≠ 0 := fun h0 => by subst h0; exact Nat.lt_irrefl 0 hi
-          exact ite_eq_right hne
-        init_zero := fun i => by
-          dsimp only [fb]
-          cases hinit : wit.isInit with
-          | false => simp only [↓reduceIte, Bool.false_eq_true, zero_mul]
-          | true =>
-            have ht0 : wit.t = 0 := h.init_guard hinit
-            have hbz : bitsToNat 64 (fixedBytesToBits (natToFixedBytesLE 8 wit.t)) = 0 :=
-              (bitsToNat_u64 h.t_le).trans ht0
-            simp only [↓reduceIte, one_mul, (bitsToNat_eq_zero_iff 64 _).mp hbz i] }⟩
-
-/-- Exact `FAEST-EM-128f` and `FAEST-EM-128s` proof sizes for Variant A (`533 B`, `d = 32`),
-Variant B (`532 B`, `d = 32`), and the degree-`9` baseline (`848 B`, `d = 9`) with
-`reuseCrt = true`. -/
-theorem voleAct_wireSizes :
-    (VoleithWireLayout.mk 533 32 true).em128fProofBytes = 13246 ∧
-    (VoleithWireLayout.mk 533 32 true).em128sProofBytes = 9824 ∧
-    (VoleithWireLayout.mk 532 32 true).em128fProofBytes = 13229 ∧
-    (VoleithWireLayout.mk 532 32 true).em128sProofBytes = 9813 ∧
-    (VoleithWireLayout.mk 848 9 true).em128fProofBytes = 17336 ∧
-    (VoleithWireLayout.mk 848 9 true).em128sProofBytes = 12024 := by
-  decide
+        flag_ok := hfb
+        init_zero := (initZeroConstraints_iff_imp (hfb.1 0) tb).mpr fun hb0 => by
+          have hinit : wit.isInit = true := by
+            cases hi : wit.isInit <;> simp [fb, hi] at hb0 ⊢
+          exact (bitsToNat_eq_zero_iff 64 tb).mp
+            ((bitsToNat_u64 h.t_le).trans (h.init_guard hinit)) }⟩
 
 /-! ### Multi-round correctness -/
 
-/-- Full multi-round `ACT.Scheme.Correct` for `voleActScheme` over any correct signature scheme
-`sig` and complete spend proof system `spendSys` (kept generic over `sig` to avoid vacuity from
-`voleMoleUOV_not_rawCorrect`). -/
+/-- Full multi-round `ACT.Scheme.Correct` for `voleActScheme` over any signature scheme `sig`
+satisfying perfect `sig.Correct` and any complete spend proof system `spendSys`
+(`spendSys.Complete`). Note that `sig.Correct` is not satisfied by schemes whose key-generation
+support includes degenerate keys (such as the all-zero map in raw ideal UOV). -/
 theorem voleActScheme_correct {PK SK Sig SpendProof : Type}
     (π : Equiv.Perm (FixedBytes 100))
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig) (hSig : sig.Correct)
@@ -478,57 +392,17 @@ theorem voleActScheme_correct {PK SK Sig SpendProof : Type}
   commitProveACT_correct (voleActConfig π sig spendSys hRel) hSig
     (proofFreeIssueSystem_complete _ _) hSpend
 
-/-! ### Collision-injectivity bridges to `KP800` input states -/
-
-/-- Injectivity bridge from a `voleActBlindCom` binding collision (with both committed credits
-`≤ u64Max`)
-to two distinct `100`-byte states in `actComValidSet` sharing the same `32`-byte `π`-prefix. -/
-theorem voleAct_comBinding_to_actComState_collision
-    (π : Equiv.Perm (FixedBytes 100))
-    {m₁ m₂ : ActComMsg (FixedBytes 24) (FixedBytes 16)} {r₁ r₂ : FixedBytes 16}
-    (h₁ : m₁.credit ≤ u64Max) (h₂ : m₂.credit ≤ u64Max)
-    (hne : m₁ ≠ m₂) (heq : kp800ActCom π m₁ r₁ = kp800ActCom π m₂ r₂) :
-    let s₁ := actComState ⟨m₁.nfSec, m₁.ctxIss, natToFixedBytesLE 8 m₁.credit, r₁⟩
-    let s₂ := actComState ⟨m₂.nfSec, m₂.ctxIss, natToFixedBytesLE 8 m₂.credit, r₂⟩
-    s₁ ∈ actComValidSet ∧ s₂ ∈ actComValidSet ∧ s₁ ≠ s₂ ∧
-      (kp800StateSplitEquiv (π s₁)).1 = (kp800StateSplitEquiv (π s₂)).1 := by
-  refine ⟨mem_actComValidSet.mpr ⟨_, rfl⟩, mem_actComValidSet.mpr ⟨_, rfl⟩, fun hs => hne ?_, heq⟩
-  rcases m₁ with ⟨nf₁, ctx₁, t₁⟩
-  rcases m₂ with ⟨nf₂, ctx₂, t₂⟩
-  have hinj := actComState_injective hs
-  simp only [ActComInput.mk.injEq] at hinj
-  obtain ⟨rfl, rfl, ht, _⟩ := hinj
-  exact congrArg (ActComMsg.mk nf₁ ctx₁) (natToFixedBytesLE_injOn 8 h₁ h₂ ht)
-
-/-- Injectivity bridge from a `kp800ActTag4` collision (with both deltas `≤ u64Max`) to two
-distinct `100`-byte states in `actTagValidSet` sharing the same `45`-byte `π`-prefix. -/
-theorem voleAct_tagCollision_to_actTagState_collision
-    (π : Equiv.Perm (FixedBytes 100))
-    {p₁ p₂ : ActTagPair (FixedBytes 32) (FixedBytes 16)}
-    (h₁ : p₁.attr.delta ≤ u64Max) (h₂ : p₂.attr.delta ≤ u64Max)
-    (hne : p₁ ≠ p₂) (heq : kp800ActTag4 π p₁.c p₁.attr = kp800ActTag4 π p₂.c p₂.attr) :
-    let s₁ := actTagState (toActTagInput p₁.c p₁.attr)
-    let s₂ := actTagState (toActTagInput p₂.c p₂.attr)
-    s₁ ∈ actTagValidSet ∧ s₂ ∈ actTagValidSet ∧ s₁ ≠ s₂ ∧
-      (uovTargetOutputEquiv (π s₁)).1 = (uovTargetOutputEquiv (π s₂)).1 := by
-  refine ⟨mem_actTagValidSet.mpr ⟨_, rfl⟩, mem_actTagValidSet.mpr ⟨_, rfl⟩, fun hs => hne ?_, heq⟩
-  rcases p₁ with ⟨c₁, a₁⟩
-  rcases p₂ with ⟨c₂, a₂⟩
-  obtain ⟨rfl, rfl⟩ := toActTagInput_inj_of_le h₁ h₂ (actTagState_injective hs)
-  rfl
-
-
-/-! ### Three proof-free-issuance necessity ablations (probability-1, 2-query attacks) -/
+/-! ### Three proof-free-issuance necessity ablations (probability-1, 2-oracle-query attacks) -/
 
 /-- Ablation 1 tag: drops `is_init` from `kp800ActTag4` (forces `isInit := false`). -/
 @[expose] def kp800ActTagNoIsInit (π : Equiv.Perm (FixedBytes 100))
     (c : FixedBytes 32) (attr : ActTagAttr (FixedBytes 16)) : FixedBytes 45 :=
   kp800ActTag4 π c { attr with isInit := false }
 
-/-- Ablation 2 tag: drops `ctx_iss` from `kp800ActTag4` (forces `ctxIss := zeroBytes 16`). -/
+/-- Ablation 2 tag: drops `ctx_iss` from `kp800ActTag4` (forces `ctxIss := 0`). -/
 @[expose] def kp800ActTagNoCtxIss (π : Equiv.Perm (FixedBytes 100))
     (c : FixedBytes 32) (attr : ActTagAttr (FixedBytes 16)) : FixedBytes 45 :=
-  kp800ActTag4 π c { attr with ctxIss := zeroBytes 16 }
+  kp800ActTag4 π c { attr with ctxIss := 0 }
 
 /-- Two-query inflation adversary for Ablation 1 (no `is_init`) and Ablation 3
 (no `is_init → t = 0`): issues `c = Com(0, ctx, 1, 0)` with `c₀ = 1`, then spends `debit = 2`
@@ -539,8 +413,8 @@ claiming `isInit = claimInit`, `t = 1`, `x = 1`, `tNext = 0`. -/
     (claimInit : Bool) (ctx : FixedBytes 16) (chal : FixedBytes 32) :
     ACT.ConsAdversary (actTypes (voleActCarriers PK SK Sig SpendProof)) :=
   fun pk _vk? => do
-    let nf := zeroBytes 24
-    let r := zeroBytes 16
+    let nf : FixedBytes 24 := 0
+    let r : FixedBytes 16 := 0
     let c := kp800ActCom π ⟨nf, ctx, 1⟩ r
     let resp? ← ProbOracleComp.query
       (ACT.ConsQuery.issue (T := actTypes (voleActCarriers PK SK Sig SpendProof)) ⟨c, ()⟩ 1 ctx)
@@ -580,8 +454,8 @@ theorem actInflationAblationAdv_queryBound {PK SK Sig SpendProof : Type}
     (ctx₁ ctx₂ : FixedBytes 16) (chal : FixedBytes 32) :
     ACT.ConsAdversary (actTypes (voleActCarriers PK SK Sig SpendProof)) :=
   fun pk _vk? => do
-    let nf := zeroBytes 24
-    let r := zeroBytes 16
+    let nf : FixedBytes 24 := 0
+    let r : FixedBytes 16 := 0
     let c := kp800ActCom π ⟨nf, ctx₂, 0⟩ r
     let resp? ← ProbOracleComp.query
       (ACT.ConsQuery.issue (T := actTypes (voleActCarriers PK SK Sig SpendProof)) ⟨c, ()⟩ 1 ctx₁)
@@ -636,17 +510,17 @@ private lemma twoQueryConsAttack_eq_one {PK SK Sig SpendProof : Type}
       | none => return ()
       | some resp =>
         let pf ← ProbOracleComp.sample
-          (spendSys.prove ⟨pk, ctxSpend, chal, zeroBytes 24, debit, cNext⟩ (mkWit resp.sig))
+          (spendSys.prove ⟨pk, ctxSpend, chal, 0, debit, cNext⟩ (mkWit resp.sig))
         let _ ← ProbOracleComp.query
           (ACT.ConsQuery.spend (T := actTypes (voleActCarriers PK SK Sig SpendProof))
-            ⟨zeroBytes 24, debit, cNext, pf⟩ ctxSpend chal)
+            ⟨0, debit, cNext, pf⟩ ctxSpend chal)
         return ())
     (hWin : (if ctxIss = ctxSpend then 1 else 0) < debit)
     (hVer : ∀ (pk : PK) (σ : Sig),
       sig.verify pk (tag c ⟨true, 1, ctxIss⟩) σ = true →
-      ∀ pf ∈ (spendSys.prove ⟨pk, ctxSpend, chal, zeroBytes 24, debit, cNext⟩
+      ∀ pf ∈ (spendSys.prove ⟨pk, ctxSpend, chal, 0, debit, cNext⟩
           (mkWit σ)).eval.support,
-        spendSys.verify ⟨pk, ctxSpend, chal, zeroBytes 24, debit, cNext⟩ pf = true) :
+        spendSys.verify ⟨pk, ctxSpend, chal, 0, debit, cNext⟩ pf = true) :
     let cfg : ActConfig (voleActCarriers PK SK Sig SpendProof) :=
       { maxCredit := u64Max, nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
         proofFreeIssue := true,
@@ -692,9 +566,11 @@ private lemma twoQueryConsAttack_eq_one {PK SK Sig SpendProof : Type}
   simp only [Experiment.succProbability, Game.succProbability, heval, PMF.pure_apply_self,
     ENNReal.toNNReal_one]
 
-/-- **Ablation 1 (`is_init` in `Tag` is necessary):** omitting `is_init` from `Tag` in proof-free
-`VOLE-ACT` lets `actInflationAblationAdv` (with `claimInit = false`) break `ACT.consExperiment`
-with probability `1` in `2` queries. -/
+/-- **Ablation 1 (`is_init` in `Tag` is necessary):** assuming `sig.Correct` (perfect correctness,
+not satisfied by raw ideal UOV) and `spendSys.Complete`, omitting `is_init` from `Tag` in proof-free
+`VOLE-ACT` lets `actInflationAblationAdv` (with `claimInit = false`) win `ACT.consExperiment` with
+probability `1`. Its `2`-query oracle-query bound is proved in `actInflationAblationAdv_queryBound`
+(no running-time bound). -/
 theorem ablation_noIsInit_cons_eq_one {PK SK Sig SpendProof : Type}
     (π : Equiv.Perm (FixedBytes 100))
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig) (hSig : sig.Correct)
@@ -713,11 +589,10 @@ theorem ablation_noIsInit_cons_eq_one {PK SK Sig SpendProof : Type}
       (ACT.consExperiment (commitProveACT cfg) mode
         (actInflationAblationAdv π spendSys.prove false ctx chal)) = 1 :=
   twoQueryConsAttack_eq_one π (kp800ActTagNoIsInit π) sig hSig spendSys hRel mode
-    (kp800ActCom π ⟨zeroBytes 24, ctx, 1⟩ (zeroBytes 16))
-    (kp800ActCom π ⟨zeroBytes 24, ctx, 0⟩ (zeroBytes 16))
+    (kp800ActCom π ⟨0, ctx, 1⟩ 0)
+    (kp800ActCom π ⟨0, ctx, 0⟩ 0)
     ctx ctx chal 2 two_le_u64Max
-    (fun σ => ⟨zeroBytes 24, 1, zeroBytes 16, 1, false,
-      kp800ActCom π ⟨zeroBytes 24, ctx, 1⟩ (zeroBytes 16), σ, zeroBytes 24, 0, zeroBytes 16⟩)
+    (fun σ => ⟨0, 1, 0, 1, false, kp800ActCom π ⟨0, ctx, 1⟩ 0, σ, 0, 0, 0⟩)
     (actInflationAblationAdv π spendSys.prove false ctx chal)
     (fun _ _ => congrArg (ProbOracleComp.query _ >>= ·) (funext fun | none => rfl | some _ => rfl))
     (by simp only [↓reduceIte, Nat.one_lt_ofNat])
@@ -733,9 +608,11 @@ theorem ablation_noIsInit_cons_eq_one {PK SK Sig SpendProof : Type}
         sig_valid := hsig
         comNext_eq := rfl }) pf hpf
 
-/-- **Ablation 2 (`ctx_iss` in `Tag` is necessary):** omitting `ctx_iss` from `Tag` in proof-free
-`VOLE-ACT` lets `actCrossCtxAblationAdv` break per-context `ACT.consExperiment` with probability
-`1` in `2` queries for any `ctx₁ ≠ ctx₂`. -/
+/-- **Ablation 2 (`ctx_iss` in `Tag` is necessary):** assuming `sig.Correct` (perfect correctness,
+not satisfied by raw ideal UOV) and `spendSys.Complete`, omitting `ctx_iss` from `Tag` in proof-free
+`VOLE-ACT` lets `actCrossCtxAblationAdv` win per-context `ACT.consExperiment` with probability `1`
+for any `ctx₁ ≠ ctx₂`. Its `2`-query oracle-query bound is proved in
+`actCrossCtxAblationAdv_queryBound` (no running-time bound). -/
 theorem ablation_noCtxIss_cons_eq_one {PK SK Sig SpendProof : Type}
     (π : Equiv.Perm (FixedBytes 100))
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig) (hSig : sig.Correct)
@@ -755,11 +632,10 @@ theorem ablation_noCtxIss_cons_eq_one {PK SK Sig SpendProof : Type}
       (ACT.consExperiment (commitProveACT cfg) mode
         (actCrossCtxAblationAdv π spendSys.prove ctx₁ ctx₂ chal)) = 1 :=
   twoQueryConsAttack_eq_one π (kp800ActTagNoCtxIss π) sig hSig spendSys hRel mode
-    (kp800ActCom π ⟨zeroBytes 24, ctx₂, 0⟩ (zeroBytes 16))
-    (kp800ActCom π ⟨zeroBytes 24, ctx₂, 0⟩ (zeroBytes 16))
+    (kp800ActCom π ⟨0, ctx₂, 0⟩ 0)
+    (kp800ActCom π ⟨0, ctx₂, 0⟩ 0)
     ctx₁ ctx₂ chal 1 one_le_u64Max
-    (fun σ => ⟨zeroBytes 24, 0, zeroBytes 16, 1, true,
-      kp800ActCom π ⟨zeroBytes 24, ctx₂, 0⟩ (zeroBytes 16), σ, zeroBytes 24, 0, zeroBytes 16⟩)
+    (fun σ => ⟨0, 0, 0, 1, true, kp800ActCom π ⟨0, ctx₂, 0⟩ 0, σ, 0, 0, 0⟩)
     (actCrossCtxAblationAdv π spendSys.prove ctx₁ ctx₂ chal)
     (fun _ _ => congrArg (ProbOracleComp.query _ >>= ·) (funext fun | none => rfl | some _ => rfl))
     (by simp only [hne, ↓reduceIte, Nat.zero_lt_one])
@@ -802,10 +678,12 @@ structure VoleActSpendRelNoInitZero {PK SK Sig : Type}
   /-- New commitment `cNext` opens to `(nfSecNext, ctxIss, tNext)` under `rNext`. -/
   comNext_eq : kp800ActCom π ⟨wit.nfSecNext, stmt.ctxIss, wit.tNext⟩ wit.rNext = stmt.cNext
 
-/-- **Ablation 3 (`is_init → t = 0` constraint is necessary):** keeping the full four-argument
-`kp800ActTag4` and proof-free issuance, if the spend proof system drops the `is_init → t = 0`
-constraint (proving and verifying `VoleActSpendRelNoInitZero`), then `actInflationAblationAdv`
-(with `claimInit = true`) breaks `ACT.consExperiment` with probability `1` in `2` queries. -/
+/-- **Ablation 3 (`is_init → t = 0` constraint is necessary):** assuming `sig.Correct` (perfect
+correctness, not satisfied by raw ideal UOV) and `baseSpend.Complete` for a relation implied by
+`VoleActSpendRelNoInitZero`, keeping the full four-argument `kp800ActTag4` and proof-free issuance
+while dropping the `is_init → t = 0` spend guard lets `actInflationAblationAdv` (with
+`claimInit = true`) win `ACT.consExperiment` with probability `1`. Its `2`-query oracle-query bound
+is proved in `actInflationAblationAdv_queryBound` (no running-time bound). -/
 theorem ablation_noInitZero_cons_eq_one {PK SK Sig SpendProof : Type}
     (π : Equiv.Perm (FixedBytes 100))
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig) (hSig : sig.Correct)
@@ -828,11 +706,10 @@ theorem ablation_noInitZero_cons_eq_one {PK SK Sig SpendProof : Type}
         (voleActBlindCom π) (kp800ActTag4 π) sig
       prove := baseSpend.prove, verify := baseSpend.verify, simProve := baseSpend.simProve }
     (fun _ _ => Iff.rfl) mode
-    (kp800ActCom π ⟨zeroBytes 24, ctx, 1⟩ (zeroBytes 16))
-    (kp800ActCom π ⟨zeroBytes 24, ctx, 0⟩ (zeroBytes 16))
+    (kp800ActCom π ⟨0, ctx, 1⟩ 0)
+    (kp800ActCom π ⟨0, ctx, 0⟩ 0)
     ctx ctx chal 2 two_le_u64Max
-    (fun σ => ⟨zeroBytes 24, 1, zeroBytes 16, 1, true,
-      kp800ActCom π ⟨zeroBytes 24, ctx, 1⟩ (zeroBytes 16), σ, zeroBytes 24, 0, zeroBytes 16⟩)
+    (fun σ => ⟨0, 1, 0, 1, true, kp800ActCom π ⟨0, ctx, 1⟩ 0, σ, 0, 0, 0⟩)
     (actInflationAblationAdv π baseSpend.prove true ctx chal)
     (fun _ _ => congrArg (ProbOracleComp.query _ >>= ·) (funext fun | none => rfl | some _ => rfl))
     (by simp only [↓reduceIte, Nat.one_lt_ofNat])
@@ -849,8 +726,6 @@ theorem ablation_noInitZero_cons_eq_one {PK SK Sig SpendProof : Type}
 
 /-! ### Checked non-vacuity and boundary witnesses -/
 
-/-! ### Checked non-vacuity and boundary witnesses -/
-
 private example :
     let rc : Fin 12 → Fin 32 → Bool := fun _ _ => false
     let π := keccakP800Perm rc
@@ -863,23 +738,17 @@ private example :
         fun stmt pf => checkActSpendRel (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
             (VoleActSpendWit (Bool × FixedBytes 45)))
           u64Max true id (voleActBlindCom π) (kp800ActTag4 π) sig stmt pf,
-        fun _ => pure ⟨zeroBytes 24, 0, zeroBytes 16, 0, false, zeroBytes 32,
-          (false, zeroBytes 45), zeroBytes 24, 0, zeroBytes 16⟩⟩
-    let hRel₁ := fun stmt wit => voleActSpendCircuit_iff
+        fun _ => pure ⟨0, 0, 0, 0, false, 0, (false, 0), 0, 0, 0⟩⟩
+    let hRel := fun stmt wit => voleActSpendCircuit_iff
       (SpendProof := VoleActSpendWit (Bool × FixedBytes 45)) rc sig stmt wit
-    let hRel₂ := fun stmt wit => (hRel₁ stmt wit).trans
-      (voleActTagSig_spendRel_iff π sig stmt wit).symm
-    let S := voleActScheme π sig spendSys hRel₁
-    let badStmt : VoleActSpendStmt Bool :=
-      ⟨true, zeroBytes 16, zeroBytes 32, zeroBytes 24, 2, zeroBytes 32⟩
+    let S := voleActScheme π sig spendSys hRel
+    let badStmt : VoleActSpendStmt Bool := ⟨true, 0, 0, 0, 2, 0⟩
     let badWit : VoleActSpendWit (Bool × FixedBytes 45) :=
-      ⟨zeroBytes 24, 1, zeroBytes 16, 1, true, zeroBytes 32, (true, zeroBytes 45),
-        zeroBytes 24, 0, zeroBytes 16⟩
+      ⟨0, 1, 0, 1, true, 0, (true, 0), 0, 0, 0⟩
     S.Correct ∧
-      commitProveACT (voleActTagSigConfig π sig spendSys hRel₂) = S ∧
       (¬ ∃ aux, VoleActSpendCircuit rc sig badStmt badWit aux) ∧
       Experiment.succProbability (ACT.consExperiment S .pub (fun _ _ => pure ())) < 1 := by
-  intro rc π sig spendSys hRel₁ hRel₂ S badStmt badWit
+  intro rc π sig spendSys hRel S badStmt badWit
   have hSig : sig.Correct := fun keys hkeys msg s hs => by
     simp only [sig, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hkeys hs
     subst hkeys hs
@@ -888,16 +757,15 @@ private example :
     simp only [spendSys, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hpf
     subst hpf
     exact (checkActSpendRel_eq_true_iff (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
-      (VoleActSpendWit (Bool × FixedBytes 45))) _ _ _ _ _ _ _ _).mpr ((hRel₁ stmt pf).mp hrel)
+      (VoleActSpendWit (Bool × FixedBytes 45))) _ _ _ _ _ _ _ _).mpr ((hRel stmt pf).mp hrel)
   have hconsZero :
       Experiment.succProbability (ACT.consExperiment S .pub (fun _ _ => pure ())) = 0 := by
     simp only [Experiment.succProbability, Game.succProbability, ACT.consExperiment, S,
       voleActScheme, voleActConfig, commitProveACT, sig, ProbOracleComp.runState_pure,
       StateT.run_pure, ACT.consAccept, List.map_nil, List.any_nil, pmf_norm, PMF.pure_apply,
       Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
-  exact ⟨voleActScheme_correct π sig hSig spendSys hSpend hRel₁,
-    voleActTagSig_scheme_eq π sig spendSys hRel₁ hRel₂,
-    fun h => Nat.one_ne_zero (((hRel₁ badStmt badWit).mp h).init_guard rfl),
+  exact ⟨voleActScheme_correct π sig hSig spendSys hSpend hRel,
+    fun h => Nat.one_ne_zero (((hRel badStmt badWit).mp h).init_guard rfl),
     hconsZero.symm ▸ zero_lt_one⟩
 
 private example :
@@ -912,16 +780,23 @@ private example :
         fun _ wit => pure wit,
         checkActSpendRel (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
           (VoleActSpendWit (Bool × FixedBytes 45))) u64Max true id (voleActBlindCom π) tag sig,
-        fun _ => pure ⟨zeroBytes 24, 0, zeroBytes 16, 0, false, zeroBytes 32,
-          (false, zeroBytes 45), zeroBytes 24, 0, zeroBytes 16⟩⟩
-    let ctx₁ : FixedBytes 16 := zeroBytes 16
+        fun _ => pure ⟨0, 0, 0, 0, false, 0, (false, 0), 0, 0, 0⟩⟩
+    let ctx₁ : FixedBytes 16 := 0
     let ctx₂ : FixedBytes 16 := fun _ => 1
-    let chal : FixedBytes 32 := zeroBytes 32
+    let chal : FixedBytes 32 := 0
     let sys1 := mkSys (kp800ActTagNoIsInit π)
     let sys2 := mkSys (kp800ActTagNoCtxIss π)
     let sys3 : PresentationSystem (VoleActSpendStmt Bool)
-        (VoleActSpendWit (Bool × FixedBytes 45)) Unit :=
-      ⟨VoleActSpendRelNoInitZero π sig, fun _ _ => pure (), fun _ _ => true, fun _ => pure ()⟩
+        (VoleActSpendWit (Bool × FixedBytes 45)) (VoleActSpendWit (Bool × FixedBytes 45)) :=
+      ⟨VoleActSpendRelNoInitZero π sig, fun _ wit => pure wit,
+        fun stmt wit =>
+          decide (wit.t ≤ u64Max ∧ wit.x ≤ u64Max ∧ wit.tNext ≤ u64Max ∧
+            stmt.debit ≤ u64Max ∧ wit.t + wit.x = wit.tNext + stmt.debit ∧
+            wit.nfSec = stmt.nf ∧
+            kp800ActCom π ⟨wit.nfSec, stmt.ctxIss, wit.t⟩ wit.r = wit.c ∧
+            kp800ActCom π ⟨wit.nfSecNext, stmt.ctxIss, wit.tNext⟩ wit.rNext = stmt.cNext) &&
+          sig.verify stmt.pk (kp800ActTag4 π wit.c ⟨wit.isInit, wit.x, stmt.ctxIss⟩) wit.s,
+        fun _ => pure ⟨0, 0, 0, 0, false, 0, (false, 0), 0, 0, 0⟩⟩
     let cfg1 : ActConfig (voleActCarriers Bool Bool (Bool × FixedBytes 45)
         (VoleActSpendWit (Bool × FixedBytes 45))) :=
       { maxCredit := u64Max, nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
@@ -935,12 +810,12 @@ private example :
         mint := ⟨voleActBlindCom π, kp800ActTagNoCtxIss π, sig, proofFreeIssueSystem _ _⟩,
         spendSys := sys2, spendRel_iff := fun _ _ => Iff.rfl, issueRel_iff := fun _ _ => Iff.rfl }
     let s3 := voleActScheme π sig
-      { rel := ActSpendRel (C := voleActCarriers Bool Bool (Bool × FixedBytes 45) Unit)
+      { rel := ActSpendRel (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
+            (VoleActSpendWit (Bool × FixedBytes 45)))
           u64Max true id (voleActBlindCom π) (kp800ActTag4 π) sig
         prove := sys3.prove, verify := sys3.verify, simProve := sys3.simProve }
       (fun _ _ => Iff.rfl)
-    kp800ActTag2 π (zeroBytes 32) ⟨true, 7, ctx₂⟩ =
-        kp800ActTag4 π (zeroBytes 32) ⟨false, 7, zeroBytes 16⟩ ∧
+    kp800ActTag2 π 0 ⟨true, 7, ctx₂⟩ = kp800ActTag4 π 0 ⟨false, 7, 0⟩ ∧
       Experiment.succProbability (ACT.consExperiment (commitProveACT cfg1) .priv
         (actInflationAblationAdv π sys1.prove false ctx₁ chal)) = 1 ∧
       Experiment.succProbability (ACT.consExperiment (commitProveACT cfg2) .priv
@@ -957,12 +832,17 @@ private example :
     subst hpf
     exact (checkActSpendRel_eq_true_iff (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
       (VoleActSpendWit (Bool × FixedBytes 45))) _ _ _ _ _ _ _ _).mpr hrel
+  have hComp3 : sys3.Complete := fun stmt wit hrel pf hpf => by
+    simp only [sys3, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hpf
+    subst hpf
+    simp only [sys3, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨⟨hrel.t_le, hrel.x_le, hrel.tNext_le, hrel.debit_le, hrel.balance_eq, hrel.nf_eq,
+      hrel.com_eq, hrel.comNext_eq⟩, hrel.sig_valid⟩
   have hctxNe : ctx₁ ≠ ctx₂ := fun h =>
     absurd (congrFun h ⟨0, by decide⟩) (by decide : (0 : Byte) ≠ 1)
   exact ⟨kp800ActTag2_eq_kp800ActTag4 π _ _,
     ablation_noIsInit_cons_eq_one π sig hSig sys1 (hComp _) (fun _ _ => Iff.rfl) .priv ctx₁ chal,
     ablation_noCtxIss_cons_eq_one π sig hSig sys2 (hComp _) (fun _ _ => Iff.rfl) .priv hctxNe chal,
-    ablation_noInitZero_cons_eq_one π sig hSig sys3 (fun _ _ _ _ _ => rfl) (fun _ _ => id)
-      .priv ctx₁ chal⟩
+    ablation_noInitZero_cons_eq_one π sig hSig sys3 hComp3 (fun _ _ => id) .priv ctx₁ chal⟩
 
 end Cslib.Crypto.AnonymousToken.VoleAct

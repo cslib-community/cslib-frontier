@@ -9926,6 +9926,7 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Automata.Tree.Position
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Gates
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Phase
+public import CslibFrontier.Foundations.Data.List.FindLastMatchIdx
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
 public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 public import CslibFrontier.Computability.Circuit.Monotone.PolyTimeDepthHierarchy
@@ -14945,6 +14946,7 @@ public import CslibFrontier.Crypto.Protocols.DLEQVRF
 public import CslibFrontier.Computability.Circuit.Descending
 public import CslibFrontier.Probability.DDGTree.Rejection
 public import CslibFrontier.Probability.MartonConditionalTransport
+public import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QuantumPathSum
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Input
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer

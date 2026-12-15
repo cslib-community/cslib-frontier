@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IHAT
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.Basic
+public import CslibFrontier.Foundations.Data.List.FindLastMatchIdx
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -34,34 +35,39 @@ The construction supports both:
 ## Scope
 
 This module provides the generic protocol construction, exact issuance and redemption relations,
-correctness and nullifier-determinism theorems, and the combined secret-opening ZK interface
-shared by downstream challenge-binding and unlinkability reductions. No running-time claims are
-made; security reductions live in sibling modules (tracked under `#7068`).
+and correctness and nullifier-determinism theorems. Multishow `showIndex` in `deriveNf`, proof-free
+tagged issuance (`proofFreeIssue = true`), and the optional finite wire caps (such as `some 65535`
+and `some (2 ^ 30)`) are extensions aligned with `vole-mole-rs` beyond the pinned [VOLEIHAT2026]
+(`8869b725`) and [VoleMole2026] (`87af6871`) revisions. No running-time claims are made; security
+reductions are not proved here and are tracked under `#7068`.
 
 ## Main definitions
 
 * `Cslib.Crypto.AnonymousToken.MintPresent.IhatCarriers`,
   `Cslib.Crypto.AnonymousToken.MintPresent.ihatTypes`: bundled primitive carrier types and induced
   `IHAT.Types`.
-* `Cslib.Crypto.AnonymousToken.MintPresent.findLastMatchIdx?`: constant-time-style last-match
-  Anchor-set scanner.
+* `Cslib.Crypto.AnonymousToken.MintPresent.IhatComMsg`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatIssueStmt`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatIssueWit`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatRedeemStmt`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatRedeemWit`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatPendingToken`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatToken`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatIssueRequest`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.IhatRedeemRequest`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.withinCap`: protocol record types, wire types, and
+  optional inclusive cap check.
 * `Cslib.Crypto.AnonymousToken.MintPresent.IhatIssueRel`,
   `Cslib.Crypto.AnonymousToken.MintPresent.IhatRedeemRel`,
   `Cslib.Crypto.AnonymousToken.MintPresent.checkIhatRedeemRel`: issuance and redemption relations
   and computable redemption relation check.
 * `Cslib.Crypto.AnonymousToken.MintPresent.IhatConfig`,
   `Cslib.Crypto.AnonymousToken.MintPresent.commitProveIHAT`: generic Commit-and-Prove IHAT
-  configuration and `IHAT.Scheme` instantiation.
-* `Cslib.Crypto.AnonymousToken.MintPresent.ihatCombinedSys`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ihatMkWit`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.IhatSimToken`: combined issuance-and-redemption
-  `SecretOpeningZK` interface with reusable per-token opening handles.
+  configuration and `IHAT.Scheme` instantiation (scanning `params.anchors` with
+  `List.findLastMatchIdx?`).
 
 ## Main results
 
-* `Cslib.Crypto.AnonymousToken.MintPresent.findLastMatchIdx?_some`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.findLastMatchIdx?_isSome_of_mem`: soundness and
-  existence characterization of `findLastMatchIdx?`.
 * `Cslib.Crypto.AnonymousToken.MintPresent.checkIhatRedeemRel_eq_true_iff`: equivalence between
   computable `checkIhatRedeemRel` and `IhatRedeemRel`.
 * `Cslib.Crypto.AnonymousToken.MintPresent.commitProveIHAT_issueCorrect`,
@@ -74,8 +80,10 @@ made; security reductions live in sibling modules (tracked under `#7068`).
 
 ## References
 
-* [*VOLE-IHAT*][VOLEIHAT2026], Protocol / Issuance and Redemption.
-* [*vole-mole*][VoleMole2026], Commit-and-Prove IHAT construction and concrete wire caps.
+* [T. Zhang and C. Patton, *VOLE-IHAT*][VOLEIHAT2026], Protocol / Issuance and Redemption.
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026], base Commit-and-Prove IHAT construction
+  (multishow `showIndex`, proof-free mode, and the `65535` / `2 ^ 30` caps are extensions beyond
+  the pinned `87af6871` revision).
 -/
 
 public section
@@ -118,32 +126,6 @@ structure IhatCarriers : Type 1 where
 structure IhatComMsg (NfKey Context : Type) where
   /-- Secret per-token nullifier key `nf_key`. -/
   nfKey : NfKey
-  /-- Issuance context `ctx_iss`. -/
-  ctxIss : Context
-  deriving DecidableEq
-
-/-- Public input to the per-token nullifier PRF `deriveNf nfKey ctxRed showIndex`. -/
-structure IhatDeriveArg (Context : Type) where
-  /-- Redemption context `ctx_red`. -/
-  ctxRed : Context
-  /-- Multishow index `show_index < max_shows`. -/
-  showIndex : ℕ
-  deriving DecidableEq
-
-/-- Full preimage candidate `(nfKey, ctxRed, showIndex)` for nullifier target-preimage games. -/
-structure IhatDerivePreimage (NfKey Context : Type) where
-  /-- Candidate nullifier key. -/
-  nfKey : NfKey
-  /-- Candidate redemption context. -/
-  ctxRed : Context
-  /-- Candidate show index. -/
-  showIndex : ℕ
-  deriving DecidableEq
-
-/-- Full input pair `(c, ctxIss)` to `mint.tag`. -/
-structure IhatTagPair (Com Context : Type) where
-  /-- Commitment digest `c`. -/
-  c : Com
   /-- Issuance context `ctx_iss`. -/
   ctxIss : Context
   deriving DecidableEq
@@ -256,76 +238,6 @@ abbrev ihatTypes (C : IhatCarriers) : IHAT.Types where
   | none => true
   | some m => decide (n ≤ m)
 
-/-- Optional strict upper-bound predicate on `showIndex`
-(`showIndex < maxShows ≤ m → showIndex < m`). -/
-@[expose] def belowCap (cap : Option ℕ) (n : ℕ) : Prop :=
-  match cap with
-  | none => True
-  | some m => n < m
-
-instance (cap : Option ℕ) (n : ℕ) : Decidable (belowCap cap n) :=
-  match cap with
-  | none => isTrue trivial
-  | some m => inferInstanceAs (Decidable (n < m))
-
-/-- Return the last index `i < xs.length` where `p xs[i] = true`, modelling a constant-time scan
-that overwrites the selected index on every match. -/
-@[expose] def findLastMatchIdx? {α : Type} (p : α → Bool) (xs : List α) : Option ℕ :=
-  (xs.foldl (fun (acc : ℕ × Option ℕ) x =>
-    (acc.1 + 1, if p x then some acc.1 else acc.2)) (0, none)).2
-
-private lemma foldl_findLastMatchIdx?_some {α : Type} (p : α → Bool) :
-    ∀ (xs : List α) (k : ℕ) (cur : Option ℕ) {i : ℕ},
-      (xs.foldl (fun (acc : ℕ × Option ℕ) x =>
-        (acc.1 + 1, if p x then some acc.1 else acc.2)) (k, cur)).2 = some i →
-      cur = some i ∨ ∃ (j : ℕ) (hj : j < xs.length), i = k + j ∧ p (xs[j]'hj) = true
-  | [], _, _, _, h => Or.inl h
-  | x :: xs, k, cur, i, h => by
-    rcases foldl_findLastMatchIdx?_some p xs (k + 1) (if p x then some k else cur) h with
-      hcur | ⟨j, hj, rfl, hpx⟩
-    · cases hpx : p x with
-      | true =>
-        simp only [hpx, ↓reduceIte, Option.some.injEq] at hcur
-        exact Or.inr ⟨0, Nat.zero_lt_succ xs.length, by omega, hpx⟩
-      | false =>
-        simp only [hpx, Bool.false_eq_true, ↓reduceIte] at hcur
-        exact Or.inl hcur
-    · exact Or.inr ⟨j + 1, Nat.succ_lt_succ hj, by omega, hpx⟩
-
-/-- Any index returned by `findLastMatchIdx?` is in bounds and satisfies `p`. -/
-theorem findLastMatchIdx?_some {α : Type} {p : α → Bool} {xs : List α} {i : ℕ}
-    (h : findLastMatchIdx? p xs = some i) :
-    ∃ hi : i < xs.length, p (xs[i]'hi) = true := by
-  rcases foldl_findLastMatchIdx?_some p xs 0 none h with hnone | ⟨j, hj, rfl, hp⟩
-  · exact nomatch hnone
-  · simpa only [Nat.zero_add] using ⟨hj, hp⟩
-
-private lemma foldl_findLastMatchIdx?_isSome {α : Type} (p : α → Bool) :
-    ∀ (xs : List α) (k : ℕ) (cur : Option ℕ),
-      (cur.isSome = true ∨ ∃ x ∈ xs, p x = true) →
-      (xs.foldl (fun (acc : ℕ × Option ℕ) x =>
-        (acc.1 + 1, if p x then some acc.1 else acc.2)) (k, cur)).2.isSome = true
-  | [], _, cur, h => by
-    rcases h with hcur | ⟨_, hx, _⟩
-    · exact hcur
-    · exact (List.not_mem_nil hx).elim
-  | y :: ys, k, cur, h => by
-    apply foldl_findLastMatchIdx?_isSome p ys (k + 1) (if p y then some k else cur)
-    rcases h with hcur | ⟨x, hx, hpx⟩
-    · cases hpy : p y
-      · simp only [Bool.false_eq_true, ↓reduceIte, hcur, true_or]
-      · simp only [↓reduceIte, Option.isSome_some, true_or]
-    · rcases List.mem_cons.mp hx with rfl | hmem
-      · simp only [hpx, ↓reduceIte, Option.isSome_some, true_or]
-      · exact Or.inr ⟨x, hmem, hpx⟩
-
-/-- If some element of `xs` satisfies `p`, then `findLastMatchIdx? p xs` returns `some i`. -/
-theorem findLastMatchIdx?_isSome_of_mem {α : Type} {p : α → Bool} {xs : List α} {x : α}
-    (hx : x ∈ xs) (hp : p x = true) :
-    ∃ i, findLastMatchIdx? p xs = some i :=
-  Option.isSome_iff_exists.mp <|
-    foldl_findLastMatchIdx?_isSome p xs 0 none (Or.inr ⟨x, hx, hp⟩)
-
 /-- Exact semantic IHAT issuance relation: `True` in proof-free tagged mode, and
 `com.eval ⟨wit.nfKey, stmt.ctxIss⟩ wit.r = stmt.c` in proof-bearing mode. -/
 @[expose] def IhatIssueRel {C : IhatCarriers} (proofFreeIssue : Bool)
@@ -436,11 +348,6 @@ structure IhatConfig (C : IhatCarriers) [DecidableEq C.PK] where
     redeemSys.rel stmt wit ↔
       IhatRedeemRel maxShowsCap maxAnchorsCap deriveNf mint.com mint.tag mint.sig stmt wit
 
-/-- Uncurried PRF view of `cfg.deriveNf` on `IhatDeriveArg C.Context`. -/
-@[expose] def IhatConfig.deriveEval {C : IhatCarriers} [DecidableEq C.PK]
-    (cfg : IhatConfig C) (k : C.NfKey) (arg : IhatDeriveArg C.Context) : C.Nullifier :=
-  cfg.deriveNf k arg.ctxRed arg.showIndex
-
 /-- Whether `params` obeys both optional wire caps of `cfg`. -/
 @[expose] def IhatConfig.withinCaps {C : IhatCarriers} [DecidableEq C.PK]
     (cfg : IhatConfig C) (params : IHAT.RedeemParams (ihatTypes C)) : Bool :=
@@ -472,7 +379,8 @@ structure IhatConfig (C : IhatCarriers) [DecidableEq C.PK] where
     else
       let c := cfg.mint.com.eval ⟨tok.nfKey, params.ctxIss⟩ tok.r
       let tgt := cfg.mint.tag c params.ctxIss
-      match findLastMatchIdx? (fun pk => cfg.mint.sig.verify pk tgt tok.sig) params.anchors with
+      match List.findLastMatchIdx? (fun pk => cfg.mint.sig.verify pk tgt tok.sig)
+          params.anchors with
       | none => pure none
       | some idx => do
         let nf := cfg.deriveNf tok.nfKey params.ctxRed showIndex
@@ -553,11 +461,11 @@ theorem commitProveIHAT_redeemCorrect_withinCaps (cfg : IhatConfig C)
       simp only [hval.validAnchors, hcaps, hval.showIndex_lt, decide_true, Bool.and_self]
     have hsig' := hval.ctxIss_eq ▸ hsig
     dsimp only at hsig'
-    obtain ⟨idx, hidx⟩ := findLastMatchIdx?_isSome_of_mem
+    obtain ⟨idx, hidx⟩ := List.exists_findLastMatchIdx?_eq_some_of_mem
       (p := fun pk => cfg.mint.sig.verify pk
         (cfg.mint.tag (cfg.mint.com.eval ⟨nfKey, params.ctxIss⟩ r) params.ctxIss) _)
       hval.issuer_mem hsig'
-    obtain ⟨hi, hsigIdx⟩ := findLastMatchIdx?_some hidx
+    obtain ⟨hi, hsigIdx, _⟩ := List.findLastMatchIdx?_eq_some_iff.mp hidx
     dsimp only [commitProveIHAT] at hrreq ⊢
     simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hidx] at hrreq
     supp_cases hrreq with ⟨pf, hpf, rfl⟩
@@ -631,71 +539,6 @@ theorem commitProveIHAT_nullifierDeterministic (cfg : IhatConfig C) :
 
 end Correctness
 
-/-! ### Combined Secret-Opening ZK interface for IHAT -/
-
-section CombinedZK
-
-variable {C : IhatCarriers} [DecidableEq C.PK]
-
-/-- Combined issuance-or-redemption statement type for IHAT `SecretOpeningZK`. -/
-abbrev IhatZKStmt (C : IhatCarriers) : Type :=
-  IhatIssueStmt C.Context C.Com ⊕ IhatRedeemStmt C.PK C.Context C.Challenge C.Nullifier
-
-/-- Combined issuance-or-redemption witness type for IHAT `SecretOpeningZK`. -/
-abbrev IhatZKWit (C : IhatCarriers) : Type :=
-  IhatIssueWit C.NfKey C.Opening ⊕ IhatRedeemWit C.NfKey C.Opening C.Sig
-
-/-- Combined issuance-or-redemption proof type for IHAT `SecretOpeningZK`. -/
-abbrev IhatZKProof (C : IhatCarriers) : Type := C.IssueProof ⊕ C.RedeemProof
-
-/-- Non-opening auxiliary witness supplied on an IHAT redemption `.prove` call. -/
-structure IhatRedeemAux (C : IhatCarriers) where
-  /-- Selected Anchor index in `stmt.anchors`. -/
-  anchorIdx : ℕ
-  /-- Multishow index `show_index`. -/
-  showIndex : ℕ
-  /-- Anchor signature `sig`. -/
-  sig : C.Sig
-
-/-- Auxiliary witness for `ihatMkWit`: `Unit` for issuance, `IhatRedeemAux` for redemption. -/
-abbrev IhatZKAux (C : IhatCarriers) : Type := Unit ⊕ IhatRedeemAux C
-
-/-- Combined issuance + redemption `PresentationSystem`. Each token's single handle `[cid]` is
-reused across its `IssueProof` and arbitrarily many `RedeemProof`s (capturing multishow opening
-reuse). -/
-@[expose] def ihatCombinedSys (cfg : IhatConfig C) :
-    PresentationSystem (IhatZKStmt C) (IhatZKWit C) (IhatZKProof C) :=
-  cfg.mint.issueProof.sum cfg.redeemSys
-
-/-- Witness assembler for IHAT `SecretOpeningZK` (always takes a 1-element handle list `[cid]`). -/
-@[expose] def ihatMkWit :
-    List (IhatComMsg C.NfKey C.Context × C.Opening) → IhatZKAux C → Option (IhatZKWit C)
-  | [(m, r)], .inl () => some (.inl ⟨m.nfKey, r⟩)
-  | [(m, r)], .inr aux => some (.inr ⟨aux.anchorIdx, m.nfKey, r, aux.showIndex, aux.sig⟩)
-  | _, _ => none
-
-/-- Oracle reply spec for IHAT `SecretOpeningZK` distinguishers. -/
-abbrev IhatZKSpec (C : IhatCarriers) :=
-  secretOpeningZKReply (IhatComMsg C.NfKey C.Context) C.Com
-    (IhatZKStmt C) (IhatZKAux C) (IhatZKProof C)
-
-/-- Opening-free honest token record shared by `IHAT-ChalBind` and `IHAT-UNLINK` reductions. -/
-structure IhatSimToken (C : IhatCarriers) where
-  /-- Opaque commitment handle `cid` (reused across `Issue` and every `Redeem`). -/
-  cid : ℕ
-  /-- Issuing Anchor public key. -/
-  pk : C.PK
-  /-- Issuance context. -/
-  ctxIss : C.Context
-  /-- Secret nullifier key (unused once switched to the PRF oracle). -/
-  nfKey : C.NfKey
-  /-- Public commitment `c` (used by `findLastMatchIdx?` without touching `r` or `nfKey`). -/
-  c : C.Com
-  /-- Anchor signature `sig`. -/
-  sig : C.Sig
-
-end CombinedZK
-
 /-! ### Non-vacuity and boundary witnesses -/
 
 private example :
@@ -746,17 +589,12 @@ private example :
     let pGood : IHAT.RedeemParams (ihatTypes C) := ⟨[false, true], false, true, (), 2⟩
     let pOverShows : IHAT.RedeemParams (ihatTypes C) := ⟨[false, true], false, true, (), 3⟩
     let pDupAnchors : IHAT.RedeemParams (ihatTypes C) := ⟨[true, true], false, true, (), 2⟩
-    findLastMatchIdx? (fun b : Bool => b) [true, false, true, false] = some 2 ∧
-    findLastMatchIdx? (fun b : Bool => b) [false, false] = none ∧
     withinCap (some 2) 2 = true ∧ withinCap (some 2) 3 = false ∧
-    belowCap (some 2) 1 ∧ ¬ belowCap (some 2) 2 ∧
     cfgCapped.withinCaps pGood = true ∧
     cfgCapped.withinCaps pOverShows = false ∧
     IHAT.validAnchorSet pDupAnchors.anchors = false ∧
     (commitProveIHAT cfgUnbounded).Correct ∧
-    (commitProveIHAT cfgCapped).NullifierDeterministic ∧
-    (ihatMkWit (C := C) [] (.inl ()) = none) ∧
-    (ihatMkWit (C := C) [(⟨true, false⟩, ())] (.inl ()) = some (.inl ⟨true, ()⟩)) := by
+    (commitProveIHAT cfgCapped).NullifierDeterministic := by
   intro C mkCfg cfgUnbounded cfgCapped pGood pOverShows pDupAnchors
   have hSig : cfgUnbounded.mint.sig.Correct := by
     intro kp hkp t σ hσ
@@ -774,8 +612,8 @@ private example :
     dsimp only [cfgUnbounded, mkCfg] at hrel hpf ⊢
     supp_cases hpf
     exact (checkIhatRedeemRel_eq_true_iff _ _ _ _ _ _ stmt pf).mpr hrel
-  refine ⟨rfl, rfl, rfl, rfl, Nat.lt_succ_self 1, Nat.not_lt.mpr (le_refl 2), rfl, rfl, rfl,
+  refine ⟨rfl, rfl, rfl, rfl, rfl,
     commitProveIHAT_correct cfgUnbounded rfl rfl hSig hIss hRed,
-    commitProveIHAT_nullifierDeterministic cfgCapped, rfl, rfl⟩
+    commitProveIHAT_nullifierDeterministic cfgCapped⟩
 
 end Cslib.Crypto.AnonymousToken.MintPresent

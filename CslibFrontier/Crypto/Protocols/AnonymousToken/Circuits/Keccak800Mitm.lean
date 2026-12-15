@@ -19,20 +19,24 @@ import Mathlib.Tactic.Ring
 /-!
 # Single-state degree-32 `Keccak-p[800, 12]` meet-in-the-middle circuit equivalence
 
-Formalizes the single-state (`s7`) degree-32 meet-in-the-middle algebraic constraint system for
-`Keccak-p[800, 12]` ([NISTFIPS202], Sections 3.1--3.3; [VoleMole2026]). Lane rotation offsets and
-round constants are derived directly from `Cslib.Crypto.Keccak.rotationOffset` and
-`Cslib.Crypto.Keccak.roundConstants`. Round layers are polymorphic over `[CommRing R]`,
-instantiating to `ZMod 2`, any characteristic-2 field `F`, and `MvPolynomial σ R` (degrees
+Formalizes the single-state (`s7`, `4 + 3 + 5` rounds) degree-32 meet-in-the-middle algebraic
+constraint system for `Keccak-p[800, 12]` ([NISTFIPS202], Sections 3.1--3.3). The `s7` (`4 + 3 + 5`)
+split is an extension aligned with `vole-mole-rs` beyond the pinned [VoleMole2026] revision
+(`87af6871`), which uses a two-state (`s5, s9`) degree-9 split and only remarks on an `s8` split
+for degree 32. Lane rotation offsets and round constants are derived directly from
+`Cslib.Crypto.Keccak.rotationOffset` and `Cslib.Crypto.Keccak.roundConstants`. Round layers are
+polymorphic over `[CommRing R]`, instantiating to `ZMod 2`, any characteristic-2 commutative ring
+without zero divisors (in particular any characteristic-2 field), and `MvPolynomial σ R` (degrees
 `16`, `27`, `32`).
 
 ## Main definitions
 
-* `KState`, `KCoord`, `keccakIdx`, `keccakUnidx`, `keccakIdxEquiv`, `rhoOffset`, `keccakRCWords`,
-  `keccakRC`: state array, FIPS 202 flat indexing bijection, and `Keccak-p[800, 12]` constants.
-* `theta`, `thetaInv`, `rhoPi`, `rhoPiInv`, `thetaRhoPi`, `thetaRhoPiInv`, `chiRow`, `chiInvRow`,
-  `chiRowEquiv`, `chi`, `chiInv`, `iota`, `keccakRound`, `keccakRoundInv`: forward and inverse
-  round layers.
+* `KState`, `KPlane`, `KCoord`, `keccakIdx`, `keccakUnidx`, `keccakIdxEquiv`, `rhoOffset`,
+  `keccakRCWords`, `keccakRC`: state array, parity plane, FIPS 202 flat indexing bijection, and
+  `Keccak-p[800, 12]` constants.
+* `colParity`, `theta`, `thetaStep`, `thetaPow31`, `thetaInv`, `rhoPi`, `rhoPiInv`, `thetaRhoPi`,
+  `thetaRhoPiInv`, `chiRow`, `chiInvRow`, `chi`, `chiInv`, `iota`, `keccakRound`,
+  `keccakRoundInv`: forward and inverse round layers.
 * `forward4`, `backward3`, `middle3`, `forward5`, `keccakP800`, `meetResidual`, `forward5Prefix`,
   `mapKState`, `StateDegLe`: meet-in-the-middle decomposition, prefix output, and degree predicate.
 
@@ -45,8 +49,9 @@ instantiating to `ZMod 2`, any characteristic-2 field `F`, and `MvPolynomial σ 
   `keccakRound_keccakRoundInv`, `keccakP800_bijective`: exact round and 12-round bijectivity over
   `ZMod 2`.
 * `meetConstraint_iff_s7_eq`, `keccak_mitm_s7_iff`, `keccak_mitm_s7_unique`,
-  `keccak_mitm_s7_prefix_iff`, `keccak_mitm_field_of_bitConstraints`: meet-in-the-middle soundness,
-  completeness, witness uniqueness, and lifting over any characteristic-2 field `F`.
+  `keccak_mitm_s7_prefix_iff`, `keccak_mitm_of_bitConstraints`: meet-in-the-middle soundness,
+  completeness, witness uniqueness, and lifting over any characteristic-2 commutative ring without
+  zero divisors.
 * `forward4_lin_totalDegree_le_16`, `backward3_totalDegree_le_27`,
   `meetResidual_totalDegree_le_27`, `forward5_totalDegree_le_32`: total-degree bounds over any
   commutative ring `R`.
@@ -483,10 +488,6 @@ theorem chiRow_right_inv (a : Fin 5 → ZMod 2) : chiRow (chiInvRow a) = a := by
   revert a
   decide
 
-/-- The 5-bit Keccak `χ` permutation as an `Equiv` on `Fin 5 → ZMod 2`. -/
-@[expose] def chiRowEquiv : (Fin 5 → ZMod 2) ≃ (Fin 5 → ZMod 2) :=
-  ⟨chiRow, chiInvRow, chiRow_left_inv, chiRow_right_inv⟩
-
 /-- State-wide `χ⁻¹ ∘ χ = id` over `ZMod 2`. -/
 theorem chiInv_chi (a : KState (ZMod 2)) : chiInv (chi a) = a :=
   funext fun x => funext fun y => funext fun z => congrFun (chiRow_left_inv (fun x' => a x' y z)) x
@@ -583,7 +584,7 @@ theorem keccak_mitm_s7_prefix_iff (rc : Fin 12 → Fin 32 → Bool)
    fun h => ⟨middle3 rc (forward4 rc s0), (meetConstraint_iff_s7_eq rc s0 _).mpr rfl,
      fun i => (h i).symm⟩⟩
 
-/-! ### Ring-homomorphism functoriality and characteristic-2 field lifting -/
+/-! ### Ring-homomorphism functoriality and characteristic-2 lifting -/
 
 section Functoriality
 variable {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S)
@@ -647,10 +648,11 @@ theorem mapKState_forward5 (rc : Fin 12 → Fin 32 → Bool) (s7 : KState R) :
   simp only [forward5, mapKState_keccakRound]
 end Functoriality
 
-/-- Bit-constrained `Keccak-p[800, 12]` soundness over any characteristic-2 field `F`: under
+/-- Bit-constrained `Keccak-p[800, 12]` soundness over any characteristic-2 commutative ring `F`
+without zero divisors (in particular any characteristic-2 integral domain or field): under
 `w * (w + 1) = 0` on every wire of `s0, s7` and `meetResidual = 0`, `s0` and `s7` lift uniquely
 from `ZMod 2` via `ZMod.castHom (dvd_refl 2) F` and `forward5` computes `keccakP800`. -/
-theorem keccak_mitm_field_of_bitConstraints {F : Type*} [Field F] [CharP F 2]
+theorem keccak_mitm_of_bitConstraints {F : Type*} [CommRing F] [NoZeroDivisors F] [CharP F 2]
     (rc : Fin 12 → Fin 32 → Bool) (s0 s7 : KState F)
     (hs0 : ∀ x y z, s0 x y z * (s0 x y z + 1) = 0)
     (hs7 : ∀ x y z, s7 x y z * (s7 x y z + 1) = 0)
@@ -659,6 +661,7 @@ theorem keccak_mitm_field_of_bitConstraints {F : Type*} [Field F] [CharP F 2]
       s0 = mapKState (ZMod.castHom (dvd_refl 2) F) b0 ∧
       s7 = mapKState (ZMod.castHom (dvd_refl 2) F) (middle3 rc (forward4 rc b0)) ∧
       forward5 rc s7 = mapKState (ZMod.castHom (dvd_refl 2) F) (keccakP800 rc b0) := by
+  have : Nontrivial F := CharP.nontrivial_of_char_ne_one (by decide : 2 ≠ 1)
   let emb : ZMod 2 →+* F := ZMod.castHom (dvd_refl 2) F
   have lift : ∀ {w : F}, w * (w + 1) = 0 → ∃ b : ZMod 2, emb b = w := fun hw =>
     (mul_eq_zero.mp hw).elim (fun h => ⟨0, by rw [map_zero, h]⟩)
