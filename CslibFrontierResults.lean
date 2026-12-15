@@ -516,6 +516,7 @@ import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.LearningDistinguishers
 import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ExternalRegret
+import CslibFrontierResults.Entries.DependenceHierarchyCollapse
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
