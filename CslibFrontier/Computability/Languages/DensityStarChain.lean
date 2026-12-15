@@ -10,8 +10,12 @@ module
 public import CslibFrontier.Computability.Languages.Density
 import Mathlib.Data.Set.Card.Arithmetic
 import Mathlib.Data.Set.Finite.List
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.BigOperators.Ring.List
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Lattice
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -41,6 +45,11 @@ determined by its words. A star chain with `j` stars and determined exponents ha
 distinct words of length `O(T)`, while a language of density `O(n^k)` has `O(T^(k + 1))` words of
 length at most `T`. So if the density is `O(n^k)`, every star chain has at most `k + 1` stars.
 
+Yu's Theorem 3.10 follows: if the density is not `O(n^k)`, it is exponential (Theorem 3.11), or
+one of these star chains has `j ≥ k + 2` stars. Choosing its exponents as multiples of the lengths
+of the starred words, with a fixed sum, gives at least `(s + 1)^(j - 1)` words of each length
+`c + s m`.
+
 ## Main definitions
 
 * `Language.starChain x yz`: the language `x y₁* z₁ ⋯ yₘ* zₘ` for `yz = [(y₁, z₁), …, (yₘ, zₘ)]`.
@@ -59,6 +68,10 @@ length at most `T`. So if the density is `O(n^k)`, every star chain has at most 
   [Yu1997, §3.5, Theorem 3.6].
 * `Language.IsRegular.density_polynomial_iff_exists_eq_sum_starChain`: a regular language has
   polynomial density iff it is a finite union of star chains.
+* `Language.IsRegular.density_le_or_pow_succ_le`: a regular language has density `O(n^k)`, or
+  density at least `(j + 1)^(k + 1)` at the lengths `c + j m` [Yu1997, §3.5, Theorem 3.10].
+* `Language.density_exactlyOnce`, `Language.isRegular_exactlyOnce`: for each `k`, a regular
+  language of density exactly `n^k` [Yu1997, §3.5, p. 82].
 
 ## References
 
@@ -283,7 +296,8 @@ private theorem length_starWord_le (T : ℕ) :
   | nil => intro is _; simp [starWord, chainSize]; nlinarith
   | cons p yz ih =>
     rintro (_ | ⟨i, is⟩) his
-    · simp [starWord, chainSize]; nlinarith
+    · simp only [starWord, chainSize]
+      exact (Nat.le_add_right _ _).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos T))
     · have hi : i ≤ T := his i List.mem_cons_self
       have := ih p.snd is fun j hj => his j (List.mem_cons_of_mem _ hj)
       simp only [starWord, chainSize, List.length_append, List.length_flatten,
@@ -347,6 +361,93 @@ private theorem length_le_of_chainInj [Finite α] {L : Language α} {c k : ℕ}
     Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self T) (pow_pos (Nat.succ_pos T) _)
   have h4 : (T + 1) * (T + 1) ^ (k + 1) = (T + 1) ^ (k + 2) := by ring
   omega
+
+/-- A star chain with determined exponents has no empty starred word. -/
+private theorem ChainInj.ne_nil {x : List α} {yz : List (List α × List α)} (h : ChainInj x yz) :
+    ∀ p ∈ yz, p.fst ≠ [] := by
+  induction yz generalizing x with
+  | nil => simp
+  | cons p yz ih =>
+    have htail : ChainInj p.snd yz := fun is is' his his' heq =>
+      (List.cons.inj (h (0 :: is) (0 :: is') (by simp [his]) (by simp [his'])
+        (by simp [starWord, heq]))).2
+    intro q hq
+    rcases List.mem_cons.mp hq with rfl | hq
+    · intro hnil
+      have := h (0 :: List.replicate yz.length 0) (1 :: List.replicate yz.length 0) (by simp)
+        (by simp) (by simp [starWord, hnil])
+      simp at this
+    · exact ih htail q hq
+
+private theorem length_starWord (x : List α) (yz : List (List α × List α))
+    (e : Fin yz.length → ℕ) :
+    (starWord x yz (List.ofFn e)).length =
+      x.length + (yz.map fun p => p.snd.length).sum + ∑ t, e t * yz[t].fst.length := by
+  induction yz generalizing x with
+  | nil => simp [starWord]
+  | cons p yz ih =>
+    have := ih p.snd fun t => e t.succ
+    simp only [List.length_cons] at e
+    have hs : ∑ t : Fin (p :: yz).length, e t * (p :: yz)[t].fst.length =
+        e 0 * p.fst.length + ∑ t : Fin yz.length, e t.succ * yz[t].fst.length :=
+      Fin.sum_univ_succ _
+    rw [List.ofFn_succ, starWord, List.length_append, List.length_append, this, hs]
+    simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul,
+      List.map_cons, List.sum_cons, Fin.getElem_fin]
+    ring
+
+/-- A star chain with `j ≥ 1` stars and determined exponents has at least `(s + 1)^(j - 1)` words
+of length `c + s m`, for some `c` and some `m > 0`. -/
+private theorem pow_le_density_starChain [Finite α] {x : List α} {yz : List (List α × List α)}
+    (hinj : ChainInj x yz) {j : ℕ} (hj : yz.length = j + 1) :
+    ∃ c m : ℕ, 0 < m ∧ ∀ s, (s + 1) ^ j ≤ (starChain x yz).density (c + s * m) := by
+  classical
+  have ha : ∀ t : Fin yz.length, 0 < yz[t].fst.length := fun t =>
+    List.length_pos_iff.mpr (hinj.ne_nil _ (List.getElem_mem t.isLt))
+  set A := ∏ t : Fin yz.length, yz[t].fst.length
+  have hdvd : ∀ t : Fin yz.length, yz[t].fst.length ∣ A := fun t =>
+    Finset.dvd_prod_of_mem _ (Finset.mem_univ t)
+  have hA : 0 < A := Finset.prod_pos fun t _ => ha t
+  refine ⟨x.length + (yz.map fun p => p.snd.length).sum, A * (j + 1), by positivity, fun S => ?_⟩
+  -- Exponent vectors summing to `(j + 1) S`, with the first `j` entries at most `S`.
+  let sv : (Fin j → Fin (S + 1)) → Fin (j + 1) → ℕ := fun f =>
+    Fin.snoc (α := fun _ => ℕ) (fun t => (f t : ℕ)) ((j + 1) * S - ∑ t, (f t : ℕ))
+  have hsum : ∀ f, ∑ u, sv f u = (j + 1) * S := by
+    intro f
+    have : ∑ t, (f t : ℕ) ≤ ∑ _t : Fin j, S :=
+      Finset.sum_le_sum fun t _ => Nat.lt_succ_iff.mp (f t).isLt
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at this
+    rw [Fin.sum_univ_castSucc]
+    simp only [sv, Fin.snoc_castSucc, Fin.snoc_last]
+    have : j * S ≤ (j + 1) * S := Nat.mul_le_mul_right S (Nat.le_succ j)
+    omega
+  let g : (Fin j → Fin (S + 1)) → List α := fun f =>
+    starWord x yz (List.ofFn fun t => A / yz[t].fst.length * sv f (Fin.cast hj t))
+  have hg : Function.Injective g := by
+    intro f f' h
+    funext t
+    have := congrFun (List.ofFn_injective (hinj _ _ (by simp) (by simp) h))
+      (Fin.cast hj.symm t.castSucc)
+    simp only [Fin.cast_cast, Fin.cast_eq_self, sv, Fin.snoc_castSucc] at this
+    exact Fin.ext (Nat.eq_of_mul_eq_mul_left
+      (Nat.div_pos (Nat.le_of_dvd hA (hdvd _)) (ha _)) this)
+  have hlen : ∀ f, (g f).length =
+      x.length + (yz.map fun p => p.snd.length).sum + S * (A * (j + 1)) := by
+    intro f
+    have := Equiv.sum_comp (finCongr hj) (sv f)
+    simp only [finCongr_apply] at this
+    rw [length_starWord]
+    congr 1
+    calc _ = ∑ t : Fin yz.length, A * sv f (Fin.cast hj t) := Finset.sum_congr rfl fun t _ => by
+          rw [mul_right_comm, Nat.div_mul_cancel (hdvd t)]
+      _ = S * (A * (j + 1)) := by rw [← Finset.mul_sum, this, hsum]; ring
+  calc (S + 1) ^ j = (Set.range g).ncard := by
+        rw [← Set.image_univ, Set.ncard_image_of_injective _ hg, Set.ncard_univ, Nat.card_fun,
+          Nat.card_eq_fintype_card, Fintype.card_fin, Nat.card_eq_fintype_card, Fintype.card_fin]
+    _ ≤ _ := by
+        refine Set.ncard_le_ncard ?_ ((List.finite_length_eq α _).subset fun _ hw => hw.2)
+        rintro _ ⟨f, rfl⟩
+        exact ⟨mem_starChain_iff.mpr ⟨_, by simp, rfl⟩, hlen f⟩
 
 /-- `L` is a finite union of star chains with at most `m` stars each, whose exponents are
 determined by their words. -/
@@ -695,6 +796,17 @@ private theorem isChainUnion_within [Finite α] [Finite σ]
     rw [within_eq_avoid hfr]
     exact havoid.mono (Nat.sub_le k 1)
 
+private theorem isChainUnion_accepts [Finite α] [Fintype σ] {c k : ℕ}
+    (h : ∀ n, M.accepts.density n ≤ c * (n + 1) ^ k) :
+    IsChainUnion M.accepts (Fintype.card σ) := by
+  have hu := isChainUnion_within (M := M)
+    (fun q hq hco u v hu hv => M.loops_commute_of_density_le h hq hco hu hv) _ Set.univ
+    (by rw [Set.ncard_univ, Nat.card_eq_fintype_card]) M.start ⟨[], rfl⟩
+  have : M.within Set.univ M.start = M.accepts := by
+    ext w
+    exact ⟨fun hw => hw.1, fun hw => ⟨hw, fun _ _ => Set.mem_univ _⟩⟩
+  rwa [this] at hu
+
 /-- **Regular languages of polynomial density are unions of star chains**
 [Yu1997, §3.5, Theorem 3.6, "only if" part]: if the language of a DFA with `m` states over a
 finite alphabet has density `O(n^k)`, it is a finite union of star chains with at most
@@ -704,14 +816,7 @@ theorem exists_accepts_eq_sum_starChain [Finite α] [Fintype σ] {c k : ℕ}
     ∃ ts : List (List α × List (List α × List α)),
       (∀ t ∈ ts, t.snd.length ≤ k + 1 ∧ t.snd.length ≤ Fintype.card σ) ∧
         M.accepts = (ts.map fun t => starChain t.fst t.snd).sum := by
-  have hu := isChainUnion_within (M := M)
-    (fun q hq hco u v hu hv => M.loops_commute_of_density_le h hq hco hu hv) _ Set.univ
-    (by rw [Set.ncard_univ, Nat.card_eq_fintype_card]) M.start ⟨[], rfl⟩
-  have : M.within Set.univ M.start = M.accepts := by
-    ext w
-    exact ⟨fun hw => hw.1, fun hw => ⟨hw, fun _ _ => Set.mem_univ _⟩⟩
-  rw [this] at hu
-  obtain ⟨ts, hts, hinj, hL⟩ := hu
+  obtain ⟨ts, hts, hinj, hL⟩ := M.isChainUnion_accepts h
   refine ⟨ts, fun t ht => ⟨length_le_of_chainInj h (hinj t ht) ?_, hts t ht⟩, hL⟩
   rw [hL]
   exact le_sum_of_mem ht
@@ -754,5 +859,139 @@ theorem IsRegular.density_polynomial_iff_exists_eq_sum_starChain [Finite α] {L 
     refine density_sum_starChain_le ts (fun t ht => ?_) n
     have := List.le_sum_of_mem (List.mem_map_of_mem (f := fun t => t.snd.length) ht)
     omega
+
+/-- **No regular density between `n^k` and `n^(k + 1)`** [Yu1997, §3.5, Theorem 3.10]: the
+density of a regular language over a finite alphabet is `O(n^k)`, or it is at least
+`(j + 1)^(k + 1)` at the lengths `c + j m` for some `c` and some `m > 0`. Yu writes the second
+alternative as `Ω(n^(k + 1))`; it can only hold along such lengths, since `(aa)* (bb)*` has
+density `n / 2 + 1` at even `n` and no word of odd length. -/
+theorem IsRegular.density_le_or_pow_succ_le [Finite α] {L : Language α} (hL : L.IsRegular)
+    (k : ℕ) :
+    (∃ c : ℕ, ∀ n, L.density n ≤ c * (n + 1) ^ k) ∨
+      ∃ c m : ℕ, 0 < m ∧ ∀ j, (j + 1) ^ (k + 1) ≤ L.density (c + j * m) := by
+  by_cases hk : ∃ c : ℕ, ∀ n, L.density n ≤ c * (n + 1) ^ k
+  · exact Or.inl hk
+  right
+  rcases hL.density_polynomial_or_exponential with ⟨c, K, hK⟩ | ⟨c, m, hm, hexp⟩
+  · have := Fintype.ofFinite α
+    obtain ⟨σ, _, M, rfl⟩ := hL
+    obtain ⟨ts, -, hinj, hL⟩ := M.isChainUnion_accepts hK
+    have : ∃ t ∈ ts, k + 2 ≤ t.snd.length := by
+      by_contra hall
+      push Not at hall
+      rw [hL] at hk
+      exact hk ⟨ts.length, density_sum_starChain_le ts (fun t ht => by
+        have := hall t ht; omega)⟩
+    obtain ⟨t, ht, hlen⟩ := this
+    obtain ⟨c', m', hm', hpow⟩ :=
+      pow_le_density_starChain (hinj t ht) (j := t.snd.length - 1) (by omega)
+    refine ⟨c', m', hm', fun j => ?_⟩
+    calc (j + 1) ^ (k + 1) ≤ (j + 1) ^ (t.snd.length - 1) :=
+          Nat.pow_le_pow_right (Nat.succ_pos j) (by omega)
+      _ ≤ (starChain t.fst t.snd).density (c' + j * m') := hpow j
+      _ ≤ M.accepts.density (c' + j * m') := by
+          rw [hL]
+          exact Set.ncard_le_ncard (fun w hw => ⟨le_sum_of_mem ht hw.1, hw.2⟩)
+            ((List.finite_length_eq α _).subset fun _ hw => hw.2)
+  · refine ⟨c, m * (k + 1), by positivity, fun j => ?_⟩
+    calc (j + 1) ^ (k + 1) ≤ (2 ^ j) ^ (k + 1) :=
+          Nat.pow_le_pow_left (Nat.lt_two_pow_self) _
+      _ = 2 ^ (j * (k + 1)) := (pow_mul 2 j (k + 1)).symm
+      _ ≤ L.density (c + j * (k + 1) * m) := hexp _
+      _ = L.density (c + j * (m * (k + 1))) := by ring_nf
+
+/-- The two alternatives of `IsRegular.density_le_or_pow_succ_le` exclude each other. -/
+theorem not_density_le_and_pow_succ_le {L : Language α} {c k c' m : ℕ}
+    (hle : ∀ n, L.density n ≤ c * (n + 1) ^ k)
+    (hge : ∀ j, (j + 1) ^ (k + 1) ≤ L.density (c' + j * m)) : False := by
+  set j := c * (c' + m + 1) ^ k
+  have h1 : c' + j * m + 1 ≤ (c' + m + 1) * (j + 1) := by nlinarith
+  have := (hge j).trans (hle _)
+  have h2 : c * (c' + j * m + 1) ^ k ≤ j * (j + 1) ^ k := by
+    calc c * (c' + j * m + 1) ^ k ≤ c * ((c' + m + 1) * (j + 1)) ^ k :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h1 _)
+      _ = j * (j + 1) ^ k := by rw [mul_pow, ← mul_assoc]
+  have h3 : j * (j + 1) ^ k < (j + 1) ^ (k + 1) := by
+    rw [pow_succ, mul_comm _ (j + 1)]
+    exact Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self j) (pow_pos (Nat.succ_pos j) _)
+  omega
+
+/-! ### Regular languages of density exactly `n^k` -/
+
+/-- The words over the alphabet of subsets of `Fin k` in which each `t : Fin k` lies in exactly
+one letter. A word of length `n` of this language is a map `Fin k → Fin n`. -/
+def exactlyOnce (k : ℕ) : Language (Finset (Fin k)) :=
+  {w | ∀ t, w.countP (fun a => t ∈ a) = 1}
+
+/-- **Densities `n^k`** [Yu1997, §3.5, p. 82]: for each `k` some regular language has density
+exactly `n^k`, so Theorem 3.10 cannot be improved. -/
+theorem density_exactlyOnce (k n : ℕ) : (exactlyOnce k).density n = n ^ k := by
+  classical
+  let h : (Fin k → Fin n) → Fin n → Finset (Fin k) := fun f i => {t | f t = i}
+  have hh : Function.Injective h := by
+    intro f f' e
+    funext t
+    have : t ∈ h f' (f t) := by rw [← e]; simp [h]
+    simpa [h, eq_comm] using this
+  have hS : {w | w ∈ exactlyOnce k ∧ w.length = n} = Set.range (fun f => List.ofFn (h f)) := by
+    ext w
+    constructor
+    · rintro ⟨hw, rfl⟩
+      have : ∀ t, ∃ i : Fin w.length, ∀ j : Fin w.length, t ∈ w[j] ↔ j = i := by
+        intro t
+        have := hw t
+        rw [← List.ofFn_getElem (xs := w), List.countP_ofFn, Finset.card_eq_one] at this
+        obtain ⟨i, hi⟩ := this
+        refine ⟨i, fun j => ?_⟩
+        simpa using congrArg (j ∈ ·) hi
+      choose f hf using this
+      refine ⟨f, ?_⟩
+      conv_rhs => rw [← List.ofFn_getElem (xs := w)]
+      change List.ofFn (h f) = _
+      congr 1
+      funext i
+      ext t
+      simp only [h, Finset.mem_filter, Finset.mem_univ, true_and]
+      exact eq_comm.trans (hf t i).symm
+    · rintro ⟨f, rfl⟩
+      refine ⟨fun t => ?_, List.length_ofFn⟩
+      rw [List.countP_ofFn, Finset.card_eq_one]
+      exact ⟨f t, by ext i; simp [h, eq_comm]⟩
+  have hinj : Function.Injective fun f => List.ofFn (h f) := List.ofFn_injective.comp hh
+  unfold density
+  rw [hS, ← Set.image_univ, Set.ncard_image_of_injective _ hinj,
+    Set.ncard_univ, Nat.card_fun, Nat.card_eq_fintype_card, Fintype.card_fin,
+    Nat.card_eq_fintype_card, Fintype.card_fin]
+
+theorem isRegular_exactlyOnce (k : ℕ) : (exactlyOnce k).IsRegular := by
+  classical
+  let M : DFA (Finset (Fin k)) (Fin k → Fin 3) :=
+    { step := fun s a t => if t ∈ a then (if s t = 0 then 1 else 2) else s t
+      start := fun _ => 0
+      accept := {s | ∀ t, s t = 1} }
+  have hstep : ∀ (x : Fin 3) (b : Prop) [Decidable b],
+      ((if b then (if x = 0 then 1 else 2) else x : Fin 3) : ℕ) =
+        min ((x : ℕ) + if b then 1 else 0) 2 := by
+    intro x b _
+    fin_cases x <;> by_cases hb : b <;> simp [hb]
+  have key : ∀ (w : List (Finset (Fin k))) (t : Fin k),
+      (M.eval w t : ℕ) = min (w.countP (fun a => t ∈ a)) 2 := by
+    intro w
+    induction w using List.reverseRecOn with
+    | nil => intro t; rfl
+    | append_singleton w a ih =>
+      intro t
+      have := ih t
+      rw [DFA.eval_append_singleton, List.countP_append]
+      refine (hstep (M.eval w t) (t ∈ a)).trans ?_
+      by_cases ht : t ∈ a <;> simp [ht] <;> omega
+  refine ⟨Fin k → Fin 3, inferInstance, M, ?_⟩
+  ext w
+  rw [DFA.mem_accepts]
+  refine forall_congr' fun t => ?_
+  have := key w t
+  rw [Fin.ext_iff]
+  simp only [Fin.val_one]
+  omega
 
 end Language
