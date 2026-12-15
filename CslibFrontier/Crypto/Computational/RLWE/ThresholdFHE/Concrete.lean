@@ -13,14 +13,16 @@ public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudging
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
-public import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-public import CslibFrontier.Languages.Probabilistic.Repeat
+public import CslibFrontier.Crypto.Game.StatisticalIndistinguishability
 public import CslibFrontier.Languages.Probabilistic.Sharing
-public import CslibFrontier.Probability.IID.Fintype
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
+import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -39,23 +41,98 @@ import Mathlib.Tactic.Ring
 
 Complements `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudging` with:
 
-1. **Decryption margin predicates and exact margin boundary breaks**: defines
-   `bfvThresholdMarginOK`, `bgvThresholdMarginOK`, and probabilistic decryption-error games
-   (`bfvThresholdDecodeErrorGame`, `bgvThresholdDecodeErrorGame`) with `< 1` tail-probability
-   correctness and exact boundary breaks (`bfvThreshold_halfStep_decrypt_ne_zero`,
-   `bgvThreshold_halfStep_decrypt_ne_zero`, `not_bfvThresholdDecodeError_succWithin`).
-2. **Word encodings, finite-control `(t, ε)` transfers, and asymptotic recovery**: lifts
-   statistical simulation and rank-1 `ModuleLWE` hardness into concrete `WithinDistinguisherControl`
-   bounds (`additive_controlWithin`, `multiAdditive_controlWithin`,
-   `corruptShareCt_controlWithin_of_moduleLWE`), recovering `ComputationallyIndistinguishable`.
+1. **Decryption error games and margin boundary breaks**: defines probabilistic 1-round threshold
+   decoding-error games (`bfvThresholdDecodeErrorGame`, `bgvThresholdDecodeErrorGame`) with `< 1`
+   tail-probability bounds and exact boundary breaks (`bfvThreshold_halfStep_decrypt_ne`,
+   `bgvThreshold_halfStep_decrypt_ne`, `succProbability_bfvThresholdDecodeErrorGame_shift_eq_one`).
+2. **Word encodings, asymptotic `DecisionModuleLWEWith` confidentiality, and finite-control
+   transfers**: proves `StatisticallyIndistinguishable` and `ComputationallyIndistinguishable` for
+   `Q`-ciphertext smudged transcripts, proves asymptotic single-ciphertext corrupt-share +
+   ciphertext confidentiality directly from `DecisionModuleLWEWith`
+   (`corruptShareCt_indistinguishable_of_moduleLWEWith`), and lifts rank-1 `ModuleLWE` hardness into
+   concrete `WithinDistinguisherControl` bounds (`corruptShareCt_controlWithin_of_moduleLWE`) with
+   asymptotic recovery (`corruptShareCt_indistinguishable_of_controlWithin`).
 3. **Concrete PPT word distinguishers and typed `advantage = 1` breaks**: constructs
    polynomial-time TM word distinguishers (`zeroSmudgingWordDistinguisher`,
-   `fullCorruptWordDistinguisher`) refuting every `< 1` `WithinDistinguisherControl` bound and
-   asymptotic indistinguishability under zero smudging
-   (`not_multiAdditive_controlWithin_zeroSmudging`) and full corruption
-   (`not_corruptShareCt_controlWithin_fullCorrupt`), alongside typed `PMF.map` coalition breaks
-   (`bfv_fullCorrupt_advantage_eq_one`, `bgv_fullCorrupt_advantage_eq_one`,
-   `bfv_authorizedCorrupt_advantage_eq_one`).
+   `fullCorruptWordDistinguisher`) refuting `ComputationallyIndistinguishable` and concrete bounds
+   satisfying `∀ B, PolynomiallyBounded B.profile → ∃ κ, ε κ B < 1` under zero smudging and full
+   corruption, alongside typed `PMF.map` coalition breaks (`bfv_fullCorrupt_advantage_eq_one`,
+   `bgv_fullCorrupt_advantage_eq_one`, `bfv_authorizedCorrupt_advantage_eq_one`).
+
+## Main definitions
+
+* `Cslib.Crypto.RLWE.ThresholdFHE.bfvThresholdDecodeErrorGame`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.bgvThresholdDecodeErrorGame`: 1-round threshold decryption
+  error games under random ciphertext noise and coalition smudging.
+* `Cslib.Crypto.RLWE.ThresholdFHE.encodeMultiAdditiveView`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditiveRealEnsemble`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditiveSimEnsemble`: word-encoded `Q`-ciphertext shared-key
+  additive threshold transcript ensembles.
+* `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCtLaw`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.replicatedCorruptShareCtLaw`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.encodeCorruptShareAndCt`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCtEnsemble`: additive/replicated corrupt-share and
+  rank-1 ciphertext distributions and word ensembles.
+* `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareShiftDistinguisher`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.zeroSmudgingWordDistinguisher`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.fullCorruptWordDistinguisher`: word-level reduction and PPT
+  break distinguishers.
+
+## Main results
+
+* `Cslib.Crypto.RLWE.ThresholdFHE.succProbability_bfvThresholdDecodeErrorGame_le`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.succProbability_bgvThresholdDecodeErrorGame_le`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.bfvThreshold_halfStep_decrypt_ne_zero`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.bgvThreshold_halfStep_decrypt_ne`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.succProbability_bfvThresholdDecodeErrorGame_shift_eq_one`: error
+  game tail bounds and exact margin-boundary breaks.
+* `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_controlWithin`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_statisticallyIndistinguishable`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_indistinguishable_of_negligible_smudging`:
+  information-theoretic concrete and asymptotic `Q`-ciphertext transcript simulation.
+* `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCtLaw_eq_prod`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.replicatedCorruptShareCtLaw_eq_prod`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.isPPT_corruptShareShiftDistinguisher`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCt_indistinguishable_of_moduleLWEWith`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCt_controlWithin_of_moduleLWE`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCt_indistinguishable_of_controlWithin`: asymptotic
+  `DecisionModuleLWEWith` and finite-control corrupt-share ciphertext confidentiality.
+* `Cslib.Crypto.RLWE.ThresholdFHE.not_multiAdditive_indistinguishable_zeroSmudging`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.not_multiAdditive_controlWithin_zeroSmudging`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.not_corruptShareCt_indistinguishable_fullCorrupt`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.not_corruptShareCt_controlWithin_fullCorrupt`: exact
+  zero-smudging and full-corruption breaks.
+
+## Scope
+
+The computational ciphertext confidentiality results
+(`corruptShareCt_indistinguishable_of_moduleLWEWith`, `corruptShareCt_controlWithin_of_moduleLWE`,
+and `corruptShareCt_indistinguishable_of_controlWithin`) are proved in the **standard model** for
+**single-ciphertext (one-time), fixed-two-message, symmetric-key, static-corruption, additive
+`n`-of-`n`** only; they do not model partial-decryption transcripts, public keys, or
+`multiAdditive_*`, `cts`, `S`, and `C` are static/non-adaptive and passive, `multiAdditiveSim` is a
+`noncomputable` ideal `PMF`, and `multiAdditive_controlWithin` is information-theoretic (it ignores
+`WithinDistinguisherControl`). Concrete finite-control wrappers, word-encoding bridges, and break
+distinguishers are original formalization infrastructure; primary paper PDFs were not locally
+inspected for internal theorem or section locators, and no `CslibFrontierResults/` entries are
+claimed.
+
+## References
+
+* [G. Asharov, A. Jain, A. López-Alt, E. Tromer, V. Vaikuntanathan, and D. Wichs, *Multiparty
+  Computation with Low Communication, Computation and Interaction via Threshold
+  FHE*][AsharovJainLopezAltTromerVaikuntanathanWichs2012], EUROCRYPT 2012.
+* [D. Boneh, R. Gennaro, S. Goldfeder, A. Jain, S. Kim, P. M. R. Rasmussen, and A. Sahai,
+  *Threshold Cryptosystems from Threshold Fully Homomorphic
+  Encryption*][BonehGennaroGoldfederJainKimRasmussenSahai2018], CRYPTO 2018.
+* [Z. Brakerski, C. Gentry, and V. Vaikuntanathan, *(Leveled) Fully Homomorphic Encryption without
+  Bootstrapping*][BrakerskiGentryVaikuntanathan2014], ITCS 2012 / ACM TOCT 2014.
+* [J. Fan and F. Vercauteren, *Somewhat Practical Fully Homomorphic
+  Encryption*][FanVercauteren2012], IACR ePrint 2012/144.
+* [V. Lyubashevsky, C. Peikert, and O. Regev, *On Ideal Lattices and Learning with Errors over
+  Rings*][LyubashevskyPeikertRegev2010], EUROCRYPT 2010.
+* [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Section 3.11 (concrete game-based security framework).
 -/
 
 public section
@@ -66,17 +143,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Probability Cslib.Probability.PMF Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
 
-/-! ### Section 2: Decryption Margin Predicates, Error Games (`< 1`), and `= 1` Boundary Breaks -/
-
-/-- Decidable noise-margin predicate for 1-round threshold BFV decryption over a coalition of size
-`cardS`: `2 * (t * (B_e + cardS * B_sm) + (q % t) * (t - 1)) < q`. -/
-abbrev bfvThresholdMarginOK (t q cardS B_e B_sm : ℕ) : Prop :=
-  2 * (t * (B_e + cardS * B_sm) + (q % t) * (t - 1)) < q
-
-/-- Decidable noise-margin predicate for 1-round threshold BGV decryption over a coalition of size
-`cardS` with lifted phase bound `B_v`: `2 * (B_v + cardS * t * B_sm) < q`. -/
-abbrev bgvThresholdMarginOK (t q cardS B_v B_sm : ℕ) : Prop :=
-  2 * (B_v + cardS * t * B_sm) < q
+/-! ### Section 1: Decryption Margin Error Games (`< 1`) and `= 1` Boundary Breaks -/
 
 /-- Probabilistic 1-round threshold BFV decoding-error game: draws ciphertext noise `e ← errLaw`
 and smudging polynomials `e_sm ← piFintype (polyUniformPMF d B_sm)` over coalition `S`, returning
@@ -137,13 +204,14 @@ private theorem succProbability_thresholdDecode_le_of_clean {d B_e B_sm : ℕ} {
   rw [PMF.toOuterMeasure_apply_singleton] at houter
   ennreal_to_nnreal [Game.succProbability] using houter
 
-/-- Tail-probability upper bound for `bfvThresholdDecodeErrorGame`: whenever `bfvThresholdMarginOK`
-holds and `Pr[‖e‖_∞ > B_e] ≤ δ_e`, decoding failure probability is at most `δ_e`. -/
+/-- Tail-probability upper bound for `bfvThresholdDecodeErrorGame`: whenever
+`2 * (t * (B_e + S.card * B_sm) + (q % t) * (t - 1)) < q` and `Pr[‖e‖_∞ > B_e] ≤ δ_e`, decoding
+failure probability is at most `δ_e`. -/
 theorem succProbability_bfvThresholdDecodeErrorGame_le {d t q B_e B_sm : ℕ} [NeZero t]
     {ι : Type*} [DecidableEq ι] (S : Finset ι) (s : Negacyclic (ZMod q) d)
     (s_share : ι → Negacyclic (ZMod q) d) (hs : ∑ i ∈ S, s_share i = s)
     (a : Negacyclic (ZMod q) d) (errLaw : PMF (Negacyclic ℤ d)) (m : Negacyclic (ZMod t) d)
-    (hmargin : bfvThresholdMarginOK t q S.card B_e B_sm)
+    (hmargin : 2 * (t * (B_e + S.card * B_sm) + (q % t) * (t - 1)) < q)
     {δ_e : ℝ≥0}
     (htail : errLaw.toOuterMeasure {e | ¬ ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ)} ≤ δ_e) :
     (bfvThresholdDecodeErrorGame S B_sm s s_share a errLaw m).succProbability ≤ δ_e := by
@@ -155,13 +223,13 @@ theorem succProbability_bfvThresholdDecodeErrorGame_le {d t q B_e B_sm : ℕ} [N
   simp [hdec]
 
 /-- Tail-probability upper bound for `bgvThresholdDecodeErrorGame`: whenever
-`bgvThresholdMarginOK t q S.card (t / 2 + t * B_e) B_sm` holds and `Pr[‖e‖_∞ > B_e] ≤ δ_e`,
-decoding failure probability is at most `δ_e`. -/
+`2 * ((t / 2 + t * B_e) + S.card * t * B_sm) < q` and `Pr[‖e‖_∞ > B_e] ≤ δ_e`, decoding
+failure probability is at most `δ_e`. -/
 theorem succProbability_bgvThresholdDecodeErrorGame_le {d t q B_e B_sm : ℕ} [NeZero t]
     {ι : Type*} [DecidableEq ι] (S : Finset ι) (s : Negacyclic (ZMod q) d)
     (s_share : ι → Negacyclic (ZMod q) d) (hs : ∑ i ∈ S, s_share i = s)
     (a : Negacyclic (ZMod q) d) (errLaw : PMF (Negacyclic ℤ d)) (m : Negacyclic (ZMod t) d)
-    (hmargin : bgvThresholdMarginOK t q S.card (t / 2 + t * B_e) B_sm)
+    (hmargin : 2 * ((t / 2 + t * B_e) + S.card * t * B_sm) < q)
     {δ_e : ℝ≥0}
     (htail : errLaw.toOuterMeasure {e | ¬ ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ)} ≤ δ_e) :
     (bgvThresholdDecodeErrorGame S B_sm s s_share a errLaw m).succProbability ≤ δ_e := by
@@ -185,9 +253,9 @@ theorem succProbability_bgvThresholdDecodeErrorGame_le {d t q B_e B_sm : ℕ} [N
     (fun i hi k => by simp only [hi, ↓reduceDIte]; exact hsm' ⟨i, hi⟩ k) hmargin
   simp [hdec]
 
-/-- Exact boundary sharpness of `bfvThresholdMarginOK`: at `q = 2 * t * (B_e + S.card * B_sm)`
-(`q % t = 0`, where the strict inequality becomes equality), worst-case noise `e = B_e` and
-smudging `e_sm = -B_sm` cause `bfvDecrypt` to fail on `m = 0`. -/
+/-- Exact boundary sharpness of the BFV threshold margin guard: at
+`q = 2 * t * (B_e + S.card * B_sm)` (`q % t = 0`, where the strict inequality becomes equality),
+worst-case noise `e = B_e` and smudging `e_sm = -B_sm` cause `bfvDecrypt` to fail on `m = 0`. -/
 theorem bfvThreshold_halfStep_decrypt_ne_zero {d t B_e B_sm : ℕ} [NeZero d]
     {ι : Type*} (S : Finset ι) (ht : 1 < t) (hM : 0 < B_e + S.card * B_sm)
     (s : Negacyclic (ZMod (2 * t * (B_e + S.card * B_sm))) d)
@@ -241,12 +309,12 @@ theorem bfvThreshold_halfStep_decrypt_ne_zero {d t B_e B_sm : ℕ} [NeZero d]
   rw [hdiv] at h0
   simp [ZMod.one_eq_zero_iff, ht.ne'] at h0
 
-/-- Exact boundary sharpness of `bgvThresholdMarginOK`: at `q = 2 * (B_v + S.card * t * B_sm)` with
-`¬ t ∣ q` (automatic when `1 < t` and `Nat.Coprime t q`), boundary phase `v = -B_v` and smudging
-`e_sm = +B_sm` cause `bgvDecrypt` to fail. -/
-theorem bgvThreshold_halfStep_decrypt_ne_zero {d t B_v B_sm : ℕ} [NeZero d]
-    {ι : Type*} (S : Finset ι) (hM : 0 < B_v + S.card * t * B_sm)
-    (hdvd : ¬ t ∣ 2 * (B_v + S.card * t * B_sm))
+/-- Exact boundary sharpness of the BGV threshold margin guard: at
+`q = 2 * (B_v + S.card * t * B_sm)` with `¬ t ∣ q` (automatic when `1 < t` and
+`Nat.Coprime t q`), boundary phase `v = -B_v` and smudging `e_sm = +B_sm` cause `bgvDecrypt` to
+fail (`bgvDecrypt ... ≠ castPoly v`). -/
+theorem bgvThreshold_halfStep_decrypt_ne {d t B_v B_sm : ℕ} [NeZero d]
+    {ι : Type*} (S : Finset ι) (hdvd : ¬ t ∣ 2 * (B_v + S.card * t * B_sm))
     (s : Negacyclic (ZMod (2 * (B_v + S.card * t * B_sm))) d)
     (s_share : ι → Negacyclic (ZMod (2 * (B_v + S.card * t * B_sm))) d)
     (hs : ∑ i ∈ S, s_share i = s)
@@ -258,6 +326,7 @@ theorem bgvThreshold_halfStep_decrypt_ne_zero {d t B_v B_sm : ℕ} [NeZero d]
     bgvDecrypt t S ct (fun i => bgvPartial t ct (s_share i) (e_sm i)) ≠ castPoly (q := t) v := by
   intro q v ct e_sm
   let M := B_v + S.card * t * B_sm
+  have hM : 0 < M := Nat.pos_of_ne_zero fun h => hdvd (by simp [M, h])
   have hq_pos : 0 < q := by positivity
   have : NeZero q := ⟨hq_pos.ne'⟩
   have hcomb : combine S ct (fun i => bgvPartial t ct (s_share i) (e_sm i)) =
@@ -301,13 +370,13 @@ theorem bgvThreshold_halfStep_decrypt_ne_zero {d t B_v B_sm : ℕ} [NeZero d]
 
 /-- Exact `= 1` threshold BFV decoding failure under single-step plaintext overflow
 `e_shift = Δ • (Negacyclic.ofCoeffs fun _ => 1)`: when `t ∣ q`, `1 < t`, `0 < d`, and
-`bfvThresholdMarginOK t q S.card 0 B_sm` holds, `bfvThresholdDecodeErrorGame` outputs failure with
-probability `1`. -/
+`2 * (t * (0 + S.card * B_sm) + (q % t) * (t - 1)) < q` holds, `bfvThresholdDecodeErrorGame`
+outputs failure with probability `1`. -/
 theorem succProbability_bfvThresholdDecodeErrorGame_shift_eq_one {d t q B_sm : ℕ}
     [NeZero d] {ι : Type*} [DecidableEq ι] (S : Finset ι) (ht : 1 < t) (htq : t ∣ q)
     (s : Negacyclic (ZMod q) d) (s_share : ι → Negacyclic (ZMod q) d)
     (hs : ∑ i ∈ S, s_share i = s) (a : Negacyclic (ZMod q) d) (m : Negacyclic (ZMod t) d)
-    (hmargin : bfvThresholdMarginOK t q S.card 0 B_sm) :
+    (hmargin : 2 * (t * (0 + S.card * B_sm) + (q % t) * (t - 1)) < q) :
     let e_shift : Negacyclic ℤ d := (BFV.delta q t : ℤ) • Negacyclic.ofCoeffs fun _ => (1 : ℤ)
     (bfvThresholdDecodeErrorGame S B_sm s s_share a (PMF.pure e_shift) m).succProbability = 1 := by
   have : NeZero t := ⟨by omega⟩
@@ -363,34 +432,17 @@ theorem succProbability_bfvThresholdDecodeErrorGame_shift_eq_one {d t q B_sm : �
   rw [hfail]
   simp [Game.succProbability]
 
-/-- No `Game.SuccWithin` bound strictly below `1` can hold for `bfvThresholdDecodeErrorGame` under
-a single-step plaintext overflow `e_shift = Δ • (Negacyclic.ofCoeffs fun _ => 1)`. -/
-theorem not_bfvThresholdDecodeError_succWithin {d t q B_sm : ℕ} [NeZero d]
-    {ι : Type*} [DecidableEq ι] (S : Finset ι) (ht : 1 < t) (htq : t ∣ q)
-    (s : Negacyclic (ZMod q) d) (s_share : ι → Negacyclic (ZMod q) d)
-    (hs : ∑ i ∈ S, s_share i = s) (a : Negacyclic (ZMod q) d) (m : Negacyclic (ZMod t) d)
-    (hmargin : bfvThresholdMarginOK t q S.card 0 B_sm) {ε : ℝ≥0} (hε : ε < 1) :
-    let e_shift : Negacyclic ℤ d := (BFV.delta q t : ℤ) • Negacyclic.ofCoeffs fun _ => (1 : ℤ)
-    ¬ Game.SuccWithin
-      (fun (_ : Unit) (_ : ℕ) =>
-        bfvThresholdDecodeErrorGame S B_sm s s_share a (PMF.pure e_shift) m)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := by
-  intro e_shift
-  refine Game.SuccWithin.not_of_lt 0 () () trivial ?_
-  rw [succProbability_bfvThresholdDecodeErrorGame_shift_eq_one S ht htq s s_share hs a m hmargin]
-  exact hε
-
-/-! ### Section 3: Canonical Word Encodings, Finite-Control `(t, ε)` Transfers, and Recovery -/
+/-! ### Section 2: Canonical Word Encodings, Finite-Control Transfers, and Asymptotic Security -/
 
 /-- Canonical flat residue index equivalence `Fin (C.card * d) ≃ C × Fin d` ordered by
 `C.orderIsoOfFin rfl`. -/
-@[expose] def coalitionResidueEquiv {n d : ℕ} (C : Finset (Fin n)) :
+def coalitionResidueEquiv {n d : ℕ} (C : Finset (Fin n)) :
     Fin (C.card * d) ≃ C × Fin d :=
   finProdFinEquiv.symm.trans (Equiv.prodCongr (C.orderIsoOfFin rfl).toEquiv (Equiv.refl (Fin d)))
 
 /-- Flat residue-vector equivalence identifying `((i : C) → Negacyclic (ZMod q) d)` with
 `Fin (C.card * d) → ZMod q`. -/
-@[expose] def coalitionSharesEquiv {n d q : ℕ} (C : Finset (Fin n)) :
+def coalitionSharesEquiv {n d q : ℕ} (C : Finset (Fin n)) :
     ((i : C) → Negacyclic (ZMod q) d) ≃ (Fin (C.card * d) → ZMod q) where
   toFun sh idx := (sh (coalitionResidueEquiv C idx).1).coeffs (coalitionResidueEquiv C idx).2
   invFun v i := Negacyclic.ofCoeffs fun k => v ((coalitionResidueEquiv C).symm (i, k))
@@ -416,22 +468,6 @@ theorem encCoalitionResidues_injective {n d q : ℕ} [NeZero q] (C : Finset (Fin
   exact (coalitionSharesEquiv C).injective (funext fun idx =>
     ZMod.val_injective q (congrFun hfn idx))
 
-/-- Canonical word encoding of `AdditiveView d q C` via
-`encProd (encList encNat) (encList encNat)` as flat residue lists
-`(corruptShares, honestPartials)`. -/
-@[expose] def encodeAdditiveView {d q n : ℕ} (C : Finset (Fin n)) (v : AdditiveView d q C) :
-    List Bool :=
-  encProd (encList encNat) (encList encNat)
-    (encCoalitionResidues C v.1, encCoalitionResidues (Finset.univ \ C) v.2)
-
-/-- `encodeAdditiveView C` is injective whenever `q ≠ 0`. -/
-theorem encodeAdditiveView_injective {d q n : ℕ} [NeZero q] (C : Finset (Fin n)) :
-    Function.Injective (encodeAdditiveView (d := d) (q := q) C) := by
-  intro v₁ v₂ h
-  have hp := (encProd (encList encNat) (encList encNat)).injective h
-  exact Prod.ext (encCoalitionResidues_injective C (congrArg Prod.fst hp))
-    (encCoalitionResidues_injective (Finset.univ \ C) (congrArg Prod.snd hp))
-
 /-- Canonical word encoding of `MultiAdditiveView d q Q C` as corrupt share residues paired with
 the list of `Q` honest partial-decryption residue lists. -/
 @[expose] def encodeMultiAdditiveView {d q n Q : ℕ} (C : Finset (Fin n))
@@ -448,22 +484,6 @@ theorem encodeMultiAdditiveView_injective {d q n Q : ℕ} [NeZero q] (C : Finset
   refine Prod.ext (encCoalitionResidues_injective C (congrArg Prod.fst hp)) (funext fun k => ?_)
   exact encCoalitionResidues_injective (Finset.univ \ C)
     (congrFun (List.ofFn_injective (congrArg Prod.snd hp)) k)
-
-/-- Encoded word ensemble for real single-ciphertext additive `n`-of-`n` threshold decryption. -/
-@[expose] noncomputable def additiveRealEnsemble (d q n B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (ct : (κ : ℕ) → Ciphertext (d κ) (q κ)) (C : (κ : ℕ) → Finset (Fin (n κ))) (κ : ℕ) :
-    PMF (List Bool) :=
-  (additiveReal (scale κ) (B_sm κ) (s κ) (ct κ) (C κ)).map (encodeAdditiveView (C κ))
-
-/-- Encoded word ensemble for simulated single-ciphertext additive `n`-of-`n` threshold
-decryption. -/
-@[expose] noncomputable def additiveSimEnsemble (d q n B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (scale : ℕ → ℤ) (ct : (κ : ℕ) → Ciphertext (d κ) (q κ))
-    (target_pub : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ) (κ : ℕ) :
-    PMF (List Bool) :=
-  (additiveSim (scale κ) (B_sm κ) (ct κ) (target_pub κ) (C κ) (hC κ)).map (encodeAdditiveView (C κ))
 
 /-- Encoded word ensemble for real `Q`-ciphertext shared-key additive `n`-of-`n` threshold
 decryption. -/
@@ -482,46 +502,10 @@ decryption. -/
   (multiAdditiveSim (scale κ) (B_sm κ) (cts κ) (targets κ) (C κ) (hC κ)).map
     (encodeMultiAdditiveView (C κ))
 
-/-- Unconditional finite-control (`WithinDistinguisherControl`) simulation bound for
-single-ciphertext additive threshold decryption word ensembles. -/
-theorem additive_controlWithin (d q n B_e B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (ct : (κ : ℕ) → Ciphertext (d κ) (q κ))
-    (target_pub : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (e : (κ : ℕ) → Negacyclic ℤ (d κ))
-    (hphase : ∀ κ, (ct κ).phase (s κ) = target_pub κ + castPoly (scale κ • e κ))
-    (he : ∀ κ, ∀ k : Fin (d κ), |(e κ).coeffs k| ≤ (B_e κ : ℤ))
-    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ) :
-    Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (additiveRealEnsemble d q n B_sm scale s ct C κ) (W κ))
-      (fun W κ => distinguishingGame
-        (additiveSimEnsemble d q n B_sm scale ct target_pub C hC κ) (W κ))
-      WithinDistinguisherControl (fun κ _ => smudgingError (d κ) (B_e κ) (B_sm κ)) := by
-  intro κ _ W _
-  exact Game.advantage_bind_le_of_closeTo
-    ((additive_closeTo (scale κ) (s κ) (ct κ) (target_pub κ) (e κ) (hphase κ) (he κ)
-      (C κ) (hC κ)).map (encodeAdditiveView (C κ))) _
-
-/-- Asymptotic recovery: negligible smudging error yields `ComputationallyIndistinguishable`
-between real and simulated additive threshold decryption transcripts. -/
-theorem additive_indistinguishable_of_negligible_smudging (d q n B_e B_sm : ℕ → ℕ)
-    [∀ κ, NeZero (q κ)] (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (ct : (κ : ℕ) → Ciphertext (d κ) (q κ))
-    (target_pub : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (e : (κ : ℕ) → Negacyclic ℤ (d κ))
-    (hphase : ∀ κ, (ct κ).phase (s κ) = target_pub κ + castPoly (scale κ • e κ))
-    (he : ∀ κ, ∀ k : Fin (d κ), |(e κ).coeffs k| ≤ (B_e κ : ℤ))
-    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ)
-    (hneg : Negligible fun κ => smudgingError (d κ) (B_e κ) (B_sm κ)) :
-    ComputationallyIndistinguishable
-      (additiveRealEnsemble d q n B_sm scale s ct C)
-      (additiveSimEnsemble d q n B_sm scale ct target_pub C hC) :=
-  indistinguishable_of_controlWithin
-    (additive_controlWithin d q n B_e B_sm scale s ct target_pub e hphase he C hC)
-    (fun _ _ => hneg)
-
-/-- Unconditional finite-control (`WithinDistinguisherControl`) simulation bound for
-`Q`-ciphertext shared-key additive threshold decryption word ensembles. -/
+/-- Information-theoretic finite-control (`WithinDistinguisherControl`) simulation bound for
+`Q`-ciphertext shared-key additive threshold decryption word ensembles (static/non-adaptive passive
+`cts`, `C`, with `noncomputable` ideal simulator `multiAdditiveSim`; holds unconditionally across
+all distinguishers regardless of `WithinDistinguisherControl`). -/
 theorem multiAdditive_controlWithin (d q n Q B_e B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext (d κ) (q κ))
@@ -542,8 +526,30 @@ theorem multiAdditive_controlWithin (d q n Q B_e B_sm : ℕ → ℕ) [∀ κ, Ne
     ((multiAdditive_closeTo (scale κ) (s κ) (cts κ) (targets κ) (errs κ) (hphase κ) (he κ)
       (C κ) (hC κ)).map (encodeMultiAdditiveView (C κ))) _
 
-/-- Asymptotic recovery for `Q`-ciphertext shared-key additive threshold decryption: polynomially
-bounded query count `Q` and negligible smudging error yield `ComputationallyIndistinguishable`. -/
+/-- Asymptotic statistical indistinguishability for `Q`-ciphertext shared-key additive threshold
+decryption: polynomially bounded query count `Q` and negligible smudging error yield
+`StatisticallyIndistinguishable`. -/
+theorem multiAdditive_statisticallyIndistinguishable
+    (d q n Q B_e B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
+    (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext (d κ) (q κ))
+    (targets : (κ : ℕ) → Fin (Q κ) → Negacyclic (ZMod (q κ)) (d κ))
+    (errs : (κ : ℕ) → Fin (Q κ) → Negacyclic ℤ (d κ))
+    (hphase : ∀ κ (k : Fin (Q κ)),
+      (cts κ k).phase (s κ) = targets κ k + castPoly (scale κ • errs κ k))
+    (he : ∀ κ (k : Fin (Q κ)) (j : Fin (d κ)), |(errs κ k).coeffs j| ≤ (B_e κ : ℤ))
+    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ)
+    (hQ : PolynomiallyBounded Q)
+    (hneg : Negligible fun κ => smudgingError (d κ) (B_e κ) (B_sm κ)) :
+    StatisticallyIndistinguishable
+      (multiAdditiveRealEnsemble d q n Q B_sm scale s cts C)
+      (multiAdditiveSimEnsemble d q n Q B_sm scale cts targets C hC) :=
+  ⟨fun κ => (Q κ : ℝ≥0) * smudgingError (d κ) (B_e κ) (B_sm κ), by negligible, fun κ =>
+    (multiAdditive_closeTo (scale κ) (s κ) (cts κ) (targets κ) (errs κ) (hphase κ) (he κ)
+      (C κ) (hC κ)).map (encodeMultiAdditiveView (C κ))⟩
+
+/-- Asymptotic computational indistinguishability for `Q`-ciphertext shared-key additive threshold
+decryption, obtained from `multiAdditive_statisticallyIndistinguishable`. -/
 theorem multiAdditive_indistinguishable_of_negligible_smudging (d q n Q B_e B_sm : ℕ → ℕ)
     [∀ κ, NeZero (q κ)] (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext (d κ) (q κ))
@@ -558,11 +564,10 @@ theorem multiAdditive_indistinguishable_of_negligible_smudging (d q n Q B_e B_sm
     ComputationallyIndistinguishable
       (multiAdditiveRealEnsemble d q n Q B_sm scale s cts C)
       (multiAdditiveSimEnsemble d q n Q B_sm scale cts targets C hC) :=
-  indistinguishable_of_controlWithin
-    (multiAdditive_controlWithin d q n Q B_e B_sm scale s cts targets errs hphase he C hC)
-    (fun _ _ => by negligible)
+  (multiAdditive_statisticallyIndistinguishable d q n Q B_e B_sm scale s cts
+    targets errs hphase he C hC hQ hneg).computationallyIndistinguishable
 
-/-! #### Corrupt-Share Ciphertext Confidentiality: Exact Independence & Finite-Control MLWE -/
+/-! #### Corrupt-Share Ciphertext Confidentiality: Exact Independence & MLWE -/
 
 /-- Joint distribution of additive `n`-of-`n` corrupt shares `(s_i)_{i ∈ C}` paired with a rank-1
 RLWE ciphertext encrypting modular plaintext `m_q` under secret `s`. -/
@@ -578,18 +583,19 @@ RLWE ciphertext encrypting modular plaintext `m_q` under secret `s`. -/
 
 /-- Joint distribution of replicated-SS corrupt shares `(share_i)_{i ∈ C}` paired with a rank-1
 RLWE ciphertext encrypting modular plaintext `m_q` under secret `s`. -/
-@[expose] noncomputable def replicatedCorruptShareCtLaw {Party : Type} [Fintype Party]
+@[expose] noncomputable def replicatedCorruptShareCtLaw {Party : Type*} [Fintype Party]
     [DecidableEq Party] {d q : ℕ} [NeZero q]
     (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
     (secretLaw errorLaw : PMF (Negacyclic (ZMod q) d))
     (m_q : Negacyclic (ZMod q) d) (C : Finset Party) :
-    PMF (((i : C) → ReplicatedShare A (Negacyclic (ZMod q) d) i.val) × Ciphertext d q) := do
-  let s ← secretLaw
-  let r ← PMF.uniformOfFintype (ReplicatedKey A (Negacyclic (ZMod q) d))
-  let a ← PMF.uniformOfFintype (Negacyclic (ZMod q) d)
-  let e ← errorLaw
-  return (fun i : C => (replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val,
-    ⟨a, a * s + e + m_q⟩)
+    PMF (((i : C) → ReplicatedShare A (Negacyclic (ZMod q) d) i.val) × Ciphertext d q) :=
+  secretLaw.bind fun s =>
+    (PMF.uniformOfFintype (ReplicatedKey A (Negacyclic (ZMod q) d))).bind fun r =>
+      (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind fun a =>
+        errorLaw.bind fun e =>
+          PMF.pure (fun i : C =>
+            (replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val,
+            ⟨a, a * s + e + m_q⟩)
 
 /-- Exact statistical independence of proper additive corrupt shares from the RLWE ciphertext:
 for `C ≠ Finset.univ`, `corruptShareCtLaw` factors as uniform corrupt shares times `shiftCtLaw`. -/
@@ -618,7 +624,7 @@ theorem corruptShareCtLaw_eq_prod {d q n : ℕ} [NeZero q]
 /-- Exact statistical independence of unauthorized replicated-SS corrupt shares from the RLWE
 ciphertext: for `¬ A.authorized C`, `replicatedCorruptShareCtLaw` factors as the secret-independent
 corrupt-view law times `shiftCtLaw`. -/
-theorem replicatedCorruptShareCtLaw_eq_prod {Party : Type} [Fintype Party] [DecidableEq Party]
+theorem replicatedCorruptShareCtLaw_eq_prod {Party : Type*} [Fintype Party] [DecidableEq Party]
     {d q : ℕ} [NeZero q]
     (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
     (secretLaw errorLaw : PMF (Negacyclic (ZMod q) d))
@@ -662,74 +668,6 @@ theorem replicatedCorruptShareCtLaw_eq_prod {Party : Type} [Fintype Party] [Deci
   simp_rw [hsub]
   pmf_swap
 
-/-- Typed single-parameter advantage bound for additive threshold ciphertext confidentiality
-against any proper corrupt coalition `C ≠ Finset.univ` and arbitrary `secretLaw`, reducing to two
-rank-1 `ModuleLWE` calls via an inline `ProbComp.uniform` distinguisher reduction (analogous to
-`shiftCt_oneTime_advantage_le`; see `corruptShareCt_controlWithin_of_moduleLWE` for the certified
-word-level transfer). -/
-theorem corruptShareCt_oneTime_advantage_le {d q n : ℕ} [NeZero q]
-    (secretLaw errorLaw : PMF (Fin 1 → Fin d → ZMod q))
-    (m₀ m₁ : Negacyclic (ZMod q) d) (C : Finset (Fin n)) (hC : C ≠ Finset.univ)
-    (D : (((i : C) → Negacyclic (ZMod q) d) × Ciphertext d q) → ProbComp Bool) :
-    let D_red : Ciphertext d q → ProbComp Bool := fun ct => do
-      let s_C ← ProbComp.uniform ((i : C) → Negacyclic (ZMod q) d)
-      D (s_C, ct)
-    Game.advantage
-        ((corruptShareCtLaw (polyLaw secretLaw) (polyLaw errorLaw) m₀ C).bind fun p =>
-          ProbComp.eval (D p))
-        ((corruptShareCtLaw (polyLaw secretLaw) (polyLaw errorLaw) m₁ C).bind fun p =>
-          ProbComp.eval (D p)) ≤
-      ModuleLWE.advantage secretLaw errorLaw (fun A b =>
-        D_red (shiftCt m₀ (pairToCtEquiv d q (A, b)))) +
-      ModuleLWE.advantage secretLaw errorLaw (fun A b =>
-        D_red (shiftCt m₁ (pairToCtEquiv d q (A, b)))) := by
-  intro D_red
-  have hlaw (m_q : Negacyclic (ZMod q) d) :
-      (corruptShareCtLaw (polyLaw secretLaw) (polyLaw errorLaw) m_q C).bind
-          (fun p => ProbComp.eval (D p)) =
-        (shiftCtLaw (polyLaw secretLaw) (polyLaw errorLaw) m_q).bind
-          (fun ct => ProbComp.eval (D_red ct)) := by
-    rw [corruptShareCtLaw_eq_prod _ _ m_q C hC]
-    simp only [D_red, pmf_norm, ProbComp.eval_uniform]
-    pmf_swap
-  rw [hlaw m₀, hlaw m₁]
-  exact shiftCt_oneTime_advantage_le secretLaw errorLaw m₀ m₁ D_red
-
-/-- Typed single-parameter advantage bound for replicated-SS threshold ciphertext confidentiality
-against any unauthorized coalition `¬ A.authorized C` and arbitrary `secretLaw`, reducing to two
-rank-1 `ModuleLWE` calls via an inline `ProbComp.uniform` distinguisher reduction (analogous to
-`shiftCt_oneTime_advantage_le`). -/
-theorem replicatedCorruptShareCt_oneTime_advantage_le {Party : Type} [Fintype Party]
-    [DecidableEq Party] {d q : ℕ} [NeZero q]
-    (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
-    (secretLaw errorLaw : PMF (Fin 1 → Fin d → ZMod q))
-    (m₀ m₁ : Negacyclic (ZMod q) d) (C : Finset Party) (hC : ¬ A.authorized C)
-    (D : (((i : C) → ReplicatedShare A (Negacyclic (ZMod q) d) i.val) × Ciphertext d q) →
-      ProbComp Bool) :
-    let D_red : Ciphertext d q → ProbComp Bool := fun ct => do
-      let vis ← ProbComp.uniform ((T : visibleShares A C) → Negacyclic (ZMod q) d)
-      D (replicateView A C vis, ct)
-    Game.advantage
-        ((replicatedCorruptShareCtLaw A hempty (polyLaw secretLaw) (polyLaw errorLaw) m₀ C).bind
-          fun p => ProbComp.eval (D p))
-        ((replicatedCorruptShareCtLaw A hempty (polyLaw secretLaw) (polyLaw errorLaw) m₁ C).bind
-          fun p => ProbComp.eval (D p)) ≤
-      ModuleLWE.advantage secretLaw errorLaw (fun A_mat b =>
-        D_red (shiftCt m₀ (pairToCtEquiv d q (A_mat, b)))) +
-      ModuleLWE.advantage secretLaw errorLaw (fun A_mat b =>
-        D_red (shiftCt m₁ (pairToCtEquiv d q (A_mat, b)))) := by
-  intro D_red
-  have hlaw (m_q : Negacyclic (ZMod q) d) :
-      (replicatedCorruptShareCtLaw A hempty (polyLaw secretLaw) (polyLaw errorLaw) m_q C).bind
-          (fun p => ProbComp.eval (D p)) =
-        (shiftCtLaw (polyLaw secretLaw) (polyLaw errorLaw) m_q).bind
-          (fun ct => ProbComp.eval (D_red ct)) := by
-    rw [replicatedCorruptShareCtLaw_eq_prod A hempty _ _ m_q C hC]
-    simp only [D_red, pmf_norm, ProbComp.eval_uniform]
-    pmf_swap
-  rw [hlaw m₀, hlaw m₁]
-  exact shiftCt_oneTime_advantage_le secretLaw errorLaw m₀ m₁ D_red
-
 /-- Canonical word encoding of `(corruptShares, ct)` pairing `encCoalitionResidues C s_C` with
 `encodeCiphertext ct`. -/
 @[expose] def encodeCorruptShareAndCt {d q n : ℕ} (C : Finset (Fin n))
@@ -755,69 +693,42 @@ theorem encodeCorruptShareAndCt_injective {d q n : ℕ} [NeZero q] (C : Finset (
   (corruptShareCtLaw (polyLaw (secret κ)) (polyLaw (error κ)) (m_q κ) (C κ)).map fun p =>
     encodeCorruptShareAndCt (C κ) p.1 p.2
 
-/-- Finite-precision PPT residue-list sampler drawing `count` independent residues modulo `q` via
-`ProbComp.sampleModNat (q.size + prec) q`. -/
-@[expose] noncomputable def sampleApproxResidues (count q prec : ℕ) : ProbComp (List ℕ) :=
-  OracleComp.replicate count (ProbComp.sampleModNat (q.size + prec) q)
+private noncomputable def approxResidues (count q prec : ℕ) : ProbComp (List ℕ) :=
+  OracleComp.replicate count (ProbComp.sampleModNat (prec + count + q.size) q)
 
-/-- `sampleApproxResidues` is uniformly strict PPT whenever `count`, `prec` (in unary) and `q`
-(in binary) are polynomial-time computable. -/
-theorem isPPTOn_sampleApproxResidues {count q prec : ℕ → ℕ}
+private theorem isPPTOn_approxResidues {count q prec : ℕ → ℕ}
     (hcount : ComputableInPolyTime count encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hprec : ComputableInPolyTime prec encUnary encUnary) :
     IsPPTOn encUnary (encList encNat)
-      (fun κ => sampleApproxResidues (count κ) (q κ) (prec κ)) := by
-  have hqsize : ComputableInPolyTime (fun κ => (q κ).size) encUnary encUnary := by
-    simpa only [Function.comp_def, Encoding.encNat_apply, Nat.size_eq_bits_len] using
-      ComputableInPolyTime.length_bits.comp hq.encoding_comp
-  have hwidth : ComputableInPolyTime (fun κ => (q κ).size + prec κ) encUnary encUnary := by
+      (fun κ => approxResidues (count κ) (q κ) (prec κ)) := by
+  have hwidth :
+      ComputableInPolyTime (fun κ => prec κ + count κ + (q κ).size) encUnary encUnary := by
     polytime
   exact (isPPTOn_sampleModNat hwidth hq).replicate hcount
 
-/-- Statistical distance between `count` exact uniform `ZMod q` residues and
-`sampleApproxResidues count q prec` is at most `count * (1 / 2) ^ prec`. -/
-theorem closeTo_uniformResidues_sampleApprox (count q prec : ℕ) [NeZero q] :
+private theorem closeTo_uniformResidues_approxResidues (count q prec : ℕ) [NeZero q] :
     CloseTo
       ((PMF.uniformOfFintype (Fin count → ZMod q)).map fun v => List.ofFn fun i => (v i).val)
-      (ProbComp.eval (sampleApproxResidues count q prec))
-      (((count : ℝ≥0) * (1 / 2 : ℝ≥0) ^ prec : ℝ≥0) : ℝ≥0∞) := by
-  have hcoord : CloseTo ((PMF.uniformOfFintype (ZMod q)).map ZMod.val)
-      (ProbComp.eval (ProbComp.sampleModNat (q.size + prec) q)) ((1 : ℝ≥0∞) / 2 ^ prec) := by
-    have hcast : (ProbComp.eval (ProbComp.sampleModNat (q.size + prec) q)).map
-        (fun r : ℕ => (r : ZMod q).val) =
-        ProbComp.eval (ProbComp.sampleModNat (q.size + prec) q) := by
-      rw [← ProbComp.eval_map]
-      congr 1
-      simp only [ProbComp.sampleModNat, Functor.map_map, ZMod.val_natCast, Nat.mod_mod]
-    simpa only [PMF.map_comp, Function.comp_def, hcast] using
-      (closeTo_uniform_sampleModNat_residue q prec).map ZMod.val
-  have h1 := CloseTo.piFin (k := count) fun _ => hcoord
-  have hunif : (PMF.piFin fun _ : Fin count => (PMF.uniformOfFintype (ZMod q)).map ZMod.val) =
-      (PMF.uniformOfFintype (Fin count → ZMod q)).map fun v i => (v i).val := by
-    rw [← ProbComp.eval_uniform (ZMod q)]
-    simp_rw [← ProbComp.eval_map]
-    rw [← ProbComp.eval_pi_eq_piFin, ProbComp.eval_pi_map,
-      ProbComp.eval_pi_uniform (m := count) (α := fun _ => ZMod q)]
-  rw [hunif, ← ProbComp.eval_pi_eq_piFin, ← OracleComp.replicateFin_eq_pi] at h1
-  have h2 := h1.map (List.ofFn : (Fin count → ℕ) → List ℕ)
-  rw [PMF.map_comp, ← ProbComp.eval_map, OracleComp.map_ofFn_replicateFin] at h2
-  refine h2.mono (le_of_eq ?_)
-  rw [ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_pow,
-    ENNReal.coe_div two_ne_zero, ENNReal.coe_one, ENNReal.coe_ofNat, one_div, one_div,
-    ENNReal.inv_pow]
+      (ProbComp.eval (approxResidues count q prec))
+      (((1 / 2 : ℝ≥0) ^ prec : ℝ≥0) : ℝ≥0∞) := by
+  refine (ProbComp.closeTo_replicate_sampleModNat_add_size count prec q).mono (le_of_eq ?_)
+  rw [ENNReal.coe_pow, ENNReal.coe_div two_ne_zero, ENNReal.coe_one, ENNReal.coe_ofNat, one_div,
+    one_div, ENNReal.inv_pow]
 
 /-- Word-level `Distinguisher` reduction sampling approximate corrupt-share residues via
-`sampleApproxResidues`, shifting the RLWE sample word by `mCoeffs κ`, and invoking `W κ`. -/
-@[expose] noncomputable def corruptShareShiftDistinguisher (count q prec : ℕ → ℕ)
+`ProbComp.sampleModNat`, shifting the RLWE sample word by `mCoeffs κ`, and invoking `W κ`. -/
+noncomputable def corruptShareShiftDistinguisher (count q prec : ℕ → ℕ)
     (mCoeffs : ℕ → List ℕ) (W : Distinguisher) : Distinguisher :=
   fun κ sampleWord => do
-    let res ← sampleApproxResidues (count κ) (q κ) (prec κ)
+    let res ← approxResidues (count κ) (q κ) (prec κ)
     W κ (encProd (encList encNat) encBits (res, shiftWord (q κ) (mCoeffs κ) sampleWord))
 
-/-- Explicit finite-control overhead transfer for `corruptShareShiftDistinguisher`: fixed
-`(kGlue, sGlue, c, d)` independent of `B`, `W`, and `κ` lift `WithinDistinguisherControl κ B W`
-via `ControlTime.exists_withinControlProfile_samplePrepare`. -/
+/-- Finite-control overhead transfer for `corruptShareShiftDistinguisher`: there exist constants
+`(kGlue, sGlue, c, d)` (fixed once for `count, q, prec, mCoeffs`, independent of `B`, `W`, `κ`)
+that lift `WithinDistinguisherControl κ B W` via
+`ControlTime.exists_withinControlProfile_samplePrepare` (the profile constructor shape is explicit;
+the numerical constants `(kGlue, sGlue, c, d)` are existentially quantified). -/
 theorem exists_withinDistinguisherControl_corruptShareShift {count q prec : ℕ → ℕ}
     {mCoeffs : ℕ → List ℕ}
     (hcount : ComputableInPolyTime count encUnary encUnary)
@@ -831,8 +742,8 @@ theorem exists_withinDistinguisherControl_corruptShareShift {count q prec : ℕ 
           (ControlTime.samplePrepareControlProfile kGlue sGlue c d B)
           (corruptShareShiftDistinguisher count q prec mCoeffs W) := by
   have hs : IsPPTOn (encProd encUnary encBits) (encList encNat)
-      (fun x => sampleApproxResidues (count x.1) (q x.1) (prec x.1)) :=
-    (isPPTOn_sampleApproxResidues hcount hq hprec).preprocess (by polytime)
+      (fun x => approxResidues (count x.1) (q x.1) (prec x.1)) :=
+    (isPPTOn_approxResidues hcount hq hprec).preprocess (by polytime)
   have hsh := computableInPolyTime_shiftWord hq hm
   have hprep : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List ℕ =>
@@ -844,18 +755,35 @@ theorem exists_withinDistinguisherControl_corruptShareShift {count q prec : ℕ 
     ControlTime.exists_withinControlProfile_samplePrepare hs hprep
   exact ⟨k, s, c, d, hc, hd, fun κ B W hW => hwrap κ B (fun x => W x.1 x.2) hW⟩
 
+/-- `corruptShareShiftDistinguisher count q prec mCoeffs W` is uniform strict PPT whenever `W`
+is uniform strict PPT and `count, q, prec, mCoeffs` are polynomial-time computable. -/
+theorem isPPT_corruptShareShiftDistinguisher {count q prec : ℕ → ℕ}
+    {mCoeffs : ℕ → List ℕ}
+    (hcount : ComputableInPolyTime count encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hprec : ComputableInPolyTime prec encUnary encUnary)
+    (hm : ComputableInPolyTime mCoeffs encUnary (encList encNat))
+    {W : Distinguisher} (hW : IsPPT encBool W) :
+    IsPPT encBool (corruptShareShiftDistinguisher count q prec mCoeffs W) := by
+  obtain ⟨k, s, c, d, _, _, hctrl⟩ :=
+    exists_withinDistinguisherControl_corruptShareShift hcount hq hprec hm
+  obtain ⟨B, hB, hBW⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hW
+  exact ControlTime.isPPTOn_of_withinControlProfile
+    (ControlTime.polynomiallyBounded_samplePrepareSteps hB) (hctrl 0 B W (hBW 0))
+
 private theorem corruptShareCt_real_vs_uniform_hop {d q n prec : ℕ} [NeZero q]
     (secret error : PMF (Fin 1 → Fin d → ZMod q))
     (m_q : Negacyclic (ZMod q) d) (C : Finset (Fin n)) (hC : C ≠ Finset.univ)
-    (W : List Bool → ProbComp Bool) :
+    (W : List Bool → ProbComp Bool)
+    (W_red : List Bool → ProbComp Bool)
+    (hWred : W_red = fun sampleWord => do
+      let res ← approxResidues (C.card * d) q prec
+      W (encProd (encList encNat) encBits (res, shiftWord q (coeffResidues m_q) sampleWord))) :
     let Pair := Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q)
     let approxView : PMF (List Bool) :=
-      (ProbComp.eval (sampleApproxResidues (C.card * d) q prec)).bind fun res =>
+      (ProbComp.eval (approxResidues (C.card * d) q prec)).bind fun res =>
         (PMF.uniformOfFintype Pair).map fun p =>
           encProd (encList encNat) encBits (res, ModuleLWE.encodeSample p)
-    let W_red : List Bool → ProbComp Bool := fun sampleWord => do
-      let res ← sampleApproxResidues (C.card * d) q prec
-      W (encProd (encList encNat) encBits (res, shiftWord q (coeffResidues m_q) sampleWord))
     Game.advantage
         (distinguishingGame
           ((corruptShareCtLaw (polyLaw secret) (polyLaw error) m_q C).map fun p =>
@@ -864,10 +792,10 @@ private theorem corruptShareCt_real_vs_uniform_hop {d q n prec : ℕ} [NeZero q]
       Game.advantage
         (distinguishingGame ((ModuleLWE.sampleLaw secret error).map ModuleLWE.encodeSample) W_red)
         (distinguishingGame ((PMF.uniformOfFintype Pair).map ModuleLWE.encodeSample) W_red) +
-      ((C.card * d : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ prec := by
-  intro Pair approxView W_red
+      (1 / 2 : ℝ≥0) ^ prec := by
+  intro Pair approxView
   let approxReal : PMF (List Bool) :=
-    (ProbComp.eval (sampleApproxResidues (C.card * d) q prec)).bind fun res =>
+    (ProbComp.eval (approxResidues (C.card * d) q prec)).bind fun res =>
       (shiftCtLaw (polyLaw secret) (polyLaw error) m_q).map fun ct =>
         encProd (encList encNat) encBits (res, encodeCiphertext ct)
   have hreal_eq :
@@ -884,13 +812,14 @@ private theorem corruptShareCt_real_vs_uniform_hop {d q n prec : ℕ} [NeZero q]
         ((corruptShareCtLaw (polyLaw secret) (polyLaw error) m_q C).map fun p =>
           encodeCorruptShareAndCt C p.1 p.2) W)
       (distinguishingGame approxReal W) ≤
-      ((C.card * d : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ prec := by
+      (1 / 2 : ℝ≥0) ^ prec := by
     rw [hreal_eq]
     exact Game.advantage_bind_le_of_closeTo
-      ((closeTo_uniformResidues_sampleApprox (C.card * d) q prec).bind_left _) _
+      ((closeTo_uniformResidues_approxResidues (C.card * d) q prec).bind_left _) _
   have hreal_red : distinguishingGame approxReal W =
       distinguishingGame ((ModuleLWE.sampleLaw secret error).map ModuleLWE.encodeSample) W_red := by
-    unfold distinguishingGame Game.withSetup approxReal W_red
+    rw [hWred]
+    unfold distinguishingGame Game.withSetup approxReal
     rw [shiftCtLaw_eq_moduleLWE_map]
     simp only [pmf_norm, PMF.bind_map, Function.comp_def]
     pmf_swap
@@ -898,7 +827,8 @@ private theorem corruptShareCt_real_vs_uniform_hop {d q n prec : ℕ} [NeZero q]
     rfl
   have hunif_red : distinguishingGame approxView W =
       distinguishingGame ((PMF.uniformOfFintype Pair).map ModuleLWE.encodeSample) W_red := by
-    unfold distinguishingGame Game.withSetup approxView W_red
+    rw [hWred]
+    unfold distinguishingGame Game.withSetup approxView
     conv_lhs =>
       arg 1; arg 2; ext res
       rw [← uniform_map_shiftSample m_q]
@@ -913,35 +843,91 @@ private theorem corruptShareCt_real_vs_uniform_hop {d q n prec : ℕ} [NeZero q]
   rw [add_comm]
   game_trans [distinguishingGame approxReal W] using [hhop1, hhop2]
 
+/-- **Asymptotic single-ciphertext threshold confidentiality from rank-1 `DecisionModuleLWEWith`**:
+in the standard model, for single-ciphertext (one-time), fixed-two-message `(m₀, m₁)`,
+symmetric-key, static proper additive corruption `C κ ≠ Finset.univ` (without partial-decryption
+transcripts, public keys, or evaluation/relinearization keys), rank-1 `DecisionModuleLWEWith`
+implies `ComputationallyIndistinguishable` for `(corruptShares, ct(m₀))` vs
+`(corruptShares, ct(m₁))`. -/
+theorem corruptShareCt_indistinguishable_of_moduleLWEWith (d q n : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
+    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ)
+    (hcount : ComputableInPolyTime (fun κ => (C κ).card * d κ) encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hm₀ : ComputableInPolyTime (fun κ => coeffResidues (m₀ κ)) encUnary (encList encNat))
+    (hm₁ : ComputableInPolyTime (fun κ => coeffResidues (m₁ κ)) encUnary (encList encNat))
+    (hLWE : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) d q secret error) :
+    ComputationallyIndistinguishable
+      (corruptShareCtEnsemble d q n secret error m₀ C)
+      (corruptShareCtEnsemble d q n secret error m₁ C) := by
+  intro W hW
+  let count : ℕ → ℕ := fun κ => (C κ).card * d κ
+  let W₀ := corruptShareShiftDistinguisher count q id (fun κ => coeffResidues (m₀ κ)) W
+  let W₁ := corruptShareShiftDistinguisher count q id (fun κ => coeffResidues (m₁ κ)) W
+  have hLWE₀ := hLWE.encoded W₀
+    (isPPT_corruptShareShiftDistinguisher hcount hq ComputableInPolyTime.id' hm₀ hW)
+  have hLWE₁ := hLWE.encoded W₁
+    (isPPT_corruptShareShiftDistinguisher hcount hq ComputableInPolyTime.id' hm₁ hW)
+  have hprec : Negligible fun κ => (1 / 2 : ℝ≥0) ^ κ := negligible_geometric (by norm_num)
+  have hsum : Negligible fun κ =>
+      (Game.advantage
+        (distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ)
+          (W₀ κ))
+        (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W₀ κ)) +
+        (1 / 2 : ℝ≥0) ^ κ) +
+      (Game.advantage
+        (distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ)
+          (W₁ κ))
+        (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W₁ κ)) +
+        (1 / 2 : ℝ≥0) ^ κ) := by
+    negligible
+  refine negligible_of_le hsum fun κ => ?_
+  have h0 := corruptShareCt_real_vs_uniform_hop (prec := κ) (secret κ) (error κ) (m₀ κ)
+    (C κ) (hC κ) (W κ) (W₀ κ) rfl
+  have h1 := corruptShareCt_real_vs_uniform_hop (prec := κ) (secret κ) (error κ) (m₁ κ)
+    (C κ) (hC κ) (W κ) (W₁ κ) rfl
+  have hreal0 : ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ =
+      (ModuleLWE.sampleLaw (secret κ) (error κ)).map ModuleLWE.encodeSample := rfl
+  have hunif0 : ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ =
+      (PMF.uniformOfFintype _).map ModuleLWE.encodeSample := rfl
+  rw [hreal0, hunif0]
+  unfold corruptShareCtEnsemble
+  game_trans using [h0, h1]
+
 /-- **Concrete finite-control `(t, ε)` threshold confidentiality transfer from rank-1 `ModuleLWE`**:
-for any proper corrupt coalition family `C κ ≠ Finset.univ`, finite-control `ModuleLWE` hardness
-`ε` implies concrete `WithinDistinguisherControl` indistinguishability of `(corruptShares, ct(m₀))`
-vs `(corruptShares, ct(m₁))` with explicit `ControlTime.samplePrepareControlProfile` overhead and
-`sampleModNat` key-precision error `2 * ((C κ).card * d κ) * (1 / 2) ^ prec κ`. -/
+in the standard model, for single-ciphertext (one-time), fixed-two-message `(m₀, m₁)`,
+symmetric-key, static proper additive corruption `C κ ≠ Finset.univ` (without partial-decryption
+transcripts, public keys, or evaluation/relinearization keys), there exist constants
+`(kGlue, sGlue, c, dGlue)` (`1 ≤ c, dGlue`) independent of `secret, error, ε` such that
+finite-control rank-1 `ModuleLWE` hardness `ε` implies concrete `WithinDistinguisherControl`
+indistinguishability of `(corruptShares, ct(m₀))` vs `(corruptShares, ct(m₁))` with
+`ControlTime.samplePrepareControlProfile` overhead shape and `sampleModNat` key-precision error
+`2 * (1 / 2) ^ prec κ`. -/
 theorem corruptShareCt_controlWithin_of_moduleLWE (d q n prec : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    {secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))}
-    {m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ)}
-    {C : (κ : ℕ) → Finset (Fin (n κ))} (hC : ∀ κ, C κ ≠ Finset.univ)
-    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
+    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ)
     (hcount : ComputableInPolyTime (fun κ => (C κ).card * d κ) encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hprec : ComputableInPolyTime prec encUnary encUnary)
     (hm₀ : ComputableInPolyTime (fun κ => coeffResidues (m₀ κ)) encUnary (encList encNat))
-    (hm₁ : ComputableInPolyTime (fun κ => coeffResidues (m₁ κ)) encUnary (encList encNat))
-    (hLWE : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame
-        (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) (W κ))
-      (fun W κ => distinguishingGame
-        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
-      WithinDistinguisherControl ε) :
+    (hm₁ : ComputableInPolyTime (fun κ => coeffResidues (m₁ κ)) encUnary (encList encNat)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame (corruptShareCtEnsemble d q n secret error m₀ C κ) (W κ))
-        (fun W κ => distinguishingGame (corruptShareCtEnsemble d q n secret error m₁ C κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ B =>
-          2 * ε κ (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
-          2 * (((C κ).card * d κ : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ prec κ) := by
+      ∀ (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (ε : ℕ → ControlTime.ControlProfile → ℝ≥0),
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) (W κ))
+          (fun W κ => distinguishingGame
+            (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
+          WithinDistinguisherControl ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (corruptShareCtEnsemble d q n secret error m₀ C κ) (W κ))
+          (fun W κ => distinguishingGame (corruptShareCtEnsemble d q n secret error m₁ C κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B =>
+            2 * ε κ (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
+            2 * (1 / 2 : ℝ≥0) ^ prec κ) := by
   obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hctrl₀⟩ :=
     exists_withinDistinguisherControl_corruptShareShift hcount hq hprec hm₀
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hctrl₁⟩ :=
@@ -951,7 +937,7 @@ theorem corruptShareCt_controlWithin_of_moduleLWE (d q n prec : ℕ → ℕ) [�
   let c := max c₀ c₁
   let dGlue := max d₀ d₁
   refine ⟨kGlue, sGlue, c, dGlue, le_trans hc₀ (le_max_left _ _), le_trans hd₀ (le_max_left _ _),
-    fun κ B W hW => ?_⟩
+    fun secret error ε hLWE κ B W hW => ?_⟩
   have hmono (k' s' c' d' : ℕ) (hk : k' ≤ kGlue) (hs : s' ≤ sGlue) (hc : c' ≤ c) (hd : d' ≤ dGlue)
       {W' : Distinguisher}
       (h : WithinDistinguisherControl κ
@@ -969,23 +955,24 @@ theorem corruptShareCt_controlWithin_of_moduleLWE (d q n prec : ℕ → ℕ) [�
   have hB₁ := hLWE κ _ _ (hmono k₁ s₁ c₁ d₁ (le_max_right _ _) (le_max_right _ _)
     (le_max_right _ _) (le_max_right _ _) (hctrl₁ κ B W hW))
   have h0 := (corruptShareCt_real_vs_uniform_hop (prec := prec κ) (secret κ) (error κ) (m₀ κ)
-    (C κ) (hC κ) (W κ)).trans (add_le_add hB₀ le_rfl)
+    (C κ) (hC κ) (W κ) _ rfl).trans (add_le_add hB₀ le_rfl)
   have h1 := (corruptShareCt_real_vs_uniform_hop (prec := prec κ) (secret κ) (error κ) (m₁ κ)
-    (C κ) (hC κ) (W κ)).trans (add_le_add hB₁ le_rfl)
+    (C κ) (hC κ) (W κ) _ rfl).trans (add_le_add hB₁ le_rfl)
   have htri : Game.advantage
       (distinguishingGame (corruptShareCtEnsemble d q n secret error m₀ C κ) (W κ))
       (distinguishingGame (corruptShareCtEnsemble d q n secret error m₁ C κ) (W κ)) ≤
       (ε κ (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
-        (((C κ).card * d κ : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ prec κ) +
+        (1 / 2 : ℝ≥0) ^ prec κ) +
       (ε κ (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
-        (((C κ).card * d κ : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ prec κ) := by
+        (1 / 2 : ℝ≥0) ^ prec κ) := by
     unfold corruptShareCtEnsemble
     game_trans using [h0, h1]
   exact htri.trans_eq (by ring)
 
 /-- Asymptotic recovery: negligible finite-control rank-1 `ModuleLWE` bounds imply
-`ComputationallyIndistinguishable` for `(corruptShares, ct)` under any proper corrupt coalition
-`C κ ≠ Finset.univ` (instantiating `corruptShareCt_controlWithin_of_moduleLWE` at `prec := id`). -/
+`ComputationallyIndistinguishable` for `(corruptShares, ct)` under static proper additive
+corruption `C κ ≠ Finset.univ` (instantiating `corruptShareCt_controlWithin_of_moduleLWE` at
+`prec := id`). -/
 theorem corruptShareCt_indistinguishable_of_controlWithin (d q n : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     {secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))}
     {m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ)}
@@ -1007,35 +994,23 @@ theorem corruptShareCt_indistinguishable_of_controlWithin (d q n : ℕ → ℕ) 
       (corruptShareCtEnsemble d q n secret error m₀ C)
       (corruptShareCtEnsemble d q n secret error m₁ C) := by
   obtain ⟨kGlue, sGlue, c, dGlue, _, _, hconc⟩ := corruptShareCt_controlWithin_of_moduleLWE
-    d q n id hC hcount hq ComputableInPolyTime.id' hm₀ hm₁ hLWE
-  obtain ⟨_, e, _, ⟨cDeg, hc⟩⟩ := hcount.exists_degree
-  have hpb : PolynomiallyBounded (fun κ => (C κ).card * d κ) :=
-    polynomiallyBounded_iff_le.mpr ⟨cDeg, e, fun κ => by
-      simpa only [encUnary_apply, List.length_replicate] using hc κ⟩
-  have hnegPrec : Negligible fun κ =>
-      (((C κ).card * d κ : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ κ := by
-    have hgeom : Negligible fun κ => (1 / 2 : ℝ≥0) ^ κ :=
-      negligible_geometric (by norm_num)
-    simpa only [mul_comm] using hgeom.polynomiallyBounded_mul hpb
-  refine indistinguishable_of_controlWithin hconc fun B hB => ?_
-  have hB' : PolynomiallyBounded
-      (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B).profile :=
-    ControlTime.polynomiallyBounded_samplePrepareSteps hB
-  have h1 := hnegLWE (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) hB'
-  have h2 : Negligible fun κ =>
-      2 * ((((C κ).card * d κ : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ κ) := by negligible
+    d q n id m₀ m₁ C hC hcount hq ComputableInPolyTime.id' hm₀ hm₁
+  refine indistinguishable_of_controlWithin (hconc secret error ε hLWE) fun B hB => ?_
+  have h1 := hnegLWE (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B)
+    (ControlTime.polynomiallyBounded_samplePrepareSteps hB)
+  have h2 : Negligible fun κ => (1 / 2 : ℝ≥0) ^ κ := negligible_geometric (by norm_num)
   have h3 : Negligible fun κ =>
       2 * ε κ (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
-        2 * ((((C κ).card * d κ : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ κ) := by negligible
-  simpa only [id_eq, mul_assoc] using h3
+        2 * (1 / 2 : ℝ≥0) ^ κ := by negligible
+  simpa only [id_eq] using h3
 
 
-/-! ### Section 4: Concrete PPT Break Witnesses (`advantage = 1`) -/
+/-! ### Section 3: Concrete PPT Break Witnesses (`advantage = 1`) -/
 
 /-- Concrete word-level PPT distinguisher for the zero-smudging break on `encodeMultiAdditiveView`:
 decodes `(corrupt, honestRows)` and returns `true` iff every residue in the first honest
 partial-decryption row is `0`. -/
-@[expose] def zeroSmudgingWordDistinguisher : Distinguisher :=
+def zeroSmudgingWordDistinguisher : Distinguisher :=
   fun _ word =>
     let pair := (Decoder.pair (Decoder.list Decoder.nat)
       (Decoder.list (Decoder.list Decoder.nat))).decode word
@@ -1062,6 +1037,55 @@ theorem isPPT_zeroSmudgingWordDistinguisher : IsPPT encBool zeroSmudgingWordDist
       (encProd encUnary encBits) encBool :=
     ComputableInPolyTime.allWith htest (ComputableInPolyTime.const ()) hrow
   exact hdet.isPPTOn
+
+private theorem zeroSmudging_firstRowAllZero_eq_pure {d q n : ℕ} [NeZero q]
+    (scale : ℤ) (s : Negacyclic (ZMod q) d)
+    (target_pub : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d)
+    (hne : castPoly (q := q) (scale • e) ≠ 0)
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
+    let cts : Fin 1 → Ciphertext d q := fun _ => ⟨0, target_pub + castPoly (scale • e)⟩
+    let pred : MultiAdditiveView d q 1 C → Bool := fun v =>
+      decide (∀ i : ↥(Finset.univ \ C), ∀ k : Fin d, (v.2 0 i).coeffs k = 0)
+    (multiAdditiveReal scale 0 s cts C).map pred = PMF.pure true ∧
+      (multiAdditiveSim scale 0 cts (fun _ => target_pub) C hC).map pred = PMF.pure false := by
+  intro cts pred
+  have hzero : ∀ e_sm : ↥(Finset.univ \ C) → Negacyclic ℤ d,
+      e_sm ∈ (piFintype fun _ : ↥(Finset.univ \ C) => polyUniformPMF d 0).support →
+      e_sm = fun _ => 0 := by
+    intro e_sm hsm
+    funext i; ext k
+    exact abs_nonpos_iff.mp ((mem_support_polyUniformPMF d 0 _).mp
+      (mem_support_piFintype_coord hsm i) k)
+  refine ⟨?_, ?_⟩
+  · unfold multiAdditiveReal
+    simp only [pmf_norm]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun f hf => ?_
+    rw [PMF.mem_support_piFin_iff] at hf
+    have hsup := hf 0
+    rw [_root_.PMF.mem_support_map_iff] at hsup
+    obtain ⟨e_sm, he_sm, heq⟩ := hsup
+    have h0 := hzero e_sm he_sm
+    refine congrArg PMF.pure (decide_eq_true_eq.mpr fun i k => ?_)
+    have hk := congrArg (fun g : ↥(Finset.univ \ C) → Negacyclic (ZMod q) d => g i) heq.symm
+    simp only [h0, cts, partialScaled, zero_mul, zero_add] at hk
+    simp [hk]
+  · unfold multiAdditiveSim
+    simp only [pmf_norm]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun f hf => ?_
+    rw [PMF.mem_support_piFin_iff] at hf
+    have hsup := hf 0
+    rw [_root_.PMF.mem_support_map_iff] at hsup
+    obtain ⟨e_sm, he_sm, heq⟩ := hsup
+    have h0 := hzero e_sm he_sm
+    refine congrArg PMF.pure (decide_eq_false fun hall => hne (Negacyclic.ext (funext fun k => ?_)))
+    have hk := hall ⟨canonicalHonest C hC, canonicalHonest_mem_sdiff C hC⟩ k
+    have hzk := congrArg (fun g : ↥(Finset.univ \ C) → Negacyclic (ZMod q) d =>
+      (g ⟨canonicalHonest C hC, canonicalHonest_mem_sdiff C hC⟩).coeffs k) heq.symm
+    simp only [h0, cts, smul_zero, map_zero, add_zero, ↓reduceDIte] at hzk
+    simpa [hzk] using hk
 
 /-- Exact `Game.advantage = 1` of `zeroSmudgingWordDistinguisher` at `Q = 1, B_sm = 0`,
 `ct = ⟨0, target_pub + castPoly (scale • e)⟩` whenever `castPoly (scale • e) ≠ 0`, for any
@@ -1109,20 +1133,20 @@ theorem advantage_zeroSmudgingWordDistinguisher_eq_one (d q n : ℕ → ℕ) [�
     · intro hall x hx
       obtain ⟨idx, rfl⟩ := List.mem_ofFn.mp hx
       simp [coalitionSharesEquiv, hall]
-  obtain ⟨hreal, hsim⟩ := multiAdditive_zeroSmudging_firstRowAllZero_eq_pure
+  obtain ⟨hreal, hsim⟩ := zeroSmudging_firstRowAllZero_eq_pure
     (scale κ) (s κ) (target_pub κ) (e κ) hne (C κ) (hC κ)
   dsimp only [multiAdditiveRealEnsemble, multiAdditiveSimEnsemble]
   rw [hdist, hdist, hreal, hsim]
   simp [Game.advantage, Game.succProbability]
 
-/-- Zero smudging (`B_sm = 0`) at `Q = 1, ct.mask = 0` refutes asymptotic
-`ComputationallyIndistinguishable` for `multiAdditiveRealEnsemble` vs
+/-- Zero smudging (`B_sm = 0`) at `Q = 1, ct.mask = 0` holding infinitely often refutes
+asymptotic `ComputationallyIndistinguishable` for `multiAdditiveRealEnsemble` vs
 `multiAdditiveSimEnsemble`. -/
 theorem not_multiAdditive_indistinguishable_zeroSmudging (d q n : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (target_pub : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (e : (κ : ℕ) → Negacyclic ℤ (d κ))
-    (hne : ∀ κ, castPoly (q := q κ) (scale κ • e κ) ≠ 0)
+    (hne : ∃ᶠ κ in Filter.atTop, castPoly (q := q κ) (scale κ • e κ) ≠ 0)
     (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ) :
     let cts : (j : ℕ) → Fin 1 → Ciphertext (d j) (q j) :=
       fun j _ => ⟨0, target_pub j + castPoly (scale j • e j)⟩
@@ -1132,11 +1156,11 @@ theorem not_multiAdditive_indistinguishable_zeroSmudging (d q n : ℕ → ℕ) [
         (fun j _ => target_pub j) C hC) := by
   intro cts hind
   have hneg := hind zeroSmudgingWordDistinguisher isPPT_zeroSmudgingWordDistinguisher
-  refine not_negligible_const one_ne_zero (negligible_of_le hneg fun κ => ?_)
-  rw [advantage_zeroSmudgingWordDistinguisher_eq_one d q n scale s target_pub e C hC κ (hne κ)]
+  refine not_negligible_of_frequently_ge one_ne_zero (hne.mono fun κ hκ => ?_) hneg
+  rw [advantage_zeroSmudgingWordDistinguisher_eq_one d q n scale s target_pub e C hC κ hκ]
 
-/-- Zero smudging (`B_sm = 0`) at `Q = 1, ct.mask = 0` refutes every `< 1` finite-control
-`WithinDistinguisherControl` simulation bound on `multiAdditiveRealEnsemble` vs
+/-- Zero smudging (`B_sm = 0`) at `Q = 1, ct.mask = 0` refutes every concrete bound `ε` satisfying
+`∀ B, PolynomiallyBounded B.profile → ∃ κ, ε κ B < 1` on `multiAdditiveRealEnsemble` vs
 `multiAdditiveSimEnsemble`. -/
 theorem not_multiAdditive_controlWithin_zeroSmudging (d q n : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
@@ -1167,7 +1191,7 @@ theorem not_multiAdditive_controlWithin_zeroSmudging (d q n : ℕ → ℕ) [∀ 
 
 private theorem bfv_decrypt_shift_eq {d t q B_e : ℕ} [NeZero t]
     (s a : Negacyclic (ZMod q) d) (m : Negacyclic (ZMod t) d) (e : Negacyclic ℤ d)
-    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ)) (hmargin : bfvThresholdMarginOK t q 0 B_e 0) :
+    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ)) (hmargin : 2 * (t * B_e + (q % t) * (t - 1)) < q) :
     BFV.decrypt t s
       ⟨a, a * s + castPoly e + castPoly ((BFV.delta q t : ℤ) • BFV.plainLift m)⟩ = m := by
   have hph : (⟨a, a * s + castPoly e +
@@ -1175,16 +1199,14 @@ private theorem bfv_decrypt_shift_eq {d t q B_e : ℕ} [NeZero t]
       castPoly ((BFV.delta q t : ℤ) • BFV.plainLift m + e) := by
     simp only [Ciphertext.phase, map_add]
     ring
-  have hq' : 2 * (t * B_e + (q % t) * (t - 1)) < q := by
-    simpa only [bfvThresholdMarginOK, zero_mul, add_zero] using hmargin
-  exact BFV.decrypt_correct_of_nat_bound s _ m e hph he hq'
+  exact BFV.decrypt_correct_of_nat_bound s _ m e hph he hmargin
 
 /-- Typed full-corruption break (`C = Finset.univ`) for threshold BFV: holding all `n` additive
 shares reconstructs `s = ∑ i, s_i` and distinguishes `m₀ ≠ m₁` with exact `Game.advantage = 1`. -/
 theorem bfv_fullCorrupt_advantage_eq_one {d t q n B_e : ℕ} [NeZero t] [NeZero q] [NeZero n]
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errLaw : PMF (Negacyclic ℤ d))
     (herr : ∀ e ∈ errLaw.support, ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
-    (hmargin : bfvThresholdMarginOK t q 0 B_e 0)
+    (hmargin : 2 * (t * B_e + (q % t) * (t - 1)) < q)
     {m₀ m₁ : Negacyclic (ZMod t) d} (hne : m₀ ≠ m₁) :
     let test : (((i : (Finset.univ : Finset (Fin n))) → Negacyclic (ZMod q) d) ×
         Ciphertext d q) → Bool := fun p =>
@@ -1219,7 +1241,7 @@ shares reconstructs `s = ∑ i, s_i` and distinguishes `m₀ ≠ m₁` with exac
 theorem bgv_fullCorrupt_advantage_eq_one {d t q n B_e : ℕ} [NeZero t] [NeZero q] [NeZero n]
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errLaw : PMF (Negacyclic ℤ d))
     (herr : ∀ e ∈ errLaw.support, ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
-    (hmargin : bgvThresholdMarginOK t q 0 (t / 2 + t * B_e) 0)
+    (hmargin : 2 * (t / 2 + t * B_e) < q)
     {m₀ m₁ : Negacyclic (ZMod t) d} (hne : m₀ ≠ m₁) :
     let test : (((i : (Finset.univ : Finset (Fin n))) → Negacyclic (ZMod q) d) ×
         Ciphertext d q) → Bool := fun p =>
@@ -1244,24 +1266,22 @@ theorem bgv_fullCorrupt_advantage_eq_one {d t q n B_e : ℕ} [NeZero t] [NeZero 
     have hct : (⟨a, a * s + castPoly ((t : ℤ) • e) + castPoly (centerLiftPoly m)⟩ :
         Ciphertext d q) = BGV.encrypt t s a e m := by
       simp only [BGV.encrypt, BGV.encryptMod, BGV.castPoly_smul_nat]
-    have hq' : 2 * (t / 2 + t * B_e) < q := by
-      simpa only [bgvThresholdMarginOK, zero_mul, add_zero] using hmargin
     dsimp only [test]
     simp only [Finset.sum_coe_sort]
-    rw [hsum, hct, BGV.decrypt_encrypt s a e m (herr e he) hq']
+    rw [hsum, hct, BGV.decrypt_encrypt s a e m (herr e he) hmargin]
   rw [heval m₀, heval m₁]
   simp [Game.advantage, Game.succProbability, hne]
 
 /-- Typed authorized-coalition break (`A.authorized C`) for general monotone access structures:
 any authorized corrupt coalition reconstructs `s` via `replicatedEffectiveShare` and breaks BFV
 ciphertext confidentiality with exact `Game.advantage = 1`. -/
-theorem bfv_authorizedCorrupt_advantage_eq_one {Party : Type} [Fintype Party] [DecidableEq Party]
+theorem bfv_authorizedCorrupt_advantage_eq_one {Party : Type*} [Fintype Party] [DecidableEq Party]
     {d t q B_e : ℕ} [NeZero t] [NeZero q]
     (A : AccessStructure Party) [DecidablePred A.authorized] (hempty : ¬ A.authorized ∅)
     (C : Finset Party) (hC : A.authorized C)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errLaw : PMF (Negacyclic ℤ d))
     (herr : ∀ e ∈ errLaw.support, ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
-    (hmargin : bfvThresholdMarginOK t q 0 B_e 0)
+    (hmargin : 2 * (t * B_e + (q % t) * (t - 1)) < q)
     {m₀ m₁ : Negacyclic (ZMod t) d} (hne : m₀ ≠ m₁) :
     let test : (((i : C) → ReplicatedShare A (Negacyclic (ZMod q) d) i.val) ×
         Ciphertext d q) → Bool := fun p =>
@@ -1295,7 +1315,7 @@ theorem bfv_authorizedCorrupt_advantage_eq_one {Party : Type} [Fintype Party] [D
 /-- Concrete word-level PPT distinguisher for full corruption (`n = 1, d = 1, C = Finset.univ`) at
 zero error: decodes the corrupt secret share `s`, mask `a`, and body `b`, and returns
 `decide (b ≠ (a * s) % q κ)`. -/
-@[expose] def fullCorruptWordDistinguisher (q : ℕ → ℕ) : Distinguisher :=
+def fullCorruptWordDistinguisher (q : ℕ → ℕ) : Distinguisher :=
   fun κ word =>
     let outer := (Decoder.pair (Decoder.list Decoder.nat) Decoder.bits).decode word
     let ctPair := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode outer.2
@@ -1405,12 +1425,12 @@ theorem advantage_fullCorruptWordDistinguisher_eq_one (q : ℕ → ℕ) [∀ κ,
   rw [heval 0, heval (m₁ κ)]
   simp [Game.advantage, Game.succProbability, hm₁]
 
-/-- Full corruption (`n = 1, d = 1, C = Finset.univ`) at zero error (`PMF.pure 0`) refutes
-asymptotic `ComputationallyIndistinguishable` for `(corruptShares, ct)`. -/
+/-- Full corruption (`n = 1, d = 1, C = Finset.univ`) at zero error (`PMF.pure 0`) holding
+infinitely often refutes asymptotic `ComputationallyIndistinguishable` for `(corruptShares, ct)`. -/
 theorem not_corruptShareCt_indistinguishable_fullCorrupt (q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (hq : ComputableInPolyTime q encUnary encNat)
     (secret : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod (q κ)))
-    (m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) 1) (hm₁ : ∀ κ, m₁ κ ≠ 0) :
+    (m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) 1) (hm₁ : ∃ᶠ κ in Filter.atTop, m₁ κ ≠ 0) :
     let zeroErr : (j : ℕ) → PMF (Fin 1 → Fin 1 → ZMod (q j)) := fun _ => PMF.pure 0
     ¬ ComputationallyIndistinguishable
       (corruptShareCtEnsemble (fun _ => 1) q (fun _ => 1) secret zeroErr (fun _ => 0)
@@ -1419,11 +1439,12 @@ theorem not_corruptShareCt_indistinguishable_fullCorrupt (q : ℕ → ℕ) [∀ 
         (fun _ => Finset.univ)) := by
   intro zeroErr hind
   have hneg := hind (fullCorruptWordDistinguisher q) (isPPT_fullCorruptWordDistinguisher hq)
-  refine not_negligible_const one_ne_zero (negligible_of_le hneg fun κ => ?_)
-  rw [advantage_fullCorruptWordDistinguisher_eq_one q secret m₁ κ (hm₁ κ)]
+  refine not_negligible_of_frequently_ge one_ne_zero (hm₁.mono fun κ hκ => ?_) hneg
+  rw [advantage_fullCorruptWordDistinguisher_eq_one q secret m₁ κ hκ]
 
 /-- Full corruption (`n = 1, d = 1, C = Finset.univ`) at zero error (`PMF.pure 0`) refutes every
-`< 1` finite-control `WithinDistinguisherControl` bound on `(corruptShares, ct)`. -/
+concrete bound `ε` satisfying `∀ B, PolynomiallyBounded B.profile → ∃ κ, ε κ B < 1` on
+`(corruptShares, ct)`. -/
 theorem not_corruptShareCt_controlWithin_fullCorrupt (q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (hq : ComputableInPolyTime q encUnary encNat)
     (secret : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod (q κ)))

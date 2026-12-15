@@ -40,10 +40,13 @@ for Ring-LWE BFV and BGV ciphertexts over `Negacyclic (ZMod q) d`:
 
 ## Scope
 
-All theorems in this subtree are self-contained statistical-distance and deterministic decryption
-statements over `Negacyclic (ZMod q) d` (zero computational assumptions). They cover 1-round
-static passive partial decryption of a single ciphertext with bounded phase noise; distributed
-key generation and adaptive/multi-ciphertext composition are outside scope. Primary paper PDFs
+The three modules directly re-exported here (`Smudging`, `Decrypt`, and `Simulation`) provide
+self-contained statistical-distance and deterministic decryption statements over
+`Negacyclic (ZMod q) d` (zero computational assumptions) for 1-round static passive partial
+decryption of a single ciphertext with bounded phase noise; distributed key generation and adaptive
+composition are outside scope. Concrete finite-control computational bounds, multi-ciphertext
+`CloseTo` composition, and parameter-degeneration / small-parameter break witnesses live in the
+sibling modules `ThresholdFHE.Concrete` and `ThresholdFHE.Concrete.Smudging`. Primary paper PDFs
 were not locally inspected for internal theorem or section locators, and no
 `CslibFrontierResults/` entries are claimed.
 
