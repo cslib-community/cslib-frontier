@@ -26,12 +26,12 @@ open Cslib Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
 
 -- A Toffoli gate with controls `0, 1` and target `2` is well formed on three qubits, but not on
 -- two, nor with a repeated qubit, nor with three controls; Hadamard gates take no controls.
-example : GateCode.WellFormed 3 âŸ¨false, 2, [0, 1]âŸ© := by decide
-example : Â¬GateCode.WellFormed 2 âŸ¨false, 2, [0, 1]âŸ© := by decide
-example : Â¬GateCode.WellFormed 3 âŸ¨false, 1, [1]âŸ© := by decide
-example : Â¬GateCode.WellFormed 5 âŸ¨false, 0, [1, 2, 3]âŸ© := by decide
-example : GateCode.WellFormed 1 âŸ¨true, 0, []âŸ© := by decide
-example : Â¬GateCode.WellFormed 2 âŸ¨true, 0, [1]âŸ© := by decide
+example : GateCode.WellFormed 3 ⟨false, 2, [0, 1]⟩ := by decide
+example : ¬GateCode.WellFormed 2 ⟨false, 2, [0, 1]⟩ := by decide
+example : ¬GateCode.WellFormed 3 ⟨false, 1, [1]⟩ := by decide
+example : ¬GateCode.WellFormed 5 ⟨false, 0, [1, 2, 3]⟩ := by decide
+example : GateCode.WellFormed 1 ⟨true, 0, []⟩ := by decide
+example : ¬GateCode.WellFormed 2 ⟨true, 0, [1]⟩ := by decide
 
 -- `encGateCode` preserves the exact bitstring of the former tuple encoding.
 example (g : GateCode) :
@@ -40,12 +40,12 @@ example (g : GateCode) :
         (g.isHadamard, g.target, g.controls) :=
   rfl
 
--- The Toffoli code maps `|110âŸ©` to `|111âŸ©`.
-example : âˆƒ g, GateCode.toPlacedGate? 3 âŸ¨false, 2, [0, 1]âŸ© = some g âˆ§
+-- The Toffoli code maps `|110⟩` to `|111⟩`.
+example : ∃ g, GateCode.toPlacedGate? 3 ⟨false, 2, [0, 1]⟩ = some g ∧
     g.eval (ket ![true, true, false]) = ket ![true, true, true] := by
-  obtain âŸ¨g, hgâŸ© := Option.isSome_iff_exists.mp
-    (GateCode.isSome_toPlacedGate?_iff.mpr (by decide : GateCode.WellFormed 3 âŸ¨false, 2, [0, 1]âŸ©))
-  refine âŸ¨g, hg, ?_âŸ©
+  obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp
+    (GateCode.isSome_toPlacedGate?_iff.mpr (by decide : GateCode.WellFormed 3 ⟨false, 2, [0, 1]⟩))
+  refine ⟨g, hg, ?_⟩
   rw [GateCode.eval_toPlacedGate_ket hg (by decide)]
   congr 1 with i : 1
   fin_cases i <;> rfl
@@ -74,22 +74,22 @@ theorem acceptProb_readFirst (x : List Bool) :
 -- An identity circuit returns to the input with certainty, for either value of the first bit.
 example (x : List Bool) : readFirst.returnTest.acceptProb x = 1 := by
   rw [UniformCircuitFamily.acceptProb_returnTest]
-  change â€–(Circuit.run (Circuit.ofCodes (x.length + 1) []) (inputState _ x)).ofLp
-    (inputState _ x)â€– ^ 2 = 1
+  change ‖(Circuit.run (Circuit.ofCodes (x.length + 1) []) (inputState _ x)).ofLp
+    (inputState _ x)‖ ^ 2 = 1
   rw [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, ket_apply]
   simp
 
 -- On the empty input the only wire is padding. Flipping that wire rules out a return.
 example : readFirst.appendNot.returnTest.acceptProb [] = 0 := by
   rw [UniformCircuitFamily.acceptProb_returnTest]
-  change â€–(Circuit.run (Circuit.ofCodes 1 [âŸ¨false, 0, []âŸ©]) (inputState 1 [])).ofLp
-    (inputState 1 [])â€– ^ 2 = 0
-  have hclass : GateCode.IsClassical 1 [âŸ¨false, 0, []âŸ©] := by
+  change ‖(Circuit.run (Circuit.ofCodes 1 [⟨false, 0, []⟩]) (inputState 1 [])).ofLp
+    (inputState 1 [])‖ ^ 2 = 0
+  have hclass : GateCode.IsClassical 1 [⟨false, 0, []⟩] := by
     intro g hg
     rw [List.mem_singleton.mp hg]
     decide
   rw [Circuit.run_ofCodes hclass, ket_apply]
-  have hne : inputState 1 [] â‰  GateCode.classicalRun [âŸ¨false, 0, []âŸ©] (inputState 1 []) := by
+  have hne : inputState 1 [] ≠ GateCode.classicalRun [⟨false, 0, []⟩] (inputState 1 []) := by
     intro h
     exact Bool.false_ne_true (congrFun h 0)
   rw [ite_eq_right hne]
@@ -99,21 +99,21 @@ example : readFirst.appendNot.returnTest.acceptProb [] = 0 := by
 def FirstBit : Set (List Bool) := {x | x.headD false = true}
 
 /-- Deciding the first bit, exactly: a member and a nonmember of `BQP`. -/
-theorem firstBit_mem_BQP : FirstBit âˆˆ BQP encBits := by
-  refine âŸ¨readFirst, fun x => âŸ¨fun hx => ?_, fun hx => ?_âŸ©âŸ©
-  Â· rw [encBits_apply, acceptProb_readFirst]
+theorem firstBit_mem_BQP : FirstBit ∈ BQP encBits := by
+  refine ⟨readFirst, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
+  · rw [encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = true from hx, ite_true]
     norm_num
-  Â· rw [encBits_apply, acceptProb_readFirst]
+  · rw [encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = false from Bool.eq_false_iff.mpr hx, Bool.false_eq_true,
       ite_false]
     norm_num
 
-example : FirstBitá¶œ âˆˆ BQP encBits := compl_mem_BQP firstBit_mem_BQP
+example : FirstBitᶜ ∈ BQP encBits := compl_mem_BQP firstBit_mem_BQP
 
 -- The bounds are not vacuous: `readFirst` accepts `[true]` with probability one, so it does not
 -- witness that the complement of `FirstBit` is in `BQP`.
-example : Â¬(readFirst.acceptProb (encBits [true]) â‰¤ 1 / 3) := by
+example : ¬(readFirst.acceptProb (encBits [true]) ≤ 1 / 3) := by
   rw [encBits_apply, acceptProb_readFirst]
   norm_num
 
@@ -122,7 +122,7 @@ example : Â¬(readFirst.acceptProb (encBits [true]) â‰¤ 1 / 3) := by
 /-- Two Hadamard gates on qubit `0`: they cancel. -/
 def hadamardTwice : UniformCircuitFamily where
   width n := n + 1
-  gates _ := [âŸ¨true, 0, []âŸ©, âŸ¨true, 0, []âŸ©]
+  gates _ := [⟨true, 0, []⟩, ⟨true, 0, []⟩]
   computableInPolyTime_width := by fun_prop
   computableInPolyTime_gates := ComputableInPolyTime.const _
   le_width n := Nat.le_succ n
@@ -130,17 +130,17 @@ def hadamardTwice : UniformCircuitFamily where
   wellFormed n g hg := by
     simp only [List.mem_cons, List.not_mem_nil, or_false, or_self] at hg
     subst hg
-    exact âŸ¨Nat.succ_pos n, rflâŸ©
+    exact ⟨Nat.succ_pos n, rfl⟩
 
 -- `HH = I`: the two gates interfere, and the family reads the first bit like `readFirst`.
 example (x : List Bool) : hadamardTwice.acceptProb x = readFirst.acceptProb x := by
-  have hrun (m : â„•) (hm : 0 < m) (z : Fin m â†’ Bool) :
-      Circuit.run (Circuit.ofCodes m [âŸ¨true, 0, []âŸ©, âŸ¨true, 0, []âŸ©]) z = ket z := by
+  have hrun (m : ℕ) (hm : 0 < m) (z : Fin m → Bool) :
+      Circuit.run (Circuit.ofCodes m [⟨true, 0, []⟩, ⟨true, 0, []⟩]) z = ket z := by
     simp only [Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, GateCode.toPlacedGate?,
-      hm, â†“reduceDIte, Circuit.run, Circuit.eval_cons, Circuit.eval_nil, PlacedGate.eval,
-      â† unitaryEquiv_mul, PlacedGate.matrix, â† map_mul, Gate.hadamard_mul_self, map_one,
+      hm, ↓reduceDIte, Circuit.run, Circuit.eval_cons, Circuit.eval_nil, PlacedGate.eval,
+      ← unitaryEquiv_mul, PlacedGate.matrix, ← map_mul, Gate.hadamard_mul_self, map_one,
       unitaryEquiv_one]
-  change measureProb (Circuit.run (Circuit.ofCodes (x.length + 1) [âŸ¨true, 0, []âŸ©, âŸ¨true, 0, []âŸ©])
+  change measureProb (Circuit.run (Circuit.ofCodes (x.length + 1) [⟨true, 0, []⟩, ⟨true, 0, []⟩])
       (inputState _ x)) (accepting _) =
     measureProb (Circuit.run (Circuit.ofCodes (x.length + 1) []) (inputState _ x)) (accepting _)
   rw [hrun _ (Nat.succ_pos _)]
@@ -151,96 +151,96 @@ example (x : List Bool) : hadamardTwice.acceptProb x = readFirst.acceptProb x :=
 /-- One Hadamard gate on qubit `0`. -/
 def hadamardOnce : UniformCircuitFamily where
   width n := n + 1
-  gates _ := [âŸ¨true, 0, []âŸ©]
+  gates _ := [⟨true, 0, []⟩]
   computableInPolyTime_width := by fun_prop
   computableInPolyTime_gates := ComputableInPolyTime.const _
   le_width n := Nat.le_succ n
   width_pos n := Nat.succ_pos n
   wellFormed n g hg := by
     rw [List.mem_singleton.mp hg]
-    exact âŸ¨Nat.succ_pos n, rflâŸ©
+    exact ⟨Nat.succ_pos n, rfl⟩
 
 /-- A Hadamard gate on qubit `0` makes it read `1` with probability `1 / 2`, whatever the input. -/
 theorem acceptProb_hadamardOnce (x : List Bool) : hadamardOnce.acceptProb x = 1 / 2 := by
   set m := x.length + 1
   have hm : 0 < m := Nat.succ_pos _
-  obtain âŸ¨g, hgâŸ© : âˆƒ g, GateCode.toPlacedGate? m âŸ¨true, 0, []âŸ© = some g :=
+  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? m ⟨true, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr
-      (âŸ¨hm, rflâŸ© : GateCode.WellFormed m âŸ¨true, 0, []âŸ©))
+      (⟨hm, rfl⟩ : GateCode.WellFormed m ⟨true, 0, []⟩))
   set z := inputState m x
-  have hrun : Circuit.run (Circuit.ofCodes m [âŸ¨true, 0, []âŸ©]) z = g.eval (ket z) := by
+  have hrun : Circuit.run (Circuit.ofCodes m [⟨true, 0, []⟩]) z = g.eval (ket z) := by
     simp [Circuit.ofCodes, hg, Circuit.run]
-  have hnorm (c : â„‚) (hc : â€–câ€– = 1) : â€–c * (((Real.sqrt 2)â»Â¹ : â„) : â„‚)â€– ^ 2 = 1 / 2 := by
+  have hnorm (c : ℂ) (hc : ‖c‖ = 1) : ‖c * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)‖ ^ 2 = 1 / 2 := by
     rw [norm_mul, hc, one_mul, Complex.norm_real, Real.norm_eq_abs, abs_inv,
       abs_of_nonneg (Real.sqrt_nonneg 2), inv_pow, Real.sq_sqrt (by norm_num)]
     norm_num
-  -- only the outcome `z[0 â†¦ 1]` is accepting and reachable
-  have hentry (y : Fin m â†’ Bool) (hy : y âˆˆ accepting m) :
-      â€–(g.eval (ket z)).ofLp yâ€– ^ 2 = if y = Function.update z âŸ¨0, hmâŸ© true then 1 / 2 else 0 := by
+  -- only the outcome `z[0 ↦ 1]` is accepting and reachable
+  have hentry (y : Fin m → Bool) (hy : y ∈ accepting m) :
+      ‖(g.eval (ket z)).ofLp y‖ ^ 2 = if y = Function.update z ⟨0, hm⟩ true then 1 / 2 else 0 := by
     rw [mem_accepting hm] at hy
-    have hne : y â‰  Function.update z âŸ¨0, hmâŸ© false := fun h => by
+    have hne : y ≠ Function.update z ⟨0, hm⟩ false := fun h => by
       simp [h] at hy
     rw [GateCode.eval_toPlacedGate_hadamard_ket hg hm, Fintype.sum_bool]
     simp only [WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply, ket_apply,
       smul_eq_mul, mul_ite, mul_one, mul_zero, hne, ite_false, add_zero]
     split_ifs <;> first | exact hnorm _ (by simp) | simp
-  have hmem : Function.update z âŸ¨0, hmâŸ© true âˆˆ accepting m := by
+  have hmem : Function.update z ⟨0, hm⟩ true ∈ accepting m := by
     rw [mem_accepting hm, Function.update_self]
   simp only [UniformCircuitFamily.acceptProb, acceptProb, hadamardOnce]
-  change measureProb (Circuit.run (Circuit.ofCodes m [âŸ¨true, 0, []âŸ©]) z) (accepting m) = 1 / 2
+  change measureProb (Circuit.run (Circuit.ofCodes m [⟨true, 0, []⟩]) z) (accepting m) = 1 / 2
   rw [hrun, measureProb, Finset.sum_congr rfl hentry, Finset.sum_ite_eq' _ _ _]
   simp only [hmem, ite_true]
 
 /-- Acceptance probability `1 / 2` is neither at least `2 / 3` nor at most `1 / 3`, so
 `hadamardOnce` decides no set of words with bounded error. -/
-example (A : Set (List Bool)) : Â¬âˆ€ x,
-    (x âˆˆ A â†’ 2 / 3 â‰¤ hadamardOnce.acceptProb (encBits x)) âˆ§
-      (x âˆ‰ A â†’ hadamardOnce.acceptProb (encBits x) â‰¤ 1 / 3) := by
+example (A : Set (List Bool)) : ¬∀ x,
+    (x ∈ A → 2 / 3 ≤ hadamardOnce.acceptProb (encBits x)) ∧
+      (x ∉ A → hadamardOnce.acceptProb (encBits x) ≤ 1 / 3) := by
   intro h
-  by_cases hx : ([] : List Bool) âˆˆ A
-  Â· have := (h []).1 hx
+  by_cases hx : ([] : List Bool) ∈ A
+  · have := (h []).1 hx
     rw [acceptProb_hadamardOnce] at this
     norm_num at this
-  Â· have := (h []).2 hx
+  · have := (h []).2 hx
     rw [acceptProb_hadamardOnce] at this
     norm_num at this
 
 /-! ### Universal quantum simulation and advice -/
 
 private def notAndHadamard : List GateCode :=
-  [âŸ¨false, 0, []âŸ©, âŸ¨true, 1, []âŸ©]
+  [⟨false, 0, []⟩, ⟨true, 1, []⟩]
 
 -- Non-vacuity: `notAndHadamard` uses qubit `1`, so it is not well formed on a single qubit.
-example : Â¬(âˆ€ g âˆˆ notAndHadamard, g.WellFormed 1) := by decide
+example : ¬(∀ g ∈ notAndHadamard, g.WellFormed 1) := by decide
 
-private theorem acceptProb_nil_cons {w : â„•} (hw : 0 < w) (b : Bool) :
+private theorem acceptProb_nil_cons {w : ℕ} (hw : 0 < w) (b : Bool) :
     Quantum.acceptProb w [] [b] = if b then 1 else 0 := by
   unfold Quantum.acceptProb
   simp only [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
     mem_accepting hw, inputState]
   cases b <;> rfl
 
--- Exact single-copy simulation of a NOT gate on qubit `0` starting from `|0âŸ©` gives `1`.
+-- Exact single-copy simulation of a NOT gate on qubit `0` starting from `|0⟩` gives `1`.
 example :
     Quantum.acceptProb (UniversalSim.singleWidth 1 1 1) (UniversalSim.singleCodes 1 1 1)
-        ([false] ++ Universal.encodeCircuit 1 1 [âŸ¨false, 0, []âŸ©]) = 1 := by
+        ([false] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) = 1 := by
   rw [UniversalSim.acceptProb_singleCodes_encodeCircuit (n := 1) (W := 1) (S := 1)
     (by decide) (by decide) (by decide)
-    (by decide : âˆ€ g âˆˆ ([âŸ¨false, 0, []âŸ©] : List GateCode), g.WellFormed 1) rfl]
+    (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed 1) rfl]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
   simp only [List.nil_append] at h
   rw [h, acceptProb_nil_cons (by decide : 0 < 1) false]
   norm_num
 
--- Majority amplification on a circuit accepting `[false]` (`â‰¥ 2/3`) vs rejecting `[true]`
--- (`â‰¤ 1/3`).
+-- Majority amplification on a circuit accepting `[false]` (`≥ 2/3`) vs rejecting `[true]`
+-- (`≤ 1/3`).
 example :
-    1 - (8 / 9) ^ 2 â‰¤
+    1 - (8 / 9) ^ 2 ≤
       Quantum.acceptProb (UniversalSim.amplifyWidth 1 1 1 2)
         (UniversalSim.amplifyCodes 1 1 1 2)
-        ([false] ++ Universal.encodeCircuit 1 1 [âŸ¨false, 0, []âŸ©]) := by
+        ([false] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) := by
   refine UniversalSim.one_sub_le_acceptProb_amplifyCodes (by decide) (by decide)
-    (Universal.validCircuit_encodeCircuit (by decide : âˆ€ g âˆˆ ([âŸ¨false, 0, []âŸ©] : List GateCode),
+    (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
       g.WellFormed 1)) rfl ?_
   rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [false]
@@ -251,9 +251,9 @@ example :
 example :
     Quantum.acceptProb (UniversalSim.amplifyWidth 1 1 1 2)
         (UniversalSim.amplifyCodes 1 1 1 2)
-        ([true] ++ Universal.encodeCircuit 1 1 [âŸ¨false, 0, []âŸ©]) â‰¤ (8 / 9) ^ 2 := by
+        ([true] ++ Universal.encodeCircuit 1 1 [⟨false, 0, []⟩]) ≤ (8 / 9) ^ 2 := by
   refine UniversalSim.acceptProb_amplifyCodes_le (by decide) (by decide)
-    (Universal.validCircuit_encodeCircuit (by decide : âˆ€ g âˆˆ ([âŸ¨false, 0, []âŸ©] : List GateCode),
+    (Universal.validCircuit_encodeCircuit (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode),
       g.WellFormed 1)) rfl ?_
   rw [Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
   have h := acceptProb_append_not (by decide : 0 < 1) [] [true]
@@ -261,24 +261,24 @@ example :
   rw [h, acceptProb_nil_cons (by decide : 0 < 1) true]
   norm_num
 
-private abbrev linW (n : â„•) : â„• := n + 1
-private abbrev constS (_ : â„•) : â„• := 1
+private abbrev linW (n : ℕ) : ℕ := n + 1
+private abbrev constS (_ : ℕ) : ℕ := 1
 
 private theorem hlinW_mono : Monotone linW := fun _ _ h => Nat.add_le_add_right h 1
 private theorem hconstS_mono : Monotone constS := fun _ _ _ => le_rfl
 
 example :
-    boundedUniversalPromise linW constS âˆˆ
+    boundedUniversalPromise linW constS ∈
       PromiseBQP (BoundedUniversalInput.enc hlinW_mono hconstS_mono) :=
   boundedUniversalPromise_mem_PromiseBQP hlinW_mono hconstS_mono
     (by fun_prop) (by fun_prop)
     (fun n => Nat.le_succ n) (fun n => Nat.succ_pos n)
 
 example :
-    (âŸ¨[false], Universal.encodeCircuit (1 + 1) 1 [âŸ¨false, 0, []âŸ©],
+    (⟨[false], Universal.encodeCircuit (1 + 1) 1 [⟨false, 0, []⟩],
       Universal.validCircuit_encodeCircuit
-        (by decide : âˆ€ g âˆˆ ([âŸ¨false, 0, []âŸ©] : List GateCode), g.WellFormed (1 + 1))âŸ© :
-      BoundedUniversalInput linW constS) âˆˆ
+        (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + 1))⟩ :
+      BoundedUniversalInput linW constS) ∈
       (boundedUniversalPromise linW constS).yes := by
   dsimp only [boundedUniversalPromise, Set.mem_ofPred_eq, linW, constS]
   rw [List.length_singleton]
@@ -289,10 +289,10 @@ example :
   norm_num
 
 example :
-    (âŸ¨[true], Universal.encodeCircuit (1 + 1) 1 [âŸ¨false, 0, []âŸ©],
+    (⟨[true], Universal.encodeCircuit (1 + 1) 1 [⟨false, 0, []⟩],
       Universal.validCircuit_encodeCircuit
-        (by decide : âˆ€ g âˆˆ ([âŸ¨false, 0, []âŸ©] : List GateCode), g.WellFormed (1 + 1))âŸ© :
-      BoundedUniversalInput linW constS) âˆˆ
+        (by decide : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + 1))⟩ :
+      BoundedUniversalInput linW constS) ∈
       (boundedUniversalPromise linW constS).no := by
   dsimp only [boundedUniversalPromise, Set.mem_ofPred_eq, linW, constS]
   rw [List.length_singleton, Universal.decodeCircuit_encodeCircuit (by decide) (by decide)]
