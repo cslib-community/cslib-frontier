@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.IVStream
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -135,6 +136,69 @@ theorem isOraclePPT_ivModeToPrfDistinguisher
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivModeToPrfDistinguisher bodyQueries adversary bit) :=
   isOraclePPT_ivModeToPrfDistinguisher_blockLen ComputableInPolyTime.id' hbody hadversary bit
+
+private theorem isQueryBounded_simulate_of_queriesSatisfy {Query : Type}
+    {spec : Query → Type} {Query' : Type} {spec' : Query' → Type} {β : Type}
+    {handler : (q : Query) → ProbOracleComp spec' (spec q)}
+    {P : Query → Prop} {C : ℕ}
+    (hhand : ∀ req, P req → (handler req).IsQueryBounded C)
+    {p : ProbOracleComp spec β} {Q : ℕ}
+    (hQ : p.IsQueryBounded Q) (hP : p.QueriesSatisfy P) :
+    (ProbOracleComp.simulate handler p).IsQueryBounded (Q * C) := by
+  induction hQ with
+  | pure a _ => exact (OracleComp.IsCostBounded.pure a 0).mono (Nat.zero_le _)
+  | liftBind q cont k _ ih =>
+    have hsat := OracleComp.IsCostBounded.liftBind_iff.mp hP
+    rcases q with u | req
+    · change OracleComp.IsCostBounded _
+        ((ProbOracleComp.sample (ProbComp.unifFin u)) >>= fun y =>
+          ProbOracleComp.simulate handler (cont y)) _
+      exact ProbOracleComp.isCostBounded_sample_bind fun r =>
+        ih r (by
+          simpa [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy, pure_bind] using
+            hsat.2 r)
+    · change OracleComp.IsCostBounded _
+        ((handler req) >>= fun y => ProbOracleComp.simulate handler (cont y)) _
+      have hreq0 := hsat.1
+      simp only [Sum.elim_inr] at hreq0
+      have hreq : P req := by
+        by_contra hp
+        simp [hp] at hreq0
+      have hcont : ∀ y, ProbOracleComp.QueriesSatisfy P (cont y) := fun y => by
+        simpa [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy, Sum.elim_inr, hreq,
+          pure_bind] using hsat.2 y
+      refine ((hhand req hreq).bind fun y => ih y (hcont y)).mono ?_
+      simp [Sum.elim_inr, Nat.add_mul, add_comm]
+
+/-- Query-count preservation for `ivModeToPrfDistinguisher`: if `adversary n []` makes at most
+`Q` oracle queries, every request has encoded length at most `L`, and for every `iv` and selected
+message `msg` of length at most `L` the body program `bodyQueries n iv msg` makes at most `C`
+queries, then `ivModeToPrfDistinguisher bodyQueries adversary bit n []` makes at most `Q * C`
+queries. -/
+theorem isQueryBounded_ivModeToPrfDistinguisher
+    {bodyQueries : ℕ → List Bool → List Bool → FunctionOracleComp Unit (List Bool)}
+    {n Q L C : ℕ} {adversary : OracleDistinguisher} (bit : Bool)
+    (hQ : (adversary n []).IsQueryBounded Q)
+    (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L)
+    (hbody : ∀ iv msg, msg.length ≤ L → (bodyQueries n iv msg).IsQueryBounded C) :
+    ((ivModeToPrfDistinguisher bodyQueries adversary bit) n []).IsQueryBounded (Q * C) := by
+  rw [ivModeToPrfDistinguisher]
+  refine isQueryBounded_simulate_of_queriesSatisfy (C := C) (fun req hreq => ?_) hQ hL
+  dsimp only [ivModePrfHandler]
+  by_cases hv : blockPairValid n (undelimit req.2) (dropDelimited req.2) = true
+  · simp only [hv, ↓reduceIte]
+    refine ProbOracleComp.isCostBounded_sample_bind fun iv => ?_
+    change OracleComp.IsCostBounded _ (_ <$> _) _
+    rw [OracleComp.isCostBounded_map_iff]
+    have hvalid : (undelimit req.2).length = (dropDelimited req.2).length ∧
+        (undelimit req.2).length % n = 0 := by
+      simpa [blockPairValid, Bool.and_eq_true, beq_iff_eq] using hv
+    have hsel : (if bit then dropDelimited req.2 else undelimit req.2).length ≤ L := by
+      cases bit <;> [exact (length_undelimit_le _).trans hreq;
+        exact hvalid.1 ▸ (length_undelimit_le _).trans hreq]
+    exact hbody iv _ hsel
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+    exact (OracleComp.IsCostBounded.pure [] 0).mono (Nat.zero_le _)
 
 /-! ### The real game -/
 

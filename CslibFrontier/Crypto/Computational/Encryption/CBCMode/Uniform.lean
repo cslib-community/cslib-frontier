@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Tactic.GameHop
@@ -440,6 +441,34 @@ theorem run_cbcBodyQueries {n : ℕ} (g : List Bool → List Bool) (iv msg : Lis
       exact ih _ _
   rw [cbcBodyQueries, ProbOracleComp.run_map, hloop, map_pure, cbcWordBody]
 
+/-- `cbcBodyQueries n iv msg` makes at most `msg.length / n` queries to its function oracle. -/
+theorem isQueryBounded_cbcBodyQueries (n : ℕ) (iv msg : List Bool) :
+    (cbcBodyQueries n iv msg).IsQueryBounded (msg.length / n) := by
+  have hlen : (BitString.listRows (msg.length / n) n msg).length = msg.length / n :=
+    BitString.length_listRows (msg.length / n) n msg
+  have hiter : ∀ (k : ℕ) (st : List (List Bool) × List Bool × List Bool),
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
+        (OracleComp.iterate k (cbcBodyStep n) st) k := by
+    intro k
+    induction k with
+    | zero =>
+      intro st
+      simpa [OracleComp.iterate_zero] using OracleComp.IsCostBounded.pure st 0
+    | succ k ih =>
+      intro st
+      rw [OracleComp.iterate_succ_bind]
+      have hstep : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
+          (cbcBodyStep n st) 1 := by
+        unfold cbcBodyStep
+        rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+        exact ProbOracleComp.IsQueryBounded.query _
+      simpa only [add_comm 1 k] using hstep.bind ih
+  rw [cbcBodyQueries]
+  change OracleComp.IsCostBounded _ (_ <$> _) _
+  rw [OracleComp.isCostBounded_map_iff]
+  simpa only [hlen] using hiter (BitString.listRows (msg.length / n) n msg).length
+    (BitString.listRows (msg.length / n) n msg, iv, [])
+
 private theorem cbcChainWords_congr_of_length {g₁ g₂ : List Bool → List Bool} {n : ℕ}
     (hg₁ : ∀ x : List Bool, x.length = n → (g₁ x).length = n)
     (heq : ∀ x : List Bool, x.length = n → g₁ x = g₂ x)
@@ -539,6 +568,19 @@ theorem BlockCipher.isOraclePPT_cbcToPrpDistinguisher (E : BlockCipher)
     IsOraclePPT encBool (E.cbcToPrpDistinguisher adversary bit) :=
   isOraclePPT_ivModeToPrfDistinguisher_blockLen E.blockLen_polyTime isOraclePPTOn_cbcBodyQueries
     hadversary bit
+
+/-- **Query-count certificate for `BlockCipher.cbcToPrpDistinguisher`**: if `(adversary n [])`
+makes at most `Q` encryption-oracle queries and each request has encoded length at most `L`, then
+`E.cbcToPrpDistinguisher adversary bit n []` makes at most `Q * (L / E.blockLen n)` PRP oracle
+queries. -/
+theorem BlockCipher.isQueryBounded_cbcToPrpDistinguisher (E : BlockCipher)
+    (adversary : OracleDistinguisher) (bit : Bool) {n Q L : ℕ}
+    (hQ : (adversary n []).IsQueryBounded Q)
+    (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L) :
+    ((E.cbcToPrpDistinguisher adversary bit) n []).IsQueryBounded (Q * (L / E.blockLen n)) := by
+  rw [BlockCipher.cbcToPrpDistinguisher]
+  exact isQueryBounded_ivModeToPrfDistinguisher bit hQ hL fun iv msg hmsg =>
+    (isQueryBounded_cbcBodyQueries (E.blockLen n) iv msg).mono (Nat.div_le_div_right hmsg)
 
 /-- **Real block-cipher game.** Against `E.prpRealGame`, `E.cbcToPrpDistinguisher adversary bit` has
 the exact output law of `adversary` in the random-IV CBC CPA game for `E.cbcEncrypt` with challenge
