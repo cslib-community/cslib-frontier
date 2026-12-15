@@ -11,43 +11,53 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
 public import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
 public import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
+public import CslibFrontier.Crypto.Computational.Pairing.ControlConcrete
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Computational.Pairing.BLS.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security, finite-control recovery, and refutations for `Pairing.BDN`
 
-Provides concrete security bounds, finite-control co-CDH recovery, multiplicity-zero
-impossibilities, and `0`-query sharpness/refutation witnesses for the BDN multi-signature models in
-`CslibFrontier.Crypto.Computational.Pairing.BDN`,
+Provides existential finite-control saved-coin co-CDH bounds, asymptotic KOSK recovery via
+`Pairing.ControlConcrete`, and `0`-query concrete bounds and `Game.SuccWithin` refutations for the
+intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.Pairing.BDN`,
 `CslibFrontier.Crypto.Computational.Pairing.BDN.Security`, and
 `CslibFrontier.Crypto.Computational.Pairing.BDN.Forking`:
 
-* **Finite-control co-CDH bridge (`WithinCoCDHControl`, `coCdh_of_controlWithin`)**: concrete
-  `ControlProfile` admissibility predicate for `PrimeOrderGroupFamily.CoCDHAdversary` and
-  asymptotic recovery of `PrimeOrderGroupFamily.CoCDH` from `Game.SuccWithin` over all
-  polynomially bounded `ControlProfile`s.
-* **Word-level KOSK concrete `(t, q, ε)` Coron bound and recovery**:
-  `exists_koskWordGame_concrete_le_coCdh` binds any uniform strict oracle-PPT `KoskWordForger`
-  to a compiled saved-coin banked co-CDH solver `blsBankedCoCDHAdversary` together with a
-  polynomially bounded `ControlProfile` witnessing `WithinCoCDHControl`, and
-  `koskWordUnforgeable_of_controlWithin` recovers asymptotic `KoskWordUnforgeable` from concrete
-  `WithinCoCDHControl` hardness.
-* **Multiplicity-zero impossibility**: any typed `KoskForger` or word-level `KoskWordForger`
-  whose outputs always satisfy `(out.mult : ZMod (P.G₀.order d)) = 0` wins `koskGame` /
-  `koskWordGame` with probability `0` (`koskGame_eq_pure_false_of_mult_mod_eq_zero`,
-  `koskWordGame_eq_pure_false_of_mult_mod_eq_zero`).
-* **`0`-query guessing bounds and `Game.SuccWithin` refutations**:
+* **Intermediate model and scope boundaries:**
+  - `koskWordGame` / `KoskWordUnforgeable` formalizes an intermediate unweighted KOSK step (after
+    [Boldyreva2003], with co-signer secret keys output directly, no proof-of-possession
+    registration, and a deterministic group-description schedule `PMF.pure (description n)`),
+    **not** the full plain-public-key or proof-of-possession multi-signature theorem of
+    [BonehDrijversNeven2018].
+  - Plain-public-key `BDN.eufCmaGame` (`BDN/Forking.lean`) has no finite-control reduction or
+    concrete word-level bound here (`forkCoCDHReduction` remains uncertified under `#5293`).
+  - `exists_koskWordGame_concrete_le_coCdh` assumes asymptotic `A.IsOraclePPT`, extracts a
+    saved-coin native machine budget `savedCoinBudget c e keyC keyD n` and finite-control
+    `ControlProfile` `B` existentially *after* `A` and `description` via
+    `exists_withinControlProfile_of_isPPTOn`, and proves a pointwise saved-coin Coron inequality
+    with factor `3 * (2 * (budget + 1))` and `2 ^ (-n)` sampling slack (reusing
+    `DecodablePairingGroupFamily.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh`
+    in `BLSSecurity.lean`); an explicit `(t, q) ↦ B` overhead map from an adversary's finite
+    control/query budget remains open under `#4088` and `#5285`.
+  - `koskWordUnforgeable_of_controlWithin` recovers asymptotic `KoskWordUnforgeable` from concrete
+    `PairingGroupFamily.WithinCoCDHControl` hardness via
+    `PairingGroupFamily.cocdh_of_controlWithin`.
+* **`0`-query guessing lower bound, exact floors, and `Game.SuccWithin` refutations** (original
+  concrete witnesses; primary PDFs `[BonehDrijversNeven2018]` and `[Boldyreva2003]` were not
+  inspected directly):
   - `koskZeroSigWordForger` (`0`-query uniform strict oracle-PPT word forger) achieves win
-    probability at least `(P.G₀.order (description n))⁻¹` in `koskWordGame`, refuting concrete
-    `Game.SuccWithin` below `(P.G₀.order (description n))⁻¹`
-    (`not_succWithin_koskWordGame_of_zeroSig`).
+    probability lower bound `(P.G₀.order (description n))⁻¹` in `koskWordGame`
+    (`succProbability_koskWordGame_zeroSig_ge`), refuting concrete `Game.SuccWithin` below
+    `(P.G₀.order (description n))⁻¹` (`not_succWithin_koskWordGame_of_zeroSig`).
   - `koskZeroSigForger` (`0`-query `CallBounded 0 0` typed KOSK forger) achieves exact win
     probability `(2 * q - 1) / q ^ 2` in `koskGame` (`succProbability_koskGame_zeroSig_eq`),
     refuting `Game.SuccWithin` below `(2 * q - 1) / q ^ 2` (`not_succWithin_koskGame_of_zeroSig`).
@@ -58,29 +68,25 @@ impossibilities, and `0`-query sharpness/refutation witnesses for the BDN multi-
 
 ## Main definitions
 
-* `Cslib.Crypto.BDN.WithinCoCDHControl`: finite-control `ControlProfile` admissibility predicate for
-  co-CDH adversaries.
 * `Cslib.Crypto.BDN.koskZeroSigWordForger`, `Cslib.Crypto.BDN.koskZeroSigForger`,
   `Cslib.Crypto.BDN.bdnZeroSigForger`: explicit `0`-query signature-guessing forgers for
   `koskWordGame`, `koskGame`, and `BDN.eufCmaGame`.
 
 ## Main results
 
-* `Cslib.Crypto.BDN.coCdh_of_controlWithin`: asymptotic co-CDH recovery from concrete
-  `WithinCoCDHControl` bounds.
 * `Cslib.Crypto.BDN.exists_koskWordGame_concrete_le_coCdh`,
-  `Cslib.Crypto.BDN.koskWordUnforgeable_of_controlWithin`: concrete word-level KOSK reduction bound
-  and asymptotic recovery under `WithinCoCDHControl`.
-* `Cslib.Crypto.BDN.koskGame_eq_pure_false_of_mult_mod_eq_zero`,
-  `Cslib.Crypto.BDN.koskWordGame_eq_pure_false_of_mult_mod_eq_zero`: zero-multiplicity
-  impossibility theorems.
-* `Cslib.Crypto.BDN.succProbability_koskWordGame_zeroSig_ge`,
-  `Cslib.Crypto.BDN.not_succWithin_koskWordGame_of_zeroSig`,
-  `Cslib.Crypto.BDN.succProbability_koskGame_zeroSig_eq`,
+  `Cslib.Crypto.BDN.koskWordUnforgeable_of_controlWithin`: existential finite-control saved-coin
+  KOSK bound and asymptotic recovery under `PairingGroupFamily.WithinCoCDHControl`.
+* `Cslib.Crypto.BDN.isOraclePPT_koskZeroSigWordForger`,
+  `Cslib.Crypto.BDN.isQueryBounded_koskZeroSigWordForger`,
+  `Cslib.Crypto.BDN.succProbability_koskWordGame_zeroSig_ge`,
+  `Cslib.Crypto.BDN.not_succWithin_koskWordGame_of_zeroSig`: `0`-query word-level KOSK guessing
+  lower bound and `Game.SuccWithin` refutation.
+* `Cslib.Crypto.BDN.succProbability_koskGame_zeroSig_eq`,
   `Cslib.Crypto.BDN.not_succWithin_koskGame_of_zeroSig`,
   `Cslib.Crypto.BDN.succProbability_bdnEufCmaGame_zeroSig_eq`,
   `Cslib.Crypto.BDN.not_succWithin_bdnEufCmaGame_of_zeroSig`: exact `0`-query guessing floors
-  and `Game.SuccWithin` refutations.
+  and `Game.SuccWithin` refutations for `koskGame` and plain-PK `BDN.eufCmaGame`.
 
 ## References
 
@@ -89,7 +95,7 @@ impossibilities, and `0`-query sharpness/refutation witnesses for the BDN multi-
 * [A. Boldyreva, *Threshold Signatures, Multisignatures and Blind Signatures Based on the
   Gap-Diffie-Hellman-Group Signature Scheme*, PKC 2003][Boldyreva2003].
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 3.11 and 15.5.1.
+  Version 0.6][BonehShoup2023], Section 15.5.1 (pp. 627–629).
 -/
 
 public section
@@ -101,38 +107,16 @@ open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
 open Turing Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-! ### Finite-control co-CDH bridge -/
+/-! ### Word-level KOSK concrete saved-coin bound and finite-control recovery -/
 
-/-- Finite-control `ControlProfile` admissibility predicate for a co-CDH adversary over pairing
-group family `P`, bounding the encoded `G₀` output computation from `P.G₀.encCoCDHInput P.G₁` at
-security parameter `n`. -/
-abbrev WithinCoCDHControl (P : PairingGroupFamily) (n : ℕ) (B : ControlProfile)
-    (adv : P.G₀.CoCDHAdversary P.G₁) : Prop :=
-  WithinControlProfile (P.G₀.encCoCDHInput P.G₁) encBits n B fun x =>
-    P.G₀.encode x.groupParameters <$>
-      adv x.secParam x.groupParameters x.leftZero x.leftOne x.rightZero
-
-/-- **Asymptotic co-CDH recovery from concrete finite-control bounds**: if `P.G₀.coCdhGame P.G₁
-setup` has negligible success probability `ε n b` against `WithinCoCDHControl P` along every
-polynomially bounded `ControlProfile` `b`, then `P.G₀.CoCDH P.G₁ setup` holds. -/
-theorem coCdh_of_controlWithin {P : PairingGroupFamily} {setup : ℕ → PMF P.G₀.Desc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hε : Game.SuccWithin (P.G₀.coCdhGame P.G₁ setup) (WithinCoCDHControl P) ε)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    P.G₀.CoCDH P.G₁ setup := by
-  intro adv hA
-  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
-  negligible using fun n => hε n b adv (hw n)
-
-/-! ### Word-level KOSK concrete bounds and finite-control recovery -/
-
-/-- **Concrete word-level KOSK bound and finite-control certificate**: for every uniform strict
-oracle-PPT word-level KOSK forger `A` and polynomial-time description schedule `description`, there
-exist a compiled saved-coin native machine `(k, Control, machine)`, polynomial parameters
-`(c, e, keyC, keyD)`, and a polynomially bounded `ControlProfile` `B` such that the banked co-CDH
-adversary `P.blsBankedCoCDHAdversary machine c e keyC keyD` satisfies both `IsPPT` and
-`WithinCoCDHControl P n B` at every `n`, and bounds `koskWordGame` by Coron's `(t, q, ε)`
-inequality with budget `savedCoinBudget c e keyC keyD n`. -/
+/-- **Existential finite-control saved-coin KOSK bound**: for every uniform strict oracle-PPT
+word-level KOSK forger `A` and deterministic polynomial-time group description schedule
+`description`, there exist a compiled saved-coin native machine `(k, Control, machine)`, polynomial
+parameters `(c, e, keyC, keyD)`, and a polynomially bounded `ControlProfile` `B` (extracted
+existentially after `A` and `description`) such that `P.blsBankedCoCDHAdversary machine c e keyC
+keyD` satisfies `WithinCoCDHControl P.toPairingGroupFamily n B` at every `n`, and `koskWordGame`
+obeys the pointwise saved-coin Coron bound with factor `3 * (2 * (budget + 1))` and `2 ^ (-n)`
+sampling slack (`budget := savedCoinBudget c e keyC keyD n`). -/
 theorem exists_koskWordGame_concrete_le_coCdh (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
@@ -140,9 +124,8 @@ theorem exists_koskWordGame_concrete_le_coCdh (P : DecodablePairingGroupFamily)
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) (B : ControlProfile),
       PolynomiallyBounded B.profile ∧
-      (P.blsBankedCoCDHAdversary machine c e keyC keyD).IsPPT ∧
       (∀ n : ℕ,
-        WithinCoCDHControl P.toPairingGroupFamily n B
+        PairingGroupFamily.WithinCoCDHControl P.toPairingGroupFamily n B
           (P.blsBankedCoCDHAdversary machine c e keyC keyD)) ∧
       ∀ n : ℕ,
         let budget := savedCoinBudget c e keyC keyD n
@@ -155,102 +138,54 @@ theorem exists_koskWordGame_concrete_le_coCdh (P : DecodablePairingGroupFamily)
   have hdescPB : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length :=
     polynomiallyBounded_iff_le.mpr (by
       simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le)
-  obtain ⟨k, Control, hfin, machine, c, e, keyC, keyD, hAdvPPT, hle⟩ :=
-    PrimeOrderGroupFamily.exists_wordEufCma_blsNativeROMScheme_le_coCdh P hdescPB
-      (isOraclePPT_koskToBlsWord P hdesc hA)
-  obtain ⟨B, hBpoly, hBwithin⟩ := exists_withinControlProfile_of_isPPTOn hAdvPPT
-  refine ⟨k, Control, hfin, machine, c, e, keyC, keyD, B, hBpoly, hAdvPPT, hBwithin, fun n => ?_⟩
-  exact (NNReal.coe_le_coe.mpr (succProbability_koskWordGame_le_bls P description A n)).trans
-    (hle n)
+  obtain ⟨keyC, keyD, hkeyBound⟩ :=
+    DecodablePairingGroupFamily.exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescPB
+  have hgen : ∀ n keys,
+      keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support →
+        keys.1.length ≤ keyC * (n + 1) ^ keyD := by
+    intro n keys hkeys
+    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
+    dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys
+    obtain ⟨α, _, rfl⟩ := hkeys
+    exact hkeyBound n (α • P.G₁.generator (description n))
+  obtain ⟨k, Control, hfin, machine, c, e, -, hgame⟩ :=
+    exists_eufCmaGame_savedCoinForger
+      (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n))
+      hgen (isOraclePPT_koskToBlsWord P hdesc hA)
+  obtain ⟨B, hBpoly, hBwithin⟩ :=
+    exists_withinControlProfile_of_isPPTOn (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
+  refine ⟨k, Control, hfin, machine, c, e, keyC, keyD, B, hBpoly, hBwithin, fun n => ?_⟩
+  let d := description n
+  let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+  obtain ⟨-, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
+  have hbls := P.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
+    description machine c e keyC keyD n
+  have h0 :
+      (Game.succProbability (koskWordGame P description A n) : ℝ) ≤
+        (Game.succProbability (ROMSignature.eufCmaGame (P.blsNativeROMScheme n d)
+          (savedCoinForger machine digestEnc c e keyC keyD n)) : ℝ) := by
+    dsimp only [d, digestEnc]
+    rw [← heqGame]
+    exact NNReal.coe_le_coe.mpr (succProbability_koskWordGame_le_bls P description A n)
+  exact h0.trans hbls
 
 /-- **Asymptotic recovery of word-level KOSK unforgeability from finite-control co-CDH**: if
 `P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))` satisfies `Game.SuccWithin` against
-`WithinCoCDHControl P` with negligible concrete error along every polynomially bounded
-`ControlProfile`, then `KoskWordUnforgeable P description` holds. -/
+`PairingGroupFamily.WithinCoCDHControl P.toPairingGroupFamily` with negligible concrete error along
+every polynomially bounded `ControlProfile`, then `KoskWordUnforgeable P description` holds. -/
 theorem koskWordUnforgeable_of_controlWithin (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hCoCDH : Game.SuccWithin
       (P.G₀.coCdhGame P.G₁ fun m => PMF.pure (description m))
-      (WithinCoCDHControl P.toPairingGroupFamily) ε)
+      (PairingGroupFamily.WithinCoCDHControl P.toPairingGroupFamily) ε)
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
     KoskWordUnforgeable P description :=
-  CoCDH.koskWordUnforgeable P (coCdh_of_controlWithin hCoCDH hneg) hdesc
+  CoCDH.koskWordUnforgeable P
+    (PairingGroupFamily.cocdh_of_controlWithin P.toPairingGroupFamily hCoCDH hneg) hdesc
 
-/-! ### Multiplicity-zero impossibility -/
-
-/-- Any typed `KoskForger` whose outputs always satisfy `(out.mult : ZMod (P.G₀.order d)) = 0`
-never wins `koskGame` (`koskGame P d A = PMF.pure false`). -/
-theorem koskGame_eq_pure_false_of_mult_mod_eq_zero (P : PairingGroupFamily) (d : P.G₀.Desc)
-    [Fintype (P.G₀.Carrier d)] (A : KoskForger P d)
-    (hzero : ∀ pk sk coins out cache signed,
-      (out, cache, signed) ∈ ((OracleComp.interpret (handler (P.blsTypedROMScheme d) sk)
-        (A.forge pk coins)).run ([], [])).support →
-        (out.mult : ZMod (P.G₀.order d)) = 0) :
-    koskGame P d A = PMF.pure false := by
-  rw [koskGame_eq]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, sk⟩ _ => ?_
-  refine PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨out, cache, signed⟩ hres => ?_
-  refine PMF.bind_eq_pure_of_forall_mem_support fun h _ => ?_
-  have hm : (out.mult : ZMod (P.G₀.order d)) = 0 := hzero pk sk s out cache signed hres
-  have hnw : ¬ KoskWins pk out h.1 signed := fun hwin => hwin.1 hm
-  simp only [PMF.monad_pure_eq_pure, decide_eq_false hnw]
-
-/-- Any word-level `KoskWordForger` whose outputs always satisfy
-`(out.mult : ZMod (P.G₀.order (description n))) = 0` on supported keys never wins `koskWordGame`
-(`koskWordGame P description A n = PMF.pure false`). -/
-theorem koskWordGame_eq_pure_false_of_mult_mod_eq_zero (P : DecodablePairingGroupFamily)
-    (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
-    (A : KoskWordForger P.toPairingGroupFamily) (n : ℕ)
-    (hzero : ∀ keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support,
-      ∀ out cache signed,
-        (out, cache, signed) ∈ (ProbOracleComp.runWith
-          (koskFunctionOracle P n (description n) keys.2) (A n (description n) keys.1)
-          ([], [])).support →
-        (out.mult : ZMod (P.G₀.order (description n))) = 0) :
-    koskWordGame P description A n = PMF.pure false := by
-  unfold koskWordGame
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, sk⟩ hkeys => ?_
-  have hkeys' := hkeys
-  supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, hpk, -⟩
-  rw [← hpk]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨out, cache, signed⟩ hres => ?_
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨hStar, _⟩ _ => ?_
-  have hm : (out.mult : ZMod (P.G₀.order (description n))) = 0 :=
-    hzero _ hkeys' out cache signed (by simpa only [hpk] using hres)
-  have hbad : koskWordVerify P (description n)
-      (P.G₁.encode (description n) (α • P.G₁.generator (description n)))
-      (P.G₀.encode (description n) hStar) out = false := by
-    refine Bool.eq_false_iff.mpr fun h => ?_
-    obtain ⟨_, _, hne, _⟩ := (koskWordVerify_eq_true_iff P (description n) _ _ out).mp h
-    exact hne hm
-  simp [hbad]
-
-/-! ### `0`-query guessing bounds and `Game.SuccWithin` refutations -/
-
-private theorem card_carrier_G0 (P : PairingGroupFamily) (d : P.G₀.Desc)
-    [Fintype (P.G₀.Carrier d)] :
-    Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
-  simpa only [Nat.card_eq_fintype_card] using P.G₀.card_carrier d
-
-private theorem uniformOfFintype_bind_ite_zero_apply_true {α : Type*} [Fintype α] [Zero α]
-    (f : α → PMF Bool) (p : ℝ≥0∞) (h0 : f 0 true = 1)
-    (hne : ∀ a, a ≠ 0 → f a true = p) :
-    ((PMF.uniformOfFintype α).bind f) true =
-      (Fintype.card α : ℝ≥0∞)⁻¹ +
-        ((Fintype.card α - 1 : ℕ) : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ * p := by
-  classical
-  have : Nonempty α := ⟨0⟩
-  rw [PMF.bind_apply, tsum_fintype, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : α))]
-  have hcard : (Finset.univ.erase (0 : α)).card = Fintype.card α - 1 := by
-    rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
-  have hterm : ∀ a ∈ Finset.univ.erase (0 : α),
-      (PMF.uniformOfFintype α a) * f a true = (Fintype.card α : ℝ≥0∞)⁻¹ * p := fun a ha => by
-    rw [PMF.uniformOfFintype_apply, hne a (Finset.mem_erase.mp ha).1]
-  rw [PMF.uniformOfFintype_apply, h0, mul_one, Finset.sum_congr rfl hterm, Finset.sum_const,
-    hcard, nsmul_eq_mul, mul_assoc]
+/-! ### `0`-query guessing lower bound, exact floors, and `Game.SuccWithin` refutations -/
 
 /-- Explicit `0`-query uniform strict oracle-PPT word-level KOSK guesser outputting `mult = 1`,
 `coSignerSks = []`, `msg = []`, and `sig = encode 0`. -/
@@ -262,49 +197,41 @@ theorem isOraclePPT_koskZeroSigWordForger (P : PairingGroupFamily) :
     (koskZeroSigWordForger P).IsOraclePPT := by
   realize_ppt [KoskWordForger.IsOraclePPT, koskZeroSigWordForger]
 
+/-- `koskZeroSigWordForger` issues zero random-oracle queries at every `(n, d, pk)`. -/
+theorem isQueryBounded_koskZeroSigWordForger (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    (pk : List Bool) : (koskZeroSigWordForger P n d pk).IsQueryBounded 0 :=
+  .pure _ 0
+
 /-- `koskZeroSigWordForger` wins `koskWordGame` with probability at least
-`(P.G₀.order (description n))⁻¹` (since it wins whenever `H₀([]) = 0`). -/
+`(P.G₀.order (description n))⁻¹` (lower bound since `H₀([]) = 0` suffices, while dishonest
+`α = 0` keys can also accept). -/
 theorem succProbability_koskWordGame_zeroSig_ge (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] (n : ℕ) :
     ((P.G₀.order (description n) : ℝ≥0)⁻¹) ≤
       Game.succProbability
         (koskWordGame P description (koskZeroSigWordForger P.toPairingGroupFamily) n) := by
   let d := description n
-  let keyLaw := ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
-  have hge : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-      koskWordGame P description (koskZeroSigWordForger P.toPairingGroupFamily) n true := by
-    simp only [koskWordGame, koskZeroSigWordForger, ProbOracleComp.runWith_pure,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    rw [PMF.bind_apply]
-    calc (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞)
-        = ∑' keys, keyLaw keys * (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      _ ≤ _ := tsum_le_tsum fun keys => by
-          by_cases hk : keyLaw keys = 0
-          · simp [hk]
-          · refine mul_le_mul_of_nonneg_left ?_ zero_le
-            have hkeys : keys ∈ keyLaw.support := (PMF.mem_support_iff _ _).mpr hk
-            supp_cases hkeys [keyLaw, PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with
-              ⟨α, -, rfl⟩
-            have hne1 : ((1 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 := by
-              have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-              simp
-            have h0 : koskWordVerify P (description n)
-                (P.G₁.encode d (α • P.G₁.generator d))
-                (P.G₀.encode (description n) (0 : P.G₀.Carrier (description n)))
-                ⟨1, [], [], P.G₀.encode (description n) (0 : P.G₀.Carrier (description n))⟩ =
-                true := by
-              simpa [d] using koskWordVerify_honest P d α 1 [] [] (0 : P.G₀.Carrier d) hne1
-            simp only [List.contains_nil, Bool.not_false, Bool.and_true, oracle, Cslib.memoize,
-              List.lookup_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-              PMF.pure_bind, PMF.bind_apply]
-            refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier (description n)))
-            simp only [h0, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply, PMF.pure_apply,
-              card_carrier_G0,
-              ENNReal.coe_inv (Nat.cast_ne_zero.mpr (P.G₀.prime_order (description n)).pos.ne'),
-              ENNReal.coe_natCast, d, le_rfl]
-  rw [Game.succProbability]
-  exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
+  simp only [koskWordGame, koskZeroSigWordForger, ProbOracleComp.runWith_pure,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
+  refine Probability.PMF.le_bind_apply_on_support _ fun keys hkeys => ?_
+  supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
+  have hne1 : ((1 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 := by
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    simp
+  have h0 : koskWordVerify P d (P.G₁.encode d (α • P.G₁.generator d))
+      (P.G₀.encode d (0 : P.G₀.Carrier d)) ⟨1, [], [], P.G₀.encode d (0 : P.G₀.Carrier d)⟩ =
+      true := by
+    simpa using koskWordVerify_honest P d α 1 [] [] (0 : P.G₀.Carrier d) hne1
+  rw [show ROMSignature.oracle (P.G₀.Carrier d) [] [] =
+      (ROMSignature.oracle (P.G₀.Carrier d) []).run [] from rfl,
+    run_oracle_of_lookup_eq_none (by rfl)]
+  simp only [List.contains_nil, Bool.not_false, Bool.and_true, PMF.bind_bind, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
+  have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
+    simpa only [Nat.card_eq_fintype_card] using P.G₀.card_carrier d
+  simp [d, h0, PMF.uniformOfFintype_apply, hcard]
 
 /-- Any concrete resource predicate `Within` admitting `koskZeroSigWordForger` at `(n, r)`
 cannot satisfy `Game.SuccWithin` below `(P.G₀.order (description n))⁻¹`. -/
@@ -339,49 +266,19 @@ theorem succProbability_koskGame_zeroSig_eq (P : PairingGroupFamily) (d : P.G₀
     Game.succProbability (koskGame P d (koskZeroSigForger P d)) =
       ((2 * P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let q := P.G₀.order d
-  have hq : P.G₀.order d = q := rfl
-  have hqpos : 0 < q := (P.G₀.prime_order d).pos
-  have hwin_iff : ∀ (α : ZMod q) (h : P.G₀.Carrier d),
-      KoskWins (α • P.G₁.generator d) ⟨1, [], [], (0 : P.G₀.Carrier d)⟩ h [] ↔
-        α = 0 ∨ h = 0 := fun α h => by
-    have hmv : multiVerify (P.pair d) (P.G₁.generator d) (fun _ _ => 1)
-        (koskKeys (α • P.G₁.generator d) 1 []) h 0 ↔ α = 0 ∨ h = 0 := by
-      simp only [multiVerify, koskKeys, List.replicate_succ, List.replicate_zero, List.map_nil,
-        List.append_nil, List.map_cons, List.sum_cons, List.sum_nil, keyAgg, one_smul, add_zero,
-        map_zero, LinearMap.zero_apply]
-      rw [show P.pair d h (α • P.G₁.generator d) = P.pair d (α • h) (P.G₁.generator d) by
-        simp [map_smul], eq_comm, ← show P.pair d 0 (P.G₁.generator d) = 0 by simp,
-        (P.pair_right_generator_injective d).eq_iff, smul_eq_zero]
-    exact ⟨fun hw => hmv.mp hw.2.2, fun h' => ⟨by simp, by simp, hmv.mpr h'⟩⟩
-  have henn : koskGame P d (koskZeroSigForger P d) true =
-      (q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := by
+  have hgame : koskGame P d (koskZeroSigForger P d) =
+      ROMSignature.eufCmaGame (P.blsTypedROMScheme d) (P.blsZeroSigForger d []) := by
     rw [koskGame_eq]
-    simp only [koskZeroSigForger, interp_norm, StateT.run_pure, pmf_norm]
-    simp only [PairingGroupFamily.blsTypedROMScheme, oracle, Cslib.memoize, List.lookup_nil,
-      StateT.run, pmf_norm]
-    have hinner : ∀ α : ZMod q, α ≠ 0 →
-        ((PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
-          PMF.pure (decide (KoskWins (α • P.G₁.generator d) ⟨1, [], [], 0⟩ h []))) true =
-          (q : ℝ≥0∞)⁻¹ := fun α hα => by
-      have hstep := uniformOfFintype_bind_ite_zero_apply_true
-        (fun h : P.G₀.Carrier d =>
-          PMF.pure (decide (KoskWins (α • P.G₁.generator d) ⟨1, [], [], 0⟩ h []))) 0
-        (by simp [(hwin_iff α 0).mpr (Or.inr rfl)])
-        (fun h hh => by simp [(hwin_iff α h).not.mpr (not_or.mpr ⟨hα, hh⟩)])
-      simpa only [card_carrier_G0, hq, mul_zero, add_zero] using hstep
-    simpa only [ZMod.card] using uniformOfFintype_bind_ite_zero_apply_true _ (q : ℝ≥0∞)⁻¹
-      (by simp only [hwin_iff 0 _, true_or, decide_true, PMF.bind_const,
-        PMF.pure_apply, ↓reduceIte])
-      hinner
-  rw [Game.succProbability, henn]
-  ennreal_to_nnreal
-  have hqsub : (q : ℝ≥0) = ((q - 1 : ℕ) : ℝ≥0) + 1 := by
-    exact_mod_cast (by omega : q = q - 1 + 1)
-  rw [hq, show 2 * q - 1 = q + (q - 1) by omega]
-  push_cast
-  rw [hqsub]
-  field_simp
+    simp only [koskZeroSigForger, ROMSignature.eufCmaGame,
+      PairingGroupFamily.blsZeroSigForger, PairingGroupFamily.blsTypedROMScheme, interp_norm,
+      StateT.run_pure, run_oracle_of_lookup_eq_none List.lookup_nil, List.contains_nil,
+      Bool.not_false, Bool.and_true, pmf_norm]
+    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (P.G₀.order d)))) (funext fun α => ?_)
+    refine congrArg (PMF.bind (PMF.uniformOfFintype (P.G₀.Carrier d))) (funext fun h => ?_)
+    apply congrArg PMF.pure
+    refine decide_eq_decide.mpr ?_
+    simp [KoskWins, multiVerify, koskKeys, keyAgg, eq_comm]
+  rw [hgame, P.succProbability_eufCmaGame_blsTypedROMScheme_zeroSig_eq d []]
 
 /-- Any concrete resource predicate `Within` admitting `koskZeroSigForger P d` at `(n, r)`
 cannot satisfy `Game.SuccWithin` below `(2 * q - 1) / q ^ 2`. -/
@@ -408,96 +305,70 @@ theorem callBounded_bdnZeroSigForger (P : PairingGroupFamily) (d : P.G₀.Desc) 
   ⟨.pure _ 0, .pure _ 0, .pure _ 0⟩
 
 /-- Exact success probability of `bdnZeroSigForger` in plain-PK `BDN.eufCmaGame`:
-`(q ^ 3 - (q - 1) ^ 3) / q ^ 3` where `q = P.G₀.order d`, strictly larger than the single-key
-guess floor `(2 * q - 1) / q ^ 2` due to `H₁([pk])(pk) = 0`. -/
+`(q ^ 3 - (q - 1) ^ 3) / q ^ 3` where `q = P.G₀.order d` (strictly larger than `(2 * q - 1) / q ^ 2`
+for all prime `q ≥ 2`, since `(q - 1) ^ 2 / q ^ 3 > 0` due to `H₁([pk])(pk) = 0`). -/
 theorem succProbability_bdnEufCmaGame_zeroSig_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] [Fintype (P.G₁.Carrier d)] :
     Game.succProbability (eufCmaGame P d (bdnZeroSigForger P d)) =
       ((P.G₀.order d ^ 3 - (P.G₀.order d - 1) ^ 3 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 3 := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let q := P.G₀.order d
-  have hq : P.G₀.order d = q := rfl
-  have hqpos : 0 < q := (P.G₀.prime_order d).pos
-  have hwin_iff : ∀ (α : ZMod q) (h : P.G₀.Carrier d) (w₀ : ZMod q),
-      multiVerify (P.pair d) (P.G₁.generator d) (fun _ _ => w₀) [α • P.G₁.generator d] h 0 ↔
-        α = 0 ∨ w₀ = 0 ∨ h = 0 := fun α h w₀ => by
-    simp only [multiVerify, keyAgg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-      add_zero, map_zero, LinearMap.zero_apply]
-    rw [show P.pair d h (w₀ • (α • P.G₁.generator d)) =
-        P.pair d ((w₀ * α) • h) (P.G₁.generator d) by simp [smul_smul, map_smul],
-      eq_comm, ← show P.pair d 0 (P.G₁.generator d) = 0 by simp,
-      (P.pair_right_generator_injective d).eq_iff, smul_eq_zero, mul_eq_zero]
+  let e₀ : ZMod q ≃ P.G₀.Carrier d := Equiv.ofBijective _ (P.G₀.smul_generator_bijective d)
+  let U := PMF.uniformOfFintype (ZMod q)
+  have hwin_iff (α γ : ZMod q) (w : P.G₁.Carrier d → ZMod q) :
+      Wins (α • P.G₁.generator d) ⟨⟨[α • P.G₁.generator d], [], 0⟩, e₀ γ, w⟩ [] ↔
+        α = 0 ∨ γ = 0 ∨ w (α • P.G₁.generator d) = 0 := by
+    simp only [Wins, List.nodup_singleton, List.mem_singleton, List.not_mem_nil, not_false_eq_true,
+      true_and, multiVerify, keyAgg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      add_zero, map_zero, LinearMap.zero_apply, e₀, Equiv.ofBijective_apply, map_smul,
+      LinearMap.smul_apply, P.pair_generator, smul_smul]
+    rw [eq_comm, ← zero_smul (ZMod q) (P.GT.generator d),
+      (P.GT.toFamily.smul_generator_injective d).eq_iff, mul_eq_zero, mul_eq_zero]
     tauto
-  have henn : eufCmaGame P d (bdnZeroSigForger P d) true =
-      (q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ *
-        ((q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
+  have heq : eufCmaGame P d (bdnZeroSigForger P d) = U.bind fun α => U.bind fun γ =>
+      U.bind fun w₀ => PMF.pure (decide (α = 0 ∨ γ = 0 ∨ w₀ = 0)) := by
     rw [eufCmaGame_eq]
-    have hrun : ∀ α : ZMod (P.G₀.order d),
-        (OracleComp.interpret (gameHandler α)
-          (bdnRun (bdnZeroSigForger P d) (α • P.G₁.generator d) ())).run ⟨[], [], []⟩ =
-          (PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
-            (PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).bind fun w =>
-              PMF.pure (⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩,
-                ⟨[([], h)], [([α • P.G₁.generator d], w)], []⟩) := fun α => by
-      simp only [bdnZeroSigForger, bdnRun]
-      rw [pure_bind]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
-        StateT.run_bind, StateT.run_pure, gameHandler, ROMSignature.oracle]
-      simp only [StateT.run, Cslib.memoize, List.lookup_nil, pmf_norm]
+    refine congrArg (PMF.bind U) (funext fun α => ?_)
+    have h0 : ROMSignature.oracle (P.G₀.Carrier d) [] [] = _ :=
+      run_oracle_of_lookup_eq_none (q := ([] : List Bool)) (cache := []) (by rfl)
+    have h1 : ROMSignature.oracle (P.G₁.Carrier d → ZMod (P.G₀.order d))
+        [α • P.G₁.generator d] [] = _ :=
+      run_oracle_of_lookup_eq_none (q := [α • P.G₁.generator d]) (cache := []) (by rfl)
+    simp only [bdnZeroSigForger, bdnRun, pure_bind, OracleComp.interpret_bind,
+      OracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind,
+      StateT.run_pure, gameHandler]
+    simp only [StateT.run, h0, h1, pmf_norm]
+    rw [← PMF.uniformOfFintype_map_equiv e₀]
     simp only [pmf_norm]
-    change ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-      (PMF.pure ()).bind fun s => _) true = _
-    simp_rw [PMF.pure_bind, hrun]
-    simp only [PMF.bind_bind, PMF.pure_bind]
-    have hswap : ∀ (α : ZMod (P.G₀.order d)) (h : P.G₀.Carrier d),
-        ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).bind fun w =>
-          PMF.pure (decide (Wins (α • P.G₁.generator d)
-            ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ []))) =
-          (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun w₀ =>
-            PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0)) := fun α h => by
-      have hcomp :
-          ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).map fun w =>
-            decide (Wins (α • P.G₁.generator d) ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) =
-            ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).map
-              (fun w => w (α • P.G₁.generator d))).map fun w₀ =>
-                decide (α = 0 ∨ w₀ = 0 ∨ h = 0) := by
-        rw [PMF.map_comp]
-        congr 1 with w
-        exact decide_eq_decide.mpr
-          (by simpa [Wins, multiVerify, keyAgg] using hwin_iff α h (w (α • P.G₁.generator d)))
-      change ((PMF.uniformOfFintype (P.G₁.Carrier d → ZMod (P.G₀.order d))).map fun w =>
-        decide (Wins (α • P.G₁.generator d) ⟨⟨[α • P.G₁.generator d], [], 0⟩, h, w⟩ [])) = _
-      rw [hcomp, PMF.uniformOfFintype_pi_map_eval]
-      rfl
-    simp_rw [hswap]
-    have hmid : ∀ α : ZMod q, α ≠ 0 →
-        ((PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun w₀ =>
-            PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0))) true =
-          (q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := fun α hα => by
-      have hw : ∀ h : P.G₀.Carrier d, h ≠ 0 →
-          ((PMF.uniformOfFintype (ZMod q)).bind fun w₀ =>
-            PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0))) true = (q : ℝ≥0∞)⁻¹ := fun h hh => by
-        simpa only [ZMod.card, mul_zero, add_zero] using uniformOfFintype_bind_ite_zero_apply_true
-          (fun w₀ : ZMod q => PMF.pure (decide (α = 0 ∨ w₀ = 0 ∨ h = 0))) 0
-          (by simp) (fun w₀ hw₀ => by simp [hα, hw₀, hh])
-      simpa only [card_carrier_G0, hq] using
-        uniformOfFintype_bind_ite_zero_apply_true _ (q : ℝ≥0∞)⁻¹ (by simp) hw
-    simpa only [ZMod.card] using uniformOfFintype_bind_ite_zero_apply_true _ _
-      (by simp [PMF.bind_const]) hmid
-  rw [Game.succProbability, henn]
+    refine congrArg (PMF.bind U) (funext fun γ => ?_)
+    simp_rw [decide_eq_decide.mpr (hwin_iff α γ _)]
+    simpa only [← PMF.bind_pure_comp, Function.comp_def, PMF.map_comp, pmf_norm] using
+      congrArg (PMF.map fun w₀ => decide (α = 0 ∨ γ = 0 ∨ w₀ = 0))
+        (PMF.uniformOfFintype_pi_map_eval (π := fun _ => ZMod q) (α • P.G₁.generator d))
+  have hqpos : 0 < q := (P.G₀.prime_order d).pos
+  rw [Game.succProbability, heq, Probability.PMF.uniformOfFintype_bind_apply, ZMod.card,
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod q)),
+    show (U.bind fun γ => U.bind fun w₀ => PMF.pure (decide ((0 : ZMod q) = 0 ∨ γ = 0 ∨ w₀ = 0)))
+        true = 1 from by simp [PMF.bind_const],
+    Finset.sum_congr rfl (g := fun _ => (2 * (q : ℝ≥0∞) - 1) / (q : ℝ≥0∞) ^ 2) fun α hα => by
+      simpa only [(Finset.mem_erase.mp hα).1, false_or, ZMod.card] using
+        Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod q) 0,
+    Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card,
+    nsmul_eq_mul]
   ennreal_to_nnreal
-  have h1le : (q - 1) ^ 3 ≤ q ^ 3 := Nat.pow_le_pow_left (Nat.sub_le q 1) 3
-  have hcard1 : P.G₀.order d ^ 3 - (P.G₀.order d - 1) ^ 3 =
-      q * q + (q - 1) * (q + (q - 1)) := by
-    change q ^ 3 - (q - 1) ^ 3 = _
-    zify [hqpos, h1le]
-    ring
-  have hqsub : (q : ℝ≥0) = ((q - 1 : ℕ) : ℝ≥0) + 1 := by
-    exact_mod_cast (by omega : q = q - 1 + 1)
-  rw [hcard1]
+  rw [ENNReal.toNNReal_sub ENNReal.one_ne_top]
+  ennreal_to_nnreal
+  rw [show q ^ 3 - (q - 1) ^ 3 = q ^ 2 + (q - 1) * (2 * q - 1) from by
+      zify [hqpos, Nat.pow_le_pow_left (Nat.sub_le q 1) 3, (by omega : 1 ≤ 2 * q)]
+      ring,
+    show (2 : ℝ≥0) * (q : ℝ≥0) - 1 = ((2 * q - 1 : ℕ) : ℝ≥0) from by
+      apply NNReal.coe_injective
+      rw [NNReal.coe_sub (by exact_mod_cast (by omega : 1 ≤ 2 * q)), NNReal.coe_natCast,
+        Nat.cast_sub (by omega : 1 ≤ 2 * q)]
+      push_cast
+      ring]
   push_cast
-  rw [hqsub]
+  rw [show (q : ℝ≥0) = ((q - 1 : ℕ) : ℝ≥0) + 1 from by exact_mod_cast (by omega : q = q - 1 + 1)]
   field_simp
 
 /-- Any concrete resource predicate `Within` admitting `bdnZeroSigForger P d` at `(n, r)`
