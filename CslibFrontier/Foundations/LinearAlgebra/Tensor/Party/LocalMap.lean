@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Fintype.Pi
-public import Mathlib.LinearAlgebra.Matrix.Kronecker
 
 /-!
 # Local linear programs on tensor entries
@@ -46,7 +45,8 @@ def comp [Mul K] [AddCommMonoid K] [∀ p, Fintype (Y p)]
 /-- Run two independent programs on paired labels at each party. -/
 def parallel [Mul K] (f : LocalMap K X Y) (g : LocalMap K X' Y') :
     LocalMap K (fun p => X p × X' p) (fun p => Y p × Y' p) :=
-  ⟨fun p => Matrix.kronecker (f.matrix p) (g.matrix p)⟩
+  -- Definitionally the Kronecker product, without importing determinants into restriction.
+  ⟨fun p => Matrix.of fun y x => f.matrix p y.1 x.1 * g.matrix p y.2 x.2⟩
 
 /-- Run a finite family of programs on tuples of labels. -/
 def prod [CommMonoid K] {ι : Type} [Fintype ι] {A B : ι → I → Type}
@@ -69,6 +69,10 @@ def select [Zero K] [∀ p, DecidableEq (X p)] (w : ∀ p, Y p → K) (g : ∀ p
     LocalMap K X Y :=
   ⟨fun p => Matrix.of fun y x => if x = g p y then w p y else 0⟩
 
+/-- Apply a scalar function to every local matrix, preserving the program's shape. -/
+def map {L : Type*} (φ : K → L) (f : LocalMap K X Y) : LocalMap L X Y :=
+  ⟨fun p => (f.matrix p).map φ⟩
+
 variable [CommSemiring K] [Fintype I] [DecidableEq I] [∀ p, Fintype (X p)]
 
 /-- Apply the local matrices to a tensor with input shape `X`. -/
@@ -78,6 +82,12 @@ def eval (f : LocalMap K X Y) (t : (∀ p, X p) → K) (y : ∀ p, Y p) : K :=
 /-- On input `t` this program produces exactly `s`. -/
 def Computes (f : LocalMap K X Y) (t : (∀ p, X p) → K) (s : (∀ p, Y p) → K) : Prop :=
   f.eval t = s
+
+/-- Evaluation commutes with a change of coefficients. -/
+@[simp] theorem eval_map {L : Type*} [CommSemiring L] (φ : K →+* L) (f : LocalMap K X Y)
+    (t : (∀ p, X p) → K) (y : ∀ p, Y p) :
+    (f.map φ).eval (fun x => φ (t x)) y = φ (f.eval t y) := by
+  simp [eval, map, map_sum, map_prod]
 
 @[simp] theorem eval_comp [∀ p, Fintype (Y p)] (g : LocalMap K Y Z) (f : LocalMap K X Y)
     (t : (∀ p, X p) → K) : (g.comp f).eval t = g.eval (f.eval t) := by
@@ -103,7 +113,7 @@ theorem eval_parallel [∀ p, Fintype (X' p)] (f : LocalMap K X Y) (g : LocalMap
     (s : (∀ p, X p) → K) (t : (∀ p, X' p) → K) (y : ∀ p, Y p × Y' p) :
     (f.parallel g).eval (fun x => s (fun p => (x p).1) * t (fun p => (x p).2)) y =
       f.eval s (fun p => (y p).1) * g.eval t (fun p => (y p).2) := by
-  simp only [eval, parallel, Matrix.kronecker, Matrix.kroneckerMap_apply]
+  simp only [eval, parallel, Matrix.of_apply]
   rw [Finset.sum_mul_sum, ← Fintype.sum_prod_type']
   refine Fintype.sum_equiv (Equiv.arrowProdEquivProdArrow I X X') _ _ fun x => ?_
   simp only [Equiv.arrowProdEquivProdArrow_apply, Finset.prod_mul_distrib]

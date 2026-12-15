@@ -70,20 +70,20 @@ coefficients of `ε ^ i`, `i ≤ D`, of `∑ k, (L k).eval (C ∘ (b k).entry) x
 theorem CoveredBy.borderCoveredBy {t : PartyTensor K I} {b : κ → PartyTensor K I}
     (h : t.CoveredBy b) : t.BorderCoveredBy 0 b := by
   obtain ⟨L, hL⟩ := h
-  refine ⟨fun k => ⟨fun p => ((L k).matrix p).map C⟩, fun x i hi => ?_⟩
+  refine ⟨fun k => (L k).map C, fun x i hi => ?_⟩
   obtain rfl : i = 0 := Nat.le_zero.1 hi
-  simp [hL x, LocalMap.eval, Polynomial.coeff_zero_prod]
+  simp [hL x, ← map_sum]
 
 /-- A cover up to `ε` with `D = 0` is an exact cover: evaluate the local maps at `ε = 0`. -/
 theorem borderCoveredBy_zero_iff {t : PartyTensor K I} {b : κ → PartyTensor K I} :
     t.BorderCoveredBy 0 b ↔ t.CoveredBy b := by
-  refine ⟨fun ⟨L, hL⟩ => ⟨fun k => ⟨fun p => ((L k).matrix p).map (Polynomial.eval 0)⟩,
-    fun x => ?_⟩,
+  refine ⟨fun ⟨L, hL⟩ => ⟨fun k => (L k).map (Polynomial.evalRingHom 0), fun x => ?_⟩,
     CoveredBy.borderCoveredBy⟩
   have h := hL x 0 le_rfl
   rw [ite_eq_left rfl, Polynomial.coeff_zero_eq_eval_zero] at h
-  rw [← h]
-  simp [LocalMap.eval, Polynomial.eval_finsetSum, Polynomial.eval_prod]
+  rw [← h, ← Polynomial.coe_evalRingHom, map_sum]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simpa using ((L k).eval_map (Polynomial.evalRingHom 0) (fun y => C ((b k).entry y)) x).symm
 
 end CommSemiring
 

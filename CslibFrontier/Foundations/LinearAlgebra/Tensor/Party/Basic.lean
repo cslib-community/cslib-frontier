@@ -293,11 +293,9 @@ theorem CoveredBy.mapEntries {L : Type*} [CommSemiring L] (φ : K →+* L)
     (h : s.CoveredBy b) :
     (s.mapEntries φ).CoveredBy (fun k => (b k).mapEntries φ) := by
   obtain ⟨A, hA⟩ := h
-  refine ⟨fun k => ⟨fun i => ((A k).matrix i).map φ⟩, fun (x : ∀ p, s.Index p) => ?_⟩
-  change φ (s.entry x) = _
-  rw [hA]
-  simp only [PartyTensor.mapEntries, LocalMap.eval, map_sum, map_mul, map_prod]
-  rfl
+  refine ⟨fun k => (A k).map φ, fun x => ?_⟩
+  exact (congrArg φ (hA x)).trans ((map_sum φ _ _).trans
+    (Finset.sum_congr rfl fun k _ => ((A k).eval_map φ (b k).entry x).symm))
 
 section Cover
 

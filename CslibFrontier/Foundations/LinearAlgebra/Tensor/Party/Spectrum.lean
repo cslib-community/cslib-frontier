@@ -95,8 +95,8 @@ theorem coveredBy_one_iff_le_unit [Nonempty I] {t : PartyTensor K I} {r : ℕ} :
   let : ∀ p, Unique ((1 : PartyTensor K I).Index p) := fun _ => inferInstanceAs (Unique Unit)
   constructor
   · rintro ⟨f, hf⟩
-    exact ⟨fun k p a => (f k).matrix p a ((default : ∀ p, (1 : PartyTensor K I).Index p) p),
-      fun x => by
+    let y : ∀ p, (1 : PartyTensor K I).Index p := default
+    exact ⟨fun k p a => (f k).matrix p a (y p), fun x => by
       simpa only [LocalMap.eval, Fintype.sum_unique, one_entry, mul_one] using hf x⟩
   · rintro ⟨u, hu⟩
     exact ⟨fun k => ⟨fun p => Matrix.of fun a _ => u k p a⟩, fun x => by
