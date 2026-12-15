@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -29,7 +30,6 @@ Neither the program nor its parameters are chosen separately at each input lengt
 
 ## Main results
 
-* `SamplablePair.exists_encode_length_le`: polynomial observation-length bound on supported pairs.
 * `SamplablePair.exists_softMask_of_failProbability_gt`: pointwise soft-mask contrapositive at a
   fixed security parameter.
 * `HasGapWithAdvice.eventually_exists_indexed_mask`: one threshold for all tests in an efficient
@@ -55,30 +55,10 @@ namespace Cslib.Crypto.Pseudoentropy.SamplablePair
 
 open ProbComp Probability Probability.PMF BitString Boosting Filter Turing.MultiTapeTM
 
-/-- Any `SamplablePair` admits a polynomial observation-word length bound across all supported
-latent-sample pairs. -/
-theorem exists_encode_length_le (pair : SamplablePair) :
-    ∃ sizeCoeff sizeDegree : ℕ,
-      ∀ n (value : pair.Observation n × Bool), value ∈ (pair.joint n).support →
-        (pair.encode n value.1).length ≤ sizeCoeff * (n + 1) ^ sizeDegree := by
-  let source : ℕ → ProbComp (List Bool × Bool) := fun n =>
-    (fun value : pair.Observation n × Bool => (pair.encode n value.1, value.2)) <$>
-      pair.latentSample n
-  have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
-    pair.efficient.congr fun n => by
-      simp only [source, pair.eval_sample, ProbComp.eval_map, pair.eval_latentSample]
-  obtain ⟨sizeCoeff, sizeDegree, hsize⟩ := hsource.length_le
-  refine ⟨sizeCoeff, sizeDegree, fun n value hvalue => ?_⟩
-  have h := hsize n (pair.encode n value.1, value.2) (by
-    simpa only [source, ProbComp.eval_map, pair.eval_latentSample] using
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
-  simp only [length_encProd, encBits_apply, encBool_apply, List.length_singleton, encUnary_apply,
-    List.length_replicate] at h
-  lia
-
-/-- Pointwise sequence-boosting soft-mask contrapositive: at a fixed parameter `n`, if
-`SequenceLearner.predict` against `test` exceeds the explicit failure budget
-`params.delta / 2 - 1 / params.predictionInverseTolerance + failureBound params inverseGap`,
+/-- Pointwise sequence-boosting soft-mask contrapositive: at a fixed parameter `n`, under
+observation-length bound `hwidth` and candidate realization `hrealize` linking
+`SequenceLearner.candidates` to `test`, if `SequenceLearner.predict` exceeds the explicit failure
+budget `params.delta / 2 - 1 / params.predictionInverseTolerance + failureBound params inverseGap`,
 then there exists a `δ`-dense soft mask over `pair.latentSample n` with explicit dyadic floor
 and distinguishing advantage strictly below `dyadicSize count / inverseGap` against `test`. -/
 theorem exists_softMask_of_failProbability_gt (pair : SamplablePair)
@@ -152,9 +132,9 @@ theorem exists_softMask_of_failProbability_gt (pair : SamplablePair)
     have hdense' : (numerator : ℝ) / dyadicSize densityBound ≤
         Pr[pair.latentSample n >>= mask] := by
       change params.delta ≤ _
-      rw [ProbComp.eval_bind, pair.eval_latentSample, bind_apply_toReal]
-      simpa only [mask, SequenceLearner.mask_probability, density, State.margin, State.votes]
-        using hdense
+      simpa only [mask, SequenceLearner.mask, ProbComp.eval_bind, pair.eval_latentSample,
+        Boosting.sampleWeight_density, Parameters.rate, Parameters.inverseRate, Nat.cast_one,
+        one_div, State.margin, State.votes] using hdense
     have hle := le_of_not_gt fun hlt => hnone ⟨mask, hdense', hmass, hlt⟩
     simpa only [Game.coe_advantage, Game.coe_succProbability, ProbComp.eval_bind,
       ProbComp.eval_replicate_congr hsourceEq count] using hle
@@ -208,9 +188,7 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
     pair.efficient.congr fun n => by
       simp only [source, pair.eval_sample, ProbComp.eval_map, pair.eval_latentSample]
-  obtain ⟨sizeCoeff, sizeDegree, hsize'⟩ := pair.exists_encode_length_le
-  let width := fun n => sizeCoeff * (n + 1) ^ sizeDegree
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
+  obtain ⟨width, hwidth, hwidthBound⟩ := pair.exists_observationBound
   obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ :=
     SequenceLearner.exists_evaluator
       (test := fun input : (ℕ × List Bool) × ℕ => test input.1 input.2) htest
@@ -278,10 +256,13 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
     have hinv_pos : (0 : ℝ) < ((params (n, advice n) i).predictionInverseTolerance : ℝ)⁻¹ :=
       inv_pos.mpr (Nat.cast_pos.mpr (params (n, advice n) i).predictionInverseTolerance_pos)
     linarith
-  exact pair.exists_softMask_of_failProbability_gt hnum hnumBound (hgap n) (hsize' n)
+  have hwidth_n : ∀ value ∈ (pair.joint n).support, (pair.encode n value.1).length ≤ width n :=
+    fun value hvalue =>
+      hwidthBound n value.1 ((PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
+  exact pair.exists_softMask_of_failProbability_gt hnum hnumBound (hgap n) hwidth_n
     (fun state value hvalue => hrealize ((n, advice n), i) (pair.latentSample n)
       (fun value => pair.encode n value.1) Prod.snd (count n) (width n)
-      (params (n, advice n) i) state (pair.encode n value.1) (hsize' n value hvalue))
+      (params (n, advice n) i) state (pair.encode n value.1) (hwidth_n value hvalue))
     hgt
 
 /-- Every advised sequence test eventually admits a dense soft mask with small distinguishing gap.

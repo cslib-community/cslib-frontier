@@ -242,12 +242,6 @@ section TightnessRefutations
 /-- Deterministic constant-`true` source with empty public observation (original). -/
 @[expose] def deterministicTrueSource (_ : ℕ) : ProbComp (List Bool × Bool) := pure ([], true)
 
-private def constTruePredictor : Distinguisher := fun _ _ => pure true
-
-private theorem isPPT_constTruePredictor : IsPPT encBool constTruePredictor := by
-  unfold IsPPT constTruePredictor
-  realize_ppt
-
 /-- Every predictor has exact success probability `1 / 2` on `fairBitSource` (original). -/
 theorem succProbability_predictionGame_fairBitSource (A : Distinguisher) (n : ℕ) :
     Game.succProbability (ProbComp.eval (predictionGame fairBitSource A n)) = 1 / 2 := by
@@ -267,9 +261,11 @@ theorem not_succWithin_predictionGame_fairBitSource :
       ∀ {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ), ε n B < 1 / 2 →
         ¬ Game.SuccWithin (fun A m => ProbComp.eval (predictionGame fairBitSource A m))
           WithinDistinguisherControl ε := by
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_constTruePredictor.on
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (input := encProd encUnary encBits) (output := encBool)
+    (ComputableInPolyTime.const true).isPPTOn
   refine ⟨B, hB, fun {ε} n hε => ?_⟩
-  refine Game.SuccWithin.not_of_lt n B constTruePredictor (hw n) ?_
+  refine Game.SuccWithin.not_of_lt n B (fun _ _ => pure true) (hw n) ?_
   rwa [succProbability_predictionGame_fairBitSource]
 
 /-- Finite-control prediction refutation on `deterministicTrueSource` (original): there exists a
@@ -280,13 +276,14 @@ theorem not_succWithin_predictionGame_deterministicTrue :
       ∀ {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ), ε n B < 1 →
         ¬ Game.SuccWithin (fun A m => ProbComp.eval (predictionGame deterministicTrueSource A m))
           WithinDistinguisherControl ε := by
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_constTruePredictor.on
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (input := encProd encUnary encBits) (output := encBool)
+    (ComputableInPolyTime.const true).isPPTOn
   refine ⟨B, hB, fun {ε} n hε => ?_⟩
-  refine Game.SuccWithin.not_of_lt n B constTruePredictor (hw n) ?_
-  have hgame : ProbComp.eval (predictionGame deterministicTrueSource constTruePredictor n) =
+  refine Game.SuccWithin.not_of_lt n B (fun _ _ => pure true) (hw n) ?_
+  have hgame : ProbComp.eval (predictionGame deterministicTrueSource (fun _ _ => pure true) n) =
       PMF.pure true := by
-    simp [pmf_norm, predictionGame, predictionExperiment, deterministicTrueSource,
-      constTruePredictor]
+    simp [pmf_norm, predictionGame, predictionExperiment, deterministicTrueSource]
   simpa only [hgame, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
     using hε
 

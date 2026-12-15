@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Concrete
-public import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -298,9 +299,7 @@ theorem exists_controlProfile_softMask_of_succWithin {pair : SamplablePair}
               (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
                 (fun value => pair.encode n value.1) Prod.snd mask) >>= test n)) : ℝ) <
               (dyadicSize (count n) : ℝ) / inverseGap n := by
-  obtain ⟨sizeCoeff, sizeDegree, hsize'⟩ := pair.exists_encode_length_le
-  let width : ℕ → ℕ := fun n => sizeCoeff * (n + 1) ^ sizeDegree
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
+  obtain ⟨width, hwidth, hwidthBound⟩ := pair.exists_observationBound
   let source : ℕ → ProbComp (List Bool × Bool) := fun n =>
     (fun value : pair.Observation n × Bool => (pair.encode n value.1, value.2)) <$>
       pair.latentSample n
@@ -344,9 +343,12 @@ theorem exists_controlProfile_softMask_of_succWithin {pair : SamplablePair}
       sequenceBoostingConcreteError
         (SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n) 0)
         (inverseGap n) := rfl
-  refine pair.exists_softMask_of_failProbability_gt hnum hnumBound hgap (hsize' n)
+  have hwidth_n : ∀ value ∈ (pair.joint n).support, (pair.encode n value.1).length ≤ width n :=
+    fun value hvalue =>
+      hwidthBound n value.1 ((PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
+  refine pair.exists_softMask_of_failProbability_gt hnum hnumBound hgap hwidth_n
     (fun state value hvalue => hrealize n _ _ _ (count n) (width n) (paramsFn n) state _
-      (hsize' n value hvalue)) ?_
+      (hwidth_n value hvalue)) ?_
   dsimp only [pred, source] at hfail_eq
   rw [← heq_err] at hmargin
   linarith only [hup, hcomp, hfail_eq, hmargin, hfail_le]

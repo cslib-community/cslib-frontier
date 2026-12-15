@@ -285,18 +285,6 @@ example : fairBitPair.HasGap (fun _ => 0) :=
       norm_num
       linarith only [hcard]
 
-example :
-    ¬ Crypto.Game.SuccWithin
-        (fun A m => ProbComp.eval (Crypto.Pseudoentropy.predictionGame fairBitSource A m))
-        Crypto.WithinDistinguisherControl (fun _ _ => 1 / 3) ∧
-      ¬ Crypto.Game.SuccWithin
-        (fun A m =>
-          ProbComp.eval (Crypto.Pseudoentropy.predictionGame deterministicTrueSource A m))
-        Crypto.WithinDistinguisherControl (fun _ _ => 1 / 2) := by
-  obtain ⟨_, _, hfair⟩ := not_succWithin_predictionGame_fairBitSource
-  obtain ⟨_, _, hdet⟩ := not_succWithin_predictionGame_deterministicTrue
-  exact ⟨hfair 0 (by norm_num), hdet 0 (by norm_num)⟩
-
 end ConcreteBounds
 
 end CslibFrontierTests.PseudoentropyBoosting
