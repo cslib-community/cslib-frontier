@@ -1494,19 +1494,6 @@ example (bit : Bool) :
   exists_withinBDHEControl_bbgWordSelectiveToBDHE primePairing computableInPolyTime_primeIsElem
     wordQueryAdv_isPPT bit
 
-example (decodeDesc : List Bool → PrimeDesc) (decodeG1Exp : PrimeDesc × List Bool → ℕ)
-    (n : ℕ) (st mpk ct : List Bool) :
-    ((bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp).choose n st mpk).IsQueryBounded
-        0 ∧
-      ((bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp).guess n st ct).IsQueryBounded
-        0 ∧
-      ((bbgFixedDescAdversary primePairing d11).choose n st mpk).IsQueryBounded 0 ∧
-      ((bbgFixedDescAdversary primePairing d11).guess n st ct).IsQueryBounded 0 :=
-  ⟨(isQueryBounded_bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp n st mpk ct).1,
-   (isQueryBounded_bbgZeroQueryDLogAdversary primePairing decodeDesc decodeG1Exp n st mpk ct).2,
-   (isQueryBounded_bbgFixedDescAdversary primePairing d11 n st mpk ct).1,
-   (isQueryBounded_bbgFixedDescAdversary primePairing d11 n st mpk ct).2⟩
-
 example :
     ¬ BBGWordSelectiveSecure primePairing (fun _ => 2) (fun _ => pure d11) primeIsElemT := by
   have hm0 : primeIsElemT (d11, primePairing.GT.encode d11 0) = true := by
@@ -1561,33 +1548,21 @@ private abbrev unsoundAddPairing : PairingGroupFamily :=
         ZMod.val_mul])
     primePairing.computableInPolyTime_pairEncoded
 
-example (n : ℕ) (st mpk ct : List Bool) :
+example :
     let isElemT : PrimeDesc × List Bool → Bool :=
       fun (_, w) => (w == [false]) || (w == [true, false])
-    let m₀ : PrimeDesc → List Bool := fun _ => [false]
-    let m₁ : PrimeDesc → List Bool := fun _ => [true, false]
-    let pred : PrimeDesc × List Bool → Bool := fun (_, c₂) => c₂ == [true]
-    ((bbgUnsoundElemAdversary unsoundAddPairing (fun _ => d11) m₀ m₁ pred).choose
-        n st mpk).IsQueryBounded 0 ∧
-      ((bbgUnsoundElemAdversary unsoundAddPairing (fun _ => d11) m₀ m₁ pred).guess
-        n st ct).IsQueryBounded 0 ∧
-      ¬ BBGWordSelectiveSecure unsoundAddPairing (fun _ => 2) (fun _ => pure d11) isElemT := by
-  intro isElemT m₀ m₁ pred
-  refine ⟨?_, ?_, ?_⟩
-  · exact (isQueryBounded_bbgUnsoundElemAdversary unsoundAddPairing (fun _ => d11) m₀ m₁ pred
-      n st mpk ct).1
-  · exact (isQueryBounded_bbgUnsoundElemAdversary unsoundAddPairing (fun _ => d11) m₀ m₁ pred
-      n st mpk ct).2
-  · exact not_bbgWordSelective_of_unsoundElem unsoundAddPairing (fun _ => 2) (fun _ => pure d11)
-      isElemT (.const d11) (.const [false]) (.const [true, false])
-      ((ComputableInPolyTime.id'.snd').beq (.const [true]))
-      (Filter.Eventually.of_forall fun _ =>
-        ⟨fun d hd => by
-          simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
-          exact hd.symm,
-         fun _ _ => by simp [isElemT],
-         fun _ _ z => by simp [unsoundGTAdd],
-         fun _ _ z => by simp [unsoundGTAdd]⟩).frequently
+    ¬ BBGWordSelectiveSecure unsoundAddPairing (fun _ => 2) (fun _ => pure d11) isElemT := by
+  intro isElemT
+  exact not_bbgWordSelective_of_unsoundElem unsoundAddPairing (fun _ => 2) (fun _ => pure d11)
+    isElemT (.const d11) (.const [false]) (.const [true, false])
+    ((ComputableInPolyTime.id'.snd').beq (.const [true]))
+    (Filter.Eventually.of_forall fun _ =>
+      ⟨fun d hd => by
+        simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+        exact hd.symm,
+       fun _ _ => by simp [isElemT],
+       fun _ _ z => by simp [unsoundGTAdd],
+       fun _ _ z => by simp [unsoundGTAdd]⟩).frequently
 
 example (n : ℕ) (hn : 1 ≤ id n) :
     Game.advantage

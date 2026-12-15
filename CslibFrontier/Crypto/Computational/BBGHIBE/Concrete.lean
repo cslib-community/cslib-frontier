@@ -32,8 +32,8 @@ word-level Boneh–Boyen–Goh (`BBG '05`) hierarchical identity-based encryptio
 
 ## Scope and honest caveats
 
-* This module is **not** the cited `[BonehBoyenGoh2005]` theorem (which proves adaptive-ID security
-  or uses symmetric `ℓ`-BDHE): it packages an intermediate selective-ID reduction step targeting the
+* This module is **not** the cited `[BonehBoyenGoh2005]` symmetric `ℓ`-BDHE or adaptive-ID
+  theorem: it packages an intermediate selective-ID reduction step targeting the
   library-novel asymmetric `BGWBroadcastEnc.DecisionBDHEHard` games (`#5293`, `#5739`). Moreover,
   the primary EUROCRYPT 2005 PDF was not inspected locally, so no internal section, theorem, or
   page locators are asserted.
@@ -73,7 +73,7 @@ word-level Boneh–Boyen–Goh (`BBG '05`) hierarchical identity-based encryptio
 
 ## Main definitions
 
-* `Cslib.Crypto.BBGHIBE.bbgConcreteSlack`: exact `(12 + 4 * depth + 4 * (q₁ + q₂)) / 2 ^ n`
+* `Cslib.Crypto.BBGHIBE.bbgConcreteSlack`: explicit `(12 + 4 * depth + 4 * (q₁ + q₂)) / 2 ^ n`
   concrete sampling slack.
 * `Cslib.Crypto.BBGHIBE.bbgChooseInputLen`, `Cslib.Crypto.BBGHIBE.bbgGuessInputLen`: explicit
   stage-1 and stage-2 encoded input-length caps.
@@ -123,7 +123,7 @@ open scoped ENNReal NNReal Encryption BGWBroadcastEnc
 
 /-! ### 1. Concrete sampling slack and encoded input-length helpers -/
 
-/-- Exact concrete additive sampling slack in the `BBG '05` selective-to-BDHE bound at depth
+/-- Explicit concrete additive sampling slack in the `BBG '05` selective-to-BDHE bound at depth
 `ℓ`, stage query caps `(q₁, q₂)`, and sampling precision parameter `n`:
 `(12 + 4 * ℓ + 4 * (q₁ + q₂)) / 2 ^ n`. -/
 @[expose] noncomputable def bbgConcreteSlack (ℓ q₁ q₂ n : ℕ) : ℝ≥0 :=

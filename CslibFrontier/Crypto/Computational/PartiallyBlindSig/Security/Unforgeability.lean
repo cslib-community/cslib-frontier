@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.ForkPass
 public import CslibFrontier.Crypto.Computational.DiscreteLog
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.ENNRealToReal
@@ -921,26 +922,20 @@ end Law
 
 /-! ### Constant-group EUF-CMA boundary refutation -/
 
-/-- Exhaustive discrete-logarithm search in a fixed finite group `d₀`. -/
-private def constGroupKeyIndex (d₀ : F.Desc) (pk : List Bool) : ℕ :=
-  ((List.range (F.order d₀)).find?
-    fun i => F.smul (d₀, i, F.encode d₀ (F.generator d₀)) == pk).getD 0
-
 /-- Hash query issued by `pbsConstGroupForger` on tag word `z` for the empty message. -/
 private def constGroupQuery (d₀ : F.Desc) (z : List Bool) : List Bool :=
   encPbsHashInput (F.pbsSignerCommitWord d₀ z ⟨[], [], []⟩, z, [])
 
 /-- Forged signature constructed from the recovered secret key and random-oracle answer `eps`. -/
 private def constGroupSig (d₀ : F.Desc) (pk : List Bool) (eps : List Bool) : PbsSignatureWord :=
-  let resp := F.pbsSignerRespondWord d₀ (constGroupKeyIndex F d₀ pk).bits eps ⟨[], [], []⟩
+  let resp := F.pbsSignerRespondWord d₀ (F.findExp d₀ pk (F.order d₀ - 1)).bits eps ⟨[], [], []⟩
   ⟨resp.r, resp.c, resp.s, resp.d⟩
 
 /-- Explicit 1-query fixed-group key-exhaustion word forger for `pbsStaticInfoNativeROMScheme`. -/
 @[expose] noncomputable def pbsConstGroupForger (d₀ : F.Desc) (width : ℕ → ℕ)
     (n : ℕ) (pkz : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
-  let k := ((List.range (F.order d₀)).find?
-    fun i => F.smul (d₀, i, F.encode d₀ (F.generator d₀)) == pk).getD 0
+  let k := F.findExp d₀ pk (F.order d₀ - 1)
   let scW : PbsSignerCoinsWord := ⟨[], [], []⟩
   let cmW := F.pbsSignerCommitWord d₀ z scW
   let eps ← List.take (width n) <$>
@@ -966,21 +961,10 @@ private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d�
         (List.ofFn eps) = true := by
   set pk := F.encode d₀ (x • F.generator d₀)
   set z := F.encode d₀ (α • F.generator d₀)
-  -- Recover an exponent `i₀ < F.order d₀` satisfying `i₀ • g = x • g`.
-  have hex : ∃ i ∈ List.range (F.order d₀),
-      F.smul (d₀, i, F.encode d₀ (F.generator d₀)) = pk :=
-    ⟨x.val, List.mem_range.mpr (ZMod.val_lt x), by simp [pk, F.smul_encode]⟩
-  obtain ⟨i, hi, heq⟩ := hex
-  have hsome : ((List.range (F.order d₀)).find?
-      fun j => F.smul (d₀, j, F.encode d₀ (F.generator d₀)) == pk).isSome = true :=
-    List.find?_isSome.mpr ⟨i, hi, beq_iff_eq.mpr heq⟩
-  obtain ⟨i₀, hi₀⟩ := Option.isSome_iff_exists.mp hsome
-  have hk : constGroupKeyIndex F d₀ pk = i₀ := by simp [constGroupKeyIndex, hi₀]
+  set i₀ := F.findExp d₀ pk (F.order d₀ - 1)
   have hsk : (ofBits i₀.bits : ZMod (F.order d₀)) • F.generator d₀ = x • F.generator d₀ := by
-    have h0 : F.smul (d₀, i₀, F.encode d₀ (F.generator d₀)) = pk := by
-      simpa using List.find?_some hi₀
-    rw [F.smul_encode] at h0
-    simpa only [ofBits_bits] using F.encode_injective d₀ h0
+    rw [ofBits_bits,
+      F.natCast_findExp_eq d₀ x (F.order d₀ - 1) (Nat.le_sub_one_of_lt (ZMod.val_lt x))]
   -- Specialize honest session verification to zero signer and blinding coins.
   have h0 := F.pbsVerifyWord_unblind_honest d₀ i₀.bits (x • F.generator d₀) (α • F.generator d₀)
     hsk ⟨[], [], []⟩ ⟨[], [], [], []⟩ (List.ofFn eps)
@@ -1006,7 +990,7 @@ private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d�
         (F.pbsBlindChallengeWord d₀ (List.ofFn eps) ⟨[], [], [], []⟩) ⟨[], [], []⟩)
         ⟨[], [], [], []⟩ := by
     rw [hresp0, hunb]
-    simp [constGroupSig, hk, pbsSignerRespondWord, ofBits_bits]
+    simp [constGroupSig, i₀, pbsSignerRespondWord, ofBits_bits]
   exact ⟨hsig.symm ▸ (h0.1.trans hbc0), hsig.symm ▸ h0.2⟩
 
 private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ)
@@ -1031,7 +1015,7 @@ private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n 
       (constGroupQuery F d₀ (F.encode d₀ (α • F.generator d₀)))))) (funext fun eps => ?_)
   have hlen : List.take (width n) (List.ofFn eps) = List.ofFn eps :=
     List.take_of_length_le (by rw [List.length_ofFn])
-  simp [constGroupSig, constGroupKeyIndex, hlen]
+  simp [constGroupSig, hlen]
 
 /-- On fixed group `d₀`, `pbsConstGroupForger` wins `wordEufCmaGame` with probability `1`. -/
 theorem wordEufCmaGame_pbsConstGroupForger_eq_true (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ) :
