@@ -106,10 +106,7 @@ theorem relayId_atLane (F : Formula n) (j : Fin (columns F))
   have read : (serpent F j)[k.val] = (orderAt F (j.val + 1))[lane.val] := by
     by_cases down : j.val % 2 = 0
     · have h : serpent F j = (orderAt F (j.val + 1)).reverse := by simp [serpent, down]
-      have hr := congrArg (fun l : List (Occurrence F) => l[k.val]?) h
-      rw [List.getElem?_eq_getElem k.isLt,
-        List.getElem?_eq_getElem (h ▸ k.isLt)] at hr
-      refine (Option.some.inj hr).trans ?_
+      refine (List.getElem_of_eq h k.isLt).trans ?_
       rw [List.getElem_reverse]
       have index : (orderAt F (j.val + 1)).length - 1 - k.val = lane.val := by
         change (orderAt F (j.val + 1)).length - 1 - rank = lane.val
@@ -118,12 +115,8 @@ theorem relayId_atLane (F : Formula n) (j : Fin (columns F))
         omega
       simp only [index]
     · have h : serpent F j = orderAt F (j.val + 1) := by simp [serpent, down]
-      have hr := congrArg (fun l : List (Occurrence F) => l[k.val]?) h
-      rw [List.getElem?_eq_getElem k.isLt] at hr
       have index : k.val = lane.val := by simp [k, rank, down]
-      rw [List.getElem?_eq_getElem (h ▸ k.isLt)] at hr
-      refine (Option.some.inj hr).trans ?_
-      simp only [index]
+      simpa only [index] using List.getElem_of_eq h k.isLt
   have h := relayId_at_serpent F j k
   rw [read] at h
   exact h
@@ -138,26 +131,18 @@ theorem relayId_final_first (F : Formula n) (nonempty : F ≠ []) :
     (relayId F (lastCol F) (grouped F)[lane.val]).val = (relayNames F).length - 1 := by
   let j := lastCol F
   have clausePos := List.length_pos_iff.mpr nonempty
-  have hcol : j.val + 1 = columns F := by
-    change (lastCol F).val + 1 = _
-    rw [lastCol_val, columns_eq]
-    omega
   have even : j.val % 2 = 0 := by
     change (lastCol F).val % 2 = 0
     rw [lastCol_val]
     omega
   let lane : Fin (orderAt F (j.val + 1)).length := ⟨0, by rw [orderAt_length]; omega⟩
   have h := relayId_atLane F j lane
-  have order : orderAt F (j.val + 1) = grouped F := by rw [hcol, final_order]
   have laneEq : (orderAt F (j.val + 1))[lane.val] =
-      (grouped F)[0]'(by rw [grouped_length]; omega) := by
-    apply Option.some.inj
-    have h0 := congrArg (fun l : List (Occurrence F) => l[0]?) order
-    rw [List.getElem?_eq_getElem lane.isLt,
-      List.getElem?_eq_getElem (by rw [grouped_length]; omega)] at h0
-    exact h0
+      (grouped F)[0]'(by rw [grouped_length]; omega) :=
+    List.getElem_of_eq (orderAt_lastCol F) lane.isLt
   simp only [laneEq, even, ite_true] at h
-  have span := congrArg (fun l => l * (3 * F.length)) hcol
+  have final : j.val + 1 = columns F := lastCol_succ F
+  have span := congrArg (fun l => l * (3 * F.length)) final
   rw [Nat.add_mul, Nat.one_mul] at span
   dsimp only
   rw [h, relay_count, ← span]
@@ -184,13 +169,11 @@ theorem relayStationPoint_atLane (F : Formula n) (j : Fin (columns F))
 theorem relayStationPoint_final (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
     relayStationPoint F (relayId F (lastCol F) (grouped F)[lane.val]) exit =
       relayPoint (lastCol F).val lane.val (!exit) := by
-  have hos : orderAt F ((lastCol F).val + 1) = grouped F := by
-    rw [show (lastCol F).val + 1 = columns F by rw [lastCol_val, columns_eq]; omega, final_order]
   have hn : (grouped F).Nodup := final_order F ▸ orderAt_nodup F (columns F)
   have hEven : ((lastCol F).val % 2 == 0) = true := by
     rw [lastCol_val, beq_iff_eq]
     omega
-  cases exit <;> simp [relayStationPoint, relay_lookup, hos, hn.idxOf_getElem, hEven]
+  cases exit <;> simp [relayStationPoint, relay_lookup, orderAt_lastCol, hn.idxOf_getElem, hEven]
 
 /-- The relay station vertices stay in the column array's linear rectangle. -/
 theorem relayStationPoint_fits (F : Formula n) (station : Fin (relayNames F).length)

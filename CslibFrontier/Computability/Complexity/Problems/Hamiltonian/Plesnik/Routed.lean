@@ -125,6 +125,15 @@ theorem lastCol_val (F : Formula n) : (lastCol F).val = 6 * F.length := by
   simp only [lastCol, columns_eq, Nat.add_sub_cancel]
   omega
 
+/-- The outgoing layer of the last column is the final routing layer. -/
+theorem lastCol_succ (F : Formula n) : (lastCol F).val + 1 = columns F := by
+  rw [lastCol_val, columns_eq]
+  omega
+
+/-- The last column outputs the signed-variable lane order. -/
+theorem orderAt_lastCol (F : Formula n) : orderAt F ((lastCol F).val + 1) = grouped F := by
+  rw [lastCol_succ, final_order]
+
 /-- The XOR coupling joining an occurrence’s previous branch to its relay in this column. -/
 @[expose]
 def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling (Name F) :=

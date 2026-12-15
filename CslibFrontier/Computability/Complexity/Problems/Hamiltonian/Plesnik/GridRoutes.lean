@@ -894,19 +894,11 @@ private theorem relayEntry_draws_slot (F : Formula n) (k : Fin (columns F))
       have last : k.val + 1 = columns F := by
         have := k.isLt
         omega
-      have final : k = lastCol F := by
-        apply Fin.ext
-        rw [lastCol_val]
-        have bound := last.trans (columns_eq F)
-        omega
+      have final : k = lastCol F := Fin.ext (Nat.succ.inj (last.trans (lastCol_succ F).symm))
       subst k
-      have order : orderAt F ((lastCol F).val + 1) = grouped F := by rw [last, final_order]
-      let lane := row.cast (congrArg List.length order)
-      have read : (orderAt F ((lastCol F).val + 1))[row.val] = (grouped F)[lane.val] := by
-        apply Option.some.inj
-        have read := congrArg (fun xs : List (Occurrence F) => xs[row.val]?) order
-        exact (List.getElem?_eq_getElem row.isLt).symm.trans
-          (read.trans (List.getElem?_eq_getElem lane.isLt))
+      let lane := row.cast (congrArg List.length (orderAt_lastCol F))
+      have read : (orderAt F ((lastCol F).val + 1))[row.val] = (grouped F)[lane.val] :=
+        List.getElem_of_eq (orderAt_lastCol F) row.isLt
       obtain ⟨orthogonal, simple, _, internal, _, start, finish, dest⟩ :=
         fanRelayLinkRoute_draws_arc F lane false
       dsimp only at start finish dest ⊢
@@ -1452,9 +1444,10 @@ theorem clauseBridge_draws_arc (F : Formula n) (c : Fin F.length)
   ⟨mem_directedGraph_clauseExit F c, clauseTerminal_position F c true,
     clauseTerminal_position F ⟨c.val + 1, next⟩ false⟩
 
-private theorem mem_directedGraph_relayExit (F : Formula n) (station : Fin (relayNames F).length) :
+private theorem mem_directedGraph_relayExit_iff (F : Formula n)
+    (station : Fin (relayNames F).length) {y : ℕ} :
     let label := 24 * F.length + 2 * station.val + 1
-    (label, label + 1) ∈ (directedGraph F).edges := by
+    (label, y) ∈ (directedGraph F).edges ↔ y = label + 1 := by
   let num := Numbering.baseNumbering F.length (relayNames F).length n
   let label := 24 * F.length + 2 * station.val + 1
   let src : Fin num.size := ⟨label, by
@@ -1462,15 +1455,34 @@ private theorem mem_directedGraph_relayExit (F : Formula n) (station : Fin (rela
     rw [Numbering.base_size]
     dsimp only [label]
     omega⟩
-  have ⟨enabled, dest, _⟩ := Numbering.baseRelayBridge_basic
+  let u := num.decode src
+  have source : (num.encode u).val = label := congrArg Fin.val (num.right src)
+  have odd : label % 2 = 1 := by
+    dsimp only [label]
+    omega
+  obtain ⟨basic, next, disabled⟩ := Numbering.baseRelayBridge_basic
     (m := F.length) (n := n) station
-  exact mem_directedGraph_odd_base_slot F src (by dsimp only [src, label]; omega) enabled dest
+  constructor
+  · intro edge
+    obtain ⟨b, enabled, _, ⟨_, dest⟩ | ⟨before, op, after, i, plan, tag, _, _⟩⟩ :=
+      mem_directedGraph_base_source_cases F u (by
+        change ((num.encode u).val, y) ∈ _
+        rwa [source])
+    · cases b
+      · exact dest.trans next
+      · exact (Bool.false_ne_true (disabled.symm.trans enabled)).elim
+    · exfalso
+      apply routedProgram_avoid_odd_label F u b (source.symm ▸ odd) op (by simp [plan])
+      rw [Patch.ports_map]
+      exact List.mem_map.mpr ⟨op.port i, List.getElem_mem i.isLt, tag⟩
+  · rintro rfl
+    exact mem_directedGraph_odd_base_slot F src odd basic next
 
 private theorem relayExit_next (F : Formula n) (source target : Fin (relayNames F).length)
     (next : source.val + 1 = target.val) :
     (24 * F.length + 2 * source.val + 1, 24 * F.length + 2 * target.val) ∈
       (directedGraph F).edges := by
-  have edge := mem_directedGraph_relayExit F source
+  have edge := (mem_directedGraph_relayExit_iff F source).mpr rfl
   change (24 * F.length + 2 * source.val + 1, 24 * F.length + 2 * source.val + 1 + 1) ∈
     _ at edge
   rwa [show 24 * F.length + 2 * source.val + 1 + 1 = 24 * F.length + 2 * target.val
@@ -1617,7 +1629,7 @@ theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   have dest : 24 * F.length + 2 * station.val + 1 + 1 = label := by
     dsimp only [label]
     omega
-  have edge := mem_directedGraph_relayExit F station
+  have edge := (mem_directedGraph_relayExit_iff F station).mpr rfl
   change (24 * F.length + 2 * station.val + 1, 24 * F.length + 2 * station.val + 1 + 1) ∈
     _ at edge
   rw [dest, source] at edge
@@ -1708,36 +1720,6 @@ theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length
       have valid := relayToStations_valid F
       exact ⟨_, h.1, valid.1, valid.2, h.2.1, h.2.2⟩
 
-private theorem relayExit_target (F : Formula n) (station : Fin (relayNames F).length)
-    {y : ℕ} (edge : (24 * F.length + 2 * station.val + 1, y) ∈ (directedGraph F).edges) :
-    y = 24 * F.length + 2 * station.val + 1 + 1 := by
-  let num := Numbering.baseNumbering F.length (relayNames F).length n
-  let label := 24 * F.length + 2 * station.val + 1
-  let src : Fin num.size := ⟨label, by
-    have hi := station.isLt
-    rw [Numbering.base_size]
-    dsimp only [label]
-    omega⟩
-  let u := num.decode src
-  have source : (num.encode u).val = label := congrArg Fin.val (num.right src)
-  have ⟨_, next, disabled⟩ := Numbering.baseRelayBridge_basic
-    (m := F.length) (n := n) station
-  obtain ⟨b, enabled, _, ⟨_, dest⟩ | ⟨before, op, after, i, plan, tag, _, _⟩⟩ :=
-    mem_directedGraph_base_source_cases F u (by
-      change ((num.encode u).val, y) ∈ _
-      rwa [source])
-  · cases b
-    · exact dest.trans next
-    · exact (Bool.false_ne_true (disabled.symm.trans enabled)).elim
-  · exfalso
-    have odd : (num.encode u).val % 2 = 1 := by
-      rw [source]
-      dsimp only [label]
-      omega
-    apply routedProgram_avoid_odd_label F u b odd op (by simp [plan])
-    rw [Patch.ports_map]
-    exact List.mem_map.mpr ⟨op.port i, List.getElem_mem i.isLt, tag⟩
-
 /-- Every arc leaving either numbered vertex of a relay has a simple directed orthogonal
 route. The entry uses a column arm or final fan jog, and the exit follows the host cycle. -/
 theorem relaySource_draws_arc (F : Formula n) (station : Fin (relayNames F).length) (exit : Bool)
@@ -1749,8 +1731,8 @@ theorem relaySource_draws_arc (F : Formula n) (station : Fin (relayNames F).leng
   cases exit
   · simpa only [Bool.toNat_false, Nat.add_zero] using relayEntry_draws_arc F station edge
   · obtain ⟨route, _, orthogonal, simple, start, finish⟩ := relayExit_draws_arc F station
-    exact ⟨route, orthogonal, simple, start.symm, (relayExit_target F station edge).symm ▸
-      finish.symm⟩
+    have target := (mem_directedGraph_relayExit_iff F station).mp edge
+    exact ⟨route, orthogonal, simple, start.symm, target.symm ▸ finish.symm⟩
 
 /-- The turn above the final clause draws its basic exit arc to the first relay
 of the downward initial column. -/
