@@ -12,14 +12,11 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete security for computational partially blind signatures
@@ -27,36 +24,51 @@ import CslibFrontier.Tactic.UniformRelabel
 This module complements `CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security` with
 concrete, non-asymptotic security theorems across all three security properties of the Abe–Okamoto
 word-level partially blind signature scheme (`pbsStaticInfoNativeROMScheme`) and explicit parameter
-regimes, without re-quantifying an abstract `Polynomial` over every statement:
+regimes, without re-quantifying an abstract `Polynomial` over every statement. Like
+`PartiallyBlindSig.Security`, the ROM EUF-CMA reduction covers the unblinded static-info step
+rather than interactive blind-signature one-more unforgeability (OMUF; left open under `#5293`).
 
-* **Concrete error surfaces and `< 1` regime criteria**: `pbsSlack` and `pbsConcreteError`,
-  together with `pbsSlack_lt_one` and `pbsConcreteError_lt_one` giving explicit threshold conditions
-  with no `NNReal.sqrt` hypotheses.
-* **Concrete witness indistinguishability**: `pbsWitnessIndistIdeal_indistinguishableWithin` (`0`)
-  and `pbsWitnessIndist_indistinguishableWithin` (`≤ 6 / 2 ^ n`) over arbitrary resource predicates
-  `Within` enforcing matching group-witness relations `sk • g = pk` and `α • g = z`.
-* **Concrete adaptive two-session partial blindness**: `pbsTwoSession_indistinguishableWithin`
-  (`≤ 16 / 2 ^ n`, without any `ViewValid` restriction) for shared tags `z₀ = z₁`, paired with
-  `pbsDiffTagAdversary`, `advantage_pbsDiffTagAdversary_eq_one`, and
-  `not_pbsDiffTag_indistinguishableWithin` proving exact concrete separation (`advantage = 1`) for
-  any distinct info tags `z₀ ≠ z₁`.
-* **Concrete `(clock, q, pkLen)` ROM forking reduction**: `pbsConcreteForkingAdversary` runs a fixed
-  halting oracle machine `machine` directly via `MultiTapePTM.runCoins` under explicit coin budget
-  `clock`, query budget `q`, and encoded key-pair length guard `pkLen`, with parameter-independent
-  runtime polynomial constants `(C, D)` (`exists_computesInTimeOn_pbsConcreteForkingAdversary`),
-  uniform strict PPT (`isPPTOn_pbsConcreteForkingAdversary`), finite-control discrete-logarithm
-  profile (`exists_withinDiscreteLogControl_pbsConcreteForkingAdversary`), concrete forgery bound
-  `pbsConcreteError q n (width n) ε_DL`
-  (`succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`,
-  `exists_pbsConcreteForkingReduction_of_computesOracleInTime`, and
-  `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le_of_discreteLogControlWithin`),
-  and asymptotic EUF-CMA recovery from `WithinDiscreteLogControl`
-  (`eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin`).
-* **Explicit `1`-query fixed-group concrete refutation**: `withinAllQueries_pbsConstGroupForger`,
-  `wordEufCmaGame_pbsConstGroupForger_eq_one`,
-  `not_wordEufCma_pbsStaticInfo_succWithin_const_group`, and
-  `not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group` refuting any concrete error
-  bound strictly below `1` on a constant group description `d₀`.
+## Main definitions
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.pbsSlack`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteError`: non-extraction and total concrete ROM
+  EUF-CMA error surfaces without `NNReal.sqrt` hypotheses in threshold lemmas.
+* `Cslib.Crypto.PrimeOrderGroupFamily.PbsWordWitnessDistinguisher`: adaptive word-level
+  witness-indistinguishability distinguisher family.
+* `Cslib.Crypto.PrimeOrderGroupFamily.PbsWordBlindnessAdversary`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsTwoSessionWordExperiment`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsDiffTagAdversary`: concrete adaptive two-session partial
+  blindness adversary, experiment, and distinct-tag separator.
+* `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteForkingAdversary`: concrete `(clock, q, pkLen)`
+  coin-flipped two-branch ROM forking discrete-logarithm adversary backed by
+  `MultiTapePTM.runCoins`.
+
+## Main results
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.pbsSlack_lt_one`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteError_lt_one`: explicit `< 1` regime criteria.
+* `Cslib.Crypto.PrimeOrderGroupFamily.pbsWitnessIndistIdeal_indistinguishableWithin`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsWitnessIndist_indistinguishableWithin`: concrete
+  ideal (`0`) and word-level (`≤ 6 / 2 ^ n`) witness indistinguishability.
+* `Cslib.Crypto.PrimeOrderGroupFamily.pbsTwoSession_indistinguishableWithin`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pbsDiffTagAdversary_eq_one`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_pbsDiffTag_indistinguishableWithin`: concrete
+  two-session partial blindness (`≤ 16 / 2 ^ n`, no `ViewValid` restriction) and exact `1`
+  distinct-tag separation.
+* `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInTimeOn_pbsConcreteForkingAdversary`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkingAdversary`,
+  `exists_withinDiscreteLogControl_pbsConcreteForkingAdversary`,
+  `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`,
+  `exists_pbsConcreteForkingReduction_of_computesOracleInTime`,
+  `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le_of_discreteLogControlWithin`,
+  `eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin`:
+  concrete unblinded static-info ROM EUF-CMA bounds, runtime/finite-control certificates, and
+  asymptotic EUF-CMA recovery under `WithinDiscreteLogControl`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.withinAllQueries_pbsConstGroupForger`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.wordEufCmaGame_pbsConstGroupForger_eq_one`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_wordEufCma_pbsStaticInfo_succWithin_const_group`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group`:
+  explicit `1`-query constant-group refutations for any error bound `< 1`.
 
 ## References
 
@@ -369,37 +381,6 @@ private theorem isPPTOn_pbsConcreteForkPass (F : PrimeOrderGroupFamily) {k : ℕ
   have _ := isPPTOn_pbsConcreteForkRun machine
   realize_ppt [pbsConcreteForkPass, pbsForkFinish]
 
-private theorem run_interpret_pbsConcreteForkStep_eq_capRawWord {α : Type}
-    (q : ℕ) (banks : PbsForkBanks) (p : OracleComp RawWordSpec α) (st : SchnorrForkState) :
-    (OracleComp.interpret (m := StateT SchnorrForkState ProbComp)
-        (fun req s => pure (pbsConcreteForkStep q banks req s)) p).run st =
-      (OracleComp.interpret (m := StateT SchnorrForkState ProbComp)
-        (pbsForkHandler banks) (capRawWord (q - st.used) p)).run st := by
-  induction p generalizing st with
-  | pure a => rfl
-  | liftBind req cont ih =>
-    have hql : ∀ (r : Bool × List Bool) (k : List Bool → OracleComp RawWordSpec α),
-        (PFunctor.FreeM.liftBind r k : OracleComp RawWordSpec α) = OracleComp.query r >>= k :=
-      fun _ _ => rfl
-    by_cases hlt : st.used < q
-    · have hsub : q - st.used = (q - (st.used + 1)) + 1 := by omega
-      have hhead : pbsConcreteForkStep q banks req st = pbsForkStep banks req st := by
-        rw [pbsConcreteForkStep, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-      rw [hsub, capRawWord, hql, hql]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-      change ((pure (pbsConcreteForkStep q banks req st) : ProbComp _).bind fun p => _) =
-        ((pure (pbsForkStep banks req st) : ProbComp _).bind fun p => _)
-      rw [hhead, ← pbsForkStep_used banks req st]
-      exact ih _ _
-    · have hzero : q - st.used = 0 := by omega
-      have hhead : pbsConcreteForkStep q banks req st = ([], st) := by
-        rw [pbsConcreteForkStep, ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-      rw [hzero, capRawWord, hql]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-      change ((pure (pbsConcreteForkStep q banks req st) : ProbComp _).bind fun p => _) = _
-      rw [hhead, ← hzero]
-      exact ih [] st
-
 private noncomputable def concreteRawProg {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (pkLen q n : ℕ) (pkz coins : List Bool) :
     OracleComp RawWordSpec (List Bool × List Bool) :=
@@ -463,7 +444,9 @@ private theorem eval_pbsConcreteForkPass (F : PrimeOrderGroupFamily) {m k : ℕ}
     split_ifs
     · have htake : coins.take clock = coins := List.take_of_length_le hcoins.le
       simp only [pbsConcreteForkRunRaw, htake, ProbComp.eval_map, interpret_sumHandler_runCoins,
-        run_interpret_pbsConcreteForkStep_eq_capRawWord, Nat.sub_zero,
+        pbsConcreteForkStep,
+        run_interpret_cappedStep_eq_capRawWord q SchnorrForkState.used (pbsForkStep banks)
+          (pbsForkStep_used banks), Nat.sub_zero,
         OracleComp.interpret_map, StateT.run_map]
     · simp only [OracleComp.interpret_pure, StateT.run_pure]
   rw [pbsConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]
@@ -544,61 +527,15 @@ theorem exists_computesInTimeOn_pbsConcreteForkingAdversary (F : PrimeOrderGroup
         (fun (n, d, pk) =>
           C * (n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
         (fun (n, d, pk) =>
-          F.pbsConcreteForkingAdversary machine width clock q pkLen n (d, pk)) := by
-  obtain ⟨Tcore, hTcore, hcore⟩ :=
-    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp
-      (isPPTOn_pbsConcreteForkCore F machine hwidth)
-  obtain ⟨c₀, d₀, hle₀⟩ := hTcore.exists_le
-  let D := max 1 d₀
-  let C := 60 * (c₀ * 10 ^ D + 1)
-  refine ⟨C, D, fun clock q pkLen => ?_⟩
-  let encP := encProd encUnary (encProd encUnary encUnary)
-  let params := (clock, q, pkLen)
-  have hprep := ComputesInTimeOn.prependConst encP
-    (encProd encUnary (encProd F.encDesc encBits)) params
-  have hcomp := hprep.bind hcore fun _ _ hb => by
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hb
-    subst hb
-    exact le_rfl
-  refine (hcomp.congr fun (n, d, pk) => ?_).mono fun (n, d, pk) => ?_
-  · simp [pbsConcreteForkingAdversary, params]
-  let L := n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1
-  have hfull : (encProd encP (encProd encUnary (encProd F.encDesc encBits))
-      (params, (n, d, pk))).length + 1 ≤ 10 * L := by enc_len [encP, params]
-  have henc_p : (encP params).length = 2 * clock + 2 * q + pkLen + 2 := by enc_len [encP, params]
-  have henc_b : (encProd encUnary (encProd F.encDesc encBits) (n, d, pk)).length =
-      2 * n + 2 * (F.encDesc d).length + pk.length + 2 := by enc_len
-  have hcore_le : Tcore (params, (n, d, pk)) ≤ c₀ * 10 ^ D * L ^ D := by
-    refine (hle₀ (params, (n, d, pk))).trans ?_
-    calc c₀ * ((encProd encP (encProd encUnary (encProd F.encDesc encBits))
-            (params, (n, d, pk))).length + 1) ^ d₀
-        ≤ c₀ * ((encProd encP (encProd encUnary (encProd F.encDesc encBits))
-            (params, (n, d, pk))).length + 1) ^ D :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_right 1 d₀))
-      _ ≤ c₀ * (10 * L) ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hfull D)
-      _ = c₀ * 10 ^ D * L ^ D := by rw [mul_pow, mul_assoc]
-  have hL : 1 ≤ L ^ D := Nat.one_le_pow _ _ (by omega)
-  have hLpow : L ≤ L ^ D := Nat.le_self_pow (by omega) L
-  have hprep_le : 2 * (2 * (encP params).length + 3) + 2 +
-      (2 * (encProd encUnary (encProd F.encDesc encBits) (n, d, pk)).length + 4) ≤ 25 * L := by
-    rw [henc_p, henc_b]; omega
-  have hmul : c₀ * 10 ^ D * L ^ D ≤ (c₀ * 10 ^ D + 1) * L ^ D :=
-    Nat.mul_le_mul_right _ (Nat.le_succ _)
-  have h1 : 50 * L ≤ 50 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
-  have h2 : 4 ≤ 4 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
-  calc 2 * (2 * (2 * (encP params).length + 3) + 2 +
-        (2 * (encProd encUnary (encProd F.encDesc encBits) (n, d, pk)).length + 4)) +
-        Tcore (params, (n, d, pk)) + 4
-      ≤ 50 * L + c₀ * 10 ^ D * L ^ D + 4 := by omega
-    _ ≤ 50 * (c₀ * 10 ^ D + 1) * L ^ D + (c₀ * 10 ^ D + 1) * L ^ D +
-        4 * (c₀ * 10 ^ D + 1) * L ^ D := by linarith
-    _ ≤ C * L ^ D := by simp only [C]; nlinarith
+          F.pbsConcreteForkingAdversary machine width clock q pkLen n (d, pk)) :=
+  F.exists_computesInTimeOn_of_isPPTOn_triple (isPPTOn_pbsConcreteForkCore F machine hwidth)
 
 end ConcreteAdversary
 
 section ConcreteSecurity
 
 /-- **Uniform strict PPT certificate** for `pbsConcreteForkingAdversary`. -/
+@[program_certificate]
 theorem isPPTOn_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     [Finite Control] (machine : MultiTapePTM k Bool Control Bool) {width : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary) (clock q pkLen : ℕ) :
@@ -627,186 +564,6 @@ private theorem coe_pbsConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) :
   unfold pbsConcreteError pbsSlack
   push_cast
   rfl
-
-private theorem eval_sampleList_one_eq_bool :
-    (ProbComp.eval (BitString.sampleList 1)).map (fun w => decide (w = [true])) =
-      PMF.uniformOfFintype Bool := by
-  rw [BitString.eval_sampleList 1, BitString.uniformList]
-  relabel_uniform (Equiv.funUnique (Fin 1) Bool) with b
-  cases hb : b 0 <;> simp [List.ofFn_succ, hb]
-
-private theorem map_eval_pbsConcreteForkPairFromKey (F : PrimeOrderGroupFamily) {k : ℕ}
-    {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (n clock q pkLen : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
-    (y : F.Carrier d × F.Carrier d) (coin : Bool) :
-    (ProbComp.eval (pbsConcreteForkPairFromKey F machine width (clock, q, pkLen) n d
-        (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) coin)).map
-        (F.pbsTaggedGuess d coin) =
-      F.pbsForkBranchPMF d hm n coin
-        (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n)) pkLen clock q n))
-        q q y := by
-  set A :=
-    F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n)) pkLen clock q n)
-  unfold pbsConcreteForkPairFromKey pbsForkBranchPMF
-  simp only [BitString.eval_sampleList, ProbComp.eval_replicate_sampleList,
-    eval_replicate_pbsSampledTranscript n d hm, pmf_norm,
-    Probability.Forking.fork, Probability.Forking.onTapes, FiatShamir.coins]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun tape htape => ?_
-  have hcoins : tape.length = clock := BitString.length_of_mem_support_uniformList htape
-  refine congrArg _ (funext fun transcripts =>
-    congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_)))
-  have hlen : q ≤ (List.ofFn transcripts).length := by simp
-  rw [eval_pbsConcreteForkPass F machine n clock q pkLen d hm y tape hcoins
-      (List.ofFn transcripts) hlen answers (Classical.arbitrary _),
-    PMF.pure_bind, take_append_drop_forkRunWords,
-    eval_pbsConcreteForkPass F machine n clock q pkLen d hm y tape hcoins
-      (List.ofFn transcripts) hlen _ (Classical.arbitrary _),
-    PMF.pure_bind]
-  congr 1
-  have hfork := pbsForkOutput_eq_fork d hm coin A (y, tape, List.ofFn transcripts)
-    answers answers'
-  unfold pbsForkOutcomeBranch at hfork
-  rw [hfork]
-  cases (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
-      (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm) A)
-      (y, tape, List.ofFn transcripts) answers).1 with
-  | none => rfl
-  | some j =>
-    by_cases h :
-        (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
-            (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm) A)
-            (y, tape, List.ofFn transcripts)
-            (Probability.Forking.splice j answers answers')).1 = some j ∧
-          answers j ≠ answers' j <;>
-      simp [h, pbsForkOutcome]
-
-private noncomputable def pbsIdealConcreteAdversaryGame (F : PrimeOrderGroupFamily) {k : ℕ}
-    {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (clock q pkLen n : ℕ) (d : F.Desc) : Game := do
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let coin ← PMF.uniformOfFintype Bool
-  let β ← PMF.uniformOfFintype (ZMod (F.order d))
-  let y := F.pbsEmbedKeyPair d coin α β
-  let guess ← ProbComp.eval (pbsConcreteForkPairFromKey F machine width (clock, q, pkLen) n d
-    (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) coin)
-  return decide ((ofBits guess : ZMod (F.order d)) = α)
-
-private theorem discreteLogGame_pbsConcreteForkingAdversary_eq (F : PrimeOrderGroupFamily)
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (clock q pkLen n : ℕ) (d : F.Desc) :
-    F.discreteLogGame (fun _ => PMF.pure d)
-        (F.pbsConcreteForkingAdversary machine width clock q pkLen) n =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype Bool).bind fun coin =>
-          ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun β =>
-            (ProbComp.eval (pbsConcreteForkPairFromKey F machine width (clock, q, pkLen) n d
-              (encPbsKeyPairWord (F.encode d (F.pbsEmbedKeyPair d coin α β).1,
-                F.encode d (F.pbsEmbedKeyPair d coin α β).2)) coin)).map fun guess =>
-              decide ((ofBits guess : ZMod (F.order d)) = α) := by
-  unfold discreteLogGame pbsConcreteForkingAdversary pbsConcreteForkCore
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, ProbComp.eval_bind,
-    PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun α => ?_)
-  rw [← eval_sampleList_one_eq_bool, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun coinWord => ?_)
-  simp only [Function.comp_def, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun β => ?_)
-  by_cases hcoin : coinWord = [true]
-  · simp [hcoin, pbsEmbedKeyPair, F.smul_encode, ← PMF.bind_pure_comp, Function.comp_def]
-  · have hbeq : (coinWord == [true]) = false := Bool.eq_false_iff.mpr (mt beq_iff_eq.mp hcoin)
-    simp [hcoin, hbeq, pbsEmbedKeyPair, F.smul_encode, ← PMF.bind_pure_comp, Function.comp_def]
-
-private theorem closeTo_pbsIdealConcreteAdversaryGame_discreteLogGame (F : PrimeOrderGroupFamily)
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (clock q pkLen n : ℕ) (d : F.Desc) :
-    CloseTo (pbsIdealConcreteAdversaryGame F machine width clock q pkLen n d)
-      (F.discreteLogGame (fun _ => PMF.pure d)
-        (F.pbsConcreteForkingAdversary machine width clock q pkLen) n) (1 / 2 ^ n : ℝ≥0) := by
-  rw [pbsIdealConcreteAdversaryGame, discreteLogGame_pbsConcreteForkingAdversary_eq]
-  peel_binds _ _
-  exact (F.closeTo_uniform_sampleExp n d).bind_left _
-
-private theorem pbsIdealConcreteAdversaryGame_branch (F : PrimeOrderGroupFamily) {k : ℕ}
-    {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (clock q pkLen n : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d) (coin : Bool) :
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun α =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-        (ProbComp.eval (pbsConcreteForkPairFromKey F machine width (clock, q, pkLen) n d
-          (encPbsKeyPairWord
-            (F.encode d (F.pbsEmbedKeyPair d coin α β).1,
-              F.encode d (F.pbsEmbedKeyPair d coin α β).2)) coin)).map fun g =>
-          decide ((ofBits g : ZMod (F.order d)) = α)) =
-    if coin then
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (F.pbsForkBranchPMF d hm n true
-            (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n))
-              pkLen clock q n))
-            q q (x • F.generator d, α • F.generator d)).map fun g => decide (g = .inr α)
-    else
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (F.pbsForkBranchPMF d hm n false
-            (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n))
-              pkLen clock q n))
-            q q (x • F.generator d, α • F.generator d)).map fun g => decide (g = .inl x) := by
-  cases coin
-  · simp only [pbsEmbedKeyPair, Bool.false_eq_true, ↓reduceIte]
-    pmf_swap with x α
-    have hmap := map_eval_pbsConcreteForkPairFromKey F machine width n clock q pkLen d hm
-      (x • F.generator d, α • F.generator d) false
-    rw [← hmap, PMF.map_comp]
-    simp [pbsTaggedGuess, Function.comp_def]
-  · simp only [pbsEmbedKeyPair, ↓reduceIte]
-    pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod (F.order d)))
-    pmf_swap with x α
-    have hmap := map_eval_pbsConcreteForkPairFromKey F machine width n clock q pkLen d hm
-      (x • F.generator d, α • F.generator d) true
-    rw [← hmap, PMF.map_comp]
-    simp [pbsTaggedGuess, Function.comp_def]
-
-private theorem fork_concrete_le_two_mul_ideal (F : PrimeOrderGroupFamily) {k : ℕ}
-    {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (clock q pkLen n : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d) :
-    (Probability.Forking.fork ((F.pbsIdealWitnessKeyGen d).bind fun key =>
-        FiatShamir.coins (pbsSampledSimulate F n d hm)
-          (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n))
-            pkLen clock q n)) (q + q) key.2)
-      (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
-        (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
-          (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n))
-            pkLen clock q n))))).map Option.isSome true ≤
-      2 * (pbsIdealConcreteAdversaryGame F machine width clock q pkLen n d true) := by
-  have hideal : pbsIdealConcreteAdversaryGame F machine width clock q pkLen n d true =
-      (2 : ℝ≥0∞)⁻¹ * (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (F.pbsForkBranchPMF d hm n false
-            (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n))
-              pkLen clock q n))
-            q q (x • F.generator d, α • F.generator d)).map
-            fun g => decide (g = .inl x)) true +
-      (2 : ℝ≥0∞)⁻¹ * (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (F.pbsForkBranchPMF d hm n true
-            (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n))
-              pkLen clock q n))
-            q q (x • F.generator d, α • F.generator d)).map
-            fun g => decide (g = .inr α)) true := by
-    simp only [pbsIdealConcreteAdversaryGame, pmf_norm]
-    pmf_hoist (PMF.uniformOfFintype Bool)
-    rw [PMF.bind_apply]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
-    have hfl := congrArg (· true)
-      (pbsIdealConcreteAdversaryGame_branch F machine width clock q pkLen n d hm false)
-    have htr := congrArg (· true)
-      (pbsIdealConcreteAdversaryGame_branch F machine width clock q pkLen n d hm true)
-    simp only [Bool.false_eq_true, ↓reduceIte, ← PMF.bind_pure_comp,
-      Function.comp_def] at hfl htr ⊢
-    rw [hfl, htr]
-  rw [hideal, ← mul_add, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
-  exact F.fork_isSome_le_sum_pbsForkBranchPMF n d hm
-    (F.pbsDecodedForger d (concreteCoinForger machine (encBitString (width n)) pkLen clock q n))
-    q q
 
 private theorem keyGen_length_le_of_pair_le (F : PrimeOrderGroupFamily) (n pkLen m : ℕ)
     (d : F.Desc)
@@ -849,27 +606,20 @@ theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
   have hworld := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
     (Game.closeTo_iff_advantage_le.mp
       (F.closeTo_eufCmaGame_pbsStaticInfoNativeROMScheme n d hm A hcall)))
-  have hforgery := F.succProbability_eufCmaGame_pbsWordROMScheme_sampled_le n d hm
-    (F.pbsDecodedForger d A) (F.callBounded_pbsDecodedForger d hcall)
-    (ENNReal.mul_ne_top ENNReal.ofNat_ne_top (PMF.apply_ne_top _ _))
-    (fork_concrete_le_two_mul_ideal F machine width clock q pkLen n d hm)
-  have hdl := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
-    (Game.closeTo_iff_advantage_le.mp
-      (closeTo_pbsIdealConcreteAdversaryGame_discreteLogGame F machine width clock q pkLen n d)))
-  have hdl2 : (2 * pbsIdealConcreteAdversaryGame F machine width clock q pkLen n d true).toReal ≤
-      2 * (Game.succProbability (F.discreteLogGame (fun _ => PMF.pure d)
-        (F.pbsConcreteForkingAdversary machine width clock q pkLen) n) : ℝ) + 2 / 2 ^ n := by
-    simp only [discreteLogGame] at hdl ⊢
-    rw [← Game.coe_succProbability_ennreal]
-    ennreal_to_real
-    have h2 : (2 : ℝ) * ((1 / 2 ^ n : ℝ≥0) : ℝ) = 2 / 2 ^ n := by simp [div_eq_mul_inv]
-    linarith
-  have hsqrt := Real.sqrt_le_sqrt
-    (mul_le_mul_of_nonneg_left hdl2 (by positivity : 0 ≤ (q + 1 : ℝ)))
+  have hforgery := F.succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le n clock q q (width n)
+    d hm (F.pbsDecodedForger d A).forge (F.callBounded_pbsDecodedForger d hcall)
+    (fun pkz tape banks =>
+      pbsConcreteForkPass F machine d ((clock, q, pkLen), ⟨n, pkz, tape, banks⟩))
+    (pbsConcreteForkPairFromKey F machine width (clock, q, pkLen) n d)
+    (fun _ _ => rfl)
+    (F.pbsConcreteForkingAdversary machine width clock q pkLen n)
+    (fun _ => rfl)
+    (fun y tape hcoins trs htrs answers default =>
+      eval_pbsConcreteForkPass F machine n clock q pkLen d hm y tape hcoins trs (by omega)
+        answers default)
   have hq_le : (q * (q + q) : ℝ) / F.order d ≤ q * (q + q) / 2 ^ width n :=
     div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hm)
-  rw [← NNReal.coe_le_coe, coe_pbsConcreteError]
-  rw [heq]
+  rw [← NNReal.coe_le_coe, coe_pbsConcreteError, heq]
   have hδ : ((((3 * q + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
       (3 * q + 2 : ℝ) / 2 ^ n := by push_cast; ring
   rw [hδ] at hworld
@@ -877,6 +627,9 @@ theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
       (q + q : ℝ) * (3 / 2 ^ n) + (3 * q + 2 : ℝ) / 2 ^ n := by push_cast; ring
   have hnum2 : ((2 * q ^ 2 + q + 1 : ℕ) : ℝ) / 2 ^ width n =
       (q * (q + q) : ℝ) / 2 ^ width n + (q + 1 : ℝ) / 2 ^ width n := by push_cast; ring
+  change (Game.succProbability (eufCmaGame (F.pbsWordROMScheme d hm)
+    (F.pbsDecodedForger d A)) : ℝ) ≤ _ at hforgery
+  simp only [discreteLogGame] at hforgery ⊢
   linarith
 
 /-- **One-shot concrete forking reduction** from any halting oracle machine specification

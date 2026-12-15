@@ -90,6 +90,7 @@ certify their native realization or the complete forking reduction.
   and equality of each native word game and its explicit-coin typed game.
 * `Cslib.Crypto.Protocols.ROMSignature.capRawWord`,
   `Cslib.Crypto.Protocols.ROMSignature.isQueryBounded_capRawWord`,
+  `Cslib.Crypto.Protocols.ROMSignature.run_interpret_cappedStep_eq_capRawWord`,
   `Cslib.Crypto.Protocols.ROMSignature.interpret_sumHandler_runCoins`,
   `Cslib.Crypto.Protocols.ROMSignature.concreteCoinForger`,
   `Cslib.Crypto.Protocols.ROMSignature.callBounded_concreteCoinForger`,
@@ -798,6 +799,37 @@ theorem isQueryBounded_capRawWord {α : Type} (q : ℕ) (p : OracleComp RawWordS
     cases q with
     | zero => exact ih [] 0
     | succ n => exact .liftBind req (fun ans => capRawWord n (cont ans)) n (fun ans => ih ans n)
+
+/-- Interpreting a raw-word computation with a step function guarded by `used s < q` agrees with
+interpreting the `capRawWord (q - used st)`-capped computation with the unguarded step function,
+provided every unguarded step increments `used` by `1`. -/
+theorem run_interpret_cappedStep_eq_capRawWord {α State : Type}
+    {m : Type → Type} [Monad m] [LawfulMonad m]
+    (q : ℕ) (used : State → ℕ)
+    (step : Bool × List Bool → State → List Bool × State)
+    (hused : ∀ req s, used (step req s).2 = used s + 1)
+    (p : OracleComp RawWordSpec α) (st : State) :
+    (OracleComp.interpret (m := StateT State m)
+        (fun req s => pure (if used s < q then step req s else ([], s))) p).run st =
+      (OracleComp.interpret (m := StateT State m)
+        (fun req s => pure (step req s)) (capRawWord (q - used st) p)).run st := by
+  induction p generalizing st with
+  | pure a => rfl
+  | liftBind req cont ih =>
+    have hql : ∀ (r : Bool × List Bool) (k : List Bool → OracleComp RawWordSpec α),
+        (PFunctor.FreeM.liftBind r k : OracleComp RawWordSpec α) = OracleComp.query r >>= k :=
+      fun _ _ => rfl
+    by_cases hlt : used st < q
+    · have hsub : q - used st = (q - (used st + 1)) + 1 := by omega
+      rw [hsub, capRawWord, hql, hql]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+      simp only [StateT.run, hlt, ite_true, pure_bind, ← hused req st]
+      exact ih _ _
+    · have hzero : q - used st = 0 := by omega
+      rw [hzero, capRawWord, hql]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+      simp only [StateT.run, hlt, ite_false, pure_bind, ← hzero]
+      exact ih [] st
 
 private theorem capRawWord_eq_self {α : Type} {q : ℕ} {p : OracleComp RawWordSpec α}
     (hp : (OracleComp.interpret (fun req : Bool × List Bool => ProbOracleComp.query req)
