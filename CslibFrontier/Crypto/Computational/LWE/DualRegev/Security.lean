@@ -74,7 +74,7 @@ twice the `DecisionLWE` distinguishing advantage (`DualRegev.advantage_game_le`,
 namespace Cslib.Crypto.DualRegev
 
 open ProbComp Probability BitString Turing.MultiTapeTM
-open scoped BigOperators _root_.Matrix NNReal Cslib.Probability.PMF
+open scoped BigOperators _root_.Matrix NNReal Cslib.Probability.PMF Cslib.Crypto.Encryption
 
 /-! ### Serialization and total decoding -/
 
@@ -637,9 +637,9 @@ noncomputable def lweDistinguisher (n m w : ℕ → ℕ)
   let pkWord := lweExtractPublicKey (n security) (m security) (w security) lweWord
   let choice ← adversary.choose security pkWord
   let bit ← ProbComp.uniform Bool
-  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let msg := if bit then choice.msg₁ else choice.msg₀
   let ctWord := lweExtractChallenge (m security) (n security) (w security) lweWord msg
-  let guess ← adversary.guess security (Encryption.ChoiceOut.state choice) ctWord
+  let guess ← adversary.guess security choice.state ctWord
   return guess ^^ bit
 
 section DistinguisherPolyTime
@@ -690,42 +690,8 @@ private noncomputable def idealCipherGame (n m w : ℕ) (adversary : Encryption.
   let pk ← PMF.uniformOfFintype (PublicKey n m w)
   let choice ← ProbComp.eval (adversary.choose security (serializePublicKey pk))
   let c ← PMF.uniformOfFintype (Ciphertext m w)
-  ProbComp.eval (adversary.guess security (Encryption.ChoiceOut.state choice)
+  ProbComp.eval (adversary.guess security choice.state
     (serializeCiphertext c))
-
-private theorem uniform_split_publicKey {m n w : ℕ} :
-    (PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)))).map
-      (fun B => (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w)) =
-        PMF.uniformOfFintype (PublicKey n m w) := by
-  relabel_uniform (fun (B : _root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w))) =>
-    (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w))
-  · intro B₁ B₂ h
-    ext i j
-    refine Fin.cases (congrFun (congrArg PublicKey.syndrome h) j)
-      (fun k => congrFun (congrFun (congrArg PublicKey.matrix h) k) j) i
-  · simp only [Fintype.ofEquiv_card, Fintype.card_prod]
-    rw [Fintype.card_congr Matrix.of.symm, Fintype.card_congr Matrix.of.symm]
-    simp [pow_succ]
-
-private theorem uniform_split_lweMatrix {m n w : ℕ} :
-    ((PMF.uniformOfFintype (PublicKey n m w)).bind fun pk =>
-      (PMF.uniformOfFintype (Ciphertext m w)).map fun c =>
-        (_root_.Matrix.of (Fin.cons (Fin.cons c.scalar pk.syndrome)
-          (fun i => Fin.cons (c.vector i) (pk.matrix i))) :
-            _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))) =
-      PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) := by
-  relabel_uniform
-    (Equiv.mk
-      (fun p : PublicKey n m w × Ciphertext m w =>
-        _root_.Matrix.of (Fin.cons (Fin.cons p.2.scalar p.1.syndrome)
-          (fun i => Fin.cons (p.2.vector i) (p.1.matrix i))))
-      (fun M => (⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩,
-        ⟨fun i => M i.succ 0, M 0 0⟩))
-      (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by ext <;> simp)
-      (fun M => by
-        ext i j
-        refine Fin.cases (Fin.cases rfl (fun _ => rfl) j)
-          (fun _ => Fin.cases rfl (fun _ => rfl) j) i))
 
 private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
     (adversary : Encryption.Adversary) (security : ℕ) :
@@ -761,7 +727,7 @@ private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
   rw [← uniform_split_lweMatrix]
   simp only [pmf_norm, _root_.Matrix.of_apply, Fin.cons_zero, Fin.cons_succ]
   pmf_swap with bit pk choice
-  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let msg := if bit then choice.msg₁ else choice.msg₀
   let pad := LWE.encodeBit (w security) msg
   let shiftEquiv :
       Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=

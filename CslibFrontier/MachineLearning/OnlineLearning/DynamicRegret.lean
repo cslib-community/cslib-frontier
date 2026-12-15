@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineGradientDescent
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real

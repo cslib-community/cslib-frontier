@@ -101,28 +101,6 @@ private theorem length_encCRSSimState_sanitizeSimState_le {q : ℕ} (hq : 0 < q)
 
 /-! ### Replies and states of one activation -/
 
-/-- Every possible result of a typed program satisfies `P`, whatever the replies to its calls. -/
-private def AllOut {ι : Type} {spec : ι → Type} {α : Type} (P : α → Prop)
-    (prog : ProbOracleComp spec α) : Prop :=
-  ∀ y ∈ OracleComp.support prog, P y
-
-private theorem allOut_pure {ι : Type} {spec : ι → Type} {α : Type} {P : α → Prop} {a : α}
-    (h : P a) : AllOut P (pure a : ProbOracleComp spec α) := fun y hy => by
-  rw [OracleComp.eq_of_mem_supportWith_pure hy]
-  exact h
-
-private theorem allOut_bind {ι : Type} {spec : ι → Type} {α β : Type} {P : β → Prop}
-    {x : ProbOracleComp spec α} {f : α → ProbOracleComp spec β} (h : ∀ a, AllOut P (f a)) :
-    AllOut P (x >>= f) := fun y hy => by
-  obtain ⟨a, -, ha⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-  exact h a y ha
-
-private theorem support_lowerWith_subset {ι : Type} {E : ι → Type} {α : Type}
-    (I : WordInterface E) (limit : ℕ) (prog : ProbOracleComp E α) :
-    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-    OracleComp.supportWith_substitute]
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
 
 private theorem simCommit_sanitize_fits {B q : ℕ} (hq : 0 < q) {s : CRSSimState}
     {sc : CRSSimCommit} (h : (sanitizeSimState B q s).simCommit = some sc) :
@@ -161,7 +139,8 @@ private theorem crsCommitSimWith_handle_post (F : PrimeOrderGroupFamily) (desc :
       | exact allOut_pure
           ⟨⟨length_clampWord_le _ _, length_clampWord_le _ _, length_clampWord_le _ _⟩, _, rfl⟩
       | exact allOut_pure
-          ⟨⟨length_smul_encode_le F desc _ _, length_smul_encode_le F desc _ _⟩, _, rfl⟩
+          ⟨⟨F.length_smul_encode_le_elemLenBound desc _ _,
+              F.length_smul_encode_le_elemLenBound desc _ _⟩, _, rfl⟩
       | exact allOut_pure ⟨(simCommit_sanitize_fits hq (by assumption)).1, _, rfl⟩
       | exact allOut_pure
           ⟨length_encNat_openRand_le hq _ (simCommit_sanitize_fits hq (by assumption)).2 _, _, rfl⟩
@@ -169,24 +148,8 @@ private theorem crsCommitSimWith_handle_post (F : PrimeOrderGroupFamily) (desc :
       | refine allOut_bind fun _ => ?_
       | split
 
-/-! ### Polynomial bounds in the security parameter -/
+/-! ### The reply-length and state bounds -/
 
-private theorem polyBounded_elemLenBound (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-      (fun p => F.elemLenBound (d p.secParam)) := by
-  have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
-    fun_prop
-  simpa using (F.computableInPolyTime_elemLenBound (hd.comp hκ)).polyBounded_length
-
-private theorem polyBounded_length_order (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-      (fun p => (encNat (F.order (d p.secParam))).length) := by
-  have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
-    fun_prop
-  simpa using
-    (PrimeOrderGroupFamily.computableInPolyTime_order_comp (hd.comp hκ)).polyBounded_length
 
 /-- Every encoded reply that `crsCommitSim F d` exports on `crsCommitRealNetPort`, in any
 activation from any state, has length polynomial in the security parameter: at most
@@ -201,7 +164,7 @@ private theorem crsCommitSim_isReplyBounded (F : PrimeOrderGroupFamily) {d : ℕ
       (polyBounded_length_order F hd)).add (PolyBounded.const 8),
     fun p q s x hx => length_crsCommitRealNetPort_reply_le
       (crsCommitSimWith_handle_post F (d p.secParam) p.corrupted _ _ q s x
-        (support_lowerWith_subset _ _ _ hx)).1⟩
+        (ProbOracleComp.support_lowerWith_subset _ _ _ hx)).1⟩
 
 /-! ### The certificate -/
 
@@ -224,7 +187,7 @@ private theorem length_encCRSSimState_handle_le (F : PrimeOrderGroupFamily) (d :
         (((crsCommitSim F d p.secParam p.corrupted).handle q).run s))) :
     (encCRSSimState y.2).length ≤ stateBound F d p := by
   obtain ⟨st, hst⟩ := (crsCommitSimWith_handle_post F (d p.secParam) p.corrupted _ _ q s y
-    (support_lowerWith_subset _ _ _ hy)).2
+    (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).2
   rw [hst]
   exact length_encCRSSimState_sanitizeSimState_le (F.prime_order _).pos _ _
 

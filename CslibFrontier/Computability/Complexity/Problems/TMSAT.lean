@@ -114,12 +114,6 @@ noncomputable instance (a : TMSATInstance) (u : List Bool) : Decidable (a.Accept
     (universal (a.machine, (encProd encBits encBits (a.input, u)).map eBit, a.steps) =
       ([eBit true], true)))
 
-theorem accepts_iff (a : TMSATInstance) (u : List Bool) :
-    a.Accepts u ↔
-      universal (a.machine, (encProd encBits encBits (a.input, u)).map eBit, a.steps) =
-        ([eBit true], true) :=
-  Iff.rfl
-
 /-- **Acceptance on the description of a machine**: the machine, run on `⟨x, u⟩` for `t` steps,
 has halted with output `[true]`. -/
 theorem accepts_desc_iff {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
@@ -240,7 +234,7 @@ theorem _root_.Cslib.Complexity.TMSATInstance.exists_polyTime_accepts {α : Type
         (stepPoly (Polynomial.C k * p) c d).eval (enc a).length := by
       refine (ht _).trans_eq ?_
       rw [eval_stepPoly, length_encProd]
-      simp only [encBits, Function.Embedding.refl_apply, hw, Polynomial.eval_mul, Polynomial.eval_C]
+      simp only [encBits_apply, hw, Polynomial.eval_mul, Polynomial.eval_C]
       ring_nf
     obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le hle
     change (tm.runFrom (tm.initCfg (encProd enc encBits (a, w))) _).output = [V (a, w)] at hout

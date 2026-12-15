@@ -351,7 +351,7 @@ private theorem unsatFormula_width :
     (unsatFormula.all fun c => decide (c.length ≤ 3)) = true := by
   decide
 
-private noncomputable def coinVerifier (_ : ℕ) : WordOracleComp Unit Bool :=
+private noncomputable def coinVerifier (_ : ℕ) : FunctionOracleComp Unit Bool :=
   (fun bs => bs.all id) <$> ProbOracleComp.sample (BitString.sampleList 1)
 
 private theorem acceptProb_coinVerifier_eq (n : ℕ) (P : Prover Unit) :
@@ -519,7 +519,8 @@ private def satFormula : CNF ℕ := [[(0, true), (1, false)]]
 private theorem satFormula_verified : ThreeSAT.verifier (satFormula, [true, false]) = true := by
   decide
 
-private noncomputable def dummyVstar : ℕ → CNF ℕ → List Bool → WordOracleComp Unit (List Bool) :=
+private noncomputable def dummyVstar : ℕ → CNF ℕ → List Bool → FunctionOracleComp Unit
+    (List Bool) :=
   fun _ _ _ => pure []
 
 private theorem isOraclePPTOn_dummyVstar :

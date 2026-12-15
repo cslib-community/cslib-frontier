@@ -33,10 +33,11 @@ import Mathlib.Tactic.Ring
 # Approximate bimatrix Nash equilibria beyond `1 / 2` via zero-sum difference mixing
 
 In a finite two-player bimatrix game `G : BimatrixGame M N` with payoffs normalized to `[0, 1]`
-([TardosVazirani2007]), two-step best-response support search (`isApproxNash_half_dmp` in
-`CslibFrontier.GameTheory.Strategic.ApproxNash`, formalizing [DaskalakisMehtaPapadimitriou2006],
-Section 3, Theorem 1; [Papadimitriou2007], Section 2.6.6, p. 45) achieves an additive `(1 / 2)`
-approximation on supports of sizes `(2, 1)`. Reaching strictly smaller additive regret requires
+([TardosVazirani2007]), the two-step best-response output bound (`isApproxNash_half_dmp` in
+`CslibFrontier.GameTheory.Strategic.ApproxNash`, after [DaskalakisMehtaPapadimitriou2006], full
+WINE 2006 text paywalled / internal locator unverified; cf. [Papadimitriou2007], Section 2.6.6,
+p. 45) achieves an additive `(1 / 2)` approximation on supports of sizes `(2, 1)`. Reaching
+strictly smaller additive regret requires
 departing from `(2, 1)` pure-column profiles and exploiting an equilibrium `(xStar, yStar)` of the
 auxiliary zero-sum difference game `zeroSum (G.A - G.B)`.
 
@@ -335,13 +336,9 @@ theorem mixPure_one {ι : Type*} [DecidableEq ι] (z : ι → ℝ) (i : ι) :
 /-- For `z` a mixed strategy and `α ∈ [0, 1]`, `mixPure α z i` is a mixed strategy. -/
 theorem isMixedStrategy_mixPure {ι : Type*} [Fintype ι] [DecidableEq ι]
     {z : ι → ℝ} (hz : IsMixedStrategy z) {α : ℝ} (hα : α ∈ Set.Icc (0 : ℝ) 1) (i : ι) :
-    IsMixedStrategy (mixPure α z i) := by
-  have h1α : 0 ≤ 1 - α := sub_nonneg.2 hα.2
-  refine isMixedStrategy_iff.2 ⟨fun k => ?_, ?_⟩
-  · exact add_nonneg (mul_nonneg h1α (hz.nonneg k))
-      (mul_nonneg hα.1 ((isMixedStrategy_single i).nonneg k))
-  · simp only [mixPure_apply, sum_add_distrib, ← mul_sum, hz.sum_eq_one,
-      (isMixedStrategy_single i).sum_eq_one, mul_one, sub_add_cancel]
+    IsMixedStrategy (mixPure α z i) :=
+  convex_setOf_isMixedStrategy hz (isMixedStrategy_single i) (sub_nonneg.2 hα.2) hα.1
+    (sub_add_cancel 1 α)
 
 /-- Mixing `z` with a single pure strategy `i` increases support cardinality by at most `1`. -/
 theorem ncard_support_mixPure_le {ι : Type*} [Finite ι] [DecidableEq ι]

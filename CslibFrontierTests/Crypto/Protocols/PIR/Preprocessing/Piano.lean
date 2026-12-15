@@ -7,20 +7,25 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.PRF.Invertible
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Probability.ProbabilityMassFunction.Monad
+import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Single-Server Preprocessing PIR (Piano, Plinko, and Relocation)
 
 Consolidated concrete witnesses, boundary checks, and choice-free axiom audits:
 1. Generic preprocessing PIR non-vacuity (`downloadScheme`) and Piano `2 × 2` execution,
-   all-`true` parity regression, primary-hint miss, and `M₂ = 0` backup-exhaustion witnesses.
+   all-`true` parity regression, primary-hint miss, `M₂ = 0` backup-exhaustion, ideal-random-set
+   probabilistic failure-rate witnesses (`PianoFailure`), adaptive Lemma C.2 / without-replacement
+   random-permutation Theorem C.3 witnesses (`PianoAvailability`), and PRF table instantiation,
+   correctness transport, and word-channel computational privacy step witnesses (`PianoPRF`).
 2. Invertible PRF negative boundary (`emptyInverseIPRF`) and Plinko `c = 4, w = 2` regular-hint,
    backup-promotion, cache-hit, and post-promotion database update execution.
 3. Wang–Ren Relocation multi-step chain trace (`1 → 3 → 2`), `history.Nodup` violation
@@ -150,6 +155,327 @@ info: 'Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.findHint_eq_some' depends 
 #print axioms findHint_eq_some
 
 end Piano
+
+private theorem exp_neg_two_lt_quarter : Real.exp (-2 : ℝ) < 1 / 4 := by
+  have he_gt : (2 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
+  have hsq : (4 : ℝ) < Real.exp 2 := by
+    calc (4 : ℝ) < Real.exp 1 * Real.exp 1 := by nlinarith
+      _ = Real.exp 2 := by
+        rw [← Real.exp_add]
+        norm_num
+  rw [show (-2 : ℝ) = -(2 : ℝ) from rfl, Real.exp_neg, inv_lt_iff_one_lt_mul₀ (Real.exp_pos 2)]
+  linarith
+
+private theorem log_four_le_two : Real.log (2 + 2 : ℝ) ≤ 2 := by
+  have he_gt : (2.7 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
+  have hlt : (2 + 2 : ℝ) ≤ Real.exp 2 := by
+    calc (2 + 2 : ℝ) ≤ 2.7 * 2.7 := by norm_num
+      _ ≤ Real.exp 1 * Real.exp 1 := by nlinarith
+      _ = Real.exp 2 := by
+        rw [← Real.exp_add]
+        norm_num
+  calc Real.log (2 + 2 : ℝ) ≤ Real.log (Real.exp 2) := Real.log_le_log (by norm_num) hlt
+    _ = 2 := Real.log_exp 2
+
+private theorem sqrt_two_mul_two_add_log_four_le_three :
+    Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ 3 := by
+  have harg : 2 * (2 + Real.log (2 + 2)) ≤ 9 := by linarith [log_four_le_two]
+  calc Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ Real.sqrt 9 := Real.sqrt_le_sqrt harg
+    _ = 3 := by
+      rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+
+section PianoFailure
+
+open Cslib.Crypto.Protocols.PIR.Preprocessing.Piano
+open Probability
+
+private def cappedQueries : List (Fin 2 × Fin 2) := [(0, 0), (1, 1), (0, 1)]
+
+/-- Deterministic chunk-capped `runQueries` failure probability is at most `3 / 16 < 1`. -/
+example :
+    ((ProbComp.eval ((pianoIdealScheme 4 2 (Fin 2) (Fin 2)).runQueries exampleDB
+      cappedQueries)).toOuterMeasure {βs | βs ≠ cappedQueries.map exampleDB}).toReal ≤ 3 / 16 := by
+  have h := toOuterMeasure_runQueries_pianoIdealScheme_ne_le (M₁ := 4) (M₂ := 2) exampleDB
+    cappedQueries (by
+      intro j
+      fin_cases j <;> decide)
+  rw [Fintype.card_fin] at h
+  simp only [cappedQueries, List.length_cons, List.length_nil] at h ⊢
+  norm_num at h
+  exact h
+
+/-- Positive non-vacuity instance on `Fin 2 × Fin 2` for
+`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le`: for `Q = 2`, `M₁ = 8`, `M₂ = 4`, all
+hypotheses hold and the joint failure bound is strictly `< 1`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 2 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 8 4 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
+  have h := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB 2 8 4 (by simp only [Fintype.card_fin]; norm_num)
+  simp only [Fintype.card_fin, Nat.cast_ofNat] at h
+  have hpow : (2 : ℝ) * (((2 : ℝ) - 1) / 2) ^ 8 = 1 / 128 := by norm_num
+  have hexp :
+      Real.exp (-(((4 : ℝ) + 1 - 2 / 2) ^ 2 / ((4 : ℝ) + 1 + 2 / 2))) ≤ Real.exp (-2) :=
+    Real.exp_le_exp.mpr (by norm_num)
+  linarith [exp_neg_two_lt_quarter]
+
+/-- Positive non-vacuity instance for
+`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`: for `Q = 2`, `M₁ = 8`, `M₂ = 7`,
+`κ = 2`, all threshold hypotheses hold and failure probability is `< 1`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 2 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
+  have h := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB (Q := 2) (M₁ := 8) (M₂ := 7) (κ := 2) (by norm_num)
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      linarith [log_four_le_two])
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      simp only [div_self (by norm_num : (2 : ℝ) ≠ 0), mul_one]
+      linarith [log_four_le_two, sqrt_two_mul_two_add_log_four_le_three])
+  have hexp1 : Real.exp (-2 : ℝ) < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
+  linarith
+
+/-- Negative boundary witness: when `M₂ = 0`, any nonempty query sequence fails `CanAnswerSeq`
+with probability `1`. -/
+example :
+    ((ProbComp.eval ((pianoIdealScheme 2 0 (Fin 2) (Fin 2)).preprocess exampleDB)).toOuterMeasure
+      {t | ¬ t.CanAnswerSeq exampleDB [(0, 0)]}).toReal = 1 := by
+  have huniv : {t : HintTable 2 0 (Fin 2) (Fin 2) | ¬ t.CanAnswerSeq exampleDB [(0, 0)]} =
+      Set.univ := by
+    ext t
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true, HintTable.CanAnswerSeq,
+      HintTable.CanAnswer, not_and]
+    intro _
+    omega
+  rw [huniv, PMF.toOuterMeasure_apply]
+  simp [PMF.tsum_coe]
+
+/-- Boundary witness: `Q = 0` queries satisfies the direct bound `< 1` even at `M₂ = 0`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 0 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 4 0 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
+  have h := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB 0 4 0 (by simp only [Fintype.card_fin]; norm_num)
+  simp only [Fintype.card_fin, Nat.cast_zero, zero_mul, zero_add, zero_div, sub_zero, add_zero,
+    one_pow, div_one, Nat.cast_ofNat] at h
+  have hexp1 : Real.exp (-1 : ℝ) < 1 / 2 := by
+    rw [show (-1 : ℝ) = -(1 : ℝ) from rfl, Real.exp_neg, inv_lt_iff_one_lt_mul₀ (Real.exp_pos 1)]
+    linarith [Real.exp_one_gt_d9]
+  linarith
+
+/-- Boundary witness: `Q = 0` queries satisfies the exponential bound `≤ Real.exp (-1)` at
+`M₂ = 1`, `κ = 1`. -/
+example :
+    ((ProbComp.eval (do
+      let xs ← OracleComp.replicate 0 (ProbComp.uniform (Fin 2 × Fin 2))
+      let βs ← (pianoIdealScheme 4 1 (Fin 2) (Fin 2)).runQueries exampleDB xs
+      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal ≤ Real.exp (-1) := by
+  have hlog : Real.log (0 + 2 : ℝ) ≤ 1 := by
+    calc Real.log (0 + 2 : ℝ) ≤ Real.log (Real.exp 1) :=
+          Real.log_le_log (by norm_num) (by linarith [Real.exp_one_gt_d9])
+      _ = 1 := Real.log_exp 1
+  exact toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp (Chunk := Fin 2)
+    (Offset := Fin 2) exampleDB (Q := 0) (M₁ := 4) (M₂ := 1) (κ := 1) (by norm_num)
+    (by simp only [Fintype.card_fin]; push_cast; linarith)
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      rw [zero_div, mul_zero, zero_mul, Real.sqrt_zero]
+      linarith)
+
+end PianoFailure
+
+section PianoAvailability
+
+open Cslib.Crypto.Protocols.PIR.Preprocessing.Piano
+open Probability
+
+/-- Concrete stateful adaptive server over `Fin 2 × Fin 2` whose next query depends on the
+previously observed server message `q 0`. -/
+private def statefulAdaptiveServer :
+    AdaptiveServer (Fin 2 × Fin 2) (Fin 2 → Fin 2) Bool (Fin 2) where
+  chooseQuery st := pure (st, (st, st))
+  onQuery _ q := pure (q 0, false)
+
+/-- Adaptive Lemma C.2 witness: after `k = 2` adaptive steps against `statefulAdaptiveServer`, the
+next adaptively chosen query misses all `M₁ = 4` primary hints with exact probability `1 / 16`. -/
+example :
+    ((ProbComp.eval (do
+      let (T, st) ← realAdaptiveWithPrimarySets (M₁ := 4) (M₂ := 2)
+        statefulAdaptiveServer exampleDB 2 0
+      let (_, x) ← statefulAdaptiveServer.chooseQuery st
+      pure (T, x))).toOuterMeasure
+        {p | let (T, x) := p; ¬ ∃ i : Fin 4, T i x.1 = x.2}).toReal = 1 / 16 := by
+  have h := toOuterMeasure_adaptive_noHint_pianoIdealScheme_eq (M₁ := 4) (M₂ := 2)
+    statefulAdaptiveServer exampleDB 2 0
+  refine h.trans ?_
+  simp only [Fintype.card_fin]
+  norm_num
+
+/-- Fixed two-query injection placing both queries in chunk `0` before random permutation. -/
+private def twoDistinctQueries : Fin 2 ↪ Fin 2 × Fin 2 :=
+  ⟨fun i => (0, i), fun _ _ h => (Prod.mk.inj h).2⟩
+
+/-- Full-database four-query injection covering all elements of `Fin 2 × Fin 2`. -/
+private def allFourQueries : Fin 4 ↪ Fin 2 × Fin 2 :=
+  ⟨fun i => (⟨i.val / 2, by omega⟩, ⟨i.val % 2, by omega⟩), fun a b h => by
+    have h1 : a.val / 2 = b.val / 2 := congrArg Fin.val (Prod.mk.inj h).1
+    have h2 : a.val % 2 = b.val % 2 := congrArg Fin.val (Prod.mk.inj h).2
+    exact Fin.ext (by omega)⟩
+
+/-- Exponential threshold Theorem C.3 witness (`Q = 2`, `M₁ = 8`, `M₂ = 7`, `κ = 2`): under a
+uniform random database-index permutation of `Fin 2 × Fin 2`, failure probability is at most
+`Real.exp (-2)`. -/
+example :
+    ((ProbComp.eval (do
+      let π ← ProbComp.uniform (Equiv.Perm (Fin 2 × Fin 2))
+      let xs := List.ofFn (twoDistinctQueries.trans π.toEmbedding)
+      (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries (exampleDB ∘ π.symm) xs)).toOuterMeasure
+        {βs | βs ≠ (List.ofFn twoDistinctQueries).map exampleDB}).toReal ≤ Real.exp (-2) :=
+  toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le_exp exampleDB (M₁ := 8) (M₂ := 7)
+    twoDistinctQueries (κ := 2) (by norm_num)
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      linarith [log_four_le_two])
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      simp only [div_self (by norm_num : (2 : ℝ) ≠ 0), mul_one]
+      linarith [log_four_le_two, sqrt_two_mul_two_add_log_four_le_three])
+
+/-- Boundary witness (`Q = |Chunk × Offset| = 4`, full-database distinct queries, `M₁ = 8`,
+`M₂ = 7`): `toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le` remains strictly `< 1`. -/
+example :
+    ((ProbComp.eval (do
+      let π ← ProbComp.uniform (Equiv.Perm (Fin 2 × Fin 2))
+      let xs := List.ofFn (allFourQueries.trans π.toEmbedding)
+      (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries (exampleDB ∘ π.symm) xs)).toOuterMeasure
+        {βs | βs ≠ (List.ofFn allFourQueries).map exampleDB}).toReal < 1 := by
+  have h := toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le exampleDB allFourQueries 8 7
+    (by
+      simp only [Fintype.card_fin]
+      norm_num)
+  simp only [Fintype.card_fin, Nat.cast_ofNat] at h
+  have hpow : (4 : ℝ) * (((2 : ℝ) - 1) / 2) ^ 8 = 1 / 64 := by norm_num
+  have hexp :
+      Real.exp (-(((7 : ℝ) + 1 - 4 / 2) ^ 2 / ((7 : ℝ) + 1 + 4 / 2))) ≤ Real.exp (-2) :=
+    Real.exp_le_exp.mpr (by norm_num)
+  linarith [exp_neg_two_lt_quarter]
+
+end PianoAvailability
+
+section PianoPRF
+
+open Cslib.Crypto Cslib.Crypto.Protocols.PIR.Preprocessing.Piano Cslib.Probability
+  Turing.MultiTapeTM
+
+private def prfTestDB : Fin 2 × BitString 1 → Bool
+  | (0, δ) => δ 0
+  | (1, δ) => !δ 0
+
+private def prfTestWord : List Bool :=
+  [false, false, true, true, true, false, false, true, false, true, true, false]
+
+private theorem pianoTableBlocks_222_le (n : ℕ) :
+    pianoTableBlocks 2 2 2 ≤ 2 ^ (n + 4) := by
+  have h16 : 16 ≤ 2 ^ (n + 4) := by
+    calc 16 = 2 ^ 4 := by norm_num
+      _ ≤ 2 ^ (n + 4) := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_left 4 n)
+  simpa [pianoTableBlocks] using h16
+
+/-- Concrete `pianoTableBlocks`, wire round-trip `decodePianoQuery_encodePianoQuery`, and
+availability-conditioned `pianoPRFScheme` correctness witness on a non-constant `2 × 2` database. -/
+example (family : List Bool → List Bool → List Bool) :
+    pianoTableBlocks 2 2 1 = 10 ∧
+      decodePianoQuery 2 2 (encodePianoQuery (c := 2) (ℓ := 2) (1, ![true, false])) =
+        some (1, ![true, false]) ∧
+      let tbl := decodePianoWord 2 1 2 1 prfTestWord
+      let h := streamPreprocess prfTestDB tbl.primarySets tbl.replOffsets tbl.backupSets
+      (pianoPRFScheme family (fun _ => 2) (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun n => n + 4)
+        (pianoCoordPoints (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun n => n + 4)
+          (fun n => (by decide : pianoTableBlocks 2 2 1 ≤ 16).trans
+            (by simpa [pianoTableBlocks] using pianoTableBlocks_222_le n))) 0).IsCorrectFrom
+        prfTestDB h [(0, ![false]), (1, ![true])] := by
+  refine ⟨rfl, decodePianoQuery_encodePianoQuery _, ?_⟩
+  dsimp only
+  have hval := HintTable.valid_streamPreprocess prfTestDB
+    (decodePianoWord 2 1 2 1 prfTestWord).primarySets
+    (decodePianoWord 2 1 2 1 prfTestWord).replOffsets
+    (decodePianoWord 2 1 2 1 prfTestWord).backupSets
+  have hcan : (streamPreprocess prfTestDB
+      (decodePianoWord 2 1 2 1 prfTestWord).primarySets
+      (decodePianoWord 2 1 2 1 prfTestWord).replOffsets
+      (decodePianoWord 2 1 2 1 prfTestWord).backupSets).CanAnswerSeq prfTestDB
+      [(0, ![false]), (1, ![true])] := by
+    refine ⟨⟨⟨0, ?_⟩, by decide⟩, ⟨⟨1, ?_⟩, by decide⟩, trivial⟩
+    · decide
+    · decide
+  exact (isCorrectFrom_pianoPRFScheme_of_canAnswerSeq family (fun _ => 2) (fun _ => 1)
+    (fun _ => 2) (fun _ => 1) (fun n => n + 4) _ 0 hval hcan).1
+
+/-- Adaptive, input-reading, two-query oracle adversary used to witness non-vacuity of
+`isPPT_pianoPrivacyDistinguisher` and `pianoPRF_adaptivePrivate_canonical`: its first query depends
+on `n`, and its second query's offset bit depends on the oracle's first reply. -/
+private noncomputable def twoQueryPianoServer : OracleDistinguisher :=
+  fun n _ => do
+    let r₁ ← List.take 1 <$> ProbOracleComp.query ((), [n == 0, false])
+    let r₂ ← List.take 1 <$> ProbOracleComp.query ((), [r₁.headD false, false, true])
+    pure (r₂.headD false)
+
+private theorem isOraclePPT_twoQueryPianoServer : IsOraclePPT encBool twoQueryPianoServer := by
+  unfold twoQueryPianoServer
+  have h1 : IsOraclePPTOn (encProd encUnary encBits) encBits
+      (fun p : ℕ × List Bool => List.take 1 <$> ProbOracleComp.query ((), [p.1 == 0, false])) :=
+    IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
+  have h2 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
+      (fun p : (ℕ × List Bool) × List Bool =>
+        List.take 1 <$> ProbOracleComp.query ((), [p.2.headD false, false, true])) :=
+    IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
+  have h2m : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
+      (fun p : (ℕ × List Bool) × List Bool => do
+        let r₂ ← List.take 1 <$> ProbOracleComp.query ((), [p.2.headD false, false, true])
+        pure (r₂.headD false)) := by
+    have hm := h2.map (f := fun r₂ : List Bool => r₂.headD false) (output := encBool)
+      (by realize_ppt)
+    simpa only [bind_pure_comp] using hm
+  exact (h1.bind_with (second := fun _ r₁ => do
+      let r₂ ← List.take 1 <$> ProbOracleComp.query ((), [r₁.headD false, false, true])
+      pure (r₂.headD false)) h2m).isOraclePPT
+
+/-- Non-vacuity witness for `isPPT_pianoPrivacyDistinguisher`,
+`computableInPolyTime_pianoCoordPoints`, and `pianoPRF_adaptivePrivate_canonical` instantiated on
+the adaptive `twoQueryPianoServer`. -/
+example (family : List Bool → List Bool → List Bool)
+    (hfamily : PseudorandomFunctionOver (fun n => n + 4) (fun _ => 2) family)
+    (db : ℕ → Fin 2 × BitString 2 → Bool) :
+    IsPPT encBool (pianoPrivacyDistinguisher (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun _ => 2)
+      twoQueryPianoServer) ∧
+      Negligible fun n =>
+        Game.advantage
+          (pianoPRFAdaptiveGame family (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun _ => 2)
+            (fun n => n + 4)
+            (pianoCoordPoints (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun n => n + 4)
+              pianoTableBlocks_222_le)
+            db twoQueryPianoServer n)
+          (pianoSimAdaptiveGame (fun _ => 2) (fun _ => 2) twoQueryPianoServer n) := by
+  have hc : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := by realize_ppt
+  have hin : ComputableInPolyTime (fun n : ℕ => n + 4) encUnary encUnary := by realize_ppt
+  refine ⟨isPPT_pianoPrivacyDistinguisher hc hc hc hc isOraclePPT_twoQueryPianoServer, ?_⟩
+  exact pianoPRF_adaptivePrivate_canonical hfamily hc hc hc hin pianoTableBlocks_222_le db
+    twoQueryPianoServer isOraclePPT_twoQueryPianoServer
+
+end PianoPRF
 
 /-! ### 2. Invertible PRF negative boundary and Plinko `c = 4, w = 2` execution -/
 

@@ -11,15 +11,11 @@ public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.Normed.Algebra.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.CStarAlgebra.Matrix
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.LinearAlgebra.Matrix.Integer
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Module
-import Mathlib.Topology.Instances.Matrix
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Schur-stable matrices and the Stein inequality
@@ -123,7 +119,7 @@ theorem dotProduct_mulVec_le_of_posSemidef_stein {Φ P : Matrix n n ℝ} {c : �
     (Φ *ᵥ x) ⬝ᵥ P *ᵥ (Φ *ᵥ x) ≤ c * (x ⬝ᵥ P *ᵥ x) := by
   have h0 := h.dotProduct_mulVec_nonneg x
   simp only [star_trivial, sub_mulVec, smul_mulVec, dotProduct_sub, dotProduct_smul,
-    smul_eq_mul, dotProduct_transpose_mul_mul_mulVec] at h0
+    smul_eq_mul, Cslib.ForMathlib.Matrix.dotProduct_transpose_mul_mul_mulVec] at h0
   linarith
 
 omit [DecidableEq n] in
@@ -325,21 +321,6 @@ theorem isSchurStable_of_posDef_stein {Φ P : Matrix n n ℝ} (hP : P.PosDef)
   isSchurStable_of_posSemidef_stein hP hρ hρ1 h
 
 /-! ### Completeness, through the Cayley transform -/
-
-/-- The inverse of a square matrix over a field commutes with a ring homomorphism to a
-field. -/
-private theorem map_nonsing_inv {K L : Type*} [Field K] [Field L] (f : K →+* L)
-    (M : Matrix n n K) : M⁻¹.map f = (M.map f)⁻¹ := by
-  by_cases h : IsUnit M.det
-  · refine (inv_eq_right_inv ?_).symm
-    rw [← f.mapMatrix_apply, ← f.mapMatrix_apply, ← map_mul, mul_nonsing_inv _ h, map_one]
-  · have h' : ¬IsUnit (M.map f).det := by
-      rw [← f.mapMatrix_apply, ← RingHom.map_det, isUnit_iff_ne_zero, ne_eq, map_eq_zero,
-        not_not]
-      simpa [isUnit_iff_ne_zero] using h
-    rw [nonsing_inv_apply_not_isUnit _ h, nonsing_inv_apply_not_isUnit _ h']
-    ext
-    simp
 
 /-- A real eigenvector gives a point of the complex spectrum. -/
 private theorem ofReal_mem_spectrum_of_mulVec_eq {Φ : Matrix n n ℝ} {v : n → ℝ} {c : ℝ}

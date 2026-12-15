@@ -228,7 +228,7 @@ private theorem computable_submitState {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2
 /-- One call to the multi-session functionality, lowered to words with the reply cut at `limit`
 bits. -/
 private def idealCall (m : ℕ) [NeZero m] (limit : ℕ) (q : JucIdealQ m) :
-    WordOracleComp Unit (RoutedNetR SigOutput SigBackR) :=
+    FunctionOracleComp Unit (RoutedNetR SigOutput SigBackR) :=
   ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m)) limit (queryNet q)
 
 @[local fun_prop]
@@ -242,7 +242,7 @@ private theorem isOraclePPTOn_idealCall (m : ℕ) [NeZero m] {q : α → JucIdea
 /-- An activation of `jucSigSim m` for the corrupted parties `C` in the state `e`, at the word
 level, with replies cut at `limit` bits: the reply and the next state. -/
 private def simWord (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (limit : ℕ) (e : SigState) :
-    JucRoutedQ m → WordOracleComp Unit (JucRoutedR × SigState)
+    JucRoutedQ m → FunctionOracleComp Unit (JucRoutedR × SigState)
   | .inl p => (fun r => (Sum.inl (partyReply r), e)) <$> idealCall m limit (Sum.inl p)
   | .inr (.inl (.key j)) => do
     let r ← idealCall m limit (Sum.inr ⟨j, .pollKeyGen⟩)

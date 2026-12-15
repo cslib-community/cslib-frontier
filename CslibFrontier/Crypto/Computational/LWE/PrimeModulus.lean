@@ -19,9 +19,9 @@ import CslibFrontier.Tactic.UniformRelabel
 /-!
 # Prime-modulus LWE encodings, ensembles, and search games
 
-Framed binary encodings, sample distributions, and finite search games for learning with errors
-over `ZMod q` with prime modulus `q`, supporting the normal-form and search-to-decision finite
-probability bounds in `NormalForm` and `SearchToDecision`.
+Framed binary encodings, sample distributions, finite search games, and asymptotic assumptions for
+learning with errors over `ZMod q` with prime modulus `q`, supporting the normal-form and
+search-to-decision reductions in `NormalForm` and `SearchToDecision`.
 
 In the uniform-secret model (`realEnsemble`, `searchGame`), a sample draws a uniform secret `s`,
 a uniform matrix `A`, and independent errors `e` from `noise`, encoding `[A * s + e | A]` via
@@ -41,6 +41,8 @@ of the same shape.
   error-secret, and uniform samples.
 * `Cslib.Crypto.PrimeLWE.searchGame`, `Cslib.Crypto.PrimeLWE.searchGameErrorSecret`: finite search
   games over `ZMod q` with uniform or error-distributed secrets.
+* `Cslib.Crypto.PrimeLWE.PrimeDecisionLWE`, `Cslib.Crypto.PrimeLWE.PrimeSearchLWE`: asymptotic
+  prime-modulus decision-LWE and uniform-secret search-LWE assumptions.
 
 ## Main results
 
@@ -164,6 +166,53 @@ noncomputable def searchGameErrorSecret (n m q : ℕ) [Fact (Nat.Prime q)] (nois
   let word := encMatrix _ _ _ (publicMatrix publicPart secret error)
   let guessWord ← ProbComp.eval (adversary word)
   return guessWord = encZModVec n q secret
+
+/-- Asymptotic prime-modulus decision LWE ([Regev2009], Section 2, `A_{s,χ}` and `LWE_{p,χ}`,
+p. 15, and Section 4, Lemma 4.1, p. 30, May 2, 2009 author PDF): the encoded real and uniform
+matrix ensembles are computationally indistinguishable against uniform strict PPT distinguishers.
+
+Deviations from `[Regev2009]`: restricts the modulus to prime `q κ` (`Fact (Nat.Prime (q κ))`,
+matching Lemma 4.2, p. 31), fixes exact sample count `m κ` encoded by `encMatrix`, allows any
+noise law `noise κ`, averages advantage over a uniform secret `s : Fin (n κ) → ZMod (q κ)`, and
+quantifies over uniform classical strict PPT distinguishers (`ComputationallyIndistinguishable`).
+-/
+@[expose]
+def PrimeDecisionLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
+    (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
+  ComputationallyIndistinguishable (realEnsemble n m q noise) (uniformEnsemble n m q)
+
+/-- Asymptotic prime-modulus search LWE at sample schedule `m`, novel to this library relative to
+`[Regev2009]` Section 2 (`A_{s,χ}` and `LWE_{p,χ}`, p. 15, May 2, 2009 author PDF).
+
+Deviations from Regev's definition:
+1. Draws the secret `s` uniformly at random from `Fin (n κ) → ZMod (q κ)` instead of quantifying
+   over every `s ∈ ℤ_p^n`;
+2. Requires every solver's success probability to be `Negligible` rather than ruling out algorithms
+   succeeding with probability exponentially close to `1`;
+3. Fixes prime modulus `q κ` (`Fact (Nat.Prime (q κ))`), sample count `m κ` (so a single-schedule
+   instance only constrains solvers receiving `m κ` samples, whereas Regev's solver draws
+   polynomially many samples as needed), arbitrary noise law `noise κ`, and uniform classical
+   strict PPT solvers (`IsPPT encBits`).
+
+Relation and plausibility: at a single schedule `m`, `PrimeSearchLWE n m q noise` only rules out
+uniform strict PPT solvers using `m κ` samples (with negligible success on a uniform secret), and is
+meaningful only when `m κ`, `n κ`, `q κ`, and `noise κ` make secret recovery nondegenerate (for
+example, `m κ = 0` holds whenever `n κ` grows even for zero noise, since without samples a uniform
+secret is guessed with probability `q κ ^ (-n κ)` while zero-noise `LWE_{p,χ}` is broken by
+Gaussian elimination). Quantified over all unary polynomial-time sample schedules `M` (as assumed by
+`primeDecisionLWE_of_primeSearchLWE`), the family is stronger than Regev's uniform-PPT §2 definition
+for well-posed parameter and noise regimes: it rules out every uniform strict PPT solver using
+polynomially many samples with non-negligible success, while random self-reducibility over `s` and
+success amplification for the converse are standard in lattice cryptography and not proved in this
+library; it is plausible for standard nondegenerate prime-modulus LWE regimes (such as discrete
+Gaussian noise with prime `2 ≤ q ≤ poly(n)` `[Regev2009]`). -/
+@[expose]
+def PrimeSearchLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
+    (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
+  ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
+    IsPPT encBits adversary →
+      Negligible fun κ =>
+        Game.succProbability (searchGame (n κ) (m κ) (q κ) (noise κ) (adversary κ))
 
 end PrimeLWE
 

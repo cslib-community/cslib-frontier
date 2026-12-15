@@ -52,7 +52,8 @@ are those of `Matrix.toEuclideanCLM A`, i.e. `ℓ²` operator norms.
 * `ContinuousLinearMap.IsTrajectoryOn.eqOn_exp_smul_apply_Icc` and
   `ContinuousLinearMap.IsTrajectoryOn.eqOn_exp_smul_apply_Ici`: uniqueness, every trajectory on
   `[0, T]` or on `[0, ∞)` is `t ↦ exp (t • A) (x 0)` there.
-* `Matrix.toEuclideanCLM_exp`: `Matrix.toEuclideanCLM` commutes with the exponential.
+* `Cslib.ForMathlib.Matrix.toEuclideanCLM_exp`: `Matrix.toEuclideanCLM` commutes with the
+  exponential.
 * `Matrix.isTrajectoryOn_toEuclideanCLM_iff`: trajectories in `EuclideanSpace ℝ n` are coordinate
   curves `x : ℝ → n → ℝ` with `x' = A *ᵥ x`.
 * `Matrix.eq_exp_smul_mulVec_of_hasDerivWithinAt`: every coordinate solution of `x' = A *ᵥ x` on
@@ -118,7 +119,9 @@ theorem IsTrajectoryOn.eqOn_exp_smul_apply_Ici (hx : A.IsTrajectoryOn x (Ici 0))
 
 end ContinuousLinearMap
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
@@ -132,11 +135,17 @@ theorem toEuclideanCLM_exp {𝕜 : Type*} [RCLike 𝕜] (A : Matrix n n 𝕜) :
       |>.continuous_of_finiteDimensional) A <|
     (expSeries_radius_eq_top 𝕜 (Matrix n n 𝕜)).symm ▸ edist_lt_top _ _
 
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
 /-- The flow of `Matrix.toEuclideanCLM A` in coordinates is the matrix exponential. -/
 @[simp]
 theorem ofLp_exp_smul_toEuclideanCLM_apply (A : Matrix n n ℝ) (t : ℝ) (x : EuclideanSpace ℝ n) :
     (exp (t • toEuclideanCLM (𝕜 := ℝ) A) x).ofLp = exp (t • A) *ᵥ x.ofLp := by
-  rw [← map_smul, ← toEuclideanCLM_exp, ofLp_toEuclideanCLM]
+  rw [← map_smul, ← Cslib.ForMathlib.Matrix.toEuclideanCLM_exp, ofLp_toEuclideanCLM]
 
 /-- A curve in `EuclideanSpace ℝ n` is a trajectory of `Matrix.toEuclideanCLM A` exactly when its
 coordinate curve solves `x' = A *ᵥ x`. -/

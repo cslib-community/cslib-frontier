@@ -245,7 +245,7 @@ private abbrev identical : CSP (Fin 4) ℕ := [⟨0, [7]⟩, ⟨0, [7]⟩]
 private abbrev conflict : CSP (Fin 4) ℕ := [⟨1, [7]⟩, ⟨2, [7]⟩]
 
 -- A repeated variable gives parallel edge records with distinct occurrence identities.
-example : repeated.occurrences = [(0, 0, 7), (0, 1, 7)] := by decide
+example : repeated.occurrences = [⟨0, 0, 7⟩, ⟨0, 1, 7⟩] := by decide
 example : CSP.incidenceGraph repeated = ⟨[0, 1], [(0, 1), (0, 1)]⟩ := by decide
 
 private abbrev first : repeated.Occurrence := ⟨⟨0, by decide⟩, ⟨0, by decide⟩⟩
@@ -253,13 +253,24 @@ private abbrev second : repeated.Occurrence := ⟨⟨0, by decide⟩, ⟨1, by d
 
 example : first ≠ second ∧ first.var = second.var := by decide
 example : first.relation = 0 ∧ first.scope = [7, 7] := by decide
+
+-- Computable `DecidableEq` across distinct `constraint` and `pos` fields and computable
+-- `Fintype.card (Occurrence F)` across strict `module` opacity (including a nullary constraint).
+example :
+    let mixed : CSP (Fin 4) ℕ := [⟨0, [7, 7]⟩, ⟨0, []⟩, ⟨1, [8]⟩]
+    let o₀ : mixed.Occurrence := { constraint := ⟨0, by decide⟩, pos := ⟨0, by decide⟩ }
+    let o₁ : mixed.Occurrence := { constraint := ⟨0, by decide⟩, pos := ⟨1, by decide⟩ }
+    let o₂ : mixed.Occurrence := { constraint := ⟨2, by decide⟩, pos := ⟨0, by decide⟩ }
+    o₀ ≠ o₁ ∧ o₀ ≠ o₂ ∧ o₁ ≠ o₂ ∧ o₀.var = o₁.var ∧ o₀.var ≠ o₂.var ∧
+      Fintype.card mixed.Occurrence = 3 := by
+  decide
 example : CSP.incidenceEdgeIndex first = 0 ∧ CSP.incidenceEdgeIndex second = 1 := by decide
 example : (CSP.incidenceGraph repeated).edgeEndpoint (CSP.incidenceEdgeIndex second) true = 1 :=
   CSP.edgeEndpoint_incidenceEdgeIndex second true
 
 -- Identical constraints retain different vertices, even with the same relation and scope.
 example : CSP.incidenceGraph identical = ⟨[0, 1, 2], [(0, 1), (0, 2)]⟩ := by decide
-example : identical.occurrences = [(0, 0, 7), (1, 0, 7)] := by decide
+example : identical.occurrences = [⟨0, 0, 7⟩, ⟨1, 0, 7⟩] := by decide
 example : identical.EdgeInstance := by
   unfold CSP.EdgeInstance
   decide
@@ -294,14 +305,15 @@ example : CSP.EdgeInstance ([] : CSP (Fin 4) ℕ) := by
   unfold CSP.EdgeInstance
   decide
 example : CSP.Satisfiable sem ([] : CSP (Fin 4) ℕ) := ⟨fun _ => false, rfl⟩
-example : CSP.reconstruct (F := ([] : CSP (Fin 4) ℕ)) (fun o => Fin.elim0 o.1) true 9 = true :=
+example : CSP.reconstruct (F := ([] : CSP (Fin 4) ℕ))
+    (fun o => Fin.elim0 o.constraint) true 9 = true :=
   CSP.reconstruct_of_not_mem _ _ (by decide)
 
 -- Huge binary source names do not generate a huge vertex interval.
 example : CSP.incidenceGraph ([⟨0, [2 ^ 100, 3]⟩] : CSP (Fin 4) ℕ) =
     ⟨[0, 1, 2], [(0, 2), (1, 2)]⟩ := by decide
 
-private def disagree : repeated.OccurrenceLabeling Bool := fun o => o.2.val == 0
+private def disagree : repeated.OccurrenceLabeling Bool := fun o => o.pos.val == 0
 
 example : CSP.ValidLabeling sem disagree := by
   intro i
@@ -322,7 +334,7 @@ example : CSP.ValidLabeling sem (CSP.labelAssignment (F := repeated) fun _ => tr
   (CSP.validLabeling_labelAssignment_iff sem _).mpr rfl
 
 -- A genuine edge instance has a valid local labeling, but no consistent valid labeling.
-private def conflictLabels : conflict.OccurrenceLabeling Bool := fun o => o.1.val == 1
+private def conflictLabels : conflict.OccurrenceLabeling Bool := fun o => o.constraint.val == 1
 
 example : conflict.EdgeInstance := by
   unfold CSP.EdgeInstance
@@ -361,6 +373,17 @@ example : ComputableInPolyTime (CSP.occurrences (Rel := Fin 4) (V := ℕ))
     (encCSP (encFinite (Fin 4)) encNat) (encList (CSP.encOccurrenceRecord encNat)) :=
   CSP.computableInPolyTime_occurrences _ _
 
+-- Migrated `OccurrenceRecord` encoding preserves the exact right-nested tuple wire layout.
+example {V : Type} (encV : V ↪ List Bool) (c p : ℕ) (v : V) :
+    CSP.encOccurrenceRecord encV ⟨c, p, v⟩ =
+      encProd encUnary (encProd encUnary encV) (c, (p, v)) :=
+  rfl
+
+example (c p v : ℕ) :
+    CSP.encOccurrenceRecord encNat ⟨c, p, v⟩ =
+      encProd encUnary (encProd encUnary encNat) (c, (p, v)) :=
+  rfl
+
 end CslibFrontierTests.CSPOccurrence
 
 end CslibFrontierTests.Merged.CSPOccurrence
@@ -372,7 +395,7 @@ open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Complexity Cslib.Complexity.CSP
 
 -- Identical constraints and repeated arguments keep distinct records; nullaries add none.
 example : (incidenceList ([⟨true, [7, 7]⟩, ⟨true, []⟩, ⟨true, [7, 7]⟩] : CSP Bool ℕ)).map
-    Occurrence.record = [(0, 0, 7), (0, 1, 7), (2, 0, 7), (2, 1, 7)] := by decide
+    Occurrence.record = [⟨0, 0, 7⟩, ⟨0, 1, 7⟩, ⟨2, 0, 7⟩, ⟨2, 1, 7⟩] := by decide
 
 example : (incidenceList ([] : CSP Bool ℕ)).isEmpty = true := by decide
 
@@ -664,7 +687,7 @@ private def auxiliaryRotation : Graph.RotationSystem auxiliaryGraph where
   sameCycle_iff := by decide +kernel
 
 private def auxiliaryWalks : ScopeFaceWalks facialBody auxiliaryRotation where
-  darts := ⟨fun o => (0, decide (o.2.val = 1)), by decide +kernel⟩
+  darts := ⟨fun o => (0, decide (o.pos.val = 1)), by decide +kernel⟩
   vertex_eq_iff := by decide +kernel
   successor := by decide +kernel
 
@@ -745,7 +768,7 @@ open Cslib.Complexity.CSP
 
 -- The renamed statement still applies directly to the original literal occurrence mapper.
 example {Rel V W : Type} (F : CSP Rel V) (f : V → W) :
-    (F.relabel f).occurrences = F.occurrences.map (fun o => (o.1, o.2.1, f o.2.2)) :=
+    (F.relabel f).occurrences = F.occurrences.map (fun r => ⟨r.constraint, r.pos, f r.var⟩) :=
   CSP.occurrences_relabel F f
 
 private def rename (n : ℕ) : ℕ := if n = 7 then 11 else 10

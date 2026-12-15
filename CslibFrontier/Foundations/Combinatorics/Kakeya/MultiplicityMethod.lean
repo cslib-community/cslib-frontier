@@ -19,25 +19,13 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.FieldDivision
-import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Finsupp.Order
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
-import Mathlib.LinearAlgebra.LinearIndependent.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -520,72 +508,6 @@ theorem mvHasseDeriv_homogeneous_eq_C {D : ℕ} {P : MvPolynomial σ R}
       exact hsum_ne hw
     rw [hzero, mul_zero]
 
-private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
-    (β : σ →₀ ℕ) (r : R) (hβ : β.sum (fun _ c => c) ≤ k) :
-    ((MvPolynomial.monomial β r).restrictAffineLine a v).coeff k =
-      if β.sum (fun _ c => c) = k then MvPolynomial.eval v (MvPolynomial.monomial β r) else 0 := by
-  classical
-  have hlin_deg (i : σ) :
-      (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X).natDegree ≤ 1 := by
-    nat_degree
-  by_cases heq : β.sum (fun _ c => c) = k
-  · rw [ite_eq_left heq, MvPolynomial.restrictAffineLine, MvPolynomial.affineLineHom,
-      MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod, MvPolynomial.aeval_C,
-      MvPolynomial.eval_mul, MvPolynomial.eval_C, map_prod]
-    simp only [map_pow, MvPolynomial.aeval_X, MvPolynomial.eval_X, Polynomial.algebraMap_eq,
-      Polynomial.coeff_C_mul]
-    congr 1
-    have hcoeff_top : ∀ (i : σ) (d : ℕ),
-        ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ d).coeff d = v i ^ d := by
-      intro i d
-      induction d with
-      | zero => simp
-      | succ d ih =>
-        have hdeg_d : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ d).natDegree ≤
-            d := by nat_degree
-        rw [pow_succ, Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg_d (hlin_deg i), ih, pow_succ]
-        congr 1
-        rw [Polynomial.coeff_add, Polynomial.coeff_C, ite_eq_right (by omega : 1 ≠ 0),
-          zero_add, Polynomial.coeff_C_mul, Polynomial.coeff_X_one, mul_one]
-    have hprod_coeff :
-        (∏ i ∈ β.support, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).coeff
-          (∑ i ∈ β.support, β i) =
-          ∏ i ∈ β.support,
-            ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).coeff (β i) := by
-      induction β.support using Finset.induction_on with
-      | empty => simp
-      | insert i s hi ihs =>
-        rw [Finset.prod_insert hi, Finset.sum_insert hi]
-        have hle_i : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).natDegree ≤
-            β i := by nat_degree
-        have hle_s : (∏ j ∈ s, (Polynomial.C (a j) + Polynomial.C (v j) * Polynomial.X) ^
-            β j).natDegree ≤ ∑ j ∈ s, β j := by nat_degree
-        rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hle_i hle_s, ihs, Finset.prod_insert hi]
-    rw [← heq]
-    change (∏ i ∈ β.support, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^
-      β i).coeff (∑ i ∈ β.support, β i) = ∏ i ∈ β.support, v i ^ β i
-    rw [hprod_coeff]
-    exact Finset.prod_congr rfl fun i _ => hcoeff_top i (β i)
-  · rw [ite_eq_right heq]
-    exact Polynomial.coeff_eq_zero_of_natDegree_lt
-      ((MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans_lt
-        ((MvPolynomial.totalDegree_monomial_le β r).trans_lt (Nat.lt_of_le_of_ne hβ heq)))
-
-private theorem coeff_restrictAffineLine_eq_eval_homogeneousComponent
-    (P : MvPolynomial σ R) (a v : σ → R) {k : ℕ} (hP : P.totalDegree ≤ k) :
-    (P.restrictAffineLine a v).coeff k =
-      MvPolynomial.eval v (MvPolynomial.homogeneousComponent k P) := by
-  classical
-  conv_lhs => rw [P.as_sum]
-  rw [MvPolynomial.restrictAffineLine, map_sum, Polynomial.finsetSum_coeff,
-    MvPolynomial.homogeneousComponent_apply, Finset.sum_filter, map_sum]
-  refine Finset.sum_congr rfl fun β hβ => ?_
-  have hβk : β.sum (fun _ c => c) ≤ k := (MvPolynomial.le_totalDegree hβ).trans hP
-  change ((MvPolynomial.monomial β (P.coeff β)).restrictAffineLine a v).coeff k = _
-  rw [coeff_restrictAffineLine_monomial_top a v β (P.coeff β) hβk]
-  change (if β.degree = k then _ else _) = _
-  split_ifs <;> simp
-
 end HasseDeriv
 
 /-! ### 2. Vanishing multiplicity and curve root-multiplicity -/
@@ -948,7 +870,7 @@ private theorem sum_vanishingMult_piFinset_one_le {R : Type*} [CommRing R] [IsDo
         ≤ ∑ t ∈ S, p.rootMultiplicity t := Finset.sum_le_sum fun t _ => by
       simpa only [Polynomial.eval_X] using
         vanishingMult_le_rootMultiplicity_aeval P (fun _ : Fin 1 => Polynomial.X) t hp_ne
-    _ ≤ p.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree p S
+    _ ≤ p.natDegree := Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree p S
     _ ≤ P.totalDegree := hdeg
 
 private theorem sum_piFinset_snoc_split {R : Type*} {m : ℕ} (S : Finset R)
@@ -1043,7 +965,8 @@ private theorem sum_vanishingMult_fiber_le {R : Type*} [CommRing R] [IsDomain R]
     _ = S.card * vanishingMult P_lead a' + ∑ b ∈ S, g.rootMultiplicity b := by
       rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul]
     _ ≤ S.card * vanishingMult P_lead a' + dn :=
-      Nat.add_le_add_left ((Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
+      Nat.add_le_add_left
+        ((Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
 
 /-- **Extended Schwartz–Zippel lemma with multiplicities** ([DvirKoppartySarafSudan2013];
 extending [Schwartz1980] and [Zippel1979]): over any integral domain `R`, the sum of vanishing
@@ -1255,23 +1178,6 @@ section KakeyaBounds
 @[expose] def IsKakeyaSet {F : Type*} [Field F] {n : ℕ} (K : Finset (Fin n → F)) : Prop :=
   ∀ v : Fin n → F, v ≠ 0 → ∃ a : Fin n → F, ∀ t : F, a + t • v ∈ K
 
-private theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSemiring R]
-    {P : MvPolynomial σ R} (hP : P ≠ 0) :
-    MvPolynomial.homogeneousComponent P.totalDegree P ≠ 0 := by
-  classical
-  obtain ⟨β, hβ_mem, hβ_max⟩ := Finset.exists_max_image P.support
-    (fun s => s.sum (fun _ k => k)) (MvPolynomial.support_nonempty.mpr hP)
-  have hβ_deg : β.degree = P.totalDegree := by
-    refine le_antisymm (MvPolynomial.le_totalDegree hβ_mem) ?_
-    change P.totalDegree ≤ β.sum (fun _ k => k)
-    rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-    exact fun s hs => hβ_max s hs
-  intro h0
-  have hc := congrArg (fun f : MvPolynomial σ R => f.coeff β) h0
-  rw [MvPolynomial.coeff_homogeneousComponent, ite_eq_left hβ_deg, AddMonoidAlgebra.coeff_zero,
-    Finsupp.zero_apply] at hc
-  exact MvPolynomial.mem_support_iff.mp hβ_mem hc
-
 private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype F] {n d m ℓ : ℕ}
     {K : Finset (Fin n → F)} (hK : IsKakeyaSet K) {P : MvPolynomial (Fin n) F}
     (hP_deg : P.totalDegree ≤ d) (hP_van : ∀ a ∈ K, VanishesToOrder P a m)
@@ -1301,7 +1207,8 @@ private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype
           = ∑ _t : F, (m - α.sum (fun _ k => k)) := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
       _ ≤ ∑ t : F, g.rootMultiplicity t := Finset.sum_le_sum fun t _ => hroot t
-      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ
+      _ ≤ g.natDegree :=
+        Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ
   have hg_deg : g.natDegree ≤ d - α.sum (fun _ k => k) :=
     (MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans
       ((totalDegree_mvHasseDeriv_le α P).trans (Nat.sub_le_sub_right hP_deg _))
@@ -1325,7 +1232,7 @@ theorem false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero
   set D := P.totalDegree
   set PD := MvPolynomial.homogeneousComponent D P
   have hPD_hom : PD.IsHomogeneous D := MvPolynomial.homogeneousComponent_isHomogeneous D P
-  have hPD_ne : PD ≠ 0 := homogeneousComponent_totalDegree_ne_zero hP_ne
+  have hPD_ne : PD ≠ 0 := MvPolynomial.homogeneousComponent_totalDegree_ne_zero hP_ne
   by_cases hD : D < r
   · obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr hPD_ne
     have hα_deg : α.sum (fun _ k => k) = D := by
@@ -1409,8 +1316,9 @@ theorem card_kakeya_mul_choose_ge {F : Type*} [Field F] [Fintype F] {n m ℓ : �
   refine false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero hn hP_ne
     (hP_deg.trans_lt hd_lt_lq) fun α hα hαD v hv => ?_
   obtain ⟨a, ha⟩ := kakeya_restrictAffineLine_eq_zero hK hP_deg hP_van hd_line hα hv
-  have hcoeff := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a v
+  have hcoeff := MvPolynomial.coeff_affineLineHom_of_totalDegree_le a v (mvHasseDeriv α P)
     (totalDegree_mvHasseDeriv_le α P)
+  rw [← MvPolynomial.restrictAffineLine, MvPolynomial.aeval_eq_eval] at hcoeff
   rw [ha, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
   exact hcoeff.symm
 
@@ -2005,7 +1913,8 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
       have hsum_le : (m - β.sum (fun _ c => c)) * Kx.card ≤ g.natDegree :=
         (by rw [Finset.sum_const, smul_eq_mul, mul_comm] :
             (m - β.sum (fun _ c => c)) * Kx.card = ∑ _y ∈ Kx, (m - β.sum (fun _ c => c))).trans_le
-          ((Finset.sum_le_sum hroot).trans (Polynomial.sum_rootMultiplicity_le_natDegree g Kx))
+          ((Finset.sum_le_sum hroot).trans
+            (Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree g Kx))
       have hg_deg : g.natDegree ≤ (d - β.sum (fun _ c => c)) * (r - 1) :=
         (MvPolynomial.natDegree_aeval_le_mul (fun j => natDegree_lagrangeCurvePoly_le α x j)
           (mvHasseDeriv β P)).trans (Nat.mul_le_mul_right (r - 1)
@@ -2022,7 +1931,7 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
       have hβ_le_real : ((β.sum (fun _ c => c) : ℕ) : ℝ) ≤ (ℓ : ℝ) := by exact_mod_cast hβ_le
       nlinarith
     have hev0 := congrArg (fun p => Polynomial.eval (α i₀) p) hg_zero
-    rw [Polynomial.eval_zero, MvPolynomial.eval_polynomial_aeval] at hev0
+    rw [Polynomial.eval_zero, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval] at hev0
     change MvPolynomial.eval (lagrangeCurveMerger α x (α i₀)) (mvHasseDeriv β P) = 0 at hev0
     rwa [eval_lagrangeCurveMerger_node, hx_i0] at hev0
 

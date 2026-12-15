@@ -206,7 +206,8 @@ theorem aeval_criticalLower_eq_pow_of_isLocalMin_eval_deformedPolynomial (ell : 
       rwa [Function.update_eq_self]
     exact hx.comp_continuous (continuous_const.update i continuous_id).continuousAt
   have hzero : eval x (pderiv i (deformedPolynomial ell a u F)) = 0 :=
-    hsection.hasDerivAt_eq_zero (hasDerivAt_eval_update p x i)
+    hsection.hasDerivAt_eq_zero
+      (Cslib.ForMathlib.MvPolynomial.hasDerivAt_eval_update p x i)
   rw [pderiv_deformedPolynomial, map_mul, eval_C, map_sub, map_pow, eval_X] at hzero
   have hscale : ((ell + 1 : ℕ) : ℝ) ≠ 0 := by positivity
   rw [aeval_eq_eval]

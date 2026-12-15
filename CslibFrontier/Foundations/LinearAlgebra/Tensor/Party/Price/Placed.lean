@@ -44,9 +44,9 @@ paper's proof (`PricedSpace.transport`): place the legs at both families at once
 along a wire of its dimension (`Cslib.PartyTensor.SpectralPoint.apply_push_le`). The cover bound
 `PricedSpace.price_le_of_coveredBy` gives the charge of Equation (2.2), rule (P3), with the
 abstract placement scale `D_z`. The spectral-space construction specializes this bound to the
-diagonal rate of the occupied sites. Zariski closedness of price
-sublevels and the priced-cone instance of
-[Anonymous2026MonotoneCNF, Section 4.2] remain open in #8623.
+diagonal rate of the occupied sites. The module `Price.Closed` proves that price sublevels
+are Zariski closed. The priced-cone instance of [Anonymous2026MonotoneCNF, Section 4.2]
+remains open in #8623.
 
 The *weighted price* of a tensor with real weights on the letters of its legs
 [OpenAI2026HamiltonianPermanent, Equation (11.1)] is the supremum over `h ≥ 1` and the weights
@@ -214,6 +214,25 @@ theorem price_mul (z : I → X) {s t : PartyTensor K I} {y : ∀ p, s.Index p}
   have hright := (P.point z).toUpperFunctional.pos_of_entry_ne_zero ht
   rw [price, price, price, (P.point z).map_mul s t, Real.log_mul hleft.ne' hright.ne', mul_add]
 
+/-- Prices add on products of families of nonzero tensors. -/
+theorem price_prod {κ : Type} [Fintype κ] [DecidableEq κ] (z : I → X)
+    (b : κ → PartyTensor K I) (hb : ∀ k, ∃ y, (b k).entry y ≠ 0) :
+    P.price z (prod b) = ∑ k, P.price z (b k) := by
+  rw [price, (P.point z).map_prod, Real.log_prod fun k _ => ?_, mul_sum]
+  · rfl
+  · obtain ⟨y, hy⟩ := hb k
+    exact ((P.point z).toUpperFunctional.pos_of_entry_ne_zero hy).ne'
+
+/-- Mutually restricting tensors have the same price. -/
+theorem price_congr (z : I → X) {s t : PartyTensor K I} (h : AntisymmRel (· ≤ ·) s t) :
+    P.price z s = P.price z t := by
+  rw [price, price, (P.point z).toUpperFunctional.congr h]
+
+/-- The price of a power. -/
+theorem price_pow (z : I → X) (t : PartyTensor K I) (h : ℕ) :
+    P.price z (t ^ h) = h * P.price z t := by
+  rw [price, price, (P.point z).map_pow, Real.log_pow, mul_left_comm]
+
 /-- **(P1), one point.** A nonzero tensor with all its legs at one point has price zero: grouped at
 one party, it has spectral value `1`. -/
 theorem price_const (z₀ : X) {t : PartyTensor K I} {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) :
@@ -279,6 +298,15 @@ noncomputable def weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p,
     EReal :=
   ⨆ (h : ℕ) (_ : 1 ≤ h) (w : I → ℝ) (_ : ∃ x, (t.sector wt h w).entry x ≠ 0),
     (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal)
+
+/-- A weighted price is bounded above exactly when every nonzero sector has that bound
+after normalization. -/
+theorem weightedPrice_le_iff (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ)
+    {b : EReal} :
+    P.weightedPrice z t wt ≤ b ↔ ∀ h : ℕ, 1 ≤ h → ∀ w : I → ℝ,
+      (∃ x, (t.sector wt h w).entry x ≠ 0) →
+        (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal) ≤ b := by
+  simp only [weightedPrice, iSup_le_iff]
 
 /-- Each nonzero sector bounds the weighted price from below. -/
 theorem le_weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ) {h : ℕ}

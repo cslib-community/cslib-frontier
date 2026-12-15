@@ -253,19 +253,10 @@ theorem compose_oprf_serverCorrupt_dummy_indistinguishableWithin
       (ucDummyGame (UC.compose ρ (oprfReal F gen outBits)))
       (ucGame (UC.compose ρ (foprf gen outBits).toProtocol) (hybridSim (oprfSim F outBits)))
       (fun κ r test => (0 : Fin 2) ∈ test.corrupted ∧ Within κ r test)
-      (fun _ _ => 0) := by
-  intro κ r test hw
-  change advantage (UC.compose ρ (oprfReal F gen outBits))
-      (UC.compose ρ (foprf gen outBits).toProtocol) (dummyAdversary 2 _ _)
-      (hybridSim (oprfSim F outBits)) test.corrupted test.env κ test.aux ≤ 0
-  rw [advantage_compose, advantage, Game.advantage,
-    eval_exec_oprf_of_serverCorrupt F gen outBits (dummyAdversary 2 _ _) hw.1]
-  rw [show exec (foprf gen outBits).toProtocol
-      (compSim (oprfSim F outBits) (dummyAdversary 2 _ _))
-      test.corrupted (absorbHybrid test.corrupted ρ test.env) κ test.aux =
-      exec (foprf gen outBits).toProtocol (oprfSim F outBits)
-      test.corrupted (absorbHybrid test.corrupted ρ test.env) κ test.aux by
-    rw [exec_compSim, absorbAdversary_dummy], nnDist_self]
+      (fun _ _ => 0) :=
+  compose_dummy_indistinguishableWithin_of_transfer (mapRes := fun _ r => r)
+    (fun _ _ _ hw => ⟨hw.1, trivial⟩)
+    (oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits (fun _ _ _ => True))
 
 /-- Black-box until-bad compilation over caller-supplied resource predicates `Within` and `WithinD`:
 if `absorbAdversary test.corrupted A test.env` maps `(0 ∉ C, Within κ r test)` into
@@ -296,21 +287,19 @@ theorem oprf_compSim_indistinguishableWithin_of_badDummy (F : DecodablePrimeOrde
         (ucGame (foprf gen outBits).toProtocol (compSim (oprfSim F outBits) A))
         Within (fun κ r => ε κ (mapRes κ r)) := by
   refine ⟨fun κ C => (hA κ C).comp (by
-      simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C),
-    fun κ r test hw => ?_⟩
-  by_cases h0 : (0 : Fin 2) ∈ test.corrupted
-  · exact (oprf_serverCorrupt_indistinguishableWithin F gen outBits A Within κ r test
-      ⟨h0, hw⟩).trans zero_le
-  · have hdummy := oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ
-      (mapRes κ r) ⟨test.corrupted, absorbAdversary test.corrupted A test.env, test.aux⟩
-      (hmap κ r test h0 hw)
-    change advantage (oprfReal F gen outBits) (foprf gen outBits).toProtocol
-        (dummyAdversary 2 _ _) (oprfSim F outBits) test.corrupted
-        (absorbAdversary test.corrupted A test.env) κ test.aux ≤ ε κ (mapRes κ r) at hdummy
-    change advantage (oprfReal F gen outBits) (foprf gen outBits).toProtocol
-        A (compSim (oprfSim F outBits) A) test.corrupted test.env κ test.aux ≤
-        ε κ (mapRes κ r)
-    rwa [advantage_compSim]
+      simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C), ?_⟩
+  refine compSim_indistinguishableWithin_of_transfer
+    (WithinSub := fun κ r' test => (0 : Fin 2) ∈ test.corrupted ∨ WithinD κ r' test)
+    (mapRes := mapRes) A
+    (fun κ r test hw => by
+      by_cases h0 : (0 : Fin 2) ∈ test.corrupted
+      · exact Or.inl h0
+      · exact Or.inr (hmap κ r test h0 hw))
+    (fun κ r' test hsub => by
+      rcases hsub with h0 | hD
+      · exact (oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits
+          (fun _ _ _ => True) κ r' test ⟨h0, trivial⟩).trans zero_le
+      · exact oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ r' test hD)
 
 /-- Single-session `UC.compose` substitution for `oprfReal` inside any hybrid protocol `ρ` over
 caller-supplied resource predicates `Within` and `WithinD`, yielding `hybridSim (oprfSim F outBits)`
@@ -342,22 +331,19 @@ theorem compose_oprf_dummy_indistinguishableWithin_of_badDummy
         (ucGame (UC.compose ρ (foprf gen outBits).toProtocol) (hybridSim (oprfSim F outBits)))
         Within (fun κ r => ε κ (mapRes κ r)) := by
   refine ⟨fun κ C => hybridSim_isBounded_at
-      (fun C' => by simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C') C,
-    fun κ r test hw => ?_⟩
-  by_cases h0 : (0 : Fin 2) ∈ test.corrupted
-  · exact (compose_oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits ρ Within
-      κ r test ⟨h0, hw⟩).trans zero_le
-  · have hdummy := oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ
-      (mapRes κ r) ⟨test.corrupted, absorbHybrid test.corrupted ρ test.env, test.aux⟩
-      (hmap κ r test h0 hw)
-    change advantage (oprfReal F gen outBits) (foprf gen outBits).toProtocol
-        (dummyAdversary 2 _ _) (oprfSim F outBits) test.corrupted
-        (absorbHybrid test.corrupted ρ test.env) κ test.aux ≤ ε κ (mapRes κ r) at hdummy
-    change advantage (UC.compose ρ (oprfReal F gen outBits))
-        (UC.compose ρ (foprf gen outBits).toProtocol) (dummyAdversary 2 _ _)
-        (hybridSim (oprfSim F outBits)) test.corrupted test.env κ test.aux ≤
-        ε κ (mapRes κ r)
-    rwa [advantage_compose]
+      (by simpa only [Polynomial.eval_C] using oprfSim_polyBounded F outBits κ C), ?_⟩
+  refine compose_dummy_indistinguishableWithin_of_transfer
+    (WithinSub := fun κ r' test => (0 : Fin 2) ∈ test.corrupted ∨ WithinD κ r' test)
+    (mapRes := mapRes)
+    (fun κ r test hw => by
+      by_cases h0 : (0 : Fin 2) ∈ test.corrupted
+      · exact Or.inl h0
+      · exact Or.inr (hmap κ r test h0 hw))
+    (fun κ r' test hsub => by
+      rcases hsub with h0 | hD
+      · exact (oprf_serverCorrupt_dummy_indistinguishableWithin F gen outBits
+          (fun _ _ _ => True) κ r' test ⟨h0, trivial⟩).trans zero_le
+      · exact oprf_dummy_indistinguishableWithin_of_badDummy F gen outBits hbad κ r' test hD)
 
 /-! ### Exact `0` bad probability under corrupted server and pre-delivery `C = ∅` bound -/
 

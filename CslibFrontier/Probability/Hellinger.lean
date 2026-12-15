@@ -17,11 +17,10 @@ public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Hellinger distance and the Bhattacharyya coefficient
@@ -271,26 +270,52 @@ theorem hellingerDist_eq_zero_iff (p q : PMF α) : hellingerDist p q = 0 ↔ p =
   rw [hellingerDist_eq_sqrt_hellingerSq, Real.sqrt_eq_zero (hellingerSq_nonneg p q),
     hellingerSq_eq_zero_iff]
 
-/-- The Hellinger distance satisfies the triangle inequality on finite types. -/
-theorem hellingerDist_triangle [Finite α] (p q r : PMF α) :
+private lemma tsum_mul_sq_le_tsum_sq_mul_tsum_sq {ι : Type*} (u v : ι → ℝ)
+    (hu : Summable fun i => u i ^ 2) (hv : Summable fun i => v i ^ 2)
+    (huv : Summable fun i => u i * v i) :
+    (∑' i, u i * v i) ^ 2 ≤ (∑' i, u i ^ 2) * (∑' i, v i ^ 2) := by
+  have hquad (t : ℝ) :
+      0 ≤ (∑' i, v i ^ 2) * (t * t) + (2 * ∑' i, u i * v i) * t + ∑' i, u i ^ 2 := by
+    have hnonneg : 0 ≤ ∑' i, (u i + t * v i) ^ 2 := tsum_nonneg fun _ => sq_nonneg _
+    have hsplit : (fun i => (u i + t * v i) ^ 2) =
+        fun i => (t * t) * (v i ^ 2) + (2 * t) * (u i * v i) + u i ^ 2 := by
+      funext i
+      ring
+    rw [hsplit, ((hv.mul_left _).add (huv.mul_left _)).tsum_add hu,
+      (hv.mul_left _).tsum_add (huv.mul_left _), tsum_mul_left, tsum_mul_left] at hnonneg
+    linarith
+  have hdisc := discrim_le_zero hquad
+  unfold discrim at hdisc
+  linarith
+
+/-- The Hellinger distance satisfies the triangle inequality. -/
+theorem hellingerDist_triangle (p q r : PMF α) :
     hellingerDist p r ≤ hellingerDist p q + hellingerDist q r := by
-  let := Fintype.ofFinite α
   let u : α → ℝ := fun a => Real.sqrt (p a).toReal - Real.sqrt (q a).toReal
   let v : α → ℝ := fun a => Real.sqrt (q a).toReal - Real.sqrt (r a).toReal
-  have huv_pr : ∑ a, (u a + v a) ^ 2 = 2 * hellingerSq p r := by
-    simp only [u, v, sub_add_sub_cancel, hellingerSq_eq_sum]
+  have hu : Summable fun a => u a ^ 2 := summable_sqrt_toReal_sub_sq p q
+  have hv : Summable fun a => v a ^ 2 := summable_sqrt_toReal_sub_sq q r
+  have huv : Summable fun a => u a * v a :=
+    Summable.of_norm_bounded ((hu.add hv).div_const 2) fun a => by
+      rw [Real.norm_eq_abs, abs_mul]
+      nlinarith [sq_nonneg (|u a| - |v a|), sq_abs (u a), sq_abs (v a)]
+  have huv_pr : ∑' a, (u a + v a) ^ 2 = 2 * hellingerSq p r := by
+    simp only [u, v, sub_add_sub_cancel, hellingerSq_eq_tsum]
     ring
-  have hu2 : ∑ a, u a ^ 2 = 2 * hellingerSq p q := by rw [hellingerSq_eq_sum]; ring
-  have hv2 : ∑ a, v a ^ 2 = 2 * hellingerSq q r := by rw [hellingerSq_eq_sum]; ring
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset α) u v
+  have hu2 : ∑' a, u a ^ 2 = 2 * hellingerSq p q := by rw [hellingerSq_eq_tsum]; ring
+  have hv2 : ∑' a, v a ^ 2 = 2 * hellingerSq q r := by rw [hellingerSq_eq_tsum]; ring
+  have hcs := tsum_mul_sq_le_tsum_sq_mul_tsum_sq u v hu hv huv
   rw [hu2, hv2] at hcs
-  have hdot : ∑ a, u a * v a ≤ 2 * (hellingerDist p q * hellingerDist q r) := by
+  have hdot : ∑' a, u a * v a ≤ 2 * (hellingerDist p q * hellingerDist q r) := by
     refine le_of_sq_le_sq (hcs.trans_eq ?_) (mul_nonneg (by positivity)
       (mul_nonneg (hellingerDist_nonneg _ _) (hellingerDist_nonneg _ _)))
     rw [mul_pow, mul_pow, hellingerDist_sq, hellingerDist_sq]
     ring
-  have hexp : ∑ a, (u a + v a) ^ 2 = ∑ a, u a ^ 2 + 2 * ∑ a, u a * v a + ∑ a, v a ^ 2 := by
-    simp only [add_sq, Finset.sum_add_distrib, Finset.mul_sum, mul_assoc]
+  have hexp : ∑' a, (u a + v a) ^ 2 = ∑' a, u a ^ 2 + 2 * ∑' a, u a * v a + ∑' a, v a ^ 2 := by
+    have hsplit : (fun a => (u a + v a) ^ 2) = fun a => u a ^ 2 + 2 * (u a * v a) + v a ^ 2 := by
+      funext a
+      ring
+    rw [hsplit, (hu.add (huv.mul_left 2)).tsum_add hv, hu.tsum_add (huv.mul_left 2), tsum_mul_left]
   have hsq_le : hellingerSq p r ≤ (hellingerDist p q + hellingerDist q r) ^ 2 := by
     linarith [hellingerDist_sq p q, hellingerDist_sq q r]
   exact Real.sqrt_le_iff.mpr ⟨add_nonneg (hellingerDist_nonneg _ _) (hellingerDist_nonneg _ _),
@@ -472,7 +497,7 @@ theorem dist_iid_le_sqrt_two_mul_nat_mul_hellingerDist [Fintype α] (p q : PMF �
 
 /-- Square roots of outcome weights, with each coordinate weighted by the square root of
 its sampling probability. -/
-noncomputable def weightedSqrt {α : Type*} (p : PMF α) (f : α → ℝ) :
+@[expose] noncomputable def weightedSqrt {α : Type*} (p : PMF α) (f : α → ℝ) :
     EuclideanSpace ℝ α := WithLp.toLp 2 fun i => √((p i).toReal) * √(f i)
 
 /-- The squared norm of the weighted square roots is the mean of the outcome weights. -/
@@ -505,11 +530,9 @@ theorem sq_sqrt_mean_sub_le {α : Type*} [Fintype α] (p : PMF α) (a b : α →
 @[expose] noncomputable def sqSqrtDiffAt {β : Type*} (b : β) (p q : PMF β) : ℝ :=
   (√((p b).toReal) - √((q b).toReal)) ^ 2
 
-private lemma sqSqrtDiffAt_nonneg {β : Type*} (b : β) (p q : PMF β) :
-    0 ≤ sqSqrtDiffAt b p q := sq_nonneg _
-
-private lemma sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
-    sqSqrtDiffAt b p q ≤ 1 := by
+private lemma abs_sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
+    |sqSqrtDiffAt b p q| ≤ 1 := by
+  rw [abs_of_nonneg (sq_nonneg _)]
   have hp0 : 0 ≤ √((p b).toReal) := Real.sqrt_nonneg _
   have hq0 : 0 ≤ √((q b).toReal) := Real.sqrt_nonneg _
   have hp1 : √((p b).toReal) ≤ 1 := Real.sqrt_le_one.mpr (toReal_apply_le_one p b)
@@ -517,50 +540,40 @@ private lemma sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
   rw [sqSqrtDiffAt, sq_le_one_iff_abs_le_one, abs_le]
   constructor <;> linarith
 
-private lemma summable_toReal_mul_of_le_one {α : Type*} (p : PMF α) {f : α → ℝ}
-    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
-    Summable fun a => (p a).toReal * f a :=
-  (summable_toReal p).of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hf0 a))
-    fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (hf1 a)
-
 /-- Mixing contracts `sqSqrtDiffAt`: single-outcome joint convexity under a common first stage. -/
 theorem sqSqrtDiffAt_bind_le_tsum {α β : Type*} (p : PMF α) (b : β) (x y : α → PMF β) :
     sqSqrtDiffAt b (p.bind x) (p.bind y) ≤
       ∑' a, (p a).toReal * sqSqrtDiffAt b (x a) (y a) := by
-  have hx := summable_toReal_mul_of_le_one p (fun _ => ENNReal.toReal_nonneg)
-    (fun a => toReal_apply_le_one (x a) b)
-  have hy := summable_toReal_mul_of_le_one p (fun _ => ENNReal.toReal_nonneg)
-    (fun a => toReal_apply_le_one (y a) b)
-  have hxy := summable_toReal_mul_of_le_one p
-    (fun a => mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
-    (fun a => (mul_le_of_le_one_right (Real.sqrt_nonneg _)
+  have hk (z : α → PMF β) : Summable fun a => (p a).toReal * (z a b).toReal :=
+    summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one (z a) b)
+  have hx := hk x
+  have hy := hk y
+  have hxy := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ => by
+    rw [abs_of_nonneg (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))]
+    exact (mul_le_of_le_one_right (Real.sqrt_nonneg _)
       (Real.sqrt_le_one.mpr (toReal_apply_le_one (y a) b))).trans
-      (Real.sqrt_le_one.mpr (toReal_apply_le_one (x a) b)))
+      (Real.sqrt_le_one.mpr (toReal_apply_le_one (x a) b))
   set A := ∑' a, (p a).toReal * (x a b).toReal
   set B := ∑' a, (p a).toReal * (y a b).toReal
   set C := ∑' a, (p a).toReal * (√((x a b).toReal) * √((y a b).toReal))
   have hA0 : 0 ≤ A := tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
   have hB0 : 0 ≤ B := tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
-  have hquad (t : ℝ) : 0 ≤ B * (t * t) + (-2 * C) * t + A := by
-    have hnonneg : 0 ≤ ∑' a, (p a).toReal * (√((x a b).toReal) - t * √((y a b).toReal)) ^ 2 :=
-      tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
-    have hsplit : (fun a => (p a).toReal * (√((x a b).toReal) - t * √((y a b).toReal)) ^ 2) =
-        fun a => (t * t) * ((p a).toReal * (y a b).toReal) +
-          (-2 * t) * ((p a).toReal * (√((x a b).toReal) * √((y a b).toReal))) +
-          (p a).toReal * (x a b).toReal := by
-      funext a
-      rw [sub_sq, mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt ENNReal.toReal_nonneg]
-      ring
-    rw [hsplit, ((hy.mul_left _).add (hxy.mul_left _)).tsum_add hx,
-      (hy.mul_left _).tsum_add (hxy.mul_left _), tsum_mul_left, tsum_mul_left] at hnonneg
-    linarith
-  have hdisc := discrim_le_zero hquad
-  have hC : C ≤ √A * √B := by
-    have hsq : C ^ 2 ≤ (√A * √B) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt hA0, Real.sq_sqrt hB0]
-      unfold discrim at hdisc
-      linarith
-    exact le_of_sq_le_sq hsq (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
+  have hu_eq : (fun a => (√((p a).toReal) * √((x a b).toReal)) ^ 2) =
+      fun a => (p a).toReal * (x a b).toReal := funext fun a => by
+    rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt ENNReal.toReal_nonneg]
+  have hv_eq : (fun a => (√((p a).toReal) * √((y a b).toReal)) ^ 2) =
+      fun a => (p a).toReal * (y a b).toReal := funext fun a => by
+    rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt ENNReal.toReal_nonneg]
+  have huv_eq :
+      (fun a => (√((p a).toReal) * √((x a b).toReal)) * (√((p a).toReal) * √((y a b).toReal))) =
+      fun a => (p a).toReal * (√((x a b).toReal) * √((y a b).toReal)) := funext fun a => by
+    rw [mul_mul_mul_comm, Real.mul_self_sqrt ENNReal.toReal_nonneg]
+  have hcs := tsum_mul_sq_le_tsum_sq_mul_tsum_sq _ _ (hu_eq ▸ hx) (hv_eq ▸ hy) (huv_eq ▸ hxy)
+  rw [hu_eq, hv_eq, huv_eq] at hcs
+  have hC : C ≤ √A * √B :=
+    le_of_sq_le_sq (by rwa [mul_pow, Real.sq_sqrt hA0, Real.sq_sqrt hB0])
+      (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
   have hrhs : ∑' a, (p a).toReal * sqSqrtDiffAt b (x a) (y a) = A + B - 2 * C := by
     have hsplit : (fun a => (p a).toReal * sqSqrtDiffAt b (x a) (y a)) =
         fun a => ((p a).toReal * (x a b).toReal + (p a).toReal * (y a b).toReal) -
@@ -579,8 +592,8 @@ theorem sqSqrtDiffAt_bind_le {α β : Type*} (p : PMF α) (b : β) (x y : α →
     {B : ℝ} (h : ∀ a, sqSqrtDiffAt b (x a) (y a) ≤ B) :
     sqSqrtDiffAt b (p.bind x) (p.bind y) ≤ B := by
   refine (sqSqrtDiffAt_bind_le_tsum p b x y).trans ?_
-  have h1 := summable_toReal_mul_of_le_one p (fun a => sqSqrtDiffAt_nonneg b (x a) (y a))
-    (fun a => sqSqrtDiffAt_le_one b (x a) (y a))
+  have h1 := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+    abs_sqSqrtDiffAt_le_one b (x a) (y a)
   have h2 : Summable fun a => (p a).toReal * B := (summable_toReal p).mul_right B
   exact (h1.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg)
     h2).trans_eq (by rw [tsum_mul_right, tsum_toReal, one_mul])
@@ -592,11 +605,11 @@ theorem sqSqrtDiffAt_bind_le_mul_sum {α β γ ι : Type*} (p : PMF α) (b : β)
     sqSqrtDiffAt b (p.bind x) (p.bind y) ≤
       c * ∑ j ∈ s, ((p.bind fun a => hits a j) d).toReal := by
   refine (sqSqrtDiffAt_bind_le_tsum p b x y).trans ?_
-  have h1 := summable_toReal_mul_of_le_one p (fun a => sqSqrtDiffAt_nonneg b (x a) (y a))
-    (fun a => sqSqrtDiffAt_le_one b (x a) (y a))
+  have h1 := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+    abs_sqSqrtDiffAt_le_one b (x a) (y a)
   have hhits (j : ι) : Summable fun a => (p a).toReal * (hits a j d).toReal :=
-    summable_toReal_mul_of_le_one p (fun _ => ENNReal.toReal_nonneg)
-      (fun a => toReal_apply_le_one (hits a j) d)
+    summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one (hits a j) d)
   have h2 : Summable fun a => c * ∑ j ∈ s, (p a).toReal * (hits a j d).toReal :=
     (summable_sum fun j _ => hhits j).mul_left c
   have hrw (a : α) : (p a).toReal * (c * ∑ j ∈ s, (hits a j d).toReal) =

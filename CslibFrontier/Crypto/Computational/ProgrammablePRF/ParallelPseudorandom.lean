@@ -73,7 +73,7 @@ section Auxiliary
 
 open BitString
 
-/-- Association-list caches of word oracles. -/
+/-- Association-list caches of function oracles. -/
 private abbrev Cache := List (List Bool × List Bool)
 
 /-- Merge two caches with the same keys in the same order, combining the values with `f`. -/
@@ -133,7 +133,7 @@ private theorem uniformList_bind_snoc_xor {β : Type} (j : ℕ) (p : Bool) (F : 
   simp [PMF.map, PMF.bind_bind, Function.comp_def]
 
 /-- The law of a run against a stateless oracle, as a `runWith` with the unit state. -/
-private theorem eval_run_eq_runWith {α : Type} (A : WordOracleComp Unit α)
+private theorem eval_run_eq_runWith {α : Type} (A : FunctionOracleComp Unit α)
     (O : Unit × List Bool → ProbComp (List Bool)) :
     ProbComp.eval (A.run O) =
       (ProbOracleComp.runWith (fun q => StateT.lift (ProbComp.eval (O q))) A ()).map
@@ -237,7 +237,8 @@ sampled uniform `j`-bit function, asks its oracle for the bit of copy `j`, compu
 with master keys `keys` itself, and XORs the last `outLen n - j` bits with the pad `pad`; other
 words receive `[]`. -/
 private noncomputable def hopHandler (n j : ℕ) (keys : List MasterKey) (pad : List Bool)
-    (request : Unit × List Bool) : StateT Cache (WordOracleComp Unit) (List Bool) := fun cache =>
+    (request : Unit × List Bool) : StateT Cache (FunctionOracleComp Unit) (List Bool) :=
+    fun cache =>
   if P.valid n request.2 then do
     let rc ← ProbOracleComp.sample (cachedRandomFunctionOracle (P.valid n) j request.2 cache)
     let word ← ProbOracleComp.query request
@@ -252,7 +253,7 @@ private abbrev HopCaller (MasterKey : Type) := ℕ × ℕ × List MasterKey × L
 /-- The adversary run against the hop handler of a caller from an empty cache, with the final
 cache. -/
 private noncomputable def hopSim (adversary : OracleDistinguisher) (c : HopCaller MasterKey) :
-    WordOracleComp Unit (Bool × Cache) :=
+    FunctionOracleComp Unit (Bool × Cache) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (hopHandler P outLen c.1 c.2.1 c.2.2.1 c.2.2.2)) (adversary c.1 [])).run []
@@ -260,7 +261,7 @@ private noncomputable def hopSim (adversary : OracleDistinguisher) (c : HopCalle
 /-- Hop `j` of the reduction: master keys for the copies above `j`, a pad for the copies from
 `j` on, and the adversary run against `hopHandler` from an empty cache. -/
 private noncomputable def hopRun (adversary : OracleDistinguisher) (n j : ℕ) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let keys ← ProbOracleComp.sample (OracleComp.replicate (outLen n - (j + 1)) (P.gen n))
   let pad ← ProbOracleComp.sample (BitString.sampleList (outLen n - j))
   Prod.fst <$> hopSim P outLen adversary (n, j, keys, pad)
@@ -276,8 +277,8 @@ private noncomputable def hopReduction (adversary : OracleDistinguisher) : Oracl
 /-- The hop simulation run against an external oracle is one `runWith` on the joint state of the
 simulation's cache and the oracle. -/
 private theorem runWith_hopSim {Ext : Type} (outer : Unit × List Bool → Ext → PMF (List Bool × Ext))
-    (H : Unit × List Bool → StateT Cache (WordOracleComp Unit) (List Bool))
-    (A : WordOracleComp Unit Bool) (e : Ext) :
+    (H : Unit × List Bool → StateT Cache (FunctionOracleComp Unit) (List Bool))
+    (A : FunctionOracleComp Unit Bool) (e : Ext) :
     (ProbOracleComp.runWith outer (Prod.fst <$> (OracleComp.interpret (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) H) A).run []) e).map
         Prod.fst =

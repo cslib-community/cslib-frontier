@@ -37,7 +37,7 @@ abbrev kHash : List Bool → List Bool → List Bool := keyedPolyHash
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 /-- The statement. -/
 abbrev x : List Bool := [true, false]
@@ -242,7 +242,7 @@ theorem length_constHash (k x : List Bool) : (constHash k x).length = k.length :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 /-- The statement. -/
 abbrev x : List Bool := [true, false]
@@ -300,7 +300,7 @@ theorem polyTime_constHash :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 theorem polyTime_toyVerifier : toyVerifier.PolyTime encBits where
   coins := by unfold toyVerifier; fun_prop
@@ -399,7 +399,7 @@ conflicting accepted runs across different coins. -/
 def coinEchoVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, _) => [0]
-  verdict := fun (p, answers) => answers == [p.2.headD false]
+  verdict := fun x => x.answers == [x.random.headD false]
 
 -- Conflicting accepted Kilian runs under `constHash` trigger `kilianRunsBindingOutput`!
 example :
@@ -492,7 +492,7 @@ theorem polyTime_constHash :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 theorem polyTime_toyVerifier : toyVerifier.PolyTime encBits where
   coins := by unfold toyVerifier; fun_prop
@@ -666,7 +666,7 @@ theorem polyTime_constHash :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 theorem polyTime_toyVerifier : toyVerifier.PolyTime encBits where
   coins := by unfold toyVerifier; fun_prop
@@ -789,7 +789,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
       kilianVerify_kilianRespond (hacc [true] [true] headTrueRel_witness) key (hH.length_eq key) hρs
     simpa only [hok] using hrun.2.2
 
--- Non-vacuous `exists_micaliCSProof_of_npRelation` client on `headTrueRel` and `SAT.npRelation`.
+-- Non-vacuous `exists_micaliCSProof_of_npRelation` client on `headTrueRel`.
 example :
     ∃ (V : PCPVerifier (List Bool)) (compile : List Bool × List Bool → List Bool),
       V.PolyTime encBits ∧
@@ -801,6 +801,29 @@ example :
   refine ⟨V, compile, hV, hcompile, hcomplete [true] [true] headTrueRel_witness, fun table => ?_⟩
   by_contra htrue
   exact headTrueRel_not_mem_false ((hmem [false]).mpr ⟨table, by simpa using htrue⟩)
+
+-- Non-vacuous `exists_micaliCSProof_of_npRelation` client on `SAT.npRelation` with a concrete
+-- satisfiable formula (`x₀`) and an unsatisfiable formula (empty clause).
+example :
+    let φSat : CNF ℕ := [[(0, true)]]
+    let wSat : List Bool := SAT.padCertificate φSat [true]
+    let φUnsat : CNF ℕ := [[]]
+    ∃ (V : PCPVerifier (CNF ℕ)) (compile : CNF ℕ × List Bool → List Bool),
+      V.PolyTime encCNF ∧
+      ComputableInPolyTime compile (encProd encCNF encBits) encBits ∧
+      V.tableVerifier (φSat, compile (φSat, wSat)) = true ∧
+      (∀ σ m, micaliHonestGame V φSat (compile (φSat, wSat)) σ m = PMF.pure true) ∧
+      (∀ table, V.tableVerifier (φUnsat, table) = false) := by
+  have hw : SAT.npRelation.IsWitness [[(0, true)]] (SAT.padCertificate [[(0, true)]] [true]) :=
+    SAT.isWitness_npRelation_iff.2 ⟨SAT.length_padCertificate (by decide), by decide⟩
+  have hunsat : ([[]] : CNF ℕ) ∉ SAT.npRelation.language := by
+    rw [SAT.language_npRelation]
+    rintro ⟨σ, hσ⟩
+    simp at hσ
+  obtain ⟨V, compile, _, _, hV, _, _, hcompile, hmem, hacc, hcomplete, -, -⟩ :=
+    exists_micaliCSProof_of_npRelation SAT.npRelation
+  exact ⟨V, compile, hV, hcompile, hacc _ _ hw, hcomplete _ _ hw,
+    fun table => Bool.eq_false_iff.mpr fun htrue => hunsat ((hmem [[]]).mpr ⟨table, htrue⟩)⟩
 
 end CslibFrontierTests.Crypto.KilianNP
 

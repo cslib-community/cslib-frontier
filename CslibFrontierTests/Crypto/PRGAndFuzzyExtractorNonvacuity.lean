@@ -7,18 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import Cslib.Crypto.Primitives.PRG.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.ModReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Primitives.PRG.ModReduction
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.Computational.FuzzyExtractorTest
 
 set_option linter.privateModule false

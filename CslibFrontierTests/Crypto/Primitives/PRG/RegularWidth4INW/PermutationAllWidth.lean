@@ -19,7 +19,9 @@ import Mathlib.Tactic.Ring
 Concrete non-vacuity and quantitative `< 1` fooling checks for width-2 (`parityROBP`) and width-3
 (`modThreeROBP`) ordered permutation ROBPs over concrete non-complete rotation maps with strictly
 positive spectral expansion `0 < lam ≤ permLambdaMax W`, including an exact strictly positive
-distinguishing error (`1 / 80002 > 0`) bounded strictly below `1` (`≤ 1 / 256`).
+distinguishing error (`1 / 80002 > 0`) bounded strictly below `1` (`≤ 1 / 256`), plus a concrete
+non-vacuity witness for `SpineReplacement` and
+`abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement`.
 -/
 
 set_option linter.privateModule false
@@ -211,5 +213,50 @@ example :
   rw [hcard] at hfool
   norm_num [mul_assoc] at hfool
   exact ⟨hlam_pos, hlam_le, hfool.trans hle_prod⟩
+
+/-- Concrete non-vacuity witness for `SpineReplacement` and
+`abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement` at width `2`, level `q = 1` (where
+`0 < 1 < 2 ≤ 2 ^ 1`), strictly positive `lam = 1 / 40001 ≤ permLambdaMax 2`, and the non-complete
+rotation map `lazyFlipRot 20000` on `parityROBP 2`, yielding transition-matrix error `≤ 1 / 256`.
+-/
+example :
+    let T : Tower Bool 1 (Bool × Option (Fin 20000 ⊕ Fin 20000)) :=
+      Tower.base.step (lazyFlipRot 20000)
+    let lam : ℝ := 1 / 40001
+    let C := permConst 2
+    0 < lam ∧ 0 < C ∧
+      SpineReplacement 2 ReadOnceProgram.IsPermutation 1 lam C ∧
+      |genBlockMat id T (parityROBP 2) 0 0 0 - unifBlockMat (parityROBP 2) 0 2 0 0| ≤
+        ((2 : ℝ) - 1) * C * lam ∧
+      ((2 : ℝ) - 1) * C * lam ≤ 1 / 256 := by
+  intro T lam C
+  have hlam_pos : 0 < lam := by positivity
+  have hC_pos : 0 < C := permConst_pos (by decide)
+  have hlam_le : lam ≤ permLambdaMax 2 := by
+    have hinv := inv_le_permLambdaMax (W := 2) (by decide)
+    norm_num at hinv
+    dsimp only [lam]
+    linarith [hinv]
+  have hSR : SpineReplacement 2 ReadOnceProgram.IsPermutation 1 lam C :=
+    spineReplacement_perm (by decide) hlam_pos.le hlam_le 1
+  have hT : T.AllSpectralLe lam :=
+    (Tower.allSpectralLe_step_iff _ _).mpr
+      ⟨Tower.allSpectralLe_base _, by
+        have h := lazyFlipRot_spectralExpansion_le 20000
+        norm_num at h
+        exact h⟩
+  have hbound := abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement
+    (ClassPred := ReadOnceProgram.IsPermutation)
+    (fun h => h.isRegular) (fun a h => padProgram_isPermutation h a)
+    (fun st len s0 acc h => sliceProgram_isPermutation h st len s0 acc)
+    hlam_pos.le hC_pos.le hSR isBalancedBit_id T hT (parityROBP 2) (parityROBP_isPermutation 2)
+    0 0 0
+  have hprod := permConst_mul_permLambdaMax (W := 2) (by decide)
+  norm_num at hprod
+  have hle_prod : ((2 : ℝ) - 1) * C * lam ≤ 1 / 256 := by
+    calc ((2 : ℝ) - 1) * C * lam = C * lam := by ring
+      _ ≤ C * permLambdaMax 2 := mul_le_mul_of_nonneg_left hlam_le hC_pos.le
+      _ = 1 / 256 := hprod
+  exact ⟨hlam_pos, hC_pos, hSR, hbound, hle_prod⟩
 
 end CslibFrontierTests.Crypto.PRG.RegularWidth4INW.PermutationAllWidth

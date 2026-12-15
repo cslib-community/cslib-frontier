@@ -606,18 +606,20 @@ theorem subst_nerode {A : RankedAlphabet.{u}} (L : Set (RTree A)) (c : Context A
     (nerodeSetoid L).r (c.subst t₁) (c.subst t₂) := fun c' => by
   simpa only [← Context.comp_subst] using h (c'.comp c)
 
-/-- The Myhill–Nerode relation is a congruence with respect to every ranked symbol `f`
-[ComonEtAl2008]. -/
-theorem node_nerode {A : RankedAlphabet.{u}} (L : Set (RTree A)) (f : A.Symbol)
-    (u v : Fin (A.rank f) → RTree A) (h : ∀ i, (nerodeSetoid L).r (u i) (v i)) :
-    (nerodeSetoid L).r (.node f u) (.node f v) := by
+/-- Any reflexive, transitive relation on ranked trees closed under single-hole context
+substitution is a congruence with respect to every ranked symbol `f`. -/
+theorem rel_node_of_rel_subst {A : RankedAlphabet.{u}} {R : RTree A → RTree A → Prop}
+    (hrefl : ∀ t, R t t) (htrans : ∀ {t₁ t₂ t₃}, R t₁ t₂ → R t₂ t₃ → R t₁ t₃)
+    (hctx : ∀ (c : Context A) {t₁ t₂}, R t₁ t₂ → R (c.subst t₁) (c.subst t₂))
+    (f : A.Symbol) (u v : Fin (A.rank f) → RTree A) (h : ∀ i, R (u i) (v i)) :
+    R (.node f u) (.node f v) := by
   let w (k : ℕ) (i : Fin (A.rank f)) : RTree A := if i.val < k then v i else u i
-  have hstep : ∀ k ≤ A.rank f, (nerodeSetoid L).r (.node f u) (.node f (w k)) := by
+  have hstep : ∀ k ≤ A.rank f, R (.node f u) (.node f (w k)) := by
     intro k hk
     induction k with
-    | zero => exact (nerodeSetoid L).refl _
+    | zero => exact hrefl _
     | succ k ih =>
-      refine (nerodeSetoid L).trans (ih (Nat.le_of_succ_le hk)) fun c => ?_
+      refine htrans (ih (Nat.le_of_succ_le hk)) ?_
       let idx : Fin (A.rank f) := ⟨k, hk⟩
       let c₀ : Context A := .node f idx .hole fun i _ => w k i
       have hL : c₀.subst (u idx) = .node f (w k) := by
@@ -638,10 +640,18 @@ theorem node_nerode {A : RankedAlphabet.{u}} (L : Set (RTree A)) (f : A.Symbol)
         · have hne : i.val ≠ k := fun hval => hi (Fin.ext hval)
           have hiff : i.val < k + 1 ↔ i.val < k := by omega
           simp only [w, hiff]
-      rw [← hL, ← hR, ← Context.comp_subst, ← Context.comp_subst]
-      exact h idx (c.comp c₀)
+      rw [← hL, ← hR]
+      exact hctx c₀ (h idx)
   have hend : w (A.rank f) = v := funext fun i => ite_eq_left i.isLt
   simpa only [hend] using hstep (A.rank f) le_rfl
+
+/-- The Myhill–Nerode relation is a congruence with respect to every ranked symbol `f`
+[ComonEtAl2008]. -/
+theorem node_nerode {A : RankedAlphabet.{u}} (L : Set (RTree A)) (f : A.Symbol)
+    (u v : Fin (A.rank f) → RTree A) (h : ∀ i, (nerodeSetoid L).r (u i) (v i)) :
+    (nerodeSetoid L).r (.node f u) (.node f v) :=
+  rel_node_of_rel_subst (nerodeSetoid L).refl (fun h₁ h₂ => (nerodeSetoid L).trans h₁ h₂)
+    (fun c _ _ => subst_nerode L c) f u v h
 
 /-- **Myhill–Nerode theorem for regular tree languages** [ComonEtAl2008]: a tree language `L` over
 a finite ranked alphabet `A` is regular if and only if its syntactic congruence quotient

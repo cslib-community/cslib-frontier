@@ -30,15 +30,21 @@ time from the unary security parameter.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encCRSSimCommit`, `Cslib.Crypto.Protocols.UC.encCRSSimRec`,
+* `Cslib.Crypto.Protocols.UC.CRSSimRec.equivSum`: bijective payload representation of `CRSSimRec`
+  as `Bool ⊕ Option CRSCommitMsg`.
+* `Cslib.Crypto.Protocols.UC.encCRSSimCommit`, `Cslib.Crypto.Protocols.UC.crsSimCommitDecoder`,
+  `Cslib.Crypto.Protocols.UC.encCRSSimRec`, `Cslib.Crypto.Protocols.UC.crsSimRecDecoder`,
   `Cslib.Crypto.Protocols.UC.encCRSSimState`, `Cslib.Crypto.Protocols.UC.crsSimStateDecoder`,
-  `Cslib.Crypto.Protocols.UC.crsSimWordCodec`: binary encodings, total decoder and `WordCodec` of
+  `Cslib.Crypto.Protocols.UC.crsSimWordCodec`: binary encodings, total decoders and `WordCodec` of
   the simulator state `CRSSimState` (exponents in binary).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.length_encCRSSimRec`: constructor-wise encoded length of
   `encCRSSimRec`.
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsSimRec_committed`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsSimRec_equivSum`: polynomial-time constructor
+  and sum-representation bridges for `CRSSimRec` on `encCRSSimRec`.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_init_isPPTOn`: initialization, followed by the encoding
   of the initial state, is uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_handle_isOraclePPTOn`: one word-level activation over
@@ -77,14 +83,14 @@ enc_structure encCRSSimCommit : CRSSimCommit where
   msg : encCRSCommitMsg, rand : encNat
 
 /-- Total polynomial-time decoder for `encCRSSimCommit`. -/
-private def crsSimCommitDecoder : Decoder encCRSSimCommit :=
+@[expose] def crsSimCommitDecoder : Decoder encCRSSimCommit :=
   (Decoder.pair crsCommitMsgDecoder Decoder.nat).map
     (fun (msg, rand) => { msg := msg, rand := rand }) (fun sc => (sc.msg, sc.rand))
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Bijective payload representation of `CRSSimRec` as `Bool ⊕ Option CRSCommitMsg`
 (`waiting ↦ inl false`, `opened ↦ inl true`, `committed c? ↦ inr c?`). -/
-private def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg where
+@[expose] def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg where
   toFun
     | .waiting => .inl false
     | .opened => .inl true
@@ -99,8 +105,19 @@ private def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg wher
 /-- Binary encoding of a `CRSSimRec` via `encSum encBool (encSilentOption encCRSCommitMsg)`:
 `waiting ↦ [false, false]`, `opened ↦ [false, true]`, `committed none ↦ [true]` and
 `committed (some c) ↦ true :: true :: encCRSCommitMsg c`. -/
-def encCRSSimRec : CRSSimRec ↪ List Bool :=
+@[expose] def encCRSSimRec : CRSSimRec ↪ List Bool :=
   CRSSimRec.equivSum.toEmbedding.trans (encSum encBool (encSilentOption encCRSCommitMsg))
+
+/-- `encCRSSimRec` encodes `CRSSimRec.waiting` as `[false, false]`. -/
+@[simp] theorem encCRSSimRec_waiting : encCRSSimRec .waiting = [false, false] := rfl
+
+/-- `encCRSSimRec` encodes `CRSSimRec.opened` as `[false, true]`. -/
+@[simp] theorem encCRSSimRec_opened : encCRSSimRec .opened = [false, true] := rfl
+
+/-- `encCRSSimRec` encodes `CRSSimRec.committed c?` as
+`true :: encSilentOption encCRSCommitMsg c?`. -/
+@[simp] theorem encCRSSimRec_committed (c? : Option CRSCommitMsg) :
+    encCRSSimRec (.committed c?) = true :: encSilentOption encCRSCommitMsg c? := rfl
 
 /-- The encoded length of a `CRSSimRec` constructor. -/
 theorem length_encCRSSimRec (r : CRSSimRec) :
@@ -111,8 +128,24 @@ theorem length_encCRSSimRec (r : CRSSimRec) :
       | .committed (some c) => (encCRSCommitMsg c).length + 2 := by
   rcases r with _ | (_ | c) | _ <;> rfl
 
+/-- Wrapping a computed optional commitment as `CRSSimRec.committed` is computable in polynomial
+time into `encCRSSimRec`. -/
+@[fun_prop] theorem computableInPolyTime_crsSimRec_committed {α : Type}
+    {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
+    (hc : ComputableInPolyTime c enc (encSilentOption encCRSCommitMsg)) :
+    ComputableInPolyTime (fun a => CRSSimRec.committed (c a)) enc encCRSSimRec :=
+  ((ComputableInPolyTime.sumInr encBool _).comp hc).of_enc_eq fun _ => rfl
+
+/-- Viewing a computed `CRSSimRec` through `CRSSimRec.equivSum` is computable in polynomial time
+from `encCRSSimRec`. -/
+@[fun_prop] theorem computableInPolyTime_crsSimRec_equivSum {α : Type} {enc : α ↪ List Bool}
+    {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
+    ComputableInPolyTime (fun a => CRSSimRec.equivSum (r a)) enc
+      (encSum encBool (encSilentOption encCRSCommitMsg)) :=
+  hr.of_enc_eq fun _ => rfl
+
 /-- Total polynomial-time decoder for `encCRSSimRec`. -/
-private def crsSimRecDecoder : Decoder encCRSSimRec :=
+@[expose] def crsSimRecDecoder : Decoder encCRSSimRec :=
   (Decoder.sum Decoder.bool (Decoder.option crsCommitMsgDecoder)).mapEquiv CRSSimRec.equivSum
 
 /-- Binary encoding of a `CRSSimState` in declaration field order: the exponents `x` and `s` in
@@ -125,7 +158,7 @@ enc_structure encCRSSimState : CRSSimState where
   extracted : (encSilentOption encBool)
 
 /-- Total polynomial-time decoder for `encCRSSimState`. -/
-def crsSimStateDecoder : Decoder encCRSSimState :=
+@[expose] def crsSimStateDecoder : Decoder encCRSSimState :=
   (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
     (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
       (Decoder.pair (Decoder.option crsSimCommitDecoder)
@@ -159,75 +192,9 @@ private abbrev realReplyEnc : RealR ↪ List Bool :=
   encSum fcomPartyPort.reply
     (encSum crsCommitRawNetPort.reply (encSum (encSilentOption encCRSTriple) encCRSTriple))
 
-/-- The typed program family `prog`, lowered to words with the reply limit `lim`, is strict
-oracle PPT. -/
-private structure Low {α β : Type} (enc : α ↪ List Bool) (lim : α → ℕ) (out : β ↪ List Bool)
-    (prog : α → ProbOracleComp (netSpec IdealQ IdealR) β) : Prop where
-  lowered : IsOraclePPTOn enc out (fun a => ProbOracleComp.lowerWith idealI (lim a) (prog a))
-
-private theorem low_pure {α β : Type} {enc : α ↪ List Bool} {lim : α → ℕ} {out : β ↪ List Bool}
-    {f : α → β} (hf : ComputableInPolyTime f enc out) : Low enc lim out (fun a => pure (f a)) :=
-  ⟨(hf.isPPTOn.isOraclePPTOn (Operation := idealI.Channel)).congr fun _ _ _ _ => by
-    simp [ProbOracleComp.lowerWith]⟩
-
-private theorem low_sample_bind {α β γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
-    {mid : β ↪ List Bool} {out : γ ↪ List Bool} {samp : α → ProbComp β}
-    {k : α → β → ProbOracleComp (netSpec IdealQ IdealR) γ} (hs : IsPPTOn enc mid samp)
-    (hk : Low (encProd enc mid) (fun p => lim p.1) out (fun p => k p.1 p.2)) :
-    Low enc lim out (fun a => ProbOracleComp.sample (samp a) >>= k a) :=
-  ⟨(IsOraclePPTOn.bind_with
-    (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
-    hs.isOraclePPTOn hk.lowered).congr fun _ _ _ _ => by
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample]⟩
-
-private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
-    {out : γ ↪ List Bool} {q : α → IdealQ}
-    {k : α → IdealR → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hlim : ComputableInPolyTime lim enc encUnary)
-    (hq : ComputableInPolyTime q enc fcomIdealNetPort.query)
-    (hk : ∀ r, Low enc lim out (fun a => k a r)) :
-    Low enc lim out (fun a => queryNet (q a) >>= k a) := by
-  have := finite_commitmentOutput
-  have hsecond : IsOraclePPTOn (encProd enc fcomIdealNetPort.reply) out
-      (fun pair => ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 pair.2)) :=
-    IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply) (tag := Prod.snd)
-      (branch := fun r (pair : α × IdealR) =>
-        ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
-      (by realize_ppt) (fun r => (hk r).lowered.preprocess (prepare := Prod.fst) (by realize_ppt))
-  exact ⟨(IsOraclePPTOn.bind_with
-    (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
-    (fcomIdealNetPort.isOraclePPTOn_netCall hq hlim) hsecond).congr fun _ _ _ _ => by
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]⟩
-
-private theorem low_query_then {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
-    {out : γ ↪ List Bool} {q : α → IdealQ} {k : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hlim : ComputableInPolyTime lim enc encUnary)
-    (hq : ComputableInPolyTime q enc fcomIdealNetPort.query) (hk : Low enc lim out k) :
-    Low enc lim out (fun a => queryNet (q a) >>= fun _ => k a) :=
-  low_query_bind hlim hq fun _ => hk
-
-private theorem low_cond {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ} {out : γ ↪ List Bool}
-    {c : α → Bool} {yes no : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hc : ComputableInPolyTime c enc encBool) (hyes : Low enc lim out yes)
-    (hno : Low enc lim out no) : Low enc lim out (fun a => if c a then yes a else no a) :=
-  ⟨(IsOraclePPTOn.cond hc hyes.lowered hno.lowered).congr fun a _ _ _ => by split_ifs <;> rfl⟩
-
-private theorem low_ite {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ} {out : γ ↪ List Bool}
-    {c : α → Prop} [∀ a, Decidable (c a)] {yes no : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hc : ComputableInPolyTime (fun a => decide (c a)) enc encBool) (hyes : Low enc lim out yes)
-    (hno : Low enc lim out no) : Low enc lim out (fun a => if c a then yes a else no a) :=
-  ⟨(IsOraclePPTOn.ite hc hyes.lowered hno.lowered).congr fun a _ _ _ => by split_ifs <;> rfl⟩
-
 /-! ### Polynomial-time facts for the pieces of an activation -/
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
-
-@[local fun_prop] private theorem computableInPolyTime_committed {α : Type}
-    {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
-    (hc : ComputableInPolyTime c enc (encSilentOption encCRSCommitMsg)) :
-    ComputableInPolyTime (fun a => CRSSimRec.committed (c a)) enc encCRSSimRec :=
-  ((ComputableInPolyTime.sumInr encBool _).comp hc).of_enc_eq fun _ => rfl
 
 /-- The receiver record of a sanitized state. -/
 private def sanitizeRec (B : ℕ) : CRSSimRec → CRSSimRec
@@ -245,17 +212,10 @@ private theorem sanitizeSimState_eq (B q : ℕ) (st : CRSSimState) :
         recState := sanitizeRec B st.recState, extracted := st.extracted } := by
   rcases st with ⟨_, _, _, _, _, _, _, _ | (_ | _) | _, _⟩ <;> rfl
 
-private theorem computableInPolyTime_equivSum {α : Type} {enc : α ↪ List Bool}
-    {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => CRSSimRec.equivSum (r a)) enc
-      (encSum encBool (encSilentOption encCRSCommitMsg)) :=
-  hr.of_enc_eq fun _ => rfl
-
 @[local fun_prop] private theorem computableInPolyTime_sanitizeRec {α : Type}
     {enc : α ↪ List Bool} {B : α → ℕ} {r : α → CRSSimRec}
     (hB : ComputableInPolyTime B enc encUnary) (hr : ComputableInPolyTime r enc encCRSSimRec) :
     ComputableInPolyTime (fun a => sanitizeRec (B a) (r a)) enc encCRSSimRec := by
-  have hsum := computableInPolyTime_equivSum hr
   have h : ComputableInPolyTime
       (fun a => (CRSSimRec.equivSum (r a)).elim (fun b => (Sum.inl b : Bool ⊕ Option CRSCommitMsg))
         fun o => Sum.inr (o.elim none fun c =>
@@ -399,7 +359,6 @@ private theorem recState_sanitize_fixSt (B q : ℕ) (b : Bool) (k : RecShape) (s
 @[local fun_prop] private theorem computableInPolyTime_recMsg {α : Type} {enc : α ↪ List Bool}
     {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
     ComputableInPolyTime (fun a => recMsg (r a)) enc encCRSCommitMsg := by
-  have hsum := computableInPolyTime_equivSum hr
   have h : ComputableInPolyTime
       (fun a => (CRSSimRec.equivSum (r a)).elim (fun _ => ({ c₁ := [], c₂ := [] } : CRSCommitMsg))
         fun o => o.getD { c₁ := [], c₂ := [] }) enc encCRSCommitMsg := by
@@ -417,7 +376,6 @@ private theorem recState_sanitize_fixSt (B q : ℕ) (b : Bool) (k : RecShape) (s
 @[local fun_prop] private theorem computableInPolyTime_recShape {α : Type} {enc : α ↪ List Bool}
     {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
     ComputableInPolyTime (fun a => recShape (r a)) enc (encFinite RecShape) := by
-  have hsum := computableInPolyTime_equivSum hr
   have h : ComputableInPolyTime
       (fun a => (CRSSimRec.equivSum (r a)).elim
         (fun b => if b then RecShape.opened else RecShape.waiting)
@@ -477,22 +435,31 @@ private theorem computableInPolyTime_commitQuery {α : Type} {enc : α ↪ List 
 /-- Certify a straight-line program of the simulator step by step. -/
 local macro "low_steps" : tactic => `(tactic|
   repeat' first
-    | (with_reducible refine low_pure ?_; fun_prop)
-    | (with_reducible refine low_cond ?_ ?_ ?_; fun_prop)
-    | (with_reducible refine low_ite ?_ ?_ ?_; fun_prop)
-    | (with_reducible refine low_sample_bind (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
+    | (with_reducible refine fcomIdealNetPort.lowerWith_pure ?_; fun_prop)
+    | (with_reducible refine fcomIdealNetPort.lowerWith_cond ?_ ?_ ?_; fun_prop)
+    | (with_reducible refine fcomIdealNetPort.lowerWith_ite ?_ ?_ ?_; fun_prop)
+    | (with_reducible
+         refine fcomIdealNetPort.lowerWith_sampleBind
+           (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
        fun_prop; fun_prop)
-    | (with_reducible refine low_query_then ?_ ?_ ?_; fun_prop; fun_prop)
-    | (with_reducible refine low_query_then ?_ (computableInPolyTime_commitQuery ?_) ?_
+    | (have := finite_commitmentOutput
+       with_reducible refine fcomIdealNetPort.lowerWith_queryThen ?_ ?_ ?_
        fun_prop; fun_prop)
-    | (with_reducible refine low_query_bind ?_ ?_ fun r => ?_; fun_prop; fun_prop
+    | (have := finite_commitmentOutput
+       with_reducible
+         refine fcomIdealNetPort.lowerWith_queryThen ?_
+           (computableInPolyTime_commitQuery ?_) ?_
+       fun_prop; fun_prop)
+    | (have := finite_commitmentOutput
+       with_reducible refine fcomIdealNetPort.lowerWith_queryBind ?_ ?_ fun r => ?_
+       fun_prop; fun_prop
        rcases r with (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;> dsimp only))
 
 /-- One activation on forced shapes is a certified straight-line program. -/
 private abbrev LowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq : QShape)
     (b : Bool) (k : RecShape) : Prop :=
-  Low (encSimFrame F) (fun fr => fr.lim) (encProd realReplyEnc encCRSSimState)
-    (fun fr => simBranch F C kq b k fr)
+  IsOraclePPTOn (Operation := Unit) (encSimFrame F) (encProd realReplyEnc encCRSSimState)
+    (fun fr => ProbOracleComp.lowerWith idealI fr.lim (simBranch F C kq b k fr))
 
 /-- Unfold one activation on forced shapes to its straight-line program. -/
 local macro "sim_unfold" : tactic => `(tactic|
@@ -611,7 +578,7 @@ private theorem isOraclePPTOn_simBranch_simTag (F : PrimeOrderGroupFamily) :
     (by
       unfold simTag
       fun_prop)
-    fun t => (lowBranch F t.corrupted t.qShape t.hasCommit t.recShape).lowered
+    fun t => lowBranch F t.corrupted t.qShape t.hasCommit t.recShape
 
 /-- The frame of an activation with parameter `p`, request `q` and state `st`. -/
 private def simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (p : PPTParam 2) (q : RealQ)

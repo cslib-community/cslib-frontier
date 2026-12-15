@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Data.Polynomial.DescartesWronskianSPS
@@ -17,8 +18,8 @@ register_result "kpt-wronskian-real-root-bound" where
   topic := "algebraic complexity"
   sources := [
     { paper := KoiranPortierTavenas2015,
-      theorem := "Theorem 8 (eq. (2))",
-      locator := "arXiv:1205.1015v3, Section 2, pp. 5-6" }
+      theorem := "Section 2, Theorem 8, eq. (2) (specialized to real polynomials on (0, ∞))",
+      locator := "arXiv:1205.1015v3, Section 2, pp. 5–6" }
   ]
   theorems := [
     Polynomial.SPS.posRootsCard_linearComb_le_of_wronskian,
@@ -28,7 +29,14 @@ register_result "kpt-wronskian-real-root-bound" where
     Polynomial.SPS.polyWronskian_ne_zero,
     Polynomial.SPS.prefixWronskian_ne_zero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against KoiranPortierTavenas2015 primary PDF arXiv:1205.1015v3 \
+    (https://arxiv.org/pdf/1205.1015v3, SHA-256 f5b411f4, §2 Theorem 8 eq. (2) pp. 5–6) and Lean \
+    declarations posRootsCard_linearComb_le_of_wronskian, \
+    posRootsCard_linearComb_le_of_linearIndependent, polyWronskian_ne_zero, and \
+    prefixWronskian_ne_zero. Confirmed faithful polynomial specialization on (0, ∞). JSC 2015 \
+    journal pagination was not inspected directly."
   scope := "For real polynomials f : Fin k → ℝ[X] with nonvanishing prefix Wronskians (or \
     ℝ-linear independence) and any nonzero coefficient vector c : Fin k → ℝ, the number of \
     distinct positive real roots of ∑ i, c i • f i is at most \

@@ -15,9 +15,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Prefix-free word-oracle distinguishers
+# Prefix-free function-oracle distinguishers
 
-This module records word-oracle queries and expresses prefix-free admissibility against
+This module records function-oracle queries and expresses prefix-free admissibility against
 deterministic oracles of the declared reply width. Invalid queries are ignored by the prefix
 condition, and repeated identical valid queries are allowed.
 
@@ -27,14 +27,14 @@ is nonempty and belongs to the PRF input domain.
 ## Main definitions
 
 * `Cslib.Crypto.wordQueryRunDist`: the law of the output and chronological query log.
-* `Cslib.Crypto.guardWordOracleQuery`: forward accepted requests and process their replies.
+* `Cslib.Crypto.guardFunctionOracleQuery`: forward accepted requests and process their replies.
 * `Cslib.Crypto.IsPrefixFreeOraclePPT`: strict oracle-PPT distinguishers with prefix-free queries.
 * `Cslib.Crypto.PrefixFreePseudorandomFunctionOn`: security against that class of distinguishers.
 
 ## Main results
 
 * `Cslib.Crypto.wordQueryRunDist_simulate_guard`: guarding calls filters the chronological trace.
-* `Cslib.Crypto.isOraclePPT_simulate_guardWordOracleQuery`: a guard that reads capped replies
+* `Cslib.Crypto.isOraclePPT_simulate_guardFunctionOracleQuery`: a guard that reads capped replies
   preserves strict oracle PPT.
 * `Cslib.Crypto.IsPrefixFreeOraclePPT.simulate_guard`: preserve uniform prefix-free admissibility
   and restrict every forwarded query to the input domain.
@@ -58,11 +58,11 @@ allowed. -/
 def WordPrefixFree (valid : List Bool → Bool) (queries : List (List Bool)) : Prop :=
   ∀ x ∈ queries, valid x = true → ∀ y ∈ queries, valid y = true → x ≠ y → ¬ x.IsPrefix y
 
-/-- Distribution of `(output, query_log)` pairs when `program` interacts with a deterministic word
-oracle `oracle`, recording word requests in chronological order. -/
+/-- Distribution of `(output, query_log)` pairs when `program` interacts with a deterministic
+function oracle `oracle`, recording word requests in chronological order. -/
 @[expose]
 noncomputable def wordQueryRunDist {α : Type} (oracle : List Bool → List Bool) :
-    WordOracleComp Unit α → PMF (α × List (List Bool))
+    FunctionOracleComp Unit α → PMF (α × List (List Bool))
   | .pure a => PMF.pure (a, [])
   | .liftBind (.inl k) cont =>
     (ProbComp.unifOracle k).bind fun c => wordQueryRunDist oracle (cont c)
@@ -77,7 +77,7 @@ noncomputable def wordQueryRunDist {α : Type} (oracle : List Bool → List Bool
 
 /-- A private sample affects the continuation but contributes no external query to the log. -/
 theorem wordQueryRunDist_sample_bind {α β : Type} (oracle : List Bool → List Bool)
-    (sampler : ProbComp α) (next : α → WordOracleComp Unit β) :
+    (sampler : ProbComp α) (next : α → FunctionOracleComp Unit β) :
     wordQueryRunDist oracle (do
       let a ← ProbOracleComp.sample sampler
       next a) =
@@ -93,7 +93,7 @@ theorem wordQueryRunDist_sample_bind {α β : Type} (oracle : List Bool → List
 
 /-- An external word query adds its request to the front of the continuation's log. -/
 theorem wordQueryRunDist_query_bind {α : Type} (oracle : List Bool → List Bool)
-    (word : List Bool) (next : List Bool → WordOracleComp Unit α) :
+    (word : List Bool) (next : List Bool → FunctionOracleComp Unit α) :
     wordQueryRunDist oracle (do
       let reply ← ProbOracleComp.query ((), word)
       next reply) =
@@ -103,15 +103,15 @@ theorem wordQueryRunDist_query_bind {α : Type} (oracle : List Bool → List Boo
 
 /-- Forward an accepted word request and process the reply. Answer a rejected word with `[]`
 without querying the external oracle. -/
-@[expose] def guardWordOracleQuery (valid : List Bool → Bool) (read : List Bool → List Bool)
-    (req : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+@[expose] def guardFunctionOracleQuery (valid : List Bool → Bool) (read : List Bool → List Bool)
+    (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   if valid req.2 then read <$> ProbOracleComp.query req else pure []
 
 /-- A guarded handler only forwards accepted requests. -/
-theorem queriesSatisfy_guardWordOracleQuery (valid : List Bool → Bool)
+theorem queriesSatisfy_guardFunctionOracleQuery (valid : List Bool → Bool)
     (read : List Bool → List Bool) (req : Unit × List Bool) :
-    (guardWordOracleQuery valid read req).QueriesSatisfy (fun q => valid q.2 = true) := by
-  unfold guardWordOracleQuery
+    (guardFunctionOracleQuery valid read req).QueriesSatisfy (fun q => valid q.2 = true) := by
+  unfold guardFunctionOracleQuery
   split
   next h =>
     exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query h)
@@ -120,8 +120,9 @@ theorem queriesSatisfy_guardWordOracleQuery (valid : List Bool → Bool)
 /-- Guarding requests preserves the output law against the corresponding guarded oracle.
 The forwarded requests are exactly the accepted words of the original log, in order. -/
 theorem wordQueryRunDist_simulate_guard {α : Type} (valid : List Bool → Bool)
-    (read oracle : List Bool → List Bool) (program : WordOracleComp Unit α) :
-    wordQueryRunDist oracle (ProbOracleComp.simulate (guardWordOracleQuery valid read) program) =
+    (read oracle : List Bool → List Bool) (program : FunctionOracleComp Unit α) :
+    wordQueryRunDist oracle
+        (ProbOracleComp.simulate (guardFunctionOracleQuery valid read) program) =
       (wordQueryRunDist (fun word => if valid word then read (oracle word) else []) program).map
         (fun (output, log) => (output, log.filter valid)) := by
   induction program with
@@ -137,8 +138,8 @@ theorem wordQueryRunDist_simulate_guard {α : Type} (valid : List Bool → Bool)
     | inr req =>
       obtain ⟨⟨⟩, word⟩ := req
       change wordQueryRunDist oracle (ProbOracleComp.simulate _
-        ((ProbOracleComp.query ((), word) : WordOracleComp Unit (List Bool)) >>= cont)) = _
-      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, guardWordOracleQuery]
+        ((ProbOracleComp.query ((), word) : FunctionOracleComp Unit (List Bool)) >>= cont)) = _
+      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, guardFunctionOracleQuery]
       by_cases h : valid word = true
       · simp only [h, ite_true, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
           wordQueryRunDist_query_bind, wordQueryRunDist, ih, PMF.map_comp, List.filter_cons]
@@ -146,14 +147,15 @@ theorem wordQueryRunDist_simulate_guard {α : Type} (valid : List Bool → Bool)
 
 /-- Filtering word requests and reading at most the scheduled reply cap preserves strict
 uniform oracle PPT, even when the external oracle returns arbitrarily long replies. -/
-theorem isOraclePPT_simulate_guardWordOracleQuery {result : Type} {output : result ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp Unit result} (hprogram : IsOraclePPT output program)
+theorem isOraclePPT_simulate_guardFunctionOracleQuery {result : Type} {output : result ↪ List Bool}
+    {program : ℕ → List Bool → FunctionOracleComp Unit result}
+    (hprogram : IsOraclePPT output program)
     {valid : ℕ → List Bool → Bool} {cap : ℕ → ℕ}
     (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
       (encProd encUnary encBits) encBool)
     (hcap : ComputableInPolyTime cap encUnary encUnary) :
     IsOraclePPT output (fun n aux => ProbOracleComp.simulate
-      (guardWordOracleQuery (valid n) (List.take (cap n))) (program n aux)) := by
+      (guardFunctionOracleQuery (valid n) (List.take (cap n))) (program n aux)) := by
   simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
   exact hprogram.interpret_wordGuard hvalid
     (IsOraclePPTOn.query_take () (ComputableInPolyTime.snd encUnary encBits)
@@ -161,7 +163,7 @@ theorem isOraclePPT_simulate_guardWordOracleQuery {result : Type} {output : resu
 
 /-- Forgetting the query log gives the ordinary run against the deterministic oracle. -/
 theorem map_fst_wordQueryRunDist {α : Type} (oracle : List Bool → List Bool)
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     (wordQueryRunDist oracle program).map Prod.fst =
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         (fun req => PMF.pure (oracle req.2))) program := by
@@ -179,7 +181,7 @@ theorem map_fst_wordQueryRunDist {α : Type} (oracle : List Bool → List Bool)
 /-- The probability of a particular output and query log depends only on how the oracle answers
 the queries in that log, even when further queries depend on earlier replies. -/
 theorem wordQueryRunDist_apply_eq_of_agree {α : Type} {oracle oracle' : List Bool → List Bool}
-    (program : WordOracleComp Unit α) (result : α × List (List Bool))
+    (program : FunctionOracleComp Unit α) (result : α × List (List Bool))
     (hagree : ∀ query ∈ result.2, oracle query = oracle' query) :
     wordQueryRunDist oracle program result = wordQueryRunDist oracle' program result := by
   classical
@@ -222,7 +224,7 @@ theorem wordQueryRunDist_mapM_query_pure {α β : Type} (oracle : List Bool → 
 /-- Every word in a supported query log satisfies a structural predicate on the program's
 external queries. -/
 theorem mem_wordQueryRunDist_of_queriesSatisfy {α : Type} {p : Unit × List Bool → Prop}
-    (oracle : List Bool → List Bool) {program : WordOracleComp Unit α}
+    (oracle : List Bool → List Bool) {program : FunctionOracleComp Unit α}
     (hp : program.QueriesSatisfy p) {result : α × List (List Bool)}
     (hmem : result ∈ (wordQueryRunDist oracle program).support) {word : List Bool}
     (hw : word ∈ result.2) : p ((), word) := by
@@ -246,14 +248,14 @@ theorem mem_wordQueryRunDist_of_queriesSatisfy {α : Type} {p : Unit × List Boo
         exact hq
       · exact ih _ (hcont _) hlog hw
 
-/-- `IsPrefixFreeOn valid outLen program` holds when, against every deterministic word oracle that
-maps valid words to `outLen`-bit replies and invalid words to `[]`, every supported query log of
-`program` satisfies `WordPrefixFree valid`. This is the domain-relative prefix condition from
+/-- `IsPrefixFreeOn valid outLen program` holds when, against every deterministic function oracle
+that maps valid words to `outLen`-bit replies and invalid words to `[]`, every supported query log
+of `program` satisfies `WordPrefixFree valid`. This is the domain-relative prefix condition from
 [BonehShoup2023], Definition 4.5 (printed p. 152), which additionally requires every query to be
 nonempty and in the input domain. -/
 @[expose]
 def IsPrefixFreeOn {α : Type} (valid : List Bool → Bool) (outLen : ℕ)
-    (program : WordOracleComp Unit α) : Prop :=
+    (program : FunctionOracleComp Unit α) : Prop :=
   ∀ oracle : List Bool → List Bool,
     (∀ w, valid w = false → oracle w = []) →
     (∀ w, valid w = true → (oracle w).length = outLen) →
@@ -261,10 +263,10 @@ def IsPrefixFreeOn {α : Type} (valid : List Bool → Bool) (outLen : ℕ)
       WordPrefixFree valid result.2
 
 private theorem IsPrefixFreeOn.simulate_guard {α : Type} {valid : List Bool → Bool}
-    {outLen : ℕ} {program : WordOracleComp Unit α}
+    {outLen : ℕ} {program : FunctionOracleComp Unit α}
     (hprefix : IsPrefixFreeOn valid outLen program) :
     IsPrefixFreeOn valid outLen
-      (ProbOracleComp.simulate (guardWordOracleQuery valid id) program) := by
+      (ProbOracleComp.simulate (guardFunctionOracleQuery valid id) program) := by
   intro oracle hbad hwidth result hresult
   rw [wordQueryRunDist_simulate_guard] at hresult
   have horacle : (fun word => if valid word then id (oracle word) else []) = oracle := by
@@ -293,7 +295,7 @@ theorem IsPrefixFreeOraclePPT.simulate_guard {valid : ℕ → List Bool → Bool
     (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
       (encProd encUnary encBits) encBool) :
     let guarded : OracleDistinguisher := fun n aux => ProbOracleComp.simulate
-      (guardWordOracleQuery (valid n) id) (adversary n aux)
+      (guardFunctionOracleQuery (valid n) id) (adversary n aux)
     IsPrefixFreeOraclePPT valid outLen guarded ∧ ∀ n aux,
       (guarded n aux).QueriesSatisfy (fun q => valid n q.2 = true) := by
   refine ⟨⟨?_, fun n => (hA.2 n).simulate_guard⟩, fun n aux => ?_⟩
@@ -302,18 +304,18 @@ theorem IsPrefixFreeOraclePPT.simulate_guard {valid : ℕ → List Bool → Bool
       (valid := fun a : (ℕ × List Bool) × (Unit × List Bool) => valid a.1.1 a.2.2)
       (encode := Prod.snd) (by realize_ppt) (by realize_ppt)
   · exact ProbOracleComp.queriesSatisfy_simulate
-      (queriesSatisfy_guardWordOracleQuery (valid n) id) (adversary n aux)
+      (queriesSatisfy_guardFunctionOracleQuery (valid n) id) (adversary n aux)
 
 /-- Every program is prefix-free on a fixed-length domain, since equal-length prefixes are equal. -/
 theorem isPrefixFreeOn_of_fixedLength {α : Type} {valid : List Bool → Bool} {outLen : ℕ}
     (heqLen : ∀ x y, valid x = true → valid y = true → x.length = y.length)
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     IsPrefixFreeOn valid outLen program := by
   intro _ _ _ _ _ x _ hx y _ hy hxy hpre
   exact hxy (hpre.eq_of_length (heqLen x y hx hy))
 
 private theorem length_snd_le_of_mem_support_wordQueryRunDist {α : Type}
-    (oracle : List Bool → List Bool) {program : WordOracleComp Unit α} {q : ℕ}
+    (oracle : List Bool → List Bool) {program : FunctionOracleComp Unit α} {q : ℕ}
     (hq : program.IsQueryBounded q) {result : α × List (List Bool)}
     (hmem : result ∈ (wordQueryRunDist oracle program).support) :
     result.2.length ≤ q := by
@@ -339,7 +341,7 @@ private theorem length_snd_le_of_mem_support_wordQueryRunDist {α : Type}
 
 /-- Every program making at most one query is prefix-free on every domain. -/
 theorem isPrefixFreeOn_of_isQueryBounded_one {α : Type} (valid : List Bool → Bool) (outLen : ℕ)
-    {program : WordOracleComp Unit α} (hq : program.IsQueryBounded 1) :
+    {program : FunctionOracleComp Unit α} (hq : program.IsQueryBounded 1) :
     IsPrefixFreeOn valid outLen program := by
   intro oracle _ _ result hmem x hx _ y hy _ hxy
   have hlen := length_snd_le_of_mem_support_wordQueryRunDist oracle hq hmem
