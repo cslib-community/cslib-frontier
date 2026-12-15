@@ -1782,27 +1782,14 @@ theorem eval_parallel_codes_ket_apply {N witOff W S Q : ℕ}
     · rw [ih hnd_l Z, ite_eq_right hZl, zero_mul]
       split_ifs <;> first | rfl | exact absurd ((hiff Z).2 ⟨‹_›, ‹_›⟩).1 hZl
 
-/-- View a single `Layout` as a `1`-copy `ParallelLayout`. -/
-theorem Layout.toParallelLayout {N witOff regOff hAncOff sc0 W S : ℕ}
-    (L : Layout N witOff regOff hAncOff sc0 W S) :
-    ParallelLayout N witOff W S 1 (fun _ => regOff) (fun _ => hAncOff) (fun _ => sc0) where
-  layout _ := L
-  reg_disj_reg q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
-  reg_disj_hAnc_ne q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
-  reg_disj_sc_ne q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
-  hAnc_disj_hAnc q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
-  hAnc_disj_sc_ne q₁ q₂ hne := absurd (Subsingleton.elim q₁ q₂) hne
-
 /-- Wire embedding of all data registers and free (`|+⟩`) Hadamard ancillas for a parallel
 layout. -/
-@[expose] def ParallelLayout.domEmb {N witOff W S Q : ℕ} {regOff hAncOff sc0 : Fin Q → ℕ}
+private def ParallelLayout.domEmb {N witOff W S Q : ℕ} {regOff hAncOff sc0 : Fin Q → ℕ}
     (L : ParallelLayout N witOff W S Q regOff hAncOff sc0) (freeS : Finset (Fin S)) :
     (Fin Q × Fin W) ⊕ (Fin Q × {j : Fin S // j ∈ freeS}) ↪ Fin N :=
   ⟨fun x => match x with
-    | .inl (q, i) => ⟨regOff q + i.val,
-        Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt (regOff q)) (L.layout q).reg_end⟩
-    | .inr (q, j) => ⟨hAncOff q + j.val.val,
-        Nat.lt_of_lt_of_le (Nat.add_lt_add_left j.val.isLt (hAncOff q)) (L.layout q).hAnc_end⟩, by
+    | .inl (q, i) => ⟨regOff q + i.val, (L.layout q).reg_lt i.isLt⟩
+    | .inr (q, j) => ⟨hAncOff q + j.val.val, (L.layout q).hAnc_lt j.val.isLt⟩, by
     rintro (⟨q₁, i₁⟩ | ⟨q₁, j₁⟩) (⟨q₂, i₂⟩ | ⟨q₂, j₂⟩) h
     · have hv : regOff q₁ + i₁.val = regOff q₂ + i₂.val := congrArg Fin.val h
       by_cases hq : q₁ = q₂
@@ -1820,7 +1807,7 @@ layout. -/
 
 /-- Equivalence between the support condition of `eval_parallel_codes_ket_apply` and `AgreeOff`
 outside `ParallelLayout.domEmb`. -/
-theorem ParallelLayout.agreeOff_domEmb_iff {N witOff W S Q : ℕ}
+private theorem ParallelLayout.agreeOff_domEmb_iff {N witOff W S Q : ℕ}
     {regOff hAncOff sc0 : Fin Q → ℕ}
     (L : ParallelLayout N witOff W S Q regOff hAncOff sc0)
     (bits : List Bool) (X Y : Fin N → Bool)
@@ -1856,19 +1843,6 @@ theorem ParallelLayout.agreeOff_domEmb_iff {N witOff W S Q : ℕ}
           have hjj : j'.val = j := Nat.add_left_cancel hv
           simp [hjj, ha] at hj'
         · exact L.hAnc_disj_hAnc q' q hqq j'.val j'.isLt j hj hv
-
-/-- The number of inactive (free) Hadamard ancilla slots equals `plusCount`. -/
-theorem card_filter_not_isActiveH (W : ℕ) (bits : List Bool) (S : ℕ) :
-    (Finset.univ.filter fun j : Fin S => !isActiveH W bits j.val).card = plusCount W bits S := by
-  rw [plusCount, ← List.toFinset_card_of_nodup (List.nodup_range.filter _),
-    ← Finset.card_map Fin.valEmbedding]
-  exact congrArg Finset.card (Finset.ext fun a => by simp [Fin.exists_iff, and_comm])
-
-/-- Squared modulus of `((√2)⁻¹) ^ k` is `(2 ^ k)⁻¹`. -/
-theorem norm_inv_sqrt_two_pow_sq (k : ℕ) :
-    ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ k‖ ^ 2 = ((2 : ℝ) ^ k)⁻¹ := by
-  rw [norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv, abs_of_nonneg (Real.sqrt_nonneg 2),
-    ← pow_mul, mul_comm _ 2, pow_mul, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), inv_pow]
 
 /-- **Exact parallel multi-copy measurement distribution** for `Q` copies of `Universal.codes`
 under a `ParallelLayout` (pairwise-disjoint data registers `regOff q` and Hadamard ancillas
@@ -1906,10 +1880,14 @@ theorem measureProb_parallel_codes_post {N witOff W S Q : ℕ}
   let emb (q : Fin Q) := blockEmb (regOff q) (L.layout q).reg_end
   let freeS : Finset (Fin S) := Finset.univ.filter fun j => !isActiveH W bits j.val
   let domEmb := L.domEmb freeS
-  have hfreeS_card : freeS.card = plusCount W bits S := card_filter_not_isActiveH W bits S
+  have hfreeS_card : freeS.card = plusCount W bits S := by
+    rw [plusCount, ← List.toFinset_card_of_nodup (List.nodup_range.filter _),
+      ← Finset.card_map Fin.valEmbedding]
+    exact congrArg Finset.card (Finset.ext fun a => by simp [freeS, Fin.exists_iff, and_comm])
   have hnorm_sC : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ plusCount W bits S‖ ^ 2 =
-      ((2 : ℝ) ^ plusCount W bits S)⁻¹ :=
-    norm_inv_sqrt_two_pow_sq (plusCount W bits S)
+      ((2 : ℝ) ^ plusCount W bits S)⁻¹ := by
+    rw [norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv, abs_of_nonneg (Real.sqrt_nonneg 2),
+      ← pow_mul, mul_comm _ 2, pow_mul, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), inv_pow]
   let F (z : ((Fin Q × Fin W) ⊕ (Fin Q × {j : Fin S // j ∈ freeS})) → Bool) : ℝ :=
     (((2 : ℝ) ^ plusCount W bits S)⁻¹) ^ Q *
       ((if P (fun q => z (.inl (q, ⟨0, hW⟩))) then (1 : ℝ) else 0) *

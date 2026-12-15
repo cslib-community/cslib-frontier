@@ -39,7 +39,6 @@ classical input, writing a basis string agrees with initializing the concatenate
 
 * `Cslib.Quantum.ofFn_inputState`: the input basis state is the input word padded with zeros.
 * `Cslib.Quantum.embedState_ket`: embedding a basis state writes its bits on the selected qubits.
-* `Cslib.Quantum.embedState_embedState`: composing two state embeddings.
 * `Cslib.Quantum.embedState_eq_sum`: the expansion in embedded basis states.
 * `Cslib.Quantum.tensorInputState_eq_embedState`, `Cslib.Quantum.norm_tensorInputState`,
   `Cslib.Quantum.tensorInputState_smul`, `Cslib.Quantum.tensorInputState_add`,
@@ -166,29 +165,6 @@ theorem embedState_eq_sum (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : Qubit
   conv_lhs => rw [← sum_smul_ket ψ]
   simp only [map_sum, map_smul, embedState_ket]
 
-/-- Composing two state embeddings places `φ` on `e₂.trans e₁` with background `glue e₁ x₂ x₁`. -/
-theorem embedState_embedState {p q N : ℕ} (e₁ : Fin q ↪ Fin N) (e₂ : Fin p ↪ Fin q)
-    (x₁ : Fin N → Bool) (x₂ : Fin q → Bool) (φ : Qubits p) :
-    embedState e₁ x₁ (embedState e₂ x₂ φ) = embedState (e₂.trans e₁) (glue e₁ x₂ x₁) φ := by
-  ext y
-  have hiff : AgreeOff (e₂.trans e₁) y (glue e₁ x₂ x₁) ↔
-      AgreeOff e₁ y x₁ ∧ AgreeOff e₂ (y ∘ e₁) x₂ := by
-    constructor
-    · intro h
-      refine ⟨fun j hj => ?_, fun i hi => ?_⟩
-      · rw [h j fun k hk => hj (e₂ k) hk, glue_of_not _ _ _ hj]
-      · simpa only [Function.comp_apply, glue_apply_emb] using
-          h (e₁ i) fun k hk => hi k (e₁.injective hk)
-    · rintro ⟨h₁, h₂⟩ j hj
-      by_cases hje : ∃ i, e₁ i = j
-      · obtain ⟨i, rfl⟩ := hje
-        rw [glue_apply_emb]
-        exact h₂ i fun k hk => hj k (congrArg e₁ hk)
-      · have hnot := forall_not_of_not_exists hje
-        rw [h₁ j hnot, glue_of_not _ _ _ hnot]
-  rw [embedState_apply, embedState_apply, embedState_apply, if_congr hiff rfl rfl, ite_and]
-  rfl
-
 /-- Summing against an embedded state collapses the `N`-qubit sum to the `p`-qubit register via
 `glue e · x`. -/
 theorem sum_mul_embedState (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : Qubits p)
@@ -273,19 +249,6 @@ theorem ofFn_inputState {x : List Bool} (hx : x.length ≤ m) :
   split_ifs with h
   · simp [List.getD_eq_getElem?_getD, h]
   · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]
-
-/-- Trailing `false` padding does not change `inputState`. -/
-@[simp] theorem inputState_append_replicate_false (m k : ℕ) (l : List Bool) :
-    inputState m (l ++ List.replicate k false) = inputState m l := by
-  funext p
-  simp only [inputState, List.getD_eq_getElem?_getD]
-  by_cases h : p.val < l.length
-  · rw [List.getElem?_append_left h]
-  · rw [List.getElem?_append_right (by omega), List.getElem?_replicate,
-      List.getElem?_eq_none (Nat.le_of_not_lt h)]
-    split_ifs with h'
-    · rfl
-    · rfl
 
 /-! ### Relabelled and shifted classical runs and deferred-measurement decoherence -/
 

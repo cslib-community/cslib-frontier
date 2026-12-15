@@ -457,13 +457,6 @@ def blockEmb (o : ℕ) (h : o + m ≤ N) : Fin m ↪ Fin N :=
 @[simp] theorem blockEmb_apply_val (o : ℕ) (h : o + m ≤ N) (i : Fin m) :
     (blockEmb o h i : ℕ) = i + o := rfl
 
-/-- Composing two contiguous block embeddings shifts offsets additively. -/
-theorem blockEmb_trans {k m N : ℕ} (o₁ o₂ : ℕ) (h₁ : o₁ + k ≤ m) (h₂ : o₂ + m ≤ N)
-    (h : o₂ + o₁ + k ≤ N) :
-    (blockEmb o₁ h₁).trans (blockEmb o₂ h₂) = blockEmb (o₂ + o₁) h :=
-  DFunLike.ext _ _ fun i => Fin.ext
-    ((Nat.add_assoc i.val o₁ o₂).trans (congrArg (i.val + ·) (Nat.add_comm o₁ o₂)))
-
 /-- Single-qubit wire embedding selecting qubit `a` inside an `n`-qubit register. -/
 def wire1 {n : ℕ} (a : Fin n) : Fin 1 ↪ Fin n :=
   ⟨fun _ => a, fun i j _ => Subsingleton.elim i j⟩

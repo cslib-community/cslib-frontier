@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Quantum.Measurement
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.Permutation
@@ -45,8 +44,7 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 
 ## Main definitions
 
-* `Cslib.Quantum.Qubits`, `Cslib.Quantum.tensorState`, `Cslib.Quantum.tensorPowerQubits`: the
-  `n`-qubit state space, tensor product, and `k`-fold tensor power.
+* `Cslib.Quantum.Qubits`: the `n`-qubit state space.
 * `Cslib.Quantum.unitaryEquiv`: a unitary matrix as a linear isometric equivalence.
 * `Cslib.Quantum.Gate`, `Cslib.Quantum.PlacedGate`: gates, and gates applied to chosen qubits.
 * `Cslib.Quantum.splitEquiv`, `Cslib.Quantum.place`: splitting the register along chosen qubits,
@@ -63,10 +61,6 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 
 ## Main results
 
-* `Cslib.Quantum.norm_tensorState`, `Cslib.Quantum.tensorState_ket`,
-  `Cslib.Quantum.tensorState_zero_right`, `Cslib.Quantum.tensorState_zero_left`,
-  `Cslib.Quantum.norm_tensorPowerQubits`, `Cslib.Quantum.tensorPowerQubits_ket`: norms, zero-qubit
-  reductions, and basis equations for tensor products and tensor powers.
 * `Cslib.Quantum.place_apply`, `Cslib.Quantum.PlacedGate.matrix_apply`: the entries of a placed
   unitary.
 * `Cslib.Quantum.PlacedGate.eval_ket_apply`: a placed gate maps `|x⟩` to its column `x`.
@@ -97,114 +91,6 @@ variable {n k : ℕ}
 /-- The state space `ℂ^{{0,1}^n}` of an `n`-qubit register, whose computational basis is indexed by
 bit strings `Fin n → Bool`. -/
 abbrev Qubits (n : ℕ) := EuclideanSpace ℂ (Fin n → Bool)
-
-/-- The tensor product `ψ ⊗ φ` of an `a`-qubit state and a `b`-qubit state in `Qubits (a + b)`. -/
-noncomputable def tensorState {a b : ℕ} (ψ : Qubits a) (φ : Qubits b) : Qubits (a + b) :=
-  WithLp.toLp 2 fun z => ψ.ofLp (z ∘ Fin.castAdd b) * φ.ofLp (z ∘ Fin.natAdd a)
-
-@[simp] theorem tensorState_apply {a b : ℕ} (ψ : Qubits a) (φ : Qubits b)
-    (z : Fin (a + b) → Bool) :
-    (tensorState ψ φ).ofLp z = ψ.ofLp (z ∘ Fin.castAdd b) * φ.ofLp (z ∘ Fin.natAdd a) :=
-  rfl
-
-/-- Norm of a product state `‖ψ ⊗ φ‖ = ‖ψ‖ * ‖φ‖`. -/
-theorem norm_tensorState {a b : ℕ} (ψ : Qubits a) (φ : Qubits b) :
-    ‖tensorState ψ φ‖ = ‖ψ‖ * ‖φ‖ := by
-  have hsq : ‖tensorState ψ φ‖ ^ 2 = (‖ψ‖ * ‖φ‖) ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    let e : (Fin a → Bool) × (Fin b → Bool) ≃ (Fin (a + b) → Bool) :=
-      Fin.appendEquiv (α := Bool) a b
-    have hre := (Fintype.sum_equiv e
-      (fun p => ‖(tensorState ψ φ).ofLp (e p)‖ ^ 2)
-      (fun z => ‖(tensorState ψ φ).ofLp z‖ ^ 2) (fun _ => rfl)).symm
-    rw [hre, Fintype.sum_prod_type]
-    have hterm (u : Fin a → Bool) (v : Fin b → Bool) :
-        ‖(tensorState ψ φ).ofLp (e (u, v))‖ ^ 2 = ‖ψ.ofLp u‖ ^ 2 * ‖φ.ofLp v‖ ^ 2 := by
-      have hl : (e (u, v)) ∘ Fin.castAdd b = u := funext fun i => Fin.append_left u v i
-      have hr : (e (u, v)) ∘ Fin.natAdd a = v := funext fun j => Fin.append_right u v j
-      rw [tensorState_apply, hl, hr, norm_mul, mul_pow]
-    simp_rw [hterm, ← Finset.mul_sum, ← Finset.sum_mul]
-  have h := congrArg Real.sqrt hsq
-  rwa [Real.sqrt_sq (norm_nonneg _), Real.sqrt_sq (mul_nonneg (norm_nonneg _) (norm_nonneg _))]
-    at h
-
-/-- Combining computational basis states `|s⟩ ⊗ |y⟩` gives `|Fin.append s y⟩`. -/
-theorem tensorState_ket {a b : ℕ} (s : Fin a → Bool) (y : Fin b → Bool) :
-    tensorState (ket s) (ket y) = ket (Fin.append s y) := by
-  ext z
-  rw [tensorState_apply, ket_apply, ket_apply, ket_apply]
-  by_cases h : z = Fin.append s y
-  · subst h
-    have hl : Fin.append s y ∘ Fin.castAdd b = s := funext (Fin.append_left s y)
-    have hr : Fin.append s y ∘ Fin.natAdd a = y := funext (Fin.append_right s y)
-    simp only [hl, hr, ↓reduceIte, mul_one]
-  rw [ite_eq_right h]
-  by_cases hl : z ∘ Fin.castAdd b = s
-  · have hr : z ∘ Fin.natAdd a ≠ y := fun hr => h (funext <| Fin.addCases
-        (fun i => (congrFun hl i).trans (Fin.append_left s y i).symm)
-        (fun j => (congrFun hr j).trans (Fin.append_right s y j).symm))
-    simp only [hl, hr, ↓reduceIte, mul_zero]
-  · simp only [hl, ↓reduceIte, zero_mul]
-
-private theorem eqRec_qubits_apply {a b : ℕ} (h : a = b) (u : Qubits a) (z : Fin b → Bool) :
-    (h ▸ u).ofLp z = u.ofLp (z ∘ Fin.cast h) := by
-  subst h
-  rfl
-
-/-- Tensoring on the right with a `0`-qubit state scales by its sole amplitude. -/
-theorem tensorState_zero_right {a : ℕ} (ψ : Qubits a) (φ : Qubits 0) :
-    tensorState ψ φ = φ.ofLp default • ψ := by
-  ext x
-  have hfst : x ∘ Fin.castAdd 0 = x := funext fun _ => rfl
-  have hsnd : x ∘ Fin.natAdd a = default := Subsingleton.elim _ _
-  simp only [tensorState_apply, hfst, hsnd, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
-    mul_comm]
-
-/-- Tensoring on the left with a `0`-qubit state scales by its sole amplitude. -/
-theorem tensorState_zero_left {b : ℕ} (ψ : Qubits 0) (φ : Qubits b) :
-    Nat.zero_add b ▸ tensorState ψ φ = ψ.ofLp default • φ := by
-  ext z
-  rw [eqRec_qubits_apply, tensorState_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-  have hfst : (z ∘ Fin.cast (Nat.zero_add b)) ∘ Fin.castAdd b = default := Subsingleton.elim _ _
-  have hsnd : (z ∘ Fin.cast (Nat.zero_add b)) ∘ Fin.natAdd 0 = z := funext fun j =>
-    congrArg z (Fin.ext (Nat.zero_add j.val))
-  rw [hfst, hsnd]
-
-/-- The `k`-fold tensor power `ψ^{⊗ k}` of an `m`-qubit state `ψ`. -/
-noncomputable def tensorPowerQubits (k m : ℕ) (ψ : Qubits m) : Qubits (k * m) :=
-  WithLp.toLp 2 fun Z => ∏ j : Fin k, ψ.ofLp (BitString.blocksEquiv Z j)
-
-/-- A tensor power of a unit state is a unit state. -/
-theorem norm_tensorPowerQubits {k m : ℕ} {ψ : Qubits m} (hψ : ‖ψ‖ = 1) :
-    ‖tensorPowerQubits k m ψ‖ = 1 := by
-  have hψsum : ∑ w, ‖ψ.ofLp w‖ ^ 2 = 1 := by
-    rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
-  have hsq : ‖tensorPowerQubits k m ψ‖ ^ 2 = 1 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    calc ∑ Z, ‖(tensorPowerQubits k m ψ).ofLp Z‖ ^ 2
-        = ∑ u : Fin k → Fin m → Bool, ∏ j, ‖ψ.ofLp (u j)‖ ^ 2 :=
-          Fintype.sum_equiv BitString.blocksEquiv _ _ fun Z => by
-            dsimp [tensorPowerQubits]
-            rw [prod_pow, ← norm_prod]
-      _ = 1 := by rw [← Fintype.sum_pow (fun w => ‖ψ.ofLp w‖ ^ 2), hψsum, one_pow]
-  have h := congrArg Real.sqrt hsq
-  rwa [Real.sqrt_sq (norm_nonneg _), Real.sqrt_one] at h
-
-/-- The `k`-fold tensor power of a basis state `|z⟩` is the basis state with `z` in every block. -/
-theorem tensorPowerQubits_ket {k m : ℕ} (z : Fin m → Bool) :
-    tensorPowerQubits k m (ket z) = ket (BitString.blocksEquiv.symm fun _ => z) := by
-  ext Z
-  rw [tensorPowerQubits, ket_apply]
-  by_cases hZ : Z = BitString.blocksEquiv.symm fun _ => z
-  · subst hZ
-    simp only [BitString.blocksEquiv.apply_symm_apply, ket_apply, ↓reduceIte, prod_const_one]
-  · have hne : ∃ j : Fin k, BitString.blocksEquiv Z j ≠ z := by
-      by_contra hall
-      push Not at hall
-      exact hZ (BitString.blocksEquiv.injective (by simpa [funext_iff] using hall))
-    obtain ⟨j, hj⟩ := hne
-    simp only [ket_apply, hZ, ↓reduceIte]
-    exact prod_eq_zero (mem_univ j) (by simp only [hj, ↓reduceIte])
 
 /-- A unitary matrix, as a linear isometric equivalence of Euclidean space. -/
 noncomputable def unitaryEquiv {ι : Type*} [Fintype ι] [DecidableEq ι]

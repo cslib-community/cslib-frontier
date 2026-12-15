@@ -86,6 +86,18 @@ string when `a ≤ w`. -/
     (y : Fin (w - a) → Bool) : Fin w → Bool :=
   Fin.append s y ∘ Fin.cast (Nat.add_sub_of_le h).symm
 
+/-- Equivalence splitting `Fin w → Bool` into a left `a`-bit register and a right `(w - a)`-bit
+register when `a ≤ w`. -/
+private def splitBitsEquiv {a w : ℕ} (h : a ≤ w) :
+    (Fin a → Bool) × (Fin (w - a) → Bool) ≃ (Fin w → Bool) :=
+  (Fin.appendEquiv (α := Bool) a (w - a)).trans
+    (Equiv.arrowCongr (Fin.castOrderIso (Nat.add_sub_of_le h)).toEquiv (Equiv.refl Bool))
+
+private theorem splitBitsEquiv_apply {a w : ℕ} (h : a ≤ w) (s : Fin a → Bool)
+    (y : Fin (w - a) → Bool) :
+    splitBitsEquiv h (s, y) = concatBits h s y :=
+  rfl
+
 private theorem concatBits_left {a w : ℕ} (h : a ≤ w) (s : Fin a → Bool)
     (y : Fin (w - a) → Bool) (i : Fin a) :
     concatBits h s y ⟨i.val, Nat.lt_of_lt_of_le i.isLt h⟩ = s i := by
@@ -103,49 +115,80 @@ private theorem concatBits_right {a w : ℕ} (h : a ≤ w) (s : Fin a → Bool)
     Fin.ext rfl
   simp only [concatBits, Function.comp_apply, hcast, Fin.append_right]
 
+private theorem concatBits_eq_iff {a w : ℕ} (h : a ≤ w) (s : Fin a → Bool)
+    (y : Fin (w - a) → Bool) (z : Fin w → Bool) :
+    z = concatBits h s y ↔
+      (fun i : Fin a => z ⟨i.val, Nat.lt_of_lt_of_le i.isLt h⟩) = s ∧
+      (fun j : Fin (w - a) => z ⟨a + j.val, by omega⟩) = y := by
+  constructor
+  · rintro rfl
+    exact ⟨funext (concatBits_left h s y), funext (concatBits_right h s y)⟩
+  · rintro ⟨hl, hr⟩
+    funext k
+    by_cases hk : k.val < a
+    · have h1 := congrFun hl ⟨k.val, hk⟩
+      have h2 := concatBits_left h s y ⟨k.val, hk⟩
+      simpa only [Fin.eta] using h1.trans h2.symm
+    · have hj : k.val - a < w - a := by omega
+      have h1 := congrFun hr ⟨k.val - a, hj⟩
+      have h2 := concatBits_right h s y ⟨k.val - a, hj⟩
+      have hidx : (⟨a + (k.val - a), by omega⟩ : Fin w) = k := Fin.ext (by dsimp only; omega)
+      rw [hidx] at h1 h2
+      exact h1.trans h2.symm
+
 @[simp] theorem concatBits_self {w : ℕ} (s : Fin w → Bool) (y : Fin (w - w) → Bool) :
     concatBits le_rfl s y = s := by
   funext i
   exact concatBits_left le_rfl s y i
 
 /-- Tensor product of an `a`-qubit advice state `ψ` and a `(w - a)`-qubit witness state `φ` into a
-`w`-qubit state when `a ≤ w`, delegating to `Cslib.Quantum.tensorState`. -/
+`w`-qubit state when `a ≤ w`. -/
 @[expose] noncomputable def combineAdviceWitness {a w : ℕ} (h : a ≤ w)
     (ψ : Qubits a) (φ : Qubits (w - a)) : Qubits w :=
-  Nat.add_sub_of_le h ▸ tensorState ψ φ
+  WithLp.toLp 2 fun z =>
+    ψ.ofLp (fun i : Fin a => z ⟨i.val, Nat.lt_of_lt_of_le i.isLt h⟩) *
+      φ.ofLp (fun j : Fin (w - a) => z ⟨a + j.val, by omega⟩)
 
 @[simp] theorem combineAdviceWitness_apply {a w : ℕ} (h : a ≤ w)
     (ψ : Qubits a) (φ : Qubits (w - a)) (z : Fin w → Bool) :
     (combineAdviceWitness h ψ φ).ofLp z =
       ψ.ofLp (fun i : Fin a => z ⟨i.val, Nat.lt_of_lt_of_le i.isLt h⟩) *
-        φ.ofLp (fun j : Fin (w - a) => z ⟨a + j.val, by omega⟩) := by
-  have hcast {m : ℕ} (hm : a + (w - a) = m) (z' : Fin m → Bool) :
-      (hm ▸ tensorState ψ φ).ofLp z' =
-        ψ.ofLp (fun i : Fin a => z' ⟨i.val, by omega⟩) *
-          φ.ofLp (fun j : Fin (w - a) => z' ⟨a + j.val, by omega⟩) := by
-    subst hm
-    rfl
-  exact hcast (Nat.add_sub_of_le h) z
+        φ.ofLp (fun j : Fin (w - a) => z ⟨a + j.val, by omega⟩) :=
+  rfl
 
 /-- Norm of a combined advice–witness tensor state: `‖ψ ⊗ φ‖ = ‖ψ‖ * ‖φ‖`. -/
 theorem norm_combineAdviceWitness {a w : ℕ} (h : a ≤ w) (ψ : Qubits a) (φ : Qubits (w - a)) :
     ‖combineAdviceWitness h ψ φ‖ = ‖ψ‖ * ‖φ‖ := by
-  have hnorm {m : ℕ} (hm : a + (w - a) = m) :
-      ‖hm ▸ tensorState ψ φ‖ = ‖ψ‖ * ‖φ‖ := by
-    subst hm
-    exact norm_tensorState ψ φ
-  exact hnorm (Nat.add_sub_of_le h)
+  have hsq : ‖combineAdviceWitness h ψ φ‖ ^ 2 = (‖ψ‖ * ‖φ‖) ^ 2 := by
+    rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+    have hre := (Fintype.sum_equiv (splitBitsEquiv h)
+      (fun p : (Fin a → Bool) × (Fin (w - a) → Bool) =>
+        ‖(combineAdviceWitness h ψ φ).ofLp (splitBitsEquiv h p)‖ ^ 2)
+      (fun z : Fin w → Bool => ‖(combineAdviceWitness h ψ φ).ofLp z‖ ^ 2)
+      (fun _ => rfl)).symm
+    rw [hre, Fintype.sum_prod_type]
+    have hterm (s : Fin a → Bool) (y : Fin (w - a) → Bool) :
+        ‖(combineAdviceWitness h ψ φ).ofLp (splitBitsEquiv h (s, y))‖ ^ 2 =
+          ‖ψ.ofLp s‖ ^ 2 * ‖φ.ofLp y‖ ^ 2 := by
+      rw [splitBitsEquiv_apply, combineAdviceWitness_apply]
+      have hl : (fun i : Fin a => concatBits h s y ⟨i.val, Nat.lt_of_lt_of_le i.isLt h⟩) = s :=
+        funext (concatBits_left h s y)
+      have hr : (fun j : Fin (w - a) => concatBits h s y ⟨a + j.val, by omega⟩) = y :=
+        funext (concatBits_right h s y)
+      rw [hl, hr, norm_mul, mul_pow]
+    simp_rw [hterm, ← Finset.mul_sum, ← Finset.sum_mul]
+  nlinarith [norm_nonneg (combineAdviceWitness h ψ φ),
+    mul_nonneg (norm_nonneg ψ) (norm_nonneg φ)]
 
 /-- Combining computational basis states `ket s` and `ket y` produces `ket (concatBits h s y)`. -/
 theorem combineAdviceWitness_ket {a w : ℕ} (h : a ≤ w) (s : Fin a → Bool)
     (y : Fin (w - a) → Bool) :
     combineAdviceWitness h (ket s) (ket y) = ket (concatBits h s y) := by
-  have hket {m : ℕ} (hm : a + (w - a) = m) :
-      hm ▸ tensorState (ket s) (ket y) = ket (Fin.append s y ∘ Fin.cast hm.symm) := by
-    subst hm
-    rw [tensorState_ket]
-    rfl
-  exact hket (Nat.add_sub_of_le h)
+  ext z
+  rw [combineAdviceWitness_apply, ket_apply, ket_apply, ket_apply]
+  by_cases hl : (fun i : Fin a => z ⟨i.val, Nat.lt_of_lt_of_le i.isLt h⟩) = s <;>
+    by_cases hr : (fun j : Fin (w - a) => z ⟨a + j.val, by omega⟩) = y <;>
+    simp [concatBits_eq_iff, hl, hr]
 
 private theorem acceptProb_smul_of_norm_eq_one (V : UniformUnitaryOracleVerifierFamily)
     (U : UnitaryOracle) (x : List Bool) {c : ℂ} (hc : ‖c‖ = 1)
