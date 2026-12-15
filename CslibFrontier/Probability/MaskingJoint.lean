@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Integral.Prod
+import CslibFrontier.Foundations.Algebra.BigOperators.SignedCauchySchwarz
+import CslibFrontier.Probability.Divergence.ChiSquareDensity
 
 /-!
 # Two leakage domains whose views have secret-independent marginals
@@ -66,53 +68,16 @@ them, domain 0 leaks with density `f u` and domain 1 with density `g v`, indepen
 @[expose] noncomputable def weightedVariance (π : U → ℝ) (f : U → X → ℝ) (y : X) : ℝ :=
   ∑ u, π u * (f u y - ∑ u', π u' * f u' y) ^ 2
 
-/-- **Weighted Cauchy–Schwarz** with signed weights: `(∑ c a b)² ≤ (∑ |c| a²) (∑ |c| b²)`. -/
-theorem sq_sum_mul_mul_le {κ : Type*} (s : Finset κ) (c a b : κ → ℝ) :
-    (∑ k ∈ s, c k * (a k * b k)) ^ 2 ≤ (∑ k ∈ s, |c k| * a k ^ 2) * ∑ k ∈ s, |c k| * b k ^ 2 := by
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq s (fun k => √|c k| * |a k|)
-    fun k => √|c k| * |b k|
-  have h2 (k : κ) (x : ℝ) : (√|c k| * |x|) ^ 2 = |c k| * x ^ 2 := by
-    rw [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs]
-  have h3 (k : κ) : √|c k| * |a k| * (√|c k| * |b k|) = |c k * (a k * b k)| := by
-    rw [show √|c k| * |a k| * (√|c k| * |b k|) = (√|c k| * √|c k|) * (|a k| * |b k|) by ring,
-      Real.mul_self_sqrt (abs_nonneg _), abs_mul, abs_mul]
-  simp only [h2, h3] at hcs
-  calc (∑ k ∈ s, c k * (a k * b k)) ^ 2 = |∑ k ∈ s, c k * (a k * b k)| ^ 2 := (sq_abs _).symm
-    _ ≤ (∑ k ∈ s, |c k * (a k * b k)|) ^ 2 :=
-        pow_le_pow_left₀ (abs_nonneg _) (Finset.abs_sum_le_sum_abs _ _) 2
-    _ ≤ _ := hcs
-
-/-- **Second moments from a pointwise chi-square bound.** If `p`, `q` are probability densities
-with `q > 0` and `(p - q)² / q ≤ h` pointwise for an integrable `h`, then `p² / q` is integrable
-and `∫ p² / q ≤ 1 + ∫ h`. -/
-theorem integral_sq_div_le_of_le {Z : Type*} [MeasurableSpace Z] {ρ : Measure Z}
-    {p q h : Z → ℝ} (hp : Integrable p ρ) (hq : Integrable q ρ) (hp1 : ∫ z, p z ∂ρ = 1)
-    (hq1 : ∫ z, q z ∂ρ = 1) (hq0 : ∀ z, 0 < q z) (hh : Integrable h ρ)
-    (hpt : ∀ z, (p z - q z) ^ 2 / q z ≤ h z) :
-    Integrable (fun z => p z ^ 2 / q z) ρ ∧ ∫ z, p z ^ 2 / q z ∂ρ ≤ 1 + ∫ z, h z ∂ρ := by
-  have hB : Integrable (fun z => h z + 2 * p z - q z) ρ := (hh.add (hp.const_mul 2)).sub hq
-  have hle (z : Z) : p z ^ 2 / q z ≤ h z + 2 * p z - q z := by
-    have e : p z ^ 2 / q z = (p z - q z) ^ 2 / q z + 2 * p z - q z := by
-      field_simp [(hq0 z).ne']; ring
-    linarith [hpt z]
-  have hm : AEStronglyMeasurable (fun z => p z ^ 2 / q z) ρ :=
-    ((hp.1.aemeasurable.pow_const 2).div hq.1.aemeasurable).aestronglyMeasurable
-  have hI : Integrable (fun z => p z ^ 2 / q z) ρ := hB.mono' hm (ae_of_all _ fun z => by
-    rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _) (hq0 z).le)]; exact hle z)
-  refine ⟨hI, (integral_mono hI hB hle).trans_eq ?_⟩
-  rw [integral_sub (f := fun z => h z + 2 * p z) (hh.add (hp.const_mul 2)) hq,
-    integral_add hh (hp.const_mul 2), integral_const_mul, hp1, hq1]
-  ring
-
 variable {P P' : U × V → ℝ} {π₀ : U → ℝ} {π₁ : V → ℝ}
 
-/-- A nonnegative joint weight with marginals `π₀` and `π₁` bounds a weighted sum of squares of a
-function of the first view by the `π₀`-sum. -/
+/-- A weighted sum of a function of the first view, against a joint weight with first marginal
+`π₀`, is the `π₀`-weighted sum. -/
 private theorem sum_mul_sq_fst (h₀ : ∀ u, ∑ v, P (u, v) = π₀ u) (α : U → ℝ) :
     ∑ w, P w * α w.1 ^ 2 = ∑ u, π₀ u * α u ^ 2 := by
   rw [Fintype.sum_prod_type]
   exact Finset.sum_congr rfl fun u _ => by rw [← h₀ u, Finset.sum_mul]
 
+/-- The second-view form of `sum_mul_sq_fst`. -/
 private theorem sum_mul_sq_snd (h₁ : ∀ v, ∑ u, P (u, v) = π₁ v) (β : V → ℝ) :
     ∑ w, P w * β w.2 ^ 2 = ∑ v, π₁ v * β v ^ 2 := by
   rw [Fintype.sum_prod_type, Finset.sum_comm]
@@ -169,7 +134,7 @@ theorem sq_jointDensity_sub_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 ≤ P' w)
   have hB0 : 0 ≤ ∑ w, |Δ w| * β w.2 ^ 2 := Finset.sum_nonneg fun w _ => by positivity
   rw [hD]
   calc (∑ w, Δ w * (α w.1 * β w.2)) ^ 2
-      ≤ (∑ w, |Δ w| * α w.1 ^ 2) * ∑ w, |Δ w| * β w.2 ^ 2 := sq_sum_mul_mul_le _ _ _ _
+      ≤ (∑ w, |Δ w| * α w.1 ^ 2) * ∑ w, |Δ w| * β w.2 ^ 2 := Finset.sq_sum_mul_mul_le _ _ _ _
     _ ≤ (2 * weightedVariance π₀ f z.1) * (2 * weightedVariance π₁ g z.2) :=
         mul_le_mul hA hB hB0 (hA0.trans hA)
     _ = 4 * weightedVariance π₀ f z.1 * weightedVariance π₁ g z.2 := by ring

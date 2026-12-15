@@ -140,6 +140,7 @@ theorem State.get_set_self (σ : State) (v : ℕ) (z : ℤ) : (σ.set v z).get v
   rw [State.set, State.get_ofList, getD_setList_self]
 
 /-- Reading any other variable is unchanged by `State.set`. -/
+@[simp]
 theorem State.get_set_ne (σ : State) {v w : ℕ} (h : w ≠ v) (z : ℤ) :
     (σ.set v z).get w = σ.get w := by
   rw [State.set, State.get_ofList, getD_setList_ne _ h, State.get]
@@ -195,7 +196,7 @@ theorem State.set_get_self (σ : State) (v : ℕ) : σ.set v (σ.get v) = σ := 
   intro w
   by_cases h : w = v
   · subst h; simp
-  · simp [State.get_set_ne σ h]
+  · simp [h]
 
 /-- Overwriting the same variable discards the earlier assignment. -/
 @[simp]
@@ -205,22 +206,22 @@ theorem State.set_set_same (σ : State) (v : ℕ) (z₁ z₂ : ℤ) :
   intro w
   by_cases h : w = v
   · subst h; simp
-  · simp [State.get_set_ne _ h]
+  · simp [h]
 
 /-- Initial state storing a single integer input `z` in variable `0` and `0` elsewhere. -/
-@[expose]
+@[expose, simp]
 def State.init (z : ℤ) : State :=
   State.empty.set 0 z
 
 /-- Initial state storing a natural number input `n` in variable `0`. -/
-@[expose]
+@[expose, simp]
 def State.initNat (n : ℕ) : State :=
   State.init (n : ℤ)
 
 /-! ### Operational semantics of IMP -/
 
 /-- Big-step evaluation of arithmetic expressions in state `σ`. -/
-@[expose]
+@[expose, simp]
 def evalAExp (σ : State) : AExp → ℤ
   | .zero => 0
   | .one => 1
@@ -231,7 +232,7 @@ def evalAExp (σ : State) : AExp → ℤ
   | .div e₁ e₂ => evalAExp σ e₁ / evalAExp σ e₂
 
 /-- Big-step evaluation of Boolean expressions in state `σ`. -/
-@[expose]
+@[expose, simp]
 def evalBExp (σ : State) : BExp → Bool
   | .tt => true
   | .ff => false
@@ -264,7 +265,12 @@ inductive EvalStmt : Stmt → State → State → Prop
 
 /-- `Stmt.noop` preserves every state. -/
 theorem evalStmt_noop (σ : State) : EvalStmt Stmt.noop σ σ := by
-  simpa [Stmt.noop, evalAExp] using EvalStmt.assign 0 (.var 0) σ
+  simpa [Stmt.noop] using EvalStmt.assign 0 (.var 0) σ
+
+/-- Assignment evaluates to the updated state whenever the expression evaluates to `z`. -/
+theorem evalStmt_assign_eq {v : ℕ} {e : AExp} {σ : State} {z : ℤ}
+    (h : evalAExp σ e = z) : EvalStmt (.assign v e) σ (σ.set v z) :=
+  h ▸ EvalStmt.assign v e σ
 
 /-- `EvalStmt` is deterministic: each statement and input state determines at most one output
 state. -/
@@ -292,6 +298,26 @@ theorem evalStmt_deterministic {s : Stmt} {σ π₁ π₂ : State}
     cases h₂ with
     | whileFalse hb' => simp [hb] at hb'
     | whileTrue _ h2 h2' => exact ih2 (ih1 h2 ▸ h2')
+
+/-- In a sequential execution `s₁; s₂`, knowing `s₁` reaches `τ` forces `s₂` to run from `τ`. -/
+theorem evalStmt_seq_of_eval {s₁ s₂ : Stmt} {σ τ π : State}
+    (h₁ : EvalStmt s₁ σ τ) (h : EvalStmt (.seq s₁ s₂) σ π) : EvalStmt s₂ τ π := by
+  cases h with
+  | seq h₁' h₂ => exact evalStmt_deterministic h₁' h₁ ▸ h₂
+
+/-- Induction principle specialized to `EvalStmt (.whileDo b s) τ ρ`. -/
+@[elab_as_elim]
+theorem evalStmt_while_ind {b : BExp} {s : Stmt} {motive : State → State → Prop}
+    {τ ρ : State} (h : EvalStmt (.whileDo b s) τ ρ)
+    (hfalse : ∀ {τ}, evalBExp τ b = false → motive τ τ)
+    (htrue : ∀ {τ τ' ρ}, evalBExp τ b = true → EvalStmt s τ τ' →
+      EvalStmt (.whileDo b s) τ' ρ → motive τ' ρ → motive τ ρ) :
+    motive τ ρ := by
+  generalize hw : Stmt.whileDo b s = w at h
+  induction h with
+  | whileFalse hb => cases hw; exact hfalse hb
+  | whileTrue hb hs hr _ ih => cases hw; exact htrue hb hs hr (ih rfl)
+  | _ => cases hw
 
 /-! ### Fuel-bounded total evaluator -/
 
@@ -435,23 +461,12 @@ theorem evalStmt_while_iff_exists_seq {b : BExp} {s : Stmt} {σ π : State} :
         evalBExp π b = false := by
   constructor
   · intro h
-    generalize hw : Stmt.whileDo b s = w at h
-    induction h with
-    | whileFalse hb =>
-      cases hw
-      exact ⟨0, fun _ ↦ _, rfl, rfl, fun i ↦ Fin.elim0 i, hb⟩
-    | whileTrue hb hs _ _ ih2 =>
-      cases hw
-      obtain ⟨k, states, h0, hk, hstep, hfalse⟩ := ih2 rfl
-      refine ⟨k + 1, Fin.cons _ states, rfl, ?_, ?_, hfalse⟩
-      · rw [← Fin.succ_mk, Fin.cons_succ]
-        exact hk
-      · intro i
-        refine Fin.cases ?_ ?_ i
-        · exact ⟨hb, by simpa [h0] using hs⟩
-        · intro j
-          simpa using hstep j
-    | _ => cases hw
+    refine evalStmt_while_ind h
+      (fun hb ↦ ⟨0, fun _ ↦ _, rfl, rfl, fun i ↦ Fin.elim0 i, hb⟩) ?_
+    rintro τ τ' ρ hb hs _ ⟨k, states, h0, hk, hstep, hfalse⟩
+    refine ⟨k + 1, Fin.cons τ states, rfl, by rw [← Fin.succ_mk, Fin.cons_succ]; exact hk, ?_,
+      hfalse⟩
+    exact Fin.cases ⟨hb, by simpa [h0] using hs⟩ (fun j ↦ by simpa using hstep j)
   · rintro ⟨k, states, h0, hk, hstep, hfalse⟩
     induction k generalizing σ with
     | zero =>

@@ -29,7 +29,7 @@ example (c : List Bool) (g : ℕ → List Bool → List Bool → ProbComp Bool) 
     (state ct : List Bool) :
     (({ choose := fun _ _ => do
           let reply ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), c)
-          return ((false, true), reply)
+          return { msg₀ := false, msg₁ := true, state := reply }
         guess := fun n state ct => ProbOracleComp.sample (g n state ct) } :
       CCA2AdversaryOf Bool).guess n state ct).IsQueryBounded 0 :=
   ProbOracleComp.IsQueryBounded.sample _
@@ -39,7 +39,7 @@ example (c : List Bool) (g : ℕ → List Bool → List Bool → ProbComp Bool) 
 example (ct : List Bool) :
     ¬ ((do
       let reply ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), ct)
-      return reply.isEmpty) : WordOracleComp Unit Bool).IsQueryBounded 0 := by
+      return reply.isEmpty) : FunctionOracleComp Unit Bool).IsQueryBounded 0 := by
   intro h
   have := (OracleComp.IsCostBounded.liftBind_iff.mp h).1
   simp at this

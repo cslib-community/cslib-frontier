@@ -67,7 +67,7 @@ private theorem placed_occurrence_routes (pcs : List PositivePlacedClause)
 /-- The occurrence-indexed view has exactly the compiler's actual position and route lists. -/
 theorem positiveFormulaDrawing_drawing (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
     (positiveFormulaDrawing φ d).drawing = positiveDrawing φ d := by
-  refine Prod.ext rfl ?_
+  refine Graph.OrthogonalDrawing.ext rfl ?_
   change ((Cslib.Logic.PL.occurrences (CNF.PositiveExactOneCompile.rawFormula φ)).map fun o =>
     ((positivePlacedClauses φ d).getD o.clause ⟨[], (0, 0), []⟩).routes.getD o.pos []) = _
   rw [← positivePlacedClauses_formula φ d]

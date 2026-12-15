@@ -30,7 +30,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
@@ -61,7 +61,8 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog = s_abs u ∧
     memoryCost prog s ≤
-      38 + 12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+      38 + 12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+        (Dictionary.dom s_abs) u := by
   intro q h_q d prog
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   set b := feistelBucket (bucketBits N) (hValOfSeed U N θ) u.val
@@ -128,7 +129,8 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
       ∃ j < bCount N (compGmAt metaBase U w N s.mem) b,
         res_sb.2 = slotOf N (compGmAt metaBase U w N s.mem) b j) ∧
     memoryCost prog s ≤
-      32 + 12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+      32 + 12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+        (Dictionary.dom s_abs) u := by
   intro q h_q b m d prog res_sb
   have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
@@ -307,7 +309,7 @@ theorem compInsertHit_dict_spec {metaBase itemBase U V w N m_items : ℕ}
     hs_fix'_eq.symm ▸ hcpl_wv⟩
 
 /-- Dictionary-level specification of Phase 2b (miss path: `found ≠ 1`, executed after
-`growZeroCode` extends `s` to `s_grown` with `s_grown.mem = s.mem` and `n + 1 ≤ m_cap`) of split
+`growCode` extends `s` to `s_grown` with `s_grown.mem = s.mem` and `n + 1 ≤ m_cap`) of split
 compacted insertion (`compInsertAppendNewGenProg`). -/
 theorem compInsertMiss_dict_spec {metaBase itemBase U V w N m_cap : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s_fix s s_grown : Memory.State}

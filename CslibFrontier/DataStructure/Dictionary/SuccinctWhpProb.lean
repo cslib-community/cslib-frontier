@@ -25,11 +25,11 @@ import Mathlib.Tactic.Ring
 /-!
 # High-Probability Seed Events and Tail Bounds for the WHP Succinct Dictionary
 
-This module defines the static hash-seed pair `SeedWhp c U n_max = BktSeed × FpSeed` (combining two
-independent universe-reduced salted general-`q` double-tabulation seeds from
-`BitPackedDoubleTabulation`), the concrete per-state and trailing-window deterministic seed
-conditions (`GoodSeedOnState` and `GoodSeedOnWindow`), and proves the per-operation failure
-probability bound:
+This module defines the static hash-seed structure `SeedWhp c U n_max` (combining two
+independent universe-reduced salted general-`q` double-tabulation seeds `bkt : BktSeed` and
+`fp : FpSeed` from `BitPackedDoubleTabulation`), the concrete per-state and trailing-window
+deterministic seed conditions (`GoodSeedOnState` and `GoodSeedOnWindow`), and proves the
+per-operation failure probability bound:
 
 For every exponent `c ≥ 1`, every capacity `whpThreshold c ≤ n_max`, every key universe `n_max ≤ U`,
 and every admissible oblivious operation prefix `ops : List (Dynamic.Op U)`,
@@ -38,8 +38,8 @@ and every admissible oblivious operation prefix `ops : List (Dynamic.Op U)`,
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.BktSeed`, `FpSeed`, `SeedWhp`, `seedLawWhp`:
-  combined static seed type and uniform distribution.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.BktSeed`, `FpSeed`, `SeedWhp`, `SeedWhp.equivProd`,
+  `seedLawWhp`: combined static seed structure, product equivalence, and uniform distribution.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.bktHash`, `fpReducedKey`, `fpHash`:
   pure Feistel-bucket hash, Stage-1 reduced key, and Stage-2 salted fingerprint hash.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.BalancedBuckets`, `GoodSeedOnState`,
@@ -102,9 +102,32 @@ abbrev FpSeed (c U n_max : ℕ) : Type :=
   BitPackedDoubleTabulation.Seed (w0Whp U) (cTabWhp c) (dTabWhp c)
     (bCharWhp n_max) (fpBitsWhp n_max)
 
-/-- Combined static seed pair `(θ_bkt, θ_fp)` sampled once during `initSetup`. -/
-abbrev SeedWhp (c U n_max : ℕ) : Type :=
-  BktSeed c U n_max × FpSeed c U n_max
+/-- Combined static seed structure sampled once during `initSetup`, pairing the Feistel bucket
+hash seed `bkt` with the salted fingerprint and buffer-trie hash seed `fp`. -/
+@[ext]
+structure SeedWhp (c U n_max : ℕ) where
+  /-- Static bucket hash seed (`M_out = bWhp n_max`). -/
+  bkt : BktSeed c U n_max
+  /-- Static fingerprint and buffer-trie hash seed (`M_out = fpBitsWhp n_max`). -/
+  fp : FpSeed c U n_max
+
+/-- Equivalence between `SeedWhp` and the product `BktSeed × FpSeed`. -/
+@[expose] def SeedWhp.equivProd {c U n_max : ℕ} :
+    SeedWhp c U n_max ≃ BktSeed c U n_max × FpSeed c U n_max where
+  toFun θ := (θ.bkt, θ.fp)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance {c U n_max : ℕ} : DecidableEq (SeedWhp c U n_max) := fun a b =>
+  decidable_of_iff (a.bkt = b.bkt ∧ a.fp = b.fp)
+    ⟨fun ⟨hb, hf⟩ => SeedWhp.ext hb hf, fun h => h ▸ ⟨rfl, rfl⟩⟩
+
+instance {c U n_max : ℕ} : Fintype (SeedWhp c U n_max) :=
+  Fintype.ofEquiv _ SeedWhp.equivProd.symm
+
+instance {c U n_max : ℕ} : Nonempty (SeedWhp c U n_max) :=
+  ⟨⟨⟨0, fun _ _ _ => 0, fun _ _ => 0⟩, ⟨0, fun _ _ _ => 0, fun _ _ => 0⟩⟩⟩
 
 /-- Uniform probability distribution over `SeedWhp c U n_max`. -/
 noncomputable abbrev seedLawWhp (c U n_max : ℕ) : PMF (SeedWhp c U n_max) :=
@@ -126,12 +149,12 @@ theorem bktHash_lt (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) :
 /-- Stage-1 reduced key `fpReducedKey c U n_max θ₂ u < 2 ^ rRedWhp c n_max` used for both Stage-2
 salted fingerprint hashing and constant-depth `BufTrie` indexing. -/
 @[expose] def fpReducedKey (c U n_max : ℕ) (θ₂ : FpSeed c U n_max) (u : Fin U) : ℕ :=
-  (multiplyShiftReduced U (w0Whp U) (rRedWhp c n_max) θ₂.1 u).val
+  (multiplyShiftReduced U (w0Whp U) (rRedWhp c n_max) θ₂.alpha u).val
 
 theorem fpReducedKey_lt (c U n_max : ℕ) (θ₂ : FpSeed c U n_max) (u : Fin U) :
     fpReducedKey c U n_max θ₂ u < 2 ^ (cTabWhp c * bCharWhp n_max) := by
   unfold fpReducedKey
-  exact (multiplyShiftReduced _ _ _ θ₂.1 u).isLt.trans_le
+  exact (multiplyShiftReduced _ _ _ θ₂.alpha u).isLt.trans_le
     (Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _))
 
 /-- Salted fingerprint hash `(s, u) ↦ fp < 2 ^ fpBitsWhp n_max` induced by `θ₂`. -/
@@ -295,13 +318,13 @@ self-healing from `fallbackMode` to `fastMode`:
 2. `feistelBucket` satisfies `BalancedBuckets` on `dom s`;
 3. Every bucket `b` of `dom s` admits at least one collision-free salt `< sMaxWhp c n_max`. -/
 @[expose] def GoodSeedOnState (c U n_max : ℕ) (θ : SeedWhp c U n_max) (s : State U) : Prop :=
-  Set.InjOn (fpReducedKey c U n_max θ.2) (Dictionary.dom s : Set (Fin U)) ∧
-  BalancedBuckets U n_max (bktHash c U n_max θ.1) (Dictionary.dom s) ∧
+  Set.InjOn (fpReducedKey c U n_max θ.fp) (Dictionary.dom s : Set (Fin U)) ∧
+  BalancedBuckets U n_max (bktHash c U n_max θ.bkt) (Dictionary.dom s) ∧
   ∀ b : Fin (numBucketsWhp n_max),
     ∃ salt : Fin (sMaxWhp c n_max),
-      Set.InjOn (fpHash c U n_max θ.2 salt)
+      Set.InjOn (fpHash c U n_max θ.fp salt)
         ((Dictionary.dom s).filter (fun u =>
-          feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U))
+          feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) : Set (Fin U))
 
 /-- Trailing-window good-seed event for operation history `ops`:
 1. Stage-1 `fpReducedKey` is injective on `W_keys = dom s_start ∪ opInsKeys suf`;
@@ -316,19 +339,19 @@ self-healing from `fallbackMode` to `fastMode`:
   let suf := windowSuffix U n_max ops
   let W_ins := opInsKeys suf
   let W_keys := Dictionary.dom s_start ∪ W_ins
-  let h1 := bktHash c U n_max θ.1
-  Set.InjOn (fpReducedKey c U n_max θ.2) (W_keys : Set (Fin U)) ∧
+  let h1 := bktHash c U n_max θ.bkt
+  Set.InjOn (fpReducedKey c U n_max θ.fp) (W_keys : Set (Fin U)) ∧
   (∀ s ∈ stateSeq s_start suf, BalancedBuckets U n_max h1 (Dictionary.dom s)) ∧
   BalancedBuckets U n_max h1 W_ins ∧
   (∀ b : Fin (numBucketsWhp n_max),
     ∃ salt : Fin (sMaxWhp c n_max),
-      Set.InjOn (fpHash c U n_max θ.2 salt)
+      Set.InjOn (fpHash c U n_max θ.fp salt)
         (W_keys.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) : Set (Fin U))) ∧
   #(W_ins.filter fun u =>
       ∃ v ∈ W_keys.filter (fun w =>
         feistelBucket (bWhp n_max) h1 w.val = feistelBucket (bWhp n_max) h1 u.val),
         u ≠ v ∧ ∃ salt : Fin (sMaxWhp c n_max),
-          fpHash c U n_max θ.2 salt u = fpHash c U n_max θ.2 salt v) <
+          fpHash c U n_max θ.fp salt u = fpHash c U n_max θ.fp salt v) <
     2 * sMaxWhp c n_max
 
 /-- `GoodSeedOnWindow` implies `GoodSeedOnState` on every state along the trailing window (including
@@ -452,18 +475,15 @@ theorem toOuterMeasure_seed_le_of_goodTop {c U n_max M_out : ℕ}
     (hbot : ∀ α T₁, GoodTop U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
         (bCharWhp n_max) (kIndepWhp c n_max) W α T₁ →
       (PMF.uniformOfFintype (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) M_out)).toOuterMeasure
-        {T₂ | Bad (α, T₁, T₂)} ≤
+        {T₂ | Bad ⟨α, T₁, T₂⟩} ≤
         (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) :
     (PMF.uniformOfFintype _).toOuterMeasure {θ | Bad θ} ≤
       ((16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) +
         ((16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) := by
-  let e := (Equiv.prodAssoc (Fin (2 ^ (w0Whp U - 1)))
-    (DoubleTabTopSeed (cTabWhp c + 1) (dTabWhp c) (bCharWhp n_max))
-    (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) M_out)).symm
-  refine toOuterMeasure_uniformOfFintype_cond_le e
+  refine toOuterMeasure_uniformOfFintype_cond_le Seed.equivTopBot
     (fun p => GoodTop U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
       (bCharWhp n_max) (kIndepWhp c n_max) W p.1 p.2) Bad ?_ fun p hp => hbot p.1 p.2 hp
-  rw [← toOuterMeasure_uniformOfFintype_fst e]
+  rw [← toOuterMeasure_uniformOfFintype_fst (Seed.equivTopBot (M_out := M_out))]
   have hn_pos : 0 < n_max := (whpThreshold_pos c).trans_le hth
   have hq1 : 1 ≤ qTabWhp c := by
     have := le_qTabWhp c
@@ -645,7 +665,7 @@ theorem toOuterMeasure_feistelBucket_dev_bot_le {c U n_max mult a : ℕ}
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (bWhp n_max))).toOuterMeasure
       {T₂ | (a : ℝ) ≤
         |(#(S.filter fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max (α₁, T₁, T₂)) u.val = b.val) : ℝ) -
+            feistelBucket (bWhp n_max) (bktHash c U n_max ⟨α₁, T₁, T₂⟩) u.val = b.val) : ℝ) -
           (#S : ℝ) / (numBucketsWhp n_max : ℝ)|} ≤
       ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
   set r := sMaxWhp c n_max
@@ -690,8 +710,8 @@ theorem toOuterMeasure_feistelBucket_dev_bot_le {c U n_max mult a : ℕ}
     refine ⟨mem_univ _, ?_⟩
     have hsum_T₂ := hsum_H
       (fun q => evalSalted U (w0Whp U) (cTabWhp c * bCharWhp n_max) (cTabWhp c) (dTabWhp c)
-        (bCharWhp n_max) (bWhp n_max) 1 (α₁, T₁, T₂) ((e_in q).1, (e_in q).2.val))
-      (bktHash c U n_max (α₁, T₁, T₂)) fun q => by
+        (bCharWhp n_max) (bWhp n_max) 1 ⟨α₁, T₁, T₂⟩ ((e_in q).1, (e_in q).2.val))
+      (bktHash c U n_max ⟨α₁, T₁, T₂⟩) fun q => by
         unfold bktHash BitPackedDoubleTabulation.evalSaltedZero
         simp [q.val.isLt, e_in, rRedWhp]
     rwa [sum_sub_distrib, hsum_T₂, hsum_exp]
@@ -717,7 +737,7 @@ private theorem toOuterMeasure_not_balancedBucket_single_le {c U n_max : ℕ}
     (b : Fin (numBucketsWhp n_max)) :
     (PMF.uniformOfFintype
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (bWhp n_max))).toOuterMeasure
-      {T₂ | ¬ BalancedBucketAt U n_max (bktHash c U n_max (α₁, T₁, T₂)) S b} ≤
+      {T₂ | ¬ BalancedBucketAt U n_max (bktHash c U n_max ⟨α₁, T₁, T₂⟩) S b} ≤
       ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
   refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans
     (toOuterMeasure_feistelBucket_dev_bot_le hth W_quot hgood S (mult := 1) le_rfl
@@ -725,7 +745,7 @@ private theorem toOuterMeasure_not_balancedBucket_single_le {c U n_max : ℕ}
       (fun u hu => ⟨keyQuotientFin (bWhp n_max) u, hqS u hu, rfl⟩) b
       (by simpa only [one_mul] using scaleWhp_pow10_le_deltaWhp hth))
   set X := #(S.filter fun u =>
-    feistelBucket (bWhp n_max) (bktHash c U n_max (α₁, T₁, T₂)) u.val = b.val)
+    feistelBucket (bWhp n_max) (bktHash c U n_max ⟨α₁, T₁, T₂⟩) u.val = b.val)
   have hM : (0 : ℝ) < numBucketsWhp n_max := Nat.cast_pos.mpr (Nat.two_pow_pos _)
   have he : (numBucketsWhp n_max : ℝ) * (#S / numBucketsWhp n_max) = #S :=
     mul_div_cancel₀ _ hM.ne'
@@ -750,7 +770,7 @@ private theorem toOuterMeasure_not_balancedBuckets_bot_le {c U n_max : ℕ}
     (hqS : ∀ u ∈ S, keyQuotientFin (bWhp n_max) u ∈ W_quot) :
     (PMF.uniformOfFintype
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (bWhp n_max))).toOuterMeasure
-      {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max (α₁, T₁, T₂)) S} ≤
+      {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max ⟨α₁, T₁, T₂⟩) S} ≤
       ((numBucketsWhp n_max : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
   refine (MeasureTheory.measure_mono fun T₂ hT₂ => Set.mem_iUnion.mpr (not_forall.mp hT₂)).trans <|
     (MeasureTheory.measure_iUnion_fintype_le _ _).trans <|
@@ -773,7 +793,7 @@ theorem toOuterMeasure_not_salt_inj_bucket_bot_le {c U n_max : ℕ}
     (PMF.uniformOfFintype
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))).toOuterMeasure
       {T₂ | ¬ ∃ salt : Fin (sMaxWhp c n_max),
-        Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) salt)
+        Set.InjOn (fpHash c U n_max ⟨α₂, T₁, T₂⟩ salt)
           (S.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :
             Set (Fin U))} ≤
       ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
@@ -783,7 +803,7 @@ theorem toOuterMeasure_not_salt_inj_bucket_bot_le {c U n_max : ℕ}
       (fun (T₂ : DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))
         (p : Fin (sMaxWhp c n_max) × W_all) =>
         evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-          (bCharWhp n_max) (fpBitsWhp n_max) (sMaxWhp c n_max) (α₂, T₁, T₂) (p.1, p.2.val)) :=
+          (bCharWhp n_max) (fpBitsWhp n_max) (sMaxWhp c n_max) ⟨α₂, T₁, T₂⟩ (p.1, p.2.val)) :=
     isKWiseIndependentHash_evalSalted_of_goodTop (sMaxWhp_le_pow_bChar hth)
       (Nat.min_le_right _ _) hgood
   let S_b : Finset W_all :=
@@ -805,7 +825,7 @@ theorem toOuterMeasure_not_salt_inj_bucket_bot_le {c U n_max : ℕ}
     (ofReal_div_pow_le_inv_two_pow (Nat.two_pow_pos _) hAB)
   simp only [mem_coe, mem_filter, mem_univ, true_and]
   intro s
-  have hns : ¬ Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) s) _ := fun h => hT₂ ⟨s, h⟩
+  have hns : ¬ Set.InjOn (fpHash c U n_max ⟨α₂, T₁, T₂⟩ s) _ := fun h => hT₂ ⟨s, h⟩
   simp only [Set.InjOn, not_forall, mem_coe, mem_filter] at hns
   obtain ⟨u₁, ⟨hu₁, hb₁⟩, u₂, ⟨hu₂, hb₂⟩, hfp, hne⟩ := hns
   exact ⟨⟨u₁, hS_sub hu₁⟩, mem_filter.mpr ⟨mem_univ _, hu₁, hb₁⟩,
@@ -827,7 +847,7 @@ private theorem toOuterMeasure_not_salt_inj_bot_le {c U n_max : ℕ}
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))).toOuterMeasure
       {T₂ | ¬ ∀ b : Fin (numBucketsWhp n_max),
         ∃ salt : Fin (sMaxWhp c n_max),
-          Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) salt)
+          Set.InjOn (fpHash c U n_max ⟨α₂, T₁, T₂⟩ salt)
             (W_keys.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :
               Set (Fin U))} ≤
       (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
@@ -862,8 +882,8 @@ theorem toOuterMeasure_salt_coll_count_single_bot_le {c U n_max : ℕ}
           ∃ v ∈ W_union.filter (fun w =>
             feistelBucket (bWhp n_max) h1 w.val = feistelBucket (bWhp n_max) h1 u.val),
             u ≠ v ∧ ∃ salt : Fin (sMaxWhp c n_max),
-              fpHash c U n_max (α₂, T₁, T₂) salt u =
-                fpHash c U n_max (α₂, T₁, T₂) salt v)} ≤
+              fpHash c U n_max ⟨α₂, T₁, T₂⟩ salt u =
+                fpHash c U n_max ⟨α₂, T₁, T₂⟩ salt v)} ≤
       ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
   classical
   set L := slabScale n_max
@@ -871,7 +891,7 @@ theorem toOuterMeasure_salt_coll_count_single_bot_le {c U n_max : ℕ}
       (fun (T₂ : DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))
         (p : Fin (sMaxWhp c n_max) × W_all) =>
         evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-          (bCharWhp n_max) (fpBitsWhp n_max) (sMaxWhp c n_max) (α₂, T₁, T₂) (p.1, p.2.val)) :=
+          (bCharWhp n_max) (fpBitsWhp n_max) (sMaxWhp c n_max) ⟨α₂, T₁, T₂⟩ (p.1, p.2.val)) :=
     isKWiseIndependentHash_evalSalted_of_goodTop (sMaxWhp_le_pow_bChar hth)
       (Nat.min_le_right _ _) hgood
   let Q_set : Finset W_all := univ.filter fun u : W_all => u.val ∈ W_ins
@@ -981,7 +1001,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
     refine toOuterMeasure_seed_le_of_goodTop hth (W := W_quot)
       ((card_image_le.trans hW_keys_2n).trans (by omega)) (fun θ₁ => ¬ G₁ θ₁) fun α T₁ hp => ?_
     calc _ ≤ ∑ S ∈ Ss, (PMF.uniformOfFintype _).toOuterMeasure
-          {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max (α, T₁, T₂)) S} :=
+          {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max ⟨α, T₁, T₂⟩) S} :=
           (MeasureTheory.measure_mono fun T₂ hT₂ => by
             obtain ⟨S, hS, h⟩ := not_forall₂.mp hT₂
             exact Set.mem_biUnion hS h).trans (MeasureTheory.measure_biUnion_finset_le Ss _)
@@ -996,7 +1016,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
   -- Stage 2: given stage 1, the fingerprint seed has collision-free salts and few colliders.
   have hfp_cond : ∀ θ₁ : BktSeed c U n_max, G₁ θ₁ →
       (PMF.uniformOfFintype (FpSeed c U n_max)).toOuterMeasure
-        {θ₂ | ¬ GoodSeedOnWindow c U n_max ops (θ₁, θ₂)} ≤ (ε + ε) + (ε + ε) := by
+        {θ₂ | ¬ GoodSeedOnWindow c U n_max ops ⟨θ₁, θ₂⟩} ≤ (ε + ε) + (ε + ε) := by
     intro θ₁ hG₁
     have hbal_seq : ∀ s ∈ stateSeq s_start suf,
         BalancedBuckets U n_max (bktHash c U n_max θ₁) (Dictionary.dom s) :=
@@ -1005,7 +1025,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
     have hbkt_6L12 := card_union_bucket_le_of_balanced hth hdom_start hW_ins_n
       (hbal_seq _ (self_mem_stateSeq _ _)) hbal_ins
     refine toOuterMeasure_seed_le_of_goodTop hth (hW_keys_2n.trans (by omega))
-      (fun θ₂ => ¬ GoodSeedOnWindow c U n_max ops (θ₁, θ₂)) fun α T₁ hp => ?_
+      (fun θ₂ => ¬ GoodSeedOnWindow c U n_max ops ⟨θ₁, θ₂⟩) fun α T₁ hp => ?_
     refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans <|
       (MeasureTheory.measure_union_le _ _).trans <| add_le_add
         (toOuterMeasure_not_salt_inj_bot_le hth _ W_keys hbkt_6L12 hp)
@@ -1017,7 +1037,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
     by_contra h
     simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le, not_not] at h
     exact hT₂ ⟨fun u₁ hu₁ u₂ hu₂ heq => hp.1 hu₁ hu₂ (Fin.ext heq), hbal_seq, hbal_ins, h.1, h.2⟩
-  refine (toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _) G₁
+  refine (toOuterMeasure_uniformOfFintype_cond_le SeedWhp.equivProd G₁
     (fun θ => ¬ GoodSeedOnWindow c U n_max ops θ) hbkt_bad hfp_cond).trans ?_
   rw [show ∀ x : ℝ≥0∞, x + x + (x + x) + (x + x + (x + x)) = 8 * x from fun x => by ring, hε,
     ← mul_assoc]

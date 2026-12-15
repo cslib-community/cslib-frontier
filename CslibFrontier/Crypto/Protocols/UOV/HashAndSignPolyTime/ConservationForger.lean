@@ -40,7 +40,7 @@ open scoped ENNReal NNReal
 channel `false` submits encoded `Conservation.Request`s, channel `true` submits direct random-oracle
 word queries, and the adversary outputs the target context word. -/
 abbrev WordROMExtractedAdversary : Type :=
-  ℕ → List Bool → WordOracleComp Bool (List Bool)
+  ℕ → List Bool → FunctionOracleComp Bool (List Bool)
 
 /-- Lift a `WordROMExtractedAdversary` at security parameter `n` and commitment key `ck` to a
 typed `ROMExtractedAdversary` over `List Bool` tokens and `List Bool` RO queries with digest type
@@ -218,8 +218,8 @@ private theorem isOraclePPTOn_requestCases {Caller β Operation : Type} [Decidab
     {encIn : Caller ↪ List Bool} {encOut : β ↪ List Bool}
     {req : Caller → WordConservationRequest}
     (hreq : ComputableInPolyTime req encIn AnonymousToken.Conservation.encWordRequest)
-    {onIssue : Caller → WordIssueReq → WordOracleComp Operation β}
-    {onSpend : Caller → WordSpendReq → WordOracleComp Operation β}
+    {onIssue : Caller → WordIssueReq → FunctionOracleComp Operation β}
+    {onSpend : Caller → WordSpendReq → FunctionOracleComp Operation β}
     (hIssue : IsOraclePPTOn (encProd encIn AnonymousToken.Conservation.encIssueRequest)
       encOut (fun p => onIssue p.1 p.2))
     (hSpend : IsOraclePPTOn (encProd encIn AnonymousToken.Conservation.encSpendRequest)
@@ -234,7 +234,7 @@ private theorem isOraclePPTOn_requestCases {Caller β Operation : Type} [Decidab
   exact (IsOraclePPTOn.sumElim hsum hIssue hSpend).of_eq fun a => by cases req a <;> rfl
 
 /-- Stateful word-level handler for `romTargetForgerWord`: answers issuer requests (`false`) and
-direct RO queries (`true`) using `WordOracleComp Bool` (`false` for signing `(c, x)` via
+direct RO queries (`true`) using `FunctionOracleComp Bool` (`false` for signing `(c, x)` via
 `Conservation.wordTag`, `true` for ROM queries), bounding oracle outputs with `sigBound` and
 `digestBound`. -/
 @[expose] def romTargetForgerHandlerWord (sigBound : ℕ → ℕ → ℕ) (digestBound : ℕ → ℕ)
@@ -243,7 +243,7 @@ direct RO queries (`true`) using `WordOracleComp Bool` (`false` for signing `(c,
     (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
     (caller : ℕ × List Bool × List Bool) (req : Bool × List Bool)
     (accepted : List WordConservationRequest) :
-    WordOracleComp Bool (List Bool × List WordConservationRequest) :=
+    FunctionOracleComp Bool (List Bool × List WordConservationRequest) :=
   let (n, pk, ck) := caller
   let (isHash, reqWord) := req
   if isHash then do
@@ -289,7 +289,7 @@ direct RO queries (`true`) using `WordOracleComp Bool` (`false` for signing `(c,
     (verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool)
     (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
     (A : WordROMExtractedAdversary) (n : ℕ) (keys : List Bool × List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) :=
+    FunctionOracleComp Bool (List Bool × List Bool) :=
   let (pk, ck) := keys
   do
     let (_, accepted) ← (OracleComp.interpret
@@ -312,7 +312,7 @@ direct RO queries (`true`) using `WordOracleComp Bool` (`false` for signing `(c,
     (verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool)
     (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
     (A : WordROMExtractedAdversary) (n : ℕ) (pk : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let ck ← ProbOracleComp.sample (BitString.sampleList n)
   romTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A n (pk, ck)
 

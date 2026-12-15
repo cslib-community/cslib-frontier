@@ -9,18 +9,13 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContraction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DirectContraction
-import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 
 /-!
 # The native machine of the fast contraction algorithm
@@ -56,7 +51,8 @@ clock matters only for the running time.
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.FastContraction.encCall`, `encFrame`, `encValue`: the encodings.
+* `Cslib.Circuits.Frontier.FastContraction.encParams`, `encCall`, `encFrame`, `encValue`: the
+  encodings.
 * `Cslib.Circuits.Frontier.FastContraction.leafCertificate`: direct summation at the leaves.
 * `Cslib.Circuits.Frontier.FastContraction.modulus`, `rootNet`, `root`, `fuel`: the root call and
   the clock.
@@ -97,18 +93,21 @@ variable {T : Type}
 /-- The encoding of the parameters of a call: the scale, the depth, the edge bound and the
 precision in unary, the coefficients of the modulus in binary and the number of rows in
 binary. -/
-abbrev encParams : Params ↪ List Bool :=
-  encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
-    (encProd (encList encNat) encNat))))
+enc_structure encParams : Params where
+  scale : encUnary, depth : encUnary, bound : encUnary, prec : encUnary,
+  fl : (encList encNat), rows : encNat
 
 /-- The encoding of a call: its parameters and its network, with the root descriptors encoded by
 `encT`. -/
-abbrev encCall (encT : T ↪ List Bool) : Call T ↪ List Bool :=
-  encProd encParams (DescribedNetwork.encDescribed (VertexDesc.enc encT))
+enc_structure encCall (encT : T ↪ List Bool) : Call T where
+  params : encParams, net : (DescribedNetwork.encDescribed (VertexDesc.enc encT))
 
-/-- The encoding of a frame: the cursor state and the accumulator, in binary. -/
-abbrev encFrame : Frame ↪ List Bool :=
-  encProd (encSilentOption ChildCursor.encState) (ChildCursor.encAcc (encList encNat))
+/-- The encoding of a frame: the optional cursor state framed via
+`encSilentOption ChildCursor.encState` (with `node`, `point`, and `group` in unary and `exps` in
+binary) paired with the accumulator's binary coefficient lists
+(`ChildCursor.encAcc (encList encNat)`). -/
+enc_structure encFrame : Frame where
+  cursor : (encSilentOption ChildCursor.encState), acc : (ChildCursor.encAcc (encList encNat))
 
 /-- The encoding of a tagged value: the depth in unary and the coefficient list in binary. -/
 abbrev encValue : ℕ × List ℕ ↪ List Bool := encProd encUnary (encList encNat)
@@ -118,14 +117,14 @@ abbrev encValue : ℕ × List ℕ ↪ List Bool := encProd encUnary (encList enc
 variable (encT : T ↪ List Bool)
 
 /-- The depth of a call is polynomial-time. -/
-theorem depth_polyTime : ComputableInPolyTime (Call.depth (T := T)) (encCall encT) encUnary := by
-  unfold Call.depth; fun_prop
+theorem depth_polyTime : ComputableInPolyTime (Call.depth (T := T)) (encCall encT) encUnary :=
+  encParams_depth_polyTime (encCall_params_polyTime encT .id')
 
 /-- The input of direct summation at a call, `((p, fl), D)`, is polynomial-time. -/
 theorem leafInput_polyTime :
     ComputableInPolyTime (fun x : Call T => ((x.prec, x.fl), x.net)) (encCall encT)
       (DescribedNetwork.encInput (encProd encUnary (encList encNat)) (VertexDesc.enc encT)) := by
-  unfold Call.prec Call.fl Call.net; fun_prop
+  fun_prop
 
 section Leaf
 
@@ -206,7 +205,7 @@ theorem monicOf_modulus (m : ℕ) :
       (fun h => absurd (Finset.mem_range.mpr (by omega)) h)
       (fun h => absurd (Finset.mem_range.mpr (by omega)) h)]
     simp [add_comm]
-  rw [monicOf, length_modulus, hsum, add_assoc]
+  rw [monicOf_eq_sum, length_modulus, hsum, add_assoc]
 
 /-- **The modulus is irreducible modulo `2`**: its reduction is `Cslib.trinomial t`. -/
 theorem irreducible_modulus (m : ℕ) :
@@ -220,19 +219,21 @@ tables. -/
 @[expose] def rootNet (G : DescribedNetwork T) : DescribedNetwork (VertexDesc T) :=
   ⟨G.numEdges, G.vertices.map fun v => (v.1, .inl v.2)⟩
 
-/-- **The root call** of a capped input `(p, r, G)`: scale `m`, depth `0`, edge bound `m + 1`,
-precision `p`, the modulus and the tables of `G`. -/
-@[expose] def root (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : Call (List ℕ) :=
-  let (p, r, G) := q
-  ((G.numEdges, 0, G.numEdges + 1, p, modulus G.numEdges, r), rootNet G)
+/-- **The root call** of a capped input `q : ExplicitTensorNetwork.ContractionInput`: scale `m`,
+depth `0`, edge bound `m + 1`, precision `q.precision`, the modulus and the tables of
+`q.network`. -/
+@[expose] def root (q : ExplicitTensorNetwork.ContractionInput) : Call (List ℕ) :=
+  ⟨⟨q.network.numEdges, 0, q.network.numEdges + 1, q.precision, modulus q.network.numEdges, q.rows⟩,
+    rootNet q.network⟩
 
 /-- The constant of the clock. -/
 @[expose] def fuelConst : ℕ := 2 ^ 22
 
-/-- **The clock** of a capped input `(p, r, G)`: `2 ^ (K₀ (m + p) / √⌊log₂ (m + p)⌋)`. -/
-@[expose] def fuel (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ :=
-  let (p, _, G) := q
-  2 ^ (fuelConst * (G.numEdges + p) / Nat.sqrt (Nat.log 2 (G.numEdges + p)))
+/-- **The clock** of a capped input `q : ExplicitTensorNetwork.ContractionInput`:
+`2 ^ (K₀ (m + p) / √⌊log₂ (m + p)⌋)`. -/
+@[expose] def fuel (q : ExplicitTensorNetwork.ContractionInput) : ℕ :=
+  2 ^ (fuelConst * (q.network.numEdges + q.precision) /
+    Nat.sqrt (Nat.log 2 (q.network.numEdges + q.precision)))
 
 /-- **The root computes the contraction of `G`**: in `A_p`, the contraction of the tables read as
 constants is the image of the contraction of `G`. -/
@@ -303,13 +304,6 @@ theorem modulus_polyTime : ComputableInPolyTime modulus encUnary (encList encNat
   exact ComputableInPolyTime.mapWithInput
     (f := fun m i => if i = 0 ∨ i = 3 ^ modulusExp m then 1 else 0) hrange hbody
 
-/-- The network of a capped input. -/
-private theorem network_polyTime :
-    ComputableInPolyTime (fun q : ℕ × ℕ × ExplicitTensorNetwork ℕ => q.2.2)
-      ExplicitTensorNetwork.encContractionInput ExplicitTensorNetwork.encExplicitNetwork :=
-  (ComputableInPolyTime.snd encNat ExplicitTensorNetwork.encExplicitNetwork).comp
-    (ComputableInPolyTime.snd encUnary (encProd encNat ExplicitTensorNetwork.encExplicitNetwork))
-
 /-- **The root descriptors as vertex descriptors are polynomial-time.** -/
 theorem rootNet_polyTime :
     ComputableInPolyTime rootNet (DescribedNetwork.encDescribed encT)
@@ -333,75 +327,66 @@ theorem rootNet_polyTime :
 /-- **The root call is polynomial-time**, from a capped input. -/
 theorem root_polyTime : ComputableInPolyTime root ExplicitTensorNetwork.encContractionInput
     (encCall (encList encNat)) := by
-  let encRest := encProd encNat ExplicitTensorNetwork.encExplicitNetwork
-  have hp := ComputableInPolyTime.fst encUnary encRest
-  have hr := (ComputableInPolyTime.snd encUnary encRest).fst'
-  exact (ExplicitTensorNetwork.numEdges_polyTime.prod ((ComputableInPolyTime.const 0).prod
-    ((ComputableInPolyTime.unary_add' ExplicitTensorNetwork.numEdges_polyTime
-        (ComputableInPolyTime.const 1)).prod
-      (hp.prod ((modulus_polyTime.comp ExplicitTensorNetwork.numEdges_polyTime).prod hr))))).prod
-    ((rootNet_polyTime (encList encNat)).comp network_polyTime)
+  open ExplicitTensorNetwork in
+  have _ := numEdges_polyTime
+  have _ := modulus_polyTime
+  have _ := rootNet_polyTime (encList encNat)
+  unfold root
+  fun_prop
 
 /-- **The clock is polynomial-time**, from a capped input. -/
 theorem fuel_polyTime : ComputableInPolyTime fuel ExplicitTensorNetwork.encContractionInput
     encNat :=
   (ComputableInPolyTime.unary_two_pow_div_sqrt_log_two fuelConst).comp
     (ComputableInPolyTime.unary_add' ExplicitTensorNetwork.numEdges_polyTime
-      (ComputableInPolyTime.fst encUnary (encProd encNat
-        ExplicitTensorNetwork.encExplicitNetwork)))
+      (ExplicitTensorNetwork.encContractionInput_precision_polyTime .id'))
 
 /-! ### The result -/
 
 variable (mk : Call (List ℕ) → State → ℕ × DescribedNetwork (VertexDesc (List ℕ)))
 
-/-- **The result of the machine** on an input `(P, r, G)`: with the capped precision `p`, the
-constant coordinate of a returned root value modulo `2 ^ p` if the run returns a value tagged
-`0`, and direct summation otherwise. -/
-@[expose] noncomputable def fastValue (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ :=
-  let (P, _, G) := q
+/-- **The result of the machine** on an input `q : ExplicitTensorNetwork.ContractionInput`: with
+the capped precision `p`, the constant coordinate of a returned root value modulo `2 ^ p` if the
+run returns a value tagged `0`, and direct summation otherwise. -/
+@[expose] noncomputable def fastValue (q : ExplicitTensorNetwork.ContractionInput) : ℕ :=
   ((scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision q)).elim
-    (G.contraction % 2 ^ P)
+    (q.network.contraction % 2 ^ q.precision)
     fun (depth, coeffs) =>
-      if depth = 0 then coeffs.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q).1
-      else G.contraction % 2 ^ P
+      if depth = 0 then coeffs.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q).precision
+      else q.network.contraction % 2 ^ q.precision
 
 /-- **The machine is correct on well-formed inputs**, whether or not the clock `fuel` suffices. If
 the step of an active call is correct and well-formedness passes to the children, then on every
-input whose root is well-formed the result is the contraction modulo `2 ^ P`. -/
+input whose root is well-formed the result is the contraction modulo `2 ^ q.precision`. -/
 theorem fastValue_eq {WF : Call (List ℕ) → Prop} (hstep : StepCorrect tableEntry mk WF)
     (hwf : WFChildren mk WF)
-    (q : ℕ × ℕ × ExplicitTensorNetwork ℕ)
+    (q : ExplicitTensorNetwork.ContractionInput)
     (hroot : WF (root (ExplicitTensorNetwork.capPrecision q))) :
-    fastValue mk q = let (P, _, G) := q; G.contraction % 2 ^ P := by
+    fastValue mk q = q.network.contraction % 2 ^ q.precision := by
   rcases q with ⟨P, r, G⟩
   unfold fastValue
   rcases hrun :
-      (scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision (P, r, G)) with
+      (scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision ⟨P, r, G⟩) with
     _ | ⟨t, y⟩
   · rfl
   · simp only [Option.elim_some]
     split_ifs with ht
     · subst ht
       have hy := eq_value_of_run tableEntry mk (fuel := fuel) (root := root) rfl hrun
-      have hval : val (ExplicitTensorNetwork.capPrecision (P, r, G)).1
-          (modulus (ExplicitTensorNetwork.capPrecision (P, r, G)).2.2.numEdges) y =
-          (rootNet (ExplicitTensorNetwork.capPrecision (P, r, G)).2.2).contraction fun t bs =>
-            val (ExplicitTensorNetwork.capPrecision (P, r, G)).1
-              (modulus (ExplicitTensorNetwork.capPrecision (P, r, G)).2.2.numEdges)
+      have hval : val (ExplicitTensorNetwork.capPrecision ⟨P, r, G⟩).precision
+          (modulus (ExplicitTensorNetwork.capPrecision ⟨P, r, G⟩).network.numEdges) y =
+          (rootNet (ExplicitTensorNetwork.capPrecision ⟨P, r, G⟩).network).contraction fun t bs =>
+            val (ExplicitTensorNetwork.capPrecision ⟨P, r, G⟩).precision
+              (modulus (ExplicitTensorNetwork.capPrecision ⟨P, r, G⟩).network.numEdges)
               (VertexDesc.entry tableEntry t bs) :=
         hy ▸ val_value tableEntry mk hstep hwf
-          (root (ExplicitTensorNetwork.capPrecision (P, r, G))) hroot
+          (root (ExplicitTensorNetwork.capPrecision ⟨P, r, G⟩)) hroot
       rw [val_rootNet] at hval
       rw [getD_mod_of_val_eq (modulus_ne_nil _) hval]
       exact ExplicitTensorNetwork.contraction_mod_two_pow_min P G
     · rfl
 
 /-! ### The machine -/
-
-/-- The encoding of an input `(P, r, G)`: the precision and the number of rows in binary, and the
-network. -/
-abbrev encInput : ℕ × ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)
 
 variable {mk}
 
@@ -418,27 +403,24 @@ components of the scheme. -/
 
 /-- The constant coordinate of a value modulo `2 ^ p`, for the capped precision `p`. -/
 theorem decode_polyTime :
-    ComputableInPolyTime (fun q : (ℕ × ℕ × ExplicitTensorNetwork ℕ) × (ℕ × List ℕ) =>
-      q.2.2.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q.1).1)
-      (encProd encInput encValue) encNat := by
-  have hcap := ExplicitTensorNetwork.capPrecision_polyTime.comp
-    (ComputableInPolyTime.fst encInput encValue)
-  exact GaloisRingArith.computableInPolyTime_mod_two_pow
-    (ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) 0)
-    hcap.fst'
+    ComputableInPolyTime (fun q : ExplicitTensorNetwork.ContractionInput × (ℕ × List ℕ) =>
+      q.2.2.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q.1).precision)
+      (encProd ExplicitTensorNetwork.encBinaryInput encValue) encNat := by
+  open ExplicitTensorNetwork in
+  have _ := capPrecision_polyTime
+  fun_prop
 
 /-- Whether a value is tagged `0`. -/
 theorem tag_polyTime :
-    ComputableInPolyTime (fun q : (ℕ × ℕ × ExplicitTensorNetwork ℕ) × (ℕ × List ℕ) =>
-      decide (q.2.1 = 0)) (encProd encInput encValue) encBool :=
-  ComputableInPolyTime.decide_eq' ((ComputableInPolyTime.fst encUnary (encList encNat)).comp
-    (ComputableInPolyTime.snd encInput encValue)) (ComputableInPolyTime.const 0)
+    ComputableInPolyTime (fun q : ExplicitTensorNetwork.ContractionInput × (ℕ × List ℕ) =>
+      decide (q.2.1 = 0)) (encProd ExplicitTensorNetwork.encBinaryInput encValue) encBool := by
+  fun_prop
 
 /-- **The fast machine**: cap the precision and run the recursion; on a value tagged `0`, read
 off its constant coordinate, and otherwise sum directly. It computes `fastValue`. -/
 @[expose] noncomputable def fastCertificate
     (hpoly : (scheme tableEntry mk).PolyTime (encCall (encList encNat)) encFrame encValue) :
-    NativeCertificate (fastValue mk) encInput encNat :=
+    NativeCertificate (fastValue mk) ExplicitTensorNetwork.encBinaryInput encNat :=
   (NativeCertificate.option
     ((runCertificate hpoly).comp
       (NativeCertificate.ofPolyTime ExplicitTensorNetwork.capPrecision_polyTime))
@@ -446,7 +428,8 @@ off its constant coordinate, and otherwise sum directly. It computes `fastValue`
     (NativeCertificate.branch (NativeCertificate.ofPolyTime tag_polyTime)
       (NativeCertificate.ofPolyTime decode_polyTime)
       (ExplicitTensorNetwork.directContractionBinaryCertificate.comp
-        (NativeCertificate.ofPolyTime (ComputableInPolyTime.fst encInput encValue))))).congr
+        (NativeCertificate.ofPolyTime
+          (ComputableInPolyTime.fst ExplicitTensorNetwork.encBinaryInput encValue))))).congr
     fun q => by
       simp only [fastValue, Function.comp_apply]
       cases (scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision q) with
@@ -457,35 +440,37 @@ off its constant coordinate, and otherwise sum directly. It computes `fastValue`
 direct summation. -/
 theorem fastCertificate_time
     (hpoly : (scheme tableEntry mk).PolyTime (encCall (encList encNat)) encFrame encValue)
-    (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) :
+    (q : ExplicitTensorNetwork.ContractionInput) :
     (fastCertificate hpoly).time q =
       2 * ((NativeCertificate.ofPolyTime ExplicitTensorNetwork.capPrecision_polyTime).time q +
         (runCertificate hpoly).time (ExplicitTensorNetwork.capPrecision q)) +
-      (encInput q).length +
+      (ExplicitTensorNetwork.encBinaryInput q).length +
       ((scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision q)).elim
         (ExplicitTensorNetwork.directContractionBinaryCertificate.time q) fun v =>
           (NativeCertificate.ofPolyTime tag_polyTime).time (q, v) +
             if decide (v.1 = 0) = true then
               (NativeCertificate.ofPolyTime decode_polyTime).time (q, v)
             else (NativeCertificate.ofPolyTime
-                (ComputableInPolyTime.fst encInput encValue)).time (q, v) +
+                (ComputableInPolyTime.fst ExplicitTensorNetwork.encBinaryInput encValue)).time
+                  (q, v) +
               ExplicitTensorNetwork.directContractionBinaryCertificate.time q := rfl
 
 /-- The space of the fast machine, unfolded. -/
 theorem fastCertificate_space
     (hpoly : (scheme tableEntry mk).PolyTime (encCall (encList encNat)) encFrame encValue)
-    (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) :
+    (q : ExplicitTensorNetwork.ContractionInput) :
     (fastCertificate hpoly).space q =
       2 * ((NativeCertificate.ofPolyTime ExplicitTensorNetwork.capPrecision_polyTime).space q +
         (runCertificate hpoly).space (ExplicitTensorNetwork.capPrecision q)) +
-      (encInput q).length +
+      (ExplicitTensorNetwork.encBinaryInput q).length +
       ((scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision q)).elim
         (ExplicitTensorNetwork.directContractionBinaryCertificate.space q) fun v =>
           (NativeCertificate.ofPolyTime tag_polyTime).space (q, v) +
             if decide (v.1 = 0) = true then
               (NativeCertificate.ofPolyTime decode_polyTime).space (q, v)
             else (NativeCertificate.ofPolyTime
-                (ComputableInPolyTime.fst encInput encValue)).space (q, v) +
+                (ComputableInPolyTime.fst ExplicitTensorNetwork.encBinaryInput encValue)).space
+                  (q, v) +
               ExplicitTensorNetwork.directContractionBinaryCertificate.space q := rfl
 
 end Cslib.Circuits.Frontier.FastContraction

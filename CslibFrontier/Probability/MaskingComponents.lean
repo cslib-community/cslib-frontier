@@ -8,14 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.MaskingJoint
 public import CslibFrontier.Probability.ShiftMixture
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
-import CslibFrontier.Probability.MaskingChiSquare
-import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import Mathlib.Tactic.FinCases
 public import Mathlib.MeasureTheory.Constructions.Pi
+import CslibFrontier.Foundations.Algebra.BigOperators.SignedCauchySchwarz
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
+import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
+import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
+import CslibFrontier.Probability.Divergence.ChiSquareDensity
 import Mathlib.Algebra.Order.Chebyshev
+import Mathlib.Analysis.Convex.SpecificFunctions.Basic
+import Mathlib.Tactic.FinCases
 
 /-!
 # Leakage components whose views have secret-independent marginals
@@ -60,6 +64,7 @@ split costs a factor `m` in each component's signal-to-noise ratio.
 * `Cslib.Probability.compDensity`: the leakage density of components with a joint view law.
 * `Cslib.Probability.compMean`: a component's mean density over its view law.
 * `Cslib.Probability.pairsUp`: the subsets of at least two components.
+* `Cslib.Probability.componentCost`: the per-trace cost of Gaussian components.
 
 ## Main results
 
@@ -102,7 +107,7 @@ variable {P P' : (∀ i, U i) → ℝ} {π : ∀ i, U i → ℝ}
 private theorem sq_sum_sub_mul_le {κ : Type*} [Fintype κ] {P P' : κ → ℝ} (hP : ∀ w, 0 ≤ P w)
     (hP' : ∀ w, 0 ≤ P' w) (h1 : ∑ w, P w = 1) (h1' : ∑ w, P' w = 1) (a : κ → ℝ) :
     (∑ w, (P w - P' w) * a w) ^ 2 ≤ 2 * ∑ w, (P w + P' w) * a w ^ 2 := by
-  have hcs := sq_sum_mul_mul_le univ (fun w => P w - P' w) (fun _ => 1) a
+  have hcs := Finset.sq_sum_mul_mul_le univ (fun w => P w - P' w) (fun _ => 1) a
   simp only [one_mul, one_pow, mul_one] at hcs
   have habs (w : κ) : |P w - P' w| ≤ P w + P' w := by
     rw [abs_le]; constructor <;> linarith [hP w, hP' w]
@@ -193,6 +198,8 @@ theorem integrable_compDensity (hf : ∀ i u, Integrable (f i u) (ρ i)) :
   integrable_finsetSum _ fun w _ =>
     (Integrable.fintype_prod_dep (f := fun i => f i (w i)) fun i => hf i (w i)).const_mul _
 
+/-- The component density has integral `1` when the component densities do and the view law has
+total mass `1`. -/
 theorem integral_compDensity (hf : ∀ i u, Integrable (f i u) (ρ i))
     (hf1 : ∀ i u, ∫ x, f i u x ∂ρ i = 1) (h1 : ∑ w, P w = 1) :
     ∫ y, compDensity P f y ∂Measure.pi ρ = 1 := by
@@ -243,62 +250,59 @@ theorem integral_sq_div_compDensity_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 �
     Integrable (fun y => compDensity P f y ^ 2 / compDensity P' f y) (Measure.pi ρ) ∧
       ∫ y, compDensity P f y ^ 2 / compDensity P' f y ∂Measure.pi ρ ≤
         1 + 4 * (pairsUp ι).card * ∑ T ∈ pairsUp ι, ∏ i, (if i ∈ T then A i else B i) := by
-  obtain ⟨K, hK⟩ : ∃ K : ℝ, K = (pairsUp ι).card := ⟨_, rfl⟩
-  rw [← hK]
-  have hp := integrable_compDensity (P := P) (ρ := ρ) hf
-  have hq := integrable_compDensity (P := P') (ρ := ρ) hf
-  have hp1 := integral_compDensity (ρ := ρ) hf hf1 h1
-  have hq1 := integral_compDensity (ρ := ρ) hf hf1 h1'
-  have e3 (y : ∀ i, X i) := sq_compDensity_sub_le hP hP' hm hm' h1 h1' f y
-  generalize compDensity P f = p at hp hp1 e3 ⊢
-  generalize compDensity P' f = q at hq hq1 e3 hlow ⊢
-  generalize pairsUp ι = S at e3 hK ⊢
-  obtain ⟨ψ, hψ⟩ : ∃ ψ : Finset ι → (∀ i, U i) → ∀ i, X i → ℝ, ψ = fun T w i x =>
-      if i ∈ T then (f i (w i) x - compMean π f i x) ^ 2 / F i x
-      else compMean π f i x ^ 2 / F i x := ⟨_, rfl⟩
-  have hψi (T : Finset ι) (w : ∀ i, U i) (i : ι) : Integrable (ψ T w i) (ρ i) := by
-    rw [hψ]; dsimp only; split_ifs
-    · exact (hA i (w i)).1
-    · exact (hB i).1
+  set p := compDensity P f
+  set q := compDensity P' f
+  set S := pairsUp ι
+  set K : ℝ := (S.card : ℝ)
+  -- the subset term of component `i`, divided by the lower bound
+  set ψ : Finset ι → (∀ i, U i) → ∀ i, X i → ℝ := fun T w i x =>
+    if i ∈ T then (f i (w i) x - compMean π f i x) ^ 2 / F i x
+    else compMean π f i x ^ 2 / F i x with hψ
+  have hψi (T : Finset ι) (w : ∀ i, U i) (i : ι) :
+      Integrable (ψ T w i) (ρ i) ∧ ∫ x, ψ T w i x ∂ρ i ≤ if i ∈ T then A i else B i := by
+    simp only [hψ]
+    split_ifs
+    · exact hA i (w i)
+    · exact hB i
   have hψ0 (T : Finset ι) (w : ∀ i, U i) (i : ι) (x : X i) : 0 ≤ ψ T w i x := by
-    rw [hψ]; dsimp only; split_ifs <;> exact div_nonneg (sq_nonneg _) (hF i x).le
+    simp only [hψ]
+    split_ifs <;> exact div_nonneg (sq_nonneg _) (hF i x).le
   have hprod (T : Finset ι) (w : ∀ i, U i) :
       Integrable (fun y : ∀ i, X i => ∏ i, ψ T w i (y i)) (Measure.pi ρ) :=
-    Integrable.fintype_prod_dep (f := ψ T w) (hψi T w)
-  obtain ⟨Sf, hSf⟩ : ∃ Sf : (∀ i, X i) → ℝ,
-      Sf = fun y => ∑ T ∈ S, ∑ w, (P w + P' w) * ∏ i, ψ T w i (y i) := ⟨_, rfl⟩
-  have hS : Integrable Sf (Measure.pi ρ) := hSf ▸
+    Integrable.fintype_prod_dep (f := ψ T w) fun i => (hψi T w i).1
+  have hS : Integrable (fun y => ∑ T ∈ S, ∑ w, (P w + P' w) * ∏ i, ψ T w i (y i))
+      (Measure.pi ρ) :=
     integrable_finsetSum _ fun T _ => integrable_finsetSum _ fun w _ => (hprod T w).const_mul _
-  have hSint : ∫ y, Sf y ∂Measure.pi ρ =
+  have hSint : ∫ y, ∑ T ∈ S, ∑ w, (P w + P' w) * ∏ i, ψ T w i (y i) ∂Measure.pi ρ =
       ∑ T ∈ S, ∑ w, (P w + P' w) * ∏ i, ∫ x, ψ T w i x ∂ρ i := by
-    rw [hSf, integral_finsetSum _ fun T _ => integrable_finsetSum _ fun w _ =>
+    rw [integral_finsetSum _ fun T _ => integrable_finsetSum _ fun w _ =>
       (hprod T w).const_mul _]
     refine sum_congr rfl fun T _ => ?_
     rw [integral_finsetSum _ fun w _ => (hprod T w).const_mul _]
     exact sum_congr rfl fun w _ => by
       rw [integral_const_mul, integral_fintype_prod_eq_prod (ψ T w)]
-  have hpt (y : ∀ i, X i) : (p y - q y) ^ 2 / q y ≤ 2 * K * Sf y := by
+  have hpt (y : ∀ i, X i) : (p y - q y) ^ 2 / q y ≤
+      2 * K * ∑ T ∈ S, ∑ w, (P w + P' w) * ∏ i, ψ T w i (y i) := by
     have hF0 : 0 < ∏ i, F i (y i) := prod_pos fun i _ => hF i _
     refine (div_le_div_of_nonneg_left (sq_nonneg _) hF0 (hlow y)).trans
-      ((div_le_div_of_nonneg_right (e3 y) hF0.le).trans_eq ?_)
-    rw [← hK, hSf, mul_div_assoc, sum_div]
+      ((div_le_div_of_nonneg_right (sq_compDensity_sub_le hP hP' hm hm' h1 h1' f y)
+        hF0.le).trans_eq ?_)
+    rw [mul_div_assoc, sum_div]
     congr 1
     refine sum_congr rfl fun T _ => ?_
     rw [sum_div]
-    exact sum_congr rfl fun w _ => by rw [mul_div_assoc, prod_div_prod_eq, hψ]
+    exact sum_congr rfl fun w _ => by rw [mul_div_assoc, prod_div_prod_eq]
   have hq0 (y : ∀ i, X i) : 0 < q y :=
     (prod_pos fun i _ => hF i (y i)).trans_le (hlow y)
-  obtain ⟨hI, hle0⟩ := integral_sq_div_le_of_le hp hq hp1 hq1 hq0 (hS.const_mul _) hpt
+  obtain ⟨hI, hle0⟩ := integral_sq_div_le_of_le (integrable_compDensity hf)
+    (integrable_compDensity hf) (integral_compDensity hf hf1 h1)
+    (integral_compDensity hf hf1 h1') hq0 (hS.const_mul _) hpt
   refine ⟨hI, hle0.trans ?_⟩
   have hle (T : Finset ι) (w : ∀ i, U i) :
       ∏ i, ∫ x, ψ T w i x ∂ρ i ≤ ∏ i, (if i ∈ T then A i else B i) :=
-    prod_le_prod₀ (fun i _ => integral_nonneg (f := ψ T w i) (hψ0 T w i)) fun i _ => by
-      rw [hψ]; dsimp only; split_ifs
-      · exact (hA i (w i)).2
-      · exact (hB i).2
-  have hK0 : 0 ≤ K := by rw [hK]; positivity
+    prod_le_prod₀ (fun i _ => integral_nonneg (hψ0 T w i)) fun i _ => (hψi T w i).2
   rw [integral_const_mul, hSint, add_comm]
-  exact weighted_subsets_le hP hP' h1 h1' hK0 hle
+  exact weighted_subsets_le hP hP' h1 h1' (by positivity) hle
 
 end Abstract
 
@@ -364,14 +368,17 @@ private theorem integral_sq_sub_div_gaussProd (a c : Fin d → ℝ) {w : ℝ≥0
     integral_gaussProd _ hw]
   simp only [sq]; ring
 
+/-- A convex combination of values at most `B` is at most `B`. -/
+private theorem sum_mul_le_of_le {q : V → ℝ} (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1)
+    {g : V → ℝ} {B : ℝ} (hg : ∀ u, g u ≤ B) : ∑ u, q u * g u ≤ B :=
+  (sum_le_sum fun u _ => mul_le_mul_of_nonneg_left (hg u) (hq0 u)).trans_eq (by
+    rw [← sum_mul, hq, one_mul])
+
 /-- `varLeakW q ℓ ≤ A²` when every leakage vector is within `A` of the mean. -/
 private theorem varLeakW_le {q : V → ℝ} (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1)
     {ℓ : V → Fin d → ℝ} {A : ℝ} (hA : ∀ u, ∑ k, (ℓ u k - meanLeakW q ℓ k) ^ 2 ≤ A ^ 2) :
     varLeakW q ℓ ≤ A ^ 2 :=
-  (sum_le_sum fun u _ => mul_le_mul_of_nonneg_left (hA u) (hq0 u)).trans_eq (by
-    rw [← sum_mul, hq, one_mul])
-
-variable {q : V → ℝ} {ℓ : V → Fin d → ℝ} {w : ℝ≥0} {A : ℝ}
+  sum_mul_le_of_le hq0 hq hA
 
 /-- Jensen for the square: `(c - ∑ q a)² ≤ ∑ q (c - a)²` for weights of total `1`. -/
 private theorem sq_sub_wmean_le {q : V → ℝ} (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1)
@@ -390,15 +397,18 @@ private theorem integrable_integral_le {Z : Type*} [MeasurableSpace Z] {ρ : Mea
 
 variable {q : V → ℝ} {ℓ : V → Fin d → ℝ} {w : ℝ≥0} {A : ℝ}
 
-/-- The lower bound `exp (-V / (2 w)) φ_{ℓ̄}` is `φ_{ℓ̄} / exp (V / (2 w))`, with
-`exp (V / (2 w)) ≤ exp (A² / (2 w))`. -/
-private theorem gauss_floor_eq (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1)
-    (hA : ∀ u, ∑ k, (ℓ u k - meanLeakW q ℓ k) ^ 2 ≤ A ^ 2) (x : Fin d → ℝ) :
-    Real.exp (-varLeakW q ℓ / (2 * w)) * gaussProd (meanLeakW q ℓ) w x =
-      gaussProd (meanLeakW q ℓ) w x / Real.exp (varLeakW q ℓ / (2 * w)) ∧
-      Real.exp (varLeakW q ℓ / (2 * w)) ≤ Real.exp (A ^ 2 / (2 * w)) := by
-  refine ⟨by rw [neg_div, Real.exp_neg]; ring, Real.exp_le_exp.2 ?_⟩
-  exact div_le_div_of_nonneg_right (varLeakW_le hq0 hq hA) (by positivity)
+/-- Dividing by the lower bound `exp (-V / (2 w)) φ_{ℓ̄}` is dividing by `φ_{ℓ̄}` and multiplying by
+`exp (V / (2 w))`. -/
+private theorem div_gauss_floor (g : ℝ) (x : Fin d → ℝ) :
+    g / (Real.exp (-varLeakW q ℓ / (2 * w)) * gaussProd (meanLeakW q ℓ) w x) =
+      Real.exp (varLeakW q ℓ / (2 * w)) * (g / gaussProd (meanLeakW q ℓ) w x) := by
+  rw [neg_div, Real.exp_neg, div_mul_eq_div_div_swap, div_inv_eq_mul, mul_comm]
+
+/-- `exp (V / (2 w)) ≤ exp (A² / (2 w))` when every leakage vector is within `A` of the mean. -/
+private theorem exp_varLeakW_le (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1)
+    (hA : ∀ u, ∑ k, (ℓ u k - meanLeakW q ℓ k) ^ 2 ≤ A ^ 2) :
+    Real.exp (varLeakW q ℓ / (2 * w)) ≤ Real.exp (A ^ 2 / (2 * w)) :=
+  Real.exp_le_exp.2 (div_le_div_of_nonneg_right (varLeakW_le hq0 hq hA) (by positivity))
 
 /-- **The variation term of a Gaussian component.** With the lower bound
 `F = exp (-V / (2 w)) φ_{ℓ̄}` and every leakage vector within `A` of the mean,
@@ -412,26 +422,27 @@ private theorem gauss_term_A (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw 
         4 * (Real.exp (A ^ 2 / (2 * w)) * (Real.exp (A ^ 2 / w) - 1)) := by
   set φ := gaussProd (meanLeakW q ℓ) w
   set E := Real.exp (varLeakW q ℓ / (2 * w))
-  set f : V → (Fin d → ℝ) → ℝ := fun u => gaussProd (ℓ u) w
+  -- the chi-square term of view `v` against the Gaussian at the mean leakage
+  set χ : V → (Fin d → ℝ) → ℝ := fun v x => (gaussProd (ℓ v) w x - φ x) ^ 2 / φ x
   have hφ (x : Fin d → ℝ) : 0 < φ x := gaussProd_pos _ hw x
-  have hT (v : V) : Integrable (fun x => (f v x - φ x) ^ 2 / φ x) ∧
-      ∫ x, (f v x - φ x) ^ 2 / φ x = Real.exp ((∑ k, (ℓ v k - meanLeakW q ℓ k) ^ 2) / w) - 1 :=
+  have hT (v : V) : Integrable (χ v) ∧
+      ∫ x, χ v x = Real.exp ((∑ k, (ℓ v k - meanLeakW q ℓ k) ^ 2) / w) - 1 :=
     integral_sq_sub_div_gaussProd (ℓ v) (meanLeakW q ℓ) hw
-  have hTle (v : V) : ∫ x, (f v x - φ x) ^ 2 / φ x ≤ Real.exp (A ^ 2 / w) - 1 := by
-    rw [(hT v).2]; gcongr; exact hA v
-  have hb : Integrable fun x => E * (2 * ((f u x - φ x) ^ 2 / φ x) +
-      2 * ∑ v, q v * ((f v x - φ x) ^ 2 / φ x)) :=
+  have hTle (v : V) : ∫ x, χ v x ≤ Real.exp (A ^ 2 / w) - 1 := by
+    rw [(hT v).2]
+    gcongr
+    exact hA v
+  have hb : Integrable fun x => E * (2 * χ u x + 2 * ∑ v, q v * χ v x) :=
     (((hT u).1.const_mul 2).add ((integrable_finsetSum _ fun v _ =>
       (hT v).1.const_mul (q v)).const_mul 2)).const_mul E
-  have hpt (x : Fin d → ℝ) : (f u x - ∑ v, q v * f v x) ^ 2 /
-      (Real.exp (-varLeakW q ℓ / (2 * w)) * φ x) ≤ E * (2 * ((f u x - φ x) ^ 2 / φ x) +
-        2 * ∑ v, q v * ((f v x - φ x) ^ 2 / φ x)) := by
-    rw [(gauss_floor_eq hq0 hq hA x).1, div_div_eq_mul_div, mul_comm, mul_div_assoc]
+  have hpt (x : Fin d → ℝ) : (gaussProd (ℓ u) w x - ∑ v, q v * gaussProd (ℓ v) w x) ^ 2 /
+      (Real.exp (-varLeakW q ℓ / (2 * w)) * φ x) ≤ E * (2 * χ u x + 2 * ∑ v, q v * χ v x) := by
+    rw [div_gauss_floor]
     refine mul_le_mul_of_nonneg_left ?_ (Real.exp_pos _).le
-    have h1 : (f u x - ∑ v, q v * f v x) ^ 2 ≤
-        2 * (f u x - φ x) ^ 2 + 2 * ∑ v, q v * (φ x - f v x) ^ 2 := by
-      nlinarith [sq_sub_wmean_le hq0 hq (fun v => f v x) (φ x),
-        sq_nonneg (f u x - φ x - (φ x - ∑ v, q v * f v x))]
+    have h1 : (gaussProd (ℓ u) w x - ∑ v, q v * gaussProd (ℓ v) w x) ^ 2 ≤
+        2 * (gaussProd (ℓ u) w x - φ x) ^ 2 + 2 * ∑ v, q v * (φ x - gaussProd (ℓ v) w x) ^ 2 := by
+      nlinarith [sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) (φ x),
+        sq_nonneg (gaussProd (ℓ u) w x - φ x - (φ x - ∑ v, q v * gaussProd (ℓ v) w x))]
     refine (div_le_div_of_nonneg_right h1 (hφ x).le).trans_eq ?_
     rw [add_div, mul_div_assoc, mul_div_assoc, sum_div]
     congr 2
@@ -446,13 +457,11 @@ private theorem gauss_term_A (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw 
     fun v _ => ((hT v).1.const_mul (q v))).const_mul 2), integral_const_mul,
     integral_const_mul, integral_finsetSum _ fun v _ => (hT v).1.const_mul (q v)]
   simp only [integral_const_mul]
-  have hsum : ∑ v, q v * ∫ x, (f v x - φ x) ^ 2 / φ x ≤ Real.exp (A ^ 2 / w) - 1 :=
-    (sum_le_sum fun v _ => mul_le_mul_of_nonneg_left (hTle v) (hq0 v)).trans_eq (by
-      rw [← sum_mul, hq, one_mul])
+  have hsum : ∑ v, q v * ∫ x, χ v x ≤ Real.exp (A ^ 2 / w) - 1 := sum_mul_le_of_le hq0 hq hTle
   have h0 : 0 ≤ Real.exp (A ^ 2 / w) - 1 := by
     linarith [Real.one_le_exp (div_nonneg (sq_nonneg A) w.coe_nonneg)]
   have hE0 : 0 ≤ E := (Real.exp_pos _).le
-  nlinarith [mul_le_mul_of_nonneg_right (gauss_floor_eq (w := w) hq0 hq hA 0).2 h0,
+  nlinarith [mul_le_mul_of_nonneg_right (exp_varLeakW_le (w := w) hq0 hq hA) h0,
     mul_le_mul_of_nonneg_left hsum hE0, mul_le_mul_of_nonneg_left (hTle u) hE0]
 
 /-- **The mean term of a Gaussian component.** With the lower bound of `gauss_term_A`,
@@ -464,38 +473,39 @@ private theorem gauss_term_B (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw 
       ∫ x, (∑ v, q v * gaussProd (ℓ v) w x) ^ 2 /
         (Real.exp (-varLeakW q ℓ / (2 * w)) * gaussProd (meanLeakW q ℓ) w x) ≤
         Real.exp (A ^ 2 / (2 * w)) * Real.exp (A ^ 2 / w) := by
-  set φ := gaussProd (meanLeakW q ℓ) w
-  set E := Real.exp (varLeakW q ℓ / (2 * w))
-  set f : V → (Fin d → ℝ) → ℝ := fun u => gaussProd (ℓ u) w
-  have hφ (x : Fin d → ℝ) : 0 < φ x := gaussProd_pos _ hw x
-  have hS (v : V) : Integrable fun x => f v x * f v x / φ x := by
-    simp only [f, φ, gaussProd_mul_div _ _ _ hw]; exact (integrable_gaussProd _ _).const_mul _
-  have hSle (v : V) : ∫ x, f v x * f v x / φ x ≤ Real.exp (A ^ 2 / w) := by
-    simp only [f, φ]
-    rw [integral_gaussProd_mul_div _ _ _ hw]; gcongr; simpa [sq] using hA v
-  have hb : Integrable fun x => E * ∑ v, q v * (f v x * f v x / φ x) :=
-    (integrable_finsetSum _ fun v _ => (hS v).const_mul (q v)).const_mul E
-  have hpt (x : Fin d → ℝ) : (∑ v, q v * f v x) ^ 2 /
-      (Real.exp (-varLeakW q ℓ / (2 * w)) * φ x) ≤ E * ∑ v, q v * (f v x * f v x / φ x) := by
-    rw [(gauss_floor_eq hq0 hq hA x).1, div_div_eq_mul_div, mul_comm, mul_div_assoc]
+  -- the second moment of view `v` against the Gaussian at the mean leakage
+  set ζ : V → (Fin d → ℝ) → ℝ := fun v x =>
+    gaussProd (ℓ v) w x * gaussProd (ℓ v) w x / gaussProd (meanLeakW q ℓ) w x
+  have hS (v : V) : Integrable (ζ v) := by
+    simp only [ζ, gaussProd_mul_div _ _ _ hw]
+    exact (integrable_gaussProd _ _).const_mul _
+  have hSle (v : V) : ∫ x, ζ v x ≤ Real.exp (A ^ 2 / w) := by
+    simp only [ζ]
+    rw [integral_gaussProd_mul_div _ _ _ hw]
+    gcongr
+    simpa [sq] using hA v
+  have hb : Integrable fun x => Real.exp (varLeakW q ℓ / (2 * w)) * ∑ v, q v * ζ v x :=
+    (integrable_finsetSum _ fun v _ => (hS v).const_mul (q v)).const_mul _
+  have hpt (x : Fin d → ℝ) : (∑ v, q v * gaussProd (ℓ v) w x) ^ 2 /
+      (Real.exp (-varLeakW q ℓ / (2 * w)) * gaussProd (meanLeakW q ℓ) w x) ≤
+      Real.exp (varLeakW q ℓ / (2 * w)) * ∑ v, q v * ζ v x := by
+    rw [div_gauss_floor]
     refine mul_le_mul_of_nonneg_left ?_ (Real.exp_pos _).le
-    have h1 := sq_sub_wmean_le hq0 hq (fun v => f v x) 0
+    have h1 := sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) 0
     simp only [zero_sub, neg_sq] at h1
-    refine (div_le_div_of_nonneg_right h1 (hφ x).le).trans_eq ?_
-    rw [sum_div]; exact sum_congr rfl fun v _ => by rw [mul_div_assoc, sq]
+    refine (div_le_div_of_nonneg_right h1 (gaussProd_nonneg _ _ x)).trans_eq ?_
+    rw [sum_div]
+    exact sum_congr rfl fun v _ => by rw [mul_div_assoc, sq]
   obtain ⟨hI, hle⟩ := integrable_integral_le hb
     (((Finset.measurable_sum _ fun v _ => (measurable_gaussProd _ _).const_mul _).pow_const
       2).div ((measurable_gaussProd _ _).const_mul _))
-    (fun x => div_nonneg (sq_nonneg _) (mul_pos (Real.exp_pos _) (hφ x)).le) hpt
+    (fun x => div_nonneg (sq_nonneg _) (mul_pos (Real.exp_pos _) (gaussProd_pos _ hw x)).le) hpt
   refine ⟨hI, hle.trans ?_⟩
   rw [integral_const_mul, integral_finsetSum _ fun v _ => (hS v).const_mul (q v)]
   simp only [integral_const_mul]
-  have hsum : ∑ v, q v * ∫ x, f v x * f v x / φ x ≤ Real.exp (A ^ 2 / w) :=
-    (sum_le_sum fun v _ => mul_le_mul_of_nonneg_left (hSle v) (hq0 v)).trans_eq (by
-      rw [← sum_mul, hq, one_mul])
-  exact mul_le_mul (gauss_floor_eq (w := w) hq0 hq hA 0).2 hsum (sum_nonneg fun v _ =>
-    mul_nonneg (hq0 v) (integral_nonneg fun x => div_nonneg (mul_self_nonneg _) (hφ x).le))
-    (Real.exp_pos _).le
+  exact mul_le_mul (exp_varLeakW_le hq0 hq hA) (sum_mul_le_of_le hq0 hq hSle)
+    (sum_nonneg fun v _ => mul_nonneg (hq0 v) (integral_nonneg fun x =>
+      div_nonneg (mul_self_nonneg _) (gaussProd_nonneg _ _ x))) (Real.exp_pos _).le
 
 end Gaussian
 
@@ -534,7 +544,7 @@ private theorem le_compDensity_gaussProd (hP' : ∀ v, 0 ≤ P' v)
       ← sum_div]
   have hrhs : compDensity P' (X := fun _ => Fin d → ℝ) (fun i u => gaussProd (ℓ i u) w) y =
       K ^ Fintype.card ι * ∑ v, P' v * Real.exp (u v) := by
-    simp only [compDensity, gaussProd_eq, mul_sum, u, Real.exp_sum]
+    simp only [compDensity, gaussProd_eq, Fintype.card_fin, mul_sum, u, Real.exp_sum]
     refine sum_congr rfl fun v _ => ?_
     rw [prod_mul_distrib, prod_const, card_univ]
     simp only [Q, neg_div]
@@ -545,7 +555,7 @@ private theorem le_compDensity_gaussProd (hP' : ∀ v, 0 ≤ P' v)
       = K ^ Fintype.card ι * Real.exp (∑ v, P' v * u v) := by
         rw [hu, Real.exp_sum, ← card_univ, ← prod_const, ← prod_mul_distrib]
         refine prod_congr rfl fun i _ => ?_
-        rw [gaussProd_eq, ← mul_assoc, mul_comm _ K, mul_assoc, ← Real.exp_add]
+        rw [gaussProd_eq, Fintype.card_fin, ← mul_assoc, mul_comm _ K, mul_assoc, ← Real.exp_add]
         congr 2
         ring
     _ ≤ K ^ Fintype.card ι * ∑ v, P' v * Real.exp (u v) :=
@@ -668,22 +678,47 @@ private theorem pi_gaussianMixture_comp_eq_map {n N : ℕ} {U : Fin (n + 1) → 
   exact (ENNReal.ofReal_prod_of_nonneg fun j _ => sum_nonneg fun v _ =>
     mul_nonneg measureReal_nonneg (prod_nonneg fun i _ => gaussProd_nonneg _ _ _)).symm
 
-/-- The component terms grow as the noise floor `σsq ≤ m w` shrinks. -/
-private theorem comp_terms_le {m : ℕ} {A σsq : ℝ} {w : ℝ≥0} (hσ : 0 < σsq)
+/-- The exponents of the component terms grow as the noise floor `σsq ≤ m w` shrinks. -/
+private theorem comp_exponents_le {m : ℕ} {A σsq : ℝ} {w : ℝ≥0} (hσ : 0 < σsq)
     (hw2 : σsq ≤ m * (w : ℝ)) :
-    Real.exp (A ^ 2 / (2 * w)) ≤ Real.exp (m * A ^ 2 / (2 * σsq)) ∧
-      Real.exp (A ^ 2 / w) ≤ Real.exp (m * A ^ 2 / σsq) := by
+    A ^ 2 / (2 * w) ≤ m * A ^ 2 / (2 * σsq) ∧ A ^ 2 / w ≤ m * A ^ 2 / σsq := by
   have hw : (0 : ℝ) < m * w := by linarith
   have hw' : (0 : ℝ) < w := pos_of_mul_pos_right hw (Nat.cast_nonneg m)
   have h : A ^ 2 / w ≤ m * A ^ 2 / σsq := by
     rw [div_le_div_iff₀ hw' hσ]; nlinarith [sq_nonneg A]
-  refine ⟨Real.exp_le_exp.2 ?_, Real.exp_le_exp.2 h⟩
+  refine ⟨?_, h⟩
   rw [show A ^ 2 / (2 * w) = (A ^ 2 / w) / 2 by ring, show m * A ^ 2 / (2 * σsq) =
     (m * A ^ 2 / σsq) / 2 by ring]
   linarith
 
+/-- The factor of one component in a subset term, `4 eˣ (eʸ - 1)` inside the subset and
+`eˣ eʸ` outside, is nonnegative for `y ≥ 0` and monotone in `x` and `y`. -/
+private theorem comp_factor_le (p : Prop) [Decidable p] {x y x' y' : ℝ} (hy : 0 ≤ y)
+    (hx : x ≤ x') (hy' : y ≤ y') :
+    0 ≤ (if p then 4 * (Real.exp x * (Real.exp y - 1)) else Real.exp x * Real.exp y) ∧
+      (if p then 4 * (Real.exp x * (Real.exp y - 1)) else Real.exp x * Real.exp y) ≤
+        if p then 4 * (Real.exp x' * (Real.exp y' - 1)) else Real.exp x' * Real.exp y' := by
+  have h0 : 0 ≤ Real.exp y - 1 := by linarith [Real.one_le_exp hy]
+  have ex := Real.exp_le_exp.2 hx
+  have ey := Real.exp_le_exp.2 hy'
+  constructor
+  · split_ifs <;> positivity
+  · split_ifs
+    · exact mul_le_mul_of_nonneg_left (mul_le_mul ex (by linarith) h0 (Real.exp_pos _).le)
+        (by norm_num)
+    · exact mul_le_mul ex ey (Real.exp_pos _).le (Real.exp_pos _).le
+
+/-- The cost per trace of `m = n + 1` components whose leakages deviate by at most `A i` from
+their means, with noise variance at least `σsq` (the bound of
+`Cslib.Probability.pairwiseClose_pi_gaussianMixture_components`). -/
+@[expose] noncomputable def componentCost (n : ℕ) (A : Fin (n + 1) → ℝ) (σsq : ℝ) : ℝ :=
+  4 * (pairsUp (Fin (n + 1))).card * ∑ T ∈ pairsUp (Fin (n + 1)),
+    ∏ i, (if i ∈ T then 4 * (Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
+      (Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq) - 1))
+    else Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) * Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq))
+
 /-- One trace of Gaussian components (noise `w` each, `σsq ≤ (n + 1) w`) has Rényi order-2
-moment at most `exp c` with the cost `c` of `pairwiseClose_pi_gaussianMixture_components`. -/
+moment at most `exp (componentCost n A σsq)`. -/
 private theorem lintegral_ofReal_sq_div_compDensity_le {n : ℕ} {U : Fin (n + 1) → Type*}
     [∀ i, Fintype (U i)] {P P' : (∀ i, U i) → ℝ} {π : ∀ i, U i → ℝ} (hP : ∀ v, 0 ≤ P v)
     (hP' : ∀ v, 0 ≤ P' v) (hm : ∀ i (h : U i → ℝ), ∑ v, P v * h (v i) = ∑ u, π i u * h u)
@@ -694,20 +729,21 @@ private theorem lintegral_ofReal_sq_div_compDensity_le {n : ℕ} {U : Fin (n + 1
     ∫⁻ y, ENNReal.ofReal (compDensity P (X := fun _ => Fin d → ℝ)
         (fun i u => gaussProd (ℓ i u) w) y ^ 2 / compDensity P' (X := fun _ => Fin d → ℝ)
           (fun i u => gaussProd (ℓ i u) w) y) ∂(Measure.pi fun _ => volume) ≤
-      ENNReal.ofReal (Real.exp (4 * (pairsUp (Fin (n + 1))).card * ∑ T ∈ pairsUp (Fin (n + 1)),
-        ∏ i, (if i ∈ T then 4 * (Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-          (Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq) - 1))
-        else Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-          Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq)))) := by
+      ENNReal.ofReal (Real.exp (componentCost n A σsq)) := by
   have hw : w ≠ 0 := by
-    rintro rfl; simp only [NNReal.coe_zero, mul_zero] at hw2; linarith
+    rintro rfl
+    simp only [NNReal.coe_zero, mul_zero] at hw2
+    linarith
   have hπ (i : Fin (n + 1)) : ∑ u, π i u = 1 := by
-    have := hm i fun _ => 1; simp only [mul_one] at this; rw [← this, h1]
+    have := hm i fun _ => 1
+    simp only [mul_one] at this
+    rw [← this, h1]
   have hπ0 (i : Fin (n + 1)) (u : U i) : 0 ≤ π i u := by
     classical
     have := hm i fun u' => if u' = u then 1 else 0
     simp only [mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ite_true] at this
-    rw [← this]; exact sum_nonneg fun v _ => by split_ifs <;> simp [hP v]
+    rw [← this]
+    exact sum_nonneg fun v _ => by split_ifs <;> simp [hP v]
   obtain ⟨hI, hle⟩ := integral_sq_div_compDensity_le (X := fun _ => Fin d → ℝ)
     (ρ := fun _ => volume) (f := fun i u => gaussProd (ℓ i u) w) hP hP' hm hm' h1 h1'
     (fun _ _ => integrable_gaussProd _ _)
@@ -723,40 +759,14 @@ private theorem lintegral_ofReal_sq_div_compDensity_le {n : ℕ} {U : Fin (n + 1
   rw [← ofReal_integral_eq_lintegral_ofReal hI (ae_of_all _ fun y => div_nonneg (sq_nonneg _)
     (sum_nonneg fun v _ => mul_nonneg (hP' v) (prod_nonneg fun i _ => gaussProd_nonneg _ _ _)))]
   refine ENNReal.ofReal_le_ofReal (hle.trans (le_trans ?_ (Real.add_one_le_exp _)))
-  suffices key : ∀ T i, 0 ≤ (if i ∈ T then 4 * (Real.exp (A i ^ 2 / (2 * w)) *
-      (Real.exp (A i ^ 2 / w) - 1)) else Real.exp (A i ^ 2 / (2 * w)) * Real.exp (A i ^ 2 / w)) ∧
-      (if i ∈ T then 4 * (Real.exp (A i ^ 2 / (2 * w)) * (Real.exp (A i ^ 2 / w) - 1))
-        else Real.exp (A i ^ 2 / (2 * w)) * Real.exp (A i ^ 2 / w)) ≤
-      (if i ∈ T then 4 * (Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-          (Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq) - 1))
-        else Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-          Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq)) by
-    have := mul_le_mul_of_nonneg_left (sum_le_sum fun T (_ : T ∈ pairsUp (Fin (n + 1))) =>
-      prod_le_prod₀ (s := univ) (fun i _ => (key T i).1) fun i _ => (key T i).2)
-      (by positivity : (0 : ℝ) ≤ 4 * (pairsUp (Fin (n + 1))).card)
-    rw [add_comm]
-    exact add_le_add_left this 1
-  intro T i
-  constructor
-  · have h0 : 0 ≤ Real.exp (A i ^ 2 / w) - 1 := by
-      linarith [Real.one_le_exp (div_nonneg (sq_nonneg (A i)) w.coe_nonneg)]
-    split_ifs <;> positivity
-  · obtain ⟨e1, e2⟩ := comp_terms_le (A := A i) hσ hw2
-    have h0 : 0 ≤ Real.exp (A i ^ 2 / w) - 1 := by
-      linarith [Real.one_le_exp (div_nonneg (sq_nonneg (A i)) w.coe_nonneg)]
-    split_ifs
-    · exact mul_le_mul_of_nonneg_left (mul_le_mul e1 (by linarith) h0 (Real.exp_pos _).le)
-        (by norm_num)
-    · exact mul_le_mul e1 e2 (Real.exp_pos _).le (Real.exp_pos _).le
-
-/-- The cost per trace of `m = n + 1` components whose leakages deviate by at most `A i` from
-their means, with noise variance at least `σsq` (the bound of
-`Cslib.Probability.pairwiseClose_pi_gaussianMixture_components`). -/
-@[expose] noncomputable def componentCost (n : ℕ) (A : Fin (n + 1) → ℝ) (σsq : ℝ) : ℝ :=
-  4 * (pairsUp (Fin (n + 1))).card * ∑ T ∈ pairsUp (Fin (n + 1)),
-    ∏ i, (if i ∈ T then 4 * (Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) *
-      (Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq) - 1))
-    else Real.exp ((n + 1 : ℕ) * A i ^ 2 / (2 * σsq)) * Real.exp ((n + 1 : ℕ) * A i ^ 2 / σsq))
+  have key (T : Finset (Fin (n + 1))) (i : Fin (n + 1)) :=
+    comp_factor_le (i ∈ T) (div_nonneg (sq_nonneg (A i)) w.coe_nonneg)
+      (comp_exponents_le (A := A i) hσ hw2).1 (comp_exponents_le (A := A i) hσ hw2).2
+  have hsum := mul_le_mul_of_nonneg_left (sum_le_sum fun T (_ : T ∈ pairsUp (Fin (n + 1))) =>
+    prod_le_prod₀ (s := univ) (fun i _ => (key T i).1) fun i _ => (key T i).2)
+    (by positivity : (0 : ℝ) ≤ 4 * (pairsUp (Fin (n + 1))).card)
+  rw [componentCost]
+  linarith
 
 /-- **Gaussian traces of components with secret-independent view marginals are pairwise close
 (Rényi order 2).** A trace has `n + 1` leakage components. Under secret `s` the views `v` of the
@@ -781,7 +791,6 @@ theorem pairwiseClose_pi_gaussianMixture_components {S : Type*} {n : ℕ} {U : F
       (fun s => Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v)
       (N * componentCost n A σsq + Real.log (1 / δ)) (ENNReal.ofReal δ) := by
   intro s s' B hB
-  unfold componentCost
   set w : ℝ≥0 := v / (n + 1 : ℕ) with hwv
   have hn : ((n + 1 : ℕ) : ℝ≥0) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero n
   have hvw : v = (n + 1 : ℕ) * w := by rw [hwv, mul_div_cancel₀ _ hn]
@@ -806,17 +815,15 @@ theorem pairwiseClose_pi_gaussianMixture_components {S : Type*} {n : ℕ} {U : F
   simp only
   rw [hvw, pi_gaussianMixture_comp_eq_map (μ s) ℓ hw, pi_gaussianMixture_comp_eq_map (μ s') ℓ hw,
     Measure.map_apply hmap hB, Measure.map_apply hmap hB]
-  exact withDensity_pi_le_of_lintegral_sq_div_le (q := q s) (q' := q s') (hlow s) (hlow s')
-    (hqm s) (hqm s') (fun j => lintegral_ofReal_sq_div_compDensity_le (fun _ => measureReal_nonneg)
+  simpa only [Fintype.card_fin] using Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le
+    (q := q s) (q' := q s') (fun j y => (hlow s j y).le) (hlow s') (hqm s) (hqm s')
+    (fun j => lintegral_ofReal_sq_div_compDensity_le (fun _ => measureReal_nonneg)
       (fun _ => measureReal_nonneg) (hμ s) (hμ s') (h1 s) (h1 s') (ℓ j) (hA j) hσ hw2) hδ _
 
 end GaussianComponents
 
 
 /-! ### A witness: a masked bit as two components -/
-
-private theorem zmod_two_cases (r : ZMod 2) : r = 0 ∨ r = 1 := by
-  revert r; decide
 
 /-- The views `(r, x - r)` of the two shares. -/
 private def bitShares (x r : ZMod 2) : Fin 2 → ZMod 2 := ![r, x - r]
@@ -846,7 +853,7 @@ private theorem bitViewLaw_marginal (x : ZMod 2) (i : Fin 2) (h : ZMod 2 → ℝ
   simp only [hreal, mul_add, add_mul, ite_mul, zero_mul, mul_ite, mul_one, mul_zero,
     sum_add_distrib, sum_ite_eq', mem_univ, ite_true]
   rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
-  fin_cases i <;> rcases zmod_two_cases x with rfl | rfl <;>
+  fin_cases i <;> rcases ZMod.eq_zero_or_one x with rfl | rfl <;>
     simp [bitShares, show (0 : ZMod 2) - 1 = 1 from rfl, add_comm]
 
 /-- Each share leaks its value in one sample. -/
@@ -858,7 +865,7 @@ private theorem bitLeak_dev {N : ℕ} (j : Fin N) (i : Fin 2) (u : ZMod 2) :
       (1 / 2) ^ 2 := by
   rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
   have h10 : (1 : ZMod 2) ≠ 0 := by decide
-  rcases zmod_two_cases u with rfl | rfl <;> norm_num [bitLeak, h10]
+  rcases ZMod.eq_zero_or_one u with rfl | rfl <;> norm_num [bitLeak, h10]
 
 /-- A masked bit as two components, each leaking its share into one sample with noise of
 variance `100`: the hypotheses are satisfiable. -/

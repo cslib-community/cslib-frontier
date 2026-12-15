@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -142,18 +143,13 @@ theorem vecEstimate_vertexNormPow_le {I : Type} (F : RowFrame P J) (D : ZMod P) 
       intro i hi
       obtain ⟨h0, h1⟩ := hE i hi m₀ hm₀
       refine (hmeanle _).trans (h1.trans (pow_le_pow_left₀ h0 ?_ 4))
-      have := (hpay i hi).mean_le hδ 1
-      have hb : binNormCost 4 (((0 : ℤ)) : ℝ) = 1 := by simp [binNormCost]
-      have hs : scaleMajorant 0 = 1 := by simp [scaleMajorant]
-      rw [hb, hs, one_mul, mul_one, pow_one] at this
+      have := (hpay i hi).mean_le_zero hδ 1
       linarith
     have h := vertexNormPow_sum_le_pow_sum (p := 4) (X := F.X D) (by decide) hNu S
       (fun i (_ : Environment P J) x => vecMean F D (fun σ x => Z₀ i σ x - Z i m₀ σ x) x)
       (fun _ => 1) (fun _ => 3 * δ) (fun _ _ => zero_le_one) (fun _ _ => by positivity) hone
     simp only [one_mul, sum_const, nsmul_eq_mul] at h
-    refine (le_of_eq ?_).trans h
-    congr 1
-    funext σ x
+    refine (le_of_eq (congrArg _ (funext fun _ => funext fun x => ?_))).trans h
     rw [hTmean, hmean, ← sum_sub_distrib]
     exact sum_congr rfl fun i _ => by simp only [vecMean, expect_sub_distrib]
   -- the noise
@@ -166,58 +162,44 @@ theorem vecEstimate_vertexNormPow_le {I : Type} (F : RowFrame P J) (D : ZMod P) 
       have hmM : m + 1 + scaleCutoff 2 0 ≤ M := ((le_lastBudget_iff m.succ_pos).1 hm).2
       obtain ⟨h0, h1⟩ := hE i hi m (.inr (by omega))
       obtain ⟨h0', h1'⟩ := hE i hi (m + 1) (.inr hmM)
-      have hps := (hpay i hi).sub_le hδ hmM
-      rw [Int.cast_zero, max_self, Real.rpow_zero, one_mul] at hps
       have heq : (fun σ x y => vecTable (Z i (m + 1)) σ x y - vecTable (Z i m) σ x y) =
-          vecTable (fun σ x => Z i (m + 1) σ x - Z i m σ x) := by
-        funext σ x y
-        simp only [vecTable]
-        split_ifs <;> simp
+          vecTable (fun σ x => Z i (m + 1) σ x - Z i m σ x) :=
+        funext fun σ => funext fun x => funext fun y => by unfold vecTable; split_ifs <;> simp
       rw [heq, rowNormPow_vecTable F D (by decide)]
       have h := vertexNormPow_sub_le_pow_add (X := F.X D) (by decide) hNu _ _ h0 h0' h1 h1'
-      refine (le_of_eq ?_).trans (h.trans (pow_le_pow_left₀ (by linarith) hps 4))
-      congr 1
-      funext σ x
-      ring
+      refine (le_of_eq (congrArg _ (funext fun _ => funext fun _ => by ring))).trans
+        (h.trans (pow_le_pow_left₀ (by linarith) ((hpay i hi).sub_le_zero hδ hmM) 4))
     have hcard : ∀ z, #{i ∈ S | scaleCutoff 2 ((fun _ => 0 : I → ℤ) i) ≤ z} ≤ #S * z := by
-      intro z
-      rcases z with _ | z
+      rintro (_ | z)
       · simp [scaleCutoff]
       · exact (card_filter_le _ _).trans (Nat.le_mul_of_pos_right _ z.succ_pos)
-    have h : rowNormPow 4 N (rate F.u) (F.X D) (F.Y D 0) (fun σ x y => T σ x y -
-        rowSliceMean (F.X D) (F.Y D 0) T x y) ≤ (#S * (3 * (4 * δ)) * (1 / 64) ^ 1) ^ 4 :=
-      rowNormPow_slackPrefix_sub_mean_le (F.walk D 0) l M 2 S (fun _ => 0)
-        (fun i m => vecTable (Z i m)) 1 hNu (F.walk_le D 0) (walkContraction_nonneg J) two_pos hl
-        (mul_nonneg (by norm_num) hδ) hcard hdiff
+    have h := rowNormPow_slackPrefix_sub_mean_le (F.walk D 0) l M 2 S (fun _ => 0)
+      (fun i m => vecTable (Z i m)) 1 hNu (F.walk_le D 0) (walkContraction_nonneg J) two_pos hl
+      (mul_nonneg (by norm_num) hδ) hcard hdiff
     refine (hcolumn fun σ x y => T σ x y - rowSliceMean (F.X D) (F.Y D 0) T x y).trans
       (h.trans (pow_le_pow_left₀ (by positivity) ?_ 4))
     have : 0 ≤ (#S : ℝ) * δ := by positivity
-    rw [pow_one]
-    linarith
+    linarith [pow_one (1 / 64 : ℝ)]
   have h := vertexNormPow_sub_le_pow_add (X := F.X D) (by decide) hNu _ _ (by positivity)
     (by positivity) hmeanerr hnoise
   have hclip : vertexNormPow 4 N (rate F.u) (F.X D) (fun σ x => w x - vecEstimate F D l M S Z σ x) ≤
       vertexNormPow 4 N (rate F.u) (F.X D) (fun σ x => w x - T σ x 0) := by
     unfold vertexNormPow
-    refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ => ?_)
-      (inv_nonneg.2 hNu)
-    refine pow_le_pow_left₀ (abs_nonneg _) ?_ 4
+    refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ =>
+      pow_le_pow_left₀ (abs_nonneg _) ?_ 4) (inv_nonneg.2 hNu)
     obtain ⟨h0, h1⟩ := hw x
-    change |w x - max 0 (min 1 (T σ x 0))| ≤ _
-    rcases le_total (T σ x 0) 1 with h | h
-    · rw [min_eq_right h]
-      rcases le_total 0 (T σ x 0) with h' | h'
-      · rw [max_eq_right h']
-      · rw [max_eq_left h', sub_zero, abs_of_nonneg h0, abs_of_nonneg (by linarith)]
-        linarith
-    · rw [min_eq_left h, max_eq_right zero_le_one, abs_of_nonpos (by linarith),
-        abs_of_nonpos (by linarith)]
-      linarith
-  refine hclip.trans ((le_of_eq ?_).trans (h.trans (pow_le_pow_left₀ (by positivity) ?_ 4)))
-  · congr 1
-    funext σ x
-    ring
-  · have : 0 ≤ (#S : ℝ) * δ := by positivity
-    linarith
+    change |w x - max 0 (min 1 (T σ x 0))| ≤ |w x - T σ x 0|
+    rw [abs_le]
+    have hlo : max 0 (min 1 (T σ x 0)) ≤ w x + |w x - T σ x 0| :=
+      max_le (by linarith [abs_nonneg (w x - T σ x 0)])
+        ((min_le_right _ _).trans (by linarith [neg_le_abs (w x - T σ x 0)]))
+    have hhi : w x - |w x - T σ x 0| ≤ max 0 (min 1 (T σ x 0)) :=
+      le_max_of_le_right (le_min (by linarith [abs_nonneg (w x - T σ x 0)])
+        (by linarith [le_abs_self (w x - T σ x 0)]))
+    exact ⟨by linarith, by linarith⟩
+  refine hclip.trans ((le_of_eq (congrArg _ (funext fun _ => funext fun _ => by ring))).trans
+    (h.trans (pow_le_pow_left₀ (by positivity) ?_ 4)))
+  have : 0 ≤ (#S : ℝ) * δ := by positivity
+  linarith
 
 end Matrix.HierarchyParams.H4RankEnvironment

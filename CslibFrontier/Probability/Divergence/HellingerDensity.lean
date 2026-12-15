@@ -188,7 +188,6 @@ theorem integral_sqrt_prod_gaussianPDFReal_mul_sqrt {ι : Type*} [Fintype ι] (m
   simp only [integral_sqrt_gaussianPDFReal_mul_sqrt _ _ hv, ← Real.exp_sum, ← Finset.sum_div,
     Finset.sum_neg_distrib]
 
-
 /-- **`N` traces from per-trace affinities.** For probability densities `q b j` (`b : Bool`,
 `j : Fin N`) on `(E, ρ)`, if every trace has affinity `∫ √(q false j) √(q true j) ≥ 1 - h` with
 `h ≤ 1`, every measurable set `A` has `|P₀ A - P₁ A| ≤ √(1 - (1 - h) ^ (2 N))` for the product
@@ -238,16 +237,16 @@ theorem abs_measureReal_pi_withDensity_sub_le_sqrt {E : Type*} [MeasurableSpace 
   set m := min h 1 with hmdef
   have hB' (j : Fin N) : 1 - m ≤ ∫ z, √(q false j z) * √(q true j z) ∂ρ := by
     rcases le_total h 1 with hh | hh
-    · rw [hmdef, min_eq_left hh]; exact hB j
+    · rw [hmdef, min_eq_left hh]
+      exact hB j
     · rw [hmdef, min_eq_right hh, sub_self]
       exact integral_nonneg fun z => mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
   refine (abs_measureReal_pi_withDensity_sub_le_of_affinity hq0 hqi hq1 (min_le_right h 1) hB'
     hA).trans (Real.sqrt_le_sqrt ?_)
   have hb := one_add_mul_le_pow (a := -m) (by linarith [min_le_right h 1]) (2 * N)
-  rw [← sub_eq_add_neg] at hb
-  push_cast at hb
-  have hmh : (2 * N : ℝ) * m ≤ 2 * N * h := mul_le_mul_of_nonneg_left (min_le_left _ _)
-    (by positivity)
+  rw [← sub_eq_add_neg, Nat.cast_mul, Nat.cast_ofNat] at hb
+  have hmh : (2 * N : ℝ) * m ≤ 2 * N * h :=
+    mul_le_mul_of_nonneg_left (min_le_left _ _) (by positivity)
   linarith
 
 end Cslib.Probability
