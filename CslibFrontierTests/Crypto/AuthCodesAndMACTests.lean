@@ -1413,13 +1413,22 @@ example (n Q : ℕ) (hQ : 2 ≤ Q) :
 
 section NMACConcreteTests
 
-/-- Arithmetic check of `PRF.nmacConcreteError` in the `< 1` regime
-(`1 / 128 + 32 / 128 + 6 / 1024 = 270 / 1024 < 1`) for computationally bounded reductions at
-`ℓ = 2, Q = 4, n = 10`, alongside the non-vacuous `Q ≤ 1` transfer instantiated with
-`List.zipWith xor` at `εF = 0`. -/
-example :
+/-- Concrete `< 1` regime check directly against `PRF.advantage_nmac_le` at `ℓ = 2, Q = 4,
+n = 10` (`1 / 128 + 32 / 128 + 6 / 1024 = 270 / 1024 < 1`), alongside the non-vacuous `Q ≤ 1`
+transfer instantiated with `List.zipWith xor` at `εF = 0`. -/
+example (hOuter : ∀ outer,
+    Game.advantage (ProbComp.eval (prfRealGame id toggle outer 10))
+      (ProbComp.eval (prfIdealGame id id outer 10)) ≤ (1 / 128 : NNReal))
+    (hInner : ∀ inner,
+      Game.advantage (ProbComp.eval (prfRealGame id toggle inner 10))
+        (ProbComp.eval (prfIdealGame id id inner 10)) ≤ (1 / 128 : NNReal)) :
     let valid := PRF.boundedBlockWordValid id (fun _ => 1)
-    PRF.nmacConcreteError 2 4 10 (1 / 128 : NNReal) (1 / 128 : NNReal) = 270 / 1024 ∧
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id (PRF.boundedBlockWordValid id (fun _ => 2))
+          (PRF.nmacDigest id toggle) toggle nmacQueryPair 10))
+        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id
+          (PRF.boundedBlockWordValid id (fun _ => 2)) nmacQueryPair (10, []))).map Prod.fst) ≤
+        (270 / 1024 : NNReal) ∧
       (270 / 1024 : NNReal) < 1 ∧
       Game.IndistinguishableWithin
         (fun A n => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
@@ -1427,12 +1436,19 @@ example :
         (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst)
         (fun n q A => q ≤ 1 ∧ Game.WithinQueries n q A) (fun _ _ => 0) := by
   refine ⟨?_, ?_, ?_⟩
-  · have hd3 : dyadicSize 3 = 4 := by decide
-    have hd4 : dyadicSize 4 = 8 := by decide
-    have hch : Nat.choose 4 2 = 6 := by decide
-    rw [PRF.nmacConcreteError, hd3, hd4, ← NNReal.coe_inj]
-    push_cast [hch]
-    norm_num
+  · have hbound := PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => 4)
+      (fun key block _ => length_toggle key block) nmacQueryPair 10
+      ((isQueryBounded_nmacQueryPair 10).mono (by decide)) (by decide)
+    have hnum : (1 / 128 : NNReal) + ((dyadicSize (2 + 1) * dyadicSize 4 : ℕ) * (1 / 128 : NNReal) +
+        (Nat.choose 4 2 : NNReal) / (2 : NNReal) ^ 10) = 270 / 1024 := by
+      have hd3 : dyadicSize 3 = 4 := by decide
+      have hd4 : dyadicSize 4 = 8 := by decide
+      have hch : Nat.choose 4 2 = 6 := by decide
+      rw [hd3, hd4, ← NNReal.coe_inj]
+      push_cast [hch]
+      norm_num
+    exact hbound.trans ((add_le_add (hOuter _) (add_le_add
+      (mul_le_mul_of_nonneg_left (hInner _) (by positivity)) le_rfl)).trans_eq hnum)
   · rw [← NNReal.coe_lt_coe]
     push_cast
     norm_num
@@ -1523,7 +1539,7 @@ example :
       (PRF.isQueryBounded_nmacLengthDistinguisher 2),
     PRF.isQueryBounded_nmacXorDistinguisher id 2,
     PRF.isOraclePPT_nmacXorDistinguisher .id', ?_⟩
-  rw [PRF.advantage_nmac_zipWithXor_twoQuery_eq le_rfl le_rfl,
+  rw [PRF.advantage_nmac_zipWithXor_twoQuery_eq (fun _ => by decide) le_rfl,
     ← NNReal.coe_inj, NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two))]
   push_cast
   norm_num

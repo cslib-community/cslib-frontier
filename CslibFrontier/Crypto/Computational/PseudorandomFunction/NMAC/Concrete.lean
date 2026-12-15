@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
 public import CslibFrontier.Crypto.Game.Concrete
-import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
 import CslibFrontier.Crypto.Game.Eval
@@ -29,15 +28,12 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Concrete Security and Sharpness Attacks for NMAC
 
-Concrete security surfaces, boundary collapses, single-query concrete transfer, and
-necessity/sharpness separations complementing
-`CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC` ([BonehShoup2023], v0.6,
-Section 6.5.1.2, Theorem 6.7 and Equation (6.20), pp. 233–234):
+Concrete boundary collapses, single-query concrete transfer, and necessity/sharpness separations
+complementing `CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC` ([BonehShoup2023],
+v0.6, Section 6.5.1.2, Theorem 6.7 and Equation (6.20), pp. 233–234):
 
-1. **Concrete error surface and boundary collapses:** `PRF.nmacConcreteError` packages the
-   word-model companion to Equation (6.20) for `PRF.advantage_nmac_le`, carrying the fair-coin
-   dyadic sampling factor `dyadicSize (ℓ + 1) * dyadicSize Q` and unordered collision-pair count
-   `Q.choose 2`. Three sharp boundary regimes avoid unnecessary cascade and birthday loss:
+1. **Sharp boundary collapses:** Three sharp boundary regimes avoid unnecessary cascade and birthday
+   loss beyond `PRF.advantage_nmac_le`:
    * `PRF.advantage_nmac_zero_eq`: at `n = 0`, every valid output collapses to `[]`, giving exact
      `0` advantage for arbitrary adversaries.
    * `PRF.advantage_nmac_eq_outer_of_queryBounded_one` and
@@ -71,8 +67,6 @@ Section 6.5.1.2, Theorem 6.7 and Equation (6.20), pp. 233–234):
 
 ## Main definitions
 
-* `Cslib.Crypto.PRF.nmacConcreteError`: word-model concrete NMAC error bound matching
-  `PRF.advantage_nmac_le`.
 * `Cslib.Crypto.PRF.widthGuardedFamily`: width-checking wrapper returning `[]` outside
   `width key.length`.
 * `Cslib.Crypto.PRF.nmacLengthDistinguisher`: `1`-query distinguisher witnessing necessity of
@@ -119,23 +113,15 @@ open scoped ENNReal NNReal
 
 namespace PRF
 
-/-! ### 1. Concrete Error Surface and Sharp Boundary Collapses -/
+/-! ### 1. Sharp Boundary Collapses -/
 
 section ConcreteBounds
 
-/-- Word-model companion to Equation (6.20) of [BonehShoup2023] (Theorem 6.7, p. 234) matching
-`PRF.advantage_nmac_le`, carrying the fair-coin dyadic sampling factor
-`dyadicSize (ℓ + 1) * dyadicSize Q` and unordered collision-pair count `Q.choose 2`. -/
-@[expose] noncomputable def nmacConcreteError (ℓ Q n : ℕ) (εOuter εInner : ℝ≥0) : ℝ≥0 :=
-  εOuter + ((dyadicSize (ℓ + 1) * dyadicSize Q : ℕ) * εInner +
-    (Q.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ n)
-
-private theorem eval_hashThenPRFWordIdealRun_zero_map_fst (width ℓ : ℕ → ℕ)
+private theorem eval_hashThenPRFWordIdealRun_zero_map_fst (valid : ℕ → List Bool → Bool)
     (A : OracleDistinguisher) :
-    (ProbComp.eval (hashThenPRFWordIdealRun id (boundedBlockWordValid width ℓ) A (0, []))).map
-        Prod.fst =
+    (ProbComp.eval (hashThenPRFWordIdealRun id valid A (0, []))).map Prod.fst =
       ProbComp.eval ((A 0 []).run fun _ => pure []) := by
-  let valid0 := boundedBlockWordValid width ℓ 0
+  let valid0 := valid 0
   let oracle : Unit × List Bool → StateT (List (List Bool × List Bool)) PMF (List Bool) :=
     fun req s => ProbComp.eval (cachedRandomFunctionOracle valid0 0 req.2 s)
   let oracle' : Unit × List Bool → StateT Unit PMF (List Bool) := fun _ _ => PMF.pure ([], ())
@@ -568,23 +554,25 @@ theorem isOraclePPT_nmacXorDistinguisher {width : ℕ → ℕ}
   exact isOraclePPT_twoQueryRelationDistinguisher .id' (by realize_ppt) (by realize_ppt)
     (by realize_ppt)
 
-private theorem hashThenPRF_zipWithXor_take {width : ℕ → ℕ} {n : ℕ}
-    (hwPos : 0 < width n) (hFits : n ≤ width n) {hk fk m : List Bool}
+private theorem hashThenPRF_zipWithXor_oneBlock {width : ℕ → ℕ} {n : ℕ}
+    (hwPos : 0 < width n) {hk fk m : List Bool}
     (hh : hk.length = n) (hf : fk.length = n) (hm : m.length = width n) :
     List.take n (hashThenPRF (nmacDigest width (List.zipWith xor) n)
         (List.zipWith xor) (hk, fk) m) =
-      List.zipWith xor fk (List.zipWith xor hk (m.take n)) := by
+      List.zipWith xor fk ((List.zipWith xor hk m).take n) := by
   have hcas : cascadeFamily width (List.zipWith xor) hk m = List.zipWith xor hk m :=
     cascadeFamily_oneBlock (hh.symm ▸ hwPos) (hh.symm ▸ hm)
-  rw [hashThenPRF, List.take_zipWith, List.take_of_length_le hf.le,
-    nmacDigest, hcas, List.take_append_of_le_length (by simp [hh, hm, hFits]),
-    List.take_zipWith, List.take_of_length_le hh.le]
+  rw [hashThenPRF, List.take_zipWith, List.take_of_length_le hf.le, nmacDigest, hcas]
+  by_cases hFits : n ≤ width n
+  · rw [List.take_append_of_le_length (by simp [hh, hm, hFits])]
+  · simp [show width n - hk.length = 0 by omega]
 
-/-- Exact `2`-query `IsOraclePPT` break of NMAC with `List.zipWith xor`: whenever `n ≤ width n`
-and `1 ≤ ℓ n`, `nmacXorDistinguisher` achieves advantage `1 - 2 ^ (-n)` (including the degenerate
-`0 = 1 - 1` boundary at `n = 0`, contrasting with exact `0` advantage at `1` query). -/
+/-- Exact `2`-query `IsOraclePPT` break of NMAC with `List.zipWith xor`: whenever
+`1 ≤ n → 0 < width n` and `1 ≤ ℓ n`, `nmacXorDistinguisher` achieves advantage `1 - 2 ^ (-n)`
+(including the degenerate `0 = 1 - 1` boundary at `n = 0`, contrasting with exact `0` advantage
+at `1` query). -/
 theorem advantage_nmac_zipWithXor_twoQuery_eq {width ℓ : ℕ → ℕ} {n : ℕ}
-    (hFits : n ≤ width n) (hℓ : 1 ≤ ℓ n) :
+    (hwPos : 1 ≤ n → 0 < width n) (hℓ : 1 ≤ ℓ n) :
     let valid := boundedBlockWordValid width ℓ
     Game.advantage
         (ProbComp.eval (hashThenPRFWordRealGame id valid
@@ -594,12 +582,12 @@ theorem advantage_nmac_zipWithXor_twoQuery_eq {width ℓ : ℕ → ℕ} {n : ℕ
       1 - ((2 : ℝ≥0) ^ n)⁻¹ := by
   intro valid
   by_cases hn : 1 ≤ n
-  · have hwPos : 0 < width n := lt_of_lt_of_le hn hFits
+  · have hw : 0 < width n := hwPos hn
     let m₀ := List.replicate (width n) false
     let m₁ := true :: List.replicate (width n - 1) false
     let delta := true :: List.replicate (n - 1) false
     have hm0len : m₀.length = width n := List.length_replicate
-    have hm1len : m₁.length = width n := by simp [m₁, Nat.sub_add_cancel hwPos]
+    have hm1len : m₁.length = width n := by simp [m₁, Nat.sub_add_cancel hw]
     have hdelta : delta.length = n := by simp [delta, Nat.sub_add_cancel hn]
     have hv0 : valid n m₀ = true := by
       simp [valid, boundedBlockWordValid_spec, hm0len, Nat.le_mul_of_pos_left _ hℓ]
@@ -618,48 +606,23 @@ theorem advantage_nmac_zipWithXor_twoQuery_eq {width ℓ : ℕ → ℕ} {n : ℕ
         Probability.PMF.bind_eq_pure_of_forall_mem_support fun fk hfk => ?_
       have hh : hk.length = n := BitString.length_of_mem_support_uniformList hhk
       have hf : fk.length = n := BitString.length_of_mem_support_uniformList hfk
-      have hm1t : m₁.take n = delta := by
-        have hsub : n - 1 ≤ width n - 1 := by omega
-        rcases Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0) with ⟨k, rfl⟩
-        simpa [m₁, delta] using hsub
       have heq_list :
           List.take n (hashThenPRF (nmacDigest width (List.zipWith xor) n) (List.zipWith xor)
               (hk, fk) m₁) =
             List.zipWith xor (List.take n (hashThenPRF (nmacDigest width (List.zipWith xor) n)
               (List.zipWith xor) (hk, fk) m₀)) delta := by
-        rw [hashThenPRF_zipWithXor_take hwPos hFits hh hf hm0len,
-          hashThenPRF_zipWithXor_take hwPos hFits hh hf hm1len,
-          show m₀.take n = List.replicate n false by simp [m₀, Nat.min_eq_left hFits], hm1t]
-        refine List.ext_getElem (by simp [hf, hh, hdelta]) fun i hi _ => ?_
-        have hih : i < hk.length := hh.symm ▸ (by simpa [hf, hh, hdelta] using hi)
-        simp only [List.getElem_zipWith, List.getElem_replicate]
-        cases fk[i] <;> cases hk[i] <;> cases delta[i] <;> rfl
+        rw [hashThenPRF_zipWithXor_oneBlock hw hh hf hm0len,
+          hashThenPRF_zipWithXor_oneBlock hw hh hf hm1len]
+        refine List.ext_getElem (by simp [hf, hh, hm0len, hm1len, hdelta]) fun i hi _ => ?_
+        rcases i with _ | j <;> simp [m₀, m₁, delta]
       simp [m₀, m₁, delta, hv0, hv1, heq_list]
     have hideal_succ :
         Game.succProbability ((ProbComp.eval (hashThenPRFWordIdealRun id valid
           (nmacXorDistinguisher width) (n, []))).map Prod.fst) = ((2 : ℝ≥0) ^ n)⁻¹ := by
-      rw [eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn, nmacXorDistinguisher,
-        Game.succProbability_eq_iff_apply_true_eq,
-        eval_ideal_twoQueryRelation_apply_true hv0 hv1 (zeroWord_ne_oneZeroWord (width n)),
-        PMF.bind_apply]
-      have hterm (y₀ : List Bool) :
-          BitString.uniformList n y₀ *
-              ((BitString.uniformList n).map fun y₁ => y₁ == List.zipWith xor y₀ delta) true =
-            BitString.uniformList n y₀ * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-        by_cases hy₀ : y₀ ∈ (BitString.uniformList n).support
-        · have hl : (List.zipWith xor y₀ delta).length = n := by
-            simp [BitString.length_of_mem_support_uniformList hy₀, hdelta]
-          have hmap : ((BitString.uniformList n).map fun y₁ => y₁ == List.zipWith xor y₀ delta)
-              true = ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-            rw [show (fun y₁ => y₁ == List.zipWith xor y₀ delta) =
-                fun y₁ => decide (y₁ = List.zipWith xor y₀ delta) from
-                  funext fun _ => Bool.eq_iff_iff.mpr (beq_iff_eq.trans decide_eq_true_iff.symm),
-              Probability.PMF.map_decide_eq_apply_true, BitString.uniformList_apply,
-              ite_eq_left_iff.mpr fun hne => absurd hl hne]
-          rw [hmap]
-        · rw [(PMF.apply_eq_zero_iff _ _).mpr hy₀, zero_mul, zero_mul]
-      simp only [id_eq]
-      rw [tsum_congr hterm, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      rw [eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn,
+        Game.succProbability_eq_iff_apply_true_eq, nmacXorDistinguisher,
+        eval_ideal_twoQueryRelation_true_eq hv0 hv1 (zeroWord_ne_oneZeroWord (width n))
+          fun y hy => by simp [hy]; omega]
       push_cast
       rfl
     rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal_succ]
@@ -680,18 +643,22 @@ theorem advantage_nmac_zipWithXor_twoQuery_eq {width ℓ : ℕ → ℕ} {n : ℕ
 
 /-! #### 3c. Universal `O(2 ^ n)`-query chaining-state collision attack (for every `F`) -/
 
-private def nmacCascadeProbeWord (width : ℕ → ℕ) (n : ℕ) :
-    Fin (2 ^ n + 1) × Fin 3 → List Bool
-  | (i, 0) => BitString.lowBits (2 * width n) i.val
-  | (i, 1) => BitString.lowBits (2 * width n) i.val ++ List.replicate (width n) false
-  | (i, 2) => BitString.lowBits (2 * width n) i.val ++ true :: List.replicate (width n - 1) false
+private def nmacCascadeProbeSuffix (w : ℕ) : Fin 3 → List Bool
+  | 0 => []
+  | 1 => List.replicate w false
+  | 2 => true :: List.replicate (w - 1) false
+
+private def nmacCascadeProbeWord (width : ℕ → ℕ) (n : ℕ) (k : Fin (2 ^ n + 1) × Fin 3) :
+    List Bool :=
+  BitString.lowBits (2 * width n) k.1.val ++ nmacCascadeProbeSuffix (width n) k.2
 
 private def nmacCascadeProbeRow (n : ℕ) (i : Fin (2 ^ n + 1)) :
-    ProbOracleComp (fun _ : Fin (2 ^ n + 1) × Fin 3 => List Bool) (List Bool) := do
+    ProbOracleComp (fun _ : Fin (2 ^ n + 1) × Fin 3 => List Bool)
+      (List Bool × List Bool × List Bool) := do
   let y ← List.take n <$> ProbOracleComp.query (i, 0)
   let y0 ← List.take n <$> ProbOracleComp.query (i, 1)
   let y1 ← List.take n <$> ProbOracleComp.query (i, 2)
-  return y ++ y0 ++ y1
+  return (y, y0, y1)
 
 private def nmacCascadeProbeProgram (n : ℕ) :
     ProbOracleComp (fun _ : Fin (2 ^ n + 1) × Fin 3 => List Bool) Bool := do
@@ -721,12 +688,10 @@ private theorem nmacCascadeProbeWord_valid {width ℓ : ℕ → ℕ} {n : ℕ}
     (hwPos : 0 < width n) (hℓ : 3 ≤ ℓ n) (k : Fin (2 ^ n + 1) × Fin 3) :
     boundedBlockWordValid width ℓ n (nmacCascadeProbeWord width n k) = true := by
   rcases k with ⟨i, c⟩
-  have hs0 : (List.replicate (width n) false).length = width n := List.length_replicate
-  have hs1 : (true :: List.replicate (width n - 1) false).length = width n := by
-    simp [Nat.sub_add_cancel hwPos]
   fin_cases c <;>
-    simp only [nmacCascadeProbeWord, boundedBlockWordValid_spec, List.length_append,
-      BitString.length_lowBits, hs0, hs1]
+    simp only [nmacCascadeProbeWord, nmacCascadeProbeSuffix, boundedBlockWordValid_spec,
+      List.length_append, BitString.length_lowBits, List.length_replicate, List.length_cons,
+      Nat.sub_add_cancel hwPos]
   · exact ⟨⟨2, Nat.mul_comm _ _⟩, Nat.mul_le_mul_right _ (by omega)⟩
   · exact ⟨dvd_add ⟨2, Nat.mul_comm _ _⟩ (dvd_refl _), by nlinarith⟩
   · exact ⟨dvd_add ⟨2, Nat.mul_comm _ _⟩ (dvd_refl _), by nlinarith⟩
@@ -735,35 +700,16 @@ private theorem nmacCascadeProbeWord_inj {width : ℕ → ℕ} {n : ℕ}
     (hwPos : 0 < width n) (hpow : 2 ^ n + 1 ≤ 2 ^ (2 * width n)) :
     Function.Injective (nmacCascadeProbeWord width n) := by
   rintro ⟨i, c⟩ ⟨j, c'⟩ h
-  have htake : ∀ k d,
-      (nmacCascadeProbeWord width n (k, d)).take (2 * width n) =
-        BitString.lowBits (2 * width n) k.val := by
-    intro k d
-    fin_cases d <;> simp [nmacCascadeProbeWord]
   have hij : i = j := Fin.ext (BitString.lowBits_injective_of_lt
-    (lt_of_lt_of_le i.isLt hpow) (lt_of_lt_of_le j.isLt hpow)
-    ((htake i c).symm.trans (congrArg (List.take (2 * width n)) h ▸ htake j c')))
+    (lt_of_lt_of_le i.isLt hpow) (lt_of_lt_of_le j.isLt hpow) (by
+      simpa [nmacCascadeProbeWord] using congrArg (List.take (2 * width n)) h))
   subst hij
-  fin_cases c <;> fin_cases c'
-  · rfl
-  · have := congrArg List.length h
-    simp [nmacCascadeProbeWord, List.length_replicate] at this
-    omega
-  · have := congrArg List.length h
-    simp [nmacCascadeProbeWord, List.length_replicate, Nat.sub_add_cancel hwPos] at this
-    omega
-  · have := congrArg List.length h
-    simp [nmacCascadeProbeWord, List.length_replicate] at this
-    omega
-  · rfl
-  · exact False.elim
-      (zeroWord_ne_oneZeroWord (width n) (by simpa [nmacCascadeProbeWord] using h))
-  · have := congrArg List.length h
-    simp [nmacCascadeProbeWord, List.length_replicate, Nat.sub_add_cancel hwPos] at this
-    omega
-  · exact False.elim (zeroWord_ne_oneZeroWord (width n)
-      (by simpa [nmacCascadeProbeWord] using h.symm))
-  · rfl
+  have hsuf := List.append_cancel_left h
+  fin_cases c <;> fin_cases c' <;> first
+    | rfl | exact False.elim (zeroWord_ne_oneZeroWord (width n) hsuf)
+    | exact False.elim (zeroWord_ne_oneZeroWord (width n) hsuf.symm)
+    | (have := congrArg List.length hsuf
+       simp [nmacCascadeProbeSuffix, Nat.sub_add_cancel hwPos] at this; omega)
 
 private theorem eval_hashThenPRFWordRealGame_nmacCascadeCollision {width ℓ : ℕ → ℕ}
     {F : List Bool → List Bool → List Bool}
@@ -781,52 +727,36 @@ private theorem eval_hashThenPRFWordRealGame_nmacCascadeCollision {width ℓ : �
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun hk hhk =>
     Probability.PMF.bind_eq_pure_of_forall_mem_support fun fk _ => ?_
   have hh : hk.length = n := BitString.length_of_mem_support_uniformList hhk
-  let stateFn (i : Fin (2 ^ n + 1)) : BitString n :=
-    BitString.ofList n (cascadeFamily width F hk (BitString.lowBits (2 * width n) i.val))
-  have hcard : Fintype.card (BitString n) < Fintype.card (Fin (2 ^ n + 1)) := by simp
-  obtain ⟨i, j, hij, hst⟩ := Fintype.exists_ne_map_eq_of_card_lt stateFn hcard
-  have hcas_eq :
-      cascadeFamily width F hk (BitString.lowBits (2 * width n) i.val) =
-        cascadeFamily width F hk (BitString.lowBits (2 * width n) j.val) := by
-    have hci : (cascadeFamily width F hk (BitString.lowBits (2 * width n) i.val)).length = n := by
-      rw [length_cascadeFamily hLen, hh]
-    have hcj : (cascadeFamily width F hk (BitString.lowBits (2 * width n) j.val)).length = n := by
-      rw [length_cascadeFamily hLen, hh]
-    simpa [stateFn, BitString.ofFn_ofList hci, BitString.ofFn_ofList hcj] using
-      congrArg List.ofFn hst
-  let evalWord (w : List Bool) : List Bool :=
-    List.take n (if valid n w = true then hashThenPRF (nmacDigest width F n) F (hk, fk) w else [])
-  let outFn (k : Fin (2 ^ n + 1)) : List Bool :=
-    evalWord (nmacCascadeProbeWord width n (k, 0)) ++
-      evalWord (nmacCascadeProbeWord width n (k, 1)) ++
-      evalWord (nmacCascadeProbeWord width n (k, 2))
-  have heq_len (c : Fin 3) :
-      (nmacCascadeProbeWord width n (i, c)).length =
-        (nmacCascadeProbeWord width n (j, c)).length := by
-    fin_cases c <;> simp [nmacCascadeProbeWord, BitString.length_lowBits]
-  have hdiv (k : Fin (2 ^ n + 1)) :
-      width hk.length ∣ (BitString.lowBits (2 * width n) k.val).length := by
+  obtain ⟨i, j, hij, hst⟩ := Fintype.exists_ne_map_eq_of_card_lt (fun k : Fin (2 ^ n + 1) =>
+    BitString.ofList n (cascadeFamily width F hk (BitString.lowBits (2 * width n) k.val))) (by simp)
+  have hcas_eq : cascadeFamily width F hk (BitString.lowBits (2 * width n) i.val) =
+      cascadeFamily width F hk (BitString.lowBits (2 * width n) j.val) := by
+    simpa [BitString.ofFn_ofList (show (cascadeFamily width F hk
+      (BitString.lowBits (2 * width n) _)).length = n by rw [length_cascadeFamily hLen, hh])]
+      using congrArg List.ofFn hst
+  let evalWord (k : Fin (2 ^ n + 1)) (c : Fin 3) := List.take n (if valid n
+    (nmacCascadeProbeWord width n (k, c)) = true then
+      hashThenPRF (nmacDigest width F n) F (hk, fk) (nmacCascadeProbeWord width n (k, c)) else [])
+  have hdiv (k : Fin (2 ^ n + 1)) : width hk.length ∣
+      (BitString.lowBits (2 * width n) k.val).length := by
     rw [hh, BitString.length_lowBits]; exact ⟨2, Nat.mul_comm _ _⟩
-  have heval_eq (c : Fin 3) :
-      evalWord (nmacCascadeProbeWord width n (i, c)) =
-        evalWord (nmacCascadeProbeWord width n (j, c)) := by
-    have hvalid_eq : valid n (nmacCascadeProbeWord width n (i, c)) =
+  have heval_eq (c : Fin 3) : evalWord i c = evalWord j c := by
+    have hv : valid n (nmacCascadeProbeWord width n (i, c)) =
         valid n (nmacCascadeProbeWord width n (j, c)) :=
-      Bool.eq_iff_iff.mpr (by simp [valid, boundedBlockWordValid_spec, heq_len c])
-    have hcas_c : cascadeFamily width F hk (nmacCascadeProbeWord width n (i, c)) =
-        cascadeFamily width F hk (nmacCascadeProbeWord width n (j, c)) := by
-      fin_cases c
-      · exact hcas_eq
-      · dsimp only [nmacCascadeProbeWord]
-        rw [cascadeFamily_append hLen hk (hdiv i), cascadeFamily_append hLen hk (hdiv j), hcas_eq]
-      · dsimp only [nmacCascadeProbeWord]
-        rw [cascadeFamily_append hLen hk (hdiv i), cascadeFamily_append hLen hk (hdiv j), hcas_eq]
-    simp only [evalWord, hvalid_eq, hashThenPRF, nmacDigest, hcas_c]
-  have hnot_nodup : ¬ ((List.finRange (2 ^ n + 1)).map outFn).Nodup := fun hnod =>
-    hij (List.inj_on_of_nodup_map hnod (List.mem_finRange i) (List.mem_finRange j) (by
-      simp [outFn, heval_eq 0, heval_eq 1, heval_eq 2]))
-  change PMF.pure (!decide ((List.finRange (2 ^ n + 1)).map outFn).Nodup) = PMF.pure true
-  simp [hnot_nodup]
+      Bool.eq_iff_iff.mpr (by simp [valid, boundedBlockWordValid_spec, nmacCascadeProbeWord])
+    simp only [evalWord, hv, hashThenPRF, nmacDigest]
+    rw [show cascadeFamily width F hk (nmacCascadeProbeWord width n (i, c)) =
+        cascadeFamily width F hk (nmacCascadeProbeWord width n (j, c)) by
+      fin_cases c <;> simp only [nmacCascadeProbeWord, nmacCascadeProbeSuffix, List.append_nil,
+        hcas_eq]
+      all_goals rw [cascadeFamily_append hLen hk (hdiv i), cascadeFamily_append hLen hk (hdiv j),
+        hcas_eq]]
+  change PMF.pure (!decide ((List.finRange (2 ^ n + 1)).map fun k =>
+    (evalWord k 0, evalWord k 1, evalWord k 2)).Nodup) = PMF.pure true
+  simp [show ¬ ((List.finRange (2 ^ n + 1)).map fun k =>
+      (evalWord k 0, evalWord k 1, evalWord k 2)).Nodup from fun hnod => hij
+    (List.inj_on_of_nodup_map hnod (List.mem_finRange i) (List.mem_finRange j)
+      (by simp [heval_eq 0, heval_eq 1, heval_eq 2]))]
 
 private theorem eval_hashThenPRFWordIdealRun_nmacCascadeCollision_le {width ℓ : ℕ → ℕ} {n : ℕ}
     (hFits : n ≤ width n) (hℓ : 3 ≤ ℓ n) :
@@ -838,94 +768,53 @@ private theorem eval_hashThenPRFWordIdealRun_nmacCascadeCollision_le {width ℓ 
   by_cases hn : 1 ≤ n
   · have hwPos : 0 < width n := lt_of_lt_of_le hn hFits
     have hpow : 2 ^ n + 1 ≤ 2 ^ (2 * width n) :=
-      have h2 : 2 ≤ 2 ^ n := by simpa only [pow_one] using Nat.pow_le_pow_right (by decide) hn
-      (by rw [Nat.two_mul, pow_add]; nlinarith : 2 ^ n + 1 ≤ 2 ^ (2 * n)).trans
-        (Nat.pow_le_pow_right (by decide) (by omega))
+      (by rw [Nat.two_mul, pow_add]; nlinarith [Nat.le_self_pow (by omega : n ≠ 0) 2] :
+        2 ^ n + 1 ≤ 2 ^ (2 * n)).trans (Nat.pow_le_pow_right (by decide) (by omega))
     let keyMap : Fin (2 ^ n + 1) × Fin 3 ↪ List Bool :=
       ⟨nmacCascadeProbeWord width n, nmacCascadeProbeWord_inj hwPos hpow⟩
-    let row (table : Fin (2 ^ n + 1) × Fin 3 → BitString n) (i : Fin (2 ^ n + 1)) : List Bool :=
-      List.ofFn (table (i, 0)) ++ List.ofFn (table (i, 1)) ++ List.ofFn (table (i, 2))
     have hmem := RandomOracle.interpret_prob_eq_memoize_map keyMap List.ofFn
       (fun _ => PMF.uniformOfFintype (BitString n)) (fun _ => BitString.uniformList n)
       (fun _ => rfl) (nmacCascadeProbeProgram n)
-    have horacle :
-        (fun q s => ProbOracleComp.runWith
-            (fun req state =>
-              ProbComp.eval (cachedRandomFunctionOracle (valid n) (id n) req.2 state))
-            (ProbOracleComp.query ((), nmacCascadeProbeWord width n q)) s) =
-          (fun k => memoize (fun _ => BitString.uniformList n) (keyMap k)) := by
-      funext k s
-      have hvk : valid n (nmacCascadeProbeWord width n k) = true :=
-        nmacCascadeProbeWord_valid hwPos hℓ k
-      simp [ProbOracleComp.runWith_query, cachedRandomFunctionOracle, eval_cachedSamplerOracle,
-        cachedDistOracle, hvk, BitString.eval_sampleList, memoize, keyMap]
-    have hlhs :
-        (ProbComp.eval (hashThenPRFWordIdealRun id valid
-          (nmacCascadeCollisionDistinguisher width) (n, []))).map Prod.fst =
-          (PMF.uniformOfFintype (Fin (2 ^ n + 1) × Fin 3 → BitString n)).bind fun table =>
-            PMF.pure (decide ¬ ((List.finRange (2 ^ n + 1)).map (row table)).Nodup) := by
-      rw [hashThenPRFWordIdealRun, ProbOracleComp.eval_runState, nmacCascadeCollisionDistinguisher,
-        ProbOracleComp.runWith_simulate]
-      change (ProbOracleComp.runWith
-          (fun q s => ProbOracleComp.runWith
-            (fun req state =>
-              ProbComp.eval (cachedRandomFunctionOracle (valid n) (id n) req.2 state))
-            (ProbOracleComp.query ((), nmacCascadeProbeWord width n q)) s)
-          (nmacCascadeProbeProgram n) []).map Prod.fst = _
-      rw [horacle, ProbOracleComp.runWith_eq_run_interpret, ← hmem, PMF.pi_uniformOfFintype,
-        PMF.monad_bind_eq_bind]
-      refine congrArg (PMF.bind _) (funext fun table => ?_)
-      let handler := OracleComp.sumHandler ProbComp.unifOracle
-        fun key : Fin (2 ^ n + 1) × Fin 3 => PMF.pure (List.ofFn (table key))
-      let hom : IsMonadHom (ProbOracleComp (fun _ : Fin (2 ^ n + 1) × Fin 3 => List Bool)) PMF
-          (OracleComp.interpret handler) :=
-        .mk' (fun _ => by simp [OracleComp.interpret_pure])
-          (fun _ _ => by simp [OracleComp.interpret_bind])
-      have hstep (x : Fin (2 ^ n + 1)) :
-          OracleComp.interpret handler (nmacCascadeProbeRow n x) = PMF.pure (row table x) := by
-        simp [nmacCascadeProbeRow, row, handler, OracleComp.interpret_bind,
-          OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm,
-          List.take_of_length_le List.length_ofFn.le]
-      change OracleComp.interpret handler (nmacCascadeProbeProgram n) = _
-      rw [nmacCascadeProbeProgram, OracleComp.interpret_bind, hom.map_listMapM]
-      simp_rw [Function.comp_def, hstep]
-      rw [show (fun x : Fin (2 ^ n + 1) => PMF.pure (row table x)) =
-          (fun x : Fin (2 ^ n + 1) => Pure.pure (f := PMF) (row table x)) from rfl,
-        List.mapM_pure]
-      simp [OracleComp.interpret_pure, pmf_norm, decide_not]
-    rw [hlhs, Probability.PMF.bind_pure_decide_apply_true,
+    have horacle : (fun q s => ProbOracleComp.runWith (fun req state => ProbComp.eval
+            (cachedRandomFunctionOracle (valid n) (id n) req.2 state))
+          (ProbOracleComp.query ((), nmacCascadeProbeWord width n q)) s) =
+        (fun k => memoize (fun _ => BitString.uniformList n) (keyMap k)) :=
+      funext fun k => funext fun s => by
+        have hvk : valid n (nmacCascadeProbeWord width n k) = true :=
+          nmacCascadeProbeWord_valid hwPos hℓ k
+        simp [ProbOracleComp.runWith_query, cachedRandomFunctionOracle, eval_cachedSamplerOracle,
+          cachedDistOracle, hvk, BitString.eval_sampleList, memoize, keyMap]
+    rw [hashThenPRFWordIdealRun, ProbOracleComp.eval_runState, nmacCascadeCollisionDistinguisher,
+      ProbOracleComp.runWith_simulate]
+    change (ProbOracleComp.runWith _ (nmacCascadeProbeProgram n) []).map Prod.fst true ≤ _
+    rw [horacle, ProbOracleComp.runWith_eq_run_interpret, ← hmem, PMF.pi_uniformOfFintype,
+      PMF.monad_bind_eq_bind]
+    simp only [ProbOracleComp.interpret_pure_eq_eval_run, nmacCascadeProbeProgram,
+      nmacCascadeProbeRow, ProbOracleComp.run_bind, ProbOracleComp.run_mapM, ProbOracleComp.run_map,
+      ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure, pure_bind,
+      List.take_of_length_le List.length_ofFn.le, List.mapM_pure, pmf_norm]
+    simp_rw [← decide_not]
+    rw [Probability.PMF.bind_pure_decide_apply_true,
       ← Probability.PMF.uniformOfFintype_map_equiv
-        (Equiv.curry (Fin (2 ^ n + 1)) (Fin 3) (BitString n)).symm,
-      PMF.toOuterMeasure_map_apply]
-    have hsub :
-        (Equiv.curry (Fin (2 ^ n + 1)) (Fin 3) (BitString n)).symm ⁻¹'
-            {table | ¬ ((List.finRange (2 ^ n + 1)).map (row table)).Nodup} ⊆
-          {g : Fin (2 ^ n + 1) → Fin 3 → BitString n | ¬ Function.Injective g} := by
-      intro g hg hinj
-      refine hg ((List.nodup_map_iff_inj_on (List.nodup_finRange _)).mpr fun i _ j _ hij => ?_)
-      have h2 := List.append_inj hij (by simp)
-      have h1 := List.append_inj h2.1 (by simp)
-      refine hinj (funext fun c => ?_)
-      fin_cases c
-      · exact List.ofFn_injective h1.1
-      · exact List.ofFn_injective h1.2
-      · exact List.ofFn_injective h2.2
+        (Equiv.curry (Fin (2 ^ n + 1)) (Fin 3) (BitString n)).symm, PMF.toOuterMeasure_map_apply]
+    have hsub : (Equiv.curry (Fin (2 ^ n + 1)) (Fin 3) (BitString n)).symm ⁻¹' {table | ¬
+          ((List.finRange (2 ^ n + 1)).map fun x => (List.ofFn (table (x, 0)),
+            List.ofFn (table (x, 1)), List.ofFn (table (x, 2)))).Nodup} ⊆
+        {g : Fin (2 ^ n + 1) → Fin 3 → BitString n | ¬ Function.Injective g} :=
+      fun g hg hinj => hg ((List.nodup_map_iff_inj_on (List.nodup_finRange _)).mpr
+        fun i _ j _ hij => hinj (funext fun c => by
+          fin_cases c <;> simp_all [List.ofFn_injective.eq_iff]))
     refine (MeasureTheory.measure_mono hsub).trans
       ((Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le _ _).trans ?_)
-    have hcard : Fintype.card (Fin 3 → BitString n) = 2 ^ (3 * n) := by
-      rw [Fintype.card_fun, Fintype.card_fin]; simp [BitString]; ring
-    rw [hcard, ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by finiteness))]
-    have hchoose : (2 ^ n + 1).choose 2 ≤ 2 ^ (2 * n) := by
+    rw [show Fintype.card (Fin 3 → BitString n) = 2 ^ (3 * n) by simp [BitString]; ring,
+      ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by finiteness)),
+      show ((2 : ℝ≥0∞) ^ n)⁻¹ * ((2 ^ (3 * n) : ℕ) : ℝ≥0∞) = (2 : ℝ≥0∞) ^ (2 * n) by
+        rw [Nat.cast_pow, Nat.cast_ofNat, show 3 * n = n + 2 * n by omega, pow_add, ← mul_assoc,
+          ENNReal.inv_mul_cancel (by positivity) (by finiteness), one_mul], Fintype.card_fin]
+    exact_mod_cast (show (2 ^ n + 1).choose 2 ≤ 2 ^ (2 * n) from by
       rw [Nat.choose_two_right, Nat.add_sub_cancel]
-      exact Nat.div_le_of_le_mul (by rw [Nat.two_mul n, pow_add]; nlinarith)
-    have hmul : ((2 : ℝ≥0∞) ^ n)⁻¹ * ((2 ^ (3 * n) : ℕ) : ℝ≥0∞) = (2 : ℝ≥0∞) ^ (2 * n) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, show 3 * n = n + 2 * n by omega, pow_add, ← mul_assoc,
-        ENNReal.inv_mul_cancel (by positivity) (by finiteness), one_mul]
-    rw [hmul, Fintype.card_fin]
-    exact_mod_cast hchoose
-  · have hn0 : n = 0 := by omega
-    subst hn0
-    exact (PMF.coe_le_one _ true).trans_eq (by simp)
+      exact Nat.div_le_of_le_mul (by rw [Nat.two_mul n, pow_add]; nlinarith))
+  · exact (PMF.coe_le_one _ true).trans_eq (by rw [show n = 0 by omega]; simp)
 
 /-- **Universal chaining-state collision lower bound:** for every base family `F` satisfying `hLen`,
 whenever `n ≤ width n` and `3 ≤ ℓ n`, the `3 * (2 ^ n + 1)`-query distinguisher
@@ -942,18 +831,12 @@ theorem advantage_nmac_cascadeCollision_ge {width ℓ : ℕ → ℕ}
         ((ProbComp.eval (hashThenPRFWordIdealRun id valid
           (nmacCascadeCollisionDistinguisher width) (n, []))).map Prod.fst) := by
   intro valid
-  have hreal := eval_hashThenPRFWordRealGame_nmacCascadeCollision (ℓ := ℓ) hLen n
-  have hideal := eval_hashThenPRFWordIdealRun_nmacCascadeCollision_le (width := width) (ℓ := ℓ)
-    hFits hℓ
-  have hideal_nn :
-      (((ProbComp.eval (hashThenPRFWordIdealRun id valid
-          (nmacCascadeCollisionDistinguisher width) (n, []))).map Prod.fst) true).toNNReal ≤
-        ((2 : ℝ≥0) ^ n)⁻¹ := by
-    have hle := ENNReal.toNNReal_mono (by finiteness : ((2 : ℝ≥0∞) ^ n)⁻¹ ≠ ⊤) hideal
-    ennreal_to_nnreal at hle
-    exact hle
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability]
-  exact tsub_le_tsub_left hideal_nn 1
+  rw [eval_hashThenPRFWordRealGame_nmacCascadeCollision (ℓ := ℓ) hLen n,
+    Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability]
+  have hle := ENNReal.toNNReal_mono (by finiteness : ((2 : ℝ≥0∞) ^ n)⁻¹ ≠ ⊤)
+    (eval_hashThenPRFWordIdealRun_nmacCascadeCollision_le (width := width) (ℓ := ℓ) hFits hℓ)
+  ennreal_to_nnreal at hle
+  exact tsub_le_tsub_left hle 1
 
 /-- **Universal `O(2 ^ n)`-query pigeonhole chaining-state collision floor:** for every
 length-preserving base family `F`, no NMAC game can satisfy `Game.IndistinguishableWithin` over an
