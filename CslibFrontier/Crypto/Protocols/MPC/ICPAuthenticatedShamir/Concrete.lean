@@ -420,7 +420,6 @@ theorem icAuthReconstruct_succWithin {Resource : Type*}
   rw [icAuthReconstructGame, Game.succProbability_map_eq_toOuterMeasure]
   simp only [decide_eq_true_eq]
   rw [← NNReal.coe_le_coe, ENNReal.coe_toNNReal_eq_toReal]
-  have h1 : (1 : ℝ) ≤ Fintype.card (F κ) := by exact_mod_cast Fintype.card_pos (α := F κ)
   rw [NNReal.coe_div, NNReal.coe_sub (by exact_mod_cast Fintype.card_pos (α := F κ)),
     NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_one]
   exact hreal
@@ -797,7 +796,6 @@ theorem succProbability_icAuthReconstructGame_shiftForgeAdv_above_threshold
   supp_cases hs' [icAuthRun, icAuthShare, icAuthVectors] with ⟨_, ⟨r, ⟨y, b⟩, rfl⟩, rfl⟩
   let st := icAuthStateOf (Shamir.share (params κ₀) r (s κ₀)) y b
   let votes := icAuthVotes (C κ₀) (icAuthShiftForgeAdv (C κ₀) (i₀ κ₀)) st
-  let oS := icAuthOpenSigs (C κ₀) (icAuthShiftForgeAdv (C κ₀) (i₀ κ₀)) st
   have hacc : ∀ i : Fin (n κ₀), i ∈ icAuthAcceptedSet (params κ₀) votes := fun i => by
     refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩
     simp only [icAuthAccepted, decide_eq_true_eq]

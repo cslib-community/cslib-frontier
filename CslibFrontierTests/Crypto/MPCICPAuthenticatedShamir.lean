@@ -222,28 +222,37 @@ example :
   rw [show (5 - 1 : ℕ).choose (2 + 1 - 1) = 6 by decide] at h
   exact h.trans (by norm_num)
 
+/-- Concrete `0`-error sharing-phase privacy (`ZMod 5`, `n = 3, t = 1`, `|corrupt| ≤ 1`). -/
+example :
+    Game.IndistinguishableWithin
+      (icAuthPrivacyGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
+      (icAuthPrivacyGame (fun _ => icAuthParams5) (fun _ => (1 : ZMod 5)))
+      (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card ≤ 1) (fun _ _ => 0) :=
+  icAuthPrivacy_indistinguishableWithin (fun _ => icAuthParams5)
+    (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card ≤ 1)
+    (fun _ _ _ hw => hw _) _ _
+
 /-- Concrete empty-coalition soundness (`C = ∅`, `n = 3, t = 1` over `ZMod 5`):
 `icAuthReconstruct_succWithin_of_card` at `c = 0` gives exact `0` failure probability. -/
 example :
     Game.SuccWithin (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
-      (fun _ (_ : Unit) adv => (adv.corrupt 0).card = 0 ∧ ∀ κ, (adv.corrupt κ).card = 0)
+      (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card = 0)
       (fun _ _ => 0) ∧
       Game.succProbability (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5))
         (icAuthAbstainAdv (fun _ => ∅)) 0) = 0 := by
   have hs := icAuthReconstruct_succWithin_of_card
     (F := fun _ => ZMod 5) (n := fun _ => 3) (fun _ => icAuthParams5)
-    (fun _ (_ : Unit) adv => (adv.corrupt 0).card = 0 ∧ ∀ κ, (adv.corrupt κ).card = 0)
-    (fun _ => by decide) (fun _ => 0) (fun _ => by decide) (fun _ _ _ hw => hw.2 _)
+    (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card = 0)
+    (fun _ => by decide) (fun _ => 0) (fun _ => by decide) (fun _ _ _ hw => hw _)
     (fun _ => (0 : ZMod 5))
   have h0 : Game.SuccWithin
       (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
-      (fun _ (_ : Unit) adv => (adv.corrupt 0).card = 0 ∧ ∀ κ, (adv.corrupt κ).card = 0)
+      (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card = 0)
       (fun _ _ => 0) :=
     hs.mono fun _ _ => by simp
   have hp : Game.succProbability (icAuthReconstructGame (fun _ => icAuthParams5)
       (fun _ => (0 : ZMod 5)) (icAuthAbstainAdv (fun _ => ∅)) 0) = 0 :=
-    le_antisymm (h0 0 () _ ⟨by simp [icAuthAbstainAdv],
-      fun _ => by simp [icAuthAbstainAdv]⟩) bot_le
+    le_antisymm (h0 0 () _ fun _ => by simp [icAuthAbstainAdv]) bot_le
   exact ⟨h0, hp⟩
 
 /-- Exact tightness witness over `ZMod 5` (`n = 3, t = 1`, `C = {0}`): `icAuthActiveShiftForgeAdv`
