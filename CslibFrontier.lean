@@ -5077,7 +5077,6 @@ public import CslibFrontier.Foundations.Data.Bracketing
 public import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
 public import CslibFrontier.Crypto.Computational.PietrzakVDF.Concrete
 public import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-public import CslibFrontier.Foundations.MeasureTheory.Constructions.PiConv
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
@@ -14818,6 +14817,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Rank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.Space.Unambiguous
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
+public import CslibFrontier.Foundations.MeasureTheory.Constructions.PiConv
 public import CslibFrontier.Computability.WordRAM.Trace.CheckerPinBits
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.Recurrence
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
