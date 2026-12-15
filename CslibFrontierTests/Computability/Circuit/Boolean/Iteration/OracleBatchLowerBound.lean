@@ -57,16 +57,6 @@ theorem invPerm2Tree_eval_queries_weaken :
   · simp only [QueryTree.eval_weaken]
     decide
 
-/-- Round-trip bridge check between Boolean `QueryTree` and `DecisionTree`. -/
-theorem boolean_queryTree_decisionTree_bridge (x : Fin 2 → Bool) :
-    let d : DecisionTree (Fin 2) Bool := .node 0 (.leaf false) (.node 1 (.leaf false) (.leaf true))
-    (QueryTree.ofDecisionTree d).toDecisionTree = d ∧
-      (QueryTree.ofDecisionTree d).eval x = d.eval x ∧
-      (QueryTree.ofDecisionTree d).queries x = d.queries x ∧
-      (QueryTree.ofDecisionTree d).toDecisionTree.depth ≤ d.depth :=
-  ⟨QueryTree.toDecisionTree_ofDecisionTree _, QueryTree.eval_ofDecisionTree _ x,
-    QueryTree.queries_ofDecisionTree _ x, QueryTree.depth_toDecisionTree_le _⟩
-
 /-- Finite multi-batch compression bound instantiated on `invPerm2Tree`. -/
 theorem finite_lower_bound_witness :
     Real.logb 2 ((2 * 1).factorial : ℝ) - ((2 * 1 : ℕ) : ℝ) * (1 + (Nat.clog 2 1 : ℝ)) -

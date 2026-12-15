@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Basic
+public import Cslib.Init
+public import Mathlib.Basic.Finite.Defs
+public import Mathlib.Data.Finset.Card
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Basic.Finite.Sum
 
@@ -19,17 +21,13 @@ adaptively and returns an output in `β`. Early termination (`QueryTree.ret`) is
 remaining query budget, and repeated queries along a branch are allowed.
 
 Indexing by the query budget `q : ℕ` lets upper bounds on query complexity sit directly in the type
-and ensures `Finite (QueryTree ι α β q)` whenever `ι`, `α`, and `β` are finite. Over Boolean
-oracles (`α = Bool`), `QueryTree.toDecisionTree` and `QueryTree.ofDecisionTree` bridge between
-`QueryTree ι Bool β q` and unindexed `Cslib.DecisionTree ι β`.
+and ensures `Finite (QueryTree ι α β q)` whenever `ι`, `α`, and `β` are finite.
 
 ## Main definitions
 
 * `Cslib.QueryTree`: deterministic adaptive query trees making at most `q` queries to `ι → α`.
 * `Cslib.QueryTree.eval`, `Cslib.QueryTree.path`, `Cslib.QueryTree.queries`,
   `Cslib.QueryTree.pathQueries`, `Cslib.QueryTree.weaken`.
-* `Cslib.QueryTree.toDecisionTree`, `Cslib.QueryTree.ofDecisionTree`: bidirectional bridge with
-  `Cslib.DecisionTree` for `α = Bool`.
 
 ## Main results
 
@@ -39,8 +37,6 @@ oracles (`α = Bool`), `QueryTree.toDecisionTree` and `QueryTree.ofDecisionTree`
 * `Cslib.QueryTree.eval_eq_of_forall_mem_queries`,
   `Cslib.QueryTree.path_eq_of_forall_mem_queries`: agreement on queried coordinates determines the
   output and answer path.
-* `Cslib.QueryTree.toDecisionTree_ofDecisionTree`, `Cslib.QueryTree.depth_toDecisionTree_le`:
-  Boolean query trees embed faithfully into `Cslib.DecisionTree` of depth at most `q`.
 -/
 
 @[expose] public section
@@ -200,80 +196,6 @@ instance instFinite [Finite ι] [Finite α] [Finite β] :
     · cases h
     · obtain ⟨hi, hn⟩ := Prod.mk.inj (Sum.inr.inj h)
       exact congrArg₂ query hi hn
-
-section BooleanBridge
-
-/-- Forget the depth bound of a Boolean query tree to obtain a `Cslib.DecisionTree`. -/
-def toDecisionTree : {q : ℕ} → QueryTree ι Bool β q → DecisionTree ι β
-  | _, .ret b => .leaf b
-  | _, .query i next => .node i (next false).toDecisionTree (next true).toDecisionTree
-
-/-- Embed a Boolean `Cslib.DecisionTree` into a depth-indexed `QueryTree` at budget `t.depth`. -/
-def ofDecisionTree : (t : DecisionTree ι β) → QueryTree ι Bool β t.depth
-  | .leaf b => .ret b
-  | .node i t₀ t₁ =>
-    .query i fun b =>
-      cond b ((ofDecisionTree t₁).weaken (le_max_right _ _))
-        ((ofDecisionTree t₀).weaken (le_max_left _ _))
-
-/-- Converting a Boolean query tree to a `DecisionTree` preserves evaluation. -/
-@[simp, scoped grind =] theorem eval_toDecisionTree {q : ℕ} (t : QueryTree ι Bool β q)
-    (x : ι → Bool) : t.toDecisionTree.eval x = t.eval x := by
-  induction t with
-  | ret _ => rfl
-  | query i next ih => cases h : x i <;> simp [toDecisionTree, h, ih]
-
-/-- Converting a Boolean query tree to a `DecisionTree` preserves queried coordinates. -/
-@[simp, scoped grind =] theorem queries_toDecisionTree [DecidableEq ι] {q : ℕ}
-    (t : QueryTree ι Bool β q) (x : ι → Bool) :
-    t.toDecisionTree.queries x = t.queries x := by
-  induction t with
-  | ret _ => rfl
-  | query i next ih => cases h : x i <;> simp [toDecisionTree, h, ih]
-
-/-- A Boolean query tree of budget `q` has `DecisionTree` depth at most `q`. -/
-theorem depth_toDecisionTree_le {q : ℕ} (t : QueryTree ι Bool β q) :
-    t.toDecisionTree.depth ≤ q := by
-  induction t with
-  | ret _ => simp [toDecisionTree]
-  | query i next ih =>
-    simp only [toDecisionTree, DecisionTree.depth_node]
-    exact Nat.add_le_add_right (max_le (ih false) (ih true)) 1
-
-scoped grind_pattern depth_toDecisionTree_le => t.toDecisionTree.depth
-
-/-- Weakening a Boolean query tree does not change its underlying `DecisionTree`. -/
-@[simp, scoped grind =] theorem toDecisionTree_weaken {q₁ q₂ : ℕ} (t : QueryTree ι Bool β q₁)
-    (h : q₁ ≤ q₂) : (t.weaken h).toDecisionTree = t.toDecisionTree := by
-  induction t generalizing q₂ with
-  | ret _ => simp only [weaken, toDecisionTree]
-  | query i next ih =>
-    cases q₂ with
-    | zero => omega
-    | succ q₂ =>
-      simp only [weaken, toDecisionTree, ih false (Nat.le_of_succ_le_succ h),
-        ih true (Nat.le_of_succ_le_succ h)]
-
-/-- `toDecisionTree` is a left inverse to `ofDecisionTree`. -/
-@[simp, scoped grind =] theorem toDecisionTree_ofDecisionTree (t : DecisionTree ι β) :
-    (ofDecisionTree t).toDecisionTree = t := by
-  induction t with
-  | leaf _ => rfl
-  | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [ofDecisionTree, toDecisionTree, Bool.cond_false, Bool.cond_true,
-      toDecisionTree_weaken, ih₀, ih₁]
-
-/-- Embedding a `DecisionTree` as a `QueryTree` preserves evaluation. -/
-@[simp, scoped grind =] theorem eval_ofDecisionTree (t : DecisionTree ι β) (x : ι → Bool) :
-    (ofDecisionTree t).eval x = t.eval x := by
-  rw [← eval_toDecisionTree, toDecisionTree_ofDecisionTree]
-
-/-- Embedding a `DecisionTree` as a `QueryTree` preserves queried coordinates. -/
-@[simp, scoped grind =] theorem queries_ofDecisionTree [DecidableEq ι] (t : DecisionTree ι β)
-    (x : ι → Bool) : (ofDecisionTree t).queries x = t.queries x := by
-  rw [← queries_toDecisionTree, toDecisionTree_ofDecisionTree]
-
-end BooleanBridge
 
 end QueryTree
 
