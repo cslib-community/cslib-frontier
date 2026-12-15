@@ -678,7 +678,7 @@ example (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ}
         ∀ n, schnorrGroups.WithinIPARound1Control n B (honestP schnorrGroups)) ∧
       (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
         ∀ n, schnorrGroups.WithinDiscreteLogControl n
-          (vectorRelToDLControlProfile kGlue sGlue c d Bvec)
+          (vectorRelControlProfile kGlue sGlue c d Bvec)
           (schnorrGroups.vectorRelationToDLAdversary (fun _ => 1) Avec)) ∧
       (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
         Game.SuccWithin (schnorrGroups.ipaStepSoundGame setup fun _ => 0)
@@ -698,7 +698,7 @@ example (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ}
           (schnorrGroups.ipaRound1AcceptGame setup (honestP schnorrGroups) n) : ℝ) ^ 4 ≤
           Game.succProbability
             (schnorrGroups.ipaTreeExtractSuccGame setup (honestP schnorrGroups) n) + ν n) := by
-  have hvec := schnorrGroups.exists_withinDiscreteLogControl_vectorRelationToDLAdversary
+  have hvec := schnorrGroups.exists_withinControlProfile_vectorRelationToDLAdversary
     (len := fun _ => 1) (.const 1)
   have hm0 : ∀ n, 0 < m n := fun n => lt_trans Nat.zero_lt_one (hm1 n)
   refine ⟨(isPPT_constStepAdv schnorrGroups).exists_withinIPAStepControl,

@@ -30,7 +30,7 @@ asymptotic recovery, and unconditional/complexity-theoretic tightness witnesses 
 2. **Finite-control admissibility and single-step reduction (`WithinIPAStepControl`,
    `ipaStepSound_succWithin_of_control`, `negligible_ipaStepSound_of_controlWithin`):**
    Lifts any finite-control `WithinIPAStepControl` step adversary through `ipaStepToDLAdversary`
-   via `exists_withinDiscreteLogControl_vectorRelationToDLAdversary` to obtain a
+   via `exists_withinControlProfile_vectorRelationToDLAdversary` to obtain a
    concrete `Game.SuccWithin` transfer from `WithinDiscreteLogControl` and recover asymptotic
    `Negligible` soundness (`negligible_ipaStepSound_of_controlWithin`).
 3. **Finite-control 1-round (`2 → 1`) tree-forking extraction (`IPARound1ControlProfile`,
@@ -142,7 +142,7 @@ theorem IPARound1Prover.IsPPT.exists_withinIPARound1Control {F : PrimeOrderGroup
 
 /-- Combined step schedule lifting `WithinIPAStepControl` through `ipaStepToDLAdversary`. -/
 @[expose] def ipaStepToDLSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  vectorRelToDLSteps c d (keepPrepPostSteps c d t)
+  vectorRelControlSteps c d (keepPrepPostSteps c d t)
 
 /-- Combined profile lifting `WithinIPAStepControl` through `ipaStepToDLAdversary`. -/
 @[expose] def ipaStepToDLControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
@@ -151,20 +151,36 @@ theorem IPARound1Prover.IsPPT.exists_withinIPARound1Control {F : PrimeOrderGroup
   states := B.states + sGlue
   profile := ipaStepToDLSteps c d B.profile
 
+private theorem vectorRelControlSteps_mono (c d : ℕ) (t : ℕ → ℕ) :
+    Monotone (vectorRelControlSteps c d t) :=
+  seqTime_mono
+    (seqTime_mono (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h))
+      ((gluePoly_mono_right c d).add (prepareSteps_mono c d t)))
+    (gluePoly_mono_right c d)
+
+private theorem vectorRelControlSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ}
+    (hc : c ≤ c') (hd : d ≤ d') (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
+    vectorRelControlSteps c d t m ≤ vectorRelControlSteps c' d' t' m :=
+  seqTime_le
+    (seqTime_le (fun _ => Nat.mul_le_mul_left 2 (gluePoly_mono hc hd le_rfl))
+      (fun _ => Nat.add_le_add (gluePoly_mono hc hd le_rfl) (prepareSteps_le hc hd ht _))
+      ((gluePoly_mono_right c' d').add (prepareSteps_mono c' d' t')))
+    (fun _ => gluePoly_mono hc hd le_rfl) (gluePoly_mono_right c' d') m
+
 /-- `ipaStepToDLSteps` is monotone. -/
 theorem ipaStepToDLSteps_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (ipaStepToDLSteps c d t) :=
-  vectorRelToDLSteps_mono c d (keepPrepPostSteps c d t)
+  vectorRelControlSteps_mono c d (keepPrepPostSteps c d t)
 
 /-- Pointwise dominance of `ipaStepToDLSteps` in `(c, d)` and `t`. -/
 theorem ipaStepToDLSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
     (ht : ∀ m, t m ≤ t' m) (m : ℕ) : ipaStepToDLSteps c d t m ≤ ipaStepToDLSteps c' d' t' m :=
-  vectorRelToDLSteps_le hc hd (keepPrepPostSteps_le hc hd ht) m
+  vectorRelControlSteps_le hc hd (keepPrepPostSteps_le hc hd ht) m
 
 /-- `ipaStepToDLSteps` preserves polynomial boundedness. -/
 theorem polynomiallyBounded_ipaStepToDLSteps {c d : ℕ} {t : ℕ → ℕ}
     (ht : Cslib.PolynomiallyBounded t) :
     Cslib.PolynomiallyBounded (ipaStepToDLSteps c d t) :=
-  polynomiallyBounded_vectorRelToDLSteps (polynomiallyBounded_keepPrepPostSteps ht)
+  polynomiallyBounded_vectorRelControlSteps (polynomiallyBounded_keepPrepPostSteps ht)
 
 private noncomputable def ipaStepVecAdapter (k : ℕ → ℕ) (A : F.IPAStepAdversary) :
     F.VectorRelAdversary := fun n inp => do
@@ -245,16 +261,16 @@ theorem exists_withinDiscreteLogControl_ipaStepToDLAdversary {k : ℕ → ℕ}
   obtain ⟨kVec, sVec, cv, dv, hcv, hdv, hvec⟩ :=
     F.exists_withinVectorRelControl_ipaStepVecAdapter hk
   obtain ⟨kDL, sDL, cd, dd, hcd, hdd, hdl⟩ :=
-    F.exists_withinDiscreteLogControl_vectorRelationToDLAdversary hlen
+    F.exists_withinControlProfile_vectorRelationToDLAdversary hlen
   let c := cv + cd
   let d := dv + dd
   refine ⟨kVec + kDL, sVec + sDL, c, d, by omega, by omega, fun n B A hA => ?_⟩
   refine ((hdl n _ _ (hvec n B A hA)).mono
-    (by dsimp [ipaStepToDLControlProfile, vectorRelToDLControlProfile, keepPrepPostControlProfile]
+    (by dsimp [ipaStepToDLControlProfile, vectorRelControlProfile, keepPrepPostControlProfile]
         omega)
-    (by dsimp [ipaStepToDLControlProfile, vectorRelToDLControlProfile, keepPrepPostControlProfile]
+    (by dsimp [ipaStepToDLControlProfile, vectorRelControlProfile, keepPrepPostControlProfile]
         omega)
-    fun _ => vectorRelToDLSteps_le (by omega) (by omega)
+    fun _ => vectorRelControlSteps_le (by omega) (by omega)
       (keepPrepPostSteps_le (by omega) (by omega) (fun _ => le_rfl)) _).congr fun p => ?_
   exact (F.eval_ipaStepToDLAdversary k A p.1 p.2).symm
 
