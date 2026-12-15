@@ -48,9 +48,8 @@ Provides two modular building blocks for multi-level LaBRADOR protocols over any
 
 ## Main results
 
-* `unpackNextWit_packNextWit`, `packNextWit_totalEll2Sq`, `buildNextStmt_beta`,
-  `buildNextStmt_with_beta`, `buildNextStmt_eqs_iff`, `buildNextStmt_honest_complete`,
-  `buildNextStmt_sound`, `uniformBoxMaskSpec_epsAbort_lt_one`,
+* `unpackNextWit_packNextWit`, `packNextWit_totalEll2Sq`, `buildNextStmt_eqs_iff`,
+  `buildNextStmt_honest_complete`, `buildNextStmt_sound`, `uniformBoxMaskSpec_epsAbort_lt_one`,
   `uniformBoxMaskSpec_epsAbort_lt_half`.
 
 ## References

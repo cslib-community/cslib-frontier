@@ -849,8 +849,7 @@ theorem finalMaskedProbExtract_expCost_le {spec : SplittingRingSpec} {r n L K : 
 
 -- Concrete non-vacuous witness over `lab62SplittingSpec` (`r = 1, n = 1, L = 1, K = 1`) with
 -- nonzero unit witness `s = 1`, `A = 1`, `a = φ = 1`, `b = 2`, verifying positive completeness
--- survival and extraction success probabilities, an accepting `[1, 3]` tree, and cross-module
--- `buildNextStmt_beta` / `buildNextStmt_with_beta` chaining.
+-- survival and extraction success probabilities and an accepting `[1, 3]` tree.
 private example :
     let spec := lab62SplittingSpec
     let fin : FinalMaskedParams 1 1 :=
@@ -897,9 +896,7 @@ private example :
       (by rw [show Fintype.card (FinalMaskIdx 1 1) = 64 by decide])
   have hsurv : (1 / 4 : ℝ) < fin.survivalProb := by
     dsimp only [FinalMaskedParams.survivalProb]
-    have h1 : (1 / 2 : ℝ) < max 0 (1 - fin.mask.εAbort) :=
-      lt_of_lt_of_le (by linarith) (le_max_right _ _)
-    nlinarith [jlSurvivalProb_nonneg 2 1 4]
+    nlinarith [jlSurvivalProb_nonneg 2 1 4, le_max_right (0 : ℝ) (1 - fin.mask.εAbort)]
   have hacc := finalMasked_acceptProb_ge crs hrel le_rfl
   have hex := finalMaskedProbExtract_prob_ge crs stmt P
   have hC : (8 : ℝ) < Fintype.card LabChallenge := by
@@ -926,22 +923,11 @@ private example :
       fun _ a => @decide_eq_true _ (Classical.propDecidable _)
         (finalMasked_honest_check crs hrel Ω0 hjl0 0 (finalMaskedShift (chal a) wit.sInt) (chal a)
           (zero_add _).symm fun ip =>
-            (finalMaskedShift_abs_le fin (chal a) hrel.2.2.1 ip).trans (by dsimp only [fin]; simp))⟩
+            (finalMaskedShift_abs_le fin (chal a) hrel.2.2.1 ip).trans (by simp [fin]))⟩
   exact ⟨lt_trans (by norm_num : (0 : ℝ) < 1 / 4) hsurv, hacc,
     lt_of_lt_of_le (sub_pos.mpr (lt_trans hke (lt_of_lt_of_le hsurv hacc))) hex,
     ⟨tr, by
       have h := finalMaskedExtract_sound crs stmt tr htrAcc
-      cases hx : finalMaskedExtract fin tr <;> rw [hx] at h <;> exact h⟩⟩
-
--- Cross-module check that `buildNextStmt` chains with `finalMasked_acceptProb_ge` and
--- `finalMaskedExtract_sound` via `buildNextStmt_beta` and `buildNextStmt_with_beta`.
-private example {spec : SplittingRingSpec} {r n : ℕ} {fp : LabradorFoldParams spec r}
-    (crs : LabradorFoldCRS spec n fp) (u₁ : Fin fp.κ₁ → spec.Ring) (u₂ : Fin fp.κ₂ → spec.Ring)
-    (α : Fin r → Fin r → spec.Ring) (φAgg : Fin r → Fin n → spec.Ring) (bAgg : spec.Ring)
-    (c : Fin r → LabChallenge) (β₁ β₂ : ℕ) :
-    (buildNextStmt crs u₁ u₂ α φAgg bAgg c β₁).β = β₁ ∧
-      { buildNextStmt crs u₁ u₂ α φAgg bAgg c β₁ with β := β₂ } =
-        buildNextStmt crs u₁ u₂ α φAgg bAgg c β₂ :=
-  ⟨buildNextStmt_beta .., buildNextStmt_with_beta ..⟩
+      cases hx : finalMaskedExtract fin tr <;> simpa [hx] using h⟩⟩
 
 end Cslib.Crypto.Protocols.Labrador
