@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.ControlTime.PreparePost
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PolyTime
@@ -99,7 +99,7 @@ theorem exists_withinCDHControl_wordToTypedCDHAdversary (F : DecodablePrimeOrder
       (adversary : ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool)),
       PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily n B adversary →
       PrimeOrderGroupFamily.WithinCDHControl F.toPrimeOrderGroupFamily n
-        (preparePostControlProfile kGlue sGlue c d B)
+        (keepPrepPostControlProfile kGlue sGlue c d B)
         (F.wordToTypedCDHAdversary adversary) := by
   let prep (x : F.toPrimeOrderGroupFamily.CDHInput) : ℕ × F.Desc × List Bool × List Bool :=
     (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
@@ -112,9 +112,11 @@ theorem exists_withinCDHControl_wordToTypedCDHAdversary (F : DecodablePrimeOrder
   have hpost : ComputableInPolyTime post
       (encProd F.toPrimeOrderGroupFamily.encCDHInput encBits) encBits := by
     polytime [post]
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ := exists_preparePost_controlTime hprep hpost
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ :=
+    exists_withinControlProfile_keepPrepPost
+      (ComputableInPolyTime.id' (encIn := F.toPrimeOrderGroupFamily.encCDHInput)) hprep hpost
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hA => ?_⟩
-  refine (hpp hA).congr fun x => ?_
+  refine (hpp n B (fun x => adversary x.1 x.2) hA).congr fun x => ?_
   simp only [DecodablePrimeOrderGroupFamily.wordToTypedCDHAdversary, ProbComp.eval_bind,
     ProbComp.eval_map, ProbComp.eval_pure, pmf_norm, Function.comp_def, prep, post]
   refine congrArg (PMF.map · _) (funext fun guess => ?_)
@@ -128,17 +130,17 @@ theorem withinCDHControlUpTo_wordToTypedCDHAdversary
     (hwrap : ∀ B' : ControlProfile,
       PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily n B' adversary →
       PrimeOrderGroupFamily.WithinCDHControl F.toPrimeOrderGroupFamily n
-        (preparePostControlProfile kGlue sGlue c d B')
+        (keepPrepPostControlProfile kGlue sGlue c d B')
         (F.wordToTypedCDHAdversary adversary))
     (hA : WithinControlProfileUpTo F.toPrimeOrderGroupFamily.encWordCDHInput encBits
       (fun k => gluePoly c d (maxLen k)) n B fun x => adversary x.1 x.2) :
     WithinControlProfileUpTo F.toPrimeOrderGroupFamily.encCDHInput encBits maxLen n
-      (preparePostControlBudget kGlue sGlue c d B (maxLen n))
+      (keepPrepPostControlBudget kGlue sGlue c d B (maxLen n))
       (fun x => F.encode x.groupParameters <$>
         F.wordToTypedCDHAdversary adversary x.secParam x.groupParameters x.leftPublic
           x.rightPublic) := by
   rcases hA with ⟨T, hT, hc⟩
-  exact ⟨preparePostSteps c d T, fun _ hm => preparePostSteps_le_const hm hT,
+  exact ⟨keepPrepPostSteps c d T, fun _ hm => keepPrepPostSteps_le_const hm hT,
     hwrap ⟨B.tapes, B.states, T⟩ hc⟩
 
 /-- Concrete finite-control `SuccWithin` reduction from `WithinWordCDHControl` to `WithinCDHControl`
@@ -150,13 +152,13 @@ theorem wordCDH_succWithin_of_cdh (F : DecodablePrimeOrderGroupFamily) (setup : 
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ Game.SuccWithin
       (F.toPrimeOrderGroupFamily.cdhWordGame setup)
       (PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily)
-      fun n B => ε n (preparePostControlProfile kGlue sGlue c d B) := by
+      fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinCDHControl_wordToTypedCDHAdversary F
   refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
   simpa using Game.SuccWithin.of_reduction hcdh
     F.wordToTypedCDHAdversary
-    (fun _ B => preparePostControlProfile kGlue sGlue c d B)
+    (fun _ B => keepPrepPostControlProfile kGlue sGlue c d B)
     (fun _ _ => 1) (fun _ _ => 0)
     hmap
     (fun n _ A _ => by

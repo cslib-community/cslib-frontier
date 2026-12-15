@@ -432,7 +432,7 @@ theorem dlChameleonValidCollisionGame_prob_controlWithin {setup : ℕ → PMF F.
       Game.SuccWithin (F.dlChameleonValidCollisionGameProb setup)
         F.WithinChameleonCollisionControl
         fun n B =>
-          2 * ε n (ControlTime.preparePostControlProfile kGlue sGlue c dGlue B) +
+          2 * ε n (ControlTime.keepPrepPostControlProfile kGlue sGlue c dGlue B) +
             1 / 2 ^ n := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_dlChameleonToDLAdversary

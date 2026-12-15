@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
-public import CslibFrontier.Computability.Probabilistic.ControlTime.PreparePost
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.ChameleonHash
@@ -510,7 +509,7 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
       ∀ (n : ℕ) (B : ControlProfile)
         (adv : ℕ → List Bool → ProbComp WordDLCollision),
         F.WithinChameleonCollisionControl n B adv →
-        F.WithinDiscreteLogControl n (preparePostControlProfile kGlue sGlue c d B)
+        F.WithinDiscreteLogControl n (keepPrepPostControlProfile kGlue sGlue c d B)
           (F.dlChameleonToDLAdversary adv) := by
   have hprep : ComputableInPolyTime
       (fun p : ℕ × F.Desc × List Bool => (p.1, encProd F.encDesc encBits p.2))
@@ -520,9 +519,11 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
       (fun ((_, d, encPk), out) => F.dlExtractCollisionWord d encPk out)
       (encProd F.encDiscreteLogInput encWordDLCollision) encBits := by
     fun_prop
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ := exists_preparePost_controlTime hprep hextract
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ :=
+    exists_withinControlProfile_keepPrepPost
+      (ComputableInPolyTime.id' (encIn := F.encDiscreteLogInput)) hprep hextract
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adv hA => ?_⟩
-  refine (hpp hA).congr fun x => ?_
+  refine (hpp n B (fun p => adv p.1 p.2) hA).congr fun x => ?_
   simp only [dlChameleonToDLAdversary, ProbComp.eval_bind, ProbComp.eval_pure]
 
 open Probability.ControlTime in
@@ -535,7 +536,7 @@ theorem dlChameleonCollisionGame_ideal_controlWithin {setup : ℕ → PMF F.Desc
     (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       Game.SuccWithin (F.dlChameleonCollisionGameIdeal setup) F.WithinChameleonCollisionControl
-        fun n B => ε n (preparePostControlProfile kGlue sGlue c dGlue B) := by
+        fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_dlChameleonToDLAdversary
   refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun n B adv hA => ?_⟩
@@ -627,7 +628,7 @@ theorem dlChameleonValidCollisionGame_ideal_controlWithin {setup : ℕ → PMF F
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       Game.SuccWithin (F.dlChameleonValidCollisionGameIdeal setup)
         F.WithinChameleonCollisionControl
-        fun n B => 2 * ε n (preparePostControlProfile kGlue sGlue c dGlue B) := by
+        fun n B => 2 * ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_dlChameleonToDLAdversary
   refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun n B adv hA => ?_⟩

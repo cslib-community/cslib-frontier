@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.ControlTime.PreparePost
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.RSAHash
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
@@ -29,7 +29,7 @@ asymptotic `CollisionResistantForOn` recovery, and sharp parameter/hypothesis re
   `exists_withinRSAInversionControl_rsaHashToRSA` lifts any
   `WithinCollisionControl encRSAHashKey n B` collision finder through `rsaHashToRSA` to a
   `WithinRSAInversionControl` inverter with
-  adversary-independent `ControlTime.preparePostControlProfile` overheads, yielding the concrete
+  adversary-independent `ControlTime.keepPrepPostControlProfile` overheads, yielding the concrete
   transfer `succWithin_collisionGameFor_rsaHash_of_rsaUnitControlWithin`, the honest-PPT
   `rsaInversionGame` extraction
   `succProbability_collisionGameFor_rsaHash_le_of_rsaControlWithin`, and asymptotic recovery
@@ -94,13 +94,13 @@ open scoped ENNReal NNReal
 
 /-- **Adversary-independent finite-control lift for `rsaHashToRSA`:** universal machine overheads
 `(kGlue, sGlue, c, d)` (`1 ≤ c`, `1 ≤ d`) lift every `WithinCollisionControl encRSAHashKey n B A`
-collision finder to a `WithinRSAInversionControl n (preparePostControlProfile kGlue sGlue c d B)`
+collision finder to a `WithinRSAInversionControl n (keepPrepPostControlProfile kGlue sGlue c d B)`
 RSA inverter. -/
 theorem exists_withinRSAInversionControl_rsaHashToRSA :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : CollisionFinderFor RSAHashKey),
         WithinCollisionControl encRSAHashKey n B A →
-        WithinRSAInversionControl n (preparePostControlProfile kGlue sGlue c d B)
+        WithinRSAInversionControl n (keepPrepPostControlProfile kGlue sGlue c d B)
           (rsaHashToRSA A) := by
   let prep : RSAInput → ℕ × RSAHashKey := fun x => (x.secParam, ⟨x.publicKey, x.challenge⟩)
   let post : RSAInput × (List Bool × List Bool) → ℕ := fun z =>
@@ -113,9 +113,11 @@ theorem exists_withinRSAInversionControl_rsaHashToRSA :
   have hpost :
       ComputableInPolyTime post (encProd encRSAInput (encProd encBits encBits)) encNat := by
     realize_ppt [post]
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ := exists_preparePost_controlTime hprep hpost
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ :=
+    exists_withinControlProfile_keepPrepPost (ComputableInPolyTime.id' (encIn := encRSAInput))
+      hprep hpost
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
-  refine (hpp hA).congr fun x => ?_
+  refine (hpp n B (fun p => A p.1 p.2) hA).congr fun x => ?_
   simp only [rsaHashToRSA, post, prep, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
     PMF.map_comp, Function.comp_def]
   exact (PMF.bind_pure_comp _ _).symm
@@ -123,7 +125,7 @@ theorem exists_withinRSAInversionControl_rsaHashToRSA :
 /-- **Concrete finite-control RSA-hash collision bound** from `WithinRSAInversionControl` on
 `rsaUnitInversionGame`: whenever every key in `(gen n).support` has prime `e`, every finite-control
 bound `εRSA` on `rsaUnitInversionGame` transfers to `WithinCollisionControl encRSAHashKey` with
-adversary-independent `preparePostControlProfile` overheads. -/
+adversary-independent `keepPrepPostControlProfile` overheads. -/
 theorem succWithin_collisionGameFor_rsaHash_of_rsaUnitControlWithin (gen : RSAGen)
     {εRSA : ℕ → ControlProfile → ℝ≥0}
     (hRSA : Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl εRSA)
@@ -133,11 +135,11 @@ theorem succWithin_collisionGameFor_rsaHash_of_rsaUnitControlWithin (gen : RSAGe
         (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
           (rsaHashSetup gen) rsaHash validRSAHashInput)
         (WithinCollisionControl encRSAHashKey)
-        fun n B => εRSA n (preparePostControlProfile kGlue sGlue c d B) := by
+        fun n B => εRSA n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ := exists_withinRSAInversionControl_rsaHashToRSA
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
   exact (succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame gen A n (hprime n)).trans
-    (hRSA n (preparePostControlProfile kGlue sGlue c d B) (rsaHashToRSA A) (hlift n B A hA))
+    (hRSA n (keepPrepPostControlProfile kGlue sGlue c d B) (rsaHashToRSA A) (hlift n B A hA))
 
 /-- **Concrete `ControlProfile` collision bound from `rsaInversionGame`:** any uniform strict-PPT
 collision finder `A` yields a single polynomially bounded `ControlProfile` `B` whose
