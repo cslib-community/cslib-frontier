@@ -8,32 +8,31 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Exponent
-public import Cslib.Computability.Circuit.Simulation
+public import CslibFrontier.Computability.Circuit.Arithmetic.NonscalarCost
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
-import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Analysis.SpecialFunctions.Log.Base
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.Prod
 
 /-!
 # Strassen bi-homogeneous rank extraction from matrix-multiplication circuits
 
-Converse to Strassen's block recursion (`admissibleExponent_of_rank`): over any commutative ring
+Converse to Strassen's block recursion (`admissibleExponent_of_rank`): over any commutative semiring
 `K`, an arithmetic circuit
 `C : Circuit (arithSignature K) (n * n + n * n) (n * n)` computing `n × n` matrix multiplication
-yields a bilinear algorithm of rank at most `2 * C.program.cost ArithOp.mulCost` — and hence at
-most `2 * C.size` — for `Tensor.mm n n n` (`rank_mm_two_mul_mulCost`, `rank_mm_two_mul_size`,
+yields a bilinear algorithm of rank at most `2 * C.nonscalarMulCost` — and hence at
+most `2 * C.size` — for `Tensor.mm n n n` (see `rank_mm_two_mul_nonscalarMulCost`,
 [Strassen][Strassen1973b];
-[Bürgisser, Clausen and Shokrollahi][BurgisserClausenShokrollahi1997], Chapter 14). Here
-`ArithOp.mulCost` counts all `.mul` gates in division-free `arithSignature K` circuits (including
-multiplications by constants, which Strassen's nonscalar count omits).
+[Bürgisser, Clausen and Shokrollahi][BurgisserClausenShokrollahi1997], Chapter 14).
+A gate contributes only if both input wires compute nonconstant formal polynomials.
 
 Feeding `(s • A, t • B)` in the bivariate polynomial ring `K[t][s]` isolates the `(1, 1)`
-bi-homogeneous component of every wire, where each `.mul` gate contributes at most two rank-one
-bilinear products `(L_A(x) · R_B(y)) + (L_A(y) · R_B(x))`. Since the circuit computes the product
-formally (`ComputesMatMul`), its output on `(s • A, t • B)` is `s t (A * B)`, whose `(1, 1)`
-component is `A * B`. Consequently (`exists_rank_mm_le_rpow`), over any commutative ring `K` and
+bi-homogeneous component of every wire, where each nonscalar product contributes at most two
+rank-one bilinear products `(L_A(x) · R_B(y)) + (L_A(y) · R_B(x))`. Since the circuit computes
+the product formally (`ComputesMatMul`), its output is `s t (A * B)`, whose `(1, 1)`
+component is `A * B`. Consequently (`exists_rank_mm_le_rpow`), over any commutative semiring `K` and
 every `τ > omega K`, there exists `c > 0` such that `Tensor.mm D D D` has rank at most `c * D ^ τ`
 for every `D ≥ 1`. Together with block recursion this identifies `omega K` with the rank exponent
 `rankExponent K` over every nontrivial commutative ring (`omega_eq_rankExponent`).
@@ -42,16 +41,21 @@ for every `D ≥ 1`. Together with block recursion this identifies `omega K` wit
 
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.two_le_omega`: over a nontrivial commutative
   semiring `K`, `2 ≤ omega K`.
-* `Cslib.Circuits.Arithmetic.MatrixMultiplication.rank_mm_two_mul_mulCost`: `ComputesMatMul K C`
-  implies `Tensor.Rank (2 * C.program.cost ArithOp.mulCost) (Tensor.mm n n n)` over a
-  commutative ring `K`.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.rank_mm_two_mul_nonscalarMulCost`:
+  `ComputesMatMul K C` implies `Tensor.Rank (2 * C.nonscalarMulCost) (Tensor.mm n n n)` over a
+  commutative semiring `K`.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rank_mm_two_mul_size`: `ComputesMatMul K C`
-  implies `Tensor.Rank (2 * C.size) (Tensor.mm n n n)` over a commutative ring `K`.
+  implies `Tensor.Rank (2 * C.size) (Tensor.mm n n n)` over a commutative semiring `K`.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.exists_rank_mm_le_rpow`: for every `τ > omega K`,
   `Tensor.mm D D D` has rank `O(D ^ τ)`.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent`,
   `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_rankExponent`: `omega K` is the rank
   exponent over every nontrivial commutative ring.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.rpow_omega_le_of_rank_mm` and
+  `ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost`:
+  lower bounds at every side length for rank and nonscalar multiplication gates.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.le_omega_iff_forall_nonscalarMulCost` gives
+  an exact criterion for an exponent lower bound in terms of gates at all positive sizes.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.div_le_omega_iff_rank_pow` expresses a rational
   lower bound on the exponent as an integer inequality for every square rank decomposition.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent_le_of_rank`: comparison of rank
@@ -144,30 +148,32 @@ private theorem sum_linComb_mul {ι K : Type*} [Fintype ι] [CommSemiring K]
   simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, mul_assoc,
     Finset.sum_add_distrib, ← Finset.mul_sum]
 
-/-- Wire-by-wire structural invariants of `C.program.trace` on `bivMatInputs A B`:
-`(0, 0)` is constant, `(1, 0)` is linear in `A`, `(0, 1)` is linear in `B`, and `(1, 1)` is a
-`K`-linear combination of `2 * C.program.cost ArithOp.mulCost` fixed bilinear products. -/
-private theorem exists_biv_wire_decomp {K : Type*} [CommRing K] {n : ℕ}
+private theorem trace_biv_const {K : Type*} [CommSemiring K] {n g : ℕ}
+    (p : Program (arithSignature K) (n * n + n * n) g) (A B : Fin n × Fin n → K)
+    (w : Wire (n * n + n * n) g) {d : K}
+    (hd : MvPolynomial.C d = p.trace (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X w) :
+    p.trace (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C)) (bivMatInputs A B) w =
+      Polynomial.C (Polynomial.C d) := by
+  let c : Circuit (arithSignature K) (n * n + n * n) 1 := ⟨p, fun _ => w⟩
+  have e := c.eval₂_arithInterpretationWith_mvPolynomial id (Polynomial.C.comp Polynomial.C)
+    (bivMatInputs A B) 0
+  rw [Function.comp_id, Function.comp_id] at e
+  change MvPolynomial.C d = c.eval (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X 0 at hd
+  rw [← hd, MvPolynomial.eval₂_C] at e
+  exact e.symm
+
+/-- The `(1, 1)` component of every wire is a linear combination of the same
+`2 * C.nonscalarMulCost` bilinear products. The induction also tracks the constant and
+linear components. -/
+private theorem exists_biv_wire_decomp {K : Type*} [CommSemiring K] {n : ℕ}
     (C : Circuit (arithSignature K) (n * n + n * n) (n * n)) :
-    ∃ (α β : Fin (2 * C.program.cost ArithOp.mulCost) → Fin n × Fin n → K),
+    ∃ (α β : Fin (2 * C.nonscalarMulCost) → Fin n × Fin n → K),
       ∀ w : Wire (n * n + n * n) C.size,
-        (∃ c₀ : K, ∀ A B : Fin n × Fin n → K,
-          bivCoeff 0 0 (C.program.trace
-            (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C))
-            (bivMatInputs A B) w) = c₀) ∧
-        (∃ fA : Fin n × Fin n → K, ∀ A B : Fin n × Fin n → K,
-          bivCoeff 1 0 (C.program.trace
-            (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C))
-            (bivMatInputs A B) w) = ∑ x, fA x * A x) ∧
-        (∃ fB : Fin n × Fin n → K, ∀ A B : Fin n × Fin n → K,
-          bivCoeff 0 1 (C.program.trace
-            (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C))
-            (bivMatInputs A B) w) = ∑ y, fB y * B y) ∧
-        (∃ γ : Fin (2 * C.program.cost ArithOp.mulCost) → K, ∀ A B : Fin n × Fin n → K,
+        ∃ γ : Fin (2 * C.nonscalarMulCost) → K, ∀ A B : Fin n × Fin n → K,
           bivCoeff 1 1 (C.program.trace
             (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C))
             (bivMatInputs A B) w) =
-              ∑ ν, γ ν * ((∑ x, α ν x * A x) * (∑ y, β ν y * B y))) := by
+              ∑ ν, γ ν * ((∑ x, α ν x * A x) * (∑ y, β ν y * B y)) := by
   classical
   set I := arithInterpretationWith K (Polynomial.C ∘ Polynomial.C : K → Biv K)
   have hI_add (v) : I .add v = v 0 + v 1 := rfl
@@ -217,21 +223,20 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommRing K] {n : ℕ}
   choose c₀ hc₀ using fun w => (hlin w).1
   choose fA hfA using fun w => (hlin w).2.1
   choose fB hfB using fun w => (hlin w).2.2
-  let MulGate := {k : Fin C.size // (C.program.lines k).op = .mul}
-  set m := C.program.cost ArithOp.mulCost
+  let MulGate := {k : Fin C.size // C.program.IsNonscalarMulGate k}
+  set m := C.nonscalarMulCost
   have hcard_mul : Fintype.card MulGate = m := by
-    rw [Fintype.card_subtype, show m = ∑ k : Fin C.size, ArithOp.mulCost (C.program.lines k).op
-      from Program.cost_eq_sum .., Finset.card_filter]
-    exact Finset.sum_congr rfl fun k _ => by cases (C.program.lines k).op <;> simp [ArithOp.mulCost]
+    rw [Fintype.card_subtype, Finset.card_filter]
+    rfl
   let e : (Fin 2 × MulGate) ≃ Fin (2 * m) :=
     Fintype.equivFinOfCardEq (by rw [Fintype.card_prod, Fintype.card_fin, hcard_mul])
   let mulWire (g : MulGate) (i : Fin 2) : Wire (n * n + n * n) C.size :=
-    (C.program.lines g.val).wires (Fin.cast (congrArg (ArithOp.arity K) g.property.symm) i)
+    (C.program.lines g.val).mulWire g.property.choose i
   let α (ν : Fin (2 * m)) : Fin n × Fin n → K :=
     fA (mulWire (e.symm ν).2 (e.symm ν).1)
   let β (ν : Fin (2 * m)) : Fin n × Fin n → K :=
     fB (mulWire (e.symm ν).2 (if (e.symm ν).1 = 0 then 1 else 0))
-  refine ⟨α, β, fun w => ⟨⟨c₀ w, hc₀ w⟩, ⟨fA w, hfA w⟩, ⟨fB w, hfB w⟩, ?_⟩⟩
+  refine ⟨α, β, fun w => ?_⟩
   refine C.program.wire_induction
     (P := fun w => ∃ γ : Fin (2 * m) → K, ∀ A B : Fin n × Fin n → K,
       bivCoeff 1 1 (C.program.trace I (bivMatInputs A B) w) =
@@ -246,7 +251,25 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommRing K] {n : ℕ}
         rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hγ0, hγ1, sum_add_mul]⟩
     · obtain ⟨γ0, hγ0⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
       obtain ⟨γ1, hγ1⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)
-      let g : MulGate := ⟨k, hop⟩
+      by_cases hns : C.program.IsNonscalarMulGate k
+      case neg =>
+        -- Multiplication by a scalar only rescales a previous linear combination.
+        let arg := (C.program.lines k).mulWire hop
+        let P := C.program.trace (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X
+        have h : P (arg 0) ∈ Set.range MvPolynomial.C ∨ P (arg 1) ∈ Set.range MvPolynomial.C := by
+          by_contra! hn
+          exact hns ⟨hop, hn⟩
+        dsimp only [arg, Line.mulWire] at h
+        rcases h with ⟨d, hd⟩ | ⟨d, hd⟩
+        · refine ⟨d • γ1, fun A B => ?_⟩
+          rw [trace_gate_op C I _ k hop, hI_mul, trace_biv_const _ _ _ _ hd, bivCoeff_mul_11,
+            hγ1]
+          simp [bivCoeff, Finset.mul_sum, mul_assoc]
+        · refine ⟨d • γ0, fun A B => ?_⟩
+          rw [trace_gate_op C I _ k hop, hI_mul, trace_biv_const _ _ _ _ hd, mul_comm,
+            bivCoeff_mul_11, hγ0]
+          simp [bivCoeff, Finset.mul_sum, mul_assoc]
+      let g : MulGate := ⟨k, hns⟩
       refine ⟨c₀ (mulWire g 0) • γ1 + c₀ (mulWire g 1) • γ0 +
         Pi.single (e (0, g)) 1 + Pi.single (e (1, g)) 1, fun A B => ?_⟩
       rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_11,
@@ -254,34 +277,28 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommRing K] {n : ℕ}
       simp only [Pi.single_apply, ite_mul, one_mul, zero_mul,
         Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, α, β, e.symm_apply_apply,
         show (1 : Fin 2) ≠ 0 by decide]
-      dsimp only [mulWire, g]
+      dsimp only [mulWire, Line.mulWire, g]
       ring
     · exact ⟨0, fun A B => by
         simp [trace_gate_op C I _ k hop, hI_const, (bivCoeff_const c).2.2.2]⟩
 
-/-- **Strassen `(1, 1)` bi-homogeneous rank extraction (multiplication count).** Over any
-commutative ring `K`, an arithmetic circuit computing
-`n × n` matrix multiplication with `m = C.program.cost ArithOp.mulCost` multiplication gates
-yields a bilinear algorithm of rank at most `2 * m` for `Tensor.mm n n n`. Here `ArithOp.mulCost`
-counts all `.mul` gates in division-free `arithSignature K` circuits. -/
-theorem rank_mm_two_mul_mulCost {K : Type*} [CommRing K] {n : ℕ}
+/-- **Strassen `(1, 1)` bi-homogeneous rank extraction (nonscalar count).** Over any
+commutative semiring `K`, an arithmetic circuit computing
+`n × n` matrix multiplication with `m = C.nonscalarMulCost` nonscalar multiplications
+yields a bilinear algorithm of rank at most `2 * m` for `Tensor.mm n n n`. -/
+theorem rank_mm_two_mul_nonscalarMulCost {K : Type*} [CommSemiring K] {n : ℕ}
     {C : Circuit (arithSignature K) (n * n + n * n) (n * n)} (hC : ComputesMatMul K C) :
-    Rank (2 * C.program.cost ArithOp.mulCost) (mm n n n : Tensor K _ _ _) := by
-  set m := C.program.cost ArithOp.mulCost
+    Rank (2 * C.nonscalarMulCost) (mm n n n : Tensor K _ _ _) := by
+  set m := C.nonscalarMulCost
   obtain ⟨α, β, hwire⟩ := exists_biv_wire_decomp C
-  choose γ hγ using fun c : Fin n × Fin n => (hwire (C.outputs (finProdFinEquiv c))).2.2.2
+  choose γ hγ using fun c : Fin n × Fin n => hwire (C.outputs (finProdFinEquiv c))
   let Mα : Matrix (Fin (2 * m)) (Fin n × Fin n) K := Matrix.of α
   let Mβ : Matrix (Fin (2 * m)) (Fin n × Fin n) K := Matrix.of β
   let Mγ : Matrix (Fin n × Fin n) (Fin (2 * m)) K := Matrix.of γ
   refine ⟨Mα, Mβ, Mγ, Tensor.ext_of_bil fun A B => ?_⟩
   funext c
   rw [bil_restrict, bil_mm]
-  have hunit (u w : Fin (2 * m) → K) :
-      (unit (2 * m) : Tensor K _ _ _).bil u w = fun ν => u ν * w ν := by
-    funext ν
-    simp [Tensor.bil, unit_apply, ite_and, ite_mul]
-  rw [hunit]
-  simp only [Matrix.mulVec, dotProduct, Mα, Mβ, Mγ, Matrix.of_apply]
+  simp only [bil_unit, Matrix.mulVec, dotProduct, Mα, Mβ, Mγ, Matrix.of_apply]
   rw [← hγ c A B]
   set P : Biv K := C.eval (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C))
     (bivMatInputs A B) (finProdFinEquiv c)
@@ -308,23 +325,20 @@ theorem rank_mm_two_mul_mulCost {K : Type*} [CommRing K] {n : ℕ}
   rw [hP]
   simp [bivCoeff]
 
-/-- **Strassen `(1, 1)` bi-homogeneous rank extraction (circuit size).** Over any commutative ring
-`K`, an arithmetic circuit of size `s`
+/-- **Strassen `(1, 1)` bi-homogeneous rank extraction (circuit size).** Over any
+commutative semiring `K`, an arithmetic circuit of size `s`
 computing `n × n` matrix multiplication yields a bilinear algorithm of rank at most `2 * s` for
 `Tensor.mm n n n`. -/
-theorem rank_mm_two_mul_size {K : Type*} [CommRing K] {n : ℕ}
+theorem rank_mm_two_mul_size {K : Type*} [CommSemiring K] {n : ℕ}
     {C : Circuit (arithSignature K) (n * n + n * n) (n * n)} (hC : ComputesMatMul K C) :
     Rank (2 * C.size) (mm n n n : Tensor K _ _ _) := by
-  have hcost : C.program.cost ArithOp.mulCost ≤ C.size := by
-    simpa using C.program.cost_le_mul (b := 1) fun op => by cases op <;> simp [ArithOp.mulCost]
-  exact (rank_mm_two_mul_mulCost hC).mono (Nat.mul_le_mul_left 2 hcost)
+  exact (rank_mm_two_mul_nonscalarMulCost hC).mono
+    (Nat.mul_le_mul_left 2 C.nonscalarMulCost_le_size)
 
-/-- **From `omega K` to bilinear rank of square matrix multiplication.** Over a commutative ring
-`K`, for every `τ > omega K` there exists `c > 0` such that for all `D ≥ 1`, `Tensor.mm D D D` has
-rank `r ≤ c * D ^ τ`. -/
-theorem exists_rank_mm_le_rpow (K : Type*) [CommRing K] {τ : ℝ} (hτ : omega K < τ) :
-    ∃ c : ℝ, 0 < c ∧ ∀ D : ℕ, 1 ≤ D →
-      ∃ r : ℕ, (r : ℝ) ≤ c * (D : ℝ) ^ τ ∧ Rank r (mm D D D : Tensor K _ _ _) := by
+private theorem exists_circuit_bound (K : Type*) [CommSemiring K] {τ : ℝ} (hτ : omega K < τ) :
+    ∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, 1 ≤ n →
+      ∃ C : Circuit (arithSignature K) (n * n + n * n) (n * n),
+        ComputesMatMul K C ∧ 2 * (C.size : ℝ) ≤ c * (n : ℝ) ^ τ := by
   set ε : ℝ := (τ - omega K) / 2
   have hε : 0 < ε := by dsimp only [ε]; linarith
   have hne : {τ' : ℝ | AdmissibleExponent K τ'}.Nonempty := ⟨3, admissibleExponent_three (K := K)⟩
@@ -336,9 +350,36 @@ theorem exists_rank_mm_le_rpow (K : Type*) [CommRing K] {τ : ℝ} (hτ : omega 
   refine ⟨2 * c₀, by positivity, fun D hD => ?_⟩
   obtain ⟨C, hcomp, hsize⟩ := hC D hD
   rw [hτ_eq] at hsize
-  refine ⟨2 * C.size, ?_, rank_mm_two_mul_size hcomp⟩
-  push_cast
-  linarith
+  exact ⟨C, hcomp, by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hsize (by norm_num)⟩
+
+open Filter in
+/-- A strict saving in the exponent absorbs every constant factor, in particular the
+factor two in bilinear rank extraction. Keep the actual circuit as witness. -/
+private theorem exists_circuit_two_mul_size_lt (K : Type*) [CommSemiring K] {τ : ℝ}
+    (hτ : omega K < τ) :
+    ∃ n : ℕ, 2 ≤ n ∧ ∃ C : Circuit (arithSignature K) (n * n + n * n) (n * n),
+      ComputesMatMul K C ∧ 2 * (C.size : ℝ) < (n : ℝ) ^ τ := by
+  obtain ⟨s, hs, hst⟩ := exists_between hτ
+  obtain ⟨c, _, hC⟩ := exists_circuit_bound K hs
+  have h := (tendsto_rpow_atTop (sub_pos.mpr hst)).comp tendsto_natCast_atTop_atTop
+  obtain ⟨n, hn, hcn⟩ :=
+    ((eventually_ge_atTop (2 : ℕ)).and (h.eventually (eventually_gt_atTop c))).exists
+  obtain ⟨C, hc, hsize⟩ := hC n (by lia)
+  have hn' : (0 : ℝ) < n := by exact_mod_cast (by lia : 0 < n)
+  refine ⟨n, hn, C, hc, hsize.trans_lt ?_⟩
+  exact (lt_div_iff₀ (Real.rpow_pos_of_pos hn' s)).mp
+    (by rw [← Real.rpow_sub hn']; exact hcn)
+
+/-- **From `omega K` to bilinear rank of square matrix multiplication.** Over a commutative semiring
+`K`, for every `τ > omega K` there exists `c > 0` such that for all `D ≥ 1`, `Tensor.mm D D D` has
+rank `r ≤ c * D ^ τ`. -/
+theorem exists_rank_mm_le_rpow (K : Type*) [CommSemiring K] {τ : ℝ} (hτ : omega K < τ) :
+    ∃ c : ℝ, 0 < c ∧ ∀ D : ℕ, 1 ≤ D →
+      ∃ r : ℕ, (r : ℝ) ≤ c * (D : ℝ) ^ τ ∧ Rank r (mm D D D : Tensor K _ _ _) := by
+  obtain ⟨c, hc, hC⟩ := exists_circuit_bound K hτ
+  refine ⟨c, hc, fun D hD => ?_⟩
+  obtain ⟨C, hcomp, hsize⟩ := hC D hD
+  exact ⟨2 * C.size, by simpa using hsize, rank_mm_two_mul_size hcomp⟩
 
 /-! ### The exponent is the rank exponent -/
 
@@ -373,7 +414,7 @@ private theorem two_le_of_mem_rankExponent_set {K : Type*} [CommRing K] [Nontriv
 Shokrollahi][BurgisserClausenShokrollahi1997], §15.1, Proposition (15.1), p. 376): over every
 nontrivial commutative ring, the exponent of matrix multiplication by circuits is the rank
 exponent. Block recursion (`admissibleExponent_of_rank`) gives `omega K ≤ rankExponent K`, and the
-rank extraction (`exists_rank_mm_le_rpow`) gives the converse.
+rank extraction on a circuit below each strict upper exponent gives the converse.
 
 Source and model. The source states the equality over a field. There, `ω` is defined by the
 number of arithmetic operations of division-free formal computations, and the rank side by the
@@ -399,22 +440,9 @@ theorem omega_eq_rankExponent (K : Type*) [CommRing K] [Nontrivial K] :
     refine le_of_forall_pos_le_add fun ε hε => omega_le_of_admissibleExponent
       (admissibleExponent_of_rank hv hr (hrτ.trans ?_) (by linarith))
     exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ v)) (by linarith)
-  · -- the rank extraction at `omega K + ε / 2`, for `v` large
-    obtain ⟨c, hc, hrank⟩ := exists_rank_mm_le_rpow K (by linarith : omega K < omega K + ε / 2)
-    set v : ℕ := max 2 ⌈c ^ (2 / ε)⌉₊
-    have hv : 2 ≤ v := le_max_left _ _
-    have hv0 : (0 : ℝ) < v := by exact_mod_cast (by omega : 0 < v)
-    obtain ⟨r, hr, hrk⟩ := hrank v (by omega)
-    have hcv : c ≤ (v : ℝ) ^ (ε / 2) := by
-      calc c = (c ^ (2 / ε)) ^ (ε / 2) := by
-            rw [← Real.rpow_mul hc.le, show 2 / ε * (ε / 2) = 1 by field_simp, Real.rpow_one]
-        _ ≤ (v : ℝ) ^ (ε / 2) := by
-            refine Real.rpow_le_rpow (by positivity) ?_ (by positivity)
-            exact (Nat.le_ceil _).trans (by exact_mod_cast le_max_right _ _)
-    refine csInf_le hbdd ⟨v, r, hv, hrk, hr.trans ?_⟩
-    calc c * (v : ℝ) ^ (omega K + ε / 2) ≤ (v : ℝ) ^ (ε / 2) * (v : ℝ) ^ (omega K + ε / 2) :=
-          mul_le_mul_of_nonneg_right hcv (by positivity)
-      _ = (v : ℝ) ^ (omega K + ε) := by rw [← Real.rpow_add hv0]; ring_nf
+  · obtain ⟨v, hv, C, hC, hsize⟩ := exists_circuit_two_mul_size_lt K
+      (lt_add_of_pos_right (omega K) hε)
+    exact csInf_le hbdd ⟨v, 2 * C.size, hv, rank_mm_two_mul_size hC, by simpa using hsize.le⟩
 
 /-- A strict saving in the exponent is witnessed by a single square format of side at least two
 with a strict saving in the number of bilinear terms. -/
@@ -435,6 +463,37 @@ theorem omega_lt_iff_exists_rank (K : Type*) [CommRing K] [Nontrivial K] {τ : �
     refine (csInf_le ⟨2, fun _ ht => two_le_of_mem_rankExponent_set ht⟩
       ⟨n, r, hn, hr, (Real.rpow_logb (zero_lt_one.trans hn₁) hn₁.ne' hr₀).ge⟩).trans_lt ?_
     exact (Real.logb_lt_iff_lt_rpow hn₁ hr₀).mpr hτ
+
+/-- Every square rank decomposition pays the circuit exponent at its own side length,
+including the degenerate sides zero and one. -/
+theorem rpow_omega_le_of_rank_mm {K : Type*} [CommRing K] [Nontrivial K] {n r : ℕ}
+    (hr : Rank r (mm n n n : Tensor K _ _ _)) : (n : ℝ) ^ omega K ≤ r := by
+  have hpos : 0 < omega K := lt_of_lt_of_le (by norm_num) (two_le_omega K)
+  rcases n with _ | _ | n
+  · simp [Real.zero_rpow hpos.ne']
+  · simpa using (show (1 : ℝ) * 1 ≤ r by exact_mod_cast mul_self_le_of_rank_mm hr)
+  · exact le_of_not_gt fun h =>
+      (lt_irrefl (omega K)) ((omega_lt_iff_exists_rank K).mpr ⟨_, _, by lia, hr, h⟩)
+
+/-- A formal division-free matrix multiplication circuit at side `n` needs at least
+`n ^ omega K / 2` nonscalar multiplication gates. -/
+theorem ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost {K : Type*}
+    [CommRing K] [Nontrivial K]
+    {n : ℕ} {C : Circuit (arithSignature K) (n * n + n * n) (n * n)} (hC : ComputesMatMul K C) :
+    (n : ℝ) ^ omega K ≤ 2 * (C.nonscalarMulCost : ℝ) := by
+  simpa using rpow_omega_le_of_rank_mm (rank_mm_two_mul_nonscalarMulCost hC)
+
+/-- An exponent lower bound is equivalent to a uniform finite lower bound on the
+number of nonscalar multiplications in formal division-free circuits. -/
+theorem le_omega_iff_forall_nonscalarMulCost (K : Type*) [CommRing K] [Nontrivial K] (τ : ℝ) :
+    τ ≤ omega K ↔ ∀ n : ℕ, 1 ≤ n →
+      ∀ C : Circuit (arithSignature K) (n * n + n * n) (n * n), ComputesMatMul K C →
+        (n : ℝ) ^ τ ≤ 2 * (C.nonscalarMulCost : ℝ) := by
+  refine ⟨fun h n hn C hc => (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) h).trans
+    hc.rpow_omega_le_two_mul_nonscalarMulCost, fun h => le_of_not_gt fun hτ => ?_⟩
+  obtain ⟨n, hn, C, hc, hsize⟩ := exists_circuit_two_mul_size_lt K hτ
+  exact hsize.not_ge ((h n (by lia) C hc).trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast C.nonscalarMulCost_le_size) (by norm_num)))
 
 /-- A rational lower bound on the exponent is equivalent to an integer inequality for every
 square rank decomposition. At `a = 9`, `b = 4` the inequality is the per-size rank bound
