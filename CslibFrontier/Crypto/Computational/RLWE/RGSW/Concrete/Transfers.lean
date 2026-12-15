@@ -8,15 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Control
-public import CslibFrontier.Crypto.Computational.LWE.Module.Native
+public import CslibFrontier.Crypto.Computational.LWE.Module.ControlUpTo
 public import CslibFrontier.Crypto.Computational.RLWE.CMuxTree
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Crypto.Computational.SIS.Native
-public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Crypto.Computational.SIS.Module.MatrixSampling
+import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Probability.Product.Reindex
+import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -27,33 +29,79 @@ import Mathlib.Tactic.Ring
 /-!
 # Concrete Noise Margins, Keyless Shift, and Module-LWE Transfers for RGSW
 
-Formalizes worst-case noise margins and `< 1` advantage criteria, algebraic gadget-overflow and
-rounding-margin sharpness counterexamples, the secret-free bijective RGSW ciphertext shift, and
-concrete finite-control (`ControlProfile` / `WithinControlProfileUpTo`) transfers from rank-1
+Formalizes worst-case noise margins and `< 1` advantage criteria, algebraic gadget-overflow
+counterexamples, the secret-free bijective RGSW ciphertext shift, and concrete finite-control
+(`WithinDistinguisherControl` / `WithinDistinguisherControlUpTo`) transfers from rank-1
 `(2 * ℓ)`-sample `ModuleLWE` for base-`2^b` RGSW encryption over `Negacyclic (ZMod q) d`.
 
-1. **External-product / CMux noise margins and `< 1` error regimes**
-   (`rgswExternalNoiseBound`, `cmuxTreeNoiseBound`, `monomialFoldNoiseBound`,
-   `rgswConcreteError`, `rgswConcreteError_lt_one`, `rgswScaledDecryptCorrect_cmuxTree`):
-   explicit worst-case `ℓ_∞` noise bounds for external products, depth-`k` CMux trees, and
-   monomial folding, scaled-modulus decryption correctness under `ZMod.modulusSwitch`, and concrete
-   `< 1` advantage criteria.
-2. **Algebraic and margin sharpness** (`not_phase_rgswExternalProduct_of_overflow`,
-   `not_phase_rgswCMux_of_overflow`, `not_modulusSwitch_two_of_noise_quarter_q`,
-   `subsingleton_rgswCiphertext_of_zero_length`): exact necessity of `q ≤ 2 ^ (ℓ * b)` (failing
-   whenever `2 ^ (ℓ * b) < q`, including `ℓ = 0` or `b = 0` for `1 < q`) and exact sharpness of
-   the `< Q` binary rounding margin `2 * (2 * B_e) < Q` at `Q = 4 * H`, `e = H`.
+1. **Scaled CMux-tree decryption correctness** (`rgswScaledDecryptCorrect_cmuxTree`):
+   nearest-integer `ZMod.modulusSwitch p` recovery under
+   `2 * (p * (B_in + k * (2 * ℓ * d * (2 ^ b - 1) * B_rgsw)) + (Q % p) * B_M) < Q` with
+   hypotheses restricted solely to the selected leaf `BitString.equivFin k bits` and target
+   coefficient `i`.
+2. **Gadget-overflow necessity counterexamples** (`not_phase_rgswExternalProduct_of_overflow`,
+   `not_phase_rgswCMux_of_overflow`): exact necessity of `q ≤ 2 ^ (ℓ * b)` (failing whenever
+   `2 ^ (ℓ * b) < q`, including `ℓ = 0` or `b = 0` for `1 < q`).
 3. **Keyless bijective mask-and-body shift and concrete finite-control transfers**
    (`rgswCiphertextLaw`, `rgswCiphertextLaw_eq_rgswEncrypt`, `shiftRGSWCt`,
-   `rgswCiphertextLaw_eq_moduleLWE_map`, `rgsw_oneTime_advantage_le`, `WithinModuleLWEControl`,
-   `rgswShiftControlProfile`, `rgsw_indistinguishableWithin_uniform_of_moduleLWEWith`,
+   `rgswCiphertextLaw_eq_moduleLWE_map`, `rgsw_oneTime_advantage_le`,
+   `rgsw_indistinguishableWithin_uniform_of_moduleLWEWith`,
    `rgsw_indistinguishableWithin_of_moduleLWEWith`,
+   `rgsw_indistinguishableWithin_upTo_uniform_of_moduleLWEWith`,
    `rgsw_indistinguishableWithin_upTo_of_moduleLWEWith`,
-   `rgsw_indistinguishable_of_moduleLWEWith`, `rgsw_indistinguishable_of_moduleLWE`):
-   shifting `maskPart j` masks and `bodyPart j` bodies by `2^(j * b) • m` is a secret-free
-   bijection transforming zero-message rank-1 `(2 * ℓ)`-sample `ModuleLWE` samples into
-   `rgswCiphertextLaw` while leaving `uniformRGSWCiphertext` invariant, yielding concrete
-   `ControlProfile` and `WithinControlProfileUpTo` transfers (`2 * ε`) and asymptotic recovery.
+   `rgsw_indistinguishable_of_controlWithin`, `rgsw_indistinguishable_of_moduleLWEWith`,
+   `rgsw_indistinguishable_of_moduleLWE`): shifting `maskPart j` masks and `bodyPart j` bodies by
+   `2^(j * b) • m` is a secret-free bijection transforming zero-message rank-1 `(2 * ℓ)`-sample
+   `ModuleLWE` samples into `rgswCiphertextLaw` while leaving `uniformRGSWCiphertext` (and
+   `ModuleLWE.uniformEnsemble`) invariant, yielding schedule-only `(kGlue, sGlue, c, dPow)` concrete
+   transfers (`2 * ε` for two-message symmetric distinguishing) and asymptotic recovery.
+
+## Scope
+
+All security reductions in this module are **standard-model, single-ciphertext (one-time),
+fixed-two-message (non-adaptive, preselected polytime messages `m₀, m₁`) symmetric eavesdropping**
+bounds over `Negacyclic (ZMod q) d`: there is no public key, encryption oracle, or adaptive IND-CPA
+game. In the `...With` transfers, `secret` and the two half-error laws `errMask, errBody` may be
+arbitrary (with internal correlation within each half). The lifted concrete overheads
+`(kGlue, sGlue, c, dPow)` depend only on the parameter and message schedules `(d, q, b, ℓ, m₀, m₁)`
+(independent of `secret`, `errMask`, `errBody`, `maxLen`, and `ε`), while in the `upTo` bounds
+caller-supplied `maxLen κ` must cover the actual `ModuleLWE.encInput` word length for `B.steps` to
+constrain runtime on game inputs. No primary-source internal PDF theorem locators or
+`register_result` entries are claimed here.
+
+## Main definitions
+
+* `Cslib.Crypto.RLWE.rgswMaskIdx`, `Cslib.Crypto.RLWE.rgswBodyIdx`,
+  `Cslib.Crypto.RLWE.pairToRGSWEquiv`, `Cslib.Crypto.RLWE.rgswVecSplitEquiv`,
+  `Cslib.Crypto.RLWE.encodeRGSW`, `Cslib.Crypto.RLWE.uniformRGSWCiphertext`,
+  `Cslib.Crypto.RLWE.shiftRGSWCt`, `Cslib.Crypto.RLWE.rgswCiphertextLaw`,
+  `Cslib.Crypto.RLWE.combineRGSWErrorLaw`, `Cslib.Crypto.RLWE.rgswEncodedEnsemble`:
+  `(2 * ℓ)`-sample rank-1 Module-LWE bridge, keyless bijective shift, ciphertext law, and encoded
+  word ensemble.
+
+## Main results
+
+* `Cslib.Crypto.RLWE.rgswScaledDecryptCorrect_cmuxTree`: scaled modulus-switching decryption
+  correctness after depth-`k` CMux evaluation.
+* `Cslib.Crypto.RLWE.not_phase_rgswExternalProduct_of_overflow`,
+  `Cslib.Crypto.RLWE.not_phase_rgswCMux_of_overflow`: gadget-overflow necessity counterexamples.
+* `Cslib.Crypto.RLWE.pairToRGSWEquiv_apply_maskPart`,
+  `Cslib.Crypto.RLWE.pairToRGSWEquiv_apply_bodyPart`, `Cslib.Crypto.RLWE.encodeRGSW_injective`,
+  `Cslib.Crypto.RLWE.uniform_map_shiftRGSWCt`,
+  `Cslib.Crypto.RLWE.uniformRGSWCiphertext_map_encodeRGSW`,
+  `Cslib.Crypto.RLWE.rgswCiphertextLaw_eq_rgswEncrypt`,
+  `Cslib.Crypto.RLWE.pi_eq_combineRGSWErrorLaw`,
+  `Cslib.Crypto.RLWE.rgswCiphertextLaw_eq_moduleLWE_map`,
+  `Cslib.Crypto.RLWE.rgsw_oneTime_advantage_le`: exact encryption-law transport and concrete
+  two-hop `ModuleLWE` advantage bound.
+* `Cslib.Crypto.RLWE.rgsw_indistinguishableWithin_uniform_of_moduleLWEWith`,
+  `Cslib.Crypto.RLWE.rgsw_indistinguishableWithin_of_moduleLWEWith`,
+  `Cslib.Crypto.RLWE.rgsw_indistinguishableWithin_upTo_uniform_of_moduleLWEWith`,
+  `Cslib.Crypto.RLWE.rgsw_indistinguishableWithin_upTo_of_moduleLWEWith`,
+  `Cslib.Crypto.RLWE.rgsw_indistinguishable_of_controlWithin`,
+  `Cslib.Crypto.RLWE.rgsw_indistinguishable_of_moduleLWEWith`,
+  `Cslib.Crypto.RLWE.rgsw_indistinguishable_of_moduleLWE`: concrete finite-control transfers and
+  asymptotic recovery from `DecisionModuleLWEWith` / `DecisionModuleLWE`.
 
 ## References
 
@@ -69,43 +117,6 @@ locally inspected for internal theorem or section locators):
   Rings*][LyubashevskyPeikertRegev2010], EUROCRYPT 2010.
 * [L. Ducas et al., *CRYSTALS-Dilithium: A Lattice-Based Digital Signature Scheme*][DucasEtAl2018],
   TCHES 2018.
-
-## Main definitions
-
-* `Cslib.Crypto.RLWE.rgswExternalNoiseBound`, `Cslib.Crypto.RLWE.cmuxTreeNoiseBound`,
-  `Cslib.Crypto.RLWE.monomialFoldNoiseBound`, `Cslib.Crypto.RLWE.rgswConcreteError`: worst-case
-  `ℓ_∞` noise bounds and concrete `2 * ε` distinguishing error bound.
-* `Cslib.Crypto.RLWE.pairToRGSWEquiv`, `Cslib.Crypto.RLWE.rgswVecSplitEquiv`,
-  `Cslib.Crypto.RLWE.encodeRGSW`, `Cslib.Crypto.RLWE.uniformRGSWCiphertext`,
-  `Cslib.Crypto.RLWE.rgswCiphertextLaw`, `Cslib.Crypto.RLWE.shiftRGSWCt`,
-  `Cslib.Crypto.RLWE.combineRGSWErrorLaw`, `Cslib.Crypto.RLWE.rgswEncodedEnsemble`:
-  `(2 * ℓ)`-sample rank-1 Module-LWE bridge, keyless bijective shift, ciphertext law, and encoded
-  word ensemble.
-* `Cslib.Crypto.RLWE.WithinModuleLWEControl`, `Cslib.Crypto.RLWE.rgswShiftControlProfile`,
-  `Cslib.Crypto.RLWE.rgswShiftControlBudget`: finite-control `ControlProfile` and scalar
-  `StageControlBudget` adapters for `ModuleLWE.Distinguisher` and RGSW word reductions.
-
-## Main results
-
-* `Cslib.Crypto.RLWE.rgswConcreteError_lt_one`,
-  `Cslib.Crypto.RLWE.rgswConcreteError_le_inv_two_pow`,
-  `Cslib.Crypto.RLWE.rgswScaledDecryptCorrect_cmuxTree`: `< 1` advantage regimes and scaled
-  modulus-switching decryption correctness after depth-`k` CMux evaluation.
-* `Cslib.Crypto.RLWE.not_phase_rgswExternalProduct_of_overflow`,
-  `Cslib.Crypto.RLWE.not_phase_rgswCMux_of_overflow`,
-  `Cslib.Crypto.RLWE.not_modulusSwitch_two_of_noise_quarter_q`,
-  `Cslib.Crypto.RLWE.subsingleton_rgswCiphertext_of_zero_length`: gadget-overflow, rounding-margin,
-  and zero-length collapse counterexamples.
-* `Cslib.Crypto.RLWE.rgswCiphertextLaw_eq_rgswEncrypt`,
-  `Cslib.Crypto.RLWE.rgswCiphertextLaw_eq_moduleLWE_map`,
-  `Cslib.Crypto.RLWE.rgsw_oneTime_advantage_le`: exact encryption-law transport and concrete
-  two-hop `ModuleLWE` advantage bound.
-* `Cslib.Crypto.RLWE.rgsw_indistinguishableWithin_uniform_of_moduleLWEWith`,
-  `Cslib.Crypto.RLWE.rgsw_indistinguishableWithin_of_moduleLWEWith`,
-  `Cslib.Crypto.RLWE.rgsw_indistinguishableWithin_upTo_of_moduleLWEWith`,
-  `Cslib.Crypto.RLWE.rgsw_indistinguishable_of_moduleLWEWith`,
-  `Cslib.Crypto.RLWE.rgsw_indistinguishable_of_moduleLWE`: concrete finite-control transfers and
-  asymptotic recovery from `DecisionModuleLWEWith` / `DecisionModuleLWE`.
 -/
 
 public section
@@ -115,108 +126,51 @@ namespace Cslib.Crypto.RLWE
 open Cslib Cslib.Crypto Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped BigOperators _root_.Matrix NNReal ENNReal
 
-/-! ### 1. Concrete RGSW Noise Margins, `< 1` Criteria, and Algebraic Sharpness -/
+/-! ### 1. Scaled CMux-Tree Decryption Correctness and Gadget-Overflow Counterexamples -/
 
-/-- Worst-case `ℓ_∞` noise bound `2 * ℓ * d * (2 ^ b - 1) * B_rgsw` added by a single base-`2^b`
-RGSW external product or homomorphic CMux gate. -/
-@[expose] def rgswExternalNoiseBound (d b ℓ B_rgsw : ℕ) : ℕ :=
-  2 * ℓ * d * (2 ^ b - 1) * B_rgsw
-
-/-- Worst-case `ℓ_∞` noise bound `k * (2 * ℓ * d * (2 ^ b - 1) * B_rgsw)` accumulated across a
-depth-`k` binary CMux tree. -/
-@[expose] def cmuxTreeNoiseBound (d b ℓ B_rgsw k : ℕ) : ℕ :=
-  k * rgswExternalNoiseBound d b ℓ B_rgsw
-
-/-- Worst-case `ℓ_∞` output noise bound `B_in + 2 * ℓ * d * (2 ^ b - 1) * B_rgsw` for RGSW
-monomial folding on an input ciphertext of noise at most `B_in`. -/
-@[expose] def monomialFoldNoiseBound (d b ℓ B_rgsw B_in : ℕ) : ℕ :=
-  B_in + rgswExternalNoiseBound d b ℓ B_rgsw
-
-/-- Two-hop concrete RGSW distinguishing error bound `2 * ε` from a `ModuleLWE` bound `ε`. -/
-@[expose] def rgswConcreteError (ε : ℝ≥0) : ℝ≥0 :=
-  2 * ε
-
-/-- `rgswConcreteError ε < 1` whenever `ε < 1 / 2`. -/
-theorem rgswConcreteError_lt_one {ε : ℝ≥0} (hε : ε < 1 / 2) : rgswConcreteError ε < 1 := by
-  unfold rgswConcreteError
-  have h : (2 : ℝ≥0) * ε < 2 * (1 / 2) := mul_lt_mul_of_pos_left hε (by norm_num)
-  simpa using h
-
-/-- If `ε ≤ 1 / 2 ^ (s + 1)`, then `rgswConcreteError ε ≤ 1 / 2 ^ s`. -/
-theorem rgswConcreteError_le_inv_two_pow {s : ℕ} {ε : ℝ≥0} (hε : ε ≤ 1 / 2 ^ (s + 1)) :
-    rgswConcreteError ε ≤ 1 / 2 ^ s := by
-  unfold rgswConcreteError
-  calc
-    2 * ε ≤ 2 * (1 / 2 ^ (s + 1)) := mul_le_mul_of_nonneg_left hε zero_le
-    _ = 1 / 2 ^ s := by rw [pow_succ']; field_simp
-
-/-- Any margin `s ≥ 1` with `ε ≤ 1 / 2 ^ (s + 1)` yields a non-vacuous bound `< 1`. -/
-theorem rgswConcreteError_lt_one_of_two_pow {s : ℕ} {ε : ℝ≥0} (hs : 1 ≤ s)
-    (hε : ε ≤ 1 / 2 ^ (s + 1)) : rgswConcreteError ε < 1 :=
-  (rgswConcreteError_le_inv_two_pow hε).trans_lt (by
-    rw [one_div, inv_lt_one_iff₀]
-    exact Or.inr (one_lt_pow₀ (by norm_num) (by omega)))
-
-/-- Depth-`k` CMux tree scaled modulus-switching correctness: when every leaf encrypts
-`⌊Q / p⌋ • m_int j + eLeaf j` with `‖m_int j‖_∞ ≤ B_M` and `‖eLeaf j‖_∞ ≤ B_in` and the
-combined margin satisfies
-`2 * (p * (B_in + cmuxTreeNoiseBound d b ℓ B_rgsw k) + (Q % p) * B_M) < Q`, nearest-integer
-scaling `ZMod.modulusSwitch p` of every output phase coefficient recovers the selected plaintext
-polynomial modulo `p`. -/
-theorem rgswScaledDecryptCorrect_cmuxTree {d Q p : ℕ} [NeZero Q] (b ℓ B_rgsw B_M B_in k : ℕ)
+/-- Depth-`k` CMux tree scaled modulus-switching correctness: when the selected leaf
+`jStar = BitString.equivFin k bits` encrypts `⌊Q / p⌋ • m_int + eLeaf` with
+`|m_int.coeffs i| ≤ B_M`, `|eLeaf.coeffs i| ≤ B_in`, and
+`2 * (p * (B_in + k * (2 * ℓ * d * (2 ^ b - 1) * B_rgsw)) + (Q % p) * B_M) < Q`, nearest-integer
+scaling `ZMod.modulusSwitch p` recovers `m_int.coeffs i` modulo `p` (with no phase or noise
+hypotheses on unselected leaves or other coefficients). -/
+theorem rgswScaledDecryptCorrect_cmuxTree {d Q p : ℕ} (b ℓ B_rgsw B_M B_in k : ℕ)
     (hq : Q ≤ 2 ^ (ℓ * b)) (s : Negacyclic (ZMod Q) d)
     (bits : BitString k) (sel : Fin k → RGSWCiphertext d Q ℓ)
     (e₀ e₁ : Fin k → Fin ℓ → Negacyclic ℤ d)
     (hsel : ∀ lvl, IsRGSW b s (if bits lvl then 1 else 0) (sel lvl) (e₀ lvl) (e₁ lvl))
     (he₀ : ∀ lvl j i, |(e₀ lvl j).coeffs i| ≤ B_rgsw)
     (he₁ : ∀ lvl j i, |(e₁ lvl j).coeffs i| ≤ B_rgsw)
-    (cts : Fin (2 ^ k) → Ciphertext d Q) (m_int eLeaf : Fin (2 ^ k) → Negacyclic ℤ d)
-    (hcts : ∀ j, (cts j).phase s = ((Q / p : ℕ) : ZMod Q) • castPoly (m_int j) +
-      castPoly (eLeaf j))
-    (hm : ∀ j i, |(m_int j).coeffs i| ≤ B_M) (he : ∀ j i, |(eLeaf j).coeffs i| ≤ B_in)
-    (hmargin : 2 * (p * (B_in + cmuxTreeNoiseBound d b ℓ B_rgsw k) + (Q % p) * B_M) < Q)
-    (i : Fin d) :
-    let jStar := BitString.equivFin k bits
+    (cts : Fin (2 ^ k) → Ciphertext d Q) (m_int eLeaf : Negacyclic ℤ d) (i : Fin d)
+    (hcts : (cts (BitString.equivFin k bits)).phase s =
+      ((Q / p : ℕ) : ZMod Q) • castPoly m_int + castPoly eLeaf)
+    (hm : |m_int.coeffs i| ≤ B_M) (he : |eLeaf.coeffs i| ≤ B_in)
+    (hmargin : 2 * (p * (B_in + k * (2 * ℓ * d * (2 ^ b - 1) * B_rgsw)) + (Q % p) * B_M) < Q) :
     ZMod.modulusSwitch p (((cmuxTree b ℓ k sel cts).phase s).coeffs i) =
-      ((m_int jStar).coeffs i : ZMod p) := by
-  dsimp only
-  set jStar := BitString.equivFin k bits
+      (m_int.coeffs i : ZMod p) := by
+  have hQ_pos : 0 < Q := by omega
+  let : NeZero Q := ⟨hQ_pos.ne'⟩
   obtain ⟨e_tree, hph, hbd⟩ := phase_cmuxTree_bits b ℓ B_rgsw hq s k bits sel e₀ e₁
     hsel he₀ he₁ cts
-  rw [hph, hcts jStar]
+  rw [hph, hcts]
   simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, coeffs_mapPoly,
     Int.coe_castRingHom, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_assoc]
-  set eTot : ℤ := (eLeaf jStar).coeffs i + e_tree.coeffs i
-  have heTot : |eTot| ≤ (B_in + cmuxTreeNoiseBound d b ℓ B_rgsw k : ℕ) := by
+  set eTot : ℤ := eLeaf.coeffs i + e_tree.coeffs i
+  have heTot : |eTot| ≤ (B_in + k * (2 * ℓ * d * (2 ^ b - 1) * B_rgsw) : ℕ) := by
     calc
-      |eTot| ≤ |(eLeaf jStar).coeffs i| + |e_tree.coeffs i| := abs_add_le _ _
-      _ ≤ (B_in : ℤ) + (cmuxTreeNoiseBound d b ℓ B_rgsw k : ℕ) :=
-        add_le_add (he jStar i) (hbd i)
-      _ = (B_in + cmuxTreeNoiseBound d b ℓ B_rgsw k : ℕ) := by push_cast; ring
+      |eTot| ≤ |eLeaf.coeffs i| + |e_tree.coeffs i| := abs_add_le _ _
+      _ ≤ (B_in : ℤ) + (k * (2 * ℓ * d * (2 ^ b - 1 : ℕ) * B_rgsw) : ℕ) :=
+        add_le_add he (hbd i)
+      _ = (B_in + k * (2 * ℓ * d * (2 ^ b - 1) * B_rgsw) : ℕ) := by push_cast; ring
   have hcast :
-      (((Q / p : ℕ) : ZMod Q) * ((m_int jStar).coeffs i : ZMod Q) +
-        (((eLeaf jStar).coeffs i : ZMod Q) + (e_tree.coeffs i : ZMod Q))) =
-      ((((Q / p : ℕ) : ℤ) * (m_int jStar).coeffs i + eTot : ℤ) : ZMod Q) := by
+      (((Q / p : ℕ) : ZMod Q) * (m_int.coeffs i : ZMod Q) +
+        ((eLeaf.coeffs i : ZMod Q) + (e_tree.coeffs i : ZMod Q))) =
+      ((((Q / p : ℕ) : ℤ) * m_int.coeffs i + eTot : ℤ) : ZMod Q) := by
     simp only [eTot, Int.cast_add, Int.cast_mul, Int.cast_natCast]
   rw [hcast]
-  exact ZMod.modulusSwitch_scale_add_eq (hm jStar i) heTot hmargin
+  exact ZMod.modulusSwitch_scale_add_eq hm heTot hmargin
 
-/-- At gadget length `ℓ = 0`, `RGSWCiphertext d q 0` is a subsingleton (carries no bits). -/
-theorem subsingleton_rgswCiphertext_of_zero_length (d q : ℕ) :
-    Subsingleton (RGSWCiphertext d q 0) :=
-  ⟨fun _ _ => by
-    ext j <;> exact j.elim0⟩
-
-/-- At ring dimension `d = 0`, `RGSWCiphertext 0 q ℓ` is a subsingleton (zero ring extension). -/
-theorem subsingleton_rgswCiphertext_of_zero_dim (q ℓ : ℕ) :
-    Subsingleton (RGSWCiphertext 0 q ℓ) :=
-  ⟨fun _ _ => by
-    ext j i <;> exact i.elim0⟩
-
-/-- When `2 ^ (ℓ * b) < q`, base-`2^b` gadget decomposition `polyDecomp b ℓ` collapses to `0` on
-`(2 ^ (ℓ * b) : ZMod q) • 1` (covering overflow `q > 2^(ℓ * b)` as well as `b = 0` or `ℓ = 0`
-when `1 < q`). -/
-theorem polyDecomp_pow_eq_zero {d q : ℕ} (b ℓ : ℕ) (hq : 2 ^ (ℓ * b) < q) :
+private theorem polyDecomp_pow_eq_zero {d q : ℕ} (b ℓ : ℕ) (hq : 2 ^ (ℓ * b) < q) :
     polyDecomp b ℓ (((2 ^ (ℓ * b) : ℕ) : ZMod q) • (1 : Negacyclic (ZMod q) d)) = 0 := by
   funext j
   ext i
@@ -236,9 +190,7 @@ theorem polyDecomp_pow_eq_zero {d q : ℕ} (b ℓ : ℕ) (hq : 2 ^ (ℓ * b) < q
       exact Nat.mod_eq_zero_of_dvd hdvd
   · simp [hi]
 
-/-- Under gadget overflow `2 ^ (ℓ * b) < q`, `rgswExternalProduct` annihilates
-`⟨(2 ^ (ℓ * b) : ZMod q) • 1, 0⟩` for every `C : RGSWCiphertext d q ℓ`. -/
-theorem rgswExternalProduct_pow_eq_zero_of_overflow {d q : ℕ} (b ℓ : ℕ)
+private theorem rgswExternalProduct_pow_eq_zero_of_overflow {d q : ℕ} (b ℓ : ℕ)
     (hq : 2 ^ (ℓ * b) < q) (C : RGSWCiphertext d q ℓ) :
     rgswExternalProduct b ℓ C ⟨((2 ^ (ℓ * b) : ℕ) : ZMod q) • 1, 0⟩ = 0 := by
   have hz₀ := polyDecomp_pow_eq_zero (d := d) (q := q) b ℓ hq
@@ -278,44 +230,17 @@ theorem not_phase_rgswExternalProduct_of_overflow {d q : ℕ} (hd : 0 < d) (b �
 `ct₁ = ⟨(2 ^ (ℓ * b) : ZMod q) • 1, 0⟩`. -/
 theorem not_phase_rgswCMux_of_overflow {d q : ℕ} (hd : 0 < d) (b ℓ : ℕ)
     (hq : 2 ^ (ℓ * b) < q) (a₀ a₁ : Fin ℓ → Negacyclic (ZMod q) d) :
-    let C := rgswEncrypt b (1 : Negacyclic (ZMod q) d) (if true then 1 else 0) a₀ a₁ 0 0
+    let C := rgswEncrypt b (1 : Negacyclic (ZMod q) d) 1 a₀ a₁ 0 0
     let ct₀ : Ciphertext d q := 0
     let ct₁ : Ciphertext d q := ⟨((2 ^ (ℓ * b) : ℕ) : ZMod q) • 1, 0⟩
     (rgswCMux b ℓ C ct₀ ct₁).phase 1 ≠
-      (if true then ct₁ else ct₀).phase 1 + castPoly (rgswExtNoise b ℓ (ct₁ - ct₀) 0 0) := by
+      ct₁.phase 1 + castPoly (rgswExtNoise b ℓ (ct₁ - ct₀) 0 0) := by
   intro C ct₀ ct₁
   have hsub := not_phase_rgswExternalProduct_of_overflow hd b ℓ hq a₀ a₁
-  have hC : C = rgswEncrypt b 1 1 a₀ a₁ 0 0 := by simp [C]
-  have hsub0 : ct₁ - ct₀ = ct₁ := by
-    ext <;> simp [ct₀]
-  have hadd0 (c : Ciphertext d q) : ct₀ + c = c := by
-    ext <;> simp [ct₀]
-  have hlhs : (rgswCMux b ℓ C ct₀ ct₁).phase 1 =
-      (rgswExternalProduct b ℓ (rgswEncrypt b 1 1 a₀ a₁ 0 0) ct₁).phase 1 := by
-    rw [rgswCMux_eq, hC, hsub0, hadd0]
-  have hrhs : (if true then ct₁ else ct₀).phase 1 +
-        castPoly (rgswExtNoise b ℓ (ct₁ - ct₀) 0 0) =
-      1 * ct₁.phase 1 + castPoly (rgswExtNoise b ℓ ct₁ 0 0) := by
-    simp [hsub0]
-  rw [hlhs, hrhs]
-  exact hsub.2
-
-/-- **Exact sharpness of binary modulus-switching margin**: at `Q = 4 * H` with `0 < H` (noise
-`B_e = H` hitting the exact equality boundary `2 * (2 * B_e) = Q` of `2 * (2 * B_e) < Q`), integer
-noise `e = H` causes `ZMod.modulusSwitch 2` to decode encrypted zero as `1 ≠ 0`. -/
-theorem not_modulusSwitch_two_of_noise_quarter_q {H : ℕ} (hH : 0 < H) :
-    ZMod.modulusSwitch 2 ((H : ℤ) : ZMod (4 * H)) ≠ (0 : ZMod 2) := by
-  have hq : 4 * H ≠ 0 := by omega
-  have hdiv : ((2 : ℕ) : ℚ) / ((4 * H : ℕ) : ℚ) * ((H : ℤ) : ℚ) = (1 / 2 : ℚ) := by
-    have : (H : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hH.ne'
-    push_cast
-    field_simp
-    ring
-  have hround : round (1 / 2 : ℚ) = 1 := by
-    rw [round_eq]
-    norm_num
-  rw [ZMod.modulusSwitch_intCast hq, hdiv, hround, Int.cast_one]
-  exact one_ne_zero
+  have hsub0 : ct₁ - ct₀ = ct₁ := by ext <;> simp [ct₀]
+  have hadd0 (c : Ciphertext d q) : ct₀ + c = c := by ext <;> simp [ct₀]
+  rw [rgswCMux_eq, hsub0, hadd0]
+  simpa only [hsub0, one_mul] using hsub.2
 
 /-! ### 2. Rank-1 `(2 * ℓ)`-Sample Module-LWE Bridge and Keyless RGSW Shift -/
 
@@ -326,6 +251,13 @@ theorem not_modulusSwitch_two_of_noise_quarter_q {H : ℕ} (hH : 0 < H) :
 /-- Index of the `j`-th `bodyPart` component inside a `(2 * ℓ)`-row Module-LWE sample. -/
 @[expose] def rgswBodyIdx {ℓ : ℕ} (j : Fin ℓ) : Fin (2 * ℓ) :=
   ⟨ℓ + j.val, by omega⟩
+
+private theorem rgswBodyIdx_sub_self {ℓ : ℕ} (k : Fin (2 * ℓ)) (hk : ¬ k.val < ℓ) :
+    rgswBodyIdx ⟨k.val - ℓ, by omega⟩ = k :=
+  Fin.ext (by dsimp [rgswBodyIdx]; omega)
+
+private theorem rgswBodyIdx_not_lt {ℓ : ℕ} (j : Fin ℓ) : ¬ (rgswBodyIdx j).val < ℓ := by
+  dsimp [rgswBodyIdx]; omega
 
 /-- Equivalence between rank-1 `(2 * ℓ)`-sample `ModuleLWE` pairs and `RGSWCiphertext d q ℓ`. -/
 @[expose] def pairToRGSWEquiv (d q ℓ : ℕ) :
@@ -349,20 +281,12 @@ theorem not_modulusSwitch_two_of_noise_quarter_q {H : ℕ} (hH : 0 < H) :
     · rw [Fin.eq_zero c]
       by_cases hk : k.val < ℓ
       · simp [hk, rgswMaskIdx]
-      · have heq : (⟨ℓ + (k.val - ℓ), by omega⟩ : Fin (2 * ℓ)) = k := Fin.ext (by dsimp; omega)
-        simp [hk, rgswBodyIdx, heq]
+      · simp [hk, rgswBodyIdx_sub_self k hk]
     · by_cases hk : k.val < ℓ
       · simp [hk, rgswMaskIdx]
-      · have heq : (⟨ℓ + (k.val - ℓ), by omega⟩ : Fin (2 * ℓ)) = k := Fin.ext (by dsimp; omega)
-        simp [hk, rgswBodyIdx, heq]
+      · simp [hk, rgswBodyIdx_sub_self k hk]
   right_inv C := by
-    ext j i
-    · simp [rgswMaskIdx, j.isLt]
-    · simp [rgswMaskIdx, j.isLt]
-    · have hnot : ¬ ℓ + j.val < ℓ := by omega
-      simp [rgswBodyIdx, hnot]
-    · have hnot : ¬ ℓ + j.val < ℓ := by omega
-      simp [rgswBodyIdx, hnot]
+    ext j i <;> simp [rgswMaskIdx, j.isLt, rgswBodyIdx]
 
 @[simp] theorem pairToRGSWEquiv_apply_maskPart {d q ℓ : ℕ}
     (p : Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) × (Fin (2 * ℓ) → Fin d → ZMod q))
@@ -409,8 +333,7 @@ theorem encodeRGSW_injective {d q ℓ : ℕ} [NeZero q] :
   left_inv C := by ext j i <;> simp
   right_inv C := by ext j i <;> simp
 
-/-- `shiftRGSWCt b m` transported to `(2 * ℓ)`-sample rank-1 Module-LWE pairs. -/
-@[expose] def shiftRGSWSample (b : ℕ) {d q ℓ : ℕ} (m : Negacyclic (ZMod q) d) :
+private def shiftRGSWSample (b : ℕ) {d q ℓ : ℕ} (m : Negacyclic (ZMod q) d) :
     (Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) × (Fin (2 * ℓ) → Fin d → ZMod q)) ≃
       (Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) × (Fin (2 * ℓ) → Fin d → ZMod q)) :=
   ((pairToRGSWEquiv d q ℓ).trans (shiftRGSWCt b m)).trans (pairToRGSWEquiv d q ℓ).symm
@@ -430,14 +353,21 @@ theorem uniform_map_shiftRGSWCt (b : ℕ) {d q ℓ : ℕ} [NeZero q] (m : Negacy
   unfold uniformRGSWCiphertext
   relabel_uniform ((pairToRGSWEquiv d q ℓ).trans ((shiftRGSWCt b m).trans eOut))
 
-/-- `shiftRGSWSample b m` preserves the uniform `(2 * ℓ) × 1` Module-LWE pair law. -/
-theorem uniform_map_shiftRGSWSample (b : ℕ) {d q ℓ : ℕ} [NeZero q] (m : Negacyclic (ZMod q) d) :
-    (PMF.uniformOfFintype
-        (Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) × (Fin (2 * ℓ) → Fin d → ZMod q))).map
-        (shiftRGSWSample b m) =
-      PMF.uniformOfFintype
-        (Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) × (Fin (2 * ℓ) → Fin d → ZMod q)) :=
-  PMF.uniformOfFintype_map_equiv (shiftRGSWSample b m)
+/-- Encoding `uniformRGSWCiphertext` under `encodeRGSW` yields the `(2 * ℓ) × 1`
+`ModuleLWE.uniformEnsemble`. -/
+theorem uniformRGSWCiphertext_map_encodeRGSW (d q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ) :
+    (uniformRGSWCiphertext (d κ) (q κ) (ℓ κ)).map encodeRGSW =
+      ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ := by
+  have hsh (C : RGSWCiphertext (d κ) (q κ) (ℓ κ)) : shiftRGSWCt 0 0 C = C := by
+    ext j i <;> simp [shiftRGSWCt]
+  have hu := congrArg (PMF.map encodeRGSW)
+    (uniform_map_shiftRGSWCt (d := d κ) (q := q κ) (ℓ := ℓ κ) 0 0)
+  simp only [hsh, PMF.map_comp] at hu
+  refine hu.symm.trans ?_
+  rw [ModuleLWE.uniformEnsemble]
+  congr 1
+  funext p
+  exact congrArg ModuleLWE.encodeSample (Equiv.symm_apply_apply _ p)
 
 /-- Distribution of an RGSW ciphertext encrypting `m` with secret law `secretLaw` and half-error
 laws `errMaskLaw`, `errBodyLaw`. -/
@@ -498,14 +428,10 @@ private def matSplitEquiv (d q ℓ : ℕ) :
     rw [Fin.eq_zero c]
     by_cases hk : k.val < ℓ
     · simp [hk, rgswMaskIdx]
-    · have heq : (⟨ℓ + (k.val - ℓ), by omega⟩ : Fin (2 * ℓ)) = k := Fin.ext (by dsimp; omega)
-      simp [hk, rgswBodyIdx, heq]
+    · simp [hk, rgswBodyIdx_sub_self k hk]
   right_inv p := by
     rcases p with ⟨a₀, a₁⟩
-    ext j i
-    · simp [rgswMaskIdx, j.isLt]
-    · have hnot : ¬ ℓ + j.val < ℓ := by omega
-      simp [rgswBodyIdx, hnot]
+    ext j i <;> simp [rgswMaskIdx, j.isLt, rgswBodyIdx]
 
 /-- Equivalence splitting `(2 * ℓ)` row-polynomial vectors into `ℓ` mask and `ℓ` body vectors. -/
 @[expose] def rgswVecSplitEquiv (d q ℓ : ℕ) :
@@ -521,30 +447,10 @@ private def matSplitEquiv (d q ℓ : ℕ) :
     ext k i
     by_cases hk : k.val < ℓ
     · simp [hk, rgswMaskIdx]
-    · have heq : (⟨ℓ + (k.val - ℓ), by omega⟩ : Fin (2 * ℓ)) = k := Fin.ext (by dsimp; omega)
-      simp [hk, rgswBodyIdx, heq]
+    · simp [hk, rgswBodyIdx_sub_self k hk]
   right_inv p := by
     rcases p with ⟨e₀, e₁⟩
-    ext j i
-    · simp [rgswMaskIdx, j.isLt]
-    · have hnot : ¬ ℓ + j.val < ℓ := by omega
-      simp [rgswBodyIdx, hnot]
-
-private def rgswHalfSumEquiv (ℓ : ℕ) : Fin ℓ ⊕ Fin ℓ ≃ Fin (2 * ℓ) where
-  toFun := Sum.elim rgswMaskIdx rgswBodyIdx
-  invFun := fun k => if h : k.val < ℓ then .inl ⟨k.val, h⟩ else .inr ⟨k.val - ℓ, by omega⟩
-  left_inv := fun x => by
-    cases x with
-    | inl j => simp [rgswMaskIdx, j.isLt]
-    | inr j =>
-      have hnot : ¬ ℓ + j.val < ℓ := by omega
-      simp [rgswBodyIdx, hnot]
-  right_inv := fun k => by
-    dsimp only
-    by_cases hk : k.val < ℓ
-    · simp [hk, rgswMaskIdx]
-    · rw [dite_eq_right hk]
-      exact Fin.ext (by dsimp [Sum.elim, rgswBodyIdx]; omega)
+    ext j i <;> simp [rgswMaskIdx, j.isLt, rgswBodyIdx]
 
 /-- Independent coordinatewise `Fin (2 * ℓ) → noise` equals `combineRGSWErrorLaw` of two
 independent `Fin ℓ → noise.map Negacyclic.ofCoeffs` halves. -/
@@ -553,65 +459,32 @@ theorem pi_eq_combineRGSWErrorLaw {d q ℓ : ℕ} [NeZero q]
     (PMF.pi fun _ : Fin (2 * ℓ) => noise) =
       combineRGSWErrorLaw (PMF.pi fun _ : Fin ℓ => noise.map Negacyclic.ofCoeffs)
         (PMF.pi fun _ : Fin ℓ => noise.map Negacyclic.ofCoeffs) := by
-  have hpi₀ : (PMF.pi fun _ : Fin ℓ => noise.map Negacyclic.ofCoeffs) =
-      (PMF.pi fun _ : Fin ℓ => noise).map (fun v j => Negacyclic.ofCoeffs (v j)) :=
-    Probability.PMF.pi_map (fun _ : Fin ℓ => noise) (fun _ => Negacyclic.ofCoeffs)
-  rw [combineRGSWErrorLaw, hpi₀]
-  ext v
-  simp only [pmf_norm, Probability.PMF.pi_apply]
-  change (∏ k : Fin (2 * ℓ), noise (v k)) =
-    ((Probability.PMF.pi fun _ : Fin ℓ => noise).bind fun a =>
-      (Probability.PMF.pi fun _ : Fin ℓ => noise).map fun b =>
-        (rgswVecSplitEquiv d q ℓ).symm
-          (fun j => Negacyclic.ofCoeffs (a j), fun j => Negacyclic.ofCoeffs (b j))) v
-  have hprod : (∏ k : Fin (2 * ℓ), noise (v k)) =
-      (∏ j : Fin ℓ, noise (v (rgswMaskIdx j))) *
-        (∏ j : Fin ℓ, noise (v (rgswBodyIdx j))) := by
-    rw [← Fintype.prod_equiv (rgswHalfSumEquiv ℓ)
-      (fun x => noise (v (rgswHalfSumEquiv ℓ x))) _ fun _ => rfl, Fintype.prod_sum_type]
-    rfl
-  rw [hprod]
-  let a0 : Fin ℓ → Fin d → ZMod q := fun j => v (rgswMaskIdx j)
-  let b0 : Fin ℓ → Fin d → ZMod q := fun j => v (rgswBodyIdx j)
-  have hpair :
-      ((Probability.PMF.pi fun _ : Fin ℓ => noise).bind fun a =>
-        (Probability.PMF.pi fun _ : Fin ℓ => noise).map fun b =>
-          (rgswVecSplitEquiv d q ℓ).symm
-            (fun j => Negacyclic.ofCoeffs (a j), fun j => Negacyclic.ofCoeffs (b j))) v =
-      (Probability.PMF.pi fun _ : Fin ℓ => noise) a0 *
-        (Probability.PMF.pi fun _ : Fin ℓ => noise) b0 := by
-    rw [PMF.bind_apply]
-    refine (tsum_eq_single a0 fun (a : Fin ℓ → Fin d → ZMod q) ha => ?_).trans ?_
-    · rw [PMF.map_apply]
-      have hzero : ∀ b : Fin ℓ → Fin d → ZMod q, v ≠ (rgswVecSplitEquiv d q ℓ).symm
-          (fun j => Negacyclic.ofCoeffs (a j), fun j => Negacyclic.ofCoeffs (b j)) := by
-        intro b hvb
-        apply ha
-        ext j i
-        have := congrArg (fun u => u (rgswMaskIdx j) i) hvb
-        simpa [rgswVecSplitEquiv, rgswMaskIdx, j.isLt, a0] using this.symm
-      simp [hzero]
-    · rw [PMF.map_apply]
-      congr 1
-      have heq : v = (rgswVecSplitEquiv d q ℓ).symm
-          (fun j => Negacyclic.ofCoeffs (a0 j), fun j => Negacyclic.ofCoeffs (b0 j)) := by
-        ext k i
-        by_cases hk : k.val < ℓ
-        · simp [rgswVecSplitEquiv, hk, a0, rgswMaskIdx]
-        · have hk2 : rgswBodyIdx ⟨k.val - ℓ, by omega⟩ = k :=
-            Fin.ext (by dsimp [rgswBodyIdx]; omega)
-          simp [rgswVecSplitEquiv, hk, b0, hk2]
-      refine (tsum_eq_single b0 fun (b : Fin ℓ → Fin d → ZMod q) hb => ?_).trans (by simp [heq])
-      have hne : v ≠ (rgswVecSplitEquiv d q ℓ).symm
-          (fun j => Negacyclic.ofCoeffs (a0 j), fun j => Negacyclic.ofCoeffs (b j)) := by
-        intro hvb
-        apply hb
-        ext j i
-        have := congrArg (fun u => u (rgswBodyIdx j) i) hvb
-        have hnot : ¬ ℓ + j.val < ℓ := by omega
-        simpa [rgswVecSplitEquiv, rgswBodyIdx, hnot, b0] using this.symm
-      simp [hne]
-  rw [hpair, Probability.PMF.pi_apply, Probability.PMF.pi_apply]
+  let e : Fin ℓ ⊕ Fin ℓ ≃ Fin (2 * ℓ) := finSumFinEquiv.trans (finCongr (two_mul ℓ).symm)
+  have hre : (PMF.pi fun _ : Fin (2 * ℓ) => noise) =
+      (PMF.pi fun _ : Fin ℓ ⊕ Fin ℓ => noise).map fun f k => f (e.symm k) :=
+    (Probability.PMF.pi_map_comp_equiv noise e.symm).symm
+  have hfun : ∀ f : Fin ℓ ⊕ Fin ℓ → Fin d → ZMod q,
+      (fun k : Fin (2 * ℓ) => f (e.symm k)) =
+        fun k : Fin (2 * ℓ) =>
+          if h : k.val < ℓ then f (.inl ⟨k.val, h⟩) else f (.inr ⟨k.val - ℓ, by omega⟩) := by
+    intro f
+    funext k
+    by_cases hk : k.val < ℓ
+    · have hsym : e.symm k = .inl ⟨k.val, hk⟩ := by
+        rw [Equiv.symm_apply_eq]
+        exact Fin.ext (by simp [e])
+      simp [hk, hsym]
+    · have hsym : e.symm k = .inr ⟨k.val - ℓ, by omega⟩ := by
+        rw [Equiv.symm_apply_eq]
+        exact Fin.ext (by dsimp [e]; omega)
+      simp [hk, hsym]
+  have hsplit := Probability.PMF.bind_pi_sum (fun _ : Fin ℓ ⊕ Fin ℓ => noise)
+    (fun (a b : Fin ℓ → Fin d → ZMod q) => PMF.pure fun k : Fin (2 * ℓ) =>
+      if h : k.val < ℓ then a ⟨k.val, h⟩ else b ⟨k.val - ℓ, by omega⟩)
+  rw [hre, PMF.map]
+  simp only [Function.comp_def, hfun]
+  rw [hsplit]
+  simp only [combineRGSWErrorLaw, Probability.PMF.pi_map, pmf_norm]
 
 private theorem shiftRGSWCt_sample_pure_eq (b : ℕ) {d q ℓ : ℕ}
     (m : Negacyclic (ZMod q) d) (s : Fin 1 → Fin d → ZMod q)
@@ -643,9 +516,8 @@ private theorem shiftRGSWCt_sample_pure_eq (b : ℕ) {d q ℓ : ℕ}
       simpa [A, err, Matrix.mulVec_apply, dotProduct, Finset.univ_unique, Fin.default_eq_zero,
         matSplitEquiv, rgswMaskIdx, j.isLt, Negacyclic.ofCoeffs_coeffs] using hj
     · have hj := congrFun hmod (rgswBodyIdx j)
-      have hnot : ¬ ℓ + j.val < ℓ := by omega
       simpa [A, err, Matrix.mulVec_apply, dotProduct, Finset.univ_unique, Fin.default_eq_zero,
-        matSplitEquiv, rgswBodyIdx, hnot, Negacyclic.ofCoeffs_coeffs] using hj
+        matSplitEquiv, rgswBodyIdx, rgswBodyIdx_not_lt j, Negacyclic.ofCoeffs_coeffs] using hj
   ext j i
   · simp [shiftRGSWCt, pairToRGSWEquiv, rgswMaskIdx, matSplitEquiv]
   · simp only [shiftRGSWCt, pairToRGSWEquiv]
@@ -737,75 +609,6 @@ theorem rgsw_oneTime_advantage_le (b : ℕ) {d q ℓ : ℕ} [NeZero q]
     (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ)) (κ : ℕ) : PMF (List Bool) :=
   (rgswCiphertextLaw (b κ) (secret κ) (errMask κ) (errBody κ) (m κ)).map encodeRGSW
 
-/-- Encoded uniform RGSW ciphertext ensemble at security parameter `κ`. -/
-@[expose] noncomputable def rgswUniformEnsemble (d q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (κ : ℕ) : PMF (List Bool) :=
-  (uniformRGSWCiphertext (d κ) (q κ) (ℓ κ)).map encodeRGSW
-
-/-- Finite-control `ControlProfile` admissibility predicate for typed `ModuleLWE.Distinguisher`. -/
-abbrev WithinModuleLWEControl (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (κ : ℕ) (B : ControlProfile) (D : ModuleLWE.Distinguisher m d n q) : Prop :=
-  WithinControlProfile (ModuleLWE.encInput m d n q) encBool κ B
-    fun x => D x.secParam x.matrix x.target
-
-/-- Any word distinguisher satisfying `WithinDistinguisherControl` lifts to `WithinModuleLWEControl`
-for `ModuleLWE.Distinguisher.ofWords` with zero overhead. -/
-theorem withinModuleLWEControl_ofWords {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    {κ : ℕ} {B : ControlProfile} {W : Crypto.Distinguisher}
-    (hW : WithinDistinguisherControl κ B W) :
-    WithinModuleLWEControl m d n q κ B (ModuleLWE.Distinguisher.ofWords W) := by
-  obtain ⟨tapes, states, hfin, mach, ht, hs, hrun⟩ := hW
-  refine ⟨tapes, states, hfin, mach, ht, hs, fun x => ?_⟩
-  have hx : ModuleLWE.encInput m d n q x = encProd encUnary encBits x.words := by
-    simp [ModuleLWE.encInput]
-  rw [hx]
-  dsimp only [ModuleLWE.Distinguisher.ofWords]
-  exact hrun x.words
-
-/-- Scalar finite-control `WithinControlProfileUpTo` lift from word distinguishers to
-`ModuleLWE.Distinguisher.ofWords` with zero overhead. -/
-theorem withinControlProfileUpTo_moduleLWE_ofWords {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    {maxLen : ℕ → ℕ} {κ : ℕ} {B : StageControlBudget} {W : Crypto.Distinguisher}
-    (hW : WithinControlProfileUpTo (encProd encUnary encBits) encBool maxLen κ B
-      fun x => W x.1 x.2) :
-    WithinControlProfileUpTo (ModuleLWE.encInput m d n q) encBool maxLen κ B
-      fun x => ModuleLWE.Distinguisher.ofWords W x.secParam x.matrix x.target := by
-  obtain ⟨T, hT, tapes, states, hfin, mach, ht, hs, hrun⟩ := hW
-  refine ⟨T, hT, tapes, states, hfin, mach, ht, hs, fun x => ?_⟩
-  have hx : ModuleLWE.encInput m d n q x = encProd encUnary encBits x.words := by
-    simp [ModuleLWE.encInput]
-  rw [hx]
-  dsimp only [ModuleLWE.Distinguisher.ofWords]
-  exact hrun x.words
-
-/-- Step schedule achieved by word-level RGSW shift preprocessing with glue constants `(c, d)`
-ahead of a distinguisher having step profile `t`. -/
-@[expose] def rgswShiftSteps (c d : ℕ) (t : ℕ → ℕ) (m : ℕ) : ℕ :=
-  2 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
-
-/-- Finite-control `ControlProfile` lifted through word-level RGSW shift preprocessing with
-reduction overheads `(kGlue, sGlue, c, d)`. -/
-@[expose] def rgswShiftControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := rgswShiftSteps c d B.profile
-
-/-- Scalar `StageControlBudget` lifted through word-level RGSW shift preprocessing with cap
-`maxLen` and reduction overheads `(kGlue, sGlue, c, d)`. -/
-@[expose] def rgswShiftControlBudget (kGlue sGlue c d maxLen : ℕ)
-    (B : StageControlBudget) : StageControlBudget where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  steps := 2 * gluePoly c d maxLen + B.steps + 4
-
-/-- Polynomial closure of `rgswShiftSteps`. -/
-theorem polynomiallyBounded_rgswShiftSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (rgswShiftSteps c d t) := by
-  have hg := polynomiallyBounded_gluePoly c d
-  exact (((PolynomiallyBounded.const 2).mul hg).add
-    ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
-
 private def rgswScaleRow (sc q : ℕ) (mCoeffs : List ℕ) : List ℕ :=
   mCoeffs.map fun c => (sc * c) % q
 
@@ -856,12 +659,19 @@ private theorem rgswMsgPowShifts_getD {d q ℓ : ℕ} [NeZero q] (b : ℕ)
   rw [← ZMod.val_natCast, Nat.cast_mul, natCast_powMod (NeZero.ne q), ZMod.natCast_zmod_val]
   simp
 
-/-- Extracts the column-`0` residue list at row `k` from encoded `ModuleLWE` matrices. -/
-theorem rgswMatrixCol0Residue {m d q : ℕ}
-    (A : Matrix (Fin m) (Fin 1) (Fin d → ZMod q)) {k : ℕ} (hk : k < m) :
-    ((List.ofFn fun i : Fin m => polyVecResidues (A i)).getD k []).getD 0 [] =
-      polyResidues (A ⟨k, hk⟩ 0) := by
-  simp [List.getD_eq_getElem?_getD, hk, polyVecResidues]
+private theorem shiftRGSWSample_apply {d q ℓ : ℕ} (b : ℕ) (m : Negacyclic (ZMod q) d)
+    (A : Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q))
+    (v : Fin (2 * ℓ) → Fin d → ZMod q) (k : Fin (2 * ℓ)) :
+    (shiftRGSWSample b m (A, v)).1 k 0 =
+      (if _ : k.val < ℓ then A k 0 + (2 ^ (k.val * b) : ZMod q) • m.coeffs else A k 0) ∧
+    (shiftRGSWSample b m (A, v)).2 k =
+      (if _ : k.val < ℓ then v k else v k + (2 ^ ((k.val - ℓ) * b) : ZMod q) • m.coeffs) := by
+  by_cases hk : k.val < ℓ
+  · constructor <;> ext r <;>
+      simp [shiftRGSWSample, shiftRGSWCt, pairToRGSWEquiv, rgswMaskIdx, hk]
+  · have hidx : (⟨ℓ + (k.val - ℓ), by omega⟩ : Fin (2 * ℓ)) = k := Fin.ext (by dsimp; omega)
+    constructor <;> ext r <;>
+      simp [shiftRGSWSample, shiftRGSWCt, pairToRGSWEquiv, rgswBodyIdx, hk, hidx]
 
 private theorem shiftRGSWWord_encodeSample_aRes {d q ℓ : ℕ} [NeZero q] (b : ℕ)
     (m : Negacyclic (ZMod q) d)
@@ -877,31 +687,27 @@ private theorem shiftRGSWWord_encodeSample_aRes {d q ℓ : ℕ} [NeZero q] (b : 
   refine List.ext_getElem (by simp) fun k hk _ => ?_
   have hk' : k < 2 * ℓ := by simpa using hk
   simp only [List.getElem_map, List.getElem_range]
+  have hrow : (List.ofFn fun i : Fin (2 * ℓ) => polyVecResidues (A i)).getD k [] =
+      polyVecResidues (A ⟨k, hk'⟩) := by
+    rw [List.getD_ofFn_eq_dite, dite_eq_left hk']
+  rw [hrow]
   by_cases hlt : k < ℓ
-  · simp only [hlt, ↓reduceIte]
+  · have h0 : (polyVecResidues (A ⟨k, hk'⟩)).getD 0 [] = polyResidues (A ⟨k, hk'⟩ 0) := by
+      simp [polyVecResidues]
+    have h1 := (shiftRGSWSample_apply b m A v ⟨k, hk'⟩).1
+    simp only [dite_eq_left hlt] at h1
+    rw [ite_eq_left hlt, h0, rgswMsgPowShifts_getD b m hlt, addResidues_polyResidues, ← h1]
+    simp [List.ofFn_succ, polyResidues, p']
+  · rw [ite_eq_right hlt]
+    simp only [polyVecResidues, List.getElem_ofFn]
     refine List.ext_getElem (by simp) fun j hj _ => ?_
     have hj0 : j = 0 := by simp at hj; omega
     subst hj0
-    simp only [List.getElem_singleton, List.getElem_ofFn]
-    rw [rgswMatrixCol0Residue A hk', rgswMsgPowShifts_getD b m hlt, addResidues_polyResidues]
-    have hmask : p'.1 ⟨k, hk'⟩ ⟨0, Nat.zero_lt_one⟩ =
-        A ⟨k, hk'⟩ 0 + (2 ^ (k * b) : ZMod q) • m.coeffs := by
-      ext r
-      simp [p', shiftRGSWSample, shiftRGSWCt, pairToRGSWEquiv, rgswMaskIdx, hlt]
-    rw [hmask]
-    rfl
-  · simp only [hlt, ↓reduceIte, polyVecResidues]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hk', Option.getD_some]
-    refine List.ext_getElem (by simp) fun j hj _ => ?_
-    have hj0 : j = 0 := by simp at hj; omega
-    subst hj0
-    simp only [List.getElem_ofFn]
-    have hbody : p'.1 ⟨k, hk'⟩ ⟨0, Nat.zero_lt_one⟩ = A ⟨k, hk'⟩ ⟨0, Nat.zero_lt_one⟩ := by
-      ext r
-      have hidx : (⟨ℓ + (k - ℓ), by omega⟩ : Fin (2 * ℓ)) = ⟨k, hk'⟩ :=
-        Fin.ext (by dsimp; omega)
-      simp [p', shiftRGSWSample, shiftRGSWCt, pairToRGSWEquiv, rgswBodyIdx, hlt, hidx]
-    rw [hbody]
+    have h1 := (shiftRGSWSample_apply b m A v ⟨k, hk'⟩).1
+    simp only [dite_eq_right hlt] at h1
+    change (polyResidues (A ⟨k, hk'⟩ 0)) =
+      List.ofFn fun r => (((shiftRGSWSample b m) (A, v)).1 ⟨k, hk'⟩ 0 r).val
+    rw [h1]
     rfl
 
 private theorem shiftRGSWWord_encodeSample_bFlat {d q ℓ : ℕ} [NeZero q] (b : ℕ)
@@ -919,13 +725,6 @@ private theorem shiftRGSWWord_encodeSample_bFlat {d q ℓ : ℕ} [NeZero q] (b :
   have hd : 0 < d := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hidx'
   have hdiv : idx / d < 2 * ℓ := Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hidx')
   have hmod : idx % d < d := Nat.mod_lt _ hd
-  have hpair : finProdFinEquiv.symm ⟨idx, hidx'⟩ = (⟨idx / d, hdiv⟩, ⟨idx % d, hmod⟩) := by
-    rw [Equiv.symm_apply_eq]
-    apply Fin.ext
-    rw [finProdFinEquiv_apply_val]
-    exact (Nat.div_add_mod idx d).symm.trans (add_comm _ _)
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, flattenPolyVec,
-    Function.comp_apply, hpair, Function.uncurry_apply_pair]
   have hrow :
       ((List.map (fun k => if k < ℓ then (polyVecResidues v).getD k []
           else addResidues q ((polyVecResidues v).getD k [])
@@ -936,31 +735,22 @@ private theorem shiftRGSWWord_encodeSample_bFlat {d q ℓ : ℕ} [NeZero q] (b :
           ((rgswMsgPowShifts ℓ q b (polyResidues m.coeffs)).getD (idx / d - ℓ) []) := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hdiv,
       Option.map_some, Option.getD_some]
-  rw [hrow]
+  have hv : (polyVecResidues v).getD (idx / d) [] = polyResidues (v ⟨idx / d, hdiv⟩) := by
+    simp [polyVecResidues, hdiv]
+  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, flattenPolyVec,
+    Function.comp_apply]
+  rw [hrow, finProdFinEquiv_symm_apply]
+  dsimp only [Function.uncurry_apply_pair, Fin.divNat, Fin.modNat]
   by_cases hlt : idx / d < ℓ
-  · simp only [hlt, ↓reduceIte, polyVecResidues]
-    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-      dite_eq_left hdiv, Option.getD_some, polyResidues, List.getElem?_ofFn, dite_eq_left hmod,
-      Option.getD_some]
-    have hv0 : p'.2 ⟨idx / d, hdiv⟩ = v ⟨idx / d, hdiv⟩ := by
-      ext r
-      simp [p', shiftRGSWSample, shiftRGSWCt, pairToRGSWEquiv, rgswMaskIdx, hlt]
-    rw [hv0]
+  · have h2 := (shiftRGSWSample_apply b m A v ⟨idx / d, hdiv⟩).2
+    simp only [dite_eq_left hlt] at h2
+    rw [ite_eq_left hlt, hv, h2]
+    simp [polyResidues, hmod]
   · have hsub : idx / d - ℓ < ℓ := by omega
-    simp only [hlt, ↓reduceIte, polyVecResidues]
-    have hvrow : (List.ofFn fun i : Fin (2 * ℓ) => polyResidues (v i)).getD (idx / d) [] =
-        polyResidues (v ⟨idx / d, hdiv⟩) := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hdiv, Option.getD_some]
-    rw [hvrow, rgswMsgPowShifts_getD b m hsub, addResidues_polyResidues,
-      List.getD_eq_getElem?_getD, polyResidues, List.getElem?_ofFn, dite_eq_left hmod,
-      Option.getD_some]
-    have hv1 : p'.2 ⟨idx / d, hdiv⟩ =
-        v ⟨idx / d, hdiv⟩ + (2 ^ ((idx / d - ℓ) * b) : ZMod q) • m.coeffs := by
-      ext r
-      have hk : (⟨ℓ + (idx / d - ℓ), by omega⟩ : Fin (2 * ℓ)) = ⟨idx / d, hdiv⟩ :=
-        Fin.ext (by dsimp; omega)
-      simp [p', shiftRGSWSample, shiftRGSWCt, pairToRGSWEquiv, rgswBodyIdx, hlt, hk]
-    rw [hv1]
+    have h2 := (shiftRGSWSample_apply b m A v ⟨idx / d, hdiv⟩).2
+    simp only [dite_eq_right hlt] at h2
+    rw [ite_eq_right hlt, hv, rgswMsgPowShifts_getD b m hsub, addResidues_polyResidues, h2]
+    simp [polyResidues, hmod]
 
 private theorem shiftRGSWWord_encodeSample {d q ℓ : ℕ} [NeZero q] (b : ℕ)
     (m : Negacyclic (ZMod q) d)
@@ -976,6 +766,13 @@ private theorem shiftRGSWWord_encodeSample {d q ℓ : ℕ} [NeZero q] (b : ℕ)
     shiftRGSWWord_encodeSample_bFlat b m A v]
   exact congrArg (fun x => encProd encBits (encList encNat) (x, _))
     (hexpand (2 * ℓ) 1 d q (NeZero.pos q) (shiftRGSWSample b m (A, v)).1)
+
+private theorem computableInPolyTime_dim_of_coeffs {d q : ℕ → ℕ}
+    {m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ)}
+    (hm : ComputableInPolyTime (fun κ => polyResidues (m κ).coeffs) encUnary (encList encNat)) :
+    ComputableInPolyTime d encUnary encUnary := by
+  have hlen := ComputableInPolyTime.length_list' hm
+  simpa [polyResidues] using hlen
 
 private theorem computableInPolyTime_rgswScaleRow {α : Type} {input : α ↪ List Bool}
     {sc q : α → ℕ} {mCoeffs : α → List ℕ}
@@ -1054,7 +851,7 @@ private theorem computableInPolyTime_rgswShiftBFlat {α : Type} {input : α ↪ 
   have _ := hb
   realize_ppt [rgswShiftBFlat]
 
-private theorem computableInPolyTime_rgswShiftPrep
+private theorem computableInPolyTime_rgswShiftWord
     (d q b ℓ : ℕ → ℕ) (mCoeffs : ℕ → List ℕ)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
@@ -1062,8 +859,8 @@ private theorem computableInPolyTime_rgswShiftPrep
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hm : ComputableInPolyTime mCoeffs encUnary (encList encNat)) :
     ComputableInPolyTime (fun x : ℕ × List Bool =>
-      (x.1, shiftRGSWWord (ℓ x.1) (d x.1) (q x.1) (b x.1) (mCoeffs x.1) x.2))
-      (encProd encUnary encBits) (encProd encUnary encBits) := by
+      shiftRGSWWord (ℓ x.1) (d x.1) (q x.1) (b x.1) (mCoeffs x.1) x.2)
+      (encProd encUnary encBits) encBits := by
   have hexpand := (Classical.choose_spec exists_computableInPolyTime_encodeModuleMatrix).1
   have _ := ModuleLWE.sampleDecoder.computableInPolyTime
   have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
@@ -1089,25 +886,6 @@ private theorem computableInPolyTime_rgswShiftPrep
   have _ := hexpand
   realize_ppt [shiftRGSWWord]
 
-private theorem exists_withinControlProfile_rgswShiftWord
-    (d q b ℓ : ℕ → ℕ) (mCoeffs : ℕ → List ℕ)
-    (hd : ComputableInPolyTime d encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encNat)
-    (hb : ComputableInPolyTime b encUnary encNat)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hm : ComputableInPolyTime mCoeffs encUnary (encList encNat)) :
-    ∃ kGlue sGlue c dPow : ℕ, 1 ≤ c ∧ 1 ≤ dPow ∧
-      ∀ (κ : ℕ) (B : ControlProfile) (W : Crypto.Distinguisher),
-        WithinDistinguisherControl κ B W →
-        WithinDistinguisherControl κ (rgswShiftControlProfile kGlue sGlue c dPow B)
-          fun n sw => W n (shiftRGSWWord (ℓ n) (d n) (q n) (b n) (mCoeffs n) sw) := by
-  have hprep := computableInPolyTime_rgswShiftPrep d q b ℓ mCoeffs hd hq hb hℓ hm
-  obtain ⟨t₀, s₀, c, dPow, hc, hdPow, hprepCtrl⟩ := exists_prepare_controlTime hprep
-  refine ⟨t₀ + 2, s₀ + compOverheadStates, c, dPow, hc, hdPow, fun κ B W hW => ?_⟩
-  have hrun := hprepCtrl hW
-  refine hrun.mono (by dsimp [rgswShiftControlProfile]; omega)
-    (by dsimp [rgswShiftControlProfile]; omega) fun _ => le_rfl
-
 private theorem rgsw_distinguishingGame_advantage_eq_moduleLWE (d q b ℓ : ℕ → ℕ)
     [∀ κ, NeZero (q κ)]
     (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
@@ -1118,7 +896,8 @@ private theorem rgsw_distinguishingGame_advantage_eq_moduleLWE (d q b ℓ : ℕ 
     Game.advantage
         (distinguishingGame
           (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ) (W κ))
-        (distinguishingGame (rgswUniformEnsemble d q ℓ κ) (W κ)) =
+        (distinguishingGame
+          (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ)) =
       Game.advantage
         (ModuleLWE.realGame (secret κ) (combineRGSWErrorLaw (errMask κ) (errBody κ))
           (ModuleLWE.Distinguisher.ofWords (m := fun k => 2 * ℓ k) (d := fun _ => 1)
@@ -1145,302 +924,224 @@ private theorem rgsw_distinguishingGame_advantage_eq_moduleLWE (d q b ℓ : ℕ 
     simp_rw [heq]
     pmf_swap
   have hunif :
-      distinguishingGame (rgswUniformEnsemble d q ℓ κ) (W κ) =
+      distinguishingGame (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ) =
         ModuleLWE.randomGame
           (ModuleLWE.Distinguisher.ofWords (m := fun k => 2 * ℓ k) (d := fun _ => 1)
             (n := d) (q := q) Wred κ) := by
-    rw [distinguishingGame_eq_bind, rgswUniformEnsemble, ← uniform_map_shiftRGSWCt (b κ) (m κ),
-      ModuleLWE.randomGame_eq]
+    rw [← uniformRGSWCiphertext_map_encodeRGSW d q ℓ κ, distinguishingGame_eq_bind,
+      ← uniform_map_shiftRGSWCt (b κ) (m κ), ModuleLWE.randomGame_eq]
     simp only [ModuleLWE.Distinguisher.ofWords, Wred, Function.comp_def, encodeRGSW,
       shiftRGSWWord_encodeSample, pmf_norm]
     rfl
   rw [hreal, hunif]
 
 /-- **Finite-control concrete RGSW vs. uniform transfer from `(2 * ℓ)`-sample rank-1
-`ModuleLWE`**: fixed wrapper overheads `(kGlue, sGlue, c, dPow)` (independent of distinguisher and
+`ModuleLWE`**: schedule-only wrapper overheads `(kGlue, sGlue, c, dPow)` (depending only on
+`(d, q, b, ℓ, m)` and independent of `secret`, `errMask`, `errBody`, `ε`, distinguisher, and
 security parameter) lift any concrete `WithinModuleLWEControl` bound `ε` to a
 `WithinDistinguisherControl` indistinguishability bound between `rgswEncodedEnsemble` and
-`rgswUniformEnsemble`. -/
+`ModuleLWE.uniformEnsemble`. -/
 theorem rgsw_indistinguishableWithin_uniform_of_moduleLWEWith (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
     (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hb : ComputableInPolyTime b encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hm : ComputableInPolyTime (fun κ => polyResidues (m κ).coeffs) encUnary (encList encNat))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun D κ => ModuleLWE.realGame (secret κ)
-        (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun κ => 2 * ℓ κ) (fun _ => 1) d q) ε) :
+    (hm : ComputableInPolyTime (fun κ => polyResidues (m κ).coeffs) encUnary (encList encNat)) :
     ∃ kGlue sGlue c dPow : ℕ, 1 ≤ c ∧ 1 ≤ dPow ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame
-          (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ) (W κ))
-        (fun W κ => distinguishingGame (rgswUniformEnsemble d q ℓ κ) (W κ))
-        WithinDistinguisherControl
-        fun κ B => ε κ (rgswShiftControlProfile kGlue sGlue c dPow B) := by
-  obtain ⟨kGlue, sGlue, c, dPow, hc, hdPow, hwrap⟩ :=
-    exists_withinControlProfile_rgswShiftWord d q b ℓ (fun κ => polyResidues (m κ).coeffs)
-      hd hq hb hℓ hm
-  refine ⟨kGlue, sGlue, c, dPow, hc, hdPow, fun κ B W hW => ?_⟩
-  let Wred : Crypto.Distinguisher := fun n sw =>
-    W n (shiftRGSWWord (ℓ n) (d n) (q n) (b n) (polyResidues (m n).coeffs) sw)
+      ∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
+        {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun D κ => ModuleLWE.realGame (secret κ)
+            (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun κ => 2 * ℓ κ) (fun _ => 1) d q) ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ) (W κ))
+          (fun W κ => distinguishingGame
+            (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ))
+          WithinDistinguisherControl
+          fun κ B => ε κ (prepareControlProfile kGlue sGlue c dPow B) := by
+  have hd := computableInPolyTime_dim_of_coeffs hm
+  obtain ⟨kGlue, sGlue, c, dPow, hc, hdPow, hprof, _⟩ := exists_withinDistinguisherControl_map
+    (computableInPolyTime_rgswShiftWord d q b ℓ (fun κ => polyResidues (m κ).coeffs) hd hq hb hℓ hm)
+  refine ⟨kGlue, sGlue, c, dPow, hc, hdPow, fun secret errMask errBody ε hLWE κ B W hW => ?_⟩
   rw [rgsw_distinguishingGame_advantage_eq_moduleLWE]
-  exact hLWE κ _ _ (withinModuleLWEControl_ofWords (hwrap κ B W hW))
-
-private theorem rgswShiftSteps_mono {c₀ d₀ c₁ d₁ : ℕ} {t : ℕ → ℕ}
-    (hc : c₀ ≤ c₁) (hd : d₀ ≤ d₁) (m : ℕ) :
-    rgswShiftSteps c₀ d₀ t m ≤ rgswShiftSteps c₁ d₁ t m := by
-  have hg : gluePoly c₀ d₀ m ≤ gluePoly c₁ d₁ m := gluePoly_mono hc hd le_rfl
-  have hs := stepEnvelope_mono t hg
-  simp only [rgswShiftSteps]
-  omega
+  exact hLWE κ _ _ (withinModuleLWEControl_ofWords (hprof κ B W hW))
 
 /-- **Finite-control two-message concrete RGSW transfer from `(2 * ℓ)`-sample rank-1 `ModuleLWE`**:
-fixed wrapper overheads `(kGlue, sGlue, c, dPow)` lift any monotone `WithinModuleLWEControl` bound
-`ε` to `2 * ε` (`rgswConcreteError`) between `rgswEncodedEnsemble ... m₀` and `m₁`. -/
+schedule-only wrapper overheads `(kGlue, sGlue, c, dPow)` (depending only on `(d, q, b, ℓ, m₀, m₁)`)
+lift any `WithinModuleLWEControl` bound `ε` (without monotonicity) to `2 * ε` between
+`rgswEncodedEnsemble ... m₀` and `m₁`. Standard-model one-time fixed-message security. -/
 theorem rgsw_indistinguishableWithin_of_moduleLWEWith (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hb : ComputableInPolyTime b encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hm₀ : ComputableInPolyTime (fun κ => polyResidues (m₀ κ).coeffs) encUnary (encList encNat))
-    (hm₁ : ComputableInPolyTime (fun κ => polyResidues (m₁ κ).coeffs) encUnary (encList encNat))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hmono : ∀ κ B₁ B₂, B₁.tapes ≤ B₂.tapes → B₁.states ≤ B₂.states →
-      (∀ len, B₁.profile len ≤ B₂.profile len) → ε κ B₁ ≤ ε κ B₂)
-    (hLWE : Game.IndistinguishableWithin
-      (fun D κ => ModuleLWE.realGame (secret κ)
-        (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun κ => 2 * ℓ κ) (fun _ => 1) d q) ε) :
+    (hm₁ : ComputableInPolyTime (fun κ => polyResidues (m₁ κ).coeffs) encUnary (encList encNat)) :
     ∃ kGlue sGlue c dPow : ℕ, 1 ≤ c ∧ 1 ≤ dPow ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame
-          (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ) (W κ))
-        (fun W κ => distinguishingGame
-          (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ) (W κ))
-        WithinDistinguisherControl
-        fun κ B => rgswConcreteError (ε κ (rgswShiftControlProfile kGlue sGlue c dPow B)) := by
-  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hU₀⟩ :=
-    rgsw_indistinguishableWithin_uniform_of_moduleLWEWith d q b ℓ secret errMask errBody m₀
-      hd hq hb hℓ hm₀ hLWE
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hU₁⟩ :=
-    rgsw_indistinguishableWithin_uniform_of_moduleLWEWith d q b ℓ secret errMask errBody m₁
-      hd hq hb hℓ hm₁ hLWE
-  refine ⟨max k₀ k₁, max s₀ s₁, max c₀ c₁, max d₀ d₁, le_trans hc₀ (le_max_left _ _),
-    le_trans hd₀ (le_max_left _ _), fun κ B W hW => ?_⟩
-  let B' := rgswShiftControlProfile (max k₀ k₁) (max s₀ s₁) (max c₀ c₁) (max d₀ d₁) B
-  have hle₀ := (hU₀ κ B W hW).trans (hmono κ _ B'
-    (Nat.add_le_add_left (le_max_left _ _) B.tapes)
-    (Nat.add_le_add_left (le_max_left _ _) B.states)
-    (fun len => rgswShiftSteps_mono (le_max_left _ _) (le_max_left _ _) len))
-  have hle₁ := (hU₁ κ B W hW).trans (hmono κ _ B'
-    (Nat.add_le_add_left (le_max_right _ _) B.tapes)
-    (Nat.add_le_add_left (le_max_right _ _) B.states)
-    (fun len => rgswShiftSteps_mono (le_max_right _ _) (le_max_right _ _) len))
+      ∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
+        {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun D κ => ModuleLWE.realGame (secret κ)
+            (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun κ => 2 * ℓ κ) (fun _ => 1) d q) ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ)
+            (W κ))
+          (fun W κ => distinguishingGame
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ)
+            (W κ))
+          WithinDistinguisherControl
+          fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dPow B) := by
+  have hd := computableInPolyTime_dim_of_coeffs hm₀
+  obtain ⟨kGlue, sGlue, c, dPow, hc, hdPow, hprof, _⟩ := exists_withinDistinguisherControl_pairMap
+    (computableInPolyTime_rgswShiftWord d q b ℓ (fun κ => polyResidues (m₀ κ).coeffs)
+      hd hq hb hℓ hm₀)
+    (computableInPolyTime_rgswShiftWord d q b ℓ (fun κ => polyResidues (m₁ κ).coeffs)
+      hd hq hb hℓ hm₁)
+  refine ⟨kGlue, sGlue, c, dPow, hc, hdPow, fun secret errMask errBody ε hLWE κ B W hW => ?_⟩
+  obtain ⟨hW₀, hW₁⟩ := hprof κ B W hW
+  have h0 : Game.advantage
+      (distinguishingGame
+        (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ) (W κ))
+      (distinguishingGame
+        (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ)) ≤
+      ε κ (prepareControlProfile kGlue sGlue c dPow B) := by
+    rw [rgsw_distinguishingGame_advantage_eq_moduleLWE]
+    exact hLWE κ _ _ (withinModuleLWEControl_ofWords hW₀)
+  have h1 : Game.advantage
+      (distinguishingGame
+        (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ) (W κ))
+      (distinguishingGame
+        (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ)) ≤
+      ε κ (prepareControlProfile kGlue sGlue c dPow B) := by
+    rw [rgsw_distinguishingGame_advantage_eq_moduleLWE]
+    exact hLWE κ _ _ (withinModuleLWEControl_ofWords hW₁)
   have htri :
       Game.advantage
           (distinguishingGame
-            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ) (W κ))
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ)
+            (W κ))
           (distinguishingGame
             (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ)
             (W κ)) ≤
-        ε κ B' + ε κ B' := by
-    game_trans using [hle₀, hle₁]
-  simpa only [rgswConcreteError, two_mul] using htri
+        ε κ (prepareControlProfile kGlue sGlue c dPow B) +
+          ε κ (prepareControlProfile kGlue sGlue c dPow B) := by
+    game_trans using [h0, h1]
+  simpa only [two_mul] using htri
 
-private theorem rgswShiftControlBudget_mono {k₀ s₀ c₀ d₀ k₁ s₁ c₁ d₁ maxLen : ℕ}
-    {B : StageControlBudget} (hk : k₀ ≤ k₁) (hs : s₀ ≤ s₁) (hc : c₀ ≤ c₁) (hd : d₀ ≤ d₁) :
-    (rgswShiftControlBudget k₀ s₀ c₀ d₀ maxLen B).tapes ≤
-        (rgswShiftControlBudget k₁ s₁ c₁ d₁ maxLen B).tapes ∧
-      (rgswShiftControlBudget k₀ s₀ c₀ d₀ maxLen B).states ≤
-        (rgswShiftControlBudget k₁ s₁ c₁ d₁ maxLen B).states ∧
-      (rgswShiftControlBudget k₀ s₀ c₀ d₀ maxLen B).steps ≤
-        (rgswShiftControlBudget k₁ s₁ c₁ d₁ maxLen B).steps := by
-  have hg : gluePoly c₀ d₀ maxLen ≤ gluePoly c₁ d₁ maxLen := gluePoly_mono hc hd le_rfl
-  simp only [rgswShiftControlBudget]
-  exact ⟨by omega, by omega, by omega⟩
-
-/-- Scalar `StageControlBudget` RGSW vs. uniform transfer from `(2 * ℓ)`-sample rank-1
-`ModuleLWE`. -/
+/-- Scalar `StageControlBudget` RGSW vs. `ModuleLWE.uniformEnsemble` transfer from `(2 * ℓ)`-sample
+rank-1 `ModuleLWE`. Schedule-only wrapper overheads `(kGlue, sGlue, c, dPow)` precede `secret`,
+`errMask`, `errBody`, `maxLen`, and `ε`; caller-supplied `maxLen κ` must cover the actual
+`ModuleLWE.encInput` length for `B.steps` to bound runtime on game inputs. -/
 theorem rgsw_indistinguishableWithin_upTo_uniform_of_moduleLWEWith (d q b ℓ : ℕ → ℕ)
-    [∀ κ, NeZero (q κ)] (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
-    (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (hd : ComputableInPolyTime d encUnary encUnary)
+    [∀ κ, NeZero (q κ)] (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (hq : ComputableInPolyTime q encUnary encNat)
     (hb : ComputableInPolyTime b encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hm : ComputableInPolyTime (fun κ => polyResidues (m κ).coeffs) encUnary (encList encNat))
-    {maxLen : ℕ → ℕ} {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hmono : ∀ κ B₁ B₂, B₁.tapes ≤ B₂.tapes → B₁.states ≤ B₂.states → B₁.steps ≤ B₂.steps →
-      ε κ B₁ ≤ ε κ B₂)
-    (hLWE : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun k => 2 * ℓ k) (fun _ => 1) d q) κ =>
-        ModuleLWE.realGame (secret κ) (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
-      (fun (D : ModuleLWE.Distinguisher (fun k => 2 * ℓ k) (fun _ => 1) d q) κ =>
-        ModuleLWE.randomGame (D κ))
-      (fun κ B D => WithinControlProfileUpTo
-        (ModuleLWE.encInput (fun k => 2 * ℓ k) (fun _ => 1) d q) encBool maxLen κ B
-        fun x => D x.secParam x.matrix x.target) ε) :
+    (hm : ComputableInPolyTime (fun κ => polyResidues (m κ).coeffs) encUnary (encList encNat)) :
     ∃ kGlue sGlue c dPow : ℕ, 1 ≤ c ∧ 1 ≤ dPow ∧
-      Game.IndistinguishableWithin
-        (fun (W : Crypto.Distinguisher) κ => distinguishingGame
-          (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ) (W κ))
-        (fun (W : Crypto.Distinguisher) κ => distinguishingGame (rgswUniformEnsemble d q ℓ κ) (W κ))
-        (fun κ B (W : Crypto.Distinguisher) => WithinControlProfileUpTo (encProd encUnary encBits)
-          encBool (fun k => gluePoly c dPow (maxLen k)) κ B fun x => W x.1 x.2)
-        fun κ B => ε κ (rgswShiftControlBudget kGlue sGlue c dPow (maxLen κ) B) := by
-  let liftErr : ℕ → ControlProfile → ℝ≥0 := fun κ B =>
-    ε κ ⟨B.tapes, B.states, stepEnvelope B.profile (maxLen κ)⟩
-  have hlweProf : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun k => 2 * ℓ k) (fun _ => 1) d q) κ =>
-        ModuleLWE.realGame (secret κ) (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
-      (fun (D : ModuleLWE.Distinguisher (fun k => 2 * ℓ k) (fun _ => 1) d q) κ =>
-        ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun κ => 2 * ℓ κ) (fun _ => 1) d q) liftErr := by
-    intro κ B D hD
-    obtain ⟨tapes, states, hfin, mach, ht, hs, hrun⟩ := hD
-    exact hLWE κ _ D ⟨B.profile, fun _ hle => le_stepEnvelope B.profile hle,
-      tapes, states, hfin, mach, ht, hs, hrun⟩
-  obtain ⟨kGlue, sGlue, c, dPow, hc, hdPow, hU⟩ :=
-    rgsw_indistinguishableWithin_uniform_of_moduleLWEWith d q b ℓ secret errMask errBody m
-      hd hq hb hℓ hm hlweProf
-  refine ⟨kGlue, sGlue, c, dPow, hc, hdPow, fun κ B W hW => ?_⟩
-  obtain ⟨T, hT, hWctrl⟩ := hW
-  have hstep : stepEnvelope (rgswShiftSteps c dPow T) (maxLen κ) ≤
-      (rgswShiftControlBudget kGlue sGlue c dPow (maxLen κ) B).steps := by
-    refine stepEnvelope_le fun u hu => ?_
-    have hglue : gluePoly c dPow u ≤ gluePoly c dPow (maxLen κ) :=
-      gluePoly_mono le_rfl le_rfl hu
-    have hTle : stepEnvelope T (gluePoly c dPow u) ≤ B.steps :=
-      stepEnvelope_le fun w hw => hT w (hw.trans hglue)
-    simp only [rgswShiftSteps, rgswShiftControlBudget]
-    omega
-  exact (hU κ ⟨B.tapes, B.states, T⟩ W hWctrl).trans
-    (hmono κ _ (rgswShiftControlBudget kGlue sGlue c dPow (maxLen κ) B)
-      (le_rfl) (le_rfl) hstep)
+      ∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
+        (maxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun D κ => ModuleLWE.realGame (secret κ)
+            (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControlUpTo (fun k => 2 * ℓ k) (fun _ => 1) d q maxLen) ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ) (W κ))
+          (fun W κ => distinguishingGame
+            (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ))
+          (WithinDistinguisherControlUpTo (fun k => gluePoly c dPow (maxLen k)))
+          fun κ B => ε κ (prepareControlBudget kGlue sGlue c dPow maxLen B κ) := by
+  have hd := computableInPolyTime_dim_of_coeffs hm
+  obtain ⟨kGlue, sGlue, c, dPow, hc, hdPow, _, hup⟩ := exists_withinDistinguisherControl_map
+    (computableInPolyTime_rgswShiftWord d q b ℓ (fun κ => polyResidues (m κ).coeffs) hd hq hb hℓ hm)
+  refine ⟨kGlue, sGlue, c, dPow, hc, hdPow, fun secret errMask errBody maxLen ε hLWE κ B W hW => ?_⟩
+  rw [rgsw_distinguishingGame_advantage_eq_moduleLWE]
+  exact hLWE κ _ _ (withinModuleLWEControlUpTo_ofWords (hup maxLen κ B W hW))
 
-/-- Scalar `StageControlBudget` variant of `rgsw_indistinguishableWithin_of_moduleLWEWith`. -/
+/-- Scalar `StageControlBudget` two-message RGSW transfer from `(2 * ℓ)`-sample rank-1 `ModuleLWE`
+without monotonicity hypotheses. Standard-model one-time fixed-message security; caller-supplied
+`maxLen κ` must cover the actual `ModuleLWE.encInput` length for `B.steps` to bound runtime on
+game inputs. -/
 theorem rgsw_indistinguishableWithin_upTo_of_moduleLWEWith (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hb : ComputableInPolyTime b encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hm₀ : ComputableInPolyTime (fun κ => polyResidues (m₀ κ).coeffs) encUnary (encList encNat))
-    (hm₁ : ComputableInPolyTime (fun κ => polyResidues (m₁ κ).coeffs) encUnary (encList encNat))
-    {maxLen : ℕ → ℕ} {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hmono : ∀ κ B₁ B₂, B₁.tapes ≤ B₂.tapes → B₁.states ≤ B₂.states → B₁.steps ≤ B₂.steps →
-      ε κ B₁ ≤ ε κ B₂)
-    (hLWE : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun k => 2 * ℓ k) (fun _ => 1) d q) κ =>
-        ModuleLWE.realGame (secret κ) (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
-      (fun (D : ModuleLWE.Distinguisher (fun k => 2 * ℓ k) (fun _ => 1) d q) κ =>
-        ModuleLWE.randomGame (D κ))
-      (fun κ B D => WithinControlProfileUpTo
-        (ModuleLWE.encInput (fun k => 2 * ℓ k) (fun _ => 1) d q) encBool maxLen κ B
-        fun x => D x.secParam x.matrix x.target) ε) :
+    (hm₁ : ComputableInPolyTime (fun κ => polyResidues (m₁ κ).coeffs) encUnary (encList encNat)) :
     ∃ kGlue sGlue c dPow : ℕ, 1 ≤ c ∧ 1 ≤ dPow ∧
-      Game.IndistinguishableWithin
-        (fun (W : Crypto.Distinguisher) κ => distinguishingGame
-          (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ) (W κ))
-        (fun (W : Crypto.Distinguisher) κ => distinguishingGame
-          (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ) (W κ))
-        (fun κ B (W : Crypto.Distinguisher) => WithinControlProfileUpTo (encProd encUnary encBits)
-          encBool (fun k => gluePoly c dPow (maxLen k)) κ B fun x => W x.1 x.2)
-        fun κ B => rgswConcreteError
-          (ε κ (rgswShiftControlBudget kGlue sGlue c dPow (maxLen κ) B)) := by
-  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hU₀⟩ :=
-    rgsw_indistinguishableWithin_upTo_uniform_of_moduleLWEWith d q b ℓ secret errMask errBody m₀
-      hd hq hb hℓ hm₀ hmono hLWE
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hU₁⟩ :=
-    rgsw_indistinguishableWithin_upTo_uniform_of_moduleLWEWith d q b ℓ secret errMask errBody m₁
-      hd hq hb hℓ hm₁ hmono hLWE
-  let kG := max k₀ k₁
-  let sG := max s₀ s₁
-  let cG := max c₀ c₁
-  let dG := max d₀ d₁
-  refine ⟨kG, sG, cG, dG, le_trans hc₀ (le_max_left _ _), le_trans hd₀ (le_max_left _ _),
-    fun κ B W hW => ?_⟩
-  obtain ⟨T, hT, hWctrl⟩ := hW
-  have hW0 : WithinControlProfileUpTo (encProd encUnary encBits) encBool
-      (fun k => gluePoly c₀ d₀ (maxLen k)) κ B fun x => W x.1 x.2 :=
-    ⟨T, fun m hm => hT m (hm.trans (gluePoly_mono (le_max_left _ _) (le_max_left _ _) le_rfl)),
-      hWctrl⟩
-  have hW1 : WithinControlProfileUpTo (encProd encUnary encBits) encBool
-      (fun k => gluePoly c₁ d₁ (maxLen k)) κ B fun x => W x.1 x.2 :=
-    ⟨T, fun m hm => hT m (hm.trans (gluePoly_mono (le_max_right _ _) (le_max_right _ _) le_rfl)),
-      hWctrl⟩
-  obtain ⟨ht0, hs0, hst0⟩ := rgswShiftControlBudget_mono (maxLen := maxLen κ) (B := B)
-    (le_max_left k₀ k₁) (le_max_left s₀ s₁) (le_max_left c₀ c₁) (le_max_left d₀ d₁)
-  obtain ⟨ht1, hs1, hst1⟩ := rgswShiftControlBudget_mono (maxLen := maxLen κ) (B := B)
-    (le_max_right k₀ k₁) (le_max_right s₀ s₁) (le_max_right c₀ c₁) (le_max_right d₀ d₁)
-  have hle₀ := (hU₀ κ B W hW0).trans (hmono κ _ _ ht0 hs0 hst0)
-  have hle₁ := (hU₁ κ B W hW1).trans (hmono κ _ _ ht1 hs1 hst1)
+      ∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
+        (maxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun D κ => ModuleLWE.realGame (secret κ)
+            (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControlUpTo (fun k => 2 * ℓ k) (fun _ => 1) d q maxLen) ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ)
+            (W κ))
+          (fun W κ => distinguishingGame
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ)
+            (W κ))
+          (WithinDistinguisherControlUpTo (fun k => gluePoly c dPow (maxLen k)))
+          fun κ B => 2 * ε κ (prepareControlBudget kGlue sGlue c dPow maxLen B κ) := by
+  have hd := computableInPolyTime_dim_of_coeffs hm₀
+  obtain ⟨kGlue, sGlue, c, dPow, hc, hdPow, _, hup⟩ := exists_withinDistinguisherControl_pairMap
+    (computableInPolyTime_rgswShiftWord d q b ℓ (fun κ => polyResidues (m₀ κ).coeffs)
+      hd hq hb hℓ hm₀)
+    (computableInPolyTime_rgswShiftWord d q b ℓ (fun κ => polyResidues (m₁ κ).coeffs)
+      hd hq hb hℓ hm₁)
+  refine ⟨kGlue, sGlue, c, dPow, hc, hdPow, fun secret errMask errBody maxLen ε hLWE κ B W hW => ?_⟩
+  obtain ⟨hW₀, hW₁⟩ := hup maxLen κ B W hW
+  have h0 : Game.advantage
+      (distinguishingGame
+        (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ) (W κ))
+      (distinguishingGame
+        (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ)) ≤
+      ε κ (prepareControlBudget kGlue sGlue c dPow maxLen B κ) := by
+    rw [rgsw_distinguishingGame_advantage_eq_moduleLWE]
+    exact hLWE κ _ _ (withinModuleLWEControlUpTo_ofWords hW₀)
+  have h1 : Game.advantage
+      (distinguishingGame
+        (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ) (W κ))
+      (distinguishingGame
+        (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (W κ)) ≤
+      ε κ (prepareControlBudget kGlue sGlue c dPow maxLen B κ) := by
+    rw [rgsw_distinguishingGame_advantage_eq_moduleLWE]
+    exact hLWE κ _ _ (withinModuleLWEControlUpTo_ofWords hW₁)
   have htri :
       Game.advantage
           (distinguishingGame
-            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ) (W κ))
+            (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀ κ)
+            (W κ))
           (distinguishingGame
             (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁ κ)
             (W κ)) ≤
-        ε κ (rgswShiftControlBudget kG sG cG dG (maxLen κ) B) +
-          ε κ (rgswShiftControlBudget kG sG cG dG (maxLen κ) B) := by
-    game_trans using [hle₀, hle₁]
-  simpa only [rgswConcreteError, two_mul] using htri
-
-/-- Recover asymptotic `ComputationallyIndistinguishable` for RGSW ciphertexts from concrete
-`WithinModuleLWEControl` bounds that are negligible along every polynomially bounded
-`ControlProfile`. -/
-theorem rgsw_indistinguishable_of_controlWithin (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
-    (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (hd : ComputableInPolyTime d encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encNat)
-    (hb : ComputableInPolyTime b encUnary encNat)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hm₀ : ComputableInPolyTime (fun κ => polyResidues (m₀ κ).coeffs) encUnary (encList encNat))
-    (hm₁ : ComputableInPolyTime (fun κ => polyResidues (m₁ κ).coeffs) encUnary (encList encNat))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hmono : ∀ κ B₁ B₂, B₁.tapes ≤ B₂.tapes → B₁.states ≤ B₂.states →
-      (∀ len, B₁.profile len ≤ B₂.profile len) → ε κ B₁ ≤ ε κ B₂)
-    (hLWE : Game.IndistinguishableWithin
-      (fun D κ => ModuleLWE.realGame (secret κ)
-        (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun κ => 2 * ℓ κ) (fun _ => 1) d q) ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) :
-    ComputationallyIndistinguishable
-      (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀)
-      (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁) := by
-  obtain ⟨kGlue, sGlue, c, dPow, -, -, hconc⟩ :=
-    rgsw_indistinguishableWithin_of_moduleLWEWith d q b ℓ secret errMask errBody m₀ m₁
-      hd hq hb hℓ hm₀ hm₁ hmono hLWE
-  refine indistinguishable_of_controlWithin hconc fun B hB => ?_
-  have hpol : PolynomiallyBounded (rgswShiftControlProfile kGlue sGlue c dPow B).profile :=
-    polynomiallyBounded_rgswShiftSteps hB
-  have hbase := hneg (rgswShiftControlProfile kGlue sGlue c dPow B) hpol
-  simpa only [rgswConcreteError, two_mul] using hbase.add_fun hbase
+        ε κ (prepareControlBudget kGlue sGlue c dPow maxLen B κ) +
+          ε κ (prepareControlBudget kGlue sGlue c dPow maxLen B κ) := by
+    game_trans using [h0, h1]
+  simpa only [two_mul] using htri
 
 /-- Asymptotic two-message symmetric indistinguishability of RGSW ciphertexts from rank-1
-`(2 * ℓ)`-sample `DecisionModuleLWEWith` (arbitrary secret and half-error laws). -/
+`(2 * ℓ)`-sample `DecisionModuleLWEWith` (arbitrary secret and half-error laws). Standard-model
+one-time fixed-message security. -/
 theorem rgsw_indistinguishable_of_moduleLWEWith (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
     (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hb : ComputableInPolyTime b encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
@@ -1451,41 +1152,76 @@ theorem rgsw_indistinguishable_of_moduleLWEWith (d q b ℓ : ℕ → ℕ) [∀ �
     ComputationallyIndistinguishable
       (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀)
       (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁) := by
+  have hd := computableInPolyTime_dim_of_coeffs hm₀
   have h_unif (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
       (hm : ComputableInPolyTime (fun κ => polyResidues (m κ).coeffs) encUnary (encList encNat)) :
       ComputationallyIndistinguishable
         (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m)
-        (rgswUniformEnsemble d q ℓ) := by
-    intro W hW
-    have hWredPPT : IsPPTOn (encProd encUnary encBits) encBool fun x =>
-        W x.1 (shiftRGSWWord (ℓ x.1) (d x.1) (q x.1) (b x.1) (polyResidues (m x.1).coeffs) x.2) :=
-      IsPPTOn.preprocess hW (computableInPolyTime_rgswShiftPrep d q b ℓ
-        (fun κ => polyResidues (m κ).coeffs) hd hq hb hℓ hm)
-    let Wred : Crypto.Distinguisher := fun n sw =>
-      W n (shiftRGSWWord (ℓ n) (d n) (q n) (b n) (polyResidues (m n).coeffs) sw)
-    have hadv : ∀ κ,
-        Game.advantage
-            (distinguishingGame
-              (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ)
-              (W κ))
-            (distinguishingGame (rgswUniformEnsemble d q ℓ κ) (W κ)) =
-          Game.advantage
-            (distinguishingGame (ModuleLWE.realEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q secret
-              (fun k => combineRGSWErrorLaw (errMask k) (errBody k)) κ) (Wred κ))
-            (distinguishingGame
-              (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ) (Wred κ)) := by
+        (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q) := by
+    have hreal : ∀ κ,
+        (ModuleLWE.realEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q secret
+          (fun k => combineRGSWErrorLaw (errMask k) (errBody k)) κ).map
+            (shiftRGSWWord (ℓ κ) (d κ) (q κ) (b κ) (polyResidues (m κ).coeffs)) =
+          rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ := by
       intro κ
-      rw [ModuleLWE.distinguishingGame_realEnsemble, ModuleLWE.distinguishingGame_uniformEnsemble]
-      exact rgsw_distinguishingGame_advantage_eq_moduleLWE d q b ℓ secret errMask errBody m W κ
-    simpa only [hadv] using hlwe.encoded Wred hWredPPT
+      rw [rgswEncodedEnsemble, rgswCiphertextLaw_eq_moduleLWE_map, ModuleLWE.realEnsemble,
+        PMF.map_comp, PMF.map_comp]
+      congr 1
+      funext p
+      exact shiftRGSWWord_encodeSample (b κ) (m κ) p
+    have hunif : ∀ κ,
+        (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ).map
+            (shiftRGSWWord (ℓ κ) (d κ) (q κ) (b κ) (polyResidues (m κ).coeffs)) =
+          ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ := by
+      intro κ
+      rw [ModuleLWE.uniformEnsemble, PMF.map_comp]
+      relabel_uniform (shiftRGSWSample (b κ) (m κ)) with p
+      exact shiftRGSWWord_encodeSample (b κ) (m κ) p
+    have hmap := hlwe.encoded.map
+      (f := fun κ sw => shiftRGSWWord (ℓ κ) (d κ) (q κ) (b κ) (polyResidues (m κ).coeffs) sw)
+      (computableInPolyTime_rgswShiftWord d q b ℓ
+        (fun κ => polyResidues (m κ).coeffs) hd hq hb hℓ hm)
+    rwa [show (fun κ => (ModuleLWE.realEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q secret
+        (fun k => combineRGSWErrorLaw (errMask k) (errBody k)) κ).map
+          (shiftRGSWWord (ℓ κ) (d κ) (q κ) (b κ) (polyResidues (m κ).coeffs))) =
+        rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m from
+        funext hreal,
+      show (fun κ => (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ).map
+          (shiftRGSWWord (ℓ κ) (d κ) (q κ) (b κ) (polyResidues (m κ).coeffs))) =
+        ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q from funext hunif] at hmap
   exact (h_unif m₀ hm₀).trans (h_unif m₁ hm₁).symm
 
+/-- Recover asymptotic `ComputationallyIndistinguishable` for RGSW ciphertexts from concrete
+`WithinModuleLWEControl` bounds that are negligible along every polynomially bounded
+`ControlProfile` (via `decisionModuleLWEWith_of_controlWithin`). -/
+theorem rgsw_indistinguishable_of_controlWithin (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (errMask errBody : (κ : ℕ) → PMF (Fin (ℓ κ) → Negacyclic (ZMod (q κ)) (d κ)))
+    (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hb : ComputableInPolyTime b encUnary encNat)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hm₀ : ComputableInPolyTime (fun κ => polyResidues (m₀ κ).coeffs) encUnary (encList encNat))
+    (hm₁ : ComputableInPolyTime (fun κ => polyResidues (m₁ κ).coeffs) encUnary (encList encNat))
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hLWE : Game.IndistinguishableWithin
+      (fun D κ => ModuleLWE.realGame (secret κ)
+        (combineRGSWErrorLaw (errMask κ) (errBody κ)) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ))
+      (WithinModuleLWEControl (fun κ => 2 * ℓ κ) (fun _ => 1) d q) ε)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) :
+    ComputationallyIndistinguishable
+      (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₀)
+      (rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m₁) :=
+  rgsw_indistinguishable_of_moduleLWEWith d q b ℓ secret errMask errBody m₀ m₁ hq hb hℓ hm₀ hm₁
+    (decisionModuleLWEWith_of_controlWithin _ _ _ _ _ _ hLWE hneg)
+
 /-- Asymptotic two-message symmetric indistinguishability of RGSW ciphertexts from rank-1
-`(2 * ℓ)`-sample `DecisionModuleLWE` (uniform secret and i.i.d. polynomial errors). -/
+`(2 * ℓ)`-sample `DecisionModuleLWE` (uniform secret and i.i.d. polynomial errors). Standard-model
+one-time fixed-message security. -/
 theorem rgsw_indistinguishable_of_moduleLWE (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (noise : (κ : ℕ) → PMF (Fin (d κ) → ZMod (q κ)))
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
-    (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hb : ComputableInPolyTime b encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
@@ -1494,20 +1230,26 @@ theorem rgsw_indistinguishable_of_moduleLWE (d q b ℓ : ℕ → ℕ) [∀ κ, N
     (hlwe : DecisionModuleLWE (fun κ => 2 * ℓ κ) (fun _ => 1) d q noise) :
     ComputationallyIndistinguishable
       (rgswEncodedEnsemble d q b ℓ
-        (fun κ => polyLaw (PMF.uniformOfFintype (Fin 1 → Fin (d κ) → ZMod (q κ))))
+        (fun κ => PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ)))
         (fun κ => PMF.pi fun _ : Fin (ℓ κ) => (noise κ).map Negacyclic.ofCoeffs)
         (fun κ => PMF.pi fun _ : Fin (ℓ κ) => (noise κ).map Negacyclic.ofCoeffs) m₀)
       (rgswEncodedEnsemble d q b ℓ
-        (fun κ => polyLaw (PMF.uniformOfFintype (Fin 1 → Fin (d κ) → ZMod (q κ))))
+        (fun κ => PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ)))
         (fun κ => PMF.pi fun _ : Fin (ℓ κ) => (noise κ).map Negacyclic.ofCoeffs)
         (fun κ => PMF.pi fun _ : Fin (ℓ κ) => (noise κ).map Negacyclic.ofCoeffs) m₁) := by
   have hlwe' := (decisionModuleLWE_iff_decisionModuleLWEWith _ _ _ _ _).mp hlwe
-  have heq : (fun κ => PMF.pi fun _ : Fin (2 * ℓ κ) => noise κ) =
+  have herr : (fun κ => PMF.pi fun _ : Fin (2 * ℓ κ) => noise κ) =
       fun κ => combineRGSWErrorLaw
         (PMF.pi fun _ : Fin (ℓ κ) => (noise κ).map Negacyclic.ofCoeffs)
         (PMF.pi fun _ : Fin (ℓ κ) => (noise κ).map Negacyclic.ofCoeffs) :=
     funext fun κ => pi_eq_combineRGSWErrorLaw (noise κ)
-  rw [heq] at hlwe'
-  exact rgsw_indistinguishable_of_moduleLWEWith d q b ℓ _ _ _ m₀ m₁ hd hq hb hℓ hm₀ hm₁ hlwe'
+  have hsec : (fun κ => polyLaw (PMF.uniformOfFintype (Fin 1 → Fin (d κ) → ZMod (q κ)))) =
+      fun κ => PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ)) := by
+    funext κ
+    exact PMF.uniformOfFintype_map_equiv
+      ((Equiv.funUnique (Fin 1) (Fin (d κ) → ZMod (q κ))).trans Negacyclic.coeffsEquiv.symm)
+  rw [herr] at hlwe'
+  simpa only [hsec] using
+    rgsw_indistinguishable_of_moduleLWEWith d q b ℓ _ _ _ m₀ m₁ hq hb hℓ hm₀ hm₁ hlwe'
 
 end Cslib.Crypto.RLWE
