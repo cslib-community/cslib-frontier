@@ -710,71 +710,6 @@ theorem not_negligible_familyInversion_parallelCore_constWidth {f : List Bool �
     simpa [h1] using this
   exact not_negligible_const one_ne_zero hconst
 
-/-- **Single-block `easyHalf` barrier (`k n = 1`)**: unconditionally for every `f : List Bool →
-List Bool` and every `n`, returning the challenge via `idInverter` wins `familyInversionGame` on
-single-block `parallelCore (fun _ => 1) (fun n => n + 1) (OneWayEasyHalf.easyHalf f)` with
-probability at least `2⁻¹`. -/
-theorem inv_two_le_succProbability_familyInversion_parallelCore_one_easyHalf
-    (f : List Bool → List Bool) (n : ℕ) :
-    (2 : ℝ≥0)⁻¹ ≤ Game.succProbability (ProbComp.eval
-      (OneWayReindex.familyInversionGame (fun idx => 1 * (idx + 1))
-        (parallelCore (fun _ => 1) (fun idx => idx + 1) (OneWayEasyHalf.easyHalf f))
-        idInverter n)) := by
-  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
-  have hhead : ((BitString.uniformList (n + 1)).map (fun x => x.headD false)) true =
-      ((2 : ℝ≥0)⁻¹ : ENNReal) := by
-    simp [BitString.uniformList_succ, pmf_norm]
-  have hle : ((2 : ℝ≥0)⁻¹ : ENNReal) ≤
-      (ProbComp.eval (OneWayReindex.familyInversionGame (fun idx => 1 * (idx + 1))
-        (parallelCore (fun _ => 1) (fun idx => idx + 1) (OneWayEasyHalf.easyHalf f))
-        idInverter n)) true := by
-    rw [← hhead]
-    simp only [OneWayReindex.familyInversionGame, idInverter, parallelCore, List.range_one,
-      List.flatMap_cons, List.flatMap_nil, List.append_nil, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure, PMF.pure_bind]
-    change ((BitString.uniformList (n + 1)).map fun x => x.headD false) true ≤
-      ((BitString.uniformList (1 * (n + 1))).map fun X =>
-        OneWayEasyHalf.easyHalf f (BitString.listRow (n + 1) 0
-          ((OneWayEasyHalf.easyHalf f (BitString.listRow (n + 1) 0 X)).take (1 * (n + 1)))) ==
-          OneWayEasyHalf.easyHalf f (BitString.listRow (n + 1) 0 X)) true
-    have hrow : ((BitString.uniformList (n + 1)).map fun x => x.headD false) true =
-        ((BitString.uniformList (1 * (n + 1))).map
-          fun X => (BitString.listRow (n + 1) 0 X).headD false) true := by
-      have hu := congrArg (fun p => (p.map (fun x : List Bool => x.headD false)) true)
-        (BitString.uniformList_map_listRow (count := 1) (width := n + 1) (row := 0) one_pos)
-      simpa only [PMF.map_comp, Function.comp_def] using hu.symm
-    rw [hrow]
-    refine Cslib.Probability.PMF.map_true_mono _ fun X hX hhd => ?_
-    have hlen_X : X.length = 1 * (n + 1) := BitString.length_of_mem_support_uniformList hX
-    have hrow0 : BitString.listRow (n + 1) 0 X = X := by
-      rw [BitString.listRow_zero]
-      exact BitString.ofFn_ofList (by omega)
-    rw [hrow0] at hhd ⊢
-    have hX_ne : X ≠ [] := fun hnil => by simp [hnil] at hlen_X
-    obtain ⟨hd, tl, rfl⟩ := List.exists_cons_of_ne_nil hX_ne
-    simp only [List.headD_cons] at hhd
-    subst hhd
-    rw [OneWayEasyHalf.easyHalf_true_cons, List.take_of_length_le hlen_X.le, hrow0,
-      OneWayEasyHalf.easyHalf_true_cons, beq_self_eq_true]
-  simpa using hle
-
-/-- Concrete refutation for single-block `easyHalf f`: no `Game.SuccWithin` class admitting
-`idInverter` can hold below `2⁻¹`. -/
-theorem not_familyInversion_parallelCore_one_easyHalf_succWithin {Resource : Type*}
-    (f : List Bool → List Bool)
-    (Within : ℕ → Resource → Inverter → Prop) (ε : ℕ → Resource → ℝ≥0)
-    {n : ℕ} {r : Resource} (hadmit : Within n r idInverter) (hε : ε n r < (2 : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin
-        (fun adv idx => ProbComp.eval
-          (OneWayReindex.familyInversionGame (fun idx => 1 * (idx + 1))
-            (parallelCore (fun _ => 1) (fun idx => idx + 1) (OneWayEasyHalf.easyHalf f))
-            adv idx))
-        Within ε := by
-  intro hsucc
-  have hle := hsucc n r idInverter hadmit
-  exact (not_le_of_gt hε)
-    ((inv_two_le_succProbability_familyInversion_parallelCore_one_easyHalf f n).trans hle)
-
 /-- **Constant block-count `easyHalf` direct-product separation**: for any constant block count `K`
 and any `f : List Bool → List Bool`, `idInverter` wins `familyInversionGame` on `K`-block
 `parallelCore (fun _ => K) (fun n => n + 1) (OneWayEasyHalf.easyHalf f)` with probability at
@@ -870,6 +805,34 @@ theorem not_negligible_familyInversion_parallelCore_constBlocks_easyHalf
   have hconst : Negligible (fun _ : ℕ => ((2 : ℝ≥0)⁻¹) ^ K) :=
     negligible_of_le hnegl hge
   exact not_negligible_const (pow_ne_zero K (by norm_num)) hconst
+
+/-- **Single-block `easyHalf` barrier (`k n = 1`)**: unconditionally for every `f : List Bool →
+List Bool` and every `n`, returning the challenge via `idInverter` wins `familyInversionGame` on
+single-block `parallelCore (fun _ => 1) (fun n => n + 1) (OneWayEasyHalf.easyHalf f)` with
+probability at least `2⁻¹`. -/
+theorem inv_two_le_succProbability_familyInversion_parallelCore_one_easyHalf
+    (f : List Bool → List Bool) (n : ℕ) :
+    (2 : ℝ≥0)⁻¹ ≤ Game.succProbability (ProbComp.eval
+      (OneWayReindex.familyInversionGame (fun idx => 1 * (idx + 1))
+        (parallelCore (fun _ => 1) (fun idx => idx + 1) (OneWayEasyHalf.easyHalf f))
+        idInverter n)) := by
+  simpa only [pow_one] using
+    inv_two_pow_le_succProbability_familyInversion_parallelCore_constBlocks_easyHalf 1 f n
+
+/-- Concrete refutation for single-block `easyHalf f`: no `Game.SuccWithin` class admitting
+`idInverter` can hold below `2⁻¹`. -/
+theorem not_familyInversion_parallelCore_one_easyHalf_succWithin {Resource : Type*}
+    (f : List Bool → List Bool)
+    (Within : ℕ → Resource → Inverter → Prop) (ε : ℕ → Resource → ℝ≥0)
+    {n : ℕ} {r : Resource} (hadmit : Within n r idInverter) (hε : ε n r < (2 : ℝ≥0)⁻¹) :
+    ¬ Game.SuccWithin
+        (fun adv idx => ProbComp.eval
+          (OneWayReindex.familyInversionGame (fun idx => 1 * (idx + 1))
+            (parallelCore (fun _ => 1) (fun idx => idx + 1) (OneWayEasyHalf.easyHalf f))
+            adv idx))
+        Within ε :=
+  not_familyInversion_parallelCore_constBlocks_easyHalf_succWithin 1 f Within ε hadmit
+    (by simpa only [pow_one] using hε)
 
 /-- **Unbounded-inverter break**: `unboundedBlockPreimageInverter m core` succeeds with exact
 probability `1` in `OneWayReindex.familyInversionGame m core` at every parameter `n`. -/
