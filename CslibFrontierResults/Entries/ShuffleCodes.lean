@@ -18,7 +18,7 @@ register_result "shuffle-codes-of-index-n" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions (C_in), (C_on), (C_pn), (C_sn), (C_h); Fig. 6.1; Theorem 6.2(b)",
+      theorem := "Definitions (C_in), (C_on), (C_pn), (C_sn), (C_h); Fig. 6.1; Theorem 6.2(b)–(d)",
       locator := "Section 6, pp. 552–554" }
   ]
   theorems := [
@@ -26,7 +26,12 @@ register_result "shuffle-codes-of-index-n" where
     Cslib.Language.IsShuffleFree.finite_of_pShuffle,
     Cslib.Language.IsShuffleFree.finite_of_sShuffle,
     Cslib.Language.IsShuffleFree.finite_of_iShuffle,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle
+    Cslib.Language.IsShuffleFree.finite_of_oShuffle,
+    Cslib.Language.IsShuffleFree.finite_of_oShuffle_two_of_isContextFree,
+    Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isContextFree,
+    Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isContextFree,
+    Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isContextFree,
+    Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isContextFree
   ]
   corollaries := [
     Cslib.Language.isShuffleFree_pShuffle_one_iff,
@@ -46,6 +51,9 @@ register_result "shuffle-codes-of-index-n" where
     Cslib.Language.IsShuffleFree.isOutfixFree_of_pShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_sShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_iShuffle,
+    Cslib.Language.IsShuffleFree.oShuffle_two_of_pShuffle,
+    Cslib.Language.IsShuffleFree.oShuffle_two_of_sShuffle,
+    Cslib.Language.IsShuffleFree.oShuffle_two_of_iShuffle,
     Cslib.Language.sublist_iff_exists_iShuffle
   ]
   review := .recorded
@@ -56,6 +64,7 @@ register_result "shuffle-codes-of-index-n" where
     the prefix, suffix, infix and outfix codes, the non-strict inclusions of Fig. 6.1 \
     (decreasing in `n`, `iₙ ⊆ pₙ ∩ sₙ`, `oₙ ⊆ pₙ ∩ sₙ`, `oₙ₊₁ ⊆ iₙ`, `iₙ₊₁ ⊆ oₙ`), that \
     shuffle codes of index `n ≥ 2` are outfix codes, hence Theorem 6.2(b) over finite \
-    alphabets via Theorem 6.2(a), and that hypercodes are the languages that are `iₙ`-codes \
-    for all `n`. Properness of the inclusions (the separating languages of the source) and \
-    the context-free parts (c), (d) of Theorem 6.2 are not formalized."
+    alphabets via Theorem 6.2(a), that shuffle codes of index `n ≥ 3` are `o₂`-codes, \
+    Theorem 6.2(c), (d) over finite alphabets via the Bar-Hillel pumping lemma, and that \
+    hypercodes are the languages that are `iₙ`-codes for all `n`. Properness of the \
+    inclusions (the separating languages of the source) is not formalized."
