@@ -780,9 +780,20 @@ Anthropic.
 *A converse of the dual attack, and a quantum equivalence of SIVP and LWE at small noise rates*.
 November 2026 (bibliography key `AnthropicLattices2026P03`), Paper 3 of the `lattices` formalization at https://github.com/anthropics/formal-math/tree/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices (Apache-2.0); PDF `lattices/papers/03-converse-of-the-dual-attack.pdf` (SHA-256 `e298dbf0ffcf6e514ae50ce96c83328e39e51865a25ec0fcac770d8b5367f29d`).
 The repository README states that the results were discovered by an internal AI research model and that the formalization was written by AI models; it is a research artifact that is not maintained.
-Read firsthand on 2026-12-13: §5.1 (pp. 25–26, distinguishers with `p` bits of precision and the remark that a vector `d ∈ L* \ {0}` gives a distinguisher of advantage `e^{-πτ²‖d‖²}/2` up to rounding, inverse polynomial only if `‖d‖ = O(√log n)/τ`), Definition 6.1 (pp. 30–31, acceptance functions on `ℝⁿ/L` and their advantage `|∫ a dν_τ − ā|` at width `τ`), the Gaussian convention `ν_√t` with coordinate variance `t/2π` (p. 31) and §13.1 (p. 49, the acceptance function `(1 + cos 2π⟨d, z⟩)/2` has advantage `e^{-πτ²‖d‖²}/2`; for `L = ℤ` it is `e^{-πτ²}/2`).
+Read firsthand on 2026-12-13: §5.1 (pp. 25–26, distinguishers with `p` bits of precision and the remark that a vector `d ∈ L* \ {0}` gives a distinguisher of advantage `e^{-πτ²‖d‖²}/2` up to rounding, inverse polynomial only if `‖d‖ = O(√log n)/τ`), Definition 6.1 (pp. 30–31, acceptance functions on `ℝⁿ/L` and their advantage `|∫ a dν_τ − ā|` at width `τ`), the Gaussian convention `ν_√t` with coordinate variance `t/2π` (p. 31) and §13.1 (p. 49, the acceptance function `(1 + cos 2π⟨d, z⟩)/2` has advantage `e^{-πτ²‖d‖²}/2`; for `L = ℤ` it is `e^{-πτ²}/2`); Theorem C (p. 54, reduction from search LWE to approximate SIVP; the paper attributes the algorithm to Peikert's inversion algorithm and to Gentry, Peikert and Vaikuntanathan) and the proof of Theorem C in Section 19.1 (pp. 77–78: kernel vectors give `⟨z_j, b⟩ ≡ ⟨z_j, e'⟩ (mod 1)`, the centered representatives give `Z e'` when every `|⟨z_j, e'⟩| < 1/2`, then `e'` and the secret follow).
 Read firsthand on 2026-12-14: §5.1 (p. 27, the dual of the `q`-ary lattice `AZⁿ + qZᵐ` is `q⁻¹Λ⊥(Aᵀ)`; Corollary 5.2, a quantum reduction from LWE with a fixed matrix to SIS for `Aᵀ mod q`; and the remark that its norm bound excludes `qZᵐ \ {0}` if and only if `αq > C√(m log(2m/δ))`), §12 (pp. 47–48, the proof of Corollary 5.2 with `L = AZⁿ + qZᵐ`, returning `x = qd` for the dual vector `d` of Theorem A, and the remark that conditional advantages given `A` are at least `δ/2` on a set of matrices of probability at least `δ/2`), Corollary 12.1 (p. 48, with `ϵ = (q^{n+1}/2^m)^{1/2}` and the threshold `2δ + 2ϵ` in part (b)), its proof (pp. 48–49, the averaging step of part (a) and the circuit of part (b) that encrypts a uniform bit `µ` and accepts according to the given circuit's output and `µ`, using [Reg09, Claim 5.3]) and Remark 12.3 (p. 49, `ϵ ≤ q^{-tn/2}` for `q ∈ [n², 2n²]` and `m = ⌈(1 + t)(n + 1) log q⌉`).
-Cited in [DualAttack.lean](../CslibFrontier/Crypto/Computational/Lattice/DualAttack.lean) for `dualTestMod_advantage` and in [ShortDualToSIS.lean](../CslibFrontier/Crypto/Computational/Lattice/ShortDualToSIS.lean) for the classical steps of the proofs of Corollaries 5.2 and 12.1 and for Remark 12.3; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+Cited in [DualAttack.lean](../CslibFrontier/Crypto/Computational/Lattice/DualAttack.lean) for `dualTestMod_advantage`, in [KernelInversion.lean](../CslibFrontier/Crypto/Computational/LWE/KernelInversion.lean) for the algebraic core of Theorem C in integer-error form, and in [ShortDualToSIS.lean](../CslibFrontier/Crypto/Computational/Lattice/ShortDualToSIS.lean) for the classical steps of the proofs of Corollaries 5.2 and 12.1 and for Remark 12.3; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+
+<a id="anthropiclattices2026p04"></a>
+## anthropiclattices2026p04
+
+Anthropic.
+*Public-key encryption from GapSVP within Õ(n), classically: an adaptive reduction to decision LWE in dimension kn with exponential modulus*.
+November 2026 (bibliography key `AnthropicLattices2026P04`), Paper 4 of the `lattices` formalization at https://github.com/anthropics/formal-math/tree/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices (Apache-2.0); PDF `lattices/papers/04-pke-from-gapsvp-classical.pdf` (SHA-256 `a3722f255c79b4c4e604e0e5ec00971e133239b9bf83c14ed4bf6beb1bb38968`).
+The repository README states that the results were discovered by an internal AI research model and that the formalization was written by AI models; it is a research artifact that is not maintained.
+Read firsthand on 2026-12-13 and rechecked on 2026-12-14: Definition 1.1 begins on p. 1; its parts (b) (p. 2, GapSVP in rank `n` within `γ ≥ 1` on full-rank lattices with a rational threshold `d > 0`, correct with probability at least `2/3`) and (c) (p. 2, decision LWE with errors the integer nearest to a continuous Gaussian of width `αq`) are on p. 2.
+The abstract (p. 1) states the "solves GapSVP in infinitely many ranks" form of hardness, and Corollary 1.4 (p. 3) turns an adversary against encryption at infinitely many `n` into an algorithm that solves GapSVP for all but finitely many of these `n`.
+Cited in [GapSVPHard.lean](../CslibFrontier/Crypto/Computational/Lattice/GapSVPHard.lean) for `GapSVP.WorstCaseHard` and in [RegevSample.lean](../CslibFrontier/Foundations/Probability/Gaussian/RegevSample.lean) for `roundedGaussian_eq_toPMF_map_floor`; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
 
 <a id="anthropicvpvnp2026"></a>
 ## anthropicvpvnp2026
@@ -792,8 +803,10 @@ Anthropic.
 The AI-authored [paper](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/paper.pdf) and [Lean development](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/Paper/Tensors.lean) are pinned at `11b6c7e`.
 Definition A.1 and Lemma A.2 (p. 19, `lem_exponents`) give the unit power law, wire pseudometric and tree bound over fields.
 [WireExponent](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/WireExponent.lean) extends those statements to commutative semirings.
-The inventory entry covers these statements only.
-The paper's separation claim is outside its scope.
+[Tensor restriction](../CslibFrontierResults/Entries/TensorRestriction.lean) also covers duality and extension.
+[Arithmetic separation](../CslibFrontierResults/Entries/ValiantSeparation.lean) records the flat case, the real permanent (L.1), the all-fields exact separation (M.3–M.4) and the border bound (N.5).
+[Remark N.6](../CslibFrontier/Computability/Circuit/Arithmetic/Separation/BorderDeterminant.lean) on border determinantal complexity follows from N.5 and the determinant circuit (p. 64, listed as unformalized in the source release in Appendix Q, Table 3).
+The [comparison](../CslibFrontierTests/ArithmeticVpVnpEquivalence.lean) derives all five external statements, counting input nodes as well as gates.
 
 <a id="apostolicobreslauergalil95"></a>
 ## apostolicobreslauergalil95
@@ -1936,8 +1949,8 @@ Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean), [BB
 
 Dan Boneh, Xavier Boyen, and Hovav Shacham.
 "Short Group Signatures."
-*Advances in Cryptology – CRYPTO 2004*, LNCS 3152, Springer, 2004, pp. 41–55 (bibliography key `BonehBoyenShacham2004`). https://doi.org/10.1007/978-3-540-28628-8_3 ; IACR ePrint 2004/174; author full version https://crypto.stanford.edu/~dabo/pubs/papers/groupsigs.pdf . Checked firsthand on 2026-12-12 UTC against `groupsigs.pdf` (19 pp., SHA-256 `c31369e7785a62cb58f8e2f1eeb4b91027d877f4c7e34f065ec4cf9e12f01a17`): §3.1 (p. 3, `q`-SDH assumption), §3.2.1 (p. 4, Linear encryption), §4 (pp. 4–6, Protocol 1 Equations (1)–(8), Theorem 4.1, Lemmas 4.2–4.4), §5 (pp. 7–9, KeyGen/Sign/Verify/Open Equations (9)–(11) and Theorem 5.1 correctness), and §6 (p. 13, member revocation key update).
-Cited in [BBS04GroupSig.lean](../CslibFrontier/Crypto/Protocols/BBS04GroupSig.lean) for the algebraic and exact-`PMF` core of the BBS04 group signature scheme, Protocol 1 SDH Sigma-protocol, opening soundness, and revocation update.
+*Advances in Cryptology – CRYPTO 2004*, LNCS 3152, Springer, 2004, pp. 41–55 (bibliography key `BonehBoyenShacham2004`). https://doi.org/10.1007/978-3-540-28628-8_3 ; IACR ePrint 2004/174; author full version https://crypto.stanford.edu/~dabo/pubs/papers/groupsigs.pdf . Checked firsthand on 2026-12-12 UTC against `groupsigs.pdf` (19 pp., SHA-256 `c31369e7785a62cb58f8e2f1eeb4b91027d877f4c7e34f065ec4cf9e12f01a17`): §3.1 (p. 3, `q`-SDH assumption), §3.2.1 (p. 4, Linear encryption), §4 (pp. 4–6, Protocol 1 Equations (1)–(8), Theorem 4.1, Lemmas 4.2–4.4), §5 (pp. 7–12, KeyGen/Sign/Verify/Open Equations (9)–(11), Theorem 5.1 correctness, and §5.1 `q`-SDH polynomial embedding/extraction), and §6 (p. 13, member revocation key update).
+Cited in [BBS04GroupSig.lean](../CslibFrontier/Crypto/Protocols/BBS04GroupSig.lean) for the algebraic and exact-`PMF` core of the BBS04 group signature scheme, Protocol 1 SDH Sigma-protocol, opening soundness, and revocation update, and in [BBS04GroupSig/Security.lean](../CslibFrontier/Crypto/Protocols/BBS04GroupSig/Security.lean) for the fixed-group `k`-SDH polynomial embedding and extraction core (§3.1 & §5.1, pp. 3, 11–12).
 
 <a id="bonehbunzfisch2018"></a>
 ## bonehbunzfisch2018
@@ -11813,6 +11826,15 @@ Marc Voorhoeve.
 "A Lower Bound for the Permanents of Certain (0,1)-Matrices."
 *Indagationes Mathematicae* 41(1), 83–86, 1979 (bibliography key `Voorhoeve1979`). https://doi.org/10.1016/1385-7258(79)90012-X . The publisher journal copy was not inspected directly; Voorhoeve's cubic permanent bound `min_{A ∈ Λ(3, n)} per(A) ≥ 6 · (4/3)^(n-3)` and its recovery from Gurvits's theorem are verified in [gurvits2008](#gurvits2008) (Section 1, Remark 1.1 display (5), p. 3, and Section 2.1, Corollary 2.7(b) display (18), p. 8) and [schrijver1998](#schrijver1998) (Section 1, p. 1).
 Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
+
+<a id="vrana-zuiddam26"></a>
+## vrana-zuiddam26
+
+Péter Vrana and Jeroen Zuiddam.
+*The asymptotic spectrum of tensors is connected*, [arXiv:2611.34664v1](https://arxiv.org/abs/2611.34664v1), 25 November 2026 (bibliography key `VranaZuiddam2026`).
+[Section 4.7, Theorem 4.8](https://arxiv.org/pdf/2611.34664v1#page=35) attributes the star-convexity theorem to Strassen.
+[Triangle.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Triangle.lean) recovers the inclusion of the perimeter-two face by slice rank and localization.
+Its semiperimeter inequality uses the progression-free restriction from [OpenAI, §5.1, pp. 24–25](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=25).
 
 <a id="vww18"></a>
 ## vww18
