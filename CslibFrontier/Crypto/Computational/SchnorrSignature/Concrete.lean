@@ -262,9 +262,9 @@ private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : 
       ⟨n, clock, q, pkLen, F.encode d y, tape, banks⟩) =
       ProbComp.eval ((OracleComp.interpret (schnorrForkHandler banks) rawProg).run
         ⟨[], [], 0, 0⟩) := by
-    simp only [schnorrConcreteForkRun, hpk, ↓reduceIte, htake, ProbComp.eval_map,
-      interpret_sumHandler_runCoins, schnorrConcreteForkStep,
-      run_interpret_cappedStep_eq_capRawWord q SchnorrForkState.used (schnorrForkStep banks)
+    simp only [schnorrConcreteForkRun, schnorrConcreteForkStep, hpk,
+      ↓reduceIte, htake, ProbComp.eval_map, interpret_sumHandler_runCoins,
+      run_interpret_capStep_eq_capRawWord SchnorrForkState.used (schnorrForkStep banks)
         (schnorrForkStep_used banks), Nat.sub_zero,
       rawProg, rawCoins, OracleComp.interpret_map, StateT.run_map]
   rw [schnorrConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]
@@ -327,7 +327,8 @@ theorem exists_computesInTimeOn_schnorrConcreteForkingAdversary (F : PrimeOrderG
           C * (n + (F.encDesc d).length + pk.length + clock + queryBound + pkLen + 1) ^ D)
         (fun (n, d, pk) =>
           F.schnorrConcreteForkingAdversary machine width clock queryBound pkLen n (d, pk)) :=
-  F.exists_computesInTimeOn_of_isPPTOn_triple (F.isPPTOn_schnorrConcreteForkCore machine hwidth)
+  F.exists_computesInTimeOn_of_isPPTOn_tripleUnary _
+    (F.isPPTOn_schnorrConcreteForkCore machine hwidth)
 
 end ConcreteAdversary
 

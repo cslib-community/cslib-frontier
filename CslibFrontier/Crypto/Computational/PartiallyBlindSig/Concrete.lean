@@ -445,8 +445,8 @@ private theorem eval_pbsConcreteForkPass (F : PrimeOrderGroupFamily) {m k : ℕ}
     · have htake : coins.take clock = coins := List.take_of_length_le hcoins.le
       simp only [pbsConcreteForkRunRaw, htake, ProbComp.eval_map, interpret_sumHandler_runCoins,
         pbsConcreteForkStep,
-        run_interpret_cappedStep_eq_capRawWord q SchnorrForkState.used (pbsForkStep banks)
-          (pbsForkStep_used banks), Nat.sub_zero,
+        run_interpret_capStep_eq_capRawWord SchnorrForkState.used (pbsForkStep banks)
+          (pbsForkStep_used banks) q, Nat.sub_zero,
         OracleComp.interpret_map, StateT.run_map]
     · simp only [OracleComp.interpret_pure, StateT.run_pure]
   rw [pbsConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]
@@ -528,7 +528,7 @@ theorem exists_computesInTimeOn_pbsConcreteForkingAdversary (F : PrimeOrderGroup
           C * (n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
         (fun (n, d, pk) =>
           F.pbsConcreteForkingAdversary machine width clock q pkLen n (d, pk)) :=
-  F.exists_computesInTimeOn_of_isPPTOn_triple (isPPTOn_pbsConcreteForkCore F machine hwidth)
+  F.exists_computesInTimeOn_of_isPPTOn_tripleUnary _ (isPPTOn_pbsConcreteForkCore F machine hwidth)
 
 end ConcreteAdversary
 
