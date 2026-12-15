@@ -12,7 +12,6 @@ public import CslibFrontier.GameTheory.Strategic.Symmetric
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Block
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Family
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 
 /-!

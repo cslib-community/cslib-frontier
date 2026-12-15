@@ -13,7 +13,6 @@ import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Rat.Defs
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Tests for Raz's Multilinear Partial-Derivative Matrix and Syntactically Multilinear Lower Bound

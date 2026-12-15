@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 import Mathlib.Topology.MetricSpace.Completion
 import Mathlib.Algebra.Order.Ring.Star
 import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

@@ -26,7 +26,6 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

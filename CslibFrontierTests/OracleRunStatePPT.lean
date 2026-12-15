@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Stateful oracle `runState`, bounded-state wrappers, and state-dependent growth substitution
