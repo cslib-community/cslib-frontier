@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 meta import Mathlib.Data.FinEnum
+import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 import CslibFrontier.Computability.Probabilistic.Finite
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
@@ -336,5 +337,70 @@ example : (OracleComp.interpret counter (OracleComp.iterate 3 collect [])).run 7
     pure ([7, 8, 9], 10) := by
   rw [OracleComp.run_interpret_iterate]
   rfl
+
+section ControlTimeKeepPrepPost
+
+open Probability Probability.ControlTime Turing.MultiTapeTM
+
+example :
+    keepPrepSteps 1 1 (fun _ => 2) 1 = 12 ∧
+      keepPrepPostSteps 1 1 (fun _ => 2) 1 = 41 ∧
+      (keepPrepPostControlProfile 2 3 1 1 ⟨4, 5, id⟩).tapes = 6 ∧
+      (keepPrepPostControlProfile 2 3 1 1 ⟨4, 5, id⟩).states = 8 ∧
+      (keepPrepPostControlBudget 2 3 1 1 ⟨4, 5, 2⟩ 1).steps = 41 := by
+  decide
+
+example (c₁ c₂ d₁ d₂ c d m M B : ℕ) (hc₁ : c₁ ≤ c) (hd₁ : d₁ ≤ d)
+    (hc₂ : c₂ ≤ c) (hd₂ : d₂ ≤ d) (hc₁₂ : c₁ ≤ c₂) (hd₁₂ : d₁ ≤ d₂) (hm : m ≤ M) {T : ℕ → ℕ}
+    (hT : ∀ j ≤ gluePoly c d M, T j ≤ B) (hTp : PolynomiallyBounded T) :
+    keepPrepSteps c₁ d₁ T m ≤ keepPrepSteps c₂ d₂ T (m + 1) ∧
+      keepPrepPostSteps c₁ d₁ T m ≤ keepPrepPostSteps c₂ d₂ T (m + 1) ∧
+      gluePoly c₁ d₁ m + prepareSteps c₂ d₂ T m ≤ keepPrepSteps c d T m ∧
+      keepPrepSteps c d T m ≤ keepPrepSteps c d (fun _ => B) M ∧
+      keepPrepPostSteps c d T m ≤ keepPrepPostSteps c d (fun _ => B) M ∧
+      PolynomiallyBounded (keepPrepSteps c d T) ∧
+      PolynomiallyBounded (keepPrepPostSteps c d T) :=
+  ⟨(keepPrepSteps_le hc₁₂ hd₁₂ (fun _ => le_rfl) m).trans
+      (keepPrepSteps_mono c₂ d₂ T (Nat.le_succ m)),
+    (keepPrepPostSteps_le hc₁₂ hd₁₂ (fun _ => le_rfl) m).trans
+      (keepPrepPostSteps_mono c₂ d₂ T (Nat.le_succ m)),
+    gluePoly_add_prepareSteps_le hc₁ hd₁ hc₂ hd₂,
+    keepPrepSteps_le_const hm hT,
+    keepPrepPostSteps_le_const hm hT,
+    polynomiallyBounded_keepPrepSteps hTp,
+    polynomiallyBounded_keepPrepPostSteps hTp⟩
+
+example :
+    (∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∀ {program : Bool → ProbComp Bool} {tp sp : ℕ} {T : ℕ → ℕ},
+          ComputesInControlTimeOn encBool encBool tp sp (fun b => T (encBool b).length) program →
+          ComputesInControlTimeOn (encProd encBool encBool) (encProd encBool encBool)
+            (tp + t₀) (sp + s₀)
+            (fun p => keepPrepSteps c d T (encProd encBool encBool p).length)
+            (fun p => (fun b => (p.1, b)) <$> program p.2)) ∧
+      (∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∀ {program : Bool → ProbComp Bool} {tp sp : ℕ} {T : ℕ → ℕ},
+          ComputesInControlTimeOn encBool encBool tp sp (fun b => T (encBool b).length) program →
+          ComputesInControlTimeOn (encProd encBool encBool) encBool (tp + t₀) (sp + s₀)
+            (fun p => keepPrepPostSteps c d T (encProd encBool encBool p).length)
+            (fun p => do let b ← program p.2; return (p.1 && b))) ∧
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∀ (n : ℕ) (B : ControlProfile) (program : Bool → ProbComp Bool),
+          WithinControlProfile encBool encBool n B program →
+          WithinControlProfile (encProd encBool encBool) encBool n
+            (keepPrepPostControlProfile kGlue sGlue c d B)
+            (fun p => do let b ← program p.2; return (p.1 && b))) := by
+  have hk : ComputableInPolyTime (fun p : Bool × Bool => p.1)
+      (encProd encBool encBool) encBool := by polytime
+  have hp : ComputableInPolyTime (fun p : Bool × Bool => p.2)
+      (encProd encBool encBool) encBool := by polytime
+  have hpost : ComputableInPolyTime (fun q : Bool × Bool => q.1 && q.2)
+      (encProd encBool encBool) encBool := by polytime
+  obtain ⟨t₀, s₀, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keepPrep_controlTime hk hp
+  exact ⟨⟨t₀, s₀, c₁, d₁, hc₁, hd₁, fun hprog => h1 hprog⟩,
+    exists_keep_prep_post_controlTime hk hp hpost,
+    exists_withinControlProfile_keepPrepPost hk hp hpost⟩
+
+end ControlTimeKeepPrepPost
 
 end CslibFrontierTests.FiniteMachine
