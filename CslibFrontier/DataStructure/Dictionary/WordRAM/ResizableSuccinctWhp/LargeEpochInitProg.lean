@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackEnterProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBpOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBufOpsProg
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Large-Epoch Fallback Entry and Zeroed Initialization (`LargeEpochInitProg`)
@@ -29,8 +30,6 @@ and an end-to-end non-vacuity witness chaining initialization into fallback entr
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastEnterFallbackProg`: in-place
   transition from any `CoreValid` `BlockPoolState` into `FallbackLayout.StateInv` via `pBase`
   (`S = fl.fbL.OwnsAddr`).
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastInitZeroedPre`: Word-RAM
-  safety precondition for `fastInitZeroedProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastInitZeroedProg`: `O(1)`
   initializer for `BlockPool` and both `BufTrie` headers on a zeroed metadata region
   (`memoryCost ≤ 26`,
@@ -73,7 +72,7 @@ open Cslib.DataStructure.HashFamily Cslib.DataStructure.HashFamily.WordRAM
 /-! ## Section 1: In-Place Fallback Transition (`fastEnterFallbackProg`) -/
 
 /-- Transition in-place from any `CoreValid` `BlockPoolState` into `FallbackLayout`
-(`metaBase + 1 := 1`, `tailLen < 6 * M * K`) via `pBase` (`S = fl.fbL.OwnsAddr`,
+(`metaBase + 1 := 1`, `tailLen ≤ 6 * M * K`) via `pBase` (`S = fl.fbL.OwnsAddr`,
 `¬ReadsWidth`). -/
 @[irreducible] def fastEnterFallbackProg (pBase : ℕ) : Memory.Prog Unit := do
   let sys ← loadBlockPoolSysCtxProg pBase
@@ -207,27 +206,6 @@ theorem realizesBounded_fastEnterFallback :
 
 /-! ## Section 2: Zeroed-Region Fast-Epoch Initializer (`fastInitZeroedProg`) -/
 
-private theorem trie_child_meta_in_range {fl : FastEpochLayout} {role addr : ℕ}
-    (ha : addr ∈ (fl.trieL.toBufRt role).childSet ∨ addr ∈ (fl.trieL.toBufRt role).metaSet) :
-    fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ addr ∧
-      addr < fl.metaBase + offPageDir fl.c fl.w fl.N := by
-  rcases ha with ha | ha
-  all_goals
-    simp only [BufRt.childSet, BufRt.metaSet, BufRt.seg, BufRt.childEntries, BufRt.metaEntries,
-      EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_Ico] at ha
-    split_ifs at ha
-    all_goals
-      dsimp only [offTrieChild, offTrieNode, offTrieItem] at ha
-      exact ⟨by wram_omega, by wram_omega⟩
-
-/-- Word-RAM safety precondition for `fastInitZeroedProg`: `FastProgPre` together with zeroed
-`role = 0` `BufTrie` child and node-metadata regions (needed by `fastBufInitEmptyProg_framedTriple`
-when chaining role `0` into role `1`). -/
-@[expose] def FastInitZeroedPre (w pBase : ℕ) (s : Memory.State) : Prop :=
-  ∃ fl : FastEpochLayout, fl.pBase = pBase ∧ FastLayoutReady w fl s ∧
-    (∀ a ∈ (fl.trieL.toBufRt 0).childSet, s.mem a = 0) ∧
-    (∀ a ∈ (fl.trieL.toBufRt 0).metaSet, s.mem a = 0)
-
 /-- Initialize empty `BlockPool` (`metaBase + 12 := 1`) and both `BufTrie` headers (`role ∈ {0, 1}`,
 `hdrNA := 1`, `hdrIA := 0`) on a zeroed metadata region via `pBase` (`memoryCost ≤ 26`,
 `S = {fl.metaBase + 12} ∪ (fl.trieL.toBufRt 0).hdrSet ∪ (fl.trieL.toBufRt 1).hdrSet`,
@@ -292,21 +270,18 @@ private theorem fastEpochInv_of_zero_updates {fl : FastEpochLayout} {w : ℕ}
       (hzero_hdr j hj1 (by omega)))
     (by
       change t.mem (fl.metaBase + 12) = 1
-      rw [ht, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self])
+      rw [ht]
+      update_simp)
     (fun a ha hne => by
       rcases hv.mp_footprint_bounds ha with ⟨h10, h18⟩ | ⟨hbm, hbt⟩
       · refine (hm_ne a hne (by omega) (by omega) (by omega) (by omega)).trans ?_
         rw [show a = fl.metaBase + (a - fl.metaBase) by omega]
         exact hzero_hdr _ (by omega) (by omega)
       · exact hm_ge a hbm (by wram_omega))
-    (by
-      rw [ht, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), Function.update_self])
-    (by rw [ht, Function.update_of_ne (by omega), Function.update_self])
-    (by rw [ht, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_self])
-    (by rw [ht, Function.update_self])
+    (by rw [ht]; update_simp)
+    (by rw [ht]; update_simp)
+    (by rw [ht]; update_simp)
+    (by rw [ht]; update_simp)
     hm_ge (fl.io.congr_of_outside (hv.io_valid.hwEq ▸ hv.io_valid.hw) hio hio_ne).1
 
 /-- `Memory.FramedTriple` for `fastInitZeroedProg` (`memoryCost ≤ 26`,
@@ -329,40 +304,18 @@ theorem fastInitZeroedProg_framedTriple {fl : FastEpochLayout} {w : ℕ}
         Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
         FastEpochInv fl (BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs) 0 θ_bkt θ_fp
           t.mem (fun _ => none) := by
-  have h36 : 36 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
   have hbp := fastBpInitProg_framedTriple hwf hr
   unfold fastInitZeroedProg
   refine Memory.FramedTriple.call hbp (c₂ := 24)
     (fun _ h => Set.mem_union_left _ (Set.mem_union_left _ h))
     fun _ s₁ ⟨hwf₁, hfr₁, hr₁, hs₁⟩ _ => ?_
-  have hz0 (a : ℕ)
-      (ha : a ∈ (fl.trieL.toBufRt 0).childSet ∨ a ∈ (fl.trieL.toBufRt 0).metaSet) :
-      s₁.mem a = 0 := by
-    have ⟨hlo, hhi⟩ := trie_child_meta_in_range ha
-    rw [hs₁, Function.update_of_ne (by omega)]
-    exact hzero_tab a hlo hhi
-  have hbu0 := fastBufInitEmptyProg_framedTriple hwf₁ hr₁ (by decide : 0 < 2)
-    (fun a ha => hz0 a (Or.inl ha)) (fun a ha => hz0 a (Or.inr ha))
-  refine Memory.FramedTriple.call hbu0 (c₂ := 12)
+  refine Memory.FramedTriple.call
+    (fastBufInitEmptyProg_writes_framedTriple hwf₁ hr₁ (by decide : 0 < 2)) (c₂ := 12)
     (fun _ h => Set.mem_union_left _ (Set.mem_union_right _ h))
-    fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hs₂, _⟩ _ => ?_
-  have hz1 (a : ℕ)
-      (ha : a ∈ (fl.trieL.toBufRt 1).childSet ∨ a ∈ (fl.trieL.toBufRt 1).metaSet) :
-      s₂.mem a = 0 := by
-    have ⟨hlo, hhi⟩ := trie_child_meta_in_range ha
-    have h33 : a ≠ (fl.trieL.toBufRt 0).base + (fl.trieL.toBufRt 0).hdrIA := by
-      change a ≠ fl.metaBase + 33
-      omega
-    have h32 : a ≠ (fl.trieL.toBufRt 0).base + (fl.trieL.toBufRt 0).hdrNA := by
-      change a ≠ fl.metaBase + 32
-      omega
-    rw [hs₂, Function.update_of_ne h33, Function.update_of_ne h32, hs₁,
-      Function.update_of_ne (by omega)]
-    exact hzero_tab a hlo hhi
+    fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hs₂⟩ _ => ?_
   exact Memory.FramedTriple.weaken
-    (fastBufInitEmptyProg_framedTriple hwf₂ hr₂ (by decide : 1 < 2)
-      (fun a ha => hz1 a (Or.inl ha)) (fun a ha => hz1 a (Or.inr ha)))
-    Set.subset_union_right fun _ t ⟨hwf₃, hfr₃, hr₃, ht, _⟩ _ =>
+    (fastBufInitEmptyProg_writes_framedTriple hwf₂ hr₂ (by decide : 1 < 2))
+    Set.subset_union_right fun _ t ⟨hwf₃, hfr₃, hr₃, ht⟩ _ =>
       ⟨hwf₃, hfr₃.trans (hfr₂.trans hfr₁), hr₃,
         fastEpochInv_of_zero_updates (w := w) hr₃.1 hr₃.2.1
           hN hsb hsf hzero_hdr hzero_tab hio (by rw [ht, hs₂, hs₁])⟩
@@ -371,29 +324,19 @@ theorem fastInitZeroedProg_framedTriple {fl : FastEpochLayout} {w : ℕ}
 (`¬ReadsWidth`). -/
 theorem realizesBounded_fastInitZeroed :
     RealizesBounded .exact fastInitZeroedProg (WordEncoding.encode (α := ℕ))
-      (WordEncoding.encode (α := Unit)) FastInitZeroedPre (fun _ _ => 0) := by
+      (WordEncoding.encode (α := Unit)) FastProgPre (fun _ _ => 0) := by
   have hbp := realizesBounded_fastBpInit
   have hbu := realizesBounded_fastBufInitEmpty
   unfold fastInitZeroedProg
   realize
   all_goals
-    obtain ⟨fl, rfl, hr, hzC, hzM⟩ := h
+    obtain ⟨fl, rfl, hr⟩ := h
     have hv := hr.1
-    obtain ⟨_, _, _, hs₁_st, _, _, hwf₁, _, hr₁, hs₁_mem⟩ :=
+    obtain ⟨_, _, _, hs₁_st, _, _, hwf₁, _, hr₁, _⟩ :=
       Memory.FramedTriple.exists_eq (fastBpInitProg_framedTriple hmem hr)
-    have h36 : 36 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
-    have hz₁ (a : ℕ)
-        (ha : a ∈ (fl.trieL.toBufRt 0).childSet ∨ a ∈ (fl.trieL.toBufRt 0).metaSet) :
-        ((Memory.spec 0).clientState s (fastBpInitProg fl.pBase)).mem a = 0 := by
-      have ⟨hlo, _⟩ := trie_child_meta_in_range ha
-      rw [hs₁_st, hs₁_mem, Function.update_of_ne (by omega)]
-      rcases ha with ha | ha
-      · exact hzC a ha
-      · exact hzM a ha
-    obtain ⟨_, _, _, hs₂_st, _, _, hwf₂, _, hr₂, _, _⟩ :=
-      Memory.FramedTriple.exists_eq (fastBufInitEmptyProg_framedTriple (hs₁_st ▸ hwf₁)
-        (hs₁_st ▸ hr₁) (by decide : 0 < 2)
-        (fun a ha => hz₁ a (Or.inl ha)) (fun a ha => hz₁ a (Or.inr ha)))
+    obtain ⟨_, _, _, hs₂_st, _, _, _, _, hr₂, _⟩ :=
+      Memory.FramedTriple.exists_eq (fastBufInitEmptyProg_writes_framedTriple
+        (hs₁_st ▸ hwf₁) (hs₁_st ▸ hr₁) (by decide : 0 < 2))
     first
     | exact hv.fits_of_lt_2048 (by decide)
     | exact ⟨fl, rfl, hr⟩
