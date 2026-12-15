@@ -270,7 +270,7 @@ noncomputable instance (N q : ℕ) [NeZero q] (hle : q ≤ N) (Digest : Type) [D
 
 /-- Target puzzle index in `Fin N` selected by `(hTag, a, b)`: the matched puzzle index when
 `findTagMatch` succeeds, or Alice's first puzzle `a 0` otherwise. -/
-private def targetIdx {N q : ℕ} [NeZero q] {Digest : Type} [DecidableEq Digest]
+def targetIdx {N q : ℕ} [NeZero q] {Digest : Type} [DecidableEq Digest]
     (hTag : Fin N → Digest) (a : Fin q ↪ Fin N) (b : Fin q → Fin N) : Fin N :=
   let tags := fun r => hTag (a r)
   let bTags := fun j => hTag (b j)
@@ -282,7 +282,7 @@ private def targetIdx {N q : ℕ} [NeZero q] {Digest : Type} [DecidableEq Digest
   | none => a 0
 
 /-- Public transcript produced by `merklePuzzles` on `(hTag, a, b)`. -/
-private def merkleTranscript {N q : ℕ} {Digest : Type} [DecidableEq Digest]
+def merkleTranscript {N q : ℕ} {Digest : Type} [DecidableEq Digest]
     (hTag : Fin N → Digest) (a : Fin q ↪ Fin N) (b : Fin q → Fin N) :
     List (MerkleMsg q Digest) :=
   let tags := fun r => hTag (a r)
@@ -300,7 +300,7 @@ private noncomputable def merkleBobKey {N q : ℕ} {Digest : Type} [DecidableEq 
   | none => Classical.arbitrary Digest
 
 /-- Split `(Fin N × Bool → Digest)` into tag oracle `hTag` and key oracle `hKey`. -/
-private def splitOracleEquiv (N : ℕ) (Digest : Type) :
+@[expose] def splitOracleEquiv (N : ℕ) (Digest : Type) :
     (Fin N × Bool → Digest) ≃ (Fin N → Digest) × (Fin N → Digest) where
   toFun H := (fun i => H (i, false), fun i => H (i, true))
   invFun p q := if q.2 then p.2 q.1 else p.1 q.1
@@ -704,7 +704,8 @@ private theorem targetIdx_perm {N q : ℕ} [NeZero q] {Digest : Type} [Decidable
     dsimp only
     cases (List.finRange q).find? (fun x => decide (hTag (a x) = hTag (b j))) <;> rfl
 
-private theorem merkleRealGame_eq_raw {N q : ℕ} [NeZero q] (hle : q ≤ N)
+/-- Unfolded form of `merkleRealGame` over `(a, b, hTag, hKey)`. -/
+theorem merkleRealGame_eq_raw {N q : ℕ} [NeZero q] (hle : q ≤ N)
     {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
     (eve : List (MerkleMsg q Digest) → Digest →
       ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool) :
@@ -720,7 +721,8 @@ private theorem merkleRealGame_eq_raw {N q : ℕ} [NeZero q] (hle : q ≤ N)
   simpa only [merkleRealGame] using merklePuzzles_bind_exec hle
     (fun H T kA _ => ProbComp.eval ((eve T kA).run fun q' => pure (H q')))
 
-private theorem merkleIdealGame_eq_raw {N q : ℕ} [NeZero q] (hle : q ≤ N)
+/-- Unfolded form of `merkleIdealGame` over `(a, b, hTag, hKey, kRand)`. -/
+theorem merkleIdealGame_eq_raw {N q : ℕ} [NeZero q] (hle : q ≤ N)
     {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
     (eve : List (MerkleMsg q Digest) → Digest →
       ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool) :
@@ -745,6 +747,71 @@ private def permSampleEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)
   invFun | (a, b, hTag, hKey) => (a.trans π.toEmbedding, π ∘ b, hTag ∘ π.symm, hKey ∘ π.symm)
   left_inv | (_, _, _, _) => by ext <;> simp [Function.comp_def]
   right_inv | (_, _, _, _) => by ext <;> simp [Function.comp_def]
+
+/-- By permutation symmetry of `Fin N`, `targetIdx` is uniform on `Fin N`, so `(targetIdx).val < m`
+occurs with probability `min m N / N`. -/
+theorem targetIdx_lt_prob_eq {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest] (m : ℕ) :
+    let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+    let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+    (PMF.uniformOfFintype
+        ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest))).toOuterMeasure
+        {p | let (a, b, hTag, _) := p; (targetIdx hTag a b).val < m} =
+      ((min m N : ℕ) : ℝ≥0∞) / (N : ℝ≥0∞) := by
+  classical
+  dsimp only
+  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+  let μ := PMF.uniformOfFintype
+    ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest))
+  let μT : PMF (Fin N) := μ.map fun (a, b, hTag, _) => targetIdx hTag a b
+  have hpoint (x : Fin N) : μT x = μT ⟨0, NeZero.pos N⟩ := by
+    let π := Equiv.swap x ⟨0, NeZero.pos N⟩
+    have hmap : μ.map (permSampleEquiv N q Digest π) = μ :=
+      Cslib.Probability.PMF.uniformOfFintype_map_equiv (permSampleEquiv N q Digest π)
+    have hm : μT x = ((μ.map (permSampleEquiv N q Digest π)).map
+        fun (a, b, hTag, _) => targetIdx hTag a b) x := by
+      rw [hmap]
+    rw [hm, PMF.map_comp, PMF.map_apply, PMF.map_apply]
+    refine tsum_congr fun ⟨a, b, hTag, hKey⟩ => ?_
+    simp only [Function.comp_def, permSampleEquiv, Equiv.coe_fn_mk]
+    have hiff : (x = targetIdx (fun y => hTag (π y)) (a.trans π.symm.toEmbedding)
+        (fun y => π.symm (b y))) ↔ (⟨0, NeZero.pos N⟩ = targetIdx hTag a b) := by
+      have hp : targetIdx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) =
+          π.symm (targetIdx hTag a b) := targetIdx_perm π hTag a b
+      change x = targetIdx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) ↔ _
+      rw [hp]
+      dsimp only [π]
+      rw [Equiv.eq_symm_apply, Equiv.swap_apply_left]
+    simp only [hiff]
+    split_ifs <;> rfl
+  have hval (x : Fin N) : μT x = (N : ℝ≥0∞)⁻¹ := by
+    have hsum : (N : ℝ≥0∞) * μT ⟨0, NeZero.pos N⟩ = 1 := by
+      have ht := μT.tsum_coe
+      rw [tsum_fintype, Finset.sum_congr rfl fun y _ => hpoint y, Finset.sum_const,
+        Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at ht
+      exact ht
+    have hN0 : (N : ℝ≥0∞) ≠ 0 := by exact_mod_cast NeZero.ne N
+    rw [hpoint x]
+    calc μT ⟨0, NeZero.pos N⟩
+        = (N : ℝ≥0∞)⁻¹ * ((N : ℝ≥0∞) * μT ⟨0, NeZero.pos N⟩) := by
+          rw [← mul_assoc, ENNReal.inv_mul_cancel hN0 (ENNReal.natCast_ne_top N), one_mul]
+      _ = (N : ℝ≥0∞)⁻¹ := by rw [hsum, mul_one]
+  rw [show μ.toOuterMeasure {p | let (a, b, hTag, _) := p; (targetIdx hTag a b).val < m} =
+      μT.toOuterMeasure {x : Fin N | x.val < m} from by
+        rw [PMF.toOuterMeasure_map_apply]; rfl,
+    PMF.toOuterMeasure_apply_fintype]
+  simp only [Set.indicator_apply, Set.mem_ofPred_eq, Finset.sum_ite, Finset.sum_const_zero,
+    add_zero, Finset.sum_congr rfl fun x _ => hval x, Finset.sum_const, nsmul_eq_mul,
+    ENNReal.div_eq_inv_mul, mul_comm]
+  congr 1
+  rw [show Finset.univ.filter (fun x : Fin N => x.val < m) =
+      Finset.univ.map (Fin.castLEEmb (min_le_right m N)) from by
+        ext x; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
+          Fin.coe_castLEEmb, Fin.ext_iff]
+        exact ⟨fun hx => ⟨⟨x.val, lt_min hx x.isLt⟩, rfl⟩,
+          fun ⟨a, ha⟩ => ha ▸ (lt_min_iff.mp a.isLt).1⟩,
+    Finset.card_map, Finset.card_univ, Fintype.card_fin]
 
 private theorem merkle_bad_hit_prob_le {N q : ℕ} [NeZero N] [NeZero q] (hle : q ≤ N)
     {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
