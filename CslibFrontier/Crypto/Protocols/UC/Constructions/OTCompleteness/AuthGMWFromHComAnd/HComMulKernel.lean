@@ -1,12 +1,13 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulLemmas
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSplit
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
@@ -18,7 +19,7 @@ import CslibFrontier.Tactic.UpdateSimp
 
 This module defines the corruption-set-parametric real-state reconstruction `mkRealState` (backed
 by `MulEff`, `splitHCom`, and `splitOT`), concise `simEval` and `realOuterEval` reduction lemmas,
-exact/budgeted kernel step drivers, and the universal intertwining theorems for:
+exact kernel step drivers, and the universal intertwining theorems for:
 
 * initialization (`mkKernel_init`),
 * subroutine `0` (`fHComAnd`: `closeEval_sim_sub0`, `mkKernel_step_sub0`),
@@ -30,8 +31,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.BitString Cslib.Probability
-open scoped ENNReal
+open Cslib.Probability
 
 /-! ### Effective coin bundle and universal `mkRealState` -/
 
@@ -342,7 +342,7 @@ theorem closeEval_sim_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
       simEval cap κ C simOutTag prog sF := by
   rw [closeEval_hComMulSim_inr, hq]; rfl
 
-/-! ### Exact and budgeted kernel step drivers -/
+/-! ### Exact kernel step drivers -/
 
 /-- Exact single-step kernel intertwining predicate at query `q` and ideal state `s`. -/
 @[expose] def KernelStepEq (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -972,7 +972,10 @@ theorem multiOTStepIn_query_snd (ot : MulOTSID → FixedLenOTState) (sid : MulOT
   funext s; by_cases hs : s = sid <;>
     simp [multiOTStepIn, fotFixedLenInput, hs]
 
-/-! ### Common `HComMulState` abort helper and `commitListPure` / `setOpened*` frame lemmas -/
+/-! ### Common `HComMulState` abort, frame, and `Option`-update helpers
+
+Covers `markAbort`, `stepBackdoor_abortMul_eq`, `commitListPure_frame`, `setBitsList_frame`,
+`update_option_map`, and `update2_option_map`. -/
 
 /-- Pure `abortMul mId i` state update when `mId < sF.cap` and `!(sF.mulSlots mId).delivered i`. -/
 @[expose] def HComMulState.markAbort (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=

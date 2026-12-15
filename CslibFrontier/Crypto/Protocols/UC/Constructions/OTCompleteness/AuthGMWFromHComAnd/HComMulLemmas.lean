@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -30,8 +30,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.BitString Cslib.Probability
-open scoped ENNReal
+open Cslib.Probability
 
 /-! ### `unifBool` resampling and lazy-coin exposition along a `StateLens` -/
 
