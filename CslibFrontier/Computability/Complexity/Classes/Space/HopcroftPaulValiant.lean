@@ -46,6 +46,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import Mathlib.Analysis.SpecialFunctions.Log.Base

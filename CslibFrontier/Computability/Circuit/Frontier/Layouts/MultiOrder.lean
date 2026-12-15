@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Scores
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
+import Mathlib.Tactic.Linarith
 
 /-!
 # Ordering the vertices of a multigraph by scores

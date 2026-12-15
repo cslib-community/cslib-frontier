@@ -1,6 +1,8 @@
 {
   "CslibFrontier/Computability/BSS/OrderedTree.lean": ["import:Mathlib.Tactic.Positivity"],
+  "CslibFrontier/Computability/Circuit/Frontier/Layouts/MultiOrder.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/Complexity/Classes/Oracle/Space.lean": ["duplicate_import:CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO"],
+  "CslibFrontier/Computability/Complexity/Classes/Space/HopcroftPaulValiant.lean": ["import:CslibFrontier.Tactic.EncLen"],
   "CslibFrontier/Computability/Interactive/Plain.lean": ["private:Cslib.Interactive.runLaw_map"],
   "CslibFrontier/Computability/MCSP/HardnessConsequences.lean": ["private:Cslib.Complexity.computableInPolyTime_decodePair"],
   "CslibFrontier/Crypto/Computational/BulletproofIPA/Security.lean": ["import:CslibFrontier.Tactic.LinarithCast"],
@@ -11,7 +13,9 @@
   "CslibFrontier/Foundations/Combinatorics/MajorityVote/Weighted.lean": ["import:Mathlib.Tactic.FieldSimp", "import:Mathlib.Tactic.Ring"],
   "CslibFrontier/GameTheory/PredictionMarket/ScoringRules.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Strategic/IrrationalNash.lean": ["import:Mathlib.Tactic.Positivity"],
+  "CslibFrontierTests/CoinTape.lean": ["import:CslibFrontier.Tactic.PolyTime"],
   "CslibFrontierTests/Crypto/DeterministicPKE.lean": ["import:CslibFrontier.Tactic.PolyTime"],
   "CslibFrontierTests/Crypto/Kilian.lean": ["import:CslibFrontier.Tactic.PolyTime"],
+  "CslibFrontierTests/OracleRunStatePPT.lean": ["import:CslibFrontier.Tactic.PPT"],
   "CslibFrontierTests/UpdateSimpStrideOmega.lean": ["private:UpdateSimpStrideOmegaTest.shadowMap"]
 }
