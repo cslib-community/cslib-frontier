@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.Foundations.Geometry.CAT0.GridLawBlocks
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Rotation-invariant placements of words
@@ -35,7 +34,12 @@ a profile is controlled by its energy (`Cslib.RotationOrbit.dist_sq_le_energy`).
 
 * `Cslib.RotationOrbit.indepEnergy_eq`, `Cslib.RotationOrbit.walkEnergy_eq`,
   `Cslib.RotationOrbit.coordEnergy_eq`, `Cslib.RotationOrbit.sum_energyW_mul`,
+  `Cslib.RotationOrbit.walkEnergy_eq_coordEnergy`, `Cslib.RotationOrbit.energyW_nonneg`,
   `Cslib.RotationOrbit.dist_sq_le_energy`.
+* `Cslib.CAT0.GridLaw.profE_single` and `Cslib.RotationOrbit.profE_energy_single`
+  evaluate the profile averages of a single placement.
+* `Cslib.RotationOrbit.profVar_le`, `Cslib.RotationOrbit.expect_prof_sq_le` and
+  `Cslib.RotationOrbit.pv_singleton_le` bound variances and squared distances by energy.
 
 ## References
 
@@ -53,13 +57,6 @@ namespace Cslib.RotationOrbit
 variable {p : ℕ} [NeZero p] {A : Type} [Fintype A] [DecidableEq A] [Nonempty A]
   {Dg : Type} [Fintype Dg] [Nonempty Dg] (G : RotationMap A Dg) {Y : Type*} [MetricSpace Y]
 
-/-- Sums against a pushforward of a uniform law are means. -/
-private theorem sum_uniform_map {α β : Type*} [Fintype α] [Nonempty α] [Fintype β] (h : α → β)
-    (F : β → ℝ) :
-    ∑ b, (((PMF.uniformOfFintype α).map h) b).toReal * F b = 𝔼 a, F (h a) := by
-  rw [Cslib.Probability.PMF.sum_map_mul, PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-    Finset.expect_eq_sum_div_card, Finset.card_univ]
-
 omit [DecidableEq A] in
 /-- **The independent pair energy** of an orbit placement is the mean squared distance of the
 images of two uniform words. -/
@@ -67,9 +64,10 @@ theorem indepEnergy_eq (g : Orbit p A → Y) :
     indepEnergy g = 𝔼 x, 𝔼 y, dist (g (mk x)) (g (mk y)) ^ 2 := by
   unfold indepEnergy
   simp only [mul_assoc, ← Finset.mul_sum]
-  rw [sum_uniform_map mk fun v => ∑ w, ((orbitLaw p A) w).toReal * dist (g v) (g w) ^ 2]
+  rw [PMF.sum_uniformOfFintype_map_mul mk fun v =>
+    ∑ w, ((orbitLaw p A) w).toReal * dist (g v) (g w) ^ 2]
   refine Finset.expect_congr rfl fun x _ => ?_
-  exact sum_uniform_map mk fun w => dist (g (mk x)) (g w) ^ 2
+  exact PMF.sum_uniformOfFintype_map_mul mk fun w => dist (g (mk x)) (g w) ^ 2
 
 omit [DecidableEq A] in
 /-- **The walk energy** of an orbit placement is the mean squared length of a uniform step of the
@@ -82,9 +80,9 @@ theorem walkEnergy_eq (g : Orbit p A → Y) :
   rw [(orbitWalk_mk G).sum_energy (PMF.uniformOfFintype (Fin p → A))
     fun v w => dist (g v) (g w) ^ 2]
   simp only [mul_assoc, ← Finset.mul_sum]
-  rw [← PMF.map_id (PMF.uniformOfFintype (Fin p → A)), sum_uniform_map id]
+  rw [← PMF.map_id (PMF.uniformOfFintype (Fin p → A)), PMF.sum_uniformOfFintype_map_mul id]
   refine Finset.expect_congr rfl fun x _ => ?_
-  rw [RotationMap.randomWalk_apply_eq_map, sum_uniform_map]
+  rw [RotationMap.randomWalk_apply_eq_map, PMF.sum_uniformOfFintype_map_mul]
   refine Finset.expect_congr rfl fun q _ => ?_
   rw [wordRot_neighbor]
   rfl
@@ -116,7 +114,7 @@ omit [DecidableEq A] in
 theorem walkEnergy_eq_coordEnergy (g : Orbit p A → Y) (i : Fin p) :
     walkEnergy G g = coordEnergy G (fun x => g (mk x)) i := by
   rw [walkEnergy_eq, Finset.expect_comm]
-  rw [show (univ : Finset (Fin p × Dg)) = univ ×ˢ univ from rfl, Finset.expect_product]
+  rw [Fintype.expect_prod_type]
   have : ∀ i' : Fin p, 𝔼 d : Dg, 𝔼 x, dist (g (mk x)) (g (mk (Function.update x i'
       (G.neighbor (x i') d)))) ^ 2 = coordEnergy G (fun x => g (mk x)) i' := fun i' => by
     unfold coordEnergy; rw [Finset.expect_comm]
@@ -130,6 +128,7 @@ theorem walkEnergy_eq_coordEnergy (g : Orbit p A → Y) (i : Fin p) :
   (G.edgeCount a b : ℝ) / (Fintype.card A * Fintype.card Dg)
 
 omit [Nonempty A] [Nonempty Dg] in
+/-- Each normalized arc multiplicity is nonnegative. -/
 theorem energyW_nonneg (a b : A) : 0 ≤ energyW G a b := by unfold energyW; positivity
 
 /-- **The weighted sum is the mean over arcs.** -/
@@ -140,19 +139,20 @@ theorem sum_energyW_mul (F : A → A → ℝ) :
   rw [Finset.expect_eq_sum_div_card, Finset.card_univ, Finset.sum_div]
   refine Finset.sum_congr rfl fun a _ => ?_
   rw [Finset.expect_eq_sum_div_card, Finset.card_univ]
-  rw [← Finset.sum_fiberwise' univ (G.neighbor a) (F a)]
+  rw [G.sum_comp_neighbor a (F a)]
   rw [Finset.sum_div, Finset.sum_div]
   refine Finset.sum_congr rfl fun b _ => ?_
-  rw [Finset.sum_const, nsmul_eq_mul, energyW, RotationMap.edgeCount_eq_card_filter]
+  rw [nsmul_eq_mul, energyW]
   field_simp
 
-omit [DecidableEq A] in
+omit [DecidableEq A] [Nonempty A] in
 /-- **Profiles on a connected graph**: each squared distance of a placement of the vertices is at
 most `|A|³ |D|` times its mean squared arc length. -/
 theorem dist_sq_le_energy (hG : G.toSimpleGraph.Connected) (φ : A → Y) (a b : A) :
     dist (φ a) (φ b) ^ 2 ≤ (Fintype.card A ^ 3 * Fintype.card Dg : ℝ) *
       𝔼 u, 𝔼 d, dist (φ u) (φ (G.neighbor u d)) ^ 2 := by
   classical
+  have : Nonempty A := hG.nonempty
   set S := ∑ u, ∑ d, dist (φ u) (φ (G.neighbor u d)) ^ 2
   have hS0 : 0 ≤ S := Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hedge : ∀ u v, G.toSimpleGraph.Adj u v → dist (φ u) (φ v) ≤ √S := fun u v huv => by
@@ -168,8 +168,7 @@ theorem dist_sq_le_energy (hG : G.toSimpleGraph.Connected) (φ : A → Y) (a b :
     induction w with
     | nil => simp
     | @cons u u' v h w ih =>
-      rw [SimpleGraph.Walk.length_cons]
-      push_cast
+      rw [SimpleGraph.Walk.length_cons, Nat.cast_succ]
       linarith [dist_triangle (φ u) (φ u') (φ v), hedge u u' h]
   obtain ⟨w⟩ := hG.preconnected a b
   have hpath := (w.bypass_isPath).length_lt
@@ -191,27 +190,37 @@ theorem dist_sq_le_energy (hG : G.toSimpleGraph.Connected) (φ : A → Y) (a b :
 
 /-! ### Profile functionals of a single placement -/
 
-section Single
+end Cslib.RotationOrbit
 
-variable {M : CAT0.HadamardClass} {Y : Type} [MetricSpace Y] (hY : M.Mem Y)
+namespace Cslib.CAT0.GridLaw
 
-omit [NeZero p] [DecidableEq A] [Nonempty A] in
-theorem profE_single (f : (Fin p → A) → Y) (Φ : (A → A → ℝ) → ℝ) :
-    (CAT0.GridLaw.single hY f).profE Φ = 𝔼 i, 𝔼 x, Φ (CAT0.GridLaw.prof f i x) := by
-  unfold CAT0.GridLaw.profE
-  rw [CAT0.GridLaw.E_single]
+/-- A single placement averages a profile functional over coordinates and backgrounds. -/
+theorem profE_single {ι A : Type*} [Fintype ι] [DecidableEq ι] [Fintype A]
+    {M : HadamardClass} {Y : Type} [MetricSpace Y] (hY : M.Mem Y)
+    (f : (ι → A) → Y) (Φ : (A → A → ℝ) → ℝ) :
+    (single hY f).profE Φ = 𝔼 i, 𝔼 x, Φ (prof f i x) := by
+  unfold profE
+  rw [E_single]
   rfl
 
-omit [NeZero p] in
+end Cslib.CAT0.GridLaw
+
+namespace Cslib.RotationOrbit
+
+variable {p : ℕ} [NeZero p] {A : Type} [Fintype A] [DecidableEq A] [Nonempty A]
+  {Dg : Type} [Fintype Dg] [Nonempty Dg] (G : RotationMap A Dg) {Y : Type*} [MetricSpace Y]
+
+omit [NeZero p] [Nonempty A] in
 /-- The `G`-energy of a profile at a background is its mean squared arc length. -/
-theorem profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) (x : Fin p → A) :
+private theorem profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) (x : Fin p → A) :
     CAT0.GridLaw.profEnergy (energyW G) (CAT0.GridLaw.prof f i x) =
       𝔼 a, 𝔼 d, dist (f (Function.update x i a)) (f (Function.update x i (G.neighbor a d))) ^ 2 :=
+  let _ : Nonempty A := ⟨x i⟩
   sum_energyW_mul G _
 
 omit [NeZero p] in
 /-- **The mean `G`-energy of the profiles of a coordinate is its coordinate energy.** -/
-theorem expect_profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) :
+private theorem expect_profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) :
     𝔼 x, CAT0.GridLaw.profEnergy (energyW G) (CAT0.GridLaw.prof f i x) = coordEnergy G f i := by
   simp only [profEnergy_prof]
   unfold coordEnergy
@@ -220,26 +229,30 @@ theorem expect_profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) :
   simp only [Function.update_self, Function.update_idem]
 
 omit [NeZero p] in
-theorem profE_energy_single (f : (Fin p → A) → Y) :
+/-- The mean profile energy of a single placement is the mean coordinate energy. -/
+theorem profE_energy_single {M : CAT0.HadamardClass} {Y : Type} [MetricSpace Y]
+    (hY : M.Mem Y) (f : (Fin p → A) → Y) :
     (CAT0.GridLaw.single hY f).profE (CAT0.GridLaw.profEnergy (energyW G)) =
       𝔼 i, coordEnergy G f i := by
-  rw [profE_single]
+  rw [CAT0.GridLaw.profE_single]
   exact Finset.expect_congr rfl fun i _ => expect_profEnergy_prof G f i
 
-omit [NeZero p] in
+omit [NeZero p] [Nonempty A] in
 /-- **Profile entries are controlled by the profile energy** on a connected graph. -/
-theorem prof_sq_le (hG : G.toSimpleGraph.Connected) (f : (Fin p → A) → Y) (i : Fin p)
+private theorem prof_sq_le (hG : G.toSimpleGraph.Connected) (f : (Fin p → A) → Y) (i : Fin p)
     (x : Fin p → A) (a b : A) :
     CAT0.GridLaw.prof f i x a b ^ 2 ≤ (Fintype.card A ^ 3 * Fintype.card Dg : ℝ) *
       CAT0.GridLaw.profEnergy (energyW G) (CAT0.GridLaw.prof f i x) := by
   rw [profEnergy_prof]
   exact dist_sq_le_energy G hG (fun c => f (Function.update x i c)) a b
 
-omit [NeZero p] in
+omit [NeZero p] [Nonempty A] in
+/-- The variance at one background is bounded by the profile energy there. -/
 theorem profVar_le (hG : G.toSimpleGraph.Connected) (f : (Fin p → A) → Y) (i : Fin p)
     (x : Fin p → A) :
     CAT0.GridLaw.profVar (CAT0.GridLaw.prof f i x) ≤ (Fintype.card A ^ 3 * Fintype.card Dg : ℝ) *
       CAT0.GridLaw.profEnergy (energyW G) (CAT0.GridLaw.prof f i x) := by
+  have : Nonempty A := hG.nonempty
   unfold CAT0.GridLaw.profVar
   calc 𝔼 a, 𝔼 b, CAT0.GridLaw.prof f i x a b ^ 2
       ≤ 𝔼 a : A, 𝔼 b : A, (Fintype.card A ^ 3 * Fintype.card Dg : ℝ) *
@@ -248,25 +261,27 @@ theorem profVar_le (hG : G.toSimpleGraph.Connected) (f : (Fin p → A) → Y) (i
           prof_sq_le G hG f i x a b
     _ = _ := by rw [Finset.expect_const univ_nonempty, Finset.expect_const univ_nonempty]
 
-omit [NeZero p] [DecidableEq A] in
+omit [NeZero p] [Nonempty A] [DecidableEq A] in
+/-- The mean squared distance between two letters is controlled by the coordinate energy. -/
 theorem expect_prof_sq_le (hG : G.toSimpleGraph.Connected) (f : (Fin p → A) → Y) (i : Fin p)
     (a b : A) :
     𝔼 x, CAT0.GridLaw.prof f i x a b ^ 2 ≤
       (Fintype.card A ^ 3 * Fintype.card Dg : ℝ) * coordEnergy G f i := by
   classical
+  have : Nonempty A := hG.nonempty
   rw [← expect_profEnergy_prof, Finset.mul_expect]
   exact Finset.expect_le_expect fun x _ => prof_sq_le G hG f i x a b
 
-omit [NeZero p] [DecidableEq A] in
+omit [NeZero p] [Nonempty A] [DecidableEq A] in
+/-- Resampling one coordinate costs at most a graph factor times its energy. -/
 theorem pv_singleton_le (hG : G.toSimpleGraph.Connected) (f : (Fin p → A) → Y) (i : Fin p) :
     CAT0.GridLaw.pv f {i} ≤ (Fintype.card A ^ 3 * Fintype.card Dg : ℝ) * coordEnergy G f i := by
   classical
+  have : Nonempty A := hG.nonempty
   rw [CAT0.GridLaw.pv_singleton_eq, ← expect_profEnergy_prof, Finset.mul_expect]
   refine Finset.expect_le_expect fun x _ => ?_
   calc 𝔼 a, 𝔼 b, CAT0.GridLaw.prof f i x a b ^ 2 = CAT0.GridLaw.profVar
         (CAT0.GridLaw.prof f i x) := rfl
     _ ≤ _ := profVar_le G hG f i x
-
-end Single
 
 end Cslib.RotationOrbit
