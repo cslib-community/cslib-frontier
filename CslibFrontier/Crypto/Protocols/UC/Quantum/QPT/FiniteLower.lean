@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteBase
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Closed
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteTypes
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict oracle PPT lowering of fixed finite activations
@@ -66,30 +66,22 @@ theorem isOraclePPTOn_fixedLower (hlimit : ComputableInPolyTime limit input encU
   | query_bind q ks ih =>
     obtain ⟨hdq, hds⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hd
     obtain ⟨heq, hes⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp he
-    cases q with
-    | inl j =>
-      let eJ := encFinite (Fin (j + 1))
-      have hcoin := (isPPTOn_fixedDyadicDraw input j hdq).isOraclePPTOn
-        (Operation := DeviceOperation ⊕ iI.Channel)
-      have hnext := IsOraclePPTOn.finite_cases (snd input eJ) fun b =>
-        (ih b (hds b) (hes b)).preprocess (fst input eJ)
-      refine (hcoin.bind_with
-        (second := fun a b => qLowerWith iI lend pos (limit a) (ks b)) hnext).of_eq fun a => ?_
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl j)) ks =
-          ProbOracleComp.sample (ProbComp.unifFin j) >>= ks by
-            rw [ProbOracleComp.sample_unifFin, PFunctor.FreeM.bind_eq_bind],
-        qLowerWith_bind, qLowerWith_sample]
-    | inr op =>
-      let eR := encFinite (QPorts V LI I op)
-      have hquery := isOraclePPTOn_fixedQuery iI lend pos hlimit op heq
-      have hnext := IsOraclePPTOn.finite_cases (snd input eR) fun b =>
-        (ih b (hds b) (hes b)).preprocess (fst input eR)
-      refine (hquery.bind_with
-        (second := fun a b => qLowerWith iI lend pos (limit a) (ks b)) hnext).of_eq fun a => ?_
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr op)) ks =
-          ProbOracleComp.query op >>= ks by rw [PFunctor.FreeM.bind_eq_bind]; rfl,
-        qLowerWith_bind]
-      rw [qLowerWith, ProbOracleComp.simulate_query]
+    let replies := encFinite (probOracleSpec (QPorts V LI I) q)
+    have hquery : IsOraclePPTOn input replies (fun a =>
+        qLowerWith iI lend pos (limit a) (OracleComp.query q)) := by
+      cases q with
+      | inl j =>
+        simp only [← ProbOracleComp.sample_unifFin, qLowerWith_sample]
+        exact (isPPTOn_fixedDyadicDraw input j hdq).isOraclePPTOn
+      | inr op =>
+        change IsOraclePPTOn input _ (fun a =>
+          qLowerWith iI lend pos (limit a) (ProbOracleComp.query op))
+        simp only [qLowerWith, ProbOracleComp.simulate_query]
+        exact isOraclePPTOn_fixedQuery iI lend pos hlimit op heq
+    have hnext := IsOraclePPTOn.finite_cases (snd input replies) fun b =>
+      (ih b (hds b) (hes b)).preprocess (fst input replies)
+    simp only [PFunctor.FreeM.bind_eq_bind, qLowerWith_bind]
+    realize_ppt
 
 end Lower
 end Cslib.Crypto.Protocols.UC.Quantum

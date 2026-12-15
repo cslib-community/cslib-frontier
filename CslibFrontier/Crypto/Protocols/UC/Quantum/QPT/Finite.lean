@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteBase
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteLower
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Dispatch
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteTypes
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Strict quantum PPT certificates for fixed finite controllers
@@ -75,9 +76,11 @@ private theorem controllerBranch_isOraclePPTOn
   have htag : ComputableInPolyTime
       (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
         (iE.decodeQuery x.2.1.1 x.2.1.2, (controllerCodec M C).decode x.2.2))
-      input (encProd (encFinite ιE) (encFinite (M C).State)) :=
-    ((computable_fixedDecodeQuery iE).comp ((fst _ _).comp (snd _ _))).prod
-      ((controllerDecode M C).comp ((snd _ _).comp (snd _ _)))
+      input (encProd (encFinite ιE) (encFinite (M C).State)) := by
+    have hq := computable_fixedDecodeQuery iE
+    have hs := controllerDecode M C
+    dsimp only [input, HandlerInput, encHandlerCall]
+    polytime
   have hlimit : ComputableInPolyTime
       (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.1.replyBound)
       input encUnary := by

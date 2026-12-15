@@ -69,6 +69,13 @@ instance instFiniteQPorts {O ι : Type} {LI I : ι → Type}
     · exact inferInstanceAs (Finite (Fin k → Bool))
   · exact inferInstanceAs (Finite (I q))
 
+/-- The private draw at each node also has a finite set of answers. -/
+instance instFiniteProbQPorts {O ι : Type} {LI I : ι → Type} [∀ i, Finite (I i)]
+    (q : ℕ ⊕ (QOp O ⊕ (Σ i, LI i ↪ O))) : Finite (probOracleSpec (QPorts O LI I) q) := by
+  cases q with
+  | inl n => exact inferInstanceAs (Finite (Fin (n + 1)))
+  | inr q => exact inferInstanceAs (Finite (QPorts O LI I q))
+
 /-- Every fixed finite controller has one worst-case bound for its initial sampler and for all
 activations, including private samples, device operations and imported calls. -/
 theorem QMachine.exists_isBounded_of_finite {O ιI ιE : Type} {LI I : ιI → Type} {LE E : ιE → Type}
@@ -78,11 +85,6 @@ theorem QMachine.exists_isBounded_of_finite {O ιI ιE : Type} {LI I : ιI → T
   let _ := Fintype.ofFinite (ιE × M.State)
   have hb (x : ιE × M.State) :
       ∃ t, OracleComp.IsQueryBounded ((M.handle x.1).run x.2) t := by
-    let _ : ∀ q, Finite (probOracleSpec (QPorts (O ⊕ LE x.1) LI I) q) := by
-      intro q
-      cases q with
-      | inl n => exact inferInstanceAs (Finite (Fin (n + 1)))
-      | inr q => infer_instance
     exact OracleComp.exists_queryBound_of_finiteReplies _
   choose t ht using hb
   obtain ⟨s, hs⟩ := OracleComp.exists_queryBound_of_finiteReplies M.init

@@ -80,28 +80,27 @@ theorem computable_fixedDecodeReply {ι : Type} {S : ι → Type}
 
 /-- Decode a unary rank by the length of its word. Out-of-range lengths select the last rank.
 This decoder supplies both fixed state codecs and fixed word ports. -/
-def fixedFiniteDecoder (T : Type) [Finite T] [Nonempty T] : Decoder (encFinite T) := by
+def fixedFiniteDecoder (T : Type) [Finite T] [Nonempty T] : Decoder (encFinite T) :=
   letI := Fintype.ofFinite T
   have rank (t : T) : encFinite T t = encUnary (Fintype.equivFin T t).val := rfl
   let last := Fintype.card T - 1
   have hlast : last < Fintype.card T := Nat.sub_lt Fintype.card_pos (by decide)
-  refine {
-    decode := fun w => (Fintype.equivFin T).symm
+  { decode := fun w => (Fintype.equivFin T).symm
       ⟨min w.length last, lt_of_le_of_lt (Nat.min_le_right _ _) hlast⟩
-    decode_enc := ?_
-    computable := ?_ }
-  · intro t
-    apply (Fintype.equivFin T).injective
-    rw [Equiv.apply_symm_apply]
-    apply Fin.ext
-    simpa only [rank, encUnary_apply, List.length_replicate] using
-      Nat.min_eq_left (Nat.le_sub_one_of_lt (Fintype.equivFin T t).isLt)
-  · have h := ComputableInPolyTime.unary_min.comp
-      (Decoder.unary.computableInPolyTime.prod (ComputableInPolyTime.const last))
-    apply ComputableInPolyTime.exists_degree
-    exact h.of_enc_eq fun w => by
-      rw [rank, Equiv.apply_symm_apply]
-      rfl
+    decode_enc := by
+      intro t
+      apply (Fintype.equivFin T).injective
+      rw [Equiv.apply_symm_apply]
+      apply Fin.ext
+      simpa only [rank, encUnary_apply, List.length_replicate] using
+        Nat.min_eq_left (Nat.le_sub_one_of_lt (Fintype.equivFin T t).isLt)
+    computable := by
+      have h := ComputableInPolyTime.unary_min.comp
+        (Decoder.unary.computableInPolyTime.prod (ComputableInPolyTime.const last))
+      apply ComputableInPolyTime.exists_degree
+      exact h.of_enc_eq fun w => by
+        rw [rank, Equiv.apply_symm_apply]
+        rfl }
 
 end Decode
 
