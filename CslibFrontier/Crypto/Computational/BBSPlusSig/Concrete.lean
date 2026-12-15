@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -27,7 +28,10 @@ import CslibFrontier.Tactic.RealizePPT
 Concrete query-cap reduction inequalities, zero-query refutations, and selective-disclosure
 interactive/Fiat–Shamir bounds complementing
 `CslibFrontier.Crypto.Computational.BBSPlusSig.Security` and
-`CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure`:
+`CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure`. These bounds are
+library-level/original results (not a registered cited theorem); fixed-arity asymptotic EUF-CMA
+recovery reduces to `BonehBoyenSig.QSDHHard` (`BonehBoyenSig.qsdhGame`), which is registered as
+**novel** to this library (`manual/programs-crypto-and-probability/assumptions.md`).
 
 1. **Concrete EUF-CMA query-cap bounds and per-adversary `q`-SDH recovery**
    (`Cslib.Crypto.BBSPlusSig`):
@@ -35,17 +39,19 @@ interactive/Fiat–Shamir bounds complementing
    * `succProbability_bbsVectorEufCmaGame_le`,
      `succProbability_bbsVectorEufCmaGame_le_of_queryBounded`, and
      `succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime`: per-parameter `ℝ≥0`
-     EUF-CMA query-cap reduction inequalities to `(qMax + 1)`-`q`-SDH and `qsdhGuessGen`
+     EUF-CMA query-cap reduction inequalities to `(qMax + 1)`-SDH and `qsdhGuessGen`
      (including query-cap instantiation via `stepEnvelope` and `bbsPKUpper` from
      `ComputesOracleInTime`, without bounding the running time of `bbsToQSDHAdversary`; oracle
      finite-control lifting remains tracked under `#5285` / `#4088`).
    * `exists_withinQSDHControl_bbsToQSDHAdversary` and `bbsVectorEufCma_of_qsdhControlWithin`:
      per-adversary `WithinQSDHControl` profile extraction for `bbsToQSDHAdversary` from
      `IsOraclePPT`, and fixed-arity asymptotic recovery of vector BBS+ EUF-CMA security from
-     concrete `WithinQSDHControl` bounds (`BonehBoyenSig.qsdhHard_of_controlWithin`).
+     concrete `WithinQSDHControl` bounds against the library-novel `BonehBoyenSig.QSDHHard`
+     assumption (`BonehBoyenSig.qsdhHard_of_controlWithin`).
 2. **Word-level zero-query tightness and refutations**:
    * `bbsZeroKeyGuessForger`: uniform oracle-PPT `0`-query forger guessing `x = 0`, matching the
-     `E[1 / order d]` guess-order term up to `2⁻ⁿ`
+     `E[1 / order d]` guess-order term (and the `qMax² + 6 * qMax + 2` multiplier, which is `2`
+     at `qMax = 0`) up to `2⁻ⁿ`
      (`guess_sub_two_pow_le_succProbability_bbsVectorEufCmaGame_zeroKeyGuess`), refuting any
      admitting concrete resource class below that expectation
      (`not_bbsVectorEufCma_succWithin_of_zeroKeyGuess`), and refuting fixed-group asymptotic
@@ -53,36 +59,72 @@ interactive/Fiat–Shamir bounds complementing
    * `bbsZeroQueryDLogForger`: `0`-query forger using polytime descriptor decoding `decDesc` and an
      exact deterministic `G₁` discrete-log solver `solveX` (without modular inversion, setting
      `e = 1 - x` and `A = g₀`), winning with probability `1` and refuting concrete `Game.SuccWithin`
-     (whenever admissible) and asymptotic `IsOraclePPT` EUF-CMA when `solveX` is
-     `ComputableInPolyTime`.
+     (whenever admissible via `not_bbsVectorEufCma_succWithin_of_zeroQueryDLog`), while
+     `not_bbsVectorEufCma_of_zeroQueryDLog` extends any `ComputableInPolyTime` solver `solveX` via
+     `ComputableInPolyTime.exists_bits_extension` without requiring `decDesc`.
 3. **Selective-disclosure interactive and Fiat–Shamir NIZK concrete bounds**
    (`Cslib.Crypto.BBSPlusSig.SelectiveDisclosure`):
    * `bbsSDSampleCommit` and `bbsSDSimComp`: `ProbComp` realizations of commitment sampling and
      the exact-uniform / `PMF`-level simulator `simulate`, giving zero-error concrete interactive
      HVZK (`bbsSD_hvzk_indistinguishableWithin`, without a PPT efficiency certificate for the
      simulator; `#5293`) and exact `0`-advantage presentation unlinkability
-     (`bbsSD_unlinkable_indistinguishableWithin`) when `h₀ ≠ 0`.
+     (`bbsSD_unlinkable_indistinguishableWithin`) when `|G₁| = q` (for prime `q`) and `h₀ ≠ 0`.
    * `bbsSDZeroH0Distinguisher`: when `h₀ = 0`, distinguishes presentations across distinct
      signatures with advantage `1` (`not_bbsSD_unlinkable_of_h0_eq_zero`) and separates real
      conversations from `bbsSDSimComp` with exact advantage `1 - |G₁|⁻¹`
      (`advantage_bbsSDZeroH0Distinguisher_hvzk_eq`).
-   * `bbsSD_soundGame_succWithin`, `bbsSD_soundGame_of_negligible`, `bbsSDSingleChallengeProver`,
-     and `not_bbsSD_soundGame_succWithin_of_fixed`: concrete interactive soundness `|C|⁻¹`,
-     negligible-challenge asymptotic soundness, and exact `1`-probability cheating when
-     `|C| = 1`.
-   * `bbsSD_nizk_zk_withinQueries`, `bbsSD_nizk_zk_queryBounded`,
-     `bbsSD_nizk_falseStatementSoundness_withinQueries`, and
-     `bbsSD_nizk_falseStatementSoundness_queryBounded`: query-bounded concrete and asymptotic
-     Fiat–Shamir ROM zero-knowledge (against exact-uniform / `PMF`-level `simulate`, with no
-     simulator PPT certificate; `#5293`) and false-statement soundness.
-   * Scope of false-statement soundness: over prime `q`, whenever `|G₁| = q` and `h₀ ≠ 0` (or
-     `pk ∈ ⟨g₂⟩` via `signVal`, or any hidden-slot generator `h i ≠ 0` with `i ∉ D`),
-     `Rel params D` is total (`s ↦ s • h₀` or `m i ↦ m i • h i` is surjective, yielding
-     `msgCommit = 0` with `A = 0, e = 0`), so no unprovable statement exists; hence `hfalse` in
-     the four false-statement soundness theorems is satisfiable only outside that standard regime
-     (e.g., `h₀ = 0`, `pk ∉ ⟨g₂⟩`, and `h i = 0` for all `i ∉ D`), where standard prime-order
-     selective disclosure instead uses proof-of-knowledge extraction rather than false-statement
-     soundness.
+   * `bbsSDSingleChallengeProver`, `succProbability_bbsSD_soundGame_singleChallenge_eq_one`, and
+     `not_bbsSD_soundGame_succWithin_of_fixed`: exact `1`-probability cheating and `Game.SuccWithin`
+     refutation when `|C| = 1`.
+   * `bbsSD_nizk_zk_withinQueries` and `bbsSD_nizk_zk_queryBounded`: query-bounded concrete and
+     asymptotic Fiat–Shamir ROM zero-knowledge (against exact-uniform / `PMF`-level `simulate`,
+     with no simulator PPT certificate; `#5293`).
+   * Omitted false-statement soundness: over prime `q`, `Rel params D` is total not only when
+     `pk ∈ ⟨g₂⟩` or when `|G₁| = q` with `h₀ ≠ 0` or `∃ i ∉ D, h i ≠ 0`, but also whenever
+     `|G₂| ≤ q` or `|GT| ≤ q` (hence on every `toBBSParams P d r` from any `PairingGroupFamily`);
+     callers on non-prime-order modules can apply generic `SigmaProtocol` theorems directly to
+     `sigmaProtocol_specialSoundness`, while proof-of-knowledge extraction with PPT/query-bounded
+     extractor certificates remains tracked under `#5293` (cf.
+     `CslibFrontier/Crypto/Protocols/SigmaProtocol/FiatShamir/Concrete.lean`).
+
+## Main definitions
+
+* `Cslib.Crypto.BBSPlusSig.bbsConcreteSlack`: `2⁻ⁿ` slack term in the concrete EUF-CMA bound.
+* `Cslib.Crypto.BBSPlusSig.bbsZeroKeyGuessForger`: `0`-query forger guessing `x = 0`.
+* `Cslib.Crypto.BBSPlusSig.bbsZeroQueryDLogForger`: `0`-query DLog-solver-backed forger.
+* `Cslib.Crypto.BBSPlusSig.SelectiveDisclosure.bbsSDSampleCommit`: `ProbComp` commitment sampler.
+* `Cslib.Crypto.BBSPlusSig.SelectiveDisclosure.bbsSDSimComp`: `ProbComp` simulator realization.
+* `Cslib.Crypto.BBSPlusSig.SelectiveDisclosure.bbsSDZeroH0Distinguisher`: `h₀ = 0` distinguisher.
+* `Cslib.Crypto.BBSPlusSig.SelectiveDisclosure.bbsSDSingleChallengeProver`: fixed-challenge prover.
+
+## Main results
+
+* `Cslib.Crypto.BBSPlusSig.succProbability_bbsVectorEufCmaGame_le`,
+  `.succProbability_bbsVectorEufCmaGame_le_of_queryBounded`,
+  `.succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime`: concrete EUF-CMA query-cap
+  reduction inequalities to `(qMax + 1)`-SDH and `qsdhGuessGen`.
+* `Cslib.Crypto.BBSPlusSig.exists_withinQSDHControl_bbsToQSDHAdversary`,
+  `.bbsVectorEufCma_of_qsdhControlWithin`: per-adversary finite-control extraction and fixed-arity
+  asymptotic EUF-CMA recovery under the library-novel `BonehBoyenSig.QSDHHard` assumption.
+* `Cslib.Crypto.BBSPlusSig.isQueryBounded_bbsZeroKeyGuessForger`,
+  `.isOraclePPT_bbsZeroKeyGuessForger`,
+  `.guess_sub_two_pow_le_succProbability_bbsVectorEufCmaGame_zeroKeyGuess`,
+  `.not_bbsVectorEufCma_succWithin_of_zeroKeyGuess`,
+  `.not_bbsVectorEufCma_of_const_setup`: `0`-query key-guess tightness and refutations.
+* `Cslib.Crypto.BBSPlusSig.isQueryBounded_bbsZeroQueryDLogForger`,
+  `.isOraclePPT_bbsZeroQueryDLogForger`,
+  `.bbsVectorEufCmaGame_bbsZeroQueryDLogForger_eq_pure_true`,
+  `.not_bbsVectorEufCma_succWithin_of_zeroQueryDLog`,
+  `.not_bbsVectorEufCma_of_zeroQueryDLog`: `0`-query DLog-solver win laws and refutations.
+* `Cslib.Crypto.BBSPlusSig.SelectiveDisclosure.bbsSD_hvzk_indistinguishableWithin`,
+  `.bbsSD_unlinkable_indistinguishableWithin`,
+  `.not_bbsSD_unlinkable_of_h0_eq_zero`,
+  `.advantage_bbsSDZeroH0Distinguisher_hvzk_eq`: concrete interactive HVZK, unlinkability, and
+  `h₀ = 0` separation bounds.
+* `Cslib.Crypto.BBSPlusSig.SelectiveDisclosure.bbsSD_nizk_zk_withinQueries`,
+  `.bbsSD_nizk_zk_queryBounded`: query-bounded Fiat–Shamir ROM zero-knowledge bounds.
+* `.SelectiveDisclosure.succProbability_bbsSD_soundGame_singleChallenge_eq_one`,
+  `.not_bbsSD_soundGame_succWithin_of_fixed`: `|C| = 1` cheating soundness refutations.
 -/
 
 public section
@@ -100,8 +142,9 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-- Concrete per-parameter `ℝ≥0` EUF-CMA advantage bound for fixed-arity vector BBS+ against any
 forger making at most `qMax` signing-oracle queries on every supported descriptor and valid public
-key: wins reduce to `(4 * qMax + 6)` times the `(qMax + 1)`-`q`-SDH game of
-`bbsToQSDHAdversary`, plus the explicit `qsdhGuessGen` and `bbsConcreteSlack` terms. -/
+key: wins reduce to `(4 * qMax + 6)` times the `(qMax + 1)`-SDH game of
+`bbsToQSDHAdversary`, plus the explicit `qsdhGuessGen` (`qMax * qMax + 6 * qMax + 2` multiplier,
+which is `2` at `qMax = 0`) and `bbsConcreteSlack` terms. -/
 theorem succProbability_bbsVectorEufCmaGame_le (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (hQ : ∀ d ∈ (setup n).support, ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
@@ -222,7 +265,9 @@ theorem exists_withinQSDHControl_bbsToQSDHAdversary (P : DecodablePairingGroupFa
 
 /-- Fixed-arity concrete-to-asymptotic EUF-CMA recovery: concrete `WithinQSDHControl` advantage
 bounds `ε deg` whose per-profile schedules are negligible recover asymptotic `bbsVectorEufCmaGame`
-security at fixed message-vector length `r` for all uniform oracle-PPT forgers. -/
+security at fixed message-vector length `r` for all uniform oracle-PPT forgers, reducing to the
+library-novel `BonehBoyenSig.QSDHHard` (`BonehBoyenSig.qsdhGame`) assumption
+(`manual/programs-crypto-and-probability/assumptions.md`). -/
 theorem bbsVectorEufCma_of_qsdhControlWithin (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
     (hdescBound : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
@@ -355,25 +400,22 @@ private theorem eval_bbsVectorEufCmaFixed_zeroKeyGuess_ge (P : DecodablePairingG
     ((PMF.bind_map (PMF.piFin fun _ : Fin (r + 3) => mu)
       (fun zs : Fin (r + 3) → ℕ => zs 2)
       (fun z => PMF.pure (decide ((z : ZMod q) = 0)))).symm).trans (by rw [PMF.piFin_map_eval])
-  have hadv := P.G₀.advantage_bind_sampleExp_le n d
-    fun z : ZMod (P.G₀.order d) => PMF.pure (decide (z = 0))
-  rw [Game.advantage, NNReal.nnDist_eq, max_le_iff] at hadv
-  have hadv' := tsub_le_iff_left.mp hadv.2
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_add,
-    Game.coe_succProbability_ennreal] at hadv'
+  have hadv := (Game.apply_true_le_of_advantage_le (P.G₀.advantage_bind_sampleExp_le n d
+    fun z : ZMod (P.G₀.order d) => PMF.pure (decide (z = 0)))).2
   have hunif : ((PMF.uniformOfFintype (ZMod q)).bind fun z =>
       PMF.pure (decide (z = 0))) true = (q : ℝ≥0∞)⁻¹ := by
     simpa only [eq_comm, ZMod.card] using
       Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
   dsimp only [q] at hunif hev_eq
-  rw [hunif] at hadv'
+  rw [hunif] at hadv
   rw [hev_eq] at hev_le
-  exact hadv'.trans (add_le_add hev_le le_rfl)
+  exact hadv.trans (add_le_add hev_le le_rfl)
 
 /-- Concrete zero-query tightness lower bound for `bbsZeroKeyGuessForger`: for any setup family
 `setup`, `bbsZeroKeyGuessForger r` succeeds with probability at least the `qsdhGuessGen` expectation
 `E_{d ← setup n}[1 / order d]` minus `1 / 2 ^ n`, matching the guess-order term of
-`succProbability_bbsVectorEufCmaGame_le`. -/
+`succProbability_bbsVectorEufCmaGame_le` (whose multiplier `qMax * qMax + 6 * qMax + 2` is `2`
+at `qMax = 0`). -/
 theorem guess_sub_two_pow_le_succProbability_bbsVectorEufCmaGame_zeroKeyGuess
     (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r n : ℕ) :
     Game.succProbability (BonehBoyenSig.qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
@@ -414,8 +456,9 @@ theorem not_bbsVectorEufCma_succWithin_of_zeroKeyGuess (P : DecodablePairingGrou
         (guess_sub_two_pow_le_succProbability_bbsVectorEufCmaGame_zeroKeyGuess P setup r n₀)
 
 /-- Asymptotic fixed-group parameter refutation: on a constant group descriptor
-`fun _ => PMF.pure d₀`, the uniform oracle-PPT `0`-query forger `bbsZeroKeyGuessForger r` achieves
-non-negligible win probability `≥ (order d₀)⁻¹ - 2⁻ⁿ`. -/
+`fun _ => PMF.pure d₀`, produces a uniform oracle-PPT forger whose win probability is
+non-negligible (the `0`-query and `(order d₀)⁻¹ - 2⁻ⁿ` properties hold of the existential
+witness `bbsZeroKeyGuessForger r`). -/
 theorem not_bbsVectorEufCma_of_const_setup (P : DecodablePairingGroupFamily)
     (d₀ : P.G₀.Desc) (r : ℕ) :
     ∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
@@ -565,9 +608,7 @@ theorem bbsVectorEufCmaGame_bbsZeroQueryDLogForger_eq_pure_true
 predicate `Within` admitting `bbsZeroQueryDLogForger P.toPairingGroupFamily decDesc r solveX`
 at `(n₀, res₀)` and exact deterministic solver `solveX` on `(setup n₀).support`,
 `bbsZeroQueryDLogForger` wins in `0` queries with probability `1`, refuting
-`Game.SuccWithin (bbsVectorEufCmaGame P setup r) Within ε` for any bound `ε n₀ res₀ < 1`
-(while `not_bbsVectorEufCma_of_zeroQueryDLog` additionally assumes `ComputableInPolyTime` for
-`solveX` alongside `decDesc` to obtain an asymptotic `IsOraclePPT` witness). -/
+`Game.SuccWithin (bbsVectorEufCmaGame P setup r) Within ε` for any bound `ε n₀ res₀ < 1`. -/
 theorem not_bbsVectorEufCma_succWithin_of_zeroQueryDLog
     (P : DecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (solveX : P.G₀.Desc → List Bool → ℕ)
@@ -584,13 +625,13 @@ theorem not_bbsVectorEufCma_succWithin_of_zeroQueryDLog
       hsolve]
     simpa [Game.succProbability] using hlt
 
-/-- Asymptotic EUF-CMA refutation whenever `G₁` discrete logarithms are computable in
-polynomial time on `setup` via a polytime descriptor decoder `decDesc` (`PartialDecoder`) and an
-exact deterministic `ComputableInPolyTime` solver `solveX`: produces an explicit `0`-query uniform
-oracle-PPT forger succeeding with probability `1`, showing vector BBS+ security fails without
-`G₁` discrete-log hardness. -/
+/-- Asymptotic EUF-CMA refutation from an exact deterministic `ComputableInPolyTime` `G₁`
+discrete-log solver `solveX` on `(setup n).support`: extends `solveX` via
+`ComputableInPolyTime.exists_bits_extension` without requiring a descriptor decoder, producing a
+uniform oracle-PPT forger whose EUF-CMA win probability is non-negligible (the `0`-query and
+probability-`1` properties hold of the existential proof witness). -/
 theorem not_bbsVectorEufCma_of_zeroQueryDLog
-    (P : DecodablePairingGroupFamily) (decDesc : PartialDecoder P.G₀.encDesc)
+    (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (solveX : P.G₀.Desc → List Bool → ℕ)
     (hpoly : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => solveX p.1 p.2)
       (encProd P.G₀.encDesc encBits) encNat)
@@ -598,11 +639,52 @@ theorem not_bbsVectorEufCma_of_zeroQueryDLog
       (solveX d (P.G₁.encode d (x • P.G₁.generator d)) : ZMod (P.G₀.order d)) = x) :
     ∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       ¬ Negligible fun n => Game.succProbability (bbsVectorEufCmaGame P setup r A n) := by
-  refine ⟨bbsZeroQueryDLogForger P.toPairingGroupFamily decDesc r solveX,
-    isOraclePPT_bbsZeroQueryDLogForger P.toPairingGroupFamily decDesc r solveX hpoly,
-    fun hneg => not_negligible_const (c := 1) one_ne_zero ?_⟩
-  simpa [bbsVectorEufCmaGame_bbsZeroQueryDLogForger_eq_pure_true P decDesc setup r solveX _
-    (hsolve _), Game.succProbability] using hneg
+  let f : P.G₀.Desc × PKPayloadWord → List Bool := fun dp =>
+    let q := P.G₀.order dp.1
+    encSigPayloadWord ⟨dp.2.triple.g₀Word, (q + 1 - solveX dp.1 dp.2.xWord % q) % q, 0⟩
+  have hf : ComputableInPolyTime f (encProd P.G₀.encDesc encPKPayloadWord) encBits := by
+    dsimp only [f]
+    have _ := P.G₀.computableInPolyTime_order_comp (by polytime : ComputableInPolyTime
+      (fun dp : P.G₀.Desc × PKPayloadWord => dp.1)
+      (encProd P.G₀.encDesc encPKPayloadWord) P.G₀.encDesc)
+    have _ := hpoly.comp (by polytime : ComputableInPolyTime
+      (fun dp : P.G₀.Desc × PKPayloadWord => (dp.1, dp.2.xWord))
+      (encProd P.G₀.encDesc encPKPayloadWord) (encProd P.G₀.encDesc encBits))
+    realize_ppt [encSigPayloadWord]
+  obtain ⟨g, hg, hagree⟩ := hf.exists_bits_extension
+  let A : Forger := fun _ inp => pure (encList encNat (List.replicate r 0), g inp)
+  have hA : IsOraclePPT (encProd encBits encBits) A :=
+    ((ComputableInPolyTime.const (encList encNat (List.replicate r 0))).prod
+      (hg.comp (ComputableInPolyTime.snd encUnary encBits))).isPPTOn.isOraclePPTOn
+  refine ⟨A, hA, fun hneg => not_negligible_const (c := 1) one_ne_zero ?_⟩
+  have hwin : ∀ n, bbsVectorEufCmaGame P setup r A n = PMF.pure true := fun n => by
+    dsimp only [bbsVectorEufCmaGame]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun d hd => ?_
+    have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    have hqPos : 0 < P.G₀.order d := hprime.elim.pos
+    dsimp only [bbsVectorEufCmaFixed]
+    rw [bbsVectorKeyGen_eval_eq, PMF.bind_map]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun zs _ => ?_
+    dsimp only [A, Function.comp_def]
+    let pk : PKPayloadWord := ⟨⟨P.G₀.encode d ((zs 0 : ZMod (P.G₀.order d)) • P.G₀.generator d),
+      P.G₀.encode d ((zs 1 : ZMod (P.G₀.order d)) • P.G₀.generator d),
+      List.ofFn fun i : Fin r =>
+        P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) • P.G₀.generator d)⟩,
+      P.G₁.encode d ((zs 2 : ZMod (P.G₀.order d)) • P.G₁.generator d)⟩
+    have heq := hagree (d, pk)
+    simp only [encProd_apply, encBits_apply] at heq ⊢
+    rw [heq]
+    dsimp only [f, pk]
+    simp only [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def]
+    have hm := isMsgVector_replicate_zero (P.G₀.order d) r hqPos
+    have hv := verify_dlog_one_sub_x P d r
+      ((zs 0 : ZMod (P.G₀.order d)) • P.G₀.generator d)
+      ((zs 1 : ZMod (P.G₀.order d)) • P.G₀.generator d)
+      (fun i : Fin r => (zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) • P.G₀.generator d)
+      (zs 2 : ZMod (P.G₀.order d)) (hsolve n d hd (zs 2 : ZMod (P.G₀.order d)))
+    dsimp only at hv
+    simp only [hm, hv, List.contains_nil, Bool.not_false, Bool.and_self]
+  simpa [hwin, Game.succProbability] using hneg
 
 end Cslib.Crypto.BBSPlusSig
 
@@ -808,46 +890,6 @@ theorem advantage_bbsSDZeroH0Distinguisher_hvzk_eq [NeZero q] [Fintype C] [Nonem
   rw [interactiveHVZKRealGame_zeroH0_eq params D ι hh₀ stmt w w.sig.A n, decide_eq_true rfl,
     Game.advantage_pure_true_left, Game.failProbability_eq, hsim']
 
-/-- Concrete interactive soundness `|C|⁻¹` for selective disclosure on any unprovable statement
-`stmt` (`¬ Rel params D w stmt` for all `w`), over arbitrary prover resource predicate `Within`.
-Note: `hfalse` is only satisfiable outside the standard prime-order `(|G₁| = q, h₀ ≠ 0)` /
-`pk ∈ ⟨g₂⟩` regime (where `Rel` is total). -/
-theorem bbsSD_soundGame_succWithin [Fintype C] [Nonempty C] [DecidableEq GT]
-    (params : Params G₁ G₂ GT q r) (D : Finset (Fin r)) (ι : C ↪ ZMod q)
-    [Fact (Nat.Prime q)] {stmt : Statement G₂ q D}
-    (hfalse : stmt ∉ Cslib.Interactive.language (Function.swap (Rel params D)))
-    {Resource : Type*}
-    (Within : ℕ → Resource →
-      (ℕ → ProbOracleComp OracleSpec.empty
-        (Cslib.Interactive.ProverStrategy (ProbOracleComp OracleSpec.empty)
-          (sigmaProtocol params D ι).interactiveSpec Unit)) → Prop) :
-    Game.SuccWithin ((sigmaProtocol params D ι).soundGame stmt) Within
-      (fun _ _ => (Fintype.card C : ℝ≥0)⁻¹) :=
-  (sigmaProtocol_specialSoundness params D ι).succWithin_soundGame hfalse
-
-/-- Asymptotic interactive soundness for indexed selective-disclosure instances whenever `|C n|⁻¹`
-is negligible. Note: `hfalse` is only satisfiable outside the standard prime-order
-`(|G₁| = q, h₀ ≠ 0)` / `pk ∈ ⟨g₂⟩` regime (where `Rel` is total). -/
-theorem bbsSD_soundGame_of_negligible {G₁ G₂ GT C : ℕ → Type} {q r : ℕ → ℕ}
-    [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)]
-    [∀ n, AddCommGroup (G₂ n)] [∀ n, Module (ZMod (q n)) (G₂ n)]
-    [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (q n)) (GT n)]
-    [∀ n, Fact (Nat.Prime (q n))] [∀ n, DecidableEq (GT n)]
-    [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
-    (params : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n) (r n))
-    (D : ∀ n, Finset (Fin (r n))) (ι : ∀ n, C n ↪ ZMod (q n))
-    (stmt : ∀ n, Statement (G₂ n) (q n) (D n))
-    (hfalse : ∀ n, stmt n ∉ Cslib.Interactive.language (Function.swap (Rel (params n) (D n))))
-    (hneg : Negligible fun n => (Fintype.card (C n) : ℝ≥0)⁻¹) :
-    Game.Indistinguishable
-      (indexedInteractiveSoundGame (fun n => sigmaProtocol (params n) (D n) (ι n)) id stmt)
-      (fun _ _ => PMF.pure false) (fun _ => True) :=
-  indistinguishable_interactiveSoundGame_of_negligible
-    (PF := fun n => sigmaProtocol (params n) (D n) (ι n))
-    (RF := fun n => Rel (params n) (D n))
-    (extract := fun n => extract (params n) (D n) (ι n))
-    id (fun n => sigmaProtocol_specialSoundness (params n) (D n) (ι n)) stmt hfalse hneg
-
 /-- Deterministic cheating prover strategy for a known challenge `c₀`, sending
 `comm := -ι c₀ • target params D stmt 0` and response `0` with `blindedA = 0`. -/
 @[expose] noncomputable def bbsSDSingleChallengeProver [NeZero q]
@@ -964,53 +1006,6 @@ theorem bbsSD_nizk_zk_queryBounded [∀ n, DecidableEq (G₁ n)] [∀ n, Decidab
     (fun n => sigmaProtocol_specialHVZK (params n) (D n) (ι n) (hcard n) (hh₀ n))
     (fun n => sigmaProtocol_unpredictableCommitments (params n) (D n) (ι n) (hh₀ n))
     hq
-
-/-- Query-bounded concrete `Qro` Fiat–Shamir ROM false-statement soundness for selective disclosure,
-bounding cheating on an unprovable statement family `stmt` by `(Qro + 1) / |C n|`. Note: `hfalse` is
-only satisfiable outside the standard prime-order `(|G₁| = q, h₀ ≠ 0)` / `pk ∈ ⟨g₂⟩` regime (where
-`Rel` is total). -/
-theorem bbsSD_nizk_falseStatementSoundness_withinQueries
-    [∀ n, DecidableEq (G₂ n)] [∀ n, DecidableEq (GT n)] [∀ n, DecidableEq (G₁ n)]
-    (params : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n) (r n))
-    (D : ∀ n, Finset (Fin (r n))) (ι : ∀ n, C n ↪ ZMod (q n))
-    (stmt : ∀ n, Statement (G₂ n) (q n) (D n))
-    (hfalse : ∀ n w, ¬ Rel (params n) (D n) w (stmt n)) :
-    Game.IndistinguishableWithin
-      (fun A n => (sigmaProtocol (params n) (D n) (ι n)).fiatShamirNIZKPokGame (A n) (stmt n))
-      (fun _ _ => PMF.pure false)
-      (WithinNIZKPlainQueries (fun n => Statement (G₂ n) (q n) (D n))
-        (fun n => Commitment (G₁ n) (GT n)) C (fun n => Response (q n) (D n)) stmt)
-      (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0)) :=
-  fiatShamirNIZK_falseStatementSoundness_withinQueries
-    (fun n => sigmaProtocol (params n) (D n) (ι n))
-    (fun n => Rel (params n) (D n))
-    (fun n => extract (params n) (D n) (ι n))
-    (fun n => sigmaProtocol_specialSoundness (params n) (D n) (ι n))
-    stmt hfalse
-
-/-- Query-bounded asymptotic Fiat–Shamir ROM false-statement soundness for selective disclosure
-whenever `|C n|⁻¹` is negligible. Note: `hfalse` is only satisfiable outside the standard
-prime-order `(|G₁| = q, h₀ ≠ 0)` / `pk ∈ ⟨g₂⟩` regime (where `Rel` is total). -/
-theorem bbsSD_nizk_falseStatementSoundness_queryBounded
-    [∀ n, DecidableEq (G₂ n)] [∀ n, DecidableEq (GT n)] [∀ n, DecidableEq (G₁ n)]
-    (params : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n) (r n))
-    (D : ∀ n, Finset (Fin (r n))) (ι : ∀ n, C n ↪ ZMod (q n))
-    (stmt : ∀ n, Statement (G₂ n) (q n) (D n))
-    (hfalse : ∀ n w, ¬ Rel (params n) (D n) w (stmt n))
-    (hC : Negligible fun n => (Fintype.card (C n) : ℝ≥0)⁻¹) :
-    Game.Indistinguishable
-      (fun A n => (sigmaProtocol (params n) (D n) (ι n)).fiatShamirNIZKPokGame (A n) (stmt n))
-      (fun _ _ => PMF.pure false)
-      (fun A => ∃ Qro : ℕ → ℕ, PolynomiallyBounded Qro ∧
-        ∀ n, WithinNIZKPlainQueries (fun m => Statement (G₂ m) (q m) (D m))
-          (fun m => Commitment (G₁ m) (GT m)) C (fun m => Response (q m) (D m)) stmt n
-          (Qro n) A) :=
-  fiatShamirNIZK_falseStatementSoundness_queryBounded
-    (fun n => sigmaProtocol (params n) (D n) (ι n))
-    (fun n => Rel (params n) (D n))
-    (fun n => extract (params n) (D n) (ι n))
-    (fun n => sigmaProtocol_specialSoundness (params n) (D n) (ι n))
-    stmt hfalse hC
 
 end FiatShamirNIZKBounds
 

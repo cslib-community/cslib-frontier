@@ -380,7 +380,7 @@ example :
       (isQueryBounded_bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily
         PartialDecoder.unit 2 solveX 0)
       (hsolve 0) (by norm_num),
-    not_bbsVectorEufCma_of_zeroQueryDLog zmod7DecodablePairing PartialDecoder.unit
+    not_bbsVectorEufCma_of_zeroQueryDLog zmod7DecodablePairing
       (fun _ => PMF.pure ()) 2 solveX hpoly hsolve⟩
 
 end ConcreteExamples
@@ -625,38 +625,18 @@ private def paramsFake (p : ℕ) : Params (ZMod p) (ZMod p × ZMod p) (ZMod p ×
 private def stmtFalse (p : ℕ) : Statement (ZMod p × ZMod p) p D0 :=
   ⟨(0, 1), fun _ => 0⟩
 
-private theorem not_rel_stmtFalse (p : ℕ) [Fact p.Prime] (w : Witness (ZMod p) p 2) :
-    ¬ SelectiveDisclosure.Rel (paramsFake p) D0 w (stmtFalse p) := by
-  intro hw
-  have hver := hw.1
-  dsimp only [Verify, paramsFake, stmtFalse, pairUnsat, msgCommit] at hver
-  simp only [Fin.sum_univ_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one,
-    Matrix.cons_val_fin_one, Prod.smul_mk, smul_eq_mul, mul_one, mul_zero,
-    Prod.mk_add_mk, zero_add, add_zero, LinearMap.coe_mk, AddHom.coe_mk] at hver
-  rcases Prod.mk.inj hver with ⟨h1, h2⟩
-  rw [h2, zero_mul] at h1
-  exact one_ne_zero h1.symm
-
 example :
-    let ι7 := Function.Embedding.refl (ZMod 7)
     let ι1 : Unit ↪ ZMod 7 := ⟨fun _ => 0, fun _ _ _ => rfl⟩
-    Game.SuccWithin ((sigmaProtocol (paramsFake 7) D0 ι7).soundGame (stmtFalse 7))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (7 : ℝ≥0)⁻¹) ∧
     Game.succProbability ((sigmaProtocol (paramsFake 7) D0 ι1).soundGame (stmtFalse 7)
       (bbsSDSingleChallengeProver (paramsFake 7) D0 ι1 (stmtFalse 7) ()) 0) = 1 ∧
     ¬ Game.SuccWithin ((sigmaProtocol (paramsFake 7) D0 ι1).soundGame (stmtFalse 7))
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  let ι7 := Function.Embedding.refl (ZMod 7)
   let ι1 : Unit ↪ ZMod 7 := ⟨fun _ => 0, fun _ _ _ => rfl⟩
-  have hfalse : stmtFalse 7 ∉ Cslib.Interactive.language
-      (Function.swap (SelectiveDisclosure.Rel (paramsFake 7) D0)) :=
-    fun ⟨w, hw⟩ => not_rel_stmtFalse 7 w hw
   have hcard : Fintype.card Unit = 1 := Fintype.card_unit
-  refine ⟨?_, succProbability_bbsSD_soundGame_singleChallenge_eq_one (paramsFake 7) D0 ι1
+  exact ⟨succProbability_bbsSD_soundGame_singleChallenge_eq_one (paramsFake 7) D0 ι1
       (stmtFalse 7) () hcard 0,
     not_bbsSD_soundGame_succWithin_of_fixed (paramsFake 7) D0 ι1 (stmtFalse 7) () hcard
       (n₀ := 0) (r₀ := ()) trivial (by norm_num)⟩
-  simpa [ZMod.card] using bbsSD_soundGame_succWithin (paramsFake 7) D0 ι7 hfalse _
 
 example {q : ℕ → ℕ} [∀ n, Fact (Nat.Prime (q n))]
     (C : ℕ → Type) [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
@@ -693,37 +673,6 @@ example {q : ℕ → ℕ} [∀ n, Fact (Nat.Prime (q n))]
       (fun n w s => decide (SelectiveDisclosure.Rel
         ⟨1, 1, ![0, 0], 1, LinearMap.mul (ZMod (q n)) (ZMod (q n))⟩ D0 w s))
       (fun _ _ _ h => of_decide_eq_true h) hq⟩
-
-example {q : ℕ → ℕ} [∀ n, Fact (Nat.Prime (q n))]
-    (C : ℕ → Type) [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
-    (ι : ∀ n, C n ↪ ZMod (q n)) (hC : Negligible fun n => (Fintype.card (C n) : ℝ≥0)⁻¹) :
-    let ι7 := Function.Embedding.refl (ZMod 7)
-    Game.IndistinguishableWithin
-      (fun A n => (sigmaProtocol (paramsFake 7) D0 ι7).fiatShamirNIZKPokGame (A n) (stmtFalse 7))
-      (fun _ _ => PMF.pure false)
-      (WithinNIZKPlainQueries (fun _ => Statement (ZMod 7 × ZMod 7) 7 D0)
-        (fun _ => Commitment (ZMod 7) (ZMod 7 × ZMod 7)) (fun _ => ZMod 7)
-        (fun _ => Response 7 D0) (fun _ => stmtFalse 7))
-      (fun _ Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (ZMod 7) : ℝ≥0)) ∧
-    Game.Indistinguishable
-      (indexedInteractiveSoundGame
-        (fun n => sigmaProtocol (paramsFake (q n)) D0 (ι n)) id (fun n => stmtFalse (q n)))
-      (fun _ _ => PMF.pure false) (fun _ => True) ∧
-    Game.Indistinguishable
-      (fun A n => (sigmaProtocol (paramsFake (q n)) D0 (ι n)).fiatShamirNIZKPokGame
-        (A n) (stmtFalse (q n)))
-      (fun _ _ => PMF.pure false)
-      (fun A => ∃ Qro : ℕ → ℕ, PolynomiallyBounded Qro ∧
-        ∀ n, WithinNIZKPlainQueries (fun m => Statement (ZMod (q m) × ZMod (q m)) (q m) D0)
-          (fun m => Commitment (ZMod (q m)) (ZMod (q m) × ZMod (q m))) C
-          (fun m => Response (q m) D0) (fun m => stmtFalse (q m)) n (Qro n) A) :=
-  ⟨bbsSD_nizk_falseStatementSoundness_withinQueries (fun _ => paramsFake 7) (fun _ => D0)
-      (fun _ => Function.Embedding.refl (ZMod 7)) (fun _ => stmtFalse 7)
-      (fun _ => not_rel_stmtFalse 7),
-    bbsSD_soundGame_of_negligible (fun n => paramsFake (q n)) (fun _ => D0) ι
-      (fun n => stmtFalse (q n)) (fun n ⟨w, hw⟩ => not_rel_stmtFalse (q n) w hw) hC,
-    bbsSD_nizk_falseStatementSoundness_queryBounded (fun n => paramsFake (q n)) (fun _ => D0) ι
-      (fun n => stmtFalse (q n)) (fun n => not_rel_stmtFalse (q n)) hC⟩
 
 end ConcreteExamples
 
