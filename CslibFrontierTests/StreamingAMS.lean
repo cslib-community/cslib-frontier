@@ -247,6 +247,29 @@ example : counter.run 2 [0, 1, 2] = 6 ∧ counter.run 0 [0, 1, 2] = 0 := by deci
 
 example : counter₁.toMultiPass.run 1 [0, 1, 2] = counter₁.run [0, 1, 2] := by simp
 
+/-- `SpaceLE` via `Set.encard`, finiteness of reachable states, and bit monotonicity. -/
+example : counter₁.SpaceLE 3 2 ∧ (counter₁.reachable 3).Finite ∧
+    Randomized.SpaceLE (PMF.pure counter₁) 3 3 := by
+  have hsub : counter₁.reachable 3 ⊆ (Finset.range 4 : Set ℕ) := by
+    rintro q ⟨s, hs, rfl⟩
+    have hst : ∀ (t : List (Fin 3)) (k : ℕ), counter₁.stateFrom k t = k + t.length := by
+      intro t
+      induction t with
+      | nil => simp
+      | cons _ t ih =>
+        intro k
+        rw [Algorithm.stateFrom_cons, ih]
+        change k + 1 + t.length = k + (t.length + 1)
+        omega
+    have hq : counter₁.state s = s.length := by
+      simpa [Algorithm.state, counter₁] using hst s 0
+    simp only [hq, Finset.mem_coe, Finset.mem_range]
+    omega
+  have hsp : counter₁.SpaceLE 3 2 :=
+    counter₁.spaceLE_iff_encard_le.2 <|
+      (Set.encard_le_encard hsub).trans_eq (by rw [Set.encard_coe_eq_coe_finsetCard]; norm_num)
+  exact ⟨hsp, hsp.finite_reachable, (Randomized.spaceLE_pure hsp).mono_bits (by omega)⟩
+
 private def acceptAll : Nondeterministic.Algorithm Unit (Fin 3) Bool where
   init := ()
   update _ _ := Set.univ
