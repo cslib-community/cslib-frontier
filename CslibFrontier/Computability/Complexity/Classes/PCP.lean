@@ -9,12 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import Mathlib.Data.Nat.Log
-import CslibFrontier.Foundations.Data.BitString.Enumeration
-import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # The classes PCP(r, q)
@@ -28,50 +23,47 @@ random strings (soundness).
 
 ## Non-adaptivity
 
-A verifier (`PCPVerifier`, also aliased as `NonAdaptivePCPVerifier`) consists of three functions:
-the number of random bits it uses on an instance, the positions it queries, and its verdict on a
-`PCPVerdictInput` holding the instance, the random string, and the proof bits read. It is
-**non-adaptive**, as in Arora and Barak: all queried positions depend only on the instance and the
-random string, never on earlier proof bits. A proof is a finite string, and a position past its end
-reads as `false`.
+A verifier (`PCPVerifier`) consists of three functions: the number of random bits it uses on an
+instance, the positions it queries, and its verdict on a `PCPVerdictInput` holding the instance,
+the random string, and the proof bits read. It is **non-adaptive**, as in Arora and Barak: all
+queried positions depend only on the instance and the random string, never on earlier proof bits.
+A proof is a finite string, and a position past its end reads as `false`.
 
 For the **adaptive** counterpart, where each query position may depend on previously read proof
 bits, see `Cslib.Complexity.AdaptivePCPVerifier` and `Cslib.Complexity.AdaptivePCP` in
-`CslibFrontier/Computability/Complexity/Classes/PCP/Adaptive.lean` (which proves that adaptive and
-non-adaptive `PCP` coincide for every constant query bound `q`,
-`Cslib.Complexity.AdaptivePCP_const_eq_PCP`), and `Cslib.Complexity.PCPPoly` in
-`CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean` for the polynomial-query
-proof-oracle model.
+`CslibFrontier/Computability/Complexity/Classes/PCP/Adaptive.lean` (which proves the constant-query
+equivalence `Cslib.Complexity.AdaptivePCP_const_eq_PCP` and embeds `AdaptivePCP` into
+`Cslib.Complexity.PCPPoly` via `Cslib.Complexity.AdaptivePCP_subset_PCPPoly`), and
+`Cslib.Complexity.PCPPoly` in `CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean` for
+the adaptive proof-oracle model.
 
 ## Efficiency and resource bounds
 
 The verifier is polynomial-time (`PCPVerifier.PolyTime`) when all three functions are computable
 in polynomial time, with the number of random bits in unary, queried positions in binary, and the
-verdict taking `PCPVerdictInput α` under `encPCPVerdictInput enc`. Encoding the coin count in unary
-enforces that a polynomial-time verifier can toss at most `poly(|enc a|)` coins even when `r` is
+verdict taking `PCPVerdictInput α` under `encPCPVerdictInput enc` (preserving the left-nested
+`encProd (encProd enc encBits) encBits` word layout). Encoding the coin count in unary enforces
+that a polynomial-time verifier can toss at most `poly(|enc a|)` coins even when `r` is
 superpolynomial, so `queries` and `verdict` (whose time is measured in the length of `(a, ρ)` and
 the bits read) always run in time polynomial in the length of the encoded instance.
 
-`PCP r q enc` (aliased as `NonAdaptivePCP r q enc`) follows Arora and Barak in allowing
-multiplicative constant factors: a problem is in it when, for some constants `c` and `d`, a
-polynomial-time verifier uses at most `c * r n` random bits and at most `d * q n` queries on
-instances whose encoding has length `n`. The verifier computes the number of random bits it uses
-itself, and `r` only bounds it. (If the verifier were handed exactly `c * r n` random bits, an
-uncomputable `r` could smuggle information into the length of the random string and put undecidable
-problems into the class.)
+`PCP r q enc` follows Arora and Barak in allowing multiplicative constant factors: a problem is in
+it when, for some constants `c` and `d`, a polynomial-time verifier uses at most `c * r n` random
+bits and at most `d * q n` queries on instances whose encoding has length `n`. The verifier computes
+the number of random bits it uses itself, and `r` only bounds it. (If the verifier were handed
+exactly `c * r n` random bits, an uncomputable `r` could smuggle information into the length of
+the random string and put undecidable problems into the class.)
 
 Using `c * r n` and `d * q n` (without an additive constant) intentionally preserves exact
-zero-coin and zero-query semantics: `PCP(0, q)` forces `V.coins a = 0` on every instance
-(`IsPCPVerifier.coins_eq_zero`), and `PCP(r, 0)` forces `V.queries (a, ρ) = []`
-(`IsPCPVerifier.queries_eq_nil`). At the individual-verifier level, `r = Nat.log 2` vanishes at
-`n = 0, 1`, so any verifier satisfying `IsPCPVerifier enc (fun n => c * Nat.log 2 n) q V A` must
-use zero coins on instances of encoded length at most `1` (`IsPCPVerifier.coins_eq_zero_of_log`);
-for this reason concrete verifier statements (`PCP_log_subset_NP`, `NP_eq_PCP_log`, `PCP_zero_log`)
-write `fun n => Nat.log 2 n + 1`. At the class level, finitely many short instances can be decided
-directly with zero coins and zero queries, so
-`PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc`
-(`PCP_log_eq_PCP_log_add_one`) and `PCP r (Nat.log 2) enc = PCP r (fun n => Nat.log 2 n + 1) enc`
-(`PCP_queries_log_eq_log_add_one`).
+zero-coin (`PCP(0, q)`) and zero-query (`PCP(r, 0)`) semantics. At the individual-verifier level,
+`r = Nat.log 2` vanishes at `n = 0, 1`, forcing any verifier with bound `c * Nat.log 2 n` to use
+zero coins on instances of encoded length at most `1`; concrete verifier constructions (such as
+`PCPVerifier.isPolyTime_queryTable`) and the standard class-level theorems (`PCP_log_subset_NP`,
+`NP_eq_PCP_log`, `PCP_zero_log`) therefore write `fun n => Nat.log 2 n + 1`. At the class level,
+finitely many short instances can be decided directly with zero coins and zero queries, so
+`PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc` and
+`PCP r (Nat.log 2) enc = PCP r (fun n => Nat.log 2 n + 1) enc` (see
+`CslibFrontier/Computability/Complexity/Classes/PCP/Robustness.lean`).
 
 The PCP theorem, `NP = PCP(log n, 1)`, is proved as `Cslib.Complexity.NP_eq_PCP_log` in
 `Computability/PCP/Completeness`, whose module documentation outlines the proof and names its
@@ -79,25 +71,17 @@ stages in `Cslib.PCP`.
 
 ## Main definitions
 
-* `Cslib.Complexity.PCPVerdictInput`, with structure encoding `encPCPVerdictInput`.
-* `Cslib.Complexity.PCPVerifier` (aliased as `Cslib.Complexity.NonAdaptivePCPVerifier`), with
-  `PCPVerifier.answers`, `PCPVerifier.accepts`, `PCPVerifier.acceptCount`, and
-  `PCPVerifier.PolyTime`.
-* `Cslib.Complexity.IsPCPVerifier` (aliased as `Cslib.Complexity.IsNonAdaptivePCPVerifier`): the
-  bounds on random bits and queries, completeness and soundness.
-* `Cslib.Complexity.PCP` (aliased as `Cslib.Complexity.NonAdaptivePCP`).
+* `Cslib.Complexity.PCPVerdictInput`, with left-nested encoding `encPCPVerdictInput`.
+* `Cslib.Complexity.PCPVerifier`, with `PCPVerifier.answers`, `PCPVerifier.accepts`,
+  `PCPVerifier.acceptCount`, and `PCPVerifier.PolyTime`.
+* `Cslib.Complexity.IsPCPVerifier`: the bounds on random bits and queries, completeness and
+  soundness.
+* `Cslib.Complexity.PCP`.
 
 ## Main results
 
-* `Cslib.Complexity.PCP_mono_randomness`, `Cslib.Complexity.PCP_mono_queries`,
-  `Cslib.Complexity.PCP_mono_of_eventually_le`: monotonicity in randomness and queries (including
-  ignoring finitely many short input lengths).
-* `Cslib.Complexity.IsPCPVerifier.coins_eq_zero`, `Cslib.Complexity.IsPCPVerifier.queries_eq_nil`,
-  `Cslib.Complexity.IsPCPVerifier.coins_eq_zero_of_log`: exact zero-resource semantics and the
-  `n ≤ 1` boundary of `Nat.log 2`.
-* `Cslib.Complexity.PCP_log_eq_PCP_log_add_one`,
-  `Cslib.Complexity.PCP_queries_log_eq_log_add_one`: class-level equivalence of `Nat.log 2` and
-  `fun n => Nat.log 2 n + 1`.
+* `Cslib.Complexity.PCP_mono_randomness`, `Cslib.Complexity.PCP_mono_queries`: more randomness or
+  more queries give a larger class.
 
 ## References
 
@@ -124,14 +108,58 @@ structure PCPVerdictInput (α : Type*) where
 
 section VerdictEncoding
 
-variable {α : Type}
+/-- The encoding of a PCP verdict input: the framed `(input, random)` pair (with framed `input`,
+then `random`), followed by `answers`, matching the left-nested tuple encoding
+`encProd (encProd enc encBits) encBits`. -/
+def encPCPVerdictInput {α : Type*} (enc : α ↪ List Bool) : PCPVerdictInput α ↪ List Bool :=
+  encOfEquiv
+    ⟨fun x => ((x.input, x.random), x.answers),
+     fun ((a, ρ), ans) => ⟨a, ρ, ans⟩,
+     fun _ => rfl, fun _ => rfl⟩
+    (encProd (encProd enc encBits) encBits)
 
--- `enc_structure` invokes pair-projection/constructor certificates (`PairEncoding`,
--- `ComputableInPolyTime.prod`), which currently require paired components to share universe `Type`.
-/-- The encoding of a PCP verdict input: the framed instance, the framed random string, then the
-queried proof bits. -/
-enc_structure encPCPVerdictInput (enc : α ↪ List Bool) : PCPVerdictInput α where
-  input : enc, random : encBits, answers : encBits
+/-- Unfolding `encPCPVerdictInput` to the left-nested tuple encoding. -/
+@[simp]
+theorem encPCPVerdictInput_apply {α : Type*} (enc : α ↪ List Bool) (x : PCPVerdictInput α) :
+    encPCPVerdictInput enc x =
+      encProd (encProd enc encBits) encBits ((x.input, x.random), x.answers) :=
+  rfl
+
+-- `ComputableInPolyTime.prod` (and the underlying degree/big-O product combinators) require paired
+-- components to share universe `Type`, keeping polynomial-time encoding rules in `Type`.
+variable {α γ : Type} {encIn : γ ↪ List Bool}
+
+/-- Reading the instance field of a polynomial-time PCP verdict input is polynomial-time. -/
+@[scoped fun_prop]
+theorem encPCPVerdictInput_input_polyTime (enc : α ↪ List Bool) {g : γ → PCPVerdictInput α}
+    (h : ComputableInPolyTime g encIn (encPCPVerdictInput enc)) :
+    ComputableInPolyTime (fun a => (g a).input) encIn enc :=
+  (h.of_enc_eq (g := fun a => (((g a).input, (g a).random), (g a).answers)) fun _ => rfl).fst'.fst'
+
+/-- Reading the random-string field of a polynomial-time PCP verdict input is polynomial-time. -/
+@[scoped fun_prop]
+theorem encPCPVerdictInput_random_polyTime (enc : α ↪ List Bool) {g : γ → PCPVerdictInput α}
+    (h : ComputableInPolyTime g encIn (encPCPVerdictInput enc)) :
+    ComputableInPolyTime (fun a => (g a).random) encIn encBits :=
+  (h.of_enc_eq (g := fun a => (((g a).input, (g a).random), (g a).answers)) fun _ => rfl).fst'.snd'
+
+/-- Reading the answers field of a polynomial-time PCP verdict input is polynomial-time. -/
+@[scoped fun_prop]
+theorem encPCPVerdictInput_answers_polyTime (enc : α ↪ List Bool) {g : γ → PCPVerdictInput α}
+    (h : ComputableInPolyTime g encIn (encPCPVerdictInput enc)) :
+    ComputableInPolyTime (fun a => (g a).answers) encIn encBits :=
+  (h.of_enc_eq (g := fun a => (((g a).input, (g a).random), (g a).answers)) fun _ => rfl).snd'
+
+/-- Constructing a PCP verdict input from polynomial-time components is polynomial-time. -/
+@[scoped fun_prop]
+theorem encPCPVerdictInput_mk_polyTime (enc : α ↪ List Bool)
+    {input : γ → α} {random answers : γ → List Bool}
+    (hinput : ComputableInPolyTime input encIn enc)
+    (hrandom : ComputableInPolyTime random encIn encBits)
+    (hanswers : ComputableInPolyTime answers encIn encBits) :
+    ComputableInPolyTime (fun a => (⟨input a, random a, answers a⟩ : PCPVerdictInput α))
+      encIn (encPCPVerdictInput enc) :=
+  ((hinput.prod hrandom).prod hanswers).of_enc_eq fun _ => rfl
 
 end VerdictEncoding
 
@@ -145,9 +173,6 @@ structure PCPVerifier (α : Type*) where
   queries : α × List Bool → List ℕ
   /-- The verdict on an instance, a random string, and the bits read at the queried positions. -/
   verdict : PCPVerdictInput α → Bool
-
-/-- Explicit synonym emphasizing that `PCPVerifier` is non-adaptive. -/
-abbrev NonAdaptivePCPVerifier (α : Type*) := PCPVerifier α
 
 namespace PCPVerifier
 
@@ -197,17 +222,12 @@ theorem answers_range_length (π : List Bool) : answers π (List.range π.length
 def accepts (V : PCPVerifier α) (a : α) (π ρ : List Bool) : Bool :=
   V.verdict ⟨a, ρ, answers π (V.queries (a, ρ))⟩
 
-/-- The number of random strings of length `V.coins a` on which `V` accepts `(a, π)`. -/
+/-- The number of random strings of length `V.coins a` on which `V` accepts `(a, π)`.
+Instantiates `Cslib.Complexity.acceptCount` at `Unit` so `PCPVerifier.acceptCount` is universe
+polymorphic in `α : Type*` while staying definitionally equal to `Cslib.Complexity.acceptCount`
+at `Type`. -/
 def acceptCount (V : PCPVerifier α) (a : α) (π : List Bool) : ℕ :=
-  (Finset.univ.filter fun ρ : Fin (V.coins a) → Bool => V.accepts a π (List.ofFn ρ) = true).card
-
-/-- At universe `Type`, `V.acceptCount a π` is definitionally equal to
-`Cslib.Complexity.acceptCount` applied to `V.accepts`. -/
-theorem acceptCount_eq_complexityAcceptCount {α : Type} (V : PCPVerifier α) (a : α)
-    (π : List Bool) :
-    V.acceptCount a π =
-      Cslib.Complexity.acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) :=
-  rfl
+  Cslib.Complexity.acceptCount (fun p : Unit × List Bool => V.accepts a π p.2) () (V.coins a)
 
 /-- Two verifiers with the same coin count and acceptance predicate on `(a, π)` have the same
 acceptance count. -/
@@ -215,20 +235,17 @@ theorem acceptCount_congr {V W : PCPVerifier α} {a : α} {π : List Bool}
     (hcoins : V.coins a = W.coins a)
     (hacc : ∀ ρ : List Bool, ρ.length = V.coins a → V.accepts a π ρ = W.accepts a π ρ) :
     V.acceptCount a π = W.acceptCount a π := by
-  have aux : ∀ {n₁ n₂ : ℕ} (_ : n₁ = n₂) {f g : List Bool → Bool},
-      (∀ ρ, ρ.length = n₁ → f ρ = g ρ) →
-      (Finset.univ.filter fun ρ : Fin n₁ → Bool => f (List.ofFn ρ) = true).card =
-        (Finset.univ.filter fun ρ : Fin n₂ → Bool => g (List.ofFn ρ) = true).card := by
-    rintro _ _ rfl f g h
-    congr 1
-    ext ρ
-    simp [h (List.ofFn ρ) List.length_ofFn]
-  exact aux hcoins hacc
+  unfold acceptCount Cslib.Complexity.acceptCount
+  generalize hc : V.coins a = n at hcoins hacc ⊢
+  rw [← hcoins]
+  congr 1
+  ext ρ
+  simp [hacc (List.ofFn ρ) List.length_ofFn]
 
 /-- At most all `2 ^ V.coins a` random strings are accepted. -/
 theorem acceptCount_le_two_pow (V : PCPVerifier α) (a : α) (π : List Bool) :
     V.acceptCount a π ≤ 2 ^ V.coins a :=
-  (Finset.card_filter_le _ _).trans (by simp)
+  Cslib.Complexity.acceptCount_le_two_pow
 
 scoped grind_pattern acceptCount_le_two_pow => V.acceptCount a π
 
@@ -236,24 +253,26 @@ scoped grind_pattern acceptCount_le_two_pow => V.acceptCount a π
 theorem acceptCount_of_coins_eq_zero {V : PCPVerifier α} {a : α} (h : V.coins a = 0)
     (π : List Bool) :
     V.acceptCount a π = if V.accepts a π [] = true then 1 else 0 := by
-  unfold acceptCount
-  rw [h, Finset.univ_unique, Finset.filter_singleton]
-  split_ifs with h₁ h₂ h₂ <;> simp_all
+  rw [acceptCount, h]
+  exact Cslib.Complexity.acceptCount_zero _ ()
 
 /-- Every random string of length `V.coins a` is accepted if and only if `V.acceptCount a π`
 equals `2 ^ V.coins a`. -/
 theorem acceptCount_eq_two_pow_iff (V : PCPVerifier α) (a : α) (π : List Bool) :
     V.acceptCount a π = 2 ^ V.coins a ↔
       ∀ ρ : List Bool, ρ.length = V.coins a → V.accepts a π ρ = true := by
-  have hcard : (Finset.univ : Finset (Fin (V.coins a) → Bool)).card = 2 ^ V.coins a := by simp
-  rw [acceptCount, ← hcard, Finset.card_filter_eq_iff]
-  constructor
-  · intro h ρ hρ
-    have hof : List.ofFn (fun i : Fin (V.coins a) => ρ[i.val]'(hρ.symm ▸ i.isLt)) = ρ :=
-      List.ext_getElem (by simp [hρ]) (by simp)
-    simpa only [hof] using h (fun i => ρ[i.val]'(hρ.symm ▸ i.isLt)) (Finset.mem_univ _)
-  · intro h w _
-    exact h (List.ofFn w) List.length_ofFn
+  have hsum := Cslib.Complexity.acceptCount_add_acceptCount_not
+    (fun p : Unit × List Bool => V.accepts a π p.2) () (V.coins a)
+  have hiff : V.acceptCount a π = 2 ^ V.coins a ↔
+      Cslib.Complexity.acceptCount (fun p : Unit × List Bool => !V.accepts a π p.2)
+        () (V.coins a) = 0 := by
+    unfold acceptCount
+    omega
+  rw [hiff, Cslib.Complexity.acceptCount_eq_zero_iff]
+  refine ⟨fun h ρ hρ => ?_, fun h w => by simpa using h (List.ofFn w) List.length_ofFn⟩
+  have hof : List.ofFn (fun i : Fin (V.coins a) => ρ[i.val]'(hρ.symm ▸ i.isLt)) = ρ :=
+    List.ext_getElem (by simp [hρ]) (by simp)
+  simpa only [hof, Bool.not_eq_false'] using h (fun i => ρ[i.val]'(hρ.symm ▸ i.isLt))
 
 end Semantics
 
@@ -306,11 +325,6 @@ structure IsPCPVerifier (enc : α ↪ List Bool) (r q : ℕ → ℕ) (V : PCPVer
   strings. -/
   sound : ∀ a ∉ A, ∀ π : List Bool, 2 * V.acceptCount a π ≤ 2 ^ V.coins a
 
-/-- Explicit synonym emphasizing that `IsPCPVerifier` specifies a non-adaptive PCP verifier. -/
-abbrev IsNonAdaptivePCPVerifier (enc : α ↪ List Bool) (r q : ℕ → ℕ) (V : PCPVerifier α)
-    (A : Set α) : Prop :=
-  IsPCPVerifier enc r q V A
-
 variable {enc : α ↪ List Bool}
 
 /-- Weakening the randomness bound preserves `IsPCPVerifier`. -/
@@ -322,30 +336,6 @@ theorem IsPCPVerifier.mono_randomness {r r' q : ℕ → ℕ} {V : PCPVerifier α
 theorem IsPCPVerifier.mono_queries {r q q' : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
     (hq : ∀ n, q n ≤ q' n) (h : IsPCPVerifier enc r q V A) : IsPCPVerifier enc r q' V A :=
   { h with length_queries_le a ρ hρ := (h.length_queries_le a ρ hρ).trans (hq _) }
-
-/-- Exact zero-coin semantics: any verifier with randomness bound `fun _ => c * 0` uses zero random
-bits on every instance. -/
-theorem IsPCPVerifier.coins_eq_zero {c : ℕ} {q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
-    (h : IsPCPVerifier enc (fun _ => c * 0) q V A) (a : α) : V.coins a = 0 := by
-  simpa using h.coins_le a
-
-/-- Exact zero-query semantics: any verifier with query bound `fun _ => d * 0` makes no queries on
-any valid random string. -/
-theorem IsPCPVerifier.queries_eq_nil {d : ℕ} {r : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
-    (h : IsPCPVerifier enc r (fun _ => d * 0) V A) (a : α) {ρ : List Bool}
-    (hρ : ρ.length = V.coins a) : V.queries (a, ρ) = [] := by
-  simpa using h.length_queries_le a ρ hρ
-
-/-- Because `Nat.log 2 n = 0` for `n ≤ 1`, any individual verifier satisfying the multiplicative
-bound `fun n => c * Nat.log 2 n` is forced to use zero coins on instances of encoded length at most
-`1`. Concrete verifier constructions therefore usually state bounds with `fun n => Nat.log 2 n + 1`,
-although the classes `PCP (Nat.log 2) q enc` and `PCP (fun n => Nat.log 2 n + 1) q enc` coincide
-(`PCP_log_eq_PCP_log_add_one`). -/
-theorem IsPCPVerifier.coins_eq_zero_of_log {c : ℕ} {q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
-    (h : IsPCPVerifier enc (fun n => c * Nat.log 2 n) q V A) {a : α}
-    (hlen : (enc a).length ≤ 1) : V.coins a = 0 := by
-  have hlog : Nat.log 2 (enc a).length = 0 := Nat.log_eq_zero_iff.mpr (Or.inl (by omega))
-  simpa [hlog] using h.coins_le a
 
 end VerifierSpec
 
@@ -360,14 +350,11 @@ queries on instances whose encoding has length `n` [Arora and Safra][AroraSafra1
 
 Multiplicative constants `c * r n` and `d * q n` preserve exact zero-coin (`PCP(0, q)`) and
 zero-query (`PCP(r, 0)`) semantics while still allowing finitely many short inputs to be decided
-directly (`PCP_mono_of_eventually_le`, `PCP_log_eq_PCP_log_add_one`). -/
+directly (`PCP_mono_of_eventually_le`, `PCP_log_eq_PCP_log_add_one` in
+`CslibFrontier/Computability/Complexity/Classes/PCP/Robustness.lean`). -/
 def PCP (r q : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (V : PCPVerifier α) (c d : ℕ), V.PolyTime enc ∧
     IsPCPVerifier enc (fun n => c * r n) (fun n => d * q n) V A}
-
-/-- Explicit synonym emphasizing that `PCP` is the non-adaptive PCP class. -/
-abbrev NonAdaptivePCP (r q : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
-  PCP r q enc
 
 variable {enc : α ↪ List Bool}
 
@@ -385,142 +372,6 @@ theorem PCP_mono_randomness {r r' q : ℕ → ℕ} (hr : ∀ n, r n ≤ r' n) :
 /-- More queries give a larger class. -/
 theorem PCP_mono_queries {r q q' : ℕ → ℕ} (hq : ∀ n, q n ≤ q' n) : PCP r q enc ⊆ PCP r q' enc :=
   fun _ ⟨V, c, d, hV, h⟩ => ⟨V, c, d, hV, h.mono_queries fun n => Nat.mul_le_mul_left d (hq n)⟩
-
-/-- Scaling the randomness bound by a positive constant does not change `PCP`. -/
-theorem PCP_mul_left_randomness {c : ℕ} (hc : 0 < c) (r q : ℕ → ℕ) :
-    PCP (fun n => c * r n) q enc = PCP r q enc := by
-  refine Set.Subset.antisymm ?_
-    (PCP_mono_randomness fun n => Nat.le_mul_of_pos_left (r n) hc)
-  rintro A ⟨V, c', d, hV, h⟩
-  refine ⟨V, c' * c, d, hV, ?_⟩
-  simpa only [Nat.mul_assoc] using h
-
-/-- Scaling the query bound by a positive constant does not change `PCP`. -/
-theorem PCP_mul_left_queries {d : ℕ} (hd : 0 < d) (r q : ℕ → ℕ) :
-    PCP r (fun n => d * q n) enc = PCP r q enc := by
-  refine Set.Subset.antisymm ?_
-    (PCP_mono_queries fun n => Nat.le_mul_of_pos_left (q n) hd)
-  rintro A ⟨V, c, d', hV, h⟩
-  refine ⟨V, c, d' * d, hV, ?_⟩
-  simpa only [Nat.mul_assoc] using h
-
-private theorem polyTime_decide_mem_constList (L : List (List Bool)) :
-    ComputableInPolyTime (fun w : List Bool => decide (w ∈ L)) encBits encBool := by
-  induction L with
-  | nil =>
-    exact (ComputableInPolyTime.const (encIn := encBits) (encOut := encBool) false).of_enc_eq
-      fun _ => by simp
-  | cons u L ih =>
-    have hhead : ComputableInPolyTime (fun w : List Bool => w == u) encBits encBool := by
-      polytime
-    exact (hhead.bool_or' ih).of_enc_eq fun w => by
-      congr 1
-      by_cases hw : w = u <;> simp [hw]
-
-/-- Randomness and query bounds only matter for sufficiently long encoded inputs: finitely many
-short instances (`(enc a).length < N`) can be decided directly with zero coins and zero queries. -/
-theorem PCP_mono_of_eventually_le {r r' q q' : ℕ → ℕ} (N : ℕ)
-    (hr : ∀ n, N ≤ n → r n ≤ r' n) (hq : ∀ n, N ≤ n → q n ≤ q' n) :
-    PCP r q enc ⊆ PCP r' q' enc := by
-  classical
-  rintro A ⟨V, c, d, hV, hpcp⟩
-  let shortWords : List (List Bool) :=
-    ((List.range N).flatMap BitString.enumList).filter fun w => decide (∃ a ∈ A, enc a = w)
-  have hshort_iff (a : α) (hlen : (enc a).length < N) :
-      decide (enc a ∈ shortWords) = true ↔ a ∈ A := by
-    simp only [shortWords, decide_eq_true_eq, List.mem_filter, List.mem_flatMap, List.mem_range,
-      BitString.mem_enumList]
-    constructor
-    · rintro ⟨-, a', ha', heq⟩
-      exact (enc.injective heq) ▸ ha'
-    · intro ha
-      exact ⟨⟨(enc a).length, hlen, rfl⟩, a, ha, rfl⟩
-  let V' : PCPVerifier α :=
-    { coins a := if (enc a).length < N then 0 else V.coins a
-      queries p := if (enc p.1).length < N then [] else V.queries p
-      verdict x :=
-        if (enc x.input).length < N then decide (enc x.input ∈ shortWords) else V.verdict x }
-  have henc : ComputableInPolyTime (fun a : α => enc a) enc encBits :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hlt : ComputableInPolyTime (fun a : α => decide ((enc a).length < N)) enc encBool := by
-    polytime
-  have hV' : V'.PolyTime enc := by
-    refine ⟨?_, ?_, ?_⟩
-    · exact (hlt.ite (.const 0) hV.coins).of_enc_eq fun a => by
-        by_cases h : (enc a).length < N <;> simp [V', h]
-    · have hltP : ComputableInPolyTime (fun p : α × List Bool => decide ((enc p.1).length < N))
-          (encProd enc encBits) encBool := hlt.comp (.fst _ _)
-      exact (hltP.ite (.const []) hV.queries).of_enc_eq fun p => by
-        by_cases h : (enc p.1).length < N <;> simp [V', h]
-    · have hltV :
-          ComputableInPolyTime (fun x : PCPVerdictInput α => decide ((enc x.input).length < N))
-            (encPCPVerdictInput enc) encBool :=
-        hlt.comp (encPCPVerdictInput_input_polyTime enc .id')
-      have hshortV : ComputableInPolyTime
-          (fun x : PCPVerdictInput α => decide (enc x.input ∈ shortWords))
-          (encPCPVerdictInput enc) encBool :=
-        (polyTime_decide_mem_constList shortWords).comp
-          (henc.comp (encPCPVerdictInput_input_polyTime enc .id'))
-      exact (hltV.ite hshortV hV.verdict).of_enc_eq fun x => by
-        by_cases h : (enc x.input).length < N <;> simp [V', h]
-  refine ⟨V', c, d, hV', ?_, ?_, ?_, ?_⟩
-  · intro a
-    by_cases h : (enc a).length < N
-    · simp [V', h]
-    · simp only [V', h, ↓reduceIte]
-      exact (hpcp.coins_le a).trans (Nat.mul_le_mul_left c (hr _ (Nat.le_of_not_lt h)))
-  · intro a ρ hρ
-    by_cases h : (enc a).length < N
-    · simp [V', h]
-    · simp only [V', h, ↓reduceIte] at hρ ⊢
-      exact (hpcp.length_queries_le a ρ hρ).trans
-        (Nat.mul_le_mul_left d (hq _ (Nat.le_of_not_lt h)))
-  · intro a ha
-    by_cases h : (enc a).length < N
-    · refine ⟨[], fun ρ _ => ?_⟩
-      simp only [PCPVerifier.accepts, V', h, ↓reduceIte]
-      exact (hshort_iff a h).mpr ha
-    · obtain ⟨π, hπ⟩ := hpcp.complete a ha
-      refine ⟨π, fun ρ hρ => ?_⟩
-      simp only [PCPVerifier.accepts, V', h, ↓reduceIte] at hρ ⊢
-      exact hπ ρ hρ
-  · intro a ha π
-    by_cases h : (enc a).length < N
-    · have hc0 : V'.coins a = 0 := by simp [V', h]
-      have hrej : V'.accepts a π [] = false := by
-        simp only [PCPVerifier.accepts, V', h, ↓reduceIte]
-        exact Bool.eq_false_iff.mpr fun ht => ha ((hshort_iff a h).mp ht)
-      rw [V'.acceptCount_of_coins_eq_zero hc0, hc0, hrej]
-      simp
-    · have hcoins : V'.coins a = V.coins a := by simp [V', h]
-      have hacc (ρ : List Bool) : V'.accepts a π ρ = V.accepts a π ρ := by
-        simp [PCPVerifier.accepts, V', h]
-      have hcnt : V'.acceptCount a π = V.acceptCount a π :=
-        PCPVerifier.acceptCount_congr hcoins fun ρ _ => hacc ρ
-      rw [hcnt, hcoins]
-      exact hpcp.sound a ha π
-
-/-- Although `Nat.log 2 n = 0` at `n = 0, 1` forces individual verifiers with bound
-`c * Nat.log 2 n` to use zero coins on instances of length `≤ 1`
-(`IsPCPVerifier.coins_eq_zero_of_log`), at the class level
-`PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc` because finitely many short inputs
-can be decided directly with zero coins and zero queries. -/
-theorem PCP_log_eq_PCP_log_add_one (q : ℕ → ℕ) :
-    PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc := by
-  refine Set.Subset.antisymm (PCP_mono_randomness fun _ => Nat.le_succ _) ?_
-  rw [← PCP_mul_left_randomness (c := 2) (by decide) (Nat.log 2) q]
-  refine PCP_mono_of_eventually_le 2 (fun n hn => ?_) (fun _ _ => le_rfl)
-  have h1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) (by simpa using hn)
-  omega
-
-/-- Class-level equivalence of `Nat.log 2` and `fun n => Nat.log 2 n + 1` in the query bound. -/
-theorem PCP_queries_log_eq_log_add_one (r : ℕ → ℕ) :
-    PCP r (Nat.log 2) enc = PCP r (fun n => Nat.log 2 n + 1) enc := by
-  refine Set.Subset.antisymm (PCP_mono_queries fun _ => Nat.le_succ _) ?_
-  rw [← PCP_mul_left_queries (d := 2) (by decide) r (Nat.log 2)]
-  refine PCP_mono_of_eventually_le 2 (fun _ _ => le_rfl) (fun n hn => ?_)
-  have h1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) (by simpa using hn)
-  omega
 
 end ComplexityClass
 

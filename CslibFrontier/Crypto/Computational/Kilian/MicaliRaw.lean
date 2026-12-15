@@ -1459,8 +1459,7 @@ satisfies `m * d * (kilianDepth V x + 1) ≤ q_V`, `micaliRawSoundnessGame` acce
 statement with probability at most
 `(t_FS + 1) * (1 / 2) ^ m + (t_MT + q_V) * ((3 * (t_MT + q_V) + (t_FS + 1)) * (1 / 2 ^ σ))`. -/
 theorem micaliRawSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α) (σ m d : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d)
     {P : OracleComp (MicaliSpec α) (α × List Bool)} {t_MT t_FS q_V : ℕ}
     (hMT : OracleComp.IsCostBounded micaliMTCost P t_MT)

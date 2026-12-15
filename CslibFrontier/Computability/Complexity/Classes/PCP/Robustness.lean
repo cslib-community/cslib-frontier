@@ -18,7 +18,6 @@ import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
 # Robustness of the PCP class definition (Arora–Barak Chapter 18, Problems §1–§2)
@@ -52,8 +51,8 @@ real completeness threshold `c` ("accept with probability `≥ c`") and soundnes
 
 ## Main definitions
 
-* `Cslib.Complexity.PCPVerifier.acceptCount`, `Cslib.Complexity.PCPVerifier.acceptProb`:
-  the number and fraction of random strings of length `V.coins a` on which `V` accepts `(a, π)`.
+* `Cslib.Complexity.PCPVerifier.acceptProb`: the fraction of random strings of length `V.coins a`
+  on which `V` accepts `(a, π)`.
 * `Cslib.Complexity.IsPCPVerifierWith`, `Cslib.Complexity.PCPWith`: PCP verifiers and complexity
   classes parameterized by completeness `c` and soundness `s`.
 * `Cslib.Complexity.PCPVerifier.repeatRowWidth`, `Cslib.Complexity.PCPVerifier.repeatQueries`,
@@ -84,6 +83,9 @@ real completeness threshold `c` ("accept with probability `≥ c`") and soundnes
   `PCPWith c (1 / 2) (fun n => Nat.log 2 n + 1) (fun _ => q) enc =
     PCP (fun n => Nat.log 2 n + 1) (fun _ => q) enc` for `1 / 2 < c ≤ 1` and `1 ≤ q`
   (**Arora–Barak Ch. 18 Problem 2, corrected**).
+* `Cslib.Complexity.PCP_mono_of_eventually_le`, `Cslib.Complexity.PCP_log_eq_PCP_log_add_one`,
+  `Cslib.Complexity.PCP_queries_log_eq_log_add_one`: finite-prefix invariance of `PCP` and
+  class-level equivalence of `Nat.log 2` and `fun n => Nat.log 2 n + 1`.
 
 ## References
 
@@ -110,7 +112,8 @@ of `π` at that address. -/
 theorem getD_answers_idxOf (π : List Bool) {addresses : List ℕ} {addr : ℕ}
     (haddr : addr ∈ addresses) :
     (answers π addresses).getD (addresses.idxOf addr) false = π.getD addr false := by
-  simp [answers, List.getD_eq_getElem?_getD, List.idxOf_lt_length_iff.mpr haddr]
+  have hlt := List.idxOf_lt_length_iff.mpr haddr
+  rw [getD_answers π addresses hlt, List.getElem_idxOf hlt]
 
 /-- The acceptance probability of `V` on instance `a` and proof `π` over a uniform random string of
 length `V.coins a`. -/
@@ -147,7 +150,8 @@ end Prob
 theorem acceptProb_eq_uniformList_toReal (V : PCPVerifier α) (a : α) (π : List Bool) :
     V.acceptProb a π =
       (((BitString.uniformList (V.coins a)).map (fun ρ => V.accepts a π ρ)) true).toReal :=
-  (uniformList_acceptCount_toReal (fun x => V.accepts x.1 π x.2) a (V.coins a)).symm
+  (uniformList_acceptCount_toReal (fun p : Unit × List Bool => V.accepts a π p.2) ()
+    (V.coins a)).symm
 
 end PCPVerifier
 
@@ -409,7 +413,7 @@ trailing padding is ignored. -/
 theorem tableAcceptCount_answers_append (a : α) (proof padding : List Bool) :
     V.tableAcceptCount (a, answers proof (V.queryTable a) ++ padding) =
       V.acceptCount a proof := by
-  unfold tableAcceptCount acceptCount
+  unfold tableAcceptCount acceptCount Cslib.Complexity.acceptCount
   rw [← BitString.countP_enumList (V.coins a) (fun word => V.accepts a proof word)]
   exact List.countP_congr fun word hword => Bool.eq_iff_iff.mp
     (V.verdict_answers_queryTable_append a proof padding word (BitString.mem_enumList.mp hword))
@@ -418,7 +422,7 @@ theorem tableAcceptCount_answers_append (a : α) (proof padding : List Bool) :
 `V.proofOfTable a table`. -/
 theorem tableAcceptCount_eq_acceptCount_proofOfTable (a : α) (table : List Bool) :
     V.tableAcceptCount (a, table) = V.acceptCount a (V.proofOfTable a table) := by
-  unfold tableAcceptCount acceptCount
+  unfold tableAcceptCount acceptCount Cslib.Complexity.acceptCount
   rw [← BitString.countP_enumList (V.coins a)
     (fun word => V.accepts a (V.proofOfTable a table) word)]
   exact List.countP_congr fun word hword => Bool.eq_iff_iff.mp
@@ -498,5 +502,100 @@ theorem PCPWith_log_const {c : ℝ} {q : ℕ} (hc : 1 / 2 < c) (hc1 : c ≤ 1) (
       PCP (fun n => Nat.log 2 n + 1) (fun _ => q) enc :=
   Set.Subset.antisymm (PCP_log_const hq ▸ PCPWith_log_subset_NP hc _)
     (PCPWith_one_half _ _ ▸ PCPWith_mono_thresholds hc1 le_rfl)
+
+/-! ### Constant-factor scaling, finite-prefix invariance, and `Nat.log 2` equivalence -/
+
+/-- Scaling the randomness bound by a positive constant does not change `PCP`. -/
+theorem PCP_mul_left_randomness {c : ℕ} (hc : 0 < c) (r q : ℕ → ℕ) :
+    PCP (fun n => c * r n) q enc = PCP r q enc := by
+  refine Set.Subset.antisymm ?_
+    (PCP_mono_randomness fun n => Nat.le_mul_of_pos_left (r n) hc)
+  rintro A ⟨V, c', d, hV, h⟩
+  exact ⟨V, c' * c, d, hV, by simpa only [Nat.mul_assoc] using h⟩
+
+/-- Scaling the query bound by a positive constant does not change `PCP`. -/
+theorem PCP_mul_left_queries {d : ℕ} (hd : 0 < d) (r q : ℕ → ℕ) :
+    PCP r (fun n => d * q n) enc = PCP r q enc := by
+  refine Set.Subset.antisymm ?_
+    (PCP_mono_queries fun n => Nat.le_mul_of_pos_left (q n) hd)
+  rintro A ⟨V, c, d', hV, h⟩
+  exact ⟨V, c, d' * d, hV, by simpa only [Nat.mul_assoc] using h⟩
+
+/-- Randomness and query bounds only matter for sufficiently long encoded inputs: finitely many
+short instances (`(enc a).length < N`) can be decided directly with zero coins and zero queries. -/
+theorem PCP_mono_of_eventually_le {r r' q q' : ℕ → ℕ} (N : ℕ)
+    (hr : ∀ n, N ≤ n → r n ≤ r' n) (hq : ∀ n, N ≤ n → q n ≤ q' n) :
+    PCP r q enc ⊆ PCP r' q' enc := by
+  classical
+  rintro A ⟨V, c, d, hV, hpcp⟩
+  obtain ⟨shortWords, hshort_iff⟩ :
+      ∃ shortWords : List (List Bool),
+        ∀ a : α, (enc a).length < N → (decide (enc a ∈ shortWords) = true ↔ a ∈ A) := by
+    refine ⟨((List.range N).flatMap BitString.enumList).filter fun w => decide (∃ a ∈ A, enc a = w),
+      fun a hlen => ?_⟩
+    simp only [decide_eq_true_eq, List.mem_filter, List.mem_flatMap, List.mem_range,
+      BitString.mem_enumList]
+    exact ⟨fun ⟨_, a', ha', heq⟩ => (enc.injective heq) ▸ ha',
+      fun ha => ⟨⟨(enc a).length, hlen, rfl⟩, a, ha, rfl⟩⟩
+  let V' : PCPVerifier α :=
+    { coins a := if (enc a).length < N then 0 else V.coins a
+      queries p := if (enc p.1).length < N then [] else V.queries p
+      verdict x :=
+        if (enc x.input).length < N then decide (enc x.input ∈ shortWords) else V.verdict x }
+  have _ : ComputableInPolyTime (fun a : α => enc a) enc encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have _ := hV.coins
+  have _ := hV.queries
+  have _ := hV.verdict
+  refine ⟨V', c, d, ⟨by polytime [V'], by polytime [V'], by polytime [V']⟩, ?_, ?_, ?_, ?_⟩
+  · intro a
+    by_cases h : (enc a).length < N
+    · simp [V', h]
+    · simp only [V', h, ↓reduceIte]
+      exact (hpcp.coins_le a).trans (Nat.mul_le_mul_left c (hr _ (Nat.le_of_not_lt h)))
+  · intro a ρ hρ
+    by_cases h : (enc a).length < N
+    · simp [V', h]
+    · simp only [V', h, ↓reduceIte] at hρ ⊢
+      exact (hpcp.length_queries_le a ρ hρ).trans
+        (Nat.mul_le_mul_left d (hq _ (Nat.le_of_not_lt h)))
+  · intro a ha
+    by_cases h : (enc a).length < N
+    · exact ⟨[], fun _ _ => by simpa [PCPVerifier.accepts, V', h] using (hshort_iff a h).mpr ha⟩
+    · obtain ⟨π, hπ⟩ := hpcp.complete a ha
+      exact ⟨π, fun ρ hρ => by
+        simp only [PCPVerifier.accepts, V', h, ↓reduceIte] at hρ ⊢; exact hπ ρ hρ⟩
+  · intro a ha π
+    by_cases h : (enc a).length < N
+    · have hrej : V'.accepts a π [] = false := by
+        simp only [PCPVerifier.accepts, V', h, ↓reduceIte]
+        exact Bool.eq_false_iff.mpr fun ht => ha ((hshort_iff a h).mp ht)
+      rw [V'.acceptCount_of_coins_eq_zero (by simp [V', h]), hrej]
+      simp [V', h]
+    · rw [PCPVerifier.acceptCount_congr (W := V) (by simp [V', h]) fun _ _ => by
+          simp [PCPVerifier.accepts, V', h],
+        show V'.coins a = V.coins a by simp [V', h]]
+      exact hpcp.sound a ha π
+
+/-- Although `Nat.log 2 n = 0` at `n = 0, 1` forces individual verifiers with bound
+`c * Nat.log 2 n` to use zero coins on instances of length `≤ 1`, at the class level
+`PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc` because finitely many short inputs
+can be decided directly with zero coins and zero queries. -/
+theorem PCP_log_eq_PCP_log_add_one (q : ℕ → ℕ) :
+    PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc := by
+  refine Set.Subset.antisymm (PCP_mono_randomness fun _ => Nat.le_succ _) ?_
+  rw [← PCP_mul_left_randomness (c := 2) (by decide) (Nat.log 2) q]
+  refine PCP_mono_of_eventually_le 2 (fun n hn => ?_) (fun _ _ => le_rfl)
+  have h1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) (by simpa using hn)
+  omega
+
+/-- Class-level equivalence of `Nat.log 2` and `fun n => Nat.log 2 n + 1` in the query bound. -/
+theorem PCP_queries_log_eq_log_add_one (r : ℕ → ℕ) :
+    PCP r (Nat.log 2) enc = PCP r (fun n => Nat.log 2 n + 1) enc := by
+  refine Set.Subset.antisymm (PCP_mono_queries fun _ => Nat.le_succ _) ?_
+  rw [← PCP_mul_left_queries (d := 2) (by decide) r (Nat.log 2)]
+  refine PCP_mono_of_eventually_le 2 (fun _ _ => le_rfl) (fun n hn => ?_)
+  have h1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) (by simpa using hn)
+  omega
 
 end Cslib.Complexity

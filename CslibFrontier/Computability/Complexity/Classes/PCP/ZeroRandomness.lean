@@ -78,8 +78,7 @@ theorem PCP_zero_zero : PCP (fun _ => 0) (fun _ => 0) enc = P enc := by
     -- with no random bits there are no queries, so the verdict ignores the proof
     have key (a : α) (π : List Bool) : V.accepts a π [] = V.verdict ⟨a, [], []⟩ := by
       grind [PCPVerifier.accepts, PCPVerifier.answers]
-    refine ⟨fun a => V.verdict ⟨a, [], []⟩,
-      hv.comp (encPCPVerdictInput_mk_polyTime enc .id' (.const []) (.const [])),
+    refine ⟨fun a => V.verdict ⟨a, [], []⟩, hv.comp (by fun_prop),
       fun a => ⟨fun ha => ?_, fun hv' => ?_⟩⟩
     · obtain ⟨π, hπ⟩ := hcomp a ha
       exact (key a π).symm.trans (hπ [] (by simp [hcoins a]))
@@ -92,7 +91,7 @@ theorem PCP_zero_zero : PCP (fun _ => 0) (fun _ => 0) enc = P enc := by
     exact ⟨⟨fun _ => 0, fun _ => [], fun x => f x.input⟩, 0, 0,
       { coins := .const _
         queries := .const _
-        verdict := hf.comp (encPCPVerdictInput_input_polyTime enc .id') },
+        verdict := hf.comp (by fun_prop) },
       { coins_le _ := by simp
         length_queries_le _ _ _ := by simp
         complete a ha := ⟨[], fun _ _ => by simpa [PCPVerifier.accepts] using (hA a).mp ha⟩

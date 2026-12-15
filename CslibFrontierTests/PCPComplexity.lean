@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Tableau
 import CslibFrontier.Computability.Complexity.Classes.PCP.Adaptive
-import CslibFrontier.Computability.Complexity.Classes.PCP.NP
 import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
@@ -352,55 +351,64 @@ example {V D : Type} {T q : ℕ} (vertex : V ↪ List Bool) (label : D ↪ List 
       encProd vertex (encProd (encPi label) (encPi signal)) (v, lbl.labels, lbl.signals) :=
   rfl
 
-/-! ### Verdict inputs, universe polymorphism, log bounds, and adaptive PCP equivalence -/
+/-! ### Verdict inputs, universe polymorphism, and adaptive PCP public API -/
 
--- `encPCPVerdictInput` encodes the named structure as a right-nested product of its fields.
+-- Encoded words unchanged: `encPCPVerdictInput` reproduces the former left-nested tuple layout.
 example {α : Type} (enc : α ↪ List Bool) (x : PCPVerdictInput α) :
     encPCPVerdictInput enc x =
-      encProd enc (encProd encBits encBits) (x.input, x.random, x.answers) :=
+      encProd (encProd enc encBits) encBits ((x.input, x.random), x.answers) :=
   rfl
 
--- `PCPVerdictInput`, `PCPVerifier`, `IsPCPVerifier`, and `AdaptivePCPVerifier` are universe
--- polymorphic in `α : Type*`.
+-- `PCPVerdictInput`, `PCPVerifier`, `IsPCPVerifier`, `AdaptivePCPVerifier`, and
+-- `IsAdaptivePCPVerifier` are universe polymorphic in `α : Type*`.
 example : ∃ (V : PCPVerifier (ULift.{1} Bool)),
     IsPCPVerifier (Function.Embedding.trans ⟨ULift.down, ULift.down_injective⟩ encBool)
-      (fun _ => 0) (fun _ => 0) V {x | x.down = true} := by
+      (fun _ => 0) (fun _ => 0) V {x | x.down = true} ∧
+    IsAdaptivePCPVerifier (Function.Embedding.trans ⟨ULift.down, ULift.down_injective⟩ encBool)
+      (fun _ => 0) (fun _ => 0) V.toAdaptive {x | x.down = true} := by
   refine ⟨⟨fun _ => 0, fun _ => [], fun x => x.input.down⟩, ?_⟩
-  refine ⟨fun _ => le_rfl, fun _ _ _ => le_rfl, fun a ha => ⟨[], fun _ _ => ha⟩, ?_⟩
-  intro a ha π
-  have hf : a.down = false := Bool.eq_false_iff.mpr ha
-  rw [PCPVerifier.acceptCount_of_coins_eq_zero rfl]
-  simp [PCPVerifier.accepts, hf]
+  have h : IsPCPVerifier (Function.Embedding.trans ⟨ULift.down, ULift.down_injective⟩ encBool)
+      (fun _ => 0) (fun _ => 0) ⟨fun _ => 0, fun _ => [], fun x => x.input.down⟩
+      {x | x.down = true} := by
+    refine ⟨fun _ => le_rfl, fun _ _ _ => le_rfl, fun a ha => ⟨[], fun _ _ => ha⟩, ?_⟩
+    intro a ha π
+    have hf : a.down = false := Bool.eq_false_iff.mpr ha
+    rw [PCPVerifier.acceptCount_of_coins_eq_zero rfl]
+    simp [PCPVerifier.accepts, hf]
+  exact ⟨h, h.toAdaptive⟩
 
--- Genuinely adaptive 2-query verifier: reads bit `0`; if `true` it queries bit `1`, if `false` it
--- stops early; accepts when bit `0` and bit `1` are both `true` (or on `false` instances never).
-private def adaptiveBranchVerifier : AdaptivePCPVerifier Bool where
+-- Downstream client exercising the opaque `AdaptivePCPVerifier` public API (`PolyTime`,
+-- `acceptCount_eq`, `toNonAdaptive`, `toOracleComp`) on an input-reading verifier.
+private def adaptiveInputVerifier : AdaptivePCPVerifier Bool where
   coins _ := 0
   queryLimit _ := 2
   nextQuery x :=
-    match x.answers with
-    | [] => some 0
-    | [true] => some 1
-    | _ => none
+    if x.answers.length = 0 then some 0
+    else if x.answers.length = 1 && x.answers.getD 0 false then some 1
+    else none
   verdict x := x.input && x.answers.getD 0 false && x.answers.getD 1 false
 
--- Early stopping and adaptive second query match the depth-2 non-adaptive tree simulation.
 example :
-    adaptiveBranchVerifier.answers true [false, true] [] = [false] ∧
-    adaptiveBranchVerifier.answers true [true, true] [] = [true, true] ∧
-    (adaptiveBranchVerifier.toNonAdaptive 2).queries (true, []) = [0, 0, 1] ∧
-    (adaptiveBranchVerifier.toNonAdaptive 2).accepts true [false, true] [] =
-      adaptiveBranchVerifier.accepts true [false, true] [] ∧
-    (adaptiveBranchVerifier.toNonAdaptive 2).accepts true [true, true] [] =
-      adaptiveBranchVerifier.accepts true [true, true] [] := by
-  decide
-
--- Non-adaptive and adaptive PCP coincide for every constant query bound, and `Nat.log 2` coincides
--- with `fun n => Nat.log 2 n + 1` at the class level even though individual `c * Nat.log 2 n`
--- verifiers use zero coins on inputs of encoded length `≤ 1`.
-example {α : Type} (enc : α ↪ List Bool) (r : ℕ → ℕ) (q : ℕ) :
-    AdaptivePCP r (fun _ => q) enc = NonAdaptivePCP r (fun _ => q) enc ∧
-    PCP (Nat.log 2) (fun _ => q) enc = PCP (fun n => Nat.log 2 n + 1) (fun _ => q) enc :=
-  ⟨AdaptivePCP_const_eq_PCP r q, PCP_log_eq_PCP_log_add_one _⟩
+    IsOraclePPTOn encBool encBool adaptiveInputVerifier.toOracleComp ∧
+    ((adaptiveInputVerifier.toNonAdaptive 2).queries (true, [])).length = 3 ∧
+    (adaptiveInputVerifier.toNonAdaptive 2).accepts true [true, true] [] =
+      adaptiveInputVerifier.accepts true [true, true] [] ∧
+    adaptiveInputVerifier.acceptCount true [true, true] = 1 ∧
+    acceptProb (adaptiveInputVerifier.toOracleComp true)
+      (Prover.ofProof fun w => decide (w = encNat 0 ∨ w = encNat 1)) =
+        (adaptiveInputVerifier.acceptCount true [true, true] : ℝ≥0∞) / 2 ^ 0 := by
+  have hPT : adaptiveInputVerifier.PolyTime encBool := by
+    constructor <;> unfold adaptiveInputVerifier <;> polytime
+  refine ⟨hPT.isOraclePPTOn_toOracleComp, by simp, ?_, ?_, ?_⟩
+  · refine adaptiveInputVerifier.accepts_toNonAdaptive_of_length_le 2 true [true, true] [] ?_
+    rw [AdaptivePCPVerifier.answers_eq]
+    exact adaptiveInputVerifier.length_runAnswers_le true [true, true] [] 2
+  · rw [AdaptivePCPVerifier.acceptCount_eq]
+    rw [show adaptiveInputVerifier.coins true = 0 from rfl, Cslib.Complexity.acceptCount_zero]
+    simp [AdaptivePCPVerifier.accepts_eq, AdaptivePCPVerifier.answers_eq,
+      AdaptivePCPVerifier.runAnswers_succ, adaptiveInputVerifier]
+  · refine adaptiveInputVerifier.acceptProb_toOracleComp true [true, true] _ fun pos => ?_
+    simp only [encNat.injective.eq_iff]
+    rcases pos with _ | _ | pos <;> simp
 
 end CslibFrontierTests.PCPComplexity

@@ -122,8 +122,9 @@ theorem mem_PromisePCP_of_gapReduction {graph : Input → Graph C} (width : ℕ)
         (hwellFormed x hx) labels hlabels random⟩
   case sound =>
     intro x hx proof
-    rw [PCPVerifier.acceptCount_eq_complexityAcceptCount]
-    refine (acceptCount_le_half_iff _ _ _).mpr ?_
+    refine (acceptCount_le_half_iff
+      (fun p : Unit × List Bool =>
+        (reductionVerifier graph width repeats decode eval).accepts x proof p.2) () _).mpr ?_
     erw [acceptProb_repeatedEdgeVerifier]
     rw [ENNReal.toReal_pow]
     exact (pow_le_pow_left₀ ENNReal.toReal_nonneg

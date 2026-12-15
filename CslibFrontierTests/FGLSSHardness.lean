@@ -33,9 +33,7 @@ example {α : Type} {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifie
   exact hV.two_mul_indepNum_fglssGraph_le_of_not_mem hb
 
 example {α : Type} (V : PCPVerifier α) (a : α) :
-    ∃ π : List Bool, ∀ π' : List Bool,
-      acceptCount (fun x => V.accepts x.1 π' x.2) a (V.coins a) ≤
-        acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) := by
+    ∃ π : List Bool, ∀ π' : List Bool, V.acceptCount a π' ≤ V.acceptCount a π := by
   obtain ⟨π, hπ⟩ := V.exists_acceptCount_eq_indepNum_fglssGraph a
   exact ⟨π, fun π' => hπ ▸ PCPVerifier.acceptCount_le_indepNum_fglssGraph π'⟩
 
@@ -114,8 +112,8 @@ theorem isPCPVerifier_oneCoinConflict :
   sound b hb π := by
     have hb' : b = false := Bool.eq_false_iff.mpr hb
     subst hb'
-    rw [PCPVerifier.acceptCount_eq_complexityAcceptCount,
-      acceptCount_congr (W := fun x => x.2.getD 0 false == π.getD 0 false) (fun _ => rfl)]
+    unfold PCPVerifier.acceptCount
+    rw [acceptCount_congr (W := fun x => x.2.getD 0 false == π.getD 0 false) (fun _ => rfl)]
     have hcoins : oneCoinConflict.coins false = 1 := rfl
     rw [hcoins]
     cases π.getD 0 false <;> decide
@@ -171,7 +169,7 @@ example :
     zero_le_one 4
   have hs := hpcp.sound false Bool.false_ne_true π
   have hcoins : (oneCoinConflict.repeatAll 4).coins false = 4 := rfl
-  rw [PCPVerifier.acceptProb, PCPVerifier.acceptCount_eq_complexityAcceptCount, hπ, hcoins,
+  rw [PCPVerifier.acceptProb, hπ, hcoins,
     div_le_iff₀ (by positivity)] at hs
   have hs' : (((oneCoinConflict.repeatAll 4).fglssGraph false).indepNum : ℝ) ≤ 1 := by linarith
   exact_mod_cast hs'

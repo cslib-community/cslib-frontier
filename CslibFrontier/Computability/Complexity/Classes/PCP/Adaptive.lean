@@ -8,13 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.PCP
+public import CslibFrontier.Computability.Complexity.Classes.PCP.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
-# Adaptive PCP verifiers and constant-query equivalence
+# Adaptive PCP verifiers, constant-query equivalence, and proof-oracle embedding
 
 Unlike a non-adaptive `Cslib.Complexity.PCPVerifier`, which determines its entire list of proof
 positions from the instance and random string alone, an **adaptive** PCP verifier
@@ -22,22 +26,61 @@ positions from the instance and random string alone, an **adaptive** PCP verifie
 the random string, and the proof bits returned by all earlier queries, and may stop querying early
 by returning `none`.
 
-Every non-adaptive verifier embeds directly as an adaptive verifier with the same randomness,
-query count, and acceptance behavior (`Cslib.Complexity.PCPVerifier.toAdaptive`), giving
-`PCP r q enc ⊆ AdaptivePCP r q enc` (`Cslib.Complexity.PCP_subset_AdaptivePCP`). Conversely, an
-adaptive verifier making at most a constant number `d` of queries can be simulated non-adaptively
-by querying all `2 ^ d - 1` nodes of its depth-`d` binary query tree upfront and tracing the
-adaptive path during the verdict (`Cslib.Complexity.AdaptivePCPVerifier.toNonAdaptive`,
-[Arora and Barak, Chapter 11, Remark 11.7][AroraBarak09]). Consequently, adaptive and non-adaptive
-`PCP` coincide for every constant query bound `q`:
-`AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc`
-(`Cslib.Complexity.AdaptivePCP_const_eq_PCP`).
+## Relationship to `Cslib.Complexity.PCPPoly`
 
-For super-constant query bounds, adaptive and non-adaptive verifiers differ in effective proof
-length (`(2 ^ q - 1) * 2 ^ r` vs `2 ^ r * q`, see
-`CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`) and in the
-polynomial-query oracle model (`Cslib.Complexity.PCPPoly` in
-`CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean`).
+The library already provides an adaptive proof-oracle model in
+`CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean` (`Cslib.Complexity.PCPPoly`,
+`Cslib.Complexity.Prover.ofProof`) and `ProofLocations.lean`, where a verifier is a
+`FunctionOracleComp Unit Bool` that may interleave private coin tosses with arbitrary `List Bool`
+oracle queries against an unrestricted oracle `π : List Bool → Bool`.
+
+`AdaptivePCPVerifier` mirrors `PCPVerifier`
+(`CslibFrontier/Computability/Complexity/Classes/PCP.lean`) directly: coins are sampled
+upfront (`coins : α → ℕ`), proofs are finite `List Bool` strings addressed by binary `ℕ`, queries
+and verdicts take `PCPVerdictInput α`, and efficiency is stated with deterministic
+`ComputableInPolyTime` certificates. Keeping those exact conventions lets non-adaptive embedding
+(`PCPVerifier.toAdaptive`) and the constant-depth non-adaptive query-tree simulation
+(`AdaptivePCPVerifier.toNonAdaptive`) work directly on `PCPVerifier` without translating
+deterministic query lists through `ProbOracleComp` and `IsOraclePPTOn`.
+
+The two adaptive models are connected explicitly by `AdaptivePCPVerifier.toOracleComp`, which
+samples `V.coins a` uniform coins upfront, runs `V.queryLimit (a, ρ)` adaptive oracle queries with
+`encNat`-encoded addresses, and outputs `V.verdict`. Every polynomial-time `AdaptivePCPVerifier`
+realizes a strict oracle-PPT verifier (`AdaptivePCPVerifier.PolyTime.isOraclePPTOn_toOracleComp`)
+with the exact same acceptance probability (`AdaptivePCPVerifier.acceptProb_toOracleComp`), giving
+`AdaptivePCP r q enc ⊆ PCPPoly enc` (`Cslib.Complexity.AdaptivePCP_subset_PCPPoly`). Conversely,
+`PCPPoly` allows interleaved coins and arbitrary `List Bool` queries without an upfront-coin
+decomposition, so general oracle verifiers remain in
+`CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean` and
+`CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`.
+
+## Source-to-Lean mapping
+
+In [Arora and Barak, Chapter 18, Problem §3, p. 379 (PDF p. 395), referenced p. 353
+(PDF p. 369)][AroraBarak07],
+an adaptive PCP verifier using `r` random bits and `q` adaptive queries is simulated non-adaptively
+using the same `r` random bits and at most `2 ^ q - 1` queries by querying every internal node of
+the depth-`q` binary query tree upfront (which remains polynomial-time when `q(n) = O(log n)`).
+Here:
+
+* an adaptive verifier maps to `AdaptivePCPVerifier` with bounds `IsAdaptivePCPVerifier` and class
+  `AdaptivePCP r q enc` (`c * r n` coins, `d * q n` queries);
+* every non-adaptive verifier embeds via `PCPVerifier.toAdaptive`, giving
+  `PCP r q enc ⊆ AdaptivePCP r q enc` (`Cslib.Complexity.PCP_subset_AdaptivePCP`);
+* for a constant query bound `d : ℕ`, `AdaptivePCPVerifier.toNonAdaptive d` queries all
+  `2 ^ d - 1` binary answer prefixes of length `< d` upfront and replays the adaptive path during
+  `verdict`, establishing the **constant-query step**
+  `AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc`
+  (`Cslib.Complexity.AdaptivePCP_const_eq_PCP`), where `2 ^ (d * q) - 1` is absorbed into `PCP`'s
+  multiplicative constant.
+
+The general `q(n) = O(log n)` polynomial-time simulation of [Arora and Barak, Chapter 18,
+Problem §3][AroraBarak07] remains open: handling super-constant `q(n)` requires dynamically
+enumerating `2 ^ q(n) - 1` prefixes and bounded-growth iteration inside `verdict` rather than
+constant-depth recursion on `d : ℕ`. For general `(r, q)`, effective-proof-length upper bounds
+compare `(2 ^ q - 1) * 2 ^ r` for adaptive verifiers against `2 ^ r * q` for non-adaptive verifiers
+(see `CslibFrontier/Computability/Complexity/Classes/PCP/ProofLocations.lean`,
+[Goldreich, draft of April 2007, Exercise 9.15][Goldreich2007DraftR5]).
 
 ## Main definitions
 
@@ -47,32 +90,35 @@ polynomial-query oracle model (`Cslib.Complexity.PCPPoly` in
 * `Cslib.Complexity.IsAdaptivePCPVerifier`, `Cslib.Complexity.AdaptivePCP`.
 * `Cslib.Complexity.PCPVerifier.toAdaptive`: embedding a non-adaptive verifier into the adaptive
   model.
-* `Cslib.Complexity.AdaptivePCPVerifier.queryTreePrefixes`,
-  `Cslib.Complexity.AdaptivePCPVerifier.traceAnswers`,
-  `Cslib.Complexity.AdaptivePCPVerifier.toNonAdaptive`: depth-`d` non-adaptive tree simulation of
+* `Cslib.Complexity.AdaptivePCPVerifier.toNonAdaptive`: depth-`d` non-adaptive tree simulation of
   an adaptive verifier.
+* `Cslib.Complexity.AdaptivePCPVerifier.toOracleComp`: embedding an adaptive verifier into the
+  `FunctionOracleComp Unit Bool` proof-oracle model of
+  `CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean`.
 
 ## Main results
 
 * `Cslib.Complexity.PCP_subset_AdaptivePCP`: `PCP r q enc ⊆ AdaptivePCP r q enc` for all `r, q`.
-* `Cslib.Complexity.AdaptivePCP_const_subset_PCP`:
-  `AdaptivePCP r (fun _ => q) enc ⊆ PCP r (fun _ => q) enc` for every constant `q`.
-* `Cslib.Complexity.AdaptivePCP_const_eq_PCP`:
+* `Cslib.Complexity.AdaptivePCP_const_eq_PCP`: constant-query step
   `AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc` for every constant `q`.
+* `Cslib.Complexity.AdaptivePCPVerifier.acceptProb_toOracleComp`,
+  `Cslib.Complexity.AdaptivePCPVerifier.PolyTime.isOraclePPTOn_toOracleComp`,
+  `Cslib.Complexity.AdaptivePCP_subset_PCPPoly`: exact bridge from `AdaptivePCP` into `PCPPoly`.
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Chapter 11,
-  Remark 11.7][AroraBarak09]
-* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*,
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach* (2007 draft),
+  Chapter 18, Problem §3, p. 379 (PDF p. 395), referenced p. 353 (PDF p. 369)][AroraBarak07]
+* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of April 2007,
   Exercise 9.15][Goldreich2007DraftR5]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
-open Turing.MultiTapeTM
+open Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal
 
 /-- An adaptive verifier of probabilistically checkable proofs for instances of type `α`: each
 proof position queried may depend on the instance, the random string, and the proof bits read by
@@ -112,7 +158,7 @@ def runAnswers (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) : ℕ �
 /-- Zero query steps return no proof bits. -/
 @[simp, scoped grind =]
 theorem runAnswers_zero (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) :
-    V.runAnswers a π ρ 0 = [] := rfl
+    V.runAnswers a π ρ 0 = [] := by rfl
 
 /-- Unfolding one step of `runAnswers`. -/
 theorem runAnswers_succ (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) (k : ℕ) :
@@ -123,7 +169,7 @@ theorem runAnswers_succ (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool
         | none => prev
         | some pos => prev ++ [π.getD pos false]
       else
-        prev := rfl
+        prev := by rfl
 
 /-- Executing `k` adaptive steps reads at most `k` proof bits. -/
 theorem length_runAnswers_le (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) (k : ℕ) :
@@ -139,8 +185,7 @@ theorem length_runAnswers_le (V : AdaptivePCPVerifier α) (a : α) (π ρ : List
 
 scoped grind_pattern length_runAnswers_le => (V.runAnswers a π ρ k).length
 
-/-- The number of proof bits read is monotone in the step count. -/
-theorem length_runAnswers_mono (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool)
+private theorem length_runAnswers_mono (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool)
     {k m : ℕ} (h : k ≤ m) :
     (V.runAnswers a π ρ k).length ≤ (V.runAnswers a π ρ m).length := by
   induction h with
@@ -153,9 +198,7 @@ theorem length_runAnswers_mono (V : AdaptivePCPVerifier α) (a : α) (π ρ : Li
     · cases V.nextQuery ⟨a, ρ, V.runAnswers a π ρ m⟩ <;> simp
     · exact le_rfl
 
-/-- Once an adaptive verifier has stopped early (fewer than `k` bits read after `k` steps),
-additional steps do not change the collected answers. -/
-theorem runAnswers_eq_of_length_lt (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool)
+private theorem runAnswers_eq_of_length_lt (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool)
     {k m : ℕ} (hlt : (V.runAnswers a π ρ k).length < k) (hkm : k ≤ m) :
     V.runAnswers a π ρ m = V.runAnswers a π ρ k := by
   induction m, hkm using Nat.le_induction with
@@ -165,17 +208,13 @@ theorem runAnswers_eq_of_length_lt (V : AdaptivePCPVerifier α) (a : α) (π ρ 
     have hne : (V.runAnswers a π ρ k).length ≠ m := by omega
     simp [hne]
 
-/-- If an adaptive run of `m` steps makes at most `d` queries, then truncating the step limit to
-`min d m` produces the exact same answer list. -/
-theorem runAnswers_eq_of_length_le (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool)
+private theorem runAnswers_eq_of_length_le (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool)
     {d m : ℕ} (hle : (V.runAnswers a π ρ m).length ≤ d) :
     V.runAnswers a π ρ m = V.runAnswers a π ρ (min d m) := by
   by_cases hdm : m ≤ d
   · rw [Nat.min_eq_right hdm]
   · rw [Nat.min_eq_left (Nat.le_of_not_ge hdm)]
-    have hlt_or_eq : (V.runAnswers a π ρ d).length < d ∨ (V.runAnswers a π ρ d).length = d :=
-      Nat.lt_or_eq_of_le (V.length_runAnswers_le a π ρ d)
-    rcases hlt_or_eq with hlt | heq
+    rcases Nat.lt_or_eq_of_le (V.length_runAnswers_le a π ρ d) with hlt | heq
     · exact V.runAnswers_eq_of_length_lt a π ρ hlt (Nat.le_of_not_ge hdm)
     · cases hq : V.nextQuery ⟨a, ρ, V.runAnswers a π ρ d⟩ with
       | none =>
@@ -197,18 +236,32 @@ theorem runAnswers_eq_of_length_le (V : AdaptivePCPVerifier α) (a : α) (π ρ 
 def answers (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) : List Bool :=
   V.runAnswers a π ρ (V.queryLimit (a, ρ))
 
+/-- Unfolding `AdaptivePCPVerifier.answers` to `runAnswers` at `V.queryLimit`. -/
+theorem answers_eq (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) :
+    V.answers a π ρ = V.runAnswers a π ρ (V.queryLimit (a, ρ)) := by rfl
+
 /-- The verdict of `V` on instance `a`, proof `π`, and random string `ρ`. -/
 def accepts (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) : Bool :=
   V.verdict ⟨a, ρ, V.answers a π ρ⟩
 
+/-- Unfolding `AdaptivePCPVerifier.accepts` to `V.verdict` on `V.answers`. -/
+theorem accepts_eq (V : AdaptivePCPVerifier α) (a : α) (π ρ : List Bool) :
+    V.accepts a π ρ = V.verdict ⟨a, ρ, V.answers a π ρ⟩ := by rfl
+
 /-- The number of random strings of length `V.coins a` on which `V` accepts `(a, π)`. -/
 def acceptCount (V : AdaptivePCPVerifier α) (a : α) (π : List Bool) : ℕ :=
-  (Finset.univ.filter fun ρ : Fin (V.coins a) → Bool => V.accepts a π (List.ofFn ρ) = true).card
+  Cslib.Complexity.acceptCount (fun p : Unit × List Bool => V.accepts a π p.2) () (V.coins a)
+
+/-- Unfolding `AdaptivePCPVerifier.acceptCount` to `Cslib.Complexity.acceptCount`. -/
+theorem acceptCount_eq (V : AdaptivePCPVerifier α) (a : α) (π : List Bool) :
+    V.acceptCount a π =
+      Cslib.Complexity.acceptCount (fun p : Unit × List Bool => V.accepts a π p.2) ()
+        (V.coins a) := by rfl
 
 /-- At most all `2 ^ V.coins a` random strings are accepted. -/
 theorem acceptCount_le_two_pow (V : AdaptivePCPVerifier α) (a : α) (π : List Bool) :
     V.acceptCount a π ≤ 2 ^ V.coins a :=
-  (Finset.card_filter_le _ _).trans (by simp)
+  Cslib.Complexity.acceptCount_le_two_pow
 
 scoped grind_pattern acceptCount_le_two_pow => V.acceptCount a π
 
@@ -328,44 +381,45 @@ def toAdaptive (V : PCPVerifier α) : AdaptivePCPVerifier α where
 
 /-- `V.toAdaptive` uses the same coin count as `V`. -/
 @[simp, scoped grind =]
-theorem coins_toAdaptive (V : PCPVerifier α) (a : α) : V.toAdaptive.coins a = V.coins a := rfl
+theorem coins_toAdaptive (V : PCPVerifier α) (a : α) : V.toAdaptive.coins a = V.coins a := by rfl
 
 /-- `V.toAdaptive` executes `(V.queries p).length` query steps. -/
 @[simp, scoped grind =]
 theorem queryLimit_toAdaptive (V : PCPVerifier α) (p : α × List Bool) :
-    V.toAdaptive.queryLimit p = (V.queries p).length := rfl
+    V.toAdaptive.queryLimit p = (V.queries p).length := by rfl
 
 /-- `V.toAdaptive` asks for the next entry of `V.queries`. -/
 @[simp, scoped grind =]
 theorem nextQuery_toAdaptive (V : PCPVerifier α) (x : PCPVerdictInput α) :
-    V.toAdaptive.nextQuery x = (V.queries (x.input, x.random))[x.answers.length]? := rfl
+    V.toAdaptive.nextQuery x = (V.queries (x.input, x.random))[x.answers.length]? := by rfl
 
 /-- `V.toAdaptive` applies the same verdict function as `V`. -/
 @[simp, scoped grind =]
 theorem verdict_toAdaptive (V : PCPVerifier α) (x : PCPVerdictInput α) :
-    V.toAdaptive.verdict x = V.verdict x := rfl
+    V.toAdaptive.verdict x = V.verdict x := by rfl
 
-/-- After `k ≤ (V.queries (a, ρ)).length` steps, `V.toAdaptive` has read the answers to the first
-`k` positions of `V.queries (a, ρ)`. -/
-theorem runAnswers_toAdaptive (V : PCPVerifier α) (a : α) (π ρ : List Bool) {k : ℕ}
-    (hk : k ≤ (V.queries (a, ρ)).length) :
+private theorem runAnswers_toAdaptive (V : PCPVerifier α) (a : α) (π ρ : List Bool) (k : ℕ) :
     V.toAdaptive.runAnswers a π ρ k = answers π ((V.queries (a, ρ)).take k) := by
   induction k with
   | zero => simp
   | succ k ih =>
-    have hk' : k < (V.queries (a, ρ)).length := Nat.lt_of_succ_le hk
-    rw [AdaptivePCPVerifier.runAnswers_succ, ih (Nat.le_of_lt hk')]
-    have hlen : (answers π ((V.queries (a, ρ)).take k)).length = k := by
-      simp [Nat.le_of_lt hk']
-    simp only [hlen, ↓reduceIte, nextQuery_toAdaptive, List.getElem?_eq_getElem hk']
-    rw [List.take_succ_eq_append_getElem hk', answers_append, answers_cons, answers_nil]
+    rw [AdaptivePCPVerifier.runAnswers_succ, ih]
+    by_cases hk : k < (V.queries (a, ρ)).length
+    · have hlen : (answers π ((V.queries (a, ρ)).take k)).length = k := by simp [Nat.le_of_lt hk]
+      simp only [hlen, ↓reduceIte, nextQuery_toAdaptive, List.getElem?_eq_getElem hk]
+      rw [List.take_succ_eq_append_getElem hk, answers_append, answers_cons, answers_nil]
+    · have hle : (V.queries (a, ρ)).length ≤ k := Nat.le_of_not_lt hk
+      rw [List.take_of_length_le hle, List.take_of_length_le (hle.trans (Nat.le_succ k))]
+      dsimp only
+      split_ifs with hlen
+      · simp [nextQuery_toAdaptive]
+      · rfl
 
 /-- `V.toAdaptive` reads the exact same answer list as `V`. -/
 @[simp, scoped grind =]
 theorem answers_toAdaptive (V : PCPVerifier α) (a : α) (π ρ : List Bool) :
     V.toAdaptive.answers a π ρ = answers π (V.queries (a, ρ)) := by
-  rw [AdaptivePCPVerifier.answers, queryLimit_toAdaptive, V.runAnswers_toAdaptive a π ρ le_rfl,
-    List.take_length]
+  rw [AdaptivePCPVerifier.answers, queryLimit_toAdaptive, V.runAnswers_toAdaptive, List.take_length]
 
 /-- `V.toAdaptive` accepts the exact same `(a, π, ρ)` triples as `V`. -/
 @[simp, scoped grind =]
@@ -377,31 +431,18 @@ theorem accepts_toAdaptive (V : PCPVerifier α) (a : α) (π ρ : List Bool) :
 @[simp, scoped grind =]
 theorem acceptCount_toAdaptive (V : PCPVerifier α) (a : α) (π : List Bool) :
     V.toAdaptive.acceptCount a π = V.acceptCount a π := by
-  unfold AdaptivePCPVerifier.acceptCount PCPVerifier.acceptCount
-  change (Finset.univ.filter fun ρ : Fin (V.coins a) → Bool =>
-      V.toAdaptive.accepts a π (List.ofFn ρ) = true).card = _
-  congr 1
-  ext ρ
-  simp
+  rw [AdaptivePCPVerifier.acceptCount_eq]
+  unfold PCPVerifier.acceptCount
+  exact Cslib.Complexity.acceptCount_congr (fun _ => V.accepts_toAdaptive a π _) _
 
 end ToAdaptive
 
 /-- Embedding a polynomial-time non-adaptive verifier yields a polynomial-time adaptive verifier. -/
 theorem PolyTime.toAdaptive {α : Type} {enc : α ↪ List Bool} {V : PCPVerifier α}
-    (hV : V.PolyTime enc) : V.toAdaptive.PolyTime enc where
-  coins := hV.coins
-  queryLimit := (ComputableInPolyTime.length_list encNat).comp hV.queries
-  nextQuery := by
-    have hq : ComputableInPolyTime
-        (fun x : PCPVerdictInput α => V.queries (x.input, x.random))
-        (encPCPVerdictInput enc) (encList encNat) :=
-      hV.queries.comp ((encPCPVerdictInput_input_polyTime enc .id').prod
-        (encPCPVerdictInput_random_polyTime enc .id'))
-    have hlen : ComputableInPolyTime (fun x : PCPVerdictInput α => x.answers.length)
-        (encPCPVerdictInput enc) encUnary :=
-      (ComputableInPolyTime.length_bits).comp (encPCPVerdictInput_answers_polyTime enc .id')
-    exact ComputableInPolyTime.getElem? hq hlen
-  verdict := hV.verdict
+    (hV : V.PolyTime enc) : V.toAdaptive.PolyTime enc := by
+  have _ := hV.queries
+  exact ⟨hV.coins, by polytime [PCPVerifier.toAdaptive], by polytime [PCPVerifier.toAdaptive],
+    hV.verdict⟩
 
 end PCPVerifier
 
@@ -424,14 +465,10 @@ theorem PCP_subset_AdaptivePCP {α : Type} {enc : α ↪ List Bool} (r q : ℕ �
 
 namespace AdaptivePCPVerifier
 
-/-- All binary answer prefixes of length strictly less than `d`, ordered by length. These index the
-`2 ^ d - 1` internal nodes of the depth-`d` binary adaptive query tree. -/
-def queryTreePrefixes (d : ℕ) : List (List Bool) :=
+private def queryTreePrefixes (d : ℕ) : List (List Bool) :=
   (List.range d).flatMap BitString.enumList
 
-/-- There are `2 ^ d - 1` binary prefixes of length `< d`. -/
-@[simp, scoped grind =]
-theorem length_queryTreePrefixes (d : ℕ) : (queryTreePrefixes d).length = 2 ^ d - 1 := by
+private theorem length_queryTreePrefixes (d : ℕ) : (queryTreePrefixes d).length = 2 ^ d - 1 := by
   induction d with
   | zero => rfl
   | succ d ih =>
@@ -441,10 +478,7 @@ theorem length_queryTreePrefixes (d : ℕ) : (queryTreePrefixes d).length = 2 ^ 
     rw [ih, pow_succ]
     omega
 
-/-- A bitstring belongs to `queryTreePrefixes d` if and only if its length is strictly less than
-`d`. -/
-@[simp, scoped grind =]
-theorem mem_queryTreePrefixes {d : ℕ} {u : List Bool} :
+private theorem mem_queryTreePrefixes {d : ℕ} {u : List Bool} :
     u ∈ queryTreePrefixes d ↔ u.length < d := by
   simp [queryTreePrefixes, BitString.mem_enumList]
 
@@ -452,9 +486,7 @@ section ToNonAdaptive
 
 variable {α : Type*}
 
-/-- Replay up to `k` adaptive steps of `V` using a precomputed answer table `ans` indexed by
-`queryTreePrefixes d`. -/
-def traceAnswers (V : AdaptivePCPVerifier α) (d : ℕ) (a : α) (ρ ans : List Bool) :
+private def traceAnswers (V : AdaptivePCPVerifier α) (d : ℕ) (a : α) (ρ ans : List Bool) :
     ℕ → List Bool
   | 0 => []
   | k + 1 =>
@@ -475,17 +507,15 @@ def toNonAdaptive (V : AdaptivePCPVerifier α) (d : ℕ) : PCPVerifier α where
 /-- The non-adaptive tree simulation preserves the coin count. -/
 @[simp, scoped grind =]
 theorem coins_toNonAdaptive (V : AdaptivePCPVerifier α) (d : ℕ) (a : α) :
-    (V.toNonAdaptive d).coins a = V.coins a := rfl
+    (V.toNonAdaptive d).coins a = V.coins a := by rfl
 
 /-- The depth-`d` non-adaptive tree simulation always issues `2 ^ d - 1` queries. -/
 @[simp, scoped grind =]
 theorem length_queries_toNonAdaptive (V : AdaptivePCPVerifier α) (d : ℕ) (p : α × List Bool) :
     ((V.toNonAdaptive d).queries p).length = 2 ^ d - 1 := by
-  simp [toNonAdaptive]
+  simp [toNonAdaptive, length_queryTreePrefixes]
 
-/-- For every `k ≤ d`, tracing `k` steps on the tree answers of `V.toNonAdaptive d` recovers
-`V.runAnswers a π ρ (min k (V.queryLimit (a, ρ)))`. -/
-theorem traceAnswers_answers_toNonAdaptive (V : AdaptivePCPVerifier α) (d : ℕ) (a : α)
+private theorem traceAnswers_answers_toNonAdaptive (V : AdaptivePCPVerifier α) (d : ℕ) (a : α)
     (π ρ : List Bool) {k : ℕ} (hk : k ≤ d) :
     V.traceAnswers d a ρ (PCPVerifier.answers π ((V.toNonAdaptive d).queries (a, ρ))) k =
       V.runAnswers a π ρ (min k (V.queryLimit (a, ρ))) := by
@@ -499,15 +529,12 @@ theorem traceAnswers_answers_toNonAdaptive (V : AdaptivePCPVerifier α) (d : ℕ
       have hminS : min (k + 1) (V.queryLimit (a, ρ)) = k + 1 := Nat.min_eq_left hlim
       rw [hmink, hminS, runAnswers_succ]
       by_cases hlen : (V.runAnswers a π ρ k).length = k
-      · have hmem : V.runAnswers a π ρ k ∈ queryTreePrefixes d :=
-          mem_queryTreePrefixes.mpr (by omega)
-        have hidx_lt : (queryTreePrefixes d).idxOf (V.runAnswers a π ρ k) <
-            (queryTreePrefixes d).length := List.idxOf_lt_length_iff.mpr hmem
-        have hget : (queryTreePrefixes d)[(queryTreePrefixes d).idxOf (V.runAnswers a π ρ k)] =
-            V.runAnswers a π ρ k := List.getElem_idxOf hidx_lt
+      · have hidx_lt : (queryTreePrefixes d).idxOf (V.runAnswers a π ρ k) <
+            (queryTreePrefixes d).length :=
+          List.idxOf_lt_length_iff.mpr (mem_queryTreePrefixes.mpr (by omega))
+        have hget := List.getElem_idxOf hidx_lt
         cases hq : V.nextQuery ⟨a, ρ, V.runAnswers a π ρ k⟩ with
-        | none =>
-          simp [hlen, hlim, hq]
+        | none => simp [hlen, hlim, hq]
         | some pos =>
           have hq_len : (queryTreePrefixes d).idxOf (V.runAnswers a π ρ k) <
               ((V.toNonAdaptive d).queries (a, ρ)).length := by
@@ -549,51 +576,12 @@ private theorem polyTime_traceAnswers {enc : α ↪ List Bool} {V : AdaptivePCPV
     ComputableInPolyTime
       (fun x : PCPVerdictInput α => V.traceAnswers d x.input x.random x.answers k)
       (encPCPVerdictInput enc) encBits := by
+  have _ := hV.queryLimit
+  have _ := hV.nextQuery
   induction k with
-  | zero =>
-    exact ComputableInPolyTime.const []
+  | zero => exact ComputableInPolyTime.const []
   | succ k ih =>
-    have hprev_len : ComputableInPolyTime
-        (fun x : PCPVerdictInput α => (V.traceAnswers d x.input x.random x.answers k).length)
-        (encPCPVerdictInput enc) encUnary :=
-      ComputableInPolyTime.length_bits.comp ih
-    have heq_k : ComputableInPolyTime
-        (fun x : PCPVerdictInput α =>
-          decide ((V.traceAnswers d x.input x.random x.answers k).length = k))
-        (encPCPVerdictInput enc) encBool := by
-      have _ := hprev_len
-      polytime
-    have hlim : ComputableInPolyTime
-        (fun x : PCPVerdictInput α => V.queryLimit (x.input, x.random))
-        (encPCPVerdictInput enc) encUnary :=
-      hV.queryLimit.comp ((encPCPVerdictInput_input_polyTime enc .id').prod
-        (encPCPVerdictInput_random_polyTime enc .id'))
-    have hlt_lim : ComputableInPolyTime
-        (fun x : PCPVerdictInput α => decide (k < V.queryLimit (x.input, x.random)))
-        (encPCPVerdictInput enc) encBool := by
-      have _ := hlim
-      polytime
-    have hnext : ComputableInPolyTime
-        (fun x : PCPVerdictInput α =>
-          V.nextQuery ⟨x.input, x.random, V.traceAnswers d x.input x.random x.answers k⟩)
-        (encPCPVerdictInput enc) (encSilentOption encNat) :=
-      hV.nextQuery.comp (encPCPVerdictInput_mk_polyTime enc
-        (encPCPVerdictInput_input_polyTime enc .id')
-        (encPCPVerdictInput_random_polyTime enc .id')
-        ih)
-    have hsome : ComputableInPolyTime
-        (fun x : PCPVerdictInput α =>
-          (V.nextQuery ⟨x.input, x.random, V.traceAnswers d x.input x.random x.answers k⟩).isSome)
-        (encPCPVerdictInput enc) encBool :=
-      ComputableInPolyTime.optionIsSome hnext
-    have hcond : ComputableInPolyTime
-        (fun x : PCPVerdictInput α =>
-          decide ((V.traceAnswers d x.input x.random x.answers k).length = k) &&
-          decide (k < V.queryLimit (x.input, x.random)) &&
-          (V.nextQuery ⟨x.input, x.random, V.traceAnswers d x.input x.random x.answers k⟩).isSome)
-        (encPCPVerdictInput enc) encBool :=
-      (heq_k.bool_and' hlt_lim).bool_and' hsome
-    have hidx : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun x : PCPVerdictInput α =>
           (queryTreePrefixes d).idxOf (V.traceAnswers d x.input x.random x.answers k))
         (encPCPVerdictInput enc) encUnary :=
@@ -604,46 +592,17 @@ private theorem polyTime_traceAnswers {enc : α ↪ List Bool} {V : AdaptivePCPV
         congr 1
         funext y
         simp
-    have hbit : ComputableInPolyTime
-        (fun x : PCPVerdictInput α =>
-          x.answers.getD
-            ((queryTreePrefixes d).idxOf (V.traceAnswers d x.input x.random x.answers k)) false)
-        (encPCPVerdictInput enc) encBool :=
-      ComputableInPolyTime.bitsGetDWithInput (encPCPVerdictInput_answers_polyTime enc .id') hidx
-        false
-    have hthen : ComputableInPolyTime
-        (fun x : PCPVerdictInput α =>
-          V.traceAnswers d x.input x.random x.answers k ++
-            [x.answers.getD
-              ((queryTreePrefixes d).idxOf (V.traceAnswers d x.input x.random x.answers k)) false])
-        (encPCPVerdictInput enc) encBits :=
-      ComputableInPolyTime.bitsAppend ih
-        (ComputableInPolyTime.bitsCons hbit (ComputableInPolyTime.const []))
-    exact (hcond.ite hthen ih).of_enc_eq fun x => by simp only [traceAnswers]
+    polytime [traceAnswers]
 
 /-- For any fixed constant query depth `d`, the non-adaptive tree simulation `V.toNonAdaptive d`
 preserves polynomial-time computability. -/
 theorem PolyTime.toNonAdaptive {enc : α ↪ List Bool} {V : AdaptivePCPVerifier α}
-    (hV : V.PolyTime enc) (d : ℕ) : (V.toNonAdaptive d).PolyTime enc where
-  coins := hV.coins
-  queries := by
-    have hq : ComputableInPolyTime
-        (fun q : (α × List Bool) × List Bool => V.nextQuery ⟨q.1.1, q.1.2, q.2⟩)
-        (encProd (encProd enc encBits) encBits) (encSilentOption encNat) :=
-      hV.nextQuery.comp (encPCPVerdictInput_mk_polyTime enc
-        (ComputableInPolyTime.fst' (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _))
-    have hnode : ComputableInPolyTime
-        (fun q : (α × List Bool) × List Bool => (V.nextQuery ⟨q.1.1, q.1.2, q.2⟩).getD 0)
-        (encProd (encProd enc encBits) encBits) encNat :=
-      (ComputableInPolyTime.optionGetD encNat).comp (hq.prod (ComputableInPolyTime.const 0))
-    exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.const (queryTreePrefixes d)) hnode
-  verdict :=
-    hV.verdict.comp (encPCPVerdictInput_mk_polyTime enc
-      (encPCPVerdictInput_input_polyTime enc .id')
-      (encPCPVerdictInput_random_polyTime enc .id')
-      (polyTime_traceAnswers hV d d))
+    (hV : V.PolyTime enc) (d : ℕ) : (V.toNonAdaptive d).PolyTime enc := by
+  have _ := hV.nextQuery
+  have _ := hV.verdict
+  have _ := polyTime_traceAnswers hV d d
+  exact ⟨hV.coins, by polytime [AdaptivePCPVerifier.toNonAdaptive],
+    by polytime [AdaptivePCPVerifier.toNonAdaptive]⟩
 
 end ToNonAdaptivePolyTime
 
@@ -664,22 +623,23 @@ theorem IsAdaptivePCPVerifier.toNonAdaptive {α : Type*} {enc : α ↪ List Bool
     exact hπ ρ hρ
   sound a ha π := by
     have hcnt : (V.toNonAdaptive d).acceptCount a π = V.acceptCount a π := by
-      unfold PCPVerifier.acceptCount AdaptivePCPVerifier.acceptCount
-      change (Finset.univ.filter fun ρ : Fin (V.coins a) → Bool =>
-          (V.toNonAdaptive d).accepts a π (List.ofFn ρ) = true).card = _
-      congr 1
-      ext ρ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [V.accepts_toNonAdaptive_of_length_le d a π (List.ofFn ρ)
-        (h.length_answers_le a π (List.ofFn ρ) List.length_ofFn)]
+      unfold PCPVerifier.acceptCount AdaptivePCPVerifier.acceptCount Cslib.Complexity.acceptCount
+      rw [AdaptivePCPVerifier.coins_toNonAdaptive]
+      exact congrArg Finset.card (Finset.filter_congr fun ρ _ => by
+        dsimp only
+        rw [V.accepts_toNonAdaptive_of_length_le d a π (List.ofFn ρ)
+          (h.length_answers_le a π (List.ofFn ρ) List.length_ofFn)])
     rw [hcnt, AdaptivePCPVerifier.coins_toNonAdaptive]
     exact h.sound a ha π
 
-/-- Any adaptive PCP with a constant query bound `q` can be simulated non-adaptively with the same
-randomness bound and constant query bound `q` (absorbing `2 ^ (d * q) - 1` into the multiplicative
-constant). -/
-theorem AdaptivePCP_const_subset_PCP {α : Type} {enc : α ↪ List Bool} (r : ℕ → ℕ) (q : ℕ) :
-    AdaptivePCP r (fun _ => q) enc ⊆ PCP r (fun _ => q) enc := by
+/-- Constant-query step toward the adaptive-to-non-adaptive simulation of
+[Arora and Barak, Chapter 18, Problem §3, p. 379 (PDF p. 395)][AroraBarak07]: for every randomness
+bound `r` and every constant query bound `q`,
+`AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc`, absorbing `2 ^ (d * q) - 1` into `PCP`'s
+multiplicative query constant. The general `q(n) = O(log n)` simulation remains open. -/
+theorem AdaptivePCP_const_eq_PCP {α : Type} {enc : α ↪ List Bool} (r : ℕ → ℕ) (q : ℕ) :
+    AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc := by
+  refine Set.Subset.antisymm ?_ (PCP_subset_AdaptivePCP r (fun _ => q))
   rintro A ⟨V, c, d, hV, hpcp⟩
   refine ⟨V.toNonAdaptive (d * q), c, 2 ^ (d * q) - 1, hV.toNonAdaptive (d * q), ?_⟩
   refine hpcp.toNonAdaptive.mono_queries fun _ => ?_
@@ -687,10 +647,286 @@ theorem AdaptivePCP_const_subset_PCP {α : Type} {enc : α ↪ List Bool} (r : �
   | zero => simp
   | succ q => exact Nat.le_mul_of_pos_right _ (Nat.succ_pos q)
 
-/-- **Arora and Barak, Chapter 11, Remark 11.7:** for every randomness bound `r` and every constant
-query bound `q`, adaptive and non-adaptive `PCP` coincide. -/
-theorem AdaptivePCP_const_eq_PCP {α : Type} {enc : α ↪ List Bool} (r : ℕ → ℕ) (q : ℕ) :
-    AdaptivePCP r (fun _ => q) enc = PCP r (fun _ => q) enc :=
-  Set.Subset.antisymm (AdaptivePCP_const_subset_PCP r q) (PCP_subset_AdaptivePCP r (fun _ => q))
+/-! ### Bridge to the `FunctionOracleComp` proof-oracle model (`PCPPoly`) -/
+
+namespace AdaptivePCPVerifier
+
+section OracleBridge
+
+variable {α : Type}
+
+private def oracleStep (V : AdaptivePCPVerifier α) (a : α) (ρ : List Bool)
+    (st : ℕ × List Bool) : FunctionOracleComp Unit (ℕ × List Bool) :=
+  if st.2.length = st.1 ∧ (V.nextQuery ⟨a, ρ, st.2⟩).isSome then
+    (fun reply => (st.1 + 1, st.2 ++ [reply.getD 0 false])) <$>
+      (List.take 1 <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+          ((), encNat ((V.nextQuery ⟨a, ρ, st.2⟩).getD 0)))
+  else
+    pure (st.1 + 1, st.2)
+
+/-- Realize an `AdaptivePCPVerifier` as a `FunctionOracleComp Unit Bool` proof-oracle verifier
+(in the model of `CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean`): sample
+`V.coins a` uniform coins upfront, execute `V.queryLimit (a, ρ)` adaptive oracle steps querying
+binary-encoded positions `encNat pos`, and return `V.verdict`. -/
+noncomputable def toOracleComp (V : AdaptivePCPVerifier α) (a : α) :
+    FunctionOracleComp Unit Bool := do
+  let ρ ← ProbOracleComp.sample (BitString.sampleList (V.coins a))
+  (fun final => V.verdict ⟨a, ρ, final.2⟩) <$>
+    OracleComp.iterate (V.queryLimit (a, ρ)) (V.oracleStep a ρ) (0, [])
+
+private def runAnswersOracle (V : AdaptivePCPVerifier α) (a : α) (π : List Bool → Bool)
+    (ρ : List Bool) : ℕ → List Bool
+  | 0 => []
+  | k + 1 =>
+    let prev := V.runAnswersOracle a π ρ k
+    if prev.length = k then
+      match V.nextQuery ⟨a, ρ, prev⟩ with
+      | none => prev
+      | some pos => prev ++ [π (encNat pos)]
+    else
+      prev
+
+private def queriedPositionsOracle (V : AdaptivePCPVerifier α) (a : α) (π : List Bool → Bool)
+    (ρ : List Bool) : ℕ → List ℕ
+  | 0 => []
+  | k + 1 =>
+    let prev := V.runAnswersOracle a π ρ k
+    let rest := V.queriedPositionsOracle a π ρ k
+    if prev.length = k then
+      match V.nextQuery ⟨a, ρ, prev⟩ with
+      | none => rest
+      | some pos => pos :: rest
+    else
+      rest
+
+private theorem runAnswers_eq_runAnswersOracle (V : AdaptivePCPVerifier α) (a : α)
+    (π_o : List Bool → Bool) (π ρ : List Bool) (k : ℕ)
+    (hagree : ∀ pos ∈ V.queriedPositionsOracle a π_o ρ k, π.getD pos false = π_o (encNat pos)) :
+    V.runAnswers a π ρ k = V.runAnswersOracle a π_o ρ k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    have hrest : ∀ pos ∈ V.queriedPositionsOracle a π_o ρ k,
+        π.getD pos false = π_o (encNat pos) := by
+      intro pos hpos
+      apply hagree
+      unfold queriedPositionsOracle
+      dsimp only
+      split_ifs
+      · cases V.nextQuery ⟨a, ρ, V.runAnswersOracle a π_o ρ k⟩ <;> simp [hpos]
+      · exact hpos
+    rw [runAnswers_succ, runAnswersOracle, ih hrest]
+    dsimp only
+    split_ifs with hlen
+    · cases hq : V.nextQuery ⟨a, ρ, V.runAnswersOracle a π_o ρ k⟩ with
+      | none => rfl
+      | some pos =>
+        have hmem : pos ∈ V.queriedPositionsOracle a π_o ρ (k + 1) := by
+          simp [queriedPositionsOracle, hlen, hq]
+        dsimp only
+        rw [hagree pos hmem]
+    · rfl
+
+private theorem run_iterate_oracleStep (V : AdaptivePCPVerifier α) (a : α)
+    (π_o : List Bool → Bool) (ρ : List Bool) (k : ℕ) :
+    (Prover.ofProof π_o).run (OracleComp.iterate k (V.oracleStep a ρ) (0, [])) () =
+      PMF.pure ((k, V.runAnswersOracle a π_o ρ k), ()) := by
+  induction k with
+  | zero => simp [runAnswersOracle, Prover.run_pure]
+  | succ k ih =>
+    rw [OracleComp.iterate_succ, Prover.run_bind, ih, PMF.pure_bind]
+    conv_rhs => rw [runAnswersOracle]
+    dsimp only [oracleStep]
+    by_cases hlen : (V.runAnswersOracle a π_o ρ k).length = k
+    · cases hq : V.nextQuery ⟨a, ρ, V.runAnswersOracle a π_o ρ k⟩ with
+      | none => simp [hlen, Prover.run_pure]
+      | some pos =>
+        simp [hlen, Prover.run_map, Prover.run_query, Prover.ofProof, StateT.run]
+    · simp [hlen, Prover.run_pure]
+
+private theorem acceptProb_toOracleComp_eq_uniform (V : AdaptivePCPVerifier α) (a : α)
+    (π_o : List Bool → Bool) :
+    acceptProb (V.toOracleComp a) (Prover.ofProof π_o) =
+      ((BitString.uniformList (V.coins a)).map fun ρ =>
+        V.verdict ⟨a, ρ, V.runAnswersOracle a π_o ρ (V.queryLimit (a, ρ))⟩) true := by
+  have hsample :
+      (Prover.ofProof (Operation := Unit) π_o).run
+          (ProbOracleComp.sample (spec := fun _ : Unit × List Bool => List Bool)
+            (BitString.sampleList (V.coins a))) () =
+        (BitString.uniformList (V.coins a)).map (·, ()) := by
+    rw [Prover.run_eq_runWith, ProbOracleComp.runWith_sample, BitString.eval_sampleList]
+  simp only [acceptProb, toOracleComp, Prover.run_bind, hsample, PMF.map_bind, PMF.bind_map,
+    Prover.run_map, run_iterate_oracleStep, PMF.pure_map, Prod.map_apply, id_eq, Function.comp_def]
+  rfl
+
+/-- Against any proof oracle `π_o` agreeing with a finite proof `π` on binary-encoded positions
+`encNat pos`, `V.toOracleComp a` has exact acceptance probability
+`(V.acceptCount a π : ℝ≥0∞) / 2 ^ V.coins a`. -/
+theorem acceptProb_toOracleComp (V : AdaptivePCPVerifier α) (a : α) (π : List Bool)
+    (π_o : List Bool → Bool) (hagree : ∀ pos, π_o (encNat pos) = π.getD pos false) :
+    acceptProb (V.toOracleComp a) (Prover.ofProof π_o) =
+      (V.acceptCount a π : ℝ≥0∞) / 2 ^ V.coins a := by
+  rw [acceptProb_toOracleComp_eq_uniform]
+  have hcongr : (fun ρ => V.verdict ⟨a, ρ, V.runAnswersOracle a π_o ρ (V.queryLimit (a, ρ))⟩) =
+      fun ρ => V.accepts a π ρ := by
+    funext ρ
+    rw [accepts_eq, answers_eq,
+      V.runAnswers_eq_runAnswersOracle a π_o π ρ _ fun pos _ => (hagree pos).symm]
+  rw [hcongr]
+  exact uniformList_acceptCount (fun p : Unit × List Bool => V.accepts a π p.2) () (V.coins a)
+
+/-- For every proof oracle `π_o` and fixed instance `a`, `V.toOracleComp a` queries only finitely
+many positions, so some finite proof `π` achieves the exact same acceptance probability. -/
+private theorem exists_finite_proof_acceptProb_toOracleComp (V : AdaptivePCPVerifier α) (a : α)
+    (π_o : List Bool → Bool) :
+    ∃ π : List Bool,
+      acceptProb (V.toOracleComp a) (Prover.ofProof π_o) =
+        (V.acceptCount a π : ℝ≥0∞) / 2 ^ V.coins a := by
+  let queried := (BitString.enumList (V.coins a)).flatMap fun ρ =>
+    V.queriedPositionsOracle a π_o ρ (V.queryLimit (a, ρ))
+  let M := queried.foldl max 0
+  let π : List Bool := (List.range (M + 1)).map fun i => π_o (encNat i)
+  refine ⟨π, ?_⟩
+  rw [acceptProb_toOracleComp_eq_uniform]
+  have hle_M : ∀ pos ∈ queried, pos ≤ M := by
+    have haux : ∀ (l : List ℕ) (acc : ℕ), acc ≤ l.foldl max acc ∧ ∀ x ∈ l, x ≤ l.foldl max acc := by
+      intro l
+      induction l with
+      | nil => intro acc; exact ⟨le_rfl, fun _ h => nomatch h⟩
+      | cons y ys ih =>
+        intro acc
+        obtain ⟨h1, h2⟩ := ih (max acc y)
+        refine ⟨(le_max_left acc y).trans h1, fun x hx => ?_⟩
+        rcases List.mem_cons.mp hx with rfl | hmem
+        · exact (le_max_right acc x).trans h1
+        · exact h2 x hmem
+    exact (haux queried 0).2
+  have hmap_eq : (BitString.uniformList (V.coins a)).map
+      (fun ρ => V.verdict ⟨a, ρ, V.runAnswersOracle a π_o ρ (V.queryLimit (a, ρ))⟩) =
+      (BitString.uniformList (V.coins a)).map (fun ρ => V.accepts a π ρ) := by
+    refine PMF.map_congr_on_support _ _ _ fun ρ hρ => ?_
+    have hρ_mem : ρ ∈ BitString.enumList (V.coins a) :=
+      BitString.mem_enumList.mpr (BitString.mem_support_uniformList_iff.mp hρ)
+    rw [accepts_eq, answers_eq, V.runAnswers_eq_runAnswersOracle a π_o π ρ _]
+    intro pos hpos
+    have hlt : pos < M + 1 :=
+      Nat.lt_succ_of_le (hle_M pos (List.mem_flatMap.mpr ⟨ρ, hρ_mem, hpos⟩))
+    simp [π, List.getD_eq_getElem?_getD, hlt]
+  rw [hmap_eq]
+  exact uniformList_acceptCount (fun p : Unit × List Bool => V.accepts a π p.2) () (V.coins a)
+
+/-- Every polynomial-time `AdaptivePCPVerifier` realizes a strict oracle-PPT verifier in the
+`FunctionOracleComp Unit Bool` model of
+`CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean`. -/
+theorem PolyTime.isOraclePPTOn_toOracleComp {enc : α ↪ List Bool} {V : AdaptivePCPVerifier α}
+    (hV : V.PolyTime enc) :
+    IsOraclePPTOn enc encBool V.toOracleComp := by
+  have _ := hV.nextQuery
+  have _ := hV.verdict
+  let E_in := encProd enc encBits
+  let E_st := encProd encUnary encBits
+  have hstep : IsOraclePPTOn (encProd E_in E_st) E_st
+      (fun pair : (α × List Bool) × (ℕ × List Bool) =>
+        V.oracleStep pair.1.1 pair.1.2 pair.2) := by
+    have hcond : ComputableInPolyTime
+        (fun q : (α × List Bool) × (ℕ × List Bool) =>
+          decide (q.2.2.length = q.2.1 ∧ (V.nextQuery ⟨q.1.1, q.1.2, q.2.2⟩).isSome))
+        (encProd E_in E_st) encBool := by
+      polytime
+    have hreq : ComputableInPolyTime
+        (fun q : (α × List Bool) × (ℕ × List Bool) =>
+          encNat ((V.nextQuery ⟨q.1.1, q.1.2, q.2.2⟩).getD 0))
+        (encProd E_in E_st) encBits :=
+      (by polytime : ComputableInPolyTime
+        (fun q : (α × List Bool) × (ℕ × List Bool) =>
+          (V.nextQuery ⟨q.1.1, q.1.2, q.2.2⟩).getD 0)
+        (encProd E_in E_st) encNat).of_enc_eq fun _ => rfl
+    have hthen : IsOraclePPTOn (encProd E_in E_st) E_st
+        (fun q : (α × List Bool) × (ℕ × List Bool) =>
+          (fun reply => (q.2.1 + 1, q.2.2 ++ [reply.getD 0 false])) <$>
+            (List.take 1 <$>
+              ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+                ((), encNat ((V.nextQuery ⟨q.1.1, q.1.2, q.2.2⟩).getD 0)))) :=
+      (IsOraclePPTOn.query_take () hreq (.const 1)).map_with (by polytime)
+    have helse : IsOraclePPTOn (encProd E_in E_st) E_st
+        (fun q : (α × List Bool) × (ℕ × List Bool) => pure (q.2.1 + 1, q.2.2)) :=
+      (by polytime : ComputableInPolyTime
+        (fun q : (α × List Bool) × (ℕ × List Bool) => (q.2.1 + 1, q.2.2))
+        (encProd E_in E_st) E_st).isOraclePPTOn (Operation := Unit)
+    exact IsOraclePPTOn.ite hcond hthen helse
+  have hloop : IsOraclePPTOn E_in E_st
+      (fun p : α × List Bool =>
+        OracleComp.iterate (V.queryLimit p) (V.oracleStep p.1 p.2) (0, [])) := by
+    refine IsOraclePPTOn.iterateWith_of_bounded_growth hV.queryLimit (by polytime) hstep
+      (.const 3) fun p st next hnext => ?_
+    unfold oracleStep at hnext
+    split_ifs at hnext with hc
+    · obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+      enc_len [E_st, encUnary_apply]
+    · have heq := OracleComp.eq_of_mem_supportWith_pure hnext
+      subst heq
+      enc_len [E_st, encUnary_apply]
+  unfold toOracleComp
+  exact hV.coins.sampleList.isOraclePPTOn.bind_with
+    (hloop.map_with (f := fun (p : α × List Bool) (final : ℕ × List Bool) =>
+      V.verdict ⟨p.1, p.2, final.2⟩) (by polytime))
+
+end OracleBridge
+
+end AdaptivePCPVerifier
+
+/-- Every language in `AdaptivePCP r q enc` lies in `PCPPoly enc` (since unary `coins` and
+`queryLimit` force polynomial randomness and polynomial query count in `|enc a|`). -/
+theorem AdaptivePCP_subset_PCPPoly {α : Type} {enc : α ↪ List Bool} (r q : ℕ → ℕ) :
+    AdaptivePCP r q enc ⊆ PCPPoly enc := by
+  classical
+  rintro A ⟨V, c, d, hV, hpcp⟩
+  refine ⟨V.toOracleComp, hV.isOraclePPTOn_toOracleComp, ?_, ?_⟩
+  · intro a ha
+    obtain ⟨π, hπ⟩ := hpcp.complete a ha
+    let π_o : List Bool → Bool :=
+      Function.extend encNat (fun pos => π.getD pos false) fun _ => false
+    refine ⟨π_o, ?_⟩
+    rw [V.acceptProb_toOracleComp a π π_o fun pos => encNat.injective.extend_apply _ _ pos]
+    have hcnt : V.acceptCount a π = 2 ^ V.coins a := by
+      unfold AdaptivePCPVerifier.acceptCount Cslib.Complexity.acceptCount
+      rw [Finset.filter_true_of_mem fun ρ _ => hπ (List.ofFn ρ) List.length_ofFn]
+      simp
+    rw [hcnt, Nat.cast_pow, Nat.cast_ofNat]
+    exact ENNReal.div_self (by positivity) (by finiteness)
+  · intro a ha π_o
+    obtain ⟨π, hπ⟩ := V.exists_finite_proof_acceptProb_toOracleComp a π_o
+    rw [hπ, ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by finiteness))]
+    calc (V.acceptCount a π : ℝ≥0∞)
+        = 1 / 2 * (2 * (V.acceptCount a π : ℝ≥0∞)) := by
+          rw [← mul_assoc, ENNReal.div_mul_cancel (by norm_num) (by norm_num), one_mul]
+      _ ≤ 1 / 2 * (2 : ℝ≥0∞) ^ V.coins a := by
+          gcongr
+          exact_mod_cast hpcp.sound a ha π
+
+/-! ### Concrete boundary check for adaptive branching and early stopping -/
+
+private def adaptiveBranchVerifier : AdaptivePCPVerifier Bool where
+  coins _ := 0
+  queryLimit _ := 2
+  nextQuery x :=
+    match x.answers with
+    | [] => some 0
+    | [true] => some 1
+    | _ => none
+  verdict x := x.input && x.answers.getD 0 false && x.answers.getD 1 false
+
+-- Early stopping (`[false, true] ↦ [false]`) and adaptive second query
+-- (`[true, true] ↦ [true, true]`) match the depth-2 non-adaptive tree simulation (`[0, 0, 1]`).
+private example :
+    adaptiveBranchVerifier.answers true [false, true] [] = [false] ∧
+    adaptiveBranchVerifier.answers true [true, true] [] = [true, true] ∧
+    (adaptiveBranchVerifier.toNonAdaptive 2).queries (true, []) = [0, 0, 1] ∧
+    (adaptiveBranchVerifier.toNonAdaptive 2).accepts true [false, true] [] =
+      adaptiveBranchVerifier.accepts true [false, true] [] ∧
+    (adaptiveBranchVerifier.toNonAdaptive 2).accepts true [true, true] [] =
+      adaptiveBranchVerifier.accepts true [true, true] [] := by
+  decide
 
 end Cslib.Complexity
