@@ -1341,18 +1341,19 @@ private theorem firstStationFanLane (F : Formula n) (name : Name F)
       name = .variable (target F (grouped F)[lane.val]).1 (target F (grouped F)[lane.val]).2 ∧
         ∀ j : Fin (grouped F).length,
           target F (grouped F)[j.val] = target F (grouped F)[lane.val] → lane ≤ j := by
-  classical
-  let isLane (k : ℕ) := ∃ h : k < (grouped F).length,
-    let key := target F ((grouped F)[k]'h)
-    name = .variable key.1 key.2
-  have found : ∃ k, isLane k := by
+  let serves (o : Occurrence F) : Bool :=
+    decide (name = .variable (target F o).1 (target F o).2)
+  have bound : (grouped F).findIdx serves < (grouped F).length := by
     obtain ⟨o, mem, tag⟩ := used
-    obtain ⟨k, bound, eq⟩ := List.mem_iff_getElem.mp mem
-    exact ⟨k, bound, eq ▸ tag⟩
-  obtain ⟨bound, tag⟩ := Nat.find_spec found
-  let lane : Fin (grouped F).length := ⟨Nat.find found, bound⟩
+    exact List.findIdx_lt_length_of_exists ⟨o, mem, decide_eq_true tag⟩
+  let lane : Fin (grouped F).length := ⟨(grouped F).findIdx serves, bound⟩
+  have tag : name = .variable (target F (grouped F)[lane.val]).1
+      (target F (grouped F)[lane.val]).2 :=
+    of_decide_eq_true (List.findIdx_getElem (p := serves) (w := bound))
   refine ⟨lane, tag, fun j same => ?_⟩
-  exact Nat.find_min' found ⟨j.isLt, by simpa only [same] using tag⟩
+  apply Nat.le_of_not_gt
+  intro earlier
+  simpa [serves, same, tag] using List.not_of_lt_findIdx (p := serves) earlier
 
 /-- Every arc from the entry vertex of a signed variable or spare station has a simple
 directed orthogonal route along its complement, first fan link, or unused-slot rail. -/
