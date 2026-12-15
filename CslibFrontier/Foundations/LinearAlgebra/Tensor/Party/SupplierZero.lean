@@ -7,15 +7,25 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierOrder
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierIsomorphism
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductPrice
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductPrice
 
 /-!
 # Adding and deleting suppliers
 
-Adding zero subspaces in extra parties leaves the exterior value unchanged. Identify the
-original ambient space with its direct sum with the zero space and use the direct-sum rule.
-Enlarging the added subspaces gives monotonicity under arbitrary additions of suppliers.
+At nonnegative rates, adding zero subspaces in extra parties leaves the exterior value unchanged.
+Identify the original ambient space with its direct sum with the zero space and use
+the direct-sum rule. Enlarging these subspaces gives monotonicity under arbitrary additions.
+
+## Main results
+
+* `supplierExteriorValue_finrank_zero` and `finiteSupplierExteriorValue_finrank_zero`
+  give zero value for a zero-dimensional target.
+* `finiteSupplierExteriorValue_map` proves invariance under a linear equivalence.
+* `finiteSupplierExteriorValue_add_zero` permits extra zero suppliers.
+* `finiteSupplierExteriorValue_mono` and `finiteSupplierExteriorValue_le_add` bound the
+  value after enlarging or appending suppliers.
 
 ## References
 
@@ -64,7 +74,7 @@ theorem finiteSupplierExteriorValue_map {H : Type*} {J : Type} [AddCommGroup H] 
   supplierExteriorValue_map e (A ∘ (Fintype.equivFin J).symm) _ r _
 
 /-- Appending any finite family of zero suppliers preserves the exterior value of a spanning
-family, with arbitrary labels on the appended suppliers. -/
+family at nonnegative rates, with arbitrary biases on the appended suppliers. -/
 theorem finiteSupplierExteriorValue_add_zero {I J : Type} [Fintype I] [DecidableEq I]
     [Fintype J] [DecidableEq J] (A : I → Submodule K E) (F : SpectralPoint K (I ⊕ J))
     {r : ℝ} (hr : 0 ≤ r) (θ : I ⊕ J → ℝ)
@@ -92,7 +102,7 @@ theorem finiteSupplierExteriorValue_add_zero {I J : Type} [Fintype I] [Decidable
     finiteSupplierExteriorValue_productSummands A B F hr θ hA hB, hZ, add_zero]
 
 /-- Enlarging each supplied subspace preserves or increases the exterior value of a spanning
-finite family. -/
+finite family at nonnegative rates. -/
 theorem finiteSupplierExteriorValue_mono {I : Type} [Fintype I] [DecidableEq I]
     (A B : I → Submodule K E) (hAB : ∀ i, A i ≤ B i) (F : SpectralPoint K I)
     {r : ℝ} (hr : 0 ≤ r) (θ : I → ℝ) (hA : ⨆ i, A i = ⊤) :
@@ -102,7 +112,7 @@ theorem finiteSupplierExteriorValue_mono {I : Type} [Fintype I] [DecidableEq I]
   exact supplierExteriorValue_mono _ _ _ (fun i => hAB (e i)) he hr _
 
 /-- Appending any finite family of suppliers preserves or increases the exterior value of a
-spanning family. -/
+spanning family at nonnegative rates. -/
 theorem finiteSupplierExteriorValue_le_add {I J : Type} [Fintype I] [DecidableEq I]
     [Fintype J] [DecidableEq J] (A : I → Submodule K E) (B : J → Submodule K E)
     (F : SpectralPoint K (I ⊕ J)) {r : ℝ} (hr : 0 ≤ r)
