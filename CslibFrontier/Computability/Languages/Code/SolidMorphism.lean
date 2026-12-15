@@ -35,7 +35,7 @@ a product of codewords is one of the factors (`IsSolid.exists_eq_take_of_flatten
   Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
