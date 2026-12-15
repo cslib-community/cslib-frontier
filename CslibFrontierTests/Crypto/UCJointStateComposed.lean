@@ -909,13 +909,6 @@ example
   have hZppt := isPPT_jucPlainForgerEnv 2 (0 : Fin 2) isOraclePPT_fixedPairForger
   obtain ⟨bP, -, hminP, hWinP⟩ := exists_polyPPTEnvSchedule hZppt hdraw minCap₁ hpoly
   obtain ⟨bR, -, hminR, hWinR⟩ := exists_polyRuntimeSchedule hZppt hdraw minCap₁ hpoly
-  have hfit : (jucSigPlainSource 2 (dyadicBrokenSig 1 1) (jucSigPlainNetPort 2)).tester
-      (dummyAdversary 2 _ _) ∅ (jucPlainForgerEnv 2 0 fixedPairForger) := by
-    refine ⟨?_, jucPlainForgerEnv_protocolCap 2 0 _ isOraclePPT_fixedPairForger⟩
-    apply Computational.ReplyCap.of_global
-    simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id] using
-      Machine.isReplyBounded_id (n := 2)
-        (WordInterface.exec (jucPartyPort 2) (jucSigPlainNetPort 2))
   have _ : ¬ ConcreteWitness
       (ConcreteProfile.ofPPTBudget (jucPartyPort 2) (jucSigPlainNetPort 2)
         (jucSigPlainSource 2 (dyadicBrokenSig 1 1) (jucSigPlainNetPort 2)) minCap₁)
@@ -923,8 +916,8 @@ example
         (jucSigTarget 2 _ _) minCap₂)
       (jucSigPlainProtocol 2 (dyadicBrokenSig 1 1)) (fsig.multiSession (Fin 2)).toProtocol
       (dummyAdversary 2 _ _) sim Φppt (fun _ _ => (1 : ℝ≥0) / 4) :=
-    not_jucSigPlain_concreteWitness_ppt_dyadic 2 0 1 1 0 minCap₁ minCap₂ _ sim Φppt
-      (fun _ _ => (1 : ℝ≥0) / 4) (bP 0) (hWinP 0) (hminP 0) hfit (by norm_num) rfl
+    not_jucSigPlain_concreteWitness_ppt_dyadic 2 0 1 1 0 minCap₁ minCap₂ sim Φppt
+      (fun _ _ => (1 : ℝ≥0) / 4) (bP 0) (hWinP 0) (hminP 0) (by norm_num)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_,
     not_jucSigPlain_emulatesOn_dyadic 2 1 1 (by decide),
     not_jucSigPlain_emulatesOn_dyadic 2 1 2 (by decide)⟩

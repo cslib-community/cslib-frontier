@@ -520,7 +520,6 @@ private theorem plainRealStep_verifyPhase {m : ℕ} (j : Fin m) (S : WordSignatu
       1 j = some (.verify pk (tagSession j msg) sig) := by
     simp [jucCleanSig, JucSide.next, JucState.onParty, JucSide.collect, SigSlots.onInput,
       SigSlots.onVerifier, SigSlots.unanswered, tagInput]
-  let js1 := ((jucCleanSig m j pk so).onParty none 1 ⟨j, .verify pk msg sig⟩).2
   rw [plainRealStep_party]; simp only [PMF.pure_bind]
   rw [plainRealStep_submitNet]
   simp only [sigPoll, hne, ↓reduceIte, Option.map, SigSlots.onInput, SigSlots.onVerifier,

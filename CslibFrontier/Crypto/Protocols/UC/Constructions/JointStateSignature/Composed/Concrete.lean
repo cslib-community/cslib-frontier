@@ -1013,23 +1013,14 @@ private theorem taggedVerifyStateInv_pres {m κ : ℕ} (S : WordSignatureScheme)
     by_cases hc0 : (0 : Fin 2) ∈ C <;> simp only [hc0, ↓reduceIte] at hmem
     · split_ifs at hmem <;> rw [PMF.mem_support_pure_iff] at hmem <;>
         cases Prod.mk.inj hmem |>.2 <;> exact hinv
-    · cases hr : reg <;> simp only [hr, Bool.false_eq_true, ↓reduceIte] at hmem
-      · have h0 := sigSlots_onInput_preserves_tv sl none 0 (sigPoll 0) hinv
+    · generalize (if reg then some keys.1 else none) = pkOpt at hmem
+      have h0 := sigSlots_onInput_preserves_tv sl pkOpt 0 (sigPoll 0) hinv
+        (fun h => absurd h (by decide))
+      split_ifs at hmem <;> rw [PMF.mem_support_pure_iff] at hmem <;> cases Prod.mk.inj hmem |>.2
+      · exact sigSlots_onInput_preserves_tv _ _ 0 .pollKey
+          (sigSlots_onInput_preserves_tv _ _ 0 .keyGen h0 (fun h => absurd h (by decide)))
           (fun h => absurd h (by decide))
-        split_ifs at hmem <;> rw [PMF.mem_support_pure_iff] at hmem <;>
-          cases Prod.mk.inj hmem |>.2
-        · exact sigSlots_onInput_preserves_tv _ _ 0 .pollKey
-            (sigSlots_onInput_preserves_tv _ _ 0 .keyGen h0 (fun h => absurd h (by decide)))
-            (fun h => absurd h (by decide))
-        · exact h0
-      · have h0 := sigSlots_onInput_preserves_tv sl (some keys.1) 0 (sigPoll 0) hinv
-          (fun h => absurd h (by decide))
-        split_ifs at hmem <;> rw [PMF.mem_support_pure_iff] at hmem <;>
-          cases Prod.mk.inj hmem |>.2
-        · exact sigSlots_onInput_preserves_tv _ _ 0 .pollKey
-            (sigSlots_onInput_preserves_tv _ _ 0 .keyGen h0 (fun h => absurd h (by decide)))
-            (fun h => absurd h (by decide))
-        · exact h0
+      · exact h0
   · dsimp only [step] at hmem; erw [jucStepC_submit] at hmem
     by_cases hc : i ∈ C <;> simp only [hc, ↓reduceIte] at hmem
     · split at hmem <;>
@@ -1303,7 +1294,6 @@ designated simulator (`ConcreteWitness` refutation), for any `b, num, κ, budget
 `jucPlainForgerEnv m j fixedPairForger` with `ε κ budget < (min (2 ^ b) num : ℝ≥0) / 2 ^ b`. -/
 theorem not_jucSigPlain_concreteWitness_ppt_dyadic (m : ℕ) [NeZero m] (j : Fin m)
     (b num κ : ℕ) (minCap₁ minCap₂ : ℕ → ℕ)
-    (S : WordSignatureScheme)
     (sim : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
       (SubSessionBackdoor (Fin m) SigBackQ) SigBackR (JucPlainRoutedQ m) JucPlainRoutedR)
     (Φ : ℕ → PPTEnvBudget → PPTEnvBudget) (ε : ℕ → PPTEnvBudget → ℝ≥0)
@@ -1311,18 +1301,16 @@ theorem not_jucSigPlain_concreteWitness_ppt_dyadic (m : ℕ) [NeZero m] (j : Fin
     (hWithin : WithinPPTEnv (jucPartyPort m) (jucSigPlainNetPort m) κ budget
       (jucPlainForgerEnv m j fixedPairForger) (fun _ => pure []))
     (hmin : minCap₁ κ ≤ budget.replyCap)
-    (hfit : (jucSigPlainSource m (dyadicBrokenSig b num) (jucSigPlainNetPort m)).tester
-      (dummyAdversary 2 _ _) ∅ (jucPlainForgerEnv m j fixedPairForger))
-    (hlt : ε κ budget < (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0))
-    (heqS : S = dyadicBrokenSig b num) :
+    (hlt : ε κ budget < (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)) :
     ¬ ConcreteWitness
         (ConcreteProfile.ofPPTBudget (jucPartyPort m) (jucSigPlainNetPort m)
-          (jucSigPlainSource m S (jucSigPlainNetPort m)) minCap₁)
+          (jucSigPlainSource m (dyadicBrokenSig b num) (jucSigPlainNetPort m)) minCap₁)
         (ConcreteProfile.ofPPTBudget (jucPartyPort m) (jucSigPlainNetPort m)
           (jucSigTarget m _ _) minCap₂)
-        (jucSigPlainProtocol m S) (fsig.multiSession (Fin m)).toProtocol
+        (jucSigPlainProtocol m (dyadicBrokenSig b num)) (fsig.multiSession (Fin m)).toProtocol
         (dummyAdversary 2 _ _) sim Φ ε := by
-  subst heqS; intro w
+  intro w
+  have hfit := (dyadic_dummy_eligible_and_fit m j b num).2
   have hle := w.bound κ budget ∅ (jucPlainForgerEnv m j fixedPairForger) (fun _ => pure [])
     ⟨hfit, hmin, hWithin⟩
   have hadv : Game.advantage
@@ -1358,10 +1346,10 @@ theorem not_jucSigPlain_concreteEmulates_ppt_dyadic (m : ℕ) [NeZero m] (j : Fi
         (jucSigPlainProtocol m (dyadicBrokenSig b num)) (fsig.multiSession (Fin m)).toProtocol
         Φ ε := by
   intro hemu
-  obtain ⟨hel, hfit⟩ := dyadic_dummy_eligible_and_fit m j b num
+  obtain ⟨hel, _⟩ := dyadic_dummy_eligible_and_fit m j b num
   obtain ⟨sim, hw⟩ := hemu (dummyAdversary 2 _ _) hel
   exact not_jucSigPlain_concreteWitness_ppt_dyadic m j b num κ minCap₁ minCap₂
-    (dyadicBrokenSig b num) sim Φ ε budget hWithin hmin hfit hlt rfl hw
+    sim Φ ε budget hWithin hmin hlt hw
 
 /-- **Parameterizable `< 1` and `= 1` computational `RuntimeBudget` separation:** no simulator
 achieves error `< (min (2 ^ b) num : ℝ≥0) / (2 ^ b : ℝ≥0)` at `(κ, budget)` against
