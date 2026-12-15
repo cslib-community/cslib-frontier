@@ -11,15 +11,12 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CorrelationRobust.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP.Family
-public import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -576,28 +573,24 @@ private theorem iknpPrepGuess_polyTime (hash : List Bool → Bool) (m : ℕ → 
   have ht : ComputableInPolyTime (fun z : Z => List.ofFn fun j => List.ofFn (z.1.inputs j))
       encZ (encList encBits) :=
     (CorrelationRobust.encInput_inputs_polyTime m (.fst _ _)).of_enc_eq fun _ => rfl
-  have hw : ComputableInPolyTime (fun z : Z => List.ofFn z.1.outputs) encZ encBits :=
-    CorrelationRobust.encInput_outputs_polyTime m (.fst _ _)
   have h0 : ComputableInPolyTime (fun z : Z => z.2.1 0) encZ (encProd encBits encBits) :=
     (ComputableInPolyTime.dpi_apply (fun i => E.input.enc i) 0).comp
       ((ComputableInPolyTime.fst _ _).comp (.snd _ _))
-  have h1 : ComputableInPolyTime (fun z : Z => z.2.1 1) encZ encBits :=
-    (ComputableInPolyTime.dpi_apply (fun i => E.input.enc i) 1).comp
-      ((ComputableInPolyTime.fst _ _).comp (.snd _ _))
   have hwords : ComputableInPolyTime prepWords encZ (encGuessInputFields E) :=
     reductionGuessWords_polyTime hash m hh
-      (CorrelationRobust.encInput_level_polyTime m (.fst _ _))
-      ht hw ((hpad (by realize_ppt) h0.fst').prod (hpad (by realize_ppt) h0.snd'))
-      (hpad (by realize_ppt) h1) ((ComputableInPolyTime.snd _ _).comp (.snd _ _))
+      (CorrelationRobust.encInput_level_polyTime m (.fst _ _)) ht
+      (CorrelationRobust.encInput_outputs_polyTime m (.fst _ _))
+      ((hpad (by realize_ppt) h0.fst').prod (hpad (by realize_ppt) h0.snd'))
+      (hpad (by realize_ppt) ((ComputableInPolyTime.dpi_apply (fun i => E.input.enc i) 1).comp
+        ((ComputableInPolyTime.fst _ _).comp (.snd _ _))))
+      ((ComputableInPolyTime.snd _ _).comp (.snd _ _))
   refine hwords.of_enc_eq fun z => ?_
   refine Eq.trans (encGuessInput_apply E (iknpPrepGuess hash m z))
     (congrArg (encGuessInputFields E) ?_)
-  have htlen : (List.ofFn fun j => List.ofFn (z.1.inputs j)).length = m z.1.level :=
-    List.length_ofFn
   have hp : ∀ ws, pad (List.ofFn fun j => List.ofFn (z.1.inputs j)).length ws =
       List.ofFn (BitString.ofList (m z.1.level) ws) := fun ws => by
     dsimp only [pad]
-    rw [htlen, BitString.ofFn_ofList_eq_take]
+    rw [List.length_ofFn, BitString.ofFn_ofList_eq_take]
   refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
   · refine Eq.trans (E.view.encCoalition_singleton z.1.level () 1 _) ?_
     dsimp only [prepWords, reductionGuessWords, iknpPrepGuess, singletonView, iknpReceiverViewWords,
