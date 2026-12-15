@@ -38,8 +38,10 @@ intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.P
     registration, and a deterministic group-description schedule `PMF.pure (description n)`),
     **not** the full plain-public-key or proof-of-possession multi-signature theorem of
     [BonehDrijversNeven2018].
-  - Plain-public-key `BDN.eufCmaGame` (`BDN/Forking.lean`) has no finite-control reduction or
-    concrete word-level bound here (`forkCoCDHReduction` remains uncertified under `#5293`).
+  - Plain-public-key `BDN.eufCmaGame`
+    (`CslibFrontier/Crypto/Computational/Pairing/BDN/Forking.lean`) has no finite-control
+    reduction or concrete word-level bound here (`forkCoCDHReduction` remains uncertified under
+    `#5293`).
   - `exists_koskWordGame_concrete_le_coCdh` assumes asymptotic `A.IsOraclePPT`, extracts a
     saved-coin native machine budget `savedCoinBudget c e keyC keyD n` and finite-control
     `ControlProfile` `B` existentially *after* `A` and `description` via
