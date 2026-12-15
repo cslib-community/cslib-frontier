@@ -929,8 +929,7 @@ theorem ellipsoidAgainstHope_approx (G : CostGame ι S) {B ε : ℝ}
       have hdev (c) := G.abs_deviationCost_le (fun j => (hp j).nonneg)
         (fun j => (hp j).sum_eq_one) (hcost i) c
       rw [productDeviationVec_apply, abs_mul, abs_of_nonneg ((hp i).nonneg a)]
-      exact (mul_le_mul ((single_le_sum (fun c _ => (hp i).nonneg c) (mem_univ a)).trans_eq
-        (hp i).sum_eq_one) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
+      exact (mul_le_mul ((hp i).le_one a) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
         (by linarith [hdev a, hdev b])
     · have h := mul_le_mul_of_nonneg_left (le_max_right a₁ a₂) hr_pos.le
       rw [hr_max, mul_div_assoc', div_le_one hε] at h

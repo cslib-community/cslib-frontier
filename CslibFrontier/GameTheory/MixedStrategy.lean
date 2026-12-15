@@ -12,9 +12,7 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
-public import Mathlib.Topology.Instances.Real.Lemmas
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -26,9 +24,8 @@ for the deprecated `stdSimplex ℝ ι`): its entries are nonnegative and sum to 
 (`Cslib.GameTheory.IsMixedStrategy`, `Cslib.GameTheory.isMixedStrategy_iff`). Mixed strategies are
 kept as plain vectors so that they can be fed directly to `Matrix.mulVec`, to the polyhedral API in
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex`, and to continuous maps on `ι → ℝ`, while
-inheriting convexity (`convex_setOf_isMixedStrategy`), closedness
-(`isClosed_setOf_isMixedStrategy`), compactness (`isCompact_setOf_isMixedStrategy`), and coordinate
-bounds directly from `Convexity.StdSimplex ℝ ι`.
+inheriting convexity (`convex_setOf_isMixedStrategy`) and coordinate bounds directly from
+`Convexity.StdSimplex ℝ ι`.
 
 ## Main definitions
 
@@ -44,10 +41,8 @@ bounds directly from `Convexity.StdSimplex ℝ ι`.
 ## Main results
 
 * `Cslib.GameTheory.isMixedStrategy_iff`: characterization as `(∀ i, 0 ≤ x i) ∧ ∑ i, x i = 1`.
-* `Cslib.GameTheory.convex_setOf_isMixedStrategy`,
-  `Cslib.GameTheory.isClosed_setOf_isMixedStrategy`,
-  `Cslib.GameTheory.isCompact_setOf_isMixedStrategy`: convexity, closedness, and compactness of the
-  mixed-strategy simplex inherited from `Convexity.StdSimplex ℝ ι`.
+* `Cslib.GameTheory.convex_setOf_isMixedStrategy`: convexity of the mixed-strategy simplex
+  inherited from `Convexity.StdSimplex ℝ ι`.
 * `Cslib.GameTheory.IsMixedStrategy.forall_dotProduct_le_iff`: a probability vector maximizes a
   linear function over the simplex iff its support consists of maximizers.
 * `Cslib.GameTheory.IsMixedStrategy.dotProduct_le_of_forall_le`,
@@ -84,14 +79,6 @@ theorem isMixedStrategy_iff_mem_range_weights :
   unfold IsMixedStrategy
   rfl
 
-/-- As a subset of `ι → ℝ`, the mixed strategies form the coordinate-weight image of
-`Convexity.StdSimplex ℝ ι`. -/
-theorem setOf_isMixedStrategy :
-    {x : ι → ℝ | IsMixedStrategy x} =
-      Set.range fun p : Convexity.StdSimplex ℝ ι => (p.weights : ι → ℝ) := by
-  ext x
-  exact isMixedStrategy_iff_mem_range_weights
-
 /-- A vector `x : ι → ℝ` is a mixed strategy iff its coordinates are nonnegative and sum to `1`. -/
 theorem isMixedStrategy_iff : IsMixedStrategy x ↔ (∀ i, 0 ≤ x i) ∧ ∑ i, x i = 1 := by
   rw [isMixedStrategy_iff_mem_range_weights, Convexity.StdSimplex.range_toFun_comp_weights]
@@ -120,15 +107,13 @@ scoped grind_pattern IsMixedStrategy.sum_eq_one => IsMixedStrategy x
   ⟨p, rfl⟩
 
 /-- Convert a mixed strategy vector into the corresponding point of `Convexity.StdSimplex ℝ ι`. -/
-@[expose] noncomputable def IsMixedStrategy.toStdSimplex (hx : IsMixedStrategy x) :
-    Convexity.StdSimplex ℝ ι where
-  weights := Finsupp.equivFunOnFinite.symm x
-  nonneg := hx.nonneg
-  total := (Finsupp.sum_fintype _ _ fun _ => rfl).trans hx.sum_eq_one
+noncomputable def IsMixedStrategy.toStdSimplex (hx : IsMixedStrategy x) :
+    Convexity.StdSimplex ℝ ι :=
+  .ofFintype x hx.nonneg hx.sum_eq_one
 
 /-- The weights of `hx.toStdSimplex` recover the coordinates of `x`. -/
 @[simp, scoped grind =] theorem weights_toStdSimplex (hx : IsMixedStrategy x) (i : ι) :
-    hx.toStdSimplex.weights i = x i :=
+    hx.toStdSimplex.weights i = x i := by
   rfl
 
 /-- Converting the weights of a `Convexity.StdSimplex ℝ ι` point back recovers the point. -/
@@ -177,8 +162,10 @@ theorem IsMixedStrategy.eq_of_smul_eq_smul {x' : ι → ℝ} {c' : ℝ} (hx : Is
 
 /-- A pure strategy, as a mixed strategy. -/
 @[simp] theorem isMixedStrategy_single [DecidableEq ι] (i : ι) :
-    IsMixedStrategy (Pi.single i (1 : ℝ)) :=
-  ⟨.single i, by ext j; simp [Pi.single_apply, Finsupp.single_apply, eq_comm]⟩
+    IsMixedStrategy (Pi.single i (1 : ℝ)) := by
+  refine ⟨.single i, ?_⟩
+  ext j
+  simp [Pi.single_apply, Finsupp.single_apply, eq_comm]
 
 scoped grind_pattern isMixedStrategy_single => IsMixedStrategy (Pi.single i (1 : ℝ))
 
@@ -195,16 +182,6 @@ theorem convex_setOf_isMixedStrategy : Convex ℝ {x : ι → ℝ | IsMixedStrat
   refine ⟨Convexity.convexCombPair a b ha hb hab p q, ?_⟩
   ext i
   simp [Convexity.StdSimplex.weights_convexCombPair]
-
-/-- The set of mixed strategies over `ι` is closed, inherited from
-`Convexity.StdSimplex.isClosedEmbedding_toFun_comp_weights`. -/
-theorem isClosed_setOf_isMixedStrategy : IsClosed {x : ι → ℝ | IsMixedStrategy x} :=
-  (Convexity.StdSimplex.isClosedEmbedding_toFun_comp_weights ℝ ι).isClosed_range
-
-/-- The set of mixed strategies over `ι` is compact, inherited from
-`Convexity.StdSimplex.compactSpace`. -/
-theorem isCompact_setOf_isMixedStrategy : IsCompact {x : ι → ℝ | IsMixedStrategy x} :=
-  isCompact_range (Convexity.StdSimplex.isEmbedding_toFun_comp_weights ℝ ι).continuous
 
 /-- Averaging a vector that equals `c` on the support of a mixed strategy gives `c`. -/
 theorem IsMixedStrategy.dotProduct_eq_of_forall_pos (hx : IsMixedStrategy x)

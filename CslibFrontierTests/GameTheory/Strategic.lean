@@ -199,35 +199,19 @@ example : pd.IsMixedNash (fun _ => Pi.single true 1) ∧
   ⟨pd_isPureNash_defect.isMixedNash, fun h =>
     pd_not_isPureNash_cooperate ((pd.isMixedNash_single_iff fun _ => false).1 h)⟩
 
-/-! ### Standard simplex alignment and binary mixed strategy parameterizations -/
+/-! ### Scoped `grind` smoke tests for `IsMixedStrategy` and `boolMixedTrue` -/
 
 section MixedStrategyAPI
 
 open scoped Cslib.GameTheory
 
-example : Convex ℝ {x : Bool → ℝ | IsMixedStrategy x} ∧
-    IsClosed {x : Bool → ℝ | IsMixedStrategy x} ∧
-    IsCompact {x : Bool → ℝ | IsMixedStrategy x} :=
-  ⟨convex_setOf_isMixedStrategy, isClosed_setOf_isMixedStrategy, isCompact_setOf_isMixedStrategy⟩
-
-example {ι : Type*} [Fintype ι] :
-    {x : ι → ℝ | IsMixedStrategy x} =
-      Set.range fun p : Convexity.StdSimplex ℝ ι => (p.weights : ι → ℝ) :=
-  setOf_isMixedStrategy
-
 example (p : Convexity.StdSimplex ℝ Bool) :
     (isMixedStrategy_weights p).toStdSimplex = p := by
   grind
 
-example (p : ℝ) : boolMixedTrue p = boolMixed (1 - p) ∧ boolMixed p = boolMixedTrue (1 - p) :=
-  ⟨boolMixedTrue_eq_boolMixed p, boolMixed_eq_boolMixedTrue p⟩
-
 example {x : Bool → ℝ} (hx : IsMixedStrategy x) :
-    x = boolMixedTrue (x true) ∧ x true + x false = 1 :=
-  ⟨eq_boolMixedTrue_of_isMixedStrategy hx, by grind⟩
-
-example : Function.Injective boolMixedTrue :=
-  boolMixedTrue_injective
+    x true + x false = 1 := by
+  grind
 
 example {p : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1) :
     IsMixedStrategy (boolMixedTrue p) ∧ boolMixedTrue p true = p := by

@@ -463,14 +463,12 @@ theorem isStrictlyProper_quadraticScore {Ω : Type*} [Fintype Ω] :
 [FriedmanResnickSami2007, Exercise 27.7, p. 697]). -/
 theorem quadraticScore_bounds {Ω : Type*} [Fintype Ω] {p : Ω → ℝ} (hp : IsMixedStrategy p)
     (ω : Ω) : -1 ≤ (quadraticScore Ω).score p ω ∧ (quadraticScore Ω).score p ω ≤ 1 := by
-  have hp_le_one (i : Ω) : p i ≤ 1 :=
-    (single_le_sum (fun j _ => hp.nonneg j) (mem_univ i)).trans_eq hp.sum_eq_one
   simp only [quadraticScore_score]
   refine ⟨?_, by
     nlinarith [single_le_sum (fun i _ => sq_nonneg (p i)) (mem_univ ω), sq_nonneg (p ω - 1)]⟩
   have hsum_le : ∑ i, p i ^ 2 ≤ 1 :=
     calc ∑ i, p i ^ 2
-        ≤ ∑ i, p i := sum_le_sum fun i _ => by nlinarith [hp.nonneg i, hp_le_one i]
+        ≤ ∑ i, p i := sum_le_sum fun i _ => by nlinarith [hp.nonneg i, hp.le_one i]
       _ = 1 := hp.sum_eq_one
   linarith [hp.nonneg ω]
 
