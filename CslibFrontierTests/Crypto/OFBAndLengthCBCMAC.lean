@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode
+import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
 import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 
@@ -190,5 +191,138 @@ example (family : List Bool → List Bool → List Bool) (n blocks : ℕ)
     ofbKeystreamQueries n iv blocks =
       (Prod.snd <$> OracleComp.iterate blocks (ofbKeystreamStep n) (iv, [])) :=
   ⟨rfl, rfl, rfl, rfl⟩
+
+/-! ### Concrete OFB bounds, sharpness witnesses, and word-level breaks -/
+
+/-- At `n = 8`, `K = 2`, `ℓ = 2`, the block-level OFB collision bound is `1 / 16 < 1`, so
+`ofbOneQueryAdversary` has random-function CPA advantage strictly below `1`. -/
+example :
+    Game.advantage
+        (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 false ofbOneQueryAdversary)
+        (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 true ofbOneQueryAdversary) < 1 :=
+  ofbCpaGame_randomFunction_advantage_lt_one 2 isCostBounded_ofbOneQueryAdversary
+    (by decide)
+
+/-- Any fixed `8`-bit block function `g` is broken with exact advantage `1` in `1`-query OFB mode,
+forcing summed PRF advantage at least `1 - 1 / 64 = 63 / 64`. -/
+example (g : BitString 8 → BitString 8) :
+    Game.advantage (ofbCpaGame (fun _ : Unit => g) 1 false (ofbKnownFunctionAdversary g))
+        (ofbCpaGame (fun _ : Unit => g) 1 true (ofbKnownFunctionAdversary g)) = 1 ∧
+      63 / 64 ≤
+        PRF.advantage (fun _ : Unit => g)
+            (ofbReduction 1 false (ofbKnownFunctionAdversary g)) +
+          PRF.advantage (fun _ : Unit => g)
+            (ofbReduction 1 true (ofbKnownFunctionAdversary g)) := by
+  refine ⟨advantage_ofbCpaGame_knownFunction_eq_one (by decide) (by decide) g, ?_⟩
+  have hge := prf_advantage_knownFunction_ge (by decide : 1 ≤ 8) (by decide : 1 ≤ 1) g
+  have hcol : ofbBlockCollisionError 8 1 1 = (1 : NNReal) / 64 := by
+    apply NNReal.coe_inj.mp
+    dsimp only [ofbBlockCollisionError]
+    push_cast
+    norm_num
+  have herr : (1 : NNReal) - ofbBlockCollisionError 8 1 1 = 63 / 64 := by
+    rw [hcol]
+    apply NNReal.coe_inj.mp
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by push_cast; norm_num))]
+    push_cast
+    norm_num
+  simpa only [herr] using hge
+
+/-- Against a truly uniform random function on `8`-bit blocks, the `2`-block fixed-point
+distinguisher achieves exact advantage `1 / 256` (`isCostBounded_ofbFixedPointAdversary`). -/
+example :
+    OracleComp.IsCostBounded (blockModeCost 2) (ofbFixedPointAdversary 8) 2 ∧
+      Game.advantage
+          (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 false (ofbFixedPointAdversary 8))
+          (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 true (ofbFixedPointAdversary 8)) =
+        1 / 256 := by
+  refine ⟨isCostBounded_ofbFixedPointAdversary (by decide), ?_⟩
+  rw [advantage_ofbCpaGame_randomFunction_fixedPoint_eq (by decide) (by decide)]
+  norm_num
+
+/-- Word-level reduction query-budget certification and `OFBWithinQueries` transfer/recovery. -/
+example (family : List Bool → List Bool → List Bool)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (εPRF : ℕ → ℕ → NNReal)
+    (hPRF : Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (prfRealGame id family adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
+      Game.WithinQueries εPRF)
+    (hneg : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible fun n => εPRF n (Q n)) :
+    Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt family) adversary false n))
+        (fun adversary n => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt family) adversary true n))
+        OFBWithinQueries
+        (fun n r => 2 * εPRF n (r.1 * r.2) + ofbWordCollisionError n r.1 r.2) ∧
+      SymmetricINDCPAOn blockPairValid BitString.sampleList (ofbWordEncrypt family) :=
+  ⟨ofbWord_indistinguishableWithin_queries hlen hPRF,
+    symmetricINDCPAOn_ofbWordEncrypt_of_prfWithinQueries hlen hPRF hneg⟩
+
+/-- Query-budget specialization for `ofbToPrfDistinguisher` on the word-level `2`-block attacker
+at `n = 8`: at most `1 * 2 = 2` PRF queries. -/
+example (bit : Bool) (aux : List Bool) :
+    ((ofbToPrfDistinguisher ofbWordTwoBlockInvolutionAdversary bit) 8 aux).IsQueryBounded 2 := by
+  have hw := ofbWithinQueries_ofbWordTwoBlockInvolutionAdversary (by decide : 1 ≤ 8)
+  exact isQueryBounded_ofbToPrfDistinguisher bit aux hw.1 (hw.2.mono fun _ h _ => h)
+
+/-- Concrete `= 1` refutations for both `ofbConstZeroFamily` (`1` block) and `ofbXorWordFamily`
+(`2`-block involution) against any `OFBWithinQueries` error surface strictly below `1` as well
+as asymptotic `SymmetricINDCPAOn`. -/
+example (ε : ℕ → ℕ × ℕ → NNReal) (h0 : ε 8 (1, 1) < 1) (h1 : ε 8 (1, 2) < 1) :
+    (¬ Game.IndistinguishableWithin
+        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt ofbConstZeroFamily) adversary false m))
+        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt ofbConstZeroFamily) adversary true m))
+        OFBWithinQueries ε) ∧
+      (¬ SymmetricINDCPAOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt ofbConstZeroFamily)) ∧
+      (¬ Game.IndistinguishableWithin
+        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt ofbXorWordFamily) adversary false m))
+        (fun adversary m => ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt ofbXorWordFamily) adversary true m))
+        OFBWithinQueries ε) ∧
+      (¬ SymmetricINDCPAOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt ofbXorWordFamily)) :=
+  ⟨not_ofbWord_indistinguishableWithin_constZero (by decide) h0,
+    not_symmetricINDCPAOn_constZero,
+    not_ofbWord_indistinguishableWithin_xorWordFamily (by decide) h1,
+    not_symmetricINDCPAOn_xorWordFamily⟩
+
+/-- info: 'Cslib.Crypto.ofbCpaGame_randomFunction_advantage_lt_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ofbCpaGame_randomFunction_advantage_lt_one
+/-- info: 'Cslib.Crypto.advantage_ofbCpaGame_knownFunction_eq_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms advantage_ofbCpaGame_knownFunction_eq_one
+/--
+info: 'Cslib.Crypto.advantage_ofbCpaGame_randomFunction_fixedPoint_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
+#print axioms advantage_ofbCpaGame_randomFunction_fixedPoint_eq
+/-- info: 'Cslib.Crypto.isQueryBounded_ofbToPrfDistinguisher' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms isQueryBounded_ofbToPrfDistinguisher
+/-- info: 'Cslib.Crypto.ofbWord_indistinguishableWithin_queries' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ofbWord_indistinguishableWithin_queries
+/--
+info: 'Cslib.Crypto.symmetricINDCPAOn_ofbWordEncrypt_of_prfWithinQueries' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
+#print axioms symmetricINDCPAOn_ofbWordEncrypt_of_prfWithinQueries
+/-- info: 'Cslib.Crypto.advantage_ofbWordCPAGame_constZero_eq_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms advantage_ofbWordCPAGame_constZero_eq_one
+/-- info: 'Cslib.Crypto.advantage_ofbWordCPAGame_xorWordFamily_eq_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms advantage_ofbWordCPAGame_xorWordFamily_eq_one
 
 end CslibFrontierTests.Crypto.OFBAndLengthCBCMAC

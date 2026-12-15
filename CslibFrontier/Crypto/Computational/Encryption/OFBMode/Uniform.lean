@@ -326,7 +326,7 @@ private theorem iterate_randomFunction_ofFn {n : ℕ} (f : BitString n → BitSt
 
 /-- Answered by the oracle of a fixed function `f`, the keystream queries from the bits of `iv`
 compute the bits of the typed chain `ofbChain f iv blocks`. -/
-private theorem run_ofbKeystreamQueries_randomFunction {n : ℕ} (f : BitString n → BitString n)
+theorem run_ofbKeystreamQueries_randomFunction {n : ℕ} (f : BitString n → BitString n)
     (iv : BitString n) (blocks : ℕ) :
     (ofbKeystreamQueries n (List.ofFn iv) blocks).run
         (fun request => pure (randomFunctionOracle n f request.2)) =

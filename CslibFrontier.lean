@@ -7546,6 +7546,7 @@ public import CslibFrontier.Algorithms.PlantedClique.EigenvectorPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.WitnessStateCollisions
 public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore
 public import CslibFrontier.Crypto.Computational.RainbowTable.RunCost
+public import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.EvalTable
 public import CslibFrontier.Foundations.Algebra.LargeChar
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Linear
