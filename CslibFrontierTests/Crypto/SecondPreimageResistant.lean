@@ -417,22 +417,19 @@ end CslibFrontierTests.Crypto.RompelLogGap
 /-!
 ## Module-client tests for `ShoupComposition.Concrete`
 
-Exercises every exported definition and theorem of
-`CslibFrontier/Crypto/Computational/ShoupComposition/Concrete.lean` (plus the finite-control stage
-APIs exported from `ShoupComposition.lean`) using anonymous `example` blocks only (`0` newly
-exported test declarations):
+Exercises the exported definitions and theorems of
+`CslibFrontier/Crypto/Computational/ShoupComposition/Concrete.lean` using anonymous `example`
+blocks only (`0` newly exported test declarations):
 
-* finite-control `WithinTargetCollisionControl` embedding over `ControlTime.ControlProfile` pairs,
-  `shoupComposeControlProfile` polynomial preservation, and asymptotic recovery
-  (`targetCollisionResistantOn_of_controlWithin`,
-  `targetCollisionResistantOn_shoupCompose_of_controlWithin`);
+* finite-control `WithinTargetCollisionControl` embedding of `shoupComposeAdversary` and
+  `shoupComposeControlProfile` polynomial preservation;
 * concrete finite-control Lemma 5.7 transfer
-  (`succWithin_targetCollisionGame_shoupCompose_of_controlWithin`) on explicit `3 → 2`-bit XOR
-  compression with `4 * ε < 1` at `n = 0`, alongside unconditional `0`-error length-`0` target
-  collision resistance (`succWithin_targetCollisionGame_len_zero`);
-* exact probability-`1` attacks and concrete/asymptotic refutations via `bitFlipTargetFinder`:
-  overflow (`L = 6 > 2 + 3 * 1 = 5`), zero-step (`t = 0`), zero-shrinkage (`s = 0`), and
-  chunk-insensitivity (`h` ignoring its `s`-bit chunk suffix).
+  (`succWithin_targetCollisionGame_shoupCompose_of_controlWithin`) over a polymorphic `n`-bit
+  compression family `h` (premises `hh`, `h_len`, `hTCR`, and `ε n (...) ≤ 1 / 8` assumed),
+  exercising `dyadicSize 3 * ε ≤ 1 / 2 < 1`;
+* exact probability-`1` attacks and `WithinTargetCollisionControl` / `TargetCollisionResistantOn`
+  refutations via `bitFlipTargetFinder` for overflow (incl. zero steps/shrinkage) and
+  chunk-insensitivity (incl. `s = 0` / `t = 0`).
 -/
 
 namespace CslibFrontierTests.Crypto.ShoupCompositionConcrete
@@ -440,208 +437,117 @@ namespace CslibFrontierTests.Crypto.ShoupCompositionConcrete
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
--- Stage control embedding (`shoupStageSteps`, `shoupStageControlProfile`,
--- `polynomiallyBounded_shoupStageSteps`, `exists_withinControlProfile_shoupComposeChoose`,
--- `exists_withinControlProfile_shoupComposeFindWith`,
--- `exists_withinTargetCollisionControl_shoupComposeAdversary`,
--- `shoupComposeControlProfile_isPolynomial`):
+-- Finite-control `WithinTargetCollisionControl` embedding and `ControlProfile` polynomial
+-- preservation for `shoupComposeAdversary`:
 example :
-    let h : ℕ → List Bool → List Bool → List Bool :=
-      fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2, w.drop 2]
-    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
+    let h : ℕ → List Bool → List Bool → List Bool := fun _ _ w => w.take 2
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃ k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ : ℕ,
       ∃ B₀ : ControlTime.ControlProfile × ControlTime.ControlProfile,
         PolynomiallyBounded B₀.1.profile ∧ PolynomiallyBounded B₀.2.profile ∧
         (PolynomiallyBounded
-            (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀).1.profile ∧
+            (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃
+              k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ B₀).1.profile ∧
           PolynomiallyBounded
-            (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀).2.profile) ∧
+            (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃
+              k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ B₀).2.profile) ∧
         WithinTargetCollisionControl 0
-          (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀)
+          (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃
+            k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ B₀)
           (shoupComposeAdversary (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) h
             (bitFlipTargetFinder (fun _ => 0) (fun _ => 5))) := by
   intro h
   have hh : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => h p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) encBits := by
-    let pid := ComputableInPolyTime.id' (encIn := encKeyedInput encBits)
-    have hk := ComputableInPolyTime.bitsRowWithInput (.const 2) (.const 0) pid.snd'.fst'
-    have hw1 := ComputableInPolyTime.bitsTakeWithInput pid.snd'.snd' (.const 2)
-    have hw2 := ComputableInPolyTime.bitsDropWithInput pid.snd'.snd' (.const 2)
-    exact ComputableInPolyTime.bitsXorWithInput (.const 2)
-      (ComputableInPolyTime.cons' hk
-        (ComputableInPolyTime.cons' hw1 (ComputableInPolyTime.cons' hw2 (.const []))))
-  have h_len : ∀ n k w, k.length = 2 → w.length = 2 + 1 → (h n k w).length = 2 :=
-    fun _ _ _ _ _ => BitString.length_listXor _ _
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hch⟩ :=
-    exists_withinControlProfile_shoupComposeChoose
-      (outLen := fun _ => 2) (s := fun _ => 1) (t := fun _ => 3)
-      (.const 2) (.const 1) (.const 3)
-  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hfd⟩ :=
-    exists_withinControlProfile_shoupComposeFindWith
-      (baseKeyLen := fun _ => 2) (outLen := fun _ => 2) (s := fun _ => 1) (t := fun _ => 3)
-      (.const 2) (.const 2) (.const 1) (.const 3) hh h_len
+      (encKeyedInput encBits) encBits :=
+    ComputableInPolyTime.bitsTakeWithInput
+      (ComputableInPolyTime.id' (encIn := encKeyedInput encBits)).snd'.snd' (.const 2)
+  have h_len : ∀ n k w, k.length = 2 → w.length = 2 + 1 → (h n k w).length = 2 := by
+    intro _ _ _ _ hw; simp [h, hw]
   have hAdv := isPPT_bitFlipTargetFinder (.const 0) (.const 5)
   obtain ⟨Bc, hBc, hcw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hAdv.choose
   obtain ⟨Bf, hBf, hfw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hAdv.find
-  have _ : PolynomiallyBounded (shoupStageSteps c₁ d₁ Bc.profile) :=
-    polynomiallyBounded_shoupStageSteps hBc
-  have _ : ControlTime.WithinControlProfile encUnary (encProd encBits encBits) 0
-      (shoupStageControlProfile k₁ s₁ c₁ d₁ Bc)
-      (shoupComposeChoose (fun _ => 2) (fun _ => 1) (fun _ => 3)
-        (bitFlipTargetFinder (fun _ => 0) (fun _ => 5))) :=
-    hch 0 Bc _ (hcw 0)
-  have _ : ControlTime.WithinControlProfile (encProd encUnary (encProd encBits encBits)) encBits 0
-      (shoupStageControlProfile k₂ s₂ c₂ d₂ Bf)
-      (fun p => shoupComposeFindWith 2 2 1 3 (h p.1)
-        (bitFlipTargetFinder (fun _ => 0) (fun _ => 5)) p.1 p.2.1 p.2.2) :=
-    hfd 0 Bf _ (hfw 0)
-  have _ : 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ := ⟨hc₁, hd₁, hc₂, hd₂⟩
-  obtain ⟨k₁', s₁', c₁', d₁', k₂', s₂', c₂', d₂', hcomb⟩ :=
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, k₃, s₃, c₃, d₃,
+      k₄, s₄, c₄, d₄, k₅, s₅, c₅, d₅, hcomb⟩ :=
     exists_withinTargetCollisionControl_shoupComposeAdversary
       (baseKeyLen := fun _ => 2) (outLen := fun _ => 2) (s := fun _ => 1) (t := fun _ => 3)
       (.const 2) (.const 2) (.const 1) (.const 3) hh h_len
-  exact ⟨k₁', s₁', c₁', d₁', k₂', s₂', c₂', d₂', (Bc, Bf), hBc, hBf,
-    shoupComposeControlProfile_isPolynomial hBc hBf, hcomb 0 (Bc, Bf) _ ⟨hcw 0, hfw 0⟩⟩
+  exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, k₃, s₃, c₃, d₃, k₄, s₄, c₄, d₄, k₅, s₅, c₅, d₅,
+    (Bc, Bf), hBc, hBf, shoupComposeControlProfile_isPolynomial hBc hBf,
+    hcomb 0 (Bc, Bf) _ ⟨hcw 0, hfw 0⟩⟩
 
--- Concrete finite-control Lemma 5.7 transfer
--- (`succWithin_targetCollisionGame_shoupCompose_of_controlWithin`) with non-vacuous `< 1` regime
--- check (`dyadicSize 3 * ε ≤ 4 * (1 / 8) < 1`):
+-- Concrete finite-control Lemma 5.7 transfer over a polymorphic compression family `h`
+-- (`baseKeyLen = outLen = n`, `s = 1`, `t = 3`, `L = n + 3`; premises `hh`, `h_len`, `hTCR`, and
+-- `ε n (...) ≤ 1 / 8` assumed), yielding `dyadicSize 3 * ε ≤ 4 * (1 / 8) < 1`:
 example
+    {h : ℕ → List Bool → List Bool → List Bool}
     {ε : ℕ → ControlTime.ControlProfile × ControlTime.ControlProfile → ℝ≥0}
+    (hh : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => h p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (h_len : ∀ n k w, k.length = n → w.length = n + 1 → (h n k w).length = n)
     (B₀ : ControlTime.ControlProfile × ControlTime.ControlProfile)
     (hTCR : Game.SuccWithin
       (fun A n => ProbComp.eval
-        (targetCollisionGame (fun _ => 2)
-          (fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2, w.drop 2])
-          (fun _ w => w.length == 3) A n))
+        (targetCollisionGame id h (fun m w => w.length == m + 1) A n))
       WithinTargetCollisionControl ε) :
-    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃ k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ : ℕ,
       Game.SuccWithin
         (fun A n => ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
-            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3)
-              (fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2, w.drop 2]))
-            (fun _ x => x.length == 5) A n))
+          (targetCollisionGame (shoupComposeKeyLen id id (fun _ => 3))
+            (shoupComposeEval id id (fun _ => 1) (fun _ => 3) h)
+            (fun m x => x.length == m + 3) A n))
         WithinTargetCollisionControl
         (fun n B => (dyadicSize 3 : ℝ≥0) *
-          ε n (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B)) ∧
-      (ε 0 (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀) ≤ 1 / 8 →
+          ε n (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃
+            k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ B)) ∧
+      (∀ n, ε n (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃
+          k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ B₀) ≤ 1 / 8 →
         (dyadicSize 3 : ℝ≥0) *
-          ε 0 (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B₀) < 1) := by
-  let h : ℕ → List Bool → List Bool → List Bool :=
-    fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2, w.drop 2]
-  have hh : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => h p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) encBits := by
-    let pid := ComputableInPolyTime.id' (encIn := encKeyedInput encBits)
-    have hk := ComputableInPolyTime.bitsRowWithInput (.const 2) (.const 0) pid.snd'.fst'
-    have hw1 := ComputableInPolyTime.bitsTakeWithInput pid.snd'.snd' (.const 2)
-    have hw2 := ComputableInPolyTime.bitsDropWithInput pid.snd'.snd' (.const 2)
-    exact ComputableInPolyTime.bitsXorWithInput (.const 2)
-      (ComputableInPolyTime.cons' hk
-        (ComputableInPolyTime.cons' hw1 (ComputableInPolyTime.cons' hw2 (.const []))))
-  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hwithin⟩ :=
+          ε n (shoupComposeControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ k₃ s₃ c₃ d₃
+            k₄ s₄ c₄ d₄ k₅ s₅ c₅ d₅ B₀) < 1) := by
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, k₃, s₃, c₃, d₃,
+      k₄, s₄, c₄, d₄, k₅, s₅, c₅, d₅, hgen⟩ :=
     succWithin_targetCollisionGame_shoupCompose_of_controlWithin
-      (baseKeyLen := fun _ => 2) (outLen := fun _ => 2) (s := fun _ => 1) (t := fun _ => 3)
-      (L := fun _ => 5) (.const 2) (.const 2) (.const 1) (.const 3) hh
-      (fun _ _ _ _ _ => BitString.length_listXor _ _)
-      (fun _ => le_rfl) (fun _ => by decide) (fun _ => by decide) hTCR
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hwithin, fun hε0 => ?_⟩
+      (baseKeyLen := id) (outLen := id) (s := fun _ => 1) (t := fun _ => 3)
+      (by fun_prop) (by fun_prop) (.const 1) (.const 3) hh h_len (fun _ => le_rfl)
+  have hwithin := hgen (L := fun m => m + 3) (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)
+    hTCR
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, k₃, s₃, c₃, d₃, k₄, s₄, c₄, d₄, k₅, s₅, c₅, d₅,
+    hwithin, fun n hεn => ?_⟩
   have hdyad : (dyadicSize 3 : ℝ≥0) = 4 := by
     have : dyadicSize 3 = 4 := by decide
     exact_mod_cast this
   rw [hdyad]
   have hlt1 : (4 * (1 / 8 : ℝ)) < 1 := by norm_num
-  exact (mul_le_mul_of_nonneg_left hε0 zero_le).trans_lt (by exact_mod_cast hlt1)
+  exact (mul_le_mul_of_nonneg_left hεn zero_le).trans_lt (by exact_mod_cast hlt1)
 
--- Asymptotic `TargetCollisionResistantOn` recovery (`targetCollisionResistantOn_of_controlWithin`,
--- `targetCollisionResistantOn_shoupCompose_of_controlWithin`) and `0`-error length-`0` bound
--- (`succWithin_targetCollisionGame_len_zero`):
-example
-    {baseKeyLen outLen s t L : ℕ → ℕ} {h : ℕ → List Bool → List Bool → List Bool}
-    {ε : ℕ → ControlTime.ControlProfile × ControlTime.ControlProfile → ℝ≥0}
-    (hbase : ComputableInPolyTime baseKeyLen encUnary encUnary)
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    (hs : ComputableInPolyTime s encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (hh : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => h p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) encBits)
-    (hs_pos : ∀ n, 1 ≤ s n) (hb_le : ∀ n, outLen n ≤ L n)
-    (hL_le : ∀ n, L n ≤ outLen n + t n * s n)
-    (h_len : ∀ n k w, k.length = baseKeyLen n → w.length = outLen n + s n →
-      (h n k w).length = outLen n)
-    (hTCR : Game.SuccWithin
-      (fun A n => ProbComp.eval
-        (targetCollisionGame baseKeyLen h (fun m w => w.length == outLen m + s m) A n))
-      WithinTargetCollisionControl ε)
-    (hneg : ∀ B : ControlTime.ControlProfile × ControlTime.ControlProfile,
-      PolynomiallyBounded B.1.profile → PolynomiallyBounded B.2.profile →
-      Negligible fun n => ε n B) :
-    TargetCollisionResistantOn baseKeyLen h (fun m w => w.length == outLen m + s m) ∧
-      TargetCollisionResistantOn (shoupComposeKeyLen baseKeyLen outLen t)
-        (shoupComposeEval baseKeyLen outLen s t h) (fun m x => x.length == L m) ∧
-      Game.SuccWithin
-        (fun A n => ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen baseKeyLen outLen t)
-            (shoupComposeEval baseKeyLen outLen s t h)
-            (fun _ x => x.length == 0) A n))
-        WithinTargetCollisionControl (fun _ _ => 0) :=
-  ⟨targetCollisionResistantOn_of_controlWithin hTCR hneg,
-    targetCollisionResistantOn_shoupCompose_of_controlWithin
-      hbase hout hs ht hh hs_pos hb_le hL_le h_len hTCR hneg,
-    succWithin_targetCollisionGame_len_zero WithinTargetCollisionControl
-      (shoupComposeKeyLen baseKeyLen outLen t) (shoupComposeEval baseKeyLen outLen s t h)⟩
-
--- Sharpness & capacity refutations: overflow (`L = 6 > 2 + 3 * 1 = 5`), zero steps (`t = 0`),
--- zero shrinkage (`s = 0`), and chunk-insensitivity (`h` reading only first `2` bits of `w`):
+-- Sharpness & capacity refutations: overflow (`L = 6 > 2 + 3 * 1`), `WithinTargetCollisionControl`
+-- refutation via `isPPT_bitFlipTargetFinder`, and zero-step / chunk-insensitive refutations:
 example :
     let hXor : ℕ → List Bool → List Bool → List Bool :=
       fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2, w.drop 2]
     let hInsens : ℕ → List Bool → List Bool → List Bool :=
       fun _ k w => BitString.listXor 2 [BitString.listRow 2 0 k, w.take 2]
-    Game.succProbability
-        (ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
-            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hXor)
-            (fun _ x => x.length == 6)
-            (bitFlipTargetFinder (fun _ => 5) (fun _ => 6)) 0)) = 1 ∧
+    (∃ B : ControlTime.ControlProfile × ControlTime.ControlProfile,
+      PolynomiallyBounded B.1.profile ∧ PolynomiallyBounded B.2.profile ∧
       ¬ Game.SuccWithin
         (fun A m => ProbComp.eval
           (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
             (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hXor)
             (fun _ x => x.length == 6) A m))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-      ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 0))
-            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 0) hXor)
-            (fun _ x => x.length == 3) A m))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-      ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
-            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 0) (fun _ => 3) hXor)
-            (fun _ x => x.length == 3) A m))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+        WithinTargetCollisionControl (fun _ _ => (1 / 2 : ℝ≥0))) ∧
       ¬ TargetCollisionResistantOn
         (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
         (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hXor)
         (fun _ x => x.length == 6) ∧
-      shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hInsens 0
-        [false, false, false, false, false, false] (List.replicate 5 false) =
-        shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hInsens 0
-          [false, false, false, false, false, false]
-          (List.replicate 2 false ++ true :: List.replicate 2 false) ∧
+      shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 0) (fun _ => 0) hInsens 0
+        [false, false] [false, false] =
+        shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 0) (fun _ => 0) hInsens 0
+          [false, false] [false, false, true] ∧
       Game.succProbability
         (ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
-            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hInsens)
+          (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 0))
+            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 0) (fun _ => 0) hInsens)
             (fun _ x => x.length == 5)
             (bitFlipTargetFinder (fun _ => 2) (fun _ => 5)) 0)) = 1 ∧
-      ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
-            (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hInsens)
-            (fun _ x => x.length == 5) A m))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       ¬ TargetCollisionResistantOn
         (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
         (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hInsens)
@@ -649,38 +555,38 @@ example :
       shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hXor 0
         (List.replicate 6 false) (List.replicate 6 false) =
         shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hXor 0
-          (List.replicate 6 false) (List.replicate 5 false ++ [true]) ∧
-      Game.succProbability
-        (ProbComp.eval
-          (targetCollisionGame (fun _ => 1) (fun _ _ _ => [false]) (fun _ x => x.length == 1)
-            (bitFlipTargetFinder (fun _ => 0) (fun _ => 1)) 0)) = 1 := by
+          (List.replicate 6 false) (List.replicate 5 false ++ [true]) := by
   intro hXor hInsens
   have hhalf : ((1 / 2 : ℝ≥0) < 1) := by exact_mod_cast (by norm_num : (1 / 2 : ℝ) < 1)
-  have hins : ∀ k w₁ w₂ : List Bool, k.length = 2 → w₁.length = 2 + 1 → w₂.length = 2 + 1 →
-      w₁.take 2 = w₂.take 2 → hInsens 0 k w₁ = hInsens 0 k w₂ := fun k w₁ w₂ _ _ _ htake => by
+  have hAdv := isPPT_bitFlipTargetFinder (.const 5) (.const 6)
+  obtain ⟨Bc, hBc, hcw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hAdv.choose
+  obtain ⟨Bf, hBf, hfw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hAdv.find
+  have hnotWithin : ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval
+        (targetCollisionGame (shoupComposeKeyLen (fun _ => 2) (fun _ => 2) (fun _ => 3))
+          (shoupComposeEval (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun _ => 3) hXor)
+          (fun _ x => x.length == 6) A m))
+      WithinTargetCollisionControl (fun _ _ => (1 / 2 : ℝ≥0)) :=
+    Game.SuccWithin.not_of_lt 0 (Bc, Bf) _ ⟨hcw 0, hfw 0⟩
+      (hhalf.trans_eq
+        (succProbability_targetCollisionGame_shoupCompose_overflow_eq_one
+          (outLen := fun _ => 2) (s := fun _ => 1) (t := fun _ => 3) (L := fun _ => 6)
+          (by decide)).symm)
+  have hins : ∀ (sVal : ℕ) (k w₁ w₂ : List Bool), k.length = 2 →
+      w₁.length = 2 + sVal → w₂.length = 2 + sVal →
+      w₁.take 2 = w₂.take 2 → hInsens 0 k w₁ = hInsens 0 k w₂ := fun _ k w₁ w₂ _ _ _ htake => by
     simp only [hInsens, htake]
-  refine ⟨succProbability_targetCollisionGame_shoupCompose_overflow_eq_one (by decide),
-    not_succWithin_targetCollisionGame_shoupCompose_of_overflow (n := 0) (r := ())
-      trivial (by decide) hhalf,
-    not_succWithin_targetCollisionGame_shoupCompose_of_zeroSteps (n := 0) (r := ())
-      trivial rfl (by decide) hhalf,
-    not_succWithin_targetCollisionGame_shoupCompose_of_zeroShrink (n := 0) (r := ())
-      trivial rfl (by decide) hhalf,
-    not_targetCollisionResistantOn_shoupCompose_of_overflow (.const 2) (.const 1) (.const 3)
-      (.const 6) (Filter.Eventually.frequently (Filter.Eventually.of_forall fun _ => by decide)),
+  refine ⟨⟨(Bc, Bf), hBc, hBf, hnotWithin⟩,
+    not_targetCollisionResistantOn_shoupCompose_of_overflow (.const 6)
+      (Filter.Eventually.frequently (Filter.Eventually.of_forall fun _ => by decide)),
     shoupComposeEval_eq_of_chunkInsensitive (baseKeyLen := fun _ => 2) (outLen := fun _ => 2)
-      (s := fun _ => 1) (t := fun _ => 3) (L := fun _ => 5)
-      (by decide) (by decide) (by decide) hins,
+      (s := fun _ => 0) (t := fun _ => 0) (by decide) (hins 0),
     succProbability_targetCollisionGame_shoupCompose_chunkInsensitive_eq_one
-      (by decide) (by decide) (by decide) hins,
-    not_succWithin_targetCollisionGame_shoupCompose_of_chunkInsensitive (n := 0) (r := ())
-      trivial (by decide) (by decide) (by decide) hins hhalf,
-    not_targetCollisionResistantOn_shoupCompose_of_chunkInsensitive
-      (s := fun _ => 1) (t := fun _ => 3) (.const 2) (.const 5)
+      (by decide) (hins 0),
+    not_targetCollisionResistantOn_shoupCompose_of_chunkInsensitive (.const 5)
       (Filter.Eventually.frequently (Filter.Eventually.of_forall fun _ =>
-        ⟨by decide, by decide, by decide, hins⟩)),
+        ⟨by decide, hins 1⟩)),
     shoupComposeEval_eq_of_take_eq (baseKeyLen := fun _ => 2) (outLen := fun _ => 2)
-      (s := fun _ => 1) (t := fun _ => 3) (h := hXor) (n := 0) (by decide),
-    succProbability_targetCollisionGame_bitFlip_eq_one (by decide) fun _ _ => rfl⟩
+      (s := fun _ => 1) (t := fun _ => 3) (h := hXor) (n := 0) (by decide)⟩
 
 end CslibFrontierTests.Crypto.ShoupCompositionConcrete
