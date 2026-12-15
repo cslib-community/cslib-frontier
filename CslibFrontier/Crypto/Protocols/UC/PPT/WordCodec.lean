@@ -58,11 +58,6 @@ enc_structure callRequestEnc : CallRequest ch where
 enc_structure callEnc (n : ℕ) : Call n ch where
   param : (encPPTParam n), request : (callRequestEnc (ch := ch)), stateWord : encBits
 
--- Check the record migration against the original handler encoding on arbitrary words.
-example {n : ℕ} (p : PPTParam n) (c : ch) (req state : List Bool) :
-    callEnc n ⟨p, ⟨c, req⟩, state⟩ =
-      encHandlerCall (encPPTParam n) (encFinite ch) encBits (p, (c, req), state) := rfl
-
 /-- The uncurried handler input and the record representation have identical encoded words.
 The conversion preserves even malformed payload and state words. -/
 theorem callEnc_of_handler (n : ℕ) :
