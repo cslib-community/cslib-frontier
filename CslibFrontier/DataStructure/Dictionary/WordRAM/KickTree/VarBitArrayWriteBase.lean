@@ -484,7 +484,6 @@ private theorem realizesBounded_vbaReadTailInfoGen :
   all_goals try exact (vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega) (by
     unfold vbaCMax
     omega)).trans hn1
-  all_goals try exact (vbaCubbySlot_lt (by omega) (Nat.and_two_pow_sub_one_lt _ _)).trans hn2
   all_goals try
     refine vbaInstPage_add_lt ?_ hm_lt
     omega
@@ -493,9 +492,10 @@ private theorem realizesBounded_vbaReadTailInfoGen :
         vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega) (by
           unfold vbaCMax
           omega), hfit_a1⟩
-    | (refine ⟨d.numCubbies * 2 ^ (4 * d.ell), trivial, by omega, by omega,
-         vbaCubbySlot_lt ?_ (Nat.and_two_pow_sub_one_lt _ _), vbaFit_a2 hr2 hfitA⟩
-       omega)
+    | (refine ⟨d.numCubbies * 2 ^ (4 * d.ell), trivial, by omega, by omega, ?_,
+         vbaFit_a2 hr2 hfitA⟩
+       rw [Nat.mul_comm _ (2 ^ (4 * d.ell))]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (Nat.and_two_pow_sub_one_lt _ _))
     | (refine (Nat.le_add_right _ _).trans_lt (vbaSlotInP_mul_le hell65 hb_pow h6ell_w ?_ ?_)
        · unfold vbaCMax
          omega
@@ -658,18 +658,16 @@ private theorem realizesBounded_vbaSwapAndClearScGen :
     unfold vbaPLocal at hn2
     try unfold Fits)
   all_goals try omega
-  all_goals try exact (vbaCubbySlot_lt (by omega) (Nat.and_two_pow_sub_one_lt _ _)).trans hn2
   all_goals try
-    refine (vbaCubbySlot_lt ?_ ?_).trans hnSc
-    · omega
-    · omega
-  all_goals try
-    refine vbaInstPage_add_lt ?_ hm_lt
-    omega
+    refine Nat.lt_trans ?_ hnSc
+    rw [Nat.mul_comm _ (2 ^ (6 * d.ell) / d.G)]
+    exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega)
+  all_goals try exact vbaInstPage_add_lt (by omega) hm_lt
   all_goals first
-    | (refine ⟨d.numCubbies * 2 ^ (4 * d.ell), trivial, by omega, by omega,
-         vbaCubbySlot_lt ?_ (Nat.and_two_pow_sub_one_lt _ _), vbaFit_a2 hr2 hfitA⟩
-       omega)
+    | (refine ⟨d.numCubbies * 2 ^ (4 * d.ell), trivial, by omega, by omega, ?_,
+         vbaFit_a2 hr2 hfitA⟩
+       rw [Nat.mul_comm _ (2 ^ (4 * d.ell))]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (Nat.and_two_pow_sub_one_lt _ _))
     | (refine (Nat.le_add_right _ _).trans_lt (vbaSlotInP_mul_le hell65 hb_pow h6ell_w ?_
          (Nat.and_two_pow_sub_one_lt _ (3 * d.ell)))
        unfold vbaCMax
@@ -678,18 +676,15 @@ private theorem realizesBounded_vbaSwapAndClearScGen :
          (Nat.and_two_pow_sub_one_lt _ (3 * d.ell))
        unfold vbaCMax
        omega)
-    | (refine vbaPageSlicePre_of_fitM hw2 ?_ ?_ ?_ hfitM ?_
-       · omega
-       · omega
+    | (refine vbaPageSlicePre_of_fitM hw2 (by omega) (by omega) ?_ hfitM ?_
        · unfold vbaPageBits
          omega
        · iterate 6
            try refine memFrontier_le_step ?_
          exact hfrM)
-    | (refine ⟨d.numCubbies * (2 ^ (6 * d.ell) / d.G), trivial, by omega, by omega,
-         vbaCubbySlot_lt ?_ ?_, hfit_a0⟩
-       · omega
-       · omega)
+    | (refine ⟨d.numCubbies * (2 ^ (6 * d.ell) / d.G), trivial, by omega, by omega, ?_, hfit_a0⟩
+       rw [Nat.mul_comm _ (2 ^ (6 * d.ell) / d.G)]
+       exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega))
     | exact ⟨d.numCubbies * (2 ^ (6 * d.ell) / d.G), trivial, by omega, by omega,
         (by omega : d.sc < d.numCubbies * (2 ^ (6 * d.ell) / d.G)), hfit_a0⟩
     | fits

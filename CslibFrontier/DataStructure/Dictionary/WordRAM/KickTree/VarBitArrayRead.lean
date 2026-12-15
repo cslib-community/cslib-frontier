@@ -32,15 +32,17 @@ and `∅`-frame `Memory.FramedTriple` specs, and capacity bounds toward `#5186`.
   `vbaActivePageCount`: safety envelope, `PoolInv`/`vbaGlobNext` rep, `O(1)` readers, owner map.
 
 ## Main results
-* `vbaSlabBits_lt_two_pow_ell`, `vbaInstMaxPages_lt_two_pow_w`, `vbaNumSc_lt_two_pow_w`,
-  `vbaCubbySlot_lt`, `vbaAux1_cls_idx_lt`, `vbaSlotInP_mul_le`: raw arithmetic and index bounds
-  for dynamic `VarBitArray` directories and slabs.
 * `VarBitArrayRep.congr_mem`, `vbaRep_of_zero`, `realizesBounded_vbaReadSubChunkWordsGen`,
   `realizesBounded_vbaReadGen`, `framedTriple_vbaReadSubChunkWordsGen`, `framedTriple_vbaReadGen`,
   `vbaReadGenProg_spec`, `vbaOwnerFn_inj_and_mod`, `vbaCubby_capacity_bounds`,
-  `vbaActivePageCount_congr`, `vbaActiveGlob_bound`, `VBAPre.exists_witness`: frame/zero-init,
-  `RealizesBounded .exact`, `FramedTriple`/`FRQuerySpec`, owner injectivity, `< vbaPLocal vp.ell`,
-  bit-budget bound, and non-vacuity witness. -/
+  `vbaActivePageCount_congr`, `vbaActiveGlob_bound`: frame/zero-init, `RealizesBounded .exact`,
+  `FramedTriple`/`FRQuerySpec`, owner injectivity, `< vbaPLocal vp.ell`, and bit-budget bound.
+
+## Implementation notes
+* `vbaSlabBits_lt_two_pow_ell`, `vbaInstMaxPages_lt_two_pow_w`, `vbaNumSc_lt_two_pow_w`,
+  `vbaAux1_cls_idx_lt`, `vbaSlotInP_mul_le`: raw arithmetic and index bounds for dynamic
+  `VarBitArray` directories and slabs.
+* `VBAPre.exists_witness`: concrete non-vacuity witness for `VBAPre` and `Memory.WellFormed`. -/
 
 public section
 
@@ -187,11 +189,6 @@ theorem vbaNumSc_lt_two_pow_w {numCubbies ell G w : ℕ}
     numCubbies * (2 ^ (6 * ell) / G) < 2 ^ w :=
   (Nat.mul_le_mul_left _ (Nat.div_le_self _ _)).trans_lt
     ((Nat.mul_le_mul_right _ (Nat.le_succ _)).trans_lt hcub)
-
-/-- Two-level cubby/slot linear index `a * S + b` stays strictly below `A * S`. -/
-theorem vbaCubbySlot_lt {a b S A : ℕ} (ha : a < A) (hb : b < S) :
-    a * S + b < A * S :=
-  (Nat.add_lt_add_left hb _).trans_le ((Nat.succ_mul a S).symm ▸ Nat.mul_le_mul_right S ha)
 
 /-- `(instIdx + 1) * maxPages` fits strictly inside `2 ^ w`. -/
 theorem vbaInstMaxPages_lt_two_pow_w {w ell b instIdx maxPages base offMeta : ℕ}
@@ -360,8 +357,9 @@ theorem ClassPageChain.congr_prev {f₁ f₂ : ℕ → ℕ} :
 
 private theorem vbaSc_lt_numSc {vp : VBAParams} {fc locSc : ℕ}
     (hfc : fc < vp.numCubbies) (hloc : locSc < vbaScPerCubby vp) :
-    fc * vbaScPerCubby vp + locSc < vbaNumSc vp :=
-  vbaCubbySlot_lt hfc hloc
+    fc * vbaScPerCubby vp + locSc < vbaNumSc vp := by
+  rw [vbaNumSc, Nat.mul_comm fc]
+  exact Nat.mul_add_lt_mul_of_lt_of_lt hfc hloc
 
 private theorem vbaCMax_lt_two_pow_ell {ell b : ℕ} (hell65 : 65 ≤ ell)
     (hb_pow : b ≤ 2 ^ ell / 64) : vbaCMax b < 2 ^ ell := by
@@ -389,8 +387,9 @@ private theorem vbaAux1_meta_idx_lt {vp : VBAParams} {fc lp : ℕ}
 
 private theorem vbaPageGOff_idx_lt {vp : VBAParams} {fc lp : ℕ}
     (hfc : fc < vp.numCubbies) (hlp : lp < vbaPLocal vp.ell) :
-    fc * vbaPLocal vp.ell + lp < vp.numCubbies * vbaPLocal vp.ell :=
-  vbaCubbySlot_lt hfc hlp
+    fc * vbaPLocal vp.ell + lp < vp.numCubbies * vbaPLocal vp.ell := by
+  rw [Nat.mul_comm fc]
+  exact Nat.mul_add_lt_mul_of_lt_of_lt hfc hlp
 
 private theorem vbaSlabBit_le_pageBits {vp : VBAParams} {c k : ℕ}
     (hk : k % (vbaPageBits vp.ell / vbaSlabBits vp.ell c) <
