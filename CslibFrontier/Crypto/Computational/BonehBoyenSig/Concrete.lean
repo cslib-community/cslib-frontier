@@ -318,23 +318,6 @@ private theorem eval_qsdhAdversary_eq_straightLine (P : PairingGroupFamily) (deg
       funext β
       simp only [qsdhPrepForge, qsdhPost, hlen, ↓reduceIte, hzero, ProbComp.eval_pure]
 
-private theorem weakQSDHStep1_mono (c d : ℕ) (t : ℕ → ℕ) :
-    Monotone (fun m => 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) :=
-  fun _ _ h => by
-    have h₁ := gluePoly_mono_right c d h
-    have h₂ := stepEnvelope_mono t h₁
-    dsimp only
-    omega
-
-private theorem weakQSDHStep1_le {c₁ d₁ c₂ d₂ c d m : ℕ} {t : ℕ → ℕ}
-    (hc₁ : c₁ ≤ c) (hd₁ : d₁ ≤ d) (hc₂ : c₂ ≤ c) (hd₂ : d₂ ≤ d) :
-    gluePoly c₁ d₁ m + (2 * gluePoly c₂ d₂ m + stepEnvelope t (gluePoly c₂ d₂ m) + 4) ≤
-      3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4 := by
-  have h₁ := gluePoly_mono hc₁ hd₁ (le_refl m)
-  have h₂ := gluePoly_mono hc₂ hd₂ (le_refl m)
-  have hse := stepEnvelope_mono t h₂
-  omega
-
 /-- **Finite-control lift of `qsdhAdversary`.** Fixed reduction overheads `(kGlue, sGlue, c, d)`
 depending only on `(P, deg)` (independent of `n`, `B`, and the forger `A`, including `A.State` and
 `A.encState`) lift any `WithinWeakControl` budget on `A` to `WithinQSDHControl` on
@@ -369,10 +352,10 @@ theorem exists_withinQSDHControl_qsdhAdversary (P : PairingGroupFamily) {deg : �
   let encZ1 := encProd encX (encProd (encList encNat) A.encState)
   let fZ1 := fun z : (ℕ × QSDHInput P) × List ℕ × A.State => (z.1, (z.2.1, A.encState z.2.2))
   let fZ2 := fun z : ((ℕ × QSDHInput P) × List ℕ × A.State) × ℕ => (fZ1 z.1, z.2)
-  let step1 (t : ℕ → ℕ) (m : ℕ) := 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
+  let step1 (t : ℕ → ℕ) (m : ℕ) := keepPrepSteps c d t m
   have hs1 := (h1b (h1a hCommit)).mono le_rfl le_rfl
     (t₂ := fun x => step1 B.1.profile (encX x).length)
-    fun _ => weakQSDHStep1_le (by omega) (by omega) (by omega) (by omega)
+    fun _ => gluePoly_add_prepareSteps_le (by omega) (by omega) (by omega) (by omega)
   have hs2 := (computesInControlTimeOn_pullback (encA := encZ1) (encB := encProd encZ1 encNat)
     (prog := fun z => (fun β => (z, β)) <$> P.G₀.sampleNonzeroExp z.1.1 z.1.2.desc)
     fZ1 fZ2 (fun _ => rfl) (fun _ => rfl) (fun _ => by simp [pmf_norm]; rfl) h2W).mono
@@ -393,12 +376,12 @@ theorem exists_withinQSDHControl_qsdhAdversary (P : PairingGroupFamily) {deg : �
       exact hp ▸ le_stepEnvelope B.2.profile (hs3a.length_le z (by simp))
   have hs3 := (h3b (f := fZ2) (fun _ => rfl) hs3ab).mono le_rfl le_rfl
     (t₂ := fun z => step1 B.2.profile (encProd encZ1 encNat z).length)
-    fun _ => weakQSDHStep1_le (by omega) (by omega) (by omega) (by omega)
+    fun _ => gluePoly_add_prepareSteps_le (by omega) (by omega) (by omega) (by omega)
   have hs4 := h4.mono le_rfl le_rfl fun _ =>
     gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
   have hcomb := ((hs1.bind_seqTime (t₁ := step1 B.1.profile)
     (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2).bind_seqTime
-      (weakQSDHStep1_mono c d B.2.profile) hs3).bind_seqTime (gluePoly_mono_right c d) hs4
+      (keepPrepSteps_mono c d B.2.profile) hs3).bind_seqTime (gluePoly_mono_right c d) hs4
   dsimp only [WithinQSDHControl, WithinControlProfile, weakQSDHControlProfile]
   exact (hcomb.mono (by omega) (by omega) fun _ => le_rfl).congr
     (eval_qsdhAdversary_eq_straightLine P deg A)

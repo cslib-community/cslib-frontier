@@ -658,13 +658,17 @@ example : ipaStepSlack 10 2 (fun _ => 2) < 1 ∧ ipaRound1Slack 4 25 < 1 := by
   push_cast
   norm_num
 
-/-- Finite-control single-step soundness and 1-round (`2 → 1`) knowledge-extraction transfers over
-`schnorrGroups` from `WithinDiscreteLogControl`. -/
+/-- Finite-control single-step soundness, 1-round (`2 → 1`) knowledge-extraction, and asymptotic
+recovery transfers over `schnorrGroups` from `WithinDiscreteLogControl`. -/
 example (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ}
     (hm1 : ∀ n, 1 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ schnorrGroups.order d)
     {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin (schnorrGroups.discreteLogGame setup)
-      (WithinDiscreteLogControl schnorrGroups) εDL) :
+      (WithinDiscreteLogControl schnorrGroups) εDL)
+    (hneg : ∀ B : ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => εDL n B)
+    (Bvec : ControlTime.ControlProfile) (Avec : schnorrGroups.VectorRelAdversary)
+    (hAvec : ∀ n, schnorrGroups.WithinVectorRelControl n Bvec Avec) :
     (∃ B : ControlTime.ControlProfile,
         PolynomiallyBounded B.profile ∧
         ∀ n, schnorrGroups.WithinIPAStepControl n B (constStepAdv schnorrGroups)) ∧
@@ -672,17 +676,41 @@ example (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ}
         PolynomiallyBounded B.commit.profile ∧
         PolynomiallyBounded B.respond.profile ∧
         ∀ n, schnorrGroups.WithinIPARound1Control n B (honestP schnorrGroups)) ∧
-      (∃ Bmap : IPARound1ControlProfile → ControlTime.ControlProfile,
-        (∀ B, PolynomiallyBounded B.commit.profile → PolynomiallyBounded B.respond.profile →
-          PolynomiallyBounded (Bmap B).profile) ∧
-        ∀ (n : ℕ) (B : IPARound1ControlProfile) (P : schnorrGroups.IPARound1Prover),
-          schnorrGroups.WithinIPARound1Control n B P →
-          (Game.succProbability (schnorrGroups.ipaRound1AcceptGame setup P n) : ℝ) ^ 4 ≤
-            Game.succProbability (schnorrGroups.ipaTreeExtractSuccGame setup P n) +
-              εDL n (Bmap B) + ipaStepSlack n (m n) (fun _ => 0) + ipaRound1Slack n (m n)) :=
-  ⟨(isPPT_constStepAdv schnorrGroups).exists_withinIPAStepControl,
-    (isPPT_honestP schnorrGroups).exists_withinIPARound1Control,
-    schnorrGroups.pow_four_ipaRound1Accept_le_of_control hm1 hm hdlog⟩
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∀ n, schnorrGroups.WithinDiscreteLogControl n
+          (vectorRelToDLControlProfile kGlue sGlue c d Bvec)
+          (schnorrGroups.vectorRelationToDLAdversary (fun _ => 1) Avec)) ∧
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        Game.SuccWithin (schnorrGroups.ipaStepSoundGame setup fun _ => 0)
+          (WithinIPAStepControl schnorrGroups)
+          fun n B => εDL n (ipaStepToDLControlProfile kGlue sGlue c d B) +
+            ipaStepSlack n (m n) fun _ => 0) ∧
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        Game.SuccWithin (schnorrGroups.ipaTreeExtractFailGame setup)
+          (WithinIPARound1Control schnorrGroups)
+          fun n B => εDL n (ipaTreeExtractControlProfile kGlue sGlue c d B) +
+            ipaStepSlack n (m n) fun _ => 0) ∧
+      Negligible (fun n =>
+        Game.succProbability
+          (schnorrGroups.ipaStepSoundGame setup (fun _ => 0) (constStepAdv schnorrGroups) n)) ∧
+      (∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
+        (Game.succProbability
+          (schnorrGroups.ipaRound1AcceptGame setup (honestP schnorrGroups) n) : ℝ) ^ 4 ≤
+          Game.succProbability
+            (schnorrGroups.ipaTreeExtractSuccGame setup (honestP schnorrGroups) n) + ν n) := by
+  have hvec := schnorrGroups.exists_withinDiscreteLogControl_vectorRelationToDLAdversary
+    (len := fun _ => 1) (.const 1)
+  have hm0 : ∀ n, 0 < m n := fun n => lt_trans Nat.zero_lt_one (hm1 n)
+  refine ⟨(isPPT_constStepAdv schnorrGroups).exists_withinIPAStepControl,
+    (isPPT_honestP schnorrGroups).exists_withinIPARound1Control, ?_,
+    schnorrGroups.ipaStepSound_succWithin_of_control (.const 1) hm0 hm hdlog,
+    schnorrGroups.ipaTreeExtractFail_succWithin_of_control hm0 hm hdlog,
+    schnorrGroups.negligible_ipaStepSound_of_controlWithin (.const 1) hdlog hneg
+      (isPPT_constStepAdv schnorrGroups),
+    schnorrGroups.succProbability_ipaRound1Accept_pow_four_of_controlWithin hdlog hneg
+      (isPPT_honestP schnorrGroups)⟩
+  rcases hvec with ⟨k, s, c, d, hc, hd, h⟩
+  exact ⟨k, s, c, d, hc, hd, fun n => h n Bvec Avec (hAvec n)⟩
 
 /-- Unconditional collision lower bound and constant-budget refutation on `d23` (`order = 11`,
 `n = 10`, where `1 / 121 - 5 / 1024 > 1 / 300`). -/

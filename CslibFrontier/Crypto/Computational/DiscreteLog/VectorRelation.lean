@@ -51,6 +51,9 @@ uniform. Any non-trivial relation `gCoeff • g + ∑ δ_j • gen_j = 0` must h
   `.vectorSampleGensWord`: ideal uniform and fair-coin strict-PPT vector-generator samplers.
 * `Cslib.Crypto.PrimeOrderGroupFamily.IsVectorRelation`, `.vectorRelationGame`,
   `.vectorRelationToDLAdversary`: relation-finding game and explicit discrete-log reduction.
+* `Cslib.Crypto.PrimeOrderGroupFamily.WithinVectorRelControl`, `.vectorRelToDLSteps`,
+  `.vectorRelToDLControlProfile`: finite-control `WithinControlProfile` predicate and lifted
+  discrete-log step schedule and profile.
 
 ## Main results
 
@@ -63,6 +66,9 @@ uniform. Any non-trivial relation `gCoeff • g + ∑ δ_j • gen_j = 0` must h
   `.succProbability_vectorRelationGame_le`, `.DiscreteLog.negligible_vectorRelationGame`: uniform
   strict-PPT efficiency certificate, concrete bound `Adv_DL + 1 / m + 3 * len n / 2 ^ n`, and
   asymptotic hardness under `PrimeOrderGroupFamily.DiscreteLog`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.polynomiallyBounded_vectorRelToDLSteps`,
+  `.exists_withinDiscreteLogControl_vectorRelationToDLAdversary`: polynomial closure and uniform
+  finite-control `WithinVectorRelControl` → `WithinDiscreteLogControl` lift.
 
 ## References
 
@@ -419,51 +425,35 @@ abbrev WithinVectorRelControl (n : ℕ) (B : ControlProfile)
 
 /-- Step schedule obtained by lifting a finite-control `VectorRelAdversary` schedule `t` through
 `vectorRelationToDLAdversary`. -/
-@[expose] def vectorRelToDLSteps (c₁ d₁ c₂ d₂ c₃ d₃ : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (fun m => 2 * gluePoly c₁ d₁ m)
-    (seqTime
-      (fun m => 3 * gluePoly c₂ d₂ m + stepEnvelope t (gluePoly c₂ d₂ m) + 4)
-      (fun m => gluePoly c₃ d₃ m))
+@[expose] def vectorRelToDLSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
+  seqTime (fun m => 2 * gluePoly c d m) (keepPrepPostSteps c d t)
 
 /-- Finite-control profile lifted through `vectorRelationToDLAdversary`. -/
-@[expose] def vectorRelToDLControlProfile (kGlue sGlue c₁ d₁ c₂ d₂ c₃ d₃ : ℕ)
-    (B : ControlProfile) : ControlProfile where
+@[expose] def vectorRelToDLControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
+    ControlProfile where
   tapes := B.tapes + kGlue
   states := B.states + sGlue
-  profile := vectorRelToDLSteps c₁ d₁ c₂ d₂ c₃ d₃ B.profile
+  profile := vectorRelToDLSteps c d B.profile
+
+/-- `vectorRelToDLSteps` is monotone. -/
+theorem vectorRelToDLSteps_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (vectorRelToDLSteps c d t) :=
+  seqTime_mono (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h))
+    (keepPrepPostSteps_mono c d t)
+
+/-- Pointwise dominance of `vectorRelToDLSteps` in `(c, d)` and `t`. -/
+theorem vectorRelToDLSteps_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
+    (ht : ∀ m, t m ≤ t' m) (m : ℕ) :
+    vectorRelToDLSteps c d t m ≤ vectorRelToDLSteps c' d' t' m :=
+  seqTime_le (fun _ => Nat.mul_le_mul_left 2 (gluePoly_mono hc hd le_rfl))
+    (keepPrepPostSteps_le hc hd ht) (keepPrepPostSteps_mono c' d' t') m
 
 /-- `vectorRelToDLSteps` preserves polynomial boundedness. -/
-theorem polynomiallyBounded_vectorRelToDLSteps {c₁ d₁ c₂ d₂ c₃ d₃ : ℕ} {t : ℕ → ℕ}
+theorem polynomiallyBounded_vectorRelToDLSteps {c d : ℕ} {t : ℕ → ℕ}
     (ht : Cslib.PolynomiallyBounded t) :
-    Cslib.PolynomiallyBounded (vectorRelToDLSteps c₁ d₁ c₂ d₂ c₃ d₃ t) := by
-  have hg₁ := polynomiallyBounded_gluePoly c₁ d₁
-  have hg₂ := polynomiallyBounded_gluePoly c₂ d₂
-  have hmid : Cslib.PolynomiallyBounded
-      (fun m => 3 * gluePoly c₂ d₂ m + stepEnvelope t (gluePoly c₂ d₂ m) + 4) :=
-    (((Cslib.PolynomiallyBounded.const 3).mul hg₂).add
-      ((polynomiallyBounded_stepEnvelope ht).comp hg₂)).add (.const 4)
-  exact polynomiallyBounded_seqTime ((Cslib.PolynomiallyBounded.const 2).mul hg₁)
-    (polynomiallyBounded_seqTime hmid (polynomiallyBounded_gluePoly c₃ d₃))
-
-private theorem vectorRelToDL_stage1_control {len : ℕ → ℕ}
-    (hlen : ComputableInPolyTime len encUnary encUnary) :
-    ∃ t₁ s₁ c₁ d₁ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧
-      ComputesInControlTimeOn F.encDiscreteLogInput
-        (encProd F.encDiscreteLogInput (encProd (encList encNat) (encList encNat)))
-        t₁ s₁ (fun p => 2 * gluePoly c₁ d₁ (F.encDiscreteLogInput p).length)
-        (fun p => (fun cβ => (p, cβ)) <$> do
-          let cRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
-          let βRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
-          return (cRaw, βRaw)) := by
-  let E0 := F.encDiscreteLogInput
-  let E1 := encProd (encList encNat) (encList encNat)
-  have hsamp : IsPPTOn E0 E1 (fun p : ℕ × F.Desc × List Bool => do
-      let cRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
-      let βRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
-      return (cRaw, βRaw)) := by
-    dsimp only [E0, E1, PrimeOrderGroupFamily.encDiscreteLogInput]
-    realize_ppt
-  exact exists_keep_ppt_controlTime hsamp
+    Cslib.PolynomiallyBounded (vectorRelToDLSteps c d t) :=
+  polynomiallyBounded_seqTime
+    ((Cslib.PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d))
+    (polynomiallyBounded_keepPrepPostSteps ht)
 
 private theorem vectorRelToDL_stage2_keep :
     ComputableInPolyTime
@@ -504,94 +494,38 @@ private theorem vectorRelToDL_stage3_post :
     (rel := fun r => r.2)
     (by realize_ppt [ER]) (by realize_ppt [ER]) (by realize_ppt [ER]) (by realize_ppt [ER])
 
-private theorem vectorRelToDL_stage23_control :
-    ∃ (t₂₃ s₂₃ ck cp c₃ dk dp d₃ : ℕ),
-      1 ≤ ck + cp ∧ 1 ≤ dk + dp ∧ 1 ≤ c₃ ∧ 1 ≤ d₃ ∧
-      ∀ (B : ControlProfile) (n : ℕ) (A : F.VectorRelAdversary),
-        F.WithinVectorRelControl n B A →
-        ComputesInControlTimeOn
-          (encProd F.encDiscreteLogInput (encProd (encList encNat) (encList encNat)))
-          encBits (B.tapes + t₂₃) (B.states + s₂₃)
-          (fun z => seqTime
-            (fun m => 3 * gluePoly (ck + cp) (dk + dp) m +
-              stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp) m) + 4)
-            (fun m => gluePoly c₃ d₃ m)
-            ((encProd F.encDiscreteLogInput (encProd (encList encNat) (encList encNat))) z).length)
-          (fun z => do
-            let cExps := z.2.1.map (· % F.order z.1.2.1)
-            let βExps := z.2.2.map (· % F.order z.1.2.1)
-            let gw := F.vectorEmbedGensFromExps z.1.2.1 z.1.2.2 cExps βExps
-            let rel ← A z.1.1 (z.1.2.1, gw)
-            return F.vectorDLFromRelWord z.1.2.1 cExps βExps rel) := by
-  obtain ⟨tk, sk, ck, dk, hck, hdk, hk⟩ := exists_keep_controlTime F.vectorRelToDL_stage2_keep
-  obtain ⟨tp, sp, cp, dp, hcp, hdp, hp⟩ := exists_prepare_controlTime F.vectorRelToDL_stage2_prep
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_pure_controlTime F.vectorRelToDL_stage3_post
-  refine ⟨t₃ + (tk + (tp + 2)) + 2,
-    (sk + (sp + compOverheadStates)) + s₃ + compOverheadStates,
-    ck, cp, c₃, dk, dp, d₃, by omega, by omega, hc₃, hd₃, fun B n A hA => ?_⟩
-  have h2k : ComputesInControlTimeOn
-      (encProd F.encDiscreteLogInput (encProd (encList encNat) (encList encNat)))
-      (encProd (encProd F.encDesc (encProd (encList encNat) (encList encNat))) encVectorRelWord)
-      (tk + (B.tapes + tp + 2)) (sk + (sp + B.states + compOverheadStates))
-      (fun z => 3 * gluePoly (ck + cp) (dk + dp)
-          ((encProd F.encDiscreteLogInput
-            (encProd (encList encNat) (encList encNat))) z).length +
-        stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp)
-          ((encProd F.encDiscreteLogInput
-            (encProd (encList encNat) (encList encNat))) z).length) + 4)
-      (fun z =>
-        (fun rel => ((z.1.2.1, z.2.1.map (· % F.order z.1.2.1),
-            z.2.2.map (· % F.order z.1.2.1)), rel)) <$>
-          A z.1.1 (z.1.2.1, F.vectorEmbedGensFromExps z.1.2.1 z.1.2.2
-            (z.2.1.map (· % F.order z.1.2.1)) (z.2.2.map (· % F.order z.1.2.1)))) :=
-    (hk (hp hA)).mono le_rfl le_rfl fun z => by
-      have ha := gluePoly_mono (Nat.le_add_right ck cp) (Nat.le_add_right dk dp) (le_refl
-        ((encProd F.encDiscreteLogInput (encProd (encList encNat) (encList encNat))) z).length)
-      have hb := gluePoly_mono (Nat.le_add_left cp ck) (Nat.le_add_left dp dk) (le_refl
-        ((encProd F.encDiscreteLogInput (encProd (encList encNat) (encList encNat))) z).length)
-      have hc := stepEnvelope_mono B.profile hb
-      omega
-  have h23 := h2k.bind_seqTime (t₁ := fun m => 3 * gluePoly (ck + cp) (dk + dp) m +
-      stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp) m) + 4)
-    (fun _ _ h => gluePoly_mono_right c₃ d₃ h) h3
-  refine (h23.mono (by omega) (by omega) fun _ => le_rfl).congr fun _ => ?_
-  simp only [pmf_norm, Function.comp_def]
-
 /-- **Finite-control discrete-log relation reduction.** Fixed reduction overheads
-`(kGlue, sGlue, c₁, d₁, c₂, d₂, c₃, d₃)` independent of `A`, `B`, and `n` lift any
-`WithinVectorRelControl` bound on `A` through `F.vectorRelationToDLAdversary len A`. -/
+`(kGlue, sGlue, c, d)` independent of `A`, `B`, and `n` lift any `WithinVectorRelControl` bound
+on `A` through `F.vectorRelationToDLAdversary len A`. -/
 theorem exists_withinDiscreteLogControl_vectorRelationToDLAdversary {len : ℕ → ℕ}
     (hlen : ComputableInPolyTime len encUnary encUnary) :
-    ∃ kGlue sGlue c₁ d₁ c₂ d₂ c₃ d₃ : ℕ,
-      1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧ 1 ≤ c₃ ∧ 1 ≤ d₃ ∧
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : F.VectorRelAdversary),
         F.WithinVectorRelControl n B A →
         F.WithinDiscreteLogControl n
-          (vectorRelToDLControlProfile kGlue sGlue c₁ d₁ c₂ d₂ c₃ d₃ B)
+          (vectorRelToDLControlProfile kGlue sGlue c d B)
           (F.vectorRelationToDLAdversary len A) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := F.vectorRelToDL_stage1_control hlen
-  obtain ⟨t₂₃, s₂₃, ck, cp, c₃, dk, dp, d₃, hc₂, hd₂, hc₃, hd₃, h23⟩ :=
-    F.vectorRelToDL_stage23_control
-  refine ⟨t₂₃ + t₁ + 2, s₁ + s₂₃ + compOverheadStates,
-    c₁, d₁, ck + cp, dk + dp, c₃, d₃,
-    hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, fun n B A hA => ?_⟩
-  have hseq23_mono : Monotone (seqTime
-      (fun m => 3 * gluePoly (ck + cp) (dk + dp) m +
-        stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp) m) + 4)
-      (fun m => gluePoly c₃ d₃ m)) := fun m₁ m₂ h => by
-    have ha := gluePoly_mono_right (ck + cp) (dk + dp) h
-    have hb := stepEnvelope_mono B.profile ha
-    have hc := gluePoly_mono_right c₃ d₃ (show 3 * gluePoly (ck + cp) (dk + dp) m₁ +
-      stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp) m₁) + 4 ≤
-      3 * gluePoly (ck + cp) (dk + dp) m₂ +
-      stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp) m₂) + 4 by omega)
-    dsimp only [seqTime]; omega
-  refine ((h1.bind_seqTime (t₁ := fun m => 2 * gluePoly c₁ d₁ m)
-      (t₂ := seqTime
-        (fun m => 3 * gluePoly (ck + cp) (dk + dp) m +
-          stepEnvelope B.profile (gluePoly (ck + cp) (dk + dp) m) + 4)
-        (fun m => gluePoly c₃ d₃ m))
-      hseq23_mono (h23 B n A hA)).mono ?_ ?_ fun _ => by
+  let E0 := F.encDiscreteLogInput
+  let E1 := encProd (encList encNat) (encList encNat)
+  have hsamp : IsPPTOn E0 E1 (fun p : ℕ × F.Desc × List Bool => do
+      let cRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
+      let βRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
+      return (cRaw, βRaw)) := by
+    dsimp only [E0, E1, PrimeOrderGroupFamily.encDiscreteLogInput]
+    realize_ppt
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_ppt_controlTime hsamp
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h23⟩ := exists_keep_prep_post_controlTime
+    F.vectorRelToDL_stage2_keep F.vectorRelToDL_stage2_prep F.vectorRelToDL_stage3_post
+  let c := c₁ + c₂
+  let d := d₁ + d₂
+  refine ⟨t₂ + t₁ + 2, s₁ + s₂ + compOverheadStates, c, d, by omega, by omega,
+    fun n B A hA => ?_⟩
+  have h1' := h1.mono le_rfl le_rfl fun p =>
+    Nat.mul_le_mul_left 2 (gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂) le_rfl)
+  have h23' := (h23 hA).mono le_rfl le_rfl fun z =>
+    keepPrepPostSteps_le (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁) (fun _ => le_rfl) _
+  refine ((h1'.bind_seqTime (t₁ := fun m => 2 * gluePoly c d m)
+      (keepPrepPostSteps_mono c d B.profile) h23').mono ?_ ?_ fun _ => by
         dsimp only [vectorRelToDLControlProfile, vectorRelToDLSteps]
         exact le_rfl).congr fun a => ?_
   · dsimp only [vectorRelToDLControlProfile]; omega

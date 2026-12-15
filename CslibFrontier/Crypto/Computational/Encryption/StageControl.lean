@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
@@ -146,20 +144,11 @@ end PublicDefs
 public section
 
 theorem twoStageStep1_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (twoStageStep1 c d t) :=
-  fun _ _ h => by
-    have h₁ := gluePoly_mono_right c d h
-    have h₂ := stepEnvelope_mono t h₁
-    simp only [twoStageStep1]
-    omega
+  keepPrepSteps_mono c d t
 
 theorem twoStageStep1_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') (hd : d ≤ d')
-    (ht : ∀ m, t m ≤ t' m) (m : ℕ) : twoStageStep1 c d t m ≤ twoStageStep1 c' d' t' m := by
-  have h₁ : gluePoly c d m ≤ gluePoly c' d' m := gluePoly_mono hc hd le_rfl
-  have h₂ : stepEnvelope t (gluePoly c d m) ≤ stepEnvelope t' (gluePoly c' d' m) := by
-    refine stepEnvelope_le fun k hk => ?_
-    exact (ht k).trans (le_stepEnvelope t' (hk.trans h₁))
-  simp only [twoStageStep1]
-  omega
+    (ht : ∀ m, t m ≤ t' m) (m : ℕ) : twoStageStep1 c d t m ≤ twoStageStep1 c' d' t' m :=
+  keepPrepSteps_le hc hd ht m
 
 theorem twoStageWrapperSteps_le {c d c' d' : ℕ} {t₁ t₂ t₁' t₂' : ℕ → ℕ}
     (hc : c ≤ c') (hd : d ≤ d') (h₁ : ∀ m, t₁ m ≤ t₁' m) (h₂ : ∀ m, t₂ m ≤ t₂' m) (m : ℕ) :
@@ -175,8 +164,7 @@ theorem twoStageWrapperSteps_le {c d c' d' : ℕ} {t₁ t₂ t₁' t₂' : ℕ �
 /-- Polynomial closure of `twoStageStep1`. -/
 theorem polynomiallyBounded_twoStageStep1 {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
     PolynomiallyBounded (twoStageStep1 c d t) :=
-  (((PolynomiallyBounded.const 3).mul (polynomiallyBounded_gluePoly c d)).add
-    ((polynomiallyBounded_stepEnvelope ht).comp (polynomiallyBounded_gluePoly c d))).add (.const 4)
+  polynomiallyBounded_keepPrepSteps ht
 
 /-- Polynomial closure of the two-stage wrapper step schedule. -/
 theorem polynomiallyBounded_twoStageWrapperSteps {c d : ℕ} {t₁ t₂ : ℕ → ℕ}
@@ -200,23 +188,9 @@ theorem exists_keep_prep_controlTime {α β : Type} {input : α ↪ List Bool}
       ComputesInControlTimeOn middle output tp sp (fun b => T (middle b).length) program →
       ComputesInControlTimeOn input (encProd input output) (tp + t₀) (sp + s₀)
         (fun a => twoStageStep1 c d T (input a).length)
-        (fun a => (fun b => (a, b)) <$> program (prepare a)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_prepare_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
-    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
-  refine ⟨t₂ + t₁ + 2, s₂ + s₁ + compOverheadStates, c₁ + c₂, d₁ + d₂, by omega, by omega,
-    fun {γ} {output} {program} {tp} {sp} {T} hprog => ?_⟩
-  have hc := h2 (h1 hprog)
-  refine hc.mono (by omega) (by omega) fun a => ?_
-  have h₁_le : gluePoly c₁ d₁ (input a).length ≤ gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length :=
-    gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂) le_rfl
-  have h₂_le : gluePoly c₂ d₂ (input a).length ≤ gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length :=
-    gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁) le_rfl
-  have hstep : stepEnvelope T (gluePoly c₁ d₁ (input a).length) ≤
-      stepEnvelope T (gluePoly (c₁ + c₂) (d₁ + d₂) (input a).length) :=
-    stepEnvelope_mono T h₁_le
-  simp only [twoStageStep1]
-  omega
+        (fun a => (fun b => (a, b)) <$> program (prepare a)) :=
+  ControlTime.exists_keep_prep_controlTime
+    (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl) hprep
 
 /-- **Finite-control two-stage wrapper bound.** For any polynomial-time input/post glue and
 strict-PPT intermediate stage `glue`, fixed constants `(kGlue, sGlue, c, d)` (independent of
