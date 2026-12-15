@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
@@ -244,7 +245,7 @@ theorem computableInPolyTimeWithOracle_map_mem (O : Set (List Bool)) :
     ComputableInPolyTimeWithOracle O
       (fun words : List (List Bool) => words.map fun word => decide (word ∈ O))
       (encList encBits) encBits :=
-  ⟨queryWords, isOraclePPTOn_queryWords, interpret_queryWords O⟩
+  ⟨queryWords, isOraclePPTOn_queryWords.isOraclePolyTimeOn, interpret_queryWords O⟩
 
 /-- Computing the semantic answer word `truthTableAnswers (q ⁻¹' B) r` of a polynomial-time batch
 of queries `(r, q)` is polynomial time relative to the encoded oracle language `encB '' B`. -/

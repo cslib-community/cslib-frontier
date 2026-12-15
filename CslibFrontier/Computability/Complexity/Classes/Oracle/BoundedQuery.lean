@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
@@ -118,7 +119,7 @@ theorem computableInPolyTimeWithOracle {f : α → β}
     (h : ComputableInPolyTimeWithOracleQueries A r f input middle) :
     ComputableInPolyTimeWithOracle A f input middle :=
   let ⟨program, hprogram, heq⟩ := h
-  ⟨program, hprogram, fun a => (heq a).1⟩
+  ⟨program, hprogram.isOraclePolyTimeOn, fun a => (heq a).1⟩
 
 /-- Weakening the bound on the requests. -/
 theorem mono {f : α → β} (h : ComputableInPolyTimeWithOracleQueries A r f input middle)

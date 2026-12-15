@@ -175,12 +175,6 @@ def runCoins (machine : MultiTapePTM k Symbol State Oracle)
     (coins : List Bool) (input : List Symbol) : OracleComp spec (List Symbol) :=
   machine.runFromCoins query coins (machine.initialConfig input)
 
-/-- Fix one Boolean branch of a closed table, retaining its original states and tapes. -/
-def withCoin (machine : MultiTapePTM k Symbol State) (bit : Bool) :
-    MultiTapeMachine k Symbol State Empty Id where
-  initial := machine.initial
-  tr state symbol work answer := machine.tr state symbol work answer bit
-
 /-- Closed replay is a deterministic fold of the selected one-step transition tables. -/
 def runClosedConfigFromCoins (machine : MultiTapePTM k Symbol State)
     (coins : List Bool) (cfg : Config k Symbol State Empty input) :
@@ -204,7 +198,7 @@ theorem runConfigFrom_pure_coin (machine : MultiTapePTM k Symbol State) (bit : B
   | none => simp [runConfigFrom, MultiTapeMachine.runConfigFrom, MultiTapeMachine.step, hs]
   | some state =>
     simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, MultiTapeMachine.step,
-      withCoin, hs, map_pure, pure_bind]
+      withCoin_tr, hs, map_pure, pure_bind]
     cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
         cfg.answerSymbols bit with
     | step action symbol move => rfl
