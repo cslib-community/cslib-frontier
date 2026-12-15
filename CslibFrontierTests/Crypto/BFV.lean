@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.RLWE.BFV.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -432,5 +433,161 @@ example :
       (fun _ => 2) (fun _ => 1) (fun _ => 2) 0 le_rfl le_rfl (by decide)
 
 end Concrete
+
+/-! ### Concrete Threshold RLWE FHE Smudging, Margin, Transfer, and Break Checks -/
+
+section ThresholdFHEConcrete
+
+open Cslib.Crypto.RLWE.ThresholdFHE Probability.ControlTime
+
+/-- Concrete `< 1` smudging regimes, 1D exact tightness / break, and `Q`-ciphertext
+zero-smudging break at `n = 2, q = 4, d = 1`. -/
+example :
+    (2 : ℕ) * smudgingError 2 1 64 < 1 ∧
+      (let e : Negacyclic ℤ 1 := Negacyclic.ofCoeffs fun _ => (1 : ℤ)
+       let test : Negacyclic ℤ 1 → Bool := fun p => decide ((2 : ℤ) < p.coeffs 0)
+       Game.advantage ((polyUniformPMF 1 2).map test)
+         (((polyUniformPMF 1 2).map (· + e)).map test) = smudgingError 1 1 2) ∧
+      (let e : Negacyclic ℤ 1 := Negacyclic.ofCoeffs fun _ => (3 : ℤ)
+       let test : Negacyclic ℤ 1 → Bool := fun p => decide ((1 : ℤ) < p.coeffs 0)
+       Game.advantage ((polyUniformPMF 1 1).map test)
+         (((polyUniformPMF 1 1).map (· + e)).map test) = 1) ∧
+      (let C : Finset (Fin 2) := {0}
+       let hC : C ≠ Finset.univ := by decide
+       let cts : Fin 1 → Ciphertext 1 4 := fun _ => ⟨0, 1⟩
+       let test : MultiAdditiveView 1 4 1 C → Bool := fun v =>
+         decide ((cts 0).body - (∑ i : C, (cts 0).mask * v.1 i) -
+           (∑ i : ↥(Finset.univ \ C), v.2 0 i) ≠ 0)
+       Game.advantage ((multiAdditiveReal 1 0 (0 : Negacyclic (ZMod 4) 1) cts C).map test)
+         ((multiAdditiveSim 1 0 cts (fun _ => 0) C hC).map test) = 1) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact (mul_smudgingError_lt_one_iff 2 2 1 64).mpr (by decide)
+  · exact polySmudging_advantage_eq_of_le (B_e := 1) (B_sm := 2) (by decide)
+  · exact polySmudging_advantage_eq_one_of_ge (B_e := 3) (B_sm := 1) (by decide)
+  · let C : Finset (Fin 2) := {0}
+    let hC : C ≠ Finset.univ := by decide
+    let cts : Fin 1 → Ciphertext 1 4 := fun _ => ⟨0, 1⟩
+    exact multiAdditive_zeroSmudging_advantage_eq_one 1 (0 : Negacyclic (ZMod 4) 1)
+      cts (fun _ => 0) 0 (Negacyclic.ofCoeffs fun _ => 1)
+      (by ext i; simp [cts, Ciphertext.phase, castPoly, Fin.eq_zero i])
+      (fun h => by
+        have h0 := congrArg (fun p : Negacyclic (ZMod 4) 1 => p.coeffs 0) h
+        simp only [castPoly, Negacyclic.coeffs_zero, Pi.zero_apply] at h0
+        exact absurd h0 (by decide))
+      C hC
+
+/-- Concrete `< 1` threshold BFV and BGV decryption-error games (`errLaw = PMF.pure 0`) and
+exact `= 1` boundary break under `e = Δ • 1` at `d = 1, t = 2, q = 2048`. -/
+example (s : Negacyclic (ZMod 2048) 1) (s_share : Fin 2 → Negacyclic (ZMod 2048) 1)
+    (hs : ∑ i ∈ Finset.univ, s_share i = s) (a : Negacyclic (ZMod 2048) 1)
+    (m : Negacyclic (ZMod 2) 1) :
+    Game.succProbability (bfvThresholdDecodeErrorGame (Finset.univ : Finset (Fin 2)) 64
+        s s_share a (PMF.pure 0) m) < 1 ∧
+      Game.succProbability (bgvThresholdDecodeErrorGame (Finset.univ : Finset (Fin 2)) 64
+        s s_share a (PMF.pure 0) m) < 1 ∧
+      ¬ Game.SuccWithin
+        (fun (_ : Unit) (_ : ℕ) =>
+          bfvThresholdDecodeErrorGame (Finset.univ : Finset (Fin 2)) 64 s s_share a
+            (PMF.pure ((BFV.delta 2048 2 : ℤ) • Negacyclic.ofCoeffs fun _ => (1 : ℤ))) m)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (2⁻¹ : ℝ≥0)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact succProbability_bfvThresholdDecodeErrorGame_lt_one Finset.univ s s_share hs a
+      (PMF.pure 0) m (B_e := 0) (by unfold bfvThresholdMarginOK; norm_num) (δ_e := 0)
+      (by rw [PMF.toOuterMeasure_pure_apply]; simp) (by norm_num)
+  · exact succProbability_bgvThresholdDecodeErrorGame_lt_one Finset.univ s s_share hs a
+      (PMF.pure 0) m (B_e := 0) (by unfold bgvThresholdMarginOK; norm_num) (δ_e := 0)
+      (by rw [PMF.toOuterMeasure_pure_apply]; simp) (by norm_num)
+  · exact not_bfvThresholdDecodeError_succWithin Finset.univ (by decide) (by decide) s s_share hs a
+      m (by unfold bfvThresholdMarginOK; norm_num) (by norm_num : (2⁻¹ : ℝ≥0) < 1)
+
+/-- Concrete non-vacuous finite-control transfer from rank-1 `ModuleLWE` and PPT zero-smudging
+and full-corruption breaks. -/
+example :
+    (∀ (secret error : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod (2 ^ (κ + 4))))
+       (ε : ℕ → ControlProfile → ℝ≥0)
+       (_ : Game.IndistinguishableWithin
+         (fun W κ => distinguishingGame
+           (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+             (fun κ => 2 ^ (κ + 4)) secret error κ) (W κ))
+         (fun W κ => distinguishingGame
+           (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+             (fun κ => 2 ^ (κ + 4)) κ) (W κ))
+         WithinDistinguisherControl ε),
+       ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+         Game.IndistinguishableWithin
+           (fun W κ => distinguishingGame
+             (corruptShareCtEnsemble (fun _ => 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 2)
+               secret error (fun _ => 0) (fun _ => {0}) κ) (W κ))
+           (fun W κ => distinguishingGame
+             (corruptShareCtEnsemble (fun _ => 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 2)
+               secret error (fun _ => 1) (fun _ => {0}) κ) (W κ))
+           WithinDistinguisherControl
+           (fun κ B =>
+             ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
+             ε κ (samplePrepareControlProfile kGlue sGlue c dGlue B) +
+             2 * (((({0} : Finset (Fin 2)).card * 1 : ℕ) : ℝ≥0)) * (1 / 2 : ℝ≥0) ^ (κ + 2))) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (multiAdditiveRealEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2) (fun _ => 1)
+            (fun _ => 0) (fun _ => 1) (fun _ => 0)
+            (fun j _ => ⟨0, 0 + castPoly ((1 : ℤ) • Negacyclic.ofCoeffs fun _ => 1)⟩)
+            (fun _ => {0}) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (multiAdditiveSimEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2) (fun _ => 1)
+            (fun _ => 0) (fun _ => 1)
+            (fun j _ => ⟨0, 0 + castPoly ((1 : ℤ) • Negacyclic.ofCoeffs fun _ => 1)⟩)
+            (fun _ _ => 0) (fun _ => {0}) (fun _ => by decide) κ) (W κ))
+        WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (corruptShareCtEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 1) (fun _ => PMF.pure 0)
+            (fun _ => PMF.pure 0) (fun _ => 0) (fun _ => Finset.univ) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (corruptShareCtEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 1) (fun _ => PMF.pure 0)
+            (fun _ => PMF.pure 0) (fun _ => 1) (fun _ => Finset.univ) κ) (W κ))
+        WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro secret error ε hLWE
+    have hpow : ComputableInPolyTime (fun κ => (2 : ℕ) ^ (κ + 4)) encUnary encNat := by polytime
+    have hm0 : ComputableInPolyTime (fun κ => coeffResidues (0 : Negacyclic (ZMod (2 ^ (κ + 4))) 1))
+        encUnary (encList encNat) := by
+      have heq : (fun κ => coeffResidues (0 : Negacyclic (ZMod (2 ^ (κ + 4))) 1)) =
+          fun _ => [0] := funext fun κ => by
+        simp [coeffResidues, flattenPolyVec, Function.uncurry]
+      rw [heq]
+      polytime
+    have hm1 : ComputableInPolyTime (fun κ => coeffResidues (1 : Negacyclic (ZMod (2 ^ (κ + 4))) 1))
+        encUnary (encList encNat) := by
+      have heq : (fun κ => coeffResidues (1 : Negacyclic (ZMod (2 ^ (κ + 4))) 1)) =
+          fun _ => [1] := funext fun κ => by
+        have : Fact (1 < 2 ^ (κ + 4)) := ⟨Nat.one_lt_pow (by omega) (by decide)⟩
+        simp only [coeffResidues, flattenPolyVec, Function.comp_apply, Function.uncurry, mul_one,
+          List.ofFn_succ, List.ofFn_zero, List.cons.injEq, and_true]
+        have h1 : ∀ i : Fin 1,
+            ((1 : Negacyclic (ZMod (2 ^ (κ + 4))) 1).coeffs i).val = 1 := fun i => by
+          rw [Fin.eq_zero i]
+          simpa using ZMod.val_one (2 ^ (κ + 4))
+        exact h1 _
+      rw [heq]
+      polytime
+    exact corruptShareCt_controlWithin_of_moduleLWE (fun _ => 1) (fun κ => 2 ^ (κ + 4))
+      (fun _ => 2) (fun κ => κ + 2) (fun _ => by decide)
+      (by polytime) hpow (by polytime) hm0 hm1 hLWE
+  · exact not_multiAdditive_controlWithin_zeroSmudging (fun _ => 1) (fun _ => 4) (fun _ => 2)
+      (fun _ => 1) (fun _ => 0) (fun _ => 0) (fun _ => Negacyclic.ofCoeffs fun _ => 1)
+      (fun _ h => by
+        have h0 := congrArg (fun p : Negacyclic (ZMod 4) 1 => p.coeffs 0) h
+        simp only [Negacyclic.coeffs_zero, Pi.zero_apply, castPoly] at h0
+        exact absurd h0 (by decide))
+      (fun _ => {0}) (fun _ => by decide) (fun _ _ => ⟨0, by norm_num⟩)
+  · exact not_corruptShareCt_controlWithin_fullCorrupt (fun _ => 4) (by polytime)
+      (fun _ => PMF.pure 0) (fun _ => 1)
+      (fun _ h => by
+        have h0 := congrArg (fun p : Negacyclic (ZMod 4) 1 => p.coeffs 0) h
+        simp only [Negacyclic.coeffs_one, Negacyclic.coeffs_zero] at h0
+        exact absurd h0 (by decide))
+      (fun _ _ => ⟨0, by norm_num⟩)
+
+end ThresholdFHEConcrete
 
 end CslibFrontierTests.Crypto.BFV
