@@ -334,15 +334,15 @@ example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r :
 
 example :
     (¬ Game.SuccWithin (bbsVectorEufCmaGame primeDecodablePairing (fun _ => PMF.pure d7) 2)
-      (fun n qMax A => ∀ inp, (A n inp).IsQueryBounded qMax)
-      (fun _ _ => (1 / 64 : ℝ≥0))) ∧
+      Game.WithinAllQueries (fun _ _ => (1 / 64 : ℝ≥0))) ∧
     (∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       ¬ Negligible fun n =>
         Game.succProbability
           (bbsVectorEufCmaGame primeDecodablePairing (fun _ => PMF.pure d7) 2 A n)) := by
   refine ⟨?_, not_bbsVectorEufCma_of_const_setup primeDecodablePairing d7 2⟩
   refine not_bbsVectorEufCma_succWithin_of_zeroKeyGuess primeDecodablePairing
-    (fun _ => PMF.pure d7) 2 (n₀ := 4) (ε := fun _ _ => (1 / 64 : ℝ≥0)) ?_
+    (fun _ => PMF.pure d7) 2 (n₀ := 4) (res₀ := 0)
+    (isQueryBounded_bbsZeroKeyGuessForger 2 4) (ε := fun _ _ => (1 / 64 : ℝ≥0)) ?_
   have hguess :
       Game.succProbability (qsdhGame primeDecodablePairing.toPairingGroupFamily (fun _ => 0)
         (fun _ => PMF.pure d7) (qsdhGuessGen primeDecodablePairing.toPairingGroupFamily) 4) =
@@ -358,8 +358,7 @@ example :
 
 example :
     (¬ Game.SuccWithin (bbsVectorEufCmaGame zmod7DecodablePairing (fun _ => PMF.pure ()) 2)
-      (fun n qMax A => ∀ inp, (A n inp).IsQueryBounded qMax)
-      (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+      Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0))) ∧
     (∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       ¬ Negligible fun n =>
         Game.succProbability
@@ -377,7 +376,10 @@ example :
     simp [solveX, zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
       zmod7DecodableFields, PrimeOrderGroupFamily.self, ofBits_bits]
   exact ⟨not_bbsVectorEufCma_succWithin_of_zeroQueryDLog zmod7DecodablePairing PartialDecoder.unit
-      (fun _ => PMF.pure ()) 2 solveX (n₀ := 0) (hsolve 0) (by norm_num),
+      (fun _ => PMF.pure ()) 2 solveX (n₀ := 0) (res₀ := 0)
+      (isQueryBounded_bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily
+        PartialDecoder.unit 2 solveX 0)
+      (hsolve 0) (by norm_num),
     not_bbsVectorEufCma_of_zeroQueryDLog zmod7DecodablePairing PartialDecoder.unit
       (fun _ => PMF.pure ()) 2 solveX hpoly hsolve⟩
 
@@ -602,11 +604,11 @@ example :
   have hAne : w₁.sig.A ≠ w₂.sig.A := by decide +kernel
   refine ⟨not_bbsSD_unlinkable_of_h0_eq_zero zeroH0Params7 D0 ι7 rfl stmt7D0 w₁ w₂ hAne
       (n₀ := 0) (res₀ := ()) trivial (by norm_num), ?_⟩
-  have hinv := inv_le_advantage_bbsSDZeroH0Distinguisher_hvzk zeroH0Params7 D0 ι7 rfl stmt7D0 w₁ 0
+  have hinv := advantage_bbsSDZeroH0Distinguisher_hvzk_eq zeroH0Params7 D0 ι7 rfl stmt7D0 w₁ 0
   have hnum : (6 / 7 : ℝ≥0) ≤ 1 - (Fintype.card (ZMod 7) : ℝ≥0)⁻¹ := by
     rw [ZMod.card, Nat.cast_ofNat, show (1 : ℝ≥0) = 6 / 7 + (7 : ℝ≥0)⁻¹ by norm_num,
       add_tsub_cancel_right]
-  exact hnum.trans hinv
+  exact hnum.trans_eq hinv.symm
 
 private def pairUnsat (p : ℕ) :
     ZMod p →ₗ[ZMod p] (ZMod p × ZMod p) →ₗ[ZMod p] (ZMod p × ZMod p) where
