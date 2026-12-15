@@ -13064,6 +13064,8 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
 public import CslibFrontier.Computability.Complexity.ExplicitRamsey
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import CslibFrontier.Probability.MaskingJoint
+public import CslibFrontier.Foundations.Algebra.BigOperators.SignedCauchySchwarz
+public import CslibFrontier.Probability.Divergence.ChiSquareDensity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour

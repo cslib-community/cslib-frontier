@@ -29,6 +29,7 @@ and the variances added (`Cslib.Probability.map_add_prod_pi_gaussianReal`).
 
 * `Cslib.Probability.pi_gaussianReal_eq_withDensity`, `Cslib.Probability.integral_gaussProd`,
   `Cslib.Probability.gaussProd_eq`, `Cslib.Probability.gaussProd_mul_div`,
+  `Cslib.Probability.integral_gaussProd_mul_div`,
   `Cslib.Probability.map_add_prod_pi_gaussianReal`.
 -/
 
@@ -101,6 +102,13 @@ theorem integral_gaussProd (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     ∫ x, gaussProd c v x = 1 := by
   simp only [gaussProd, integral_fintype_prod_volume_eq_prod,
     integral_gaussianPDFReal_eq_one _ hv, Finset.prod_const_one]
+
+/-- `∫ φ_a φ_b / φ_c = exp (⟨a - c, b - c⟩ / w)` for Gaussian vector densities of variance `w`
+(`gaussProd_mul_div`, then `integral_gaussProd`). -/
+theorem integral_gaussProd_mul_div (a b c : ι → ℝ) {w : ℝ≥0} (hw : w ≠ 0) :
+    ∫ y, gaussProd a w y * gaussProd b w y / gaussProd c w y =
+      Real.exp ((∑ k, (a k - c k) * (b k - c k)) / w) := by
+  simp only [gaussProd_mul_div a b c hw, integral_const_mul, integral_gaussProd _ hw, mul_one]
 
 /-- A product of Gaussians has the product density `gaussProd`. -/
 theorem pi_gaussianReal_eq_withDensity (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
