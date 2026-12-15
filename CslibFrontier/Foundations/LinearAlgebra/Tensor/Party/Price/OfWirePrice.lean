@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.FiniteChoice
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Blowup
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Normalize
 
 /-!
@@ -41,6 +40,7 @@ section Finite
 
 variable {X : Type} [Fintype X] [DecidableEq X] [Nonempty X] (F : SpectralPoint K X)
 
+omit [Nonempty X] in
 private theorem pull_unit {I : Type} [Fintype I] [DecidableEq I] [Nonempty I] (z : I → X)
     (he : F.unitExponent z ≠ 0) (q : ℕ) :
     (F.pull z) (unit K I q) = (q : ℝ) ^ F.unitExponent z := by
@@ -62,9 +62,16 @@ private theorem push_eq_one_of_zero_exponent {I : Type} [Fintype I] [DecidableEq
   have hh := F.monotone (push_le_push z (le_unit_card T))
   rwa [F.apply_push_unit z (Fintype.card_pos (α := ∀ i, T.Index i)), he, Real.rpow_zero] at hh
 
-/-- Normalize one finite spectral point separately on each occupied set of sites. -/
-private theorem nonempty_of_wireExponent [PseudoMetricSpace X]
-    (hd : ∀ x y, F.wireExponent x y = dist x y) : Nonempty (SpectralSpace K X) := by
+/-- Normalize a finite spectral point on each occupied set. With its wire pseudometric
+this gives a compatible spectral system whose prices agree with the logarithms of the
+pushed tensors. The statement applies to nonzero inputs even at rate zero. -/
+theorem exists_of_wireExponent :
+    letI := F.wirePseudoMetricSpace
+    ∃ S : SpectralSpace K X,
+      ∀ {I : Type} [Fintype I] [DecidableEq I] (z : I → X) (T : PartyTensor K I)
+        (y : ∀ i, T.Index i), T.entry y ≠ 0 →
+        S.toPricedSpace.price z T = Real.log (F (push z T)) := by
+  let := F.wirePseudoMetricSpace
   classical
   let d (A : Finset X) := F.unitExponent (fun v : A => v.val)
   have hdz {I : Type} [Fintype I] [DecidableEq I] (z : I → X) :
@@ -101,9 +108,8 @@ private theorem nonempty_of_wireExponent [PseudoMetricSpace X]
             delta_empty := by simp [d, h0]
             delta_pair := fun x y => ?_
             point_unit := fun {I} _ _ hI z hp n _ => ?_
-            price_push := fun z π T y hy => ?_ }⟩
-  · change F.unitExponent _ = _
-    rw [F.unitExponent_pair, hd]
+            price_push := fun z π T y hy => ?_ }, fun z T y hy => hp z T hy⟩
+  · exact F.unitExponent_pair x y
   · rw [hdz] at hp
     simp only [p, dite_eq_left (And.intro hI hp), SpectralPoint.normalize_unit]
   · rw [hp z _ (push_entry_ne_zero π hy), hp (z ∘ π) T hy,
@@ -126,16 +132,10 @@ theorem nonempty_iff_isPrice :
   have : Nonempty J := hA.to_subtype.map e
   obtain ⟨d, hd, hlim⟩ := mem_closure_iff_seq_limit.mp (h.mem (Subtype.val ∘ e.symm))
   choose F c _ hrepr using fun n => (mem_priceCone_iff _ _).mp (hd n)
-  let m (n : ℕ) : PseudoMetricSpace J :=
-    { dist := (F n).wireExponent
-      dist_self := (F n).wireExponent_self
-      dist_comm := (F n).wireExponent_comm
-      dist_triangle := (F n).wireExponent_triangle }
-  have hs (n : ℕ) : Nonempty (@SpectralSpace K _ J (m n) _) := by
-    let := m n
-    exact nonempty_of_wireExponent (F n) (fun _ _ => rfl)
-  refine ⟨(@exists_of_rescaled_family K _ A _ _ ℕ (fun _ => J) m (fun _ => inferInstance)
-    (fun n => (hs n).some) (Ultrafilter.of atTop) (fun _ => e) c ?_).choose⟩
+  refine ⟨(@exists_of_rescaled_family K _ A _ _ ℕ (fun _ => J)
+    (fun n => (F n).wirePseudoMetricSpace) (fun _ => inferInstance)
+    (fun n => (exists_of_wireExponent (F n)).choose)
+    (Ultrafilter.of atTop) (fun _ => e) c ?_).choose⟩
   intro x y
   apply Filter.Tendsto.mono_left _ (Ultrafilter.of_le _)
   simpa only [hrepr, Function.comp_apply, Equiv.symm_apply_apply] using!
