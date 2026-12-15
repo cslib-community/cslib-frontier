@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -43,6 +44,9 @@ For asymptotic one-time EUF-CMA security from `IsPPT` one-way functions, see
 
 * `Cslib.Crypto.length_pk_lamportKeyGen_le`, `Cslib.Crypto.length_sk_lamportKeyGen`: verification
   and secret key lengths in `lamportKeyGen`.
+* `Cslib.Crypto.withinAllQueries_lamportConstForger`,
+  `Cslib.Crypto.isOraclePPT_lamportConstForger`: `0`-query and strict oracle-PPT certificates for
+  `lamportConstForger`.
 * `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_zero`,
   `Cslib.Crypto.not_succWithin_eufOneTimeGame_lamport_zero`: unconditional `n = 0` forgery break.
 * `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_eq_one_of_const`,
@@ -112,6 +116,11 @@ theorem length_sk_lamportKeyGen {f : List Bool → List Bool} {n : ℕ}
 theorem withinAllQueries_lamportConstForger (n : ℕ) :
     Game.WithinAllQueries n 0 lamportConstForger :=
   fun _ => .pure _ 0
+
+/-- `lamportConstForger` is uniformly strict oracle PPT. -/
+theorem isOraclePPT_lamportConstForger :
+    IsOraclePPT (encProd encBits encBits) lamportConstForger := by
+  realize_ppt [lamportConstForger]
 
 /-- If every `n`-bit word maps under `f` to `f (List.replicate n false)`, then `lamportConstForger`
 succeeds against `lamportScheme f hf` with probability `1` at `n` using zero queries. -/
