@@ -7,10 +7,8 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.Plookup.KZG
 import CslibFrontier.Crypto.Protocols.Plookup.AGM
 import CslibFrontierTests.Crypto.KZG
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
