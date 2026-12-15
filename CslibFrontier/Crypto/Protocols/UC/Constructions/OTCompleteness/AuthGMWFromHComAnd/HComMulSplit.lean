@@ -755,7 +755,7 @@ private theorem splitHCom_sub0_inl {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF 
     routedPure C HComAndState.stepInput HComAndState.stepBackdoor (.inl (i, x))
         (splitHCom c extCap C hS hF aux) =
       (r.1, splitHCom c extCap C r.2.1 r.2.2 aux) := by
-  rw [routedPure_hcomAnd_inl_of_mem hi]
+  rw [routedPure_inl_of_mem _ _ hi]
   cases x with
   | commit _ _ | openLin _ =>
     refine Prod.ext (by simp [simSub0Pure, hi, (hcomAnd_stepInput_fst_none i _).1,
@@ -862,7 +862,7 @@ private theorem splitHCom_sub0_inr {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF 
     routedPure C HComAndState.stepInput HComAndState.stepBackdoor (.inr bq)
         (splitHCom c extCap C hS hF aux) =
       (r.1, splitHCom c extCap C r.2.1 r.2.2 aux) := by
-  rw [routedPure_hcomAnd_inr]
+  rw [routedPure_inr]
   cases bq with
   | hcom b =>
     rcases b with ⟨s, cmd⟩

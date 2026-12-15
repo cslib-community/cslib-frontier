@@ -128,7 +128,7 @@ theorem MulEff.vList_getD (e : MulEff) (κ mId j : ℕ) {t : ℕ} (ht : t < mulO
 @[expose] def splitOT (κ : ℕ) (C : Finset (Fin 2)) (ot : MulOTSID → FixedLenOTState)
     (e : MulEff) : MulOTSID → FixedLenOTState := fun sid =>
   let st := ot sid
-  let (_, mId, j) := sid
+  let ⟨_, mId, j⟩ := sid
   { msgLen := st.msgLen
     ot :=
       { senderMsgs :=
@@ -970,43 +970,43 @@ theorem splitOT_backdoor (κ : ℕ) (C : Finset (Fin 2)) (ot : MulOTSID → Fixe
 
 theorem splitOT_send_honest {κ : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (ot : MulOTSID → FixedLenOTState) (e : MulEff) (sp : MulSpec) (mId j : ℕ)
-    (hlen : (ot (sp, mId, j)).msgLen = mulOTLen κ) (dummy : OTMessages (List Bool)) :
-    (multiOTStepIn 0 ⟨(sp, mId, j), .send ⟨e.uList κ mId j, e.m1List κ mId j⟩⟩
+    (hlen : (ot ⟨sp, mId, j⟩).msgLen = mulOTLen κ) (dummy : OTMessages (List Bool)) :
+    (multiOTStepIn 0 ⟨⟨sp, mId, j⟩, .send ⟨e.uList κ mId j, e.m1List κ mId j⟩⟩
         (splitOT κ C ot e)).2 =
-      splitOT κ C (multiOTStepIn 0 ⟨(sp, mId, j), .send dummy⟩ ot).2 e := by
+      splitOT κ C (multiOTStepIn 0 ⟨⟨sp, mId, j⟩, .send dummy⟩ ot).2 e := by
   funext s
   dsimp only [multiOTStepIn, fotFixedLenInput]
-  have hnone : (splitOT κ C ot e (sp, mId, j)).ot.senderMsgs.isNone =
-      (ot (sp, mId, j)).ot.senderMsgs.isNone := by simp [splitOT, h0]
+  have hnone : (splitOT κ C ot e ⟨sp, mId, j⟩).ot.senderMsgs.isNone =
+      (ot ⟨sp, mId, j⟩).ot.senderMsgs.isNone := by simp [splitOT, h0]
   simp only [↓reduceIte, hnone]
-  by_cases hn : (ot (sp, mId, j)).ot.senderMsgs.isNone = true
+  by_cases hn : (ot ⟨sp, mId, j⟩).ot.senderMsgs.isNone = true
   · simp only [hn, ↓reduceIte]
-    by_cases hs : s = (sp, mId, j)
+    by_cases hs : s = ⟨sp, mId, j⟩
     · subst hs; simp only [Function.update_self, splitOT, h0, ↓reduceIte, hlen, Option.map_some,
         fitOTMessages_eq (msgs := ⟨e.uList κ mId j, e.m1List κ mId j⟩)
           (e.uList_length κ mId j) (e.m1List_length κ mId j)]
     · simp only [Function.update_of_ne hs, splitOT]
   · simp only [hn, Bool.false_eq_true, ↓reduceIte]
-    by_cases hs : s = (sp, mId, j)
+    by_cases hs : s = ⟨sp, mId, j⟩
     · subst hs; simp only [Function.update_self, splitOT]
     · simp only [Function.update_of_ne hs, splitOT]
 
 theorem splitOT_choose_honest {κ : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C)
     (ot : MulOTSID → FixedLenOTState) (e : MulEff) (sp : MulSpec) (mId j : ℕ) (dummy : Bool) :
-    (multiOTStepIn 1 ⟨(sp, mId, j), .choose (e.c mId j)⟩ (splitOT κ C ot e)).2 =
-      splitOT κ C (multiOTStepIn 1 ⟨(sp, mId, j), .choose dummy⟩ ot).2 e := by
+    (multiOTStepIn 1 ⟨⟨sp, mId, j⟩, .choose (e.c mId j)⟩ (splitOT κ C ot e)).2 =
+      splitOT κ C (multiOTStepIn 1 ⟨⟨sp, mId, j⟩, .choose dummy⟩ ot).2 e := by
   funext s
   dsimp only [multiOTStepIn, fotFixedLenInput]
-  have hnone : (splitOT κ C ot e (sp, mId, j)).ot.receiverChoice.isNone =
-      (ot (sp, mId, j)).ot.receiverChoice.isNone := by simp [splitOT, h1]
+  have hnone : (splitOT κ C ot e ⟨sp, mId, j⟩).ot.receiverChoice.isNone =
+      (ot ⟨sp, mId, j⟩).ot.receiverChoice.isNone := by simp [splitOT, h1]
   simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, hnone]
-  by_cases hn : (ot (sp, mId, j)).ot.receiverChoice.isNone = true
+  by_cases hn : (ot ⟨sp, mId, j⟩).ot.receiverChoice.isNone = true
   · simp only [hn, ↓reduceIte]
-    by_cases hs : s = (sp, mId, j)
+    by_cases hs : s = ⟨sp, mId, j⟩
     · subst hs; simp only [Function.update_self, splitOT, h1, ↓reduceIte, Option.map_some]
     · simp only [Function.update_of_ne hs, splitOT]
   · simp only [hn, Bool.false_eq_true, ↓reduceIte]
-    by_cases hs : s = (sp, mId, j)
+    by_cases hs : s = ⟨sp, mId, j⟩
     · subst hs; simp only [Function.update_self, splitOT]
     · simp only [Function.update_of_ne hs, splitOT]
 
