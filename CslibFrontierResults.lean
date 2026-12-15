@@ -193,6 +193,7 @@ import CslibFrontierResults.Entries.PolynomialFoolingHSG
 import CslibFrontierResults.Entries.WeightedSum
 import CslibFrontierResults.Entries.ConstantDepthAllFields
 import CslibFrontierResults.Entries.BrzozowskiDerivatives
+import CslibFrontierResults.Entries.ShuffleCodes
 import CslibFrontierResults.Entries.LowDegreePartition
 import CslibFrontierResults.Entries.NonShannonInformation
 import CslibFrontierResults.Entries.QuantumNayak
