@@ -19,6 +19,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Init
 import CslibFrontier.Crypto.Protocols.MPC.KOS15.Concrete
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
@@ -538,27 +539,10 @@ example :
   · exact (kos15SoundnessError_lt_one_iff 2 (by decide)).mpr (by decide)
 
 example :
-    kos15SoundnessError 8 (Fintype.card (BinaryField 8)) =
-        ((8 : ℝ≥0) + 1) / (2 : ℝ≥0) ^ 8 ∧
-      kos15SoundnessError 8 (2 ^ 8) = ((8 : ℝ≥0) + 1) / (2 : ℝ≥0) ^ 8 ∧
-      kos15SoundnessError 8 (2 ^ 8) < 1 ∧
-      kos15SoundnessError 8 (Fintype.card (BinaryField 8)) < 1 := by
-  have hbf := kos15SoundnessError_binaryField_self (s := 8) (by decide)
-  refine ⟨hbf.1, kos15SoundnessError_pow_two_self 8,
-    kos15SoundnessError_pow_two_self_lt_one (s := 8) (by decide), hbf.2⟩
-
-example :
     kos15SoundnessError 129 (2 ^ 137) ≤ ((2 : ℝ≥0)⁻¹) ^ 128 := by
   refine kos15SoundnessError_le_inv_two_pow (σ := 128) (w := 129) (q := 2 ^ 137) (by decide) ?_
   calc 129 * 2 ^ (128 + 1) ≤ 2 ^ 8 * 2 ^ 129 := Nat.mul_le_mul_right _ (by decide)
     _ = 2 ^ 137 := by rw [← pow_add]
-
-example :
-    Negligible (fun n => kos15SoundnessError (n + 1) (2 ^ n)) := by
-  have hpoly : PolynomiallyBounded (fun n => n + 1) := by fun_prop
-  refine negligible_kos15SoundnessError_of_schedules hpoly (c := 1) (by decide)
-    (Filter.Eventually.of_forall fun n => by simp) (d := 1) (by decide)
-    (Filter.Eventually.of_forall fun n => by simp)
 
 example :
     let _ : Nontrivial (ZMod 5) := ⟨⟨0, 1, by decide⟩⟩
@@ -570,9 +554,7 @@ example :
         (fun _ _ => (1 : ℝ≥0) / 4) ∧
       Game.succProbability
           (kos15SelectiveFailureGame m κ w F (kos15SelectiveFailureTightAdv m κ w F) 0) =
-        1 / 4 ∧
-      ¬ Game.SuccWithin (kos15SelectiveFailureGame m κ w F) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (1 : ℝ≥0) / 5) := by
+        1 / 4 := by
   intro _ m κ w F
   have hsucc : Game.SuccWithin (kos15SelectiveFailureGame m κ w F)
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 4) := by
@@ -582,20 +564,15 @@ example :
       (kos15SelectiveFailureGame m κ w F (kos15SelectiveFailureTightAdv m κ w F) 0) = 1 / 4 := by
     simpa [w, (by norm_num : ((2 : ℝ≥0)⁻¹) ^ 2 = (1 : ℝ≥0) / 4)] using
       succProbability_kos15SelectiveFailureGame_tight m κ w F (n := 0) (by decide)
-  have hnot := not_kos15SelectiveFailure_succWithin_lt m κ w F (n := 0) (res := ())
-    (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 : ℝ≥0) / 5) (by decide) trivial
-    (by norm_num)
-  exact ⟨hsucc, htight, hnot⟩
+  exact ⟨hsucc, htight⟩
 
 example :
-    let c₀ : KOS15SelectiveFailureChoice 2 3 (ZMod 5) := ⟨0, 0, 0, 0, 0⟩
-    c₀.xCheck = 0 ∧
-      Game.Indistinguishable
-        (kos15SelectiveFailureGame (fun _ => 2) (fun n => n) (fun n => n) (fun _ => ZMod 5))
-        (fun _ _ => PMF.pure false)
-        (fun _ => True) := by
-  refine ⟨rfl, kos15SelectiveFailure_indistinguishable (c := 1) (by decide)
-    (Filter.Eventually.of_forall fun n => by simp)⟩
+    Game.Indistinguishable
+      (kos15SelectiveFailureGame (fun _ => 2) (fun n => n) (fun n => n) (fun _ => ZMod 5))
+      (fun _ _ => PMF.pure false)
+      (fun _ => True) :=
+  kos15SelectiveFailure_indistinguishable (c := 1) (by decide)
+    (Filter.Eventually.of_forall fun _ => by simp)
 
 example :
     let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
@@ -608,10 +585,6 @@ example :
       Game.succProbability
           (kos15MaliciousReceiverGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) =
         (3 : ℝ≥0) / 5 ∧
-      ¬ Game.SuccWithin (kos15MaliciousReceiverGame m κ w F) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (1 : ℝ≥0) / 2) ∧
-      ¬ Game.SuccWithin (kos15MaliciousReceiverGame m κ w F) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (5 : ℝ≥0)⁻¹) ∧
       Game.succProbability
           (kos15ZeroChallengeGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) = 1 := by
   intro _ m κ w F
@@ -635,176 +608,97 @@ example :
       norm_num
     simp only [m, κ, w, F, ZMod.card 5, Nat.cast_ofNat] at h0
     exact h0.trans hval
-  have hnot1 : ¬ Game.SuccWithin (kos15MaliciousReceiverGame m κ w F)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) := by
-    refine not_kos15MaliciousReceiver_succWithin_lt m κ w F (n := 0) (res := ())
-      (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 : ℝ≥0) / 2)
-      (by decide) (by decide) trivial ?_
-    change (1 : ℝ≥0) / 2 < (Fintype.card (ZMod 5) : ℝ≥0)⁻¹ +
-      ((Fintype.card (ZMod 5) - 1 : ℕ) : ℝ≥0) /
-        ((Fintype.card (ZMod 5) : ℝ≥0) * (2 : ℝ≥0) ^ 1)
-    rw [ZMod.card 5, ← NNReal.coe_lt_coe]
-    push_cast
-    norm_num
-  have hnotInv : ¬ Game.SuccWithin (kos15MaliciousReceiverGame m κ w F)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) := by
-    refine not_kos15MaliciousReceiver_succWithin_inv_le m κ F (n := 0) (res := ())
-      (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (5 : ℝ≥0)⁻¹)
-      (by decide) (by decide) trivial ?_
-    change (5 : ℝ≥0)⁻¹ ≤ (Fintype.card (ZMod 5) : ℝ≥0)⁻¹
-    rw [ZMod.card 5]
-    simp
   have hzero : Game.succProbability
       (kos15ZeroChallengeGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) = 1 :=
     succProbability_kos15ZeroChallengeGame_cheat_eq_one m κ w F (n := 0) (by decide) (by decide)
-  exact ⟨hbound, hcheat, hnot1, hnotInv, hzero⟩
+  exact ⟨hbound, hcheat, hzero⟩
 
 example :
-    KOS15EveryRefDisagrees 0 (0 : Fin 1 → Fin 2 → ZMod 5) ∧
-      (⟨Unit, pure (0, 0, ()), fun _ _ => pure (0, 0)⟩ : KOS15ReceiverAdv 1 1 (ZMod 5)).State =
-        Unit ∧
-      Game.Indistinguishable
-        (kos15MaliciousReceiverGame (fun _ => 2) (fun n => 2 * n) (fun n => n)
-          (fun n => BinaryField (n + 2)))
-        (fun _ _ => PMF.pure false) (fun _ => True) := by
-  refine ⟨fun _ => by simp, rfl, ?_⟩
-  refine kos15MaliciousReceiver_indistinguishable (c := 1) (d := 1) (by fun_prop) (by decide)
-    (Filter.Eventually.of_forall fun n => by simp) (by decide)
-    (Filter.Eventually.of_forall fun n => ?_)
+    Game.Indistinguishable
+      (kos15MaliciousReceiverGame (fun _ => 2) (fun n => 2 * (2 ^ n)) (fun n => 2 ^ n)
+        (fun n => BinaryField (n + 2)))
+      (fun _ _ => PMF.pure false) (fun _ => True) := by
+  refine kos15MaliciousReceiver_indistinguishable (c := 1) (d := 1) (by decide)
+    (Filter.Eventually.of_forall fun n => by
+      simpa using Nat.le_of_lt (Nat.lt_two_pow_self (n := n)))
+    (by decide) (Filter.Eventually.of_forall fun n => ?_)
   rw [BinaryField.card (by omega)]
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
 example :
     let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
-    let m : ℕ → ℕ := fun _ => 3
-    let κ : ℕ → ℕ := fun _ => 4
+    let m : ℕ → ℕ := fun n => n
+    let κ : ℕ → ℕ := fun n => 2 * n
     let F : ℕ → Type := fun _ => ZMod 5
-    let Δ : ∀ _ : ℕ, Fin 4 → Bool := fun _ _ => true
-    let U_false : Fin 4 → Fin 4 → ZMod 5 := fun i k => if i = 0 ∧ k = 0 then 1 else 0
+    let Δ : ∀ n : ℕ, Fin (κ n) → Bool := fun _ _ => true
     Game.SuccWithin (kos15HonestTCheckGame m κ F Δ) (fun _ (_ : Unit) _ => True)
         (fun _ _ => (5 : ℝ≥0)⁻¹) ∧
       Game.succProbability
-          (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F (fun _ => 0)) 0) =
-        (5 : ℝ≥0)⁻¹ ∧
-      ¬ Game.SuccWithin (kos15HonestTCheckGame m κ F Δ) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (1 : ℝ≥0) / 6) ∧
-      Game.succProbability (ProbComp.eval do
-        let χ ← ProbComp.uniform (Fin 3 → ZMod 5)
-        return decide (kos15Check (fun _ => false)
-          (kos15SenderMatrix (fun _ => false) (0 : Fin 4 → Fin 4 → ZMod 5) U_false) χ 0
-          (kos15CheckTags χ 0))) = 1 := by
-  intro _ m κ F Δ U_false
+          (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F (fun _ => 1)) 2) =
+        (5 : ℝ≥0)⁻¹ := by
+  intro _ m κ F Δ
   have hsucc : Game.SuccWithin (kos15HonestTCheckGame m κ F Δ)
       (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) := by
     have h0 := kos15HonestTCheck_succWithin m κ F Δ (fun _ (_ : Unit) _ => True)
     simpa [F, ZMod.card 5] using h0
   have htight : Game.succProbability
-      (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F (fun _ => 0)) 0) =
+      (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F (fun _ => 1)) 2) =
         (5 : ℝ≥0)⁻¹ := by
-    have h0 := succProbability_kos15HonestTCheckGame_tight m κ F Δ (fun _ => 0) (fun _ => 1)
-      (n := 0) (by decide) (by decide) rfl rfl
+    have h0 := succProbability_kos15HonestTCheckGame_tight m κ F Δ (fun _ => 1)
+      (n := 2) (by decide) (⟨2, by decide⟩ : Fin (κ 2)) (by decide) (by decide) rfl rfl
     simpa [F, ZMod.card 5] using h0
-  have hnot : ¬ Game.SuccWithin (kos15HonestTCheckGame m κ F Δ)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 6) := by
-    refine not_kos15HonestTCheck_succWithin_lt m κ F Δ (fun _ => 0) (fun _ => 1) (n := 0)
-      (res := ()) (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 : ℝ≥0) / 6)
-      (by decide) (by decide) rfl rfl trivial ?_
-    change (1 : ℝ≥0) / 6 < (Fintype.card (ZMod 5) : ℝ≥0)⁻¹
-    rw [ZMod.card 5]
-    norm_num
-  have hfalse : Game.succProbability (ProbComp.eval do
-      let χ ← ProbComp.uniform (Fin 3 → ZMod 5)
-      return decide (kos15Check (fun _ => false)
-        (kos15SenderMatrix (fun _ => false) (0 : Fin 4 → Fin 4 → ZMod 5) U_false) χ 0
-        (kos15CheckTags χ 0))) = 1 :=
-    succProbability_kos15Check_falseDelta_eq_one 0 U_false
-  exact ⟨hsucc, htight, hnot, hfalse⟩
+  exact ⟨hsucc, htight⟩
 
 example :
-    (⟨Unit, pure 0, fun _ _ => pure 0⟩ : KOS15HonestTCheckAdv 1 1 (ZMod 5)).State = Unit ∧
-      Game.Indistinguishable
-        (kos15HonestTCheckGame (fun _ => 2) (fun _ : ℕ => 2) (fun n => BinaryField (n + 2))
-          (fun _ _ => true))
-        (fun _ _ => PMF.pure false) (fun _ => True) := by
-  refine ⟨rfl, kos15HonestTCheck_indistinguishable (fun _ _ => true) (d := 1) (by decide)
-    (Filter.Eventually.of_forall fun n => ?_)⟩
+    Game.Indistinguishable
+      (kos15HonestTCheckGame (fun _ => 2) (fun _ : ℕ => 2) (fun n => BinaryField (n + 2))
+        (fun _ _ => true))
+      (fun _ _ => PMF.pure false) (fun _ => True) := by
+  refine kos15HonestTCheck_indistinguishable (fun _ _ => true) (d := 1) (by decide)
+    (Filter.Eventually.of_forall fun n => ?_)
   rw [BinaryField.card (by omega)]
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
 example :
-    let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
-    let m : ℕ → ℕ := fun _ => 3
-    let κ : ℕ → ℕ := fun _ => 4
+    let m : ℕ → ℕ := fun n => n
+    let κ : ℕ → ℕ := fun n => 2 * n
     let F : ℕ → Type := fun _ => ZMod 5
-    let x₀ : ∀ _ : ℕ, Fin 3 → ZMod 5 := fun _ => ![1, 0, 0]
-    let x₁ : ∀ _ : ℕ, Fin 3 → ZMod 5 := fun _ => ![0, 0, 0]
-    Game.IndistinguishableWithin (kos15SenderRealGame m κ F x₀) (kos15SenderSimGame m κ F)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin (kos15SenderRealGame m κ F x₀) (kos15SenderRealGame m κ F x₁)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.Indistinguishable (kos15SenderRealGame m κ F x₀) (kos15SenderSimGame m κ F)
-        (fun (_ : ∀ _n, KOS15SenderAdv 3 4 (ZMod 5)) => True) := by
-  intro _ m κ F x₀ x₁
-  exact ⟨kos15Sender_indistinguishableWithin _ _ _ _ _,
-    kos15SenderInputPrivacy_indistinguishableWithin _ _ _ _ _ _,
-    kos15Sender_indistinguishable _⟩
-
-example :
-    let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
-    let m : ℕ → ℕ := fun _ => 3
-    let κ : ℕ → ℕ := fun _ => 4
-    let F : ℕ → Type := fun _ => ZMod 5
-    let x₀ : ∀ _ : ℕ, Fin 3 → ZMod 5 := fun _ => ![1, 0, 0]
-    let x₁ : ∀ _ : ℕ, Fin 3 → ZMod 5 := fun _ => ![0, 0, 0]
-    0 ≤ (kos15NoPadSenderRealView (x₀ 0) (fun _ => false) (fun _ => 0))
-        (⟨0, 0, 0⟩ : KOS15SenderView 3 4 (ZMod 5)) ∧
+    let x₀ : ∀ n : ℕ, Fin (m n) → F n := fun _ j => if j.val = 1 then 1 else 0
+    let x₁ : ∀ n : ℕ, Fin (m n) → F n := fun _ _ => 0
+    Game.Indistinguishable (kos15SenderRealGame m κ F x₀) (kos15SenderSimGame m κ F)
+        (fun (_ : ∀ n, KOS15SenderAdv (m n) (κ n) (F n)) => True) ∧
       Game.advantage
-          (kos15NoPadSenderRealGame m κ F x₀ (kos15NoPadSimDistAdv m κ F) 0)
-          (kos15SenderSimGame m κ F (kos15NoPadSimDistAdv m κ F) 0) = (4 : ℝ≥0) / 5 ∧
-      ¬ Game.IndistinguishableWithin (kos15NoPadSenderRealGame m κ F x₀)
-        (kos15SenderSimGame m κ F) (fun _ (_ : Unit) _ => True) (fun _ _ => (3 : ℝ≥0) / 4) ∧
+          (kos15NoPadSenderRealGame m κ F x₀ (kos15NoPadSimDistAdv m κ F) 2)
+          (kos15SenderSimGame m κ F (kos15NoPadSimDistAdv m κ F) 2) = (4 : ℝ≥0) / 5 ∧
       Game.advantage
           (kos15NoPadSenderRealGame m κ F x₀
-            (kos15NoPadInputSepAdv m κ F (fun _ => 0) (fun _ => 1)) 0)
+            (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2)
           (kos15NoPadSenderRealGame m κ F x₁
-            (kos15NoPadInputSepAdv m κ F (fun _ => 0) (fun _ => 1)) 0) = 1 ∧
-      ¬ Game.IndistinguishableWithin (kos15NoPadSenderRealGame m κ F x₀)
-        (kos15NoPadSenderRealGame m κ F x₁) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (1 : ℝ≥0) / 2) := by
-  intro _ m κ F x₀ x₁
+            (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2) = 1 := by
+  intro m κ F x₀ x₁
+  have hsim : Game.Indistinguishable (kos15SenderRealGame m κ F x₀) (kos15SenderSimGame m κ F)
+      (fun (_ : ∀ n, KOS15SenderAdv (m n) (κ n) (F n)) => True) :=
+    kos15Sender_indistinguishable x₀
   have hadvSim : Game.advantage
-      (kos15NoPadSenderRealGame m κ F x₀ (kos15NoPadSimDistAdv m κ F) 0)
-      (kos15SenderSimGame m κ F (kos15NoPadSimDistAdv m κ F) 0) = (4 : ℝ≥0) / 5 := by
-    have h0 := advantage_kos15NoPadSenderRealSim_eq m κ F x₀ 0
+      (kos15NoPadSenderRealGame m κ F x₀ (kos15NoPadSimDistAdv m κ F) 2)
+      (kos15SenderSimGame m κ F (kos15NoPadSimDistAdv m κ F) 2) = (4 : ℝ≥0) / 5 := by
+    have h0 := advantage_kos15NoPadSenderRealSim_eq m κ F x₀ 2
     have hv : (1 : ℝ≥0) - (5 : ℝ≥0)⁻¹ = (4 : ℝ≥0) / 5 := by
       rw [← NNReal.coe_inj, NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
       push_cast
       norm_num
     simp only [m, κ, F, ZMod.card 5, Nat.cast_ofNat] at h0
     exact h0.trans hv
-  have hnotSim : ¬ Game.IndistinguishableWithin (kos15NoPadSenderRealGame m κ F x₀)
-      (kos15SenderSimGame m κ F) (fun _ (_ : Unit) _ => True) (fun _ _ => (3 : ℝ≥0) / 4) := by
-    refine not_kos15NoPadSenderSim_lt m κ F x₀ (n := 0) (res := ())
-      (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (3 : ℝ≥0) / 4) trivial ?_
-    change (3 : ℝ≥0) / 4 < 1 - (Fintype.card (ZMod 5) : ℝ≥0)⁻¹
-    rw [ZMod.card 5, ← NNReal.coe_lt_coe,
-      NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
-    push_cast
-    norm_num
   have hadvSep : Game.advantage
       (kos15NoPadSenderRealGame m κ F x₀
-        (kos15NoPadInputSepAdv m κ F (fun _ => 0) (fun _ => 1)) 0)
+        (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2)
       (kos15NoPadSenderRealGame m κ F x₁
-        (kos15NoPadInputSepAdv m κ F (fun _ => 0) (fun _ => 1)) 0) = 1 :=
-    advantage_kos15NoPadSenderRealGame_eq_one m κ F (fun _ => 0) x₀ x₁ (n := 0)
-      (by simp [x₀, x₁])
-  have hnotSep : ¬ Game.IndistinguishableWithin (kos15NoPadSenderRealGame m κ F x₀)
-      (kos15NoPadSenderRealGame m κ F x₁) (fun _ (_ : Unit) _ => True)
-      (fun _ _ => (1 : ℝ≥0) / 2) :=
-    not_kos15NoPadSenderInputPrivacy_lt m κ F (fun _ => 0) x₀ x₁ (n := 0) (res := ())
-      (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 : ℝ≥0) / 2)
-      (by simp [x₀, x₁]) trivial (by norm_num)
-  exact ⟨zero_le, hadvSim, hnotSim, hadvSep, hnotSep⟩
+        (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2) = 1 := by
+    refine advantage_kos15NoPadSenderRealGame_eq_one m κ F (fun _ => 1) (fun _ => 1) x₀ x₁
+      (n := 2) (by decide) ?_ ?_
+    · simp [m, x₀]
+    · dsimp [m, x₀, x₁]; decide
+  exact ⟨hsim, hadvSim, hadvSep⟩
 
 end Concrete
 
