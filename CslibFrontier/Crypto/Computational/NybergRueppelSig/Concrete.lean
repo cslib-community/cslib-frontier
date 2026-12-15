@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -36,14 +37,12 @@ the concrete forking adversary `Cslib.Crypto.PrimeOrderGroupFamily.nrConcreteFor
 * `exists_computesInTimeOn_nrConcreteForkingAdversary`: parameter-independent constants `(C, D)`
   depending only on `(machine, F, width, msgWidth)` such that `nrConcreteForkingAdversary`
   halts within `C * (n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D` steps.
-* `isPPTOn_nrConcreteForkingAdversary` and
-  `exists_withinDiscreteLogControl_nrConcreteForkingAdversary`: uniform `IsPPTOn` and
-  `WithinDiscreteLogControl` certificates for any fixed `(clock, q, pkLen)`.
+* `isPPTOn_nrConcreteForkingAdversary`: uniform `IsPPTOn` certificate for any fixed
+  `(clock, q, pkLen)`.
 * `nrConcreteError` and `nrConcreteError_lt_one`: explicit `(q, n, w, m, ε_DL)` error surface
   and an arithmetic `< 1` regime criterion.
 * `succProbability_wordEufCmaGame_nrNativeROMScheme_le`,
-  `exists_nrConcreteForkingReduction_of_computesOracleInTime`,
-  `succProbability_wordEufCmaGame_nrNativeROMScheme_le_of_controlWithin`, and
+  `exists_nrConcreteForkingReduction_of_computesOracleInTime`, and
   `eufCma_nrNativeROMScheme_of_controlWithin`: concrete finite-query ROM EUF-CMA bounds,
   `ComputesOracleInTime` extraction, and finite-control discrete-logarithm transfer.
 * `nrZeroQueryForger`, `nrZeroPointRecoveryForger`, and
@@ -70,7 +69,6 @@ machine)` first, while `WithinDiscreteLogControl` bridges to finite-control boun
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInTimeOn_nrConcreteForkingAdversary`
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_nrConcreteForkingAdversary`
-* `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinDiscreteLogControl_nrConcreteForkingAdversary`
 * `Cslib.Crypto.PrimeOrderGroupFamily.nrConcreteError_lt_one`
 * `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_wordEufCmaGame_nrNativeROMScheme_le`
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_nrConcreteForkingReduction_of_computesOracleInTime`
@@ -264,41 +262,6 @@ private theorem nrForkStep_used (F : PrimeOrderGroupFamily) (d : F.Desc) (msgWid
     cases st.table.find? (fun entry => entry.point == word) <;>
       cases banks.answers[st.count]? <;> rfl
 
-private theorem run_interpret_nrConcreteForkStep_eq_capRawWord (F : PrimeOrderGroupFamily)
-    (d : F.Desc) (msgWidth q : ℕ) (pk : List Bool) (banks : NRForkBanks) {α : Type}
-    (p : OracleComp RawWordSpec α) (st : NRForkState) :
-    (OracleComp.interpret (m := StateT NRForkState ProbComp)
-        (fun req s => pure (F.nrConcreteForkStep d msgWidth q pk banks req s)) p).run st =
-      (OracleComp.interpret (m := StateT NRForkState ProbComp)
-        (nrNativeHandler F d msgWidth pk banks) (capRawWord (q - st.used) p)).run st := by
-  induction p generalizing st with
-  | pure a => rfl
-  | liftBind req cont ih =>
-    have hql : ∀ (r : Bool × List Bool) (k : List Bool → OracleComp RawWordSpec α),
-        (PFunctor.FreeM.liftBind r k : OracleComp RawWordSpec α) = OracleComp.query r >>= k :=
-      fun _ _ => rfl
-    by_cases hlt : st.used < q
-    · have hsub : q - st.used = (q - (st.used + 1)) + 1 := by omega
-      have hhead : F.nrConcreteForkStep d msgWidth q pk banks req st =
-          F.nrForkStep d msgWidth pk banks req st := by
-        rw [nrConcreteForkStep, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-      rw [hsub, capRawWord, hql, hql]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-      change ((pure (F.nrConcreteForkStep d msgWidth q pk banks req st) : ProbComp _).bind
-          fun p => _) =
-        ((pure (F.nrForkStep d msgWidth pk banks req st) : ProbComp _).bind fun p => _)
-      rw [hhead, ← F.nrForkStep_used d msgWidth pk banks req st]
-      exact ih _ _
-    · have hzero : q - st.used = 0 := by omega
-      have hhead : F.nrConcreteForkStep d msgWidth q pk banks req st = ([], st) := by
-        rw [nrConcreteForkStep, ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-      rw [hzero, capRawWord, hql]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-      change ((pure (F.nrConcreteForkStep d msgWidth q pk banks req st) : ProbComp _).bind
-          fun p => _) = _
-      rw [hhead, ← hzero]
-      exact ih [] st
-
 private theorem run_interpret_handler_concreteForge (F : PrimeOrderGroupFamily) {width k : ℕ}
     {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (msgWidth pkLen clock q n : ℕ) (d : F.Desc) (y : F.Carrier d) (tape : List Bool)
@@ -342,8 +305,11 @@ private theorem eval_nrConcreteForkPass (F : PrimeOrderGroupFamily) {width k : �
       ⟨n, msgWidth, clock, q, pkLen, F.encode d y, tape, banks⟩) =
       ProbComp.eval ((OracleComp.interpret (nrNativeHandler F d msgWidth (F.encode d y) banks)
         rawProg).run ⟨[], [], 0, 0⟩) := by
-    simp only [nrConcreteForkRun, nrConcreteForkRunRaw, hpk, ↓reduceIte, htake, ProbComp.eval_map,
-      interpret_sumHandler_runCoins, run_interpret_nrConcreteForkStep_eq_capRawWord,
+    simp only [nrConcreteForkRun, nrConcreteForkRunRaw, nrConcreteForkStep, hpk,
+      ↓reduceIte, htake, ProbComp.eval_map, interpret_sumHandler_runCoins,
+      run_interpret_capStep_eq_capRawWord NRForkState.used
+        (F.nrForkStep d msgWidth (F.encode d y) banks)
+        (F.nrForkStep_used d msgWidth (F.encode d y) banks),
       Nat.sub_zero, rawProg, rawCoins, OracleComp.interpret_map, StateT.run_map]
   rw [nrConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]
   exact F.eval_nrForkPass_of_raw d msgWidth
@@ -407,49 +373,9 @@ theorem exists_computesInTimeOn_nrConcreteForkingAdversary (F : PrimeOrderGroupF
           C * (n + (F.encDesc d).length + pk.length + clock + queryBound + pkLen + 1) ^ D)
         (fun (n, d, pk) =>
           F.nrConcreteForkingAdversary machine width msgWidth clock queryBound pkLen n
-            (d, pk)) := by
-  obtain ⟨Tcore, hTcore, hcore⟩ :=
-    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp
-      (F.isPPTOn_nrConcreteForkCore machine hwidth hmsgWidth)
-  obtain ⟨c₀, d₀, hle₀⟩ := hTcore.exists_le
-  let D := max 1 d₀
-  let C := 60 * (c₀ * 10 ^ D + 1)
-  refine ⟨C, D, fun clock queryBound pkLen => ?_⟩
-  let encP := encProd encUnary (encProd encUnary encUnary)
-  let params := (clock, queryBound, pkLen)
-  have hcomp := (ComputesInTimeOn.prependConst encP F.encDiscreteLogInput params).bind hcore
-    fun _ _ hb => by
-      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hb
-      subst hb
-      exact le_rfl
-  refine (hcomp.congr fun (_, _, _) => rfl).mono fun (n, d, pk) => ?_
-  let L := n + (F.encDesc d).length + pk.length + clock + queryBound + pkLen + 1
-  have hfull : (encProd encP F.encDiscreteLogInput (params, (n, d, pk))).length + 1 ≤ 10 * L := by
-    enc_len [encP, params, encDiscreteLogInput]
-  have henc_p : (encP params).length = 2 * clock + 2 * queryBound + pkLen + 2 := by
-    enc_len [encP, params]
-  have henc_b : (F.encDiscreteLogInput (n, d, pk)).length =
-      2 * n + 2 * (F.encDesc d).length + pk.length + 2 := by enc_len [encDiscreteLogInput]
-  have hcore_le : Tcore (params, (n, d, pk)) ≤ c₀ * 10 ^ D * L ^ D := by
-    refine (hle₀ (params, (n, d, pk))).trans ?_
-    calc c₀ * ((encProd encP F.encDiscreteLogInput (params, (n, d, pk))).length + 1) ^ d₀
-        ≤ c₀ * ((encProd encP F.encDiscreteLogInput (params, (n, d, pk))).length + 1) ^ D :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_right 1 d₀))
-      _ ≤ c₀ * (10 * L) ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hfull D)
-      _ = c₀ * 10 ^ D * L ^ D := by rw [mul_pow, mul_assoc]
-  have h1L : 1 ≤ L ^ D := Nat.one_le_pow _ _ (by omega)
-  have hLpow : L ≤ L ^ D := Nat.le_self_pow (by omega) L
-  have hprep_le : 2 * (2 * (encP params).length + 3) + 2 +
-      (2 * (F.encDiscreteLogInput (n, d, pk)).length + 4) ≤ 25 * L := by
-    rw [henc_p, henc_b]; omega
-  have h1 : 50 * L ≤ 50 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
-  have h2 : 4 ≤ 4 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
-  have h3 : c₀ * 10 ^ D * L ^ D ≤ (c₀ * 10 ^ D + 1) * L ^ D :=
-    Nat.mul_le_mul_right _ (Nat.le_succ _)
-  calc 2 * (2 * (2 * (encP params).length + 3) + 2 +
-        (2 * (F.encDiscreteLogInput (n, d, pk)).length + 4)) + Tcore (params, (n, d, pk)) + 4
-      ≤ 50 * L + c₀ * 10 ^ D * L ^ D + 4 := by omega
-    _ ≤ C * L ^ D := by simp only [C]; linarith
+            (d, pk)) :=
+  F.exists_computesInTimeOn_of_isPPTOn_tripleUnary _
+    (F.isPPTOn_nrConcreteForkCore machine hwidth hmsgWidth)
 
 /-- **The concrete forking adversary is uniform strict PPT** for any fixed
 `(clock, queryBound, pkLen)`. -/
@@ -464,19 +390,6 @@ theorem isPPTOn_nrConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ}
         input.1 input.2) := by
   have _ := F.isPPTOn_nrConcreteForkCore machine hwidth hmsgWidth
   realize_ppt [nrConcreteForkingAdversary]
-
-/-- Finite-control profile certificate for `nrConcreteForkingAdversary`: for any fixed
-`(clock, queryBound, pkLen)`, there is a polynomial `ControlProfile` witnessed across every `n`. -/
-theorem exists_withinDiscreteLogControl_nrConcreteForkingAdversary (F : PrimeOrderGroupFamily)
-    {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
-    {width msgWidth : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hmsgWidth : ComputableInPolyTime msgWidth encUnary encUnary)
-    (clock queryBound pkLen : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, F.WithinDiscreteLogControl n B
-        (F.nrConcreteForkingAdversary machine width msgWidth clock queryBound pkLen) :=
-  exists_withinControlProfile_of_isPPTOn
-    (F.isPPTOn_nrConcreteForkingAdversary machine hwidth hmsgWidth clock queryBound pkLen)
 
 end ConcreteAdversary
 
@@ -500,18 +413,10 @@ private theorem coe_nrConcreteError (q n w m : ℕ) (ε_DL : ℝ≥0) :
           (2 * (q + 1) : ℕ) * ((2 ^ m : ℝ≥0) / (2 ^ w : ℝ≥0) : ℝ)) +
         ((2 * q + 1 : ℕ) : ℝ) / (2 ^ n : ℝ) +
         ((2 * q ^ 2 + q + 1 : ℕ) : ℝ) * ((2 ^ m : ℝ≥0) / (2 ^ w : ℝ≥0) : ℝ) := by
-  have hsq :
-      (NNReal.sqrt ((q + 1 : ℝ≥0) * ε_DL +
-        (2 * (q + 1) : ℕ) * ((2 ^ m : ℝ≥0) / (2 ^ w : ℝ≥0))) : ℝ) =
-      √(((q + 1 : ℕ) : ℝ) * (ε_DL : ℝ) +
-        (2 * (q + 1) : ℕ) * ((2 ^ m : ℝ≥0) / (2 ^ w : ℝ≥0) : ℝ)) := by
-    symm
-    rw [Real.sqrt_eq_iff_eq_sq (by positivity) (NNReal.coe_nonneg _), ← NNReal.coe_pow,
-      NNReal.sq_sqrt]
-    push_cast
-    rfl
   simp only [nrConcreteError, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
-    NNReal.coe_pow, NNReal.coe_ofNat, hsq]
+    NNReal.coe_pow, NNReal.coe_ofNat, Real.coe_sqrt]
+  push_cast
+  rfl
 
 /-- Concrete `< 1` regime criterion for `nrConcreteError`: whenever `(q + 1) * ε_DL < 1 / 8`,
 `(2 * q + 1) / 2 ^ n < 1 / 8`, and `(2 * q ^ 2 + 3 * q + 3) * (2 ^ m / 2 ^ w) < 1 / 8`, the
@@ -621,7 +526,7 @@ and making at most `q` queries, its success probability against
 theorem succProbability_wordEufCmaGame_nrNativeROMScheme_le (F : PrimeOrderGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (width msgWidth : ℕ → ℕ) (n clock q pkLen : ℕ) (d : F.Desc)
-    (hwq : 2 ^ width n ≤ F.order d) (hmw : msgWidth n ≤ width n)
+    (hwq : 2 ^ width n ≤ F.order d)
     (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen)
     (adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
@@ -644,7 +549,7 @@ theorem succProbability_wordEufCmaGame_nrNativeROMScheme_le (F : PrimeOrderGroup
     (Game.closeTo_iff_advantage_le.mp
       (F.closeTo_eufCmaGame_nrNativeROMScheme d n (width n) (msgWidth n) A hcall)))
   have hsampled := F.eufCmaGame_nrWordROMScheme_le_nrTwoPassExtractGame n d (width n) (msgWidth n)
-    q hwq hmw (F.schnorrDecodedForger d A) (F.callBounded_schnorrDecodedForger d hcall)
+    q hwq (F.schnorrDecodedForger d A) (F.callBounded_schnorrDecodedForger d hcall)
   have hdl : ((F.nrTwoPassExtractGame n d (width n) (msgWidth n) q
       (F.schnorrDecodedForger d A)) true).toReal =
       Game.succProbability (F.discreteLogGame (fun _ => PMF.pure d)
@@ -678,13 +583,12 @@ theorem succProbability_wordEufCmaGame_nrNativeROMScheme_le (F : PrimeOrderGroup
 `ComputesOracleInTime` once yields a single machine and uniform runtime constants `(C, D)` valid
 for all security parameters `n` and all clocks `clock` bounding the adversary's schedule `t n` on
 keys up to `pkLen n`, simultaneously certifying explicit `ComputesInTimeOn` runtime, `IsPPTOn`,
-`WithinDiscreteLogControl`, and the concrete ROM EUF-CMA inequality. -/
+and the concrete ROM EUF-CMA inequality. -/
 theorem exists_nrConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrderGroupFamily)
     {description : ℕ → F.Desc} {width msgWidth q pkLen : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hmsgWidth : ComputableInPolyTime msgWidth encUnary encUnary)
     (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
-    (hmw : ∀ n, msgWidth n ≤ width n)
     (hpk : ∀ n (u : F.Carrier (description n)), (F.encode (description n) u).length ≤ pkLen n)
     {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv)
@@ -714,50 +618,13 @@ theorem exists_nrConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrde
   refine ⟨htime clock (q n) (pkLen n),
     F.isPPTOn_nrConcreteForkingAdversary machine hwidth hmsgWidth clock (q n) (pkLen n),
     F.succProbability_wordEufCmaGame_nrNativeROMScheme_le machine width msgWidth n clock (q n)
-      (pkLen n) (description n) (hwq n) (hmw n) (hpk n) (adv n) (hq n)
+      (pkLen n) (description n) (hwq n) (hpk n) (adv n) (hq n)
       fun pk hpk_len State oracle s => ?_⟩
   obtain ⟨hlaw, hhalt⟩ := hmach (n, pk) State oracle s
   have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
     (machine.initialConfig (encProd encUnary encBits (n, pk))) (hclock pk.length hpk_len) s hhalt
   rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
-
-private theorem nrConcreteError_mono_eps (q n w m : ℕ) {ε₁ ε₂ : ℝ≥0} (h : ε₁ ≤ ε₂) :
-    nrConcreteError q n w m ε₁ ≤ nrConcreteError q n w m ε₂ := by
-  unfold nrConcreteError
-  gcongr
-
-/-- **Pointwise finite-control concrete transfer:** any finite-control discrete-logarithm bound
-`Game.SuccWithin (F.discreteLogGame (fun _ => PMF.pure d)) (WithinDiscreteLogControl F) ε_DL`
-yields a concrete `nrConcreteError` bound against `F.nrNativeROMScheme n d (width n) (msgWidth n)`
-evaluated at an explicit polynomial `ControlProfile`. -/
-theorem succProbability_wordEufCmaGame_nrNativeROMScheme_le_of_controlWithin
-    (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type} [Finite Control]
-    (machine : MultiTapePTM k Bool Control Bool) (width msgWidth : ℕ → ℕ)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hmsgWidth : ComputableInPolyTime msgWidth encUnary encUnary)
-    (n clock q pkLen : ℕ) (d : F.Desc) (hwq : 2 ^ width n ≤ F.order d) (hmw : msgWidth n ≤ width n)
-    (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen)
-    {ε_DL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame (fun _ => PMF.pure d))
-      (WithinDiscreteLogControl F) ε_DL)
-    (adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
-    (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
-    (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
-      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
-      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv pk) s =
-        ProbOracleComp.runWith oracle
-          (machine.runOracle clock (encProd encUnary encBits (n, pk))) s) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      Game.succProbability (wordEufCmaGame (encBitString (width n))
-          (F.nrNativeROMScheme n d (width n) (msgWidth n)) adv) ≤
-        nrConcreteError q n (width n) (msgWidth n) (ε_DL n B) := by
-  obtain ⟨B, hpoly, hB⟩ :=
-    F.exists_withinDiscreteLogControl_nrConcreteForkingAdversary machine hwidth hmsgWidth
-      clock q pkLen
-  refine ⟨B, hpoly, (F.succProbability_wordEufCmaGame_nrNativeROMScheme_le machine width msgWidth
-    n clock q pkLen d hwq hmw hpk adv hq hadv).trans ?_⟩
-  exact nrConcreteError_mono_eps q n (width n) (msgWidth n) (hdlog n B _ (hB n))
 
 /-- **Asymptotic EUF-CMA recovery from finite-control discrete-logarithm bounds.** Combining
 `PrimeOrderGroupFamily.discreteLog_of_controlWithin` with `DiscreteLog.eufCma_nrNativeROMScheme`
@@ -891,40 +758,18 @@ theorem succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger
       (PMF.uniformOfFintype (BitString width)).map
         fun c => decide (c = (BitString.equivFin width).symm 0) := by
     rw [wordEufCmaGame_nrNativeROMScheme_eq]
-    have hbody : ∀ keys : List Bool × List Bool,
-        ((ProbOracleComp.runWith (wordLoggedHandler (encBitString width)
-            (F.nrNativeROMScheme n d width msgWidth) keys.2)
-            (nrZeroQueryForger msgWidth keys.1) ([], [])).bind
-          fun (msig, pairs, cache) =>
-            ((OracleComp.interpret (ROMSignature.oracle (BitString width))
-              ((F.nrNativeROMScheme n d width msgWidth).verify keys.1 msig.1 msig.2)).run
-                cache).map fun verified =>
-              verified.1 && !(pairs.map Prod.fst).contains msig.1) =
-          (PMF.uniformOfFintype (BitString width)).map
-            fun c => decide (c = (BitString.equivFin width).symm 0) := fun keys => by
-      simp only [nrZeroQueryForger, ProbOracleComp.runWith_pure, PMF.pure_bind,
-        verify_nrNativeROMScheme_zeroSig,
-        ROMSignature.run_oracle_of_lookup_eq_none List.lookup_nil,
-        PMF.map_bind, PMF.pure_map, List.map_nil, List.contains_nil,
-        Bool.not_false, Bool.and_true]
-      refine congrArg (PMF.map · (PMF.uniformOfFintype (BitString width))) (funext fun c => ?_)
-      rw [Bool.eq_iff_iff, decide_eq_true_eq]
-      exact F.nrSigVerifyBits_zeroMsg_iff d hwq c
-    simp only [hbody, PMF.bind_const]
-  classical
-  have hsum : (∑' a : BitString width, if true = decide (a = (BitString.equivFin width).symm 0)
-      then (PMF.uniformOfFintype (BitString width)) a else 0) =
-      (PMF.uniformOfFintype (BitString width)) ((BitString.equivFin width).symm 0) := by
-    rw [tsum_eq_single ((BitString.equivFin width).symm 0) fun a ha => by simp [ha]]
-    simp
-  have hp : (∑' a : BitString width, if true = decide (a = (BitString.equivFin width).symm 0)
-      then (PMF.uniformOfFintype (BitString width)) a else 0).toNNReal =
-      ((PMF.uniformOfFintype (BitString width)) ((BitString.equivFin width).symm 0)).toNNReal :=
-    congrArg ENNReal.toNNReal hsum
-  rw [Game.succProbability, hgame, PMF.map_apply]
-  convert hp.trans (by
-    rw [PMF.uniformOfFintype_apply, BitString.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast,
-      ← one_div])
+    refine (congrArg (PMF.bind _) (funext fun keys => ?_)).trans (PMF.bind_const _ _)
+    simp only [nrZeroQueryForger, ProbOracleComp.runWith_pure, PMF.pure_bind,
+      verify_nrNativeROMScheme_zeroSig,
+      ROMSignature.run_oracle_of_lookup_eq_none List.lookup_nil,
+      PMF.map_bind, PMF.pure_map, List.map_nil, List.contains_nil,
+      Bool.not_false, Bool.and_true]
+    refine congrArg (PMF.map · (PMF.uniformOfFintype (BitString width))) (funext fun c => ?_)
+    rw [Bool.eq_iff_iff, decide_eq_true_eq]
+    exact F.nrSigVerifyBits_zeroMsg_iff d hwq c
+  rw [Game.succProbability, hgame, Probability.PMF.map_decide_eq_apply_true,
+    PMF.uniformOfFintype_apply, BitString.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast,
+    ← one_div]
   push_cast
   rfl
 
@@ -960,70 +805,90 @@ theorem isOraclePPTOn_nrZeroPointRecoveryForger (F : PrimeOrderGroupFamily)
   have _ := hmsgWidth
   ppt [PrimeOrderGroupFamily.nrZeroPointRecoveryForger]
 
-private theorem nrSigVerifyBits_recovery_isSome_iff (F : PrimeOrderGroupFamily) (d : F.Desc)
+private theorem wordEufCmaGame_nrZeroPointRecoveryForger (F : PrimeOrderGroupFamily)
+    (n width msgWidth : ℕ) (d : F.Desc) :
+    wordEufCmaGame (encBitString width) (F.nrNativeROMScheme n d width msgWidth)
+      (F.nrZeroPointRecoveryForger width msgWidth d) =
+      (PMF.uniformOfFintype (BitString width)).map fun c =>
+        (F.nrRecoverMsg (d, msgWidth, [], List.ofFn c)).isSome := by
+  rw [wordEufCmaGame_nrNativeROMScheme_eq]
+  refine (congrArg (PMF.bind _) (funext fun keys => ?_)).trans (PMF.bind_const _ _)
+  let pt := F.nrRecoverCommitBits (d, keys.1, [], [])
+  have hnone : (ROMSignature.oracle (BitString width) pt).run [] =
+      (PMF.uniformOfFintype (BitString width)).bind fun c => PMF.pure (c, [(pt, c)]) :=
+    ROMSignature.run_oracle_of_lookup_eq_none rfl
+  have hrun : ProbOracleComp.runWith (wordLoggedHandler (encBitString width)
+      (F.nrNativeROMScheme n d width msgWidth) keys.2)
+      (F.nrZeroPointRecoveryForger width msgWidth d keys.1) ([], []) =
+      (PMF.uniformOfFintype (BitString width)).map fun c =>
+        (((F.nrRecoverMsg (d, msgWidth, [], List.ofFn c)).getD [],
+          encProd encBits encBits ([], [])), [], [(pt, c)]) := by
+    simp only [nrZeroPointRecoveryForger, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, wordLoggedHandler,
+      encBitString_apply, pt, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [show ROMSignature.oracle (BitString width) pt [] =
+      (ROMSignature.oracle (BitString width) pt).run [] from rfl, hnone]
+    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
+      List.take_of_length_le (by simp : (List.ofFn (_ : BitString width)).length ≤ width),
+      ← PMF.bind_pure_comp]
+    rfl
+  rw [hrun, PMF.bind_map, ← PMF.bind_pure_comp]
+  simp only [verify_nrNativeROMScheme_zeroSig, Function.comp_def]
+  refine congrArg (PMF.bind (PMF.uniformOfFintype (BitString width))) (funext fun c => ?_)
+  have hlook : @List.lookup (List Bool) (BitString width) instBEqOfDecidableEq pt [(pt, c)] =
+      some c := by simp only [List.lookup, beq_self_eq_true]
+  rw [ROMSignature.run_oracle_of_lookup_eq_some hlook, PMF.pure_map, PMF.pure_map]
+  refine congrArg PMF.pure ?_
+  simp only [List.map_nil, List.contains_nil, Bool.not_false, Bool.and_true, nrSigVerifyBits]
+  cases F.nrRecoverMsg (d, msgWidth, [], List.ofFn c) <;> simp
+
+private theorem nrRecoverMsg_recovery_isSome_iff (F : PrimeOrderGroupFamily) (d : F.Desc)
     {width msgWidth : ℕ} (hwq : 2 ^ width ≤ F.order d) (c : BitString width) :
-    F.nrSigVerifyBits (d, msgWidth,
-        (F.nrRecoverMsg (d, msgWidth, [], List.ofFn c)).getD [], [], List.ofFn c) = true ↔
+    (F.nrRecoverMsg (d, msgWidth, [], List.ofFn c)).isSome ↔
       (BitString.equivFin width c).val = 0 ∨
         F.order d < (BitString.equivFin width c).val + 2 ^ msgWidth := by
   set q := F.order d
   have hc_lt : ofBits (List.ofFn c) < q :=
     lt_of_lt_of_le (by rw [ofBits_ofFn]; exact (BitString.equivFin width c).isLt) hwq
   have hzeroR : ofBits ([] : List Bool) = 0 := rfl
-  have hisSome : (F.nrRecoverMsg (d, msgWidth, [], List.ofFn c)).isSome ↔
-      (BitString.equivFin width c).val = 0 ∨
-        q < (BitString.equivFin width c).val + 2 ^ msgWidth := by
-    simp only [nrRecoverMsg, hzeroR, Nat.zero_mod, Nat.add_zero]
-    by_cases hc0 : ofBits (List.ofFn c) = 0
-    · have h0 : (BitString.equivFin width c).val = 0 := by rwa [← ofBits_ofFn]
-      have hlt : 0 < 2 ^ msgWidth := Nat.one_le_two_pow
-      simp [hc0, hlt, h0]
-    · have h0 : (BitString.equivFin width c).val ≠ 0 := by rwa [← ofBits_ofFn]
-      rw [ofBits_ofFn] at hc_lt hc0 ⊢
-      have hmval : (q - (BitString.equivFin width c).val % q) % q =
-          q - (BitString.equivFin width c).val := by
-        rw [Nat.mod_eq_of_lt hc_lt, Nat.mod_eq_of_lt (by omega)]
-      rw [hmval]
-      by_cases hm : q - (BitString.equivFin width c).val < 2 ^ msgWidth <;> simp [hm, h0] <;> omega
-  rw [← hisSome]
-  simp only [nrSigVerifyBits]
-  cases F.nrRecoverMsg (d, msgWidth, [], List.ofFn c) <;> simp
+  simp only [nrRecoverMsg, hzeroR, Nat.zero_mod, Nat.add_zero]
+  by_cases hc0 : ofBits (List.ofFn c) = 0
+  · have h0 : (BitString.equivFin width c).val = 0 := by rwa [← ofBits_ofFn]
+    have hlt : 0 < 2 ^ msgWidth := Nat.one_le_two_pow
+    simp [hc0, hlt, h0]
+  · have h0 : (BitString.equivFin width c).val ≠ 0 := by rwa [← ofBits_ofFn]
+    rw [ofBits_ofFn] at hc_lt hc0 ⊢
+    have hmval : (q - (BitString.equivFin width c).val % q) % q =
+        q - (BitString.equivFin width c).val := by
+      rw [Nat.mod_eq_of_lt hc_lt, Nat.mod_eq_of_lt (by omega)]
+    rw [hmval]
+    by_cases hm : q - (BitString.equivFin width c).val < 2 ^ msgWidth <;> simp [hm, h0] <;> omega
 
 private theorem card_filter_zeroPointRecovery (w m q : ℕ) (hmq : 2 ^ m ≤ q)
     (hlt : q < 2 ^ w + 2 ^ m) :
     (Finset.univ.filter fun c : BitString w =>
       (BitString.equivFin w c).val = 0 ∨ q < (BitString.equivFin w c).val + 2 ^ m).card =
       2 ^ w + 2 ^ m - q := by
-  have hbij : (Finset.univ.filter fun k : Fin (2 ^ w) =>
-      k.val = 0 ∨ q < k.val + 2 ^ m).card = 2 ^ w + 2 ^ m - q := by
-    let f : Fin (2 ^ w + 2 ^ m - q) → Fin (2 ^ w) := fun j =>
-      ⟨if j.val = 0 then 0 else j.val + q - 2 ^ m, by
-        split_ifs
-        · exact Nat.one_le_two_pow
-        · have := j.isLt; omega⟩
-    refine (Finset.card_bij (s := Finset.univ)
-        (t := Finset.univ.filter fun k : Fin (2 ^ w) => k.val = 0 ∨ q < k.val + 2 ^ m)
-        (fun j _ => f j) ?_ ?_ ?_).symm.trans (Finset.card_fin _)
-    · intro j _
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, f]
-      split_ifs with hj0
-      · left; rfl
-      · right; have := j.isLt; omega
-    · intro j₁ _ j₂ _ heq
-      have hval := congrArg Fin.val heq
-      dsimp only [f] at hval
-      split_ifs at hval with h1 h2 <;> exact Fin.ext (by omega)
-    · intro k hk
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk
-      rcases hk with hk0 | hklt
-      · refine ⟨⟨0, by omega⟩, Finset.mem_univ _, Fin.ext ?_⟩
-        simp [f, hk0]
-      · refine ⟨⟨k.val + 2 ^ m - q, by have := k.isLt; omega⟩, Finset.mem_univ _, Fin.ext ?_⟩
-        have hne : k.val + 2 ^ m - q ≠ 0 := by omega
-        simp [f, hne]; omega
-  rw [← hbij]
-  refine Finset.card_equiv (BitString.equivFin w) fun c => ?_
-  simp
+  have himg : (Finset.univ.filter fun k : Fin (2 ^ w) =>
+      k.val = 0 ∨ q < k.val + 2 ^ m).image Fin.val =
+      insert 0 (Finset.Ico (q - 2 ^ m + 1) (2 ^ w)) := by
+    ext x
+    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+      Finset.mem_Ico]
+    constructor
+    · rintro ⟨k, hk, rfl⟩
+      have := k.isLt
+      omega
+    · rintro (rfl | ⟨hx1, hx2⟩)
+      · exact ⟨⟨0, Nat.one_le_two_pow⟩, Or.inl rfl, rfl⟩
+      · exact ⟨⟨x, hx2⟩, Or.inr (by dsimp; omega), rfl⟩
+  have hcard : (Finset.univ.filter fun c : BitString w =>
+      (BitString.equivFin w c).val = 0 ∨ q < (BitString.equivFin w c).val + 2 ^ m).card =
+      (Finset.univ.filter fun k : Fin (2 ^ w) => k.val = 0 ∨ q < k.val + 2 ^ m).card :=
+    Finset.card_equiv (BitString.equivFin w) (by simp)
+  rw [hcard, ← Finset.card_image_of_injective _ Fin.val_injective, himg,
+    Finset.card_insert_of_notMem (by simp), Nat.card_Ico]
+  omega
 
 /-- **Exact success probability of `nrZeroPointRecoveryForger`:** whenever `2 ^ width ≤ F.order d`,
 `2 ^ msgWidth ≤ F.order d`, and `F.order d < 2 ^ width + 2 ^ msgWidth`, the `1`-query
@@ -1043,50 +908,10 @@ theorem succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForg
       (PMF.uniformOfFintype (BitString width)).map fun c =>
         decide ((BitString.equivFin width c).val = 0 ∨
           F.order d < (BitString.equivFin width c).val + 2 ^ msgWidth) := by
-    rw [wordEufCmaGame_nrNativeROMScheme_eq]
-    suffices hbody : ∀ keys : List Bool × List Bool,
-        ((ProbOracleComp.runWith (wordLoggedHandler (encBitString width)
-            (F.nrNativeROMScheme n d width msgWidth) keys.2)
-            (F.nrZeroPointRecoveryForger width msgWidth d keys.1) ([], [])).bind
-          fun (msig, pairs, cache) =>
-            ((OracleComp.interpret (ROMSignature.oracle (BitString width))
-              ((F.nrNativeROMScheme n d width msgWidth).verify keys.1 msig.1 msig.2)).run
-                cache).map fun verified =>
-              verified.1 && !(pairs.map Prod.fst).contains msig.1) =
-          (PMF.uniformOfFintype (BitString width)).map fun c =>
-            decide ((BitString.equivFin width c).val = 0 ∨
-              F.order d < (BitString.equivFin width c).val + 2 ^ msgWidth) by
-      simp only [hbody, PMF.bind_const]
-    intro keys
-    let pt := F.nrRecoverCommitBits (d, keys.1, [], [])
-    have hnone : (ROMSignature.oracle (BitString width) pt).run [] =
-        (PMF.uniformOfFintype (BitString width)).bind fun c => PMF.pure (c, [(pt, c)]) :=
-      ROMSignature.run_oracle_of_lookup_eq_none rfl
-    have hrun : ProbOracleComp.runWith (wordLoggedHandler (encBitString width)
-        (F.nrNativeROMScheme n d width msgWidth) keys.2)
-        (F.nrZeroPointRecoveryForger width msgWidth d keys.1) ([], []) =
-        (PMF.uniformOfFintype (BitString width)).map fun c =>
-          (((F.nrRecoverMsg (d, msgWidth, [], List.ofFn c)).getD [],
-            encProd encBits encBits ([], [])), [], [(pt, c)]) := by
-      simp only [nrZeroPointRecoveryForger, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, wordLoggedHandler,
-        encBitString_apply, pt, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-      rw [show ROMSignature.oracle (BitString width) pt [] =
-        (ROMSignature.oracle (BitString width) pt).run [] from rfl, hnone]
-      simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
-        List.take_of_length_le (by simp : (List.ofFn (_ : BitString width)).length ≤ width),
-        ← PMF.bind_pure_comp]
-      rfl
-    rw [hrun, PMF.bind_map, ← PMF.bind_pure_comp]
-    simp only [verify_nrNativeROMScheme_zeroSig, Function.comp_def]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (BitString width))) (funext fun c => ?_)
-    have hlook : @List.lookup (List Bool) (BitString width) instBEqOfDecidableEq pt [(pt, c)] =
-        some c := by simp only [List.lookup, beq_self_eq_true]
-    rw [ROMSignature.run_oracle_of_lookup_eq_some hlook, PMF.pure_map, PMF.pure_map]
-    refine congrArg PMF.pure ?_
-    simp only [List.map_nil, List.contains_nil, Bool.not_false, Bool.and_true]
+    rw [wordEufCmaGame_nrZeroPointRecoveryForger]
+    refine congrArg (PMF.map · (PMF.uniformOfFintype (BitString width))) (funext fun c => ?_)
     rw [Bool.eq_iff_iff, decide_eq_true_eq]
-    exact F.nrSigVerifyBits_recovery_isSome_iff d hwq c
+    exact F.nrRecoverMsg_recovery_isSome_iff d hwq c
   rw [Game.succProbability, hgame, PMF.map_apply, tsum_fintype]
   conv_lhs =>
     arg 1
@@ -1098,27 +923,41 @@ theorem succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForg
   simp [div_eq_mul_inv]
 
 /-- **Necessity of message-recovery redundancy:** when `msgWidth = width` (zero redundancy),
-`1 ≤ width`, and `2 ^ width ≤ F.order d ≤ 2 ^ width + 2 ^ (width - 1)`, the `1`-query
+`1 ≤ width`, and `F.order d ≤ 2 ^ width + 2 ^ (width - 1)`, the `1`-query
 `IsOraclePPTOn` adversary `nrZeroPointRecoveryForger` wins `wordEufCmaGame` with probability
 at least `1 / 2`. -/
 theorem half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
     (F : PrimeOrderGroupFamily) (n width : ℕ) (d : F.Desc) (hw : 1 ≤ width)
-    (hwq : 2 ^ width ≤ F.order d) (hle : F.order d ≤ 2 ^ width + 2 ^ (width - 1)) :
+    (hle : F.order d ≤ 2 ^ width + 2 ^ (width - 1)) :
     (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString width)
       (F.nrNativeROMScheme n d width width) (F.nrZeroPointRecoveryForger width width d)) := by
-  have hpow : 2 ^ (width - 1) < 2 ^ width :=
-    Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega)
-  have hlt : F.order d < 2 ^ width + 2 ^ width :=
-    lt_of_le_of_lt hle (Nat.add_lt_add_left hpow (2 ^ width))
-  rw [F.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForger n width width d
-    hwq hwq hlt, le_div_iff₀ (by positivity)]
-  have h2w_nat : 2 ^ width = 2 * 2 ^ (width - 1) := by
-    conv_lhs => rw [show width = (width - 1) + 1 by omega, pow_succ, mul_comm]
-  have h2w : (2 ^ width : ℝ≥0) = 2 * (2 ^ (width - 1) : ℝ≥0) := by exact_mod_cast h2w_nat
-  have hsub : 2 ^ (width - 1) ≤ 2 ^ width + 2 ^ width - F.order d := by omega
-  calc (1 / 2 : ℝ≥0) * (2 ^ width : ℝ≥0) = (2 ^ (width - 1) : ℕ) := by
-        rw [h2w]; push_cast; ring
-    _ ≤ ((2 ^ width + 2 ^ width - F.order d : ℕ) : ℝ≥0) := Nat.cast_le.mpr hsub
+  by_cases hwq : 2 ^ width ≤ F.order d
+  · have hpow : 2 ^ (width - 1) < 2 ^ width :=
+      Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega)
+    have hlt : F.order d < 2 ^ width + 2 ^ width :=
+      lt_of_le_of_lt hle (Nat.add_lt_add_left hpow (2 ^ width))
+    rw [F.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForger n width width d
+      hwq hwq hlt, le_div_iff₀ (by positivity)]
+    have h2w_nat : 2 ^ width = 2 * 2 ^ (width - 1) := by
+      conv_lhs => rw [show width = (width - 1) + 1 by omega, pow_succ, mul_comm]
+    have h2w : (2 ^ width : ℝ≥0) = 2 * (2 ^ (width - 1) : ℝ≥0) := by exact_mod_cast h2w_nat
+    have hsub : 2 ^ (width - 1) ≤ 2 ^ width + 2 ^ width - F.order d := by omega
+    calc (1 / 2 : ℝ≥0) * (2 ^ width : ℝ≥0) = (2 ^ (width - 1) : ℕ) := by
+          rw [h2w]; push_cast; ring
+      _ ≤ ((2 ^ width + 2 ^ width - F.order d : ℕ) : ℝ≥0) := Nat.cast_le.mpr hsub
+  · have hsome : ∀ c : BitString width,
+        (F.nrRecoverMsg (d, width, [], List.ofFn c)).isSome = true := fun c => by
+      have hmval : (F.order d + ofBits ([] : List Bool) % F.order d -
+          ofBits (List.ofFn c) % F.order d) % F.order d < 2 ^ width :=
+        (Nat.mod_lt _ (F.prime_order d).pos).trans (Nat.lt_of_not_ge hwq)
+      simp [nrRecoverMsg, hmval]
+    have hgame : wordEufCmaGame (encBitString width)
+        (F.nrNativeROMScheme n d width width)
+        (F.nrZeroPointRecoveryForger width width d) = PMF.pure true := by
+      rw [wordEufCmaGame_nrZeroPointRecoveryForger, PMF.map]
+      simp only [Function.comp_def, hsome, PMF.bind_const]
+    rw [Game.succProbability, hgame, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    norm_num
 
 end Witnesses
 

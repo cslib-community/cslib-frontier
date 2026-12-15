@@ -313,7 +313,14 @@ example (n : ℕ) (pk : List Bool) :
       n 2 2 d5 (by decide) (by decide) (by decide)]
     norm_num [d5, primeFields]
   · exact primeFields.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
-      n 2 d5 (by decide) (by decide) (by decide)
+      n 2 d5 (by decide) (by decide)
+
+-- Also holds when `F.order d5 < 2 ^ 3` (no `2 ^ width ≤ F.order d` required).
+example (n : ℕ) :
+    (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 3)
+      (primeFields.nrNativeROMScheme n d5 3 3) (primeFields.nrZeroPointRecoveryForger 3 3 d5)) :=
+  primeFields.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
+    n 3 d5 (by decide) (by decide)
 
 -- Concrete bounded-order discrete-logarithm lower bound on `d23` (`1 / 11`).
 example (n : ℕ) :

@@ -1055,6 +1055,7 @@ private theorem nrFork_mem_support_extract (d : F.Desc) (msgWidth : ℕ) {width 
   exact nrExtractNat_eq_of_commit_eq F d α run₁.1.2.rWord run₁.1.2.sWord run₂.1.2.rWord
     run₂.1.2.sWord hpt hr
 
+/-- Bank-splicing identity relating list take/drop on `nrForkRunWords` to `Forking.splice`. -/
 theorem nrTake_append_drop_splice {q width : ℕ}
     (r : Option (Fin (q + 1)) × ((Option ℕ × NRTypedOutcome width) × List (List Bool)))
     (answers answers' : Fin (q + 1) → BitString width) :
@@ -1588,7 +1589,7 @@ end Law
 forger `A` against `nrWordROMScheme` satisfies the `(B, width, msgWidth)` forking bound in terms
 of the two-pass extraction probability `nrTwoPassExtractGame`. -/
 theorem eufCmaGame_nrWordROMScheme_le_nrTwoPassExtractGame (n : ℕ) (d : F.Desc)
-    (width msgWidth B : ℕ) (hwq : 2 ^ width ≤ F.order d) (hmw : msgWidth ≤ width)
+    (width msgWidth B : ℕ) (hwq : 2 ^ width ≤ F.order d)
     (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString width))
     (hA : A.CallBounded B B) :
     (Game.succProbability (eufCmaGame (F.nrWordROMScheme d width msgWidth) A) : ℝ) ≤
@@ -1598,6 +1599,22 @@ theorem eufCmaGame_nrWordROMScheme_le_nrTwoPassExtractGame (n : ℕ) (d : F.Desc
         √((B + 1) * ((F.nrTwoPassExtractGame n d width msgWidth B A) true).toReal +
           (B + 1) * (2 * ((2 ^ msgWidth : ℝ≥0) / 2 ^ width : ℝ))) +
         ((F.nrTwoPassExtractGame n d width msgWidth B A) true).toReal) := by
+  by_cases hmw : msgWidth ≤ width
+  swap
+  · have hsucc : (Game.succProbability (eufCmaGame (F.nrWordROMScheme d width msgWidth) A) : ℝ) ≤
+        1 := NNReal.coe_le_coe.mpr (Game.succProbability_le_one _)
+    have hpow : (2 ^ width : ℝ) ≤ 2 ^ msgWidth := by
+      exact_mod_cast Nat.pow_le_pow_right (by omega) (by omega : width ≤ msgWidth)
+    have h1le : (1 : ℝ) ≤ ((2 ^ msgWidth : ℝ≥0) / 2 ^ width : ℝ) := by
+      push_cast; exact (one_le_div (by positivity)).mpr hpow
+    have hB1 : (1 : ℝ) ≤ ((B + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_add_left 1 B
+    have hmul : (1 : ℝ) ≤ (B + 1) * ((2 ^ msgWidth : ℝ≥0) / 2 ^ width : ℝ) :=
+      one_le_mul_of_one_le_of_one_le (by exact_mod_cast hB1) h1le
+    linarith [show (0 : ℝ) ≤ B * (B + B) * ((2 ^ msgWidth : ℝ≥0) / 2 ^ width : ℝ) by positivity,
+      show (0 : ℝ) ≤ B * (1 / 2 ^ n : ℝ) by positivity,
+      Real.sqrt_nonneg ((B + 1) * ((F.nrTwoPassExtractGame n d width msgWidth B A) true).toReal +
+        (B + 1) * (2 * ((2 ^ msgWidth : ℝ≥0) / 2 ^ width : ℝ))),
+      ENNReal.toReal_nonneg (a := (F.nrTwoPassExtractGame n d width msgWidth B A) true)]
   have hstage := @eufCmaGame_nrWordROMScheme_to_nrStageFirst F n d width msgWidth B B
     (Classical.arbitrary _, []) (Classical.arbitrary _) A hA
   have hfrk := @nrFork_bound_with_case1 F n d width msgWidth B B hwq hmw
@@ -1631,7 +1648,7 @@ theorem eufCmaGame_nrWordROMScheme_le_nrTwoPassExtractGame (n : ℕ) (d : F.Desc
 private theorem nrEufCma_pointwise_bound (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (width msgWidth : ℕ → ℕ) (description : ℕ → F.Desc) (n : ℕ)
-    (hwq : 2 ^ width n ≤ F.order (description n)) (hmw : msgWidth n ≤ width n)
+    (hwq : 2 ^ width n ≤ F.order (description n))
     {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hgame :
       (savedCoinForger machine (encBitString (width n)) c e keyC keyD n).CallBounded
@@ -1661,7 +1678,7 @@ private theorem nrEufCma_pointwise_bound (F : PrimeOrderGroupFamily) {k : ℕ} {
   have hworld := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
   have hmain := eufCmaGame_nrWordROMScheme_le_nrTwoPassExtractGame F n (description n) (width n)
-    (msgWidth n) (savedCoinBudget c e keyC keyD n) hwq hmw
+    (msgWidth n) (savedCoinBudget c e keyC keyD n) hwq
     (F.schnorrDecodedForger (description n)
       (savedCoinForger machine (encBitString (width n)) c e keyC keyD n))
     (F.callBounded_schnorrDecodedForger (description n) hcall)
@@ -1702,14 +1719,7 @@ theorem DiscreteLog.eufCma_nrNativeROMScheme {description : ℕ → F.Desc}
   have hadversary := F.isPPTOn_nrForkingAdversary machine c e keyC keyD hwidth hmsgWidth
   have hbreak := hDL _ hadversary
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
-  obtain ⟨N, hN⟩ := (negligible_iff _).mp hredundancy 0 1 one_pos
-  have hmw : ∀ᶠ n in Filter.atTop, msgWidth n ≤ width n :=
-    Filter.eventually_atTop.mpr ⟨N, fun n hn => by
-      have hlt : (2 ^ msgWidth n : ℝ≥0) / 2 ^ width n < 1 := by simpa using hN n hn
-      have hpow : 2 ^ msgWidth n < 2 ^ width n := by
-        exact_mod_cast (div_lt_one (by positivity : (0 : ℝ≥0) < 2 ^ width n)).mp hlt
-      exact ((Nat.pow_lt_pow_iff_right (by omega)).mp hpow).le⟩
-  have hbound : ∀ᶠ n in Filter.atTop, (Game.succProbability (wordEufCmaGame (encBitString (width n))
+  have hbound : ∀ n, (Game.succProbability (wordEufCmaGame (encBitString (width n))
       (F.nrNativeROMScheme n (description n) (width n) (msgWidth n)) (program n)) : ℝ) ≤
       savedCoinBudget c e keyC keyD n *
           (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) *
@@ -1723,10 +1733,9 @@ theorem DiscreteLog.eufCma_nrNativeROMScheme {description : ℕ → F.Desc}
             (2 * ((2 ^ msgWidth n : ℝ≥0) / 2 ^ width n : ℝ))) +
         Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
           (F.nrForkingAdversary machine c e keyC keyD width msgWidth) n) +
-        (savedCoinBudget c e keyC keyD n + 1) * (1 / 2 ^ n : ℝ) :=
-    hmw.mono fun n hmn =>
-      nrEufCma_pointwise_bound F machine c e keyC keyD width msgWidth description n (hwq n) hmn
-        (hgame n)
-  negligible eventually hbound
+        (savedCoinBudget c e keyC keyD n + 1) * (1 / 2 ^ n : ℝ) := fun n =>
+    nrEufCma_pointwise_bound F machine c e keyC keyD width msgWidth description n (hwq n)
+      (hgame n)
+  negligible using hbound
 
 end Cslib.Crypto.PrimeOrderGroupFamily
