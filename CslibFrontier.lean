@@ -4742,6 +4742,7 @@ public import CslibFrontier.Computability.Distributed.CausalBroadcast.TotalOrder
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedDigits
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CoefficientCount
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.ProductPort
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Reduction
 public import CslibFrontier.Computability.Languages.ChomskyNormalForm
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliNonuniform
@@ -13420,6 +13421,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Positi
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
 public import CslibFrontier.Computability.PCP.ParallelRepetition.AnalyticalNorm
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Aggregate
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Moved
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseNavigation
 public import CslibFrontier.Tactic.EncLen
 public import CslibFrontier.Crypto.Computational.ProxySignature.Scheme
