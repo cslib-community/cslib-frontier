@@ -58,7 +58,7 @@ private theorem replay_cons_iff (p : Probe) (ts : List Probe) (m : ℕ → ℕ) 
     · simp [replayMemory, isWrite, address, value, h, Ne.symm h]
 
 /-- The word expected on entry to a row of a sorted transcript. -/
-def incoming {n : ℕ} (rows : Fin n → Probe) (m : ℕ → ℕ) (i : Fin n) : ℕ :=
+@[expose] def incoming {n : ℕ} (rows : Fin n → Probe) (m : ℕ → ℕ) (i : Fin n) : ℕ :=
   if h : 0 < i.val then
     let prev := rows ⟨i.val - 1, by omega⟩
     if prev.address = (rows i).address then prev.value else m (rows i).address
@@ -99,7 +99,7 @@ theorem replay_sorted_iff_adjacent {n : ℕ} (rows : Fin n → Probe) (m : ℕ �
     have hzero : incoming rows m 0 = m (rows 0).address := by simp [incoming]
     simp only [he, hzero, tail]
 
-/-- Address bits, a write tag and words for the observed value and its initial cell contents. -/
+/-- The write tag, address bits, observed value and initial cell contents, in that order. -/
 @[expose] def memoryRow (a w : ℕ) (m : ℕ → ℕ) (p : Probe) : BitString ((a + (w + w)) + 1) :=
   Fin.cons p.isWrite (Fin.append (highBits a p.address)
     (Fin.append (highBits w p.value) (highBits w (m p.address))))
