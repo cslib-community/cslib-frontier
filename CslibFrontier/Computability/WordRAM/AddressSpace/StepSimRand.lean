@@ -25,7 +25,7 @@ This module proves the randomized complexity-measure transfer theorems once for
 `Cslib.WordRAM.AddressSpace.StepSim` and `Cslib.WordRAM.AddressSpace.WrappedSim`: safety and
 peak-frontier preservation (including diverging source programs), subtraction-free expected
 running-time bounds in `ℝ≥0∞` (valid at `⊤`), exact limiting halting-distribution transfer
-(`ExecProgramDist` with `Cslib.Probability.PMF.RepInv` and functional embeddings), and
+(`ExecProgramDist` with `Cslib.Probability.PMF.RepInv`), and
 `Program.SolvesRandAt` transport. All proofs use only discrete `PMF` expectations and induction in
 `ℝ≥0∞`, with full universe polymorphism and no `MeasurableSpace`, filtration, or finiteness
 assumptions on `State`.
@@ -34,13 +34,11 @@ This module is original library infrastructure; it does not formalize a cited th
 
 ## Main definitions
 
-* `Cslib.WordRAM.AddressSpace.Outcome.haltedIn`: cleanly halted outcomes whose store lies in `E`.
 * `Cslib.WordRAM.AddressSpace.StepSimCore.expFactor`: expected-time dilation factor `c / (1 - q)`.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.RandFaultFree.peakFrontierLe`,
-  `Cslib.WordRAM.AddressSpace.StepSim.peakFrontierLe`,
+* `Cslib.WordRAM.AddressSpace.StepSim.peakFrontierLe`,
   `Cslib.WordRAM.AddressSpace.WrappedSim.peakFrontierLe`: safety and peak-frontier transfer.
 * `Cslib.WordRAM.AddressSpace.StepSim.expectedTime_add_le`,
   `Cslib.WordRAM.AddressSpace.StepSim.expectedTime_le_of_add_one`,
@@ -49,7 +47,6 @@ This module is original library infrastructure; it does not formalize a cited th
   transfer in `ℝ≥0∞`.
 * `Cslib.WordRAM.AddressSpace.StepSim.haltedIn_iSup_le`,
   `Cslib.WordRAM.AddressSpace.StepSim.execProgramDist_of_decode`,
-  `Cslib.WordRAM.AddressSpace.StepSim.execProgramDist_of_emb`,
   `Cslib.WordRAM.AddressSpace.WrappedSim.execProgramDist_of_decode`,
   `Cslib.WordRAM.AddressSpace.WrappedSim.solvesRandAt`: limiting halting-mass, exact-distribution,
   and `Program.SolvesRandAt` transfer.
@@ -59,24 +56,12 @@ public section
 
 open scoped ENNReal
 open Cslib (ProbComp)
-open Cslib.Probability.PMF (RepInv iSup_disjoint_fiber_eq toOuterMeasure_add_compl_ennreal
-  toOuterMeasure_le_one tsum_map_mul tsum_mul_add_of_support tsum_mul_affine
-  tsum_mul_const tsum_mul_mono_support tsum_pure_mul)
+open Cslib.Probability.PMF (RepInv iSup_disjoint_fiber_eq toOuterMeasure_le_one tsum_map_mul
+  tsum_mul_add_of_support tsum_mul_affine tsum_mul_const tsum_mul_mono_support tsum_pure_mul)
 
 namespace Cslib.WordRAM.AddressSpace
 
-/-! ## Halting events, dilation factor, and trace helpers -/
-
-/-- Cleanly halted execution outcomes whose final address space store lies in `E`. -/
-@[expose] def Outcome.haltedIn {ι : Type*} {r : ℕ} (E : Set (AddressSpaceStore ι)) :
-    Set (Outcome ι r) :=
-  {cfg | ∃ st ∈ E, cfg = .halt st}
-
-/-- Halting in `Set.univ` coincides with `Outcome.haltedSet`. -/
-theorem Outcome.haltedIn_univ (ι : Type*) (r : ℕ) :
-    Outcome.haltedIn (r := r) (Set.univ : Set (AddressSpaceStore ι)) = Outcome.haltedSet ι r := by
-  ext cfg
-  simp [Outcome.haltedIn, Outcome.haltedSet]
+/-! ## Dilation factor and trace helpers -/
 
 section RandHelpers
 
@@ -113,54 +98,25 @@ private theorem toOuterMeasure_haltedIn (ν : PMF (Outcome ι r)) (E : Set (Addr
     obtain ⟨st, _, rfl⟩ := Set.mem_of_indicator_ne_zero hcfg
     exact ⟨st, rfl⟩
 
-private theorem halted_indicator_mono (w : ℕ) (p : Program σ B r) (s : State ι r)
-    (E : Set (AddressSpaceStore ι)) (st : AddressSpaceStore ι) :
-    Monotone fun t => E.indicator (fun st => evalRand w p t s (.halt st)) st := fun _ _ ht => by
-  by_cases hst : st ∈ E
-  · simpa only [Set.indicator_of_mem hst] using
-      absorbing_mass_mono (fun k => runRand_halted w p k st) ht
-  · simp [hst]
-
-private theorem evalRand_haltedIn_mono (w : ℕ) (p : Program σ B r) (s : State ι r)
-    (E : Set (AddressSpaceStore ι)) :
-    Monotone fun t => (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E) := fun _ _ ht => by
-  simp only [toOuterMeasure_haltedIn]
-  exact tsum_le_tsum fun st => halted_indicator_mono w p s E st ht
-
 private theorem iSup_toOuterMeasure_haltedIn (w : ℕ) (p : Program σ B r) (s : State ι r)
     (E : Set (AddressSpaceStore ι)) :
     (⨆ t : ℕ, (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E)) =
       ∑' st, E.indicator (fun st => ⨆ t : ℕ, evalRand w p t s (.halt st)) st := by
   simp_rw [toOuterMeasure_haltedIn]
-  rw [← ENNReal.tsum_iSup_of_monotone (halted_indicator_mono w p s E)]
+  rw [← ENNReal.tsum_iSup_of_monotone fun st _ _ ht => by
+    by_cases hst : st ∈ E
+    · simpa only [Set.indicator_of_mem hst] using
+        absorbing_mass_mono (fun k => runRand_halted w p k st) ht
+    · simp [hst]]
   exact tsum_congr fun st => by by_cases hst : st ∈ E <;> simp [hst]
 
 private theorem mem_of_iSup_haltedIn_eq_one {w t₀ : ℕ} {p : Program σ B r} {s : State ι r}
     {E : Set (AddressSpaceStore ι)} {fin : AddressSpaceStore ι}
     (h1 : (⨆ t : ℕ, (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E)) = 1)
-    (hmem : Outcome.halt fin ∈ (evalRand w p t₀ s).support) : fin ∈ E := by
-  by_contra hnot
-  have hsum : (⨆ t : ℕ, (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E)) +
-      evalRand w p t₀ s (.halt fin) ≤ 1 := by
-    rw [ENNReal.iSup_add]
-    refine iSup_le fun t => ?_
-    let m := max t t₀
-    have hc : (Outcome.halt fin : Outcome ι r) ∈ (Outcome.haltedIn E)ᶜ := by
-      rintro ⟨st, hst, heq⟩
-      cases heq
-      exact hnot hst
-    have hfm : evalRand w p t₀ s (.halt fin) ≤
-        (evalRand w p m s).toOuterMeasure (Outcome.haltedIn E)ᶜ := by
-      refine (absorbing_mass_mono (fun k => runRand_halted w p k fin) (le_max_right t t₀)).trans ?_
-      rw [PMF.toOuterMeasure_apply]
-      exact (Set.indicator_of_mem hc _).symm.trans_le
-        (le_tsum (f := (Outcome.haltedIn E)ᶜ.indicator (evalRand w p m s)) (.halt fin))
-    exact (add_le_add (evalRand_haltedIn_mono w p s E (le_max_left t t₀)) hfm).trans_eq
-      (toOuterMeasure_add_compl_ennreal _ _)
-  rw [h1] at hsum
-  have h0 : evalRand w p t₀ s (.halt fin) ≤ 0 :=
-    (ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp (by simpa using hsum)
-  exact (PMF.mem_support_iff _ _).mp hmem (nonpos_iff_eq_zero.mp h0)
+    (hmem : Outcome.halt fin ∈ (evalRand w p t₀ s).support) : fin ∈ E :=
+  by_contra fun hnot => not_mem_support_of_iSup_haltedIn_eq_one h1
+    (fun k => runRand_halted w p k fin) (fun ⟨_, hst, heq⟩ => hnot (Outcome.halt.inj heq ▸ hst))
+    hmem
 
 private theorem toOuterMeasure_evalRand_succ_rand {w t : ℕ} {p : Program σ B r} {s : State ι r}
     {dst src : Fin r} (hpc : p[s.pc]? = some (.rand dst src)) (hfit : Fits w (s.data.regs src))
@@ -172,12 +128,12 @@ private theorem toOuterMeasure_evalRand_succ_rand {w t : ℕ} {p : Program σ B 
   rw [evalRand, runRand, ProbComp.eval_bind, hsr, PMF.toOuterMeasure_bind_apply, tsum_map_mul]
   rfl
 
-private theorem haltsPeak_evalRand_eq {w k N : ℕ} {p : Program σ B r} {pk : ι → ℕ}
+private theorem haltsPeak_evalRand_eq {w k N : ℕ} {p : Program σ B r} {P : (ι → ℕ) → Prop}
     {s : State ι r} {fin : AddressSpaceStore ι}
-    (h : HaltsPeak w p s (fun fin' q => fin' = fin ∧ q ≤ pk) k) (hk : k ≤ N) :
+    (h : HaltsPeak w p s (fun fin' q => fin' = fin ∧ P q) k) (hk : k ≤ N) :
     evalRand w p N s = PMF.pure (.halt fin) := by
   obtain ⟨_, rfl, hrun⟩ :=
-    runRand_eq_pure_halted_iff.mpr (h.mono (fun _ _ ⟨hf, _⟩ => hf) hk)
+    runRand_eq_pure_halted_iff.mpr (h.mono (fun _ _ h' => h'.1) hk)
   rw [evalRand, hrun, ProbComp.eval_pure]
 
 private theorem haltsPeak_safeWithin {w k : ℕ} {p : Program σ B r} {pk : ι → ℕ}
@@ -246,10 +202,6 @@ private theorem StepSimCore.c_le_expFactor (S : StepSimCore w₁ w₂ p₁ p₂)
     (Or.inl (ENNReal.sub_ne_top ENNReal.one_ne_top))]
   exact (mul_le_mul_right tsub_le_self _).trans_eq (mul_one _)
 
-/-- The expected-time dilation factor is at least `1`. -/
-theorem StepSimCore.one_le_expFactor (S : StepSimCore w₁ w₂ p₁ p₂) : 1 ≤ S.expFactor :=
-  (Nat.one_le_cast.mpr S.c_pos).trans S.c_le_expFactor
-
 private theorem c_add_q_mul_div (c : ℕ) {q : ℝ≥0∞} (hq : q < 1) :
     (c : ℝ≥0∞) + q * ((c : ℝ≥0∞) / (1 - q)) = (c : ℝ≥0∞) / (1 - q) := by
   have hmul : (1 - q) * ((c : ℝ≥0∞) / (1 - q)) = c :=
@@ -263,69 +215,9 @@ end ExpFactor
 
 /-! ## Safety, expected time, and limiting halting distribution -/
 
-section FrontierBound
+section ExpectedTimeHelpers
 
 variable {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
-
-private theorem op_eval_frontier_le {w : ℕ} {o : Op σ B r} {x y : Data ι r}
-    (h : o.eval w x = some y) (t : ι) :
-    (y.addressSpaces t).frontier ≤ max (x.addressSpaces t).frontier (2 ^ w - 1) := by
-  by_cases hg : ∃ d ht, o = .grow d t ht
-  · obtain ⟨d, ht, rfl⟩ := hg
-    obtain ⟨hfit, _, hp, rfl⟩ := Op.eval_grow_eq_some.mp h
-    obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hp
-    have hlt : (x.addressSpaces t).frontier + 1 < 2 ^ w := hfit
-    simp only [Data.set, Data.setAddressSpace, Function.update_self]
-    omega
-  · exact (Op.eval_frontier_le_of_ne_grow h fun d ht ho => hg ⟨d, ht, ho⟩).trans (le_max_left _ _)
-
-private theorem evalRand_frontier_le_max {w : ℕ} {p : Program σ B r} {pk : ι → ℕ}
-    (hw : ∀ t, 2 ^ w - 1 ≤ pk t) :
-    ∀ (n : ℕ) (s : State ι r), frontierOf s ≤ pk →
-      ∀ cfg ∈ (evalRand w p n s).support, cfg ≠ .fault → cfg.FrontierLe pk := by
-  intro n
-  induction n with
-  | zero =>
-    intro s hfr cfg hcfg _
-    rw [evalRand, runRand, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
-    exact hcfg ▸ hfr
-  | succ n ih =>
-    intro s hfr cfg hcfg hnf
-    rw [evalRand, runRand, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hcfg
-    obtain ⟨mid, hmid, hrest⟩ := hcfg
-    rcases stepRand_next_cases w p s with hf | ⟨fin, hs, hsr⟩ | ⟨s', hs, hsr⟩ |
-        ⟨dst, src, hpc, hfit⟩
-    · simp only [hf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      simp only [runRand_faulted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
-      exact (hnf hrest).elim
-    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      simp only [runRand_halted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
-      obtain ⟨_, rfl⟩ := step_eq_halt_iff.mp hs
-      exact hrest ▸ hfr
-    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      refine ih s' (fun t => ?_) cfg hrest hnf
-      rcases hpc : p[s.pc]? with _ | (o | _ | _ | _ | _) <;> simp only [step, hpc] at hs
-      all_goals try contradiction
-      · cases hev : o.eval w s.data <;> simp only [hev] at hs
-        · cases hs
-        · exact Outcome.next.inj hs ▸ (op_eval_frontier_le hev t).trans (max_le (hfr t) (hw t))
-      · exact Outcome.next.inj hs ▸ hfr t
-      · exact Outcome.next.inj hs ▸ hfr t
-    · rw [show s = ⟨s.pc, s.data⟩ from rfl, eval_stepRand_rand hpc hfit,
-        PMF.mem_support_map_iff] at hmid
-      obtain ⟨j, _, rfl⟩ := hmid
-      exact ih ⟨s.pc + 1, s.data.set dst j.val⟩ hfr cfg hrest hnf
-
-/-- Every fault-free randomized execution at CPU width `w` keeps each address space's frontier at
-most `max (frontierOf s t) (2 ^ w - 1)`, because `Op.grow` checks `Fits w (frontier + 1)`. -/
-theorem RandFaultFree.peakFrontierLe {w : ℕ} {p : Program σ B r} {s : State ι r}
-    (hff : RandFaultFree w p s) :
-    PeakFrontierLe w p s (fun t => max (frontierOf s t) (2 ^ w - 1)) :=
-  fun n cfg hcfg => evalRand_frontier_le_max (fun _ => le_max_right _ _) n s
-    (fun _ => le_max_left _ _) cfg hcfg fun hf => hff n (hf ▸ hcfg)
 
 private theorem one_le_expectedTime (w : ℕ) (p : Program σ B r) (s : State ι r) :
     1 ≤ expectedTime w p s := by
@@ -352,7 +244,7 @@ private theorem one_add_le_expectedTime_of_pure {w : ℕ} {p : Program σ B r} {
   rw [← iSup_expectedStepsWithin w p s', ← iSup_expectedStepsWithin w p s, ENNReal.add_iSup]
   exact iSup_le fun N => le_iSup_of_le (N + 1) (expectedStepsWithin_succ_of_pure hsr).ge
 
-end FrontierBound
+end ExpectedTimeHelpers
 
 section GeomExecTransfers
 
@@ -535,31 +427,25 @@ theorem StepSim.peakFrontierLe (S : StepSim w₁ w₂ p₁ p₂)
     PeakFrontierLe w₂ p₂ s₂ (S.peakMap pk₁) :=
   fun t => S.safeWithin hok t hrel (fun j _ => hpk j) t le_rfl
 
-/-- Fault-freedom transfer when `S.peakOk` admits the default width-bounded frontier profile
-`fun t => max (frontierOf s₁ t) (2 ^ w₁ - 1)`. -/
-theorem StepSim.randFaultFree (S : StepSim w₁ w₂ p₁ p₂)
-    {s₁ : State ι₁ r₁} {s₂ : State ι₂ r₂}
-    (hrel : S.Rel s₁ s₂) (hff : RandFaultFree w₁ p₁ s₁)
-    (hok : S.peakOk (fun t => max (frontierOf s₁ t) (2 ^ w₁ - 1))) :
-    RandFaultFree w₂ p₂ s₂ :=
-  (S.peakFrontierLe hrel hff.peakFrontierLe hok).faultFree
-
-/-- Subtraction-free expected running-time transfer in `ℝ≥0∞`, valid even when
-`expectedTime w₁ p₁ s₁ = ⊤`. -/
+/-- Subtraction-free expected running-time transfer in `ℝ≥0∞`, valid at `⊤` (including both
+diverging and faulting source runs whose reachable `.next` states stay within `pk₁`). -/
 theorem StepSim.expectedTime_add_le (S : StepSim w₁ w₂ p₁ p₂)
     {s₁ : State ι₁ r₁} {s₂ : State ι₂ r₂} {pk₁ : ι₁ → ℕ}
-    (hrel : S.Rel s₁ s₂) (hpk : PeakFrontierLe w₁ p₁ s₁ pk₁) (hok : S.peakOk pk₁) :
+    (hrel : S.Rel s₁ s₂)
+    (hpk : ∀ t s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
+    (hok : S.peakOk pk₁) :
     expectedTime w₂ p₂ s₂ + S.expFactor ≤
       S.expFactor * expectedTime w₁ p₁ s₁ + (S.cHalt : ℝ≥0∞) := by
   have hfin : ∀ N {u₁ : State ι₁ r₁} {u₂ : State ι₂ r₂},
-      S.Rel u₁ u₂ → PeakFrontierLe w₁ p₁ u₁ pk₁ →
+      S.Rel u₁ u₂ →
+      (∀ t s', Outcome.next s' ∈ (evalRand w₁ p₁ t u₁).support → frontierOf s' ≤ pk₁) →
       expectedStepsWithin w₂ p₂ N (.next u₂) + S.expFactor ≤
         S.expFactor * expectedTime w₁ p₁ u₁ + (S.cHalt : ℝ≥0∞) := by
     intro N
     induction N using Nat.strongRecOn with
     | ind N ih =>
       intro u₁ u₂ hru hpu
-      have hfr₁ : frontierOf u₁ ≤ pk₁ := hpu 0 _ (mem_evalRand_zero w₁ p₁ u₁)
+      have hfr₁ : frontierOf u₁ ≤ pk₁ := hpu 0 u₁ (mem_evalRand_zero w₁ p₁ u₁)
       have hbase : S.expFactor ≤ S.expFactor * expectedTime w₁ p₁ u₁ := by
         simpa only [mul_one] using mul_le_mul_right (one_le_expectedTime w₁ p₁ u₁) S.expFactor
       cases N with
@@ -567,15 +453,18 @@ theorem StepSim.expectedTime_add_le (S : StepSim w₁ w₂ p₁ p₂)
       | succ N =>
         rcases stepRand_next_cases w₁ p₁ u₁ with hf | ⟨fin₁, hh, _⟩ | ⟨u₁', hs, hsr⟩ |
             ⟨dst, src, hpc, hfit⟩
-        · exact (hpu 1 .fault (by simp [evalRand, runRand, hf])).elim
+        · rw [expectedTime_eq_top_of_fault (t₀ := 1) (by simp [evalRand, runRand, hf]),
+            ENNReal.mul_top ((Nat.cast_pos.mpr S.c_pos).trans_le S.c_le_expFactor).ne', top_add]
+          exact le_top
         · obtain ⟨fin₂, hhp, _⟩ := S.halt_step hru hh (S.peakOk_anti hfr₁ hok)
           rw [add_comm]
           exact add_le_add hbase ((expectedStepsWithin_le_expectedTime w₂ p₂ _ u₂).trans
             (expectedTime_le_of_halted fun _ hc =>
               ⟨fin₂, by simpa [haltsPeak_evalRand_eq hhp le_rfl] using hc⟩))
-        · have hpu' : PeakFrontierLe w₁ p₁ u₁' pk₁ := fun t cfg hc =>
-            hpu (t + 1) cfg (mem_evalRand_succ (by simp [hsr]) hc)
-          have hsup := sup_le hfr₁ (hpu' 0 _ (mem_evalRand_zero w₁ p₁ u₁'))
+        · have hpu' : ∀ t s', Outcome.next s' ∈ (evalRand w₁ p₁ t u₁').support →
+              frontierOf s' ≤ pk₁ :=
+            fun t s' hc => hpu (t + 1) s' (mem_evalRand_succ (by simp [hsr]) hc)
+          have hsup := sup_le hfr₁ (hpu' 0 u₁' (mem_evalRand_zero w₁ p₁ u₁'))
           obtain ⟨u₂', k, hk1, hk2, hdr, hru'⟩ := S.det_step hru hs (S.peakOk_anti hsup hok)
           have hle := (ReachTree.of_detReach () hdr).expectedStepsWithin_le (N + 1)
           rw [tsum_pure_mul] at hle
@@ -595,8 +484,8 @@ theorem StepSim.expectedTime_add_le (S : StepSim w₁ w₂ p₁ p₂)
           have hge := hg.expectedStepsWithin_add_le (N := N + 1) S.q_lt_one
             (f := fun j => S.expFactor * expectedTime w₁ p₁ ⟨u₁.pc + 1, u₁.data.set dst j.val⟩ +
               S.cHalt) fun j u₂' hru' M hM =>
-              ih M hM hru' fun t cfg hc =>
-                hpu (t + 1) cfg (mem_evalRand_succ (mem_eval_stepRand_rand hpc hfit j) hc)
+              ih M hM hru' fun t s' hc =>
+                hpu (t + 1) s' (mem_evalRand_succ (mem_eval_stepRand_rand hpc hfit j) hc)
           refine hge.trans ?_
           rw [tsum_mul_affine, ← add_assoc]
           exact add_le_add (by
@@ -609,7 +498,9 @@ theorem StepSim.expectedTime_add_le (S : StepSim w₁ w₂ p₁ p₂)
 `T + 1`, avoiding a spurious `S.expFactor` charge on the final `halt`. -/
 theorem StepSim.expectedTime_le_of_add_one (S : StepSim w₁ w₂ p₁ p₂)
     {s₁ : State ι₁ r₁} {s₂ : State ι₂ r₂} {pk₁ : ι₁ → ℕ} {T : ℝ≥0∞}
-    (hrel : S.Rel s₁ s₂) (hpk : PeakFrontierLe w₁ p₁ s₁ pk₁) (hok : S.peakOk pk₁)
+    (hrel : S.Rel s₁ s₂)
+    (hpk : ∀ t s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
+    (hok : S.peakOk pk₁)
     (hT : expectedTime w₁ p₁ s₁ ≤ T + 1) :
     expectedTime w₂ p₂ s₂ ≤ S.expFactor * T + (S.cHalt : ℝ≥0∞) := by
   refine (ENNReal.add_le_add_iff_right S.expFactor_ne_top).mp ?_
@@ -618,22 +509,26 @@ theorem StepSim.expectedTime_le_of_add_one (S : StepSim w₁ w₂ p₁ p₂)
     _ ≤ S.expFactor * (T + 1) + S.cHalt := add_le_add (mul_le_mul_right hT _) le_rfl
     _ = S.expFactor * T + S.cHalt + S.expFactor := by rw [mul_add, mul_one, add_right_comm]
 
-/-- Expected running-time transfer from an unsplit source bound `expectedTime w₁ p₁ s₁ ≤ T`. -/
+/-- Expected running-time transfer from an unsplit source bound `expectedTime w₁ p₁ s₁ ≤ T`,
+cancelling `S.c` against `S.expFactor` (with truncated natural subtraction when `S.cHalt < S.c`).
+-/
 theorem StepSim.expectedTime_le (S : StepSim w₁ w₂ p₁ p₂)
     {s₁ : State ι₁ r₁} {s₂ : State ι₂ r₂} {pk₁ : ι₁ → ℕ} {T : ℝ≥0∞}
-    (hrel : S.Rel s₁ s₂) (hpk : PeakFrontierLe w₁ p₁ s₁ pk₁) (hok : S.peakOk pk₁)
+    (hrel : S.Rel s₁ s₂)
+    (hpk : ∀ t s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
+    (hok : S.peakOk pk₁)
     (hT : expectedTime w₁ p₁ s₁ ≤ T) :
-    expectedTime w₂ p₂ s₂ ≤ S.expFactor * T + ((S.cHalt - 1 : ℕ) : ℝ≥0∞) := by
+    expectedTime w₂ p₂ s₂ ≤ S.expFactor * T + ((S.cHalt - S.c : ℕ) : ℝ≥0∞) := by
   refine (ENNReal.add_le_add_iff_right S.expFactor_ne_top).mp ?_
-  have hc : (S.cHalt : ℝ≥0∞) ≤ ((S.cHalt - 1 : ℕ) : ℝ≥0∞) + S.expFactor :=
-    (Nat.cast_le.mpr (show S.cHalt ≤ S.cHalt - 1 + 1 by omega)).trans <| by
-      rw [Nat.cast_add, Nat.cast_one]
-      exact add_le_add le_rfl S.one_le_expFactor
+  have hc : (S.cHalt : ℝ≥0∞) ≤ ((S.cHalt - S.c : ℕ) : ℝ≥0∞) + S.expFactor :=
+    (Nat.cast_le.mpr (show S.cHalt ≤ S.cHalt - S.c + S.c by omega)).trans <| by
+      rw [Nat.cast_add]
+      exact add_le_add le_rfl S.c_le_expFactor
   calc expectedTime w₂ p₂ s₂ + S.expFactor
       ≤ S.expFactor * expectedTime w₁ p₁ s₁ + S.cHalt := S.expectedTime_add_le hrel hpk hok
-    _ ≤ S.expFactor * T + (((S.cHalt - 1 : ℕ) : ℝ≥0∞) + S.expFactor) :=
+    _ ≤ S.expFactor * T + (((S.cHalt - S.c : ℕ) : ℝ≥0∞) + S.expFactor) :=
         add_le_add (mul_le_mul_right hT _) hc
-    _ = S.expFactor * T + ((S.cHalt - 1 : ℕ) : ℝ≥0∞) + S.expFactor := (add_assoc _ _ _).symm
+    _ = S.expFactor * T + ((S.cHalt - S.c : ℕ) : ℝ≥0∞) + S.expFactor := (add_assoc _ _ _).symm
 
 /-- Limiting halting-event lower bound: for any `E₁, E₂` respected by `S.ExitRel`, the target's
 limiting probability of halting in `E₂` is at least the source's limiting probability of halting in
@@ -731,8 +626,8 @@ theorem StepSim.execProgramDist_of_decode (S : StepSim w₁ w₂ p₁ p₂)
       exact hne (by simp [f₂, hall0])
     exact mem_of_iSup_haltedIn_eq_one hall ((PMF.mem_support_iff _ _).mpr hN)
   refine ⟨μ₂, ⟨S.peakFrontierLe hrel h.peakLe hok,
-    S.expectedTime_le_of_add_one hrel h.peakLe hok h.expectedTime_le, fun _ => le_rfl⟩,
-    ?_, hinv⟩
+    S.expectedTime_le_of_add_one hrel (fun t _ hc => h.peakLe t _ hc) hok h.expectedTime_le,
+    fun _ => le_rfl⟩, ?_, hinv⟩
   ext st₁
   rw [← hfib_eq st₁, iSup_toOuterMeasure_haltedIn, PMF.map_apply]
   refine tsum_congr fun st₂ => ?_
@@ -744,38 +639,6 @@ theorem StepSim.execProgramDist_of_decode (S : StepSim w₁ w₂ p₁ p₂)
     by_cases hd : st₁ = decode st₂
     · simp [fibSet, hd, hi]
     · simp [fibSet, hd, Ne.symm hd]
-
-/-- Exact limiting-distribution transfer when `S.ExitRel` is contained in the graph of a function
-`emb` on `μ₁.support` (no injectivity of `emb` required). -/
-theorem StepSim.execProgramDist_of_emb (S : StepSim w₁ w₂ p₁ p₂)
-    {s₁ : State ι₁ r₁} {s₂ : State ι₂ r₂} {pk₁ : ι₁ → ℕ} {T : ℝ≥0∞}
-    {μ₁ : PMF (AddressSpaceStore ι₁)} {emb : AddressSpaceStore ι₁ → AddressSpaceStore ι₂}
-    (hrel : S.Rel s₁ s₂) (h : ExecProgramDist w₁ p₁ s₁ pk₁ (T + 1) μ₁) (hok : S.peakOk pk₁)
-    (hemb : ∀ st₁ ∈ μ₁.support, ∀ st₂, S.ExitRel st₁ st₂ → st₂ = emb st₁) :
-    ExecProgramDist w₂ p₂ s₂ (S.peakMap pk₁) (S.expFactor * T + (S.cHalt : ℝ≥0∞))
-      (μ₁.map emb) := by
-  refine ⟨S.peakFrontierLe hrel h.peakLe hok,
-    S.expectedTime_le_of_add_one hrel h.peakLe hok h.expectedTime_le, fun st₂ => ?_⟩
-  let E₁ : Set (AddressSpaceStore ι₁) := {st₁ | st₁ ∈ μ₁.support ∧ emb st₁ = st₂}
-  calc (μ₁.map emb) st₂
-      ≤ ∑' st₁, E₁.indicator (fun st₁ => ⨆ t, evalRand w₁ p₁ t s₁ (.halt st₁)) st₁ := by
-        rw [PMF.map_apply]
-        refine tsum_le_tsum fun st₁ => ?_
-        by_cases hm : st₁ ∈ μ₁.support
-        · by_cases he : st₂ = emb st₁
-          · rw [ite_eq_left he, Set.indicator_of_mem (s := E₁) ⟨hm, he.symm⟩]
-            exact h.halted_le st₁
-          · simp [E₁, he, Ne.symm he]
-        · simp [(PMF.apply_eq_zero_iff μ₁ st₁).mpr hm]
-    _ = ⨆ t, (evalRand w₁ p₁ t s₁).toOuterMeasure (Outcome.haltedIn E₁) :=
-        (iSup_toOuterMeasure_haltedIn w₁ p₁ s₁ E₁).symm
-    _ ≤ ⨆ N, (evalRand w₂ p₂ N s₂).toOuterMeasure (Outcome.haltedIn {st₂}) :=
-        S.haltedIn_iSup_le hrel (fun t _ hc => h.peakLe t _ hc) hok fun a ha b hex =>
-          Set.mem_singleton_iff.mpr ((hemb a ha.1 b hex).trans ha.2)
-    _ = ⨆ N, evalRand w₂ p₂ N s₂ (.halt st₂) := by
-        refine iSup_congr fun N => ?_
-        rw [toOuterMeasure_haltedIn, tsum_eq_single st₂ (fun b hb => by simp [hb])]
-        simp
 
 end Transfers
 
@@ -796,7 +659,8 @@ theorem WrappedSim.peakFrontierLe {s₁ : State ι₁ r₁} {s₂₀ : State ι�
 
 private theorem WrappedSim.expectedTime_add_le {s₁ : State ι₁ r₁} {s₂₀ : State ι₂ r₂}
     (W : WrappedSim w₁ w₂ p₁ p₂ s₁ s₂₀) {pk₁ : ι₁ → ℕ}
-    (hpk : PeakFrontierLe w₁ p₁ s₁ pk₁) (hok : W.sim.peakOk pk₁) :
+    (hpk : ∀ t s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
+    (hok : W.sim.peakOk pk₁) :
     expectedTime w₂ p₂ s₂₀ + W.sim.expFactor ≤
       (W.cPre : ℝ≥0∞) + W.sim.expFactor * expectedTime w₁ p₁ s₁ + (W.sim.cHalt : ℝ≥0∞) := by
   obtain ⟨s₂, k, hk, hdr, hrel⟩ := W.prologue
@@ -811,7 +675,8 @@ private theorem WrappedSim.expectedTime_add_le {s₁ : State ι₁ r₁} {s₂�
 /-- Expected running-time transfer through a `WrappedSim` from a `T + 1` source bound. -/
 theorem WrappedSim.expectedTime_le_of_add_one {s₁ : State ι₁ r₁} {s₂₀ : State ι₂ r₂}
     (W : WrappedSim w₁ w₂ p₁ p₂ s₁ s₂₀) {pk₁ : ι₁ → ℕ} {T : ℝ≥0∞}
-    (hpk : PeakFrontierLe w₁ p₁ s₁ pk₁) (hok : W.sim.peakOk pk₁)
+    (hpk : ∀ t s', Outcome.next s' ∈ (evalRand w₁ p₁ t s₁).support → frontierOf s' ≤ pk₁)
+    (hok : W.sim.peakOk pk₁)
     (hT : expectedTime w₁ p₁ s₁ ≤ T + 1) :
     expectedTime w₂ p₂ s₂₀ ≤
       (W.cPre : ℝ≥0∞) + W.sim.expFactor * T + (W.sim.cHalt : ℝ≥0∞) := by
@@ -838,7 +703,8 @@ theorem WrappedSim.execProgramDist_of_decode {s₁ : State ι₁ r₁} {s₂₀ 
   obtain ⟨s₂, k, _, hdr, hrel⟩ := W.prologue
   obtain ⟨μ₂, hexec, hrep⟩ := W.sim.execProgramDist_of_decode hrel h hok hdec
   refine ⟨μ₂, ⟨W.peakFrontierLe h.peakLe hok,
-    W.expectedTime_le_of_add_one h.peakLe hok h.expectedTime_le, fun st₂ => ?_⟩, hrep⟩
+    W.expectedTime_le_of_add_one (fun t _ hc => h.peakLe t _ hc) hok h.expectedTime_le,
+    fun st₂ => ?_⟩, hrep⟩
   exact (hexec.halted_le st₂).trans (iSup_le fun t => le_iSup_of_le (k + t)
     (by rw [hdr.evalRand_add]))
 
@@ -862,7 +728,7 @@ theorem WrappedSim.solvesRandAt {spec₁ : ProblemSpec σ₁} {spec₂ : Problem
   obtain ⟨s₂, k, _, hdr, hrel⟩ := W.prologue
   have ht₂ : expectedTime w₂ p₂ (.init st₂) ≤ time₂ st₂ := by
     refine (ENNReal.add_le_add_iff_right W.sim.expFactor_ne_top).mp ?_
-    exact (W.expectedTime_add_le hpk hok).trans
+    exact (W.expectedTime_add_le (fun t _ hc => hpk t _ hc) hok).trans
       ((add_le_add (add_le_add le_rfl (mul_le_mul_right ht₁ _)) le_rfl).trans htime)
   let E₁ : Set (AddressSpaceStore ι₁) := {fin₁ | spec₁.post st₁ fin₁}
   let E₂ : Set (AddressSpaceStore ι₂) := {fin₂ | spec₂.post st₂ fin₂}
@@ -980,34 +846,6 @@ private def exPadSim {r : ℕ} (w : ℕ) (p : Program exSig Basis.standard r) :
 private theorem exPadSim_isSingleRand {r : ℕ} (w : ℕ) (p : Program exSig Basis.standard r) :
     (exPadSim w p).IsSingleRand :=
   fun hrel hpc hfit _ => exPad_singleRand w p hrel hpc hfit
-
-private example :
-    let p : Program exSig Basis.standard 1 := [.op (.grow 0 () rfl), .halt]
-    let spec : ProblemSpec exSig :=
-      { pre := fun st => st = fun _ => AddressSpace.empty 4
-        post := fun _ fin => (fin ()).frontier = 1 ∧ (fin ()).mem 0 = 0 }
-    (exPadAux 0 p).SolvesAt 4 spec (fun _ => 4) ∧
-      HaltsPeak 4 (exPadAux 0 p) (.init fun _ => AddressSpace.empty 4)
-        (fun fin pk => (fin ()).frontier = 1 ∧ (fin ()).mem 0 = 0 ∧ pk () ≤ 1) 4 := by
-  intro p spec
-  let st₀ : AddressSpaceStore Unit := fun _ => AddressSpace.empty 4
-  have hhp : HaltsPeak 4 p (.init st₀)
-      (fun fin pk => (fin ()).frontier = 1 ∧ (fin ()).mem 0 = 0 ∧ pk () ≤ 1) 2 := by
-    refine .op rfl (x := ⟨Function.update (fun _ => 0) 0 0,
-      Function.update st₀ () ⟨4, 1, Function.update (fun _ => 0) 0 0⟩⟩) ?_ (.halt rfl ?_)
-    · simp [Op.eval, State.init, Data.init, st₀, AddressSpace.empty, AddressSpace.push?,
-        Data.setAddressSpace, Data.set, Fits]
-    · simp [st₀, State.init, Data.init, AddressSpace.empty]
-  have hsol : p.SolvesAt 4 spec (fun _ => 2) := fun st _ hpre => by
-    subst hpre
-    exact hhp.mono (fun _ _ ⟨h1, h2, _⟩ => ⟨h1, h2⟩) le_rfl
-  refine ⟨WrappedSim.solvesAt hsol fun st hb hpre =>
-    ⟨st, (exPadSim 4 p).toWrappedSim rfl, hb, hpre,
-      (hsol st hb hpre).mono (fun _ _ _ => trivial) le_rfl, le_rfl,
-      fun _ _ hp heq => heq ▸ hp⟩, ?_⟩
-  refine ((exPadSim 4 p).haltsPeak rfl hhp fun _ _ _ => trivial).mono ?_ (by decide)
-  rintro fin pk ⟨_, pk₁, ⟨h1, h2, h3⟩, rfl, hle⟩
-  exact ⟨h1, h2, (hle ()).trans h3⟩
 
 private example :
     let p : Program exSig Basis.standard 2 := [.op (.grow 0 () rfl), .rand 1 0, .halt]
@@ -1266,7 +1104,8 @@ private example :
       ENNReal.inv_mul_cancel (by norm_num) (by norm_num)]
     norm_num
   refine ⟨exRejSim.peakFrontierLe hrel hex.peakLe trivial,
-    (exRejSim.expectedTime_le_of_add_one hrel hex.peakLe trivial hex.expectedTime_le).trans htime,
+    (exRejSim.expectedTime_le_of_add_one hrel (fun t _ hc => hex.peakLe t _ hc) trivial
+      hex.expectedTime_le).trans htime,
     μ₂, hex₂.mono htime, fun j => ?_⟩
   rw [hμ, ProbComp.eval_unifFin, PMF.map_apply, tsum_eq_single j]
   · simp [one_div]
@@ -1276,83 +1115,33 @@ private example :
     simp only [exStoreOf, Function.update_self] at hm
     exact Fin.ext hm.symm
 
-private def exPreSrc : Program exSig Basis.standard 3 :=
-  [.rand 0 1, .op (.store () rfl 2 0), .halt]
-
-private def exPreRel (s₁ s₂ : State Unit 3) : Prop :=
-  s₁.data = s₂.data ∧ ((s₁.pc = 0 ∧ s₂.pc = 0 ∧ s₁.data.regs 1 = 2) ∨
-    (s₁.pc = 1 ∧ s₂.pc = 2) ∨ (s₁.pc = 2 ∧ s₂.pc = 3))
-
-private theorem exPre_singleRand {s₁ s₂ : State Unit 3} {dst src : Fin 3}
-    (hr : exPreRel s₁ s₂) (hget : exPreSrc[s₁.pc]? = some (.rand dst src))
-    (hfit : Fits 4 (s₁.data.regs src)) :
-    ∃ s₂a ka dst' src', DetReach 4 exRejSrc (frontierOf s₁) s₂ s₂a ka ∧
-      exRejSrc[s₂a.pc]? = some (.rand dst' src') ∧
-      s₂a.data.regs src' = s₁.data.regs src ∧ Fits 4 (s₂a.data.regs src') ∧
-      ∀ j : Fin (s₁.data.regs src + 1), ∃ s₂' kb, ka + 1 + kb ≤ 2 ∧
-        DetReach 4 exRejSrc (frontierOf s₁) ⟨s₂a.pc + 1, s₂a.data.set dst' j.val⟩ s₂' kb ∧
-        exPreRel ⟨s₁.pc + 1, s₁.data.set dst j.val⟩ s₂' := by
-  rcases hr with ⟨hd, ⟨h1, h2, hr1⟩ | ⟨h1, _⟩ | ⟨h1, _⟩⟩
-  · simp only [exPreSrc, h1, List.getElem?_cons_zero, Option.some.injEq, Instr.rand.injEq] at hget
-    obtain ⟨rfl, rfl⟩ := hget
-    have hset : s₂.data.set 1 2 = s₁.data :=
-      Data.ext (by simp [Data.set, ← hd, ← hr1]) (by simp [Data.set, hd])
-    refine ⟨⟨1, s₂.data.set 1 2⟩, 1, 0, 1,
-      .step (fun t => by simp [frontierOf, hd])
-        (by simp [step, exRejSrc, h2, Op.eval, Data.put, Fits])
-        (.refl fun t => by simp [frontierOf, hset]),
-      rfl, by simp [hset], by simpa [hset] using hfit,
-      fun j => ⟨⟨2, s₁.data.set 0 j.val⟩, 0, le_rfl, ?_, rfl, Or.inr (Or.inl ⟨by simp [h1], rfl⟩)⟩⟩
-    rw [hset]
-    exact .refl fun _ => le_rfl
-  all_goals simp [exPreSrc, h1] at hget
+private example :
+    expectedTime 4 (exPadAux 0 ([.halt] : Program exSig Basis.standard 1)) (.init exSt0) ≤ 2 := by
+  have ht : expectedTime 4 ([.halt] : Program exSig Basis.standard 1) (.init exSt0) ≤ 1 := by
+    refine (expectedTime_le_of_halted (T := 1) fun _ hc =>
+      ⟨exSt0, by simpa [evalRand, runRand, stepRand, step, State.init, Data.init] using hc⟩)
+      |>.trans_eq Nat.cast_one
+  have hle := (exPadSim 4 ([.halt] : Program exSig Basis.standard 1)).expectedTime_le
+    (s₁ := .init exSt0) (s₂ := .init exSt0) (pk₁ := fun _ => 1) rfl (fun t s' hc => by
+      cases t
+      · obtain rfl : s' = .init exSt0 := by simpa [evalRand, runRand] using hc
+        exact fun () => by simp [frontierOf, State.init, Data.init, exSt0, AddressSpace.ofList]
+      · simp [evalRand, runRand, stepRand, step, State.init] at hc) trivial ht
+  simpa [StepSimCore.expFactor, exPadSim] using hle
 
 private example :
-    let s₀ : State Unit 3 := ⟨0, (Data.init exSt0).set 1 2⟩
-    (∃ S : StepSim 4 4 exRejSrc (exPadAux 0 exRejTgt),
-      S.c = 8 ∧ S.q = 1 / 4 ∧ S.cHalt = 2 ∧ S.Rel (.init exSt0) (.init exSt0)) ∧
-    (∃ S : StepSim 4 4 exPreSrc exRejTgt,
-      S.c = 8 ∧ S.q = 1 / 4 ∧ S.cHalt = 1 ∧ S.Rel s₀ s₀) ∧
-    ((exPadSim 4 exRejSrc).toStepSimCore.compSingleRandLeft
-      (exPadSim 4 (exPadAux 0 exRejSrc)).toStepSimCore
-      (exPadSim_isSingleRand 4 exRejSrc)).IsSingleRand := by
-  intro s₀
-  let S₁ : StepSim 4 4 exPreSrc exRejSrc :=
-    { Rel := exPreRel, peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial
-      peakMap := id, peakMap_mono := monotone_id, c := 2, c_pos := by decide
-      q := 0, q_lt_one := zero_lt_one
-      frontier_le := fun ⟨hd, _⟩ t => by simp [frontierOf, hd]
-      det_step := fun {s₁ s₁' s₂} ⟨hd, hpc⟩ hs _ => by
-        rcases hpc with ⟨h1, _, _⟩ | ⟨h1, h2⟩ | ⟨h1, _⟩
-        · simp [step, exPreSrc, h1] at hs
-        · simp only [step, exPreSrc, h1, List.getElem?_cons_succ, List.getElem?_cons_zero] at hs
-          cases hev : (Op.store (σ := exSig) (B := Basis.standard) () rfl 2 0).eval 4 s₁.data with
-          | none => simp [hev] at hs
-          | some x =>
-            simp only [hev, Outcome.next.injEq] at hs
-            subst hs
-            exact ⟨⟨3, x⟩, 1, le_rfl, by decide,
-              .step (fun t => by simp [frontierOf, ← hd])
-                (by simp [step, exRejSrc, h2, ← hd, hev]) (.refl le_sup_right),
-              rfl, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
-        · simp [step, exPreSrc, h1] at hs
-      rand_step := fun hr hg hf _ => by
-        obtain ⟨_, _, _, _, a, b, c, d, e⟩ := exPre_singleRand hr hg hf
-        exact GeomExec.of_singleRand a b c d e
-      cHalt := 1, ExitRel := Eq
-      halt_step := fun {s₁ s₂ _} ⟨hd, hpc⟩ hs _ => by
-        obtain ⟨hg, rfl⟩ := step_eq_halt_iff.mp hs
-        rcases hpc with ⟨h1, _, _⟩ | ⟨h1, _⟩ | ⟨_, h2⟩
-        · simp [exPreSrc, h1] at hg
-        · simp [exPreSrc, h1] at hg
-        · exact ⟨s₂.data.addressSpaces,
-            .halt (by simp [exRejSrc, h2]) ⟨rfl, fun t => by simp [frontierOf, hd]⟩,
-            by simp [hd]⟩ }
-  exact ⟨⟨exRejSim.compStrictRight (exPadSim 4 exRejTgt) rfl, rfl, rfl, rfl,
-      .init exSt0, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩, rfl⟩,
-    ⟨S₁.compSingleRandLeft exRejSim (fun hr hg hf _ => exPre_singleRand hr hg hf), rfl, rfl, rfl,
-      s₀, ⟨rfl, Or.inl ⟨rfl, rfl, by simp [s₀, Data.set]⟩⟩, rfl, Or.inl ⟨rfl, rfl⟩⟩,
-    StepSimCore.IsSingleRand.comp (exPadSim_isSingleRand 4 exRejSrc) (exPadSim_isSingleRand 4 _)⟩
+    let p₁ : Program exSig Basis.standard 1 := []
+    let s₀ : State Unit 1 := .init exSt0
+    ¬ PeakFrontierLe 4 p₁ s₀ (fun _ => 1) ∧
+      expectedTime 4 (exPadAux 0 p₁) s₀ + (exPadSim 4 p₁).expFactor ≤
+        (exPadSim 4 p₁).expFactor * expectedTime 4 p₁ s₀ + ((exPadSim 4 p₁).cHalt : ℝ≥0∞) := by
+  intro p₁ s₀
+  refine ⟨fun h => h 1 .fault (by simp [evalRand, runRand, stepRand, step, State.init, s₀, p₁]),
+    (exPadSim 4 p₁).expectedTime_add_le (pk₁ := fun _ => 1) rfl (fun t s' hc => ?_) trivial⟩
+  cases t
+  · obtain rfl : s' = s₀ := by simpa [evalRand, runRand] using hc
+    exact fun () => by simp [s₀, frontierOf, State.init, Data.init, exSt0, AddressSpace.ofList]
+  · simp [evalRand, runRand, stepRand, step, State.init, s₀, p₁] at hc
 
 end Examples
 

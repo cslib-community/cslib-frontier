@@ -373,7 +373,6 @@ theorem ReachTree.le_toOuterMeasure {β : Type*} {s : State ι r} {γ : PMF (Rea
       rw [tsum_map_mul]
       simpa only [Nat.add_le_add_iff_right, Nat.add_sub_add_right, evalRand] using ih s' hcfg N
 
-
 end ReachTree
 
 /-! ## Zero-bias geometric-retry execution `GeomExec` -/
@@ -571,13 +570,14 @@ structure StepSimCore {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι�
   peakMap : (ι₁ → ℕ) → (ι₂ → ℕ)
   /-- `peakMap` is pointwise monotone. -/
   peakMap_mono : Monotone peakMap
-  /-- Per-step (and per-retry-round) deterministic target step-count bound. -/
+  /-- Per-step (and per-retry-round) worst-case target step-count bound. -/
   c : ℕ
   /-- Every simulated step and retry round takes at least one target step, so `1 ≤ c`. -/
   c_pos : 1 ≤ c
   /-- Uniform upper bound on the per-round retry probability of simulated `Instr.rand` steps. -/
   q : ℝ≥0∞
-  /-- Strict sub-unit retry bound ensuring termination of each geometric-retry loop. -/
+  /-- Strict sub-unit retry bound ensuring almost-sure termination (and finite expected rounds) of
+  each geometric-retry loop. -/
   q_lt_one : q < 1
   /-- Related states obey the mapped frontier bound. -/
   frontier_le : ∀ {s₁ s₂}, Rel s₁ s₂ → frontierOf s₂ ≤ peakMap (frontierOf s₁)
@@ -1074,7 +1074,7 @@ program halts at `exit₁`. -/
     obtain ⟨y₂, k₁, hk₁, hdr₁, hex₁⟩ := S₁.exit_step hr₁ hs hok₁
     obtain ⟨s₃m, k₂, _, hk₂, hdr₂, hrm⟩ := S₂.lift_detReach hdr₁ hr₂ hok₂
     have hfr := hdr₁.frontier_le_end
-    have hh : step w₂ p₂ ⟨exit₁, y₂⟩ = .halt y₂.addressSpaces := by simp [step, hexit₁]
+    have hh : step w₂ p₂ ⟨exit₁, y₂⟩ = .halt y₂.addressSpaces := step_eq_halt_iff.mpr ⟨hexit₁, rfl⟩
     obtain ⟨y₃, k₃, hk₃, hdr₃, hex₂⟩ := S₂.exit_step hrm hh (S₂.peakOk_anti hfr hok₂)
     exact ⟨y₃, k₂ + k₃, Nat.add_le_add (hk₂.trans (Nat.mul_le_mul_left S₂.c hk₁)) hk₃,
       hdr₂.trans (hdr₃.mono_peak (S₂.peakMap_mono hfr)), y₂, hex₁, hex₂⟩
@@ -1300,6 +1300,301 @@ private example :
       using hsub ()
   exact ⟨hf, by simp [Pi.sup_apply, le_antisymm hhi hlo, hf, st, AddressSpace.ofList]⟩
 
+private example :
+    let p₂ : Program exFullSig Basis.standard 1 := [.jump 1, .op (.grow 0 () rfl), .jump 3, .halt]
+    let spec : ProblemSpec exFullSig :=
+      { pre := fun st => st = fun _ => AddressSpace.empty 4
+        post := fun _ fin => (fin ()).frontier = 1 ∧ (fin ()).mem 0 = 0 }
+    p₂.SolvesAt 4 spec (fun _ => 4) ∧
+      HaltsPeak 4 p₂ (.init fun _ => AddressSpace.empty 4)
+        (fun fin pk => (fin ()).frontier = 1 ∧ (fin ()).mem 0 = 0 ∧ pk () ≤ 1) 4 := by
+  intro p₂ spec
+  let p₁ : Program exFullSig Basis.standard 1 := [.op (.grow 0 () rfl), .halt]
+  let S : StepSim 4 4 p₁ p₂ :=
+    { Rel := fun s₁ s₂ => s₂ = ⟨2 * s₁.pc, s₁.data⟩
+      peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial
+      peakMap := id, peakMap_mono := monotone_id
+      c := 2, c_pos := by decide, q := 0, q_lt_one := zero_lt_one, cHalt := 2, ExitRel := Eq
+      frontier_le := fun h => h ▸ le_rfl
+      det_step := fun {s₁ _ _} hrel hs _ => by
+        subst hrel
+        rcases hpc : s₁.pc with _ | _ | _
+        · simp only [step, p₁, hpc, List.getElem?_cons_zero] at hs
+          cases hev : (Op.grow (σ := exFullSig) (B := Basis.standard) (r := 1) 0 () rfl).eval 4
+              s₁.data with
+          | none => simp [hev] at hs
+          | some x =>
+            simp only [hev] at hs
+            cases hs
+            exact ⟨⟨2, x⟩, 2, by decide, le_rfl,
+              .step (s' := ⟨1, s₁.data⟩) le_sup_left (by simp [step, p₂])
+                (.step le_sup_left (by simp [step, p₂, hev]) (.refl le_sup_right)), rfl⟩
+        all_goals simp [step, p₁, hpc] at hs
+      rand_step := fun {s₁ _ _ _} _ hpc _ _ => by
+        rcases h : s₁.pc with _ | _ | _ <;> simp [p₁, h] at hpc
+      halt_step := fun {s₁ _ _} hrel hs _ => by
+        subst hrel
+        obtain ⟨hpc, rfl⟩ := step_eq_halt_iff.mp hs
+        rcases h : s₁.pc with _ | _ | _
+        · simp [p₁, h] at hpc
+        · exact ⟨s₁.data.addressSpaces, .jump rfl (.halt rfl ⟨rfl, le_rfl⟩), rfl⟩
+        · simp [p₁, h] at hpc }
+  let st₀ : AddressSpaceStore Unit := fun _ => AddressSpace.empty 4
+  have hhp : HaltsPeak 4 p₁ (.init st₀)
+      (fun fin pk => (fin ()).frontier = 1 ∧ (fin ()).mem 0 = 0 ∧ pk () ≤ 1) 2 := by
+    refine .op rfl (x := ⟨Function.update (fun _ => 0) 0 0,
+      Function.update st₀ () ⟨4, 1, Function.update (fun _ => 0) 0 0⟩⟩) ?_ (.halt rfl ?_)
+    · simp [Op.eval, State.init, Data.init, st₀, AddressSpace.empty, AddressSpace.push?,
+        Data.setAddressSpace, Data.set, Fits]
+    · simp [st₀, State.init, Data.init, AddressSpace.empty]
+  have hsol : p₁.SolvesAt 4 spec (fun _ => 2) := fun st _ hpre =>
+    hpre ▸ hhp.mono (fun _ _ ⟨h1, h2, _⟩ => ⟨h1, h2⟩) le_rfl
+  refine ⟨WrappedSim.solvesAt hsol fun st hb hpre =>
+    ⟨st, S.toWrappedSim rfl, hb, hpre, (hsol st hb hpre).mono (fun _ _ _ => trivial) le_rfl,
+      le_rfl, fun _ _ hp heq => heq ▸ hp⟩,
+    (S.haltsPeak rfl hhp fun _ _ _ => trivial).mono
+      (fun _ _ ⟨_, _, ⟨h1, h2, h3⟩, rfl, hle⟩ => ⟨h1, h2, (hle ()).trans h3⟩) (by decide)⟩
+
+private theorem ex_third_geom (d : Data Unit 2) (hd0 : d.regs 0 = 0) (hd1 : d.regs 1 = 2) :
+    let p : Program exFullSig Basis.standard 2 :=
+      [.jump 1, .rand 0 1, .branch (.eq 0 1) 1, .op (.const 0 0), .halt]
+    GeomExec 4 p ⟨1, d⟩ (fun t => (d.addressSpaces t).frontier) 3 (1 / 3) (ProbComp.unifFin 0).eval
+      (fun _ s' => s' = ⟨4, d⟩) := by
+  intro p
+  let I (u : State Unit 2) : Prop :=
+    u.pc = 1 ∧ u.data.regs 1 = 2 ∧ u.data.addressSpaces = d.addressSpaces
+  refine ⟨I, ⟨rfl, hd1, rfl⟩, fun u ⟨hup, hu1, hua⟩ => ?_⟩
+  have hfr : ∀ {u' : State Unit 2}, u'.data.addressSpaces = d.addressSpaces →
+      frontierOf u' ≤ fun t => (d.addressSpaces t).frontier :=
+    fun hv t => by simp [frontierOf, hv]
+  have hrt0 : ReachTree 4 p (fun t => (d.addressSpaces t).frontier) u
+      ((ProbComp.unifFin 2).eval.map fun j => ⟨j, ⟨u.pc + 1, u.data.set 0 j.val⟩, 1⟩) := by
+    have h := ReachTree.of_rand (w := 4) (p := p) (dst := 0) (src := 1) (hfr hua)
+      (by simp [p, hup]) (by simp [hu1, Fits])
+    generalize u.data.regs 1 = b at h hu1
+    exact hu1 ▸ h
+  let exitOf (j : Fin 3) : ReachExit Unit 2 (Option (Fin 1)) :=
+    if j.val < 2 then ⟨some 0, ⟨4, d⟩, 2⟩ else ⟨none, ⟨1, u.data.set 0 2⟩, 1⟩
+  have hrt := hrt0.bind (κ := fun z => PMF.pure (exitOf z.tag)) fun z hz => by
+    obtain ⟨j, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
+    dsimp only
+    by_cases hj : j.val < 2
+    · have hset : (u.data.set 0 j.val).set 0 0 = d :=
+        Data.ext (funext fun i => by fin_cases i <;> simp [Data.set, hd0, hd1, hu1]) hua
+      simp only [exitOf, ite_eq_left hj]
+      refine .of_detReach _ (.step (s' := ⟨3, u.data.set 0 j.val⟩) (hfr hua)
+          (by simp [step, p, hup, Cond.Holds, Data.set, hu1, show j.val ≠ 2 by omega])
+        (.step (s' := ⟨4, d⟩) (hfr hua) (by simp [step, p, Op.eval, Data.put, Fits, hset])
+          (.refl le_rfl)))
+    · have hj2 : j.val = 2 := by omega
+      simp only [exitOf, ite_eq_right hj]
+      exact .of_detReach _ (.step (s' := ⟨1, u.data.set 0 2⟩) (hfr hua)
+        (by simp [step, p, hup, Cond.Holds, Data.set, hu1, hj2]) (.refl (hfr hua)))
+  have htag : (((ProbComp.unifFin 2).eval.map fun j =>
+          (⟨j, ⟨u.pc + 1, u.data.set 0 j.val⟩, 1⟩ : ReachExit Unit 2 (Fin 3))).bind fun z =>
+        (PMF.pure (exitOf z.tag)).map fun y => ⟨y.tag, y.state, z.steps + y.steps⟩).map
+      ReachExit.tag = (ProbComp.unifFin 2).eval.map fun j => (exitOf j).tag := by
+    simp only [pmf_norm]
+    rfl
+  refine ⟨1 / 3, _, le_rfl, hrt, fun z hz => ?_, ?_, fun a => ?_⟩
+  · supp_cases hz with ⟨_, ⟨j, rfl⟩, rfl⟩
+    by_cases hj : j.val < 2
+    · simp only [exitOf, ite_eq_left hj, Nat.reduceAdd, Nat.one_le_ofNat, le_rfl, true_and]
+    · simp only [exitOf, ite_eq_right hj, Nat.reduceAdd, Nat.one_le_ofNat, Nat.reduceLeDiff,
+        true_and]
+      exact ⟨rfl, by simp [Data.set, hu1], hua⟩
+  · rw [htag, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype, Fin.sum_univ_three]
+    simp [exitOf, one_div]
+  · fin_cases a
+    have h23 : (1 : ℝ≥0∞) - 1 / 3 = (3 : ℝ≥0∞)⁻¹ + (3 : ℝ≥0∞)⁻¹ :=
+      ENNReal.sub_eq_of_eq_add (by norm_num) <| by
+        rw [one_div, add_assoc, ← two_mul, show (3 : ℝ≥0∞)⁻¹ + 2 * 3⁻¹ = 3 * 3⁻¹ by ring,
+          ENNReal.mul_inv_cancel (by norm_num) (by norm_num)]
+    rw [htag, ProbComp.eval_unifFin, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype,
+      Fin.sum_univ_three, h23]
+    simp [exitOf]
+
+private def exPreRel (a b : State Unit 2) : Prop :=
+  a.data = b.data ∧ ((a.pc = 0 ∧ b.pc = 0) ∨ (a.pc = 1 ∧ b.pc = 2))
+
+private theorem exPre_singleRand {a b : State Unit 2} {dst src : Fin 2}
+    (hr : exPreRel a b)
+    (hg : ([.rand 0 0, .halt] : Program exFullSig Basis.standard 2)[a.pc]? = some (.rand dst src))
+    (hf : Fits 4 (a.data.regs src)) :
+    let p₁ : Program exFullSig Basis.standard 2 := [.jump 1, .rand 0 0, .halt]
+    ∃ s₂a ka dst' src', DetReach 4 p₁ (frontierOf a) b s₂a ka ∧
+      p₁[s₂a.pc]? = some (.rand dst' src') ∧ s₂a.data.regs src' = a.data.regs src ∧
+      Fits 4 (s₂a.data.regs src') ∧ ∀ j : Fin (a.data.regs src + 1), ∃ s₂' kb, ka + 1 + kb ≤ 2 ∧
+        DetReach 4 p₁ (frontierOf a) ⟨s₂a.pc + 1, s₂a.data.set dst' j.val⟩ s₂' kb ∧
+        exPreRel ⟨a.pc + 1, a.data.set dst j.val⟩ s₂' := by
+  rcases hr with ⟨hd, ⟨h1, h2⟩ | ⟨h1, _⟩⟩
+  · simp only [h1, List.getElem?_cons_zero, Option.some.injEq, Instr.rand.injEq] at hg
+    obtain ⟨rfl, rfl⟩ := hg
+    exact ⟨⟨1, b.data⟩, 1, 0, 0,
+      .step (fun t => by simp [frontierOf, hd]) (by simp [step, h2])
+        (.refl fun t => by simp [frontierOf, hd]), rfl, by simp [hd], by simpa [hd] using hf,
+      fun j => ⟨⟨2, b.data.set 0 j.val⟩, 0, le_rfl,
+        .refl fun t => by simp [frontierOf, Data.set, hd], by simp [hd],
+        Or.inr ⟨by simp [h1], rfl⟩⟩⟩
+  · simp [h1] at hg
+
+private def exPreSim :
+    StepSim (σ₁ := exFullSig) (σ₂ := exFullSig) (B₁ := Basis.standard) (B₂ := Basis.standard)
+      (r₁ := 2) (r₂ := 2) 4 4 [.rand 0 0, .halt] [.jump 1, .rand 0 0, .halt] :=
+  { Rel := exPreRel, peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial, peakMap := id
+    peakMap_mono := monotone_id, c := 2, c_pos := by decide, q := 0, q_lt_one := zero_lt_one
+    cHalt := 1, ExitRel := Eq, frontier_le := fun ⟨hd, _⟩ t => by simp [frontierOf, hd]
+    det_step := fun {a _ _} ⟨_, hpc⟩ hs _ => by
+      rcases hpc with ⟨h1, _⟩ | ⟨h1, _⟩ <;> simp [step, h1] at hs
+    rand_step := fun hr hg hf _ => by
+      obtain ⟨_, _, _, _, x₁, x₂, x₃, x₄, x₅⟩ := exPre_singleRand hr hg hf
+      exact GeomExec.of_singleRand x₁ x₂ x₃ x₄ x₅
+    halt_step := fun ⟨hd, hpc⟩ hs _ => by
+      obtain ⟨hg, rfl⟩ := step_eq_halt_iff.mp hs
+      rcases hpc with ⟨h1, _⟩ | ⟨_, h2⟩
+      · simp [h1] at hg
+      · exact ⟨_, .halt (by simp [h2]) ⟨rfl, fun t => by simp [frontierOf, hd]⟩,
+          congrArg Data.addressSpaces hd⟩ }
+
+private example :
+    let p₀ : Program exFullSig Basis.standard 2 := [.rand 0 0, .halt]
+    let p₂ : Program exFullSig Basis.standard 2 := [.jump 1, .rand 0 0, .jump 3, .halt]
+    let s₀ : State Unit 2 := ⟨0, Data.init fun _ => AddressSpace.empty 4⟩
+    ∃ S : StepSimCore 4 4 p₀ p₂, S.IsSingleRand ∧ S.c = 4 ∧ S.Rel s₀ s₀ := by
+  intro _ p₂ s₀
+  let p₁ : Program exFullSig Basis.standard 2 := [.jump 1, .rand 0 0, .halt]
+  let hS₂ : ∀ {a b : State Unit 2} {dst src}, a = b → p₁[a.pc]? = some (.rand dst src) →
+      Fits 4 (a.data.regs src) → ∃ s₂a ka dst' src', DetReach 4 p₂ (frontierOf a) b s₂a ka ∧
+        p₂[s₂a.pc]? = some (.rand dst' src') ∧ s₂a.data.regs src' = a.data.regs src ∧
+        Fits 4 (s₂a.data.regs src') ∧ ∀ j : Fin (a.data.regs src + 1), ∃ s₂' kb, ka + 1 + kb ≤ 2 ∧
+          DetReach 4 p₂ (frontierOf a) ⟨s₂a.pc + 1, s₂a.data.set dst' j.val⟩ s₂' kb ∧
+          ⟨a.pc + 1, a.data.set dst j.val⟩ = s₂' := by
+    rintro ⟨ap, ad⟩ _ dst src rfl hg hf
+    dsimp only at hg hf ⊢
+    rcases ap with _ | _ | _ | _
+    · simp [p₁] at hg
+    · obtain ⟨rfl, rfl⟩ : 0 = dst ∧ 0 = src := by simpa [p₁] using hg
+      exact ⟨⟨1, ad⟩, 0, 0, 0, .refl le_rfl, rfl, rfl, hf,
+        fun j => ⟨⟨2, ad.set 0 j.val⟩, 0, by decide, .refl le_rfl, rfl⟩⟩
+    all_goals simp [p₁] at hg
+  let S₂ : StepSimCore 4 4 p₁ p₂ :=
+    { Rel := Eq, peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial, peakMap := id
+      peakMap_mono := monotone_id, c := 2, c_pos := by decide, q := 0, q_lt_one := zero_lt_one
+      frontier_le := fun h => h ▸ le_rfl
+      det_step := fun {a a' _} hr hs _ => by
+        subst hr
+        rcases h : a.pc with _ | _ | _ | _
+        · have ha' : ⟨1, a.data⟩ = a' := by simpa [step, p₁, h] using hs
+          subst ha'
+          exact ⟨⟨1, a.data⟩, 1, le_rfl, by decide,
+            .step le_sup_left (by simp [step, p₂, h]) (.refl le_sup_right), rfl⟩
+        all_goals simp [step, p₁, h] at hs
+      rand_step := fun hr hg hf _ => by
+        obtain ⟨_, _, _, _, x₁, x₂, x₃, x₄, x₅⟩ := hS₂ hr hg hf
+        exact GeomExec.of_singleRand x₁ x₂ x₃ x₄ x₅ }
+  exact ⟨exPreSim.toStepSimCore.compSingleRandLeft S₂ fun hr hg hf _ => exPre_singleRand hr hg hf,
+    StepSimCore.IsSingleRand.comp (fun hr hg hf _ => exPre_singleRand hr hg hf)
+      (fun hr hg hf _ => hS₂ hr hg hf), rfl, s₀, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩, rfl⟩
+
+private def exThirdRel (a b : State Unit 2) : Prop :=
+  a.data = b.data ∧ a.data.regs 0 = 0 ∧ a.data.regs 1 = 2 ∧
+    ((a.pc = 0 ∧ b.pc = 0) ∨ (a.pc = 1 ∧ b.pc = 1) ∨ (a.pc = 2 ∧ b.pc = 4))
+
+private theorem exThird_rand_step {a b : State Unit 2} {dst src : Fin 2} (hr : exThirdRel a b)
+    (hg : ([.jump 1, .rand 0 0, .halt] : Program exFullSig Basis.standard 2)[a.pc]? =
+      some (.rand dst src)) :
+    GeomExec (σ := exFullSig) (B := Basis.standard) 4
+      [.jump 1, .rand 0 1, .branch (.eq 0 1) 1, .op (.const 0 0), .halt]
+      b (frontierOf a) 3 (1 / 3) (ProbComp.unifFin (a.data.regs src)).eval
+      (fun j s' => exThirdRel ⟨a.pc + 1, a.data.set dst j.val⟩ s') := by
+  obtain ⟨hd, hd0, hd1, ⟨h1, _⟩ | ⟨h1, h2⟩ | ⟨h1, _⟩⟩ := hr
+  · simp [h1] at hg
+  · obtain ⟨rfl, rfl⟩ : 0 = dst ∧ 0 = src := by simpa [h1] using hg
+    have hge : GeomExec (σ := exFullSig) (B := Basis.standard) 4
+        [.jump 1, .rand 0 1, .branch (.eq 0 1) 1, .op (.const 0 0), .halt]
+        ⟨1, a.data⟩ (frontierOf a) 3 (1 / 3) (ProbComp.unifFin 0).eval
+        fun j s' => exThirdRel ⟨a.pc + 1, a.data.set 0 j.val⟩ s' :=
+      (ex_third_geom a.data hd0 hd1).mono le_rfl le_rfl fun _ _ heq =>
+        ⟨Data.ext (by simp [heq, Data.set, hd0]) (by simp [heq, Data.set]),
+          by simp [Data.set], by simp [Data.set, hd1],
+          Or.inr (Or.inr ⟨by simp [h1], by simp [heq]⟩)⟩
+    have hb : b = ⟨1, a.data⟩ := by
+      cases b
+      simp_all
+    subst hb
+    generalize a.data.regs 0 = k at hd0 ⊢
+    exact hd0 ▸ hge
+  · simp [h1] at hg
+
+private noncomputable def exThirdSim :
+    StepSim (σ₁ := exFullSig) (σ₂ := exFullSig) (B₁ := Basis.standard) (B₂ := Basis.standard)
+      (r₁ := 2) (r₂ := 2) 4 4
+      [.jump 1, .rand 0 0, .halt]
+      [.jump 1, .rand 0 1, .branch (.eq 0 1) 1, .op (.const 0 0), .halt] :=
+  { Rel := exThirdRel, peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial, peakMap := id
+    peakMap_mono := monotone_id, c := 3, c_pos := by decide, q := 1 / 3, cHalt := 1, ExitRel := Eq
+    q_lt_one := (ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))).mpr
+      (by norm_num)
+    frontier_le := fun ⟨hd, _⟩ t => by simp [frontierOf, hd]
+    det_step := fun {a a' _} ⟨hd, hd0, hd1, hpc⟩ hs _ => by
+      rcases hpc with ⟨h1, h2⟩ | ⟨h1, _⟩ | ⟨h1, _⟩
+      · have ha' : a' = ⟨1, a.data⟩ := by simpa [step, h1] using hs.symm
+        subst ha'
+        exact ⟨⟨1, a.data⟩, 1, le_rfl, by decide,
+          .step (fun t => by simp [frontierOf, ← hd]) (by simp [step, h2, ← hd])
+            (.refl le_sup_right), rfl, hd0, hd1, Or.inr (Or.inl ⟨rfl, rfl⟩)⟩
+      all_goals simp [step, h1] at hs
+    rand_step := fun hr hg _ _ => exThird_rand_step hr hg
+    halt_step := fun ⟨hd, _, _, hpc⟩ hs _ => by
+      obtain ⟨hg, rfl⟩ := step_eq_halt_iff.mp hs
+      rcases hpc with ⟨h1, _⟩ | ⟨h1, _⟩ | ⟨_, h2⟩
+      · simp [h1] at hg
+      · simp [h1] at hg
+      · exact ⟨_, .halt (by simp [h2]) ⟨rfl, fun t => by simp [frontierOf, hd]⟩,
+          congrArg Data.addressSpaces hd⟩ }
+
+private example :
+    let p₀ : Program exFullSig Basis.standard 2 := [.rand 0 0, .halt]
+    let p₁ : Program exFullSig Basis.standard 2 := [.jump 1, .rand 0 0, .halt]
+    let p₂ : Program exFullSig Basis.standard 2 :=
+      [.jump 1, .rand 0 1, .branch (.eq 0 1) 1, .op (.const 0 0), .halt]
+    let p₃ : Program exFullSig Basis.standard 2 :=
+      [.jump 1, .rand 0 1, .branch (.eq 0 1) 1, .op (.const 0 0), .jump 5, .halt]
+    let s₀ : State Unit 2 := ⟨0, (Data.init fun _ => AddressSpace.empty 4).set 1 2⟩
+    (∃ S : StepSim 4 4 p₁ p₃, S.c = 6 ∧ S.q = 1 / 3 ∧ S.cHalt = 2 ∧ S.Rel s₀ s₀) ∧
+    (∃ S : StepSim 4 4 p₀ p₂, S.c = 6 ∧ S.q = 1 / 3 ∧ S.cHalt = 1 ∧ S.Rel s₀ s₀) := by
+  intro _ _ p₂ p₃ s₀
+  let S₃ : StepSim 4 4 p₂ p₃ :=
+    { Rel := Eq, peakOk := fun _ => True, peakOk_anti := fun _ _ => trivial, peakMap := id
+      peakMap_mono := monotone_id, c := 2, c_pos := by decide, q := 0, q_lt_one := zero_lt_one
+      cHalt := 2, ExitRel := Eq, frontier_le := fun h => h ▸ le_rfl
+      det_step := fun {a a' _} hr hs _ => by
+        subst hr
+        have hstep : step 4 p₃ a = .next a' := by
+          rcases h : a.pc with _ | _ | _ | _ | _ | _ <;> simp [step, p₂, h] at hs
+          all_goals simpa [step, p₃, h] using hs
+        exact ⟨a', 1, le_rfl, by decide, .step le_sup_left hstep (.refl le_sup_right), rfl⟩
+      rand_step := fun {a _ dst src} hr hg hf _ => by
+        subst hr
+        cases a with
+        | mk ap ad =>
+          dsimp only at hg hf ⊢
+          rcases ap with _ | _ | _ | _ | _ | _
+          · simp [p₂] at hg
+          · obtain ⟨rfl, rfl⟩ : 0 = dst ∧ 1 = src := by simpa [p₂] using hg
+            exact GeomExec.of_singleRand (s_a := ⟨1, ad⟩) (.refl le_rfl) rfl rfl hf
+              fun j => ⟨⟨2, ad.set 0 j.val⟩, 0, by decide, .refl le_rfl, rfl⟩
+          all_goals simp [p₂] at hg
+      halt_step := fun {a _ _} hr hs _ => by
+        subst hr
+        obtain ⟨hg, rfl⟩ := step_eq_halt_iff.mp hs
+        rcases h : a.pc with _ | _ | _ | _ | _ | _ <;> simp [p₂, h] at hg
+        exact ⟨_, .jump (target := 5) (by simp [p₃, h]) (.halt rfl ⟨rfl, le_rfl⟩), rfl⟩ }
+  have hr2 : exThirdSim.Rel s₀ s₀ :=
+    ⟨rfl, by simp [s₀, Data.set, Data.init], by simp [s₀, Data.set], Or.inl ⟨rfl, rfl⟩⟩
+  exact ⟨⟨exThirdSim.compStrictRight S₃ rfl, rfl, rfl, rfl, s₀, hr2, rfl⟩,
+    ⟨exPreSim.compSingleRandLeft exThirdSim fun hr hg hf _ => exPre_singleRand hr hg hf,
+      rfl, rfl, rfl, s₀, ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩, hr2⟩⟩
 
 end Examples
 

@@ -43,8 +43,9 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
 
 * `Cslib.WordRAM.AddressSpace.Instr.IsRandFree`, `Cslib.WordRAM.AddressSpace.Program.IsRandFree`:
   syntactic absence predicates for `Instr.rand` with `Decidable` instances.
-* `Cslib.WordRAM.AddressSpace.Outcome.Bounded`, `Cslib.WordRAM.AddressSpace.Outcome.haltedSet`:
-  word-width boundedness and the halted event subset on `Cslib.WordRAM.AddressSpace.Outcome`.
+* `Cslib.WordRAM.AddressSpace.Outcome.Bounded`, `Cslib.WordRAM.AddressSpace.Outcome.haltedSet`,
+  `Cslib.WordRAM.AddressSpace.Outcome.haltedIn`: word-width boundedness and halted event subsets on
+  `Cslib.WordRAM.AddressSpace.Outcome`.
 * `Cslib.WordRAM.AddressSpace.stepRand`, `Cslib.WordRAM.AddressSpace.runRand`,
   `Cslib.WordRAM.AddressSpace.evalRand`: single-step and clocked randomized execution in `ProbComp`
   and `PMF`.
@@ -71,6 +72,9 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
 * `Cslib.WordRAM.AddressSpace.runRand_weaken`,
   `Cslib.WordRAM.AddressSpace.runRand_mapSimulates_ofHom`: invariance under address space capability
   weakening and basis homomorphisms (including faulting runs).
+* `Cslib.WordRAM.AddressSpace.evalRand_haltedIn_mono`,
+  `Cslib.WordRAM.AddressSpace.not_mem_support_of_iSup_haltedIn_eq_one`: monotonicity of halting-set
+  mass and exclusion of outside absorbing outcomes when limiting halting mass equals `1`.
 * `Cslib.WordRAM.AddressSpace.expectedTime_le_of_halted`,
   `Cslib.WordRAM.AddressSpace.expectedTime_eq_top_of_fault`,
   `Cslib.WordRAM.AddressSpace.RandFaultFree.expectedTime_eq_tsum_next`,
@@ -133,6 +137,17 @@ instance (p : Program σ B r) : Decidable p.IsRandFree :=
 /-- Cleanly halted execution outcomes. -/
 @[expose] def Outcome.haltedSet (ι : Type*) (r : ℕ) : Set (Outcome ι r) :=
   {cfg | ∃ addressSpaces, cfg = .halt addressSpaces}
+
+/-- Cleanly halted execution outcomes whose final address space store lies in `E`. -/
+@[expose] def Outcome.haltedIn {ι : Type*} {r : ℕ} (E : Set (AddressSpaceStore ι)) :
+    Set (Outcome ι r) :=
+  {cfg | ∃ st ∈ E, cfg = .halt st}
+
+/-- Halting in `Set.univ` coincides with `Outcome.haltedSet`. -/
+theorem Outcome.haltedIn_univ (ι : Type*) (r : ℕ) :
+    Outcome.haltedIn (r := r) (Set.univ : Set (AddressSpaceStore ι)) = Outcome.haltedSet ι r := by
+  ext cfg
+  simp [Outcome.haltedIn, Outcome.haltedSet]
 
 /-! ## Clocked randomized execution -/
 
@@ -454,6 +469,42 @@ theorem absorbing_mass_mono [DecidableEq ι] {w t₁ t₂ : ℕ}
   exact hself ▸ le_tsum (f := fun cfg =>
     (runRand w p t₁ (.next s)).eval cfg * (runRand w p k cfg).eval c) c
 
+/-- Probability mass of halting in `E` is monotone non-decreasing in the step horizon. -/
+theorem evalRand_haltedIn_mono [DecidableEq ι] (w : ℕ) (p : Program σ B r) (s : State ι r)
+    (E : Set (AddressSpaceStore ι)) :
+    Monotone fun t => (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E) := by
+  intro _ _ hle
+  simp only [PMF.toOuterMeasure_apply]
+  refine tsum_le_tsum fun cfg => ?_
+  by_cases hcfg : cfg ∈ Outcome.haltedIn E
+  · rw [Set.indicator_of_mem hcfg, Set.indicator_of_mem hcfg]
+    obtain ⟨st, _, rfl⟩ := hcfg
+    exact absorbing_mass_mono (s := s) (fun k => runRand_halted w p k st) hle
+  · simp [hcfg]
+
+/-- If `evalRand` halts in `E` with limiting probability `1`, no absorbing outcome outside
+`Outcome.haltedIn E` can lie in the support at any finite horizon. -/
+theorem not_mem_support_of_iSup_haltedIn_eq_one [DecidableEq ι] {w t₀ : ℕ} {p : Program σ B r}
+    {s : State ι r} {E : Set (AddressSpaceStore ι)} {c : Outcome ι r}
+    (h1 : (⨆ t : ℕ, (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E)) = 1)
+    (habs : ∀ k, runRand w p k c = pure c) (hc : c ∉ Outcome.haltedIn E) :
+    c ∉ (evalRand w p t₀ s).support := by
+  intro hmem
+  have hsum : (⨆ t : ℕ, (evalRand w p t s).toOuterMeasure (Outcome.haltedIn E)) +
+      evalRand w p t₀ s c ≤ 1 := by
+    rw [ENNReal.iSup_add]
+    refine iSup_le fun t => ?_
+    have hcm : evalRand w p t₀ s c ≤
+        (evalRand w p (max t t₀) s).toOuterMeasure (Outcome.haltedIn E)ᶜ :=
+      (absorbing_mass_mono habs (le_max_right t t₀)).trans <| by
+        rw [← PMF.toOuterMeasure_apply_singleton]
+        exact (evalRand w p (max t t₀) s).toOuterMeasure.mono (Set.singleton_subset_iff.mpr hc)
+    exact (add_le_add (evalRand_haltedIn_mono w p s E (le_max_left t t₀)) hcm).trans_eq
+      (Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal _ _)
+  rw [h1] at hsum
+  exact (PMF.mem_support_iff _ _).mp hmem (nonpos_iff_eq_zero.mp
+    ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp (by simpa using hsum)))
+
 private theorem fault_le_nonHalted [DecidableEq ι] {w t : ℕ}
     {p : Program σ B r} {s : State ι r} :
     evalRand w p t s .fault ≤
@@ -570,31 +621,9 @@ theorem Program.SolvesRandAt.faultFree [DecidableEq ι] {w : ℕ} {p : Program �
     (hpre : spec.pre s) :
     RandFaultFree w p (.init s) := by
   obtain ⟨-, has, -⟩ := h s hb hpre
-  intro t₀ hf
-  let q := evalRand w p t₀ (.init s) .fault
-  have hsum : (⨆ t : ℕ, (evalRand w p t (.init s)).toOuterMeasure (Outcome.haltedSet ι r)) +
-      q ≤ 1 := by
-    rw [ENNReal.iSup_add]
-    refine iSup_le fun t => ?_
-    let m := max t t₀
-    have hh : (evalRand w p t (.init s)).toOuterMeasure (Outcome.haltedSet ι r) ≤
-        (evalRand w p m (.init s)).toOuterMeasure (Outcome.haltedSet ι r) := by
-      simp only [PMF.toOuterMeasure_apply]
-      refine tsum_le_tsum fun cfg => ?_
-      by_cases hcfg : cfg ∈ Outcome.haltedSet ι r
-      · obtain ⟨addressSpaces, rfl⟩ := hcfg
-        have hm : Outcome.halt addressSpaces ∈ Outcome.haltedSet ι r := ⟨addressSpaces, rfl⟩
-        simpa only [Set.indicator_of_mem hm] using
-          absorbing_mass_mono (s := .init s) (fun k => runRand_halted w p k addressSpaces)
-            (le_max_left t t₀)
-      · simp [hcfg]
-    have hfm : q ≤ (evalRand w p m (.init s)).toOuterMeasure (Outcome.haltedSet ι r)ᶜ :=
-      (absorbing_mass_mono (runRand_faulted w p) (le_max_right t t₀)).trans fault_le_nonHalted
-    exact (add_le_add hh hfm).trans_eq
-      (Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal _ _)
-  rw [has] at hsum
-  have hq0 : q ≤ 0 := (ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp (by simpa using hsum)
-  exact (PMF.mem_support_iff _ _).mp hf (nonpos_iff_eq_zero.mp hq0)
+  intro t₀
+  exact not_mem_support_of_iSup_haltedIn_eq_one
+    (Outcome.haltedIn_univ ι r ▸ has) (runRand_faulted w p) fun ⟨_, _, heq⟩ => by cases heq
 
 /-- `CPUModel` `M` solves `spec` in randomized expected time `time` if some program over its basis
 and register count satisfies `Program.SolvesRandAt` at `M.wordWidth`. -/
